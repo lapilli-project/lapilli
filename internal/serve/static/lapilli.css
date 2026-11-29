@@ -207,6 +207,9 @@ details.picker > summary::-webkit-details-marker { display: none; }
 details.picker > summary::after { content: "▾"; content: "▾" / ""; color: var(--dim); }
 details.picker .picked { overflow-wrap: anywhere; }
 details.picker > ul { position: absolute; z-index: 20; top: calc(100% + .3rem); left: 0; width: max-content; min-width: 100%; max-width: min(26rem, calc(100vw - 2rem)); max-height: 60vh; overflow: auto; list-style: none; margin: 0; padding: .3rem; background: var(--card); border: 1px solid var(--line-strong); border-radius: 10px; box-shadow: 0 6px 20px #0000002e; }
+/* The period as a picker is for a phone, where the bar has a team too; the
+   segmented links are what every wider screen shows. */
+details.picker.period { display: none; }
 details.picker.end { position: static; }
 details.picker.end > ul { left: auto; right: 0; min-width: 0; }
 details.picker li.role { padding: .35rem .7rem; color: var(--dim); }
@@ -926,6 +929,12 @@ details.howto p { margin: .3rem 0 0; max-width: 46rem; }
   section.look ol.actions a.pill { display: block; width: fit-content; margin: .45rem 0 0; }
 }
 @media (max-width: 640px) {
+  /* Where the bar has a team and a period, the period is a picker like the
+     team's, so both stay on one row at 320 px in every language and the
+     team's name isn't cut to a few letters. A period alone keeps its links. */
+  .bar .ctx > details.picker.period { display: block; flex: none; }
+  .bar .ctx > details.period ~ ul.seg, .bar .ctx > details.period ~ .bar-k { display: none; }
+  details.picker.period > ul { left: auto; right: 0; }
   .card { padding: .8rem .75rem; }
   .legend { font-size: .8rem; gap: .1rem .7rem; }
   /* A wide table stays a table (a row drawn as a card loses its table to

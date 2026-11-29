@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Changed
+
+- On a phone the team and the period stay on one row down to 320 CSS px in
+  every language: where the bar has both, the period is a picker like the
+  team's, and the team's name is no longer cut to a few letters. Wider than
+  640 px nothing changes, and a period alone keeps its links.
+
 ## [0.74.0] - 2026-11-30
 
 The web UI on a phone, a tablet and a touch screen: a one-row header whose

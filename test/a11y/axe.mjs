@@ -7,7 +7,9 @@
 // 1280, 1440 and 1920 CSS px; and that a disabled field looks it, in light
 // and in dark; that on a phone (390 by 844) the page's title is within 160
 // CSS px of the top (fold-390), and every control to press is 24 CSS px each
-// way (target-24, WCAG 2.5.8). Run by axe.sh.
+// way (target-24, WCAG 2.5.8); and that at 320 by 844 the bar's team and
+// period share one row, the period shown, and "All teams" not cut
+// (bar-row-320). Run by axe.sh.
 //
 // BASE is where the pages are served. Prints the violations by rule, and
 // writes them all as JSON to OUT when it is set. Exits 1 when there are any.
@@ -181,6 +183,35 @@ async function fold(lang) {
   await context.close();
 }
 
+// barRow is the bar under the breadcrumb on the narrowest phone: what it
+// holds is on one row, a period it has is shown (as its links or as a
+// picker), and the team's name, where no team is chosen in the URL ("All
+// teams" for the pages' reader), is whole, not cut to a few letters.
+async function barRow(lang) {
+  const context = await browser.newContext({ viewport: { width: 320, height: 844 }, isMobile: true, hasTouch: true, extraHTTPHeaders: { 'Accept-Language': lang } });
+  const page = await context.newPage();
+  for (const path of paths) {
+    await page.goto(base + path);
+    const bad = await page.evaluate((hasTeam) => {
+      const ctx = document.querySelector('.bar .ctx');
+      if (!ctx || ctx.getBoundingClientRect().width === 0) return [];
+      const out = [];
+      const vis = [...ctx.children].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 1 && r.height > 1; });
+      const rows = new Set(vis.map((e) => Math.round(e.getBoundingClientRect().top)));
+      if (rows.size > 1) out.push(`the bar's team and period are on ${rows.size} rows`);
+      if (ctx.querySelector('ul.seg') && !vis.some((e) => e.matches('ul.seg, details.picker.period'))) out.push('the bar\'s period is not shown');
+      const picked = ctx.querySelector('details.picker:not(.period) .picked');
+      if (!hasTeam && picked && picked.scrollWidth > picked.clientWidth + 1) out.push(`the team "${picked.textContent}" is cut to ${picked.clientWidth}px`);
+      return out;
+    }, /[?&]team=/.test(path));
+    for (const b of bad) {
+      found.push({ rule: 'bar-row-320', impact: 'moderate', path, lang, scheme: 'light', nodes: 1, targets: [b],
+        help: 'On a phone 320 CSS px wide the bar\'s team and period are on one row, the period shown and "All teams" whole' });
+    }
+  }
+  await context.close();
+}
+
 // targets are the controls to press on a phone, each 24 CSS px both ways
 // (WCAG 2.5.8). A box to check is 20 px: it is a target by the spacing
 // exception only, so it has no other control within the 24 px circle round
@@ -235,7 +266,7 @@ async function targets(lang) {
   await context.close();
 }
 
-await Promise.all(langs.flatMap((l) => [...schemes.map((s) => check(l, s)), reflow(l), fit(l), boxed(l), fold(l), targets(l), ...(l === 'en' || l === 'ko' ? [phone(l)] : [])]));
+await Promise.all(langs.flatMap((l) => [...schemes.map((s) => check(l, s)), reflow(l), fit(l), boxed(l), fold(l), barRow(l), targets(l), ...(l === 'en' || l === 'ko' ? [phone(l)] : [])]));
 await browser.close();
 
 const rules = new Map();
