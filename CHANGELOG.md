@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## [0.74.0] - 2026-11-30
+
+The web UI on a phone, a tablet and a touch screen: a one-row header whose
+menu opens over the page, fields Safari doesn't zoom into, controls large
+enough to press, and wide tables that keep the rule's name in view and
+start at the latest weeks. Nothing changes at 960 CSS px and wider.
+
+Before upgrading:
+- No schema change and no flag changed: going back to 0.73.0 is its image
+  alone.
+
 ### Changed
 
 - On a narrow screen the header is one row (the mark, the menu and a search link), the page's title 132 to 150 px from the top of a phone's screen where it was 256 to 346, and it stays in view as the page scrolls when the window is 480 px tall or more.
@@ -11,6 +22,10 @@
 - A tile is one link: its whole face opens its list.
 - On a phone the rules list and the firings list keep the rule's name in view as the numbers scroll, a rule's notes with it; the overview's heatmap and weeks keep theirs, the heatmap starts at the latest weeks, and a rule's 84 days start at today.
 - Cards and legends are tighter on a phone, and What to look at puts each button under its words.
+
+### Fixed
+
+- A table that scrolls sideways on a phone with nothing in it to focus can be scrolled from the keyboard: its box is a region named by the heading over it.
 
 ## [0.73.0] - 2026-11-27
 
