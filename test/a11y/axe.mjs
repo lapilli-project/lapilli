@@ -8,7 +8,7 @@
 // and in dark; that on a phone (390 by 844) the page's title is within 160
 // CSS px of the top (fold-390), and every control to press is 24 CSS px each
 // way (target-24, WCAG 2.5.8); and that at 320 by 844 the bar's team and
-// period share one row, the team's name not cut where the URL has no team
+// period share one row, the period shown, and "All teams" not cut
 // (bar-row-320). Run by axe.sh.
 //
 // BASE is where the pages are served. Prints the violations by rule, and
@@ -184,8 +184,9 @@ async function fold(lang) {
 }
 
 // barRow is the bar under the breadcrumb on the narrowest phone: what it
-// holds is on one row, and the team's name, where it is "All teams" or
-// the user's own, is whole, not cut to a few letters.
+// holds is on one row, a period it has is shown (as its links or as a
+// picker), and the team's name, where no team is chosen in the URL ("All
+// teams" for the pages' reader), is whole, not cut to a few letters.
 async function barRow(lang) {
   const context = await browser.newContext({ viewport: { width: 320, height: 844 }, isMobile: true, hasTouch: true, extraHTTPHeaders: { 'Accept-Language': lang } });
   const page = await context.newPage();
@@ -198,13 +199,14 @@ async function barRow(lang) {
       const vis = [...ctx.children].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 1 && r.height > 1; });
       const rows = new Set(vis.map((e) => Math.round(e.getBoundingClientRect().top)));
       if (rows.size > 1) out.push(`the bar's team and period are on ${rows.size} rows`);
+      if (ctx.querySelector('ul.seg') && !vis.some((e) => e.matches('ul.seg, details.picker.period'))) out.push('the bar\'s period is not shown');
       const picked = ctx.querySelector('details.picker:not(.period) .picked');
       if (!hasTeam && picked && picked.scrollWidth > picked.clientWidth + 1) out.push(`the team "${picked.textContent}" is cut to ${picked.clientWidth}px`);
       return out;
     }, /[?&]team=/.test(path));
     for (const b of bad) {
       found.push({ rule: 'bar-row-320', impact: 'moderate', path, lang, scheme: 'light', nodes: 1, targets: [b],
-        help: 'On a phone 320 CSS px wide the bar\'s team and period are on one row, the team\'s name whole' });
+        help: 'On a phone 320 CSS px wide the bar\'s team and period are on one row, the period shown and "All teams" whole' });
     }
   }
   await context.close();
