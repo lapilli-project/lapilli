@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Run history · Lapilli</title>
-<link rel="icon" href="/static/mark-32.png?v=1b39f047ccd2" sizes="32x32" type="image/png">
-<link rel="icon" href="/static/mark-16.png?v=1b39f047ccd2" sizes="16x16" type="image/png">
-<link rel="stylesheet" href="/static/lapilli.css?v=1b39f047ccd2">
+<link rel="icon" href="/static/mark-32.png?v=51339330d545" sizes="32x32" type="image/png">
+<link rel="icon" href="/static/mark-16.png?v=51339330d545" sizes="16x16" type="image/png">
+<link rel="stylesheet" href="/static/lapilli.css?v=51339330d545">
 </head>
 <body>
 <a class="skip" href="#main">Skip to the page</a>
 <header class="side">
-  <a class="brand" href="/"><img src="/static/mark-48.png?v=1b39f047ccd2" alt="" width="24" height="24"><span class="brand-word">Lapilli</span></a>
+  <a class="brand" href="/"><img src="/static/mark-48.png?v=51339330d545" alt="" width="24" height="24"><span class="brand-word">Lapilli</span></a>
   <details class="menu"><summary>Menu<span class="menu-here"><span aria-hidden="true"> · </span><span class="vh">: </span>Run history</span></summary>
   <div class="menu-panel">
   <nav class="nav-menu" aria-label="Menu">
@@ -63,11 +63,11 @@
 </div>
 </div>
 
-<h1>Run history</h1>
+<h1 id="runs-h">Run history</h1>
 <p class="lede">Firings are in up to 2026-11-03 12:00.</p>
 <p class="row"><a href="/sources">Sources: how each was last read, and its errors</a> <a href="/activity">Activity log</a></p>
 
-<div class="scroll"><table>
+<div class="scroll" tabindex="0" role="region" aria-labelledby="runs-h"><table>
 <thead><tr><th scope="col">Kind</th><th scope="col">Started</th><th scope="col">Period</th><th scope="col" class="n">Firings</th><th scope="col">Not replayed</th><th scope="col">Error</th></tr></thead>
 <tbody>
 <tr><td>digest</td><td class="t">2026-11-03 12:00</td><td class="t">2026-10-26 00:00 → 2026-11-02 00:00</td><td class="n">0</td>
@@ -79,8 +79,8 @@
 <tr><td>backfill</td><td class="t">2026-11-03 12:00</td><td class="t">2026-10-31 12:00 → 2026-11-01 12:00</td><td class="n">5</td>
 <td></td><td></td></tr></tbody>
 </table></div>
-<h2>Firings copied in</h2>
-<div class="scroll"><table>
+<h2 id="copied-h">Firings copied in</h2>
+<div class="scroll" tabindex="0" role="region" aria-labelledby="copied-h"><table>
 <thead><tr><th scope="col">Source</th><th scope="col">Last written</th><th scope="col">Period</th><th scope="col" class="n">Firings</th><th scope="col" class="n">Rules</th><th scope="col">Last changed</th></tr></thead>
 <tbody>
 <tr><td>test-src</td><td class="t"><clock></td><td class="t">2026-11-02 00:00 → 2026-11-03 00:00</td><td class="n">4</td><td class="n">1</td><td class="t"><clock></td></tr></tbody>
@@ -94,8 +94,8 @@
 
 
 <br>Really fired over the last week, with no rule given by that name: Watchdog.</p>
-<h2>On-call schedules</h2>
-<div class="scroll"><table><thead><tr><th scope="col">Schedule</th><th scope="col">Read</th><th scope="col">Turns kept</th><th scope="col">From and to</th></tr></thead>
+<h2 id="oncall-h">On-call schedules</h2>
+<div class="scroll" tabindex="0" role="region" aria-labelledby="oncall-h"><table><thead><tr><th scope="col">Schedule</th><th scope="col">Read</th><th scope="col">Turns kept</th><th scope="col">From and to</th></tr></thead>
 <tbody><tr><td>primary</td><td class="t">2026-11-03 12:00</td><td class="n">3</td><td class="t">2026-10-31 12:00 → 2026-11-06 12:00</td></tr>
 
 <tr><td colspan="4">Its turns name people <code>--on-call</code> doesn&#39;t, whose turns go by the team&#39;s hours: <bdi>pat</bdi>.</td></tr>

@@ -132,8 +132,8 @@
 
 {{else if eq .Tab "versions"}}{{/* tab: versions */}}
 <section class="card" id="versions">
-<h2>{{t "Versions"}}</h2>
-{{if .Changes}}<div class="scroll"><table>
+<h2 id="versions-h">{{t "Versions"}}</h2>
+{{if .Changes}}<div class="scroll" tabindex="0" role="region" aria-labelledby="versions-h"><table>
 <thead><tr><th scope="col">{{t "From"}}</th><th scope="col">{{t "Expression"}}</th><th scope="col">{{t "For"}}</th><th scope="col">{{t "Labels"}}</th></tr></thead>
 <tbody>{{range .Changes}}
 <tr><td class="t">{{if .Since.IsZero}}{{t "before the ledger began"}}{{else}}{{at $loc .Since}}{{end}}</td>

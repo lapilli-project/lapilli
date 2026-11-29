@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Historial de ejecuciones · Lapilli</title>
-<link rel="icon" href="/static/mark-32.png?v=1b39f047ccd2" sizes="32x32" type="image/png">
-<link rel="icon" href="/static/mark-16.png?v=1b39f047ccd2" sizes="16x16" type="image/png">
-<link rel="stylesheet" href="/static/lapilli.css?v=1b39f047ccd2">
+<link rel="icon" href="/static/mark-32.png?v=51339330d545" sizes="32x32" type="image/png">
+<link rel="icon" href="/static/mark-16.png?v=51339330d545" sizes="16x16" type="image/png">
+<link rel="stylesheet" href="/static/lapilli.css?v=51339330d545">
 </head>
 <body>
 <a class="skip" href="#main">Saltar al contenido</a>
 <header class="side">
-  <a class="brand" href="/"><img src="/static/mark-48.png?v=1b39f047ccd2" alt="" width="24" height="24"><span class="brand-word">Lapilli</span></a>
+  <a class="brand" href="/"><img src="/static/mark-48.png?v=51339330d545" alt="" width="24" height="24"><span class="brand-word">Lapilli</span></a>
   <details class="menu"><summary>Menú<span class="menu-here"><span aria-hidden="true"> · </span><span class="vh">: </span>Historial de ejecuciones</span></summary>
   <div class="menu-panel">
   <nav class="nav-menu" aria-label="Menú">
@@ -63,11 +63,11 @@
 </div>
 </div>
 
-<h1>Historial de ejecuciones</h1>
+<h1 id="runs-h">Historial de ejecuciones</h1>
 <p class="lede">Hay disparos hasta 2026-11-03 12:00.</p>
 <p class="row"><a href="/sources">Fuentes: cómo se leyó cada una por última vez, y sus errores</a> <a href="/activity">Registro de actividad</a></p>
 
-<div class="scroll"><table>
+<div class="scroll" tabindex="0" role="region" aria-labelledby="runs-h"><table>
 <thead><tr><th scope="col">Tipo</th><th scope="col">Iniciado</th><th scope="col">Periodo</th><th scope="col" class="n">Disparos</th><th scope="col">Sin backtest</th><th scope="col">Error</th></tr></thead>
 <tbody>
 <tr><td>resumen</td><td class="t">2026-11-03 12:00</td><td class="t">2026-10-26 00:00 → 2026-11-02 00:00</td><td class="n">0</td>
@@ -79,8 +79,8 @@
 <tr><td>backfill</td><td class="t">2026-11-03 12:00</td><td class="t">2026-10-31 12:00 → 2026-11-01 12:00</td><td class="n">5</td>
 <td></td><td></td></tr></tbody>
 </table></div>
-<h2>Disparos copiados</h2>
-<div class="scroll"><table>
+<h2 id="copied-h">Disparos copiados</h2>
+<div class="scroll" tabindex="0" role="region" aria-labelledby="copied-h"><table>
 <thead><tr><th scope="col">Fuente</th><th scope="col">Última escritura</th><th scope="col">Periodo</th><th scope="col" class="n">Disparos</th><th scope="col" class="n">Reglas</th><th scope="col">Último cambio</th></tr></thead>
 <tbody>
 <tr><td>test-src</td><td class="t"><clock></td><td class="t">2026-11-02 00:00 → 2026-11-03 00:00</td><td class="n">4</td><td class="n">1</td><td class="t"><clock></td></tr></tbody>
@@ -94,8 +94,8 @@
 
 
 <br>Se dispararon realmente en la última semana, sin ninguna regla con ese nombre: Watchdog.</p>
-<h2>Calendarios de guardia</h2>
-<div class="scroll"><table><thead><tr><th scope="col">Calendario</th><th scope="col">Leído</th><th scope="col">Turnos guardados</th><th scope="col">Desde y hasta</th></tr></thead>
+<h2 id="oncall-h">Calendarios de guardia</h2>
+<div class="scroll" tabindex="0" role="region" aria-labelledby="oncall-h"><table><thead><tr><th scope="col">Calendario</th><th scope="col">Leído</th><th scope="col">Turnos guardados</th><th scope="col">Desde y hasta</th></tr></thead>
 <tbody><tr><td>primary</td><td class="t">2026-11-03 12:00</td><td class="n">3</td><td class="t">2026-10-31 12:00 → 2026-11-06 12:00</td></tr>
 
 <tr><td colspan="4">Sus turnos nombran a personas que <code>--on-call</code> no tiene, cuyos turnos se cuentan con el horario del equipo: <bdi>pat</bdi>.</td></tr>

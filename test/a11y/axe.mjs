@@ -142,6 +142,22 @@ async function boxed(lang) {
   }
 }
 
+// phone is the full axe rule set on a phone (390 by 844), where a table
+// scrolls in its box and the box has to be reached by a keyboard.
+async function phone(lang) {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, colorScheme: 'light', extraHTTPHeaders: { 'Accept-Language': lang } });
+  const page = await context.newPage();
+  for (const path of paths) {
+    await page.goto(base + path);
+    const { violations } = await new AxeBuilder({ page }).withTags(tags).analyze();
+    for (const v of violations) {
+      found.push({ rule: v.id, impact: v.impact, path, lang, scheme: '390px', nodes: v.nodes.length,
+        targets: v.nodes.slice(0, 3).map((n) => n.target.join(' ')), help: v.help });
+    }
+  }
+  await context.close();
+}
+
 // fold is the page's title in the first screen of a phone: its header is
 // one row, not a stack that leaves a screen of controls before the page.
 async function fold(lang) {
@@ -174,7 +190,7 @@ async function targets(lang) {
   const page = await context.newPage();
   for (const path of paths) {
     await page.goto(base + path);
-    const small = await page.evaluate(() => {
+    const measure = () => page.evaluate(() => {
       const sel = 'button, a.button, summary, input:not([type=hidden]), select, ul.seg a, .nav-menu a, .menu-end a, a.chip, a.find-link';
       const seen = [...document.querySelectorAll(sel)].filter((e) => {
         const s = getComputedStyle(e);
@@ -207,6 +223,10 @@ async function targets(lang) {
       }
       return out;
     });
+    // Once as the page is, once with the menu open, which holds links of its own.
+    const small = await measure();
+    await page.click('details.menu > summary');
+    small.push(...await measure());
     if (small.length) {
       found.push({ rule: 'target-24', impact: 'serious', path, lang, scheme: 'light', nodes: small.length, targets: small.slice(0, 5),
         help: 'A control to press is under 24 CSS px a side on a phone' });
@@ -215,7 +235,7 @@ async function targets(lang) {
   await context.close();
 }
 
-await Promise.all(langs.flatMap((l) => [...schemes.map((s) => check(l, s)), reflow(l), fit(l), boxed(l), fold(l), targets(l)]));
+await Promise.all(langs.flatMap((l) => [...schemes.map((s) => check(l, s)), reflow(l), fit(l), boxed(l), fold(l), targets(l), ...(l === 'en' || l === 'ko' ? [phone(l)] : [])]));
 await browser.close();
 
 const rules = new Map();

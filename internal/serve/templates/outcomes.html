@@ -114,8 +114,8 @@
 </section>
 </div>
 
-<h2>{{t "By week"}}</h2>
-<div class="scroll"><table>
+<h2 id="outcomes-week-h">{{t "By week"}}</h2>
+<div class="scroll" tabindex="0" role="region" aria-labelledby="outcomes-week-h"><table>
 <thead><tr><th scope="col">{{t "Week of"}}</th><th scope="col" class="n">{{t "From the file"}}</th><th scope="col" class="n">{{t "Written in Lapilli"}}</th><th scope="col" class="n">{{t "Impact windows to decide"}}</th><th scope="col" class="n">{{t "Edits"}}</th>{{if ge .Use.People 0}}<th scope="col" class="n">{{t "People"}}</th>{{end}}</tr></thead>
 <tbody>{{range $i, $w := .Record.Weeks}}{{$u := index $.View.Use.Weeks $i}}
 <tr{{if eq $i $.View.Last}} class="current"{{end}}>

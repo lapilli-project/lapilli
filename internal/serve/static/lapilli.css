@@ -115,6 +115,7 @@ header.side .nav-side ul, header.side .nav-menu ul { margin-left: .95rem; paddin
 .menu-end a[aria-current] { color: var(--ink); font-weight: 600; background: var(--accent-wash); }
 header.side .menu-end ul { margin-left: .95rem; padding-left: .35rem; border-left: 1px solid var(--line-strong); }
 .menu-end .nav-group:first-child { margin-top: .6rem; padding-top: .6rem; border-top: 1px solid var(--line); }
+.menu-end .nav-group bdi { text-transform: none; letter-spacing: normal; }
 .menu-end li.role, .menu-end .menu-readonly { padding: .3rem .7rem; color: var(--dim); }
 .menu-end .menu-readonly { margin: .6rem 0 0; }
 .menu-end li form { margin: .3rem .7rem; }
@@ -380,9 +381,11 @@ a.tile-more { display: inline-block; margin-top: .4rem; font-size: .875rem; }
 /* A tile is one link: its whole face opens the list. Nothing else in it is
    to be pressed. */
 a.tile-more::after { content: ""; position: absolute; inset: 0; border-radius: 12px; }
-.tile:has(a.tile-more:hover) { border-color: var(--line-ui); }
-.tile:has(a.tile-more:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
-a.tile-more:focus-visible { outline-color: transparent; }
+@supports selector(:has(*)) {
+  .tile:has(a.tile-more:hover) { border-color: var(--line-ui); }
+  .tile:has(a.tile-more:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+  a.tile-more:focus-visible { outline-color: transparent; }
+}
 /* The second tier: the same tiles, smaller. */
 .tier-rest .tile { padding: .6rem .8rem; }
 .tier-rest .tile-value { font-size: 1.6rem; margin: 0; }
@@ -888,8 +891,10 @@ details.howto p { margin: .3rem 0 0; max-width: 46rem; }
   .nav-menu a, .menu-end a, .nav-menu .nav-group a, details.picker li a, details.picker li button, nav.ruletabs a { min-height: var(--control-h); }
   .nav-menu .nav-group a { display: flex; align-items: center; }
   details.picker li a, details.picker li button { display: flex; align-items: center; }
-  ul.chips a.chip, ul.chips span.chip { display: inline-flex; align-items: center; min-height: 2rem; }
-  td.labels .chip, div.labels .chip, details.more-labels > summary { display: inline-flex; align-items: center; min-height: 1.75rem; }
+  /* Chips stay inline-block, so that their words keep their spaces; the
+     height is padding. */
+  ul.chips a.chip, ul.chips span.chip { padding-block: .25rem; }
+  td.labels .chip, div.labels .chip, td.rule div.labels .chip, details.more-labels > summary { padding-block: .2rem; }
   /* A sort link moves to the next line whole before it breaks. */
   .tabs a { display: inline-block; padding-block: .35rem; }
   input[type=checkbox], input[type=radio], td.pick input { width: 1.25rem; height: 1.25rem; }
@@ -900,6 +905,9 @@ details.howto p { margin: .3rem 0 0; max-width: 46rem; }
 @media (max-width: 959.98px) {
   /* The bar's end is in the menu; the page starts close under the header. */
   .bar-end { display: none; }
+  /* The panel covers the page, and no script closes it: the page under it is
+     neither seen nor reached by Tab (WCAG 2.4.11). */
+  body:has(details.menu[open]) .page { visibility: hidden; }
   main { padding-top: 1rem; }
   .bar .ctx { gap: .4rem .5rem; }
   ul.seg a { padding: 0 .5rem; font-size: .95rem; }
@@ -925,6 +933,8 @@ details.howto p { margin: .3rem 0 0; max-width: 46rem; }
      scroll under it. */
   .rules-main th.rule, .rules-main td.rule, td.rule, th.rule { position: sticky; left: 0; z-index: 1; background: var(--bg); box-shadow: inset -1px 0 var(--line-strong); }
   td.rule { min-width: min(10rem, 46vw); max-width: 46vw; }
+  /* What takes the focus scrolls to the right of the frozen column, not under it. */
+  .scroll:has(> table td.rule) { scroll-padding-left: calc(46vw + .5rem); }
   .rules-main tbody tr:is(:hover, .has-more:has(+ tr.more:hover)) td.rule { background: color-mix(in srgb, var(--panel) 55%, var(--bg)); }
   tbody tr:hover td.rule { background: color-mix(in srgb, var(--panel) 55%, var(--bg)); }
   /* A number's notes stay in view and are no wider than the box, and, as
@@ -937,6 +947,7 @@ details.howto p { margin: .3rem 0 0; max-width: 46rem; }
   table.heat th.hn, table.heat th.hr { position: sticky; left: 0; z-index: 2; background: var(--card); max-width: 9.5rem; }
   table.heat th.hn:is(:hover, :focus-within) { z-index: 6; }
   table.weeks td.t, table.weeks th.t { position: sticky; left: 0; z-index: 1; background: var(--bg); }
+  table.weeks tbody tr:hover td.t { background: color-mix(in srgb, var(--panel) 55%, var(--bg)); }
   /* A rule's 84 days start at today, so that a day is a bar 7 px wide. */
   .strip-scroll { overflow-x: auto; direction: rtl; }
   .strip-scroll > * { direction: ltr; min-width: 40rem; }
