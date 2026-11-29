@@ -30,8 +30,10 @@
 <nav class="crumbs{{if .Crumb.Item}} deep{{end}}" aria-label="{{t "Breadcrumb"}}"><ol>{{with .Crumb}}{{if .Group}}<li>{{with .GroupHref}}<a href="{{$.Link .}}">{{t $.Crumb.Group}}</a>{{else}}{{t $.Crumb.Group}}{{end}}</li>{{end}}{{if .Name}}<li>{{if .Item}}<a href="{{$.Link .Href}}">{{t .Name}}</a>{{else}}<span aria-current="page">{{t .Name}}</span>{{end}}</li>{{end}}{{if .Item}}<li><span aria-current="page"><bdi>{{or $.Short $.Title}}</bdi></span></li>{{end}}{{end}}</ol></nav>
 <div class="bar">
 {{with .Bar}}{{if .Action}}<div class="ctx" role="group" aria-label="{{t .Label}}">
-  {{- if .Team}}<details class="picker"><summary><span class="bar-k">{{t "Team"}}</span> <span class="picked">{{if $.Ctx.Team}}{{$.Ctx.Team}}{{if $.Ctx.Mine}} ({{t "your team"}}){{end}}{{else}}{{t "All teams"}}{{end}}</span></summary>
+  {{- if .Team}}<details class="picker"{{if .Weeks}} name="bar-ctx"{{end}}><summary><span class="bar-k">{{t "Team"}}</span> <span class="picked">{{if $.Ctx.Team}}{{$.Ctx.Team}}{{if $.Ctx.Mine}} ({{t "your team"}}){{end}}{{else}}{{t "All teams"}}{{end}}</span></summary>
   <ul>{{range .Teams}}<li><a href="{{.Href}}"{{if .Current}} aria-current="true"{{end}}>{{if .Raw}}{{.Text}}{{if .Mine}} ({{t "your team"}}){{end}}{{else}}{{t .Text}}{{end}}</a></li>{{end}}</ul></details>{{end}}
+  {{- if and .Team .Weeks}}<details class="picker period" name="bar-ctx"><summary><span class="bar-k">{{t "Period"}}</span> <span class="picked">{{range .Periods}}{{if .Current}}{{t .Text}}{{end}}{{end}}</span></summary>
+  <ul>{{range .Periods}}<li><a href="{{.Href}}"{{if .Current}} aria-current="true"{{end}}>{{t .Text}}</a></li>{{end}}</ul></details>{{end}}
   {{- if .Weeks}}<span class="bar-k" id="bar-period">{{t "Period"}}</span><ul class="seg" aria-labelledby="bar-period">{{range .Periods}}<li><a href="{{.Href}}"{{if .Current}} aria-current="true"{{end}}>{{t .Text}}</a></li>{{end}}</ul>{{end}}
 </div>{{end}}{{end}}
 <div class="bar-right">

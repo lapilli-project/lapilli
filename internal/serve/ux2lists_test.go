@@ -164,7 +164,8 @@ func TestIncidentsOnePeriodControl(t *testing.T) {
 	s := pagesServer(t)
 	h := s.Handler()
 	_, body, _ := get(t, h, "/incidents?source=written&state=caught&add=1")
-	if n := strings.Count(body, ">12 weeks</a>"); n != 1 {
+	// The bar's period picker (a phone's) holds the same links as its segment.
+	if n := strings.Count(regexp.MustCompile(`(?s)<details class="picker period".*?</details>`).ReplaceAllString(body, ""), ">12 weeks</a>"); n != 1 {
 		t.Errorf("the period is chosen with %d sets of links, want the bar's", n)
 	}
 	for _, w := range []string{"1", "4", "12"} {

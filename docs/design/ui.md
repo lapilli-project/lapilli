@@ -385,6 +385,14 @@ row stay in view and are no wider than the box, and no wider than the
 table was without them. The heatmap, and a rule's 84 days, start at their
 latest end, as the reader came for the latest.
 
+Where the bar has a team and a period (the rules list, the incidents), the
+period is a `<details class="picker period">` on a phone, 640 px and under,
+shown as the team's is: its summary the current period, its list the same
+links taken on one press, opening from its right edge, and closing the
+team's (`name="bar-ctx"`). Both stay on one row at 320 px in every language,
+and the team's name keeps the room that is left. A period alone (a rule's
+page) keeps its links at every width, and wider than 640 px the links stay.
+
 Who is signed in, and the language, are at the bar's right end, on every
 page, those without a team or a search too (an error, signed out): two
 `<details>` pickers drawn as the team's, their lists opening under them

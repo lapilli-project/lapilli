@@ -182,3 +182,82 @@ func TestNarrowMenuEnd(t *testing.T) {
 		t.Errorf("a server anyone writes to: %s", end)
 	}
 }
+
+// TestPeriodPicker: where the bar has a team and a period, the period is
+// also a picker (a phone shows it in place of the links); a period alone,
+// or a team alone, has none.
+func TestPeriodPicker(t *testing.T) {
+	parallel(t)
+	s := pagesServer(t)
+	h := s.Handler()
+	picker := regexp.MustCompile(`(?s)<details class="picker period" name="bar-ctx">.*?</details>`)
+	seg := regexp.MustCompile(`(?s)<ul class="seg"[^>]*>(.*?)</ul>`)
+
+	_, body, _ := get(t, h, "/rules")
+	p := picker.FindString(body)
+	if p == "" {
+		t.Fatal("/rules: no period picker")
+	}
+	if !strings.Contains(p, `<span class="picked">4 weeks</span></summary>`) {
+		t.Errorf("the picker's summary isn't the current period: %s", p)
+	}
+	links := regexp.MustCompile(`(?s)<li>.*?</li>`)
+	if got, want := strings.Join(links.FindAllString(p, -1), ""), strings.Join(links.FindAllString(seg.FindString(body), -1), ""); got == "" || got != want {
+		t.Errorf("the picker's links are not the segment's:\n%s\n%s", got, want)
+	}
+	if !strings.Contains(p, `aria-current="true">4 weeks</a>`) || strings.Count(p, "aria-current") != 1 {
+		t.Errorf("the picker doesn't mark one period: %s", p)
+	}
+	// The team's picker is in the same exclusive group, before the period's.
+	if !strings.Contains(body, `<details class="picker" name="bar-ctx"><summary><span class="bar-k">Team</span>`) ||
+		strings.Index(body, `class="picker" name="bar-ctx"`) > strings.Index(body, `class="picker period"`) ||
+		strings.Index(body, `class="picker period"`) > strings.Index(body, `<ul class="seg"`) {
+		t.Error("the team's picker isn't before the period's, before the links")
+	}
+	_, body, _ = get(t, h, "/rules?weeks=12")
+	if !strings.Contains(picker.FindString(body), `<span class="picked">12 weeks</span>`) {
+		t.Error("weeks=12: the summary isn't 12 weeks")
+	}
+
+	// A period alone keeps its links; a team alone has no period.
+	_, body, _ = get(t, h, "/rules/Errors")
+	if picker.MatchString(body) || !seg.MatchString(body) || strings.Contains(body, `name="bar-ctx"`) {
+		t.Error("a rule's page (a period alone) has a period picker")
+	}
+	for _, path := range []string{"/firings", "/teams", "/proposals", "/tasks"} {
+		_, body, _ = get(t, h, path)
+		if picker.MatchString(body) {
+			t.Errorf("%s: a period picker", path)
+		}
+		if strings.Contains(body, `<details class="picker"`) && seg.MatchString(body) {
+			t.Errorf("%s: a team and links, and no picker for the period", path)
+		}
+	}
+
+	// The stylesheet: hidden everywhere, shown on a phone in place of the links.
+	b, err := files.ReadFile("static/lapilli.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	css := string(b)
+	queries, bodies := mediaBlocks(css)
+	outside := css
+	for _, q := range bodies {
+		outside = strings.Replace(outside, q, "", 1)
+	}
+	if !strings.Contains(outside, "details.picker.period { display: none; }") {
+		t.Error("the period picker isn't hidden outside a phone")
+	}
+	var phone int
+	for i, q := range queries {
+		if q == "(max-width: 640px)" && strings.Contains(bodies[i], "details.picker.period { display: block;") {
+			phone++
+			if !strings.Contains(bodies[i], "details.period ~ ul.seg") || !strings.Contains(bodies[i], "details.picker.period > ul { left: auto; right: 0; }") {
+				t.Errorf("the phone's block doesn't hide the links or open the list from the right: %s", bodies[i])
+			}
+		}
+	}
+	if phone != 1 {
+		t.Errorf("the period picker is shown in %d phone blocks, want 1", phone)
+	}
+}
