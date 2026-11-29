@@ -34,7 +34,7 @@ func TestBrandMark(t *testing.T) {
 	for _, want := range []string{
 		`<link rel="icon" href="/static/mark-32.png?v=` + staticSum + `" sizes="32x32" type="image/png">`,
 		`<link rel="icon" href="/static/mark-16.png?v=` + staticSum + `" sizes="16x16" type="image/png">`,
-		`<a class="brand" href="/"><img src="/static/mark-48.png?v=` + staticSum + `" alt="" width="24" height="24">Lapilli</a>`,
+		`<a class="brand" href="/"><img src="/static/mark-48.png?v=` + staticSum + `" alt="" width="24" height="24"><span class="brand-word">Lapilli</span></a>`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the frame lacks %s", want)

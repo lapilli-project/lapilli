@@ -336,16 +336,54 @@ in Korean and Japanese, which have no capitals to set a label apart, they
 read as one list. The menu a narrow screen opens draws them alike.
 
 On a screen 960 CSS px wide or more, the sidebar stays on the left as the
-page scrolls. Narrower, or zoomed in, it is
-a `<details>` under the name, closed until opened, whose summary names the
-page the reader is on ("Menu · Rules"), and nothing stays put over the
-page. A `<details>` can't be open on one screen and closed on another
-without a script, so the sidebar is drawn twice, as the menu (`nav
+page scrolls. Narrower, or zoomed in, the header is one row: the mark, the
+menu and a search link. The menu is a `<details>` whose summary names the
+page the reader is on ("Menu · Rules"), cut with an ellipsis where it is
+long; opened, it is a panel over the page, under the header, scrolled
+inside itself, not a list that pushes the page down. It ends with the
+language, each a link, and who is signed in with the sign-out button, as
+two plain lists, and the bar's end is left out there, as it would say them
+twice. The search link goes to the search page, whose form is the page's
+own; the bar's search form is shown there and nowhere else at this width.
+The word beside the mark is read out, not shown, under 600 px. The
+breadcrumb is shown only on the page of an item (a rule's), where the
+menu's summary can't say where the reader is; elsewhere it is the summary.
+The header stays put as the page scrolls only when the window is 480 CSS
+px tall or more: a phone on its side, or a page zoomed to 400% (320 by 256
+px), would have a bar over most of the page (WCAG 1.4.10), so there
+nothing is fixed. Where it stays, what takes the focus, and where a link
+to a part of a page lands, stops below it (WCAG 2.4.11), and the skip link
+is over it. A `<details>` can't be open on one screen and closed on
+another without a script, so the sidebar is drawn twice, as the menu (`nav
 aria-label="Menu"`) and as the sidebar (`nav aria-label="Pages"`), and the
 stylesheet shows one; the other is `display: none`, out of the
 accessibility tree. The page the reader is on has `aria-current="page"`;
 the page an item is of (Rules, on a rule's page), `aria-current="true"`.
 The skip link is first, as before.
+
+### Narrow screens and touch
+
+Three breakpoints, and no others. Narrow is 959.98 px and under: the
+sidebar is the menu, above. Touch is narrow, or a pointer that is a finger
+(`pointer: coarse`). Phone is 640 px and under.
+
+In touch, a field is 16 px: Safari zooms the page in on one that is
+smaller, and doesn't zoom out. A control is 44 px tall (`--control-h`): a
+button, a picker, a field, the menu's links, a rule's tabs, a period's
+links. A filter chip is 32 px, a label's chip 28, a box to check 20 px
+square; WCAG 2.5.8 asks 24 px. A sort link moves to the next line whole,
+not broken in a word.
+
+A tile is one link: its whole face opens its list, and nothing else in it
+is pressed.
+
+A wide table stays a table at phone width. Drawing its rows as cards would
+lose the table for VoiceOver in Safari (WebKit bug 257458), so the name
+column is frozen and the numbers scroll under it: the rules list's and the
+firings' rule, the heatmap's rule, the weeks' date. The notes under a rule's
+row stay in view and are no wider than the box, and no wider than the
+table was without them. The heatmap, and a rule's 84 days, start at their
+latest end, as the reader came for the latest.
 
 Who is signed in, and the language, are at the bar's right end, on every
 page, those without a team or a search too (an error, signed out): two

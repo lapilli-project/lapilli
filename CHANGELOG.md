@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Changed
+
+- On a narrow screen the header is one row (the mark, the menu and a search link), the page's title 132 to 150 px from the top of a phone's screen where it was 256 to 346, and it stays in view as the page scrolls when the window is 480 px tall or more.
+- The menu opens as a panel over the page and ends with the language and who is signed in; the bar's end is left out there.
+- The breadcrumb is shown on a narrow screen only on the page of an item, and the search form only on the search page, the header's link going there.
+- A field is 16 px on a phone, so that Safari doesn't zoom the page in on it, and controls, links in the menu, tabs and chips are large enough to press.
+- A tile is one link: its whole face opens its list.
+- On a phone the rules list and the firings list keep the rule's name in view as the numbers scroll, a rule's notes with it; the overview's heatmap and weeks keep theirs, the heatmap starts at the latest weeks, and a rule's 84 days start at today.
+- Cards and legends are tighter on a phone, and What to look at puts each button under its words.
+
 ## [0.73.0] - 2026-11-27
 
 A source that fails, and time no run replayed, are never shown as zero:

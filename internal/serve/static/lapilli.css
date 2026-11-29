@@ -73,7 +73,7 @@ body {
 /* What a keyboard needs: a way past the sidebar to the page, and a ring
    round where the focus is. */
 .skip {
-  position: absolute; left: 16px; top: -10rem; z-index: 20; padding: .45rem 1rem;
+  position: absolute; left: 16px; top: -10rem; z-index: 40; padding: .45rem 1rem;
   background: var(--card); border: 1px solid var(--line-ui); border-radius: 9999px; box-shadow: var(--shadow);
 }
 .skip:focus { top: 8px; }
@@ -83,9 +83,13 @@ body {
 
 /* The frame (docs/design/ui.md). On a wide screen the pages are a sidebar
    on the left, in four groups, kept in view as the page scrolls; on a
-   narrow one, or zoomed in, the sidebar is a menu under the name, closed
-   until opened, and nothing stays put over the page. The sidebar is drawn
-   twice, as the menu and as the sidebar, and only one is shown. */
+   narrow one, or zoomed in, the header is one row, the name, the menu and
+   a search link, and the sidebar is the menu, closed until opened, laid
+   over the page under the header; it ends with the language and who is
+   signed in. The header stays put only where the window is tall enough
+   for it (480 CSS px), so that nothing is fixed over a page seen through a
+   slit. The sidebar is drawn twice, as the menu and as the sidebar, and
+   only one is shown. */
 header.side { background: var(--card); }
 .brand { display: flex; align-items: center; gap: .5rem; font: 600 1.1rem/1 var(--sans); color: var(--ink); text-decoration: none; }
 /* The micro-mark (docs/design/ui.md, "The mark"): as it is drawn, never
@@ -106,6 +110,16 @@ header.side .nav-side ul, header.side .nav-menu ul { margin-left: .95rem; paddin
 .nav-side a:hover, .nav-menu a:hover { color: var(--ink); background: var(--panel); }
 .nav-side a[aria-current], .nav-menu a[aria-current] { color: var(--ink); font-weight: 600; background: var(--accent-wash); }
 .count { font-size: .8rem; font-weight: 500; color: var(--ink); background: var(--panel); border-radius: 9999px; padding: 0 .5rem; font-variant-numeric: tabular-nums; }
+.menu-end a { display: flex; justify-content: space-between; align-items: center; gap: .5rem; padding: .3rem .7rem; border-radius: var(--control-r); color: var(--ink); text-decoration: none; }
+.menu-end a:hover { color: var(--ink); background: var(--panel); }
+.menu-end a[aria-current] { color: var(--ink); font-weight: 600; background: var(--accent-wash); }
+header.side .menu-end ul { margin-left: .95rem; padding-left: .35rem; border-left: 1px solid var(--line-strong); }
+.menu-end .nav-group:first-child { margin-top: .6rem; padding-top: .6rem; border-top: 1px solid var(--line); }
+.menu-end li.role, .menu-end .menu-readonly { padding: .3rem .7rem; color: var(--dim); }
+.menu-end .menu-readonly { margin: .6rem 0 0; }
+.menu-end li form { margin: .3rem .7rem; }
+.find-link { display: none; }
+.find-icon { flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 details.menu { margin: 0; }
 details.menu > summary { display: inline-flex; align-items: center; gap: .3rem; min-height: var(--control-h); padding: .3rem .8rem; border: 1px solid var(--line-ui); border-radius: var(--control-r); color: var(--ink); font-size: 1rem; }
 .menu-here { color: var(--dim); }
@@ -119,10 +133,32 @@ details.menu > summary { display: inline-flex; align-items: center; gap: .3rem; 
   details.menu { display: none; }
 }
 @media (max-width: 959.98px) {
-  header.side { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; padding: .6rem 16px; border-bottom: 1px solid var(--line); }
+  header.side { position: relative; display: flex; flex-wrap: nowrap; align-items: center; gap: .5rem; padding: .4rem 16px; border-bottom: 1px solid var(--line); }
   nav.nav-side { display: none; }
-  details.menu { order: 3; flex-basis: 100%; }
-  details.menu[open] > summary { margin-bottom: .2rem; }
+  .brand { flex: none; }
+  details.menu { flex: 1 1 auto; min-width: 0; }
+  details.menu > summary { display: flex; min-width: 0; }
+  .menu-here { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  details.menu[open] > .menu-panel {
+    position: absolute; left: 0; right: 0; top: 100%; z-index: 30; max-height: 80vh; max-height: calc(100dvh - 4rem); overflow-y: auto; overscroll-behavior: contain;
+    background: var(--card); border-bottom: 1px solid var(--line-strong); box-shadow: 0 6px 20px #0000002e; padding: .2rem 16px 1rem;
+  }
+  .find-link { display: inline-flex; flex: none; align-items: center; justify-content: center; min-width: var(--control-h); min-height: var(--control-h); border: 1px solid var(--line-ui); border-radius: var(--control-r); background: var(--card); color: var(--ink); }
+  nav.crumbs:not(.deep) { display: none; }
+  nav.crumbs.deep ol { font-size: .85rem; line-height: 1.35; margin-bottom: .3rem; }
+}
+/* Under 600 px the header has room for the mark alone; the word is read
+   out, so that the link is still named "Lapilli". */
+@media (max-width: 599.98px) {
+  .brand-word { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+}
+/* Only a one-row header stays put, and only in a window 480 CSS px tall or
+   more: a phone on its side, or a page zoomed to 400% (320 by 256), has
+   nothing fixed over it (WCAG 1.4.10), and what takes the focus or is
+   linked to stops below the header (WCAG 2.4.11). */
+@media (max-width: 959.98px) and (min-height: 480px) {
+  header.side { position: sticky; top: 0; z-index: 30; }
+  html { scroll-padding-top: 4.5rem; }
 }
 /* Where the page is, and the team, the period and the search it is
    looked at with. */
@@ -144,6 +180,17 @@ nav.crumbs [aria-current] { color: var(--ink); }
 .bar-right { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; justify-content: flex-end; margin-left: auto; min-width: 0; max-width: 100%; }
 @media (max-width: 959.98px) {
   .bar-right { width: 100%; justify-content: space-between; }
+  .bar { gap: .5rem; margin-bottom: .9rem; }
+  /* The search is the header's link, but on the search page, where its form
+     is the page's own. */
+  .bar-right:not(:has(form.find.here)) { display: none; }
+  .bar:not(:has(.ctx, form.find.here)) { display: none; }
+  form.find.here { width: 100%; }
+  form.find.here label { flex: 1 1 12rem; }
+  form.find.here input[type=search] { width: 100%; }
+  /* The team's key and the period's label are read out, not shown: the
+     picker and the links say what they are by their own words. */
+  .bar-k, details.picker .bar-k { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
 }
 .bar-end { position: relative; display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; justify-content: flex-end; margin-left: auto; max-width: 100%; }
 .find input[type=search] { width: min(18rem, 100%); }
@@ -320,7 +367,7 @@ table.weeks td.t .tag { white-space: normal; }
 @media (min-width: 56rem) {
   .tier { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
-.tile { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: .9rem 1rem; min-width: 0; }
+.tile { position: relative; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: .9rem 1rem; min-width: 0; }
 .tile-label { font-size: .95rem; color: var(--dim); }
 .tile-value { font: 500 2.3rem/1.2 var(--sans); letter-spacing: -.01em; overflow-wrap: anywhere; margin: .15rem 0; }
 .tile-of { font-size: .875rem; color: var(--dim); min-height: 1.2em; }
@@ -330,6 +377,12 @@ table.weeks td.t .tag { white-space: normal; }
 .tile-spark circle { fill: var(--viz-caught); }
 /* Each tile links to the list that makes its number, over the same week. */
 a.tile-more { display: inline-block; margin-top: .4rem; font-size: .875rem; }
+/* A tile is one link: its whole face opens the list. Nothing else in it is
+   to be pressed. */
+a.tile-more::after { content: ""; position: absolute; inset: 0; border-radius: 12px; }
+.tile:has(a.tile-more:hover) { border-color: var(--line-ui); }
+.tile:has(a.tile-more:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+a.tile-more:focus-visible { outline-color: transparent; }
 /* The second tier: the same tiles, smaller. */
 .tier-rest .tile { padding: .6rem .8rem; }
 .tier-rest .tile-value { font-size: 1.6rem; margin: 0; }
@@ -821,3 +874,70 @@ details.howto p { margin: .3rem 0 0; max-width: 46rem; }
 /* All clear, nothing to look at: the empty state's title, ok, and its
    edge. Nothing else left to do is said in no colour. */
 .empty-clear { border-color: var(--ok-line); }
+
+/* Narrow screens and touch (docs/design/ui.md). Last, so that each of these
+   wins over the rule it changes. The breakpoints are three: narrow (the
+   sidebar is a menu, above), touch (narrow, or a pointer that is a finger)
+   and phone (640 CSS px and under, where the wide tables keep their name in
+   view). */
+/* A finger needs a field at 16 px, or Safari zooms the page in on it, and a
+   control 44 px tall; a chip 32 px, a label's 28 (WCAG 2.5.8 asks 24). */
+@media (max-width: 959.98px), (pointer: coarse) {
+  :root { --control-h: 2.75rem; }
+  input, select, textarea, td.said select, .criteria textarea { font-size: 1rem; }
+  .nav-menu a, .menu-end a, .nav-menu .nav-group a, details.picker li a, details.picker li button, nav.ruletabs a { min-height: var(--control-h); }
+  .nav-menu .nav-group a { display: flex; align-items: center; }
+  details.picker li a, details.picker li button { display: flex; align-items: center; }
+  ul.chips a.chip, ul.chips span.chip { display: inline-flex; align-items: center; min-height: 2rem; }
+  td.labels .chip, div.labels .chip, details.more-labels > summary { display: inline-flex; align-items: center; min-height: 1.75rem; }
+  /* A sort link moves to the next line whole before it breaks. */
+  .tabs a { display: inline-block; padding-block: .35rem; }
+  input[type=checkbox], input[type=radio], td.pick input { width: 1.25rem; height: 1.25rem; }
+  form.facets label.opt { min-height: var(--control-h); }
+  summary { padding-block: .45rem; }
+  details.def > summary { padding-block: 0; }
+}
+@media (max-width: 959.98px) {
+  /* The bar's end is in the menu; the page starts close under the header. */
+  .bar-end { display: none; }
+  main { padding-top: 1rem; }
+  .bar .ctx { gap: .4rem .5rem; }
+  ul.seg a { padding: 0 .5rem; font-size: .95rem; }
+  /* The team's name is cut, not wrapped, to leave the period beside it. */
+  .bar .ctx > details.picker { flex: 1 1 0; min-width: 4rem; }
+  .bar .ctx > details.picker > summary { display: flex; }
+  .bar .ctx > details.picker .picked { min-width: 0; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bar .ctx > ul.seg { flex: none; }
+  details.picker > summary { padding-inline: .6rem; }
+  /* What to look at: an action a block, its button on its own line under
+     its words, at the start. */
+  section.look ol.actions > li { padding: .6rem 0; }
+  section.look ol.actions > li + li { border-top: 1px solid var(--line); }
+  section.look ol.actions form.track, section.look ol.actions .action-off { display: block; margin: .45rem 0 0; }
+  section.look ol.actions .action-off { display: flex; }
+  section.look ol.actions a.pill { display: block; width: fit-content; margin: .45rem 0 0; }
+}
+@media (max-width: 640px) {
+  .card { padding: .8rem .75rem; }
+  .legend { font-size: .8rem; gap: .1rem .7rem; }
+  /* A wide table stays a table (a row drawn as a card loses its table to
+     VoiceOver in Safari); its name column stays in view as the numbers
+     scroll under it. */
+  .rules-main th.rule, .rules-main td.rule, td.rule, th.rule { position: sticky; left: 0; z-index: 1; background: var(--bg); box-shadow: inset -1px 0 var(--line-strong); }
+  td.rule { min-width: min(10rem, 46vw); max-width: 46vw; }
+  .rules-main tbody tr:is(:hover, .has-more:has(+ tr.more:hover)) td.rule { background: color-mix(in srgb, var(--panel) 55%, var(--bg)); }
+  tbody tr:hover td.rule { background: color-mix(in srgb, var(--panel) 55%, var(--bg)); }
+  /* A number's notes stay in view and are no wider than the box, and, as
+     before, widen no column. */
+  .rules-main .scroll { container-type: inline-size; }
+  .rules-main p.row-notes { position: sticky; left: .4rem; width: 0; min-width: min(100%, calc(100cqw - 3rem)); max-width: calc(100cqw - 3rem); }
+  /* The heatmap starts at the latest weeks; the rule's name stays. */
+  .scroll:has(> table.heat) { direction: rtl; }
+  table.heat { direction: ltr; }
+  table.heat th.hn, table.heat th.hr { position: sticky; left: 0; z-index: 2; background: var(--card); max-width: 9.5rem; }
+  table.heat th.hn:is(:hover, :focus-within) { z-index: 6; }
+  table.weeks td.t, table.weeks th.t { position: sticky; left: 0; z-index: 1; background: var(--bg); }
+  /* A rule's 84 days start at today, so that a day is a bar 7 px wide. */
+  .strip-scroll { overflow-x: auto; direction: rtl; }
+  .strip-scroll > * { direction: ltr; min-width: 40rem; }
+}
