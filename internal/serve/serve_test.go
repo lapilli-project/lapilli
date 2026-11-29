@@ -340,7 +340,7 @@ func TestServe(t *testing.T) {
 		t.Errorf("the rule's proposals should show the review:\n%s", body)
 	}
 	_, body, _ = get(t, h, "/rules/Errors?tab=versions")
-	if !strings.Contains(body, `<h2>Versions</h2>`) || !strings.Contains(body, "<pre>errors &gt; 5</pre></td><td>15m</td>") {
+	if !strings.Contains(body, `<h2 id="versions-h">Versions</h2>`) || !strings.Contains(body, "<pre>errors &gt; 5</pre></td><td>15m</td>") {
 		t.Errorf("the rule's versions should show the new one:\n%s", body)
 	}
 }

@@ -4,15 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Incidents · Lapilli</title>
-<link rel="icon" href="/static/mark-32.png?v=c3ff0c08d625" sizes="32x32" type="image/png">
-<link rel="icon" href="/static/mark-16.png?v=c3ff0c08d625" sizes="16x16" type="image/png">
-<link rel="stylesheet" href="/static/lapilli.css?v=c3ff0c08d625">
+<link rel="icon" href="/static/mark-32.png?v=51339330d545" sizes="32x32" type="image/png">
+<link rel="icon" href="/static/mark-16.png?v=51339330d545" sizes="16x16" type="image/png">
+<link rel="stylesheet" href="/static/lapilli.css?v=51339330d545">
 </head>
 <body>
 <a class="skip" href="#main">Skip to the page</a>
 <header class="side">
-  <a class="brand" href="/"><img src="/static/mark-48.png?v=c3ff0c08d625" alt="" width="24" height="24">Lapilli</a>
+  <a class="brand" href="/"><img src="/static/mark-48.png?v=51339330d545" alt="" width="24" height="24"><span class="brand-word">Lapilli</span></a>
   <details class="menu"><summary>Menu<span class="menu-here"><span aria-hidden="true"> · </span><span class="vh">: </span>Incidents</span></summary>
+  <div class="menu-panel">
   <nav class="nav-menu" aria-label="Menu">
   <p class="nav-group" id="menu-see">Monitoring</p>
   <ul aria-labelledby="menu-see"><li><a href="/">Overview</a></li><li><a href="/rules">Rules</a></li><li><a href="/incidents" aria-current="page">Incidents</a></li><li><a href="/marked">Marked windows</a></li><li><a href="/firings">Alert history</a></li></ul>
@@ -23,7 +24,15 @@
   <p class="nav-group" id="menu-manage"><a href="/manage">Administration</a></p>
   <ul aria-labelledby="menu-manage"><li><a href="/teams">Teams</a></li><li><a href="/settings">Settings</a></li><li><a href="/sources">Sources</a></li><li><a href="/runs">Run history</a></li><li><a href="/orphans">Cleanup</a></li></ul>
 </nav>
+  <div class="menu-end">
+<p class="nav-group" id="menu-end-lang">Language</p>
+<ul aria-labelledby="menu-end-lang"><li><a href="/lang?to=auto&amp;back=%2Fincidents" aria-current="true">Browser&#39;s language</a></li><li><a href="/lang?to=en&amp;back=%2Fincidents" lang="en" hreflang="en">English</a></li><li><a href="/lang?to=es&amp;back=%2Fincidents" lang="es" hreflang="es">Español</a></li><li><a href="/lang?to=ja&amp;back=%2Fincidents" lang="ja" hreflang="ja">日本語</a></li><li><a href="/lang?to=ko&amp;back=%2Fincidents" lang="ko" hreflang="ko">한국어</a></li></ul>
+<p class="nav-group" id="menu-end-who">Signed in as <bdi>viewer@example.com</bdi></p>
+<ul aria-labelledby="menu-end-who"><li class="role">viewer</li></ul>
+</div>
+  </div>
   </details>
+  <a class="find-link" href="/search"><svg class="find-icon" aria-hidden="true" viewBox="0 0 20 20" width="18" height="18"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M12.6 12.6L17 17"/></svg><span class="vh">Search</span></a>
   <nav class="nav-side" aria-label="Pages">
   <p class="nav-group" id="side-see">Monitoring</p>
   <ul aria-labelledby="side-see"><li><a href="/">Overview</a></li><li><a href="/rules">Rules</a></li><li><a href="/incidents" aria-current="page">Incidents</a></li><li><a href="/marked">Marked windows</a></li><li><a href="/firings">Alert history</a></li></ul>

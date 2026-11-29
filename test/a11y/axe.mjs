@@ -5,7 +5,9 @@
 // overview's table of the weeks fit their boxes on a laptop's screen, 1280
 // CSS px and wider; that a checkbox is on the line of its words, at 320,
 // 1280, 1440 and 1920 CSS px; and that a disabled field looks it, in light
-// and in dark. Run by axe.sh.
+// and in dark; that on a phone (390 by 844) the page's title is within 160
+// CSS px of the top (fold-390), and every control to press is 24 CSS px each
+// way (target-24, WCAG 2.5.8). Run by axe.sh.
 //
 // BASE is where the pages are served. Prints the violations by rule, and
 // writes them all as JSON to OUT when it is set. Exits 1 when there are any.
@@ -140,7 +142,100 @@ async function boxed(lang) {
   }
 }
 
-await Promise.all(langs.flatMap((l) => [...schemes.map((s) => check(l, s)), reflow(l), fit(l), boxed(l)]));
+// phone is the full axe rule set on a phone (390 by 844), where a table
+// scrolls in its box and the box has to be reached by a keyboard.
+async function phone(lang) {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, colorScheme: 'light', extraHTTPHeaders: { 'Accept-Language': lang } });
+  const page = await context.newPage();
+  for (const path of paths) {
+    await page.goto(base + path);
+    const { violations } = await new AxeBuilder({ page }).withTags(tags).analyze();
+    for (const v of violations) {
+      found.push({ rule: v.id, impact: v.impact, path, lang, scheme: '390px', nodes: v.nodes.length,
+        targets: v.nodes.slice(0, 3).map((n) => n.target.join(' ')), help: v.help });
+    }
+  }
+  await context.close();
+}
+
+// fold is the page's title in the first screen of a phone: its header is
+// one row, not a stack that leaves a screen of controls before the page.
+async function fold(lang) {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, extraHTTPHeaders: { 'Accept-Language': lang } });
+  const page = await context.newPage();
+  for (const path of paths) {
+    await page.goto(base + path);
+    // A notice before the title (a failed run, an agent's proposal) is
+    // what the page has to say first, not the frame's: it isn't counted.
+    const top = await page.evaluate(() => {
+      const h1 = document.querySelector('main h1');
+      const notices = [...document.querySelectorAll('.statuses, main .notice')]
+        .filter((n) => h1.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_PRECEDING && !n.closest('.statuses') === !n.matches('.statuses') && !(n.matches('.notice') && n.closest('.statuses')));
+      return h1.getBoundingClientRect().top - notices.reduce((a, n) => a + n.getBoundingClientRect().height, 0);
+    });
+    if (top > 160) {
+      found.push({ rule: 'fold-390', impact: 'moderate', path, lang, scheme: 'light', nodes: 1, targets: [`the title is ${Math.round(top)}px down`],
+        help: 'The page\'s title is below the first 160 CSS px of a phone\'s screen' });
+    }
+  }
+  await context.close();
+}
+
+// targets are the controls to press on a phone, each 24 CSS px both ways
+// (WCAG 2.5.8). A box to check is 20 px: it is a target by the spacing
+// exception only, so it has no other control within the 24 px circle round
+// its centre, or its label is the target.
+async function targets(lang) {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, extraHTTPHeaders: { 'Accept-Language': lang } });
+  const page = await context.newPage();
+  for (const path of paths) {
+    await page.goto(base + path);
+    const measure = () => page.evaluate(() => {
+      const sel = 'button, a.button, summary, input:not([type=hidden]), select, ul.seg a, .nav-menu a, .menu-end a, a.chip, a.find-link';
+      const seen = [...document.querySelectorAll(sel)].filter((e) => {
+        const s = getComputedStyle(e);
+        const b = e.getBoundingClientRect();
+        return s.visibility !== 'hidden' && s.display !== 'none' && b.width > 0 && b.height > 0 && getComputedStyle(e).display !== 'inline'
+          && e.getBoundingClientRect().width > 1 && !e.closest('details:not([open]) > :not(summary)');
+      });
+      const out = [];
+      for (const e of seen) {
+        const b = e.getBoundingClientRect();
+        const label = e.closest('label');
+        if (e.matches('input[type=checkbox], input[type=radio]')) {
+          const l = label ? label.getBoundingClientRect() : b;
+          if (Math.min(l.width, l.height) >= 24) {
+            continue;
+          }
+          const cx = b.left + b.width / 2, cy = b.top + b.height / 2;
+          const near = seen.some((o) => o !== e && (() => {
+            const r = o.getBoundingClientRect();
+            const dx = Math.max(r.left - cx, 0, cx - r.right), dy = Math.max(r.top - cy, 0, cy - r.bottom);
+            return Math.hypot(dx, dy) < 12;
+          })());
+          if (!near) {
+            continue;
+          }
+        }
+        if (Math.min(b.width, b.height) < 24) {
+          out.push(`${e.tagName.toLowerCase()} ${(e.textContent || e.getAttribute('aria-label') || e.name || '').trim().replace(/\s+/g, ' ').slice(0, 30)} ${Math.round(b.width)}x${Math.round(b.height)}`);
+        }
+      }
+      return out;
+    });
+    // Once as the page is, once with the menu open, which holds links of its own.
+    const small = await measure();
+    await page.click('details.menu > summary');
+    small.push(...await measure());
+    if (small.length) {
+      found.push({ rule: 'target-24', impact: 'serious', path, lang, scheme: 'light', nodes: small.length, targets: small.slice(0, 5),
+        help: 'A control to press is under 24 CSS px a side on a phone' });
+    }
+  }
+  await context.close();
+}
+
+await Promise.all(langs.flatMap((l) => [...schemes.map((s) => check(l, s)), reflow(l), fit(l), boxed(l), fold(l), targets(l), ...(l === 'en' || l === 'ko' ? [phone(l)] : [])]));
 await browser.close();
 
 const rules = new Map();

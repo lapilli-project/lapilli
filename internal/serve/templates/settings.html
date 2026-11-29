@@ -48,9 +48,9 @@
 {{with .Notify}}{{template "notifystatus" (on $ .)}}{{end}}
 
 {{with .Try}}
-<h2>{{t "Tried on %s → %s" (at $loc .From) (at $loc .To)}}</h2>
+<h2 id="tried-h">{{t "Tried on %s → %s" (at $loc .From) (at $loc .To)}}</h2>
 {{if .Same}}<p>{{t "Nothing would change."}}</p>{{end}}
-{{if .Rules}}<div class="scroll"><table>
+{{if .Rules}}<div class="scroll" tabindex="0" role="region" aria-labelledby="tried-h"><table>
 <thead><tr><th scope="col">{{t "Rule"}}</th><th scope="col" class="n">{{t "Fired"}}</th><th scope="col" class="n">{{t "○ Caught now"}}</th><th scope="col" class="n">{{t "○ Would catch"}}</th><th scope="col">{{t "Precision"}}</th>{{if .Responding}}<th scope="col">{{t "Actionable"}}</th><th scope="col">{{t "Noisy"}}</th>{{end}}</tr></thead>
 <tbody>{{range .Rules}}<tr><td><bdi>{{.Rule}}</bdi></td><td class="n">{{fired .Before}}</td><td class="n">{{caught .Before}}</td><td class="n">{{caught .After}}</td><td>{{pct .Before}} → {{pct .After}}</td>{{if $.View.Try.Responding}}<td>{{with .Before}}{{actionable .Responses}}{{else}}–{{end}} → {{with .After}}{{actionable .Responses}}{{else}}–{{end}}</td><td>{{template "noisystate" .Before}} → {{template "noisystate" .After}}</td>{{end}}</tr>{{end}}</tbody>
 </table></div>{{end}}
@@ -64,18 +64,18 @@
 {{end}}{{template "bottom" .}}{{end}}
 
 {{define "runs"}}{{$title := t "Run history"}}{{template "top" (titled . $title)}}{{$loc := .Loc}}{{with .View}}
-<h1>{{$title}}</h1>
+<h1 id="runs-h">{{$title}}</h1>
 <p class="lede">{{t "Firings are in up to %s." (at $loc .Cursor)}}{{with .Took}} {{t "The last run took %s." (dur .)}}{{end}}</p>
 <p class="row"><a href="{{$.Link "/sources"}}">{{t "Sources: how each was last read, and its errors"}}</a> <a href="{{$.Link "/activity"}}">{{t "Activity log"}}</a></p>
 {{with .Config}}{{if .Problems}}{{template "configproblems" (on $ .)}}{{end}}{{end}}
-<div class="scroll"><table>
+<div class="scroll" tabindex="0" role="region" aria-labelledby="runs-h"><table>
 <thead><tr><th scope="col">{{t "Kind"}}</th><th scope="col">{{t "Started"}}</th><th scope="col">{{t "Period"}}</th><th scope="col" class="n">{{t "Firings"}}</th><th scope="col">{{t "Not replayed"}}</th><th scope="col">{{t "Error"}}</th></tr></thead>
 <tbody>{{range .Runs}}
 <tr><td>{{t .Kind}}</td><td class="t">{{at $loc .Started}}</td><td class="t">{{at $loc .From}} → {{at $loc .To}}</td><td class="n">{{.Firings}}</td>
 <td>{{with .Failed}}<span class="status-warn">{{range $rule, $why := .}}{{$rule}}: {{$why}}<br>{{end}}</span>{{end}}</td><td>{{if eq .Kind "held"}}<span class="status-warn"><span aria-hidden="true">⚠&#xFE0E;</span> {{.Error}}</span>{{else}}{{with .Error}}<span class="status-bad"><span aria-hidden="true">✕</span> {{flagsAsCode .}}</span>{{end}}{{end}}</td></tr>{{else}}<tr><td colspan="6" class="quiet">{{t "None yet."}}</td></tr>{{end}}</tbody>
 </table></div>
-{{if or .Sources .Copying}}<h2>{{t "Firings copied in"}}</h2>
-<div class="scroll"><table>
+{{if or .Sources .Copying}}<h2 id="copied-h">{{t "Firings copied in"}}</h2>
+<div class="scroll" tabindex="0" role="region" aria-labelledby="copied-h"><table>
 <thead><tr><th scope="col">{{t "Source"}}</th><th scope="col">{{t "Last written"}}</th><th scope="col">{{t "Period"}}</th><th scope="col" class="n">{{t "Firings"}}</th><th scope="col" class="n">{{t "Rules"}}</th><th scope="col">{{t "Last changed"}}</th></tr></thead>
 <tbody>{{range .Sources}}
 <tr><td>{{.Name}}</td><td class="t">{{at $loc .Written}}</td><td class="t">{{at $loc .From}} → {{at $loc .To}}</td><td class="n">{{.Firings}}</td><td class="n">{{.Rules}}</td><td class="t">{{at $loc .Changed}}</td></tr>{{else}}<tr><td colspan="6" class="quiet">{{t "None yet."}}</td></tr>{{end}}</tbody>
@@ -89,8 +89,8 @@
 {{if eq .HistoryOff "unusable"}}<br><strong class="status-warn"><span aria-hidden="true">⚠&#xFE0E;</span> {{t "Grafana's alert state history over %s couldn't be used, as it answered: its rules weren't checked that day. The log says why." (day $loc .EmptyDay)}}</strong>{{end}}
 {{if eq .HistoryOff "too many"}}<br><strong class="status-warn"><span aria-hidden="true">⚠&#xFE0E;</span> {{t "Grafana's alert state history held more changes of state over %s than are read at once: its rules weren't checked that day." (day $loc .EmptyDay)}}</strong>{{end}}
 {{with .Elsewhere}}<br>{{t "Really fired over the last week, with no rule given by that name: %s." (join . ", ")}}{{end}}</p>{{end}}
-{{with .OnCall}}<h2>{{t "On-call schedules"}}</h2>
-<div class="scroll"><table><thead><tr><th scope="col">{{t "Schedule"}}</th><th scope="col">{{t "Read"}}</th><th scope="col">{{t "Turns kept"}}</th><th scope="col">{{t "From and to"}}</th></tr></thead>
+{{with .OnCall}}<h2 id="oncall-h">{{t "On-call schedules"}}</h2>
+<div class="scroll" tabindex="0" role="region" aria-labelledby="oncall-h"><table><thead><tr><th scope="col">{{t "Schedule"}}</th><th scope="col">{{t "Read"}}</th><th scope="col">{{t "Turns kept"}}</th><th scope="col">{{t "From and to"}}</th></tr></thead>
 <tbody>{{range .}}<tr><td>{{.Name}}</td><td class="t">{{if .OK.IsZero}}{{t "not yet"}}{{else}}{{at $loc .OK}}{{end}}</td><td class="n">{{.Turns}}</td><td class="t">{{if .Turns}}{{at $loc .From}} → {{at $loc .To}}{{end}}</td></tr>
 {{with .Err}}<tr><td colspan="4"><strong class="status-bad"><span aria-hidden="true">✕</span> {{t "The last read failed, and the turns kept stay: %s" .}}</strong></td></tr>{{end}}
 {{with .Unknown}}<tr><td colspan="4">{{tbdi "Its turns name people --on-call doesn't, whose turns go by the team's hours: %s." (join . ", ")}}</td></tr>{{end}}
