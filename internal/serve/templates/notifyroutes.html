@@ -3,7 +3,7 @@ and each destination an event goes to, with how its notices went: names and
 counts, never a URL. Why the latest notice still unsent failed is an
 admin's to read. */}}
 {{define "notifyroutes"}}{{$p := .P}}{{$admin := $p.Status.Admin}}{{with .V}}
-<h3 id="routes">{{t "Routes"}}</h3>
+<h4 id="routes">{{t "Routes"}}</h4>
 {{if .Err}}{{template "warnnotice"}}{{if $admin}}{{tbdi "--config's notify: can't be used: %s." (flagsAsCode (.ErrText $p.Lang))}}{{else}}{{tbdi "Line %d of --config's notify: can't be used: an admin sees why." .Line}}{{end}} {{if .Broken}}{{t "No routes have been read since lapilli serve started: what happens is told as without them."}}{{else if .Declared}}{{t "The routes read at %s stay in force." (at $p.Loc .At)}}{{end}}</p>{{end}}
 {{- range .Unknown}}{{template "warnnotice"}}{{tbdi "--config's notify: names a destination this replica's flags don't give, left out of the routes here: %s." (flagsAsCode (.In $p.Lang))}}</p>{{end}}
 {{- with .UnknownMore}}{{template "warnnotice"}}{{t "and %d more" .}}</p>{{end}}

@@ -1,26 +1,28 @@
 {{define "reports"}}{{$title := t "Reports"}}{{template "top" (titled . $title)}}{{$loc := .Loc}}{{$ro := not .View.Teams}}{{if .Status.Admin}}{{$ro = false}}{{end}}{{$admin := .Status.Admin}}{{$none := ""}}{{if not .View.Dests}}{{$none = "Nowhere to send a report yet"}}{{end}}{{$may := not $ro}}{{if and (not .Status.ReadOnly) (not .Status.Admin) (not .View.Teams)}}{{$may = true}}{{$none = "No team yet: an editor makes a team's report"}}{{end}}{{with .View}}
 <div class="head"><h1>{{$title}}</h1>{{template "action" (mainAction $ "Add a report" $may "team" $none)}}</div>
-<p class="lede">{{t "Reports sent on a schedule: when, over what span, for whom, where to, and what each holds. Each is sent once for each span, through the outbox, when the ledger has the span. Admins make and change them; everyone sees them and a preview."}} {{t "A team's editors make their team's, to its own destination."}}</p>
+<p class="lede">{{t "Reports Lapilli sends on a schedule, each once for each span."}}</p>
+<details class="howto"><summary>{{t "How it works"}}</summary><p class="quiet">{{t "Each report is sent once for each span, through the outbox, when the ledger has the span. Admins make and change them; everyone sees them and a preview."}} {{t "A team's editors make their team's, to its own destination."}}</p></details>
 {{if .Declared}}<p{{if .MayEditDeclared}} id="declared-why" class="why"{{else}} class="quiet"{{end}}>{{t "Declared in config — change it in values"}}</p>{{end}}
-<div class="scroll"><table>
-<thead><tr><th scope="col">{{t "Report"}}</th><th scope="col">{{t "When"}}</th><th scope="col">{{t "For whom"}}</th><th scope="col">{{t "Holds"}}</th><th scope="col">{{t "To"}}</th><th scope="col">{{t "Last sent for"}}</th><td></td></tr></thead>
+<div class="scroll" tabindex="0" role="region" aria-label="{{t "Reports"}}"><table class="reports">
+<thead><tr><th scope="col">{{t "Report"}}</th><th scope="col">{{t "State"}}</th><th scope="col">{{t "When"}}</th><th scope="col">{{t "For whom"}}</th><th scope="col">{{t "Last sent"}}</th><th scope="col">{{t "Holds"}}</th><th scope="col">{{t "To"}}</th><td></td></tr></thead>
 <tbody>{{range .Lines}}<tr>
-  <td>{{if .SetBy}}<a href="{{$.Link "/reports/digest"}}">{{t .Name}}</a><br><span class="quiet">{{if eq .SetBy "ledger"}}{{tbdi "set in the UI: --digest isn't used"}}{{else}}{{tbdi "set by flags: --digest, --team-digest, --slack-webhook-file"}}{{end}}</span>{{else}}<a href="{{$.Link (printf "/reports/%d" .ID)}}">{{.Name}}</a>{{if .Declared}} {{template "declared"}}{{end}}{{end}}
-  {{if eq .Stopped "off"}}<br><span class="quiet">{{t "off"}}</span>{{else if .Stopped}}<br><strong class="status-warn"><span aria-hidden="true">⚠&#xFE0E;</span> {{t "its team was removed: it isn't sent"}}</strong>{{end}}</td>
-  <td><code>{{.Schedule}}</code>{{with .Span}} · {{.}}{{end}}</td>
+  <td>{{if .SetBy}}<a href="{{$.Link "/reports/digest"}}">{{t .Name}}</a><br><span class="quiet">{{if eq .SetBy "ledger"}}{{tbdi "set in the UI: --digest isn't used"}}{{else}}{{tbdi "set by flags: --digest, --team-digest, --slack-webhook-file"}}{{end}}</span>{{else}}<a href="{{$.Link (printf "/reports/%d" .ID)}}">{{.Name}}</a>{{if .Declared}} {{template "declared"}}{{end}}{{end}}</td>
+  <td><span class="pill status-{{.StateKind}}">{{t .StateText}}</span>{{with .StateWhy}}<br><span class="quiet">{{t .}}</span>{{end}}</td>
+  <td>{{.Words}}<br><span class="quiet"><code>{{.Schedule}}{{with .Span}} · {{.}}{{end}}</code></span></td>
   <td>{{if .SetBy}}{{t "everyone, and each team"}}{{else if .TeamName}}{{.TeamName}}{{if eq .Zone "team"}} <span class="quiet">({{t "its zone"}})</span>{{end}}{{else if .TeamID}}–{{else}}{{t "everyone"}}{{end}}</td>
-  <td>{{range $i, $x := .Sections}}{{if $i}}, {{end}}{{t $x}}{{end}}</td>
-  <td>{{join .Dests ", "}}{{with .Unknown}}<br><strong class="status-warn"><span aria-hidden="true">⚠&#xFE0E;</span> {{t "nothing names %s now" (join . ", ")}}</strong>{{end}}</td>
-  <td class="t">{{at $loc .LastSent}}</td>
+  <td class="t">{{if .LastSent.IsZero}}<span class="quiet">{{t "not yet"}}</span>{{else}}{{at $loc .LastSent}}{{end}}</td>
+  <td>{{if gt (len .Sections) 4}}<details><summary>{{t "%d sections" (len .Sections)}}</summary><ul class="plain">{{range .Sections}}<li>{{t (sectionName .)}}</li>{{end}}</ul></details>{{else}}{{range $i, $x := .Sections}}{{if $i}}, {{end}}{{t (sectionName $x)}}{{end}}{{end}}</td>
+  <td>{{join .Dests ", "}}{{with .Unknown}}<br><span class="status-warn"><span aria-hidden="true">⚠&#xFE0E;</span> {{t "Nothing names %s any more, so nothing is sent there." (join . ", ")}}</span>{{end}}</td>
   <td>{{if .SetBy}}{{if $admin}}<a href="{{$.Link "/reports" "edit" "digest"}}">{{t "Change"}}</a>{{end}}{{else if and .Declared ($.View.MayEdit .)}}{{template "off" (again (quiet (offDeclared "Change" "declared-why")))}}{{else if $.View.MayEdit .}}<a href="{{$.Link "/reports" "edit" .ID}}">{{t "Change"}}</a>{{end}}</td>
-</tr>{{else}}<tr><td colspan="7" class="quiet">{{t "No reports yet."}}</td></tr>{{end}}</tbody>
+</tr>{{else}}<tr><td colspan="8" class="quiet">{{t "No reports yet."}}</td></tr>{{end}}</tbody>
 </table></div>
-<details class="howto"><summary>{{t "How to write it"}}</summary><p class="quiet">{{t "A schedule is daily@09:00, weekly mon@09:00, monthly 1@09:00 (a day from 1 to 28, or last), or a cron expression of five fields, such as 0 9 * * 1-5, hourly at most. A preset covers the day, the week from Monday or the month before it; a cron expression, the time since the one before, or a span given with it, such as 24h or 7d. Times are the ledger's zone's, or the team's."}}</p></details>
+
 {{with .Digest}}
 <h2 id="digest">{{t "Change the weekly digest"}}</h2>
 <p>{{tbdi "Set here, the digest is the ledger's: --digest isn't used, and the flags only name where it can go. It is of the week, Monday to Monday; its suggestions are worked out at its time whether it is sent or not. A week already sent isn't sent again."}}</p>
 <form method="post" action="/reports/digest" class="grid">
-  <label>{{t "When"}} <input name="schedule" required maxlength="100" value="{{.Schedule}}" placeholder="weekly mon@09:00"></label>
+  <div class="field"><label for="digest-schedule">{{t "When"}}</label> <input id="digest-schedule" name="schedule" required maxlength="100" value="{{.Schedule}}" placeholder="weekly mon@09:00" aria-describedby="digest-schedule-hint">
+  <p class="field-hint" id="digest-schedule-hint">{{t "A weekly schedule, such as weekly mon@09:00. Times are the ledger's zone's."}}</p></div>
   <fieldset><legend>{{t "To"}}</legend>{{$d := .Dests}}{{range $.View.DigestDests}}
     <label><input type="checkbox" name="dests" value="{{.}}"{{if has $d .}} checked{{end}}> {{.}}</label>{{end}}</fieldset>
   <label><input type="checkbox" name="enabled" value="1"{{if .Enabled}} checked{{end}}> {{t "On (sent on its schedule)"}}</label>
@@ -38,13 +40,15 @@
 <h2 id="add">{{if $e}}{{t "Change %s" $e.Name}}{{else}}{{t "Add a report"}}{{end}}</h2>
 <form method="post" action="/reports" class="grid">
   {{with $e}}<input type="hidden" name="id" value="{{.ID}}">{{end}}
-  <label>{{t "Name"}} <input name="name" required maxlength="100" value="{{with $e}}{{.Name}}{{end}}" placeholder="{{t "payments daily"}}"></label>
-  <label>{{t "When"}} <input name="schedule" required maxlength="100" value="{{with $e}}{{.Schedule}}{{end}}" placeholder="daily@09:00"></label>
-  <label>{{t "Span (a cron expression only; empty for the time since the one before)"}} <input name="span" maxlength="20" value="{{with $e}}{{.Span}}{{end}}" placeholder="24h"></label>
+  <div class="field"><label for="report-name">{{t "Name"}}</label> <input id="report-name" name="name" required maxlength="100" value="{{with $e}}{{.Name}}{{end}}" placeholder="{{t "payments daily"}}"></div>
+  <div class="field"><label for="report-schedule">{{t "When"}}</label> <input id="report-schedule" name="schedule" required maxlength="100" value="{{with $e}}{{.Schedule}}{{end}}" placeholder="daily@09:00" aria-describedby="report-schedule-hint">
+  <p class="field-hint" id="report-schedule-hint">{{t "daily@09:00, weekly mon@09:00, monthly 1@09:00 (a day from 1 to 28, or last), or a cron expression of five fields, such as 0 9 * * 1-5, hourly at most. A preset covers the day, the week from Monday or the month before it."}}</p></div>
+  <div class="field"><label for="report-span">{{t "Span"}}</label> <input id="report-span" name="span" maxlength="20" value="{{with $e}}{{.Span}}{{end}}" placeholder="24h" aria-describedby="report-span-hint">
+  <p class="field-hint" id="report-span-hint">{{t "For a cron expression only, such as 24h or 7d. Empty for the time since the one before."}}</p></div>
   <label>{{t "For whom"}} <select name="team">{{if .Everyone}}<option value="0">{{t "everyone"}}</option>{{end}}{{range .Teams}}<option value="{{.ID}}"{{if and $e (eq .ID $e.TeamID)}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>
   <label>{{t "Times in"}} <select name="zone"><option value="ledger">{{t "the ledger's zone"}}</option><option value="team"{{if and $e (eq $e.Zone "team")}} selected{{end}}>{{t "the team's zone"}}</option></select></label>
-  <fieldset><legend>{{t "Holds"}}</legend>{{$picked := .Default}}{{with $e}}{{$picked = .Sections}}{{end}}{{range .Sections}}
-    <label><input type="checkbox" name="sections" value="{{.}}"{{if has $picked .}} checked{{end}}> {{t .}}</label>{{end}}</fieldset>
+  <fieldset class="checklist"><legend>{{t "Holds"}}</legend>{{$picked := .Default}}{{with $e}}{{$picked = .Sections}}{{end}}{{range .Sections}}
+    <div class="check-row"><label><input type="checkbox" name="sections" value="{{.}}" aria-describedby="section-{{.}}-hint"{{if has $picked .}} checked{{end}}> {{t (sectionName .)}}</label> <span class="field-hint" id="section-{{.}}-hint">{{t (sectionHint .)}}</span></div>{{end}}</fieldset>
   <fieldset><legend>{{t "To"}}</legend>{{range .Dests}}
     <label><input type="checkbox" name="dests" value="{{.}}"{{if and $e (has $e.Dests .)}} checked{{end}}> {{.}}</label>{{end}}</fieldset>
   <label><input type="checkbox" name="enabled" value="1"{{if or (not $e) $e.Enabled}} checked{{end}}> {{t "On (sent on its schedule)"}}</label>
@@ -59,10 +63,16 @@
 
 {{define "report"}}{{$title := .View.Name}}{{if .View.SetBy}}{{$title = t .View.Name}}{{end}}{{template "top" (titled . $title)}}{{$loc := .Loc}}{{$ro := not .Status.Admin}}{{with .View}}
 <h1>{{$title}}</h1>
-<p class="lede">{{if .Declared}}{{template "declared"}} {{end}}<code>{{.Schedule}}</code>{{with .Span}} · {{.}}{{end}} · {{if .TeamName}}{{.TeamName}}{{else if .TeamID}}–{{else}}{{t "everyone"}}{{end}} · {{join .Dests ", "}}
-{{if eq .Stopped "off"}}<br>{{t "off"}}{{else if .Stopped}}<br><strong class="status-warn"><span aria-hidden="true">⚠&#xFE0E;</span> {{t "its team was removed: it isn't sent"}}</strong>{{end}}
-{{with .Unknown}}<br><strong class="status-warn"><span aria-hidden="true">⚠&#xFE0E;</span> {{t "nothing names %s now" (join . ", ")}}</strong>{{end}}
-<br>{{t "Last sent for the span to %s." (at $loc .LastSent)}}{{with .UpdatedBy}} {{t "Kept by %s, %s." (who .) (at $loc $.View.Updated)}}{{end}}</p>
+{{if .Declared}}<p>{{template "declared"}}</p>{{end}}
+<dl class="props">
+<dt>{{t "State"}}</dt><dd><span class="pill status-{{.StateKind}}">{{t .StateText}}</span>{{with .StateWhy}}<br><span class="quiet">{{t .}}</span>{{end}}</dd>
+<dt>{{t "When"}}</dt><dd>{{.Words}}<br><span class="quiet"><code>{{.Schedule}}{{with .Span}} · {{.}}{{end}}</code></span></dd>
+<dt>{{t "For whom"}}</dt><dd>{{if .TeamName}}{{.TeamName}}{{else if .TeamID}}–{{else}}{{t "everyone"}}{{end}}</dd>
+<dt>{{t "To"}}</dt><dd>{{join .Dests ", "}}{{with .Unknown}}<br><span class="status-warn"><span aria-hidden="true">⚠&#xFE0E;</span> {{t "Nothing names %s any more, so nothing is sent there." (join . ", ")}}</span>{{end}}</dd>
+<dt>{{t "Holds"}}</dt><dd><ul class="plain">{{range .Sections}}<li>{{t (sectionName .)}} <span class="quiet">{{t (sectionHint .)}}</span></li>{{end}}</ul></dd>
+<dt>{{t "Last sent"}}</dt><dd>{{if .LastSent.IsZero}}{{t "Not sent yet."}}{{else}}{{t "The span that ended %s." (at $loc .LastSent)}}{{end}}</dd>
+{{with .UpdatedBy}}<dt>{{t "Kept by"}}</dt><dd>{{t "%s, %s" (who .) (at $loc $.View.Updated)}}</dd>{{end}}
+</dl>
 {{if .SetBy}}<p class="quiet">{{if eq .SetBy "ledger"}}{{tbdi "set in the UI: --digest isn't used"}}{{else}}{{tbdi "set by flags: --digest, --team-digest, --slack-webhook-file"}}{{end}}</p>{{if not $ro}}<p><a href="{{$.Link "/reports#digest" "edit" "digest"}}">{{t "Change"}}</a></p>{{else}}<p>{{template "off" (offOf $ "Change it" "admin" "report-why")}}</p>{{end}}
 {{else if .Declared}}<p>{{template "off" (offDeclared "Change it" "report-why")}}</p>
 {{else if or (not $ro) (and (gt .TeamID 0) (edits $.Status .TeamID))}}<p><a href="{{$.Link "/reports" "edit" .ID}}">{{t "Change"}}</a></p>{{else if gt .TeamID 0}}<p>{{template "off" (offTeam $ "Change it" "report-why" .TeamName)}}</p>{{else}}<p>{{template "off" (offOf $ "Change it" "admin" "report-why")}}</p>{{end}}

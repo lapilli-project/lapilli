@@ -551,6 +551,17 @@ textarea { width: 100%; padding: .45rem .6rem; }
 .criteria .field > label, .criteria .field-name { display: block; margin: 0 0 .3rem; }
 .criteria .field p { margin: .3rem 0 0; }
 .criteria textarea { font-family: var(--mono); font-size: .9rem; }
+/* Administration pages (design review, admin): a field is a human label with its flag small after it and a line under it; a page with sections has a list of them at the top. */
+code.flag { font-size: .8rem; color: var(--dim); }
+.field-hint { margin: .2rem 0 0; color: var(--dim); font-size: .9rem; max-width: 46rem; }
+.criteria .field .field-hint { margin: .25rem 0 0; }
+nav.toc ul { display: flex; flex-wrap: wrap; gap: .3rem 1.1rem; list-style: none; padding: 0; margin: .6rem 0 1.4rem; }
+nav.toc a { display: inline-block; padding: .15rem 0; }
+form.grid .field label, form.grid .field > label { display: block; margin: 0 0 .25rem; }
+fieldset.checklist { display: grid; gap: .5rem; }
+fieldset.checklist .check-row { display: grid; gap: .05rem; }
+fieldset.checklist .check-row .field-hint { margin: 0 0 0 1.6rem; }
+.notice { overflow-wrap: anywhere; }
 /* A table's caption reads as the heading of what is under it, from the
    start, a little apart from the table before it (bundle 67). */
 caption { caption-side: top; text-align: start; font-weight: 600; padding: .9rem 0 .4rem; }

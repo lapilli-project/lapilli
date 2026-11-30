@@ -2640,6 +2640,7 @@ func dateDay(date string) (int64, error) {
 
 type settingView struct {
 	Key, Flag   string
+	Label, Hint string // what the setting is called, and one line on it
 	CommandLine string
 	Changed     bool
 	Value       string // in effect
@@ -2713,7 +2714,8 @@ func (s *Server) settingsView(ctx context.Context) (settingsView, error) {
 		return settingsView{}, err
 	}
 	for _, st := range settable {
-		x := settingView{Key: st.key, Flag: st.flag, CommandLine: show(s.cfg.Options, st.key), Value: show(o, st.key)}
+		x := settingView{Key: st.key, Flag: st.flag, CommandLine: show(s.cfg.Options, st.key), Value: show(o, st.key),
+			Label: settingTexts[st.key][0], Hint: settingTexts[st.key][1]}
 		if c, ok := set[st.key]; ok {
 			x.Changed, x.By, x.Updated = true, c.By, c.Updated
 		}
@@ -3232,6 +3234,17 @@ var funcs = template.FuncMap{
 		return out
 	},
 	"has": func(xs []string, x string) bool { return slices.Contains(xs, x) },
+	// sectionHint is a line on what a report section holds.
+	"savedWhat":   shownWhat,
+	"sectionHint": func(k string) string { return reportSectionHints[k] },
+	// sectionName is a report section as a person reads it, a text to
+	// translate.
+	"sectionName": func(k string) string {
+		if n, ok := reportSectionNames[k]; ok {
+			return n
+		}
+		return k
+	},
 	// edits reports whether the reader may change what is a team's: an
 	// editor anything, a team's editor what is their team's.
 	"edits": func(st statusView, team int64) bool {
@@ -3326,3 +3339,15 @@ var funcs = template.FuncMap{
 // notJudgedEntry is the place, from 1, of the rule entry that says rule is
 // judged by nothing.
 func notJudgedEntry(o verdict.Options, rule string) int { return o.Signals.EntryNumberAny(rule) }
+
+// settingTexts are what each setting the UI changes is called, and a line
+// on what it does, as the Settings page says them (texts to translate).
+var settingTexts = map[string][2]string{
+	"lead":            {"Lead time before an incident", "How long before an incident starts a firing still catches it, such as 15m."},
+	"match":           {"Labels a firing and an incident must agree on", "Comma-separated label names, such as service; none for no labels."},
+	"refire":          {"Refire window", "How soon after resolving a firing counts as refired, such as 1h."},
+	"linked-only":     {"Alerts an incident lists", "Whether an incident that lists the alerts its tool linked to it is caught by those alone. Changing it judges every firing again, once."},
+	"noisy-firings":   {"Firings before a rule can be noisy", "A rule is noisy when it fired this many times or more and under the share below caught anything."},
+	"noisy-precision": {"Share that must catch something", "A rule is noisy when under this share of its firings caught anything, such as 20%."},
+	"noisy-by":        {"What a rule is found noisy by", "Caught: the share of firings that caught an incident. Useful: the share that were useful, an incident caught or a change made to what the alert is about, not a page no one answered. Try it on the last week first: it can name other rules noisy."},
+}

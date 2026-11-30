@@ -398,6 +398,76 @@ type activityRow struct {
 	By, Kind, What    string
 	Before, After     string
 	BeforeCut, AfterC bool
+	// About is what the change is about, to link to: its kind (rule,
+	// task, proposal, window, marked, report, team, incident, goal), its
+	// name, and its id where it has one.
+	About activityAbout
+}
+
+// activityAbout is the object a change is about.
+type activityAbout struct {
+	Kind, Name string
+	ID         int64
+}
+
+// shownWhat is a change as the page says it: kept is what a person saves.
+func shownWhat(what string) string {
+	if w, ok := strings.CutSuffix(what, " kept"); ok {
+		return w + " saved"
+	}
+	return what
+}
+
+// aboutOf is the object a change is about: a rule, a task, a proposal, or,
+// by its name, a window, a report, a team (the id its after, or before,
+// says), an incident, a goal.
+func aboutOf(c ledger.LogEntry) activityAbout {
+	rules, task, proposal := ledger.ChangeSubject(c.What, c.After)
+	switch {
+	case len(rules) > 0:
+		return activityAbout{Kind: "rule", Name: rules[0]}
+	case task > 0:
+		return activityAbout{Kind: "task", ID: task}
+	case proposal > 0:
+		return activityAbout{Kind: "proposal", ID: proposal}
+	}
+	idOf := func() int64 {
+		var x struct {
+			ID int64 `json:"id"`
+		}
+		for _, j := range []string{c.After, c.Before} {
+			if json.Unmarshal([]byte(j), &x) == nil && x.ID > 0 {
+				return x.ID
+			}
+		}
+		return 0
+	}
+	name := func(prefix string) string {
+		n := strings.TrimPrefix(c.What, prefix)
+		for _, end := range []string{" kept", " deleted", " made", " changed"} {
+			if i := strings.Index(n, end); i >= 0 {
+				return n[:i]
+			}
+		}
+		return n
+	}
+	switch {
+	case strings.HasPrefix(c.What, "quiet window "):
+		return activityAbout{Kind: "window", Name: name("quiet window "), ID: idOf()}
+	case strings.HasPrefix(c.What, "marked window "):
+		return activityAbout{Kind: "marked", Name: name("marked window "), ID: idOf()}
+	case strings.HasPrefix(c.What, "report "):
+		return activityAbout{Kind: "report", Name: name("report "), ID: idOf()}
+	case strings.HasPrefix(c.What, "team "):
+		return activityAbout{Kind: "team", Name: name("team ")}
+	case strings.HasPrefix(c.What, "incident "):
+		if f := strings.Fields(strings.TrimPrefix(c.What, "incident ")); len(f) > 0 {
+			return activityAbout{Kind: "incident", Name: f[0]}
+		}
+	case strings.HasPrefix(c.What, "goal "):
+		return activityAbout{Kind: "goal"}
+	}
+	return activityAbout{}
 }
 
 // activityTextMost is how much of a change's before and after the page
@@ -441,7 +511,7 @@ func (s *Server) activityPage(r *http.Request) (any, error) {
 		return t[:i], true
 	}
 	for _, c := range got.Changes {
-		row := activityRow{At: c.At, By: c.By, Kind: c.Kind, What: c.What}
+		row := activityRow{At: c.At, By: c.By, Kind: c.Kind, What: shownWhat(c.What), About: aboutOf(c)}
 		row.Before, row.BeforeCut = cut(c.Before)
 		row.After, row.AfterC = cut(c.After)
 		v.Rows = append(v.Rows, row)

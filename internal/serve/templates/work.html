@@ -94,21 +94,22 @@
 
 {{define "windows"}}{{$title := t "Quiet windows"}}{{template "top" (titled . $title)}}{{$loc := .Loc}}{{$ro := .Status.ReadOnly}}{{with .View}}
 <div class="head"><h1>{{$title}}</h1>{{template "action" (mainAction $ "Add a quiet window" (editsAny $.Status) "team" "")}}</div>
-<p class="lede">{{t "A deploy, maintenance, a load test: firings expected to be noise. A firing that starts in a quiet window and matches it, and catches nothing, is excused, neither white nor black, so it doesn't weigh on the rule's precision. One that caught an incident still counts."}}</p>
-<div class="scroll" tabindex="0" role="region" aria-label="{{t "Quiet windows"}}"><table>
-<thead><tr><th scope="col">{{t "Window"}}</th><th scope="col">{{t "Start"}}</th><th scope="col">{{t "End"}}</th><th scope="col">{{t "Repeats"}}</th><th scope="col">{{t "Team"}}</th><th scope="col">{{t "Rules matching"}}</th><th scope="col">{{t "Labels"}}</th><th scope="col">{{t "By"}}</th></tr></thead>
-<tbody>{{range .Lines}}<tr{{if .Covers $.View.Now}} class="current-window"{{end}}>
-  <td><a href="{{$.Link (printf "/windows/%d" .ID)}}">{{.Title}}</a>{{if .Covers $.View.Now}} <span class="badge status-info"><span aria-hidden="true">●</span> {{t "active now"}}</span>{{end}}{{if .Declared}} {{template "declared"}}{{end}}</td><td class="t">{{at $loc .Start}}</td><td class="t">{{at $loc .End}}</td>
-  <td>{{template "repeats" (repeats . $loc)}}</td>
+<p class="lede">{{t "Times when firings are expected to be noise, such as a deploy or maintenance."}}</p>
+<details class="howto"><summary>{{t "How it works"}}</summary><p class="quiet">{{t "A firing that starts in a quiet window and matches it, and catches nothing, is excused, neither white nor black, so it doesn't weigh on the rule's precision. One that caught an incident still counts."}}</p></details>
+<div class="scroll" tabindex="0" role="region" aria-label="{{t "Quiet windows"}}"><table class="windows">
+<thead><tr><th scope="col">{{t "Window"}}</th><th scope="col">{{t "When it is quiet"}}</th><th scope="col">{{t "Team"}}</th><th scope="col">{{t "Rules matching"}}</th><th scope="col">{{t "Labels"}}</th><th scope="col">{{t "By"}}</th></tr></thead>
+<tbody>{{range .Lines}}<tr{{if eq .When.Kind "active"}} class="current-window"{{end}}>
+  <td><a href="{{$.Link (printf "/windows/%d" .ID)}}">{{.Title}}</a>{{if .Declared}} {{template "declared"}}{{end}}</td>
+  <td>{{.When.Words}}{{if .When.Line}}<br>{{if eq .When.Kind "active"}}<span class="pill status-info"><span aria-hidden="true">●</span> {{.When.Line}}</span>{{else}}<span class="quiet">{{.When.Line}}</span>{{end}}{{end}}</td>
   <td>{{template "windowteam" (windowTeam .TeamID $.View.TeamOf)}}</td>
   <td>{{with .Rules}}<code>{{.}}</code>{{else}}{{t "all"}}{{end}}</td><td class="labels">{{range $k, $vs := .Labels}}{{range $vs}}{{$k}}={{.}} {{end}}{{else}}{{t "all"}}{{end}}</td><td>{{template "who" .By}}</td>
-</tr>{{else}}<tr><td colspan="8" class="quiet">{{t "None in the last four weeks, or ahead."}}</td></tr>{{end}}</tbody>
+</tr>{{else}}<tr><td colspan="6" class="quiet">{{t "None in the last four weeks, or ahead."}}</td></tr>{{end}}</tbody>
 </table></div>
 {{if editsAny $.Status}}
 {{with .Preview}}{{template "windowpreview" (on $ .)}}{{end}}
 <h2 id="add">{{t "Add a quiet window"}}</h2>
 {{template "windowform" .Draft}}
-<details class="howto"><summary>{{t "How to write it"}}</summary><p class="quiet">{{t "A window that repeats starts and ends as its first repeat. Every month, it falls on the start's day, or on what is given: a day from 1 to 28, last, or a weekday of the month, such as first sat or last fri. By a cron expression, on five cron fields, such as 0 2 * * 6, hourly at most; its start is one of its times. Each repeat is shorter than the time between two. A team's window quiets only the rules its team owns."}}</p></details>
+
 {{end}}
 {{end}}{{template "bottom" .}}{{end}}
 
@@ -121,10 +122,13 @@ first, so that Enter in a field writes nothing. */}}
   <label>{{t "Start"}} <input name="start" type="datetime-local" required value="{{.Start}}"></label>
   <label>{{t "End"}} <input name="end" type="datetime-local" required value="{{.End}}"></label>
   {{template "windowrepeats" (windowForm .Every .On)}}
-  <label>{{t "Until (when it repeats; for good when empty)"}} <input name="until" type="date" value="{{.Until}}"></label>
+  <div class="field"><label for="window-until">{{t "Until"}}</label> <input id="window-until" name="until" type="date" value="{{.Until}}" aria-describedby="window-until-hint">
+  <p class="field-hint" id="window-until-hint">{{t "For a window that repeats; empty for good."}}</p></div>
   {{template "windowteams" (pickOf .Pick .Team)}}
-  <label>{{t "Rules whose names match (all when empty)"}} <input name="rules" maxlength="200" value="{{.Rules}}"{{if not .ID}} placeholder="^Checkout"{{end}}></label>
-  <label>{{t "Firings whose labels have (all when empty)"}} <input name="labels" value="{{.Labels}}"{{if not .ID}} placeholder="service=checkout"{{end}}></label>
+  <div class="field"><label for="window-rules">{{t "Rules whose names match"}}</label> <input id="window-rules" name="rules" maxlength="200" value="{{.Rules}}"{{if not .ID}} placeholder="^Checkout"{{end}} aria-describedby="window-rules-hint">
+  <p class="field-hint" id="window-rules-hint">{{t "A pattern on the rule's name; all rules when empty."}}</p></div>
+  <div class="field"><label for="window-labels">{{t "Firings whose labels have"}}</label> <input id="window-labels" name="labels" value="{{.Labels}}"{{if not .ID}} placeholder="service=checkout"{{end}} aria-describedby="window-labels-hint">
+  <p class="field-hint" id="window-labels-hint">{{t "Labels such as service=checkout; all firings when empty."}}</p></div>
   <p class="row"><button name="preview" value="1" formaction="/windows#preview" class="quiet-button">{{t "Preview"}}</button> <button>{{if .ID}}{{t "Save"}}{{else}}{{t "Add it"}}{{end}}</button></p>
 </form>{{end}}
 
@@ -142,25 +146,46 @@ first, so that Enter in a field writes nothing. */}}
 <p>{{if ne .V.Excused 1}}{{t "Since %s, it would have excused %d firings that caught nothing; %d of them are excused already." (day $loc .V.From) .V.Excused .V.Already}}{{else if .V.Already}}{{t "Since %s, it would have excused 1 firing that caught nothing, which is excused already." (day $loc .V.From)}}{{else}}{{t "Since %s, it would have excused 1 firing that caught nothing, which isn't excused yet." (day $loc .V.From)}}{{end}}</p>
 {{if .V.Cut}}<p class="quiet">{{t "Counted over the latest %d firings of the four weeks." .V.Read}}</p>{{end}}
 <h3>{{t "The next four weeks"}}</h3>
-{{if .V.Starts}}<ul class="plain">{{range .V.Starts}}<li>{{at $loc .Start}} → {{at $loc .End}}</li>{{end}}</ul>{{if .V.MoreStarts}}<p class="quiet">{{t "The first %d are listed." (len .V.Starts)}}</p>{{end}}
+{{if .V.Summary}}<p>{{.V.Summary}}</p>
+<details><summary>{{t "Every occurrence"}}</summary><ul class="plain">{{range .V.Starts}}<li>{{at $loc .Start}} → {{at $loc .End}}</li>{{end}}</ul></details>
+{{else if .V.Starts}}<ul class="plain">{{range .V.Starts}}<li>{{at $loc .Start}} → {{at $loc .End}}</li>{{end}}</ul>{{if .V.MoreStarts}}<p class="quiet">{{t "The first %d are listed." (len .V.Starts)}}</p>{{end}}
 {{else}}<p class="quiet">{{t "It doesn't fall in the next four weeks."}}</p>{{end}}
 </section>{{end}}
 
-{{define "windowrepeats"}}<label>{{t "Repeats"}} <select name="every"><option value="">{{t "once"}}</option>{{range $e := list "day" "week" "month" "cron"}}<option value="{{$e}}"{{if eq $e $.Every}} selected{{end}}>{{t (everyText $e)}}</option>{{end}}</select></label>
-  <label>{{t "On (every month: 15, last, first sat; by cron: 0 2 * * 6)"}} <input name="on" maxlength="100" value="{{.On}}" placeholder="first sat"></label>{{end}}
+{{define "windowrepeats"}}<div class="field"><label for="window-every">{{t "Repeats"}}</label> <select id="window-every" name="every" aria-describedby="window-every-hint"><option value="">{{t "once"}}</option>{{range $e := list "day" "week" "month" "cron"}}<option value="{{$e}}"{{if eq $e $.Every}} selected{{end}}>{{t (everyText $e)}}</option>{{end}}</select>
+  <p class="field-hint" id="window-every-hint">{{t "A window that repeats starts and ends as its first repeat; each repeat is shorter than the time between two."}}</p></div>
+  <div class="field"><label for="window-on">{{t "Which days"}}</label> <input id="window-on" name="on" maxlength="100" value="{{.On}}" placeholder="first sat" aria-describedby="window-on-hint">
+  <p class="field-hint" id="window-on-hint">{{t "Every month: a day from 1 to 28, last, or a weekday of the month such as first sat. By a cron expression: five fields, such as 0 2 * * 6, hourly at most."}}</p></div>{{end}}
 
-{{define "windowteams"}}<label>{{t "Team"}} <select name="team">{{if lt .Team 0}}<option value="{{.Team}}" selected>{{t "its team was removed: it quiets nothing"}}</option>{{end}}{{if .Pick.Everyone}}<option value="0">{{t "everyone's"}}</option>{{end}}{{range .Pick.Teams}}<option value="{{.ID}}"{{if eq .ID $.Team}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>{{end}}
+{{define "windowteams"}}<label>{{t "Team (a team's window quiets only its rules)"}} <select name="team">{{if lt .Team 0}}<option value="{{.Team}}" selected>{{t "its team was removed: it quiets nothing"}}</option>{{end}}{{if .Pick.Everyone}}<option value="0">{{t "everyone's"}}</option>{{end}}{{range .Pick.Teams}}<option value="{{.ID}}"{{if eq .ID $.Team}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>{{end}}
 
 {{define "windowteam"}}{{if .Removed}}<strong class="status-warn"><span aria-hidden="true">⚠&#xFE0E;</span> {{t "its team was removed: it quiets nothing"}}</strong>{{else}}{{or .Name (t "everyone's")}}{{end}}{{end}}
 
 {{define "window"}}{{template "top" (titled . .View.Title)}}{{$loc := .Loc}}{{$ro := not (edits .Status .View.TeamID)}}{{with .View}}
 <h1>{{.Title}}</h1>
-<p class="lede">{{if .Declared}}{{template "declared"}} {{end}}{{at $loc .Start}} → {{at $loc .End}} · {{template "repeats" (repeats .Window $loc)}} · {{template "windowteam" (windowTeam .TeamID (teamMap .TeamID .TeamName))}}{{with .Rules}} · <code>{{.}}</code>{{end}}{{with .Labels}} · {{.}}{{end}}{{with .By}}<br>{{t "Kept by %s, %s." (who .) (at $loc $.View.Updated)}}{{end}}</p>
+{{if .Declared}}<p>{{template "declared"}}</p>{{end}}
+<dl class="props">
+<dt>{{t "When it is quiet"}}</dt><dd>{{.When.Words}}{{if .When.Line}}<br>{{if eq .When.Kind "active"}}<span class="pill status-info"><span aria-hidden="true">●</span> {{.When.Line}}</span>{{else}}<span class="quiet">{{.When.Line}}</span>{{end}}{{end}}</dd>
+<dt>{{t "Team"}}</dt><dd>{{template "windowteam" (windowTeam .TeamID (teamMap .TeamID .TeamName))}}</dd>
+<dt>{{t "Rules matching"}}</dt><dd>{{with .Rules}}<code>{{.}}</code>{{else}}{{t "all"}}{{end}}</dd>
+<dt>{{t "Labels"}}</dt><dd>{{with .Labels}}{{.}}{{else}}{{t "all"}}{{end}}</dd>
+{{with .By}}<dt>{{t "Kept by"}}</dt><dd>{{t "%s, %s" (who .) (at $loc $.View.Updated)}}</dd>{{end}}
+</dl>
 <h2>{{t "Firings it excused"}}</h2>
-{{if .Excused}}<div class="scroll" tabindex="0" role="region" aria-label="{{t "Firings it excused"}}"><table>
+{{if .Excused}}<dl class="stat-grid">
+<div><dt>{{t "Firings excused"}}</dt><dd>{{.Summary.Firings}}{{if .Summary.Cut}}<small>{{t "the latest 500 read"}}</small>{{end}}</dd></div>
+<div><dt>{{t "Rules"}}</dt><dd>{{.Summary.Rules}}</dd></div>
+<div><dt>{{t "Caught an incident"}}</dt><dd>{{.Summary.Caught}}</dd></div>
+<div><dt>{{t "Latest"}}</dt><dd>{{at $loc .Summary.Latest}}</dd></div>
+</dl>
+<div class="scroll" tabindex="0" role="region" aria-label="{{t "Firings it excused"}}"><table>
 <thead><tr><th scope="col">{{t "Rule"}}</th><th scope="col">{{t "Team"}}</th><th scope="col">{{t "Start"}}</th><th scope="col">{{t "End"}}</th><th scope="col">{{t "Labels"}}</th></tr></thead>
 <tbody>{{range .Excused}}<tr><td><a href="{{$.Rule .Rule}}"><bdi>{{.Rule}}</bdi></a></td><td>{{or .Team "–"}}</td><td class="t">{{at $loc .Start}}</td><td class="t">{{if .End.IsZero}}{{t "firing"}}{{else}}{{at $loc .End}}{{end}}</td><td class="labels">{{.Labels}}</td></tr>{{end}}</tbody>
-</table></div>{{else}}<p class="quiet">{{t "None."}}</p>{{end}}
+</table></div>
+{{with .ExcusedRest}}<details><summary>{{t "The other %d firings it excused" (len .)}}</summary><div class="scroll" tabindex="0" role="region" aria-label="{{t "Firings it excused"}}"><table>
+<thead><tr><th scope="col">{{t "Rule"}}</th><th scope="col">{{t "Team"}}</th><th scope="col">{{t "Start"}}</th><th scope="col">{{t "End"}}</th><th scope="col">{{t "Labels"}}</th></tr></thead>
+<tbody>{{range .}}<tr><td><a href="{{$.Rule .Rule}}"><bdi>{{.Rule}}</bdi></a></td><td>{{or .Team "–"}}</td><td class="t">{{at $loc .Start}}</td><td class="t">{{if .End.IsZero}}{{t "firing"}}{{else}}{{at $loc .End}}{{end}}</td><td class="labels">{{.Labels}}</td></tr>{{end}}</tbody>
+</table></div></details>{{end}}{{else}}<p class="quiet">{{t "None."}}</p>{{end}}
 {{if .Declared}}
 <h2>{{t "Change it"}}</h2>
 <p>{{template "off" (offDeclared "Change it" "window-why")}}</p>

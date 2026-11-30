@@ -64,7 +64,10 @@ type windowPreview struct {
 	Cut              bool
 	Starts           []previewStart
 	MoreStarts       bool
-	Loc              *time.Location
+	// Summary says regular repeats in a line, "Daily 10:00–11:00, 28
+	// times"; empty when they aren't regular.
+	Summary string
+	Loc     *time.Location
 }
 
 type previewRule struct {
@@ -171,6 +174,9 @@ func (s *Server) windowPreviewOf(r *http.Request, w ledger.Window) (*windowPrevi
 	}
 	for _, f := range falls {
 		p.Starts = append(p.Starts, previewStart{f.Start, f.End})
+	}
+	if !p.MoreStarts {
+		p.Summary = previewSummary(lang(r), p.Starts, s.cfg.Loc)
 	}
 	return p, nil
 }
