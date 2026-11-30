@@ -437,6 +437,18 @@ can name a host inside), so that a stranger reads nothing of the ledger
 or of the server from them, nor whether the team the URL names is there
 (`bare`).
 
+A thing that isn't there says what it was, not that "no such incident"
+(the one `ledger.ErrNotFound` every kind shares): "No rule named X. It may
+have been renamed or deleted." with links to search for it, the rules and
+Cleanup; "No task 999." with a link to Tasks; likewise a proposal, a quiet
+window, a marked window, a report and an incident (`absentOf`, from the
+first part of the address). The page keeps its 404, is headed "Not found",
+and its breadcrumb is the list the thing would be in, then "Not found":
+Monitoring › Rules › Not found. An address no page is at is the same page,
+in the frame, with links to the overview and the search (every unknown route
+is served so: the mux's catch-all), where Go's own answer was a bare line
+with no frame. The API keeps its JSON.
+
 Where a reader goes back to after signing in is kept to 2048 bytes
 (`maxNext`), as the sign-in's cookie holds it and a browser drops a cookie
 past 4096: past that, the page without its query.
@@ -472,6 +484,18 @@ The bar is a toolbar on the page itself, not a card round controls with
 edges of their own (bundle 59): each choice's name before it, dim; the
 search box's name read out alone (`.vh`), as its placeholder and its
 button say what it is.
+
+The team is picked on every page that shows one team's: since the design
+review, the alert history (the firings of the rules the team owns, and, with
+no day asked, its last day with firings), the quiet windows and the reports
+(the team's own), the search (the rules and incidents it owns, and itself)
+and the activity log (the team's changes) honour the bar's team, as the lists
+do, where the bar offered no team on them while the sidebar's counts were the
+team's, which showed every team's data under a team's name. Outcomes shows
+every team's together, which its tiles and charts aren't split by: its bar
+says so in text where the picker would be, "All teams (this page isn't per
+team)", so that its team isn't read as one that was dropped (`barView.TeamAll`,
+`allTeamsPages`).
 
 A pick is taken at once (bundle 69). The team and period were selects in
 a GET form with a Show button, a second press after the pick, which read
@@ -913,7 +937,13 @@ the backtest (the share of its firings alike in its replay and in what
 really fired, of how many). Each label is a `<details>` "?" with a
 sentence that says what it is. A number with nothing to say is "–":
 precision without a firing, notifications not kept, a backtest not
-checked; never 0%.
+checked; never 0%. Notifications are kept only from when they were first
+recorded (`NotifiedSince`), which may be after the period began: then the
+count is said with since when ("144 notifications ... since 2026-10-13"), on the
+panel, its "?", the Firings tab's paragraph and the rules list's notes; and
+where they cover under half of the period it is "–", "kept only since
+2026-10-13", never a count of a quarter of the weeks beside twelve weeks'
+other numbers (`notifiedCover`).
 
 The five are a row from 960 CSS px, three and two from 600, two a row
 below: never four and one alone, as `auto-fit` laid them out at 1070 px. A

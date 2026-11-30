@@ -210,6 +210,9 @@ details.picker > ul { position: absolute; z-index: 20; top: calc(100% + .3rem); 
 /* The period as a picker is for a phone, where the bar has a team too; the
    segmented links are what every wider screen shows. */
 details.picker.period { display: none; }
+/* The bar's team, on a page that shows every team's together (trust): text,
+   not a picker, so that it isn't read as a choice that does nothing. */
+.bar .ctx > .fixed { display: inline-flex; align-items: center; gap: .45rem; min-height: var(--control-h); min-width: 0; color: var(--dim); overflow-wrap: anywhere; }
 details.picker.end { position: static; }
 details.picker.end > ul { left: auto; right: 0; min-width: 0; }
 details.picker li.role { padding: .35rem .7rem; color: var(--dim); }
@@ -941,6 +944,7 @@ details.howto p { margin: .3rem 0 0; max-width: 46rem; }
   ul.seg a { padding: 0 .5rem; font-size: .95rem; }
   /* The team's name is cut, not wrapped, to leave the period beside it. */
   .bar .ctx > details.picker { flex: 1 1 0; min-width: 4rem; }
+  .bar .ctx > .fixed { flex: 1 1 0; min-width: 0; }
   .bar .ctx > details.picker > summary { display: flex; }
   .bar .ctx > details.picker .picked { min-width: 0; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .bar .ctx > ul.seg { flex: none; }

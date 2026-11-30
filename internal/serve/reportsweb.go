@@ -218,6 +218,10 @@ func (s *Server) reportsPage(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	// The team picked in the bar: its own reports.
+	if _, team := s.teamFilter(own, r.URL.Query().Get("team")); team != nil {
+		lines = slices.DeleteFunc(lines, func(l reportLine) bool { return l.TeamID != team.ID })
+	}
 	v := reportsView{Lines: lines, Teams: own.teams, Dests: s.reportDests(), Sections: ledger.ReportSections,
 		Default: ledger.DefaultSections, Most: ledger.MaxScheduled, Everyone: true}
 	// Who isn't an admin makes a team's report, to its own destination.

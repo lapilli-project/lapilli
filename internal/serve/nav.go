@@ -199,6 +199,9 @@ type barView struct {
 	// page shows neither. Label names the form: what it chooses.
 	Action, Label string
 	Team, Weeks   bool
+	// TeamAll says the page shows every team's, and has no team to pick:
+	// the bar says so, in text, where the team's picker would be.
+	TeamAll bool
 	// WeeksIn is the period in effect.
 	WeeksIn int
 	// Keep are the page's other parameters, sent again with a choice.
@@ -262,12 +265,16 @@ func barOf(name string, r *http.Request, c pageCtx) barView {
 	}
 	b.Team = teamPages[name] && len(c.Teams) > 0
 	b.Weeks = weeksPages[name]
-	if b.Team || b.Weeks {
+	b.TeamAll = allTeamsPages[name] && len(c.Teams) > 0 && !b.Weeks
+	if b.Team || b.Weeks || b.TeamAll {
 		b.Action = crumbsOf[name].Href
+		if name == "activity" {
+			b.Action = "/activity" // its breadcrumb is Run history's
+		}
 		switch {
 		case b.Team && b.Weeks:
 			b.Label = "Team and period"
-		case b.Team:
+		case b.Team, b.TeamAll:
 			b.Label = "Team"
 		default:
 			b.Label = "Period"
@@ -278,6 +285,10 @@ func barOf(name string, r *http.Request, c pageCtx) barView {
 		but := append([]string{"team", "weeks", "add"}, bulkParams...)
 		if name == "incidents" {
 			but = append(but, "week")
+		}
+		// Nor the page of a list another team's has no place in.
+		if name == "firings" || name == "activity" {
+			but = append(but, "before")
 		}
 		b.Keep = keepParams(r.URL.Query(), but...)
 		if name == "rule" {

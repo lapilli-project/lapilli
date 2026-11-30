@@ -32,6 +32,7 @@
 {{with .Bar}}{{if .Action}}<div class="ctx" role="group" aria-label="{{t .Label}}">
   {{- if .Team}}<details class="picker"{{if .Weeks}} name="bar-ctx"{{end}}><summary><span class="bar-k">{{t "Team"}}</span> <span class="picked">{{if $.Ctx.Team}}{{$.Ctx.Team}}{{if $.Ctx.Mine}} ({{t "your team"}}){{end}}{{else}}{{t "All teams"}}{{end}}</span></summary>
   <ul>{{range .Teams}}<li><a href="{{.Href}}"{{if .Current}} aria-current="true"{{end}}>{{if .Raw}}{{.Text}}{{if .Mine}} ({{t "your team"}}){{end}}{{else}}{{t .Text}}{{end}}</a></li>{{end}}</ul></details>{{end}}
+  {{- if .TeamAll}}<span class="fixed"><span class="bar-k">{{t "Team"}}</span> <span class="picked">{{t "All teams (this page isn't per team)"}}</span></span>{{end}}
   {{- if and .Team .Weeks}}<details class="picker period" name="bar-ctx"><summary><span class="bar-k">{{t "Period"}}</span> <span class="picked">{{range .Periods}}{{if .Current}}{{t .Text}}{{end}}{{end}}</span></summary>
   <ul>{{range .Periods}}<li><a href="{{.Href}}"{{if .Current}} aria-current="true"{{end}}>{{t .Text}}</a></li>{{end}}</ul></details>{{end}}
   {{- if .Weeks}}<span class="bar-k" id="bar-period">{{t "Period"}}</span><ul class="seg" aria-labelledby="bar-period">{{range .Periods}}<li><a href="{{.Href}}"{{if .Current}} aria-current="true"{{end}}>{{t .Text}}</a></li>{{end}}</ul>{{end}}
@@ -94,10 +95,10 @@ notice that says so in a line (docs/design/ui.md, "What a page says"). */}}
 </html>
 {{end}}
 
-{{define "error"}}{{template "top" (titled . (print .View.Code))}}
-<h1>{{.View.Code}}</h1>
+{{define "error"}}{{template "top" (titled . (or .View.Heading (print .View.Code)))}}
+<h1>{{or .View.Heading .View.Code}}</h1>
 <p>{{flagsAsCode .View.Err}}</p>
-<p><a href="{{.Link "/"}}">{{t "Back to the overview"}}</a></p>
+{{with .View.Links}}<p class="row">{{range .}}<a href="{{.Href}}">{{t .Name}}</a>{{end}}</p>{{else}}<p><a href="{{.Link "/"}}">{{t "Back to the overview"}}</a></p>{{end}}
 {{template "bottom" .}}{{end}}
 
 {{define "signedout"}}{{template "top" (titled . (t "Signed out"))}}

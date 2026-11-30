@@ -32,8 +32,12 @@ type ctxKey struct{}
 // The pages that show one team's, and the pages that show a period of 1,
 // 4 or 12 weeks: the bar offers each only where the page honours it.
 var (
-	teamPages  = map[string]bool{"overview": true, "rules": true, "incidents": true, "tasks": true, "goals": true, "marked": true}
-	weeksPages = map[string]bool{"rules": true, "incidents": true, "rule": true}
+	teamPages = map[string]bool{"overview": true, "rules": true, "incidents": true, "tasks": true, "goals": true, "marked": true,
+		"firings": true, "windows": true, "activity": true, "search": true, "reports": true}
+	// allTeamsPages are those that show every team's together, whose bar
+	// says so instead of offering a team.
+	allTeamsPages = map[string]bool{"outcomes": true}
+	weeksPages    = map[string]bool{"rules": true, "incidents": true, "rule": true}
 )
 
 // pageContext reads a request's page context: the team and weeks of its

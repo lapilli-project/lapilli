@@ -442,10 +442,14 @@ func (f Firing) RealOnly() bool { return f.Person&personRealWhite != 0 }
 type FiringQuery struct {
 	From, To time.Time
 	Rule     string
-	Black    bool
-	Excused  bool // only those a quiet window excused
-	Refired  bool // only those that re-fired
-	Deploy   bool // only those that came during a deploy
+	// Rules, with OnlyRules, picks those of the rules named, and of none
+	// when none are: a team's, as it owns them. Rule narrows it further.
+	Rules     []string
+	OnlyRules bool
+	Black     bool
+	Excused   bool // only those a quiet window excused
+	Refired   bool // only those that re-fired
+	Deploy    bool // only those that came during a deploy
 	// Kind, when given, picks those marked with the kind of marked window
 	// of that name.
 	Kind string
@@ -485,6 +489,7 @@ func firingsQuery(q FiringQuery) (string, []any) {
 		sq += " AND f.rule_id = (SELECT id FROM rules WHERE name = ?)"
 		args = append(args, q.Rule)
 	}
+	sq, args = byRuleSet(sq, args, q)
 	if q.Black {
 		sq += " AND f.white = 0 AND f.excused = 0"
 	}
@@ -512,6 +517,18 @@ func firingsQuery(q FiringQuery) (string, []any) {
 		args = append(args, q.Limit)
 	}
 	return sq, args
+}
+
+// byRuleSet adds to a statement over firings f what picking by q.Rules takes.
+func byRuleSet(sq string, args []any, q FiringQuery) (string, []any) {
+	if !q.OnlyRules {
+		return sq, args
+	}
+	if len(q.Rules) == 0 {
+		return sq + " AND 0", args
+	}
+	sq += " AND f.rule_id IN (SELECT id FROM rules WHERE name IN (" + marks(len(q.Rules)) + "))"
+	return sq, append(args, anys(q.Rules)...)
 }
 
 // byResponse adds to a statement over firings f what picking by q.Response

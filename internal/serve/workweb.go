@@ -186,6 +186,10 @@ func (s *Server) windowsPage(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	// The team picked in the bar: its own windows.
+	if _, team := s.teamFilter(o, r.URL.Query().Get("team")); team != nil {
+		ws = slices.DeleteFunc(ws, func(w ledger.Window) bool { return w.TeamID != team.ID })
+	}
 	pick := s.teamPick(r, o)
 	return windowsView{Lines: ws, Now: now, TeamOf: teamNames(o), Pick: pick, Draft: windowDraft{Pick: pick}}, nil
 }
