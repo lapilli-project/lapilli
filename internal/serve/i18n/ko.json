@@ -3069,5 +3069,6 @@
  "kept only since %s": "%s부터만 기록돼 있어요",
  "Notifications are kept only since %s, under half of the weeks shown: no count of them is shown.": "발송 기록이 %s부터만 있어서 보여 주는 기간의 절반도 안 돼요. 수는 보여 주지 않아요.",
  "Since %s:": "%s부터:",
- "Notifications: – (kept only since %s)": "발송: – (%s부터만 기록)"
+ "Notifications: – (kept only since %s)": "발송: – (%s부터만 기록)",
+ "Activity": "활동"
 }

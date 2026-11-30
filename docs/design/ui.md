@@ -495,7 +495,9 @@ team's, which showed every team's data under a team's name. Outcomes shows
 every team's together, which its tiles and charts aren't split by: its bar
 says so in text where the picker would be, "All teams (this page isn't per
 team)", so that its team isn't read as one that was dropped (`barView.TeamAll`,
-`allTeamsPages`).
+`allTeamsPages`). On a phone the search page's team picker and its search share
+a row, and a deep page's bar sits closer under its breadcrumb, so that the
+title stays within the first 160 CSS px (`fold-390`).
 
 A pick is taken at once (bundle 69). The team and period were selects in
 a GET form with a Show button, a second press after the pick, which read

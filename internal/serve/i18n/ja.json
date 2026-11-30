@@ -3069,5 +3069,6 @@
  "kept only since %s": "%s 以降のみ保存",
  "Notifications are kept only since %s, under half of the weeks shown: no count of them is shown.": "通知は %s 以降のみ保存されており、表示期間の半分に満たないため、件数は表示しません。",
  "Since %s:": "%s 以降:",
- "Notifications: – (kept only since %s)": "通知: –（%s 以降のみ保存）"
+ "Notifications: – (kept only since %s)": "通知: –（%s 以降のみ保存）",
+ "Activity": "アクティビティ"
 }

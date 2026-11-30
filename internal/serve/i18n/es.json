@@ -3069,5 +3069,6 @@
  "kept only since %s": "guardadas solo desde %s",
  "Notifications are kept only since %s, under half of the weeks shown: no count of them is shown.": "Las notificaciones se guardan solo desde %s, menos de la mitad de las semanas mostradas: no se muestra ninguna cifra.",
  "Since %s:": "Desde %s:",
- "Notifications: – (kept only since %s)": "Notificaciones: – (guardadas solo desde %s)"
+ "Notifications: – (kept only since %s)": "Notificaciones: – (guardadas solo desde %s)",
+ "Activity": "Actividad"
 }
