@@ -57,7 +57,7 @@
 {{with .Timeline}}<section class="card timeline" id="timeline">
 <h2>{{t "When the rules fired"}}</h2>
 <p class="quiet">{{t "From %s before it started to %s after it ended, %s to %s; the incident is the shaded span." .Lead .Lead (at $loc .From) (at $loc .To)}}</p>
-<div class="scroll"><table class="timeline">
+<div class="scroll" tabindex="0" role="region" aria-label="{{t "When the rules fired"}}"><table class="timeline">
 <thead><tr><th scope="col" class="tlr">{{t "Rule"}}</th><th scope="col" class="tld">{{t "What it did"}}</th><th scope="col" class="tl"><svg class="tl-axis" viewBox="0 0 {{.Width}} 36" role="img" aria-label="{{t "Time, from %s to %s; the incident %s, %s" (at $loc .From) (at $loc .To) .StartLabel .EndLabel}}">
 {{- if .Same}}<text class="mark" x="{{.SpanX}}" y="9" text-anchor="{{.StartAnchor}}">{{.StartLabel}}</text>{{else}}<text class="mark" x="{{.SpanX}}" y="9" text-anchor="{{.StartAnchor}}">{{.StartLabel}}</text><text class="mark" x="{{.EndX}}" y="9" text-anchor="{{.EndAnchor}}">{{.EndLabel}}</text>{{end}}
 <line class="edge" x1="{{.SpanX}}" x2="{{.SpanX}}" y1="12" y2="24"/>{{if not .Same}}<line class="edge" x1="{{.EndX}}" x2="{{.EndX}}" y1="12" y2="24"/>{{end}}
