@@ -266,10 +266,10 @@ func TestDemoServe(t *testing.T) {
 		// said missed that wasn't.
 		"incidents": {"missed 2",
 			"INC-40 Orders stuck 2026-11-07 03:05 2026-11-07 03:30 incidents file ✕ nothing fired",
-			"INC-39 Search timeouts 2026-11-05 21:15 2026-11-05 21:50 incidents file ○ SearchErrors 3m after",
-			"INC-38 Checkout errors 2026-11-03 12:01 2026-11-03 12:39 incidents file ○ CheckoutErrors 3m after", "INC-43 Orders stuck 2026-11-14 03:05 2026-11-14 03:30 incidents file ✕ nothing fired nearly caught by OrdersQueueBacklog",
-			"INC-42 Search timeouts 2026-11-12 21:15 2026-11-12 21:50 incidents file ○ SearchErrors 3m after",
-			"INC-41 Checkout errors 2026-11-10 12:01 2026-11-10 12:39 incidents file ○ CheckoutErrors 3m after"},
+			"INC-39 Search timeouts 2026-11-05 21:15 2026-11-05 21:50 incidents file ✓ SearchErrors 3m after",
+			"INC-38 Checkout errors 2026-11-03 12:01 2026-11-03 12:39 incidents file ✓ CheckoutErrors 3m after", "INC-43 Orders stuck 2026-11-14 03:05 2026-11-14 03:30 incidents file ✕ nothing fired nearly caught by OrdersQueueBacklog",
+			"INC-42 Search timeouts 2026-11-12 21:15 2026-11-12 21:50 incidents file ✓ SearchErrors 3m after",
+			"INC-41 Checkout errors 2026-11-10 12:01 2026-11-10 12:39 incidents file ✓ CheckoutErrors 3m after"},
 		"rules/CheckoutLatencyP99": {"CheckoutLatencyP99", "1m → 5m"},
 	} {
 		code, body := d.get(page, en)

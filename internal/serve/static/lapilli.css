@@ -599,6 +599,14 @@ table.look-table tr.look-group:not(.look-end) > td { border-bottom-style: dotted
 table.look-table td { vertical-align: top; min-width: 11rem; }
 table.look-table td.look-task { min-width: 8rem; white-space: nowrap; }
 table.look-table td.look-task form.track, table.look-table td.look-task a.pill { margin: 0; display: inline-block; }
+/* On a phone what to look at stays a table: its subject stays in view, a
+   third of the width at most, as the reasons and actions scroll under it. */
+@media (max-width: 640px) {
+  table.look-table th.look-what { position: sticky; left: 0; z-index: 1; min-width: 0; width: 34vw; max-width: 34vw; overflow-wrap: anywhere; background: var(--card); box-shadow: inset -1px 0 var(--line-strong); }
+  table.look-table th[scope=col]:first-child { position: sticky; left: 0; z-index: 1; background: var(--card); }
+  table.look-table td { min-width: 13rem; }
+  .scroll:has(> table.look-table) { scroll-padding-left: calc(34vw + .5rem); }
+}
 ol.actions { margin: .2rem 0 .6rem; padding-left: 1.2rem; }
 ol.actions li { padding: .3rem 0; }
 .look-what .quiet { margin-left: .25rem; }
