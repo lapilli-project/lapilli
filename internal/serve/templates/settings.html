@@ -41,7 +41,7 @@
 <p class="quiet">{{tbdi "Declared in --config: while one holds, no change to the rules it covers is approved, undone or applied; those approved before wait until it ends. Proposing and backtesting go on."}}</p>
 <ul class="plain">{{range .}}<li><strong><bdi>{{.Title}}</bdi></strong>{{if .Team}} ({{tbdi "team %s" .Team}}){{else}} ({{t "everyone's"}}){{end}}: {{at $loc .W.Start}} → {{at $loc .W.End}}, {{template "repeats" (repeats .W $loc)}}
   <br>{{if not .Until.IsZero}}<span class="status-warn"><span aria-hidden="true">⚠&#xFE0E;</span> {{t "Frozen until %s." (at $loc .Until)}}</span>{{else if not .Next.IsZero}}<span class="quiet">{{t "Next: %s → %s." (at $loc .Next) (at $loc .NextEnd)}}</span>{{else}}<span class="quiet">{{t "Over."}}</span>{{end}}</li>{{end}}</ul>{{end}}
-{{if and $.Status.ChangesOn $.Status.Admin}}<form method="post" action="/settings/changes">{{if $.Status.ChangesPaused}}<input type="hidden" name="paused" value="0"><button>{{t "Resume changes"}}</button>{{else}}<input type="hidden" name="paused" value="1"><button class="quiet-button">{{t "Pause changes"}}</button>{{end}}</form>{{else if $.Status.ChangesOn}}<p>{{if $.Status.ChangesPaused}}{{template "off" (offOf $ "Resume changes" "admin" "pause-why")}}{{else}}{{template "off" (offOf $ "Pause changes" "admin" "pause-why")}}{{end}}</p>{{end}}
+{{if and $.Status.ChangesOn $.Status.Admin}}<form method="post" action="/settings/changes"><input type="hidden" name="back" value="{{$.Link "/settings?tab=changes#changes-to-rules"}}">{{if $.Status.ChangesPaused}}<input type="hidden" name="paused" value="0"><button>{{t "Resume changes"}}</button>{{else}}<input type="hidden" name="paused" value="1"><button class="quiet-button">{{t "Pause changes"}}</button>{{end}}</form>{{else if $.Status.ChangesOn}}<p>{{if $.Status.ChangesPaused}}{{template "off" (offOf $ "Resume changes" "admin" "pause-why")}}{{else}}{{template "off" (offOf $ "Pause changes" "admin" "pause-why")}}{{end}}</p>{{end}}
 </section>{{end}}
 
 {{if eq $tab "status"}}<section id="status" aria-labelledby="status-h">
@@ -285,7 +285,7 @@ entries. */}}
 <textarea id="signal-{{.Was}}-expr" name="expr" rows="3" maxlength="4096" spellcheck="false" required>{{$f.Expr}}</textarea></div>
 <div class="field"><label for="signal-{{.Was}}-for">{{t "How long it must last"}}</label> <input id="signal-{{.Was}}-for" name="for" value="{{.For}}" size="10"></div>
 <div class="field"><label for="signal-{{.Was}}-lead">{{t "Lead"}}</label> <input id="signal-{{.Was}}-lead" name="lead" value="{{.Lead}}" size="10" aria-describedby="signal-{{.Was}}-lead-about">
-<span class="quiet" id="signal-{{.Was}}-lead-about">{{t "how long before one of its windows' start a firing still catches it, from 0 to 1d; empty follows the lead above"}} ({{.LeadAbove}})</span></div>
+<span class="quiet" id="signal-{{.Was}}-lead-about">{{t "how long before one of its windows' start a firing still catches it, from 0 to 1d; empty follows the lead on the Matching tab"}} ({{.LeadAbove}})</span></div>
 <fieldset class="field"><legend>{{t "Matched on"}}</legend>
 <label class="check"><input type="radio" name="match-mode" value="effect"{{if .Follows}} checked{{end}}> {{t "the match in effect"}} <span class="quiet">({{with .InEffect}}<code><bdi>{{.}}</bdi></code>{{else}}{{t "no label"}}{{end}})</span></label>
 <label class="check"><input type="radio" name="match-mode" value="labels"{{if not .Follows}} checked{{end}}> {{t "these labels, comma-separated, none for no label"}}</label>

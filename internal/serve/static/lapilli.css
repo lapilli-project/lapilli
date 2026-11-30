@@ -1023,20 +1023,31 @@ nav.ruletabs ul { list-style: none; display: flex; flex-wrap: wrap; gap: 0 .2rem
 nav.ruletabs a { display: inline-flex; align-items: center; gap: .35rem; padding: .5rem .8rem; color: var(--dim); text-decoration: none; }
 nav.ruletabs a:hover { color: var(--ink); }
 nav.ruletabs a[aria-current] { color: var(--ink); font-weight: 600; box-shadow: inset 0 -2px var(--accent); }
-/* Tabs on a phone (a rule's, the Settings page's): one row that scrolls
-   sideways, as the quick filters do, its links still reached by Tab; a shadow
-   at the edge that has more says there is more. Where the browser knows
-   scroll-initial-target, the row starts with the current tab in view. */
+/* Tabs on a phone (a rule's, the Settings page's): where the browser knows
+   scroll-initial-target, one row that scrolls sideways, as the quick
+   filters do, its links still reached by Tab, a shadow at the edge that
+   has more, and the current tab in view when it opens; where it doesn't,
+   the row wraps, as it does on a wide screen, so no tab starts off the
+   screen. */
 @media (max-width: 640px) {
-  nav.ruletabs ul { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin;
-    background:
-      linear-gradient(to right, var(--bg) 30%, transparent) 0 0 / 2rem 100% no-repeat local,
-      linear-gradient(to left, var(--bg) 30%, transparent) 100% 0 / 2rem 100% no-repeat local,
-      linear-gradient(to right, color-mix(in srgb, var(--ink) 22%, transparent), transparent) 0 0 / .9rem 100% no-repeat scroll,
-      linear-gradient(to left, color-mix(in srgb, var(--ink) 22%, transparent), transparent) 100% 0 / .9rem 100% no-repeat scroll; }
-  nav.ruletabs li { flex: none; }
-  nav.ruletabs a[aria-current] { scroll-initial-target: nearest; }
-  nav.ruletabs a { white-space: nowrap; }
+  @supports (scroll-initial-target: nearest) {
+    nav.ruletabs ul { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin;
+      background:
+        linear-gradient(to right, var(--bg) 30%, transparent) 0 0 / 2rem 100% no-repeat local,
+        linear-gradient(to left, var(--bg) 30%, transparent) 100% 0 / 2rem 100% no-repeat local,
+        linear-gradient(to right, color-mix(in srgb, var(--ink) 22%, transparent), transparent) 0 0 / .9rem 100% no-repeat scroll,
+        linear-gradient(to left, color-mix(in srgb, var(--ink) 22%, transparent), transparent) 100% 0 / .9rem 100% no-repeat scroll; }
+    nav.ruletabs li { flex: none; }
+    /* The row opens with the current tab in view and is moved no more
+       than that needs (a tab that is in view stays where it is): the
+       initial target brings it in, the snap point, a proximity one, keeps
+       a tab that is in view from being moved to the start. */
+    nav.ruletabs ul { scroll-snap-type: x proximity; }
+    nav.ruletabs a[aria-current] { scroll-initial-target: nearest; scroll-snap-align: center; }
+    nav.ruletabs a { white-space: nowrap; }
+    /* The 2px ring is drawn inside, the row's overflow would cut it. */
+    nav.ruletabs a:focus-visible { outline-offset: -2px; }
+  }
 }
 main > section.card, main > .moved + section.card { margin: 0 0 1rem; }
 section.card { margin-bottom: 1rem; }

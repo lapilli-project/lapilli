@@ -4,8 +4,8 @@
 <ul class="manage-cards">{{range .Cards}}<li class="card">
   <h2><a href="{{$.Link .Href}}">{{t .Name}}</a></h2>
   <p>{{tbdi .About}}</p>
-  {{if .Warn}}{{if eq .Kind "bad"}}{{template "badnotice"}}{{else}}{{template "warnnotice"}}{{end}}{{t .Warn}}</p>{{end}}
-  {{if .Fact}}<p class="quiet">{{if .At.IsZero}}{{if and .One (eq .N 1)}}{{t .One}}{{else}}{{t .Fact .N}}{{end}}{{else}}{{t .Fact (at $loc .At)}}{{end}}</p>{{end}}
+  {{if .Warn}}{{if eq .Kind "bad"}}{{template "badnotice"}}{{else}}{{template "warnnotice"}}{{end}}{{if .WarnHref}}<a href="{{$.Link .WarnHref}}">{{t .Warn}}</a>{{else}}{{t .Warn}}{{end}}</p>{{end}}
+  {{if .Fact}}<p class="quiet">{{if .FactHref}}<a href="{{$.Link .FactHref}}">{{end}}{{if .At.IsZero}}{{if and .One (eq .N 1)}}{{t .One}}{{else}}{{t .Fact .N}}{{end}}{{else}}{{t .Fact (at $loc .At)}}{{end}}{{if .FactHref}}</a>{{end}}</p>{{end}}
   {{if eq .Href "/settings"}}{{with $notify}}{{template "notifycard" (on $ .)}}{{end}}{{if $sent}}<p class="card-notify"><a href="{{$.Link "/notifications"}}">{{t "Sent notifications"}}</a></p>{{end}}{{end}}
 </li>{{end}}</ul>
 {{end}}{{template "bottom" .}}{{end}}

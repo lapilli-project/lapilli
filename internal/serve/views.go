@@ -2944,6 +2944,16 @@ func (s *Server) settingsPage(r *http.Request) (any, error) {
 		if v.Criteria.Depends != nil {
 			v.Criteria.Depends.Back = s.backFor(r, "depends")
 		}
+		// A signal's form or the rule entries that were refused come back
+		// open, as typed: the PromQL typed isn't lost.
+		if fb := s.backFor(r, "signal"); fb.Failed() {
+			switch {
+			case fb.Vals.Has("expr"):
+				keepForm(v.Criteria, signalFormOf(fb.Vals.Get))
+			case fb.Vals.Has("rules") && v.Criteria.Entries != nil:
+				v.Criteria.Entries.Text, v.Criteria.Entries.Open = fb.Vals.Get("rules"), true
+			}
+		}
 	}
 	if err := s.boundsShown(r.Context(), &v); err != nil {
 		return nil, err
@@ -2976,16 +2986,18 @@ func (s *Server) settingsPage(r *http.Request) (any, error) {
 		if err := s.tryImpact(r, v.Criteria); err != nil {
 			return nil, err
 		}
-	case q.Get("depends-try") != "":
-		if err := s.tryDepends(r, v.Criteria); err != nil {
-			return nil, err
-		}
 	case q.Get("signal-try") != "" || q.Get("rules-try") != "":
 		if err := s.trySignals(r, v.Criteria); err != nil {
 			return nil, err
 		}
+	case q.Get("depends-try") != "":
+		if err := s.tryDepends(r, v.Criteria); err != nil {
+			return nil, err
+		}
 	}
-	if r.URL.Query().Get("try") == "" {
+	// Only the try the chosen tab shows runs (settingsTabFor picks the tab
+	// by the same order): a hand-made address with two asks runs one.
+	if r.URL.Query().Get("try") == "" || (v.Tab != "matching" && v.Tab != "noise") {
 		return v, nil
 	}
 	// A try judges the last seven days again, in the heavy turn: asked by
