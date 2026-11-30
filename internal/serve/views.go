@@ -1692,6 +1692,10 @@ func (s *Server) ruleHeader(v *ruleView, sev string) {
 	v.Proposed = slices.ContainsFunc(v.Proposals, func(p proposalLine) bool { return slices.Contains(ledger.Unfinished(), p.State) })
 	// What it says is to check with the rest, not as a badge of its own.
 	v.Row = rowOf(v.ruleLine, 0)
+	// A broken expectation is in its badges as in the list's.
+	if v.Expect != nil && v.Expect.Broken > 0 {
+		v.Row.Expect = []string{"broken", "held"}
+	}
 	v.Conds = condsOf(v.condsIn())
 	v.Tabs = tabsOf(v)
 	// Its runbook: the one a person gave its note in Lapilli, or else the
@@ -1758,7 +1762,9 @@ type incidentLine struct {
 	// in order, each with whether it was noisy that week.
 	First   string
 	Earlier string
-	Catches []catchLine
+	// FirstRule and FirstDelay are First apart, for a page's link to the rule.
+	FirstRule, FirstDelay string `json:"-"`
+	Catches               []catchLine
 	// Linked says, on a rule's page, that the rule caught it by an alert
 	// its tool linked to it.
 	Linked bool `json:"-"`
@@ -2052,6 +2058,7 @@ func (s *Server) incidentLine(lang string, in ledger.Incident, t *tallies) incid
 	if first >= 0 {
 		c := in.CaughtBy[first]
 		l.First, l.lead = c.Rule+" "+verdict.Delay(c.Delay), -c.Delay
+		l.FirstRule, l.FirstDelay = c.Rule, verdict.Delay(c.Delay)
 		if first > 0 {
 			e := in.CaughtBy[0]
 			l.Earlier = e.Rule + " " + verdict.Delay(e.Delay)
@@ -3286,6 +3293,7 @@ var funcs = template.FuncMap{
 		return a
 	},
 	"ctl":         func(p page, a action) lookCtl { return lookCtl{p, a} },
+	"wbr":         wbr,
 	"ruleActions": ruleActions,
 	"emptyOf": func(kind, title, text string) emptyView {
 		return emptyView{Kind: kind, Title: title, Text: text}

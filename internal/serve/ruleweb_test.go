@@ -99,7 +99,7 @@ func tabsShown(t *testing.T, h http.Handler, path string) []string {
 // and what each is written as now, where it is reworded: "Over twelve
 // weeks" left out, as the page says its period once, at its top.
 var oldTexts = map[string]string{
-	"%d of the last %d whole weeks had one.": "", "%d times": "",
+	"%d of the last %d whole weeks had one.": "of the last %d whole weeks", "%d times": "",
 	"A cloud's alarm, read with --alarms, that Lapilli doesn't replay: it has no record, since no history is tied to it.":           "",
 	"A cloud's alarm, read with --alarms: its history, copied in under %s from %s on, is its record, as Lapilli doesn't replay it.": "",
 	"A firing re-fired when it started within %s of the same alert last resolving.":                                                 "", "About this rule": "",
@@ -114,17 +114,17 @@ var oldTexts = map[string]string{
 	"Its alerts that re-fired most": "", "Its notification templates weren't checked: %s.": "", "kept %s": "", "Labels": "",
 	"Latest firings": "", "No notification was sent for it over twelve weeks.": "No notification was sent for it.",
 	"No team owns it.": "", "Noisy, %d weeks running.": `template "badges"`, "Noisy.": `template "badges"`,
-	"None of its firings re-fired in twelve weeks.": "None of its firings re-fired.", "None.": "", "Not replayed: %s": "", "Note": "",
+	"None of its firings re-fired in twelve weeks.": "Share of its firings that refired", "None.": "", "Not replayed: %s": "", "Note": "",
 	"Nothing to fix in what it says, as far as can be told.": "", "Notifications are counted from %s, when the first told of it.": "",
 	"Notified": "",
-	"Of its firings over twelve weeks, %d came during a deploy of what they are about, %d of them catching something: precision %s with them, %s without.": "Of its firings, %d came during a deploy of what they are about, %d of them catching something: precision %s with them, %s without.",
-	"Of the firings that caught nothing, %d came while people slept, and %d more off hours.":                                                               "",
-	"Of the repeats, %d were for firings that caught nothing: what repeat_interval cost.":                                                                  "",
+	"Of its firings over twelve weeks, %d came during a deploy of what they are about, %d of them catching something: precision %s with them, %s without.": "Firings during deploys",
+	"Of the firings that caught nothing, %d came while people slept, and %d more off hours.":                                                               "Firings while asleep",
+	"Of the repeats, %d were for firings that caught nothing: what repeat_interval cost.":                                                                  "Notifications that were repeats",
 	"only in the replay": "", "only in what really fired": "",
 	"Over the last week its replay differed from how it really fired: %d of %d firings alike. Its stones rest on that replay.":                                                                              "",
-	"Over twelve weeks, %d notifications were sent for it: %d of them repeats, %d while people slept and %d more off hours; %d were for firings that caught nothing, and %d tell of no firing Lapilli has.": "%d notifications were sent for it: %d of them repeats, %d while people slept and %d more off hours; %d were for firings that caught nothing, and %d tell of no firing Lapilli has.",
-	"Over twelve weeks, %d of its %d firings re-fired (%s).": "%d of its %d firings re-fired (%s).",
-	"Over twelve weeks, beside what really fired: %d%% alike, of %d firings; %d only in the replay, %d only in what really fired; the alike ones started %s apart on average.": "Beside what really fired: %d%% alike, of %d firings; %d only in the replay, %d only in what really fired; the alike ones started %s apart on average.",
+	"Over twelve weeks, %d notifications were sent for it: %d of them repeats, %d while people slept and %d more off hours; %d were for firings that caught nothing, and %d tell of no firing Lapilli has.": "Notifications sent",
+	"Over twelve weeks, %d of its %d firings re-fired (%s).": "Refired firings",
+	"Over twelve weeks, beside what really fired: %d%% alike, of %d firings; %d only in the replay, %d only in what really fired; the alike ones started %s apart on average.": "Alike with what really fired",
 	// Its numbers are the panel's, its refires the firings tab's.
 	"Over twelve weeks: fired %d times, %d caught something, %d nothing; precision %s, refired %d.": "%d of %d caught something",
 	"Owned by %s.": "", "Propose it, for a person to approve": "",
@@ -155,6 +155,9 @@ func rulePageParts(t *testing.T) map[string]string {
 		t.Fatal("rule.html: no tabs")
 	}
 	parts := map[string]string{"header": header}
+	// What the Summary shows ahead of its sections, and the one-line stat
+	// bar every other tab has, are between the tabs and the first tab.
+	lead := rest[:strings.Index(rest, "{{/* tab: ")]
 	marks := regexp.MustCompile(`\{\{/\* tab: (\w+) \*/\}\}`)
 	at := marks.FindAllStringSubmatchIndex(rest, -1)
 	for i, m := range at {
@@ -164,6 +167,7 @@ func rulePageParts(t *testing.T) map[string]string {
 		}
 		parts[rest[m[2]:m[3]]] = rest[m[1]:end]
 	}
+	parts["overview"] = lead + parts["overview"]
 	parts["proposals"] = strings.Replace(parts["proposals"], `{{template "ruleproposals" $}}`, props, 1)
 	if len(parts) != len(ruleTabs)+1 {
 		t.Fatalf("rule.html: parts %d", len(parts))
@@ -234,8 +238,8 @@ func TestRuleSectionsKept(t *testing.T) {
 	}
 	// What the fixture has, each on its tab.
 	for path, want := range map[string][]string{
-		"/rules/Errors?tab=firings":   {"notifications were sent for it", "Notifications are counted from", "Beside what really fired:", "The last firings found only one way"},
-		"/rules/Flapping?tab=firings": {"re-fired (", "Its alerts that re-fired most", "during a deploy of what they are about"},
+		"/rules/Errors?tab=firings":   {"Notifications sent", "Notifications are counted from", "Alike with what really fired", "The last firings found only one way"},
+		"/rules/Flapping?tab=firings": {"Refired firings", "Its alerts that re-fired most", "Firings during deploys"},
 		"/rules/Errors":               {"It caught 1 incidents", `"for" 2m → 15m`, "What it says has 2 problems of fact."},
 		"/rules/Errors?tab=proposals": {"A new \"for\"", "Propose deleting it"},
 	} {
