@@ -278,7 +278,7 @@ lands here, and is shown the way to it. */}}
 <h2>{{t "What it says"}}</h2>
 <p class="quiet">{{t "As the rules read last have it, when it fires. It was written by whoever writes the rules: shown as it is, never run or followed."}}</p>
 {{if or .Summary .Description .Runbook}}<dl>
-{{with .Summary}}<dt>{{t "Summary"}}</dt><dd><code>{{.}}</code></dd>{{end}}
+{{with .Summary}}<dt>{{tin "rule field" "Summary"}}</dt><dd><code>{{.}}</code></dd>{{end}}
 {{with .Description}}<dt>{{t "Description"}}</dt><dd><pre>{{.}}</pre></dd>{{end}}
 {{with .Runbook}}<dt>{{t "Runbook"}}</dt><dd>{{if $v.Says.RunbookLink}}<a href="{{$v.Says.RunbookLink}}" rel="noopener noreferrer">{{.}}</a>{{else}}<code>{{.}}</code>{{end}}</dd>{{end}}
 </dl>{{end}}

@@ -1,7 +1,7 @@
 {{/* Sources (docs/design/serveops.md, "Sources"): every source lapilli
 serve reads, each as an object with a state, as Argo CD shows its
 applications. */}}
-{{define "sourcelist"}}{{$title := t "Sources"}}{{template "top" (titled . $title)}}{{$loc := .Loc}}{{with .View}}
+{{define "sourcelist"}}{{$title := t "Data sources"}}{{template "top" (titled . $title)}}{{$loc := .Loc}}{{with .View}}
 <h1>{{$title}}</h1>
 <p class="lede">{{t "Every source lapilli serve reads: when each was last read well, its last error, the rules it gave, and how far behind it is. One whose reads fail three times in a row, or that goes quiet past its bound, is down: the webhook and Slack are told once, and once when it is back."}}</p>
 {{if .Items}}<p>{{t "%d working, %d failing, %d quiet, %d waiting." .OK .Failing .Quiet .Pending}}{{if .Down}} <strong class="status-bad"><span aria-hidden="true">✕</span> {{t "%d down" .Down}}</strong>{{end}}</p>

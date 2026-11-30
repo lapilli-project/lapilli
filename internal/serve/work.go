@@ -271,7 +271,7 @@ func (s *Server) jobs(ctx context.Context, run bool) {
 			}
 		}
 	case rejudge && s.still(ctx):
-		s.status.set("judging every firing again with the new settings")
+		s.status.set("Judging every firing again with the new settings")
 		err := judgeAll(s.l, ctx, o, func(done float64) {
 			s.status.Lock()
 			s.status.judged = done
@@ -642,7 +642,7 @@ func (s *Server) runs(ctx context.Context, o verdict.Options) {
 				return
 			}
 		}
-		s.status.set("replaying %s → %s", from.In(s.cfg.Loc).Format("2006-01-02 15:04"), to.In(s.cfg.Loc).Format("2006-01-02 15:04"))
+		s.status.set("Backtesting %s → %s", from.In(s.cfg.Loc).Format("2006-01-02 15:04"), to.In(s.cfg.Loc).Format("2006-01-02 15:04"))
 		began := s.now()
 		asking := s.asking(ctx, catchingUp(cursor, ahead, now))
 		// The marked windows' expressions, as the impact signal: over the
@@ -1811,7 +1811,7 @@ func (s *Server) reviewChange(ctx context.Context, before, after ledger.Version,
 	if len(gone)+len(came) == 0 {
 		return nil
 	}
-	s.status.set("reviewing a change to the rules")
+	s.status.set("Backtesting a change to the rules")
 	at := after.Since
 	to := at.Truncate(s.cfg.Step)
 	from := to.Add(-7 * 24 * time.Hour)
@@ -1948,7 +1948,7 @@ func (s *Server) digest(ctx context.Context, o verdict.Options) (fresh bool, err
 	}
 	fresh = done != fmt.Sprint(week)
 	if fresh {
-		s.status.set("the weekly digest")
+		s.status.set("Sending the weekly digest")
 		began := s.now()
 		// The incidents as they are before the work: one written down
 		// meanwhile is looked at next time.
@@ -2335,7 +2335,7 @@ func (s *Server) nearLater(ctx context.Context, o verdict.Options) error {
 			continue // failed lately, and nothing has changed
 		}
 		if rctx == nil {
-			s.status.set("near misses of incidents written down since")
+			s.status.set("Finding near misses of incidents written down since")
 			var cancel context.CancelFunc
 			rctx, cancel = context.WithTimeout(ctx, s.cfg.Timeout)
 			defer cancel()
@@ -3008,7 +3008,7 @@ func (s *Server) prune(ctx context.Context) error {
 	if done, err := s.l.Meta(ctx, "pruned"); err != nil || done == today {
 		return err
 	}
-	s.status.set("pruning")
+	s.status.set("Pruning old records")
 	if err := s.l.PruneKeeping(ctx, s.now().Add(-s.cfg.Keep), s.activityBefore()); err != nil {
 		return err
 	}

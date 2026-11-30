@@ -1,11 +1,11 @@
-{{define "manage"}}{{$title := t "Administration"}}{{template "top" (titled . $title)}}{{$loc := .Loc}}{{with .View}}
+{{define "manage"}}{{$title := t "Summary"}}{{template "top" (titled . $title)}}{{$loc := .Loc}}{{with .View}}{{$notify := .Notify}}{{$sent := .Sent}}
 <h1>{{$title}}</h1>
-<p class="lede">{{t "Who owns what and who may change it, how firings are judged, what Lapilli ran, and the reports it sends."}}</p>
+<p class="lede">{{t "Pick a part of Lapilli to look after: a card says when something there is wrong."}}</p>
 <ul class="manage-cards">{{range .Cards}}<li class="card">
   <h2><a href="{{$.Link .Href}}">{{t .Name}}</a></h2>
   <p>{{tbdi .About}}</p>
   {{if .Warn}}{{if eq .Kind "bad"}}{{template "badnotice"}}{{else}}{{template "warnnotice"}}{{end}}{{t .Warn}}</p>{{end}}
   {{if .Fact}}<p class="quiet">{{if .At.IsZero}}{{if and .One (eq .N 1)}}{{t .One}}{{else}}{{t .Fact .N}}{{end}}{{else}}{{t .Fact (at $loc .At)}}{{end}}</p>{{end}}
-</li>{{end}}
-{{with .Notify}}{{template "notifycard" (on $ .)}}{{end}}</ul>
+  {{if eq .Href "/settings"}}{{with $notify}}{{template "notifycard" (on $ .)}}{{end}}{{if $sent}}<p class="card-notify"><a href="{{$.Link "/notifications"}}">{{t "Sent notifications"}}</a></p>{{end}}{{end}}
+</li>{{end}}</ul>
 {{end}}{{template "bottom" .}}{{end}}

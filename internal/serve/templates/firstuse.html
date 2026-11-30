@@ -66,10 +66,11 @@ page. Counts and kinds, never a URL. */}}
 <li>{{template "notifysent" .}}</li>
 </ul>{{with .Routes}}{{template "notifyroutes" (on $p .)}}{{end}}{{end}}{{end}}
 
-{{/* Where notices go, and whether they went: a card of the Manage page. */}}
-{{define "notifycard"}}{{$p := .P}}{{with .V}}<li class="card">
-  <h2><a href="{{$p.Link "/settings#notifications"}}">{{t "Notifications"}}</a></h2>
-  <p>{{t "Where notices, the weekly digest and reports go, and whether they went."}}</p>
+{{/* Where notices go, and whether they went: a part of the Settings card of
+the Administration summary. */}}
+{{define "notifycard"}}{{$p := .P}}{{with .V}}<div class="card-notify">
+  <p><a href="{{$p.Link "/settings#notifications"}}">{{t "Notification channels"}}</a></p>
+  <p class="quiet">{{t "Where notices, the weekly digest and reports go, and whether they went."}}</p>
   {{if .DigestNowhere}}{{template "warnnotice"}}{{t "The weekly digest goes nowhere."}}</p>{{end}}
   {{- with .Posted}}{{if .Failed}}{{template "badnotice"}}{{t "The weekly digest failed."}}</p>{{end}}{{end}}
   {{- with .Routes}}{{if .Err}}{{template "warnnotice"}}{{tbdi "--config's notify: can't be used."}}</p>{{end}}{{if or .Unknown .UnknownMore}}{{template "warnnotice"}}{{tbdi "--config's notify: names destinations this replica's flags don't give."}}</p>{{end}}{{with .Unrouted}}{{template "badnotice"}}{{if eq . 1}}{{t "1 event went where no route sent it."}}{{else}}{{t "%d events went where no route sent them." .}}{{end}}</p>{{end}}{{end}}
@@ -77,7 +78,7 @@ page. Counts and kinds, never a URL. */}}
   {{- if .Backlog}}{{template "warnnotice"}}{{t "More than %d notices wait to be sent." .Counted}}</p>{{else}}{{with .Failed}}{{template "warnnotice"}}{{if eq . 1}}{{t "1 notice failed in the last day."}}{{else}}{{t "%d notices failed in the last day." .}}{{end}}</p>{{end}}{{end}}
   {{- if .GivenUpMore}}{{template "badnotice"}}{{t "More than %d notices were given up on in the last day." .Counted}}</p>{{else}}{{with .GivenUp}}{{template "badnotice"}}{{if eq . 1}}{{t "1 notice was given up on in the last day."}}{{else}}{{t "%d notices were given up on in the last day." .}}{{end}}</p>{{end}}{{end}}
   <p class="quiet">{{template "notifysent" .}}</p>
-</li>{{end}}{{end}}
+</div>{{end}}{{end}}
 
 {{/* When the outbox last sent a notice. */}}
 {{define "notifysent"}}{{if not .Sends}}{{t "Nothing goes out: no webhook, Slack or place for reports is given."}}{{else if .LastSent.IsZero}}{{t "Nothing sent from the outbox yet."}}{{else}}<span class="status-ok"><span aria-hidden="true">✓</span> {{t "Last sent from the outbox: %s." (at .Loc .LastSent)}}</span>{{end}}{{end}}

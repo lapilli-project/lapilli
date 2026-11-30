@@ -300,7 +300,7 @@ func (s *Server) marksAgain(ctx context.Context, o verdict.Options) error {
 	if len(stale) == 0 {
 		return nil
 	}
-	s.status.set("reading the marked windows' expressions again over the last four weeks")
+	s.status.set("Reading the marked windows' expressions again over the last four weeks")
 	return s.keepMarks(ctx, s.readMarks(ctx, stale, cursor.Add(-28*24*time.Hour), cursor, true), o)
 }
 

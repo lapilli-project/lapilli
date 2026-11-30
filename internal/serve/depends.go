@@ -412,7 +412,7 @@ func (s *Server) dependsAgain(ctx context.Context) {
 		s.fail("the ledger", err)
 		return
 	}
-	s.status.set("reading the service graph over the last four weeks")
+	s.status.set("Reading the service graph over the last four weeks")
 	within := min(s.cfg.Timeout, tryWithin)
 	replaced := false
 	var failed [][2]time.Time

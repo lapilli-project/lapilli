@@ -314,11 +314,12 @@ func TestPreviewAccessible(t *testing.T) {
 	pageA11y(t, mux, "", a11yPreviews(mux, s)...)
 }
 
-// TestManagePage: /manage, Administration, has a card for each of the
-// Administration group's pages, by the names the sidebar gives them, the
-// reports and the notifications, each with what it is for, Roles for
-// admins alone; the sidebar's Administration links to it, with the page
-// context; and the breadcrumbs of the group's pages start with it.
+// TestManagePage: /manage, the Administration summary, has a card for each
+// of the Administration group's other pages, by the names the sidebar gives
+// them and in its order, each with what it is for, Roles for admins alone;
+// its Settings card has the notification channels in it; a group's name is
+// no link, the summary is the group's first item, and the breadcrumbs of the
+// group's pages start with the group's name.
 func TestManagePage(t *testing.T) {
 	parallel(t)
 	s, _, _ := rolesServer(t, nil)
@@ -331,29 +332,33 @@ func TestManagePage(t *testing.T) {
 		}
 		return out
 	}
-	if got, want := cards("boss@example.com"), []string{"/teams Teams", "/roles Roles", "/settings Settings", "/sources Sources", "/runs Run history", "/reports Reports", "/orphans Cleanup", "/settings#notifications Notifications"}; !slices.Equal(got, want) {
+	if got, want := cards("boss@example.com"), []string{"/teams Teams", "/roles Roles", "/sources Data sources", "/runs Run history", "/reports Scheduled reports", "/activity Activity log", "/settings Settings", "/orphans Cleanup"}; !slices.Equal(got, want) {
 		t.Errorf("an admin's cards: %q, want %q", got, want)
 	}
-	if got, want := cards("ed@example.com"), []string{"/teams Teams", "/settings Settings", "/sources Sources", "/runs Run history", "/reports Reports", "/orphans Cleanup", "/settings#notifications Notifications"}; !slices.Equal(got, want) {
+	if got, want := cards("ed@example.com"), []string{"/teams Teams", "/sources Data sources", "/runs Run history", "/reports Scheduled reports", "/activity Activity log", "/settings Settings", "/orphans Cleanup"}; !slices.Equal(got, want) {
 		t.Errorf("an editor's cards: %q, want %q", got, want)
 	}
 	_, body := as(t, h, http.MethodGet, "/manage?team=payments", "ed@example.com", "", nil)
-	if !strings.Contains(body, `<p class="nav-group" id="side-manage"><a href="/manage?team=payments" aria-current="page">Administration</a></p>`) ||
+	if !strings.Contains(body, `<p class="nav-group" id="side-manage">Administration</p>`) ||
+		!strings.Contains(body, `<a href="/manage?team=payments" aria-current="page">Summary</a>`) ||
 		!strings.Contains(body, `<a href="/teams?team=payments">Teams</a>`) || !strings.Contains(body, "2 teams") {
-		t.Error("the sidebar's Administration doesn't link to it, current, or the cards don't carry the team")
+		t.Error("the sidebar's Summary isn't current, or the cards don't carry the team")
 	}
-	if !strings.Contains(body, `<ol><li><span aria-current="page">Administration</span></li></ol>`) ||
-		!strings.Contains(body, `<title>Administration · Lapilli</title>`) || !strings.Contains(body, `<h1>Administration</h1>`) {
-		t.Error("the Administration page's breadcrumb, title or heading")
+	if !strings.Contains(body, `<ol><li>Administration</li><li><span aria-current="page">Summary</span></li></ol>`) ||
+		!strings.Contains(body, `<title>Summary · Lapilli</title>`) || !strings.Contains(body, `<h1>Summary</h1>`) {
+		t.Error("the Administration summary's breadcrumb, title or heading")
 	}
-	for _, p := range []string{"/teams", "/settings", "/runs", "/orphans"} {
+	if !strings.Contains(body, `#notifications">Notification channels</a>`) || strings.Contains(body, `<h2><a href="/settings`+"?team=payments"+`#notifications">`) {
+		t.Error("the notification channels aren't a link inside the Settings card")
+	}
+	for _, p := range []string{"/teams", "/settings", "/runs", "/orphans", "/activity", "/sources", "/reports"} {
 		_, body := as(t, h, http.MethodGet, p, "boss@example.com", "", nil)
-		if !strings.Contains(body, `<ol><li><a href="/manage">Administration</a></li>`) || !strings.Contains(body, `<p class="nav-group" id="side-manage"><a href="/manage">Administration</a></p>`) {
-			t.Errorf("%s: its breadcrumb doesn't start with a link to Administration", p)
+		if !strings.Contains(body, `<ol><li>Administration</li>`) || !strings.Contains(body, `<p class="nav-group" id="side-manage">Administration</p>`) {
+			t.Errorf("%s: its breadcrumb doesn't start with the group's name", p)
 		}
 	}
 	if _, body := as(t, h, http.MethodGet, "/rules", "boss@example.com", "", nil); !strings.Contains(body, `<ol><li>Monitoring</li>`) || !strings.Contains(body, `<p class="nav-group" id="side-see">Monitoring</p>`) {
-		t.Error("a group without a page of its own is a link")
+		t.Error("a group's name is a link")
 	}
 }
 

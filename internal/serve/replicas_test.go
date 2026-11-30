@@ -620,11 +620,11 @@ func TestReplicasShowTheLeadersStatus(t *testing.T) {
 	running(t, b)
 	until(t, 30*time.Second, "the first jobs done", func() bool { return a.ready.Load() })
 	time.Sleep(200 * time.Millisecond)
-	a.status.set("replaying %s → %s", "2026-11-03 10:00", "2026-11-03 11:00")
+	a.status.set("Backtesting %s → %s", "2026-11-03 10:00", "2026-11-03 11:00")
 	a.fail("a run", fmt.Errorf("prometheus said no"))
 	until(t, 5*time.Second, "the follower shows the leader's status", func() bool {
 		v := b.statusView("en", true)
-		return v.Doing == "replaying 2026-11-03 10:00 → 2026-11-03 11:00" && strings.Contains(v.Err, "prometheus said no")
+		return v.Doing == "Backtesting 2026-11-03 10:00 → 2026-11-03 11:00" && strings.Contains(v.Err, "prometheus said no")
 	})
 	if _, body, _ := get(t, b.Handler(), "/runs"); !strings.Contains(body, "prometheus said no") {
 		t.Error("the follower's runs page doesn't say the leader's error")

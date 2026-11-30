@@ -106,9 +106,20 @@ header.side { background: var(--card); }
 .nav-group:first-child { margin-top: 1rem; padding-top: 0; border-top: 0; }
 header.side ul { list-style: none; margin: 0; padding: 0; }
 header.side .nav-side ul, header.side .nav-menu ul { margin-left: .95rem; padding-left: .35rem; border-left: 1px solid var(--line-strong); }
-.nav-side a, .nav-menu a { display: flex; justify-content: space-between; align-items: center; gap: .5rem; padding: .3rem .7rem; border-radius: var(--control-r); color: var(--ink); text-decoration: none; }
-.nav-side a:hover, .nav-menu a:hover { color: var(--ink); background: var(--panel); }
-.nav-side a[aria-current], .nav-menu a[aria-current] { color: var(--ink); font-weight: 600; background: var(--accent-wash); }
+.nav-side a, .nav-menu a, .side-lang a { display: flex; justify-content: space-between; align-items: center; gap: .5rem; padding: .3rem .7rem; border-radius: var(--control-r); color: var(--ink); text-decoration: none; }
+.nav-side a:hover, .nav-menu a:hover, .side-lang a:hover { color: var(--ink); background: var(--panel); }
+.nav-side a[aria-current], .nav-menu a[aria-current], .side-lang a[aria-current] { color: var(--ink); font-weight: 600; background: var(--accent-wash); }
+/* A source failing, on the Data sources item, drawn as a count is, in the
+   colour of what is bad (docs/design/ui.md, "The frame"). */
+.count.bad { color: var(--bad); background: var(--bad-wash); box-shadow: inset 0 0 0 1px var(--bad-line); font-weight: 600; }
+/* The languages, at the sidebar's foot, where no one is signed in to hold
+   them in an account's list. */
+.side-lang { margin-top: auto; }
+.side-lang .nav-group:first-child { margin-top: .6rem; padding-top: .6rem; border-top: 1px solid var(--line); }
+/* In a row, so that the sidebar's foot is a line or two, not a column that
+   pushes the pages up. */
+header.side .side-lang ul { display: flex; flex-wrap: wrap; gap: .1rem .15rem; margin-left: .35rem; }
+.side-lang a { padding: .2rem .55rem; font-size: .9rem; }
 .count { font-size: .8rem; font-weight: 500; color: var(--ink); background: var(--panel); border-radius: 9999px; padding: 0 .5rem; font-variant-numeric: tabular-nums; }
 .menu-end a { display: flex; justify-content: space-between; align-items: center; gap: .5rem; padding: .3rem .7rem; border-radius: var(--control-r); color: var(--ink); text-decoration: none; }
 .menu-end a:hover { color: var(--ink); background: var(--panel); }
@@ -135,7 +146,7 @@ details.menu > summary { display: inline-flex; align-items: center; gap: .3rem; 
 }
 @media (max-width: 959.98px) {
   header.side { position: relative; display: flex; flex-wrap: nowrap; align-items: center; gap: .5rem; padding: .4rem 16px; border-bottom: 1px solid var(--line); }
-  nav.nav-side { display: none; }
+  nav.nav-side, .side-lang { display: none; }
   .brand { flex: none; }
   details.menu { flex: 1 1 auto; min-width: 0; }
   details.menu > summary { display: flex; min-width: 0; }
@@ -146,7 +157,7 @@ details.menu > summary { display: inline-flex; align-items: center; gap: .3rem; 
   }
   .find-link { display: inline-flex; flex: none; align-items: center; justify-content: center; min-width: var(--control-h); min-height: var(--control-h); border: 1px solid var(--line-ui); border-radius: var(--control-r); background: var(--card); color: var(--ink); }
   nav.crumbs:not(.deep) { display: none; }
-  nav.crumbs.deep ol { font-size: .85rem; line-height: 1.35; margin-bottom: .3rem; }
+  nav.crumbs.deep ol { font-size: .85rem; line-height: 1.35; }
 }
 /* Under 600 px the header has room for the mark alone; the word is read
    out, so that the link is still named "Lapilli". */
@@ -161,39 +172,60 @@ details.menu > summary { display: inline-flex; align-items: center; gap: .3rem; 
   header.side { position: sticky; top: 0; z-index: 30; }
   html { scroll-padding-top: 4.5rem; }
 }
-/* Where the page is, and the team, the period and the search it is
-   looked at with. */
-nav.crumbs ol { list-style: none; display: flex; flex-wrap: wrap; margin: 0 0 .7rem; padding: 0; font-size: .9rem; color: var(--dim); }
+/* The frame's rows (docs/design/ui.md, "The frame"): the top bar, where the
+   page is on the left and the tools of the whole of it on the right (what
+   it is doing, the search, the account); then, if there are any, the status
+   notices; then the page's scope, the team and the period it is looked at
+   for, directly over its title. */
+nav.crumbs ol { list-style: none; display: flex; flex-wrap: wrap; margin: 0; padding: 0; font-size: .9rem; color: var(--dim); }
 nav.crumbs li + li::before { content: "›"; content: "›" / ""; margin: 0 .45rem; }
 nav.crumbs [aria-current] { color: var(--ink); }
-.bar { display: flex; flex-wrap: wrap; gap: .6rem 1.5rem; align-items: center; justify-content: space-between; margin: 0 0 1.4rem; }
-.bar form { display: flex; flex-wrap: wrap; gap: .5rem .9rem; align-items: center; margin: 0; min-width: 0; max-width: 100%; }
-/* A field of the bar: its name before it, on its line, as dim as a
-   table's header; the search's name is read out alone, as its box and its
-   button say what it is. */
+.top { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; align-items: center; justify-content: space-between; margin: 0 0 1rem; }
+.top form { display: flex; flex-wrap: wrap; gap: .5rem .9rem; align-items: center; margin: 0; min-width: 0; max-width: 100%; }
 /* On a narrow screen a field's name goes above it, and a select as wide
    as a team's long name is no wider than the page (320 CSS px). */
-.bar label { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .45rem; }
-.bar label > select, .bar label > input { min-width: 0; max-width: 100%; }
+.top label { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .45rem; }
+.top label > input { min-width: 0; max-width: 100%; }
 .bar-k { color: var(--dim); font-size: .9rem; white-space: nowrap; }
-/* The bar's right end: the language and who is signed in, each a picker
-   whose list opens under the end, its right edge on the page's. */
-.bar-right { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; justify-content: flex-end; margin-left: auto; min-width: 0; max-width: 100%; }
+/* The top bar's right end: what the server is doing, a quiet line, the
+   search, and who is signed in, a picker whose list opens under it, its
+   right edge on the page's. */
+.top-right { position: relative; display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; justify-content: flex-end; margin-left: auto; min-width: 0; max-width: 100%; }
+.doing.status-info { margin: 0; color: var(--dim); font-size: .9rem; }
+.doing .sign { color: var(--s); }
+/* On a narrow screen there is no top bar to the right of the breadcrumb:
+   the line is drawn with the notices, which is where a phone's first screen
+   already allows for what the page has to say first. Elsewhere it is in the
+   top bar. */
+.statuses .doing-narrow { display: none; margin: 0 0 .5rem; }
+@media (min-width: 960px) {
+  .statuses:not(:has(> :not(.doing-narrow))) { display: none; }
+}
+.bar { margin: 0 0 1.4rem; }
 @media (max-width: 959.98px) {
-  .bar-right { width: 100%; justify-content: space-between; }
-  .bar { gap: .5rem; margin-bottom: .9rem; }
+  .top { gap: .4rem 1rem; margin-bottom: .3rem; }
+  .top-right { width: 100%; justify-content: space-between; }
+  .top-right:not(:has(form.find.here)) { display: none; }
   /* The search is the header's link, but on the search page, where its form
-     is the page's own. */
-  .bar-right:not(:has(form.find.here)) { display: none; }
-  .bar:not(:has(.ctx, form.find.here)) { display: none; }
+     is the page's own; who is signed in is in the menu. */
+  .top-right > form.find:not(.here), .acct, .read-only { display: none; }
+  .top:not(:has(.crumbs.deep, form.find.here)) { display: none; }
+  .top-right .doing { display: none; }
+  .statuses .doing-narrow { display: block; }
+  .bar { margin-bottom: .9rem; }
   form.find.here { width: 100%; }
   form.find.here label { flex: 1 1 12rem; }
   form.find.here input[type=search] { width: 100%; }
+  /* On the search page the title comes first, then the field: a phone's
+     first screen says where it is before it asks for typing. */
+  main:has(form.find.here) { display: flex; flex-direction: column; }
+  main:has(form.find.here) > .statuses { order: -4; }
+  main:has(form.find.here) > h1 { order: -3; }
+  main:has(form.find.here) > .top { order: -2; }
   /* The team's key and the period's label are read out, not shown: the
      picker and the links say what they are by their own words. */
   .bar-k, details.picker .bar-k { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
 }
-.bar-end { position: relative; display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; justify-content: flex-end; margin-left: auto; max-width: 100%; }
 .find input[type=search] { width: min(18rem, 100%); }
 /* The bar's choices are links, taken as soon as one is picked (bundle 69):
    a select and a Show button asked for a second press, and a page's
@@ -213,6 +245,11 @@ details.picker.period { display: none; }
 details.picker.end { position: static; }
 details.picker.end > ul { left: auto; right: 0; min-width: 0; }
 details.picker li.role { padding: .35rem .7rem; color: var(--dim); }
+/* A group in an account's list: the languages, under their name. */
+details.picker li.group { margin-top: .3rem; padding-top: .35rem; border-top: 1px solid var(--line); }
+details.picker .group-k { display: block; padding: 0 .7rem .1rem; font-size: .75rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); }
+details.picker li.group ul { list-style: none; margin: 0; padding: 0; }
+details.picker li.group + li { margin-top: .3rem; padding-top: .3rem; border-top: 1px solid var(--line); }
 details.picker li form { margin: 0; display: block; }
 details.picker li button { display: block; width: 100%; padding: .35rem .7rem; border: 0; border-radius: var(--control-r); background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
 details.picker li button:hover { background: var(--panel); }
@@ -243,7 +280,7 @@ input:disabled, select:disabled, textarea:disabled { cursor: not-allowed; color:
 .empty-first { background: var(--accent-soft); }
 .empty-title { font-weight: 600; margin: 0 0 .3rem; }
 .empty p:last-child { margin-bottom: 0; }
-.statuses { padding: 0 16px; }
+.statuses { padding: 0 0 1rem; }
 main { max-width: 1132px; margin: 0 auto; padding: 1.8rem 16px 2rem; }
 footer { max-width: 1132px; margin: 0 auto; padding: 1rem 16px 2rem; font-size: .9rem; color: var(--dim); border-top: 1px solid var(--line); }
 a { color: var(--accent); text-underline-offset: 3px; text-decoration-color: var(--line-ui); }
@@ -256,7 +293,7 @@ h2 { font: 500 1.35rem/1.3 var(--sans); margin: 2.2rem 0 .7rem; }
 a.hint { color: var(--accent); }
 /* What the server is doing, or what went wrong with it, above the page:
    each a notice. */
-.status { max-width: 1132px; margin: .6rem auto 0; font-size: .95rem; }
+.status { margin: 0 0 .5rem; font-size: .95rem; }
 .note { background: var(--accent-soft); border: 1px solid var(--line); border-radius: 12px; padding: .8rem 1rem; }
 .tag { font-size: .8rem; border: 1px solid var(--line-strong); border-radius: 9999px; padding: 0 .45rem; color: var(--dim); white-space: nowrap; }
 .tabs a { margin-left: .5rem; padding: .1rem .1rem; }
@@ -854,6 +891,8 @@ form.pick p.row { margin: .2rem 0 0; }
 details.pick-menu { margin: 0 0 .8rem; }
 details.pick-menu > form.pick { margin: .5rem 0 0; }
 /* The Manage page: a card for each of its pages. */
+.card-notify { margin: .6rem 0 0; padding-top: .5rem; border-top: 1px solid var(--line); }
+.card-notify > p { margin: 0 0 .3rem; }
 ul.manage-cards { list-style: none; margin: 1rem 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 1rem; }
 ul.manage-cards h2 { margin: 0 0 .3rem; font-size: 1.2rem; }
 ul.manage-cards p { margin: .2rem 0; }
@@ -901,7 +940,7 @@ details.howto p { margin: .3rem 0 0; max-width: 46rem; }
 .notice details.why { margin: 0 0 .2rem; }
 .notice details.why summary { font-size: .9rem; }
 .notice details.why p { margin: .25rem 0 .1rem; font-size: .9rem; max-width: 46rem; }
-.statuses .notice { margin-top: .6rem; }
+.statuses .status:last-child { margin-bottom: 0; }
 /* All clear, nothing to look at: the empty state's title, ok, and its
    edge. Nothing else left to do is said in no colour. */
 .empty-clear { border-color: var(--ok-line); }
@@ -931,8 +970,7 @@ details.howto p { margin: .3rem 0 0; max-width: 46rem; }
   details.def > summary { padding-block: 0; }
 }
 @media (max-width: 959.98px) {
-  /* The bar's end is in the menu; the page starts close under the header. */
-  .bar-end { display: none; }
+  /* The account is in the menu; the page starts close under the header. */
   /* The panel covers the page, and no script closes it: the page under it is
      neither seen nor reached by Tab (WCAG 2.4.11). */
   body:has(details.menu[open]) .page { visibility: hidden; }

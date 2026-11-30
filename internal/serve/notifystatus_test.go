@@ -29,7 +29,7 @@ func TestNotifyStatusNowhere(t *testing.T) {
 		}
 	}
 	_, body, _ = get(t, h, "/manage")
-	for _, x := range []string{`href="/settings#notifications">Notifications</a>`, "The weekly digest goes nowhere.", "Nothing goes out"} {
+	for _, x := range []string{`href="/settings#notifications">Notification channels</a>`, "The weekly digest goes nowhere.", "Nothing goes out"} {
 		if !strings.Contains(body, x) {
 			t.Errorf("/manage lacks %q", x)
 		}

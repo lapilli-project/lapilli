@@ -8,24 +8,23 @@ import (
 	"sync"
 )
 
-// The frame every page is drawn in (docs/design/ui.md): the pages in four
+// The frame every page is drawn in (docs/design/ui.md): the pages in three
 // groups, where the reader is, the team and period looked at, and what a
 // page's main purpose lets the reader do.
 
 // navItem is a page in the sidebar; Count, when it has one, is how many
-// wait there: open tasks, proposals to approve.
+// wait there: open tasks, proposals to approve. Bad is how many data
+// sources are failing, on the Data sources item, drawn as a count is.
 type navItem struct {
 	Page, Href, Name string
-	Count            int
+	Count, Bad       int
 	CountText        string
 }
 
-// navGroup is a group of pages, named; a link itself only to a page of
-// its own, Href (Administration's), Here when the reader is on it.
+// navGroup is a group of pages, named; never a link.
 type navGroup struct {
-	ID, Name, Href string
-	Here           bool
-	Items          []navItem
+	ID, Name string
+	Items    []navItem
 }
 
 // crumbOf is where a page is: its group, and the page it is one of, and
@@ -35,35 +34,32 @@ type crumbOf struct {
 	Item              bool
 }
 
-// groupPages are the groups that have a page of their own, which their
-// name in the sidebar and in the breadcrumbs links to: Administration's.
-var groupPages = map[string]string{"Administration": "/manage"}
-
-// GroupHref is the page of a page's group, "" for a group with none.
-func (c crumbOf) GroupHref() string { return groupPages[c.Group] }
-
 var crumbsOf = map[string]crumbOf{
 	"overview": {"Monitoring", "Overview", "/", false}, "rules": {"Monitoring", "Rules", "/rules", false}, "rule": {"Monitoring", "Rules", "/rules", true},
 	"incidents": {"Monitoring", "Incidents", "/incidents", false}, "incident": {"Monitoring", "Incidents", "/incidents", true},
-	"firings": {"Monitoring", "Alert history", "/firings", false}, "notifications": {"Monitoring", "Notifications", "/notifications", false},
-	"marked": {"Monitoring", "Marked windows", "/marked", false}, "markedone": {"Monitoring", "Marked windows", "/marked", true},
+	"firings": {"Monitoring", "Alert history", "/firings", false}, "notifications": {"Monitoring", "Alert history", "/firings", true},
+	"goals": {"Monitoring", "Goals", "/goals", false},
 	"tasks": {"Improve", "Tasks", "/tasks", false}, "task": {"Improve", "Tasks", "/tasks", true},
 	"proposals": {"Improve", "Proposals", "/proposals", false}, "proposal": {"Improve", "Proposals", "/proposals", true},
-	"windows": {"Improve", "Quiet windows", "/windows", false}, "window": {"Improve", "Quiet windows", "/windows", true},
-	"reports": {"Reporting", "Reports", "/reports", false}, "report": {"Reporting", "Reports", "/reports", true},
-	"outcomes": {"Reporting", "Outcomes", "/outcomes", false}, "goals": {"Reporting", "Goals", "/goals", false},
-	"teams": {"Administration", "Teams", "/teams", false}, "roles": {"Administration", "Roles", "/roles", false},
-	"settings": {"Administration", "Settings", "/settings", false}, "runs": {"Administration", "Run history", "/runs", false},
-	"sourcelist": {"Administration", "Sources", "/sources", false}, "activity": {"Administration", "Run history", "/runs", true},
-	"orphans": {"Administration", "Cleanup", "/orphans", false},
-	"manage":  {"", "Administration", "/manage", false},
-	"search":  {"", "Search", "/search", false},
-	"error":   {"", "Overview", "/", true}, "signedout": {"", "", "", true},
+	"outcomes": {"Improve", "Outcomes", "/outcomes", false},
+	"windows":  {"Improve", "Quiet windows", "/windows", false}, "window": {"Improve", "Quiet windows", "/windows", true},
+	"marked": {"Improve", "Marked windows", "/marked", false}, "markedone": {"Improve", "Marked windows", "/marked", true},
+	"manage": {"Administration", "Summary", "/manage", false},
+	"teams":  {"Administration", "Teams", "/teams", false}, "roles": {"Administration", "Roles", "/roles", false},
+	"sourcelist": {"Administration", "Data sources", "/sources", false}, "runs": {"Administration", "Run history", "/runs", false},
+	"reports": {"Administration", "Scheduled reports", "/reports", false}, "report": {"Administration", "Scheduled reports", "/reports", true},
+	"activity": {"Administration", "Activity log", "/activity", false},
+	"settings": {"Administration", "Settings", "/settings", false}, "orphans": {"Administration", "Cleanup", "/orphans", false},
+	"search": {"", "Search", "/search", false},
+	"error":  {"", "Overview", "/", true}, "signedout": {"", "", "", true},
 }
 
 // navPage is the page of the sidebar a page is under, and its name: a
-// rule's, Rules.
+// rule's, Rules. The search page is under none, but the menu names it.
 func navPage(name string) (string, string) {
+	if name == "search" {
+		return "", "Search"
+	}
 	c, ok := crumbsOf[name]
 	if !ok || c.Group == "" {
 		return "", ""
@@ -78,18 +74,17 @@ func navPage(name string) (string, string) {
 	return "", ""
 }
 
-// navLayout is the sidebar: Monitoring, Improve, Reporting,
-// Administration. Each group and page is named by a noun, what it holds,
-// as a console's sidebar is, not by what a reader does there; a page's
-// title and breadcrumb are its name here. The URLs are as they were.
+// navLayout is the sidebar: Monitoring, Improve, Administration. Each
+// group and page is named by a noun, what it holds, as a console's sidebar
+// is, not by what a reader does there; a page's title and breadcrumb are
+// its name here. The URLs are as they were.
 var navLayout = []struct {
 	id, name string
 	items    []struct{ page, href, name string }
 }{
-	{"see", "Monitoring", []struct{ page, href, name string }{{"overview", "/", "Overview"}, {"rules", "/rules", "Rules"}, {"incidents", "/incidents", "Incidents"}, {"marked", "/marked", "Marked windows"}, {"firings", "/firings", "Alert history"}, {"notifications", "/notifications", "Notifications"}}},
-	{"fix", "Improve", []struct{ page, href, name string }{{"tasks", "/tasks", "Tasks"}, {"proposals", "/proposals", "Proposals"}, {"windows", "/windows", "Quiet windows"}}},
-	{"report", "Reporting", []struct{ page, href, name string }{{"reports", "/reports", "Reports"}, {"outcomes", "/outcomes", "Outcomes"}, {"goals", "/goals", "Goals"}}},
-	{"manage", "Administration", []struct{ page, href, name string }{{"teams", "/teams", "Teams"}, {"roles", "/roles", "Roles"}, {"settings", "/settings", "Settings"}, {"sourcelist", "/sources", "Sources"}, {"runs", "/runs", "Run history"}, {"orphans", "/orphans", "Cleanup"}}},
+	{"see", "Monitoring", []struct{ page, href, name string }{{"overview", "/", "Overview"}, {"goals", "/goals", "Goals"}, {"rules", "/rules", "Rules"}, {"incidents", "/incidents", "Incidents"}, {"firings", "/firings", "Alert history"}}},
+	{"fix", "Improve", []struct{ page, href, name string }{{"tasks", "/tasks", "Tasks"}, {"proposals", "/proposals", "Proposals"}, {"outcomes", "/outcomes", "Outcomes"}, {"windows", "/windows", "Quiet windows"}, {"marked", "/marked", "Marked windows"}}},
+	{"manage", "Administration", []struct{ page, href, name string }{{"manage", "/manage", "Summary"}, {"teams", "/teams", "Teams"}, {"roles", "/roles", "Roles"}, {"sourcelist", "/sources", "Data sources"}, {"runs", "/runs", "Run history"}, {"reports", "/reports", "Scheduled reports"}, {"activity", "/activity", "Activity log"}, {"settings", "/settings", "Settings"}, {"orphans", "/orphans", "Cleanup"}}},
 }
 
 // bare reports whether a page is shown in the frame alone: an error, or
@@ -110,19 +105,14 @@ func (s *Server) nav(ctx context.Context, p page) []navGroup {
 	var out []navGroup
 	for _, g := range navLayout {
 		ng := navGroup{ID: g.id, Name: g.name}
-		if h := groupPages[g.name]; h != "" {
-			ng.Href, ng.Here = p.Ctx.Link(h), crumbsOf[p.Page] == crumbOf{Name: g.name, Href: h}
-		}
 		for _, it := range g.items {
 			if it.page == "roles" && !p.Status.Admin {
 				continue
 			}
-			// Where the notifications aren't worked out there is no page.
-			if it.page == "notifications" && !s.notifies() {
-				continue
-			}
 			ni := navItem{Page: it.page, Href: p.Ctx.Link(it.href), Name: it.name}
 			switch it.page {
+			case "sourcelist":
+				ni.Bad = len(p.Status.Health)
 			case "tasks":
 				if p.Ctx.Team == "" {
 					for _, n := range open {

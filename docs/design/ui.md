@@ -273,16 +273,89 @@ kind's contrast in a browser, in light and dark.
 
 ## The frame
 
+### The rows
+
+Top to bottom, the frame goes from the whole to the part: what is global,
+where the reader is, what this page is looked at for, and then the content.
+On a screen 960 CSS px wide or more:
+
+1. **The top bar**, the first row of the page: the breadcrumb on the left,
+   and on the right, the tools of the whole of Lapilli: what the server is
+   doing, the search, and the account (who is signed in) where someone is.
+   The search, the language and the account were under the breadcrumb, in
+   the row of the team and the period, so that they read as filters of the
+   page; as in Grafana's top bar, they are above it now.
+2. **The status notices**, if there are any (below): they say what is wrong
+   with what the page shows, so they stand between the tools and the page's
+   own scope.
+3. **The scope**, only the team and the period (`.bar .ctx`), left-aligned,
+   directly over the title. A page with neither has no such row.
+4. The title and the content.
+
+The language is the account's: where someone is signed in, it is a group,
+"Language", of links in the account picker's list (the one chosen
+`aria-current="true"`, each with `lang` and `hreflang`), and the sidebar has
+no language. Where no one is (no sign-in, or signed out), the languages are
+the sidebar's foot, a row of links under their own label. On a narrow screen
+nothing of this changes: the language and the account are at the menu's end,
+and the search is the header's link.
+
+### Status notices
+
+The notices of the frame are lines a reader can act on, not log lines.
+
+- **What the server is doing** is one quiet line at the top bar's right end,
+  before the search, verb first and ending in an ellipsis ("↻ Sending the
+  weekly digest…", "↻ Backtesting 2026-11-03 10:00 → 11:00…", with a
+  percentage in place of the ellipsis while every firing is judged again).
+  It was a full-width blue box on every page, with a fragment in it ("the
+  weekly digest"). On a narrow screen there is no top bar beside the
+  breadcrumb, so the same line is drawn with the notices, under the header
+  (it is in the page twice, as the sidebar is, and one is shown); a phone's
+  first screen allows for what comes before the title (`fold-390`).
+- **An error** is a notice, `.notice.status-bad`, that says first what it
+  means for the reader ("Lapilli hit a problem in incidents: what these
+  pages show may be out of date until it is put right."), with a link to
+  Data sources where it is a source's read, and the raw text behind a
+  `<details class="why">` "The error". A read of a history source says
+  what to check and at what address (`faultLead`); every other error has
+  the general sentence. An error was shown raw, "incidents: the incidents
+  file: yaml: line 1: …", to everyone.
+- **A data source that is down, or quiet past its bound,** is said on
+  every page, whatever the reader is looking at, since the firings after it
+  are missing from everything a page shows: "Prometheus has been down since
+  2026-11-03 10:00: firings after it are missing.", or "… has sent nothing
+  since …, past its 4h bound: …", with a link to Data sources. Two are
+  named, the others counted. The sidebar's Data sources item carries a ✕
+  drawn as the Tasks and Proposals counts are, read as "1 failing". It is
+  the state the Administration summary's data sources card and the Data
+  sources page judge by (`judgeSource`), read once for the frame
+  (`Server.health`), kept until the ledger, the reads or the minute change.
+  A page asked by a stranger (an error, signed out) has none of it.
+
 ### The sidebar
 
-The pages are in four groups, each named, not a link:
+The pages are in three groups, each named, never a link:
 
 | Group | Pages |
 |---|---|
-| Monitoring | Overview `/`, Rules `/rules`, Incidents `/incidents`, Alert history `/firings` |
-| Improve | Tasks `/tasks`, Proposals `/proposals`, Quiet windows `/windows` |
-| Reporting | Reports `/reports`, Outcomes `/outcomes` |
-| Administration | Teams `/teams`, Roles `/roles`, Settings `/settings`, Sources `/sources`, Run history `/runs`, Cleanup `/orphans` |
+| Monitoring | Overview `/`, Goals `/goals`, Rules `/rules`, Incidents `/incidents`, Alert history `/firings` |
+| Improve | Tasks `/tasks`, Proposals `/proposals`, Outcomes `/outcomes`, Quiet windows `/windows`, Marked windows `/marked` |
+| Administration | Summary `/manage`, Teams `/teams`, Roles `/roles`, Data sources `/sources`, Run history `/runs`, Scheduled reports `/reports`, Activity log `/activity`, Settings `/settings`, Cleanup `/orphans` |
+
+The groups answer three questions: what is happening (Monitoring), what to
+do about it (Improve: the tasks and proposals, how the changes did, and the
+two kinds of window a reader marks to quiet or to explain firings) and how
+Lapilli itself is run (Administration). There was a fourth, Reporting
+(Reports, Outcomes, Goals), which split what a reader acts on from what
+they only read: Goals is read as the state of the whole, so it is
+Monitoring's; Outcomes is read to see what the changes did, so it is
+beside the tasks and proposals that made them; the reports are something
+Lapilli does on a schedule, so they are Administration's, as Scheduled
+reports. The two window pages are next to each other. The activity log
+was in no menu and filed under Run history; it is an item of its own.
+The notifications the alert manager sent are no item: they are a page
+under Alert history, Sent notifications (below).
 
 Groups and pages are named by nouns, what they hold, as Argo CD's and
 Grafana's sidebars are. They were verbs (See, Fix, Report, Manage) and
@@ -293,17 +366,14 @@ proposals"), and a page called otherwise read worse beside them than the
 word itself. Outcomes keeps its English name, as "Impact" stood beside
 the impact windows on the same page; in Korean it is 변경 효과, beside
 변경 제안, not 개선 효과 under a group of its own called 개선. Alert
-history is 발화 이력 in Korean, as 알림 is what Lapilli sends there. The
-reports' group is Reporting in English, so that
-its page isn't "Reports › Reports"; the other languages name both alike
-(리포트, レポート, Informes), and the group's name isn't a link. A page is
+history is 발화 이력 in Korean, as 알림 is what Lapilli sends there. A page is
 called what the sidebar calls it: its `<h1>` and `<title>` start with that
 name, and its breadcrumb is that name (`TestPageNamedAsInTheSidebar`), but
 the overview, headed by what it shows; Outcomes before anything is judged
 is "Outcomes: nothing judged yet". So is what names a page elsewhere:
 a cloud alarm's link to Run history, the failed digest's "the Run history
-page says why", the overview's Outcomes card and the Administration page's
-cards. What a page holds keeps its
+page says why", the overview's Outcomes card and the Administration
+summary's cards. What a page holds keeps its
 own words: a proposal, a firing, a run, the Runs tile on Outcomes, a rule's
 Firings and Proposals tabs. The URLs, the API and MCP are as they were.
 
@@ -311,17 +381,27 @@ Firings and Proposals tabs. The URLs, the API and MCP are as they were.
 |---|---|---|---|---|
 | group | Monitoring | 모니터링 | モニタリング | Supervisión |
 | group | Improve | 개선 | 改善 | Mejoras |
-| group | Reporting | 리포트 | レポート | Informes |
 | group, `/manage` | Administration | 관리 | 管理 | Administración |
+| `/manage` | Summary | 관리 요약 | 管理の概要 | Resumen de administración |
 | `/firings` | Alert history | 발화 이력 | アラート履歴 | Historial de alertas |
 | `/outcomes` | Outcomes | 변경 효과 | 変更の効果 | Resultados |
-| `/sources` | Sources | 출처 | ソース | Fuentes |
+| `/windows` | Quiet windows | 메인터넌스 윈도우 | メンテナンスウィンドウ | Ventanas de mantenimiento |
+| `/marked` | Marked windows | 이벤트 구간 | イベント期間 | Ventanas marcadas |
+| `/sources` | Data sources | 데이터 소스 | データソース | Fuentes de datos |
 | `/runs` | Run history | 실행 이력 | 実行履歴 | Historial de ejecuciones |
+| `/reports` | Scheduled reports | 정기 리포트 | 定期レポート | Informes programados |
+| `/activity` | Activity log | 활동 기록 | アクティビティログ | Registro de actividad |
 | `/orphans` | Cleanup | 남은 기록 정리 | 整理対象 | Limpieza |
+| `/notifications` | Sent notifications | 발송 기록 | 送信済みの通知 | Notificaciones enviadas |
+
+"Summary" is a word the rule's page uses too (its summary line, and its
+first tab), where Korean reads 요약; the sidebar's is catalogued apart
+(`rule field|Summary`, `rule tab|Summary`), so each is said as it should
+be in its place.
 
 Roles is listed for admins, who alone may open it. A group's name isn't a
-link, but Administration's, which goes to `/manage`, the page of its own
-(below), `aria-current` there. Tasks has the open
+link: the summary, `/manage`, is the first of Administration's pages,
+where the group's pages are shown with what is wrong in each (below). Tasks has the open
 tasks beside it, and Proposals those waiting for an approval, each the
 team's in effect (picked, or the reader's own), as their lists have them,
 or all teams': two counts the ledger gives once each time it changes
@@ -342,9 +422,11 @@ page the reader is on ("Menu · Rules"), cut with an ellipsis where it is
 long; opened, it is a panel over the page, under the header, scrolled
 inside itself, not a list that pushes the page down. It ends with the
 language, each a link, and who is signed in with the sign-out button, as
-two plain lists, and the bar's end is left out there, as it would say them
-twice. The search link goes to the search page, whose form is the page's
-own; the bar's search form is shown there and nowhere else at this width.
+two plain lists, and the account picker is left out there, as it would say
+them twice. The search link goes to the search page, whose form is the
+page's own; the top bar's search form is shown there and nowhere else at
+this width, under the title (a phone's first screen says where it is before
+it asks for typing), and the menu's label there is "Menu · Search".
 The word beside the mark is read out, not shown, under 600 px. The
 breadcrumb is shown only on the page of an item (a rule's), where the
 menu's summary can't say where the reader is; elsewhere it is the summary.
@@ -393,24 +475,20 @@ team's (`name="bar-ctx"`). Both stay on one row at 320 px in every language,
 and the team's name keeps the room that is left. A period alone (a rule's
 page) keeps its links at every width, and wider than 640 px the links stay.
 
-Who is signed in, and the language, are at the bar's right end, on every
-page, those without a team or a search too (an error, signed out): two
-`<details>` pickers drawn as the team's, their lists opening under them
-with their right edge on the page's, scrolling when long; opening one
-closes the other (`name="bar-end"`, no script). The search and the pickers
-are one group, `.bar-right`, at the bar's right, so a bar that wraps keeps
-the pickers at the right of its last line. The language's
-summary is the language in use, with "Language" read out before it; its
-list is every language by its own name (`lang`, `hreflang`; the one
-chosen has `aria-current="true"`) and, first, "Browser's language",
-which forgets the choice (`/lang?to=auto` deletes the `lang` cookie): it
-is the current one while no language is chosen, and the language the
-browser's picks is then in the summary alone. The person's summary is
-their name, "Signed in as" read out before it; opened, it says their role
-and has Sign out, a `POST /auth/logout` form, for a session. With no one
-named (a server that names people, and a request with none, says
-"anonymous": that is no one), a quiet "read-only" stands there, if the server is, else nothing.
-The footer keeps the version and the time zone.
+Who is signed in is at the top bar's right end, on every page (an error
+too, not signed out): a `<details>` picker drawn as the team's, its list
+opening under it with its right edge on the page's, scrolling when long.
+Its summary is their name, "Signed in as" read out before it; opened, it
+says their role, has the language (below), and Sign out, a `POST
+/auth/logout` form, for a session. The language is a group of the list, "Language": every
+language by its own name (`lang`, `hreflang`; the one chosen has
+`aria-current="true"`) and, first, "Browser's language", which forgets the
+choice (`/lang?to=auto` deletes the `lang` cookie): it is the current one
+while no language is chosen. With no one named (a server that names
+people, and a request with none, says "anonymous": that is no one), the
+languages are the sidebar's foot and a quiet "read-only" stands at the top
+bar's end, if the server is, else nothing. The footer keeps the version and
+the time zone.
 
 ### The mark
 
@@ -445,15 +523,17 @@ past 4096: past that, the page without its query.
 
 Every page starts with `<nav aria-label="Breadcrumb"><ol>`: the group, the
 page, and the item, the last with `aria-current="page"`: Monitoring ›
-Rules › LatencyP99; Improve › Proposals › #12. The group isn't a link, but
-Administration, whose page lists its pages (Administration › Teams); the page is, with the page
-context. A proposal's item is its `#id` alone, the page's title its whole
-heading (`crumbed`).
+Rules › LatencyP99; Improve › Proposals › #12. The group is never a link;
+the page is, with the page context. A proposal's item is its `#id` alone,
+the page's title its whole heading (`crumbed`). The Sent notifications page
+is an item of Alert history: Monitoring › Alert history › Sent
+notifications, with Alert history marked in the sidebar as the page it is of.
 
 ### The bar
 
-Under the breadcrumbs, every page has a search (below), and the pages that
-show one team's or a period, the choices of them as links: the team (all teams,
+The top bar has the search (below) on every page. Under it, the pages that
+show one team's or a period have the bar, its own row, which is the page's
+scope and nothing else, the choices of them as links: the team (all teams,
 or one) on the overview, the rules, the incidents, the tasks and the proposals; the period
 (1, 4 or 12 weeks) on the rules, the incidents and a rule's page. The
 overview has no period: its tiles are last week beside the week before, by
@@ -470,8 +550,8 @@ the bar's search has its weeks, so that a rule it opens is over them.
 
 The bar is a toolbar on the page itself, not a card round controls with
 edges of their own (bundle 59): each choice's name before it, dim; the
-search box's name read out alone (`.vh`), as its placeholder and its
-button say what it is.
+search box's name, in the top bar, read out alone (`.vh`), as its
+placeholder and its button say what it is.
 
 A pick is taken at once (bundle 69). The team and period were selects in
 a GET form with a Show button, a second press after the pick, which read
@@ -1491,7 +1571,7 @@ on): each window's key, its tasks linked, its comments counted.
 
 ### Sources, and the activity log
 
-`/sources`, in Administration after Settings: every source `serve` reads,
+`/sources`, Data sources in Administration: every source `serve` reads,
 a row each (its name, and the flag it is given by; where it is read, for
 an admin), with its kind, its state in the incident sources' words and
 colours (`✓ working`, `✕ failing`, `⚠ quiet`, `↻ waiting`, `source/…`), `✕
@@ -1501,12 +1581,12 @@ long its last read took, and its last error, as Run history says a run's.
 A line above the table counts them by state; below it, links to the
 incident sources on the Settings page and to Run history. The status
 banner's failure, when it is a source's read, links here, and so does Run
-history. Its words in Korean are 출처, as the incident sources' are (인시던트
-출처), and 다운 for down.
+history. A source that is down is said on every page too (above, "Status
+notices"). Its words in Korean are 데이터 소스 (the incident sources' are
+인시던트 출처), and 다운 for down.
 
-`/activity` is an item of Run history (the breadcrumb Administration › Run
-history › Activity log; Run history marked in the sidebar as the page it
-is of). A GET form filters it, with no script: who, a kind (a select, the
+`/activity` is an item of Administration of its own (the breadcrumb
+Administration › Activity log), after Scheduled reports. A GET form filters it, with no script: who, a kind (a select, the
 roles only for an admin), a team (a select of the teams), since and until
 (date fields), Show, and a link that clears who, kind and dates, the
 team staying the page's, as every link carries it. Below it, the export
@@ -1517,16 +1597,33 @@ newest" back to the first. Korean: 활동 기록; a kind is the noun the
 sidebar uses for its page where there is one (변경 제안, 메인터넌스 윈도우,
 이벤트 구간, 남은 기록 정리), 사람의 판정 for a verdict.
 
-### The Administration page
+### The Administration summary
 
-`/manage`, Administration: a card for each page of the Administration
-group and for the reports (their recipients and the weekly digest), each
-with a line on what it is for and, where cheap, a fact (how many teams,
-how many sources, how many reports, how far the firings are in): Teams,
-Roles (admins only, as in the sidebar), Settings, Sources (bad, "A source is
-failing or down.", when one is), Run history, Reports, Cleanup, and where
-notices go (below, "First use"). The sidebar's Administration links to
-it, and the breadcrumbs of its pages start with it. When `--config` can't be used, the Settings card says so.
+`/manage`, Summary, the first item of Administration: a card for each of
+the group's other pages, in the sidebar's order and under the names it
+gives them (`TestManageHasSources` holds the two together): Teams, Roles
+(admins only, as in the sidebar), Data sources (bad, "A source is failing
+or down.", when one is), Run history, Scheduled reports (their recipients
+and the weekly digest), Activity log, Settings and Cleanup. Each has a
+line on what it is for and, where cheap, a fact (how many teams, how many
+sources, how many reports, how far the firings are in). The Settings card
+holds the notification channels (below, "First use"): a link, "Notification
+channels", where notices go and whether they went, and, where the
+notifications are worked out, a link to Sent notifications. When `--config`
+can't be used, the Settings card says so. Its one line says what the
+reader does here: pick a part to look after.
+
+### Sent notifications
+
+`/notifications`, where the notifications are worked out: the notifications
+the alert manager sent, for each receiver, beside those worked out from its
+configuration. It was a page of Monitoring called Notifications, which read
+as the notices Lapilli sends; it is called by what it holds, Sent
+notifications (발송 기록), and it is under Alert history, which is the page
+of what fired. Its one line says what the reader does there (see what was
+sent, beside what is worked out); how it is worked out is behind "How it
+works". The sidebar has no item for it; its way in is the link in the
+Administration summary's Settings card.
 
 ### What `--config` declares
 

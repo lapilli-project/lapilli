@@ -478,9 +478,12 @@ func TestSidebar(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		var groups, crumbs []string
+		var groups, crumbs, items []string
 		var current []string
 		for _, n := range allNodes(doc) {
+			if n.DataAtom == atom.A && nodeAttr(n.Parent.Parent.Parent, "class") == "nav-side" {
+				items = append(items, nodeAttr(n, "href"))
+			}
 			switch {
 			case nodeAttr(n, "class") == "nav-group" && strings.HasPrefix(nodeAttr(n, "id"), "side-"):
 				groups = append(groups, nodeText(n))
@@ -490,8 +493,26 @@ func TestSidebar(t *testing.T) {
 				current = append(current, nodeText(n)+" "+nodeAttr(n, "aria-current"))
 			}
 		}
-		if !slices.Equal(groups, []string{"Monitoring", "Improve", "Reporting", "Administration"}) {
+		if !slices.Equal(groups, []string{"Monitoring", "Improve", "Administration"}) {
 			t.Errorf("%q: groups %q", who, groups)
+		}
+		// The pages, in their groups, in order; a group's name is no link.
+		want := []string{"/", "/goals", "/rules", "/incidents", "/firings",
+			"/tasks", "/proposals", "/outcomes", "/windows", "/marked",
+			"/manage", "/teams", "/roles", "/sources", "/runs", "/reports", "/activity", "/settings", "/orphans"}
+		if !roles {
+			want = slices.DeleteFunc(want, func(h string) bool { return h == "/roles" })
+		}
+		if !slices.Equal(items, want) {
+			t.Errorf("%q: pages %q, want %q", who, items, want)
+		}
+		if strings.Contains(body, `<p class="nav-group" id="side-manage"><a`) {
+			t.Errorf("%q: a group's name is a link", who)
+		}
+		// Language is at the sidebar's foot where no one is signed in, and in
+		// the account's list where someone is.
+		if foot := strings.Contains(body, `<nav class="side-lang"`); foot == (who != "") {
+			t.Errorf("%q: the sidebar's foot has the languages: %v", who, foot)
 		}
 		if !slices.Equal(crumbs, []string{"Monitoring", "Rules", "Errors"}) || !strings.Contains(body, `<span aria-current="page"><bdi>Errors</bdi></span>`) {
 			t.Errorf("%q: breadcrumb %q", who, crumbs)
@@ -581,21 +602,33 @@ func checkPageName(t *testing.T, h http.Handler, code, page, href, english strin
 }
 
 // TestNotificationsPageNamed: where the notifications are worked out, the
-// Notifications page is called what the sidebar calls it, in each language,
-// as every other page is; where they aren't, the sidebar has no such entry.
+// page of the notifications the alert manager sent is called Sent
+// notifications, in each language, under Alert history in the breadcrumb and
+// in the sidebar, where the group's page is the item it is of; the sidebar
+// has no entry of its own for it, where they aren't worked out either.
 func TestNotificationsPageNamed(t *testing.T) {
 	parallel(t)
 	s, _ := workedServer(t, nil)
 	h := s.Handler()
 	for _, n := range names {
-		checkPageName(t, h, n.Code, "notifications", "/notifications", "Notifications")
-		// Not worked out: no entry in the sidebar, in this language either.
-		r := httptest.NewRequest(http.MethodGet, "/rules", nil)
+		r := httptest.NewRequest(http.MethodGet, "/notifications", nil)
 		r.Header.Set("Accept-Language", n.Code)
 		w := httptest.NewRecorder()
-		pagesServer(t).Handler().ServeHTTP(w, r)
-		if strings.Contains(w.Body.String(), `href="/notifications"`) {
-			t.Errorf("%s: the sidebar links Notifications where they aren't worked out", n.Code)
+		h.ServeHTTP(w, r)
+		body := w.Body.String()
+		name, history, group := tr(n.Code, "Sent notifications"), tr(n.Code, "Alert history"), tr(n.Code, "Monitoring")
+		if w.Code != http.StatusOK ||
+			!strings.Contains(body, "<title>"+name+" · Lapilli</title>") || !strings.Contains(body, "<h1>"+name+"</h1>") ||
+			!strings.Contains(body, `<ol><li>`+group+`</li><li><a href="/firings">`+history+`</a></li><li><span aria-current="page"><bdi>`+name+`</bdi></span></li></ol>`) ||
+			!strings.Contains(body, `<a href="/firings" aria-current="true">`+history) {
+			t.Errorf("%s: /notifications isn't %q under %q", n.Code, name, history)
+		}
+		if strings.Contains(body, `<a href="/notifications"`) && strings.Contains(body, `class="nav-side"`) {
+			for _, part := range strings.Split(body, `<nav class="nav-side"`)[1:] {
+				if strings.Contains(strings.SplitN(part, "</nav>", 2)[0], `href="/notifications"`) {
+					t.Errorf("%s: the sidebar links Sent notifications", n.Code)
+				}
+			}
 		}
 	}
 }

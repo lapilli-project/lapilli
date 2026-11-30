@@ -203,7 +203,7 @@ func (s *Server) checkDay(ctx context.Context, known []rules.Rule, names map[str
 	if len(known) == 0 {
 		return s.l.SkipCheck(ctx, b, seq)
 	}
-	s.status.set("setting the replay beside what really fired, %s", a.In(s.cfg.Loc).Format("2006-01-02"))
+	s.status.set("Setting the replay beside what really fired, %s", a.In(s.cfg.Loc).Format("2006-01-02"))
 	ctx, cancel := context.WithTimeout(ctx, s.cfg.Timeout)
 	defer cancel()
 	// Both kinds from before the lead, so an alert on since then isn't
