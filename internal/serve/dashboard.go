@@ -1183,7 +1183,7 @@ func stacked(l string, ws []*weekView, loc *time.Location, parts func(*weekView)
 			hi := y - h
 			if p := columnPath(x, cw, lo, hi, j == top); p != "" {
 				class, title := classes[j], tr(l, "week of %s: %d %s", w.Start.In(loc).Format("2006-01-02"), n, tr(l, names[j]))
-				if w.Current {
+				if w.Current && w.Days > 0 {
 					class += " partial"
 					title += " " + tr(l, "(so far, %d of 7 days)", w.Days)
 				}

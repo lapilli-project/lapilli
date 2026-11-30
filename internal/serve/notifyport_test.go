@@ -466,7 +466,9 @@ func TestNotificationsShown(t *testing.T) {
 		t.Errorf("rules: %s", body)
 	}
 	_, body, _ := get(t, h, "/rules/Errors?tab=firings")
-	if !strings.Contains(body, "5 notifications were sent for it: 1 of them repeats, 3 while people slept and 1 more off hours; 3 were for firings that caught nothing, and 0 tell of no firing") ||
+	if !strings.Contains(body, "<dt>Notifications sent</dt><dd>5<small") || !strings.Contains(body, "<dt>Notifications that were repeats</dt><dd>1") ||
+		!strings.Contains(body, "<dt>Notifications while asleep</dt><dd>3</dd>") || !strings.Contains(body, "<dt>Notifications off hours</dt><dd>1</dd>") ||
+		!strings.Contains(body, "<dt>Notifications for firings that caught nothing</dt><dd>3</dd>") || !strings.Contains(body, "<dt>Notifications for no firing Lapilli has</dt><dd>0</dd>") ||
 		!strings.Contains(body, "By receiver: oncall 5.") || !strings.Contains(body, "counted from 2026-11-01") {
 		t.Errorf("rule: %s", body)
 	}

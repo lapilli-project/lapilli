@@ -21,7 +21,7 @@
 {{if .TilesRest}}<div class="tier tier-rest">{{range .TilesRest}}{{template "tilecard" (on $ .)}}{{end}}</div>{{end}}
 </section>
 
-<p class="health quiet">{{with .Check}}{{t "Backtest matches what fired: %d%% of %d firings" .Share .Either}}{{with .Differ}}. {{t "Replayed differently:"}}{{range $i, $r := .}}{{if $i}},{{end}} <a href="{{$.Rule $r}}"><bdi>{{$r}}</bdi></a>{{end}}{{end}}{{end}}{{with .Run}}{{if not .Error}}{{if $d.Check}} · {{end}}{{t "Last run %s" (at $loc .Finished)}}{{end}} <a href="{{$.Link "/runs"}}">{{t "Run history"}}</a>{{end}}</p>
+<p class="health quiet">{{with .Check}}{{t "Backtest matches what fired: %d%% of %d firings" .Share .Either}}{{with .Differ}}. {{t "Replayed differently:"}}{{range $i, $r := .}}{{if $i}},{{end}} <a href="{{$.Rule $r}}"><bdi>{{$r}}</bdi></a>{{end}}{{end}}{{end}}{{with .Run}}{{if and (not .Error) (not (and $d.ReplayFailed (ge $d.ReplayFailed $d.ReplayOf)))}}{{if $d.Check}} · {{end}}{{t "Last run %s" (at $loc .Finished)}}{{end}} <a href="{{$.Link "/runs"}}">{{t "Run history"}}</a>{{end}}</p>
 
 <section class="card look" aria-labelledby="look-h">
   <h2 id="look-h">{{t "What to look at"}}</h2>

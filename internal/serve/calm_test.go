@@ -363,7 +363,7 @@ func TestLookSaysWhatToCheck(t *testing.T) {
 			t.Fatalf("incident: %d %s", code, body)
 		}
 	}
-	line := regexp.MustCompile(`(?s)<span class="look-what">(.*?)</span></span>`)
+	line := regexp.MustCompile(`(?s)<th scope="row" class="look-what">(.*?)</tr>`)
 	tags := regexp.MustCompile(`<[^>]*>`)
 	for name, s := range map[string]*Server{"first use": first, "a spare rule": spare} {
 		for _, n := range names {
