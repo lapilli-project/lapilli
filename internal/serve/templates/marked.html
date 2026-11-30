@@ -2,11 +2,12 @@
 launch, a campaign, read with the incidents. Kinds and titles come from
 people and files: shown escaped, in <bdi>. */}}
 {{define "marked"}}{{$title := t "Marked windows"}}{{template "top" (titled . $title)}}{{$loc := .Loc}}{{with .View}}
-<div class="head"><h1>{{$title}}</h1>{{template "action" (mainAction $ "Add a marked window" (editsAny $.Status) "team" "")}}</div>
-<p class="lede">{{t "A sale, a launch, a campaign: what was happening, read with the incidents. A firing that starts during a marked window and agrees with it is marked with its kind, and every count is read inside the kind and outside it. Nothing is excused: that is a quiet window's."}}</p>
+<div class="head"><h1>{{$title}}</h1>{{if or .Kinds .Windows}}{{template "action" (withHref (mainAction $ "Add a marked window" (editsAny $.Status) "team" "") ($.Link "/marked#add" "add" 1))}}{{end}}</div>
+<p class="lede">{{t "Mark a sale, a launch or a campaign, and read its incidents and firings apart from the rest."}}</p>
+<details class="why"><summary>{{t "How it works"}}</summary><p>{{t "A sale, a launch, a campaign: what was happening, read with the incidents. A firing that starts during a marked window and agrees with it is marked with its kind, and every count is read inside the kind and outside it. Nothing is excused: that is a quiet window's."}}</p></details>
 {{range .Kinds}}<h2><bdi>{{.Kind}}</bdi></h2>
 {{template "occurrences" (on $ .Lines)}}
-{{else}}<p class="quiet">{{if .Has}}{{t "No occurrence in the last twelve weeks, or in the next four."}}{{else}}{{tbdi "None yet: keep one below, give --marked a file, or --mark an expression."}}{{end}}</p>{{end}}
+{{else}}{{if editsAny $.Status}}{{template "empty" .EmptyAdd}}{{else}}{{template "empty" .Empty}}{{end}}{{if not .Has}}<p class="quiet">{{tbdi "Or give --marked a file, or --mark an expression."}}</p>{{end}}{{end}}
 {{if .Cut}}<p class="quiet">{{t "The latest %d occurrences are listed." 100}}</p>{{end}}
 {{with .Windows}}<h2>{{t "Windows"}}</h2>
 <div class="scroll" tabindex="0" role="region" aria-label="{{t "Marked windows"}}"><table>
@@ -18,19 +19,20 @@ people and files: shown escaped, in <bdi>. */}}
 </tr>{{end}}</tbody>
 </table></div>{{end}}
 {{if editsAny $.Status}}
-<h2 id="add">{{t "Add a marked window"}}</h2>
+<details id="add" class="add"{{if .Add}} open{{end}}><summary>{{t "Add a marked window"}}</summary>
 {{template "markedform" .Draft}}
 <details class="howto"><summary>{{t "How to write it"}}</summary><p class="quiet">{{t "A kind is a name: a letter, then letters, digits and -, such as sale, launch or campaign; deploy and week are taken. A window that repeats does as a quiet window does, each repeat an occurrence of its own. With no labels, it marks every firing while it is on; with service=search, search's alone. A team's window marks only the rules its team owns."}}</p></details>
+</details>
 {{end}}
 {{end}}{{template "bottom" .}}{{end}}
 
 {{/* Each occurrence, the latest first: inside its kind, and the four whole
 weeks before it, outside its kind. */}}
-{{define "occurrences"}}{{$loc := .P.Loc}}<div class="scroll"><table>
-<thead><tr><th scope="col">{{t "Occurrence"}}</th><th scope="col">{{t "Start"}}</th><th scope="col">{{t "End"}}</th><th scope="col" class="n">{{t "Fired inside"}}</th><th scope="col" class="n">{{t "Precision inside"}}</th><th scope="col" class="n">{{t "Precision before"}}</th><th scope="col" class="n">{{t "Re-fired inside"}}</th><th scope="col" class="n">{{t "Noisy rules inside"}}</th><th scope="col">{{t "Incidents inside"}}</th><th scope="col"><span class="vh">{{t "Alert history"}}</span></th></tr></thead>
+{{define "occurrences"}}{{$loc := .P.Loc}}<div class="scroll"><table class="occ">
+<thead><tr><th scope="col">{{t "Occurrence"}}</th><th scope="col">{{t "Start and end"}}</th><th scope="col" class="n">{{t "Fired inside"}}</th><th scope="col" class="n">{{t "Precision inside"}}</th><th scope="col" class="n">{{t "Precision before"}}</th><th scope="col" class="n">{{t "Re-fired inside"}}</th><th scope="col" class="n">{{t "Noisy rules inside"}}</th><th scope="col">{{t "Incidents inside"}}</th><th scope="col"><span class="vh">{{t "Alert history"}}</span></th></tr></thead>
 <tbody>{{range .V}}<tr{{if .On}} class="current-window"{{end}}>
   <td><a href="{{$.P.Link (printf "/marked/%d" .M.ID)}}"><bdi>{{.Title}}</bdi></a>{{if .On}} <span class="badge status-info"><span aria-hidden="true">●</span> {{t "on now"}}</span>{{else if .Ahead}} <span class="badge status-unknown">{{t "ahead"}}</span>{{end}}{{with .Team}}<br><span class="quiet"><bdi>{{.}}</bdi></span>{{end}}{{with .Labels}}<br><span class="quiet labels"><bdi>{{.}}</bdi></span>{{end}}</td>
-  <td class="t">{{at $loc .Start}}</td><td class="t">{{at $loc .End}}</td>
+  <td class="t">{{at $loc .Start}} →<br>{{at $loc .End}}</td>
   {{if .Ahead}}<td class="n">–</td><td class="n">–</td><td class="n">–</td><td class="n">–</td><td class="n">–</td><td>–</td><td></td>{{else}}
   <td class="n">{{.Inside.Firings}}{{if .Shared}} <span class="quiet" title="{{t "with another of its kind on the same days"}}">*</span>{{end}}</td><td class="n">{{.Inside.Precision}}</td><td class="n">{{.Before.Precision}}</td><td class="n">{{.Inside.Refired}}</td><td class="n">{{.Inside.Noisy}}</td>
   <td>{{template "markedincidents" .Inside}}</td>

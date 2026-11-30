@@ -228,6 +228,7 @@ ul.seg a[aria-current] { background: var(--accent-wash); font-weight: 600; }
    shown disabled, with why. */
 .head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem 1rem; margin-bottom: .6rem; }
 .head h1 { margin: 0; }
+.head.head-start { justify-content: flex-start; }
 a.button { display: inline-flex; align-items: center; min-height: var(--control-h); font-size: .95rem; font-weight: 500; line-height: 1.2; color: var(--on-accent); background: var(--accent); border: 1px solid transparent; border-radius: var(--control-r); padding: .35rem 1rem; text-decoration: none; }
 a.button:hover { filter: brightness(1.1); }
 .action-off { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .3rem .6rem; }
@@ -470,6 +471,28 @@ svg.chart circle.changed, svg.sym circle.changed { fill: var(--accent); }
 /* The weeks marked: firings during deploys, a triangle; a quiet window, a
    bar over the week, as on a rule's strip. */
 svg.chart path.deploy { fill: var(--viz-ui); }
+/* Overview (design review, monitoring pages): the week still going is
+   drawn lighter and dashed in every chart and its legend; the noisy line
+   crosses the precision chart. */
+svg.chart path.partial { fill-opacity: .35; stroke-width: 1.5; stroke-dasharray: 3 2; }
+svg.chart path.caught.partial { stroke: var(--viz-caught); }
+svg.chart path.nothing.partial { stroke: var(--viz-nothing); }
+svg.chart path.unjudged.partial { fill-opacity: 1; }
+svg.chart path.warn.partial { stroke: var(--viz-warn); }
+svg.chart path.bad.partial { stroke: var(--viz-bad); }
+svg.chart path.line.partial { fill: none; stroke-dasharray: 4 3; stroke-width: 2; }
+svg.chart circle.pt.partial { fill: var(--card); stroke: var(--viz-caught); stroke-width: 2; }
+svg.chart line.noisy, svg.sym line.noisy { stroke: var(--viz-warn); stroke-width: 1.5; stroke-dasharray: 5 3; }
+svg.chart text.noisy-label { text-anchor: end; fill: var(--viz-warn); font-size: 12px; }
+@media (max-width: 640px) { svg.chart text.noisy-label { font-size: 17px; } }
+.key.partial { background: repeating-linear-gradient(135deg, var(--viz-caught) 0 2px, transparent 2px 4px); box-shadow: inset 0 0 0 1px var(--viz-caught); }
+td.hc.partial { outline: 1.5px dashed var(--viz-nothing); outline-offset: -2px; }
+table.heat th.hw small { font-size: .75rem; }
+p.health { margin: .2rem 0 1.2rem; font-size: .9rem; }
+section.setup { margin: 0 0 1rem; }
+section.setup h2 { margin: 0 0 .3rem; font-size: 1.2rem; }
+section.setup ul.plain { margin: 0; }
+
 svg.chart rect.quiet { fill: var(--h3); }
 p.marks { margin: 0 0 .6rem; font-size: .95rem; color: var(--dim); }
 /* A count in a tab is the tab's own colour, on whatever it sits on. */
@@ -478,6 +501,11 @@ p.marks { margin: 0 0 .6rem; font-size: .95rem; color: var(--dim); }
    button or the task beside them as they fit. */
 section.look { margin: 0 0 1.2rem; }
 section.look h2 { margin: 0 0 .3rem; font-size: 1.2rem; }
+table.look-table { width: 100%; }
+table.look-table th.look-what { font-weight: 600; text-align: left; min-width: 9rem; }
+table.look-table td { vertical-align: top; min-width: 11rem; }
+table.look-table td.look-task { min-width: 8rem; white-space: nowrap; }
+table.look-table td.look-task form.track, table.look-table td.look-task a.pill { margin: 0; display: inline-block; }
 ol.actions { margin: .2rem 0 .6rem; padding-left: 1.2rem; }
 ol.actions li { padding: .3rem 0; }
 .look-what .quiet { margin-left: .25rem; }
@@ -744,8 +772,27 @@ svg.strip rect.hollow, svg.sym rect.hollow { fill: var(--card); stroke: var(--vi
    line from its start, its stone a circle at the start, hollow for one
    that caught something, solid for one that didn't, dashed for excused,
    and a diamond where a rule that nearly caught it would have fired. */
+/* The timeline takes the card's whole width: its rule and words at the
+   left at a width each, the axis, ticked and with the incident's start
+   and end marked, over the rest (design review, monitoring pages). */
+/* Marked windows' occurrences: one column for when, and headers that wrap,
+   so that the ten columns fit beside the sidebar at 1,280 px. */
+table.occ th, table.occ td { padding-left: .45rem; padding-right: .45rem; }
+table.occ thead th { white-space: normal; word-break: keep-all; font-size: .85rem; vertical-align: bottom; }
+table.occ td.t { white-space: nowrap; }
+table.timeline { table-layout: fixed; width: 100%; min-width: 38rem; }
+table.timeline th.tlr { width: 11rem; }
+table.timeline th.tld { width: 13rem; }
+table.timeline th.tl, table.timeline td.tl { width: auto; min-width: 0; }
+table.timeline thead th.tl { padding-bottom: 0; }
+svg.tl-axis { display: block; width: 100%; height: auto; overflow: visible; }
+svg.tl-axis text { font-size: 9.5px; fill: var(--viz-muted); font-variant-numeric: tabular-nums; }
+svg.tl-axis text.mark { fill: var(--ink); font-weight: 600; }
+svg.tl-axis line.edge { stroke: var(--accent); stroke-width: 1.5; }
+svg.tl-axis line.tick, svg.tl line.tick { stroke: var(--viz-base); stroke-width: 1; }
+svg.tl line.tick { stroke: var(--viz-grid); }
+p.primary-next { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .8rem; }
 table.timeline th[scope=row] { white-space: nowrap; max-width: 16rem; overflow: hidden; text-overflow: ellipsis; }
-table.timeline .tl { width: 55%; min-width: 14rem; }
 table.timeline .strip-ends { margin: 0; }
 svg.tl { display: block; width: 100%; height: auto; }
 svg.tl rect.span, svg.sym rect.span { fill: var(--accent-wash); }
@@ -799,6 +846,13 @@ details.def p { margin: .3rem 0 .2rem; font-size: .875rem; color: var(--ink); }
 figure.strip { margin: 0 0 1.2rem; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: .8rem .95rem; }
 figure.strip figcaption { font-size: .95rem; color: var(--dim); margin-bottom: .4rem; }
 svg.strip { display: block; width: 100%; height: auto; }
+/* Alert history's hour chart: a scale, and the hours not yet come drawn
+   apart from quiet ones (design review, monitoring pages). */
+svg.strip line.scale { stroke: var(--viz-grid); stroke-width: 1; }
+svg.strip text.scale { font-size: 8px; fill: var(--viz-muted); text-anchor: end; font-variant-numeric: tabular-nums; }
+svg.strip rect.future, svg.sym rect.future { fill: none; stroke: var(--viz-base); stroke-width: 1; stroke-dasharray: 1.5 2; }
+figure.hours p.strip-ends { padding-left: 5.9%; }
+td.rule.firing-rule bdi { overflow-wrap: break-word; }
 svg.strip rect.caught, svg.sym rect.caught { fill: var(--viz-caught); }
 svg.strip circle.hole, svg.sym circle.hole { fill: var(--card); }
 svg.strip rect.nothing, svg.sym rect.nothing { fill: var(--viz-nothing); }
@@ -811,6 +865,13 @@ svg.strip rect.quiet, svg.sym rect.quiet { fill: var(--h3); }
 p.strip-ends { display: flex; justify-content: space-between; margin: .2rem 0 .5rem; font-size: .85rem; color: var(--dim); }
 svg.sym { vertical-align: middle; }
 details.days { margin-top: .6rem; }
+/* A rule's other tabs: its numbers in one line, in place of the panel and
+   the strip of its Summary (design review, monitoring pages). */
+dl.statbar { display: flex; flex-wrap: wrap; gap: .2rem 1.6rem; margin: 0 0 1rem; padding: .5rem .9rem; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+dl.statbar > div { display: flex; gap: .4rem; align-items: baseline; }
+dl.statbar dt { color: var(--dim); font-size: .9rem; }
+dl.statbar dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.count.status-bad { background: var(--bad-wash); }
 nav.ruletabs ul { list-style: none; display: flex; flex-wrap: wrap; gap: 0 .2rem; margin: 0 0 1rem; padding: 0; border-bottom: 1px solid var(--line-strong); }
 nav.ruletabs a { display: inline-flex; align-items: center; gap: .35rem; padding: .5rem .8rem; color: var(--dim); text-decoration: none; }
 nav.ruletabs a:hover { color: var(--ink); }
@@ -977,6 +1038,8 @@ details.howto p { margin: .3rem 0 0; max-width: 46rem; }
   .rules-main p.row-notes { position: sticky; left: .4rem; width: 0; min-width: min(100%, calc(100cqw - 3rem)); max-width: calc(100cqw - 3rem); }
   /* The heatmap starts at the latest weeks; the rule's name stays. */
   .scroll:has(> table.heat) { direction: rtl; }
+  /* ... from its last whole week: the week still going is left off a phone's. */
+  table.heat .hp-col { display: none; }
   table.heat { direction: ltr; }
   table.heat th.hn, table.heat th.hr { position: sticky; left: 0; z-index: 2; background: var(--card); max-width: 9.5rem; }
   table.heat th.hn:is(:hover, :focus-within) { z-index: 6; }
