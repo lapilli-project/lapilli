@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -104,7 +105,7 @@ func TestEpisodesShown(t *testing.T) {
 		}
 	}
 	_, page, _ := get(t, h, "/rules?weeks=4")
-	if !strings.Contains(page, `<th scope="col" class="n">Episodes</th>`) {
+	if !regexp.MustCompile(`<th scope="col" class="n"><a class="sort" href="[^"]*sort=episodes[^"]*">Episodes</a></th>`).MatchString(page) {
 		t.Error("the rules list has no Episodes column")
 	}
 

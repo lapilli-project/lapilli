@@ -1172,6 +1172,20 @@ func (s *Server) renderStatus(w http.ResponseWriter, r *http.Request, name strin
 	w.Write(b.Bytes())
 }
 
+// Problems is how many things the frame says are wrong: the data sources
+// down or quiet, and the read that failed; a narrow screen's one line of
+// them says it.
+func (v statusView) Problems() int {
+	n := len(v.Health)
+	if v.Err != "" {
+		n++
+	}
+	return n
+}
+
+// HasNotices says the frame has notices to draw.
+func (v statusView) HasNotices() bool { return v.ChangesPaused || v.Problems() > 0 }
+
 type statusView struct {
 	Doing, Err string
 	Judged     int

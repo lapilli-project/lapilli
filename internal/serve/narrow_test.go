@@ -113,6 +113,10 @@ func TestNarrowPages(t *testing.T) {
 		t.Errorf("the menu isn't a panel ending with the language: %s", menu)
 	}
 	after := strings.TrimPrefix(body[strings.Index(body, "</details>"):], "</details>")
+	// The frame's notices, where there are any, are a chip before it.
+	if strings.HasPrefix(strings.TrimSpace(after), `<details class="statuses-fold">`) {
+		after = after[strings.Index(after, `<a class="find-link"`):]
+	}
 	if !strings.HasPrefix(strings.TrimSpace(after), `<a class="find-link" href="/search">`) || !strings.Contains(after, `<span class="vh">Search</span></a>`) {
 		t.Errorf("no search link after the menu: %.200s", after)
 	}

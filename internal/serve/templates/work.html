@@ -17,7 +17,8 @@
 </li>{{end}}</ul>{{else}}<p class="quiet">{{t "Nothing said yet."}}</p>{{end}}
 {{if not .ReadOnly}}<form method="post" action="/comments" class="grid">
   <input type="hidden" name="on" value="{{.On}}"><input type="hidden" name="key" value="{{.Key}}"><input type="hidden" name="back" value="{{.Back}}">
-  <textarea name="body" rows="3" maxlength="10000" required placeholder="{{t "What was decided, and why"}}" aria-label="{{t "Your comment"}}"></textarea>
+  <textarea name="body" rows="3" maxlength="10000" required aria-label="{{t "Your comment"}}" aria-describedby="comment-hint"></textarea>
+  <p class="field-note"><small class="hint-text" id="comment-hint">{{t "What was decided, and why"}}</small></p>
   <button class="quiet-button">{{t "Comment"}}</button>
 </form>{{end}}
 </section>
@@ -55,11 +56,6 @@
 <div class="head"><h1>{{$title}}</h1>{{template "action" (quiet (mainAction $ "Add a team" (not $ro) "admin" ""))}}</div>
 <p class="lede">{{t "A team owns the rules whose names match its pattern, or whose labels have its values, and the incidents with those values. A rule's own note can name its team instead. The overview, the rules and the tasks can be shown for one team."}}</p>
 {{template "saved" $}}{{template "formtop" $}}
-{{if $.Status.RolesKept}}<p><a href="{{$.Link "/roles"}}">{{t "Roles: who may change what, and a team's own editors"}}</a></p>{{end}}
-{{range .Alike}}<p class="notice status-warn"><span class="sign" aria-hidden="true">⚠&#xFE0E;</span> {{tbdi "These teams' names differ only in letter case: %s. A new or renamed team's name is unique in any letter case: rename all but one." (join . ", ")}}</p>{{end}}
-{{if .Declared}}<p{{if $ro}} class="quiet"{{else}} id="declared-why" class="why"{{end}}>{{t "Declared in config — change it in values"}}</p>{{end}}
-{{with .Made}}{{template "teamsmade" .}}{{end}}
-{{if .Suggested.Lines}}{{template "teamsuggest" (on $ .Suggested)}}{{end}}
 {{if and .Edit (not $ro) (not .Edit.Team.Declared)}}
 <section id="edit" aria-labelledby="edit-h"><h2 id="edit-h">{{t "Edit %s" .Edit.Name}}</h2>
 {{template "teamform" .Draft}}
@@ -68,6 +64,11 @@
 <section id="edit" aria-labelledby="edit-h"><h2 id="edit-h">{{t "Edit %s" .Edit.Name}}</h2>
 {{if .Edit.Team.Declared}}<p>{{template "off" (quiet (offDeclared "Edit" "team-why"))}}</p>{{else}}<p>{{template "off" (quiet (offOf $ "Edit" "admin" "team-why"))}}</p>{{end}}</section>
 {{end}}
+{{if $.Status.RolesKept}}<p><a href="{{$.Link "/roles"}}">{{t "Roles: who may change what, and a team's own editors"}}</a></p>{{end}}
+{{range .Alike}}<p class="notice status-warn"><span class="sign" aria-hidden="true">⚠&#xFE0E;</span> {{tbdi "These teams' names differ only in letter case: %s. A new or renamed team's name is unique in any letter case: rename all but one." (join . ", ")}}</p>{{end}}
+{{if .Declared}}<p{{if $ro}} class="quiet"{{else}} id="declared-why" class="why"{{end}}>{{t "Declared in config — change it in values"}}</p>{{end}}
+{{with .Made}}{{template "teamsmade" .}}{{end}}
+{{if .Suggested.Lines}}{{template "teamsuggest" (on $ .Suggested)}}{{end}}
 <div class="scroll" tabindex="0" role="region" aria-label="{{t "Teams"}}"><table>
 <thead><tr><th scope="col">{{t "Team"}}</th><th scope="col">{{t "Rules matching"}}</th><th scope="col">{{t "Labels"}}</th><th scope="col">{{t "Hours"}}</th><th scope="col" class="n">{{t "Rules owned"}}</th><th scope="col" class="n">{{t "Open tasks"}}</th><td></td></tr></thead>
 <tbody>{{range .Lines}}<tr>
@@ -163,6 +164,7 @@ first, so that Enter in a field writes nothing. */}}
 <p><a href="{{$.Link (printf "/windows/%d" .ID)}}">{{t "Back to the quiet window"}}</a></p></section>
 {{else}}
 {{if .Declared}}<p>{{template "declared"}}</p>{{end}}
+<dl class="props">
 <dt>{{t "When it is quiet"}}</dt><dd>{{.When.Words}}{{if .When.Line}}<br>{{if eq .When.Kind "active"}}<span class="pill status-info"><span aria-hidden="true">●</span> {{.When.Line}}</span>{{else}}<span class="quiet">{{.When.Line}}</span>{{end}}{{end}}</dd>
 <dt>{{t "Team"}}</dt><dd>{{template "windowteam" (windowTeam .TeamID (teamMap .TeamID .TeamName))}}</dd>
 <dt>{{t "Rules matching"}}</dt><dd>{{with .Rules}}<code>{{.}}</code>{{else}}{{t "all"}}{{end}}</dd>

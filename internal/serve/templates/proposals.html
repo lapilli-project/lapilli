@@ -179,7 +179,8 @@ reader who may propose nothing is told so, as before, with the link. */}}
 {{with $open}}<p id="propose-open" class="why">{{t "this rule has a proposal not yet finished with: one at a time"}} <a href="{{$.Link (printf "/proposals/%d" .)}}">#{{.}}</a></p>{{end}}
 <form method="post" action="/proposals" class="grid">
   <input type="hidden" name="rule" value="{{.Name}}"><input type="hidden" name="kind" value="for">{{with .SuggestedFor}}<input type="hidden" name="from" value="suggestion">{{end}}
-  <label>{{t "A new \"for\""}} <input name="for" required maxlength="20" value="{{.SuggestedFor}}" placeholder="15m"{{if .EventWindow}} aria-describedby="for-window"{{end}}{{if $open}} disabled{{end}}></label>
+  <label>{{t "A new \"for\""}} <input name="for" required maxlength="20" value="{{.SuggestedFor}}" aria-describedby="for-eg{{if .EventWindow}} for-window{{end}}"{{if $open}} disabled{{end}}></label>
+  <p class="field-note"><small class="hint-text" id="for-eg">{{t "For example: %s" "15m"}}</small></p>
   {{with .EventWindow}}<p class="quiet" id="for-window">{{t "Its condition counts events over %s: with a \"for\" that long or longer, one event alone can never fire it." .}}</p>{{end}}
   {{if $open}}{{template "off" (again (offWhy "Propose it, with its backtest" "propose-open" $why))}}{{else}}<button>{{t "Propose it, with its backtest"}}</button>{{end}}
 </form>

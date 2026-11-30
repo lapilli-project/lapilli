@@ -122,7 +122,7 @@ func TestLeadsServe(t *testing.T) {
 		t.Errorf("settings.yaml:\n%s", y)
 	}
 	_, page := askAs(t, s.Handler(), http.MethodGet, "/settings", nil, "ana@example.com", "same-origin")
-	if !strings.Contains(page, `name="lead" value="45m"`) || !strings.Contains(page, `placeholder="15m, the lead above"`) || !strings.Contains(page, "lead 1h") {
+	if !strings.Contains(page, `name="lead" value="45m"`) || !strings.Contains(page, "empty follows the lead above (15m)") || !strings.Contains(page, "lead 1h") {
 		t.Error("the Settings page says no lead")
 	}
 }

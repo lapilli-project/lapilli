@@ -106,20 +106,14 @@ header.side { background: var(--card); }
 .nav-group:first-child { margin-top: 1rem; padding-top: 0; border-top: 0; }
 header.side ul { list-style: none; margin: 0; padding: 0; }
 header.side .nav-side ul, header.side .nav-menu ul { margin-left: .95rem; padding-left: .35rem; border-left: 1px solid var(--line-strong); }
-.nav-side a, .nav-menu a, .side-lang a { display: flex; justify-content: space-between; align-items: center; gap: .5rem; padding: .3rem .7rem; border-radius: var(--control-r); color: var(--ink); text-decoration: none; }
-.nav-side a:hover, .nav-menu a:hover, .side-lang a:hover { color: var(--ink); background: var(--panel); }
-.nav-side a[aria-current], .nav-menu a[aria-current], .side-lang a[aria-current] { color: var(--ink); font-weight: 600; background: var(--accent-wash); }
+.nav-side a, .nav-menu a { display: flex; justify-content: space-between; align-items: center; gap: .5rem; padding: .3rem .7rem; border-radius: var(--control-r); color: var(--ink); text-decoration: none; }
+/* A page's name breaks at its spaces, in Korean too, not inside a word. */
+.nav-side a, .nav-menu a { word-break: keep-all; overflow-wrap: break-word; }
+.nav-side a:hover, .nav-menu a:hover { color: var(--ink); background: var(--panel); }
+.nav-side a[aria-current], .nav-menu a[aria-current] { color: var(--ink); font-weight: 600; background: var(--accent-wash); }
 /* A source failing, on the Data sources item, drawn as a count is, in the
    colour of what is bad (docs/design/ui.md, "The frame"). */
 .count.bad { color: var(--bad); background: var(--bad-wash); box-shadow: inset 0 0 0 1px var(--bad-line); font-weight: 600; }
-/* The languages, at the sidebar's foot, where no one is signed in to hold
-   them in an account's list. */
-.side-lang { margin-top: auto; }
-.side-lang .nav-group:first-child { margin-top: .6rem; padding-top: .6rem; border-top: 1px solid var(--line); }
-/* In a row, so that the sidebar's foot is a line or two, not a column that
-   pushes the pages up. */
-header.side .side-lang ul { display: flex; flex-wrap: wrap; gap: .1rem .15rem; margin-left: .35rem; }
-.side-lang a { padding: .2rem .55rem; font-size: .9rem; }
 .count { font-size: .8rem; font-weight: 500; color: var(--ink); background: var(--panel); border-radius: 9999px; padding: 0 .5rem; font-variant-numeric: tabular-nums; }
 .menu-end a { display: flex; justify-content: space-between; align-items: center; gap: .5rem; padding: .3rem .7rem; border-radius: var(--control-r); color: var(--ink); text-decoration: none; }
 .menu-end a:hover { color: var(--ink); background: var(--panel); }
@@ -146,10 +140,10 @@ details.menu > summary { display: inline-flex; align-items: center; gap: .3rem; 
 }
 @media (max-width: 959.98px) {
   header.side { position: relative; display: flex; flex-wrap: nowrap; align-items: center; gap: .5rem; padding: .4rem 16px; border-bottom: 1px solid var(--line); }
-  nav.nav-side, .side-lang { display: none; }
+  nav.nav-side { display: none; }
   .brand { flex: none; }
   details.menu { flex: 1 1 auto; min-width: 0; }
-  details.menu > summary { display: flex; min-width: 0; }
+  details.menu > summary { display: flex; min-width: 0; white-space: nowrap; }
   .menu-here { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   details.menu[open] > .menu-panel {
     position: absolute; left: 0; right: 0; top: 100%; z-index: 30; max-height: 80vh; max-height: calc(100dvh - 4rem); overflow-y: auto; overscroll-behavior: contain;
@@ -158,6 +152,10 @@ details.menu > summary { display: inline-flex; align-items: center; gap: .3rem; 
   .find-link { display: inline-flex; flex: none; align-items: center; justify-content: center; min-width: var(--control-h); min-height: var(--control-h); border: 1px solid var(--line-ui); border-radius: var(--control-r); background: var(--card); color: var(--ink); }
   nav.crumbs:not(.deep) { display: none; }
   nav.crumbs.deep ol { font-size: .85rem; line-height: 1.35; }
+  /* On a phone a deep page's group ("Monitoring") is left off the trail, so
+     that the trail is one line, not two, before the title. */
+  nav.crumbs.deep li:first-child:nth-last-child(n+3) { display: none; }
+  nav.crumbs.deep li:first-child:nth-last-child(n+3) + li::before { content: none; }
 }
 /* Under 600 px the header has room for the mark alone; the word is read
    out, so that the link is still named "Lapilli". */
@@ -198,6 +196,10 @@ nav.crumbs [aria-current] { color: var(--ink); }
    already allows for what the page has to say first. Elsewhere it is in the
    top bar. */
 .statuses .doing-narrow { display: none; margin: 0 0 .5rem; }
+/* The frame's notices: all of them on a wide screen; on a narrow one, one
+   line, the worst kind's sign and how many, which opens them (the title
+   stays in the first screen). */
+.statuses-fold { display: none; }
 @media (min-width: 960px) {
   .statuses:not(:has(> :not(.doing-narrow))) { display: none; }
 }
@@ -212,6 +214,27 @@ nav.crumbs [aria-current] { color: var(--ink); }
   .top:not(:has(.crumbs.deep, form.find.here)) { display: none; }
   .top-right .doing { display: none; }
   .statuses .doing-narrow { display: block; }
+  /* The frame's notices on a narrow screen: one chip in the header's row,
+     which opens them over the page as the menu does, so that the title
+     stays in the first screen however many there are. */
+  .statuses-wide { display: none; }
+  .statuses-fold { display: block; flex: none; position: static; margin: 0; }
+  .statuses-fold > summary { display: flex; align-items: center; gap: .3rem; min-height: var(--control-h); padding: .3rem .6rem; border: 1px solid var(--s-line); border-radius: var(--control-r); background: var(--s-wash); color: var(--ink); font-size: .9rem; font-weight: 600; line-height: 1.2; white-space: nowrap; cursor: pointer; list-style: none; }
+  .statuses-fold > summary::-webkit-details-marker { display: none; }
+  .statuses-fold > summary .sign { color: var(--s); }
+  .statuses-fold[open] > .fold-panel {
+    position: absolute; left: 0; right: 0; top: 100%; z-index: 30; max-height: calc(100dvh - 4rem); overflow-y: auto; overscroll-behavior: contain;
+    background: var(--card); border-bottom: 1px solid var(--line-strong); box-shadow: 0 6px 20px #0000002e; padding: .8rem 16px .4rem;
+  }
+  .statuses-fold .notice { margin-bottom: .5rem; }
+  body:has(.statuses-fold[open]) .page { visibility: hidden; }
+  /* What the server is doing: beside the breadcrumb of a deep page (and
+     the search's field), else in a row of its own. */
+  .statuses { padding-bottom: .25rem; margin-top: -.75rem; }
+  .statuses .doing-narrow, .top-right .doing { margin: 0; font-size: .85rem; line-height: 1.35; }
+  main:has(nav.crumbs.deep, form.find.here) .statuses { display: none; }
+  main:has(nav.crumbs.deep, form.find.here) .top-right .doing { display: block; }
+  main:has(nav.crumbs.deep) .top-right:not(:has(form.find.here)):has(.doing) { display: flex; width: auto; }
   .bar { margin-bottom: .9rem; }
   form.find.here { width: 100%; }
   form.find.here label { flex: 1 1 12rem; }
@@ -493,6 +516,9 @@ tfoot th, tfoot td { border-bottom: 0; border-top: 1px solid var(--line-strong);
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 30rem), 1fr)); gap: 1rem; }
 /* An odd number of cards leaves no hole: the last is as wide as the grid. */
 .cards > .card:last-child:nth-child(odd) { grid-column: 1 / -1; }
+/* ... but a chart in it is no larger than its siblings': it takes the width
+   of one, so that its axis labels and its height stay theirs. */
+.cards > .card:last-child:nth-child(odd) svg.chart { max-width: min(100%, 36rem); }
 .card { container-type: inline-size; margin: 0; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 1rem 1.1rem; min-width: 0; }
 .card.wide { margin-top: 1rem; }
 .card h2 { margin: 0 0 .3rem; font-size: 1.2rem; }
@@ -566,7 +592,10 @@ p.marks { margin: 0 0 .6rem; font-size: .95rem; color: var(--dim); }
 section.look { margin: 0 0 1.2rem; }
 section.look h2 { margin: 0 0 .3rem; font-size: 1.2rem; }
 table.look-table { width: 100%; }
-table.look-table th.look-what { font-weight: 600; text-align: left; min-width: 9rem; }
+table.look-table th.look-what { font-weight: 600; text-align: left; min-width: 9rem; vertical-align: top; }
+/* A rule's several rows share one What; a dotted line sets them apart, the
+   solid one closes the rule's group. */
+table.look-table tr.look-group:not(.look-end) > td { border-bottom-style: dotted; }
 table.look-table td { vertical-align: top; min-width: 11rem; }
 table.look-table td.look-task { min-width: 8rem; white-space: nowrap; }
 table.look-table td.look-task form.track, table.look-table td.look-task a.pill { margin: 0; display: inline-block; }
@@ -690,6 +719,19 @@ tr.task-done td, tr.task-dropped td { color: var(--dim); }
 .filter-row p.of { margin: 0; color: var(--dim); font-size: .95rem; }
 .instant { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .6rem; margin: 0 0 .6rem; }
 .instant ul.seg { flex-wrap: wrap; max-width: 100%; }
+/* On a phone the quick filters are one row that scrolls sideways, its links
+   still reached by Tab, not a box of wrapped rows with a divider at the head
+   of each; a shadow at the edge that has more says there is more. */
+@media (max-width: 640px) {
+  .instant { flex-direction: column; align-items: stretch; }
+  .instant ul.seg { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; max-width: 100%;
+    background:
+      linear-gradient(to right, var(--bg) 30%, transparent) 0 0 / 2rem 100% no-repeat local,
+      linear-gradient(to left, var(--bg) 30%, transparent) 100% 0 / 2rem 100% no-repeat local,
+      linear-gradient(to right, color-mix(in srgb, var(--ink) 22%, transparent), transparent) 0 0 / .9rem 100% no-repeat scroll,
+      linear-gradient(to left, color-mix(in srgb, var(--ink) 22%, transparent), transparent) 100% 0 / .9rem 100% no-repeat scroll; }
+  .instant ul.seg li { flex: none; }
+}
 .instant ul.seg a .quiet { font-size: .85rem; margin-left: .25rem; }
 details.more-filters { margin: 0 0 .8rem; }
 details.more-filters > summary { font-size: .95rem; color: var(--dim); }
@@ -715,15 +757,15 @@ a.chip:hover { background: var(--accent-soft); }
    header between its words, a little smaller (Korean's too, keep-all, not
    between its syllables); the cells are a little tighter, a number's
    tighter still: the Episodes column fits at 1,070 px (bundle 65). */
-.rules-main table th, .rules-main table td { padding: .5rem .25rem; }
-.rules-main table th.n, .rules-main table td.n { padding-inline: .2rem; }
+.rules-main table th, .rules-main table td { padding: .5rem .2rem; }
+.rules-main table th.n, .rules-main table td.n { padding-inline: .12rem; }
 .rules-main table th { white-space: normal; word-break: keep-all; font-size: .85rem; }
 /* Spanish's headers are single long words (Redisparos, Episodios) that
    can't break: a little smaller, the rules list fits a laptop's 1,280 px
    and the heatmap 1,200 px, as the other languages' do (bundle 66).
    Hyphenated, each broke at every syllable and the rule's column took
    the room. */
-.rules-main table th:lang(es), table.heat thead th.n:lang(es) { font-size: .8rem; }
+.rules-main table th:lang(es), table.heat thead th.n:lang(es) { font-size: .77rem; }
 /* A row is one line: what its numbers come with is behind "n notes", under
    its name, each note apart (rulenotes); a column header that sorts is a
    link, the one in force marked by its arrow (aria-sort). */
@@ -733,12 +775,15 @@ details.row-more > summary { display: inline-flex; align-items: center; min-heig
 details.row-more[open] > summary { margin-bottom: .2rem; }
 p.row-notes { margin: 0; display: flex; flex-wrap: wrap; gap: .1rem 1.1rem; font-size: .85rem; color: var(--dim); }
 p.row-notes .hint { font-size: inherit; }
-th a.sort { color: inherit; text-decoration: none; }
-th a.sort:hover { text-decoration: underline; }
+th a.sort { display: inline-flex; align-items: center; min-height: 24px; color: inherit; text-decoration: underline dotted; text-decoration-color: var(--dim); text-underline-offset: 4px; }
+th a.sort:hover { text-decoration-style: solid; text-decoration-color: currentColor; }
+/* A header that sorts says so before it is touched: a dotted line and an
+   up-and-down arrow, which the arrow of the order in force replaces. */
+th:not([aria-sort]) a.sort::after { content: "\2195"; content: "\2195" / ""; margin-left: .1em; font-size: .7em; color: var(--dim); font-weight: 400; }
 th.nw a.sort { white-space: nowrap; }
 th[aria-sort] a.sort { color: var(--ink); font-weight: 700; }
-th[aria-sort=ascending] a.sort::after { content: " \2191"; }
-th[aria-sort=descending] a.sort::after { content: " \2193"; }
+th[aria-sort=ascending] a.sort::after { content: "\2191"; content: "\2191" / ""; margin-left: .2em; }
+th[aria-sort=descending] a.sort::after { content: "\2193"; content: "\2193" / ""; margin-left: .2em; }
 /* The numbers take what their longest word needs, the rule's column the
    rest, so that a row is a line at 1280 px. */
 .rules-main table.rules-table th.n, .rules-main table.rules-table td.n, .rules-main table.rules-table th.wk12, .rules-main table.rules-table td.wk12 { width: 1%; }

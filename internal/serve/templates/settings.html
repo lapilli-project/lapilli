@@ -283,8 +283,8 @@ entries. */}}
 <div class="field"><label for="signal-{{.Was}}-expr">{{t "Impact signal (PromQL)"}}</label>
 <textarea id="signal-{{.Was}}-expr" name="expr" rows="3" maxlength="4096" spellcheck="false" required>{{$f.Expr}}</textarea></div>
 <div class="field"><label for="signal-{{.Was}}-for">{{t "How long it must last"}}</label> <input id="signal-{{.Was}}-for" name="for" value="{{.For}}" size="10"></div>
-<div class="field"><label for="signal-{{.Was}}-lead">{{t "Lead"}}</label> <input id="signal-{{.Was}}-lead" name="lead" value="{{.Lead}}" size="10" placeholder="{{t "%s, the lead above" .LeadAbove}}" aria-describedby="signal-{{.Was}}-lead-about">
-<span class="quiet" id="signal-{{.Was}}-lead-about">{{t "how long before one of its windows' start a firing still catches it, from 0 to 1d; empty follows the lead above"}}</span></div>
+<div class="field"><label for="signal-{{.Was}}-lead">{{t "Lead"}}</label> <input id="signal-{{.Was}}-lead" name="lead" value="{{.Lead}}" size="10" aria-describedby="signal-{{.Was}}-lead-about">
+<span class="quiet" id="signal-{{.Was}}-lead-about">{{t "how long before one of its windows' start a firing still catches it, from 0 to 1d; empty follows the lead above"}} ({{.LeadAbove}})</span></div>
 <fieldset class="field"><legend>{{t "Matched on"}}</legend>
 <label class="check"><input type="radio" name="match-mode" value="effect"{{if .Follows}} checked{{end}}> {{t "the match in effect"}} <span class="quiet">({{with .InEffect}}<code><bdi>{{.}}</bdi></code>{{else}}{{t "no label"}}{{end}})</span></label>
 <label class="check"><input type="radio" name="match-mode" value="labels"{{if not .Follows}} checked{{end}}> {{t "these labels, comma-separated, none for no label"}}</label>

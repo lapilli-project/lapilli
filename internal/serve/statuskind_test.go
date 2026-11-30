@@ -247,7 +247,7 @@ var statusWant = []struct {
 	{regexp.MustCompile(`^● applied`), "ok", []string{"/proposals?state=all"}},
 	{regexp.MustCompile(`^done$`), "ok", []string{"/tasks?status=all", "@task:done"}},
 	{regexp.MustCompile(`^✓ keep$`), "ok", []string{"/rules/Limited"}},
-	{regexp.MustCompile(`^○ [A-Za-z]+ ([+-]\d+m|\d+m (before|after))$`), "ok", []string{"/incidents", "/clear/incidents"}},
+	{regexp.MustCompile(`^✓ [A-Za-z]+ ([+-]\d+m|\d+m (before|after))$`), "ok", []string{"/incidents", "/clear/incidents"}},
 	{regexp.MustCompile(`^all ran$`), "ok", []string{"/outcomes/outcomes"}},
 	{regexp.MustCompile(`^✓ Last sent from the outbox`), "ok", []string{"/notify/manage", "/notify/settings"}},
 	{regexp.MustCompile(`^✓ Nothing to look at now`), "ok", []string{"/clear/"}},

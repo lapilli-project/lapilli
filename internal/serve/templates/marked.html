@@ -8,7 +8,7 @@ people and files: shown escaped, in <bdi>. */}}
 {{template "saved" $}}{{template "formtop" $}}
 {{range .Kinds}}<h2><bdi>{{.Kind}}</bdi></h2>
 {{template "occurrences" (on $ .Lines)}}
-{{else}}{{if editsAny $.Status}}{{template "empty" .EmptyAdd}}{{else}}{{template "empty" .Empty}}{{end}}{{if not .Has}}<p class="quiet">{{tbdi "Or give --marked a file, or --mark an expression."}}</p>{{end}}{{end}}
+{{else}}{{template "empty" .Empty}}{{if not .Has}}<p class="quiet">{{tbdi "Or give --marked a file, or --mark an expression."}}</p>{{end}}{{end}}
 {{if .Cut}}<p class="quiet">{{t "The latest %d occurrences are listed." 100}}</p>{{end}}
 {{with .Windows}}<h2>{{t "Windows"}}</h2>
 <div class="scroll" tabindex="0" role="region" aria-label="{{t "Marked windows"}}"><table>
@@ -20,7 +20,7 @@ people and files: shown escaped, in <bdi>. */}}
 </tr>{{end}}</tbody>
 </table></div>{{end}}
 {{if editsAny $.Status}}
-<details id="add" class="add"{{if .Add}} open{{end}}><summary>{{t "Add a marked window"}}</summary>
+<details id="add" class="add"{{if or .Add (and (not .Kinds) (not .Windows))}} open{{end}}><summary>{{t "Add a marked window"}}</summary>
 {{template "markedform" .Draft}}
 <details class="howto"><summary>{{t "How to write it"}}</summary><p class="quiet">{{t "A kind is a name: a letter, then letters, digits and -, such as sale, launch or campaign; deploy and week are taken. A window that repeats does as a quiet window does, each repeat an occurrence of its own. With no labels, it marks every firing while it is on; with service=search, search's alone. A team's window marks only the rules its team owns."}}</p></details>
 </details>

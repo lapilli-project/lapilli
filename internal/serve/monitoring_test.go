@@ -146,17 +146,19 @@ func TestIncidentPageVerdictAndAxis(t *testing.T) {
 	if strings.Contains(list, ">Lead</th>") || strings.Contains(list, "Of the ") && strings.Contains(list, " judged against:") {
 		t.Error("the list repeats the lead, or the counts")
 	}
-	if !strings.Contains(list, `○ <a href="/rules/`) {
+	if !strings.Contains(list, `✓</span> <a href="/rules/`) {
 		t.Error("the rule that caught it isn't a link")
 	}
 }
 
+// With no marked window, the form is open under the empty state: one
+// "Add a marked window", not a link and a fold.
 func TestMarkedEmptyIsFoldedBehindItsAction(t *testing.T) {
 	s := demoServer(t)
 	h := s.Handler()
 	code, body, _ := get(t, h, "/marked")
-	if code != http.StatusOK || !strings.Contains(body, "empty-first") || !strings.Contains(body, "/marked?add=1#add") || strings.Contains(body, `<details id="add" class="add" open>`) {
-		t.Errorf("%d: the empty state, or its closed form, is wrong", code)
+	if code != http.StatusOK || !strings.Contains(body, "empty-first") || strings.Contains(body, "/marked?add=1#add") || !strings.Contains(body, `<details id="add" class="add" open>`) || strings.Count(body, ">Add a marked window<") != 1 {
+		t.Errorf("%d: the empty state, or its one open form, is wrong", code)
 	}
 	if _, body, _ = get(t, h, "/marked?add=1"); !strings.Contains(body, `<details id="add" class="add" open>`) {
 		t.Error("add=1 doesn't open the form")

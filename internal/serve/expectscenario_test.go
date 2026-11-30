@@ -122,7 +122,7 @@ func TestExpectationScenarios(t *testing.T) {
 		}
 	}
 	_, body, _ = get(t, h, "/")
-	if !strings.Contains(body, "Errors fails the scenario tests/errors.yaml, which it is expected to pass") {
+	if !strings.Contains(body, ">fails the scenario tests/errors.yaml, which it is expected to pass") {
 		t.Error("the overview doesn't say it")
 	}
 	_, body, _ = get(t, h, "/api/v1/expectations?rule=Errors")

@@ -494,14 +494,24 @@ func TestOverviewHierarchy(t *testing.T) {
 	t.Run("by rule", func(t *testing.T) {
 		look := cutOf(body, `id="look-h"`, "</section>")
 		per := map[string][]string{}
-		for _, row := range strings.Split(look, "<tr>")[1:] {
-			name := regexp.MustCompile(`<th scope="row" class="look-what"><a href="/rules/([^"?]+)`).FindStringSubmatch(row)
-			if name == nil {
+		// A rule's rows share one What cell (rowspan), in the first of them.
+		current := ""
+		for _, row := range regexp.MustCompile(`<tr[ >]`).Split(look, -1)[1:] {
+			name := regexp.MustCompile(`<th scope="row" class="look-what"(?: rowspan="\d+")?><a href="/rules/([^"?]+)`).FindStringSubmatch(row)
+			switch {
+			case name != nil:
+				current = name[1]
+				if n := strings.Count(strings.SplitN(row, "</th>", 2)[0], "<a "); n != 1 {
+					t.Errorf("%d links in the name of a row: %s", n, row)
+				}
+			case strings.Contains(row, `class="look-group`) && current != "" && !strings.Contains(row, "<th "):
+			default:
+				current = ""
 				continue
 			}
-			per[name[1]] = append(per[name[1]], row)
-			if n := strings.Count(strings.SplitN(row, "</th>", 2)[0], "<a "); n != 1 {
-				t.Errorf("%d links in the name of a row: %s", n, row)
+			per[current] = append(per[current], row)
+			if strings.Contains(strings.SplitN(row, "</tr>", 2)[0], current+" has ") || strings.Contains(strings.SplitN(row, "</tr>", 2)[0], current+" fired") {
+				t.Errorf("a Why says the rule's name again: %s", row)
 			}
 		}
 		grouped := 0

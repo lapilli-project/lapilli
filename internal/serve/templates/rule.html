@@ -305,7 +305,8 @@ lands here, and is shown the way to it. */}}
   <input type="hidden" name="rule" value="{{.Name}}">
   {{if $.Status.ReadOnly}}<input type="hidden" name="team" value="{{.Note.TeamID}}">{{else}}<label>{{t "Team"}} <select name="team"><option value="0">{{t "by the teams' patterns"}}</option>{{range .Teams}}<option value="{{.ID}}"{{if eq .ID $v.Note.TeamID}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>{{end}}
   <label>{{t "What is to become of it"}} <select name="status"><option value="">–</option>{{range .Statuses}}<option value="{{.}}"{{if eq . $v.Note.Status}} selected{{end}}>{{t .}}</option>{{end}}</select></label>
-  <label>{{t "Runbook"}} <input name="runbook" type="url" maxlength="500" value="{{.Note.Runbook}}" placeholder="https://"></label>
+  <label>{{t "Runbook"}} <input name="runbook" type="url" maxlength="500" value="{{.Note.Runbook}}" aria-describedby="runbook-eg"></label>
+  <p class="field-note"><small class="hint-text" id="runbook-eg">{{t "For example: %s" "https://example.com/runbooks/checkout"}}</small></p>
   <label>{{t "Note"}} <textarea name="note" rows="3" maxlength="5000">{{.Note.Note}}</textarea></label>
   <button class="quiet-button">{{t "Save"}}</button>
 </form></details>{{else}}<p>{{template "off" (offTeam $ "Change it" "note-why" .Team)}}</p>{{end}}
@@ -338,7 +339,8 @@ lands here, and is shown the way to it. */}}
 {{else}}<p>{{t "Nothing to fix in its alert text, as far as can be told."}}</p>{{end}}
 {{$open := $v.OpenProposal}}{{if and $v.SaysForms (not $.Status.ReadOnly)}}{{with $open}}<p id="says-open" class="why">{{t "this rule has a proposal not yet finished with: one at a time"}} <a href="{{$.Link (printf "/proposals/%d" .)}}">#{{.}}</a></p>{{end}}{{range $v.SaysForms}}<form method="post" action="/proposals" class="grid">
   <input type="hidden" name="rule" value="{{$v.Name}}"><input type="hidden" name="kind" value="says"><input type="hidden" name="annotation" value="{{.Annotation}}"><input type="hidden" name="check" value="{{.Check}}">
-  <label>{{t .Label}} <input name="text" required maxlength="{{if eq .Annotation "summary"}}4096{{else}}2048{{end}}"{{if ne .Annotation "summary"}} type="url" placeholder="https://"{{end}}{{if $open}} disabled{{end}}></label>
+  <label>{{t .Label}} <input name="text" required maxlength="{{if eq .Annotation "summary"}}4096{{else}}2048{{end}}"{{if ne .Annotation "summary"}} type="url" aria-describedby="says-eg-{{.Annotation}}"{{end}}{{if $open}} disabled{{end}}></label>
+  {{if ne .Annotation "summary"}}<p class="field-note"><small class="hint-text" id="says-eg-{{.Annotation}}">{{t "For example: %s" "https://example.com/runbooks/checkout"}}</small></p>{{end}}
   {{if $open}}{{template "off" (again (offWhy "Propose it, for a person to approve" "says-open" "this rule has a proposal not yet finished with: one at a time"))}}{{else}}<button class="quiet-button">{{t "Propose it, for a person to approve"}}</button>{{end}}
 </form>{{end}}{{else if $v.SaysForms}}<p>{{template "off" (offOf $ "Propose a fix" "editor" "says-why")}}{{with $open}} <a href="{{$.Link (printf "/proposals/%d" .)}}">#{{.}}</a>{{end}}</p>{{end}}
 {{with .Unchecked}}<p class="quiet">{{t "Its notification templates weren't checked: %s." (t .)}}</p>{{end}}

@@ -1719,6 +1719,8 @@ func (i lookItem) Off() *action {
 type lookRow struct {
 	A         action
 	Form, Off bool
+	// Last is the last row of its item.
+	Last bool
 }
 
 // Rows are the item's lines, as rows.
@@ -1727,7 +1729,7 @@ func (i lookItem) Rows() []lookRow {
 	var out []lookRow
 	for k := range i.Lines {
 		a := &i.Lines[k]
-		out = append(out, lookRow{A: *a, Form: form == a, Off: off == a})
+		out = append(out, lookRow{A: *a, Form: form == a, Off: off == a, Last: k == len(i.Lines)-1})
 	}
 	return out
 }
