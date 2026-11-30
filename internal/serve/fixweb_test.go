@@ -96,9 +96,9 @@ func TestTasksFacet(t *testing.T) {
 		t.Errorf("chips %+v, clear %q", v.Pick.Chips, v.Pick.Clear)
 	}
 	_, body, _ := get(t, s.Handler(), "/tasks?team=payments")
-	if !strings.Contains(body, `<form method="get" action="/tasks" class="facets pick" aria-label="Filters"><input type="hidden" name="team" value="payments"><input type="hidden" name="status" value="all">`) ||
-		!strings.Contains(body, `<input type="checkbox" name="status" value="open" checked> <span>open</span> <span class="n">2</span>`) {
-		t.Error("the form doesn't keep the team, or count the open ones")
+	if !strings.Contains(body, `<a href="/tasks?team=payments" aria-current="true">open <span class="quiet">2</span></a>`) ||
+		!strings.Contains(body, `<a href="/tasks?status=all&amp;team=payments">all</a>`) {
+		t.Error("the links don't keep the team, or count the open ones")
 	}
 }
 

@@ -209,10 +209,9 @@ first, so that Enter in a field writes nothing. */}}
 {{define "tasks"}}{{$title := t "Tasks"}}{{template "top" (titled . $title)}}{{$ro := .Status.ReadOnly}}{{with .View}}
 <div class="head"><h1>{{$title}}</h1>{{template "action" (quiet (mainAction $ "Add a task" (editsAny $.Status) "team" ""))}}</div>
 <p class="lede">{{t "Follow what is to be done about a rule or an incident, from open to done."}}</p>
+<details class="how"><summary>{{t "How it works"}}</summary><p>{{t "What is to be done about a rule or an incident: tune it, write one, retire one, decide on something. A task made from the overview remembers what it is about."}}</p></details>
 {{template "saved" $}}{{template "formtop" $}}
-{{if .Total}}{{template "pickfacets" .Pick}}
-<p class="quiet">{{if eq .Total 1}}{{t "%d of 1 task" (len .Lines)}}{{else}}{{t "%d of %d tasks" (len .Lines) .Total}}{{end}}</p>{{end}}
-{{template "tasklist" (on $ .Lines)}}
+{{if .Total}}{{$of := ""}}{{if eq .Total 1}}{{$of = t "%d of 1 task" (len .Lines)}}{{else}}{{$of = t "%d of %d tasks" (len .Lines) .Total}}{{end}}{{template "filterrow" (frow $ .Pick.Chips $of .Pick.Clear false)}}{{template "instantfacets" .Pick.Facets}}{{template "pickmore" .Pick}}{{end}}{{template "tasklist" (on $ .Lines)}}
 {{if editsAny $.Status}}
 <h2 id="add">{{t "Add a task"}}</h2>
 {{template "taskform" .Form}}

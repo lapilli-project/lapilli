@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"lapilli.dev/internal/ledger"
 )
@@ -57,11 +59,126 @@ type bulkResult struct {
 	None                                   bool
 	Made                                   []int64
 	Href                                   string
+	// Names are the rules (for firings, their rules) each kind of those
+	// not done concerns, the first maxNamed of each, as the page says them.
+	Names map[string][]string
+}
+
+// maxNamed is how many rules a result names for each kind of those not
+// done: the rest are counted.
+const maxNamed = 8
+
+// namedKinds are the kinds of result a rule's name goes with.
+var namedKinds = []string{"failed", "refused", "theirs", "admins", "absent", "unreplayed", "nosuggest", "editors", "same"}
+
+// name says rule is one a kind of result concerns.
+func (b *bulkResult) name(kind, rule string) {
+	if rule == "" || len(b.Names[kind]) >= maxNamed {
+		return
+	}
+	if b.Names == nil {
+		b.Names = map[string][]string{}
+	}
+	if r := []rune(rule); len(r) > 200 {
+		rule = string(r[:200])
+	}
+	b.Names[kind] = append(b.Names[kind], rule)
+}
+
+// count is how many a kind of result counts.
+func (b bulkResult) count(kind string) int {
+	return map[string]int{"failed": b.Failed, "refused": b.Refused, "theirs": b.Theirs, "admins": b.Admins, "absent": b.Absent,
+		"unreplayed": b.Unreplayed, "nosuggest": b.NoSuggest, "editors": b.Editors, "same": b.Same}[kind]
+}
+
+// Class is the status of what a bulk write did, by the worst of it: bad
+// when any failed, warn when any was refused, left or not tried, ok when
+// all was done (or had been already).
+func (b bulkResult) Class() string {
+	switch {
+	case b.Failed > 0:
+		return "status-bad"
+	case b.None, b.Untried+b.Late+b.Tries+b.Limit+b.Refused+b.Editors+b.Admins+b.Theirs+b.Unreplayed+b.Absent+b.NoSuggest > 0:
+		return "status-warn"
+	}
+	return "status-ok"
+}
+
+// Lead is the first line of the result: how many were done.
+func (b bulkResult) Lead(l string) string {
+	switch b.Kind {
+	case "propose":
+		return tr(l, "%d proposed", b.Done)
+	case "action":
+		return tr(l, "%d answered", b.Done)
+	case "real":
+		return tr(l, "%d written down", b.Done)
+	}
+	return tr(l, "%d done", b.Done)
+}
+
+// bulkLine is a line of the result: what it says, and the rules it
+// concerns, More of them past those named.
+type bulkLine struct {
+	Text  string
+	Names []string
+	More  int
+}
+
+// Lines are what was not done, one line a kind, the failures first, each
+// naming the rules it concerns where they are known.
+func (b bulkResult) Lines(l string) []bulkLine {
+	var out []bulkLine
+	add := func(kind string, n int, format string, args ...any) {
+		if n <= 0 {
+			return
+		}
+		x := bulkLine{Text: tr(l, format, append([]any{n}, args...)...), Names: b.Names[kind]}
+		x.More = max(n-len(x.Names), 0)
+		out = append(out, x)
+	}
+	add("failed", b.Failed, "%d failed: try again")
+	add("", b.Untried, "stopped there: %d not tried")
+	add("", b.Late, "the time for one request was up: %d not tried; pick them again")
+	add("", b.Tries, "%d not read: you have asked for as many proposals in the last hour as anyone may, made or refused")
+	add("", b.Limit, "%d refused: past the %d proposals an hour anyone may make", 20)
+	switch b.Kind {
+	case "propose":
+		add("refused", b.Refused, "%d refused: propose each from its page to see why")
+	case "real":
+		add("refused", b.Refused, "%d couldn't be written down")
+	default:
+		add("refused", b.Refused, "%d refused")
+	}
+	add("editors", b.Editors, "%d refused: editors only")
+	add("admins", b.Admins, "%d refused: admins only, while --config declares the boundaries of change")
+	add("theirs", b.Theirs, "%d not your team's")
+	add("unreplayed", b.Unreplayed, "%d not replayed: what a change would do to them can't be checked")
+	add("absent", b.Absent, "%d not in effect here: nothing to change")
+	add("nosuggest", b.NoSuggest, "%d had no \"for\" suggested for them")
+	add("same", b.Same, "%d had that \"for\" already")
+	switch b.Kind {
+	case "propose":
+		add("", b.Already, "%d had a proposal not finished with already")
+	case "action":
+		add("", b.Already, "%d had that answer already")
+	case "real":
+		add("", b.Already, "%d had caught something already")
+	default:
+		add("", b.Already, "%d had an open task to tune them already")
+	}
+	return out
 }
 
 // bulkParams are the parameters a bulk write's result is said by.
-var bulkParams = []string{"bulk", "done", "theirs", "refused", "already", "failed", "untried", "editors", "admins",
-	"limit", "unreplayed", "absent", "same", "nosuggest", "tries", "late", "made", "saved"}
+var bulkParams = func() []string {
+	ps := []string{"bulk", "done", "theirs", "refused", "already", "failed", "untried", "editors", "admins",
+		"limit", "unreplayed", "absent", "same", "nosuggest", "tries", "late", "made", "saved"}
+	for _, k := range namedKinds {
+		ps = append(ps, k+"_rules")
+	}
+	return ps
+}()
 
 // bulkOf is the result a page was sent back with, read within bounds:
 // nil when there is none, or what is there isn't one.
@@ -97,6 +214,20 @@ func bulkOf(q url.Values) *bulkResult {
 	all := b.Done + b.Theirs + b.Refused + b.Already + b.Failed + b.Untried + b.Editors + b.Admins + b.Limit + b.Unreplayed + b.Absent + b.Same + b.NoSuggest + b.Tries + b.Late
 	if slices.Contains(ok[:], false) || all > maxBulk {
 		return nil
+	}
+	// The rules each kind concerns: as many as the kind counts, maxNamed
+	// at most, each a name of reasonable length.
+	for _, k := range namedKinds {
+		vs := q[k+"_rules"]
+		if len(vs) > maxNamed || len(vs) > b.count(k) {
+			return nil
+		}
+		for _, v := range vs {
+			if v == "" || len(v) > 800 || !utf8.ValidString(v) || strings.ContainsFunc(v, unicode.IsControl) {
+				return nil
+			}
+			b.name(k, v)
+		}
 	}
 	// The proposals made, each once, as many as were made at most: a
 	// bulk proposal's alone.
@@ -138,6 +269,11 @@ func bulkBack(back, path, kind string, b bulkResult) string {
 	for _, id := range b.Made {
 		q.Add("made", strconv.FormatInt(id, 10))
 	}
+	for _, k := range namedKinds {
+		for _, n := range b.Names[k] {
+			q.Add(k+"_rules", n)
+		}
+	}
 	u.RawQuery = q.Encode()
 	return u.String()
 }
@@ -166,22 +302,26 @@ func picked(vs []string) ([]string, bool) {
 // logged once, as an error page would log it, and stop reports true: the
 // write stops there, and goes back to the list it came from, which says
 // how many weren't tried. A bulk write never ends on an error page.
-func (s *Server) bulkCount(b *bulkResult, r *http.Request, err error) (stop bool) {
+func (s *Server) bulkCount(b *bulkResult, r *http.Request, err error, rule string) (stop bool) {
 	var inv ledger.ErrInvalid
 	switch {
 	case err == nil:
 		b.Done++
 	case errors.Is(err, ledger.ErrNotYourTeam):
 		b.Theirs++
+		b.name("theirs", rule)
 	case errors.Is(err, ledger.ErrRuleTeam):
 		b.Admins++
+		b.name("admins", rule)
 	case errors.As(err, &inv), errors.Is(err, ledger.ErrNotFound), errors.Is(err, ledger.ErrFiringChanged), errors.Is(err, ledger.ErrTooOld),
 		errors.Is(err, ledger.ErrSaidUnrelated):
 		// What it is (a firing changed since the page was read, older than
 		// an editor's 14 days, said unrelated): refused, the rest go on.
 		b.Refused++
+		b.name("refused", rule)
 	default:
 		b.Failed++
+		b.name("failed", rule)
 		if !errors.Is(err, context.Canceled) {
 			s.log.Error("serving", "path", r.URL.Path, "err", err)
 		}
@@ -241,6 +381,9 @@ func (s *Server) bulkRules(w http.ResponseWriter, r *http.Request) {
 		// team's (ledger.PutNote): a team's editor's are refused, each,
 		// for that, not as another team's.
 		res.Editors = len(rules)
+		for _, rule := range rules {
+			res.name("editors", rule)
+		}
 		back(w, r, bulkBack(r.PostFormValue("back"), "/rules", do, res))
 		return
 	}
@@ -280,7 +423,7 @@ func (s *Server) bulkRules(w http.ResponseWriter, r *http.Request) {
 			}
 			err = s.l.PutNote(ctx, n, by)
 		}
-		if s.bulkCount(&res, r, err) {
+		if s.bulkCount(&res, r, err, rule) {
 			res.Untried = len(rules) - i - 1
 			break
 		}
@@ -328,7 +471,7 @@ func (s *Server) bulkReal(w http.ResponseWriter, r *http.Request) {
 			res.Already++
 			continue
 		}
-		if s.bulkCount(&res, r, err) {
+		if s.bulkCount(&res, r, err, id.Rule) {
 			res.Untried = len(ids) - i - 1
 			break
 		}

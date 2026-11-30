@@ -460,7 +460,7 @@ func TestRulesDuringKind(t *testing.T) {
 			t.Errorf("%s: %d during the sale and %d outside it, of %d", name, d, o, a)
 		}
 	}
-	if code, body, _ := get(t, h, "/rules?weeks=12&during=sale"); code != 200 || !strings.Contains(body, `<bdi>sale</bdi>`) || !strings.Contains(body, `aria-current="page">during <bdi>sale</bdi>`) {
+	if code, body, _ := get(t, h, "/rules?weeks=12&during=sale"); code != 200 || !strings.Contains(body, `<bdi>sale</bdi>`) || !strings.Contains(body, `<option value="during:sale" selected>during sale</option>`) {
 		t.Errorf("the chip and the link of the kind shown: %d", code)
 	}
 	if dep := rows("/rules?weeks=12&during=deploy"); len(dep) != 1 || dep["Flapping"] == "" {

@@ -237,6 +237,17 @@ func canonical(q url.Values, teams []string) (out url.Values, changed bool) {
 			out[k] = append(out[k], v)
 		}
 	}
+	// The form's one choice of marked window, "during:sale" or
+	// "outside:sale", is the parameters that say it; none is any.
+	if ws, ok := q["window"]; ok {
+		out.Del("window")
+		changed = true
+		if how, kind, ok := strings.Cut(strings.TrimSpace(ws[0]), ":"); ok && kind != "" && (how == "during" || how == "outside") {
+			out.Del("during")
+			out.Del("outside")
+			out.Set(how, kind)
+		}
+	}
 	var kept []qword
 	for _, t := range st.All {
 		if t.Bad != "" {

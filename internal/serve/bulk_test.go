@@ -157,7 +157,11 @@ func TestBulkRules(t *testing.T) {
 			t.Fatalf("%s: %d %s", name, code, body)
 		}
 		want := "/rules?" + c.want + "&perf=noisy&sort=refired&team=payments&weeks=12"
-		if q, _ := url.ParseQuery(strings.TrimPrefix(hd.Get("Location"), "/rules?")); "/rules?"+q.Encode() != canonicalURL(t, want) {
+		q, _ := url.ParseQuery(strings.TrimPrefix(hd.Get("Location"), "/rules?"))
+		for _, k := range namedKinds {
+			q.Del(k + "_rules") // the rules each kind concerns are said apart
+		}
+		if "/rules?"+q.Encode() != canonicalURL(t, want) {
 			t.Errorf("%s: back to %q, not %q", name, hd.Get("Location"), want)
 		}
 		h := one.Handler()
@@ -272,7 +276,7 @@ func TestBulkResultShown(t *testing.T) {
 		"bulk=status&done=1&refused=1":         "1 done; 1 refused</p>",
 		"bulk=team&editors=2":                  "0 done; 2 refused: editors only</p>",
 		"bulk=real&done=2&already=1":           "2 written down; 1 had caught something already</p>",
-		"bulk=real&done=1&refused=1&failed=1":  "1 written down; 1 couldn&#39;t be written down; 1 failed: try again</p>",
+		"bulk=real&done=1&refused=1&failed=1":  "1 written down; 1 failed: try again; 1 couldn&#39;t be written down</p>",
 		"bulk=task":                            "Nothing was picked: tick the ones to change first.</p>",
 		"bulk=task&done=101":                   "",
 		"bulk=task&done=60&theirs=60":          "",
@@ -286,9 +290,9 @@ func TestBulkResultShown(t *testing.T) {
 		if code != http.StatusOK {
 			t.Fatalf("%s: %d", q, code)
 		}
-		said := strings.Contains(body, `role="status">`)
-		if want == "" && said || want != "" && !strings.Contains(body, `<p class="note bulk-done" role="status">`+want) {
-			t.Errorf("%s: says %v, want %q", q, said, want)
+		got, said := bulkSaid(body)
+		if want == "" && said || want != "" && got != strings.TrimSuffix(want, "</p>") {
+			t.Errorf("%s: says %v %q, want %q", q, said, got, want)
 		}
 		if strings.Contains(body, "done=") || strings.Contains(body, "bulk=") || strings.Contains(body, "done%3D") || strings.Contains(body, "bulk%3D") ||
 			strings.Contains(body, `name="bulk"`) || strings.Contains(body, `name="done"`) {
@@ -325,9 +329,9 @@ func TestBulkDisabled(t *testing.T) {
 	for who, want := range map[string][]string{
 		"":               {`<p class="quiet bulk-off">Acting on several rules at once — Read-only: no one is signed in</p>`},
 		"vi@example.com": {`<p class="quiet bulk-off">Acting on several rules at once — Editors only</p>`},
-		"pat@example.com": {`<button name="do" value="task">`, `<button class="quiet-button" name="do" value="status">`,
+		"pat@example.com": {`<button class="quiet-button" name="do" value="task">`, `<button class="quiet-button" name="do" value="status">`,
 			`<span class="action-off"><button class="quiet-button" type="button" disabled aria-describedby="bulk-team-why">Set the team</button> <span id="bulk-team-why" class="why">Editors only</span></span>`},
-		"ed@example.com": {`<button name="do" value="task">`, `<button class="quiet-button" name="do" value="team">`, `aria-label="Errors">`},
+		"ed@example.com": {`<button class="quiet-button" name="do" value="task">`, `<button class="quiet-button" name="do" value="team">`, `aria-label="Errors">`},
 	} {
 		code, body := getAs(t, h, "/rules?weeks=12&perf=ok&perf=noisy", who)
 		if code != http.StatusOK {
@@ -432,13 +436,16 @@ func TestBulkPartial(t *testing.T) {
 	failOn(t, b, "tasks", "rule", "SearchErrors")
 	code, body, hd = postAs(t, b.Handler(), "/rules/bulk", url.Values{"do": {"task"}, "rule": {"Errors", "SearchErrors", "SearchLatency"}, "back": {"/rules"}},
 		"ed@example.com", "same-origin")
-	if want := "/rules?bulk=task&done=1&failed=1&untried=1"; code != http.StatusSeeOther || hd.Get("Location") != want {
+	if want := "/rules?bulk=task&done=1&failed=1&failed_rules=SearchErrors&untried=1"; code != http.StatusSeeOther || hd.Get("Location") != want {
 		t.Errorf("rules: %d to %q, not %q: %s", code, hd.Get("Location"), want, body)
 	}
 	if _, tasks, _ := worked(t, b); len(tasks) != 1 {
 		t.Errorf("tasks %v", tasks)
 	}
-	if _, body := getAs(t, b.Handler(), "/rules?bulk=task&done=1&failed=1&untried=1", "ed@example.com"); !strings.Contains(body, `role="status">1 done; 1 failed: try again; stopped there: 1 not tried</p>`) {
+	if _, body := getAs(t, b.Handler(), "/rules?bulk=task&done=1&failed=1&untried=1", "ed@example.com"); func() bool {
+		got, _ := bulkSaid(body)
+		return got != "1 done; 1 failed: try again; stopped there: 1 not tried"
+	}() {
 		t.Error("the list doesn't say it stopped")
 	}
 }
@@ -479,7 +486,7 @@ func TestBulkTasksOnce(t *testing.T) {
 	if got := post("Errors", "SearchErrors"); got != "/rules?already=1&bulk=task&done=1" {
 		t.Errorf("again: to %q", got)
 	}
-	if _, body := getAs(t, h, "/rules?already=1&bulk=task&done=1", ed); !strings.Contains(body, `role="status">1 done; 1 had an open task to tune them already</p>`) {
+	if _, body := getAs(t, h, "/rules?already=1&bulk=task&done=1", ed); func() bool { got, _ := bulkSaid(body); return got != "1 done; 1 had an open task to tune them already" }() {
 		t.Error("the list doesn't say one had a task already")
 	}
 	// Done, it is no task to tune it still: another is made.
@@ -557,7 +564,7 @@ func TestBulkResultInWords(t *testing.T) {
 		r.Header.Set("X-Forwarded-Email", "ed@example.com")
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)
-		if !strings.Contains(w.Body.String(), `role="status">`+c.want) {
+		if got, _ := bulkSaid(w.Body.String()); got != strings.TrimSuffix(c.want, "</p>") {
 			t.Errorf("%s %s: no %s", c.lang, c.path, c.want)
 		}
 	}

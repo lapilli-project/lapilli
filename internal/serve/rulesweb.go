@@ -76,6 +76,19 @@ type facetOption struct {
 type facet struct {
 	Param, Name string
 	Options     []facetOption
+	// Instant says the facet is drawn as Links, each the list picked by one
+	// value alone, not as boxes in the form.
+	Instant bool
+	Links   []facetLink
+}
+
+// facetLink is an instant facet's value as a link: Label a text to
+// translate, Count how many items it picks.
+type facetLink struct {
+	Label, Href string
+	Raw         bool
+	Current     bool
+	Count       int
 }
 
 // chip is a filter in effect, and the same URL without it. Group is a text
@@ -109,8 +122,14 @@ type rulesList struct {
 	Q         string
 	Bad, Over []string
 	TooLong   bool
-	// SortLinks are the orders, each the same page in it.
+	// SortLinks are the named orders, each the same page in it; Heads, the
+	// orders the column headers give, by column (columnSorts and the
+	// refired, deploys and actionable columns).
 	SortLinks []sortLink
+	Heads     map[string]sortHead
+	// SparkMost is the most firings any rule shown has in a week: the
+	// 12-week bars share that scale.
+	SparkMost int
 	// Hidden are the form's context: team, weeks, sort, and the week
 	// asked for. Clear is the same page without a filter but the team and
 	// the weeks.
@@ -259,6 +278,18 @@ type kindLink struct {
 	In, Out               bool
 }
 
+// sortLabels are the texts of the columns the list is sorted by, as their
+// headers say them.
+var sortLabels = map[string]string{"name": "Rule", "fired": "Fired", "precision": "Precision", "caught": "○ Caught", "nothing": "● Nothing",
+	"refired": "Refired", "deploys": "During deploys", "incidents": "Incidents", "actionable": "Actionable"}
+
+// sortHead is a column header's link: the list in the order it gives, or,
+// where the list is in it already, in the order reversed; Dir is the
+// order the list is in by that column, as aria-sort says it, or "".
+type sortHead struct {
+	Href, Dir string
+}
+
 // sortLink is an order of the list: the same page in it.
 type sortLink struct {
 	By, Href string
@@ -322,13 +353,29 @@ var facetsOf = []struct {
 	param, name string
 	values      []string
 	labels      []string
+	// instant says it is drawn as links, one value at a time, over the
+	// list; the others are in "More filters".
+	instant bool
 }{
-	{"perf", "Performance", perfValues, []string{"Noisy", "Noisy by episodes", "Caught nothing", "No record", "OK", "Silent", "Spare"}},
-	{"severity", "Severity", nil, nil},
-	{"trust", "Trust", trustValues, []string{"Differs", "Not replayed", "Recorded only"}},
-	{"status", "Disposition", statusValues, []string{"keep", "tune", "retire", "Undecided"}},
-	{"has", "Progress", hasValues, []string{"Proposed", "Problems to check"}},
-	{"expect", "Expectations", expectValues, []string{"Broken", "Held to some", "Held to none"}},
+	{"perf", "Performance", perfValues, []string{"Noisy", "Noisy by episodes", "Caught nothing", "No record", "OK", "Silent", "Spare"}, true},
+	{"severity", "Severity", nil, nil, false},
+	{"trust", "Trust", trustValues, []string{"Differs", "Not replayed", "Recorded only"}, false},
+	{"status", "Disposition", statusValues, []string{"keep", "tune", "retire", "Undecided"}, false},
+	{"has", "Progress", hasValues, []string{"Proposed", "Problems to check"}, false},
+	{"expect", "Expectations", expectValues, []string{"Broken", "Held to some", "Held to none"}, false},
+}
+
+// Notes are how many things its notes line says of it (rulenotes), shown
+// behind "n notes" on its row.
+func (r ruleRow) Notes() int {
+	n := 0
+	for _, on := range []bool{r.Suggestion != "", r.Notifications > 0 || r.Thin, r.Paged > 0, r.PagedUnknown, r.AsleepBlack > 0 || r.OffHoursBlack > 0,
+		r.Woken > 0, r.WokenUnjudged > 0, r.Refired > 0, r.Excused > 0, r.Deploys > 0, r.Incidents > 0 && !r.SomeRules} {
+		if on {
+			n++
+		}
+	}
+	return n
 }
 
 // values are a row's values in a facet.
@@ -663,7 +710,7 @@ func (s *Server) rulesList(r *http.Request) (any, error) {
 	v.Sum.Precision = pct(v.Sum.White, v.Sum.Firings-v.Sum.Unjudged)
 	v.Sum.Actionable = pct(v.Sum.Useful, v.Sum.Useful+v.Sum.NotUseful)
 	for _, f := range facetsOf {
-		fc := facet{Param: f.param, Name: f.name}
+		fc := facet{Param: f.param, Name: f.name, Instant: f.instant}
 		values, labels := f.values, f.labels
 		if f.param == "severity" {
 			severities := map[string]bool{}
@@ -694,6 +741,19 @@ func (s *Server) rulesList(r *http.Request) (any, error) {
 				o.Label, o.Raw = x, true
 			}
 			fc.Options = append(fc.Options, o)
+		}
+		if f.instant {
+			one := func(vs []string) string {
+				b := a
+				b.picks = maps.Clone(p)
+				b.picks[f.param] = vs
+				return b.url()
+			}
+			fc.Links = []facetLink{{Label: "all", Href: one(nil), Current: len(p[f.param]) == 0, Count: -1}}
+			for _, o := range fc.Options {
+				fc.Links = append(fc.Links, facetLink{Label: o.Label, Href: one([]string{o.Value}), Raw: o.Raw, Count: o.Count,
+					Current: len(p[f.param]) == 1 && strings.EqualFold(p[f.param][0], o.Value)})
+			}
 		}
 		v.Facets = append(v.Facets, fc)
 	}
@@ -770,8 +830,39 @@ func (s *Server) rulesList(r *http.Request) (any, error) {
 		b.sort = by
 		v.SortLinks = append(v.SortLinks, sortLink{By: by, Href: b.url(), Current: by == v.Sort})
 	}
+	v.Heads = map[string]sortHead{}
+	for _, k := range []string{"name", "fired", "precision", "caught", "nothing", "refired", "deploys", "incidents", "actionable"} {
+		b := a
+		h := sortHead{}
+		first := "ascending" // the order a column gives first: A to Z, the least precise
+		if k != "name" && k != "precision" && k != "actionable" {
+			first = "descending"
+		}
+		switch v.Sort {
+		case k:
+			b.sort, h.Dir = "-"+k, first
+		case "-" + k:
+			b.sort, h.Dir = k, map[string]string{"ascending": "descending", "descending": "ascending"}[first]
+		default:
+			b.sort = k
+		}
+		h.Href = b.url()
+		v.Heads[k] = h
+	}
 	v.Active = len(v.Chips) > 0 && !(len(v.Chips) == 1 && c.Team != "")
-	v.Clear = c.Link("/rules", "sort", v.Sort)
+	// An order other than the noisiest first is a chip too, to go back
+	// to it; it is no filter.
+	if v.Sort != "" {
+		key := strings.TrimPrefix(v.Sort, "-")
+		g := "Sorted by"
+		if key != v.Sort {
+			g = "Sorted by, reversed"
+		}
+		b := a
+		b.sort = ""
+		v.Chips = append(v.Chips, chip{Group: g, Value: sortLabels[key], Href: b.url()})
+	}
+	v.Clear = c.Link("/rules")
 	v.Hidden = c.hidden()
 	if v.Sort != "" {
 		v.Hidden = append(v.Hidden, field{"sort", v.Sort})
@@ -779,8 +870,42 @@ func (s *Server) rulesList(r *http.Request) (any, error) {
 	if a.week != "" {
 		v.Hidden = append(v.Hidden, field{"week", a.week}) // its chip takes it away
 	}
+	// A marked window picked when the form has no choice of them to say it.
+	if len(v.Kinds) == 0 {
+		if a.during != "" {
+			v.Hidden = append(v.Hidden, field{"during", a.during})
+		}
+		if a.outside != "" {
+			v.Hidden = append(v.Hidden, field{"outside", a.outside})
+		}
+	}
+	// What the links over the list pick, which the form doesn't draw.
+	for _, f := range facetsOf {
+		if f.instant {
+			for _, x := range p[f.param] {
+				v.Hidden = append(v.Hidden, field{f.param, x})
+			}
+		}
+	}
 	for i := range v.Rows {
-		v.Rows[i].Chips, v.Rows[i].More = a.chipsOf(v.Rows[i].labels)
+		// A team=… label is the Team column's: not said twice.
+		ls := v.Rows[i].labels
+		if t, ok := ls["team"]; ok && v.Rows[i].Team != "" && strings.EqualFold(t, v.Rows[i].Team) {
+			ls = maps.Clone(ls)
+			delete(ls, "team")
+		}
+		v.Rows[i].Chips, v.Rows[i].More = a.chipsOf(ls)
+	}
+	// The bars on one scale: the busiest week of any rule shown.
+	var bars [][]spark
+	for _, row := range v.Rows {
+		bars = append(bars, row.Spark)
+	}
+	if v.SparkMost = sparkMost(bars...); v.SparkMost > 0 {
+		for i := range v.Rows {
+			v.Rows[i].Spark = slices.Clone(v.Rows[i].Spark) // the rule's own, drawn on its own scale, as the API has it, is left as it is
+			rescale(v.Rows[i].Spark, v.SparkMost)
+		}
 	}
 	allTeams := a
 	allTeams.c.Team, allTeams.c.TeamSet = "", true

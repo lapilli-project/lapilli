@@ -785,7 +785,7 @@ func TestBulkAnswerPicked(t *testing.T) {
 	day := f.Start.In(s.cfg.Loc).Format("2006-01-02")
 	_, page := getAs(t, h, "/firings?day="+day, vAdmin)
 	for _, want := range []string{`<select name="action" required><option value="">pick one</option><option value="yes">Needed action</option><option value="no">Needed no action</option>`, `<option value="none">clear the answer</option>`,
-		`<button formnovalidate>These were real</button>`, `<button formaction="/firings/verdict">Save for those picked</button>`} {
+		`<button class="quiet-button" formnovalidate>Mark the picked as real</button>`, `<button class="quiet-button" formaction="/firings/verdict">Save for those picked</button>`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the bulk bar has no %s", want)
 		}

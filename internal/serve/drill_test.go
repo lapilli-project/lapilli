@@ -307,9 +307,8 @@ func TestWeekAsked(t *testing.T) {
 	}
 	h := s.Handler()
 	_, body, _ := get(t, h, "/rules?week=2026-10-26&perf=noisy&sort=refired")
-	for _, want := range []string{`<p class="lede">The week of 2026-10-26.</p>`,
-		`<a class="chip" href="/rules?perf=noisy&amp;sort=refired"><span class="vh">Remove filter: </span>Week of: <bdi>2026-10-26</bdi>`,
-		`<a href="/rules?perf=noisy&amp;week=2026-10-26">caught nothing, the most first</a>`,
+	for _, want := range []string{`<a class="chip" href="/rules?perf=noisy&amp;sort=refired"><span class="vh">Remove filter: </span>Week of: <bdi>2026-10-26</bdi>`,
+		`<a class="sort" href="/rules?perf=noisy&amp;sort=fired&amp;week=2026-10-26">Fired</a>`,
 		`<input type="hidden" name="back" value="/rules?perf=noisy&amp;sort=refired&amp;week=2026-10-26">`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("rules: no %s", want)
@@ -320,7 +319,7 @@ func TestWeekAsked(t *testing.T) {
 	}
 	// The filters' form keeps the week, in both its places, and what it
 	// sends, or a search box sent to its parameters, is over the week.
-	if _, body, _ := get(t, h, "/rules?week=2026-10-26&sort=refired"); strings.Count(body, `class="facets"><input type="hidden" name="sort" value="refired"><input type="hidden" name="week" value="2026-10-26">`) != 2 {
+	if _, body, _ := get(t, h, "/rules?week=2026-10-26&sort=refired"); strings.Count(body, `class="facets"><input type="hidden" name="sort" value="refired"><input type="hidden" name="week" value="2026-10-26">`) != 1 {
 		t.Error("rules: the filters' form drops the week")
 	}
 	if rl := viewOf(t, s, "rules", "/rules?week=2026-10-26&sort=refired&perf=noisy&q=", s.rulesList).(rulesList); rl.Week != "2026-10-26" || rl.Weeks != 1 {
@@ -332,8 +331,8 @@ func TestWeekAsked(t *testing.T) {
 	_, body, _ = get(t, h, "/incidents?week=2026-10-26&state=missed")
 	for _, want := range []string{"What went wrong in the week of 2026-10-26, and what caught it.",
 		`<a href="/incidents?state=missed&amp;weeks=4" aria-current="true">4 weeks</a>`,
-		`<a href="/incidents?week=2026-10-26">all <span class="quiet">(6)</span></a>`,
-		`<a href="/incidents?state=missed&amp;week=2026-10-26" aria-current="page">✕ missed <span class="quiet">(2)</span></a>`,
+		`<a href="/incidents?week=2026-10-26">all <span class="quiet">6</span></a>`,
+		`<a href="/incidents?state=missed&amp;week=2026-10-26" aria-current="true">✕ missed <span class="quiet">2</span></a>`,
 		`<a class="chip" href="/incidents?state=missed"><span class="vh">Remove filter: </span>Week of: <bdi>2026-10-26</bdi>`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("incidents: no %s", want)

@@ -208,7 +208,7 @@ func TestIncidentBeforeReplaysNotMissed(t *testing.T) {
 	h := s.Handler()
 	_, body, _ := get(t, h, "/incidents?weeks=12")
 	text := tagsOut(body)
-	for _, want := range []string{"✕ missed (1)", "? before what was replayed (1)", "1 started before what was replayed"} {
+	for _, want := range []string{"✕ missed 1", "? before what was replayed 1", "1 started before what was replayed"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("/incidents doesn't say %q", want)
 		}

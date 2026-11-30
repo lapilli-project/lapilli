@@ -107,7 +107,7 @@ func TestResponsesAlertHistory(t *testing.T) {
 	parallel(t)
 	s := respUIServer(t, true, "", nil)
 	body := getPage(t, s, "/firings?day=2026-10-28")
-	for _, want := range []string{`<th scope="col">Response</th>`, "Nobody acknowledged; resolved by its alert manager", "page <code><bdi>PD-1</bdi></code>", `<select name="response">`} {
+	for _, want := range []string{`<th scope="col">Response</th>`, "Nobody acknowledged; resolved by its alert manager", "page <code><bdi>PD-1</bdi></code>", `aria-labelledby="inst-response"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("a day with a page nobody answered lacks %q", want)
 		}
@@ -235,7 +235,7 @@ func TestResponsesRulesList(t *testing.T) {
 		t.Errorf("columns %d", rl.Cols())
 	}
 	body := getPage(t, s, "/rules?weeks=12&sort=actionable")
-	for _, want := range []string{`<th scope="col" class="n">Actionable</th>`, `<td class="n">25%</td>`, "actionable, the least first"} {
+	for _, want := range []string{`<a class="sort" href="/rules?sort=-actionable&amp;weeks=12">Actionable</a>`, `<td class="n">25%</td>`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the list lacks %q", want)
 		}
@@ -355,7 +355,7 @@ func TestResponsesShownByNoisyBy(t *testing.T) {
 	if body := getPage(t, s, "/rules?weeks=12"); !strings.Contains(body, "Actionable") {
 		t.Error("rules found noisy by what was done have no Actionable")
 	}
-	if body := getPage(t, s, "/firings?day=2026-10-28"); !strings.Contains(body, `name="response"`) {
+	if body := getPage(t, s, "/firings?day=2026-10-28"); !strings.Contains(body, `id="inst-response"`) {
 		t.Error("the alert history has no response to pick by")
 	}
 }

@@ -68,8 +68,8 @@ func TestProposalsNoneOpen(t *testing.T) {
 		t.Fatalf("none open: %d of %d, %+v", v.Shown, v.Total, v.Empty)
 	}
 	_, body, _ := ui(t, s.Handler(), http.MethodGet, "/proposals", cy, "", nil)
-	if !strings.Contains(body, `class="facets pick"`) || strings.Count(body, ">Clear filters<") != 1 {
-		t.Error("with one closed: the filters, with their one Clear filters")
+	if !strings.Contains(body, `class="seg facet-seg"`) || !strings.Contains(body, `class="facets pick"`) || strings.Count(body, ">Clear all<") != 0 {
+		t.Error("with one closed: the state's links, the form, and no Clear all with nothing in effect")
 	}
 	for _, q := range []string{"state=refused", "state=nosuch"} {
 		if v := proposalsFor(t, s, q); v.Empty == nil || v.Empty.Title != "No proposal matches these filters." {

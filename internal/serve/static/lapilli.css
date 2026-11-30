@@ -677,28 +677,25 @@ section.says dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 p.row { display: flex; flex-wrap: wrap; gap: .5rem; }
 tr.task-done td, tr.task-dropped td { color: var(--dim); }
 
-/* The rules list: the facets beside it on a screen wide enough for both,
-   in a details above it otherwise; a chip for each filter in effect; a
-   rule's badges, each a sign and a name, the sign for the eye alone. The
-   table fits a laptop's screen, 1280 CSS px and wider, with long names:
-   the facets are beside it from 1600 px, where the page is let wider for
-   them; below, the table has the page's width. */
+/* The rules list: a chip for each filter in effect; a rule's badges, each a
+   sign and a name, the sign for the eye alone. The table fits a laptop's
+   screen, 1280 CSS px and wider, with long names, one line a row. */
 .head p.of { margin: 0; color: var(--dim); }
-.rules-body { display: grid; gap: 1rem 1.6rem; }
 .rules-main { min-width: 0; }
-@media (min-width: 1600px) {
-  main:has(.rules-body) { max-width: 1400px; }
-  .rules-body { grid-template-columns: 14rem minmax(0, 1fr); }
-  details.facets-menu { display: none; }
-}
-@media (max-width: 1599.98px) {
-  aside.facets-side { display: none; }
-}
-details.facets-menu { margin: 0 0 1rem; }
-/* Above the table, the facets side by side as they fit, so that the table
-   isn't pushed a screen down; the search and the buttons across them. */
-details.facets-menu form.facets { grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: .6rem 1.2rem; }
-details.facets-menu form.facets > :not(fieldset) { grid-column: 1 / -1; }
+/* One filter pattern for every list (docs/design/ui.md): under the title,
+   the filters in effect as chips, how many are shown and Clear all; a few
+   values as links like the bar's segments; the rest in one details. */
+.filter-row { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .8rem; margin: 0 0 .6rem; }
+.filter-row ul.chips { margin: 0; }
+.filter-row p.of { margin: 0; color: var(--dim); font-size: .95rem; }
+.instant { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .6rem; margin: 0 0 .6rem; }
+.instant ul.seg { flex-wrap: wrap; max-width: 100%; }
+.instant ul.seg a .quiet { font-size: .85rem; margin-left: .25rem; }
+details.more-filters { margin: 0 0 .8rem; }
+details.more-filters > summary { font-size: .95rem; color: var(--dim); }
+details.more-filters > form { margin-top: .6rem; }
+details.more-filters form.facets { grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: .6rem 1.2rem; }
+details.more-filters form.facets > :not(fieldset) { grid-column: 1 / -1; }
 form.facets { display: grid; gap: .8rem; }
 form.facets input[type=search] { width: 100%; }
 form.facets fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
@@ -718,8 +715,8 @@ a.chip:hover { background: var(--accent-soft); }
    header between its words, a little smaller (Korean's too, keep-all, not
    between its syllables); the cells are a little tighter, a number's
    tighter still: the Episodes column fits at 1,070 px (bundle 65). */
-.rules-main table th, .rules-main table td { padding: .5rem .4rem; }
-.rules-main table th.n, .rules-main table td.n { padding-inline: .3rem; }
+.rules-main table th, .rules-main table td { padding: .5rem .25rem; }
+.rules-main table th.n, .rules-main table td.n { padding-inline: .2rem; }
 .rules-main table th { white-space: normal; word-break: keep-all; font-size: .85rem; }
 /* Spanish's headers are single long words (Redisparos, Episodios) that
    can't break: a little smaller, the rules list fits a laptop's 1,280 px
@@ -727,18 +724,26 @@ a.chip:hover { background: var(--accent-soft); }
    Hyphenated, each broke at every syllable and the rule's column took
    the room. */
 .rules-main table th:lang(es), table.heat thead th.n:lang(es) { font-size: .8rem; }
-/* A row's numbers alone in their cells; what they come with on a line
-   under the row, each note apart, as wide as the row (rulenotes). */
-.rules-main tr.has-more > * { border-bottom: 0; }
-.rules-main tr.more > td { padding-top: 0; }
-.rules-main tfoot tr.more > td { border-top: 0; font-weight: 400; }
-.rules-main tbody tr.has-more:has(+ tr.more:hover) td { background: color-mix(in srgb, var(--panel) 55%, transparent); }
-.rules-main tbody tr.has-more:hover + tr.more td { background: color-mix(in srgb, var(--panel) 55%, transparent); }
-/* The line is as wide as the row, and no wider: it doesn't make the
-   columns it spans wider, as a long one did the numbers', narrowing the
-   rule's (1280 px, the demo: 396 px to 323). */
-p.row-notes { margin: 0; display: flex; flex-wrap: wrap; gap: .1rem 1.1rem; font-size: .85rem; color: var(--dim); width: 0; min-width: 100%; }
+/* A row is one line: what its numbers come with is behind "n notes", under
+   its name, each note apart (rulenotes); a column header that sorts is a
+   link, the one in force marked by its arrow (aria-sort). */
+details.row-more { display: inline-block; vertical-align: baseline; margin: 0 0 0 .3rem; font-weight: 400; }
+details.row-more[open] { display: block; margin: .2rem 0 0; }
+details.row-more > summary { display: inline-flex; align-items: center; min-height: 24px; min-width: 24px; font-size: .8rem; color: var(--dim); cursor: pointer; }
+details.row-more[open] > summary { margin-bottom: .2rem; }
+p.row-notes { margin: 0; display: flex; flex-wrap: wrap; gap: .1rem 1.1rem; font-size: .85rem; color: var(--dim); }
 p.row-notes .hint { font-size: inherit; }
+th a.sort { color: inherit; text-decoration: none; }
+th a.sort:hover { text-decoration: underline; }
+th.nw a.sort { white-space: nowrap; }
+th[aria-sort] a.sort { color: var(--ink); font-weight: 700; }
+th[aria-sort=ascending] a.sort::after { content: " \2191"; }
+th[aria-sort=descending] a.sort::after { content: " \2193"; }
+/* The numbers take what their longest word needs, the rule's column the
+   rest, so that a row is a line at 1280 px. */
+.rules-main table.rules-table th.n, .rules-main table.rules-table td.n, .rules-main table.rules-table th.wk12, .rules-main table.rules-table td.wk12 { width: 1%; }
+.rules-main table.rules-table td.name { width: 1%; }
+th.wk12 small { display: block; font-weight: 400; color: var(--dim); font-size: .75rem; }
 /* How a rule's team was found, under its name, as its page says it
    (docs/design/ui.md, "Why a rule is a team's"). */
 .team-by { display: block; font-size: .8rem; color: var(--dim); }
@@ -760,14 +765,20 @@ td.rule bdi { overflow-wrap: anywhere; }
    a letter at a time; each form of a verdict on a line of its own, a select
    between its words and its button, so that a row stays a few lines tall. */
 td.stone { word-break: keep-all; }
-td.said { min-width: 12rem; }
+td.said { min-width: 17rem; }
 /* "paged no one" may take two lines: the column is a number's. */
 td.n.notified { white-space: normal; }
 td.n.notified:lang(ko) { word-break: keep-all; }
+/* A firing's controls are one group on a line, wrapping where the column
+   is narrow: Alert history's rows stay a line or two tall. */
 td.said > form, td.said > p, td.said > details { margin: 0 0 .35rem; }
 td.said > :last-child { margin-bottom: 0; }
+.said-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .5rem; }
+.said-ctl > form, .said-ctl > details, .said-ctl > p { margin: 0; }
+.said-ctl > p.said, .said-ctl > p.status-warn { flex-basis: 100%; }
+.said-ctl details.unrelated > summary { font-size: .9rem; }
 td.said p.said { font-size: .9rem; }
-form.said-action { display: flex; flex-wrap: nowrap; align-items: center; gap: .4rem; }
+form.said-action { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
 td.said button, td.said select { font-size: .9rem; padding-inline: .55rem; }
 form.said-action label { display: flex; align-items: center; gap: .4rem; font-size: .9rem; }
 td.said details form { display: grid; gap: .35rem; margin-top: .35rem; }
@@ -795,21 +806,29 @@ fieldset.bulk-bar p { margin: 0; flex-basis: 100%; }
    without :has shows them all where they are, as before. */
 .bulk-hint { display: none; margin: 0 0 .8rem; }
 @supports selector(:has(*)) {
-  form.bulk:has(.bulk-hint) .bulk-hint { display: block; }
-  form.bulk:has(.bulk-hint):not(:has(input[name=rule]:checked)) fieldset.bulk-bar { display: none; }
-  form.bulk:has(.bulk-hint):has(input[name=rule]:checked) fieldset.bulk-bar {
+  main:has(.bulk-hint) .bulk-hint { display: block; }
+  main:has(.bulk-hint):not(:has(td.pick input:checked)) fieldset.bulk-bar { display: none; }
+  main:has(.bulk-hint):has(td.pick input:checked) fieldset.bulk-bar {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; margin: 0; max-height: 45vh; overflow-y: auto;
     border-radius: 12px 12px 0 0; box-shadow: 0 -6px 18px rgb(0 0 0 / .16);
   }
   /* What takes the focus, or is scrolled to, stops above the bar; and the
      list's last rows can be scrolled clear of it, however tall it is. */
-  html:has(form.bulk .bulk-hint):has(form.bulk input[name=rule]:checked) { scroll-padding-bottom: calc(45vh + 1rem); }
-  main:has(form.bulk .bulk-hint):has(input[name=rule]:checked) { padding-bottom: calc(45vh + 1rem); }
+  html:has(.bulk-hint):has(td.pick input:checked) { scroll-padding-bottom: calc(45vh + 1rem); }
+  main:has(.bulk-hint):has(td.pick input:checked) { padding-bottom: calc(45vh + 1rem); }
 }
+/* How many are picked, counted by the page itself: each box ticked adds
+   one, and the bar, after the list, says it. */
+main:has(.bulk-hint) { counter-reset: picked; }
+td.pick input:checked { counter-increment: picked; }
+output.picked-n::before { content: counter(picked); }
 .bulk-set { display: inline-flex; flex-wrap: wrap; align-items: end; gap: .4rem; min-width: 0; max-width: 100%; }
 td.pick, th.pick, .rules-main table .pick { width: 2rem; padding-right: 0; }
 td.pick input { width: 1.1rem; height: 1.1rem; margin: .2rem 0 0; }
-p.bulk-done { margin: 0 0 .8rem; }
+/* What a bulk write did: a notice of its worst kind, a line a kind. */
+.notice.bulk-done { margin: 0 0 .8rem; }
+.notice.bulk-done ul { margin: .3rem 0 0; padding-left: 1.4rem; }
+.notice.bulk-done p { margin: 0; }
 /* A firing's labels, each a chip that picks the firings with it; one
    picked already is drawn solid, and isn't a link. */
 td.labels .chip, div.labels .chip { font-family: var(--mono); font-size: .8rem; padding: 0 .5rem; margin: .1rem 0; overflow-wrap: anywhere; }

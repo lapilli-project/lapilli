@@ -240,7 +240,7 @@ var proposalFacets = []pickFacet{
 		raw: []string{ledger.StateReady, ledger.StateApplying, ledger.StateOpened, ledger.StateMerged, ledger.StateRefused, ledger.StateFailed,
 			ledger.StateDropped, ledger.StateAmended, ledger.StateExpired},
 		// A state there is no such of, as an older link may name, is none.
-		none: true},
+		none: true, instant: true, defLabel: "open"},
 	{param: "kind", name: "Kind", values: []string{ledger.KindFor, ledger.KindThreshold, ledger.KindDisable, ledger.KindDelete, ledger.KindSays, ledger.KindAdd, ledger.KindUndo},
 		labels: []string{"a new \"for\"", "a new threshold", "turning it off", "deleting it", "a fix to what it says", "a new rule", "undoing a change"}},
 	{param: "path", name: "Way", values: []string{ledger.PathGit, ledger.PathGrafana, ledger.PathRuler, ledger.PathLoki, ledger.PathAlarm, ledger.PathNone},

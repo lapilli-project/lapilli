@@ -1,55 +1,43 @@
 {{define "rules"}}{{$title := t "Rules"}}{{template "top" (titled . $title)}}{{with .View}}
-<div class="head"><h1>{{$title}}</h1><p class="of">{{t "%d of %d rules" .Shown .Total}}</p></div>
-{{if .Week}}<p class="lede">{{t "The week of %s." .Week}}</p>
-{{end}}{{with .Teamless}}{{template "teamless" (on $ .)}}{{end}}
+<div class="head"><h1>{{$title}}</h1></div>
+<p class="lede">{{t "Find the rules that fire for nothing, and decide what to do with each."}}</p>
+<details class="howto"><summary>{{t "How it works"}}</summary><p class="quiet">{{t "Each firing is judged by the incidents written down around it: ○ caught something, ● caught nothing. Precision is the share of the judged firings that caught something. The rules that caught nothing most come first, unless a column is chosen; the 12-week bars share one scale."}}</p></details>
 {{if and .Empty (eq .Empty.Kind "first")}}{{template "empty" .Empty}}{{else}}
-<div class="rules-body">
-<aside class="facets-side" aria-label="{{t "Filters"}}">{{template "facets" (on $ "side")}}</aside>
 <div class="rules-main">
-<details class="facets-menu"{{if .Active}} open{{end}}><summary>{{t "Filters"}}{{if .Active}} <span class="quiet">({{len .Chips}})</span>{{end}}</summary>{{template "facets" (on $ "menu")}}</details>
+{{$of := ""}}{{if eq .Total 1}}{{$of = t "%d of 1 rule" .Shown}}{{else}}{{$of = t "%d of %d rules" .Shown .Total}}{{end}}{{template "filterrow" (frow $ .Chips $of .Clear false)}}
+{{template "instantfacets" .Facets}}
+<details class="more-filters"><summary>{{t "More filters"}}</summary>{{template "facets" $}}</details>
+{{with .Empty}}{{template "empty" .}}{{end}}
+{{with .Teamless}}{{template "teamless" (on $ .)}}{{end}}
+{{if .TooLong}}<p class="notice status-bad"><span class="sign" aria-hidden="true">✕</span> {{t "The search is too long: 500 characters at most."}}</p>{{end}}
+{{with .Over}}<p class="notice status-bad"><span class="sign" aria-hidden="true">✕</span> {{tbdi "Left out: more than 20 words: %s." (shown (join . " "))}}</p>{{end}}
+{{with .Bad}}<p class="notice status-bad"><span class="sign" aria-hidden="true">✕</span> {{tbdi "Left out, as it isn't understood: %s." (shown (join . ", "))}} {{t "The search takes words of a rule's name, and team:, severity:, is:, status:, has:, label:key=value and group:. is: takes noisy, unrecorded, ok, silent, spare, differs, unreplayed, recorded, proposed or facts; status: keep, tune, retire or none; has: proposal or facts."}}</p>{{end}}
+{{if .NoRecord}}<div class="notice status-unknown"><p><span class="sign" aria-hidden="true">?</span> {{if .Week}}{{t "No incident written down for the week of %s or the two weeks before: precision isn't known, and no rule is called noisy." .Week}}{{else}}{{t "No incident written down for these weeks or the two weeks before: precision isn't known, and no rule is called noisy."}}{{end}} <a href="{{$.Link "/incidents"}}">{{t "Write incidents down"}}</a></p>{{template "norecordwhy"}}</div>
+{{else if or .Unkept .PartUnjudged}}<div class="notice status-unknown"><p><span class="sign" aria-hidden="true">?</span> {{if .Unkept}}{{t "%d of the %d weeks shown had no incident written down for them or the two weeks before: their firings are counted, not judged." .Unkept .Weeks}}{{end}}{{if .PartUnjudged}}{{if .Unkept}} {{end}}{{t "%d of the %d firings of the weeks shown came with no incident written down on their day or in the two weeks before it: they are counted, not judged." .PartUnjudged .PartOf}}{{end}} <a href="{{$.Link "/incidents"}}">{{t "Write incidents down"}}</a></p>{{template "norecordwhy"}}</div>{{end}}
 <details class="badge-legend"><summary>{{t "What the badges mean"}}</summary>
 {{range .Legend}}<p class="axis">{{t .Name}}</p>
 <dl>{{range .Items}}<div><dt><span class="badge {{.Class}}"><span aria-hidden="true">{{.Sign}}</span> {{t .Label}}</span></dt><dd>{{t .Means}}</dd></div>{{end}}</dl>{{end}}
 </details>
-{{if .TooLong}}<p class="notice status-bad"><span class="sign" aria-hidden="true">✕</span> {{t "The search is too long: 500 characters at most."}}</p>{{end}}
-{{with .Over}}<p class="notice status-bad"><span class="sign" aria-hidden="true">✕</span> {{tbdi "Left out: more than 20 words: %s." (shown (join . " "))}}</p>{{end}}
-{{with .Bad}}<p class="notice status-bad"><span class="sign" aria-hidden="true">✕</span> {{tbdi "Left out, as it isn't understood: %s." (shown (join . ", "))}} {{t "The search takes words of a rule's name, and team:, severity:, is:, status:, has:, label:key=value and group:. is: takes noisy, unrecorded, ok, silent, spare, differs, unreplayed, recorded, proposed or facts; status: keep, tune, retire or none; has: proposal or facts."}}</p>{{end}}
-{{with .Chips}}<ul class="chips" aria-label="{{t "Filters in effect"}}">{{range .}}<li><a class="chip" href="{{.Href}}"><span class="vh">{{t "Remove filter:"}} </span>{{t .Group}}: {{if .Raw}}<bdi>{{shown .Value}}</bdi>{{else}}{{t .Value}}{{end}} <span aria-hidden="true">✕</span></a></li>{{end}}</ul>{{end}}
-{{with .Kinds}}<p class="tabs">{{t "Marked windows"}}:{{range .}} <a href="{{.During}}"{{if .In}} aria-current="page"{{end}}>{{tbdi "during %s" .Kind}}</a>{{if .Outside}} <a href="{{.Outside}}"{{if .Out}} aria-current="page"{{end}}>{{tbdi "outside %s" .Kind}}</a>{{end}}{{end}}</p>{{end}}
-<p class="tabs">{{t "In order of"}}:{{range .SortLinks}} <a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{if eq .By "refired"}}{{t "re-fired, the most first"}}{{else if eq .By "deploys"}}{{t "during deploys, the most first"}}{{else if eq .By "actionable"}}{{t "actionable, the least first"}}{{else}}{{t "caught nothing, the most first"}}{{end}}</a>{{end}}</p>
-{{with .Bulk.Result}}{{template "bulkresult" .}}{{end}}
-{{if .NoRecord}}<div class="notice status-unknown"><p><span class="sign" aria-hidden="true">?</span> {{if .Week}}{{t "No incident written down for the week of %s or the two weeks before: precision isn't known, and no rule is called noisy." .Week}}{{else}}{{t "No incident written down for these weeks or the two weeks before: precision isn't known, and no rule is called noisy."}}{{end}} <a href="{{$.Link "/incidents"}}">{{t "Write incidents down"}}</a></p>{{template "norecordwhy"}}</div>
-{{else if or .Unkept .PartUnjudged}}{{if .PartUnjudged}}<div class="notice status-unknown"><p><span class="sign" aria-hidden="true">?</span> {{t "%d of the %d firings of the weeks shown came with no incident written down on their day or in the two weeks before it: they are counted, not judged." .PartUnjudged .PartOf}} <a href="{{$.Link "/incidents"}}">{{t "Write incidents down"}}</a></p>{{template "norecordwhy"}}</div>{{end}}{{if .Unkept}}<div class="notice status-unknown"><p><span class="sign" aria-hidden="true">?</span> {{t "%d of the %d weeks shown had no incident written down for them or the two weeks before: their firings are counted, not judged." .Unkept .Weeks}} <a href="{{$.Link "/incidents"}}">{{t "Write incidents down"}}</a></p>{{template "norecordwhy"}}</div>{{end}}{{end}}
+{{with .Bulk.Result}}{{template "bulkresult" (on $ .)}}{{end}}
 {{if .Rows}}<form method="post" action="/rules/bulk" class="bulk">{{$b := .Bulk}}<input type="hidden" name="back" value="{{$b.Back}}">{{template "noenter"}}
 {{if $b.May}}<p class="quiet bulk-hint">{{t "Pick rules to act on several at once."}}</p>{{end}}
-{{if $b.May}}<fieldset class="bulk-bar"><legend>{{t "With the rules picked"}}</legend>
-{{if $b.May}}<button name="do" value="task">{{t "Make a task for each"}}</button>{{else}}{{template "off" (offOf $ "Make a task for each" "editor" "bulk-why")}}{{end}}
-{{$tw := "bulk-why"}}{{if $b.May}}{{$tw = "bulk-team-why"}}{{end}}<span class="bulk-set"><label>{{t "Team"}} <select name="team"{{if not $b.Team}} disabled aria-describedby="{{$tw}}"{{end}}><option value="0">{{t "by the teams' patterns"}}</option>{{range $b.Teams}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select></label>
-{{if $b.Team}}<button class="quiet-button" name="do" value="team">{{t "Set the team"}}</button>{{else if $b.May}}{{template "off" (quiet (offOf $ "Set the team" "editor" "bulk-team-why"))}}{{else}}{{template "off" (again (quiet (offOf $ "Set the team" "editor" "bulk-why")))}}{{end}}</span>
-<span class="bulk-set"><label>{{t "Disposition"}} <select name="status"{{if not $b.May}} disabled aria-describedby="bulk-why"{{end}}><option value="">{{t "Undecided"}}</option>{{range list "keep" "tune" "retire"}}<option value="{{.}}">{{t .}}</option>{{end}}</select></label>
-{{if $b.May}}<button class="quiet-button" name="do" value="status">{{t "Set the disposition"}}</button>{{else}}{{template "off" (again (quiet (offOf $ "Set the disposition" "editor" "bulk-why")))}}{{end}}</span>
-{{$pw := "bulk-why"}}{{if $b.ProposeWhy}}{{$pw = "bulk-propose-why"}}{{else if $b.May}}{{$pw = "bulk-team-why"}}{{end}}<span class="bulk-set"><label>{{t "Propose for each"}} <select name="propose"{{if not $b.Propose}} disabled aria-describedby="{{$pw}}"{{end}}><option value="for">{{t "a new \"for\""}}</option><option value="suggested">{{t "the \"for\" suggested for it"}}</option><option value="retire">{{t "retiring it"}}</option></select></label>
-<label>{{t "A new \"for\""}} <input name="for" maxlength="20" size="8" placeholder="15m"{{if not $b.Propose}} disabled aria-describedby="{{$pw}}"{{end}}></label>
-{{if $b.Propose}}<button class="quiet-button" name="do" value="propose">{{t "Propose"}}</button>{{else if $b.ProposeWhy}}{{template "off" (quiet (offWhy "Propose" "bulk-propose-why" $b.ProposeWhy))}}{{else if $b.May}}{{template "off" (again (quiet (offOf $ "Propose" "editor" "bulk-team-why")))}}{{else}}{{template "off" (again (quiet (offOf $ "Propose" "editor" "bulk-why")))}}{{end}}</span>
-<p class="quiet">{{t "At most %d rules at a time, %d for proposals, and only those you may change; each proposal is backtested and waits for a person to approve it." 100 20}}</p>
-</fieldset>{{else}}{{with offOf $ "Make a task for each" "editor" "bulk-why"}}<p class="quiet bulk-off">{{t "Acting on several rules at once"}} — {{if .WhyOf}}{{tbdi .Why .WhyOf}}{{else}}{{tbdi .Why}}{{end}}</p>{{end}}{{end}}
+{{if not $b.May}}{{with offOf $ "Make a task for each" "editor" "bulk-why"}}<p class="quiet bulk-off">{{t "Acting on several rules at once"}} — {{if .WhyOf}}{{tbdi .Why .WhyOf}}{{else}}{{tbdi .Why}}{{end}}</p>{{end}}{{end}}
 <div class="scroll"><table class="rules-table">
-<thead><tr>{{if $b.May}}<th scope="col" class="pick"><span class="vh">{{t "Pick"}}</span></th>{{end}}<th scope="col" class="rule">{{t "Rule"}}</th><th scope="col">{{t "Team"}}</th>{{if $.View.SevCol}}<th scope="col">{{t "Severity"}}</th>{{end}}<th scope="col" class="n">{{t "Fired"}}</th><th scope="col" class="n">{{t "Episodes"}}</th><th scope="col" class="n">{{t "○ Caught"}}</th><th scope="col" class="n">{{t "● Nothing"}}</th>{{if .Sum.Unjudged}}<th scope="col" class="n">{{t "? Not judged"}}</th>{{end}}<th scope="col" class="n">{{t "Precision"}}</th>{{if .Responding}}<th scope="col" class="n">{{t "Actionable"}}</th>{{end}}<th scope="col" class="n">{{t "Refired"}}</th>{{if .Deploys}}<th scope="col" class="n">{{t "During deploys"}}</th>{{end}}<th scope="col" class="n">{{t "Incidents"}}</th><th scope="col" class="wk12">{{t "12 weeks"}}</th></tr></thead>
-<tbody>{{range .Rows}}{{$more := or .Suggestion .Notifications .Thin .Paged .AsleepBlack .OffHoursBlack .Woken .WokenUnjudged .Refired .Excused (and $.View.Deploys .Deploys) (and .Incidents (not .SomeRules))}}
-<tr class="{{if .Noisy}}noisy{{end}}{{if $more}} has-more{{end}}">
+<thead><tr>{{if $b.May}}<th scope="col" class="pick"><span class="vh">{{t "Pick"}}</span></th>{{end}}{{template "sorth" (sortcol .Heads "name" "Rule" "rule")}}{{template "sorth" (sortcol .Heads "fired" "Fired" "n")}}{{template "sorth" (sortcol .Heads "precision" "Precision" "n")}}{{template "sorth" (sortcol .Heads "caught" "○ Caught" "n nw")}}{{template "sorth" (sortcol .Heads "nothing" "● Nothing" "n nw")}}{{if .Sum.Unjudged}}<th scope="col" class="n">{{t "? Not judged"}}</th>{{end}}<th scope="col" class="n">{{t "Episodes"}}</th>{{if .Responding}}{{template "sorth" (sortcol .Heads "actionable" "Actionable" "n")}}{{end}}{{template "sorth" (sortcol .Heads "refired" "Refired" "n")}}{{if .Deploys}}{{template "sorth" (sortcol .Heads "deploys" "During deploys" "n")}}{{end}}{{template "sorth" (sortcol .Heads "incidents" "Incidents" "n")}}<th scope="col" class="wk12">{{t "12 weeks"}}<small>{{t "one scale: %d a week at most" .SparkMost}}</small></th><th scope="col">{{t "Team"}}</th>{{if $.View.SevCol}}<th scope="col">{{t "Severity"}}</th>{{end}}</tr></thead>
+<tbody>{{range .Rows}}{{$notes := .Notes}}
+<tr class="{{if .Noisy}}noisy{{end}}">
   {{if $b.May}}<td class="pick"><input type="checkbox" name="rule" value="{{.Name}}" aria-label="{{.Name}}"></td>{{end}}
-  <td class="rule"><a href="{{$.Rule .Name}}"><bdi>{{.Name}}</bdi></a> {{template "badges" (on $ .)}}{{if .Chips}}{{template "rulechips" .}}{{end}}</td>
-  <td class="name">{{with .Team}}<bdi>{{.}}</bdi>{{else}}–{{end}}{{$tp := .TeamPat}}{{with .TeamBy}}<span class="team-by"{{if and $tp (eq . "pattern")}} title="{{t "The team's pattern for the names of its rules: %s" $tp}}"{{end}}>{{if eq . "note"}}{{t "from its note"}}{{else if eq . "pattern"}}{{t "from its name's pattern"}}{{else}}{{t "from its labels"}}{{end}}</span>{{end}}</td>
-  {{if $.View.SevCol}}<td class="name">{{with .Severity}}<bdi>{{.}}</bdi>{{else}}–{{end}}</td>{{end}}
-  <td class="n">{{.Firings}}</td><td class="n">{{if or .EpisodesCounted (not .Firings)}}{{.Episodes}}{{else}}–{{end}}</td><td class="n">{{.White}}</td><td class="n">{{.Nothing}}</td>{{if $.View.Sum.Unjudged}}<td class="n">{{.Unjudged}}</td>{{end}}<td class="n">{{.Precision}}</td>{{if $.View.Responding}}<td class="n">{{actionable .Responses}}</td>{{end}}<td class="n">{{.Refired}}</td>{{if $.View.Deploys}}<td class="n">{{.Deploys}}</td>{{end}}<td class="n">{{.Incidents}}</td>
+  <td class="rule"><a href="{{$.Rule .Name}}"><bdi>{{.Name}}</bdi></a> {{template "badges" (on $ .)}}{{if or $notes .Chips}}<details class="row-more"><summary>{{if eq $notes 1}}{{t "1 note"}}{{else if $notes}}{{t "%d notes" $notes}}{{else}}{{t "Labels"}}{{end}}</summary>{{if .Chips}}{{template "rulechips" .}}{{end}}{{if $notes}}{{template "rulenotes" .}}{{end}}</details>{{end}}</td>
+  <td class="n">{{.Firings}}</td><td class="n">{{.Precision}}</td><td class="n">{{.White}}</td><td class="n">{{.Nothing}}</td>{{if $.View.Sum.Unjudged}}<td class="n">{{.Unjudged}}</td>{{end}}<td class="n">{{if or .EpisodesCounted (not .Firings)}}{{.Episodes}}{{else}}–{{end}}</td>{{if $.View.Responding}}<td class="n">{{actionable .Responses}}</td>{{end}}<td class="n">{{.Refired}}</td>{{if $.View.Deploys}}<td class="n">{{.Deploys}}</td>{{end}}<td class="n">{{.Incidents}}</td>
   <td class="wk12">{{template "spark" .Spark}}</td>
-</tr>{{if $more}}
-<tr class="more">{{if $b.May}}<td class="pick"></td>{{end}}<td colspan="{{$.View.Cols}}">{{template "rulenotes" .}}</td></tr>{{end}}{{end}}</tbody>
-<tfoot><tr{{if or .Sum.Notified .Sum.Uncounted .Sum.AsleepBlack .Sum.OffHoursBlack .Sum.Excused}} class="has-more"{{end}}><th scope="row" colspan="{{if $b.May}}{{if .SevCol}}4{{else}}3{{end}}{{else}}{{if .SevCol}}3{{else}}2{{end}}{{end}}">{{if eq (len .Rows) 1}}{{t "The rule shown"}}{{else}}{{t "The %d rules shown, all told" (len .Rows)}}{{end}}</th>
-  <td class="n">{{.Sum.Firings}}</td><td class="n">{{if .Sum.EpisodesCounted}}{{.Sum.Episodes}}{{else}}–{{end}}</td><td class="n">{{.Sum.White}}</td><td class="n">{{.Sum.Nothing}}</td>{{if .Sum.Unjudged}}<td class="n">{{.Sum.Unjudged}}</td>{{end}}<td class="n">{{.Sum.Precision}}</td>{{if .Responding}}<td class="n">{{.Sum.Actionable}}</td>{{end}}<td class="n">{{.Sum.Refired}}</td>{{if .Deploys}}<td class="n">{{.Sum.Deploys}}</td>{{end}}<td></td><td class="wk12"></td></tr>{{if or .Sum.Notified .Sum.Uncounted .Sum.AsleepBlack .Sum.OffHoursBlack .Sum.Excused}}
-<tr class="more">{{if $b.May}}<td class="pick"></td>{{end}}<td colspan="{{.Cols}}">{{template "sumnotes" .Sum}}</td></tr>{{end}}</tfoot>
-</table></div></form>{{end}}
-{{with .Empty}}{{template "empty" .}}{{end}}
+  <td class="name">{{with .Team}}<bdi>{{.}}</bdi>{{else}}–{{end}}</td>
+  {{if $.View.SevCol}}<td class="name">{{with .Severity}}<bdi>{{.}}</bdi>{{else}}–{{end}}</td>{{end}}
+</tr>{{end}}</tbody>
+<tfoot><tr><th scope="row"{{if $b.May}} colspan="2"{{end}}>{{if eq (len .Rows) 1}}{{t "The rule shown"}}{{else}}{{t "The %d rules shown, all told" (len .Rows)}}{{end}}{{if or .Sum.Notified .Sum.Uncounted .Sum.AsleepBlack .Sum.OffHoursBlack .Sum.Excused}}<details class="row-more"><summary>{{t "Notes"}}</summary>{{template "sumnotes" .Sum}}</details>{{end}}</th>
+  <td class="n">{{.Sum.Firings}}</td><td class="n">{{.Sum.Precision}}</td><td class="n">{{.Sum.White}}</td><td class="n">{{.Sum.Nothing}}</td>{{if .Sum.Unjudged}}<td class="n">{{.Sum.Unjudged}}</td>{{end}}<td class="n">{{if .Sum.EpisodesCounted}}{{.Sum.Episodes}}{{else}}–{{end}}</td>{{if .Responding}}<td class="n">{{.Sum.Actionable}}</td>{{end}}<td class="n">{{.Sum.Refired}}</td>{{if .Deploys}}<td class="n">{{.Sum.Deploys}}</td>{{end}}<td></td><td class="wk12"></td><td></td>{{if .SevCol}}<td></td>{{end}}</tr></tfoot>
+</table></div>
+{{if $b.May}}{{template "rulesbulk" (on $ .)}}{{end}}
+</form>{{end}}
 {{with .FiredOn}}<section class="card" id="fired-on">
 <h2>{{tbdi "Fired on what %s owns" $.View.Team.Name}}</h2>
 <p class="quiet">{{t "Rules of other teams, or of no team, most of whose firings in the week of %s came from what this team owns, by their labels:" (day $.Loc (index . 0).Week)}}</p>
@@ -95,8 +83,30 @@ submission): disabled, so that Enter writes nothing; hidden, so that no one
 sees it, and no screen reader says it. */}}
 {{define "noenter"}}<button type="submit" disabled hidden></button>{{end}}
 
-{{/* What a bulk write did, said once on the page it went back to. */}}
-{{define "bulkresult"}}<p class="note bulk-done" role="status">{{if .None}}{{t "Nothing was picked: tick the ones to change first."}}{{else if eq .Kind "propose"}}{{t "%d proposed" .Done}}{{with .Already}}; {{t "%d had a proposal not finished with already" .}}{{end}}{{with .Same}}; {{t "%d had that \"for\" already" .}}{{end}}{{with .NoSuggest}}; {{t "%d had no \"for\" suggested for them" .}}{{end}}{{with .Unreplayed}}; {{t "%d not replayed: what a change would do to them can't be checked" .}}{{end}}{{with .Absent}}; {{t "%d not in effect here: nothing to change" .}}{{end}}{{with .Theirs}}; {{t "%d not your team's" .}}{{end}}{{with .Limit}}; {{t "%d refused: past the %d proposals an hour anyone may make" . 20}}{{end}}{{with .Refused}}; {{t "%d refused: propose each from its page to see why" .}}{{end}}{{with .Editors}}; {{t "%d refused: editors only" .}}{{end}}{{with .Tries}}; {{t "%d not read: you have asked for as many proposals in the last hour as anyone may, made or refused" .}}{{end}}{{with .Failed}}; {{t "%d failed: try again" .}}{{end}}{{with .Untried}}; {{t "stopped there: %d not tried" .}}{{end}}{{with .Late}}; {{t "the time for one request was up: %d not tried; pick them again" .}}{{end}}{{with .Href}} <a href="{{.}}">{{t "The proposals made, on the proposals list"}}</a>{{end}}{{else if eq .Kind "action"}}{{t "%d answered" .Done}}{{with .Already}}; {{t "%d had that answer already" .}}{{end}}{{else if eq .Kind "real"}}{{t "%d written down" .Done}}{{with .Already}}; {{t "%d had caught something already" .}}{{end}}{{with .Refused}}; {{t "%d couldn't be written down" .}}{{end}}{{with .Failed}}; {{t "%d failed: try again" .}}{{end}}{{with .Untried}}; {{t "stopped there: %d not tried" .}}{{end}}{{else}}{{t "%d done" .Done}}{{with .Already}}; {{t "%d had an open task to tune them already" .}}{{end}}{{with .Theirs}}; {{t "%d not your team's" .}}{{end}}{{with .Refused}}; {{t "%d refused" .}}{{end}}{{with .Editors}}; {{t "%d refused: editors only" .}}{{end}}{{with .Admins}}; {{tbdi "%d refused: admins only, while --config declares the boundaries of change" .}}{{end}}{{with .Failed}}; {{t "%d failed: try again" .}}{{end}}{{with .Untried}}; {{t "stopped there: %d not tried" .}}{{end}}{{end}}</p>{{end}}
+{{/* What a bulk write did, said once on the page it went back to: a
+notice of the worst kind present (bad if anything failed, warn if anything
+was refused or left, ok if all was done), the failures first, each line
+naming the rules it concerns. */}}
+{{define "bulkresult"}}{{$l := .P.Lang}}{{with .V}}<div class="notice bulk-done {{.Class}}" role="status"><p><span class="sign" aria-hidden="true">{{if eq .Class "status-bad"}}✕{{else if eq .Class "status-warn"}}⚠&#xFE0E;{{else}}✓{{end}}</span> {{if .None}}{{t "Nothing was picked: tick the ones to change first."}}{{else}}{{.Lead $l}}{{end}}{{with .Href}} <a href="{{.}}">{{t "The proposals made, on the proposals list"}}</a>{{end}}</p>
+{{with .Lines $l}}<ul>{{range .}}<li>{{.Text}}{{if .Names}}: {{range $i, $n := .Names}}{{if $i}}, {{end}}<bdi>{{$n}}</bdi>{{end}}{{if .More}} {{t "and %d more" .More}}{{end}}{{end}}</li>{{end}}</ul>{{end}}</div>{{end}}{{end}}
+
+{{/* A sortable column header: the link gives the list in that order, and
+reverses it when it is the one in force. */}}
+{{define "sorth"}}<th scope="col"{{if .Class}} class="{{.Class}}"{{end}}{{with .Head.Dir}} aria-sort="{{.}}"{{end}}><a class="sort" href="{{.Head.Href}}">{{t .Label}}</a></th>{{end}}
+
+{{/* The rules list's bar for the rules picked: it shows when one is, and
+every button is quiet, the one that writes most last. */}}
+{{define "rulesbulk"}}{{$b := .V.Bulk}}{{$p := .P}}<fieldset class="bulk-bar"><legend>{{t "Picked:"}} <output class="picked-n"></output></legend>
+<button class="quiet-button" name="do" value="task">{{t "Make a task for each"}}</button>
+<span class="bulk-set"><label>{{t "Disposition"}} <select name="status"><option value="">{{t "Undecided"}}</option>{{range list "keep" "tune" "retire"}}<option value="{{.}}">{{t .}}</option>{{end}}</select></label>
+<button class="quiet-button" name="do" value="status">{{t "Set the disposition"}}</button></span>
+{{$tw := "bulk-team-why"}}<span class="bulk-set"><label>{{t "Team"}} <select name="team"{{if not $b.Team}} disabled aria-describedby="{{$tw}}"{{end}}><option value="0">{{t "by the teams' patterns"}}</option>{{range $b.Teams}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select></label>
+{{if $b.Team}}<button class="quiet-button" name="do" value="team">{{t "Set the team"}}</button>{{else}}{{template "off" (quiet (offOf $p "Set the team" "editor" "bulk-team-why"))}}{{end}}</span>
+{{$pw := "bulk-team-why"}}{{if $b.ProposeWhy}}{{$pw = "bulk-propose-why"}}{{end}}<span class="bulk-set"><label>{{t "Propose for each"}} <select name="propose"{{if not $b.Propose}} disabled aria-describedby="{{$pw}}"{{end}}><option value="for">{{t "a new \"for\""}}</option><option value="suggested">{{t "the \"for\" suggested for it"}}</option><option value="retire">{{t "retiring it"}}</option></select></label>
+<label>{{t "A new \"for\""}} <input name="for" maxlength="20" size="8" placeholder="15m"{{if not $b.Propose}} disabled aria-describedby="{{$pw}}"{{end}}></label>
+{{if $b.Propose}}<button class="quiet-button" name="do" value="propose">{{t "Propose"}}</button>{{else if $b.ProposeWhy}}{{template "off" (quiet (offWhy "Propose" "bulk-propose-why" $b.ProposeWhy))}}{{else}}{{template "off" (again (quiet (offOf $p "Propose" "editor" "bulk-team-why")))}}{{end}}</span>
+<p class="quiet">{{t "At most %d rules at a time, %d for proposals, and only those you may change; each proposal is backtested and waits for a person to approve it." 100 20}}</p>
+</fieldset>{{end}}
 
 {{/* A row's labels, each a chip that picks the rules with it too; one in
 the search already is drawn solid, and isn't a link; past five, the rest
@@ -105,16 +115,16 @@ behind "+N". */}}
 {{define "rulechip"}}{{if .Href}}<a class="chip label" href="{{.Href}}"><span class="vh">{{t "Only those with the label"}} </span><bdi>{{template "chiptext" .Parts}}</bdi></a> {{else}}<span class="chip label{{if .On}} on{{end}}"><bdi>{{template "chiptext" .Parts}}</bdi></span> {{end}}{{end}}
 {{define "chiptext"}}{{shown .Name}}{{if .Eq}}=<wbr>{{shown .Value}}{{end}}{{end}}
 
-{{/* The facets, the search box and the context, as one form: drawn twice,
-as the panel beside the rules on a wide screen and in a details above them
-on a narrow one, and shown one at a time. */}}
-{{define "facets"}}{{$v := .P.View}}<form method="get" action="/rules" class="facets">{{range $v.Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}
+{{/* The rest of the filters, in one form with one Apply: the search box,
+the facets that aren't links, and the marked windows. What the links above
+it pick is carried by it. */}}
+{{define "facets"}}{{$v := .View}}<form method="get" action="/rules" class="facets">{{range $v.Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}
 <label>{{t "Search the rules"}} <input type="search" name="q" value="{{$v.Q}}" maxlength="500" placeholder="is:noisy severity:critical"></label>
-<p class="row"><button>{{t "Apply"}}</button></p>
 <p class="quiet keys"><code>team:</code> <code>severity:</code> <code>is:</code> <code>status:</code> <code>has:</code> <code>label:k=v</code> <code>group:</code></p>
-{{range $v.Facets}}{{$f := .}}<fieldset><legend>{{t .Name}}</legend>{{range .Options}}
-  <label class="opt{{if not .Count}} zero{{end}}"><input type="checkbox" name="{{$f.Param}}" value="{{.Value}}"{{if .Checked}} checked{{end}}> <span>{{if .Raw}}<bdi>{{shown .Label}}</bdi>{{else}}{{t .Label}}{{end}}</span> <span class="n">{{.Count}}</span></label>{{end}}</fieldset>{{end}}
-<p class="row"><button>{{t "Apply"}}</button> <a href="{{$v.Clear}}">{{t "Clear filters"}}</a></p>
+{{range $v.Facets}}{{if not .Instant}}{{$f := .}}<fieldset><legend>{{t .Name}}</legend>{{range .Options}}
+  <label class="opt{{if not .Count}} zero{{end}}"><input type="checkbox" name="{{$f.Param}}" value="{{.Value}}"{{if .Checked}} checked{{end}}> <span>{{if .Raw}}<bdi>{{shown .Label}}</bdi>{{else}}{{t .Label}}{{end}}</span> <span class="n">{{.Count}}</span></label>{{end}}</fieldset>{{end}}{{end}}
+{{with $v.Kinds}}<fieldset><legend>{{t "Marked windows"}}</legend><label>{{t "Rules fired"}} <select name="window"><option value="">{{t "any time"}}</option>{{range .}}<option value="during:{{.Kind}}"{{if .In}} selected{{end}}>{{t "during %s" .Kind}}</option>{{if .Outside}}<option value="outside:{{.Kind}}"{{if .Out}} selected{{end}}>{{t "outside %s" .Kind}}</option>{{end}}{{end}}</select></label></fieldset>{{end}}
+<p class="row"><button class="quiet-button">{{t "Apply"}}</button></p>
 </form>{{end}}
 
 {{/* A rule's badges: how it did, what its backtest can't be trusted for,
