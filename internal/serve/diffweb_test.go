@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -95,13 +96,13 @@ func TestVersionsDiffOptions(t *testing.T) {
 	s.now = func() time.Time { return now }
 	h := s.Handler()
 	_, body, _ := get(t, h, "/rules/Errors?tab=versions")
-	if !strings.Contains(body, `<span class="del">-expr: errors &gt; 5</span>`+"\n"+`<span class="ins">&#43;expr: errors &gt; 6</span>`) ||
+	if !regexp.MustCompile(`<span class="del" data-ln="[ 0-9]*">-expr: errors &gt; 5</span>\n<span class="ins" data-ln="[ 0-9]*">&#43;expr: errors &gt; 6</span>`).MatchString(body) ||
 		!strings.Contains(body, `<a href="/rules/Errors?diff=split&amp;tab=versions#versions">Side by side</a>`) {
 		t.Error("the versions tab isn't unified, with a link to side by side")
 	}
 	_, body, _ = get(t, h, "/rules/Errors?tab=versions&diff=split")
 	if !strings.Contains(body, `<thead><tr><th scope="col">The version before</th><th scope="col">This version</th></tr></thead>`) ||
-		!strings.Contains(body, `<tr><td class="del">-expr: errors &gt; 5</td><td class="ins">&#43;expr: errors &gt; 6</td></tr>`) {
+		!regexp.MustCompile(`<tr><td class="del" data-ln="\d+">-expr: errors &gt; 5</td><td class="ins" data-ln="\d+">&#43;expr: errors &gt; 6</td></tr>`).MatchString(body) {
 		t.Error("side by side isn't a table of the two versions")
 	}
 	for q, want := range map[string]string{

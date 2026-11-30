@@ -586,7 +586,7 @@ func TestVersionsBounded(t *testing.T) {
 	if n := strings.Count(body, "<pre>errors &gt; "); n != 25 {
 		t.Errorf("%d versions in the table, want 25", n)
 	}
-	if !strings.Contains(body, "<span class=\"del\">-expr: errors &gt; 28</span>\n<span class=\"ins\">&#43;expr: errors &gt; 29</span>\n<span class=\"same\"> for: 2m</span>") {
+	if !regexp.MustCompile(`<span class="del" data-ln="[ 0-9]*">-expr: errors &gt; 28</span>\n<span class="ins" data-ln="[ 0-9]*">&#43;expr: errors &gt; 29</span>\n<span class="same" data-ln="[ 0-9]*"> for: 2m</span>`).MatchString(body) {
 		t.Error("the latest version isn't beside the one before")
 	}
 	if strings.Contains(body, "&#43;expr: errors &gt; 9<") {

@@ -253,7 +253,7 @@ func TestBulkPropose(t *testing.T) {
 			}
 			_, list := getAs(t, bulk.Handler(), html.UnescapeString(link[1]), bo)
 			var listed []string
-			for _, m := range regexp.MustCompile(`<td><a href="/proposals/(\d+)[^"]*">#`).FindAllStringSubmatch(list, -1) {
+			for _, m := range regexp.MustCompile(`<td class="pid"><a href="/proposals/(\d+)[^"]*">#`).FindAllStringSubmatch(list, -1) {
 				listed = append(listed, m[1])
 			}
 			var want []string

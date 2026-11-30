@@ -779,12 +779,12 @@ func TestRulerPagesInEachLanguage(t *testing.T) {
 	}
 	missing.Unlock()
 	// Closed by an admin only once read back again, and still not.
-	code, body, _ := ui(t, h, http.MethodPost, "/proposals/"+itoa(applying)+"/drop", ana, "same-origin", url.Values{"reason": {"the ruler was rebuilt"}})
+	code, body, _ := ui(t, h, http.MethodPost, "/proposals/"+itoa(applying)+"/drop", ana, "same-origin", url.Values{"ack": {"1"}, "reason": {"the ruler was rebuilt"}})
 	if code == http.StatusSeeOther || !strings.Contains(zzMsg(body), "reach the ruler") {
 		t.Errorf("closed without saying it didn't reach the ruler: %d %s", code, zzMsg(body))
 	}
 	m.failGets.Store(false)
-	ui(t, h, http.MethodPost, "/proposals/"+itoa(applying)+"/drop", ana, "same-origin", url.Values{"reason": {"the ruler was rebuilt"}, "unwritten": {"1"}})
+	ui(t, h, http.MethodPost, "/proposals/"+itoa(applying)+"/drop", ana, "same-origin", url.Values{"ack": {"1"}, "reason": {"the ruler was rebuilt"}, "unwritten": {"1"}})
 	if p := state(t, s, applying); p.State != ledger.StateApplied {
 		t.Errorf("read back when closed: %+v", p)
 	}

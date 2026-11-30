@@ -34,7 +34,7 @@ func TestProposalsPickedByID(t *testing.T) {
 	h := s.Handler()
 	listed := func(body string) []string {
 		var out []string
-		for _, m := range regexp.MustCompile(`<td><a href="/proposals/(\d+)[^"]*">#`).FindAllStringSubmatch(body, -1) {
+		for _, m := range regexp.MustCompile(`<td class="pid"><a href="/proposals/(\d+)[^"]*">#`).FindAllStringSubmatch(body, -1) {
 			out = append(out, m[1])
 		}
 		slices.Sort(out)
