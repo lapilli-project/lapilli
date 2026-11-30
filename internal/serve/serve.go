@@ -929,7 +929,10 @@ func openLedger(ctx context.Context, cfg Config, log *slog.Logger) (*ledger.Ledg
 			}
 		}
 	}
-	l, err := ledger.Open(ctx, path, cfg.Loc, ledger.KeepCopies(cfg.LedgerCopies))
+	l, err := ledger.Open(ctx, path, cfg.Loc, ledger.KeepCopies(cfg.LedgerCopies),
+		ledger.OnCopy(func(dir string, bytes int64, from, to int) {
+			log.Info(fmt.Sprintf("keeping a copy of the ledger (%.1f MB) in %s before upgrading it from %03d to %03d", float64(bytes)/1e6, dir, from, to))
+		}))
 	if err != nil {
 		return nil, fmt.Errorf("--ledger: %w", err)
 	}

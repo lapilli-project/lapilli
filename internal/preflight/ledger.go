@@ -82,26 +82,32 @@ func (p *run) sqlite(ctx context.Context) {
 	}
 	state, what, fix := schemaSays(pr)
 	if pr.There && pr.Version < pr.Knows && p.c.Serve.LedgerCopies > 0 {
-		state, what, fix = copySays(pr, dir, free, freeKnown)
+		state, what, fix = copySays(pr, dir, p.c.Serve.LedgerCopies, free, freeKnown)
 	}
 	p.add(Item{ID: "ledger.sqlite", State: state, What: what, Why: strings.Join(notes, "; "), Fix: fix})
 }
 
 // copySays is what an upgrade means for serve when it keeps copies
 // (--ledger-copies above 0): the copy it makes first, how big the ledger is
-// to copy and, where the system says it, how much room the volume has. A
-// volume known to have less room than the ledger takes, ledger.db and its
-// log, is a problem: serve stops the upgrade for want of a copy.
-func copySays(pr ledger.Probed, dir string, free uint64, freeKnown bool) (State, string, string) {
+// to copy and, where the system says it, how much room the volume has. serve
+// removes the copies of lower schemas beyond copies-1 of them first, so
+// their bytes are room too. A volume known to have less room than the ledger
+// takes and a quarter more, for the log the upgrade writes, is a problem:
+// serve stops the upgrade for want of a copy, or the upgrade itself fails.
+func copySays(pr ledger.Probed, dir string, copies int, free uint64, freeKnown bool) (State, string, string) {
 	size := ledgerBytes(dir)
 	what := fmt.Sprintf("schema %03d: serve upgrades the ledger from %03d to %03d as it starts, and keeps a copy first in %s beside it (the ledger is %s",
 		pr.Version, pr.Version, pr.Knows, ledger.KeptName(pr.Version), bytesOf(size))
 	if freeKnown {
 		what += fmt.Sprintf(", %s free", bytesOf(free))
+		if prune := uint64(ledger.Prunable(dir, pr.Version, copies)); prune > 0 {
+			what += fmt.Sprintf(", and %s in older copies it removes first", bytesOf(prune))
+			free += prune
+		}
 	}
 	what += ")"
-	if freeKnown && free < size {
-		return Problem, what, "serve stops the upgrade when it can't make the copy: free space on the volume or grow it, or start serve with --ledger-copies 0 to upgrade without a copy"
+	if freeKnown && free < size+size/4 {
+		return Problem, what, "serve stops the upgrade when it can't make the copy: free space on the volume or grow it (it needs the ledger and a quarter more, free), or start serve with --ledger-copies 0 to upgrade without a copy"
 	}
 	return OK, what, ""
 }
