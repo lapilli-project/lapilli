@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -104,13 +105,14 @@ func TestEpisodesShown(t *testing.T) {
 		}
 	}
 	_, page, _ := get(t, h, "/rules?weeks=4")
-	if !strings.Contains(page, `<th scope="col" class="n">Episodes</th>`) {
+	if !regexp.MustCompile(`<th scope="col" class="n"><a class="sort" href="[^"]*sort=episodes[^"]*">Episodes</a></th>`).MatchString(page) {
 		t.Error("the rules list has no Episodes column")
 	}
 
 	// A rule's page: Flap's one episode, which held its eight firings.
 	_, page, _ = get(t, h, "/rules/Flap?tab=firings")
-	if !strings.Contains(page, "Episodes: 1, each one problem") || !strings.Contains(page, "of an episode of 8 firings from") {
+	_, sumPage, _ := get(t, h, "/rules/Flap")
+	if !strings.Contains(sumPage, "<dt><details class=\"def\"><summary>Episodes") || !strings.Contains(sumPage, "<dt>Precision by episodes</dt>") || !strings.Contains(page, "of an episode of 8 firings from") {
 		t.Errorf("Flap's page doesn't say its episode")
 	}
 

@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -288,6 +289,9 @@ type spark struct {
 	X, WhiteY, WhiteH, BlackY, BlackH float64
 	UnjudgedY, UnjudgedH              float64
 	Title                             string
+	// white, black and unjudged are the week's stones, black those judged,
+	// for drawing it again on another scale (rescale).
+	white, black, unjudged int
 }
 
 // sparkOf is rule id's stones by week, over t's weeks, as its spark draws
@@ -311,9 +315,34 @@ func (s *Server) sparkOf(l string, t *tallies, id int64) []spark {
 			title += ", " + tr(l, "%d not judged", un)
 		}
 		out = append(out, spark{X: float64(i) * 6, WhiteY: h - wh, WhiteH: wh, BlackY: h - wh - bh, BlackH: bh,
-			UnjudgedY: h - wh - bh - uh, UnjudgedH: uh, Title: title})
+			UnjudgedY: h - wh - bh - uh, UnjudgedH: uh, Title: title, white: x.White, black: x.Black() - un, unjudged: un})
 	}
 	return out
+}
+
+// sparkMost is the most stones any week of any of the sparks has.
+func sparkMost(rows ...[]spark) int {
+	most := 0
+	for _, sp := range rows {
+		for _, w := range sp {
+			most = max(most, w.white+w.black+w.unjudged)
+		}
+	}
+	return most
+}
+
+// rescale draws the sparks again with most stones as their height, a
+// scale the rules beside it share: a rule that fired twice in its busiest
+// week doesn't look as busy as one that fired ninety.
+func rescale(sp []spark, most int) {
+	const h = 18.0
+	most = max(most, 1)
+	for i, w := range sp {
+		wh, bh, uh := h*float64(w.white)/float64(most), h*float64(w.black)/float64(most), h*float64(w.unjudged)/float64(most)
+		sp[i].WhiteY, sp[i].WhiteH = h-wh, wh
+		sp[i].BlackY, sp[i].BlackH = h-wh-bh, bh
+		sp[i].UnjudgedY, sp[i].UnjudgedH = h-wh-bh-uh, uh
+	}
 }
 
 type ruleLine struct {
@@ -1013,29 +1042,87 @@ func actionableOf(c *verdict.RuleResponses) *float64 {
 	return c.Actionable
 }
 
-// sortRules puts the rules in order of what by: refired, the most re-fired
-// first; deploys, the most firings during deploys first; actionable, the
-// least actionable first; or else the
-// noisiest first, as ruleLines has them.
+// columnSorts are the orders a column's header gives, as sort=, those of
+// columns every list has (the others, refired, deploys and actionable, are
+// among a list's Sorts when it has the column): each
+// starts where its numbers matter most (the most first, but the least
+// precise and the least actionable first, the names from A); a leading "-"
+// is the order reversed. The rules that have no number for it come last in
+// either direction.
+var columnSorts = []string{"name", "fired", "precision", "caught", "nothing", "incidents", "episodes"}
+
+// sortOf is a sort= value as a known order, and whether it is reversed:
+// ok is false for any other.
+func sortOf(by string, named []string) (key string, rev, ok bool) {
+	key = strings.TrimPrefix(by, "-")
+	rev = key != by
+	if key == "" {
+		return "", rev, false
+	}
+	return key, rev, slices.Contains(named, key) || slices.Contains(columnSorts, key)
+}
+
+// sortRules puts the rules in order of what by says (columnSorts), or, for
+// "", the noisiest first, as ruleLines has them.
 func sortRules(lines []ruleLine, by string) {
-	if by == "actionable" {
-		// The least actionable first; those whose share isn't known last.
+	key, rev := strings.TrimPrefix(by, "-"), strings.HasPrefix(by, "-")
+	if key == "name" {
 		sort.SliceStable(lines, func(a, b int) bool {
-			x, y := actionableOf(lines[a].Responses), actionableOf(lines[b].Responses)
-			return x != nil && (y == nil || *x < *y)
+			c := strings.Compare(strings.ToLower(lines[a].Name), strings.ToLower(lines[b].Name))
+			return c < 0 != rev && c != 0
 		})
 		return
 	}
-	var key func(ruleLine) int
-	switch by {
+	// n is a rule's number for the order and whether it has one; least says
+	// the least comes first.
+	var n func(ruleLine) (float64, bool)
+	least := false
+	switch key {
+	case "fired":
+		n = func(l ruleLine) (float64, bool) { return float64(l.Firings), true }
+	case "precision":
+		least = true
+		n = func(l ruleLine) (float64, bool) {
+			if l.Firings-l.Unjudged <= 0 {
+				return 0, false
+			}
+			return float64(l.White) / float64(l.Firings-l.Unjudged), true
+		}
+	case "caught":
+		n = func(l ruleLine) (float64, bool) { return float64(l.White), true }
+	case "nothing":
+		n = func(l ruleLine) (float64, bool) { return float64(l.Black - l.Unjudged), true }
+	case "episodes":
+		// A rule's episodes are counted, or it fired none to count.
+		n = func(l ruleLine) (float64, bool) { return float64(l.Episodes), l.EpisodesCounted || l.Firings == 0 }
 	case "refired":
-		key = func(l ruleLine) int { return l.Refired }
+		n = func(l ruleLine) (float64, bool) { return float64(l.Refired), true }
 	case "deploys":
-		key = func(l ruleLine) int { return l.Deploys }
+		n = func(l ruleLine) (float64, bool) { return float64(l.Deploys), true }
+	case "incidents":
+		n = func(l ruleLine) (float64, bool) { return float64(l.Incidents), true }
+	case "actionable":
+		least = true
+		n = func(l ruleLine) (float64, bool) {
+			if x := actionableOf(l.Responses); x != nil {
+				return *x, true
+			}
+			return 0, false
+		}
 	default:
 		return
 	}
-	sort.SliceStable(lines, func(a, b int) bool { return key(lines[a]) > key(lines[b]) })
+	sort.SliceStable(lines, func(a, b int) bool {
+		x, xok := n(lines[a])
+		y, yok := n(lines[b])
+		switch {
+		case xok != yok:
+			return xok
+		case !xok || x == y:
+			return false
+		}
+		return (x < y) == (least != rev)
+	})
 }
 
 // rulesData is the rules page's view, as the API gives it, and what the
@@ -1183,8 +1270,10 @@ func (s *Server) rulesOver(r *http.Request, week int64) (rulesData, error) {
 	if v.Responding = t.shown(); v.Responding {
 		v.Sorts = append(v.Sorts, "actionable")
 	}
-	if by := r.URL.Query().Get("sort"); slices.Contains(v.Sorts, by) {
-		v.Sort = by
+	if by := r.URL.Query().Get("sort"); by != "" {
+		if _, _, ok := sortOf(by, v.Sorts); ok {
+			v.Sort = by
+		}
 	}
 	sortRules(v.Lines, v.Sort)
 	return rulesData{v, t, o, proposed, cw, d, team, lang(r), meta}, nil
@@ -1498,7 +1587,7 @@ func (s *Server) rule(r *http.Request, html bool) (ruleView, error) {
 		slices.Reverse(v.Changes)
 		if last != nil {
 			for _, u := range last.Unseen() {
-				v.Unseen = append(v.Unseen, tr(lang(r), "Replayed in part: %s.", tr(lang(r), verdict.UnseenText(u))))
+				v.Unseen = append(v.Unseen, tr(lang(r), "Backtested in part: %s.", tr(lang(r), verdict.UnseenText(u))))
 			}
 			v.For = verdict.Duration(last.For)
 		}
@@ -1692,6 +1781,10 @@ func (s *Server) ruleHeader(v *ruleView, sev string) {
 	v.Proposed = slices.ContainsFunc(v.Proposals, func(p proposalLine) bool { return slices.Contains(ledger.Unfinished(), p.State) })
 	// What it says is to check with the rest, not as a badge of its own.
 	v.Row = rowOf(v.ruleLine, 0)
+	// A broken expectation is in its badges as in the list's.
+	if v.Expect != nil && v.Expect.Broken > 0 {
+		v.Row.Expect = []string{"broken", "held"}
+	}
 	v.Conds = condsOf(v.condsIn())
 	v.Tabs = tabsOf(v)
 	// Its runbook: the one a person gave its note in Lapilli, or else the
@@ -1758,7 +1851,9 @@ type incidentLine struct {
 	// in order, each with whether it was noisy that week.
 	First   string
 	Earlier string
-	Catches []catchLine
+	// FirstRule and FirstDelay are First apart, for a page's link to the rule.
+	FirstRule, FirstDelay string `json:"-"`
+	Catches               []catchLine
 	// Linked says, on a rule's page, that the rule caught it by an alert
 	// its tool linked to it.
 	Linked bool `json:"-"`
@@ -2052,6 +2147,7 @@ func (s *Server) incidentLine(lang string, in ledger.Incident, t *tallies) incid
 	if first >= 0 {
 		c := in.CaughtBy[first]
 		l.First, l.lead = c.Rule+" "+verdict.Delay(c.Delay), -c.Delay
+		l.FirstRule, l.FirstDelay = c.Rule, verdict.Delay(c.Delay)
 		if first > 0 {
 			e := in.CaughtBy[0]
 			l.Earlier = e.Rule + " " + verdict.Delay(e.Delay)
@@ -2107,6 +2203,13 @@ type incidentsView struct {
 	// Add says the form to write one down is open: the page was asked with
 	// add=1.
 	Add bool
+	// Facets are the links the list is picked by, Chips the filters in
+	// effect, Clear the list with none, and Of how many incidents the
+	// team, week, origin and signal pick, before what they were caught by.
+	Facets []facet `json:"-"`
+	Chips  []chip  `json:"-"`
+	Clear  string  `json:"-"`
+	Of     int     `json:"-"`
 }
 
 // leadText says how long before an incident's start its first alert came,
@@ -2223,6 +2326,7 @@ func (s *Server) incidentsPage(r *http.Request) (any, error) {
 				}
 			}
 		}
+		v.Of++
 		if v.State != "" && (!in.Counts || line.Status != v.State) {
 			continue // the median lead and the counts are of every one
 		}
@@ -2233,6 +2337,7 @@ func (s *Server) incidentsPage(r *http.Request) (any, error) {
 	}
 	windowsWith(v.Lines, windows)
 	slices.Reverse(v.Lines)
+	s.incidentFilters(s.pageContext(r), &v)
 	return v, s.incidentKinds(ctx, v.Lines)
 }
 
@@ -2248,6 +2353,8 @@ type incidentView struct {
 	// Signal is, of a named signal's window, or an incident a confirmation
 	// of one wrote, its signal as it judges (docs/design/signals.md).
 	Signal *signalOfView
+	// Danger is where one written in the UI is deleted.
+	Danger dangerView
 }
 
 // signalOfView is a named signal as a window's page says it: its "for",
@@ -2319,7 +2426,7 @@ func nearText(l string, nm verdict.NearMiss) nearLine {
 			verdict.Delay(nm.From), verdict.Duration(nm.For), verdict.Delay(nm.Fired), verdict.Duration(nm.NewFor), verdict.Delay(nm.Delay))
 	}
 	if nm.After != nil {
-		x.Cost = tr(l, "That week it would have fired %d times instead of %d, %d of them catching nothing.", nm.After.Firings, nm.Before.Firings, nm.After.Black)
+		x.Cost = trCount(l, nm.After.Firings, 0, "That week it would have fired once instead of %d, %d of them catching nothing.", "That week it would have fired %d times instead of %d, %d of them catching nothing.", nm.After.Firings, nm.Before.Firings, nm.After.Black)
 	}
 	return x
 }
@@ -2377,6 +2484,9 @@ func (s *Server) incidentPage(r *http.Request) (any, error) {
 			return nil, err
 		}
 	}
+	v.Danger = dangerView{Title: "Delete this incident", Action: s.pageContext(r).Link("/incidents/" + url.PathEscape(in.ID) + "/delete"), Button: "Delete this incident",
+		Ack: "I want to delete this incident", Back: s.backFor(r, "delete"),
+		Facts: []string{tr(lang(r), "The incident is deleted, and the firings it caught are judged again without it.")}}
 	v.Comments, err = s.commentsView(r, "incident", in.ID)
 	return v, err
 }
@@ -2640,6 +2750,7 @@ func dateDay(date string) (int64, error) {
 
 type settingView struct {
 	Key, Flag   string
+	Label, Hint string // what the setting is called, and one line on it
 	CommandLine string
 	Changed     bool
 	Value       string // in effect
@@ -2649,6 +2760,8 @@ type settingView struct {
 
 type settingsView struct {
 	Settings []settingView
+	// Back is what the form of the settings came back with.
+	Back formBack `json:"-"`
 	// LinkedOnly is --linked-only as in effect: the flag's, until an admin
 	// changes it on the Settings page or through POST /settings
 	// (docs/design/links.md).
@@ -2713,7 +2826,8 @@ func (s *Server) settingsView(ctx context.Context) (settingsView, error) {
 		return settingsView{}, err
 	}
 	for _, st := range settable {
-		x := settingView{Key: st.key, Flag: st.flag, CommandLine: show(s.cfg.Options, st.key), Value: show(o, st.key)}
+		x := settingView{Key: st.key, Flag: st.flag, CommandLine: show(s.cfg.Options, st.key), Value: show(o, st.key),
+			Label: settingTexts[st.key][0], Hint: settingTexts[st.key][1]}
 		if c, ok := set[st.key]; ok {
 			x.Changed, x.By, x.Updated = true, c.By, c.Updated
 		}
@@ -2752,6 +2866,13 @@ func (s *Server) settingsPage(r *http.Request) (any, error) {
 		return nil, err
 	}
 	v.Config = s.configFor(r)
+	v.Back = s.backFor(r, "settings")
+	if v.Criteria != nil {
+		v.Criteria.Back = s.backFor(r, "impact")
+		if v.Criteria.Depends != nil {
+			v.Criteria.Depends.Back = s.backFor(r, "depends")
+		}
+	}
 	if err := s.boundsShown(r.Context(), &v); err != nil {
 		return nil, err
 	}
@@ -3106,6 +3227,7 @@ var funcs = template.FuncMap{
 	// joinKeys are the incidents a verdict was said to be unrelated to.
 	"joinKeys":     func(v ledger.Verdict) string { return strings.Join(v.Keys(), ", ") },
 	"movedText":    func(moved string) template.HTML { return movedText("en", moved) },
+	"reason":       func(reason string) string { return reason },
 	"notJudgedKey": notJudgedKey,
 	"flagsAsCode":  flagsAsCode,
 	// signalsOn says the signals a rule is judged against, each with the
@@ -3176,20 +3298,33 @@ var funcs = template.FuncMap{
 		return strings.Join(out, ", ")
 	},
 	// windowForm is how a window repeats, for its form.
-	"windowForm": func(every, on string) struct{ Every, On string } { return struct{ Every, On string }{every, on} },
+	"windowForm": func(back formBack, every, on string) struct {
+		Back      formBack
+		Every, On string
+	} {
+		return struct {
+			Back      formBack
+			Every, On string
+		}{back, every, on}
+	},
 	"everyText": func(every string) string {
 		return map[string]string{"day": "every day", "week": "every week", "month": "every month", "cron": "by a cron expression"}[every]
 	},
 	"list": func(xs ...string) []string { return xs },
 	// pickOf is the teams a form offers, and the one picked.
-	"pickOf": func(p teamPick, team int64) struct {
+	"pickOf": func(p teamPick, team int64, back formBack) struct {
 		Pick teamPick
 		Team int64
+		Back formBack
 	} {
+		if back.On {
+			team, _ = strconv.ParseInt(back.Vals.Get("team"), 10, 64)
+		}
 		return struct {
 			Pick teamPick
 			Team int64
-		}{p, team}
+			Back formBack
+		}{p, team, back}
 	},
 	// windowTeam is a window's team, as the windows show it.
 	"windowTeam": func(team int64, names map[int64]string) struct {
@@ -3232,6 +3367,17 @@ var funcs = template.FuncMap{
 		return out
 	},
 	"has": func(xs []string, x string) bool { return slices.Contains(xs, x) },
+	// sectionHint is a line on what a report section holds.
+	"savedWhat":   shownWhat,
+	"sectionHint": func(k string) string { return reportSectionHints[k] },
+	// sectionName is a report section as a person reads it, a text to
+	// translate.
+	"sectionName": func(k string) string {
+		if n, ok := reportSectionNames[k]; ok {
+			return n
+		}
+		return k
+	},
 	// edits reports whether the reader may change what is a team's: an
 	// editor anything, a team's editor what is their team's.
 	"edits": func(st statusView, team int64) bool {
@@ -3286,6 +3432,7 @@ var funcs = template.FuncMap{
 		return a
 	},
 	"ctl":         func(p page, a action) lookCtl { return lookCtl{p, a} },
+	"wbr":         wbr,
 	"ruleActions": ruleActions,
 	"emptyOf": func(kind, title, text string) emptyView {
 		return emptyView{Kind: kind, Title: title, Text: text}
@@ -3326,3 +3473,15 @@ var funcs = template.FuncMap{
 // notJudgedEntry is the place, from 1, of the rule entry that says rule is
 // judged by nothing.
 func notJudgedEntry(o verdict.Options, rule string) int { return o.Signals.EntryNumberAny(rule) }
+
+// settingTexts are what each setting the UI changes is called, and a line
+// on what it does, as the Settings page says them (texts to translate).
+var settingTexts = map[string][2]string{
+	"lead":            {"Lead time before an incident", "How long before an incident starts a firing still catches it, such as 15m."},
+	"match":           {"Labels a firing and an incident must agree on", "Comma-separated label names, such as service; none for no labels."},
+	"refire":          {"Refire window", "How soon after resolving a firing counts as refired, such as 1h."},
+	"linked-only":     {"Alerts an incident lists", "Whether an incident that lists the alerts its tool linked to it is caught by those alone. Changing it judges every firing again, once."},
+	"noisy-firings":   {"Firings before a rule can be noisy", "A rule is noisy when it fired this many times or more and under the share below caught anything."},
+	"noisy-precision": {"Share that must catch something", "A rule is noisy when under this share of its firings caught anything, such as 20%."},
+	"noisy-by":        {"What a rule is found noisy by", "Caught: the share of firings that caught an incident. Useful: the share that were useful, an incident caught or a change made to what the alert is about, not a page no one answered. Try it on the last week first: it can name other rules noisy."},
+}

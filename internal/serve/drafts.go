@@ -597,13 +597,13 @@ func (s *Server) replayHeld(ctx context.Context, c *checked, held *verdict.Expec
 		case scenarioWhy != "":
 			return scenarioWhy
 		case x != nil && x.Unsupported == replay.Unfinished:
-			return "the replay didn't finish in time"
+			return "the backtest didn't finish in time"
 		case x != nil && x.Unsupported != "":
 			return "it couldn't be replayed: " + x.Unsupported
 		case res.What == "budget asleep" && !sleeps:
 			return "no one's hours say when people sleep"
 		case strings.HasPrefix(res.What, "catches ") && !inPeriod[strings.TrimPrefix(res.What, "catches ")]:
-			return "the incident isn't written down in the period replayed"
+			return "the incident isn't written down in the period backtested"
 		}
 		return ""
 	}
@@ -971,7 +971,7 @@ func (s *Server) keepHistoryDraft(ctx context.Context, rule, by string) (int64, 
 		return 0, err
 	}
 	if len(d.Expectations) == 0 {
-		return 0, bad("nothing is counted of this rule yet: it has no whole week in the ledger, or isn't replayed")
+		return 0, bad("nothing is counted of this rule yet: it has no whole week in the ledger, or isn't backtested")
 	}
 	text, err := verdict.ExpectationsYAML(d.Expectations)
 	if err != nil {

@@ -16,7 +16,7 @@ func TestRefiredWeeksInOrder(t *testing.T) {
 	parallel(t)
 	for lang, want := range map[string]string{
 		"en": "re-fired: 11% of firings, 1 of 3 whole weeks",
-		"ko": "재발화: 발화의 11%, 온전한 3주 중 1주",
+		"ko": "반복 알림: 알림의 11%, 온전한 3주 중 1주",
 		"ja": "再発火: 発火の 11%、まるごとの 3 週のうち 1 週",
 		"es": "redisparos: 11% de los disparos, 1 de 3 semanas completas",
 	} {
@@ -68,8 +68,8 @@ func TestProposalsNoneOpen(t *testing.T) {
 		t.Fatalf("none open: %d of %d, %+v", v.Shown, v.Total, v.Empty)
 	}
 	_, body, _ := ui(t, s.Handler(), http.MethodGet, "/proposals", cy, "", nil)
-	if !strings.Contains(body, `class="facets pick"`) || strings.Count(body, ">Clear filters<") != 1 {
-		t.Error("with one closed: the filters, with their one Clear filters")
+	if !strings.Contains(body, `class="seg facet-seg"`) || !strings.Contains(body, `class="facets pick"`) || strings.Count(body, ">Clear all<") != 0 {
+		t.Error("with one closed: the state's links, the form, and no Clear all with nothing in effect")
 	}
 	for _, q := range []string{"state=refused", "state=nosuch"} {
 		if v := proposalsFor(t, s, q); v.Empty == nil || v.Empty.Title != "No proposal matches these filters." {

@@ -178,16 +178,17 @@ func TestProposalsFacets(t *testing.T) {
 		chips = append(chips, c.Group+": "+c.Value+" "+c.Href)
 	}
 	if want := []string{"Team: payments /proposals?by=agent&kind=for&kind=says&team=", "Kind: a new \"for\" /proposals?by=agent&kind=says&team=payments",
-		"Kind: a fix to what it says /proposals?by=agent&kind=for&team=payments", "Made by: an agent /proposals?kind=for&kind=says&team=payments"}; !slices.Equal(chips, want) {
+		"Kind: a fix to its alert text /proposals?by=agent&kind=for&team=payments", "Made by: an agent /proposals?kind=for&kind=says&team=payments"}; !slices.Equal(chips, want) {
 		t.Errorf("chips:\n%q\nwant\n%q", chips, want)
 	}
 	if v.Pick.Clear != "/proposals?state=all&team=payments" || !v.Pick.Active {
 		t.Errorf("clear: %q, active %v", v.Pick.Clear, v.Pick.Active)
 	}
-	// The form: none ticked is all of them, not the open ones.
+	// The form carries what the state's links pick: the open ones unless
+	// asked; none ticked of the others is all of them.
 	_, body, _ := ui(t, s.Handler(), http.MethodGet, "/proposals", cy, "", nil)
-	if !strings.Contains(body, `<form method="get" action="/proposals" class="facets pick" aria-label="Filters"><input type="hidden" name="state" value="all">`) {
-		t.Error("the form doesn't say all")
+	if !strings.Contains(body, `<form method="get" action="/proposals" class="facets pick" aria-label="More filters"><input type="hidden" name="state" value="proposed"><input type="hidden" name="state" value="approved"><input type="hidden" name="state" value="doing">`) {
+		t.Error("the form doesn't carry the open states")
 	}
 	// A team with no proposal has no filters to pick by, only the bar's
 	// team, and says why the list is empty.

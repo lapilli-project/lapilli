@@ -545,11 +545,11 @@ func TestSourcesAPIAndBanner(t *testing.T) {
 	}
 	s.fail("reading the rules", errors.New("the ruler answered 503"))
 	_, page, _ := get(t, h, "/rules")
-	if !strings.Contains(page, `the ruler answered 503 <a href="/sources">Sources</a>`) {
-		t.Errorf("the banner doesn't link to the Sources page")
+	if !strings.Contains(page, `put right. <a href="/sources">Data sources</a></p><details class="why"><summary>The error</summary><p>reading the rules: the ruler answered 503`) {
+		t.Errorf("the banner doesn't link to the Data sources page")
 	}
 	s.fail("pruning", errors.New("disk full"))
-	if _, page, _ := get(t, h, "/rules"); strings.Contains(page, `disk full <a href="/sources">`) {
+	if _, page, _ := get(t, h, "/rules"); strings.Contains(page, `put right. <a href="/sources">`) {
 		t.Errorf("the banner links a failure that isn't a source's")
 	}
 }

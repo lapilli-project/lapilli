@@ -89,7 +89,7 @@ grants:
 	}
 	for _, r := range rs {
 		if r.Declared {
-			paths = append(paths, "/reports/"+strconv.FormatInt(r.ID, 10), "/reports?edit="+strconv.FormatInt(r.ID, 10))
+			paths = append(paths, "/reports/"+strconv.FormatInt(r.ID, 10), "/reports/"+strconv.FormatInt(r.ID, 10)+"?edit=1")
 		}
 	}
 	return paths

@@ -37,6 +37,9 @@ type weekView struct {
 	Asleep           int             // firings that caught nothing while people slept; notifications for them, once there are any
 	Uncounted        bool            // Asleep isn't counted: a week before the first notification
 	Changed, Current bool
+	// Days is how many of the seven days of a week still going have begun, today
+	// included: what "so far" says of it; 7 for a whole week.
+	Days int
 	// NoisyFirings are the firings of its noisy rules, of its Firings.
 	NoisyFirings int
 	// NotReplayed says it ended before the first time a run replayed the
@@ -184,7 +187,9 @@ type column struct {
 	Label     string
 	Changed   bool
 	Current   bool
-	Alt       bool // every other week, left unlabelled on a narrow screen
+	// Days are, of a week still going, the days of it begun.
+	Days int
+	Alt  bool // every other week, left unlabelled on a narrow screen
 	// NotReplayed says no run replayed its week: drawn as "–", not as
 	// nothing.
 	NotReplayed bool
@@ -216,6 +221,9 @@ type columnChart struct {
 	// Changed, Deploys and Quiet say a week has that mark, which the
 	// legend then names; Unjudged, a week has firings counted, not judged.
 	Changed, Deploys, Quiet, Unjudged bool
+	// Days are the days begun of the week still going, which is drawn
+	// lighter and dashed, as partial.
+	Days int
 }
 
 type point struct {
@@ -235,11 +243,29 @@ type lineChart struct {
 	// Fired says a week drawn had firings: with no point, none of them
 	// judged, as against none at all.
 	Fired bool
+	// Partial is the line from the last whole week to the week still going,
+	// PartialPoint its end; Noisy is the noisy line, drawn across at NoisyY
+	// and named by NoisyLabel; Days, the days begun of the week still going.
+	Partial      string
+	PartialPoint *point
+	HasNoisy     bool
+	NoisyY       float64
+	NoisyLabel   string
+	Days         int
 }
 
 type heatCell struct {
 	Class, Title string
-	Black        int // what the cell's shade shows, for those who can't see it
+	// Partial says it is of the week still going: left out of the colour
+	// scale, and drawn dashed.
+	Partial bool
+	Black   int // what the cell's shade shows, for those who can't see it
+}
+
+// heatHead is a week's heading over the heatmap.
+type heatHead struct {
+	Label   string
+	Partial bool
 }
 
 type heatRow struct {
@@ -259,6 +285,10 @@ type heatRow struct {
 // or, of a goal over a period, the occurrence (its key, Occurrence).
 type action struct {
 	Text, Detail, Href string
+	// Name is what the row's link says when it isn't the rule; Reason is why
+	// it is there, Window the time it speaks of, Do what to do about it:
+	// the columns of What to look at.
+	Name, Reason, Window, Do string
 	// DetailHTML is Detail with a selector set as code, when it has one.
 	DetailHTML                  template.HTML
 	Kind, Rule, Incident, Title string
@@ -355,7 +385,7 @@ type dashboard struct {
 	Precision lineChart
 	Incidents columnChart
 	Heat      []heatRow
-	HeatWeeks []string
+	HeatWeeks []heatHead
 	HeatLeft  bool // weeks with no record left out of it
 	Actions   []action
 	Weeks     []weekView // the latest first, for the table
@@ -375,6 +405,9 @@ type dashboard struct {
 	ReadOnly bool
 	// Deploys says the ledger keeps deploys.
 	Deploys bool
+	// SetUp are the steps of setting up that are not done yet; nil when all
+	// are.
+	SetUp *setUp
 	// Marked is the latest occurrence of a marked window on, or ended, in
 	// the weeks shown, with its firings inside and the weeks before
 	// (docs/design/marked.md); nil for none.
@@ -385,6 +418,40 @@ type dashboard struct {
 type outcomeLine struct {
 	Text string
 	Warn bool
+}
+
+// setUp are the steps of a new deployment not done yet: the teams the
+// rules' labels suggest and none made, no incident from any source, the
+// weekly digest on and going nowhere. Each is said until it is done.
+type setUp struct {
+	Teams     int
+	Incidents bool
+	Digest    bool
+}
+
+// setUpOf says which steps are not done, nil when all are.
+func (s *Server) setUpOf(ctx context.Context, o *owners) (*setUp, error) {
+	u := &setUp{Teams: s.suggestTeams(o).Make}
+	incs, err := s.l.Incidents(ctx, s.now().AddDate(-5, 0, 0), s.now().Add(24*time.Hour), false)
+	if err != nil {
+		return nil, err
+	}
+	u.Incidents = len(incs) == 0
+	d, err := s.digestNow(ctx)
+	if err != nil {
+		return nil, err
+	}
+	known, to := s.reportDests(), 0
+	for _, x := range d.Dests {
+		if slices.Contains(known, x) {
+			to++
+		}
+	}
+	u.Digest = d.On && to == 0
+	if u.Teams == 0 && !u.Incidents && !u.Digest {
+		return nil, nil
+	}
+	return u, nil
 }
 
 func (s *Server) overview(r *http.Request) (any, error) {
@@ -417,14 +484,17 @@ func (s *Server) overview(r *http.Request) (any, error) {
 			return nil, err
 		}
 	}
-	if v.Empty {
-		return v, nil
-	}
-	v.ReadOnly = s.cfg.ReadOnly
 	o, err := s.owners(ctx)
 	if err != nil {
 		return nil, err
 	}
+	if v.SetUp, err = s.setUpOf(ctx, o); err != nil {
+		return nil, err
+	}
+	if v.Empty {
+		return v, nil
+	}
+	v.ReadOnly = s.cfg.ReadOnly
 	var team *ledger.Team
 	v.Team, team = s.teamFilter(o, r.URL.Query().Get("team"))
 	if team != nil {
@@ -461,7 +531,10 @@ func (s *Server) overview(r *http.Request) (any, error) {
 	byWeek := map[int64]*weekView{}
 	var ws []*weekView
 	for _, w := range t.weeks {
-		wv := &weekView{Start: s.l.Midnight(w), Current: w == t.weeks[len(t.weeks)-1]}
+		wv := &weekView{Start: s.l.Midnight(w), Current: w == t.weeks[len(t.weeks)-1], Days: 7}
+		if wv.Current {
+			wv.Days = max(1, min(7, int(s.now().Sub(wv.Start)/(24*time.Hour))+1))
+		}
 		// A week that ended before the first replay, or with none, is
 		// not known, not empty.
 		// A week with firings in it was replayed, or its firings copied in.
@@ -636,6 +709,8 @@ func (s *Server) overview(r *http.Request) (any, error) {
 		for i := range v.Tiles {
 			if v.Tiles[i].key == "Precision" {
 				v.Tiles[i].Under = tr(l, "under the noisy line, %s", percentOf(noisyAt(t.o).Precision))
+				// A rise to a level under the noisy line isn't good news.
+				v.Tiles[i].Better = false
 			}
 		}
 	}
@@ -648,7 +723,7 @@ func (s *Server) overview(r *http.Request) (any, error) {
 	}
 	v.ByNothing = t.o.Signals.NotJudgedRules()
 	v.Stones = stonesChart(l, ws, s.cfg.Loc, v.ByNothing)
-	v.Precision = precisionChart(l, ws, s.cfg.Loc)
+	v.Precision = precisionChart(l, ws, s.cfg.Loc, noisyAt(t.o).Precision)
 	v.Incidents = incidentsChart(l, ws, s.cfg.Loc)
 	for i := len(ws) - 1; i >= 0; i-- {
 		if !first.IsZero() && !ws[i].Start.Before(s.l.Midnight(ledger.Week(s.l.Day(first)))) {
@@ -684,7 +759,11 @@ func (s *Server) overview(r *http.Request) (any, error) {
 	noRecord := slices.ContainsFunc(lines, func(x ruleLine) bool { return x.Firings > 0 }) &&
 		!slices.ContainsFunc(lines, func(x ruleLine) bool { return x.Firings > x.Unjudged })
 	never, since := s.neverFired(t, silent, v, replayedFrom)
-	v.Actions = s.actions(l, lines, never, since, missed, undecided, noRecord)
+	suggestWindow := ""
+	if rs, err := s.l.Results(ctx, "suggestions", 1); err == nil && len(rs) > 0 {
+		suggestWindow = tr(l, "backtest %s → %s", rs[0].From.In(s.cfg.Loc).Format("01-02"), rs[0].To.In(s.cfg.Loc).Format("01-02"))
+	}
+	v.Actions = s.actions(l, lines, never, since, missed, undecided, noRecord, suggestWindow)
 	// What is already being seen to links to its task.
 	for i, a := range v.Actions {
 		for _, x := range open {
@@ -708,7 +787,7 @@ func (s *Server) overview(r *http.Request) (any, error) {
 		return nil, err
 	}
 	if n := len(ea); n > expectShownInActions {
-		ea = append(ea[:expectShownInActions], action{Text: tr(l, "%d more expectations broken", n-expectShownInActions),
+		ea = append(ea[:expectShownInActions], action{Text: trCount(l, n-expectShownInActions, 0, "1 more expectation broken", "%d more expectations broken", n-expectShownInActions),
 			Detail: tr(l, "in the week so far or the last whole week"), Href: "/rules?expect=broken"})
 	}
 	v.Actions = slices.Concat(goalActions, ea, v.Actions)
@@ -766,23 +845,26 @@ func outcomeLines(l string, out *outcomes) []outcomeLine {
 	e, u := out.Effect, out.Use
 	switch {
 	case e.Fewer > 0:
-		lines = append(lines, outcomeLine{Text: tr(l, "%d fewer firings since the rule changes than at their rates before", e.Fewer)})
+		lines = append(lines, outcomeLine{Text: trCount(l, e.Fewer, 0, "1 fewer firing since the rule changes than at their rates before", "%d fewer firings since the rule changes than at their rates before", e.Fewer)})
 	case e.Fewer < 0:
-		lines = append(lines, outcomeLine{Text: tr(l, "%d more firings since the rule changes than at their rates before", -e.Fewer)})
+		lines = append(lines, outcomeLine{Text: trCount(l, -e.Fewer, 0, "1 more firing since the rule changes than at their rates before", "%d more firings since the rule changes than at their rates before", -e.Fewer)})
 	}
 	if e.Measured > 0 {
-		lines = append(lines, outcomeLine{Text: tr(l, "%d of %d changes measured came out as predicted", e.AsPredicted, e.Measured)})
+		lines = append(lines, outcomeLine{Text: trCount(l, e.Measured, 1, "%d of 1 change measured came out as predicted", "%d of %d changes measured came out as predicted", e.AsPredicted, e.Measured)})
 	}
 	if out.Record.Quiet {
 		lines = append(lines, outcomeLine{Text: tr(l, "No incident written down in two weeks or more: check they are still being written down."), Warn: true})
 	}
 	if u.Suggested > 0 {
-		lines = append(lines, outcomeLine{Text: tr(l, "%d of %d suggestions acted on", u.ActedOn, u.Suggested)})
+		lines = append(lines, outcomeLine{Text: trCount(l, u.Suggested, 1, "%d of 1 suggestion acted on", "%d of %d suggestions acted on", u.ActedOn, u.Suggested)})
 	}
-	if u.People > 0 {
-		lines = append(lines, outcomeLine{Text: tr(l, "%d edits in four weeks, by %d people", u.Edits, u.People)})
-	} else {
-		lines = append(lines, outcomeLine{Text: tr(l, "%d edits in four weeks", u.Edits)})
+	switch {
+	case u.People > 0 && u.Edits == 1:
+		lines = append(lines, outcomeLine{Text: tr(l, "1 edit in four weeks, by 1 person")})
+	case u.People > 0:
+		lines = append(lines, outcomeLine{Text: trCount(l, u.People, 1, "%d edits in four weeks, by 1 person", "%d edits in four weeks, by %d people", u.Edits, u.People)})
+	default:
+		lines = append(lines, outcomeLine{Text: trCount(l, u.Edits, 0, "1 edit in four weeks", "%d edits in four weeks", u.Edits)})
 	}
 	return lines
 }
@@ -811,7 +893,7 @@ func (s *Server) tiles(l string, ws []*weekView, last, before *weekView, asleep,
 			return inner(w)
 		}
 		if last.NotReplayed {
-			x.Of = tr(l, "not replayed")
+			x.Of = tr(l, "not backtested")
 		}
 		if a, ok := val(last); ok {
 			x.Value = noPlus(show(a))
@@ -903,15 +985,15 @@ func (s *Server) tiles(l string, ws []*weekView, last, before *weekView, asleep,
 				asleep = tr(l, "firings while people slept, %s, with no incident written down to judge them by", hours)
 			}
 		case unknown(last) && last.NoRecord && since != "" && s.notifies():
-			asleep = tr(l, "not known: no record; %d pages came while people slept that week (counted since %s)", last.Asleep, since)
+			asleep = trCount(l, last.Asleep, 0, "not known: no record; 1 page came while people slept that week (counted since %s)", "not known: no record; %d pages came while people slept that week (counted since %s)", last.Asleep, since)
 		case unknown(last) && last.NoRecord && since != "":
-			asleep = tr(l, "not known: no record; %d notifications came while people slept that week (counted since %s)", last.Asleep, since)
+			asleep = trCount(l, last.Asleep, 0, "not known: no record; 1 notification came while people slept that week (counted since %s)", "not known: no record; %d notifications came while people slept that week (counted since %s)", last.Asleep, since)
 		case unknown(last) && last.NoRecord:
 			asleep = tr(l, "not known: no record; %d came while people slept (%s)", last.Asleep, hours)
 		case unknown(last) && since != "" && s.notifies():
-			asleep = tr(l, "not known: no incident written down to judge their firings by; %d pages came while people slept that week (counted since %s)", last.Asleep, since)
+			asleep = trCount(l, last.Asleep, 0, "not known: no incident written down to judge its firings by; 1 page came while people slept that week (counted since %s)", "not known: no incident written down to judge their firings by; %d pages came while people slept that week (counted since %s)", last.Asleep, since)
 		case unknown(last) && since != "":
-			asleep = tr(l, "not known: no incident written down to judge their firings by; %d notifications came while people slept that week (counted since %s)", last.Asleep, since)
+			asleep = trCount(l, last.Asleep, 0, "not known: no incident written down to judge its firings by; 1 notification came while people slept that week (counted since %s)", "not known: no incident written down to judge their firings by; %d notifications came while people slept that week (counted since %s)", last.Asleep, since)
 		case unknown(last):
 			asleep = tr(l, "not known: no incident written down to judge them by; %d came while people slept (%s)", last.Asleep, hours)
 		}
@@ -996,8 +1078,11 @@ func sparkline(ys []float64, has []bool) (string, float64, float64, bool) {
 	if math.IsInf(lo, 1) {
 		return "", 0, 0, false
 	}
-	if hi == lo {
-		hi, lo = hi+1, lo-1
+	// The scale starts at zero: 5 to 7 isn't a doubling. Times below nothing
+	// (before the incident began) keep theirs.
+	lo = min(lo, 0)
+	if hi <= lo {
+		hi = lo + 1
 	}
 	var b strings.Builder
 	var x, y float64
@@ -1078,7 +1163,7 @@ func stacked(l string, ws []*weekView, loc *time.Location, parts func(*weekView)
 	for i, w := range ws {
 		x := plotL + band*float64(i) + (band-cw)/2
 		col := column{X: x, W: cw, Mid: x + cw/2, Label: w.Start.In(loc).Format("01-02"), Changed: w.Changed, Current: w.Current,
-			NotReplayed: w.NotReplayed, Title: tr(l, "not replayed"),
+			NotReplayed: w.NotReplayed, Title: tr(l, "not backtested"), Days: w.Days,
 			Alt: (len(ws)-1-i)%2 == 1, Deploys: w.DeployMark, Quiet: w.Quiet, Band: plotL + band*float64(i) + 1, BandW: band - 2}
 		ps := parts(w)
 		top := len(ps) - 1
@@ -1100,10 +1185,17 @@ func stacked(l string, ws []*weekView, loc *time.Location, parts func(*weekView)
 			}
 			hi := y - h
 			if p := columnPath(x, cw, lo, hi, j == top); p != "" {
-				col.Segments = append(col.Segments, segment{classes[j], p,
-					tr(l, "week of %s: %d %s", w.Start.In(loc).Format("2006-01-02"), n, tr(l, names[j]))})
+				class, title := classes[j], tr(l, "week of %s: %d %s", w.Start.In(loc).Format("2006-01-02"), n, tr(l, names[j]))
+				if w.Current && w.Days > 0 {
+					class += " partial"
+					title += " " + tr(l, "(so far, %d of 7 days)", w.Days)
+				}
+				col.Segments = append(col.Segments, segment{class, p, title})
 			}
 			y = hi
+		}
+		if w.Current {
+			c.Days = w.Days
 		}
 		c.Columns = append(c.Columns, col)
 		c.Changed, c.Deploys, c.Quiet = c.Changed || col.Changed, c.Deploys || col.Deploys > 0, c.Quiet || col.Quiet
@@ -1138,17 +1230,19 @@ func notJudgedKey(byNothing bool) string {
 
 func incidentsChart(l string, ws []*weekView, loc *time.Location) columnChart {
 	return stacked(l, ws, loc, func(w *weekView) []int { return []int{w.Caught, w.NoisyOnly, w.Missed} },
-		[]string{"good", "warn", "bad"}, []string{"caught", "caught only by noisy rules", "missed"})
+		[]string{"caught", "warn", "bad"}, []string{"caught", "caught only by noisy rules", "missed"})
 }
 
-func precisionChart(l string, ws []*weekView, loc *time.Location) lineChart {
+func precisionChart(l string, ws []*weekView, loc *time.Location, noisy float64) lineChart {
 	top := 0.0
 	for _, w := range ws {
 		if p, ok := w.precision(); ok {
 			top = max(top, p)
 		}
 	}
-	end, ticks := niceTicks(100 * top)
+	// The axis reaches the noisy line, however low the weeks are: what a
+	// week's precision is to be read against.
+	end, ticks := niceTicks(100 * max(top, noisy))
 	if end < 10 {
 		end, ticks = 10, []float64{0, 5, 10}
 	}
@@ -1156,29 +1250,47 @@ func precisionChart(l string, ws []*weekView, loc *time.Location) lineChart {
 	base := plotT + plotH
 	band := plotW / float64(len(ws))
 	c := lineChart{Base: base}
+	if noisy > 0 {
+		c.HasNoisy, c.NoisyY, c.NoisyLabel = true, base-plotH*100*noisy/end, tr(l, "noisy line, %s", percentOf(noisy))
+	}
 	for _, v := range ticks {
 		c.Ticks = append(c.Ticks, tick{Y: base - plotH*v/end, Label: compact(v) + "%"})
 	}
 	var b strings.Builder
 	pen := "M"
+	var last *point // the last whole week's point
 	for i, w := range ws {
 		x := plotL + band*float64(i) + band/2
 		c.Labels = append(c.Labels, column{X: x, Mid: x, Label: w.Start.In(loc).Format("01-02"), Current: w.Current, Alt: (len(ws)-1-i)%2 == 1,
-			NotReplayed: w.NotReplayed, Title: tr(l, "not replayed")})
+			NotReplayed: w.NotReplayed, Title: tr(l, "not backtested")})
 		c.Fired = c.Fired || w.Firings > 0
+		if w.Current {
+			c.Days = w.Days
+		}
 		p, ok := w.precision()
 		if !ok {
 			pen = "M"
 			continue
 		}
 		y := base - plotH*100*p/end
+		title := trCount(l, w.Firings, 2, "week of %s: %.0f%% of 1 firing caught something", "week of %s: %.0f%% of %d firings caught something", w.Start.In(loc).Format("2006-01-02"), 100*p, w.Firings)
+		if w.Current {
+			// The week still going is drawn apart: a dashed step from the
+			// last whole week, and a hollow point, with no label of its own.
+			title += " " + tr(l, "(so far, %d of 7 days)", w.Days)
+			if last != nil && pen == "L" {
+				c.Partial = fmt.Sprintf("M%.1f %.1f L%.1f %.1f", last.X, last.Y, x, y)
+			}
+			c.PartialPoint = &point{x, y, title}
+			if !c.HasPoints {
+				c.End, c.EndLabel, c.HasPoints = point{x, y, title}, fmt.Sprintf("%.0f%%", 100*p), true
+			}
+			continue
+		}
 		fmt.Fprintf(&b, "%s%.1f %.1f ", pen, x, y)
 		pen = "L"
-		title := tr(l, "week of %s: %.0f%% of %d firings caught something", w.Start.In(loc).Format("2006-01-02"), 100*p, w.Firings)
-		if w.Current {
-			title += " " + tr(l, "(so far)")
-		}
 		c.Points = append(c.Points, point{x, y, title})
+		last = &c.Points[len(c.Points)-1]
 		c.End, c.EndLabel = point{x, y, title}, fmt.Sprintf("%.0f%%", 100*p)
 		c.HasPoints = true
 	}
@@ -1190,9 +1302,12 @@ func precisionChart(l string, ws []*weekView, loc *time.Location) lineChart {
 // week by week, in five steps of the one hue: those of weeks with a record
 // alone, as with none a black stone caught nothing written down, which is
 // no noise known. left says some weeks' were left out.
-func (s *Server) heat(l string, t *tallies, lines []ruleLine) (rows []heatRow, labels []string, left bool) {
-	for _, w := range t.weeks {
-		labels = append(labels, s.l.Midnight(w).In(s.cfg.Loc).Format("01-02"))
+func (s *Server) heat(l string, t *tallies, lines []ruleLine) (rows []heatRow, labels []heatHead, left bool) {
+	var days []string
+	for i, w := range t.weeks {
+		d := s.l.Midnight(w).In(s.cfg.Loc).Format("01-02")
+		days = append(days, d)
+		labels = append(labels, heatHead{Label: d, Partial: i == len(t.weeks)-1})
 	}
 	black := func(w, id int64) int { return t.judged(w, id).Black() }
 	// The heatRows with the most black stones judged, whatever they had
@@ -1206,19 +1321,22 @@ func (s *Server) heat(l string, t *tallies, lines []ruleLine) (rows []heatRow, l
 	slices.SortStableFunc(rows, func(a, b heatRow) int { return b.Black - a.Black })
 	rows = rows[:min(len(rows), heatRows)]
 	ids := make([]int64, len(rows))
+	// The scale is of the whole weeks: the week still going has had only
+	// some of its days, and would set a scale its own firings can't reach.
 	most := 1
 	for i, r := range rows {
 		ids[i] = t.id(r.Name)
-		for _, w := range t.weeks {
+		for _, w := range t.weeks[:len(t.weeks)-1] {
 			most = max(most, black(w, ids[i]))
 		}
 	}
 	for i := range rows {
 		for j, w := range t.weeks {
+			partial := j == len(t.weeks)-1
 			x := t.by[w][ids[i]]
 			if jx := t.judged(w, ids[i]); jx.Firings == 0 && x.Firings > 0 {
-				rows[i].Cells = append(rows[i].Cells, heatCell{"h0",
-					tr(l, "%s, week of %s: %d fired with no incident written down to judge them by", rows[i].Name, labels[j], x.Firings), 0})
+				rows[i].Cells = append(rows[i].Cells, heatCell{Class: "h0", Partial: partial,
+					Title: tr(l, "%s, week of %s: %d fired with no incident written down to judge them by", rows[i].Name, days[j], x.Firings)})
 				continue
 			} else {
 				x = jx // of a week judged in part, its judged firings
@@ -1227,10 +1345,13 @@ func (s *Server) heat(l string, t *tallies, lines []ruleLine) (rows []heatRow, l
 			if n := x.Black(); n > 0 {
 				// Five steps, by the square root: a few noisy weeks
 				// shouldn't wash out the rest.
-				class = fmt.Sprintf("h%d", 1+min(4, int(5*math.Sqrt(float64(n)/float64(most))-1e-9)))
+				class = fmt.Sprintf("h%d", 1+min(4, int(5*math.Sqrt(float64(min(n, most))/float64(most))-1e-9)))
 			}
-			rows[i].Cells = append(rows[i].Cells, heatCell{class,
-				tr(l, "%s, week of %s: %d caught nothing, %d caught something", rows[i].Name, labels[j], x.Black(), x.White), x.Black()})
+			title := tr(l, "%s, week of %s: %d caught nothing, %d caught something", rows[i].Name, days[j], x.Black(), x.White)
+			if partial {
+				title += " " + tr(l, "(so far)")
+			}
+			rows[i].Cells = append(rows[i].Cells, heatCell{Class: class, Title: title, Partial: partial, Black: x.Black()})
 		}
 	}
 	return rows, labels, left
@@ -1241,8 +1362,10 @@ func (s *Server) heat(l string, t *tallies, lines []ruleLine) (rows []heatRow, l
 // by, those that went well past their bound most first; then, when the
 // four weeks' record isn't kept (noRecord), that, as nothing else is
 // judged.
-func (s *Server) actions(l string, lines []ruleLine, silent []string, silentSince string, missed []ledger.Incident, undecided int, noRecord bool) []action {
+func (s *Server) actions(l string, lines []ruleLine, silent []string, silentSince string, missed []ledger.Incident, undecided int, noRecord bool, suggestWindow string) []action {
 	var out []action
+	md := func(t time.Time) string { return t.In(s.cfg.Loc).Format("01-02") }
+	fourWeeks := tr(l, "4 weeks")
 	path := func(name string) string { return "/rules/" + url.PathEscape(name) }
 	var unrec []*unrecordedView
 	for _, x := range lines {
@@ -1267,13 +1390,15 @@ func (s *Server) actions(l string, lines []ruleLine, silent []string, silentSinc
 		case u.Clear > 0:
 			d = tr(l, "%d went well past its bound, not a flicker at its edge: if they mattered, write them down. A longer for would hide them.", u.Clear)
 		}
-		out = append(out, action{Text: tr(l, "%s fired %d times with no incident written down", u.Rule, u.Firings), Detail: d, Href: path(u.Rule),
-			Kind: "tune", Rule: u.Rule, Title: tr(l, "Find out why %s fires", u.Rule)})
+		out = append(out, action{Text: trCount(l, u.Firings, 1, "%s fired once with no incident written down", "%s fired %d times with no incident written down", u.Rule, u.Firings), Detail: d, Href: path(u.Rule),
+			Kind: "tune", Rule: u.Rule, Title: tr(l, "Find out why %s fires", u.Rule),
+			Reason: trCount(l, u.Firings, 0, "fired once, with no incident written down", "fired %d times, none with an incident written down", u.Firings), Window: tr(l, "week of %s", md(u.Week)), Do: d})
 	}
 	if noRecord && slices.ContainsFunc(lines, func(x ruleLine) bool { return x.Firings > 0 }) {
 		out = append(out, action{Text: tr(l, "No incident written down to judge the firings by"),
 			Detail: tr(l, "in the last four weeks or the two before them: write incidents down, or mark the firings that were real."),
-			Href:   "/incidents"})
+			Href:   "/incidents", Name: tr(l, "Incidents to judge by"), Reason: tr(l, "none written down, so no firing is judged"),
+			Window: tr(l, "4 weeks and the 2 before"), Do: tr(l, "write incidents down, or mark the firings that were real")})
 	}
 	// What speaks of four weeks links to the rule's page over them.
 	four := func(name string) string { return path(name) + "?weeks=4" }
@@ -1281,23 +1406,26 @@ func (s *Server) actions(l string, lines []ruleLine, silent []string, silentSinc
 	for _, x := range lines {
 		if x.Suggestion != "" && x.Unrecord == nil {
 			out = append(out, action{Text: tr(l, "Quiet %s", x.Name), Detail: x.Suggestion, Href: path(x.Name),
-				Kind: "tune", Rule: x.Name, Title: tr(l, "Quiet %s", x.Name) + ": " + x.Suggestion})
+				Kind: "tune", Rule: x.Name, Title: tr(l, "Quiet %s", x.Name) + ": " + x.Suggestion,
+				Reason: x.Suggestion, Window: suggestWindow, Do: tr(l, "quiet it with a longer for")})
 		}
 	}
 	for _, x := range lines {
 		if x.Noisy && x.Suggestion == "" && x.Unrecord == nil {
-			d := tr(l, "fired %d times in four weeks, %d caught something", x.Firings, x.White)
+			d := trCount(l, x.Firings, 0, "fired once in four weeks, %d caught something", "fired %d times in four weeks, %d caught something", x.Firings, x.White)
 			if x.Streak > 1 {
 				d += tr(l, "; noisy %d weeks running", x.Streak)
 			}
 			out = append(out, action{Text: tr(l, "Look at %s", x.Name), Detail: d, Href: four(x.Name),
-				Kind: "tune", Rule: x.Name, Title: tr(l, "Tune %s", x.Name)})
+				Kind: "tune", Rule: x.Name, Title: tr(l, "Tune %s", x.Name),
+				Reason: d, Window: fourWeeks, Do: tr(l, "look at what fires it, and tune it")})
 		}
 	}
 	sort.SliceStable(missed, func(a, b int) bool { return missed[a].Start.After(missed[b].Start) })
 	for i, in := range missed {
 		if i == missedShownInActions {
-			out = append(out, action{Text: tr(l, "%d more incidents no alert caught", len(missed)-i), Detail: tr(l, "in the last four weeks"), Href: "/incidents"})
+			out = append(out, action{Text: trCount(l, len(missed)-i, 0, "1 more incident no alert caught", "%d more incidents no alert caught", len(missed)-i), Detail: tr(l, "in the last four weeks"), Href: "/incidents",
+				Name: tr(l, "Incidents no alert caught"), Reason: tr(l, "%d more", len(missed)-i), Window: fourWeeks, Do: tr(l, "open the list")})
 			break
 		}
 		in = shown(l, in)
@@ -1306,16 +1434,22 @@ func (s *Server) actions(l string, lines []ruleLine, silent []string, silentSinc
 			name += " " + in.Title
 		}
 		out = append(out, action{Text: tr(l, "No alert caught %s", name), Detail: tr(l, "%s: whether to add a rule that catches it, or lower a threshold", in.Start.In(s.cfg.Loc).Format("2006-01-02 15:04")),
-			Href: "/incidents/" + url.PathEscape(in.ID), Kind: "write", Incident: in.ID, Title: tr(l, "A rule for %s", in.ID)})
+			Href: "/incidents/" + url.PathEscape(in.ID), Kind: "write", Incident: in.ID, Title: tr(l, "A rule for %s", in.ID),
+			Name: name, Reason: tr(l, "no alert caught it"), Window: in.Start.In(s.cfg.Loc).Format("01-02 15:04"),
+			Do: tr(l, "add a rule that catches it, or lower a threshold")})
 	}
 	if undecided > 0 {
-		out = append(out, action{Text: tr(l, "Decide on %d impact windows", undecided), Detail: tr(l, "confirm the real ones, dismiss the rest: the verdict sharpens either way"), Href: "/incidents"})
+		out = append(out, action{Text: trCount(l, undecided, 0, "Decide on 1 impact window", "Decide on %d impact windows", undecided), Detail: tr(l, "confirm the real ones, dismiss the rest: the verdict sharpens either way"), Href: "/incidents",
+			Name: tr(l, "Impact windows"), Reason: tr(l, "%d wait for a decision", undecided), Window: fourWeeks,
+			Do: tr(l, "confirm the real ones, dismiss the rest: the verdict sharpens either way")})
 	}
 	for _, x := range lines {
 		if x.Spare {
 			out = append(out, action{Text: tr(l, "Check %s still earns its place", x.Name),
-				Detail: tr(l, "caught %d incidents in four weeks; another rule caught each as soon, at the same severity or above", x.Incidents),
-				Href:   four(x.Name), Kind: "retire", Rule: x.Name, Title: tr(l, "Consider retiring %s", x.Name)})
+				Detail: trCount(l, x.Incidents, 0, "caught 1 incident in four weeks; another rule caught it as soon, at the same severity or above", "caught %d incidents in four weeks; another rule caught each as soon, at the same severity or above", x.Incidents),
+				Href:   four(x.Name), Kind: "retire", Rule: x.Name, Title: tr(l, "Consider retiring %s", x.Name),
+				Reason: trCount(l, x.Incidents, 0, "caught 1 incident, and another rule caught it as soon, at the same severity or above", "caught %d incidents, and another rule caught each as soon, at the same severity or above", x.Incidents),
+				Window: fourWeeks, Do: tr(l, "consider retiring it")})
 		}
 	}
 	if n := len(silent); n > 0 {
@@ -1330,7 +1464,12 @@ func (s *Server) actions(l string, lines []ruleLine, silent []string, silentSinc
 		default:
 			text = tr(l, "%d rules never fired in twelve weeks", n)
 		}
-		out = append(out, action{Text: text, Detail: tr(l, "check they are still needed and still watch something that is there"), Href: "/rules?weeks=12"})
+		window := tr(l, "12 weeks")
+		if silentSince != "" {
+			window = tr(l, "since %s", silentSince[5:])
+		}
+		out = append(out, action{Text: text, Detail: tr(l, "check they are still needed and still watch something that is there"), Href: "/rules?weeks=12",
+			Name: tr(l, "Rules that never fired"), Reason: text, Window: window, Do: tr(l, "check they are still needed and still watch something that is there")})
 	}
 	// Grouped by rule and cut to what the page shows, by the caller.
 	return out[:min(len(out), actionsKept)]
@@ -1572,6 +1711,27 @@ func (i lookItem) Off() *action {
 		}
 	}
 	return nil
+}
+
+// lookRow is a row of What to look at: an action, and whether it is the one
+// of its item that carries the control for the task (Form), or the disabled
+// one (Off).
+type lookRow struct {
+	A         action
+	Form, Off bool
+	// Last is the last row of its item.
+	Last bool
+}
+
+// Rows are the item's lines, as rows.
+func (i lookItem) Rows() []lookRow {
+	form, off := i.Form(), i.Off()
+	var out []lookRow
+	for k := range i.Lines {
+		a := &i.Lines[k]
+		out = append(out, lookRow{A: *a, Form: form == a, Off: off == a, Last: k == len(i.Lines)-1})
+	}
+	return out
 }
 
 // lookCtl is an action drawn with the page it is on, for its links.

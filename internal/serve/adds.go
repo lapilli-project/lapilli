@@ -1210,7 +1210,7 @@ func addHeldWhy(ev evidence) string {
 // catalogs.
 const (
 	addHeldBroken     = "it breaks an expectation it is held to: it isn't approved until its backtest meets them, or what is not known stays not known"
-	addHeldUnreplayed = "its backtest didn't replay it to the end: backtest it again, or propose it again"
+	addHeldUnreplayed = "its backtest didn't run to the end: backtest it again, or propose it again"
 	addHeldNothing    = "it is held to nothing: a rule added is held to one expectation at least"
 )
 
@@ -1224,7 +1224,7 @@ func addItemsOf(c *checked) ([]draftItem, string) {
 		}
 	}
 	if c.out.Unfinished {
-		why = "the replay didn't finish in time"
+		why = "the backtest didn't finish in time"
 	}
 	return c.out.Items, why
 }

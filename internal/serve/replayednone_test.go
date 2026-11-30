@@ -48,7 +48,7 @@ func TestReplayedNoneFailed(t *testing.T) {
 			continue
 		}
 		replaying++
-		if len(r.Failed) == 0 || !strings.Contains(r.Error, "replayed none of the") && !strings.Contains(r.Error, "couldn't replay its one rule") {
+		if len(r.Failed) == 0 || !strings.Contains(r.Error, "backtested none of the") && !strings.Contains(r.Error, "couldn't backtest its one rule") {
 			t.Errorf("run %s, %d failed: error %q, want it to say it replayed none", r.Kind, len(r.Failed), r.Error)
 		}
 	}
@@ -59,10 +59,10 @@ func TestReplayedNoneFailed(t *testing.T) {
 		t.Errorf("ReplayedFrom %s, %v: a run that replayed nothing replayed from nowhere", from, err)
 	}
 	_, body, _ := get(t, s.Handler(), "/")
-	if n := strings.Count(body, "replayed none of the") + strings.Count(body, "replay its one rule"); n != 1 {
+	if n := strings.Count(body, "backtested none of the") + strings.Count(body, "backtest its one rule"); n != 1 {
 		t.Errorf("the overview says it replayed none %d times, want once", n)
 	}
-	if strings.Contains(body, "failed: replayed none") || strings.Contains(body, "failed: couldn") {
+	if strings.Contains(body, "failed: backtested none") || strings.Contains(body, "failed: couldn") {
 		t.Error("the overview gives the run's recorded error, not its own sentence")
 	}
 	// The banner says what failed in plain words: the history refused.
@@ -88,10 +88,10 @@ func TestReplayedNoneFailed(t *testing.T) {
 	if got := replayedNone(asked("A", "B"), map[string]string{"A": unread}); got != "" {
 		t.Errorf("one of two failed: %q, want no error", got)
 	}
-	if got := replayedNone(asked("A"), map[string]string{"A": unread}); got != "couldn't replay its one rule: "+unread {
+	if got := replayedNone(asked("A"), map[string]string{"A": unread}); got != "couldn't backtest its one rule: "+unread {
 		t.Errorf("its one rule: %q", got)
 	}
-	if got := replayedNone(asked("A", "B"), map[string]string{"A": unread, "B": rules.Unfinished}); !strings.HasPrefix(got, "replayed none of the 2 rules") {
+	if got := replayedNone(asked("A", "B"), map[string]string{"A": unread, "B": rules.Unfinished}); !strings.HasPrefix(got, "backtested none of the 2 rules") {
 		t.Errorf("two failed: %q", got)
 	}
 	if got := replayedNone(asked("A"), map[string]string{"A": rules.QueryFailed + "HTTP 400: bad_data"}); got != "" {

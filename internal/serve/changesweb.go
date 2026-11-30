@@ -114,7 +114,15 @@ type proposalLine struct {
 	StaleWhy *staleWhy
 	Outlasts *verdict.Outlast
 	NoRecord bool
+	// CantTell says, of a change waiting for approval, that its backtest
+	// can't tell what it does (cantTell): approving it is held, as it is
+	// for one that waits to be backtested again.
+	CantTell bool
 	read     bool
+	// Was is a for's old value, as the rule in effect has it, when it is
+	// the rule it was proposed against.
+	Was      time.Duration
+	WasKnown bool
 	// AddHeld is, of a rule added waiting for approval, why it isn't
 	// approved as its evidence says now (addHeldWhy): an expectation it
 	// breaks, a backtest that didn't replay it; "" when it may be.
@@ -214,6 +222,9 @@ func (s *Server) linesOf(ctx context.Context, ps []ledger.Proposal) ([]proposalL
 			}
 			l.Stale = now[p.Rule] != p.BeforeHash
 		}
+		if x, ok := e.byHash[p.BeforeHash]; ok && p.Kind == ledger.KindFor && p.BeforeHash != "" {
+			l.Was, l.WasKnown = x.For, true
+		}
 		out = append(out, l)
 	}
 	return out, &reading{inForce: e}, nil
@@ -229,9 +240,9 @@ var proposalFacets = []pickFacet{
 		raw: []string{ledger.StateReady, ledger.StateApplying, ledger.StateOpened, ledger.StateMerged, ledger.StateRefused, ledger.StateFailed,
 			ledger.StateDropped, ledger.StateAmended, ledger.StateExpired},
 		// A state there is no such of, as an older link may name, is none.
-		none: true},
+		none: true, instant: true, defLabel: "open"},
 	{param: "kind", name: "Kind", values: []string{ledger.KindFor, ledger.KindThreshold, ledger.KindDisable, ledger.KindDelete, ledger.KindSays, ledger.KindAdd, ledger.KindUndo},
-		labels: []string{"a new \"for\"", "a new threshold", "turning it off", "deleting it", "a fix to what it says", "a new rule", "undoing a change"}},
+		labels: []string{"a new \"for\"", "a new threshold", "turning it off", "deleting it", "a fix to its alert text", "a new rule", "undoing a change"}},
 	{param: "path", name: "Way", values: []string{ledger.PathGit, ledger.PathGrafana, ledger.PathRuler, ledger.PathLoki, ledger.PathAlarm, ledger.PathNone},
 		labels: []string{"a pull request", "Grafana's API", "the ruler's API", "Loki's ruler's API", "the cloud's API", "for a person to make"}},
 	{param: "by", name: "Made by", values: []string{ledger.MakerPerson, ledger.MakerAgent, ledger.MakerLapilli}, labels: []string{"a person", "an agent", "Lapilli itself"}},
@@ -488,10 +499,19 @@ type proposalView struct {
 	Bearer                       bool
 	Closing, Unwritten, TwoAlike bool
 	Approve, Undo                string
+	// Danger is where it is dropped, or closed, which asks why; Comments,
+	// what was said of it.
+	Danger   dangerView
+	Comments commentsView
 	// Why the reader can't approve it, when they are an approver; Next
 	// which approval theirs would be.
 	Own, Done bool
 	Next      int
+	// Policy says Lapilli approved it itself, with fewer approvals kept
+	// than it needs (fewer are needed now than when it was made), at
+	// PolicyAt: the Approval card counts it with the people's.
+	Policy   bool
+	PolicyAt time.Time
 	// Body is the change as a pull request's description: for a person to
 	// make, when it has no path.
 	Body string
@@ -575,7 +595,7 @@ func (s *Server) proposalPage(r *http.Request) (any, error) {
 		v.Done = slices.ContainsFunc(p.Approvals, func(a ledger.Approval) bool { return ledger.FoldName(a.By) == me })
 		// A stale one is held until it is backtested again (postApprove),
 		// and a rule added that breaks what it is held to.
-		if p.State == ledger.StateProposed && p.Path != ledger.PathNone && !v.Own && !v.Done && !v.Bearer && v.StaleWhy == nil && v.AddHeld == "" {
+		if p.State == ledger.StateProposed && p.Path != ledger.PathNone && !v.Own && !v.Done && !v.Bearer && v.StaleWhy == nil && v.AddHeld == "" && !v.CantTell {
 			v.CanApprove, v.Approve = true, s.formKey(p, user, "approve")
 		}
 		if undoable(p) && !v.Bearer {
@@ -586,7 +606,13 @@ func (s *Server) proposalPage(r *http.Request) (any, error) {
 	v.Closing = v.CanDrop && slices.Contains(closing, p.State)
 	v.Unwritten = v.Closing && p.State == ledger.StateApplying
 	v.TwoAlike = v.Unwritten && p.Path == ledger.PathAlarm && strings.HasPrefix(p.Reason, twoAlikeNote)
-	v.CanAgain = v.StaleWhy != nil && (s.role(r) >= editor || s.teamEditsProposal(r, p))
+	v.Danger = s.dropDanger(r, v)
+	if v.Comments, err = s.commentsView(r, "proposal", fmt.Sprint(p.ID)); err != nil {
+		return nil, err
+	}
+	// Backtested again when stale, or when its backtest can't tell: the way
+	// out of the hold once the rule has fired.
+	v.CanAgain = (v.StaleWhy != nil || v.CantTell) && (s.role(r) >= editor || s.teamEditsProposal(r, p))
 	v.Body = s.prBody(v.proposalLine)
 	if p.TaskID != 0 {
 		if t, err := s.l.TaskByID(ctx, p.TaskID); err == nil {
@@ -602,7 +628,7 @@ func (s *Server) proposalPage(r *http.Request) (any, error) {
 	}
 	v.Head = headOf(p, v.Evidence, was, known)
 	o := diffOptsOf(r.URL.Query())
-	ds, whole := lineDiff(textLines(p.Before), textLines(p.After))
+	ds, whole := lineDiff(shownLines(p.Before), shownLines(p.After))
 	v.Diff = diffShown{D: shapeDiff(ds, whole, o), Old: "Now", New: "As proposed"}
 	if p.Kind == ledger.KindUndo {
 		v.Diff.Old, v.Diff.New = "As the change left it", "As it was before"
@@ -643,6 +669,7 @@ func (s *Server) proposalPage(r *http.Request) (any, error) {
 	if v.Steps, v.StepsCut, v.StepsOlder, err = s.stepsOf(r, p); err != nil {
 		return nil, err
 	}
+	v.Policy, v.PolicyAt = policyApproval(v.Steps, len(p.Approvals), v.Need)
 	if err := s.boundsOf(r, p, &v); err != nil {
 		return nil, err
 	}
@@ -651,6 +678,34 @@ func (s *Server) proposalPage(r *http.Request) (any, error) {
 	return v, nil
 }
 
+// policyApproval says whether Lapilli approved a proposal itself, and when:
+// a step of its own moved it to approved, or approved it as fewer approvals
+// are needed, with fewer approvals kept than are needed. The people's
+// approvals are all that are kept, so without this the card would say none
+// had approved a change its history says was approved.
+func policyApproval(steps []proposalStep, kept, need int) (bool, time.Time) {
+	if kept >= need {
+		return false, time.Time{}
+	}
+	// Steps are oldest first; waiting again for approval takes it back.
+	var at time.Time
+	for _, st := range steps {
+		switch {
+		case st.Kind == "demoted":
+			at = time.Time{}
+		case st.By == ledger.Proposer && (st.Kind == "promoted" || st.Kind == "state" && st.State == ledger.StateApproved):
+			at = st.At
+		}
+	}
+	return !at.IsZero(), at
+}
+
+// Counted is how many approvals it has toward the number asked for: the
+// people's. Lapilli's by policy is told on a line of its own, not counted:
+// --approvals may have been raised since, and then "2 of 3" would count
+// Lapilli as one more person.
+func (v proposalView) Counted() int { return v.Have }
+
 // ByLapilli says Lapilli itself made it, which a page names as it is.
 func (l proposalLine) ByLapilli() bool { return l.MadeBy == ledger.Proposer }
 
@@ -658,6 +713,17 @@ func (l proposalLine) ByLapilli() bool { return l.MadeBy == ledger.Proposer }
 // page: applied, by a path Lapilli carries out, and not an undo itself.
 func undoable(p ledger.Proposal) bool {
 	return p.State == ledger.StateApplied && p.Kind != ledger.KindUndo && p.Path != ledger.PathNone
+}
+
+// shownLines are a rule's text, as a proposal shows it, in lines: a first
+// line that names the rule and its group, which never has the group's
+// parentheses empty, as one kept before a rule with no group said it.
+func shownLines(text string) []string {
+	ls := textLines(text)
+	if len(ls) > 0 {
+		ls[0] = strings.TrimSuffix(ls[0], " ()")
+	}
+	return ls
 }
 
 // textLines are a text's lines, a last empty one left out: none for none.
@@ -694,6 +760,9 @@ func (s *Server) prBody(l proposalLine) string {
 		// Counted, not judged, as --compare says of such a period.
 		fmt.Fprintf(&b, "Backtest from %s to %s: fired %d times as it is, %d as proposed. %s %s\n\n",
 			bt.From.Format("2006-01-02"), bt.To.Format("2006-01-02"), bt.Before.Firings, bt.After.Firings, verdict.NoRecordCompared, noRecordFewer)
+	} else if bt != nil && l.CantTell {
+		fmt.Fprintf(&b, "Backtest from %s to %s: it can't tell what the change does (neither version fired).\n\n",
+			bt.From.Format("2006-01-02"), bt.To.Format("2006-01-02"))
 	} else if bt != nil {
 		fmt.Fprintf(&b, "Backtest from %s to %s: fired %d times, %d catching an incident, as it is; %d and %d as proposed.",
 			bt.From.Format("2006-01-02"), bt.To.Format("2006-01-02"), bt.Before.Firings, bt.Before.White, bt.After.Firings, bt.After.White)
@@ -823,7 +892,7 @@ func kindText(kind string) string {
 	case ledger.KindDelete:
 		return "deleting it"
 	case ledger.KindSays:
-		return "a fix to what it says"
+		return "a fix to its alert text"
 	case ledger.KindUndo:
 		return "undoing a change"
 	case ledger.KindAdd:
@@ -945,6 +1014,13 @@ func (s *Server) postApprove(w http.ResponseWriter, r *http.Request) {
 	// broken, its backtest replayed to the end.
 	if ls[0].AddHeld != "" {
 		s.oops(w, r, errAddHeld)
+		return
+	}
+	// One whose backtest can't tell what it does is approved on no
+	// evidence: its page offers no form, and one shown before it was
+	// backtested is refused here.
+	if ls[0].CantTell {
+		s.oops(w, r, errCantTell)
 		return
 	}
 	// As it was shown, and read here: backtested again meanwhile, it
@@ -1079,10 +1155,31 @@ func (s *Server) postDrop(w http.ResponseWriter, r *http.Request) {
 		s.oops(w, r, err)
 		return
 	}
+	// Dropping, like closing, asks first and asks why: the proposal's page
+	// comes back with what was typed.
+	fp := formPage{name: "proposal", view: s.proposalPage, path: fmt.Sprintf("/proposals/%d", id), pathID: fmt.Sprint(id), form: "delete", anchor: "#danger",
+		labels: map[string]string{"reason": "Why", "ack": "Confirm", "settled": "Confirm", "unwritten": "Confirm"}}
+	why := strings.TrimSpace(strings.Map(func(c rune) rune {
+		if unicode.IsControl(c) || unicode.Is(unicode.Cf, c) {
+			return ' '
+		}
+		return c
+	}, r.PostFormValue("reason")))
 	if !slices.Contains(closing, p.State) {
 		// Moved past Lapilli's hands meanwhile, it is closed only with a reason.
+		var errs []fieldErr
+		if !acked(r) {
+			errs = append(errs, errNotAcked)
+		}
+		if why == "" || utf8.RuneCountInString(why) > 400 {
+			errs = append(errs, fieldBad("reason", "say why it is dropped, in 400 characters at most"))
+		}
+		if len(errs) > 0 {
+			s.formFail(w, r, fp, errs...)
+			return
+		}
 		open := slices.DeleteFunc(slices.Clone(from), func(st string) bool { return slices.Contains(closing, st) })
-		if _, err := s.l.Move(ctx, id, open, ledger.StateDropped, s.user(r), ledger.Step{}); err != nil {
+		if _, err := s.l.Move(ctx, id, open, ledger.StateDropped, s.user(r), ledger.Step{Reason: "dropped: " + why}); err != nil {
 			s.oops(w, r, err)
 			return
 		}
@@ -1093,14 +1190,15 @@ func (s *Server) postDrop(w http.ResponseWriter, r *http.Request) {
 		s.oops(w, r, s.forbidden(admin))
 		return
 	}
-	why := strings.TrimSpace(strings.Map(func(c rune) rune {
-		if unicode.IsControl(c) || unicode.Is(unicode.Cf, c) {
-			return ' '
-		}
-		return c
-	}, r.PostFormValue("reason")))
+	var errs []fieldErr
+	if !acked(r) {
+		errs = append(errs, errNotAcked)
+	}
 	if why == "" || utf8.RuneCountInString(why) > 400 {
-		s.oops(w, r, bad("say why it is closed, in 400 characters at most"))
+		errs = append(errs, fieldBad("reason", "say why it is closed, in 400 characters at most"))
+	}
+	if len(errs) > 0 {
+		s.formFail(w, r, fp, errs...)
 		return
 	}
 	step := ledger.Step{Reason: "closed by an admin: " + why}
@@ -1123,7 +1221,7 @@ func (s *Server) postDrop(w http.ResponseWriter, r *http.Request) {
 			// It reached the cloud, twice alike: what a person did there
 			// settles it, not that it didn't reach it.
 			if r.PostFormValue("settled") != "1" {
-				s.oops(w, r, bad("two policies alike are in the project, and which is Lapilli's isn't known: close it only once you settled them in the console, and say so"))
+				s.formFail(w, r, fp, fieldBad("settled", "two policies alike are in the project, and which is Lapilli's isn't known: close it only once you settled them in the console, and say so"))
 				return
 			}
 			step.Reason = "closed by an admin, who settled in the console the two policies alike a lost answer left: " + why
@@ -1137,11 +1235,11 @@ func (s *Server) postDrop(w http.ResponseWriter, r *http.Request) {
 		if r.PostFormValue("unwritten") != "1" {
 			switch p.Path {
 			case ledger.PathRuler, ledger.PathLoki:
-				s.oops(w, r, bad("the ruler can't be read back, so whether the change was written isn't known: close it only if you know it didn't reach the ruler, and say so"))
+				s.formFail(w, r, fp, fieldBad("unwritten", "the ruler can't be read back, so whether the change was written isn't known: close it only if you know it didn't reach the ruler, and say so"))
 			case ledger.PathAlarm:
-				s.oops(w, r, bad("the cloud can't be read back, so whether the change was written isn't known: close it only if you know it didn't reach the cloud, and say so"))
+				s.formFail(w, r, fp, fieldBad("unwritten", "the cloud can't be read back, so whether the change was written isn't known: close it only if you know it didn't reach the cloud, and say so"))
 			default:
-				s.oops(w, r, bad("Grafana can't be read back, so whether the change was written isn't known: close it only if you know it didn't reach Grafana, and say so"))
+				s.formFail(w, r, fp, fieldBad("unwritten", "Grafana can't be read back, so whether the change was written isn't known: close it only if you know it didn't reach Grafana, and say so"))
 			}
 			return
 		}
@@ -1643,4 +1741,30 @@ func (s *Server) proposedRules(ctx context.Context) (map[string]bool, error) {
 		out[p.Rule] = true
 	}
 	return out, nil
+}
+
+// dropDanger is where a proposal is dropped, or, past Lapilli's hands,
+// closed: both ask why, and a box ticked.
+func (s *Server) dropDanger(r *http.Request, v proposalView) dangerView {
+	lg := lang(r)
+	d := dangerView{Title: "Drop this proposal", Action: fmt.Sprintf("/proposals/%d/drop", v.ID), Button: "Drop it", Reason: true, ReasonMax: 400,
+		Ack: "I want to drop this proposal", Back: s.backFor(r, "delete"),
+		Facts: []string{tr(lg, "Nothing is applied. The proposal, its backtest and its history stay, and the rule can be proposed again.")}}
+	if !v.Closing {
+		return d
+	}
+	d.Title, d.Button, d.Ack = "Close this proposal", "Close it", "I want to close this proposal"
+	switch {
+	case v.TwoAlike:
+		d.Hint, d.BoxName, d.BoxLabel = "It was made again, twice alike after the cloud's answer was lost: it is read back once more first, and closed, failed, only if two are still there.", "settled", "I settled the two policies alike in the console"
+	case v.Unwritten && (v.Path == "ruler" || v.Path == "loki"):
+		d.Hint, d.BoxName, d.BoxLabel = "It was sent to the ruler and can't be read back yet: it is read back once more first, and closed, failed, only if it still can't be.", "unwritten", "I know the change didn't reach the ruler"
+	case v.Unwritten && v.Path == "alarm":
+		d.Hint, d.BoxName, d.BoxLabel = "It was sent to the cloud and can't be read back yet: it is read back once more first, and closed, failed, only if it still can't be.", "unwritten", "I know the change didn't reach the cloud"
+	case v.Unwritten:
+		d.Hint, d.BoxName, d.BoxLabel = "It was sent to Grafana and can't be read back yet: it is read back once more first, and closed, failed, only if it still can't be.", "unwritten", "I know the change didn't reach Grafana"
+	default:
+		d.Hint = "Lapilli no longer follows its pull request, which is left as it is on the host: close or revert it there."
+	}
+	return d
 }

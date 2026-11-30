@@ -3,6 +3,7 @@ package serve
 import (
 	"context"
 	"maps"
+	"net/url"
 	"regexp"
 	"slices"
 	"sync"
@@ -206,4 +207,27 @@ func (s *Server) teamFilter(o *owners, name string) (teamFilter, *ledger.Team) {
 		return f, &t
 	}
 	return f, nil
+}
+
+// teamRules is the team a page is looked at for, by the rules it owns:
+// what a list of firings or of quiet windows is picked by, since the
+// ledger keeps no team of its own for either (on says a team was picked).
+type teamRules struct {
+	team  ledger.Team
+	rules []string
+	on    bool
+}
+
+// teamRulesOf reads the team= of a query: a team no one has is all teams,
+// as everywhere (teamFilter).
+func (s *Server) teamRulesOf(ctx context.Context, q url.Values) (teamRules, error) {
+	o, err := s.owners(ctx)
+	if err != nil {
+		return teamRules{}, err
+	}
+	t, ok := o.team(q.Get("team"))
+	if !ok {
+		return teamRules{}, nil
+	}
+	return teamRules{team: t, rules: o.rulesOf(t.Name), on: true}, nil
 }

@@ -1,0 +1,20 @@
+{{/* One filter pattern for every list (docs/design/ui.md, "One filter
+pattern for every list"). The row: the filters in effect as chips that
+take each away, how many are shown, and Clear all. */}}
+{{define "filterrow"}}<div class="filter-row">
+{{- with .Chips}}<ul class="chips" aria-label="{{t "Filters in effect"}}">{{range .}}<li><a class="chip" href="{{if $.Link}}{{$.P.Link .Href}}{{else}}{{.Href}}{{end}}"><span class="vh">{{t "Remove filter:"}} </span>{{t .Group}}: {{if .Raw}}<bdi>{{shown .Value}}</bdi>{{else}}{{t .Value}}{{end}} <span aria-hidden="true">✕</span></a></li>{{end}}</ul>{{end}}
+{{- if or .Of .Chips}}<p class="of">{{.Of}}{{if .Chips}}{{if .Of}} {{end}}<a href="{{if .Link}}{{.P.Link .Clear}}{{else}}{{.Clear}}{{end}}">{{t "Clear all"}}</a>{{end}}</p>{{end}}</div>{{end}}
+
+{{/* A few values a list is read by at once, as links like the bar's
+segments: each the list picked by that value, "all" first. facets are a
+pickView's Facets. */}}
+{{define "instantfacets"}}{{range .}}{{if .Instant}}<div class="instant"><span class="bar-k" id="inst-{{.Param}}">{{t .Name}}</span><ul class="seg facet-seg" aria-labelledby="inst-{{.Param}}">{{range .Links}}<li><a href="{{.Href}}"{{if .Current}} aria-current="true"{{end}}>{{if .Raw}}<bdi>{{shown .Label}}</bdi>{{else}}{{t .Label}}{{end}}{{if ge .Count 0}} <span class="quiet">{{.Count}}</span>{{end}}</a></li>{{end}}</ul></div>{{end}}{{end}}{{end}}
+
+{{/* A pickView's other facets, and any more of its list's, in one details
+with one Apply. */}}
+{{define "pickmore"}}{{$any := false}}{{range .Facets}}{{if not .Instant}}{{$any = true}}{{end}}{{end}}{{if $any}}<details class="more-filters"{{if .Active}} open{{end}}><summary>{{t "More filters"}}</summary>
+<form method="get" action="{{.Action}}" class="facets pick" aria-label="{{t "More filters"}}">{{range .Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}
+<div class="pick-sets">{{range .Facets}}{{if not .Instant}}{{$f := .}}<fieldset><legend>{{t .Name}}</legend>{{range .Options}}
+  <label class="opt{{if not .Count}} zero{{end}}"><input type="checkbox" name="{{$f.Param}}" value="{{.Value}}"{{if .Checked}} checked{{end}}> <span>{{t .Label}}</span> <span class="n">{{.Count}}</span></label>{{end}}</fieldset>{{end}}{{end}}</div>
+<p class="row"><button class="quiet-button">{{t "Apply"}}</button></p>
+</form></details>{{end}}{{end}}

@@ -273,16 +273,113 @@ kind's contrast in a browser, in light and dark.
 
 ## The frame
 
+### The rows
+
+Top to bottom, the frame goes from the whole to the part: what is global,
+where the reader is, what this page is looked at for, and then the content.
+On a screen 960 CSS px wide or more:
+
+1. **The top bar**, the first row of the page: the breadcrumb on the left,
+   and on the right, the tools of the whole of Lapilli: what the server is
+   doing, the search, and the account (who is signed in) where someone is,
+   else the language, as a compact picker.
+   The search, the language and the account were under the breadcrumb, in
+   the row of the team and the period, so that they read as filters of the
+   page; as in Grafana's top bar, they are above it now.
+2. **The status notices**, if there are any (below): they say what is wrong
+   with what the page shows, so they stand between the tools and the page's
+   own scope.
+3. **The scope**, only the team and the period (`.bar .ctx`), left-aligned,
+   directly over the title. A page with neither has no such row.
+4. The title and the content.
+
+The language is the account's: where someone is signed in, it is a group,
+"Language", of links in the account picker's list (the one chosen
+`aria-current="true"`, each with `lang` and `hreflang`), and the sidebar has
+no language. Where no one is (no sign-in, or signed out), the languages are
+a picker at the top bar's right end, the slot the account takes when
+someone is signed in (`details.picker.end.acct.lang`: its summary the
+language the page is in, by its own name, "Language" read out before it; its
+list the same links, and "Browser's language"). The sidebar's foot had them,
+which at 1280 by 900 was below the fold. On a narrow screen nothing of this
+changes: the language and the account are at the menu's end, and the search
+is the header's link.
+
+### Status notices
+
+The notices of the frame are lines a reader can act on, not log lines.
+
+- **What the server is doing** is one quiet line at the top bar's right end,
+  before the search, verb first and ending in an ellipsis ("↻ Sending the
+  weekly digest…", "↻ Backtesting 2026-11-03 10:00 → 11:00…", with a
+  percentage in place of the ellipsis while every firing is judged again).
+  It was a full-width blue box on every page, with a fragment in it ("the
+  weekly digest"). On a narrow screen there is no top bar beside the
+  breadcrumb, so the same line is drawn beside the breadcrumb of a deep
+  page, else in a row of its own under the header (it is in the page twice,
+  as the sidebar is, and one is shown); a phone's first screen allows for
+  what comes before the title (`fold-390`, which counts it).
+- **On a narrow screen the frame's other notices are one chip**, in the
+  header's row between the menu and the search: the worst kind's sign and
+  how many ("✕ 2 problems", "✕ 1 problem", or "⚠ Changes are paused" where
+  that is all), which opens them in full over the page as the menu does
+  (`details.statuses-fold`, the page behind hidden while it is open). The
+  notices are in the page twice, the full ones for a screen 960 px or wider
+  and the chip's for a narrow one, and one is shown. Stacked they pushed a
+  phone's title ~107 px down (overview 132 to 239); the chip leaves it where
+  it was, and `fold-390` counts the frame's notices again, subtracting only
+  a page's own (an agent's proposal).
+- **An error** is a notice, `.notice.status-bad`, that says first what it
+  means for the reader ("Lapilli hit a problem in incidents: what these
+  pages show may be out of date until it is put right."), with a link to
+  Data sources where it is a source's read, and the raw text behind a
+  `<details class="why">` "The error". A read of a history source says
+  what to check and at what address (`faultLead`); every other error has
+  the general sentence, but a failure that changes nothing the pages show
+  (the weekly digest, a scheduled report or a notice not sent) says what
+  didn't happen: "The weekly digest wasn't sent. What these pages show is
+  not affected." (`unnumberedLead`). An error was shown raw, "incidents: the incidents
+  file: yaml: line 1: …", to everyone.
+- **A data source that is down, or quiet past its bound,** is said on
+  every page, whatever the reader is looking at, since the firings after it
+  are missing from everything a page shows, said by what the source brings
+  and nothing more: "The hourly runs haven't read Prometheus since
+  2026-11-03 10:00 (over 4h): backtests and firings after it are missing.",
+  "Nothing has come in from Alertmanager since … (over 4h): firings after it
+  are missing.", or, for a source that is down, "… has been down since …:
+  …", with a link to Data sources (not on that page, which leads with its
+  own "What is wrong"). Prometheus, as the runs read it, is read as far as
+  the latest run reached, not as far back as it began. Two are
+  named, the others counted. The sidebar's Data sources item carries a ✕
+  drawn as the Tasks and Proposals counts are, read as "1 failing". It is
+  the state the Administration summary's data sources card and the Data
+  sources page judge by (`judgeSource`), read once for the frame
+  (`Server.health`), kept until the ledger, the reads or the minute change.
+  A page asked by a stranger (an error, signed out) has none of it.
+
 ### The sidebar
 
-The pages are in four groups, each named, not a link:
+The pages are in three groups, each named, never a link:
 
 | Group | Pages |
 |---|---|
-| Monitoring | Overview `/`, Rules `/rules`, Incidents `/incidents`, Alert history `/firings` |
-| Improve | Tasks `/tasks`, Proposals `/proposals`, Quiet windows `/windows` |
-| Reporting | Reports `/reports`, Outcomes `/outcomes` |
-| Administration | Teams `/teams`, Roles `/roles`, Settings `/settings`, Sources `/sources`, Run history `/runs`, Cleanup `/orphans` |
+| Monitoring | Overview `/`, Goals `/goals`, Rules `/rules`, Incidents `/incidents`, Alert history `/firings` |
+| Improve | Tasks `/tasks`, Proposals `/proposals`, Outcomes `/outcomes`, Quiet windows `/windows`, Marked windows `/marked` |
+| Administration | Summary `/manage`, Teams `/teams`, Roles `/roles`, Data sources `/sources`, Run history `/runs`, Scheduled reports `/reports`, Activity log `/activity`, Settings `/settings`, Cleanup `/orphans` |
+
+The groups answer three questions: what is happening (Monitoring), what to
+do about it (Improve: the tasks and proposals, how the changes did, and the
+two kinds of window a reader marks to quiet or to explain firings) and how
+Lapilli itself is run (Administration). There was a fourth, Reporting
+(Reports, Outcomes, Goals), which split what a reader acts on from what
+they only read: Goals is read as the state of the whole, so it is
+Monitoring's; Outcomes is read to see what the changes did, so it is
+beside the tasks and proposals that made them; the reports are something
+Lapilli does on a schedule, so they are Administration's, as Scheduled
+reports. The two window pages are next to each other. The activity log
+was in no menu and filed under Run history; it is an item of its own.
+The notifications the alert manager sent are no item: they are a page
+under Alert history, Sent notifications (below).
 
 Groups and pages are named by nouns, what they hold, as Argo CD's and
 Grafana's sidebars are. They were verbs (See, Fix, Report, Manage) and
@@ -293,17 +390,15 @@ proposals"), and a page called otherwise read worse beside them than the
 word itself. Outcomes keeps its English name, as "Impact" stood beside
 the impact windows on the same page; in Korean it is 변경 효과, beside
 변경 제안, not 개선 효과 under a group of its own called 개선. Alert
-history is 발화 이력 in Korean, as 알림 is what Lapilli sends there. The
-reports' group is Reporting in English, so that
-its page isn't "Reports › Reports"; the other languages name both alike
-(리포트, レポート, Informes), and the group's name isn't a link. A page is
+history is 알림 이력 in Korean, as practitioners say 알림 for an alert that
+fired (the copy sweep of 2026-11-30; see "Times, and Korean"). A page is
 called what the sidebar calls it: its `<h1>` and `<title>` start with that
 name, and its breadcrumb is that name (`TestPageNamedAsInTheSidebar`), but
 the overview, headed by what it shows; Outcomes before anything is judged
 is "Outcomes: nothing judged yet". So is what names a page elsewhere:
 a cloud alarm's link to Run history, the failed digest's "the Run history
-page says why", the overview's Outcomes card and the Administration page's
-cards. What a page holds keeps its
+page says why", the overview's Outcomes card and the Administration
+summary's cards. What a page holds keeps its
 own words: a proposal, a firing, a run, the Runs tile on Outcomes, a rule's
 Firings and Proposals tabs. The URLs, the API and MCP are as they were.
 
@@ -311,17 +406,27 @@ Firings and Proposals tabs. The URLs, the API and MCP are as they were.
 |---|---|---|---|---|
 | group | Monitoring | 모니터링 | モニタリング | Supervisión |
 | group | Improve | 개선 | 改善 | Mejoras |
-| group | Reporting | 리포트 | レポート | Informes |
 | group, `/manage` | Administration | 관리 | 管理 | Administración |
-| `/firings` | Alert history | 발화 이력 | アラート履歴 | Historial de alertas |
+| `/manage` | Summary | 관리 요약 | 管理の概要 | Resumen de administración |
+| `/firings` | Alert history | 알림 이력 | アラート履歴 | Historial de alertas |
 | `/outcomes` | Outcomes | 변경 효과 | 変更の効果 | Resultados |
-| `/sources` | Sources | 출처 | ソース | Fuentes |
+| `/windows` | Quiet windows | 메인터넌스 윈도우 | メンテナンスウィンドウ | Ventanas de mantenimiento |
+| `/marked` | Marked windows | 이벤트 구간 | イベント期間 | Ventanas marcadas |
+| `/sources` | Data sources | 데이터 소스 | データソース | Fuentes de datos |
 | `/runs` | Run history | 실행 이력 | 実行履歴 | Historial de ejecuciones |
+| `/reports` | Scheduled reports | 정기 리포트 | 定期レポート | Informes programados |
+| `/activity` | Activity log | 활동 기록 | アクティビティログ | Registro de actividad |
 | `/orphans` | Cleanup | 남은 기록 정리 | 整理対象 | Limpieza |
+| `/notifications` | Sent notifications | 발송 기록 | 送信済みの通知 | Notificaciones enviadas |
+
+"Summary" is a word the rule's page uses too (its summary line, and its
+first tab), where Korean reads 요약; the sidebar's is catalogued apart
+(`rule field|Summary`, `rule tab|Summary`), so each is said as it should
+be in its place.
 
 Roles is listed for admins, who alone may open it. A group's name isn't a
-link, but Administration's, which goes to `/manage`, the page of its own
-(below), `aria-current` there. Tasks has the open
+link: the summary, `/manage`, is the first of Administration's pages,
+where the group's pages are shown with what is wrong in each (below). Tasks has the open
 tasks beside it, and Proposals those waiting for an approval, each the
 team's in effect (picked, or the reader's own), as their lists have them,
 or all teams': two counts the ledger gives once each time it changes
@@ -342,9 +447,11 @@ page the reader is on ("Menu · Rules"), cut with an ellipsis where it is
 long; opened, it is a panel over the page, under the header, scrolled
 inside itself, not a list that pushes the page down. It ends with the
 language, each a link, and who is signed in with the sign-out button, as
-two plain lists, and the bar's end is left out there, as it would say them
-twice. The search link goes to the search page, whose form is the page's
-own; the bar's search form is shown there and nowhere else at this width.
+two plain lists, and the account picker is left out there, as it would say
+them twice. The search link goes to the search page, whose form is the
+page's own; the top bar's search form is shown there and nowhere else at
+this width, under the title (a phone's first screen says where it is before
+it asks for typing), and the menu's label there is "Menu · Search".
 The word beside the mark is read out, not shown, under 600 px. The
 breadcrumb is shown only on the page of an item (a rule's), where the
 menu's summary can't say where the reader is; elsewhere it is the summary.
@@ -393,24 +500,20 @@ team's (`name="bar-ctx"`). Both stay on one row at 320 px in every language,
 and the team's name keeps the room that is left. A period alone (a rule's
 page) keeps its links at every width, and wider than 640 px the links stay.
 
-Who is signed in, and the language, are at the bar's right end, on every
-page, those without a team or a search too (an error, signed out): two
-`<details>` pickers drawn as the team's, their lists opening under them
-with their right edge on the page's, scrolling when long; opening one
-closes the other (`name="bar-end"`, no script). The search and the pickers
-are one group, `.bar-right`, at the bar's right, so a bar that wraps keeps
-the pickers at the right of its last line. The language's
-summary is the language in use, with "Language" read out before it; its
-list is every language by its own name (`lang`, `hreflang`; the one
-chosen has `aria-current="true"`) and, first, "Browser's language",
-which forgets the choice (`/lang?to=auto` deletes the `lang` cookie): it
-is the current one while no language is chosen, and the language the
-browser's picks is then in the summary alone. The person's summary is
-their name, "Signed in as" read out before it; opened, it says their role
-and has Sign out, a `POST /auth/logout` form, for a session. With no one
-named (a server that names people, and a request with none, says
-"anonymous": that is no one), a quiet "read-only" stands there, if the server is, else nothing.
-The footer keeps the version and the time zone.
+Who is signed in is at the top bar's right end, on every page (an error
+too, not signed out): a `<details>` picker drawn as the team's, its list
+opening under it with its right edge on the page's, scrolling when long.
+Its summary is their name, "Signed in as" read out before it; opened, it
+says their role, has the language (below), and Sign out, a `POST
+/auth/logout` form, for a session. The language is a group of the list, "Language": every
+language by its own name (`lang`, `hreflang`; the one chosen has
+`aria-current="true"`) and, first, "Browser's language", which forgets the
+choice (`/lang?to=auto` deletes the `lang` cookie): it is the current one
+while no language is chosen. With no one named (a server that names
+people, and a request with none, says "anonymous": that is no one), the
+languages are a picker at the top bar's end and a quiet "read-only" stands before it
+bar's end, if the server is, after it the language picker. The footer keeps
+the version and the time zone.
 
 ### The mark
 
@@ -437,6 +540,19 @@ can name a host inside), so that a stranger reads nothing of the ledger
 or of the server from them, nor whether the team the URL names is there
 (`bare`).
 
+A thing that isn't there says what it was, not that "no such incident"
+(the one `ledger.ErrNotFound` every kind shares): "No rule named X. It may
+have been renamed or deleted." with links to search for it, the rules and
+Cleanup; "No task 999." with a link to Tasks; likewise a proposal, a quiet
+window, a marked window, a report and an incident (`absentOf`, from the
+first part of the address). The page keeps its 404, is headed "Not found",
+and its breadcrumb is the list the thing would be in, then "Not found":
+Monitoring › Rules › Not found. An address no page is at is the same page,
+its breadcrumb "Not found" alone, under no group, in the frame, with links
+to the overview and the search (every unknown route
+is served so: the mux's catch-all), where Go's own answer was a bare line
+with no frame. The API keeps its JSON.
+
 Where a reader goes back to after signing in is kept to 2048 bytes
 (`maxNext`), as the sign-in's cookie holds it and a browser drops a cookie
 past 4096: past that, the page without its query.
@@ -445,15 +561,17 @@ past 4096: past that, the page without its query.
 
 Every page starts with `<nav aria-label="Breadcrumb"><ol>`: the group, the
 page, and the item, the last with `aria-current="page"`: Monitoring ›
-Rules › LatencyP99; Improve › Proposals › #12. The group isn't a link, but
-Administration, whose page lists its pages (Administration › Teams); the page is, with the page
-context. A proposal's item is its `#id` alone, the page's title its whole
-heading (`crumbed`).
+Rules › LatencyP99; Improve › Proposals › #12. The group is never a link;
+the page is, with the page context. A proposal's item is its `#id` alone,
+the page's title its whole heading (`crumbed`). The Sent notifications page
+is an item of Alert history: Monitoring › Alert history › Sent
+notifications, with Alert history marked in the sidebar as the page it is of.
 
 ### The bar
 
-Under the breadcrumbs, every page has a search (below), and the pages that
-show one team's or a period, the choices of them as links: the team (all teams,
+The top bar has the search (below) on every page. Under it, the pages that
+show one team's or a period have the bar, its own row, which is the page's
+scope and nothing else, the choices of them as links: the team (all teams,
 or one) on the overview, the rules, the incidents, the tasks and the proposals; the period
 (1, 4 or 12 weeks) on the rules, the incidents and a rule's page. The
 overview has no period: its tiles are last week beside the week before, by
@@ -470,8 +588,22 @@ the bar's search has its weeks, so that a rule it opens is over them.
 
 The bar is a toolbar on the page itself, not a card round controls with
 edges of their own (bundle 59): each choice's name before it, dim; the
-search box's name read out alone (`.vh`), as its placeholder and its
-button say what it is.
+search box's name, in the top bar, read out alone (`.vh`), as its
+placeholder and its button say what it is.
+
+The team is picked on every page that shows one team's: since the design
+review, the alert history (the firings of the rules the team owns, and, with
+no day asked, its last day with firings), the quiet windows and the reports
+(the team's own), the search (the rules and incidents it owns, and itself)
+and the activity log (the team's changes) honour the bar's team, as the lists
+do, where the bar offered no team on them while the sidebar's counts were the
+team's, which showed every team's data under a team's name. Outcomes shows
+every team's together, which its tiles and charts aren't split by: its bar
+says so in text where the picker would be, "All teams (this page isn't per
+team)", so that its team isn't read as one that was dropped (`barView.TeamAll`,
+`allTeamsPages`). On a phone the search page's team picker and its search share
+a row, and a deep page's bar sits closer under its breadcrumb, so that the
+title stays within the first 160 CSS px (`fold-390`).
 
 A pick is taken at once (bundle 69). The team and period were selects in
 a GET form with a Show button, a second press after the pick, which read
@@ -488,6 +620,66 @@ The page's other parameters are written into each choice, so past 1 KiB
 encoded (`barKeepBudget`) a choice carries the team, the weeks and, on a
 rule's page, its tab alone: a query of junk isn't written out again for
 every team (`TestBarKeepsALongQueryOnce`).
+
+### One action first, and the shared parts
+
+A page, or a section of one, leads with one action, and it alone is a
+filled button; every other button is quiet (`button.quiet-button`,
+`a.button.quiet`), a filter's Apply and a list's per-row actions too.
+
+Deleting, taking a role away and dropping a proposal are apart, in a
+`section.danger-zone` at the end of the item's page: a `details.confirm`
+says what goes with it ("4 tasks, 2 of them open, are deleted with it"), a
+box is ticked, which the server checks as well, and the button is
+`button.danger`. Dropping a proposal asks why, as closing one does.
+
+Numbers with their names are a `dl.stat-grid`, not a sentence: the unit
+is in the name ("Pages while asleep"), and what qualifies a number is a
+`<small>` under it ("since 2026-10-13"). An item's properties under its
+title (a task's status, assignee, team, due date) are a `dl.props`, each
+with its name. A list with nothing in it is the `empty` template: what it
+would hold, and what to do.
+
+A form sent with a mistake comes back with what was typed, the mistake
+said at its field (`aria-invalid`, `aria-describedby`); a write that
+worked lands with a `.notice.status-ok` that says what was saved. An
+example of what a field takes is hint text under it, never a placeholder
+in an empty field (a test fails on a `placeholder=` in the templates but a
+search box's).
+
+How it is done (`flowweb.go`, `templates/flow.html`). A form's handler
+answers a mistake with `formFail`: the page the form was on is worked out
+again as a GET, with the posted values and the mistakes in the request's
+context (`formBack`), and written with status 400. The form's fields read
+`.Back.Val` (what was typed, else what is kept), `.Back.Attr` (the field's
+`aria-invalid` and `aria-describedby`, naming its hint and its mistake) and
+`.Back.Note` (the hint and the mistake under it, `fnote`, each on a line
+of its own); a mistake is a sentence, a capital and a full stop, as the
+ledger's lower-case clause is made one (`sentence`); a notice at the
+top of the form lists each field's mistake with a link to it, and one at the
+top of the page says the first, with a link to the form, for a form far
+down. A mistake is at the field the handler names, or the one a rule on the
+ledger's refusal names (`fieldRule`); one that isn't the reader's to put
+right (a refusal, a missing page) is answered as before. A write that
+worked redirects with `?saved=WORD` or `WORD:N`, which the page says once
+(`savedTexts`; a word that isn't one says nothing). A delete's box is
+`ack=1`: without it the server answers 400 with the page, at its danger
+zone, and deletes nothing. The box says what its action does ("I want to
+delete this task and its comments", "I want to drop this proposal"), not
+one line for all; an incident written in the UI is deleted from its own
+page's danger zone like the rest.
+
+Where a page has more than one form, the buttons are: the page's one
+filled action; a section's own submit filled in its section; the rest quiet.
+The header's "Add a ..." link is quiet, as it only goes to the form, whose
+submit is the filled one.
+
+An item with a page of its own (a task, a quiet window, a marked window, a
+report) has a quiet "Edit" in its header, which opens its form on that page
+(`?edit=1#edit`) in place of what reads at its top; a list's "Edit" goes
+there. A team has no page: `/teams?edit=ID#edit` shows its form at the top.
+A disabled "Edit" is the same quiet button, dashed, everywhere. An example
+is a hint ("For example: ..."), never a placeholder.
 
 ### A page's main action
 
@@ -573,6 +765,46 @@ One partial, `empty`, in three kinds, as Grafana has them:
   look at now.", the one that says all is well too, ok with its sign
   (`allClear`); the others ("No proposals yet.") in no colour.
 
+### One filter pattern for every list
+
+The rules, incidents, proposals, tasks, the alert history and the activity
+log are filtered one way, under the title:
+
+1. A row of the filters in effect, each a chip that takes it away
+   ("Remove filter: Severity: critical"), how many are shown ("21 of 32
+   rules"; "21 that fired, of 32 rules" where the rules that didn't fire are
+   left out, as they are with no performance picked, and said in the fold
+   at the end), and "Clear all", which is there only when a chip is
+   (`filterrow`, `filters.html`). A list's order other than its default is
+   a chip too, "Sorted by: Precision", so there is a way back to it.
+2. The few values a list is read by at once as links like the bar's
+   segments (`ul.seg`, `instantfacets`): each the list picked by that
+   value alone, with the other filters kept, "all" first, the one in force
+   marked `aria-current`, counted where the count is known. On a phone, 640
+   px and under, they are one row that scrolls sideways, not wrapped rows
+   (the links are still reached by Tab; a shadow at the edge that has more
+   says so). Rules:
+   performance. Incidents: where they came from, the signal, how they were
+   caught. Proposals: state, with "open" for the default three. Tasks:
+   status. Alert history: those that caught nothing, the response.
+3. Everything else, free text, labels, dates, many boxes, in one
+   `<details>` "More filters" with one Apply, a quiet button
+   (`pickmore`): the rules' search box and the facets that aren't links,
+   with the marked windows as a facet of their own (a select, `window=during:sale`,
+   which the page turns into `during=` or `outside=`); proposals' kind, way
+   and maker; the alert history's day and rule; the activity log's who,
+   kind and dates. What the links above pick is carried by the form as
+   hidden fields.
+
+The team is only ever the bar's: the activity log has no Team select of its
+own, and its form carries `team=` as hidden context. A list's intro is one
+line that says what to do; what it means is behind "How it works".
+
+On the rules list the row of chips is right under the title, before the
+notices and the badges' legend; when nothing matches, the empty state comes
+before the notices; the two notices that say no incident was written down
+are one.
+
 ## The page context
 
 The team and the period are read from the URL once a request (`pageCtx`),
@@ -597,6 +829,12 @@ don't use them, so they hold however the reader goes.
   them as hidden fields. The form that adds or changes a task is sent to
   `/tasks` with them in its URL, and the task's page it goes to after
   keeps them.
+- A team picked keeps the quiet windows and reports that are for everyone
+  (no team), labelled "All teams" in the list, beside the team's own.
+- A rule's one-line bar on the tabs other than Summary counts notifications
+  as the Summary's tile does: "kept only since DATE" with a dash when the
+  record covers under half the weeks, "since DATE" beside the count when it
+  starts after the weeks do.
 - A link that adds a task about a rule names the rule's own team
   (`team=` when no team owns it), whatever the page's: the tasks page
   picks the team in its URL for the form, and the task is its owner's.
@@ -637,7 +875,10 @@ is `q`; the rules, those that fired in them and those in effect.
 - A filter for the rules in `q` (`team:`, `severity:`, `is:`, `status:`,
   `has:`, `label:`, `group:`) makes it a search of the rules: 303 to the
   rules page, in its canonical form (below).
-- None found says so, with links to all rules and all incidents.
+- None found says so, with links to all rules and all incidents. The
+  search is over every team's unless `team=` is in the URL: a one-team
+  editor's own team is no filter on it. With a team picked it says
+  "Nothing found in payments." and links "Search all teams".
 
 Every redirect is to a fixed path here (`/rules`, `/rules/NAME`,
 `/incidents/ID`, `/`), its values escaped with `url.PathEscape` and
@@ -698,13 +939,13 @@ rows and sum, when no rule shown has one; its facet stays.
 
 ### Filters
 
-The facets are one GET form to `/rules`: the search box, a checkbox for
-each value, the context as hidden fields (team, weeks, order), and Apply;
-beside it, "Clear filters". On a screen 1600 px wide or more it is a panel
-beside the table, the page let wider for it (1400 px); narrower, a
-`<details>` above it, open when a filter is in effect, and the table has
-the page's width (below, "The table fits a laptop's screen"). Like the
-sidebar, it is drawn twice and shown once.
+The facets are the one pattern above: Performance is a row of links over
+the table, and the search box, the other facets (a checkbox for each value)
+and the marked windows are one GET form in a `<details>` "More filters", the
+context as hidden fields (team, weeks, order, and what the links pick), and
+one quiet Apply. The panel beside the table from 1600 px, and the form that
+was drawn twice, are gone: the table has the page's width at every size
+(below, "The table fits a laptop's screen").
 
 | Facet | Parameter | Values |
 |---|---|---|
@@ -725,15 +966,16 @@ before, unless Performance picks Silent: then it is a row, its numbers
 nought, so what Silent counts is what it shows. Those listed below are the
 rules in effect that never fired in the twelve weeks kept, and those that
 fired in them but not in the weeks shown, which the list before left out.
-The header says how many rules are shown, of how many there are for the
+The filter row says how many rules are shown, of how many there are for the
 team and the weeks: "14 of 63 rules".
 
 Every filter in effect has a chip, a link to the same page without it,
 named "Remove filter: Severity: critical": each value, the words, each
 `label:` and `group:`, and the team, whose chip gives `team=`, all teams.
-"Clear filters" keeps the team, the weeks and the order. The order is as
-before: the noisiest first, the most re-fired, the most during deploys;
-each order's link is the same page in it, every filter kept. A chip's
+"Clear all" keeps the team and the weeks, and takes the order away. The
+default order is the noisiest first; the other orders are the column
+headers' (below). Each order's link is the same page in it, every filter
+kept. A chip's
 link, and an order's, are made from what the page read of its URL
 (`rulesAsk`), with one thing changed, never from the URL itself: what the
 page doesn't take, or left out, isn't in them. With no rule shown and
@@ -813,6 +1055,37 @@ its strip and its table, and a label chip is a little smaller: the rule's
 column has the room the sparkline took. From 1200 px the table is as it
 was, and fits at 1280, 1440, 1600 and 1920 px as before.
 
+### One line a row, the columns that sort
+
+The columns are Rule, Fired, Precision, ○ Caught, ● Nothing, then the rest
+(episodes, not judged, actionable, re-fired, during deploys, incidents, the
+12 weeks), and Team and Severity at the end, so that on a phone, where the
+rule's name stays in view and the table stays a table, the numbers come
+right after it. A row is one line at 1280 px for a rule with no more than
+its main badge: the Team cell is the team alone (how its team was found is
+on the rule's page); a label chip that says `team=` of the team in the
+Team column isn't drawn again; the numbers' columns take what their longest
+word needs, and the rule's the rest; and what a row's notes said, and its
+label chips, are behind a `<details>` in the rule's cell, closed, "7
+notes". A rule with more badges than fit is two lines.
+
+The headers of Rule, Fired, Precision, ○ Caught, ● Nothing, Episodes,
+Refired, During deploys, Incidents and, with responses, Actionable are
+links that sort
+(`sort=name|fired|precision|caught|nothing|episodes|refired|deploys|incidents|actionable`),
+drawn as links before they are touched: a dotted underline and ↕, which the
+arrow of the order in force replaces. With no order chosen the list is the
+noisiest first, and ● Nothing says so (`aria-sort="descending"`),
+each starting where its numbers matter most (the most first; the least
+precise, the least actionable and A to Z first); the one in force has
+`aria-sort`, and its link reverses it (`sort=-fired`). A rule with no
+number for the order (no judged firing, for precision) is last either way.
+The filters, the team and the period stay in every link, and the old
+orders, the default, `refired`, `deploys` and `actionable`, keep their
+URLs. The 12-week bars are on one scale, the busiest week of any rule
+shown, said in the column's header ("one scale: 39 a week at most"), so a
+quiet rule looks quiet; a rule's own page keeps its own.
+
 ### The search box
 
 Words are parts of a rule's name, in any case, each one in it; a phrase in
@@ -883,12 +1156,18 @@ of how many caught something), firings (and of them those that caught
 nothing, and how many more a quiet window excused), incidents caught (and
 those it nearly caught: the weeks' near misses, an incident once, as the
 latest week that names it says), human cost (the notifications sent, and
-of them those while people slept and off hours; in Korean 알림 부담), and
+of them those while people slept and off hours; in Korean 발송 부담), and
 the backtest (the share of its firings alike in its replay and in what
 really fired, of how many). Each label is a `<details>` "?" with a
 sentence that says what it is. A number with nothing to say is "–":
 precision without a firing, notifications not kept, a backtest not
-checked; never 0%.
+checked; never 0%. Notifications are kept only from when they were first
+recorded (`NotifiedSince`), which may be after the period began: then the
+count is said with since when ("144 notifications ... since 2026-10-13"), on the
+panel, its "?", the Firings tab's paragraph and the rules list's notes; and
+where they cover under half of the period it is "–", "kept only since
+2026-10-13", never a count of a quarter of the weeks beside twelve weeks'
+other numbers (`notifiedCover`).
 
 The five are a row from 960 CSS px, three and two from 600, two a row
 below: never four and one alone, as `auto-fit` laid them out at 1070 px. A
@@ -1071,6 +1350,15 @@ rule's page is cached by the options on its versions tab alone
 
 ### A proposal's page
 
+A backtest in which neither version fired over its span can't tell what a
+`for` or threshold change does: its page says so in place of a table of
+zeros, and approving it is held (by a person, by `Promote`, through any
+path) until a backtest that fired: "Backtest again" is offered on it, as
+on a stale one, for once the rule has fired. One that fired over under a week is
+told so above its table, as a pattern by the day or the hour may not show
+in it, and is approved on as it is: a deployment's first week has no
+longer span.
+
 `/proposals/{id}`, in Argo CD's order for a change (its diff, its sync's
 dry run, its history), with the backtest in the dry run's place:
 
@@ -1191,6 +1479,21 @@ mean to fire more, to catch what it missed. The
 Dropping, closing (an admin's, with a reason), making it a task and asking
 for an undo are shown disabled with why where the reader may not.
 
+The actions are in the Approval section: approve (the one filled button),
+"Make it a task", and the undo's. Dropping a proposal is apart, in a danger
+zone at the end of the page, as closing is: both ask why (400 characters at
+most, kept in the proposal's history) and a box, and the server refuses
+without them (400, the page back at the zone, what was said kept). "Backtest
+again" is quiet. Comments on a proposal use the comments' store as tasks'
+do (`on=proposal`, the key its id; a team's editors comment on those of
+their rules): no schema change. The change is drawn with line numbers in
+the margin (pseudo-content, so that a copy is its lines alone), the lines
+taken out and put in tinted in the status colours across the diff, and the
+two switches as segmented controls (`ul.seg`). Its first line names the rule
+and, in parentheses, its group, and no parentheses when it has none. Below
+40rem the backtest is a row for each measure, "Fired 21 → 1, down 20", and
+the list a card for each proposal, its state in view.
+
 The page is cached by what it reads of its query, its diff's options, the
 team and the weeks, in one order (`proposalQuery`), as a rule's page is:
 another parameter, an option it doesn't take, or another order is the
@@ -1198,10 +1501,14 @@ same page, worked out and kept once.
 
 ### The proposals list
 
-Facets with counts, as the rules list's, as one GET form folded in a
-`<details>`, "Filters", open when a filter but the default state is in effect
-(`pickView.Active`), a chip for each filter in effect under it, and the team in the bar (`team=`, a team's editor's own
-team taken as on the other pages); a proposal's team is its rule's.
+Facets with counts, as the rules list's, in the one filter pattern ("One
+filter pattern for every list"): the state is a row of links ("all", "open",
+then each state, counted; `pickFacet.instant`, the "open" link
+`defLabel`), the other facets one GET form in "More filters" with one
+Apply, which carries the state's picks as hidden fields, a chip for each
+filter in effect under the title with "n of m proposals" and "Clear all",
+and the team in the bar (`team=`, a team's editor's own team taken as on
+the other pages); a proposal's team is its rule's.
 
 | Facet | Parameter | Values |
 |---|---|---|
@@ -1248,13 +1555,28 @@ show with the value picked alone in its facet and what the others pick
 
 ### The tasks
 
-Their status is a facet with counts in place of the status links: open
-(open and being done), done, dropped, the form sending `status=all` as the
-proposals' does, the team kept. `?status=done`, `dropped` and `all` mean
+Their status is a facet with counts, a row of links (open, which is open and
+being done, done, dropped, and "all", `status=all`, as the proposals'),
+with no form, the team kept. `?status=done`, `dropped` and `all` mean
 what they meant, and any other, `doing` among them, is the open ones, as
 it was. The counts
 are the team's tasks in each status, in one read (`TasksByStatus`), and
 the page says how many of them it shows.
+
+The list reads title and status first, then the due date, then the kind,
+what it is about, the team and the assignee, so that a phone's width shows
+the first three. A task to write something is "write a runbook" when it is
+about a rule and "write a rule" when it isn't (`taskKind`).
+
+A task's page: under the title, `dl.props` (status, kind, rule, incident,
+team, assignee, due, made by). One step forward is the filled button:
+"Start" (open), "Done" (being done), "Reopen" (done or dropped); the status
+is not in the form that changes the task, which keeps it as it is. The
+comments keep their place, "Comment" quiet. At the end, a danger zone: a
+quiet "Drop" (it stays, off the open ones, and Reopen brings it back) and
+the delete, which says how many comments go with it and asks for the box.
+"Edit" in the header opens the form in place of the properties
+(`?edit=1#edit`).
 
 ### A quiet window's preview
 
@@ -1412,7 +1734,7 @@ the signal `impact`.
 
 ### Incident sources
 
-Below it, "Incident sources" (인시던트 출처): where the incidents firings
+Below it, "Incident sources" (인시던트 소스): where the incidents firings
 are judged against come from, a row each, with its state in the status
 colours (and its word), when it last wrote or was read, how many incidents
 it gave in four weeks, and what it is:
@@ -1466,25 +1788,28 @@ on): each window's key, its tasks linked, its comments counted.
 
 ### Sources, and the activity log
 
-`/sources`, in Administration after Settings: every source `serve` reads,
+`/sources`, Data sources in Administration: every source `serve` reads,
 a row each (its name, and the flag it is given by; where it is read, for
 an admin), with its kind, its state in the incident sources' words and
 colours (`✓ working`, `✕ failing`, `⚠ quiet`, `↻ waiting`, `source/…`), `✕
 down` beside it once it is down by its bounds (told or not), the reads in a row that failed, when
 it was last read well, the rules it gave, how far behind it is and how
 long its last read took, and its last error, as Run history says a run's.
-A line above the table counts them by state; below it, links to the
+A line above the table counts them by state, each source once, by its
+worst (down, then the rest), so that the counts add up to the sources; below it, links to the
 incident sources on the Settings page and to Run history. The status
 banner's failure, when it is a source's read, links here, and so does Run
-history. Its words in Korean are 출처, as the incident sources' are (인시던트
-출처), and 다운 for down.
+history. A source that is down is said on every page too (above, "Status
+notices"). Its words in Korean are 데이터 소스 (the incident sources' are
+인시던트 소스), and 다운 for down.
 
-`/activity` is an item of Run history (the breadcrumb Administration › Run
-history › Activity log; Run history marked in the sidebar as the page it
-is of). A GET form filters it, with no script: who, a kind (a select, the
-roles only for an admin), a team (a select of the teams), since and until
-(date fields), Show, and a link that clears who, kind and dates, the
-team staying the page's, as every link carries it. Below it, the export
+`/activity` is an item of Administration of its own (the breadcrumb
+Administration › Activity log), after Scheduled reports. A GET form filters it, with no script, in "More filters" with one
+Apply: who, a kind (a select, the roles only for an admin), since and
+until (date fields); there is no Team select, the team is the bar's, and
+the form carries `team=` as hidden context. The filters in effect are chips
+with "Clear all" under the title, the team staying the page's, as every
+link carries it. Below it, the export
 with the same filters, CSV and JSON. The table: when, who, the kind, what
 changed, and its before and after in a `<details>`, its `<pre>` wrapped
 at the cell's width; "Older" goes on from the page's last change, "The
@@ -1492,16 +1817,76 @@ newest" back to the first. Korean: 활동 기록; a kind is the noun the
 sidebar uses for its page where there is one (변경 제안, 메인터넌스 윈도우,
 이벤트 구간, 남은 기록 정리), 사람의 판정 for a verdict.
 
-### The Administration page
+### Administration pages: labels, hints and words
 
-`/manage`, Administration: a card for each page of the Administration
-group and for the reports (their recipients and the weekly digest), each
-with a line on what it is for and, where cheap, a fact (how many teams,
-how many sources, how many reports, how far the firings are in): Teams,
-Roles (admins only, as in the sidebar), Settings, Sources (bad, "A source is
-failing or down.", when one is), Run history, Reports, Cleanup, and where
-notices go (below, "First use"). The sidebar's Administration links to
-it, and the breadcrumbs of its pages start with it. When `--config` can't be used, the Settings card says so.
+Settings, Scheduled reports, Quiet windows, Sources, Run history, the
+Activity log, Goals and Outcomes say what a thing is before how it is
+written.
+
+- A field has a human label ("Lead time before an incident"), its flag
+  small after it (`code.flag`), a one-line hint under it (`.field-hint`,
+  tied with `aria-describedby`), and what serve was started with. A
+  setting that is on or off is a select, never free text.
+- Settings starts with a list of its sections (`nav.toc`): Matching,
+  Noise, Incident criteria (with Impact signals when they are named),
+  Service graph, Changes to the rules, Status. Each form's button says
+  what it saves ("Save the noise settings"). What can't be changed on the
+  page, the incident sources, the flags serve was started with, the
+  declared configuration, the notifications and routes, is under one
+  Status heading, at the end. A sentence is never in a badge: "judged
+  again" is a `.notice`.
+- Scheduled reports: a State column of pills (On, Off, Not sent, with why
+  under it), When in words ("Tuesdays at 10:00, the week before", worked
+  out by `reportWords`) with the syntax small under it, and Holds as
+  names, folded past four; in the form, Holds is a checklist with a line
+  on each section, and the syntax is a hint under When and Span. A
+  report's page is a `dl.props`.
+- Quiet windows: the schedule in words and where the window is now
+  (`windowWhenOf`: "Every Saturday 01:00–03:00", "Active now, until
+  03:00", "Next: Sat 11-07 01:00", "Ended 2026-10-31"), in the list and
+  on the page. A window's page counts what it excused in a `dl.stat-grid`
+  before the firings, 15 at first and the rest in a `<details>`. The
+  preview says regular repeats in a line ("Daily 10:00–11:00, 28 times,
+  11-04 → 12-01", `previewSummary`) with every occurrence behind a
+  `<details>`. Syntax help is a hint under its field.
+- Sources: what is wrong leads, as a notice listing each down, failing or
+  quiet source with its reason ("Prometheus: nothing since 11-03 00:00,
+  past its 4h bound"); the table lists those first, and shows no "behind"
+  or "last error" a source that is down has nothing to say with. Run
+  history's runs have a How it ended column, as the pull request
+  backtests have. The activity log's rows link to the rule, task,
+  proposal, window, report, team or incident they are about, and say
+  "saved" where the ledger's text says "kept".
+- Goals and Outcomes open with one line on what the page is for; what a
+  number means, and how it is worked out, is under "How it works".
+
+### The Administration summary
+
+`/manage`, Summary, the first item of Administration: a card for each of
+the group's other pages, in the sidebar's order and under the names it
+gives them (`TestManageHasSources` holds the two together): Teams, Roles
+(admins only, as in the sidebar), Data sources (bad, "A source is failing
+or down.", when one is), Run history, Scheduled reports (their recipients
+and the weekly digest), Activity log, Settings and Cleanup. Each has a
+line on what it is for and, where cheap, a fact (how many teams, how many
+sources, how many reports, how far the firings are in). The Settings card
+holds the notification channels (below, "First use"): a link, "Notification
+channels", where notices go and whether they went, and, where the
+notifications are worked out, a link to Sent notifications. When `--config`
+can't be used, the Settings card says so. Its one line says what the
+reader does here: pick a part to look after.
+
+### Sent notifications
+
+`/notifications`, where the notifications are worked out: the notifications
+the alert manager sent, for each receiver, beside those worked out from its
+configuration. It was a page of Monitoring called Notifications, which read
+as the notices Lapilli sends; it is called by what it holds, Sent
+notifications (발송 기록), and it is under Alert history, which is the page
+of what fired. Its one line says what the reader does there (see what was
+sent, beside what is worked out); how it is worked out is behind "How it
+works". The sidebar has no item for it; its way in is the link in the
+Administration summary's Settings card.
 
 ### What `--config` declares
 
@@ -1540,6 +1925,13 @@ teams a ledger kept from before whose names differ only in letter case,
 to be renamed.
 
 ### Cleanup
+
+Each row's "Move" is quiet, and so is its "Delete it", a link to
+`?delete=NAME#danger`, which adds a danger zone at the end of the page: the
+note, the tasks (and how many are open) and the comments that go, the box,
+and the button. `POST /orphans/delete` refuses without the box (400, the
+page back at the zone). A move that can't be comes back with what was typed
+in the row and the mistake under it.
 
 `/orphans`, Cleanup, under Administration: a rule deleted or renamed leaves its note, its
 tasks, the comments on it and its proposals not finished with under a
@@ -1611,8 +2003,8 @@ GET form of their own, beside it, not around it): a checkbox a row, its
 accessible name the rule's, and a bar, "With the rules picked": Make a task
 for each, a team and Set the team, a disposition and Set the disposition,
 each its own button (`do=task|team|status`). For one who may use it, a line
-over the table says what picking does, and the bar is shown once a rule
-is picked, at the foot of the window, over the page (`:has`), so that the
+over the table says what picking does, and the bar, after the table, is
+shown once a rule is picked, at the foot of the window, over the page (`:has`), so that the
 list starts near the top and nothing in it moves under the pointer; the
 page is scrolled, and padded at its foot, by the bar's tallest, so that
 what takes the focus is never under it (WCAG 2.4.11); one
@@ -1689,6 +2081,28 @@ row's checkbox, that would be a write for every row picked. Each bulk
 form's first button is a disabled one, `hidden`, so that Enter does
 nothing, and no one sees it, nor does a screen reader say it; each
 action is a button pressed (`TestBulkNoEnter`).
+
+Since the design review the bar is quiet: no filled button, since the
+page's action is the list; the legend counts what is picked, "Picked: 2",
+by a CSS counter over the boxes ticked (the bar is after the table, so the
+counter has run), the buttons are not numbered, as a counter can't be in a
+label; and the write with most reach, "Propose for each", is last, after
+the task, the disposition and the team. The alert history's bar is the
+same, hidden until a firing is picked, and has "Save for those picked"
+(whether it needed action) first, and "Mark the picked as real", which
+writes incidents, last.
+
+What a bulk write did is a `.notice` of the worst kind present, bad if
+anything failed, warn if anything was refused, left or not tried, ok if
+all was done, with a list under its first line, failures first, one line
+a kind, each naming the rules it concerns (`bulkResult.Lines`): the
+first eight of each kind, "and 3 more" past them, carried in the URL as
+`failed_rules=` and the like, read within bounds (no more than the kind
+counts, short, no control characters; else the whole result is dropped).
+
+An alert history row's controls, "This was real", whether it needed action
+and "Unrelated", are one group on a line (`.said-ctl`), wrapping where the
+column is narrow.
 
 ### A proposal for the rules picked
 
@@ -2052,6 +2466,88 @@ says the date with each time. The rows are a table, a rule's name in a
 row header and its firings an SVG on the shared axis; the same numbers,
 and when each firing started, are a table in a `<details>` under it.
 
+### The monitoring pages after the design review
+
+What changed on the overview, a rule's page, an incident's page, Alert
+history and Marked windows; where it differs from what is above, this is
+how they are.
+
+**The overview** is titled by the week it is about ("Week of 2026-10-26"),
+and its lede is one line: compared with the week before, the trends cover
+12 weeks. The headline sentence comes first after it, then the tiles (the
+four, then the rest, smaller), then one small line of how far to trust
+them: the backtest's agreement with what fired, the last run and its
+history. Then What to look at, the heatmap, the trend (the charts), the
+weeks as a table, and last the open tasks, the goals and the outcomes.
+
+- What to look at is a table: What (one link: the rule, or an incident, a
+  goal), Why (plain text, with the time it speaks of under it: "week of
+  10-26", "4 weeks", "backtest 10-26 → 11-02"), the suggested action, and
+  the task (the pill, or "Make it a task"). Several rows may be of one
+  rule; the item has one task control, and one What cell (`rowspan`, the
+  rule's name, linking its page) over its rows, whose Why never says the
+  rule's name again (`expectReason`). The third chart, alone in its row,
+  is no larger than its siblings (its width is capped, so that its height
+  and axis labels are theirs).
+- The week still going is drawn apart in every chart: its columns lighter
+  and dashed, its point on the precision line hollow and joined by a
+  dashed step, and a legend entry, "so far, 2 of 7 days". The heatmap
+  leaves it out of the shades (its scale is the whole weeks'), draws it
+  dashed, and on a phone leaves its column off, so that it starts at the
+  last whole week. The data label of the precision chart is on the last
+  whole week.
+- The precision chart's axis reaches the noisy line, drawn and named. A
+  tile's sparkline starts at zero (times before an incident began keep
+  their below), so 5 to 7 isn't a doubling. Caught is blue in every chart
+  and legend; missed is ✕.
+- A "Set up" card heads the page while a step is open: the teams the rules'
+  labels suggest and none made (to Teams), no incident from any source (to
+  the incident sources), the weekly digest on and going nowhere (to
+  Settings). Each goes when done, the card with the last.
+
+**A rule's page** has the tabs right under the header (name, badges,
+actions, what is known of it, what to check). The panel, the episodes and
+the 84 days belong to the Summary; every other tab has one line of its
+numbers: Fired, Precision, Caught, Notifications. The Summary opens with
+"What it is": the expression, `for` and `keep_firing_for` of the version in
+effect (the threshold is in the expression). The header's badges are the
+list's, a broken expectation among them, and the Expectations tab's count
+is red when one is broken. A precision under the noisy line says so under
+its number, and its change isn't called better, whatever way it went. One
+filled button: "Propose a change" (on the Proposals tab, the form's);
+the rest are quiet. The definition of an episode is behind a "?", and a
+rule owned by its name's pattern says so, the pattern behind a "The
+pattern". The Firings tab's numbers are stat grids, each with its unit
+in its name: "Notifications while asleep" (what was sent) beside
+"Firings while asleep" (what fired). The qualifier of the notification
+counts, since when they are counted, is a `<small>` under the first.
+
+**An incident's page** has its verdict beside its name, as the list says it
+(✓ caught, ◐ only noisy rules caught it, ✕ missed). A missed incident a
+rule nearly caught has, as its one filled action, a task to make that rule
+catch it (there is no link that starts a proposal with the change: the
+proposal forms are posted); the near miss's words are beside it. The
+timeline has the card's whole width, an axis ticked every 5 minutes to 24
+hours (the least that gives eight or fewer) with the incident's start and
+end marked and said, and shows its window when nothing fired. The list
+says how an incident was caught once: the rule, a link, and how long
+before or after it (no Lead column), and the sentence over it no longer
+repeats the counts the filters carry.
+
+**Alert history** says in one line what the page is for, and keeps how it
+works behind "How it works". Its hour chart has a scale (0 and the most in
+an hour), and an hour that hasn't come is a dashed box, not a quiet hour's
+short bar. A rule's name breaks where its words begin (`wbr`), never in
+the middle of one. Not done: a "Last 24 hours" beside the day picker; the
+page, its hour chart (by the clock hour of one day) and its links are of a
+day, and a span would change all three.
+
+**Marked windows** says what it is for in a line, how it works behind "How
+it works", and, with none, is the `empty` state with its one action, the
+form folded behind it as Incidents' is (`add=1` opens it). An occurrence's
+start and end are one column, so the table fits beside the sidebar at
+1,280 px.
+
 ## First use
 
 Bundle 20, from a real deployment used as a first-time reader would: 62
@@ -2247,22 +2743,39 @@ something and caught nothing (a chart's legend and name, a cell's title, a
 note), not 무언가를 잡음 and 아무것도 못 잡음; 백테스트 for a replay, as a
 rule's panel says it and as Korean DevOps does, not 재생, so that the
 overview's check of the replay and a rule's Backtest are one word; 자는
-시간 오탐 for Woken for nothing, not 괜히 깨운 발화, which said people were
+시간 오탐 for Woken for nothing, not 괜히 깨운 알림, which said people were
 woken in vain where only the hours are known; 검토 대상 for What to look at,
 남은 기록 정리 for Cleanup, which holds what is left of rules no longer in
 effect and of impact windows. 오탐 is the ● stone's name, a verdict: where
 a count may hold firings not judged (the hours asleep and off hours of
 the firings that caught nothing, a rule's notifications for them, a
-backtest's prediction), Korean says what they are, 인시던트를 잡지 못한
-발화, and the rules list's line says "caught nothing or not judged" for a
-rule with some not judged. 발화 stays: a firing, as Prometheus has it, apart
-from 알림, a notification sent; 알림 for both would read the notifications'
-count into the firings'. The Korean is 해요체 throughout; bundle 59 says
+backtest's prediction), Korean says what they are, 인시던트를 탐지하지 못한
+알림, and the rules list's line says "caught nothing or not judged" for a
+rule with some not judged. The Korean is 해요체 throughout; bundle 59 says
 less in it, not otherwise, as a page in another register beside the rest
 would read worse than either. What to look at's lines, and the lines
 that ask whether a feed still runs, say what to check, not ask it ("중요했다면
 기록하세요", "기록이 이어지는지 확인하세요"). `TestKoreanTerms` fails on the
 words it replaced.
+
+The author decided on 2026-11-30 that Korean says what practitioners
+say: 알림 for a firing, an alert that fired (알림 이력, 알림 179건,
+"울렸어요"; 반복 알림 for a re-fire; 알림 묶음 for an episode), and 발송
+for a notification, one the alert manager or Lapilli sends (발송 144건,
+발송 기록, 발송 채널, 발송 부담, 자는 시간 발송), not 발화, which no one
+on call says, and not 알림 for both, which read two things on one screen.
+An incident no alert caught is 미탐 and one caught 탐지 (탐지하던 3건은
+그대로), never 놓친, 놓침 or 놓쳤; a firing that caught something is 정탐
+and one that caught nothing 오탐, as before. The data sources Lapilli reads
+are 데이터 소스, an incident's are 인시던트 소스, and 출처 is left for where a
+thing came from (a column "From", a deploy's origin). Sentences end in
+해요, never 합니다; labels, column headers and tiles are plain nouns, and a
+button is a verb ("먼저 지난 1주로 시험해 보기"). A particle follows a Latin
+word or code without a space (Prometheus를, lapilli serve를). A reason
+Lapilli stored as English ("it stopped firing, and was carried out then")
+is translated when it is shown, through the catalog (`stepReason`).
+`TestKoreanTerms` fails on 발화, 놓친, 놓침, 놓쳤, 합니다, a 출처 that isn't
+a provenance, and a space before a particle.
 
 After 0.60.0 on the same deployment, Korean says 규칙 for a rule
 everywhere, not 룰 (the digests and the reports said both); 룰러 stays, the
@@ -2293,15 +2806,22 @@ title (confirm, Change it) sent back unchanged keeps the incident's own
 
 Since bundle 64 Korean doesn't say 원장 for the ledger, a name for how
 Lapilli keeps what it keeps, which a reader needn't learn: 기록 (아직 기록된
-발화가 없어요), or Lapilli, or nothing, where a limit is the reader's own
+알림이 없어요), or Lapilli, or nothing, where a limit is the reader's own
 (메인터넌스 윈도우는 %d개까지 둘 수 있어요); 기준 시간대 for the ledger's
 time zone. A marked window is 이벤트 구간 everywhere, as the menu says, not
 표시 구간; a rule retired is 폐기, as the triage says, not 정리(retire).
 A report's section of the hours asleep is 자는 시간 오탐, as the overview's
-tile. `TestKoreanTerms` fails on 원장, 표시 구간 and 깨움. English keeps replay, ledger
-and the stones: docs/glossary.md defines replay (the rules run over
-history) apart from backtest (a replay of a change), and the flags and
-the docs say them so; Korean, by its readers' usage, says 백테스트 for both.
+tile. `TestKoreanTerms` fails on 원장, 표시 구간 and 깨움. English keeps ledger:
+docs/glossary.md defines replay (the rules run over history) apart from
+backtest (a replay of a change), and the flags and the docs say them so;
+the pages, in each language, say backtest for both (the copy sweep of
+2026-11-30), and name a verdict in words, caught something, caught nothing,
+excused, not judged, not by a stone's colour: the Stone column is "Verdict",
+and no sentence says a firing turns black or is neither white nor black.
+What stays are code names (`stones:` in a goal, `White`, `Black`) and the
+four reasons `internal/verdict` words for the command line too, which say
+replay. A count that can be one has its own text (`trCount`: "1 firing",
+"1 more incident no alert caught"), as the form lists did.
 
 A flag's name in a sentence is code (`codeFlags`, in `tbdi`, which with no
 arguments gives the translation as `t` does, its verbs as they are): in Heebo two

@@ -1926,7 +1926,7 @@ func TestSignalPagesSayIt(t *testing.T) {
 	}
 	// As the Incidents page draws each: caught ok, caught only by noisy
 	// rules warn, covered by one written down with no colour.
-	if o := others(); !strings.Contains(o, `<span class="status-ok"><span aria-hidden="true">○</span> caught by Errors</span>`) {
+	if o := others(); !strings.Contains(o, `<span class="status-ok"><span aria-hidden="true">✓</span> caught by Errors</span>`) {
 		t.Errorf("the other window caught: %s", o)
 	}
 	if err := s.l.SetSettings(ctx, map[string]string{"noisy-firings": "1", "noisy-precision": "1"}, "ana@example.com"); err != nil {

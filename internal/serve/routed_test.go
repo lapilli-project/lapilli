@@ -253,8 +253,8 @@ func TestRoutedSurfaces(t *testing.T) {
 	if code != 200 || !strings.Contains(body, "<code>oncall</code>") || !strings.Contains(body, "none recorded") || !strings.Contains(body, "No notification was recorded") {
 		t.Errorf("the notifications page: %d\n%s", code, body)
 	}
-	if _, body, _ = get(t, h, "/"); !strings.Contains(body, `href="/notifications"`) {
-		t.Errorf("no sidebar entry")
+	if _, body, _ = get(t, h, "/manage"); !strings.Contains(body, `href="/notifications">Sent notifications</a>`) {
+		t.Errorf("no link to it in the Administration summary's Settings card")
 	}
 	// Metrics: pages by basis; no agreement with nothing recorded.
 	_, body, _ = get(t, h, "/metrics")

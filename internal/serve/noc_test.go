@@ -220,14 +220,14 @@ func TestNOCPages(t *testing.T) {
 	if flap < 0 || noise < 0 || noise > flap {
 		t.Errorf("/rules: the noisiest first, Noise before Flap: %d %d", noise, flap)
 	}
-	for _, want := range []string{"During deploys", "88% of firings, 1 of 2 whole weeks", "precision 0% without them", `aria-current="page">caught nothing, the most first`} {
+	for _, want := range []string{"During deploys", "88% of firings, 1 of 2 whole weeks", "precision 0% without them", `<a class="sort" href="/rules?sort=refired&amp;weeks=4">Refired</a>`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("/rules: no %q", want)
 		}
 	}
 	_, body, _ = get(t, h, "/rules?weeks=4&sort=refired")
 	flap, noise = strings.Index(body, `href="/rules/Flap?weeks=4"`), strings.Index(body, `href="/rules/Noise?weeks=4"`)
-	if flap < 0 || flap > noise || !strings.Contains(body, `aria-current="page">re-fired, the most first`) {
+	if flap < 0 || flap > noise || !strings.Contains(body, `aria-sort="descending"><a class="sort" href="/rules?sort=-refired&amp;weeks=4">Refired</a>`) {
 		t.Errorf("/rules?sort=refired: Flap first: %d %d", flap, noise)
 	}
 	_, body, _ = get(t, h, "/rules?sort=deploys")
@@ -235,15 +235,15 @@ func TestNOCPages(t *testing.T) {
 		t.Error("/rules?sort=deploys: Flap first")
 	}
 	_, body, _ = get(t, h, "/rules/Flap?tab=firings")
-	for _, want := range []string{`id="refired"`, "7 of its 8 firings re-fired (88%). 1 of the last 2 whole weeks had one.",
+	for _, want := range []string{`id="refired"`, "<dt>Refired firings</dt><dd>7<small>of its 8 firings</small>", "<dt>Share of its firings that refired</dt><dd>88%</dd>", "<dd>1<small>of the last 2 whole weeks</small>",
 		"Its alerts that re-fired most", "<code>service=search</code> <code>severity=critical</code> 7 times",
-		"Of its firings, 1 came during a deploy of what they are about, 1 of them catching something: precision 12% with them, 0% without."} {
+		"<dt>Firings during deploys</dt><dd>1<small", "<dt>Precision with them</dt><dd>12%</dd>", "<dt>Precision without them</dt><dd>0%</dd>"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("/rules/Flap: no %q", want)
 		}
 	}
 	_, body, _ = get(t, h, "/rules/Noise?tab=firings")
-	if !strings.Contains(body, "None of its firings re-fired.") || strings.Contains(body, "Its alerts that re-fired most") {
+	if !strings.Contains(body, "<dt>Refired firings</dt><dd>0<small") || strings.Contains(body, "Its alerts that re-fired most") {
 		t.Error("/rules/Noise: says it re-fired")
 	}
 	_, body, _ = get(t, h, "/")
@@ -267,14 +267,14 @@ func TestNOCIncidents(t *testing.T) {
 	if !strings.Contains(body, "impact-") || strings.Contains(body, "INC-1") {
 		t.Error("/incidents?source=impact: the impact window alone")
 	}
-	for _, want := range []string{"Of the 1 judged against: 1 caught, 0 caught only by noisy rules, 0 missed.",
-		"The first alert of a rule that isn&#39;t noisy came, at the median, 5m before.", `<td class="t">5m before</td>`} {
+	for _, want := range []string{`✓ caught <span class="quiet">1</span>`,
+		"The first alert of a rule that isn&#39;t noisy came, at the median, 5m before.", `</bdi></a> 5m before</span>`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("/incidents?source=impact: no %q", want)
 		}
 	}
 	_, body, _ = get(t, h, "/incidents?source=written")
-	if strings.Contains(body, "impact-") || !strings.Contains(body, "INC-1") || !strings.Contains(body, "1 missed") {
+	if strings.Contains(body, "impact-") || !strings.Contains(body, "INC-1") || !strings.Contains(body, `✕ missed <span class="quiet">1</span>`) {
 		t.Error("/incidents?source=written: the incident written down alone, missed")
 	}
 	// The search team owns the window its rule caught, not INC-1.
@@ -682,8 +682,8 @@ func TestIncidentStateEverywhere(t *testing.T) {
 	s.jobs(ctx, true)
 	h := s.Handler()
 	_, body, _ := get(t, h, "/incidents")
-	if !strings.Contains(body, "Of the 1 judged against: 1 caught,") {
-		t.Fatalf("/incidents: %s", regexp.MustCompile(`Of the \d+ judged against:[^<]*`).FindString(body))
+	if !strings.Contains(body, `✓ caught <span class="quiet">1</span>`) {
+		t.Fatalf("/incidents: %s", regexp.MustCompile(`How they were caught:.*`).FindString(body))
 	}
 	_, body, _ = get(t, h, "/metrics")
 	for _, want := range []string{`lapilli_incident_state{incident="INC-API",source="written",state="caught"} 1`,
@@ -755,14 +755,14 @@ func TestNOCRendered(t *testing.T) {
 	seen := map[string]bool{}
 	for _, p := range paths {
 		_, body, _ := get(t, h, p)
-		for _, want := range []string{`id="refired"`, ">During deploys<", "came during a deploy", "nearly caught by", "re-fired, the most first",
+		for _, want := range []string{`id="refired"`, ">During deploys<", "<dt>Firings during deploys</dt>", "nearly caught by", `aria-sort="descending"><a class="sort"`,
 			`<div class="scroll" tabindex="0" role="region" aria-labelledby="refired-h">`, `<div class="scroll" tabindex="0" role="region" aria-labelledby="by-week">`} {
 			if strings.Contains(body, want) {
 				seen[want] = true
 			}
 		}
 	}
-	for _, want := range []string{`id="refired"`, ">During deploys<", "came during a deploy", "nearly caught by", "re-fired, the most first",
+	for _, want := range []string{`id="refired"`, ">During deploys<", "<dt>Firings during deploys</dt>", "nearly caught by", `aria-sort="descending"><a class="sort"`,
 		`<div class="scroll" tabindex="0" role="region" aria-labelledby="refired-h">`, `<div class="scroll" tabindex="0" role="region" aria-labelledby="by-week">`} {
 		if !seen[want] {
 			t.Errorf("%s isn't on any page the accessibility tests check", want)

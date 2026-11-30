@@ -254,6 +254,7 @@ func TestAlarmGoogleUndoAgain(t *testing.T) {
 		t.Error("its page doesn't offer to close it as settled in the console")
 	}
 	drop := func(v url.Values) int {
+		v.Set("ack", "1")
 		code, _, _ := ui(t, h, http.MethodPost, "/proposals/"+itoa(u.ID)+"/drop", ana, "same-origin", v)
 		return code
 	}

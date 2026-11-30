@@ -339,7 +339,7 @@ func TestAddNameTakenUntilReadBack(t *testing.T) {
 	}
 	solo := placeKeyOf(t, s, addPlace{Path: ledger.PathRuler, Namespace: "solo", Group: "solo"})
 	if _, code, body := proposeAdding(t, h, bo, url.Values{"place": {solo}, "rule": {addedRule}, "expectations": {heldTo(60)}}); code != http.StatusBadRequest ||
-		!strings.Contains(body, "a rule in effect is called that") {
+		!strings.Contains(body, "A rule in effect is called that") {
 		t.Errorf("its name elsewhere, before the rules are read again: %d %s", code, zzMsg(body))
 	}
 	// Read back, then deleted by hand and read again: free.

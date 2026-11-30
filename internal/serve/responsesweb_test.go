@@ -107,7 +107,7 @@ func TestResponsesAlertHistory(t *testing.T) {
 	parallel(t)
 	s := respUIServer(t, true, "", nil)
 	body := getPage(t, s, "/firings?day=2026-10-28")
-	for _, want := range []string{`<th scope="col">Response</th>`, "Nobody acknowledged; resolved by its alert manager", "page <code><bdi>PD-1</bdi></code>", `<select name="response">`} {
+	for _, want := range []string{`<th scope="col">Response</th>`, "Nobody acknowledged; resolved by its alert manager", "page <code><bdi>PD-1</bdi></code>", `aria-labelledby="inst-response"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("a day with a page nobody answered lacks %q", want)
 		}
@@ -172,7 +172,7 @@ func TestResponsesAlertHistoryNotShown(t *testing.T) {
 func TestResponsesRulePage(t *testing.T) {
 	parallel(t)
 	s := respUIServer(t, true, "", nil)
-	body := getPage(t, s, "/rules/checkout-5xx?tab=firings")
+	body := getPage(t, s, "/rules/checkout-5xx") + getPage(t, s, "/rules/checkout-5xx?tab=firings")
 	for _, want := range []string{"<summary>Actionable", "1 changed, 1 acknowledged, 3 unanswered, 0 routine, 1 none", "1 useful, 3 not useful", `<th scope="col">Response</th>`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the rule page lacks %q", want)
@@ -235,7 +235,7 @@ func TestResponsesRulesList(t *testing.T) {
 		t.Errorf("columns %d", rl.Cols())
 	}
 	body := getPage(t, s, "/rules?weeks=12&sort=actionable")
-	for _, want := range []string{`<th scope="col" class="n">Actionable</th>`, `<td class="n">25%</td>`, "actionable, the least first"} {
+	for _, want := range []string{`<a class="sort" href="/rules?sort=-actionable&amp;weeks=12">Actionable</a>`, `<td class="n">25%</td>`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the list lacks %q", want)
 		}
@@ -293,7 +293,7 @@ func TestResponsesSettingsNoisyBy(t *testing.T) {
 	s := respUIServer(t, true, "", nil)
 	h := s.Handler()
 	body := getPage(t, s, "/settings")
-	if !strings.Contains(body, `<select name="noisy-by"`) || strings.Contains(body, `name="noisy-by" value=`) || !strings.Contains(body, `<option value="caught" selected>`) {
+	if !strings.Contains(body, `name="noisy-by" aria-describedby`) || strings.Contains(body, `name="noisy-by" value=`) || !strings.Contains(body, `<option value="caught" selected>`) {
 		t.Error("noisy-by isn't a choice, caught chosen")
 	}
 	// Tried: 3 firings in the last week, 1 useful and 1 not, so under 60% of them useful, from 2 firings.
@@ -335,7 +335,7 @@ func TestResponsesSettingsNoisyBy(t *testing.T) {
 	}
 	// An editor sees it, and may not change it.
 	_, body = askAs(t, h, http.MethodGet, "/settings", nil, "bo@example.com", "same-origin")
-	if strings.Contains(body, `<select name="noisy-by"`) || !strings.Contains(body, "useful (by what was done about its firings)") {
+	if strings.Contains(body, `name="noisy-by"`) || !strings.Contains(body, "By what was done about its firings") {
 		t.Error("an editor is offered the choice, or isn't told what is in effect")
 	}
 	// Back to the start: the command line's.
@@ -355,7 +355,7 @@ func TestResponsesShownByNoisyBy(t *testing.T) {
 	if body := getPage(t, s, "/rules?weeks=12"); !strings.Contains(body, "Actionable") {
 		t.Error("rules found noisy by what was done have no Actionable")
 	}
-	if body := getPage(t, s, "/firings?day=2026-10-28"); !strings.Contains(body, `name="response"`) {
+	if body := getPage(t, s, "/firings?day=2026-10-28"); !strings.Contains(body, `id="inst-response"`) {
 		t.Error("the alert history has no response to pick by")
 	}
 }

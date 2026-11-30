@@ -44,7 +44,7 @@ func TestReasonTextTranslated(t *testing.T) {
 		t.Errorf("%s has no translation for %q", lang, msg)
 	}
 	missing.Unlock()
-	if got := reasonText("ko", "promtool took longer than 30s"); got != "promtool 이 30s 보다 오래 걸렸어요" {
+	if got := reasonText("ko", "promtool took longer than 30s"); got != "promtool이 30s 보다 오래 걸렸어요" {
 		t.Errorf("a time put in: %q", got)
 	}
 	for _, s := range []string{"yaml: line 3: did not find expected key", "promtool took longer than 30s, and then some"} {
@@ -104,7 +104,7 @@ func TestExpectUnreadToReaders(t *testing.T) {
 	}
 	for l, want := range map[string]string{
 		"en": "reading the expectations: the path given to --expect can't be read as an expectations file; an admin sees why",
-		"ko": "기대치 읽기: 기대치 파일(--expect 에 준 경로)을 읽을 수 없어요. 이유는 관리자가 볼 수 있어요",
+		"ko": "기대치 읽기: 기대치 파일(--expect에 준 경로)을 읽을 수 없어요. 이유는 관리자가 볼 수 있어요",
 	} {
 		if st := s.statusView(l, false); st.Err != want {
 			t.Errorf("%s, to a viewer: %q", l, st.Err)

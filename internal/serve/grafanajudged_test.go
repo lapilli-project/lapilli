@@ -181,7 +181,7 @@ func TestServeGrafanaJudged(t *testing.T) {
 	}
 	s.ready.Store(true)
 	_, body, _ := get(t, s.Handler(), "/rules/"+url.PathEscape("Orders slow"))
-	if !strings.Contains(body, "A Grafana rule Lapilli can&#39;t replay: what Grafana&#39;s own alert state history says it fired, copied in from") {
+	if !strings.Contains(body, "A Grafana rule Lapilli can&#39;t backtest: what Grafana&#39;s own alert state history says it fired, copied in from") {
 		t.Errorf("the rule's page doesn't say it is judged from Grafana's history")
 	}
 

@@ -22,14 +22,14 @@ func TestNotifyStatusNowhere(t *testing.T) {
 	h := s.Handler()
 	nowhere := "The weekly digest is worked out <bdi>Mondays 09:00</bdi> and goes nowhere: give lapilli serve --slack-webhook-file, --notify-webhook-file or --team-digest, or set it on the Reports page"
 	_, body, _ := get(t, h, "/settings")
-	for _, x := range []string{`<h2 id="notifications">Notifications</h2>`, nowhere, "What happens isn&#39;t told anywhere",
+	for _, x := range []string{`<h3 id="notifications">Notifications</h3>`, nowhere, "What happens isn&#39;t told anywhere",
 		"Nothing goes out: no webhook, Slack or place for reports is given.", "The weekly digest: Mondays 09:00, to 0 places, as the flags set it."} {
 		if !containsPlain(body, x) {
 			t.Errorf("/settings lacks %q", x)
 		}
 	}
 	_, body, _ = get(t, h, "/manage")
-	for _, x := range []string{`href="/settings#notifications">Notifications</a>`, "The weekly digest goes nowhere.", "Nothing goes out"} {
+	for _, x := range []string{`href="/settings#notifications">Notification channels</a>`, "The weekly digest goes nowhere.", "Nothing goes out"} {
 		if !strings.Contains(body, x) {
 			t.Errorf("/manage lacks %q", x)
 		}

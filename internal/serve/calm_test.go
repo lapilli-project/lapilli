@@ -14,7 +14,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -122,23 +121,18 @@ func TestOverviewLookFirst(t *testing.T) {
 // asleep among those that caught nothing aren't said to be all judged.
 func TestRuleNumbersAlone(t *testing.T) {
 	parallel(t)
-	notes := regexp.MustCompile(`<tr class="more">(?:<td class="pick"></td>)?<td colspan="(\d+)"><p class="row-notes">`)
+	notes := regexp.MustCompile(`<details class="row-more"><summary>(?:\d+ notes|1 note|Notes)</summary>(?:<div class="labels">.*?</div>)?<p class="row-notes">`)
 	cellNotes := regexp.MustCompile(`<td class="n">[^<]*<br>`)
-	// spans checks each line of notes spans every column but the pick's,
-	// as the header has them, and says how many lines there are.
+	// spans checks each line of notes is behind "n notes" in its row's
+	// rule cell, not a row of its own, and says how many lines there are.
 	spans := func(t *testing.T, body string) int {
 		t.Helper()
-		head := body[strings.Index(body, `<table class="rules-table">`):]
-		head = head[:strings.Index(head, "</thead>")]
-		cols := strings.Count(head, "<th ")
-		if strings.Contains(head, `class="pick"`) {
-			cols-- // the line starts after the column to pick a rule by
+		if strings.Contains(body, `<tr class="more">`) {
+			t.Error("a line of notes is a row of its own")
 		}
-		ms := notes.FindAllStringSubmatch(body, -1)
-		for _, m := range ms {
-			if m[1] != strconv.Itoa(cols) {
-				t.Errorf("a line of notes spans %s columns of %d", m[1], cols)
-			}
+		ms := notes.FindAllString(body, -1)
+		if n := strings.Count(body, `<p class="row-notes">`); n != len(ms) {
+			t.Errorf("%d lines of notes, %d of them behind a count", n, len(ms))
 		}
 		if cellNotes.MatchString(body) {
 			t.Error("a number's cell holds its notes")
@@ -292,12 +286,8 @@ func TestRuleColumnRoom(t *testing.T) {
 		t.Fatal(err)
 	}
 	css := string(b)
-	i := strings.Index(css, "\np.row-notes {")
-	if i < 0 {
-		t.Fatal("no rule for p.row-notes")
-	}
-	if r := css[i : i+strings.Index(css[i:], "}")]; !strings.Contains(r, "width: 0;") || !strings.Contains(r, "min-width: 100%") {
-		t.Errorf("the notes widen the columns: %s", r)
+	if !strings.Contains(css, "\ndetails.row-more {") || !strings.Contains(css, "table.rules-table td.n") {
+		t.Error("the notes aren't behind a count in the rule's cell, or the numbers take more than their words")
 	}
 }
 
@@ -310,11 +300,11 @@ func TestTeamSaidHow(t *testing.T) {
 	_, body, _ := get(t, s.Handler(), "/rules?weeks=12")
 	// Errors is payments' by its note, which comes before the team's
 	// pattern, as owners finds it.
-	if !strings.Contains(body, `<td class="name"><bdi>payments</bdi><span class="team-by">from its note</span></td>`) {
-		t.Error("a team given by a rule's note isn't said so")
+	if !strings.Contains(body, `<td class="name"><bdi>payments</bdi></td>`) {
+		t.Error("a rule's team isn't the cell's alone")
 	}
-	if strings.Contains(body, `<td class="name">–<span class="team-by">`) {
-		t.Error("a rule of no team is said how its team was found")
+	if strings.Contains(body, `class="team-by"`) {
+		t.Error("the list says how a team was found: that is the rule's page")
 	}
 }
 
@@ -335,7 +325,7 @@ func TestNarrowRulesTable(t *testing.T) {
 	s := pagesServer(t)
 	_, body, _ := get(t, s.Handler(), "/rules?weeks=12")
 	rows := strings.Count(body, `<td class="wk12"><svg class="spark"`)
-	if !strings.Contains(body, `<th scope="col" class="wk12">12 weeks</th>`) || rows == 0 || !strings.Contains(body, `<td></td><td class="wk12"></td></tr>`) {
+	if !strings.Contains(body, `<th scope="col" class="wk12">12 weeks<small>`) || rows == 0 || !strings.Contains(body, `<td class="wk12"></td>`) {
 		t.Errorf("the 12 weeks' column isn't marked: %d rows", rows)
 	}
 }
@@ -363,7 +353,7 @@ func TestLookSaysWhatToCheck(t *testing.T) {
 			t.Fatalf("incident: %d %s", code, body)
 		}
 	}
-	line := regexp.MustCompile(`(?s)<span class="look-what">(.*?)</span></span>`)
+	line := regexp.MustCompile(`(?s)<th scope="row" class="look-what">(.*?)</tr>`)
 	tags := regexp.MustCompile(`<[^>]*>`)
 	for name, s := range map[string]*Server{"first use": first, "a spare rule": spare} {
 		for _, n := range names {

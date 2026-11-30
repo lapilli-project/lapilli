@@ -328,6 +328,8 @@ func (s *Server) goalsOverview(ctx context.Context, l string, team *ledger.Team)
 			}
 			a := action{Text: tr(l, "Goal %s missed last week", gl.Goal.Name), Detail: text, Href: href + "#goal-" + gl.Goal.Name,
 				Kind: "decide", Goal: gl.Goal.Name, GoalTeam: gl.TeamName(), GoalTeamID: teamIDOf(gl.Team), Week: w.From.In(s.cfg.Loc).Format("2006-01-02"),
+				Reason: text, Window: tr(l, "week of %s", w.From.In(s.cfg.Loc).Format("01-02")),
+				Do:   tr(l, "decide whether to change the goal or the rules"),
 				Task: open[ledger.GoalKey(gl.Goal.Name, teamIDOf(gl.Team))]}
 			as = append(as, a)
 		default:
@@ -358,7 +360,8 @@ func (s *Server) periodsOverview(l string, c *goalsCard, gl goalLine, open map[s
 			}
 			as = append(as, action{Text: tr(l, "Goal %s missed during %s %s", gl.Goal.Name, w.Each, verdict.Clean(w.Title)), Detail: text,
 				Href: href + "#goal-" + gl.Goal.Name, Kind: "decide", Goal: gl.Goal.Name, GoalTeam: gl.TeamName(), GoalTeamID: teamIDOf(gl.Team),
-				Occurrence: w.Occurrence, Task: open[ledger.GoalKey(gl.Goal.Name, teamIDOf(gl.Team))]})
+				Occurrence: w.Occurrence, Task: open[ledger.GoalKey(gl.Goal.Name, teamIDOf(gl.Team))],
+				Reason: text, Window: verdict.Clean(w.Title), Do: tr(l, "decide whether to change the goal or the rules")})
 		default:
 			c.PUnknown++
 		}

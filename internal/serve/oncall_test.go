@@ -145,7 +145,7 @@ func TestOnCallTeam(t *testing.T) {
 	}
 	// Teams through the API: a schedule --on-call doesn't name is refused.
 	code, body, _ := ui(t, h, http.MethodPost, "/teams", "", "same-origin", map[string][]string{"name": {"x"}, "shifts": {"on-call=nowhere"}})
-	if code != http.StatusBadRequest || !strings.Contains(body, "no schedule") {
+	if code != http.StatusBadRequest || !strings.Contains(body, "No schedule") {
 		t.Errorf("a team on call by a schedule --on-call doesn't name: %d %s", code, zzMsg(body))
 	}
 }

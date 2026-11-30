@@ -239,6 +239,12 @@ push() {
       + (if ($s - $t0) % 180 < 40 then [{stream: {app: "shop", level: "error"}, values: [[$ns, "msg=error n=1"], [$ns, "msg=error n=2"]]}] else [] end)
       + (if ($s - $t0) % 300 < 60 then [{stream: {app: "cart", level: "error"}, values: [[$ns, "msg=error"]]}] else [] end)')
     curl -s -o /dev/null -H 'Content-Type: application/json' -X POST "$lu/loki/api/v1/push" -d "{\"streams\":$streams}" || true
+    # The same logs to the Loki whose ruler is changed, once it is up
+    # (its address is put in a file, as this runs on its own): a change to
+    # its rules is approved on a backtest that has logs to tell it by.
+    if [ -s "$work/lokiw-url" ]; then
+      curl -s -o /dev/null -H 'Content-Type: application/json' -H 'X-Scope-OrgID: acme' -X POST "$(cat "$work/lokiw-url")/loki/api/v1/push" -d "{\"streams\":$streams}" || true
+    fi
     sleep 1
   done
 }
@@ -339,6 +345,8 @@ docker run -d --name "$p-lokiw" --network "$p" -p 127.0.0.1::3100 -v "$work/loki
   "$loki" -config.file=/etc/loki/loki.yaml >/dev/null
 lw=http://$(docker port "$p-lokiw" 3100/tcp | head -1)
 until_true 180 sh -c "curl -sf '$lw/ready' | grep -q ready"
+echo "$lw" >"$work/lokiw-url"
+lw_from=$(date +%s)
 lrules=$lw/loki/api/v1/rules
 tenant=(-H 'X-Scope-OrgID: acme')
 lpost() { curl -sf "${tenant[@]}" -X POST -H 'Content-Type: application/yaml' --data-binary @- "$lrules/$1" >/dev/null; }
@@ -372,6 +380,12 @@ check_line() { # what, got, want (an extended regexp)
 }
 check_line "Loki refuses a request without its tenant" "$(curl -s -o /dev/null -w '%{http_code}' "$lrules")" '^401$'
 
+# A change is approved on its backtest, which has to tell what it does: the
+# rule fired in it. The logs began with lw's
+# readiness: wait for a whole three-minute round of the shop's errors, the
+# ninety seconds LogErrors takes to fire and end in it, and the settle (a
+# minute before now), which a backtest ends before.
+until [ "$(date +%s)" -ge $((lw_from + 360)) ]; do sleep 5; done
 head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n' >"$work/loki-write-token"
 "$work/lapilli" serve --user-header X-Forwarded-Email --editors '*' --admins ana@example.com --approvers 'ana@example.com,cy@example.com' \
   --backfill 2h --settle 1m --watch 10s --prometheus "$pu" --loki "$lw" --loki-tenant acme --loki-loaded-rules \
@@ -381,6 +395,8 @@ served=$!
 sl=http://127.0.0.1:$port
 until_true 60 curl -sf -H 'X-Forwarded-Email: bo@example.com' "$sl/api/v1/proposals"
 until_true 60 sh -c "curl -s -H 'X-Forwarded-Email: bo@example.com' '$sl/api/v1/rules' | grep -q '\"LogErrors\"'"
+# A backtest is compared with what the ledger's first run replayed from.
+until_true 300 sh -c "curl -sf -H 'X-Forwarded-Email: bo@example.com' '$sl/api/v1/runs' | jq -e '[.[] | select(.Kind == \"backfill\" and .Error == \"\")] | length > 0'"
 
 # A person's browser, behind a proxy that names them, as in changes.sh.
 propose() { # who, form fields...
@@ -403,10 +419,33 @@ reason() { proposal "$1" | jq -r '(.proposal // .) | .reason // ""'; }
 is() { [ "$(state "$1")" = "$2" ]; }
 newest() { curl -s -H 'X-Forwarded-Email: ana@example.com' "$sl/api/v1/proposals" | jq '[.proposals[].id] | max'; }
 
+# What lw holds of the shop's errors, minute by minute, for when a backtest
+# finds LogErrors never fired.
+lw_errors() {
+  local now
+  now=$(date +%s)
+  curl -s -G "${tenant[@]}" "$lw/loki/api/v1/query_range" \
+    --data-urlencode 'query=sum(count_over_time({app="shop", level="error"}[1m]))' \
+    --data-urlencode "start=$((now - 1200))" --data-urlencode "end=$now" --data-urlencode 'step=60' |
+    jq -c '[.data.result[0].values[]? | .[1]]'
+}
 shop_before=$(lns shop)
 id=$(propose bo@example.com rule=LogErrors kind=for for=5m)
+# A backtest in which LogErrors never fired can't tell what a longer for
+# does, and approving it is held: it is backtested again once more of the
+# shop's errors have come, as a person would (the way out of the hold).
+if [ "$(proposal "$id" | jq -r '(.proposal // .) | .cant_tell // false')" = true ]; then
+  sleep 360
+  curl -s -o /dev/null -H 'X-Forwarded-Email: bo@example.com' -H 'Sec-Fetch-Site: same-origin' -X POST "$sl/proposals/$id/backtest"
+  until_true 300 sh -c "curl -s -H 'X-Forwarded-Email: ana@example.com' '$sl/api/v1/proposals/$id' | jq -e '((.proposal // .) | .cant_tell // false) == false'" || true
+fi
 check_line "a Loki ruler's proposal, on its own path" "$(proposal "$id" | jq -r '.path')" '^loki$'
-act ana@example.com "$id" approve
+act ana@example.com "$id" approve || {
+  # No form to approve it on: say what holds it, and what lw holds.
+  echo "no approve form for #$id: $(proposal "$id" | head -c 3000)" >&2
+  echo "the shop's errors in lw, a minute each, the last twenty: $(lw_errors)" >&2
+  false
+}
 until_true 90 is "$id" applied || true
 check_line "a longer for, applied in Loki" "$(state "$id")" '^applied$'
 check_line "the namespace differs by that one line" "$(diff <(echo "$shop_before") <(lns shop) | grep -E '^[<>]' | tr '\n' ' ')" '^< +for: 1m > +for: 5m $'

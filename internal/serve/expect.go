@@ -1367,35 +1367,65 @@ func (s *Server) mondayOf(w int64) string { return s.l.Midnight(w).In(s.cfg.Loc)
 
 // expectSentence says what an expectation broken came to, in a language.
 func (s *Server) expectSentence(l string, c ledger.ExpectCheck, this int64) string {
+	return s.expectWords(l, c, this, true)
+}
+
+// expectReason is the sentence without the rule's name, for a place that
+// has the name beside it (What to look at).
+func (s *Server) expectReason(l string, c ledger.ExpectCheck, this int64) string {
+	return s.expectWords(l, c, this, false)
+}
+
+// expectWords is the sentence, with the rule's name as its subject when
+// named.
+func (s *Server) expectWords(l string, c ledger.ExpectCheck, this int64, named bool) string {
 	name := verdict.Clean(c.Rule)
 	if c.Catch() {
 		inc := verdict.Clean(strings.TrimPrefix(c.What, "catches "))
 		if c.Value == "✗" || c.Value == "–" {
+			if !named {
+				return tr(l, "didn't catch %s, which it is expected to catch", inc)
+			}
 			return tr(l, "%s didn't catch %s, which it is expected to catch", name, inc)
+		}
+		if !named {
+			return tr(l, "caught %s %s after it began, expected within %s", inc, strings.TrimPrefix(c.Value, "+"), strings.TrimPrefix(c.Held, "within "))
 		}
 		return tr(l, "%s caught %s %s after it began, expected within %s", name, inc, strings.TrimPrefix(c.Value, "+"), strings.TrimPrefix(c.Held, "within "))
 	}
 	if c.Scenario() {
-		return tr(l, "%s fails the scenario %s, which it is expected to pass", name, verdict.Clean(strings.TrimPrefix(c.What, verdict.ScenarioWhat)))
+		sc := verdict.Clean(strings.TrimPrefix(c.What, verdict.ScenarioWhat))
+		if !named {
+			return tr(l, "fails the scenario %s, which it is expected to pass", sc)
+		}
+		return tr(l, "%s fails the scenario %s, which it is expected to pass", name, sc)
 	}
 	n := 0
 	if c.N != nil {
 		n = *c.N
 	}
 	week := s.mondayOf(c.Week)
+	// count says how many times, in the sentence the case has: its singular
+	// and plural wording without the name, and with it.
+	count := func(once, many string) string {
+		if !named {
+			return trCount(l, n, 0, once, many, n, week, c.Held)
+		}
+		return trCount(l, n, 1, "%s "+once, "%s "+many, name, n, week, c.Held)
+	}
 	switch {
 	case c.What == "budget asleep" && c.Week == this:
-		return tr(l, "%s has fired %d times while people slept so far in the week of %s, held to at most %s", name, n, week, c.Held)
+		return count("has fired once while people slept so far in the week of %s, held to at most %s", "has fired %d times while people slept so far in the week of %s, held to at most %s")
 	case c.What == "budget asleep":
-		return tr(l, "%s fired %d times while people slept in the week of %s, held to at most %s", name, n, week, c.Held)
+		return count("fired once while people slept in the week of %s, held to at most %s", "fired %d times while people slept in the week of %s, held to at most %s")
 	case c.What == "budget refires" && c.Week == this:
-		return tr(l, "%s has re-fired %d times so far in the week of %s, held to at most %s", name, n, week, c.Held)
+		return count("has re-fired once so far in the week of %s, held to at most %s", "has re-fired %d times so far in the week of %s, held to at most %s")
 	case c.What == "budget refires":
-		return tr(l, "%s re-fired %d times in the week of %s, held to at most %s", name, n, week, c.Held)
+		return count("re-fired once in the week of %s, held to at most %s", "re-fired %d times in the week of %s, held to at most %s")
 	case c.Week == this:
-		return tr(l, "%s has fired %d times so far in the week of %s, held to at most %s", name, n, week, c.Held)
+		return count("has fired once so far in the week of %s, held to at most %s", "has fired %d times so far in the week of %s, held to at most %s")
 	}
-	return tr(l, "%s fired %d times in the week of %s, held to at most %s", name, n, week, c.Held)
+	return count("fired once in the week of %s, held to at most %s", "fired %d times in the week of %s, held to at most %s")
 }
 
 // expectTitle is the title of a task made of an expectation broken.

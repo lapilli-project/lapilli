@@ -2,11 +2,13 @@ package serve
 
 import (
 	"context"
+	"html"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -60,6 +62,12 @@ func TestSaysOnlyItsFunctions(t *testing.T) {
 
 // zzMsg is the message of an error page, or the start of a body.
 func zzMsg(body string) string {
+	// A form that came back says its mistake in a notice at its top.
+	if i := strings.Index(body, `<div class="notice status-bad"`); i >= 0 {
+		if j := strings.Index(body[i:], "</div>"); j > 0 {
+			return html.UnescapeString(regexp.MustCompile(`<[^>]*>`).ReplaceAllString(body[i:i+j], ""))
+		}
+	}
 	if i := strings.Index(body, "</h1>"); i >= 0 {
 		rest := body[i+5:]
 		if j, k := strings.Index(rest, "<p>"), strings.Index(rest, "</p>"); j >= 0 && k > j {
@@ -174,21 +182,21 @@ func TestAdminCloses(t *testing.T) {
 			t.Errorf("%s: an admin isn't offered to close it", was)
 		}
 		for _, who := range []string{bo, cy} {
-			if code, _, _ := ui(t, h, http.MethodPost, "/proposals/"+itoa(id)+"/drop", who, "same-origin", url.Values{"reason": {"stuck"}}); code < 400 {
+			if code, _, _ := ui(t, h, http.MethodPost, "/proposals/"+itoa(id)+"/drop", who, "same-origin", url.Values{"ack": {"1"}, "reason": {"stuck"}}); code < 400 {
 				t.Errorf("%s: %s closing it: %d", was, who, code)
 			}
 		}
-		if code, _, _ := ui(t, h, http.MethodPost, "/proposals/"+itoa(id)+"/drop", ana, "same-origin", url.Values{}); code != http.StatusBadRequest {
+		if code, _, _ := ui(t, h, http.MethodPost, "/proposals/"+itoa(id)+"/drop", ana, "same-origin", url.Values{"ack": {"1"}}); code != http.StatusBadRequest {
 			t.Errorf("%s: closed with no reason: %d", was, code)
 		}
 		if p := state(t, s, id); p.State != was {
 			t.Fatalf("%s: moved to %s", was, p.State)
 		}
-		if code, _, _ := ui(t, h, http.MethodPost, "/proposals/"+itoa(id)+"/drop", ana, "same-origin", url.Values{"reason": {strings.Repeat("이유", 201)}}); code != http.StatusBadRequest {
+		if code, _, _ := ui(t, h, http.MethodPost, "/proposals/"+itoa(id)+"/drop", ana, "same-origin", url.Values{"ack": {"1"}, "reason": {strings.Repeat("이유", 201)}}); code != http.StatusBadRequest {
 			t.Errorf("%s: a reason of 402 characters: %d", was, code)
 		}
 		// 400 characters, in Korean: more bytes than that.
-		if code, body, _ := ui(t, h, http.MethodPost, "/proposals/"+itoa(id)+"/drop", ana, "same-origin", url.Values{"reason": {"merged elsewhere " + strings.Repeat("이유", 191)}}); code != http.StatusSeeOther {
+		if code, body, _ := ui(t, h, http.MethodPost, "/proposals/"+itoa(id)+"/drop", ana, "same-origin", url.Values{"ack": {"1"}, "reason": {"merged elsewhere " + strings.Repeat("이유", 191)}}); code != http.StatusSeeOther {
 			t.Fatalf("%s: an admin closing it: %d %s", was, code, zzMsg(body))
 		}
 		if p := state(t, s, id); p.State != ledger.StateDropped || !strings.Contains(p.Reason, "merged elsewhere") {
@@ -222,10 +230,10 @@ func TestAdminClosesApplying(t *testing.T) {
 	if _, body, _ := ui(t, h, http.MethodGet, "/proposals/"+itoa(id), ana, "", nil); !strings.Contains(body, `name="unwritten"`) {
 		t.Error("an admin isn't asked whether it reached Grafana")
 	}
-	if code, body, _ := ui(t, h, http.MethodPost, "/proposals/"+itoa(id)+"/drop", ana, "same-origin", url.Values{"reason": {"Grafana is gone"}}); code != http.StatusBadRequest || !strings.Contains(body, "can&#39;t be read back") {
+	if code, body, _ := ui(t, h, http.MethodPost, "/proposals/"+itoa(id)+"/drop", ana, "same-origin", url.Values{"ack": {"1"}, "reason": {"Grafana is gone"}}); code != http.StatusBadRequest || !strings.Contains(body, "can&#39;t be read back") {
 		t.Errorf("closed without saying it didn't reach Grafana: %d %s", code, zzMsg(body))
 	}
-	if code, _, _ := ui(t, h, http.MethodPost, "/proposals/"+itoa(id)+"/drop", ana, "same-origin", url.Values{"reason": {"Grafana is gone"}, "unwritten": {"1"}}); code != http.StatusSeeOther {
+	if code, _, _ := ui(t, h, http.MethodPost, "/proposals/"+itoa(id)+"/drop", ana, "same-origin", url.Values{"ack": {"1"}, "reason": {"Grafana is gone"}, "unwritten": {"1"}}); code != http.StatusSeeOther {
 		t.Fatalf("closed: %d", code)
 	}
 	if p := state(t, s, id); p.State != ledger.StateFailed || !strings.Contains(p.Reason, "Grafana is gone") {
@@ -240,7 +248,7 @@ func TestAdminClosesApplying(t *testing.T) {
 	approve(t, h2, id2, ana)
 	s2.jobs(ctx, false)
 	f2.unreadable.Store(false)
-	if code, _, _ := ui(t, h2, http.MethodPost, "/proposals/"+itoa(id2)+"/drop", ana, "same-origin", url.Values{"reason": {"stuck"}, "unwritten": {"1"}}); code != http.StatusSeeOther {
+	if code, _, _ := ui(t, h2, http.MethodPost, "/proposals/"+itoa(id2)+"/drop", ana, "same-origin", url.Values{"ack": {"1"}, "reason": {"stuck"}, "unwritten": {"1"}}); code != http.StatusSeeOther {
 		t.Fatalf("closing one Grafana can read: %d", code)
 	}
 	if p := state(t, s2, id2); p.State != ledger.StateApplied {

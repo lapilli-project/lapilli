@@ -402,7 +402,7 @@ func TestVerdictRealExclusiveServe(t *testing.T) {
 	if strings.Contains(page, fmt.Sprintf(`action="/firings/%d/real"`, f.ID)) {
 		t.Error("the page offers This was real on a firing said unrelated")
 	}
-	if !strings.Contains(page, "Black: unrelated to <bdi>INC-9") {
+	if !strings.Contains(page, "Caught nothing: unrelated to <bdi>INC-9") {
 		i := max(0, strings.Index(page, "<main"))
 		t.Errorf("the page doesn't say the firing was said unrelated: %s", page[i:min(len(page), i+1500)])
 	}
@@ -785,7 +785,7 @@ func TestBulkAnswerPicked(t *testing.T) {
 	day := f.Start.In(s.cfg.Loc).Format("2006-01-02")
 	_, page := getAs(t, h, "/firings?day="+day, vAdmin)
 	for _, want := range []string{`<select name="action" required><option value="">pick one</option><option value="yes">Needed action</option><option value="no">Needed no action</option>`, `<option value="none">clear the answer</option>`,
-		`<button formnovalidate>These were real</button>`, `<button formaction="/firings/verdict">Save for those picked</button>`} {
+		`<button class="quiet-button" formnovalidate>Mark the picked as real</button>`, `<button class="quiet-button" formaction="/firings/verdict">Save for those picked</button>`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the bulk bar has no %s", want)
 		}

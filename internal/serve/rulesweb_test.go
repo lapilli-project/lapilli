@@ -243,8 +243,8 @@ func TestRulesFilters(t *testing.T) {
 		`<a class="chip" href="/rules?perf=noisy&amp;q=r0&#43;label%3Atier%3Dt1&amp;sort=refired&amp;team=payments&amp;weeks=12"><span class="vh">Remove filter: </span>Severity: <bdi>critical</bdi>`,
 		`<a class="chip" href="/rules?perf=noisy&amp;q=label%3Atier%3Dt1&amp;severity=critical&amp;sort=refired&amp;team=payments&amp;weeks=12"><span class="vh">Remove filter: </span>Name has: <bdi>r0</bdi>`,
 		`<a class="chip" href="/rules?perf=noisy&amp;q=r0&amp;severity=critical&amp;sort=refired&amp;team=payments&amp;weeks=12"><span class="vh">Remove filter: </span>Label: <bdi>tier=t1</bdi>`,
-		`<a href="/rules?sort=refired&amp;team=payments&amp;weeks=12">Clear filters</a>`,
-		`<details class="facets-menu" open>`,
+		`<a href="/rules?team=payments&amp;weeks=12">Clear all</a>`,
+		`Sorted by: Refired`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("no %s", want)
@@ -296,11 +296,18 @@ func TestRulesSameData(t *testing.T) {
 			}
 			rv := d.(rulesView)
 			v := rulesFor(t, s, q)
-			var lines []ruleLine
+			// The bars of the list share one scale, the API's are each its own.
+			var lines, api []ruleLine
 			for _, row := range v.Rows {
-				lines = append(lines, row.ruleLine)
+				l := row.ruleLine
+				l.Spark = nil
+				lines = append(lines, l)
 			}
-			if !reflect.DeepEqual(lines, rv.Lines) {
+			for _, l := range rv.Lines {
+				l.Spark = nil
+				api = append(api, l)
+			}
+			if !reflect.DeepEqual(lines, api) {
 				t.Errorf("%s /rules?%s: rows %q, the API's %d lines", name, q, rowNames(v.Rows), len(rv.Lines))
 			}
 			for _, n := range rv.Silent {
@@ -396,7 +403,7 @@ func TestRulesAskBounded(t *testing.T) {
 	// Too long: nothing of it used, not even a filter to move.
 	long := "is:noisy " + strings.Repeat("x", 500)
 	code, body, _ := get(t, h, "/rules?q="+url.QueryEscape(long))
-	if code != http.StatusOK || !strings.Contains(body, "The search is too long: 500 characters at most.") || strings.Count(body, `<input type="search" name="q" value="" maxlength="500"`) != 3 {
+	if code != http.StatusOK || !strings.Contains(body, "The search is too long: 500 characters at most.") || strings.Count(body, `<input type="search" name="q" value="" maxlength="500"`) != 2 {
 		t.Errorf("a search too long: %d", code)
 	}
 	if v := rulesFor(t, s, "q="+url.QueryEscape(long)); !v.TooLong || v.Shown != all.Shown || v.Q != "" || len(v.Chips) != 0 {
@@ -474,16 +481,18 @@ func TestRulesAskBounded(t *testing.T) {
 func TestRulesSortLinks(t *testing.T) {
 	parallel(t)
 	s := facetServer(t)
-	_, body, _ := get(t, s.Handler(), "/rules?perf=noisy&severity=critical&q=r0+label:tier=t1&team=payments&weeks=12&sort=refired")
+	_, body, _ := get(t, s.Handler(), "/rules?severity=critical&q=r0&team=payments&weeks=12&sort=refired")
 	for _, want := range []string{
-		`<a href="/rules?perf=noisy&amp;q=r0&#43;label%3Atier%3Dt1&amp;severity=critical&amp;team=payments&amp;weeks=12">caught nothing, the most first</a>`,
-		`<a href="/rules?perf=noisy&amp;q=r0&#43;label%3Atier%3Dt1&amp;severity=critical&amp;sort=refired&amp;team=payments&amp;weeks=12" aria-current="page">re-fired, the most first</a>`,
+		`<a class="sort" href="/rules?q=r0&amp;severity=critical&amp;sort=fired&amp;team=payments&amp;weeks=12">Fired</a>`,
+		`aria-sort="descending"><a class="sort" href="/rules?q=r0&amp;severity=critical&amp;sort=-refired&amp;team=payments&amp;weeks=12">Refired</a>`,
+		// The order is a chip, to go back to the default.
+		`Sorted by: Refired`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("no %s", want)
 		}
 	}
-	if n := strings.Count(body, `aria-current="page">re-fired`) + strings.Count(body, `aria-current="page">caught nothing`); n != 1 {
+	if n := strings.Count(body, `aria-sort=`); n != 1 {
 		t.Errorf("%d orders in effect", n)
 	}
 }
@@ -508,8 +517,8 @@ func TestSeveritySpelled(t *testing.T) {
 	}
 	_, _, hd := get(t, h, "/rules?q=severity:Critical")
 	_, body, _ := get(t, h, hd.Get("Location"))
-	if strings.Count(body, `<input type="checkbox" name="severity" value="critical" checked>`) != 2 || strings.Contains(body, `type="checkbox" name="severity" value="Critical"`) {
-		t.Errorf("severity:Critical: not the rules' critical, in both of the facets' forms")
+	if strings.Count(body, `<input type="checkbox" name="severity" value="critical" checked>`) != 1 || strings.Contains(body, `type="checkbox" name="severity" value="Critical"`) {
+		t.Errorf("severity:Critical: not the rules' critical, in the facets' form")
 	}
 	_, body, _ = get(t, h, "/rules?severity="+url.QueryEscape("x‮y"))
 	if !strings.Contains(body, "<span><bdi>x�y</bdi></span>") || strings.Contains(body, "<span>x‮y") {
@@ -573,7 +582,7 @@ func TestQuietDiffers(t *testing.T) {
 			t.Errorf("perf=silent: differs counts %d", o.Count)
 		}
 	}
-	if _, body, _ := get(t, s.Handler(), "/rules/R18"); !strings.Contains(body, "Over the last week its replay differed from how it really fired: 0 of 10 firings alike.") {
+	if _, body, _ := get(t, s.Handler(), "/rules/R18"); !strings.Contains(body, "Over the last week its backtest differed from how it really fired: 0 of 10 firings alike.") {
 		t.Error("/rules/R18 doesn't say its replay differed")
 	}
 }
@@ -598,14 +607,14 @@ func TestBadgeReasonsSaid(t *testing.T) {
 	h := s.Handler()
 	why := "query failed: the history couldn&#39;t be read: HTTP 429: slow down"
 	_, body, _ := get(t, h, "/rules?perf=silent")
-	if !strings.Contains(body, `title="not replayed: `+why+`"`) {
+	if !strings.Contains(body, `title="not backtested: `+why+`"`) {
 		t.Fatal("/rules?perf=silent: Turned has no badge saying why it isn't replayed")
 	}
 	_, body, _ = get(t, h, "/rules")
 	if !strings.Contains(body, `title="recorded in cloud"`) {
 		t.Fatal("/rules: Copied has no badge saying where it is recorded")
 	}
-	for path, want := range map[string]string{"/rules/Turned": "Not replayed: " + why, "/rules/Copied": "Recorded in cloud and copied in"} {
+	for path, want := range map[string]string{"/rules/Turned": "Not backtested: " + why, "/rules/Copied": "Recorded in cloud and copied in"} {
 		if _, body, _ := get(t, h, path); !strings.Contains(body, want) {
 			t.Errorf("%s doesn't say %q", path, want)
 		}
@@ -616,7 +625,7 @@ func TestBadgeReasonsSaid(t *testing.T) {
 // a backtest, a firing, in Korean, not a replay or "quiet".
 func TestBadgesInKorean(t *testing.T) {
 	parallel(t)
-	for en, ko := range map[string]string{"Not replayed": "백테스트 불가", "Not replayed: %s": "백테스트하지 못함: %s", "not replayed: %s": "백테스트하지 못함: %s", "Silent": "발화 없음"} {
+	for en, ko := range map[string]string{"Not backtested": "백테스트 불가", "Not backtested: %s": "백테스트하지 못함: %s", "not backtested: %s": "백테스트하지 못함: %s", "Silent": "알림 없음"} {
 		if got := catalogs["ko"][en]; got != ko {
 			t.Errorf("%q in Korean: %q, want %q", en, got, ko)
 		}
@@ -626,7 +635,7 @@ func TestBadgesInKorean(t *testing.T) {
 	r.Header.Set("Accept-Language", "ko")
 	w := httptest.NewRecorder()
 	s.Handler().ServeHTTP(w, r)
-	if body := w.Body.String(); !strings.Contains(body, "발화 없음") || strings.Contains(body, "조용함") || strings.Contains(body, "재생 못 함") {
+	if body := w.Body.String(); !strings.Contains(body, "알림 없음") || strings.Contains(body, "조용함") || strings.Contains(body, "재생 못 함") {
 		t.Error("/rules in Korean: not the badges' Korean")
 	}
 }

@@ -31,6 +31,9 @@ type searchView struct {
 	// than shown.
 	More  string
 	Empty *emptyView
+	// InTeam is the team the search was in, said when it found nothing.
+	// AllTeams is the same search over every team.
+	InTeam, AllTeams string
 	// TooLong says the search was too long to be read; Over are its words
 	// past maxWords, left out.
 	TooLong bool
@@ -111,8 +114,15 @@ func (s *Server) searchPage(r *http.Request) (any, error) {
 			}
 		}
 	}
+	// The team picked in the bar: the rules it owns, the incidents it owns
+	// and itself (as the lists have them).
+	own, err := s.owners(ctx)
+	if err != nil {
+		return nil, err
+	}
+	team, picked := own.team(c.Team)
 	for n := range names {
-		if found(strings.ToLower(n)) {
+		if found(strings.ToLower(n)) && (!picked || own.rule[n] == team.ID) {
 			v.Rules = append(v.Rules, n)
 		}
 	}
@@ -121,7 +131,10 @@ func (s *Server) searchPage(r *http.Request) (any, error) {
 	if len(v.Rules) > searchMost {
 		v.Rules = v.Rules[:searchMost]
 		// The rules page, for every team, reads the words as words.
-		v.More = c.Link("/rules", "q", asWritten(asked), "team", "")
+		v.More = c.Link("/rules", "q", asWritten(asked))
+		if !picked {
+			v.More = c.Link("/rules", "q", asWritten(asked), "team", "")
+		}
 	}
 
 	// The incidents of the twelve weeks, and any by its id.
@@ -141,7 +154,7 @@ func (s *Server) searchPage(r *http.Request) (any, error) {
 		// ("user impact (--impact)" too).
 		kept := in.Title
 		in = shown(lang(r), in)
-		if found(strings.ToLower(in.ID + " " + in.Title + " " + kept)) {
+		if found(strings.ToLower(in.ID+" "+in.Title+" "+kept)) && (!picked || own.ownsIncident(team, in)) {
 			v.Incidents = append(v.Incidents, in)
 		}
 	}
@@ -156,7 +169,7 @@ func (s *Server) searchPage(r *http.Request) (any, error) {
 	v.Incidents = v.Incidents[:min(len(v.Incidents), searchMost)]
 
 	for _, name := range c.Teams {
-		if found(strings.ToLower(name)) {
+		if found(strings.ToLower(name)) && (!picked || name == team.Name) {
 			v.Teams = append(v.Teams, name)
 		}
 	}
@@ -165,6 +178,8 @@ func (s *Server) searchPage(r *http.Request) (any, error) {
 	v.Teams = v.Teams[:min(len(v.Teams), searchMost)]
 
 	switch {
+	case v.Total() == 0 && picked:
+		v.InTeam, v.AllTeams = team.Name, c.Link("/search", "q", st.Q, "team", "")
 	case v.Total() == 0:
 		v.Empty = &emptyView{Kind: "notfound", Title: "Nothing found.",
 			Text:  "No rule, incident or team has that in its name. Try fewer letters, or search the rules with a filter, such as is:noisy.",

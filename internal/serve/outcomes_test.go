@@ -205,7 +205,7 @@ func TestOutcomes(t *testing.T) {
 		}
 	}
 	_, body, _ := get(t, h, "/outcomes")
-	for _, want := range []string{"370 fewer firings", "2 of 3 changes measured came out as predicted", "Of firings that caught nothing (●), 372 fewer.", "as predicted", "not as predicted", "rule written", "rule taken away", "no longer replayed", "measuring"} {
+	for _, want := range []string{"370 fewer firings", "2 of 3 changes measured came out as predicted", "Of the firings that caught nothing, 372 fewer.", "as predicted", "not as predicted", "rule written", "rule taken away", "no longer backtested", "measuring"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("/outcomes should say %q", want)
 		}

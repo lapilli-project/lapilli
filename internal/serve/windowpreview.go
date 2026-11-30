@@ -33,6 +33,9 @@ type windowDraft struct {
 	Title, Start, End, Every, On, Until, Rules, Labels string
 	Team                                               int64
 	Pick                                               teamPick
+	// Back is what the form came back with, when it was sent with a
+	// mistake.
+	Back formBack
 }
 
 // draftOf is a window's form.
@@ -64,7 +67,10 @@ type windowPreview struct {
 	Cut              bool
 	Starts           []previewStart
 	MoreStarts       bool
-	Loc              *time.Location
+	// Summary says regular repeats in a line, "Daily 10:00–11:00, 28
+	// times"; empty when they aren't regular.
+	Summary string
+	Loc     *time.Location
 }
 
 type previewRule struct {
@@ -77,7 +83,7 @@ type previewStart struct{ Start, End time.Time }
 // previewWindow answers a Preview: the page the form was on, the form as
 // typed (as the window would be kept), and what it would do. A window that
 // couldn't be kept is refused as saving it would be.
-func (s *Server) previewWindow(w http.ResponseWriter, r *http.Request, x ledger.Window) {
+func (s *Server) previewWindow(w http.ResponseWriter, r *http.Request, x ledger.Window, fp formPage) {
 	// A preview is worked out as a page is, a few at a time: it takes a
 	// turn, which render gives back before the network.
 	tn, err := s.renderTurn(r.Context())
@@ -90,7 +96,9 @@ func (s *Server) previewWindow(w http.ResponseWriter, r *http.Request, x ledger.
 	ctx := r.Context()
 	pw, err := s.l.PreviewWindow(ctx, x)
 	if err != nil {
-		s.oops(w, r, err)
+		// What it can't be, said at its field, as saving it is.
+		tn.give()
+		s.formFail(w, r, fp, fieldErr{Err: err})
 		return
 	}
 	p, err := s.windowPreviewOf(r, pw)
@@ -115,7 +123,7 @@ func (s *Server) previewWindow(w http.ResponseWriter, r *http.Request, x ledger.
 		s.oops(w, r, err)
 		return
 	}
-	v.Draft, v.Preview = draftOf(pw, s.cfg.Loc, v.Pick), p
+	v.Draft, v.Preview, v.Edit = draftOf(pw, s.cfg.Loc, v.Pick), p, true
 	s.render(w, r, "window", v)
 }
 
@@ -171,6 +179,9 @@ func (s *Server) windowPreviewOf(r *http.Request, w ledger.Window) (*windowPrevi
 	}
 	for _, f := range falls {
 		p.Starts = append(p.Starts, previewStart{f.Start, f.End})
+	}
+	if !p.MoreStarts {
+		p.Summary = previewSummary(lang(r), p.Starts, s.cfg.Loc)
 	}
 	return p, nil
 }

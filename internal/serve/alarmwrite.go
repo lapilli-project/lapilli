@@ -43,7 +43,7 @@ const (
 	noPathUnknown     = "CloudWatch gave a field this Lapilli doesn't know, which writing the alarm back would lose: change it in the console, or upgrade"
 	noPathUnknownGone = "CloudWatch gave a field this Lapilli doesn't know, which making the alarm again to undo its deletion would lose: delete it in the console, or upgrade"
 	noPathAzureFields = "Azure gave a field this Lapilli doesn't know, which writing the alert rule back would lose: change it in the portal, or upgrade"
-	noPathConditions  = "its policy has several conditions: what it says, its off and deleting it are the policy's, changed in the console"
+	noPathConditions  = "its policy has several conditions: its alert text, its off and deleting it are the policy's, changed in the console"
 	noPathSummary     = "its summary is its name: rename it in the console"
 	noPathAlarmEdit   = "the change can't be written into the alarm as the cloud has it"
 )

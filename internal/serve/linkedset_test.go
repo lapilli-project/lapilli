@@ -51,7 +51,7 @@ func TestLinkedOnlySetInTheUI(t *testing.T) {
 		t.Fatal("on with the flag off")
 	}
 	_, page, _ := get(t, h, "/settings")
-	if !strings.Contains(page, `<td><code id="setting-linked-only">--linked-only</code></td><td>off</td>`) || !strings.Contains(page, `name="linked-only" value="off"`) {
+	if !strings.Contains(page, `<option value="off" selected>`) || !strings.Contains(page, `name="linked-only"`) || !strings.Contains(page, `<code class="flag">--linked-only</code>`) {
 		t.Errorf("the row of --linked-only:\n%s", page)
 	}
 	// Another setting is changed first: --linked-only stays as it is.

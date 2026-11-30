@@ -96,9 +96,9 @@ func TestTasksFacet(t *testing.T) {
 		t.Errorf("chips %+v, clear %q", v.Pick.Chips, v.Pick.Clear)
 	}
 	_, body, _ := get(t, s.Handler(), "/tasks?team=payments")
-	if !strings.Contains(body, `<form method="get" action="/tasks" class="facets pick" aria-label="Filters"><input type="hidden" name="team" value="payments"><input type="hidden" name="status" value="all">`) ||
-		!strings.Contains(body, `<input type="checkbox" name="status" value="open" checked> <span>open</span> <span class="n">2</span>`) {
-		t.Error("the form doesn't keep the team, or count the open ones")
+	if !strings.Contains(body, `<a href="/tasks?team=payments" aria-current="true">open <span class="quiet">2</span></a>`) ||
+		!strings.Contains(body, `<a href="/tasks?status=all&amp;team=payments">all</a>`) {
+		t.Error("the links don't keep the team, or count the open ones")
 	}
 }
 
@@ -202,7 +202,7 @@ func TestWindowPreview(t *testing.T) {
 		`it would have excused 20 firings that caught nothing; 0 of them are excused already.`,
 		`It doesn&#39;t fall in the next four weeks.`,
 		// The form as typed, escaped, and its buttons.
-		`<input name="title" required maxlength="200" value="Checkout &lt;b&gt;deploy&lt;/b&gt;"`, `value="` + from + `"`, `value="^Err"`, `value="service=search"`,
+		`<input id="f-title" name="title" required maxlength="200" value="Checkout &lt;b&gt;deploy&lt;/b&gt;"`, `value="` + from + `"`, `value="^Err"`, `value="service=search"`,
 		`<button name="preview" value="1" formaction="/windows#preview" class="quiet-button">Preview</button> <button>Add it</button>`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("no %s", want)
@@ -314,11 +314,12 @@ func TestPreviewAccessible(t *testing.T) {
 	pageA11y(t, mux, "", a11yPreviews(mux, s)...)
 }
 
-// TestManagePage: /manage, Administration, has a card for each of the
-// Administration group's pages, by the names the sidebar gives them, the
-// reports and the notifications, each with what it is for, Roles for
-// admins alone; the sidebar's Administration links to it, with the page
-// context; and the breadcrumbs of the group's pages start with it.
+// TestManagePage: /manage, the Administration summary, has a card for each
+// of the Administration group's other pages, by the names the sidebar gives
+// them and in its order, each with what it is for, Roles for admins alone;
+// its Settings card has the notification channels in it; a group's name is
+// no link, the summary is the group's first item, and the breadcrumbs of the
+// group's pages start with the group's name.
 func TestManagePage(t *testing.T) {
 	parallel(t)
 	s, _, _ := rolesServer(t, nil)
@@ -331,29 +332,33 @@ func TestManagePage(t *testing.T) {
 		}
 		return out
 	}
-	if got, want := cards("boss@example.com"), []string{"/teams Teams", "/roles Roles", "/settings Settings", "/sources Sources", "/runs Run history", "/reports Reports", "/orphans Cleanup", "/settings#notifications Notifications"}; !slices.Equal(got, want) {
+	if got, want := cards("boss@example.com"), []string{"/teams Teams", "/roles Roles", "/sources Data sources", "/runs Run history", "/reports Scheduled reports", "/activity Activity log", "/settings Settings", "/orphans Cleanup"}; !slices.Equal(got, want) {
 		t.Errorf("an admin's cards: %q, want %q", got, want)
 	}
-	if got, want := cards("ed@example.com"), []string{"/teams Teams", "/settings Settings", "/sources Sources", "/runs Run history", "/reports Reports", "/orphans Cleanup", "/settings#notifications Notifications"}; !slices.Equal(got, want) {
+	if got, want := cards("ed@example.com"), []string{"/teams Teams", "/sources Data sources", "/runs Run history", "/reports Scheduled reports", "/activity Activity log", "/settings Settings", "/orphans Cleanup"}; !slices.Equal(got, want) {
 		t.Errorf("an editor's cards: %q, want %q", got, want)
 	}
 	_, body := as(t, h, http.MethodGet, "/manage?team=payments", "ed@example.com", "", nil)
-	if !strings.Contains(body, `<p class="nav-group" id="side-manage"><a href="/manage?team=payments" aria-current="page">Administration</a></p>`) ||
+	if !strings.Contains(body, `<p class="nav-group" id="side-manage">Administration</p>`) ||
+		!strings.Contains(body, `<a href="/manage?team=payments" aria-current="page">Summary</a>`) ||
 		!strings.Contains(body, `<a href="/teams?team=payments">Teams</a>`) || !strings.Contains(body, "2 teams") {
-		t.Error("the sidebar's Administration doesn't link to it, current, or the cards don't carry the team")
+		t.Error("the sidebar's Summary isn't current, or the cards don't carry the team")
 	}
-	if !strings.Contains(body, `<ol><li><span aria-current="page">Administration</span></li></ol>`) ||
-		!strings.Contains(body, `<title>Administration · Lapilli</title>`) || !strings.Contains(body, `<h1>Administration</h1>`) {
-		t.Error("the Administration page's breadcrumb, title or heading")
+	if !strings.Contains(body, `<ol><li>Administration</li><li><span aria-current="page">Summary</span></li></ol>`) ||
+		!strings.Contains(body, `<title>Summary · Lapilli</title>`) || !strings.Contains(body, `<h1>Summary</h1>`) {
+		t.Error("the Administration summary's breadcrumb, title or heading")
 	}
-	for _, p := range []string{"/teams", "/settings", "/runs", "/orphans"} {
+	if !strings.Contains(body, `#notifications">Notification channels</a>`) || strings.Contains(body, `<h2><a href="/settings`+"?team=payments"+`#notifications">`) {
+		t.Error("the notification channels aren't a link inside the Settings card")
+	}
+	for _, p := range []string{"/teams", "/settings", "/runs", "/orphans", "/activity", "/sources", "/reports"} {
 		_, body := as(t, h, http.MethodGet, p, "boss@example.com", "", nil)
-		if !strings.Contains(body, `<ol><li><a href="/manage">Administration</a></li>`) || !strings.Contains(body, `<p class="nav-group" id="side-manage"><a href="/manage">Administration</a></p>`) {
-			t.Errorf("%s: its breadcrumb doesn't start with a link to Administration", p)
+		if !strings.Contains(body, `<ol><li>Administration</li>`) || !strings.Contains(body, `<p class="nav-group" id="side-manage">Administration</p>`) {
+			t.Errorf("%s: its breadcrumb doesn't start with the group's name", p)
 		}
 	}
 	if _, body := as(t, h, http.MethodGet, "/rules", "boss@example.com", "", nil); !strings.Contains(body, `<ol><li>Monitoring</li>`) || !strings.Contains(body, `<p class="nav-group" id="side-see">Monitoring</p>`) {
-		t.Error("a group without a page of its own is a link")
+		t.Error("a group's name is a link")
 	}
 }
 
@@ -403,11 +408,11 @@ func TestFormsDisabledWithWhy(t *testing.T) {
 			forms  []string
 			status int
 		}{
-			{"/windows/1", [][2]string{{"Change it", "window-why"}}, []string{`action="/windows"`, `/windows/1/delete`}, 200},
-			{"/tasks/1", [][2]string{{"Change it", "task-why"}}, []string{`/tasks/1/delete`, `name="only"`}, 200},
-			{"/teams?edit=1", [][2]string{{"Change it", "team-why"}}, []string{`action="/teams"`}, 200},
-			{"/settings", [][2]string{{"Save, and judge again", "settings-why"}}, []string{`<form method="post" action="/settings">`}, 200},
-			{"/reports/1", [][2]string{{"Change it", "report-why"}}, nil, 200},
+			{"/windows/1", [][2]string{{"Edit", "window-why"}}, []string{`action="/windows"`}, 200},
+			{"/tasks/1", [][2]string{{"Edit", "task-why"}}, []string{`name="only"`}, 200},
+			{"/teams?edit=1", [][2]string{{"Edit", "team-why"}}, []string{`action="/teams"`}, 200},
+			{"/settings", [][2]string{{"Save the matching settings", "settings-why"}}, []string{`<form method="post" action="/settings">`}, 200},
+			{"/reports/1", [][2]string{{"Edit", "report-why"}}, nil, 200},
 			{"/incidents/impact-20261103T0600Z", [][2]string{{"Confirm or dismiss it", "incident-why"}, {"Add a task about this incident", "incident-task-why"}}, []string{`/decide`}, 200},
 			{"/rules/Errors", [][2]string{{"Change it", "note-why"}}, []string{`action="/notes"`}, 200},
 			{"/rules/Errors?tab=proposals", [][2]string{{"Propose a change", "propose-why"}}, []string{`action="/proposals"`}, 200},
@@ -455,12 +460,12 @@ func TestFormsDisabledWithWhy(t *testing.T) {
 		for _, c := range []struct {
 			who, path, label, id, why string
 		}{
-			{"vic@example.com", "/windows/" + itoa(mine), "Change it", "window-why", "Editors only"},
-			{"pat@example.com", "/windows/" + itoa(theirs), "Change it", "window-why", "Only <bdi>search</bdi>&#39;s editors"},
-			{"pat@example.com", "/tasks/" + itoa(task), "Change it", "task-why", "Only <bdi>search</bdi>&#39;s editors"},
-			{"", "/tasks/" + itoa(task), "Change it", "task-why", "Read-only: no one is signed in"},
-			{"ed@example.com", "/teams?edit=" + itoa(pay), "Change it", "team-why", "Admins only"},
-			{"ed@example.com", "/settings", "Save, and judge again", "settings-why", "Admins only"},
+			{"vic@example.com", "/windows/" + itoa(mine), "Edit", "window-why", "Editors only"},
+			{"pat@example.com", "/windows/" + itoa(theirs), "Edit", "window-why", "Only <bdi>search</bdi>&#39;s editors"},
+			{"pat@example.com", "/tasks/" + itoa(task), "Edit", "task-why", "Only <bdi>search</bdi>&#39;s editors"},
+			{"", "/tasks/" + itoa(task), "Edit", "task-why", "Read-only: no one is signed in"},
+			{"ed@example.com", "/teams?edit=" + itoa(pay), "Edit", "team-why", "Admins only"},
+			{"ed@example.com", "/settings", "Save the matching settings", "settings-why", "Admins only"},
 			{"sam@example.com", "/rules/Errors?tab=activity", "Add a task about this rule", "activity-task-why", "Only <bdi>payments</bdi>&#39;s editors"},
 			{"sam@example.com", "/rules/Errors", "Change it", "note-why", "Only <bdi>payments</bdi>&#39;s editors"},
 		} {
@@ -470,7 +475,7 @@ func TestFormsDisabledWithWhy(t *testing.T) {
 			}
 		}
 		// Whoever may, has the form, and no button disabled.
-		if _, body := as(t, h, http.MethodGet, "/windows/"+itoa(mine), "pat@example.com", "", nil); !strings.Contains(body, `action="/windows"`) || strings.Contains(body, `id="window-why"`) {
+		if _, body := as(t, h, http.MethodGet, "/windows/"+itoa(mine)+"?edit=1", "pat@example.com", "", nil); !strings.Contains(body, `action="/windows"`) || strings.Contains(body, `id="window-why"`) {
 			t.Error("pat's own team's window: no form")
 		}
 		// And the server refuses whoever may not, as before.

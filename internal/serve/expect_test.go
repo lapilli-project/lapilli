@@ -434,7 +434,7 @@ func TestExpectationPages(t *testing.T) {
 		t.Fatalf("%d %s", code, body)
 	}
 	for _, want := range []string{"at most 4 a week", "Held by rule: Paged, in the expectations file.", "catches <bdi>INC-A</bdi> within 5m", `action="/expectations/task"`,
-		"week of 2026-10-19: broken, 5", `aria-current="page">Expectations <span class="count">2</span>`} {
+		"week of 2026-10-19: broken, 5", `aria-current="page">Expectations <span class="count status-bad">2</span>`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the tab: no %q", want)
 		}
@@ -444,7 +444,7 @@ func TestExpectationPages(t *testing.T) {
 		t.Error("a rule held to nothing says so")
 	}
 	_, body, _ = get(t, h, "/")
-	if !strings.Contains(body, "Paged has fired 41 times so far in the week of 2026-11-02, held to at most 4") || !strings.Contains(body, `action="/expectations/task"`) {
+	if !strings.Contains(body, "has fired 41 times so far in the week of 2026-11-02, held to at most 4") || !strings.Contains(body, `action="/expectations/task"`) {
 		t.Errorf("the overview: %s", body)
 	}
 	this := ledger.Week(s.l.Day(now))

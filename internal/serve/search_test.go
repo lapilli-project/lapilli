@@ -87,7 +87,7 @@ func TestSearch(t *testing.T) {
 	h := s.Handler()
 	for _, c := range []struct{ q, to string }{
 		{"q=Limited", "/rules/Limited"},
-		{"q=limited&team=payments&weeks=4", "/rules/Limited?team=payments&weeks=4"},
+		{"q=errors&team=payments&weeks=4", "/rules/Errors?team=payments&weeks=4"},
 		{"q=INC-1", "/incidents/INC-1"},
 		{"q=paym&weeks=12", "/?team=payments&weeks=12"},
 		{"q=is:noisy+err&team=payments", "/rules?perf=noisy&q=err&team=payments"},
@@ -99,6 +99,10 @@ func TestSearch(t *testing.T) {
 		if code != http.StatusSeeOther || hd.Get("Location") != c.to {
 			t.Errorf("/search?%s: %d to %q, want %q", c.q, code, hd.Get("Location"), c.to)
 		}
+	}
+	// The team picked in the bar: a rule another team owns isn't found in it.
+	if _, body, _ := get(t, h, "/search?q=limited&team=payments"); !strings.Contains(body, "Nothing found in <bdi>payments</bdi>.") {
+		t.Error("/search?q=limited&team=payments: found another team's rule")
 	}
 	_, body, _ := get(t, h, "/search?q=i")
 	for _, want := range []string{"<h2>Rules", "<h2>Incidents", `href="/rules/Limited"`, `href="/incidents/INC-1"`} {

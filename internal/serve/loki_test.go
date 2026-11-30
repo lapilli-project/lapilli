@@ -47,7 +47,7 @@ func (l *lokiLogs) QueryRange(_ context.Context, expr string, start, end time.Ti
 }
 
 // TestServeLokiRules: a Loki ruler's rule files, beside the Prometheus
-// rules, are recorded in a version as a Loki's, replayed against Loki, and
+// rules, are recorded in a version as a Loki's, backtested against Loki, and
 // judged as any rule: the errors in the checkout's logs caught INC-1.
 func TestServeLokiRules(t *testing.T) {
 	parallel(t)

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 
 	"lapilli.dev/internal/ledger"
@@ -53,6 +54,11 @@ type rolesView struct {
 	Most            int
 	// Declared says some of them --config declares.
 	Declared bool
+	// Back is what the form to give a role came back with; Danger is where
+	// the role asked to take away is, with Take its line.
+	Back   formBack
+	Take   *roleLine
+	Danger dangerView
 }
 
 // roleLines are the roles given in the UI, with their teams' names.
@@ -80,8 +86,41 @@ func (s *Server) rolesPage(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return rolesView{Kept: s.rolesKept(), Admins: s.cfg.Admins, Editors: s.cfg.Editors, Approvers: s.approversIn(), Lines: lines, Teams: teams,
-		Most: ledger.MaxGrants, Declared: slices.ContainsFunc(lines, func(l roleLine) bool { return l.Declared })}, nil
+	v := rolesView{Kept: s.rolesKept(), Admins: s.cfg.Admins, Editors: s.cfg.Editors, Approvers: s.approversIn(), Lines: lines, Teams: teams,
+		Most: ledger.MaxGrants, Declared: slices.ContainsFunc(lines, func(l roleLine) bool { return l.Declared }), Back: s.backFor(r, "role")}
+	// The role asked to take away: what it gives goes with it, said.
+	if id := r.URL.Query().Get("take"); id != "" && v.Kept {
+		for i, l := range lines {
+			if strconv.FormatInt(l.ID, 10) == id && !l.Declared {
+				v.Take = &lines[i]
+				v.Danger = s.roleDanger(r, l)
+			}
+		}
+	}
+	return v, nil
+}
+
+// roleDanger is where a role is taken away: what the holder loses.
+func (s *Server) roleDanger(r *http.Request, l roleLine) dangerView {
+	lg := lang(r)
+	fact := tr(lg, "%s is no longer an editor of every team.", l.Who)
+	if l.TeamID != 0 {
+		fact = tr(lg, "%s is no longer an editor of %s.", l.Who, l.Team)
+	}
+	return dangerView{Title: "Take this role away", Action: fmt.Sprintf("/roles/%d/delete", l.ID), Button: "Take this role away",
+		Ack: "I know they can't change these any more", Back: s.backFor(r, "delete"),
+		Facts: []string{fact, tr(lg, "They can sign in and read as before, and the role can be given again.")}}
+}
+
+// roleFail is the page the form to give a role comes back as, or, with take
+// the role asked to take away, the roles' own.
+func (s *Server) roleFail(take int64) formPage {
+	fp := formPage{name: "roles", view: s.rolesPage, path: "/roles", form: "role", anchor: "#give", labels: map[string]string{"kind": "To", "name": "Name, as the sign-in proxy gives it", "team": "Role", "ack": "Confirm"},
+		rules: []fieldRule{{"has that role already", "name"}, {"no such team", "team"}, {"roles at most", "name"}, {"the UI gives", "team"}}}
+	if take != 0 {
+		fp.path, fp.form, fp.anchor = fmt.Sprintf("/roles?take=%d", take), "delete", "#danger"
+	}
+	return fp
 }
 
 // grantFrom reads a role to give: who, as user:NAME or group:NAME, and
@@ -99,15 +138,31 @@ func (s *Server) postRole(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		_, err = s.l.PutGrant(r.Context(), grantFrom(r.PostFormValue("kind"), r.PostFormValue("name"), formInt(r, "team")), s.user(r))
 	}
-	s.written(w, r, err, "/roles")
+	if err != nil {
+		s.formFail(w, r, s.roleFail(0), fieldErr{Err: err})
+		return
+	}
+	s.wrote(w, r, "/roles", "role-given", 0)
 }
 
 func (s *Server) deleteRole(w http.ResponseWriter, r *http.Request) {
+	if err := form(r); err != nil {
+		s.oops(w, r, err)
+		return
+	}
+	if !acked(r) {
+		s.formFail(w, r, s.roleFail(pathID(r)), errNotAcked)
+		return
+	}
 	err := s.rolesOn()
 	if err == nil {
 		err = s.l.DeleteGrant(r.Context(), pathID(r), s.user(r))
 	}
-	s.written(w, r, err, "/roles")
+	if err != nil {
+		s.oops(w, r, err)
+		return
+	}
+	s.wrote(w, r, "/roles", "role-taken", 0)
 }
 
 func (s *Server) apiRoles(w http.ResponseWriter, r *http.Request) {

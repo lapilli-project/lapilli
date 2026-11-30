@@ -103,30 +103,53 @@ func TestKoreanSaysNoStones(t *testing.T) {
 	}
 }
 
-// TestKoreanTerms: Korean says 정탐 and 오탐, not 무언가를 잡음 and 아무것도
-// 못 잡음; 백테스트, not 재생, for a replay; 규칙, not 룰, for a rule; and
-// doesn't say a person was woken (깨운), or woken in vain (괜히, 헛알림),
-// where only the hours are known; nor 원장 for the ledger, a name for how
-// Lapilli keeps it, nor 표시 구간 for a marked window, which the menu calls
-// 이벤트 구간, nor 은퇴 for a rule retired, which triage calls 폐기; nor
-// 에피소드 for an episode, 알림 묶음 to whoever is on call, nor 판정 안 함
-// for a rule entry's judged: false, 판정 제외, a letter from 판정 안 됨,
-// a firing with no record (docs/design/ui.md, "Times, and Korean", and
-// bundle 65).
+// provenance are the keys whose English means where a thing came from,
+// the one place Korean says 출처 (a data source is 데이터 소스, an incident
+// source 인시던트 소스).
+var provenance = map[string]bool{"From": true, "from %s": true, "a deploy's source is 200 bytes at most": true}
+
+// TestKoreanTerms: Korean says what on-call engineers say (docs/design/ui.md,
+// "Times, and Korean"): 알림 for a firing and 발송 for a notification, so
+// never 발화 (nor 놓친, 놓침, 놓쳤: an incident missed is 미탐); 정탐 and
+// 오탐, not 무언가를 잡음 and 아무것도 못 잡음; 백테스트, not 재생, for a
+// replay; 규칙, not 룰, for a rule; and not 출처 for a data source
+// (데이터 소스) or an incident source, which is for provenance alone
+// (provenance). It doesn't say a person was woken (깨운), or woken in vain
+// (괜히, 헛알림), where only the hours are known; nor 원장 for the ledger,
+// a name for how Lapilli keeps it, nor 표시 구간 for a marked window, which
+// the menu calls 이벤트 구간, nor 은퇴 for a rule retired, which triage calls
+// 폐기; nor 에피소드 for an episode, 알림 묶음 to whoever is on call, nor
+// 판정 안 함 for a rule entry's judged: false, 판정 제외, a letter from 판정
+// 안 됨, a firing with no record; and its sentences end in 해요, not 합니다
+// (docs/design/ui.md, and bundles 65 and the copy sweep). The sweep from 잡
+// to 탐지 stops at words that only contain 잡: 바로잡, 자리잡, 붙잡, 따라잡.
 func TestKoreanTerms(t *testing.T) {
 	parallel(t)
 	for en, ko := range catalogs["ko"] {
-		for _, w := range []string{"무언가를 잡", "아무것도 못 잡", "재생", "괜히", "헛알림", "깨운", "깨움", "원장", "표시 구간", "은퇴", "에피소드", "판정 안 함"} {
+		for _, w := range []string{"무언가를 잡", "아무것도 못 잡", "재생", "괜히", "헛알림", "깨운", "깨움", "원장", "표시 구간", "은퇴", "에피소드", "판정 안 함",
+			"발화", "놓친", "놓침", "놓쳤", "니다", "바로탐지", "자리탐지", "붙탐지", "따라탐지", "사로탐지", "손탐지"} {
 			if strings.Contains(ko, w) && !strings.Contains(en, "returned anything") {
 				t.Errorf("%q says %s: %q", en, w, ko)
 			}
+		}
+		if strings.Contains(ko, "출처") && !provenance[en] {
+			t.Errorf("%q says 출처 for what isn't a provenance: say 데이터 소스 or 인시던트 소스: %q", en, ko)
 		}
 		// A rule is 규칙; 룰러 is the ruler, Prometheus's and Loki's.
 		if strings.Contains(strings.ReplaceAll(ko, "룰러", ""), "룰") {
 			t.Errorf("%q says 룰 for a rule: %q", en, ko)
 		}
+		// A particle follows a Latin word or code without a space:
+		// Prometheus를, lapilli serve를.
+		if m := latinParticle.FindString(ko); m != "" {
+			t.Errorf("%q has a space before a particle, %q: %q", en, m, ko)
+		}
 	}
 }
+
+// latinParticle is a Latin word, a number or a closing sign, a space, and
+// a particle that should follow it directly.
+var latinParticle = regexp.MustCompile(`[A-Za-z0-9_)\]}%]\s(?:까지의|부터의|를|을|는|은|가|이|로|으로|와|과|의|도|만|에|에서|부터|까지|에게)(?:[\s,.:;)!?]|$)`)
 
 // TestJudgedApart: in each language, a firing with no record to judge it
 // by ("not judged") and a rule entry that judges its rules by nothing
@@ -158,7 +181,7 @@ func TestMovedSaysWhatMoved(t *testing.T) {
 	}{
 		{goalPeople{Unrelated: 2}, "en", "Moved by people: 2 said unrelated"},
 		{goalPeople{Real: 1, Answered: 3}, "en", "Moved by people: 1 This was real, 3 firings answered"},
-		{goalPeople{Unrelated: 1, Real: 2, NotJudged: 3, Answered: 4}, "ko", "사람이 바꿈: 무관 1건, “실제 문제였음” 2건, 판정 제외 발화 3건, 답한 발화 4건"},
+		{goalPeople{Unrelated: 1, Real: 2, NotJudged: 3, Answered: 4}, "ko", "사람이 바꿈: 무관 1건, “실제 문제였음” 2건, 판정 제외 알림 3건, 답한 알림 4건"},
 		{goalPeople{Unrelated: 1, Real: 2, NotJudged: 3, Answered: 4}, "ja", "人による変化: 無関係 1 件、「実際の問題だった」 2 件、判定対象外の発火 3 件、回答した発火 4 件"},
 		{goalPeople{Unrelated: 1, Real: 2, NotJudged: 3, Answered: 4}, "es", "Movida por personas: 1 dichos no relacionados, 2 Esto fue real, 3 disparos fuera del juicio, 4 disparos respondidos"},
 		{goalPeople{}, "en", ""},

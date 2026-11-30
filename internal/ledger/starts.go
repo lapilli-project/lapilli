@@ -53,6 +53,7 @@ func (l *Ledger) firingStarts(ctx context.Context, q FiringQuery, by bool) ([]St
 		sq += " AND f.rule_id = (SELECT id FROM rules WHERE name = ?)"
 		args = append(args, q.Rule)
 	}
+	sq, args = byRuleSet(l.d, sq, args, q)
 	if q.Black {
 		sq += " AND f.white = 0 AND f.excused = 0"
 	}

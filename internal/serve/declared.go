@@ -1272,5 +1272,5 @@ func (s *Server) postKeepGivenBack(w http.ResponseWriter, r *http.Request) {
 		s.oops(w, r, err)
 		return
 	}
-	back(w, r, "/settings#config")
+	s.wrote(w, r, "/settings#config", "settings-kept", 0)
 }

@@ -74,6 +74,37 @@ type timelineView struct {
 	Capped, Near, Excused bool
 	Read                  int
 	Width                 float64
+	// Ticks are the axis's, every few minutes (or hours, for a long
+	// span), and the incident's start and end are marked on it: where, in
+	// what words, and which way the words lie so that they stay inside.
+	Ticks                  []timelineTick
+	EndX                   float64
+	StartLabel, EndLabel   string
+	StartAnchor, EndAnchor string
+	Same                   bool // it began and ended at once: one mark says both
+}
+
+// timelineTick is a time on the axis.
+type timelineTick struct {
+	X      float64
+	Label  string
+	Anchor string
+}
+
+// tickSteps are what the axis is ticked by, the smallest that gives eight
+// ticks or fewer.
+var tickSteps = []time.Duration{5 * time.Minute, 10 * time.Minute, 15 * time.Minute, 30 * time.Minute, time.Hour, 2 * time.Hour, 3 * time.Hour,
+	6 * time.Hour, 12 * time.Hour, 24 * time.Hour}
+
+// anchorAt is which way text lies at x, so that it stays on the axis.
+func anchorAt(x float64) string {
+	switch {
+	case x < 40:
+		return "start"
+	case x > timelineW-40:
+		return "end"
+	}
+	return "middle"
 }
 
 // timeline works out an incident's timeline: the firings read once, those
@@ -96,6 +127,9 @@ func (s *Server) timeline(ctx context.Context, lg string, in ledger.Incident, t 
 		return math.Round(10*(2+(timelineW-4)*min(1, max(0, f)))) / 10
 	}
 	v.SpanX, v.SpanW = x(in.Start), math.Round(10*(x(end)-x(in.Start)))/10
+	v.EndX = x(end)
+	v.StartAnchor, v.EndAnchor = anchorAt(v.SpanX), anchorAt(v.EndX)
+	v.Same = !end.After(in.Start)
 
 	// The firings on in the span: started in it, or before it and not ended
 	// by its start, a day back at most; the earliest first, so that those
@@ -111,6 +145,26 @@ func (s *Server) timeline(ctx context.Context, lg string, in ledger.Incident, t 
 	clock := "15:04"
 	if v.From.In(s.cfg.Loc).Format("2006-01-02") != v.To.In(s.cfg.Loc).Format("2006-01-02") {
 		clock = "01-02 15:04"
+	}
+	loc := s.cfg.Loc
+	v.StartLabel = tr(lg, "starts %s", in.Start.In(loc).Format(clock))
+	v.EndLabel = tr(lg, "ends %s", end.In(loc).Format(clock))
+	if v.Same {
+		v.StartLabel = tr(lg, "starts and ends %s", in.Start.In(loc).Format(clock))
+	}
+	step := tickSteps[len(tickSteps)-1]
+	for _, d := range tickSteps {
+		if v.To.Sub(v.From) <= 8*d {
+			step = d
+			break
+		}
+	}
+	fl := v.From.In(loc)
+	for at := time.Date(fl.Year(), fl.Month(), fl.Day(), 0, 0, 0, 0, loc); !at.After(v.To); at = at.Add(step) {
+		if !at.Before(v.From) {
+			tx := x(at)
+			v.Ticks = append(v.Ticks, timelineTick{X: tx, Label: at.In(loc).Format(clock), Anchor: anchorAt(tx)})
+		}
 	}
 	rows := map[string]*timelineRow{}
 	row := func(rule string) *timelineRow {

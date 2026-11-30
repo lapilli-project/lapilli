@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -140,19 +141,8 @@ func TestTeamSaidInWords(t *testing.T) {
 	if strings.Contains(body, ">by its") {
 		t.Error("the team cell still says \"by its\"")
 	}
-	re := regexp.MustCompile(`<span class="team-by"( title="[^"]*")?>from its ([^<]*)</span>`)
-	seen := map[string]bool{}
-	for _, m := range re.FindAllStringSubmatch(body, -1) {
-		seen[m[2]] = true
-		if m[2] == "name&#39;s pattern" && m[1] == "" {
-			t.Error("a team from a pattern has no title with the pattern")
-		}
-		if m[2] != "name&#39;s pattern" && m[1] != "" {
-			t.Errorf("a team from its %s has a title", m[2])
-		}
-	}
-	if !seen["note"] {
-		t.Errorf("no team from its note: %v", seen)
+	if strings.Contains(body, `class="team-by"`) || !strings.Contains(body, `<td class="name"><bdi>payments</bdi></td>`) {
+		t.Error("the team cell is the team alone: how it was found is the rule's page")
 	}
 }
 
@@ -214,11 +204,11 @@ func TestProposalsFiltersFolded(t *testing.T) {
 	parallel(t)
 	_, h, _ := withProposal(t, nil)
 	_, body, _ := get(t, h, "/proposals")
-	if !strings.Contains(body, `<details class="pick-menu"><summary>Filters</summary>`) {
+	if !strings.Contains(body, `<details class="more-filters"><summary>More filters</summary>`) {
 		t.Error("the proposals' filters aren't folded by default")
 	}
 	_, body, _ = get(t, h, "/proposals?kind=for")
-	if !strings.Contains(body, `<details class="pick-menu" open><summary>Filters <span class="quiet">(1)</span></summary>`) {
+	if !strings.Contains(body, `<details class="more-filters" open><summary>More filters</summary>`) {
 		t.Error("with a filter in effect, the filters aren't open")
 	}
 	if !strings.Contains(body, `<ul class="chips"`) {
@@ -254,8 +244,9 @@ func TestForIsTheKeyword(t *testing.T) {
 	}
 }
 
-// TestManageHasSources: the Administration page has a card for Sources, in
-// the sidebar's order, between Settings and Run history.
+// TestManageHasSources: the Administration summary has a card for each of the
+// sidebar's Administration items but itself, in the sidebar's order, Data
+// sources among them.
 func TestManageHasSources(t *testing.T) {
 	parallel(t)
 	s := pagesServer(t)
@@ -263,19 +254,22 @@ func TestManageHasSources(t *testing.T) {
 	if code != http.StatusOK {
 		t.Fatalf("/manage: %d", code)
 	}
-	var hrefs []string
+	var hrefs, side []string
 	for _, m := range regexp.MustCompile(`<li class="card">\s*<h2><a href="([^"]+)">`).FindAllStringSubmatch(body, -1) {
 		hrefs = append(hrefs, m[1])
 	}
-	at := func(h string) int {
-		for i, x := range hrefs {
-			if strings.HasPrefix(x, h) {
-				return i
+	for _, g := range navLayout {
+		if g.name != "Administration" {
+			continue
+		}
+		for _, it := range g.items {
+			if it.page != "manage" {
+				side = append(side, it.href)
 			}
 		}
-		return -1
 	}
-	if at("/sources") < 0 || at("/sources") != at("/settings")+1 || at("/runs") != at("/sources")+1 {
-		t.Errorf("the cards are %v: Sources isn't between Settings and Run history", hrefs)
+	// pagesServer's reader is an admin: Roles is there.
+	if !slices.Equal(hrefs, side) {
+		t.Errorf("the cards are %v, the sidebar's Administration items %v", hrefs, side)
 	}
 }

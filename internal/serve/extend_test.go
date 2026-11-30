@@ -261,7 +261,7 @@ func TestNotify(t *testing.T) {
 	mu.Lock()
 	lines := strings.Join(got["/slack"][1:], "\n")
 	mu.Unlock()
-	for _, want := range []string{"담당이 \\\"ana@example.com\\\" 님이 됐어요", "진행 중(으)로 바꿨어요", "작업 \\\"1\\\" 에 댓글", "메인터넌스 윈도우 \\\"deploy\\\"", "인시던트"} {
+	for _, want := range []string{"담당이 \\\"ana@example.com\\\" 님이 됐어요", "진행 중(으)로 바꿨어요", "작업 \\\"1\\\"에 댓글", "메인터넌스 윈도우 \\\"deploy\\\"", "인시던트"} {
 		if !strings.Contains(lines, want) {
 			t.Errorf("want %q in:\n%s", want, lines)
 		}
@@ -278,10 +278,10 @@ func TestRepeatingWindowForm(t *testing.T) {
 		t.Fatalf("window: %d %s", code, body)
 	}
 	_, body, _ := get(t, h, "/windows")
-	if !strings.Contains(body, "every day, until 2026-11-30") {
+	if !strings.Contains(body, "Every day 02:00–03:00, until 2026-11-30") {
 		t.Errorf("the windows page:\n%s", body)
 	}
-	_, body, _ = get(t, h, "/windows/1")
+	_, body, _ = get(t, h, "/windows/1?edit=1")
 	if !strings.Contains(body, `<option value="day" selected>`) || !strings.Contains(body, `value="2026-11-30"`) {
 		t.Errorf("the window's form keeps how it repeats:\n%s", body)
 	}

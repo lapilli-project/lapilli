@@ -61,12 +61,19 @@ func (s *Server) contentSummary(ctx context.Context, lang string, in func(rule s
 		}
 	}
 	if sum.Problems > 0 {
-		sum.Text = tr(lang, "What the rules say: %d problems in %d rules (%s)", sum.Problems, sum.Rules, strings.Join(parts, ", "))
+		switch {
+		case sum.Problems == 1 && sum.Rules == 1:
+			sum.Text = tr(lang, "The rules' alert text: 1 problem in 1 rule (%s)", strings.Join(parts, ", "))
+		case sum.Rules == 1:
+			sum.Text = tr(lang, "The rules' alert text: %d problems in 1 rule (%s)", sum.Problems, strings.Join(parts, ", "))
+		default:
+			sum.Text = tr(lang, "The rules' alert text: %d problems in %d rules (%s)", sum.Problems, sum.Rules, strings.Join(parts, ", "))
+		}
 	} else {
-		sum.Text = tr(lang, "What the rules say: no problems")
+		sum.Text = tr(lang, "The rules' alert text: no problems")
 	}
 	if sum.Guesses > 0 {
-		sum.Text += "; " + tr(lang, "%d guesses, apart", sum.Guesses)
+		sum.Text += "; " + trCount(lang, sum.Guesses, 0, "1 guess, apart", "%d guesses, apart", sum.Guesses)
 	}
 	sum.Text += "."
 	return sum, nil

@@ -122,7 +122,7 @@ func TestLeadsServe(t *testing.T) {
 		t.Errorf("settings.yaml:\n%s", y)
 	}
 	_, page := askAs(t, s.Handler(), http.MethodGet, "/settings", nil, "ana@example.com", "same-origin")
-	if !strings.Contains(page, `name="lead" value="45m"`) || !strings.Contains(page, `placeholder="15m, the lead above"`) || !strings.Contains(page, "lead 1h") {
+	if !strings.Contains(page, `name="lead" value="45m"`) || !strings.Contains(page, "empty follows the lead above (15m)") || !strings.Contains(page, "lead 1h") {
 		t.Error("the Settings page says no lead")
 	}
 }
@@ -142,7 +142,7 @@ func TestLeadsSetInUI(t *testing.T) {
 			t.Errorf("lead %s: %d", bad, code)
 		}
 	}
-	if code, body := adminPost(t, s, "/settings/impact-rules", url.Values{"rules": {"- {rules: ^Errors$, signals: [probe], lead: 25h}\n"}}, "ana@example.com"); code != http.StatusBadRequest || !strings.Contains(body, "rule entry 1") {
+	if code, body := adminPost(t, s, "/settings/impact-rules", url.Values{"rules": {"- {rules: ^Errors$, signals: [probe], lead: 25h}\n"}}, "ana@example.com"); code != http.StatusBadRequest || !strings.Contains(body, "Rule entry 1") {
 		t.Errorf("an entry's lead of 25h: %d", code)
 	}
 	if code, body := adminPost(t, s, "/settings/impact-rules", url.Values{"rules": {"- {rules: ^Errors$, signals: [probe], require: [9x]}\n"}}, "ana@example.com"); code != http.StatusBadRequest || !strings.Contains(body, "require") {

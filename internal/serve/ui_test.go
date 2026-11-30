@@ -71,7 +71,7 @@ func TestContextCarried(t *testing.T) {
 	for _, x := range ts {
 		teams[x.Name] = true
 	}
-	for _, p := range append(paths, "/tasks?status=done", "/reports?edit=1", "/teams?edit=1") {
+	for _, p := range append(paths, "/tasks?status=done", "/reports/1?edit=1", "/teams?edit=1") {
 		u, _ := url.Parse(p)
 		q := u.Query()
 		q.Set("team", "payments")
@@ -113,6 +113,9 @@ func TestContextCarried(t *testing.T) {
 			text := squashed(nodeText(n))
 			// The bar's team choices each carry the team they choose.
 			choice := inPicker(n)
+			if w.Code == http.StatusSeeOther {
+				continue // where it goes, with the context it was asked with
+			}
 			if w.Code != http.StatusOK {
 				if l.Query().Has("team") || l.Query().Has("weeks") {
 					t.Errorf("%s, %d: %q (%q) carries the context", p, w.Code, href, text)
@@ -122,8 +125,8 @@ func TestContextCarried(t *testing.T) {
 			switch team, ok := l.Query()["team"]; {
 			case !ok:
 				t.Errorf("%s: %q (%q) doesn't carry the team", p, href, text)
-			case team[0] != "payments" && !choice && !(strings.HasPrefix(p, "/teams") && teams[team[0]]) && !(team[0] == "" && (text == "all" || strings.HasPrefix(text, "Remove filter: Team:") || text == "The same filters, in all teams" ||
-				text == "Add a task about this rule" || text == "Add a task about this incident" || text == "Add a task" && strings.HasPrefix(p, "/rules/"))):
+			case team[0] != "payments" && !choice && !(strings.HasPrefix(p, "/teams") && teams[team[0]]) && !(team[0] == "" && (text == "all" || strings.HasPrefix(text, "Remove filter: Team:") || text == "The same filters, in all teams" || text == "Search all teams" ||
+				text == "Add a task about this rule" || text == "Add a task about this incident" || strings.HasPrefix(text, "Add a task: make ") || text == "Add a task" && strings.HasPrefix(p, "/rules/"))):
 				t.Errorf("%s: %q (%q) carries another team", p, href, text)
 			}
 			switch weeks := l.Query().Get("weeks"); {
@@ -146,7 +149,7 @@ func TestContextCarried(t *testing.T) {
 	}
 	code, _, hd := post(t, h, "/tasks?team=payments&weeks=12", url.Values{"title": {"x"}, "kind": {"tune"}, "team": {"0"}}, "same-origin")
 	loc := hd.Get("Location")
-	if code != http.StatusSeeOther || !regexp.MustCompile(`^/tasks/[0-9]+\?team=payments&weeks=12$`).MatchString(loc) {
+	if code != http.StatusSeeOther || !regexp.MustCompile(`^/tasks/[0-9]+\?saved=task-added%3A[0-9]+&team=payments&weeks=12$`).MatchString(loc) {
 		t.Fatalf("a task added: %d to %q", code, loc)
 	}
 	// On the task's page, a change of status and a delete come back with
@@ -154,17 +157,17 @@ func TestContextCarried(t *testing.T) {
 	id := strings.TrimPrefix(strings.SplitN(loc, "?", 2)[0], "/tasks/")
 	_, body, _ = get(t, h, loc)
 	for _, want := range []string{`<form method="post" action="/tasks?team=payments&amp;weeks=12"><input type="hidden" name="id" value="` + id + `"><input type="hidden" name="only" value="status">`,
-		`<form method="post" action="/tasks/` + id + `/delete?team=payments&amp;weeks=12">`} {
+		`<form method="post" action="/tasks/` + id + `/delete?team=payments&amp;weeks=12"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("%s: no %s", loc, want)
 		}
 	}
 	code, _, hd = post(t, h, "/tasks?team=payments&weeks=12", url.Values{"id": {id}, "only": {"status"}, "status": {"done"}}, "same-origin")
-	if l := hd.Get("Location"); code != http.StatusSeeOther || l != "/tasks/"+id+"?team=payments&weeks=12" {
+	if l := hd.Get("Location"); code != http.StatusSeeOther || l != "/tasks/"+id+"?saved=task%3A"+id+"&team=payments&weeks=12" {
 		t.Errorf("a task's status changed: %d to %q", code, l)
 	}
-	code, _, hd = post(t, h, "/tasks/"+id+"/delete?team=payments&weeks=12", url.Values{}, "same-origin")
-	if l := hd.Get("Location"); code != http.StatusSeeOther || l != "/tasks?team=payments&weeks=12" {
+	code, _, hd = post(t, h, "/tasks/"+id+"/delete?team=payments&weeks=12", url.Values{"ack": {"1"}}, "same-origin")
+	if l := hd.Get("Location"); code != http.StatusSeeOther || l != "/tasks?saved=task-deleted%3A"+id+"&team=payments&weeks=12" {
 		t.Errorf("a task deleted: %d to %q", code, l)
 	}
 }
@@ -428,10 +431,10 @@ func TestActionDisabled(t *testing.T) {
 		check(t, h, "ed@example.com", "/teams", disabled("Add a team", "Admins only"))
 		// A team's editor writes no incident, and adds their team's tasks.
 		check(t, h, "pat@example.com", "/incidents", disabled("Write one down", "Editors only"))
-		check(t, h, "pat@example.com", "/tasks", `<a class="button" href="#add">Add a task</a>`)
+		check(t, h, "pat@example.com", "/tasks", `<a class="button quiet" href="#add">Add a task</a>`)
 		check(t, h, "ed@example.com", "/incidents?team=search&source=written&weeks=12", `<a class="button" href="/incidents?add=1&amp;source=written&amp;team=search&amp;weeks=12#add">Write one down</a>`)
-		check(t, h, "boss@example.com", "/teams?edit=1", `<a class="button" href="#add">Add a team</a>`)
-		check(t, h, "boss@example.com", "/reports", `<a class="button" href="#add">Add a report</a>`)
+		check(t, h, "boss@example.com", "/teams?edit=1", `<a class="button quiet" href="#add">Add a team</a>`)
+		check(t, h, "boss@example.com", "/reports", `<a class="button quiet" href="#add">Add a report</a>`)
 		for _, path := range []string{"/incidents", "/tasks", "/teams", "/reports"} {
 			if _, body, _ := ui(t, h, http.MethodGet, path, "boss@example.com", "", nil); !strings.Contains(body, `id="add"`) {
 				t.Errorf("%s: no form the action goes to", path)
@@ -458,7 +461,7 @@ func TestActionDisabled(t *testing.T) {
 		})
 		h := s.Handler()
 		check(t, h, "ed@example.com", "/reports", disabled("Add a report", "No team yet: an editor makes a team&#39;s report"))
-		check(t, h, "boss@example.com", "/reports", `<a class="button" href="#add">Add a report</a>`)
+		check(t, h, "boss@example.com", "/reports", `<a class="button quiet" href="#add">Add a report</a>`)
 		if code, _, _ := ui(t, h, http.MethodPost, "/reports", "ed@example.com", "same-origin",
 			url.Values{"name": {"r"}, "schedule": {"daily@09:00"}, "dests": {"ops"}, "sections": {"summary"}}); code != http.StatusForbidden {
 			t.Errorf("an editor's report, with no team: %d", code)
@@ -478,9 +481,12 @@ func TestSidebar(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		var groups, crumbs []string
+		var groups, crumbs, items []string
 		var current []string
 		for _, n := range allNodes(doc) {
+			if n.DataAtom == atom.A && nodeAttr(n.Parent.Parent.Parent, "class") == "nav-side" {
+				items = append(items, nodeAttr(n, "href"))
+			}
 			switch {
 			case nodeAttr(n, "class") == "nav-group" && strings.HasPrefix(nodeAttr(n, "id"), "side-"):
 				groups = append(groups, nodeText(n))
@@ -490,8 +496,26 @@ func TestSidebar(t *testing.T) {
 				current = append(current, nodeText(n)+" "+nodeAttr(n, "aria-current"))
 			}
 		}
-		if !slices.Equal(groups, []string{"Monitoring", "Improve", "Reporting", "Administration"}) {
+		if !slices.Equal(groups, []string{"Monitoring", "Improve", "Administration"}) {
 			t.Errorf("%q: groups %q", who, groups)
+		}
+		// The pages, in their groups, in order; a group's name is no link.
+		want := []string{"/", "/goals", "/rules", "/incidents", "/firings",
+			"/tasks", "/proposals", "/outcomes", "/windows", "/marked",
+			"/manage", "/teams", "/roles", "/sources", "/runs", "/reports", "/activity", "/settings", "/orphans"}
+		if !roles {
+			want = slices.DeleteFunc(want, func(h string) bool { return h == "/roles" })
+		}
+		if !slices.Equal(items, want) {
+			t.Errorf("%q: pages %q, want %q", who, items, want)
+		}
+		if strings.Contains(body, `<p class="nav-group" id="side-manage"><a`) {
+			t.Errorf("%q: a group's name is a link", who)
+		}
+		// Language is a picker at the top bar's end where no one is signed in,
+		// in the account's list where someone is, and never the sidebar's foot.
+		if strings.Contains(body, `<nav class="side-lang"`) || strings.Contains(body, `picker end acct lang`) == (who != "") {
+			t.Errorf("%q: the languages are misplaced", who)
 		}
 		if !slices.Equal(crumbs, []string{"Monitoring", "Rules", "Errors"}) || !strings.Contains(body, `<span aria-current="page"><bdi>Errors</bdi></span>`) {
 			t.Errorf("%q: breadcrumb %q", who, crumbs)
@@ -581,21 +605,33 @@ func checkPageName(t *testing.T, h http.Handler, code, page, href, english strin
 }
 
 // TestNotificationsPageNamed: where the notifications are worked out, the
-// Notifications page is called what the sidebar calls it, in each language,
-// as every other page is; where they aren't, the sidebar has no such entry.
+// page of the notifications the alert manager sent is called Sent
+// notifications, in each language, under Alert history in the breadcrumb and
+// in the sidebar, where the group's page is the item it is of; the sidebar
+// has no entry of its own for it, where they aren't worked out either.
 func TestNotificationsPageNamed(t *testing.T) {
 	parallel(t)
 	s, _ := workedServer(t, nil)
 	h := s.Handler()
 	for _, n := range names {
-		checkPageName(t, h, n.Code, "notifications", "/notifications", "Notifications")
-		// Not worked out: no entry in the sidebar, in this language either.
-		r := httptest.NewRequest(http.MethodGet, "/rules", nil)
+		r := httptest.NewRequest(http.MethodGet, "/notifications", nil)
 		r.Header.Set("Accept-Language", n.Code)
 		w := httptest.NewRecorder()
-		pagesServer(t).Handler().ServeHTTP(w, r)
-		if strings.Contains(w.Body.String(), `href="/notifications"`) {
-			t.Errorf("%s: the sidebar links Notifications where they aren't worked out", n.Code)
+		h.ServeHTTP(w, r)
+		body := w.Body.String()
+		name, history, group := tr(n.Code, "Sent notifications"), tr(n.Code, "Alert history"), tr(n.Code, "Monitoring")
+		if w.Code != http.StatusOK ||
+			!strings.Contains(body, "<title>"+name+" · Lapilli</title>") || !strings.Contains(body, "<h1>"+name+"</h1>") ||
+			!strings.Contains(body, `<ol><li>`+group+`</li><li><a href="/firings">`+history+`</a></li><li><span aria-current="page"><bdi>`+name+`</bdi></span></li></ol>`) ||
+			!strings.Contains(body, `<a href="/firings" aria-current="true">`+history) {
+			t.Errorf("%s: /notifications isn't %q under %q", n.Code, name, history)
+		}
+		if strings.Contains(body, `<a href="/notifications"`) && strings.Contains(body, `class="nav-side"`) {
+			for _, part := range strings.Split(body, `<nav class="nav-side"`)[1:] {
+				if strings.Contains(strings.SplitN(part, "</nav>", 2)[0], `href="/notifications"`) {
+					t.Errorf("%s: the sidebar links Sent notifications", n.Code)
+				}
+			}
 		}
 	}
 }

@@ -36,6 +36,14 @@ type pickFacet struct {
 	aliases           map[string][]string
 	raw               []string
 	none, scope, flag bool
+	// instant says the list is read by a few values at once: drawn as
+	// links, each the list picked by that value alone, with "all" before
+	// them, and not as boxes in the form (docs/design/ui.md, "One filter
+	// pattern for every list").
+	instant bool
+	// defLabel is the text of the link that picks def, when it is several
+	// values: the open ones.
+	defLabel string
 }
 
 // picksOf reads what a list's URL picks in each facet: values it offers,
@@ -226,7 +234,7 @@ func facetView(path string, c pageCtx, fs []pickFacet, p picks, counts map[strin
 			}
 			continue
 		}
-		fc := facet{Param: f.param, Name: f.name}
+		fc := facet{Param: f.param, Name: f.name, Instant: f.instant}
 		values, labels := slices.Clone(f.values), slices.Clone(f.labels)
 		// A raw value picked is offered as it is, so that it can be
 		// unticked.
@@ -237,6 +245,18 @@ func facetView(path string, c pageCtx, fs []pickFacet, p picks, counts map[strin
 		}
 		for i, x := range values {
 			fc.Options = append(fc.Options, facetOption{Value: x, Label: labels[i], Count: counts[f.param][x], Checked: slices.Contains(p[f.param], x)})
+		}
+		if f.instant {
+			// Not boxes in the form: what it picks is carried by it.
+			fc.Links = instantLinks(path, c, fs, p, f, fc.Options)
+			v.Facets = append(v.Facets, fc)
+			if len(p[f.param]) == 0 && f.def != nil {
+				v.Hidden = append(v.Hidden, field{f.param, "all"})
+			}
+			for _, x := range p[f.param] {
+				v.Hidden = append(v.Hidden, field{f.param, x})
+			}
+			continue
 		}
 		v.Facets = append(v.Facets, fc)
 		if f.def != nil {
@@ -281,4 +301,34 @@ func facetView(path string, c pageCtx, fs []pickFacet, p picks, counts map[strin
 	}
 	v.Clear = pickURL(path, c, fs, none)
 	return v
+}
+
+// instantLinks are an instant facet's links: all of them, then each value
+// alone, the other facets' picks kept. The current one is the value the
+// facet picks alone, or "all" when it picks none.
+func instantLinks(path string, c pageCtx, fs []pickFacet, p picks, f pickFacet, opts []facetOption) []facetLink {
+	with := func(vs []string) string {
+		q := picks{}
+		for _, g := range fs {
+			q[g.param] = p[g.param]
+		}
+		q[f.param] = vs
+		return pickURL(path, c, fs, q)
+	}
+	// All of them aren't counted: a value the list has and doesn't offer
+	// would be left out of the sum.
+	out := []facetLink{{Label: "all", Href: with(nil), Current: len(p[f.param]) == 0, Count: -1}}
+	if len(f.def) > 1 && f.defLabel != "" {
+		n := 0
+		for _, o := range opts {
+			if slices.Contains(f.def, o.Value) {
+				n += o.Count
+			}
+		}
+		out = append(out, facetLink{Label: f.defLabel, Href: with(f.def), Current: sameSet(p[f.param], f.def), Count: n})
+	}
+	for _, o := range opts {
+		out = append(out, facetLink{Label: o.Label, Href: with([]string{o.Value}), Current: len(p[f.param]) == 1 && p[f.param][0] == o.Value, Count: o.Count})
+	}
+	return out
 }

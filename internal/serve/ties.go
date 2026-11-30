@@ -64,7 +64,7 @@ func (s *Server) recordOK(ctx context.Context, name string, r rules.Rule, ties m
 
 // Why a rule Lapilli doesn't replay has no record to retire it by.
 const (
-	noRecord    = "it isn't replayed and no history is tied to it: what it would catch is unknown, so retiring it isn't proposed"
+	noRecord    = "it isn't backtested and no history is tied to it: what it would catch is unknown, so retiring it isn't proposed"
 	shortRecord = "its history is copied in without a gap for less than twelve weeks: retiring it rests on twelve"
 	staleRecord = "its history isn't copied in up to now: retiring it rests on twelve weeks up to now"
 	apartRecord = "it fired at another severity within twelve weeks, a history held apart from its own: retiring it rests on twelve weeks of one"

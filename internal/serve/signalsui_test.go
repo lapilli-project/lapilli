@@ -201,9 +201,9 @@ func TestSignalBounds(t *testing.T) {
 		form url.Values
 		want string
 	}{
-		{"a name not of the alphabet", signalPost("", "Latency", "x > 1", "5m", "", true), "a signal&#39;s name is"},
-		{"a name too long", signalPost("", strings.Repeat("a", 33), "x > 1", "5m", "", true), "a signal&#39;s name is"},
-		{"no expression", signalPost("", "latency", "", "5m", "", true), "give the signal an expression"},
+		{"a name not of the alphabet", signalPost("", "Latency", "x > 1", "5m", "", true), "A signal&#39;s name is"},
+		{"a name too long", signalPost("", strings.Repeat("a", 33), "x > 1", "5m", "", true), "A signal&#39;s name is"},
+		{"no expression", signalPost("", "latency", "", "5m", "", true), "Give the signal an expression"},
 		{"an expression too long", signalPost("", "latency", long, "5m", "", true), "characters at most"},
 		{"not PromQL", signalPost("", "latency", "sum(rate(x[5m])", "5m", "", true), "doesn&#39;t read as PromQL"},
 		{"Prometheus refuses it", signalPost("", "latency", "nope(up)", "5m", "", true), "unknown function"},
@@ -214,7 +214,7 @@ func TestSignalBounds(t *testing.T) {
 		{"a label twice", signalPost("", "latency", "x > 1", "5m", "service,service", true), "twice"},
 		{"a name in effect", signalPost("", "probe", "x > 1", "5m", "", true), "in effect already"},
 		{"renamed onto one in effect", signalPost("probe", "errors", "probe_success == 0", "2m", "service", true), "in effect already"},
-		{"none such", signalPost("ghost", "ghost", "x > 1", "5m", "", true), "no signal named"},
+		{"none such", signalPost("ghost", "ghost", "x > 1", "5m", "", true), "No signal named"},
 	} {
 		code, body := adminPost(t, s, "/settings/signals", c.form, "ana@example.com")
 		if code != http.StatusBadRequest || !strings.Contains(body, c.want) {

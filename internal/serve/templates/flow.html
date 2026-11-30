@@ -1,0 +1,35 @@
+{{/* How a form answers (docs/design/ui.md, "One action first"): what a
+write that worked says, what a form sent with a mistake says at its top and
+at its fields, and the danger zone that asks before something is deleted. */}}
+
+{{/* What a write that worked says, at the top of the page it lands on. */}}
+{{define "saved"}}{{with .Saved}}<p class="notice status-ok" role="status"><span class="sign" aria-hidden="true">✓</span> {{.}}</p>{{end}}{{end}}
+
+{{/* A form that came back: at the top of the page, so that it is seen where
+the form is far below, with where it is. */}}
+{{define "formtop"}}{{if .Form.Failed}}<div class="notice status-bad" role="alert"><p><span class="sign" aria-hidden="true">✕</span> {{t "Nothing was saved."}} {{(index .Form.Errs 0).Msg}} <a href="{{.Form.Anchor}}">{{t "Go to the form"}}</a></p></div>{{end}}{{end}}
+
+{{/* The same in the form, naming each field. */}}
+{{define "formerrors"}}{{if .Failed}}<div class="notice status-bad" id="form-errors"><p><span class="sign" aria-hidden="true">✕</span> {{t "Nothing was saved. What you typed is still here."}}</p><ul>{{range .Errs}}<li>{{if .Field}}{{if .Label}}<a href="#f-{{.Field}}">{{.Label}}</a>: {{end}}{{end}}{{.Msg}}</li>{{end}}</ul></div>{{end}}{{end}}
+
+{{/* What is said under a field: an example of what it takes, never a
+placeholder, and the mistake in it. */}}
+{{define "fnote"}}{{with .Hint}}<p class="field-note"><small class="hint-text" id="hint-{{$.Name}}">{{.}}</small></p>{{end}}{{with .Msg}}<p class="field-note field-error-line"><strong class="field-error status-bad" id="err-{{$.Name}}"><span class="sign" aria-hidden="true">✕</span> {{.}}</strong></p>{{end}}{{end}}
+
+{{/* Deleting: apart, at the end of the page. What goes with it is said, a
+box is ticked, which the server checks too. */}}
+{{define "danger"}}<section class="danger-zone" id="danger" aria-labelledby="danger-h">
+<h2 id="danger-h">{{t .Title}}</h2>
+{{template "dangerform" .}}
+</section>{{end}}
+
+{{/* The form of a danger zone: what goes with it, the box, the button. */}}
+{{define "dangerform"}}{{template "formerrors" .Back}}
+<form method="post" action="{{.Action}}" class="grid">
+  {{range .Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}
+  <details class="confirm" open><summary>{{t "What goes with it"}}</summary>{{range .Facts}}<p>{{.}}</p>{{end}}{{with .Hint}}<p class="hint">{{t .}}</p>{{end}}</details>
+  {{if .Reason}}<label>{{t "Why"}} <textarea id="f-reason" name="reason" rows="3" required maxlength="{{or .ReasonMax 2000}}" {{.Back.Attr "reason" false}}>{{.Back.Val "reason" ""}}</textarea></label>{{template "fnote" (.Back.Note "reason" "")}}{{end}}
+  {{with .BoxName}}<label class="ack"><input id="f-{{.}}" type="checkbox" name="{{.}}" value="1" required {{$.Back.Attr . false}}> <span>{{t $.BoxLabel}}</span></label>{{template "fnote" ($.Back.Note . "")}}{{end}}
+  <label class="ack"><input id="f-ack" type="checkbox" name="ack" value="1" required {{.Back.Attr "ack" false}}> <span>{{t .Ack}}</span></label>{{template "fnote" (.Back.Note "ack" "")}}
+  <button class="danger">{{t .Button}}</button>
+</form>{{end}}

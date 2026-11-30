@@ -139,10 +139,10 @@ func headOf(p ledger.Proposal, ev evidence, was time.Duration, known bool) propo
 		return proposalHead{"Deleting %s", []any{rule}}
 	case ledger.KindSays:
 		if ev.Edit != nil && ev.Edit.Unset {
-			return proposalHead{"What %s says: its %s, taken out", []any{rule, v(ev.Edit.Annotation)}}
+			return proposalHead{"The alert text of %s: its %s, taken out", []any{rule, v(ev.Edit.Annotation)}}
 		}
 		if ev.Edit != nil {
-			return proposalHead{"What %s says: its %s, written anew", []any{rule, v(ev.Edit.Annotation)}}
+			return proposalHead{"The alert text of %s: its %s, written anew", []any{rule, v(ev.Edit.Annotation)}}
 		}
 	case ledger.KindUndo:
 		return proposalHead{"Undoing #%d, on %s", []any{p.Follows, rule}}
@@ -206,6 +206,12 @@ type btTable struct {
 	Unfinished          bool
 	Worse               bool
 	NoRecord            bool
+	// Cant says the backtest can't tell what the change does: cantNone,
+	// neither version fired in the span. "" when it can.
+	Cant string
+	// Short says the span is under a week: told, as a pattern by the day
+	// or the hour may not show in it, and the change may still be approved.
+	Short bool
 	// Undoes is, for an undo, the change it undoes, whose backtest this is,
 	// read the other way: with the change beside after undoing it. Sooner
 	// are the incidents caught sooner once it is undone, those the change
@@ -236,7 +242,32 @@ func btTableOf(bt *backtest, noRecord bool) *btTable {
 	if noRecord {
 		x.counted()
 	}
+	x.Cant, x.Short = cantTell(bt), shortSpan(bt)
 	return x
+}
+
+// What a backtest can't tell (cantTell).
+const cantNone = "none"
+
+// shortSpanUnder is the span a backtest is said to be short under: a week
+// holds each hour and day once.
+const shortSpanUnder = 7 * 24 * time.Hour
+
+// cantTell says why a backtest can't tell what a change does: neither
+// version fired over its span, so it shows no difference that isn't just
+// nothing. "" when it can, or its numbers are partial anyway (Unfinished).
+// A short span is said (shortSpan), not held: a deployment's first week has
+// no longer one, and its changes are approved on what it has.
+func cantTell(bt *backtest) string {
+	if bt == nil || bt.Unfinished || bt.Before.Firings != 0 || bt.After.Firings != 0 {
+		return ""
+	}
+	return cantNone
+}
+
+// shortSpan says a backtest that tells something spans under a week.
+func shortSpan(bt *backtest) bool {
+	return bt != nil && !bt.Unfinished && cantTell(bt) == "" && bt.To.Sub(bt.From) < shortSpanUnder
 }
 
 // counted makes a table of a period with no record say what was counted

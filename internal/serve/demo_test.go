@@ -8,17 +8,21 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"math/rand/v2"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"lapilli.dev/internal/firing"
 	"lapilli.dev/internal/incident"
 	"lapilli.dev/internal/ledger"
+	"lapilli.dev/internal/prom"
 	"lapilli.dev/internal/verdict"
 )
 
@@ -161,7 +165,8 @@ func demoServer(t *testing.T) *Server {
 		c.Options.Hours = verdict.DefaultHours(time.UTC)
 		c.Options.DeployAfter = 10 * time.Minute
 	})
-	s.h = &alertsHistory{}
+	dh := &demoHistory{}
+	s.h = dh
 	r := rand.New(rand.NewPCG(2026, 1103))
 	today := s.l.Day(now)
 	first := s.l.Midnight(today - stripDays + 1)
@@ -257,13 +262,19 @@ func demoServer(t *testing.T) *Server {
 			fs = append(fs, firing.Firing{Rule: "NodeNotReady", Labels: map[string]string{"service": "kubernetes", "pod": pods[r.IntN(len(pods))]}, Start: at, End: at.Add(7 * time.Minute)})
 		}
 		fs = append(fs, caught[d]...)
+		dh.keep(fs)
 		end := day(d).Add(24*time.Hour - time.Second)
 		if d == stripDays-1 {
 			end = now
 			fs = slicesBefore(fs, now)
 		}
+		// A run is made when its period ends: the last, at the demo's now.
+		ran := day(d)
+		if d == stripDays-1 {
+			ran = now
+		}
 		if err := s.l.Record(ctx, ledger.Found{From: day(d), To: end, Firings: fs,
-			Run: ledger.Run{Kind: "backfill", Started: day(d), Finished: day(d), From: day(d), To: end}}, o); err != nil {
+			Run: ledger.Run{Kind: "backfill", Started: ran, Finished: ran, From: day(d), To: end}}, o); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -316,7 +327,7 @@ func demoServer(t *testing.T) *Server {
 		}
 	}
 
-	// The replay beside what really fired, the last two weeks: alike, but
+	// The backtest beside what really fired, the last two weeks: alike, but
 	// for NodeNotReady, which really fired more than its replay did.
 	_, seq, err := s.l.AgainFrom(ctx)
 	if err != nil {
@@ -438,6 +449,67 @@ func demoServer(t *testing.T) *Server {
 	return s
 }
 
+// demoHistory is the demo's metrics store: what the alerts history holds,
+// and, for PodCrashLooping, the expression true as long as each of its
+// firings was, and the "for" before it, so that a backtest of a change to
+// its "for" replays what the ledger shows it did, not nothing.
+type demoHistory struct {
+	alertsHistory
+	mu sync.Mutex
+	// held are, by pod, the spans the expression was true.
+	held map[string][][2]time.Time
+}
+
+// demoCrashExpr is PodCrashLooping's expression, as demoRules has it.
+const demoCrashExpr = `increase(kube_pod_container_status_restarts_total[15m]) > 3`
+
+// keep reads PodCrashLooping's firings among fs: each was true for the
+// rule's own "for" before it began, 5m.
+func (h *demoHistory) keep(fs []firing.Firing) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.held == nil {
+		h.held = map[string][][2]time.Time{}
+	}
+	for _, f := range fs {
+		if f.Rule == "PodCrashLooping" {
+			h.held[f.Labels["pod"]] = append(h.held[f.Labels["pod"]], [2]time.Time{f.Start.Add(-5 * time.Minute), f.End})
+		}
+	}
+}
+
+func (h *demoHistory) QueryRange(ctx context.Context, expr string, start, end time.Time, step time.Duration) ([]prom.Series, error) {
+	if expr != demoCrashExpr {
+		return h.alertsHistory.QueryRange(ctx, expr, start, end, step)
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	var out []prom.Series
+	for _, pod := range slices.Sorted(maps.Keys(h.held)) {
+		// One series a pod, on the grid the request asks for; spans that
+		// touch are one.
+		sr := prom.Series{Labels: map[string]string{"service": "kubernetes", "pod": pod}}
+		next := start
+		spans := slices.Clone(h.held[pod])
+		slices.SortFunc(spans, func(a, b [2]time.Time) int { return a[0].Compare(b[0]) })
+		for _, sp := range spans {
+			from := later(sp[0], next)
+			if from.After(end) || sp[1].Before(start) {
+				continue
+			}
+			t := start.Add(((from.Sub(start) + step - 1) / step) * step)
+			for ; !t.After(sp[1]) && !t.After(end); t = t.Add(step) {
+				sr.Samples = append(sr.Samples, prom.Sample{T: t, V: 1})
+				next = t.Add(step)
+			}
+		}
+		if len(sr.Samples) > 0 {
+			out = append(out, sr)
+		}
+	}
+	return out, nil
+}
+
 // slicesBefore are the firings that started before t.
 func slicesBefore(fs []firing.Firing, t time.Time) []firing.Firing {
 	var out []firing.Firing
@@ -498,7 +570,7 @@ func TestDemoLedger(t *testing.T) {
 		t.Errorf("%d rules", len(perf))
 	}
 	_, body, _ := get(t, s.Handler(), "/incidents?weeks=12")
-	for _, want := range []string{"✗ nothing fired", "◐ SearchIndexLag", ", noisy", "DNS resolution failures", "nearly caught by SearchErrors"} {
+	for _, want := range []string{"✕ nothing fired", `◐ <a href="/rules/SearchIndexLag`, ", noisy", "DNS resolution failures", "nearly caught by SearchErrors"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("/incidents: no %q", want)
 		}

@@ -132,6 +132,9 @@ type hourCell struct {
 	Firings, White, Excused int
 	Clock                   int
 	X                       int
+	// Future says the hour hasn't begun: not a quiet hour, one not yet come.
+	Future bool
+	toCome int
 	// Black are those that caught nothing, Unjudged of them those with no
 	// record to judge them by; where its parts are drawn, from the foot
 	// up: caught nothing (judged), not judged, excused, caught something.
@@ -148,6 +151,11 @@ type dayStrip struct {
 	Hours                          []hourCell
 	Width                          int
 	Excused, Odd, Capped, Unjudged bool
+	// Left is room for the scale, at the left of the bars; Most is what the
+	// scale reaches, the most firings in an hour; Future says an hour is yet
+	// to come.
+	Left, Most int
+	Future     bool
 	// ByNothing says some rule entry judges its rules by nothing, so that
 	// the legend says those not judged may be so for that (bundle 66).
 	ByNothing bool
@@ -171,7 +179,13 @@ type firingsView struct {
 	Next, Prev, Then string
 	PrevDay, ThenDay string
 	Strip            dayStrip
-	Bulk             bulkView
+	// Facets are the links the day is picked by (the response, those that
+	// caught nothing), Clear the day with none, and Count how many firings
+	// the day has, with what is picked.
+	Facets []facet `json:"-"`
+	Clear  string  `json:"-"`
+	Count  int     `json:"-"`
+	Bulk   bulkView
 	// Said is, asked for no day, which it shows: the last with firings.
 	Said firingsSaid
 }
@@ -182,6 +196,7 @@ const (
 	hourStep = 20
 	hourBar  = 14
 	hourTop  = 44.0
+	hourLeft = 30 // room for the scale
 )
 
 func (s *Server) firingsPage(r *http.Request) (any, error) {
@@ -210,11 +225,16 @@ func (s *Server) firingsPage(r *http.Request) (any, error) {
 		}
 		a.day = day
 	}
+	// The team picked in the bar: only the firings of the rules it owns.
+	mine, err := s.teamRulesOf(ctx, q)
+	if err != nil {
+		return nil, err
+	}
 	// Without a day, the last day with firings, not an empty today.
 	var said firingsSaid
 	if q.Get("day") == "" {
 		var err error
-		if a.day, said, err = s.lastFiringDay(r, a.rule, a.black, a.response); err != nil {
+		if a.day, said, err = s.lastFiringDay(r, ledger.FiringQuery{Rule: a.rule, Black: a.black, Response: a.response, Rules: mine.rules, OnlyRules: mine.on}); err != nil {
 			return nil, err
 		}
 	}
@@ -224,6 +244,16 @@ func (s *Server) firingsPage(r *http.Request) (any, error) {
 	dl := s.l
 	v := firingsView{Responses: shown, Response: a.response, Kinds: ledger.ResponseKinds, Said: said, Day: s.l.Midnight(a.day).In(s.cfg.Loc).Format("2006-01-02"), Rule: a.rule, Black: a.black, More: more,
 		PrevDay: s.l.Midnight(a.day - 1).In(s.cfg.Loc).Format("2006-01-02"), ThenDay: s.l.Midnight(a.day + 1).In(s.cfg.Loc).Format("2006-01-02")}
+	if a.rule != "" {
+		b := a
+		b.before, b.rule = 0, ""
+		v.Labels = append(v.Labels, chip{Group: "Rule", Value: a.rule, Raw: true, Href: b.url(dl)})
+	}
+	if a.black {
+		b := a
+		b.before, b.black = 0, false
+		v.Labels = append(v.Labels, chip{Group: "Firings", Value: "only those that caught nothing", Href: b.url(dl)})
+	}
 	if a.kind != "" {
 		v.Hidden = append(v.Hidden, field{"kind", a.kind})
 		b := a
@@ -251,7 +281,7 @@ func (s *Server) firingsPage(r *http.Request) (any, error) {
 		*d.to = b.url(dl)
 	}
 	from, to := s.l.Midnight(a.day), s.l.Midnight(a.day+1)
-	fq := ledger.FiringQuery{From: from, To: to, Rule: a.rule, Black: a.black, Kind: a.kind, Response: a.response}
+	fq := ledger.FiringQuery{From: from, To: to, Rule: a.rule, Black: a.black, Kind: a.kind, Response: a.response, Rules: mine.rules, OnlyRules: mine.on}
 	// A firing that caught nothing is judged, or only counted, as the
 	// report says it: its week's record or the signals tied to it, by
 	// everyone's incidents; or, one rule's firings come to from its page
@@ -364,6 +394,29 @@ func (s *Server) firingsPage(r *http.Request) (any, error) {
 		b.before = fs[len(fs)-1].ID
 		v.Next = b.url(dl)
 	}
+	for _, h := range v.Strip.Hours {
+		v.Count += h.Firings
+	}
+	// The few values the day is read by, as links.
+	c := s.pageContext(r)
+	one := func(f func(*firingsAsk)) string {
+		b := a
+		b.before = 0
+		f(&b)
+		return c.Link(b.url(dl))
+	}
+	v.Facets = append(v.Facets, facet{Param: "black", Name: "Firings", Instant: true, Links: []facetLink{
+		{Label: "all", Href: one(func(b *firingsAsk) { b.black = false }), Current: !a.black, Count: -1},
+		{Label: "only those that caught nothing", Href: one(func(b *firingsAsk) { b.black = true }), Current: a.black, Count: -1}}})
+	if shown {
+		rf := facet{Param: "response", Name: "Response", Instant: true, Links: []facetLink{
+			{Label: "all", Href: one(func(b *firingsAsk) { b.response = "" }), Current: a.response == "", Count: -1}}}
+		for _, k := range ledger.ResponseKinds {
+			rf.Links = append(rf.Links, facetLink{Label: responseLabel[k], Href: one(func(b *firingsAsk) { b.response = k }), Current: a.response == k, Count: -1})
+		}
+		v.Facets = append(v.Facets, rf)
+	}
+	v.Clear = one(func(b *firingsAsk) { b.rule, b.black, b.response, b.kind, b.labels = "", false, "", "", nil })
 	v.Bulk = s.bulkFor(r, "editor")
 	v.Bulk.Back = a.url(dl)
 	return v, nil
@@ -419,14 +472,18 @@ func (s *Server) startsJudged(ctx context.Context, fq ledger.FiringQuery, o verd
 }
 
 func (s *Server) hourStrip(day int64, starts []startCount, capped bool) dayStrip {
-	st := dayStrip{Width: 24 * hourStep, Capped: capped}
+	st := dayStrip{Width: 24 * hourStep, Left: hourLeft, Capped: capped}
 	loc := s.cfg.Loc
 	for h := range 24 {
-		st.Hours = append(st.Hours, hourCell{Hour: fmt.Sprintf("%02d:00", h), X: h * hourStep})
+		st.Hours = append(st.Hours, hourCell{Hour: fmt.Sprintf("%02d:00", h), X: hourLeft + h*hourStep})
 	}
 	from, to := s.l.Midnight(day), s.l.Midnight(day+1)
 	for t := from; t.Before(to); t = t.Add(time.Hour) {
-		st.Hours[t.In(loc).Hour()].Clock++
+		c := &st.Hours[t.In(loc).Hour()]
+		c.Clock++
+		if t.After(s.now()) {
+			c.toCome++
+		}
 	}
 	for _, x := range starts {
 		c := &st.Hours[x.Start.In(loc).Hour()]
@@ -442,8 +499,11 @@ func (s *Server) hourStrip(day int64, starts []startCount, capped bool) dayStrip
 		c := &st.Hours[i]
 		c.Black = c.Firings - c.White - c.Excused
 		most = max(most, c.Firings)
+		c.Future = c.Clock > 0 && c.toCome == c.Clock
+		st.Future = st.Future || c.Future
 		st.Odd = st.Odd || c.Clock != 1
 	}
+	st.Most = most
 	for i := range st.Hours {
 		c := &st.Hours[i]
 		y := hourTop
@@ -470,3 +530,6 @@ func (c hourCell) Nothing() int { return c.Black - c.Unjudged }
 
 // Cell is where an hour's bar is drawn.
 func (c hourCell) Cell() int { return c.X + (hourStep-hourBar)/2 }
+
+// Total is the strip's width with the room for its scale.
+func (d dayStrip) Total() int { return d.Left + d.Width }

@@ -32,8 +32,12 @@ type ctxKey struct{}
 // The pages that show one team's, and the pages that show a period of 1,
 // 4 or 12 weeks: the bar offers each only where the page honours it.
 var (
-	teamPages  = map[string]bool{"overview": true, "rules": true, "incidents": true, "tasks": true, "goals": true, "marked": true}
-	weeksPages = map[string]bool{"rules": true, "incidents": true, "rule": true}
+	teamPages = map[string]bool{"overview": true, "rules": true, "incidents": true, "tasks": true, "goals": true, "marked": true,
+		"firings": true, "windows": true, "activity": true, "search": true, "reports": true}
+	// allTeamsPages are those that show every team's together, whose bar
+	// says so instead of offering a team.
+	allTeamsPages = map[string]bool{"outcomes": true}
+	weeksPages    = map[string]bool{"rules": true, "incidents": true, "rule": true}
 )
 
 // pageContext reads a request's page context: the team and weeks of its
@@ -97,6 +101,11 @@ func (s *Server) myTeam(r *http.Request, o *owners) string {
 // show one, when it was taken for them.
 func (s *Server) withContext(r *http.Request, name string) (*http.Request, *http.Request) {
 	c := s.pageContext(r)
+	if name == "search" && c.Mine {
+		// A search looks at every team's unless one is asked for: the
+		// reader's own team is no filter on what they look for.
+		c.Team, c.Mine = "", false
+	}
 	r = r.WithContext(context.WithValue(r.Context(), ctxKey{}, c))
 	if !c.Mine || !teamPages[name] {
 		return r, r

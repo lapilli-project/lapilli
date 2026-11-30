@@ -446,7 +446,7 @@ func TestReportOfATeam(t *testing.T) {
 	if _, body, _ := get(t, h, "/runs"); !strings.Contains(body, "Reports stopped") || !strings.Contains(body, "aren&#39;t sent until they name another: shop.") {
 		t.Errorf("/runs doesn't say why: %s", body)
 	}
-	if _, body, _ := get(t, h, "/reports"); !strings.Contains(body, "its team was removed") {
+	if _, body, _ := get(t, h, "/reports"); !strings.Contains(body, "Its team was removed") {
 		t.Errorf("/reports doesn't say why: %s", body)
 	}
 	if code, _ := api(t, h, "GET", "/api/v1/reports/1/preview", ""); code != http.StatusBadRequest {
@@ -486,7 +486,7 @@ func TestReportTeamIDReused(t *testing.T) {
 	if got := rv.texts("/ops"); len(got) != 0 {
 		t.Errorf("sent, for another team: %q", got)
 	}
-	if _, body, _ := get(t, s.Handler(), "/reports"); !strings.Contains(body, "its team was removed") {
+	if _, body, _ := get(t, s.Handler(), "/reports"); !strings.Contains(body, "Its team was removed") {
 		t.Errorf("/reports doesn't say why: %s", body)
 	}
 }
@@ -567,7 +567,7 @@ func TestReportsRoles(t *testing.T) {
 	r.Header.Set("X-Forwarded-Email", "boss@example.com")
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, r)
-	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/reports/2" {
+	if w.Code != http.StatusSeeOther || !strings.HasPrefix(w.Header().Get("Location"), "/reports/2?saved=") {
 		t.Errorf("the form: %d %s", w.Code, w.Body.String())
 	}
 	if code, body := as("boss@example.com", "GET", "/api/v1/reports/2", ""); !strings.Contains(body, `"span": "24h"`) || !strings.Contains(body, `"tasks"`) {

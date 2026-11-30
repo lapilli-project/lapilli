@@ -213,6 +213,9 @@ func TestBulkPropose(t *testing.T) {
 		if c.want != "" {
 			q := loc.Query()
 			q.Del("made")
+			for _, k := range namedKinds {
+				q.Del(k + "_rules")
+			}
 			q.Del("sort")
 			q.Del("weeks")
 			if got := q.Encode(); got != canonicalURL(t, "/?"+c.want)[2:] {
@@ -253,7 +256,7 @@ func TestBulkPropose(t *testing.T) {
 			}
 			_, list := getAs(t, bulk.Handler(), html.UnescapeString(link[1]), bo)
 			var listed []string
-			for _, m := range regexp.MustCompile(`<td><a href="/proposals/(\d+)[^"]*">#`).FindAllStringSubmatch(list, -1) {
+			for _, m := range regexp.MustCompile(`<td class="pid"><a href="/proposals/(\d+)[^"]*">#`).FindAllStringSubmatch(list, -1) {
 				listed = append(listed, m[1])
 			}
 			var want []string
@@ -393,7 +396,10 @@ func TestBulkProposeLimit(t *testing.T) {
 		t.Errorf("the single form past them: %d", code)
 	}
 	_, page := getAs(t, s.Handler(), hd.Get("Location"), bo)
-	if !strings.Contains(page, "1 proposed; 2 refused: past the 20 proposals an hour anyone may make") {
+	if func() bool {
+		got, _ := bulkSaid(page)
+		return !strings.Contains(got, "1 proposed") || !strings.Contains(got, "2 refused: past the 20 proposals an hour anyone may make")
+	}() {
 		t.Error("the list doesn't say the hour's proposals were made")
 	}
 }
@@ -566,29 +572,33 @@ func TestBulkProposeResult(t *testing.T) {
 	}
 	a, b, other, agent := mine("Mine1", bo, false), mine("Mine2", bo, false), mine("Theirs", cy, false), mine("Agents", bo, true)
 	h := s.Handler()
-	for q, want := range map[string]string{
-		"bulk=propose&done=2&made=" + a + "&made=" + b + "&already=1&nosuggest=1": `2 proposed; 1 had a proposal not finished with already; 1 had no &#34;for&#34; suggested for them <a href="/proposals?id=` + a + `&amp;id=` + b + `&amp;state=all&amp;weeks=12">The proposals made`,
+	href := func(ids ...string) string {
+		return `href="/proposals?id=` + strings.Join(ids, `&amp;id=`) + `&amp;state=all&amp;weeks=12"`
+	}
+	for q, want := range map[string][2]string{
+		"bulk=propose&done=2&made=" + a + "&made=" + b + "&already=1&nosuggest=1": {"2 proposed The proposals made, on the proposals list; 1 had no &#34;for&#34; suggested for them; 1 had a proposal not finished with already", href(a, b)},
 		// What the address claims, and another's, or an agent's, aren't the reader's.
-		"bulk=propose&done=20&made=" + other:                  "",
-		"bulk=propose&done=20":                                "",
-		"bulk=propose&done=3&same=1&made=" + other:            "0 proposed; 1 had that &#34;for&#34; already</p>",
-		"bulk=propose&done=2&made=" + a + "&made=" + agent:    `1 proposed <a href="/proposals?id=` + a + `&amp;state=all&amp;weeks=12">`,
-		"bulk=propose&done=3&made=" + a + "&made=" + a + "&q": `1 proposed <a href="/proposals?id=` + a + `&amp;state`,
-		"bulk=propose&absent=1&unreplayed=1&same=1&refused=1&limit=2&tries=1&failed=1&untried=3&late=2": "0 proposed; 1 had that &#34;for&#34; already; 1 not replayed: what a change would do to them can&#39;t be checked; " +
-			"1 not in effect here: nothing to change; 2 refused: past the 20 proposals an hour anyone may make; 1 refused: propose each from its page to see why; " +
-			"1 not read: you have asked for as many proposals in the last hour as anyone may, made or refused; 1 failed: try again; stopped there: 3 not tried; " +
-			"the time for one request was up: 2 not tried; pick them again</p>",
-		"bulk=propose&done=1&made=7&made=8": "",
-		"bulk=task&done=1&made=7":           "",
-		"bulk=propose&done=1&made=x":        "",
-		"bulk=propose&done=1&made=-3":       "",
-		"bulk=propose&done=101":             "",
-		"bulk=propose&editors=3":            "0 proposed; 3 refused: editors only</p>",
+		"bulk=propose&done=20&made=" + other:                  {},
+		"bulk=propose&done=20":                                {},
+		"bulk=propose&done=3&same=1&made=" + other:            {"0 proposed; 1 had that &#34;for&#34; already", ""},
+		"bulk=propose&done=2&made=" + a + "&made=" + agent:    {"1 proposed The proposals made, on the proposals list", href(a)},
+		"bulk=propose&done=3&made=" + a + "&made=" + a + "&q": {"1 proposed The proposals made, on the proposals list", href(a)},
+		"bulk=propose&absent=1&unreplayed=1&same=1&refused=1&limit=2&tries=1&failed=1&untried=3&late=2": {"0 proposed; 1 failed: try again; stopped there: 3 not tried; " +
+			"the time for one request was up: 2 not tried; pick them again; " +
+			"1 not read: you have asked for as many proposals in the last hour as anyone may, made or refused; " +
+			"2 refused: past the 20 proposals an hour anyone may make; 1 refused: propose each from its page to see why; " +
+			"1 not backtested: what a change would do to them can&#39;t be checked; 1 not in effect here: nothing to change; 1 had that &#34;for&#34; already", ""},
+		"bulk=propose&done=1&made=7&made=8": {},
+		"bulk=task&done=1&made=7":           {},
+		"bulk=propose&done=1&made=x":        {},
+		"bulk=propose&done=1&made=-3":       {},
+		"bulk=propose&done=101":             {},
+		"bulk=propose&editors=3":            {"0 proposed; 3 refused: editors only", ""},
 	} {
 		_, body := getAs(t, h, "/rules?weeks=12&"+q, bo)
-		said := strings.Contains(body, `role="status">`)
-		if want == "" && said || want != "" && !strings.Contains(body, want) {
-			t.Errorf("%s: says %v, want %q", q, said, want)
+		got, said := bulkSaid(body)
+		if want[0] == "" && said || want[0] != "" && (got != want[0] || !strings.Contains(body, want[1])) {
+			t.Errorf("%s: says %v %q, want %q (%s)", q, said, got, want[0], want[1])
 		}
 		for _, carried := range []string{"made=", "made%3D", `name="made"`, "bulk=", "bulk%3D"} {
 			if strings.Contains(body, carried) {
@@ -631,7 +641,7 @@ func TestProposeWhyKept(t *testing.T) {
 		stop bool
 	}{
 		{bad("no rule in effect is called %q", "X"), "absent=1", false},
-		{bad("it isn't replayed (%s): no backtest could check a change to it", "y"), "unreplayed=1", false},
+		{bad("it isn't backtested (%s): no backtest could check a change to it", "y"), "unreplayed=1", false},
 		{bad("that is its \"for\" already"), "same=1", false},
 		{ledger.ErrProposed, "already=1", false},
 		{bad("it has been off since %s: four weeks aren't up", "z"), "refused=1", false},
@@ -640,13 +650,13 @@ func TestProposeWhyKept(t *testing.T) {
 		{ledger.ErrTooManyProposals, "limit=3", true},
 		{errTooManyTries, "tries=3", true},
 		// The server's or the request's: the rest not tried.
-		{bad("nothing has been replayed yet to backtest it against: try again after the first run"), "failed=1&untried=2", true},
+		{bad("no backtest has run yet to check it against: try again after the first run"), "failed=1&untried=2", true},
 		{bad("another comparison is running: try again in a minute"), "failed=1&untried=2", true},
 		{errBusy, "failed=1&untried=2", true},
 		{errors.New("disk on fire"), "failed=1&untried=2", true},
 	} {
 		var b bulkResult
-		stop := s.proposeCount(&b, r, c.err, 3)
+		stop := s.proposeCount(&b, r, c.err, 3, "")
 		got := bulkBack("/rules", "/rules", "propose", b)
 		if !strings.Contains(got, c.want) || stop != c.stop {
 			t.Errorf("%v: %s, stop %v", c.err, got, stop)
@@ -777,7 +787,7 @@ func TestFirstProposeWhileOneWaits(t *testing.T) {
 	s := proposeServer(t, nil)
 	keepRecordIn(t, s)
 	h := s.Handler()
-	form := `<input type="hidden" name="from" value="suggestion"><input type="hidden" name="for" value="30m"><button>Propose it</button>`
+	form := `<input type="hidden" name="from" value="suggestion"><input type="hidden" name="for" value="30m"><button class="quiet-button">Propose it</button>`
 	if _, body := getAs(t, h, "/rules/BulkA", bo); !strings.Contains(body, form) || strings.Contains(body, `id="first-propose-why"`) {
 		t.Fatalf("before a proposal, BulkA's first step isn't its form:\n%s", firstStep(body))
 	}
@@ -841,7 +851,7 @@ func TestProposeFormsWhileOneWaits(t *testing.T) {
 		if _, body := getAs(t, h, "/rules/Errors?tab=proposals", bo); !strings.Contains(body, `<button>Propose it, with its backtest</button>`) || strings.Contains(body, `id="propose-open"`) {
 			t.Errorf("%s, the Proposals tab's forms aren't an editor's to send", when)
 		}
-		if _, body := getAs(t, h, "/rules/Errors", bo); !strings.Contains(body, `<button>Propose it, for a person to approve</button>`) || strings.Contains(body, `id="says-open"`) {
+		if _, body := getAs(t, h, "/rules/Errors", bo); !strings.Contains(body, `<button class="quiet-button">Propose it, for a person to approve</button>`) || strings.Contains(body, `id="says-open"`) {
 			t.Errorf("%s, the summary has no fix to what Errors says to send", when)
 		}
 	}

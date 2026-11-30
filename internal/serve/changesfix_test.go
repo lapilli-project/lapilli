@@ -263,7 +263,7 @@ func TestLimitsCountOnce(t *testing.T) {
 	}
 }
 
-// One proposal for a rule at a time, of any kind: a fix to what it says
+// One proposal for a rule at a time, of any kind: a fix to its alert text
 // beside a new for would leave neither as it expects the rule once both
 // were merged, and neither would be seen applied.
 func TestOneProposalPerRule(t *testing.T) {
@@ -407,13 +407,13 @@ func TestDropReady(t *testing.T) {
 	if _, body, _ := ui(t, h, http.MethodGet, "/proposals/"+itoa(id), bo, "", nil); strings.Contains(body, "/drop") {
 		t.Error("an editor is offered to drop a change handed out")
 	}
-	if code, _, _ := ui(t, h, http.MethodPost, "/proposals/"+itoa(id)+"/drop", bo, "same-origin", url.Values{}); code < 400 {
+	if code, _, _ := ui(t, h, http.MethodPost, "/proposals/"+itoa(id)+"/drop", bo, "same-origin", url.Values{"reason": {"not wanted"}, "ack": {"1"}}); code < 400 {
 		t.Errorf("an editor dropping it: %d", code)
 	}
 	if _, body, _ := ui(t, h, http.MethodGet, "/proposals/"+itoa(id), cy, "", nil); !strings.Contains(body, "/drop") {
 		t.Error("an approver isn't offered to drop it")
 	}
-	if code, _, _ := ui(t, h, http.MethodPost, "/proposals/"+itoa(id)+"/drop", cy, "same-origin", url.Values{}); code != http.StatusSeeOther {
+	if code, _, _ := ui(t, h, http.MethodPost, "/proposals/"+itoa(id)+"/drop", cy, "same-origin", url.Values{"reason": {"not wanted"}, "ack": {"1"}}); code != http.StatusSeeOther {
 		t.Fatalf("an approver, not an editor, dropping it: %d", code)
 	}
 	if p := state(t, s, id); p.State != ledger.StateDropped || ready(t, port) != 0 {
@@ -422,7 +422,7 @@ func TestDropReady(t *testing.T) {
 	// Its rule takes another.
 	proposeFor(t, h, "20m")
 	// No one else drops anything.
-	if code, _, _ := ui(t, h, http.MethodPost, "/proposals/"+itoa(id+1)+"/drop", "viewer@example.com", "same-origin", url.Values{}); code != http.StatusForbidden {
+	if code, _, _ := ui(t, h, http.MethodPost, "/proposals/"+itoa(id+1)+"/drop", "viewer@example.com", "same-origin", url.Values{"reason": {"not wanted"}, "ack": {"1"}}); code != http.StatusForbidden {
 		t.Errorf("a viewer dropping: %d", code)
 	}
 }

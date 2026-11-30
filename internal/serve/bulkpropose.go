@@ -44,10 +44,10 @@ var proposeTime = 20 * time.Second
 // same for every rule left: counted failed, and the rest not tried.
 var proposeWhy = map[string]string{
 	"this rule has a proposal not yet finished with: one at a time, so that each is seen applied": "already",
-	"no rule in effect is called %q":                                                                                           "absent",
-	"it isn't replayed (%s): no backtest could check a change to it":                                                           "unreplayed",
-	"it isn't replayed and no history is tied to it: what it would catch is unknown, so retiring it isn't proposed":            "unreplayed",
-	"Lapilli doesn't replay it, so it turns it off and goes no further: delete it in the console once it has been off a while": "unreplayed",
+	"no rule in effect is called %q":                                                                                             "absent",
+	"it isn't backtested (%s): no backtest could check a change to it":                                                           "unreplayed",
+	"it isn't backtested and no history is tied to it: what it would catch is unknown, so retiring it isn't proposed":            "unreplayed",
+	"Lapilli doesn't backtest it, so it turns it off and goes no further: delete it in the console once it has been off a while": "unreplayed",
 	"that is its \"for\" already": "same",
 
 	"more than one rule in effect is called %q, alike in group and labels: change them where they are kept": "refused",
@@ -64,32 +64,32 @@ var proposeWhy = map[string]string{
 	"its history is copied in only up to %s: retiring it rests on twelve weeks up to now, so copy its source's in again":                                                 "refused",
 	"its history is copied in without a gap only from %s, less than twelve weeks: retiring it rests on twelve, so copy in what is missing":                               "refused",
 	"its condition has no such number to change":                                                                                                                         "refused",
-	"that is its threshold already":                                                                                                                 "refused",
-	"the content check finds no %q for this rule":                                                                                                   "refused",
-	"it says nothing there to take out":                                                                                                             "refused",
-	"it says that already":                                                                                                                          "refused",
-	"a Grafana rule's dashboard and panel are changed in Grafana":                                                                                   "refused",
-	"what a rule says is changed in its summary, description, runbook_url or runbook":                                                               "refused",
-	"a runbook is an https URL of 2,048 characters at most":                                                                                         "refused",
-	"a summary or a description is 4 KB at most":                                                                                                    "refused",
-	"give what it is to say, or take it out":                                                                                                        "refused",
-	"what it says has a control character in it":                                                                                                    "refused",
-	"what it says calls query, which would run PromQL each time the alert fires: Lapilli doesn't write one":                                         "refused",
-	"what it says isn't a template that parses, and the rule's file would be refused for it: %s":                                                    "refused",
-	"what it says sets a variable: Lapilli writes only labels, values, if, with and functions that don't make it grow":                              "refused",
-	"what it says calls %s: Lapilli writes only labels, values, if, with and functions that don't make it grow":                                     "refused",
-	"what it says formats with printf other than by a format written in it, with widths of 99 at most: Lapilli doesn't write one":                   "refused",
-	"what it says applies %s to what another function gave: Lapilli writes it only on a label, a value or a text, so it can't grow again and again": "refused",
+	"that is its threshold already":                                                                                                                   "refused",
+	"the content check finds no %q for this rule":                                                                                                     "refused",
+	"it says nothing there to take out":                                                                                                               "refused",
+	"it says that already":                                                                                                                            "refused",
+	"a Grafana rule's dashboard and panel are changed in Grafana":                                                                                     "refused",
+	"what a rule says is changed in its summary, description, runbook_url or runbook":                                                                 "refused",
+	"a runbook is an https URL of 2,048 characters at most":                                                                                           "refused",
+	"a summary or a description is 4 KB at most":                                                                                                      "refused",
+	"give what it is to say, or take it out":                                                                                                          "refused",
+	"its alert text has a control character in it":                                                                                                    "refused",
+	"its alert text calls query, which would run PromQL each time the alert fires: Lapilli doesn't write one":                                         "refused",
+	"its alert text isn't a template that parses, and the rule's file would be refused for it: %s":                                                    "refused",
+	"its alert text sets a variable: Lapilli writes only labels, values, if, with and functions that don't make it grow":                              "refused",
+	"its alert text calls %s: Lapilli writes only labels, values, if, with and functions that don't make it grow":                                     "refused",
+	"its alert text formats with printf other than by a format written in it, with widths of 99 at most: Lapilli doesn't write one":                   "refused",
+	"its alert text applies %s to what another function gave: Lapilli writes it only on a label, a value or a text, so it can't grow again and again": "refused",
 
-	"this lapilli serve reads no rules of its own: there is nothing to change":            "stop",
-	"the rules haven't been read yet: try again in a minute":                              "stop",
-	"nothing has been replayed yet to backtest it against: try again after the first run": "stop",
-	"another comparison is running: try again in a minute":                                "stop",
-	"a \"for\" of more than nothing and %s at most":                                       "stop",
-	"threshold %q: want a number":                                                         "stop",
-	"a proposal's kind is for, threshold, disable, delete or says":                        "stop",
-	"a proposal names an incident by its ID, as the ledger has it":                        "stop",
-	"the ledger has no incident %q":                                                       "stop",
+	"this lapilli serve reads no rules of its own: there is nothing to change":   "stop",
+	"the rules haven't been read yet: try again in a minute":                     "stop",
+	"no backtest has run yet to check it against: try again after the first run": "stop",
+	"another comparison is running: try again in a minute":                       "stop",
+	"a \"for\" of more than nothing and %s at most":                              "stop",
+	"threshold %q: want a number":                                                "stop",
+	"a proposal's kind is for, threshold, disable, delete or says":               "stop",
+	"a proposal names an incident by its ID, as the ledger has it":               "stop",
+	"the ledger has no incident %q":                                              "stop",
 }
 
 // bulkPropose is the rules list's bulk proposal, for the rules picked:
@@ -118,6 +118,9 @@ func (s *Server) bulkPropose(w http.ResponseWriter, r *http.Request, rules []str
 		// editor's, of their team's rules, each refused else as another
 		// team's (bounds.go).
 		res.Editors = len(rules)
+		for _, rule := range rules {
+			res.name("editors", rule)
+		}
 		back(w, r, bulkBack(from, "/rules", "propose", res))
 		return
 	case !s.replaying():
@@ -151,7 +154,7 @@ func (s *Server) bulkPropose(w http.ResponseWriter, r *http.Request, rules []str
 	// rule before anything is read for them.
 	switch err := s.mayPropose(ctx, rules[0], by, false); {
 	case errors.Is(err, ledger.ErrTooManyProposals), errors.Is(err, errTooManyTries):
-		s.proposeCount(&res, r, err, len(rules))
+		s.proposeCount(&res, r, err, len(rules), rules[0])
 		back(w, r, bulkBack(from, "/rules", "propose", res))
 		return
 	case err != nil && !errors.Is(err, ledger.ErrProposed) && !errors.Is(err, ledger.ErrNotYourTeam):
@@ -182,10 +185,12 @@ func (s *Server) bulkPropose(w http.ResponseWriter, r *http.Request, rules []str
 			switch named[rule] {
 			case 0:
 				res.Absent++
+				res.name("absent", rule)
 				continue
 			case 1:
 			default:
 				res.Refused++
+				res.name("refused", rule)
 				continue
 			}
 		}
@@ -203,6 +208,7 @@ func (s *Server) bulkPropose(w http.ResponseWriter, r *http.Request, rules []str
 			x, err := ParseDuration(sf)
 			if !ok || err != nil {
 				res.NoSuggest++
+				res.name("nosuggest", rule)
 				continue
 			}
 			q.Kind, q.For, q.From = ledger.KindFor, x, "suggestion"
@@ -220,7 +226,7 @@ func (s *Server) bulkPropose(w http.ResponseWriter, r *http.Request, rules []str
 			res.Late = left
 			break
 		}
-		if s.proposeCount(&res, r, err, left) {
+		if s.proposeCount(&res, r, err, left, rule) {
 			break
 		}
 	}
@@ -356,7 +362,7 @@ func (s *Server) suggestedFors(ctx context.Context) (map[string]string, error) {
 // the same for the rest: logged once, as an error page logs it, unless it
 // is the server's being busy or not ready, or the reader's leaving, and
 // stop reports true.
-func (s *Server) proposeCount(b *bulkResult, r *http.Request, err error, left int) (stop bool) {
+func (s *Server) proposeCount(b *bulkResult, r *http.Request, err error, left int, rule string) (stop bool) {
 	var br badRequest
 	var inv ledger.ErrInvalid
 	why := ""
@@ -369,6 +375,7 @@ func (s *Server) proposeCount(b *bulkResult, r *http.Request, err error, left in
 	case errors.Is(err, ledger.ErrNotYourTeam):
 		// Another team's rule, to a team's editor: the rest go on.
 		b.Theirs++
+		b.name("theirs", rule)
 		return false
 	case errors.Is(err, ledger.ErrTooManyProposals):
 		b.Limit += left
@@ -386,14 +393,19 @@ func (s *Server) proposeCount(b *bulkResult, r *http.Request, err error, left in
 		b.Already++
 	case "absent":
 		b.Absent++
+		b.name("absent", rule)
 	case "unreplayed":
 		b.Unreplayed++
+		b.name("unreplayed", rule)
 	case "same":
 		b.Same++
+		b.name("same", rule)
 	case "refused":
 		b.Refused++
+		b.name("refused", rule)
 	default:
 		b.Failed++
+		b.name("failed", rule)
 		b.Untried += left - 1
 		if why == "" && !errors.Is(err, context.Canceled) && !errors.Is(err, errBusy) {
 			s.log.Error("serving", "path", r.URL.Path, "err", err)

@@ -53,9 +53,9 @@ type staleWhy struct {
 // JSON, the API and MCP give as stale (staleText).
 const (
 	staleRule      = "the rule changed since it was proposed"
-	staleNoVersion = "it was backtested by an earlier lapilli, before backtests were numbered by how they replay and judge"
-	staleVersion   = "it was backtested by lapilli %s, which replays or judges as an earlier lapilli did"
-	staleNewer     = "it was backtested by lapilli %s, which replays or judges as a newer lapilli does: approve it once this one is as new, or backtest it again here"
+	staleNoVersion = "it was backtested by an earlier lapilli, before backtests were numbered by how they run and judge"
+	staleVersion   = "it was backtested by lapilli %s, which runs or judges as an earlier lapilli did"
+	staleNewer     = "it was backtested by lapilli %s, which runs or judges as a newer lapilli does: approve it once this one is as new, or backtest it again here"
 	// The record is judged by whole weeks (verdict.Record): an incident
 	// in a week the period has some of, or the two weeks before, keeps it.
 	staleRecorded   = "an incident was written down in its period's weeks since it was backtested"
@@ -474,6 +474,9 @@ func (s *Server) proposalsNow(ctx context.Context, ls []proposalLine, rd *readin
 				l.NoRecord = *bt.NoRecord
 			}
 		}
+		// A rule added has none of its own to set it beside: its backtest says
+		// what it would have fired, which addHeldWhy holds it to.
+		l.CantTell = !s.approveUntold && l.State == ledger.StateProposed && (l.Kind == ledger.KindFor || l.Kind == ledger.KindThreshold) && cantTell(bt) != ""
 		if l.State == ledger.StateProposed && l.Kind == ledger.KindAdd {
 			l.AddHeld = addHeldWhy(ev)
 		}
@@ -535,7 +538,8 @@ func earlierLost(ev evidence) []string {
 }
 
 // heldPromotable are the proposals --approvals lowered would approve that
-// wait to be backtested again: held, as an approval of one is.
+// wait to be backtested again, or whose backtest can't tell what the change
+// does: held, as an approval of one is.
 func (s *Server) heldPromotable(ctx context.Context) ([]int64, error) {
 	ps, err := s.l.Promotable(ctx, s.approvals())
 	if err != nil || len(ps) == 0 {
@@ -547,7 +551,7 @@ func (s *Server) heldPromotable(ctx context.Context) ([]int64, error) {
 	}
 	var out []int64
 	for _, l := range ls {
-		if l.StaleWhy != nil || l.AddHeld != "" {
+		if l.StaleWhy != nil || l.AddHeld != "" || l.CantTell {
 			out = append(out, l.ID)
 		}
 	}
@@ -627,7 +631,7 @@ var errUnfinished = errors.New("the backtest run again didn't finish within --ti
 
 // errFresh is a proposal backtested again that isn't stale: its backtest
 // is this lapilli's, of its period's record as it is.
-var errFresh = bad("it isn't stale: its backtest replays and judges as this lapilli does, of its period's record as it is, so there is nothing to backtest again")
+var errFresh = bad("it isn't stale: its backtest runs and judges as this lapilli does, of its period's record as it is, so there is nothing to backtest again")
 
 // errNoBacktest is a proposal backtested again that has no backtest: a
 // change to what a rule says, or retiring it.
@@ -641,9 +645,13 @@ var errRuleChanged = bad("the rule changed since it was proposed, so the proposa
 // errHeld is an approval of a proposal that waits to be backtested again.
 var errHeld = bad("it is stale, so it isn't approved until it is backtested again: backtest it again from its page, then approve it")
 
+// errCantTell is an approval of a change whose backtest can't tell what it
+// does.
+var errCantTell = bad("its backtest can't tell what the change does: neither version fired in it")
+
 // errAddHeld is an approval of a rule added that its evidence holds: an
 // expectation broken, a backtest not replayed to the end.
-var errAddHeld = bad("a rule added is approved only once its backtest meets what it is held to: none of its expectations broken, its backtest replayed to the end; its page says why it waits")
+var errAddHeld = bad("a rule added is approved only once its backtest meets what it is held to: none of its expectations broken, its backtest run to the end; its page says why it waits")
 
 // backtestAgain runs a stale proposal's backtest again, with this lapilli,
 // against the rule in effect, over the twelve weeks to now (as proposing
@@ -683,7 +691,9 @@ func (s *Server) backtestAgainOf(ctx context.Context, id int64, by string, agent
 		return errNoBacktest
 	case l.StaleWhy == nil && l.Stale:
 		return errRuleChanged
-	case l.StaleWhy == nil:
+	// One whose backtest can't tell is backtested again once the rule has
+	// fired: it is how its approval stops being held.
+	case l.StaleWhy == nil && !l.CantTell:
 		return errFresh
 	}
 	// Refused without waiting for the heavy turn: the hour's backtests
@@ -1012,7 +1022,8 @@ func (s *Server) backtestStale(ctx context.Context) error {
 	return nil
 }
 
-// postBacktestAgain is "Backtest again" on a stale proposal's page: an
+// postBacktestAgain is "Backtest again" on the page of a proposal stale, or
+// whose backtest can't tell what it does: an
 // editor's, as proposing is (POST /proposals), from this site; a team's
 // editor's, of their team's rule (bounds.go).
 func (s *Server) postBacktestAgain(w http.ResponseWriter, r *http.Request) {
@@ -1083,13 +1094,15 @@ type proposalJSON struct {
 	// Held is, of a rule added waiting for approval, why it isn't approved
 	// (addHeldWhy); Expectations and Tests, read with it alone, what it is
 	// held to.
-	Held         string            `json:"held,omitempty"`
+	Held string `json:"held,omitempty"`
+	// CantTell says its backtest can't tell what it does, so approving it is held.
+	CantTell     bool              `json:"cant_tell,omitempty"`
 	Expectations string            `json:"expectations,omitempty"`
 	Tests        map[string]string `json:"tests,omitempty"`
 }
 
 func proposalJSONOf(l proposalLine) proposalJSON {
-	out := proposalJSON{Proposal: l.Proposal, Outlasts: l.Outlasts, Stale: l.staleText(), Held: l.AddHeld}
+	out := proposalJSON{Proposal: l.Proposal, Outlasts: l.Outlasts, Stale: l.staleText(), Held: l.AddHeld, CantTell: l.CantTell}
 	if proposalEvidence(l.Proposal).Backtest != nil {
 		out.NoRecord = &l.NoRecord
 	}

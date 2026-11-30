@@ -537,7 +537,7 @@ func (s *Server) readSignalAgain(ctx context.Context, d ledger.SignalDef, o verd
 		return false, err
 	}
 	if by == "" {
-		s.status.set("reading the impact signal %s again over the last four weeks", d.Name)
+		s.status.set("Reading the impact signal %s again over the last four weeks", d.Name)
 	}
 	rctx, cancel := context.WithTimeout(ctx, within)
 	defer cancel()

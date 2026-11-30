@@ -44,7 +44,7 @@ func init() {
 	mime.AddExtensionType(".txt", "text/plain; charset=utf-8")
 }
 
-var pages = template.Must(template.New("").Funcs(funcs).Funcs(offFuncs).ParseFS(files, "templates/*.html"))
+var pages = template.Must(template.New("").Funcs(funcs).Funcs(offFuncs).Funcs(flowFuncs).Funcs(filterFuncs).ParseFS(files, "templates/*.html"))
 
 // Handler is the web UI, the API and the metrics.
 func (s *Server) Handler() http.Handler {
@@ -173,7 +173,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("/mcp", s.mcpHandler())
 
 	cop := http.NewCrossOriginProtection()
-	return s.renames(s.routeRenames, mux, s.hosts(s.fresh(headers(s.signedIn(gzipped(cop.Handler(mux)))))))
+	return s.renames(s.routeRenames, mux, s.hosts(s.fresh(headers(s.signedIn(gzipped(cop.Handler(s.unrouted(mux))))))))
 }
 
 // fresh reads, before a request is answered, what other replicas wrote
@@ -825,7 +825,7 @@ type cached struct {
 // tag is the version of everything a page can show.
 func (s *Server) tag() string {
 	shown := s.shownStatus()
-	st := fmt.Sprintf("%s|%v|%s|%.2f", shown.Doing, shown.Args, shown.Err, shown.Judged)
+	st := fmt.Sprintf("%s|%v|%s|%.2f|%s", shown.Doing, shown.Args, shown.Err, shown.Judged, s.healthKey())
 	// What --config came to, which the ledger doesn't keep when the file
 	// can't be used.
 	if c := shown.Config; c != nil {
@@ -1044,6 +1044,10 @@ type page struct {
 	Here, HereName string
 	Crumb          crumbOf
 	Bar            barView
+	// Saved is what a write that worked says on the page it lands on, and
+	// Form what a form sent with a mistake comes back with (flowweb.go).
+	Saved string
+	Form  formBack
 }
 
 // Link is a page's URL with the page context; see pageCtx.Link.
@@ -1105,11 +1109,17 @@ func (s *Server) page(r *http.Request, name string, v any) page {
 	// of the team and period the URL names (docs/design/ui.md).
 	if !bare(name) {
 		p.Ctx = s.pageContext(r)
+		p.Status.Health = s.health(r.Context())
+		// The Data sources page leads with what is wrong itself.
+		if name != "sourcelist" {
+			p.Status.HealthLines, p.Status.HealthMore = s.healthLines(l, p.Status.Health)
+		}
 	} else {
 		// Nor how the runs are going: an error's text can name a host
 		// inside, and the version is no stranger's business.
-		p.Status.Doing, p.Status.Judged, p.Status.Err, p.Status.ChangesPaused, p.Status.Version = "", 0, "", false, ""
+		p.Status.Doing, p.Status.Judged, p.Status.Err, p.Status.ErrLead, p.Status.ChangesPaused, p.Status.Version = "", 0, "", "", false, ""
 	}
+	p.Saved, p.Form = savedText(l, r.URL.Query()), formBackIn(r.Context())
 	p.Here, p.HereName = navPage(name)
 	p.Nav, p.Crumb, p.Bar = s.nav(r.Context(), p), crumbsOf[name], barOf(name, r, p.Ctx)
 	back := unsaid(r.URL)
@@ -1141,6 +1151,12 @@ func unsaid(u *url.URL) string {
 
 // render writes a page, in the reader's language.
 func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, v any) {
+	s.renderStatus(w, r, name, v, http.StatusOK)
+}
+
+// renderStatus writes a page with a status: a form sent with a mistake
+// comes back as its page, 400.
+func (s *Server) renderStatus(w http.ResponseWriter, r *http.Request, name string, v any, code int) {
 	var b bytes.Buffer
 	p := s.page(r, name, v)
 	if err := pagesIn[p.Lang].ExecuteTemplate(&b, name, p); err != nil {
@@ -1153,8 +1169,27 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, v a
 		t.give()
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if code != http.StatusOK {
+		w.WriteHeader(code)
+	}
 	w.Write(b.Bytes())
 }
+
+// Problems is how many things the frame says are wrong: the data sources
+// down or quiet, and the read that failed; a narrow screen's one line of
+// them says it.
+func (v statusView) Problems() int {
+	// What the frame says, not what the health holds: the Data sources
+	// page says its own, and draws none in the frame.
+	n := len(v.HealthLines) + v.HealthMore
+	if v.Err != "" {
+		n++
+	}
+	return n
+}
+
+// HasNotices says the frame has notices to draw.
+func (v statusView) HasNotices() bool { return v.ChangesPaused || v.Problems() > 0 }
 
 type statusView struct {
 	Doing, Err string
@@ -1175,12 +1210,24 @@ type statusView struct {
 	// Why is why the reader may change nothing, when it isn't their role
 	// (see Server.why).
 	Why string
-	// ErrSource says Err is a source's read, which the Sources page shows.
+	// ErrSource says Err is a source's read, which the Data sources page shows.
 	ErrSource bool
-	// ErrLead is what the failure was, in plain words and what to check,
-	// when it was a read of a history source: said before the error.
+	// ErrLead is what the failure means for the reader, in plain words and,
+	// for a read of a history source, what to check: said before the error,
+	// which is behind "The error".
 	ErrLead template.HTML
+	// Health are the data sources that are down or quiet past their bound,
+	// which every page says.
+	Health []healthView
+	// HealthLines say the first of them in the reader's language, and
+	// HealthMore how many more there are.
+	HealthLines []template.HTML
+	HealthMore  int
 }
+
+// SignedIn says someone is named, or has a session to end: the account
+// picker is drawn, and the language is in its list.
+func (v statusView) SignedIn() bool { return v.SignOut || v.User != "" && v.User != "anonymous" }
 
 // statusView is the status banner in language l, as an admin reads it or
 // anyone else.
@@ -1218,6 +1265,12 @@ func (s *Server) statusView(l string, adminReads bool) statusView {
 		}
 		v.Err = tr(l, st.ErrWhat) + ": " + why
 		v.ErrSource = errOfSource(st.ErrWhat)
+		v.ErrLead = trBDI(l, "Lapilli hit a problem in %s: what these pages show may be out of date until it is put right.", tr(l, st.ErrWhat))
+		if lead, ok := unnumberedLead(l, st.ErrWhat); ok {
+			// A failure that changes none of the numbers the pages show says
+			// what didn't happen, not that the pages may be out of date.
+			v.ErrLead = lead
+		}
 		if st.ErrKind != "" {
 			// The address is the Sources page's, for an admin alone, and the
 			// error holds it, as the request's URL.
@@ -1231,6 +1284,20 @@ func (s *Server) statusView(l string, adminReads bool) statusView {
 		}
 	}
 	return v
+}
+
+// unnumberedLead is the lead of a failure that changes nothing the pages
+// show, by what the status line says failed: what didn't happen.
+func unnumberedLead(l, what string) (template.HTML, bool) {
+	switch what {
+	case "the weekly digest":
+		return trBDI(l, "The weekly digest wasn't sent. What these pages show is not affected."), true
+	case "a scheduled report":
+		return trBDI(l, "A scheduled report wasn't sent. What these pages show is not affected."), true
+	case "notifying":
+		return trBDI(l, "A notice wasn't sent. What these pages show is not affected."), true
+	}
+	return "", false
 }
 
 // expectReading is what the status line says failed when --expect, or it
@@ -1311,14 +1378,17 @@ func (s *Server) oops(w http.ResponseWriter, r *http.Request, err error) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(code)
 	var b bytes.Buffer
-	p := s.page(r, "error", struct {
-		Code int
-		Err  string
-	}{code, err.Error()})
-	p.View = struct {
-		Code int
-		Err  string
-	}{code, text(p.Lang)}
+	p := s.page(r, "error", errorView{Code: code, Err: err.Error()})
+	v := errorView{Code: code, Err: text(p.Lang)}
+	// A thing that isn't there is told by what it was: its own message,
+	// where to look instead, and the list it would have been in.
+	if a, ok := absentOf(r, err); ok && code == http.StatusNotFound {
+		v.Heading, v.Err = tr(p.Lang, "Not found"), tr(p.Lang, a.msg, a.arg)
+		v.Links = append(v.Links, a.links...)
+		c := crumbsOf[a.list]
+		p.Crumb, p.Short = crumbOf{Group: c.Group, Name: c.Name, Href: c.Href, Item: true}, v.Heading
+	}
+	p.View = v
 	pagesIn[p.Lang].ExecuteTemplate(&b, "error", p)
 	w.Write(b.Bytes())
 }
@@ -1463,6 +1533,16 @@ func wrapBad(err error) error {
 }
 
 func (s *Server) deleteIncident(w http.ResponseWriter, r *http.Request) {
+	if err := form(r); err != nil {
+		s.oops(w, r, err)
+		return
+	}
+	if !acked(r) {
+		fp := formPage{name: "incident", view: s.incidentPage, path: "/incidents/" + url.PathEscape(r.PathValue("id")), pathID: r.PathValue("id"),
+			labels: map[string]string{"ack": "Confirm"}}
+		s.formFail(w, r, fp.deleting(), errNotAcked)
+		return
+	}
 	o, err := s.options(r.Context())
 	if err == nil {
 		err = s.l.Delete(r.Context(), r.PathValue("id"), s.user(r), o)
@@ -1628,6 +1708,8 @@ func (s *Server) postSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	values := map[string]string{}
+	fp := s.settingsFail("settings", "#matching")
+	var errs []fieldErr
 	for _, st := range settable {
 		v := strings.TrimSpace(r.PostFormValue(st.key))
 		if r.PostFormValue("reset-"+st.key) != "" {
@@ -1638,8 +1720,8 @@ func (s *Server) postSettings(w http.ResponseWriter, r *http.Request) {
 		if v != "" {
 			var o verdict.Options
 			if err := apply(&o, st.key, v); err != nil {
-				s.oops(w, r, bad("%s %s: %v", st.flag, v, err))
-				return
+				errs = append(errs, fieldErr{st.key, bad("%s %s: %v", st.flag, v, err)})
+				continue
 			}
 			if v == show(s.cfg.Options, st.key) {
 				v = "" // the command line's: nothing to keep
@@ -1647,13 +1729,20 @@ func (s *Server) postSettings(w http.ResponseWriter, r *http.Request) {
 		}
 		values[st.key] = v
 	}
+	if len(errs) > 0 {
+		if strings.HasPrefix(errs[0].Field, "noisy-") {
+			fp.anchor = "#noise" // the noise section's form, not the matching one
+		}
+		s.formFail(w, r, fp, errs...)
+		return
+	}
 	before, err := s.options(r.Context())
 	if err != nil {
 		s.oops(w, r, err)
 		return
 	}
 	if err := s.l.SetSettings(r.Context(), values, s.user(r)); err != nil {
-		s.oops(w, r, err)
+		s.formFail(w, r, fp, fieldErr{Err: err})
 		return
 	}
 	after, err := s.options(r.Context())
@@ -1668,7 +1757,7 @@ func (s *Server) postSettings(w http.ResponseWriter, r *http.Request) {
 		// Here, and through the ledger, wherever the leader runs.
 		s.askRejudge(r.Context())
 	}
-	back(w, r, "/settings")
+	s.wrote(w, r, "/settings", "settings", 0)
 }
 
 func (s *Server) settingsYAML(w http.ResponseWriter, r *http.Request) {
