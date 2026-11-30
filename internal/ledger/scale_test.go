@@ -161,7 +161,7 @@ func TestScale(t *testing.T) {
 		t.Errorf("a page of firings: %d statements, over 20", w.statements)
 	}
 	for _, q := range []FiringQuery{{From: start, To: t0, Rule: "Rule007", Limit: 100}, {From: start, To: t0, Rule: "Rule007", Limit: 100, Before: page[len(page)-1].ID}} {
-		sq, args := firingsQuery(q)
+		sq, args := firingsQuery(l.d, q)
 		if p := plan(t, l, sq, args...); !strings.Contains(p, "firings_rule") {
 			t.Errorf("a page of firings, not by the rule's index: %s", p)
 		}

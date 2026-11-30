@@ -470,7 +470,7 @@ var responseColumn = map[string]int{verdict.ResponseNone: 0, verdict.ResponseCha
 
 // Firings are the firings a query picks.
 func (l *Ledger) Firings(ctx context.Context, q FiringQuery) ([]Firing, error) {
-	sq, args := firingsQuery(q)
+	sq, args := firingsQuery(l.d, q)
 	rows, err := l.r.QueryContext(ctx, sq, args...)
 	if err != nil {
 		return nil, err
@@ -480,7 +480,7 @@ func (l *Ledger) Firings(ctx context.Context, q FiringQuery) ([]Firing, error) {
 }
 
 // firingsQuery is the statement Firings sends for q, and its arguments.
-func firingsQuery(q FiringQuery) (string, []any) {
+func firingsQuery(d dialect, q FiringQuery) (string, []any) {
 	sq := `SELECT f.id, r.name, s.id, s.labels, f.start_at, f.end_at, f.white, f.refired, f.excused, f.deploy, f.marked, s.signals, f.episode, f.person, f.unrelated
 		FROM firings f JOIN series s ON s.id = f.series_id JOIN rules r ON r.id = f.rule_id
 		WHERE f.start_at >= ? AND f.start_at < ?`
@@ -489,7 +489,7 @@ func firingsQuery(q FiringQuery) (string, []any) {
 		sq += " AND f.rule_id = (SELECT id FROM rules WHERE name = ?)"
 		args = append(args, q.Rule)
 	}
-	sq, args = byRuleSet(sq, args, q)
+	sq, args = byRuleSet(d, sq, args, q)
 	if q.Black {
 		sq += " AND f.white = 0 AND f.excused = 0"
 	}
@@ -520,15 +520,20 @@ func firingsQuery(q FiringQuery) (string, []any) {
 }
 
 // byRuleSet adds to a statement over firings f what picking by q.Rules takes.
-func byRuleSet(sq string, args []any, q FiringQuery) (string, []any) {
+// The names go as one JSON list, one parameter however many there are
+// (Postgres takes 65,535 parameters at most), and no rules is a condition
+// that is false, written as a comparison (Postgres takes no integer as a
+// condition).
+func byRuleSet(d dialect, sq string, args []any, q FiringQuery) (string, []any) {
 	if !q.OnlyRules {
 		return sq, args
 	}
 	if len(q.Rules) == 0 {
-		return sq + " AND 0", args
+		return sq + " AND 1 = 0", args
 	}
-	sq += " AND f.rule_id IN (SELECT id FROM rules WHERE name IN (" + marks(len(q.Rules)) + "))"
-	return sq, append(args, anys(q.Rules)...)
+	b, _ := json.Marshal(q.Rules)
+	sq += " AND f.rule_id IN (SELECT id FROM rules WHERE name IN (" + d.texts("?") + "))"
+	return sq, append(args, string(b))
 }
 
 // byResponse adds to a statement over firings f what picking by q.Response
