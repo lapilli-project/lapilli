@@ -284,7 +284,7 @@ func (s *Server) postDepends(w http.ResponseWriter, r *http.Request) {
 		s.oops(w, r, err)
 		return
 	}
-	fp := s.settingsFail("depends", "#service-graph")
+	fp := s.settingsFail("depends", "graph", "#service-graph")
 	ctx := r.Context()
 	f, err := s.readDependsForm(r.PostFormValue)
 	if err != nil {
@@ -334,7 +334,7 @@ func (s *Server) postDepends(w http.ResponseWriter, r *http.Request) {
 	if before.graphKey() != next.graphKey() || before.Depth != next.Depth || before.Direction != next.Direction || before.Match != next.Match {
 		s.poke()
 	}
-	s.wrote(w, r, "/settings#service-graph", "settings", 0)
+	s.wrote(w, r, "/settings?tab=graph#service-graph", "settings", 0)
 }
 
 // readDependsToSave reads a graph about to be saved over the span a try

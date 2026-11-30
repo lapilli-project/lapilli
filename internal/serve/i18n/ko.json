@@ -3255,7 +3255,7 @@
  "On the %s %s of each month at %s": "매월 %s %s %s",
  "On the last day of each month at %s": "매월 마지막 날 %s",
  "On the schedule %s, %s": "일정 %s, %s",
- "On this page": "이 페이지",
+ "The parts of Settings": "설정 항목",
  "On: an incident that lists linked alerts is caught by those alone": "켜짐: 연결된 알림을 나열한 인시던트는 그 알림만 탐지로 봐요",
  "Refire window": "반복 알림 판단 시간",
  "Refired alerts": "반복 알림",

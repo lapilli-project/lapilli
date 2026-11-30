@@ -652,7 +652,7 @@ func (s *Server) postImpact(w http.ResponseWriter, r *http.Request) {
 		s.oops(w, r, err)
 		return
 	}
-	fp := s.settingsFail("impact", "#incident-criteria")
+	fp := s.settingsFail("impact", "criteria", "#incident-criteria")
 	ctx := r.Context()
 	set, err := s.l.Settings(ctx)
 	if err != nil {
@@ -744,7 +744,7 @@ func (s *Server) postImpact(w http.ResponseWriter, r *http.Request) {
 		// or wherever it runs.
 		s.poke()
 	}
-	s.wrote(w, r, "/settings#incident-criteria", "settings", 0)
+	s.wrote(w, r, "/settings?tab=criteria#incident-criteria", "settings", 0)
 }
 
 // readToSave reads a criterion about to be saved over the span a try

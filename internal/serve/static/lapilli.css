@@ -684,8 +684,6 @@ textarea { width: 100%; padding: .45rem .6rem; }
 code.flag { font-size: .8rem; color: var(--dim); }
 .field-hint { margin: .2rem 0 0; color: var(--dim); font-size: .9rem; max-width: 46rem; }
 .criteria .field .field-hint { margin: .25rem 0 0; }
-nav.toc ul { display: flex; flex-wrap: wrap; gap: .3rem 1.1rem; list-style: none; padding: 0; margin: .6rem 0 1.4rem; }
-nav.toc a { display: inline-block; padding: .15rem 0; }
 form.grid .field label, form.grid .field > label { display: block; margin: 0 0 .25rem; }
 fieldset.checklist { display: grid; gap: .5rem; }
 fieldset.checklist .check-row { display: grid; gap: .05rem; }
@@ -1025,6 +1023,21 @@ nav.ruletabs ul { list-style: none; display: flex; flex-wrap: wrap; gap: 0 .2rem
 nav.ruletabs a { display: inline-flex; align-items: center; gap: .35rem; padding: .5rem .8rem; color: var(--dim); text-decoration: none; }
 nav.ruletabs a:hover { color: var(--ink); }
 nav.ruletabs a[aria-current] { color: var(--ink); font-weight: 600; box-shadow: inset 0 -2px var(--accent); }
+/* Tabs on a phone (a rule's, the Settings page's): one row that scrolls
+   sideways, as the quick filters do, its links still reached by Tab; a shadow
+   at the edge that has more says there is more. Where the browser knows
+   scroll-initial-target, the row starts with the current tab in view. */
+@media (max-width: 640px) {
+  nav.ruletabs ul { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin;
+    background:
+      linear-gradient(to right, var(--bg) 30%, transparent) 0 0 / 2rem 100% no-repeat local,
+      linear-gradient(to left, var(--bg) 30%, transparent) 100% 0 / 2rem 100% no-repeat local,
+      linear-gradient(to right, color-mix(in srgb, var(--ink) 22%, transparent), transparent) 0 0 / .9rem 100% no-repeat scroll,
+      linear-gradient(to left, color-mix(in srgb, var(--ink) 22%, transparent), transparent) 100% 0 / .9rem 100% no-repeat scroll; }
+  nav.ruletabs li { flex: none; }
+  nav.ruletabs a[aria-current] { scroll-initial-target: nearest; }
+  nav.ruletabs a { white-space: nowrap; }
+}
 main > section.card, main > .moved + section.card { margin: 0 0 1rem; }
 section.card { margin-bottom: 1rem; }
 /* Where a section was before it moved to a tab: shown only when an old

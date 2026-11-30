@@ -15,7 +15,7 @@
 {{if eq .Replay "none"}}<div class="notice status-unknown"><p><span class="sign" aria-hidden="true">?</span> {{t "No run has backtested any rule yet: nothing in the week of %s is known." (day $loc .From)}} <a href="{{$.Link "/runs"}}">{{t "Run history"}}</a></p></div>{{else if eq .Replay "before"}}<div class="notice status-unknown"><p><span class="sign" aria-hidden="true">?</span> {{t "Lapilli backtests from %s: the week of %s was before it, so nothing in it is known." (day $loc .ReplayFrom) (day $loc .From)}} <a href="{{$.Link "/runs"}}">{{t "Run history"}}</a></p></div>{{else if eq .Replay "part"}}<div class="notice status-unknown"><p><span class="sign" aria-hidden="true">?</span> {{t "Lapilli backtests from %s: of the week of %s, only what came after is known." (at $loc .ReplayFrom) (day $loc .From)}} <a href="{{$.Link "/runs"}}">{{t "Run history"}}</a></p></div>{{end}}
 
 {{if .SomeUnjudged}}<div class="notice status-unknown"><p><span class="sign" aria-hidden="true">?</span> {{t "%d of the %d firings of the week of %s came with no incident written down on their day or in the two weeks before it: they are counted, not judged." .SomeUnjudged .OfFirings (day $loc .From)}} <a href="{{$.Link "/incidents"}}">{{t "Write incidents down"}}</a></p>{{template "norecordwhy"}}</div>{{end}}
-{{if .NoRecord}}<div class="notice status-unknown"><p><span class="sign" aria-hidden="true">?</span> {{t "No incident written down for the week of %s or the two weeks before: precision isn't known, and no rule is called noisy." (day $loc .From)}} <a href="{{$.Link "/incidents"}}">{{t "Write incidents down"}}</a> · <a href="{{$.Link "/settings"}}#incident-sources">{{t "Where incidents come from, and whether each is alive"}}</a></p>{{template "norecordwhy"}}</div>{{end}}
+{{if .NoRecord}}<div class="notice status-unknown"><p><span class="sign" aria-hidden="true">?</span> {{t "No incident written down for the week of %s or the two weeks before: precision isn't known, and no rule is called noisy." (day $loc .From)}} <a href="{{$.Link "/incidents"}}">{{t "Write incidents down"}}</a> · <a href="{{$.Link "/settings#incident-sources" "tab" "status"}}">{{t "Where incidents come from, and whether each is alive"}}</a></p>{{template "norecordwhy"}}</div>{{end}}
 <section class="tiles tiles-{{len .Tiles}}" aria-label="{{t "Last week"}}">
 <div class="tier tier-first">{{range .TilesFirst}}{{template "tilecard" (on $ .)}}{{end}}</div>
 {{if .TilesRest}}<div class="tier tier-rest">{{range .TilesRest}}{{template "tilecard" (on $ .)}}{{end}}</div>{{end}}
@@ -190,8 +190,8 @@ overview: each is said until it is done, and the card goes with the last. */}}
   <h2 id="setup-h">{{t "Set up"}}</h2>
   <ul class="plain">
   {{if .Teams}}<li>{{if eq .Teams 1}}{{t "The rules' labels suggest 1 team"}}{{else}}{{t "The rules' labels suggest %d teams" .Teams}}{{end}} <a href="{{$p.Link "/teams#suggested"}}">{{t "Make them"}}</a></li>{{end}}
-  {{if .Incidents}}<li><a href="{{$p.Link "/settings#incident-sources"}}">{{t "Incidents: connect a source"}}</a></li>{{end}}
-  {{if .Digest}}<li><a href="{{$p.Link "/settings#notifications"}}">{{t "The weekly digest goes nowhere."}}</a></li>{{end}}
+  {{if .Incidents}}<li><a href="{{$p.Link "/settings#incident-sources" "tab" "status"}}">{{t "Incidents: connect a source"}}</a></li>{{end}}
+  {{if .Digest}}<li><a href="{{$p.Link "/settings#notifications" "tab" "status"}}">{{t "The weekly digest goes nowhere."}}</a></li>{{end}}
   </ul>
 </section>{{end}}{{end}}
 

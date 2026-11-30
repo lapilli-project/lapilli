@@ -669,7 +669,7 @@ func (s *Server) postSignal(w http.ResponseWriter, r *http.Request) {
 		s.oops(w, r, err)
 		return
 	}
-	fp := s.settingsFail("signal", "#incident-criteria")
+	fp := s.settingsFail("signal", "signals", "#incident-criteria")
 	action := "save"
 	switch {
 	case r.PostFormValue("remove") != "":
@@ -710,7 +710,7 @@ func (s *Server) postSignal(w http.ResponseWriter, r *http.Request) {
 	// Read again, and judged again, by the replica that leads: here, or
 	// wherever it runs.
 	s.poke()
-	s.wrote(w, r, "/settings#"+p.Anchor, "settings", 0)
+	s.wrote(w, r, "/settings?tab=signals#"+p.Anchor, "settings", 0)
 }
 
 // readPlanned reads each signal a change gives a new criterion over the
@@ -740,7 +740,7 @@ func (s *Server) postEntries(w http.ResponseWriter, r *http.Request) {
 		s.oops(w, r, err)
 		return
 	}
-	fp := s.settingsFail("signal", "#incident-criteria")
+	fp := s.settingsFail("signal", "signals", "#incident-criteria")
 	ctx := r.Context()
 	set, err := s.l.Settings(ctx)
 	if err != nil {
@@ -764,7 +764,7 @@ func (s *Server) postEntries(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.poke()
-	s.wrote(w, r, "/settings#"+p.Anchor, "settings", 0)
+	s.wrote(w, r, "/settings?tab=signals#"+p.Anchor, "settings", 0)
 }
 
 // postSignalAgain reads one named signal again over the last four weeks,
@@ -787,7 +787,7 @@ func (s *Server) postSignalAgain(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.poke()
-	s.wrote(w, r, "/settings#signal-"+name, "settings", 0)
+	s.wrote(w, r, "/settings?tab=signals#signal-"+name, "settings", 0)
 }
 
 // errAgainMoved is a read again the runs went past while it was read.

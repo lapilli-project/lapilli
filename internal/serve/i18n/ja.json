@@ -3255,7 +3255,7 @@
  "On the %s %s of each month at %s": "毎月%s%s %s",
  "On the last day of each month at %s": "毎月末日 %s",
  "On the schedule %s, %s": "スケジュール %s、%s",
- "On this page": "このページ",
+ "The parts of Settings": "設定の項目",
  "On: an incident that lists linked alerts is caught by those alone": "オン: リンクされたアラートを挙げるインシデントは、それらだけが検知と見なされます",
  "Refire window": "再発火の判定時間",
  "Refired alerts": "再発火したアラート",
