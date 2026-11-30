@@ -1238,9 +1238,21 @@ serve:
     # A PersistentVolumeClaim (kept when the release is uninstalled), or an
     # emptyDir when false: the ledger starts again with the pod.
     persistence: true
+    # The claim holds the copies below as well: with the one copy, the
+    # ledger takes twice its size while it is upgraded, and after.
     size: 2Gi
     storageClass: ""   # the cluster's default when empty
     existingClaim: ""
+    # How many copies serve keeps of the ledger from before an upgrade of
+    # its schema (--ledger-copies), each in before-schema-NNN beside it on
+    # the claim (NNN the schema it was at): a release that knows that schema
+    # opens one with extraArgs: ["--ledger=/var/lib/lapilli/before-schema-NNN"],
+    # which is how to go back (charts/lapilli/README.md). The oldest is
+    # removed once a new one is complete. A copy that can't be made, for want
+    # of room on the claim, stops the upgrade: grow the claim, or set 0 to
+    # upgrade without one. Only for a SQLite ledger on a claim: not with an
+    # emptyDir (persistence false) nor Postgres, where nothing is rendered.
+    copiesBeforeUpgrade: 1
     # Keep the ledger in Postgres instead (docs/design/postgres.md): a
     # Secret holding its connection string under key, such as
     # postgres://lapilli:PASSWORD@db.example:5432/lapilli?sslmode=verify-full&sslrootcert=/var/run/lapilli/ledger/ca.crt.

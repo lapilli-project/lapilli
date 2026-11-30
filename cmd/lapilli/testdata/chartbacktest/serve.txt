@@ -111,6 +111,7 @@ spec:
           args:
             - serve
             - --ledger=/var/lib/lapilli
+            - "--ledger-copies=1"
             - --listen=:8080
             - "--metrics-listen=:9091"
             - "--every=1h"
