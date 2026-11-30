@@ -406,7 +406,7 @@ func TestFormsDisabledWithWhy(t *testing.T) {
 			{"/windows/1", [][2]string{{"Change it", "window-why"}}, []string{`action="/windows"`, `/windows/1/delete`}, 200},
 			{"/tasks/1", [][2]string{{"Change it", "task-why"}}, []string{`/tasks/1/delete`, `name="only"`}, 200},
 			{"/teams?edit=1", [][2]string{{"Change it", "team-why"}}, []string{`action="/teams"`}, 200},
-			{"/settings", [][2]string{{"Save, and judge again", "settings-why"}}, []string{`<form method="post" action="/settings">`}, 200},
+			{"/settings", [][2]string{{"Save the matching settings", "settings-why"}}, []string{`<form method="post" action="/settings">`}, 200},
 			{"/reports/1", [][2]string{{"Change it", "report-why"}}, nil, 200},
 			{"/incidents/impact-20261103T0600Z", [][2]string{{"Confirm or dismiss it", "incident-why"}, {"Add a task about this incident", "incident-task-why"}}, []string{`/decide`}, 200},
 			{"/rules/Errors", [][2]string{{"Change it", "note-why"}}, []string{`action="/notes"`}, 200},
@@ -460,7 +460,7 @@ func TestFormsDisabledWithWhy(t *testing.T) {
 			{"pat@example.com", "/tasks/" + itoa(task), "Change it", "task-why", "Only <bdi>search</bdi>&#39;s editors"},
 			{"", "/tasks/" + itoa(task), "Change it", "task-why", "Read-only: no one is signed in"},
 			{"ed@example.com", "/teams?edit=" + itoa(pay), "Change it", "team-why", "Admins only"},
-			{"ed@example.com", "/settings", "Save, and judge again", "settings-why", "Admins only"},
+			{"ed@example.com", "/settings", "Save the matching settings", "settings-why", "Admins only"},
 			{"sam@example.com", "/rules/Errors?tab=activity", "Add a task about this rule", "activity-task-why", "Only <bdi>payments</bdi>&#39;s editors"},
 			{"sam@example.com", "/rules/Errors", "Change it", "note-why", "Only <bdi>payments</bdi>&#39;s editors"},
 		} {

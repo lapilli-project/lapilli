@@ -278,7 +278,7 @@ func TestRepeatingWindowForm(t *testing.T) {
 		t.Fatalf("window: %d %s", code, body)
 	}
 	_, body, _ := get(t, h, "/windows")
-	if !strings.Contains(body, "every day, until 2026-11-30") {
+	if !strings.Contains(body, "Every day 02:00–03:00, until 2026-11-30") {
 		t.Errorf("the windows page:\n%s", body)
 	}
 	_, body, _ = get(t, h, "/windows/1")

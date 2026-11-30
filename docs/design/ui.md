@@ -1517,6 +1517,49 @@ newest" back to the first. Korean: 활동 기록; a kind is the noun the
 sidebar uses for its page where there is one (변경 제안, 메인터넌스 윈도우,
 이벤트 구간, 남은 기록 정리), 사람의 판정 for a verdict.
 
+### Administration pages: labels, hints and words
+
+Settings, Scheduled reports, Quiet windows, Sources, Run history, the
+Activity log, Goals and Outcomes say what a thing is before how it is
+written.
+
+- A field has a human label ("Lead time before an incident"), its flag
+  small after it (`code.flag`), a one-line hint under it (`.field-hint`,
+  tied with `aria-describedby`), and what serve was started with. A
+  setting that is on or off is a select, never free text.
+- Settings starts with a list of its sections (`nav.toc`): Matching,
+  Noise, Incident criteria (with Impact signals when they are named),
+  Service graph, Changes to the rules, Status. Each form's button says
+  what it saves ("Save the noise settings"). What can't be changed on the
+  page, the incident sources, the flags serve was started with, the
+  declared configuration, the notifications and routes, is under one
+  Status heading, at the end. A sentence is never in a badge: "judged
+  again" is a `.notice`.
+- Scheduled reports: a State column of pills (On, Off, Not sent, with why
+  under it), When in words ("Tuesdays at 10:00, the week before", worked
+  out by `reportWords`) with the syntax small under it, and Holds as
+  names, folded past four; in the form, Holds is a checklist with a line
+  on each section, and the syntax is a hint under When and Span. A
+  report's page is a `dl.props`.
+- Quiet windows: the schedule in words and where the window is now
+  (`windowWhenOf`: "Every Saturday 01:00–03:00", "Active now, until
+  03:00", "Next: Sat 11-07 01:00", "Ended 2026-10-31"), in the list and
+  on the page. A window's page counts what it excused in a `dl.stat-grid`
+  before the firings, 15 at first and the rest in a `<details>`. The
+  preview says regular repeats in a line ("Daily 10:00–11:00, 28 times,
+  11-04 → 12-01", `previewSummary`) with every occurrence behind a
+  `<details>`. Syntax help is a hint under its field.
+- Sources: what is wrong leads, as a notice listing each down, failing or
+  quiet source with its reason ("Prometheus: nothing since 11-03 00:00,
+  past its 4h bound"); the table lists those first, and shows no "behind"
+  or "last error" a source that is down has nothing to say with. Run
+  history's runs have a How it ended column, as the pull request
+  backtests have. The activity log's rows link to the rule, task,
+  proposal, window, report, team or incident they are about, and say
+  "saved" where the ledger's text says "kept".
+- Goals and Outcomes open with one line on what the page is for; what a
+  number means, and how it is worked out, is under "How it works".
+
 ### The Administration page
 
 `/manage`, Administration: a card for each page of the Administration

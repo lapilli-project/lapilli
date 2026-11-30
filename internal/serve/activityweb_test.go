@@ -160,7 +160,7 @@ func TestActivityPages(t *testing.T) {
 	}
 	h := s.Handler()
 	_, page := getAs(t, h, "/activity?who=cy", vViewer)
-	if n := strings.Count(page, "note on Errors kept"); n != activityShown {
+	if n := strings.Count(page, "note on Errors saved"); n != activityShown {
 		t.Errorf("the first page has %d", n)
 	}
 	i := strings.Index(page, `">Older</a>`)
@@ -170,7 +170,7 @@ func TestActivityPages(t *testing.T) {
 	}
 	next := strings.ReplaceAll(page[j+len(`href="`):i], "&amp;", "&")
 	_, older := getAs(t, h, next, vViewer)
-	if n := strings.Count(older, "note on Errors kept"); n != 50 || strings.Contains(older, `">Older</a>`) || !strings.Contains(older, "The newest") {
+	if n := strings.Count(older, "note on Errors saved"); n != 50 || strings.Contains(older, `">Older</a>`) || !strings.Contains(older, "The newest") {
 		t.Errorf("%s has %d", next, n)
 	}
 	seen := map[int64]bool{}

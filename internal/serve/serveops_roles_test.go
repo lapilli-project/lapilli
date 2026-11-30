@@ -334,10 +334,10 @@ func TestWindowByScheduleForm(t *testing.T) {
 		form url.Values
 		want string
 	}{
-		{url.Values{"title": {"maintenance"}, "start": {"2026-11-07T02:00"}, "end": {"2026-11-07T04:00"}, "every": {"month"}, "on": {"First  Sat"}}, "every month <code>first sat</code>"},
-		{url.Values{"title": {"close"}, "start": {"2026-10-31T22:00"}, "end": {"2026-10-31T23:00"}, "every": {"month"}, "on": {"last"}, "until": {"2027-03-31"}}, "every month <code>last</code>, until 2027-03-31"},
-		{url.Values{"title": {"batch"}, "start": {"2026-11-15T01:00"}, "end": {"2026-11-15T02:00"}, "every": {"month"}}, "every month <code>15</code>"},
-		{url.Values{"title": {"reindex"}, "start": {"2026-11-07T03:00"}, "end": {"2026-11-07T03:30"}, "every": {"cron"}, "on": {"0 3 * * sat,sun"}}, "by a cron expression <code>0 3 * * sat,sun</code>"},
+		{url.Values{"title": {"maintenance"}, "start": {"2026-11-07T02:00"}, "end": {"2026-11-07T04:00"}, "every": {"month"}, "on": {"First  Sat"}}, "Every month on the first Saturday, 02:00–04:00"},
+		{url.Values{"title": {"close"}, "start": {"2026-10-31T22:00"}, "end": {"2026-10-31T23:00"}, "every": {"month"}, "on": {"last"}, "until": {"2027-03-31"}}, "Every month on the last day, 22:00–23:00, until 2027-03-31"},
+		{url.Values{"title": {"batch"}, "start": {"2026-11-15T01:00"}, "end": {"2026-11-15T02:00"}, "every": {"month"}}, "Every month on day 15, 01:00–02:00"},
+		{url.Values{"title": {"reindex"}, "start": {"2026-11-07T03:00"}, "end": {"2026-11-07T03:30"}, "every": {"cron"}, "on": {"0 3 * * sat,sun"}}, "On the schedule 0 3 * * sat,sun, 03:00–03:30"},
 	} {
 		if code, body, _ := post(t, h, "/windows", c.form, "same-origin"); code != http.StatusSeeOther {
 			t.Fatalf("%v: %d %s", c.form, code, body)

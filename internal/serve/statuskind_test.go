@@ -268,8 +268,8 @@ var statusWant = []struct {
 	{regexp.MustCompile(`^◐ [A-Za-z]+ [+-]\d+m, noisy$`), "warn", []string{"/noisy/incidents"}},
 	{regexp.MustCompile(`^⚠\x{FE0E} Some of what the (config )?file declares can't be kept`), "warn", []string{"/settings", "/runs", "/manage"}},
 	{regexp.MustCompile(`were given back to the UI`), "warn", []string{"/settings"}},
-	{regexp.MustCompile(`its team was removed`), "warn", []string{"/reports"}},
-	{regexp.MustCompile(`nothing names .* now$`), "warn", []string{"/reports"}},
+	{regexp.MustCompile(`^Not sent$`), "warn", []string{"/reports"}},
+	{regexp.MustCompile(`^⚠\x{FE0E} Nothing names .* any more, so nothing is sent there\.$`), "warn", []string{"/reports"}},
 	{regexp.MustCompile(`^⚠\x{FE0E} Their team was removed`), "warn", []string{"/runs"}},
 	{regexp.MustCompile(`held nothing over`), "warn", []string{"/runs"}},
 	{regexp.MustCompile(`No one (can|may) approve`), "warn", []string{"/first/proposals/1"}},
@@ -281,7 +281,7 @@ var statusWant = []struct {
 	// bad
 	{regexp.MustCompile(`^⊘ closed \(failed\)$`), "bad", []string{"/proposals?state=all", "@proposal:failed"}},
 	{regexp.MustCompile(`^✕ grafana: 500$`), "bad", []string{"@proposal:failed"}},
-	{regexp.MustCompile(`^✕ prometheus: connection refused$`), "bad", []string{"/runs"}},
+	{regexp.MustCompile(`^✕ failed: prometheus: connection refused$`), "bad", []string{"/runs"}},
 	{regexp.MustCompile(`^✕ The last read failed`), "bad", []string{"/runs"}},
 	{regexp.MustCompile(`^✗ nothing fired$|^✗ Nothing fired\.$`), "bad", []string{"/incidents"}},
 	{regexp.MustCompile(`overdue$`), "bad", []string{"/tasks", "@task:overdue", "/"}},
@@ -295,7 +295,7 @@ var statusWant = []struct {
 	// A source's read, the banner linking to the Sources page.
 	{regexp.MustCompile(`^✕ a run: boom Sources$`), "bad", []string{"/"}},
 	// info
-	{regexp.MustCompile(`^● active now$`), "info", []string{"/windows"}},
+	{regexp.MustCompile(`^● Active now, until `), "info", []string{"/windows"}},
 	{regexp.MustCompile(`^✎ Proposed$`), "info", []string{"/rules/Errors"}},
 	{regexp.MustCompile(`^⇣ Recorded only$`), "info", []string{"/rules"}},
 	{regexp.MustCompile(`^(open|doing)$`), "info", []string{"/tasks?status=all", "@task:doing"}},
