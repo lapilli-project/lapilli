@@ -186,6 +186,10 @@ type ruleSum struct {
 	// says "–".
 	Notified, Uncounted                          bool
 	Notifications, Repeats, Woken, WokenUnjudged int
+	// CountedSince and Thin say the notifications are kept only from after
+	// the weeks shown began, and under half of them (pagedLine).
+	CountedSince string
+	Thin         bool
 	// pagesLine are the rules' pages over the weeks shown, recorded or
 	// worked out (routedview.go), where pages are counted.
 	pagesLine
@@ -1078,6 +1082,7 @@ func (s *Server) wokenOver(ctx context.Context, d rulesData, v *rulesList) (woke
 	}
 	v.Sum.Notified = true
 	v.Sum.PagedOn = s.notifies()
+	v.Sum.CountedSince, v.Sum.Thin = s.notifiedCover(p.countedFrom(), s.l.Midnight(d.t.weeks[len(d.t.weeks)-d.Weeks]), s.l.Midnight(d.t.weeks[len(d.t.weeks)-1]+7))
 	v.Sum.Uncounted = !s.l.Midnight(d.t.weeks[len(d.t.weeks)-1]+7).After(p.countedFrom()) ||
 		s.notifies() && !p.known(s.l.Midnight(d.t.weeks[len(d.t.weeks)-d.Weeks]), s.l.Midnight(d.t.weeks[len(d.t.weeks)-1]+7))
 	by := s.wokenBy(p, d.own.schedules(d.t.o.Hours))

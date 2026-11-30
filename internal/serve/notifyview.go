@@ -240,6 +240,12 @@ type pagedLine struct {
 	// NotifiedSince on.
 	Notified      bool
 	NotifiedSince time.Time
+	// CountedSince is the day, in the UI's zone, the notifications shown are
+	// counted from, when they are kept only from after the span shown began:
+	// "" when they cover all of it. Thin says they cover less than half of
+	// it, so that no count is shown, only that they are kept from then.
+	CountedSince string
+	Thin         bool
 	// Notifications are those sent for it; Repeats, those that told of the
 	// same alerts again, and RepeatsForNothing, those of them for firings
 	// that caught nothing: what repeat_interval cost; NotifiedAsleep and
@@ -295,6 +301,18 @@ func (p *paged) lines(from, to time.Time, of func(rule string) *verdict.Hours) m
 	return out
 }
 
+// notifiedCover says how much of a span [from, to) the notifications kept
+// cover, for a rule whose are counted from since: the day they start from,
+// when that is after the span began, and whether they cover less than half
+// of it (a count of them then says nothing of the span). No notification
+// kept, since zero, covers nothing it can say.
+func (s *Server) notifiedCover(since, from, to time.Time) (string, bool) {
+	if since.IsZero() || !since.After(from) {
+		return "", false
+	}
+	return since.In(s.cfg.Loc).Format("2006-01-02"), since.Sub(from)*2 > to.Sub(from)
+}
+
 // pagedOf gives rule lines what their notifications came to over the
 // weeks they show.
 func (s *Server) pagedOf(ctx context.Context, t *tallies, n int, lines []ruleLine) error {
@@ -320,6 +338,7 @@ func (s *Server) pagedOf(ctx context.Context, t *tallies, n int, lines []ruleLin
 		} else if since, ok := p.since[lines[i].Name]; ok {
 			lines[i].Notified, lines[i].NotifiedSince = true, since
 		}
+		lines[i].CountedSince, lines[i].Thin = s.notifiedCover(lines[i].NotifiedSince, shownFrom, to)
 		if x := pages[lines[i].Name]; x != nil {
 			lines[i].pagesLine = *x
 		} else if p.routed {
