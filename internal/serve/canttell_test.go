@@ -53,6 +53,10 @@ func TestBacktestThatCantTell(t *testing.T) {
 	if !strings.Contains(got, "Held: its backtest can&#39;t tell what the change does") || strings.Contains(got, `action="/proposals/`+itoa(id)+`/approve"`) {
 		t.Errorf("neither fired, approval:\n%s", got)
 	}
+	// The way out of the hold: backtested again once the rule has fired.
+	if !strings.Contains(got, `action="/proposals/`+itoa(id)+`/backtest"`) {
+		t.Errorf("neither fired, no way to backtest it again:\n%s", got)
+	}
 	// A form shown earlier is refused.
 	p := state(t, s, id)
 	code, body, _ := ui(t, h, http.MethodPost, "/proposals/"+itoa(id)+"/approve", ana, "same-origin", url.Values{"key": {s.formKey(p, ana, "approve")}, "read": {"1"}})

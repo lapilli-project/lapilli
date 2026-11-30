@@ -62,8 +62,9 @@
   says since when, and is a dash where it covers under half of them; it
   read as the whole period's.
 - A backtest in which neither version fired says it can't tell what the
-  change does, and the change waits instead of being approved on it; one
-  over under a week says so above its table.
+  change does, and the change waits instead of being approved on it, until
+  it is backtested again once the rule has fired; one over under a week
+  says so above its table.
 - The Approval card of a proposal Lapilli approved by policy counts that
   approval, where it said "0 of 1".
 - A rule, proposal, task, window, report or incident that isn't there says

@@ -419,25 +419,31 @@ reason() { proposal "$1" | jq -r '(.proposal // .) | .reason // ""'; }
 is() { [ "$(state "$1")" = "$2" ]; }
 newest() { curl -s -H 'X-Forwarded-Email: ana@example.com' "$sl/api/v1/proposals" | jq '[.proposals[].id] | max'; }
 
-# LogErrors has to have fired in the logs its backtest reads, or the
-# backtest can't tell what a longer for does and approving it is held: its
-# expression over the threshold at two evaluations a minute apart (its
-# for), before the settle (a minute before now), as lw itself answers.
-log_errors_fired() {
+# What lw holds of the shop's errors, minute by minute, for when a backtest
+# finds LogErrors never fired.
+lw_errors() {
   local now
   now=$(date +%s)
   curl -s -G "${tenant[@]}" "$lw/loki/api/v1/query_range" \
-    --data-urlencode 'query=sum(count_over_time({app="shop", level="error"}[1m])) > 20' \
-    --data-urlencode "start=$((now - 1200))" --data-urlencode "end=$((now - 60))" --data-urlencode 'step=60' |
-    jq -e '[.data.result[0].values[]?[0] | tonumber] as $t | any(range(1; $t | length); $t[.] - $t[. - 1] == 60)'
+    --data-urlencode 'query=sum(count_over_time({app="shop", level="error"}[1m]))' \
+    --data-urlencode "start=$((now - 1200))" --data-urlencode "end=$now" --data-urlencode 'step=60' |
+    jq -c '[.data.result[0].values[]? | .[1]]'
 }
-until_true 600 log_errors_fired
 shop_before=$(lns shop)
 id=$(propose bo@example.com rule=LogErrors kind=for for=5m)
+# A backtest in which LogErrors never fired can't tell what a longer for
+# does, and approving it is held: it is backtested again once more of the
+# shop's errors have come, as a person would (the way out of the hold).
+if [ "$(proposal "$id" | jq -r '(.proposal // .) | .cant_tell // false')" = true ]; then
+  sleep 360
+  curl -s -o /dev/null -H 'X-Forwarded-Email: bo@example.com' -H 'Sec-Fetch-Site: same-origin' -X POST "$sl/proposals/$id/backtest"
+  until_true 300 sh -c "curl -s -H 'X-Forwarded-Email: ana@example.com' '$sl/api/v1/proposals/$id' | jq -e '((.proposal // .) | .cant_tell // false) == false'" || true
+fi
 check_line "a Loki ruler's proposal, on its own path" "$(proposal "$id" | jq -r '.path')" '^loki$'
 act ana@example.com "$id" approve || {
-  # No form to approve it on: say what holds it.
+  # No form to approve it on: say what holds it, and what lw holds.
   echo "no approve form for #$id: $(proposal "$id" | head -c 3000)" >&2
+  echo "the shop's errors in lw, a minute each, the last twenty: $(lw_errors)" >&2
   false
 }
 until_true 90 is "$id" applied || true

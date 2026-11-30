@@ -691,7 +691,9 @@ func (s *Server) backtestAgainOf(ctx context.Context, id int64, by string, agent
 		return errNoBacktest
 	case l.StaleWhy == nil && l.Stale:
 		return errRuleChanged
-	case l.StaleWhy == nil:
+	// One whose backtest can't tell is backtested again once the rule has
+	// fired: it is how its approval stops being held.
+	case l.StaleWhy == nil && !l.CantTell:
 		return errFresh
 	}
 	// Refused without waiting for the heavy turn: the hour's backtests
@@ -1020,7 +1022,8 @@ func (s *Server) backtestStale(ctx context.Context) error {
 	return nil
 }
 
-// postBacktestAgain is "Backtest again" on a stale proposal's page: an
+// postBacktestAgain is "Backtest again" on the page of a proposal stale, or
+// whose backtest can't tell what it does: an
 // editor's, as proposing is (POST /proposals), from this site; a team's
 // editor's, of their team's rule (bounds.go).
 func (s *Server) postBacktestAgain(w http.ResponseWriter, r *http.Request) {

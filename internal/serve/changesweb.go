@@ -610,7 +610,9 @@ func (s *Server) proposalPage(r *http.Request) (any, error) {
 	if v.Comments, err = s.commentsView(r, "proposal", fmt.Sprint(p.ID)); err != nil {
 		return nil, err
 	}
-	v.CanAgain = v.StaleWhy != nil && (s.role(r) >= editor || s.teamEditsProposal(r, p))
+	// Backtested again when stale, or when its backtest can't tell: the way
+	// out of the hold once the rule has fired.
+	v.CanAgain = (v.StaleWhy != nil || v.CantTell) && (s.role(r) >= editor || s.teamEditsProposal(r, p))
 	v.Body = s.prBody(v.proposalLine)
 	if p.TaskID != 0 {
 		if t, err := s.l.TaskByID(ctx, p.TaskID); err == nil {
