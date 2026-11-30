@@ -309,8 +309,10 @@ The notices of the frame are lines a reader can act on, not log lines.
   weekly digest…", "↻ Backtesting 2026-11-03 10:00 → 11:00…", with a
   percentage in place of the ellipsis while every firing is judged again).
   It was a full-width blue box on every page, with a fragment in it ("the
-  weekly digest"). On a narrow screen it stays, on its own line under the
-  header.
+  weekly digest"). On a narrow screen there is no top bar beside the
+  breadcrumb, so the same line is drawn with the notices, under the header
+  (it is in the page twice, as the sidebar is, and one is shown); a phone's
+  first screen allows for what comes before the title (`fold-390`).
 - **An error** is a notice, `.notice.status-bad`, that says first what it
   means for the reader ("Lapilli hit a problem in incidents: what these
   pages show may be out of date until it is put right."), with a link to

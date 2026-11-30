@@ -76,6 +76,10 @@ func TestFrameDoing(t *testing.T) {
 	if strings.Contains(body, `status notice status-info`) {
 		t.Error("what is being done is still a notice")
 	}
+	// A narrow screen draws it with the notices, which is shown there alone.
+	if !strings.Contains(body, `<section class="statuses" aria-label="Status">`) || !strings.Contains(body, `<p class="doing status-info doing-narrow">`) {
+		t.Error("the line of what is being done isn't also among the notices, for a narrow screen")
+	}
 }
 
 // TestFrameError: an error leads with what it means for the reader, and its

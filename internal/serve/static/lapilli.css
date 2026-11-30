@@ -193,14 +193,25 @@ nav.crumbs [aria-current] { color: var(--ink); }
 .top-right { position: relative; display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; justify-content: flex-end; margin-left: auto; min-width: 0; max-width: 100%; }
 .doing.status-info { margin: 0; color: var(--dim); font-size: .9rem; }
 .doing .sign { color: var(--s); }
+/* On a narrow screen there is no top bar to the right of the breadcrumb:
+   the line is drawn with the notices, which is where a phone's first screen
+   already allows for what the page has to say first. Elsewhere it is in the
+   top bar. */
+.statuses .doing-narrow { display: none; margin: 0 0 .5rem; }
+@media (min-width: 960px) {
+  .statuses:not(:has(> :not(.doing-narrow))) { display: none; }
+}
 .bar { margin: 0 0 1.4rem; }
 @media (max-width: 959.98px) {
-  .top { gap: .4rem 1rem; margin-bottom: .6rem; }
+  .top { gap: .4rem 1rem; margin-bottom: .3rem; }
   .top-right { width: 100%; justify-content: space-between; }
+  .top-right:not(:has(form.find.here)) { display: none; }
   /* The search is the header's link, but on the search page, where its form
      is the page's own; who is signed in is in the menu. */
   .top-right > form.find:not(.here), .acct, .read-only { display: none; }
-  .top:not(:has(.crumbs.deep, form.find.here, .doing)) { display: none; }
+  .top:not(:has(.crumbs.deep, form.find.here)) { display: none; }
+  .top-right .doing { display: none; }
+  .statuses .doing-narrow { display: block; }
   .bar { margin-bottom: .9rem; }
   form.find.here { width: 100%; }
   form.find.here label { flex: 1 1 12rem; }
@@ -269,7 +280,7 @@ input:disabled, select:disabled, textarea:disabled { cursor: not-allowed; color:
 .empty-first { background: var(--accent-soft); }
 .empty-title { font-weight: 600; margin: 0 0 .3rem; }
 .empty p:last-child { margin-bottom: 0; }
-.statuses { margin: 0 0 1rem; }
+.statuses { padding: 0 0 1rem; }
 main { max-width: 1132px; margin: 0 auto; padding: 1.8rem 16px 2rem; }
 footer { max-width: 1132px; margin: 0 auto; padding: 1rem 16px 2rem; font-size: .9rem; color: var(--dim); border-top: 1px solid var(--line); }
 a { color: var(--accent); text-underline-offset: 3px; text-decoration-color: var(--line-ui); }
