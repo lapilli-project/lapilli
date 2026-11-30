@@ -557,3 +557,22 @@ func TestOnCopy(t *testing.T) {
 		t.Errorf("told of a copy of an up-to-date ledger: %v", got)
 	}
 }
+
+// The copy just made is never removed, even with a copy of a higher schema
+// beside it (one kept before the ledger was put back at an older one): that
+// one is left too.
+func TestNewCopyStays(t *testing.T) {
+	dir, path := ledgerAt(t)
+	madeCopy(t, dir, "before-schema-036")
+	l, err := Open(context.Background(), path, time.UTC, KeepCopies(1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	l.Close()
+	got := entriesOf(t, dir)
+	for _, n := range []string{"before-schema-035", "before-schema-036"} {
+		if !slices.Contains(got, n) {
+			t.Errorf("%s was removed: %v", n, got)
+		}
+	}
+}

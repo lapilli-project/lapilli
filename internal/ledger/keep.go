@@ -78,7 +78,9 @@ func marker(file string) (string, error) {
 
 // keepCopy copies the ledger, at schema version have and upgraded to
 // version to, into dir/before-schema-NNN/ledger.db, after removing the
-// copies of lower schemas down to keep-1 and then the oldest beyond keep.
+// copies of lower schemas down to keep-1. A copy of a higher schema (one
+// from before a ledger was put back at an older one) is left, and the copy
+// just made is never removed.
 // It runs before the first step of an upgrade, when nothing else writes:
 // VACUUM INTO reads through the connection, so what is only in the
 // write-ahead log is in the copy. The copy is made in a directory of its
@@ -140,7 +142,6 @@ func (l *Ledger) keepCopy(ctx context.Context, dir string, have, to int, cfg *op
 		os.RemoveAll(old)
 	}
 	l.kept = final
-	l.prune(dir, 1<<30, keep)
 	return nil
 }
 
