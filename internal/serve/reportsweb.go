@@ -272,6 +272,10 @@ func (s *Server) reportsPage(r *http.Request) (any, error) {
 	for i := range lines {
 		lines[i].Words = reportWords(lang(r), lines[i].Schedule, lines[i].Span)
 	}
+	// The team picked in the bar: its own reports.
+	if _, team := s.teamFilter(own, r.URL.Query().Get("team")); team != nil {
+		lines = slices.DeleteFunc(lines, func(l reportLine) bool { return l.TeamID != team.ID })
+	}
 	v := reportsView{Lines: lines, Sections: ledger.ReportSections, Default: ledger.DefaultSections, Most: ledger.MaxScheduled}
 	v.Everyone, v.Teams, v.Dests = s.reportPicks(r, own)
 	v.Form = s.reportFormOf(r, own, nil)

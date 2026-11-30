@@ -41,13 +41,14 @@ func shownDur(d time.Duration) string {
 type firingsSaid struct{ Latest, None bool }
 
 // lastFiringDay is the last day with firings in the twelve weeks the pages
-// show, of the rule and only those that caught nothing when asked: one
+// show, of the rule, the team's rules and only those that caught nothing when asked: one
 // firing read, the latest, by the firings' index on their start. The labels
 // picked aren't looked for: that is a scan of a day's firings, which the
 // page does for the day it shows. With none, today.
-func (s *Server) lastFiringDay(r *http.Request, rule string, black bool, response string) (int64, firingsSaid, error) {
+func (s *Server) lastFiringDay(r *http.Request, q ledger.FiringQuery) (int64, firingsSaid, error) {
 	today := s.l.Day(s.now())
-	fs, err := s.l.Firings(r.Context(), ledger.FiringQuery{From: s.shownFrom(), To: s.l.Midnight(today + 1), Rule: rule, Black: black, Response: response, Limit: 1})
+	q.From, q.To, q.Limit = s.shownFrom(), s.l.Midnight(today+1), 1
+	fs, err := s.l.Firings(r.Context(), q)
 	if err != nil || len(fs) == 0 {
 		return today, firingsSaid{None: err == nil}, err
 	}

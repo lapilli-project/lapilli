@@ -38,7 +38,8 @@ func withProposal(t *testing.T, more func(*Config)) (*Server, http.Handler, int6
 // backtest as a table, now beside as proposed.
 func TestProposalPage(t *testing.T) {
 	parallel(t)
-	_, h, id := withProposal(t, nil)
+	// A ledger of twelve weeks, as a backtest over under a week can't tell.
+	_, h, id := withProposal(t, func(c *Config) { c.Backfill = 84 * 24 * time.Hour })
 	path := "/proposals/" + itoa(id)
 	_, body, _ := ui(t, h, http.MethodGet, path, cy, "", nil)
 	for _, want := range []string{
@@ -88,6 +89,8 @@ func TestProposalMissesMore(t *testing.T) {
 	p := state(t, s, id)
 	ev := proposalEvidence(p)
 	ev.Backtest.Lost, ev.Backtest.After.White = []string{"INC-1"}, 0
+	// Over twelve weeks, as a backtest is: one under a week can't tell.
+	ev.Backtest.From = ev.Backtest.To.Add(-84 * 24 * time.Hour)
 	b, _ := json.Marshal(ev)
 	if _, err := s.l.Move(context.Background(), id, []string{ledger.StateProposed}, ledger.StateDropped, bo, ledger.Step{}); err != nil {
 		t.Fatal(err)

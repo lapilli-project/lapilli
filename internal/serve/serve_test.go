@@ -191,6 +191,7 @@ func server(t *testing.T, change func(*Config)) (*Server, string) {
 		t.Fatal(err)
 	}
 	s.now = func() time.Time { return now }
+	s.approveUntold = true
 	t.Cleanup(func() { s.Close() })
 	return s, rules
 }

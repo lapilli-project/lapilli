@@ -219,7 +219,7 @@ func (s *Server) teamDanger(r *http.Request, t teamLine) dangerView {
 // teamFail is the page a team's form comes back as: the list's, asked for
 // the one to change, or the form to add one.
 func (s *Server) teamFail(id int64) formPage {
-	fp := formPage{name: "teams", view: s.teamsPage, path: "/teams", form: "team", anchor: "#add", labels: teamLabels, rules: teamRules}
+	fp := formPage{name: "teams", view: s.teamsPage, path: "/teams", form: "team", anchor: "#add", labels: teamLabels, rules: teamFieldRules}
 	if id != 0 {
 		fp.path, fp.anchor = fmt.Sprintf("/teams?edit=%d", id), "#edit"
 	}
@@ -229,7 +229,7 @@ func (s *Server) teamFail(id int64) formPage {
 var teamLabels = map[string]string{"name": "Name", "rules": "Rules whose names match", "labels": "Or whose labels have", "note": "Note",
 	"work_hours": "Working hours", "sleep_hours": "Hours asleep", "tz": "Time zone", "shifts": "Shifts", "ack": "Confirm"}
 
-var teamRules = []fieldRule{{"a team's name", "name"}, {"there is a team called", "name"}, {"owns rules by a name pattern", "rules"}, {"rule pattern", "rules"},
+var teamFieldRules = []fieldRule{{"a team's name", "name"}, {"there is a team called", "name"}, {"owns rules by a name pattern", "rules"}, {"rule pattern", "rules"},
 	{"labels", "labels"}, {"label", "labels"}, {"time zone", "tz"}, {"working hours", "work_hours"}, {"hours asleep", "sleep_hours"}, {"shifts", "shifts"},
 	{"the ledger keeps", "name"}}
 
@@ -278,6 +278,10 @@ func (s *Server) windowsPage(r *http.Request) (any, error) {
 	o, err := s.owners(r.Context())
 	if err != nil {
 		return nil, err
+	}
+	// The team picked in the bar: its own windows.
+	if _, team := s.teamFilter(o, r.URL.Query().Get("team")); team != nil {
+		ws = slices.DeleteFunc(ws, func(w ledger.Window) bool { return w.TeamID != team.ID })
 	}
 	pick := s.teamPick(r, o)
 	lines := make([]windowLine, len(ws))

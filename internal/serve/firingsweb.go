@@ -219,11 +219,16 @@ func (s *Server) firingsPage(r *http.Request) (any, error) {
 		}
 		a.day = day
 	}
+	// The team picked in the bar: only the firings of the rules it owns.
+	mine, err := s.teamRulesOf(ctx, q)
+	if err != nil {
+		return nil, err
+	}
 	// Without a day, the last day with firings, not an empty today.
 	var said firingsSaid
 	if q.Get("day") == "" {
 		var err error
-		if a.day, said, err = s.lastFiringDay(r, a.rule, a.black, a.response); err != nil {
+		if a.day, said, err = s.lastFiringDay(r, ledger.FiringQuery{Rule: a.rule, Black: a.black, Response: a.response, Rules: mine.rules, OnlyRules: mine.on}); err != nil {
 			return nil, err
 		}
 	}
@@ -260,7 +265,7 @@ func (s *Server) firingsPage(r *http.Request) (any, error) {
 		*d.to = b.url(dl)
 	}
 	from, to := s.l.Midnight(a.day), s.l.Midnight(a.day+1)
-	fq := ledger.FiringQuery{From: from, To: to, Rule: a.rule, Black: a.black, Kind: a.kind, Response: a.response}
+	fq := ledger.FiringQuery{From: from, To: to, Rule: a.rule, Black: a.black, Kind: a.kind, Response: a.response, Rules: mine.rules, OnlyRules: mine.on}
 	// A firing that caught nothing is judged, or only counted, as the
 	// report says it: its week's record or the signals tied to it, by
 	// everyone's incidents; or, one rule's firings come to from its page

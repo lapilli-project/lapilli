@@ -462,15 +462,30 @@ func TestNotificationsShown(t *testing.T) {
 	}
 	s.now = func() time.Time { return now }
 
-	if _, body, _ := get(t, h, "/rules"); !strings.Contains(body, "5 notifications, 1 repeats") {
+	// Kept only from Sunday 15:02: the week's, from Monday, is counted in
+	// full, with no "since" for a record that began before it; the four
+	// weeks' and the twelve's, which it covers under half of, are "–" with
+	// since when (a count of two days beside four weeks' other numbers
+	// would read as the weeks' own).
+	if _, body, _ := get(t, h, "/rules?weeks=1"); !strings.Contains(body, "2 notifications, 1 repeats") || strings.Contains(body, "kept only since") {
+		t.Errorf("rules, a week: %s", body)
+	}
+	if _, body, _ := get(t, h, "/rules"); !strings.Contains(body, "Notifications: – (kept only since 2026-11-01)") || strings.Contains(body, "5 notifications") {
 		t.Errorf("rules: %s", body)
 	}
-	_, body, _ := get(t, h, "/rules/Errors?tab=firings")
-	if !strings.Contains(body, "<dt>Notifications sent</dt><dd>5<small") || !strings.Contains(body, "<dt>Notifications that were repeats</dt><dd>1") ||
-		!strings.Contains(body, "<dt>Notifications while asleep</dt><dd>3</dd>") || !strings.Contains(body, "<dt>Notifications off hours</dt><dd>1</dd>") ||
-		!strings.Contains(body, "<dt>Notifications for firings that caught nothing</dt><dd>3</dd>") || !strings.Contains(body, "<dt>Notifications for no firing Lapilli has</dt><dd>0</dd>") ||
-		!strings.Contains(body, "By receiver: oncall 5.") || !strings.Contains(body, "counted from 2026-11-01") {
+	// The notifications are kept from 2026-11-01, after the twelve weeks
+	// began: the week they cover is counted.
+	_, body, _ := get(t, h, "/rules/Errors?tab=firings&weeks=1")
+	if !strings.Contains(body, "<dt>Notifications sent</dt><dd>2<small") || !strings.Contains(body, "<dt>Notifications that were repeats</dt><dd>1") ||
+		!strings.Contains(body, "<dt>Notifications while asleep</dt><dd>1</dd>") || !strings.Contains(body, "<dt>Notifications off hours</dt><dd>0</dd>") ||
+		!strings.Contains(body, "<dt>Notifications for firings that caught nothing</dt><dd>0</dd>") || !strings.Contains(body, "<dt>Notifications for no firing Lapilli has</dt><dd>0</dd>") ||
+		!strings.Contains(body, "By receiver: oncall 2.") || !strings.Contains(body, "counted from 2026-11-01") {
 		t.Errorf("rule: %s", body)
+	}
+	_, body, _ = get(t, h, "/rules/Errors?tab=firings")
+	if !strings.Contains(body, "Notifications are kept only since 2026-11-01, under half of the weeks shown: no count of them is shown.") ||
+		!strings.Contains(body, "kept only since 2026-11-01") || strings.Contains(body, "notifications were sent for it") {
+		t.Errorf("rule, twelve weeks: %s", body)
 	}
 	// Of Sunday's firings for search, those at 15:02, 22:02 and 23:02 were
 	// paged; the others since 15:02 paged no one; those before weren't
@@ -496,8 +511,7 @@ func TestNotificationsShown(t *testing.T) {
 	// The rules that week, which the tile leads to, say the same: not "for
 	// nothing".
 	_, body, _ = get(t, h, "/rules?week=2026-10-26")
-	if !strings.Contains(body, "2 notifications while people slept, with no incident written down to judge their firings by") ||
-		strings.Contains(body, "notifications for nothing, while people slept") {
+	if !strings.Contains(body, "Notifications: – (kept only since 2026-11-01)") || strings.Contains(body, "notifications for nothing, while people slept") {
 		t.Errorf("the rules that week: %s", body)
 	}
 	// A report's woken section and its notifications line, over a span of

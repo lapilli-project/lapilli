@@ -222,6 +222,15 @@ nav.crumbs [aria-current] { color: var(--ink); }
   main:has(form.find.here) > .statuses { order: -4; }
   main:has(form.find.here) > h1 { order: -3; }
   main:has(form.find.here) > .top { order: -2; }
+  /* The search page's bar (trust): the team picked and the search share a
+     row, as the title stays within the first 160 CSS px of a phone. */
+  .bar:has(form.find.here) .ctx { flex: 0 1 auto; }
+  .bar:has(form.find.here) .bar-right { flex: 1 1 11rem; width: auto; }
+  .bar:has(form.find.here) form.find.here { flex-wrap: nowrap; }
+  .bar:has(form.find.here) form.find.here label { flex: 1 1 0; min-width: 0; }
+  /* A deep page's breadcrumb, a bar and the title: the title stays within
+     the first 160 CSS px too, as the activity log's does. */
+  nav.crumbs.deep + .bar { margin-bottom: .55rem; }
   /* The team's key and the period's label are read out, not shown: the
      picker and the links say what they are by their own words. */
   .bar-k, details.picker .bar-k { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
@@ -242,6 +251,9 @@ details.picker > ul { position: absolute; z-index: 20; top: calc(100% + .3rem); 
 /* The period as a picker is for a phone, where the bar has a team too; the
    segmented links are what every wider screen shows. */
 details.picker.period { display: none; }
+/* The bar's team, on a page that shows every team's together (trust): text,
+   not a picker, so that it isn't read as a choice that does nothing. */
+.bar .ctx > .fixed { display: inline-flex; align-items: center; gap: .45rem; min-height: var(--control-h); min-width: 0; color: var(--dim); overflow-wrap: anywhere; }
 details.picker.end { position: static; }
 details.picker.end > ul { left: auto; right: 0; min-width: 0; }
 details.picker li.role { padding: .35rem .7rem; color: var(--dim); }
@@ -1093,6 +1105,7 @@ details.howto p { margin: .3rem 0 0; max-width: 46rem; }
   ul.seg a { padding: 0 .5rem; font-size: .95rem; }
   /* The team's name is cut, not wrapped, to leave the period beside it. */
   .bar .ctx > details.picker { flex: 1 1 0; min-width: 4rem; }
+  .bar .ctx > .fixed { flex: 1 1 0; min-width: 0; }
   .bar .ctx > details.picker > summary { display: flex; }
   .bar .ctx > details.picker .picked { min-width: 0; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .bar .ctx > ul.seg { flex: none; }
