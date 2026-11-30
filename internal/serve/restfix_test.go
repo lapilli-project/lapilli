@@ -60,19 +60,24 @@ func TestOnlyTheTabsTryRuns(t *testing.T) {
 	parallel(t)
 	s := criteriaServer(t, true, nil)
 	h := s.Handler()
+	// What a settings' try shows, and, where the ledger isn't shared (a
+	// shared one counts tries in the ledger), the tries counted.
+	tried := func(body string) bool { return strings.Contains(body, `id="tried-h"`) }
+	counted := func() int { return len(s.settingsTries.at) }
 	code, body := askAs(t, h, http.MethodGet, "/settings?impact-try=1&impact=impact+%3E+1&impact-for=5m&try=1", nil, "ana@example.com", "same-origin")
 	if code != 200 || !strings.Contains(body, "windows found") {
 		t.Fatalf("the criteria try: %d", code)
 	}
-	if n := len(s.settingsTries.at); n != 0 {
-		t.Errorf("the settings' try ran beside it: %d", n)
+	if tried(body) || (!s.l.Shared() && counted() != 0) {
+		t.Errorf("the settings' try ran beside it: %d", counted())
 	}
 	// Alone, on its own tab, it does.
-	if code, _ := askAs(t, h, http.MethodGet, "/settings?tab=matching&try=1", nil, "ana@example.com", "same-origin"); code != 200 {
+	code, body = askAs(t, h, http.MethodGet, "/settings?tab=matching&try=1", nil, "ana@example.com", "same-origin")
+	if code != 200 {
 		t.Fatalf("the settings' try: %d", code)
 	}
-	if n := len(s.settingsTries.at); n != 1 {
-		t.Errorf("the settings' try on its tab: %d", n)
+	if !tried(body) || (!s.l.Shared() && counted() != 1) {
+		t.Errorf("the settings' try on its tab: %d", counted())
 	}
 
 	d := dependsServer(t, DependsConfig{})
