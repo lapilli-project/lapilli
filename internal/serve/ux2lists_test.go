@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -254,8 +255,9 @@ func TestForIsTheKeyword(t *testing.T) {
 	}
 }
 
-// TestManageHasSources: the Administration page has a card for Sources, in
-// the sidebar's order, between Settings and Run history.
+// TestManageHasSources: the Administration summary has a card for each of the
+// sidebar's Administration items but itself, in the sidebar's order, Data
+// sources among them.
 func TestManageHasSources(t *testing.T) {
 	parallel(t)
 	s := pagesServer(t)
@@ -263,19 +265,22 @@ func TestManageHasSources(t *testing.T) {
 	if code != http.StatusOK {
 		t.Fatalf("/manage: %d", code)
 	}
-	var hrefs []string
+	var hrefs, side []string
 	for _, m := range regexp.MustCompile(`<li class="card">\s*<h2><a href="([^"]+)">`).FindAllStringSubmatch(body, -1) {
 		hrefs = append(hrefs, m[1])
 	}
-	at := func(h string) int {
-		for i, x := range hrefs {
-			if strings.HasPrefix(x, h) {
-				return i
+	for _, g := range navLayout {
+		if g.name != "Administration" {
+			continue
+		}
+		for _, it := range g.items {
+			if it.page != "manage" {
+				side = append(side, it.href)
 			}
 		}
-		return -1
 	}
-	if at("/sources") < 0 || at("/sources") != at("/settings")+1 || at("/runs") != at("/sources")+1 {
-		t.Errorf("the cards are %v: Sources isn't between Settings and Run history", hrefs)
+	// pagesServer's reader is an admin: Roles is there.
+	if !slices.Equal(hrefs, side) {
+		t.Errorf("the cards are %v, the sidebar's Administration items %v", hrefs, side)
 	}
 }

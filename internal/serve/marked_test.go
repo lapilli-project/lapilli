@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -205,9 +206,8 @@ func TestMarkedPages(t *testing.T) {
 	if !strings.Contains(body, `<span class="quiet"><bdi>payments</bdi></span>`) {
 		t.Error("/marked: a team's name not in <bdi>")
 	}
-	nav := body[strings.Index(body, `href="/incidents"`):]
-	if i, j := strings.Index(nav, `href="/marked"`), strings.Index(nav, `href="/firings"`); i < 0 || j < 0 || i > j {
-		t.Error("Marked windows isn't under Monitoring, after Incidents")
+	if !regexp.MustCompile(`href="/windows">Quiet windows</a></li>\s*<li><a href="/marked"`).MatchString(body) {
+		t.Error("Marked windows isn't under Improve, after Quiet windows")
 	}
 	for _, p := range []string{"/marked/1", "/marked/2", "/marked/3", "/marked?team=payments", "/firings?day=2026-11-02&kind=sale"} {
 		if code, body, _ := get(t, h, p); code != 200 {
