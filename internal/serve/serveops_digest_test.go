@@ -312,7 +312,7 @@ func TestDigestFirstSet(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := w.s.Handler()
-	if _, page, _ := get(t, h, "/reports"); !strings.Contains(page, "/reports?edit=digest") {
+	if _, page, _ := get(t, h, "/reports"); !strings.Contains(page, "/reports/digest?edit=1#edit") {
 		t.Errorf("the Reports page doesn't offer to set the digest:\n%s", page)
 	}
 	w.round(t, tuesday)

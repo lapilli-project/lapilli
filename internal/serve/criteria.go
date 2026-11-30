@@ -372,8 +372,10 @@ func CheckImpact(expr string) error { return checkImpact(expr) }
 type criteriaView struct {
 	Settings  []settingView `json:"settings"`
 	Expr, For string        `json:"-"`
-	NoHistory bool          `json:"no_history,omitempty"`
-	Since     time.Time     `json:"kept_since,omitzero"`
+	// Back is what the form to save it came back with.
+	Back      formBack  `json:"-"`
+	NoHistory bool      `json:"no_history,omitempty"`
+	Since     time.Time `json:"kept_since,omitzero"`
 	// Floor is from when the runs read another criterion than the one the
 	// record is kept by, which keeps no record until the one in effect is
 	// read again (ledger.ImpactKept.Floor).
@@ -650,14 +652,15 @@ func (s *Server) postImpact(w http.ResponseWriter, r *http.Request) {
 		s.oops(w, r, err)
 		return
 	}
+	fp := s.settingsFail("impact", "#incident-criteria")
 	ctx := r.Context()
 	set, err := s.l.Settings(ctx)
 	if err != nil {
-		s.oops(w, r, err)
+		s.formFail(w, r, fp, fieldErr{Err: err})
 		return
 	}
 	if s.signalsIn(set).named() {
-		s.oops(w, r, errBesideNamed)
+		s.formFail(w, r, fp, fieldErr{Err: errBesideNamed})
 		return
 	}
 	values := map[string]string{}
@@ -672,7 +675,7 @@ func (s *Server) postImpact(w http.ResponseWriter, r *http.Request) {
 		}
 	default:
 		if s.h == nil {
-			s.oops(w, r, errNoHistory)
+			s.formFail(w, r, fp, fieldErr{Err: errNoHistory})
 			return
 		}
 		// The form posts the expression back whatever was changed: the
@@ -682,7 +685,7 @@ func (s *Server) postImpact(w http.ResponseWriter, r *http.Request) {
 		values["impact"] = ""
 		if expr != impactText(s.cfg.Impact) {
 			if err := checkImpact(expr); err != nil {
-				s.oops(w, r, err)
+				s.formFail(w, r, fp, fieldErr{"impact", err})
 				return
 			}
 			values["impact"] = expr
@@ -697,7 +700,7 @@ func (s *Server) postImpact(w http.ResponseWriter, r *http.Request) {
 	default:
 		d, err := s.checkImpactFor(forText)
 		if err != nil {
-			s.oops(w, r, err)
+			s.formFail(w, r, fp, fieldErr{"impact-for", err})
 			return
 		}
 		values["impact-for"] = verdict.Duration(d)
@@ -722,18 +725,18 @@ func (s *Server) postImpact(w http.ResponseWriter, r *http.Request) {
 		// counted among the saver's reads, whether a try read it lately or
 		// not, so that saving back and forth reads no more than trying.
 		if !s.takeTry(ctx, s.user(r)) {
-			s.oops(w, r, errImpactTries)
+			s.formFail(w, r, fp, fieldErr{Err: errImpactTries})
 			return
 		}
 		if !s.tried.recent(next.key(), time.Now()) {
 			if err := s.readToSave(ctx, s.user(r), next); err != nil {
-				s.oops(w, r, err)
+				s.formFail(w, r, fp, fieldErr{Err: err})
 				return
 			}
 		}
 	}
 	if err := s.l.SetSettings(ctx, values, s.user(r)); err != nil {
-		s.oops(w, r, err)
+		s.formFail(w, r, fp, fieldErr{Err: err})
 		return
 	}
 	if next.key() != before.key() {
@@ -741,7 +744,7 @@ func (s *Server) postImpact(w http.ResponseWriter, r *http.Request) {
 		// or wherever it runs.
 		s.poke()
 	}
-	back(w, r, "/settings#incident-criteria")
+	s.wrote(w, r, "/settings#incident-criteria", "settings", 0)
 }
 
 // readToSave reads a criterion about to be saved over the span a try

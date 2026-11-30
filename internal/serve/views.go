@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -2649,6 +2650,8 @@ type settingView struct {
 
 type settingsView struct {
 	Settings []settingView
+	// Back is what the form of the settings came back with.
+	Back formBack `json:"-"`
 	// LinkedOnly is --linked-only as in effect: the flag's, until an admin
 	// changes it on the Settings page or through POST /settings
 	// (docs/design/links.md).
@@ -2752,6 +2755,13 @@ func (s *Server) settingsPage(r *http.Request) (any, error) {
 		return nil, err
 	}
 	v.Config = s.configFor(r)
+	v.Back = s.backFor(r, "settings")
+	if v.Criteria != nil {
+		v.Criteria.Back = s.backFor(r, "impact")
+		if v.Criteria.Depends != nil {
+			v.Criteria.Depends.Back = s.backFor(r, "depends")
+		}
+	}
 	if err := s.boundsShown(r.Context(), &v); err != nil {
 		return nil, err
 	}
@@ -3176,20 +3186,33 @@ var funcs = template.FuncMap{
 		return strings.Join(out, ", ")
 	},
 	// windowForm is how a window repeats, for its form.
-	"windowForm": func(every, on string) struct{ Every, On string } { return struct{ Every, On string }{every, on} },
+	"windowForm": func(back formBack, every, on string) struct {
+		Back      formBack
+		Every, On string
+	} {
+		return struct {
+			Back      formBack
+			Every, On string
+		}{back, every, on}
+	},
 	"everyText": func(every string) string {
 		return map[string]string{"day": "every day", "week": "every week", "month": "every month", "cron": "by a cron expression"}[every]
 	},
 	"list": func(xs ...string) []string { return xs },
 	// pickOf is the teams a form offers, and the one picked.
-	"pickOf": func(p teamPick, team int64) struct {
+	"pickOf": func(p teamPick, team int64, back formBack) struct {
 		Pick teamPick
 		Team int64
+		Back formBack
 	} {
+		if back.On {
+			team, _ = strconv.ParseInt(back.Vals.Get("team"), 10, 64)
+		}
 		return struct {
 			Pick teamPick
 			Team int64
-		}{p, team}
+			Back formBack
+		}{p, team, back}
 	},
 	// windowTeam is a window's team, as the windows show it.
 	"windowTeam": func(team int64, names map[int64]string) struct {

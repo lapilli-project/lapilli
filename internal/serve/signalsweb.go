@@ -669,6 +669,7 @@ func (s *Server) postSignal(w http.ResponseWriter, r *http.Request) {
 		s.oops(w, r, err)
 		return
 	}
+	fp := s.settingsFail("signal", "#incident-criteria")
 	action := "save"
 	switch {
 	case r.PostFormValue("remove") != "":
@@ -679,7 +680,7 @@ func (s *Server) postSignal(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	set, err := s.l.Settings(ctx)
 	if err != nil {
-		s.oops(w, r, err)
+		s.formFail(w, r, fp, fieldErr{Err: err})
 		return
 	}
 	who := s.user(r)
@@ -700,7 +701,7 @@ func (s *Server) postSignal(w http.ResponseWriter, r *http.Request) {
 		_, err = s.l.ChangeSignals(ctx, p.Change, s.signalsFrom, who)
 	}
 	if err != nil {
-		s.oops(w, r, err)
+		s.formFail(w, r, fp, fieldErr{Err: err})
 		return
 	}
 	if c := p.Change; c.Rename && c.From != "" && c.To != "" {
@@ -709,7 +710,7 @@ func (s *Server) postSignal(w http.ResponseWriter, r *http.Request) {
 	// Read again, and judged again, by the replica that leads: here, or
 	// wherever it runs.
 	s.poke()
-	back(w, r, "/settings#"+p.Anchor)
+	s.wrote(w, r, "/settings#"+p.Anchor, "settings", 0)
 }
 
 // readPlanned reads each signal a change gives a new criterion over the
@@ -739,10 +740,11 @@ func (s *Server) postEntries(w http.ResponseWriter, r *http.Request) {
 		s.oops(w, r, err)
 		return
 	}
+	fp := s.settingsFail("signal", "#incident-criteria")
 	ctx := r.Context()
 	set, err := s.l.Settings(ctx)
 	if err != nil {
-		s.oops(w, r, err)
+		s.formFail(w, r, fp, fieldErr{Err: err})
 		return
 	}
 	who := s.user(r)
@@ -758,11 +760,11 @@ func (s *Server) postEntries(w http.ResponseWriter, r *http.Request) {
 		_, err = s.l.ChangeSignals(ctx, p.Change, s.signalsFrom, who)
 	}
 	if err != nil {
-		s.oops(w, r, err)
+		s.formFail(w, r, fp, fieldErr{Err: err})
 		return
 	}
 	s.poke()
-	back(w, r, "/settings#"+p.Anchor)
+	s.wrote(w, r, "/settings#"+p.Anchor, "settings", 0)
 }
 
 // postSignalAgain reads one named signal again over the last four weeks,
@@ -785,7 +787,7 @@ func (s *Server) postSignalAgain(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.poke()
-	back(w, r, "/settings#signal-"+name)
+	s.wrote(w, r, "/settings#signal-"+name, "settings", 0)
 }
 
 // errAgainMoved is a read again the runs went past while it was read.

@@ -115,6 +115,10 @@ type proposalLine struct {
 	Outlasts *verdict.Outlast
 	NoRecord bool
 	read     bool
+	// Was is a for's old value, as the rule in effect has it, when it is
+	// the rule it was proposed against.
+	Was      time.Duration
+	WasKnown bool
 	// AddHeld is, of a rule added waiting for approval, why it isn't
 	// approved as its evidence says now (addHeldWhy): an expectation it
 	// breaks, a backtest that didn't replay it; "" when it may be.
@@ -213,6 +217,9 @@ func (s *Server) linesOf(ctx context.Context, ps []ledger.Proposal) ([]proposalL
 				now = e.says
 			}
 			l.Stale = now[p.Rule] != p.BeforeHash
+		}
+		if x, ok := e.byHash[p.BeforeHash]; ok && p.Kind == ledger.KindFor && p.BeforeHash != "" {
+			l.Was, l.WasKnown = x.For, true
 		}
 		out = append(out, l)
 	}
@@ -488,6 +495,10 @@ type proposalView struct {
 	Bearer                       bool
 	Closing, Unwritten, TwoAlike bool
 	Approve, Undo                string
+	// Danger is where it is dropped, or closed, which asks why; Comments,
+	// what was said of it.
+	Danger   dangerView
+	Comments commentsView
 	// Why the reader can't approve it, when they are an approver; Next
 	// which approval theirs would be.
 	Own, Done bool
@@ -586,6 +597,10 @@ func (s *Server) proposalPage(r *http.Request) (any, error) {
 	v.Closing = v.CanDrop && slices.Contains(closing, p.State)
 	v.Unwritten = v.Closing && p.State == ledger.StateApplying
 	v.TwoAlike = v.Unwritten && p.Path == ledger.PathAlarm && strings.HasPrefix(p.Reason, twoAlikeNote)
+	v.Danger = s.dropDanger(r, v)
+	if v.Comments, err = s.commentsView(r, "proposal", fmt.Sprint(p.ID)); err != nil {
+		return nil, err
+	}
 	v.CanAgain = v.StaleWhy != nil && (s.role(r) >= editor || s.teamEditsProposal(r, p))
 	v.Body = s.prBody(v.proposalLine)
 	if p.TaskID != 0 {
@@ -602,7 +617,7 @@ func (s *Server) proposalPage(r *http.Request) (any, error) {
 	}
 	v.Head = headOf(p, v.Evidence, was, known)
 	o := diffOptsOf(r.URL.Query())
-	ds, whole := lineDiff(textLines(p.Before), textLines(p.After))
+	ds, whole := lineDiff(shownLines(p.Before), shownLines(p.After))
 	v.Diff = diffShown{D: shapeDiff(ds, whole, o), Old: "Now", New: "As proposed"}
 	if p.Kind == ledger.KindUndo {
 		v.Diff.Old, v.Diff.New = "As the change left it", "As it was before"
@@ -658,6 +673,17 @@ func (l proposalLine) ByLapilli() bool { return l.MadeBy == ledger.Proposer }
 // page: applied, by a path Lapilli carries out, and not an undo itself.
 func undoable(p ledger.Proposal) bool {
 	return p.State == ledger.StateApplied && p.Kind != ledger.KindUndo && p.Path != ledger.PathNone
+}
+
+// shownLines are a rule's text, as a proposal shows it, in lines: a first
+// line that names the rule and its group, which never has the group's
+// parentheses empty, as one kept before a rule with no group said it.
+func shownLines(text string) []string {
+	ls := textLines(text)
+	if len(ls) > 0 {
+		ls[0] = strings.TrimSuffix(ls[0], " ()")
+	}
+	return ls
 }
 
 // textLines are a text's lines, a last empty one left out: none for none.
@@ -1079,10 +1105,31 @@ func (s *Server) postDrop(w http.ResponseWriter, r *http.Request) {
 		s.oops(w, r, err)
 		return
 	}
+	// Dropping, like closing, asks first and asks why: the proposal's page
+	// comes back with what was typed.
+	fp := formPage{name: "proposal", view: s.proposalPage, path: fmt.Sprintf("/proposals/%d", id), pathID: fmt.Sprint(id), form: "delete", anchor: "#danger",
+		labels: map[string]string{"reason": "Why", "ack": "Confirm", "settled": "Confirm", "unwritten": "Confirm"}}
+	why := strings.TrimSpace(strings.Map(func(c rune) rune {
+		if unicode.IsControl(c) || unicode.Is(unicode.Cf, c) {
+			return ' '
+		}
+		return c
+	}, r.PostFormValue("reason")))
 	if !slices.Contains(closing, p.State) {
 		// Moved past Lapilli's hands meanwhile, it is closed only with a reason.
+		var errs []fieldErr
+		if !acked(r) {
+			errs = append(errs, errNotAcked)
+		}
+		if why == "" || utf8.RuneCountInString(why) > 400 {
+			errs = append(errs, fieldBad("reason", "say why it is dropped, in 400 characters at most"))
+		}
+		if len(errs) > 0 {
+			s.formFail(w, r, fp, errs...)
+			return
+		}
 		open := slices.DeleteFunc(slices.Clone(from), func(st string) bool { return slices.Contains(closing, st) })
-		if _, err := s.l.Move(ctx, id, open, ledger.StateDropped, s.user(r), ledger.Step{}); err != nil {
+		if _, err := s.l.Move(ctx, id, open, ledger.StateDropped, s.user(r), ledger.Step{Reason: "dropped: " + why}); err != nil {
 			s.oops(w, r, err)
 			return
 		}
@@ -1093,14 +1140,15 @@ func (s *Server) postDrop(w http.ResponseWriter, r *http.Request) {
 		s.oops(w, r, s.forbidden(admin))
 		return
 	}
-	why := strings.TrimSpace(strings.Map(func(c rune) rune {
-		if unicode.IsControl(c) || unicode.Is(unicode.Cf, c) {
-			return ' '
-		}
-		return c
-	}, r.PostFormValue("reason")))
+	var errs []fieldErr
+	if !acked(r) {
+		errs = append(errs, errNotAcked)
+	}
 	if why == "" || utf8.RuneCountInString(why) > 400 {
-		s.oops(w, r, bad("say why it is closed, in 400 characters at most"))
+		errs = append(errs, fieldBad("reason", "say why it is closed, in 400 characters at most"))
+	}
+	if len(errs) > 0 {
+		s.formFail(w, r, fp, errs...)
 		return
 	}
 	step := ledger.Step{Reason: "closed by an admin: " + why}
@@ -1123,7 +1171,7 @@ func (s *Server) postDrop(w http.ResponseWriter, r *http.Request) {
 			// It reached the cloud, twice alike: what a person did there
 			// settles it, not that it didn't reach it.
 			if r.PostFormValue("settled") != "1" {
-				s.oops(w, r, bad("two policies alike are in the project, and which is Lapilli's isn't known: close it only once you settled them in the console, and say so"))
+				s.formFail(w, r, fp, fieldBad("settled", "two policies alike are in the project, and which is Lapilli's isn't known: close it only once you settled them in the console, and say so"))
 				return
 			}
 			step.Reason = "closed by an admin, who settled in the console the two policies alike a lost answer left: " + why
@@ -1137,11 +1185,11 @@ func (s *Server) postDrop(w http.ResponseWriter, r *http.Request) {
 		if r.PostFormValue("unwritten") != "1" {
 			switch p.Path {
 			case ledger.PathRuler, ledger.PathLoki:
-				s.oops(w, r, bad("the ruler can't be read back, so whether the change was written isn't known: close it only if you know it didn't reach the ruler, and say so"))
+				s.formFail(w, r, fp, fieldBad("unwritten", "the ruler can't be read back, so whether the change was written isn't known: close it only if you know it didn't reach the ruler, and say so"))
 			case ledger.PathAlarm:
-				s.oops(w, r, bad("the cloud can't be read back, so whether the change was written isn't known: close it only if you know it didn't reach the cloud, and say so"))
+				s.formFail(w, r, fp, fieldBad("unwritten", "the cloud can't be read back, so whether the change was written isn't known: close it only if you know it didn't reach the cloud, and say so"))
 			default:
-				s.oops(w, r, bad("Grafana can't be read back, so whether the change was written isn't known: close it only if you know it didn't reach Grafana, and say so"))
+				s.formFail(w, r, fp, fieldBad("unwritten", "Grafana can't be read back, so whether the change was written isn't known: close it only if you know it didn't reach Grafana, and say so"))
 			}
 			return
 		}
@@ -1643,4 +1691,30 @@ func (s *Server) proposedRules(ctx context.Context) (map[string]bool, error) {
 		out[p.Rule] = true
 	}
 	return out, nil
+}
+
+// dropDanger is where a proposal is dropped, or, past Lapilli's hands,
+// closed: both ask why, and a box ticked.
+func (s *Server) dropDanger(r *http.Request, v proposalView) dangerView {
+	lg := lang(r)
+	d := dangerView{Title: "Drop this proposal", Action: fmt.Sprintf("/proposals/%d/drop", v.ID), Button: "Drop it", Reason: true, ReasonMax: 400,
+		Ack: "I know it can't be undone", Back: s.backFor(r, "delete"),
+		Facts: []string{tr(lg, "Nothing is applied. The proposal, its backtest and its history stay, and the rule can be proposed again.")}}
+	if !v.Closing {
+		return d
+	}
+	d.Title, d.Button = "Close this proposal", "Close it"
+	switch {
+	case v.TwoAlike:
+		d.Hint, d.BoxName, d.BoxLabel = "It was made again, twice alike after the cloud's answer was lost: it is read back once more first, and closed, failed, only if two are still there.", "settled", "I settled the two policies alike in the console"
+	case v.Unwritten && (v.Path == "ruler" || v.Path == "loki"):
+		d.Hint, d.BoxName, d.BoxLabel = "It was sent to the ruler and can't be read back yet: it is read back once more first, and closed, failed, only if it still can't be.", "unwritten", "I know the change didn't reach the ruler"
+	case v.Unwritten && v.Path == "alarm":
+		d.Hint, d.BoxName, d.BoxLabel = "It was sent to the cloud and can't be read back yet: it is read back once more first, and closed, failed, only if it still can't be.", "unwritten", "I know the change didn't reach the cloud"
+	case v.Unwritten:
+		d.Hint, d.BoxName, d.BoxLabel = "It was sent to Grafana and can't be read back yet: it is read back once more first, and closed, failed, only if it still can't be.", "unwritten", "I know the change didn't reach Grafana"
+	default:
+		d.Hint = "Lapilli no longer follows its pull request, which is left as it is on the host: close or revert it there."
+	}
+	return d
 }

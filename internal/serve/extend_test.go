@@ -281,7 +281,7 @@ func TestRepeatingWindowForm(t *testing.T) {
 	if !strings.Contains(body, "every day, until 2026-11-30") {
 		t.Errorf("the windows page:\n%s", body)
 	}
-	_, body, _ = get(t, h, "/windows/1")
+	_, body, _ = get(t, h, "/windows/1?edit=1")
 	if !strings.Contains(body, `<option value="day" selected>`) || !strings.Contains(body, `value="2026-11-30"`) {
 		t.Errorf("the window's form keeps how it repeats:\n%s", body)
 	}

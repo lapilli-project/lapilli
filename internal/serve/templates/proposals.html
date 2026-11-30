@@ -8,17 +8,17 @@
 
 {{define "proposalbadge"}}<span class="badge {{.Class}}"><span aria-hidden="true">{{.Sign}}</span> {{t .Word}}</span>{{with .Detail}} <span class="quiet">({{t .}})</span>{{end}}{{end}}
 
-{{define "proposallist"}}{{if .V}}<div class="scroll"><table>
+{{define "proposallist"}}{{if .V}}<div class="scroll"><table class="proposals">
 <thead><tr><th scope="col">#</th><th scope="col">{{t "Rule"}}</th><th scope="col">{{t "Change"}}</th><th scope="col">{{t "Way"}}</th><th scope="col">{{t "State"}}</th><th scope="col">{{t "Made"}}</th></tr></thead>
-<tbody>{{range .V}}<tr><td><a href="{{$.P.Link (printf "/proposals/%d" .ID)}}">#{{.ID}}</a></td><td><a href="{{$.P.Rule .Rule}}"><bdi>{{.Rule}}</bdi></a>{{if .Stale}}<br><span class="status-warn"><span aria-hidden="true">⚠&#xFE0E;</span> {{t "the rule changed since"}}</span>{{end}}</td>
-<td>{{template "proposalkind" .Kind}}{{if .Agent}}<br><span class="status-warn"><span aria-hidden="true">⚙&#xFE0E;</span> {{t "proposed by an agent"}}</span>{{end}}{{if .Outlasts}}<br><span class="status-warn"><span aria-hidden="true">⚠&#xFE0E;</span> {{t "as proposed, one event alone can't fire it"}}</span>{{end}}</td><td>{{template "proposalpath" .Path}}</td>
-<td>{{template "proposalbadge" .Badge}}{{if eq .State "proposed"}} <span class="quiet">{{t "%d of %d approvals" .Have .Need}}</span>{{end}}{{if .StaleWhy}}<br><span class="badge check status-warn"><span aria-hidden="true">⟳</span> {{t "stale: backtest it again"}}</span>{{end}}</td>
-<td class="t">{{at .Loc .Made}}<br><span class="quiet">{{who .MadeBy}}</span></td></tr>{{end}}</tbody>
+<tbody>{{range .V}}<tr><td class="pid"><a href="{{$.P.Link (printf "/proposals/%d" .ID)}}">#{{.ID}}</a></td><td class="prule"><a href="{{$.P.Rule .Rule}}"><bdi>{{.Rule}}</bdi></a>{{if .Stale}}<br><span class="status-warn"><span aria-hidden="true">⚠&#xFE0E;</span> {{t "the rule changed since"}}</span>{{end}}</td>
+<td class="pchange">{{listChange $.P.Lang .}}{{if .Agent}}<br><span class="status-warn"><span aria-hidden="true">⚙&#xFE0E;</span> {{t "proposed by an agent"}}</span>{{end}}{{if .Outlasts}}<br><span class="status-warn"><span aria-hidden="true">⚠&#xFE0E;</span> {{t "as proposed, one event alone can't fire it"}}</span>{{end}}</td><td class="pway">{{template "proposalpath" .Path}}</td>
+<td class="pstate">{{template "proposalbadge" .Badge}}{{if eq .State "proposed"}} <span class="quiet">{{t "%d of %d approvals" .Have .Need}}</span>{{end}}{{if .StaleWhy}}<br><span class="badge check status-warn"><span aria-hidden="true">⟳</span> {{t "stale: backtest it again"}}</span>{{end}}</td>
+<td class="t pmade">{{at .Loc .Made}}<br><span class="quiet">{{who .MadeBy}}</span></td></tr>{{end}}</tbody>
 </table></div>{{else}}<p class="quiet">{{t "None."}}</p>{{end}}{{end}}
 
 {{define "proposals"}}{{$title := t "Proposals"}}{{template "top" (titled . $title)}}{{$loc := .Loc}}{{with .View}}
 <div class="head"><h1>{{$title}}</h1><p class="of">{{if eq .Total 1}}{{t "%d of 1 proposal" .Shown}}{{else}}{{t "%d of %d proposals" .Shown .Total}}{{end}}</p></div>
-<p class="lede">{{t "Changes to the rules Lapilli or a person proposed, each with its backtest. Nothing is changed until a person approves it here: then it is checked again, and opened as a pull request where the rule is kept, or applied through Grafana's, a ruler's or a cloud's API, with what it replaces kept for undo."}}</p>
+<p class="lede">{{t "Check each proposed change to a rule against its backtest, and approve it here: nothing changes until a person does."}}</p>
 {{template "changesoff" .}}
 {{if .On}}<p class="quiet">{{t "%d approvals each; at most %d deletions a day and %d changes an hour." .Need .Limits.Deletions .Limits.Changes}}</p>{{end}}
 {{if .CanAdd}}<p><a href="{{$.Link "/proposals/new"}}">{{t "Propose a new rule"}}</a></p>{{end}}
@@ -57,14 +57,7 @@
 {{if not .Expires.IsZero}}<p class="quiet">{{tbdi "Unless someone approves it first, it closes as expired on %s: --proposals-expire after it began to wait, when it was made or last backtested again." (at $loc .Expires)}}</p>{{end}}
 {{with .Link}}<p><a href="{{.}}" rel="noopener noreferrer">{{t "Pull request"}} <span aria-hidden="true">↗</span></a></p>{{end}}
 {{with .Evidence.Reason}}<details open><summary>{{t "What whoever proposed it said"}}</summary><div class="comment-body">{{.}}</div></details>{{end}}
-<div class="row proposal-actions">{{with .Task}}<a href="{{$.Link (printf "/tasks/%d" .ID)}}">{{t "Task #%d" .ID}}</a>{{else}}{{if not $ro}}<form method="post" action="/proposals/{{$v.ID}}/task"><button class="quiet-button">{{t "Make it a task"}}</button></form>{{else}}{{with $v.TaskOff}}{{template "off" .}}{{end}}{{end}}{{end}}
-{{if .Closing}}<details><summary>{{t "Close it"}}</summary><form method="post" action="/proposals/{{.ID}}/drop" class="grid">
-  <p class="hint">{{if .TwoAlike}}{{t "It was made again, twice alike after the cloud's answer was lost: it is read back once more first, and closed, failed, only if two are still there."}}{{else if and .Unwritten (or (eq .Path "ruler") (eq .Path "loki"))}}{{t "It was sent to the ruler and can't be read back yet: it is read back once more first, and closed, failed, only if it still can't be."}}{{else if and .Unwritten (eq .Path "alarm")}}{{t "It was sent to the cloud and can't be read back yet: it is read back once more first, and closed, failed, only if it still can't be."}}{{else if .Unwritten}}{{t "It was sent to Grafana and can't be read back yet: it is read back once more first, and closed, failed, only if it still can't be."}}{{else}}{{t "Lapilli no longer follows its pull request, which is left as it is on the host: close or revert it there."}}{{end}}</p>
-  <label>{{t "Why"}} <input name="reason" required maxlength="400"></label>
-  {{if .TwoAlike}}<label><input type="checkbox" name="settled" value="1"> {{t "I settled the two policies alike in the console"}}</label>{{else if and .Unwritten (or (eq .Path "ruler") (eq .Path "loki"))}}<label><input type="checkbox" name="unwritten" value="1"> {{t "I know the change didn't reach the ruler"}}</label>{{else if and .Unwritten (eq .Path "alarm")}}<label><input type="checkbox" name="unwritten" value="1"> {{t "I know the change didn't reach the cloud"}}</label>{{else if .Unwritten}}<label><input type="checkbox" name="unwritten" value="1"> {{t "I know the change didn't reach Grafana"}}</label>{{end}}
-  <button class="quiet-button">{{t "Close it"}}</button>
-</form></details>
-{{else if .CanDrop}}<form method="post" action="/proposals/{{.ID}}/drop"><button class="quiet-button">{{t "Drop it"}}</button></form>{{else}}{{with .DropOff}}{{template "off" .}}{{end}}{{end}}</div>
+{{template "formtop" $}}
 
 <section class="card" id="change">
 <h2>{{t "The change"}}</h2>
@@ -112,7 +105,7 @@
 {{if .Unfinished}}<p class="notice status-warn"><span class="sign" aria-hidden="true">⚠&#xFE0E;</span> {{tbdi "The backtest didn't finish within --timeout: its numbers are partial."}}</p>{{end}}{{end}}
 {{if .CanAgain}}<form method="post" action="/proposals/{{.ID}}/backtest" class="grid">
   <p class="quiet">{{t "Backtesting it again replays the change with this lapilli, against the rule in effect, over the twelve weeks to now. The backtest it replaces is kept in its history, and any approval given to that one is taken back."}}</p>
-  <button>{{t "Backtest again"}}</button>
+  <button class="quiet-button">{{t "Backtest again"}}</button>
 </form>{{else}}{{with .AgainOff}}<p>{{template "off" .}}</p>{{end}}{{end}}
 {{with .Evidence.Finding}}<p>{{t "It answers what the content check found:"}} {{t .Key}}{{with .Detail}}: <code>{{.}}</code>{{end}}</p>{{end}}
 {{if eq .Kind "says"}}<p class="quiet">{{t "It changes what the alert says, not when it fires: there is nothing to backtest."}}</p>{{end}}
@@ -139,6 +132,7 @@
   <p><label><input type="checkbox" name="read" value="1" required> {{t .Read}}</label></p>
   <button>{{if eq .Need 2}}{{t "Approve (%d of %d)" .Next .Need}}{{else}}{{t "Approve"}}{{end}}</button>
 </form>{{else}}{{with .ApproveOff}}<p>{{template "off" .}}</p>{{end}}{{end}}
+<div class="row">{{with .Task}}<a href="{{$.Link (printf "/tasks/%d" .ID)}}">{{t "Task #%d" .ID}}</a>{{else}}{{if not $ro}}<form method="post" action="/proposals/{{$v.ID}}/task"><button class="quiet-button">{{t "Make it a task"}}</button></form>{{else}}{{with $v.TaskOff}}{{template "off" .}}{{end}}{{end}}{{end}}</div>
 </section>
 
 <section class="card" id="history">
@@ -164,6 +158,8 @@
 </form>
 {{else}}{{with .UndoOff}}<h3>{{t "Undo it"}}</h3><p>{{template "off" .}}</p>{{end}}{{end}}
 </section>
+{{template "comments" .Comments}}
+{{if .CanDrop}}{{template "danger" .Danger}}{{else}}{{with .DropOff}}<section class="danger-zone" id="danger" aria-labelledby="danger-h"><h2 id="danger-h">{{t "Drop this proposal"}}</h2><p>{{template "off" .}}</p></section>{{end}}{{end}}
 {{end}}{{template "bottom" .}}{{end}}
 
 {{define "ruleproposals"}}{{$ro := .Status.ReadOnly}}{{with .View}}
@@ -207,16 +203,19 @@ reader who may propose nothing is told so, as before, with the link. */}}
 
 {{/* A diff's options, as two pairs of links, each the page with the diff
 shown so (docs/design/ui.md). */}}
-{{define "diffopts"}}<p class="tabs diffopts">{{t "Show the change"}}:{{range index . 0}} <a href="{{.Href}}"{{if .Current}} aria-current="true"{{end}}>{{t .Label}}</a>{{end}} <span aria-hidden="true">·</span>{{range index . 1}} <a href="{{.Href}}"{{if .Current}} aria-current="true"{{end}}>{{t .Label}}</a>{{end}}</p>{{end}}
+{{define "diffopts"}}<div class="diffopts"><span class="bar-k" id="diff-layout">{{t "Show the change"}}</span>
+<ul class="seg" aria-labelledby="diff-layout">{{range index . 0}}<li><a href="{{.Href}}"{{if .Current}} aria-current="true"{{end}}>{{t .Label}}</a></li>{{end}}</ul>
+<span class="bar-k" id="diff-lines">{{t "Lines shown"}}</span>
+<ul class="seg" aria-labelledby="diff-lines">{{range index . 1}}<li><a href="{{.Href}}"{{if .Current}} aria-current="true"{{end}}>{{t .Label}}</a></li>{{end}}</ul></div>{{end}}
 
 {{/* A diff, unified (a line a span, each with its own newline, so that
 copied it is its lines alone), or side by side, in a table headed with
 its sides; a run of lines the same left out is a row saying how many. */}}
 {{define "difflines"}}{{with .D}}{{if .Opts.Split}}<div class="scroll"><table class="diff-split">
 <thead><tr><th scope="col">{{t $.Old}}</th><th scope="col">{{t $.New}}</th></tr></thead>
-<tbody>{{range .Pairs}}{{if .Skip}}<tr><td colspan="2" class="gap"><span aria-hidden="true">⋯</span> {{if eq .Skip 1}}{{t "1 line the same"}}{{else}}{{t "%d lines the same" .Skip}}{{end}}</td></tr>{{else}}<tr><td class="{{.OldClass}}">{{.OldOp}}{{shown .Old}}</td><td class="{{.NewClass}}">{{.NewOp}}{{shown .New}}</td></tr>{{end}}{{end}}</tbody>
+<tbody>{{range .Pairs}}{{if .Skip}}<tr><td colspan="2" class="gap"><span aria-hidden="true">⋯</span> {{if eq .Skip 1}}{{t "1 line the same"}}{{else}}{{t "%d lines the same" .Skip}}{{end}}</td></tr>{{else}}<tr><td class="{{.OldClass}}" data-ln="{{.OldLn}}">{{.OldOp}}{{shown .Old}}</td><td class="{{.NewClass}}" data-ln="{{.NewLn}}">{{.NewOp}}{{shown .New}}</td></tr>{{end}}{{end}}</tbody>
 </table></div>{{else}}<pre class="diff">{{range .Rows}}{{if .Skip}}<span class="gap"><span aria-hidden="true">⋯</span> {{if eq .Skip 1}}{{t "1 line the same"}}{{else}}{{t "%d lines the same" .Skip}}{{end}}</span>
-{{else}}<span class="{{.Class}}">{{.Op}}{{shown .Text}}</span>
+{{else}}<span class="{{.Class}}" data-ln="{{.Ln}}">{{.Op}}{{shown .Text}}</span>
 {{end}}{{end}}</pre>{{end}}{{end}}{{end}}
 
 {{/* An action the reader may not take: the button, disabled, and why,
@@ -236,25 +235,27 @@ effect, its chips under it either way. */}}
 {{define "pickform"}}<form method="get" action="{{.Action}}" class="facets pick" aria-label="{{t "Filters"}}">{{range .Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}
 <div class="pick-sets">{{range .Facets}}{{$f := .}}<fieldset><legend>{{t .Name}}</legend>{{range .Options}}
   <label class="opt{{if not .Count}} zero{{end}}"><input type="checkbox" name="{{$f.Param}}" value="{{.Value}}"{{if .Checked}} checked{{end}}> <span>{{t .Label}}</span> <span class="n">{{.Count}}</span></label>{{end}}</fieldset>{{end}}</div>
-<p class="row"><button>{{t "Apply"}}</button> <a href="{{.Clear}}">{{t "Clear filters"}}</a></p>
+<p class="row"><button class="quiet-button">{{t "Apply"}}</button> <a href="{{.Clear}}">{{t "Clear filters"}}</a></p>
 </form>{{end}}
 {{define "pickchips"}}{{with .Chips}}<ul class="chips" aria-label="{{t "Filters in effect"}}">{{range .}}<li><a class="chip" href="{{.Href}}"><span class="vh">{{t "Remove filter:"}} </span>{{t .Group}}: {{if .Raw}}<bdi>{{shown .Value}}</bdi>{{else}}{{t .Value}}{{end}} <span aria-hidden="true">✕</span></a></li>{{end}}</ul>{{end}}{{end}}
 
 {{define "newrule"}}{{$title := t "A new rule"}}{{template "top" (titled . $title)}}{{with .View}}
 <h1>{{$title}}</h1>
 <p class="lede">{{t "Propose a rule to add, held to what it is to do before anyone approves it: Lapilli writes it where it goes, replays it over the twelve weeks with nothing beside it, and checks each expectation. No one approves it while one is broken; once it is added, what it is held to goes where an accepted draft goes."}}</p>
+{{template "formtop" $}}
 {{template "changesoff" .}}
-{{with .Off}}<p class="notice status-unknown"><span class="sign" aria-hidden="true">?</span> {{t .}}</p>{{else}}
-<form method="post" action="/proposals" class="grid">
+{{with .Off}}<p class="notice status-unknown"><span class="sign" aria-hidden="true">?</span> {{t .}}</p>{{else}}{{$b := .Back}}
+<form method="post" action="/proposals" class="grid" id="new-rule">
+{{template "formerrors" $b}}
 <input type="hidden" name="kind" value="add">
-<label>{{t "Where it goes"}} <select name="place" required>{{range .Places.Offers}}<option value="{{.Key}}">{{template "proposalpath" .Path}}: {{.Name}}</option>{{end}}</select></label>
-<label>{{t "A new group's name, where it goes in a new group"}} <input name="group" maxlength="200" autocomplete="off"></label>
-<label>{{t "A new group's interval, such as 1m: none for the ruler's own"}} <input name="interval" maxlength="16" autocomplete="off"></label>
-{{with .Places.DataSources}}<label>{{t "In Grafana, the data source its query reads"}} <select name="data_source"><option value="">{{t "Its folder's, when its rules read one"}}</option>{{range .}}<option value="{{.}}">{{.}}</option>{{end}}</select></label>{{end}}
-{{with .Places.Tells}}<fieldset><legend>{{t "Whom it tells: only some of those the rules in its place tell"}}</legend>{{range .}}<label><input type="checkbox" name="tells" value="{{.}}"> <code>{{.}}</code></label>{{end}}</fieldset>{{end}}
-<label>{{t "The rule: one Prometheus alerting rule in YAML (alert, expr, for, keep_firing_for, labels, annotations), named apart from every rule"}} <textarea name="rule" rows="10" required spellcheck="false" autocomplete="off"></textarea></label>
-<label>{{t "What it is held to: an expectations file holding it by rule: NAME, one expectation at least (a budget, a catch)"}} <textarea name="expectations" rows="8" required spellcheck="false" autocomplete="off"></textarea></label>
-<label>{{t "Why"}} <textarea name="reason" rows="3" maxlength="2000"></textarea></label>
+<label>{{t "Where it goes"}} <select id="f-place" name="place" required {{$b.Attr "place" false}}>{{range .Places.Offers}}<option value="{{.Key}}"{{if $b.Is "place" .Key ""}} selected{{end}}>{{template "proposalpath" .Path}}: {{.Name}}</option>{{end}}</select></label>{{template "fnote" ($b.Note "place" "")}}
+<label>{{t "A new group's name, where it goes in a new group"}} <input id="f-group" name="group" maxlength="200" autocomplete="off" value="{{$b.Val "group" ""}}" {{$b.Attr "group" false}}></label>{{template "fnote" ($b.Note "group" "")}}
+<label>{{t "A new group's interval, such as 1m: none for the ruler's own"}} <input id="f-interval" name="interval" maxlength="16" autocomplete="off" value="{{$b.Val "interval" ""}}" {{$b.Attr "interval" false}}></label>{{template "fnote" ($b.Note "interval" "")}}
+{{with .Places.DataSources}}<label>{{t "In Grafana, the data source its query reads"}} <select id="f-data_source" name="data_source" {{$b.Attr "data_source" false}}><option value="">{{t "Its folder's, when its rules read one"}}</option>{{range .}}<option value="{{.}}"{{if $b.Is "data_source" . ""}} selected{{end}}>{{.}}</option>{{end}}</select></label>{{template "fnote" ($b.Note "data_source" "")}}{{end}}
+{{with .Places.Tells}}<fieldset id="f-tells"><legend>{{t "Whom it tells: only some of those the rules in its place tell"}}</legend>{{range .}}<label><input type="checkbox" name="tells" value="{{.}}"{{if $b.Checked "tells" . false}} checked{{end}}> <code>{{.}}</code></label>{{end}}</fieldset>{{template "fnote" ($b.Note "tells" "")}}{{end}}
+<label>{{t "The rule: one Prometheus alerting rule in YAML (alert, expr, for, keep_firing_for, labels, annotations), named apart from every rule"}} <textarea id="f-rule" name="rule" rows="10" required spellcheck="false" autocomplete="off" {{$b.Attr "rule" false}}>{{$b.Val "rule" ""}}</textarea></label>{{template "fnote" ($b.Note "rule" "")}}
+<label>{{t "What it is held to: an expectations file holding it by rule: NAME, one expectation at least (a budget, a catch)"}} <textarea id="f-expectations" name="expectations" rows="8" required spellcheck="false" autocomplete="off" {{$b.Attr "expectations" false}}>{{$b.Val "expectations" ""}}</textarea></label>{{template "fnote" ($b.Note "expectations" "")}}
+<label>{{t "Why"}} <textarea id="f-reason" name="reason" rows="3" maxlength="2000" {{$b.Attr "reason" false}}>{{$b.Val "reason" ""}}</textarea></label>{{template "fnote" ($b.Note "reason" "")}}
 <button>{{t "Propose it"}}</button>
 </form>{{end}}
 {{end}}{{template "bottom" .}}{{end}}

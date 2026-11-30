@@ -38,7 +38,9 @@ type dependsView struct {
 	Labels    string
 	Depth     string
 	Direction string
-	On        bool
+	// Back is what the form to save it came back with.
+	Back formBack
+	On   bool
 	// Label is the label of the match in effect whose values are the graph's
 	// services; "" when the graph is on but the match has none of them.
 	Label string
@@ -282,15 +284,16 @@ func (s *Server) postDepends(w http.ResponseWriter, r *http.Request) {
 		s.oops(w, r, err)
 		return
 	}
+	fp := s.settingsFail("depends", "#service-graph")
 	ctx := r.Context()
 	f, err := s.readDependsForm(r.PostFormValue)
 	if err != nil {
-		s.oops(w, r, err)
+		s.formFail(w, r, fp, fieldErr{Err: err})
 		return
 	}
 	set, err := s.l.Settings(ctx)
 	if err != nil {
-		s.oops(w, r, err)
+		s.formFail(w, r, fp, fieldErr{Err: err})
 		return
 	}
 	reset := map[string]bool{}
@@ -299,39 +302,39 @@ func (s *Server) postDepends(w http.ResponseWriter, r *http.Request) {
 	}
 	values := s.dependsSettings(f, reset)
 	if f.expr != "" && f.expr != impactOff && s.h == nil {
-		s.oops(w, r, errNoHistory)
+		s.formFail(w, r, fp, fieldErr{Err: errNoHistory})
 		return
 	}
 	after := withSettings(set, values, s.user(r), s.now())
 	before, next := s.dependsOf(set), s.dependsOf(after)
 	if next.Expr != "" && (next.From == "" || next.To == "") {
-		s.oops(w, r, errDependsNeedsLabels)
+		s.formFail(w, r, fp, fieldErr{"depends-labels", errDependsNeedsLabels})
 		return
 	}
 	if next.on() && next.labelOf(s.matchOf(after)) == "" {
-		s.oops(w, r, errDependsNeedsMatch)
+		s.formFail(w, r, fp, fieldErr{Err: errDependsNeedsMatch})
 		return
 	}
 	if next.on() && next.graphKey() != before.graphKey() {
 		if !s.takeTry(ctx, s.user(r)) {
-			s.oops(w, r, errImpactTries)
+			s.formFail(w, r, fp, fieldErr{Err: errImpactTries})
 			return
 		}
 		if !s.tried.recent("depends "+next.graphKey(), time.Now()) {
 			if err := s.readDependsToSave(ctx, next); err != nil {
-				s.oops(w, r, err)
+				s.formFail(w, r, fp, fieldErr{Err: err})
 				return
 			}
 		}
 	}
 	if err := s.l.SetSettings(ctx, values, s.user(r)); err != nil {
-		s.oops(w, r, err)
+		s.formFail(w, r, fp, fieldErr{Err: err})
 		return
 	}
 	if before.graphKey() != next.graphKey() || before.Depth != next.Depth || before.Direction != next.Direction || before.Match != next.Match {
 		s.poke()
 	}
-	back(w, r, "/settings#service-graph")
+	s.wrote(w, r, "/settings#service-graph", "settings", 0)
 }
 
 // readDependsToSave reads a graph about to be saved over the span a try

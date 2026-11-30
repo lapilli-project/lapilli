@@ -370,10 +370,25 @@ section.danger-zone > h2 { margin: 0 0 .4rem; font-size: 1rem; color: var(--bad)
 section.danger-zone details.confirm { margin-top: .4rem; }
 section.danger-zone details.confirm > summary { color: var(--bad); font-weight: 500; }
 section.danger-zone details.confirm p { max-width: 46rem; }
+section.danger-zone details.confirm { margin: 0; }
+section.danger-zone details.confirm p { margin: .3rem 0; }
+section.danger-zone form.grid { margin-top: .5rem; }
+section.danger-zone form.row { margin: 0 0 .6rem; }
 section.danger-zone label.ack { display: flex; gap: .5rem; align-items: flex-start; margin: .5rem 0 .7rem; }
 button.danger { color: var(--on-bad); background: var(--bad); border: 1px solid transparent; }
 button.danger:hover { filter: brightness(1.1); }
 button.danger:disabled, button.danger:disabled:hover { color: var(--dim); background: var(--panel); border: 1px dashed var(--line-ui); filter: none; }
+/* Flow: a form comes back with what was typed and its mistake at its field
+   (docs/design/ui.md, "One action first"); a hint is under a field, never in
+   it; a page's one action beside its title, and what else it offers quiet. */
+form.grid > .field-note { margin: -.4rem 0 0; font-size: .88rem; }
+.field-note .hint-text { color: var(--dim); }
+.field-error { font-weight: 500; }
+input[aria-invalid=true], select[aria-invalid=true], textarea[aria-invalid=true] { border-color: var(--bad-line); box-shadow: 0 0 0 1px var(--bad-line); }
+.notice ul { margin: .3rem 0 .1rem; padding-left: 1.2rem; }
+form.grid > .notice { margin: 0; }
+div.row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: .8rem 0; }
+div.row > form { margin: 0; }
 /* Numbers with their names, as a grid, not written into a sentence: the
    unit is in the name, and what qualifies a number is under it. */
 dl.stat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr)); gap: .7rem 1.2rem; margin: .5rem 0 1rem; }
@@ -865,22 +880,49 @@ pre.example code { background: none; padding: 0; font-size: inherit; }
 pre.diff { margin: .4rem 0 1rem; padding: .6rem .8rem; background: var(--card); border: 1px solid var(--line-strong); border-radius: 10px; font-family: var(--mono); }
 /* A line a span, each ending in its own newline: copied, the diff is its
    lines alone, with no blank line between. */
-pre.diff .del { color: var(--bad); }
-pre.diff .ins { color: var(--better); }
-pre.diff .gap { color: var(--dim); font-style: italic; }
+/* A changed line is tinted over the width of the diff, in the status
+   colours, which hold their contrast in light and dark; a number of its
+   own beside it, drawn by the page (data-ln), so that copied the diff is
+   its lines alone. Flow: docs/design/ui.md, "A proposal's page". */
+pre.diff span { display: inline-block; min-width: calc(100% + 1.6rem); margin-inline: -.8rem; padding-inline: .8rem; box-sizing: border-box; }
+pre.diff span[data-ln]::before { content: attr(data-ln); color: var(--dim); margin-right: .8rem; white-space: pre; user-select: none; }
+pre.diff .del { color: var(--bad); background: var(--bad-wash); }
+pre.diff .ins { color: var(--ok); background: var(--ok-wash); }
+pre.diff .gap { color: var(--dim); font-style: italic; background: var(--panel); }
 /* A diff side by side: a table, a side a column, each line as it is
    written, wrapped rather than scrolled. */
 table.diff-split { table-layout: fixed; }
 table.diff-split td { font-family: var(--mono); font-size: .875rem; white-space: pre-wrap; overflow-wrap: anywhere; padding: .1rem .5rem; border-bottom: 0; }
-table.diff-split td.del { color: var(--bad); }
-table.diff-split td.ins { color: var(--better); }
-table.diff-split td.gap { color: var(--dim); font-family: var(--sans); font-style: italic; }
-p.diffopts { margin: .3rem 0 .5rem; }
+table.diff-split td[data-ln]::before { content: attr(data-ln); display: inline-block; min-width: 2.2em; margin-right: .6rem; text-align: right; color: var(--dim); user-select: none; }
+table.diff-split td.del { color: var(--bad); background: var(--bad-wash); }
+table.diff-split td.ins { color: var(--ok); background: var(--ok-wash); }
+table.diff-split td.gap { color: var(--dim); font-family: var(--sans); font-style: italic; background: var(--panel); }
+/* How the change is shown: two segmented controls. */
+div.diffopts { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .8rem; margin: .3rem 0 .6rem; }
 /* A proposal's page: its state's badge, a sign and a word; the notice
    above a backtest that misses more; what happened to it, in order. */
 p.proposal-facts { color: var(--dim); margin: 0 0 .8rem; }
-div.proposal-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: .4rem 0 1rem; }
-div.proposal-actions form, div.proposal-actions details { margin: 0; }
+/* On a phone the proposals list is a card for each, so that its state is
+   in view, not a column away; the backtest is a row for each measure, the
+   numbers beside its name: "Fired 21 → 1, down 20". */
+@media (max-width: 40rem) {
+  table.proposals thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  table.proposals, table.proposals tbody, table.proposals td { display: block; }
+  table.proposals tr { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .15rem .7rem; padding: .7rem 0; border-bottom: 1px solid var(--line-strong); }
+  table.proposals td { padding: 0; border: 0; }
+  table.proposals td.pid, table.proposals td.prule { grid-row: 1; }
+  table.proposals td.pchange, table.proposals td.pstate, table.proposals td.pway, table.proposals td.pmade { grid-column: 1 / -1; }
+  table.proposals td.pstate { order: 0; }
+  table.proposals td .badge { white-space: normal; }
+  table.backtest thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  table.backtest, table.backtest tbody { display: block; }
+  table.backtest tr { display: block; padding: .5rem 0; border-bottom: 1px solid var(--line); }
+  table.backtest th[scope=row], table.backtest td { display: inline; padding: 0; border: 0; text-align: left; white-space: normal; font-weight: 400; }
+  table.backtest th[scope=row] { font-weight: 600; margin-right: .5rem; }
+  table.backtest td.n + td.n::before { content: "→ "; }
+  table.backtest td.n + td.n + td.n::before { content: ", "; }
+  table.backtest td .delta { margin-left: 0; }
+}
 ol.steps { margin: .3rem 0 .8rem; padding-left: 1.4rem; }
 ol.steps li { padding: .25rem 0; }
 ol.steps .t { font-variant-numeric: tabular-nums; color: var(--dim); font-size: .9rem; }

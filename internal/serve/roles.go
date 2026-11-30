@@ -462,6 +462,13 @@ func (s *Server) commentInScope(r *http.Request, id int64, on, key string) error
 				return nil
 			}
 		}
+	case "proposal":
+		// A proposal is its rule's, and so its team's.
+		if n, err := strconv.ParseInt(key, 10, 64); err == nil {
+			if p, err := s.l.ProposalByID(ctx, n); err == nil && slices.Contains(teams, o.rule[p.Rule]) {
+				return nil
+			}
+		}
 	case "incident":
 		if in, err := s.l.IncidentByID(ctx, key); err == nil {
 			for _, id := range teams {

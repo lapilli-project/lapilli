@@ -1,7 +1,9 @@
 package serve
 
 import (
+	"fmt"
 	"net/url"
+	"strconv"
 )
 
 // A diff with display options (docs/design/ui.md), as Argo CD shows a
@@ -42,6 +44,9 @@ func (o diffOpts) params() (diff, context string) {
 type diffRow struct {
 	Op, Text string
 	Skip     int
+	// Ln is the line's numbers, as it was and as it is, for the margin: a
+	// number a line never had is blank.
+	Ln string
 }
 
 // splitRow is a row of a diff shown side by side: the line as it was and
@@ -52,6 +57,8 @@ type splitRow struct {
 	Old, New     string
 	OldOp, NewOp string
 	Skip         int
+	// OldLn and NewLn are each side's line number, "" for none.
+	OldLn, NewLn string
 }
 
 // diffView is a diff as a page shows it, in its options: Rows unified,
@@ -125,11 +132,35 @@ func shapeDiff(lines []diffLine, whole bool, o diffOpts) diffView {
 			near[k] = true
 		}
 	}
+	// Each line's numbers, as it was and as it is.
+	oldN, newN := make([]int, len(lines)), make([]int, len(lines))
+	for i, n, m := 0, 0, 0; i < len(lines); i++ {
+		switch lines[i].Op {
+		case "-":
+			n++
+			oldN[i] = n
+		case "+":
+			m++
+			newN[i] = m
+		default:
+			n++
+			m++
+			oldN[i], newN[i] = n, m
+		}
+	}
+	num := func(n int) string {
+		if n == 0 {
+			return ""
+		}
+		return strconv.Itoa(n)
+	}
 	// Rows unified: a run of lines left out is one row.
 	var rows []diffRow
+	var nums [][2]int
 	for i := 0; i < len(lines); {
 		if o.All || v.Same || near[i] {
-			rows = append(rows, diffRow{Op: lines[i].Op, Text: lines[i].Text})
+			rows = append(rows, diffRow{Op: lines[i].Op, Text: lines[i].Text, Ln: fmt.Sprintf("%4s %4s", num(oldN[i]), num(newN[i]))})
+			nums = append(nums, [2]int{oldN[i], newN[i]})
 			i++
 			continue
 		}
@@ -138,6 +169,7 @@ func shapeDiff(lines []diffLine, whole bool, o diffOpts) diffView {
 			j++
 		}
 		rows = append(rows, diffRow{Skip: j - i})
+		nums = append(nums, [2]int{})
 		i = j
 	}
 	if !o.Split {
@@ -151,26 +183,27 @@ func shapeDiff(lines []diffLine, whole bool, o diffOpts) diffView {
 			v.Pairs = append(v.Pairs, splitRow{Skip: r.Skip})
 			i++
 		case r.Op == " ":
-			v.Pairs = append(v.Pairs, splitRow{Old: r.Text, New: r.Text, OldOp: " ", NewOp: " "})
+			v.Pairs = append(v.Pairs, splitRow{Old: r.Text, New: r.Text, OldOp: " ", NewOp: " ", OldLn: num(nums[i][0]), NewLn: num(nums[i][1])})
 			i++
 		default:
 			// The run taken out, and the run put in after it, side by side.
 			var out, in []string
+			var outN, inN []int
 			for i < len(rows) && rows[i].Skip == 0 && rows[i].Op == "-" {
-				out = append(out, rows[i].Text)
+				out, outN = append(out, rows[i].Text), append(outN, nums[i][0])
 				i++
 			}
 			for i < len(rows) && rows[i].Skip == 0 && rows[i].Op == "+" {
-				in = append(in, rows[i].Text)
+				in, inN = append(in, rows[i].Text), append(inN, nums[i][1])
 				i++
 			}
 			for k := 0; k < max(len(out), len(in)); k++ {
 				var p splitRow
 				if k < len(out) {
-					p.Old, p.OldOp = out[k], "-"
+					p.Old, p.OldOp, p.OldLn = out[k], "-", num(outN[k])
 				}
 				if k < len(in) {
-					p.New, p.NewOp = in[k], "+"
+					p.New, p.NewOp, p.NewLn = in[k], "+", num(inN[k])
 				}
 				v.Pairs = append(v.Pairs, p)
 			}

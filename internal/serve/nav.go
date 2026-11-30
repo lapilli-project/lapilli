@@ -265,7 +265,7 @@ func barOf(name string, r *http.Request, c pageCtx) barView {
 		// What a bulk write did is said once, not carried on.
 		// Nor is a form asked open (add=), nor, on the incidents page, the
 		// one week shown: a period is chosen to leave it.
-		but := append([]string{"team", "weeks", "add"}, bulkParams...)
+		but := append([]string{"team", "weeks", "add", "edit", "take"}, bulkParams...)
 		if name == "incidents" {
 			but = append(but, "week")
 		}

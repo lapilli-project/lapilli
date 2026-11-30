@@ -567,7 +567,7 @@ func TestReportsRoles(t *testing.T) {
 	r.Header.Set("X-Forwarded-Email", "boss@example.com")
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, r)
-	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/reports/2" {
+	if w.Code != http.StatusSeeOther || !strings.HasPrefix(w.Header().Get("Location"), "/reports/2?saved=") {
 		t.Errorf("the form: %d %s", w.Code, w.Body.String())
 	}
 	if code, body := as("boss@example.com", "GET", "/api/v1/reports/2", ""); !strings.Contains(body, `"span": "24h"`) || !strings.Contains(body, `"tasks"`) {

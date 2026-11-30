@@ -77,7 +77,7 @@ var pagePaths = []string{"/", "/rules", "/rules?weeks=1", "/rules/Errors", "/inc
 	// The service graph tried: one that reads, off, and labels that don't.
 	"/settings?depends-try=1&depends=calls&depends-labels=caller%2Ccallee", "/settings?depends-try=1&depends=off", "/settings?depends-try=1&depends=calls&depends-labels=caller",
 	"/teams", "/teams?edit=1", "/windows", "/windows/1", "/tasks", "/tasks?status=all", "/tasks/1", "/?team=payments", "/rules?team=payments", "/outcomes",
-	"/reports", "/reports?edit=1", "/reports/1", "/reports/2", "/reports?edit=digest", "/reports/digest", "/roles", "/windows/2", "/windows/3",
+	"/reports", "/reports/1", "/reports/2", "/reports/digest", "/roles", "/windows/2", "/windows/3",
 	"/rules?sort=refired", "/rules?sort=deploys&weeks=12", "/incidents?source=impact&team=payments", "/incidents?source=written", "/incidents?weeks=1", "/rules/Flapping",
 	"/rules/Limited", "/search", "/search?q=i", "/search?q=nothing-is-called-this", "/rules?perf=silent&weeks=12",
 	"/rules?perf=ok&severity=none&trust=differs&q=i+label%3Aservice%3Dsearch+group%3Ashop+foo%3Abar", "/rules?team=payments&q=nothing-is-called-this",

@@ -24,11 +24,14 @@ type newRuleView struct {
 	Off    string
 	On     bool // --changes
 	Paused bool
+	// Back is what the form came back with, when it was sent with a
+	// mistake.
+	Back formBack
 }
 
 // newRulePage is the new rule's form, an editor's, as proposing is.
 func (s *Server) newRulePage(r *http.Request) (any, error) {
-	v := newRuleView{On: s.cfg.Changes, Paused: s.changesPaused()}
+	v := newRuleView{On: s.cfg.Changes, Paused: s.changesPaused(), Back: s.backFor(r, "newrule")}
 	offers, err := s.addPlaces(r.Context())
 	if err != nil {
 		return nil, err
@@ -46,6 +49,15 @@ func (s *Server) newRulePage(r *http.Request) (any, error) {
 // postAddProposal is the new rule's form, posted: a proposal adding it,
 // made under the heavy turn, as a rule's page's proposals are.
 func (s *Server) postAddProposal(w http.ResponseWriter, r *http.Request) {
+	// A mistake comes back as the form, with what was typed, a rule written
+	// by hand among it.
+	fp := formPage{name: "newrule", view: s.newRulePage, path: "/proposals/new", form: "newrule", anchor: "#new-rule",
+		labels: map[string]string{"place": "Where it goes", "group": "A new group's name, where it goes in a new group", "interval": "A new group's interval, such as 1m: none for the ruler's own",
+			"data_source": "In Grafana, the data source its query reads", "tells": "Whom it tells: only some of those the rules in its place tell",
+			"rule":         "The rule: one Prometheus alerting rule in YAML (alert, expr, for, keep_firing_for, labels, annotations), named apart from every rule",
+			"expectations": "What it is held to: an expectations file holding it by rule: NAME, one expectation at least (a budget, a catch)", "reason": "Why"},
+		rules: []fieldRule{{"the rule:", "rule"}, {"interval", "interval"}, {"expectation", "expectations"}, {"group", "group"}, {"data source", "data_source"},
+			{"a place", "place"}, {"tell", "tells"}, {"reason is", "reason"}}}
 	offers, err := s.addPlaces(r.Context())
 	if err != nil {
 		s.oops(w, r, err)
@@ -53,11 +65,11 @@ func (s *Server) postAddProposal(w http.ResponseWriter, r *http.Request) {
 	}
 	place, ok := offerByKey(offers, r.PostFormValue("place"), strings.TrimSpace(r.PostFormValue("group")))
 	if !ok {
-		s.oops(w, r, errNoPlace)
+		s.formFail(w, r, fp, fieldErr{"place", errNoPlace})
 		return
 	}
 	if place.Interval, err = durationOrZero(r.PostFormValue("interval")); err != nil {
-		s.oops(w, r, err)
+		s.formFail(w, r, fp, fieldErr{"interval", err})
 		return
 	}
 	place.DataSource = r.PostFormValue("data_source")
@@ -68,7 +80,7 @@ func (s *Server) postAddProposal(w http.ResponseWriter, r *http.Request) {
 	}
 	reason, err := agentReason(r.PostFormValue("reason"))
 	if err != nil {
-		s.oops(w, r, err)
+		s.formFail(w, r, fp, fieldErr{"reason", err})
 		return
 	}
 	q := addAsk{Rule: strings.ReplaceAll(r.PostFormValue("rule"), "\r\n", "\n"), Place: place,
@@ -78,11 +90,11 @@ func (s *Server) postAddProposal(w http.ResponseWriter, r *http.Request) {
 	// read, the hour's proposals, the reader's tries.
 	a, err := rules.ParseAdded([]byte(q.Rule))
 	if err != nil {
-		s.oops(w, r, ruleRefused(err))
+		s.formFail(w, r, fp, fieldErr{"rule", ruleRefused(err)})
 		return
 	}
 	if err := s.mayProposeAdd(r.Context(), a, by, false); err != nil {
-		s.oops(w, r, err)
+		s.formFail(w, r, fp, fieldErr{Err: err})
 		return
 	}
 	done, err := s.busy(r.Context())
@@ -90,10 +102,10 @@ func (s *Server) postAddProposal(w http.ResponseWriter, r *http.Request) {
 		s.oops(w, r, err)
 		return
 	}
-	defer done()
 	id, err := s.proposeAdd(r.Context(), q, by, false)
+	done()
 	if err != nil {
-		s.oops(w, r, err)
+		s.formFail(w, r, fp, fieldErr{Err: err})
 		return
 	}
 	back(w, r, fmt.Sprintf("/proposals/%d", id))

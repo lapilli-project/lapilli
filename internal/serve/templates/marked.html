@@ -2,8 +2,9 @@
 launch, a campaign, read with the incidents. Kinds and titles come from
 people and files: shown escaped, in <bdi>. */}}
 {{define "marked"}}{{$title := t "Marked windows"}}{{template "top" (titled . $title)}}{{$loc := .Loc}}{{with .View}}
-<div class="head"><h1>{{$title}}</h1>{{template "action" (mainAction $ "Add a marked window" (editsAny $.Status) "team" "")}}</div>
+<div class="head"><h1>{{$title}}</h1>{{template "action" (quiet (mainAction $ "Add a marked window" (editsAny $.Status) "team" ""))}}</div>
 <p class="lede">{{t "A sale, a launch, a campaign: what was happening, read with the incidents. A firing that starts during a marked window and agrees with it is marked with its kind, and every count is read inside the kind and outside it. Nothing is excused: that is a quiet window's."}}</p>
+{{template "saved" $}}{{template "formtop" $}}
 {{range .Kinds}}<h2><bdi>{{.Kind}}</bdi></h2>
 {{template "occurrences" (on $ .Lines)}}
 {{else}}<p class="quiet">{{if .Has}}{{t "No occurrence in the last twelve weeks, or in the next four."}}{{else}}{{tbdi "None yet: keep one below, give --marked a file, or --mark an expression."}}{{end}}</p>{{end}}
@@ -44,39 +45,36 @@ weeks before it, outside its kind. */}}
 {{define "markedorigin"}}{{if eq . "file"}}{{t "the marked file"}}{{else if eq . "config"}}{{t "config"}}{{else if eq . "expr"}}{{tbdi "an expression (--mark)"}}{{else}}{{t "made here"}}{{end}}{{end}}
 
 {{define "markedform"}}<form method="post" action="/marked" class="grid">
+  {{template "formerrors" .Back}}
   {{with .ID}}<input type="hidden" name="id" value="{{.}}">{{end}}
-  <label>{{t "Kind"}} <input name="kind" required maxlength="32" pattern="[a-z][a-z0-9\-]*" value="{{.Kind}}" list="marked-kinds"{{if not .ID}} placeholder="sale"{{end}}></label>
+  <label>{{t "Kind"}} <input id="f-kind" name="kind" required maxlength="32" pattern="[a-z][a-z0-9\-]*" value="{{.Back.Val "kind" .Kind}}" list="marked-kinds" {{.Back.Attr "kind" true}}></label>{{template "fnote" (.Back.Note "kind" (t "For example: %s" "sale"))}}
   <datalist id="marked-kinds">{{range .Kinds}}<option value="{{.}}"></option>{{end}}</datalist>
-  <label>{{t "Title"}} <input name="title" required maxlength="200" value="{{.Title}}"{{if not .ID}} placeholder="{{t "Autumn sale"}}"{{end}}></label>
-  <label>{{t "Start"}} <input name="start" type="datetime-local" required value="{{.Start}}"></label>
-  <label>{{t "End"}} <input name="end" type="datetime-local" required value="{{.End}}"></label>
-  {{template "windowrepeats" (windowForm .Every .On)}}
-  <label>{{t "Until (when it repeats; for good when empty)"}} <input name="until" type="date" value="{{.Until}}"></label>
-  {{template "windowteams" (pickOf .Pick .Team)}}
-  <label>{{t "Of what it is about (all when empty)"}} <input name="labels" value="{{.Labels}}"{{if not .ID}} placeholder="service=search"{{end}}></label>
+  <label>{{t "Title"}} <input id="f-title" name="title" required maxlength="200" value="{{.Back.Val "title" .Title}}" {{.Back.Attr "title" true}}></label>{{template "fnote" (.Back.Note "title" (t "For example: %s" (t "Autumn sale")))}}
+  <label>{{t "Start"}} <input id="f-start" name="start" type="datetime-local" required value="{{.Back.Val "start" .Start}}" {{.Back.Attr "start" false}}></label>{{template "fnote" (.Back.Note "start" "")}}
+  <label>{{t "End"}} <input id="f-end" name="end" type="datetime-local" required value="{{.Back.Val "end" .End}}" {{.Back.Attr "end" false}}></label>{{template "fnote" (.Back.Note "end" "")}}
+  {{template "windowrepeats" (windowForm .Back .Every .On)}}
+  <label>{{t "Until (when it repeats; for good when empty)"}} <input id="f-until" name="until" type="date" value="{{.Back.Val "until" .Until}}" {{.Back.Attr "until" false}}></label>{{template "fnote" (.Back.Note "until" "")}}
+  {{template "windowteams" (pickOf .Pick .Team .Back)}}
+  <label>{{t "Of what it is about (all when empty)"}} <input id="f-labels" name="labels" value="{{.Back.Val "labels" .Labels}}" {{.Back.Attr "labels" true}}></label>{{template "fnote" (.Back.Note "labels" (t "For example: %s" "service=search"))}}
   <p class="row"><button>{{if .ID}}{{t "Save"}}{{else}}{{t "Add it"}}{{end}}</button></p>
 </form>{{end}}
 
 {{define "markedone"}}{{template "top" (titled . .View.Title)}}{{$loc := .Loc}}{{$ro := not (edits .Status .View.TeamID)}}{{with .View}}
-<h1><bdi>{{.Title}}</bdi></h1>
+<div class="head"><h1><bdi>{{.Title}}</bdi></h1>
+  {{if .Declared}}{{template "off" (quiet (offDeclared "Edit" "marked-why"))}}{{else if .Theirs}}{{else if $ro}}{{template "off" (quiet (offTeam $ "Edit" "marked-why" .Team))}}{{else if not .Edit}}<a class="button quiet" href="{{$.Link (printf "/marked/%d#edit" .ID) "edit" "1"}}">{{t "Edit"}}</a>{{end}}</div>
+{{template "saved" $}}{{template "formtop" $}}
+{{if and .Edit (not .Declared) (not .Theirs) (not $ro)}}
+<section id="edit" aria-labelledby="edit-h"><h2 id="edit-h">{{t "Edit the marked window"}}</h2>
+{{template "markedform" .Draft}}
+<p><a href="{{$.Link (printf "/marked/%d" .ID)}}">{{t "Back to the marked window"}}</a></p></section>
+{{else}}
 <p class="lede">{{if .Declared}}{{template "declared"}} {{end}}<bdi>{{.Kind}}</bdi> · {{at $loc .Start}} → {{at $loc .End}} · {{template "repeats" (markedRepeats .Marked $loc)}} · {{template "windowteam" (windowTeam .TeamID (teamMap .TeamID .Team))}}{{with .Labels}} · <bdi>{{.}}</bdi>{{end}}<br>
 {{template "markedorigin" .Origin}}{{if and .By (not .Theirs)}}; {{t "kept by %s, %s." (who .By) (at $loc .Updated)}}{{end}}</p>
+{{end}}
 <h2>{{t "Its occurrences"}}</h2>
 {{if .Lines}}{{template "occurrences" (on $ .Lines)}}{{if .Cut}}<p class="quiet">{{t "The latest %d occurrences are listed." 100}}</p>{{end}}{{else}}<p class="quiet">{{t "None in the last twelve weeks, or in the next four."}}</p>{{end}}
 <h2>{{t "Incidents during it"}}</h2>
 {{if .Incidents}}<ul class="plain">{{range .Incidents}}<li><a href="{{$.Incident .ID}}"><bdi>{{.ID}}</bdi></a>{{with .Title}} <bdi>{{incTitle .}}</bdi>{{end}} <span class="quiet">{{at $loc .Start}}</span></li>{{end}}</ul>{{else}}<p class="quiet">{{t "None."}}</p>{{end}}
-{{if .Declared}}
-<h2>{{t "Change it"}}</h2>
-<p>{{template "off" (offDeclared "Change it" "marked-why")}}</p>
-{{else if .Theirs}}
-<h2>{{t "Change it"}}</h2>
-<p class="quiet">{{if eq .Origin "file"}}{{t "The marked file keeps it: change it there."}}{{else}}{{tbdi "An expression (--mark) found it: it is found again as the expression says."}}{{end}}</p>
-{{else if not $ro}}
-<h2>{{t "Change it"}}</h2>
-{{template "markedform" .Draft}}
-<form method="post" action="/marked/{{.ID}}/delete"><button class="quiet-button">{{t "Delete it"}}</button></form>
-{{else}}
-<h2>{{t "Change it"}}</h2>
-<p>{{template "off" (offTeam $ "Change it" "marked-why" .Team)}}</p>
-{{end}}
+{{if .Theirs}}<p class="quiet">{{if eq .Origin "file"}}{{t "The marked file keeps it: change it there."}}{{else}}{{tbdi "An expression (--mark) found it: it is found again as the expression says."}}{{end}}</p>
+{{else if and (not .Declared) (not $ro)}}{{template "danger" .Danger}}{{end}}
 {{end}}{{template "bottom" .}}{{end}}

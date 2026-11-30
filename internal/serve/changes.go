@@ -1209,7 +1209,11 @@ func ruleText(r rules.Rule) string {
 	case r.Namespace != "":
 		group = r.Namespace + "/" + r.Group
 	}
-	fmt.Fprintf(&b, "%s (%s)\n", r.Name, group)
+	if group == "" {
+		fmt.Fprintf(&b, "%s\n", r.Name)
+	} else {
+		fmt.Fprintf(&b, "%s (%s)\n", r.Name, group)
+	}
 	switch r.Unsupported {
 	case rules.Paused:
 		b.WriteString("paused\n")
