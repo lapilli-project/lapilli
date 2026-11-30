@@ -275,15 +275,14 @@ YAML
 # Grafana's (its API), and Mimir's (its configuration API).
 head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n' >"$work/secrets/changes-git"
 head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n' >"$work/secrets/changes-grafana"
-# A change is approved on its backtest, which has to tell what it does: both
-# versions' firings over at least a week, where the ledger's first run
-# began (--backfill 8d), and a rule that fired in it. Prometheus has only
+# A change is approved on its backtest, which has to tell what it does: a
+# rule that fired in it. Prometheus has only
 # been scraping for minutes, so wait until ScrapeSlow, which needs a minute
 # of scrapes to fire, has fired before the backtest's end (the settle, a
 # minute before now): four minutes of scrapes, every 5s.
 until_true 400 sh -c "curl -sf '$pu/api/v1/query' --data-urlencode 'query=count_over_time(scrape_duration_seconds{job=\"prometheus\"}[10m]) >= 48' | jq -e '.data.result | length > 0'"
 roles=(--user-header X-Forwarded-Email --editors '*' --admins ana@example.com --approvers 'ana@example.com,cy@example.com'
-  --backfill 8d --settle 1m --watch 10s --prometheus "$pu")
+  --backfill 2h --settle 1m --watch 10s --prometheus "$pu")
 "$work/lapilli" serve "${roles[@]}" --rules "$work/checkout/alerts" --ledger "$work/ledger-git" \
   --listen "127.0.0.1:$port" --jobs-listen "127.0.0.1:$((port + 1))" \
   --changes --changes-recipe-token-file "$work/secrets/changes-git" >"$work/serve-git.log" 2>&1 &

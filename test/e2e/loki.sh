@@ -380,16 +380,15 @@ check_line() { # what, got, want (an extended regexp)
 }
 check_line "Loki refuses a request without its tenant" "$(curl -s -o /dev/null -w '%{http_code}' "$lrules")" '^401$'
 
-# A change is approved on its backtest, which has to tell what it does: both
-# versions' firings over at least a week, where the ledger's first run began
-# (--backfill 8d), with the rule fired in it. The logs began with lw's
+# A change is approved on its backtest, which has to tell what it does: the
+# rule fired in it. The logs began with lw's
 # readiness: wait for a whole three-minute round of the shop's errors, the
 # ninety seconds LogErrors takes to fire and end in it, and the settle (a
 # minute before now), which a backtest ends before.
 until [ "$(date +%s)" -ge $((lw_from + 360)) ]; do sleep 5; done
 head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n' >"$work/loki-write-token"
 "$work/lapilli" serve --user-header X-Forwarded-Email --editors '*' --admins ana@example.com --approvers 'ana@example.com,cy@example.com' \
-  --backfill 8d --settle 1m --watch 10s --prometheus "$pu" --loki "$lw" --loki-tenant acme --loki-loaded-rules \
+  --backfill 2h --settle 1m --watch 10s --prometheus "$pu" --loki "$lw" --loki-tenant acme --loki-loaded-rules \
   --ledger "$work/ledger" --listen "127.0.0.1:$port" \
   --changes --changes-in loki:shop --changes-loki-token-file "$work/loki-write-token" >"$work/serve.log" 2>&1 &
 served=$!

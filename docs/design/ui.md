@@ -1350,6 +1350,14 @@ rule's page is cached by the options on its versions tab alone
 
 ### A proposal's page
 
+A backtest in which neither version fired over its span can't tell what a
+`for` or threshold change does: its page says so in place of a table of
+zeros, and approving it is held (by a person, by `Promote`, through any
+path) until a backtest that fired. One that fired over under a week is
+told so above its table, as a pattern by the day or the hour may not show
+in it, and is approved on as it is: a deployment's first week has no
+longer span.
+
 `/proposals/{id}`, in Argo CD's order for a change (its diff, its sync's
 dry run, its history), with the backtest in the dry run's place:
 

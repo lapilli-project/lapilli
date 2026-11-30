@@ -3438,9 +3438,7 @@
  "There is no page at %s.": "%s にページはありません。",
  "Approved by Lapilli, by policy": "Lapilli がポリシーに従って承認",
  "Neither version fired from %s to %s: this backtest can't tell what the change does.": "%s から %s まで、どちらのバージョンも発火しませんでした。このバックテストでは変更の効果は判断できません。",
- "This backtest covers under a week, from %s to %s: too short to tell what the change does.": "このバックテストは %s から %s までで一週間未満です。変更の効果を判断するには短すぎます。",
  "Held: its backtest can't tell what the change does": "保留: バックテストでは変更の効果を判断できません",
- "its backtest can't tell what the change does: neither version fired in it, or it covers under a week": "バックテストでは変更の効果を判断できません。どちらも発火しなかったか、期間が一週間未満です",
  "All teams (this page isn't per team)": "全チーム (このページはチーム別ではありません)",
  "They are kept only since %s, after the weeks shown began: the count is of the days since, and when they cover under half of the weeks, none is shown.": "%s 以降のみ保存されています。表示期間の開始より後なので、それ以降の日数分だけを数え、期間の半分に満たない場合は数を表示しません。",
  "kept only since %s": "%s 以降のみ保存",
@@ -3589,5 +3587,7 @@
  "The rules whose firings caught nothing most often in the last four weeks, week by week: the darker, the more.": "直近 4 週間で、何も検知しなかった発火が多いルールを週ごとに示します。色が濃いほど多いことを表します。",
  "Nothing, 4 weeks": "何も検知なし 4 週間",
  "Every firing is judged against these incidents. A firing near none of them caught nothing: when it was a real problem, write the incident down or confirm its impact window, and the verdict changes.": "すべての発火はこれらのインシデントに照らして判定します。どのインシデントにも近くない発火は何も検知しなかったことになります。実際に問題だった場合は、インシデントを記録するか影響区間を確定してください。判定が変わります。",
- "For example, every Tuesday at 10:00 is weekly tue@10:00, every day at 09:00 is daily@09:00, the first of every month is monthly 1@09:00 (a day from 1 to 28, or last). A cron expression of five fields works too, such as 0 9 * * 1-5, hourly at most. A preset covers the day, the week from Monday or the month before it.": "たとえば、毎週火曜 10:00 は weekly tue@10:00、毎日 09:00 は daily@09:00、毎月 1 日は monthly 1@09:00 です（日は 1〜28、または last）。5 フィールドの cron 式も使えます（例: 0 9 * * 1-5、最大で 1 時間に 1 回）。プリセットは、その日、月曜から始まる週、またはその前の月を対象にします。"
+ "For example, every Tuesday at 10:00 is weekly tue@10:00, every day at 09:00 is daily@09:00, the first of every month is monthly 1@09:00 (a day from 1 to 28, or last). A cron expression of five fields works too, such as 0 9 * * 1-5, hourly at most. A preset covers the day, the week from Monday or the month before it.": "たとえば、毎週火曜 10:00 は weekly tue@10:00、毎日 09:00 は daily@09:00、毎月 1 日は monthly 1@09:00 です（日は 1〜28、または last）。5 フィールドの cron 式も使えます（例: 0 9 * * 1-5、最大で 1 時間に 1 回）。プリセットは、その日、月曜から始まる週、またはその前の月を対象にします。",
+ "its backtest can't tell what the change does: neither version fired in it": "バックテストでは変更の効果を判断できません。どちらも発火しませんでした",
+ "This backtest covers under a week, from %s to %s: a pattern by the day or the hour may not show in it.": "このバックテストは %s から %s までで一週間未満です。曜日や時間帯によるパターンは表れないことがあります。"
 }

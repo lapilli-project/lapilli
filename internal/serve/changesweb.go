@@ -759,7 +759,7 @@ func (s *Server) prBody(l proposalLine) string {
 		fmt.Fprintf(&b, "Backtest from %s to %s: fired %d times as it is, %d as proposed. %s %s\n\n",
 			bt.From.Format("2006-01-02"), bt.To.Format("2006-01-02"), bt.Before.Firings, bt.After.Firings, verdict.NoRecordCompared, noRecordFewer)
 	} else if bt != nil && l.CantTell {
-		fmt.Fprintf(&b, "Backtest from %s to %s: it can't tell what the change does (neither version fired, or its span is under a week).\n\n",
+		fmt.Fprintf(&b, "Backtest from %s to %s: it can't tell what the change does (neither version fired).\n\n",
 			bt.From.Format("2006-01-02"), bt.To.Format("2006-01-02"))
 	} else if bt != nil {
 		fmt.Fprintf(&b, "Backtest from %s to %s: fired %d times, %d catching an incident, as it is; %d and %d as proposed.",

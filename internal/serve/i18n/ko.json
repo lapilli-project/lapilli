@@ -3438,9 +3438,7 @@
  "There is no page at %s.": "%s에는 페이지가 없어요.",
  "Approved by Lapilli, by policy": "Lapilli 승인, 정책에 따라",
  "Neither version fired from %s to %s: this backtest can't tell what the change does.": "%s부터 %s까지 어느 쪽도 알림이 발생하지 않았어요. 이 백테스트로는 변경의 효과를 알 수 없어요.",
- "This backtest covers under a week, from %s to %s: too short to tell what the change does.": "이 백테스트는 %s부터 %s까지로 일주일이 안 돼요. 변경의 효과를 알기에는 너무 짧아요.",
  "Held: its backtest can't tell what the change does": "보류: 백테스트로는 변경의 효과를 알 수 없어요",
- "its backtest can't tell what the change does: neither version fired in it, or it covers under a week": "백테스트로는 변경의 효과를 알 수 없어요. 어느 쪽도 알림이 없었거나 일주일이 안 되는 기간이에요",
  "All teams (this page isn't per team)": "전체 팀 (이 페이지는 팀별로 나뉘지 않아요)",
  "They are kept only since %s, after the weeks shown began: the count is of the days since, and when they cover under half of the weeks, none is shown.": "%s부터만 기록돼 있어요. 보여 주는 기간이 시작된 뒤라서, 그날부터의 수만 세고, 기간의 절반도 안 되면 수를 보여 주지 않아요.",
  "kept only since %s": "%s부터만 기록돼 있어요",
@@ -3589,5 +3587,7 @@
  "The rules whose firings caught nothing most often in the last four weeks, week by week: the darker, the more.": "최근 4주 동안 오탐이 많은 규칙을 주별로 보여 줘요. 진할수록 오탐이 많아요.",
  "Nothing, 4 weeks": "오탐 4주",
  "Every firing is judged against these incidents. A firing near none of them caught nothing: when it was a real problem, write the incident down or confirm its impact window, and the verdict changes.": "모든 알림은 이 인시던트들에 대고 판정해요. 어느 인시던트와도 가깝지 않은 알림은 오탐이에요. 실제 문제였다면 인시던트를 기록하거나 영향 구간을 확정해 주세요. 그러면 정탐으로 바뀌어요.",
- "For example, every Tuesday at 10:00 is weekly tue@10:00, every day at 09:00 is daily@09:00, the first of every month is monthly 1@09:00 (a day from 1 to 28, or last). A cron expression of five fields works too, such as 0 9 * * 1-5, hourly at most. A preset covers the day, the week from Monday or the month before it.": "예를 들어 매주 화요일 10:00은 weekly tue@10:00, 매일 09:00은 daily@09:00, 매달 1일은 monthly 1@09:00이에요(날짜는 1~28 또는 last). 5개 필드의 cron 식도 쓸 수 있어요(예: 0 9 * * 1-5, 최대 시간당 1회). 프리셋은 그날, 월요일부터의 한 주, 또는 그 전 달을 다뤄요."
+ "For example, every Tuesday at 10:00 is weekly tue@10:00, every day at 09:00 is daily@09:00, the first of every month is monthly 1@09:00 (a day from 1 to 28, or last). A cron expression of five fields works too, such as 0 9 * * 1-5, hourly at most. A preset covers the day, the week from Monday or the month before it.": "예를 들어 매주 화요일 10:00은 weekly tue@10:00, 매일 09:00은 daily@09:00, 매달 1일은 monthly 1@09:00이에요(날짜는 1~28 또는 last). 5개 필드의 cron 식도 쓸 수 있어요(예: 0 9 * * 1-5, 최대 시간당 1회). 프리셋은 그날, 월요일부터의 한 주, 또는 그 전 달을 다뤄요.",
+ "its backtest can't tell what the change does: neither version fired in it": "백테스트로는 변경의 효과를 알 수 없어요. 어느 쪽도 알림이 없었어요",
+ "This backtest covers under a week, from %s to %s: a pattern by the day or the hour may not show in it.": "이 백테스트는 %s부터 %s까지로 일주일이 안 돼요. 요일이나 시간대에 따른 패턴은 드러나지 않을 수 있어요."
 }

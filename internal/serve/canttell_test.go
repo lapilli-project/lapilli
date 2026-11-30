@@ -13,9 +13,9 @@ import (
 	"lapilli.dev/internal/rules"
 )
 
-// A backtest in which neither version fired, or that spans under a week,
-// can't tell what the change does: its page says so in place of a table of
-// zeros, and approving it is held.
+// A backtest in which neither version fired can't tell what the change
+// does: its page says so in place of a table of zeros, and approving it is
+// held. One over under a week is said so, and approved on as it is.
 func TestBacktestThatCantTell(t *testing.T) {
 	parallel(t)
 	ctx := context.Background()
@@ -59,9 +59,10 @@ func TestBacktestThatCantTell(t *testing.T) {
 	if code != http.StatusBadRequest || !strings.Contains(body, "can&#39;t tell what the change does") || state(t, s, id).State != ledger.StateProposed {
 		t.Errorf("approving it: %d %s", code, body)
 	}
-	// It fired, but over three days.
+	// It fired, but over three days: said, with its table, and approved
+	// on it (a deployment's first week has no longer span).
 	id = propose("Flapping", 3*24*time.Hour, 6, 2)
-	if got := page(id); !strings.Contains(got, "covers under a week") || strings.Contains(got, table) || strings.Contains(got, `action="/proposals/`+itoa(id)+`/approve"`) {
+	if got := page(id); !strings.Contains(got, "covers under a week") || !strings.Contains(got, table) || !strings.Contains(got, `action="/proposals/`+itoa(id)+`/approve"`) || strings.Contains(got, "can&#39;t tell") {
 		t.Errorf("a short span:\n%s", got)
 	}
 	// It fired, over twelve weeks: the table, and the form.
@@ -83,12 +84,33 @@ func TestCantTell(t *testing.T) {
 		{"none", nil, ""},
 		{"neither", &backtest{From: at.Add(-12 * week), To: at}, cantNone},
 		{"one fired", &backtest{From: at.Add(-12 * week), To: at, After: side{Firings: 1}}, ""},
-		{"short", &backtest{From: at.Add(-3 * 24 * time.Hour), To: at, Before: side{Firings: 4}, After: side{Firings: 1}}, cantShort},
+		{"short", &backtest{From: at.Add(-3 * 24 * time.Hour), To: at, Before: side{Firings: 4}, After: side{Firings: 1}}, ""},
 		{"a week", &backtest{From: at.Add(-week), To: at, Before: side{Firings: 4}, After: side{Firings: 1}}, ""},
 		{"partial", &backtest{From: at.Add(-12 * week), To: at, Unfinished: true}, ""},
 	} {
 		if got := cantTell(c.bt); got != c.want {
 			t.Errorf("%s: %q", c.name, got)
+		}
+	}
+}
+
+func TestShortSpan(t *testing.T) {
+	parallel(t)
+	week := 7 * 24 * time.Hour
+	at := time.Date(2026, 11, 2, 0, 0, 0, 0, time.UTC)
+	for _, c := range []struct {
+		name string
+		bt   *backtest
+		want bool
+	}{
+		{"none", nil, false},
+		{"short", &backtest{From: at.Add(-3 * 24 * time.Hour), To: at, Before: side{Firings: 4}, After: side{Firings: 1}}, true},
+		{"short, and neither fired", &backtest{From: at.Add(-3 * 24 * time.Hour), To: at}, false},
+		{"a week", &backtest{From: at.Add(-week), To: at, Before: side{Firings: 4}}, false},
+		{"partial", &backtest{From: at.Add(-3 * 24 * time.Hour), To: at, Before: side{Firings: 4}, Unfinished: true}, false},
+	} {
+		if got := shortSpan(c.bt); got != c.want {
+			t.Errorf("%s: %v", c.name, got)
 		}
 	}
 }

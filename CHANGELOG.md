@@ -61,9 +61,9 @@
 - A count of notifications kept since a day after the weeks shown began
   says since when, and is a dash where it covers under half of them; it
   read as the whole period's.
-- A backtest in which neither version fired, or over under a week, says it
-  can't tell what the change does, and the change waits instead of being
-  approved on it.
+- A backtest in which neither version fired says it can't tell what the
+  change does, and the change waits instead of being approved on it; one
+  over under a week says so above its table.
 - The Approval card of a proposal Lapilli approved by policy counts that
   approval, where it said "0 of 1".
 - A rule, proposal, task, window, report or incident that isn't there says

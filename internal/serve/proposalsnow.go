@@ -647,7 +647,7 @@ var errHeld = bad("it is stale, so it isn't approved until it is backtested agai
 
 // errCantTell is an approval of a change whose backtest can't tell what it
 // does.
-var errCantTell = bad("its backtest can't tell what the change does: neither version fired in it, or it covers under a week")
+var errCantTell = bad("its backtest can't tell what the change does: neither version fired in it")
 
 // errAddHeld is an approval of a rule added that its evidence holds: an
 // expectation broken, a backtest not replayed to the end.
