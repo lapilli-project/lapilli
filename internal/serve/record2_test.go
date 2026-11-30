@@ -241,7 +241,7 @@ func TestHeatLeavesNoRecordOut(t *testing.T) {
 		t.Fatalf("heat %+v, left %v", v.Heat, v.HeatLeft)
 	}
 	for i, c := range v.Heat[0].Cells {
-		if v.HeatWeeks[i] == "10-26" && (c.Black != 0 || !strings.Contains(c.Title, "fired with no incident written down")) {
+		if v.HeatWeeks[i].Label == "10-26" && (c.Black != 0 || !strings.Contains(c.Title, "fired with no incident written down")) {
 			t.Errorf("the week before: %+v", c)
 		}
 	}

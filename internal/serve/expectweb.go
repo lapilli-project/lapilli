@@ -321,7 +321,8 @@ func (s *Server) expectActions(ctx context.Context, l string, team *ledger.Team,
 		out = append(out, action{Text: s.expectSentence(l, c, this), Detail: detail,
 			DetailHTML: trBDI(l, "held by %s, in %s", asCode(c.Selector), tr(l, expectSourceText[c.Source])),
 			Href:       "/rules/" + url.PathEscape(c.Rule) + "?tab=expectations", Kind: "tune", Rule: c.Rule, Title: s.expectTitle(l, c, this),
-			Expect: c.Expect, ExpectWeek: strconv.FormatInt(c.Week, 10), Task: openOf[[2]string{c.Rule, c.Expect}]})
+			Expect: c.Expect, ExpectWeek: strconv.FormatInt(c.Week, 10), Task: openOf[[2]string{c.Rule, c.Expect}],
+			Reason: s.expectSentence(l, c, this), Do: tr(l, "tune the rule, or what it is held to")})
 	}
 	return out, nil
 }
