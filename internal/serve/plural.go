@@ -24,6 +24,10 @@ type oneRule struct {
 // tried.
 var oneTexts = map[string][]oneRule{}
 
+// zeroTexts are the same for a count of 0, where the one thing is all there
+// is to say it of: of 1 window, 0 of them would count is "it wouldn't".
+var zeroTexts = map[string][]oneRule{}
+
 func init() {
 	for _, e := range []struct {
 		from string
@@ -148,24 +152,61 @@ func init() {
 	} {
 		oneTexts[e.from] = append(oneTexts[e.from], oneRule{e.at, e.one})
 	}
+	// A singular that still has a count inside it says it of the one thing:
+	// the one, and the none, of what is counted in it.
+	for _, e := range []struct {
+		from string
+		at   int
+		one  string
+	}{
+		{"1 window found; %d of 1 would count, and if not, an incident written down or decided before covers it.", 0, "1 window found, and it would count."},
+		{"Worked out from %s to %s: 1 notification, pages among them: %d.", 2, "Worked out from %s to %s: 1 notification, and it was a page."},
+		{"1 page, %d of them recorded and %d worked out: %d while people slept and %d more off hours; %d were for nothing.", 0, "1 page, recorded and %d worked out: %d while people slept and %d more off hours; %d were for nothing."},
+		{"1 page, not recorded and %d worked out: %d while people slept and %d more off hours; %d were for nothing.", 0, "1 page, worked out but not recorded: %d while people slept and %d more off hours; %d were for nothing."},
+		{"1 page, recorded and %d worked out: %d while people slept and %d more off hours; %d were for nothing.", 0, "1 page, recorded and worked out: %d while people slept and %d more off hours; %d were for nothing."},
+		{"1 firing, %d of them catching something, %d re-fired: precision %s inside, %s outside.", 0, "1 firing, and it caught something, %d re-fired: precision %s inside, %s outside."},
+		{"During %s: 1 firing, %d of them catching something; precision %s inside, %s outside.", 1, "During %s: 1 firing, and it caught something; precision %s inside, %s outside."},
+		{"During deploys: 1 firing, %d of them catching something; precision %s with them, %s without.", 0, "During deploys: 1 firing, and it caught something; precision %s with them, %s without."},
+	} {
+		oneTexts[e.from] = append(oneTexts[e.from], oneRule{e.at, e.one})
+	}
+	for _, e := range []struct {
+		from string
+		at   int
+		zero string
+	}{
+		{"1 window found; %d of 1 would count, and if not, an incident written down or decided before covers it.", 0, "1 window found, and it wouldn't count: an incident written down or decided before covers it."},
+		{"Worked out from %s to %s: 1 notification, pages among them: %d.", 2, "Worked out from %s to %s: 1 notification, and it wasn't a page."},
+		{"1 page, %d of them recorded and %d worked out: %d while people slept and %d more off hours; %d were for nothing.", 0, "1 page, not recorded and %d worked out: %d while people slept and %d more off hours; %d were for nothing."},
+		{"1 page, not recorded and %d worked out: %d while people slept and %d more off hours; %d were for nothing.", 0, "1 page, neither recorded nor worked out: %d while people slept and %d more off hours; %d were for nothing."},
+		{"1 page, recorded and %d worked out: %d while people slept and %d more off hours; %d were for nothing.", 0, "1 page, recorded but not worked out: %d while people slept and %d more off hours; %d were for nothing."},
+		{"1 firing, %d of them catching something, %d re-fired: precision %s inside, %s outside.", 0, "1 firing, and it caught nothing, %d re-fired: precision %s inside, %s outside."},
+		{"During %s: 1 firing, %d of them catching something; precision %s inside, %s outside.", 1, "During %s: 1 firing, and it caught nothing; precision %s inside, %s outside."},
+		{"During deploys: 1 firing, %d of them catching something; precision %s with them, %s without.", 0, "During deploys: 1 firing, and it caught nothing; precision %s with them, %s without."},
+	} {
+		zeroTexts[e.from] = append(zeroTexts[e.from], oneRule{e.at, e.zero})
+	}
 }
 
-// isOne is whether a text's argument is the number 1.
-func isOne(v any) bool {
+// isNum is whether a text's argument is the number k.
+func isNum(v any, k int) bool {
 	switch n := v.(type) {
 	case int:
-		return n == 1
+		return n == k
 	case int64:
-		return n == 1
+		return n == int64(k)
 	case int32:
-		return n == 1
+		return n == int32(k)
 	case uint:
-		return n == 1
+		return n == uint(k)
 	case uint64:
-		return n == 1
+		return n == uint64(k)
 	}
 	return false
 }
+
+// isOne is whether a text's argument is the number 1.
+func isOne(v any) bool { return isNum(v, 1) }
 
 // oneOf is the text and its arguments said of one thing, when one of its
 // counts is 1: a text that has none is as it was.
@@ -174,6 +215,15 @@ func oneOf(msg string, args []any) (string, []any) {
 		done = true
 		for _, r := range oneTexts[msg] {
 			if r.at < len(args) && isOne(args[r.at]) {
+				msg, args, done = r.one, slices.Delete(slices.Clone(args), r.at, r.at+1), false
+				break
+			}
+		}
+		if !done {
+			continue
+		}
+		for _, r := range zeroTexts[msg] {
+			if r.at < len(args) && isNum(args[r.at], 0) {
 				msg, args, done = r.one, slices.Delete(slices.Clone(args), r.at, r.at+1), false
 				break
 			}

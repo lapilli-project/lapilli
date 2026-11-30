@@ -63,6 +63,48 @@ func TestOneSaysSingular(t *testing.T) {
 			t.Errorf("%d, %d: %q, want %q", c.a, c.b, got, c.want)
 		}
 	}
+	// A singular with a count inside it says it of the one thing, whatever
+	// the count is, in every language.
+	for _, c := range []struct {
+		msg  string
+		args []any
+		en   string
+		ko   string
+	}{
+		{"%d windows found; %d of them would count, the rest covered by an incident written down or decided before.", []any{1, 1},
+			"1 window found, and it would count.", "구간 1개를 찾았고, 인시던트로 세어요."},
+		{"%d windows found; %d of them would count, the rest covered by an incident written down or decided before.", []any{1, 0},
+			"1 window found, and it wouldn't count: an incident written down or decided before covers it.", "구간 1개를 찾았지만 세지 않아요. 기록된 인시던트가 덮거나 이미 판단된 것이에요."},
+		{"%d windows found; %d of them would count, the rest covered by an incident written down or decided before.", []any{3, 1},
+			"3 windows found; 1 of them would count, the rest covered by an incident written down or decided before.", ""},
+		{"Worked out from %s to %s: %d notifications, %d of them pages.", []any{"a", "b", 1, 1},
+			"Worked out from a to b: 1 notification, and it was a page.", "a부터 b까지 계산: 발송 1건이고, 호출이었어요."},
+		{"Worked out from %s to %s: %d notifications, %d of them pages.", []any{"a", "b", 1, 0},
+			"Worked out from a to b: 1 notification, and it wasn't a page.", ""},
+		{"%d pages, %d of them recorded and %d worked out: %d while people slept and %d more off hours; %d were for nothing.", []any{1, 1, 0, 0, 0, 0},
+			"1 page, recorded but not worked out: 0 while people slept and 0 more off hours; 0 were for nothing.", ""},
+		{"%d pages, %d of them recorded and %d worked out: %d while people slept and %d more off hours; %d were for nothing.", []any{1, 0, 1, 0, 0, 0},
+			"1 page, worked out but not recorded: 0 while people slept and 0 more off hours; 0 were for nothing.", ""},
+		{"%d pages, %d of them recorded and %d worked out: %d while people slept and %d more off hours; %d were for nothing.", []any{1, 1, 1, 0, 0, 0},
+			"1 page, recorded and worked out: 0 while people slept and 0 more off hours; 0 were for nothing.", ""},
+		{"%d firings, %d of them catching something, %d re-fired: precision %s inside, %s outside.", []any{1, 1, 0, "1", "2"},
+			"1 firing, and it caught something, 0 re-fired: precision 1 inside, 2 outside.", ""},
+		{"%d firings, %d of them catching something, %d re-fired: precision %s inside, %s outside.", []any{1, 0, 0, "1", "2"},
+			"1 firing, and it caught nothing, 0 re-fired: precision 1 inside, 2 outside.", ""},
+		{"During %s: %d firings, %d of them catching something; precision %s inside, %s outside.", []any{"x", 1, 0, "1", "2"},
+			"During x: 1 firing, and it caught nothing; precision 1 inside, 2 outside.", ""},
+		{"During deploys: %d firings, %d of them catching something; precision %s with them, %s without.", []any{1, 1, "1", "2"},
+			"During deploys: 1 firing, and it caught something; precision 1 with them, 2 without.", ""},
+	} {
+		if got := tr("en", c.msg, c.args...); got != c.en {
+			t.Errorf("en %q: %q, want %q", c.msg, got, c.en)
+		}
+		if c.ko != "" {
+			if got := tr("ko", c.msg, c.args...); got != c.ko {
+				t.Errorf("ko %q: %q, want %q", c.msg, got, c.ko)
+			}
+		}
+	}
 	if got := tr("ko", "Re-fired: %d of %d firings (%s), of %d rules.", 1, 1, "100%", 1); got != "반복 알림: 알림 1번 중 1번(100%), 규칙 1개." {
 		t.Errorf("ko re-fired: %q", got)
 	}
@@ -74,7 +116,13 @@ func TestOneTextsComplete(t *testing.T) {
 	parallel(t)
 	leftover := regexp.MustCompile(`\b1 (?:more |earlier |other )?[a-z]+s\b`)
 	okWord := regexp.MustCompile(`\b1 (?:is|has|was|its|this|as|less|us)\b`)
-	for from, rules := range oneTexts {
+	all := map[string][]oneRule{}
+	for _, m := range []map[string][]oneRule{oneTexts, zeroTexts} {
+		for from, rules := range m {
+			all[from] = append(all[from], rules...)
+		}
+	}
+	for from, rules := range all {
 		for _, r := range rules {
 			if a, b := verbs(from), verbs(r.one); len(a) != len(b)+1 {
 				t.Errorf("%q has %v, its singular %q has %v", from, a, r.one, b)

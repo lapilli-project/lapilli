@@ -448,7 +448,7 @@ func TestNOCDigest(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{"Re-fired: 7 of ", "The most, Flap {service=search, severity=critical}: 7 times.", "Weeks with a re-fire, of the last 2 whole weeks: 1.",
-		"During deploys: 1 firing, 1 of them catching something;"} {
+		"During deploys: 1 firing, and it caught something;"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("digest: no %q in\n%s", want, text)
 		}

@@ -123,7 +123,7 @@ func TestLeadsServe(t *testing.T) {
 	}
 	_, matching := askAs(t, s.Handler(), http.MethodGet, "/settings?tab=matching", nil, "ana@example.com", "same-origin")
 	_, signals := askAs(t, s.Handler(), http.MethodGet, "/settings?tab=signals", nil, "ana@example.com", "same-origin")
-	if page := matching + signals; !strings.Contains(page, `name="lead" value="45m"`) || !strings.Contains(page, "empty follows the lead above (15m)") || !strings.Contains(page, "lead 1h") {
+	if page := matching + signals; !strings.Contains(page, `name="lead" value="45m"`) || !strings.Contains(page, "empty follows the lead on the Matching tab (15m)") || !strings.Contains(page, "lead 1h") {
 		t.Error("the Settings page says no lead")
 	}
 }
