@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -16,6 +17,18 @@ type Option func(*openConfig)
 
 type openConfig struct {
 	copies int
+	// onCopy is told of a copy before it is made; failMigration, set by
+	// tests, makes a schema file fail.
+	onCopy        func(dir string, bytes int64, from, to int)
+	failMigration func(file string) error
+}
+
+// OnCopy is called before Open copies a ledger, which can take long: with the
+// directory the copy goes into, how many bytes the ledger takes (ledger.db
+// and its write-ahead log), and the schema it is at and the one it is
+// upgraded to.
+func OnCopy(f func(dir string, bytes int64, from, to int)) Option {
+	return func(c *openConfig) { c.onCopy = f }
 }
 
 // DefaultCopies is how many copies of the ledger Open keeps from before a
@@ -49,15 +62,32 @@ var ErrCopy = errors.New("couldn't keep a copy of the ledger before upgrading it
 // copyHint says what to do about a copy that failed.
 const copyHint = "free space on the volume or grow it, or start with --ledger-copies 0 to upgrade without a copy"
 
-// keepCopy copies the ledger, at schema version have, into
-// dir/before-schema-NNN/ledger.db, then removes the oldest copies beyond
-// keep. It runs before the first step of an upgrade, when nothing else
-// writes: VACUUM INTO reads through the connection, so what is only in the
+// markerName is the file in a copy's directory that says what the copy was
+// when it was complete.
+const markerName = "kept"
+
+// marker is what a copy's marker says of its ledger.db: its size and its
+// modification time in nanoseconds.
+func marker(file string) (string, error) {
+	fi, err := os.Stat(file)
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("size=%d mtime=%d\n", fi.Size(), fi.ModTime().UnixNano()), nil
+}
+
+// keepCopy copies the ledger, at schema version have and upgraded to
+// version to, into dir/before-schema-NNN/ledger.db, after removing the
+// copies of lower schemas down to keep-1 and then the oldest beyond keep.
+// It runs before the first step of an upgrade, when nothing else writes:
+// VACUUM INTO reads through the connection, so what is only in the
 // write-ahead log is in the copy. The copy is made in a directory of its
-// own name and moved into place when it is complete, so none that is partial
-// is ever under the final name; one of the same schema from an earlier try
-// is replaced only then. A copy that fails leaves nothing behind.
-func (l *Ledger) keepCopy(ctx context.Context, dir string, have, keep int) error {
+// own name and moved into place when it is complete, with a marker that says
+// what it was, so none that is partial is ever under the final name; one of
+// the same schema from an earlier try is replaced only then. A copy that
+// fails leaves nothing behind.
+func (l *Ledger) keepCopy(ctx context.Context, dir string, have, to int, cfg *openConfig) error {
+	keep := cfg.copies
 	final := filepath.Join(dir, KeptName(have))
 	part := final + ".partial"
 	old := final + ".replaced"
@@ -71,6 +101,11 @@ func (l *Ledger) keepCopy(ctx context.Context, dir string, have, keep int) error
 			return fail("clearing "+p, err)
 		}
 	}
+	// Room for the new copy first: the older ones that go anyway.
+	l.prune(dir, have, keep-1)
+	if cfg.onCopy != nil {
+		cfg.onCopy(dir, ledgerSize(filepath.Join(dir, "ledger.db")), have, to)
+	}
 	if err := os.Mkdir(part, 0o750); err != nil {
 		return fail("making "+part, err)
 	}
@@ -80,6 +115,13 @@ func (l *Ledger) keepCopy(ctx context.Context, dir string, have, keep int) error
 	}
 	if err := syncFile(file); err != nil {
 		return fail("writing "+file, err)
+	}
+	m, err := marker(file)
+	if err != nil {
+		return fail("reading "+file, err)
+	}
+	if err := os.WriteFile(filepath.Join(part, markerName), []byte(m), 0o640); err != nil {
+		return fail("writing the copy's marker", err)
 	}
 	replaced := false
 	if _, err := os.Lstat(final); err == nil {
@@ -98,18 +140,40 @@ func (l *Ledger) keepCopy(ctx context.Context, dir string, have, keep int) error
 		os.RemoveAll(old)
 	}
 	l.kept = final
-	l.prune(dir, keep)
+	l.prune(dir, 1<<30, keep)
 	return nil
 }
 
-// prune removes the oldest copies in dir beyond keep, by schema: only
-// directories named as a copy is (KeptName), nothing else in dir. One that
-// can't be removed is left, and said in Warnings.
-func (l *Ledger) prune(dir string, keep int) {
+// ledgerSize is what the ledger at file takes: the file and its write-ahead
+// log.
+func ledgerSize(file string) int64 {
+	var n int64
+	for _, f := range []string{file, file + "-wal"} {
+		if fi, err := os.Stat(f); err == nil {
+			n += fi.Size()
+		}
+	}
+	return n
+}
+
+// copyOf is a copy of the ledger in dir that is to go: its path and the
+// bytes it holds.
+type copyOf struct {
+	path  string
+	bytes int64
+}
+
+// stale is the copies in dir of a schema below the one given, beyond the
+// keep newest of them, that may be removed, and a sentence for each that
+// may not. A copy may be removed only if it is as it was when it was
+// complete: it has its marker, its ledger.db is as the marker says, no log
+// (-wal, -shm) is beside it and it holds no copies of its own. A copy that
+// was opened as a ledger since, as one is to go back to it, holds what was
+// written there, and no other copy of it exists.
+func stale(dir string, below, keep int) (rm []copyOf, said []string) {
 	es, err := os.ReadDir(dir)
 	if err != nil {
-		l.warnings = append(l.warnings, fmt.Sprintf("the copies of the ledger in %s can't be listed to remove the oldest: %v", dir, err))
-		return
+		return nil, []string{fmt.Sprintf("the copies of the ledger in %s can't be listed to remove the oldest: %v", dir, err)}
 	}
 	type kept struct {
 		version int
@@ -122,12 +186,90 @@ func (l *Ledger) prune(dir string, keep int) {
 			continue
 		}
 		v, _ := strconv.Atoi(m[1])
-		all = append(all, kept{v, e.Name()})
+		if v < below {
+			all = append(all, kept{v, e.Name()})
+		}
 	}
 	slices.SortFunc(all, func(a, b kept) int { return b.version - a.version })
-	for _, k := range all[min(keep, len(all)):] {
-		if err := os.RemoveAll(filepath.Join(dir, k.name)); err != nil {
-			l.warnings = append(l.warnings, fmt.Sprintf("the copy %s of the ledger can't be removed: %v", filepath.Join(dir, k.name), err))
+	for _, k := range all[min(max(keep, 0), len(all)):] {
+		p := filepath.Join(dir, k.name)
+		if why := used(p); why != "" {
+			said = append(said, fmt.Sprintf("the copy %s of the ledger is not removed: %s", p, why))
+			continue
+		}
+		rm = append(rm, copyOf{p, treeSize(p)})
+	}
+	return rm, said
+}
+
+// used says why the copy in dir is not as it was when it was complete, "" if
+// it is.
+func used(dir string) string {
+	want, err := os.ReadFile(filepath.Join(dir, markerName))
+	if err != nil {
+		return "it has no marker, so it isn't known to be one serve made and left as it was"
+	}
+	got, err := marker(filepath.Join(dir, "ledger.db"))
+	if err != nil || got != string(want) {
+		return "it was opened as a ledger since it was kept, and written to"
+	}
+	for _, f := range []string{"ledger.db-wal", "ledger.db-shm"} {
+		if _, err := os.Lstat(filepath.Join(dir, f)); err == nil {
+			return "it was opened as a ledger since it was kept: " + f + " is beside it"
+		}
+	}
+	es, err := os.ReadDir(dir)
+	if err != nil {
+		return "it can't be listed: " + err.Error()
+	}
+	for _, e := range es {
+		if keptDir.MatchString(e.Name()) {
+			return "it was opened as a ledger since it was kept, and holds copies of its own"
+		}
+	}
+	return ""
+}
+
+// treeSize is the bytes of the files under dir.
+func treeSize(dir string) int64 {
+	var n int64
+	filepath.WalkDir(dir, func(_ string, e fs.DirEntry, err error) error {
+		if err == nil && !e.IsDir() {
+			if fi, err := e.Info(); err == nil {
+				n += fi.Size()
+			}
+		}
+		return nil
+	})
+	return n
+}
+
+// Prunable is the bytes that the copies in dir hold that Open removes before
+// it copies a ledger at schema have, keeping copies: those of a lower schema
+// beyond copies-1 of them that are as they were when kept. It is what
+// lapilli preflight counts as room.
+func Prunable(dir string, have, copies int) int64 {
+	rm, _ := stale(dir, have, copies-1)
+	var n int64
+	for _, c := range rm {
+		n += c.bytes
+	}
+	return n
+}
+
+// prune removes the copies in dir of a schema below the one given beyond
+// the keep newest of them that stale says may go. One that can't be removed,
+// and one that mustn't, is left, and said in Warnings.
+func (l *Ledger) prune(dir string, below, keep int) {
+	rm, said := stale(dir, below, keep)
+	for _, c := range rm {
+		if err := os.RemoveAll(c.path); err != nil {
+			said = append(said, fmt.Sprintf("the copy %s of the ledger can't be removed: %v", c.path, err))
+		}
+	}
+	for _, w := range said {
+		if !slices.Contains(l.warnings, w) {
+			l.warnings = append(l.warnings, w)
 		}
 	}
 }
