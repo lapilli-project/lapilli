@@ -137,6 +137,30 @@ func TestDocsLinks(t *testing.T) {
 	}
 }
 
+// koOldWords are the words the Korean docs left on 2026-11-30, for those the
+// screens use (docs/design/ui.md, "Times, and Korean", and TestKoreanTerms in
+// internal/serve): 알림 is a firing, 발송 a notification sent, 미탐 an
+// incident missed, 규칙 a rule; 룰러 is the ruler, and the one word with 룰.
+var koOldWords = regexp.MustCompile(`발화|놓친|놓침|놓쳤|룰[^러]|룰$`)
+
+// TestKoreanDocsWords: docs/ko/*.md say 알림 for a firing, 미탐 for an
+// incident nothing caught and 규칙 for a rule, as the screens do, never
+// 발화, 놓친, 놓침, 놓쳤, nor 룰 but in 룰러.
+func TestKoreanDocsWords(t *testing.T) {
+	parallel(t)
+	pages, err := filepath.Glob(filepath.Join("..", "..", "docs", "ko", "*.md"))
+	if err != nil || len(pages) == 0 {
+		t.Fatalf("docs/ko/*.md: %v, %d pages", err, len(pages))
+	}
+	for _, p := range pages {
+		for i, line := range strings.Split(readDoc(t, p), "\n") {
+			if m := koOldWords.FindString(line); m != "" {
+				t.Errorf("%s:%d says %q: %s", filepath.Base(p), i+1, strings.TrimRight(m, "\n"), line)
+			}
+		}
+	}
+}
+
 func readDoc(t *testing.T, path string) string {
 	t.Helper()
 	b, err := os.ReadFile(path)
