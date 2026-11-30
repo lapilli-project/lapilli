@@ -4,10 +4,72 @@
 
 ### Changed
 
+- The frame reads from the widest to the narrowest: the breadcrumb, search
+  and the account are one top row, the team and the period a row under it,
+  then the title. Signed in, the language is in the account's menu; signed
+  out, at the sidebar's foot. Background work is one quiet line, an error
+  leads with what it means for the reader, and a data source that is down
+  is said on every page and marked in the sidebar.
+- The sidebar has three groups: Monitoring (Overview, Goals, Rules,
+  Incidents, Alert history), Improve (Tasks, Proposals, Outcomes, the two
+  kinds of windows side by side) and Administration (a summary page, then
+  Teams, Roles, Data sources, Run history, Scheduled reports, the activity
+  log, Settings, Cleanup). Group names aren't links, and the Administration
+  summary lists exactly the sidebar's items.
+- The overview is titled by its week and leads with its headline sentence;
+  its numbers' trust is one line under the tiles, "What to look at" is a
+  table that names each line's window, the week in progress is drawn apart
+  in every chart, and a new deployment gets a set-up card until its steps
+  are done.
+- A rule's tabs sit right under its header; the panel and the 84 days are
+  the Summary's, which also shows the rule's expression; the other tabs have
+  a line of its numbers. Its header has the badges the list shows.
+- The rules table is a line a row, its numeric columns sort from their
+  headers, and its 12-week bars share one scale. Every list is filtered one
+  way: the filters in effect as chips under the title, few-valued ones as
+  links, the rest in "More filters" with one Apply; the team is always the
+  bar's. A bulk bar shows once a row is picked, and its result is a notice
+  of its worst outcome, failures first.
+- One action per page or section is filled; deleting is apart, says what
+  goes with it and asks for a box ticked (the server checks it); a form
+  sent with a mistake comes back with what was typed and the mistake at
+  its field, and a write that worked says so. A task, quiet window, report
+  or team is edited in one way, and a task's page leads with its labelled
+  properties and one next step.
+- Proposals: their change shows line numbers and tinted lines, the list
+  says its values, dropping one asks why, and a proposal takes comments.
+- Settings, scheduled reports, quiet windows, data sources and run history
+  say what a thing is before how it is written: settings by name with the
+  flag after it and a hint under it, schedules in words with the next
+  occurrence, a data source by what is wrong with it.
+- Korean says what on-call engineers say: 알림 for a firing, 발송 for a
+  notification, 미탐 and 탐지 for incidents, 데이터 소스 for a source.
+  English says one firing where there is one, "backtest" where it said
+  replay, and a verdict in words instead of a stone's colour. A reason
+  recorded in English is shown in the reader's language.
 - On a phone the team and the period stay on one row down to 320 CSS px in
   every language: where the bar has both, the period is a picker like the
   team's, and the team's name is no longer cut to a few letters. Wider than
   640 px nothing changes, and a period alone keeps its links.
+
+### Fixed
+
+- The team picked in the bar holds on Alert history, quiet windows,
+  scheduled reports, search and the activity log, which showed every
+  team's while the sidebar's counts were the team's; Outcomes says it
+  isn't per team.
+- A count of notifications kept since a day after the weeks shown began
+  says since when, and is a dash where it covers under half of them; it
+  read as the whole period's.
+- A backtest in which neither version fired, or over under a week, says it
+  can't tell what the change does, and the change waits instead of being
+  approved on it.
+- The Approval card of a proposal Lapilli approved by policy counts that
+  approval, where it said "0 of 1".
+- A rule, proposal, task, window, report or incident that isn't there says
+  what it was and where to look, where every one said "no such incident",
+  and an address no page is at gets the framed page.
+- The Outcomes page's tiles are a grid again at desktop width.
 
 ## [0.74.0] - 2026-11-30
 
