@@ -38,7 +38,8 @@ func withProposal(t *testing.T, more func(*Config)) (*Server, http.Handler, int6
 // backtest as a table, now beside as proposed.
 func TestProposalPage(t *testing.T) {
 	parallel(t)
-	_, h, id := withProposal(t, nil)
+	// A ledger of twelve weeks, as a backtest over under a week can't tell.
+	_, h, id := withProposal(t, func(c *Config) { c.Backfill = 84 * 24 * time.Hour })
 	path := "/proposals/" + itoa(id)
 	_, body, _ := ui(t, h, http.MethodGet, path, cy, "", nil)
 	for _, want := range []string{

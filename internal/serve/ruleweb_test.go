@@ -234,10 +234,14 @@ func TestRuleSectionsKept(t *testing.T) {
 	}
 	// What the fixture has, each on its tab.
 	for path, want := range map[string][]string{
-		"/rules/Errors?tab=firings":   {"notifications were sent for it", "Notifications are counted from", "Beside what really fired:", "The last firings found only one way"},
-		"/rules/Flapping?tab=firings": {"re-fired (", "Its alerts that re-fired most", "during a deploy of what they are about"},
-		"/rules/Errors":               {"It caught 1 incidents", `"for" 2m → 15m`, "What it says has 2 problems of fact."},
-		"/rules/Errors?tab=proposals": {"A new \"for\"", "Propose deleting it"},
+		// The notifications are kept from the day they began, which is
+		// after the twelve weeks began: a dash with since when, and a
+		// count over the week they cover.
+		"/rules/Errors?tab=firings":         {"Notifications are kept only since", "Beside what really fired:", "The last firings found only one way"},
+		"/rules/Errors?tab=firings&weeks=1": {"notifications were sent for it", "Notifications are counted from"},
+		"/rules/Flapping?tab=firings":       {"re-fired (", "Its alerts that re-fired most", "during a deploy of what they are about"},
+		"/rules/Errors":                     {"It caught 1 incidents", `"for" 2m → 15m`, "What it says has 2 problems of fact."},
+		"/rules/Errors?tab=proposals":       {"A new \"for\"", "Propose deleting it"},
 	} {
 		_, body, _ := get(t, h, path)
 		for _, w := range want {

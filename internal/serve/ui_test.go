@@ -113,6 +113,9 @@ func TestContextCarried(t *testing.T) {
 			text := squashed(nodeText(n))
 			// The bar's team choices each carry the team they choose.
 			choice := inPicker(n)
+			if w.Code == http.StatusSeeOther {
+				continue // where it goes, with the context it was asked with
+			}
 			if w.Code != http.StatusOK {
 				if l.Query().Has("team") || l.Query().Has("weeks") {
 					t.Errorf("%s, %d: %q (%q) carries the context", p, w.Code, href, text)
