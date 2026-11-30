@@ -125,6 +125,8 @@ type ruleTab struct {
 	ID, Name, Param  string
 	Count            int
 	Counted, Current bool
+	// Bad says its count is of something broken: expectations broken.
+	Bad bool
 }
 
 // tabsOf are a rule's page's tabs, the one shown current, each counted
@@ -147,6 +149,7 @@ func tabsOf(v *ruleView) []ruleTab {
 		if t.id != "overview" {
 			x.Param = t.id
 			x.Count, x.Counted = counts[t.id], true
+			x.Bad = t.id == "expectations" && v.Expect != nil && v.Expect.Broken > 0
 		}
 		out = append(out, x)
 	}
@@ -174,7 +177,8 @@ func ruleActions(p page, v ruleView) []pageAction {
 		p.Link(v.Path+"#note", "edit", "note")}
 	ids, last := map[string]string{}, map[string]int{}
 	for i := range as {
-		as[i].Quiet = i > 0
+		// On the proposals tab the form there is the one filled action.
+		as[i].Quiet = i > 0 || v.Tab == "proposals"
 		why := as[i].Why + "\x00" + as[i].WhyOf
 		if as[i].Why == "" {
 			as[i].Href = to[i]
@@ -280,6 +284,9 @@ type moved struct {
 	On            bool
 	By            int
 	Up, Pt, Plain bool
+	// Neutral says the change is told and not called better or worse: a rise
+	// in a precision still under the noisy line isn't good news.
+	Neutral bool
 }
 
 // Amount is the change without its sign: 3, 2, 0. The page says which
@@ -289,7 +296,7 @@ func (m moved) Amount() string { return strconv.Itoa(max(m.By, -m.By)) }
 // Class is better or worse, or "" for no change.
 func (m moved) Class() string {
 	switch {
-	case m.By == 0, m.Plain:
+	case m.By == 0, m.Plain, m.Neutral:
 		return ""
 	case (m.By > 0) == m.Up:
 		return "better"
@@ -311,6 +318,8 @@ func sharePct(n, all int) (int, bool) {
 type rulePanel struct {
 	Precision   string
 	PrecisionBy moved // in points
+	// PrecisionUnder says the precision is under the noisy line.
+	PrecisionUnder bool
 	// Firings are those judged; Black of them caught nothing, Unjudged of
 	// those with no record to judge them by; Excused, more, a quiet window
 	// excused.
@@ -529,6 +538,9 @@ func (s *Server) glance(ctx context.Context, v *ruleView, t *tallies, vs []versi
 				p.BacktestBy = moved{On: true, By: c.Share - int(math.Round(b.Share()*100)), Up: true, Pt: true}
 			}
 		}
+	}
+	if pr, ok := sharePct(v.White, v.Firings-v.Unjudged); ok && float64(pr) < 100*noisyAt(t.o).Precision {
+		p.PrecisionUnder, p.PrecisionBy.Neutral = true, true
 	}
 	v.Panel = p
 	return s.marks(ctx, v, vs, own, first)

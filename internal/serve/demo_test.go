@@ -498,7 +498,7 @@ func TestDemoLedger(t *testing.T) {
 		t.Errorf("%d rules", len(perf))
 	}
 	_, body, _ := get(t, s.Handler(), "/incidents?weeks=12")
-	for _, want := range []string{"✗ nothing fired", "◐ SearchIndexLag", ", noisy", "DNS resolution failures", "nearly caught by SearchErrors"} {
+	for _, want := range []string{"✕ nothing fired", `◐ <a href="/rules/SearchIndexLag`, ", noisy", "DNS resolution failures", "nearly caught by SearchErrors"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("/incidents: no %q", want)
 		}

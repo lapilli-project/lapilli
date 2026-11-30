@@ -241,7 +241,7 @@ func TestHeatLeavesNoRecordOut(t *testing.T) {
 		t.Fatalf("heat %+v, left %v", v.Heat, v.HeatLeft)
 	}
 	for i, c := range v.Heat[0].Cells {
-		if v.HeatWeeks[i] == "10-26" && (c.Black != 0 || !strings.Contains(c.Title, "fired with no incident written down")) {
+		if v.HeatWeeks[i].Label == "10-26" && (c.Black != 0 || !strings.Contains(c.Title, "fired with no incident written down")) {
 			t.Errorf("the week before: %+v", c)
 		}
 	}
@@ -266,7 +266,7 @@ func TestHoursWithNoRecord(t *testing.T) {
 	}
 	s.jobs(ctx, true)
 	_, body, _ := get(t, s.Handler(), "/rules/Errors?tab=firings")
-	if !strings.Contains(body, "Of its firings, with no incident written down to judge them by,") || strings.Contains(body, "Of the firings that caught nothing,") {
+	if !strings.Contains(body, "<dt>Firings while asleep</dt><dd>9<small>with no incident written down to judge them by</small>") || strings.Contains(body, "that caught nothing</small>") {
 		t.Errorf("hours: %q", body[max(0, strings.Index(body, `id="hours"`)):min(len(body), strings.Index(body, `id="hours"`)+400)])
 	}
 }

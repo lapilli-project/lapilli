@@ -217,11 +217,11 @@ func TestLedeSaysWhatTheLastRunReplayed(t *testing.T) {
 		s := replayServer(t, 3, "")
 		failRun(t, s, "Errors")
 		_, body, _ := get(t, s.Handler(), "/")
-		if !strings.Contains(body, `<span class="status-bad"><span aria-hidden="true">✕</span> Last run 2026-11-03 12:01 couldn&#39;t replay its one rule: reading errors:`) ||
+		if !strings.Contains(body, `<p class="status-bad"><span aria-hidden="true">✕</span> Last run 2026-11-03 12:01 couldn&#39;t replay its one rule: reading errors:`) ||
 			!strings.Contains(body, `<a href="/runs">Run history</a>`) {
-			t.Errorf("the lede of a run that replayed its one rule not:\n%s", cutOf(body, `<p class="lede">`, "</p>"))
+			t.Errorf("the lede of a run that replayed its one rule not:\n%s", cutOf(body, `<p class="lede">`, "</section>"))
 		}
-		if strings.Contains(cutOf(body, `<p class="lede">`, "</p>"), "Last run 2026-11-03 12:01.") {
+		if strings.Contains(cutOf(body, `class="health quiet"`, "</p>"), "Last run 2026-11-03 12:01") {
 			t.Error("a run that replayed nothing is said to have run")
 		}
 	})
@@ -229,22 +229,22 @@ func TestLedeSaysWhatTheLastRunReplayed(t *testing.T) {
 		s := replayServer(t, 3, idleRules)
 		failRun(t, s, "Errors", "Idle", "Idle2")
 		_, body, _ := get(t, s.Handler(), "/")
-		if !strings.Contains(body, `<span class="status-bad"><span aria-hidden="true">✕</span> Last run 2026-11-03 12:01 replayed none of the 3 rules: reading errors:`) {
-			t.Errorf("the lede:\n%s", cutOf(body, `<p class="lede">`, "</p>"))
+		if !strings.Contains(body, `<p class="status-bad"><span aria-hidden="true">✕</span> Last run 2026-11-03 12:01 replayed none of the 3 rules: reading errors:`) {
+			t.Errorf("the lede:\n%s", cutOf(body, `<p class="lede">`, "</section>"))
 		}
 	})
 	t.Run("some", func(t *testing.T) {
 		s := replayServer(t, 3, idleRules)
 		failRun(t, s, "Idle")
 		_, body, _ := get(t, s.Handler(), "/")
-		if !strings.Contains(body, `<span class="status-warn"><span aria-hidden="true">⚠&#xFE0E;</span> Last run 2026-11-03 12:01: 1 of 3 rules couldn&#39;t be replayed.</span> <a href="/runs">Run history</a>`) {
-			t.Errorf("the lede:\n%s", cutOf(body, `<p class="lede">`, "</p>"))
+		if !strings.Contains(body, `<p class="status-warn"><span aria-hidden="true">⚠&#xFE0E;</span> Last run 2026-11-03 12:01: 1 of 3 rules couldn&#39;t be replayed. <a href="/runs">Run history</a></p>`) {
+			t.Errorf("the lede:\n%s", cutOf(body, `<p class="lede">`, "</section>"))
 		}
 	})
 	t.Run("all replayed", func(t *testing.T) {
 		s := replayServer(t, 3, "")
 		_, body, _ := get(t, s.Handler(), "/")
-		lede := cutOf(body, `<p class="lede">`, "</p>")
+		lede := cutOf(body, `class="health quiet"`, "</p>")
 		if strings.Contains(lede, "replay") && strings.Contains(lede, "couldn") || !strings.Contains(lede, "Last run ") {
 			t.Errorf("the lede of a run that went well:\n%s", lede)
 		}
@@ -493,40 +493,40 @@ func TestOverviewHierarchy(t *testing.T) {
 	})
 	t.Run("by rule", func(t *testing.T) {
 		look := cutOf(body, `id="look-h"`, "</section>")
-		items := regexp.MustCompile(`(?s)<ol class="actions">(.*?)</ol>`).FindStringSubmatch(look)
-		if items == nil {
-			t.Fatal("no list")
+		per := map[string][]string{}
+		for _, row := range strings.Split(look, "<tr>")[1:] {
+			name := regexp.MustCompile(`<th scope="row" class="look-what"><a href="/rules/([^"?]+)`).FindStringSubmatch(row)
+			if name == nil {
+				continue
+			}
+			per[name[1]] = append(per[name[1]], row)
+			if n := strings.Count(strings.SplitN(row, "</th>", 2)[0], "<a "); n != 1 {
+				t.Errorf("%d links in the name of a row: %s", n, row)
+			}
 		}
-		lis := strings.Split(items[1], `<li><span class="look-what`)
 		grouped := 0
-		seen := map[string]bool{}
-		for _, li := range lis[1:] {
-			if strings.Contains(li, "look-rule") {
+		for name, rows := range per {
+			if len(rows) > 1 {
 				grouped++
-				name := regexp.MustCompile(`<a href="/rules/([^"?]+)`).FindStringSubmatch(li)
-				if name == nil || seen[name[1]] {
-					t.Errorf("an item of a rule shown twice or with no link: %v", name)
-				} else {
-					seen[name[1]] = true
-				}
-				if n := strings.Count(li, "<form"); n > 1 {
-					t.Errorf("%d task controls in one item", n)
-				}
-				if strings.Count(li, `<li>`) < 2 {
-					t.Errorf("an item of a rule with one line: %s", li)
-				}
+			}
+			forms := 0
+			for _, row := range rows {
+				forms += strings.Count(row, "<form")
+			}
+			if forms > 1 {
+				t.Errorf("%d task controls for the rows of %s", forms, name)
 			}
 		}
 		if grouped == 0 {
 			t.Fatalf("no rule has two things to look at in the demo:\n%s", look)
 		}
 		for _, a := range d.Actions {
-			if a.Rule != "" && seen[a.Rule] && !strings.Contains(look, html.EscapeString(a.Text)) {
-				t.Errorf("a line of %s is gone: %q", a.Rule, a.Text)
+			if a.Rule != "" && per[a.Rule] != nil && !strings.Contains(look, html.EscapeString(cmpOr(a.Reason, a.Detail))) {
+				t.Errorf("a line of %s is gone: %q", a.Rule, cmpOr(a.Reason, a.Detail))
 			}
 		}
-		if n := strings.Count(look, "<li><span class=\"look-what"); n > actionsShown || len(d.Items) > actionsShown {
-			t.Errorf("%d items", n)
+		if len(d.Items) > actionsShown {
+			t.Errorf("%d items", len(d.Items))
 		}
 	})
 	t.Run("selector in code", func(t *testing.T) {

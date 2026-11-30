@@ -777,7 +777,7 @@ func TestFirstProposeWhileOneWaits(t *testing.T) {
 	s := proposeServer(t, nil)
 	keepRecordIn(t, s)
 	h := s.Handler()
-	form := `<input type="hidden" name="from" value="suggestion"><input type="hidden" name="for" value="30m"><button>Propose it</button>`
+	form := `<input type="hidden" name="from" value="suggestion"><input type="hidden" name="for" value="30m"><button class="quiet-button">Propose it</button>`
 	if _, body := getAs(t, h, "/rules/BulkA", bo); !strings.Contains(body, form) || strings.Contains(body, `id="first-propose-why"`) {
 		t.Fatalf("before a proposal, BulkA's first step isn't its form:\n%s", firstStep(body))
 	}
@@ -841,7 +841,7 @@ func TestProposeFormsWhileOneWaits(t *testing.T) {
 		if _, body := getAs(t, h, "/rules/Errors?tab=proposals", bo); !strings.Contains(body, `<button>Propose it, with its backtest</button>`) || strings.Contains(body, `id="propose-open"`) {
 			t.Errorf("%s, the Proposals tab's forms aren't an editor's to send", when)
 		}
-		if _, body := getAs(t, h, "/rules/Errors", bo); !strings.Contains(body, `<button>Propose it, for a person to approve</button>`) || strings.Contains(body, `id="says-open"`) {
+		if _, body := getAs(t, h, "/rules/Errors", bo); !strings.Contains(body, `<button class="quiet-button">Propose it, for a person to approve</button>`) || strings.Contains(body, `id="says-open"`) {
 			t.Errorf("%s, the summary has no fix to what Errors says to send", when)
 		}
 	}

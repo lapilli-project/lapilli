@@ -238,7 +238,7 @@ func TestTeamsSuggestedAsOwnersWould(t *testing.T) {
 		}
 	}
 	for rule, said := range map[string]string{
-		"PayErrors":  "Its name matches <bdi>pay</bdi>&#39;s pattern, <bdi>^PayE</bdi>.",
+		"PayErrors":  "Owned by <bdi>pay</bdi>, by its name&#39;s pattern.",
 		"PayLatency": "Its note names the team.",
 		"CartSlow":   "Its labels have <bdi>owner=cart</bdi>, which <bdi>carts</bdi> owns by.",
 		"Plain":      "No team owns it. No team&#39;s name pattern or labels match it.",

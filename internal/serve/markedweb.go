@@ -454,6 +454,12 @@ type markedView struct {
 	Draft markedDraft
 	// Has says the ledger keeps any.
 	Has bool
+	// Add says the form is asked for open (add=1). Empty is what the page
+	// says with nothing to list, and EmptyAdd the same with its one action,
+	// for those who may add one.
+	Add      bool
+	Empty    emptyView
+	EmptyAdd emptyView
 }
 
 type markedKindView struct {
@@ -521,6 +527,14 @@ func (s *Server) markedPage(r *http.Request) (any, error) {
 		return nil, err
 	}
 	v.Draft = markedDraft{Pick: s.teamPick(r, o), Kinds: kinds, Back: s.backFor(r, "marked")}
+	// A form sent with a mistake comes back open, with what was typed.
+	v.Add = r.URL.Query().Get("add") == "1" || v.Draft.Back.On
+	v.Empty = emptyView{Kind: "first", Title: "No marked window yet", Text: "Mark a sale, a launch or a campaign: what fires during it is read inside its kind and outside it."}
+	if v.Has {
+		v.Empty = emptyView{Kind: "done", Title: "No occurrence in the last twelve weeks, or in the next four."}
+	}
+	v.EmptyAdd = v.Empty
+	v.EmptyAdd.Links = []emptyLink{{"Add a marked window", s.pageContext(r).Link("/marked#add", "add", 1)}}
 	return v, nil
 }
 

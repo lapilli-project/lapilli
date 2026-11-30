@@ -118,7 +118,7 @@ func TestServeAfterEnd(t *testing.T) {
 
 	h := s.Handler()
 	for _, c := range []struct{ path, want string }{
-		{"/incidents", "✗ nothing in time; after its end: Errors +1m"},
+		{"/incidents", "✕ nothing in time; after its end: Errors +1m"},
 		{"/incidents/INC-L", "Nothing in time."},
 		{"/incidents/INC-L", "+1m after its end"},
 		{"/rules/Errors", "1 of the firings that caught nothing came after an incident they agree with was over"},

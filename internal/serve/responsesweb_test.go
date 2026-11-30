@@ -172,7 +172,7 @@ func TestResponsesAlertHistoryNotShown(t *testing.T) {
 func TestResponsesRulePage(t *testing.T) {
 	parallel(t)
 	s := respUIServer(t, true, "", nil)
-	body := getPage(t, s, "/rules/checkout-5xx?tab=firings")
+	body := getPage(t, s, "/rules/checkout-5xx") + getPage(t, s, "/rules/checkout-5xx?tab=firings")
 	for _, want := range []string{"<summary>Actionable", "1 changed, 1 acknowledged, 3 unanswered, 0 routine, 1 none", "1 useful, 3 not useful", `<th scope="col">Response</th>`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the rule page lacks %q", want)

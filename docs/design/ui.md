@@ -2283,6 +2283,84 @@ says the date with each time. The rows are a table, a rule's name in a
 row header and its firings an SVG on the shared axis; the same numbers,
 and when each firing started, are a table in a `<details>` under it.
 
+### The monitoring pages after the design review
+
+What changed on the overview, a rule's page, an incident's page, Alert
+history and Marked windows; where it differs from what is above, this is
+how they are.
+
+**The overview** is titled by the week it is about ("Week of 2026-10-26"),
+and its lede is one line: compared with the week before, the trends cover
+12 weeks. The headline sentence comes first after it, then the tiles (the
+four, then the rest, smaller), then one small line of how far to trust
+them: the backtest's agreement with what fired, the last run and its
+history. Then What to look at, the heatmap, the trend (the charts), the
+weeks as a table, and last the open tasks, the goals and the outcomes.
+
+- What to look at is a table: What (one link: the rule, or an incident, a
+  goal), Why (plain text, with the time it speaks of under it: "week of
+  10-26", "4 weeks", "backtest 10-26 → 11-02"), the suggested action, and
+  the task (the pill, or "Make it a task"). Several rows may be of one
+  rule; the item has one task control.
+- The week still going is drawn apart in every chart: its columns lighter
+  and dashed, its point on the precision line hollow and joined by a
+  dashed step, and a legend entry, "so far, 2 of 7 days". The heatmap
+  leaves it out of the shades (its scale is the whole weeks'), draws it
+  dashed, and on a phone leaves its column off, so that it starts at the
+  last whole week. The data label of the precision chart is on the last
+  whole week.
+- The precision chart's axis reaches the noisy line, drawn and named. A
+  tile's sparkline starts at zero (times before an incident began keep
+  their below), so 5 to 7 isn't a doubling. Caught is blue in every chart
+  and legend; missed is ✕.
+- A "Set up" card heads the page while a step is open: the teams the rules'
+  labels suggest and none made (to Teams), no incident from any source (to
+  the incident sources), the weekly digest on and going nowhere (to
+  Settings). Each goes when done, the card with the last.
+
+**A rule's page** has the tabs right under the header (name, badges,
+actions, what is known of it, what to check). The panel, the episodes and
+the 84 days belong to the Summary; every other tab has one line of its
+numbers: Fired, Precision, Caught, Notifications. The Summary opens with
+"What it is": the expression, `for` and `keep_firing_for` of the version in
+effect (the threshold is in the expression). The header's badges are the
+list's, a broken expectation among them, and the Expectations tab's count
+is red when one is broken. A precision under the noisy line says so under
+its number, and its change isn't called better, whatever way it went. One
+filled button: "Propose a change" (on the Proposals tab, the form's);
+the rest are quiet. The definition of an episode is behind a "?", and a
+rule owned by its name's pattern says so, the pattern behind a "The
+pattern". The Firings tab's numbers are stat grids, each with its unit
+in its name: "Notifications while asleep" (what was sent) beside
+"Firings while asleep" (what fired). The qualifier of the notification
+counts, since when they are counted, is a `<small>` under the first.
+
+**An incident's page** has its verdict beside its name, as the list says it
+(✓ caught, ◐ only noisy rules caught it, ✕ missed). A missed incident a
+rule nearly caught has, as its one filled action, a task to make that rule
+catch it (there is no link that starts a proposal with the change: the
+proposal forms are posted); the near miss's words are beside it. The
+timeline has the card's whole width, an axis ticked every 5 minutes to 24
+hours (the least that gives eight or fewer) with the incident's start and
+end marked and said, and shows its window when nothing fired. The list
+says how an incident was caught once: the rule, a link, and how long
+before or after it (no Lead column), and the sentence over it no longer
+repeats the counts the filters carry.
+
+**Alert history** says in one line what the page is for, and keeps how it
+works behind "How it works". Its hour chart has a scale (0 and the most in
+an hour), and an hour that hasn't come is a dashed box, not a quiet hour's
+short bar. A rule's name breaks where its words begin (`wbr`), never in
+the middle of one. Not done: a "Last 24 hours" beside the day picker; the
+page, its hour chart (by the clock hour of one day) and its links are of a
+day, and a span would change all three.
+
+**Marked windows** says what it is for in a line, how it works behind "How
+it works", and, with none, is the `empty` state with its one action, the
+form folded behind it as Incidents' is (`add=1` opens it). An occurrence's
+start and end are one column, so the table fits beside the sidebar at
+1,280 px.
+
 ## First use
 
 Bundle 20, from a real deployment used as a first-time reader would: 62
