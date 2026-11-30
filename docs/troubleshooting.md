@@ -414,8 +414,9 @@ lapilli serve: --ledger-url-file: the ledger was written by a newer lapilli (sch
 
 A newer release upgraded the ledger's schema as it started, and this one
 can't open it: serve stops as it starts, and in Kubernetes its pod restarts
-over and over. Run the newer release again, or go back to a copy taken
-before the upgrade:
+over and over. Run the newer release again, or go back to the copy serve
+kept before the upgrade (`before-schema-NNN` beside `ledger.db`), or one
+taken before it:
 [Going back after a schema upgrade](../charts/lapilli/README.md#going-back-after-a-schema-upgrade).
 [`lapilli preflight`](#ledgersqlite) says it before a deploy.
 

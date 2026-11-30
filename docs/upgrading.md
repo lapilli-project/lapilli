@@ -52,14 +52,15 @@ knows 21): stopping`), and the rollout replaces it
 ([Several replicas](serve.md#several-replicas)).
 
 `lapilli ledger copy` brings the ledger it copies from to its own schema
-first, as serve would. `lapilli preflight`, given serve's flags where serve
-runs, opens the ledger read-only and says, from 0.53 on, which of these it
-is ([Before it is deployed](serve.md#before-it-is-deployed)):
+first, as serve would, keeping a copy of a SQLite ledger it upgrades as
+serve does (`--ledger-copies`). `lapilli preflight`, given serve's flags
+where serve runs, opens the ledger read-only and says, from 0.53 on, which
+of these it is ([Before it is deployed](serve.md#before-it-is-deployed)):
 
 ```
 ok       ledger.sqlite       schema 022, this release's
-ok       ledger.sqlite       schema 021: serve upgrades the ledger from 021 to 022 as it starts, and
-                             a release before 022 can't open it after: keep a copy first
+ok       ledger.sqlite       schema 021: serve upgrades the ledger from 021 to 022 as it starts, and keeps a
+                             copy first in before-schema-021 beside it (the ledger is 1.2 GB, 9.8 GB free)
 problem  ledger.sqlite       schema 023, newer than this release's 022
 ```
 
@@ -120,10 +121,27 @@ FROM schema_version` in its Postgres database.
 - Read the changelog's entries for each release between the two. From
   0.12.0 on, the entry of a release that changes the schema says so, as
   0.55.0's does: **Ledger schema 022**, after 021.
-- Take a copy of the ledger, and upgrade once it is taken: a snapshot of
-  the disk behind the PersistentVolumeClaim, the files copied out with
-  serve stopped, or a backup of the Postgres database. The chart's README
-  says how for each, under [Going back after a schema
+- **SQLite: serve keeps the copy.** From 0.75 on, a release that is about
+  to upgrade a SQLite ledger copies it first, in `before-schema-NNN` beside
+  `ledger.db` (NNN the schema it was at: `before-schema-021` before 021 to
+  022), and starts the upgrade only once the copy is complete. A new
+  ledger, and one with nothing to upgrade, get none.
+  `--ledger-copies N` (the chart's `serve.ledger.copiesBeforeUpgrade`) is
+  how many are kept, 1 by default: once a new copy is complete the oldest,
+  by schema, are removed, and nothing else in the directory is touched. 0
+  upgrades with no copy. A copy that can't be made, for want of room on the
+  volume, stops the upgrade, leaves nothing partial and says how to go on:
+  free space or grow the volume, or start with `--ledger-copies 0`.
+  The copy is on the same volume, so the ledger takes twice its size
+  there; `lapilli preflight` says how big the ledger is and how much room
+  there is, and calls it a problem when the room is known to be less than
+  the ledger takes. What serve writes after the copy isn't in it.
+- **A snapshot is still the copy** with `--ledger-copies 0`, to go back
+  further than the copies kept reach, and for Postgres, which lapilli
+  doesn't copy: a snapshot of the disk behind the PersistentVolumeClaim,
+  the files copied out with serve stopped, or a backup of the Postgres
+  database, taken before the upgrade. The chart's README says how for each,
+  under [Going back after a schema
   upgrade](../charts/lapilli/README.md#going-back-after-a-schema-upgrade).
   Not with the new release's `lapilli ledger copy`: it brings the ledger to
   its own schema first.
@@ -142,9 +160,25 @@ FROM schema_version` in its Postgres database.
 
 A release from before the change refuses the upgraded ledger, so going back
 is going back to the ledger as it was: the copy taken before the upgrade,
-with the release before. Not with `helm rollback`; the steps are in [the
-chart's README](../charts/lapilli/README.md#going-back-after-a-schema-upgrade).
-What came in after the copy that can't be replayed isn't in it.
+with the release before. Not with `helm rollback`.
+
+- **With the copy serve keeps** (SQLite, from 0.75), start the release
+  before with `--ledger DIR/before-schema-NNN`, NNN the schema it knows:
+  `lapilli serve --ledger /var/lib/lapilli/before-schema-021 ...` opens
+  the copy as a ledger of its own. On the chart, it is `helm upgrade
+  --version BEFORE` with the same claim and `extraArgs:
+  ["--ledger=/var/lib/lapilli/before-schema-021"]`: the chart renders
+  `extraArgs` after its own `--ledger`, and serve takes the last one it is
+  given (every release from 0.50 does both, and a test pins them). What
+  serve wrote after the copy isn't in it. Going forward again with that
+  `--ledger` kept upgrades the copy, after a copy of its own, in
+  `before-schema-021/before-schema-021`; the upgraded `ledger.db` stays
+  beside the copy until you delete it. Steps and what to check are in [the
+  chart's README](../charts/lapilli/README.md#going-back-after-a-schema-upgrade).
+- **From a snapshot or a backup**, with `--ledger-copies 0`, a volume lost
+  with its copies, further back than the copies kept, or Postgres: the
+  steps are in the same section of the chart's README. What came in after
+  the copy that can't be replayed isn't in it.
 
 ## From `--impact` to named signals
 

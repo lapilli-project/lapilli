@@ -332,7 +332,10 @@ is killed, another leads within some 17 seconds; when it stops, within 2.
 A release that changes the ledger's schema says so in the changelog
 (**Ledger schema 022**, after 021), and from 0.53 on the new release's
 `lapilli preflight` says so beforehand: `serve upgrades the ledger from
-021 to 022 as it starts, and a release before 022 can't open it after`.
+021 to 022 as it starts, and keeps a copy first in before-schema-021 beside
+it`, with how big the ledger is and how much room the claim has (with
+`serve.ledger.copiesBeforeUpgrade: 0`, `and a release before 022 can't open
+it after: keep a copy first`).
 serve upgrades the ledger as it starts, and a release before can't open
 it: it stops as it starts, saying `--ledger: the ledger was written by a
 newer lapilli (schema 22; this one knows 21)` (on Postgres,
@@ -340,7 +343,65 @@ newer lapilli (schema 22; this one knows 21)` (on Postgres,
 back is going back to the ledger as it was, and only a copy taken before
 the upgrade gives that.
 
-Before upgrading, take the copy, and upgrade only once it is taken:
+#### SQLite: the copy serve keeps
+
+From 0.75 on, a release that upgrades a SQLite ledger copies it first, on
+the claim it is on: `ledger.db` as it was, in `before-schema-NNN` beside it
+(`/var/lib/lapilli/before-schema-021`, NNN the schema the ledger was at).
+`serve.ledger.copiesBeforeUpgrade` (`--ledger-copies`) is how many are
+kept, 1 by default: the oldest, by schema, is removed once a new one is
+complete, and nothing else in the directory is touched. 0 upgrades with no
+copy. A new ledger and one with nothing to upgrade get none. If the copy
+can't be made, for want of room on the claim, serve doesn't upgrade, and
+says how to go on: free space or grow the claim, or set 0. Nothing is
+rendered with `serve.ledger.persistence: false` or Postgres.
+
+The copy takes room: the ledger is twice its size on the claim while it is
+upgraded and after, so size `serve.ledger.size` for that, and grow the claim
+before the upgrade if `lapilli preflight` says there is less room than the
+ledger takes.
+
+To go back with it, one change: **the release before, the same claim, and
+`extraArgs`** that point serve at the copy:
+
+```yaml
+extraArgs: ["--ledger=/var/lib/lapilli/before-schema-021"]
+```
+
+with `helm upgrade --version BEFORE` and your values, or by changing the
+chart's version and `extraArgs` together in Git. Not `helm rollback`, nor a
+GitOps tool's history: they take the old revision's values, which have no
+`extraArgs`, and the release before would open the upgraded ledger
+and restart over and over. The chart renders `extraArgs` after its own
+`--ledger=/var/lib/lapilli`, and serve takes the last `--ledger` it is
+given, so the release before opens the copy: every chart from 0.50 does
+both, and a test pins them. One replica is `Recreate`: the upgraded pod
+stops before the one before starts.
+
+- **What serve wrote after the copy isn't in it**: the ledger as it was
+  when the upgrade began. The first runs replay the hours since, catching up
+  as after any stop; what came in after and can't be replayed (incidents,
+  tasks, comments, proposals and settings written in the UI or the API, and
+  what was sent to its ports) isn't there.
+- **Going forward again** is the new release with that `--ledger` kept: it
+  upgrades the copy, and keeps a copy of its own first, in
+  `before-schema-021/before-schema-021`. With `extraArgs` taken out
+  instead, it opens `ledger.db` as the first upgrade left it, with what that
+  held and none of what the release before wrote in the copy: pick the one
+  whose ledger you want.
+- **The upgraded `ledger.db`** stays on the claim beside the copy, for an
+  upgrade tried again; delete it, and `before-schema-021` with it, when it
+  is no longer wanted.
+- **Check it** as below: the pod is ready, its log has no `--ledger:`
+  error, and `lapilli preflight` with serve's flags and `--ledger` naming
+  the copy says `schema 021, this release's`.
+
+#### When the copy isn't enough: a snapshot
+
+The copy won't do with `copiesBeforeUpgrade: 0`, with a claim lost with its
+copies, or to go back further than the copies reach: with one copy, two
+upgrades in a row leave the copy of the second only. Then it is a copy taken
+before the upgrade, and the upgrade only once it is taken:
 
 - **SQLite, with CSI snapshots**: a `VolumeSnapshot` whose
   `source.persistentVolumeClaimName` is `FULLNAME-ledger`. It is taken in
@@ -357,12 +418,13 @@ Before upgrading, take the copy, and upgrade only once it is taken:
   of the new release: it brings the ledger it copies from to its own
   schema first.
 - **Postgres**: a backup of the database, or the time to restore it to.
+  lapilli keeps no copy of a Postgres ledger.
 
 A snapshot of a running disk is to SQLite as a power cut, which it
 recovers from; what serve writes between the copy and the upgrade isn't in
 the copy, unless serve is stopped for it.
 
-To go back:
+To go back from a snapshot (or a Postgres backup):
 
 1. **Not with `helm rollback`, nor a GitOps tool's history.** They take
    the old revision's values, which have no `existingClaim`: the release

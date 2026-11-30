@@ -393,7 +393,8 @@ func TestDemoServeListen(t *testing.T) {
 // nothing to read but its own files, and nothing to send to: of the
 // configuration its flags give, every field is as a Config with none
 // given has it, but those that say where its files are, where it listens,
-// how it judges and runs, and that it is read-only. A field added to serve
+// how it judges and runs, how many copies it keeps of a ledger it upgrades (a
+// demo's is new), and that it is read-only. A field added to serve
 // with a default fails this until it is looked at here.
 func TestDemoServeSendsNothing(t *testing.T) {
 	parallel(t)
@@ -407,7 +408,7 @@ func TestDemoServeSendsNothing(t *testing.T) {
 		t.Errorf("a source named: %+v", st.f)
 	}
 	allowed := map[string]bool{
-		"RulesPath": true, "Incidents": true, "Options": true, "Step": true, "Loc": true, "Ledger": true, "Listen": true,
+		"RulesPath": true, "Incidents": true, "Options": true, "Step": true, "Loc": true, "Ledger": true, "LedgerCopies": true, "Listen": true,
 		"Every": true, "Backfill": true, "Keep": true, "KeepActivity": true, "Watch": true, "Digest": true, "Timeout": true,
 		"Parallel": true, "ImpactFor": true, "ReadOnly": true, "Version": true, "CheckContent": true, "PromtoolMemory": true,
 	}
