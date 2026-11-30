@@ -83,12 +83,12 @@ func TestOrphans(t *testing.T) {
 		{"/orphans/move", url.Values{"from": {"Errors"}, "to": {"Nope"}}, http.StatusBadRequest},
 		{"/orphans/move", url.Values{"from": {"ErrorsRate"}, "to": {"ErrorsRate"}}, http.StatusBadRequest},
 		{"/orphans/move", url.Values{"from": {"Errors"}}, http.StatusBadRequest},
-		{"/orphans/delete", url.Values{"rule": {"ErrorsRate"}}, http.StatusBadRequest},
+		{"/orphans/delete", url.Values{"rule": {"ErrorsRate"}, "ack": {"1"}}, http.StatusBadRequest},
 		// A name a note can't be on, or nothing is kept of.
-		{"/orphans/delete", url.Values{"rule": {long}}, http.StatusBadRequest},
+		{"/orphans/delete", url.Values{"rule": {long}, "ack": {"1"}}, http.StatusBadRequest},
 		{"/orphans/move", url.Values{"from": {long}, "to": {"ErrorsRate"}}, http.StatusBadRequest},
-		{"/orphans/delete", url.Values{"rule": {"a\nb"}}, http.StatusBadRequest},
-		{"/orphans/delete", url.Values{"rule": {"NothingKept"}}, http.StatusNotFound},
+		{"/orphans/delete", url.Values{"rule": {"a\nb"}, "ack": {"1"}}, http.StatusBadRequest},
+		{"/orphans/delete", url.Values{"rule": {"NothingKept"}, "ack": {"1"}}, http.StatusNotFound},
 		{"/orphans/move", url.Values{"from": {"NothingKept"}, "to": {"ErrorsRate"}}, http.StatusNotFound},
 	} {
 		if code := post(c.path, c.v); code != c.code {
@@ -101,7 +101,7 @@ func TestOrphans(t *testing.T) {
 	if code := post("/orphans/move", url.Values{"from": {"Errors"}, "to": {"ErrorsRate"}}); code != http.StatusSeeOther {
 		t.Fatalf("moving: %d", code)
 	}
-	if code := post("/orphans/delete", url.Values{"rule": {"Gone"}}); code != http.StatusSeeOther {
+	if code := post("/orphans/delete", url.Values{"rule": {"Gone"}, "ack": {"1"}}); code != http.StatusSeeOther {
 		t.Fatalf("deleting: %d", code)
 	}
 	_, body = getAs(t, h, "/orphans", "ed@example.com")

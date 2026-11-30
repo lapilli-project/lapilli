@@ -44,7 +44,7 @@ func init() {
 	mime.AddExtensionType(".txt", "text/plain; charset=utf-8")
 }
 
-var pages = template.Must(template.New("").Funcs(funcs).Funcs(offFuncs).ParseFS(files, "templates/*.html"))
+var pages = template.Must(template.New("").Funcs(funcs).Funcs(offFuncs).Funcs(flowFuncs).ParseFS(files, "templates/*.html"))
 
 // Handler is the web UI, the API and the metrics.
 func (s *Server) Handler() http.Handler {
@@ -1044,6 +1044,10 @@ type page struct {
 	Here, HereName string
 	Crumb          crumbOf
 	Bar            barView
+	// Saved is what a write that worked says on the page it lands on, and
+	// Form what a form sent with a mistake comes back with (flowweb.go).
+	Saved string
+	Form  formBack
 }
 
 // Link is a page's URL with the page context; see pageCtx.Link.
@@ -1110,6 +1114,7 @@ func (s *Server) page(r *http.Request, name string, v any) page {
 		// inside, and the version is no stranger's business.
 		p.Status.Doing, p.Status.Judged, p.Status.Err, p.Status.ChangesPaused, p.Status.Version = "", 0, "", false, ""
 	}
+	p.Saved, p.Form = savedText(l, r.URL.Query()), formBackIn(r.Context())
 	p.Here, p.HereName = navPage(name)
 	p.Nav, p.Crumb, p.Bar = s.nav(r.Context(), p), crumbsOf[name], barOf(name, r, p.Ctx)
 	back := unsaid(r.URL)
@@ -1141,6 +1146,12 @@ func unsaid(u *url.URL) string {
 
 // render writes a page, in the reader's language.
 func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, v any) {
+	s.renderStatus(w, r, name, v, http.StatusOK)
+}
+
+// renderStatus writes a page with a status: a form sent with a mistake
+// comes back as its page, 400.
+func (s *Server) renderStatus(w http.ResponseWriter, r *http.Request, name string, v any, code int) {
 	var b bytes.Buffer
 	p := s.page(r, name, v)
 	if err := pagesIn[p.Lang].ExecuteTemplate(&b, name, p); err != nil {
@@ -1153,6 +1164,9 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, v a
 		t.give()
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if code != http.StatusOK {
+		w.WriteHeader(code)
+	}
 	w.Write(b.Bytes())
 }
 
@@ -1628,6 +1642,8 @@ func (s *Server) postSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	values := map[string]string{}
+	fp := s.settingsFail("settings", "#settings")
+	var errs []fieldErr
 	for _, st := range settable {
 		v := strings.TrimSpace(r.PostFormValue(st.key))
 		if r.PostFormValue("reset-"+st.key) != "" {
@@ -1638,8 +1654,8 @@ func (s *Server) postSettings(w http.ResponseWriter, r *http.Request) {
 		if v != "" {
 			var o verdict.Options
 			if err := apply(&o, st.key, v); err != nil {
-				s.oops(w, r, bad("%s %s: %v", st.flag, v, err))
-				return
+				errs = append(errs, fieldErr{st.key, bad("%s %s: %v", st.flag, v, err)})
+				continue
 			}
 			if v == show(s.cfg.Options, st.key) {
 				v = "" // the command line's: nothing to keep
@@ -1647,13 +1663,17 @@ func (s *Server) postSettings(w http.ResponseWriter, r *http.Request) {
 		}
 		values[st.key] = v
 	}
+	if len(errs) > 0 {
+		s.formFail(w, r, fp, errs...)
+		return
+	}
 	before, err := s.options(r.Context())
 	if err != nil {
 		s.oops(w, r, err)
 		return
 	}
 	if err := s.l.SetSettings(r.Context(), values, s.user(r)); err != nil {
-		s.oops(w, r, err)
+		s.formFail(w, r, fp, fieldErr{Err: err})
 		return
 	}
 	after, err := s.options(r.Context())
@@ -1668,7 +1688,7 @@ func (s *Server) postSettings(w http.ResponseWriter, r *http.Request) {
 		// Here, and through the ledger, wherever the leader runs.
 		s.askRejudge(r.Context())
 	}
-	back(w, r, "/settings")
+	s.wrote(w, r, "/settings", "settings", 0)
 }
 
 func (s *Server) settingsYAML(w http.ResponseWriter, r *http.Request) {

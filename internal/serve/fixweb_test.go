@@ -202,7 +202,7 @@ func TestWindowPreview(t *testing.T) {
 		`it would have excused 20 firings that caught nothing; 0 of them are excused already.`,
 		`It doesn&#39;t fall in the next four weeks.`,
 		// The form as typed, escaped, and its buttons.
-		`<input name="title" required maxlength="200" value="Checkout &lt;b&gt;deploy&lt;/b&gt;"`, `value="` + from + `"`, `value="^Err"`, `value="service=search"`,
+		`<input id="f-title" name="title" required maxlength="200" value="Checkout &lt;b&gt;deploy&lt;/b&gt;"`, `value="` + from + `"`, `value="^Err"`, `value="service=search"`,
 		`<button name="preview" value="1" formaction="/windows#preview" class="quiet-button">Preview</button> <button>Add it</button>`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("no %s", want)
@@ -403,11 +403,11 @@ func TestFormsDisabledWithWhy(t *testing.T) {
 			forms  []string
 			status int
 		}{
-			{"/windows/1", [][2]string{{"Change it", "window-why"}}, []string{`action="/windows"`, `/windows/1/delete`}, 200},
-			{"/tasks/1", [][2]string{{"Change it", "task-why"}}, []string{`/tasks/1/delete`, `name="only"`}, 200},
-			{"/teams?edit=1", [][2]string{{"Change it", "team-why"}}, []string{`action="/teams"`}, 200},
+			{"/windows/1", [][2]string{{"Edit", "window-why"}}, []string{`action="/windows"`}, 200},
+			{"/tasks/1", [][2]string{{"Edit", "task-why"}}, []string{`name="only"`}, 200},
+			{"/teams?edit=1", [][2]string{{"Edit", "team-why"}}, []string{`action="/teams"`}, 200},
 			{"/settings", [][2]string{{"Save, and judge again", "settings-why"}}, []string{`<form method="post" action="/settings">`}, 200},
-			{"/reports/1", [][2]string{{"Change it", "report-why"}}, nil, 200},
+			{"/reports/1", [][2]string{{"Edit", "report-why"}}, nil, 200},
 			{"/incidents/impact-20261103T0600Z", [][2]string{{"Confirm or dismiss it", "incident-why"}, {"Add a task about this incident", "incident-task-why"}}, []string{`/decide`}, 200},
 			{"/rules/Errors", [][2]string{{"Change it", "note-why"}}, []string{`action="/notes"`}, 200},
 			{"/rules/Errors?tab=proposals", [][2]string{{"Propose a change", "propose-why"}}, []string{`action="/proposals"`}, 200},
@@ -455,11 +455,11 @@ func TestFormsDisabledWithWhy(t *testing.T) {
 		for _, c := range []struct {
 			who, path, label, id, why string
 		}{
-			{"vic@example.com", "/windows/" + itoa(mine), "Change it", "window-why", "Editors only"},
-			{"pat@example.com", "/windows/" + itoa(theirs), "Change it", "window-why", "Only <bdi>search</bdi>&#39;s editors"},
-			{"pat@example.com", "/tasks/" + itoa(task), "Change it", "task-why", "Only <bdi>search</bdi>&#39;s editors"},
-			{"", "/tasks/" + itoa(task), "Change it", "task-why", "Read-only: no one is signed in"},
-			{"ed@example.com", "/teams?edit=" + itoa(pay), "Change it", "team-why", "Admins only"},
+			{"vic@example.com", "/windows/" + itoa(mine), "Edit", "window-why", "Editors only"},
+			{"pat@example.com", "/windows/" + itoa(theirs), "Edit", "window-why", "Only <bdi>search</bdi>&#39;s editors"},
+			{"pat@example.com", "/tasks/" + itoa(task), "Edit", "task-why", "Only <bdi>search</bdi>&#39;s editors"},
+			{"", "/tasks/" + itoa(task), "Edit", "task-why", "Read-only: no one is signed in"},
+			{"ed@example.com", "/teams?edit=" + itoa(pay), "Edit", "team-why", "Admins only"},
 			{"ed@example.com", "/settings", "Save, and judge again", "settings-why", "Admins only"},
 			{"sam@example.com", "/rules/Errors?tab=activity", "Add a task about this rule", "activity-task-why", "Only <bdi>payments</bdi>&#39;s editors"},
 			{"sam@example.com", "/rules/Errors", "Change it", "note-why", "Only <bdi>payments</bdi>&#39;s editors"},
@@ -470,7 +470,7 @@ func TestFormsDisabledWithWhy(t *testing.T) {
 			}
 		}
 		// Whoever may, has the form, and no button disabled.
-		if _, body := as(t, h, http.MethodGet, "/windows/"+itoa(mine), "pat@example.com", "", nil); !strings.Contains(body, `action="/windows"`) || strings.Contains(body, `id="window-why"`) {
+		if _, body := as(t, h, http.MethodGet, "/windows/"+itoa(mine)+"?edit=1", "pat@example.com", "", nil); !strings.Contains(body, `action="/windows"`) || strings.Contains(body, `id="window-why"`) {
 			t.Error("pat's own team's window: no form")
 		}
 		// And the server refuses whoever may not, as before.

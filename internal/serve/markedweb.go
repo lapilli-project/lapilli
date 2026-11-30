@@ -468,6 +468,9 @@ type markedDraft struct {
 	Team                                              int64
 	Pick                                              teamPick
 	Kinds                                             []string
+	// Back is what the form came back with, when it was sent with a
+	// mistake.
+	Back formBack
 }
 
 func (s *Server) markedPage(r *http.Request) (any, error) {
@@ -517,7 +520,7 @@ func (s *Server) markedPage(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	v.Draft = markedDraft{Pick: s.teamPick(r, o), Kinds: kinds}
+	v.Draft = markedDraft{Pick: s.teamPick(r, o), Kinds: kinds, Back: s.backFor(r, "marked")}
 	return v, nil
 }
 
@@ -537,6 +540,10 @@ type markedOneView struct {
 	// Incidents are those that started during one of its occurrences.
 	Incidents []ledger.Incident
 	Draft     markedDraft
+	// Edit says the form to change it replaces the top of the page; Danger
+	// is where it is deleted.
+	Edit   bool
+	Danger dangerView
 	// Theirs says the marked file or an expression keeps it: changed
 	// there.
 	Theirs bool
@@ -594,8 +601,32 @@ func (s *Server) markedOnePage(r *http.Request) (any, error) {
 		return nil, err
 	}
 	v.Draft = markedDraftOf(m, s.cfg.Loc, s.teamPick(r, o), kinds)
+	v.Draft.Back = s.backFor(r, "marked")
+	v.Edit = r.URL.Query().Get("edit") == "1"
+	v.Danger = dangerView{Title: "Delete this marked window", Action: s.pageContext(r).Link(fmt.Sprintf("/marked/%d/delete", id)), Button: "Delete this marked window",
+		Ack: "I know it can't be undone", Back: s.backFor(r, "delete"),
+		Facts: []string{tr(lang(r), "The window is deleted; what was read inside its kind is read again without it.")}}
 	return v, nil
 }
+
+// markedFail is the page a marked window's form comes back as.
+func (s *Server) markedFail(id int64) formPage {
+	fp := formPage{name: "marked", view: s.markedPage, path: "/marked", form: "marked", anchor: "#add", labels: markedLabelsOf, rules: markedRules}
+	if id != 0 {
+		fp.name, fp.view, fp.path, fp.anchor = "markedone", s.markedOnePage, fmt.Sprintf("/marked/%d?edit=1", id), "#edit"
+		fp.pathID = strconv.FormatInt(id, 10)
+	}
+	return fp
+}
+
+var markedLabelsOf = map[string]string{"kind": "Kind", "title": "Title", "start": "Start", "end": "End", "every": "Repeats",
+	"on": "On (every month: 15, last, first sat; by cron: 0 2 * * 6)", "until": "Until (when it repeats; for good when empty)", "team": "Team",
+	"labels": "Of what it is about (all when empty)", "ack": "Confirm"}
+
+var markedRules = []fieldRule{{"a kind of marked window", "kind"}, {"isn't a kind of marked window", "kind"}, {"kinds of marked window at most", "kind"},
+	{"needs a title", "title"}, {"title is one line", "title"}, {"a title is", "title"}, {"needs a start", "end"}, {"lasts 31 days", "end"}, {"times are from 1970", "start"},
+	{"no later than a year", "start"}, {"label", "labels"}, {"no such team", "team"}, {"repeats every day", "every"}, {"shorter than how often", "end"},
+	{"repeats until", "until"}, {"schedule is 100", "on"}, {"starts at a time its schedule", "start"}, {"kinds of marked window", "kind"}}
 
 // markedDraftOf is a window's form, as kept.
 func markedDraftOf(m ledger.Marked, loc *time.Location, pick teamPick, kinds []string) markedDraft {
@@ -641,9 +672,10 @@ func (s *Server) postMarked(w http.ResponseWriter, r *http.Request) {
 		s.oops(w, r, err)
 		return
 	}
-	m, err := s.markedForm(r)
-	if err != nil {
-		s.oops(w, r, err)
+	fp := s.markedFail(formInt(r, "id"))
+	m, errs := s.markedForm(r)
+	if len(errs) > 0 {
+		s.formFail(w, r, fp, errs...)
 		return
 	}
 	o, err := s.options(r.Context())
@@ -653,43 +685,65 @@ func (s *Server) postMarked(w http.ResponseWriter, r *http.Request) {
 	}
 	id, err := s.l.PutMarked(r.Context(), m, s.user(r), o)
 	s.poke() // to carry on marking what is left
-	s.written(w, r, err, fmt.Sprintf("/marked/%d", id))
+	if err != nil {
+		s.formFail(w, r, fp, fieldErr{Err: err})
+		return
+	}
+	saved := "marked-added"
+	if m.ID != 0 {
+		saved = "marked"
+	}
+	s.wrote(w, r, fmt.Sprintf("/marked/%d", id), saved, 0)
 }
 
-// markedForm is the window a form sends.
-func (s *Server) markedForm(r *http.Request) (ledger.Marked, error) {
+// markedForm is the window a form sends, and what is wrong in it.
+func (s *Server) markedForm(r *http.Request) (ledger.Marked, []fieldErr) {
+	var errs []fieldErr
 	start, err := s.parseTime(r.PostFormValue("start"))
 	if err != nil {
-		return ledger.Marked{}, err
+		errs = append(errs, fieldErr{"start", err})
 	}
 	end, err := s.parseTime(r.PostFormValue("end"))
 	if err != nil {
-		return ledger.Marked{}, err
+		errs = append(errs, fieldErr{"end", err})
 	}
 	labels, err := markedLabels(r.PostFormValue("labels"))
 	if err != nil {
-		return ledger.Marked{}, err
+		errs = append(errs, fieldErr{"labels", err})
 	}
 	m := ledger.Marked{ID: formInt(r, "id"), Kind: strings.TrimSpace(r.PostFormValue("kind")), Title: r.PostFormValue("title"), Start: start, End: end,
 		Every: r.PostFormValue("every"), On: r.PostFormValue("on"), TeamID: formInt(r, "team"), Labels: labels}
 	if v := r.PostFormValue("until"); v != "" {
 		day, err := dateDay(v)
 		if err != nil {
-			return m, bad("until %q: want a date like 2026-12-31", v)
+			errs = append(errs, fieldBad("until", "until %q: want a date like 2026-12-31", v))
+		} else {
+			m.Until = s.l.Midnight(day)
 		}
-		m.Until = s.l.Midnight(day)
 	}
-	return m, nil
+	return m, errs
 }
 
 func (s *Server) deleteMarked(w http.ResponseWriter, r *http.Request) {
 	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err := form(r); err != nil {
+		s.oops(w, r, err)
+		return
+	}
+	if !acked(r) {
+		s.formFail(w, r, s.markedFail(id).deleting(), errNotAcked)
+		return
+	}
 	o, err := s.options(r.Context())
 	if err == nil {
 		err = s.l.DeleteMarked(r.Context(), id, s.user(r), o)
 		s.poke()
 	}
-	s.written(w, r, err, "/marked")
+	if err != nil {
+		s.oops(w, r, err)
+		return
+	}
+	s.wrote(w, r, "/marked", "marked-deleted", 0)
 }
 
 // apiMarked is GET /api/v1/marked?from=&to=: the marked windows with an

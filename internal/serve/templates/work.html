@@ -11,38 +11,63 @@
   <div class="comment-body">{{.Body}}</div>
   {{if and (not $.ReadOnly) (or (eq .By $.Me) (eq .By "anonymous"))}}<details class="inline"><summary>{{t "Change"}}</summary>
     <form method="post" action="/comments" class="grid"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="back" value="{{$.Back}}">
-      <textarea name="body" rows="3" maxlength="10000" required aria-label="{{t "Your comment"}}">{{.Body}}</textarea><button>{{t "Save"}}</button></form>
+      <textarea name="body" rows="3" maxlength="10000" required aria-label="{{t "Your comment"}}">{{.Body}}</textarea><button class="quiet-button">{{t "Save"}}</button></form>
     <form method="post" action="/comments/{{.ID}}/delete"><input type="hidden" name="back" value="{{$.Back}}"><button class="quiet-button">{{t "Delete it"}}</button></form>
   </details>{{end}}
 </li>{{end}}</ul>{{else}}<p class="quiet">{{t "Nothing said yet."}}</p>{{end}}
 {{if not .ReadOnly}}<form method="post" action="/comments" class="grid">
   <input type="hidden" name="on" value="{{.On}}"><input type="hidden" name="key" value="{{.Key}}"><input type="hidden" name="back" value="{{.Back}}">
   <textarea name="body" rows="3" maxlength="10000" required placeholder="{{t "What was decided, and why"}}" aria-label="{{t "Your comment"}}"></textarea>
-  <button>{{t "Comment"}}</button>
+  <button class="quiet-button">{{t "Comment"}}</button>
 </form>{{end}}
 </section>
 {{end}}
 
 {{define "tasklist"}}
 {{if .V}}<div class="scroll"><table>
-<thead><tr><th scope="col">{{t "Task"}}</th><th scope="col">{{t "Kind"}}</th><th scope="col">{{t "About"}}</th><th scope="col">{{t "Team"}}</th><th scope="col">{{t "Assignee"}}</th><th scope="col">{{t "Due"}}</th><th scope="col">{{t "Status"}}</th></tr></thead>
+<thead><tr><th scope="col">{{t "Task"}}</th><th scope="col">{{t "Status"}}</th><th scope="col">{{t "Due"}}</th><th scope="col">{{t "Kind"}}</th><th scope="col">{{t "About"}}</th><th scope="col">{{t "Team"}}</th><th scope="col">{{t "Assignee"}}</th></tr></thead>
 <tbody>{{range .V}}<tr class="task-{{.Status}}">
-  <td><a href="{{$.P.Link (printf "/tasks/%d" .ID)}}">#{{.ID}} {{.Title}}</a>{{with .Link}} <a href="{{.}}" rel="noopener noreferrer" class="sign" title="{{t "Issue in a tracker"}}" aria-label="{{t "Issue in a tracker"}}">↗</a>{{end}}</td><td>{{t .Kind}}</td>
+  <td><a href="{{$.P.Link (printf "/tasks/%d" .ID)}}">#{{.ID}} {{.Title}}</a>{{with .Link}} <a href="{{.}}" rel="noopener noreferrer" class="sign" title="{{t "Issue in a tracker"}}" aria-label="{{t "Issue in a tracker"}}">↗</a>{{end}}</td>
+  <td><span class="pill {{.Status}} {{status "task" .Status}}">{{t .Status}}</span></td>
+  <td class="t">{{if .Overdue}}<span class="status-bad">{{.DueText}}<br>{{t "overdue"}}</span>{{else}}{{or .DueText "–"}}{{end}}</td>
+  <td>{{t (taskKind .Kind .Rule)}}</td>
   <td>{{with .Rule}}<a href="{{$.P.Rule .}}"><bdi>{{.}}</bdi></a>{{end}}{{if and .Rule .Incident}}, {{end}}{{with .Incident}}<a href="{{$.P.Incident .}}"><bdi>{{.}}</bdi></a>{{end}}</td>
   <td>{{or .Team "–"}}</td><td>{{or .Assignee "–"}}</td>
-  <td class="t">{{if .Overdue}}<span class="status-bad">{{.DueText}}<br>{{t "overdue"}}</span>{{else}}{{or .DueText "–"}}{{end}}</td><td><span class="pill {{.Status}} {{status "task" .Status}}">{{t .Status}}</span></td>
 </tr>{{end}}</tbody></table></div>
 {{else}}<p class="quiet">{{t "None."}}</p>{{end}}
 {{end}}
 
+{{define "teamform"}}<form method="post" action="/teams" class="grid">
+  {{template "formerrors" .Back}}
+  {{with .ID}}<input type="hidden" name="id" value="{{.}}">{{end}}
+  <label>{{t "Name"}} <input id="f-name" name="name" required maxlength="64" value="{{.Back.Val "name" .Name}}" {{.Back.Attr "name" true}}></label>{{template "fnote" (.Back.Note "name" (t "For example: %s" "payments"))}}
+  <label>{{t "Rules whose names match"}} <input id="f-rules" name="rules" maxlength="200" value="{{.Back.Val "rules" .Rules}}" {{.Back.Attr "rules" true}}></label>{{template "fnote" (.Back.Note "rules" (t "For example: %s" "^Checkout"))}}
+  <label>{{t "Or whose labels have"}} <input id="f-labels" name="labels" value="{{.Back.Val "labels" .Labels}}" {{.Back.Attr "labels" true}}></label>{{template "fnote" (.Back.Note "labels" (t "For example: %s" "team=payments service=checkout"))}}
+  <label>{{t "Note"}} <input id="f-note" name="note" maxlength="5000" value="{{.Back.Val "note" .Note}}" {{.Back.Attr "note" false}}></label>{{template "fnote" (.Back.Note "note" "")}}
+  <label>{{t "Working hours"}} <input id="f-work_hours" name="work_hours" maxlength="100" value="{{.Back.Val "work_hours" .WorkHours}}" {{.Back.Attr "work_hours" true}}></label>{{template "fnote" (.Back.Note "work_hours" (t "For example: %s" "mon-fri@08:00-18:00"))}}
+  <label>{{t "Hours asleep"}} <input id="f-sleep_hours" name="sleep_hours" maxlength="100" value="{{.Back.Val "sleep_hours" .SleepHours}}" {{.Back.Attr "sleep_hours" true}}></label>{{template "fnote" (.Back.Note "sleep_hours" (t "For example: %s" "22:00-08:00"))}}
+  <label>{{t "Time zone"}} <input id="f-tz" name="tz" maxlength="64" value="{{.Back.Val "tz" .TZ}}" {{.Back.Attr "tz" true}}></label>{{template "fnote" (.Back.Note "tz" (t "For example: %s" "Europe/Berlin"))}}
+  <label>{{t "Shifts"}} <input id="f-shifts" name="shifts" maxlength="1000" value="{{.Back.Val "shifts" .Shifts}}" {{.Back.Attr "shifts" true}}></label>{{template "fnote" (.Back.Note "shifts" (t "For example: %s" "every=1w from=2026-11-02T09:00; tz=Asia/Seoul; tz=Europe/Berlin"))}}
+  <button>{{if .ID}}{{t "Save"}}{{else}}{{t "Add it"}}{{end}}</button>
+</form>{{end}}
+
 {{define "teams"}}{{$title := t "Teams"}}{{template "top" (titled . $title)}}{{$ro := not .Status.Admin}}{{with .View}}
-<div class="head"><h1>{{$title}}</h1>{{template "action" (mainAction $ "Add a team" (not $ro) "admin" "")}}</div>
+<div class="head"><h1>{{$title}}</h1>{{template "action" (quiet (mainAction $ "Add a team" (not $ro) "admin" ""))}}</div>
 <p class="lede">{{t "A team owns the rules whose names match its pattern, or whose labels have its values, and the incidents with those values. A rule's own note can name its team instead. The overview, the rules and the tasks can be shown for one team."}}</p>
+{{template "saved" $}}{{template "formtop" $}}
 {{if $.Status.RolesKept}}<p><a href="{{$.Link "/roles"}}">{{t "Roles: who may change what, and a team's own editors"}}</a></p>{{end}}
 {{range .Alike}}<p class="notice status-warn"><span class="sign" aria-hidden="true">⚠&#xFE0E;</span> {{tbdi "These teams' names differ only in letter case: %s. A new or renamed team's name is unique in any letter case: rename all but one." (join . ", ")}}</p>{{end}}
 {{if .Declared}}<p{{if $ro}} class="quiet"{{else}} id="declared-why" class="why"{{end}}>{{t "Declared in config — change it in values"}}</p>{{end}}
 {{with .Made}}{{template "teamsmade" .}}{{end}}
 {{if .Suggested.Lines}}{{template "teamsuggest" (on $ .Suggested)}}{{end}}
+{{if and .Edit (not $ro) (not .Edit.Team.Declared)}}
+<section id="edit" aria-labelledby="edit-h"><h2 id="edit-h">{{t "Edit %s" .Edit.Name}}</h2>
+{{template "teamform" .Draft}}
+<p><a href="{{$.Link "/teams"}}">{{t "Back to the teams"}}</a></p></section>
+{{else if .Edit}}
+<section id="edit" aria-labelledby="edit-h"><h2 id="edit-h">{{t "Edit %s" .Edit.Name}}</h2>
+{{if .Edit.Team.Declared}}<p>{{template "off" (quiet (offDeclared "Edit" "team-why"))}}</p>{{else}}<p>{{template "off" (quiet (offOf $ "Edit" "admin" "team-why"))}}</p>{{end}}</section>
+{{end}}
 <div class="scroll" tabindex="0" role="region" aria-label="{{t "Teams"}}"><table>
 <thead><tr><th scope="col">{{t "Team"}}</th><th scope="col">{{t "Rules matching"}}</th><th scope="col">{{t "Labels"}}</th><th scope="col">{{t "Hours"}}</th><th scope="col" class="n">{{t "Rules owned"}}</th><th scope="col" class="n">{{t "Open tasks"}}</th><td></td></tr></thead>
 <tbody>{{range .Lines}}<tr>
@@ -50,51 +75,21 @@
   <td>{{with .Team.Rules}}<code>{{.}}</code>{{else}}–{{end}}</td><td class="labels">{{or .Labels "–"}}</td>
   <td>{{with .Hours}}{{.}}{{else}}<span class="quiet">{{t "the server's"}}</span>{{end}}</td>
   <td class="n"><a href="{{$.Link "/rules" "team" .Name}}">{{.Rules}}</a></td><td class="n"><a href="{{$.Link "/tasks" "team" .Name}}">{{.Open}}</a></td>
-  <td>{{if not $ro}}{{if .Team.Declared}}{{template "off" (again (quiet (offDeclared "Change" "declared-why")))}}{{else}}<a href="{{$.Link "/teams" "edit" .ID}}">{{t "Change"}}</a>{{end}}{{end}}</td>
+  <td>{{if not $ro}}{{if .Team.Declared}}{{template "off" (again (quiet (offDeclared "Edit" "declared-why")))}}{{else}}<a class="button quiet" href="{{$.Link "/teams#edit" "edit" .ID}}">{{t "Edit"}}</a>{{end}}{{end}}</td>
 </tr>{{else}}<tr><td colspan="7" class="quiet">{{t "No teams yet."}}</td></tr>{{end}}</tbody>
 </table></div>
 {{with .Server}}<p class="quiet">{{t "A team's firings that caught nothing are counted asleep and off hours by its own hours, where it has them; by the server's otherwise: %s." .}}</p>{{end}}
-{{if not $ro}}
-{{with .Edit}}
-<h2>{{t "Change %s" .Name}}</h2>
-{{if .Team.Declared}}<p>{{template "off" (offDeclared "Change it" "team-why")}}</p>{{else}}
-<form method="post" action="/teams" class="grid">
-  <input type="hidden" name="id" value="{{.ID}}">
-  <label>{{t "Name"}} <input name="name" required maxlength="64" value="{{.Name}}"></label>
-  <label>{{t "Rules whose names match"}} <input name="rules" maxlength="200" value="{{.Team.Rules}}" placeholder="^Checkout"></label>
-  <label>{{t "Or whose labels have"}} <input name="labels" value="{{.Labels}}" placeholder="team=payments service=checkout"></label>
-  <label>{{t "Note"}} <input name="note" maxlength="5000" value="{{.Note}}"></label>
-  <label>{{t "Working hours"}} <input name="work_hours" maxlength="100" value="{{.WorkHours}}" placeholder="mon-fri@08:00-18:00"></label>
-  <label>{{t "Hours asleep"}} <input name="sleep_hours" maxlength="100" value="{{.SleepHours}}" placeholder="22:00-08:00"></label>
-  <label>{{t "Time zone"}} <input name="tz" maxlength="64" value="{{.TZ}}" placeholder="Europe/Berlin"></label>
-  <label>{{t "Shifts"}} <input name="shifts" maxlength="1000" value="{{.Shifts}}" placeholder="every=1w from=2026-11-02T09:00; tz=Asia/Seoul; tz=Europe/Berlin"></label>
-  <button>{{t "Save"}}</button>
-</form>
-<form method="post" action="/teams/{{.ID}}/delete"><button class="quiet-button">{{t "Delete it"}}</button></form>
-{{end}}
-{{else}}
+{{if and (not $ro) (not .Edit)}}
 <h2 id="add">{{t "Add a team"}}</h2>
-<form method="post" action="/teams" class="grid">
-  <label>{{t "Name"}} <input name="name" required maxlength="64" placeholder="payments"></label>
-  <label>{{t "Rules whose names match"}} <input name="rules" maxlength="200" placeholder="^Checkout"></label>
-  <label>{{t "Or whose labels have"}} <input name="labels" placeholder="team=payments service=checkout"></label>
-  <label>{{t "Note"}} <input name="note" maxlength="5000"></label>
-  <label>{{t "Working hours"}} <input name="work_hours" maxlength="100" placeholder="mon-fri@08:00-18:00"></label>
-  <label>{{t "Hours asleep"}} <input name="sleep_hours" maxlength="100" placeholder="22:00-08:00"></label>
-  <label>{{t "Time zone"}} <input name="tz" maxlength="64" placeholder="Europe/Berlin"></label>
-  <label>{{t "Shifts"}} <input name="shifts" maxlength="1000" placeholder="every=1w from=2026-11-02T09:00; tz=Asia/Seoul; tz=Europe/Berlin"></label>
-  <button>{{t "Add it"}}</button>
-</form>
+{{template "teamform" .Draft}}
 {{end}}
-{{else if .Edit}}
-<h2>{{t "Change %s" .Edit.Name}}</h2>
-<p>{{template "off" (offOf $ "Change it" "admin" "team-why")}}</p>
-{{end}}
+{{if and .Edit (not $ro) (not .Edit.Team.Declared)}}{{template "danger" .Danger}}{{end}}
 {{end}}{{template "bottom" .}}{{end}}
 
 {{define "windows"}}{{$title := t "Quiet windows"}}{{template "top" (titled . $title)}}{{$loc := .Loc}}{{$ro := .Status.ReadOnly}}{{with .View}}
-<div class="head"><h1>{{$title}}</h1>{{template "action" (mainAction $ "Add a quiet window" (editsAny $.Status) "team" "")}}</div>
+<div class="head"><h1>{{$title}}</h1>{{template "action" (quiet (mainAction $ "Add a quiet window" (editsAny $.Status) "team" ""))}}</div>
 <p class="lede">{{t "A deploy, maintenance, a load test: firings expected to be noise. A firing that starts in a quiet window and matches it, and catches nothing, is excused, neither white nor black, so it doesn't weigh on the rule's precision. One that caught an incident still counts."}}</p>
+{{template "saved" $}}{{template "formtop" $}}
 <div class="scroll" tabindex="0" role="region" aria-label="{{t "Quiet windows"}}"><table>
 <thead><tr><th scope="col">{{t "Window"}}</th><th scope="col">{{t "Start"}}</th><th scope="col">{{t "End"}}</th><th scope="col">{{t "Repeats"}}</th><th scope="col">{{t "Team"}}</th><th scope="col">{{t "Rules matching"}}</th><th scope="col">{{t "Labels"}}</th><th scope="col">{{t "By"}}</th></tr></thead>
 <tbody>{{range .Lines}}<tr{{if .Covers $.View.Now}} class="current-window"{{end}}>
@@ -116,15 +111,16 @@
 when Preview, which writes nothing, shows what it would do. Preview comes
 first, so that Enter in a field writes nothing. */}}
 {{define "windowform"}}<form method="post" action="/windows" class="grid">
+  {{template "formerrors" .Back}}
   {{with .ID}}<input type="hidden" name="id" value="{{.}}">{{end}}
-  <label>{{t "Title"}} <input name="title" required maxlength="200" value="{{.Title}}"{{if not .ID}} placeholder="{{t "Checkout deploy"}}"{{end}}></label>
-  <label>{{t "Start"}} <input name="start" type="datetime-local" required value="{{.Start}}"></label>
-  <label>{{t "End"}} <input name="end" type="datetime-local" required value="{{.End}}"></label>
-  {{template "windowrepeats" (windowForm .Every .On)}}
-  <label>{{t "Until (when it repeats; for good when empty)"}} <input name="until" type="date" value="{{.Until}}"></label>
-  {{template "windowteams" (pickOf .Pick .Team)}}
-  <label>{{t "Rules whose names match (all when empty)"}} <input name="rules" maxlength="200" value="{{.Rules}}"{{if not .ID}} placeholder="^Checkout"{{end}}></label>
-  <label>{{t "Firings whose labels have (all when empty)"}} <input name="labels" value="{{.Labels}}"{{if not .ID}} placeholder="service=checkout"{{end}}></label>
+  <label>{{t "Title"}} <input id="f-title" name="title" required maxlength="200" value="{{.Back.Val "title" .Title}}" {{.Back.Attr "title" true}}></label>{{template "fnote" (.Back.Note "title" (t "For example: %s" "Checkout deploy"))}}
+  <label>{{t "Start"}} <input id="f-start" name="start" type="datetime-local" required value="{{.Back.Val "start" .Start}}" {{.Back.Attr "start" false}}></label>{{template "fnote" (.Back.Note "start" "")}}
+  <label>{{t "End"}} <input id="f-end" name="end" type="datetime-local" required value="{{.Back.Val "end" .End}}" {{.Back.Attr "end" false}}></label>{{template "fnote" (.Back.Note "end" "")}}
+  {{template "windowrepeats" (windowForm .Back .Every .On)}}
+  <label>{{t "Until (when it repeats; for good when empty)"}} <input id="f-until" name="until" type="date" value="{{.Back.Val "until" .Until}}" {{.Back.Attr "until" false}}></label>{{template "fnote" (.Back.Note "until" "")}}
+  {{template "windowteams" (pickOf .Pick .Team .Back)}}
+  <label>{{t "Rules whose names match (all when empty)"}} <input id="f-rules" name="rules" maxlength="200" value="{{.Back.Val "rules" .Rules}}" {{.Back.Attr "rules" true}}></label>{{template "fnote" (.Back.Note "rules" (t "For example: %s" "^Checkout"))}}
+  <label>{{t "Firings whose labels have (all when empty)"}} <input id="f-labels" name="labels" value="{{.Back.Val "labels" .Labels}}" {{.Back.Attr "labels" true}}></label>{{template "fnote" (.Back.Note "labels" (t "For example: %s" "service=checkout"))}}
   <p class="row"><button name="preview" value="1" formaction="/windows#preview" class="quiet-button">{{t "Preview"}}</button> <button>{{if .ID}}{{t "Save"}}{{else}}{{t "Add it"}}{{end}}</button></p>
 </form>{{end}}
 
@@ -146,55 +142,54 @@ first, so that Enter in a field writes nothing. */}}
 {{else}}<p class="quiet">{{t "It doesn't fall in the next four weeks."}}</p>{{end}}
 </section>{{end}}
 
-{{define "windowrepeats"}}<label>{{t "Repeats"}} <select name="every"><option value="">{{t "once"}}</option>{{range $e := list "day" "week" "month" "cron"}}<option value="{{$e}}"{{if eq $e $.Every}} selected{{end}}>{{t (everyText $e)}}</option>{{end}}</select></label>
-  <label>{{t "On (every month: 15, last, first sat; by cron: 0 2 * * 6)"}} <input name="on" maxlength="100" value="{{.On}}" placeholder="first sat"></label>{{end}}
+{{define "windowrepeats"}}<label>{{t "Repeats"}} <select id="f-every" name="every" {{.Back.Attr "every" false}}><option value="">{{t "once"}}</option>{{range $e := list "day" "week" "month" "cron"}}<option value="{{$e}}"{{if $.Back.Is "every" $e $.Every}} selected{{end}}>{{t (everyText $e)}}</option>{{end}}</select></label>{{template "fnote" (.Back.Note "every" "")}}
+  <label>{{t "On (every month: 15, last, first sat; by cron: 0 2 * * 6)"}} <input id="f-on" name="on" maxlength="100" value="{{.Back.Val "on" .On}}" {{.Back.Attr "on" true}}></label>{{template "fnote" (.Back.Note "on" (t "For example: %s" "first sat"))}}{{end}}
 
-{{define "windowteams"}}<label>{{t "Team"}} <select name="team">{{if lt .Team 0}}<option value="{{.Team}}" selected>{{t "its team was removed: it quiets nothing"}}</option>{{end}}{{if .Pick.Everyone}}<option value="0">{{t "everyone's"}}</option>{{end}}{{range .Pick.Teams}}<option value="{{.ID}}"{{if eq .ID $.Team}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>{{end}}
+{{define "windowteams"}}<label>{{t "Team"}} <select id="f-team" name="team" {{.Back.Attr "team" false}}>{{if lt .Team 0}}<option value="{{.Team}}" selected>{{t "its team was removed: it quiets nothing"}}</option>{{end}}{{if .Pick.Everyone}}<option value="0">{{t "everyone's"}}</option>{{end}}{{range .Pick.Teams}}<option value="{{.ID}}"{{if eq .ID $.Team}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>{{template "fnote" (.Back.Note "team" "")}}{{end}}
 
 {{define "windowteam"}}{{if .Removed}}<strong class="status-warn"><span aria-hidden="true">⚠&#xFE0E;</span> {{t "its team was removed: it quiets nothing"}}</strong>{{else}}{{or .Name (t "everyone's")}}{{end}}{{end}}
 
 {{define "window"}}{{template "top" (titled . .View.Title)}}{{$loc := .Loc}}{{$ro := not (edits .Status .View.TeamID)}}{{with .View}}
-<h1>{{.Title}}</h1>
+<div class="head"><h1>{{.Title}}</h1>
+  {{if .Declared}}{{template "off" (quiet (offDeclared "Edit" "window-why"))}}{{else if $ro}}{{template "off" (quiet (offTeam $ "Edit" "window-why" .TeamName))}}{{else if not .Edit}}<a class="button quiet" href="{{$.Link (printf "/windows/%d#edit" .ID) "edit" "1"}}">{{t "Edit"}}</a>{{end}}</div>
+{{template "saved" $}}{{template "formtop" $}}
+{{if and .Edit (not .Declared) (not $ro)}}
+<section id="edit" aria-labelledby="edit-h"><h2 id="edit-h">{{t "Edit the quiet window"}}</h2>
+{{with .Preview}}{{template "windowpreview" (on $ .)}}{{end}}
+{{template "windowform" .Draft}}
+<p><a href="{{$.Link (printf "/windows/%d" .ID)}}">{{t "Back to the quiet window"}}</a></p></section>
+{{else}}
 <p class="lede">{{if .Declared}}{{template "declared"}} {{end}}{{at $loc .Start}} → {{at $loc .End}} · {{template "repeats" (repeats .Window $loc)}} · {{template "windowteam" (windowTeam .TeamID (teamMap .TeamID .TeamName))}}{{with .Rules}} · <code>{{.}}</code>{{end}}{{with .Labels}} · {{.}}{{end}}{{with .By}}<br>{{t "Kept by %s, %s." (who .) (at $loc $.View.Updated)}}{{end}}</p>
+{{end}}
 <h2>{{t "Firings it excused"}}</h2>
 {{if .Excused}}<div class="scroll" tabindex="0" role="region" aria-label="{{t "Firings it excused"}}"><table>
 <thead><tr><th scope="col">{{t "Rule"}}</th><th scope="col">{{t "Team"}}</th><th scope="col">{{t "Start"}}</th><th scope="col">{{t "End"}}</th><th scope="col">{{t "Labels"}}</th></tr></thead>
 <tbody>{{range .Excused}}<tr><td><a href="{{$.Rule .Rule}}"><bdi>{{.Rule}}</bdi></a></td><td>{{or .Team "–"}}</td><td class="t">{{at $loc .Start}}</td><td class="t">{{if .End.IsZero}}{{t "firing"}}{{else}}{{at $loc .End}}{{end}}</td><td class="labels">{{.Labels}}</td></tr>{{end}}</tbody>
 </table></div>{{else}}<p class="quiet">{{t "None."}}</p>{{end}}
-{{if .Declared}}
-<h2>{{t "Change it"}}</h2>
-<p>{{template "off" (offDeclared "Change it" "window-why")}}</p>
-{{else if not $ro}}
-{{with .Preview}}{{template "windowpreview" (on $ .)}}{{end}}
-<h2>{{t "Change it"}}</h2>
-{{template "windowform" .Draft}}
-<form method="post" action="/windows/{{.ID}}/delete"><button class="quiet-button">{{t "Delete it"}}</button></form>
-{{else}}
-<h2>{{t "Change it"}}</h2>
-<p>{{template "off" (offTeam $ "Change it" "window-why" .TeamName)}}</p>
-{{end}}
+{{if and (not .Declared) (not $ro)}}{{template "danger" .Danger}}{{end}}
 {{end}}{{template "bottom" .}}{{end}}
 
 {{define "taskform"}}
 <form method="post" action="{{.Action}}" class="grid">
+  {{template "formerrors" .Back}}
   {{if .Task.ID}}<input type="hidden" name="id" value="{{.Task.ID}}">{{end}}
-  <label>{{t "Title"}} <input name="title" required maxlength="200" value="{{.Task.Title}}"></label>
-  <label>{{t "Kind"}} <select name="kind">{{range .Kinds}}<option value="{{.}}"{{if eq . $.Task.Kind}} selected{{end}}>{{t .}}</option>{{end}}</select></label>
-  <label>{{t "Rule"}} <input name="rule" maxlength="500" value="{{.Task.Rule}}"></label>
-  <label>{{t "Incident"}} <input name="incident" maxlength="64" value="{{.Task.Incident}}"></label>
-  <label>{{t "Team"}} <select name="team">{{if .Everyone}}<option value="0">–</option>{{end}}{{range .Teams}}<option value="{{.ID}}"{{if eq .ID $.Task.TeamID}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>
-  <label>{{t "Assignee"}} <input name="assignee" maxlength="200" value="{{.Task.Assignee}}"></label>
-  <label>{{t "Due"}} <input name="due" type="date" value="{{.Due}}"></label>
-  <label>{{t "Issue in a tracker"}} <input name="link" type="url" maxlength="2048" value="{{.Task.Link}}" placeholder="https://"></label>
-  {{if .Task.ID}}<label>{{t "Status"}} <select name="status">{{range .Statuses}}<option value="{{.}}"{{if eq . $.Task.Status}} selected{{end}}>{{t .}}</option>{{end}}</select></label>{{end}}
-  <label>{{t "Details"}} <textarea name="body" rows="4" maxlength="10000">{{.Task.Body}}</textarea></label>
+  <label>{{t "Title"}} <input id="f-title" name="title" required maxlength="200" value="{{.Back.Val "title" .Task.Title}}" {{.Back.Attr "title" false}}></label>{{template "fnote" (.Back.Note "title" "")}}
+  <label>{{t "Kind"}} <select id="f-kind" name="kind" {{.Back.Attr "kind" false}}>{{range .Kinds}}<option value="{{.}}"{{if $.Back.Is "kind" . $.Task.Kind}} selected{{end}}>{{if eq . "write"}}{{t "write a runbook or a rule"}}{{else}}{{t .}}{{end}}</option>{{end}}</select></label>{{template "fnote" (.Back.Note "kind" "")}}
+  <label>{{t "Rule"}} <input id="f-rule" name="rule" maxlength="500" value="{{.Back.Val "rule" .Task.Rule}}" {{.Back.Attr "rule" false}}></label>{{template "fnote" (.Back.Note "rule" "")}}
+  <label>{{t "Incident"}} <input id="f-incident" name="incident" maxlength="64" value="{{.Back.Val "incident" .Task.Incident}}" {{.Back.Attr "incident" false}}></label>{{template "fnote" (.Back.Note "incident" "")}}
+  <label>{{t "Team"}} <select id="f-team" name="team" {{.Back.Attr "team" false}}>{{if .Everyone}}<option value="0">–</option>{{end}}{{range .Teams}}<option value="{{.ID}}"{{if $.Back.Is "team" (print .ID) (print $.Task.TeamID)}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>{{template "fnote" (.Back.Note "team" "")}}
+  <label>{{t "Assignee"}} <input id="f-assignee" name="assignee" maxlength="200" value="{{.Back.Val "assignee" .Task.Assignee}}" {{.Back.Attr "assignee" false}}></label>{{template "fnote" (.Back.Note "assignee" "")}}
+  <label>{{t "Due"}} <input id="f-due" name="due" type="date" value="{{.Back.Val "due" .Due}}" {{.Back.Attr "due" false}}></label>{{template "fnote" (.Back.Note "due" "")}}
+  <label>{{t "Issue in a tracker"}} <input id="f-link" name="link" type="url" maxlength="2048" value="{{.Back.Val "link" .Task.Link}}" {{.Back.Attr "link" true}}></label>{{template "fnote" (.Back.Note "link" (t "For example: %s" "https://tracker.example/issue/42"))}}
+  <label>{{t "Details"}} <textarea id="f-body" name="body" rows="4" maxlength="10000" {{.Back.Attr "body" false}}>{{.Back.Val "body" .Task.Body}}</textarea></label>{{template "fnote" (.Back.Note "body" "")}}
   <button>{{if .Task.ID}}{{t "Save"}}{{else}}{{t "Add it"}}{{end}}</button>
 </form>
 {{end}}
 
 {{define "tasks"}}{{$title := t "Tasks"}}{{template "top" (titled . $title)}}{{$ro := .Status.ReadOnly}}{{with .View}}
-<div class="head"><h1>{{$title}}</h1>{{template "action" (mainAction $ "Add a task" (editsAny $.Status) "team" "")}}</div>
-<p class="lede">{{t "What is to be done about a rule or an incident: tune it, write one, retire one, decide on something. A task made from the overview remembers what it is about."}}</p>
+<div class="head"><h1>{{$title}}</h1>{{template "action" (quiet (mainAction $ "Add a task" (editsAny $.Status) "team" ""))}}</div>
+<p class="lede">{{t "Follow what is to be done about a rule or an incident, from open to done."}}</p>
+{{template "saved" $}}{{template "formtop" $}}
 {{if .Total}}{{template "pickfacets" .Pick}}
 <p class="quiet">{{if eq .Total 1}}{{t "%d of 1 task" (len .Lines)}}{{else}}{{t "%d of %d tasks" (len .Lines) .Total}}{{end}}</p>{{end}}
 {{template "tasklist" (on $ .Lines)}}
@@ -205,23 +200,35 @@ first, so that Enter in a field writes nothing. */}}
 {{end}}{{template "bottom" .}}{{end}}
 
 {{define "task"}}{{$title := print "#" .View.ID " " .View.Title}}{{template "top" (titled . $title)}}{{$loc := .Loc}}{{$ro := not (edits .Status .View.TeamID)}}{{with .View}}
-<h1>{{$title}}</h1>
-<p class="lede"><span class="pill {{.Status}} {{status "task" .Status}}">{{t .Status}}</span> {{t .Kind}}{{with .Rule}} · <a href="{{$.Rule .}}"><bdi>{{.}}</bdi></a>{{end}}{{with .Incident}} · <a href="{{$.Incident .}}"><bdi>{{.}}</bdi></a>{{end}}{{with .Team}} · {{.}}{{end}}{{with .Assignee}} · {{.}}{{end}}{{with .DueText}} · {{if $.View.Overdue}}<span class="status-bad">{{t "due %s, overdue" .}}</span>{{else}}{{t "due %s" .}}{{end}}{{end}}<br>
-<span class="quiet">{{t "Made by %s, %s; changed by %s, %s." (who .CreatedBy) (at $loc .Created) (who .By) (at $loc .Updated)}}</span></p>
+<div class="head"><h1>{{$title}}</h1>
+  {{if $ro}}{{template "off" (quiet (offTeam $ "Edit" "task-why" .Team))}}{{else if not .Edit}}<a class="button quiet" href="{{$.Link (printf "/tasks/%d#edit" .ID) "edit" "1"}}">{{t "Edit"}}</a>{{end}}</div>
+{{template "saved" $}}{{template "formtop" $}}
+{{if and .Edit (not $ro)}}
+<section id="edit" aria-labelledby="edit-h"><h2 id="edit-h">{{t "Edit the task"}}</h2>
+{{template "taskform" .Form}}
+<p><a href="{{$.Link (printf "/tasks/%d" .ID)}}">{{t "Back to the task"}}</a></p></section>
+{{else}}
+<dl class="props">
+  <dt>{{t "Status"}}</dt><dd><span class="pill {{.Status}} {{status "task" .Status}}">{{t .Status}}</span></dd>
+  <dt>{{t "Kind"}}</dt><dd>{{t (taskKind .Kind .Rule)}}</dd>
+  {{with .Rule}}<dt>{{t "Rule"}}</dt><dd><a href="{{$.Rule .}}"><bdi>{{.}}</bdi></a></dd>{{end}}
+  {{with .Incident}}<dt>{{t "Incident"}}</dt><dd><a href="{{$.Incident .}}"><bdi>{{.}}</bdi></a></dd>{{end}}
+  <dt>{{t "Team"}}</dt><dd>{{or .Team "–"}}</dd>
+  <dt>{{t "Assignee"}}</dt><dd>{{or .Assignee "–"}}</dd>
+  <dt>{{t "Due"}}</dt><dd>{{if .DueText}}{{if .Overdue}}<span class="status-bad">{{t "%s, overdue" .DueText}}</span>{{else}}{{.DueText}}{{end}}{{else}}–{{end}}</dd>
+  <dt>{{t "Made by"}}</dt><dd>{{t "%s, %s; changed by %s, %s" (who .CreatedBy) (at $loc .Created) (who .By) (at $loc .Updated)}}</dd>
+</dl>
 {{with .Link}}<p><a href="{{.}}" rel="noopener noreferrer">{{t "Issue in a tracker"}} <span aria-hidden="true">↗</span></a></p>{{end}}
 {{with .Proposal}}<p><a href="{{$.Link (printf "/proposals/%d" .ID)}}">{{t "Proposal #%d" .ID}}</a> {{template "proposalstate" .State}}{{with .Link}} · <a href="{{.}}" rel="noopener noreferrer">{{t "Pull request"}} <span aria-hidden="true">↗</span></a>{{end}}</p>{{end}}
 {{with .Body}}<div class="comment-body">{{.}}</div>{{end}}
-{{if not $ro}}
-<p class="row">{{range statusesBut .Status}}<form method="post" action="{{$.Link "/tasks"}}"><input type="hidden" name="id" value="{{$.View.ID}}"><input type="hidden" name="only" value="status"><input type="hidden" name="status" value="{{.}}"><button class="quiet-button">{{t "Mark %s" (t .)}}</button></form>{{end}}</p>
+{{if not $ro}}<div class="row"><form method="post" action="{{$.Link "/tasks"}}"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="only" value="status"><input type="hidden" name="status" value="{{.Next.Status}}"><button>{{t .Next.Label}}</button></form></div>{{end}}
 {{end}}
 {{template "comments" .Comments}}
 {{if not $ro}}
-<details><summary>{{t "Change it"}}</summary>
-{{template "taskform" .Form}}
-<form method="post" action="{{$.Link (printf "/tasks/%d/delete" .ID)}}"><button class="quiet-button">{{t "Delete it"}}</button></form>
-</details>
-{{else}}
-<p>{{template "off" (offTeam $ "Change it" "task-why" .Team)}}</p>
+<section class="danger-zone" id="danger" aria-labelledby="danger-h"><h2 id="danger-h">{{t "Drop or delete this task"}}</h2>
+{{if ne .Status "dropped"}}<form method="post" action="{{$.Link "/tasks"}}" class="row"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="only" value="status"><input type="hidden" name="status" value="dropped"><button class="quiet-button">{{t "Drop"}}</button> <span class="why">{{t "Dropping keeps it, off the open ones; Reopen brings it back."}}</span></form>{{end}}
+{{template "dangerform" .Danger}}
+</section>
 {{end}}
 {{end}}{{template "bottom" .}}{{end}}
 
@@ -230,6 +237,7 @@ first, so that Enter in a field writes nothing. */}}
 {{define "roles"}}{{$title := t "Roles"}}{{template "top" (titled . $title)}}{{$loc := .Loc}}{{with .View}}
 <h1>{{$title}}</h1>
 <p class="lede">{{t "Who may change what. The flags name the admins, the editors and the approvers, and the UI can't take a role they give. An admin can also give an editor's role here, of every team or of one: a team's editors change that team's tasks, quiet windows, reports and notes on its rules, and comment on what is its. The UI never makes an admin or an approver."}}</p>
+{{template "saved" $}}{{template "formtop" $}}
 <h2>{{t "Given by the flags"}}</h2>
 <div class="scroll"><table>
 <tbody><tr><th scope="row">{{t "admin"}}</th><td>{{join .Admins ", "}}</td></tr>
@@ -242,17 +250,19 @@ first, so that Enter in a field writes nothing. */}}
 <thead><tr><th scope="col">{{t "Who"}}</th><th scope="col">{{t "Role"}}</th><th scope="col">{{t "Given by"}}</th><td></td></tr></thead>
 <tbody>{{range .Lines}}<tr><td><code>{{.Who}}</code>{{if .Declared}} {{template "declared"}}{{end}}</td><td>{{if .TeamID}}{{t "editor of %s" .Team}}{{else}}{{t "editor of every team"}}{{end}}</td>
   <td>{{template "who" .By}}, {{at $loc .Created}}</td>
-  <td>{{if $.View.Kept}}{{if .Declared}}{{template "off" (again (quiet (offDeclared "Take it away" "declared-why")))}}{{else}}<form method="post" action="/roles/{{.ID}}/delete"><button class="quiet-button">{{t "Take it away"}}</button></form>{{end}}{{end}}</td></tr>
+  <td>{{if $.View.Kept}}{{if .Declared}}{{template "off" (again (quiet (offDeclared "Take it away" "declared-why")))}}{{else}}<a class="button quiet" href="{{$.Link "/roles#danger" "take" .ID}}">{{t "Take it away"}}</a>{{end}}{{end}}</td></tr>
 {{else}}<tr><td colspan="4" class="quiet">{{t "None yet."}}</td></tr>{{end}}</tbody>
 </table></div>
 {{if .Kept}}
-<h2>{{t "Give a role"}}</h2>
-<form method="post" action="/roles" class="grid">
-  <label>{{t "To"}} <select name="kind"><option value="user">{{t "a person"}}</option><option value="group">{{t "a group"}}</option></select></label>
-  <label>{{t "Name, as the sign-in proxy gives it"}} <input name="name" required maxlength="200" placeholder="ana@example.com"></label>
-  <label>{{t "Role"}} <select name="team"><option value="0">{{t "editor of every team"}}</option>{{range .Teams}}<option value="{{.ID}}">{{t "editor of %s" .Name}}</option>{{end}}</select></label>
+<h2 id="give">{{t "Give a role"}}</h2>
+{{$b := .Back}}<form method="post" action="/roles" class="grid">
+  {{template "formerrors" $b}}
+  <label>{{t "To"}} <select id="f-kind" name="kind" {{$b.Attr "kind" false}}><option value="user">{{t "a person"}}</option><option value="group"{{if $b.Is "kind" "group" ""}} selected{{end}}>{{t "a group"}}</option></select></label>
+  <label>{{t "Name, as the sign-in proxy gives it"}} <input id="f-name" name="name" required maxlength="200" value="{{$b.Val "name" ""}}" {{$b.Attr "name" true}}></label>{{template "fnote" ($b.Note "name" (t "For example: %s" "ana@example.com"))}}
+  <label>{{t "Role"}} <select id="f-team" name="team" {{$b.Attr "team" false}}><option value="0">{{t "editor of every team"}}</option>{{range .Teams}}<option value="{{.ID}}"{{if $b.Is "team" (print .ID) ""}} selected{{end}}>{{t "editor of %s" .Name}}</option>{{end}}</select></label>{{template "fnote" ($b.Note "team" "")}}
   <button>{{t "Give it"}}</button>
 </form>
 <p class="quiet">{{t "At most %d roles." .Most}}</p>
+{{with .Take}}{{template "danger" $.View.Danger}}{{end}}
 {{else}}<p>{{tbdi "Roles are given here only with --admins and --user-header."}}</p>{{end}}
 {{end}}{{template "bottom" .}}{{end}}

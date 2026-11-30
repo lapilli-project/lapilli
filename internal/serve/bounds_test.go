@@ -332,7 +332,7 @@ func TestTeamChangesIn(t *testing.T) {
 	if p := state(t, s, id); p.Path != ledger.PathNone || proposalEvidence(p).NoPath != noPathTeamIn {
 		t.Fatalf("outside its team's changes_in: %s %q", p.Path, proposalEvidence(p).NoPath)
 	}
-	ui(t, h, http.MethodPost, "/proposals/"+itoa(id)+"/drop", bo, "same-origin", url.Values{})
+	ui(t, h, http.MethodPost, "/proposals/"+itoa(id)+"/drop", bo, "same-origin", url.Values{"reason": {"not wanted"}, "ack": {"1"}})
 	declare(t, s, team("[shop]"))
 	id = proposeRule(t, h, "Errors [shop/api]", "for", url.Values{"for": {"15m"}})
 	if p := state(t, s, id); p.Path != ledger.PathRuler {
@@ -486,7 +486,7 @@ func TestTeamEditorDropsOwn(t *testing.T) {
 	s, _ := boundsServer(t, teamsConfig, nil)
 	h := s.Handler()
 	own, _ := proposeSaysAs(t, h, pat, "PayDown")
-	if code, _, _ := ui(t, h, http.MethodPost, "/proposals/"+itoa(own)+"/drop", pat, "same-origin", url.Values{}); code != http.StatusSeeOther {
+	if code, _, _ := ui(t, h, http.MethodPost, "/proposals/"+itoa(own)+"/drop", pat, "same-origin", url.Values{"reason": {"not wanted"}, "ack": {"1"}}); code != http.StatusSeeOther {
 		t.Errorf("pat dropping their own: %d", code)
 	}
 	if p := state(t, s, own); p.State != ledger.StateDropped {
@@ -495,7 +495,7 @@ func TestTeamEditorDropsOwn(t *testing.T) {
 	others, _ := proposeSaysAs(t, h, bo, "PayDown")
 	cart, _ := proposeSaysAs(t, h, bo, "CartSlow")
 	for _, id := range []int64{others, cart} {
-		if code, _, _ := ui(t, h, http.MethodPost, "/proposals/"+itoa(id)+"/drop", pat, "same-origin", url.Values{}); code != http.StatusForbidden {
+		if code, _, _ := ui(t, h, http.MethodPost, "/proposals/"+itoa(id)+"/drop", pat, "same-origin", url.Values{"reason": {"not wanted"}, "ack": {"1"}}); code != http.StatusForbidden {
 			t.Errorf("pat dropping #%d, not theirs: %d", id, code)
 		}
 	}
@@ -678,7 +678,7 @@ func TestNoteTeamAdminsOnly(t *testing.T) {
 	}
 	// Nor is the note deleted there, which takes PayDownOld out of
 	// checkout: an admin's.
-	if code, _, _ := ui(t, h, http.MethodPost, "/orphans/delete", rob, "same-origin", url.Values{"rule": {"PayDownOld"}}); code != http.StatusForbidden {
+	if code, _, _ := ui(t, h, http.MethodPost, "/orphans/delete", rob, "same-origin", url.Values{"rule": {"PayDownOld"}, "ack": {"1"}}); code != http.StatusForbidden {
 		t.Errorf("rob deleting a note of checkout's: %d", code)
 	}
 	if n, err := s.l.NoteOf(ctx, "PayDownOld"); err != nil || n.TeamID != checkout.ID {
@@ -742,7 +742,7 @@ func TestNoteMovedHeldByBoth(t *testing.T) {
 	if p := state(t, s, before); p.State != ledger.StateApproved || !frozeNote(p.Reason) {
 		t.Errorf("carried out during payments's freeze: %s %q", p.State, p.Reason)
 	}
-	if code, _, _ := ui(t, h, http.MethodPost, "/proposals/"+itoa(before)+"/drop", ana, "same-origin", url.Values{}); code != http.StatusSeeOther {
+	if code, _, _ := ui(t, h, http.MethodPost, "/proposals/"+itoa(before)+"/drop", ana, "same-origin", url.Values{"reason": {"not wanted"}, "ack": {"1"}}); code != http.StatusSeeOther {
 		t.Fatalf("dropping it: %d", code)
 	}
 	during, code := proposeSaysAs(t, h, bo, "PayDown")
@@ -967,7 +967,7 @@ func TestBoundsUnreadPages(t *testing.T) {
 	if code, _ := approveAs(t, s, id, ana); code == http.StatusSeeOther {
 		t.Error("approved while the boundaries can't be read")
 	}
-	if code, _, _ := ui(t, h, http.MethodPost, "/proposals/"+itoa(id)+"/drop", bo, "same-origin", url.Values{}); code != http.StatusSeeOther {
+	if code, _, _ := ui(t, h, http.MethodPost, "/proposals/"+itoa(id)+"/drop", bo, "same-origin", url.Values{"reason": {"not wanted"}, "ack": {"1"}}); code != http.StatusSeeOther {
 		t.Errorf("dropping it: %d", code)
 	}
 }

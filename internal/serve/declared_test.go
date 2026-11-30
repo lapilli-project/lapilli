@@ -441,12 +441,12 @@ func TestDeclaredRefusedEveryPath(t *testing.T) {
 	for _, c := range []struct{ method, path, body string }{
 		// The forms.
 		{"POST", "/teams", form("id", itoa(team.ID), "name", "payments", "rules", "^Pay")},
-		{"POST", "/teams/" + itoa(team.ID) + "/delete", ""},
+		{"POST", "/teams/" + itoa(team.ID) + "/delete", "ack=1"},
 		{"POST", "/windows", form("id", w, "title", "changed", "start", "2026-11-02T02:00", "end", "2026-11-02T03:00")},
-		{"POST", "/windows/" + w + "/delete", ""},
+		{"POST", "/windows/" + w + "/delete", "ack=1"},
 		{"POST", "/reports", form("id", r, "name", "payments weekly", "schedule", "daily@09:00", "dests", "team:payments", "team", itoa(team.ID))},
-		{"POST", "/reports/" + r + "/delete", ""},
-		{"POST", "/roles/" + g + "/delete", ""},
+		{"POST", "/reports/" + r + "/delete", "ack=1"},
+		{"POST", "/roles/" + g + "/delete", "ack=1"},
 		// The API.
 		{"PUT", "/api/v1/teams/" + itoa(team.ID), `{"name":"payments","rules":"^Pay"}`},
 		{"DELETE", "/api/v1/teams/" + itoa(team.ID), ""},

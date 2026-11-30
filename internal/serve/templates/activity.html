@@ -9,7 +9,7 @@ every change kept, filtered, a page at a time, and exported. */}}
   {{if .Teams}}<label>{{t "Team"}} <select name="team"><option value="">{{t "All teams"}}</option>{{range .Teams}}<option value="{{.}}"{{if eq . $.View.Team}} selected{{end}}>{{.}}</option>{{end}}</select></label>{{end}}
   <label>{{t "Since"}} <input name="from" type="date" value="{{.Since}}"></label>
   <label>{{t "Until"}} <input name="to" type="date" value="{{.Until}}"></label>
-  <button>{{t "Show"}}</button>
+  <button class="quiet-button">{{t "Show"}}</button>
   <a href="{{$.Link "/activity"}}">{{t "Clear who, kind and dates"}}</a>
 </form>
 <p class="row">{{t "Export these changes:"}} <a href="{{.CSV}}" download>CSV</a> <a href="{{.JSON}}">JSON</a></p>

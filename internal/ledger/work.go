@@ -1833,8 +1833,8 @@ func (l *Ledger) PutComment(ctx context.Context, c Comment, by string) (int64, e
 		return 0, invalid("a comment says something")
 	case utf8.RuneCountInString(c.Body) > 10000:
 		return 0, invalid("a comment is %d characters at most", 10000)
-	case c.ID == 0 && !slices.Contains([]string{"rule", "incident", "task"}, c.On):
-		return 0, invalid("a comment is on a rule, an incident or a task")
+	case c.ID == 0 && !slices.Contains([]string{"rule", "incident", "task", "proposal"}, c.On):
+		return 0, invalid("a comment is on a rule, an incident, a task or a proposal")
 	case c.ID == 0 && (c.Key == "" || len(c.Key) > 500):
 		return 0, invalid("a comment is on something")
 	}
@@ -1844,7 +1844,7 @@ func (l *Ledger) PutComment(ctx context.Context, c Comment, by string) (int64, e
 		if id == 0 {
 			// A comment is on something there: what it names is told on.
 			q := map[string]string{"rule": "SELECT 1 FROM rules WHERE name = ?", "incident": "SELECT 1 FROM incidents WHERE key = ?",
-				"task": "SELECT 1 FROM tasks WHERE CAST(id AS TEXT) = ?"}[c.On]
+				"task": "SELECT 1 FROM tasks WHERE CAST(id AS TEXT) = ?", "proposal": "SELECT 1 FROM proposals WHERE CAST(id AS TEXT) = ?"}[c.On]
 			var there int
 			if err := t.QueryRowContext(t.ctx, q, c.Key).Scan(&there); errors.Is(err, sql.ErrNoRows) {
 				return invalid("there is no %s %q to comment on", c.On, c.Key)

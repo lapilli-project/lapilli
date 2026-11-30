@@ -514,6 +514,35 @@ worked lands with a `.notice.status-ok` that says what was saved. An
 example of what a field takes is hint text under it, never a placeholder
 in an empty field.
 
+How it is done (`flowweb.go`, `templates/flow.html`). A form's handler
+answers a mistake with `formFail`: the page the form was on is worked out
+again as a GET, with the posted values and the mistakes in the request's
+context (`formBack`), and written with status 400. The form's fields read
+`.Back.Val` (what was typed, else what is kept), `.Back.Attr` (the field's
+`aria-invalid` and `aria-describedby`, naming its hint and its mistake) and
+`.Back.Note` (the hint and the mistake under it, `fnote`); a notice at the
+top of the form lists each field's mistake with a link to it, and one at the
+top of the page says the first, with a link to the form, for a form far
+down. A mistake is at the field the handler names, or the one a rule on the
+ledger's refusal names (`fieldRule`); one that isn't the reader's to put
+right (a refusal, a missing page) is answered as before. A write that
+worked redirects with `?saved=WORD` or `WORD:N`, which the page says once
+(`savedTexts`; a word that isn't one says nothing). A delete's box is
+`ack=1`: without it the server answers 400 with the page, at its danger
+zone, and deletes nothing.
+
+Where a page has more than one form, the buttons are: the page's one
+filled action; a section's own submit filled in its section; the rest quiet.
+The header's "Add a ..." link is quiet, as it only goes to the form, whose
+submit is the filled one.
+
+An item with a page of its own (a task, a quiet window, a marked window, a
+report) has a quiet "Edit" in its header, which opens its form on that page
+(`?edit=1#edit`) in place of what reads at its top; a list's "Edit" goes
+there. A team has no page: `/teams?edit=ID#edit` shows its form at the top.
+A disabled "Edit" is the same quiet button, dashed, everywhere. An example
+is a hint ("For example: ..."), never a placeholder.
+
 ### A page's main action
 
 A page whose purpose includes adding something has it in its header, beside
@@ -1216,6 +1245,21 @@ mean to fire more, to catch what it missed. The
 Dropping, closing (an admin's, with a reason), making it a task and asking
 for an undo are shown disabled with why where the reader may not.
 
+The actions are in the Approval section: approve (the one filled button),
+"Make it a task", and the undo's. Dropping a proposal is apart, in a danger
+zone at the end of the page, as closing is: both ask why (400 characters at
+most, kept in the proposal's history) and a box, and the server refuses
+without them (400, the page back at the zone, what was said kept). "Backtest
+again" is quiet. Comments on a proposal use the comments' store as tasks'
+do (`on=proposal`, the key its id; a team's editors comment on those of
+their rules): no schema change. The change is drawn with line numbers in
+the margin (pseudo-content, so that a copy is its lines alone), the lines
+taken out and put in tinted in the status colours across the diff, and the
+two switches as segmented controls (`ul.seg`). Its first line names the rule
+and, in parentheses, its group, and no parentheses when it has none. Below
+40rem the backtest is a row for each measure, "Fired 21 → 1, down 20", and
+the list a card for each proposal, its state in view.
+
 The page is cached by what it reads of its query, its diff's options, the
 team and the weeks, in one order (`proposalQuery`), as a rule's page is:
 another parameter, an option it doesn't take, or another order is the
@@ -1280,6 +1324,21 @@ what they meant, and any other, `doing` among them, is the open ones, as
 it was. The counts
 are the team's tasks in each status, in one read (`TasksByStatus`), and
 the page says how many of them it shows.
+
+The list reads title and status first, then the due date, then the kind,
+what it is about, the team and the assignee, so that a phone's width shows
+the first three. A task to write something is "write a runbook" when it is
+about a rule and "write a rule" when it isn't (`taskKind`).
+
+A task's page: under the title, `dl.props` (status, kind, rule, incident,
+team, assignee, due, made by). One step forward is the filled button:
+"Start" (open), "Done" (being done), "Reopen" (done or dropped); the status
+is not in the form that changes the task, which keeps it as it is. The
+comments keep their place, "Comment" quiet. At the end, a danger zone: a
+quiet "Drop" (it stays, off the open ones, and Reopen brings it back) and
+the delete, which says how many comments go with it and asks for the box.
+"Edit" in the header opens the form in place of the properties
+(`?edit=1#edit`).
 
 ### A quiet window's preview
 
@@ -1565,6 +1624,13 @@ teams a ledger kept from before whose names differ only in letter case,
 to be renamed.
 
 ### Cleanup
+
+Each row's "Move" is quiet, and so is its "Delete it", a link to
+`?delete=NAME#danger`, which adds a danger zone at the end of the page: the
+note, the tasks (and how many are open) and the comments that go, the box,
+and the button. `POST /orphans/delete` refuses without the box (400, the
+page back at the zone). A move that can't be comes back with what was typed
+in the row and the mistake under it.
 
 `/orphans`, Cleanup, under Administration: a rule deleted or renamed leaves its note, its
 tasks, the comments on it and its proposals not finished with under a

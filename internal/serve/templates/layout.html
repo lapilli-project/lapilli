@@ -75,7 +75,7 @@ screen opens and the sidebar a wide one keeps, and shown one at a time. */}}
 </nav>{{end}}
 
 {{/* A page's main action, or the button disabled, with why. */}}
-{{define "action"}}{{if .Href}}<a class="button" href="{{.Href}}">{{t .Label}}</a>{{else}}<span class="action-off"><button type="button" disabled aria-describedby="action-why">{{t .Label}}</button> <span id="action-why" class="why">{{tbdi .Why}}</span></span>{{end}}{{end}}
+{{define "action"}}{{if .Href}}<a class="button{{if .Quiet}} quiet{{end}}" href="{{.Href}}">{{t .Label}}</a>{{else}}<span class="action-off"><button type="button" disabled aria-describedby="action-why">{{t .Label}}</button> <span id="action-why" class="why">{{tbdi .Why}}</span></span>{{end}}{{end}}
 
 {{/* An empty state: nothing judged yet (first), nothing matching
 (notfound), or nothing left to do (done); all clear (Clear), ok, only where

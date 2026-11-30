@@ -71,7 +71,7 @@ func TestContextCarried(t *testing.T) {
 	for _, x := range ts {
 		teams[x.Name] = true
 	}
-	for _, p := range append(paths, "/tasks?status=done", "/reports?edit=1", "/teams?edit=1") {
+	for _, p := range append(paths, "/tasks?status=done", "/reports/1?edit=1", "/teams?edit=1") {
 		u, _ := url.Parse(p)
 		q := u.Query()
 		q.Set("team", "payments")
@@ -146,7 +146,7 @@ func TestContextCarried(t *testing.T) {
 	}
 	code, _, hd := post(t, h, "/tasks?team=payments&weeks=12", url.Values{"title": {"x"}, "kind": {"tune"}, "team": {"0"}}, "same-origin")
 	loc := hd.Get("Location")
-	if code != http.StatusSeeOther || !regexp.MustCompile(`^/tasks/[0-9]+\?team=payments&weeks=12$`).MatchString(loc) {
+	if code != http.StatusSeeOther || !regexp.MustCompile(`^/tasks/[0-9]+\?saved=task-added%3A[0-9]+&team=payments&weeks=12$`).MatchString(loc) {
 		t.Fatalf("a task added: %d to %q", code, loc)
 	}
 	// On the task's page, a change of status and a delete come back with
@@ -154,17 +154,17 @@ func TestContextCarried(t *testing.T) {
 	id := strings.TrimPrefix(strings.SplitN(loc, "?", 2)[0], "/tasks/")
 	_, body, _ = get(t, h, loc)
 	for _, want := range []string{`<form method="post" action="/tasks?team=payments&amp;weeks=12"><input type="hidden" name="id" value="` + id + `"><input type="hidden" name="only" value="status">`,
-		`<form method="post" action="/tasks/` + id + `/delete?team=payments&amp;weeks=12">`} {
+		`<form method="post" action="/tasks/` + id + `/delete?team=payments&amp;weeks=12"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("%s: no %s", loc, want)
 		}
 	}
 	code, _, hd = post(t, h, "/tasks?team=payments&weeks=12", url.Values{"id": {id}, "only": {"status"}, "status": {"done"}}, "same-origin")
-	if l := hd.Get("Location"); code != http.StatusSeeOther || l != "/tasks/"+id+"?team=payments&weeks=12" {
+	if l := hd.Get("Location"); code != http.StatusSeeOther || l != "/tasks/"+id+"?saved=task%3A"+id+"&team=payments&weeks=12" {
 		t.Errorf("a task's status changed: %d to %q", code, l)
 	}
-	code, _, hd = post(t, h, "/tasks/"+id+"/delete?team=payments&weeks=12", url.Values{}, "same-origin")
-	if l := hd.Get("Location"); code != http.StatusSeeOther || l != "/tasks?team=payments&weeks=12" {
+	code, _, hd = post(t, h, "/tasks/"+id+"/delete?team=payments&weeks=12", url.Values{"ack": {"1"}}, "same-origin")
+	if l := hd.Get("Location"); code != http.StatusSeeOther || l != "/tasks?saved=task-deleted%3A"+id+"&team=payments&weeks=12" {
 		t.Errorf("a task deleted: %d to %q", code, l)
 	}
 }
@@ -428,10 +428,10 @@ func TestActionDisabled(t *testing.T) {
 		check(t, h, "ed@example.com", "/teams", disabled("Add a team", "Admins only"))
 		// A team's editor writes no incident, and adds their team's tasks.
 		check(t, h, "pat@example.com", "/incidents", disabled("Write one down", "Editors only"))
-		check(t, h, "pat@example.com", "/tasks", `<a class="button" href="#add">Add a task</a>`)
+		check(t, h, "pat@example.com", "/tasks", `<a class="button quiet" href="#add">Add a task</a>`)
 		check(t, h, "ed@example.com", "/incidents?team=search&source=written&weeks=12", `<a class="button" href="/incidents?add=1&amp;source=written&amp;team=search&amp;weeks=12#add">Write one down</a>`)
-		check(t, h, "boss@example.com", "/teams?edit=1", `<a class="button" href="#add">Add a team</a>`)
-		check(t, h, "boss@example.com", "/reports", `<a class="button" href="#add">Add a report</a>`)
+		check(t, h, "boss@example.com", "/teams?edit=1", `<a class="button quiet" href="#add">Add a team</a>`)
+		check(t, h, "boss@example.com", "/reports", `<a class="button quiet" href="#add">Add a report</a>`)
 		for _, path := range []string{"/incidents", "/tasks", "/teams", "/reports"} {
 			if _, body, _ := ui(t, h, http.MethodGet, path, "boss@example.com", "", nil); !strings.Contains(body, `id="add"`) {
 				t.Errorf("%s: no form the action goes to", path)
@@ -458,7 +458,7 @@ func TestActionDisabled(t *testing.T) {
 		})
 		h := s.Handler()
 		check(t, h, "ed@example.com", "/reports", disabled("Add a report", "No team yet: an editor makes a team&#39;s report"))
-		check(t, h, "boss@example.com", "/reports", `<a class="button" href="#add">Add a report</a>`)
+		check(t, h, "boss@example.com", "/reports", `<a class="button quiet" href="#add">Add a report</a>`)
 		if code, _, _ := ui(t, h, http.MethodPost, "/reports", "ed@example.com", "same-origin",
 			url.Values{"name": {"r"}, "schedule": {"daily@09:00"}, "dests": {"ops"}, "sections": {"summary"}}); code != http.StatusForbidden {
 			t.Errorf("an editor's report, with no team: %d", code)

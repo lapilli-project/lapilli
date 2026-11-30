@@ -50,6 +50,12 @@ type orphansView struct {
 	// Verdicts are people's verdicts to look at again
 	// (docs/design/judging.md, "Through judging again"): the latest first.
 	Verdicts []ledger.Verdict
+	// Back is what the form to move what a name kept came back with;
+	// Delete is the name asked to delete what is kept of, and Danger
+	// where it is deleted.
+	Back   formBack
+	Delete string
+	Danger dangerView
 }
 
 // inEffectNames are the names of the rules in effect, as the latest
@@ -74,7 +80,7 @@ func (s *Server) inEffectNames(r *http.Request) (map[string]bool, []string, bool
 func (s *Server) orphansPage(r *http.Request) (any, error) {
 	ctx := r.Context()
 	q := r.URL.Query()
-	v := orphansView{Moved: q.Get("moved"), To: q.Get("to"), Deleted: q.Get("deleted")}
+	v := orphansView{Moved: q.Get("moved"), To: q.Get("to"), Deleted: q.Get("deleted"), Back: s.backFor(r, "move")}
 	var err error
 	if v.ImpactNotes, err = s.l.OrphanedImpact(ctx); err != nil {
 		return v, err
@@ -123,7 +129,52 @@ func (s *Server) orphansPage(r *http.Request) (any, error) {
 		v.Upto = v.From + len(page) - 1
 	}
 	v.Lines, err = s.l.KeptOf(ctx, page)
-	return v, err
+	if err != nil {
+		return v, err
+	}
+	// What is kept of a name asked to delete, said before it is.
+	if name := q.Get("delete"); name != "" && !set[name] {
+		kept, err := s.l.KeptOf(ctx, []string{name})
+		if err != nil {
+			return v, err
+		}
+		if len(kept) == 1 && (kept[0].Note || kept[0].Tasks > 0 || kept[0].Comments > 0) {
+			v.Delete = name
+			v.Danger = s.orphanDanger(r, kept[0])
+		}
+	}
+	return v, nil
+}
+
+// orphanDanger is where what is kept of a name no rule has is deleted:
+// what goes, counted.
+func (s *Server) orphanDanger(r *http.Request, k ledger.RuleKept) dangerView {
+	lg := lang(r)
+	var facts []string
+	if k.Note {
+		facts = append(facts, tr(lg, "Its note is deleted."))
+	}
+	if k.Tasks > 0 {
+		facts = append(facts, tr(lg, "%d tasks, %d of them open, are deleted with it.", k.Tasks, k.OpenTasks))
+	}
+	if k.Comments > 0 {
+		facts = append(facts, plural(lg, k.Comments, "Its comment is deleted.", "Its %d comments are deleted."))
+	}
+	facts = append(facts, tr(lg, "Its proposals stay: each is dropped on its own page."))
+	return dangerView{Title: "Delete what is kept of this name", Action: "/orphans/delete", Button: "Delete what it kept", Ack: "I know it can't be undone",
+		Back: s.backFor(r, "delete"), Hidden: []field{{"rule", k.Rule}}, Facts: facts}
+}
+
+// orphanFail is the page a form of the cleanup comes back as: the move of
+// what a name kept, or the delete of it, asked for.
+func (s *Server) orphanFail(form, from string) formPage {
+	fp := formPage{name: "orphans", view: s.orphansPage, path: "/orphans", form: form, anchor: "#orphans",
+		labels: map[string]string{"to": "Move to", "from": "Name no longer in effect", "ack": "Confirm"},
+		rules:  []fieldRule{{"no rule in effect has", "to"}, {"a rule in effect has", "from"}}}
+	if form == "delete" {
+		fp.path, fp.anchor = "/orphans?"+url.Values{"delete": {from}}.Encode(), "#danger"
+	}
+	return fp
 }
 
 // errInEffect is a name a rule in effect has: what it keeps is its own;
@@ -161,8 +212,9 @@ func (s *Server) postOrphanMove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	from, to := r.PostFormValue("from"), r.PostFormValue("to")
+	fp := s.orphanFail("move", from)
 	if to == "" {
-		s.oops(w, r, errNotInEffect)
+		s.formFail(w, r, fp, fieldErr{"to", errNotInEffect})
 		return
 	}
 	err := s.orphanOf(r, from, to)
@@ -170,7 +222,11 @@ func (s *Server) postOrphanMove(w http.ResponseWriter, r *http.Request) {
 		err = s.l.MoveRuleKept(r.Context(), from, to, s.user(r))
 		s.poke() // who owns a rule may have changed: a team's windows are judged again
 	}
-	s.written(w, r, err, "/orphans?"+url.Values{"moved": {from}, "to": {to}}.Encode())
+	if err != nil {
+		s.formFail(w, r, fp, fieldErr{Err: err})
+		return
+	}
+	back(w, r, "/orphans?"+url.Values{"moved": {from}, "to": {to}}.Encode())
 }
 
 func (s *Server) postOrphanDelete(w http.ResponseWriter, r *http.Request) {
@@ -179,10 +235,18 @@ func (s *Server) postOrphanDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rule := r.PostFormValue("rule")
+	if !acked(r) {
+		s.formFail(w, r, s.orphanFail("delete", rule), errNotAcked)
+		return
+	}
 	err := s.orphanOf(r, rule, "")
 	if err == nil {
 		err = s.l.DeleteRuleKept(r.Context(), rule, s.user(r))
 		s.poke()
 	}
-	s.written(w, r, err, "/orphans?"+url.Values{"deleted": {rule}}.Encode())
+	if err != nil {
+		s.formFail(w, r, s.orphanFail("delete", rule), fieldErr{Err: err})
+		return
+	}
+	back(w, r, "/orphans?"+url.Values{"deleted": {rule}}.Encode())
 }

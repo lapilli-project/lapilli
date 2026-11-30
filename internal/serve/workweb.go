@@ -98,6 +98,19 @@ type teamsView struct {
 	// ledger held from before whose names differ only in letter case.
 	Declared bool
 	Alike    [][]string
+	// Draft is the form to add a team, or to change the one asked for, as
+	// kept or as typed; Danger is where it is deleted.
+	Draft  teamDraft
+	Danger dangerView
+}
+
+// teamDraft is a team's form: each field as the form takes it.
+type teamDraft struct {
+	ID                                                           int64
+	Name, Rules, Labels, Note, WorkHours, SleepHours, TZ, Shifts string
+	// Back is what the form came back with, when it was sent with a
+	// mistake.
+	Back formBack
 }
 
 func (s *Server) teamsPage(r *http.Request) (any, error) {
@@ -137,8 +150,88 @@ func (s *Server) teamsPage(r *http.Request) (any, error) {
 			v.Edit = &v.Lines[len(v.Lines)-1]
 		}
 	}
+	v.Draft = teamDraft{Back: s.backFor(r, "team")}
+	if e := v.Edit; e != nil {
+		v.Draft = teamDraft{ID: e.ID, Name: e.Name, Rules: e.Team.Rules, Labels: e.Labels, Note: e.Note, WorkHours: e.WorkHours, SleepHours: e.SleepHours,
+			TZ: e.TZ, Shifts: e.Shifts, Back: v.Draft.Back}
+		v.Danger = s.teamDanger(r, *e)
+	}
 	return v, nil
 }
+
+// teamDanger is where a team is deleted: what goes with it, counted.
+func (s *Server) teamDanger(r *http.Request, t teamLine) dangerView {
+	ctx, lg := r.Context(), lang(r)
+	d := dangerView{Title: "Delete this team", Action: fmt.Sprintf("/teams/%d/delete", t.ID), Button: "Delete this team",
+		Ack: "I know it can't be undone", Back: s.backFor(r, "delete")}
+	// What it stops or loses: counted as the ledger deletes it.
+	var facts []string
+	add := func(n int, one, many string) {
+		if n > 0 {
+			facts = append(facts, plural(lg, n, one, many))
+		}
+	}
+	far := s.now().Add(100 * 365 * 24 * time.Hour)
+	if ws, err := s.l.Windows(ctx, time.Unix(0, 0), far); err == nil {
+		n := 0
+		for _, w := range ws {
+			if w.TeamID == t.ID {
+				n++
+			}
+		}
+		add(n, "Its quiet window is judged again, and quiets nothing.", "Its %d quiet windows are judged again, and quiet nothing.")
+	}
+	if ms, err := s.l.MarkedMeeting(ctx, time.Unix(0, 0), far); err == nil {
+		n := 0
+		for _, m := range ms {
+			if m.TeamID == t.ID {
+				n++
+			}
+		}
+		add(n, "Its marked window stops marking anything.", "Its %d marked windows stop marking anything.")
+	}
+	if rs, err := s.l.Scheduleds(ctx); err == nil {
+		n := 0
+		for _, x := range rs {
+			if x.TeamID == t.ID {
+				n++
+			}
+		}
+		add(n, "Its report is not sent any more.", "Its %d reports are not sent any more.")
+	}
+	if gs, err := s.l.Grants(ctx); err == nil {
+		n := 0
+		for _, g := range gs {
+			if g.TeamID == t.ID {
+				n++
+			}
+		}
+		add(n, "Its editor loses the role.", "Its %d editors lose the role.")
+	}
+	add(t.Rules, "Its rule loses its owner.", "Its %d rules lose their owner.")
+	if len(facts) == 0 {
+		facts = append(facts, tr(lg, "Nothing else goes with it."))
+	}
+	d.Facts = facts
+	return d
+}
+
+// teamFail is the page a team's form comes back as: the list's, asked for
+// the one to change, or the form to add one.
+func (s *Server) teamFail(id int64) formPage {
+	fp := formPage{name: "teams", view: s.teamsPage, path: "/teams", form: "team", anchor: "#add", labels: teamLabels, rules: teamRules}
+	if id != 0 {
+		fp.path, fp.anchor = fmt.Sprintf("/teams?edit=%d", id), "#edit"
+	}
+	return fp
+}
+
+var teamLabels = map[string]string{"name": "Name", "rules": "Rules whose names match", "labels": "Or whose labels have", "note": "Note",
+	"work_hours": "Working hours", "sleep_hours": "Hours asleep", "tz": "Time zone", "shifts": "Shifts", "ack": "Confirm"}
+
+var teamRules = []fieldRule{{"a team's name", "name"}, {"there is a team called", "name"}, {"owns rules by a name pattern", "rules"}, {"rule pattern", "rules"},
+	{"labels", "labels"}, {"label", "labels"}, {"time zone", "tz"}, {"working hours", "work_hours"}, {"hours asleep", "sleep_hours"}, {"shifts", "shifts"},
+	{"the ledger keeps", "name"}}
 
 // teamPick is the teams a form lets the reader pick: every team, and
 // everyone, for an editor; their own, for a team's editor.
@@ -187,7 +280,7 @@ func (s *Server) windowsPage(r *http.Request) (any, error) {
 		return nil, err
 	}
 	pick := s.teamPick(r, o)
-	return windowsView{Lines: ws, Now: now, TeamOf: teamNames(o), Pick: pick, Draft: windowDraft{Pick: pick}}, nil
+	return windowsView{Lines: ws, Now: now, TeamOf: teamNames(o), Pick: pick, Draft: windowDraft{Pick: pick, Back: s.backFor(r, "window")}}, nil
 }
 
 // teamNames are the teams' names by id.
@@ -217,6 +310,10 @@ type windowView struct {
 	// Preview shows what it would do.
 	Draft   windowDraft
 	Preview *windowPreview
+	// Edit says the form to change it replaces the top of the page; Danger
+	// is where it is deleted.
+	Edit   bool
+	Danger dangerView
 }
 
 func (s *Server) windowPage(r *http.Request) (any, error) {
@@ -242,6 +339,8 @@ func (s *Server) windowViewOf(r *http.Request, id int64) (windowView, error) {
 		v.UntilText = w.Until.In(s.cfg.Loc).Format("2006-01-02")
 	}
 	v.Draft = draftOf(w, s.cfg.Loc, v.Pick)
+	v.Draft.Back = s.backFor(r, "window")
+	v.Edit = r.URL.Query().Get("edit") == "1"
 	// Those it excused, the latest first: of a repeating window, over each
 	// repeat so far.
 	fs, err := s.l.Firings(r.Context(), ledger.FiringQuery{From: w.Start, To: w.Through(s.now()).Add(time.Second), Excused: true, Limit: 500})
@@ -253,7 +352,19 @@ func (s *Server) windowViewOf(r *http.Request, id int64) (windowView, error) {
 			v.Excused = append(v.Excused, excusedLine{s.firingLine(f), o.teamOf(f.Rule)})
 		}
 	}
+	lg := lang(r)
+	v.Danger = dangerView{Title: "Delete this quiet window", Action: s.pageContext(r).Link(fmt.Sprintf("/windows/%d/delete", id)), Button: "Delete this quiet window",
+		Ack: "I know it can't be undone", Back: s.backFor(r, "delete"), Facts: []string{windowFact(lg, len(v.Excused))}}
 	return v, nil
+}
+
+// windowFact is what goes with a quiet window that is deleted: the
+// firings it excused are judged again.
+func windowFact(lg string, excused int) string {
+	if excused == 0 {
+		return tr(lg, "The window is deleted. It has excused no firing.")
+	}
+	return plural(lg, excused, "The window is deleted, and the firing it excused is judged again.", "The window is deleted, and the %d firings it excused are judged again.")
 }
 
 type taskLine struct {
@@ -267,16 +378,19 @@ type taskLine struct {
 type taskForm struct {
 	// Action is where it is sent: /tasks, with the page context, which the
 	// task's page it goes to after keeps.
-	Action          string
-	Task            ledger.Task
-	Due             string
-	Teams           []ledger.Team
-	Everyone        bool // a task of no team may be picked
-	Kinds, Statuses []string
+	Action   string
+	Task     ledger.Task
+	Due      string
+	Teams    []ledger.Team
+	Everyone bool // a task of no team may be picked
+	Kinds    []string
+	// Back is what the form came back with, when it was sent with a
+	// mistake.
+	Back formBack
 }
 
 func (s *Server) taskForm(t ledger.Task, pick teamPick) taskForm {
-	f := taskForm{Task: t, Teams: pick.Teams, Everyone: pick.Everyone, Kinds: ledger.Kinds, Statuses: ledger.TaskStatuses}
+	f := taskForm{Task: t, Teams: pick.Teams, Everyone: pick.Everyone, Kinds: ledger.Kinds}
 	if !t.Due.IsZero() {
 		f.Due = t.Due.In(s.cfg.Loc).Format("2006-01-02")
 	}
@@ -357,6 +471,7 @@ func (s *Server) tasksPage(r *http.Request) (any, error) {
 	}
 	v.Form = s.taskForm(nt, s.teamPick(r, o))
 	v.Form.Action = s.pageContext(r).Link("/tasks")
+	v.Form.Back = s.backFor(r, "task")
 	return v, nil
 }
 
@@ -364,6 +479,12 @@ type taskView struct {
 	taskLine
 	Form     taskForm
 	Comments commentsView
+	// Edit says the form to change it replaces the top of the page; Next
+	// is the one step forward it offers; Danger, where it is dropped or
+	// deleted.
+	Edit   bool
+	Next   taskStep
+	Danger dangerView
 	// Proposal is the proposal it was made from, with its pull request's
 	// link: the task's own link is its tracker's.
 	Proposal *ledger.Proposal
@@ -383,15 +504,44 @@ func (s *Server) taskPage(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	v := taskView{taskLine: s.taskLines(o, []ledger.Task{t})[0], Form: s.taskForm(t, s.teamPick(r, o))}
+	v := taskView{taskLine: s.taskLines(o, []ledger.Task{t})[0], Form: s.taskForm(t, s.teamPick(r, o)), Edit: r.URL.Query().Get("edit") == "1"}
 	v.Form.Action = s.pageContext(r).Link("/tasks")
+	v.Form.Back = s.backFor(r, "task")
+	v.Next = nextStep(t.Status)
 	if p, err := s.l.ProposalOfTask(ctx, id); err == nil {
 		v.Proposal = &p
 	} else if !errors.Is(err, ledger.ErrNotFound) {
 		return nil, err
 	}
-	v.Comments, err = s.commentsView(r, "task", fmt.Sprint(id))
-	return v, err
+	if v.Comments, err = s.commentsView(r, "task", fmt.Sprint(id)); err != nil {
+		return nil, err
+	}
+	lg := lang(r)
+	v.Danger = dangerView{Title: "Delete this task", Action: s.pageContext(r).Link(fmt.Sprintf("/tasks/%d/delete", id)), Button: "Delete this task",
+		Ack: "I know it can't be undone", Back: s.backFor(r, "delete"), Facts: []string{taskFact(lg, len(v.Comments.List))}}
+	return v, nil
+}
+
+// taskStep is the one step forward a task offers: the status it goes to,
+// and what the button says.
+type taskStep struct{ Status, Label string }
+
+func nextStep(status string) taskStep {
+	switch status {
+	case "open":
+		return taskStep{"doing", "Start"}
+	case "doing":
+		return taskStep{"done", "Done"}
+	}
+	return taskStep{"open", "Reopen"}
+}
+
+// taskFact is what goes with a task that is deleted.
+func taskFact(lg string, comments int) string {
+	if comments == 0 {
+		return tr(lg, "The task is deleted. It has no comments.")
+	}
+	return plural(lg, comments, "The task and its comment are deleted.", "The task and its %d comments are deleted.")
 }
 
 // commentsView is what was said about something, and a form to say more.
@@ -434,25 +584,55 @@ func (s *Server) postTeam(w http.ResponseWriter, r *http.Request) {
 		s.oops(w, r, err)
 		return
 	}
+	id := formInt(r, "id")
+	fp := s.teamFail(id)
+	var errs []fieldErr
 	labels, err := parseLabels(r.PostFormValue("labels"))
-	if err == nil {
-		err = s.checkShifts(r.PostFormValue("shifts"))
+	if err != nil {
+		errs = append(errs, fieldErr{"labels", err})
+	} else if err := s.checkShifts(r.PostFormValue("shifts")); err != nil {
+		errs = append(errs, fieldErr{"shifts", err})
 	}
-	if err == nil {
-		_, err = s.l.PutTeam(r.Context(), ledger.Team{ID: formInt(r, "id"), Name: r.PostFormValue("name"),
-			Rules: strings.TrimSpace(r.PostFormValue("rules")), Labels: labels, Note: strings.TrimSpace(r.PostFormValue("note")),
-			WorkHours: r.PostFormValue("work_hours"), SleepHours: r.PostFormValue("sleep_hours"), TZ: r.PostFormValue("tz"),
-			Shifts: r.PostFormValue("shifts")}, s.user(r))
+	if len(errs) > 0 {
+		s.formFail(w, r, fp, errs...)
+		return
 	}
+	tid, err := s.l.PutTeam(r.Context(), ledger.Team{ID: id, Name: r.PostFormValue("name"),
+		Rules: strings.TrimSpace(r.PostFormValue("rules")), Labels: labels, Note: strings.TrimSpace(r.PostFormValue("note")),
+		WorkHours: r.PostFormValue("work_hours"), SleepHours: r.PostFormValue("sleep_hours"), TZ: r.PostFormValue("tz"),
+		Shifts: r.PostFormValue("shifts")}, s.user(r))
 	s.poke() // who owns a rule may have changed: a team's windows are judged again
-	s.written(w, r, err, "/teams")
+	if err != nil {
+		s.formFail(w, r, fp, fieldErr{Err: err})
+		return
+	}
+	_ = tid
+	saved := "team-added"
+	if id != 0 {
+		saved = "team"
+	}
+	s.wrote(w, r, "/teams", saved, 0)
 }
 
 func (s *Server) deleteTeam(w http.ResponseWriter, r *http.Request) {
 	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err := form(r); err != nil {
+		s.oops(w, r, err)
+		return
+	}
+	if !acked(r) {
+		fp := s.teamFail(id)
+		fp.form, fp.anchor = "delete", "#danger"
+		s.formFail(w, r, fp, errNotAcked)
+		return
+	}
 	err := s.l.DeleteTeam(r.Context(), id, s.user(r))
 	s.poke()
-	s.written(w, r, err, "/teams")
+	if err != nil {
+		s.oops(w, r, err)
+		return
+	}
+	s.wrote(w, r, "/teams", "team-deleted", 0)
 }
 
 func (s *Server) postNote(w http.ResponseWriter, r *http.Request) {
@@ -471,75 +651,136 @@ func (s *Server) postNote(w http.ResponseWriter, r *http.Request) {
 	s.written(w, r, err, "/rules/"+url.PathEscape(rule))
 }
 
+// windowFail is the page a quiet window's form comes back as: the list's,
+// for one to add, the window's own, asked to edit, for one to change.
+func (s *Server) windowFail(id int64) formPage {
+	fp := formPage{name: "windows", view: s.windowsPage, path: "/windows", form: "window", anchor: "#add", labels: windowLabels, rules: windowRules}
+	if id != 0 {
+		fp.name, fp.view, fp.path, fp.anchor = "window", s.windowPage, fmt.Sprintf("/windows/%d?edit=1", id), "#edit"
+		fp.pathID = strconv.FormatInt(id, 10)
+	}
+	return fp
+}
+
+var windowLabels = map[string]string{"title": "Title", "start": "Start", "end": "End", "every": "Repeats", "on": "On (every month: 15, last, first sat; by cron: 0 2 * * 6)",
+	"until": "Until (when it repeats; for good when empty)", "team": "Team", "rules": "Rules whose names match (all when empty)",
+	"labels": "Firings whose labels have (all when empty)", "ack": "Confirm"}
+
+var windowRules = []fieldRule{{"needs a title", "title"}, {"title is one line", "title"}, {"a title is", "title"}, {"needs a start", "end"}, {"lasts 31 days", "end"},
+	{"repeats every day", "every"}, {"shorter than how often", "end"}, {"repeats until", "until"}, {"schedule is 100", "on"}, {"29th to the 31st", "on"},
+	{"cron fields", "on"}, {"starts at a time its schedule", "start"}, {"no such team", "team"}, {"team's editors keep", "team"}, {"labels ", "labels"}, {"label", "labels"}}
+
 func (s *Server) postWindow(w http.ResponseWriter, r *http.Request) {
 	if err := form(r); err != nil {
 		s.oops(w, r, err)
 		return
 	}
+	id := formInt(r, "id")
+	fp := s.windowFail(id)
+	var errs []fieldErr
 	start, err := s.parseTime(r.PostFormValue("start"))
 	if err != nil {
-		s.oops(w, r, err)
-		return
+		errs = append(errs, fieldErr{"start", err})
 	}
 	end, err := s.parseTime(r.PostFormValue("end"))
 	if err != nil {
-		s.oops(w, r, err)
-		return
+		errs = append(errs, fieldErr{"end", err})
 	}
 	labels, err := parseLabels(r.PostFormValue("labels"))
 	if err != nil {
-		s.oops(w, r, err)
-		return
-	}
-	o, err := s.options(r.Context())
-	if err != nil {
-		s.oops(w, r, err)
-		return
+		errs = append(errs, fieldErr{"labels", err})
 	}
 	var until time.Time
 	if v := r.PostFormValue("until"); v != "" {
 		day, err := dateDay(v)
 		if err != nil {
-			s.oops(w, r, bad("until %q: want a date like 2026-12-31", v))
-			return
+			errs = append(errs, fieldBad("until", "until %q: want a date like 2026-12-31", v))
+		} else {
+			until = s.l.Midnight(day)
 		}
-		until = s.l.Midnight(day)
 	}
-	x := ledger.Window{ID: formInt(r, "id"), Title: r.PostFormValue("title"), Start: start, End: end,
+	if len(errs) > 0 {
+		s.formFail(w, r, fp, errs...)
+		return
+	}
+	o, err := s.options(r.Context())
+	if err != nil {
+		s.oops(w, r, err)
+		return
+	}
+	x := ledger.Window{ID: id, Title: r.PostFormValue("title"), Start: start, End: end,
 		Every: r.PostFormValue("every"), On: r.PostFormValue("on"), Until: until, TeamID: formInt(r, "team"),
 		Rules: strings.TrimSpace(r.PostFormValue("rules")), Labels: labels}
 	if r.PostFormValue("preview") == "1" {
 		// What it would do, shown with the form as typed: nothing written.
-		s.previewWindow(w, r, x)
+		s.previewWindow(w, r, x, fp)
 		return
 	}
-	id, err := s.l.PutWindow(r.Context(), x, s.user(r), o)
+	id2, err := s.l.PutWindow(r.Context(), x, s.user(r), o)
 	s.poke() // to carry on judging what is left
-	s.written(w, r, err, fmt.Sprintf("/windows/%d", id))
+	if err != nil {
+		s.formFail(w, r, fp, fieldErr{Err: err})
+		return
+	}
+	saved := "window-added"
+	if id != 0 {
+		saved = "window"
+	}
+	s.wrote(w, r, fmt.Sprintf("/windows/%d", id2), saved, 0)
 }
 
 func (s *Server) deleteWindow(w http.ResponseWriter, r *http.Request) {
 	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err := form(r); err != nil {
+		s.oops(w, r, err)
+		return
+	}
+	if !acked(r) {
+		s.formFail(w, r, s.windowFail(id).deleting(), errNotAcked)
+		return
+	}
 	o, err := s.options(r.Context())
 	if err == nil {
 		err = s.l.DeleteWindow(r.Context(), id, s.user(r), o)
 		s.poke()
 	}
-	s.written(w, r, err, "/windows")
+	if err != nil {
+		s.oops(w, r, err)
+		return
+	}
+	s.wrote(w, r, "/windows", "window-deleted", 0)
 }
+
+// taskFail is the page a task's form comes back as: the tasks' for one
+// to add, the task's own, asked to edit, for one to change.
+func (s *Server) taskFail(id int64) formPage {
+	fp := formPage{name: "tasks", view: s.tasksPage, path: "/tasks", form: "task", anchor: "#add", labels: taskLabels, rules: taskRules}
+	if id != 0 {
+		fp.name, fp.view, fp.path, fp.anchor = "task", s.taskPage, fmt.Sprintf("/tasks/%d?edit=1", id), "#edit"
+		fp.pathID = strconv.FormatInt(id, 10)
+	}
+	return fp
+}
+
+var taskLabels = map[string]string{"title": "Title", "kind": "Kind", "rule": "Rule", "incident": "Incident", "team": "Team", "assignee": "Assignee",
+	"due": "Due", "link": "Issue in a tracker", "body": "Details", "ack": "Confirm"}
+
+var taskRules = []fieldRule{{"a task needs a title", "title"}, {"a title is", "title"}, {"kind ", "kind"}, {"an assignee", "assignee"}, {"a task's link", "link"},
+	{"a link has no user", "link"}, {"no such team", "team"}, {"a task's text", "body"}, {"a rule's name", "rule"}, {"an incident's id", "incident"}}
 
 func (s *Server) postTask(w http.ResponseWriter, r *http.Request) {
 	if err := form(r); err != nil {
 		s.oops(w, r, err)
 		return
 	}
-	t := ledger.Task{ID: formInt(r, "id"), Title: r.PostFormValue("title"), Kind: r.PostFormValue("kind"), Rule: strings.TrimSpace(r.PostFormValue("rule")),
+	t := ledger.Task{ID: formInt(r, "id"), Title: strings.TrimSpace(r.PostFormValue("title")), Kind: r.PostFormValue("kind"), Rule: strings.TrimSpace(r.PostFormValue("rule")),
 		Incident: strings.TrimSpace(r.PostFormValue("incident")), TeamID: formInt(r, "team"), Assignee: strings.TrimSpace(r.PostFormValue("assignee")),
 		Status: r.PostFormValue("status"), Body: strings.TrimSpace(r.PostFormValue("body")), Link: strings.TrimSpace(r.PostFormValue("link"))}
+	fp := s.taskFail(t.ID)
 	if v := r.PostFormValue("due"); v != "" {
 		day, err := dateDay(v)
 		if err != nil {
-			s.oops(w, r, bad("due %q: want a date like 2026-11-20", v))
+			s.formFail(w, r, fp, fieldBad("due", "due %q: want a date like 2026-11-20", v))
 			return
 		}
 		t.Due = s.l.Midnight(day)
@@ -553,27 +794,58 @@ func (s *Server) postTask(w http.ResponseWriter, r *http.Request) {
 		}
 		t.TeamID = o.rule[t.Rule]
 	}
+	// The form that changes a task has no status: it stays as it is.
+	if t.ID != 0 && t.Status == "" && r.PostFormValue("only") == "" {
+		was, err := s.l.TaskByID(r.Context(), t.ID)
+		if err != nil {
+			s.oops(w, r, err)
+			return
+		}
+		t.Status = was.Status
+	}
 	var id int64
 	var err error
-	if only := r.PostFormValue("only"); only == "status" && t.ID != 0 {
+	only := r.PostFormValue("only") == "status" && t.ID != 0
+	if only {
 		// A status change alone keeps the rest as it is when written.
 		patch, _ := json.Marshal(map[string]string{"status": t.Status})
 		id, err = s.l.PatchTask(r.Context(), t.ID, patch, s.user(r))
 	} else {
 		id, err = s.l.PutTask(r.Context(), t, s.user(r))
 	}
+	if err != nil {
+		s.formFail(w, r, fp, fieldErr{Err: err})
+		return
+	}
+	saved := "task-added"
+	if t.ID != 0 {
+		saved = "task"
+	}
 	to := r.PostFormValue("back")
 	if to == "" {
 		// The task's page, with the team and period of the page the form
 		// was on, which its target's URL has.
-		to = urlContext(r.URL.Query()).Link(fmt.Sprintf("/tasks/%d", id))
+		s.wrote(w, r, urlContext(r.URL.Query()).Link(fmt.Sprintf("/tasks/%d", id)), saved, id)
+		return
 	}
-	s.written(w, r, err, to)
+	back(w, r, safeBack(to, "/"))
 }
 
 func (s *Server) deleteTask(w http.ResponseWriter, r *http.Request) {
 	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	s.written(w, r, s.l.DeleteTask(r.Context(), id, s.user(r)), urlContext(r.URL.Query()).Link("/tasks"))
+	if err := form(r); err != nil {
+		s.oops(w, r, err)
+		return
+	}
+	if !acked(r) {
+		s.formFail(w, r, s.taskFail(id).deleting(), errNotAcked)
+		return
+	}
+	if err := s.l.DeleteTask(r.Context(), id, s.user(r)); err != nil {
+		s.oops(w, r, err)
+		return
+	}
+	s.wrote(w, r, urlContext(r.URL.Query()).Link("/tasks"), "task-deleted", id)
 }
 
 func (s *Server) postComment(w http.ResponseWriter, r *http.Request) {

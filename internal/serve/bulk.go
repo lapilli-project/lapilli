@@ -61,7 +61,7 @@ type bulkResult struct {
 
 // bulkParams are the parameters a bulk write's result is said by.
 var bulkParams = []string{"bulk", "done", "theirs", "refused", "already", "failed", "untried", "editors", "admins",
-	"limit", "unreplayed", "absent", "same", "nosuggest", "tries", "late", "made"}
+	"limit", "unreplayed", "absent", "same", "nosuggest", "tries", "late", "made", "saved"}
 
 // bulkOf is the result a page was sent back with, read within bounds:
 // nil when there is none, or what is there isn't one.

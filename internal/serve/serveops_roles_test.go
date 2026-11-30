@@ -171,13 +171,13 @@ func TestTeamEditors(t *testing.T) {
 	if code, _ := as(t, h, http.MethodPost, "/proposals", pat, "", url.Values{"rule": {"Nobody"}, "kind": {"for"}, "for": {"10m"}}); code != http.StatusForbidden {
 		t.Errorf("pat, a proposal for no team's rule: %d", code)
 	}
-	if code, _ := as(t, h, http.MethodPost, "/proposals/1/drop", pat, "", url.Values{}); code != http.StatusSeeOther {
+	if code, _ := as(t, h, http.MethodPost, "/proposals/1/drop", pat, "", url.Values{"reason": {"not wanted"}, "ack": {"1"}}); code != http.StatusSeeOther {
 		t.Errorf("pat didn't drop their own proposal: %d", code)
 	}
 	if code, _ := callAs(t, h, "DELETE", "/api/v1/reports/"+n(adminReport), "ed@example.com", "", "", ""); code != http.StatusForbidden {
 		t.Errorf("an editor deleting an admin's report to Slack: %d", code)
 	}
-	if _, page := asPage(t, h, "/reports", pat); strings.Contains(page, "/reports?edit="+n(adminReport)) {
+	if _, page := asPage(t, h, "/reports", pat); strings.Contains(page, "/reports/"+n(adminReport)+"?edit=1") {
 		t.Errorf("pat is offered a change to an admin's report to Slack:\n%s", page)
 	}
 	// Nothing of search's moved.
@@ -346,7 +346,7 @@ func TestWindowByScheduleForm(t *testing.T) {
 			t.Errorf("the windows page has no %q:\n%s", c.want, body)
 		}
 	}
-	if _, body, _ := get(t, h, "/windows/1"); !strings.Contains(body, `<option value="month" selected>`) || !strings.Contains(body, `value="first sat"`) {
+	if _, body, _ := get(t, h, "/windows/1?edit=1"); !strings.Contains(body, `<option value="month" selected>`) || !strings.Contains(body, `value="first sat"`) {
 		t.Errorf("the window's form keeps how it repeats:\n%s", body)
 	}
 	code, body, _ := post(t, h, "/windows", url.Values{"title": {"x"}, "start": {"2026-11-08T02:00"}, "end": {"2026-11-08T04:00"}, "every": {"month"}, "on": {"first sat"}}, "same-origin")
@@ -373,10 +373,10 @@ func TestReportsPageForTeamEditors(t *testing.T) {
 		strings.Contains(page, `value="team:search"`) || strings.Contains(page, `<option value="0">`) || strings.Contains(page, "edit=digest") {
 		t.Errorf("the reports page, for pat: %d\n%s", code, page)
 	}
-	if _, page := asPage(t, h, "/reports?edit=digest", "pat@example.com"); strings.Contains(page, `action="/reports/digest"`) {
+	if _, page := asPage(t, h, "/reports/digest?edit=1", "pat@example.com"); strings.Contains(page, `action="/reports/digest"`) {
 		t.Errorf("the digest's form, for pat:\n%s", page)
 	}
-	if _, page := asPage(t, h, "/reports?edit=digest", "boss@example.com"); !strings.Contains(page, `action="/reports/digest"`) || !strings.Contains(page, `value="slack" checked`) {
+	if _, page := asPage(t, h, "/reports/digest?edit=1", "boss@example.com"); !strings.Contains(page, `action="/reports/digest"`) || !strings.Contains(page, `value="slack" checked`) {
 		t.Errorf("the digest's form, for boss:\n%s", page)
 	}
 	if code, page := asPage(t, h, "/reports", "viewer@example.com"); code != http.StatusOK || strings.Contains(page, `action="/reports"`) {
@@ -451,8 +451,8 @@ func TestRemovedTeamWindowForm(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := s.Handler()
-	_, page := asPage(t, h, "/windows/"+itoa(wid), "ed@example.com")
-	sel := regexp.MustCompile(`(?s)<select name="team">.*?</select>`).FindString(page)
+	_, page := asPage(t, h, "/windows/"+itoa(wid)+"?edit=1", "ed@example.com")
+	sel := regexp.MustCompile(`(?s)<select id="f-team" name="team"[^>]*>.*?</select>`).FindString(page)
 	if !strings.Contains(sel, `<option value="-`+itoa(pay)+`" selected>`) {
 		t.Fatalf("the removed team isn't the one selected: %s", sel)
 	}
