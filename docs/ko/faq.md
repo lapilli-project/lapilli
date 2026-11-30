@@ -114,7 +114,7 @@ Cortex, Amazon의 것, Azure의 것), Loki의 룰러(`--loki-loaded-rules`), 클
 ([로그 규칙: Loki (영어)](../loki.md)). SQL, Elasticsearch, InfluxDB, 클라우드 자체
 로그는 안 됩니다([아직 안 되는 것 (영어)](../limits.md)). AWS, Azure, Google Cloud의
 관리형 Prometheus는 `--auth`로 읽습니다. Oracle Cloud에는 없으므로 OKE에서는
-직접 운영하는 Prometheus를 주십시오. 네 클라우드의 자체 알람은 `--alarms`로 읽습니다.
+직접 운영하는 Prometheus를 주세요. 네 클라우드의 자체 알람은 `--alarms`로 읽습니다.
 PromQL로 쓴 것은 백테스트하고, 나머지는 목록으로 보여 주며, 그 이력을 복사해 오면
 그것으로 정탐·오탐을 가립니다
 ([클라우드 자체 알람 (영어)](../cloud-alarms.md)).
@@ -203,8 +203,8 @@ Prometheus, Thanos, vmalert를 붙인 VictoriaMetrics에 대해서도 CI와 매�
 ### 어디에 물어보나요?
 
 질문은 [Discussions](https://github.com/lapilli-project/lapilli/discussions)의 Q&A로
-보내 주십시오. 같은 문제를 만난 다음 사람이 답을 찾을 수 있습니다. 아이디어는 Ideas,
-보여 주고 싶은 리포트는 Show and tell에 올리되 `--redact`로 안전하게 만드십시오.
+보내 주세요. 같은 문제를 만난 다음 사람이 답을 찾을 수 있습니다. 아이디어는 Ideas,
+보여 주고 싶은 리포트는 Show and tell에 올리되 `--redact`로 안전하게 만드세요.
 울린 것과 다르게 백테스트되는 규칙이나 그 밖의 잘못된 점은
 [이슈](https://github.com/lapilli-project/lapilli/issues/new/choose)로 올립니다.
 유형별 양식이 있습니다. 취약점은 [SECURITY.md](../../SECURITY.md)에 적힌 대로
