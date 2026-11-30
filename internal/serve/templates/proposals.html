@@ -100,11 +100,12 @@
 {{with .Backtest}}{{if .Worse}}<p class="notice status-bad"><span class="sign" aria-hidden="true">✕</span> {{if .Undoes}}{{if eq (len .Lost) 1}}{{t "Undone, it misses 1 incident it catches with #%d:" .Undoes}}{{else}}{{t "Undone, it misses %d incidents it catches with #%d:" (len .Lost) .Undoes}}{{end}}{{else if eq (len .Lost) 1}}{{t "As proposed, it misses 1 incident it catches now:"}}{{else}}{{t "As proposed, it misses %d incidents it catches now:" (len .Lost)}}{{end}}{{range $i, $x := .Lost}}{{if $i}},{{end}} <a href="{{$.Incident $x}}"><bdi>{{$x}}</bdi></a>{{end}}.</p>{{end}}
 {{if .Undoes}}<p class="quiet">{{t "The backtest of #%d, replayed from %s to %s when it was proposed, read the other way: with it, and as the rule was before it." .Undoes (day $loc .From) (day $loc .To)}}</p>
 {{else}}<p class="quiet">{{t "Replayed from %s to %s, as the rule is now and as proposed." (day $loc .From) (day $loc .To)}}</p>{{end}}
-{{if .NoRecord}}<p class="notice status-unknown"><span class="sign" aria-hidden="true">?</span> {{tbdi "No incident was written down, or found from user impact, in the period or the two weeks before it: the firings are counted, not judged. Fewer firings aren't better, nor more worse: fewer may be events that happened, hidden."}}</p>{{end}}
+{{if .Cant}}<p class="notice status-unknown"><span class="sign" aria-hidden="true">?</span> {{if eq .Cant "none"}}{{t "Neither version fired from %s to %s: this backtest can't tell what the change does." (day $loc .From) (day $loc .To)}}{{else}}{{t "This backtest covers under a week, from %s to %s: too short to tell what the change does." (day $loc .From) (day $loc .To)}}{{end}}</p>
+{{else}}{{if .NoRecord}}<p class="notice status-unknown"><span class="sign" aria-hidden="true">?</span> {{tbdi "No incident was written down, or found from user impact, in the period or the two weeks before it: the firings are counted, not judged. Fewer firings aren't better, nor more worse: fewer may be events that happened, hidden."}}</p>{{end}}
 <div class="scroll" tabindex="0" role="region" aria-labelledby="backtest-h"><table class="backtest">
 <thead><tr><td></td>{{if .Undoes}}<th scope="col" class="n">{{t "With #%d" .Undoes}}</th><th scope="col" class="n">{{t "After undoing it"}}</th>{{else}}<th scope="col" class="n">{{t "Now"}}</th><th scope="col" class="n">{{t "As proposed"}}</th>{{end}}<th scope="col" class="n">{{t "Difference"}}</th></tr></thead>
 <tbody>{{range .Rows}}<tr><th scope="row">{{t .Label}}</th><td class="n">{{.Now}}</td><td class="n">{{.Proposed}}</td><td class="n">{{if and $.View.Backtest.NoRecord (not .By.On)}}–{{else}}{{template "delta" .By}}{{end}}</td></tr>{{end}}</tbody>
-</table></div>
+</table></div>{{end}}
 {{if .Gained}}<p>{{if .Undoes}}{{t "Caught once undone, missed with #%d:" .Undoes}}{{else}}{{t "Caught as proposed, missed as it is:"}}{{end}}{{range $i, $x := .Gained}}{{if $i}},{{end}} <a href="{{$.Incident $x}}"><bdi>{{$x}}</bdi></a>{{end}}.</p>{{end}}
 {{if .Later}}<p>{{t "Caught later as proposed:"}}{{range $i, $x := .Later}}{{if $i}},{{end}} <a href="{{$.Incident $x}}"><bdi>{{$x}}</bdi></a>{{end}}.</p>{{end}}
 {{with $.View.Evidence.EarlierMissed}}<p class="notice status-warn"><span class="sign" aria-hidden="true">⚠&#xFE0E;</span> {{t "An earlier backtest of it, before it was backtested again, said that as proposed it misses:"}}{{range $i, $x := .}}{{if $i}},{{end}} <a href="{{$.Incident $x}}"><bdi>{{$x}}</bdi></a>{{end}}.</p>{{end}}
@@ -132,8 +133,8 @@
 
 <section class="card" id="approval">
 <h2>{{t "Approval"}}</h2>
-<p>{{if eq .Need 1}}{{t "%d of 1 approval" .Have}}{{else}}{{t "%d of %d approvals" .Have .Need}}{{end}}{{if eq .Kind "undo"}} <span class="quiet">{{t "An undo is approved by the approver who asks for it."}}</span>{{end}}</p>
-{{if .Approvals}}<ul class="plain">{{range .Approvals}}<li>{{who .By}}, {{at $loc .At}}</li>{{end}}</ul>{{end}}
+<p>{{if eq .Need 1}}{{t "%d of 1 approval" .Counted}}{{else}}{{t "%d of %d approvals" .Counted .Need}}{{end}}{{if eq .Kind "undo"}} <span class="quiet">{{t "An undo is approved by the approver who asks for it."}}</span>{{end}}</p>
+{{if or .Approvals .Policy}}<ul class="plain">{{range .Approvals}}<li>{{who .By}}, {{at $loc .At}}</li>{{end}}{{if .Policy}}<li>{{t "Approved by Lapilli, by policy"}}, {{at $loc .PolicyAt}}</li>{{end}}</ul>{{end}}
 {{with .MayApprove}}{{template "mayapprove" .}}{{end}}
 {{if .CanApprove}}<form method="post" action="/proposals/{{.ID}}/approve"><input type="hidden" name="key" value="{{.Approve}}">
   <p><label><input type="checkbox" name="read" value="1" required> {{t .Read}}</label></p>

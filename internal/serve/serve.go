@@ -460,6 +460,10 @@ type Server struct {
 	// aloneRequests, when set, is the most requests a backtest's replay of
 	// the rules left alone may plan (aloneBudget): tests set it.
 	aloneRequests int
+	// approveUntold, when set, doesn't hold the approval of a change whose
+	// backtest can't tell what it does (cantTell): tests set it, as most
+	// of their rules fire nothing in a backtest, whatever they are testing.
+	approveUntold bool
 
 	// depends is the service graph the last options were read with (dependsFor):
 	// what the runs read the graph by, and its key.

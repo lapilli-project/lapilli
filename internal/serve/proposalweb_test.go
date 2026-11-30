@@ -88,6 +88,8 @@ func TestProposalMissesMore(t *testing.T) {
 	p := state(t, s, id)
 	ev := proposalEvidence(p)
 	ev.Backtest.Lost, ev.Backtest.After.White = []string{"INC-1"}, 0
+	// Over twelve weeks, as a backtest is: one under a week can't tell.
+	ev.Backtest.From = ev.Backtest.To.Add(-84 * 24 * time.Hour)
 	b, _ := json.Marshal(ev)
 	if _, err := s.l.Move(context.Background(), id, []string{ledger.StateProposed}, ledger.StateDropped, bo, ledger.Step{}); err != nil {
 		t.Fatal(err)

@@ -206,6 +206,10 @@ type btTable struct {
 	Unfinished          bool
 	Worse               bool
 	NoRecord            bool
+	// Cant says the backtest can't tell what the change does, and why:
+	// cantNone, neither version fired in the span, or cantShort, the span
+	// is under a week. "" when it can.
+	Cant string
 	// Undoes is, for an undo, the change it undoes, whose backtest this is,
 	// read the other way: with the change beside after undoing it. Sooner
 	// are the incidents caught sooner once it is undone, those the change
@@ -236,7 +240,34 @@ func btTableOf(bt *backtest, noRecord bool) *btTable {
 	if noRecord {
 		x.counted()
 	}
+	x.Cant = cantTell(bt)
 	return x
+}
+
+// What a backtest can't tell (cantTell).
+const (
+	cantNone  = "none"
+	cantShort = "short"
+)
+
+// cantTellSpan is the shortest span a backtest tells anything over: a week
+// holds each hour and day once.
+const cantTellSpan = 7 * 24 * time.Hour
+
+// cantTell says why a backtest can't tell what a change does: neither
+// version fired over its span, so it shows no difference that isn't just
+// nothing, or its span is too short to hold a week's pattern. "" when it
+// can, or its numbers are partial anyway (Unfinished).
+func cantTell(bt *backtest) string {
+	switch {
+	case bt == nil || bt.Unfinished:
+		return ""
+	case bt.Before.Firings == 0 && bt.After.Firings == 0:
+		return cantNone
+	case bt.To.Sub(bt.From) < cantTellSpan:
+		return cantShort
+	}
+	return ""
 }
 
 // counted makes a table of a period with no record say what was counted

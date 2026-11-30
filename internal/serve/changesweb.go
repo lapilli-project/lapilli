@@ -114,6 +114,10 @@ type proposalLine struct {
 	StaleWhy *staleWhy
 	Outlasts *verdict.Outlast
 	NoRecord bool
+	// CantTell says, of a change waiting for approval, that its backtest
+	// can't tell what it does (cantTell): approving it is held, as it is
+	// for one that waits to be backtested again.
+	CantTell bool
 	read     bool
 	// AddHeld is, of a rule added waiting for approval, why it isn't
 	// approved as its evidence says now (addHeldWhy): an expectation it
@@ -492,6 +496,11 @@ type proposalView struct {
 	// which approval theirs would be.
 	Own, Done bool
 	Next      int
+	// Policy says Lapilli approved it itself, with fewer approvals kept
+	// than it needs (fewer are needed now than when it was made), at
+	// PolicyAt: the Approval card counts it with the people's.
+	Policy   bool
+	PolicyAt time.Time
 	// Body is the change as a pull request's description: for a person to
 	// make, when it has no path.
 	Body string
@@ -575,7 +584,7 @@ func (s *Server) proposalPage(r *http.Request) (any, error) {
 		v.Done = slices.ContainsFunc(p.Approvals, func(a ledger.Approval) bool { return ledger.FoldName(a.By) == me })
 		// A stale one is held until it is backtested again (postApprove),
 		// and a rule added that breaks what it is held to.
-		if p.State == ledger.StateProposed && p.Path != ledger.PathNone && !v.Own && !v.Done && !v.Bearer && v.StaleWhy == nil && v.AddHeld == "" {
+		if p.State == ledger.StateProposed && p.Path != ledger.PathNone && !v.Own && !v.Done && !v.Bearer && v.StaleWhy == nil && v.AddHeld == "" && !v.CantTell {
 			v.CanApprove, v.Approve = true, s.formKey(p, user, "approve")
 		}
 		if undoable(p) && !v.Bearer {
@@ -643,12 +652,44 @@ func (s *Server) proposalPage(r *http.Request) (any, error) {
 	if v.Steps, v.StepsCut, v.StepsOlder, err = s.stepsOf(r, p); err != nil {
 		return nil, err
 	}
+	v.Policy, v.PolicyAt = policyApproval(v.Steps, len(p.Approvals), v.Need)
 	if err := s.boundsOf(r, p, &v); err != nil {
 		return nil, err
 	}
 	s.offs(r, p, &v)
 	v.MayApprove = s.mayApproveOf(r, p, v.Need)
 	return v, nil
+}
+
+// policyApproval says whether Lapilli approved a proposal itself, and when:
+// a step of its own moved it to approved, or approved it as fewer approvals
+// are needed, with fewer approvals kept than are needed. The people's
+// approvals are all that are kept, so without this the card would say none
+// had approved a change its history says was approved.
+func policyApproval(steps []proposalStep, kept, need int) (bool, time.Time) {
+	if kept >= need {
+		return false, time.Time{}
+	}
+	// Steps are oldest first; waiting again for approval takes it back.
+	var at time.Time
+	for _, st := range steps {
+		switch {
+		case st.Kind == "demoted":
+			at = time.Time{}
+		case st.By == ledger.Proposer && (st.Kind == "promoted" || st.Kind == "state" && st.State == ledger.StateApproved):
+			at = st.At
+		}
+	}
+	return !at.IsZero(), at
+}
+
+// Counted is how many approvals it has, Lapilli's by policy with the
+// people's.
+func (v proposalView) Counted() int {
+	if v.Policy {
+		return v.Have + 1
+	}
+	return v.Have
 }
 
 // ByLapilli says Lapilli itself made it, which a page names as it is.
@@ -694,6 +735,9 @@ func (s *Server) prBody(l proposalLine) string {
 		// Counted, not judged, as --compare says of such a period.
 		fmt.Fprintf(&b, "Backtest from %s to %s: fired %d times as it is, %d as proposed. %s %s\n\n",
 			bt.From.Format("2006-01-02"), bt.To.Format("2006-01-02"), bt.Before.Firings, bt.After.Firings, verdict.NoRecordCompared, noRecordFewer)
+	} else if bt != nil && l.CantTell {
+		fmt.Fprintf(&b, "Backtest from %s to %s: it can't tell what the change does (neither version fired, or its span is under a week).\n\n",
+			bt.From.Format("2006-01-02"), bt.To.Format("2006-01-02"))
 	} else if bt != nil {
 		fmt.Fprintf(&b, "Backtest from %s to %s: fired %d times, %d catching an incident, as it is; %d and %d as proposed.",
 			bt.From.Format("2006-01-02"), bt.To.Format("2006-01-02"), bt.Before.Firings, bt.Before.White, bt.After.Firings, bt.After.White)
@@ -945,6 +989,13 @@ func (s *Server) postApprove(w http.ResponseWriter, r *http.Request) {
 	// broken, its backtest replayed to the end.
 	if ls[0].AddHeld != "" {
 		s.oops(w, r, errAddHeld)
+		return
+	}
+	// One whose backtest can't tell what it does is approved on no
+	// evidence: its page offers no form, and one shown before it was
+	// backtested is refused here.
+	if ls[0].CantTell {
+		s.oops(w, r, errCantTell)
 		return
 	}
 	// As it was shown, and read here: backtested again meanwhile, it
