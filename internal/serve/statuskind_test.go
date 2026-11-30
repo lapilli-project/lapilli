@@ -292,8 +292,9 @@ var statusWant = []struct {
 	{regexp.MustCompile(`^✕ As proposed, it misses|^✕ Undone, it misses`), "bad", []string{"/proposals/3"}},
 	{regexp.MustCompile(`^✕ While it was off`), "bad", []string{"@proposal:off"}},
 	{regexp.MustCompile(` worse$|, worse$`), "bad", []string{"/proposals/2"}},
-	// A source's read, the banner linking to the Sources page.
-	{regexp.MustCompile(`^✕ a run: boom Sources$`), "bad", []string{"/"}},
+	// A failure of the server's work, said by what it means, its text
+	// behind "The error".
+	{regexp.MustCompile(`^✕ Lapilli hit a problem in a run: .*put right\. Data sources`), "bad", []string{"/"}},
 	// info
 	{regexp.MustCompile(`^● active now$`), "info", []string{"/windows"}},
 	{regexp.MustCompile(`^✎ Proposed$`), "info", []string{"/rules/Errors"}},
@@ -303,7 +304,7 @@ var statusWant = []struct {
 	{regexp.MustCompile(`^± tune$`), "info", []string{"/rules/Errors"}},
 	{regexp.MustCompile(`^↻ being applied`), "info", []string{"/proposals?state=all", "@proposal:ready", "@proposal:opened", "@proposal:merged"}},
 	{regexp.MustCompile(`^↻ it stopped firing`), "info", []string{"/proposals/2"}},
-	{regexp.MustCompile(`^↻ replaying`), "info", []string{"/"}},
+	{regexp.MustCompile(`^↻ Backtesting`), "info", []string{"/"}},
 	{regexp.MustCompile(`^↻ Catching up|behind: firings are in up to`), "info", []string{"/facet/", "/facet/outcomes"}},
 	{regexp.MustCompile(`^measuring|^rule written$`), "info", []string{"/outcomes/outcomes"}},
 	// unknown

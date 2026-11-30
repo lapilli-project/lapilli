@@ -231,7 +231,7 @@ func pagesServer(t *testing.T) *Server {
 		"  - {name: no-refire, team: \"*\", measure: refired.firings, at_most: 0}\n"+
 		"  - {name: sale-no-worse, each: sale, measure: precision, no_worse_than: before, by: 0.05}\n"+
 		"  - {name: launch-missed, team: \"*\", each: launch, measure: incidents.missed, at_most: 0}\n")
-	s.status.set("replaying %s → %s", "a", "b")
+	s.status.set("Backtesting %s → %s", "a", "b")
 	s.fail("a run", fmt.Errorf("boom"))
 	return s
 }

@@ -88,8 +88,10 @@ func TestBannerNamesTheSource(t *testing.T) {
 		s, _ := server(t, func(c *Config) { c.Prometheus = at })
 		s.fail("pruning", errors.New("disk full"))
 		_, body, _ := get(t, s.Handler(), "/")
-		if strings.Contains(body, "The error</summary>") || !strings.Contains(body, "pruning: disk full") {
-			t.Error("a failure that isn't a read of a source is said as it was")
+		// It leads with what it means, not with what to check: no address
+		// is read, and no link to the data sources is made for it.
+		if !strings.Contains(body, "Lapilli hit a problem in <bdi>pruning</bdi>") || !strings.Contains(body, "<summary>The error</summary><p>pruning: disk full") || strings.Contains(body, `put right. <a href="/sources">`) {
+			t.Error("a failure that isn't a read of a source is said with what it means, and its text behind The error")
 		}
 	})
 	t.Run("in each language", func(t *testing.T) {
@@ -119,7 +121,7 @@ func TestBannerNamesTheSource(t *testing.T) {
 					t.Errorf("%s under %q: classified %+v", name, what, c)
 				}
 				s.fail(what, err)
-				if _, body, _ := get(t, s.Handler(), "/"); strings.Contains(body, "The error</summary>") {
+				if _, body, _ := get(t, s.Handler(), "/"); strings.Contains(body, "Nothing answered at") || strings.Contains(body, "couldn't be found") || strings.Contains(body, "didn't answer in time") {
 					t.Errorf("%s under %q: a lead says what to check", name, what)
 				}
 			}

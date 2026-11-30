@@ -631,6 +631,8 @@ type Server struct {
 	outs     outcomesCache
 	// wait keeps the counts the sidebar shows.
 	wait waitingCache
+	// healthy keeps the data sources that are down, for the frame.
+	healthy healthCache
 	// saidRules are the rules as last read, for what they say.
 	saidRules saidRules
 	ready     atomic.Bool

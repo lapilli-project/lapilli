@@ -20,39 +20,49 @@
   </details>
   {{with .Bar}}<a class="find-link" href="{{$.Link "/search"}}"><svg class="find-icon" aria-hidden="true" viewBox="0 0 20 20" width="18" height="18"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M12.6 12.6L17 17"/></svg><span class="vh">{{t "Search"}}</span></a>{{end}}
   {{template "navlist" (navOf . "side")}}
+  {{- if not (.Status.SignedIn)}}
+  <nav class="side-lang" aria-labelledby="foot-lang"><p class="nav-group" id="foot-lang">{{t "Language"}}</p>{{template "langlinks" .}}</nav>{{end}}
 </header>
 <div class="page">
-{{if or .Status.ChangesPaused .Status.Doing .Status.Err}}<section class="statuses" aria-label="{{t "Status"}}">
-{{if .Status.ChangesPaused}}<p class="status notice status-warn"><span class="sign" aria-hidden="true">⚠&#xFE0E;</span> {{t "Changes to the rules are paused: nothing is applied or handed to a recipe."}} <a href="{{.Link "/proposals"}}">{{t "Proposals"}}</a></p>{{end}}
-{{with .Status}}{{if .Doing}}<p class="status notice status-info"><span class="sign" aria-hidden="true">↻</span> {{.Doing}}{{if .Judged}}: {{.Judged}}%{{end}}</p>{{end}}{{if .Err}}{{if .ErrLead}}<div class="status notice status-bad"><p><span class="sign" aria-hidden="true">✕</span> {{.ErrLead}} <a href="{{$.Link "/sources"}}">{{t "Sources"}}</a></p><details class="why"><summary>{{t "The error"}}</summary><p>{{flagsAsCode .Err}}</p></details></div>{{else}}<p class="status notice status-bad"><span class="sign" aria-hidden="true">✕</span> {{flagsAsCode .Err}}{{if .ErrSource}} <a href="{{$.Link "/sources"}}">{{t "Sources"}}</a>{{end}}</p>{{end}}{{end}}{{end}}
-</section>{{end}}
 <main id="main">
-<nav class="crumbs{{if .Crumb.Item}} deep{{end}}" aria-label="{{t "Breadcrumb"}}"><ol>{{with .Crumb}}{{if .Group}}<li>{{with .GroupHref}}<a href="{{$.Link .}}">{{t $.Crumb.Group}}</a>{{else}}{{t $.Crumb.Group}}{{end}}</li>{{end}}{{if .Name}}<li>{{if .Item}}<a href="{{$.Link .Href}}">{{t .Name}}</a>{{else}}<span aria-current="page">{{t .Name}}</span>{{end}}</li>{{end}}{{if .Item}}<li><span aria-current="page"><bdi>{{or $.Short $.Title}}</bdi></span></li>{{end}}{{end}}</ol></nav>
-<div class="bar">
-{{with .Bar}}{{if .Action}}<div class="ctx" role="group" aria-label="{{t .Label}}">
+<div class="top">
+<nav class="crumbs{{if .Crumb.Item}} deep{{end}}" aria-label="{{t "Breadcrumb"}}"><ol>{{with .Crumb}}{{if .Group}}<li>{{t $.Crumb.Group}}</li>{{end}}{{if .Name}}<li>{{if .Item}}<a href="{{$.Link .Href}}">{{t .Name}}</a>{{else}}<span aria-current="page">{{t .Name}}</span>{{end}}</li>{{end}}{{if .Item}}<li><span aria-current="page"><bdi>{{or $.Short $.Title}}</bdi></span></li>{{end}}{{end}}</ol></nav>
+<div class="top-right">
+{{- with .Status.Doing}}<p class="doing status-info"><span class="sign" aria-hidden="true">↻</span> {{.}}{{if $.Status.Judged}}: {{$.Status.Judged}}%{{else}}…{{end}}</p>{{end}}
+{{with .Bar}}<form method="get" action="/search" role="search" class="find{{if eq $.Page "search"}} here{{end}}" aria-label="{{t "Search"}}">{{range .Search}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}
+  <label><span class="vh">{{t "Search"}}</span> <input type="search" name="q" value="{{.Q}}" maxlength="500" placeholder="{{t "Rules, incidents, teams"}}"></label>
+  <button class="quiet-button">{{t "Search"}}</button>
+</form>{{end}}
+{{- if .Status.SignedIn}}
+  <details class="picker end acct"><summary><span class="vh">{{t "Signed in as"}} </span><span class="picked"><bdi>{{who .Status.User}}</bdi></span></summary>
+  <ul>{{if .Status.Role}}<li class="role">{{t .Status.Role}}</li>{{end}}
+  <li class="group"><span class="group-k" id="acct-lang">{{t "Language"}}</span>
+  {{template "langlinks" .}}</li>
+  {{if .Status.SignOut}}<li><form class="signout" method="post" action="/auth/logout"><button type="submit">{{t "Sign out"}}</button></form></li>{{end}}</ul></details>
+{{- else if .Status.ReadOnly}}
+  <span class="quiet read-only">{{t "read-only"}}</span>{{end}}
+</div>
+</div>
+{{if or .Status.ChangesPaused .Status.Health .Status.Err}}<section class="statuses" aria-label="{{t "Status"}}">
+{{if .Status.ChangesPaused}}<p class="status notice status-warn"><span class="sign" aria-hidden="true">⚠&#xFE0E;</span> {{t "Changes to the rules are paused: nothing is applied or handed to a recipe."}} <a href="{{.Link "/proposals"}}">{{t "Proposals"}}</a></p>{{end}}
+{{- range $i, $x := .Status.HealthLines}}<p class="status notice status-bad"><span class="sign" aria-hidden="true">✕</span> {{$x}}{{if eq $i 0}} <a href="{{$.Link "/sources"}}">{{t "Data sources"}}</a>{{end}}</p>{{end}}
+{{- if .Status.HealthMore}}<p class="status notice status-bad"><span class="sign" aria-hidden="true">✕</span> {{t "%d more data sources are down or quiet." .Status.HealthMore}} <a href="{{.Link "/sources"}}">{{t "Data sources"}}</a></p>{{end}}
+{{- with .Status}}{{if .Err}}<div class="status notice status-bad"><p><span class="sign" aria-hidden="true">✕</span> {{.ErrLead}}{{if .ErrSource}} <a href="{{$.Link "/sources"}}">{{t "Data sources"}}</a>{{end}}</p><details class="why"><summary>{{t "The error"}}</summary><p>{{flagsAsCode .Err}}</p></details></div>{{end}}{{end}}
+</section>{{end}}
+{{with .Bar}}{{if .Action}}<div class="bar">
+<div class="ctx" role="group" aria-label="{{t .Label}}">
   {{- if .Team}}<details class="picker"{{if .Weeks}} name="bar-ctx"{{end}}><summary><span class="bar-k">{{t "Team"}}</span> <span class="picked">{{if $.Ctx.Team}}{{$.Ctx.Team}}{{if $.Ctx.Mine}} ({{t "your team"}}){{end}}{{else}}{{t "All teams"}}{{end}}</span></summary>
   <ul>{{range .Teams}}<li><a href="{{.Href}}"{{if .Current}} aria-current="true"{{end}}>{{if .Raw}}{{.Text}}{{if .Mine}} ({{t "your team"}}){{end}}{{else}}{{t .Text}}{{end}}</a></li>{{end}}</ul></details>{{end}}
   {{- if and .Team .Weeks}}<details class="picker period" name="bar-ctx"><summary><span class="bar-k">{{t "Period"}}</span> <span class="picked">{{range .Periods}}{{if .Current}}{{t .Text}}{{end}}{{end}}</span></summary>
   <ul>{{range .Periods}}<li><a href="{{.Href}}"{{if .Current}} aria-current="true"{{end}}>{{t .Text}}</a></li>{{end}}</ul></details>{{end}}
   {{- if .Weeks}}<span class="bar-k" id="bar-period">{{t "Period"}}</span><ul class="seg" aria-labelledby="bar-period">{{range .Periods}}<li><a href="{{.Href}}"{{if .Current}} aria-current="true"{{end}}>{{t .Text}}</a></li>{{end}}</ul>{{end}}
+</div>
 </div>{{end}}{{end}}
-<div class="bar-right">
-{{with .Bar}}<form method="get" action="/search" role="search" class="find{{if eq $.Page "search"}} here{{end}}" aria-label="{{t "Search"}}">{{range .Search}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}
-  <label><span class="vh">{{t "Search"}}</span> <input type="search" name="q" value="{{.Q}}" maxlength="500" placeholder="{{t "Rules, incidents, teams"}}"></label>
-  <button class="quiet-button">{{t "Search"}}</button>
-</form>{{end}}
-<div class="bar-end">
-  <details class="picker end" name="bar-end"><summary><span class="vh">{{t "Language"}}: </span><span class="picked">{{range .Langs}}{{if .Used}}<span lang="{{.Code}}">{{.Name}}</span>{{end}}{{end}}</span></summary>
-  <ul><li><a href="{{.LangAuto.Href}}"{{if .LangAuto.Current}} aria-current="true"{{end}}>{{t "Browser's language"}}</a></li>{{range .Langs}}<li><a href="{{.Href}}" lang="{{.Code}}" hreflang="{{.Code}}"{{if .Current}} aria-current="true"{{end}}>{{.Name}}</a></li>{{end}}</ul></details>
-  {{- if or .Status.SignOut (and .Status.User (ne .Status.User "anonymous"))}}
-  <details class="picker end" name="bar-end"><summary><span class="vh">{{t "Signed in as"}} </span><span class="picked"><bdi>{{who .Status.User}}</bdi></span></summary>
-  <ul>{{if .Status.Role}}<li class="role">{{t .Status.Role}}</li>{{end}}{{if .Status.SignOut}}<li><form class="signout" method="post" action="/auth/logout"><button type="submit">{{t "Sign out"}}</button></form></li>{{end}}</ul></details>
-  {{- else if .Status.ReadOnly}}
-  <span class="bar-k">{{t "read-only"}}</span>{{end}}
-</div>
-</div>
-</div>
 {{end}}
+
+{{/* The languages, as links to choose one, each in its own: in the
+account's list, in the sidebar's foot, and at the menu's end. */}}
+{{define "langlinks"}}<ul{{if .Status.SignedIn}} aria-labelledby="acct-lang"{{end}}><li><a href="{{.LangAuto.Href}}"{{if .LangAuto.Current}} aria-current="true"{{end}}>{{t "Browser's language"}}</a></li>{{range .Langs}}<li><a href="{{.Href}}" lang="{{.Code}}" hreflang="{{.Code}}"{{if .Current}} aria-current="true"{{end}}>{{.Name}}</a></li>{{end}}</ul>{{end}}
 
 {{/* What the bar's end holds, for a narrow screen, where the bar's end is
 left out: the language and who is signed in, at the foot of the menu, as
@@ -60,7 +70,7 @@ two plain lists. */}}
 {{define "menuend"}}<div class="menu-end">
 <p class="nav-group" id="menu-end-lang">{{t "Language"}}</p>
 <ul aria-labelledby="menu-end-lang"><li><a href="{{.LangAuto.Href}}"{{if .LangAuto.Current}} aria-current="true"{{end}}>{{t "Browser's language"}}</a></li>{{range .Langs}}<li><a href="{{.Href}}" lang="{{.Code}}" hreflang="{{.Code}}"{{if .Current}} aria-current="true"{{end}}>{{.Name}}</a></li>{{end}}</ul>
-{{- if or .Status.SignOut (and .Status.User (ne .Status.User "anonymous"))}}
+{{- if .Status.SignedIn}}
 <p class="nav-group" id="menu-end-who">{{t "Signed in as"}} <bdi>{{who .Status.User}}</bdi></p>
 <ul aria-labelledby="menu-end-who">{{if .Status.Role}}<li class="role">{{t .Status.Role}}</li>{{end}}{{if .Status.SignOut}}<li><form class="signout" method="post" action="/auth/logout"><button type="submit">{{t "Sign out"}}</button></form></li>{{end}}</ul>
 {{- else if .Status.ReadOnly}}
@@ -70,8 +80,8 @@ two plain lists. */}}
 {{/* The sidebar's pages, in their groups: drawn twice, as the menu a narrow
 screen opens and the sidebar a wide one keeps, and shown one at a time. */}}
 {{define "navlist"}}<nav class="nav-{{.Kind}}" aria-label="{{if eq .Kind "menu"}}{{t "Menu"}}{{else}}{{t "Pages"}}{{end}}">{{range .P.Nav}}
-  <p class="nav-group" id="{{$.Kind}}-{{.ID}}">{{if .Href}}<a href="{{.Href}}"{{if .Here}} aria-current="page"{{end}}>{{t .Name}}</a>{{else}}{{t .Name}}{{end}}</p>
-  <ul aria-labelledby="{{$.Kind}}-{{.ID}}">{{range .Items}}<li><a href="{{.Href}}"{{if eq .Page $.P.Here}} aria-current="{{if $.P.Crumb.Item}}true{{else}}page{{end}}"{{end}}>{{t .Name}}{{if .Count}} <span class="count" aria-hidden="true">{{.Count}}</span><span class="vh">, {{t .CountText .Count}}</span>{{end}}</a></li>{{end}}</ul>{{end}}
+  <p class="nav-group" id="{{$.Kind}}-{{.ID}}">{{t .Name}}</p>
+  <ul aria-labelledby="{{$.Kind}}-{{.ID}}">{{range .Items}}<li><a href="{{.Href}}"{{if eq .Page $.P.Here}} aria-current="{{if $.P.Crumb.Item}}true{{else}}page{{end}}"{{end}}>{{t .Name}}{{if .Count}} <span class="count" aria-hidden="true">{{.Count}}</span><span class="vh">, {{t .CountText .Count}}</span>{{end}}{{if .Bad}} <span class="count bad" aria-hidden="true">✕</span><span class="vh">, {{t "%d failing" .Bad}}</span>{{end}}</a></li>{{end}}</ul>{{end}}
 </nav>{{end}}
 
 {{/* A page's main action, or the button disabled, with why. */}}

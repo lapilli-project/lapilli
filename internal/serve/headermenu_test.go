@@ -1,7 +1,8 @@
 package serve
 
-// The bar's right end: the language picker and who is signed in, on every
-// page (docs/design/ui.md).
+// The top bar's right end: who is signed in, with the language in the
+// account's list, or, with no one, the language at the sidebar's foot, on
+// every page (docs/design/ui.md).
 
 import (
 	"net/http"
@@ -12,9 +13,9 @@ import (
 )
 
 var (
-	barEnd    = regexp.MustCompile(`(?s)<div class="bar-end">.*?\n</div>`)
-	whoMenu   = regexp.MustCompile(`(?s)<details class="picker end" name="bar-end"><summary><span class="vh">Signed in as </span>.*?</details>`)
-	langMenu  = regexp.MustCompile(`(?s)<details class="picker end" name="bar-end"><summary><span class="vh">Language: </span>.*?</details>`)
+	barEnd    = regexp.MustCompile(`(?s)<div class="top-right">.*?\n</div>`)
+	whoMenu   = regexp.MustCompile(`(?s)<details class="picker end acct"><summary><span class="vh">Signed in as </span>.*?</details>`)
+	langFoot  = regexp.MustCompile(`(?s)<nav class="side-lang" aria-labelledby="foot-lang">.*?</nav>`)
 	footerRe  = regexp.MustCompile(`(?s)<footer>.*?</footer>`)
 	ariaCurr  = `aria-current="true"`
 	signOutFm = `<form class="signout" method="post" action="/auth/logout">`
@@ -30,7 +31,7 @@ func TestUserMenuSignedIn(t *testing.T) {
 	if menu == "" {
 		t.Fatalf("no user menu in %s", barEnd.FindString(body))
 	}
-	for _, want := range []string{"boss@example.com", ">admin<", signOutFm, "Sign out"} {
+	for _, want := range []string{"boss@example.com", ">admin<", signOutFm, "Sign out", `id="acct-lang">Language</span>`, `hreflang="ko"`, `Browser&#39;s language`} {
 		if !strings.Contains(menu, want) {
 			t.Errorf("the menu lacks %q: %s", want, menu)
 		}
@@ -41,13 +42,13 @@ func TestUserMenuSignedIn(t *testing.T) {
 	if !strings.Contains(footerRe.FindString(body), "times in") {
 		t.Error("the footer lost the time zone")
 	}
-	// The menu is before the page's main, not after it.
-	if i := strings.Index(body, `<div class="bar-end">`); i < 0 || i > strings.Index(body, "<h1") || i > strings.Index(body, "<footer>") {
+	// The menu is before the page's title, not after it, and the language is
+	// in it, not at the sidebar's foot.
+	if i := strings.Index(body, `<div class="top-right">`); i < 0 || i > strings.Index(body, "<h1") || i > strings.Index(body, "<footer>") {
 		t.Error("the menu is not at the top")
 	}
-	// Opening one picker closes the other, with no script.
-	if n := strings.Count(barEnd.FindString(body), `name="bar-end"`); n != 2 {
-		t.Errorf("%d exclusive pickers, want 2", n)
+	if langFoot.MatchString(body) {
+		t.Error("the language is also at the sidebar's foot")
 	}
 }
 
@@ -61,7 +62,7 @@ func TestUserMenuWithoutBar(t *testing.T) {
 	if w.Code != http.StatusNotFound || strings.Contains(body, `class="ctx"`) {
 		t.Fatalf("not a page without a bar: %d", w.Code)
 	}
-	if !whoMenu.MatchString(body) || !langMenu.MatchString(body) {
+	if !whoMenu.MatchString(body) || !strings.Contains(whoMenu.FindString(body), "acct-lang") {
 		t.Errorf("the page has no menu: %s", barEnd.FindString(body))
 	}
 }
@@ -78,13 +79,16 @@ func TestUserMenuReadOnlyAndNobody(t *testing.T) {
 	// A viewer is read-only, and no one named has the quiet label at most.
 	_, body = getAs(t, h, "/rules", "")
 	end := barEnd.FindString(body)
-	if strings.Contains(end, "Sign out") || strings.Contains(end, "<form") {
+	if strings.Contains(end, "Sign out") || strings.Contains(strings.ReplaceAll(end, `<form method="get" action="/search"`, ""), "<form") {
 		t.Errorf("nobody signed in, and a sign-out: %s", end)
+	}
+	if !langFoot.MatchString(body) {
+		t.Error("nobody signed in, and the languages aren't at the sidebar's foot")
 	}
 	s2, _ := server(t, func(c *Config) { c.ReadOnly = true })
 	_, body = getAs(t, s2.Handler(), "/rules", "")
 	end = barEnd.FindString(body)
-	if !strings.Contains(end, `<span class="bar-k">read-only</span>`) || whoMenu.MatchString(end) {
+	if !strings.Contains(end, `<span class="quiet read-only">read-only</span>`) || whoMenu.MatchString(end) {
 		t.Errorf("read-only, nobody named: %s", end)
 	}
 	s3, _ := server(t, nil)
@@ -101,7 +105,7 @@ func TestUserMenuNotAnonymous(t *testing.T) {
 	s, _ := oidcServer(t, nil)
 	b := newBrowser(t, s.Handler())
 	w := b.do("GET", "/auth/signed-out", nil)
-	if body := w.Body.String(); w.Code != http.StatusOK || !strings.Contains(body, `<div class="bar-end">`) || whoMenu.MatchString(body) || strings.Contains(body, "Signed in as") {
+	if body := w.Body.String(); w.Code != http.StatusOK || !langFoot.MatchString(body) || whoMenu.MatchString(body) || strings.Contains(body, "Signed in as") {
 		t.Errorf("signed out: %d %s", w.Code, barEnd.FindString(body))
 	}
 	// A proxy's header given twice names no one.
@@ -111,7 +115,7 @@ func TestUserMenuNotAnonymous(t *testing.T) {
 	r.Header.Add("X-Forwarded-Email", "boss@example.com")
 	rec := httptest.NewRecorder()
 	ps.Handler().ServeHTTP(rec, r)
-	if body := rec.Body.String(); rec.Code != http.StatusOK || !strings.Contains(body, `<div class="bar-end">`) || strings.Contains(body, "Signed in as") || strings.Contains(body, "anonymous") {
+	if body := rec.Body.String(); rec.Code != http.StatusOK || !langFoot.MatchString(body) || strings.Contains(body, "Signed in as") || strings.Contains(body, "anonymous") {
 		t.Errorf("a doubled header: %d %s", rec.Code, barEnd.FindString(body))
 	}
 }
@@ -131,8 +135,8 @@ func TestLanguagePicker(t *testing.T) {
 		return w.Body.String()
 	}
 	body := get("/rules?weeks=12", "", "ko")
-	// In Korean the hidden label is translated.
-	menu := regexp.MustCompile(`(?s)<details class="picker end" name="bar-end"><summary><span class="vh">언어: </span>.*?</details>`).FindString(body)
+	// In Korean the label is translated.
+	menu := regexp.MustCompile(`(?s)<nav class="side-lang" aria-labelledby="foot-lang"><p class="nav-group" id="foot-lang">언어</p>.*?</nav>`).FindString(body)
 	if menu == "" {
 		t.Fatal("no language picker")
 	}
@@ -179,22 +183,19 @@ func TestLanguagePicker(t *testing.T) {
 	// A language the server has none of is answered in English, with the
 	// browser's language the current choice.
 	body = get("/rules", "xx", "")
-	xmenu := regexp.MustCompile(`(?s)<details class="picker end" name="bar-end"><summary><span class="vh">Language: </span>.*?</details>`).FindString(body)
+	xmenu := langFoot.FindString(body)
 	if n := strings.Count(xmenu, ariaCurr); !strings.Contains(body, `<html lang="en">`) || n != 1 || !strings.Contains(xmenu, `to=auto&amp;back=%2Frules" aria-current="true">Browser&#39;s language`) {
 		t.Errorf("an unknown language: %s", xmenu)
 	}
 
 	// With no cookie, the browser's language is answered in, and is the
-	// current choice; the language it picked is in the summary only.
+	// current choice.
 	body = get("/rules", "ja", "")
-	jmenu := regexp.MustCompile(`(?s)<details class="picker end" name="bar-end"><summary><span class="vh">言語: </span>.*?</details>`).FindString(body)
+	jmenu := regexp.MustCompile(`(?s)<nav class="side-lang" aria-labelledby="foot-lang"><p class="nav-group" id="foot-lang">言語</p>.*?</nav>`).FindString(body)
 	if !strings.Contains(body, `<html lang="ja">`) || jmenu == "" {
 		t.Fatalf("not in Japanese: %s", jmenu)
 	}
 	if n := strings.Count(jmenu, ariaCurr); n != 1 || !strings.Contains(jmenu, `to=auto&amp;back=%2Frules" aria-current="true">ブラウザの言語`) {
 		t.Errorf("Browser's language isn't the one current: %s", jmenu)
-	}
-	if !strings.Contains(jmenu, `<span class="picked"><span lang="ja">日本語</span></span>`) {
-		t.Errorf("the language in use isn't in the summary: %s", jmenu)
 	}
 }

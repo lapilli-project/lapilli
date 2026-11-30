@@ -237,7 +237,7 @@ func (s *Server) copyFromHistory(ctx context.Context, o verdict.Options) error {
 		}
 		reaches, err := s.cfg.JudgedHistory.Reaches(ctx, hw.Serves, b)
 		if err == nil && reaches {
-			s.status.set("copying in what Grafana's alert state history says its rules fired, %s", a.In(s.cfg.Loc).Format("2006-01-02 15:04"))
+			s.status.set("Copying in what Grafana's alert state history says its rules fired, %s", a.In(s.cfg.Loc).Format("2006-01-02 15:04"))
 			err = s.copyDay(ctx, hw.Serves, rs, all, twice, a, b, first, o)
 		}
 		var invalid ledger.ErrInvalid

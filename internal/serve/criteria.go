@@ -904,7 +904,7 @@ func (s *Server) impactAgain(ctx context.Context, o verdict.Options) (bool, erro
 	if err != nil {
 		return false, err
 	}
-	s.status.set("reading the impact signal again over the last four weeks")
+	s.status.set("Reading the impact signal again over the last four weeks")
 	rctx, cancel := context.WithTimeout(ctx, s.cfg.Timeout)
 	defer cancel()
 	series, err := s.h.QueryRange(rctx, c.Expr, from, cursor, s.cfg.Step)

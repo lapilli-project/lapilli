@@ -445,6 +445,18 @@ func (s *Server) historySource(ctx context.Context, now time.Time) (sourceItem, 
 	return it, nil
 }
 
+// sourceBound is how long a source may go without a read, or a write,
+// before it is quiet, and failing before it is down.
+func (s *Server) sourceBound(it sourceItem) time.Duration {
+	switch {
+	case it.Kind == "firings":
+		return s.quietAfter()
+	case it.Kind == "incidents" && strings.HasPrefix(it.ID, "intake/"):
+		return receivedQuiet
+	}
+	return s.sourceStale()
+}
+
 // judgeSource sets a source's state, and whether it is down: failing, its
 // last read failed; quiet, nothing read or written past its bound;
 // pending, not read yet; ok. A source whose reads are counted is down once
@@ -455,15 +467,7 @@ func (s *Server) historySource(ctx context.Context, now time.Time) (sourceItem, 
 // looked at.
 func (s *Server) judgeSource(it *sourceItem, now time.Time, failing map[string]time.Time) {
 	fails := it.LastError != "" && !it.LastFailed.Before(it.LastOK)
-	bound := s.sourceStale()
-	switch it.Kind {
-	case "firings":
-		bound = s.quietAfter()
-	case "incidents":
-		if strings.HasPrefix(it.ID, "intake/") {
-			bound = receivedQuiet
-		}
-	}
+	bound := s.sourceBound(*it)
 	if !it.counted {
 		it.Failures = -1
 	}

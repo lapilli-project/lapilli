@@ -187,6 +187,14 @@ func a11yServed(t *testing.T) (*Server, *http.ServeMux, []string) {
 		mux.Handle(prefix+"/", http.StripPrefix(prefix, src.Handler()))
 		paths = append(paths, prefix+"/settings")
 	}
+	// Someone signed in, as an editor: the account's picker, with the
+	// languages in its list, under /signedin.
+	roles, _, _ := rolesServer(t, nil)
+	roles.cfg.AllowedHosts = append(roles.cfg.AllowedHosts, "host.docker.internal")
+	mux.Handle("/signedin/", http.StripPrefix("/signedin", namedAs(roles.Handler(), "ed@example.com")))
+	for _, p := range []string{"/rules", "/manage", "/search", "/settings"} {
+		paths = append(paths, "/signedin"+p)
+	}
 	// The backtest port on, a backtest in each state on the Run history.
 	bt := backtestsServer(t)
 	bt.cfg.AllowedHosts = append(bt.cfg.AllowedHosts, "host.docker.internal")
@@ -194,6 +202,15 @@ func a11yServed(t *testing.T) (*Server, *http.ServeMux, []string) {
 	paths = append(paths, a11yBacktests+"/runs")
 	mux.Handle("/", s.Handler())
 	return s, mux, paths
+}
+
+// namedAs is h with every request made by who, as a sign-in proxy that
+// names people does, which a browser of the checks can't set itself.
+func namedAs(h http.Handler, who string) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.Header.Set("X-Forwarded-Email", who)
+		h.ServeHTTP(w, r)
+	})
 }
 
 // backtestsServer is serve with the backtest port on (btServer) and a pull

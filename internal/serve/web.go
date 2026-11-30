@@ -825,7 +825,7 @@ type cached struct {
 // tag is the version of everything a page can show.
 func (s *Server) tag() string {
 	shown := s.shownStatus()
-	st := fmt.Sprintf("%s|%v|%s|%.2f", shown.Doing, shown.Args, shown.Err, shown.Judged)
+	st := fmt.Sprintf("%s|%v|%s|%.2f|%s", shown.Doing, shown.Args, shown.Err, shown.Judged, s.healthKey())
 	// What --config came to, which the ledger doesn't keep when the file
 	// can't be used.
 	if c := shown.Config; c != nil {
@@ -1105,10 +1105,12 @@ func (s *Server) page(r *http.Request, name string, v any) page {
 	// of the team and period the URL names (docs/design/ui.md).
 	if !bare(name) {
 		p.Ctx = s.pageContext(r)
+		p.Status.Health = s.health(r.Context())
+		p.Status.HealthLines, p.Status.HealthMore = s.healthLines(l, p.Status.Health)
 	} else {
 		// Nor how the runs are going: an error's text can name a host
 		// inside, and the version is no stranger's business.
-		p.Status.Doing, p.Status.Judged, p.Status.Err, p.Status.ChangesPaused, p.Status.Version = "", 0, "", false, ""
+		p.Status.Doing, p.Status.Judged, p.Status.Err, p.Status.ErrLead, p.Status.ChangesPaused, p.Status.Version = "", 0, "", "", false, ""
 	}
 	p.Here, p.HereName = navPage(name)
 	p.Nav, p.Crumb, p.Bar = s.nav(r.Context(), p), crumbsOf[name], barOf(name, r, p.Ctx)
@@ -1175,12 +1177,24 @@ type statusView struct {
 	// Why is why the reader may change nothing, when it isn't their role
 	// (see Server.why).
 	Why string
-	// ErrSource says Err is a source's read, which the Sources page shows.
+	// ErrSource says Err is a source's read, which the Data sources page shows.
 	ErrSource bool
-	// ErrLead is what the failure was, in plain words and what to check,
-	// when it was a read of a history source: said before the error.
+	// ErrLead is what the failure means for the reader, in plain words and,
+	// for a read of a history source, what to check: said before the error,
+	// which is behind "The error".
 	ErrLead template.HTML
+	// Health are the data sources that are down or quiet past their bound,
+	// which every page says.
+	Health []healthView
+	// HealthLines say the first of them in the reader's language, and
+	// HealthMore how many more there are.
+	HealthLines []template.HTML
+	HealthMore  int
 }
+
+// SignedIn says someone is named, or has a session to end: the account
+// picker is drawn, and the language is in its list.
+func (v statusView) SignedIn() bool { return v.SignOut || v.User != "" && v.User != "anonymous" }
 
 // statusView is the status banner in language l, as an admin reads it or
 // anyone else.
@@ -1218,6 +1232,7 @@ func (s *Server) statusView(l string, adminReads bool) statusView {
 		}
 		v.Err = tr(l, st.ErrWhat) + ": " + why
 		v.ErrSource = errOfSource(st.ErrWhat)
+		v.ErrLead = trBDI(l, "Lapilli hit a problem in %s: what these pages show may be out of date until it is put right.", tr(l, st.ErrWhat))
 		if st.ErrKind != "" {
 			// The address is the Sources page's, for an admin alone, and the
 			// error holds it, as the request's URL.
