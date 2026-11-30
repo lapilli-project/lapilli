@@ -32,6 +32,11 @@ what is left.
   a template or the frame names that the pages it renders don't show. The
   catalogs have no plurals of their own: a count of one has a text of its
   own where English says it apart ("1 line the same", "1 of 1 proposal").
+  A text asked as one text with its count among its arguments (a template's
+  `{{t "%d windows found"}}`) has its singular in `plural.go`: `tr` says it
+  when the count is 1, and a text with two counts has a singular for each
+  and both. `TestOneTextsComplete` holds that each singular is in every
+  catalog and leaves no plural noun after a 1.
   In Korean and Japanese a person is named with an honorific (님, さん),
   Lapilli itself and a recipe without ("Lapilli 가 만듦").
 - **WCAG 2.2 AA.** A sign (●, ≠, ⚠) is never alone: each badge has its name
@@ -1620,8 +1625,8 @@ copied in from a tool, read from the incidents file, or a window where the
 impact signal (`--impact`, a PromQL expression that returns something
 while users are hurt) returned something for at least `--impact-for`. The
 impact signal is the cheapest way to verdicts with no incident written
-down by hand, so an admin sets it on the Settings page, in a section of its
-own, "Incident criteria" (인시던트 기준), below the judging settings: the
+down by hand, so an admin sets it on the Settings page, in a tab of its
+own, "Incident criteria" (인시던트 기준), after the judging settings: the
 expression in a text area (영향 지표, the impact signal) and `--impact-for`,
 each with what serve was started with, who changed it and when, and "back
 to the start", as the judging settings are (`criteriaSettable`, kept in
@@ -1659,7 +1664,7 @@ none): one that begins later than the others is named, as it holds the
 record back; one with none at all keeps no record, said as a warning.
 
 "Try it on the last four weeks" is a GET of the same form
-(`/settings?impact-try=1&impact=…&impact-for=…#impact-tried`, its query
+(`/settings?impact-try=1&impact=…&impact-for=…#impact-tried`, on the criteria tab, its query
 long enough for an expression the field takes), an admin's and from this
 site's page or typed (`Sec-Fetch-Site` same-origin or none, as an
 approval is; a client that says nothing is refused), checked as saving
@@ -1724,7 +1729,7 @@ the last four weeks" (`POST /settings/signals/again`), "Take it away" and
 "back to the start"; "Add a named impact signal"; and the rule entries
 (규칙 항목) as one list, the UI's in place of the start's as a whole, a
 YAML text area as `--impact-file`'s `rules` (`POST /settings/impact-rules`).
-Each form's try (`/settings?signal-try=1&…#signals-tried`, or
+Each form's try (`/settings?signal-try=1&…#signals-tried`, on the signals tab, or
 `rules-try=1&rules=…`) is the incident criteria's, by signal: each
 signal's windows in effect and with the change, those it reads listed,
 and the verdict in effect and with all of them. With no named signal, the
@@ -1797,7 +1802,7 @@ it was last read well, the rules it gave, how far behind it is and how
 long its last read took, and its last error, as Run history says a run's.
 A line above the table counts them by state, each source once, by its
 worst (down, then the rest), so that the counts add up to the sources; below it, links to the
-incident sources on the Settings page and to Run history. The status
+incident sources on the Settings page (its Status tab) and to Run history. The status
 banner's failure, when it is a source's read, links here, and so does Run
 history. A source that is down is said on every page too (above, "Status
 notices"). Its words in Korean are 데이터 소스 (the incident sources' are
@@ -1827,14 +1832,34 @@ written.
   small after it (`code.flag`), a one-line hint under it (`.field-hint`,
   tied with `aria-describedby`), and what serve was started with. A
   setting that is on or off is a select, never free text.
-- Settings starts with a list of its sections (`nav.toc`): Matching,
-  Noise, Incident criteria (with Impact signals when they are named),
-  Service graph, Changes to the rules, Status. Each form's button says
-  what it saves ("Save the noise settings"). What can't be changed on the
-  page, the incident sources, the flags serve was started with, the
+- Settings is one page of tabs, as a rule's page is (`nav.ruletabs`, a
+  link and a page load each, `?tab=`, `aria-current="page"` on the current
+  one, the first when none is asked): Matching (`matching`), Noise
+  (`noise`), Incident criteria (`criteria`), Service graph (`graph`),
+  Changes to the rules (`changes`), Status (`status`). When the deployment
+  names impact signals, Impact signals (`signals`) is the third tab in
+  place of Incident criteria, with the criteria's heading and sentence
+  above the table, as there is no one criterion with no name left to
+  change; an address of either finds the one there is. The service graph
+  has a tab when the criteria do. A tab shows its section alone, with its
+  one line, under the title "Settings". What a try is of is on the tab
+  that asked for it, whatever `?tab=` says (`try=1` on Matching or Noise,
+  by the fields it carries, `impact-try=1` on the criteria,
+  `signal-try=1` and `rules-try=1` on the signals, `depends-try=1` on the
+  graph); the forms of Matching and Noise carry a hidden `tab` for it. A
+  save lands on its tab (`/settings?tab=noise&saved=settings`), and a form
+  that came back, with what was typed, is its tab too. Each form's button
+  says what it saves ("Save the noise settings"). What can't be changed on
+  the page, the incident sources, the flags serve was started with, the
   declared configuration, the notifications and routes, is under one
-  Status heading, at the end. A sentence is never in a badge: "judged
-  again" is a `.notice`.
+  Status tab, at the end. A sentence is never in a badge: "judged again"
+  is a `.notice`, above the tabs, as it is of every tab. On a phone the
+  tabs (a rule's too) are one row that scrolls sideways, as the quick
+  filters do, and starts with the current tab in view. Another page that
+  says something of a part links to its tab: the incident sources, the
+  notifications and the declared configuration are on Status
+  (`/settings?tab=status#incident-sources`); an old `/settings#x` with no
+  `tab=` opens the first tab, as the server never sees an anchor.
 - Scheduled reports: a State column of pills (On, Off, Not sent, with why
   under it), When in words ("Tuesdays at 10:00, the week before", worked
   out by `reportWords`) with the syntax small under it, and Holds as
@@ -1904,7 +1929,7 @@ reader who couldn't change it anyway sees the sentence, as a line, and
 none of the buttons. The server refuses the write all the same, every
 path, with 409.
 
-The Settings page has a section, "Declared configuration": where the file
+The Settings page has a section on its Status tab, "Declared configuration": where the file
 is, that a file is kept to once it is read the same twice in a row, what
 becomes of what it no longer declares (`--config-prune`, a role taken
 away), when a new file was read once and waits for its second read, when
@@ -2650,7 +2675,7 @@ more is said. Who may approve is as it was (`approver`).
 ### Where notices go
 
 The Administration page has a Notifications card, and the Settings page a section
-of that name (`#notifications`): where what happens is told (the webhook,
+of that name on its Status tab (`#notifications`): where what happens is told (the webhook,
 Slack, or nowhere), how many places reports can go to by name and how many
 teams have a digest of their own, when the weekly digest goes ("Mondays
 09:00", "매주 월요일 09:00": `weeklyText`) and to how many places that are

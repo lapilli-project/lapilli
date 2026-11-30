@@ -70,12 +70,15 @@ func TestCatalogs(t *testing.T) {
 // pagePaths are every page, with something on each once pagesServer has
 // written it.
 var pagePaths = []string{"/", "/rules", "/rules?weeks=1", "/rules/Errors", "/incidents", "/incidents/INC-1", "/incidents/impact-20261103T0600Z",
-	"/firings?day=2026-11-02", "/firings?day=2026-11-01", "/settings", "/settings?try=1&lead=1h", "/runs", "/incidents/none",
+	"/firings?day=2026-11-02", "/firings?day=2026-11-01", "/settings", "/settings?try=1&lead=1h", "/settings?tab=noise&try=1&noisy-firings=2", "/runs", "/incidents/none",
 	// The incident criteria tried: another expression, off, and one that
 	// doesn't read.
 	"/settings?impact-try=1&impact=impact+%3E+1&impact-for=10m", "/settings?impact-try=1&impact=off", "/settings?impact-try=1&impact=sum%28",
 	// The service graph tried: one that reads, off, and labels that don't.
 	"/settings?depends-try=1&depends=calls&depends-labels=caller%2Ccallee", "/settings?depends-try=1&depends=off", "/settings?depends-try=1&depends=calls&depends-labels=caller",
+	// Each part of the page: the others are the matching settings, and
+	// the one with the named impact signals is /named's (a11yServed).
+	"/settings?tab=noise", "/settings?tab=criteria", "/settings?tab=graph", "/settings?tab=changes", "/settings?tab=status",
 	"/teams", "/teams?edit=1", "/windows", "/windows/1", "/tasks", "/tasks?status=all", "/tasks/1", "/?team=payments", "/rules?team=payments", "/outcomes",
 	"/reports", "/reports/1", "/reports/2", "/reports/digest", "/roles", "/windows/2", "/windows/3",
 	"/rules?sort=refired", "/rules?sort=deploys&weeks=12", "/incidents?source=impact&team=payments", "/incidents?source=written", "/incidents?weeks=1", "/rules/Flapping",

@@ -209,16 +209,16 @@ func statusSites(t *testing.T) map[string]statusSite {
 			t.Fatal(err)
 		}
 	}
-	sites["/notify"] = statusSite{n, []string{"/manage", "/settings"}}
+	sites["/notify"] = statusSite{n, []string{"/manage", "/settings?tab=status"}}
 
 	p, _ := changesServer(t, nil)
 	if err := p.l.SetSwitch(ctx, pausedKey, true, ana, "changes to the rules paused"); err != nil {
 		t.Fatal(err)
 	}
 	p.changes.paused.Store(true)
-	sites["/paused"] = statusSite{p, []string{"/", "/proposals", "/settings"}}
+	sites["/paused"] = statusSite{p, []string{"/", "/proposals", "/settings?tab=changes"}}
 	for prefix, src := range sourcesStates(t) {
-		sites[prefix] = statusSite{src, []string{"/settings"}}
+		sites[prefix] = statusSite{src, []string{"/settings?tab=status", "/settings?tab=criteria"}}
 	}
 	return sites
 }
@@ -249,7 +249,7 @@ var statusWant = []struct {
 	{regexp.MustCompile(`^✓ keep$`), "ok", []string{"/rules/Limited"}},
 	{regexp.MustCompile(`^✓ [A-Za-z]+ ([+-]\d+m|\d+m (before|after))$`), "ok", []string{"/incidents", "/clear/incidents"}},
 	{regexp.MustCompile(`^all ran$`), "ok", []string{"/outcomes/outcomes"}},
-	{regexp.MustCompile(`^✓ Last sent from the outbox`), "ok", []string{"/notify/manage", "/notify/settings"}},
+	{regexp.MustCompile(`^✓ Last sent from the outbox`), "ok", []string{"/notify/manage", "/notify/settings?tab=status"}},
 	{regexp.MustCompile(`^✓ Nothing to look at now`), "ok", []string{"/clear/"}},
 	{regexp.MustCompile(`^as predicted$`), "ok", []string{"/outcomes/outcomes"}},
 	{regexp.MustCompile(`, better$| better$`), "ok", []string{"/proposals/2"}},
@@ -264,17 +264,17 @@ var statusWant = []struct {
 	{regexp.MustCompile(`^⚙\x{FE0E} (an agent|proposed by an agent)$`), "warn", []string{"/proposals/2", "/proposals?state=all"}},
 	{regexp.MustCompile(`^⚠\x{FE0E} An agent proposed this`), "warn", []string{"/proposals/2"}},
 	{regexp.MustCompile(`one event alone (can't|could never) fire it`), "warn", []string{"@proposal:dropped", "/proposals?state=all"}},
-	{regexp.MustCompile(`^⚠\x{FE0E} Changes (to the rules )?are paused|On, and paused`), "warn", []string{"/paused/", "/paused/proposals", "/paused/settings"}},
+	{regexp.MustCompile(`^⚠\x{FE0E} Changes (to the rules )?are paused|On, and paused`), "warn", []string{"/paused/", "/paused/proposals", "/paused/settings?tab=changes"}},
 	{regexp.MustCompile(`^◐ [A-Za-z]+ [+-]\d+m, noisy$`), "warn", []string{"/noisy/incidents"}},
-	{regexp.MustCompile(`^⚠\x{FE0E} Some of what the (config )?file declares can't be kept`), "warn", []string{"/settings", "/runs", "/manage"}},
-	{regexp.MustCompile(`were given back to the UI`), "warn", []string{"/settings"}},
+	{regexp.MustCompile(`^⚠\x{FE0E} Some of what the (config )?file declares can't be kept`), "warn", []string{"/settings?tab=status", "/runs", "/manage"}},
+	{regexp.MustCompile(`were given back to the UI`), "warn", []string{"/settings?tab=status"}},
 	{regexp.MustCompile(`^Not sent$`), "warn", []string{"/reports"}},
 	{regexp.MustCompile(`^⚠\x{FE0E} Nothing names .* any more, so nothing is sent there\.$`), "warn", []string{"/reports"}},
 	{regexp.MustCompile(`^⚠\x{FE0E} Their team was removed`), "warn", []string{"/runs"}},
 	{regexp.MustCompile(`held nothing over`), "warn", []string{"/runs"}},
 	{regexp.MustCompile(`No one (can|may) approve`), "warn", []string{"/first/proposals/1"}},
-	{regexp.MustCompile(`goes nowhere|nowhere to go`), "warn", []string{"/first/manage", "/first/settings"}},
-	{regexp.MustCompile(`notices? failed in the last day|wasn't sent: its last try failed`), "warn", []string{"/notify/manage", "/notify/settings"}},
+	{regexp.MustCompile(`goes nowhere|nowhere to go`), "warn", []string{"/first/manage", "/first/settings?tab=status"}},
+	{regexp.MustCompile(`notices? failed in the last day|wasn't sent: its last try failed`), "warn", []string{"/notify/manage", "/notify/settings?tab=status"}},
 	{regexp.MustCompile(`No incident written down has started|check they are still being written down`), "warn", []string{"/facet/", "/facet/outcomes"}},
 	{regexp.MustCompile(`^⊘ closed \(expired\)$`), "warn", []string{"/proposals?state=all", "@proposal:expired"}},
 	{regexp.MustCompile(`^not as predicted$|^no longer backtested$`), "warn", []string{"/outcomes/outcomes"}},
@@ -287,7 +287,7 @@ var statusWant = []struct {
 	{regexp.MustCompile(`overdue$`), "bad", []string{"/tasks", "@task:overdue", "/"}},
 	{regexp.MustCompile(`^\d+ overdue$`), "bad", []string{"/outcomes"}},
 	{regexp.MustCompile(`^\d+ failed$`), "bad", []string{"/outcomes"}},
-	{regexp.MustCompile(`given up on`), "bad", []string{"/notify/manage", "/notify/settings"}},
+	{regexp.MustCompile(`given up on`), "bad", []string{"/notify/manage", "/notify/settings?tab=status"}},
 	{regexp.MustCompile(`^✕ Left out, as it isn't understood`), "bad", []string{"/rules?perf=ok&severity=none&trust=differs&q=i+label%3Aservice%3Dsearch+group%3Ashop+foo%3Abar"}},
 	{regexp.MustCompile(`^✕ As proposed, it misses|^✕ Undone, it misses`), "bad", []string{"/proposals/3"}},
 	{regexp.MustCompile(`^✕ While it was off`), "bad", []string{"@proposal:off"}},
@@ -322,16 +322,16 @@ var statusWant = []struct {
 	{regexp.MustCompile(`^dropped$`), "unknown", []string{"/tasks?status=all", "@task:dropped"}},
 	{regexp.MustCompile(`^rule taken away$`), "unknown", []string{"/outcomes/outcomes"}},
 	// Where incidents come from (sources.go).
-	{regexp.MustCompile(`^✓ working$`), "ok", []string{"/sources/settings"}},
-	{regexp.MustCompile(`^⚠\x{FE0E} quiet$`), "warn", []string{"/sources/settings"}},
-	{regexp.MustCompile(`^⚠\x{FE0E} no data$`), "warn", []string{"/nodata/settings"}},
-	{regexp.MustCompile(`keeps no record: a selector it reads has no data yet`), "warn", []string{"/nodata/settings"}},
-	{regexp.MustCompile(`the impact signal keeps no record until the criterion in effect is read again`), "warn", []string{"/floor/settings"}},
-	{regexp.MustCompile(`^⚠\x{FE0E} no record$`), "warn", []string{"/floor/settings"}},
-	{regexp.MustCompile(`^✕ failing$`), "bad", []string{"/sources/settings"}},
-	{regexp.MustCompile(`^↻ waiting$`), "info", []string{"/intake/settings"}},
-	{regexp.MustCompile(`^\? not set up$`), "unknown", []string{"/settings"}},
-	{regexp.MustCompile(`^– none in four weeks$`), "unknown", []string{"/intake/settings"}},
+	{regexp.MustCompile(`^✓ working$`), "ok", []string{"/sources/settings?tab=status"}},
+	{regexp.MustCompile(`^⚠\x{FE0E} quiet$`), "warn", []string{"/sources/settings?tab=status"}},
+	{regexp.MustCompile(`^⚠\x{FE0E} no data$`), "warn", []string{"/nodata/settings?tab=status"}},
+	{regexp.MustCompile(`keeps no record: a selector it reads has no data yet`), "warn", []string{"/nodata/settings?tab=criteria"}},
+	{regexp.MustCompile(`the impact signal keeps no record until the criterion in effect is read again`), "warn", []string{"/floor/settings?tab=criteria"}},
+	{regexp.MustCompile(`^⚠\x{FE0E} no record$`), "warn", []string{"/floor/settings?tab=status"}},
+	{regexp.MustCompile(`^✕ failing$`), "bad", []string{"/sources/settings?tab=status"}},
+	{regexp.MustCompile(`^↻ waiting$`), "info", []string{"/intake/settings?tab=status"}},
+	{regexp.MustCompile(`^\? not set up$`), "unknown", []string{"/settings?tab=status"}},
+	{regexp.MustCompile(`^– none in four weeks$`), "unknown", []string{"/intake/settings?tab=status"}},
 	// said in no colour: nothing is left to do, but nothing is well either
 	{regexp.MustCompile(`^No proposals yet\.$`), "none", []string{"/none/proposals", "/clear/proposals"}},
 }

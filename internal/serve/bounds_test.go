@@ -938,7 +938,7 @@ func TestBoundsTeamNames(t *testing.T) {
 	if _, skipped, err := s.l.Reconcile(ctx, d, ledger.Leave{}, s.cfg.Options); err != nil || len(skipped) != 1 {
 		t.Fatalf("%v %v", skipped, err)
 	}
-	if _, body, _ := ui(t, h, http.MethodGet, "/settings", ana, "", nil); !strings.Contains(body, "teams it didn&#39;t keep, so they hold nothing:") || !strings.Contains(body, "<code><bdi>billing</bdi></code>") {
+	if _, body, _ := ui(t, h, http.MethodGet, "/settings?tab=changes", ana, "", nil); !strings.Contains(body, "teams it didn&#39;t keep, so they hold nothing:") || !strings.Contains(body, "<code><bdi>billing</bdi></code>") {
 		t.Error("the Settings page doesn't say billing's boundaries hold nothing")
 	}
 }
@@ -961,7 +961,7 @@ func TestBoundsUnreadPages(t *testing.T) {
 		!strings.Contains(body, `action="/proposals/`+itoa(id)+`/drop"`) || !strings.Contains(body, "Held while the change boundaries can&#39;t be read") {
 		t.Errorf("the proposal's page: %d\n%s", code, zzMsg(body))
 	}
-	if code, body, _ := ui(t, h, http.MethodGet, "/settings", ana, "", nil); code != http.StatusOK || !strings.Contains(body, said) {
+	if code, body, _ := ui(t, h, http.MethodGet, "/settings?tab=changes", ana, "", nil); code != http.StatusOK || !strings.Contains(body, said) {
 		t.Errorf("the Settings page: %d %s", code, zzMsg(body))
 	}
 	if code, _ := approveAs(t, s, id, ana); code == http.StatusSeeOther {

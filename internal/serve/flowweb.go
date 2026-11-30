@@ -466,15 +466,15 @@ var flowFuncs = template.FuncMap{
 }
 
 // settingsFail is the page a form of the Settings page comes back as:
-// form is which, anchor where it is on the page. The settings' fields are
-// labelled by their flags.
-func (s *Server) settingsFail(form, anchor string) formPage {
+// form is which, tab the part of the page (settingsTabs) and anchor where
+// it is in that. The settings' fields are labelled by their flags.
+func (s *Server) settingsFail(form, tab, anchor string) formPage {
 	labels := map[string]string{"impact": "Impact signal (PromQL)", "impact-for": "How long it must last", "depends": "Calls between services (PromQL)",
 		"depends-labels": "Labels that name the caller and the callee", "depends-depth": "How many calls away", "depends-direction": "Which way"}
 	for _, st := range settable {
 		labels[st.key] = st.flag
 	}
-	return formPage{name: "settings", view: s.settingsPage, path: "/settings", form: form, anchor: anchor, labels: labels,
+	return formPage{name: "settings", view: s.settingsPage, path: "/settings?tab=" + tab, form: form, anchor: anchor, labels: labels,
 		rules: []fieldRule{{"--depends-labels", "depends-labels"}, {"--depends-depth", "depends-depth"}, {"--depends-direction", "depends-direction"}}}
 }
 

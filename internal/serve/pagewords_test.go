@@ -90,7 +90,7 @@ func TestMatchInEffectSaid(t *testing.T) {
 			}
 		})
 		said := `> the match in effect <span class="quiet">(` + want + `)</span></label>`
-		code, body := askAs(t, s.Handler(), http.MethodGet, "/settings", nil, "ana@example.com", "same-origin")
+		code, body := askAs(t, s.Handler(), http.MethodGet, "/settings?tab=signals", nil, "ana@example.com", "same-origin")
 		if code != http.StatusOK || !strings.Contains(body, said) {
 			t.Errorf("--match %q: %d, the match in effect isn't said as %s", match, code, want)
 		}

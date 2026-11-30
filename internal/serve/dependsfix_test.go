@@ -45,7 +45,7 @@ func TestDependsRunReadFails(t *testing.T) {
 		t.Errorf("judged by what the ledger holds: caught via %v", got)
 	}
 	// Another replica's page says why.
-	_, body := askAs(t, s.Handler(), http.MethodGet, "/settings", nil, "ana@example.com", "none")
+	_, body := askAs(t, s.Handler(), http.MethodGet, "/settings?tab=graph", nil, "ana@example.com", "none")
 	if !strings.Contains(body, "the history failed") {
 		t.Errorf("the Settings page doesn't say why:\n%s", body)
 	}
@@ -101,7 +101,7 @@ func TestDependsAgainBacksOff(t *testing.T) {
 	if st.Tries != 2 || !st.Next.Equal(at.Add(3*time.Hour)) {
 		t.Errorf("after two failures: %+v", st)
 	}
-	_, body := askAs(t, s.Handler(), http.MethodGet, "/settings", nil, "ana@example.com", "none")
+	_, body := askAs(t, s.Handler(), http.MethodGet, "/settings?tab=graph", nil, "ana@example.com", "none")
 	if !strings.Contains(body, "Tried 2 times; tried again at") {
 		t.Errorf("the page doesn't say when it is tried again:\n%s", body)
 	}
@@ -155,7 +155,7 @@ func TestDependsAgainKeepsWhatRead(t *testing.T) {
 	if err := s.l.EdgeGaveUp(ctx, spans[0][0]); err != nil {
 		t.Fatal(err)
 	}
-	_, body := askAs(t, s.Handler(), http.MethodGet, "/settings", nil, "ana@example.com", "none")
+	_, body := askAs(t, s.Handler(), http.MethodGet, "/settings?tab=graph", nil, "ana@example.com", "none")
 	if !strings.Contains(body, "failed twice, and isn&#39;t read again") {
 		t.Errorf("the page doesn't show the gap:\n%s", body)
 	}
@@ -315,7 +315,7 @@ func TestDependsOverSaid(t *testing.T) {
 	if r := report(); !strings.Contains(r, `"over":true`) || strings.Contains(r, `"too_many":true`) {
 		t.Errorf("the report doesn't say it was judged with no graph: %s", report())
 	}
-	_, body := askAs(t, h, http.MethodGet, "/settings", nil, "ana@example.com", "none")
+	_, body := askAs(t, h, http.MethodGet, "/settings?tab=graph", nil, "ana@example.com", "none")
 	if !strings.Contains(body, "made with no graph") {
 		t.Errorf("the Settings page doesn't say it:\n%s", body)
 	}

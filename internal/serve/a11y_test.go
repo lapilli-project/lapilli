@@ -185,8 +185,17 @@ func a11yServed(t *testing.T) (*Server, *http.ServeMux, []string) {
 	for prefix, src := range sourcesStates(t) {
 		src.cfg.AllowedHosts = append(src.cfg.AllowedHosts, "host.docker.internal")
 		mux.Handle(prefix+"/", http.StripPrefix(prefix, src.Handler()))
-		paths = append(paths, prefix+"/settings")
+		paths = append(paths, prefix+"/settings?tab=status")
+		if prefix == "/nodata" || prefix == "/floor" {
+			paths = append(paths, prefix+"/settings?tab=criteria") // the criterion they say something of
+		}
 	}
+	// Named impact signals, in place of the one with no name: their part
+	// of the Settings page, under /named.
+	named := signalServer(t, shopHistory(), nil)
+	named.cfg.AllowedHosts = append(named.cfg.AllowedHosts, "host.docker.internal")
+	mux.Handle("/named/", http.StripPrefix("/named", named.Handler()))
+	paths = append(paths, "/named/settings?tab=signals")
 	// Someone signed in, as an editor: the account's picker, with the
 	// languages in its list, under /signedin.
 	roles, _, _ := rolesServer(t, nil)

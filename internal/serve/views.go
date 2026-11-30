@@ -2796,6 +2796,73 @@ type settingsView struct {
 	Freezes      []freezeView `json:"-"`
 	BoundsNoTeam []string     `json:"-"`
 	BoundsUnread bool         `json:"-"`
+	// Tab is the part of the page shown (settingsTabs), Tabs the parts
+	// there are: the page's alone.
+	Tab  string        `json:"-"`
+	Tabs []settingsTab `json:"-"`
+}
+
+// settingsTab is one part of the Settings page, a page load of its own, as
+// a rule's page has its tabs: Param is its ?tab=, Name a text to translate.
+type settingsTab struct {
+	Param, Name string
+	Current     bool
+}
+
+// settingsTabsOf are the parts the page has, in order, of what the
+// deployment has: the incident criteria with the named impact signals
+// beside them (or in their place, as the one with no name is no longer
+// there to change), and the service graph, when the criteria are.
+func settingsTabsOf(v *settingsView) []settingsTab {
+	tabs := []settingsTab{{Param: "matching", Name: "Matching"}, {Param: "noise", Name: "Noise"}}
+	if v.Criteria != nil {
+		if len(v.Criteria.Named) > 0 {
+			tabs = append(tabs, settingsTab{Param: "signals", Name: "Impact signals"})
+		} else {
+			tabs = append(tabs, settingsTab{Param: "criteria", Name: "Incident criteria"})
+		}
+		if v.Criteria.Depends != nil {
+			tabs = append(tabs, settingsTab{Param: "graph", Name: "Service graph"})
+		}
+	}
+	return append(tabs, settingsTab{Param: "changes", Name: "Changes to the rules"}, settingsTab{Param: "status", Name: "Status"})
+}
+
+// settingsTabFor is the part of the page a request is for: the one a try
+// is of (a try of the incident criteria is on their part, whatever ?tab=
+// says), else ?tab=, else the first. The criteria and the named signals
+// are one tab or the other by what is in effect, so an old address of
+// either, or a form that came back, finds the one there is.
+func settingsTabFor(q url.Values, tabs []settingsTab) string {
+	want := q.Get("tab")
+	switch {
+	case q.Get("impact-try") != "":
+		want = "criteria"
+	case q.Get("signal-try") != "" || q.Get("rules-try") != "":
+		want = "signals"
+	case q.Get("depends-try") != "":
+		want = "graph"
+	case q.Get("try") != "" && want != "matching" && want != "noise":
+		want = "matching"
+		for _, st := range settable {
+			if strings.HasPrefix(st.key, "noisy-") && q.Has(st.key) && !q.Has("lead") && !q.Has("match") && !q.Has("refire") && !q.Has("linked-only") {
+				want = "noise"
+			}
+		}
+	}
+	if want == "criteria" || want == "signals" {
+		for _, t := range tabs {
+			if t.Param == "criteria" || t.Param == "signals" {
+				want = t.Param
+			}
+		}
+	}
+	for _, t := range tabs {
+		if t.Param == want {
+			return want
+		}
+	}
+	return tabs[0].Param
 }
 
 // givenBackView is one given back without --config: what it is, a text to
@@ -2867,10 +2934,25 @@ func (s *Server) settingsPage(r *http.Request) (any, error) {
 	}
 	v.Config = s.configFor(r)
 	v.Back = s.backFor(r, "settings")
+	v.Tabs = settingsTabsOf(&v)
+	v.Tab = settingsTabFor(r.URL.Query(), v.Tabs)
+	for i := range v.Tabs {
+		v.Tabs[i].Current = v.Tabs[i].Param == v.Tab
+	}
 	if v.Criteria != nil {
 		v.Criteria.Back = s.backFor(r, "impact")
 		if v.Criteria.Depends != nil {
 			v.Criteria.Depends.Back = s.backFor(r, "depends")
+		}
+		// A signal's form or the rule entries that were refused come back
+		// open, as typed: the PromQL typed isn't lost.
+		if fb := s.backFor(r, "signal"); fb.Failed() {
+			switch {
+			case fb.Vals.Has("expr"):
+				keepForm(v.Criteria, signalFormOf(fb.Vals.Get))
+			case fb.Vals.Has("rules") && v.Criteria.Entries != nil:
+				v.Criteria.Entries.Text, v.Criteria.Entries.Open = fb.Vals.Get("rules"), true
+			}
 		}
 	}
 	if err := s.boundsShown(r.Context(), &v); err != nil {
@@ -2904,16 +2986,18 @@ func (s *Server) settingsPage(r *http.Request) (any, error) {
 		if err := s.tryImpact(r, v.Criteria); err != nil {
 			return nil, err
 		}
-	case q.Get("depends-try") != "":
-		if err := s.tryDepends(r, v.Criteria); err != nil {
-			return nil, err
-		}
 	case q.Get("signal-try") != "" || q.Get("rules-try") != "":
 		if err := s.trySignals(r, v.Criteria); err != nil {
 			return nil, err
 		}
+	case q.Get("depends-try") != "":
+		if err := s.tryDepends(r, v.Criteria); err != nil {
+			return nil, err
+		}
 	}
-	if r.URL.Query().Get("try") == "" {
+	// Only the try the chosen tab shows runs (settingsTabFor picks the tab
+	// by the same order): a hand-made address with two asks runs one.
+	if r.URL.Query().Get("try") == "" || (v.Tab != "matching" && v.Tab != "noise") {
 		return v, nil
 	}
 	// A try judges the last seven days again, in the heavy turn: asked by

@@ -1324,6 +1324,17 @@ func (s *Server) postChangesPaused(w http.ResponseWriter, r *http.Request) {
 	}
 	s.changes.paused.Store(on)
 	s.log.Info("changes to the rules", "paused", on)
+	// Back to the page it was asked on, saying so: Settings' tab, or the
+	// proposals.
+	if to := r.PostFormValue("back"); to != "" {
+		to, frag, _ := strings.Cut(to, "#")
+		to = safeBack(to, "/proposals")
+		if frag != "" {
+			to += "#" + frag
+		}
+		s.wrote(w, r, to, "settings", 0)
+		return
+	}
 	back(w, r, "/proposals")
 }
 

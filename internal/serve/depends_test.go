@@ -227,7 +227,7 @@ func TestDependsSettings(t *testing.T) {
 	if code != 200 {
 		t.Fatalf("%d %s", code, body)
 	}
-	for _, want := range []string{"2 pairs of services call each other in it; 1 catches by dependency would be added.", "PaymentsDBConnections",
+	for _, want := range []string{"2 pairs of services call each other in it; 1 catch by dependency would be added.", "PaymentsDBConnections",
 		"<bdi>checkout</bdi> → <bdi>payments-db</bdi>", "Nothing was saved.", `<th scope="row">Incidents missed</th>`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("no %q:\n%s", want, body)
@@ -288,7 +288,7 @@ func TestDependsSettings(t *testing.T) {
 	if judgedAll != 1 {
 		t.Errorf("judged everything again with nothing changed: %d", judgedAll)
 	}
-	_, body = askAs(t, h, http.MethodGet, "/settings", nil, "ana@example.com", "same-origin")
+	_, body = askAs(t, h, http.MethodGet, "/settings?tab=graph", nil, "ana@example.com", "same-origin")
 	if !strings.Contains(body, "Service graph") || !strings.Contains(body, "edges kept") {
 		t.Errorf("the page doesn't show it:\n%s", body)
 	}
@@ -409,7 +409,7 @@ func TestDependsShown(t *testing.T) {
 			t.Errorf("graph %v: MCP says %d firings white by dependency", on, white)
 		}
 		// The Settings page tells which it is.
-		body := in("/settings")
+		body := in("/settings?tab=graph")
 		if has := strings.Contains(body, "edges kept"); has != on {
 			t.Errorf("graph %v: the Settings page says edges kept: %v", on, has)
 		}

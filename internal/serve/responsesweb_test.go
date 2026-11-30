@@ -292,7 +292,7 @@ func TestResponsesSettingsNoisyBy(t *testing.T) {
 	parallel(t)
 	s := respUIServer(t, true, "", nil)
 	h := s.Handler()
-	body := getPage(t, s, "/settings")
+	body := getPage(t, s, "/settings?tab=noise")
 	if !strings.Contains(body, `name="noisy-by" aria-describedby`) || strings.Contains(body, `name="noisy-by" value=`) || !strings.Contains(body, `<option value="caught" selected>`) {
 		t.Error("noisy-by isn't a choice, caught chosen")
 	}
@@ -330,11 +330,11 @@ func TestResponsesSettingsNoisyBy(t *testing.T) {
 	if c, ok := set["noisy-by"]; !ok || c.By == "" || c.Value != "useful" {
 		t.Errorf("kept %+v", c)
 	}
-	if body := getPage(t, s, "/settings"); !strings.Contains(body, `<option value="useful" selected>`) || !strings.Contains(body, "changed by") {
+	if body := getPage(t, s, "/settings?tab=noise"); !strings.Contains(body, `<option value="useful" selected>`) || !strings.Contains(body, "changed by") {
 		t.Error("the page doesn't say useful is chosen, and by whom")
 	}
 	// An editor sees it, and may not change it.
-	_, body = askAs(t, h, http.MethodGet, "/settings", nil, "bo@example.com", "same-origin")
+	_, body = askAs(t, h, http.MethodGet, "/settings?tab=noise", nil, "bo@example.com", "same-origin")
 	if strings.Contains(body, `name="noisy-by"`) || !strings.Contains(body, "By what was done about its firings") {
 		t.Error("an editor is offered the choice, or isn't told what is in effect")
 	}

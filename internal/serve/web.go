@@ -1708,7 +1708,12 @@ func (s *Server) postSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	values := map[string]string{}
-	fp := s.settingsFail("settings", "#matching")
+	// The part of the page the form was on, which its hidden field says.
+	tab := "matching"
+	if r.PostFormValue("tab") == "noise" {
+		tab = "noise"
+	}
+	fp := s.settingsFail("settings", tab, "#matching")
 	var errs []fieldErr
 	for _, st := range settable {
 		v := strings.TrimSpace(r.PostFormValue(st.key))
@@ -1731,7 +1736,7 @@ func (s *Server) postSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(errs) > 0 {
 		if strings.HasPrefix(errs[0].Field, "noisy-") {
-			fp.anchor = "#noise" // the noise section's form, not the matching one
+			fp.anchor, fp.path = "#noise", "/settings?tab=noise" // the noise section's form, not the matching one
 		}
 		s.formFail(w, r, fp, errs...)
 		return
@@ -1757,7 +1762,7 @@ func (s *Server) postSettings(w http.ResponseWriter, r *http.Request) {
 		// Here, and through the ledger, wherever the leader runs.
 		s.askRejudge(r.Context())
 	}
-	s.wrote(w, r, "/settings", "settings", 0)
+	s.wrote(w, r, "/settings?tab="+tab, "settings", 0)
 }
 
 func (s *Server) settingsYAML(w http.ResponseWriter, r *http.Request) {

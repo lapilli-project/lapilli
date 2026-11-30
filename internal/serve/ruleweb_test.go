@@ -244,7 +244,7 @@ func TestRuleSectionsKept(t *testing.T) {
 		"/rules/Errors?tab=firings":         {"Notifications are kept only since", "Alike with what really fired", "The last firings found only one way"},
 		"/rules/Errors?tab=firings&weeks=1": {"Notifications sent", "counted since"},
 		"/rules/Flapping?tab=firings":       {"Refired firings", "Its alerts that re-fired most", "Firings during deploys"},
-		"/rules/Errors":                     {"It caught 1 incidents", `"for" 2m → 15m`, "Its alert text has 2 problems of fact."},
+		"/rules/Errors":                     {"It caught 1 incident", `"for" 2m → 15m`, "Its alert text has 2 problems of fact."},
 		"/rules/Errors?tab=proposals":       {"A new \"for\"", "Propose deleting it"},
 	} {
 		_, body, _ := get(t, h, path)

@@ -76,7 +76,7 @@ grants:
 	ts, _ := s.l.Teams(ctx)
 	ws, _ := s.l.Windows(ctx, now.Add(-30*24*time.Hour), now.Add(30*24*time.Hour))
 	rs, _ := s.l.Scheduleds(ctx)
-	paths := []string{"/orphans", "/settings", "/runs", "/manage", "/teams", "/roles", "/reports", "/windows"}
+	paths := []string{"/orphans", "/settings?tab=status", "/settings?tab=changes", "/runs", "/manage", "/teams", "/roles", "/reports", "/windows"}
 	for _, x := range ts {
 		if x.Declared {
 			paths = append(paths, "/teams?edit="+strconv.FormatInt(x.ID, 10))

@@ -104,22 +104,27 @@ func TestSourceReasonAndActivityLinks(t *testing.T) {
 	}
 }
 
-// Settings lists its sections, labels each field by what it is with the
-// flag after it, and keeps what only reads under Status; a window's page
-// counts what it excused before it lists it.
+// Settings is tabs, a part each, one of which is shown; labels each field
+// by what it is with the flag after it, and keeps what only reads under
+// Status; a window's page counts what it excused before it lists it.
 func TestAdminPagesShape(t *testing.T) {
 	parallel(t)
 	s, _ := server(t, nil)
 	h := s.Handler()
 	_, body, _ := get(t, h, "/settings")
-	for _, want := range []string{`<nav class="toc"`, `href="#status"`, "Lead time before an incident", `<code class="flag">--lead</code>`,
-		"Save the matching settings", "Save the noise settings", `<select id="setting-linked-only" name="linked-only"`, `<h2 id="status-h">Status</h2>`} {
+	for _, want := range []string{`<nav class="ruletabs"`, `href="/settings?tab=status"`, "Lead time before an incident", `<code class="flag">--lead</code>`,
+		"Save the matching settings", `<select id="setting-linked-only" name="linked-only"`, `<h2 id="matching-h">Matching</h2>`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("/settings lacks %q", want)
 		}
 	}
-	if st := strings.Index(body, `id="status-h"`); st < 0 || strings.Index(body, `id="incident-sources"`) < st || strings.Index(body, `id="config"`) < st {
-		t.Error("the incident sources and the declared configuration aren't under Status")
+	_, body, _ = get(t, h, "/settings?tab=noise")
+	if !strings.Contains(body, "Save the noise settings") {
+		t.Error("the noise tab lacks its button")
+	}
+	_, body, _ = get(t, h, "/settings?tab=status")
+	if !strings.Contains(body, `<h2 id="status-h">Status</h2>`) || !strings.Contains(body, `id="incident-sources"`) || !strings.Contains(body, `id="config"`) {
+		t.Error("the incident sources and the declared configuration aren't on the Status tab")
 	}
 	form := map[string][]string{"title": {"nightly"}, "start": {"2026-11-03T02:00"}, "end": {"2026-11-03T03:00"}, "every": {"day"}}
 	if code, b, _ := post(t, h, "/windows", form, "same-origin"); code != 303 {

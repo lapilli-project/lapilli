@@ -195,7 +195,7 @@ func TestImpactReadAgainFails(t *testing.T) {
 	if s.h.(*history).asked != asked {
 		t.Error("tried again before its time")
 	}
-	_, body, _ := get(t, s.Handler(), "/settings")
+	_, body, _ := get(t, s.Handler(), "/settings?tab=criteria")
 	if !strings.Contains(body, "Reading it again over the last four weeks failed") {
 		t.Errorf("the page doesn't say it failed:\n%s", body)
 	}
@@ -294,7 +294,7 @@ func TestImpactStalesProposals(t *testing.T) {
 		t.Fatalf("stale before: %+v", w)
 	}
 	_, body := askAs(t, s.Handler(), http.MethodGet, "/settings?impact-try=1&impact=impact+%3E+1", nil, "ana@example.com", "same-origin")
-	if !strings.Contains(body, "1 waiting proposals would need a new backtest") || !strings.Contains(body, fmt.Sprintf("/proposals/%d", id)) {
+	if !strings.Contains(body, "1 waiting proposal would need a new backtest") || !strings.Contains(body, fmt.Sprintf("/proposals/%d", id)) {
 		t.Errorf("the try doesn't say it:\n%s", body)
 	}
 	if code, body := askAs(t, s.Handler(), http.MethodPost, "/settings/impact", url.Values{"impact": {"impact > 1"}}, "ana@example.com", "same-origin"); code != http.StatusSeeOther {

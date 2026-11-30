@@ -4,6 +4,18 @@
 
 ### Changed
 
+- Settings is tabs, as a rule's page is, in place of one page of 5,500 px
+  and a list of anchors: Matching, Noise, Incident criteria (or Impact
+  signals, when they are named), Service graph, Changes to the rules and
+  Status. A save, a try and a form that came back are on their own tab,
+  every link to a part of Settings opens its tab, and on a phone the tabs
+  (a rule's too) are one row that scrolls sideways.
+- Counts of one read as one in the web UI ("1 window found", "1 receiver",
+  "Tried once") and in the text of Slack and webhook messages (the weekly
+  digest's lines, goal-missed notices, the notice that a data source is
+  down), in every language; the structured webhook fields, MCP and the API
+  are unchanged. The Korean docs use the screens' words (알림, 발송, 미탐,
+  규칙, 데이터 소스, 백테스트, 기록 저장소, 발송 기록).
 - The frame reads from the widest to the narrowest: the breadcrumb, search
   and the account are one top row, the team and the period a row under it,
   then the title. Signed in, the language is in the account's menu; signed

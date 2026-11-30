@@ -489,7 +489,7 @@ func TestMarkedDigest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"During sale: 3 firings, 0 of them catching something; precision 0% inside,", "During launch: 1 firings, 1 of them catching something; precision 100% inside,",
+	for _, want := range []string{"During sale: 3 firings, 0 of them catching something; precision 0% inside,", "During launch: 1 firing, and it caught something; precision 100% inside,",
 		"sale Sunday sale, 2026-11-01 19:00 → 2026-11-01 20:45: 3 firings, precision 0%"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("digest: no %q in\n%s", want, text)
