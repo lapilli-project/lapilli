@@ -344,11 +344,13 @@ check "the incidents API: the incident written down caught by ShopErrors, with t
   "$(jq -c --arg id "$written_id" '[.[] | select(.id == $id) | [.caught_by[0].rule, (-.caught_by[0].delay_ns / 1e9)]]' <<<"$incidents")" \
   "^\[\[\"ShopErrors\",$written_lead\]\]$"
 incidents_page=$(page /incidents)
-check "/incidents: both judged against, both caught" "$incidents_page" 'Of the 2 judged against: 2 caught, 0 caught only by noisy rules, 0 missed'
+# The count of how they were caught, which the filter holds (an incident
+# shown is one judged against).
+check "/incidents: both judged against, both caught" "$incidents_page" '2 of 2 incidents .*all 2 ✓ caught 2 ◐ only noisy rules caught it 0 ✕ missed 0'
 check "/incidents: the user impact, caught, and its lead" "$incidents_page" \
-  "impact-[0-9T]+Z user impact [-0-9: ]+ found from user impact ○ ShopErrors [-+0-9ms]+ $(lead_text "$impact_lead")"
+  "impact-[0-9T]+Z user impact [-0-9: ]+ found from user impact ✓ ShopErrors $(lead_text "$impact_lead")"
 check "/incidents: the incident written down, caught, and its lead" "$incidents_page" \
-  "$written_id Checkout fails for some customers after the v2 deploy [-0-9: ]+ .* ○ ShopErrors [-+0-9ms]+ $(lead_text "$written_lead")"
+  "$written_id Checkout fails for some customers after the v2 deploy [-0-9: ]+ .* ✓ ShopErrors $(lead_text "$written_lead")"
 
 # The rule: two firings, both caught; the second re-fired, during the
 # deploy; four notifications, none of them of a firing Lapilli hasn't.
@@ -360,21 +362,27 @@ check "which says two firings, both caught, one re-fired, during the deploy" "$f
 rule_page=$(page /rules/ShopErrors)
 rule_firings=$(page '/rules/ShopErrors?tab=firings')
 check "the rule's page says so" "$rule_page" "$caught of $firings caught something"
-check "the rule's page: its re-fire" "$rule_firings" "$refired of its $firings firings re-fired \(50%\)\."
+check "the rule's page: its re-fire" "$rule_firings" "Refired firings $refired of its $firings firings Share of its firings that refired 50%"
 check "the rule's page: the firing during the deploy" "$rule_firings" \
-  "Of its firings, $deployed came during a deploy of what they are about, $deployed_caught of them catching something: precision 100% with them"
-# Its row's numbers alone in their cells, what they come with on the line
-# under it (docs/design/ui.md, bundle 59).
+  "Firings during deploys $deployed of a deploy of what they are about Of them, caught something $deployed_caught Precision with them 100%"
+# Its row's numbers alone in their cells, after what they come with on the
+# lines under its name (docs/design/ui.md, bundle 59): fired, precision,
+# caught, nothing, episodes, refired, during deploys, incidents.
 check "/rules: its re-fire, and its firing during the deploy" "$(page /rules)" \
-  "ShopErrors .* $refired $deployed .*re-fired: 50% of firings.* during deploys: precision 100% without them"
-check "/firings: the second firing, re-fired" "$(page /firings)" '○ refired ShopErrors'
+  "ShopErrors .*re-fired: 50% of firings.* during deploys: precision 100% without them.* $firings 100% $caught 0 [0-9]+ $refired $deployed [0-9]+ "
+# A rule's name is broken where its words begin, in the page's text.
+check "/firings: the second firing, re-fired" "$(page /firings)" '○ refired Shop ?Errors'
 
 # Grafana's notifications: each kept, each of a firing Lapilli replayed,
 # and Lapilli's firings start and end when Grafana's alert did.
 check "the notifications Grafana sent, kept: two firing, two resolved, to the receiver lapilli" \
   "$(jq -c '[.Notifications, .Untied, .ByReceiver]' <<<"$rule")" '^\[4,0,\{"lapilli":4\}\]$'
-check "the rule's page: none of a firing Lapilli hasn't" "$rule_firings" \
-  '4 notifications were sent for it: 0 of them repeats.* and 0 tell of no firing Lapilli has'
+# The ledger is a day old, under half of the weeks the page shows: its
+# notifications are counted, as the API says (none of them a repeat, none of
+# a firing Lapilli hasn't), and the page gives no count, and says since when.
+check "the rule's notifications: four, none a repeat, none of a firing Lapilli hasn't" "$(jq -c '[.Notifications, .Repeats, .Untied]' <<<"$rule")" '^\[4,0,0\]$'
+check "the rule's page: its notifications are kept only since a day, and not counted" "$rule_firings" \
+  'Notifications sent – Notifications are kept only since [0-9]{4}-[0-9]{2}-[0-9]{2}, under half of the weeks shown: no count of them is shown\.'
 gapi "$gf/api/annotations?type=alert&limit=100" >"$work/history.json"
 grafana_spans=$(jq -c '[.[] | select(.alertName == "ShopErrors") | {t: (.time / 1000 | floor), s: .newState, p: .prevState}] | sort_by(.t) |
   [.[] | select(.s == "Alerting") | .t] as $up | [.[] | select(.p == "Alerting") | .t] as $down | [$up, $down] | transpose' "$work/history.json")
@@ -459,11 +467,11 @@ check "the dashboard: every panel's query returned data" "$asked queries asked, 
 # Dex's form and opens the main pages, each saved as a screenshot.
 wait "$pulling" || { cat "$work/pull.log"; exit 1; }
 pages=$(printf '%s\t%s\n' \
-  / 'Your alerts, the last twelve weeks' \
+  / 'Trends below cover 12 weeks' \
   /rules 'ShopErrors' \
   /rules/ShopErrors 'caught something' \
-  '/rules/ShopErrors?tab=firings' 'came during a deploy of what they are about' \
-  /incidents 'Of the 2 judged against: 2 caught' \
+  '/rules/ShopErrors?tab=firings' 'Firings during deploys' \
+  /incidents '✓ caught\s+2\s+◐ only noisy rules caught it\s+0\s+✕ missed\s+0' \
   /firings 'refired' \
   /teams 'shop' \
   /runs 'hourly')
