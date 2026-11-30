@@ -239,11 +239,18 @@ push() {
       + (if ($s - $t0) % 180 < 40 then [{stream: {app: "shop", level: "error"}, values: [[$ns, "msg=error n=1"], [$ns, "msg=error n=2"]]}] else [] end)
       + (if ($s - $t0) % 300 < 60 then [{stream: {app: "cart", level: "error"}, values: [[$ns, "msg=error"]]}] else [] end)')
     curl -s -o /dev/null -H 'Content-Type: application/json' -X POST "$lu/loki/api/v1/push" -d "{\"streams\":$streams}" || true
-    # The same logs to the Loki whose ruler is changed, once it is up
-    # (its address is put in a file, as this runs on its own): a change to
-    # its rules is approved on a backtest that has logs to tell it by.
+    # The Loki whose ruler is changed, once it is up (its address is put in
+    # a file, as this runs on its own), gets the shop's errors one a second,
+    # all the time: 60 a minute, over LogErrors's 20 at every evaluation, so
+    # it fires in every backtest of a change to it, whatever minute a burst
+    # above would fall in (bursts that drift across the minutes left it
+    # under 20 every other evaluation, and its for never held).
     if [ -s "$work/lokiw-url" ]; then
-      curl -s -o /dev/null -H 'Content-Type: application/json' -H 'X-Scope-OrgID: acme' -X POST "$(cat "$work/lokiw-url")/loki/api/v1/push" -d "{\"streams\":$streams}" || true
+      local wstreams
+      wstreams=$(jq -nc --arg ns "$ns" '[
+        {stream: {app: "shop", level: "info"}, values: [[$ns, "msg=ok"]]},
+        {stream: {app: "shop", level: "error"}, values: [[$ns, "msg=error n=1"]]}]')
+      curl -s -o /dev/null -H 'Content-Type: application/json' -H 'X-Scope-OrgID: acme' -X POST "$(cat "$work/lokiw-url")/loki/api/v1/push" -d "{\"streams\":$wstreams}" || true
     fi
     sleep 1
   done
@@ -381,11 +388,10 @@ check_line() { # what, got, want (an extended regexp)
 check_line "Loki refuses a request without its tenant" "$(curl -s -o /dev/null -w '%{http_code}' "$lrules")" '^401$'
 
 # A change is approved on its backtest, which has to tell what it does: the
-# rule fired in it. The logs began with lw's
-# readiness: wait for a whole three-minute round of the shop's errors, the
-# ninety seconds LogErrors takes to fire and end in it, and the settle (a
-# minute before now), which a backtest ends before.
-until [ "$(date +%s)" -ge $((lw_from + 360)) ]; do sleep 5; done
+# rule fired in it. lw's errors began with its readiness, one a second: wait
+# for the minute LogErrors's window fills, the minute of its for, and the
+# settle (a minute before now) that a backtest ends before.
+until [ "$(date +%s)" -ge $((lw_from + 240)) ]; do sleep 5; done
 head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n' >"$work/loki-write-token"
 "$work/lapilli" serve --user-header X-Forwarded-Email --editors '*' --admins ana@example.com --approvers 'ana@example.com,cy@example.com' \
   --backfill 2h --settle 1m --watch 10s --prometheus "$pu" --loki "$lw" --loki-tenant acme --loki-loaded-rules \
