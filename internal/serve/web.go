@@ -173,7 +173,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("/mcp", s.mcpHandler())
 
 	cop := http.NewCrossOriginProtection()
-	return s.renames(s.routeRenames, mux, s.hosts(s.fresh(headers(s.signedIn(gzipped(cop.Handler(mux)))))))
+	return s.renames(s.routeRenames, mux, s.hosts(s.fresh(headers(s.signedIn(gzipped(cop.Handler(s.unrouted(mux))))))))
 }
 
 // fresh reads, before a request is answered, what other replicas wrote
@@ -1311,14 +1311,19 @@ func (s *Server) oops(w http.ResponseWriter, r *http.Request, err error) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(code)
 	var b bytes.Buffer
-	p := s.page(r, "error", struct {
-		Code int
-		Err  string
-	}{code, err.Error()})
-	p.View = struct {
-		Code int
-		Err  string
-	}{code, text(p.Lang)}
+	p := s.page(r, "error", errorView{Code: code, Err: err.Error()})
+	v := errorView{Code: code, Err: text(p.Lang)}
+	// A thing that isn't there is told by what it was: its own message,
+	// where to look instead, and the list it would have been in.
+	if a, ok := absentOf(r, err); ok && code == http.StatusNotFound {
+		v.Heading, v.Err = tr(p.Lang, "Not found"), tr(p.Lang, a.msg, a.arg)
+		for _, l := range a.links {
+			v.Links = append(v.Links, l)
+		}
+		c := crumbsOf[a.list]
+		p.Crumb, p.Short = crumbOf{Group: c.Group, Name: c.Name, Href: c.Href, Item: true}, v.Heading
+	}
+	p.View = v
 	pagesIn[p.Lang].ExecuteTemplate(&b, "error", p)
 	w.Write(b.Bytes())
 }
