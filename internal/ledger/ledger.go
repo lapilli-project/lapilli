@@ -72,6 +72,8 @@ type Ledger struct {
 	rep *replicas
 	// warnings are what to say of how the ledger is reached.
 	warnings []string
+	// kept is the directory that holds the copy made before an upgrade.
+	kept string
 	// mu is held by every write, start to commit: in a ledger replicas
 	// share, the writers' turn across them is taken too (replicas.go).
 	// heldSince is when it was taken, in Unix nanoseconds, 0 while free.
@@ -199,7 +201,15 @@ func fileURI(abs string) url.URL {
 // Open opens the ledger at path, making it if it isn't there, in the time
 // zone its days and weeks are counted in. Opened in another zone than
 // before, it counts them again; with none (nil), it keeps the one it has.
-func Open(ctx context.Context, path string, loc *time.Location) (*Ledger, error) {
+//
+// A ledger that has a schema and needs an upgrade is copied first, into a
+// directory beside it (KeptName), as many as KeepCopies says, one if it
+// doesn't.
+func Open(ctx context.Context, path string, loc *time.Location, opts ...Option) (*Ledger, error) {
+	cfg := openConfig{copies: DefaultCopies}
+	for _, o := range opts {
+		o(&cfg)
+	}
 	// A URI, with the path escaped: a # or a ? in a directory's name would
 	// otherwise end the path there, and open another ledger. The path is
 	// made absolute first: a relative one (--ledger's default,
@@ -230,7 +240,7 @@ func Open(ctx context.Context, path string, loc *time.Location) (*Ledger, error)
 	l.ids.rules = map[string]int64{}
 	l.ids.series = map[seriesKey]int64{}
 	l.ids.labels = map[int64]labelsOf{}
-	if err := l.migrate(ctx); err != nil {
+	if err := l.migrate(ctx, filepath.Dir(abs), cfg.copies); err != nil {
 		l.Close()
 		return nil, err
 	}
@@ -283,8 +293,10 @@ func (l *Ledger) ChangedAny() int64 {
 // Location is the time zone the ledger counts days and weeks in.
 func (l *Ledger) Location() *time.Location { return l.loc }
 
-// migrate brings the schema up to date, one numbered file at a time.
-func (l *Ledger) migrate(ctx context.Context) error {
+// migrate brings the schema up to date, one numbered file at a time. A
+// ledger that has a schema is first copied into dir, if copies says to
+// (keepCopy), and is not upgraded if that fails.
+func (l *Ledger) migrate(ctx context.Context, dir string, copies int) error {
 	files, err := fs.Glob(schema, "schema/*.sql")
 	if err != nil {
 		return err
@@ -296,6 +308,11 @@ func (l *Ledger) migrate(ctx context.Context) error {
 	}
 	if have > len(files) {
 		return fmt.Errorf("%w (schema %d; this one knows %d)", ErrNewer, have, len(files))
+	}
+	if have > 0 && have < len(files) && copies > 0 {
+		if err := l.keepCopy(ctx, dir, have, copies); err != nil {
+			return err
+		}
 	}
 	for i := have; i < len(files); i++ {
 		b, err := schema.ReadFile(files[i])
