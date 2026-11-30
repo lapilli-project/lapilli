@@ -427,6 +427,12 @@ spec:
           readinessProbe:
             httpGet: {path: {{ $s.readinessPath | default "/readyz" }}, port: metrics}
             periodSeconds: 10
+          # /healthz answers once the ledger is open, which includes the copy
+          # and the upgrade of a ledger: until then the liveness probe waits.
+          startupProbe:
+            httpGet: {path: /healthz, port: metrics}
+            periodSeconds: 10
+            failureThreshold: {{ int ($s.startupProbe).failureThreshold | default 180 }}
           livenessProbe:
             httpGet: {path: /healthz, port: metrics}
             periodSeconds: 30

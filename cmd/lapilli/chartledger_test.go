@@ -96,3 +96,29 @@ func TestServeLastLedgerWins(t *testing.T) {
 		}
 	}
 }
+
+// serve's pod has a startup probe on /healthz, so that the liveness probe
+// doesn't kill a pod that is copying and upgrading a ledger: 180 failures
+// of 10 seconds by default, serve.startupProbe.failureThreshold otherwise.
+func TestChartStartupProbe(t *testing.T) {
+	parallel(t)
+	for _, c := range []struct {
+		values []string
+		want   int
+	}{
+		{nil, 180},
+		{[]string{"--set", "serve.startupProbe.failureThreshold=600"}, 600},
+	} {
+		m, _ := render(t, append(slices.Clone(serveValues), c.values...)...)
+		probe := func(which string, key string) any {
+			return dig(m["Deployment/ops-lapilli"], "spec", "template", "spec", "containers", 0, which, key)
+		}
+		if probe("startupProbe", "failureThreshold") != c.want || probe("startupProbe", "periodSeconds") != 10 ||
+			dig(probe("startupProbe", "httpGet"), "path") != "/healthz" || dig(probe("startupProbe", "httpGet"), "port") != "metrics" {
+			t.Errorf("%v: the startup probe is %v", c.values, probe("startupProbe", "failureThreshold"))
+		}
+		if dig(probe("livenessProbe", "httpGet"), "path") != "/healthz" {
+			t.Errorf("the liveness probe: %v", probe("livenessProbe", "httpGet"))
+		}
+	}
+}

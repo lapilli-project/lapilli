@@ -685,8 +685,8 @@ not in the numbers here. To set the chart, from the nearest row:
 firings times the bytes a firing, and half as much again for growth (the
 default `2Gi` holds about 10 million firings at 135 bytes with the half to
 spare, computed), and room for a copy of the ledger, which an upgrade of its
-schema keeps on the same volume (`--ledger-copies`, 1 by default: twice the
-ledger, while the copy is kept); a Postgres ledger (`serve.ledger.postgres`) is sized the
+schema keeps on the same volume (`--ledger-copies`, 1 by default: the copies plus one times the
+ledger, and a quarter more, while it is upgraded); a Postgres ledger (`serve.ledger.postgres`) is sized the
 same way from its own table, with autovacuum's fifth on top.
 `resources.requests.memory` is the process memory above, and
 `resources.limits.memory` that and what `lapilli preflight` says a run

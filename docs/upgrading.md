@@ -127,15 +127,25 @@ FROM schema_version` in its Postgres database.
   022), and starts the upgrade only once the copy is complete. A new
   ledger, and one with nothing to upgrade, get none.
   `--ledger-copies N` (the chart's `serve.ledger.copiesBeforeUpgrade`) is
-  how many are kept, 1 by default: once a new copy is complete the oldest,
-  by schema, are removed, and nothing else in the directory is touched. 0
-  upgrades with no copy. A copy that can't be made, for want of room on the
+  how many are kept, 1 by default: the copies of lower schemas beyond that
+  many less one are removed before a new one is made, and the oldest
+  beyond that many once it is complete, and nothing else in the directory
+  is touched. A copy that was opened as a ledger since it was kept, as one
+  is to go back to it, is never removed, nor one with a copy of its own or
+  with no marker: serve says so in its log. 0 upgrades with no copy. The
+  ledger is upgraded in one transaction: an upgrade that stops partway
+  leaves it at the schema it was at, and the copy as it was. A copy that can't be made, for want of room on the
   volume, stops the upgrade, leaves nothing partial and says how to go on:
   free space or grow the volume, or start with `--ledger-copies 0`.
-  The copy is on the same volume, so the ledger takes twice its size
-  there; `lapilli preflight` says how big the ledger is and how much room
-  there is, and calls it a problem when the room is known to be less than
-  the ledger takes. What serve writes after the copy isn't in it.
+  The copies are on the same volume: it needs room for the copies plus one
+  times the ledger, and a quarter of the ledger more for the log the
+  upgrade writes, while it is upgraded. `lapilli preflight` says how big the
+  ledger is and how much room there is, counting as room the older copies
+  serve removes first, and calls it a problem when the room is known to be
+  less than the ledger and a quarter. The copy is made before serve
+  listens, so a liveness probe must wait for it (the chart's startup
+  probe, `serve.startupProbe.failureThreshold`); serve logs `keeping a copy
+  of the ledger`. What serve writes after the copy isn't in it.
 - **A snapshot is still the copy** with `--ledger-copies 0`, to go back
   further than the copies kept reach, and for Postgres, which lapilli
   doesn't copy: a snapshot of the disk behind the PersistentVolumeClaim,
@@ -170,8 +180,11 @@ with the release before. Not with `helm rollback`.
   ["--ledger=/var/lib/lapilli/before-schema-021"]`: the chart renders
   `extraArgs` after its own `--ledger`, and serve takes the last one it is
   given (every release from 0.50 does both, and a test pins them). What
-  serve wrote after the copy isn't in it. Going forward again with that
-  `--ledger` kept upgrades the copy, after a copy of its own, in
+  serve wrote after the copy isn't in it. Give `extraArgs` in the values
+  file or in Git, never in `--set` alone: a later plain `helm upgrade` drops
+  it, and the next release would open the stale `ledger.db`. Going forward
+  again with that `--ledger` kept, for as long as the copy is the ledger,
+  upgrades the copy, after a copy of its own, in
   `before-schema-021/before-schema-021`; the upgraded `ledger.db` stays
   beside the copy until you delete it. Steps and what to check are in [the
   chart's README](../charts/lapilli/README.md#going-back-after-a-schema-upgrade).
