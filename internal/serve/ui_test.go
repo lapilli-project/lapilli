@@ -123,7 +123,7 @@ func TestContextCarried(t *testing.T) {
 			case !ok:
 				t.Errorf("%s: %q (%q) doesn't carry the team", p, href, text)
 			case team[0] != "payments" && !choice && !(strings.HasPrefix(p, "/teams") && teams[team[0]]) && !(team[0] == "" && (text == "all" || strings.HasPrefix(text, "Remove filter: Team:") || text == "The same filters, in all teams" ||
-				text == "Add a task about this rule" || text == "Add a task about this incident" || text == "Add a task" && strings.HasPrefix(p, "/rules/"))):
+				text == "Add a task about this rule" || text == "Add a task about this incident" || strings.HasPrefix(text, "Add a task: make ") || text == "Add a task" && strings.HasPrefix(p, "/rules/"))):
 				t.Errorf("%s: %q (%q) carries another team", p, href, text)
 			}
 			switch weeks := l.Query().Get("weeks"); {

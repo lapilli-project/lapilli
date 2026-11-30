@@ -110,7 +110,8 @@ func TestEpisodesShown(t *testing.T) {
 
 	// A rule's page: Flap's one episode, which held its eight firings.
 	_, page, _ = get(t, h, "/rules/Flap?tab=firings")
-	if !strings.Contains(page, "Episodes: 1, each one problem") || !strings.Contains(page, "of an episode of 8 firings from") {
+	_, summary, _ := get(t, h, "/rules/Flap")
+	if !strings.Contains(summary, "<dt><details class=\"def\"><summary>Episodes") || !strings.Contains(summary, "<dt>Precision by episodes</dt>") || !strings.Contains(page, "of an episode of 8 firings from") {
 		t.Errorf("Flap's page doesn't say its episode")
 	}
 
