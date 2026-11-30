@@ -227,7 +227,7 @@ func TestDependsSettings(t *testing.T) {
 	if code != 200 {
 		t.Fatalf("%d %s", code, body)
 	}
-	for _, want := range []string{"2 pairs of services call each other in it; 1 catches by dependency would be added.", "PaymentsDBConnections",
+	for _, want := range []string{"2 pairs of services call each other in it; 1 catch by dependency would be added.", "PaymentsDBConnections",
 		"<bdi>checkout</bdi> → <bdi>payments-db</bdi>", "Nothing was saved.", `<th scope="row">Incidents missed</th>`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("no %q:\n%s", want, body)

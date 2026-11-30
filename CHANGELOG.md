@@ -10,6 +10,9 @@
   Status. A save, a try and a form that came back are on their own tab,
   every link to a part of Settings opens its tab, and on a phone the tabs
   (a rule's too) are one row that scrolls sideways.
+- Counts of one read as one in the web UI ("1 window found", "1 receiver",
+  "Tried once"), in every language, and the Korean docs use the screens'
+  words (알림, 발송, 미탐, 규칙, 데이터 소스, 백테스트).
 - The frame reads from the widest to the narrowest: the breadcrumb, search
   and the account are one top row, the team and the period a row under it,
   then the title. Signed in, the language is in the account's menu; signed

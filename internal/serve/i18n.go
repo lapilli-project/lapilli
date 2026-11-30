@@ -99,6 +99,7 @@ var missing = struct {
 
 // tr is a text in a language, with args put in as fmt does.
 func tr(lang, msg string, args ...any) string {
+	msg, args = oneOf(msg, args)
 	if lang != "en" {
 		if t, ok := catalogs[lang][msg]; ok {
 			msg = t

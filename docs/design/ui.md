@@ -32,6 +32,11 @@ what is left.
   a template or the frame names that the pages it renders don't show. The
   catalogs have no plurals of their own: a count of one has a text of its
   own where English says it apart ("1 line the same", "1 of 1 proposal").
+  A text asked as one text with its count among its arguments (a template's
+  `{{t "%d windows found"}}`) has its singular in `plural.go`: `tr` says it
+  when the count is 1, and a text with two counts has a singular for each
+  and both. `TestOneTextsComplete` holds that each singular is in every
+  catalog and leaves no plural noun after a 1.
   In Korean and Japanese a person is named with an honorific (님, さん),
   Lapilli itself and a recipe without ("Lapilli 가 만듦").
 - **WCAG 2.2 AA.** A sign (●, ≠, ⚠) is never alone: each badge has its name

@@ -1,5 +1,5 @@
 {"event":"goal.missed","goal":{"at_most":0,"from":"2026-10-26T00:00:00Z","measure":"refired.firings","name":"no-refire","team":"*","teams":[{"team":"search","value":1}],"to":"2026-11-02T00:00:00Z","value":null}}
-lapilli: Goal no-refire missed in the week of 2026-10-26 by 1 teams: search (1); the goal is at most 0.
+lapilli: Goal no-refire missed in the week of 2026-10-26 by 1 team: search (1); the goal is at most 0.
 
 {"event":"goal.missed","goal":{"at_most":0,"from":"2026-10-26T00:00:00Z","measure":"incidents.missed","name":"none-missed","to":"2026-11-02T00:00:00Z","value":1}}
 lapilli: Goal none-missed missed in the week of 2026-10-26: incidents missed was 1; the goal is at most 0.

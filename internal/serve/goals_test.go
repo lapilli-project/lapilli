@@ -496,7 +496,7 @@ func TestGoalTaskButton(t *testing.T) {
 		return w.Body.String()
 	}
 	body := asEditor("/")
-	if !strings.Contains(body, "<h2>Goals</h2>") || !strings.Contains(body, "0 of 1 goals met") || !strings.Contains(body, "Goal none-missed missed last week") ||
+	if !strings.Contains(body, "<h2>Goals</h2>") || !strings.Contains(body, "0 of 1 goal met") || !strings.Contains(body, "Goal none-missed missed last week") ||
 		!strings.Contains(body, `action="/goals/task"`) || !strings.Contains(body, `name="week" value="`+last+`"`) {
 		t.Fatalf("the overview: no card, or no line with its form")
 	}

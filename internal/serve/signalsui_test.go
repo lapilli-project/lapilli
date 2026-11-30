@@ -588,7 +588,7 @@ func TestSignalsTry(t *testing.T) {
 		t.Fatalf("%d %s", code, body)
 	}
 	tried := between(body, `id="signals-tried"`, "</section>")
-	for _, want := range []string{"Impact signals, in effect and with it", "added: read over the four weeks", "1 windows found; 1 of them would count", "The verdict, in effect and with it", "Nothing was saved"} {
+	for _, want := range []string{"Impact signals, in effect and with it", "added: read over the four weeks", "1 window found; 1 of 1 would count", "The verdict, in effect and with it", "Nothing was saved"} {
 		if !strings.Contains(tried, want) {
 			t.Errorf("the try doesn't say %q:\n%s", want, tried)
 		}

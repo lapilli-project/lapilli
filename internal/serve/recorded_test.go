@@ -431,7 +431,7 @@ func TestDigestTellsCopiedAndSent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"Firings copied in from elsewhere, judged with the rest: cw, 2 firings.", "Notifications sent, as the alert managers sent them: 1, for 1 rules"} {
+	for _, want := range []string{"Firings copied in from elsewhere, judged with the rest: cw, 2 firings.", "Notifications sent, as the alert managers sent them: 1, for 1 rule"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("no %q in the digest:\n%s", want, text)
 		}
