@@ -489,6 +489,31 @@ encoded (`barKeepBudget`) a choice carries the team, the weeks and, on a
 rule's page, its tab alone: a query of junk isn't written out again for
 every team (`TestBarKeepsALongQueryOnce`).
 
+### One action first, and the shared parts
+
+A page, or a section of one, leads with one action, and it alone is a
+filled button; every other button is quiet (`button.quiet-button`,
+`a.button.quiet`), a filter's Apply and a list's per-row actions too.
+
+Deleting, taking a role away and dropping a proposal are apart, in a
+`section.danger-zone` at the end of the item's page: a `details.confirm`
+says what goes with it ("4 tasks, 2 of them open, are deleted with it"), a
+box is ticked, which the server checks as well, and the button is
+`button.danger`. Dropping a proposal asks why, as closing one does.
+
+Numbers with their names are a `dl.stat-grid`, not a sentence: the unit
+is in the name ("Pages while asleep"), and what qualifies a number is a
+`<small>` under it ("since 2026-10-13"). An item's properties under its
+title (a task's status, assignee, team, due date) are a `dl.props`, each
+with its name. A list with nothing in it is the `empty` template: what it
+would hold, and what to do.
+
+A form sent with a mistake comes back with what was typed, the mistake
+said at its field (`aria-invalid`, `aria-describedby`); a write that
+worked lands with a `.notice.status-ok` that says what was saved. An
+example of what a field takes is hint text under it, never a placeholder
+in an empty field.
+
 ### A page's main action
 
 A page whose purpose includes adding something has it in its header, beside

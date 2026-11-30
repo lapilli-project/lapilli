@@ -39,7 +39,7 @@
   --tint-blue: #e6eef8; --on-blue: #24589a;
   --ok: #1b6a4c; --ok-wash: #e3f1e9; --ok-line: #3f9068;
   --warn: #8a5a00; --warn-wash: #f8eed5; --warn-line: #ad7f22;
-  --bad: #a3271b; --bad-wash: #fbebe8; --bad-line: #c65b4f;
+  --bad: #a3271b; --bad-wash: #fbebe8; --bad-line: #c65b4f; --on-bad: #fff;
   --info: var(--on-blue); --info-wash: var(--tint-blue); --info-line: #6389be;
   --unknown: var(--dim); --unknown-wash: var(--panel); --unknown-line: var(--line-ui);
   --shadow: 0 1px 2px #2929290a, 0 6px 20px #2929290a;
@@ -58,7 +58,7 @@
     --tint-blue: #22303f; --on-blue: #9cc0ec;
     --ok: #86d4ac; --ok-wash: #1d332a; --ok-line: #468a6a;
     --warn: #e6b450; --warn-wash: #3a311d; --warn-line: #a07a2c;
-    --bad: #ef8a7e; --bad-wash: #3d2422; --bad-line: #ba645a;
+    --bad: #ef8a7e; --bad-wash: #3d2422; --bad-line: #ba645a; --on-bad: #212121;
     --info-line: #5b7ea8;
     --shadow: 0 1px 2px #00000033;
     --mark-plate: #efeee9;
@@ -323,6 +323,31 @@ button.quiet-button:hover { filter: none; background: var(--accent-soft); }
 /* A quiet button disabled looks as any disabled one: its own look, after
    the one above, would draw it as one that can be pressed. */
 button.quiet-button:disabled, button.quiet-button:disabled:hover { color: var(--dim); background: var(--panel); border: 1px dashed var(--line-ui); }
+/* A page, or a section of one, leads with one action: it alone is filled;
+   every other is quiet (button.quiet-button, a.button.quiet), a filter's
+   Apply too (docs/design/ui.md, "One action first"). */
+/* Deleting is apart, at the end of the page, and asks first: what goes with
+   it is said, and a box is ticked, which the server checks too. */
+section.danger-zone { margin-top: 2.2rem; padding: .8rem 1rem 1rem; border: 1px solid var(--bad-line); border-radius: 10px; }
+section.danger-zone > h2 { margin: 0 0 .4rem; font-size: 1rem; color: var(--bad); }
+section.danger-zone details.confirm { margin-top: .4rem; }
+section.danger-zone details.confirm > summary { color: var(--bad); font-weight: 500; }
+section.danger-zone details.confirm p { max-width: 46rem; }
+section.danger-zone label.ack { display: flex; gap: .5rem; align-items: flex-start; margin: .5rem 0 .7rem; }
+button.danger { color: var(--on-bad); background: var(--bad); border: 1px solid transparent; }
+button.danger:hover { filter: brightness(1.1); }
+button.danger:disabled, button.danger:disabled:hover { color: var(--dim); background: var(--panel); border: 1px dashed var(--line-ui); filter: none; }
+/* Numbers with their names, as a grid, not written into a sentence: the
+   unit is in the name, and what qualifies a number is under it. */
+dl.stat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr)); gap: .7rem 1.2rem; margin: .5rem 0 1rem; }
+dl.stat-grid > div { min-width: 0; }
+dl.stat-grid dt { color: var(--dim); font-size: .85rem; }
+dl.stat-grid dd { margin: .1rem 0 0; font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+dl.stat-grid dd small { display: block; color: var(--dim); font-size: .8rem; }
+/* An item's properties under its title, each with its name. */
+dl.props { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .3rem 1.1rem; margin: .5rem 0 1rem; }
+dl.props dt { color: var(--dim); }
+dl.props dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 details { margin-top: 1rem; }
 summary { cursor: pointer; color: var(--dim); font-size: .95rem; }
 td.t { white-space: nowrap; }
