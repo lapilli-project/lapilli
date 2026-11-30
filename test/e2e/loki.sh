@@ -419,10 +419,27 @@ reason() { proposal "$1" | jq -r '(.proposal // .) | .reason // ""'; }
 is() { [ "$(state "$1")" = "$2" ]; }
 newest() { curl -s -H 'X-Forwarded-Email: ana@example.com' "$sl/api/v1/proposals" | jq '[.proposals[].id] | max'; }
 
+# LogErrors has to have fired in the logs its backtest reads, or the
+# backtest can't tell what a longer for does and approving it is held: its
+# expression over the threshold at two evaluations a minute apart (its
+# for), before the settle (a minute before now), as lw itself answers.
+log_errors_fired() {
+  local now
+  now=$(date +%s)
+  curl -s -G "${tenant[@]}" "$lw/loki/api/v1/query_range" \
+    --data-urlencode 'query=sum(count_over_time({app="shop", level="error"}[1m])) > 20' \
+    --data-urlencode "start=$((now - 1200))" --data-urlencode "end=$((now - 60))" --data-urlencode 'step=60' |
+    jq -e '[.data.result[0].values[]?[0] | tonumber] as $t | any(range(1; $t | length); $t[.] - $t[. - 1] == 60)'
+}
+until_true 600 log_errors_fired
 shop_before=$(lns shop)
 id=$(propose bo@example.com rule=LogErrors kind=for for=5m)
 check_line "a Loki ruler's proposal, on its own path" "$(proposal "$id" | jq -r '.path')" '^loki$'
-act ana@example.com "$id" approve
+act ana@example.com "$id" approve || {
+  # No form to approve it on: say what holds it.
+  echo "no approve form for #$id: $(proposal "$id" | head -c 3000)" >&2
+  false
+}
 until_true 90 is "$id" applied || true
 check_line "a longer for, applied in Loki" "$(state "$id")" '^applied$'
 check_line "the namespace differs by that one line" "$(diff <(echo "$shop_before") <(lns shop) | grep -E '^[<>]' | tr '\n' ' ')" '^< +for: 1m > +for: 5m $'
