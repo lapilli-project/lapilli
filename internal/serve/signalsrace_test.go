@@ -344,7 +344,7 @@ func TestSignalEntriesNameNoSignalGone(t *testing.T) {
 	s := signalServer(t, shopHistory(), func(c *Config) {
 		c.ImpactRules = []verdict.RuleEntry{{Rules: "^Errors$", Signals: []string{"probe"}}}
 	})
-	if code, body := adminPost(t, s, "/settings/signals", url.Values{"was": {"probe"}, "remove": {"1"}}, "ana@example.com"); code != http.StatusBadRequest || !strings.Contains(body, "rule entries 1 name the signal probe") {
+	if code, body := adminPost(t, s, "/settings/signals", url.Values{"was": {"probe"}, "remove": {"1"}}, "ana@example.com"); code != http.StatusBadRequest || !strings.Contains(body, "Rule entries 1 name the signal probe") {
 		t.Errorf("taken away while an entry names it: %d", code)
 	}
 	if _, ok := inEffect(t, s).def("probe"); !ok {

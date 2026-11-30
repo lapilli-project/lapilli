@@ -10,8 +10,9 @@ import (
 	"lapilli.dev/internal/ledger"
 )
 
-// The Approval card counts every approval its history tells of: one
-// Lapilli gave by policy, named as that, and not only the people's.
+// The Approval card tells of every approval its history has: one Lapilli
+// gave by policy is named as that, on a line of its own, and is not counted
+// with the people's.
 func TestApprovalCardCountsLapillisPolicy(t *testing.T) {
 	parallel(t)
 	ctx := context.Background()
@@ -32,7 +33,7 @@ func TestApprovalCardCountsLapillisPolicy(t *testing.T) {
 	if _, err := s.l.Move(ctx, id, []string{ledger.StateProposed}, ledger.StateApproved, ledger.Proposer, ledger.Step{}); err != nil {
 		t.Fatal(err)
 	}
-	if c := card(); !strings.Contains(c, "1 of 1 approval") || !strings.Contains(c, "Approved by Lapilli, by policy") {
+	if c := card(); !strings.Contains(c, "0 of 1 approval") || !strings.Contains(c, "Approved by Lapilli, by policy") {
 		t.Errorf("approved by Lapilli:\n%s", c)
 	}
 }

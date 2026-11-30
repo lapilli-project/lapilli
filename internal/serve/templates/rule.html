@@ -90,7 +90,7 @@
 <div><dt>{{t "Fired"}}</dt><dd>{{.Panel.Firings}}</dd></div>
 <div><dt>{{t "Precision"}}</dt><dd>{{.Panel.Precision}}</dd></div>
 <div><dt>{{t "Caught"}}</dt><dd>{{.Panel.Incidents}}</dd></div>
-<div><dt>{{t "Notifications"}}</dt><dd>{{if .Panel.Notified}}{{.Panel.Notifications}}{{else}}–{{end}}</dd></div>
+<div><dt>{{t "Notifications"}}</dt><dd>{{if and .Panel.Notified (not .Thin)}}{{.Panel.Notifications}}{{with .CountedSince}} <small class="coverage">{{t "since %s" .}}</small>{{end}}{{else if and .Panel.Notified .Thin}}–<small class="coverage">{{t "kept only since %s" .CountedSince}}</small>{{else}}–{{end}}</dd></div>
 </dl>
 {{end}}
 

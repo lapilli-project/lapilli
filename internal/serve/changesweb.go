@@ -698,14 +698,11 @@ func policyApproval(steps []proposalStep, kept, need int) (bool, time.Time) {
 	return !at.IsZero(), at
 }
 
-// Counted is how many approvals it has, Lapilli's by policy with the
-// people's.
-func (v proposalView) Counted() int {
-	if v.Policy {
-		return v.Have + 1
-	}
-	return v.Have
-}
+// Counted is how many approvals it has toward the number asked for: the
+// people's. Lapilli's by policy is told on a line of its own, not counted:
+// --approvals may have been raised since, and then "2 of 3" would count
+// Lapilli as one more person.
+func (v proposalView) Counted() int { return v.Have }
 
 // ByLapilli says Lapilli itself made it, which a page names as it is.
 func (l proposalLine) ByLapilli() bool { return l.MadeBy == ledger.Proposer }
@@ -1749,12 +1746,12 @@ func (s *Server) proposedRules(ctx context.Context) (map[string]bool, error) {
 func (s *Server) dropDanger(r *http.Request, v proposalView) dangerView {
 	lg := lang(r)
 	d := dangerView{Title: "Drop this proposal", Action: fmt.Sprintf("/proposals/%d/drop", v.ID), Button: "Drop it", Reason: true, ReasonMax: 400,
-		Ack: "I know it can't be undone", Back: s.backFor(r, "delete"),
+		Ack: "I want to drop this proposal", Back: s.backFor(r, "delete"),
 		Facts: []string{tr(lg, "Nothing is applied. The proposal, its backtest and its history stay, and the rule can be proposed again.")}}
 	if !v.Closing {
 		return d
 	}
-	d.Title, d.Button = "Close this proposal", "Close it"
+	d.Title, d.Button, d.Ack = "Close this proposal", "Close it", "I want to close this proposal"
 	switch {
 	case v.TwoAlike:
 		d.Hint, d.BoxName, d.BoxLabel = "It was made again, twice alike after the cloud's answer was lost: it is read back once more first, and closed, failed, only if two are still there.", "settled", "I settled the two policies alike in the console"

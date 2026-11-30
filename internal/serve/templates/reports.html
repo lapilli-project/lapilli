@@ -10,7 +10,7 @@
   <td>{{if .SetBy}}<a href="{{$.Link "/reports/digest"}}">{{t .Name}}</a><br><span class="quiet">{{if eq .SetBy "ledger"}}{{tbdi "set in the UI: --digest isn't used"}}{{else}}{{tbdi "set by flags: --digest, --team-digest, --slack-webhook-file"}}{{end}}</span>{{else}}<a href="{{$.Link (printf "/reports/%d" .ID)}}">{{.Name}}</a>{{if .Declared}} {{template "declared"}}{{end}}{{end}}</td>
   <td><span class="pill status-{{.StateKind}}">{{t .StateText}}</span>{{with .StateWhy}}<br><span class="quiet">{{t .}}</span>{{end}}</td>
   <td>{{.Words}}<br><span class="quiet"><code>{{.Schedule}}{{with .Span}} · {{.}}{{end}}</code></span></td>
-  <td>{{if .SetBy}}{{t "everyone, and each team"}}{{else if .TeamName}}{{.TeamName}}{{if eq .Zone "team"}} <span class="quiet">({{t "its zone"}})</span>{{end}}{{else if .TeamID}}–{{else}}{{t "everyone"}}{{end}}</td>
+  <td>{{if .SetBy}}{{t "everyone, and each team"}}{{else if .TeamName}}{{.TeamName}}{{if eq .Zone "team"}} <span class="quiet">({{t "its zone"}})</span>{{end}}{{else if .TeamID}}–{{else}}{{t "All teams"}}{{end}}</td>
   <td class="t">{{if .LastSent.IsZero}}<span class="quiet">{{t "not yet"}}</span>{{else}}{{at $loc .LastSent}}{{end}}</td>
   <td>{{if gt (len .Sections) 4}}<details><summary>{{t "%d sections" (len .Sections)}}</summary><ul class="plain">{{range .Sections}}<li>{{t (sectionName .)}}</li>{{end}}</ul></details>{{else}}{{range $i, $x := .Sections}}{{if $i}}, {{end}}{{t (sectionName $x)}}{{end}}{{end}}</td>
   <td>{{join .Dests ", "}}{{with .Unknown}}<br><strong class="status-warn"><span aria-hidden="true">⚠&#xFE0E;</span> {{t "Nothing names %s any more, so nothing is sent there." (join . ", ")}}</strong>{{end}}</td>

@@ -487,6 +487,13 @@ func TestNotificationsShown(t *testing.T) {
 		!strings.Contains(body, "kept only since 2026-11-01") || strings.Contains(body, "notifications were sent for it") {
 		t.Errorf("rule, twelve weeks: %s", body)
 	}
+	// The one-line bar of the other tabs says it as the Summary's tile does.
+	if !strings.Contains(body, `<dt>Notifications</dt><dd>–<small class="coverage">kept only since 2026-11-01</small></dd>`) {
+		t.Errorf("rule, twelve weeks, its bar: %s", body)
+	}
+	if _, wk, _ := get(t, h, "/rules/Errors?tab=firings&weeks=1"); !strings.Contains(wk, `<dt>Notifications</dt><dd>2</dd>`) {
+		t.Errorf("rule, a week, its bar: %s", wk)
+	}
 	// Of Sunday's firings for search, those at 15:02, 22:02 and 23:02 were
 	// paged; the others since 15:02 paged no one; those before weren't
 	// counted.

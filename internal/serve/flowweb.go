@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"lapilli.dev/internal/ledger"
 	"lapilli.dev/internal/rules"
@@ -242,7 +244,7 @@ func (s *Server) formFail(w http.ResponseWriter, r *http.Request, fp formPage, e
 		if e.Field == "" {
 			e.Field = fp.fieldOf(e.Err)
 		}
-		fb.Errs = append(fb.Errs, shownErr{Field: e.Field, Label: tr(lg, fp.labels[e.Field]), Msg: message(lg, e.Err)})
+		fb.Errs = append(fb.Errs, shownErr{Field: e.Field, Label: tr(lg, fp.labels[e.Field]), Msg: sentence(message(lg, e.Err))})
 	}
 	// The page as asked for with a GET, as a preview of a window answers.
 	u, err := url.Parse(fp.path)
@@ -279,6 +281,22 @@ func (s *Server) formFail(w http.ResponseWriter, r *http.Request, fp formPage, e
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	s.renderStatus(w, gr, fp.name, v, http.StatusBadRequest)
+}
+
+// sentence is a refusal's text as a sentence in a form: its first letter
+// a capital, a full stop at its end. The ledger words its refusals in
+// lower case, as the clause of a longer sentence, which a field's note and
+// the notice at the top of a form aren't.
+func sentence(msg string) string {
+	r, n := utf8.DecodeRuneInString(msg)
+	if n == 0 {
+		return msg
+	}
+	msg = string(unicode.ToUpper(r)) + msg[n:]
+	if last, _ := utf8.DecodeLastRuneInString(msg); !strings.ContainsRune(".!?。！？)」…", last) {
+		msg += "."
+	}
+	return msg
 }
 
 // ackErr is the mistake of a delete sent with its box not ticked.

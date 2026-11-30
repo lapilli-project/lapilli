@@ -14,7 +14,7 @@ the form is far below, with where it is. */}}
 
 {{/* What is said under a field: an example of what it takes, never a
 placeholder, and the mistake in it. */}}
-{{define "fnote"}}{{if or .Hint .Msg}}<p class="field-note">{{with .Hint}}<small class="hint-text" id="hint-{{$.Name}}">{{.}}</small>{{end}}{{with .Msg}} <strong class="field-error status-bad" id="err-{{$.Name}}"><span class="sign" aria-hidden="true">✕</span> {{.}}</strong>{{end}}</p>{{end}}{{end}}
+{{define "fnote"}}{{with .Hint}}<p class="field-note"><small class="hint-text" id="hint-{{$.Name}}">{{.}}</small></p>{{end}}{{with .Msg}}<p class="field-note field-error-line"><strong class="field-error status-bad" id="err-{{$.Name}}"><span class="sign" aria-hidden="true">✕</span> {{.}}</strong></p>{{end}}{{end}}
 
 {{/* Deleting: apart, at the end of the page. What goes with it is said, a
 box is ticked, which the server checks too. */}}

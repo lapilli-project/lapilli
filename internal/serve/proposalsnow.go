@@ -538,7 +538,8 @@ func earlierLost(ev evidence) []string {
 }
 
 // heldPromotable are the proposals --approvals lowered would approve that
-// wait to be backtested again: held, as an approval of one is.
+// wait to be backtested again, or whose backtest can't tell what the change
+// does: held, as an approval of one is.
 func (s *Server) heldPromotable(ctx context.Context) ([]int64, error) {
 	ps, err := s.l.Promotable(ctx, s.approvals())
 	if err != nil || len(ps) == 0 {
@@ -550,7 +551,7 @@ func (s *Server) heldPromotable(ctx context.Context) ([]int64, error) {
 	}
 	var out []int64
 	for _, l := range ls {
-		if l.StaleWhy != nil || l.AddHeld != "" {
+		if l.StaleWhy != nil || l.AddHeld != "" || l.CantTell {
 			out = append(out, l.ID)
 		}
 	}

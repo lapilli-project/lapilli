@@ -119,7 +119,7 @@ func TestFrameSourceDown(t *testing.T) {
 	}
 	for _, p := range []string{"/rules", "/", "/teams", "/incidents"} {
 		_, body, _ := get(t, h, p)
-		if !strings.Contains(body, "has been down since") || !strings.Contains(body, "firings after it are missing.") || !strings.Contains(body, `<a href="/sources">Data sources</a>`) {
+		if !strings.Contains(body, "has been down since") || !strings.Contains(body, "what it holds after that is missing.") || !strings.Contains(body, `<a href="/sources">Data sources</a>`) {
 			t.Errorf("%s: the notice doesn't say what is down, since when, or link to Data sources", p)
 		}
 		if !strings.Contains(body, `Data sources <span class="count bad" aria-hidden="true">✕</span><span class="vh">, 1 failing</span>`) {

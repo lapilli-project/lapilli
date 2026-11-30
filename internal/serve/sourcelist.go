@@ -405,7 +405,7 @@ func (s *Server) sourceList(ctx context.Context) ([]sourceItem, error) {
 // held a read, its error the run's, behind by where the firings are in up
 // to.
 func (s *Server) historySource(ctx context.Context, now time.Time) (sourceItem, error) {
-	it := sourceItem{ID: "prometheus", Kind: "history", Name: "Prometheus (as the runs ask it)", From: "--prometheus", counted: true}
+	it := sourceItem{ID: "prometheus", Kind: "history", Name: "Prometheus (read by the hourly runs)", From: "--prometheus", counted: true}
 	runs, err := s.l.Runs(ctx, 100)
 	if err != nil {
 		return it, err
@@ -420,7 +420,12 @@ func (s *Server) historySource(ctx context.Context, now time.Time) (sourceItem, 
 		}
 		if r.Error == "" {
 			if it.LastOK.IsZero() {
+				// Read well as far as the run reached: a run of a period up
+				// to a time read Prometheus at least then (not past now).
 				it.LastOK = r.Finished
+				if r.To.After(it.LastOK) && !r.To.After(now) {
+					it.LastOK = r.To
+				}
 				if took := r.Finished.Sub(r.Started); took >= 0 {
 					it.Took = &took
 				}
@@ -838,18 +843,19 @@ func (s *Server) sourcesPage(r *http.Request) (any, error) {
 		if rank(it) < 3 {
 			v.Problems = append(v.Problems, it)
 		}
-		switch it.State {
-		case "ok":
+		// Each source is counted once, by its worst state: down, then the
+		// rest, so that the counts add up to the sources.
+		switch {
+		case it.Down:
+			v.Down++
+		case it.State == "ok":
 			v.OK++
-		case "failing":
+		case it.State == "failing":
 			v.Failing++
-		case "quiet":
+		case it.State == "quiet":
 			v.Quiet++
 		default:
 			v.Pending++
-		}
-		if it.Down {
-			v.Down++
 		}
 	}
 	return v, nil

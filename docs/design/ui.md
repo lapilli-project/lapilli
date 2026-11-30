@@ -319,13 +319,21 @@ The notices of the frame are lines a reader can act on, not log lines.
   Data sources where it is a source's read, and the raw text behind a
   `<details class="why">` "The error". A read of a history source says
   what to check and at what address (`faultLead`); every other error has
-  the general sentence. An error was shown raw, "incidents: the incidents
+  the general sentence, but a failure that changes nothing the pages show
+  (the weekly digest, a scheduled report or a notice not sent) says what
+  didn't happen: "The weekly digest wasn't sent. What these pages show is
+  not affected." (`unnumberedLead`). An error was shown raw, "incidents: the incidents
   file: yaml: line 1: …", to everyone.
 - **A data source that is down, or quiet past its bound,** is said on
   every page, whatever the reader is looking at, since the firings after it
-  are missing from everything a page shows: "Prometheus has been down since
-  2026-11-03 10:00: firings after it are missing.", or "… has sent nothing
-  since …, past its 4h bound: …", with a link to Data sources. Two are
+  are missing from everything a page shows, said by what the source brings
+  and nothing more: "The hourly runs haven't read Prometheus since
+  2026-11-03 10:00 (over 4h): backtests and firings after it are missing.",
+  "Nothing has come in from Alertmanager since … (over 4h): firings after it
+  are missing.", or, for a source that is down, "… has been down since …:
+  …", with a link to Data sources (not on that page, which leads with its
+  own "What is wrong"). Prometheus, as the runs read it, is read as far as
+  the latest run reached, not as far back as it began. Two are
   named, the others counted. The sidebar's Data sources item carries a ✕
   drawn as the Tasks and Proposals counts are, read as "1 failing". It is
   the state the Administration summary's data sources card and the Data
@@ -524,7 +532,8 @@ window, a marked window, a report and an incident (`absentOf`, from the
 first part of the address). The page keeps its 404, is headed "Not found",
 and its breadcrumb is the list the thing would be in, then "Not found":
 Monitoring › Rules › Not found. An address no page is at is the same page,
-in the frame, with links to the overview and the search (every unknown route
+its breadcrumb "Not found" alone, under no group, in the frame, with links
+to the overview and the search (every unknown route
 is served so: the mux's catch-all), where Go's own answer was a bare line
 with no frame. The API keeps its JSON.
 
@@ -627,7 +636,9 @@ again as a GET, with the posted values and the mistakes in the request's
 context (`formBack`), and written with status 400. The form's fields read
 `.Back.Val` (what was typed, else what is kept), `.Back.Attr` (the field's
 `aria-invalid` and `aria-describedby`, naming its hint and its mistake) and
-`.Back.Note` (the hint and the mistake under it, `fnote`); a notice at the
+`.Back.Note` (the hint and the mistake under it, `fnote`, each on a line
+of its own); a mistake is a sentence, a capital and a full stop, as the
+ledger's lower-case clause is made one (`sentence`); a notice at the
 top of the form lists each field's mistake with a link to it, and one at the
 top of the page says the first, with a link to the form, for a form far
 down. A mistake is at the field the handler names, or the one a rule on the
@@ -636,7 +647,10 @@ right (a refusal, a missing page) is answered as before. A write that
 worked redirects with `?saved=WORD` or `WORD:N`, which the page says once
 (`savedTexts`; a word that isn't one says nothing). A delete's box is
 `ack=1`: without it the server answers 400 with the page, at its danger
-zone, and deletes nothing.
+zone, and deletes nothing. The box says what its action does ("I want to
+delete this task and its comments", "I want to drop this proposal"), not
+one line for all; an incident written in the UI is deleted from its own
+page's danger zone like the rest.
 
 Where a page has more than one form, the buttons are: the page's one
 filled action; a section's own submit filled in its section; the rest quiet.
@@ -793,6 +807,12 @@ don't use them, so they hold however the reader goes.
   them as hidden fields. The form that adds or changes a task is sent to
   `/tasks` with them in its URL, and the task's page it goes to after
   keeps them.
+- A team picked keeps the quiet windows and reports that are for everyone
+  (no team), labelled "All teams" in the list, beside the team's own.
+- A rule's one-line bar on the tabs other than Summary counts notifications
+  as the Summary's tile does: "kept only since DATE" with a dash when the
+  record covers under half the weeks, "since DATE" beside the count when it
+  starts after the weeks do.
 - A link that adds a task about a rule names the rule's own team
   (`team=` when no team owns it), whatever the page's: the tasks page
   picks the team in its URL for the form, and the task is its owner's.
@@ -833,7 +853,10 @@ is `q`; the rules, those that fired in them and those in effect.
 - A filter for the rules in `q` (`team:`, `severity:`, `is:`, `status:`,
   `has:`, `label:`, `group:`) makes it a search of the rules: 303 to the
   rules page, in its canonical form (below).
-- None found says so, with links to all rules and all incidents.
+- None found says so, with links to all rules and all incidents. The
+  search is over every team's unless `team=` is in the URL: a one-team
+  editor's own team is no filter on it. With a team picked it says
+  "Nothing found in payments." and links "Search all teams".
 
 Every redirect is to a fixed path here (`/rules`, `/rules/NAME`,
 `/incidents/ID`, `/`), its values escaped with `url.PathEscape` and
@@ -1737,7 +1760,8 @@ colours (`✓ working`, `✕ failing`, `⚠ quiet`, `↻ waiting`, `source/…`)
 down` beside it once it is down by its bounds (told or not), the reads in a row that failed, when
 it was last read well, the rules it gave, how far behind it is and how
 long its last read took, and its last error, as Run history says a run's.
-A line above the table counts them by state; below it, links to the
+A line above the table counts them by state, each source once, by its
+worst (down, then the rest), so that the counts add up to the sources; below it, links to the
 incident sources on the Settings page and to Run history. The status
 banner's failure, when it is a source's read, links here, and so does Run
 history. A source that is down is said on every page too (above, "Status

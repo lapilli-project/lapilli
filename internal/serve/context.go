@@ -101,6 +101,11 @@ func (s *Server) myTeam(r *http.Request, o *owners) string {
 // show one, when it was taken for them.
 func (s *Server) withContext(r *http.Request, name string) (*http.Request, *http.Request) {
 	c := s.pageContext(r)
+	if name == "search" && c.Mine {
+		// A search looks at every team's unless one is asked for: the
+		// reader's own team is no filter on what they look for.
+		c.Team, c.Mine = "", false
+	}
 	r = r.WithContext(context.WithValue(r.Context(), ctxKey{}, c))
 	if !c.Mine || !teamPages[name] {
 		return r, r

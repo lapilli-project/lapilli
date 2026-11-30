@@ -373,7 +373,7 @@ func TestAddRuleWrittenByLapilli(t *testing.T) {
 	key := placeKeyOf(t, s, addPlace{Path: ledger.PathGit, File: "shop.yaml", Group: "shop"})
 	taken := strings.Replace(addedRule, "ErrorsLow", "Errors", 1)
 	if _, code, body := proposeAdding(t, h, bo, url.Values{"place": {key}, "rule": {taken}, "expectations": {strings.Replace(heldTo(60), "ErrorsLow", "Errors", 1)}}); code != http.StatusBadRequest ||
-		!strings.Contains(body, "a rule in effect is called that") {
+		!strings.Contains(body, "A rule in effect is called that") {
 		t.Errorf("a name in effect: %d %s", code, zzMsg(body))
 	}
 	given := "# injected: groups:\n{expr: 'errors > 1', alert: ErrorsLow, labels: {severity: ticket}}\n"

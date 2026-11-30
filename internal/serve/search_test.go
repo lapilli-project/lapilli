@@ -101,7 +101,7 @@ func TestSearch(t *testing.T) {
 		}
 	}
 	// The team picked in the bar: a rule another team owns isn't found in it.
-	if _, body, _ := get(t, h, "/search?q=limited&team=payments"); !strings.Contains(body, "Nothing found.") {
+	if _, body, _ := get(t, h, "/search?q=limited&team=payments"); !strings.Contains(body, "Nothing found in <bdi>payments</bdi>.") {
 		t.Error("/search?q=limited&team=payments: found another team's rule")
 	}
 	_, body, _ := get(t, h, "/search?q=i")

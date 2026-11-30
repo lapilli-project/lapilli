@@ -163,7 +163,7 @@ func (s *Server) teamsPage(r *http.Request) (any, error) {
 func (s *Server) teamDanger(r *http.Request, t teamLine) dangerView {
 	ctx, lg := r.Context(), lang(r)
 	d := dangerView{Title: "Delete this team", Action: fmt.Sprintf("/teams/%d/delete", t.ID), Button: "Delete this team",
-		Ack: "I know it can't be undone", Back: s.backFor(r, "delete")}
+		Ack: "I want to delete this team and what goes with it", Back: s.backFor(r, "delete")}
 	// What it stops or loses: counted as the ledger deletes it.
 	var facts []string
 	add := func(n int, one, many string) {
@@ -279,9 +279,9 @@ func (s *Server) windowsPage(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	// The team picked in the bar: its own windows.
+	// The team picked in the bar: its own windows, and everyone's.
 	if _, team := s.teamFilter(o, r.URL.Query().Get("team")); team != nil {
-		ws = slices.DeleteFunc(ws, func(w ledger.Window) bool { return w.TeamID != team.ID })
+		ws = slices.DeleteFunc(ws, func(w ledger.Window) bool { return w.TeamID != team.ID && w.TeamID != 0 })
 	}
 	pick := s.teamPick(r, o)
 	lines := make([]windowLine, len(ws))
@@ -374,7 +374,7 @@ func (s *Server) windowViewOf(r *http.Request, id int64) (windowView, error) {
 		v.Excused, v.ExcusedRest = v.Excused[:excusedShown], v.Excused[excusedShown:]
 	}
 	v.Danger = dangerView{Title: "Delete this quiet window", Action: s.pageContext(r).Link(fmt.Sprintf("/windows/%d/delete", id)), Button: "Delete this quiet window",
-		Ack: "I know it can't be undone", Back: s.backFor(r, "delete"), Facts: []string{windowFact(lg, v.Summary.Firings)}}
+		Ack: "I want to delete this quiet window", Back: s.backFor(r, "delete"), Facts: []string{windowFact(lg, v.Summary.Firings)}}
 	return v, nil
 }
 
@@ -567,7 +567,7 @@ func (s *Server) taskPage(r *http.Request) (any, error) {
 	}
 	lg := lang(r)
 	v.Danger = dangerView{Title: "Delete this task", Action: s.pageContext(r).Link(fmt.Sprintf("/tasks/%d/delete", id)), Button: "Delete this task",
-		Ack: "I know it can't be undone", Back: s.backFor(r, "delete"), Facts: []string{taskFact(lg, len(v.Comments.List))}}
+		Ack: "I want to delete this task and its comments", Back: s.backFor(r, "delete"), Facts: []string{taskFact(lg, len(v.Comments.List))}}
 	return v, nil
 }
 

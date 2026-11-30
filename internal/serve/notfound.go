@@ -32,7 +32,8 @@ type errLink struct{ Href, Name string }
 
 // absent is a thing the address names that isn't there: what it was asked
 // for, as a message and its argument, where to look instead, and the list
-// page it is an item of, for the breadcrumb.
+// page it is an item of, for the breadcrumb (none for an address no page is
+// at: its crumb is Not found alone).
 type absent struct {
 	msg, arg string
 	list     string
@@ -60,7 +61,7 @@ func absentOf(r *http.Request, err error) (absent, bool) {
 		return absent{}, false
 	}
 	if errors.As(err, new(noPage)) {
-		return absent{msg: "There is no page at %s.", arg: r.URL.Path, list: "overview", links: []errLink{
+		return absent{msg: "There is no page at %s.", arg: r.URL.Path, list: "", links: []errLink{
 			{"/", "Back to the overview"}, {"/search", "Search"}}}, true
 	}
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {

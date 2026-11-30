@@ -965,6 +965,8 @@ dl.statbar { display: flex; flex-wrap: wrap; gap: .2rem 1.6rem; margin: 0 0 1rem
 dl.statbar > div { display: flex; gap: .4rem; align-items: baseline; }
 dl.statbar dt { color: var(--dim); font-size: .9rem; }
 dl.statbar dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+/* A rule's bar: what a count covers, as the Summary's tile says it (design review, server fixes). */
+dl.statbar dd small { margin-left: .4rem; color: var(--dim); font-size: .8rem; font-weight: 400; }
 .count.status-bad { background: var(--bad-wash); }
 nav.ruletabs ul { list-style: none; display: flex; flex-wrap: wrap; gap: 0 .2rem; margin: 0 0 1rem; padding: 0; border-bottom: 1px solid var(--line-strong); }
 nav.ruletabs a { display: inline-flex; align-items: center; gap: .35rem; padding: .5rem .8rem; color: var(--dim); text-decoration: none; }

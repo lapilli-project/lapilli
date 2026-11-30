@@ -2350,6 +2350,8 @@ type incidentView struct {
 	// Signal is, of a named signal's window, or an incident a confirmation
 	// of one wrote, its signal as it judges (docs/design/signals.md).
 	Signal *signalOfView
+	// Danger is where one written in the UI is deleted.
+	Danger dangerView
 }
 
 // signalOfView is a named signal as a window's page says it: its "for",
@@ -2479,6 +2481,9 @@ func (s *Server) incidentPage(r *http.Request) (any, error) {
 			return nil, err
 		}
 	}
+	v.Danger = dangerView{Title: "Delete this incident", Action: s.pageContext(r).Link("/incidents/" + url.PathEscape(in.ID) + "/delete"), Button: "Delete this incident",
+		Ack: "I want to delete this incident", Back: s.backFor(r, "delete"),
+		Facts: []string{tr(lang(r), "The incident is deleted, and the firings it caught are judged again without it.")}}
 	v.Comments, err = s.commentsView(r, "incident", in.ID)
 	return v, err
 }

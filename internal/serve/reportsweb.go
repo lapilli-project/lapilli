@@ -272,9 +272,9 @@ func (s *Server) reportsPage(r *http.Request) (any, error) {
 	for i := range lines {
 		lines[i].Words = reportWords(lang(r), lines[i].Schedule, lines[i].Span)
 	}
-	// The team picked in the bar: its own reports.
+	// The team picked in the bar: its own reports, and everyone's.
 	if _, team := s.teamFilter(own, r.URL.Query().Get("team")); team != nil {
-		lines = slices.DeleteFunc(lines, func(l reportLine) bool { return l.TeamID != team.ID })
+		lines = slices.DeleteFunc(lines, func(l reportLine) bool { return l.TeamID != team.ID && l.TeamID != 0 })
 	}
 	v := reportsView{Lines: lines, Sections: ledger.ReportSections, Default: ledger.DefaultSections, Most: ledger.MaxScheduled}
 	v.Everyone, v.Teams, v.Dests = s.reportPicks(r, own)
@@ -323,7 +323,7 @@ func (s *Server) reportPage(r *http.Request) (any, error) {
 	v.Form = s.reportFormOf(r, own, &line)
 	lg := lang(r)
 	v.Danger = dangerView{Title: "Delete this report", Action: s.pageContext(r).Link(fmt.Sprintf("/reports/%d/delete", line.ID)), Button: "Delete this report",
-		Ack: "I know it can't be undone", Back: s.backFor(r, "delete"),
+		Ack: "I want to delete this report; it is not sent again", Back: s.backFor(r, "delete"),
 		Facts: []string{tr(lg, "The report is deleted and is not sent again. What was sent stays where it went.")}}
 	return v, nil
 }

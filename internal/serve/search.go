@@ -31,6 +31,9 @@ type searchView struct {
 	// than shown.
 	More  string
 	Empty *emptyView
+	// InTeam is the team the search was in, said when it found nothing.
+	// AllTeams is the same search over every team.
+	InTeam, AllTeams string
 	// TooLong says the search was too long to be read; Over are its words
 	// past maxWords, left out.
 	TooLong bool
@@ -175,6 +178,8 @@ func (s *Server) searchPage(r *http.Request) (any, error) {
 	v.Teams = v.Teams[:min(len(v.Teams), searchMost)]
 
 	switch {
+	case v.Total() == 0 && picked:
+		v.InTeam, v.AllTeams = team.Name, c.Link("/search", "q", st.Q, "team", "")
 	case v.Total() == 0:
 		v.Empty = &emptyView{Kind: "notfound", Title: "Nothing found.",
 			Text:  "No rule, incident or team has that in its name. Try fewer letters, or search the rules with a filter, such as is:noisy.",

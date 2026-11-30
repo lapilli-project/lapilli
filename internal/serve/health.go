@@ -20,8 +20,11 @@ import (
 // failed), what the firings after are missing from.
 type healthView struct {
 	// Name is a text to translate, or, Raw, the source's own name.
-	Name  string
-	Raw   bool
+	Name string
+	Raw  bool
+	// Kind is the source's kind (sourceItem.Kind), which says what is
+	// missing when it is down.
+	Kind  string
 	Since time.Time
 	// Quiet says it has sent nothing past Bound, rather than failing.
 	Quiet bool
@@ -64,7 +67,7 @@ func (s *Server) health(ctx context.Context) []healthView {
 		if !it.Down {
 			continue
 		}
-		h := healthView{Name: it.Name, Raw: it.Raw, Since: it.LastOK, Quiet: it.State == "quiet", Bound: s.sourceBound(it)}
+		h := healthView{Name: it.Name, Raw: it.Raw, Kind: it.Kind, Since: it.LastOK, Quiet: it.State == "quiet", Bound: s.sourceBound(it)}
 		if h.Since.IsZero() {
 			h.Since = it.LastFailed
 		}
@@ -90,10 +93,22 @@ func (s *Server) healthLines(l string, hs []healthView) ([]template.HTML, int) {
 			name = asCode(h.Name)
 		}
 		since := h.Since.In(s.cfg.Loc).Format("2006-01-02 15:04")
-		if h.Quiet {
-			out = append(out, trBDI(l, "%s has sent nothing since %s, past its %s bound: firings after it are missing.", name, since, shownDur(h.Bound)))
-		} else {
+		over := shownDur(h.Bound)
+		switch {
+		case h.Quiet && h.Kind == "history":
+			out = append(out, trBDI(l, "The hourly runs haven't read Prometheus since %s (over %s): backtests and firings after it are missing.", since, over))
+		case h.Quiet && h.Kind == "firings":
+			out = append(out, trBDI(l, "Nothing has come in from %s since %s (over %s): firings after it are missing.", name, since, over))
+		case h.Quiet && (h.Kind == "incidents" || h.Kind == "impact"):
+			out = append(out, trBDI(l, "Nothing has come in from %s since %s (over %s): incidents after it are missing.", name, since, over))
+		case h.Quiet:
+			out = append(out, trBDI(l, "%s hasn't been read since %s (over %s): what it holds after that is missing.", name, since, over))
+		case h.Kind == "history":
+			out = append(out, trBDI(l, "The hourly runs have failed to read Prometheus since %s: backtests and firings after it are missing.", since))
+		case h.Kind == "firings":
 			out = append(out, trBDI(l, "%s has been down since %s: firings after it are missing.", name, since))
+		default:
+			out = append(out, trBDI(l, "%s has been down since %s: what it holds after that is missing.", name, since))
 		}
 	}
 	return out, max(0, len(hs)-healthMost)

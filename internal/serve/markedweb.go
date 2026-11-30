@@ -618,7 +618,7 @@ func (s *Server) markedOnePage(r *http.Request) (any, error) {
 	v.Draft.Back = s.backFor(r, "marked")
 	v.Edit = r.URL.Query().Get("edit") == "1"
 	v.Danger = dangerView{Title: "Delete this marked window", Action: s.pageContext(r).Link(fmt.Sprintf("/marked/%d/delete", id)), Button: "Delete this marked window",
-		Ack: "I know it can't be undone", Back: s.backFor(r, "delete"),
+		Ack: "I want to delete this marked window", Back: s.backFor(r, "delete"),
 		Facts: []string{tr(lang(r), "The window is deleted; what was read inside its kind is read again without it.")}}
 	return v, nil
 }

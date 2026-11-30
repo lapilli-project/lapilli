@@ -269,8 +269,14 @@ func bulkBack(back, path, kind string, b bulkResult) string {
 	for _, id := range b.Made {
 		q.Add("made", strconv.FormatInt(id, 10))
 	}
+	// The names go while they fit in what a page takes of a query, with a
+	// margin; past it they are left out and the counts say how many.
+	room := maxQuery - 512 - len(q.Encode())
 	for _, k := range namedKinds {
 		for _, n := range b.Names[k] {
+			if room -= len(k) + len("_rules=&") + len(url.QueryEscape(n)); room < 0 {
+				break
+			}
 			q.Add(k+"_rules", n)
 		}
 	}

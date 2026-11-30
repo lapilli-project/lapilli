@@ -96,7 +96,7 @@
 <tbody>{{range .Lines}}<tr{{if eq .When.Kind "active"}} class="current-window"{{end}}>
   <td><a href="{{$.Link (printf "/windows/%d" .ID)}}">{{.Title}}</a>{{if .Declared}} {{template "declared"}}{{end}}</td>
   <td>{{.When.Words}}{{if .When.Line}}<br>{{if eq .When.Kind "active"}}<span class="pill status-info"><span aria-hidden="true">●</span> {{.When.Line}}</span>{{else}}<span class="quiet">{{.When.Line}}</span>{{end}}{{end}}</td>
-  <td>{{template "windowteam" (windowTeam .TeamID $.View.TeamOf)}}</td>
+  <td>{{if .TeamID}}{{template "windowteam" (windowTeam .TeamID $.View.TeamOf)}}{{else}}{{t "All teams"}}{{end}}</td>
   <td>{{with .Rules}}<code>{{.}}</code>{{else}}{{t "all"}}{{end}}</td><td class="labels">{{range $k, $vs := .Labels}}{{range $vs}}{{$k}}={{.}} {{end}}{{else}}{{t "all"}}{{end}}</td><td>{{template "who" .By}}</td>
 </tr>{{else}}<tr><td colspan="6" class="quiet">{{t "None in the last four weeks, or ahead."}}</td></tr>{{end}}</tbody>
 </table></div>
@@ -163,6 +163,7 @@ first, so that Enter in a field writes nothing. */}}
 <p><a href="{{$.Link (printf "/windows/%d" .ID)}}">{{t "Back to the quiet window"}}</a></p></section>
 {{else}}
 {{if .Declared}}<p>{{template "declared"}}</p>{{end}}
+<dl class="props">
 <dt>{{t "When it is quiet"}}</dt><dd>{{.When.Words}}{{if .When.Line}}<br>{{if eq .When.Kind "active"}}<span class="pill status-info"><span aria-hidden="true">●</span> {{.When.Line}}</span>{{else}}<span class="quiet">{{.When.Line}}</span>{{end}}{{end}}</dd>
 <dt>{{t "Team"}}</dt><dd>{{template "windowteam" (windowTeam .TeamID (teamMap .TeamID .TeamName))}}</dd>
 <dt>{{t "Rules matching"}}</dt><dd>{{with .Rules}}<code>{{.}}</code>{{else}}{{t "all"}}{{end}}</dd>

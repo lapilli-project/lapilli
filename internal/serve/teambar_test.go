@@ -66,8 +66,8 @@ func TestTeamPickedHolds(t *testing.T) {
 	if got := rulesIn(body("/firings?team=payments")); len(got) != 1 || !got["Errors"] {
 		t.Errorf("payments' latest firings: %v", got)
 	}
-	// Quiet windows: a team's own.
-	if b := body("/windows?team=payments"); !strings.Contains(b, "cron") || strings.Contains(b, "monthly") {
+	// Quiet windows: a team's own, and everyone's.
+	if b := body("/windows?team=payments"); !strings.Contains(b, "cron") || !strings.Contains(b, "monthly") || !strings.Contains(b, "All teams</td>") {
 		t.Errorf("payments' windows:\n%s", b)
 	}
 	if b := body("/windows"); !strings.Contains(b, "cron") || !strings.Contains(b, "monthly") {
@@ -81,7 +81,7 @@ func TestTeamPickedHolds(t *testing.T) {
 		t.Errorf("all reports")
 	}
 	// Search: the rules, incidents and teams of the team.
-	if b := body("/search?q=Flapping&team=payments"); !strings.Contains(b, "Nothing found.") {
+	if b := body("/search?q=Flapping&team=payments"); !strings.Contains(b, "Nothing found in <bdi>payments</bdi>.") {
 		t.Errorf("a search for another team's rule:\n%s", b)
 	}
 	if code, _, hd := get(t, h, "/search?q=Flapping&team=other"); code != http.StatusSeeOther || !strings.HasPrefix(hd.Get("Location"), "/rules/Flapping") {

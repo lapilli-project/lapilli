@@ -121,12 +121,13 @@ var provenance = map[string]bool{"From": true, "from %s": true, "a deploy's sour
 // 폐기; nor 에피소드 for an episode, 알림 묶음 to whoever is on call, nor
 // 판정 안 함 for a rule entry's judged: false, 판정 제외, a letter from 판정
 // 안 됨, a firing with no record; and its sentences end in 해요, not 합니다
-// (docs/design/ui.md, and bundles 65 and the copy sweep).
+// (docs/design/ui.md, and bundles 65 and the copy sweep). The sweep from 잡
+// to 탐지 stops at words that only contain 잡: 바로잡, 자리잡, 붙잡, 따라잡.
 func TestKoreanTerms(t *testing.T) {
 	parallel(t)
 	for en, ko := range catalogs["ko"] {
 		for _, w := range []string{"무언가를 잡", "아무것도 못 잡", "재생", "괜히", "헛알림", "깨운", "깨움", "원장", "표시 구간", "은퇴", "에피소드", "판정 안 함",
-			"발화", "놓친", "놓침", "놓쳤", "니다"} {
+			"발화", "놓친", "놓침", "놓쳤", "니다", "바로탐지", "자리탐지", "붙탐지", "따라탐지", "사로탐지", "손탐지"} {
 			if strings.Contains(ko, w) && !strings.Contains(en, "returned anything") {
 				t.Errorf("%q says %s: %q", en, w, ko)
 			}

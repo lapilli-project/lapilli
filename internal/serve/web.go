@@ -1110,7 +1110,10 @@ func (s *Server) page(r *http.Request, name string, v any) page {
 	if !bare(name) {
 		p.Ctx = s.pageContext(r)
 		p.Status.Health = s.health(r.Context())
-		p.Status.HealthLines, p.Status.HealthMore = s.healthLines(l, p.Status.Health)
+		// The Data sources page leads with what is wrong itself.
+		if name != "sourcelist" {
+			p.Status.HealthLines, p.Status.HealthMore = s.healthLines(l, p.Status.Health)
+		}
 	} else {
 		// Nor how the runs are going: an error's text can name a host
 		// inside, and the version is no stranger's business.
@@ -1247,6 +1250,11 @@ func (s *Server) statusView(l string, adminReads bool) statusView {
 		v.Err = tr(l, st.ErrWhat) + ": " + why
 		v.ErrSource = errOfSource(st.ErrWhat)
 		v.ErrLead = trBDI(l, "Lapilli hit a problem in %s: what these pages show may be out of date until it is put right.", tr(l, st.ErrWhat))
+		if lead, ok := unnumberedLead(l, st.ErrWhat); ok {
+			// A failure that changes none of the numbers the pages show says
+			// what didn't happen, not that the pages may be out of date.
+			v.ErrLead = lead
+		}
 		if st.ErrKind != "" {
 			// The address is the Sources page's, for an admin alone, and the
 			// error holds it, as the request's URL.
@@ -1260,6 +1268,20 @@ func (s *Server) statusView(l string, adminReads bool) statusView {
 		}
 	}
 	return v
+}
+
+// unnumberedLead is the lead of a failure that changes nothing the pages
+// show, by what the status line says failed: what didn't happen.
+func unnumberedLead(l, what string) (template.HTML, bool) {
+	switch what {
+	case "the weekly digest":
+		return trBDI(l, "The weekly digest wasn't sent. What these pages show is not affected."), true
+	case "a scheduled report":
+		return trBDI(l, "A scheduled report wasn't sent. What these pages show is not affected."), true
+	case "notifying":
+		return trBDI(l, "A notice wasn't sent. What these pages show is not affected."), true
+	}
+	return "", false
 }
 
 // expectReading is what the status line says failed when --expect, or it
@@ -1495,6 +1517,16 @@ func wrapBad(err error) error {
 }
 
 func (s *Server) deleteIncident(w http.ResponseWriter, r *http.Request) {
+	if err := form(r); err != nil {
+		s.oops(w, r, err)
+		return
+	}
+	if !acked(r) {
+		fp := formPage{name: "incident", view: s.incidentPage, path: "/incidents/" + url.PathEscape(r.PathValue("id")), pathID: r.PathValue("id"),
+			labels: map[string]string{"ack": "Confirm"}}
+		s.formFail(w, r, fp.deleting(), errNotAcked)
+		return
+	}
 	o, err := s.options(r.Context())
 	if err == nil {
 		err = s.l.Delete(r.Context(), r.PathValue("id"), s.user(r), o)

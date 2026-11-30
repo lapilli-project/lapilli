@@ -142,7 +142,7 @@ func TestLeadsSetInUI(t *testing.T) {
 			t.Errorf("lead %s: %d", bad, code)
 		}
 	}
-	if code, body := adminPost(t, s, "/settings/impact-rules", url.Values{"rules": {"- {rules: ^Errors$, signals: [probe], lead: 25h}\n"}}, "ana@example.com"); code != http.StatusBadRequest || !strings.Contains(body, "rule entry 1") {
+	if code, body := adminPost(t, s, "/settings/impact-rules", url.Values{"rules": {"- {rules: ^Errors$, signals: [probe], lead: 25h}\n"}}, "ana@example.com"); code != http.StatusBadRequest || !strings.Contains(body, "Rule entry 1") {
 		t.Errorf("an entry's lead of 25h: %d", code)
 	}
 	if code, body := adminPost(t, s, "/settings/impact-rules", url.Values{"rules": {"- {rules: ^Errors$, signals: [probe], require: [9x]}\n"}}, "ana@example.com"); code != http.StatusBadRequest || !strings.Contains(body, "require") {

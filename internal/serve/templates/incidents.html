@@ -103,7 +103,7 @@
   <label>{{t "Labels"}} <input name="labels" value="{{.Labels}}"> <span class="quiet">{{if .Signal}}{{t "matched as its window was; with other labels, on %s, as any written down" (or $.View.Match (t "no label"))}}{{else}}{{with .Match}}{{t "matched on %s" .}}{{end}}{{end}}</span></label>
   <button>{{t "Save"}}</button>
 </form>
-<form method="post" action="/incidents/{{path .ID}}/delete"><button class="quiet-button">{{t "Delete it"}}</button></form>
+{{template "danger" .Danger}}
 {{else if eq .Origin "impact"}}
 <h2>{{t "Was it real?"}}</h2>
 {{if eq .State ""}}

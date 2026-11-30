@@ -161,7 +161,7 @@ func (s *Server) orphanDanger(r *http.Request, k ledger.RuleKept) dangerView {
 		facts = append(facts, plural(lg, k.Comments, "Its comment is deleted.", "Its %d comments are deleted."))
 	}
 	facts = append(facts, tr(lg, "Its proposals stay: each is dropped on its own page."))
-	return dangerView{Title: "Delete what is kept of this name", Action: "/orphans/delete", Button: "Delete what it kept", Ack: "I know it can't be undone",
+	return dangerView{Title: "Delete what is kept of this name", Action: "/orphans/delete", Button: "Delete what it kept", Ack: "I want to delete what is kept of this name",
 		Back: s.backFor(r, "delete"), Hidden: []field{{"rule", k.Rule}}, Facts: facts}
 }
 

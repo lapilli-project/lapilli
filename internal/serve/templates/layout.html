@@ -43,7 +43,7 @@
   <span class="quiet read-only">{{t "read-only"}}</span>{{end}}
 </div>
 </div>
-{{if or .Status.ChangesPaused .Status.Health .Status.Err .Status.Doing}}<section class="statuses" aria-label="{{t "Status"}}">
+{{if or .Status.ChangesPaused .Status.HealthLines .Status.HealthMore .Status.Err .Status.Doing}}<section class="statuses" aria-label="{{t "Status"}}">
 {{if .Status.ChangesPaused}}<p class="status notice status-warn"><span class="sign" aria-hidden="true">⚠&#xFE0E;</span> {{t "Changes to the rules are paused: nothing is applied or handed to a recipe."}} <a href="{{.Link "/proposals"}}">{{t "Proposals"}}</a></p>{{end}}
 {{- range $i, $x := .Status.HealthLines}}<p class="status notice status-bad"><span class="sign" aria-hidden="true">✕</span> {{$x}}{{if eq $i 0}} <a href="{{$.Link "/sources"}}">{{t "Data sources"}}</a>{{end}}</p>{{end}}
 {{- if .Status.HealthMore}}<p class="status notice status-bad"><span class="sign" aria-hidden="true">✕</span> {{t "%d more data sources are down or quiet." .Status.HealthMore}} <a href="{{.Link "/sources"}}">{{t "Data sources"}}</a></p>{{end}}

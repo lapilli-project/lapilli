@@ -268,8 +268,13 @@ func demoServer(t *testing.T) *Server {
 			end = now
 			fs = slicesBefore(fs, now)
 		}
+		// A run is made when its period ends: the last, at the demo's now.
+		ran := day(d)
+		if d == stripDays-1 {
+			ran = now
+		}
 		if err := s.l.Record(ctx, ledger.Found{From: day(d), To: end, Firings: fs,
-			Run: ledger.Run{Kind: "backfill", Started: day(d), Finished: day(d), From: day(d), To: end}}, o); err != nil {
+			Run: ledger.Run{Kind: "backfill", Started: ran, Finished: ran, From: day(d), To: end}}, o); err != nil {
 			t.Fatal(err)
 		}
 	}
