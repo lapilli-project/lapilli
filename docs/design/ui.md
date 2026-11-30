@@ -598,6 +598,41 @@ One partial, `empty`, in three kinds, as Grafana has them:
   look at now.", the one that says all is well too, ok with its sign
   (`allClear`); the others ("No proposals yet.") in no colour.
 
+### One filter pattern for every list
+
+The rules, incidents, proposals, tasks, the alert history and the activity
+log are filtered one way, under the title:
+
+1. A row of the filters in effect, each a chip that takes it away
+   ("Remove filter: Severity: critical"), how many are shown ("21 of 32
+   rules"), and "Clear all", which is there only when a chip is
+   (`filterrow`, `filters.html`). A list's order other than its default is
+   a chip too, "Sorted by: Precision", so there is a way back to it.
+2. The few values a list is read by at once as links like the bar's
+   segments (`ul.seg`, `instantfacets`): each the list picked by that
+   value alone, with the other filters kept, "all" first, the one in force
+   marked `aria-current`, counted where the count is known. Rules:
+   performance. Incidents: where they came from, the signal, how they were
+   caught. Proposals: state, with "open" for the default three. Tasks:
+   status. Alert history: those that caught nothing, the response.
+3. Everything else, free text, labels, dates, many boxes, in one
+   `<details>` "More filters" with one Apply, a quiet button
+   (`pickmore`): the rules' search box and the facets that aren't links,
+   with the marked windows as a facet of their own (a select, `window=during:sale`,
+   which the page turns into `during=` or `outside=`); proposals' kind, way
+   and maker; the alert history's day and rule; the activity log's who,
+   kind and dates. What the links above pick is carried by the form as
+   hidden fields.
+
+The team is only ever the bar's: the activity log has no Team select of its
+own, and its form carries `team=` as hidden context. A list's intro is one
+line that says what to do; what it means is behind "How it works".
+
+On the rules list the row of chips is right under the title, before the
+notices and the badges' legend; when nothing matches, the empty state comes
+before the notices; the two notices that say no incident was written down
+are one.
+
 ## The page context
 
 The team and the period are read from the URL once a request (`pageCtx`),
@@ -723,13 +758,13 @@ rows and sum, when no rule shown has one; its facet stays.
 
 ### Filters
 
-The facets are one GET form to `/rules`: the search box, a checkbox for
-each value, the context as hidden fields (team, weeks, order), and Apply;
-beside it, "Clear filters". On a screen 1600 px wide or more it is a panel
-beside the table, the page let wider for it (1400 px); narrower, a
-`<details>` above it, open when a filter is in effect, and the table has
-the page's width (below, "The table fits a laptop's screen"). Like the
-sidebar, it is drawn twice and shown once.
+The facets are the one pattern above: Performance is a row of links over
+the table, and the search box, the other facets (a checkbox for each value)
+and the marked windows are one GET form in a `<details>` "More filters", the
+context as hidden fields (team, weeks, order, and what the links pick), and
+one quiet Apply. The panel beside the table from 1600 px, and the form that
+was drawn twice, are gone: the table has the page's width at every size
+(below, "The table fits a laptop's screen").
 
 | Facet | Parameter | Values |
 |---|---|---|
@@ -750,15 +785,16 @@ before, unless Performance picks Silent: then it is a row, its numbers
 nought, so what Silent counts is what it shows. Those listed below are the
 rules in effect that never fired in the twelve weeks kept, and those that
 fired in them but not in the weeks shown, which the list before left out.
-The header says how many rules are shown, of how many there are for the
+The filter row says how many rules are shown, of how many there are for the
 team and the weeks: "14 of 63 rules".
 
 Every filter in effect has a chip, a link to the same page without it,
 named "Remove filter: Severity: critical": each value, the words, each
 `label:` and `group:`, and the team, whose chip gives `team=`, all teams.
-"Clear filters" keeps the team, the weeks and the order. The order is as
-before: the noisiest first, the most re-fired, the most during deploys;
-each order's link is the same page in it, every filter kept. A chip's
+"Clear all" keeps the team and the weeks, and takes the order away. The
+default order is the noisiest first; the other orders are the column
+headers' (below). Each order's link is the same page in it, every filter
+kept. A chip's
 link, and an order's, are made from what the page read of its URL
 (`rulesAsk`), with one thing changed, never from the URL itself: what the
 page doesn't take, or left out, isn't in them. With no rule shown and
@@ -837,6 +873,33 @@ tall), the 12 weeks' column is left out, as each rule's page has them in
 its strip and its table, and a label chip is a little smaller: the rule's
 column has the room the sparkline took. From 1200 px the table is as it
 was, and fits at 1280, 1440, 1600 and 1920 px as before.
+
+### One line a row, the columns that sort
+
+The columns are Rule, Fired, Precision, ○ Caught, ● Nothing, then the rest
+(episodes, not judged, actionable, re-fired, during deploys, incidents, the
+12 weeks), and Team and Severity at the end, so that on a phone, where the
+rule's name stays in view and the table stays a table, the numbers come
+right after it. A row is one line at 1280 px for a rule with no more than
+its main badge: the Team cell is the team alone (how its team was found is
+on the rule's page); a label chip that says `team=` of the team in the
+Team column isn't drawn again; the numbers' columns take what their longest
+word needs, and the rule's the rest; and what a row's notes said, and its
+label chips, are behind a `<details>` in the rule's cell, closed, "7
+notes". A rule with more badges than fit is two lines.
+
+The headers of Rule, Fired, Precision, ○ Caught, ● Nothing, Refired,
+During deploys, Incidents and, with responses, Actionable are links that
+sort (`sort=name|fired|precision|caught|nothing|refired|deploys|incidents|actionable`),
+each starting where its numbers matter most (the most first; the least
+precise, the least actionable and A to Z first); the one in force has
+`aria-sort`, and its link reverses it (`sort=-fired`). A rule with no
+number for the order (no judged firing, for precision) is last either way.
+The filters, the team and the period stay in every link, and the old
+orders, the default, `refired`, `deploys` and `actionable`, keep their
+URLs. The 12-week bars are on one scale, the busiest week of any rule
+shown, said in the column's header ("one scale: 39 a week at most"), so a
+quiet rule looks quiet; a rule's own page keeps its own.
 
 ### The search box
 
@@ -1223,10 +1286,14 @@ same page, worked out and kept once.
 
 ### The proposals list
 
-Facets with counts, as the rules list's, as one GET form folded in a
-`<details>`, "Filters", open when a filter but the default state is in effect
-(`pickView.Active`), a chip for each filter in effect under it, and the team in the bar (`team=`, a team's editor's own
-team taken as on the other pages); a proposal's team is its rule's.
+Facets with counts, as the rules list's, in the one filter pattern ("One
+filter pattern for every list"): the state is a row of links ("all", "open",
+then each state, counted; `pickFacet.instant`, the "open" link
+`defLabel`), the other facets one GET form in "More filters" with one
+Apply, which carries the state's picks as hidden fields, a chip for each
+filter in effect under the title with "n of m proposals" and "Clear all",
+and the team in the bar (`team=`, a team's editor's own team taken as on
+the other pages); a proposal's team is its rule's.
 
 | Facet | Parameter | Values |
 |---|---|---|
@@ -1273,9 +1340,9 @@ show with the value picked alone in its facet and what the others pick
 
 ### The tasks
 
-Their status is a facet with counts in place of the status links: open
-(open and being done), done, dropped, the form sending `status=all` as the
-proposals' does, the team kept. `?status=done`, `dropped` and `all` mean
+Their status is a facet with counts, a row of links (open, which is open and
+being done, done, dropped, and "all", `status=all`, as the proposals'),
+with no form, the team kept. `?status=done`, `dropped` and `all` mean
 what they meant, and any other, `doing` among them, is the open ones, as
 it was. The counts
 are the team's tasks in each status, in one read (`TasksByStatus`), and
@@ -1506,10 +1573,12 @@ history. Its words in Korean are 출처, as the incident sources' are (인시던
 
 `/activity` is an item of Run history (the breadcrumb Administration › Run
 history › Activity log; Run history marked in the sidebar as the page it
-is of). A GET form filters it, with no script: who, a kind (a select, the
-roles only for an admin), a team (a select of the teams), since and until
-(date fields), Show, and a link that clears who, kind and dates, the
-team staying the page's, as every link carries it. Below it, the export
+is of). A GET form filters it, with no script, in "More filters" with one
+Apply: who, a kind (a select, the roles only for an admin), since and
+until (date fields); there is no Team select, the team is the bar's, and
+the form carries `team=` as hidden context. The filters in effect are chips
+with "Clear all" under the title, the team staying the page's, as every
+link carries it. Below it, the export
 with the same filters, CSV and JSON. The table: when, who, the kind, what
 changed, and its before and after in a `<details>`, its `<pre>` wrapped
 at the cell's width; "Older" goes on from the page's last change, "The
@@ -1636,8 +1705,8 @@ GET form of their own, beside it, not around it): a checkbox a row, its
 accessible name the rule's, and a bar, "With the rules picked": Make a task
 for each, a team and Set the team, a disposition and Set the disposition,
 each its own button (`do=task|team|status`). For one who may use it, a line
-over the table says what picking does, and the bar is shown once a rule
-is picked, at the foot of the window, over the page (`:has`), so that the
+over the table says what picking does, and the bar, after the table, is
+shown once a rule is picked, at the foot of the window, over the page (`:has`), so that the
 list starts near the top and nothing in it moves under the pointer; the
 page is scrolled, and padded at its foot, by the bar's tallest, so that
 what takes the focus is never under it (WCAG 2.4.11); one
@@ -1714,6 +1783,28 @@ row's checkbox, that would be a write for every row picked. Each bulk
 form's first button is a disabled one, `hidden`, so that Enter does
 nothing, and no one sees it, nor does a screen reader say it; each
 action is a button pressed (`TestBulkNoEnter`).
+
+Since the design review the bar is quiet: no filled button, since the
+page's action is the list; the legend counts what is picked, "Picked: 2",
+by a CSS counter over the boxes ticked (the bar is after the table, so the
+counter has run), the buttons are not numbered, as a counter can't be in a
+label; and the write with most reach, "Propose for each", is last, after
+the task, the disposition and the team. The alert history's bar is the
+same, hidden until a firing is picked, and has "Save for those picked"
+(whether it needed action) first, and "Mark the picked as real", which
+writes incidents, last.
+
+What a bulk write did is a `.notice` of the worst kind present, bad if
+anything failed, warn if anything was refused, left or not tried, ok if
+all was done, with a list under its first line, failures first, one line
+a kind, each naming the rules it concerns (`bulkResult.Lines`): the
+first eight of each kind, "and 3 more" past them, carried in the URL as
+`failed_rules=` and the like, read within bounds (no more than the kind
+counts, short, no control characters; else the whole result is dropped).
+
+An alert history row's controls, "This was real", whether it needed action
+and "Unrelated", are one group on a line (`.said-ctl`), wrapping where the
+column is narrow.
 
 ### A proposal for the rules picked
 
