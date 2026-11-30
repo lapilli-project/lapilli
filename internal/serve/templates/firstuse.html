@@ -57,7 +57,7 @@ that no one can yet and an admin sees why. */}}
 
 {{/* Where notices go, and whether they went: a section of the Settings
 page. Counts and kinds, never a URL. */}}
-{{define "notifystatus"}}{{$p := .P}}{{with .V}}<h2 id="notifications">{{t "Notifications"}}</h2>
+{{define "notifystatus"}}{{$p := .P}}{{with .V}}<h3 id="notifications">{{t "Notifications"}}</h3>
 {{template "notifywarn" .}}
 <ul class="plain">
 <li>{{if and .Routes .Routes.Declared}}{{t "What happens is told where the routes below send it."}}{{else if and .Webhook .Slack}}{{t "What happens is told to the webhook and to Slack."}}{{else if .Webhook}}{{t "What happens is told to the webhook."}}{{else if .Slack}}{{t "What happens is told to Slack."}}{{else}}{{tbdi "What happens isn't told anywhere: --notify-webhook-file and --notify-slack tell it."}}{{end}}</li>

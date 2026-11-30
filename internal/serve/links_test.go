@@ -77,8 +77,8 @@ func TestLinkedAlertsServe(t *testing.T) {
 		ko := pageIn(t, h, "/settings", "", "ko")
 		_, js, _ := get(t, h, "/api/v1/settings")
 		want := map[bool][3]string{
-			true:  {"<code>--linked-only</code>: On: an incident that lists", "연결된 알림만 잡은 것으로", `"linked_only": true`},
-			false: {"<code>--linked-only</code>: Off: an incident that lists", "연결된 알림과,", `"linked_only": false`},
+			true:  {`<option value="on" selected>`, `<option value="on" selected>`, `"linked_only": true`},
+			false: {`<option value="off" selected>`, `<option value="off" selected>`, `"linked_only": false`},
 		}
 		for i, body := range []string{page, ko, js} {
 			if !strings.Contains(body, want[on][i]) || strings.Contains(body, want[!on][i]) {

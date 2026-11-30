@@ -40,7 +40,7 @@ func TestRoutesShown(t *testing.T) {
 	}
 	admin, editor := page(ana), page(cy)
 	for _, body := range []string{admin, editor} {
-		for _, want := range []string{`<h3 id="routes">Routes</h3>`, "What happens is told where the routes below send it.",
+		for _, want := range []string{`<h4 id="routes">Routes</h4>`, "What happens is told where the routes below send it.",
 			"Declared in <code><bdi>--config</bdi></code>, under notify:, and changed there, not here.",
 			"<td><code>task.*</code></td><td><bdi>payments</bdi></td><td>any</td><td><code>payments-hook</code>, <code>team:payments</code></td><td>goes on to the next</td>",
 			"what no route takes (the default)", "<code>ops</code> <span class=\"quiet\">(<code>--report-dest</code>)</span><br><span class=\"quiet\">in words of its own</span>",

@@ -446,7 +446,7 @@ func TestReportOfATeam(t *testing.T) {
 	if _, body, _ := get(t, h, "/runs"); !strings.Contains(body, "Reports stopped") || !strings.Contains(body, "aren&#39;t sent until they name another: shop.") {
 		t.Errorf("/runs doesn't say why: %s", body)
 	}
-	if _, body, _ := get(t, h, "/reports"); !strings.Contains(body, "its team was removed") {
+	if _, body, _ := get(t, h, "/reports"); !strings.Contains(body, "Its team was removed") {
 		t.Errorf("/reports doesn't say why: %s", body)
 	}
 	if code, _ := api(t, h, "GET", "/api/v1/reports/1/preview", ""); code != http.StatusBadRequest {
@@ -486,7 +486,7 @@ func TestReportTeamIDReused(t *testing.T) {
 	if got := rv.texts("/ops"); len(got) != 0 {
 		t.Errorf("sent, for another team: %q", got)
 	}
-	if _, body, _ := get(t, s.Handler(), "/reports"); !strings.Contains(body, "its team was removed") {
+	if _, body, _ := get(t, s.Handler(), "/reports"); !strings.Contains(body, "Its team was removed") {
 		t.Errorf("/reports doesn't say why: %s", body)
 	}
 }

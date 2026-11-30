@@ -293,7 +293,7 @@ func TestResponsesSettingsNoisyBy(t *testing.T) {
 	s := respUIServer(t, true, "", nil)
 	h := s.Handler()
 	body := getPage(t, s, "/settings")
-	if !strings.Contains(body, `<select name="noisy-by"`) || strings.Contains(body, `name="noisy-by" value=`) || !strings.Contains(body, `<option value="caught" selected>`) {
+	if !strings.Contains(body, `name="noisy-by" aria-describedby`) || strings.Contains(body, `name="noisy-by" value=`) || !strings.Contains(body, `<option value="caught" selected>`) {
 		t.Error("noisy-by isn't a choice, caught chosen")
 	}
 	// Tried: 3 firings in the last week, 1 useful and 1 not, so under 60% of them useful, from 2 firings.
@@ -335,7 +335,7 @@ func TestResponsesSettingsNoisyBy(t *testing.T) {
 	}
 	// An editor sees it, and may not change it.
 	_, body = askAs(t, h, http.MethodGet, "/settings", nil, "bo@example.com", "same-origin")
-	if strings.Contains(body, `<select name="noisy-by"`) || !strings.Contains(body, "useful (by what was done about its firings)") {
+	if strings.Contains(body, `name="noisy-by"`) || !strings.Contains(body, "By what was done about its firings") {
 		t.Error("an editor is offered the choice, or isn't told what is in effect")
 	}
 	// Back to the start: the command line's.

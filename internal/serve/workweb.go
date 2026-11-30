@@ -255,7 +255,7 @@ func (s *Server) teamPick(r *http.Request, o *owners) teamPick {
 }
 
 type windowsView struct {
-	Lines []ledger.Window
+	Lines []windowLine
 	Now   time.Time
 	// TeamOf names each window's team.
 	TeamOf map[int64]string
@@ -280,7 +280,11 @@ func (s *Server) windowsPage(r *http.Request) (any, error) {
 		return nil, err
 	}
 	pick := s.teamPick(r, o)
-	return windowsView{Lines: ws, Now: now, TeamOf: teamNames(o), Pick: pick, Draft: windowDraft{Pick: pick, Back: s.backFor(r, "window")}}, nil
+	lines := make([]windowLine, len(ws))
+	for i, w := range ws {
+		lines[i] = windowLine{Window: w, When: windowWhenOf(lang(r), w, s.cfg.Loc, now)}
+	}
+	return windowsView{Lines: lines, Now: now, TeamOf: teamNames(o), Pick: pick, Draft: windowDraft{Pick: pick, Back: s.backFor(r, "window")}}, nil
 }
 
 // teamNames are the teams' names by id.
@@ -306,6 +310,13 @@ type windowView struct {
 	Excused  []excusedLine
 	TeamName string
 	Pick     teamPick
+	// When is its schedule in words, and whether it is quiet now; Summary,
+	// what it excused, counted; ExcusedMore, that the list was cut.
+	When    windowWhen
+	Summary excusedSummary
+	// ExcusedRest are the firings it excused past the first excusedShown,
+	// which the page folds away.
+	ExcusedRest []excusedLine
 	// Draft is the form to change it: as it is kept, or as typed when
 	// Preview shows what it would do.
 	Draft   windowDraft
@@ -341,6 +352,7 @@ func (s *Server) windowViewOf(r *http.Request, id int64) (windowView, error) {
 	v.Draft = draftOf(w, s.cfg.Loc, v.Pick)
 	v.Draft.Back = s.backFor(r, "window")
 	v.Edit = r.URL.Query().Get("edit") == "1"
+	v.When = windowWhenOf(lang(r), w, s.cfg.Loc, s.now())
 	// Those it excused, the latest first: of a repeating window, over each
 	// repeat so far.
 	fs, err := s.l.Firings(r.Context(), ledger.FiringQuery{From: w.Start, To: w.Through(s.now()).Add(time.Second), Excused: true, Limit: 500})
@@ -353,8 +365,12 @@ func (s *Server) windowViewOf(r *http.Request, id int64) (windowView, error) {
 		}
 	}
 	lg := lang(r)
+	v.Summary = excusedSummaryOf(v.Excused, len(fs) >= 500)
+	if len(v.Excused) > excusedShown {
+		v.Excused, v.ExcusedRest = v.Excused[:excusedShown], v.Excused[excusedShown:]
+	}
 	v.Danger = dangerView{Title: "Delete this quiet window", Action: s.pageContext(r).Link(fmt.Sprintf("/windows/%d/delete", id)), Button: "Delete this quiet window",
-		Ack: "I know it can't be undone", Back: s.backFor(r, "delete"), Facts: []string{windowFact(lg, len(v.Excused))}}
+		Ack: "I know it can't be undone", Back: s.backFor(r, "delete"), Facts: []string{windowFact(lg, v.Summary.Firings)}}
 	return v, nil
 }
 
@@ -365,6 +381,35 @@ func windowFact(lg string, excused int) string {
 		return tr(lg, "The window is deleted. It has excused no firing.")
 	}
 	return plural(lg, excused, "The window is deleted, and the firing it excused is judged again.", "The window is deleted, and the %d firings it excused are judged again.")
+}
+
+// excusedShown is how many of the firings a window excused its page lists
+// at once.
+const excusedShown = 15
+
+// excusedSummary counts the firings a quiet window excused: how many,
+// from how many rules, how many of them caught an incident, and the latest.
+type excusedSummary struct {
+	Firings, Rules, Caught int
+	Latest                 time.Time
+	// Cut says the list was cut at the most read, so there may be more.
+	Cut bool
+}
+
+func excusedSummaryOf(lines []excusedLine, cut bool) excusedSummary {
+	rules := map[string]bool{}
+	x := excusedSummary{Firings: len(lines), Cut: cut}
+	for _, l := range lines {
+		rules[l.Rule] = true
+		if l.White {
+			x.Caught++
+		}
+		if l.Start.After(x.Latest) {
+			x.Latest = l.Start
+		}
+	}
+	x.Rules = len(rules)
+	return x
 }
 
 type taskLine struct {

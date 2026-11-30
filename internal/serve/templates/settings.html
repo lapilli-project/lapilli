@@ -1,27 +1,59 @@
 {{define "settings"}}{{$title := t "Settings"}}{{template "top" (titled . $title)}}{{$loc := .Loc}}{{$ro := not .Status.Admin}}{{with .View}}
 <h1>{{$title}}</h1>
-<p class="lede">{{t "How firings are judged. These only judge the ledger again, so they can be changed here; where the history and rules come from, and anything else that would need Prometheus again, is set where lapilli serve is started. A change here is kept with who made it;"}} <a href="/settings.yaml">settings.yaml</a> {{t "gives the changes as Helm values, to commit."}}</p>
+<p class="lede">{{t "How firings are judged and which incidents they are judged against. A change here judges the ledger again, and is kept with who made it."}} <a href="/settings.yaml">settings.yaml</a> {{t "gives the changes as Helm values, to commit."}}</p>
 {{template "saved" $}}{{template "formtop" $}}
-{{if not $ro}}<form method="post" action="/settings" id="settings">{{range $.Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}{{template "formerrors" .Back}}{{end}}
-<div class="scroll"><table>
-<thead><tr><th scope="col">{{t "Setting"}}</th><th scope="col">{{t "Started with"}}</th><th scope="col">{{t "In effect"}}</th><td></td></tr></thead>
-<tbody>{{range .Settings}}
-<tr><td><code id="setting-{{.Key}}">{{.Flag}}</code></td><td>{{or .CommandLine "–"}}</td>
-<td>{{if eq .Key "noisy-by"}}{{$by := .Value}}{{if $ro}}{{if eq $by "useful"}}{{t "useful (by what was done about its firings)"}}{{else}}{{t "caught (by the incidents its firings caught)"}}{{end}}{{else}}<select name="noisy-by" aria-labelledby="setting-noisy-by" aria-describedby="setting-noisy-by-help"><option value="caught"{{if ne $by "useful"}} selected{{end}}>{{t "caught (by the incidents its firings caught)"}}</option><option value="useful"{{if eq $by "useful"}} selected{{end}}>{{t "useful (by what was done about its firings)"}}</option></select>{{end}}{{else if $ro}}{{or .Value "–"}}{{else}}<input id="f-{{.Key}}" name="{{.Key}}" value="{{$.View.Back.Val .Key .Value}}" size="14" aria-labelledby="setting-{{.Key}}" {{$.View.Back.Attr .Key false}}>{{template "fnote" ($.View.Back.Note .Key "")}}{{end}}{{if .Changed}}<br><span class="quiet">{{t "changed by %s, %s" .By (at $loc .Updated)}}</span>{{end}}</td>
-<td>{{if and .Changed (not $ro)}}<label><input type="checkbox" name="reset-{{.Key}}" value="1" aria-describedby="setting-{{.Key}}"> {{t "back to the start"}}</label>{{end}}</td></tr>{{end}}</tbody>
-</table></div>
-{{if not $ro}}<p><button>{{t "Save, and judge again"}}</button> <button formmethod="get" formaction="/settings" name="try" value="1" class="quiet-button">{{t "Try them on the last week first"}}</button></p>{{else}}<p>{{template "off" (offOf $ "Save, and judge again" "admin" "settings-why")}}</p>{{end}}
-{{if not $ro}}</form>{{end}}
-<p id="linked-only-says"><code>--linked-only</code>: {{if .LinkedOnly}}{{t "On: an incident that lists the alerts its tool linked to it is caught by those alone; one that lists none, by the time and labels."}}{{else}}{{t "Off: an incident that lists the alerts its tool linked to it is caught by those, and by any other firing at the time whose labels agree."}}{{end}}{{if .LinkedOnlyJudging}} <span class="badge status-info"><span aria-hidden="true">↻</span> {{t "Every firing is being judged again with it: until that is done, the pages show what was judged before."}}</span>{{end}} <span class="quiet">{{t "Set in the table above, on or off: the flag where lapilli serve is started stands until an admin changes it here. A change judges every firing again, once."}}</span></p>
-<p id="setting-match-strict"><code>--match-strict</code>: {{if .MatchStrict}}{{tbdi "On: a firing that lacks a --match label the incident has doesn't catch it."}}{{else}}{{tbdi "Off: a firing that lacks a --match label the incident has catches it, marked with the label it lacks."}}{{end}} <span class="quiet">{{t "Given where lapilli serve is started, not here: a start with it given or taken away judges every firing again, once."}}</span></p>
-<p id="setting-record-by"><code>--record-by-week</code>: {{if eq .RecordBy "week"}}{{t "On: a firing that caught nothing is judged by the record of its week."}}{{else}}{{t "Off: a firing that caught nothing is judged by the record of its day."}}{{end}} <span class="quiet">{{t "Given where lapilli serve is started, not here; no stone depends on it, so nothing is judged again."}}</span></p>
-<p class="quiet"><code>--lead</code>: {{t "how long before an incident a firing still catches it."}} <code>--match</code>: {{t "labels a firing and an incident must agree on; none for no labels."}} <code>--refire</code>: {{t "how soon after resolving a firing counts as refired."}} {{tbdi "A rule is noisy when it fired --noisy-firings times or more and under --noisy-precision of them caught anything."}}</p>
-<p id="setting-noisy-by-help" class="quiet"><code>--noisy-by</code>: {{tbdi "what a rule is found noisy by. caught: the share of its firings that caught an incident. useful: the share of its firings that were useful, an incident caught or a change made to what the alert is about, and not a page no one answered; a person's answer to whether a firing needed action counts too. Try it on the last week first: it can name other rules noisy."}}</p>
+<nav class="toc" aria-label="{{t "On this page"}}"><ul>
+<li><a href="#matching">{{t "Matching"}}</a></li><li><a href="#noise">{{t "Noise"}}</a></li>{{with .Criteria}}<li><a href="#incident-criteria">{{t "Incident criteria"}}</a></li>{{if .Named}}<li><a href="#impact-signals">{{t "Impact signals"}}</a></li>{{end}}{{with .Depends}}<li><a href="#service-graph">{{t "Service graph"}}</a></li>{{end}}{{end}}<li><a href="#changes-to-rules">{{t "Changes to the rules"}}</a></li><li><a href="#status">{{t "Status"}}</a></li>
+</ul></nav>
+{{with .Try}}
+<h2 id="tried-h">{{t "Tried on %s → %s" (at $loc .From) (at $loc .To)}}</h2>
+{{if .Same}}<p>{{t "Nothing would change."}}</p>{{end}}
+{{if .Rules}}<div class="scroll" tabindex="0" role="region" aria-labelledby="tried-h"><table>
+<thead><tr><th scope="col">{{t "Rule"}}</th><th scope="col" class="n">{{t "Fired"}}</th><th scope="col" class="n">{{t "○ Caught now"}}</th><th scope="col" class="n">{{t "○ Would catch"}}</th><th scope="col">{{t "Precision"}}</th>{{if .Responding}}<th scope="col">{{t "Actionable"}}</th><th scope="col">{{t "Noisy"}}</th>{{end}}</tr></thead>
+<tbody>{{range .Rules}}<tr><td><bdi>{{.Rule}}</bdi></td><td class="n">{{fired .Before}}</td><td class="n">{{caught .Before}}</td><td class="n">{{caught .After}}</td><td>{{pct .Before}} → {{pct .After}}</td>{{if $.View.Try.Responding}}<td>{{with .Before}}{{actionable .Responses}}{{else}}–{{end}} → {{with .After}}{{actionable .Responses}}{{else}}–{{end}}</td><td>{{template "noisystate" .Before}} → {{template "noisystate" .After}}</td>{{end}}</tr>{{end}}</tbody>
+</table></div>{{end}}
+{{if .Incs}}<ul class="plain">{{range .Incs}}<li>{{.ID}} {{incTitle .Title}}: {{t .Was}} → {{t .Would}}</li>{{end}}</ul>{{end}}
+{{end}}
+{{if .LinkedOnlyJudging}}<p class="notice status-info" role="status"><span class="sign" aria-hidden="true">↻</span> {{t "Every firing is being judged again with it: until that is done, the pages show what was judged before."}}</p>{{end}}
+
+<section id="matching" aria-labelledby="matching-h">
+<h2 id="matching-h">{{t "Matching"}}</h2>
+<p class="quiet">{{t "How a firing is matched to an incident, and when it counts as refired."}}</p>
+{{if not $ro}}<form method="post" action="/settings" class="criteria">{{range $.Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}{{else}}<div class="criteria">{{end}}
+{{range .Settings}}{{if or (eq .Key "lead") (eq .Key "match") (eq .Key "refire") (eq .Key "linked-only")}}{{template "settingfield" (on $ .)}}{{end}}{{end}}
+{{if not $ro}}<p><button>{{t "Save the matching settings"}}</button> <button formmethod="get" formaction="/settings#tried-h" name="try" value="1" class="quiet-button">{{t "Try them on the last week first"}}</button></p></form>{{else}}</div><p>{{template "off" (offOf $ "Save the matching settings" "admin" "settings-why")}}</p>{{end}}
+</section>
+
+<section id="noise" aria-labelledby="noise-h">
+<h2 id="noise-h">{{t "Noise"}}</h2>
+<p class="quiet">{{t "When a rule is called noisy."}}</p>
+{{if not $ro}}<form method="post" action="/settings" class="criteria">{{range $.Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}{{else}}<div class="criteria">{{end}}
+{{range .Settings}}{{if or (eq .Key "noisy-firings") (eq .Key "noisy-precision") (eq .Key "noisy-by")}}{{template "settingfield" (on $ .)}}{{end}}{{end}}
+{{if not $ro}}<p><button>{{t "Save the noise settings"}}</button> <button formmethod="get" formaction="/settings#tried-h" name="try" value="1" class="quiet-button">{{t "Try them on the last week first"}}</button></p></form>{{else}}</div><p>{{template "off" (again (offOf $ "Save the noise settings" "admin" "settings-why"))}}</p>{{end}}
+</section>
 
 {{with .Criteria}}{{template "criteria" (on $ .)}}{{end}}
-{{with .Sources}}{{template "sources" (on $ .)}}{{end}}
 
-<h2 id="config">{{t "Declared configuration"}}</h2>
+<section id="changes-to-rules" aria-labelledby="changes-to-rules-h">
+<h2 id="changes-to-rules-h">{{t "Changes to the rules"}}</h2>
+<p>{{if not $.Status.ChangesOn}}{{tbdi "Off: proposals are kept, and nothing is applied. Turned on with --changes."}}{{else if $.Status.ChangesPaused}}<span class="status-warn"><span aria-hidden="true">⚠&#xFE0E;</span> {{t "On, and paused."}}</span>{{else}}{{t "On."}}{{end}} <a href="{{$.Link "/proposals"}}">{{t "Proposals"}}</a></p>
+{{if .BoundsUnread}}<p class="notice status-bad"><span class="sign" aria-hidden="true">✕</span> {{t "The change boundaries the ledger holds can't be read: nothing they would hold is approved, undone, carried out or handed to a recipe until they can."}}</p>{{end}}
+{{with .BoundsNoTeam}}<p class="notice status-warn"><span class="sign" aria-hidden="true">⚠&#xFE0E;</span> {{tbdi "--config gives approvers, changes_in or a change freeze to teams it didn't keep, so they hold nothing:"}} {{range $i, $n := .}}{{if $i}}, {{end}}<code><bdi>{{$n}}</bdi></code>{{end}}. {{t "Why each wasn't kept is said with the file's problems."}}</p>{{end}}
+{{with .Freezes}}<h3 id="freezes">{{t "Change freezes"}}</h3>
+<p class="quiet">{{tbdi "Declared in --config: while one holds, no change to the rules it covers is approved, undone or applied; those approved before wait until it ends. Proposing and backtesting go on."}}</p>
+<ul class="plain">{{range .}}<li><strong><bdi>{{.Title}}</bdi></strong>{{if .Team}} ({{tbdi "team %s" .Team}}){{else}} ({{t "everyone's"}}){{end}}: {{at $loc .W.Start}} → {{at $loc .W.End}}, {{template "repeats" (repeats .W $loc)}}
+  <br>{{if not .Until.IsZero}}<span class="status-warn"><span aria-hidden="true">⚠&#xFE0E;</span> {{t "Frozen until %s." (at $loc .Until)}}</span>{{else if not .Next.IsZero}}<span class="quiet">{{t "Next: %s → %s." (at $loc .Next) (at $loc .NextEnd)}}</span>{{else}}<span class="quiet">{{t "Over."}}</span>{{end}}</li>{{end}}</ul>{{end}}
+{{if and $.Status.ChangesOn $.Status.Admin}}<form method="post" action="/settings/changes">{{if $.Status.ChangesPaused}}<input type="hidden" name="paused" value="0"><button>{{t "Resume changes"}}</button>{{else}}<input type="hidden" name="paused" value="1"><button class="quiet-button">{{t "Pause changes"}}</button>{{end}}</form>{{else if $.Status.ChangesOn}}<p>{{if $.Status.ChangesPaused}}{{template "off" (offOf $ "Resume changes" "admin" "pause-why")}}{{else}}{{template "off" (offOf $ "Pause changes" "admin" "pause-why")}}{{end}}</p>{{end}}
+</section>
+
+<section id="status" aria-labelledby="status-h">
+<h2 id="status-h">{{t "Status"}}</h2>
+<p class="quiet">{{t "What lapilli serve was started with and what it reads. Nothing here is changed on this page, except to keep what a file gave back."}}</p>
+{{with .Sources}}{{template "sources" (on $ .)}}{{end}}
+<h3 id="started-with">{{t "Flags set where lapilli serve is started"}}</h3>
+<p id="setting-match-strict"><code>--match-strict</code>: {{if .MatchStrict}}{{tbdi "On: a firing that lacks a --match label the incident has doesn't catch it."}}{{else}}{{tbdi "Off: a firing that lacks a --match label the incident has catches it, marked with the label it lacks."}}{{end}} <span class="quiet">{{t "Given where lapilli serve is started, not here: a start with it given or taken away judges every firing again, once."}}</span></p>
+<p id="setting-record-by"><code>--record-by-week</code>: {{if eq .RecordBy "week"}}{{t "On: a firing that caught nothing is judged by the record of its week."}}{{else}}{{t "Off: a firing that caught nothing is judged by the record of its day."}}{{end}} <span class="quiet">{{t "Given where lapilli serve is started, not here; no stone depends on it, so nothing is judged again."}}</span></p>
+<h3 id="config">{{t "Declared configuration"}}</h3>
 {{with .Config}}
 <p>{{tbdi "Teams, quiet windows, reports and roles are declared in %s: serve.config in the Helm chart's values. What it declares is changed there alone." (code (or .File "--config"))}} {{t "A file is kept to once it has been read the same twice in a row, 15 seconds or more apart: a new one, usually within half a minute."}} {{if .Prune}}{{tbdi "What it no longer declares is deleted then (--config-prune), but a team something names, which is the UI's again; a role is taken away."}}{{else}}{{tbdi "What it no longer declares is the UI's again then, but a role, which is taken away, and what is past the UI's most, which is deleted; with --config-prune, the rest is deleted too."}}{{end}}</p>
 {{if not .WriteFailed.IsZero}}<p class="notice status-bad"><span class="sign" aria-hidden="true">✕</span> {{if .Again}}{{t "The ledger couldn't be kept again to the file it is kept to, tried again for what couldn't be kept of it, at %s: it is tried again at %s, and the log says why." (at $loc .WriteFailed) (at $loc .Retry)}}{{else}}{{t "A new file was read twice in a row, but the ledger couldn't be kept to it at %s: it is tried again at %s, and the log says why." (at $loc .WriteFailed) (at $loc .Retry)}}{{end}}</p>{{end}}
@@ -36,33 +68,27 @@
 {{if $ro}}<p>{{template "off" (offOf $ "Keep them all as the UI's" "admin" "givenback-why")}}</p>{{end}}{{end}}
 <p>{{if $.Status.Admin}}<a href="/config.yaml">config.yaml</a> {{tbdi "gives them all, declared and made here alike, as --config takes them, to commit."}}{{else}}{{tbdi "An admin can have them all as --config takes them, from config.yaml."}}{{end}}</p>
 
-<h2>{{t "Changes to the rules"}}</h2>
-<p>{{if not $.Status.ChangesOn}}{{tbdi "Off: proposals are kept, and nothing is applied. Turned on with --changes."}}{{else if $.Status.ChangesPaused}}<span class="status-warn"><span aria-hidden="true">⚠&#xFE0E;</span> {{t "On, and paused."}}</span>{{else}}{{t "On."}}{{end}} <a href="{{$.Link "/proposals"}}">{{t "Proposals"}}</a></p>
-{{if .BoundsUnread}}<p class="notice status-bad"><span class="sign" aria-hidden="true">✕</span> {{t "The change boundaries the ledger holds can't be read: nothing they would hold is approved, undone, carried out or handed to a recipe until they can."}}</p>{{end}}
-{{with .BoundsNoTeam}}<p class="notice status-warn"><span class="sign" aria-hidden="true">⚠&#xFE0E;</span> {{tbdi "--config gives approvers, changes_in or a change freeze to teams it didn't keep, so they hold nothing:"}} {{range $i, $n := .}}{{if $i}}, {{end}}<code><bdi>{{$n}}</bdi></code>{{end}}. {{t "Why each wasn't kept is said with the file's problems."}}</p>{{end}}
-{{with .Freezes}}<h3 id="freezes">{{t "Change freezes"}}</h3>
-<p class="quiet">{{tbdi "Declared in --config: while one holds, no change to the rules it covers is approved, undone or applied; those approved before wait until it ends. Proposing and backtesting go on."}}</p>
-<ul class="plain">{{range .}}<li><strong><bdi>{{.Title}}</bdi></strong>{{if .Team}} ({{tbdi "team %s" .Team}}){{else}} ({{t "everyone's"}}){{end}}: {{at $loc .W.Start}} → {{at $loc .W.End}}, {{template "repeats" (repeats .W $loc)}}
-  <br>{{if not .Until.IsZero}}<span class="status-warn"><span aria-hidden="true">⚠&#xFE0E;</span> {{t "Frozen until %s." (at $loc .Until)}}</span>{{else if not .Next.IsZero}}<span class="quiet">{{t "Next: %s → %s." (at $loc .Next) (at $loc .NextEnd)}}</span>{{else}}<span class="quiet">{{t "Over."}}</span>{{end}}</li>{{end}}</ul>{{end}}
-{{if and $.Status.ChangesOn $.Status.Admin}}<form method="post" action="/settings/changes">{{if $.Status.ChangesPaused}}<input type="hidden" name="paused" value="0"><button>{{t "Resume changes"}}</button>{{else}}<input type="hidden" name="paused" value="1"><button class="quiet-button">{{t "Pause changes"}}</button>{{end}}</form>{{else if $.Status.ChangesOn}}<p>{{if $.Status.ChangesPaused}}{{template "off" (offOf $ "Resume changes" "admin" "pause-why")}}{{else}}{{template "off" (offOf $ "Pause changes" "admin" "pause-why")}}{{end}}</p>{{end}}
-
 {{with .Notify}}{{template "notifystatus" (on $ .)}}{{end}}
-
-{{with .Try}}
-<h2 id="tried-h">{{t "Tried on %s → %s" (at $loc .From) (at $loc .To)}}</h2>
-{{if .Same}}<p>{{t "Nothing would change."}}</p>{{end}}
-{{if .Rules}}<div class="scroll" tabindex="0" role="region" aria-labelledby="tried-h"><table>
-<thead><tr><th scope="col">{{t "Rule"}}</th><th scope="col" class="n">{{t "Fired"}}</th><th scope="col" class="n">{{t "○ Caught now"}}</th><th scope="col" class="n">{{t "○ Would catch"}}</th><th scope="col">{{t "Precision"}}</th>{{if .Responding}}<th scope="col">{{t "Actionable"}}</th><th scope="col">{{t "Noisy"}}</th>{{end}}</tr></thead>
-<tbody>{{range .Rules}}<tr><td><bdi>{{.Rule}}</bdi></td><td class="n">{{fired .Before}}</td><td class="n">{{caught .Before}}</td><td class="n">{{caught .After}}</td><td>{{pct .Before}} → {{pct .After}}</td>{{if $.View.Try.Responding}}<td>{{with .Before}}{{actionable .Responses}}{{else}}–{{end}} → {{with .After}}{{actionable .Responses}}{{else}}–{{end}}</td><td>{{template "noisystate" .Before}} → {{template "noisystate" .After}}</td>{{end}}</tr>{{end}}</tbody>
-</table></div>{{end}}
-{{if .Incs}}<ul class="plain">{{range .Incs}}<li>{{.ID}} {{incTitle .Title}}: {{t .Was}} → {{t .Would}}</li>{{end}}</ul>{{end}}
-{{end}}
-
 {{if .Changes}}
-<h2>{{t "Changes"}}</h2>
+<h3>{{t "Changes made to these settings"}}</h3>
 <ul class="plain">{{range .Changes}}<li>{{at $loc .At}} {{.By}}: {{.What}} {{.Before}} → {{.After}}</li>{{end}}</ul>
 {{end}}
+<p><a href="{{$.Link "/activity"}}">{{t "All of the activity log, with filters and export"}}</a></p>
+</section>
 {{end}}{{template "bottom" .}}{{end}}
+
+{{/* One setting of the judging settings: a label, its flag, the field, a
+line on what it does, and what serve was started with. */}}
+{{define "settingfield"}}{{$p := .P}}{{$ro := not .P.Status.Admin}}{{with .V}}<div class="field" id="f-{{.Key}}">
+<label for="setting-{{.Key}}">{{t .Label}}</label> <code class="flag">{{.Flag}}</code>
+{{if $ro}}<p id="setting-{{.Key}}">{{if eq .Key "noisy-by"}}{{if eq .Value "useful"}}{{t "By what was done about its firings"}}{{else}}{{t "By the incidents its firings caught"}}{{end}}{{else if eq .Key "linked-only"}}{{if eq .Value "on"}}{{t "On"}}{{else}}{{t "Off"}}{{end}}{{else}}{{or .Value "–"}}{{end}}</p>
+{{else if eq .Key "linked-only"}}<select id="setting-linked-only" name="linked-only" {{$p.View.Back.AttrWith "linked-only" "setting-linked-only-hint"}}><option value="off"{{if ne .Value "on"}} selected{{end}}>{{t "Off: an incident is also caught by any firing at the time whose labels agree"}}</option><option value="on"{{if eq .Value "on"}} selected{{end}}>{{t "On: an incident that lists linked alerts is caught by those alone"}}</option></select>
+{{else if eq .Key "noisy-by"}}<select id="setting-noisy-by" name="noisy-by" {{$p.View.Back.AttrWith "noisy-by" "setting-noisy-by-hint"}}><option value="caught"{{if ne .Value "useful"}} selected{{end}}>{{t "By the incidents its firings caught"}}</option><option value="useful"{{if eq .Value "useful"}} selected{{end}}>{{t "By what was done about its firings"}}</option></select>
+{{else}}<input id="setting-{{.Key}}" name="{{.Key}}" value="{{$p.View.Back.Val .Key .Value}}" size="14" {{$p.View.Back.AttrWith .Key (print "setting-" .Key "-hint")}}>{{end}}
+<p class="field-hint" id="setting-{{.Key}}-hint">{{tbdi .Hint}}</p>{{template "fnote" ($p.View.Back.Note .Key "")}}
+<p class="quiet">{{t "Started with"}}: {{or .CommandLine "–"}}{{if .Changed}}. {{t "changed by %s, %s" .By (at $p.Loc .Updated)}}{{end}}</p>
+{{if and .Changed (not $ro)}}<label class="check"><input type="checkbox" name="reset-{{.Key}}" value="1"> {{t "back to the start"}}</label>{{end}}
+</div>{{end}}{{end}}
 
 {{define "runs"}}{{$title := t "Run history"}}{{template "top" (titled . $title)}}{{$loc := .Loc}}{{with .View}}
 <h1 id="runs-h">{{$title}}</h1>
@@ -70,10 +96,11 @@
 <p class="row"><a href="{{$.Link "/sources"}}">{{t "Sources: how each was last read, and its errors"}}</a> <a href="{{$.Link "/activity"}}">{{t "Activity log"}}</a></p>
 {{with .Config}}{{if .Problems}}{{template "configproblems" (on $ .)}}{{end}}{{end}}
 <div class="scroll" tabindex="0" role="region" aria-labelledby="runs-h"><table>
-<thead><tr><th scope="col">{{t "Kind"}}</th><th scope="col">{{t "Started"}}</th><th scope="col">{{t "Period"}}</th><th scope="col" class="n">{{t "Firings"}}</th><th scope="col">{{t "Not replayed"}}</th><th scope="col">{{t "Error"}}</th></tr></thead>
+<thead><tr><th scope="col">{{t "Kind"}}</th><th scope="col">{{t "Started"}}</th><th scope="col">{{t "Period"}}</th><th scope="col" class="n">{{t "Firings"}}</th><th scope="col">{{t "How it ended"}}</th><th scope="col">{{t "Not replayed"}}</th></tr></thead>
 <tbody>{{range .Runs}}
 <tr><td>{{t .Kind}}</td><td class="t">{{at $loc .Started}}</td><td class="t">{{at $loc .From}} → {{at $loc .To}}</td><td class="n">{{.Firings}}</td>
-<td>{{with .Failed}}<span class="status-warn">{{range $rule, $why := .}}{{$rule}}: {{$why}}<br>{{end}}</span>{{end}}</td><td>{{if eq .Kind "held"}}<span class="status-warn"><span aria-hidden="true">⚠&#xFE0E;</span> {{.Error}}</span>{{else}}{{with .Error}}<span class="status-bad"><span aria-hidden="true">✕</span> {{flagsAsCode .}}</span>{{end}}{{end}}</td></tr>{{else}}<tr><td colspan="6" class="quiet">{{t "None yet."}}</td></tr>{{end}}</tbody>
+<td>{{if eq .Kind "held"}}<span class="status-warn"><span aria-hidden="true">⚠&#xFE0E;</span> {{t "held"}}{{with .Error}}: {{.}}{{end}}</span>{{else if .Error}}<span class="status-bad"><span aria-hidden="true">✕</span> {{t "failed"}}: {{flagsAsCode .Error}}</span>{{else}}<span class="status-ok"><span aria-hidden="true">✓</span> {{t "ok"}}</span>{{end}}</td>
+<td>{{with .Failed}}<span class="status-warn">{{range $rule, $why := .}}{{$rule}}: {{$why}}<br>{{end}}</span>{{else}}<span class="quiet">–</span>{{end}}</td></tr>{{else}}<tr><td colspan="6" class="quiet">{{t "None yet."}}</td></tr>{{end}}</tbody>
 </table></div>
 {{if or .Sources .Copying}}<h2 id="copied-h">{{t "Firings copied in"}}</h2>
 <div class="scroll" tabindex="0" role="region" aria-labelledby="copied-h"><table>
@@ -102,7 +129,7 @@
 {{with .Stopped}}<h2>{{t "Reports stopped"}}</h2>
 <p class="notice status-warn"><span class="sign" aria-hidden="true">⚠&#xFE0E;</span> {{t "Their team was removed, so they aren't sent until they name another: %s." (join . ", ")}} <a href="{{$.Link "/reports"}}">{{t "Reports"}}</a></p>{{end}}
 <h2>{{t "Changes made here"}}</h2>
-{{if .Changes}}<ul class="plain">{{range .Changes}}<li>{{at $loc .At}} {{.By}}: {{.What}}</li>{{end}}</ul>{{else}}<p class="quiet">{{t "None."}}</p>{{end}}
+{{if .Changes}}<ul class="plain">{{range $i, $c := .Changes}}{{if lt $i 8}}<li>{{at $loc $c.At}} {{$c.By}}: {{savedWhat $c.What}}</li>{{end}}{{end}}</ul>{{if gt (len .Changes) 8}}<details><summary>{{t "Earlier changes"}}</summary><ul class="plain">{{range $i, $c := .Changes}}{{if ge $i 8}}<li>{{at $loc $c.At}} {{$c.By}}: {{savedWhat $c.What}}</li>{{end}}{{end}}</ul></details>{{end}}{{else}}<p class="quiet">{{t "None."}}</p>{{end}}
 <p><a href="{{$.Link "/activity"}}">{{t "All of the activity log, with filters and export"}}</a></p>
 {{end}}{{template "bottom" .}}{{end}}
 
@@ -133,15 +160,15 @@ change and to try on the last four weeks first; everyone else reads it. */}}
 {{if .NoHistory}}<p class="notice status-unknown"><span class="sign" aria-hidden="true">?</span> {{tbdi "Off: the impact signal is read from Prometheus, and lapilli serve was started without --prometheus or --google-project."}}</p>{{end}}
 {{if .Named}}{{template "namedcriteria" (on $p .)}}{{else}}{{if $edit}}<form method="post" action="/settings/impact" class="criteria">{{range $p.Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}{{template "formerrors" .Back}}{{else}}<div class="criteria">{{end}}
 {{range .Settings}}<div class="field">
-{{if $edit}}<label for="criterion-{{.Key}}">{{else}}<p class="field-name">{{end}}<code>{{.Flag}}</code> {{if eq .Key "impact"}}{{t "Impact signal (PromQL)"}}{{else}}{{t "How long it must last"}}{{end}}{{if $edit}}</label>{{else}}</p>{{end}}
+{{if $edit}}<label for="criterion-{{.Key}}">{{else}}<p class="field-name">{{end}}{{if eq .Key "impact"}}{{t "Impact signal (PromQL)"}}{{else}}{{t "How long it must last"}}{{end}} <code class="flag">{{.Flag}}</code>{{if $edit}}</label>{{else}}</p>{{end}}
 {{if eq .Key "impact"}}{{if $edit}}<textarea id="criterion-impact" name="impact" rows="3" maxlength="4096" spellcheck="false" {{$.V.Back.AttrWith "impact" "criterion-impact-at criteria-help"}}>{{$.V.Back.Val "impact" $.V.Expr}}</textarea>{{template "fnote" ($.V.Back.Note "impact" "")}}{{else}}<p id="criterion-impact">{{if eq .Value "off"}}{{t "off"}}{{else}}<code><bdi>{{shown .Value}}</bdi></code>{{end}}</p>{{end}}
 {{else}}{{if $edit}}<input id="criterion-impact-for" name="impact-for" value="{{$.V.Back.Val "impact-for" $.V.For}}" size="10" {{$.V.Back.AttrWith "impact-for" "criterion-impact-for-at criteria-help"}}>{{template "fnote" ($.V.Back.Note "impact-for" "")}}{{else}}<p id="criterion-impact-for">{{.Value}}</p>{{end}}{{end}}
 <p id="criterion-{{.Key}}-at" class="quiet">{{t "Started with"}}: {{with .CommandLine}}<code><bdi>{{shown .}}</bdi></code>{{else}}{{t "off"}}{{end}}{{if and $edit $.V.Tried}}. {{t "In effect"}}: {{if eq .Value "off"}}{{t "off"}}{{else}}<code><bdi>{{shown .Value}}</bdi></code>{{end}}{{end}}{{if .Changed}}. {{t "changed by %s, %s" (who .By) (at $loc .Updated)}}{{end}}</p>
 {{if and .Changed $edit}}<label class="check"><input type="checkbox" name="reset-{{.Key}}" value="1"> {{t "back to the start"}}</label>{{end}}
 </div>{{end}}
 <p id="criteria-help" class="quiet">{{tbdi "Empty, or off, turns the impact signal off. --impact-for is from the step to a day: a series must return something that long for its window to be an incident."}}</p>
-{{if $edit}}<p><button>{{t "Save, and judge again"}}</button> <button formmethod="get" formaction="/settings#impact-tried" name="impact-try" value="1" class="quiet-button">{{t "Try it on the last four weeks"}}</button></p>
-</form>{{else}}</div><p>{{if .NoHistory}}{{template "off" (offWhy "Save, and judge again" "criteria-why" "Needs --prometheus")}}{{else}}{{template "off" (offOf $p "Save, and judge again" "admin" "criteria-why")}}{{end}}</p>{{end}}
+{{if $edit}}<p><button>{{t "Save the incident criteria"}}</button> <button formmethod="get" formaction="/settings#impact-tried" name="impact-try" value="1" class="quiet-button">{{t "Try it on the last four weeks"}}</button></p>
+</form>{{else}}</div><p>{{if .NoHistory}}{{template "off" (offWhy "Save the incident criteria" "criteria-why" "Needs --prometheus")}}{{else}}{{template "off" (offOf $p "Save the incident criteria" "admin" "criteria-why")}}{{end}}</p>{{end}}
 <p class="quiet">{{t "Saving a new one reads it again over the last four weeks, and judges them again; the record is kept by it from then on, and the weeks before keep only the windows the one before found, as incidents. The overview's weekly panels the digest works out, the longer fors it suggests and the rules that fired as often as a noisy one with no record, catch up at the next digest."}}</p>
 {{if not .Since.IsZero}}<p>{{t "The record is kept by the impact signal from %s." (at $loc .Since)}}</p>{{end}}
 {{if not .Floor.IsZero}}<p class="notice status-warn"><span class="sign" aria-hidden="true">⚠&#xFE0E;</span> {{t "Since %s the runs have read another criterion than the one the record is kept by: the impact signal keeps no record until the criterion in effect is read again." (at $loc .Floor)}}</p>{{end}}
@@ -159,7 +186,7 @@ change and to try on the last four weeks first; everyone else reads it. */}}
 <p>{{tbdi "An alert on a service an incident's service calls catches the incident, though their match labels differ: the calls are read from a service mesh's or a service graph's metrics (--depends), by the hour, and kept. It only widens which firings catch an incident; which firings are judged is as before."}}</p>
 {{if $edit}}<form method="post" action="/settings/depends" class="criteria">{{range $p.Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}{{template "formerrors" .Back}}{{else}}<div class="criteria">{{end}}
 {{range .Settings}}<div class="field">
-{{if $edit}}<label for="depends-{{.Key}}">{{else}}<p class="field-name">{{end}}<code>{{.Flag}}</code> {{if eq .Key "depends"}}{{t "Calls between services (PromQL)"}}{{else if eq .Key "depends-labels"}}{{t "Labels that name the caller and the callee"}}{{else if eq .Key "depends-depth"}}{{t "How many calls away"}}{{else}}{{t "Which way"}}{{end}}{{if $edit}}</label>{{else}}</p>{{end}}
+{{if $edit}}<label for="depends-{{.Key}}">{{else}}<p class="field-name">{{end}}{{if eq .Key "depends"}}{{t "Calls between services (PromQL)"}}{{else if eq .Key "depends-labels"}}{{t "Labels that name the caller and the callee"}}{{else if eq .Key "depends-depth"}}{{t "How many calls away"}}{{else}}{{t "Which way"}}{{end}} <code class="flag">{{.Flag}}</code>{{if $edit}}</label>{{else}}</p>{{end}}
 {{if eq .Key "depends"}}{{if $edit}}<textarea id="depends-depends" name="depends" rows="3" maxlength="4096" spellcheck="false" {{$.V.Back.Attr "depends" false}}>{{$.V.Back.Val "depends" $.V.Expr}}</textarea>{{template "fnote" ($.V.Back.Note "depends" "")}}{{else}}<p>{{if eq .Value "off"}}{{t "off"}}{{else}}<code><bdi>{{shown .Value}}</bdi></code>{{end}}</p>{{end}}
 {{else if eq .Key "depends-labels"}}{{if $edit}}<input id="depends-depends-labels" name="depends-labels" value="{{$.V.Back.Val "depends-labels" $.V.Labels}}" size="30" maxlength="260" {{$.V.Back.Attr "depends-labels" true}}>{{template "fnote" ($.V.Back.Note "depends-labels" (t "For example: %s" "caller,callee"))}}{{else}}<p>{{if .Value}}<code><bdi>{{.Value}}</bdi></code>{{else}}–{{end}}</p>{{end}}
 {{else if eq .Key "depends-depth"}}{{if $edit}}<select id="depends-depends-depth" name="depends-depth" {{$.V.Back.Attr "depends-depth" false}}>{{range $d := (list "1" "2" "3")}}<option value="{{$d}}"{{if $.V.Back.Is "depends-depth" $d $.V.Depth}} selected{{end}}>{{$d}}</option>{{end}}</select>{{template "fnote" ($.V.Back.Note "depends-depth" "")}}{{else}}<p>{{.Value}}</p>{{end}}
@@ -168,8 +195,8 @@ change and to try on the last four weeks first; everyone else reads it. */}}
 {{if and .Changed $edit}}<label class="check"><input type="checkbox" name="reset-{{.Key}}" value="1"> {{t "back to the start"}}</label>{{end}}
 </div>{{end}}
 <p class="quiet">{{tbdi "Empty, or off, turns it off. Its series each name a caller and a callee by the labels above, with the names firings and incidents carry in the label of the match: label_replace gives them where they differ. At most 20,000 edges an hour; past it nothing of it is kept."}}</p>
-{{if $edit}}<p><button>{{t "Save, and judge again"}}</button> <button formmethod="get" formaction="/settings#depends-tried" name="depends-try" value="1" class="quiet-button">{{t "Try it on the last four weeks"}}</button></p>
-</form>{{else}}</div><p>{{if .NoHistory}}{{template "off" (offWhy "Save, and judge again" "depends-why" "Needs --prometheus")}}{{else}}{{template "off" (offOf $p "Save, and judge again" "admin" "depends-why")}}{{end}}</p>{{end}}
+{{if $edit}}<p><button>{{t "Save the service graph"}}</button> <button formmethod="get" formaction="/settings#depends-tried" name="depends-try" value="1" class="quiet-button">{{t "Try it on the last four weeks"}}</button></p>
+</form>{{else}}</div><p>{{if .NoHistory}}{{template "off" (offWhy "Save the service graph" "depends-why" "Needs --prometheus")}}{{else}}{{template "off" (offOf $p "Save the service graph" "admin" "depends-why")}}{{end}}</p>{{end}}
 <p class="quiet">{{t "Saving a new one reads it over the last four weeks, and judges every firing again. Changing how far or which way only judges again."}}</p>
 {{if .On}}{{if .Label}}<p>{{tbdi "The services are values of the label %s." (code .Label)}} {{if .Edges}}{{t "%d edges kept, read over %s → %s." .Edges (at $loc .Since) (at $loc .Until)}}{{end}}</p>
 {{else}}<p class="notice status-warn"><span class="sign" aria-hidden="true">⚠&#xFE0E;</span> {{t "The match in effect has no label to name the services by: no firing is judged by the graph."}}</p>{{end}}
@@ -226,13 +253,13 @@ entries. */}}
 <form method="post" action="/settings/signals" class="criteria">{{range $p.Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}<input type="hidden" name="was" value="{{.Name}}">
 {{template "signalfields" .Form}}
 <p class="quiet">{{t "Renamed with its expression and how long it must last unchanged, its windows are renamed with it, with what was decided of them and their tasks and comments; renamed with either changed, it is taken away, its windows kept with its name, and another added."}}</p>
-<p><button>{{t "Save, and judge again"}}</button> <button formmethod="get" formaction="/settings#signals-tried" name="signal-try" value="1" class="quiet-button">{{t "Try it on the last four weeks"}}</button></p>
+<p><button>{{t "Save the signal"}}</button> <button formmethod="get" formaction="/settings#signals-tried" name="signal-try" value="1" class="quiet-button">{{t "Try it on the last four weeks"}}</button></p>
 </form></details>
 <form method="post" action="/settings/signals/again" class="track"><input type="hidden" name="name" value="{{.Name}}"><button class="quiet-button">{{t "Read it again over the last four weeks"}}</button></form>
 <form method="post" action="/settings/signals" class="track"><input type="hidden" name="was" value="{{.Name}}"><button name="remove" value="1" class="quiet-button">{{t "Take it away"}}</button>{{if .Changed}} <button name="reset" value="1" class="quiet-button">{{t "back to the start"}}</button>{{end}}</form>
 {{end}}</section>{{end}}
 {{if $edit}}{{range .Removed}}<form method="post" action="/settings/signals" class="track"><input type="hidden" name="was" value="{{.Name}}"><button name="reset" value="1" class="quiet-button">{{t "Give %s back, as serve was started with it" .Name}}</button></form>{{end}}{{end}}
-{{if $edit}}{{template "addsignal" (on $p .)}}{{else}}<p>{{if .NoHistory}}{{template "off" (offWhy "Save, and judge again" "criteria-why" "Needs --prometheus")}}{{else}}{{template "off" (offOf $p "Save, and judge again" "admin" "criteria-why")}}{{end}}</p>{{end}}
+{{if $edit}}{{template "addsignal" (on $p .)}}{{else}}<p>{{if .NoHistory}}{{template "off" (offWhy "Save the signal" "criteria-why" "Needs --prometheus")}}{{else}}{{template "off" (offOf $p "Save the signal" "admin" "criteria-why")}}{{end}}</p>{{end}}
 <p class="quiet">{{t "Saving a signal with a new expression, or a new one, reads it over the last four weeks first; saved, the replica that leads reads it again over them, alone, and judges them again. A match, whether it keeps the record, or the rule entries changed judge every firing again, reading nothing."}}</p>
 {{with .Entries}}<h3 id="impact-rule-entries">{{t "Rule entries"}}</h3>
 <p>{{t "Which rules are judged against which signals' windows, and on which labels: a rule's entry is the first whose pattern matches its name, else the first whose labels it has. A rule no entry names is judged against every signal, each on its own match."}}</p>
@@ -246,7 +273,7 @@ entries. */}}
 <div class="field"><label for="impact-rules-text">{{tbdi "Rule entries, as --impact-file's rules: a YAML list, each with rules or labels, signals, and match if not each signal's own"}}</label>
 <textarea id="impact-rules-text" name="rules" rows="8" spellcheck="false" maxlength="32768" aria-describedby="impact-rules-more">{{.Text}}</textarea>
 <p class="quiet" id="impact-rules-more">{{t "Each may give lead, how long before its signals' windows a firing of its rules still catches them, from 0 to 1d, in place of each signal's; and require, labels a firing of its rules and a window of its signals must both carry for the one to catch the other."}} {{t "One may say judged: false in place of signals: its rules' firings are counted, never white nor black, and catch nothing."}}</p></div>
-<p><button>{{t "Save, and judge again"}}</button> <button formmethod="get" formaction="/settings#signals-tried" name="rules-try" value="1" class="quiet-button">{{t "Try them on the last four weeks"}}</button>{{if .Changed}} <button name="reset" value="1" class="quiet-button">{{t "back to the start"}}</button>{{end}}</p>
+<p><button>{{t "Save the rule entries"}}</button> <button formmethod="get" formaction="/settings#signals-tried" name="rules-try" value="1" class="quiet-button">{{t "Try them on the last four weeks"}}</button>{{if .Changed}} <button name="reset" value="1" class="quiet-button">{{t "back to the start"}}</button>{{end}}</p>
 </form></details>{{end}}{{end}}
 {{with .SignalsTried}}{{template "signalstried" (on $p .)}}{{end}}
 {{end}}{{end}}
@@ -270,7 +297,7 @@ the first makes it a named one. */}}
 <form method="post" action="/settings/signals" class="criteria">{{range $p.Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}<input type="hidden" name="was" value="">
 {{template "signalfields" .Add}}
 {{if .Renames}}<p class="quiet">{{t "Named signals and one with no name don't go together: the impact signal with no name in effect becomes the signal impact beside this one, its windows and their keys kept."}}</p>{{end}}
-<p><button>{{t "Save, and judge again"}}</button> <button formmethod="get" formaction="/settings#signals-tried" name="signal-try" value="1" class="quiet-button">{{t "Try it on the last four weeks"}}</button></p>
+<p><button>{{t "Add the signal"}}</button> <button formmethod="get" formaction="/settings#signals-tried" name="signal-try" value="1" class="quiet-button">{{t "Try it on the last four weeks"}}</button></p>
 </form></details>{{end}}{{end}}
 
 {{/* A try of a change to the named signals: each signal's windows in
@@ -330,7 +357,7 @@ over the last four weeks, and what that would do to the verdict. */}}
 
 {{/* Where incidents come from (sources.go), and whether each is alive. */}}
 {{define "sources"}}{{$loc := .P.Loc}}{{with .V}}
-<h2 id="incident-sources">{{t "Incident sources"}}</h2>
+<h3 id="incident-sources">{{t "Incident sources"}}</h3>
 <p>{{t "Where the incidents firings are judged against come from, and whether each is alive, over the last four weeks."}}</p>
 {{if .Quiet}}<p class="notice status-warn"><span class="sign" aria-hidden="true">⚠&#xFE0E;</span> {{t "No incident written down in two weeks or more: check they are still being written down."}}</p>{{end}}
 <div class="scroll" tabindex="0" role="region" aria-label="{{t "Incident sources"}}"><table class="sources">

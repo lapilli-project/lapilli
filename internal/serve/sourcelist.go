@@ -249,6 +249,10 @@ type sourceItem struct {
 	// a 429 yielded to), so that Prometheus not read meanwhile isn't quiet,
 	// or that a source read beside the rules was passed over (noteHeld).
 	counted, held bool
+	// Bound is how long it may go unread before it is quiet; Reason says,
+	// in the reader's language, what is wrong with it: the page's alone.
+	Bound  time.Duration `json:"-"`
+	Reason string        `json:"-"`
 }
 
 // sourceStale is how long a source read on the runs' clock may go without
@@ -471,6 +475,7 @@ func (s *Server) judgeSource(it *sourceItem, now time.Time, failing map[string]t
 	if !it.counted {
 		it.Failures = -1
 	}
+	it.Bound = bound
 	switch {
 	case fails:
 		it.State = "failing"
@@ -796,7 +801,10 @@ func (s *Server) sourcesFor(ctx context.Context, adminReads bool, l string) ([]s
 
 // sourcesView is the Sources page.
 type sourcesPageView struct {
-	Items                       []sourceItem
+	Items []sourceItem
+	// Problems are the sources that are down, failing or quiet, each with
+	// what is wrong, the worst first; Items has them first too.
+	Problems                    []sourceItem
 	OK, Failing, Quiet, Pending int
 	Down                        int
 	Cursor                      time.Time
@@ -807,8 +815,29 @@ func (s *Server) sourcesPage(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	l := lang(r)
+	for i := range items {
+		items[i].Reason = sourceReason(l, items[i], s.now())
+	}
+	rank := func(it sourceItem) int {
+		switch {
+		case it.Down:
+			return 0
+		case it.State == "failing":
+			return 1
+		case it.State == "quiet":
+			return 2
+		case it.State == "pending":
+			return 3
+		}
+		return 4
+	}
+	slices.SortStableFunc(items, func(a, b sourceItem) int { return rank(a) - rank(b) })
 	v := sourcesPageView{Items: items}
 	for _, it := range items {
+		if rank(it) < 3 {
+			v.Problems = append(v.Problems, it)
+		}
 		switch it.State {
 		case "ok":
 			v.OK++
@@ -947,3 +976,64 @@ func (it sourceItem) KindText() string { return sourceKindText[it.Kind] }
 // count.
 func (it sourceItem) RuleCount() int { return *it.Rules }
 func (it sourceItem) HasRules() bool { return it.Rules != nil }
+
+// Behind is how far behind now what a source gave reaches, when that says
+// something: not for one that fails, nor for one it is under a minute.
+func (it sourceItem) Behind() time.Duration {
+	if it.Lag == nil || it.State == "failing" || *it.Lag < time.Minute {
+		return 0
+	}
+	return *it.Lag
+}
+
+// shownName is a source's name as the page says it, in lang.
+func (it sourceItem) shownName(lang string) string {
+	if it.Raw {
+		return it.Name
+	}
+	return tr(lang, it.Name)
+}
+
+// sourceReason says what is wrong with a source, leading with the source:
+// "Prometheus: nothing since 11-03 00:00, past its 2h bound". Empty for one
+// that is working, or waiting to be read.
+func sourceReason(lang string, it sourceItem, now time.Time) string {
+	name := it.shownName(lang)
+	at := func(t time.Time) string { return t.Format("2006-01-02 15:04") }
+	switch it.State {
+	case "failing":
+		var b strings.Builder
+		if it.Down && it.Failures >= sourceDownAfter {
+			b.WriteString(tr(lang, "%s: down, its last %d reads failed", name, it.Failures))
+		} else if it.Down {
+			b.WriteString(tr(lang, "%s: down, failing since %s", name, at(failSince(it))))
+		} else {
+			b.WriteString(tr(lang, "%s: its last read failed at %s", name, at(it.LastFailed)))
+		}
+		if !it.LastOK.IsZero() {
+			b.WriteString(". " + tr(lang, "Last read well at %s.", at(it.LastOK)))
+		} else {
+			b.WriteString(". " + tr(lang, "It has never been read well."))
+		}
+		return b.String()
+	case "quiet":
+		return tr(lang, "%s: nothing since %s, past its %s bound", name, at(it.LastOK), shownDur(it.Bound))
+	}
+	return ""
+}
+
+// failSince is when a failing source started to fail, as far as is known.
+func failSince(it sourceItem) time.Time {
+	if !it.LastOK.IsZero() {
+		return it.LastOK
+	}
+	return it.LastFailed
+}
+
+// ReadTook is how long the last read took, when it is long enough to say.
+func (it sourceItem) ReadTook() time.Duration {
+	if it.Took == nil || *it.Took < time.Second {
+		return 0
+	}
+	return *it.Took
+}

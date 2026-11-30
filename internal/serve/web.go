@@ -1657,7 +1657,7 @@ func (s *Server) postSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	values := map[string]string{}
-	fp := s.settingsFail("settings", "#settings")
+	fp := s.settingsFail("settings", "#matching")
 	var errs []fieldErr
 	for _, st := range settable {
 		v := strings.TrimSpace(r.PostFormValue(st.key))
@@ -1679,6 +1679,9 @@ func (s *Server) postSettings(w http.ResponseWriter, r *http.Request) {
 		values[st.key] = v
 	}
 	if len(errs) > 0 {
+		if strings.HasPrefix(errs[0].Field, "noisy-") {
+			fp.anchor = "#noise" // the noise section's form, not the matching one
+		}
 		s.formFail(w, r, fp, errs...)
 		return
 	}

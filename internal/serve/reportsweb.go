@@ -80,6 +80,9 @@ type reportLine struct {
 	Stopped string `json:"stopped,omitempty"`
 	// Unknown are the destinations it names that nothing names now.
 	Unknown []string `json:"unknown_dests,omitempty"`
+	// Words is when it is sent, said in words in the reader's language:
+	// the page's alone.
+	Words string `json:"-"`
 }
 
 // digestSections are what the weekly digest holds.
@@ -266,6 +269,9 @@ func (s *Server) reportsPage(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	for i := range lines {
+		lines[i].Words = reportWords(lang(r), lines[i].Schedule, lines[i].Span)
+	}
 	v := reportsView{Lines: lines, Sections: ledger.ReportSections, Default: ledger.DefaultSections, Most: ledger.MaxScheduled}
 	v.Everyone, v.Teams, v.Dests = s.reportPicks(r, own)
 	v.Form = s.reportFormOf(r, own, nil)
@@ -301,6 +307,7 @@ func (s *Server) reportPage(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	line.Words = reportWords(lang(r), line.Schedule, line.Span)
 	v := reportView{reportLine: line, Edit: r.URL.Query().Get("edit") == "1"}
 	v.Preview, err = s.preview(r.Context(), line.Scheduled)
 	if err != nil {
@@ -377,6 +384,7 @@ var errTeamDest = errors.New("a team's report goes to its team's own destination
 // digestPage is the weekly digest, and how it would be sent now.
 func (s *Server) digestPage(r *http.Request) (any, error) {
 	v := reportView{reportLine: *s.digestLineAll(r.Context()), Edit: r.URL.Query().Get("edit") == "1" && s.role(r) == admin}
+	v.Words = reportWords(lang(r), v.Schedule, v.Span)
 	var err error
 	if v.Preview, err = s.digestPreview(r.Context()); err != nil {
 		v.Why = message(lang(r), err)

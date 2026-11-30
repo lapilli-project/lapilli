@@ -3,18 +3,19 @@ serve reads, each as an object with a state, as Argo CD shows its
 applications. */}}
 {{define "sourcelist"}}{{$title := t "Data sources"}}{{template "top" (titled . $title)}}{{$loc := .Loc}}{{with .View}}
 <h1>{{$title}}</h1>
-<p class="lede">{{t "Every source lapilli serve reads: when each was last read well, its last error, the rules it gave, and how far behind it is. One whose reads fail three times in a row, or that goes quiet past its bound, is down: the webhook and Slack are told once, and once when it is back."}}</p>
+<p class="lede">{{t "Whether each source lapilli serve reads is being read well."}}</p>
+<details class="howto"><summary>{{t "How it works"}}</summary><p class="quiet">{{t "Each source's last good read, the rules it gave, and how far behind it is. One whose reads fail three times in a row, or that goes quiet past its bound, is down: the webhook and Slack are told once, and once when it is back."}}</p></details>
 {{if .Items}}<p>{{t "%d working, %d failing, %d quiet, %d waiting." .OK .Failing .Quiet .Pending}}{{if .Down}} <strong class="status-bad"><span aria-hidden="true">✕</span> {{t "%d down" .Down}}</strong>{{end}}</p>
+{{if .Problems}}<div class="notice status-bad" role="status"><p><span class="sign" aria-hidden="true">✕</span> {{t "What is wrong"}}</p><ul>{{range .Problems}}<li>{{.Reason}}</li>{{end}}</ul></div>{{end}}
 <div class="scroll" tabindex="0" role="region" aria-label="{{t "Sources"}}"><table class="sources">
-<thead><tr><th scope="col">{{t "Source"}}</th><th scope="col">{{t "Kind"}}</th><th scope="col">{{t "State"}}</th><th scope="col">{{t "Last read well"}}</th><th scope="col" class="n">{{t "Rules"}}</th><th scope="col">{{t "Behind, and the last read"}}</th><th scope="col">{{t "Last error"}}</th></tr></thead>
+<thead><tr><th scope="col">{{t "Source"}}</th><th scope="col">{{t "Kind"}}</th><th scope="col">{{t "State"}}</th><th scope="col">{{t "Last read well"}}</th><th scope="col" class="n">{{t "Rules"}}</th><th scope="col">{{t "Behind"}}</th></tr></thead>
 <tbody>{{range .Items}}<tr>
 <th scope="row">{{if .Raw}}<bdi>{{.Name}}</bdi>{{else}}{{t .Name}}{{end}}{{with .From}} <code>{{.}}</code>{{end}}{{with .Where}}<br><span class="quiet where"><bdi>{{.}}</bdi></span>{{end}}</th>
 <td class="kind">{{tin "source kind" .KindText}}</td>
-<td class="state"><span class="{{status "source" .State}}">{{if eq .State "ok"}}✓ {{t "working"}}{{else if eq .State "quiet"}}⚠&#xFE0E; {{t "quiet"}}{{else if eq .State "failing"}}✕ {{t "failing"}}{{else}}↻ {{t "waiting"}}{{end}}</span>{{if .Down}}<br><span class="status-bad"><span aria-hidden="true">✕</span> {{t "down"}}</span>{{end}}{{if gt .Failures 0}}<br><span class="quiet">{{t "%d reads in a row failed" .Failures}}</span>{{end}}</td>
-<td class="t">{{if .LastOK.IsZero}}–{{else}}{{at $loc .LastOK}}{{end}}</td>
+<td class="state"><span class="{{status "source" .State}}">{{if eq .State "ok"}}✓ {{t "working"}}{{else if eq .State "quiet"}}⚠&#xFE0E; {{t "quiet"}}{{else if eq .State "failing"}}✕ {{t "failing"}}{{else}}↻ {{t "waiting"}}{{end}}</span>{{if .Down}} <span class="status-bad"><span aria-hidden="true">✕</span> {{t "down"}}</span>{{end}}{{if gt .Failures 0}}<br><span class="quiet">{{t "%d reads in a row failed" .Failures}}</span>{{end}}{{with .LastError}}<br><span class="status-bad">{{flagsAsCode .}}</span>{{end}}</td>
+<td class="t">{{if .LastOK.IsZero}}<span class="quiet">{{t "never"}}</span>{{else}}{{at $loc .LastOK}}{{end}}</td>
 <td class="n">{{if .HasRules}}{{.RuleCount}}{{else}}–{{end}}</td>
-<td>{{with .Lag}}{{t "%s behind" (dur .)}}{{end}}{{if and .Lag .Took}}<br>{{end}}{{with .Took}}<span class="quiet">{{t "the last read took %s" (dur .)}}</span>{{end}}{{if not (or .Lag .Took)}}–{{end}}</td>
-<td class="err">{{with .LastError}}<span class="status-bad"><span aria-hidden="true">✕</span> {{flagsAsCode .}}</span>{{end}}{{if and .LastError (not .LastFailed.IsZero)}}<br><span class="quiet">{{at $loc .LastFailed}}</span>{{end}}{{if not .LastError}}–{{end}}</td>
+<td>{{with .Behind}}{{t "%s behind" (dur .)}}{{else}}–{{end}}{{with .ReadTook}}<br><span class="quiet">{{t "the last read took %s" (dur .)}}</span>{{end}}</td>
 </tr>{{end}}</tbody>
 </table></div>
 {{else}}{{template "empty" (emptyOf "first" "No source is read yet." "lapilli serve lists here each source it is told to read: its rules, Prometheus, the incidents and what jobs copy in.")}}{{end}}
