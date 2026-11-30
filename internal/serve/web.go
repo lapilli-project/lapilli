@@ -1346,9 +1346,7 @@ func (s *Server) oops(w http.ResponseWriter, r *http.Request, err error) {
 	// where to look instead, and the list it would have been in.
 	if a, ok := absentOf(r, err); ok && code == http.StatusNotFound {
 		v.Heading, v.Err = tr(p.Lang, "Not found"), tr(p.Lang, a.msg, a.arg)
-		for _, l := range a.links {
-			v.Links = append(v.Links, l)
-		}
+		v.Links = append(v.Links, a.links...)
 		c := crumbsOf[a.list]
 		p.Crumb, p.Short = crumbOf{Group: c.Group, Name: c.Name, Href: c.Href, Item: true}, v.Heading
 	}

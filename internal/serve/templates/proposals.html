@@ -12,7 +12,7 @@
 <thead><tr><th scope="col">#</th><th scope="col">{{t "Rule"}}</th><th scope="col">{{t "Change"}}</th><th scope="col">{{t "Way"}}</th><th scope="col">{{t "State"}}</th><th scope="col">{{t "Made"}}</th></tr></thead>
 <tbody>{{range .V}}<tr><td class="pid"><a href="{{$.P.Link (printf "/proposals/%d" .ID)}}">#{{.ID}}</a></td><td class="prule"><a href="{{$.P.Rule .Rule}}"><bdi>{{.Rule}}</bdi></a>{{if .Stale}}<br><span class="status-warn"><span aria-hidden="true">⚠&#xFE0E;</span> {{t "the rule changed since"}}</span>{{end}}</td>
 <td class="pchange">{{listChange $.P.Lang .}}{{if .Agent}}<br><span class="status-warn"><span aria-hidden="true">⚙&#xFE0E;</span> {{t "proposed by an agent"}}</span>{{end}}{{if .Outlasts}}<br><span class="status-warn"><span aria-hidden="true">⚠&#xFE0E;</span> {{t "as proposed, one event alone can't fire it"}}</span>{{end}}</td><td class="pway">{{template "proposalpath" .Path}}</td>
-<td class="pstate">{{template "proposalbadge" .Badge}}{{if eq .State "proposed"}} <span class="quiet">{{t "%d of %d approvals" .Have .Need}}</span>{{end}}{{if .StaleWhy}}<br><span class="badge check status-warn"><span aria-hidden="true">⟳</span> {{t "stale: backtest it again"}}</span>{{end}}</td>
+<td class="pstate">{{template "proposalbadge" .Badge}}{{if eq .State "proposed"}} <span class="quiet">{{if eq .Need 1}}{{t "%d of 1 approval" .Have}}{{else}}{{t "%d of %d approvals" .Have .Need}}{{end}}</span>{{end}}{{if .StaleWhy}}<br><span class="badge check status-warn"><span aria-hidden="true">⟳</span> {{t "stale: backtest it again"}}</span>{{end}}</td>
 <td class="t pmade">{{at .Loc .Made}}<br><span class="quiet">{{who .MadeBy}}</span></td></tr>{{end}}</tbody>
 </table></div>{{else}}<p class="quiet">{{t "None."}}</p>{{end}}{{end}}
 
