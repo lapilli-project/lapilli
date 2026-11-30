@@ -467,7 +467,7 @@ func TestGoalsPeriodAfterRun(t *testing.T) {
 		t.Errorf("Slack: %q", got)
 	}
 	n.Goal.Team, n.Goal.Teams, n.Goal.Value, n.Goal.Before = "*", []goalNoticeTeam{{"payments", ptr(0.1)}}, nil, nil
-	if got := s.line(n); got != "lapilli: Goal launch-no-worse missed during launch Search, new ranking, 2026-10-28 12:00 → 2026-10-28 12:45 by 1 teams: payments (10%); the goal is no worse than before, by 5%." {
+	if got := s.line(n); got != "lapilli: Goal launch-no-worse missed during launch Search, new ranking, 2026-10-28 12:00 → 2026-10-28 12:45 by 1 team: payments (10%); the goal is no worse than before, by 5%." {
 		t.Errorf("Slack, of each team's: %q", got)
 	}
 }
@@ -617,7 +617,7 @@ func TestGoalsPeriodPages(t *testing.T) {
 	}
 	// A team with goals over a period alone: the card says its occurrences.
 	declare(t, s, "goals:\n  - {name: sale-each-missed, team: \"*\", each: sale, measure: incidents.missed, at_most: 0}\n")
-	if body := asEditor("/?team=payments"); !strings.Contains(body, "1 of 1 occurrences met") || strings.Contains(body, "No goal was worked out for the week of") {
+	if body := asEditor("/?team=payments"); !strings.Contains(body, "1 of 1 occurrence met") || strings.Contains(body, "No goal was worked out for the week of") {
 		i := strings.Index(body, "<h2>Goals</h2>")
 		t.Errorf("payments's card, of goals over a period alone: %s", body[i:i+600])
 	}

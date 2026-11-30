@@ -92,12 +92,12 @@ func TestWokenNoRecord(t *testing.T) {
 func TestSentLineNoRecord(t *testing.T) {
 	parallel(t)
 	x := &sentLine{Notifications: 9, Rules: 2, Repeats: 1, Asleep: 4, ForNothing: 7, Most: []sentFor{{"Errors", 5}, {"Slow", 2}}}
-	if got := x.text("en"); got != "Notifications sent, as the alert managers sent them: 9, for 2 rules; 1 repeats, 4 while people slept, 7 for firings that caught nothing. The most for nothing: Errors (5), Slow (2)." {
+	if got := x.text("en"); got != "Notifications sent, as the alert managers sent them: 9, for 2 rules; 1 repeat, 4 while people slept, 7 for firings that caught nothing. The most for nothing: Errors (5), Slow (2)." {
 		t.Errorf("with a record: %q", got)
 	}
 	x.NoRecord = true
 	got := x.text("en")
-	if got != "Notifications sent, as the alert managers sent them: 9, for 2 rules; 1 repeats, 4 while people slept, 7 for firings with no incident written down to judge them by. The most for those firings: Errors (5), Slow (2)." ||
+	if got != "Notifications sent, as the alert managers sent them: 9, for 2 rules; 1 repeat, 4 while people slept, 7 for firings with no incident written down to judge them by. The most for those firings: Errors (5), Slow (2)." ||
 		strings.Contains(got, "for nothing") {
 		t.Errorf("no record: %q", got)
 	}

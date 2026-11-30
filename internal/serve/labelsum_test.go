@@ -169,7 +169,7 @@ func TestManyLabelsSummedUp(t *testing.T) {
 	page := manyLabelled(t, s)
 	h := s.Handler()
 	code, body := askAs(t, h, http.MethodGet, manyLabelsTry, nil, "", "same-origin")
-	if code != 200 || !strings.Contains(body, "1 windows found;") {
+	if code != 200 || !strings.Contains(body, "1 window found;") {
 		t.Fatalf("%d\n%s", code, body)
 	}
 	cell := regexp.MustCompile(`(?s)<td class="labels">(.*?)</td>`).FindStringSubmatch(body)

@@ -489,7 +489,7 @@ func TestImpactStaleImpact(t *testing.T) {
 		t.Fatalf("stale before: %+v", w)
 	}
 	_, body := askAs(t, s.Handler(), http.MethodGet, "/settings?impact-try=1&impact=impact+%3E+1", nil, "ana@example.com", "same-origin")
-	if !strings.Contains(body, "1 waiting proposals would need a new backtest") {
+	if !strings.Contains(body, "1 waiting proposal would need a new backtest") {
 		t.Errorf("the try doesn't say so:\n%s", body)
 	}
 	if code, _ := askAs(t, s.Handler(), http.MethodPost, "/settings/impact", url.Values{"impact": {"impact > 1"}}, "ana@example.com", "same-origin"); code != http.StatusSeeOther {
