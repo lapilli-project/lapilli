@@ -89,7 +89,7 @@
 {{define "windows"}}{{$title := t "Quiet windows"}}{{template "top" (titled . $title)}}{{$loc := .Loc}}{{$ro := .Status.ReadOnly}}{{with .View}}
 <div class="head"><h1>{{$title}}</h1>{{template "action" (quiet (mainAction $ "Add a quiet window" (editsAny $.Status) "team" ""))}}</div>
 <p class="lede">{{t "Times when firings are expected to be noise, such as a deploy or maintenance."}}</p>
-<details class="howto"><summary>{{t "How it works"}}</summary><p class="quiet">{{t "A firing that starts in a quiet window and matches it, and catches nothing, is excused, neither white nor black, so it doesn't weigh on the rule's precision. One that caught an incident still counts."}}</p></details>
+<details class="howto"><summary>{{t "How it works"}}</summary><p class="quiet">{{t "A firing that starts in a quiet window and matches it, and catches nothing, is excused, counted as neither caught something nor caught nothing, so it doesn't weigh on the rule's precision. One that caught an incident still counts."}}</p></details>
 {{template "saved" $}}{{template "formtop" $}}
 <div class="scroll" tabindex="0" role="region" aria-label="{{t "Quiet windows"}}"><table class="windows">
 <thead><tr><th scope="col">{{t "Window"}}</th><th scope="col">{{t "When it is quiet"}}</th><th scope="col">{{t "Team"}}</th><th scope="col">{{t "Rules matching"}}</th><th scope="col">{{t "Labels"}}</th><th scope="col">{{t "By"}}</th></tr></thead>

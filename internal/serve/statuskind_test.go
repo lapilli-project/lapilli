@@ -256,7 +256,7 @@ var statusWant = []struct {
 	// warn
 	{regexp.MustCompile(`^● Noisy`), "warn", []string{"/rules"}},
 	{regexp.MustCompile(`^≠ Differs$`), "warn", []string{"/rules", "/rules/Errors"}},
-	{regexp.MustCompile(`^◌ Not replayed$`), "warn", []string{"/rules"}},
+	{regexp.MustCompile(`^◌ Not backtested$`), "warn", []string{"/rules"}},
 	{regexp.MustCompile(`^⚠\x{FE0E} \d+ to check$`), "warn", []string{"/rules/Errors"}},
 	{regexp.MustCompile(`^◷ awaiting approval`), "warn", []string{"/proposals", "/proposals/1", "@task:proposal"}},
 	{regexp.MustCompile(`^⟳ stale: backtest it again$`), "warn", []string{"/proposals"}},
@@ -277,7 +277,7 @@ var statusWant = []struct {
 	{regexp.MustCompile(`notices? failed in the last day|wasn't sent: its last try failed`), "warn", []string{"/notify/manage", "/notify/settings"}},
 	{regexp.MustCompile(`No incident written down has started|check they are still being written down`), "warn", []string{"/facet/", "/facet/outcomes"}},
 	{regexp.MustCompile(`^⊘ closed \(expired\)$`), "warn", []string{"/proposals?state=all", "@proposal:expired"}},
-	{regexp.MustCompile(`^not as predicted$|^no longer replayed$`), "warn", []string{"/outcomes/outcomes"}},
+	{regexp.MustCompile(`^not as predicted$|^no longer backtested$`), "warn", []string{"/outcomes/outcomes"}},
 	// bad
 	{regexp.MustCompile(`^⊘ closed \(failed\)$`), "bad", []string{"/proposals?state=all", "@proposal:failed"}},
 	{regexp.MustCompile(`^✕ grafana: 500$`), "bad", []string{"@proposal:failed"}},

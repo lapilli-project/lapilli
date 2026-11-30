@@ -52,7 +52,7 @@
 {{with .Sources}}{{template "sources" (on $ .)}}{{end}}
 <h3 id="started-with">{{t "Flags set where lapilli serve is started"}}</h3>
 <p id="setting-match-strict"><code>--match-strict</code>: {{if .MatchStrict}}{{tbdi "On: a firing that lacks a --match label the incident has doesn't catch it."}}{{else}}{{tbdi "Off: a firing that lacks a --match label the incident has catches it, marked with the label it lacks."}}{{end}} <span class="quiet">{{t "Given where lapilli serve is started, not here: a start with it given or taken away judges every firing again, once."}}</span></p>
-<p id="setting-record-by"><code>--record-by-week</code>: {{if eq .RecordBy "week"}}{{t "On: a firing that caught nothing is judged by the record of its week."}}{{else}}{{t "Off: a firing that caught nothing is judged by the record of its day."}}{{end}} <span class="quiet">{{t "Given where lapilli serve is started, not here; no stone depends on it, so nothing is judged again."}}</span></p>
+<p id="setting-record-by"><code>--record-by-week</code>: {{if eq .RecordBy "week"}}{{t "On: a firing that caught nothing is judged by the record of its week."}}{{else}}{{t "Off: a firing that caught nothing is judged by the record of its day."}}{{end}} <span class="quiet">{{t "Given where lapilli serve is started, not here; no verdict depends on it, so nothing is judged again."}}</span></p>
 <h3 id="config">{{t "Declared configuration"}}</h3>
 {{with .Config}}
 <p>{{tbdi "Teams, quiet windows, reports and roles are declared in %s: serve.config in the Helm chart's values. What it declares is changed there alone." (code (or .File "--config"))}} {{t "A file is kept to once it has been read the same twice in a row, 15 seconds or more apart: a new one, usually within half a minute."}} {{if .Prune}}{{tbdi "What it no longer declares is deleted then (--config-prune), but a team something names, which is the UI's again; a role is taken away."}}{{else}}{{tbdi "What it no longer declares is the UI's again then, but a role, which is taken away, and what is past the UI's most, which is deleted; with --config-prune, the rest is deleted too."}}{{end}}</p>
@@ -96,7 +96,7 @@ line on what it does, and what serve was started with. */}}
 <p class="row"><a href="{{$.Link "/sources"}}">{{t "Sources: how each was last read, and its errors"}}</a> <a href="{{$.Link "/activity"}}">{{t "Activity log"}}</a></p>
 {{with .Config}}{{if .Problems}}{{template "configproblems" (on $ .)}}{{end}}{{end}}
 <div class="scroll" tabindex="0" role="region" aria-labelledby="runs-h"><table>
-<thead><tr><th scope="col">{{t "Kind"}}</th><th scope="col">{{t "Started"}}</th><th scope="col">{{t "Period"}}</th><th scope="col" class="n">{{t "Firings"}}</th><th scope="col">{{t "How it ended"}}</th><th scope="col">{{t "Not replayed"}}</th></tr></thead>
+<thead><tr><th scope="col">{{t "Kind"}}</th><th scope="col">{{t "Started"}}</th><th scope="col">{{t "Period"}}</th><th scope="col" class="n">{{t "Firings"}}</th><th scope="col">{{t "How it ended"}}</th><th scope="col">{{t "Not backtested"}}</th></tr></thead>
 <tbody>{{range .Runs}}
 <tr><td>{{t .Kind}}</td><td class="t">{{at $loc .Started}}</td><td class="t">{{at $loc .From}} → {{at $loc .To}}</td><td class="n">{{.Firings}}</td>
 <td>{{if eq .Kind "held"}}<span class="status-warn"><span aria-hidden="true">⚠&#xFE0E;</span> {{t "held"}}{{with .Error}}: {{.}}{{end}}</span>{{else if .Error}}<span class="status-bad"><span aria-hidden="true">✕</span> {{t "failed"}}: {{flagsAsCode .Error}}</span>{{else}}<span class="status-ok"><span aria-hidden="true">✓</span> {{t "ok"}}</span>{{end}}</td>
@@ -108,9 +108,9 @@ line on what it does, and what serve was started with. */}}
 <tbody>{{range .Sources}}
 <tr><td>{{.Name}}</td><td class="t">{{at $loc .Written}}</td><td class="t">{{at $loc .From}} → {{at $loc .To}}</td><td class="n">{{.Firings}}</td><td class="n">{{.Rules}}</td><td class="t">{{at $loc .Changed}}</td></tr>{{else}}<tr><td colspan="6" class="quiet">{{t "None yet."}}</td></tr>{{end}}</tbody>
 </table></div>{{end}}
-{{with .Check}}<h2>{{t "The replay beside what really fired"}}</h2>
-<p>{{if .To.IsZero}}{{t "Not yet: a day is set beside what really fired once the runs won't replay it again."}}{{else}}{{t "Set beside %s up to %s." (join .Series ", ") (at $loc .To)}}{{end}}
-{{with .Alarms}}<br>{{t "For a cloud's own alarms that are replayed, their history copied in under %s stands in: a day is set beside it once its copies reach past it." (join . ", ")}}{{end}}
+{{with .Check}}<h2>{{t "The backtest beside what really fired"}}</h2>
+<p>{{if .To.IsZero}}{{t "Not yet: a day is set beside what really fired once the runs won't backtest it again."}}{{else}}{{t "Set beside %s up to %s." (join .Series ", ") (at $loc .To)}}{{end}}
+{{with .Alarms}}<br>{{t "For a cloud's own alarms that are backtested, their history copied in under %s stands in: a day is set beside it once its copies reach past it." (join . ", ")}}{{end}}
 {{with .Empty}}<br><strong class="status-warn"><span aria-hidden="true">⚠&#xFE0E;</span> {{tbdi "%s held nothing over %s: the rules it is for weren't checked that day. A store may not keep it; --check-series names another." (join . ", ") (day $loc $.View.Check.EmptyDay)}}</strong>{{end}}
 {{with .History}}<br>{{t "For Grafana's rules, its own alert state history, kept in %s, stands in for GRAFANA_ALERTS." .}}{{end}}
 {{if eq .HistoryOff "from"}}<br><strong class="status-warn"><span aria-hidden="true">⚠&#xFE0E;</span> {{t "Grafana's alert state history holds no change of state from before %s: its rules weren't checked that day. Grafana may keep none that far back." (day $loc .EmptyDay)}}</strong>{{end}}
@@ -272,7 +272,7 @@ entries. */}}
 <form method="post" action="/settings/impact-rules" class="criteria">{{range $p.Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}
 <div class="field"><label for="impact-rules-text">{{tbdi "Rule entries, as --impact-file's rules: a YAML list, each with rules or labels, signals, and match if not each signal's own"}}</label>
 <textarea id="impact-rules-text" name="rules" rows="8" spellcheck="false" maxlength="32768" aria-describedby="impact-rules-more">{{.Text}}</textarea>
-<p class="quiet" id="impact-rules-more">{{t "Each may give lead, how long before its signals' windows a firing of its rules still catches them, from 0 to 1d, in place of each signal's; and require, labels a firing of its rules and a window of its signals must both carry for the one to catch the other."}} {{t "One may say judged: false in place of signals: its rules' firings are counted, never white nor black, and catch nothing."}}</p></div>
+<p class="quiet" id="impact-rules-more">{{t "Each may give lead, how long before its signals' windows a firing of its rules still catches them, from 0 to 1d, in place of each signal's; and require, labels a firing of its rules and a window of its signals must both carry for the one to catch the other."}} {{t "One may say judged: false in place of signals: its rules' firings are counted, not judged, and catch nothing."}}</p></div>
 <p><button>{{t "Save the rule entries"}}</button> <button formmethod="get" formaction="/settings#signals-tried" name="rules-try" value="1" class="quiet-button">{{t "Try them on the last four weeks"}}</button>{{if .Changed}} <button name="reset" value="1" class="quiet-button">{{t "back to the start"}}</button>{{end}}</p>
 </form></details>{{end}}{{end}}
 {{with .SignalsTried}}{{template "signalstried" (on $p .)}}{{end}}

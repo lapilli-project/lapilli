@@ -1584,7 +1584,7 @@ func (s *Server) rule(r *http.Request, html bool) (ruleView, error) {
 		slices.Reverse(v.Changes)
 		if last != nil {
 			for _, u := range last.Unseen() {
-				v.Unseen = append(v.Unseen, tr(lang(r), "Replayed in part: %s.", tr(lang(r), verdict.UnseenText(u))))
+				v.Unseen = append(v.Unseen, tr(lang(r), "Backtested in part: %s.", tr(lang(r), verdict.UnseenText(u))))
 			}
 			v.For = verdict.Duration(last.For)
 		}
@@ -2421,7 +2421,7 @@ func nearText(l string, nm verdict.NearMiss) nearLine {
 			verdict.Delay(nm.From), verdict.Duration(nm.For), verdict.Delay(nm.Fired), verdict.Duration(nm.NewFor), verdict.Delay(nm.Delay))
 	}
 	if nm.After != nil {
-		x.Cost = tr(l, "That week it would have fired %d times instead of %d, %d of them catching nothing.", nm.After.Firings, nm.Before.Firings, nm.After.Black)
+		x.Cost = trCount(l, nm.After.Firings, 0, "That week it would have fired once instead of %d, %d of them catching nothing.", "That week it would have fired %d times instead of %d, %d of them catching nothing.", nm.After.Firings, nm.Before.Firings, nm.After.Black)
 	}
 	return x
 }

@@ -100,9 +100,9 @@ func tabsShown(t *testing.T, h http.Handler, path string) []string {
 // weeks" left out, as the page says its period once, at its top.
 var oldTexts = map[string]string{
 	"%d of the last %d whole weeks had one.": "of the last %d whole weeks", "%d times": "",
-	"A cloud's alarm, read with --alarms, that Lapilli doesn't replay: it has no record, since no history is tied to it.":           "",
-	"A cloud's alarm, read with --alarms: its history, copied in under %s from %s on, is its record, as Lapilli doesn't replay it.": "",
-	"A firing re-fired when it started within %s of the same alert last resolving.":                                                 "", "About this rule": "",
+	"A cloud's alarm, read with --alarms, that Lapilli doesn't backtest: it has no record, since no history is tied to it.":           "",
+	"A cloud's alarm, read with --alarms: its history, copied in under %s from %s on, is its record, as Lapilli doesn't backtest it.": "",
+	"A firing re-fired when it started within %s of the same alert last resolving.":                                                   "", "About this rule": "",
 	"Add a task about this rule": "", "All its firings, by day": "",
 	"Another rule caught every one of them as soon, at the same severity or above: taken away, none would have been missed or caught later.": "",
 	"As the rules read last have it, when it fires. It was written by whoever writes the rules: shown as it is, never run or followed.":      "",
@@ -114,24 +114,24 @@ var oldTexts = map[string]string{
 	"Its alerts that re-fired most": "", "Its notification templates weren't checked: %s.": "", "kept %s": "", "Labels": "",
 	"Latest firings": "", "No notification was sent for it over twelve weeks.": "No notification was sent for it.",
 	"No team owns it.": "", "Noisy, %d weeks running.": `template "badges"`, "Noisy.": `template "badges"`,
-	"None of its firings re-fired in twelve weeks.": "Share of its firings that refired", "None.": "", "Not replayed: %s": "", "Note": "",
-	"Nothing to fix in what it says, as far as can be told.": "", "Notifications are counted from %s, when the first told of it.": "",
+	"None of its firings re-fired in twelve weeks.": "Share of its firings that refired", "None.": "", "Not backtested: %s": "", "Note": "",
+	"Nothing to fix in its alert text, as far as can be told.": "", "Notifications are counted from %s, when the first told of it.": "",
 	"Notified": "",
 	"Of its firings over twelve weeks, %d came during a deploy of what they are about, %d of them catching something: precision %s with them, %s without.": "Firings during deploys",
 	"Of the firings that caught nothing, %d came while people slept, and %d more off hours.":                                                               "Firings while asleep",
 	"Of the repeats, %d were for firings that caught nothing: what repeat_interval cost.":                                                                  "Notifications that were repeats",
-	"only in the replay": "", "only in what really fired": "",
-	"Over the last week its replay differed from how it really fired: %d of %d firings alike. Its stones rest on that replay.":                                                                              "",
+	"only in the backtest": "", "only in what really fired": "",
+	"Over the last week its backtest differed from how it really fired: %d of %d firings alike. Its verdicts rest on that backtest.":                                                                        "",
 	"Over twelve weeks, %d notifications were sent for it: %d of them repeats, %d while people slept and %d more off hours; %d were for firings that caught nothing, and %d tell of no firing Lapilli has.": "Notifications sent",
 	"Over twelve weeks, %d of its %d firings re-fired (%s).": "Refired firings",
-	"Over twelve weeks, beside what really fired: %d%% alike, of %d firings; %d only in the replay, %d only in what really fired; the alike ones started %s apart on average.": "Alike with what really fired",
+	"Over twelve weeks, beside what really fired: %d%% alike, of %d firings; %d only in the backtest, %d only in what really fired; the alike ones started %s apart on average.": "Alike with what really fired",
 	// Its numbers are the panel's, its refires the firings tab's.
 	"Over twelve weeks: fired %d times, %d caught something, %d nothing; precision %s, refired %d.": "%d of %d caught something",
 	"Owned by %s.": "", "Propose it, for a person to approve": "",
 	"Recorded in %s and copied in: Lapilli has what it fired, not its condition, so it can't say what a change to it would do.": "",
-	"refired": "", "Refired": "", "Replayed over the week before %s, as it was and as it is:": "", "Runbook": "", "Save": "",
-	"Severity %s.": "Severity", "Share": "", "Start": "", "Stone": "", "Summary": "", "taken away": "", "Tasks": "", "Team": "",
-	"The last firings found only one way": "", "Tune %s": "", "Versions": "", "Week": "", "What is to become of it": "", "What it says": "",
+	"refired": "", "Refired": "", "Backtested over the week before %s, as it was and as it is:": "", "Runbook": "", "Save": "",
+	"Severity %s.": "Severity", "Share": "", "Start": "", "Verdict": "", "Summary": "", "taken away": "", "Tasks": "", "Team": "",
+	"The last firings found only one way": "", "Tune %s": "", "Versions": "", "Week": "", "What is to become of it": "", "Its alert text": "",
 	"Group %s.": "Group",
 	// The partials it drew; its sparkline is the strip.
 	`template "comments"`: "", `template "notified"`: "", `template "ruleproposals"`: `define "ruleproposals"`, `template "tasklist"`: "", `template "spark"`: "The last 84 days",
@@ -202,8 +202,8 @@ func TestRuleSectionsKept(t *testing.T) {
 	}
 	// The sections, each in its tab, and in no other.
 	for tab, headings := range map[string][]string{
-		"overview":  {"What to do first", "About this rule", "Incidents it caught", "What it says"},
-		"firings":   {"Latest firings", "Refired", "Notifications", "While people slept, and off hours", "During deploys", "The replay beside what really fired"},
+		"overview":  {"What to do first", "About this rule", "Incidents it caught", "Its alert text"},
+		"firings":   {"Latest firings", "Refired", "Notifications", "While people slept, and off hours", "During deploys", "The backtest beside what really fired"},
 		"versions":  {"Versions", "From %s, beside the version before"},
 		"proposals": {"Proposals", "Propose a change", "Changes reviewed"},
 		"activity":  {"Tasks", `template "comments"`},
@@ -244,7 +244,7 @@ func TestRuleSectionsKept(t *testing.T) {
 		"/rules/Errors?tab=firings":         {"Notifications are kept only since", "Alike with what really fired", "The last firings found only one way"},
 		"/rules/Errors?tab=firings&weeks=1": {"Notifications sent", "counted since"},
 		"/rules/Flapping?tab=firings":       {"Refired firings", "Its alerts that re-fired most", "Firings during deploys"},
-		"/rules/Errors":                     {"It caught 1 incidents", `"for" 2m → 15m`, "What it says has 2 problems of fact."},
+		"/rules/Errors":                     {"It caught 1 incidents", `"for" 2m → 15m`, "Its alert text has 2 problems of fact."},
 		"/rules/Errors?tab=proposals":       {"A new \"for\"", "Propose deleting it"},
 	} {
 		_, body, _ := get(t, h, path)
@@ -370,8 +370,8 @@ func TestRuleConds(t *testing.T) {
 	h := s.Handler()
 	_, body, _ := get(t, h, "/rules/Errors")
 	for _, want := range []string{`<summary class="status-warn"><span aria-hidden="true">⚠&#xFE0E;</span> 2 to check</summary>`,
-		`What it says has 2 problems of fact. <a href="/rules/Errors#says">What it says</a>`,
-		`Its stones rest on that replay. <a href="/rules/Errors?tab=firings#check">The replay beside what really fired</a>`} {
+		`Its alert text has 2 problems of fact. <a href="/rules/Errors#says">Its alert text</a>`,
+		`Its verdicts rest on that backtest. <a href="/rules/Errors?tab=firings#check">The backtest beside what really fired</a>`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("/rules/Errors: no %s", want)
 		}
@@ -504,7 +504,7 @@ func TestRuleBadgeLegend(t *testing.T) {
 			got = append(got, squashed(nodeText(n)))
 		}
 	}
-	want := []string{"● Noisy", "⚠︎ Caught nothing", "? No record", "○ OK", "– Silent", "⧉ Spare", "≠ Differs", "◌ Not replayed", "⇣ Recorded only", "✓ keep", "± tune", "⊘ retire",
+	want := []string{"● Noisy", "⚠︎ Caught nothing", "? No record", "○ OK", "– Silent", "⧉ Spare", "≠ Differs", "◌ Not backtested", "⇣ Recorded only", "✓ keep", "± tune", "⊘ retire",
 		"✎ Proposed", "⚠︎ Problems to check", "✕ Broken"}
 	if !slices.Equal(got, want) {
 		t.Errorf("legend %q, want %q", got, want)

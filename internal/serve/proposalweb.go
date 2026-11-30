@@ -139,10 +139,10 @@ func headOf(p ledger.Proposal, ev evidence, was time.Duration, known bool) propo
 		return proposalHead{"Deleting %s", []any{rule}}
 	case ledger.KindSays:
 		if ev.Edit != nil && ev.Edit.Unset {
-			return proposalHead{"What %s says: its %s, taken out", []any{rule, v(ev.Edit.Annotation)}}
+			return proposalHead{"The alert text of %s: its %s, taken out", []any{rule, v(ev.Edit.Annotation)}}
 		}
 		if ev.Edit != nil {
-			return proposalHead{"What %s says: its %s, written anew", []any{rule, v(ev.Edit.Annotation)}}
+			return proposalHead{"The alert text of %s: its %s, written anew", []any{rule, v(ev.Edit.Annotation)}}
 		}
 	case ledger.KindUndo:
 		return proposalHead{"Undoing #%d, on %s", []any{p.Follows, rule}}

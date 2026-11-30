@@ -263,7 +263,7 @@ func TestLimitsCountOnce(t *testing.T) {
 	}
 }
 
-// One proposal for a rule at a time, of any kind: a fix to what it says
+// One proposal for a rule at a time, of any kind: a fix to its alert text
 // beside a new for would leave neither as it expects the rule once both
 // were merged, and neither would be seen applied.
 func TestOneProposalPerRule(t *testing.T) {

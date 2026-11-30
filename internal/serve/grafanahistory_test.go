@@ -23,7 +23,7 @@ import (
 	"lapilli.dev/internal/verdict"
 )
 
-// grafanaRule is a Grafana rule replayed against grafanaHistory: errors
+// grafanaRule is a Grafana rule backtested against grafanaHistory: errors
 // above 5, every minute, its title with a colon, as an annotation's tags
 // write as an underscore.
 const grafanaRule = `apiVersion: 1

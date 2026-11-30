@@ -31,7 +31,7 @@ func readOf(at string, err error) error {
 
 func x509Unknown() error { return x509.UnknownAuthorityError{} }
 
-const checkWhat = "setting the replay beside what really fired"
+const checkWhat = "setting the backtest beside what really fired"
 
 // A run's own failure, as work.go sets it for a read of ALERTS, --impact or
 // the history; the other stages read a history source the same way.
@@ -55,7 +55,7 @@ func TestBannerNamesTheSource(t *testing.T) {
 		{"timeout", runWhat, readOf(at, context.DeadlineExceeded), "<code><bdi>http://127.0.0.1:9</bdi></code> didn&#39;t answer in time."},
 		{"denied", runWhat, fmt.Errorf("reading ALERTS: %w", &prom.APIError{Status: 401, Msg: "no"}), "turned Lapilli away (HTTP 401)."},
 		{"forbidden", runWhat, fmt.Errorf("reading ALERTS: %w", &prom.APIError{Status: 403, Msg: "no"}), "turned Lapilli away (HTTP 403)."},
-		{"tls", "replaying the rules", readOf(at, x509Unknown()), "Lapilli couldn&#39;t trust the secure connection to"},
+		{"tls", "backtesting the rules", readOf(at, x509Unknown()), "Lapilli couldn&#39;t trust the secure connection to"},
 		{"other", runWhat, fmt.Errorf("reading ALERTS: %w", &prom.APIError{Status: 500, Msg: "boom"}), "Lapilli couldn&#39;t read <code><bdi>http://127.0.0.1:9</bdi></code>."},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -217,7 +217,7 @@ func TestLedeSaysWhatTheLastRunReplayed(t *testing.T) {
 		s := replayServer(t, 3, "")
 		failRun(t, s, "Errors")
 		_, body, _ := get(t, s.Handler(), "/")
-		if !strings.Contains(body, `<p class="status-bad"><span aria-hidden="true">✕</span> Last run 2026-11-03 12:01 couldn&#39;t replay its one rule: reading errors:`) ||
+		if !strings.Contains(body, `<p class="status-bad"><span aria-hidden="true">✕</span> Last run 2026-11-03 12:01 couldn&#39;t backtest its one rule: reading errors:`) ||
 			!strings.Contains(body, `<a href="/runs">Run history</a>`) {
 			t.Errorf("the lede of a run that replayed its one rule not:\n%s", cutOf(body, `<p class="lede">`, "</section>"))
 		}
@@ -229,7 +229,7 @@ func TestLedeSaysWhatTheLastRunReplayed(t *testing.T) {
 		s := replayServer(t, 3, idleRules)
 		failRun(t, s, "Errors", "Idle", "Idle2")
 		_, body, _ := get(t, s.Handler(), "/")
-		if !strings.Contains(body, `<p class="status-bad"><span aria-hidden="true">✕</span> Last run 2026-11-03 12:01 replayed none of the 3 rules: reading errors:`) {
+		if !strings.Contains(body, `<p class="status-bad"><span aria-hidden="true">✕</span> Last run 2026-11-03 12:01 backtested none of the 3 rules: reading errors:`) {
 			t.Errorf("the lede:\n%s", cutOf(body, `<p class="lede">`, "</section>"))
 		}
 	})
@@ -237,7 +237,7 @@ func TestLedeSaysWhatTheLastRunReplayed(t *testing.T) {
 		s := replayServer(t, 3, idleRules)
 		failRun(t, s, "Idle")
 		_, body, _ := get(t, s.Handler(), "/")
-		if !strings.Contains(body, `<p class="status-warn"><span aria-hidden="true">⚠&#xFE0E;</span> Last run 2026-11-03 12:01: 1 of 3 rules couldn&#39;t be replayed. <a href="/runs">Run history</a></p>`) {
+		if !strings.Contains(body, `<p class="status-warn"><span aria-hidden="true">⚠&#xFE0E;</span> Last run 2026-11-03 12:01: 1 of 3 rules couldn&#39;t be backtested. <a href="/runs">Run history</a></p>`) {
 			t.Errorf("the lede:\n%s", cutOf(body, `<p class="lede">`, "</section>"))
 		}
 	})
@@ -245,7 +245,7 @@ func TestLedeSaysWhatTheLastRunReplayed(t *testing.T) {
 		s := replayServer(t, 3, "")
 		_, body, _ := get(t, s.Handler(), "/")
 		lede := cutOf(body, `class="health quiet"`, "</p>")
-		if strings.Contains(lede, "replay") && strings.Contains(lede, "couldn") || !strings.Contains(lede, "Last run ") {
+		if strings.Contains(lede, "backtest") && strings.Contains(lede, "couldn") || !strings.Contains(lede, "Last run ") {
 			t.Errorf("the lede of a run that went well:\n%s", lede)
 		}
 	})
@@ -279,7 +279,7 @@ func TestWeekNoRunReplayedIsNotZero(t *testing.T) {
 			t.Fatal(err)
 		}
 		_, body, _ := get(t, s.Handler(), "/")
-		notice := "Lapilli replays from 2026-11-02: the week of 2026-10-26 was before it, so nothing in it is known."
+		notice := "Lapilli backtests from 2026-11-02: the week of 2026-10-26 was before it, so nothing in it is known."
 		if strings.Count(body, notice) != 1 {
 			t.Fatalf("the notice, once: %d", strings.Count(body, notice))
 		}
@@ -293,12 +293,12 @@ func TestWeekNoRunReplayedIsNotZero(t *testing.T) {
 		if strings.Contains(tiles, `<div class="tile-value">0</div>`) {
 			t.Error("a tile says 0 of a week that wasn't replayed")
 		}
-		if !strings.Contains(body, "<title>not replayed</title>–</text>") {
+		if !strings.Contains(body, "<title>not backtested</title>–</text>") {
 			t.Error("a chart doesn't mark a week not replayed")
 		}
 		row := cutOf(body, `<td class="t"><span class="d">2026-10-19</span>`, "</tr>")
-		if !strings.Contains(row, `<span class="tag status-unknown">not replayed</span>`) || !strings.Contains(row, `>–</td>`) || regexp.MustCompile(`<td class="n">0</td>`).MatchString(row) {
-			t.Errorf("the table's row of a week not replayed: %s", row)
+		if !strings.Contains(row, `<span class="tag status-unknown">not backtested</span>`) || !strings.Contains(row, `>–</td>`) || regexp.MustCompile(`<td class="n">0</td>`).MatchString(row) {
+			t.Errorf("the table's row of a week not backtested: %s", row)
 		}
 		// The unknown kind, with its sign, never a verdict.
 		if i := strings.Index(body, notice); !strings.Contains(body[i-150:i], `status-unknown`) {
@@ -308,10 +308,10 @@ func TestWeekNoRunReplayedIsNotZero(t *testing.T) {
 	t.Run("in part", func(t *testing.T) {
 		s := replayServer(t, 3, "") // from 2026-10-31 12:00, in the last whole week
 		_, body, _ := get(t, s.Handler(), "/")
-		if !strings.Contains(body, "Lapilli replays from 2026-10-31 12:00: of the week of 2026-10-26, only what came after is known.") {
+		if !strings.Contains(body, "Lapilli backtests from 2026-10-31 12:00: of the week of 2026-10-26, only what came after is known.") {
 			t.Error("a week replayed in part says so")
 		}
-		if strings.Contains(cutOf(body, `<section class="tiles`, "</section>"), "not replayed") {
+		if strings.Contains(cutOf(body, `<section class="tiles`, "</section>"), "not backtested") {
 			t.Error("a week replayed in part is not replayed")
 		}
 	})
@@ -322,7 +322,7 @@ func TestWeekNoRunReplayedIsNotZero(t *testing.T) {
 		if err := s.look(ctx, &raw); err != nil {
 			t.Fatal(err)
 		}
-		const none = "No run has replayed any rule yet: nothing in the week of 2026-10-26 is known."
+		const none = "No run has backtested any rule yet: nothing in the week of 2026-10-26 is known."
 		// Firings only copied in, no run of the replay: nothing says
 		// replaying failed, so a week is drawn as it was, and 0 is 0.
 		at := now.Add(-2 * time.Hour)
@@ -331,7 +331,7 @@ func TestWeekNoRunReplayedIsNotZero(t *testing.T) {
 			t.Fatal(err)
 		}
 		_, body, _ := get(t, s.Handler(), "/")
-		if strings.Contains(body, none) || strings.Contains(body, "not replayed") {
+		if strings.Contains(body, none) || strings.Contains(body, "not backtested") {
 			t.Error("copied-in firings and no replay run: the overview says nothing was replayed")
 		}
 		if tried, err := s.l.ReplayTried(ctx); err != nil || tried {
@@ -340,7 +340,7 @@ func TestWeekNoRunReplayedIsNotZero(t *testing.T) {
 		// A replay tried, and every rule of it failed: none replayed.
 		to := now.Add(time.Hour)
 		if err := s.l.Record(ctx, ledger.Found{From: now, To: to, Run: ledger.Run{Kind: "hourly", Started: to, Finished: to, From: now, To: to,
-			Error: "replayed none of the 1 rules: x"}}, s.cfg.Options); err != nil {
+			Error: "backtested none of the 1 rules: x"}}, s.cfg.Options); err != nil {
 			t.Fatal(err)
 		}
 		_, body, _ = get(t, s.Handler(), "/")

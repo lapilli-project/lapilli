@@ -32,7 +32,7 @@ var expectWhyText = map[string]string{
 	whyNotWhole:        "a week the ledger holds part of",
 	whyNotHeld:         "a week before the ledger's first firing",
 	whySoFar:           "so far",
-	whyUnreplayed:      "the rule isn't replayed, nor copied in",
+	whyUnreplayed:      "the rule isn't backtested, nor copied in",
 	whyNoIncident:      "the incident isn't written down",
 	whyNotJudged:       "the rule changed since: to be judged again on it as it is",
 	whyTooOld:          "the rule changed since, and the incident is older than the weeks checked",
@@ -63,8 +63,8 @@ var expectSaid = map[string]bool{
 	"it leads outside the expectations file's directory": true, "it couldn't be read": true, "it is empty": true,
 	"one document only, as promtool reads one": true, "want a mapping, as promtool's test files are": true, "it holds no tests": true,
 	// A draft's items' (checkHeld, draftRun).
-	"the replay didn't finish in time": true, "no one's hours say when people sleep": true,
-	"the incident isn't written down in the period replayed": true, "not run: serve has no --promtool": true,
+	"the backtest didn't finish in time": true, "no one's hours say when people sleep": true,
+	"the incident isn't written down in the period backtested": true, "not run: serve has no --promtool": true,
 	"its test file can't be read": true, "not run: another agent's scenario is running; try again in a minute": true,
 	"not a rule in Prometheus's format, which promtool runs": true, "its group couldn't be written": true,
 }
@@ -81,7 +81,7 @@ var expectSaidAs = []struct {
 	{regexp.MustCompile(`^more than (\d+) bytes$`), "more than %s bytes"},
 	{regexp.MustCompile(`^line (\d+): a key promtool's test files don't have: want (.+)$`), "line %s: a key promtool's test files don't have: want %s"},
 	{regexp.MustCompile(`^line (\d+): tests is a list of tests, one at least$`), "line %s: tests is a list of tests, one at least"},
-	{regexp.MustCompile(`^it couldn't be replayed: (.+)$`), "it couldn't be replayed: %s"},
+	{regexp.MustCompile(`^it couldn't be replayed: (.+)$`), "it couldn't be backtested: %s"},
 }
 
 // reasonText is a reason Lapilli wrote itself in language l (expectSaid,

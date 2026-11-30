@@ -5,13 +5,13 @@
 </div>
 {{with .Facts}}<ul class="rule-facts">{{range .}}<li>{{if eq .Key "runbook"}}<a href="{{.Value}}" rel="noopener noreferrer">{{t "Runbook"}}</a>{{else if eq .Key "rulebook"}}<a href="{{.Value}}" rel="noopener noreferrer">{{t "Runbook, from the rule"}}</a>{{with .Host}} <span class="k">(<bdi>{{shown .}}</bdi>)</span>{{end}}{{else}}<span class="k">{{if eq .Key "team"}}{{t "Team"}}{{else if eq .Key "severity"}}{{t "Severity"}}{{else if eq .Key "for"}}{{t "For"}}{{else}}{{t "Group"}}{{end}}</span> <bdi>{{.Value}}</bdi>{{end}}</li>{{end}}</ul>{{end}}
 {{with .Conds}}<details class="checks" id="checks"><summary class="{{status "has" "facts"}}"><span aria-hidden="true">⚠&#xFE0E;</span> {{t "%d to check" (len .)}}</summary>
-<ul>{{range .}}<li>{{if eq .Kind "facts"}}{{t "What it says has %d problems of fact." .N}} <a href="{{$.Link (print $v.Path "#says")}}">{{t "What it says"}}</a>
-{{- else if eq .Kind "differs"}}{{t "Over the last week its replay differed from how it really fired: %d of %d firings alike. Its stones rest on that replay." $v.LastWeek.Alike $v.LastWeek.Either}} <a href="{{$.Link (print $v.Path "#check") "tab" "firings"}}">{{t "The replay beside what really fired"}}</a>
-{{- else if eq .Kind "unreplayed"}}{{t "Not replayed: %s" .Text}} <a href="{{$.Link (print $v.Path "#versions") "tab" "versions"}}">{{t "Versions"}}</a>
+<ul>{{range .}}<li>{{if eq .Kind "facts"}}{{t "Its alert text has %d problems of fact." .N}} <a href="{{$.Link (print $v.Path "#says")}}">{{t "Its alert text"}}</a>
+{{- else if eq .Kind "differs"}}{{t "Over the last week its backtest differed from how it really fired: %d of %d firings alike. Its verdicts rest on that backtest." $v.LastWeek.Alike $v.LastWeek.Either}} <a href="{{$.Link (print $v.Path "#check") "tab" "firings"}}">{{t "The backtest beside what really fired"}}</a>
+{{- else if eq .Kind "unreplayed"}}{{t "Not backtested: %s" .Text}} <a href="{{$.Link (print $v.Path "#versions") "tab" "versions"}}">{{t "Versions"}}</a>
 {{- else if eq .Kind "unseen"}}{{.Text}} <a href="{{$.Link (print $v.Path "#versions") "tab" "versions"}}">{{t "Versions"}}</a>
-{{- else if eq .Kind "grafana"}}{{if $v.Tie.Out.IsZero}}{{tbdi "A Grafana rule Lapilli can't replay: what Grafana's own alert state history says it fired, copied in from %s on, is its record, so Lapilli can't say what a change to it would do." (day $loc $v.Tie.Since)}}{{else}}{{tbdi "A Grafana rule Lapilli can't replay, left out of what is copied in of Grafana's own alert state history since %s: the history can't say what it fired (another rule has its title, changes of it were passed over, or a firing of it can't be kept), so it has no record from then." (day $loc $v.Tie.Out)}}{{end}} <a href="{{$.Link (print $v.Path "#latest") "tab" "firings"}}">{{t "Latest firings"}}</a>
-{{- else if eq .Kind "alarm"}}{{tbdi "A cloud's alarm, read with --alarms: its history, copied in under %s from %s on, is its record, as Lapilli doesn't replay it." $v.Tie.Source (day $loc $v.Tie.Since)}} <a href="{{$.Link (print $v.Path "#latest") "tab" "firings"}}">{{t "Latest firings"}}</a>
-{{- else if eq .Kind "untied"}}{{tbdi "A cloud's alarm, read with --alarms, that Lapilli doesn't replay: it has no record, since no history is tied to it."}} {{t .Text}} <a href="{{$.Link "/runs"}}">{{t "Run history"}}</a>
+{{- else if eq .Kind "grafana"}}{{if $v.Tie.Out.IsZero}}{{tbdi "A Grafana rule Lapilli can't backtest: what Grafana's own alert state history says it fired, copied in from %s on, is its record, so Lapilli can't say what a change to it would do." (day $loc $v.Tie.Since)}}{{else}}{{tbdi "A Grafana rule Lapilli can't backtest, left out of what is copied in of Grafana's own alert state history since %s: the history can't say what it fired (another rule has its title, changes of it were passed over, or a firing of it can't be kept), so it has no record from then." (day $loc $v.Tie.Out)}}{{end}} <a href="{{$.Link (print $v.Path "#latest") "tab" "firings"}}">{{t "Latest firings"}}</a>
+{{- else if eq .Kind "alarm"}}{{tbdi "A cloud's alarm, read with --alarms: its history, copied in under %s from %s on, is its record, as Lapilli doesn't backtest it." $v.Tie.Source (day $loc $v.Tie.Since)}} <a href="{{$.Link (print $v.Path "#latest") "tab" "firings"}}">{{t "Latest firings"}}</a>
+{{- else if eq .Kind "untied"}}{{tbdi "A cloud's alarm, read with --alarms, that Lapilli doesn't backtest: it has no record, since no history is tied to it."}} {{t .Text}} <a href="{{$.Link "/runs"}}">{{t "Run history"}}</a>
 {{- else if eq .Kind "recorded"}}{{t "Recorded in %s and copied in: Lapilli has what it fired, not its condition, so it can't say what a change to it would do." .Text}} <a href="{{$.Link (print $v.Path "#latest") "tab" "firings"}}">{{t "Latest firings"}}</a>
 {{- else}}{{t "%d of its proposals were made against a version of it no longer in effect." .N}} <a href="{{$.Link (print $v.Path "#proposals") "tab" "proposals"}}">{{t "Proposals"}}</a>{{end}}</li>{{end}}</ul>
 </details>{{end}}
@@ -23,7 +23,7 @@
 {{if .NoAlert}} {{t "No alert yet: which of them its record waits for comes with each alert, by its labels."}}{{else if .Never}} {{t "No record by reading them: one of %s keeps none yet." (join .Waits ", ")}}{{else if .From}} {{t "No record by reading them before %s: it waits for %s." (day $loc .FromAt) (join .Waits ", ")}}{{else if not .Waits}} {{t "None of them keeps the record: no record by reading them."}}{{end}}{{end}}</p>
 {{end}}<p class="period">{{if eq .Period 1}}{{t "The last week, from %s." (day $loc .From)}}{{else}}{{t "The last %d weeks, from %s." .Period (day $loc .From)}}{{end}}{{if .Panel.Beside}} {{t "Beside each number, how it changed from as long before."}}{{end}}</p>{{if .GraphOver}}
 <div class="notice status-warn"><p><span class="sign" aria-hidden="true">⚠&#xFE0E;</span> {{t "The last judgement of these hours was made with no graph: its incidents' windows have more edges than a judgement loads, so no catch in it is by dependency. Narrow the expression to the calls between services."}} <a href="{{$.Link "/settings"}}#service-graph">{{t "Service graph"}}</a></p></div>{{end}}{{if .NotJudged}}
-<div class="notice status-unknown"><p><span class="sign" aria-hidden="true">?</span> {{t "Judged by nothing, as rule entry #%d says: its firings are counted, never white nor black, and catch nothing." .NotJudgedEntry}}</p></div>{{else if .NoRecord}}
+<div class="notice status-unknown"><p><span class="sign" aria-hidden="true">?</span> {{t "Judged by nothing, as rule entry #%d says: its firings are counted, not judged, and catch nothing." .NotJudgedEntry}}</p></div>{{else if .NoRecord}}
 <div class="notice status-unknown"><p><span class="sign" aria-hidden="true">?</span> {{t "No incident written down for the weeks it fired or the two weeks before: its precision isn't known, and it isn't called noisy."}} <a href="{{$.Link "/incidents"}}">{{t "Write incidents down"}}</a></p>{{template "norecordwhy"}}</div>{{end}}
 {{with .Panel}}<dl class="panel">
 <div><dt><details class="def"><summary>{{t "Precision"}} <span class="q" aria-hidden="true">?</span></summary><p>{{t "Firings that caught an incident, of all its firings."}}</p></details></dt>
@@ -31,7 +31,7 @@
 <dd>{{if $v.NoRecord}}{{t "not known: no record"}}{{else if .Firings}}{{t "%d of %d caught something" $v.White .Firings}}{{else}}{{t "no firing"}}{{end}}</dd>
 {{- if .PrecisionUnder}}<dd class="status-warn"><span aria-hidden="true">⚠&#xFE0E;</span> {{t "under the noisy line, %s" $v.NoisyShare}}</dd>{{end}}
 {{- if $v.WhiteDepends}}<dd>{{tbdi "%d of them caught something only by the service graph (--depends): no labels or link did" $v.WhiteDepends}}</dd>{{end}}
-{{- if $v.PrecisionByLapilli}}<dd>{{if and $v.Unrelated $v.Real}}{{t "%s as Lapilli judged it: people said %d firings were unrelated, and This was real turned %d white" $v.PrecisionByLapilli $v.Unrelated $v.Real}}{{else if $v.Unrelated}}{{t "%s as Lapilli judged it: people said %d firings were unrelated" $v.PrecisionByLapilli $v.Unrelated}}{{else}}{{t "%s as Lapilli judged it: This was real turned %d white" $v.PrecisionByLapilli $v.Real}}{{end}}</dd>{{end}}
+{{- if $v.PrecisionByLapilli}}<dd>{{if and $v.Unrelated $v.Real}}{{t "%s as Lapilli judged it: people said %d firings were unrelated, and This was real made %d caught something" $v.PrecisionByLapilli $v.Unrelated $v.Real}}{{else if $v.Unrelated}}{{t "%s as Lapilli judged it: people said %d firings were unrelated" $v.PrecisionByLapilli $v.Unrelated}}{{else}}{{t "%s as Lapilli judged it: This was real made %d caught something" $v.PrecisionByLapilli $v.Real}}{{end}}</dd>{{end}}
 {{- if or $v.ActionYes $v.ActionNo}}<dd>{{t "Needed action: %d yes, %d no" $v.ActionYes $v.ActionNo}}</dd>{{end}}</div>
 {{if $v.Responding}}<div><dt><details class="def"><summary>{{t "Actionable"}} <span class="q" aria-hidden="true">?</span></summary><p>{{t "Firings that were useful, of those known to be useful or not: an incident caught or a change made to what the alert is about, and not a page nobody answered."}}</p></details></dt>
 <dd class="big">{{actionable $v.Responses}}</dd>
@@ -49,7 +49,7 @@
 {{if and .Notified (not $v.Thin)}}<dd>{{t "%d notifications recorded; %d while people slept, %d off hours" .Notifications .Asleep .OffHours}}{{with $v.CountedSince}} {{t "since %s" .}}{{end}}</dd>{{end}}</div>{{end}}
 {{else}}<dd class="big">{{if and .Notified (not $v.Thin)}}{{.Notifications}}{{template "delta" .NotificationsBy}}{{else}}–{{end}}</dd>
 <dd>{{if $v.Thin}}{{t "kept only since %s" $v.CountedSince}}{{else if .Notified}}{{t "notifications; %d while people slept, %d off hours" .Asleep .OffHours}}{{with $v.CountedSince}} {{t "since %s" .}}{{end}}{{else}}{{t "no notification kept"}}{{end}}</dd></div>{{end}}
-<div><dt><details class="def"><summary>{{t "Backtest"}} <span class="q" aria-hidden="true">?</span></summary><p>{{t "Of its firings, the share alike in its replay and in what really fired: how far its stones can be taken as they are."}}</p></details></dt>
+<div><dt><details class="def"><summary>{{t "Backtest"}} <span class="q" aria-hidden="true">?</span></summary><p>{{t "Of its firings, the share alike in its backtest and in what really fired: how far its verdicts can be taken as they are."}}</p></details></dt>
 <dd class="big">{{.Backtest}}{{template "delta" .BacktestBy}}</dd>
 <dd>{{if .Either}}{{t "alike with what really fired, of %d" .Either}}{{else}}{{t "not set beside what really fired"}}{{end}}</dd></div>
 </dl>{{end}}
@@ -58,7 +58,7 @@
 <div><dt>{{t "Episodes that caught something"}}</dt><dd>{{.EpisodesWhite}}</dd></div>
 <div><dt>{{t "Precision by episodes"}}</dt><dd>{{.EpisodesPrecision}}</dd></div>
 </dl>{{if .NoisyApart}}<p class="quiet">{{if .Noisy}}{{t "Noisy by firings, not by episodes: %d firings in %d episodes." .Firings .Episodes}}{{else}}{{t "Noisy by episodes, not by firings: %d firings in %d episodes." .Firings .Episodes}}{{end}}</p>{{end}}{{else}}<p class="episodes quiet">{{t "Its episodes aren't counted yet: the ledger counts them a week at a time, the newest first."}}</p>{{end}}{{end}}{{with .Late}}
-<p class="late">{{t "%d of the firings that caught nothing came after an incident they agree with was over: its condition held in it, but its for and how late its metrics arrive ran past its end. An alert too late, black all the same." .}}</p>{{end}}{{if .LateCut}}
+<p class="late">{{t "%d of the firings that caught nothing came after an incident they agree with was over: its condition held in it, but its for and how late its metrics arrive ran past its end. An alert too late caught nothing all the same." .}}</p>{{end}}{{if .LateCut}}
 <p class="quiet">{{t "More firings came near the ends of incidents than one read looks at: past them, a firing that came after an incident isn't named, so an incident may read as nothing fired."}}</p>{{end}}
 
 {{with .Strip}}<figure class="strip">
@@ -102,7 +102,7 @@
 <h2>{{t "Latest firings"}}</h2>
 {{if .Responding}}<p class="tabs">{{t "Response"}}: <a href="{{$.Link $v.Path "tab" "firings"}}#latest"{{if not .ResponseKind}} aria-current="page"{{end}}>{{t "any"}}</a>{{range .ResponseKinds}} <a href="{{$.Link $v.Path "tab" "firings" "response" .Kind}}#latest"{{if .Current}} aria-current="page"{{end}}>{{t (respLabel .Kind)}} <span class="count">{{.N}}</span></a>{{end}}</p>{{end}}
 {{if .Latest}}<div class="scroll" tabindex="0" role="region" aria-label="{{t "Latest firings"}}"><table>
-<thead><tr><th scope="col">{{t "Stone"}}</th><th scope="col">{{t "Start"}}</th><th scope="col">{{t "End"}}</th><th scope="col" class="n">{{t "Notified"}}</th><th scope="col">{{t "Labels"}}</th>{{if .Responding}}<th scope="col">{{t "Response"}}</th>{{end}}<th scope="col">{{t "What people said"}}</th></tr></thead>
+<thead><tr><th scope="col">{{t "Verdict"}}</th><th scope="col">{{t "Start"}}</th><th scope="col">{{t "End"}}</th><th scope="col" class="n">{{t "Notified"}}</th><th scope="col">{{t "Labels"}}</th>{{if .Responding}}<th scope="col">{{t "Response"}}</th>{{end}}<th scope="col">{{t "What people said"}}</th></tr></thead>
 <tbody>{{range .Latest}}<tr><td class="stone">{{template "stone" .}}{{if .Refired}} {{t "refired"}}{{end}}{{range .Kinds}} <span class="badge status-unknown"><bdi>{{.}}</bdi></span>{{end}}{{if gt .EpisodeFirings 1}} <span class="quiet">{{t "of an episode of %d firings from %s" .EpisodeFirings (at $loc .EpisodeStart)}}</span>{{end}}</td><td class="t">{{at $loc .Start}}</td><td class="t">{{if .End.IsZero}}{{t "firing"}}{{else}}{{at $loc .End}}{{end}}</td><td class="n notified">{{template "notified" .}}</td><td class="labels">{{.Labels}}</td>{{if $v.Responding}}<td class="response">{{template "response" (on $ .)}}</td>{{end}}<td class="said">{{template "verdict" (verdictOf $ . $v.Here)}}</td></tr>{{end}}</tbody>
 </table></div>
 <p>{{if .ResponseKind}}<a href="{{$.Link "/firings" "rule" .Name "response" .ResponseKind}}">{{t "All its firings with this response, by day"}}</a>{{else}}<a href="{{$.Link "/firings" "rule" .Name}}">{{t "All its firings, by day"}}</a>{{end}}</p>{{else}}<p class="quiet">{{t "None."}}</p>{{end}}
@@ -163,14 +163,14 @@
 </section>{{end}}
 
 {{if or .Check .Differs}}<section class="card" id="check">
-<h2>{{t "The replay beside what really fired"}}</h2>
+<h2>{{t "The backtest beside what really fired"}}</h2>
 {{with .Check}}<dl class="stat-grid">
 <div><dt>{{t "Alike with what really fired"}}</dt><dd>{{.Share}}%<small>{{t "of %d firings" .Either}}</small></dd></div>
-<div><dt>{{t "Firings only in the replay"}}</dt><dd>{{.OnlyReplayed}}</dd></div>
+<div><dt>{{t "Firings only in the backtest"}}</dt><dd>{{.OnlyReplayed}}</dd></div>
 <div><dt>{{t "Firings only in what really fired"}}</dt><dd>{{.OnlyReal}}</dd></div>
 <div><dt>{{t "Average start difference of the alike ones"}}</dt><dd>{{dur .Off}}</dd></div>
 </dl>
-{{with .Misses}}<details><summary>{{t "The last firings found only one way"}}</summary><ul>{{range .}}<li>{{if eq .Way "replayed"}}{{t "only in the replay"}}{{else}}{{t "only in what really fired"}}{{end}}: <a href="{{$.Link "/firings" "day" (day $loc .Start) "rule" $v.Name}}">{{at $loc .Start}}</a>{{range $k, $val := .Labels}} <code>{{$k}}={{$val}}</code>{{end}}</li>{{end}}</ul></details>{{end}}
+{{with .Misses}}<details><summary>{{t "The last firings found only one way"}}</summary><ul>{{range .}}<li>{{if eq .Way "replayed"}}{{t "only in the backtest"}}{{else}}{{t "only in what really fired"}}{{end}}: <a href="{{$.Link "/firings" "day" (day $loc .Start) "rule" $v.Name}}">{{at $loc .Start}}</a>{{range $k, $val := .Labels}} <code>{{$k}}={{$val}}</code>{{end}}</li>{{end}}</ul></details>{{end}}
 {{else}}<p class="quiet">{{t "None of its firings in these weeks was set beside what really fired."}}</p>{{end}}
 </section>{{end}}
 
@@ -195,7 +195,7 @@
 <section class="card" id="reviewed">
 <h2>{{t "Changes reviewed"}}</h2>
 {{if .Reviews}}{{range .Reviews}}
-<p class="quiet">{{t "Replayed over the week before %s, as it was and as it is:" (at $loc .At)}}</p>
+<p class="quiet">{{t "Backtested over the week before %s, as it was and as it is:" (at $loc .At)}}</p>
 <ul class="plain">{{range .Rules}}<li><bdi>{{.Rule}}</bdi>: {{t "fired %d → %d, caught %d → %d, precision %s → %s" (fired .Before) (fired .After) (caught .Before) (caught .After) (pct .Before) (pct .After)}}</li>{{end}}</ul>
 {{if .Incs}}<ul class="plain">{{range .Incs}}<li>{{.ID}} {{incTitle .Title}}: {{catches .Before}} → {{catches .After}}</li>{{end}}</ul>{{end}}
 {{end}}{{else}}<p class="quiet">{{t "None."}}</p>{{end}}
@@ -327,7 +327,7 @@ lands here, and is shown the way to it. */}}
 </section>
 
 {{with .Says}}<section class="card says" id="says">
-<h2>{{t "What it says"}}</h2>
+<h2>{{t "Its alert text"}}</h2>
 <p class="quiet">{{t "As the rules read last have it, when it fires. It was written by whoever writes the rules: shown as it is, never run or followed."}}</p>
 {{if or .Summary .Description .Runbook}}<dl>
 {{with .Summary}}<dt>{{tin "rule field" "Summary"}}</dt><dd><code>{{.}}</code></dd>{{end}}
@@ -335,7 +335,7 @@ lands here, and is shown the way to it. */}}
 {{with .Runbook}}<dt>{{t "Runbook"}}</dt><dd>{{if $v.Says.RunbookLink}}<a href="{{$v.Says.RunbookLink}}" rel="noopener noreferrer">{{.}}</a>{{else}}<code>{{.}}</code>{{end}}</dd>{{end}}
 </dl>{{end}}
 {{if .Problems}}<ul>{{range .Problems}}<li>{{with .Outlasts}}{{t "Its for (%s) is as long as the %s its condition counts over, or longer: one event alone can never fire it; only events that keep coming for %s will." (dur .For) (dur .Window) (dur .For)}}{{else}}{{tbdi .Key}}{{with .Detail}}: <code>{{.}}</code>{{end}}{{end}}{{if eq .Class "measured"}} <span class="quiet">({{t "from what it fired"}})</span>{{end}}</li>{{end}}</ul>
-{{else}}<p>{{t "Nothing to fix in what it says, as far as can be told."}}</p>{{end}}
+{{else}}<p>{{t "Nothing to fix in its alert text, as far as can be told."}}</p>{{end}}
 {{$open := $v.OpenProposal}}{{if and $v.SaysForms (not $.Status.ReadOnly)}}{{with $open}}<p id="says-open" class="why">{{t "this rule has a proposal not yet finished with: one at a time"}} <a href="{{$.Link (printf "/proposals/%d" .)}}">#{{.}}</a></p>{{end}}{{range $v.SaysForms}}<form method="post" action="/proposals" class="grid">
   <input type="hidden" name="rule" value="{{$v.Name}}"><input type="hidden" name="kind" value="says"><input type="hidden" name="annotation" value="{{.Annotation}}"><input type="hidden" name="check" value="{{.Check}}">
   <label>{{t .Label}} <input name="text" required maxlength="{{if eq .Annotation "summary"}}4096{{else}}2048{{end}}"{{if ne .Annotation "summary"}} type="url" placeholder="https://"{{end}}{{if $open}} disabled{{end}}></label>

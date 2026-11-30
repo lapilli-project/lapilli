@@ -314,7 +314,7 @@ func TestWeekAsked(t *testing.T) {
 			t.Errorf("rules: no %s", want)
 		}
 	}
-	if _, body, _ := get(t, h, "/rules?week=2026-10-26"); !strings.Contains(body, "rules didn&#39;t fire in the week of 2026-10-26</summary>") {
+	if _, body, _ := get(t, h, "/rules?week=2026-10-26"); !strings.Contains(body, "didn&#39;t fire in the week of 2026-10-26</summary>") {
 		t.Error("rules: the quiet ones aren't said to be of the week")
 	}
 	// The filters' form keeps the week, in both its places, and what it

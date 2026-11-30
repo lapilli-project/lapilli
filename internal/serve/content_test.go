@@ -121,7 +121,7 @@ func TestContentPages(t *testing.T) {
 	_, body, _ = get(t, h, "/rules/Quiet")
 	guesses := strings.Index(body, "Guesses, which may be wrong:")
 	if guesses < 0 || !strings.Contains(body[guesses:], "a label its expression may not give: <code>instance</code>") ||
-		!strings.Contains(body[guesses:], "read from its aggregation") || !strings.Contains(body, "Nothing to fix in what it says") {
+		!strings.Contains(body[guesses:], "read from its aggregation") || !strings.Contains(body, "Nothing to fix in its alert text") {
 		t.Errorf("/rules/Quiet: its guesses, apart:\n%s", body)
 	}
 	if !strings.Contains(body, `<a href="https://runbooks.example/quiet" rel="noopener noreferrer">`) {
@@ -161,10 +161,10 @@ func TestContentLine(t *testing.T) {
 		}
 		return l
 	}
-	if got, want := line("en", nil), "What the rules say: 3 problems in 1 rules (a runbook that isn't a link: an http or https URL, or a path in a repository ×1, a label no firing had ×1, noisy, with no for ×1); 2 guesses, apart."; got != want {
+	if got, want := line("en", nil), "The rules' alert text: 3 problems in 1 rule (a runbook that isn't a link: an http or https URL, or a path in a repository ×1, a label no firing had ×1, noisy, with no for ×1); 2 guesses, apart."; got != want {
 		t.Errorf("\n got %q\nwant %q", got, want)
 	}
-	if got := line("en", func(r string) bool { return r == "Quiet" }); got != "What the rules say: no problems; 2 guesses, apart." {
+	if got := line("en", func(r string) bool { return r == "Quiet" }); got != "The rules' alert text: no problems; 2 guesses, apart." {
 		t.Errorf("Quiet: %q", got)
 	}
 	if got := line("en", func(string) bool { return false }); got != "" {

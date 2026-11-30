@@ -37,7 +37,7 @@ func (s *Server) incidentFilters(c pageCtx, v *incidentsView) {
 			{Label: "◐ only noisy rules caught it", Href: href(v.Source, v.Signal, "noisy"), Current: v.State == "noisy", Count: j.NoisyOnly},
 			{Label: "✕ missed", Href: href(v.Source, v.Signal, "missed"), Current: v.State == "missed", Count: j.Missed}}}
 		if j.Unreplayed > 0 {
-			st.Links = append(st.Links, facetLink{Label: "? before what was replayed", Href: href(v.Source, v.Signal, "unreplayed"), Current: v.State == "unreplayed", Count: j.Unreplayed})
+			st.Links = append(st.Links, facetLink{Label: "? before what was backtested", Href: href(v.Source, v.Signal, "unreplayed"), Current: v.State == "unreplayed", Count: j.Unreplayed})
 		}
 		v.Facets = append(v.Facets, st)
 		for _, l := range st.Links {

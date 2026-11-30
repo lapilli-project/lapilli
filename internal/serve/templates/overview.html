@@ -2,17 +2,17 @@
 {{if .Empty}}
 <h1>{{$title}}</h1>
 {{template "setup" (on $ .SetUp)}}
-{{template "empty" (emptyOf "first" "" "The first run replays the rules over the weeks before it started; this page fills in when it has. It can take a few minutes for a busy set of rules.")}}
+{{template "empty" (emptyOf "first" "" "The first run backtests the rules over the weeks before it started; this page fills in when it has. It can take a few minutes for a busy set of rules.")}}
 {{with .Run}}{{if eq .Kind "held"}}<p class="status-warn"><span aria-hidden="true">⚠&#xFE0E;</span> {{t "The first run waits: %s." .Error}}</p>{{else if and $.View.ReplayFailed (ge $.View.ReplayFailed $.View.ReplayOf)}}<p class="status-bad">{{template "replaynone" (on $ $.View)}}</p>{{else if .Error}}<p class="status-bad"><span aria-hidden="true">✕</span> {{t "Last run %s, failed: %s." (at $loc .Finished) .Error}} <a href="{{$.Link "/runs"}}">{{t "Run history"}}</a></p>{{end}}{{end}}
 {{else}}
 <h1>{{$title}}</h1>
 {{template "setup" (on $ .SetUp)}}
 <p class="lede">{{t "Compared with the week before. Trends below cover 12 weeks."}}</p>
 {{with .Headline}}<p class="headline">{{.}}</p>{{end}}
-{{with .Run}}{{if eq .Kind "held"}}<p class="status-warn">{{t "Last run %s, held: %s." (at $loc .Finished) .Error}}</p>{{else if and $d.ReplayFailed (ge $d.ReplayFailed $d.ReplayOf)}}<p class="status-bad">{{template "replaynone" (on $ $d)}}</p>{{else if .Error}}<p class="status-bad">{{t "Last run %s, failed: %s." (at $loc .Finished) .Error}}</p>{{else if $d.ReplayFailed}}<p class="status-warn"><span aria-hidden="true">⚠&#xFE0E;</span> {{t "Last run %s: %d of %d rules couldn't be replayed." (at $loc $d.ReplayWhen) $d.ReplayFailed $d.ReplayOf}} <a href="{{$.Link "/runs"}}">{{t "Run history"}}</a></p>{{end}}{{end}}
+{{with .Run}}{{if eq .Kind "held"}}<p class="status-warn">{{t "Last run %s, held: %s." (at $loc .Finished) .Error}}</p>{{else if and $d.ReplayFailed (ge $d.ReplayFailed $d.ReplayOf)}}<p class="status-bad">{{template "replaynone" (on $ $d)}}</p>{{else if .Error}}<p class="status-bad">{{t "Last run %s, failed: %s." (at $loc .Finished) .Error}}</p>{{else if $d.ReplayFailed}}<p class="status-warn"><span aria-hidden="true">⚠&#xFE0E;</span> {{t "Last run %s: %d of %d rules couldn't be backtested." (at $loc $d.ReplayWhen) $d.ReplayFailed $d.ReplayOf}} <a href="{{$.Link "/runs"}}">{{t "Run history"}}</a></p>{{end}}{{end}}
 {{if .Backlog}}<p><strong class="status-info"><span aria-hidden="true">↻</span> {{t "Catching up: firings are in up to %s." (at $loc .Cursor)}}</strong></p>{{end}}
 
-{{if eq .Replay "none"}}<div class="notice status-unknown"><p><span class="sign" aria-hidden="true">?</span> {{t "No run has replayed any rule yet: nothing in the week of %s is known." (day $loc .From)}} <a href="{{$.Link "/runs"}}">{{t "Run history"}}</a></p></div>{{else if eq .Replay "before"}}<div class="notice status-unknown"><p><span class="sign" aria-hidden="true">?</span> {{t "Lapilli replays from %s: the week of %s was before it, so nothing in it is known." (day $loc .ReplayFrom) (day $loc .From)}} <a href="{{$.Link "/runs"}}">{{t "Run history"}}</a></p></div>{{else if eq .Replay "part"}}<div class="notice status-unknown"><p><span class="sign" aria-hidden="true">?</span> {{t "Lapilli replays from %s: of the week of %s, only what came after is known." (at $loc .ReplayFrom) (day $loc .From)}} <a href="{{$.Link "/runs"}}">{{t "Run history"}}</a></p></div>{{end}}
+{{if eq .Replay "none"}}<div class="notice status-unknown"><p><span class="sign" aria-hidden="true">?</span> {{t "No run has backtested any rule yet: nothing in the week of %s is known." (day $loc .From)}} <a href="{{$.Link "/runs"}}">{{t "Run history"}}</a></p></div>{{else if eq .Replay "before"}}<div class="notice status-unknown"><p><span class="sign" aria-hidden="true">?</span> {{t "Lapilli backtests from %s: the week of %s was before it, so nothing in it is known." (day $loc .ReplayFrom) (day $loc .From)}} <a href="{{$.Link "/runs"}}">{{t "Run history"}}</a></p></div>{{else if eq .Replay "part"}}<div class="notice status-unknown"><p><span class="sign" aria-hidden="true">?</span> {{t "Lapilli backtests from %s: of the week of %s, only what came after is known." (at $loc .ReplayFrom) (day $loc .From)}} <a href="{{$.Link "/runs"}}">{{t "Run history"}}</a></p></div>{{end}}
 
 {{if .SomeUnjudged}}<div class="notice status-unknown"><p><span class="sign" aria-hidden="true">?</span> {{t "%d of the %d firings of the week of %s came with no incident written down on their day or in the two weeks before it: they are counted, not judged." .SomeUnjudged .OfFirings (day $loc .From)}} <a href="{{$.Link "/incidents"}}">{{t "Write incidents down"}}</a></p>{{template "norecordwhy"}}</div>{{end}}
 {{if .NoRecord}}<div class="notice status-unknown"><p><span class="sign" aria-hidden="true">?</span> {{t "No incident written down for the week of %s or the two weeks before: precision isn't known, and no rule is called noisy." (day $loc .From)}} <a href="{{$.Link "/incidents"}}">{{t "Write incidents down"}}</a> · <a href="{{$.Link "/settings"}}#incident-sources">{{t "Where incidents come from, and whether each is alive"}}</a></p>{{template "norecordwhy"}}</div>{{end}}
@@ -21,7 +21,7 @@
 {{if .TilesRest}}<div class="tier tier-rest">{{range .TilesRest}}{{template "tilecard" (on $ .)}}{{end}}</div>{{end}}
 </section>
 
-<p class="health quiet">{{with .Check}}{{t "Backtest matches what fired: %d%% of %d firings" .Share .Either}}{{with .Differ}}. {{t "Replayed differently:"}}{{range $i, $r := .}}{{if $i}},{{end}} <a href="{{$.Rule $r}}"><bdi>{{$r}}</bdi></a>{{end}}{{end}}{{end}}{{with .Run}}{{if and (not .Error) (not (and $d.ReplayFailed (ge $d.ReplayFailed $d.ReplayOf)))}}{{if $d.Check}} · {{end}}{{t "Last run %s" (at $loc .Finished)}}{{end}} <a href="{{$.Link "/runs"}}">{{t "Run history"}}</a>{{end}}</p>
+<p class="health quiet">{{with .Check}}{{t "Backtest matches what fired: %d%% of %d firings" .Share .Either}}{{with .Differ}}. {{t "Backtested differently:"}}{{range $i, $r := .}}{{if $i}},{{end}} <a href="{{$.Rule $r}}"><bdi>{{$r}}</bdi></a>{{end}}{{end}}{{end}}{{with .Run}}{{if and (not .Error) (not (and $d.ReplayFailed (ge $d.ReplayFailed $d.ReplayOf)))}}{{if $d.Check}} · {{end}}{{t "Last run %s" (at $loc .Finished)}}{{end}} <a href="{{$.Link "/runs"}}">{{t "Run history"}}</a>{{end}}</p>
 
 <section class="card look" aria-labelledby="look-h">
   <h2 id="look-h">{{t "What to look at"}}</h2>
@@ -36,7 +36,7 @@
   {{with .TaskOff}}<p class="quiet look-off">{{t "Make it a task"}} — {{if .WhyOf}}{{tbdi .Why .WhyOf}}{{else}}{{tbdi .Why}}{{end}}</p>{{end}}
   {{else}}{{template "empty" (allClear (emptyOf "done" "Nothing to look at now." "Nothing stands out: no noisy rules, no incident missed."))}}{{end}}{{with .MovedVerdicts}}
   <p class="note"><a href="{{$.Link "/orphans"}}#verdicts">{{if .Recent}}{{t "%d people's verdicts to look at again" .Recent}}{{end}}{{if and .Recent .Old}}; {{end}}{{if .Old}}{{t "%d people's verdicts older than 14 days to look at again" .Old}}{{end}}</a></p>{{end}}
-  {{with .Review}}<p class="quiet">{{t "The last change to the rules, replayed over the week before %s:" (at $loc .At)}}
+  {{with .Review}}<p class="quiet">{{t "The last change to the rules, backtested over the week before %s:" (at $loc .At)}}
   {{range $i, $x := .Rules}}{{if $i}}, {{end}}<a href="{{$.Rule $x.Rule}}"><bdi>{{$x.Rule}}</bdi></a> {{t "fired %d → %d" (fired $x.Before) (fired $x.After)}}{{end}}</p>{{end}}
 </section>
 
@@ -112,7 +112,7 @@
 <thead><tr><th scope="col" class="t">{{t "Week of"}}</th><th scope="col" class="n">{{t "Fired"}}</th><th scope="col" class="n">{{t "○ Caught"}}</th><th scope="col" class="n">{{t "● Nothing"}}</th>{{if .Stones.Unjudged}}<th scope="col" class="n">{{t "? Not judged"}}</th>{{end}}<th scope="col" class="n">{{t "Precision"}}</th><th scope="col" class="n">{{t "Noisy rules"}}</th><th scope="col" class="n">{{t "Refired"}}</th>{{if .Deploys}}<th scope="col" class="n">{{t "During deploys"}}</th>{{end}}<th scope="col" class="n">{{t "Incidents"}}</th><th scope="col" class="n">{{t "✓ Caught"}}</th><th scope="col" class="n">{{t "◐ Noisy only"}}</th><th scope="col" class="n">{{t "✕ Missed"}}</th></tr></thead>
 <tbody>{{range .Weeks}}
 <tr{{if .Current}} class="current"{{end}}>
-  <td class="t"><span class="d">{{day $loc .Start}}</span>{{if .Current}} {{t "(so far, %d of 7 days)" .Days}}{{end}}{{if .Changed}} <span class="tag" title="{{t "the rules changed this week"}}">{{t "rules changed"}}</span>{{end}}{{if .DeployMark}} <span class="tag">{{t "deploys"}}</span>{{end}}{{if .Quiet}} <span class="tag">{{t "a quiet window"}}</span>{{end}}{{if .NotReplayed}} <span class="tag status-unknown">{{t "not replayed"}}</span>{{else if .NoRecord}} <span class="tag status-unknown" title="{{t "no incident written down in it or in the two weeks before it: its firings are counted, not judged"}}">{{t "no record"}}</span>{{end}}</td>
+  <td class="t"><span class="d">{{day $loc .Start}}</span>{{if .Current}} {{t "(so far, %d of 7 days)" .Days}}{{end}}{{if .Changed}} <span class="tag" title="{{t "the rules changed this week"}}">{{t "rules changed"}}</span>{{end}}{{if .DeployMark}} <span class="tag">{{t "deploys"}}</span>{{end}}{{if .Quiet}} <span class="tag">{{t "a quiet window"}}</span>{{end}}{{if .NotReplayed}} <span class="tag status-unknown">{{t "not backtested"}}</span>{{else if .NoRecord}} <span class="tag status-unknown" title="{{t "no incident written down in it or in the two weeks before it: its firings are counted, not judged"}}">{{t "no record"}}</span>{{end}}</td>
   {{if .NotReplayed}}<td class="n" colspan="{{$.View.WeekCols}}">–</td>{{else}}<td class="n">{{.Firings}}</td><td class="n">{{.White}}</td><td class="n">{{.Nothing}}</td>{{if $.View.Stones.Unjudged}}<td class="n">{{.NotJudged}}</td>{{end}}<td class="n">{{.Precision}}</td><td class="n">{{if .NoRecord}}–{{else}}{{.Noisy}}{{end}}</td><td class="n">{{.Refired}}</td>{{if $.View.Deploys}}<td class="n">{{.Deploys}}</td>{{end}}
   <td class="n">{{.Incidents}}</td><td class="n">{{.Caught}}</td><td class="n">{{.NoisyOnly}}</td><td class="n">{{if .Missed}}<span class="status-bad">{{.Missed}}</span>{{else}}{{.Missed}}{{end}}</td>{{end}}
 </tr>{{end}}</tbody>
@@ -182,7 +182,7 @@ of. */}}
     {{end}}{{end}}
 
 {{/* The last run replayed none of the rules: plainly, with where to see why. */}}
-{{define "replaynone"}}<span aria-hidden="true">✕</span> {{if eq .V.ReplayOf 1}}{{t "Last run %s couldn't replay its one rule: %s." (at .P.Loc .V.ReplayWhen) .V.ReplayWhy}}{{else}}{{t "Last run %s replayed none of the %d rules: %s." (at .P.Loc .V.ReplayWhen) .V.ReplayOf .V.ReplayWhy}}{{end}} <a href="{{.P.Link "/runs"}}">{{t "Run history"}}</a>{{end}}
+{{define "replaynone"}}<span aria-hidden="true">✕</span> {{if eq .V.ReplayOf 1}}{{t "Last run %s couldn't backtest its one rule: %s." (at .P.Loc .V.ReplayWhen) .V.ReplayWhy}}{{else}}{{t "Last run %s backtested none of the %d rules: %s." (at .P.Loc .V.ReplayWhen) .V.ReplayOf .V.ReplayWhy}}{{end}} <a href="{{.P.Link "/runs"}}">{{t "Run history"}}</a>{{end}}
 
 {{/* The set-up steps of a new deployment not done yet, at the top of the
 overview: each is said until it is done, and the card goes with the last. */}}

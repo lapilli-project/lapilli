@@ -965,7 +965,7 @@ func (s *Server) sourceLine(l, event string, n *sourceNotice) string {
 // sourceKindText is each kind of source as the page names it, in
 // English: the page says it in its language as "source kind|TEXT".
 var sourceKindText = map[string]string{
-	"rules": "Rules", "history": "Firings replayed", "incidents": "Incidents", "deploys": "Deploys", "marked": "Marked windows",
+	"rules": "Rules", "history": "Firings backtested", "incidents": "Incidents", "deploys": "Deploys", "marked": "Marked windows",
 	"impact": "Impact signal", "on-call": "On-call", "firings": "Firings copied in",
 }
 

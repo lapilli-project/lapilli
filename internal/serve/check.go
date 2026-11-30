@@ -203,7 +203,7 @@ func (s *Server) checkDay(ctx context.Context, known []rules.Rule, names map[str
 	if len(known) == 0 {
 		return s.l.SkipCheck(ctx, b, seq)
 	}
-	s.status.set("Setting the replay beside what really fired, %s", a.In(s.cfg.Loc).Format("2006-01-02"))
+	s.status.set("Setting the backtest beside what really fired, %s", a.In(s.cfg.Loc).Format("2006-01-02"))
 	ctx, cancel := context.WithTimeout(ctx, s.cfg.Timeout)
 	defer cancel()
 	// Both kinds from before the lead, so an alert on since then isn't
@@ -625,13 +625,13 @@ func (s *Server) checkLine(ctx context.Context, from, to time.Time) (string, err
 	d := s.differs()
 	names := ledger.Differing(cs, everyone, d.N, d.Ratio)
 	l := s.cfg.Lang
-	line := tr(l, "The replay beside what really fired: %d%% alike, of %d firings.", int(math.Round(all.Share()*100)), all.Either())
+	line := trCount(l, all.Either(), 1, "The backtest beside what really fired: %d%% alike, of 1 firing.", "The backtest beside what really fired: %d%% alike, of %d firings.", int(math.Round(all.Share()*100)), all.Either())
 	if len(names) > 0 {
 		differ := make([]string, 0, len(names))
 		for _, n := range names {
 			differ = append(differ, verdict.Clean(n))
 		}
-		line += " " + tr(l, "Replayed differently from how they really fired: %s.", strings.Join(differ, ", "))
+		line += " " + tr(l, "Backtested differently from how they really fired: %s.", strings.Join(differ, ", "))
 	}
 	return line, nil
 }

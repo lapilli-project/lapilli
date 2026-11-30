@@ -210,7 +210,7 @@ func saidOK(key, v, lang string) error {
 	}
 	for _, c := range v {
 		if (unicode.IsControl(c) && !(key == "description" && (c == '\n' || c == '\t'))) || unicode.Is(unicode.Cf, c) || c == utf8.RuneError {
-			return bad("what it says has a control character in it")
+			return bad("its alert text has a control character in it")
 		}
 	}
 	switch key {
@@ -231,11 +231,11 @@ func saidOK(key, v, lang string) error {
 // that parses in its language, calling only functions it has, and no query.
 func templateOK(v, lang string) error {
 	if err := content.TemplateStrict(lang, v); err != nil {
-		return bad("what it says isn't a template that parses, and the rule's file would be refused for it: %s", clip(err.Error(), 200))
+		return bad("its alert text isn't a template that parses, and the rule's file would be refused for it: %s", clip(err.Error(), 200))
 	}
 	if lang == rules.TemplatePrometheus || lang == rules.TemplateGrafana {
 		if callsQuery(v) {
-			return bad("what it says calls query, which would run PromQL each time the alert fires: Lapilli doesn't write one")
+			return bad("its alert text calls query, which would run PromQL each time the alert fires: Lapilli doesn't write one")
 		}
 		return templateShape(v)
 	}
@@ -290,7 +290,7 @@ func templateShape(text string) error {
 	t.Mode = parse.SkipFuncCheck
 	trees := map[string]*parse.Tree{}
 	if _, err := t.Parse(queryPreamble+text, "{{", "}}", trees); err != nil {
-		return bad("what it says isn't a template that parses, and the rule's file would be refused for it: %s", clip(err.Error(), 200))
+		return bad("its alert text isn't a template that parses, and the rule's file would be refused for it: %s", clip(err.Error(), 200))
 	}
 	if len(trees) != 1 || trees["t"] == nil {
 		return errRepeats
@@ -315,7 +315,7 @@ func templateShape(text string) error {
 				return
 			}
 			if len(n.Decl) > 0 || n.IsAssign {
-				err = bad("what it says sets a variable: Lapilli writes only labels, values, if, with and functions that don't make it grow")
+				err = bad("its alert text sets a variable: Lapilli writes only labels, values, if, with and functions that don't make it grow")
 				return
 			}
 			for i, c := range n.Cmds {
@@ -323,7 +323,7 @@ func templateShape(text string) error {
 				// command before it, which must be a value as it is.
 				if id, ok := c.Args[0].(*parse.IdentifierNode); ok && growingFuncs[id.Ident] && i > 0 &&
 					(len(n.Cmds[i-1].Args) != 1 || !leaf(n.Cmds[i-1].Args[0])) {
-					err = bad("what it says applies %s to what another function gave: Lapilli writes it only on a label, a value or a text, so it can't grow again and again", id.Ident)
+					err = bad("its alert text applies %s to what another function gave: Lapilli writes it only on a label, a value or a text, so it can't grow again and again", id.Ident)
 					return
 				}
 				walk(c)
@@ -332,14 +332,14 @@ func templateShape(text string) error {
 			if id, ok := n.Args[0].(*parse.IdentifierNode); ok && growingFuncs[id.Ident] {
 				for _, a := range n.Args[1:] {
 					if !leaf(a) {
-						err = bad("what it says applies %s to what another function gave: Lapilli writes it only on a label, a value or a text, so it can't grow again and again", id.Ident)
+						err = bad("its alert text applies %s to what another function gave: Lapilli writes it only on a label, a value or a text, so it can't grow again and again", id.Ident)
 						return
 					}
 				}
 			}
 			if id, ok := n.Args[0].(*parse.IdentifierNode); ok && id.Ident == "printf" {
 				if f, ok := argAt(n.Args, 1).(*parse.StringNode); !ok || !boundedFormat(f.Text) {
-					err = bad("what it says formats with printf other than by a format written in it, with widths of 99 at most: Lapilli doesn't write one")
+					err = bad("its alert text formats with printf other than by a format written in it, with widths of 99 at most: Lapilli doesn't write one")
 					return
 				}
 			}
@@ -348,7 +348,7 @@ func templateShape(text string) error {
 			}
 		case *parse.IdentifierNode:
 			if !boundedFuncs[n.Ident] && !growingFuncs[n.Ident] {
-				err = bad("what it says calls %s: Lapilli writes only labels, values, if, with and functions that don't make it grow", n.Ident)
+				err = bad("its alert text calls %s: Lapilli writes only labels, values, if, with and functions that don't make it grow", n.Ident)
 			}
 		case *parse.ChainNode:
 			walk(n.Node)
@@ -370,7 +370,7 @@ func templateShape(text string) error {
 }
 
 // errRepeats is a text that repeats or calls a template.
-var errRepeats = bad("what it says repeats or calls a template (range, define, block, template), which can make it grow without bound each time the alert fires: Lapilli doesn't write one")
+var errRepeats = bad("its alert text repeats or calls a template (range, define, block, template), which can make it grow without bound each time the alert fires: Lapilli doesn't write one")
 
 // preambleNodes is how many of a parsed text's nodes queryPreamble is.
 func preambleNodes() int {
@@ -808,7 +808,7 @@ func (s *Server) propose(ctx context.Context, q ask, by string, agent bool, wait
 		case q.For == r.For:
 			return 0, bad("that is its \"for\" already")
 		case r.Unsupported != "":
-			return 0, bad("it isn't replayed (%s): no backtest could check a change to it", r.Unsupported)
+			return 0, bad("it isn't backtested (%s): no backtest could check a change to it", r.Unsupported)
 		}
 		want.For, e.For, ev.For = q.For, &q.For, q.For
 		if w, ok := want.ForOutlasts(); ok {
@@ -844,7 +844,7 @@ func (s *Server) propose(ctx context.Context, q ask, by string, agent bool, wait
 	case ledger.KindDelete:
 		e.Delete = true
 		if !replayed(r) && r.Cloud != "" {
-			return 0, bad("Lapilli doesn't replay it, so it turns it off and goes no further: delete it in the console once it has been off a while")
+			return 0, bad("Lapilli doesn't backtest it, so it turns it off and goes no further: delete it in the console once it has been off a while")
 		}
 		if !isOff(r) {
 			if err := s.recordFor(ctx, f.name, r); err != nil {
@@ -1034,7 +1034,7 @@ func (s *Server) recordFor(ctx context.Context, name string, r rules.Rule) error
 	case why == staleRecord:
 		return bad("its history is copied in only up to %s: retiring it rests on twelve weeks up to now, so copy its source's in again", since.In(s.cfg.Loc).Format("2006-01-02 15:04"))
 	}
-	return bad("it isn't replayed and no history is tied to it: what it would catch is unknown, so retiring it isn't proposed")
+	return bad("it isn't backtested and no history is tied to it: what it would catch is unknown, so retiring it isn't proposed")
 }
 
 // maxIncidentID is how long an incident's ID a proposal names may be.
@@ -1263,7 +1263,7 @@ func (s *Server) backtestWithin(ctx context.Context, name string, before, after 
 		from = began
 	}
 	if !from.Before(to) {
-		return nil, bad("nothing has been replayed yet to backtest it against: try again after the first run")
+		return nil, bad("no backtest has run yet to check it against: try again after the first run")
 	}
 	if wait {
 		s.comparing.Lock()

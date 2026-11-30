@@ -65,7 +65,7 @@ func (s *Server) sourcesLine(cs []copiedIn) string {
 	l := s.cfg.Lang
 	var items, quiet []string
 	for _, c := range cs {
-		items = append(items, tr(l, "%s, %d firings", c.Name, c.Firings))
+		items = append(items, trCount(l, c.Firings, 1, "%s, 1 firing", "%s, %d firings", c.Name, c.Firings))
 		if c.Quiet {
 			quiet = append(quiet, tr(l, "Nothing has been copied in from %s since %s.", c.Name, c.Written.In(s.cfg.Loc).Format("2006-01-02 15:04")))
 		}

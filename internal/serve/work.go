@@ -422,7 +422,7 @@ func (s *Server) jobs(ctx context.Context, run bool) {
 		// asks the same API (docs/design/quota.md).
 		if s.checking() && s.still(ctx) && !s.runsWait() {
 			if err := s.checkReplay(ctx); err != nil {
-				s.fail("setting the replay beside what really fired", err)
+				s.fail("setting the backtest beside what really fired", err)
 			}
 		}
 		// What Grafana's history says the rules Lapilli can't replay
@@ -714,7 +714,7 @@ func (s *Server) runs(ctx context.Context, o verdict.Options) {
 		if found.Run.Error != "" {
 			// Every rule's query failed: the banner says why, in plain words
 			// when it is the history that didn't answer.
-			s.fail("replaying the rules", s.historyFault(ctx, to, found.Run.Error))
+			s.fail("backtesting the rules", s.historyFault(ctx, to, found.Run.Error))
 		}
 		s.log.Info("run", "kind", kind, "from", from, "to", to, "firings", len(found.Firings), "failed", len(found.Run.Failed), "took", s.now().Sub(began).Round(time.Millisecond))
 		if !again.IsZero() {
@@ -988,9 +988,9 @@ func replayedNone(asked map[string]bool, failed map[string]string) string {
 		}
 	}
 	if len(names) == 1 {
-		return "couldn't replay its one rule: " + failed[names[0]]
+		return "couldn't backtest its one rule: " + failed[names[0]]
 	}
-	return fmt.Sprintf("replayed none of the %d rules: %s", len(names), failed[names[0]])
+	return fmt.Sprintf("backtested none of the %d rules: %s", len(names), failed[names[0]])
 }
 
 // maxRuleSeries is the most alerts, told apart by their labels, one rule's
@@ -2656,7 +2656,7 @@ func (s *Server) digestTextSent(ctx context.Context, rep *verdict.Report, spare 
 		if xs := firedOnLines(on, from, team.Name); len(xs) > 0 {
 			items := make([]string, 0, len(xs))
 			for _, x := range xs[:min(len(xs), 20)] {
-				items = append(items, tr(s.cfg.Lang, "%s (%d of %d firings)", verdict.Clean(x.Rule), x.Firings, x.Of))
+				items = append(items, trCount(s.cfg.Lang, x.Of, 2, "%s (%d of 1 firing)", "%s (%d of %d firings)", verdict.Clean(x.Rule), x.Firings, x.Of))
 			}
 			onLine = tr(s.cfg.Lang, "Rules of other teams, or of no team, that fired mostly on what %s owns: %s.", verdict.Clean(team.Name), strings.Join(items, "; "))
 			if n := len(xs) - len(items); n > 0 {
@@ -2747,7 +2747,7 @@ func peopleLine(l string, rep *verdict.Report) string {
 	case unrelated == 0 && yes+no == 0:
 		return ""
 	case yes+no == 0:
-		return tr(l, "People said %d firings were unrelated to what they caught.", unrelated)
+		return trCount(l, unrelated, 0, "People said 1 firing was unrelated to what it caught.", "People said %d firings were unrelated to what they caught.", unrelated)
 	}
 	return tr(l, "People said %d firings were unrelated, and answered %d of %d firings: %d needed action.", unrelated, yes+no, firings, yes)
 }

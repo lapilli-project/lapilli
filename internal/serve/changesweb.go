@@ -242,7 +242,7 @@ var proposalFacets = []pickFacet{
 		// A state there is no such of, as an older link may name, is none.
 		none: true, instant: true, defLabel: "open"},
 	{param: "kind", name: "Kind", values: []string{ledger.KindFor, ledger.KindThreshold, ledger.KindDisable, ledger.KindDelete, ledger.KindSays, ledger.KindAdd, ledger.KindUndo},
-		labels: []string{"a new \"for\"", "a new threshold", "turning it off", "deleting it", "a fix to what it says", "a new rule", "undoing a change"}},
+		labels: []string{"a new \"for\"", "a new threshold", "turning it off", "deleting it", "a fix to its alert text", "a new rule", "undoing a change"}},
 	{param: "path", name: "Way", values: []string{ledger.PathGit, ledger.PathGrafana, ledger.PathRuler, ledger.PathLoki, ledger.PathAlarm, ledger.PathNone},
 		labels: []string{"a pull request", "Grafana's API", "the ruler's API", "Loki's ruler's API", "the cloud's API", "for a person to make"}},
 	{param: "by", name: "Made by", values: []string{ledger.MakerPerson, ledger.MakerAgent, ledger.MakerLapilli}, labels: []string{"a person", "an agent", "Lapilli itself"}},
@@ -893,7 +893,7 @@ func kindText(kind string) string {
 	case ledger.KindDelete:
 		return "deleting it"
 	case ledger.KindSays:
-		return "a fix to what it says"
+		return "a fix to its alert text"
 	case ledger.KindUndo:
 		return "undoing a change"
 	case ledger.KindAdd:

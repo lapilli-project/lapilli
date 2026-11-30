@@ -402,7 +402,7 @@ func TestVerdictRealExclusiveServe(t *testing.T) {
 	if strings.Contains(page, fmt.Sprintf(`action="/firings/%d/real"`, f.ID)) {
 		t.Error("the page offers This was real on a firing said unrelated")
 	}
-	if !strings.Contains(page, "Black: unrelated to <bdi>INC-9") {
+	if !strings.Contains(page, "Caught nothing: unrelated to <bdi>INC-9") {
 		i := max(0, strings.Index(page, "<main"))
 		t.Errorf("the page doesn't say the firing was said unrelated: %s", page[i:min(len(page), i+1500)])
 	}

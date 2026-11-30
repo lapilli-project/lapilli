@@ -29,7 +29,7 @@ func addVersion(t *testing.T, hist string, at time.Time, forDur string) {
 // With --rules-history and no --rules, serve follows the history: a first
 // start takes it as with --rules, its newest version the rules in effect;
 // a version added later is recorded from its own time, and the hours since
-// then, already replayed, are replayed again with it. One from after now
+// then, already replayed, are backtested again with it. One from after now
 // waits for its time; one from before the last followed is passed over.
 func TestFollow(t *testing.T) {
 	parallel(t)
@@ -80,7 +80,7 @@ func TestFollow(t *testing.T) {
 	}
 	s.jobs(ctx, true)
 	if fs := searchFirings(t, s); len(fs) != 15 {
-		t.Errorf("%d firings of the search alert, want 15: the five since %s replayed again", len(fs), lowered)
+		t.Errorf("%d firings of the search alert, want 15: the five since %s backtested again", len(fs), lowered)
 	}
 	if again, _, _ := s.l.AgainFrom(ctx); !again.IsZero() {
 		t.Errorf("still to replay again from %v", again)
@@ -114,7 +114,7 @@ func TestFollow(t *testing.T) {
 	}
 }
 
-// A version from before --backfill, added late, is replayed again from
+// A version from before --backfill, added late, is backtested again from
 // --backfill's start at most; a history with nothing in it yet leaves the
 // rules unread, and runs wait.
 func TestFollowBounds(t *testing.T) {

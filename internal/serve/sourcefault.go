@@ -38,10 +38,10 @@ type errClass struct {
 // ledger's, are told apart by the error: only the failure of a request is
 // classified.
 var historyReads = map[string]bool{
-	"setting the replay beside what really fired": true, "reading the impact signal again": true,
+	"setting the backtest beside what really fired": true, "reading the impact signal again": true,
 	"reading what the impact signals read": true, "looking for where the impact signal's data begins": true,
 	"copying in Grafana's alert state history": true, "reading the marked windows' expressions again": true,
-	"replaying the rules": true, "a run": true,
+	"backtesting the rules": true, "a run": true,
 }
 
 // shownAddress is an address as the banner says it: without the user and

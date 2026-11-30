@@ -44,7 +44,7 @@ func TestRuleReplayedInPart(t *testing.T) {
 	cloud := page("alarms.json", `{"MetricAlarms": [{"AlarmName": "Errors", "EvaluationInterval": 60,
 	  "EvaluationCriteria": {"PromQLCriteria": {"Query": "errors > 5", "PendingPeriod": 120}}}]}`, "Errors")
 	for lang, want := range map[string]string{
-		"en": "Replayed in part: it reads a cloud",
+		"en": "Backtested in part: it reads a cloud",
 		"ko": "일부만 백테스트했어요: 클라우드 자체 메트릭을 읽는 규칙이에요",
 	} {
 		if !strings.Contains(cloud[lang], want) {
@@ -92,7 +92,7 @@ groups:
             model: {type: threshold, expression: A, conditions: [{evaluator: {type: gt, params: [0]}}]}
 `, "Logged")
 	for lang, want := range map[string]string{
-		"en": "Replayed in part: it has a query on another data source than its condition&#39;s",
+		"en": "Backtested in part: it has a query on another data source than its condition&#39;s",
 		"ko": "일부만 백테스트했어요: 조건이 읽지 않는 다른 데이터 소스의 쿼리가 있어요",
 	} {
 		if !strings.Contains(loki[lang], want) {

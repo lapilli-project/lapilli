@@ -388,6 +388,16 @@ func plural(lg string, n int, one, many string) string {
 	return tr(lg, many, n)
 }
 
+// trCount is a text said of one thing or of many by n, the number it counts,
+// which is args[at] in the text of many: of one, singular is said with args
+// but that one, as it has the 1 in its words; of many, many with args all.
+func trCount(lg string, n, at int, singular, many string, args ...any) string {
+	if n == 1 {
+		return tr(lg, singular, slices.Delete(slices.Clone(args), at, at+1)...)
+	}
+	return tr(lg, many, args...)
+}
+
 // flowFuncs are the templates' ways to show what a form needs.
 var flowFuncs = template.FuncMap{
 	// listChange is what a proposal changes, as the list says it: the

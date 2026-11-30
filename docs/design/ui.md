@@ -2748,10 +2748,17 @@ Lapilli keeps what it keeps, which a reader needn't learn: 기록 (아직 기록
 time zone. A marked window is 이벤트 구간 everywhere, as the menu says, not
 표시 구간; a rule retired is 폐기, as the triage says, not 정리(retire).
 A report's section of the hours asleep is 자는 시간 오탐, as the overview's
-tile. `TestKoreanTerms` fails on 원장, 표시 구간 and 깨움. English keeps replay, ledger
-and the stones: docs/glossary.md defines replay (the rules run over
-history) apart from backtest (a replay of a change), and the flags and
-the docs say them so; Korean, by its readers' usage, says 백테스트 for both.
+tile. `TestKoreanTerms` fails on 원장, 표시 구간 and 깨움. English keeps ledger:
+docs/glossary.md defines replay (the rules run over history) apart from
+backtest (a replay of a change), and the flags and the docs say them so;
+the pages, in each language, say backtest for both (the copy sweep of
+2026-11-30), and name a verdict in words, caught something, caught nothing,
+excused, not judged, not by a stone's colour: the Stone column is "Verdict",
+and no sentence says a firing turns black or is neither white nor black.
+What stays are code names (`stones:` in a goal, `White`, `Black`) and the
+four reasons `internal/verdict` words for the command line too, which say
+replay. A count that can be one has its own text (`trCount`: "1 firing",
+"1 more incident no alert caught"), as the form lists did.
 
 A flag's name in a sentence is code (`codeFlags`, in `tbdi`, which with no
 arguments gives the translation as `t` does, its verbs as they are): in Heebo two

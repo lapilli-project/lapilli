@@ -582,7 +582,7 @@ func TestQuietDiffers(t *testing.T) {
 			t.Errorf("perf=silent: differs counts %d", o.Count)
 		}
 	}
-	if _, body, _ := get(t, s.Handler(), "/rules/R18"); !strings.Contains(body, "Over the last week its replay differed from how it really fired: 0 of 10 firings alike.") {
+	if _, body, _ := get(t, s.Handler(), "/rules/R18"); !strings.Contains(body, "Over the last week its backtest differed from how it really fired: 0 of 10 firings alike.") {
 		t.Error("/rules/R18 doesn't say its replay differed")
 	}
 }
@@ -607,14 +607,14 @@ func TestBadgeReasonsSaid(t *testing.T) {
 	h := s.Handler()
 	why := "query failed: the history couldn&#39;t be read: HTTP 429: slow down"
 	_, body, _ := get(t, h, "/rules?perf=silent")
-	if !strings.Contains(body, `title="not replayed: `+why+`"`) {
+	if !strings.Contains(body, `title="not backtested: `+why+`"`) {
 		t.Fatal("/rules?perf=silent: Turned has no badge saying why it isn't replayed")
 	}
 	_, body, _ = get(t, h, "/rules")
 	if !strings.Contains(body, `title="recorded in cloud"`) {
 		t.Fatal("/rules: Copied has no badge saying where it is recorded")
 	}
-	for path, want := range map[string]string{"/rules/Turned": "Not replayed: " + why, "/rules/Copied": "Recorded in cloud and copied in"} {
+	for path, want := range map[string]string{"/rules/Turned": "Not backtested: " + why, "/rules/Copied": "Recorded in cloud and copied in"} {
 		if _, body, _ := get(t, h, path); !strings.Contains(body, want) {
 			t.Errorf("%s doesn't say %q", path, want)
 		}
@@ -625,7 +625,7 @@ func TestBadgeReasonsSaid(t *testing.T) {
 // a backtest, a firing, in Korean, not a replay or "quiet".
 func TestBadgesInKorean(t *testing.T) {
 	parallel(t)
-	for en, ko := range map[string]string{"Not replayed": "백테스트 불가", "Not replayed: %s": "백테스트하지 못함: %s", "not replayed: %s": "백테스트하지 못함: %s", "Silent": "알림 없음"} {
+	for en, ko := range map[string]string{"Not backtested": "백테스트 불가", "Not backtested: %s": "백테스트하지 못함: %s", "not backtested: %s": "백테스트하지 못함: %s", "Silent": "알림 없음"} {
 		if got := catalogs["ko"][en]; got != ko {
 			t.Errorf("%q in Korean: %q, want %q", en, got, ko)
 		}

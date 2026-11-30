@@ -127,7 +127,7 @@ func (s *Server) draftsViewOf(r *http.Request, rule string, team int64, teamName
 		}
 		v.History = string(b)
 	} else {
-		v.HistoryNone = "Nothing is counted of it yet: it has no whole week in the ledger, or Lapilli doesn't replay it."
+		v.HistoryNone = "Nothing is counted of it yet: it has no whole week in the ledger, or Lapilli doesn't backtest it."
 	}
 	v.Keep = len(h.Expectations) > 0 && !s.cfg.ReadOnly && (s.role(r) >= editor || team != 0 && slices.Contains(s.editsTeams(r), team))
 	if teamName != "" {

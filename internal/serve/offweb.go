@@ -146,7 +146,7 @@ func (s *Server) offs(r *http.Request, p ledger.Proposal, v *proposalView) {
 		case v.CantTell && v.approver:
 			v.ApproveOff = off("Approve", "approve-why", "Held: its backtest can't tell what the change does")
 		case v.AddHeld != "" && s.approver(r):
-			v.ApproveOff = off("Approve", "approve-why", "Held: it breaks what it is held to, or its backtest didn't replay it")
+			v.ApproveOff = off("Approve", "approve-why", "Held: it breaks what it is held to, or its backtest didn't run to the end")
 		default:
 			v.ApproveOff = off("Approve", "approve-why", "Approvers only")
 		}

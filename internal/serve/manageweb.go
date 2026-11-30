@@ -59,7 +59,7 @@ func (s *Server) managePage(r *http.Request) (any, error) {
 	roles := manageCard{Href: "/roles", Name: "Roles", About: "Who may change what, and a team's own editors."}
 	settings := manageCard{Href: "/settings", Name: "Settings", About: "How firings are judged, whether changes to the rules are paused, and what --config declares."}
 	sources := manageCard{Href: "/sources", Name: "Data sources", About: "Where the rules, the firings and the incidents are read from, and whether each is alive.", Fact: "%d sources", One: "1 source", N: len(items)}
-	runs := manageCard{Href: "/runs", Name: "Run history", About: "Each replay and what was copied in, and what failed."}
+	runs := manageCard{Href: "/runs", Name: "Run history", About: "Each backtest and what was copied in, and what failed."}
 	reportsCard := manageCard{Href: "/reports", Name: "Scheduled reports", About: "Who gets which report, where, and the weekly digest.", Fact: "%d reports", One: "1 report", N: len(reports)}
 	activity := manageCard{Href: "/activity", Name: "Activity log", About: "Who changed what, and when, through the pages, the API and --config."}
 	cleanup := manageCard{Href: "/orphans", Name: "Cleanup", About: "Notes, tasks, comments and proposals of rules no longer in effect, deleted or renamed: moved to a rule, or deleted."}

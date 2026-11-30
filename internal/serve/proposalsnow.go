@@ -53,9 +53,9 @@ type staleWhy struct {
 // JSON, the API and MCP give as stale (staleText).
 const (
 	staleRule      = "the rule changed since it was proposed"
-	staleNoVersion = "it was backtested by an earlier lapilli, before backtests were numbered by how they replay and judge"
-	staleVersion   = "it was backtested by lapilli %s, which replays or judges as an earlier lapilli did"
-	staleNewer     = "it was backtested by lapilli %s, which replays or judges as a newer lapilli does: approve it once this one is as new, or backtest it again here"
+	staleNoVersion = "it was backtested by an earlier lapilli, before backtests were numbered by how they run and judge"
+	staleVersion   = "it was backtested by lapilli %s, which runs or judges as an earlier lapilli did"
+	staleNewer     = "it was backtested by lapilli %s, which runs or judges as a newer lapilli does: approve it once this one is as new, or backtest it again here"
 	// The record is judged by whole weeks (verdict.Record): an incident
 	// in a week the period has some of, or the two weeks before, keeps it.
 	staleRecorded   = "an incident was written down in its period's weeks since it was backtested"
@@ -630,7 +630,7 @@ var errUnfinished = errors.New("the backtest run again didn't finish within --ti
 
 // errFresh is a proposal backtested again that isn't stale: its backtest
 // is this lapilli's, of its period's record as it is.
-var errFresh = bad("it isn't stale: its backtest replays and judges as this lapilli does, of its period's record as it is, so there is nothing to backtest again")
+var errFresh = bad("it isn't stale: its backtest runs and judges as this lapilli does, of its period's record as it is, so there is nothing to backtest again")
 
 // errNoBacktest is a proposal backtested again that has no backtest: a
 // change to what a rule says, or retiring it.
@@ -650,7 +650,7 @@ var errCantTell = bad("its backtest can't tell what the change does: neither ver
 
 // errAddHeld is an approval of a rule added that its evidence holds: an
 // expectation broken, a backtest not replayed to the end.
-var errAddHeld = bad("a rule added is approved only once its backtest meets what it is held to: none of its expectations broken, its backtest replayed to the end; its page says why it waits")
+var errAddHeld = bad("a rule added is approved only once its backtest meets what it is held to: none of its expectations broken, its backtest run to the end; its page says why it waits")
 
 // backtestAgain runs a stale proposal's backtest again, with this lapilli,
 // against the rule in effect, over the twelve weeks to now (as proposing

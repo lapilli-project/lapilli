@@ -24,7 +24,7 @@
 
 <section class="card wide">
   <h2>{{t "Rule changes, predicted and measured"}}</h2>
-  <p class="quiet">{{t "When the rules change, Lapilli replays each changed rule over the week before, as it was and as it became: that is its prediction. The ledger then measures the rule over up to four weeks either side, a week at a time."}}</p>
+  <p class="quiet">{{t "When the rules change, Lapilli backtests each changed rule over the week before, as it was and as it became: that is its prediction. The ledger then measures the rule over up to four weeks either side, a week at a time."}}</p>
   {{if .Rows}}
   {{range .Summary}}<p>{{.}}</p>{{end}}
   <div class="scroll"><table>
@@ -36,9 +36,9 @@
     <td><span class="pill {{.Class}}">{{.StateText}}</span></td>
   </tr>{{end}}</tbody>
   </table></div>
-  {{if .Earlier}}<p class="quiet">{{t "%d earlier changes are in %s." .Earlier "/api/v1/outcomes"}}</p>{{end}}
+  {{if .Earlier}}<p class="quiet">{{if eq .Earlier 1}}{{t "1 earlier change is in %s." "/api/v1/outcomes"}}{{else}}{{t "%d earlier changes are in %s." .Earlier "/api/v1/outcomes"}}{{end}}</p>{{end}}
   <p class="quiet">{{t "As predicted: the firings a week since are within a quarter, or two, of the prediction, scaled by how the weeks before compare with the week it was made on. Fewer since: at the rule's rate before the change (none, for a rule written), over the time since, less the firings there were."}}</p>
-  {{else}}<p class="quiet">{{t "No change to the rules has been reviewed yet. Each one lapilli serve sees from now on is replayed, then measured here."}}</p>{{end}}
+  {{else}}<p class="quiet">{{t "No change to the rules has been reviewed yet. Each one lapilli serve sees from now on is backtested, then measured here."}}</p>{{end}}
 </section>
 
 <h2>{{t "Is the record kept up?"}}</h2>
@@ -53,7 +53,7 @@
   <div class="tile"><div class="tile-label">{{t "Runs"}}</div>
     <div class="tile-value {{if .FailedRuns}}status-bad{{else if .Cursor.IsZero}}status-unknown{{else if .Behind}}status-info{{else}}status-ok{{end}}">{{if .FailedRuns}}{{t "%d failed" .FailedRuns}}{{else}}{{t "all ran"}}{{end}}</div>
     <div class="tile-of">{{t "in seven days"}}{{if .Behind}} · <span class="status-info"><span aria-hidden="true">↻</span> {{t "behind: firings are in up to %s" (at $loc .Cursor)}}</span>{{end}}</div><div class="tile-delta"> </div></div>
-  <div class="tile"><div class="tile-label">{{t "Rules not replayed"}}</div>
+  <div class="tile"><div class="tile-label">{{t "Rules not backtested"}}</div>
     <div class="tile-value{{if .Unreplayed}} status-warn{{end}}">{{len .Unreplayed}}</div>
     <div class="tile-of">{{range $i, $n := $.View.Unreplayed}}{{if $i}}, {{end}}<a href="{{$.Rule $n}}"><bdi>{{$n}}</bdi></a>{{else}}{{t "of the rules in effect"}}{{end}}{{with $.View.MoreUnreplayed}} {{t "and %d more" .}}{{end}}</div><div class="tile-delta"> </div></div>
 </section>
@@ -77,7 +77,7 @@
     <li>{{t "Written in Lapilli, impact windows confirmed among them: %d" .Sourced.UI}}</li>
     <li>{{t "Impact windows not decided, twelve weeks: %d" .Sourced.Impact}}</li>
   </ul>
-  <p class="quiet">{{t "Every firing is judged against these incidents. A firing near none of them is ●: when it was a real problem, write the incident down or confirm its impact window, and the stone turns."}}</p>
+  <p class="quiet">{{t "Every firing is judged against these incidents. A firing near none of them is ●: when it was a real problem, write the incident down or confirm its impact window, and the verdict changes."}}</p>
 </section>
 </div>
 

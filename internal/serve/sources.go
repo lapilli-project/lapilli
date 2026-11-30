@@ -467,7 +467,7 @@ func (s *Server) sourcesOf(ctx context.Context, r *http.Request) (*sourcesView, 
 	imp := sourceRow{Name: "Impact signal", State: "off", About: "Off: set it under Incident criteria."}
 	if c.Expr != "" {
 		imp = sourceRow{Name: "Impact signal", State: "ok", Last: seen.ImpactRead, LastWhat: "last read", N: got.Impact, Counts: true,
-			About: "Each run reads it over the hours it replays; a window counts unless an incident written down covers it."}
+			About: "Each run reads it over the hours it backtests; a window counts unless an incident written down covers it."}
 		k, err := s.l.ImpactKept(ctx)
 		if err != nil {
 			return nil, err
@@ -543,7 +543,7 @@ func (s *Server) signalSources(ctx context.Context, n signalsNow, seen sourcesSe
 	for _, d := range n.Defs {
 		got := seen.Signals[d.Name]
 		row := sourceRow{Name: "Impact signal", Signal: d.Name, State: "ok", Last: got.Read, LastWhat: "last read", N: counts[d.Name], Counts: true, NoRecord: !d.Record,
-			About: "Each run reads it on its own over the hours it replays; a window counts unless an incident written down covers it."}
+			About: "Each run reads it on its own over the hours it backtests; a window counts unless an incident written down covers it."}
 		key := signalCriterion(d).key()
 		var r ledger.SignalRow
 		if i := slices.IndexFunc(rows, func(r ledger.SignalRow) bool { return r.Name == d.Name }); i >= 0 {

@@ -80,9 +80,9 @@ func (s *Server) outcomesPage(r *http.Request) (any, error) {
 	}
 	switch {
 	case e.Fewer > 0:
-		v.Summary = append(v.Summary, tr(l, "%d fewer firings since the changes than at each rule's rate before it.", e.Fewer))
+		v.Summary = append(v.Summary, trCount(l, e.Fewer, 0, "1 fewer firing since the changes than at each rule's rate before it.", "%d fewer firings since the changes than at each rule's rate before it.", e.Fewer))
 	case e.Fewer < 0:
-		v.Summary = append(v.Summary, tr(l, "%d more firings since the changes than at each rule's rate before it.", -e.Fewer))
+		v.Summary = append(v.Summary, trCount(l, -e.Fewer, 0, "1 more firing since the changes than at each rule's rate before it.", "%d more firings since the changes than at each rule's rate before it.", -e.Fewer))
 	}
 	// Firings that caught nothing can fall by more than all of them do,
 	// when the rules catch more: they are said apart.
@@ -93,7 +93,7 @@ func (s *Server) outcomesPage(r *http.Request) (any, error) {
 		v.Summary = append(v.Summary, tr(l, "Of firings that caught nothing (●), %d more.", -e.FewerBlack))
 	}
 	if e.Measured > 0 {
-		v.Summary = append(v.Summary, tr(l, "%d of %d changes measured came out as predicted.", e.AsPredicted, e.Measured))
+		v.Summary = append(v.Summary, trCount(l, e.Measured, 1, "%d of 1 change measured came out as predicted.", "%d of %d changes measured came out as predicted.", e.AsPredicted, e.Measured))
 	}
 	switch {
 	case e.Added == 1:
@@ -209,9 +209,9 @@ func (s *Server) outcomeRow(l string, x ruleOutcome) outcomeRow {
 	case "removed":
 		row.StateText = tr(l, "rule taken away")
 	case "unreplayed":
-		row.StateText = tr(l, "no longer replayed")
+		row.StateText = tr(l, "no longer backtested")
 	case "resumed":
-		row.StateText = tr(l, "replayed again")
+		row.StateText = tr(l, "backtested again")
 	}
 	return row
 }
@@ -300,12 +300,12 @@ func (s *Server) outcomesLine(ctx context.Context) (string, error) {
 	e, l := out.Effect, s.cfg.Lang
 	switch {
 	case e.Fewer > 0:
-		parts = append(parts, tr(l, "Since the rule changes: %d fewer firings than at each rule's rate before.", e.Fewer))
+		parts = append(parts, trCount(l, e.Fewer, 0, "Since the rule changes: 1 fewer firing than at each rule's rate before.", "Since the rule changes: %d fewer firings than at each rule's rate before.", e.Fewer))
 	case e.Fewer < 0:
-		parts = append(parts, tr(l, "Since the rule changes: %d more firings than at each rule's rate before.", -e.Fewer))
+		parts = append(parts, trCount(l, -e.Fewer, 0, "Since the rule changes: 1 more firing than at each rule's rate before.", "Since the rule changes: %d more firings than at each rule's rate before.", -e.Fewer))
 	}
 	if e.Measured > 0 {
-		parts = append(parts, tr(l, "%d of %d changes measured came out as predicted.", e.AsPredicted, e.Measured))
+		parts = append(parts, trCount(l, e.Measured, 1, "%d of 1 change measured came out as predicted.", "%d of %d changes measured came out as predicted.", e.AsPredicted, e.Measured))
 	}
 	if out.Record.Quiet {
 		parts = append(parts, tr(l, "No incident written down in two weeks or more: check they are still being written down."))

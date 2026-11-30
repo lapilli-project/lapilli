@@ -467,7 +467,7 @@ func TestNotificationsShown(t *testing.T) {
 	// weeks' and the twelve's, which it covers under half of, are "–" with
 	// since when (a count of two days beside four weeks' other numbers
 	// would read as the weeks' own).
-	if _, body, _ := get(t, h, "/rules?weeks=1"); !strings.Contains(body, "2 notifications, 1 repeats") || strings.Contains(body, "kept only since") {
+	if _, body, _ := get(t, h, "/rules?weeks=1"); !strings.Contains(body, "2 notifications, 1 repeat") || strings.Contains(body, "kept only since") {
 		t.Errorf("rules, a week: %s", body)
 	}
 	if _, body, _ := get(t, h, "/rules"); !strings.Contains(body, "Notifications: – (kept only since 2026-11-01)") || strings.Contains(body, "5 notifications") {

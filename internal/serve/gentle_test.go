@@ -45,7 +45,7 @@ func TestTurnedAwayKept(t *testing.T) {
 	}
 	missed, _ := s.l.Missed(ctx)
 	if _, ok := missed["Turned"]; !ok {
-		t.Errorf("missed %v: Turned should be replayed again", missed)
+		t.Errorf("missed %v: Turned should be backtested again", missed)
 	}
 }
 

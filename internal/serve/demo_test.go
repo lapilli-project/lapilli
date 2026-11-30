@@ -322,7 +322,7 @@ func demoServer(t *testing.T) *Server {
 		}
 	}
 
-	// The replay beside what really fired, the last two weeks: alike, but
+	// The backtest beside what really fired, the last two weeks: alike, but
 	// for NodeNotReady, which really fired more than its replay did.
 	_, seq, err := s.l.AgainFrom(ctx)
 	if err != nil {

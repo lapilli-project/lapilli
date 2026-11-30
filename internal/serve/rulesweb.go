@@ -238,14 +238,14 @@ var badgeMeans = map[string][3]string{
 	"perf/ok":          {"perf-ok", "○", "Fired over the weeks shown, and isn't noisy."},
 	"perf/silent":      {"perf-silent", "–", "No firing in the weeks shown."},
 	"perf/spare":       {"perf-spare", "⧉", "Another rule caught every incident it caught, as soon, at the same severity or above."},
-	"trust/differs":    {"trust", "≠", "Over the last week checked, its replay differed from what really fired."},
-	"trust/unreplayed": {"trust", "◌", "Lapilli can't replay it; its page says why."},
+	"trust/differs":    {"trust", "≠", "Over the last week checked, its backtest differed from what really fired."},
+	"trust/unreplayed": {"trust", "◌", "Lapilli can't backtest it; its page says why."},
 	"trust/recorded":   {"trust", "⇣", "Copied in from where it fired: what it fired is known, not its condition."},
 	"status/keep":      {"pill keep", "✓", "Its note says to keep it as it is."},
 	"status/tune":      {"pill tune", "±", "Its note says to tune it."},
 	"status/retire":    {"pill retire", "⊘", "Its note says to retire it."},
 	"has/proposal":     {"prog", "✎", "A change to it is proposed and not finished with."},
-	"has/facts":        {"check", "⚠\uFE0E", "What it says when it fires has problems of fact; the badge, “n to check”, counts them with whatever else its page lists to check."},
+	"has/facts":        {"check", "⚠\uFE0E", "Its alert text has problems of fact; the badge, “n to check”, counts them with whatever else its page lists to check."},
 	"expect/broken":    {"expect", "✕", "An expectation it is held to is broken: a budget in the week so far or the last whole week, a catch, or a scenario."},
 }
 
@@ -359,7 +359,7 @@ var facetsOf = []struct {
 }{
 	{"perf", "Performance", perfValues, []string{"Noisy", "Noisy by episodes", "Caught nothing", "No record", "OK", "Silent", "Spare"}, true},
 	{"severity", "Severity", nil, nil, false},
-	{"trust", "Trust", trustValues, []string{"Differs", "Not replayed", "Recorded only"}, false},
+	{"trust", "Trust", trustValues, []string{"Differs", "Not backtested", "Recorded only"}, false},
 	{"status", "Disposition", statusValues, []string{"keep", "tune", "retire", "Undecided"}, false},
 	{"has", "Progress", hasValues, []string{"Proposed", "Problems to check"}, false},
 	{"expect", "Expectations", expectValues, []string{"Broken", "Held to some", "Held to none"}, false},
@@ -940,7 +940,7 @@ func (s *Server) rulesList(r *http.Request) (any, error) {
 	switch {
 	case cursor.IsZero():
 		v.Empty = &emptyView{Kind: "first", Title: "Nothing judged yet",
-			Text: "The first run replays the rules over the weeks before it started; this page fills in when it has. It can take a few minutes for a busy set of rules."}
+			Text: "The first run backtests the rules over the weeks before it started; this page fills in when it has. It can take a few minutes for a busy set of rules."}
 	case v.Shown == 0 && (v.Active || len(v.Bad) > 0) && len(v.Quiet) == 0:
 		// None at all: with some that didn't fire listed below, it is
 		// that none of them fired.

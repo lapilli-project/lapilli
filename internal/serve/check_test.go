@@ -122,8 +122,8 @@ func TestCheckReplay(t *testing.T) {
 	// The pages say so.
 	h := s.Handler()
 	for path, want := range map[string][]string{
-		"/rules/Errors":             {"Over the last week its replay differed"},
-		"/rules/Errors?tab=firings": {"<dt>Alike with what really fired</dt><dd>73%<small>of 22 firings</small>", "<dt>Firings only in the replay</dt><dd>5</dd>", "<dt>Firings only in what really fired</dt><dd>1</dd>", "only in what really fired", "service=cart"},
+		"/rules/Errors":             {"Over the last week its backtest differed"},
+		"/rules/Errors?tab=firings": {"<dt>Alike with what really fired</dt><dd>73%<small>of 22 firings</small>", "<dt>Firings only in the backtest</dt><dd>5</dd>", "<dt>Firings only in what really fired</dt><dd>1</dd>", "only in what really fired", "service=cart"},
 		"/rules":                    {`<span class="badge q trust status-warn"><span aria-hidden="true">≠</span> Differs</span>`},
 		"/runs":                     {"Set beside ALERTS", "with no rule given by that name: Watchdog"},
 		"/":                         {"Backtest matches what fired: 93% of 15 firings"},

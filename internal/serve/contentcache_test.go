@@ -115,11 +115,11 @@ func TestReportContentCounts(t *testing.T) {
 	}
 	j, _ := json.Marshal(b.about()["numbers"])
 	want := `{"content":{"problems":3,"rules":1,"by_check":{"label_never_seen":1,"noisy_no_for":1,"runbook_not_url":1},"guesses":2,` +
-		`"guesses_by_check":{"label_not_given":1,"short_range":1},"text":"What the rules say: 3 problems in 1 rules (`
+		`"guesses_by_check":{"label_not_given":1,"short_range":1},"text":"The rules' alert text: 3 problems in 1 rule (`
 	if !strings.HasPrefix(string(j), want) {
 		t.Errorf("\n got %s\nwant %s…", j, want)
 	}
-	if !strings.Contains(b.Text, "What the rules say: 3 problems in 1 rules") {
+	if !strings.Contains(b.Text, "The rules' alert text: 3 problems in 1 rule") {
 		t.Errorf("the line: %s", b.Text)
 	}
 }

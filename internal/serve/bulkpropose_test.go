@@ -587,7 +587,7 @@ func TestBulkProposeResult(t *testing.T) {
 			"the time for one request was up: 2 not tried; pick them again; " +
 			"1 not read: you have asked for as many proposals in the last hour as anyone may, made or refused; " +
 			"2 refused: past the 20 proposals an hour anyone may make; 1 refused: propose each from its page to see why; " +
-			"1 not replayed: what a change would do to them can&#39;t be checked; 1 not in effect here: nothing to change; 1 had that &#34;for&#34; already", ""},
+			"1 not backtested: what a change would do to them can&#39;t be checked; 1 not in effect here: nothing to change; 1 had that &#34;for&#34; already", ""},
 		"bulk=propose&done=1&made=7&made=8": {},
 		"bulk=task&done=1&made=7":           {},
 		"bulk=propose&done=1&made=x":        {},
@@ -641,7 +641,7 @@ func TestProposeWhyKept(t *testing.T) {
 		stop bool
 	}{
 		{bad("no rule in effect is called %q", "X"), "absent=1", false},
-		{bad("it isn't replayed (%s): no backtest could check a change to it", "y"), "unreplayed=1", false},
+		{bad("it isn't backtested (%s): no backtest could check a change to it", "y"), "unreplayed=1", false},
 		{bad("that is its \"for\" already"), "same=1", false},
 		{ledger.ErrProposed, "already=1", false},
 		{bad("it has been off since %s: four weeks aren't up", "z"), "refused=1", false},
@@ -650,7 +650,7 @@ func TestProposeWhyKept(t *testing.T) {
 		{ledger.ErrTooManyProposals, "limit=3", true},
 		{errTooManyTries, "tries=3", true},
 		// The server's or the request's: the rest not tried.
-		{bad("nothing has been replayed yet to backtest it against: try again after the first run"), "failed=1&untried=2", true},
+		{bad("no backtest has run yet to check it against: try again after the first run"), "failed=1&untried=2", true},
 		{bad("another comparison is running: try again in a minute"), "failed=1&untried=2", true},
 		{errBusy, "failed=1&untried=2", true},
 		{errors.New("disk on fire"), "failed=1&untried=2", true},

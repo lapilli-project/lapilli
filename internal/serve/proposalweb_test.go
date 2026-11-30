@@ -559,7 +559,7 @@ func TestUndoPage(t *testing.T) {
 		`<th scope="col" class="n">With #` + n + `</th><th scope="col" class="n">After undoing it</th>`,
 		// 1 firing with the change, 21 once it is undone.
 		`<th scope="row">Fired</th><td class="n">1</td><td class="n">21</td><td class="n"> <span class="delta">Up 20</span></td>`,
-		`The backtest of #` + n + `, replayed from`,
+		`The backtest of #` + n + `, run from`,
 		`Caught sooner once undone: <a href="/incidents/INC-1"><bdi>INC-1</bdi></a>.`,
 	} {
 		if !strings.Contains(body, want) {

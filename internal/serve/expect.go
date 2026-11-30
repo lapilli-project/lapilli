@@ -1385,17 +1385,17 @@ func (s *Server) expectSentence(l string, c ledger.ExpectCheck, this int64) stri
 	week := s.mondayOf(c.Week)
 	switch {
 	case c.What == "budget asleep" && c.Week == this:
-		return tr(l, "%s has fired %d times while people slept so far in the week of %s, held to at most %s", name, n, week, c.Held)
+		return trCount(l, n, 1, "%s has fired once while people slept so far in the week of %s, held to at most %s", "%s has fired %d times while people slept so far in the week of %s, held to at most %s", name, n, week, c.Held)
 	case c.What == "budget asleep":
-		return tr(l, "%s fired %d times while people slept in the week of %s, held to at most %s", name, n, week, c.Held)
+		return trCount(l, n, 1, "%s fired once while people slept in the week of %s, held to at most %s", "%s fired %d times while people slept in the week of %s, held to at most %s", name, n, week, c.Held)
 	case c.What == "budget refires" && c.Week == this:
-		return tr(l, "%s has re-fired %d times so far in the week of %s, held to at most %s", name, n, week, c.Held)
+		return trCount(l, n, 1, "%s has re-fired once so far in the week of %s, held to at most %s", "%s has re-fired %d times so far in the week of %s, held to at most %s", name, n, week, c.Held)
 	case c.What == "budget refires":
-		return tr(l, "%s re-fired %d times in the week of %s, held to at most %s", name, n, week, c.Held)
+		return trCount(l, n, 1, "%s re-fired once in the week of %s, held to at most %s", "%s re-fired %d times in the week of %s, held to at most %s", name, n, week, c.Held)
 	case c.Week == this:
-		return tr(l, "%s has fired %d times so far in the week of %s, held to at most %s", name, n, week, c.Held)
+		return trCount(l, n, 1, "%s has fired once so far in the week of %s, held to at most %s", "%s has fired %d times so far in the week of %s, held to at most %s", name, n, week, c.Held)
 	}
-	return tr(l, "%s fired %d times in the week of %s, held to at most %s", name, n, week, c.Held)
+	return trCount(l, n, 1, "%s fired once in the week of %s, held to at most %s", "%s fired %d times in the week of %s, held to at most %s", name, n, week, c.Held)
 }
 
 // expectTitle is the title of a task made of an expectation broken.

@@ -153,7 +153,7 @@ func (b bulkResult) Lines(l string) []bulkLine {
 	add("editors", b.Editors, "%d refused: editors only")
 	add("admins", b.Admins, "%d refused: admins only, while --config declares the boundaries of change")
 	add("theirs", b.Theirs, "%d not your team's")
-	add("unreplayed", b.Unreplayed, "%d not replayed: what a change would do to them can't be checked")
+	add("unreplayed", b.Unreplayed, "%d not backtested: what a change would do to them can't be checked")
 	add("absent", b.Absent, "%d not in effect here: nothing to change")
 	add("nosuggest", b.NoSuggest, "%d had no \"for\" suggested for them")
 	add("same", b.Same, "%d had that \"for\" already")

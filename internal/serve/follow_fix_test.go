@@ -87,7 +87,7 @@ func TestFollowPassesUnreadable(t *testing.T) {
 }
 
 // A version that reads and one that doesn't, found in one look: the one
-// that reads is recorded and its hours replayed again.
+// that reads is recorded and its hours backtested again.
 func TestFollowGoodThenBad(t *testing.T) {
 	parallel(t)
 	ctx := context.Background()
@@ -117,7 +117,7 @@ func TestFollowGoodThenBad(t *testing.T) {
 // A version added while a look reads the directory, after it looked for
 // versions to follow and before it read the rules in effect, waits for the
 // next look, which records it from its own time and has the hours since
-// replayed again. Taken as the rules in effect at once, it was recorded as
+// backtested again. Taken as the rules in effect at once, it was recorded as
 // changed now, and the next look found nothing to follow: the hours since
 // its time were never replayed with it (test/e2e/rendered.sh, where the
 // follow's look and serve's fall on the same second).
@@ -158,7 +158,7 @@ func TestFollowAddedDuringALook(t *testing.T) {
 		t.Errorf("the rules in effect from %v %v, want the version's time, %v", latest.Since, err, added)
 	}
 	if again, _, err := s.l.AgainFrom(ctx); err != nil || !again.Equal(added) {
-		t.Errorf("replayed again from %v %v, want %v", again, err, added)
+		t.Errorf("backtested again from %v %v, want %v", again, err, added)
 	}
 	if !strings.Contains(logged.String(), "rules changed: a new version, from the history") {
 		t.Errorf("not said as a version from the history:\n%s", logged.String())

@@ -498,7 +498,7 @@ func (s *Server) noiseSection(rep *verdict.Report, from, to time.Time, loc *time
 	}
 	items := make([]string, 0, 10)
 	for _, n := range noisy[:min(len(noisy), 10)] {
-		items = append(items, tr(l, "%s (%d firings, %d caught nothing)", verdict.Clean(n.Rule), n.Firings, n.Nothing))
+		items = append(items, trCount(l, n.Firings, 1, "%s (1 firing, %d caught nothing)", "%s (%d firings, %d caught nothing)", verdict.Clean(n.Rule), n.Firings, n.Nothing))
 	}
 	line := tr(l, "Noisy rules, from %s: %s.", cur.From.In(loc).Format("2006-01-02"), strings.Join(items, "; "))
 	if n := len(noisy) - len(items); n > 0 {
@@ -710,7 +710,7 @@ func (s *Server) wokenSection(ctx context.Context, rep *verdict.Report, from, to
 func (s *Server) replaySection(ctx context.Context, from, to, checkedTo time.Time, loc *time.Location, in func(string) bool) (string, any, error) {
 	l := s.cfg.Lang
 	if !s.checking() {
-		return tr(l, "The replay isn't set beside what really fired: --check-replay."), nil, nil
+		return tr(l, "The backtest isn't set beside what really fired: --check-replay."), nil, nil
 	}
 	upTo := to
 	if checkedTo.Before(to) {
@@ -731,13 +731,13 @@ func (s *Server) replaySection(ctx context.Context, from, to, checkedTo time.Tim
 	if all.Either() == 0 {
 		line = tr(l, "Nothing was set beside what really fired in the span.")
 	} else {
-		line = tr(l, "The replay beside what really fired: %d%% alike, of %d firings.", int(math.Round(all.Share()*100)), all.Either())
+		line = trCount(l, all.Either(), 1, "The backtest beside what really fired: %d%% alike, of 1 firing.", "The backtest beside what really fired: %d%% alike, of %d firings.", int(math.Round(all.Share()*100)), all.Either())
 		if len(names) > 0 {
 			differ := make([]string, 0, len(names))
 			for _, n := range names {
 				differ = append(differ, verdict.Clean(n))
 			}
-			line += " " + tr(l, "Replayed differently from how they really fired: %s.", strings.Join(differ, ", "))
+			line += " " + tr(l, "Backtested differently from how they really fired: %s.", strings.Join(differ, ", "))
 		}
 	}
 	if checkedTo.Before(to) {
@@ -777,7 +777,7 @@ func (s *Server) suggestionsSection(ctx context.Context, from, to time.Time, in 
 	for _, x := range sugg {
 		out = append(out, suggestion{x.Rule, verdict.Duration(x.For), verdict.Duration(x.NewFor), x.Before.Firings, x.After.Firings})
 		if len(items) < 10 {
-			items = append(items, tr(l, "%s, for %s → %s (%d → %d firings)", verdict.Clean(x.Rule), verdict.Duration(x.For), verdict.Duration(x.NewFor), x.Before.Firings, x.After.Firings))
+			items = append(items, trCount(l, x.After.Firings, 4, "%s, for %s → %s (%d → 1 firing)", "%s, for %s → %s (%d → %d firings)", verdict.Clean(x.Rule), verdict.Duration(x.For), verdict.Duration(x.NewFor), x.Before.Firings, x.After.Firings))
 		}
 	}
 	nums := map[string]any{"suggestions": out, "spare_rules": orNoneOf(spare)}
