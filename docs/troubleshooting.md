@@ -575,13 +575,20 @@ credentials`, `with --prometheus-token-file`, or `signed for aws` (`azure`,
 ```
 problem  ledger.sqlite       schema NNN, newer than this release's MMM
                              fix: serve refuses a ledger a newer lapilli wrote: run that release, or a newer one
-ok       ledger.sqlite       schema NNN: serve upgrades the ledger from NNN to MMM as it starts, and a release before MMM can't open it after: keep a copy first
+ok       ledger.sqlite       schema NNN: serve upgrades the ledger from NNN to MMM as it starts, and keeps a copy first in before-schema-NNN beside it (the ledger is 1.2 GB, 9.8 GB free)
+problem  ledger.sqlite       schema NNN: serve upgrades the ledger from NNN to MMM as it starts, and keeps a copy first in before-schema-NNN beside it (the ledger is 1.2 GB, 400 MB free)
+                             fix: serve stops the upgrade when it can't make the copy: free space on the volume or grow it, or start serve with --ledger-copies 0 to upgrade without a copy
 problem  ledger.sqlite       --ledger DIR: PATH isn't writable by this user
                              fix: run as the user serve runs as, with its volume; serve can't keep a ledger there
 ```
 
-The second is ok, and says to keep a copy first
-([Going back after a schema upgrade](../charts/lapilli/README.md#going-back-after-a-schema-upgrade)).
+The second says serve keeps a copy of the ledger before it upgrades it
+(`--ledger-copies`, 1 by default), how big the ledger is and, where the
+system says it, how much room the volume has; it is a problem when the room
+is known to be less than the ledger takes, `ledger.db` and its log. With
+`--ledger-copies 0` it says, as before, to keep a copy first. Going back
+is in [Going back after a schema
+upgrade](../charts/lapilli/README.md#going-back-after-a-schema-upgrade).
 
 ### `rules.read`
 
