@@ -2,6 +2,24 @@
 
 ## [Unreleased]
 
+## [0.75.0] - 2026-12-01
+
+The web UI read again as a console, after a full design review: global
+tools over the page's place over its scope, three sidebar groups, the team
+picked holding on every page, numbers that say what they cover, one way to
+filter, edit and delete, Settings as tabs, and Korean in on-call engineers'
+words.
+
+Before upgrading:
+- No schema change and no flag changed: going back to 0.74.0 is its image
+  alone.
+- Words changed in the Slack and webhook text that goes through the
+  catalog (digest lines, goal-missed and data-source-down notices: a count
+  of one now reads as one); structured webhook fields, MCP and the API are
+  unchanged.
+- A proposal to change a rule's `for` or threshold whose backtest saw
+  neither version fire is held from approval until it is backtested again.
+
 ### Changed
 
 - Settings is tabs, as a rule's page is, in place of one page of 5,500 px
@@ -83,6 +101,9 @@
   what it was and where to look, where every one said "no such incident",
   and an address no page is at gets the framed page.
 - The Outcomes page's tiles are a grid again at desktop width.
+- A rule file's merged mapping with a null key (`<<: [{~}]`) is read as
+  yaml.v3 reads it, the pair left out, where it was kept under the key
+  `~`; found by the weekly fuzzing.
 
 ## [0.74.0] - 2026-11-30
 

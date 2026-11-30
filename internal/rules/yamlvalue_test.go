@@ -115,7 +115,9 @@ func FuzzYAMLValue(f *testing.F) {
 		"k: &k {<<: {x: 1}, y: &v [1, {z: *v}]}\nl: {<<: *k}\nm: *k\n",
 		"- &a [1, &b {c: 1, <<: &d {e: 2}}]\n- *a\n- *b\n- {<<: [*b, *d]}\n",
 		"? &key k\n: v\n*key : w\n",
-		"a: &a {<<: &b {x: &c [1]}, y: *c}\nb: {<<: [*a, *b]}\nc: *b\n"} {
+		"a: &a {<<: &b {x: &c [1]}, y: *c}\nb: {<<: [*a, *b]}\nc: *b\n",
+		// A null key merged into a mapping of text keys: left out.
+		"<<: [{~}]\n", "a: {<<: {~: 1, b: 2}}\n", "n: &n ~\nm: {<<: {*n : 1}, x: 2}\n", "a: {<<: [{null: 1}, {~: 2, c: 3}]}\n"} {
 		f.Add([]byte(s))
 	}
 	f.Fuzz(func(t *testing.T, b []byte) {

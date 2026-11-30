@@ -430,10 +430,20 @@ func (m *mapOut) key(k *yaml.Node, c *converting, depth int) (any, error) {
 		if c.textKeys {
 			return keyText(target, k.Line)
 		}
+		// A null key into a mapping of text keys, as a merged mapping's
+		// can be (<<: [{~}]): yaml.v3 can't make it text and leaves the
+		// pair out.
+		if target.ShortTag() == "!!null" {
+			return nil, errNullKey
+		}
 		return target.Value, nil
 	}
 	return c.value(k, depth+1)
 }
+
+// errNullKey is a pair yaml.v3 leaves out of a mapping of text keys: its key
+// is null (mapOut.key).
+var errNullKey = errors.New("a null key, left out")
 
 // textKeysKey is on a ctx under which YAMLValue reads a mapping's keys as
 // text (keysAsText).
@@ -531,6 +541,9 @@ func (c *converting) fill(n *yaml.Node, m *mapOut, merged map[any]bool, depth in
 			return err
 		}
 		key, err := m.key(k, c, depth)
+		if errors.Is(err, errNullKey) {
+			continue
+		}
 		if err != nil {
 			return err
 		}
