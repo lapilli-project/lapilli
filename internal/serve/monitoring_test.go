@@ -107,7 +107,9 @@ func TestRuleTabsHoldTheNumbersOnce(t *testing.T) {
 	s := demoServer(t)
 	h := s.Handler()
 	_, sum, _ := get(t, h, "/rules/CheckoutLatencyP99")
-	_, fir, _ := get(t, h, "/rules/CheckoutLatencyP99?tab=firings")
+	// Four weeks: the notifications, kept since a day in them, are counted
+	// (over twelve, they cover under half, and are a dash).
+	_, fir, _ := get(t, h, "/rules/CheckoutLatencyP99?tab=firings&weeks=4")
 	if !strings.Contains(sum, `<dl class="panel">`) || !strings.Contains(sum, `class="strip"`) || !strings.Contains(sum, "What it is") || strings.Contains(sum, `class="statbar"`) {
 		t.Error("the summary lacks its panel, strip or expression, or has the stat bar")
 	}
