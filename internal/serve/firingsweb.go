@@ -171,7 +171,13 @@ type firingsView struct {
 	Next, Prev, Then string
 	PrevDay, ThenDay string
 	Strip            dayStrip
-	Bulk             bulkView
+	// Facets are the links the day is picked by (the response, those that
+	// caught nothing), Clear the day with none, and Count how many firings
+	// the day has, with what is picked.
+	Facets []facet `json:"-"`
+	Clear  string  `json:"-"`
+	Count  int     `json:"-"`
+	Bulk   bulkView
 	// Said is, asked for no day, which it shows: the last with firings.
 	Said firingsSaid
 }
@@ -224,6 +230,16 @@ func (s *Server) firingsPage(r *http.Request) (any, error) {
 	dl := s.l
 	v := firingsView{Responses: shown, Response: a.response, Kinds: ledger.ResponseKinds, Said: said, Day: s.l.Midnight(a.day).In(s.cfg.Loc).Format("2006-01-02"), Rule: a.rule, Black: a.black, More: more,
 		PrevDay: s.l.Midnight(a.day - 1).In(s.cfg.Loc).Format("2006-01-02"), ThenDay: s.l.Midnight(a.day + 1).In(s.cfg.Loc).Format("2006-01-02")}
+	if a.rule != "" {
+		b := a
+		b.before, b.rule = 0, ""
+		v.Labels = append(v.Labels, chip{Group: "Rule", Value: a.rule, Raw: true, Href: b.url(dl)})
+	}
+	if a.black {
+		b := a
+		b.before, b.black = 0, false
+		v.Labels = append(v.Labels, chip{Group: "Firings", Value: "only those that caught nothing", Href: b.url(dl)})
+	}
 	if a.kind != "" {
 		v.Hidden = append(v.Hidden, field{"kind", a.kind})
 		b := a
@@ -364,6 +380,29 @@ func (s *Server) firingsPage(r *http.Request) (any, error) {
 		b.before = fs[len(fs)-1].ID
 		v.Next = b.url(dl)
 	}
+	for _, h := range v.Strip.Hours {
+		v.Count += h.Firings
+	}
+	// The few values the day is read by, as links.
+	c := s.pageContext(r)
+	one := func(f func(*firingsAsk)) string {
+		b := a
+		b.before = 0
+		f(&b)
+		return c.Link(b.url(dl))
+	}
+	v.Facets = append(v.Facets, facet{Param: "black", Name: "Firings", Instant: true, Links: []facetLink{
+		{Label: "all", Href: one(func(b *firingsAsk) { b.black = false }), Current: !a.black, Count: -1},
+		{Label: "only those that caught nothing", Href: one(func(b *firingsAsk) { b.black = true }), Current: a.black, Count: -1}}})
+	if shown {
+		rf := facet{Param: "response", Name: "Response", Instant: true, Links: []facetLink{
+			{Label: "all", Href: one(func(b *firingsAsk) { b.response = "" }), Current: a.response == "", Count: -1}}}
+		for _, k := range ledger.ResponseKinds {
+			rf.Links = append(rf.Links, facetLink{Label: responseLabel[k], Href: one(func(b *firingsAsk) { b.response = k }), Current: a.response == k, Count: -1})
+		}
+		v.Facets = append(v.Facets, rf)
+	}
+	v.Clear = one(func(b *firingsAsk) { b.rule, b.black, b.response, b.kind, b.labels = "", false, "", "", nil })
 	v.Bulk = s.bulkFor(r, "editor")
 	v.Bulk.Back = a.url(dl)
 	return v, nil

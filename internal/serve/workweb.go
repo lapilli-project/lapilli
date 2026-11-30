@@ -297,7 +297,7 @@ type tasksView struct {
 // and being done) unless asked; an older link's all, done or dropped as
 // it was, and any other, doing among them, the open ones, as it was.
 var taskFacets = []pickFacet{{param: "status", name: "Status", values: []string{"open", "done", "dropped"}, labels: []string{"open", "done", "dropped"},
-	def: []string{"open"}, aliases: map[string][]string{"": {"open"}}}}
+	def: []string{"open"}, aliases: map[string][]string{"": {"open"}}, instant: true}}
 
 func (s *Server) taskLines(o *owners, ts []ledger.Task) []taskLine {
 	var out []taskLine

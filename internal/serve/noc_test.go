@@ -220,14 +220,14 @@ func TestNOCPages(t *testing.T) {
 	if flap < 0 || noise < 0 || noise > flap {
 		t.Errorf("/rules: the noisiest first, Noise before Flap: %d %d", noise, flap)
 	}
-	for _, want := range []string{"During deploys", "88% of firings, 1 of 2 whole weeks", "precision 0% without them", `aria-current="page">caught nothing, the most first`} {
+	for _, want := range []string{"During deploys", "88% of firings, 1 of 2 whole weeks", "precision 0% without them", `<a class="sort" href="/rules?sort=refired&amp;weeks=4">Refired</a>`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("/rules: no %q", want)
 		}
 	}
 	_, body, _ = get(t, h, "/rules?weeks=4&sort=refired")
 	flap, noise = strings.Index(body, `href="/rules/Flap?weeks=4"`), strings.Index(body, `href="/rules/Noise?weeks=4"`)
-	if flap < 0 || flap > noise || !strings.Contains(body, `aria-current="page">re-fired, the most first`) {
+	if flap < 0 || flap > noise || !strings.Contains(body, `aria-sort="descending"><a class="sort" href="/rules?sort=-refired&amp;weeks=4">Refired</a>`) {
 		t.Errorf("/rules?sort=refired: Flap first: %d %d", flap, noise)
 	}
 	_, body, _ = get(t, h, "/rules?sort=deploys")
@@ -755,14 +755,14 @@ func TestNOCRendered(t *testing.T) {
 	seen := map[string]bool{}
 	for _, p := range paths {
 		_, body, _ := get(t, h, p)
-		for _, want := range []string{`id="refired"`, ">During deploys<", "came during a deploy", "nearly caught by", "re-fired, the most first",
+		for _, want := range []string{`id="refired"`, ">During deploys<", "came during a deploy", "nearly caught by", `aria-sort="descending"><a class="sort"`,
 			`<div class="scroll" tabindex="0" role="region" aria-labelledby="refired-h">`, `<div class="scroll" tabindex="0" role="region" aria-labelledby="by-week">`} {
 			if strings.Contains(body, want) {
 				seen[want] = true
 			}
 		}
 	}
-	for _, want := range []string{`id="refired"`, ">During deploys<", "came during a deploy", "nearly caught by", "re-fired, the most first",
+	for _, want := range []string{`id="refired"`, ">During deploys<", "came during a deploy", "nearly caught by", `aria-sort="descending"><a class="sort"`,
 		`<div class="scroll" tabindex="0" role="region" aria-labelledby="refired-h">`, `<div class="scroll" tabindex="0" role="region" aria-labelledby="by-week">`} {
 		if !seen[want] {
 			t.Errorf("%s isn't on any page the accessibility tests check", want)

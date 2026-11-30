@@ -288,6 +288,9 @@ type spark struct {
 	X, WhiteY, WhiteH, BlackY, BlackH float64
 	UnjudgedY, UnjudgedH              float64
 	Title                             string
+	// white, black and unjudged are the week's stones, black those judged,
+	// for drawing it again on another scale (rescale).
+	white, black, unjudged int
 }
 
 // sparkOf is rule id's stones by week, over t's weeks, as its spark draws
@@ -311,9 +314,34 @@ func (s *Server) sparkOf(l string, t *tallies, id int64) []spark {
 			title += ", " + tr(l, "%d not judged", un)
 		}
 		out = append(out, spark{X: float64(i) * 6, WhiteY: h - wh, WhiteH: wh, BlackY: h - wh - bh, BlackH: bh,
-			UnjudgedY: h - wh - bh - uh, UnjudgedH: uh, Title: title})
+			UnjudgedY: h - wh - bh - uh, UnjudgedH: uh, Title: title, white: x.White, black: x.Black() - un, unjudged: un})
 	}
 	return out
+}
+
+// sparkMost is the most stones any week of any of the sparks has.
+func sparkMost(rows ...[]spark) int {
+	most := 0
+	for _, sp := range rows {
+		for _, w := range sp {
+			most = max(most, w.white+w.black+w.unjudged)
+		}
+	}
+	return most
+}
+
+// rescale draws the sparks again with most stones as their height, a
+// scale the rules beside it share: a rule that fired twice in its busiest
+// week doesn't look as busy as one that fired ninety.
+func rescale(sp []spark, most int) {
+	const h = 18.0
+	most = max(most, 1)
+	for i, w := range sp {
+		wh, bh, uh := h*float64(w.white)/float64(most), h*float64(w.black)/float64(most), h*float64(w.unjudged)/float64(most)
+		sp[i].WhiteY, sp[i].WhiteH = h-wh, wh
+		sp[i].BlackY, sp[i].BlackH = h-wh-bh, bh
+		sp[i].UnjudgedY, sp[i].UnjudgedH = h-wh-bh-uh, uh
+	}
 }
 
 type ruleLine struct {
@@ -1013,29 +1041,84 @@ func actionableOf(c *verdict.RuleResponses) *float64 {
 	return c.Actionable
 }
 
-// sortRules puts the rules in order of what by: refired, the most re-fired
-// first; deploys, the most firings during deploys first; actionable, the
-// least actionable first; or else the
-// noisiest first, as ruleLines has them.
+// columnSorts are the orders a column's header gives, as sort=, those of
+// columns every list has (the others, refired, deploys and actionable, are
+// among a list's Sorts when it has the column): each
+// starts where its numbers matter most (the most first, but the least
+// precise and the least actionable first, the names from A); a leading "-"
+// is the order reversed. The rules that have no number for it come last in
+// either direction.
+var columnSorts = []string{"name", "fired", "precision", "caught", "nothing", "incidents"}
+
+// sortOf is a sort= value as a known order, and whether it is reversed:
+// ok is false for any other.
+func sortOf(by string, named []string) (key string, rev, ok bool) {
+	key = strings.TrimPrefix(by, "-")
+	rev = key != by
+	if key == "" {
+		return "", rev, false
+	}
+	return key, rev, slices.Contains(named, key) || slices.Contains(columnSorts, key)
+}
+
+// sortRules puts the rules in order of what by says (columnSorts), or, for
+// "", the noisiest first, as ruleLines has them.
 func sortRules(lines []ruleLine, by string) {
-	if by == "actionable" {
-		// The least actionable first; those whose share isn't known last.
+	key, rev := strings.TrimPrefix(by, "-"), strings.HasPrefix(by, "-")
+	if key == "name" {
 		sort.SliceStable(lines, func(a, b int) bool {
-			x, y := actionableOf(lines[a].Responses), actionableOf(lines[b].Responses)
-			return x != nil && (y == nil || *x < *y)
+			c := strings.Compare(strings.ToLower(lines[a].Name), strings.ToLower(lines[b].Name))
+			return c < 0 != rev && c != 0
 		})
 		return
 	}
-	var key func(ruleLine) int
-	switch by {
+	// n is a rule's number for the order and whether it has one; least says
+	// the least comes first.
+	var n func(ruleLine) (float64, bool)
+	least := false
+	switch key {
+	case "fired":
+		n = func(l ruleLine) (float64, bool) { return float64(l.Firings), true }
+	case "precision":
+		least = true
+		n = func(l ruleLine) (float64, bool) {
+			if l.Firings-l.Unjudged <= 0 {
+				return 0, false
+			}
+			return float64(l.White) / float64(l.Firings-l.Unjudged), true
+		}
+	case "caught":
+		n = func(l ruleLine) (float64, bool) { return float64(l.White), true }
+	case "nothing":
+		n = func(l ruleLine) (float64, bool) { return float64(l.Black - l.Unjudged), true }
 	case "refired":
-		key = func(l ruleLine) int { return l.Refired }
+		n = func(l ruleLine) (float64, bool) { return float64(l.Refired), true }
 	case "deploys":
-		key = func(l ruleLine) int { return l.Deploys }
+		n = func(l ruleLine) (float64, bool) { return float64(l.Deploys), true }
+	case "incidents":
+		n = func(l ruleLine) (float64, bool) { return float64(l.Incidents), true }
+	case "actionable":
+		least = true
+		n = func(l ruleLine) (float64, bool) {
+			if x := actionableOf(l.Responses); x != nil {
+				return *x, true
+			}
+			return 0, false
+		}
 	default:
 		return
 	}
-	sort.SliceStable(lines, func(a, b int) bool { return key(lines[a]) > key(lines[b]) })
+	sort.SliceStable(lines, func(a, b int) bool {
+		x, xok := n(lines[a])
+		y, yok := n(lines[b])
+		switch {
+		case xok != yok:
+			return xok
+		case !xok || x == y:
+			return false
+		}
+		return (x < y) == (least != rev)
+	})
 }
 
 // rulesData is the rules page's view, as the API gives it, and what the
@@ -1183,8 +1266,10 @@ func (s *Server) rulesOver(r *http.Request, week int64) (rulesData, error) {
 	if v.Responding = t.shown(); v.Responding {
 		v.Sorts = append(v.Sorts, "actionable")
 	}
-	if by := r.URL.Query().Get("sort"); slices.Contains(v.Sorts, by) {
-		v.Sort = by
+	if by := r.URL.Query().Get("sort"); by != "" {
+		if _, _, ok := sortOf(by, v.Sorts); ok {
+			v.Sort = by
+		}
 	}
 	sortRules(v.Lines, v.Sort)
 	return rulesData{v, t, o, proposed, cw, d, team, lang(r), meta}, nil
@@ -2107,6 +2192,13 @@ type incidentsView struct {
 	// Add says the form to write one down is open: the page was asked with
 	// add=1.
 	Add bool
+	// Facets are the links the list is picked by, Chips the filters in
+	// effect, Clear the list with none, and Of how many incidents the
+	// team, week, origin and signal pick, before what they were caught by.
+	Facets []facet `json:"-"`
+	Chips  []chip  `json:"-"`
+	Clear  string  `json:"-"`
+	Of     int     `json:"-"`
 }
 
 // leadText says how long before an incident's start its first alert came,
@@ -2223,6 +2315,7 @@ func (s *Server) incidentsPage(r *http.Request) (any, error) {
 				}
 			}
 		}
+		v.Of++
 		if v.State != "" && (!in.Counts || line.Status != v.State) {
 			continue // the median lead and the counts are of every one
 		}
@@ -2233,6 +2326,7 @@ func (s *Server) incidentsPage(r *http.Request) (any, error) {
 	}
 	windowsWith(v.Lines, windows)
 	slices.Reverse(v.Lines)
+	s.incidentFilters(s.pageContext(r), &v)
 	return v, s.incidentKinds(ctx, v.Lines)
 }
 

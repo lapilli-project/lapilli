@@ -140,19 +140,8 @@ func TestTeamSaidInWords(t *testing.T) {
 	if strings.Contains(body, ">by its") {
 		t.Error("the team cell still says \"by its\"")
 	}
-	re := regexp.MustCompile(`<span class="team-by"( title="[^"]*")?>from its ([^<]*)</span>`)
-	seen := map[string]bool{}
-	for _, m := range re.FindAllStringSubmatch(body, -1) {
-		seen[m[2]] = true
-		if m[2] == "name&#39;s pattern" && m[1] == "" {
-			t.Error("a team from a pattern has no title with the pattern")
-		}
-		if m[2] != "name&#39;s pattern" && m[1] != "" {
-			t.Errorf("a team from its %s has a title", m[2])
-		}
-	}
-	if !seen["note"] {
-		t.Errorf("no team from its note: %v", seen)
+	if strings.Contains(body, `class="team-by"`) || !strings.Contains(body, `<td class="name"><bdi>payments</bdi></td>`) {
+		t.Error("the team cell is the team alone: how it was found is the rule's page")
 	}
 }
 
@@ -214,11 +203,11 @@ func TestProposalsFiltersFolded(t *testing.T) {
 	parallel(t)
 	_, h, _ := withProposal(t, nil)
 	_, body, _ := get(t, h, "/proposals")
-	if !strings.Contains(body, `<details class="pick-menu"><summary>Filters</summary>`) {
+	if !strings.Contains(body, `<details class="more-filters"><summary>More filters</summary>`) {
 		t.Error("the proposals' filters aren't folded by default")
 	}
 	_, body, _ = get(t, h, "/proposals?kind=for")
-	if !strings.Contains(body, `<details class="pick-menu" open><summary>Filters <span class="quiet">(1)</span></summary>`) {
+	if !strings.Contains(body, `<details class="more-filters" open><summary>More filters</summary>`) {
 		t.Error("with a filter in effect, the filters aren't open")
 	}
 	if !strings.Contains(body, `<ul class="chips"`) {

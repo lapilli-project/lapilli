@@ -61,7 +61,7 @@ func TestProposalsPickedByID(t *testing.T) {
 	if _, b := getAs(t, h, html.UnescapeString(chip[1]), bo); !slices.Equal(listed(b), []string{ids[1]}) {
 		t.Errorf("its chip: %v", listed(b))
 	}
-	clear := regexp.MustCompile(`<a href="([^"]+)">Clear filters</a>`).FindStringSubmatch(body)
+	clear := regexp.MustCompile(`<a href="([^"]+)">Clear all</a>`).FindStringSubmatch(body)
 	if clear == nil || strings.Contains(clear[1], "id=") {
 		t.Errorf("Clear: %v", clear)
 	}

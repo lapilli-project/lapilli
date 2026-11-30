@@ -386,6 +386,10 @@ type activityView struct {
 	// RolesHidden says the roles given and taken aren't listed: an
 	// admin's to read.
 	RolesHidden bool
+	// Chips are the filters in effect, each the log without it; Clear, the
+	// log with none but the team's.
+	Chips []chip `json:"-"`
+	Clear string `json:"-"`
 }
 
 // kindOption is a kind of change the page's form offers, and its name.
@@ -429,6 +433,38 @@ func (s *Server) activityPage(r *http.Request) (any, error) {
 	}
 	for _, t := range o.teams {
 		v.Teams = append(v.Teams, t.Name)
+	}
+	// The filters in effect, as chips: the team is the bar's.
+	c := s.pageContext(r)
+	without := func(drop string) string {
+		kv := []any{"who", a.who, "kind", a.kind, "from", a.from, "to", a.to}
+		for i := 0; i < len(kv); i += 2 {
+			if kv[i] == drop {
+				kv[i+1] = ""
+			}
+		}
+		return c.Link("/activity", kv...)
+	}
+	if a.who != "" {
+		v.Chips = append(v.Chips, chip{Group: "Who", Value: a.who, Raw: true, Href: without("who")})
+	}
+	if a.kind != "" {
+		v.Chips = append(v.Chips, chip{Group: "Kind", Value: a.kind, Raw: true, Href: without("kind")})
+		for _, k := range v.Kinds {
+			if k.Value == a.kind {
+				v.Chips[len(v.Chips)-1].Value = trIn(lang(r), "activity kind", k.Text)
+			}
+		}
+	}
+	if a.from != "" {
+		v.Chips = append(v.Chips, chip{Group: "Since", Value: a.from, Raw: true, Href: without("from")})
+	}
+	if a.to != "" {
+		v.Chips = append(v.Chips, chip{Group: "Until", Value: a.to, Raw: true, Href: without("to")})
+	}
+	v.Clear = without("")
+	if len(v.Chips) > 0 {
+		v.Clear = c.Link("/activity", "who", "", "kind", "", "from", "", "to", "")
 	}
 	cut := func(t string) (string, bool) {
 		if len(t) <= activityTextMost {

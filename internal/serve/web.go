@@ -44,7 +44,7 @@ func init() {
 	mime.AddExtensionType(".txt", "text/plain; charset=utf-8")
 }
 
-var pages = template.Must(template.New("").Funcs(funcs).Funcs(offFuncs).ParseFS(files, "templates/*.html"))
+var pages = template.Must(template.New("").Funcs(funcs).Funcs(offFuncs).Funcs(filterFuncs).ParseFS(files, "templates/*.html"))
 
 // Handler is the web UI, the API and the metrics.
 func (s *Server) Handler() http.Handler {
