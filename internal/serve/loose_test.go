@@ -50,7 +50,7 @@ func TestLooseCatchServe(t *testing.T) {
 	if !strings.Contains(js, `"match_strict": false`) {
 		t.Errorf("settings: %s", js)
 	}
-	if _, st, _ := get(t, h, "/settings"); !strings.Contains(st, "<code>--match-strict</code>: Off") {
+	if _, st, _ := get(t, h, "/settings?tab=status"); !strings.Contains(st, "<code>--match-strict</code>: Off") {
 		t.Errorf("settings page: %s", st)
 	}
 
@@ -69,7 +69,7 @@ func TestLooseCatchServe(t *testing.T) {
 	if !strings.Contains(js, `"match_strict": true`) || !strings.Contains(js, `"linked_only_judging": false`) {
 		t.Errorf("settings: %s", js)
 	}
-	if _, st, _ := get(t, h, "/settings"); !strings.Contains(st, "<code>--match-strict</code>: On") {
+	if _, st, _ := get(t, h, "/settings?tab=status"); !strings.Contains(st, "<code>--match-strict</code>: On") {
 		t.Errorf("settings page: %s", st)
 	}
 }

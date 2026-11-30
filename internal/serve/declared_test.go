@@ -226,7 +226,7 @@ func TestConfigReloaded(t *testing.T) {
 	if teamOf(t, s, "payments").TZ != "Asia/Seoul" || s.configShown().Pending.IsZero() {
 		t.Error("read once, the change is kept already")
 	}
-	if _, body := callAs(t, s.Handler(), "GET", "/settings", "boss@example.com", "", "", ""); !strings.Contains(body, "A new file was read at") {
+	if _, body := callAs(t, s.Handler(), "GET", "/settings?tab=status", "boss@example.com", "", "", ""); !strings.Contains(body, "A new file was read at") {
 		t.Error("settings doesn't say a new file was read once")
 	}
 	clockOn(s, configEvery)
@@ -270,7 +270,7 @@ func TestConfigReloaded(t *testing.T) {
 		if !strings.Contains(shown.ErrText("en"), c.want) || shown.ErrText("ko") == shown.ErrText("en") || shown.Whole != c.whole {
 			t.Errorf("shown: %q / %q, want %q, whole %v", shown.ErrText("en"), shown.ErrText("ko"), c.want, c.whole)
 		}
-		for _, p := range []string{"/settings", "/runs"} {
+		for _, p := range []string{"/settings?tab=status", "/runs"} {
 			code, body := callAs(t, h, "GET", p, "boss@example.com", "", "", "")
 			if code != http.StatusOK || !strings.Contains(body, "lede") || !strings.Contains(body, htmlText(c.want)) {
 				t.Errorf("%s doesn't say %q: %d", p, c.want, code)
@@ -315,7 +315,7 @@ func TestConfigProblemsForAdmins(t *testing.T) {
 	body := configFile + "  - user: mallory@example.com\n    team: nobody\n"
 	s, _ := configServer(t, body, func(c *Config) { c.Viewers = []string{"*"} })
 	h := s.Handler()
-	for _, p := range []string{"/settings", "/runs", "/api/v1/settings"} {
+	for _, p := range []string{"/settings?tab=status", "/runs", "/api/v1/settings"} {
 		_, admin := callAs(t, h, "GET", p, "boss@example.com", "", "", "")
 		_, viewer := callAs(t, h, "GET", p, "viewer@example.com", "", "", "")
 		if !strings.Contains(admin, "mallory") || !strings.Contains(admin, "no team called nobody") {
@@ -927,8 +927,8 @@ func TestConfigNoFileGivesBack(t *testing.T) {
 		t.Error("a role taken away without --config")
 	}
 	h := s.Handler()
-	_, admin := callAs(t, h, "GET", "/settings", "boss@example.com", "", "", "")
-	_, viewer := callAs(t, h, "GET", "/settings", "viewer@example.com", "", "", "")
+	_, admin := callAs(t, h, "GET", "/settings?tab=status", "boss@example.com", "", "", "")
+	_, viewer := callAs(t, h, "GET", "/settings?tab=status", "viewer@example.com", "", "", "")
 	for who, body := range map[string]string{"an admin": admin, "a viewer": viewer} {
 		if !strings.Contains(body, "5 of what a file declared were given back to the UI") {
 			t.Errorf("%s isn't told how many were given back", who)
@@ -1148,7 +1148,7 @@ func TestConfigWriteFailureShown(t *testing.T) {
 	if c := s.configShown(); c.WriteFailed.IsZero() || !c.Retry.After(c.WriteFailed) || !c.Pending.IsZero() {
 		t.Errorf("shown: %+v", c)
 	}
-	_, body := callAs(t, s.Handler(), "GET", "/settings", "boss@example.com", "", "", "")
+	_, body := callAs(t, s.Handler(), "GET", "/settings?tab=status", "boss@example.com", "", "", "")
 	if !strings.Contains(body, "couldn&#39;t be kept to it at") || strings.Contains(body, "A new file was read at") {
 		t.Error("settings doesn't say the ledger couldn't be kept to it")
 	}
@@ -1195,7 +1195,7 @@ func TestConfigStuckShown(t *testing.T) {
 	if n := strings.Count(logged.String(), "no file has been read the same twice in a row since"); n != 1 {
 		t.Errorf("logged %d times:\n%s", n, logged.String())
 	}
-	if _, body := callAs(t, s.Handler(), "GET", "/settings", "boss@example.com", "", "", ""); !strings.Contains(body, "have been read since") {
+	if _, body := callAs(t, s.Handler(), "GET", "/settings?tab=status", "boss@example.com", "", "", ""); !strings.Contains(body, "have been read since") {
 		t.Error("settings doesn't say since when")
 	}
 	read(configFile)
@@ -1244,8 +1244,8 @@ func TestKeepGivenBackOnSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := s.Handler()
-	_, admin := callAs(t, h, "GET", "/settings", "boss@example.com", "", "", "")
-	_, viewer := callAs(t, h, "GET", "/settings", "viewer@example.com", "", "", "")
+	_, admin := callAs(t, h, "GET", "/settings?tab=status", "boss@example.com", "", "", "")
+	_, viewer := callAs(t, h, "GET", "/settings?tab=status", "viewer@example.com", "", "", "")
 	if !strings.Contains(admin, `action="/settings/given-back"`) || !strings.Contains(admin, "keep it here, or delete it on the Roles page and give it again") {
 		t.Error("an admin isn't shown how to keep them")
 	}
@@ -1308,7 +1308,7 @@ func TestConfigFailingNotStuck(t *testing.T) {
 	if c := s.configShown(); c.WriteFailed.IsZero() || !c.PendingSince.IsZero() {
 		t.Errorf("shown: %+v", c)
 	}
-	_, body := callAs(t, s.Handler(), "GET", "/settings", "boss@example.com", "", "", "")
+	_, body := callAs(t, s.Handler(), "GET", "/settings?tab=status", "boss@example.com", "", "", "")
 	if !strings.Contains(body, "couldn&#39;t be kept to it at") || strings.Contains(body, "have been read since") {
 		t.Error("settings says both that it was read twice and that none was")
 	}
@@ -1337,7 +1337,7 @@ func TestConfigRetryFailureShown(t *testing.T) {
 	if c := s.configShown(); c.WriteFailed.IsZero() || !c.Again {
 		t.Errorf("shown: %+v", c)
 	}
-	_, page := callAs(t, s.Handler(), "GET", "/settings", "boss@example.com", "", "", "")
+	_, page := callAs(t, s.Handler(), "GET", "/settings?tab=status", "boss@example.com", "", "", "")
 	if !strings.Contains(page, "couldn&#39;t be kept again to the file it is kept to") || strings.Contains(page, "A new file was read twice in a row") {
 		t.Error("settings doesn't say the file kept to failed again")
 	}
@@ -1351,14 +1351,14 @@ func TestConfigFileAnAdminsAlone(t *testing.T) {
 	s, path := configServer(t, configFile, nil)
 	h := s.Handler()
 	for _, who := range []string{"ed@example.com", "viewer@example.com"} {
-		if _, body := callAs(t, h, http.MethodGet, "/settings", who, "", "", "same-origin"); strings.Contains(body, path) || !strings.Contains(body, "declared in <code><bdi>--config</bdi></code>") {
+		if _, body := callAs(t, h, http.MethodGet, "/settings?tab=status", who, "", "", "same-origin"); strings.Contains(body, path) || !strings.Contains(body, "declared in <code><bdi>--config</bdi></code>") {
 			t.Errorf("%s, the Settings page: the path shown %v", who, strings.Contains(body, path))
 		}
 		if _, body := callAs(t, h, http.MethodGet, "/api/v1/settings", who, "", "", "same-origin"); strings.Contains(body, path) {
 			t.Errorf("%s, /api/v1/settings: %s", who, body)
 		}
 	}
-	for _, p := range []string{"/settings", "/api/v1/settings"} {
+	for _, p := range []string{"/settings?tab=status", "/api/v1/settings"} {
 		if _, body := callAs(t, h, http.MethodGet, p, "boss@example.com", "", "", "same-origin"); !strings.Contains(body, path) {
 			t.Errorf("an admin doesn't read the path on %s", p)
 		}

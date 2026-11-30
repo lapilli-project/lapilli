@@ -477,7 +477,7 @@ func TestSignalsShown(t *testing.T) {
 	}
 	// The Settings page lists them, as serve was started with them, with
 	// no form for one with no name beside them.
-	code, body = askAs(t, h, http.MethodGet, "/settings", nil, "ana@example.com", "same-origin")
+	code, body = askAs(t, h, http.MethodGet, "/settings?tab=signals", nil, "ana@example.com", "same-origin")
 	if code != http.StatusOK || !strings.Contains(body, "Named impact signals") || !strings.Contains(body, "<code><bdi>probe</bdi></code>") ||
 		strings.Contains(body, `action="/settings/impact"`) {
 		t.Errorf("settings: %d\n%s", code, body)
@@ -1136,7 +1136,7 @@ func TestSignalsTryRefused(t *testing.T) {
 	if code == http.StatusOK || slices.ContainsFunc(h.asked, func(q string) bool { return strings.Contains(q, "tried_expr") }) {
 		t.Errorf("a try beside named signals: %d, asked %q", code, h.asked)
 	}
-	_, body := askAs(t, s.Handler(), http.MethodGet, "/settings", nil, "ana@example.com", "same-origin")
+	_, body := askAs(t, s.Handler(), http.MethodGet, "/settings?tab=signals", nil, "ana@example.com", "same-origin")
 	if !strings.Contains(body, "yes, since ") {
 		t.Errorf("the signals' list doesn't say from when each keeps the record")
 	}

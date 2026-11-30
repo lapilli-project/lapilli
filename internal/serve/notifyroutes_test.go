@@ -580,14 +580,14 @@ func TestGoneDestSwept(t *testing.T) {
 		t.Errorf("the gone destination on the page: %+v", shown)
 	}
 	h := s.Handler()
-	_, page := getAs(t, h, "/settings", ana)
+	_, page := getAs(t, h, "/settings?tab=status", ana)
 	if !strings.Contains(page, "<code>refunds-hook</code><br>") || !strings.Contains(page, "no flag gives it any more") {
 		t.Error("/settings doesn't name the gone destination")
 	}
 	missing.Lock()
 	clear(missing.m)
 	missing.Unlock()
-	pageA11y(t, h, ana, "/settings", "/manage")
+	pageA11y(t, h, ana, "/settings?tab=status", "/manage")
 	missing.Lock()
 	for k := range missing.m {
 		lang, msg, _ := strings.Cut(k, "\x00")

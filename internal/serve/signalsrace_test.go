@@ -518,7 +518,7 @@ func TestSignalReadAgainFailureTheAdmins(t *testing.T) {
 	if code != http.StatusBadRequest || !strings.Contains(body, "query timed out") {
 		t.Errorf("%d", code)
 	}
-	_, page := askAs(t, s.Handler(), http.MethodGet, "/settings", nil, "viewer@example.com", "same-origin")
+	_, page := askAs(t, s.Handler(), http.MethodGet, "/settings?tab=status", nil, "viewer@example.com", "same-origin")
 	if strings.Contains(between(page, `id="incident-sources"`, "</table>"), "query timed out") {
 		t.Error("a viewer reads the admin's read again's failure")
 	}

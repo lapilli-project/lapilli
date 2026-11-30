@@ -643,7 +643,7 @@ func TestReplicasShowTheLeadersSources(t *testing.T) {
 	a.sources.Lock()
 	a.sources.fileFailed, a.sources.fileErr = now, "the incidents file can't be read"
 	a.sources.Unlock()
-	if row := sourceRowOf(readPage(t, a, "/settings"), "Incidents file"); !strings.Contains(row, "failing") {
+	if row := sourceRowOf(readPage(t, a, "/settings?tab=status"), "Incidents file"); !strings.Contains(row, "failing") {
 		t.Errorf("no replica leads; its own failure isn't said:\n%s", row)
 	}
 	running(t, a)
@@ -651,7 +651,7 @@ func TestReplicasShowTheLeadersSources(t *testing.T) {
 	running(t, b)
 	until(t, 30*time.Second, "the first jobs done", func() bool { return a.ready.Load() })
 	until(t, 10*time.Second, "the follower says the leader's failure", func() bool {
-		return strings.Contains(sourceRowOf(readPage(t, b, "/settings"), "Incidents file"), "failing")
+		return strings.Contains(sourceRowOf(readPage(t, b, "/settings?tab=status"), "Incidents file"), "failing")
 	})
 }
 

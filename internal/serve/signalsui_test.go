@@ -134,7 +134,7 @@ func TestSignalsSetInUI(t *testing.T) {
 	if _, ok := signalRow(t, s, "errors"); ok {
 		t.Error("errors still kept")
 	}
-	_, page := askAs(t, s.Handler(), http.MethodGet, "/settings", nil, "ana@example.com", "same-origin")
+	_, page := askAs(t, s.Handler(), http.MethodGet, "/settings?tab=signals", nil, "ana@example.com", "same-origin")
 	for _, want := range []string{"not started with: added here", "changed here", "taken away here", `id="signal-errors"`, "Give errors back"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the page doesn't say %q", want)
@@ -299,7 +299,7 @@ func TestSignalEntriesInUI(t *testing.T) {
 	if e := o.Signals.Entry("Errors"); e == nil || !slices.Equal(e.Signals, []string{"probe"}) {
 		t.Errorf("judged by: %+v", e)
 	}
-	_, page := askAs(t, s.Handler(), http.MethodGet, "/settings", nil, "ana@example.com", "same-origin")
+	_, page := askAs(t, s.Handler(), http.MethodGet, "/settings?tab=signals", nil, "ana@example.com", "same-origin")
 	if !strings.Contains(page, "Set here in place of the 1 serve was started with") {
 		t.Errorf("the page doesn't say the entries are the UI's")
 	}
@@ -414,11 +414,11 @@ func TestFirstNamedSignalNamesUnnamed(t *testing.T) {
 		keys[w.ID] = true
 	}
 	kept, _ := s.l.ImpactKept(ctx)
-	_, page := askAs(t, s.Handler(), http.MethodGet, "/settings", nil, "ana@example.com", "same-origin")
+	_, page := askAs(t, s.Handler(), http.MethodGet, "/settings?tab=criteria", nil, "ana@example.com", "same-origin")
 	if !strings.Contains(page, "Add a named impact signal") || !strings.Contains(page, "becomes the signal impact") {
 		t.Error("the page offers no named signal")
 	}
-	if _, page := askAs(t, s.Handler(), http.MethodGet, "/settings", nil, "viewer@example.com", "same-origin"); strings.Contains(page, "Add a named impact signal") {
+	if _, page := askAs(t, s.Handler(), http.MethodGet, "/settings?tab=criteria", nil, "viewer@example.com", "same-origin"); strings.Contains(page, "Add a named impact signal") {
 		t.Error("a viewer is offered a named signal")
 	}
 	if code, body := adminPost(t, s, "/settings/signals", signalPost("", "impact", "impact > 1", "5m", "", true), "ana@example.com"); code != http.StatusBadRequest || !strings.Contains(body, "give this one another name") {
@@ -693,7 +693,7 @@ func TestSignalSources(t *testing.T) {
 	h.mu.Unlock()
 	runDue(s, 1)
 	s.jobs(context.Background(), true)
-	_, body := askAs(t, s.Handler(), http.MethodGet, "/settings", nil, "ana@example.com", "same-origin")
+	_, body := askAs(t, s.Handler(), http.MethodGet, "/settings?tab=status", nil, "ana@example.com", "same-origin")
 	panel := between(body, `id="incident-sources"`, "</table>")
 	for _, want := range []string{"<code><bdi>errors</bdi></code>", "<code><bdi>probe</bdi></code>", "query timed out in expression evaluation", "It keeps the record from", "data since"} {
 		if !strings.Contains(panel, want) {
@@ -732,7 +732,7 @@ func TestSignalChangeHoldsProposals(t *testing.T) {
 func TestUnnamedSettingsUnchanged(t *testing.T) {
 	parallel(t)
 	s := criteriaServer(t, false, nil)
-	_, body := askAs(t, s.Handler(), http.MethodGet, "/settings", nil, "ana@example.com", "same-origin")
+	_, body := askAs(t, s.Handler(), http.MethodGet, "/settings?tab=criteria", nil, "ana@example.com", "same-origin")
 	if !strings.Contains(body, `<form method="post" action="/settings/impact" class="criteria">`) || strings.Contains(body, `id="impact-signals"`) {
 		t.Error("the form of the one with no name")
 	}

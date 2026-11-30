@@ -59,7 +59,7 @@ func TestSourcesIntake(t *testing.T) {
 	putAs(t, s, token, "PD-1", "2026-11-01T00:00:00Z")
 	putAs(t, s, token, "pd-2", "2026-10-01T00:00:00Z") // over four weeks ago: not counted
 	putAs(t, s, token, "OPS-3", "2026-11-02T00:00:00Z")
-	_, body := askAs(t, h, http.MethodGet, "/settings", nil, "ana@example.com", "same-origin")
+	_, body := askAs(t, h, http.MethodGet, "/settings?tab=status", nil, "ana@example.com", "same-origin")
 	pd := sourceRowOf(body, "PD-")
 	if !strings.Contains(pd, "(PagerDuty)") || !strings.Contains(pd, "✓ working") || !strings.Contains(pd, "last received 2026-11-03 12:00") ||
 		!strings.Contains(pd, `<td class="n">1</td>`) || !strings.Contains(pd, "port 127.0.0.1:0, token in "+file) {
@@ -71,14 +71,14 @@ func TestSourcesIntake(t *testing.T) {
 	if strings.Contains(body, token) {
 		t.Error("the token is shown")
 	}
-	_, body = askAs(t, h, http.MethodGet, "/settings", nil, "bo@example.com", "same-origin")
+	_, body = askAs(t, h, http.MethodGet, "/settings?tab=status", nil, "bo@example.com", "same-origin")
 	if strings.Contains(body, file) || strings.Contains(body, "127.0.0.1:0") {
 		t.Error("an editor sees the port and the token's file")
 	}
 	// Two days on, OPS's job wrote again, PD's didn't.
 	s.now = func() time.Time { return now.Add(49 * time.Hour) }
 	putAs(t, s, token, "OPS-3", "2026-11-02T00:00:00Z")
-	_, body = askAs(t, h, http.MethodGet, "/settings", nil, "ana@example.com", "same-origin")
+	_, body = askAs(t, h, http.MethodGet, "/settings?tab=status", nil, "ana@example.com", "same-origin")
 	if pd := sourceRowOf(body, "PD-"); !strings.Contains(pd, "⚠&#xFE0E; quiet") && !strings.Contains(pd, "⚠︎ quiet") || !strings.Contains(pd, "check its job is still running.") {
 		t.Errorf("PD, two days on:\n%s", pd)
 	}
@@ -115,7 +115,7 @@ func TestSourcesReadOrFailing(t *testing.T) {
 	ctx := context.Background()
 	s := criteriaServer(t, true, nil)
 	h := s.Handler()
-	_, body, _ := get(t, h, "/settings")
+	_, body, _ := get(t, h, "/settings?tab=status")
 	if row := sourceRowOf(body, "Incidents file"); !strings.Contains(row, "✓ working") || !strings.Contains(row, "last read 2026-11-03 12:00") {
 		t.Errorf("file:\n%s", row)
 	}
@@ -131,7 +131,7 @@ func TestSourcesReadOrFailing(t *testing.T) {
 	}
 	s.now = func() time.Time { return now.Add(2 * time.Hour) } // a run due
 	s.jobs(ctx, true)
-	_, body, _ = get(t, h, "/settings")
+	_, body, _ = get(t, h, "/settings?tab=status")
 	if row := sourceRowOf(body, "Incidents file"); !strings.Contains(row, `status-bad">✕ failing`) || !strings.Contains(row, "yaml") {
 		t.Errorf("file failing:\n%s", row)
 	}
@@ -195,7 +195,7 @@ func TestFilePathsInBannerAnAdminsAlone(t *testing.T) {
 			s.jobs(ctx, true)
 			h := s.Handler()
 			for _, who := range []string{"carl@example.com", "bo@example.com"} {
-				for _, p := range []string{"/", "/settings"} {
+				for _, p := range []string{"/", "/settings?tab=status"} {
 					code, body := askAs(t, h, http.MethodGet, p, nil, who, "same-origin")
 					if i := strings.Index(body, filepath.Dir(path)); code != http.StatusOK || i >= 0 {
 						t.Errorf("%s, %s: %d, the path on the page: %s", who, p, code, body[max(0, i-120):min(len(body), max(0, i)+120)])

@@ -122,14 +122,15 @@ func TestImpactDataSelectors(t *testing.T) {
 				t.Errorf("%s: kept from %s, late %q; not %s, %q", c.name, from, k.Data.Late(), c.want, c.late)
 			}
 		}
-		_, page := askAs(t, s.Handler(), http.MethodGet, "/settings", nil, "ana@example.com", "same-origin")
+		_, page := askAs(t, s.Handler(), http.MethodGet, "/settings?tab=criteria", nil, "ana@example.com", "same-origin")
+		_, sources := askAs(t, s.Handler(), http.MethodGet, "/settings?tab=status", nil, "ana@example.com", "same-origin")
 		switch c.name {
 		case "a or b, b later":
 			if !strings.Contains(page, "probe_failed</bdi></code>: data from 2026-11-02") || !strings.Contains(page, "holds the record back") {
 				t.Errorf("%s: the page doesn't say which:\n%s", c.name, page)
 			}
 		case "no data":
-			if !strings.Contains(page, "keeps no record: a selector it reads has no data yet") || !strings.Contains(sourceRowOf(page, "Impact signal"), "no data") {
+			if !strings.Contains(page, "keeps no record: a selector it reads has no data yet") || !strings.Contains(sourceRowOf(sources, "Impact signal"), "no data") {
 				t.Errorf("%s: the page doesn't say so:\n%s", c.name, page)
 			}
 		}
@@ -158,7 +159,7 @@ func TestImpactDataNarrowed(t *testing.T) {
 	if began, _ := s.l.RunsFrom(ctx); !options(t, s).Equal(began) {
 		t.Errorf("kept from %s, not %s", options(t, s), began)
 	}
-	_, page := askAs(t, s.Handler(), http.MethodGet, "/settings", nil, "ana@example.com", "same-origin")
+	_, page := askAs(t, s.Handler(), http.MethodGet, "/settings?tab=criteria", nil, "ana@example.com", "same-origin")
 	if !strings.Contains(page, "nothing matched since") || !strings.Contains(page, "<code><bdi>probe_failed{code!=&#34;&#34;}</bdi></code> has data") || strings.Contains(page, "keeps no record") {
 		t.Errorf("the page doesn't say why:\n%s", page)
 	}
@@ -213,7 +214,7 @@ func TestImpactDataStandInUpgrade(t *testing.T) {
 	if k, _ := s.l.ImpactKept(ctx); !k.Data.NoData || !k.From().IsZero() {
 		t.Fatalf("as before: no data %v, from %s", k.Data.NoData, k.From())
 	}
-	_, page := askAs(t, s.Handler(), http.MethodGet, "/settings", nil, "ana@example.com", "same-origin")
+	_, page := askAs(t, s.Handler(), http.MethodGet, "/settings?tab=status", nil, "ana@example.com", "same-origin")
 	if !strings.Contains(sourceRowOf(page, "Impact signal"), "no data") {
 		t.Fatalf("as before, the sources row:\n%s", sourceRowOf(page, "Impact signal"))
 	}
@@ -223,7 +224,7 @@ func TestImpactDataStandInUpgrade(t *testing.T) {
 	if err != nil || k.Data.NoData || !k.From().Equal(k.Since) {
 		t.Fatalf("at the next round: no data %v, from %s, since %s (%v)", k.Data.NoData, k.From(), k.Since, err)
 	}
-	_, page = askAs(t, s.Handler(), http.MethodGet, "/settings", nil, "ana@example.com", "same-origin")
+	_, page = askAs(t, s.Handler(), http.MethodGet, "/settings?tab=status", nil, "ana@example.com", "same-origin")
 	if strings.Contains(sourceRowOf(page, "Impact signal"), "no data") {
 		t.Errorf("the sources row still says no data:\n%s", sourceRowOf(page, "Impact signal"))
 	}
@@ -260,7 +261,7 @@ func TestImpactDataStandInDowngraded(t *testing.T) {
 	if err != nil || k.Data.NoData || len(k.Data.Selectors) != 3 || k.Data.Selectors[2].For != `probe_failed{code="5"}` || k.Data.Selectors[2].Of != "probe_failed" {
 		t.Fatalf("at the next round: %+v %v", k.Data, err)
 	}
-	_, page := askAs(t, s.Handler(), http.MethodGet, "/settings", nil, "ana@example.com", "same-origin")
+	_, page := askAs(t, s.Handler(), http.MethodGet, "/settings?tab=criteria", nil, "ana@example.com", "same-origin")
 	if strings.Contains(page, "<bdi>probe_failed{code!=&#34;&#34;}</bdi></code>:") {
 		t.Errorf("the stand-in listed as a selector:\n%s", page)
 	}
@@ -331,7 +332,7 @@ func TestImpactDataStandInEarlier(t *testing.T) {
 	if began, _ := s.l.RunsFrom(ctx); !options(t, s).Equal(began) {
 		t.Errorf("kept from %s, not %s", options(t, s), began)
 	}
-	_, page := askAs(t, s.Handler(), http.MethodGet, "/settings", nil, "ana@example.com", "same-origin")
+	_, page := askAs(t, s.Handler(), http.MethodGet, "/settings?tab=criteria", nil, "ana@example.com", "same-origin")
 	if !strings.Contains(page, "kept from") || !strings.Contains(page, "<code><bdi>probe_failed{code!=&#34;&#34;}</bdi></code> begins") {
 		t.Errorf("the page doesn't say by what:\n%s", page)
 	}
@@ -663,7 +664,7 @@ func TestImpactTryTooMany(t *testing.T) {
 func TestImpactNoWaiting(t *testing.T) {
 	parallel(t)
 	s := criteriaServer(t, false, nil)
-	_, body := askAs(t, s.Handler(), http.MethodGet, "/settings", nil, "ana@example.com", "same-origin")
+	_, body := askAs(t, s.Handler(), http.MethodGet, "/settings?tab=criteria", nil, "ana@example.com", "same-origin")
 	if strings.Contains(body, "Waiting to be read again") {
 		t.Errorf("says it waits:\n%s", body)
 	}
@@ -678,13 +679,13 @@ func TestSourcesImpactRead(t *testing.T) {
 	if err := s.l.SetSettings(ctx, map[string]string{"impact": "impact > 1"}, "ana@example.com"); err != nil {
 		t.Fatal(err)
 	}
-	_, body := askAs(t, s.Handler(), http.MethodGet, "/settings", nil, "ana@example.com", "same-origin")
+	_, body := askAs(t, s.Handler(), http.MethodGet, "/settings?tab=status", nil, "ana@example.com", "same-origin")
 	if row := sourceRowOf(body, "Impact signal"); !strings.Contains(row, "↻ waiting") {
 		t.Errorf("saved:\n%s", row)
 	}
 	s.jobs(ctx, false)
 	runDue(s, 12)
-	_, body = askAs(t, s.Handler(), http.MethodGet, "/settings", nil, "ana@example.com", "same-origin")
+	_, body = askAs(t, s.Handler(), http.MethodGet, "/settings?tab=status", nil, "ana@example.com", "same-origin")
 	if row := sourceRowOf(body, "Impact signal"); !strings.Contains(row, "quiet") || !strings.Contains(row, "check the runs are running.") {
 		t.Errorf("read long ago:\n%s", row)
 	}
@@ -704,7 +705,7 @@ func TestSourcesQuietFirst(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	_, body := askAs(t, s.Handler(), http.MethodGet, "/settings", nil, "ana@example.com", "same-origin")
+	_, body := askAs(t, s.Handler(), http.MethodGet, "/settings?tab=status", nil, "ana@example.com", "same-origin")
 	if row := sourceRowOf(body, "OLD-"); !strings.Contains(row, "quiet") {
 		t.Errorf("the quiet one isn't listed:\n%s", body)
 	}
@@ -719,13 +720,13 @@ func TestSourcesFileErrorPath(t *testing.T) {
 	s.cfg.Incidents += ".gone"
 	runDue(s, 2)
 	s.jobs(ctx, true)
-	_, body := askAs(t, s.Handler(), http.MethodGet, "/settings", nil, "bo@example.com", "same-origin")
+	_, body := askAs(t, s.Handler(), http.MethodGet, "/settings?tab=status", nil, "bo@example.com", "same-origin")
 	row := sourceRowOf(body, "Incidents file")
 	if !strings.Contains(row, "failing") || strings.Contains(row, s.cfg.Incidents) || !strings.Contains(row, "the incidents file") {
 		t.Errorf("%s", row)
 	}
 	// Nor in the status banner of every page.
-	for _, p := range []string{"/settings", "/"} {
+	for _, p := range []string{"/settings?tab=status", "/"} {
 		if _, body := askAs(t, s.Handler(), http.MethodGet, p, nil, "bo@example.com", "same-origin"); strings.Contains(body, s.cfg.Incidents) {
 			i := strings.Index(body, s.cfg.Incidents)
 			t.Errorf("%s: the path is on the page: %s", p, body[max(0, i-200):min(len(body), i+120)])
@@ -802,11 +803,12 @@ func TestImpactPendingNoData(t *testing.T) {
 	if from := options(t, s); !from.IsZero() {
 		t.Errorf("a floor, its selector with no data: kept from %s", from)
 	}
-	_, page := askAs(t, s.Handler(), http.MethodGet, "/settings", nil, "ana@example.com", "same-origin")
+	_, page := askAs(t, s.Handler(), http.MethodGet, "/settings?tab=criteria", nil, "ana@example.com", "same-origin")
+	_, sources := askAs(t, s.Handler(), http.MethodGet, "/settings?tab=status", nil, "ana@example.com", "same-origin")
 	if !strings.Contains(page, "the impact signal keeps no record until the criterion in effect is read again") || strings.Contains(page, "The record is kept by the impact signal from") {
 		t.Errorf("the page doesn't say so:\n%s", page)
 	}
-	if row := sourceRowOf(page, "Impact signal"); !strings.Contains(row, `status-warn">⚠&#xFE0E; no record`) || !strings.Contains(row, "waiting to be read again") {
+	if row := sourceRowOf(sources, "Impact signal"); !strings.Contains(row, `status-warn">⚠&#xFE0E; no record`) || !strings.Contains(row, "waiting to be read again") {
 		t.Errorf("the sources row:\n%s", row)
 	}
 	if !containsPlain(page, "raise --timeout or --max-samples") {

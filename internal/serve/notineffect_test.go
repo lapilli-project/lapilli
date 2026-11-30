@@ -229,7 +229,7 @@ func TestSignalRemovedWindowsCaughtByRulesWithNoEntry(t *testing.T) {
 			t.Errorf("MCP: %s of %q, signal not in effect %v", in.ID, in.Signal, in.NotInEffect)
 		}
 	}
-	_, settings := askAs(t, s.Handler(), http.MethodGet, "/settings", nil, "ana@example.com", "same-origin")
+	_, settings := askAs(t, s.Handler(), http.MethodGet, "/settings?tab=status", nil, "ana@example.com", "same-origin")
 	if !strings.Contains(settings, "Impact signals no longer read") || !strings.Contains(settings, "<code><bdi>probe</bdi></code>") {
 		t.Error("the Incident sources panel has no row of probe's windows")
 	}

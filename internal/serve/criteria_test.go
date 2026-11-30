@@ -195,7 +195,7 @@ func TestImpactReadAgainFails(t *testing.T) {
 	if s.h.(*history).asked != asked {
 		t.Error("tried again before its time")
 	}
-	_, body, _ := get(t, s.Handler(), "/settings")
+	_, body, _ := get(t, s.Handler(), "/settings?tab=criteria")
 	if !strings.Contains(body, "Reading it again over the last four weeks failed") {
 		t.Errorf("the page doesn't say it failed:\n%s", body)
 	}

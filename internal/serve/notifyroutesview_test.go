@@ -31,7 +31,7 @@ func TestRoutesShown(t *testing.T) {
 	}
 	h := s.Handler()
 	page := func(who string) string {
-		r := httptest.NewRequest(http.MethodGet, "/settings", nil)
+		r := httptest.NewRequest(http.MethodGet, "/settings?tab=status", nil)
 		r.Header.Set("X-Forwarded-Email", who)
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)
@@ -65,8 +65,8 @@ func TestRoutesShown(t *testing.T) {
 	missing.Lock()
 	clear(missing.m)
 	missing.Unlock()
-	pageA11y(t, h, ana, "/settings", "/manage")
-	pageA11y(t, h, cy, "/settings")
+	pageA11y(t, h, ana, "/settings?tab=status", "/manage")
+	pageA11y(t, h, cy, "/settings?tab=status")
 	missing.Lock()
 	for k := range missing.m {
 		lang, msg, _ := strings.Cut(k, "\x00")
@@ -89,8 +89,8 @@ func TestRoutesBrokenShown(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := s.Handler()
-	_, admin := getAs(t, h, "/settings", ana)
-	_, editor := getAs(t, h, "/settings", cy)
+	_, admin := getAs(t, h, "/settings?tab=status", ana)
+	_, editor := getAs(t, h, "/settings?tab=status", cy)
 	said := `unknown kind &#34;task.nope&#34;`
 	if !strings.Contains(admin, "line 3: "+said) || strings.Contains(editor, said) || !strings.Contains(editor, "Line 3 of <code>--config</code>&#39;s notify: can&#39;t be used: an admin sees why.") {
 		t.Errorf("why: admin %v, editor %v", strings.Contains(admin, said), strings.Contains(editor, said))
@@ -135,7 +135,7 @@ func TestRoutesUnknownShown(t *testing.T) {
 	h := s.Handler()
 	said := "<code>--config</code>&#39;s notify: names a destination this replica&#39;s flags don&#39;t give, left out of the routes here: <bdi>line 3: there is no destination called &#34;nowhere&#34;: <code>--notify-webhook-file</code> names webhook"
 	for _, who := range []string{ana, cy} {
-		_, page := getAs(t, h, "/settings", who)
+		_, page := getAs(t, h, "/settings?tab=status", who)
 		for _, want := range []string{said, "What happens is told where the routes below send it.", "1 event since lapilli serve started went where no route sent it"} {
 			if !strings.Contains(page, want) {
 				t.Errorf("%s: /settings lacks %q", who, want)
@@ -152,7 +152,7 @@ func TestRoutesUnknownShown(t *testing.T) {
 	missing.Lock()
 	clear(missing.m)
 	missing.Unlock()
-	pageA11y(t, h, ana, "/settings", "/manage")
+	pageA11y(t, h, ana, "/settings?tab=status", "/manage")
 	missing.Lock()
 	for k := range missing.m {
 		lang, msg, _ := strings.Cut(k, "\x00")
