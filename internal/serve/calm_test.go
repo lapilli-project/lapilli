@@ -70,7 +70,7 @@ func TestControlsOneShape(t *testing.T) {
 		j := strings.Index(css[i:], "}")
 		return css[i : i+j]
 	}
-	for _, sel := range []string{"button", "a.button", "input, select, textarea", ".nav-side a, .nav-menu a, .side-lang a", "details.menu > summary"} {
+	for _, sel := range []string{"button", "a.button", "input, select, textarea", ".nav-side a, .nav-menu a", "details.menu > summary"} {
 		r := rule(sel)
 		if !strings.Contains(r, "border-radius: var(--control-r)") || strings.Contains(r, "9999px") {
 			t.Errorf("%s: %s", sel, r)

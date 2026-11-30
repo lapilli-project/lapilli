@@ -512,10 +512,10 @@ func TestSidebar(t *testing.T) {
 		if strings.Contains(body, `<p class="nav-group" id="side-manage"><a`) {
 			t.Errorf("%q: a group's name is a link", who)
 		}
-		// Language is at the sidebar's foot where no one is signed in, and in
-		// the account's list where someone is.
-		if foot := strings.Contains(body, `<nav class="side-lang"`); foot == (who != "") {
-			t.Errorf("%q: the sidebar's foot has the languages: %v", who, foot)
+		// Language is a picker at the top bar's end where no one is signed in,
+		// in the account's list where someone is, and never the sidebar's foot.
+		if strings.Contains(body, `<nav class="side-lang"`) || strings.Contains(body, `picker end acct lang`) == (who != "") {
+			t.Errorf("%q: the languages are misplaced", who)
 		}
 		if !slices.Equal(crumbs, []string{"Monitoring", "Rules", "Errors"}) || !strings.Contains(body, `<span aria-current="page"><bdi>Errors</bdi></span>`) {
 			t.Errorf("%q: breadcrumb %q", who, crumbs)

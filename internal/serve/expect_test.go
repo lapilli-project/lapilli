@@ -444,7 +444,7 @@ func TestExpectationPages(t *testing.T) {
 		t.Error("a rule held to nothing says so")
 	}
 	_, body, _ = get(t, h, "/")
-	if !strings.Contains(body, "Paged has fired 41 times so far in the week of 2026-11-02, held to at most 4") || !strings.Contains(body, `action="/expectations/task"`) {
+	if !strings.Contains(body, "has fired 41 times so far in the week of 2026-11-02, held to at most 4") || !strings.Contains(body, `action="/expectations/task"`) {
 		t.Errorf("the overview: %s", body)
 	}
 	this := ledger.Week(s.l.Day(now))

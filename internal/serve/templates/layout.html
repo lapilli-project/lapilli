@@ -18,10 +18,11 @@
   {{template "menuend" .}}
   </div>
   </details>
+  {{- if .Status.HasNotices}}
+  <details class="statuses-fold"><summary class="{{if .Status.Problems}}status-bad{{else}}status-warn{{end}}"><span class="sign" aria-hidden="true">{{if .Status.Problems}}✕{{else}}⚠&#xFE0E;{{end}}</span> {{if not .Status.Problems}}{{t "Changes are paused"}}{{else if eq .Status.Problems 1}}{{t "1 problem"}}{{else}}{{t "%d problems" .Status.Problems}}{{end}}</summary>
+  <div class="fold-panel" role="group" aria-label="{{t "Status"}}">{{template "notices" .}}</div></details>{{end}}
   {{with .Bar}}<a class="find-link" href="{{$.Link "/search"}}"><svg class="find-icon" aria-hidden="true" viewBox="0 0 20 20" width="18" height="18"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M12.6 12.6L17 17"/></svg><span class="vh">{{t "Search"}}</span></a>{{end}}
   {{template "navlist" (navOf . "side")}}
-  {{- if not (.Status.SignedIn)}}
-  <nav class="side-lang" aria-labelledby="foot-lang"><p class="nav-group" id="foot-lang">{{t "Language"}}</p>{{template "langlinks" .}}</nav>{{end}}
 </header>
 <div class="page">
 <main id="main">
@@ -39,16 +40,16 @@
   <li class="group"><span class="group-k" id="acct-lang">{{t "Language"}}</span>
   {{template "langlinks" .}}</li>
   {{if .Status.SignOut}}<li><form class="signout" method="post" action="/auth/logout"><button type="submit">{{t "Sign out"}}</button></form></li>{{end}}</ul></details>
-{{- else if .Status.ReadOnly}}
-  <span class="quiet read-only">{{t "read-only"}}</span>{{end}}
+{{- else}}
+  {{- if .Status.ReadOnly}}<span class="quiet read-only">{{t "read-only"}}</span>{{end}}
+  <details class="picker end acct lang"><summary><span class="vh">{{t "Language"}}: </span><span class="picked">{{range .Langs}}{{if .Used}}{{.Name}}{{end}}{{end}}</span></summary>
+  {{template "langlinks" .}}</details>{{end}}
 </div>
 </div>
-{{if or .Status.ChangesPaused .Status.HealthLines .Status.HealthMore .Status.Err .Status.Doing}}<section class="statuses" aria-label="{{t "Status"}}">
-{{if .Status.ChangesPaused}}<p class="status notice status-warn"><span class="sign" aria-hidden="true">⚠&#xFE0E;</span> {{t "Changes to the rules are paused: nothing is applied or handed to a recipe."}} <a href="{{.Link "/proposals"}}">{{t "Proposals"}}</a></p>{{end}}
-{{- range $i, $x := .Status.HealthLines}}<p class="status notice status-bad"><span class="sign" aria-hidden="true">✕</span> {{$x}}{{if eq $i 0}} <a href="{{$.Link "/sources"}}">{{t "Data sources"}}</a>{{end}}</p>{{end}}
-{{- if .Status.HealthMore}}<p class="status notice status-bad"><span class="sign" aria-hidden="true">✕</span> {{t "%d more data sources are down or quiet." .Status.HealthMore}} <a href="{{.Link "/sources"}}">{{t "Data sources"}}</a></p>{{end}}
+{{if or .Status.HasNotices .Status.Doing}}<section class="statuses" aria-label="{{t "Status"}}">
+{{if .Status.HasNotices}}<div class="statuses-wide">{{template "notices" .}}</div>
+{{end}}
 {{- with .Status.Doing}}<p class="doing status-info doing-narrow"><span class="sign" aria-hidden="true">↻</span> {{.}}{{if $.Status.Judged}}: {{$.Status.Judged}}%{{else}}…{{end}}</p>{{end}}
-{{- with .Status}}{{if .Err}}<div class="status notice status-bad"><p><span class="sign" aria-hidden="true">✕</span> {{.ErrLead}}{{if .ErrSource}} <a href="{{$.Link "/sources"}}">{{t "Data sources"}}</a>{{end}}</p><details class="why"><summary>{{t "The error"}}</summary><p>{{flagsAsCode .Err}}</p></details></div>{{end}}{{end}}
 </section>{{end}}
 {{with .Bar}}{{if .Action}}<div class="bar">
 <div class="ctx" role="group" aria-label="{{t .Label}}">
@@ -62,9 +63,16 @@
 </div>{{end}}{{end}}
 {{end}}
 
+{{/* The frame's notices: drawn in full on a wide screen, and, on a narrow
+one, behind the one line that says the worst of them and how many. */}}
+{{define "notices"}}{{if .Status.ChangesPaused}}<p class="status notice status-warn"><span class="sign" aria-hidden="true">⚠&#xFE0E;</span> {{t "Changes to the rules are paused: nothing is applied or handed to a recipe."}} <a href="{{.Link "/proposals"}}">{{t "Proposals"}}</a></p>{{end}}
+{{- range $i, $x := .Status.HealthLines}}<p class="status notice status-bad"><span class="sign" aria-hidden="true">✕</span> {{$x}}{{if eq $i 0}} <a href="{{$.Link "/sources"}}">{{t "Data sources"}}</a>{{end}}</p>{{end}}
+{{- if .Status.HealthMore}}<p class="status notice status-bad"><span class="sign" aria-hidden="true">✕</span> {{t "%d more data sources are down or quiet." .Status.HealthMore}} <a href="{{.Link "/sources"}}">{{t "Data sources"}}</a></p>{{end}}
+{{- with .Status}}{{if .Err}}<div class="status notice status-bad"><p><span class="sign" aria-hidden="true">✕</span> {{.ErrLead}}{{if .ErrSource}} <a href="{{$.Link "/sources"}}">{{t "Data sources"}}</a>{{end}}</p><details class="why"><summary>{{t "The error"}}</summary><p>{{flagsAsCode .Err}}</p></details></div>{{end}}{{end}}{{end}}
+
 {{/* The languages, as links to choose one, each in its own: in the
-account's list, in the sidebar's foot, and at the menu's end. */}}
-{{define "langlinks"}}<ul{{if .Status.SignedIn}} aria-labelledby="acct-lang"{{end}}><li><a href="{{.LangAuto.Href}}"{{if .LangAuto.Current}} aria-current="true"{{end}}>{{t "Browser's language"}}</a></li>{{range .Langs}}<li><a href="{{.Href}}" lang="{{.Code}}" hreflang="{{.Code}}"{{if .Current}} aria-current="true"{{end}}>{{.Name}}</a></li>{{end}}</ul>{{end}}
+account's list, or in the picker at the top bar's end when no one is signed in. */}}
+{{define "langlinks"}}<ul {{if .Status.SignedIn}}aria-labelledby="acct-lang"{{else}}aria-label="{{t "Language"}}"{{end}}><li><a href="{{.LangAuto.Href}}"{{if .LangAuto.Current}} aria-current="true"{{end}}>{{t "Browser's language"}}</a></li>{{range .Langs}}<li><a href="{{.Href}}" lang="{{.Code}}" hreflang="{{.Code}}"{{if .Current}} aria-current="true"{{end}}>{{.Name}}</a></li>{{end}}</ul>{{end}}
 
 {{/* What the bar's end holds, for a narrow screen, where the bar's end is
 left out: the language and who is signed in, at the foot of the menu, as

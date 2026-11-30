@@ -455,11 +455,9 @@ type markedView struct {
 	// Has says the ledger keeps any.
 	Has bool
 	// Add says the form is asked for open (add=1). Empty is what the page
-	// says with nothing to list, and EmptyAdd the same with its one action,
-	// for those who may add one.
-	Add      bool
-	Empty    emptyView
-	EmptyAdd emptyView
+	// says with nothing to list; the form, open then, is the action.
+	Add   bool
+	Empty emptyView
 }
 
 type markedKindView struct {
@@ -533,8 +531,6 @@ func (s *Server) markedPage(r *http.Request) (any, error) {
 	if v.Has {
 		v.Empty = emptyView{Kind: "done", Title: "No occurrence in the last twelve weeks, or in the next four."}
 	}
-	v.EmptyAdd = v.Empty
-	v.EmptyAdd.Links = []emptyLink{{"Add a marked window", s.pageContext(r).Link("/marked#add", "add", 1)}}
 	return v, nil
 }
 

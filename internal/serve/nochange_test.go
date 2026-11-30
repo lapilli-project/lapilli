@@ -85,11 +85,11 @@ func TestNoChangeIsNeitherBetterNorWorse(t *testing.T) {
 		{"precision a point apart as shown", span(1, 250, 3, 0, 0), span(1, 250, 4, 0, 0), "Precision", "Up 1 pt", true, false},
 		// 1.5 and 2.5 a week both read 2, as "%.0f" rounds half to even.
 		{"a week, the same as shown", span(2, 3, 0, 0, 0), span(2, 5, 0, 0, 0), "Firings a week", "", false, false},
-		// 1001 ● beside 1000: one more, worse; not "+0%".
-		{"● a week a hair apart", span(1, 1000, 0, 0, 0), span(1, 1001, 0, 0, 0), "● a week", "Up 1", false, true},
+		// 1001 caught nothing beside 1000: one more, worse; not "+0%".
+		{"nothing a week a hair apart", span(1, 1000, 0, 0, 0), span(1, 1001, 0, 0, 0), "Firings that caught nothing, a week", "Up 1", false, true},
 		// None a week then, four now: four more, not hidden for none then.
 		{"a week, from none", span(1, 0, 0, 0, 0), span(1, 4, 0, 0, 0), "Firings a week", "Up 4", false, false},
-		{"● a week, from none", span(1, 0, 0, 0, 0), span(1, 4, 0, 0, 0), "● a week", "Up 4", false, true},
+		{"nothing a week, from none", span(1, 0, 0, 0, 0), span(1, 4, 0, 0, 0), "Firings that caught nothing, a week", "Up 4", false, true},
 		// 1.4 a week reads 1, 2.6 reads 3: two more, not the
 		// unrounded rates' 1.2 more.
 		{"a week, of the numbers shown", span(5, 7, 0, 0, 0), span(5, 13, 0, 0, 0), "Firings a week", "Up 2", false, false},

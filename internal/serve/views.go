@@ -1049,7 +1049,7 @@ func actionableOf(c *verdict.RuleResponses) *float64 {
 // precise and the least actionable first, the names from A); a leading "-"
 // is the order reversed. The rules that have no number for it come last in
 // either direction.
-var columnSorts = []string{"name", "fired", "precision", "caught", "nothing", "incidents"}
+var columnSorts = []string{"name", "fired", "precision", "caught", "nothing", "incidents", "episodes"}
 
 // sortOf is a sort= value as a known order, and whether it is reversed:
 // ok is false for any other.
@@ -1092,6 +1092,9 @@ func sortRules(lines []ruleLine, by string) {
 		n = func(l ruleLine) (float64, bool) { return float64(l.White), true }
 	case "nothing":
 		n = func(l ruleLine) (float64, bool) { return float64(l.Black - l.Unjudged), true }
+	case "episodes":
+		// A rule's episodes are counted, or it fired none to count.
+		n = func(l ruleLine) (float64, bool) { return float64(l.Episodes), l.EpisodesCounted || l.Firings == 0 }
 	case "refired":
 		n = func(l ruleLine) (float64, bool) { return float64(l.Refired), true }
 	case "deploys":

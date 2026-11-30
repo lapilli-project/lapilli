@@ -1,7 +1,7 @@
 package serve
 
 // The top bar's right end: who is signed in, with the language in the
-// account's list, or, with no one, the language at the sidebar's foot, on
+// account's list, or, with no one, the language as a picker at the same end, on
 // every page (docs/design/ui.md).
 
 import (
@@ -15,7 +15,8 @@ import (
 var (
 	barEnd    = regexp.MustCompile(`(?s)<div class="top-right">.*?\n</div>`)
 	whoMenu   = regexp.MustCompile(`(?s)<details class="picker end acct"><summary><span class="vh">Signed in as </span>.*?</details>`)
-	langFoot  = regexp.MustCompile(`(?s)<nav class="side-lang" aria-labelledby="foot-lang">.*?</nav>`)
+	langFoot  = regexp.MustCompile(`(?s)<nav class="side-lang"`)
+	langPick  = regexp.MustCompile(`(?s)<details class="picker end acct lang">.*?</details>`)
 	footerRe  = regexp.MustCompile(`(?s)<footer>.*?</footer>`)
 	ariaCurr  = `aria-current="true"`
 	signOutFm = `<form class="signout" method="post" action="/auth/logout">`
@@ -82,8 +83,8 @@ func TestUserMenuReadOnlyAndNobody(t *testing.T) {
 	if strings.Contains(end, "Sign out") || strings.Contains(strings.ReplaceAll(end, `<form method="get" action="/search"`, ""), "<form") {
 		t.Errorf("nobody signed in, and a sign-out: %s", end)
 	}
-	if !langFoot.MatchString(body) {
-		t.Error("nobody signed in, and the languages aren't at the sidebar's foot")
+	if !langPick.MatchString(body) || langFoot.MatchString(body) {
+		t.Error("nobody signed in, and the languages aren't a picker at the top bar's end")
 	}
 	s2, _ := server(t, func(c *Config) { c.ReadOnly = true })
 	_, body = getAs(t, s2.Handler(), "/rules", "")
@@ -105,7 +106,7 @@ func TestUserMenuNotAnonymous(t *testing.T) {
 	s, _ := oidcServer(t, nil)
 	b := newBrowser(t, s.Handler())
 	w := b.do("GET", "/auth/signed-out", nil)
-	if body := w.Body.String(); w.Code != http.StatusOK || !langFoot.MatchString(body) || whoMenu.MatchString(body) || strings.Contains(body, "Signed in as") {
+	if body := w.Body.String(); w.Code != http.StatusOK || !langPick.MatchString(body) || whoMenu.MatchString(body) || strings.Contains(body, "Signed in as") {
 		t.Errorf("signed out: %d %s", w.Code, barEnd.FindString(body))
 	}
 	// A proxy's header given twice names no one.
@@ -115,7 +116,7 @@ func TestUserMenuNotAnonymous(t *testing.T) {
 	r.Header.Add("X-Forwarded-Email", "boss@example.com")
 	rec := httptest.NewRecorder()
 	ps.Handler().ServeHTTP(rec, r)
-	if body := rec.Body.String(); rec.Code != http.StatusOK || !langFoot.MatchString(body) || strings.Contains(body, "Signed in as") || strings.Contains(body, "anonymous") {
+	if body := rec.Body.String(); rec.Code != http.StatusOK || !langPick.MatchString(body) || strings.Contains(body, "Signed in as") || strings.Contains(body, "anonymous") {
 		t.Errorf("a doubled header: %d %s", rec.Code, barEnd.FindString(body))
 	}
 }
@@ -136,7 +137,7 @@ func TestLanguagePicker(t *testing.T) {
 	}
 	body := get("/rules?weeks=12", "", "ko")
 	// In Korean the label is translated.
-	menu := regexp.MustCompile(`(?s)<nav class="side-lang" aria-labelledby="foot-lang"><p class="nav-group" id="foot-lang">언어</p>.*?</nav>`).FindString(body)
+	menu := langPick.FindString(body)
 	if menu == "" {
 		t.Fatal("no language picker")
 	}
@@ -183,7 +184,7 @@ func TestLanguagePicker(t *testing.T) {
 	// A language the server has none of is answered in English, with the
 	// browser's language the current choice.
 	body = get("/rules", "xx", "")
-	xmenu := langFoot.FindString(body)
+	xmenu := langPick.FindString(body)
 	if n := strings.Count(xmenu, ariaCurr); !strings.Contains(body, `<html lang="en">`) || n != 1 || !strings.Contains(xmenu, `to=auto&amp;back=%2Frules" aria-current="true">Browser&#39;s language`) {
 		t.Errorf("an unknown language: %s", xmenu)
 	}
@@ -191,7 +192,7 @@ func TestLanguagePicker(t *testing.T) {
 	// With no cookie, the browser's language is answered in, and is the
 	// current choice.
 	body = get("/rules", "ja", "")
-	jmenu := regexp.MustCompile(`(?s)<nav class="side-lang" aria-labelledby="foot-lang"><p class="nav-group" id="foot-lang">言語</p>.*?</nav>`).FindString(body)
+	jmenu := langPick.FindString(body)
 	if !strings.Contains(body, `<html lang="ja">`) || jmenu == "" {
 		t.Fatalf("not in Japanese: %s", jmenu)
 	}

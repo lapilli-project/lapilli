@@ -281,7 +281,7 @@ type kindLink struct {
 // sortLabels are the texts of the columns the list is sorted by, as their
 // headers say them.
 var sortLabels = map[string]string{"name": "Rule", "fired": "Fired", "precision": "Precision", "caught": "○ Caught", "nothing": "● Nothing",
-	"refired": "Refired", "deploys": "During deploys", "incidents": "Incidents", "actionable": "Actionable"}
+	"refired": "Refired", "deploys": "During deploys", "incidents": "Incidents", "actionable": "Actionable", "episodes": "Episodes"}
 
 // sortHead is a column header's link: the list in the order it gives, or,
 // where the list is in it already, in the order reversed; Dir is the
@@ -831,14 +831,20 @@ func (s *Server) rulesList(r *http.Request) (any, error) {
 		v.SortLinks = append(v.SortLinks, sortLink{By: by, Href: b.url(), Current: by == v.Sort})
 	}
 	v.Heads = map[string]sortHead{}
-	for _, k := range []string{"name", "fired", "precision", "caught", "nothing", "refired", "deploys", "incidents", "actionable"} {
+	for _, k := range []string{"name", "fired", "precision", "caught", "nothing", "episodes", "refired", "deploys", "incidents", "actionable"} {
 		b := a
 		h := sortHead{}
 		first := "ascending" // the order a column gives first: A to Z, the least precise
 		if k != "name" && k != "precision" && k != "actionable" {
 			first = "descending"
 		}
-		switch v.Sort {
+		cur := v.Sort
+		if cur == "" && k == "nothing" {
+			// With none chosen the list is the noisiest first: the firings
+			// that caught nothing, the most first.
+			cur = "nothing"
+		}
+		switch cur {
 		case k:
 			b.sort, h.Dir = "-"+k, first
 		case "-" + k:

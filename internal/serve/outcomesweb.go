@@ -88,9 +88,9 @@ func (s *Server) outcomesPage(r *http.Request) (any, error) {
 	// when the rules catch more: they are said apart.
 	switch {
 	case e.FewerBlack > 0:
-		v.Summary = append(v.Summary, tr(l, "Of firings that caught nothing (●), %d fewer.", e.FewerBlack))
+		v.Summary = append(v.Summary, tr(l, "Of the firings that caught nothing, %d fewer.", e.FewerBlack))
 	case e.FewerBlack < 0:
-		v.Summary = append(v.Summary, tr(l, "Of firings that caught nothing (●), %d more.", -e.FewerBlack))
+		v.Summary = append(v.Summary, tr(l, "Of the firings that caught nothing, %d more.", -e.FewerBlack))
 	}
 	if e.Measured > 0 {
 		v.Summary = append(v.Summary, trCount(l, e.Measured, 1, "%d of 1 change measured came out as predicted.", "%d of %d changes measured came out as predicted.", e.AsPredicted, e.Measured))
@@ -253,7 +253,7 @@ func thenNow(l string, then, now period) []tile {
 		out = append(out, x)
 	}
 	weekly("Firings a week", func(p period) int { return p.Firings }, 0)
-	weekly("● a week", func(p period) int { return p.Firings - p.White }, -1)
+	weekly("Firings that caught nothing, a week", func(p period) int { return p.Firings - p.White }, -1)
 	x = tile{Label: tr(l, "Incidents missed"), Value: "–"}
 	if now.Incidents > 0 {
 		x.Value = tr(l, "%d of %d", now.Missed, now.Incidents)

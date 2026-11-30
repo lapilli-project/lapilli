@@ -281,7 +281,8 @@ On a screen 960 CSS px wide or more:
 
 1. **The top bar**, the first row of the page: the breadcrumb on the left,
    and on the right, the tools of the whole of Lapilli: what the server is
-   doing, the search, and the account (who is signed in) where someone is.
+   doing, the search, and the account (who is signed in) where someone is,
+   else the language, as a compact picker.
    The search, the language and the account were under the breadcrumb, in
    the row of the team and the period, so that they read as filters of the
    page; as in Grafana's top bar, they are above it now.
@@ -296,9 +297,13 @@ The language is the account's: where someone is signed in, it is a group,
 "Language", of links in the account picker's list (the one chosen
 `aria-current="true"`, each with `lang` and `hreflang`), and the sidebar has
 no language. Where no one is (no sign-in, or signed out), the languages are
-the sidebar's foot, a row of links under their own label. On a narrow screen
-nothing of this changes: the language and the account are at the menu's end,
-and the search is the header's link.
+a picker at the top bar's right end, the slot the account takes when
+someone is signed in (`details.picker.end.acct.lang`: its summary the
+language the page is in, by its own name, "Language" read out before it; its
+list the same links, and "Browser's language"). The sidebar's foot had them,
+which at 1280 by 900 was below the fold. On a narrow screen nothing of this
+changes: the language and the account are at the menu's end, and the search
+is the header's link.
 
 ### Status notices
 
@@ -310,9 +315,20 @@ The notices of the frame are lines a reader can act on, not log lines.
   percentage in place of the ellipsis while every firing is judged again).
   It was a full-width blue box on every page, with a fragment in it ("the
   weekly digest"). On a narrow screen there is no top bar beside the
-  breadcrumb, so the same line is drawn with the notices, under the header
-  (it is in the page twice, as the sidebar is, and one is shown); a phone's
-  first screen allows for what comes before the title (`fold-390`).
+  breadcrumb, so the same line is drawn beside the breadcrumb of a deep
+  page, else in a row of its own under the header (it is in the page twice,
+  as the sidebar is, and one is shown); a phone's first screen allows for
+  what comes before the title (`fold-390`, which counts it).
+- **On a narrow screen the frame's other notices are one chip**, in the
+  header's row between the menu and the search: the worst kind's sign and
+  how many ("✕ 2 problems", "✕ 1 problem", or "⚠ Changes are paused" where
+  that is all), which opens them in full over the page as the menu does
+  (`details.statuses-fold`, the page behind hidden while it is open). The
+  notices are in the page twice, the full ones for a screen 960 px or wider
+  and the chip's for a narrow one, and one is shown. Stacked they pushed a
+  phone's title ~107 px down (overview 132 to 239); the chip leaves it where
+  it was, and `fold-390` counts the frame's notices again, subtracting only
+  a page's own (an agent's proposal).
 - **An error** is a notice, `.notice.status-bad`, that says first what it
   means for the reader ("Lapilli hit a problem in incidents: what these
   pages show may be out of date until it is put right."), with a link to
@@ -495,9 +511,9 @@ language by its own name (`lang`, `hreflang`; the one chosen has
 choice (`/lang?to=auto` deletes the `lang` cookie): it is the current one
 while no language is chosen. With no one named (a server that names
 people, and a request with none, says "anonymous": that is no one), the
-languages are the sidebar's foot and a quiet "read-only" stands at the top
-bar's end, if the server is, else nothing. The footer keeps the version and
-the time zone.
+languages are a picker at the top bar's end and a quiet "read-only" stands before it
+bar's end, if the server is, after it the language picker. The footer keeps
+the version and the time zone.
 
 ### The mark
 
@@ -628,7 +644,8 @@ A form sent with a mistake comes back with what was typed, the mistake
 said at its field (`aria-invalid`, `aria-describedby`); a write that
 worked lands with a `.notice.status-ok` that says what was saved. An
 example of what a field takes is hint text under it, never a placeholder
-in an empty field.
+in an empty field (a test fails on a `placeholder=` in the templates but a
+search box's).
 
 How it is done (`flowweb.go`, `templates/flow.html`). A form's handler
 answers a mistake with `formFail`: the page the form was on is worked out
@@ -755,13 +772,18 @@ log are filtered one way, under the title:
 
 1. A row of the filters in effect, each a chip that takes it away
    ("Remove filter: Severity: critical"), how many are shown ("21 of 32
-   rules"), and "Clear all", which is there only when a chip is
+   rules"; "21 that fired, of 32 rules" where the rules that didn't fire are
+   left out, as they are with no performance picked, and said in the fold
+   at the end), and "Clear all", which is there only when a chip is
    (`filterrow`, `filters.html`). A list's order other than its default is
    a chip too, "Sorted by: Precision", so there is a way back to it.
 2. The few values a list is read by at once as links like the bar's
    segments (`ul.seg`, `instantfacets`): each the list picked by that
    value alone, with the other filters kept, "all" first, the one in force
-   marked `aria-current`, counted where the count is known. Rules:
+   marked `aria-current`, counted where the count is known. On a phone, 640
+   px and under, they are one row that scrolls sideways, not wrapped rows
+   (the links are still reached by Tab; a shadow at the edge that has more
+   says so). Rules:
    performance. Incidents: where they came from, the signal, how they were
    caught. Proposals: state, with "open" for the default three. Tasks:
    status. Alert history: those that caught nothing, the response.
@@ -1047,9 +1069,13 @@ word needs, and the rule's the rest; and what a row's notes said, and its
 label chips, are behind a `<details>` in the rule's cell, closed, "7
 notes". A rule with more badges than fit is two lines.
 
-The headers of Rule, Fired, Precision, ○ Caught, ● Nothing, Refired,
-During deploys, Incidents and, with responses, Actionable are links that
-sort (`sort=name|fired|precision|caught|nothing|refired|deploys|incidents|actionable`),
+The headers of Rule, Fired, Precision, ○ Caught, ● Nothing, Episodes,
+Refired, During deploys, Incidents and, with responses, Actionable are
+links that sort
+(`sort=name|fired|precision|caught|nothing|episodes|refired|deploys|incidents|actionable`),
+drawn as links before they are touched: a dotted underline and ↕, which the
+arrow of the order in force replaces. With no order chosen the list is the
+noisiest first, and ● Nothing says so (`aria-sort="descending"`),
 each starting where its numbers matter most (the most first; the least
 precise, the least actionable and A to Z first); the one in force has
 `aria-sort`, and its link reverses it (`sort=-fired`). A rule with no
@@ -2449,7 +2475,11 @@ weeks as a table, and last the open tasks, the goals and the outcomes.
   goal), Why (plain text, with the time it speaks of under it: "week of
   10-26", "4 weeks", "backtest 10-26 → 11-02"), the suggested action, and
   the task (the pill, or "Make it a task"). Several rows may be of one
-  rule; the item has one task control.
+  rule; the item has one task control, and one What cell (`rowspan`, the
+  rule's name, linking its page) over its rows, whose Why never says the
+  rule's name again (`expectReason`). The third chart, alone in its row,
+  is no larger than its siblings (its width is capped, so that its height
+  and axis labels are theirs).
 - The week still going is drawn apart in every chart: its columns lighter
   and dashed, its point on the precision line hollow and joined by a
   dashed step, and a legend entry, "so far, 2 of 7 days". The heatmap

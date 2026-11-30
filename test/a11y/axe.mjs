@@ -167,12 +167,14 @@ async function fold(lang) {
   const page = await context.newPage();
   for (const path of paths) {
     await page.goto(base + path);
-    // A notice before the title (a failed run, an agent's proposal) is
-    // what the page has to say first, not the frame's: it isn't counted.
+    // A notice of the page's own before the title (an agent's proposal) is
+    // what the page has to say first: it isn't counted. The frame's are:
+    // on a phone they are one chip in the header's row, and what the server
+    // is doing is a row or beside the breadcrumb.
     const top = await page.evaluate(() => {
       const h1 = document.querySelector('main h1');
-      const notices = [...document.querySelectorAll('.statuses, main .notice')]
-        .filter((n) => h1.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_PRECEDING && !n.closest('.statuses') === !n.matches('.statuses') && !(n.matches('.notice') && n.closest('.statuses')));
+      const notices = [...document.querySelectorAll('main .notice')]
+        .filter((n) => h1.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_PRECEDING && !n.closest('.statuses, .statuses-fold'));
       return h1.getBoundingClientRect().top - notices.reduce((a, n) => a + n.getBoundingClientRect().height, 0);
     });
     if (top > 160) {
