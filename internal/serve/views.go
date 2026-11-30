@@ -3219,6 +3219,7 @@ var funcs = template.FuncMap{
 	// joinKeys are the incidents a verdict was said to be unrelated to.
 	"joinKeys":     func(v ledger.Verdict) string { return strings.Join(v.Keys(), ", ") },
 	"movedText":    func(moved string) template.HTML { return movedText("en", moved) },
+	"reason":       func(reason string) string { return reason },
 	"notJudgedKey": notJudgedKey,
 	"flagsAsCode":  flagsAsCode,
 	// signalsOn says the signals a rule is judged against, each with the

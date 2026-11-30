@@ -320,7 +320,7 @@ func TestMoved(t *testing.T) {
 	for lang, want := range map[string][]string{
 		// More firings, told in no colour and as neither better nor worse.
 		"en": {`<span class="delta">Up 2</span>`, `<span class="delta">no change</span>`},
-		"ko": {`<span class="delta">2 증가</span>`, `<summary>알림 부담 <span`},
+		"ko": {`<span class="delta">2 증가</span>`, `<summary>발송 부담 <span`},
 		"es": {`<span class="delta">Sube 2</span>`},
 	} {
 		r := httptest.NewRequest(http.MethodGet, "/rules/Fresh?weeks=1", nil)

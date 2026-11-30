@@ -625,7 +625,7 @@ func TestBadgeReasonsSaid(t *testing.T) {
 // a backtest, a firing, in Korean, not a replay or "quiet".
 func TestBadgesInKorean(t *testing.T) {
 	parallel(t)
-	for en, ko := range map[string]string{"Not replayed": "백테스트 불가", "Not replayed: %s": "백테스트하지 못함: %s", "not replayed: %s": "백테스트하지 못함: %s", "Silent": "발화 없음"} {
+	for en, ko := range map[string]string{"Not replayed": "백테스트 불가", "Not replayed: %s": "백테스트하지 못함: %s", "not replayed: %s": "백테스트하지 못함: %s", "Silent": "알림 없음"} {
 		if got := catalogs["ko"][en]; got != ko {
 			t.Errorf("%q in Korean: %q, want %q", en, got, ko)
 		}
@@ -635,7 +635,7 @@ func TestBadgesInKorean(t *testing.T) {
 	r.Header.Set("Accept-Language", "ko")
 	w := httptest.NewRecorder()
 	s.Handler().ServeHTTP(w, r)
-	if body := w.Body.String(); !strings.Contains(body, "발화 없음") || strings.Contains(body, "조용함") || strings.Contains(body, "재생 못 함") {
+	if body := w.Body.String(); !strings.Contains(body, "알림 없음") || strings.Contains(body, "조용함") || strings.Contains(body, "재생 못 함") {
 		t.Error("/rules in Korean: not the badges' Korean")
 	}
 }

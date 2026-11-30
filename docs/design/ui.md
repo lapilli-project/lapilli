@@ -366,7 +366,8 @@ proposals"), and a page called otherwise read worse beside them than the
 word itself. Outcomes keeps its English name, as "Impact" stood beside
 the impact windows on the same page; in Korean it is 변경 효과, beside
 변경 제안, not 개선 효과 under a group of its own called 개선. Alert
-history is 발화 이력 in Korean, as 알림 is what Lapilli sends there. A page is
+history is 알림 이력 in Korean, as practitioners say 알림 for an alert that
+fired (the copy sweep of 2026-11-30; see "Times, and Korean"). A page is
 called what the sidebar calls it: its `<h1>` and `<title>` start with that
 name, and its breadcrumb is that name (`TestPageNamedAsInTheSidebar`), but
 the overview, headed by what it shows; Outcomes before anything is judged
@@ -383,7 +384,7 @@ Firings and Proposals tabs. The URLs, the API and MCP are as they were.
 | group | Improve | 개선 | 改善 | Mejoras |
 | group, `/manage` | Administration | 관리 | 管理 | Administración |
 | `/manage` | Summary | 관리 요약 | 管理の概要 | Resumen de administración |
-| `/firings` | Alert history | 발화 이력 | アラート履歴 | Historial de alertas |
+| `/firings` | Alert history | 알림 이력 | アラート履歴 | Historial de alertas |
 | `/outcomes` | Outcomes | 변경 효과 | 変更の効果 | Resultados |
 | `/windows` | Quiet windows | 메인터넌스 윈도우 | メンテナンスウィンドウ | Ventanas de mantenimiento |
 | `/marked` | Marked windows | 이벤트 구간 | イベント期間 | Ventanas marcadas |
@@ -1106,7 +1107,7 @@ of how many caught something), firings (and of them those that caught
 nothing, and how many more a quiet window excused), incidents caught (and
 those it nearly caught: the weeks' near misses, an incident once, as the
 latest week that names it says), human cost (the notifications sent, and
-of them those while people slept and off hours; in Korean 알림 부담), and
+of them those while people slept and off hours; in Korean 발송 부담), and
 the backtest (the share of its firings alike in its replay and in what
 really fired, of how many). Each label is a `<details>` "?" with a
 sentence that says what it is. A number with nothing to say is "–":
@@ -1675,7 +1676,7 @@ the signal `impact`.
 
 ### Incident sources
 
-Below it, "Incident sources" (인시던트 출처): where the incidents firings
+Below it, "Incident sources" (인시던트 소스): where the incidents firings
 are judged against come from, a row each, with its state in the status
 colours (and its word), when it last wrote or was read, how many incidents
 it gave in four weeks, and what it is:
@@ -1741,7 +1742,7 @@ incident sources on the Settings page and to Run history. The status
 banner's failure, when it is a source's read, links here, and so does Run
 history. A source that is down is said on every page too (above, "Status
 notices"). Its words in Korean are 데이터 소스 (the incident sources' are
-인시던트 출처), and 다운 for down.
+인시던트 소스), and 다운 for down.
 
 `/activity` is an item of Administration of its own (the breadcrumb
 Administration › Activity log), after Scheduled reports. A GET form filters it, with no script, in "More filters" with one
@@ -2679,22 +2680,39 @@ something and caught nothing (a chart's legend and name, a cell's title, a
 note), not 무언가를 잡음 and 아무것도 못 잡음; 백테스트 for a replay, as a
 rule's panel says it and as Korean DevOps does, not 재생, so that the
 overview's check of the replay and a rule's Backtest are one word; 자는
-시간 오탐 for Woken for nothing, not 괜히 깨운 발화, which said people were
+시간 오탐 for Woken for nothing, not 괜히 깨운 알림, which said people were
 woken in vain where only the hours are known; 검토 대상 for What to look at,
 남은 기록 정리 for Cleanup, which holds what is left of rules no longer in
 effect and of impact windows. 오탐 is the ● stone's name, a verdict: where
 a count may hold firings not judged (the hours asleep and off hours of
 the firings that caught nothing, a rule's notifications for them, a
-backtest's prediction), Korean says what they are, 인시던트를 잡지 못한
-발화, and the rules list's line says "caught nothing or not judged" for a
-rule with some not judged. 발화 stays: a firing, as Prometheus has it, apart
-from 알림, a notification sent; 알림 for both would read the notifications'
-count into the firings'. The Korean is 해요체 throughout; bundle 59 says
+backtest's prediction), Korean says what they are, 인시던트를 탐지하지 못한
+알림, and the rules list's line says "caught nothing or not judged" for a
+rule with some not judged. The Korean is 해요체 throughout; bundle 59 says
 less in it, not otherwise, as a page in another register beside the rest
 would read worse than either. What to look at's lines, and the lines
 that ask whether a feed still runs, say what to check, not ask it ("중요했다면
 기록하세요", "기록이 이어지는지 확인하세요"). `TestKoreanTerms` fails on the
 words it replaced.
+
+The author decided on 2026-11-30 that Korean says what practitioners
+say: 알림 for a firing, an alert that fired (알림 이력, 알림 179건,
+"울렸어요"; 반복 알림 for a re-fire; 알림 묶음 for an episode), and 발송
+for a notification, one the alert manager or Lapilli sends (발송 144건,
+발송 기록, 발송 채널, 발송 부담, 자는 시간 발송), not 발화, which no one
+on call says, and not 알림 for both, which read two things on one screen.
+An incident no alert caught is 미탐 and one caught 탐지 (탐지하던 3건은
+그대로), never 놓친, 놓침 or 놓쳤; a firing that caught something is 정탐
+and one that caught nothing 오탐, as before. The data sources Lapilli reads
+are 데이터 소스, an incident's are 인시던트 소스, and 출처 is left for where a
+thing came from (a column "From", a deploy's origin). Sentences end in
+해요, never 합니다; labels, column headers and tiles are plain nouns, and a
+button is a verb ("먼저 지난 1주로 시험해 보기"). A particle follows a Latin
+word or code without a space (Prometheus를, lapilli serve를). A reason
+Lapilli stored as English ("it stopped firing, and was carried out then")
+is translated when it is shown, through the catalog (`stepReason`).
+`TestKoreanTerms` fails on 발화, 놓친, 놓침, 놓쳤, 합니다, a 출처 that isn't
+a provenance, and a space before a particle.
 
 After 0.60.0 on the same deployment, Korean says 규칙 for a rule
 everywhere, not 룰 (the digests and the reports said both); 룰러 stays, the
@@ -2725,7 +2743,7 @@ title (confirm, Change it) sent back unchanged keeps the incident's own
 
 Since bundle 64 Korean doesn't say 원장 for the ledger, a name for how
 Lapilli keeps what it keeps, which a reader needn't learn: 기록 (아직 기록된
-발화가 없어요), or Lapilli, or nothing, where a limit is the reader's own
+알림이 없어요), or Lapilli, or nothing, where a limit is the reader's own
 (메인터넌스 윈도우는 %d개까지 둘 수 있어요); 기준 시간대 for the ledger's
 time zone. A marked window is 이벤트 구간 everywhere, as the menu says, not
 표시 구간; a rule retired is 폐기, as the triage says, not 정리(retire).

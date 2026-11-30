@@ -3475,5 +3475,19 @@
  "%d firings": "%d disparos",
  "Pick firings to act on several at once.": "Elige disparos para actuar sobre varios a la vez.",
  "Mark the picked as real": "Marcar las elegidas como reales",
- "Find who changed what, and when.": "Encuentra quién cambió qué y cuándo."
+ "Find who changed what, and when.": "Encuentra quién cambió qué y cuándo.",
+ "it stopped firing, and was carried out then": "dejó de dispararse y se llevó a cabo entonces",
+ "it fires now: turning it off or deleting it waits, approved, until it stops": "se está disparando ahora: desactivarla o eliminarla espera, aprobada, hasta que se detenga",
+ "the change freeze ended, and it was carried out then": "la congelación de cambios terminó y se llevó a cabo entonces",
+ "made again, but the cloud's answer was lost, and two policies alike are in the project: which is Lapilli's isn't known. Delete the one not wanted in the console, and it is read back; or close it, saying you settled them there": "se volvió a crear, pero la respuesta de la nube se perdió y hay dos políticas iguales en el proyecto: no se sabe cuál es la de Lapilli. Elimine en la consola la que no se quiera y se vuelve a leer; o ciérrela diciendo que las resolvió allí",
+ "the pull request was closed without merging": "la pull request se cerró sin fusionar",
+ "merged, but the rule reads as neither it was nor as proposed: the pull request was changed in review": "fusionada, pero la regla no es ni la que había ni la propuesta: la pull request cambió en la revisión",
+ "the rule is gone from Grafana": "la regla ya no está en Grafana",
+ "a change freeze, %s, holds it until %s: it waits, approved, and is carried out once the freeze ends": "una congelación de cambios, %s, la retiene hasta %s: espera, aprobada, y se lleva a cabo cuando termina la congelación",
+ "dropped: %s": "descartada: %s",
+ "closed by an admin: %s": "cerrada por un administrador: %s",
+ "closed by an admin, who says the change didn't reach Grafana: %s": "cerrada por un administrador, que dice que el cambio no llegó a Grafana: %s",
+ "closed by an admin, who says the change didn't reach the ruler: %s": "cerrada por un administrador, que dice que el cambio no llegó al ruler: %s",
+ "closed by an admin, who says the change didn't reach the cloud: %s": "cerrada por un administrador, que dice que el cambio no llegó a la nube: %s",
+ "closed by an admin, who settled in the console the two policies alike a lost answer left: %s": "cerrada por un administrador, que resolvió en la consola las dos políticas iguales que dejó una respuesta perdida: %s"
 }

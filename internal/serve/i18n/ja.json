@@ -3475,5 +3475,19 @@
  "%d firings": "発火 %d 件",
  "Pick firings to act on several at once.": "発火を選んでまとめて操作できます。",
  "Mark the picked as real": "選んだ発火を実際の問題として記録",
- "Find who changed what, and when.": "誰がいつ何を変えたかを探します。"
+ "Find who changed what, and when.": "誰がいつ何を変えたかを探します。",
+ "it stopped firing, and was carried out then": "発火が止まったので、そのときに実行しました",
+ "it fires now: turning it off or deleting it waits, approved, until it stops": "今発火しています: 無効化や削除は、承認済みのまま、止まるまで待機します",
+ "the change freeze ended, and it was carried out then": "変更凍結が終わったので、そのときに実行しました",
+ "made again, but the cloud's answer was lost, and two policies alike are in the project: which is Lapilli's isn't known. Delete the one not wanted in the console, and it is read back; or close it, saying you settled them there": "再作成しましたが、クラウドの応答が失われ、同じポリシーが 2 つプロジェクトにあります。どちらが Lapilli のものか分かりません。不要な方をコンソールで削除すると読み戻します。または、コンソールで整理したと書いてクローズしてください",
+ "the pull request was closed without merging": "プルリクエストはマージされずにクローズされました",
+ "merged, but the rule reads as neither it was nor as proposed: the pull request was changed in review": "マージされましたが、ルールは元の状態でも提案どおりでもありません: レビュー中にプルリクエストが変更されました",
+ "the rule is gone from Grafana": "ルールが Grafana からなくなりました",
+ "a change freeze, %s, holds it until %s: it waits, approved, and is carried out once the freeze ends": "変更凍結 %s のため、%s まで待機します。承認済みのまま、凍結が終わると実行します",
+ "dropped: %s": "取り下げ: %s",
+ "closed by an admin: %s": "管理者がクローズ: %s",
+ "closed by an admin, who says the change didn't reach Grafana: %s": "管理者がクローズ。変更は Grafana に反映されていないとのことです: %s",
+ "closed by an admin, who says the change didn't reach the ruler: %s": "管理者がクローズ。変更はルーラーに反映されていないとのことです: %s",
+ "closed by an admin, who says the change didn't reach the cloud: %s": "管理者がクローズ。変更はクラウドに反映されていないとのことです: %s",
+ "closed by an admin, who settled in the console the two policies alike a lost answer left: %s": "管理者がクローズ。応答が失われて残った同じポリシー 2 つをコンソールで整理したとのことです: %s"
 }

@@ -16,7 +16,7 @@ func TestRefiredWeeksInOrder(t *testing.T) {
 	parallel(t)
 	for lang, want := range map[string]string{
 		"en": "re-fired: 11% of firings, 1 of 3 whole weeks",
-		"ko": "재발화: 발화의 11%, 온전한 3주 중 1주",
+		"ko": "반복 알림: 알림의 11%, 온전한 3주 중 1주",
 		"ja": "再発火: 発火の 11%、まるごとの 3 週のうち 1 週",
 		"es": "redisparos: 11% de los disparos, 1 de 3 semanas completas",
 	} {

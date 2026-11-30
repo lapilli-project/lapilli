@@ -75,6 +75,9 @@ func init() {
 			// movedText is why a person's verdict is to be looked at
 			// again (ledger.MovedText), its incident set apart.
 			"movedText": func(moved string) template.HTML { return movedText(lang, moved) },
+			// reason is a reason a proposal's step stored, in English, in
+			// the reader's language (stepReason).
+			"reason": func(reason string) string { return stepReason(lang, reason) },
 			// who is who did something; "anonymous" in the reader's
 			// language when no sign-in proxy said.
 			"who": func(by string) string {

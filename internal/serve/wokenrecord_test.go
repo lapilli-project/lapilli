@@ -69,7 +69,7 @@ func TestWokenNoRecord(t *testing.T) {
 		t.Errorf("no record: %q %v", line, nums)
 	}
 	s.cfg.Lang = "ko"
-	if line, _ := woken(none); line != "자는 동안 울린 발화 (판정할 기록된 인시던트 없음): 8건. 규칙별: Errors (8)." || strings.Contains(line, "오탐") {
+	if line, _ := woken(none); line != "자는 동안 울린 알림 (판정할 기록된 인시던트 없음): 8건. 규칙별: Errors (8)." || strings.Contains(line, "오탐") {
 		t.Errorf("in Korean: %q", line)
 	}
 	s.cfg.Lang = ""
@@ -101,7 +101,7 @@ func TestSentLineNoRecord(t *testing.T) {
 		strings.Contains(got, "for nothing") {
 		t.Errorf("no record: %q", got)
 	}
-	if got := x.text("ko"); strings.Contains(got, "헛알림") || !strings.Contains(got, "판정할 기록된 인시던트가 없는 발화에 대한 알림 7건") {
+	if got := x.text("ko"); strings.Contains(got, "헛알림") || !strings.Contains(got, "판정할 기록된 인시던트가 없는 알림에 대한 발송 7건") {
 		t.Errorf("in Korean: %q", got)
 	}
 }

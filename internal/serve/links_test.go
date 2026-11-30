@@ -95,7 +95,7 @@ func TestLinkedAlertsServe(t *testing.T) {
 		ko := pageIn(t, h, "/settings", "", "ko")
 		_, js, _ := get(t, h, "/api/v1/settings")
 		for i, body := range []string{page, ko, js} {
-			want := []string{"Every firing is being judged again with it", "이 값으로 모든 발화를 다시 판정하는 중이에요", `"linked_only_judging": true`}[i]
+			want := []string{"Every firing is being judged again with it", "이 값으로 모든 알림을 다시 판정하는 중이에요", `"linked_only_judging": true`}[i]
 			if strings.Contains(body, want) != on {
 				t.Errorf("judging again %v: %q in %s", on, want, body)
 			}

@@ -1111,7 +1111,7 @@ func TestRuleTabNames(t *testing.T) {
 	s, _ := a11yServer(t)
 	for lang, want := range map[string][]string{
 		"en": {`<nav class="ruletabs" aria-label="This rule">`, `aria-current="page">Summary</a>`, `>Firings <span class="count">`, `>Proposals <span class="count">`},
-		"ko": {`<nav class="ruletabs" aria-label="이 규칙">`, `aria-current="page">요약</a>`, `>발화 <span class="count">`, `>변경 제안 <span class="count">`, `>버전 <span class="count">`, `>활동 <span class="count">`},
+		"ko": {`<nav class="ruletabs" aria-label="이 규칙">`, `aria-current="page">요약</a>`, `>알림 <span class="count">`, `>변경 제안 <span class="count">`, `>버전 <span class="count">`, `>활동 <span class="count">`},
 		"es": {`<nav class="ruletabs" aria-label="Esta regla">`, `aria-current="page">Resumen</a>`, `>Disparos <span class="count">`},
 		"ja": {`<nav class="ruletabs" aria-label="このルール">`, `aria-current="page">概要</a>`},
 	} {

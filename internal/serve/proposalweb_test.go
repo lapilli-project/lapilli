@@ -869,7 +869,7 @@ func TestNoHonorificForLapilli(t *testing.T) {
 		t.Fatal(err)
 	}
 	for lang, c := range map[string]struct{ want, not string }{
-		"ko": {"Lapilli 가 만듦", "님"}, "ja": {"Lapilli が作成", "さん"},
+		"ko": {"Lapilli가 만듦", "님"}, "ja": {"Lapilli が作成", "さん"},
 	} {
 		r := httptest.NewRequest(http.MethodGet, "/proposals/"+itoa(id), nil)
 		r.Header.Set("X-Forwarded-Email", cy)
