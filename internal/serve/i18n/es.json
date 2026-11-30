@@ -2777,7 +2777,7 @@
  "Rule files": "Archivos de reglas",
  "Loki's ruler": "El ruler de Loki",
  "Loki rule files": "Archivos de reglas de Loki",
- "Prometheus, as the runs ask it": "Prometheus, como le preguntan las ejecuciones",
+ "Prometheus (as the runs ask it)": "Prometheus (como lo consultan las ejecuciones)",
  "Deploys file": "Archivo de despliegues",
  "Marked file": "Archivo de ventanas marcadas",
  "source kind|Rules": "Reglas",
@@ -3541,5 +3541,6 @@
  "1 notification, %d repeats": "1 notificación, %d repeticiones",
  "%d notifications, 1 repeat": "%d notificaciones, 1 repetición",
  "1 more rule fired around it, not drawn.": "1 regla más se disparó en torno a él, sin dibujar.",
- "1 earlier change is in %s.": "El cambio anterior está en %s."
+ "1 earlier change is in %s.": "El cambio anterior está en %s.",
+ "From the current version, as the Versions tab has it.": "De la versión actual, como la muestra la pestaña Versiones."
 }

@@ -4,25 +4,23 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>실행 이력 · Lapilli</title>
-<link rel="icon" href="/static/mark-32.png?v=905c21e6335e" sizes="32x32" type="image/png">
-<link rel="icon" href="/static/mark-16.png?v=905c21e6335e" sizes="16x16" type="image/png">
-<link rel="stylesheet" href="/static/lapilli.css?v=905c21e6335e">
+<link rel="icon" href="/static/mark-32.png?v=3653e42d1c8c" sizes="32x32" type="image/png">
+<link rel="icon" href="/static/mark-16.png?v=3653e42d1c8c" sizes="16x16" type="image/png">
+<link rel="stylesheet" href="/static/lapilli.css?v=3653e42d1c8c">
 </head>
 <body>
 <a class="skip" href="#main">본문으로 건너뛰기</a>
 <header class="side">
-  <a class="brand" href="/"><img src="/static/mark-48.png?v=905c21e6335e" alt="" width="24" height="24"><span class="brand-word">Lapilli</span></a>
+  <a class="brand" href="/"><img src="/static/mark-48.png?v=3653e42d1c8c" alt="" width="24" height="24"><span class="brand-word">Lapilli</span></a>
   <details class="menu"><summary>메뉴<span class="menu-here"><span aria-hidden="true"> · </span><span class="vh">: </span>실행 이력</span></summary>
   <div class="menu-panel">
   <nav class="nav-menu" aria-label="메뉴">
   <p class="nav-group" id="menu-see">모니터링</p>
-  <ul aria-labelledby="menu-see"><li><a href="/">개요</a></li><li><a href="/rules">규칙</a></li><li><a href="/incidents">인시던트</a></li><li><a href="/marked">이벤트 구간</a></li><li><a href="/firings">발화 이력</a></li></ul>
+  <ul aria-labelledby="menu-see"><li><a href="/">개요</a></li><li><a href="/goals">목표</a></li><li><a href="/rules">규칙</a></li><li><a href="/incidents">인시던트</a></li><li><a href="/firings">알림 이력</a></li></ul>
   <p class="nav-group" id="menu-fix">개선</p>
-  <ul aria-labelledby="menu-fix"><li><a href="/tasks">작업</a></li><li><a href="/proposals">변경 제안</a></li><li><a href="/windows">메인터넌스 윈도우</a></li></ul>
-  <p class="nav-group" id="menu-report">리포트</p>
-  <ul aria-labelledby="menu-report"><li><a href="/reports">리포트</a></li><li><a href="/outcomes">변경 효과</a></li><li><a href="/goals">목표</a></li></ul>
-  <p class="nav-group" id="menu-manage"><a href="/manage">관리</a></p>
-  <ul aria-labelledby="menu-manage"><li><a href="/teams">팀</a></li><li><a href="/roles">권한</a></li><li><a href="/settings">설정</a></li><li><a href="/sources">출처</a></li><li><a href="/runs" aria-current="page">실행 이력</a></li><li><a href="/orphans">남은 기록 정리</a></li></ul>
+  <ul aria-labelledby="menu-fix"><li><a href="/tasks">작업</a></li><li><a href="/proposals">변경 제안</a></li><li><a href="/outcomes">변경 효과</a></li><li><a href="/windows">메인터넌스 윈도우</a></li><li><a href="/marked">이벤트 구간</a></li></ul>
+  <p class="nav-group" id="menu-manage">관리</p>
+  <ul aria-labelledby="menu-manage"><li><a href="/manage">관리 요약</a></li><li><a href="/teams">팀</a></li><li><a href="/roles">권한</a></li><li><a href="/sources">데이터 소스</a></li><li><a href="/runs" aria-current="page">실행 이력</a></li><li><a href="/reports">정기 리포트</a></li><li><a href="/activity">활동 기록</a></li><li><a href="/settings">설정</a></li><li><a href="/orphans">남은 기록 정리</a></li></ul>
 </nav>
   <div class="menu-end">
 <p class="nav-group" id="menu-end-lang">언어</p>
@@ -35,53 +33,53 @@
   <a class="find-link" href="/search"><svg class="find-icon" aria-hidden="true" viewBox="0 0 20 20" width="18" height="18"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M12.6 12.6L17 17"/></svg><span class="vh">검색</span></a>
   <nav class="nav-side" aria-label="페이지">
   <p class="nav-group" id="side-see">모니터링</p>
-  <ul aria-labelledby="side-see"><li><a href="/">개요</a></li><li><a href="/rules">규칙</a></li><li><a href="/incidents">인시던트</a></li><li><a href="/marked">이벤트 구간</a></li><li><a href="/firings">발화 이력</a></li></ul>
+  <ul aria-labelledby="side-see"><li><a href="/">개요</a></li><li><a href="/goals">목표</a></li><li><a href="/rules">규칙</a></li><li><a href="/incidents">인시던트</a></li><li><a href="/firings">알림 이력</a></li></ul>
   <p class="nav-group" id="side-fix">개선</p>
-  <ul aria-labelledby="side-fix"><li><a href="/tasks">작업</a></li><li><a href="/proposals">변경 제안</a></li><li><a href="/windows">메인터넌스 윈도우</a></li></ul>
-  <p class="nav-group" id="side-report">리포트</p>
-  <ul aria-labelledby="side-report"><li><a href="/reports">리포트</a></li><li><a href="/outcomes">변경 효과</a></li><li><a href="/goals">목표</a></li></ul>
-  <p class="nav-group" id="side-manage"><a href="/manage">관리</a></p>
-  <ul aria-labelledby="side-manage"><li><a href="/teams">팀</a></li><li><a href="/roles">권한</a></li><li><a href="/settings">설정</a></li><li><a href="/sources">출처</a></li><li><a href="/runs" aria-current="page">실행 이력</a></li><li><a href="/orphans">남은 기록 정리</a></li></ul>
+  <ul aria-labelledby="side-fix"><li><a href="/tasks">작업</a></li><li><a href="/proposals">변경 제안</a></li><li><a href="/outcomes">변경 효과</a></li><li><a href="/windows">메인터넌스 윈도우</a></li><li><a href="/marked">이벤트 구간</a></li></ul>
+  <p class="nav-group" id="side-manage">관리</p>
+  <ul aria-labelledby="side-manage"><li><a href="/manage">관리 요약</a></li><li><a href="/teams">팀</a></li><li><a href="/roles">권한</a></li><li><a href="/sources">데이터 소스</a></li><li><a href="/runs" aria-current="page">실행 이력</a></li><li><a href="/reports">정기 리포트</a></li><li><a href="/activity">활동 기록</a></li><li><a href="/settings">설정</a></li><li><a href="/orphans">남은 기록 정리</a></li></ul>
 </nav>
 </header>
 <div class="page">
-<section class="statuses" aria-label="상태">
-
-<p class="status notice status-info"><span class="sign" aria-hidden="true">↻</span> 주간 요약</p>
-</section>
 <main id="main">
-<nav class="crumbs" aria-label="현재 위치"><ol><li><a href="/manage">관리</a></li><li><span aria-current="page">실행 이력</span></li></ol></nav>
-<div class="bar">
-
-<div class="bar-right">
+<div class="top">
+<nav class="crumbs" aria-label="현재 위치"><ol><li>관리</li><li><span aria-current="page">실행 이력</span></li></ol></nav>
+<div class="top-right"><p class="doing status-info"><span class="sign" aria-hidden="true">↻</span> 주간 요약을 보내는 중…</p>
 <form method="get" action="/search" role="search" class="find" aria-label="검색">
   <label><span class="vh">검색</span> <input type="search" name="q" value="" maxlength="500" placeholder="규칙, 인시던트, 팀"></label>
   <button class="quiet-button">검색</button>
 </form>
-<div class="bar-end">
-  <details class="picker end" name="bar-end"><summary><span class="vh">언어: </span><span class="picked"><span lang="ko">한국어</span></span></summary>
-  <ul><li><a href="/lang?to=auto&amp;back=%2Fruns" aria-current="true">브라우저 언어</a></li><li><a href="/lang?to=en&amp;back=%2Fruns" lang="en" hreflang="en">English</a></li><li><a href="/lang?to=es&amp;back=%2Fruns" lang="es" hreflang="es">Español</a></li><li><a href="/lang?to=ja&amp;back=%2Fruns" lang="ja" hreflang="ja">日本語</a></li><li><a href="/lang?to=ko&amp;back=%2Fruns" lang="ko" hreflang="ko">한국어</a></li></ul></details>
-  <details class="picker end" name="bar-end"><summary><span class="vh">로그인한 사용자 </span><span class="picked"><bdi>ana@example.com</bdi></span></summary>
-  <ul><li class="role">관리자 권한</li></ul></details>
+  <details class="picker end acct"><summary><span class="vh">로그인한 사용자 </span><span class="picked"><bdi>ana@example.com</bdi></span></summary>
+  <ul><li class="role">관리자 권한</li>
+  <li class="group"><span class="group-k" id="acct-lang">언어</span>
+  <ul aria-labelledby="acct-lang"><li><a href="/lang?to=auto&amp;back=%2Fruns" aria-current="true">브라우저 언어</a></li><li><a href="/lang?to=en&amp;back=%2Fruns" lang="en" hreflang="en">English</a></li><li><a href="/lang?to=es&amp;back=%2Fruns" lang="es" hreflang="es">Español</a></li><li><a href="/lang?to=ja&amp;back=%2Fruns" lang="ja" hreflang="ja">日本語</a></li><li><a href="/lang?to=ko&amp;back=%2Fruns" lang="ko" hreflang="ko">한국어</a></li></ul></li>
+  </ul></details>
 </div>
 </div>
-</div>
+<section class="statuses" aria-label="상태">
+<p class="doing status-info doing-narrow"><span class="sign" aria-hidden="true">↻</span> 주간 요약을 보내는 중…</p>
+</section>
+
 
 <h1 id="runs-h">실행 이력</h1>
-<p class="lede">발화는 2026-11-03 12:00까지 들어와 있어요.</p>
-<p class="row"><a href="/sources">출처: 마지막 읽기와 오류</a> <a href="/activity">활동 기록</a></p>
+<p class="lede">알림은 2026-11-03 12:00까지 들어와 있어요.</p>
+<p class="row"><a href="/sources">데이터 소스: 마지막 읽기와 오류</a> <a href="/activity">활동 기록</a></p>
 
 <div class="scroll" tabindex="0" role="region" aria-labelledby="runs-h"><table>
-<thead><tr><th scope="col">종류</th><th scope="col">시작</th><th scope="col">기간</th><th scope="col" class="n">발화</th><th scope="col">백테스트 불가</th><th scope="col">오류</th></tr></thead>
+<thead><tr><th scope="col">종류</th><th scope="col">시작</th><th scope="col">기간</th><th scope="col" class="n">알림</th><th scope="col">결과</th><th scope="col">백테스트 불가</th></tr></thead>
 <tbody>
 <tr><td>주간 요약</td><td class="t">2026-11-03 12:00</td><td class="t">2026-10-26 00:00 → 2026-11-02 00:00</td><td class="n">0</td>
-<td></td><td></td></tr>
+<td><span class="status-ok"><span aria-hidden="true">✓</span> 정상</span></td>
+<td><span class="quiet">–</span></td></tr>
 <tr><td>매시간</td><td class="t">2026-11-03 12:00</td><td class="t">2026-11-02 11:00 → 2026-11-03 12:00</td><td class="n">0</td>
-<td></td><td></td></tr>
+<td><span class="status-ok"><span aria-hidden="true">✓</span> 정상</span></td>
+<td><span class="quiet">–</span></td></tr>
 <tr><td>백필</td><td class="t">2026-11-03 12:00</td><td class="t">2026-11-01 11:00 → 2026-11-02 12:00</td><td class="n">20</td>
-<td></td><td></td></tr>
+<td><span class="status-ok"><span aria-hidden="true">✓</span> 정상</span></td>
+<td><span class="quiet">–</span></td></tr>
 <tr><td>백필</td><td class="t">2026-11-03 12:00</td><td class="t">2026-10-31 12:00 → 2026-11-01 12:00</td><td class="n">2</td>
-<td></td><td></td></tr></tbody>
+<td><span class="status-ok"><span aria-hidden="true">✓</span> 정상</span></td>
+<td><span class="quiet">–</span></td></tr></tbody>
 </table></div>
 
 

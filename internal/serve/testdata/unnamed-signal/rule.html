@@ -4,25 +4,23 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Errors · Lapilli</title>
-<link rel="icon" href="/static/mark-32.png?v=905c21e6335e" sizes="32x32" type="image/png">
-<link rel="icon" href="/static/mark-16.png?v=905c21e6335e" sizes="16x16" type="image/png">
-<link rel="stylesheet" href="/static/lapilli.css?v=905c21e6335e">
+<link rel="icon" href="/static/mark-32.png?v=3653e42d1c8c" sizes="32x32" type="image/png">
+<link rel="icon" href="/static/mark-16.png?v=3653e42d1c8c" sizes="16x16" type="image/png">
+<link rel="stylesheet" href="/static/lapilli.css?v=3653e42d1c8c">
 </head>
 <body>
 <a class="skip" href="#main">Skip to the page</a>
 <header class="side">
-  <a class="brand" href="/"><img src="/static/mark-48.png?v=905c21e6335e" alt="" width="24" height="24"><span class="brand-word">Lapilli</span></a>
+  <a class="brand" href="/"><img src="/static/mark-48.png?v=3653e42d1c8c" alt="" width="24" height="24"><span class="brand-word">Lapilli</span></a>
   <details class="menu"><summary>Menu<span class="menu-here"><span aria-hidden="true"> · </span><span class="vh">: </span>Rules</span></summary>
   <div class="menu-panel">
   <nav class="nav-menu" aria-label="Menu">
   <p class="nav-group" id="menu-see">Monitoring</p>
-  <ul aria-labelledby="menu-see"><li><a href="/">Overview</a></li><li><a href="/rules" aria-current="true">Rules</a></li><li><a href="/incidents">Incidents</a></li><li><a href="/marked">Marked windows</a></li><li><a href="/firings">Alert history</a></li></ul>
+  <ul aria-labelledby="menu-see"><li><a href="/">Overview</a></li><li><a href="/goals">Goals</a></li><li><a href="/rules" aria-current="true">Rules</a></li><li><a href="/incidents">Incidents</a></li><li><a href="/firings">Alert history</a></li></ul>
   <p class="nav-group" id="menu-fix">Improve</p>
-  <ul aria-labelledby="menu-fix"><li><a href="/tasks">Tasks <span class="count" aria-hidden="true">1</span><span class="vh">, 1 open</span></a></li><li><a href="/proposals">Proposals</a></li><li><a href="/windows">Quiet windows</a></li></ul>
-  <p class="nav-group" id="menu-report">Reporting</p>
-  <ul aria-labelledby="menu-report"><li><a href="/reports">Reports</a></li><li><a href="/outcomes">Outcomes</a></li><li><a href="/goals">Goals</a></li></ul>
-  <p class="nav-group" id="menu-manage"><a href="/manage">Administration</a></p>
-  <ul aria-labelledby="menu-manage"><li><a href="/teams">Teams</a></li><li><a href="/settings">Settings</a></li><li><a href="/sources">Sources</a></li><li><a href="/runs">Run history</a></li><li><a href="/orphans">Cleanup</a></li></ul>
+  <ul aria-labelledby="menu-fix"><li><a href="/tasks">Tasks <span class="count" aria-hidden="true">1</span><span class="vh">, 1 open</span></a></li><li><a href="/proposals">Proposals</a></li><li><a href="/outcomes">Outcomes</a></li><li><a href="/windows">Quiet windows</a></li><li><a href="/marked">Marked windows</a></li></ul>
+  <p class="nav-group" id="menu-manage">Administration</p>
+  <ul aria-labelledby="menu-manage"><li><a href="/manage">Summary</a></li><li><a href="/teams">Teams</a></li><li><a href="/sources">Data sources</a></li><li><a href="/runs">Run history</a></li><li><a href="/reports">Scheduled reports</a></li><li><a href="/activity">Activity log</a></li><li><a href="/settings">Settings</a></li><li><a href="/orphans">Cleanup</a></li></ul>
 </nav>
   <div class="menu-end">
 <p class="nav-group" id="menu-end-lang">Language</p>
@@ -35,36 +33,34 @@
   <a class="find-link" href="/search"><svg class="find-icon" aria-hidden="true" viewBox="0 0 20 20" width="18" height="18"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M12.6 12.6L17 17"/></svg><span class="vh">Search</span></a>
   <nav class="nav-side" aria-label="Pages">
   <p class="nav-group" id="side-see">Monitoring</p>
-  <ul aria-labelledby="side-see"><li><a href="/">Overview</a></li><li><a href="/rules" aria-current="true">Rules</a></li><li><a href="/incidents">Incidents</a></li><li><a href="/marked">Marked windows</a></li><li><a href="/firings">Alert history</a></li></ul>
+  <ul aria-labelledby="side-see"><li><a href="/">Overview</a></li><li><a href="/goals">Goals</a></li><li><a href="/rules" aria-current="true">Rules</a></li><li><a href="/incidents">Incidents</a></li><li><a href="/firings">Alert history</a></li></ul>
   <p class="nav-group" id="side-fix">Improve</p>
-  <ul aria-labelledby="side-fix"><li><a href="/tasks">Tasks <span class="count" aria-hidden="true">1</span><span class="vh">, 1 open</span></a></li><li><a href="/proposals">Proposals</a></li><li><a href="/windows">Quiet windows</a></li></ul>
-  <p class="nav-group" id="side-report">Reporting</p>
-  <ul aria-labelledby="side-report"><li><a href="/reports">Reports</a></li><li><a href="/outcomes">Outcomes</a></li><li><a href="/goals">Goals</a></li></ul>
-  <p class="nav-group" id="side-manage"><a href="/manage">Administration</a></p>
-  <ul aria-labelledby="side-manage"><li><a href="/teams">Teams</a></li><li><a href="/settings">Settings</a></li><li><a href="/sources">Sources</a></li><li><a href="/runs">Run history</a></li><li><a href="/orphans">Cleanup</a></li></ul>
+  <ul aria-labelledby="side-fix"><li><a href="/tasks">Tasks <span class="count" aria-hidden="true">1</span><span class="vh">, 1 open</span></a></li><li><a href="/proposals">Proposals</a></li><li><a href="/outcomes">Outcomes</a></li><li><a href="/windows">Quiet windows</a></li><li><a href="/marked">Marked windows</a></li></ul>
+  <p class="nav-group" id="side-manage">Administration</p>
+  <ul aria-labelledby="side-manage"><li><a href="/manage">Summary</a></li><li><a href="/teams">Teams</a></li><li><a href="/sources">Data sources</a></li><li><a href="/runs">Run history</a></li><li><a href="/reports">Scheduled reports</a></li><li><a href="/activity">Activity log</a></li><li><a href="/settings">Settings</a></li><li><a href="/orphans">Cleanup</a></li></ul>
 </nav>
 </header>
 <div class="page">
-<section class="statuses" aria-label="Status">
-
-<p class="status notice status-info"><span class="sign" aria-hidden="true">↻</span> near misses of incidents written down since</p>
-</section>
 <main id="main">
+<div class="top">
 <nav class="crumbs deep" aria-label="Breadcrumb"><ol><li>Monitoring</li><li><a href="/rules">Rules</a></li><li><span aria-current="page"><bdi>Errors</bdi></span></li></ol></nav>
-<div class="bar">
-<div class="ctx" role="group" aria-label="Period"><span class="bar-k" id="bar-period">Period</span><ul class="seg" aria-labelledby="bar-period"><li><a href="/rules/Errors?weeks=1">1 week</a></li><li><a href="/rules/Errors?weeks=4">4 weeks</a></li><li><a href="/rules/Errors?weeks=12" aria-current="true">12 weeks</a></li></ul>
-</div>
-<div class="bar-right">
+<div class="top-right"><p class="doing status-info"><span class="sign" aria-hidden="true">↻</span> Finding near misses of incidents written down since…</p>
 <form method="get" action="/search" role="search" class="find" aria-label="Search">
   <label><span class="vh">Search</span> <input type="search" name="q" value="" maxlength="500" placeholder="Rules, incidents, teams"></label>
   <button class="quiet-button">Search</button>
 </form>
-<div class="bar-end">
-  <details class="picker end" name="bar-end"><summary><span class="vh">Language: </span><span class="picked"><span lang="en">English</span></span></summary>
-  <ul><li><a href="/lang?to=auto&amp;back=%2Frules%2FErrors" aria-current="true">Browser&#39;s language</a></li><li><a href="/lang?to=en&amp;back=%2Frules%2FErrors" lang="en" hreflang="en">English</a></li><li><a href="/lang?to=es&amp;back=%2Frules%2FErrors" lang="es" hreflang="es">Español</a></li><li><a href="/lang?to=ja&amp;back=%2Frules%2FErrors" lang="ja" hreflang="ja">日本語</a></li><li><a href="/lang?to=ko&amp;back=%2Frules%2FErrors" lang="ko" hreflang="ko">한국어</a></li></ul></details>
-  <details class="picker end" name="bar-end"><summary><span class="vh">Signed in as </span><span class="picked"><bdi>viewer@example.com</bdi></span></summary>
-  <ul><li class="role">viewer</li></ul></details>
+  <details class="picker end acct"><summary><span class="vh">Signed in as </span><span class="picked"><bdi>viewer@example.com</bdi></span></summary>
+  <ul><li class="role">viewer</li>
+  <li class="group"><span class="group-k" id="acct-lang">Language</span>
+  <ul aria-labelledby="acct-lang"><li><a href="/lang?to=auto&amp;back=%2Frules%2FErrors" aria-current="true">Browser&#39;s language</a></li><li><a href="/lang?to=en&amp;back=%2Frules%2FErrors" lang="en" hreflang="en">English</a></li><li><a href="/lang?to=es&amp;back=%2Frules%2FErrors" lang="es" hreflang="es">Español</a></li><li><a href="/lang?to=ja&amp;back=%2Frules%2FErrors" lang="ja" hreflang="ja">日本語</a></li><li><a href="/lang?to=ko&amp;back=%2Frules%2FErrors" lang="ko" hreflang="ko">한국어</a></li></ul></li>
+  </ul></details>
 </div>
+</div>
+<section class="statuses" aria-label="Status">
+<p class="doing status-info doing-narrow"><span class="sign" aria-hidden="true">↻</span> Finding near misses of incidents written down since…</p>
+</section>
+<div class="bar">
+<div class="ctx" role="group" aria-label="Period"><span class="bar-k" id="bar-period">Period</span><ul class="seg" aria-labelledby="bar-period"><li><a href="/rules/Errors?weeks=1">1 week</a></li><li><a href="/rules/Errors?weeks=4">4 weeks</a></li><li><a href="/rules/Errors?weeks=12" aria-current="true">12 weeks</a></li></ul>
 </div>
 </div>
 
@@ -75,11 +71,14 @@
 <ul class="rule-facts"><li><span class="k">Severity</span> <bdi>page</bdi></li><li><span class="k">For</span> <bdi>2m</bdi></li><li><span class="k">Group</span> <bdi>shop</bdi></li></ul>
 
 
+<nav class="ruletabs" aria-label="This rule"><ul><li><a href="/rules/Errors" aria-current="page">Summary</a></li><li><a href="/rules/Errors?tab=firings">Firings <span class="count">21</span></a></li><li><a href="/rules/Errors?tab=versions">Versions <span class="count">1</span></a></li><li><a href="/rules/Errors?tab=proposals">Proposals <span class="count">0</span></a></li><li><a href="/rules/Errors?tab=expectations">Expectations <span class="count">0</span></a></li><li><a href="/rules/Errors?tab=activity">Activity <span class="count">0</span></a></li></ul></nav>
+
+
 <p class="period">The last 12 weeks, from 2026-08-17.</p>
 <dl class="panel">
 <div><dt><details class="def"><summary>Precision <span class="q" aria-hidden="true">?</span></summary><p>Firings that caught an incident, of all its firings.</p></details></dt>
 <dd class="big">14%</dd>
-<dd>1 of 21 caught something</dd></div>
+<dd>1 of 21 caught something</dd><dd class="status-warn"><span aria-hidden="true">⚠&#xFE0E;</span> under the noisy line, 20%</dd></div>
 <div><dt><details class="def"><summary>Firings <span class="q" aria-hidden="true">?</span></summary><p>The times it fired and was judged; those a quiet window excused are counted apart.</p></details></dt>
 <dd class="big">21</dd>
 <dd>6 caught nothing, 14 not judged, 0 excused</dd></div>
@@ -89,11 +88,15 @@
 <div><dt><details class="def"><summary>Human cost <span class="q" aria-hidden="true">?</span></summary><p>Notifications sent for it, as the alert manager sent them, and of them those that came while people slept and off hours.</p></details></dt>
 <dd class="big">–</dd>
 <dd>no notification kept</dd></div>
-<div><dt><details class="def"><summary>Backtest <span class="q" aria-hidden="true">?</span></summary><p>Of its firings, the share alike in its replay and in what really fired: how far its stones can be taken as they are.</p></details></dt>
+<div><dt><details class="def"><summary>Backtest <span class="q" aria-hidden="true">?</span></summary><p>Of its firings, the share alike in its backtest and in what really fired: how far its verdicts can be taken as they are.</p></details></dt>
 <dd class="big">–</dd>
 <dd>not set beside what really fired</dd></div>
 </dl>
-<p class="episodes">Episodes: 3, each one problem, its alerts of the same labels overlapping or re-firing within a day; 1 of them caught something, precision by episodes 50%.</p>
+<dl class="stat-grid episodes">
+<div><dt><details class="def"><summary>Episodes <span class="q" aria-hidden="true">?</span></summary><p>Each one problem: its alerts of the same labels overlapping or re-firing within a day.</p></details></dt><dd>3</dd></div>
+<div><dt>Episodes that caught something</dt><dd>1</dd></div>
+<div><dt>Precision by episodes</dt><dd>50%</dd></div>
+</dl>
 
 <figure class="strip">
 <figcaption>The last 84 days</figcaption>
@@ -201,9 +204,17 @@
 </table></div></details>
 </figure>
 
-<nav class="ruletabs" aria-label="This rule"><ul><li><a href="/rules/Errors" aria-current="page">Summary</a></li><li><a href="/rules/Errors?tab=firings">Firings <span class="count">21</span></a></li><li><a href="/rules/Errors?tab=versions">Versions <span class="count">1</span></a></li><li><a href="/rules/Errors?tab=proposals">Proposals <span class="count">0</span></a></li><li><a href="/rules/Errors?tab=expectations">Expectations <span class="count">0</span></a></li><li><a href="/rules/Errors?tab=activity">Activity <span class="count">0</span></a></li></ul></nav>
 
 
+
+
+
+<section class="card" id="what">
+<h2>What it is</h2>
+<pre><code>errors &gt; 5</code></pre>
+<dl class="stat-grid"><div><dt>For</dt><dd>2m</dd></div></dl>
+<p class="quiet">From the current version, as the Versions tab has it.</p>
+</section>
 
 <p id="proposals" class="moved"><a href="/rules/Errors?tab=proposals#proposals">Its proposals are on the Proposals tab.</a></p>
 <p id="refired" class="moved"><a href="/rules/Errors?tab=firings#refired">Its re-fires are on the Firings tab.</a></p>
@@ -212,9 +223,11 @@
 
 <section class="card about" id="note">
 <h2>About this rule</h2>
+
 <p>No team owns it. No team&#39;s name pattern or labels match it. <a href="/teams#add">Add a team</a>
 
 </p>
+
 
 
 <p><span class="action-off"><button type="button" disabled aria-describedby="note-why">Change it</button> <span id="note-why" class="why">Editors only</span></span></p>

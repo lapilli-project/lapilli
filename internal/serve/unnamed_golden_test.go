@@ -237,15 +237,22 @@ func unnamedUnchanged(t *testing.T, s *Server, key string, restarted bool) {
 }
 
 // withoutStatus is a page without its status lines, which say what this
-// process did, not what the ledger holds.
+// process did, not what the ledger holds: the statuses' section, and the
+// line of what it is doing at the top bar's end.
 func withoutStatus(x string) string {
 	if i := strings.Index(x, `<section class="statuses"`); i >= 0 {
 		if j := strings.Index(x[i:], "</section>\n"); j >= 0 {
 			x = x[:i] + x[i+j+len("</section>\n"):]
 		}
 	}
-	return strings.ReplaceAll(x, "\n\n", "\n")
+	x = doingLine.ReplaceAllString(x, "")
+	return blankLines.ReplaceAllString(x, "\n")
 }
+
+var (
+	doingLine  = regexp.MustCompile(`<p class="doing[^"]*">.*?</p>`)
+	blankLines = regexp.MustCompile(`\n{2,}`)
+)
 
 // addedToSummary takes out of a summary the fields named signals add to it
 // (docs/design/signals.md, "How they are counted"), so that the rest can

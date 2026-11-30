@@ -4,25 +4,23 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Rules · Lapilli</title>
-<link rel="icon" href="/static/mark-32.png?v=905c21e6335e" sizes="32x32" type="image/png">
-<link rel="icon" href="/static/mark-16.png?v=905c21e6335e" sizes="16x16" type="image/png">
-<link rel="stylesheet" href="/static/lapilli.css?v=905c21e6335e">
+<link rel="icon" href="/static/mark-32.png?v=3653e42d1c8c" sizes="32x32" type="image/png">
+<link rel="icon" href="/static/mark-16.png?v=3653e42d1c8c" sizes="16x16" type="image/png">
+<link rel="stylesheet" href="/static/lapilli.css?v=3653e42d1c8c">
 </head>
 <body>
 <a class="skip" href="#main">Skip to the page</a>
 <header class="side">
-  <a class="brand" href="/"><img src="/static/mark-48.png?v=905c21e6335e" alt="" width="24" height="24"><span class="brand-word">Lapilli</span></a>
+  <a class="brand" href="/"><img src="/static/mark-48.png?v=3653e42d1c8c" alt="" width="24" height="24"><span class="brand-word">Lapilli</span></a>
   <details class="menu"><summary>Menu<span class="menu-here"><span aria-hidden="true"> · </span><span class="vh">: </span>Rules</span></summary>
   <div class="menu-panel">
   <nav class="nav-menu" aria-label="Menu">
   <p class="nav-group" id="menu-see">Monitoring</p>
-  <ul aria-labelledby="menu-see"><li><a href="/">Overview</a></li><li><a href="/rules" aria-current="page">Rules</a></li><li><a href="/incidents">Incidents</a></li><li><a href="/marked">Marked windows</a></li><li><a href="/firings">Alert history</a></li></ul>
+  <ul aria-labelledby="menu-see"><li><a href="/">Overview</a></li><li><a href="/goals">Goals</a></li><li><a href="/rules" aria-current="page">Rules</a></li><li><a href="/incidents">Incidents</a></li><li><a href="/firings">Alert history</a></li></ul>
   <p class="nav-group" id="menu-fix">Improve</p>
-  <ul aria-labelledby="menu-fix"><li><a href="/tasks">Tasks <span class="count" aria-hidden="true">1</span><span class="vh">, 1 open</span></a></li><li><a href="/proposals">Proposals</a></li><li><a href="/windows">Quiet windows</a></li></ul>
-  <p class="nav-group" id="menu-report">Reporting</p>
-  <ul aria-labelledby="menu-report"><li><a href="/reports">Reports</a></li><li><a href="/outcomes">Outcomes</a></li><li><a href="/goals">Goals</a></li></ul>
-  <p class="nav-group" id="menu-manage"><a href="/manage">Administration</a></p>
-  <ul aria-labelledby="menu-manage"><li><a href="/teams">Teams</a></li><li><a href="/settings">Settings</a></li><li><a href="/sources">Sources</a></li><li><a href="/runs">Run history</a></li><li><a href="/orphans">Cleanup</a></li></ul>
+  <ul aria-labelledby="menu-fix"><li><a href="/tasks">Tasks <span class="count" aria-hidden="true">1</span><span class="vh">, 1 open</span></a></li><li><a href="/proposals">Proposals</a></li><li><a href="/outcomes">Outcomes</a></li><li><a href="/windows">Quiet windows</a></li><li><a href="/marked">Marked windows</a></li></ul>
+  <p class="nav-group" id="menu-manage">Administration</p>
+  <ul aria-labelledby="menu-manage"><li><a href="/manage">Summary</a></li><li><a href="/teams">Teams</a></li><li><a href="/sources">Data sources</a></li><li><a href="/runs">Run history</a></li><li><a href="/reports">Scheduled reports</a></li><li><a href="/activity">Activity log</a></li><li><a href="/settings">Settings</a></li><li><a href="/orphans">Cleanup</a></li></ul>
 </nav>
   <div class="menu-end">
 <p class="nav-group" id="menu-end-lang">Language</p>
@@ -35,133 +33,98 @@
   <a class="find-link" href="/search"><svg class="find-icon" aria-hidden="true" viewBox="0 0 20 20" width="18" height="18"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M12.6 12.6L17 17"/></svg><span class="vh">Search</span></a>
   <nav class="nav-side" aria-label="Pages">
   <p class="nav-group" id="side-see">Monitoring</p>
-  <ul aria-labelledby="side-see"><li><a href="/">Overview</a></li><li><a href="/rules" aria-current="page">Rules</a></li><li><a href="/incidents">Incidents</a></li><li><a href="/marked">Marked windows</a></li><li><a href="/firings">Alert history</a></li></ul>
+  <ul aria-labelledby="side-see"><li><a href="/">Overview</a></li><li><a href="/goals">Goals</a></li><li><a href="/rules" aria-current="page">Rules</a></li><li><a href="/incidents">Incidents</a></li><li><a href="/firings">Alert history</a></li></ul>
   <p class="nav-group" id="side-fix">Improve</p>
-  <ul aria-labelledby="side-fix"><li><a href="/tasks">Tasks <span class="count" aria-hidden="true">1</span><span class="vh">, 1 open</span></a></li><li><a href="/proposals">Proposals</a></li><li><a href="/windows">Quiet windows</a></li></ul>
-  <p class="nav-group" id="side-report">Reporting</p>
-  <ul aria-labelledby="side-report"><li><a href="/reports">Reports</a></li><li><a href="/outcomes">Outcomes</a></li><li><a href="/goals">Goals</a></li></ul>
-  <p class="nav-group" id="side-manage"><a href="/manage">Administration</a></p>
-  <ul aria-labelledby="side-manage"><li><a href="/teams">Teams</a></li><li><a href="/settings">Settings</a></li><li><a href="/sources">Sources</a></li><li><a href="/runs">Run history</a></li><li><a href="/orphans">Cleanup</a></li></ul>
+  <ul aria-labelledby="side-fix"><li><a href="/tasks">Tasks <span class="count" aria-hidden="true">1</span><span class="vh">, 1 open</span></a></li><li><a href="/proposals">Proposals</a></li><li><a href="/outcomes">Outcomes</a></li><li><a href="/windows">Quiet windows</a></li><li><a href="/marked">Marked windows</a></li></ul>
+  <p class="nav-group" id="side-manage">Administration</p>
+  <ul aria-labelledby="side-manage"><li><a href="/manage">Summary</a></li><li><a href="/teams">Teams</a></li><li><a href="/sources">Data sources</a></li><li><a href="/runs">Run history</a></li><li><a href="/reports">Scheduled reports</a></li><li><a href="/activity">Activity log</a></li><li><a href="/settings">Settings</a></li><li><a href="/orphans">Cleanup</a></li></ul>
 </nav>
 </header>
 <div class="page">
-<section class="statuses" aria-label="Status">
-
-<p class="status notice status-info"><span class="sign" aria-hidden="true">↻</span> near misses of incidents written down since</p>
-</section>
 <main id="main">
+<div class="top">
 <nav class="crumbs" aria-label="Breadcrumb"><ol><li>Monitoring</li><li><span aria-current="page">Rules</span></li></ol></nav>
-<div class="bar">
-<div class="ctx" role="group" aria-label="Period"><span class="bar-k" id="bar-period">Period</span><ul class="seg" aria-labelledby="bar-period"><li><a href="/rules?weeks=1">1 week</a></li><li><a href="/rules?weeks=4" aria-current="true">4 weeks</a></li><li><a href="/rules?weeks=12">12 weeks</a></li></ul>
-</div>
-<div class="bar-right">
+<div class="top-right"><p class="doing status-info"><span class="sign" aria-hidden="true">↻</span> Finding near misses of incidents written down since…</p>
 <form method="get" action="/search" role="search" class="find" aria-label="Search"><input type="hidden" name="weeks" value="4">
   <label><span class="vh">Search</span> <input type="search" name="q" value="" maxlength="500" placeholder="Rules, incidents, teams"></label>
   <button class="quiet-button">Search</button>
 </form>
-<div class="bar-end">
-  <details class="picker end" name="bar-end"><summary><span class="vh">Language: </span><span class="picked"><span lang="en">English</span></span></summary>
-  <ul><li><a href="/lang?to=auto&amp;back=%2Frules" aria-current="true">Browser&#39;s language</a></li><li><a href="/lang?to=en&amp;back=%2Frules" lang="en" hreflang="en">English</a></li><li><a href="/lang?to=es&amp;back=%2Frules" lang="es" hreflang="es">Español</a></li><li><a href="/lang?to=ja&amp;back=%2Frules" lang="ja" hreflang="ja">日本語</a></li><li><a href="/lang?to=ko&amp;back=%2Frules" lang="ko" hreflang="ko">한국어</a></li></ul></details>
-  <details class="picker end" name="bar-end"><summary><span class="vh">Signed in as </span><span class="picked"><bdi>viewer@example.com</bdi></span></summary>
-  <ul><li class="role">viewer</li></ul></details>
+  <details class="picker end acct"><summary><span class="vh">Signed in as </span><span class="picked"><bdi>viewer@example.com</bdi></span></summary>
+  <ul><li class="role">viewer</li>
+  <li class="group"><span class="group-k" id="acct-lang">Language</span>
+  <ul aria-labelledby="acct-lang"><li><a href="/lang?to=auto&amp;back=%2Frules" aria-current="true">Browser&#39;s language</a></li><li><a href="/lang?to=en&amp;back=%2Frules" lang="en" hreflang="en">English</a></li><li><a href="/lang?to=es&amp;back=%2Frules" lang="es" hreflang="es">Español</a></li><li><a href="/lang?to=ja&amp;back=%2Frules" lang="ja" hreflang="ja">日本語</a></li><li><a href="/lang?to=ko&amp;back=%2Frules" lang="ko" hreflang="ko">한국어</a></li></ul></li>
+  </ul></details>
 </div>
+</div>
+<section class="statuses" aria-label="Status">
+<p class="doing status-info doing-narrow"><span class="sign" aria-hidden="true">↻</span> Finding near misses of incidents written down since…</p>
+</section>
+<div class="bar">
+<div class="ctx" role="group" aria-label="Period"><span class="bar-k" id="bar-period">Period</span><ul class="seg" aria-labelledby="bar-period"><li><a href="/rules?weeks=1">1 week</a></li><li><a href="/rules?weeks=4" aria-current="true">4 weeks</a></li><li><a href="/rules?weeks=12">12 weeks</a></li></ul>
 </div>
 </div>
 
-<div class="head"><h1>Rules</h1><p class="of">1 of 1 rules</p></div>
+<div class="head"><h1>Rules</h1></div>
+<p class="lede">Find the rules that fire for nothing, and decide what to do with each.</p>
+<details class="howto"><summary>How it works</summary><p class="quiet">Each firing is judged by the incidents written down around it: ○ caught something, ● caught nothing. Precision is the share of the judged firings that caught something. The rules that caught nothing most come first, unless a column is chosen; the 12-week bars share one scale.</p></details>
+
+<div class="rules-main">
+<div class="filter-row"><p class="of">1 of 1 rule</p></div>
+<div class="instant"><span class="bar-k" id="inst-perf">Performance</span><ul class="seg facet-seg" aria-labelledby="inst-perf"><li><a href="/rules" aria-current="true">all</a></li><li><a href="/rules?perf=noisy">Noisy <span class="quiet">0</span></a></li><li><a href="/rules?perf=noisy-episodes">Noisy by episodes <span class="quiet">0</span></a></li><li><a href="/rules?perf=nothing">Caught nothing <span class="quiet">0</span></a></li><li><a href="/rules?perf=unrecorded">No record <span class="quiet">1</span></a></li><li><a href="/rules?perf=ok">OK <span class="quiet">0</span></a></li><li><a href="/rules?perf=silent">Silent <span class="quiet">0</span></a></li><li><a href="/rules?perf=spare">Spare <span class="quiet">0</span></a></li></ul></div>
+<details class="more-filters"><summary>More filters</summary><form method="get" action="/rules" class="facets">
+<label>Search the rules <input type="search" name="q" value="" maxlength="500" placeholder="is:noisy severity:critical"></label>
+<p class="quiet keys"><code>team:</code> <code>severity:</code> <code>is:</code> <code>status:</code> <code>has:</code> <code>label:k=v</code> <code>group:</code></p>
+<fieldset><legend>Severity</legend>
+  <label class="opt"><input type="checkbox" name="severity" value="page"> <span><bdi>page</bdi></span> <span class="n">1</span></label></fieldset><fieldset><legend>Trust</legend>
+  <label class="opt zero"><input type="checkbox" name="trust" value="differs"> <span>Differs</span> <span class="n">0</span></label>
+  <label class="opt zero"><input type="checkbox" name="trust" value="unreplayed"> <span>Not backtested</span> <span class="n">0</span></label>
+  <label class="opt zero"><input type="checkbox" name="trust" value="recorded"> <span>Recorded only</span> <span class="n">0</span></label></fieldset><fieldset><legend>Disposition</legend>
+  <label class="opt zero"><input type="checkbox" name="status" value="keep"> <span>keep</span> <span class="n">0</span></label>
+  <label class="opt zero"><input type="checkbox" name="status" value="tune"> <span>tune</span> <span class="n">0</span></label>
+  <label class="opt zero"><input type="checkbox" name="status" value="retire"> <span>retire</span> <span class="n">0</span></label>
+  <label class="opt"><input type="checkbox" name="status" value="none"> <span>Undecided</span> <span class="n">1</span></label></fieldset><fieldset><legend>Progress</legend>
+  <label class="opt zero"><input type="checkbox" name="has" value="proposal"> <span>Proposed</span> <span class="n">0</span></label>
+  <label class="opt zero"><input type="checkbox" name="has" value="facts"> <span>Problems to check</span> <span class="n">0</span></label></fieldset><fieldset><legend>Expectations</legend>
+  <label class="opt zero"><input type="checkbox" name="expect" value="broken"> <span>Broken</span> <span class="n">0</span></label>
+  <label class="opt zero"><input type="checkbox" name="expect" value="held"> <span>Held to some</span> <span class="n">0</span></label>
+  <label class="opt"><input type="checkbox" name="expect" value="none"> <span>Held to none</span> <span class="n">1</span></label></fieldset>
+
+<p class="row"><button class="quiet-button">Apply</button></p>
+</form></details>
+
 <p class="note">No team owns a rule yet, so the Team column is empty. <a href="/teams#add">Add a team</a></p>
 
-<div class="rules-body">
-<aside class="facets-side" aria-label="Filters"><form method="get" action="/rules" class="facets">
-<label>Search the rules <input type="search" name="q" value="" maxlength="500" placeholder="is:noisy severity:critical"></label>
-<p class="row"><button>Apply</button></p>
-<p class="quiet keys"><code>team:</code> <code>severity:</code> <code>is:</code> <code>status:</code> <code>has:</code> <code>label:k=v</code> <code>group:</code></p>
-<fieldset><legend>Performance</legend>
-  <label class="opt zero"><input type="checkbox" name="perf" value="noisy"> <span>Noisy</span> <span class="n">0</span></label>
-  <label class="opt zero"><input type="checkbox" name="perf" value="noisy-episodes"> <span>Noisy by episodes</span> <span class="n">0</span></label>
-  <label class="opt zero"><input type="checkbox" name="perf" value="nothing"> <span>Caught nothing</span> <span class="n">0</span></label>
-  <label class="opt"><input type="checkbox" name="perf" value="unrecorded"> <span>No record</span> <span class="n">1</span></label>
-  <label class="opt zero"><input type="checkbox" name="perf" value="ok"> <span>OK</span> <span class="n">0</span></label>
-  <label class="opt zero"><input type="checkbox" name="perf" value="silent"> <span>Silent</span> <span class="n">0</span></label>
-  <label class="opt zero"><input type="checkbox" name="perf" value="spare"> <span>Spare</span> <span class="n">0</span></label></fieldset><fieldset><legend>Severity</legend>
-  <label class="opt"><input type="checkbox" name="severity" value="page"> <span><bdi>page</bdi></span> <span class="n">1</span></label></fieldset><fieldset><legend>Trust</legend>
-  <label class="opt zero"><input type="checkbox" name="trust" value="differs"> <span>Differs</span> <span class="n">0</span></label>
-  <label class="opt zero"><input type="checkbox" name="trust" value="unreplayed"> <span>Not replayed</span> <span class="n">0</span></label>
-  <label class="opt zero"><input type="checkbox" name="trust" value="recorded"> <span>Recorded only</span> <span class="n">0</span></label></fieldset><fieldset><legend>Disposition</legend>
-  <label class="opt zero"><input type="checkbox" name="status" value="keep"> <span>keep</span> <span class="n">0</span></label>
-  <label class="opt zero"><input type="checkbox" name="status" value="tune"> <span>tune</span> <span class="n">0</span></label>
-  <label class="opt zero"><input type="checkbox" name="status" value="retire"> <span>retire</span> <span class="n">0</span></label>
-  <label class="opt"><input type="checkbox" name="status" value="none"> <span>Undecided</span> <span class="n">1</span></label></fieldset><fieldset><legend>Progress</legend>
-  <label class="opt zero"><input type="checkbox" name="has" value="proposal"> <span>Proposed</span> <span class="n">0</span></label>
-  <label class="opt zero"><input type="checkbox" name="has" value="facts"> <span>Problems to check</span> <span class="n">0</span></label></fieldset><fieldset><legend>Expectations</legend>
-  <label class="opt zero"><input type="checkbox" name="expect" value="broken"> <span>Broken</span> <span class="n">0</span></label>
-  <label class="opt zero"><input type="checkbox" name="expect" value="held"> <span>Held to some</span> <span class="n">0</span></label>
-  <label class="opt"><input type="checkbox" name="expect" value="none"> <span>Held to none</span> <span class="n">1</span></label></fieldset>
-<p class="row"><button>Apply</button> <a href="/rules">Clear filters</a></p>
-</form></aside>
-<div class="rules-main">
-<details class="facets-menu"><summary>Filters</summary><form method="get" action="/rules" class="facets">
-<label>Search the rules <input type="search" name="q" value="" maxlength="500" placeholder="is:noisy severity:critical"></label>
-<p class="row"><button>Apply</button></p>
-<p class="quiet keys"><code>team:</code> <code>severity:</code> <code>is:</code> <code>status:</code> <code>has:</code> <code>label:k=v</code> <code>group:</code></p>
-<fieldset><legend>Performance</legend>
-  <label class="opt zero"><input type="checkbox" name="perf" value="noisy"> <span>Noisy</span> <span class="n">0</span></label>
-  <label class="opt zero"><input type="checkbox" name="perf" value="noisy-episodes"> <span>Noisy by episodes</span> <span class="n">0</span></label>
-  <label class="opt zero"><input type="checkbox" name="perf" value="nothing"> <span>Caught nothing</span> <span class="n">0</span></label>
-  <label class="opt"><input type="checkbox" name="perf" value="unrecorded"> <span>No record</span> <span class="n">1</span></label>
-  <label class="opt zero"><input type="checkbox" name="perf" value="ok"> <span>OK</span> <span class="n">0</span></label>
-  <label class="opt zero"><input type="checkbox" name="perf" value="silent"> <span>Silent</span> <span class="n">0</span></label>
-  <label class="opt zero"><input type="checkbox" name="perf" value="spare"> <span>Spare</span> <span class="n">0</span></label></fieldset><fieldset><legend>Severity</legend>
-  <label class="opt"><input type="checkbox" name="severity" value="page"> <span><bdi>page</bdi></span> <span class="n">1</span></label></fieldset><fieldset><legend>Trust</legend>
-  <label class="opt zero"><input type="checkbox" name="trust" value="differs"> <span>Differs</span> <span class="n">0</span></label>
-  <label class="opt zero"><input type="checkbox" name="trust" value="unreplayed"> <span>Not replayed</span> <span class="n">0</span></label>
-  <label class="opt zero"><input type="checkbox" name="trust" value="recorded"> <span>Recorded only</span> <span class="n">0</span></label></fieldset><fieldset><legend>Disposition</legend>
-  <label class="opt zero"><input type="checkbox" name="status" value="keep"> <span>keep</span> <span class="n">0</span></label>
-  <label class="opt zero"><input type="checkbox" name="status" value="tune"> <span>tune</span> <span class="n">0</span></label>
-  <label class="opt zero"><input type="checkbox" name="status" value="retire"> <span>retire</span> <span class="n">0</span></label>
-  <label class="opt"><input type="checkbox" name="status" value="none"> <span>Undecided</span> <span class="n">1</span></label></fieldset><fieldset><legend>Progress</legend>
-  <label class="opt zero"><input type="checkbox" name="has" value="proposal"> <span>Proposed</span> <span class="n">0</span></label>
-  <label class="opt zero"><input type="checkbox" name="has" value="facts"> <span>Problems to check</span> <span class="n">0</span></label></fieldset><fieldset><legend>Expectations</legend>
-  <label class="opt zero"><input type="checkbox" name="expect" value="broken"> <span>Broken</span> <span class="n">0</span></label>
-  <label class="opt zero"><input type="checkbox" name="expect" value="held"> <span>Held to some</span> <span class="n">0</span></label>
-  <label class="opt"><input type="checkbox" name="expect" value="none"> <span>Held to none</span> <span class="n">1</span></label></fieldset>
-<p class="row"><button>Apply</button> <a href="/rules">Clear filters</a></p>
-</form></details>
+
+
+<div class="notice status-unknown"><p><span class="sign" aria-hidden="true">?</span> 1 of the 4 weeks shown had no incident written down for them or the two weeks before: their firings are counted, not judged. <a href="/incidents">Write incidents down</a></p><details class="why"><summary>Why</summary><p>A firing is judged by the incidents written down around it: those of the day or week it fell in, and of the two weeks before. With none, a firing that caught nothing can&#39;t be told from one nobody wrote down.</p></details></div>
 <details class="badge-legend"><summary>What the badges mean</summary>
 <p class="axis">Performance</p>
 <dl><div><dt><span class="badge perf-noisy status-warn"><span aria-hidden="true">●</span> Noisy</span></dt><dd>Fired often over the weeks shown, and few of its firings caught something; with weeks, how many weeks running.</dd></div><div><dt><span class="badge perf-nothing status-warn"><span aria-hidden="true">⚠︎</span> Caught nothing</span></dt><dd>Fired a few times, under the noisy bar, and none of the firings judged caught an incident: not noisy yet, and not OK.</dd></div><div><dt><span class="badge perf-unrecorded status-unknown"><span aria-hidden="true">?</span> No record</span></dt><dd>Fired often over the weeks shown, with no incident written down to judge it by: whether its firings mattered isn&#39;t known.</dd></div><div><dt><span class="badge perf-ok status-ok"><span aria-hidden="true">○</span> OK</span></dt><dd>Fired over the weeks shown, and isn&#39;t noisy.</dd></div><div><dt><span class="badge perf-silent status-unknown"><span aria-hidden="true">–</span> Silent</span></dt><dd>No firing in the weeks shown.</dd></div><div><dt><span class="badge perf-spare status-unknown"><span aria-hidden="true">⧉</span> Spare</span></dt><dd>Another rule caught every incident it caught, as soon, at the same severity or above.</dd></div></dl><p class="axis">Trust</p>
-<dl><div><dt><span class="badge trust status-warn q"><span aria-hidden="true">≠</span> Differs</span></dt><dd>Over the last week checked, its replay differed from what really fired.</dd></div><div><dt><span class="badge trust status-warn q"><span aria-hidden="true">◌</span> Not replayed</span></dt><dd>Lapilli can&#39;t replay it; its page says why.</dd></div><div><dt><span class="badge trust status-info q"><span aria-hidden="true">⇣</span> Recorded only</span></dt><dd>Copied in from where it fired: what it fired is known, not its condition.</dd></div></dl><p class="axis">Disposition</p>
+<dl><div><dt><span class="badge trust status-warn q"><span aria-hidden="true">≠</span> Differs</span></dt><dd>Over the last week checked, its backtest differed from what really fired.</dd></div><div><dt><span class="badge trust status-warn q"><span aria-hidden="true">◌</span> Not backtested</span></dt><dd>Lapilli can&#39;t backtest it; its page says why.</dd></div><div><dt><span class="badge trust status-info q"><span aria-hidden="true">⇣</span> Recorded only</span></dt><dd>Copied in from where it fired: what it fired is known, not its condition.</dd></div></dl><p class="axis">Disposition</p>
 <dl><div><dt><span class="badge pill keep status-ok q"><span aria-hidden="true">✓</span> keep</span></dt><dd>Its note says to keep it as it is.</dd></div><div><dt><span class="badge pill tune status-info q"><span aria-hidden="true">±</span> tune</span></dt><dd>Its note says to tune it.</dd></div><div><dt><span class="badge pill retire status-unknown q"><span aria-hidden="true">⊘</span> retire</span></dt><dd>Its note says to retire it.</dd></div></dl><p class="axis">Progress</p>
-<dl><div><dt><span class="badge prog status-info q"><span aria-hidden="true">✎</span> Proposed</span></dt><dd>A change to it is proposed and not finished with.</dd></div><div><dt><span class="badge check status-warn q"><span aria-hidden="true">⚠︎</span> Problems to check</span></dt><dd>What it says when it fires has problems of fact; the badge, “n to check”, counts them with whatever else its page lists to check.</dd></div></dl><p class="axis">Expectations</p>
+<dl><div><dt><span class="badge prog status-info q"><span aria-hidden="true">✎</span> Proposed</span></dt><dd>A change to it is proposed and not finished with.</dd></div><div><dt><span class="badge check status-warn q"><span aria-hidden="true">⚠︎</span> Problems to check</span></dt><dd>Its alert text has problems of fact; the badge, “n to check”, counts them with whatever else its page lists to check.</dd></div></dl><p class="axis">Expectations</p>
 <dl><div><dt><span class="badge expect status-bad q"><span aria-hidden="true">✕</span> Broken</span></dt><dd>An expectation it is held to is broken: a budget in the week so far or the last whole week, a catch, or a scenario.</dd></div></dl>
 </details>
 
-
-
-
-
-<p class="tabs">In order of: <a href="/rules" aria-current="page">caught nothing, the most first</a> <a href="/rules?sort=refired">re-fired, the most first</a></p>
-
-<div class="notice status-unknown"><p><span class="sign" aria-hidden="true">?</span> 1 of the 4 weeks shown had no incident written down for them or the two weeks before: their firings are counted, not judged. <a href="/incidents">Write incidents down</a></p><details class="why"><summary>Why</summary><p>A firing is judged by the incidents written down around it: those of the day or week it fell in, and of the two weeks before. With none, a firing that caught nothing can&#39;t be told from one nobody wrote down.</p></details></div>
 <form method="post" action="/rules/bulk" class="bulk"><input type="hidden" name="back" value="/rules"><button type="submit" disabled hidden></button>
 
 <p class="quiet bulk-off">Acting on several rules at once — Editors only</p>
 <div class="scroll"><table class="rules-table">
-<thead><tr><th scope="col" class="rule">Rule</th><th scope="col">Team</th><th scope="col">Severity</th><th scope="col" class="n">Fired</th><th scope="col" class="n">Episodes</th><th scope="col" class="n">○ Caught</th><th scope="col" class="n">● Nothing</th><th scope="col" class="n">? Not judged</th><th scope="col" class="n">Precision</th><th scope="col" class="n">Refired</th><th scope="col" class="n">Incidents</th><th scope="col" class="wk12">12 weeks</th></tr></thead>
+<thead><tr><th scope="col" class="rule"><a class="sort" href="/rules?sort=name">Rule</a></th><th scope="col" class="n"><a class="sort" href="/rules?sort=fired">Fired</a></th><th scope="col" class="n"><a class="sort" href="/rules?sort=precision">Precision</a></th><th scope="col" class="n nw"><a class="sort" href="/rules?sort=caught">○ Caught</a></th><th scope="col" class="n nw"><a class="sort" href="/rules?sort=nothing">● Nothing</a></th><th scope="col" class="n">? Not judged</th><th scope="col" class="n">Episodes</th><th scope="col" class="n"><a class="sort" href="/rules?sort=refired">Refired</a></th><th scope="col" class="n"><a class="sort" href="/rules?sort=incidents">Incidents</a></th><th scope="col" class="wk12">12 weeks<small>one scale: 14 a week at most</small></th><th scope="col">Team</th><th scope="col">Severity</th></tr></thead>
 <tbody>
-<tr class=" has-more">
+<tr class="">
   
-  <td class="rule"><a href="/rules/Errors?weeks=4"><bdi>Errors</bdi></a> <span class="badges"><span class="badge perf-unrecorded status-unknown" title="noisy at 10 firings or more with under 20% caught"><span aria-hidden="true">?</span> No record</span></span></td>
+  <td class="rule"><a href="/rules/Errors?weeks=4"><bdi>Errors</bdi></a> <span class="badges"><span class="badge perf-unrecorded status-unknown" title="noisy at 10 firings or more with under 20% caught"><span aria-hidden="true">?</span> No record</span></span><details class="row-more"><summary>2 notes</summary><p class="row-notes"><span class="vh"><bdi>Errors</bdi>: </span><span>re-fired: 90% of firings</span><span>incidents: first 1, alone 1</span></p></details></td>
+  <td class="n">21</td><td class="n">14%</td><td class="n">1</td><td class="n">6</td><td class="n">14</td><td class="n">3</td><td class="n">19</td><td class="n">1</td>
+  <td class="wk12"><svg class="spark" width="72" height="18" viewBox="0 0 72 18" role="img" aria-label="Verdicts by week: 08-17: 0 ○ 0 ●; 08-24: 0 ○ 0 ●; 08-31: 0 ○ 0 ●; 09-07: 0 ○ 0 ●; 09-14: 0 ○ 0 ●; 09-21: 0 ○ 0 ●; 09-28: 0 ○ 0 ●; 10-05: 0 ○ 0 ●; 10-12: 0 ○ 0 ●; 10-19: 0 ○ 0 ●; 10-26: 0 ○ 0 ●, 14 not judged; 11-02: 1 ○ 6 ●"><g><title>08-17: 0 ○ 0 ●</title><rect class="w" x="0" y="18" width="5" height="0"/><rect class="b" x="0" y="18" width="5" height="0"/></g><g><title>08-24: 0 ○ 0 ●</title><rect class="w" x="6" y="18" width="5" height="0"/><rect class="b" x="6" y="18" width="5" height="0"/></g><g><title>08-31: 0 ○ 0 ●</title><rect class="w" x="12" y="18" width="5" height="0"/><rect class="b" x="12" y="18" width="5" height="0"/></g><g><title>09-07: 0 ○ 0 ●</title><rect class="w" x="18" y="18" width="5" height="0"/><rect class="b" x="18" y="18" width="5" height="0"/></g><g><title>09-14: 0 ○ 0 ●</title><rect class="w" x="24" y="18" width="5" height="0"/><rect class="b" x="24" y="18" width="5" height="0"/></g><g><title>09-21: 0 ○ 0 ●</title><rect class="w" x="30" y="18" width="5" height="0"/><rect class="b" x="30" y="18" width="5" height="0"/></g><g><title>09-28: 0 ○ 0 ●</title><rect class="w" x="36" y="18" width="5" height="0"/><rect class="b" x="36" y="18" width="5" height="0"/></g><g><title>10-05: 0 ○ 0 ●</title><rect class="w" x="42" y="18" width="5" height="0"/><rect class="b" x="42" y="18" width="5" height="0"/></g><g><title>10-12: 0 ○ 0 ●</title><rect class="w" x="48" y="18" width="5" height="0"/><rect class="b" x="48" y="18" width="5" height="0"/></g><g><title>10-19: 0 ○ 0 ●</title><rect class="w" x="54" y="18" width="5" height="0"/><rect class="b" x="54" y="18" width="5" height="0"/></g><g><title>10-26: 0 ○ 0 ●, 14 not judged</title><rect class="w" x="60" y="18" width="5" height="0"/><rect class="b" x="60" y="18" width="5" height="0"/><rect class="u" x="60" y="0" width="5" height="18"/></g><g><title>11-02: 1 ○ 6 ●</title><rect class="w" x="66" y="16.714285714285715" width="5" height="1.2857142857142858"/><rect class="b" x="66" y="9" width="5" height="7.714285714285714"/></g></svg></td>
   <td class="name">–</td>
   <td class="name"><bdi>page</bdi></td>
-  <td class="n">21</td><td class="n">3</td><td class="n">1</td><td class="n">6</td><td class="n">14</td><td class="n">14%</td><td class="n">19</td><td class="n">1</td>
-  <td class="wk12"><svg class="spark" width="72" height="18" viewBox="0 0 72 18" role="img" aria-label="Stones by week: 08-17: 0 ○ 0 ●; 08-24: 0 ○ 0 ●; 08-31: 0 ○ 0 ●; 09-07: 0 ○ 0 ●; 09-14: 0 ○ 0 ●; 09-21: 0 ○ 0 ●; 09-28: 0 ○ 0 ●; 10-05: 0 ○ 0 ●; 10-12: 0 ○ 0 ●; 10-19: 0 ○ 0 ●; 10-26: 0 ○ 0 ●, 14 not judged; 11-02: 1 ○ 6 ●"><g><title>08-17: 0 ○ 0 ●</title><rect class="w" x="0" y="18" width="5" height="0"/><rect class="b" x="0" y="18" width="5" height="0"/></g><g><title>08-24: 0 ○ 0 ●</title><rect class="w" x="6" y="18" width="5" height="0"/><rect class="b" x="6" y="18" width="5" height="0"/></g><g><title>08-31: 0 ○ 0 ●</title><rect class="w" x="12" y="18" width="5" height="0"/><rect class="b" x="12" y="18" width="5" height="0"/></g><g><title>09-07: 0 ○ 0 ●</title><rect class="w" x="18" y="18" width="5" height="0"/><rect class="b" x="18" y="18" width="5" height="0"/></g><g><title>09-14: 0 ○ 0 ●</title><rect class="w" x="24" y="18" width="5" height="0"/><rect class="b" x="24" y="18" width="5" height="0"/></g><g><title>09-21: 0 ○ 0 ●</title><rect class="w" x="30" y="18" width="5" height="0"/><rect class="b" x="30" y="18" width="5" height="0"/></g><g><title>09-28: 0 ○ 0 ●</title><rect class="w" x="36" y="18" width="5" height="0"/><rect class="b" x="36" y="18" width="5" height="0"/></g><g><title>10-05: 0 ○ 0 ●</title><rect class="w" x="42" y="18" width="5" height="0"/><rect class="b" x="42" y="18" width="5" height="0"/></g><g><title>10-12: 0 ○ 0 ●</title><rect class="w" x="48" y="18" width="5" height="0"/><rect class="b" x="48" y="18" width="5" height="0"/></g><g><title>10-19: 0 ○ 0 ●</title><rect class="w" x="54" y="18" width="5" height="0"/><rect class="b" x="54" y="18" width="5" height="0"/></g><g><title>10-26: 0 ○ 0 ●, 14 not judged</title><rect class="w" x="60" y="18" width="5" height="0"/><rect class="b" x="60" y="18" width="5" height="0"/><rect class="u" x="60" y="0" width="5" height="18"/></g><g><title>11-02: 1 ○ 6 ●</title><rect class="w" x="66" y="16.714285714285715" width="5" height="1.2857142857142858"/><rect class="b" x="66" y="9" width="5" height="7.714285714285714"/></g></svg></td>
-</tr>
-<tr class="more"><td colspan="12"><p class="row-notes"><span class="vh"><bdi>Errors</bdi>: </span><span>re-fired: 90% of firings</span><span>incidents: first 1, alone 1</span></p></td></tr></tbody>
-<tfoot><tr><th scope="row" colspan="3">The rule shown</th>
-  <td class="n">21</td><td class="n">3</td><td class="n">1</td><td class="n">6</td><td class="n">14</td><td class="n">14%</td><td class="n">19</td><td></td><td class="wk12"></td></tr></tfoot>
-</table></div></form>
+</tr></tbody>
+<tfoot><tr><th scope="row">The rule shown</th>
+  <td class="n">21</td><td class="n">14%</td><td class="n">1</td><td class="n">6</td><td class="n">14</td><td class="n">3</td><td class="n">19</td><td></td><td class="wk12"></td><td></td><td></td></tr></tfoot>
+</table></div>
 
+</form>
 
 
 </div>

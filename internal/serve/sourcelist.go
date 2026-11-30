@@ -405,7 +405,7 @@ func (s *Server) sourceList(ctx context.Context) ([]sourceItem, error) {
 // held a read, its error the run's, behind by where the firings are in up
 // to.
 func (s *Server) historySource(ctx context.Context, now time.Time) (sourceItem, error) {
-	it := sourceItem{ID: "prometheus", Kind: "history", Name: "Prometheus, as the runs ask it", From: "--prometheus", counted: true}
+	it := sourceItem{ID: "prometheus", Kind: "history", Name: "Prometheus (as the runs ask it)", From: "--prometheus", counted: true}
 	runs, err := s.l.Runs(ctx, 100)
 	if err != nil {
 		return it, err

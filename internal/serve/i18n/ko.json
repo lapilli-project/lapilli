@@ -2777,7 +2777,7 @@
  "Rule files": "규칙 파일",
  "Loki's ruler": "Loki ruler",
  "Loki rule files": "Loki 규칙 파일",
- "Prometheus, as the runs ask it": "Prometheus (실행 때 조회)",
+ "Prometheus (as the runs ask it)": "Prometheus (실행 때 조회)",
  "Deploys file": "배포 파일",
  "Marked file": "이벤트 구간 파일",
  "source kind|Rules": "규칙",
@@ -3541,5 +3541,6 @@
  "1 notification, %d repeats": "발송 1건, 반복 %d건",
  "%d notifications, 1 repeat": "발송 %d건, 반복 1건",
  "1 more rule fired around it, not drawn.": "규칙 1개가 더 전후에 울렸어요(표시하지 않음).",
- "1 earlier change is in %s.": "그 전 변경 1건은 %s에 있어요."
+ "1 earlier change is in %s.": "그 전 변경 1건은 %s에 있어요.",
+ "From the current version, as the Versions tab has it.": "지금 버전이에요. 버전 탭과 같아요."
 }

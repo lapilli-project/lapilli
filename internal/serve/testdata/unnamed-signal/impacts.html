@@ -4,25 +4,23 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Incidents · Lapilli</title>
-<link rel="icon" href="/static/mark-32.png?v=905c21e6335e" sizes="32x32" type="image/png">
-<link rel="icon" href="/static/mark-16.png?v=905c21e6335e" sizes="16x16" type="image/png">
-<link rel="stylesheet" href="/static/lapilli.css?v=905c21e6335e">
+<link rel="icon" href="/static/mark-32.png?v=3653e42d1c8c" sizes="32x32" type="image/png">
+<link rel="icon" href="/static/mark-16.png?v=3653e42d1c8c" sizes="16x16" type="image/png">
+<link rel="stylesheet" href="/static/lapilli.css?v=3653e42d1c8c">
 </head>
 <body>
 <a class="skip" href="#main">Skip to the page</a>
 <header class="side">
-  <a class="brand" href="/"><img src="/static/mark-48.png?v=905c21e6335e" alt="" width="24" height="24"><span class="brand-word">Lapilli</span></a>
+  <a class="brand" href="/"><img src="/static/mark-48.png?v=3653e42d1c8c" alt="" width="24" height="24"><span class="brand-word">Lapilli</span></a>
   <details class="menu"><summary>Menu<span class="menu-here"><span aria-hidden="true"> · </span><span class="vh">: </span>Incidents</span></summary>
   <div class="menu-panel">
   <nav class="nav-menu" aria-label="Menu">
   <p class="nav-group" id="menu-see">Monitoring</p>
-  <ul aria-labelledby="menu-see"><li><a href="/">Overview</a></li><li><a href="/rules">Rules</a></li><li><a href="/incidents" aria-current="page">Incidents</a></li><li><a href="/marked">Marked windows</a></li><li><a href="/firings">Alert history</a></li></ul>
+  <ul aria-labelledby="menu-see"><li><a href="/">Overview</a></li><li><a href="/goals">Goals</a></li><li><a href="/rules">Rules</a></li><li><a href="/incidents" aria-current="page">Incidents</a></li><li><a href="/firings">Alert history</a></li></ul>
   <p class="nav-group" id="menu-fix">Improve</p>
-  <ul aria-labelledby="menu-fix"><li><a href="/tasks">Tasks <span class="count" aria-hidden="true">1</span><span class="vh">, 1 open</span></a></li><li><a href="/proposals">Proposals</a></li><li><a href="/windows">Quiet windows</a></li></ul>
-  <p class="nav-group" id="menu-report">Reporting</p>
-  <ul aria-labelledby="menu-report"><li><a href="/reports">Reports</a></li><li><a href="/outcomes">Outcomes</a></li><li><a href="/goals">Goals</a></li></ul>
-  <p class="nav-group" id="menu-manage"><a href="/manage">Administration</a></p>
-  <ul aria-labelledby="menu-manage"><li><a href="/teams">Teams</a></li><li><a href="/settings">Settings</a></li><li><a href="/sources">Sources</a></li><li><a href="/runs">Run history</a></li><li><a href="/orphans">Cleanup</a></li></ul>
+  <ul aria-labelledby="menu-fix"><li><a href="/tasks">Tasks <span class="count" aria-hidden="true">1</span><span class="vh">, 1 open</span></a></li><li><a href="/proposals">Proposals</a></li><li><a href="/outcomes">Outcomes</a></li><li><a href="/windows">Quiet windows</a></li><li><a href="/marked">Marked windows</a></li></ul>
+  <p class="nav-group" id="menu-manage">Administration</p>
+  <ul aria-labelledby="menu-manage"><li><a href="/manage">Summary</a></li><li><a href="/teams">Teams</a></li><li><a href="/sources">Data sources</a></li><li><a href="/runs">Run history</a></li><li><a href="/reports">Scheduled reports</a></li><li><a href="/activity">Activity log</a></li><li><a href="/settings">Settings</a></li><li><a href="/orphans">Cleanup</a></li></ul>
 </nav>
   <div class="menu-end">
 <p class="nav-group" id="menu-end-lang">Language</p>
@@ -35,69 +33,63 @@
   <a class="find-link" href="/search"><svg class="find-icon" aria-hidden="true" viewBox="0 0 20 20" width="18" height="18"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M12.6 12.6L17 17"/></svg><span class="vh">Search</span></a>
   <nav class="nav-side" aria-label="Pages">
   <p class="nav-group" id="side-see">Monitoring</p>
-  <ul aria-labelledby="side-see"><li><a href="/">Overview</a></li><li><a href="/rules">Rules</a></li><li><a href="/incidents" aria-current="page">Incidents</a></li><li><a href="/marked">Marked windows</a></li><li><a href="/firings">Alert history</a></li></ul>
+  <ul aria-labelledby="side-see"><li><a href="/">Overview</a></li><li><a href="/goals">Goals</a></li><li><a href="/rules">Rules</a></li><li><a href="/incidents" aria-current="page">Incidents</a></li><li><a href="/firings">Alert history</a></li></ul>
   <p class="nav-group" id="side-fix">Improve</p>
-  <ul aria-labelledby="side-fix"><li><a href="/tasks">Tasks <span class="count" aria-hidden="true">1</span><span class="vh">, 1 open</span></a></li><li><a href="/proposals">Proposals</a></li><li><a href="/windows">Quiet windows</a></li></ul>
-  <p class="nav-group" id="side-report">Reporting</p>
-  <ul aria-labelledby="side-report"><li><a href="/reports">Reports</a></li><li><a href="/outcomes">Outcomes</a></li><li><a href="/goals">Goals</a></li></ul>
-  <p class="nav-group" id="side-manage"><a href="/manage">Administration</a></p>
-  <ul aria-labelledby="side-manage"><li><a href="/teams">Teams</a></li><li><a href="/settings">Settings</a></li><li><a href="/sources">Sources</a></li><li><a href="/runs">Run history</a></li><li><a href="/orphans">Cleanup</a></li></ul>
+  <ul aria-labelledby="side-fix"><li><a href="/tasks">Tasks <span class="count" aria-hidden="true">1</span><span class="vh">, 1 open</span></a></li><li><a href="/proposals">Proposals</a></li><li><a href="/outcomes">Outcomes</a></li><li><a href="/windows">Quiet windows</a></li><li><a href="/marked">Marked windows</a></li></ul>
+  <p class="nav-group" id="side-manage">Administration</p>
+  <ul aria-labelledby="side-manage"><li><a href="/manage">Summary</a></li><li><a href="/teams">Teams</a></li><li><a href="/sources">Data sources</a></li><li><a href="/runs">Run history</a></li><li><a href="/reports">Scheduled reports</a></li><li><a href="/activity">Activity log</a></li><li><a href="/settings">Settings</a></li><li><a href="/orphans">Cleanup</a></li></ul>
 </nav>
 </header>
 <div class="page">
-<section class="statuses" aria-label="Status">
-
-<p class="status notice status-info"><span class="sign" aria-hidden="true">↻</span> near misses of incidents written down since</p>
-</section>
 <main id="main">
+<div class="top">
 <nav class="crumbs" aria-label="Breadcrumb"><ol><li>Monitoring</li><li><span aria-current="page">Incidents</span></li></ol></nav>
-<div class="bar">
-<div class="ctx" role="group" aria-label="Period"><span class="bar-k" id="bar-period">Period</span><ul class="seg" aria-labelledby="bar-period"><li><a href="/incidents?source=impact&amp;weeks=1">1 week</a></li><li><a href="/incidents?source=impact&amp;weeks=4" aria-current="true">4 weeks</a></li><li><a href="/incidents?source=impact&amp;weeks=12">12 weeks</a></li></ul>
-</div>
-<div class="bar-right">
+<div class="top-right"><p class="doing status-info"><span class="sign" aria-hidden="true">↻</span> Finding near misses of incidents written down since…</p>
 <form method="get" action="/search" role="search" class="find" aria-label="Search"><input type="hidden" name="weeks" value="4">
   <label><span class="vh">Search</span> <input type="search" name="q" value="" maxlength="500" placeholder="Rules, incidents, teams"></label>
   <button class="quiet-button">Search</button>
 </form>
-<div class="bar-end">
-  <details class="picker end" name="bar-end"><summary><span class="vh">Language: </span><span class="picked"><span lang="en">English</span></span></summary>
-  <ul><li><a href="/lang?to=auto&amp;back=%2Fincidents%3Fsource%3Dimpact" aria-current="true">Browser&#39;s language</a></li><li><a href="/lang?to=en&amp;back=%2Fincidents%3Fsource%3Dimpact" lang="en" hreflang="en">English</a></li><li><a href="/lang?to=es&amp;back=%2Fincidents%3Fsource%3Dimpact" lang="es" hreflang="es">Español</a></li><li><a href="/lang?to=ja&amp;back=%2Fincidents%3Fsource%3Dimpact" lang="ja" hreflang="ja">日本語</a></li><li><a href="/lang?to=ko&amp;back=%2Fincidents%3Fsource%3Dimpact" lang="ko" hreflang="ko">한국어</a></li></ul></details>
-  <details class="picker end" name="bar-end"><summary><span class="vh">Signed in as </span><span class="picked"><bdi>viewer@example.com</bdi></span></summary>
-  <ul><li class="role">viewer</li></ul></details>
+  <details class="picker end acct"><summary><span class="vh">Signed in as </span><span class="picked"><bdi>viewer@example.com</bdi></span></summary>
+  <ul><li class="role">viewer</li>
+  <li class="group"><span class="group-k" id="acct-lang">Language</span>
+  <ul aria-labelledby="acct-lang"><li><a href="/lang?to=auto&amp;back=%2Fincidents%3Fsource%3Dimpact" aria-current="true">Browser&#39;s language</a></li><li><a href="/lang?to=en&amp;back=%2Fincidents%3Fsource%3Dimpact" lang="en" hreflang="en">English</a></li><li><a href="/lang?to=es&amp;back=%2Fincidents%3Fsource%3Dimpact" lang="es" hreflang="es">Español</a></li><li><a href="/lang?to=ja&amp;back=%2Fincidents%3Fsource%3Dimpact" lang="ja" hreflang="ja">日本語</a></li><li><a href="/lang?to=ko&amp;back=%2Fincidents%3Fsource%3Dimpact" lang="ko" hreflang="ko">한국어</a></li></ul></li>
+  </ul></details>
 </div>
+</div>
+<section class="statuses" aria-label="Status">
+<p class="doing status-info doing-narrow"><span class="sign" aria-hidden="true">↻</span> Finding near misses of incidents written down since…</p>
+</section>
+<div class="bar">
+<div class="ctx" role="group" aria-label="Period"><span class="bar-k" id="bar-period">Period</span><ul class="seg" aria-labelledby="bar-period"><li><a href="/incidents?source=impact&amp;weeks=1">1 week</a></li><li><a href="/incidents?source=impact&amp;weeks=4" aria-current="true">4 weeks</a></li><li><a href="/incidents?source=impact&amp;weeks=12">12 weeks</a></li></ul>
 </div>
 </div>
 
 <div class="head"><h1>Incidents</h1><span class="action-off"><button type="button" disabled aria-describedby="action-why">Write one down</button> <span id="action-why" class="why">Editors only</span></span></div>
 <p class="lede">What went wrong in the last 4 weeks, and what caught it.</p>
-
-<p class="tabs">Of: <a href="/incidents?weeks=4">all</a> <a href="/incidents?source=written&amp;weeks=4">written down</a> <a href="/incidents?source=impact&amp;weeks=4" aria-current="page">user impact</a></p>
+<div class="filter-row"><ul class="chips" aria-label="Filters in effect"><li><a class="chip" href="/incidents?weeks=4"><span class="vh">Remove filter: </span>Of: user impact <span aria-hidden="true">✕</span></a></li></ul><p class="of">3 of 3 incidents <a href="/incidents?weeks=4">Clear all</a></p></div>
+<div class="instant"><span class="bar-k" id="inst-source">Of</span><ul class="seg facet-seg" aria-labelledby="inst-source"><li><a href="/incidents?weeks=4">all</a></li><li><a href="/incidents?source=written&amp;weeks=4">written down</a></li><li><a href="/incidents?source=impact&amp;weeks=4" aria-current="true">user impact</a></li></ul></div><div class="instant"><span class="bar-k" id="inst-state">How they were caught</span><ul class="seg facet-seg" aria-labelledby="inst-state"><li><a href="/incidents?source=impact&amp;weeks=4" aria-current="true">all <span class="quiet">1</span></a></li><li><a href="/incidents?source=impact&amp;state=caught&amp;weeks=4">✓ caught <span class="quiet">0</span></a></li><li><a href="/incidents?source=impact&amp;state=noisy&amp;weeks=4">◐ only noisy rules caught it <span class="quiet">0</span></a></li><li><a href="/incidents?source=impact&amp;state=missed&amp;weeks=4">✕ missed <span class="quiet">1</span></a></li></ul></div>
 <p class="quiet"><a href="/settings#incident-sources">Where incidents come from, and whether each is alive</a></p>
-<p class="tabs">How they were caught: <a href="/incidents?source=impact&amp;weeks=4" aria-current="page">all <span class="quiet">(1)</span></a> <a href="/incidents?source=impact&amp;state=caught&amp;weeks=4">✓ caught <span class="quiet">(0)</span></a> <a href="/incidents?source=impact&amp;state=noisy&amp;weeks=4">◐ only noisy rules caught it <span class="quiet">(0)</span></a> <a href="/incidents?source=impact&amp;state=missed&amp;weeks=4">✗ missed <span class="quiet">(1)</span></a></p>
-<p>Of the 1 judged against: 0 caught, 0 caught only by noisy rules, 1 missed.</p>
+
 <div class="scroll"><table>
-<thead><tr><th scope="col">Incident</th><th scope="col">Start</th><th scope="col">End</th><th scope="col">From</th><th scope="col">Caught</th><th scope="col">Lead</th></tr></thead>
+<thead><tr><th scope="col">Incident</th><th scope="col">Start</th><th scope="col">End</th><th scope="col">From</th><th scope="col">Caught</th></tr></thead>
 <tbody>
 <tr class="missed">
   <td><a href="/incidents/impact-20261103T0600Z">impact-20261103T0600Z</a> user impact</td>
   <td class="t">2026-11-03 06:00</td><td class="t">2026-11-03 06:11</td>
   <td>found from user impact</td>
-  <td><span class="status-bad">✗ nothing fired</span></td>
-  <td class="t">–</td>
+  <td><span class="status-bad">✕ nothing fired</span></td>
 </tr>
 <tr class="covered">
   <td><a href="/incidents/impact-20261102T0600Z">impact-20261102T0600Z</a> user impact</td>
   <td class="t">2026-11-02 06:00</td><td class="t">2026-11-02 06:21</td>
   <td>found from user impact</td>
   <td>covered by one written down</td>
-  <td class="t">–</td>
 </tr>
 <tr class="dismissed">
   <td><a href="/incidents/impact-20261101T2000Z">impact-20261101T2000Z</a> user impact</td>
   <td class="t">2026-11-01 20:00</td><td class="t">2026-11-01 21:01</td>
   <td>found from user impact</td>
   <td>dismissed</td>
-  <td class="t">–</td>
 </tr></tbody>
 </table></div>
 

@@ -263,7 +263,7 @@
 <h2>{{t "What it is"}}</h2>
 <pre><code>{{shown $cur.Expr}}</code></pre>
 <dl class="stat-grid"><div><dt>{{t "For"}}</dt><dd>{{$cur.For}}</dd></div>{{with $cur.Keep}}<div><dt>{{t "Keeps firing for"}}</dt><dd>{{.}}</dd></div>{{end}}</dl>
-<p class="quiet">{{t "From the version in effect since %s, as the Versions tab has it." (at $loc $cur.Since)}}</p>
+<p class="quiet">{{if $cur.Since.IsZero}}{{t "From the current version, as the Versions tab has it."}}{{else}}{{t "From the version in effect since %s, as the Versions tab has it." (at $loc $cur.Since)}}{{end}}</p>
 </section>{{end}}{{end}}
 {{if .PagedOn}}<section class="card" id="pages">
 <h2>{{t "Pages sent"}}</h2>
