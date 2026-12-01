@@ -19,6 +19,22 @@
   word instead of between two, and the incidents count has a clear gap from the
   12-week bars beside it.
 - "(required)" is on the same line as its field's name in every form.
+- The event form (Marked windows) speaks of events, not quiet windows: its team
+  says a team's event marks only the firings of its rules, a removed team
+  says the event marks nothing, and the repeat note is an event's.
+- The rules list's "notes" are "details": the computed lines behind a row (and the
+  footer) no longer share a word with the notes people write, and a rule's
+  suggestion is read under its name, not behind the count.
+- In Korean, the Cleanup page is "사라진 규칙의 기록" (it was "남은 기록 정리") in the
+  sidebar, the Manage card and the page, and its activity kind "사라진 규칙 기록 정리".
+- The notification channels have a Settings tab of their own, "Notification
+  channels" (`/settings?tab=notifications`), just before Status; the overview and
+  Manage links go there, and the old `tab=status#notifications` address lands on
+  a line in Status that links to it.
+- Incidents: "Write one down" is one way, the button at the top; its form is a
+  section with a Cancel link, only on the page when asked for, and it comes back
+  with what was typed and what is wrong. Unfiltered lists of incidents, rules,
+  tasks and proposals say "4 incidents", not "4 of 4 incidents".
 
 ## [0.75.1] - 2026-12-01
 

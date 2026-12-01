@@ -886,3 +886,72 @@ func TestMarkedUIKindWeekLeavesTheFiles(t *testing.T) {
 		t.Errorf("%d of the file's windows kept, want %d", file, want)
 	}
 }
+
+// The event form (a marked window) says what an event does: it marks firings
+// to read them apart, and excuses nothing, in each language, on its page and
+// when it is shown again with what is wrong; the quiet window's form keeps
+// its own words.
+func TestMarkedFormSpeaksOfEvents(t *testing.T) {
+	parallel(t)
+	s := pagesServer(t)
+	h := s.Handler()
+	formOf := func(body string) string {
+		i := strings.Index(body, `<form method="post" action="/marked"`)
+		j := strings.Index(body[i+1:], "</form>")
+		if i < 0 || j < 0 {
+			t.Fatalf("no marked form in\n%s", body)
+		}
+		return body[i : i+1+j]
+	}
+	as := func(lang, method, path string, f url.Values) (int, string) {
+		var r *http.Request
+		if f != nil {
+			r = httptest.NewRequest(method, path, strings.NewReader(f.Encode()))
+			r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			r.Header.Set("Sec-Fetch-Site", "same-origin")
+			r.Header.Set("X-Forwarded-Email", "ana@example.com")
+		} else {
+			r = httptest.NewRequest(method, path, nil)
+		}
+		r.Header.Set("Accept-Language", lang)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w.Code, w.Body.String()
+	}
+	for _, c := range []struct {
+		lang        string
+		team, every string
+	}{
+		{"en", "Team (a team&#39;s event marks only the firings of its rules)", "An event that repeats starts and ends as its first repeat"},
+		{"ko", "팀 (팀의 이벤트 구간은 그 팀 규칙의 알림만 표시해요)", "반복하는 이벤트 구간은 첫 번째 반복처럼 시작하고 끝나요"},
+	} {
+		for name, run := range map[string]func() (int, string){
+			"page": func() (int, string) { return as(c.lang, "GET", "/marked?add=1", nil) },
+			"error": func() (int, string) {
+				return as(c.lang, "POST", "/marked", url.Values{"kind": {"sale"}, "start": {"2026-11-02T08:00"}, "end": {"2026-11-02T09:00"}})
+			},
+			"edit": func() (int, string) { return as(c.lang, "GET", "/marked/1?edit=1", nil) },
+		} {
+			code, body := run()
+			if code != 200 && code != 400 {
+				t.Fatalf("%s %s: %d", c.lang, name, code)
+			}
+			f := formOf(body)
+			for _, want := range []string{c.team, c.every} {
+				if !strings.Contains(f, want) {
+					t.Errorf("%s %s: the form lacks %q", c.lang, name, want)
+				}
+			}
+			for _, bad := range []string{"excuse", "면제", "윈도우", "quiet window"} {
+				if strings.Contains(f, bad) {
+					t.Errorf("%s %s: the event form says %q", c.lang, name, bad)
+				}
+			}
+		}
+	}
+	// Quiet windows keep their words.
+	_, body := as("ko", "GET", "/windows?add=1", nil)
+	if !strings.Contains(body, "팀 (팀의 윈도우는 그 팀 규칙의 알림만 면제해요)") || !strings.Contains(body, "반복하는 윈도우는 첫 번째 반복처럼") {
+		t.Error("/windows: the quiet window's form lost its words")
+	}
+}

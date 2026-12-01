@@ -1505,19 +1505,34 @@ func (s *Server) postIncident(w http.ResponseWriter, r *http.Request) {
 		s.oops(w, r, err)
 		return
 	}
+	// The form to write one down comes back with what was typed and each
+	// mistake at its field; the one that changes an incident answers as it did.
+	adding := r.PostFormValue("add") == "1"
+	failed := func(errs ...fieldErr) bool {
+		if len(errs) == 0 {
+			return false
+		}
+		if adding {
+			s.formFail(w, r, s.incidentAddFail(), errs...)
+		} else {
+			s.oops(w, r, errs[0].Err)
+		}
+		return true
+	}
+	var errs []fieldErr
 	start, err := s.parseTime(r.PostFormValue("start"))
 	if err != nil {
-		s.oops(w, r, err)
-		return
+		errs = append(errs, fieldErr{"start", err})
 	}
 	end, err := s.parseTime(r.PostFormValue("end"))
 	if err != nil {
-		s.oops(w, r, err)
-		return
+		errs = append(errs, fieldErr{"end", err})
 	}
 	labels, err := parseLabels(r.PostFormValue("labels"))
 	if err != nil {
-		s.oops(w, r, err)
+		errs = append(errs, fieldErr{"labels", err})
+	}
+	if failed(errs...) {
 		return
 	}
 	in := incident.Incident{ID: strings.TrimSpace(r.PostFormValue("id")), Title: strings.TrimSpace(r.PostFormValue("title")),
@@ -1539,10 +1554,21 @@ func (s *Server) postIncident(w http.ResponseWriter, r *http.Request) {
 	}
 	id, err := s.l.Put(r.Context(), in, s.user(r), o)
 	if err != nil {
-		s.oops(w, r, wrapBad(err))
+		failed(fieldErr{Err: wrapBad(err)})
 		return
 	}
 	back(w, r, "/incidents/"+url.PathEscape(id))
+}
+
+// incidentAddFail is the page the form to write an incident down comes back
+// as, with its fields' labels and the rules that say which field a refusal
+// is at.
+func (s *Server) incidentAddFail() formPage {
+	return formPage{name: "incidents", view: s.incidentsPage, path: "/incidents?add=1", form: "incident-add", anchor: "#add",
+		labels: map[string]string{"title": "Title", "start": "Start", "end": "End", "labels": "Labels", "id": "Id"},
+		rules: []fieldRule{{"needs a start", "start"}, {"can't end before", "end"}, {"lasts 31 days", "end"}, {"an id is", "id"}, {"title is", "title"},
+			{"times are from", "start"}, {"label", "labels"}, {"want a time", "start"}},
+		order: []string{"title", "start", "end", "labels", "id"}}
 }
 
 // wrapBad makes an error from checking what was written a 400.

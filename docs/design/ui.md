@@ -463,7 +463,7 @@ Firings and Proposals tabs. The URLs, the API and MCP are as they were.
 | `/runs` | Run history | 실행 이력 | 実行履歴 | Historial de ejecuciones |
 | `/reports` | Scheduled reports | 정기 리포트 | 定期レポート | Informes programados |
 | `/activity` | Activity log | 활동 기록 | アクティビティログ | Registro de actividad |
-| `/orphans` | Cleanup | 남은 기록 정리 | 整理対象 | Limpieza |
+| `/orphans` | Cleanup | 사라진 규칙의 기록 | 整理対象 | Limpieza |
 | `/notifications` | Sent notifications | 발송 기록 | 送信済みの通知 | Notificaciones enviadas |
 
 "Summary" is a word the rule's page uses too (its summary line, and its
@@ -792,8 +792,9 @@ A page whose purpose includes adding something has it in its header, beside
 the title, as a link to the form on the page, `#add` alone, which loads
 nothing again: Incidents "Write one down", Tasks "Add a task", Quiet
 windows "Add a quiet window", Teams "Add a team", Reports "Add a report".
-Incidents' form is folded in a `<details id="add">`, closed unless the page
-was asked with `add=1`, so its action is a link to `?add=1#add`, keeping
+Incidents' form is not on the page unless it was asked for with `add=1`
+(or came back with mistakes): then it is a section, "Write one down", with a
+Cancel link to the page without `add`. Its action is a link to `?add=1#add`, keeping
 the page's other parameters (the bar's period links leave `add` out). A
 reader who may not use it sees the button disabled, never hidden, with why
 beside it, tied with `aria-describedby`:
@@ -1976,7 +1977,8 @@ changed, and its before and after in a `<details>`, its `<pre>` wrapped
 at the cell's width; "Older" goes on from the page's last change, "The
 newest" back to the first. Korean: 활동 기록; a kind is the noun the
 sidebar uses for its page where there is one (변경 제안, 메인터넌스 윈도우,
-이벤트 구간, 남은 기록 정리), 사람의 판정 for a verdict.
+이벤트 구간; 사라진 규칙 기록 정리 for Cleanup, which names the work where the
+page names what is left), 사람의 판정 for a verdict.
 
 ### Administration pages: labels, hints and words
 
@@ -2900,8 +2902,10 @@ approvers count their team's.
 
 ### Where notices go
 
-The Administration page has a Notifications card, and the Settings page a section
-of that name on its Status tab (`#notifications`): where what happens is told (the webhook,
+The Administration page has a Notifications card, and the Settings page a tab of
+its own, "Notification channels" (`/settings?tab=notifications`), just before Status
+(which keeps a quiet line with the old `#notifications` anchor, linking to the tab).
+Both say where what happens is told (the webhook,
 Slack, or nowhere), how many places reports can go to by name and how many
 teams have a digest of their own, when the weekly digest goes ("Mondays
 09:00", "매주 월요일 09:00": `weeklyText`) and to how many places that are
@@ -2996,7 +3000,7 @@ rule's panel says it and as Korean DevOps does, not 재생, so that the
 overview's check of the replay and a rule's Backtest are one word; 자는
 시간 오탐 for Woken for nothing, not 괜히 깨운 알림, which said people were
 woken in vain where only the hours are known; 검토 대상 for What to look at,
-남은 기록 정리 for Cleanup, which holds what is left of rules no longer in
+사라진 규칙의 기록 for Cleanup, which holds what is left of rules no longer in
 effect and of impact windows. 오탐 is the ● stone's name, a verdict: where
 a count may hold firings not judged (the hours asleep and off hours of
 the firings that caught nothing, a rule's notifications for them, a

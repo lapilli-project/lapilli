@@ -16,7 +16,7 @@ people and files: shown escaped, in <bdi>. */}}
 <tbody>{{range .}}<tr>
   <td><a href="{{$.Link (printf "/marked/%d" .ID)}}"><bdi>{{.Title}}</bdi></a>{{if .Declared}} {{template "declared"}}{{end}}</td><td><bdi>{{.Kind}}</bdi></td>
   <td class="t">{{at $loc .Start}}</td><td class="t">{{at $loc .End}}</td><td>{{template "repeats" (markedRepeats .Marked $loc)}}</td>
-  <td>{{template "windowteam" (windowTeam .TeamID (teamMap .TeamID .Team))}}</td><td class="labels">{{with .Labels}}<bdi>{{.}}</bdi>{{else}}{{t "all"}}{{end}}</td><td>{{template "markedorigin" .Origin}}</td>
+  <td>{{template "windowteam" (eventTeam .TeamID (teamMap .TeamID .Team))}}</td><td class="labels">{{with .Labels}}<bdi>{{.}}</bdi>{{else}}{{t "all"}}{{end}}</td><td>{{template "markedorigin" .Origin}}</td>
 </tr>{{end}}</tbody>
 </table></div>{{end}}
 {{if editsAny $.Status}}
@@ -54,9 +54,9 @@ weeks before it, outside its kind. */}}
   <label><span class="lab">{{t "Title"}}<span class="req"> {{t "(required)"}}</span></span> <input id="f-title" name="title" required maxlength="200" value="{{.Back.Val "title" .Title}}" {{.Back.Attr "title" true}}></label>{{template "fnote" (.Back.Note "title" (t "For example: %s" (t "Autumn sale")))}}
   <label><span class="lab">{{t "Start"}}<span class="req"> {{t "(required)"}}</span></span> <input id="f-start" name="start" type="datetime-local" required value="{{.Back.Val "start" .Start}}" {{.Back.Attr "start" false}}></label>{{template "fnote" (.Back.Note "start" "")}}
   <label><span class="lab">{{t "End"}}<span class="req"> {{t "(required)"}}</span></span> <input id="f-end" name="end" type="datetime-local" required value="{{.Back.Val "end" .End}}" {{.Back.Attr "end" false}}></label>{{template "fnote" (.Back.Note "end" "")}}
-  {{template "windowrepeats" (windowForm .Back .Every .On)}}
+  {{template "windowrepeats" (eventForm .Back .Every .On)}}
   <label>{{t "Until (when it repeats; for good when empty)"}} <input id="f-until" name="until" type="date" value="{{.Back.Val "until" .Until}}" {{.Back.Attr "until" false}}></label>{{template "fnote" (.Back.Note "until" "")}}
-  {{template "windowteams" (pickOf .Pick .Team .Back)}}
+  {{template "windowteams" (eventPick .Pick .Team .Back)}}
   <label>{{t "Of what it is about (all when empty)"}} <input id="f-labels" name="labels" value="{{.Back.Val "labels" .Labels}}" {{.Back.Attr "labels" true}}></label>{{template "fnote" (.Back.Note "labels" (t "For example: %s" "service=search"))}}
   <p class="row"><button>{{if .ID}}{{t "Save"}}{{else}}{{t "Add it"}}{{end}}</button></p>
 </form>{{end}}
@@ -70,7 +70,7 @@ weeks before it, outside its kind. */}}
 {{template "markedform" .Draft}}
 <p><a href="{{$.Link (printf "/marked/%d" .ID)}}">{{t "Back to the marked window"}}</a></p></section>
 {{else}}
-<p class="lede">{{if .Declared}}{{template "declared"}} {{end}}<bdi>{{.Kind}}</bdi> · {{at $loc .Start}} → {{at $loc .End}} · {{template "repeats" (markedRepeats .Marked $loc)}} · {{template "windowteam" (windowTeam .TeamID (teamMap .TeamID .Team))}}{{with .Labels}} · <bdi>{{.}}</bdi>{{end}}<br>
+<p class="lede">{{if .Declared}}{{template "declared"}} {{end}}<bdi>{{.Kind}}</bdi> · {{at $loc .Start}} → {{at $loc .End}} · {{template "repeats" (markedRepeats .Marked $loc)}} · {{template "windowteam" (eventTeam .TeamID (teamMap .TeamID .Team))}}{{with .Labels}} · <bdi>{{.}}</bdi>{{end}}<br>
 {{template "markedorigin" .Origin}}{{if and .By (not .Theirs)}}; {{t "kept by %s, %s." (who .By) (at $loc .Updated)}}{{end}}</p>
 {{end}}
 <h2>{{t "Its occurrences"}}</h2>

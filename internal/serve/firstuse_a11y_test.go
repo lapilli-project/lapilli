@@ -34,7 +34,7 @@ func firstUseServer(t *testing.T) (*Server, []string) {
 		Dests: []string{"old"}, Enabled: true}, ana, now); err != nil {
 		t.Fatal(err)
 	}
-	return s, []string{"/teams", "/teams?made=3&skipped=1", "/rules", "/rules/Plain", "/settings?tab=status", "/manage", "/firings", "/proposals/" + itoa(id)}
+	return s, []string{"/teams", "/teams?made=3&skipped=1", "/rules", "/rules/Plain", "/settings?tab=status", "/settings?tab=notifications", "/manage", "/firings", "/proposals/" + itoa(id)}
 }
 
 // TestFirstUseAccessible: the first-time user's pages, in every language,
@@ -62,11 +62,11 @@ func TestFirstUseAccessible(t *testing.T) {
 		}
 	}
 	for p, said := range map[string]string{
-		"/teams":               "Make these teams</button> <span id=\"suggested-why\" class=\"why\">Read-only: no one is signed in</span>",
-		"/rules":               "No team owns a rule yet, so the Team column is empty.",
-		"/settings?tab=status": "1 report is on with nowhere to go",
-		"/manage":              "The weekly digest goes nowhere.",
-		"/proposals/1":         "No one else can approve this yet: those who may made it or approved it already. An admin names more approvers with",
+		"/teams":                      "Make these teams</button> <span id=\"suggested-why\" class=\"why\">Read-only: no one is signed in</span>",
+		"/rules":                      "No team owns a rule yet, so the Team column is empty.",
+		"/settings?tab=notifications": "1 report is on with nowhere to go",
+		"/manage":                     "The weekly digest goes nowhere.",
+		"/proposals/1":                "No one else can approve this yet: those who may made it or approved it already. An admin names more approvers with",
 	} {
 		if _, body, _ := get(t, h, p); !strings.Contains(body, said) {
 			t.Errorf("%s doesn't say %q", p, said)

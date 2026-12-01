@@ -382,11 +382,12 @@ var facetsOf = []struct {
 	{"expect", "Expectations", expectValues, []string{"Broken", "Held to some", "Held to none"}, false},
 }
 
-// Notes are how many things its notes line says of it (rulenotes), shown
-// behind "n notes" on its row.
+// Notes are how many things its details line says of it (rulenotes), shown
+// behind "n details" on its row. Its suggestion is shown under its name, not
+// counted here.
 func (r ruleRow) Notes() int {
 	n := 0
-	for _, on := range []bool{r.Suggestion != "", r.Notifications > 0 || r.Thin, r.Paged > 0, r.PagedUnknown, r.AsleepBlack > 0 || r.OffHoursBlack > 0,
+	for _, on := range []bool{r.Notifications > 0 || r.Thin, r.Paged > 0, r.PagedUnknown, r.AsleepBlack > 0 || r.OffHoursBlack > 0,
 		r.Woken > 0, r.WokenUnjudged > 0, r.Refired > 0, r.Excused > 0, r.Deploys > 0, r.Incidents > 0 && !r.SomeRules} {
 		if on {
 			n++

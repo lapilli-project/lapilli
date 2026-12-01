@@ -798,8 +798,8 @@ func TestOnesInEnglish(t *testing.T) {
 	ctx := context.Background()
 	s, h, id := withProposal(t, nil)
 	_, body, _ := ui(t, h, http.MethodGet, "/proposals", cy, "", nil)
-	if !strings.Contains(body, "1 of 1 proposal</p>") {
-		t.Error("not 1 of 1 proposal")
+	if !strings.Contains(body, "1 proposal</p>") || strings.Contains(body, "1 of 1 proposal") {
+		t.Error("not 1 proposal")
 	}
 	_, body, _ = ui(t, h, http.MethodGet, "/proposals/"+itoa(id), cy, "", nil)
 	if !strings.Contains(body, "0 of 1 approval</p>") || strings.Contains(body, "1 approvals") {
@@ -840,8 +840,8 @@ func TestOnesInEnglish(t *testing.T) {
 	if _, err := s.l.PutTask(ctx, ledger.Task{Title: "t", Kind: "tune"}, ana); err != nil {
 		t.Fatal(err)
 	}
-	if _, body, _ = ui(t, h, http.MethodGet, "/tasks", ana, "", nil); !strings.Contains(body, "1 of 1 task</p>") {
-		t.Error("not 1 of 1 task")
+	if _, body, _ = ui(t, h, http.MethodGet, "/tasks", ana, "", nil); !strings.Contains(body, "1 task</p>") || strings.Contains(body, "1 of 1 task") {
+		t.Error("not 1 task")
 	}
 	// A quiet window's preview of one firing it would have excused.
 	for already, want := range map[int]string{0: "1 firing that caught nothing, which isn&#39;t excused yet.", 1: "1 firing that caught nothing, which is excused already."} {

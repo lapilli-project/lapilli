@@ -19,7 +19,7 @@ import (
 // heading.
 var settingsMarks = map[string]string{
 	"matching": `id="matching-h"`, "noise": `id="noise-h"`, "criteria": `id="incident-criteria"`,
-	"graph": `id="service-graph"`, "changes": `id="changes-to-rules-h"`, "status": `id="status-h"`,
+	"graph": `id="service-graph"`, "changes": `id="changes-to-rules-h"`, "status": `id="status-h"`, "notifications": `id="notification-channels-h"`,
 }
 
 // settingsAs asks for a path as an admin, from this site, and gives the
@@ -77,7 +77,7 @@ func TestSettingsTabsShowTheirSection(t *testing.T) {
 	// The tabs are the sections the deployment has, in order.
 	_, _, body := settingsAs(t, h, http.MethodGet, "/settings", nil)
 	last := -1
-	for _, tab := range []string{"matching", "noise", "criteria", "graph", "changes", "status"} {
+	for _, tab := range []string{"matching", "noise", "criteria", "graph", "changes", "notifications", "status"} {
 		at := strings.Index(body, `href="/settings?tab=`+tab+`"`)
 		if at <= last {
 			t.Errorf("tab %s is out of its place or missing", tab)
@@ -204,7 +204,7 @@ func TestSettingsLinksCarryTheTab(t *testing.T) {
 	s, _ := server(t, nil)
 	h := s.Handler()
 	for _, c := range []struct{ page, link string }{
-		{"/manage", `href="/settings?tab=status#notifications"`},
+		{"/manage", `href="/settings?tab=notifications"`},
 		{"/sources", `href="/settings?tab=status#incident-sources"`},
 		{"/incidents", `href="/settings?tab=status#incident-sources"`},
 	} {
@@ -213,10 +213,19 @@ func TestSettingsLinksCarryTheTab(t *testing.T) {
 		}
 	}
 	// Every such link goes to a tab that shows the part it names.
-	for _, anchor := range []string{"notifications", "incident-sources", "config"} {
+	for _, anchor := range []string{"incident-sources", "config"} {
 		if _, body, _ := get(t, h, "/settings?tab=status"); !strings.Contains(body, `id="`+anchor+`"`) {
 			t.Errorf("the Status tab lacks #%s", anchor)
 		}
+	}
+	// The notification channels have a tab of their own; the old address,
+	// with its anchor, lands on a line that says so and links there.
+	if _, body, _ := get(t, h, "/settings?tab=notifications"); !strings.Contains(body, `id="notification-channels-h"`) || !strings.Contains(body, `<h3 id="notifications">`) {
+		t.Error("the Notification channels tab doesn't show the channels")
+	}
+	_, status, _ := get(t, h, "/settings?tab=status")
+	if !strings.Contains(status, `id="notifications">Notification channels have their own tab now. <a href="/settings?tab=notifications">Notification channels</a>`) || strings.Contains(status, `<h3 id="notifications">`) {
+		t.Error("the Status tab doesn't point to the Notification channels tab where the channels were")
 	}
 }
 

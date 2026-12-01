@@ -348,7 +348,7 @@ func TestManagePage(t *testing.T) {
 		!strings.Contains(body, `<title>Summary · Lapilli</title>`) || !strings.Contains(body, `<h1>Summary</h1>`) {
 		t.Error("the Administration summary's breadcrumb, title or heading")
 	}
-	if !strings.Contains(body, `#notifications">Notification channels</a>`) || strings.Contains(body, `<h2><a href="/settings`+"?team=payments"+`#notifications">`) {
+	if !regexp.MustCompile(`href="/settings\?[^"]*tab=notifications[^"]*">Notification channels</a>`).MatchString(body) || strings.Contains(body, `<h2><a href="/settings?team=payments&amp;tab=notifications">`) {
 		t.Error("the notification channels aren't a link inside the Settings card")
 	}
 	for _, p := range []string{"/teams", "/settings", "/runs", "/orphans", "/activity", "/sources", "/reports"} {

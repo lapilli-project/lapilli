@@ -195,7 +195,7 @@ overview: each is said until it is done, and the card goes with the last. */}}
   <ul class="plain">
   {{if .Teams}}<li>{{if eq .Teams 1}}{{t "The rules' labels suggest 1 team"}}{{else}}{{t "The rules' labels suggest %d teams" .Teams}}{{end}} <a href="{{$p.Link "/teams#suggested"}}">{{t "Make them"}}</a></li>{{end}}
   {{if .Incidents}}<li><a href="{{$p.Link "/settings#incident-sources" "tab" "status"}}">{{t "Incidents: connect a source"}}</a></li>{{end}}
-  {{if .Digest}}<li><a href="{{$p.Link "/settings#notifications" "tab" "status"}}">{{t "The weekly digest goes nowhere."}}</a></li>{{end}}
+  {{if .Digest}}<li><a href="{{$p.Link "/settings" "tab" "notifications"}}">{{t "The weekly digest goes nowhere."}}</a></li>{{end}}
   {{if .Approvers}}<li>{{if $p.Status.Admin}}<a href="{{$p.Link "/roles"}}">{{t "No one can approve a change yet: name approvers."}}</a>{{else}}{{t "No one can approve a change yet: an admin names approvers."}}{{end}}</li>{{end}}
   </ul>
 </section>{{end}}{{end}}

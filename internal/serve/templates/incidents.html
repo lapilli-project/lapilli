@@ -1,8 +1,9 @@
 {{define "incidents"}}{{$title := t "Incidents"}}{{template "top" (titled . $title)}}{{$loc := .Loc}}{{$ro := .Status.ReadOnly}}{{with .View}}
 <div class="head"><h1>{{dated $title}}</h1>{{$wk := ""}}{{$wkn := print .Weeks}}{{if .Week}}{{$wk = .Week}}{{$wkn = ""}}{{with $.Ctx.Weeks}}{{$wkn = print .}}{{end}}{{end}}{{template "action" (withHref (mainAction $ "Write one down" (not $ro) "editor" "") ($.Link "/incidents#add" "add" 1 "weeks" $wkn "week" $wk "source" .Source "signal" .Signal "state" .State))}}</div>
 <p class="lede">{{if .Week}}{{t "What went wrong in the week of %s, and what caught it." .Week}}{{else}}{{t "What went wrong, and what caught it."}} <span class="period">{{span .Weeks .SpanFrom}}</span>{{end}}</p>
+{{template "formtop" $}}
 {{with .UnownedMissed}}<p class="notice status-unknown"><span class="sign" aria-hidden="true">?</span> {{unowned . $.View.Weeks}} <a href="{{$.Link "/teams"}}">{{t "Teams"}}</a></p>{{end}}
-{{$of := ""}}{{if eq .Of 1}}{{$of = t "%d of 1 incident" (len .Lines)}}{{else}}{{$of = t "%d of %d incidents" (len .Lines) .Of}}{{end}}{{template "filterrow" (frow $ .Chips $of .Clear false)}}
+{{$of := ""}}{{if and (not .Chips) (eq (len .Lines) .Of)}}{{if eq .Of 1}}{{$of = t "1 incident"}}{{else}}{{$of = t "%d incidents" .Of}}{{end}}{{else if eq .Of 1}}{{$of = t "%d of 1 incident" (len .Lines)}}{{else}}{{$of = t "%d of %d incidents" (len .Lines) .Of}}{{end}}{{template "filterrow" (frow $ .Chips $of .Clear false)}}
 {{template "instantfacets" .Facets}}
 <p class="quiet"><a href="{{$.Link "/settings#incident-sources" "tab" "status"}}">{{t "Where incidents come from, and whether each is alive"}}</a></p>
 {{with .Judged}}{{if .Total}}{{if or .Unreplayed $.View.Lead}}<p class="quiet">{{if .Unreplayed}}{{t "%d started before what was backtested, so nothing could have fired for them: they are not counted as missed." .Unreplayed}}{{end}}{{with $.View.Lead}} {{t "The first alert of a rule that isn't noisy came, at the median, %s." .}}{{end}}</p>{{end}}{{end}}{{end}}{{if .LateCut}}
@@ -18,19 +19,23 @@
 </tr>{{else}}<tr><td colspan="5" class="quiet">{{t "None."}}</td></tr>{{end}}</tbody>
 </table></div>
 
-{{if not $ro}}
-<details id="add" class="add"{{if .Add}} open{{end}}><summary>{{t "Write one down"}}</summary>
+{{if and (not $ro) .Add}}
+<section id="add" class="add" aria-labelledby="add-h"><h2 id="add-h">{{t "Write one down"}}</h2>
 <form method="post" action="/incidents" class="grid">
-  <label><span class="lab">{{t "Title"}}<span class="req"> {{t "(required)"}}</span></span> <input name="title" required maxlength="200" aria-describedby="inc-title-eg"></label>
-  <p class="field-note"><small class="hint-text" id="inc-title-eg">{{t "For example: %s" (t "Checkout errors")}}</small></p>
-  <label><span class="lab">{{t "Start"}}<span class="req"> {{t "(required)"}}</span></span> <input name="start" type="datetime-local" required></label>
-  <label>{{t "End"}} <input name="end" type="datetime-local"></label>
-  <label>{{t "Labels"}} <input name="labels" aria-describedby="inc-labels-eg"> <span class="quiet">{{with .Match}}{{t "matched on %s" .}}{{else}}{{tbdi "not matched on: no --match"}}{{end}}</span></label>
-  <p class="field-note"><small class="hint-text" id="inc-labels-eg">{{t "For example: %s" "service=checkout service=cart"}}</small></p>
-  <label>{{t "Id"}} <input name="id" maxlength="64" aria-describedby="inc-id-eg"></label>
-  <p class="field-note"><small class="hint-text" id="inc-id-eg">{{t "Left empty: %s" (t "next L-n")}}</small></p>
-  <button>{{t "Write it down"}}</button>
-</form></details>
+  <input type="hidden" name="add" value="1">
+  {{template "formerrors" .Back}}
+  <label><span class="lab">{{t "Title"}}<span class="req"> {{t "(required)"}}</span></span> <input id="f-title" name="title" required maxlength="200" value="{{.Back.Val "title" ""}}" {{.Back.Attr "title" true}}></label>
+  {{template "fnote" (.Back.Note "title" (t "For example: %s" (t "Checkout errors")))}}
+  <label><span class="lab">{{t "Start"}}<span class="req"> {{t "(required)"}}</span></span> <input id="f-start" name="start" type="datetime-local" required value="{{.Back.Val "start" ""}}" {{.Back.Attr "start" false}}></label>
+  {{template "fnote" (.Back.Note "start" "")}}
+  <label>{{t "End"}} <input id="f-end" name="end" type="datetime-local" value="{{.Back.Val "end" ""}}" {{.Back.Attr "end" false}}></label>
+  {{template "fnote" (.Back.Note "end" "")}}
+  <label>{{t "Labels"}} <input id="f-labels" name="labels" value="{{.Back.Val "labels" ""}}" {{.Back.Attr "labels" true}}> <span class="quiet">{{with .Match}}{{t "matched on %s" .}}{{else}}{{tbdi "not matched on: no --match"}}{{end}}</span></label>
+  {{template "fnote" (.Back.Note "labels" (t "For example: %s" "service=checkout service=cart"))}}
+  <label>{{t "Id"}} <input id="f-id" name="id" maxlength="64" value="{{.Back.Val "id" ""}}" {{.Back.Attr "id" true}}></label>
+  {{template "fnote" (.Back.Note "id" (t "Left empty: %s" (t "next L-n")))}}
+  <p class="row"><button>{{t "Write it down"}}</button> <a href="{{$.Link "/incidents" "weeks" $wkn "week" $wk "source" .Source "signal" .Signal "state" .State}}">{{t "Cancel"}}</a></p>
+</form></section>
 {{end}}
 {{end}}{{template "bottom" .}}{{end}}
 
