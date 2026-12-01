@@ -1522,7 +1522,13 @@ type TaskQuery struct {
 	Goal     string
 	AnyGoal  bool
 	TeamID   int64
-	Limit    int
+	// Assignees keeps the tasks assigned to any of these names, whatever
+	// their letter case (ASCII's in SQLite), and ByDue orders the soonest due
+	// first, those with none last: both before Limit, so a limit cuts
+	// what is left and not the most recently changed.
+	Assignees []string
+	ByDue     bool
+	Limit     int
 }
 
 func scanTask(s scanner) (Task, error) {
@@ -1565,7 +1571,20 @@ func (l *Ledger) Tasks(ctx context.Context, q TaskQuery) ([]Task, error) {
 		sq += " AND team_id = ?"
 		args = append(args, q.TeamID)
 	}
-	sq += " ORDER BY updated DESC, id DESC LIMIT ?"
+	if len(q.Assignees) > 0 {
+		low := make([]string, len(q.Assignees))
+		for i, a := range q.Assignees {
+			low[i] = strings.ToLower(a)
+		}
+		b, _ := json.Marshal(low)
+		sq += " AND lower(assignee) IN (" + l.d.texts("?") + ")"
+		args = append(args, string(b))
+	}
+	sq += " ORDER BY "
+	if q.ByDue {
+		sq += "(due IS NULL), due, "
+	}
+	sq += "updated DESC, id DESC LIMIT ?"
 	limit := q.Limit
 	if limit <= 0 || limit > 500 {
 		limit = 500

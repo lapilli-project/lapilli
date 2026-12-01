@@ -185,3 +185,30 @@ func TestTeamsNotesTasksComments(t *testing.T) {
 		t.Errorf("every write noted: %d changes", len(ch))
 	}
 }
+
+// Assignees and ByDue are applied before the limit, whatever the back end:
+// the oldest task of a person, and the soonest due, are in the 3 asked for
+// though more were changed since.
+func TestTasksByAssigneeAndDueBeforeLimit(t *testing.T) {
+	ctx := context.Background()
+	l := open(t, time.UTC)
+	put := func(title, who string, due time.Time) {
+		t.Helper()
+		if _, err := l.PutTask(ctx, Task{Title: title, Kind: "tune", Status: "open", Assignee: who, Due: due}, "boss"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put("mine-old", "Sam", t0.AddDate(0, 0, 9))
+	put("soonest", "ed", t0.AddDate(0, 0, 1))
+	for i := range 5 {
+		put("other-"+string(rune('a'+i)), "ed", t0.AddDate(0, 0, 30))
+	}
+	got, err := l.Tasks(ctx, TaskQuery{Assignees: []string{"SAM@x", "sam"}, Limit: 3})
+	if err != nil || len(got) != 1 || got[0].Title != "mine-old" {
+		t.Errorf("tasks of sam among 7 with a limit of 3: %v, %v", got, err)
+	}
+	got, err = l.Tasks(ctx, TaskQuery{ByDue: true, Limit: 3})
+	if err != nil || len(got) != 3 || got[0].Title != "soonest" || got[1].Title != "mine-old" {
+		t.Errorf("tasks by due date with a limit of 3: %v, %v", got, err)
+	}
+}

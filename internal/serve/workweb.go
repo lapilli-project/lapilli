@@ -545,12 +545,23 @@ func (s *Server) tasksPage(r *http.Request) (any, error) {
 		v.Total += x
 	}
 	v.Pick = facetView("/tasks", s.pageContext(r), taskFacets, p, counts)
+	v.Links = s.taskLinksOf(r)
+	// Mine and by due date are asked of the ledger, before its limit: the
+	// reader's tasks are the 300 of theirs, not those among the 300 changed
+	// last.
+	if v.Links.Mine {
+		user := s.user(r)
+		tq.Assignees = []string{user}
+		if local, _, ok := strings.Cut(user, "@"); ok {
+			tq.Assignees = append(tq.Assignees, local)
+		}
+	}
+	tq.ByDue = v.Links.Due
 	ts, err := s.l.Tasks(ctx, tq)
 	if err != nil {
 		return nil, err
 	}
 	v.Lines = s.taskLines(o, ts)
-	v.Links = s.taskLinksOf(r)
 	if v.Links.Mine {
 		user := s.user(r)
 		v.Lines = slices.DeleteFunc(v.Lines, func(t taskLine) bool { return !isMine(t.Assignee, user) })

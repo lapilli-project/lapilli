@@ -448,3 +448,31 @@ func TestDeleteCommentIsOfThePathsID(t *testing.T) {
 		t.Errorf("%d comments left on the rule, it was deleted", len(left))
 	}
 }
+
+// Mine and the order by due date are asked of the ledger before its limit of
+// 300: a reader's oldest task, and the soonest due among many, are on the
+// page though 310 others were changed since.
+func TestMineAndDueSeeBeyondTheNewest300(t *testing.T) {
+	parallel(t)
+	s, h := rolesAudit(t)
+	ctx := context.Background()
+	put := func(title, who string, due time.Time) {
+		t.Helper()
+		if _, err := s.l.PutTask(ctx, ledger.Task{Title: title, Kind: "tune", Status: "open", Assignee: who, Due: due}, "boss"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put("zz-sams-oldest", "Sam", time.Date(2026, 12, 24, 0, 0, 0, 0, time.UTC))
+	put("zz-soonest-due", "ed", time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC))
+	for i := range 310 {
+		put("other-"+itoa(int64(i)), "ed", time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC))
+	}
+	_, body := getAs(t, h, "/tasks?team=&mine=1", "sam@example.com")
+	if !strings.Contains(body, "zz-sams-oldest") || strings.Contains(body, "other-") {
+		t.Errorf("Mine doesn't list sam's oldest task, or lists another's:\n%s", between(body, "<main", "</main>"))
+	}
+	_, body = getAs(t, h, "/tasks?team=&sort=due", "sam@example.com")
+	if !strings.Contains(body, "zz-soonest-due") || strings.Index(body, "zz-soonest-due") > strings.Index(body, "zz-sams-oldest") {
+		t.Errorf("sorting by due date doesn't put the soonest due first, beyond the newest 300")
+	}
+}
