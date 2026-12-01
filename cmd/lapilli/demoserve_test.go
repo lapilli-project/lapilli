@@ -352,7 +352,7 @@ func (d *demoRun) teamsAndProposal(en http.Header) {
 	// and not the other two.
 	says("?team=checkout", "Team checkout", "Incidents missed 0 of 1", "CheckoutLatencyP99 \"for\" 1m → 5m")
 	says("?team=platform", "Incidents missed 1 of 1")
-	for !strings.Contains(page("proposals"), "1 of 1 proposal") {
+	for !strings.Contains(page("proposals"), "1 proposal") { // unfiltered: "1 proposal"
 		d.wait()
 	}
 	says("proposals", "CheckoutLatencyP99 \"for\" 1m → 5m a pull request ◷ awaiting approval 0 of 1 approval", "lapilli demo", "a new \"for\" 1")

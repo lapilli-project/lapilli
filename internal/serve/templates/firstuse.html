@@ -69,7 +69,7 @@ page. Counts and kinds, never a URL. */}}
 {{/* Where notices go, and whether they went: a part of the Settings card of
 the Administration summary. */}}
 {{define "notifycard"}}{{$p := .P}}{{with .V}}<div class="card-notify">
-  <p><a href="{{$p.Link "/settings#notifications" "tab" "status"}}">{{t "Notification channels"}}</a></p>
+  <p><a href="{{$p.Link "/settings" "tab" "notifications"}}">{{t "Notification channels"}}</a></p>
   <p class="quiet">{{t "Where notices, the weekly digest and reports go, and whether they went."}}</p>
   {{if .DigestNowhere}}{{template "warnnotice"}}{{t "The weekly digest goes nowhere."}}</p>{{end}}
   {{- with .Posted}}{{if .Failed}}{{template "badnotice"}}{{t "The weekly digest failed."}}</p>{{end}}{{end}}

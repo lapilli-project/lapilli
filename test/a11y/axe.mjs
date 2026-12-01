@@ -9,7 +9,8 @@
 // CSS px of the top (fold-390), and every control to press is 24 CSS px each
 // way (target-24, WCAG 2.5.8); and that at 320 by 844 the bar's team and
 // period share one row, the period shown, and "All teams" not cut
-// (bar-row-320). Run by axe.sh.
+// (bar-row-320); and that a heat map's row under the pointer keeps every
+// week's shade (heat-hover). Run by axe.sh.
 //
 // BASE is where the pages are served. Prints the violations by rule, and
 // writes them all as JSON to OUT when it is set. Exits 1 when there are any.
@@ -96,6 +97,8 @@ async function fit(lang) {
     for (const f of fits) {
       for (const path of paths.filter(f.pages)) {
         await page.goto(base + path);
+        // The overview's weeks fold is closed until asked for; its table is measured open.
+        await page.evaluate(() => document.querySelectorAll('details.weeks-fold').forEach((d) => { d.open = true; }));
         const over = await page.evaluate((sel) => [...document.querySelectorAll(sel)]
           .filter((box) => box.offsetParent && box.querySelector('table'))
           .map((box) => box.querySelector('table').scrollWidth - box.clientWidth)
@@ -268,7 +271,57 @@ async function targets(lang) {
   await context.close();
 }
 
-await Promise.all(langs.flatMap((l) => [...schemes.map((s) => check(l, s)), reflow(l), fit(l), boxed(l), fold(l), barRow(l), targets(l), ...(l === 'en' || l === 'ko' ? [phone(l)] : [])]));
+// heatHover is a row of a heat map (table.heat) under the pointer: every week
+// of it (td.hc) keeps the colour it has with the pointer elsewhere, so the
+// row is followed without losing its shades or its numbers. On a laptop's
+// screen in light and in dark, and on a phone.
+async function heatHover(lang) {
+  for (const [scheme, width, height, mobile] of [['light', 1440, 900, false], ['dark', 1440, 900, false], ['light', 390, 844, true]]) {
+    const context = await browser.newContext({ viewport: { width, height }, isMobile: mobile, hasTouch: mobile, colorScheme: scheme, extraHTTPHeaders: { 'Accept-Language': lang } });
+    const page = await context.newPage();
+    for (const path of paths) {
+      await page.goto(base + path);
+      // A split diff's removed and added cells keep their wash under the
+      // pointer, as a heat map's cells keep their shades.
+      const split = page.locator('table.diff-split tbody tr:has(td.del, td.ins)').first();
+      if (await split.count()) {
+        const washes = () => split.evaluate((tr) => [...tr.querySelectorAll('td.del, td.ins')].map((td) => getComputedStyle(td).backgroundColor));
+        await split.scrollIntoViewIfNeeded();
+        await page.mouse.move(0, 0);
+        const was = await washes();
+        await split.locator('td').first().hover();
+        const now = await washes();
+        const lost = was.map((c, i) => [c, now[i], i]).filter(([a, b]) => a !== b).map(([a, b, i]) => `cell ${i + 1}: ${a} became ${b}`);
+        if (lost.length) {
+          found.push({ rule: 'diff-hover', impact: 'moderate', path, lang, scheme: `${width}px ${scheme}`, nodes: lost.length,
+            targets: lost.slice(0, 3), help: 'A split diff\'s removed and added cells under the pointer keep their colours' });
+        }
+      }
+      const rows = await page.locator('table.heat tbody tr').count();
+      if (!rows) {
+        continue;
+      }
+      const shades = () => page.evaluate((i) => [...document.querySelectorAll('table.heat tbody tr')[i].querySelectorAll('td.hc')]
+        .map((td) => getComputedStyle(td).backgroundColor), 0);
+      const row = page.locator('table.heat tbody tr').first();
+      await row.scrollIntoViewIfNeeded();
+      await page.mouse.move(0, 0);
+      const before = await shades();
+      // On the row's last cell: the pointer is on the row, not on its name,
+      // which a name's own hover could answer for.
+      await row.locator('td.hc:visible').last().hover();
+      const during = await shades();
+      const lost = before.map((c, i) => [c, during[i], i]).filter(([a, b]) => a !== b).map(([a, b, i]) => `week ${i + 1}: ${a} became ${b}`);
+      if (!before.length || lost.length) {
+        found.push({ rule: 'heat-hover', impact: 'moderate', path, lang, scheme: `${width}px ${scheme}`, nodes: lost.length || 1,
+          targets: lost.length ? lost.slice(0, 3) : ['the row has no week cells'], help: 'A heat map\'s row under the pointer keeps each week\'s shade' });
+      }
+    }
+    await context.close();
+  }
+}
+
+await Promise.all(langs.flatMap((l) => [...schemes.map((s) => check(l, s)), reflow(l), fit(l), heatHover(l), boxed(l), fold(l), barRow(l), targets(l), ...(l === 'en' || l === 'ko' ? [phone(l)] : [])]));
 await browser.close();
 
 const rules = new Map();

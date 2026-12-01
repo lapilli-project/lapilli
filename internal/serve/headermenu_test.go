@@ -14,9 +14,9 @@ import (
 
 var (
 	barEnd    = regexp.MustCompile(`(?s)<div class="top-right">.*?\n</div>`)
-	whoMenu   = regexp.MustCompile(`(?s)<details class="picker end acct"><summary><span class="vh">Signed in as </span>.*?</details>`)
+	whoMenu   = regexp.MustCompile(`(?s)<details class="picker end acct"><summary><span class="av" aria-hidden="true">[^<]*</span><span class="vh">Signed in as </span>.*?</details></li>.*?</details>`)
 	langFoot  = regexp.MustCompile(`(?s)<nav class="side-lang"`)
-	langPick  = regexp.MustCompile(`(?s)<details class="picker end acct lang">.*?</details>`)
+	langPick  = regexp.MustCompile(`(?s)<details class="picker end acct"><summary><span class="av" aria-hidden="true"><svg.*?</details></li>.*?</details>`)
 	footerRe  = regexp.MustCompile(`(?s)<footer>.*?</footer>`)
 	ariaCurr  = `aria-current="true"`
 	signOutFm = `<form class="signout" method="post" action="/auth/logout">`
@@ -32,7 +32,7 @@ func TestUserMenuSignedIn(t *testing.T) {
 	if menu == "" {
 		t.Fatalf("no user menu in %s", barEnd.FindString(body))
 	}
-	for _, want := range []string{"boss@example.com", ">admin<", signOutFm, "Sign out", `id="acct-lang">Language</span>`, `hreflang="ko"`, `Browser&#39;s language`} {
+	for _, want := range []string{"boss@example.com", ">admin<", signOutFm, "Sign out", `id="acct-lang">Language</span>`, `class="av" aria-hidden="true">B</span>`, `hreflang="ko"`, `Browser&#39;s language`} {
 		if !strings.Contains(menu, want) {
 			t.Errorf("the menu lacks %q: %s", want, menu)
 		}
@@ -198,5 +198,48 @@ func TestLanguagePicker(t *testing.T) {
 	}
 	if n := strings.Count(jmenu, ariaCurr); n != 1 || !strings.Contains(jmenu, `to=auto&amp;back=%2Frules" aria-current="true">ブラウザの言語`) {
 		t.Errorf("Browser's language isn't the one current: %s", jmenu)
+	}
+}
+
+// One account menu in both states: the language is a row of it, a
+// sub-menu that names the language in use in its summary, says it is kept in
+// this browser, and is open when it is all the menu holds.
+func TestAccountMenuLanguageRow(t *testing.T) {
+	acct := regexp.MustCompile(`(?s)<details class="picker end acct">.*?</details></li>.*?</details>`)
+	sub := regexp.MustCompile(`(?s)<details class="sub"( open)?><summary><span class="sub-k" id="acct-lang">Language</span><span class="sub-v">([^<]*)</span></summary>.*?<p class="kept">Kept in this browser</p></details>`)
+
+	// Signed out: the avatar is a globe, the sub-menu is open.
+	_, body, _ := get(t, newPlain(t).Handler(), "/rules")
+	menu := acct.FindString(body)
+	m := sub.FindStringSubmatch(menu)
+	if menu == "" || m == nil {
+		t.Fatalf("signed out: no account menu with a language row: %s", barEnd.FindString(body))
+	}
+	if m[1] != " open" || !strings.Contains(m[2], "English") || !strings.Contains(menu, `<span class="av" aria-hidden="true"><svg`) {
+		t.Errorf("signed out: open %q, current %q, in %s", m[1], m[2], menu)
+	}
+	if !strings.Contains(menu, `<span class="vh">Language: </span><span class="picked">English</span>`) {
+		t.Errorf("signed out: the button doesn't name the language: %s", menu)
+	}
+
+	// Signed in: the sub-menu is closed, the avatar is the user's letter.
+	s, idp := oidcServer(t, nil)
+	b := newBrowser(t, s.Handler())
+	b.signIn(idp, "/", claimsOf("zed@example.com", "ops"))
+	body = b.do("GET", "/rules", nil).Body.String()
+	menu = acct.FindString(body)
+	m = sub.FindStringSubmatch(menu)
+	if menu == "" || m == nil {
+		t.Fatalf("signed in: no account menu with a language row: %s", barEnd.FindString(body))
+	}
+	if m[1] != "" || !strings.Contains(m[2], "Browser&#39;s language (English)") {
+		t.Errorf("signed in: open %q, current %q", m[1], m[2])
+	}
+	if !strings.Contains(menu, `<span class="av" aria-hidden="true">Z</span><span class="vh">Signed in as </span><span class="picked"><bdi>zed@example.com</bdi>`) {
+		t.Errorf("signed in: the avatar isn't the user's letter: %s", menu)
+	}
+	// The phone's menu foot has the note too.
+	if foot := regexp.MustCompile(`(?s)<div class="menu-end">.*?\n</div>`).FindString(body); !strings.Contains(foot, `<p class="kept">Kept in this browser</p>`) {
+		t.Errorf("the menu's foot lacks the note: %s", foot)
 	}
 }

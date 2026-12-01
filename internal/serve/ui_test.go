@@ -437,7 +437,7 @@ func TestActionDisabled(t *testing.T) {
 		check(t, h, "ed@example.com", "/incidents?team=search&source=written&weeks=12", `<a class="button" href="/incidents?add=1&amp;source=written&amp;team=search&amp;weeks=12#add">Write one down</a>`)
 		check(t, h, "boss@example.com", "/teams?edit=1", `<a class="button quiet" href="#add">Add a team</a>`)
 		check(t, h, "boss@example.com", "/reports", `<a class="button quiet" href="#add">Add a report</a>`)
-		for _, path := range []string{"/incidents", "/tasks", "/teams", "/reports"} {
+		for _, path := range []string{"/incidents?add=1", "/tasks", "/teams", "/reports"} {
 			if _, body, _ := ui(t, h, http.MethodGet, path, "boss@example.com", "", nil); !strings.Contains(body, `id="add"`) {
 				t.Errorf("%s: no form the action goes to", path)
 			}
@@ -516,7 +516,7 @@ func TestSidebar(t *testing.T) {
 		}
 		// Language is a picker at the top bar's end where no one is signed in,
 		// in the account's list where someone is, and never the sidebar's foot.
-		if strings.Contains(body, `<nav class="side-lang"`) || strings.Contains(body, `picker end acct lang`) == (who != "") {
+		if strings.Contains(body, `<nav class="side-lang"`) || strings.Contains(body, `<details class="sub" open>`) == (who != "") {
 			t.Errorf("%q: the languages are misplaced", who)
 		}
 		if !slices.Equal(crumbs, []string{"Monitoring", "Rules", "Errors"}) || !strings.Contains(body, `<span aria-current="page"><bdi>Errors</bdi></span>`) {

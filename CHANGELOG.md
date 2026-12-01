@@ -2,6 +2,64 @@
 
 ## [Unreleased]
 
+## [0.75.2] - 2026-12-01
+
+The web UI as a senior designer and a DevOps lead about to adopt it read
+it: a row of the overview's heat map no longer blanks under the pointer
+(since 0.11.0), the account and the language are one menu, and what an
+on-call engineer answers, what a number is judged against and what a page
+is called each say what they are.
+
+Nothing to do on upgrading: no schema change (the ledger stays at 036)
+and no flag changed. The notification channels have a Settings tab of
+their own; the old address still leads to them.
+
+### Changed
+
+- The account and the language are one menu at the top bar's end, signed in
+  or not: a round mark (your initial, or a globe), then your name or the
+  language, and in it a Language row that shows the language in use and opens
+  to the choices, with a note that it is kept in this browser (in the phone's
+  menu foot too).
+- Alert history answers whether a firing needed action the same way
+  everywhere: two toggle buttons, Needed and Not needed, in place of a select
+  and a Save button (pressing the saved answer again clears it), and three
+  buttons in the bulk bar. The quiet window link is "Add a quiet window", last
+  in the row, and the hint about picking firings sits above the table.
+- The overview's precision tile says how many incidents written down that week
+  it is judged against, linked to them, or that there are none.
+- The overview's By week table is folded under its heading, opened with "Show
+  the 12 weeks as a table", and "Make it a task" in What to look at is a text
+  button, so the page is shorter.
+
+### Fixed
+
+- A row of the overview's heat map lost its week shades and numbers while the
+  pointer was on it (since 0.11.0); it keeps them now, and the row's name and
+  totals are tinted instead, as in any table.
+- On the rules list a column head that wraps keeps its sort arrow on its last
+  word instead of between two, and the incidents count has a clear gap from the
+  12-week bars beside it.
+- "(required)" is on the same line as its field's name in every form.
+- The event form (Marked windows) speaks of events, not quiet windows: its team
+  says a team's event marks only the firings of its rules, a removed team
+  says the event marks nothing, and the repeat note is an event's.
+- The rules list's "notes" are "details": the computed lines behind a row (and the
+  footer) no longer share a word with the notes people write, and a rule's
+  suggestion is read under its name, not behind the count.
+- In Korean, the Cleanup page is "연결이 끊긴 기록" (it was "남은 기록 정리") in the
+  sidebar, the Manage card and the page, and its activity kind "연결이 끊긴 기록 정리".
+- The notification channels have a Settings tab of their own, "Notification
+  channels" (`/settings?tab=notifications`), just before Status; the overview and
+  Manage links go there, and the old `tab=status#notifications` address lands on
+  a line in Status that links to it.
+- Incidents: "Write one down" is one way, the button at the top; its form is a
+  section with a Cancel link, only on the page when asked for, and it comes back
+  with what was typed and what is wrong. Unfiltered lists of incidents, rules,
+  tasks and proposals say "4 incidents", not "4 of 4 incidents", and when
+  some of the incidents don't judge firings, the incidents page says how many
+  do. The links that say to write incidents down open the form.
+
 ## [0.75.1] - 2026-12-01
 
 A deeper audit of the web UI, under the pages: what each number counts,

@@ -3,6 +3,8 @@ package serve
 import (
 	"context"
 	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -179,12 +181,12 @@ func TestIncidentsOnePeriodControl(t *testing.T) {
 			t.Errorf("the bar's link to %s weeks carries the form open: %s", w, m[1])
 		}
 	}
-	if !regexp.MustCompile(`<details id="add" class="add" open>`).MatchString(body) {
-		t.Error("asked with add=1, the form isn't open")
+	if !regexp.MustCompile(`<section id="add" class="add" aria-labelledby="add-h"><h2 id="add-h">Write one down</h2>`).MatchString(body) || !strings.Contains(body, `>Cancel</a>`) {
+		t.Error("asked with add=1, the form isn't there, as a section with a Cancel")
 	}
 	_, body, _ = get(t, h, "/incidents?source=written")
-	if !regexp.MustCompile(`<details id="add" class="add"><summary>Write one down</summary>`).MatchString(body) {
-		t.Error("the form to write one down isn't folded by default")
+	if strings.Contains(body, `id="add"`) || strings.Contains(body, `<details id="add"`) {
+		t.Error("the form to write one down is on the page though it wasn't asked for")
 	}
 	m := regexp.MustCompile(`<a class="button" href="([^"]*)">Write one down</a>`).FindStringSubmatch(body)
 	if m == nil || !strings.Contains(m[1], "add=1") || !strings.Contains(m[1], "source=written") || !strings.HasSuffix(m[1], "#add") {
@@ -271,5 +273,53 @@ func TestManageHasSources(t *testing.T) {
 	// pagesServer's reader is an admin: Roles is there.
 	if !slices.Equal(hrefs, side) {
 		t.Errorf("the cards are %v, the sidebar's Administration items %v", hrefs, side)
+	}
+}
+
+// A list says how many it holds when nothing is filtered ("4 incidents"),
+// and "n of m" only while a filter is on; the form to write an incident
+// down is a section that is there when asked for, and comes back as it was
+// typed, with what is wrong.
+func TestIncidentsCountsAndAddForm(t *testing.T) {
+	parallel(t)
+	s := pagesServer(t)
+	h := s.Handler()
+	_, body, _ := get(t, h, "/incidents")
+	if m := regexp.MustCompile(`\d+ incidents?\b`).FindString(body); m == "" || regexp.MustCompile(`\d+ of \d+ incidents?`).MatchString(body) {
+		t.Errorf("an unfiltered list doesn't say how many it holds plainly: %q", m)
+	}
+	_, body, _ = get(t, h, "/incidents?state=missed")
+	if !regexp.MustCompile(`\d+ of \d+ incidents?`).MatchString(body) {
+		t.Error("a filtered list doesn't say how many of all it shows")
+	}
+	_, ko := func() (int, string) {
+		r := httptest.NewRequest(http.MethodGet, "/incidents", nil)
+		r.Header.Set("Accept-Language", "ko")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w.Code, w.Body.String()
+	}()
+	if !regexp.MustCompile(`인시던트 \d+건`).MatchString(ko) || strings.Contains(ko, "건 중") {
+		t.Error("in Korean, an unfiltered list says '인시던트 N건' alone")
+	}
+	// Not on the page unless it is asked for.
+	if strings.Contains(body, `id="add"`) {
+		t.Error("the form is on the page unasked")
+	}
+	// A mistake comes back as the form, with what was typed.
+	f := url.Values{"add": {"1"}, "title": {"Checkout <errors>"}, "start": {"2026-11-02T10:00"}, "end": {"2026-11-02T09:00"}, "labels": {"service=checkout"}}
+	code, body, _ := post(t, h, "/incidents", f, "same-origin")
+	if code != http.StatusBadRequest {
+		t.Fatalf("an incident that ends before it starts: %d\n%s", code, body)
+	}
+	for _, want := range []string{`<section id="add" class="add"`, `<h2 id="add-h">Write one down</h2>`, `value="Checkout &lt;errors&gt;"`, `value="2026-11-02T10:00"`,
+		`value="service=checkout"`, `id="form-errors"`, `aria-invalid="true"`, `>Cancel</a>`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the form that came back lacks %q", want)
+		}
+	}
+	// The form that changes an incident answers as it did.
+	if code, _, _ := post(t, h, "/incidents", url.Values{"title": {"x"}, "start": {"2026-11-02T10:00"}, "end": {"2026-11-02T09:00"}}, "same-origin"); code != http.StatusBadRequest {
+		t.Errorf("a mistake without the form to write one down: %d", code)
 	}
 }

@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Incidents · Lapilli</title>
-<link rel="icon" href="/static/mark-32.png?v=456023dd8fb3" sizes="32x32" type="image/png">
-<link rel="icon" href="/static/mark-16.png?v=456023dd8fb3" sizes="16x16" type="image/png">
-<link rel="stylesheet" href="/static/lapilli.css?v=456023dd8fb3">
+<link rel="icon" href="/static/mark-32.png?v=001b128087df" sizes="32x32" type="image/png">
+<link rel="icon" href="/static/mark-16.png?v=001b128087df" sizes="16x16" type="image/png">
+<link rel="stylesheet" href="/static/lapilli.css?v=001b128087df">
 </head>
 <body>
 <a class="skip" href="#main">Skip to the page</a>
 <header class="side">
-  <a class="brand" href="/"><img src="/static/mark-48.png?v=456023dd8fb3" alt="" width="24" height="24"><span class="brand-word">Lapilli</span></a>
+  <a class="brand" href="/"><img src="/static/mark-48.png?v=001b128087df" alt="" width="24" height="24"><span class="brand-word">Lapilli</span></a>
   <details class="menu"><summary>Menu<span class="menu-here"><span aria-hidden="true"> · </span><span class="vh">: </span>Incidents</span></summary>
   <div class="menu-panel">
   <nav class="nav-menu" aria-label="Menu">
@@ -25,6 +25,7 @@
   <div class="menu-end">
 <p class="nav-group" id="menu-end-lang">Language</p>
 <ul aria-labelledby="menu-end-lang"><li><a href="/lang?to=auto&amp;back=%2Fincidents%3Fsource%3Dimpact" aria-current="true">Browser&#39;s language</a></li><li><a href="/lang?to=en&amp;back=%2Fincidents%3Fsource%3Dimpact" lang="en" hreflang="en">English</a></li><li><a href="/lang?to=es&amp;back=%2Fincidents%3Fsource%3Dimpact" lang="es" hreflang="es">Español</a></li><li><a href="/lang?to=ja&amp;back=%2Fincidents%3Fsource%3Dimpact" lang="ja" hreflang="ja">日本語</a></li><li><a href="/lang?to=ko&amp;back=%2Fincidents%3Fsource%3Dimpact" lang="ko" hreflang="ko">한국어</a></li></ul>
+<p class="kept">Kept in this browser</p>
 <p class="nav-group" id="menu-end-who">Signed in as <bdi>viewer@example.com</bdi></p>
 <ul aria-labelledby="menu-end-who"><li class="role">viewer</li></ul>
 </div>
@@ -49,10 +50,10 @@
   <label><span class="vh">Search</span> <input type="search" name="q" value="" maxlength="500" placeholder="Rules, incidents, teams"></label>
   <button class="quiet-button">Search</button>
 </form>
-  <details class="picker end acct"><summary><span class="vh">Signed in as </span><span class="picked"><bdi>viewer@example.com</bdi></span></summary>
+  <details class="picker end acct"><summary><span class="av" aria-hidden="true">V</span><span class="vh">Signed in as </span><span class="picked"><bdi>viewer@example.com</bdi></span></summary>
   <ul><li class="role">viewer</li>
-  <li class="group"><span class="group-k" id="acct-lang">Language</span>
-  <ul aria-labelledby="acct-lang"><li><a href="/lang?to=auto&amp;back=%2Fincidents%3Fsource%3Dimpact" aria-current="true">Browser&#39;s language</a></li><li><a href="/lang?to=en&amp;back=%2Fincidents%3Fsource%3Dimpact" lang="en" hreflang="en">English</a></li><li><a href="/lang?to=es&amp;back=%2Fincidents%3Fsource%3Dimpact" lang="es" hreflang="es">Español</a></li><li><a href="/lang?to=ja&amp;back=%2Fincidents%3Fsource%3Dimpact" lang="ja" hreflang="ja">日本語</a></li><li><a href="/lang?to=ko&amp;back=%2Fincidents%3Fsource%3Dimpact" lang="ko" hreflang="ko">한국어</a></li></ul></li>
+  <li class="group"><details class="sub"><summary><span class="sub-k" id="acct-lang">Language</span><span class="sub-v">Browser&#39;s language (English)</span></summary>
+<ul aria-labelledby="acct-lang"><li><a href="/lang?to=auto&amp;back=%2Fincidents%3Fsource%3Dimpact" aria-current="true">Browser&#39;s language</a></li><li><a href="/lang?to=en&amp;back=%2Fincidents%3Fsource%3Dimpact" lang="en" hreflang="en">English</a></li><li><a href="/lang?to=es&amp;back=%2Fincidents%3Fsource%3Dimpact" lang="es" hreflang="es">Español</a></li><li><a href="/lang?to=ja&amp;back=%2Fincidents%3Fsource%3Dimpact" lang="ja" hreflang="ja">日本語</a></li><li><a href="/lang?to=ko&amp;back=%2Fincidents%3Fsource%3Dimpact" lang="ko" hreflang="ko">한국어</a></li></ul><p class="kept">Kept in this browser</p></details></li>
   </ul></details>
 </div>
 </div>
@@ -66,6 +67,7 @@
 
 <div class="head"><h1>Incidents</h1><span class="action-off"><button type="button" aria-disabled="true" aria-describedby="action-why">Write one down</button> <span id="action-why" class="why">Editors only</span></span></div>
 <p class="lede">What went wrong, and what caught it. <span class="period">3 whole weeks and this week so far, from 2026-10-12.</span></p>
+
 
 <div class="filter-row"><ul class="chips" aria-label="Filters in effect"><li><a class="chip" href="/incidents?weeks=4"><span class="vh">Remove filter: </span>Of: user impact <span aria-hidden="true">✕</span></a></li></ul><p class="of">3 of 3 incidents <a href="/incidents?weeks=4">Clear all</a></p></div>
 <div class="instant"><span class="bar-k" id="inst-source">Of</span><ul class="seg facet-seg" aria-labelledby="inst-source"><li><a href="/incidents?weeks=4">all</a></li><li><a href="/incidents?source=written&amp;weeks=4">written down</a></li><li><a href="/incidents?source=impact&amp;weeks=4" aria-current="true">user impact</a></li></ul></div><div class="instant"><span class="bar-k" id="inst-state">How they were caught</span><ul class="seg facet-seg" aria-labelledby="inst-state"><li><a href="/incidents?source=impact&amp;weeks=4" aria-current="true">all <span class="quiet">1</span></a></li><li><a href="/incidents?source=impact&amp;state=caught&amp;weeks=4">✓ caught <span class="quiet">0</span></a></li><li><a href="/incidents?source=impact&amp;state=noisy&amp;weeks=4">◐ only noisy rules caught it <span class="quiet">0</span></a></li><li><a href="/incidents?source=impact&amp;state=missed&amp;weeks=4">✕ missed <span class="quiet">1</span></a></li></ul></div>

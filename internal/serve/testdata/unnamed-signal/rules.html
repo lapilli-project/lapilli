@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Rules · Lapilli</title>
-<link rel="icon" href="/static/mark-32.png?v=456023dd8fb3" sizes="32x32" type="image/png">
-<link rel="icon" href="/static/mark-16.png?v=456023dd8fb3" sizes="16x16" type="image/png">
-<link rel="stylesheet" href="/static/lapilli.css?v=456023dd8fb3">
+<link rel="icon" href="/static/mark-32.png?v=001b128087df" sizes="32x32" type="image/png">
+<link rel="icon" href="/static/mark-16.png?v=001b128087df" sizes="16x16" type="image/png">
+<link rel="stylesheet" href="/static/lapilli.css?v=001b128087df">
 </head>
 <body>
 <a class="skip" href="#main">Skip to the page</a>
 <header class="side">
-  <a class="brand" href="/"><img src="/static/mark-48.png?v=456023dd8fb3" alt="" width="24" height="24"><span class="brand-word">Lapilli</span></a>
+  <a class="brand" href="/"><img src="/static/mark-48.png?v=001b128087df" alt="" width="24" height="24"><span class="brand-word">Lapilli</span></a>
   <details class="menu"><summary>Menu<span class="menu-here"><span aria-hidden="true"> · </span><span class="vh">: </span>Rules</span></summary>
   <div class="menu-panel">
   <nav class="nav-menu" aria-label="Menu">
@@ -25,6 +25,7 @@
   <div class="menu-end">
 <p class="nav-group" id="menu-end-lang">Language</p>
 <ul aria-labelledby="menu-end-lang"><li><a href="/lang?to=auto&amp;back=%2Frules" aria-current="true">Browser&#39;s language</a></li><li><a href="/lang?to=en&amp;back=%2Frules" lang="en" hreflang="en">English</a></li><li><a href="/lang?to=es&amp;back=%2Frules" lang="es" hreflang="es">Español</a></li><li><a href="/lang?to=ja&amp;back=%2Frules" lang="ja" hreflang="ja">日本語</a></li><li><a href="/lang?to=ko&amp;back=%2Frules" lang="ko" hreflang="ko">한국어</a></li></ul>
+<p class="kept">Kept in this browser</p>
 <p class="nav-group" id="menu-end-who">Signed in as <bdi>viewer@example.com</bdi></p>
 <ul aria-labelledby="menu-end-who"><li class="role">viewer</li></ul>
 </div>
@@ -49,10 +50,10 @@
   <label><span class="vh">Search</span> <input type="search" name="q" value="" maxlength="500" placeholder="Rules, incidents, teams"></label>
   <button class="quiet-button">Search</button>
 </form>
-  <details class="picker end acct"><summary><span class="vh">Signed in as </span><span class="picked"><bdi>viewer@example.com</bdi></span></summary>
+  <details class="picker end acct"><summary><span class="av" aria-hidden="true">V</span><span class="vh">Signed in as </span><span class="picked"><bdi>viewer@example.com</bdi></span></summary>
   <ul><li class="role">viewer</li>
-  <li class="group"><span class="group-k" id="acct-lang">Language</span>
-  <ul aria-labelledby="acct-lang"><li><a href="/lang?to=auto&amp;back=%2Frules" aria-current="true">Browser&#39;s language</a></li><li><a href="/lang?to=en&amp;back=%2Frules" lang="en" hreflang="en">English</a></li><li><a href="/lang?to=es&amp;back=%2Frules" lang="es" hreflang="es">Español</a></li><li><a href="/lang?to=ja&amp;back=%2Frules" lang="ja" hreflang="ja">日本語</a></li><li><a href="/lang?to=ko&amp;back=%2Frules" lang="ko" hreflang="ko">한국어</a></li></ul></li>
+  <li class="group"><details class="sub"><summary><span class="sub-k" id="acct-lang">Language</span><span class="sub-v">Browser&#39;s language (English)</span></summary>
+<ul aria-labelledby="acct-lang"><li><a href="/lang?to=auto&amp;back=%2Frules" aria-current="true">Browser&#39;s language</a></li><li><a href="/lang?to=en&amp;back=%2Frules" lang="en" hreflang="en">English</a></li><li><a href="/lang?to=es&amp;back=%2Frules" lang="es" hreflang="es">Español</a></li><li><a href="/lang?to=ja&amp;back=%2Frules" lang="ja" hreflang="ja">日本語</a></li><li><a href="/lang?to=ko&amp;back=%2Frules" lang="ko" hreflang="ko">한국어</a></li></ul><p class="kept">Kept in this browser</p></details></li>
   </ul></details>
 </div>
 </div>
@@ -69,7 +70,7 @@
 <details class="howto"><summary>How it works</summary><p class="quiet">Each firing is judged by the incidents written down around it: ○ caught something, ● caught nothing. Precision is the share of the judged firings that caught something. The rules that caught nothing most come first, unless a column is chosen; the 12-week bars share one scale.</p></details>
 
 <div class="rules-main">
-<div class="filter-row"><p class="of">1 of 1 rule</p></div>
+<div class="filter-row"><p class="of">1 rule</p></div>
 <div class="instant"><span class="bar-k" id="inst-perf">Performance</span><ul class="seg facet-seg" aria-labelledby="inst-perf"><li><a href="/rules" aria-current="true">all</a></li><li><a href="/rules?perf=noisy">Noisy <span class="quiet">0</span></a></li><li><a href="/rules?perf=noisy-episodes">Noisy by episodes <span class="quiet">0</span></a></li><li><a href="/rules?perf=nothing">Caught nothing <span class="quiet">0</span></a></li><li><a href="/rules?perf=unrecorded">No record <span class="quiet">1</span></a></li><li><a href="/rules?perf=ok">OK <span class="quiet">0</span></a></li><li><a href="/rules?perf=silent">Didn&#39;t fire <span class="quiet">0</span></a></li><li><a href="/rules?perf=spare">Spare <span class="quiet">0</span></a></li></ul></div>
 <details class="more-filters"><summary>More filters</summary><form method="get" action="/rules" class="facets">
 <label>Search the rules <input type="search" name="q" value="" maxlength="500" placeholder="is:noisy severity:critical"></label>
@@ -116,7 +117,7 @@
 <tbody>
 <tr class="">
   
-  <th scope="row" class="rule id"><a href="/rules/Errors?weeks=4"><bdi>Errors</bdi></a> <span class="badges"><span class="badge perf-unrecorded status-unknown" title="noisy at 10 firings or more with under 20% caught"><span aria-hidden="true">?</span> No record</span></span><details class="row-more"><summary>2 notes</summary><p class="row-notes"><span class="vh"><bdi>Errors</bdi>: </span><span>re-fired: 90% of firings</span><span>incidents: first 1, alone 1</span></p></details></th>
+  <th scope="row" class="rule id"><a href="/rules/Errors?weeks=4"><bdi>Errors</bdi></a> <span class="badges"><span class="badge perf-unrecorded status-unknown" title="noisy at 10 firings or more with under 20% caught"><span aria-hidden="true">?</span> No record</span></span><details class="row-more"><summary>2 details</summary><p class="row-notes"><span class="vh"><bdi>Errors</bdi>: </span><span>re-fired: 90% of firings</span><span>incidents: first 1, alone 1</span></p></details></th>
   <td class="n">21</td><td class="n">14%</td><td class="n">1</td><td class="n">6</td><td class="n">14</td><td class="n">3</td><td class="n">19</td><td class="n">1</td>
   <td class="wk12"><svg class="spark" width="72" height="18" viewBox="0 0 72 18" role="img" aria-label="Verdicts by week: 08-17: 0 caught something, 0 caught nothing; 08-24: 0 caught something, 0 caught nothing; 08-31: 0 caught something, 0 caught nothing; 09-07: 0 caught something, 0 caught nothing; 09-14: 0 caught something, 0 caught nothing; 09-21: 0 caught something, 0 caught nothing; 09-28: 0 caught something, 0 caught nothing; 10-05: 0 caught something, 0 caught nothing; 10-12: 0 caught something, 0 caught nothing; 10-19: 0 caught something, 0 caught nothing; 10-26: 0 caught something, 0 caught nothing, 14 not judged; 11-02: 1 caught something, 6 caught nothing"><g><title>08-17: 0 caught something, 0 caught nothing</title><rect class="w" x="0" y="18" width="5" height="0"/><rect class="b" x="0" y="18" width="5" height="0"/></g><g><title>08-24: 0 caught something, 0 caught nothing</title><rect class="w" x="6" y="18" width="5" height="0"/><rect class="b" x="6" y="18" width="5" height="0"/></g><g><title>08-31: 0 caught something, 0 caught nothing</title><rect class="w" x="12" y="18" width="5" height="0"/><rect class="b" x="12" y="18" width="5" height="0"/></g><g><title>09-07: 0 caught something, 0 caught nothing</title><rect class="w" x="18" y="18" width="5" height="0"/><rect class="b" x="18" y="18" width="5" height="0"/></g><g><title>09-14: 0 caught something, 0 caught nothing</title><rect class="w" x="24" y="18" width="5" height="0"/><rect class="b" x="24" y="18" width="5" height="0"/></g><g><title>09-21: 0 caught something, 0 caught nothing</title><rect class="w" x="30" y="18" width="5" height="0"/><rect class="b" x="30" y="18" width="5" height="0"/></g><g><title>09-28: 0 caught something, 0 caught nothing</title><rect class="w" x="36" y="18" width="5" height="0"/><rect class="b" x="36" y="18" width="5" height="0"/></g><g><title>10-05: 0 caught something, 0 caught nothing</title><rect class="w" x="42" y="18" width="5" height="0"/><rect class="b" x="42" y="18" width="5" height="0"/></g><g><title>10-12: 0 caught something, 0 caught nothing</title><rect class="w" x="48" y="18" width="5" height="0"/><rect class="b" x="48" y="18" width="5" height="0"/></g><g><title>10-19: 0 caught something, 0 caught nothing</title><rect class="w" x="54" y="18" width="5" height="0"/><rect class="b" x="54" y="18" width="5" height="0"/></g><g><title>10-26: 0 caught something, 0 caught nothing, 14 not judged</title><rect class="w" x="60" y="18" width="5" height="0"/><rect class="b" x="60" y="18" width="5" height="0"/><rect class="u" x="60" y="0" width="5" height="18"/></g><g><title>11-02: 1 caught something, 6 caught nothing</title><rect class="w" x="66" y="16.714285714285715" width="5" height="1.2857142857142858"/><rect class="b" x="66" y="9" width="5" height="7.714285714285714"/></g></svg></td>
   <td class="name team">–</td>

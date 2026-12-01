@@ -46,10 +46,10 @@ func TestFrameRows(t *testing.T) {
 	// Signed out: the languages are a picker at the top bar's end, where
 	// the account is when someone is signed in, and not the sidebar's foot.
 	_, body, _ = get(t, newPlain(t).Handler(), "/rules")
-	if !strings.Contains(body, `<details class="picker end acct lang">`) || strings.Contains(body, `class="side-lang"`) || strings.Contains(body, `<details class="picker end acct">`) {
+	if !strings.Contains(body, `<details class="picker end acct"><summary><span class="av" aria-hidden="true"><svg`) || strings.Contains(body, `class="side-lang"`) || !strings.Contains(body, `<details class="sub" open>`) {
 		t.Error("signed out, the languages aren't a picker at the top bar's end alone")
 	}
-	if tr, pk, bar := strings.Index(body, `class="top-right"`), strings.Index(body, `picker end acct lang`), strings.Index(body, `<div class="bar">`); !(tr < pk && (bar < 0 || pk < bar)) {
+	if tr, pk, bar := strings.Index(body, `class="top-right"`), strings.Index(body, `picker end acct`), strings.Index(body, `<div class="bar">`); !(tr < pk && (bar < 0 || pk < bar)) {
 		t.Error("the language picker is not in the top bar")
 	}
 	// A page with neither team nor period has no scope row.

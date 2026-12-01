@@ -21,7 +21,7 @@ func TestNotifyStatusNowhere(t *testing.T) {
 	s, _ := server(t, nil)
 	h := s.Handler()
 	nowhere := "The weekly digest is worked out <bdi>Mondays 09:00</bdi> and goes nowhere: give lapilli serve --slack-webhook-file, --notify-webhook-file or --team-digest, or set it on the Reports page"
-	_, body, _ := get(t, h, "/settings?tab=status")
+	_, body, _ := get(t, h, "/settings?tab=notifications")
 	for _, x := range []string{`<h3 id="notifications">Notifications</h3>`, nowhere, "What happens isn&#39;t told anywhere",
 		"Nothing goes out: no webhook, Slack or place for reports is given.", "The weekly digest: Mondays 09:00, to 0 places, as the flags set it."} {
 		if !containsPlain(body, x) {
@@ -29,10 +29,16 @@ func TestNotifyStatusNowhere(t *testing.T) {
 		}
 	}
 	_, body, _ = get(t, h, "/manage")
-	for _, x := range []string{`href="/settings?tab=status#notifications">Notification channels</a>`, "The weekly digest goes nowhere.", "Nothing goes out"} {
+	for _, x := range []string{`href="/settings?tab=notifications">Notification channels</a>`, "The weekly digest goes nowhere.", "Nothing goes out"} {
 		if !strings.Contains(body, x) {
 			t.Errorf("/manage lacks %q", x)
 		}
+	}
+	// The overview's line about a digest with nowhere to go leads to the
+	// channels' own tab, not the Status tab they were on.
+	_, body, _ = get(t, h, "/")
+	if !strings.Contains(body, `<a href="/settings?tab=notifications">The weekly digest goes nowhere.</a>`) || strings.Contains(body, "tab=status#notifications") {
+		t.Error("the overview's digest line doesn't go to the Notification channels tab")
 	}
 	// The settings' API answers as it did.
 	if _, body, _ := get(t, h, "/api/v1/settings"); strings.Contains(body, "Notify") || strings.Contains(body, "notif") {
@@ -84,7 +90,7 @@ func TestNotifyStatusSent(t *testing.T) {
 	// Sending is written aside, and empties no page kept: these are
 	// worked out again.
 	for p, failed := range map[string][2]string{"/manage": {"2 notices failed in the last day.", "1 notice was given up on in the last day."},
-		"/settings?tab=status": {"2 notices made in the last day weren&#39;t sent: their last try failed, and the log says why.",
+		"/settings?tab=notifications": {"2 notices made in the last day weren&#39;t sent: their last try failed, and the log says why.",
 			"1 notice made in the last day was given up on, after ten tries: the log says why."}} {
 		_, body, hd := get(t, h, p)
 		for _, x := range []string{"Last sent from the outbox: ", failed[0], failed[1]} {
@@ -99,7 +105,7 @@ func TestNotifyStatusSent(t *testing.T) {
 			t.Errorf("%s: Cache-Control %q", p, hd.Get("Cache-Control"))
 		}
 	}
-	_, body, _ = get(t, h, "/settings?tab=status")
+	_, body, _ = get(t, h, "/settings?tab=notifications")
 	for _, x := range []string{"What happens is told to the webhook.", "Places reports can go to by name (--report-dest): 2. Teams with a digest of their own (--team-digest): 1.",
 		"The weekly digest: Mondays 09:00, to 2 places, as the flags set it."} {
 		if !containsPlain(body, x) {
@@ -118,7 +124,7 @@ func TestNotifyStatusSent(t *testing.T) {
 		Dests: []string{"old"}, Enabled: true}, "ana", now); err != nil {
 		t.Fatal(err)
 	}
-	_, body, _ = get(t, h, "/settings?tab=status")
+	_, body, _ = get(t, h, "/settings?tab=notifications")
 	for _, x := range []string{"The weekly digest is worked out Tuesdays 10:00 and goes nowhere: none of the places set for it on the Reports page is there now.",
 		"1 report is on with nowhere to go: the places it names are gone.",
 		"The weekly digest: Tuesdays 10:00, to 0 of the places it names, as set on the Reports page.", "Reports on: 1."} {
@@ -137,7 +143,7 @@ func TestNotifyStatusSent(t *testing.T) {
 func TestNotifyStatusInEachLanguage(t *testing.T) {
 	ctx := context.Background()
 	s, _ := server(t, nil)
-	inEachLanguage(t, s.Handler(), "", "/settings?tab=status", "/manage")
+	inEachLanguage(t, s.Handler(), "", "/settings?tab=notifications", "/manage")
 	hook := filepath.Join(t.TempDir(), "hook")
 	os.WriteFile(hook, []byte("https://hooks.example.com/x"), 0o600)
 	s, _ = server(t, func(c *Config) { c.NotifyWebhook, c.NotifySlack, c.Slack = hook, true, hook })
@@ -148,7 +154,7 @@ func TestNotifyStatusInEachLanguage(t *testing.T) {
 	}
 	due, _ := s.l.Due(ctx, "webhook", time.Now().Add(time.Minute), 10)
 	s.l.Failed(ctx, due[0].ID, "503")
-	inEachLanguage(t, s.Handler(), "", "/settings?tab=status", "/manage")
+	inEachLanguage(t, s.Handler(), "", "/settings?tab=notifications", "/manage")
 	for _, n := range due {
 		s.l.Failed(ctx, n.ID, "503")
 	}
@@ -156,9 +162,9 @@ func TestNotifyStatusInEachLanguage(t *testing.T) {
 	s.l.PutScheduled(ctx, ledger.Scheduled{Name: "a", Schedule: "0 9 * * *", Span: "24h", Zone: "ledger", Sections: ledger.ReportSections, Dests: []string{"old"}, Enabled: true}, "ana", now)
 	s.l.PutScheduled(ctx, ledger.Scheduled{Name: "b", Schedule: "0 9 * * *", Span: "24h", Zone: "ledger", Sections: ledger.ReportSections, Dests: []string{"old"}, Enabled: true}, "ana", now)
 	s.l.PutDigest(ctx, ledger.DigestSet{Schedule: "weekly tue@10:00", Dests: []string{"slack"}}, "ana", now)
-	inEachLanguage(t, s.Handler(), "", "/settings?tab=status", "/manage")
+	inEachLanguage(t, s.Handler(), "", "/settings?tab=notifications", "/manage")
 	s, _ = server(t, func(c *Config) { c.NotifySlack, c.Slack = true, hook })
-	inEachLanguage(t, s.Handler(), "", "/settings?tab=status")
+	inEachLanguage(t, s.Handler(), "", "/settings?tab=notifications")
 }
 
 // TestNotifyStatusSlackPost: the weekly digest is posted to Slack itself,
@@ -177,7 +183,7 @@ func TestNotifyStatusSlackPost(t *testing.T) {
 	os.WriteFile(hook, []byte("http://127.0.0.1:1/x"), 0o600)
 	s, _ := server(t, func(c *Config) { c.Slack = hook })
 	h := s.Handler()
-	if _, body, _ := get(t, h, "/settings?tab=status"); !strings.Contains(body, "No weekly digest has been posted to Slack yet.") {
+	if _, body, _ := get(t, h, "/settings?tab=notifications"); !strings.Contains(body, "No weekly digest has been posted to Slack yet.") {
 		t.Errorf("/settings doesn't say the digest wasn't posted yet:\n%s", body)
 	}
 	week := ledger.Week(s.l.Day(now))
@@ -187,7 +193,7 @@ func TestNotifyStatusSlackPost(t *testing.T) {
 	if err := s.l.SetMeta(ctx, "digest-sent", itoa(week-7)); err != nil {
 		t.Fatal(err)
 	}
-	_, body, _ := get(t, h, "/settings?tab=status")
+	_, body, _ := get(t, h, "/settings?tab=notifications")
 	if !strings.Contains(body, "Up to the week to "+date(week-7)+", the weekly digest went to Slack or was passed over.") || strings.Contains(body, "Last posted") {
 		t.Errorf("/settings says a week passed over was posted:\n%s", body)
 	}
@@ -200,7 +206,7 @@ func TestNotifyStatusSlackPost(t *testing.T) {
 		t.Fatal("posting the digest where nothing answers worked")
 	}
 	failed := "The weekly digest for the week to " + date(week) + " failed, at "
-	_, body, _ = get(t, h, "/settings?tab=status")
+	_, body, _ = get(t, h, "/settings?tab=notifications")
 	if !strings.Contains(body, failed) || !strings.Contains(body, "the Run history page says why.") || strings.Contains(body, "127.0.0.1") {
 		t.Errorf("/settings doesn't say the digest failed, or says where:\n%s", body)
 	}
@@ -212,13 +218,13 @@ func TestNotifyStatusSlackPost(t *testing.T) {
 	if err := post(); err != nil || posts != 1 {
 		t.Fatalf("posting the digest: %v, %d posts", err, posts)
 	}
-	_, body, _ = get(t, h, "/settings?tab=status")
+	_, body, _ = get(t, h, "/settings?tab=notifications")
 	if !strings.Contains(body, "Last posted to Slack for the week to "+date(week)+".") || strings.Contains(body, failed) {
 		t.Errorf("/settings doesn't say the digest was posted, or says it failed:\n%s", body)
 	}
 	// Not going to Slack, nothing is said of it.
 	s, _ = server(t, nil)
-	if _, body, _ := get(t, s.Handler(), "/settings?tab=status"); strings.Contains(body, "to Slack") {
+	if _, body, _ := get(t, s.Handler(), "/settings?tab=notifications"); strings.Contains(body, "to Slack") {
 		t.Error("/settings speaks of Slack, with no Slack")
 	}
 }

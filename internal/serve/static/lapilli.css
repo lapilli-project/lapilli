@@ -313,7 +313,19 @@ details.picker.end > ul { left: auto; right: 0; min-width: 0; }
 details.picker li.role { padding: var(--sp-1) var(--sp-3); color: var(--dim); }
 /* A group in an account's list: the languages, under their name. */
 details.picker li.group { margin-top: var(--sp-1); padding-top: var(--sp-1); border-top: 1px solid var(--line); }
-details.picker .group-k { display: block; padding: 0 var(--sp-3) .1rem; font-size: var(--fs-xs); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); }
+/* The account menu's language row: its name, the one in use, then the choices. */
+details.picker li.group:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+details.sub > summary { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-4); padding: var(--sp-1) var(--sp-3); border-radius: var(--r-control); color: var(--ink); cursor: pointer; list-style: none; }
+details.sub > summary::-webkit-details-marker { display: none; }
+details.sub > summary:hover { background: var(--panel); }
+details.sub .sub-v { color: var(--dim); overflow-wrap: anywhere; text-align: right; }
+details.sub .sub-v::after { content: " ›"; content: " ›" / ""; }
+details.sub[open] .sub-v::after { content: " ⌄"; content: " ⌄" / ""; }
+details.sub > ul { margin-left: var(--sp-3); padding-left: var(--sp-1); border-left: 1px solid var(--line-strong); }
+.kept { margin: 0; padding: var(--sp-1) var(--sp-3); font-size: var(--fs-xs); color: var(--dim); }
+.menu-end .kept { padding-top: var(--sp-2); }
+/* The round mark before who is signed in (their letter) or the language (a globe). */
+.av { display: inline-flex; flex: none; align-items: center; justify-content: center; box-sizing: border-box; width: 1.5rem; height: 1.5rem; border: 1px solid transparent; border-radius: 50%; background: var(--accent-wash); color: var(--ink); font-size: var(--fs-xs); font-weight: 600; line-height: 1; }
 details.picker li.group ul { list-style: none; margin: 0; padding: 0; }
 details.picker li.group + li { margin-top: var(--sp-1); padding-top: var(--sp-1); border-top: 1px solid var(--line); }
 details.picker li form { margin: 0; display: block; }
@@ -389,7 +401,7 @@ tbody th { border-bottom-color: var(--line); }
    cell it was: the row's name in the text's size and colour, which wraps. */
 th.id { font-size: inherit; font-weight: 400; color: var(--ink); white-space: normal; word-break: normal; }
 tbody tr:hover th.id { background: color-mix(in srgb, var(--panel) 55%, transparent); }
-tbody tr:hover td { background: color-mix(in srgb, var(--panel) 55%, transparent); }
+tbody tr:hover td:where(:not(.hc)) { background: color-mix(in srgb, var(--panel) 55%, transparent); } /* a heat map's cell keeps its shade */
 td.n, th.n { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 /* A label's chips break anywhere, so the table would give them the least
    width it can: a rule's long name beside them left 47 px, a chip one
@@ -437,6 +449,14 @@ button {
 button:hover { filter: brightness(1.1); }
 button.quiet-button { color: var(--accent); background: var(--card); border: 1px solid var(--line-ui); font-weight: 500; }
 button.quiet-button:hover { filter: none; background: var(--accent-soft); }
+/* A button that reads as text, for one repeated on every row of a list (Make
+   it a task): no box, the accent colour, underlined when pointed at or
+   focused, the size of the row's text. It is a button all the same, with
+   its ring on focus. */
+button.text-button { min-height: 1.5rem; padding: var(--sp-1) 0; border: 0; background: none; color: var(--accent); font-size: inherit; font-weight: 500; text-align: left; }
+button.text-button:hover, button.text-button:focus-visible { filter: none; background: none; text-decoration: underline; text-underline-offset: .2em; }
+button.text-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-xs); }
+@media (forced-colors: active) { button.text-button { color: LinkText; forced-color-adjust: auto; } button.text-button:focus-visible { outline-color: Highlight; } }
 /* A quiet button disabled looks as any disabled one: its own look, after
    the one above, would draw it as one that can be pressed. */
 button.quiet-button:disabled, button.quiet-button:disabled:hover, button.quiet-button[aria-disabled="true"] { color: var(--dim); background: var(--panel); border: 1px dashed var(--line-ui); }
@@ -538,8 +558,8 @@ table.weeks td.t .tag { white-space: normal; }
 .tile-spark circle { fill: var(--viz-caught); }
 /* Each tile links to the list that makes its number, over the same week. */
 a.tile-more { display: inline-block; margin-top: var(--sp-2); font-size: var(--fs-s); }
-/* A tile is one link: its whole face opens the list. Nothing else in it is
-   to be pressed. */
+/* A tile is one link: its whole face opens the list. A link of its own in the
+   tile (the basis of a number) is lifted above that face. */
 a.tile-more::after { content: ""; position: absolute; inset: 0; border-radius: var(--r-card); }
 @supports selector(:has(*)) {
   .tile:has(a.tile-more:hover) { border-color: var(--line-ui); }
@@ -554,6 +574,9 @@ a.tile-more::after { content: ""; position: absolute; inset: 0; border-radius: v
 .tier-rest a.tile-more { margin-top: var(--sp-1); font-size: var(--fs-xs); }
 /* The level of a number under the noisy line, in words and a sign. */
 .tile-under { font-size: var(--fs-s); font-weight: 600; }
+.tile-basis { font-size: var(--fs-s); }
+.tile-basis.status-unknown a { color: inherit; }
+.tile-basis a { position: relative; z-index: 1; }
 /* The week's numbers in a sentence, under the lede. */
 .headline { margin: 0 0 var(--sp-3); max-width: 46rem; font-size: var(--fs-l); }
 tfoot th, tfoot td { border-bottom: 0; border-top: 1px solid var(--line-strong); font-weight: 600; color: var(--ink); }
@@ -653,7 +676,9 @@ table.look-table td.look-task form.track, table.look-table td.look-task a.pill {
 .look-what .quiet { margin-left: var(--sp-1); }
 table.heat { border-collapse: separate; border-spacing: 3px; width: auto; }
 table.heat th, table.heat td { border: 0; padding: 0 .3rem; }
-table.heat tbody tr:hover td { background: none; }
+/* The row under the pointer is followed by its name and its totals, tinted as
+   any table's row is; each week keeps its shade and its number. */
+table.heat tbody tr:hover th.hn { background: color-mix(in srgb, var(--panel) 55%, transparent); }
 table.heat th.hw { font-size: .85rem; font-weight: 400; text-align: center; min-width: 2.8rem; }
 table.heat th.hn { font-weight: 400; font-size: inherit; white-space: nowrap; max-width: 18rem; padding-right: .6rem; position: relative; }
 table.heat th.hn a { display: block; overflow: hidden; text-overflow: ellipsis; }
@@ -683,7 +708,7 @@ table.heat td.hc.h3 { color: var(--ht3); } table.heat td.hc.h4 { color: var(--ht
   /* Where one is, drawn with system colours, as a shadow or a wash is not
      drawn: the current page, the selected segment and choice, the current tab. */
   .nav-side a[aria-current], .nav-menu a[aria-current], .menu-end a[aria-current],
-  details.picker li a[aria-current], ul.seg a[aria-current] { forced-color-adjust: none; background: Highlight; color: HighlightText; }
+  details.picker li a[aria-current], ul.seg a[aria-current], span.seg-btns > button[aria-pressed="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; }
   .tabs a[aria-current], nav.ruletabs a[aria-current] { text-decoration: underline; text-decoration-thickness: 3px; text-decoration-color: Highlight; text-underline-offset: 6px; }
 }
 /* The totals' headers wrap, Korean's between words; under a laptop's
@@ -767,7 +792,9 @@ section.about h2, section.says h2 { margin-top: 0; }
 section.says dl { display: grid; grid-template-columns: max-content 1fr; gap: var(--sp-1) var(--sp-3); margin: var(--sp-2) 0; }
 section.says dt { color: var(--dim); }
 section.says dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
-p.row { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+/* A row of a button and links (a form's Write it down and Cancel) reads on
+   one line: the link on the button's text, not at its top. */
+p.row { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-2); }
 tr.task-done td, tr.task-dropped td { color: var(--dim); }
 
 /* The rules list: a chip for each filter in effect; a rule's badges, each a
@@ -814,6 +841,8 @@ ul.chips { list-style: none; display: flex; flex-wrap: wrap; gap: var(--sp-2); m
    tighter still: the Episodes column fits at 1,070 px (bundle 65). */
 .rules-main table th, .rules-main table td { padding: .5rem .2rem; }
 .rules-main table th.n, .rules-main table td.n { padding-inline: .12rem; }
+/* The incidents' count and the bars after it have a gap, so that a "0" isn't read as one of them. */
+.rules-main table th.wk12, .rules-main table td.wk12 { padding-left: .6rem; }
 .rules-main table th { white-space: normal; font-size: .85rem; }
 /* Spanish's headers are single long words (Redisparos, Episodios) that
    can't break: a little smaller, the rules list fits a laptop's 1,280 px
@@ -830,16 +859,18 @@ details.row-more[open] { display: block; margin: var(--sp-1) 0 0; }
 details.row-more > summary { display: inline-flex; align-items: center; min-height: 24px; min-width: 24px; font-size: var(--fs-xs); color: var(--dim); cursor: pointer; }
 details.row-more[open] > summary { margin-bottom: var(--sp-1); }
 p.row-notes { margin: 0; display: flex; flex-wrap: wrap; gap: .1rem var(--sp-4); font-size: var(--fs-s); color: var(--dim); }
-p.row-notes .hint { font-size: inherit; }
-th a.sort { display: inline-flex; align-items: center; min-height: 24px; color: inherit; text-decoration: underline dotted; text-decoration-color: var(--dim); text-underline-offset: 4px; }
+p.row-hint { margin: .15rem 0 0; font-size: var(--fs-s); color: var(--ink); overflow-wrap: anywhere; }
+th a.sort { display: inline-block; min-height: 24px; color: inherit; text-decoration: underline dotted; text-decoration-color: var(--dim); text-underline-offset: 4px; }
 th a.sort:hover { text-decoration-style: solid; text-decoration-color: currentColor; }
 /* A header that sorts says so before it is touched: a dotted line and an
-   up-and-down arrow, which the arrow of the order in force replaces. */
-th:not([aria-sort]) a.sort::after { content: "\2195"; content: "\2195" / ""; margin-left: .1em; font-size: .7em; color: var(--dim); font-weight: 400; }
+   up-and-down arrow, which the arrow of the order in force replaces. The arrow
+   is set in the text, after a word joiner, so that when a head wraps it stays
+   on its last word, never alone or between two. */
+th:not([aria-sort]) a.sort::after { content: "\2060\2195"; content: "\2060\2195" / ""; margin-left: .1em; font-size: .7em; color: var(--dim); font-weight: 400; }
 th.nw a.sort { white-space: nowrap; }
 th[aria-sort] a.sort { color: var(--ink); font-weight: 700; }
-th[aria-sort=ascending] a.sort::after { content: "\2191"; content: "\2191" / ""; margin-left: .2em; }
-th[aria-sort=descending] a.sort::after { content: "\2193"; content: "\2193" / ""; margin-left: .2em; }
+th[aria-sort=ascending] a.sort::after { content: "\2060\2191"; content: "\2060\2191" / ""; margin-left: .2em; }
+th[aria-sort=descending] a.sort::after { content: "\2060\2193"; content: "\2060\2193" / ""; margin-left: .2em; }
 /* The numbers take what their longest word needs, the rule's column the
    rest, so that a row is a line at 1280 px. */
 .rules-main table.rules-table th.n, .rules-main table.rules-table td.n, .rules-main table.rules-table th.wk12, .rules-main table.rules-table td.wk12 { width: 1%; }
@@ -894,7 +925,16 @@ td.said > :last-child { margin-bottom: 0; }
 td.said p.said { font-size: var(--fs-s); }
 form.said-action { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
 td.said button, td.said select { font-size: var(--fs-s); padding-inline: var(--sp-2); }
-form.said-action label { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-s); }
+form.said-action .seg-label { font-size: var(--fs-s); color: var(--dim); }
+/* A choice made by buttons, drawn as ul.seg is: one box, its segments split
+   by a line, the saved answer (aria-pressed) washed and bold. The group of
+   a form's buttons and the bulk bar's three are the same. */
+span.seg-btns { display: inline-flex; max-width: 100%; border: 1px solid var(--line-ui); border-radius: var(--r-control); overflow: hidden; }
+span.seg-btns > button { min-height: calc(var(--control-h) - 2px); padding: 0 var(--sp-3); border: 0; border-radius: 0; background: var(--card); color: var(--ink); font-weight: 500; white-space: nowrap; }
+span.seg-btns > button + button { border-left: 1px solid var(--line-ui); }
+span.seg-btns > button:hover { filter: none; background: var(--panel); }
+span.seg-btns > button:focus-visible { outline-offset: -3px; }
+span.seg-btns > button[aria-pressed="true"] { background: var(--accent-wash); font-weight: 600; }
 td.said details form { display: grid; gap: var(--sp-1); margin-top: var(--sp-1); }
 .badges { display: inline; }
 .badge { margin: .1rem 0; }
@@ -1105,6 +1145,9 @@ svg.strip rect.quiet, svg.sym rect.quiet { fill: var(--h3); }
 p.strip-ends { display: flex; justify-content: space-between; margin: var(--sp-1) 0 var(--sp-2); font-size: var(--fs-s); color: var(--dim); }
 svg.sym { vertical-align: middle; }
 details.days { margin-top: var(--sp-2); }
+details.weeks-fold { margin: 0 0 var(--sp-4); }
+details.weeks-fold > summary { font-size: var(--fs-s); color: var(--dim); }
+details.weeks-fold > .scroll { margin-top: var(--sp-2); }
 /* A rule's other tabs: its numbers in one line, in place of the panel and
    the strip of its Summary (design review, monitoring pages). */
 dl.statbar { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-6); margin: 0 0 var(--sp-4); background: var(--card); border: 1px solid var(--line); }
@@ -1281,6 +1324,7 @@ details.howto p { margin: var(--sp-1) 0 0; max-width: 46rem; }
   .tabs a { display: inline-block; padding-block: var(--sp-1); }
   input[type=checkbox], input[type=radio], td.pick input { width: 1.25rem; height: 1.25rem; }
   form.facets label.opt { min-height: var(--control-h); }
+  .said-ctl a.quiet-link { display: inline-flex; align-items: center; min-height: var(--control-h); }
   summary { padding-block: var(--sp-2); }
   details.def > summary { padding-block: 0; }
 }
@@ -1328,6 +1372,7 @@ details.howto p { margin: var(--sp-1) 0 0; max-width: 46rem; }
   table.heat { direction: ltr; }
   table.heat th.hn, table.heat th.hr { position: sticky; left: 0; z-index: 2; background: var(--card); max-width: 9.5rem; }
   table.heat th.hn:is(:hover, :focus-within) { z-index: 6; }
+  table.heat tbody tr:hover th.hn { background: color-mix(in srgb, var(--panel) 55%, var(--card)); }
   table.weeks td.t, table.weeks th.t { position: sticky; left: 0; z-index: 1; background: var(--bg); }
   table.weeks tbody tr:hover td.t { background: color-mix(in srgb, var(--panel) 55%, var(--bg)); }
   /* A rule's 84 days start at today, so that a day is a bar 7 px wide. */
@@ -1340,6 +1385,8 @@ details.howto p { margin: var(--sp-1) 0 0; max-width: 46rem; }
    right of a wide table. */
 td.rule .said-ctl { margin-top: var(--sp-1); }
 .said-ctl a.quiet-link { font-size: var(--fs-s); }
+.said-ctl a.quiet-link { color: var(--dim); }
+.said-ctl a.quiet-link:hover, .said-ctl a.quiet-link:focus-visible { color: var(--accent); }
 td.said.said-text { min-width: 10rem; }
 /* Wide enough that the controls under a firing's rule sit on one line. */
 @media (min-width: 641px) { td.firing-rule { min-width: 24rem; } }

@@ -121,7 +121,7 @@ func TestOverviewLookFirst(t *testing.T) {
 // asleep among those that caught nothing aren't said to be all judged.
 func TestRuleNumbersAlone(t *testing.T) {
 	parallel(t)
-	notes := regexp.MustCompile(`<details class="row-more"><summary>(?:\d+ notes|1 note|Notes)</summary>(?:<div class="labels">.*?</div>)?<p class="row-notes">`)
+	notes := regexp.MustCompile(`<details class="row-more"><summary>(?:\d+ details|1 detail|Details)</summary>(?:<div class="labels">.*?</div>)?<p class="row-notes">`)
 	cellNotes := regexp.MustCompile(`<td class="n">[^<]*<br>`)
 	// spans checks each line of notes is behind "n notes" in its row's
 	// rule cell, not a row of its own, and says how many lines there are.
@@ -176,6 +176,10 @@ func TestRuleNumbersAlone(t *testing.T) {
 	})
 }
 
+// writeDownLink is a link that says to write incidents down and opens the
+// add form, with whatever period the page it is on has.
+var writeDownLink = regexp.MustCompile(`href="/incidents\?add=1(&amp;weeks=\d+)?#add">Write incidents down</a>`)
+
 // TestNoRecordInALine: a limit of the record is said in a line, once, with
 // where to write incidents down; its why is behind "Why".
 func TestNoRecordInALine(t *testing.T) {
@@ -194,7 +198,8 @@ func TestNoRecordInALine(t *testing.T) {
 		"/rules?weeks=12": "1 of the 12 weeks shown had no incident written down for them or the two weeks before: their firings are counted, not judged.",
 	} {
 		_, body, _ := get(t, s.Handler(), path)
-		if strings.Count(body, line) != 1 || strings.Count(body, why) != 1 || !strings.Contains(body, `href="/incidents`) {
+		// The link opens the add form, with the page's period when it has one.
+		if strings.Count(body, line) != 1 || strings.Count(body, why) != 1 || !writeDownLink.MatchString(body) {
 			t.Errorf("%s: the line %d times, why %d times", path, strings.Count(body, line), strings.Count(body, why))
 		}
 		if strings.Contains(body, "can&#39;t be told from one nobody wrote down, so") {
@@ -599,5 +604,57 @@ func TestSentencesSetFlagsAsCode(t *testing.T) {
 	}
 	if checked < 100 {
 		t.Fatalf("read only %d sentences said with t", checked)
+	}
+}
+
+// A rule's suggestion is read under its name in the rules list, not behind
+// a count; the count is of the details, and a row whose only note is the
+// suggestion has none.
+func TestRuleSuggestionShownBesideName(t *testing.T) {
+	parallel(t)
+	ctx := context.Background()
+	s := noSource(t, nil)
+	week := time.Date(2026, 10, 26, 0, 0, 0, 0, time.UTC)
+	if err := s.l.AddResult(ctx, "suggestions", now, week, week.Add(7*24*time.Hour), []verdict.Suggestion{{Rule: "Errors", For: 2 * time.Minute, NewFor: 30 * time.Minute}}); err != nil {
+		t.Fatal(err)
+	}
+	keepRecordIn(t, s)
+	code, body, _ := get(t, s.Handler(), "/rules?weeks=4")
+	if code != 200 {
+		t.Fatalf("/rules: %d", code)
+	}
+	row := regexp.MustCompile(`(?s)<tr class="[^"]*">\s*(?:<td class="pick">.*?</td>)?\s*<th scope="row" class="rule id">.*?</th>`)
+	var found bool
+	for _, r := range row.FindAllString(body, -1) {
+		if !strings.Contains(r, "Errors") {
+			continue
+		}
+		found = true
+		hint := regexp.MustCompile(`<p class="row-hint"><span aria-hidden="true">→ </span>[^<]*30m[^<]*</p>`)
+		if !hint.MatchString(r) {
+			t.Errorf("Errors' suggestion isn't under its name:\n%s", r)
+		}
+		i := strings.Index(r, `<details class="row-more">`)
+		if i >= 0 && strings.Contains(r[i:], "30m") {
+			t.Errorf("the suggestion is behind a disclosure:\n%s", r)
+		}
+		if m := regexp.MustCompile(`<summary>(\d+ details|1 detail)</summary>`).FindStringSubmatch(r); m != nil {
+			t.Logf("Errors' disclosure: %s", m[1])
+		}
+	}
+	if !found {
+		t.Fatal("no row for Errors")
+	}
+	if strings.Contains(body, " notes</summary>") || strings.Contains(body, "1 note</summary>") || strings.Contains(body, "<summary>Notes</summary>") {
+		t.Error("the rules list still counts its computed lines as notes")
+	}
+	var r ruleRow
+	r.Suggestion = "a longer for"
+	if r.Notes() != 0 {
+		t.Errorf("a suggestion is counted as a detail: %d", r.Notes())
+	}
+	r.Refired = 1
+	if r.Notes() != 1 {
+		t.Errorf("one detail counts %d", r.Notes())
 	}
 }
