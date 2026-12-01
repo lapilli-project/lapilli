@@ -2,13 +2,15 @@
 
 ## [Unreleased]
 
+## [0.75.1] - 2026-12-01
+
 A deeper audit of the web UI, under the pages: what each number counts,
 how an on-call engineer's morning and a missed incident's review go from
 page to page, what each role is told it may do, what a keyboard and a
 screen reader meet, and how the pages hold with 1,200 rules and long names.
 
-Before upgrading:
-- No schema change and no flag changed.
+Nothing to do on upgrading: no schema change (the ledger stays at 036)
+and no flag changed. Two answers change, each as a fix:
 - MCP's `black` no longer counts the firings that were not judged, as its
   schema always said; they are a new `unjudged`. The rules API keeps
   `Black`, `Precision` and its other shares as they were and adds
