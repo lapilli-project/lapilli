@@ -2997,6 +2997,52 @@ it at 91, 331 with a note, a rule's name broken a letter from its end, and
   page's own needs a script. The select's first option says "pick one" in
   the page's language, and the server refuses in it too.
 
+## Real content and real screens
+
+The pages are held to a deployment as large and as oddly named as a real one
+can be: `stress_test.go` builds one (1,200 rules, some named at 150
+characters in one word or in Korean, 50 teams, one named at 64 characters,
+incidents titled with a URL, 150 comments on a rule, a large diff), and
+`TestStressServe` serves it for the browser checks (`LAPILLI_STRESS_SERVE`).
+What it settled:
+
+- **What people name is theirs, and may be any length.** A name is in
+  `<bdi>`, which may break anywhere when it has to (`overflow-wrap:
+  anywhere`); the breadcrumb, a fact and a chip may shrink (`min-width: 0`),
+  and the breadcrumb's last item, the page's own name, is one line with an
+  ellipsis (the title under it has all of it). A rule's name, in the rules
+  list and as a title, has a place to break at each word of it (`wbr`:
+  camel case, `_ . - : /`), the rule's column keeps 14rem and the team's
+  is capped at 11rem.
+- **Korean breaks at its spaces, everywhere.** `:lang(ko)` is `keep-all`
+  at the root, not a patch on each component; Japanese is `auto-phrase`
+  where the browser has it. A date in a title is one word (`.date`), and
+  titles and labels are balanced, so a last line isn't a word or a digit.
+- **No page is without a limit.** The rules list is a hundred rules a page
+  (the most one bulk write takes), `page=` in its links only for the
+  pages, its sort applied before the cut, its sums and the columns those
+  of the whole list; a change of filter, order or period starts at the
+  first page, and a bulk write goes back to the page it came from. A
+  thread shows its latest twenty comments, the older behind a line that
+  counts them. The bar's team picker, past twelve teams, lists All teams,
+  the team in effect and the reader's own, the rest behind "n more teams".
+- **The quick filters are one row that scrolls where they don't fit**, from
+  a phone to 1,100 px, the current one in view where the browser knows
+  `scroll-initial-target`; where it doesn't, each is a button of its own,
+  which wraps as buttons do.
+- **What is picked is seen.** A picked row has a wash and a line at its
+  start. The bar for them has its legend inside it, a ring in place of a
+  border, and is in the page, not fixed, in a window under 480 px tall.
+  Nothing between the boxes and the bar may be a container
+  (`container-type`): its counters would be its own, and the bar would say
+  0.
+- **A drawing's words are 11 CSS px and more.** The incident timeline's axis
+  is 360 units wide and never drawn narrower (its box scrolls), the hour
+  chart's scale is HTML beside it, the overview's charts draw their words
+  larger as the window narrows, and the axis has five ticks, not eight,
+  where each says a date.
+- **A diff's wrapped line hangs under its text**, not under its numbers.
+
 ## What is left
 
 Nothing of what the phases set out: the last two (the overview's table of
