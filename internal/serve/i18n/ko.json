@@ -2392,6 +2392,7 @@
  "Its firings: say one was unrelated": "이 규칙의 알림: 무관한 알림 표시하기",
  "Needed action": "조치 필요",
  "Needed no action": "조치 불필요",
+ "Show the %d weeks as a table": "%d주를 표로 보기",
  "No incident written down that week": "그 주에 기록된 인시던트 없음",
  "Against 1 incident written down that week": "그 주에 기록된 인시던트 1건 기준",
  "Against %d incidents written down that week": "그 주에 기록된 인시던트 %d건 기준",

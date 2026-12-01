@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Alert history answers whether a firing needed action the same way everywhere: two toggle buttons, Needed and Not needed, in place of a select and a Save button (pressing the saved answer again clears it), and three buttons in the bulk bar. The quiet window link is now "Add a quiet window", last in the row, and the hint about picking firings sits above the table.
+- The overview's precision tile says how many incidents written down that week it is judged against, linked to them, or that there are none.
+- The overview's By week table is folded under its heading and opened with "Show the N weeks as a table", and "Make it a task" in What to look at is a text button, so the page is shorter.
+
 ## [0.75.1] - 2026-12-01
 
 A deeper audit of the web UI, under the pages: what each number counts,

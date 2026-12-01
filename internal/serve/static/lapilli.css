@@ -437,6 +437,14 @@ button {
 button:hover { filter: brightness(1.1); }
 button.quiet-button { color: var(--accent); background: var(--card); border: 1px solid var(--line-ui); font-weight: 500; }
 button.quiet-button:hover { filter: none; background: var(--accent-soft); }
+/* A button that reads as text, for one repeated on every row of a list (Make
+   it a task): no box, the accent colour, underlined when pointed at or
+   focused, the size of the row's text. It is a button all the same, with
+   its ring on focus. */
+button.text-button { min-height: 1.5rem; padding: var(--sp-1) 0; border: 0; background: none; color: var(--accent); font-size: inherit; font-weight: 500; text-align: left; }
+button.text-button:hover, button.text-button:focus-visible { filter: none; background: none; text-decoration: underline; text-underline-offset: .2em; }
+button.text-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-xs); }
+@media (forced-colors: active) { button.text-button { color: LinkText; forced-color-adjust: auto; } button.text-button:focus-visible { outline-color: Highlight; } }
 /* A quiet button disabled looks as any disabled one: its own look, after
    the one above, would draw it as one that can be pressed. */
 button.quiet-button:disabled, button.quiet-button:disabled:hover, button.quiet-button[aria-disabled="true"] { color: var(--dim); background: var(--panel); border: 1px dashed var(--line-ui); }
@@ -1116,6 +1124,9 @@ svg.strip rect.quiet, svg.sym rect.quiet { fill: var(--h3); }
 p.strip-ends { display: flex; justify-content: space-between; margin: var(--sp-1) 0 var(--sp-2); font-size: var(--fs-s); color: var(--dim); }
 svg.sym { vertical-align: middle; }
 details.days { margin-top: var(--sp-2); }
+details.weeks-fold { margin: 0 0 var(--sp-4); }
+details.weeks-fold > summary { font-size: var(--fs-s); color: var(--dim); }
+details.weeks-fold > .scroll { margin-top: var(--sp-2); }
 /* A rule's other tabs: its numbers in one line, in place of the panel and
    the strip of its Summary (design review, monitoring pages). */
 dl.statbar { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-6); margin: 0 0 var(--sp-4); background: var(--card); border: 1px solid var(--line); }

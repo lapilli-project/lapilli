@@ -2392,6 +2392,7 @@
  "Its firings: say one was unrelated": "このルールの発火: 無関係なものを判定する",
  "Needed action": "対応が必要",
  "Needed no action": "対応は不要",
+ "Show the %d weeks as a table": "%d 週を表で見る",
  "No incident written down that week": "その週に記録されたインシデントはありません",
  "Against 1 incident written down that week": "その週に記録された 1 件のインシデントが基準",
  "Against %d incidents written down that week": "その週に記録された %d 件のインシデントが基準",
