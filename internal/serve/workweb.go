@@ -315,7 +315,7 @@ func (s *Server) windowDraftFor(r *http.Request, o *owners, pick teamPick) windo
 	}
 	var ls []string
 	for _, kv := range q["for_label"] {
-		if k, v, ok := strings.Cut(kv, "="); ok && k != "" && v != "" && !strings.ContainsAny(kv, " \t\n") && len(ls) < 5 {
+		if k, v, ok := strings.Cut(kv, "="); ok && k != "" && v != "" && !strings.ContainsAny(kv, " ,\t\n") && len(ls) < 5 {
 			ls = append(ls, kv)
 		}
 	}

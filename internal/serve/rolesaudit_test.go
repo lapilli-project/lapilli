@@ -589,3 +589,23 @@ func TestTaskAssigneeOffersEachPersonOnce(t *testing.T) {
 		t.Errorf("with no names to offer, the hint says to pick one:\n%s", between(body, `id="f-assignee"`, "</p>"))
 	}
 }
+
+// The quiet window's form is filled in from a rule's page with the labels it
+// can read: the form splits labels on spaces and commas, so a label with
+// either is left out, from the link and from the form alike.
+func TestQuietWindowPrefillLeavesOutWhatTheFormCantRead(t *testing.T) {
+	parallel(t)
+	to := windowFor("SearchErrors", "search", map[string]string{"service": "search", "zones": "a,b", "env": "prod stage", "tier": "web"})
+	u, err := url.Parse(to)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := u.Query()["for_label"]; len(got) != 2 || got[0] != "service=search" || got[1] != "tier=web" {
+		t.Errorf("the link carries %v, not the two labels the form can read", got)
+	}
+	_, h := rolesAudit(t)
+	_, body := getAs(t, h, "/windows?for_rule=SearchErrors&for_label=service%3Dsearch&for_label=zones%3Da%2Cb", "boss@example.com")
+	if !strings.Contains(body, `service=search"`) || strings.Contains(body, "zones=a,b") {
+		t.Errorf("the form's labels:\n%s", between(body, `name="labels"`, ">"))
+	}
+}
