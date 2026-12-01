@@ -2198,6 +2198,16 @@ func (s *Server) apiRules(w http.ResponseWriter, r *http.Request) {
 		l := &v.Lines[i]
 		n := l.Nothing()
 		l.BlackJudged = &n
+		// The shares are said as the API always said them, in whole
+		// percents: "<1%" and ">99%" are a page's words.
+		l.RefiredShare = plainPct(l.Refired, l.Firings)
+		l.Without = plainPct(l.White-l.DeploysCaught, l.Firings-l.Unjudged-(l.Deploys-l.deploysUnjudged))
+		if l.PrecisionByLapilli != "" {
+			l.PrecisionByLapilli = plainPct(l.byLapilli[0], l.byLapilli[1])
+		}
+		if l.EpisodesCounted {
+			l.EpisodesPrecision = plainPct(l.EpisodesWhite, l.Episodes-l.EpisodesUnjudged)
+		}
 		if j := l.Firings - l.Unjudged; j > 0 {
 			p := float64(l.White) / float64(j)
 			// Precision is the whole percent it always was in the API.
