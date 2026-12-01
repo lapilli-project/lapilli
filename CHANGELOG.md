@@ -22,9 +22,9 @@
 
 ### Fixed
 
-- A row of the overview's heat map ("where the noise is") kept its week shades
-  and numbers under the pointer; they vanished while the pointer was on it. The
-  row's name and totals are tinted instead, as in any table.
+- A row of the overview's heat map lost its week shades and numbers while the
+  pointer was on it (since 0.11.0); it keeps them now, and the row's name and
+  totals are tinted instead, as in any table.
 - On the rules list a column head that wraps keeps its sort arrow on its last
   word instead of between two, and the incidents count has a clear gap from the
   12-week bars beside it.
@@ -44,7 +44,9 @@
 - Incidents: "Write one down" is one way, the button at the top; its form is a
   section with a Cancel link, only on the page when asked for, and it comes back
   with what was typed and what is wrong. Unfiltered lists of incidents, rules,
-  tasks and proposals say "4 incidents", not "4 of 4 incidents".
+  tasks and proposals say "4 incidents", not "4 of 4 incidents", and when
+  some of the incidents don't judge firings, the incidents page says how many
+  do. The links that say to write incidents down open the form.
 
 ## [0.75.1] - 2026-12-01
 
