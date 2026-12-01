@@ -385,7 +385,7 @@ func savedNote(lang string, q url.Values) (text, href string) {
 		return "", ""
 	}
 	format, ok := savedTexts[m[1]]
-	if !ok {
+	if !ok || rowKinds[m[1]] {
 		return "", ""
 	}
 	view := savedViews[m[1]]
@@ -409,10 +409,45 @@ func savedNote(lang string, q url.Values) (text, href string) {
 	return tr(lang, format), ""
 }
 
-// wroteAbout answers a form that worked and was about one thing, ref (a
-// firing's rule and time, an incident's id): back to to, a page of this
-// server with a fragment, perhaps, saying so, and what it was about.
-func (s *Server) wroteAbout(w http.ResponseWriter, r *http.Request, to, saved, ref string) {
+// rowKinds are the writes that were about one firing's row, whose notice
+// is drawn in that row, and says what the ledger knows of the firing:
+// never text from the query (sfiring is its id; sref, for "real", the
+// incident written).
+var rowKinds = map[string]bool{"verdict": true, "verdict-undone": true, "real": true, "real-already": true}
+
+// savedAbout is what a write about one firing's row says, the row it says
+// it in (the firing's id) and where to see what it kept. It is worked out
+// from the ledger, from the firing's id and, for an incident written, its
+// id, and says nothing for one that isn't there: the query's own words
+// are never shown. "" for a write that isn't about a row.
+func (s *Server) savedAbout(ctx context.Context, lang string, q url.Values) (text, href string, row int64) {
+	m := savedRe.FindStringSubmatch(q.Get("saved"))
+	if m == nil || !rowKinds[m[1]] {
+		return
+	}
+	row, err := strconv.ParseInt(q.Get("sfiring"), 10, 64)
+	if err != nil || row <= 0 {
+		return "", "", 0
+	}
+	f, err := s.l.FiringByID(ctx, row)
+	if err != nil {
+		return "", "", 0
+	}
+	format := savedTexts[m[1]]
+	if m[1] != "real" {
+		return tr(lang, format, s.firingName(f)), "", row
+	}
+	id := q.Get("sref")
+	if in, err := s.l.IncidentByID(ctx, id); err != nil || in.ID != id {
+		return "", "", 0
+	}
+	return tr(lang, format, id), fmt.Sprintf(savedViews["real"], url.PathEscape(id)), row
+}
+
+// wroteAbout answers a form that worked and was about one firing's row:
+// back to to, a page of this server with a fragment, perhaps, saying so
+// (saved) and which firing it was (row), and for "real", the incident ref.
+func (s *Server) wroteAbout(w http.ResponseWriter, r *http.Request, to, saved, ref string, row int64) {
 	to, frag, _ := strings.Cut(to, "#")
 	to = safeBack(to, "/")
 	u, err := url.Parse(to)
@@ -421,7 +456,10 @@ func (s *Server) wroteAbout(w http.ResponseWriter, r *http.Request, to, saved, r
 	}
 	q := u.Query()
 	q.Set("saved", saved)
-	q.Set("sref", ref)
+	if ref != "" {
+		q.Set("sref", ref)
+	}
+	q.Set("sfiring", strconv.FormatInt(row, 10))
 	u.RawQuery = q.Encode()
 	to = u.String()
 	if frag != "" {

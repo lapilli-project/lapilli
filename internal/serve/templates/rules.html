@@ -25,15 +25,15 @@
 {{if $b.May}}<p class="quiet bulk-hint">{{t "Pick rules to act on several at once."}}</p>{{end}}
 {{if not $b.May}}{{with offOf $ "Make a task for each" "editor" "bulk-why"}}<p class="quiet bulk-off">{{t "Acting on several rules at once"}} — {{if .WhyOf}}{{tbdi .Why .WhyOf}}{{else}}{{tbdi .Why}}{{end}}</p>{{end}}{{end}}
 <div class="scroll"><table class="rules-table"><caption class="vh">{{t "Rules"}}</caption>
-<thead><tr>{{if $b.May}}<th scope="col" class="pick"><span class="vh">{{t "Pick"}}</span> <a class="pick-skip" href="#bulk-bar">{{t "Go to the actions for the picked"}}</a></th>{{end}}{{template "sorth" (sortcol .Heads "name" "Rule" "rule")}}{{template "sorth" (sortcol .Heads "fired" "Fired" "n")}}{{template "sorth" (sortcol .Heads "precision" "Precision" "n")}}{{template "sorth" (sortcol .Heads "caught" "○ Caught" "n nw")}}{{template "sorth" (sortcol .Heads "nothing" "● Nothing" "n nw")}}{{if .Sum.Unjudged}}<th scope="col" class="n">{{t "? Not judged"}}</th>{{end}}{{template "sorth" (sortcol .Heads "episodes" "Episodes" "n")}}{{if .Responding}}{{template "sorth" (sortcol .Heads "actionable" "Actionable" "n")}}{{end}}{{template "sorth" (sortcol .Heads "refired" "Refired" "n")}}{{if .Deploys}}{{template "sorth" (sortcol .Heads "deploys" "During deploys" "n")}}{{end}}{{template "sorth" (sortcol .Heads "incidents" "Incidents" "n")}}<th scope="col" class="wk12">{{t "12 weeks"}}<small>{{t "one scale: %d a week at most" .SparkMost}}</small></th><th scope="col">{{t "Team"}}</th>{{if $.View.SevCol}}<th scope="col">{{t "Severity"}}</th>{{end}}</tr></thead>
+<thead><tr>{{if $b.May}}<th scope="col" class="pick"><span class="vh">{{t "Pick"}}</span></th>{{end}}{{template "sorth" (sortcol .Heads "name" "Rule" "rule")}}{{template "sorth" (sortcol .Heads "fired" "Fired" "n")}}{{template "sorth" (sortcol .Heads "precision" "Precision" "n")}}{{template "sorth" (sortcol .Heads "caught" "○ Caught" "n nw")}}{{template "sorth" (sortcol .Heads "nothing" "● Nothing" "n nw")}}{{if .Sum.Unjudged}}<th scope="col" class="n">{{t "? Not judged"}}</th>{{end}}{{template "sorth" (sortcol .Heads "episodes" "Episodes" "n")}}{{if .Responding}}{{template "sorth" (sortcol .Heads "actionable" "Actionable" "n")}}{{end}}{{template "sorth" (sortcol .Heads "refired" "Refired" "n")}}{{if .Deploys}}{{template "sorth" (sortcol .Heads "deploys" "During deploys" "n")}}{{end}}{{template "sorth" (sortcol .Heads "incidents" "Incidents" "n")}}<th scope="col" class="wk12">{{t "12 weeks"}}<small>{{t "one scale: %d a week at most" .SparkMost}}</small></th><th scope="col">{{t "Team"}}</th>{{if $.View.SevCol}}<th scope="col">{{t "Severity"}}</th>{{end}}</tr></thead>
 <tbody>{{range .Rows}}{{$notes := .Notes}}
 <tr class="{{if .Noisy}}noisy{{end}}">
-  {{if $b.May}}<td class="pick"><input type="checkbox" name="rule" value="{{.Name}}" aria-label="{{.Name}}"></td>{{end}}
+  {{if $b.May}}<td class="pick"><input type="checkbox" name="rule" value="{{.Name}}" aria-label="{{.Name}}"><a class="pick-skip" href="#bulk-bar">{{t "Go to the actions for the picked"}}</a></td>{{end}}
   <th scope="row" class="rule id"><a href="{{$.Rule .Name}}"><bdi>{{wbr .Name}}</bdi></a> {{template "badges" (on $ .)}}{{if or $notes .Chips}}<details class="row-more"><summary>{{if eq $notes 1}}{{t "1 note"}}{{else if $notes}}{{t "%d notes" $notes}}{{else}}{{t "Labels"}}{{end}}</summary>{{if .Chips}}{{template "rulechips" .}}{{end}}{{if $notes}}{{template "rulenotes" .}}{{end}}</details>{{end}}</th>
   <td class="n">{{n .Firings}}</td><td class="n">{{n .Precision}}</td><td class="n">{{n .White}}</td><td class="n">{{n .Nothing}}</td>{{if $.View.Sum.Unjudged}}<td class="n">{{n .Unjudged}}</td>{{end}}<td class="n">{{if or .EpisodesCounted (not .Firings)}}{{.Episodes}}{{else}}–{{end}}</td>{{if $.View.Responding}}<td class="n">{{actionable .Responses}}</td>{{end}}<td class="n">{{n .Refired}}</td>{{if $.View.Deploys}}<td class="n">{{n .Deploys}}</td>{{end}}<td class="n">{{n .Incidents}}</td>
   <td class="wk12">{{template "spark" .Spark}}</td>
   <td class="name team">{{with .Team}}<bdi>{{wbr .}}</bdi>{{else}}–{{end}}</td>
-  {{if $.View.SevCol}}<td class="name">{{with .Severity}}<bdi>{{.}}</bdi>{{else}}–{{end}}</td>{{end}}
+  {{if $.View.SevCol}}<td class="name sev">{{with .Severity}}<bdi>{{.}}</bdi>{{else}}–{{end}}</td>{{end}}
 </tr>{{end}}</tbody>
 <tfoot><tr><th scope="row"{{if $b.May}} colspan="2"{{end}}>{{if gt .Pages 1}}{{t "%d rules on every page, in total" .Shown}}{{else if eq (len .Rows) 1}}{{t "The rule shown"}}{{else}}{{t "%d rules shown, in total" (len .Rows)}}{{end}}{{if or .Sum.Notified .Sum.Uncounted .Sum.AsleepBlack .Sum.OffHoursBlack .Sum.Excused}}<details class="row-more"><summary>{{t "Notes"}}</summary>{{template "sumnotes" .Sum}}</details>{{end}}</th>
   <td class="n">{{n .Sum.Firings}}</td><td class="n">{{n .Sum.Precision}}</td><td class="n">{{n .Sum.White}}</td><td class="n">{{n .Sum.Nothing}}</td>{{if .Sum.Unjudged}}<td class="n">{{n .Sum.Unjudged}}</td>{{end}}<td class="n">{{if .Sum.EpisodesCounted}}{{.Sum.Episodes}}{{else}}–{{end}}</td>{{if .Responding}}<td class="n">{{n .Sum.Actionable}}</td>{{end}}<td class="n">{{n .Sum.Refired}}</td>{{if .Deploys}}<td class="n">{{n .Sum.Deploys}}</td>{{end}}<td></td><td class="wk12"></td><td></td>{{if .SevCol}}<td></td>{{end}}</tr></tfoot>
@@ -99,7 +99,7 @@ reverses it when it is the one in force. */}}
 
 {{/* The rules list's bar for the rules picked: it shows when one is, and
 every button is quiet, the one that writes most last. */}}
-{{define "rulesbulk"}}{{$b := .V.Bulk}}{{$p := .P}}<fieldset class="bulk-bar" id="bulk-bar" tabindex="-1"><legend>{{t "Picked:"}} <output class="picked-n"></output></legend>
+{{define "rulesbulk"}}{{$b := .V.Bulk}}{{$p := .P}}<div class="bulk-bar" id="bulk-bar" tabindex="-1"><fieldset class="bulk-fields"><legend>{{t "Picked:"}} <output class="picked-n"></output></legend>
 <button class="quiet-button" name="do" value="task">{{t "Make a task for each"}}</button>
 <span class="bulk-set"><label>{{t "Disposition"}} <select name="status"><option value="">{{t "Undecided"}}</option>{{range list "keep" "tune" "retire"}}<option value="{{.}}">{{t .}}</option>{{end}}</select></label>
 <button class="quiet-button" name="do" value="status">{{t "Set the disposition"}}</button></span>
@@ -109,7 +109,7 @@ every button is quiet, the one that writes most last. */}}
 <label>{{t "A new \"for\""}} <input name="for" maxlength="20" size="8" aria-describedby="bulk-for-eg{{if not $b.Propose}} {{$pw}}{{end}}"{{if not $b.Propose}} disabled{{end}}></label> <small class="hint-text" id="bulk-for-eg">{{t "For example: %s" "15m"}}</small>
 {{if $b.Propose}}<button class="quiet-button" name="do" value="propose">{{t "Propose"}}</button>{{else if $b.ProposeWhy}}{{template "off" (quiet (offWhy "Propose" "bulk-propose-why" $b.ProposeWhy))}}{{else}}{{template "off" (again (quiet (offOf $p "Propose" "editor" "bulk-team-why")))}}{{end}}</span>
 <p class="quiet">{{t "At most %d rules at a time, %d for proposals, and only those you may change; each proposal is backtested and waits for a person to approve it." 100 20}}</p>
-</fieldset>{{end}}
+</fieldset></div>{{end}}
 
 {{/* A row's labels, each a chip that picks the rules with it too; one in
 the search already is drawn solid, and isn't a link; past five, the rest

@@ -73,11 +73,7 @@ func (s *Server) postVerdict(w http.ResponseWriter, r *http.Request) {
 // sent from, at the firing's row, saying which firing it was for.
 func (s *Server) verdictDone(w http.ResponseWriter, r *http.Request, k ledger.FiringKey, saved string) {
 	to := s.verdictBack(r, k)
-	if f, err := s.l.FiringByID(r.Context(), k.ID); err == nil {
-		s.wroteAbout(w, r, to, saved, s.firingName(f))
-		return
-	}
-	back(w, r, to)
+	s.wroteAbout(w, r, to, saved, "", k.ID)
 }
 
 // firingName is a firing as a notice names it: its rule and its start.

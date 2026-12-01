@@ -24,7 +24,7 @@ func TestFiringsRange(t *testing.T) {
 		if code != http.StatusOK {
 			t.Errorf("%s: %d", q, code)
 		}
-		if strings.Contains(q, "from=") && !strings.Contains(body, "11-02 00:00 – 11-03 00:00") {
+		if strings.Contains(q, "from=") && !strings.Contains(body, "Alert history, 2026-11-02 00:00 – 2026-11-03 00:00") {
 			t.Errorf("%s: its range isn't said", q)
 		}
 	}

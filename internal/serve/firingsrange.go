@@ -121,32 +121,44 @@ func lastNight(h *verdict.Hours, now time.Time) (from, to time.Time, found bool)
 }
 
 // rangeStrip is a stretch of time's firings an hour at a time: each cell an
-// hour from the first whole one, labelled by its day and hour.
-func (s *Server) rangeStrip(from, to time.Time, starts []startCount, capped bool) dayStrip {
+// hour, counted from the first whole one by the hours that have passed, so
+// that the two 01:00 hours of a night the clocks go back are two cells.
+// The strip is exactly as wide as its hours; its labels sit at its ends and
+// middle (docs/design/ui.md, "Alert history"). Hours that were over before
+// began, when the ledger began to hold firings, are not known, as a day's
+// are.
+func (s *Server) rangeStrip(from, to time.Time, starts []startCount, capped bool, began time.Time) dayStrip {
 	loc := s.cfg.Loc
 	first := from.In(loc)
-	first = time.Date(first.Year(), first.Month(), first.Day(), first.Hour(), 0, 0, 0, loc)
+	first = first.Add(-time.Duration(first.Minute())*time.Minute - time.Duration(first.Second())*time.Second - time.Duration(first.Nanosecond()))
 	st := dayStrip{Left: hourLeft, Capped: capped}
-	at := map[int64]int{}
-	hourOf := func(t time.Time) int64 {
-		t = t.In(loc)
-		return time.Date(t.Year(), t.Month(), t.Day(), t.Hour(), 0, 0, 0, loc).Unix()
-	}
+	label := map[string]int{}
 	for t := first; t.Before(to); t = t.Add(time.Hour) {
 		i := len(st.Hours)
-		at[hourOf(t)] = i
-		c := hourCell{Hour: t.In(loc).Format("01-02 15:00"), X: hourLeft + i*hourStep, Clock: 1}
+		l := t.In(loc).Format("01-02 15:00")
+		label[l]++
+		c := hourCell{Hour: l, X: hourLeft + i*hourStep, Clock: 1}
 		if t.After(s.now()) {
 			c.toCome = 1
 		}
+		if !began.IsZero() && !t.Add(time.Hour).After(began) {
+			c.over = 1
+		}
 		st.Hours = append(st.Hours, c)
 	}
-	// As wide as a day's strip at least, so that a short stretch's bars are
-	// as wide as a day's, not blown up to the page.
-	st.Width = max(len(st.Hours), 24) * hourStep
+	// Two hours of one name (the clocks went back) say which by the zone.
+	for i := range st.Hours {
+		if t := first.Add(time.Duration(i) * time.Hour); label[st.Hours[i].Hour] > 1 {
+			st.Hours[i].Hour += " " + t.In(loc).Format("MST")
+		}
+	}
+	st.Width = len(st.Hours) * hourStep
 	for _, x := range starts {
-		i, ok := at[hourOf(x.Start)]
-		if !ok {
+		if x.Start.Before(first) {
+			continue
+		}
+		i := int(x.Start.Sub(first) / time.Hour)
+		if i >= len(st.Hours) {
 			continue
 		}
 		c := &st.Hours[i]
@@ -159,15 +171,20 @@ func (s *Server) rangeStrip(from, to time.Time, starts []startCount, capped bool
 	}
 	st.shape()
 	if n := len(st.Hours); n > 0 {
-		st.StartLabel, st.EndLabel = st.Hours[0].Hour, st.Hours[n-1].Hour
-		st.MidLabel = st.Hours[n/2].Hour
+		st.StartLabel = st.Hours[0].Hour
+		if n > 1 {
+			st.EndLabel = st.Hours[n-1].Hour
+		}
+		if n > 2 {
+			st.MidLabel = st.Hours[n/2].Hour
+		}
 	}
 	return st
 }
 
-// rangeText is a range as a person reads it: its two ends.
+// rangeText is a range as a person reads it: its two ends, with their days.
 func (s *Server) rangeText(a firingsAsk) string {
-	f := "01-02 15:04"
+	f := "2006-01-02 15:04"
 	return fmt.Sprintf("%s – %s", a.from.In(s.cfg.Loc).Format(f), a.to.In(s.cfg.Loc).Format(f))
 }
 

@@ -102,9 +102,9 @@
 
 {{if eq .Tab "firings"}}{{/* tab: firings */}}
 <section class="card" id="latest">
-<h2>{{t "Latest firings"}}</h2>
+<h2 id="latest-h">{{t "Latest firings"}}</h2>
 {{if .Responding}}<p class="tabs">{{t "Response"}}: <a href="{{$.Link $v.Path "tab" "firings"}}#latest"{{if not .ResponseKind}} aria-current="page"{{end}}>{{t "any"}}</a>{{range .ResponseKinds}} <a href="{{$.Link $v.Path "tab" "firings" "response" .Kind}}#latest"{{if .Current}} aria-current="page"{{end}}>{{t (respLabel .Kind)}} <span class="count">{{.N}}</span></a>{{end}}</p>{{end}}
-{{if .Latest}}<div class="scroll"><table><caption class="vh">{{t "Latest firings"}}</caption>
+{{if .Latest}}<div class="scroll"><table aria-labelledby="latest-h">
 <thead><tr><th scope="col">{{t "Verdict"}}</th><th scope="col">{{t "Start"}}</th><th scope="col">{{t "End"}}</th><th scope="col" class="n">{{t "Notified"}}</th><th scope="col">{{t "Labels"}}</th>{{if .Responding}}<th scope="col">{{t "Response"}}</th>{{end}}<th scope="col">{{t "What people said"}}</th></tr></thead>
 <tbody>{{range .Latest}}<tr><td class="stone">{{template "stone" .}}{{if .Refired}} {{t "refired"}}{{end}}{{range .Kinds}} <span class="badge status-unknown"><bdi>{{.}}</bdi></span>{{end}}{{if gt .EpisodeFirings 1}} <span class="quiet">{{t "of an episode of %d firings from %s" .EpisodeFirings (at $loc .EpisodeStart)}}</span>{{end}}</td><th scope="row" class="t id">{{at $loc .Start}}</th><td class="t">{{if .End.IsZero}}{{t "firing"}}{{else}}{{at $loc .End}}{{end}}</td><td class="n notified">{{template "notified" .}}</td><td class="labels">{{.Labels}}</td>{{if $v.Responding}}<td class="response">{{template "response" (on $ .)}}</td>{{end}}<td class="said">{{template "verdict" (verdictOf $ . $v.Here)}}</td></tr>{{end}}</tbody>
 </table></div>
@@ -119,7 +119,7 @@
 {{with $v.RefiredOf}}<div><dt>{{t "Whole weeks with a refire"}}</dt><dd>{{$v.RefiredWeeks}}<small>{{t "of the last %d whole weeks" .}}</small></dd></div>{{end}}
 </dl>
 <p class="quiet">{{t "A firing re-fired when it started within %s of the same alert last resolving." .Within}}</p>
-{{if $v.Refired}}<div class="scroll" tabindex="0" role="region" aria-labelledby="refired-h"><table><caption class="vh">{{t "Refired"}}</caption>
+{{if $v.Refired}}<div class="scroll" tabindex="0" role="region" aria-labelledby="refired-h"><table aria-labelledby="refired-h">
 <thead><tr><th scope="col">{{t "Week"}}</th><th scope="col" class="n">{{t "Fired"}}</th><th scope="col" class="n">{{t "Refired"}}</th><th scope="col" class="n">{{t "Share"}}</th></tr></thead>
 <tbody>{{range .Weeks}}<tr><th scope="row">{{.Week}}</th><td class="n">{{n .Firings}}</td><td class="n">{{n .Refired}}</td><td class="n">{{n .Shared}}</td></tr>{{end}}</tbody>
 </table></div>

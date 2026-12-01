@@ -3858,7 +3858,7 @@
  "Propose a rule that catches %s": "Proponer una regla que detecte %s",
  "To catch %s, which no rule caught.": "Para detectar %s, que ninguna regla detectó.",
  "To catch %s, the rule carries its labels: %s.": "Para detectar %s, la regla lleva sus etiquetas: %s.",
- "Rules about it didn't fire for it, below.": "Reglas sobre esto no dispararon: abajo.",
+ "Rules about it didn't fire for it, below.": "Las reglas relacionadas con él no se dispararon; están abajo.",
  "Rules about it that didn't fire": "Reglas sobre esto que no dispararon",
  "They carry a label this incident has, or their name or query says what it is about, and nothing they watch crossed its condition in time: look at what each watches, or propose a rule that does.": "Tienen una etiqueta que tiene este incidente, o su nombre o consulta habla de lo mismo, y nada de lo que vigilan cruzó su condición a tiempo: revisa qué vigila cada una, o propón una regla que lo haga.",
  "This week so far (%d of 7 days): %s.": "Esta semana hasta ahora (%d de 7 días): %s.",
@@ -3872,5 +3872,8 @@
  "%d rules on every page, in total": "Las %d reglas de todas las páginas, en total",
  "1 older comment": "1 comentario anterior",
  "%d older comments": "%d comentarios anteriores",
- "%d more teams": "%d equipos más"
+ "%d more teams": "%d equipos más",
+ "Not known: this stretch is before the ledger began to hold firings, on %s. It doesn't mean nothing fired.": "No se sabe: este tramo es anterior a que el libro registrara disparos, el %s. No significa que no se disparara nada.",
+ "Counted over the week shown.": "Contado en la semana mostrada.",
+ "Counted over the %d weeks shown.": "Contado en las %d semanas mostradas."
 }

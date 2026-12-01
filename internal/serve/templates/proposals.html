@@ -200,7 +200,7 @@ reader who may propose nothing is told so, as before, with the link. */}}
 {{if $open}}<p>{{template "off" (quiet (again (offWhy $retire "propose-open" $why)))}}</p>{{else}}<form method="post" action="/proposals"><input type="hidden" name="rule" value="{{.Name}}">{{if .Spare}}<input type="hidden" name="from" value="spare">{{end}}<input type="hidden" name="kind" value="{{.RetireKind}}"><button class="quiet-button">{{t $retire}}</button></form>{{end}}
 </section>{{else}}<section class="card" id="propose">
 <h2>{{t "Propose a change"}}</h2>
-<p>{{if and $.Status.Teams .OwnerTeam}}{{template "off" (offTeam $ "Propose a change" "propose-why" .OwnerTeam)}}{{else}}{{template "off" (offOf $ "Propose a change" "editor" "propose-why")}}{{end}}{{with $open}} <a href="{{$.Link (printf "/proposals/%d" .)}}">#{{.}}</a>{{end}}</p>
+<p>{{if and $.Status.Teams .OwnerTeam}}{{template "off" (aria (offTeam $ "Propose a change" "propose-why" .OwnerTeam))}}{{else}}{{template "off" (aria (offOf $ "Propose a change" "editor" "propose-why"))}}{{end}}{{with $open}} <a href="{{$.Link (printf "/proposals/%d" .)}}">#{{.}}</a>{{end}}</p>
 </section>{{end}}
 {{end}}{{end}}
 

@@ -105,7 +105,7 @@ func (s *Server) taskLinksOf(r *http.Request) taskLinks {
 	with := func(k, v string) string {
 		u := url.Values{}
 		for key, vs := range q {
-			if key != k && key != "saved" && key != "sref" {
+			if key != k && key != "saved" && key != "sref" && key != "sfiring" {
 				u[key] = vs
 			}
 		}

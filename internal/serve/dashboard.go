@@ -343,6 +343,8 @@ type dashboard struct {
 	// UnownedMissed are the weeks' missed incidents no team owns, left out
 	// of a team's numbers: said on its overview, with a way to own them.
 	UnownedMissed int
+	// UnownedWeeks is how many weeks they were counted over.
+	UnownedWeeks int `json:"-"`
 	// TeamNoRules says the team picked owns no rule yet.
 	TeamNoRules bool
 	// MovedVerdicts are people's verdicts to look at again: those the
@@ -618,6 +620,7 @@ func (s *Server) overview(r *http.Request) (any, error) {
 		}
 		if team != nil && in.Counts && !o.ownedByAny(in) && byWeek[w] != nil && t.stateAll(in, w) == "missed" {
 			v.UnownedMissed++
+			v.UnownedWeeks = len(byWeek)
 		}
 		if !in.Counts || (team != nil && !o.ownsIncident(*team, in)) {
 			continue

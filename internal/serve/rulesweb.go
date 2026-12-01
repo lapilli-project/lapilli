@@ -763,11 +763,7 @@ func (s *Server) rulesList(r *http.Request) (any, error) {
 		b.c.Team, b.c.TeamSet = "", true
 		v.Chips = append(v.Chips, chip{Group: "Team", Value: c.Team, Raw: true, Href: b.url()})
 	}
-	if a.week != "" {
-		b := a
-		b.week = ""
-		v.Chips = append(v.Chips, chip{Group: "Week of", Value: a.week, Raw: true, Href: b.url()})
-	}
+	// A picked week is the period bar's: its one control, not a chip too.
 	// A kind of marked window: the counts inside it, or outside; each kind
 	// a link to its, as a facet's options are.
 	if a.during != "" || a.outside != "" {

@@ -3444,7 +3444,7 @@ var funcs = template.FuncMap{
 	// span says what a period of n weeks is from the day it starts.
 	"span": func(n int, from string) string { return spanText("en", n, from) },
 	// unowned says how many missed incidents no team owns.
-	"unowned": func(n int) string { return unownedNote("en", n) },
+	"unowned": func(n, weeks int) string { return unownedNote("en", n, weeks) },
 	// mul100 is a share as a number of percent.
 	"mul100": func(f float64) float64 { return 100 * f },
 	"input": func(loc *time.Location, t time.Time) string {
