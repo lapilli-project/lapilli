@@ -313,7 +313,19 @@ details.picker.end > ul { left: auto; right: 0; min-width: 0; }
 details.picker li.role { padding: var(--sp-1) var(--sp-3); color: var(--dim); }
 /* A group in an account's list: the languages, under their name. */
 details.picker li.group { margin-top: var(--sp-1); padding-top: var(--sp-1); border-top: 1px solid var(--line); }
-details.picker .group-k { display: block; padding: 0 var(--sp-3) .1rem; font-size: var(--fs-xs); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); }
+/* The account menu's language row: its name, the one in use, then the choices. */
+details.picker li.group:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+details.sub > summary { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-4); padding: var(--sp-1) var(--sp-3); border-radius: var(--r-control); color: var(--ink); cursor: pointer; list-style: none; }
+details.sub > summary::-webkit-details-marker { display: none; }
+details.sub > summary:hover { background: var(--panel); }
+details.sub .sub-v { color: var(--dim); overflow-wrap: anywhere; text-align: right; }
+details.sub .sub-v::after { content: " ›"; content: " ›" / ""; }
+details.sub[open] .sub-v::after { content: " ⌄"; content: " ⌄" / ""; }
+details.sub > ul { margin-left: var(--sp-3); padding-left: var(--sp-1); border-left: 1px solid var(--line-strong); }
+.kept { margin: 0; padding: var(--sp-1) var(--sp-3); font-size: var(--fs-xs); color: var(--dim); }
+.menu-end .kept { padding-top: var(--sp-2); }
+/* The round mark before who is signed in (their letter) or the language (a globe). */
+.av { display: inline-flex; flex: none; align-items: center; justify-content: center; box-sizing: border-box; width: 1.5rem; height: 1.5rem; border: 1px solid transparent; border-radius: 50%; background: var(--accent-wash); color: var(--ink); font-size: var(--fs-xs); font-weight: 600; line-height: 1; }
 details.picker li.group ul { list-style: none; margin: 0; padding: 0; }
 details.picker li.group + li { margin-top: var(--sp-1); padding-top: var(--sp-1); border-top: 1px solid var(--line); }
 details.picker li form { margin: 0; display: block; }

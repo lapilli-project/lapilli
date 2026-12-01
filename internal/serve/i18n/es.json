@@ -3887,5 +3887,6 @@
  "%d more teams": "%d equipos más",
  "Not known: this stretch is before the ledger began to hold firings, on %s. It doesn't mean nothing fired.": "No se sabe: este tramo es anterior a que el libro registrara disparos, el %s. No significa que no se disparara nada.",
  "Counted over the week shown.": "Contado en la semana mostrada.",
- "Counted over the %d weeks shown.": "Contado en las %d semanas mostradas."
+ "Counted over the %d weeks shown.": "Contado en las %d semanas mostradas.",
+ "Kept in this browser": "Se guarda en este navegador"
 }

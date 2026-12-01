@@ -516,7 +516,7 @@ func TestSidebar(t *testing.T) {
 		}
 		// Language is a picker at the top bar's end where no one is signed in,
 		// in the account's list where someone is, and never the sidebar's foot.
-		if strings.Contains(body, `<nav class="side-lang"`) || strings.Contains(body, `picker end acct lang`) == (who != "") {
+		if strings.Contains(body, `<nav class="side-lang"`) || strings.Contains(body, `<details class="sub" open>`) == (who != "") {
 			t.Errorf("%q: the languages are misplaced", who)
 		}
 		if !slices.Equal(crumbs, []string{"Monitoring", "Rules", "Errors"}) || !strings.Contains(body, `<span aria-current="page"><bdi>Errors</bdi></span>`) {

@@ -3416,9 +3416,16 @@ var funcs = template.FuncMap{
 	"shown": rules.Shown,
 	// code is an argument tbdi sets as code, as the page sets the
 	// selector or expression beside it.
-	"code":  func(s string) asCode { return asCode(s) },
-	"hops":  hopsOf,
-	"who":   func(by string) string { return by }, // likewise
+	"code": func(s string) asCode { return asCode(s) },
+	"hops": hopsOf,
+	"who":  func(by string) string { return by }, // likewise
+	// initial is the first letter of a name, upper-cased: an avatar's.
+	"initial": func(name string) string {
+		for _, r := range name {
+			return strings.ToUpper(string(r))
+		}
+		return ""
+	},
 	"dur":   shownDur,
 	"delay": verdict.Delay,
 	"path":  url.PathEscape,

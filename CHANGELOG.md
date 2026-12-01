@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Changed
+
+- The account and the language are one menu at the top bar's end, signed in
+  or not: a round mark (your initial, or a globe), then your name or the
+  language, and in it a Language row that shows the language in use and opens
+  to the choices, with a note that it is kept in this browser (in the phone's
+  menu foot too).
+
 ## [0.75.1] - 2026-12-01
 
 A deeper audit of the web UI, under the pages: what each number counts,

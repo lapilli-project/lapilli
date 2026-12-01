@@ -548,19 +548,24 @@ team's (`name="bar-ctx"`). Both stay on one row at 320 px in every language,
 and the team's name keeps the room that is left. A period alone (a rule's
 page) keeps its links at every width, and wider than 640 px the links stay.
 
-Who is signed in is at the top bar's right end, on every page (an error
-too, not signed out): a `<details>` picker drawn as the team's, its list
-opening under it with its right edge on the page's, scrolling when long.
-Its summary is their name, "Signed in as" read out before it; opened, it
-says their role, has the language (below), and Sign out, a `POST
-/auth/logout` form, for a session. The language is a group of the list, "Language": every
-language by its own name (`lang`, `hreflang`; the one chosen has
-`aria-current="true"`) and, first, "Browser's language", which forgets the
-choice (`/lang?to=auto` deletes the `lang` cookie): it is the current one
-while no language is chosen. With no one named (a server that names
-people, and a request with none, says "anonymous": that is no one), the
-languages are a picker at the top bar's end and a quiet "read-only" stands before it
-bar's end, if the server is, after it the language picker. The footer keeps
+The account is at the top bar's right end, on every page (an error
+too), one `<details>` picker drawn as the team's, its list opening under it
+with its right edge on the page's, scrolling when long. Its summary is a round
+mark (1.5rem, the accent's wash) then a label. Signed in, the mark is the first
+letter of their name, upper-cased, and the label their name, "Signed in as" read
+out before it; with no one named (a server that names people, and a request
+with none, says "anonymous": that is no one), the mark is a globe and the label
+the language in use, "Language:" read out before it. Opened, it says their role
+(signed in), then has one row, "Language": a nested `<details>` whose summary
+shows the language in use at its right, "Browser's language (English)" while none
+is chosen, then "›" (or "⌄" when open). It holds every language by its own name
+(`lang`, `hreflang`; the one chosen has `aria-current="true"`) and, first,
+"Browser's language", which forgets the choice (`/lang?to=auto` deletes the
+`lang` cookie): it is the current one while no language is chosen. Under them, a
+quiet note says it is kept in this browser (a cookie). The row is open when no
+one is signed in (it is all the menu holds) and closed when someone is; then
+comes Sign out, a `POST /auth/logout` form, for a session. A quiet "read-only"
+stands before the picker when no one is named and the server is read-only. The footer keeps
 the version and the time zone.
 
 ### The mark

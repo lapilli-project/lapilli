@@ -3887,5 +3887,6 @@
  "%d more teams": "他のチーム %d 件",
  "Not known: this stretch is before the ledger began to hold firings, on %s. It doesn't mean nothing fired.": "不明: この範囲は台帳が発火を保持し始めた %s より前です。発火がなかったという意味ではありません。",
  "Counted over the week shown.": "表示している 1 週間で数えています。",
- "Counted over the %d weeks shown.": "表示している %d 週間で数えています。"
+ "Counted over the %d weeks shown.": "表示している %d 週間で数えています。",
+ "Kept in this browser": "このブラウザに保存されます"
 }

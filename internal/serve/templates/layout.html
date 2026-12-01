@@ -34,16 +34,13 @@
   <label><span class="vh">{{t "Search"}}</span> <input type="search" name="q" value="{{.Q}}" maxlength="500" placeholder="{{t "Rules, incidents, teams"}}"></label>
   <button class="quiet-button">{{t "Search"}}</button>
 </form>{{end}}
-{{- if .Status.SignedIn}}
-  <details class="picker end acct"><summary><span class="vh">{{t "Signed in as"}} </span><span class="picked"><bdi>{{who .Status.User}}</bdi></span></summary>
+{{- if not .Status.SignedIn}}{{if .Status.ReadOnly}}<span class="quiet read-only">{{t "read-only"}}</span>{{end}}{{end}}
+  <details class="picker end acct">{{if .Status.SignedIn}}<summary><span class="av" aria-hidden="true">{{initial (who .Status.User)}}</span><span class="vh">{{t "Signed in as"}} </span><span class="picked"><bdi>{{who .Status.User}}</bdi></span></summary>
   <ul>{{if .Status.Role}}<li class="role">{{.Status.Role}}</li>{{end}}
-  <li class="group"><span class="group-k" id="acct-lang">{{t "Language"}}</span>
-  {{template "langlinks" .}}</li>
-  {{if .Status.SignOut}}<li><form class="signout" method="post" action="/auth/logout"><button type="submit">{{t "Sign out"}}</button></form></li>{{end}}</ul></details>
-{{- else}}
-  {{- if .Status.ReadOnly}}<span class="quiet read-only">{{t "read-only"}}</span>{{end}}
-  <details class="picker end acct lang"><summary><span class="vh">{{t "Language"}}: </span><span class="picked">{{range .Langs}}{{if .Used}}{{.Name}}{{end}}{{end}}</span></summary>
-  {{template "langlinks" .}}</details>{{end}}
+  <li class="group">{{template "langsub" .}}</li>
+  {{if .Status.SignOut}}<li><form class="signout" method="post" action="/auth/logout"><button type="submit">{{t "Sign out"}}</button></form></li>{{end}}</ul>
+  {{- else}}<summary><span class="av" aria-hidden="true"><svg class="find-icon" viewBox="0 0 20 20" width="14" height="14"><circle cx="10" cy="10" r="7.5"/><ellipse cx="10" cy="10" rx="3.2" ry="7.5"/><path d="M2.5 10h15"/></svg></span><span class="vh">{{t "Language"}}: </span><span class="picked">{{range .Langs}}{{if .Used}}{{.Name}}{{end}}{{end}}</span></summary>
+  <ul><li class="group">{{template "langsub" .}}</li></ul>{{end}}</details>
 </div>
 </div>
 {{if or .Status.HasNotices .Status.Doing}}<section class="statuses" aria-label="{{t "Status"}}">
@@ -70,9 +67,13 @@ one, behind the one line that says the worst of them and how many. */}}
 {{- if .Status.HealthMore}}<p class="status notice status-bad"><span class="sign" aria-hidden="true">✕</span> {{t "%d more data sources are down or quiet." .Status.HealthMore}} <a href="{{.Link "/sources"}}">{{t "Data sources"}}</a></p>{{end}}
 {{- with .Status}}{{if .Err}}<div class="status notice status-bad"><p><span class="sign" aria-hidden="true">✕</span> {{.ErrLead}}{{if .ErrSource}} <a href="{{$.Link "/sources"}}">{{t "Data sources"}}</a>{{end}}</p><details class="why"><summary>{{t "The error"}}</summary><p>{{flagsAsCode .Err}}</p></details></div>{{end}}{{end}}{{end}}
 
-{{/* The languages, as links to choose one, each in its own: in the
-account's list, or in the picker at the top bar's end when no one is signed in. */}}
-{{define "langlinks"}}<ul {{if .Status.SignedIn}}aria-labelledby="acct-lang"{{else}}aria-label="{{t "Language"}}"{{end}}><li><a href="{{.LangAuto.Href}}"{{if .LangAuto.Current}} aria-current="true"{{end}}>{{t "Browser's language"}}</a></li>{{range .Langs}}<li><a href="{{.Href}}" lang="{{.Code}}" hreflang="{{.Code}}"{{if .Current}} aria-current="true"{{end}}>{{.Name}}</a></li>{{end}}</ul>{{end}}
+{{/* The account menu's language row: "Language", the one in use, and the
+languages to choose from. Open when it is all the menu holds. */}}
+{{define "langsub"}}<details class="sub"{{if not .Status.SignedIn}} open{{end}}><summary><span class="sub-k" id="acct-lang">{{t "Language"}}</span><span class="sub-v">{{if .LangAuto.Current}}{{t "Browser's language"}} ({{range .Langs}}{{if .Used}}{{.Name}}{{end}}{{end}}){{else}}{{range .Langs}}{{if .Current}}{{.Name}}{{end}}{{end}}{{end}}</span></summary>
+{{template "langlinks" .}}<p class="kept">{{t "Kept in this browser"}}</p></details>{{end}}
+
+{{/* The languages, as links to choose one, each in its own. */}}
+{{define "langlinks"}}<ul aria-labelledby="acct-lang"><li><a href="{{.LangAuto.Href}}"{{if .LangAuto.Current}} aria-current="true"{{end}}>{{t "Browser's language"}}</a></li>{{range .Langs}}<li><a href="{{.Href}}" lang="{{.Code}}" hreflang="{{.Code}}"{{if .Current}} aria-current="true"{{end}}>{{.Name}}</a></li>{{end}}</ul>{{end}}
 
 {{/* What the bar's end holds, for a narrow screen, where the bar's end is
 left out: the language and who is signed in, at the foot of the menu, as
@@ -80,6 +81,7 @@ two plain lists. */}}
 {{define "menuend"}}<div class="menu-end">
 <p class="nav-group" id="menu-end-lang">{{t "Language"}}</p>
 <ul aria-labelledby="menu-end-lang"><li><a href="{{.LangAuto.Href}}"{{if .LangAuto.Current}} aria-current="true"{{end}}>{{t "Browser's language"}}</a></li>{{range .Langs}}<li><a href="{{.Href}}" lang="{{.Code}}" hreflang="{{.Code}}"{{if .Current}} aria-current="true"{{end}}>{{.Name}}</a></li>{{end}}</ul>
+<p class="kept">{{t "Kept in this browser"}}</p>
 {{- if .Status.SignedIn}}
 <p class="nav-group" id="menu-end-who">{{t "Signed in as"}} <bdi>{{who .Status.User}}</bdi></p>
 <ul aria-labelledby="menu-end-who">{{if .Status.Role}}<li class="role">{{.Status.Role}}</li>{{end}}{{if .Status.SignOut}}<li><form class="signout" method="post" action="/auth/logout"><button type="submit">{{t "Sign out"}}</button></form></li>{{end}}</ul>
