@@ -141,7 +141,7 @@ func TestTeamSaidInWords(t *testing.T) {
 	if strings.Contains(body, ">by its") {
 		t.Error("the team cell still says \"by its\"")
 	}
-	if strings.Contains(body, `class="team-by"`) || !strings.Contains(body, `<td class="name"><bdi>payments</bdi></td>`) {
+	if strings.Contains(body, `class="team-by"`) || !strings.Contains(body, `<td class="name team"><bdi>payments</bdi></td>`) {
 		t.Error("the team cell is the team alone: how it was found is the rule's page")
 	}
 }

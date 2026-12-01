@@ -242,7 +242,7 @@ const (
 	hourStep = 20
 	hourBar  = 14
 	hourTop  = 44.0
-	hourLeft = 30 // room for the scale
+	hourLeft = 2 // a margin: the scale is drawn beside the chart, in the page's type
 )
 
 func (s *Server) firingsPage(r *http.Request) (any, error) {

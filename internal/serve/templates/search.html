@@ -1,5 +1,5 @@
 {{define "search"}}{{$title := t "Search"}}{{template "top" (titled . $title)}}{{$loc := .Loc}}{{with .View}}
-<h1>{{$title}}</h1>
+<h1>{{dated $title}}</h1>
 {{if .TooLong}}<p class="notice status-bad"><span class="sign" aria-hidden="true">✕</span> {{t "The search is too long: 500 characters at most."}}</p>{{end}}
 {{with .Over}}<p class="notice status-bad"><span class="sign" aria-hidden="true">✕</span> {{tbdi "Left out: more than 20 words: %s." (shown (join . " "))}}</p>{{end}}
 {{if not .Q}}<p class="lede">{{t "Find a rule, an incident or a team by its name."}}</p>

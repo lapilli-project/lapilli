@@ -1,5 +1,5 @@
 {{define "incidents"}}{{$title := t "Incidents"}}{{template "top" (titled . $title)}}{{$loc := .Loc}}{{$ro := .Status.ReadOnly}}{{with .View}}
-<div class="head"><h1>{{$title}}</h1>{{$wk := ""}}{{$wkn := print .Weeks}}{{if .Week}}{{$wk = .Week}}{{$wkn = ""}}{{with $.Ctx.Weeks}}{{$wkn = print .}}{{end}}{{end}}{{template "action" (withHref (mainAction $ "Write one down" (not $ro) "editor" "") ($.Link "/incidents#add" "add" 1 "weeks" $wkn "week" $wk "source" .Source "signal" .Signal "state" .State))}}</div>
+<div class="head"><h1>{{dated $title}}</h1>{{$wk := ""}}{{$wkn := print .Weeks}}{{if .Week}}{{$wk = .Week}}{{$wkn = ""}}{{with $.Ctx.Weeks}}{{$wkn = print .}}{{end}}{{end}}{{template "action" (withHref (mainAction $ "Write one down" (not $ro) "editor" "") ($.Link "/incidents#add" "add" 1 "weeks" $wkn "week" $wk "source" .Source "signal" .Signal "state" .State))}}</div>
 <p class="lede">{{if .Week}}{{t "What went wrong in the week of %s, and what caught it." .Week}}{{else}}{{t "What went wrong, and what caught it."}} <span class="period">{{span .Weeks .SpanFrom}}</span>{{end}}</p>
 {{with .UnownedMissed}}<p class="notice status-unknown"><span class="sign" aria-hidden="true">?</span> {{unowned .}} <a href="{{$.Link "/teams"}}">{{t "Teams"}}</a></p>{{end}}
 {{$of := ""}}{{if eq .Of 1}}{{$of = t "%d of 1 incident" (len .Lines)}}{{else}}{{$of = t "%d of %d incidents" (len .Lines) .Of}}{{end}}{{template "filterrow" (frow $ .Chips $of .Clear false)}}
@@ -35,7 +35,7 @@
 {{end}}{{template "bottom" .}}{{end}}
 
 {{define "incident"}}{{$title := .View.ID}}{{with .View.Title}}{{$title = print $title " " .}}{{end}}{{template "top" (titled . $title)}}{{$loc := .Loc}}{{$ro := .Status.ReadOnly}}{{with .View}}
-<div class="head head-start"><h1>{{$title}}</h1>{{template "verdictbadge" .}}</div>
+<div class="head head-start"><h1>{{dated $title}}</h1>{{template "verdictbadge" .}}</div>
 {{if eq .Status "missed"}}{{if .Nearly}}{{with index .Nearly 0}}<p class="primary-next">{{if .May}}<a class="button" href="{{if .NewFor}}{{$.RuleAt .Rule "#propose" "tab" "proposals" "for" .NewFor "incident" $.View.ID}}{{else}}{{$.RuleAt .Rule "#propose" "tab" "proposals"}}{{end}}">{{if .NewFor}}{{t "Propose \"for\" %s on %s" .NewFor .Rule}}{{else}}{{t "Propose a new threshold on %s" .Rule}}{{end}}</a> <a class="button quiet" href="{{$.Link "/tasks" "rule" .Rule "incident" $.View.ID "kind" "tune" "title" (t "Make %s catch %s" .Rule $.View.ID) "team" .Team}}#add">{{t "Add a task: make %s catch it" .Rule}}</a>{{else}}{{template "off" (offTeam $ "Propose a change" "near-why" .Team)}}{{end}} <span>{{.Text}}.</span></p>{{end}}
 {{else if .Retro}}<p class="primary-next">{{if .MayPropose}}<a class="button" href="{{$.Link "/proposals/new" "incident" .ID}}">{{t "Propose a rule that catches %s" .ID}}</a>{{else}}{{template "off" (offOf $ "Propose a new rule" "editor" "new-rule-why")}}{{end}}{{if .Candidates}} <span>{{t "Rules about it didn't fire for it, below."}}</span>{{end}}</p>{{end}}{{end}}
 {{/* Its labels summed up: .Labels is the line its form changes, .Incident.Labels each name with its values. */}}{{$labels := labelsum .Incident.Labels}}

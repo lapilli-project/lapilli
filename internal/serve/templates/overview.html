@@ -1,11 +1,11 @@
 {{define "overview"}}{{$title := t "Nothing judged yet"}}{{$ptitle := $title}}{{if not .View.Empty}}{{$title = t "Week of %s" (day .Loc .View.From)}}{{$ptitle = print (t "Overview") " · " $title}}{{end}}{{template "top" (titled . $ptitle)}}{{$loc := .Loc}}{{with .View}}{{$d := .}}
 {{if .Empty}}
-<h1>{{$title}}</h1>
+<h1>{{dated $title}}</h1>
 {{template "setup" (on $ .SetUp)}}
 {{template "empty" (emptyOf "first" "" "The first run backtests the rules over the weeks before it started; this page fills in when it has. It can take a few minutes for a busy set of rules.")}}
 {{with .Run}}{{if eq .Kind "held"}}<p class="status-warn"><span aria-hidden="true">⚠&#xFE0E;</span> {{t "The first run waits: %s." .Error}}</p>{{else if and $.View.ReplayFailed (ge $.View.ReplayFailed $.View.ReplayOf)}}<p class="status-bad">{{template "replaynone" (on $ $.View)}}</p>{{else if .Error}}<p class="status-bad"><span aria-hidden="true">✕</span> {{t "Last run %s, failed: %s." (at $loc .Finished) .Error}} <a href="{{$.Link "/runs"}}">{{t "Run history"}}</a></p>{{end}}{{end}}
 {{else}}
-<h1>{{$title}}</h1>
+<h1>{{dated $title}}</h1>
 {{template "saved" $}}
 {{template "setup" (on $ .SetUp)}}
 <p class="lede">{{t "Compared with the week before. Trends below cover 12 weeks."}}</p>

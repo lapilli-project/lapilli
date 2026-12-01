@@ -3865,5 +3865,12 @@
  "1 incident missed": "미탐 1건",
  "%d incidents missed": "미탐 %d건",
  "1 incident, none missed": "인시던트 1건, 미탐 없음",
- "%d incidents, none missed": "인시던트 %d건, 미탐 없음"
+ "%d incidents, none missed": "인시던트 %d건, 미탐 없음",
+ "Pages of the list": "목록 페이지",
+ "%d to %d of %d rules": "규칙 %[3]d개 중 %[1]d~%[2]d번째",
+ "The previous": "이전",
+ "%d rules on every page, in total": "모든 페이지의 규칙 %d개 합계",
+ "1 older comment": "이전 댓글 1개",
+ "%d older comments": "이전 댓글 %d개",
+ "%d more teams": "다른 팀 %d개"
 }

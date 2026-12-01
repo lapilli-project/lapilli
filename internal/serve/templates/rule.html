@@ -1,6 +1,6 @@
 {{define "rule"}}{{$ptitle := .View.Name}}{{range .View.Tabs}}{{if and .Current (ne .ID "overview")}}{{$ptitle = print (tin "rule tab" .Name) " · " $ptitle}}{{end}}{{end}}{{template "top" (crumbed . $ptitle .View.Name)}}{{$loc := .Loc}}{{with .View}}{{$v := .}}
 <div class="rule-head">
-<div class="rule-name"><h1><bdi>{{.Name}}</bdi></h1> {{template "badges" (on $ .Row)}} <span class="quiet">{{t "noisy at %d firings or more with under %s caught" .Row.NoisyFirings .Row.NoisyShare}}</span></div>
+<div class="rule-name"><h1><bdi>{{wbr .Name}}</bdi></h1> {{template "badges" (on $ .Row)}} <span class="quiet">{{t "noisy at %d firings or more with under %s caught" .Row.NoisyFirings .Row.NoisyShare}}</span></div>
 {{$acts := ruleActions $ .}}<p class="rule-actions">{{range $acts}}{{if .Href}}<a class="button{{if .Quiet}} quiet{{end}}" href="{{.Href}}">{{t .Label}}</a> {{else}}{{template "off" .}} {{end}}{{end}}</p>
 </div>
 {{with .OpenTasks}}<p class="rule-tasks quiet">{{t "Open tasks:"}} {{range .}}<a class="pill open {{status "task" "open"}}" href="{{$.Link (printf "/tasks/%d" .ID)}}">{{t "task #%d" .ID}}</a> <bdi>{{.Title}}</bdi> {{end}}</p>{{end}}

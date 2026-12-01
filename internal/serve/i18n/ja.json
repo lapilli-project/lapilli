@@ -3865,5 +3865,12 @@
  "1 incident missed": "見逃し 1 件",
  "%d incidents missed": "見逃し %d 件",
  "1 incident, none missed": "インシデント 1 件、見逃しなし",
- "%d incidents, none missed": "インシデント %d 件、見逃しなし"
+ "%d incidents, none missed": "インシデント %d 件、見逃しなし",
+ "Pages of the list": "リストのページ",
+ "%d to %d of %d rules": "ルール %[3]d 件中 %[1]d〜%[2]d 件目",
+ "The previous": "前へ",
+ "%d rules on every page, in total": "全ページのルール %d 件の合計",
+ "1 older comment": "以前のコメント 1 件",
+ "%d older comments": "以前のコメント %d 件",
+ "%d more teams": "他のチーム %d 件"
 }

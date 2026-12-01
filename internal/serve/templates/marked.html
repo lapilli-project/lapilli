@@ -2,7 +2,7 @@
 launch, a campaign, read with the incidents. Kinds and titles come from
 people and files: shown escaped, in <bdi>. */}}
 {{define "marked"}}{{$title := t "Marked windows"}}{{template "top" (titled . $title)}}{{$loc := .Loc}}{{with .View}}
-<div class="head"><h1>{{$title}}</h1>{{if or .Kinds .Windows}}{{template "action" (quiet (withHref (mainAction $ "Add a marked window" (editsAny $.Status) "team" "") ($.Link "/marked#add" "add" 1)))}}{{end}}</div>
+<div class="head"><h1>{{dated $title}}</h1>{{if or .Kinds .Windows}}{{template "action" (quiet (withHref (mainAction $ "Add a marked window" (editsAny $.Status) "team" "") ($.Link "/marked#add" "add" 1)))}}{{end}}</div>
 <p class="lede">{{t "Mark a sale, a launch or a campaign, and read its incidents and firings apart from the rest."}}</p>
 <details class="why"><summary>{{t "How it works"}}</summary><p>{{t "A sale, a launch, a campaign: what was happening, read with the incidents. A firing that starts during a marked window and agrees with it is marked with its kind, and every count is read inside the kind and outside it. Nothing is excused: that is a quiet window's."}}</p></details>
 {{template "saved" $}}{{template "formtop" $}}

@@ -23,7 +23,7 @@ import (
 const (
 	timelineRows    = 20
 	timelineFirings = 50
-	timelineW       = 400.0
+	timelineW       = 360.0
 )
 
 var timelineRead = 5000
@@ -153,8 +153,14 @@ func (s *Server) timeline(ctx context.Context, lg string, in ledger.Incident, t 
 		v.StartLabel = tr(lg, "starts and ends %s", in.Start.In(loc).Format(clock))
 	}
 	step := tickSteps[len(tickSteps)-1]
+	// Eight ticks at most, five where each says a date as well as a time:
+	// the axis is 360 units wide, and a label of "01-02 15:04" is about 70.
+	most := 8
+	if clock != "15:04" {
+		most = 5
+	}
 	for _, d := range tickSteps {
-		if v.To.Sub(v.From) <= 8*d {
+		if v.To.Sub(v.From) <= time.Duration(most)*d {
 			step = d
 			break
 		}

@@ -1,7 +1,7 @@
 {{/* The activity log (docs/design/serveops.md, "The activity log"):
 every change kept, filtered, a page at a time, and exported. */}}
 {{define "activity"}}{{$title := t "Activity log"}}{{template "top" (crumbed . $title (t "Activity"))}}{{$loc := .Loc}}{{with .View}}
-<h1>{{$title}}</h1>
+<h1>{{dated $title}}</h1>
 <p class="lede">{{t "Find who changed what, and when."}}{{if .KeepDays}} {{tbdi "Kept for %d days (--keep-activity)." .KeepDays}}{{else}} {{t "Kept whole."}}{{end}}{{if .RolesHidden}} {{t "The roles given and taken are an admin's to read."}}{{end}}</p>
 <details class="howto"><summary>{{t "How it works"}}</summary><p class="quiet">{{t "Every change made through the UI, the API, the config file and by Lapilli itself: who, when, what, and what it was before and after."}}</p></details>
 {{template "filterrow" (frow $ .Chips "" .Clear false)}}

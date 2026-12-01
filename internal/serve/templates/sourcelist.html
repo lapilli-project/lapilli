@@ -2,7 +2,7 @@
 serve reads, each as an object with a state, as Argo CD shows its
 applications. */}}
 {{define "sourcelist"}}{{$title := t "Data sources"}}{{template "top" (titled . $title)}}{{$loc := .Loc}}{{with .View}}
-<h1>{{$title}}</h1>
+<h1>{{dated $title}}</h1>
 <p class="lede">{{t "Whether each source lapilli serve reads is being read well."}}</p>
 <details class="howto"><summary>{{t "How it works"}}</summary><p class="quiet">{{t "Each source's last good read, the rules it gave, and how far behind it is. One whose reads fail three times in a row, or that goes quiet past its bound, is down: the webhook and Slack are told once, and once when it is back."}}</p></details>
 {{if .Items}}<p>{{t "%d working, %d failing, %d quiet, %d waiting." .OK .Failing .Quiet .Pending}}{{if .Down}} <strong class="status-bad"><span aria-hidden="true">✕</span> {{t "%d down" .Down}}</strong>{{end}}</p>

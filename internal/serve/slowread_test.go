@@ -55,8 +55,11 @@ func TestSlowReaders(t *testing.T) {
 		fs = append(fs, firing.Firing{Rule: fmt.Sprintf("Rule%03d", i), Start: at, End: at.Add(time.Minute), Labels: map[string]string{"service": "x"}})
 	}
 	keep(t, s, day.Add(-time.Hour), day.Add(24*time.Hour), fs)
-	wasOne, wasWait, wasWithin := cacheOne, renderWait, spillWithin
-	defer func() { cacheOne, renderWait, spillWithin = wasOne, wasWait, wasWithin }()
+	// The rules list is a hundred rules a page: all 300 here, a page big enough
+	// to fill the buffers.
+	wasOne, wasWait, wasWithin, wasPer := cacheOne, renderWait, spillWithin, rulesPerPage
+	defer func() { cacheOne, renderWait, spillWithin, rulesPerPage = wasOne, wasWait, wasWithin, wasPer }()
+	rulesPerPage = 1000
 	cacheOne, renderWait, spillWithin = 64<<10, 300*time.Millisecond, 2*time.Second
 
 	srv := httptest.NewUnstartedServer(s.Handler())

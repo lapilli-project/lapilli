@@ -300,7 +300,7 @@ func TestTeamSaidHow(t *testing.T) {
 	_, body, _ := get(t, s.Handler(), "/rules?weeks=12")
 	// Errors is payments' by its note, which comes before the team's
 	// pattern, as owners finds it.
-	if !strings.Contains(body, `<td class="name"><bdi>payments</bdi></td>`) {
+	if !strings.Contains(body, `<td class="name team"><bdi>payments</bdi></td>`) {
 		t.Error("a rule's team isn't the cell's alone")
 	}
 	if strings.Contains(body, `class="team-by"`) {

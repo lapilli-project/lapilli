@@ -57,7 +57,7 @@ func TestStackedChartDrawsTheWeekGoingOnApart(t *testing.T) {
 }
 
 func TestWbrBreaksBetweenWords(t *testing.T) {
-	for in, want := range map[string]string{"CheckoutLatencyP99": "Checkout<wbr>Latency<wbr>P99", "a_b": "a_<wbr>b", "<b>X": "&lt;b&gt;X"} {
+	for in, want := range map[string]string{"CheckoutLatencyP99": "Checkout<wbr>Latency<wbr>P99", "a_b": "a_<wbr>b", "APIGateway5xx": "API<wbr>Gateway5xx", "S05Rule019LatencyHigh": "S05<wbr>Rule019<wbr>Latency<wbr>High", "<b>X": "&lt;b&gt;X"} {
 		if got := string(wbr(in)); got != want {
 			t.Errorf("%q: %q, want %q", in, got, want)
 		}

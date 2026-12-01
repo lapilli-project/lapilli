@@ -1,5 +1,5 @@
 {{define "firings"}}{{$title := t "Alert history, %s" .View.Title}}{{template "top" (titled . $title)}}{{$loc := .Loc}}{{with .View}}{{$b := .Bulk}}
-<h1>{{$title}}</h1>
+<h1>{{dated $title}}</h1>
 <p class="lede">{{t "Say which firings that caught nothing were real, and which needed action."}}{{if .Said.Latest}} {{t "The last day with firings."}}{{else if .Said.None}} {{t "No firing to show in the last twelve weeks."}}{{end}}</p>
 <details class="howto"><summary>{{t "How it works"}}</summary><p class="quiet">{{t "A firing that caught nothing but was a real problem nobody wrote down: say so, and it is written down as an incident, from the firing's start and end."}} {{t "A firing that caught something it had nothing to do with: say it is unrelated, and that firing alone counts as caught nothing. Whether a firing needed someone to act doesn't change its verdict; it is counted apart."}}</p></details>
 {{if .Ranged}}<p class="row"><a href="{{$.Link .Prev}}"><span aria-hidden="true">←</span> {{t "The stretch before"}}</a> <strong>{{.Title}}</strong> <a href="{{$.Link .Then}}">{{t "The stretch after"}} <span aria-hidden="true">→</span></a> <a href="{{$.Link .PrevDay}}">{{t "Show the day it starts in"}}</a></p>
@@ -20,8 +20,9 @@
 
 {{with .Strip}}<figure class="strip hours">
 <figcaption>{{t "By the hour they started"}}</figcaption>
+<div class="hours-chart"><div class="hours-scale" aria-hidden="true"><span>{{.Most}}</span><span>0</span></div>
 <svg class="strip" viewBox="0 0 {{.Total}} 46" role="img" aria-label="{{if $.View.Ranged}}{{t "The firings by the hour they started; the same numbers are in the table below"}}{{else}}{{t "The day's firings by the hour they started; the same numbers are in the table below"}}{{end}}">
-<line class="scale" x1="{{.Left}}" x2="{{.Total}}" y1="8" y2="8"/><text class="scale" x="{{.Left}}" dx="-4" y="11">{{.Most}}</text><text class="scale" x="{{.Left}}" dx="-4" y="44">0</text>{{range .Hours}}
+<line class="scale" x1="{{.Left}}" x2="{{.Total}}" y1="8" y2="8"/>{{range .Hours}}
 <g><title>{{.Hour}}: {{if .Future}}{{t "not yet"}}{{else if .Before}}{{t "not known: before the ledger began"}}{{else if .Unjudged}}{{t "%d fired, %d caught something, %d caught nothing, %d not judged, %d excused" .Firings .White .Nothing .Unjudged .Excused}}{{else}}{{t "%d fired, %d caught something, %d caught nothing, %d excused" .Firings .White .Black .Excused}}{{end}}</title>
 {{- if or .Future .Before}}<rect class="future" x="{{.Cell}}" y="30" width="14" height="14"/>{{else if not .Firings}}<rect class="none" x="{{.Cell}}" y="42" width="14" height="2"/>{{end}}
 {{- if .BlackH}}<rect class="nothing" x="{{.Cell}}" y="{{.BlackY}}" width="14" height="{{.BlackH}}"/>{{end}}
@@ -29,7 +30,7 @@
 {{- if .ExcusedH}}<rect class="excused" x="{{.Cell}}" y="{{.ExcusedY}}" width="14" height="{{.ExcusedH}}"/>{{end}}
 {{- if .WhiteH}}<rect class="hollow" x="{{.Cell}}" y="{{.WhiteY}}" width="14" height="{{.WhiteH}}"/>{{end}}</g>{{end}}
 </svg>
-<p class="strip-ends">{{if .StartLabel}}<span>{{.StartLabel}}</span> <span>{{.MidLabel}}</span> <span>{{.EndLabel}}</span>{{else}}<span>00:00</span> <span>12:00</span> <span>23:00</span>{{end}}</p>
+<p class="strip-ends">{{if .StartLabel}}<span>{{.StartLabel}}</span> <span>{{.MidLabel}}</span> <span>{{.EndLabel}}</span>{{else}}<span>00:00</span> <span>12:00</span> <span>23:00</span>{{end}}</p></div>
 <ul class="legend">
 <li><svg class="sym" aria-hidden="true" viewBox="0 0 10 12" width="10" height="12"><rect class="hollow" x="1.5" y="0.5" width="7" height="11"/></svg>{{t "caught something"}}</li>
 <li><svg class="sym" aria-hidden="true" viewBox="0 0 10 12" width="10" height="12"><rect class="nothing" x="1" y="0" width="8" height="12"/></svg>{{t "caught nothing"}}</li>

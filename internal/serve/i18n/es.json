@@ -3865,5 +3865,12 @@
  "1 incident missed": "1 incidente sin detectar",
  "%d incidents missed": "%d incidentes sin detectar",
  "1 incident, none missed": "1 incidente, ninguno sin detectar",
- "%d incidents, none missed": "%d incidentes, ninguno sin detectar"
+ "%d incidents, none missed": "%d incidentes, ninguno sin detectar",
+ "Pages of the list": "Páginas de la lista",
+ "%d to %d of %d rules": "%d a %d de %d reglas",
+ "The previous": "Las anteriores",
+ "%d rules on every page, in total": "Las %d reglas de todas las páginas, en total",
+ "1 older comment": "1 comentario anterior",
+ "%d older comments": "%d comentarios anteriores",
+ "%d more teams": "%d equipos más"
 }

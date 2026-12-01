@@ -22,8 +22,9 @@ type pageCtx struct {
 	TeamSet, Mine bool
 	// Weeks is 1, 4 or 12 when weeks= was in the URL, else 0.
 	Weeks int
-	// Teams are the teams' names, for the bar to choose from.
-	Teams []string
+	// Teams are the teams' names, for the bar to choose from; Edits, those
+	// of them the reader edits (none for an editor of every team).
+	Teams, Edits []string
 }
 
 // ctxKey keeps a request's page context in its context.
@@ -55,6 +56,11 @@ func (s *Server) pageContext(r *http.Request) pageCtx {
 	}
 	for _, t := range o.teams {
 		c.Teams = append(c.Teams, t.Name)
+	}
+	for _, id := range s.editsTeams(r) {
+		if t, ok := o.byID[id]; ok {
+			c.Edits = append(c.Edits, t.Name)
+		}
 	}
 	if vs, ok := q["team"]; ok {
 		c.TeamSet = true
