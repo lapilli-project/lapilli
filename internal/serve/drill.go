@@ -3,6 +3,7 @@ package serve
 import (
 	"net/url"
 	"strings"
+	"time"
 
 	"lapilli.dev/internal/ledger"
 )
@@ -38,7 +39,7 @@ var drillsOf = map[string][2]string{
 	"Incidents missed":  {"/incidents?state=missed", "The incidents missed"},
 	"Time to catch":     {"/incidents?state=caught", "The incidents caught"},
 	"Noisy rules":       {"/rules?perf=noisy", "The noisy rules"},
-	"Woken for nothing": {"/rules", "The rules that week"},
+	"Woken for nothing": {"/firings?woken=1", "The firings that woke people for nothing"},
 	"Refired":           {"/rules?sort=refired", "The rules, the most re-fired first"},
 	"During deploys":    {"/rules?sort=deploys", "The rules, the most during deploys first"},
 }
@@ -55,6 +56,14 @@ func drill(ts []tile, week string) {
 		p, raw, _ := strings.Cut(d[0], "?")
 		q, _ := url.ParseQuery(raw)
 		q.Set("week", week)
+		if p == "/firings" {
+			// The alert history asks for a stretch of time, not a week.
+			q.Del("week")
+			if d, err := time.Parse("2006-01-02", week); err == nil {
+				q.Set("from", d.Format(localTime))
+				q.Set("to", d.AddDate(0, 0, 7).Format(localTime))
+			}
+		}
 		ts[i].Href, ts[i].More = p+"?"+q.Encode(), d[1]
 	}
 }

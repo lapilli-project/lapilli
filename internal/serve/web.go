@@ -1047,7 +1047,12 @@ type page struct {
 	// Saved is what a write that worked says on the page it lands on, and
 	// Form what a form sent with a mistake comes back with (flowweb.go).
 	Saved string
-	Form  formBack
+	// SavedHref is where to see what was kept, "" for nowhere. SavedRow is
+	// the firing whose row says it, where a write was about one: that row
+	// says it, not the top of the page.
+	SavedHref string
+	SavedRow  int64
+	Form      formBack
 }
 
 // Link is a page's URL with the page context; see pageCtx.Link.
@@ -1096,7 +1101,7 @@ func (s *Server) page(r *http.Request, name string, v any) page {
 	p.Status.Teams = s.editsTeams(r)
 	p.Status.RolesKept = role == admin && s.rolesKept()
 	if s.namesPeople() {
-		p.Status.User, p.Status.Role = s.user(r), role.String()
+		p.Status.User, p.Status.Role = s.user(r), s.roleLabel(l, r, role)
 	}
 	if w, ok := whoOf(r); ok && w.by == bySession {
 		p.Status.SignOut = true
@@ -1119,9 +1124,14 @@ func (s *Server) page(r *http.Request, name string, v any) page {
 		// inside, and the version is no stranger's business.
 		p.Status.Doing, p.Status.Judged, p.Status.Err, p.Status.ErrLead, p.Status.ChangesPaused, p.Status.Version = "", 0, "", "", false, ""
 	}
-	p.Saved, p.Form = savedText(l, r.URL.Query()), formBackIn(r.Context())
+	p.Saved, p.SavedHref = savedNote(l, r.URL.Query())
+	if p.Saved == "" {
+		p.Saved, p.SavedHref, p.SavedRow = s.savedAbout(r.Context(), l, r.URL.Query())
+	}
+	p.Form = formBackIn(r.Context())
 	p.Here, p.HereName = navPage(name)
-	p.Nav, p.Crumb, p.Bar = s.nav(r.Context(), p), crumbsOf[name], barOf(name, r, p.Ctx)
+	p.Nav, p.Crumb, p.Bar = s.nav(r, p), crumbsOf[name], barOf(name, r, p.Ctx)
+	s.weekBar(&p.Bar, name, r, p.Ctx)
 	back := unsaid(r.URL)
 	if len(r.URL.RawQuery) > maxQuery {
 		back = r.URL.EscapedPath()
@@ -1351,6 +1361,16 @@ func (s *Server) oops(w http.ResponseWriter, r *http.Request, err error) {
 		s.log.Error("serving", "path", r.URL.Path, "err", err)
 	}
 	text := func(lang string) string { return message(lang, err) }
+	// A page refused is one that can't be opened; a write, one that can't be
+	// changed.
+	if errors.As(err, &no) && !no.closed && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
+		text = func(lang string) string {
+			if no.need == admin {
+				return tr(lang, "only an admin can open this page")
+			}
+			return tr(lang, "only an editor can open this page")
+		}
+	}
 	if errors.As(err, new(notLetIn)) {
 		text = func(lang string) string { return tr(lang, notLetInText, s.user(r)) }
 	}
@@ -1380,6 +1400,10 @@ func (s *Server) oops(w http.ResponseWriter, r *http.Request, err error) {
 	var b bytes.Buffer
 	p := s.page(r, "error", errorView{Code: code, Err: err.Error()})
 	v := errorView{Code: code, Err: text(p.Lang)}
+	if code == http.StatusForbidden {
+		v.Heading = tr(p.Lang, "Not allowed")
+		v.Err, v.Help, v.Links = s.refusal(p.Lang, r, err, v.Err)
+	}
 	// A thing that isn't there is told by what it was: its own message,
 	// where to look instead, and the list it would have been in.
 	if a, ok := absentOf(r, err); ok && code == http.StatusNotFound {
@@ -1641,7 +1665,15 @@ func (s *Server) real(w http.ResponseWriter, r *http.Request) {
 		s.oops(w, r, err)
 	case made == "":
 		// Pressed twice, or caught since: there is an incident already.
-		back(w, r, "/firings?day="+f.Start.In(s.cfg.Loc).Format("2006-01-02"))
+		to := "/firings?day=" + f.Start.In(s.cfg.Loc).Format("2006-01-02")
+		if r.PostFormValue("back") != "" {
+			s.wroteAbout(w, r, s.verdictBack(r, k), "real-already", "", k.ID)
+			return
+		}
+		back(w, r, to)
+	case r.PostFormValue("back") != "":
+		// From a list: back to it, at the row, saying which incident.
+		s.wroteAbout(w, r, s.verdictBack(r, k), "real", made, k.ID)
 	default:
 		back(w, r, "/incidents/"+url.PathEscape(made))
 	}
@@ -1856,20 +1888,40 @@ func writeJSON(w http.ResponseWriter, v any) {
 	enc.Encode(v)
 }
 
-// period reads from and to (RFC 3339), the last seven days when not given.
+// timeOrDay is an RFC 3339 time, or a day, as the summary takes one: in the
+// server's time zone, from its start, or, as a `to`, to its end.
+func (s *Server) timeOrDay(v string, end bool) (time.Time, error) {
+	if t, err := time.Parse(time.RFC3339, v); err == nil {
+		return t, nil
+	}
+	if len(v) > len("2006-01-02") {
+		return time.Time{}, errors.New("not a day")
+	}
+	day, err := dateDay(v)
+	if err != nil {
+		return time.Time{}, err
+	}
+	if end {
+		day++
+	}
+	return s.l.Midnight(day), nil
+}
+
+// period reads from and to (an RFC 3339 time, or a day), the last seven days
+// when not given.
 func (s *Server) period(r *http.Request, longest time.Duration) (time.Time, time.Time, error) {
 	q := r.URL.Query()
 	to := s.now()
 	from := to.Add(-7 * 24 * time.Hour)
 	var err error
 	if v := q.Get("from"); v != "" {
-		if from, err = time.Parse(time.RFC3339, v); err != nil {
-			return from, to, bad("from %q: want an RFC 3339 time", v)
+		if from, err = s.timeOrDay(v, false); err != nil {
+			return from, to, bad("%s %q: want a day like 2026-11-02, or an RFC 3339 time", "from", v)
 		}
 	}
 	if v := q.Get("to"); v != "" {
-		if to, err = time.Parse(time.RFC3339, v); err != nil {
-			return from, to, bad("to %q: want an RFC 3339 time", v)
+		if to, err = s.timeOrDay(v, true); err != nil {
+			return from, to, bad("%s %q: want a day like 2026-11-02, or an RFC 3339 time", "to", v)
 		}
 	}
 	switch {
@@ -2128,10 +2180,59 @@ func (s *Server) apiDeleteIncident(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) apiRules(w http.ResponseWriter, r *http.Request) {
-	v, err := s.rulesPage(r)
+	q := r.URL.Query()
+	// Asked of a team no one has, the page shows everyone's; the API says
+	// so, as the summary does.
+	if name := q.Get("team"); name != "" {
+		o, err := s.owners(r.Context())
+		if err != nil {
+			s.oops(w, r, err)
+			return
+		}
+		if _, ok := o.team(name); !ok {
+			s.oops(w, r, bad("there is no team called %q", name))
+			return
+		}
+	}
+	// week= is a Monday, or any day in a week before this one, of the
+	// twelve kept: that week alone, as the page's drill-down is.
+	week := s.weekOf(q)
+	if q.Get("week") != "" && week == 0 {
+		s.oops(w, r, bad("week is a day in one of the twelve whole weeks before this one"))
+		return
+	}
+	d, err := s.rulesOver(r, week)
 	if err != nil {
 		s.oops(w, r, err)
 		return
+	}
+	v := d.rulesView
+	// Black is every firing that caught nothing, as it always was, those
+	// not judged among them: BlackJudged is the judged ones, and PrecisionRatio
+	// the share as a number.
+	v.Lines = slices.Clone(v.Lines)
+	for i := range v.Lines {
+		l := &v.Lines[i]
+		n := l.Nothing()
+		l.BlackJudged = &n
+		// The shares are said as the API always said them, in whole
+		// percents: "<1%" and ">99%" are a page's words.
+		l.RefiredShare = plainPct(l.Refired, l.Firings)
+		l.Without = plainPct(l.White-l.DeploysCaught, l.Firings-l.Unjudged-(l.Deploys-l.deploysUnjudged))
+		if l.PrecisionByLapilli != "" {
+			l.PrecisionByLapilli = plainPct(l.byLapilli[0], l.byLapilli[1])
+		}
+		if l.EpisodesCounted {
+			l.EpisodesPrecision = plainPct(l.EpisodesWhite, l.Episodes-l.EpisodesUnjudged)
+		}
+		if j := l.Firings - l.Unjudged; j > 0 {
+			p := float64(l.White) / float64(j)
+			// Precision is the whole percent it always was in the API.
+			l.Precision = fmt.Sprintf("%.0f%%", 100*p)
+			if !l.NoRecord {
+				l.PrecisionRatio = &p
+			}
+		}
 	}
 	writeJSON(w, v)
 }

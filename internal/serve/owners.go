@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"strings"
 	"sync"
 
 	"lapilli.dev/internal/ledger"
@@ -95,23 +96,36 @@ func (s *Server) owners(ctx context.Context) (*owners, error) {
 	for _, r := range table {
 		o.ruleLabels[r.Name] = labels[r.Name]
 	}
+	// Every rule the ledger holds, and every one in effect that never
+	// fired, which the ledger has no row of yet: it has a team all the same
+	// (owner), as its page and its forms say.
+	names := make([]string, 0, len(table))
+	have := make(map[string]bool, len(table))
 	for _, r := range table {
-		if n, ok := notes[r.Name]; ok && n.TeamID != 0 {
-			o.rule[r.Name] = n.TeamID
+		names, have[r.Name] = append(names, r.Name), true
+	}
+	for name := range labels {
+		if !have[name] {
+			names = append(names, name)
+		}
+	}
+	for _, name := range names {
+		if n, ok := notes[name]; ok && n.TeamID != 0 {
+			o.rule[name] = n.TeamID
 			continue
 		}
 		for i, t := range teams {
-			if res[i] != nil && res[i].MatchString(r.Name) {
-				o.rule[r.Name] = t.ID
+			if res[i] != nil && res[i].MatchString(name) {
+				o.rule[name] = t.ID
 				break
 			}
 		}
-		if _, ok := o.rule[r.Name]; ok {
+		if _, ok := o.rule[name]; ok {
 			continue
 		}
 		for _, t := range teams {
-			if len(t.Labels) > 0 && has(labels[r.Name], t.Labels) {
-				o.rule[r.Name] = t.ID
+			if len(t.Labels) > 0 && has(labels[name], t.Labels) {
+				o.rule[name] = t.ID
 				break
 			}
 		}
@@ -191,6 +205,26 @@ func (o *owners) ownsIncident(t ledger.Team, in ledger.Incident) bool {
 	return false
 }
 
+// ownedByAny reports whether some team owns an incident.
+func (o *owners) ownedByAny(in ledger.Incident) bool {
+	return slices.ContainsFunc(o.teams, func(t ledger.Team) bool { return o.ownsIncident(t, in) })
+}
+
+// unownedNote says how many missed incidents no team owns, which a team's
+// pages leave out: "" for none.
+// It says over how many weeks they were counted, as the page's own
+// period, which the overview's and the incidents' differ in.
+func unownedNote(l string, n, weeks int) string {
+	if n == 0 {
+		return ""
+	}
+	note := trCount(l, n, 0, "1 missed incident belongs to no team, so no team's numbers have it: label it with a team's labels.", "%d missed incidents belong to no team, so no team's numbers have them: label them with a team's labels.", n)
+	if weeks <= 0 {
+		return note
+	}
+	return note + " " + trCount(l, weeks, 0, "Counted over the week shown.", "Counted over the %d weeks shown.", weeks)
+}
+
 // teamFilter is the team a page is filtered by, from ?team=.
 type teamFilter struct {
 	Name  string
@@ -230,4 +264,57 @@ func (s *Server) teamRulesOf(ctx context.Context, q url.Values) (teamRules, erro
 		return teamRules{}, nil
 	}
 	return teamRules{team: t, rules: o.rulesOf(t.Name), on: true}, nil
+}
+
+// candidatesShown is how many rules an incident nothing caught lists.
+const candidatesShown = 8
+
+// candidates are the rules that could have caught an incident nothing
+// caught: those with an alert that carries its labels, on the names that
+// match rules to incidents (the ledger holds them), those that set one of
+// its values in the rule itself, and those whose name or query says it.
+// By name, and how many more there are.
+func (s *Server) candidates(ctx context.Context, o *owners, in ledger.Incident, match []string) ([]string, int, error) {
+	want := map[string][]string{}
+	for _, name := range match {
+		if vs := in.Labels[name]; len(vs) > 0 {
+			want[name] = vs
+		}
+	}
+	names, _, err := s.l.RulesWithLabels(ctx, want, 1000)
+	if err != nil {
+		return nil, 0, err
+	}
+	for rule, labels := range o.verLabels {
+		if slices.ContainsFunc(match, func(name string) bool {
+			v, ok := labels[name]
+			return ok && slices.Contains(in.Labels[name], v)
+		}) && !slices.Contains(names, rule) {
+			names = append(names, rule)
+		}
+	}
+	// And those whose name or query is about what it is about: a rule for
+	// DNS, for an incident of service dns, that sets no label of its own.
+	if vs, err := s.versions(ctx, s.now(), s.now()); err == nil && len(vs) > 0 {
+		for _, r := range vs[len(vs)-1].Rules {
+			if slices.Contains(names, r.Name) {
+				continue
+			}
+			text := strings.ToLower(r.Name + " " + r.Expr)
+			if slices.ContainsFunc(match, func(name string) bool {
+				return slices.ContainsFunc(in.Labels[name], func(v string) bool { return len(v) >= 3 && strings.Contains(text, strings.ToLower(v)) })
+			}) {
+				names = append(names, r.Name)
+			}
+		}
+	}
+	names = slices.DeleteFunc(names, func(rule string) bool {
+		return slices.ContainsFunc(in.CaughtBy, func(c verdict.Catch) bool { return c.Rule == rule })
+	})
+	slices.Sort(names)
+	more := 0
+	if len(names) > candidatesShown {
+		names, more = names[:candidatesShown], len(names)-candidatesShown
+	}
+	return names, more, nil
 }

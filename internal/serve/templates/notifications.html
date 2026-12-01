@@ -2,7 +2,7 @@
 from the alert manager's configuration and those really recorded, where the
 span has both, and how far they agree. */}}
 {{define "notifications"}}{{$title := t "Sent notifications"}}{{template "top" (titled . $title)}}{{$p := .}}{{with .View}}
-<h1>{{$title}}</h1>
+<h1>{{dated $title}}</h1>
 <p class="lede">{{t "See what the alert manager sent for each receiver, beside what its configuration works out."}}</p>
 <details class="howto"><summary>{{t "How it works"}}</summary><p>{{t "The notifications the alert manager's configuration sends for the firings in the ledger, worked out each hour, beside those really recorded. Where none was recorded for a receiver, what is worked out is all there is, and every page that shows it says so."}}</p></details>
 {{if .ConfigErr}}{{template "warnnotice"}}{{t "The routing configuration can't be read now: the log says why. What was worked out before stays."}}</p>{{end}}

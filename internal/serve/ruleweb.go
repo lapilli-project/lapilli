@@ -1,6 +1,7 @@
 package serve
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"maps"
@@ -28,7 +29,7 @@ import (
 // in the sidebar. The overview, named Summary, is the one a page shows
 // without tab=, or with one it doesn't have.
 var ruleTabs = []struct{ id, name string }{
-	{"overview", "Summary"}, {"firings", "Firings"}, {"versions", "Versions"}, {"proposals", "Proposals"}, {"expectations", "Expectations"},
+	{"overview", "Rule summary"}, {"firings", "Firings"}, {"versions", "Versions"}, {"proposals", "Proposals"}, {"expectations", "Expectations"},
 	{"activity", "Activity"},
 }
 
@@ -92,6 +93,16 @@ func ruleQuery(q url.Values) string {
 	t := ruleTabOf(q)
 	if t != "overview" {
 		out.Set("tab", t)
+	}
+	// A "for" to begin the form to propose one with, and the incident it
+	// would have caught, from a missed incident's page.
+	if f := q.Get("for"); t == "proposals" && f != "" {
+		if d, err := ParseDuration(f); err == nil && d > 0 && d <= 7*24*time.Hour {
+			out.Set("for", verdict.Duration(d))
+			if id := q.Get("incident"); id != "" && len(id) <= maxIncidentID && ledger.Plain(id) {
+				out.Set("incident", id)
+			}
+		}
 	}
 	if t == "versions" {
 		diff, context := diffOptsOf(q).params()
@@ -164,17 +175,21 @@ func tabsOf(v *ruleView) []ruleTab {
 // those before it).
 func ruleActions(p page, v ruleView) []pageAction {
 	edits := !p.Status.ReadOnly || v.TeamID > 0 && slices.Contains(p.Status.Teams, v.TeamID)
-	as := []pageAction{mainAction(p, "Propose a change", !p.Status.ReadOnly, "editor", ""),
-		mainAction(p, "Add a task", edits, "editor", ""), mainAction(p, "Edit the note", edits, "editor", "")}
+	// Proposing is a team's editor's too, of the rules their team owns
+	// (teamProposes, as POST /proposals asks it).
+	as := []pageAction{mainAction(p, "Propose a change", !p.Status.ReadOnly || v.TeamPropose, "editor", ""),
+		mainAction(p, "Add a task", edits, "editor", ""), mainAction(p, "Edit the note", edits, "editor", ""),
+		mainAction(p, "Add a quiet window for this rule", edits, "editor", "")}
 	// A team's editor, of another team's rule: whose editors may.
-	for i := 1; i < len(as); i++ {
+	for i := range as {
 		if as[i].Why == "Editors only" && len(p.Status.Teams) > 0 && v.TeamID > 0 && v.Team != "" {
 			as[i].Why, as[i].WhyOf = "Only %s's editors", v.Team
 		}
 	}
 	to := []string{p.Link(v.Path+"#propose", "tab", "proposals"),
-		p.Link("/tasks", "rule", v.Name, "kind", "tune", "title", tr(p.Lang, "Tune %s", v.Name), "team", v.Team),
-		p.Link(v.Path+"#note", "edit", "note")}
+		p.Link("/tasks", "rule", v.Name, "kind", "tune", "title", tr(p.Lang, "Tune %s", v.Name), "for_team", v.Team),
+		p.Link(v.Path+"#note", "edit", "note"),
+		p.Link(cmp.Or(v.WindowFor, windowFor(v.Name, v.Team, nil)))}
 	ids, last := map[string]string{}, map[string]int{}
 	for i := range as {
 		// On the proposals tab the form there is the one filled action.
@@ -194,6 +209,24 @@ func ruleActions(p page, v ruleView) []pageAction {
 		as[i].Again = false
 	}
 	return as
+}
+
+// windowFor is the quiet windows page, its form open and filled in for a
+// rule: its name, its team's and its labels, as many as the form takes
+// (windowDraftFor).
+func windowFor(rule, team string, labels map[string]string) string {
+	q := url.Values{"for_rule": {rule}}
+	if team != "" {
+		q.Set("for_team", team)
+	}
+	for _, k := range slices.Sorted(maps.Keys(labels)) {
+		// The form splits its labels on spaces and commas, and has no
+		// quoting: a label with either can't be written there, and is left out.
+		if labels[k] != "" && !strings.ContainsAny(k+labels[k], " ,\t\n") && len(q["for_label"]) < 5 {
+			q.Add("for_label", k+"="+labels[k])
+		}
+	}
+	return "/windows?" + q.Encode() + "#add"
 }
 
 // ruleCond is something to check about a rule, as its header lists them:
@@ -404,6 +437,9 @@ type ruleStrip struct {
 	// firings were counted, not judged.
 	Width                             int
 	Changed, Deploys, Quiet, Unjudged bool
+	// Unknown says some day is before the ledger held the rule's firings:
+	// drawn apart, as not known, and never as a day with no firing.
+	Unknown bool
 }
 
 // Latest are the days, the latest first, as the table lists them.
@@ -421,6 +457,14 @@ func (s *ruleStrip) Latest() []stripDay {
 // versions of the rules over the strip's days, the earliest first; own,
 // its labels, as far as they are known.
 func (s *Server) glance(ctx context.Context, v *ruleView, t *tallies, vs []version, own map[string]string) error {
+	v.WindowFor = windowFor(v.Name, v.Team, own)
+	ts, err := s.l.Tasks(ctx, ledger.TaskQuery{Status: []string{"open", "doing"}, Rule: v.Name, Limit: 10})
+	if err != nil {
+		return err
+	}
+	for _, t := range ts {
+		v.OpenTasks = append(v.OpenTasks, openTask{t.ID, t.Title, t.Kind})
+	}
 	name := v.Name
 	now := s.now()
 	today := s.l.Day(now)
@@ -487,11 +531,22 @@ func (s *Server) glance(ctx context.Context, v *ruleView, t *tallies, vs []versi
 		return x
 	}
 	strip := &ruleStrip{Width: stripDays * stripStep}
+	known, err := s.knownFrom(ctx, v)
+	if err != nil {
+		return err
+	}
 	for i := 0; i < stripDays; i++ {
 		day := first + int64(i)
 		sp := sum(s.l.Midnight(day), s.l.Midnight(day+1))
+		kind := dayKind(sp)
+		// A day before the ledger held this rule's firings, with none in
+		// it, is not known: not a day it didn't fire.
+		if kind == "none" && !known.IsZero() && !s.l.Midnight(day+1).After(known) {
+			kind = "unknown"
+			strip.Unknown = true
+		}
 		strip.Days = append(strip.Days, stripDay{Day: s.l.Midnight(day).In(s.cfg.Loc).Format("2006-01-02"),
-			Kind: dayKind(sp), Span: sp, X: i * stripStep})
+			Kind: kind, Span: sp, X: i * stripStep})
 		strip.Unjudged = strip.Unjudged || sp.Unjudged > 0
 	}
 	v.Strip = strip
@@ -503,9 +558,10 @@ func (s *Server) glance(ctx context.Context, v *ruleView, t *tallies, vs []versi
 		// precision to set beside another.
 		p.PrecisionBy, p.FiringsBy, p.IncidentsBy = besides(v.ruleLine, sum(v.Before, from))
 	}
-	if p.Near, err = s.nearOf(ctx, name, from); err != nil {
+	if v.NearBy, err = s.nearNames(ctx, name, from); err != nil {
 		return err
 	}
+	p.Near = len(v.NearBy)
 	if v.Notified && kept {
 		pg, err := s.notified(ctx)
 		if err != nil {
@@ -539,7 +595,7 @@ func (s *Server) glance(ctx context.Context, v *ruleView, t *tallies, vs []versi
 			}
 		}
 	}
-	if pr, ok := sharePct(v.White, v.Firings-v.Unjudged); ok && float64(pr) < 100*noisyAt(t.o).Precision {
+	if j := v.Firings - v.Unjudged; j > 0 && float64(v.White)/float64(j) < noisyAt(t.o).Precision {
 		p.PrecisionUnder, p.PrecisionBy.Neutral = true, true
 	}
 	v.Panel = p
@@ -556,6 +612,40 @@ func besides(l ruleLine, was ledger.Span) (precision, firings, incidents moved) 
 	// really went off more (docs/design/ui.md, "The panel").
 	return moved{On: okNow && okThen, By: now - then, Up: true, Pt: true}, moved{On: true, By: l.Firings - was.Firings, Plain: true},
 		moved{On: true, By: l.Incidents - was.Caught, Up: true}
+}
+
+// knownFrom is when the ledger began to hold a rule's firings, as holds
+// reads it: zero when that isn't known, or the rule is neither replayed nor
+// copied in, so that no day is called unknown for it.
+func (s *Server) knownFrom(ctx context.Context, v *ruleView) (time.Time, error) {
+	src, since := v.Source, time.Time{}
+	if v.Tie != nil {
+		if v.Tie.Source == "" || v.Tie.Since.IsZero() {
+			return time.Time{}, nil
+		}
+		src, since = v.Tie.Source, v.Tie.Since
+	}
+	from := time.Time{}
+	if src != "" {
+		f, _, err := s.l.CoverageOf(ctx, src, v.Name)
+		if err != nil {
+			return time.Time{}, err
+		}
+		from = f
+	} else {
+		f, err := s.l.RunsFrom(ctx)
+		if err != nil {
+			return time.Time{}, err
+		}
+		from = f
+	}
+	if from.IsZero() {
+		return time.Time{}, nil
+	}
+	if since.After(from) {
+		from = since
+	}
+	return from, nil
 }
 
 // holds reports whether the ledger holds a rule's firings over all of a
@@ -592,11 +682,24 @@ func (p rulePanel) Beside() bool {
 // nearOf is how many incidents a rule nearly caught that started in the
 // weeks from from on, as each week's near misses were last worked out.
 func (s *Server) nearOf(ctx context.Context, rule string, from time.Time) (int, error) {
+	ns, err := s.nearNames(ctx, rule, from)
+	return len(ns), err
+}
+
+// nearName is an incident a rule nearly caught: the incident, and with
+// what it would have: a "for" (For) or a threshold's change (By).
+type nearName struct {
+	Incident, For, By string
+}
+
+// nearNames are the incidents a rule nearly caught, as nearMisses reads
+// them: for each incident, the week last worked out for it.
+func (s *Server) nearNames(ctx context.Context, rule string, from time.Time) ([]nearName, error) {
 	rs, err := s.l.ByPeriod(ctx, "near_misses", from)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	seen, n := map[string]bool{}, 0
+	seen, out := map[string]bool{}, []nearName(nil)
 	for _, r := range rs { // the latest week first, as nearMisses reads them
 		var nms []verdict.NearMiss
 		if !s.decodeKept(r, &nms) {
@@ -607,7 +710,11 @@ func (s *Server) nearOf(ctx context.Context, rule string, from time.Time) (int, 
 			if !seen[nm.Incident] {
 				got[nm.Incident] = true
 				if nm.Rule == rule {
-					n++
+					x := nearName{Incident: nm.Incident, For: verdict.Duration(nm.NewFor)}
+					if nm.Value != nil {
+						x.For, x.By = "", nm.Value.Changed()
+					}
+					out = append(out, x)
 				}
 			}
 		}
@@ -615,7 +722,7 @@ func (s *Server) nearOf(ctx context.Context, rule string, from time.Time) (int, 
 			seen[id] = true
 		}
 	}
-	return n, nil
+	return out, nil
 }
 
 // marks marks the strip's days, from the day first on: those the rule

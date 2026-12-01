@@ -272,7 +272,7 @@ var statusWant = []struct {
 	{regexp.MustCompile(`^⚠\x{FE0E} Nothing names .* any more, so nothing is sent there\.$`), "warn", []string{"/reports"}},
 	{regexp.MustCompile(`^⚠\x{FE0E} Their team was removed`), "warn", []string{"/runs"}},
 	{regexp.MustCompile(`held nothing over`), "warn", []string{"/runs"}},
-	{regexp.MustCompile(`No one (can|may) approve`), "warn", []string{"/first/proposals/1"}},
+	{regexp.MustCompile(`No one (else )?(can|may) approve`), "warn", []string{"/first/proposals/1"}},
 	{regexp.MustCompile(`goes nowhere|nowhere to go`), "warn", []string{"/first/manage", "/first/settings?tab=status"}},
 	{regexp.MustCompile(`notices? failed in the last day|wasn't sent: its last try failed`), "warn", []string{"/notify/manage", "/notify/settings?tab=status"}},
 	{regexp.MustCompile(`No incident written down has started|check they are still being written down`), "warn", []string{"/facet/", "/facet/outcomes"}},
@@ -309,7 +309,7 @@ var statusWant = []struct {
 	{regexp.MustCompile(`^measuring|^rule written$`), "info", []string{"/outcomes/outcomes"}},
 	// unknown
 	{regexp.MustCompile(`^\? No record$`), "unknown", []string{"/rules", "/facet/rules?weeks=4"}},
-	{regexp.MustCompile(`^– Silent$`), "unknown", []string{"/rules?perf=silent&weeks=12"}},
+	{regexp.MustCompile(`^– Didn't fire$`), "unknown", []string{"/rules?perf=silent&weeks=12"}},
 	{regexp.MustCompile(`^⧉ Spare$`), "unknown", []string{"/rules"}},
 	{regexp.MustCompile(`^no record$`), "unknown", []string{"/"}},
 	{regexp.MustCompile(`^declared$`), "unknown", []string{"/windows", "/reports"}},
@@ -601,7 +601,7 @@ func firstElement(n *html.Node) *html.Node {
 func perfBadges(doc *html.Node, rule string) []*html.Node {
 	var out []*html.Node
 	for _, n := range allNodes(doc) {
-		holds := n.DataAtom == atom.Td && slices.Contains(strings.Fields(nodeAttr(n, "class")), "rule") ||
+		holds := (n.DataAtom == atom.Td || n.DataAtom == atom.Th) && slices.Contains(strings.Fields(nodeAttr(n, "class")), "rule") ||
 			n.DataAtom == atom.Div && nodeAttr(n, "class") == "rule-name"
 		if !holds || !slices.ContainsFunc(allNodes(n), func(c *html.Node) bool {
 			return (c.DataAtom == atom.A || c.DataAtom == atom.H1) && squashed(nodeText(c)) == rule

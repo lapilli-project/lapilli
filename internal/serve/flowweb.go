@@ -31,7 +31,9 @@ type formBackKey struct{}
 
 // shownErr is a mistake in a form: the field it is at ("" for none), the
 // field's label and the message, both in the reader's language.
-type shownErr struct{ Field, Label, Msg string }
+// shownErr is a mistake as a form says it: at its Field, with Msg; Href,
+// where it has one, is the page that says more (the proposal that is open).
+type shownErr struct{ Field, Label, Msg, Href string }
 
 // formBack is what a form that wasn't kept comes back with.
 type formBack struct {
@@ -173,6 +175,8 @@ type formPage struct {
 	anchor string
 	labels map[string]string
 	rules  []fieldRule
+	// order is the fields as the form has them: the mistakes are told in it.
+	order []string
 }
 
 // deleting is the page as it is asked to delete: its own, without the form
@@ -244,7 +248,16 @@ func (s *Server) formFail(w http.ResponseWriter, r *http.Request, fp formPage, e
 		if e.Field == "" {
 			e.Field = fp.fieldOf(e.Err)
 		}
-		fb.Errs = append(fb.Errs, shownErr{Field: e.Field, Label: tr(lg, fp.labels[e.Field]), Msg: sentence(message(lg, e.Err))})
+		fb.Errs = append(fb.Errs, shownErr{Field: e.Field, Label: tr(lg, fp.labels[e.Field]), Msg: sentence(message(lg, e.Err)), Href: s.proposalOpenFor(r, e.Err)})
+	}
+	if len(fp.order) > 0 {
+		rank := func(f string) int {
+			if i := slices.Index(fp.order, f); i >= 0 {
+				return i
+			}
+			return len(fp.order)
+		}
+		slices.SortStableFunc(fb.Errs, func(a, b shownErr) int { return rank(a.Field) - rank(b.Field) })
 	}
 	// The page as asked for with a GET, as a preview of a window answers.
 	u, err := url.Parse(fp.path)
@@ -315,6 +328,7 @@ var savedTexts = map[string]string{
 	"task-added":     "Task #%d added.",
 	"task":           "Task #%d saved.",
 	"task-deleted":   "Task #%d deleted.",
+	"task-exists":    "Task #%d is open for it already: no second one was made.",
 	"window-added":   "Quiet window added; its firings are judged again.",
 	"window":         "Quiet window saved; its firings are judged again.",
 	"window-deleted": "Quiet window deleted; its firings are judged again.",
@@ -333,25 +347,130 @@ var savedTexts = map[string]string{
 	"marked-deleted": "Marked window deleted.",
 	"marked":         "Marked window saved.",
 	"marked-added":   "Marked window added.",
+	// Of one firing, named by sref: "NodeNotReady 11:00".
+	"verdict":        "Saved for %s.",
+	"verdict-undone": "Undone for %s.",
+	"real":           "Incident %s written from it.",
+	"real-already":   "%s had caught something, or had an incident, already.",
+}
+
+// savedViews are the pages what was kept can be seen on, by what is said
+// of it: the number n, or the sref, in the path.
+var savedViews = map[string]string{
+	"task-added":  "/tasks/%d",
+	"task":        "/tasks/%d",
+	"task-exists": "/tasks/%d",
+	"real":        "/incidents/%s",
+}
+
+// commentTexts are what a comment written says, on the comments it is
+// among, not at the top of the page: saved=comment.
+var commentTexts = map[string]string{
+	"comment":         "Comment added.",
+	"comment-saved":   "Comment saved.",
+	"comment-deleted": "Comment deleted.",
+}
+
+// savedComment is what a comment written says, in lang; "" for none.
+func savedComment(lang string, q url.Values) string {
+	if f, ok := commentTexts[q.Get("saved")]; ok {
+		return tr(lang, f)
+	}
+	return ""
 }
 
 var savedRe = regexp.MustCompile(`^([a-z-]{1,24})(?::([0-9]{1,18}))?$`)
 
-// savedText is what a write that worked says, in lang; "" for none.
-func savedText(lang string, q url.Values) string {
+// savedNote is what a write that worked says, and where to see what it
+// kept, "" for nowhere. What names the thing, the query's sref, is read
+// within bounds: some text, short, with no control character.
+func savedNote(lang string, q url.Values) (text, href string) {
 	m := savedRe.FindStringSubmatch(q.Get("saved"))
 	if m == nil {
-		return ""
+		return "", ""
 	}
 	format, ok := savedTexts[m[1]]
-	if !ok {
-		return ""
+	if !ok || rowKinds[m[1]] {
+		return "", ""
 	}
-	if strings.Contains(format, "%d") {
+	view := savedViews[m[1]]
+	switch {
+	case strings.Contains(format, "%d"):
 		n, _ := strconv.ParseInt(m[2], 10, 64)
-		return tr(lang, format, n)
+		if view != "" {
+			href = fmt.Sprintf(view, n)
+		}
+		return tr(lang, format, n), href
+	case strings.Contains(format, "%s"):
+		ref := q.Get("sref")
+		if ref == "" || len(ref) > 300 || !utf8.ValidString(ref) || strings.ContainsFunc(ref, unicode.IsControl) {
+			return "", ""
+		}
+		if view != "" {
+			href = fmt.Sprintf(view, url.PathEscape(ref))
+		}
+		return tr(lang, format, ref), href
 	}
-	return tr(lang, format)
+	return tr(lang, format), ""
+}
+
+// rowKinds are the writes that were about one firing's row, whose notice
+// is drawn in that row, and says what the ledger knows of the firing:
+// never text from the query (sfiring is its id; sref, for "real", the
+// incident written).
+var rowKinds = map[string]bool{"verdict": true, "verdict-undone": true, "real": true, "real-already": true}
+
+// savedAbout is what a write about one firing's row says, the row it says
+// it in (the firing's id) and where to see what it kept. It is worked out
+// from the ledger, from the firing's id and, for an incident written, its
+// id, and says nothing for one that isn't there: the query's own words
+// are never shown. "" for a write that isn't about a row.
+func (s *Server) savedAbout(ctx context.Context, lang string, q url.Values) (text, href string, row int64) {
+	m := savedRe.FindStringSubmatch(q.Get("saved"))
+	if m == nil || !rowKinds[m[1]] {
+		return
+	}
+	row, err := strconv.ParseInt(q.Get("sfiring"), 10, 64)
+	if err != nil || row <= 0 {
+		return "", "", 0
+	}
+	f, err := s.l.FiringByID(ctx, row)
+	if err != nil {
+		return "", "", 0
+	}
+	format := savedTexts[m[1]]
+	if m[1] != "real" {
+		return tr(lang, format, s.firingName(f)), "", row
+	}
+	id := q.Get("sref")
+	if in, err := s.l.IncidentByID(ctx, id); err != nil || in.ID != id {
+		return "", "", 0
+	}
+	return tr(lang, format, id), fmt.Sprintf(savedViews["real"], url.PathEscape(id)), row
+}
+
+// wroteAbout answers a form that worked and was about one firing's row:
+// back to to, a page of this server with a fragment, perhaps, saying so
+// (saved) and which firing it was (row), and for "real", the incident ref.
+func (s *Server) wroteAbout(w http.ResponseWriter, r *http.Request, to, saved, ref string, row int64) {
+	to, frag, _ := strings.Cut(to, "#")
+	to = safeBack(to, "/")
+	u, err := url.Parse(to)
+	if err != nil {
+		u = &url.URL{Path: "/"}
+	}
+	q := u.Query()
+	q.Set("saved", saved)
+	if ref != "" {
+		q.Set("sref", ref)
+	}
+	q.Set("sfiring", strconv.FormatInt(row, 10))
+	u.RawQuery = q.Encode()
+	to = u.String()
+	if frag != "" {
+		to += "#" + url.PathEscape(frag)
+	}
+	back(w, r, to)
 }
 
 // savedLink is where a write that worked lands: to, with what it says.
@@ -511,4 +630,27 @@ func listChange(lg string, l proposalLine) template.HTML {
 		return trBDI(lg, "undoing #%d", l.Follows)
 	}
 	return template.HTML(template.HTMLEscapeString(tr(lg, kindText(l.Kind))))
+}
+
+// proposalOpenFor is, for the refusal of a proposal for a rule that has
+// one not yet finished with (one at a time), that proposal's page: so the
+// refusal says which, not only that there is one. "" for any other.
+func (s *Server) proposalOpenFor(r *http.Request, err error) string {
+	if !errors.Is(err, ledger.ErrProposed) && !strings.Contains(err.Error(), "has a proposal not yet finished with") {
+		return ""
+	}
+	rule := strings.TrimSpace(r.PostFormValue("rule"))
+	if rule == "" {
+		return ""
+	}
+	ps, e := s.l.Proposals(r.Context(), ledger.ProposalQuery{Rule: rule, Limit: 20})
+	if e != nil {
+		return ""
+	}
+	for _, p := range ps {
+		if p.Open() {
+			return s.pageContext(r).Link(fmt.Sprintf("/proposals/%d", p.ID))
+		}
+	}
+	return ""
 }

@@ -280,3 +280,41 @@ func TestOutcomesQuiet(t *testing.T) {
 		t.Errorf("the digest's line: %q %v", line, err)
 	}
 }
+
+// With firings not judged in either period, the tile of firings that caught
+// nothing says no change, as it can't tell one: no delta, not better nor
+// worse, and a line under the value says how many a week were not judged.
+func TestCaughtNothingTileSaysNothingOfUnjudged(t *testing.T) {
+	parallel(t)
+	week := 7 * 24 * time.Hour
+	from := time.Date(2026, 11, 2, 0, 0, 0, 0, time.UTC)
+	mk := func(i int, firings, white, unjudged int) period {
+		f := from.Add(time.Duration(i) * 4 * week)
+		return period{From: f, To: f.Add(4 * week), Firings: firings, White: white, Unjudged: unjudged}
+	}
+	find := func(lang string, then, now period) tile {
+		for _, x := range thenNow(lang, then, now) {
+			if x.Label == tr(lang, "Firings that caught nothing, a week") {
+				return x
+			}
+		}
+		t.Fatal("no tile")
+		return tile{}
+	}
+	// 176 caught nothing a week then, fewer judged now: the unjudged are no good news.
+	x := find("en", mk(0, 800, 96, 0), mk(1, 800, 96, 352))
+	if x.Delta != "" || x.Better || x.Worse || x.Note != "Not judged: none then, 88 a week now" {
+		t.Errorf("then all judged, now 352 not: %+v", x)
+	}
+	x = find("en", mk(0, 800, 0, 176), mk(1, 40, 10, 0))
+	if x.Delta != "" || x.Better || x.Worse || x.Note != "Not judged: 44 a week then, none now" {
+		t.Errorf("then 176 not judged, now all: %+v", x)
+	}
+	// With all judged, it says its change as before, and no line.
+	if x = find("en", mk(0, 800, 400, 0), mk(1, 800, 600, 0)); x.Delta == "" || x.Note != "" {
+		t.Errorf("all judged: %+v", x)
+	}
+	if x = find("ko", mk(0, 800, 0, 176), mk(1, 40, 10, 0)); x.Note != "판정 안 된 알림: 그때 주당 44건, 지금 없음" {
+		t.Errorf("in Korean: %q", x.Note)
+	}
+}

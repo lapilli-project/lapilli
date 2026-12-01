@@ -2,6 +2,113 @@
 
 ## [Unreleased]
 
+A deeper audit of the web UI, under the pages: what each number counts,
+how an on-call engineer's morning and a missed incident's review go from
+page to page, what each role is told it may do, what a keyboard and a
+screen reader meet, and how the pages hold with 1,200 rules and long names.
+
+Before upgrading:
+- No schema change and no flag changed.
+- MCP's `black` no longer counts the firings that were not judged, as its
+  schema always said; they are a new `unjudged`. The rules API keeps
+  `Black`, `Precision` and its other shares as they were and adds
+  `BlackJudged`, `PrecisionRatio` and `DidntFire`; its sparklines' `Title`
+  says the verdicts in words.
+- `/api/v1/rules` now answers 400 for a team no team has (it listed every
+  rule) and takes `week=` (it was ignored).
+
+### Fixed
+
+- The Outcomes page no longer counts firings that were not judged as
+  firings that caught nothing, which made Lapilli look better than it did;
+  where either period has some, the tile says how many a week were not
+  judged and doesn't say better or worse.
+- "1 week" and "4 weeks" were calendar weeks with the week in progress
+  last, unsaid: the periods read "This week", "4 weeks" and "12 weeks", and
+  each page says under its title what that is and the day it starts. A
+  drilled week is the bar's selected period, and a week not kept says so.
+- On a phone the bulk action bar of the rules list said "Picked: 0"
+  whatever was picked.
+- A segmented control's focus ring (the period, a list's filters, a
+  proposal's diff view) was clipped out of sight.
+- Time before the ledger held firings, and days not yet come, are drawn as
+  not known instead of as no firings. Alert history counts the firings
+  excused by a quiet window apart from the others.
+- Shares read "<1%" and ">99%", and a share just under the noisy line
+  never rounds up to it, so a 19.6% rule isn't shown as 20% beside "under
+  the noisy line, 20%"; counts are grouped in thousands.
+- A team's view says how many missed incidents belong to no team, which
+  no team's numbers have, instead of leaving them out unsaid.
+- A team's editor was told "editors only" on actions they may take, and
+  the account menu called them a viewer. A disabled action now follows the
+  check its write uses, a team's editor makes a task from their team's
+  proposal, and a refusal is headed "Not allowed" and names the team and
+  whom to ask.
+- The proposals list read an undo as "#0" and lost an applied change's old
+  value.
+- Tasks were made twice from one suggestion; a second one is not made, and
+  the page names the task already open.
+- The first run's "the Roles page says why" led to no reason, and an
+  editor to a refusal.
+
+### Changed
+
+- Alert history takes a stretch of time: the last 24 hours, last night, or
+  since the last digest, beside a day, with its hours drawn to scale and
+  the hours before the ledger began as not known. The woken tile on the
+  overview links to the firings that woke people, and a verdict given on a
+  row comes back to that row, which is marked and says it was saved.
+- A quiet window says that it excuses firings from the verdict and doesn't
+  silence them, opens filled in from a rule's page, and its preview runs a
+  window that starts now backward over the four weeks.
+- A missed incident proposes the `for` that would have caught it, or a new
+  rule, and lists the rules about it that didn't fire; a rule's page names
+  the incidents it nearly caught.
+- Approvers comment on the proposals they may approve, every signed-in
+  reader is told whom to ask to approve one (an approver, that they can),
+  and the sidebar counts only what the reader may approve. The Roles page
+  and the setup card say how approvers are named.
+- Tasks can be given to the people Lapilli knows, by the name they sign in
+  with, and listed by Mine or by due date; the activity log reads as
+  sentences in the page's language.
+- Keyboard and screen readers: rows are named by their header and tables
+  have captions, a verdict is said in words as well as by ○ and ●, a page's
+  title carries its tab, its errors and a save, and the notice after a
+  save is focused. A form with several mistakes says them all, in the
+  form's order, and counts them; required fields are marked. A disabled
+  approve or "Propose a change" button can be reached and says why. The
+  bulk action bar no longer covers the sidebar, and a picked row has a
+  link to it.
+- The heat map reads its numbers, not only on hover, its palest cell has
+  an edge, and the heat map, the legends and the current tab keep their
+  look in forced colours. The page follows the browser's text size.
+- Korean wraps at its spaces and Japanese at its phrases on every page;
+  long rule, team and incident names wrap instead of pushing the page
+  sideways; chart words are at least 11 px; a wrapped diff line hangs under
+  its text.
+- The rules list shows a hundred rules a page, a rule's comments fold to
+  the latest 20, and the team picker folds after 12 teams.
+- The stylesheet draws type, spacing, corners and shadows from scales;
+  badges, pills and chips are one look in two sizes, surfaces have two
+  paddings and two corners, and `h3` has a look of its own. The CSS no
+  markup used is gone.
+- A week drilled into is the period bar's, shown once; on a phone the
+  period picker shows its date, so the team's name stays whole at 320 CSS
+  px.
+
+### Added
+
+- The rules API and MCP split the firings that caught nothing from those
+  not judged, add the rules that didn't fire in the period and a numeric
+  precision; `/api/v1/rules` takes `week=`, and `/api/v1/report` takes a day
+  for `from` and `to`.
+- A test deployment of 1,200 rules, 50 teams and long names, and a test
+  that the pages built from it stay within their bounds.
+- GOVERNANCE: a release that adds or fixes is a patch release; a minor
+  release is kept for what an upgrade has to read (a flag or chart value
+  renamed, removed or given another default, an API or report field given
+  another meaning, a schema change), at most one every two weeks.
+
 ## [0.75.0] - 2026-12-01
 
 The web UI read again as a console, after a full design review: global

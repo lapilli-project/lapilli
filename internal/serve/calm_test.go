@@ -72,7 +72,7 @@ func TestControlsOneShape(t *testing.T) {
 	}
 	for _, sel := range []string{"button", "a.button", "input, select, textarea", ".nav-side a, .nav-menu a", "details.menu > summary"} {
 		r := rule(sel)
-		if !strings.Contains(r, "border-radius: var(--control-r)") || strings.Contains(r, "9999px") {
+		if !strings.Contains(r, "border-radius: var(--r-control)") || strings.Contains(r, "9999px") {
 			t.Errorf("%s: %s", sel, r)
 		}
 	}
@@ -300,7 +300,7 @@ func TestTeamSaidHow(t *testing.T) {
 	_, body, _ := get(t, s.Handler(), "/rules?weeks=12")
 	// Errors is payments' by its note, which comes before the team's
 	// pattern, as owners finds it.
-	if !strings.Contains(body, `<td class="name"><bdi>payments</bdi></td>`) {
+	if !strings.Contains(body, `<td class="name team"><bdi>payments</bdi></td>`) {
 		t.Error("a rule's team isn't the cell's alone")
 	}
 	if strings.Contains(body, `class="team-by"`) {

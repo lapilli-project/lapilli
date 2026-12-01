@@ -71,6 +71,37 @@ type windowPreview struct {
 	// times"; empty when they aren't regular.
 	Summary string
 	Loc     *time.Location
+	// Since is, for a window that repeats and starts after the four weeks
+	// began, when it is taken to have been in place from: its repeats are
+	// run backward over the weeks, so the count says what it would have
+	// done, not nothing; zero when it wasn't.
+	Since time.Time
+}
+
+// backdated is a window that repeats as if it had been in place from
+// before from: its start and end moved back by whole repeats (days, weeks,
+// or months), so that its repeats fall in the weeks before it starts too.
+// shifted is false for one that doesn't repeat, or already starts by from.
+func backdated(w ledger.Window, from time.Time, loc *time.Location) (b ledger.Window, shifted bool) {
+	if w.Every == "" || w.Start.IsZero() || !w.Start.After(from) {
+		return w, false
+	}
+	step := func(t time.Time, k int) time.Time {
+		switch w.Every {
+		case "month":
+			return t.In(loc).AddDate(0, -k, 0)
+		case "day":
+			return t.In(loc).AddDate(0, 0, -k)
+		}
+		return t.In(loc).AddDate(0, 0, -7*k)
+	}
+	k := 1
+	for k < 1000 && step(w.Start, k).After(from) {
+		k++
+	}
+	b = w
+	b.Start, b.End = step(w.Start, k), step(w.End, k)
+	return b, true
 }
 
 type previewRule struct {
@@ -141,7 +172,11 @@ func (s *Server) windowPreviewOf(r *http.Request, w ledger.Window) (*windowPrevi
 	}
 	p.Read = len(fs)
 	// The window's repeats over the span worked out once, as judging does.
-	excuses := ledger.Excusing([]ledger.Window{w}, p.From, now)
+	bw, shifted := backdated(w, p.From, s.cfg.Loc)
+	if shifted {
+		p.Since = p.From
+	}
+	excuses := ledger.Excusing([]ledger.Window{bw}, p.From, now)
 	by := map[string]int{}
 	for _, f := range fs {
 		if f.White || !excuses(f.Firing) {

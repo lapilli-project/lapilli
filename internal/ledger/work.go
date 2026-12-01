@@ -1522,7 +1522,13 @@ type TaskQuery struct {
 	Goal     string
 	AnyGoal  bool
 	TeamID   int64
-	Limit    int
+	// Assignees keeps the tasks assigned to any of these names, whatever
+	// their letter case (ASCII's in SQLite), and ByDue orders the soonest due
+	// first, those with none last: both before Limit, so a limit cuts
+	// what is left and not the most recently changed.
+	Assignees []string
+	ByDue     bool
+	Limit     int
 }
 
 func scanTask(s scanner) (Task, error) {
@@ -1565,7 +1571,20 @@ func (l *Ledger) Tasks(ctx context.Context, q TaskQuery) ([]Task, error) {
 		sq += " AND team_id = ?"
 		args = append(args, q.TeamID)
 	}
-	sq += " ORDER BY updated DESC, id DESC LIMIT ?"
+	if len(q.Assignees) > 0 {
+		low := make([]string, len(q.Assignees))
+		for i, a := range q.Assignees {
+			low[i] = strings.ToLower(a)
+		}
+		b, _ := json.Marshal(low)
+		sq += " AND lower(assignee) IN (" + l.d.texts("?") + ")"
+		args = append(args, string(b))
+	}
+	sq += " ORDER BY "
+	if q.ByDue {
+		sq += "(due IS NULL), due, "
+	}
+	sq += "updated DESC, id DESC LIMIT ?"
 	limit := q.Limit
 	if limit <= 0 || limit > 500 {
 		limit = 500
@@ -1722,35 +1741,42 @@ func checkTask(t *Task) error {
 	if t.Kind == "" {
 		t.Kind = "other"
 	}
-	switch {
-	case t.Title == "":
-		return invalid("a task needs a title")
-	case !slices.Contains(Kinds, t.Kind):
-		return invalid("kind %q: want one of %s", t.Kind, strings.Join(Kinds, ", "))
-	case !slices.Contains(TaskStatuses, t.Status):
-		return invalid("status %q: want one of %s", t.Status, strings.Join(TaskStatuses, ", "))
+	// Every mistake is reported, not the first alone, so that a form with
+	// several is answered once.
+	var errs []error
+	if t.Title == "" {
+		errs = append(errs, invalid("a task needs a title"))
+	}
+	if !slices.Contains(Kinds, t.Kind) {
+		errs = append(errs, invalid("kind %q: want one of %s", t.Kind, strings.Join(Kinds, ", ")))
+	}
+	if !slices.Contains(TaskStatuses, t.Status) {
+		errs = append(errs, invalid("status %q: want one of %s", t.Status, strings.Join(TaskStatuses, ", ")))
 	}
 	if strings.ContainsFunc(t.Assignee, unicode.IsControl) {
-		return invalid("an assignee is a name, on one line")
+		errs = append(errs, invalid("an assignee is a name, on one line"))
 	}
 	if t.Goal != "" {
 		if err := CheckGoalName(t.Goal); err != nil {
-			return err
+			errs = append(errs, err)
 		}
 	}
 	if t.Link != "" {
 		u, err := url.Parse(t.Link)
 		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || len(t.Link) > maxLink {
-			return invalid("a task's link is an http or https URL, up to %d bytes", maxLink)
-		}
-		if u.User != nil {
-			return invalid("a link has no user name in it: one that looks like a site's and goes to another")
+			errs = append(errs, invalid("a task's link is an http or https URL, up to %d bytes", maxLink))
+		} else if u.User != nil {
+			errs = append(errs, invalid("a link has no user name in it: one that looks like a site's and goes to another"))
 		}
 	}
-	return errors.Join(checkText("a title is %d characters at most", t.Title, 200), checkText("a task's text is %d characters at most", t.Body, 10000),
+	return errors.Join(append(errs, checkText("a title is %d characters at most", t.Title, 200), checkText("a task's text is %d characters at most", t.Body, 10000),
 		checkText("an assignee is %d characters at most", t.Assignee, 200), checkText("a rule's name is %d characters at most", t.Rule, 500),
-		checkText("an incident's id is %d characters at most", t.Incident, 64))
+		checkText("an incident's id is %d characters at most", t.Incident, 64))...)
 }
+
+// CheckTask is the mistakes in a task as it would be kept, all of them, or
+// nil: what a form answers at once, the due date it parsed apart.
+func CheckTask(t Task) error { return checkTask(&t) }
 
 // DeleteTask deletes a task and its comments.
 func (l *Ledger) DeleteTask(ctx context.Context, id int64, by string) error {

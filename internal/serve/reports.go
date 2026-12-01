@@ -423,7 +423,7 @@ func (c counted) pct() string {
 	if c.Precision == nil {
 		return "–"
 	}
-	return fmt.Sprintf("%.0f%%", math.Round(*c.Precision*100))
+	return shareText(*c.Precision, 0)
 }
 
 // summarySection: firings, caught and caught nothing, and precision,

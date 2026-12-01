@@ -292,3 +292,26 @@ func ChangeSubject(what, after string) (rules []string, task, proposal int64) {
 	}
 	return nil, 0, 0
 }
+
+// Actors are the names the activity log has seen make a change, the most
+// recent first, at most limit of them: those who signed in and did
+// something, to offer beside a field that names a person.
+func (l *Ledger) Actors(ctx context.Context, limit int) ([]string, error) {
+	if limit <= 0 {
+		limit = 100
+	}
+	rows, err := l.r.QueryContext(ctx, "SELECT by FROM changes WHERE by <> '' GROUP BY by ORDER BY MAX(at) DESC, by LIMIT ?", limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var by string
+		if err := rows.Scan(&by); err != nil {
+			return nil, err
+		}
+		out = append(out, by)
+	}
+	return out, rows.Err()
+}

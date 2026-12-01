@@ -879,8 +879,6 @@ func TestContrast(t *testing.T) {
 		"ink":       {"bg", "card", "panel", "accent-soft", "accent-wash"},
 		"dim":       {"bg", "card", "panel", "accent-soft"},
 		"accent":    {"bg", "card", "panel", "accent-soft"},
-		"better":    {"card"},
-		"worse":     {"card"},
 		"viz-muted": {"card"},
 		"on-accent": {"accent"},
 		"on-blue":   {"tint-blue"},

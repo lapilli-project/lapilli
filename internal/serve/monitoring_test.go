@@ -57,7 +57,7 @@ func TestStackedChartDrawsTheWeekGoingOnApart(t *testing.T) {
 }
 
 func TestWbrBreaksBetweenWords(t *testing.T) {
-	for in, want := range map[string]string{"CheckoutLatencyP99": "Checkout<wbr>Latency<wbr>P99", "a_b": "a_<wbr>b", "<b>X": "&lt;b&gt;X"} {
+	for in, want := range map[string]string{"CheckoutLatencyP99": "Checkout<wbr>Latency<wbr>P99", "a_b": "a_<wbr>b", "APIGateway5xx": "API<wbr>Gateway5xx", "S05Rule019LatencyHigh": "S05<wbr>Rule019<wbr>Latency<wbr>High", "<b>X": "&lt;b&gt;X"} {
 		if got := string(wbr(in)); got != want {
 			t.Errorf("%q: %q, want %q", in, got, want)
 		}
@@ -68,7 +68,7 @@ func TestOverviewOrderAndTable(t *testing.T) {
 	s := demoServer(t)
 	_, body, _ := get(t, s.Handler(), "/")
 	at := -1
-	for _, x := range []string{"<h1>Week of ", `class="headline"`, `class="tier tier-first"`, `class="tier tier-rest"`, `class="health quiet"`, `id="look-h"`, "<h2>Where the noise is</h2>",
+	for _, x := range []string{"<h1>Week of ", `class="headline"`, `class="tier tier-first"`, `class="tier tier-rest"`, `class="health quiet"`, `id="look-h"`, `<h2 id="heat-h">Where the noise is</h2>`,
 		`id="trend"`, `id="by-week"`, "<h2>Open tasks</h2>", "<h2>Outcomes</h2>"} {
 		i := strings.Index(body, x)
 		if i < at || i < 0 {

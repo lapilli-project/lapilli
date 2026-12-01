@@ -906,7 +906,12 @@ func TestProposeFormsWhileOneWaits(t *testing.T) {
 			sec := sectionOf(t, pageIn(t, h, c.path, "vi@example.com", n.Code), c.section)
 			var b strings.Builder
 			html.Render(&b, sec)
-			want := `<button type="button" disabled="" aria-describedby="` + c.id + `">` + tr(n.Code, c.label) + `</button> <span id="` + c.id + `" class="why">` +
+			// The main action stays in the Tab order (aria-disabled).
+			dis := `disabled=""`
+			if c.label == "Propose a change" {
+				dis = `aria-disabled="true"`
+			}
+			want := `<button type="button" ` + dis + ` aria-describedby="` + c.id + `">` + tr(n.Code, c.label) + `</button> <span id="` + c.id + `" class="why">` +
 				tr(n.Code, "Editors only") + `</span></span> <a href="/proposals/` + id + `">#` + id + `</a>`
 			if !strings.Contains(b.String(), want) || strings.Contains(b.String(), "<form") {
 				t.Errorf("a viewer, %s, %s: %s", n.Code, c.path, b.String())

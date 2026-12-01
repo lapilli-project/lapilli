@@ -64,15 +64,22 @@ written down in its pull request:
   tests and builds the binaries, the image and the chart, checks the code
   and each binary with govulncheck before publishing, and attests their
   provenance; the latest release is checked again every day.
-- **When:** what adds or changes something waits for the next minor
-  release, and there are at most two of those a week, each with everything
-  merged since the last. A fix for a vulnerability, or for what a release
-  broke, doesn't wait: it is a patch release as soon as it is ready. A
-  release that changes the ledger's schema says so at the top of its
-  changelog entry, since a release from before can't open the ledger after
-  ([docs/upgrading.md](docs/upgrading.md)).
-- **Numbering:** while the version is 0.x, a minor release may change flags
-  or the API, and its changelog entry says how. A security fix may change
+- **When:** a patch release (`0.Y.Z+1`) carries what is added or fixed
+  since the last release, as long as nothing in it asks an operator to act
+  on upgrading; there are at most two of those a week, each with everything
+  merged since the last. A minor release (`0.Y+1.0`) is kept for what does
+  ask that: a flag or a chart value renamed, removed or given another
+  default, a field of the API or the report given another meaning, or the
+  ledger's schema changed. It gathers everything merged since the last
+  release, and there is at most one every two weeks. A fix for a
+  vulnerability, or for what a release broke, doesn't wait: it is a patch
+  release as soon as it is ready. A release that changes the ledger's
+  schema says so at the top of its changelog entry, since a release from
+  before can't open the ledger after ([docs/upgrading.md](docs/upgrading.md)).
+- **Numbering:** while the version is 0.x, the minor number is the one an
+  upgrade has to read, as a major number is after 1.0 (as Cargo reads 0.x
+  versions): a minor release may change flags or the API, and its changelog
+  entry says how; a patch release adds and fixes without either. A security fix may change
   behaviour in a patch release too; its entry says how. What keeps its
   name and meaning across releases (the report's fields, the metrics, the
   CSV's columns), and how one of them is changed when it must be, is listed

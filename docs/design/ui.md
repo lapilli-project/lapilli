@@ -102,6 +102,49 @@ what is left.
   don't. Forty-eight `/rules` at once, at two
   thousand rules, went from a peak of 1.4 GB of heap to 550 MB.
 
+## Tokens
+
+The stylesheet draws from five scales, defined at `:root` in
+`lapilli.css`. A value that is not on a scale is a deliberate literal and
+says why beside it.
+
+- **Type** (`--fs-*`): `xs` .8rem (a badge, a legend, a caption under a
+  number), `s` .9rem (the text of a table, a field, a button, a note: the
+  working size), `m` 1rem (body, `h3`, a menu), `l` 1.2rem (a card's `h2`, a
+  lead sentence), `xl` 1.4rem (a page's `h2`, the second tier's numbers),
+  `2xl` 2rem (a number in a panel, a phone's title), `3xl` 2.25rem (a
+  title, a tile's number). A chart's own words are in SVG units, not rem.
+  Headings: `h1` 3xl/500, `h2` xl/500, `h3` m/600 (set apart by weight, not
+  by size), a card's `h2` l.
+- **Space** (`--sp-1` to `--sp-8`): .25rem to 2rem, a 4 px step. A gap, a
+  margin or a padding is a step; a value between two steps is rounded to
+  the nearer. Not tokens: hairlines under .2rem, a negative offset that
+  cancels a neighbour's padding, a `calc()` that measures a column.
+- **Corners** (`--r-*`): `control` 8px (a field, a button, a notice, code
+  blocks, a menu), `card` 12px (a card, a tile, a panel, an empty state),
+  `pill` (a tag, a chip), `xs` 4px (a swatch, inline code, a heat cell).
+- **Shadows**: `--shadow-1` for what is lifted a little (the skip link, a
+  hovered name), `--shadow-2` for what floats over the page (a menu or a
+  list that opens). A card has none. An inset ring or a bar drawn as a
+  `box-shadow` (a picked row, a current tab) is a drawing, not a shadow.
+- **Surfaces**: two paddings, roomy (`--sp-4`: card, tile, panel, strip,
+  empty state, note, filter form, danger zone) and compact (`--sp-2
+  --sp-3`: notice, code, the bulk bar, the second tier's tiles, a statbar).
+  Two corners, as above. One rule each, near the top of the file.
+- **Tags**: a count, a mark, a state, a label and a filter are one look
+  (`.tag`, `.pill`, `.badge`, `.count`, `a.chip`, `span.chip`, a check's
+  summary, "+N" of labels) in two sizes: small (`xs`, in a row or beside a
+  name; badges, pills, tags, counts) and regular (`s`, picked or pressed:
+  chips and the checks' summary), in the five status kinds. A chip keeps
+  the control's colours (ink on the card, its edge 3:1), and the regular size wraps, so that a filter as long as what it filters by never takes a page sideways at 320 CSS px. A plain tag or count has no wash, so that the status "unknown" (the grey wash, a stronger edge) isn't taken for it.
+
+Literals kept on purpose: the sizes the wide tables were fitted at
+(`.85rem` and, in Spanish, `.77rem`, in the rules list, the heat map, the
+weeks and the goals tables), a field's 16 px on a phone (Safari zooms in
+under it), the header's and the bar's paddings on a phone (the title stays
+in the first 160 CSS px and the team and period on one row at 320), a
+table's 1.7 line height (a link in a cell is 24 CSS px tall).
+
 ## Status colours
 
 What a state is reads at a glance, as it does in Argo CD: fine, needs a
@@ -136,8 +179,7 @@ every one of these pairs, in light and dark, and resolves a token that
 names another (`var(--x)`), so a change to the palette that breaks one
 fails.
 
-`--better` and `--worse` are `--ok` and `--bad`, by those names still (a
-diff's `+` and `−` lines are them). The incidents chart's fills
+A diff's `+` and `−` lines are `--ok` and `--bad`. The incidents chart's fills
 (`--viz-good`, `--viz-warn`, `--viz-bad`: caught, only noisy rules,
 missed) are the kinds' hues as chart fills, dark mode its own: light
 `#198f68`, `#ae8809`, `#bc1523`, 3.95, 3.23 and 6.24:1 on the card; dark
@@ -426,8 +468,9 @@ Firings and Proposals tabs. The URLs, the API and MCP are as they were.
 
 "Summary" is a word the rule's page uses too (its summary line, and its
 first tab), where Korean reads 요약; the sidebar's is catalogued apart
-(`rule field|Summary`, `rule tab|Summary`), so each is said as it should
-be in its place.
+(`rule field|Summary`, `rule tab|Rule summary`), so each is said as it should
+be in its place. The rule's first tab is named "Rule summary", so that the
+sidebar's Summary (Administration) and it are two names for two pages.
 
 Roles is listed for admins, who alone may open it. A group's name isn't a
 link: the summary, `/manage`, is the first of Administration's pages,
@@ -558,6 +601,33 @@ to the overview and the search (every unknown route
 is served so: the mux's catch-all), where Go's own answer was a bare line
 with no frame. The API keeps its JSON.
 
+A refusal (403) of someone signed in says whose the thing is, who can, and
+where they were (`refusal`): "Only an editor of search, or an admin, can
+change this." (the team a rule, task or proposal in the request belongs to,
+as `owners` works it out, a silent rule's too), "Ask an editor of search:
+sam, pat." and "Ask an admin: boss.", the names five at most, and links
+"Back to where you were" (the form's `back`, else the page the browser came
+from, a path on this server) and, for an admin, Roles, then the overview.
+The names are not said to a stranger, nor to anyone no one signed in.
+
+The account menu says what the reader may, as the writes allow it: "editor
+of search" for a team's editor, "viewer, approver" for an approver who edits
+nothing (`roleLabel`); it said "viewer" of both.
+
+### What a team's editor is told
+
+A disabled action is computed by the check its write uses, never by the
+reader's role alone. A team's editor sees, on a rule of their team's, Propose
+a change, Add a task and Edit the note as links, as `POST /proposals`,
+`/tasks` and `/notes` let them; on another team's, all three disabled with
+one sentence, "Only search's editors". "This was real" writes an incident
+down, which no team owns: `POST /firings/{id}/real` is an editor's, so a
+team's editor is told "Editors of every team only", where it said "Editors
+only" beside a Save that worked (`offOf`, `everyTeamOnly`). The reason for
+Drop it on a proposal of theirs reads "Whoever proposed it, an approver, or
+an editor of every team, only". A rule that never fired has its team all
+the same, by its name, its labels or its note (`owners`).
+
 Where a reader goes back to after signing in is kept to 2048 bytes
 (`maxNext`), as the sign-in's cookie holds it and a browser drops a cookie
 past 4096: past that, the page without its query.
@@ -627,6 +697,31 @@ rule's page, its tab alone: a query of junk isn't written out again for
 every team (`TestBarKeepsALongQueryOnce`).
 
 ### One action first, and the shared parts
+
+How a page speaks to a keyboard and a screen reader (the deep accessibility
+audit): a table's rows are named by a `th scope="row" class="id"` (a rule, an
+incident, a task, a team, a window, a report, a name in Cleanup), a table
+with no heading above it has a visually hidden `caption` (one a heading names, right above it, takes `aria-labelledby` to the heading instead of repeating it), and a column of
+actions has a visually hidden header ("Actions"). A repeated button says what
+it is for in text a screen reader reads (`vh`): "This was real", "Save",
+"Edit", "Move" and "Delete it" end with the row's name. A scroll box is
+`tabindex="0" role="region"` only where it scrolls and holds nothing a
+keyboard reaches by itself; one with links or buttons in it is reached
+through them. A verdict is its sign (hidden from a screen reader) and its
+words ("caught something", "caught nothing"), and a sparkline's label says
+the same in words. A page's title says the tab and the state it is in
+("Versions · Name", "Task #4 saved. · Tasks", "Error: ... · Tasks"), and a
+notice a write came back with (`#notice`, `tabindex="-1"`, `autofocus`) is
+the focus on load, with no script (except a write that came back to a firing's row, whose address ends in a fragment: a browser skips `autofocus` there, so that row says it itself and is washed by `tr:target`). A primary action that is off keeps its
+place in the Tab order (`aria-disabled`, with why beside it): the main
+action, Approve and a rule's "Propose a change" (`aria` in the `off` template); the rest of the quiet ones stay `disabled`. A required
+field says "(required)" in its label; a form with several mistakes lists all of
+them at once. A diff's lines are marked inserted or deleted (`ins`, `del`),
+their numbers are drawn without a name, and the page's text follows the
+browser's default size (`font: 100%`). The overview's heatmap draws the week's number in each cell that has one, in a
+colour 4.5:1 on its shade, with an edge 3:1 on the page; in forced colours the
+shades, the legend's keys, the current page, the selected segment and the
+current tab are kept or drawn in system colours.
 
 A page, or a section of one, leads with one action, and it alone is a
 filled button; every other button is quiet (`button.quiet-button`,
@@ -844,6 +939,56 @@ don't use them, so they hold however the reader goes.
   (`team=` when no team owns it), whatever the page's: the tasks page
   picks the team in its URL for the form, and the task is its owner's.
   One about an incident, which no team owns, `team=`.
+
+### Periods, and what is not known
+
+A period of `weeks=1|4|12` is calendar weeks, Monday to Monday, and the last
+of them is the week in progress: 4 weeks is three whole weeks and this week
+so far, 12 weeks eleven whole weeks and this week so far, and 1 week is this
+week so far alone (on a Tuesday noon, 36 hours). The period's first link says
+"This week", not "1 week", so that no one reads it as seven days. This is
+the one definition everywhere, in the rules list, the incidents page, a
+rule's page, the API's `weeks` and MCP's `rules` (whose `period` says the
+`from` day and the `whole_weeks`). Each of those pages says it under its
+title, with the day it starts ("3 whole weeks and this week so far, from
+2026-10-12."), by one helper (`spanText`). The overview's focus week, the last
+whole week, is another thing and is named as it was.
+
+A page drilled to one week (`week=` on the rules list and the incidents
+page) shows that week as the bar's selected period ("Week of 2026-10-26 ✕",
+a link that leaves it); the period's links drop `week=`, as a choice of
+period leaves it. A `week=` that is not one of the twelve whole weeks kept
+(or is the week in progress) shows the period instead, and says so in a
+notice.
+
+Time the ledger knows nothing of is drawn as not known, never as a day with
+no firing: Alert history's hours before the ledger began to hold firings
+(dashed, as hours not yet come), a day wholly before it or wholly to come
+(a notice; no link to a day past today), and a rule's strip days before the
+ledger held that rule's firings. An hour or a day with firings in it is never
+marked so, whatever it is before (a source copies firings from before a
+replay began).
+
+Alert history counts a day as the overview counts a week: "179 firings, 3 more
+excused", the firings a quiet window excused beside, not among them.
+
+A share is said by one helper (`shareText`): under half a percent, but not
+none, is "<1%"; from 99.5% to, but not, all is ">99%"; under a bar it is
+compared to (the noisy line) it is rounded down only where rounding as usual
+would reach the line, so that 19.57% reads 19% beside "under the noisy line,
+20%", and 1.65% reads 2%; otherwise it is rounded. A count alone in
+a cell or a tile is grouped in thousands in the language's own way (`numText`:
+1,738; 1.738 in Spanish). The noisy bar is said where its badge is explained:
+a number of firings in the period, under a share caught, whatever the period's
+length.
+
+The time to catch is said as a time before or after the incident began ("8m
+before", "8m after"), and its change as later or earlier. The API's
+`median_lead_seconds` is the lead: positive before the incident began.
+
+A team's pages leave out the missed incidents no team owns; the overview and
+the incidents page say how many there are, with a link to the teams. A team
+that owns no rule yet says so on its overview and its rules list.
 
 ### The reader's own team
 
@@ -1558,6 +1703,12 @@ saying so past them. Each count is how many the list would
 show with the value picked alone in its facet and what the others pick
 (`TestProposalsFacets` checks it, on filters picked at random).
 
+A row says what it changed from its own columns: an undo, "undoing #12" (the
+list's query reads which change it follows, `ProposalHead.Follows`, where it
+said "#0"); a new `for`, "2m → 15m", the old value from the rule it was made
+against when that is in effect, else from the `-for:` line of its diff, which
+an applied or closed change keeps (`diffFor`), where it read `"for" → 15m`.
+
 ### The tasks
 
 Their status is a facet with counts, a row of links (open, which is open and
@@ -2032,7 +2183,8 @@ over the table says what picking does, and the bar, after the table, is
 shown once a rule is picked, at the foot of the window, over the page (`:has`), so that the
 list starts near the top and nothing in it moves under the pointer; the
 page is scrolled, and padded at its foot, by the bar's tallest, so that
-what takes the focus is never under it (WCAG 2.4.11); one
+what takes the focus is never under it (WCAG 2.4.11); beside the sidebar it starts at the sidebar's edge (15rem), so that it hides none of its links, and
+the Pick column's head has a link to it, seen when focused, only while one is picked; one
 who may not sees the bar where it was, disabled, with why, and so does a
 browser without `:has`. There is
 no "pick every row": that takes a script. The firings have the same for
@@ -2491,6 +2643,39 @@ says the date with each time. The rows are a table, a rule's name in a
 row header and its firings an SVG on the shared axis; the same numbers,
 and when each firing started, are a table in a `<details>` under it.
 
+### A missed incident ends in something to do
+
+A missed incident that a rule nearly caught leads with the proposal, the one
+filled action: "Propose "for" 3m on SearchErrors", a link to the rule's
+Proposals tab with the form begun (`?tab=proposals&for=3m&incident=INC-110`,
+read by `ruleQuery`; the form keeps "near miss" and the incident, as its
+suggestion does), or, for a threshold, the tab as it is, whose threshold
+form is begun already; and, quieter, the task, "Add a task: make
+SearchErrors catch it", made for the rule's team, not for none. A rule that
+never fired has its team (`owners`). The rule's page says by name what it
+nearly caught: "1 nearly caught: INC-110, with for 3m". A reader who may
+not sees both disabled, with the reason (`offTeam`), and a team's editor
+may on a rule of their team's (`teamProposes`) and on an incident their team
+owns (`ownsIncident`), where it was an editor's alone.
+
+Where nothing fired and nothing nearly did, the page leads with "Propose a
+rule that catches INC-105", to `/proposals/new?incident=INC-105`, the form
+begun with what it is held to (a catch of the incident within five minutes)
+and why, and lists the rules about it that didn't fire (`candidates`): those
+with an alert that carries its labels on the names that match rules to
+incidents (`ledger.RulesWithLabels`), those that set one of its values
+themselves, and those whose name or query says it (a rule for DNS, for an
+incident of service dns); eight at most, then how many more.
+
+### A backtest that read nothing
+
+A backtest in which neither version fired doesn't say so as fact when the
+ledger has firings of the rule over its span (`CountRuleFirings`): the metrics
+history read returned nothing for the expression, so it says that, with how
+many the ledger has, and to check the data source's retention. The next step
+is Backtest again, to an editor or a team's; an approver who can't is told
+who can, "An editor of every team, or of search, can backtest it again".
+
 ### The monitoring pages after the design review
 
 What changed on the overview, a rule's page, an incident's page, Alert
@@ -2582,6 +2767,15 @@ below said nothing of what was missing, or said it so that the reader
 couldn't act on it. The blocks are templates of their own
 (`templates/firstuse.html`), drawn by the pages they are on.
 
+### The first week
+
+The overview leads with the last whole week. When it is mostly before the
+first backtest, so that more than half of it is not known and the week under
+way has something, a line says what is known first, above the notices of what
+isn't: "This week so far (2 of 7 days): 3 firings, 1 incident missed."
+(`soFarText`). The tiles, as before, are the whole week's, and say what is not
+known.
+
 ### Teams the rules' labels suggest
 
 The Teams page lists, under "Teams these rules' labels suggest"
@@ -2656,21 +2850,48 @@ read-only, or neither list is given. It said "(the admins)" before,
 changes on or off.
 
 A proposal waiting for approval says who may approve it, in its approval
-panel (`mayApproveOf`), to an admin, who reads the flags on the Roles page:
-those, but the one it was made by or for (an agent's proposal is the
-person's it acted for) and those who approved it, named. When fewer are
-left than the approvals it needs, and none of them may be anyone (a group,
-a domain, everyone, or a name with neither `user:` nor `group:`, which
-`listed` takes for a group of that name too), it says so as a warning, and
-what to change: "No one may approve it: only the admins approve, as
---approvers isn't given, and the only admin is the one it was made by or
-for. Give --approvers to name who else may." Anyone else, an anonymous
-reader among them, reads only "Who may approve it: an approver other than
-the one it was made by or for", or, stuck, "No one can approve this yet;
-an admin sees why on the Roles page": whether `--approvers` is given, who
-the admins are and whether its maker is the only one are an admin's to
-read. With changes off, the disabled Approve says so already, and nothing
-more is said. Who may approve is as it was (`approver`).
+panel (`mayApproveOf`). To an admin, who reads the flags on the Roles page,
+with the flags: those, but the one it was made by or for (an agent's
+proposal is the person's it acted for) and those who approved it, named.
+When fewer are left than the approvals it needs, and none of them may be
+anyone (a group, a domain, everyone, or a name with neither `user:` nor
+`group:`, which `listed` takes for a group of that name too), it says so as
+a warning, and what to change: "No one may approve it: only the admins
+approve, as --approvers isn't given, and the only admin is the one it was
+made by or for. Give --approvers to name who else may."
+
+Anyone else who is signed in is told whom to ask, by name, with no flag:
+"Waiting for an approver: ana, kim" (`mayApprove.Names`, five at most, then
+"and N more"; groups and domains as the flag writes them). It is who to ask,
+which an admin alone used to read. Showing the names of the approvers, and of
+the admins, to every signed-in reader is intended: the deeper audit asked
+for it, as a reader refused is to be told whom to ask. A reader who may
+approve it is left out of the names and told "You can approve it.", with
+"Others who can: ana, kim" after it when there are others (`mayApprove.You`). When no one can, it says why and what an
+admin does, where it was "an admin sees why on the Roles page" and the Roles
+page said nothing of it (and was a 403 to the editor who read it): "No one
+can approve this yet: no approvers and no admins are named. An admin names
+them with --approvers or --admins", or, when those who may made it or
+approved it already, "No one else can approve this yet ... An admin names
+more approvers with --approvers." A reader no one signed in (who isn't an admin, so is told no names) reads the reasons when none can, and otherwise only "Who
+may approve it: an approver other than the one it was made by or for". With
+changes off, the disabled Approve says so already, and nothing more is
+said. Who may approve is as it was (`approver`).
+
+The same reason is said where an admin looks first: the overview's Set up
+card ("No one can approve a change yet: name approvers", a link to Roles for
+an admin) while `--changes` is on and neither `--approvers` nor `--admins`
+names anyone, and the Roles card of the Administration summary. The Roles
+page says how an approver is named, as the UI gives an editor's role only
+and never an approver's: in `--approvers` (the chart's `changes.approvers`),
+with a link to the docs.
+
+An approver comments on the proposals they may approve (`commentWrite`),
+with no editor's role: the box was hidden, with no reason, from them. The
+sidebar's "N to approve" counts only what the reader may approve
+(`toApprove`): nothing to a viewer, to a reader no one signed in, or to
+the one who proposed it, and not what they approved already. A team's
+approvers count their team's.
 
 ### Where notices go
 
@@ -2997,6 +3218,55 @@ it at 91, 331 with a note, a rule's name broken a letter from its end, and
   page's own needs a script. The select's first option says "pick one" in
   the page's language, and the server refuses in it too.
 
+## Real content and real screens
+
+The pages are held to a deployment as large and as oddly named as a real one
+can be: `stress_test.go` builds one (1,200 rules, some named at 150
+characters in one word or in Korean, 50 teams, one named at 64 characters,
+incidents titled with a URL, 150 comments on a rule, a large diff), and
+`TestStressServe` serves it for the browser checks (`LAPILLI_STRESS_SERVE`).
+What it settled:
+
+- **What people name is theirs, and may be any length.** A name is in
+  `<bdi>`, which may break anywhere when it has to (`overflow-wrap:
+  anywhere`); the breadcrumb, a fact and a chip may shrink (`min-width: 0`),
+  and the breadcrumb's last item, the page's own name, is one line with an
+  ellipsis (the title under it has all of it). A rule's name, in the rules
+  list and as a title, has a place to break at each word of it (`wbr`:
+  camel case, `_ . - : /`), the rule's column keeps 10rem and the team's
+  is capped at 10rem.
+- **Korean breaks at its spaces, everywhere.** `:lang(ko)` is `keep-all`
+  at the root, not a patch on each component; Japanese is `auto-phrase`
+  where the browser has it. A date in a title is one word (`.date`), and
+  titles and labels are balanced, so a last line isn't a word or a digit.
+- **No page is without a limit.** The rules list is a hundred rules a page
+  (the most one bulk write takes), `page=` in its links only for the
+  pages, its sort applied before the cut, its sums and the columns those
+  of the whole list; a change of filter, order or period starts at the
+  first page, and a bulk write goes back to the page it came from. A
+  thread shows its latest twenty comments, the older behind a line that
+  counts them. The bar's team picker, past twelve teams, lists All teams,
+  the team in effect and the reader's own, the rest behind "n more teams".
+- **The quick filters are one row that scrolls where they don't fit**, from
+  a phone to 1,100 px, the current one in view where the browser knows
+  `scroll-initial-target`; where it doesn't, each is a button of its own,
+  which wraps as buttons do.
+- **What is picked is seen.** A picked row has a wash and a line at its
+  start. The bar for them is a wrapper (`div.bulk-bar`) that holds the background, the ring, the corner and, picked, the fixed position, with a
+  transparent `fieldset` inside it that names the group and has the
+  legend (a fieldset that held them drew its background from the middle of its legend), a ring in place of a
+  border, and is in the page, not fixed, in a window under 480 px tall.
+  Nothing between the boxes and the bar may be a container
+  (`container-type`): its counters would be its own, and the bar would say
+  0.
+- **A drawing's words are 11 CSS px and more.** The incident timeline's axis
+  is 360 units wide and never drawn narrower (its box scrolls), the hour
+  chart's scale is HTML beside it, the overview's charts draw their words
+  larger as the window narrows (and, where two cards a row make a chart
+  small, from 641 CSS px, by the card's width), and the axis has five ticks, not eight,
+  where each says a date.
+- **A diff's wrapped line hangs under its text**, not under its numbers.
+
 ## What is left
 
 Nothing of what the phases set out: the last two (the overview's table of
@@ -3020,3 +3290,11 @@ Weighed and not done, in bundle 63:
   heading for each table, `aria-current`, text for each state); a person
   listening is still the check left to do, and the accessibility statement
   asks whoever meets a barrier to say so.
+
+### On-call and triage flows (deep audit)
+
+- Alert history takes a stretch of time as well as a day: `range=24h`, `range=night` (the asleep hours, the picked team's or the server's, that ended most recently; in progress ones run to now) and `range=digest` (since the week of the last posted digest ended), or `from` and `to` (`2026-11-02T22:00`, in the UI's zone, 14 days at most). The hour strip, the counts and every link carry the range; `day=` works as before. A range's strip is exactly as wide as its hours (a cell each, counted from the first whole hour by the hours that have passed, so a night the clocks go back has both 01:00 hours, the second named by its zone), and says its first hour at its left end, the one in the middle at its middle and its last at its right end, each under its own bar. Hours that were over before the ledger began to hold firings are drawn as not known, as a day's are, and a range wholly before it says so in a notice; the title gives both ends with their days. The overview's "Woken for nothing" tile links to `/firings?woken=1&from=&to=`: the firings that caught nothing and that a notification told of while people slept, by the same hours as the tile. The weekly digest holds links to the rules, the alert history and the overview of its week under `--external-url`.
+- A row's verdict forms go back to the list, at the row (`#firing-ID`), with a `saved` notice (`saved=verdict`, `verdict-undone`, `real` or `real-already`, and `sfiring`, the firing's id; for `real`, `sref`, the incident written, with a View link). The words are the ledger's, never the query's: the firing's rule and start are read from it, the incident is looked up, and a firing or incident that isn't there says nothing. The notice is drawn in the row's cell with the verdict (`role="status"`), not at the top of the page; the row is washed and ringed by `tr:target` (a system colour in forced colours); where the table scrolls sideways (under 1,200 CSS px) the first cell says it again, hidden from assistive technology. The page's title says it too. The row's header (`th`) is the rule's name and, for a screen reader, its start; the controls are in the verdict's cell, where rows are as tall as they were (95 px at 1,280, 111 at 390).
+- A quiet window excuses firings in Lapilli's numbers; it doesn't silence alerts. The windows page, its form and its preview say so. A rule's page and a firing's row open the form filled in: `/windows?for_rule=&for_team=&for_label=#add`. A preview of a repeating window that starts after the four weeks began runs its repeats backward over them.
+- A task made from a suggestion's button (`suggested=1`) isn't made when one is open for what it is about: the reader lands on a `task-exists` notice with a link. A rule's page lists its open tasks. The assignee offers the names the ledger knows (flags, roles, past changes) and takes any text; the list has "Mine" and a due-date order. A rule's team goes to the task form as `for_team`, not as the page's `team`.
+- The activity log says a change as a sentence (`changeSaid`), the data below it without empty times.

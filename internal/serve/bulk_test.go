@@ -342,7 +342,7 @@ func TestBulkDisabled(t *testing.T) {
 				t.Errorf("%q: no %s", who, w)
 			}
 		}
-		if (who == "" || who == "vi@example.com") && (strings.Contains(body, `fieldset class="bulk-bar"`) || strings.Contains(body, `name="rule"`) || strings.Contains(body, `class="pick"`)) {
+		if (who == "" || who == "vi@example.com") && (strings.Contains(body, `class="bulk-bar"`) || strings.Contains(body, `name="rule"`) || strings.Contains(body, `class="pick"`)) {
 			t.Errorf("%q: may change no rule, and is offered the bar or a box to pick one", who)
 		}
 		// Each reason is said once, by the first disabled for it.

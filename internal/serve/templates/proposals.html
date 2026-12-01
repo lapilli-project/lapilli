@@ -8,7 +8,7 @@
 
 {{define "proposalbadge"}}<span class="badge {{.Class}}"><span aria-hidden="true">{{.Sign}}</span> {{t .Word}}</span>{{with .Detail}} <span class="quiet">({{t .}})</span>{{end}}{{end}}
 
-{{define "proposallist"}}{{if .V}}<div class="scroll"><table class="proposals">
+{{define "proposallist"}}{{if .V}}<div class="scroll"><table class="proposals"><caption class="vh">{{t "Proposals"}}</caption>
 <thead><tr><th scope="col">#</th><th scope="col">{{t "Rule"}}</th><th scope="col">{{t "Change"}}</th><th scope="col">{{t "Way"}}</th><th scope="col">{{t "State"}}</th><th scope="col">{{t "Made"}}</th></tr></thead>
 <tbody>{{range .V}}<tr><td class="pid"><a href="{{$.P.Link (printf "/proposals/%d" .ID)}}">#{{.ID}}</a></td><td class="prule"><a href="{{$.P.Rule .Rule}}"><bdi>{{.Rule}}</bdi></a>{{if .Stale}}<br><span class="status-warn"><span aria-hidden="true">⚠&#xFE0E;</span> {{t "the rule changed since"}}</span>{{end}}</td>
 <td class="pchange">{{listChange $.P.Lang .}}{{if .Agent}}<br><span class="status-warn"><span aria-hidden="true">⚙&#xFE0E;</span> {{t "proposed by an agent"}}</span>{{end}}{{if .Outlasts}}<br><span class="status-warn"><span aria-hidden="true">⚠&#xFE0E;</span> {{t "as proposed, one event alone can't fire it"}}</span>{{end}}</td><td class="pway">{{template "proposalpath" .Path}}</td>
@@ -17,7 +17,7 @@
 </table></div>{{else}}<p class="quiet">{{t "None."}}</p>{{end}}{{end}}
 
 {{define "proposals"}}{{$title := t "Proposals"}}{{template "top" (titled . $title)}}{{$loc := .Loc}}{{with .View}}
-<div class="head"><h1>{{$title}}</h1></div>
+<div class="head"><h1>{{dated $title}}</h1></div>
 <p class="lede">{{t "Check each proposed change to a rule against its backtest, and approve it here: nothing changes until a person does."}}</p>
 {{if .Total}}{{$of := ""}}{{if eq .Total 1}}{{$of = t "%d of 1 proposal" .Shown}}{{else}}{{$of = t "%d of %d proposals" .Shown .Total}}{{end}}{{template "filterrow" (frow $ .Pick.Chips $of .Pick.Clear false)}}{{template "instantfacets" .Pick.Facets}}{{template "pickmore" .Pick}}{{end}}
 <details class="how"><summary>{{t "How it works"}}</summary><p>{{t "Changes to the rules Lapilli or a person proposed, each with its backtest. Nothing is changed until a person approves it here: then it is checked again, and opened as a pull request where the rule is kept, or applied through Grafana's, a ruler's or a cloud's API, with what it replaces kept for undo."}}</p></details>
@@ -67,7 +67,7 @@
 {{if .Diff.D.Whole}}<p class="quiet">{{if eq .Kind "undo"}}{{t "Too long to set beside each other line by line: the rule as the change left it, taken out, then as it was before."}}{{else}}{{t "Too long to set beside each other line by line: the rule as it is, taken out, then as proposed."}}{{end}}</p>{{end}}
 {{template "difflines" .Diff}}
 {{with .File}}<details><summary>{{tbdi "The file as the pull request changes it: %s" (shown .)}}</summary>
-<pre class="diff">{{range $v.FileRows}}<span class="{{.Class}}">{{.Op}}{{shown .Text}}</span>
+<pre class="diff">{{range $v.FileRows}}<span class="{{.Class}}">{{template "diffline" (diffText .Class .Op (shown .Text))}}</span>
 {{end}}</pre></details>{{end}}
 {{if eq .Path "none"}}<p>{{t "Lapilli can't write this change where the rule is kept: make it there. A pull request's description, to copy:"}}</p><pre>{{.Body}}</pre>{{end}}
 </section>
@@ -94,9 +94,9 @@
 {{with .Backtest}}{{if .Worse}}<p class="notice status-bad"><span class="sign" aria-hidden="true">✕</span> {{if .Undoes}}{{if eq (len .Lost) 1}}{{t "Undone, it misses 1 incident it catches with #%d:" .Undoes}}{{else}}{{t "Undone, it misses %d incidents it catches with #%d:" (len .Lost) .Undoes}}{{end}}{{else if eq (len .Lost) 1}}{{t "As proposed, it misses 1 incident it catches now:"}}{{else}}{{t "As proposed, it misses %d incidents it catches now:" (len .Lost)}}{{end}}{{range $i, $x := .Lost}}{{if $i}},{{end}} <a href="{{$.Incident $x}}"><bdi>{{$x}}</bdi></a>{{end}}.</p>{{end}}
 {{if .Undoes}}<p class="quiet">{{t "The backtest of #%d, run from %s to %s when it was proposed, read the other way: with it, and as the rule was before it." .Undoes (day $loc .From) (day $loc .To)}}</p>
 {{else}}<p class="quiet">{{t "Backtested from %s to %s, as the rule is now and as proposed." (day $loc .From) (day $loc .To)}}</p>{{end}}
-{{if .Cant}}<p class="notice status-unknown"><span class="sign" aria-hidden="true">?</span> {{t "Neither version fired from %s to %s: this backtest can't tell what the change does." (day $loc .From) (day $loc .To)}}</p>
+{{if .Cant}}<p class="notice status-unknown"><span class="sign" aria-hidden="true">?</span> {{if eq .Recorded 1}}{{t "The metrics history returned nothing for this expression from %s to %s, though the ledger has 1 firing of the rule over it: check the data source's retention. This backtest can't tell what the change does." (day $loc .From) (day $loc .To)}}{{else if .Recorded}}{{t "The metrics history returned nothing for this expression from %s to %s, though the ledger has %d firings of the rule over it: check the data source's retention. This backtest can't tell what the change does." (day $loc .From) (day $loc .To) .Recorded}}{{else}}{{t "Neither version fired from %s to %s: this backtest can't tell what the change does." (day $loc .From) (day $loc .To)}}{{end}}</p>
 {{else}}{{if .Short}}<p class="notice status-warn"><span class="sign" aria-hidden="true">⚠&#xFE0E;</span> {{t "This backtest covers under a week, from %s to %s: a pattern by the day or the hour may not show in it." (day $loc .From) (day $loc .To)}}</p>{{end}}{{if .NoRecord}}<p class="notice status-unknown"><span class="sign" aria-hidden="true">?</span> {{tbdi "No incident was written down, or found from user impact, in the period or the two weeks before it: the firings are counted, not judged. Fewer firings aren't better, nor more worse: fewer may be events that happened, hidden."}}</p>{{end}}
-<div class="scroll" tabindex="0" role="region" aria-labelledby="backtest-h"><table class="backtest">
+<div class="scroll"><table class="backtest"><caption class="vh">{{t "Backtest"}}</caption>
 <thead><tr><td></td>{{if .Undoes}}<th scope="col" class="n">{{t "With #%d" .Undoes}}</th><th scope="col" class="n">{{t "After undoing it"}}</th>{{else}}<th scope="col" class="n">{{t "Now"}}</th><th scope="col" class="n">{{t "As proposed"}}</th>{{end}}<th scope="col" class="n">{{t "Difference"}}</th></tr></thead>
 <tbody>{{range .Rows}}<tr><th scope="row">{{t .Label}}</th><td class="n">{{.Now}}</td><td class="n">{{.Proposed}}</td><td class="n">{{if and $.View.Backtest.NoRecord (not .By.On)}}–{{else}}{{template "delta" .By}}{{end}}</td></tr>{{end}}</tbody>
 </table></div>{{end}}
@@ -134,7 +134,7 @@
   <p><label><input type="checkbox" name="read" value="1" required> {{t .Read}}</label></p>
   <button>{{if eq .Need 2}}{{t "Approve (%d of %d)" .Next .Need}}{{else}}{{t "Approve"}}{{end}}</button>
 </form>{{else}}{{with .ApproveOff}}<p>{{template "off" .}}</p>{{end}}{{end}}
-<div class="row">{{with .Task}}<a href="{{$.Link (printf "/tasks/%d" .ID)}}">{{t "Task #%d" .ID}}</a>{{else}}{{if not $ro}}<form method="post" action="/proposals/{{$v.ID}}/task"><button class="quiet-button">{{t "Make it a task"}}</button></form>{{else}}{{with $v.TaskOff}}{{template "off" .}}{{end}}{{end}}{{end}}</div>
+<div class="row">{{with .Task}}<a href="{{$.Link (printf "/tasks/%d" .ID)}}">{{t "Task #%d" .ID}}</a>{{else}}{{if or (not $ro) $v.CanTask}}<form method="post" action="/proposals/{{$v.ID}}/task"><button class="quiet-button">{{t "Make it a task"}}</button></form>{{else}}{{with $v.TaskOff}}{{template "off" .}}{{end}}{{end}}{{end}}</div>
 </section>
 
 <section class="card" id="history">
@@ -178,8 +178,8 @@ reader who may propose nothing is told so, as before, with the link. */}}
 <h2>{{t "Propose a change"}}</h2>
 {{with $open}}<p id="propose-open" class="why">{{t "this rule has a proposal not yet finished with: one at a time"}} <a href="{{$.Link (printf "/proposals/%d" .)}}">#{{.}}</a></p>{{end}}
 <form method="post" action="/proposals" class="grid">
-  <input type="hidden" name="rule" value="{{.Name}}"><input type="hidden" name="kind" value="for">{{with .SuggestedFor}}<input type="hidden" name="from" value="suggestion">{{end}}
-  <label>{{t "A new \"for\""}} <input name="for" required maxlength="20" value="{{.SuggestedFor}}" aria-describedby="for-eg{{if .EventWindow}} for-window{{end}}"{{if $open}} disabled{{end}}></label>
+  <input type="hidden" name="rule" value="{{.Name}}"><input type="hidden" name="kind" value="for">{{if .ForIncident}}<input type="hidden" name="from" value="near miss"><input type="hidden" name="incident" value="{{.ForIncident}}">{{else}}{{with .SuggestedFor}}<input type="hidden" name="from" value="suggestion">{{end}}{{end}}
+  <label>{{t "A new \"for\""}} <input name="for" required maxlength="20" value="{{or .ForPrefill .SuggestedFor}}" aria-describedby="for-eg{{if .EventWindow}} for-window{{end}}"{{if $open}} disabled{{end}}></label>
   <p class="field-note"><small class="hint-text" id="for-eg">{{t "For example: %s" "15m"}}</small></p>
   {{with .EventWindow}}<p class="quiet" id="for-window">{{t "Its condition counts events over %s: with a \"for\" that long or longer, one event alone can never fire it." .}}</p>{{end}}
   {{if $open}}{{template "off" (again (offWhy "Propose it, with its backtest" "propose-open" $why))}}{{else}}<button>{{t "Propose it, with its backtest"}}</button>{{end}}
@@ -200,7 +200,7 @@ reader who may propose nothing is told so, as before, with the link. */}}
 {{if $open}}<p>{{template "off" (quiet (again (offWhy $retire "propose-open" $why)))}}</p>{{else}}<form method="post" action="/proposals"><input type="hidden" name="rule" value="{{.Name}}">{{if .Spare}}<input type="hidden" name="from" value="spare">{{end}}<input type="hidden" name="kind" value="{{.RetireKind}}"><button class="quiet-button">{{t $retire}}</button></form>{{end}}
 </section>{{else}}<section class="card" id="propose">
 <h2>{{t "Propose a change"}}</h2>
-<p>{{if and $.Status.Teams .OwnerTeam}}{{template "off" (offTeam $ "Propose a change" "propose-why" .OwnerTeam)}}{{else}}{{template "off" (offOf $ "Propose a change" "editor" "propose-why")}}{{end}}{{with $open}} <a href="{{$.Link (printf "/proposals/%d" .)}}">#{{.}}</a>{{end}}</p>
+<p>{{if and $.Status.Teams .OwnerTeam}}{{template "off" (aria (offTeam $ "Propose a change" "propose-why" .OwnerTeam))}}{{else}}{{template "off" (aria (offOf $ "Propose a change" "editor" "propose-why"))}}{{end}}{{with $open}} <a href="{{$.Link (printf "/proposals/%d" .)}}">#{{.}}</a>{{end}}</p>
 </section>{{end}}
 {{end}}{{end}}
 
@@ -214,22 +214,22 @@ shown so (docs/design/ui.md). */}}
 {{/* A diff, unified (a line a span, each with its own newline, so that
 copied it is its lines alone), or side by side, in a table headed with
 its sides; a run of lines the same left out is a row saying how many. */}}
-{{define "difflines"}}{{with .D}}{{if .Opts.Split}}<div class="scroll"><table class="diff-split">
+{{define "difflines"}}{{with .D}}{{if .Opts.Split}}<div class="scroll"><table class="diff-split"><caption class="vh">{{t "Change"}}</caption>
 <thead><tr><th scope="col">{{t $.Old}}</th><th scope="col">{{t $.New}}</th></tr></thead>
-<tbody>{{range .Pairs}}{{if .Skip}}<tr><td colspan="2" class="gap"><span aria-hidden="true">⋯</span> {{if eq .Skip 1}}{{t "1 line the same"}}{{else}}{{t "%d lines the same" .Skip}}{{end}}</td></tr>{{else}}<tr><td class="{{.OldClass}}" data-ln="{{.OldLn}}">{{.OldOp}}{{shown .Old}}</td><td class="{{.NewClass}}" data-ln="{{.NewLn}}">{{.NewOp}}{{shown .New}}</td></tr>{{end}}{{end}}</tbody>
+<tbody>{{range .Pairs}}{{if .Skip}}<tr><td colspan="2" class="gap"><span aria-hidden="true">⋯</span> {{if eq .Skip 1}}{{t "1 line the same"}}{{else}}{{t "%d lines the same" .Skip}}{{end}}</td></tr>{{else}}<tr><td class="{{.OldClass}}" data-ln="{{.OldLn}}">{{template "diffline" (diffText .OldClass .OldOp (shown .Old))}}</td><td class="{{.NewClass}}" data-ln="{{.NewLn}}">{{template "diffline" (diffText .NewClass .NewOp (shown .New))}}</td></tr>{{end}}{{end}}</tbody>
 </table></div>{{else}}<pre class="diff">{{range .Rows}}{{if .Skip}}<span class="gap"><span aria-hidden="true">⋯</span> {{if eq .Skip 1}}{{t "1 line the same"}}{{else}}{{t "%d lines the same" .Skip}}{{end}}</span>
-{{else}}<span class="{{.Class}}" data-ln="{{.Ln}}">{{.Op}}{{shown .Text}}</span>
+{{else}}<span class="{{.Class}}" data-ln="{{.Ln}}">{{template "diffline" (diffText .Class .Op (shown .Text))}}</span>
 {{end}}{{end}}</pre>{{end}}{{end}}{{end}}
 
 {{/* An action the reader may not take: the button, disabled, and why,
 tied to it; the button alone when one before it, by the same id, said why
 (again). Every disabled action is drawn so. */}}
-{{define "off"}}<span class="action-off"><button{{if .Quiet}} class="quiet-button"{{end}} type="button" disabled aria-describedby="{{.ID}}">{{t .Label}}</button>{{if not .Again}} <span id="{{.ID}}" class="why">{{if .WhyOf}}{{tbdi .Why .WhyOf}}{{else}}{{tbdi .Why}}{{end}}</span>{{end}}</span>{{end}}
+{{define "off"}}<span class="action-off"><button{{if .Quiet}} class="quiet-button"{{end}} type="button"{{if .Aria}} aria-disabled="true"{{else}} disabled{{end}} aria-describedby="{{.ID}}">{{t .Label}}</button>{{if not .Again}} <span id="{{.ID}}" class="why">{{if .WhyOf}}{{tbdi .Why .WhyOf}}{{else}}{{tbdi .Why}}{{end}}</span>{{end}}</span>{{end}}
 
 {{/* A list's facets (the proposals', the tasks'): one GET form, each value
 counted, and a chip for each filter in effect. */}}
 {{define "newrule"}}{{$title := t "A new rule"}}{{template "top" (titled . $title)}}{{with .View}}
-<h1>{{$title}}</h1>
+<h1>{{dated $title}}</h1>
 <p class="lede">{{t "Propose a rule to add, held to what it is to do before anyone approves it: Lapilli writes it where it goes, backtests it over the twelve weeks with nothing beside it, and checks each expectation. No one approves it while one is broken; once it is added, what it is held to goes where an accepted draft goes."}}</p>
 {{template "formtop" $}}
 {{template "changesoff" .}}
@@ -242,9 +242,14 @@ counted, and a chip for each filter in effect. */}}
 <label>{{t "A new group's interval, such as 1m: none for the ruler's own"}} <input id="f-interval" name="interval" maxlength="16" autocomplete="off" value="{{$b.Val "interval" ""}}" {{$b.Attr "interval" false}}></label>{{template "fnote" ($b.Note "interval" "")}}
 {{with .Places.DataSources}}<label>{{t "In Grafana, the data source its query reads"}} <select id="f-data_source" name="data_source" {{$b.Attr "data_source" false}}><option value="">{{t "Its folder's, when its rules read one"}}</option>{{range .}}<option value="{{.}}"{{if $b.Is "data_source" . ""}} selected{{end}}>{{.}}</option>{{end}}</select></label>{{template "fnote" ($b.Note "data_source" "")}}{{end}}
 {{with .Places.Tells}}<fieldset id="f-tells"><legend>{{t "Whom it tells: only some of those the rules in its place tell"}}</legend>{{range .}}<label><input type="checkbox" name="tells" value="{{.}}"{{if $b.Checked "tells" . false}} checked{{end}}> <code>{{.}}</code></label>{{end}}</fieldset>{{template "fnote" ($b.Note "tells" "")}}{{end}}
+{{with .Labels}}<p class="quiet">{{tbdi "To catch %s, the rule carries its labels: %s." $.View.Incident .}}</p>{{end}}
 <label>{{t "The rule: one Prometheus alerting rule in YAML (alert, expr, for, keep_firing_for, labels, annotations), named apart from every rule"}} <textarea id="f-rule" name="rule" rows="10" required spellcheck="false" autocomplete="off" {{$b.Attr "rule" false}}>{{$b.Val "rule" ""}}</textarea></label>{{template "fnote" ($b.Note "rule" "")}}
-<label>{{t "What it is held to: an expectations file holding it by rule: NAME, one expectation at least (a budget, a catch)"}} <textarea id="f-expectations" name="expectations" rows="8" required spellcheck="false" autocomplete="off" {{$b.Attr "expectations" false}}>{{$b.Val "expectations" ""}}</textarea></label>{{template "fnote" ($b.Note "expectations" "")}}
-<label>{{t "Why"}} <textarea id="f-reason" name="reason" rows="3" maxlength="2000" {{$b.Attr "reason" false}}>{{$b.Val "reason" ""}}</textarea></label>{{template "fnote" ($b.Note "reason" "")}}
+<label>{{t "What it is held to: an expectations file holding it by rule: NAME, one expectation at least (a budget, a catch)"}} <textarea id="f-expectations" name="expectations" rows="8" required spellcheck="false" autocomplete="off" {{$b.Attr "expectations" false}}>{{$b.Val "expectations" $.View.Expect}}</textarea></label>{{template "fnote" ($b.Note "expectations" "")}}
+<label>{{t "Why"}} <textarea id="f-reason" name="reason" rows="3" maxlength="2000" {{$b.Attr "reason" false}}>{{$b.Val "reason" $.View.Reason}}</textarea></label>{{template "fnote" ($b.Note "reason" "")}}
 <button>{{t "Propose it"}}</button>
 </form>{{end}}
 {{end}}{{template "bottom" .}}{{end}}
+
+{{/* A changed line's text, marked as inserted or deleted for those who hear
+the page; its look, a colour and the sign before it, is the line's own. */}}
+{{define "diffline"}}{{if eq .Class "ins"}}<ins>{{.Op}}{{.Text}}</ins>{{else if eq .Class "del"}}<del>{{.Op}}{{.Text}}</del>{{else}}{{.Op}}{{.Text}}{{end}}{{end}}

@@ -42,8 +42,13 @@
   --bad: #a3271b; --bad-wash: #fbebe8; --bad-line: #c65b4f; --on-bad: #fff;
   --info: var(--on-blue); --info-wash: var(--tint-blue); --info-line: #6389be;
   --unknown: var(--dim); --unknown-wash: var(--panel); --unknown-line: var(--line-ui);
-  --shadow: 0 1px 2px #2929290a, 0 6px 20px #2929290a;
-  --control-h: 2.25rem; --control-r: 8px; --mark-plate: transparent;
+  --control-h: 2.25rem; --mark-plate: transparent;
+  /* The scales (docs/design/ui.md, "Tokens"). Type: seven steps; space, on
+     a 4 px step; corners, four; a shadow lifts only what floats. */
+  --fs-xs: .8rem; --fs-s: .9rem; --fs-m: 1rem; --fs-l: 1.2rem; --fs-xl: 1.4rem; --fs-2xl: 2rem; --fs-3xl: 2.25rem;
+  --sp-1: .25rem; --sp-2: .5rem; --sp-3: .75rem; --sp-4: 1rem; --sp-5: 1.25rem; --sp-6: 1.5rem; --sp-7: 1.75rem; --sp-8: 2rem;
+  --r-xs: 4px; --r-control: 8px; --r-card: 12px; --r-pill: 9999px;
+  --shadow-1: 0 1px 2px #2929290a, 0 6px 20px #2929290a; --shadow-2: 0 6px 20px #0000002e;
   --sans: "Heebo", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Apple SD Gothic Neo", "Noto Sans KR", Helvetica, Arial, sans-serif;
   --mono: ui-monospace, Menlo, Monaco, "Cascadia Mono", "Segoe UI Mono", "Roboto Mono", Consolas, monospace;
   color-scheme: light;
@@ -60,7 +65,7 @@
     --warn: #e6b450; --warn-wash: #3a311d; --warn-line: #a07a2c;
     --bad: #ef8a7e; --bad-wash: #3d2422; --bad-line: #ba645a; --on-bad: #212121;
     --info-line: #5b7ea8;
-    --shadow: 0 1px 2px #00000033;
+    --shadow-1: 0 1px 2px #00000033;
     --mark-plate: #efeee9;
     color-scheme: dark;
   }
@@ -68,13 +73,21 @@
 * { box-sizing: border-box; }
 body {
   margin: 0; background: var(--bg); color: var(--ink);
-  font: 16px/1.6 var(--sans); overflow-wrap: break-word;
+  font: 100%/1.6 var(--sans); overflow-wrap: break-word;
 }
+/* Where a line breaks in a language with no spaces, or few (robustness):
+   Korean at its spaces, never inside a word ("조정하세/요"), one rule for
+   every text, not a patch on each component; a word longer than its box
+   still breaks (overflow-wrap, above). Japanese between its phrases where
+   the browser knows them, else between any two characters, as it always
+   has. */
+:lang(ko) { word-break: keep-all; }
+:lang(ja) { word-break: auto-phrase; }
 /* What a keyboard needs: a way past the sidebar to the page, and a ring
    round where the focus is. */
 .skip {
-  position: absolute; left: 16px; top: -10rem; z-index: 40; padding: .45rem 1rem;
-  background: var(--card); border: 1px solid var(--line-ui); border-radius: 9999px; box-shadow: var(--shadow);
+  position: absolute; left: 16px; top: -10rem; z-index: 40; padding: var(--sp-2) var(--sp-4);
+  background: var(--card); border: 1px solid var(--line-ui); border-radius: var(--r-pill); box-shadow: var(--shadow-1);
 }
 .skip:focus { top: 8px; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -91,7 +104,7 @@ body {
    slit. The sidebar is drawn twice, as the menu and as the sidebar, and
    only one is shown. */
 header.side { background: var(--card); }
-.brand { display: flex; align-items: center; gap: .5rem; font: 600 1.1rem/1 var(--sans); color: var(--ink); text-decoration: none; }
+.brand { display: flex; align-items: center; gap: var(--sp-2); font: 600 var(--fs-l)/1 var(--sans); color: var(--ink); text-decoration: none; }
 /* The micro-mark (docs/design/ui.md, "The mark"): as it is drawn, never
    recoloured; on a dark surface, on a light round plate, so that its navy
    ring isn't lost. */
@@ -102,44 +115,63 @@ header.side { background: var(--card); }
    from it, on a guide line, as a nested menu draws them. Korean, Japanese
    and their kin have no capitals to set a label apart, so its size, colour,
    line and the pages' step say it. */
-.nav-group { margin: .6rem .7rem .3rem; padding-top: .6rem; border-top: 1px solid var(--line); font-size: .75rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); }
-.nav-group:first-child { margin-top: 1rem; padding-top: 0; border-top: 0; }
+.req { color: var(--dim); font-weight: 400; font-size: .9em; }
+.nav-group { margin: var(--sp-2) var(--sp-3) var(--sp-1); padding-top: var(--sp-2); border-top: 1px solid var(--line); font-size: var(--fs-xs); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); }
+.nav-group:first-child { margin-top: var(--sp-4); padding-top: 0; border-top: 0; }
 header.side ul { list-style: none; margin: 0; padding: 0; }
-header.side .nav-side ul, header.side .nav-menu ul { margin-left: .95rem; padding-left: .35rem; border-left: 1px solid var(--line-strong); }
-.nav-side a, .nav-menu a { display: flex; justify-content: space-between; align-items: center; gap: .5rem; padding: .3rem .7rem; border-radius: var(--control-r); color: var(--ink); text-decoration: none; }
+header.side .nav-side ul, header.side .nav-menu ul { margin-left: var(--sp-4); padding-left: var(--sp-1); border-left: 1px solid var(--line-strong); }
+.nav-side a, .nav-menu a { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-3); border-radius: var(--r-control); color: var(--ink); text-decoration: none; }
 /* A page's name breaks at its spaces, in Korean too, not inside a word. */
-.nav-side a, .nav-menu a { word-break: keep-all; overflow-wrap: break-word; }
+.nav-side a, .nav-menu a { overflow-wrap: break-word; }
 .nav-side a:hover, .nav-menu a:hover { color: var(--ink); background: var(--panel); }
 .nav-side a[aria-current], .nav-menu a[aria-current] { color: var(--ink); font-weight: 600; background: var(--accent-wash); }
 /* A source failing, on the Data sources item, drawn as a count is, in the
    colour of what is bad (docs/design/ui.md, "The frame"). */
-.count.bad { color: var(--bad); background: var(--bad-wash); box-shadow: inset 0 0 0 1px var(--bad-line); font-weight: 600; }
-.count { font-size: .8rem; font-weight: 500; color: var(--ink); background: var(--panel); border-radius: 9999px; padding: 0 .5rem; font-variant-numeric: tabular-nums; }
-.menu-end a { display: flex; justify-content: space-between; align-items: center; gap: .5rem; padding: .3rem .7rem; border-radius: var(--control-r); color: var(--ink); text-decoration: none; }
+/* Tags (docs/design/ui.md, "Tokens"): a count, a mark, a state, a label, a
+   filter. One look, in two sizes, and the five status kinds (the last rules
+   of this file) as its colours. The small one, in a row or beside a name,
+   is a badge, a pill, a tag, a count or a "+N" of labels; the regular one,
+   which is picked or pressed, is a chip (a filter in effect, a label that
+   picks) or a check's summary. A chip is the control's colours: ink, on the
+   card, its edge 3:1. */
+.tag, .pill, .badge, .count, a.chip, span.chip, details.checks > summary, details.more-labels > summary {
+  display: inline-block; box-sizing: border-box; padding: 0 var(--sp-2);
+  border: 1px solid var(--line-strong); border-radius: var(--r-pill); background: transparent; color: var(--dim);
+  font-size: var(--fs-xs); font-weight: 400; line-height: 1.5; white-space: nowrap; text-decoration: none;
+}
+a.chip, span.chip, details.checks > summary { padding: calc(var(--sp-1) / 2) var(--sp-3); font-size: var(--fs-s); white-space: normal; overflow-wrap: anywhere; } /* the regular size wraps: a filter chip is as long as what it filters by, and 320 CSS px is the page (WCAG 1.4.10) */
+a.chip, span.chip, details.more-labels > summary { color: var(--ink); background: var(--card); border-color: var(--line-ui); }
+details.more-labels > summary { border-style: dashed; }
+details.checks > summary { border-color: var(--warn-line); background: var(--warn-wash); }
+a.chip:hover { background: var(--accent-soft); }
+a.badge:hover { text-decoration: underline; }
+.count { font-weight: 500; font-variant-numeric: tabular-nums; }
+.count.bad { color: var(--bad); background: var(--bad-wash); border-color: var(--bad-line); font-weight: 600; }
+.menu-end a { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-3); border-radius: var(--r-control); color: var(--ink); text-decoration: none; }
 .menu-end a:hover { color: var(--ink); background: var(--panel); }
 .menu-end a[aria-current] { color: var(--ink); font-weight: 600; background: var(--accent-wash); }
-header.side .menu-end ul { margin-left: .95rem; padding-left: .35rem; border-left: 1px solid var(--line-strong); }
-.menu-end .nav-group:first-child { margin-top: .6rem; padding-top: .6rem; border-top: 1px solid var(--line); }
+header.side .menu-end ul { margin-left: var(--sp-4); padding-left: var(--sp-1); border-left: 1px solid var(--line-strong); }
+.menu-end .nav-group:first-child { margin-top: var(--sp-2); padding-top: var(--sp-2); border-top: 1px solid var(--line); }
 .menu-end .nav-group bdi { text-transform: none; letter-spacing: normal; }
-.menu-end li.role, .menu-end .menu-readonly { padding: .3rem .7rem; color: var(--dim); }
-.menu-end .menu-readonly { margin: .6rem 0 0; }
-.menu-end li form { margin: .3rem .7rem; }
+.menu-end li.role, .menu-end .menu-readonly { padding: var(--sp-1) var(--sp-3); color: var(--dim); }
+.menu-end .menu-readonly { margin: var(--sp-2) 0 0; }
+.menu-end li form { margin: var(--sp-1) var(--sp-3); }
 .find-link { display: none; }
 .find-icon { flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 details.menu { margin: 0; }
-details.menu > summary { display: inline-flex; align-items: center; gap: .3rem; min-height: var(--control-h); padding: .3rem .8rem; border: 1px solid var(--line-ui); border-radius: var(--control-r); color: var(--ink); font-size: 1rem; }
+details.menu > summary { display: inline-flex; align-items: center; gap: var(--sp-1); min-height: var(--control-h); padding: var(--sp-1) var(--sp-3); border: 1px solid var(--line-ui); border-radius: var(--r-control); color: var(--ink); font-size: var(--fs-m); }
 .menu-here { color: var(--dim); }
 @media (min-width: 960px) {
   body { display: grid; grid-template-columns: 15rem minmax(0, 1fr); }
   header.side {
     position: sticky; top: 0; height: 100vh; overflow-y: auto; display: flex; flex-direction: column;
-    padding: 1rem .6rem 1rem; border-right: 1px solid var(--line);
+    padding: var(--sp-4) var(--sp-2) var(--sp-4); border-right: 1px solid var(--line);
   }
-  header.side .brand { padding: .2rem .7rem; }
+  header.side .brand { padding: var(--sp-1) var(--sp-3); }
   details.menu { display: none; }
 }
 @media (max-width: 959.98px) {
-  header.side { position: relative; display: flex; flex-wrap: nowrap; align-items: center; gap: .5rem; padding: .4rem 16px; border-bottom: 1px solid var(--line); }
+  header.side { position: relative; display: flex; flex-wrap: nowrap; align-items: center; gap: var(--sp-2); padding: .4rem 16px; border-bottom: 1px solid var(--line); } /* .4rem: the title stays in the first 160 CSS px */
   nav.nav-side { display: none; }
   .brand { flex: none; }
   details.menu { flex: 1 1 auto; min-width: 0; }
@@ -147,11 +179,11 @@ details.menu > summary { display: inline-flex; align-items: center; gap: .3rem; 
   .menu-here { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   details.menu[open] > .menu-panel {
     position: absolute; left: 0; right: 0; top: 100%; z-index: 30; max-height: 80vh; max-height: calc(100dvh - 4rem); overflow-y: auto; overscroll-behavior: contain;
-    background: var(--card); border-bottom: 1px solid var(--line-strong); box-shadow: 0 6px 20px #0000002e; padding: .2rem 16px 1rem;
+    background: var(--card); border-bottom: 1px solid var(--line-strong); box-shadow: var(--shadow-2); padding: var(--sp-1) 16px var(--sp-4);
   }
-  .find-link { display: inline-flex; flex: none; align-items: center; justify-content: center; min-width: var(--control-h); min-height: var(--control-h); border: 1px solid var(--line-ui); border-radius: var(--control-r); background: var(--card); color: var(--ink); }
+  .find-link { display: inline-flex; flex: none; align-items: center; justify-content: center; min-width: var(--control-h); min-height: var(--control-h); border: 1px solid var(--line-ui); border-radius: var(--r-control); background: var(--card); color: var(--ink); }
   nav.crumbs:not(.deep) { display: none; }
-  nav.crumbs.deep ol { font-size: .85rem; line-height: 1.35; }
+  nav.crumbs.deep ol { font-size: .85rem; line-height: 1.35; } /* literal: the title stays in the first 160 CSS px */
   /* On a phone a deep page's group ("Monitoring") is left off the trail, so
      that the trail is one line, not two, before the title. */
   nav.crumbs.deep li:first-child:nth-last-child(n+3) { display: none; }
@@ -175,27 +207,27 @@ details.menu > summary { display: inline-flex; align-items: center; gap: .3rem; 
    it is doing, the search, the account); then, if there are any, the status
    notices; then the page's scope, the team and the period it is looked at
    for, directly over its title. */
-nav.crumbs ol { list-style: none; display: flex; flex-wrap: wrap; margin: 0; padding: 0; font-size: .9rem; color: var(--dim); }
-nav.crumbs li + li::before { content: "›"; content: "›" / ""; margin: 0 .45rem; }
+nav.crumbs ol { list-style: none; display: flex; flex-wrap: wrap; margin: 0; padding: 0; font-size: var(--fs-s); color: var(--dim); }
+nav.crumbs li + li::before { content: "›"; content: "›" / ""; margin: 0 var(--sp-2); }
 nav.crumbs [aria-current] { color: var(--ink); }
-.top { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; align-items: center; justify-content: space-between; margin: 0 0 1rem; }
-.top form { display: flex; flex-wrap: wrap; gap: .5rem .9rem; align-items: center; margin: 0; min-width: 0; max-width: 100%; }
+.top { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-6); align-items: center; justify-content: space-between; margin: 0 0 var(--sp-4); }
+.top form { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); align-items: center; margin: 0; min-width: 0; max-width: 100%; }
 /* On a narrow screen a field's name goes above it, and a select as wide
    as a team's long name is no wider than the page (320 CSS px). */
-.top label { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .45rem; }
+.top label { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); }
 .top label > input { min-width: 0; max-width: 100%; }
-.bar-k { color: var(--dim); font-size: .9rem; white-space: nowrap; }
+.bar-k { color: var(--dim); font-size: var(--fs-s); white-space: nowrap; }
 /* The top bar's right end: what the server is doing, a quiet line, the
    search, and who is signed in, a picker whose list opens under it, its
    right edge on the page's. */
-.top-right { position: relative; display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; justify-content: flex-end; margin-left: auto; min-width: 0; max-width: 100%; }
-.doing.status-info { margin: 0; color: var(--dim); font-size: .9rem; }
-.doing .sign { color: var(--s); }
+.top-right { position: relative; display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); align-items: center; justify-content: flex-end; margin-left: auto; min-width: 0; max-width: 100%; }
+:where(.top, .statuses) .doing.status-info { margin: 0; color: var(--dim); font-size: var(--fs-s); }
+:where(.top, .statuses) .doing .sign { color: var(--s); } /* scoped to the header's line (a task's "doing" pill is not it); :where keeps the specificity the narrow rules below beat */
 /* On a narrow screen there is no top bar to the right of the breadcrumb:
    the line is drawn with the notices, which is where a phone's first screen
    already allows for what the page has to say first. Elsewhere it is in the
    top bar. */
-.statuses .doing-narrow { display: none; margin: 0 0 .5rem; }
+.statuses .doing-narrow { display: none; margin: 0 0 var(--sp-2); }
 /* The frame's notices: all of them on a wide screen; on a narrow one, one
    line, the worst kind's sign and how many, which opens them (the title
    stays in the first screen). */
@@ -203,9 +235,9 @@ nav.crumbs [aria-current] { color: var(--ink); }
 @media (min-width: 960px) {
   .statuses:not(:has(> :not(.doing-narrow))) { display: none; }
 }
-.bar { margin: 0 0 1.4rem; }
+.bar { margin: 0 0 var(--sp-6); }
 @media (max-width: 959.98px) {
-  .top { gap: .4rem 1rem; margin-bottom: .3rem; }
+  .top { gap: var(--sp-2) var(--sp-4); margin-bottom: var(--sp-1); }
   .top-right { width: 100%; justify-content: space-between; }
   .top-right:not(:has(form.find.here)) { display: none; }
   /* The search is the header's link, but on the search page, where its form
@@ -219,23 +251,23 @@ nav.crumbs [aria-current] { color: var(--ink); }
      stays in the first screen however many there are. */
   .statuses-wide { display: none; }
   .statuses-fold { display: block; flex: none; position: static; margin: 0; }
-  .statuses-fold > summary { display: flex; align-items: center; gap: .3rem; min-height: var(--control-h); padding: .3rem .6rem; border: 1px solid var(--s-line); border-radius: var(--control-r); background: var(--s-wash); color: var(--ink); font-size: .9rem; font-weight: 600; line-height: 1.2; white-space: nowrap; cursor: pointer; list-style: none; }
+  .statuses-fold > summary { display: flex; align-items: center; gap: var(--sp-1); min-height: var(--control-h); padding: var(--sp-1) var(--sp-2); border: 1px solid var(--s-line); border-radius: var(--r-control); background: var(--s-wash); color: var(--ink); font-size: var(--fs-s); font-weight: 600; line-height: 1.2; white-space: nowrap; cursor: pointer; list-style: none; }
   .statuses-fold > summary::-webkit-details-marker { display: none; }
   .statuses-fold > summary .sign { color: var(--s); }
   .statuses-fold[open] > .fold-panel {
     position: absolute; left: 0; right: 0; top: 100%; z-index: 30; max-height: calc(100dvh - 4rem); overflow-y: auto; overscroll-behavior: contain;
-    background: var(--card); border-bottom: 1px solid var(--line-strong); box-shadow: 0 6px 20px #0000002e; padding: .8rem 16px .4rem;
+    background: var(--card); border-bottom: 1px solid var(--line-strong); box-shadow: var(--shadow-2); padding: var(--sp-3) 16px var(--sp-2);
   }
-  .statuses-fold .notice { margin-bottom: .5rem; }
+  .statuses-fold .notice { margin-bottom: var(--sp-2); }
   body:has(.statuses-fold[open]) .page { visibility: hidden; }
   /* What the server is doing: beside the breadcrumb of a deep page (and
      the search's field), else in a row of its own. */
-  .statuses { padding-bottom: .25rem; margin-top: -.75rem; }
+  .statuses { padding-bottom: var(--sp-1); margin-top: -.75rem; }
   .statuses .doing-narrow, .top-right .doing { margin: 0; font-size: .85rem; line-height: 1.35; }
   main:has(nav.crumbs.deep, form.find.here) .statuses { display: none; }
   main:has(nav.crumbs.deep, form.find.here) .top-right .doing { display: block; }
   main:has(nav.crumbs.deep) .top-right:not(:has(form.find.here)):has(.doing) { display: flex; width: auto; }
-  .bar { margin-bottom: .9rem; }
+  .bar { margin-bottom: var(--sp-4); }
   form.find.here { width: 100%; }
   form.find.here label { flex: 1 1 12rem; }
   form.find.here input[type=search] { width: 100%; }
@@ -248,12 +280,11 @@ nav.crumbs [aria-current] { color: var(--ink); }
   /* The search page's bar (trust): the team picked and the search share a
      row, as the title stays within the first 160 CSS px of a phone. */
   .bar:has(form.find.here) .ctx { flex: 0 1 auto; }
-  .bar:has(form.find.here) .bar-right { flex: 1 1 11rem; width: auto; }
   .bar:has(form.find.here) form.find.here { flex-wrap: nowrap; }
   .bar:has(form.find.here) form.find.here label { flex: 1 1 0; min-width: 0; }
   /* A deep page's breadcrumb, a bar and the title: the title stays within
      the first 160 CSS px too, as the activity log's does. */
-  nav.crumbs.deep + .bar { margin-bottom: .55rem; }
+  nav.crumbs.deep + .bar { margin-bottom: var(--sp-2); }
   /* The team's key and the period's label are read out, not shown: the
      picker and the links say what they are by their own words. */
   .bar-k, details.picker .bar-k { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
@@ -264,187 +295,200 @@ nav.crumbs [aria-current] { color: var(--ink); }
    script, which the pages have none of, would have taken a select's arrow
    keys as choices (WCAG 3.2.2). The team's open under its name, over the
    page, longest list scrolled; the period's are side by side. */
-.bar .ctx { display: flex; flex-wrap: wrap; gap: .5rem .9rem; align-items: center; min-width: 0; max-width: 100%; }
+.bar .ctx { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); align-items: center; min-width: 0; max-width: 100%; }
 details.picker { position: relative; margin: 0; min-width: 0; max-width: 100%; }
-details.picker > summary { display: inline-flex; align-items: center; gap: .45rem; max-width: 100%; min-height: var(--control-h); padding: .3rem .8rem; border: 1px solid var(--line-ui); border-radius: var(--control-r); background: var(--card); color: var(--ink); cursor: pointer; list-style: none; }
+details.picker > summary { display: inline-flex; align-items: center; gap: var(--sp-2); max-width: 100%; min-height: var(--control-h); padding: var(--sp-1) var(--sp-3); border: 1px solid var(--line-ui); border-radius: var(--r-control); background: var(--card); color: var(--ink); cursor: pointer; list-style: none; }
 details.picker > summary::-webkit-details-marker { display: none; }
 details.picker > summary::after { content: "▾"; content: "▾" / ""; color: var(--dim); }
 details.picker .picked { overflow-wrap: anywhere; }
-details.picker > ul { position: absolute; z-index: 20; top: calc(100% + .3rem); left: 0; width: max-content; min-width: 100%; max-width: min(26rem, calc(100vw - 2rem)); max-height: 60vh; overflow: auto; list-style: none; margin: 0; padding: .3rem; background: var(--card); border: 1px solid var(--line-strong); border-radius: 10px; box-shadow: 0 6px 20px #0000002e; }
+details.picker > ul { position: absolute; z-index: 20; top: calc(100% + .3rem); left: 0; width: max-content; min-width: 100%; max-width: min(26rem, calc(100vw - 2rem)); max-height: 60vh; overflow: auto; list-style: none; margin: 0; padding: var(--sp-1); background: var(--card); border: 1px solid var(--line-strong); border-radius: var(--r-control); box-shadow: var(--shadow-2); }
 /* The period as a picker is for a phone, where the bar has a team too; the
    segmented links are what every wider screen shows. */
 details.picker.period { display: none; }
 /* The bar's team, on a page that shows every team's together (trust): text,
    not a picker, so that it isn't read as a choice that does nothing. */
-.bar .ctx > .fixed { display: inline-flex; align-items: center; gap: .45rem; min-height: var(--control-h); min-width: 0; color: var(--dim); overflow-wrap: anywhere; }
+.bar .ctx > .fixed { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: var(--control-h); min-width: 0; color: var(--dim); overflow-wrap: anywhere; }
 details.picker.end { position: static; }
 details.picker.end > ul { left: auto; right: 0; min-width: 0; }
-details.picker li.role { padding: .35rem .7rem; color: var(--dim); }
+details.picker li.role { padding: var(--sp-1) var(--sp-3); color: var(--dim); }
 /* A group in an account's list: the languages, under their name. */
-details.picker li.group { margin-top: .3rem; padding-top: .35rem; border-top: 1px solid var(--line); }
-details.picker .group-k { display: block; padding: 0 .7rem .1rem; font-size: .75rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); }
+details.picker li.group { margin-top: var(--sp-1); padding-top: var(--sp-1); border-top: 1px solid var(--line); }
+details.picker .group-k { display: block; padding: 0 var(--sp-3) .1rem; font-size: var(--fs-xs); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); }
 details.picker li.group ul { list-style: none; margin: 0; padding: 0; }
-details.picker li.group + li { margin-top: .3rem; padding-top: .3rem; border-top: 1px solid var(--line); }
+details.picker li.group + li { margin-top: var(--sp-1); padding-top: var(--sp-1); border-top: 1px solid var(--line); }
 details.picker li form { margin: 0; display: block; }
-details.picker li button { display: block; width: 100%; padding: .35rem .7rem; border: 0; border-radius: var(--control-r); background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+details.picker li button { display: block; width: 100%; padding: var(--sp-1) var(--sp-3); border: 0; border-radius: var(--r-control); background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
 details.picker li button:hover { background: var(--panel); }
-details.picker li a { display: block; padding: .35rem .7rem; border-radius: var(--control-r); color: var(--ink); text-decoration: none; overflow-wrap: break-word; }
+details.picker li a { display: block; padding: var(--sp-1) var(--sp-3); border-radius: var(--r-control); color: var(--ink); text-decoration: none; overflow-wrap: anywhere; }
 details.picker li a:hover { background: var(--panel); }
 details.picker li a[aria-current] { background: var(--accent-wash); font-weight: 600; }
-ul.seg { display: inline-flex; list-style: none; margin: 0; padding: 0; border: 1px solid var(--line-ui); border-radius: var(--control-r); overflow: hidden; }
-ul.seg a { display: flex; align-items: center; min-height: calc(var(--control-h) - 2px); padding: 0 .8rem; color: var(--ink); text-decoration: none; white-space: nowrap; }
+ul.seg { display: inline-flex; list-style: none; margin: 0; padding: 0; border: 1px solid var(--line-ui); border-radius: var(--r-control); overflow: hidden; }
+ul.seg a { display: flex; align-items: center; min-height: calc(var(--control-h) - 2px); padding: 0 var(--sp-3); color: var(--ink); text-decoration: none; white-space: nowrap; }
 ul.seg li + li a { border-left: 1px solid var(--line-ui); }
 ul.seg a:hover { background: var(--panel); }
+/* The box clips what is drawn outside it, so the ring is drawn inside the link (WCAG 2.4.7). */
+ul.seg a:focus-visible { outline-offset: -3px; }
 ul.seg a[aria-current] { background: var(--accent-wash); font-weight: 600; }
 /* A page's header, with its main action; one the reader may not use is
    shown disabled, with why. */
-.head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem 1rem; margin-bottom: .6rem; }
+.head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2) var(--sp-4); margin-bottom: var(--sp-2); }
 .head h1 { margin: 0; }
 .head.head-start { justify-content: flex-start; }
-a.button { display: inline-flex; align-items: center; min-height: var(--control-h); font-size: .95rem; font-weight: 500; line-height: 1.2; color: var(--on-accent); background: var(--accent); border: 1px solid transparent; border-radius: var(--control-r); padding: .35rem 1rem; text-decoration: none; }
+a.button { display: inline-flex; align-items: center; min-height: var(--control-h); font-size: var(--fs-s); font-weight: 500; line-height: 1.2; color: var(--on-accent); background: var(--accent); border: 1px solid transparent; border-radius: var(--r-control); padding: var(--sp-1) var(--sp-4); text-decoration: none; }
 a.button:hover { filter: brightness(1.1); }
-.action-off { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .3rem .6rem; }
-button:disabled, button:disabled:hover { cursor: not-allowed; filter: none; color: var(--dim); background: var(--panel); border: 1px dashed var(--line-ui); }
+.action-off { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); }
+button:disabled, button:disabled:hover, button[aria-disabled="true"], button[aria-disabled="true"]:hover { cursor: not-allowed; filter: none; color: var(--dim); background: var(--panel); border: 1px dashed var(--line-ui); }
 /* A field of a form no one may send now, as a disabled button is drawn. */
 /* A Korean button breaks between its words, not inside one: Safari put
    "실제 문제였음" one syllable a line in a table's narrow column. */
-button:lang(ko), a.button:lang(ko) { word-break: keep-all; }
 input:disabled, select:disabled, textarea:disabled { cursor: not-allowed; color: var(--dim); background: var(--panel); border: 1px dashed var(--line-ui); }
-.why { font-size: .9rem; color: var(--dim); }
+.why { font-size: var(--fs-s); color: var(--dim); }
+/* Surfaces (docs/design/ui.md, "Tokens"): two paddings and two corners.
+   The roomy one holds a section's content: a card, a tile, a number panel,
+   a strip, an empty state, a note, a filter form, the danger zone. The
+   compact one holds a line or a block of text: a notice, code, the bulk
+   bar, the second tier's tile, a quiet row. The corner is the card's, or,
+   on a notice, a block of code and a chart's empty line, the control's. */
+.card, .tile, dl.panel > div, figure.strip, .empty, .note, form.pick, section.danger-zone { padding: var(--sp-4); }
+.notice, pre.example, pre.diff, p.chart-none, p.moved:target, dl.statbar, div.bulk-bar { padding: var(--sp-2) var(--sp-3); }
+.card, .tile, dl.panel > div, figure.strip, .empty, .note, form.pick, section.danger-zone, dl.statbar, div.bulk-bar, p.moved:target { border-radius: var(--r-card); }
+.notice, pre.example, pre.diff, p.chart-none { border-radius: var(--r-control); }
 /* Nothing to show: nothing judged yet, nothing matching, nothing to do. */
-.empty { background: var(--card); border: 1px dashed var(--line-ui); border-radius: 14px; padding: .9rem 1.1rem; margin: 1rem 0; }
+.empty { background: var(--card); border: 1px dashed var(--line-ui); margin: var(--sp-4) 0; }
 .empty-first { background: var(--accent-soft); }
-.empty-title { font-weight: 600; margin: 0 0 .3rem; }
+.empty-title { font-weight: 600; margin: 0 0 var(--sp-1); }
 .empty p:last-child { margin-bottom: 0; }
-.statuses { padding: 0 0 1rem; }
-main { max-width: 1132px; margin: 0 auto; padding: 1.8rem 16px 2rem; }
-footer { max-width: 1132px; margin: 0 auto; padding: 1rem 16px 2rem; font-size: .9rem; color: var(--dim); border-top: 1px solid var(--line); }
+.statuses { padding: 0 0 var(--sp-4); }
+main { max-width: 1132px; margin: 0 auto; padding: var(--sp-7) 16px var(--sp-8); }
+footer { max-width: 1132px; margin: 0 auto; padding: var(--sp-4) 16px var(--sp-8); font-size: var(--fs-s); color: var(--dim); border-top: 1px solid var(--line); }
 a { color: var(--accent); text-underline-offset: 3px; text-decoration-color: var(--line-ui); }
 a:hover { text-decoration-color: currentColor; }
-h1 { font: 500 2.25rem/1.2 var(--sans); margin: 0 0 .6rem; letter-spacing: -.01em; overflow-wrap: anywhere; }
-h2 { font: 500 1.35rem/1.3 var(--sans); margin: 2.2rem 0 .7rem; }
+h1 { font: 500 var(--fs-3xl)/1.2 var(--sans); margin: 0 0 var(--sp-2); letter-spacing: -.01em; overflow-wrap: anywhere; }
+h2 { font: 500 var(--fs-xl)/1.3 var(--sans); margin: var(--sp-8) 0 var(--sp-3); }
+/* Between a section's title and the text: a step under the card's h2 and
+   over the body, set apart by its weight, not its size. */
+h3 { font: 600 var(--fs-m)/1.35 var(--sans); margin: var(--sp-6) 0 var(--sp-2); }
 .lede { color: var(--dim); max-width: 46rem; }
-.quiet { color: var(--dim); font-size: .95rem; }
-.hint { color: var(--ink); font-size: .95rem; }
+.quiet { color: var(--dim); font-size: var(--fs-s); }
+.hint { color: var(--ink); font-size: var(--fs-s); }
 a.hint { color: var(--accent); }
 /* What the server is doing, or what went wrong with it, above the page:
    each a notice. */
-.status { margin: 0 0 .5rem; font-size: .95rem; }
-.note { background: var(--accent-soft); border: 1px solid var(--line); border-radius: 12px; padding: .8rem 1rem; }
-.tag { font-size: .8rem; border: 1px solid var(--line-strong); border-radius: 9999px; padding: 0 .45rem; color: var(--dim); white-space: nowrap; }
-.tabs a { margin-left: .5rem; padding: .1rem .1rem; }
+.status { margin: 0 0 var(--sp-2); font-size: var(--fs-s); }
+.note { background: var(--accent-soft); border: 1px solid var(--line); }
+.tabs a { margin-left: var(--sp-2); padding: .1rem .1rem; }
 .tabs a[aria-current] { color: var(--ink); font-weight: 600; text-decoration: none; box-shadow: inset 0 -2px var(--accent); }
 /* A wide table scrolls in its own box, which holds what .vh hides too. */
 .scroll { overflow-x: auto; position: relative; }
-table { border-collapse: collapse; width: 100%; font-size: .95rem; }
-th, td { border-bottom: 1px solid var(--line); padding: .55rem .65rem; text-align: left; vertical-align: top; }
-th { font-weight: 500; font-size: .9rem; color: var(--dim); white-space: nowrap; border-bottom-color: var(--line-strong); }
+table { border-collapse: collapse; width: 100%; font-size: var(--fs-s); line-height: 1.7; } /* 1.7: a link in a cell is 24 CSS px tall (WCAG 2.5.8) */
+th, td { border-bottom: 1px solid var(--line); padding: .55rem .65rem; /* literal: between --sp-2 and --sp-3 vertically and --sp-3 and --sp-4 across, so that a row is a 24 px link and air (WCAG 2.5.8) and a column is as tight as the tables were fitted at 1280 CSS px */ text-align: left; vertical-align: top; }
+th { font-weight: 500; font-size: var(--fs-s); color: var(--dim); white-space: nowrap; border-bottom-color: var(--line-strong); }
 /* A row's own header is lined as its row, not as the columns' headers. */
 tbody th { border-bottom-color: var(--line); }
+/* The cell that names its row (<th scope="row" class="id">) looks as the
+   cell it was: the row's name in the text's size and colour, which wraps. */
+th.id { font-size: inherit; font-weight: 400; color: var(--ink); white-space: normal; word-break: normal; }
+tbody tr:hover th.id { background: color-mix(in srgb, var(--panel) 55%, transparent); }
 tbody tr:hover td { background: color-mix(in srgb, var(--panel) 55%, transparent); }
 td.n, th.n { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 /* A label's chips break anywhere, so the table would give them the least
    width it can: a rule's long name beside them left 47 px, a chip one
    letter a line, a row 1,100 px tall. */
-td.labels { font-family: var(--mono); font-size: .875rem; overflow-wrap: anywhere; min-width: 12rem; }
+td.labels { font-family: var(--mono); font-size: var(--fs-s); overflow-wrap: anywhere; min-width: 12rem; }
 tr.current td { color: var(--dim); }
-tr.noisy td:first-child a, tr.missed td:first-child a { font-weight: 600; }
+tr.noisy :is(td, th):first-child a, tr.missed :is(td, th):first-child a, tr.noisy th.rule a, tr.missed th.id a { font-weight: 600; }
 tr.covered, tr.dismissed, tr.confirmed { color: var(--dim); }
-pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .875rem; }
-code { font-family: var(--mono); font-size: .85em; background: var(--panel); padding: .1em .4em; border-radius: 6px; }
+pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--fs-s); }
+code { font-family: var(--mono); font-size: .85em; background: var(--panel); padding: .1em .4em; border-radius: var(--r-xs); }
 ul.plain { list-style: none; padding: 0; margin: 0; }
-ul.plain li { padding: .45rem 0; border-bottom: 1px solid var(--line); }
-.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: 0 2rem; }
-.cols > * { min-width: 0; }
-.chart { margin: 1rem 0; }
-.chart svg { width: 100%; max-width: 640px; height: auto; display: block; }
-.chart text { font-size: 11px; fill: var(--dim); }
+ul.plain li { padding: var(--sp-2) 0; border-bottom: 1px solid var(--line); }
+.chart { margin: var(--sp-4) 0; }
 rect.w { fill: var(--white); stroke: var(--ink); stroke-width: .8; }
 rect.b { fill: var(--black); }
 .spark { vertical-align: middle; }
 .spark rect.w { stroke-width: .5; }
 .spark rect.u { fill: var(--viz-unjudged); stroke: var(--viz-nothing); stroke-width: .5; }
-.w-dot, .b-dot { font-weight: 600; }
-form.grid { display: grid; gap: .7rem; max-width: 34rem; }
-form.row { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: end; margin-bottom: 1rem; }
+form.grid { display: grid; gap: var(--sp-3); max-width: 34rem; }
+form.row { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); align-items: end; margin-bottom: var(--sp-4); }
 /* A field's label holds it, a select as wide as its longest option among
    them, within the page's width: a team's long name doesn't push the page
    sideways at 320 CSS px. */
-label { display: grid; grid-template-columns: minmax(0, 1fr); gap: .25rem; font-size: .95rem; min-width: 0; max-width: 100%; }
+label { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); font-size: var(--fs-s); min-width: 0; max-width: 100%; }
 /* A checkbox's label keeps the box on its words' first line, before them,
    in any form: as a field's label it would stand on a line of its own,
    centred; on the baseline, words that wrap leave it on their first line. */
-label:has(> input[type=checkbox]) { display: flex; gap: .3rem; align-items: baseline; justify-self: start; }
+label:has(> input[type=checkbox]) { display: flex; gap: var(--sp-1); align-items: baseline; justify-self: start; }
 label:has(> input[type=checkbox]) > input { flex: none; }
+/* A box and its words are 24 CSS px tall at least (WCAG 2.5.8): boxes stacked are told apart by the space. */
+label:has(> input[type=checkbox], > input[type=radio]) { min-height: 1.5rem; }
 input, select, textarea {
-  font: inherit; color: var(--ink); background: var(--card); border: 1px solid var(--line-ui); border-radius: var(--control-r);
-  padding: .35rem .55rem; max-width: 100%;
+  font: inherit; color: var(--ink); background: var(--card); border: 1px solid var(--line-ui); border-radius: var(--r-control);
+  padding: var(--sp-1) var(--sp-2); max-width: 100%;
 }
 /* A one-line field is as tall as a button, borders in: Safari keeps a
    native select at 27 px with only a min-height, and padding put a field
    at 37.5 px beside a 36 px button. Taller when its line is, as with a
    large minimum font size; a browser without lh keeps 36 px. */
-input:not([type=checkbox], [type=radio]), select:not([multiple], [size]) { box-sizing: border-box; height: var(--control-h); height: max(var(--control-h), calc(1lh + .4rem + 2px)); padding-block: .2rem; }
-select[multiple], select[size] { min-height: var(--control-h); }
+input:not([type=checkbox], [type=radio]), select { box-sizing: border-box; height: var(--control-h); height: max(var(--control-h), calc(1lh + .4rem + 2px)); padding-block: var(--sp-1); }
 button {
-  font: inherit; font-size: .95rem; font-weight: 500; line-height: 1.2; color: var(--on-accent); background: var(--accent); border: 1px solid transparent; border-radius: var(--control-r);
-  min-height: var(--control-h); padding: .35rem 1rem; cursor: pointer; justify-self: start;
+  font: inherit; font-size: var(--fs-s); font-weight: 500; line-height: 1.2; color: var(--on-accent); background: var(--accent); border: 1px solid transparent; border-radius: var(--r-control);
+  min-height: var(--control-h); padding: var(--sp-1) var(--sp-4); cursor: pointer; justify-self: start;
 }
 button:hover { filter: brightness(1.1); }
 button.quiet-button { color: var(--accent); background: var(--card); border: 1px solid var(--line-ui); font-weight: 500; }
 button.quiet-button:hover { filter: none; background: var(--accent-soft); }
 /* A quiet button disabled looks as any disabled one: its own look, after
    the one above, would draw it as one that can be pressed. */
-button.quiet-button:disabled, button.quiet-button:disabled:hover { color: var(--dim); background: var(--panel); border: 1px dashed var(--line-ui); }
+button.quiet-button:disabled, button.quiet-button:disabled:hover, button.quiet-button[aria-disabled="true"] { color: var(--dim); background: var(--panel); border: 1px dashed var(--line-ui); }
 /* A page, or a section of one, leads with one action: it alone is filled;
    every other is quiet (button.quiet-button, a.button.quiet), a filter's
    Apply too (docs/design/ui.md, "One action first"). */
 /* Deleting is apart, at the end of the page, and asks first: what goes with
    it is said, and a box is ticked, which the server checks too. */
-section.danger-zone { margin-top: 2.2rem; padding: .8rem 1rem 1rem; border: 1px solid var(--bad-line); border-radius: 10px; }
-section.danger-zone > h2 { margin: 0 0 .4rem; font-size: 1rem; color: var(--bad); }
-section.danger-zone details.confirm { margin-top: .4rem; }
+section.danger-zone { margin-top: var(--sp-8); border: 1px solid var(--bad-line); }
+section.danger-zone > h2 { margin: 0 0 var(--sp-2); font-size: var(--fs-m); color: var(--bad); }
+section.danger-zone details.confirm { margin-top: var(--sp-2); }
 section.danger-zone details.confirm > summary { color: var(--bad); font-weight: 500; }
 section.danger-zone details.confirm p { max-width: 46rem; }
 section.danger-zone details.confirm { margin: 0; }
-section.danger-zone details.confirm p { margin: .3rem 0; }
-section.danger-zone form.grid { margin-top: .5rem; }
-section.danger-zone form.row { margin: 0 0 .6rem; }
-section.danger-zone label.ack { display: flex; gap: .5rem; align-items: flex-start; margin: .5rem 0 .7rem; }
+section.danger-zone details.confirm p { margin: var(--sp-1) 0; }
+section.danger-zone form.grid { margin-top: var(--sp-2); }
+section.danger-zone form.row { margin: 0 0 var(--sp-2); }
+section.danger-zone label.ack { display: flex; gap: var(--sp-2); align-items: flex-start; margin: var(--sp-2) 0 var(--sp-3); }
 button.danger { color: var(--on-bad); background: var(--bad); border: 1px solid transparent; }
 button.danger:hover { filter: brightness(1.1); }
-button.danger:disabled, button.danger:disabled:hover { color: var(--dim); background: var(--panel); border: 1px dashed var(--line-ui); filter: none; }
+button.danger:disabled, button.danger:disabled:hover, button.danger[aria-disabled="true"] { color: var(--dim); background: var(--panel); border: 1px dashed var(--line-ui); filter: none; }
 /* Flow: a form comes back with what was typed and its mistake at its field
    (docs/design/ui.md, "One action first"); a hint is under a field, never in
    it; a page's one action beside its title, and what else it offers quiet. */
-form.grid > .field-note { margin: -.4rem 0 0; font-size: .88rem; }
+form.grid > .field-note { margin: -.4rem 0 0; font-size: var(--fs-s); }
 .field-note .hint-text { color: var(--dim); }
 .field-error { font-weight: 500; }
 input[aria-invalid=true], select[aria-invalid=true], textarea[aria-invalid=true] { border-color: var(--bad-line); box-shadow: 0 0 0 1px var(--bad-line); }
-.notice ul { margin: .3rem 0 .1rem; padding-left: 1.2rem; }
+.notice ul { margin: var(--sp-1) 0 .1rem; padding-left: var(--sp-5); }
 form.grid > .notice { margin: 0; }
-div.row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: .8rem 0; }
+div.row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin: var(--sp-3) 0; }
 div.row > form { margin: 0; }
 /* Numbers with their names, as a grid, not written into a sentence: the
    unit is in the name, and what qualifies a number is under it. */
-dl.stat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr)); gap: .7rem 1.2rem; margin: .5rem 0 1rem; }
+dl.stat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr)); gap: var(--sp-3) var(--sp-5); margin: var(--sp-2) 0 var(--sp-4); }
 dl.stat-grid > div { min-width: 0; }
-dl.stat-grid dt { color: var(--dim); font-size: .85rem; }
-dl.stat-grid dd { margin: .1rem 0 0; font-size: 1.15rem; font-variant-numeric: tabular-nums; }
-dl.stat-grid dd small { display: block; color: var(--dim); font-size: .8rem; }
+dl.stat-grid dt { color: var(--dim); font-size: var(--fs-s); }
+dl.stat-grid dd { margin: .1rem 0 0; font-size: var(--fs-l); font-variant-numeric: tabular-nums; }
+dl.stat-grid dd small { display: block; color: var(--dim); font-size: var(--fs-xs); }
 /* An item's properties under its title, each with its name. */
-dl.props { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .3rem 1.1rem; margin: .5rem 0 1rem; }
+dl.props { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--sp-1) var(--sp-4); margin: var(--sp-2) 0 var(--sp-4); }
 dl.props dt { color: var(--dim); }
 dl.props dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
-details { margin-top: 1rem; }
-summary { cursor: pointer; color: var(--dim); font-size: .95rem; }
+details { margin-top: var(--sp-4); }
+summary { cursor: pointer; color: var(--dim); font-size: var(--fs-s); }
 td.t { white-space: nowrap; }
 /* The overview's table of the weeks fits a laptop's screen: the week's
    date kept whole, its marks' tags under it as they fit, the headers
    between their words (Korean at its spaces), the cells as close as the
    rules list's. */
 table.weeks th, table.weeks td { padding: .5rem .4rem; }
-table.weeks th { white-space: normal; word-break: keep-all; font-size: .85rem; }
+table.weeks th { white-space: normal; font-size: .85rem; } /* literal: the tables that fit a laptop's width keep the sizes they were fitted at */
 table.weeks td.t { white-space: normal; }
 table.weeks td.t .d { white-space: nowrap; }
 table.weeks td.t .tag { white-space: normal; }
@@ -457,15 +501,14 @@ table.weeks td.t .tag { white-space: normal; }
    status kinds' hues as chart fills, in light and dark: 3:1 or more on the
    card, and each pair of them 8 or more apart (ΔE in OKLab, ×100) under
    protanopia and deuteranopia, caught and missed by lightness as well as
-   hue (TestChartFillsApart); always with an icon and a label. Better and
-   worse are ok and bad. */
+   hue (TestChartFillsApart); always with an icon and a label. */
 :root {
   --viz-caught: #2a6db3; --viz-nothing: #8d897c; --viz-ui: #eb6834;
   --viz-unjudged: #dedbd1;
   --viz-good: #198f68; --viz-warn: #ae8809; --viz-bad: #bc1523;
   --viz-grid: #e6e5dd; --viz-base: #c3c2b7; --viz-muted: #6a6a65;
-  --better: var(--ok); --worse: var(--bad);
-  --h0: #eeede6; --h1: #d9d1f0; --h2: #bbaae6; --h3: #9682cf; --h4: #6f59b0; --h5: #4a3888;
+  --h0: #eeede6; --h1: #d9d1f0; --h2: #bbaae6; --h3: #9a86d2; --h4: #6f59b0; --h5: #4a3888;
+  --ht3: var(--ink); --ht4: #fcfcf8; --ht5: #fcfcf8;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -473,60 +516,61 @@ table.weeks td.t .tag { white-space: normal; }
     --viz-unjudged: #3a3935;
     --viz-good: #2bab81; --viz-warn: #c38822; --viz-bad: #d14747;
     --viz-grid: #353533; --viz-base: #454542; --viz-muted: #acada8;
-    --h0: #323231; --h1: #3b3360; --h2: #54468c; --h3: #7766bb; --h4: #a191dc; --h5: #d0c5f5;
+    --h0: #323231; --h1: #3b3360; --h2: #54468c; --h3: #8d7dcf; --h4: #a191dc; --h5: #d0c5f5;
+    --ht3: #212121; --ht4: #212121; --ht5: #212121;
   }
 }
 /* The tiles in two tiers: the four the page leads with, then the rest,
    smaller. Four to a row from a wide screen, as many as fit before it. */
-.tiles { margin: 1.4rem 0; }
-.tier { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr)); gap: .9rem; }
-.tier + .tier { margin-top: .9rem; }
+.tiles { margin: var(--sp-6) 0; }
+.tier { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr)); gap: var(--sp-4); }
+.tier + .tier { margin-top: var(--sp-4); }
 @media (min-width: 56rem) {
   .tier { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
-.tile { position: relative; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: .9rem 1rem; min-width: 0; }
-.tile-label { font-size: .95rem; color: var(--dim); }
-.tile-value { font: 500 2.3rem/1.2 var(--sans); letter-spacing: -.01em; overflow-wrap: anywhere; margin: .15rem 0; }
-.tile-of { font-size: .875rem; color: var(--dim); min-height: 1.2em; }
-.tile-delta { font-size: .9rem; color: var(--dim); min-height: 1.2em; }
-.tile-spark { display: block; width: 120px; height: 30px; margin-top: .4rem; }
+.tile { position: relative; background: var(--card); border: 1px solid var(--line); min-width: 0; }
+.tile-label { font-size: var(--fs-s); color: var(--dim); }
+.tile-value { font: 500 var(--fs-3xl)/1.2 var(--sans); letter-spacing: -.01em; overflow-wrap: anywhere; margin: .15rem 0; }
+.tile-of { font-size: var(--fs-s); color: var(--dim); min-height: 1.2em; }
+.tile-delta { font-size: var(--fs-s); color: var(--dim); min-height: 1.2em; }
+.tile-spark { display: block; width: 120px; height: 30px; margin-top: var(--sp-2); }
 .tile-spark path { fill: none; stroke: var(--viz-nothing); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
 .tile-spark circle { fill: var(--viz-caught); }
 /* Each tile links to the list that makes its number, over the same week. */
-a.tile-more { display: inline-block; margin-top: .4rem; font-size: .875rem; }
+a.tile-more { display: inline-block; margin-top: var(--sp-2); font-size: var(--fs-s); }
 /* A tile is one link: its whole face opens the list. Nothing else in it is
    to be pressed. */
-a.tile-more::after { content: ""; position: absolute; inset: 0; border-radius: 12px; }
+a.tile-more::after { content: ""; position: absolute; inset: 0; border-radius: var(--r-card); }
 @supports selector(:has(*)) {
   .tile:has(a.tile-more:hover) { border-color: var(--line-ui); }
   .tile:has(a.tile-more:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
   a.tile-more:focus-visible { outline-color: transparent; }
 }
 /* The second tier: the same tiles, smaller. */
-.tier-rest .tile { padding: .6rem .8rem; }
-.tier-rest .tile-value { font-size: 1.6rem; margin: 0; }
-.tier-rest .tile-label, .tier-rest .tile-of, .tier-rest .tile-delta { font-size: .85rem; }
-.tier-rest .tile-spark { width: 84px; height: 20px; margin-top: .25rem; }
-.tier-rest a.tile-more { margin-top: .25rem; font-size: .85rem; }
+.tier-rest .tile { padding: var(--sp-2) var(--sp-3); } /* the compact one */
+.tier-rest .tile-value { font-size: var(--fs-xl); margin: 0; }
+.tier-rest .tile-label, .tier-rest .tile-of, .tier-rest .tile-delta { font-size: var(--fs-xs); }
+.tier-rest .tile-spark { width: 84px; height: 20px; margin-top: var(--sp-1); }
+.tier-rest a.tile-more { margin-top: var(--sp-1); font-size: var(--fs-xs); }
 /* The level of a number under the noisy line, in words and a sign. */
-.tile-under { font-size: .9rem; font-weight: 600; }
+.tile-under { font-size: var(--fs-s); font-weight: 600; }
 /* The week's numbers in a sentence, under the lede. */
-.headline { margin: 0 0 .8rem; max-width: 46rem; font-size: 1.1rem; }
+.headline { margin: 0 0 var(--sp-3); max-width: 46rem; font-size: var(--fs-l); }
 tfoot th, tfoot td { border-bottom: 0; border-top: 1px solid var(--line-strong); font-weight: 600; color: var(--ink); }
-.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 30rem), 1fr)); gap: 1rem; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 30rem), 1fr)); gap: var(--sp-4); }
 /* An odd number of cards leaves no hole: the last is as wide as the grid. */
 .cards > .card:last-child:nth-child(odd) { grid-column: 1 / -1; }
 /* ... but a chart in it is no larger than its siblings': it takes the width
    of one, so that its axis labels and its height stay theirs. */
 .cards > .card:last-child:nth-child(odd) svg.chart { max-width: min(100%, 36rem); }
-.card { container-type: inline-size; margin: 0; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 1rem 1.1rem; min-width: 0; }
-.card.wide { margin-top: 1rem; }
-.card h2 { margin: 0 0 .3rem; font-size: 1.2rem; }
-.card figcaption { display: flex; flex-wrap: wrap; gap: .2rem 1rem; align-items: baseline; justify-content: space-between; }
+.card { container-type: inline-size; margin: 0; background: var(--card); border: 1px solid var(--line); min-width: 0; }
+.card.wide { margin-top: var(--sp-4); }
+.card h2 { margin: 0 0 var(--sp-1); font-size: var(--fs-l); }
+.card figcaption { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-4); align-items: baseline; justify-content: space-between; }
 .card figcaption p { margin: 0; width: 100%; }
-.legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .2rem .9rem; font-size: .9rem; color: var(--dim); }
-.legend li { display: flex; align-items: center; gap: .35rem; }
-.key { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+.legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-4); font-size: var(--fs-s); color: var(--dim); }
+.legend li { display: flex; align-items: center; gap: var(--sp-1); }
+.key { display: inline-block; width: 12px; height: 12px; border-radius: var(--r-xs); }
 .key.caught, path.caught { background: var(--viz-caught); fill: var(--viz-caught); }
 .key.nothing, path.nothing { background: var(--viz-nothing); fill: var(--viz-nothing); }
 /* Caught nothing with no record to judge it by: counted, not judged, so
@@ -544,9 +588,9 @@ td span.unjudged { color: var(--dim); white-space: nowrap; }
 .key.src-file, path.src-file, .key.edits, path.edits { background: var(--viz-caught); fill: var(--viz-caught); }
 .key.src-ui, path.src-ui { background: var(--viz-ui); fill: var(--viz-ui); }
 .key.src-impact, path.src-impact { background: var(--viz-nothing); fill: var(--viz-nothing); }
-svg.chart { display: block; width: 100%; height: auto; margin-top: .4rem; }
+svg.chart { display: block; width: 100%; height: auto; margin-top: var(--sp-2); }
 /* A chart with nothing to draw: a line saying so, not an empty grid. */
-p.chart-none { margin: .6rem 0 .2rem; padding: .7rem .9rem; background: var(--unknown-wash); border-radius: var(--control-r); }
+p.chart-none { margin: var(--sp-2) 0 var(--sp-1); background: var(--unknown-wash); }
 svg.chart line.grid { stroke: var(--viz-grid); stroke-width: 1; }
 svg.chart line.base { stroke: var(--viz-base); stroke-width: 1; }
 svg.chart text { font-size: 13px; fill: var(--viz-muted); font-variant-numeric: tabular-nums; }
@@ -573,24 +617,23 @@ svg.chart path.bad.partial { stroke: var(--viz-bad); }
 svg.chart path.line.partial { fill: none; stroke-dasharray: 4 3; stroke-width: 2; }
 svg.chart circle.pt.partial { fill: var(--card); stroke: var(--viz-caught); stroke-width: 2; }
 svg.chart line.noisy, svg.sym line.noisy { stroke: var(--viz-warn); stroke-width: 1.5; stroke-dasharray: 5 3; }
-svg.chart text.noisy-label { text-anchor: end; fill: var(--viz-warn); font-size: 12px; }
-@media (max-width: 640px) { svg.chart text.noisy-label { font-size: 17px; } }
+svg.chart text.noisy-label { text-anchor: end; fill: var(--viz-warn); font-size: 14px; }
 .key.partial { background: repeating-linear-gradient(135deg, var(--viz-caught) 0 2px, transparent 2px 4px); box-shadow: inset 0 0 0 1px var(--viz-caught); }
 td.hc.partial { outline: 1.5px dashed var(--viz-nothing); outline-offset: -2px; }
-table.heat th.hw small { font-size: .75rem; }
-p.health { margin: .2rem 0 1.2rem; font-size: .9rem; }
-section.setup { margin: 0 0 1rem; }
-section.setup h2 { margin: 0 0 .3rem; font-size: 1.2rem; }
+table.heat th.hw small { font-size: var(--fs-xs); }
+p.health { margin: var(--sp-1) 0 var(--sp-5); font-size: var(--fs-s); }
+section.setup { margin: 0 0 var(--sp-4); }
+section.setup h2 { margin: 0 0 var(--sp-1); font-size: var(--fs-l); }
 section.setup ul.plain { margin: 0; }
 
 svg.chart rect.quiet { fill: var(--h3); }
-p.marks { margin: 0 0 .6rem; font-size: .95rem; color: var(--dim); }
+p.marks { margin: 0 0 var(--sp-2); font-size: var(--fs-s); color: var(--dim); }
 /* A count in a tab is the tab's own colour, on whatever it sits on. */
 .tabs a .quiet { color: inherit; font-size: inherit; }
 /* What to look at, under the numbers: a line each, what and why, and the
    button or the task beside them as they fit. */
-section.look { margin: 0 0 1.2rem; }
-section.look h2 { margin: 0 0 .3rem; font-size: 1.2rem; }
+section.look { margin: 0 0 var(--sp-5); }
+section.look h2 { margin: 0 0 var(--sp-1); font-size: var(--fs-l); }
 table.look-table { width: 100%; }
 table.look-table th.look-what { font-weight: 600; text-align: left; min-width: 9rem; vertical-align: top; }
 /* A rule's several rows share one What; a dotted line sets them apart, the
@@ -607,13 +650,7 @@ table.look-table td.look-task form.track, table.look-table td.look-task a.pill {
   table.look-table td { min-width: 13rem; }
   .scroll:has(> table.look-table) { scroll-padding-left: calc(34vw + .5rem); }
 }
-ol.actions { margin: .2rem 0 .6rem; padding-left: 1.2rem; }
-ol.actions li { padding: .3rem 0; }
-.look-what .quiet { margin-left: .25rem; }
-/* A rule with two or more things to look at: its name, then each. */
-.look-rule { font-weight: 600; }
-ul.look-lines { margin: .15rem 0 .1rem; padding-left: 1.1rem; list-style: disc; }
-ul.look-lines li { padding: .1rem 0; }
+.look-what .quiet { margin-left: var(--sp-1); }
 table.heat { border-collapse: separate; border-spacing: 3px; width: auto; }
 table.heat th, table.heat td { border: 0; padding: 0 .3rem; }
 table.heat tbody tr:hover td { background: none; }
@@ -630,16 +667,31 @@ table.heat th.hn a:is(:hover, :focus-visible)::after {
   position: absolute; z-index: 5; left: 0; top: 0; box-sizing: border-box; width: max-content; min-width: 100%; min-height: 100%; max-width: min(60rem, 90vw);
   padding: 0 .6rem 0 .3rem; white-space: normal; overflow-wrap: anywhere; display: flex; align-items: center;
   background: var(--card); color: var(--accent); text-decoration: underline;
-  border: 1px solid var(--line-ui); border-radius: 6px; box-shadow: var(--shadow);
+  border: 1px solid var(--line-ui); border-radius: var(--r-xs); box-shadow: var(--shadow-1);
 }
 table.heat th.hn a:focus-visible::after { outline: 2px solid var(--accent); outline-offset: 2px; }
-table.heat td.hc { height: 1.7rem; border-radius: 5px; }
+table.heat td.hc { height: 1.7rem; border-radius: var(--r-xs); }
+/* Accessibility (heat map): the week's number is drawn in each cell that has
+   one, in a colour 4.5:1 on its shade, and such a cell has an edge 3:1 on the
+   page, so that the lightest shade is told from none. */
+table.heat td.hc { text-align: center; font-size: .85rem; font-variant-numeric: tabular-nums; }
+table.heat td.hc:not(.h0) { box-shadow: inset 0 0 0 1px var(--line-ui); }
+table.heat td.hc.h3 { color: var(--ht3); } table.heat td.hc.h4 { color: var(--ht4); } table.heat td.hc.h5 { color: var(--ht5); }
+@media (forced-colors: active) {
+  td.hc, .key, .heat-scale i { forced-color-adjust: none; }
+  table.heat td.hc { border: 1px solid CanvasText; }
+  /* Where one is, drawn with system colours, as a shadow or a wash is not
+     drawn: the current page, the selected segment and choice, the current tab. */
+  .nav-side a[aria-current], .nav-menu a[aria-current], .menu-end a[aria-current],
+  details.picker li a[aria-current], ul.seg a[aria-current] { forced-color-adjust: none; background: Highlight; color: HighlightText; }
+  .tabs a[aria-current], nav.ruletabs a[aria-current] { text-decoration: underline; text-decoration-thickness: 3px; text-decoration-color: Highlight; text-underline-offset: 6px; }
+}
 /* The totals' headers wrap, Korean's between words; under a laptop's
    1,280 px a rule's name is cut sooner (laid whole over the row on hover or
    focus, above):
    the table, with its Episodes column, fits beside the sidebar at 1,200
    px (bundle 65). */
-table.heat thead th.n { white-space: normal; word-break: keep-all; }
+table.heat thead th.n { white-space: normal; }
 @media (max-width: 1279.98px) { table.heat th.hn { max-width: 11rem; } }
 /* A goal's weeks (the Goals page): a cell a week, its sign in the week's
    status colour, its value under it. */
@@ -648,8 +700,8 @@ table.goals td.gw { text-align: center; white-space: nowrap; font-size: .85rem; 
 table.goals td.gw .v { display: block; font-variant-numeric: tabular-nums; }
 .h0 { background: var(--h0); } .h1 { background: var(--h1); } .h2 { background: var(--h2); }
 .h3 { background: var(--h3); } .h4 { background: var(--h4); } .h5 { background: var(--h5); }
-.heat-scale { white-space: nowrap; margin-left: .4rem; }
-.heat-scale i { display: inline-block; width: 12px; height: 10px; border-radius: 3px; vertical-align: -1px; margin: 0 1px; }
+.heat-scale { white-space: nowrap; margin-left: var(--sp-2); }
+.heat-scale i { display: inline-block; width: 12px; height: 10px; border-radius: var(--r-xs); vertical-align: -1px; margin: 0 1px; }
 
 /* On a narrow screen a chart is drawn smaller: its text is drawn larger to
    stay readable, and every other week's label is left out. The header's
@@ -658,8 +710,11 @@ table.goals td.gw .v { display: block; font-variant-numeric: tabular-nums; }
   svg.chart text { font-size: 19px; }
   svg.chart text.end { font-size: 20px; }
   svg.chart text.wk.alt { display: none; }
-  .tile-value { font-size: 2.1rem; }
-  h1 { font-size: 2rem; }
+  /* A drawing 580 wide in 264 CSS px (320 wide) is at .45: its words are
+     drawn at 25 units, to be 11 px and more; in 305 (360) at .53, 22. */
+  svg.chart text.noisy-label { font-size: 19px; }
+  .tile-value { font-size: var(--fs-2xl); }
+  h1 { font-size: var(--fs-2xl); }
 }
 /* A link of a single sign: room enough to press. */
 a.sign { display: inline-block; min-width: 24px; min-height: 24px; text-align: center; text-decoration: none; }
@@ -667,49 +722,52 @@ a.sign { display: inline-block; min-width: 24px; min-height: 24px; text-align: c
 @container (max-width: 620px) {
   svg.chart text.wk.alt { display: none; }
 }
+/* Two cards a row, from about 1216 CSS px, draw a chart 580 units in 430 to
+   550 CSS px (.74 to .95): its words are drawn at 15 units there, to be 11
+   CSS px and more through 1100 to 1440 (the phone's sizes are above). */
+@media (min-width: 641px) {
+  @container (max-width: 560px) {
+    svg.chart text { font-size: 15px; }
+    svg.chart text.end, svg.chart text.noisy-label { font-size: 16px; }
+  }
+}
 
 /* What people keep: tasks, comments, notes. Each status is a pill of its
    status kind, with its name; one dropped or to retire, struck through. */
-.pill { display: inline-block; font-size: .8rem; padding: .05rem .55rem; border-radius: 9999px; border: 1px solid transparent; background: var(--panel); color: var(--dim); white-space: nowrap; text-decoration: none; }
 .pill.dropped, .pill.retire { text-decoration: line-through; }
-form.track { display: block; margin-top: .35rem; }
-ol.actions form.track, ol.actions a.pill { display: inline-block; margin: .1rem 0 .1rem .6rem; vertical-align: middle; }
-ol.actions .action-off { display: inline-flex; margin: .1rem 0 .1rem .6rem; }
-textarea { width: 100%; padding: .45rem .6rem; }
-.criteria .field { margin: .8rem 0; max-width: 48rem; }
-.criteria .field > label, .criteria .field-name { display: block; margin: 0 0 .3rem; }
-.criteria .field p { margin: .3rem 0 0; }
-.criteria textarea { font-family: var(--mono); font-size: .9rem; }
+form.track { display: block; margin-top: var(--sp-1); }
+textarea { width: 100%; padding: var(--sp-2) var(--sp-2); }
+.criteria .field { margin: var(--sp-3) 0; max-width: 48rem; }
+.criteria .field > label, .criteria .field-name { display: block; margin: 0 0 var(--sp-1); }
+.criteria .field p { margin: var(--sp-1) 0 0; }
+.criteria textarea { font-family: var(--mono); font-size: var(--fs-s); }
 /* Administration pages (design review, admin): a field is a human label with its flag small after it and a line under it; a page with sections has a list of them at the top. */
-code.flag { font-size: .8rem; color: var(--dim); }
-.field-hint { margin: .2rem 0 0; color: var(--dim); font-size: .9rem; max-width: 46rem; }
-.criteria .field .field-hint { margin: .25rem 0 0; }
-form.grid .field label, form.grid .field > label { display: block; margin: 0 0 .25rem; }
-fieldset.checklist { display: grid; gap: .5rem; }
+code.flag { font-size: var(--fs-xs); color: var(--dim); }
+.field-hint { margin: var(--sp-1) 0 0; color: var(--dim); font-size: var(--fs-s); max-width: 46rem; }
+.criteria .field .field-hint { margin: var(--sp-1) 0 0; }
+form.grid .field label, form.grid .field > label { display: block; margin: 0 0 var(--sp-1); }
+fieldset.checklist { display: grid; gap: var(--sp-2); }
 fieldset.checklist .check-row { display: grid; gap: .05rem; }
-fieldset.checklist .check-row .field-hint { margin: 0 0 0 1.6rem; }
+fieldset.checklist .check-row .field-hint { margin: 0 0 0 var(--sp-6); }
 .notice { overflow-wrap: anywhere; }
 /* A table's caption reads as the heading of what is under it, from the
    start, a little apart from the table before it (bundle 67). */
-caption { caption-side: top; text-align: start; font-weight: 600; padding: .9rem 0 .4rem; }
+caption { caption-side: top; text-align: start; font-weight: 600; padding: var(--sp-4) 0 var(--sp-2); }
 td.state { white-space: nowrap; }
 table.sources .where { overflow-wrap: anywhere; }
 /* Sources' list: a source's row header holds its path or URL, so it
-   wraps there, as its cell does on Settings; its kind keeps its words,
-   and its last error breaks anywhere (bundle 67). */
+   wraps there, as its cell does on Settings; and its kind keeps its words (bundle 67). */
 table.sources tbody th { white-space: normal; min-width: 14rem; }
-table.sources td.kind { word-break: keep-all; }
-table.sources td.err { overflow-wrap: anywhere; min-width: 10rem; }
-select { padding-inline: .45rem; }
-.comment-head { font-size: .95rem; }
-.comment-body { white-space: pre-wrap; overflow-wrap: anywhere; margin: .3rem 0; }
-details.inline summary { font-size: .875rem; }
-section.about, section.says { margin: 1rem 0; }
+select { padding-inline: var(--sp-2); }
+.comment-head { font-size: var(--fs-s); }
+.comment-body { white-space: pre-wrap; overflow-wrap: anywhere; margin: var(--sp-1) 0; }
+details.inline summary { font-size: var(--fs-s); }
+section.about, section.says { margin: var(--sp-4) 0; }
 section.about h2, section.says h2 { margin-top: 0; }
-section.says dl { display: grid; grid-template-columns: max-content 1fr; gap: .3rem .8rem; margin: .5rem 0; }
+section.says dl { display: grid; grid-template-columns: max-content 1fr; gap: var(--sp-1) var(--sp-3); margin: var(--sp-2) 0; }
 section.says dt { color: var(--dim); }
 section.says dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
-p.row { display: flex; flex-wrap: wrap; gap: .5rem; }
+p.row { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 tr.task-done td, tr.task-dropped td { color: var(--dim); }
 
 /* The rules list: a chip for each filter in effect; a rule's badges, each a
@@ -720,42 +778,33 @@ tr.task-done td, tr.task-dropped td { color: var(--dim); }
 /* One filter pattern for every list (docs/design/ui.md): under the title,
    the filters in effect as chips, how many are shown and Clear all; a few
    values as links like the bar's segments; the rest in one details. */
-.filter-row { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .8rem; margin: 0 0 .6rem; }
+.filter-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); margin: 0 0 var(--sp-2); }
 .filter-row ul.chips { margin: 0; }
-.filter-row p.of { margin: 0; color: var(--dim); font-size: .95rem; }
-.instant { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .6rem; margin: 0 0 .6rem; }
+.filter-row p.of { margin: 0; color: var(--dim); font-size: var(--fs-s); }
+.instant { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); margin: 0 0 var(--sp-2); }
 .instant ul.seg { flex-wrap: wrap; max-width: 100%; }
-/* On a phone the quick filters are one row that scrolls sideways, its links
-   still reached by Tab, not a box of wrapped rows with a divider at the head
-   of each; a shadow at the edge that has more says there is more. */
+/* The quick filters: one row that scrolls sideways where it doesn't fit, as
+   the end of this file says; on a phone they are under the count, not
+   beside it. */
 @media (max-width: 640px) {
   .instant { flex-direction: column; align-items: stretch; }
-  .instant ul.seg { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; max-width: 100%;
-    background:
-      linear-gradient(to right, var(--bg) 30%, transparent) 0 0 / 2rem 100% no-repeat local,
-      linear-gradient(to left, var(--bg) 30%, transparent) 100% 0 / 2rem 100% no-repeat local,
-      linear-gradient(to right, color-mix(in srgb, var(--ink) 22%, transparent), transparent) 0 0 / .9rem 100% no-repeat scroll,
-      linear-gradient(to left, color-mix(in srgb, var(--ink) 22%, transparent), transparent) 100% 0 / .9rem 100% no-repeat scroll; }
-  .instant ul.seg li { flex: none; }
 }
-.instant ul.seg a .quiet { font-size: .85rem; margin-left: .25rem; }
-details.more-filters { margin: 0 0 .8rem; }
-details.more-filters > summary { font-size: .95rem; color: var(--dim); }
-details.more-filters > form { margin-top: .6rem; }
-details.more-filters form.facets { grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: .6rem 1.2rem; }
+.instant ul.seg a .quiet { font-size: var(--fs-s); margin-left: var(--sp-1); }
+details.more-filters { margin: 0 0 var(--sp-3); }
+details.more-filters > summary { font-size: var(--fs-s); color: var(--dim); }
+details.more-filters > form { margin-top: var(--sp-2); }
+details.more-filters form.facets { grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: var(--sp-2) var(--sp-5); }
 details.more-filters form.facets > :not(fieldset) { grid-column: 1 / -1; }
-form.facets { display: grid; gap: .8rem; }
+form.facets { display: grid; gap: var(--sp-3); }
 form.facets input[type=search] { width: 100%; }
 form.facets fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
-form.facets legend { padding: 0; margin-bottom: .2rem; font-size: .9rem; font-weight: 600; color: var(--dim); }
-form.facets label.opt { display: flex; align-items: center; gap: .4rem; font-size: .95rem; }
+form.facets legend { padding: 0; margin-bottom: var(--sp-1); font-size: var(--fs-s); font-weight: 600; color: var(--dim); }
+form.facets label.opt { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-s); }
 label.opt .n { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--dim); }
 label.opt.zero { color: var(--dim); }
-p.keys { margin: 0; display: flex; flex-wrap: wrap; gap: .25rem; }
-p.keys code { font-size: .8rem; }
-ul.chips { list-style: none; display: flex; flex-wrap: wrap; gap: .4rem; margin: 0 0 .8rem; padding: 0; }
-a.chip { display: inline-block; padding: .1rem .7rem; border: 1px solid var(--line-ui); border-radius: 9999px; color: var(--ink); background: var(--card); font-size: .9rem; text-decoration: none; }
-a.chip:hover { background: var(--accent-soft); }
+p.keys { margin: 0; display: flex; flex-wrap: wrap; gap: var(--sp-1); }
+p.keys code { font-size: var(--fs-xs); }
+ul.chips { list-style: none; display: flex; flex-wrap: wrap; gap: var(--sp-2); margin: 0 0 var(--sp-3); padding: 0; }
 /* What makes the table wide, measured: a name or a label value in one
    word, a team's name, a number's notes kept on one line, the headers.
    Names and label values wrap anywhere; a team's name between its words
@@ -765,21 +814,22 @@ a.chip:hover { background: var(--accent-soft); }
    tighter still: the Episodes column fits at 1,070 px (bundle 65). */
 .rules-main table th, .rules-main table td { padding: .5rem .2rem; }
 .rules-main table th.n, .rules-main table td.n { padding-inline: .12rem; }
-.rules-main table th { white-space: normal; word-break: keep-all; font-size: .85rem; }
+.rules-main table th { white-space: normal; font-size: .85rem; }
 /* Spanish's headers are single long words (Redisparos, Episodios) that
    can't break: a little smaller, the rules list fits a laptop's 1,280 px
    and the heatmap 1,200 px, as the other languages' do (bundle 66).
    Hyphenated, each broke at every syllable and the rule's column took
    the room. */
 .rules-main table th:lang(es), table.heat thead th.n:lang(es) { font-size: .77rem; }
+.rules-main table th.id, .rules-main table th.id:lang(es) { font-size: inherit; white-space: normal; }
 /* A row is one line: what its numbers come with is behind "n notes", under
    its name, each note apart (rulenotes); a column header that sorts is a
    link, the one in force marked by its arrow (aria-sort). */
-details.row-more { display: inline-block; vertical-align: baseline; margin: 0 0 0 .3rem; font-weight: 400; }
-details.row-more[open] { display: block; margin: .2rem 0 0; }
-details.row-more > summary { display: inline-flex; align-items: center; min-height: 24px; min-width: 24px; font-size: .8rem; color: var(--dim); cursor: pointer; }
-details.row-more[open] > summary { margin-bottom: .2rem; }
-p.row-notes { margin: 0; display: flex; flex-wrap: wrap; gap: .1rem 1.1rem; font-size: .85rem; color: var(--dim); }
+details.row-more { display: inline-block; vertical-align: baseline; margin: 0 0 0 var(--sp-1); font-weight: 400; }
+details.row-more[open] { display: block; margin: var(--sp-1) 0 0; }
+details.row-more > summary { display: inline-flex; align-items: center; min-height: 24px; min-width: 24px; font-size: var(--fs-xs); color: var(--dim); cursor: pointer; }
+details.row-more[open] > summary { margin-bottom: var(--sp-1); }
+p.row-notes { margin: 0; display: flex; flex-wrap: wrap; gap: .1rem var(--sp-4); font-size: var(--fs-s); color: var(--dim); }
 p.row-notes .hint { font-size: inherit; }
 th a.sort { display: inline-flex; align-items: center; min-height: 24px; color: inherit; text-decoration: underline dotted; text-decoration-color: var(--dim); text-underline-offset: 4px; }
 th a.sort:hover { text-decoration-style: solid; text-decoration-color: currentColor; }
@@ -794,60 +844,81 @@ th[aria-sort=descending] a.sort::after { content: "\2193"; content: "\2193" / ""
    rest, so that a row is a line at 1280 px. */
 .rules-main table.rules-table th.n, .rules-main table.rules-table td.n, .rules-main table.rules-table th.wk12, .rules-main table.rules-table td.wk12 { width: 1%; }
 .rules-main table.rules-table td.name { width: 1%; }
-th.wk12 small { display: block; font-weight: 400; color: var(--dim); font-size: .75rem; }
-/* How a rule's team was found, under its name, as its page says it
-   (docs/design/ui.md, "Why a rule is a team's"). */
-.team-by { display: block; font-size: .8rem; color: var(--dim); }
+th.wk12 small { display: block; font-weight: 400; color: var(--dim); font-size: .75rem; } /* literal: the date under a week column's head, smaller than a legend so that twelve fit (1280 CSS px) */
 /* Narrower than 1200 CSS px, the rule's column has room: the 12 weeks'
    column is left out (each rule's page has them, and the table under its
-   strip), and a label chip is a little smaller. */
+   strip). */
 @media (max-width: 1199.98px) {
   .rules-main table .wk12 { display: none; }
-  td.rule div.labels .chip { font-size: .75rem; padding: 0 .4rem; }
 }
 /* For whoever may change no rule, a line in place of the bar; under What to
    look at, one line in place of a disabled button on each. */
-p.bulk-off { margin: .6rem 0 .8rem; }
-p.look-off { margin: .3rem 0 0; }
-td.rule { min-width: 10rem; }
-td.rule bdi { overflow-wrap: anywhere; }
+p.bulk-off { margin: var(--sp-2) 0 var(--sp-3); }
+p.look-off { margin: var(--sp-1) 0 0; }
+/* The rule's column keeps 10rem, its words broken at their boundaries
+   (wbr), so that a long team's name, or the numbers, can't take it down to
+   a few letters; the team's column is capped, its name broken anywhere,
+   and keeps 5.5rem so that a short name ("checkout") stays whole. */
+td.rule, th.rule { min-width: 10rem; }
+td.rule bdi, th.rule bdi { overflow-wrap: anywhere; }
+td.name.team { min-width: 5.5rem; max-width: 10rem; } /* literal: a short team's name whole at 1280 to 960 */
+/* The severity's word ("warning") is never broken, at any width. */
+td.name.sev { white-space: nowrap; }
 /* A firing's stone, and what people said of it, in the firings list and a
    rule's firings: the stone's words break between words, Korean's too, not
    a letter at a time; each form of a verdict on a line of its own, a select
    between its words and its button, so that a row stays a few lines tall. */
-td.stone { word-break: keep-all; }
 td.said { min-width: 17rem; }
+/* The row a write just came back to (the address ends in #firing-<id>) is
+   washed and ringed, in forced colours drawn with a system colour; what was
+   saved is said in its cell. */
+tr:target > :is(td, th) { background: var(--accent-soft); }
+tr:target > :first-child { box-shadow: inset 4px 0 var(--accent); }
+@media (forced-colors: active) { tr:target > :is(td, th) { outline: 2px solid Highlight; outline-offset: -2px; } }
+p.notice.row-saved { margin: 0 0 var(--sp-2); }
+/* Where the table scrolls sideways the verdict's cell is out of sight, so
+   the row says it again in its first cell (hidden from assistive technology:
+   the cell with the verdict has it as a status). */
+th p.row-saved-first { display: none; margin: var(--sp-1) 0 0; font-weight: 400; }
+@media (max-width: 1199.98px) { th p.row-saved-first { display: block; } }
 /* "paged no one" may take two lines: the column is a number's. */
 td.n.notified { white-space: normal; }
-td.n.notified:lang(ko) { word-break: keep-all; }
 /* A firing's controls are one group on a line, wrapping where the column
    is narrow: Alert history's rows stay a line or two tall. */
-td.said > form, td.said > p, td.said > details { margin: 0 0 .35rem; }
+td.said > form, td.said > p, td.said > details { margin: 0 0 var(--sp-1); }
 td.said > :last-child { margin-bottom: 0; }
-.said-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .5rem; }
+.said-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); }
 .said-ctl > form, .said-ctl > details, .said-ctl > p { margin: 0; }
 .said-ctl > p.said, .said-ctl > p.status-warn { flex-basis: 100%; }
-.said-ctl details.unrelated > summary { font-size: .9rem; }
-td.said p.said { font-size: .9rem; }
-form.said-action { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
-td.said button, td.said select { font-size: .9rem; padding-inline: .55rem; }
-form.said-action label { display: flex; align-items: center; gap: .4rem; font-size: .9rem; }
-td.said details form { display: grid; gap: .35rem; margin-top: .35rem; }
+.said-ctl details.unrelated > summary { font-size: var(--fs-s); }
+td.said p.said { font-size: var(--fs-s); }
+form.said-action { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+td.said button, td.said select { font-size: var(--fs-s); padding-inline: var(--sp-2); }
+form.said-action label { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-s); }
+td.said details form { display: grid; gap: var(--sp-1); margin-top: var(--sp-1); }
 .badges { display: inline; }
-.badge { display: inline-block; font-size: .8rem; line-height: 1.5; padding: 0 .5rem; margin: .1rem 0; border-radius: 9999px; border: 1px solid var(--line-strong); color: var(--dim); background: var(--card); white-space: nowrap; text-decoration: none; font-weight: 400; }
-a.badge:hover { text-decoration: underline; }
+.badge { margin: .1rem 0; }
 /* On the rules list a row has one loud badge, how it did; the others,
    what its backtest can't be trusted for, what is meant to be done with it
    and what is under way, are drawn quieter: smaller, no fill, the kind's
    colour on the text and the edge. Their signs, words and links are the
    same. A rule's own page keeps them as they are. */
-.rules-main .badge.q { font-size: .72rem; line-height: 1.45; padding: 0 .4rem; background: transparent; }
+.rules-main .badge.q { background: transparent; font-size: .72rem; } /* literal: the quieter badges stay as small as the table was fitted at (1280 CSS px, Spanish) */
 .rules-main .badge.q:is(.status-ok, .status-warn, .status-bad, .status-info, .status-unknown) { background: transparent; border-color: var(--s); }
 /* Many at once: a bar over a list whose rows are picked by a checkbox,
    what it can do to them, each its own button; and what it did, once. */
-fieldset.bulk-bar { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem .9rem; margin: 0 0 .8rem; padding: .6rem .8rem; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--card); min-width: 0; }
-fieldset.bulk-bar legend { padding: 0 .3rem; font-size: .9rem; font-weight: 600; color: var(--dim); }
-fieldset.bulk-bar p { margin: 0; flex-basis: 100%; }
+/* The bar is a wrapper (div.bulk-bar) holding the background, the ring, the
+   corner and, picked, the fixed position; the group inside it
+   (fieldset.bulk-fields) is transparent and has no border. A fieldset that
+   held them all drew its background and its edge from the middle of its
+   legend, so that the page behind showed through the top half of
+   "Picked: 1" in every engine. The legend is the group's first line, and
+   the group keeps its name for assistive technology. The edge is a ring
+   drawn inside (box-shadow), and a lift (--shadow-2). */
+div.bulk-bar { margin: 0 0 var(--sp-3); background: var(--card); min-width: 0; box-shadow: inset 0 0 0 1px var(--line-strong), var(--shadow-2); }
+fieldset.bulk-fields { display: flex; flex-wrap: wrap; align-items: end; gap: var(--sp-2) var(--sp-4); border: 0; margin: 0; padding: 0; background: none; min-width: 0; }
+fieldset.bulk-fields legend { padding: 0 0 .1rem; margin: 0; font-size: var(--fs-s); font-weight: 600; color: var(--dim); }
+fieldset.bulk-fields p { margin: 0; flex-basis: 100%; }
 /* The rules list's controls for the rules picked, once one is: until then
    a line says what they do, so the list starts near the top; then they
    rise at the foot of the window, over the page, and nothing in the list
@@ -855,42 +926,56 @@ fieldset.bulk-bar p { margin: 0; flex-basis: 100%; }
    why in their place, and no box to pick a rule by (p.bulk-off); a team's
    editor sees those they may not use disabled, with why. A browser
    without :has shows them all where they are, as before. */
-.bulk-hint { display: none; margin: 0 0 .8rem; }
+.bulk-hint { display: none; margin: 0 0 var(--sp-3); }
 @supports selector(:has(*)) {
   main:has(.bulk-hint) .bulk-hint { display: block; }
-  main:has(.bulk-hint):not(:has(td.pick input:checked)) fieldset.bulk-bar { display: none; }
-  main:has(.bulk-hint):has(td.pick input:checked) fieldset.bulk-bar {
+  main:has(.bulk-hint):not(:has(td.pick input:checked)) div.bulk-bar { display: none; }
+  main:has(.bulk-hint):has(td.pick input:checked) div.bulk-bar {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; margin: 0; max-height: 45vh; overflow-y: auto;
-    border-radius: 12px 12px 0 0; box-shadow: 0 -6px 18px rgb(0 0 0 / .16);
+    border-radius: var(--r-card) var(--r-card) 0 0;
   }
   /* What takes the focus, or is scrolled to, stops above the bar; and the
      list's last rows can be scrolled clear of it, however tall it is. */
   html:has(.bulk-hint):has(td.pick input:checked) { scroll-padding-bottom: calc(45vh + 1rem); }
   main:has(.bulk-hint):has(td.pick input:checked) { padding-bottom: calc(45vh + 1rem); }
+  /* Beside a sidebar that stays put, the bar starts at its edge, so that it
+     hides no link the focus is on (WCAG 2.4.11). */
+  @media (min-width: 960px) {
+    main:has(.bulk-hint):has(td.pick input:checked) div.bulk-bar { left: 15rem; }
+  }
 }
+/* The way to the bar, a link right after the box of each row, there only
+   while that box is checked (out of the Tab order otherwise), seen when it
+   has the focus, over the row below it. */
+td.pick { position: relative; }
+td.pick input:not(:checked) + a.pick-skip { display: none; }
+a.pick-skip:not(:focus) { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+a.pick-skip:focus { position: absolute; z-index: 5; left: 0; top: 100%; display: inline-block; background: var(--card); box-shadow: inset 0 0 0 1px var(--line-strong), var(--shadow-1); padding: .1rem var(--sp-2); border-radius: var(--r-xs); font-size: var(--fs-s); font-weight: 400; white-space: nowrap; }
 /* How many are picked, counted by the page itself: each box ticked adds
-   one, and the bar, after the list, says it. */
+   one, and the bar, after the list, says it. Nothing between the boxes and the
+   bar may be a container (container-type, contain: style): its counters
+   are its own, and the bar would say 0 (robustness, bundle 1). */
 main:has(.bulk-hint) { counter-reset: picked; }
 td.pick input:checked { counter-increment: picked; }
-output.picked-n::before { content: counter(picked); }
-.bulk-set { display: inline-flex; flex-wrap: wrap; align-items: end; gap: .4rem; min-width: 0; max-width: 100%; }
+output.picked-n::before { content: counter(picked); content: counter(picked) / counter(picked); }
+.bulk-set { display: inline-flex; flex-wrap: wrap; align-items: end; gap: var(--sp-2); min-width: 0; max-width: 100%; }
 td.pick, th.pick, .rules-main table .pick { width: 2rem; padding-right: 0; }
-td.pick input { width: 1.1rem; height: 1.1rem; margin: .2rem 0 0; }
+td.pick input { width: 1.1rem; height: 1.1rem; margin: var(--sp-1) 0 0; }
 /* What a bulk write did: a notice of its worst kind, a line a kind. */
-.notice.bulk-done { margin: 0 0 .8rem; }
-.notice.bulk-done ul { margin: .3rem 0 0; padding-left: 1.4rem; }
+.notice.bulk-done { margin: 0 0 var(--sp-3); }
+.notice.bulk-done ul { margin: var(--sp-1) 0 0; padding-left: var(--sp-6); }
 .notice.bulk-done p { margin: 0; }
 /* A firing's labels, each a chip that picks the firings with it; one
    picked already is drawn solid, and isn't a link. */
-td.labels .chip, div.labels .chip { font-family: var(--mono); font-size: .8rem; padding: 0 .5rem; margin: .1rem 0; overflow-wrap: anywhere; }
+td.labels .chip, div.labels .chip { font-family: var(--mono); font-size: var(--fs-xs); padding: 0 var(--sp-2); margin: .1rem 0; overflow-wrap: anywhere; }
 /* A rule's labels, on its row of the rules list, each picking the rules
    with it; past five, behind "+N", a details. */
-div.labels { margin-top: .2rem; }
-td.rule div.labels .chip { border-radius: 8px; }
+div.labels { margin-top: var(--sp-1); }
+td.rule div.labels .chip, th.rule div.labels .chip { border-radius: var(--r-control); }
 details.more-labels { display: inline; margin: 0; }
-details.more-labels > summary { display: inline-block; list-style: none; font-size: .8rem; padding: 0 .5rem; margin: .1rem 0; border: 1px dashed var(--line-ui); border-radius: 9999px; color: var(--ink); }
+details.more-labels > summary { list-style: none; margin: .1rem 0; }
 details.more-labels > summary::-webkit-details-marker { display: none; }
-details.more-labels[open] > summary { margin-right: .3rem; }
+details.more-labels[open] > summary { margin-right: var(--sp-1); }
 /* A window's or an incident's labels summed up (labelsum.go): in a cell,
    a name a line in a narrow box; in a sentence, one after another; a
    name=value or a value broken only when it is wider than its box, and a
@@ -898,15 +983,14 @@ details.more-labels[open] > summary { margin-right: .3rem; }
    them behind a details, one a line, as narrow. */
 .labelsum code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; white-space: normal; }
 .labelvalue { white-space: nowrap; }
-.labelname { margin-right: .5rem; }
+.labelname { margin-right: var(--sp-2); }
 td.labels .labelsum { display: block; max-width: 24rem; }
-td.labels .labelname { display: block; margin: 0 0 .25rem; }
-.labelcount { font-family: var(--sans); font-size: .875rem; color: var(--dim); }
-details.labels-all { margin: .25rem 0 0; max-width: 24rem; }
-details.labels-all > summary { font-family: var(--sans); font-size: .875rem; }
-details.labels-all ul { list-style: none; margin: .3rem 0 0; padding: 0; font-family: var(--mono); font-size: .8rem; }
+td.labels .labelname { display: block; margin: 0 0 var(--sp-1); }
+.labelcount { font-family: var(--sans); font-size: var(--fs-s); color: var(--dim); }
+details.labels-all { margin: var(--sp-1) 0 0; max-width: 24rem; }
+details.labels-all > summary { font-family: var(--sans); font-size: var(--fs-s); }
+details.labels-all ul { list-style: none; margin: var(--sp-1) 0 0; padding: 0; font-family: var(--mono); font-size: var(--fs-xs); }
 details.labels-all li { overflow-wrap: anywhere; padding: .1rem 0; }
-span.chip { display: inline-block; border: 1px solid var(--line-ui); border-radius: 9999px; color: var(--ink); background: var(--card); }
 span.chip.on { border: 2px solid var(--accent); background: var(--accent-soft); }
 span.chip.on::before { content: "✓ "; content: "✓ " / ""; }
 /* A day's firings by the hour: each hour's bar, from the foot up, what
@@ -923,20 +1007,26 @@ svg.strip rect.hollow, svg.sym rect.hollow { fill: var(--card); stroke: var(--vi
 /* Marked windows' occurrences: one column for when, and headers that wrap,
    so that the ten columns fit beside the sidebar at 1,280 px. */
 table.occ th, table.occ td { padding-left: .45rem; padding-right: .45rem; }
-table.occ thead th { white-space: normal; word-break: keep-all; font-size: .85rem; vertical-align: bottom; }
+table.occ thead th { white-space: normal; font-size: .85rem; vertical-align: bottom; }
 table.occ td.t { white-space: nowrap; }
-table.timeline { table-layout: fixed; width: 100%; min-width: 38rem; }
-table.timeline th.tlr { width: 11rem; }
-table.timeline th.tld { width: 13rem; }
+table.timeline { table-layout: fixed; width: 100%; min-width: 43.5rem; }
+table.timeline th.tlr { width: 9rem; }
+table.timeline th.tld { width: 11rem; }
+@media (min-width: 1200px) { table.timeline th.tlr { width: 11rem; } table.timeline th.tld { width: 13rem; } }
 table.timeline th.tl, table.timeline td.tl { width: auto; min-width: 0; }
 table.timeline thead th.tl { padding-bottom: 0; }
 svg.tl-axis { display: block; width: 100%; height: auto; overflow: visible; }
-svg.tl-axis text { font-size: 9.5px; fill: var(--viz-muted); font-variant-numeric: tabular-nums; }
+/* The axis is drawn 360 wide and never narrower than that on the screen (the
+   table's floor below, and the box it is in scrolls), so its words are
+   11 CSS px at least; from 1200 CSS px it has room for more, and they are
+   9.5 units. */
+svg.tl-axis text { font-size: 11px; fill: var(--viz-muted); font-variant-numeric: tabular-nums; }
+@media (min-width: 1200px) { svg.tl-axis text { font-size: 9.5px; } }
 svg.tl-axis text.mark { fill: var(--ink); font-weight: 600; }
 svg.tl-axis line.edge { stroke: var(--accent); stroke-width: 1.5; }
 svg.tl-axis line.tick, svg.tl line.tick { stroke: var(--viz-base); stroke-width: 1; }
 svg.tl line.tick { stroke: var(--viz-grid); }
-p.primary-next { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .8rem; }
+p.primary-next { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); }
 table.timeline th[scope=row] { white-space: nowrap; max-width: 16rem; overflow: hidden; text-overflow: ellipsis; }
 table.timeline .strip-ends { margin: 0; }
 svg.tl { display: block; width: 100%; height: auto; }
@@ -956,48 +1046,49 @@ svg.tl path.near, svg.sym path.near { fill: var(--card); stroke: var(--accent); 
    tabs. A cell's kind is told by its shape as well as its colour: a hole
    in one that caught something, solid for nothing, dashed for excused, low
    for no firing. */
-.rule-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: .4rem 1rem; margin-bottom: .4rem; }
+.rule-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--sp-2) var(--sp-4); margin-bottom: var(--sp-2); }
 .rule-name { min-width: 0; }
-.rule-name h1 { display: inline; margin-right: .4rem; }
-.rule-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .5rem; margin: .3rem 0 0; }
+.rule-name h1 { display: inline; margin-right: var(--sp-2); }
+.rule-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-2); margin: var(--sp-1) 0 0; }
 a.button.quiet { color: var(--accent); background: var(--card); border: 1px solid var(--line-ui); }
 a.button.quiet:hover { filter: none; background: var(--accent-soft); }
-ul.rule-facts { list-style: none; display: flex; flex-wrap: wrap; gap: .1rem 1.1rem; margin: .2rem 0 .6rem; padding: 0; color: var(--dim); }
-ul.rule-facts .k { font-size: .9rem; }
+ul.rule-facts { list-style: none; display: flex; flex-wrap: wrap; gap: .1rem var(--sp-4); margin: var(--sp-1) 0 var(--sp-2); padding: 0; color: var(--dim); }
+ul.rule-facts .k { font-size: var(--fs-s); }
 ul.rule-facts bdi { color: var(--ink); }
-details.checks { margin: .2rem 0 .8rem; }
-details.checks > summary { display: inline-block; border: 1px solid var(--warn-line); background: var(--warn-wash); border-radius: 9999px; padding: 0 .6rem; font-size: .9rem; }
-details.checks ul { margin: .5rem 0 0; padding-left: 1.2rem; }
-details.checks li { padding: .2rem 0; }
-p.period { margin: 1rem 0 .4rem; color: var(--dim); font-size: .95rem; }
+details.checks { margin: var(--sp-1) 0 var(--sp-3); }
+details.checks ul { margin: var(--sp-2) 0 0; padding-left: var(--sp-5); }
+details.checks li { padding: var(--sp-1) 0; }
+p.period { margin: var(--sp-4) 0 var(--sp-2); color: var(--dim); font-size: var(--fs-s); }
 /* The five numbers in a row from 960 CSS px, three and two from 600, two
    a row below: never four and one alone (docs/design/ui.md). */
-dl.panel { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem; margin: 0 0 1.2rem; }
+dl.panel { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-3); margin: 0 0 var(--sp-5); }
 @media (min-width: 600px) { dl.panel { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (min-width: 960px) { dl.panel { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
-dl.panel > div { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: .8rem .95rem; min-width: 0; }
+dl.panel > div { background: var(--card); border: 1px solid var(--line); min-width: 0; }
 dl.panel dt { margin: 0; }
-dl.panel dd { margin: 0; font-size: .875rem; color: var(--dim); }
+dl.panel dd { margin: 0; font-size: var(--fs-s); color: var(--dim); }
 /* A number's words wrap between them, Korean's too: "정탐 1건" isn't broken
    before 건. */
-dl.panel dd, .tile-label, .tile-of, .tile-delta { word-break: keep-all; }
-dl.panel dd.big { font: 500 2rem/1.2 var(--sans); color: var(--ink); margin: .15rem 0; overflow-wrap: anywhere; }
+dl.panel dd.big { font: 500 var(--fs-2xl)/1.2 var(--sans); color: var(--ink); margin: .15rem 0; overflow-wrap: anywhere; }
 details.def { margin: 0; }
-details.def > summary { color: var(--dim); font-size: .95rem; list-style: none; }
+details.def > summary { color: var(--dim); font-size: var(--fs-s); list-style: none; min-height: 1.5rem; }
 details.def > summary::-webkit-details-marker { display: none; }
-details.def .q { display: inline-block; min-width: 1.2rem; text-align: center; border: 1px solid var(--line-ui); border-radius: 9999px; font-size: .75rem; line-height: 1.2rem; margin-left: .2rem; }
-details.def p { margin: .3rem 0 .2rem; font-size: .875rem; color: var(--ink); }
-.delta { font-size: .9rem; font-weight: 400; color: var(--dim); margin-left: .3rem; white-space: nowrap; }
-figure.strip { margin: 0 0 1.2rem; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: .8rem .95rem; }
-figure.strip figcaption { font-size: .95rem; color: var(--dim); margin-bottom: .4rem; }
+details.def .q { display: inline-block; min-width: 1.2rem; text-align: center; border: 1px solid var(--line-ui); border-radius: var(--r-pill); font-size: var(--fs-xs); line-height: 1.2rem; margin-left: var(--sp-1); }
+details.def p { margin: var(--sp-1) 0 var(--sp-1); font-size: var(--fs-s); color: var(--ink); }
+.delta { font-size: var(--fs-s); font-weight: 400; color: var(--dim); margin-left: var(--sp-1); white-space: nowrap; }
+figure.strip { margin: 0 0 var(--sp-5); background: var(--card); border: 1px solid var(--line); }
+figure.strip figcaption { font-size: var(--fs-s); color: var(--dim); margin-bottom: var(--sp-2); }
 svg.strip { display: block; width: 100%; height: auto; }
 /* Alert history's hour chart: a scale, and the hours not yet come drawn
    apart from quiet ones (design review, monitoring pages). */
 svg.strip line.scale { stroke: var(--viz-grid); stroke-width: 1; }
-svg.strip text.scale { font-size: 8px; fill: var(--viz-muted); text-anchor: end; font-variant-numeric: tabular-nums; }
 svg.strip rect.future, svg.sym rect.future { fill: none; stroke: var(--viz-base); stroke-width: 1; stroke-dasharray: 1.5 2; }
-figure.hours p.strip-ends { padding-left: 5.9%; }
-td.rule.firing-rule bdi { overflow-wrap: break-word; }
+/* The hour chart's scale is the page's own type, beside the chart, not
+   drawn in it, where 8 units of a 500-wide drawing were 4 px on a phone. */
+.hours-chart { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--sp-1); }
+.hours-scale { display: flex; flex-direction: column; justify-content: space-between; align-items: flex-end; padding-block: 0 0; font-size: var(--fs-xs); line-height: 1; color: var(--viz-muted); font-variant-numeric: tabular-nums; }
+.hours-chart > p.strip-ends { grid-column: 2; }
+td.rule.firing-rule bdi, th.rule.firing-rule bdi { overflow-wrap: break-word; }
 svg.strip rect.caught, svg.sym rect.caught { fill: var(--viz-caught); }
 svg.strip circle.hole, svg.sym circle.hole { fill: var(--card); }
 svg.strip rect.nothing, svg.sym rect.nothing { fill: var(--viz-nothing); }
@@ -1007,20 +1098,23 @@ svg.strip rect.none, svg.sym rect.none { fill: var(--viz-base); }
 svg.strip path.changed, svg.sym path.changed { fill: var(--accent); }
 svg.strip path.deploy, svg.sym path.deploy { fill: var(--viz-ui); }
 svg.strip rect.quiet, svg.sym rect.quiet { fill: var(--h3); }
-p.strip-ends { display: flex; justify-content: space-between; margin: .2rem 0 .5rem; font-size: .85rem; color: var(--dim); }
+/* A stretch's strip says its first hour at its start, the middle one at its
+   middle and the last at its end, each under its own bar. */
+.hours-chart > p.strip-ends.ranged { display: grid; grid-template-columns: 1fr auto 1fr; }
+.hours-chart > p.strip-ends.ranged > :last-child { text-align: right; }
+p.strip-ends { display: flex; justify-content: space-between; margin: var(--sp-1) 0 var(--sp-2); font-size: var(--fs-s); color: var(--dim); }
 svg.sym { vertical-align: middle; }
-details.days { margin-top: .6rem; }
+details.days { margin-top: var(--sp-2); }
 /* A rule's other tabs: its numbers in one line, in place of the panel and
    the strip of its Summary (design review, monitoring pages). */
-dl.statbar { display: flex; flex-wrap: wrap; gap: .2rem 1.6rem; margin: 0 0 1rem; padding: .5rem .9rem; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
-dl.statbar > div { display: flex; gap: .4rem; align-items: baseline; }
-dl.statbar dt { color: var(--dim); font-size: .9rem; }
+dl.statbar { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-6); margin: 0 0 var(--sp-4); background: var(--card); border: 1px solid var(--line); }
+dl.statbar > div { display: flex; gap: var(--sp-2); align-items: baseline; }
+dl.statbar dt { color: var(--dim); font-size: var(--fs-s); }
 dl.statbar dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
 /* A rule's bar: what a count covers, as the Summary's tile says it (design review, server fixes). */
-dl.statbar dd small { margin-left: .4rem; color: var(--dim); font-size: .8rem; font-weight: 400; }
-.count.status-bad { background: var(--bad-wash); }
-nav.ruletabs ul { list-style: none; display: flex; flex-wrap: wrap; gap: 0 .2rem; margin: 0 0 1rem; padding: 0; border-bottom: 1px solid var(--line-strong); }
-nav.ruletabs a { display: inline-flex; align-items: center; gap: .35rem; padding: .5rem .8rem; color: var(--dim); text-decoration: none; }
+dl.statbar dd small { margin-left: var(--sp-2); color: var(--dim); font-size: var(--fs-xs); font-weight: 400; }
+nav.ruletabs ul { list-style: none; display: flex; flex-wrap: wrap; gap: 0 var(--sp-1); margin: 0 0 var(--sp-4); padding: 0; border-bottom: 1px solid var(--line-strong); }
+nav.ruletabs a { display: inline-flex; align-items: center; gap: var(--sp-1); padding: var(--sp-2) var(--sp-3); color: var(--dim); text-decoration: none; }
 nav.ruletabs a:hover { color: var(--ink); }
 nav.ruletabs a[aria-current] { color: var(--ink); font-weight: 600; box-shadow: inset 0 -2px var(--accent); }
 /* Tabs on a phone (a rule's, the Settings page's): where the browser knows
@@ -1049,48 +1143,52 @@ nav.ruletabs a[aria-current] { color: var(--ink); font-weight: 600; box-shadow: 
     nav.ruletabs a:focus-visible { outline-offset: -2px; }
   }
 }
-main > section.card, main > .moved + section.card { margin: 0 0 1rem; }
-section.card { margin-bottom: 1rem; }
+main > section.card, main > .moved + section.card { margin: 0 0 var(--sp-4); }
+section.card { margin-bottom: var(--sp-4); }
 /* Where a section was before it moved to a tab: shown only when an old
    link goes to it. */
-section.todo div.row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+section.todo div.row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
 section.todo form { margin: 0; }
 p.moved { display: none; }
-p.moved:target { display: block; padding: .6rem 1rem; background: var(--accent-soft); border-radius: 12px; }
-pre.example { margin: .4rem 0 .8rem; padding: .6rem .8rem; background: var(--card); border: 1px solid var(--line-strong); border-radius: 10px; }
+p.moved:target { display: block; background: var(--accent-soft); }
+pre.example { margin: var(--sp-2) 0 var(--sp-3); background: var(--card); border: 1px solid var(--line-strong); }
 pre.example code { background: none; padding: 0; font-size: inherit; }
-pre.diff { margin: .4rem 0 1rem; padding: .6rem .8rem; background: var(--card); border: 1px solid var(--line-strong); border-radius: 10px; font-family: var(--mono); }
+pre.diff { margin: var(--sp-2) 0 var(--sp-4); background: var(--card); border: 1px solid var(--line-strong); font-family: var(--mono); }
 /* A line a span, each ending in its own newline: copied, the diff is its
    lines alone, with no blank line between. */
 /* A changed line is tinted over the width of the diff, in the status
    colours, which hold their contrast in light and dark; a number of its
    own beside it, drawn by the page (data-ln), so that copied the diff is
    its lines alone. Flow: docs/design/ui.md, "A proposal's page". */
-pre.diff span { display: inline-block; min-width: calc(100% + 1.6rem); margin-inline: -.8rem; padding-inline: .8rem; box-sizing: border-box; }
-pre.diff span[data-ln]::before { content: attr(data-ln); color: var(--dim); margin-right: .8rem; white-space: pre; user-select: none; }
+pre.diff span { display: inline-block; min-width: calc(100% + 1.6rem); margin-inline: -.8rem; padding-inline: var(--sp-3); box-sizing: border-box; }
+pre.diff span[data-ln]::before { content: attr(data-ln); content: attr(data-ln) / ""; color: var(--dim); margin-right: var(--sp-3); white-space: pre; user-select: none; }
+/* A line that wraps hangs under its text, not under the numbers: the
+   numbers are 9 characters ("%4s %4s"), their margin .8rem, the sign one. */
+pre.diff span[data-ln] { padding-inline-start: calc(1.6rem + 10ch); text-indent: calc(-.8rem - 10ch); }
+pre.diff ins, pre.diff del, table.diff-split ins, table.diff-split del { text-decoration: none; }
 pre.diff .del { color: var(--bad); background: var(--bad-wash); }
 pre.diff .ins { color: var(--ok); background: var(--ok-wash); }
 pre.diff .gap { color: var(--dim); font-style: italic; background: var(--panel); }
 /* A diff side by side: a table, a side a column, each line as it is
    written, wrapped rather than scrolled. */
 table.diff-split { table-layout: fixed; }
-table.diff-split td { font-family: var(--mono); font-size: .875rem; white-space: pre-wrap; overflow-wrap: anywhere; padding: .1rem .5rem; border-bottom: 0; }
-table.diff-split td[data-ln]::before { content: attr(data-ln); display: inline-block; min-width: 2.2em; margin-right: .6rem; text-align: right; color: var(--dim); user-select: none; }
+table.diff-split td { font-family: var(--mono); font-size: var(--fs-s); white-space: pre-wrap; overflow-wrap: anywhere; padding: .1rem var(--sp-2); border-bottom: 0; }
+table.diff-split td[data-ln]::before { content: attr(data-ln); content: attr(data-ln) / ""; display: inline-block; min-width: 2.2em; margin-right: var(--sp-2); text-align: right; color: var(--dim); user-select: none; }
 table.diff-split td.del { color: var(--bad); background: var(--bad-wash); }
 table.diff-split td.ins { color: var(--ok); background: var(--ok-wash); }
 table.diff-split td.gap { color: var(--dim); font-family: var(--sans); font-style: italic; background: var(--panel); }
 /* How the change is shown: two segmented controls. */
-div.diffopts { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .8rem; margin: .3rem 0 .6rem; }
+div.diffopts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); margin: var(--sp-1) 0 var(--sp-2); }
 /* A proposal's page: its state's badge, a sign and a word; the notice
    above a backtest that misses more; what happened to it, in order. */
-p.proposal-facts { color: var(--dim); margin: 0 0 .8rem; }
+p.proposal-facts { color: var(--dim); margin: 0 0 var(--sp-3); }
 /* On a phone the proposals list is a card for each, so that its state is
    in view, not a column away; the backtest is a row for each measure, the
    numbers beside its name: "Fired 21 → 1, down 20". */
 @media (max-width: 40rem) {
   table.proposals thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   table.proposals, table.proposals tbody, table.proposals td { display: block; }
-  table.proposals tr { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .15rem .7rem; padding: .7rem 0; border-bottom: 1px solid var(--line-strong); }
+  table.proposals tr { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .15rem var(--sp-3); padding: var(--sp-3) 0; border-bottom: 1px solid var(--line-strong); }
   table.proposals td { padding: 0; border: 0; }
   table.proposals td.pid, table.proposals td.prule { grid-row: 1; }
   table.proposals td.pchange, table.proposals td.pstate, table.proposals td.pway, table.proposals td.pmade { grid-column: 1 / -1; }
@@ -1098,40 +1196,33 @@ p.proposal-facts { color: var(--dim); margin: 0 0 .8rem; }
   table.proposals td .badge { white-space: normal; }
   table.backtest thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   table.backtest, table.backtest tbody { display: block; }
-  table.backtest tr { display: block; padding: .5rem 0; border-bottom: 1px solid var(--line); }
+  table.backtest tr { display: block; padding: var(--sp-2) 0; border-bottom: 1px solid var(--line); }
   table.backtest th[scope=row], table.backtest td { display: inline; padding: 0; border: 0; text-align: left; white-space: normal; font-weight: 400; }
-  table.backtest th[scope=row] { font-weight: 600; margin-right: .5rem; }
+  table.backtest th[scope=row] { font-weight: 600; margin-right: var(--sp-2); }
   table.backtest td.n + td.n::before { content: "→ "; }
   table.backtest td.n + td.n + td.n::before { content: ", "; }
   table.backtest td .delta { margin-left: 0; }
 }
-ol.steps { margin: .3rem 0 .8rem; padding-left: 1.4rem; }
-ol.steps li { padding: .25rem 0; }
-ol.steps .t { font-variant-numeric: tabular-nums; color: var(--dim); font-size: .9rem; }
+ol.steps { margin: var(--sp-1) 0 var(--sp-3); padding-left: var(--sp-6); }
+ol.steps li { padding: var(--sp-1) 0; }
+ol.steps .t { font-variant-numeric: tabular-nums; color: var(--dim); font-size: var(--fs-s); }
 /* A list's facets (the proposals', the tasks'): side by side as they fit. */
-form.pick { margin: 0 0 .8rem; padding: .7rem .9rem; background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
-form.pick .pick-sets { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .8rem 1.2rem; }
-form.pick p.row { margin: .2rem 0 0; }
-details.pick-menu { margin: 0 0 .8rem; }
-details.pick-menu > form.pick { margin: .5rem 0 0; }
+form.pick { margin: 0 0 var(--sp-3); background: var(--card); border: 1px solid var(--line); }
+form.pick .pick-sets { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: var(--sp-3) var(--sp-5); }
+form.pick p.row { margin: var(--sp-1) 0 0; }
 /* The Manage page: a card for each of its pages. */
-.card-notify { margin: .6rem 0 0; padding-top: .5rem; border-top: 1px solid var(--line); }
-.card-notify > p { margin: 0 0 .3rem; }
-ul.manage-cards { list-style: none; margin: 1rem 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 1rem; }
-ul.manage-cards h2 { margin: 0 0 .3rem; font-size: 1.2rem; }
-ul.manage-cards p { margin: .2rem 0; }
-/* The Manage group's name, a link to its page: as the other groups' names,
-   underlined when pointed at and where the reader is. */
-.nav-side .nav-group a, .nav-menu .nav-group a { display: inline; padding: 0; border-radius: 0; color: inherit; font-weight: inherit; text-decoration: none; }
-.nav-side .nav-group a:hover, .nav-menu .nav-group a:hover { background: none; text-decoration: underline; }
-.nav-side .nav-group a[aria-current], .nav-menu .nav-group a[aria-current] { background: none; color: var(--ink); text-decoration: underline; }
+.card-notify { margin: var(--sp-2) 0 0; padding-top: var(--sp-2); border-top: 1px solid var(--line); }
+.card-notify > p { margin: 0 0 var(--sp-1); }
+ul.manage-cards { list-style: none; margin: var(--sp-4) 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: var(--sp-4); }
+ul.manage-cards h2 { margin: 0 0 var(--sp-1); font-size: var(--fs-l); }
+ul.manage-cards p { margin: var(--sp-1) 0; }
 /* What the badges mean, by facet, near the filters. */
-details.badge-legend { margin: 0 0 .8rem; }
-details.badge-legend p.axis { margin: .6rem 0 .2rem; font-size: .9rem; font-weight: 600; color: var(--dim); }
-details.badge-legend dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .25rem .8rem; margin: 0; }
+details.badge-legend { margin: 0 0 var(--sp-3); }
+details.badge-legend p.axis { margin: var(--sp-2) 0 var(--sp-1); font-size: var(--fs-s); font-weight: 600; color: var(--dim); }
+details.badge-legend dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--sp-1) var(--sp-3); margin: 0; }
 details.badge-legend dl > div { display: contents; }
 details.badge-legend dt, details.badge-legend dd { margin: 0; }
-details.badge-legend dd { font-size: .9rem; }
+details.badge-legend dd { font-size: var(--fs-s); }
 
 /* Status colours (docs/design/ui.md): a kind is a class, status-ok,
    status-warn, status-bad, status-info or status-unknown, which sets its
@@ -1146,24 +1237,24 @@ details.badge-legend dd { font-size: .9rem; }
 .status-info { --s: var(--info); --s-wash: var(--info-wash); --s-line: var(--info-line); }
 .status-unknown { --s: var(--unknown); --s-wash: var(--unknown-wash); --s-line: var(--unknown-line); }
 :is(.status-ok, .status-warn, .status-bad, .status-info, .status-unknown) { color: var(--s); }
-:is(.badge, .pill):is(.status-ok, .status-warn, .status-bad, .status-info, .status-unknown) { background: var(--s-wash); border-color: var(--s-line); }
-.notice { color: var(--ink); background: var(--card); border: 1px solid var(--line-strong); border-left: 4px solid var(--line-ui); border-radius: 10px; padding: .5rem .8rem; }
+:is(.badge, .pill, .tag, .count):is(.status-ok, .status-warn, .status-bad, .status-info, .status-unknown) { background: var(--s-wash); border-color: var(--s-line); }
+.notice { color: var(--ink); background: var(--card); border: 1px solid var(--line-strong); border-left: 4px solid var(--line-ui); }
 .notice:is(.status-ok, .status-warn, .status-bad, .status-info, .status-unknown) { color: var(--ink); background: var(--s-wash); border-left-color: var(--s-line); }
 .notice:is(.status-ok, .status-warn, .status-bad, .status-info, .status-unknown) .sign { color: var(--s); }
 /* Not known's sign leading a notice is a "?" in a ring, so that it reads as
    a sign, as the others' do, not as a question mark left before the
    sentence (bundle 69). */
 .notice.status-unknown .sign { display: inline-grid; place-items: center; box-sizing: border-box; width: 1.3em; height: 1.3em; margin-right: .1em; border: 1.5px solid currentColor; border-radius: 50%; font-size: .8em; font-weight: 700; line-height: 1; vertical-align: .12em; }
-div.notice p, div.notice ul { margin: .3rem 0; }
+div.notice p, div.notice ul { margin: var(--sp-1) 0; }
 /* A form's syntax, behind a summary under it: read once, then in the way
    (docs/design/ui.md, bundle 64). */
-details.howto { margin: .4rem 0 1rem; }
-details.howto summary { font-size: .9rem; color: var(--dim); }
-details.howto p { margin: .3rem 0 0; max-width: 46rem; }
+details.howto { margin: var(--sp-2) 0 var(--sp-4); }
+details.howto summary { font-size: var(--fs-s); color: var(--dim); }
+details.howto p { margin: var(--sp-1) 0 0; max-width: 46rem; }
 /* Why, under a notice that says what in a line. */
-.notice details.why { margin: 0 0 .2rem; }
-.notice details.why summary { font-size: .9rem; }
-.notice details.why p { margin: .25rem 0 .1rem; font-size: .9rem; max-width: 46rem; }
+.notice details.why { margin: 0 0 var(--sp-1); }
+.notice details.why summary { font-size: var(--fs-s); }
+.notice details.why p { margin: var(--sp-1) 0 .1rem; font-size: var(--fs-s); max-width: 46rem; }
 .statuses .status:last-child { margin-bottom: 0; }
 /* All clear, nothing to look at: the empty state's title, ok, and its
    edge. Nothing else left to do is said in no colour. */
@@ -1178,19 +1269,19 @@ details.howto p { margin: .3rem 0 0; max-width: 46rem; }
    control 44 px tall; a chip 32 px, a label's 28 (WCAG 2.5.8 asks 24). */
 @media (max-width: 959.98px), (pointer: coarse) {
   :root { --control-h: 2.75rem; }
+  /* 16 px exactly, whatever the type scale says: under it Safari zooms in on a field. */
   input, select, textarea, td.said select, .criteria textarea { font-size: 1rem; }
-  .nav-menu a, .menu-end a, .nav-menu .nav-group a, details.picker li a, details.picker li button, nav.ruletabs a { min-height: var(--control-h); }
-  .nav-menu .nav-group a { display: flex; align-items: center; }
+  .nav-menu a, .menu-end a, details.picker li a, details.picker li button, nav.ruletabs a { min-height: var(--control-h); }
   details.picker li a, details.picker li button { display: flex; align-items: center; }
   /* Chips stay inline-block, so that their words keep their spaces; the
      height is padding. */
-  ul.chips a.chip, ul.chips span.chip { padding-block: .25rem; }
-  td.labels .chip, div.labels .chip, td.rule div.labels .chip, details.more-labels > summary { padding-block: .2rem; }
+  ul.chips a.chip, ul.chips span.chip { padding-block: var(--sp-1); }
+  td.labels .chip, div.labels .chip, td.rule div.labels .chip, details.more-labels > summary { padding-block: var(--sp-1); }
   /* A sort link moves to the next line whole before it breaks. */
-  .tabs a { display: inline-block; padding-block: .35rem; }
+  .tabs a { display: inline-block; padding-block: var(--sp-1); }
   input[type=checkbox], input[type=radio], td.pick input { width: 1.25rem; height: 1.25rem; }
   form.facets label.opt { min-height: var(--control-h); }
-  summary { padding-block: .45rem; }
+  summary { padding-block: var(--sp-2); }
   details.def > summary { padding-block: 0; }
 }
 @media (max-width: 959.98px) {
@@ -1198,33 +1289,27 @@ details.howto p { margin: .3rem 0 0; max-width: 46rem; }
   /* The panel covers the page, and no script closes it: the page under it is
      neither seen nor reached by Tab (WCAG 2.4.11). */
   body:has(details.menu[open]) .page { visibility: hidden; }
-  main { padding-top: 1rem; }
-  .bar .ctx { gap: .4rem .5rem; }
-  ul.seg a { padding: 0 .5rem; font-size: .95rem; }
+  main { padding-top: var(--sp-4); }
+  .bar .ctx { gap: var(--sp-2) var(--sp-2); }
+  ul.seg a { padding: 0 var(--sp-2); font-size: var(--fs-s); }
   /* The team's name is cut, not wrapped, to leave the period beside it. */
   .bar .ctx > details.picker { flex: 1 1 0; min-width: 4rem; }
   .bar .ctx > .fixed { flex: 1 1 0; min-width: 0; }
   .bar .ctx > details.picker > summary { display: flex; }
   .bar .ctx > details.picker .picked { min-width: 0; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .bar .ctx > ul.seg { flex: none; }
-  details.picker > summary { padding-inline: .6rem; }
-  /* What to look at: an action a block, its button on its own line under
-     its words, at the start. */
-  section.look ol.actions > li { padding: .6rem 0; }
-  section.look ol.actions > li + li { border-top: 1px solid var(--line); }
-  section.look ol.actions form.track, section.look ol.actions .action-off { display: block; margin: .45rem 0 0; }
-  section.look ol.actions .action-off { display: flex; }
-  section.look ol.actions a.pill { display: block; width: fit-content; margin: .45rem 0 0; }
+  details.picker > summary { padding-inline: .6rem; } /* literal: the team and the period share 320 CSS px */
 }
 @media (max-width: 640px) {
   /* Where the bar has a team and a period, the period is a picker like the
      team's, so both stay on one row at 320 px in every language and the
-     team's name isn't cut to a few letters. A period alone keeps its links. */
+     team's name isn't cut to a few letters. A period alone keeps its links.
+     A week picked shows its date alone; "Week of" is read, not drawn. */
   .bar .ctx > details.picker.period { display: block; flex: none; }
   .bar .ctx > details.period ~ ul.seg, .bar .ctx > details.period ~ .bar-k { display: none; }
   details.picker.period > ul { left: auto; right: 0; }
-  .card { padding: .8rem .75rem; }
-  .legend { font-size: .8rem; gap: .1rem .7rem; }
+  .card { padding: var(--sp-3) var(--sp-3); }
+  .legend { font-size: var(--fs-xs); gap: .1rem var(--sp-3); }
   /* A wide table stays a table (a row drawn as a card loses its table to
      VoiceOver in Safari); its name column stays in view as the numbers
      scroll under it. */
@@ -1232,12 +1317,10 @@ details.howto p { margin: .3rem 0 0; max-width: 46rem; }
   td.rule { min-width: min(10rem, 46vw); max-width: 46vw; }
   /* What takes the focus scrolls to the right of the frozen column, not under it. */
   .scroll:has(> table td.rule) { scroll-padding-left: calc(46vw + .5rem); }
-  .rules-main tbody tr:is(:hover, .has-more:has(+ tr.more:hover)) td.rule { background: color-mix(in srgb, var(--panel) 55%, var(--bg)); }
   tbody tr:hover td.rule { background: color-mix(in srgb, var(--panel) 55%, var(--bg)); }
   /* A number's notes stay in view and are no wider than the box, and, as
      before, widen no column. */
-  .rules-main .scroll { container-type: inline-size; }
-  .rules-main p.row-notes { position: sticky; left: .4rem; width: 0; min-width: min(100%, calc(100cqw - 3rem)); max-width: calc(100cqw - 3rem); }
+  .rules-main p.row-notes { position: sticky; left: .4rem; width: 0; min-width: min(100%, calc(100vw - 4rem)); max-width: calc(100vw - 4rem); }
   /* The heatmap starts at the latest weeks; the rule's name stays. */
   .scroll:has(> table.heat) { direction: rtl; }
   /* ... from its last whole week: the week still going is left off a phone's. */
@@ -1251,3 +1334,87 @@ details.howto p { margin: .3rem 0 0; max-width: 46rem; }
   .strip-scroll { overflow-x: auto; direction: rtl; }
   .strip-scroll > * { direction: ltr; min-width: 40rem; }
 }
+
+/* On-call and triage flows (deep audit): a firing's controls sit under its
+   rule's name, so on a phone they are in the frozen column, not at the far
+   right of a wide table. */
+td.rule .said-ctl { margin-top: var(--sp-1); }
+.said-ctl a.quiet-link { font-size: var(--fs-s); }
+td.said.said-text { min-width: 10rem; }
+/* Wide enough that the controls under a firing's rule sit on one line. */
+@media (min-width: 641px) { td.firing-rule { min-width: 24rem; } }
+
+/* Robustness under real content (bundle 1, deep audit). What people name
+   things is theirs: a rule at 150 characters in one word, a team at 64, an
+   incident titled with a URL. A flex item or an inline-block keeps
+   min-width: auto, the width of its longest word, and so pushed the page
+   sideways; the names are in <bdi>, which may break anywhere when it has
+   to, and nothing that holds one may refuse to shrink. */
+bdi { overflow-wrap: anywhere; }
+nav.crumbs, nav.crumbs li, ul.rule-facts li, ul.chips li { min-width: 0; max-width: 100%; }
+/* The trail's last item, the page's own name, is one line, cut with an
+   ellipsis where it doesn't fit; the title under it has all of it. */
+nav.crumbs li:last-child { display: flex; }
+nav.crumbs li:last-child > [aria-current] { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* The list, paged: a line saying which of how many, and the pages either
+   side. */
+nav.pager { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-5); margin: var(--sp-3) 0; }
+nav.pager p { margin: 0; }
+/* The bar's long list of teams: the rest are behind one line that opens
+   them, a list within the list. */
+details.picker li.more-teams > details > summary { display: block; padding: var(--sp-1) var(--sp-3); border-radius: var(--r-control); color: var(--accent); cursor: pointer; }
+details.picker li.more-teams > details > summary:hover { background: var(--panel); }
+details.picker li.more-teams > details > ul { list-style: none; margin: 0; padding: 0; }
+@media (max-width: 959.98px) { details.picker li.more-teams > details > summary { display: flex; align-items: center; min-height: var(--control-h); } }
+/* A thread's older comments, folded behind a line that counts them. */
+details.older-comments { margin: 0 0 var(--sp-2); }
+details.older-comments > summary { color: var(--accent); cursor: pointer; }
+/* A date is read as one word: it breaks at no hyphen ("2026-11-/03"); a
+   heading, a title and a tile's label break so that the lines are of about
+   a length, not a word and then a last one. */
+.date { white-space: nowrap; }
+h1, h2, h3, .tile-label { text-wrap: balance; }
+/* A picked row is told by its colour, a line at its start and the box:
+   the box alone is 18 px of a row, and a row's hover is 1.04 to the
+   page's. */
+tr:has(td.pick input:checked) td { background: var(--accent-soft); }
+tr:has(td.pick input:checked) td:first-child { box-shadow: inset 3px 0 var(--accent); }
+/* The quick filters are one row that scrolls where they don't fit, from a
+   phone to a laptop (they wrapped into a box of two rows, a divider at the
+   head of the second), the current one in view where the browser knows
+   scroll-initial-target; where it doesn't, narrower than where they fit
+   (1100 CSS px, Spanish's the longest) each is a button of its own, which
+   wraps as buttons do. */
+@media (max-width: 1100px) {
+  .instant ul.seg { border: 0; border-radius: 0; overflow: visible; gap: var(--sp-1); }
+  .instant ul.seg a, .instant ul.seg li + li a { border: 1px solid var(--line-ui); border-radius: var(--r-control); }
+  @supports (scroll-initial-target: nearest) {
+    .instant ul.seg { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; max-width: 100%; gap: 0;
+      border: 1px solid var(--line-ui); border-radius: var(--r-control);
+      background:
+        linear-gradient(to right, var(--bg) 30%, transparent) 0 0 / 2rem 100% no-repeat local,
+        linear-gradient(to left, var(--bg) 30%, transparent) 100% 0 / 2rem 100% no-repeat local,
+        linear-gradient(to right, color-mix(in srgb, var(--ink) 22%, transparent), transparent) 0 0 / .9rem 100% no-repeat scroll,
+        linear-gradient(to left, color-mix(in srgb, var(--ink) 22%, transparent), transparent) 100% 0 / .9rem 100% no-repeat scroll; }
+    .instant ul.seg li { flex: none; }
+    .instant ul.seg a, .instant ul.seg li + li a { border: 0; border-radius: 0; }
+    .instant ul.seg li + li a { border-left: 1px solid var(--line-ui); }
+    .instant ul.seg a[aria-current] { scroll-initial-target: nearest; scroll-snap-align: center; }
+  }
+}
+/* A short window (a phone on its side, a page zoomed to 400%): the bar for
+   the rules picked is in the page, after the list, not fixed over it, so
+   that it takes no half of the window and scrolls with the rest. */
+@media (max-height: 479.98px) {
+  @supports selector(:has(*)) {
+    main:has(.bulk-hint):has(td.pick input:checked) div.bulk-bar { position: static; max-height: none; overflow: visible; border-radius: var(--r-card); margin: 0 0 var(--sp-3); }
+    html:has(.bulk-hint):has(td.pick input:checked) { scroll-padding-bottom: 0; }
+    main:has(.bulk-hint):has(td.pick input:checked) { padding-bottom: var(--sp-8); }
+  }
+}
+/* The overview's charts on a narrow screen: their words at 11 CSS px and
+   more at every width (the drawing is 580 units wide, in the card's width
+   less its padding). */
+@media (max-width: 480px) { svg.chart text { font-size: 22px; } svg.chart text.end { font-size: 23px; } svg.chart text.noisy-label { font-size: 22px; } }
+@media (max-width: 360px) { svg.chart text { font-size: 25px; } svg.chart text.end { font-size: 26px; } svg.chart text.noisy-label { font-size: 25px; } }

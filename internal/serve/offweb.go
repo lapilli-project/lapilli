@@ -43,6 +43,12 @@ var offFuncs = template.FuncMap{
 			if need == "admin" {
 				a.Why = "Admins only"
 			}
+			// A team's editor is an editor: said so, "Editors only" reads
+			// as a refusal of what they may do. These are not a team's
+			// (POST asks write, not teamWrite).
+			if len(p.Status.Teams) > 0 && need != "admin" && slices.Contains(everyTeamOnly, id) {
+				a.Why = "Editors of every team only"
+			}
 		}
 		return a
 	},
@@ -61,6 +67,12 @@ var offFuncs = template.FuncMap{
 	// offWhy is an action no one may take here, for why.
 	"offWhy": func(label, id, why string) pageAction {
 		return pageAction{Label: label, ID: id, Why: why}
+	},
+	// aria is a page's main action that is off, kept in the Tab order and
+	// read (aria-disabled, with its reason), as Approve is.
+	"aria": func(a pageAction) pageAction {
+		a.Aria = true
+		return a
 	},
 	// quiet is an action drawn less loudly, as a row's is.
 	"quiet": func(a pageAction) pageAction {
@@ -82,6 +94,11 @@ var offFuncs = template.FuncMap{
 		return a
 	},
 }
+
+// everyTeamOnly are the actions that are an editor of every team's, not a
+// team's editor's: a firing said real, or an incident written down or
+// changed (which no team owns), an orphan note changed.
+var everyTeamOnly = []string{"real-why", "incident-why", "incident-task-why", "orphan-why"}
 
 // frozenWhy is why a change isn't approved, or undone, while a freeze holds
 // it; teamApproversWhy, why a reader who approves none of every team's may
@@ -150,6 +167,7 @@ func (s *Server) offs(r *http.Request, p ledger.Proposal, v *proposalView) {
 		default:
 			v.ApproveOff = off("Approve", "approve-why", "Approvers only")
 		}
+		v.ApproveOff.Aria = true
 	}
 	if undoable(p) && !v.CanUndo {
 		why := "Approvers only"
@@ -169,7 +187,7 @@ func (s *Server) offs(r *http.Request, p ledger.Proposal, v *proposalView) {
 	if !v.CanDrop {
 		switch {
 		case p.State == ledger.StateProposed && len(s.editsTeams(r)) > 0 && s.role(r) < editor && !s.approver(r):
-			v.DropOff = off("Drop it", "drop-why", "Editors, approvers and whoever proposed it, of its team's editors, only")
+			v.DropOff = off("Drop it", "drop-why", "Whoever proposed it, an approver, or an editor of every team, only")
 		case slices.Contains(closing, p.State):
 			v.DropOff = off("Close it", "drop-why", "Admins only")
 		case p.State == ledger.StateReady:
@@ -178,15 +196,25 @@ func (s *Server) offs(r *http.Request, p ledger.Proposal, v *proposalView) {
 			v.DropOff = off("Drop it", "drop-why", "Editors and approvers only")
 		}
 	}
-	if p.TaskID == 0 && s.role(r) < editor {
+	if p.TaskID == 0 && !v.CanTask {
 		v.TaskOff = off("Make it a task", "task-why", "Editors only")
+		if v.Team != "" && len(s.editsTeams(r)) > 0 {
+			v.TaskOff = named(off("Make it a task", "task-why", "Only %s's editors"), "Only %s's editors", v.Team)
+		}
 	}
 	// Backtesting it again: an editor's, or its team's editors', of one
 	// that waits for it.
-	if v.StaleWhy != nil && !v.CanAgain {
+	if (v.StaleWhy != nil || v.CantTell) && !v.CanAgain {
 		v.AgainOff = off("Backtest again", "again-why", "Editors only")
-		if v.Team != "" && len(s.editsTeams(r)) > 0 {
+		switch {
+		case v.Team != "" && len(s.editsTeams(r)) > 0:
 			v.AgainOff = named(off("Backtest again", "again-why", "Only %s's editors"), "Only %s's editors", v.Team)
+		case v.approver && v.Team != "":
+			// An approver is told who can, as who to ask.
+			v.AgainOff = named(off("Backtest again", "again-why", "An editor of every team, or of %s, can backtest it again"),
+				"An editor of every team, or of %s, can backtest it again", v.Team)
+		case v.approver:
+			v.AgainOff = off("Backtest again", "again-why", "An editor can backtest it again")
 		}
 	}
 }

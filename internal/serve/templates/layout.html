@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{with .Title}}{{.}} · {{end}}Lapilli</title>
+<title>{{if .Form.Failed}}{{t "Error"}}: {{template "mistakes" .Form}} · {{else if .Saved}}{{.Saved}} · {{end}}{{with .Title}}{{.}} · {{end}}Lapilli</title>
 <link rel="icon" href="{{static "mark-32.png"}}" sizes="32x32" type="image/png">
 <link rel="icon" href="{{static "mark-16.png"}}" sizes="16x16" type="image/png">
 <link rel="stylesheet" href="{{static "lapilli.css"}}">
@@ -36,7 +36,7 @@
 </form>{{end}}
 {{- if .Status.SignedIn}}
   <details class="picker end acct"><summary><span class="vh">{{t "Signed in as"}} </span><span class="picked"><bdi>{{who .Status.User}}</bdi></span></summary>
-  <ul>{{if .Status.Role}}<li class="role">{{t .Status.Role}}</li>{{end}}
+  <ul>{{if .Status.Role}}<li class="role">{{.Status.Role}}</li>{{end}}
   <li class="group"><span class="group-k" id="acct-lang">{{t "Language"}}</span>
   {{template "langlinks" .}}</li>
   {{if .Status.SignOut}}<li><form class="signout" method="post" action="/auth/logout"><button type="submit">{{t "Sign out"}}</button></form></li>{{end}}</ul></details>
@@ -54,13 +54,13 @@
 {{with .Bar}}{{if .Action}}<div class="bar">
 <div class="ctx" role="group" aria-label="{{t .Label}}">
   {{- if .Team}}<details class="picker"{{if .Weeks}} name="bar-ctx"{{end}}><summary><span class="bar-k">{{t "Team"}}</span> <span class="picked">{{if $.Ctx.Team}}{{$.Ctx.Team}}{{if $.Ctx.Mine}} ({{t "your team"}}){{end}}{{else}}{{t "All teams"}}{{end}}</span></summary>
-  <ul>{{range .Teams}}<li><a href="{{.Href}}"{{if .Current}} aria-current="true"{{end}}>{{if .Raw}}{{.Text}}{{if .Mine}} ({{t "your team"}}){{end}}{{else}}{{t .Text}}{{end}}</a></li>{{end}}</ul></details>{{end}}
+  <ul>{{range .Teams}}<li><a href="{{.Href}}"{{if .Current}} aria-current="true"{{end}}>{{if .Raw}}{{.Text}}{{if .Mine}} ({{t "your team"}}){{end}}{{else}}{{t .Text}}{{end}}</a></li>{{end}}{{with .TeamsMore}}<li class="more-teams"><details><summary>{{t "%d more teams" (len .)}}</summary><ul>{{range .}}<li><a href="{{.Href}}">{{.Text}}</a></li>{{end}}</ul></details></li>{{end}}</ul></details>{{end}}
   {{- if .TeamAll}}<span class="fixed"><span class="bar-k">{{t "Team"}}</span> <span class="picked">{{t "All teams (this page isn't per team)"}}</span></span>{{end}}
-  {{- if and .Team .Weeks}}<details class="picker period" name="bar-ctx"><summary><span class="bar-k">{{t "Period"}}</span> <span class="picked">{{range .Periods}}{{if .Current}}{{t .Text}}{{end}}{{end}}</span></summary>
-  <ul>{{range .Periods}}<li><a href="{{.Href}}"{{if .Current}} aria-current="true"{{end}}>{{t .Text}}</a></li>{{end}}</ul></details>{{end}}
-  {{- if .Weeks}}<span class="bar-k" id="bar-period">{{t "Period"}}</span><ul class="seg" aria-labelledby="bar-period">{{range .Periods}}<li><a href="{{.Href}}"{{if .Current}} aria-current="true"{{end}}>{{t .Text}}</a></li>{{end}}</ul>{{end}}
+  {{- if and .Team .Weeks}}<details class="picker period" name="bar-ctx"><summary><span class="bar-k">{{t "Period"}}</span> <span class="picked">{{if .Week}}<span class="vh">{{t "Week of %s" .Week}}</span><span aria-hidden="true">{{.Week}}</span>{{else}}{{range .Periods}}{{if .Current}}{{t .Text}}{{end}}{{end}}{{end}}</span></summary>
+  <ul>{{range .Periods}}<li><a href="{{.Href}}"{{if and .Current (not $.Bar.Week)}} aria-current="true"{{end}}>{{t .Text}}</a></li>{{end}}{{with .Week}}<li><a href="{{$.Bar.WeekHref}}" aria-current="true">{{t "Week of %s" .}} ✕<span class="vh"> {{t "Remove filter:"}} {{t "Week of %s" .}}</span></a></li>{{end}}</ul></details>{{end}}
+  {{- if .Weeks}}<span class="bar-k" id="bar-period">{{t "Period"}}</span><ul class="seg" aria-labelledby="bar-period">{{range .Periods}}<li><a href="{{.Href}}"{{if and .Current (not $.Bar.Week)}} aria-current="true"{{end}}>{{t .Text}}</a></li>{{end}}{{with .Week}}<li><a href="{{$.Bar.WeekHref}}" aria-current="true">{{t "Week of %s" .}} <span aria-hidden="true">✕</span><span class="vh"> {{t "Remove filter:"}} {{t "Week of %s" .}}</span></a></li>{{end}}</ul>{{end}}
 </div>
-</div>{{end}}{{end}}
+</div>{{if .WeekIgnored}}<div class="status notice status-warn"><p><span class="sign" aria-hidden="true">⚠&#xFE0E;</span> {{t "That week isn't one of the weeks kept, or it is still in progress: the period is shown instead."}}</p></div>{{end}}{{end}}{{end}}
 {{end}}
 
 {{/* The frame's notices: drawn in full on a wide screen, and, on a narrow
@@ -82,7 +82,7 @@ two plain lists. */}}
 <ul aria-labelledby="menu-end-lang"><li><a href="{{.LangAuto.Href}}"{{if .LangAuto.Current}} aria-current="true"{{end}}>{{t "Browser's language"}}</a></li>{{range .Langs}}<li><a href="{{.Href}}" lang="{{.Code}}" hreflang="{{.Code}}"{{if .Current}} aria-current="true"{{end}}>{{.Name}}</a></li>{{end}}</ul>
 {{- if .Status.SignedIn}}
 <p class="nav-group" id="menu-end-who">{{t "Signed in as"}} <bdi>{{who .Status.User}}</bdi></p>
-<ul aria-labelledby="menu-end-who">{{if .Status.Role}}<li class="role">{{t .Status.Role}}</li>{{end}}{{if .Status.SignOut}}<li><form class="signout" method="post" action="/auth/logout"><button type="submit">{{t "Sign out"}}</button></form></li>{{end}}</ul>
+<ul aria-labelledby="menu-end-who">{{if .Status.Role}}<li class="role">{{.Status.Role}}</li>{{end}}{{if .Status.SignOut}}<li><form class="signout" method="post" action="/auth/logout"><button type="submit">{{t "Sign out"}}</button></form></li>{{end}}</ul>
 {{- else if .Status.ReadOnly}}
 <p class="quiet menu-readonly">{{t "read-only"}}</p>{{end}}
 </div>{{end}}
@@ -95,7 +95,7 @@ screen opens and the sidebar a wide one keeps, and shown one at a time. */}}
 </nav>{{end}}
 
 {{/* A page's main action, or the button disabled, with why. */}}
-{{define "action"}}{{if .Href}}<a class="button{{if .Quiet}} quiet{{end}}" href="{{.Href}}">{{t .Label}}</a>{{else}}<span class="action-off"><button type="button" disabled aria-describedby="action-why">{{t .Label}}</button> <span id="action-why" class="why">{{tbdi .Why}}</span></span>{{end}}{{end}}
+{{define "action"}}{{if .Href}}<a class="button{{if .Quiet}} quiet{{end}}" href="{{.Href}}">{{t .Label}}</a>{{else}}<span class="action-off"><button type="button" aria-disabled="true" aria-describedby="action-why">{{t .Label}}</button> <span id="action-why" class="why">{{tbdi .Why}}</span></span>{{end}}{{end}}
 
 {{/* An empty state: nothing judged yet (first), nothing matching
 (notfound), or nothing left to do (done); all clear (Clear), ok, only where
@@ -117,6 +117,7 @@ notice that says so in a line (docs/design/ui.md, "What a page says"). */}}
 {{define "error"}}{{template "top" (titled . (or .View.Heading (print .View.Code)))}}
 <h1>{{or .View.Heading .View.Code}}</h1>
 <p>{{flagsAsCode .View.Err}}</p>
+{{range .View.Help}}<p>{{.}}</p>{{end}}
 {{with .View.Links}}<p class="row">{{range .}}<a href="{{.Href}}">{{t .Name}}</a>{{end}}</p>{{else}}<p><a href="{{.Link "/"}}">{{t "Back to the overview"}}</a></p>{{end}}
 {{template "bottom" .}}{{end}}
 

@@ -278,12 +278,12 @@ func (s *Server) need(at role, h http.HandlerFunc) http.HandlerFunc {
 			http.Error(w, "lapilli serve is read-only (--read-only)", http.StatusForbidden)
 			return
 		}
+		r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 		if s.role(r) < at {
 			s.oops(w, r, s.forbidden(at))
 			return
 		}
 		r = s.asAdmin(r)
-		r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 		h(w, r)
 	}
 }
@@ -307,6 +307,7 @@ func (s *Server) teamWrite(h http.HandlerFunc) http.HandlerFunc {
 			http.Error(w, "lapilli serve is read-only (--read-only)", http.StatusForbidden)
 			return
 		}
+		r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 		if s.role(r) < editor {
 			teams := s.editsTeams(r)
 			if len(teams) == 0 {
@@ -316,9 +317,56 @@ func (s *Server) teamWrite(h http.HandlerFunc) http.HandlerFunc {
 			r = r.WithContext(ledger.WithTeams(r.Context(), teams))
 		}
 		r = s.asAdmin(r)
-		r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 		h(w, r)
 	}
+}
+
+// commentWrite is a handler that writes a comment: an editor's, a team's
+// editor's on what is their team's, and an approver's on a proposal they
+// may approve, who need be no editor (approverComments).
+func (s *Server) commentWrite(h http.HandlerFunc) http.HandlerFunc {
+	team := s.teamWrite(h)
+	return func(w http.ResponseWriter, r *http.Request) {
+		r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+		if !s.cfg.ReadOnly && s.role(r) < editor && form(r) == nil {
+			// A delete is of the comment the path names, and no other; a
+			// write is of the comment its form names, or of what it is on.
+			on, key := r.PostFormValue("on"), r.PostFormValue("key")
+			if r.PathValue("id") != "" {
+				on, key = s.commentOn(r, pathID(r))
+			} else if id := formInt(r, "id"); id != 0 {
+				on, key = s.commentOn(r, id)
+			}
+			if s.approverComments(r, on, key) {
+				h(w, r)
+				return
+			}
+		}
+		team(w, r)
+	}
+}
+
+// commentOn is what a comment is on, "" when it isn't there.
+func (s *Server) commentOn(r *http.Request, id int64) (on, key string) {
+	c, err := s.l.CommentByID(r.Context(), id)
+	if err != nil {
+		return "", ""
+	}
+	return c.On, c.Key
+}
+
+// approverComments reports whether the reader may comment on something as
+// an approver: a proposal they may approve (approverOf).
+func (s *Server) approverComments(r *http.Request, on, key string) bool {
+	if on != "proposal" {
+		return false
+	}
+	n, err := strconv.ParseInt(key, 10, 64)
+	if err != nil {
+		return false
+	}
+	p, err := s.l.ProposalByID(r.Context(), n)
+	return err == nil && s.approverOf(r, p)
 }
 
 // scoped reports whether a request is a team's editor's: limited to their

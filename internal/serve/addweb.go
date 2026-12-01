@@ -27,6 +27,10 @@ type newRuleView struct {
 	// Back is what the form came back with, when it was sent with a
 	// mistake.
 	Back formBack
+	// Incident is the incident the rule is to catch, when the form is
+	// asked for it (?incident=): what it is held to, and why, are begun,
+	// and Labels says the labels it has, for the rule to carry.
+	Incident, Labels, Reason, Expect string
 }
 
 // newRulePage is the new rule's form, an editor's, as proposing is.
@@ -37,6 +41,13 @@ func (s *Server) newRulePage(r *http.Request) (any, error) {
 		return nil, err
 	}
 	v.Places = placesViewOf(offers)
+	if id := r.URL.Query().Get("incident"); id != "" {
+		if in, err := s.l.IncidentByID(r.Context(), id); err == nil {
+			v.Incident, v.Labels = in.ID, labelText(in.Labels)
+			v.Expect = "expectations:\n  - rule: NAME_OF_THE_RULE\n    catches:\n      - incident: " + in.ID + "\n        within: 5m\n"
+			v.Reason = tr(lang(r), "To catch %s, which no rule caught.", in.ID)
+		}
+	}
 	switch {
 	case !s.replaying():
 		v.Off = "this lapilli serve reads no rules of its own: there is nothing to add to"

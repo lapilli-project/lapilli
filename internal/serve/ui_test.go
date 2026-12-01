@@ -243,8 +243,10 @@ func TestTaskAboutItsOwner(t *testing.T) {
 			t.Fatalf("%s: no link to add a task", path)
 		}
 		u, _ := url.Parse(html.UnescapeString(m[1]))
-		if team, ok := u.Query()["team"]; !ok || team[0] != want {
-			t.Errorf("%s: %s, want team=%s", path, m[1], want)
+		// The rule's team is for the form (for_team), never the team the
+		// page is looked at for (team), which the link only carries on.
+		if team := u.Query().Get("for_team"); team != want {
+			t.Errorf("%s: %s, want for_team=%s", path, m[1], want)
 		}
 		// The form it opens has that team picked, or none.
 		_, form, _ := get(t, h, u.String())
@@ -403,7 +405,7 @@ func TestDefaultTeam(t *testing.T) {
 func TestActionDisabled(t *testing.T) {
 	parallel(t)
 	disabled := func(label, why string) string {
-		return `<button type="button" disabled aria-describedby="action-why">` + label + `</button> <span id="action-why" class="why">` + why + `</span>`
+		return `<button type="button" aria-disabled="true" aria-describedby="action-why">` + label + `</button> <span id="action-why" class="why">` + why + `</span>`
 	}
 	check := func(t *testing.T, h http.Handler, who, path, want string) {
 		t.Helper()
@@ -448,7 +450,7 @@ func TestActionDisabled(t *testing.T) {
 	})
 	t.Run("nowhere to send a report", func(t *testing.T) {
 		s, _ := server(t, nil)
-		check(t, s.Handler(), "", "/reports", disabled("Add a report", "Nowhere to send a report yet"))
+		check(t, s.Handler(), "", "/reports", disabled("Add a report", "Nowhere to send a report yet: --report-dest names one"))
 	})
 	t.Run("no team to make a report for", func(t *testing.T) {
 		// An editor makes a team's report, and there is no team: the
@@ -674,7 +676,7 @@ func TestFrameTextsTranslated(t *testing.T) {
 	for _, c := range crumbsOf {
 		texts[c.Group], texts[c.Name] = true, true
 	}
-	for _, x := range []string{"Team and period", "Team", "Period", "Admins only", "Editors only", "Only %s's editors", "%d open", "%d to approve", "Nowhere to send a report yet", "No team yet: an editor makes a team's report",
+	for _, x := range []string{"Team and period", "Team", "Period", "Admins only", "Editors only", "Only %s's editors", "%d open", "%d to approve", "Nowhere to send a report yet: --report-dest names one", "No team yet: an editor makes a team's report",
 		"Read-only: lapilli serve was started with --read-only", "Read-only: no one is given a role here", "Read-only: no one is signed in"} {
 		texts[x] = true
 	}
@@ -736,7 +738,7 @@ func TestBarTakesAChoiceAtOnce(t *testing.T) {
 		`<span class="picked">payments</span>`,
 		`<li><a href="/rules?q=i&amp;team=&amp;weeks=12">All teams</a></li>`,
 		`<li><a href="/rules?q=i&amp;team=payments&amp;weeks=12" aria-current="true">payments</a></li>`,
-		`<li><a href="/rules?q=i&amp;team=payments&amp;weeks=1">1 week</a></li>`,
+		`<li><a href="/rules?q=i&amp;team=payments&amp;weeks=1">This week</a></li>`,
 		`<li><a href="/rules?q=i&amp;team=payments&amp;weeks=12" aria-current="true">12 weeks</a></li>`,
 	} {
 		if !strings.Contains(bar, want) {
@@ -765,7 +767,7 @@ func TestBarKeepsALongQueryOnce(t *testing.T) {
 	_, body, _ := get(t, s.Handler(), "/rules?zz="+junk+"&team=payments&weeks=12")
 	bar := body[strings.Index(body, `<div class="ctx"`):]
 	bar = bar[:strings.Index(bar, "</div>")]
-	if strings.Contains(bar, "zz=") || !strings.Contains(bar, `<li><a href="/rules?team=payments&amp;weeks=1">1 week</a></li>`) {
+	if strings.Contains(bar, "zz=") || !strings.Contains(bar, `<li><a href="/rules?team=payments&amp;weeks=1">This week</a></li>`) {
 		t.Errorf("a long query in the bar's choices:\n%.600s", bar)
 	}
 	// Nor a long tab= on a page whose tab isn't its own to name.
@@ -777,7 +779,7 @@ func TestBarKeepsALongQueryOnce(t *testing.T) {
 	}
 	// A short one is kept, as the page was asked.
 	_, body, _ = get(t, s.Handler(), "/rules?zz=1&team=payments&weeks=12")
-	if !strings.Contains(body, `<li><a href="/rules?team=payments&amp;weeks=1&amp;zz=1">1 week</a></li>`) {
+	if !strings.Contains(body, `<li><a href="/rules?team=payments&amp;weeks=1&amp;zz=1">This week</a></li>`) {
 		t.Error("a short query isn't kept in the bar's choices")
 	}
 }

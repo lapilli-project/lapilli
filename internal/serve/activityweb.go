@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -398,14 +399,20 @@ type kindOption struct{ Value, Text string }
 // activityRow is a change as the page lists it: before and after cut to
 // what a page shows (activityTextMost), the rest in the export.
 type activityRow struct {
-	At                time.Time
-	By, Kind, What    string
+	At             time.Time
+	By, Kind, What string
+	// WhatEn says What is left in English, no text of it being known in
+	// the page's language.
+	WhatEn            bool
 	Before, After     string
 	BeforeCut, AfterC bool
 	// About is what the change is about, to link to: its kind (rule,
 	// task, proposal, window, marked, report, team, incident, goal), its
 	// name, and its id where it has one.
 	About activityAbout
+	// Said is the change in words, what the page says of it (changeSaid);
+	// What is what the ledger noted.
+	Said string
 }
 
 // activityAbout is the object a change is about.
@@ -420,6 +427,80 @@ func shownWhat(what string) string {
 		return w + " saved"
 	}
 	return what
+}
+
+// whatPhrases are the changes the ledger words in English, each as the
+// pattern it is told by and the text the catalogs have for it: what is
+// captured goes in at its %s or %d. A change not here is left in English,
+// and marked so (lang="en") where it is shown.
+var whatPhrases = func() []struct {
+	re  *regexp.Regexp
+	key string
+	num []bool
+} {
+	var out []struct {
+		re  *regexp.Regexp
+		key string
+		num []bool
+	}
+	add := func(pat, key string, num ...bool) {
+		out = append(out, struct {
+			re  *regexp.Regexp
+			key string
+			num []bool
+		}{regexp.MustCompile("^" + pat + "$"), key, num})
+	}
+	for _, v := range []string{"made", "changed", "deleted"} {
+		add(`task (\d+) `+v, "task %d "+v, true)
+	}
+	for _, v := range []string{"written", "changed", "deleted"} {
+		add(`incident (\S+) `+v, "incident %s "+v, false)
+	}
+	add(`note on (.+) saved`, "note on %s saved", false)
+	add(`note on (.+) taken away`, "note on %s taken away", false)
+	for _, k := range []string{"quiet window", "team", "report", "marked window"} {
+		for _, v := range []string{"saved", "deleted"} {
+			add(k+` (.+) `+v, k+" %s "+v, false)
+		}
+	}
+	add(`goal (.+) saved`, "goal %s saved", false)
+	add(`(\d+) verdicts on firings`, "%d verdicts on firings", true)
+	for _, v := range []string{"made", "approved", "ready", "applying", "opened", "merged", "applied", "refused", "failed", "undone", "dropped", "amended", "expired", "backtested again"} {
+		add(`proposal #(\d+) `+v, "proposal #%d "+v, true)
+	}
+	add(`role given to (.+)`, "role given to %s", false)
+	add(`role taken from (.+)`, "role taken from %s", false)
+	add(`comment on task (\d+)`, "comment on task %d", true)
+	add(`comment on rule (.+)`, "comment on rule %s", false)
+	add(`setting (\S+)`, "setting %s", false)
+	return out
+}()
+
+// whatIn is a change as the page says it, in lang (kept is what a person
+// saves), and false when no text of it is known in lang and it stays
+// English.
+func whatIn(l, what string) (string, bool) {
+	what = shownWhat(what)
+	if l == "en" {
+		return what, false
+	}
+	for _, p := range whatPhrases {
+		m := p.re.FindStringSubmatch(what)
+		if m == nil {
+			continue
+		}
+		args := make([]any, 0, len(m)-1)
+		for i, x := range m[1:] {
+			if p.num[i] {
+				n, _ := strconv.Atoi(x)
+				args = append(args, n)
+			} else {
+				args = append(args, x)
+			}
+		}
+		return tr(l, p.key, args...), false
+	}
+	return what, true
 }
 
 // aboutOf is the object a change is about: a rule, a task, a proposal, or,
@@ -547,9 +628,11 @@ func (s *Server) activityPage(r *http.Request) (any, error) {
 		return t[:i], true
 	}
 	for _, c := range got.Changes {
-		row := activityRow{At: c.At, By: c.By, Kind: c.Kind, What: shownWhat(c.What), About: aboutOf(c)}
-		row.Before, row.BeforeCut = cut(c.Before)
-		row.After, row.AfterC = cut(c.After)
+		row := activityRow{At: c.At, By: c.By, Kind: c.Kind, About: aboutOf(c)}
+		row.What, _ = whatIn(lang(r), c.What)
+		row.Said, row.WhatEn = s.changeSaid(lang(r), o, c)
+		row.Before, row.BeforeCut = cut(readable(c.Before))
+		row.After, row.AfterC = cut(readable(c.After))
 		v.Rows = append(v.Rows, row)
 	}
 	params := url.Values{}

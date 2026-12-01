@@ -188,9 +188,11 @@ func (l *Ledger) ProposalList(ctx context.Context, pick ProposalPick, most int) 
 	ranks := map[int64]int{}
 	err := byRules(pick.Rules, func(where string, args []any) error {
 		q := `SELECT p.id, p.rule, p.kind, p.path, p.state, p.made, p.made_by, p.agent, p.before_hash, p.after_hash,
-			CASE WHEN p.kind IN (?, ?) OR p.state = ? THEN p.evidence ELSE '' END, p.updated, (SELECT count(*) FROM approvals a WHERE a.proposal_id = p.id), ` + rank + `
+			CASE WHEN p.kind IN (?, ?) OR p.state = ? THEN p.evidence ELSE '' END, p.updated, (SELECT count(*) FROM approvals a WHERE a.proposal_id = p.id), ` + rank + `,
+			COALESCE(p.follows, 0), CASE WHEN p.kind = ? THEN p.diff ELSE '' END
 			FROM proposals p WHERE 1 = 1`
 		qargs := append([]any{KindUndo, KindFor, StateProposed}, rargs...)
+		qargs = append(qargs, KindFor)
 		if where != "" {
 			q += " AND p." + where
 			qargs = append(qargs, args...)
@@ -223,7 +225,7 @@ func (l *Ledger) ProposalList(ctx context.Context, pick ProposalPick, most int) 
 			var made, updated int64
 			var evidence string
 			var rank int
-			if err := rows.Scan(&h.ID, &h.Rule, &h.Kind, &h.Path, &h.State, &made, &h.MadeBy, &h.Agent, &h.BeforeHash, &h.AfterHash, &evidence, &updated, &h.Approved, &rank); err != nil {
+			if err := rows.Scan(&h.ID, &h.Rule, &h.Kind, &h.Path, &h.State, &made, &h.MadeBy, &h.Agent, &h.BeforeHash, &h.AfterHash, &evidence, &updated, &h.Approved, &rank, &h.Follows, &h.Diff); err != nil {
 				return err
 			}
 			h.Made, h.Updated = unix(made), unix(updated)

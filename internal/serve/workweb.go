@@ -7,10 +7,12 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"lapilli.dev/internal/ledger"
 )
@@ -33,8 +35,8 @@ func (s *Server) workRoutes(mux *http.ServeMux, page func(string, func(*http.Req
 	mux.HandleFunc("POST /windows/{id}/delete", s.teamWrite(s.deleteWindow))
 	mux.HandleFunc("POST /tasks", s.teamWrite(s.postTask))
 	mux.HandleFunc("POST /tasks/{id}/delete", s.teamWrite(s.deleteTask))
-	mux.HandleFunc("POST /comments", s.teamWrite(s.postComment))
-	mux.HandleFunc("POST /comments/{id}/delete", s.teamWrite(s.deleteComment))
+	mux.HandleFunc("POST /comments", s.commentWrite(s.postComment))
+	mux.HandleFunc("POST /comments/{id}/delete", s.commentWrite(s.deleteComment))
 
 	mux.HandleFunc("GET /api/v1/teams", s.cached(s.apiTeams))
 	mux.HandleFunc("GET /api/v1/teams/{id}", s.cached(s.apiTeam))
@@ -179,7 +181,7 @@ func (s *Server) teamDanger(r *http.Request, t teamLine) dangerView {
 				n++
 			}
 		}
-		add(n, "Its quiet window is judged again, and quiets nothing.", "Its %d quiet windows are judged again, and quiet nothing.")
+		add(n, "Its quiet window is judged again, and excuses nothing.", "Its %d quiet windows are judged again, and excuse nothing.")
 	}
 	if ms, err := s.l.MarkedMeeting(ctx, time.Unix(0, 0), far); err == nil {
 		n := 0
@@ -288,7 +290,37 @@ func (s *Server) windowsPage(r *http.Request) (any, error) {
 	for i, w := range ws {
 		lines[i] = windowLine{Window: w, When: windowWhenOf(lang(r), w, s.cfg.Loc, now)}
 	}
-	return windowsView{Lines: lines, Now: now, TeamOf: teamNames(o), Pick: pick, Draft: windowDraft{Pick: pick, Back: s.backFor(r, "window")}}, nil
+	return windowsView{Lines: lines, Now: now, TeamOf: teamNames(o), Pick: pick, Draft: s.windowDraftFor(r, o, pick)}, nil
+}
+
+// windowDraftFor is the form to add a quiet window, filled in from the
+// query where a page sends one for a rule: for_rule, its team for_team
+// (a name), and for_label (name=value, as many as its labels), so that
+// nobody types a rule's name as a pattern. Only what the reader may pick,
+// and what the form takes, is put in.
+func (s *Server) windowDraftFor(r *http.Request, o *owners, pick teamPick) windowDraft {
+	d := windowDraft{Pick: pick, Back: s.backFor(r, "window")}
+	q := r.URL.Query()
+	if rule := q.Get("for_rule"); rule != "" && utf8.ValidString(rule) {
+		if pat := "^" + regexp.QuoteMeta(rule) + "$"; len(pat) <= 200 {
+			d.Rules = pat
+		}
+	}
+	if name := q.Get("for_team"); name != "" {
+		for _, t := range pick.Teams {
+			if t.Name == name {
+				d.Team = t.ID
+			}
+		}
+	}
+	var ls []string
+	for _, kv := range q["for_label"] {
+		if k, v, ok := strings.Cut(kv, "="); ok && k != "" && v != "" && !strings.ContainsAny(kv, " ,\t\n") && len(ls) < 5 {
+			ls = append(ls, kv)
+		}
+	}
+	d.Labels = strings.Join(ls, " ")
+	return d
 }
 
 // teamNames are the teams' names by id.
@@ -433,13 +465,16 @@ type taskForm struct {
 	Teams    []ledger.Team
 	Everyone bool // a task of no team may be picked
 	Kinds    []string
+	// People are the names offered beside the assignee, which may still be
+	// any text.
+	People []string
 	// Back is what the form came back with, when it was sent with a
 	// mistake.
 	Back formBack
 }
 
-func (s *Server) taskForm(t ledger.Task, pick teamPick) taskForm {
-	f := taskForm{Task: t, Teams: pick.Teams, Everyone: pick.Everyone, Kinds: ledger.Kinds}
+func (s *Server) taskForm(t ledger.Task, pick teamPick, people []string) taskForm {
+	f := taskForm{Task: t, Teams: pick.Teams, Everyone: pick.Everyone, Kinds: ledger.Kinds, People: people}
 	if !t.Due.IsZero() {
 		f.Due = t.Due.In(s.cfg.Loc).Format("2006-01-02")
 	}
@@ -454,6 +489,9 @@ type tasksView struct {
 	// many tasks the team has, all of them.
 	Pick  pickView
 	Total int
+	// Links pick the list down to the reader's tasks and put it in order of
+	// due date.
+	Links taskLinks
 }
 
 // taskFacets are the tasks list's facet: its status, the open ones (open
@@ -507,18 +545,43 @@ func (s *Server) tasksPage(r *http.Request) (any, error) {
 		v.Total += x
 	}
 	v.Pick = facetView("/tasks", s.pageContext(r), taskFacets, p, counts)
+	v.Links = s.taskLinksOf(r)
+	// Mine and by due date are asked of the ledger, before its limit: the
+	// reader's tasks are the 300 of theirs, not those among the 300 changed
+	// last.
+	if v.Links.Mine {
+		user := s.user(r)
+		tq.Assignees = []string{user}
+		if local, _, ok := strings.Cut(user, "@"); ok {
+			tq.Assignees = append(tq.Assignees, local)
+		}
+	}
+	tq.ByDue = v.Links.Due
 	ts, err := s.l.Tasks(ctx, tq)
 	if err != nil {
 		return nil, err
 	}
 	v.Lines = s.taskLines(o, ts)
-	nt := ledger.Task{Rule: q.Get("rule"), Incident: q.Get("incident"), Kind: q.Get("kind"), Title: q.Get("title")}
-	if team != nil {
-		nt.TeamID = team.ID
-	} else if nt.Rule != "" {
-		nt.TeamID = o.rule[nt.Rule]
+	if v.Links.Mine {
+		user := s.user(r)
+		v.Lines = slices.DeleteFunc(v.Lines, func(t taskLine) bool { return !isMine(t.Assignee, user) })
 	}
-	v.Form = s.taskForm(nt, s.teamPick(r, o))
+	if v.Links.Due {
+		tasksOrder(v.Lines)
+	}
+	nt := ledger.Task{Rule: q.Get("rule"), Incident: q.Get("incident"), Kind: q.Get("kind"), Title: q.Get("title")}
+	// A rule's page names its team to put in the form, for_team: not the
+	// team the page is shown for (team), which is the reader's and which
+	// the form leaves as it is.
+	switch ft, ok := o.team(q.Get("for_team")); {
+	case ok:
+		nt.TeamID = ft.ID
+	case nt.Rule != "":
+		nt.TeamID = o.rule[nt.Rule] // its own team's, or none, whatever team is looked at
+	case team != nil:
+		nt.TeamID = team.ID
+	}
+	v.Form = s.taskForm(nt, s.teamPick(r, o), s.knownPeople(ctx))
 	v.Form.Action = s.pageContext(r).Link("/tasks")
 	v.Form.Back = s.backFor(r, "task")
 	return v, nil
@@ -553,7 +616,7 @@ func (s *Server) taskPage(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	v := taskView{taskLine: s.taskLines(o, []ledger.Task{t})[0], Form: s.taskForm(t, s.teamPick(r, o)), Edit: r.URL.Query().Get("edit") == "1"}
+	v := taskView{taskLine: s.taskLines(o, []ledger.Task{t})[0], Form: s.taskForm(t, s.teamPick(r, o), s.knownPeople(ctx)), Edit: r.URL.Query().Get("edit") == "1"}
 	v.Form.Action = s.pageContext(r).Link("/tasks")
 	v.Form.Back = s.backFor(r, "task")
 	v.Next = nextStep(t.Status)
@@ -600,7 +663,33 @@ type commentsView struct {
 	Me            string
 	ReadOnly      bool
 	Loc           *time.Location
+	// Saved is what a comment written says, once it lands here.
+	Saved string
 }
+
+// commentsShown is how many comments are in view, the latest: the older
+// are folded behind a line that counts them, so that a thread of a
+// hundred is a page, not a day's reading.
+const commentsShown = 20
+
+// Older are the comments before the latest commentsShown, oldest first;
+// Latest, the rest, in the same order.
+func (v commentsView) Older() []ledger.Comment {
+	return v.List[:max(len(v.List)-commentsShown, 0)]
+}
+
+func (v commentsView) Latest() []ledger.Comment {
+	return v.List[max(len(v.List)-commentsShown, 0):]
+}
+
+// commentItem is a comment with the thread it is in, for its template.
+type commentItem struct {
+	V commentsView
+	C ledger.Comment
+}
+
+// Item is c, in this thread.
+func (v commentsView) Item(c ledger.Comment) commentItem { return commentItem{v, c} }
 
 func (s *Server) commentsView(r *http.Request, on, key string) (commentsView, error) {
 	cs, err := s.l.Comments(r.Context(), on, key)
@@ -609,7 +698,11 @@ func (s *Server) commentsView(r *http.Request, on, key string) (commentsView, er
 	if teams := s.editsTeams(r); ro && len(teams) > 0 {
 		ro = s.commentInScope(r.WithContext(ledger.WithTeams(r.Context(), teams)), 0, on, key) != nil
 	}
-	return commentsView{On: on, Key: key, Back: unsaid(r.URL), List: cs, Me: s.user(r), ReadOnly: ro, Loc: s.cfg.Loc}, err
+	// An approver comments on the proposals they may approve.
+	if ro && on == "proposal" {
+		ro = !s.approverComments(r, on, key)
+	}
+	return commentsView{On: on, Key: key, Back: unsaid(r.URL), List: cs, Me: s.user(r), ReadOnly: ro, Loc: s.cfg.Loc, Saved: savedComment(lang(r), r.URL.Query())}, err
 }
 
 // The forms.
@@ -626,6 +719,17 @@ func (s *Server) written(w http.ResponseWriter, r *http.Request, err error, to s
 		return
 	}
 	back(w, r, safeBack(to, "/"))
+}
+
+// wroteComment answers a comment form: back to the page, at its comments,
+// saying what was done; or to the error.
+func (s *Server) wroteComment(w http.ResponseWriter, r *http.Request, err error, saved string) {
+	if err != nil {
+		s.oops(w, r, err)
+		return
+	}
+	to, _, _ := strings.Cut(r.PostFormValue("back"), "#")
+	s.wrote(w, r, to+"#comments", saved, 0)
 }
 
 func (s *Server) postTeam(w http.ResponseWriter, r *http.Request) {
@@ -803,7 +907,8 @@ func (s *Server) deleteWindow(w http.ResponseWriter, r *http.Request) {
 // taskFail is the page a task's form comes back as: the tasks' for one
 // to add, the task's own, asked to edit, for one to change.
 func (s *Server) taskFail(id int64) formPage {
-	fp := formPage{name: "tasks", view: s.tasksPage, path: "/tasks", form: "task", anchor: "#add", labels: taskLabels, rules: taskRules}
+	fp := formPage{name: "tasks", view: s.tasksPage, path: "/tasks", form: "task", anchor: "#add", labels: taskLabels, rules: taskRules,
+		order: []string{"title", "kind", "rule", "incident", "team", "assignee", "due", "link", "body", "ack"}}
 	if id != 0 {
 		fp.name, fp.view, fp.path, fp.anchor = "task", s.taskPage, fmt.Sprintf("/tasks/%d?edit=1", id), "#edit"
 		fp.pathID = strconv.FormatInt(id, 10)
@@ -829,10 +934,32 @@ func (s *Server) postTask(w http.ResponseWriter, r *http.Request) {
 	if v := r.PostFormValue("due"); v != "" {
 		day, err := dateDay(v)
 		if err != nil {
-			s.formFail(w, r, fp, fieldBad("due", "due %q: want a date like 2026-11-20", v))
+			// The mistakes of the rest are told with it, all at once.
+			errs := []fieldErr{fieldBad("due", "due %q: want a date like 2026-11-20", v)}
+			if t.ID == 0 || r.PostFormValue("only") == "" {
+				errs = append(errs, fieldErrsOf(ledger.CheckTask(t))...)
+			}
+			s.formFail(w, r, fp, errs...)
 			return
 		}
 		t.Due = s.l.Midnight(day)
+	}
+	// A task made from a suggestion's button isn't made twice: where one is
+	// open for what it is about, the reader is shown that.
+	if t.ID == 0 && r.PostFormValue("suggested") == "1" {
+		x, ok, err := s.openTaskFor(r.Context(), t.Rule, t.Incident, t.Kind)
+		if err != nil {
+			s.oops(w, r, err)
+			return
+		}
+		if ok {
+			to := r.PostFormValue("back")
+			if to == "" {
+				to = urlContext(r.URL.Query()).Link("/tasks")
+			}
+			s.wrote(w, r, to, "task-exists", x.ID)
+			return
+		}
 	}
 	// A new task about a rule is its team's, unless one is named.
 	if t.ID == 0 && t.TeamID == 0 && t.Rule != "" {
@@ -863,7 +990,7 @@ func (s *Server) postTask(w http.ResponseWriter, r *http.Request) {
 		id, err = s.l.PutTask(r.Context(), t, s.user(r))
 	}
 	if err != nil {
-		s.formFail(w, r, fp, fieldErr{Err: err})
+		s.formFail(w, r, fp, fieldErrsOf(err)...)
 		return
 	}
 	saved := "task-added"
@@ -877,7 +1004,7 @@ func (s *Server) postTask(w http.ResponseWriter, r *http.Request) {
 		s.wrote(w, r, urlContext(r.URL.Query()).Link(fmt.Sprintf("/tasks/%d", id)), saved, id)
 		return
 	}
-	back(w, r, safeBack(to, "/"))
+	s.wrote(w, r, to, saved, id)
 }
 
 func (s *Server) deleteTask(w http.ResponseWriter, r *http.Request) {
@@ -907,7 +1034,11 @@ func (s *Server) postComment(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		_, err = s.l.PutComment(r.Context(), c, s.user(r))
 	}
-	s.written(w, r, err, r.PostFormValue("back"))
+	saved := "comment"
+	if c.ID != 0 {
+		saved = "comment-saved"
+	}
+	s.wroteComment(w, r, err, saved)
 }
 
 func (s *Server) deleteComment(w http.ResponseWriter, r *http.Request) {
@@ -920,7 +1051,7 @@ func (s *Server) deleteComment(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		err = s.l.DeleteComment(r.Context(), id, s.user(r))
 	}
-	s.written(w, r, err, r.PostFormValue("back"))
+	s.wroteComment(w, r, err, "comment-deleted")
 }
 
 // The API.
@@ -1333,4 +1464,20 @@ func errCode(err error) (int, bool) {
 		return http.StatusTooManyRequests, true
 	}
 	return 0, false
+}
+
+// fieldErrsOf is the mistakes an error joins, each its own: a form tells
+// every one at once, not the first alone.
+func fieldErrsOf(err error) []fieldErr {
+	if err == nil {
+		return nil
+	}
+	if j, ok := err.(interface{ Unwrap() []error }); ok {
+		var out []fieldErr
+		for _, e := range j.Unwrap() {
+			out = append(out, fieldErrsOf(e)...)
+		}
+		return out
+	}
+	return []fieldErr{{Err: err}}
 }

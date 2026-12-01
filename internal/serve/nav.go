@@ -4,8 +4,11 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"sync"
+
+	"lapilli.dev/internal/ledger"
 )
 
 // The frame every page is drawn in (docs/design/ui.md): the pages in three
@@ -96,11 +99,11 @@ func bare(name string) bool { return name == "error" || name == "signedout" }
 
 // nav is the sidebar for a page: Roles only for those who may open it, an
 // admin, and the counts for the team in effect, but on a bare page.
-func (s *Server) nav(ctx context.Context, p page) []navGroup {
+func (s *Server) nav(r *http.Request, p page) []navGroup {
+	ctx := r.Context()
 	var open map[int64]int
-	var approve map[string]int
 	if !bare(p.Page) {
-		open, approve = s.waiting(ctx)
+		open, _ = s.waiting(ctx)
 	}
 	var out []navGroup
 	for _, g := range navLayout {
@@ -125,18 +128,10 @@ func (s *Server) nav(ctx context.Context, p page) []navGroup {
 				}
 				ni.CountText = "%d open"
 			case "proposals":
-				// Those of the team in effect, as the list shows them.
-				if p.Ctx.Team == "" {
-					for _, n := range approve {
-						ni.Count += n
-					}
-				} else if o, err := s.owners(ctx); err == nil {
-					for rule, n := range approve {
-						if o.teamOf(rule) == p.Ctx.Team {
-							ni.Count += n
-						}
-					}
-				}
+				// Those the reader may approve, of the team in effect, as
+				// the list shows them: not their own, nor what they
+				// approved. Nothing to a reader who approves none.
+				ni.Count = s.toApprove(r, p.Ctx.Team)
 				ni.CountText = "%d to approve"
 			}
 			ng.Items = append(ng.Items, ni)
@@ -155,6 +150,10 @@ type waitingCache struct {
 	ok      bool
 	open    map[int64]int
 	approve map[string]int
+	// list are the proposals waiting for approval, as of listGen.
+	listGen int64
+	listOK  bool
+	list    []ledger.Proposal
 }
 
 // waiting are the open tasks, by team (0 for none), and the proposals
@@ -194,6 +193,12 @@ type barView struct {
 	TeamAll bool
 	// WeeksIn is the period in effect.
 	WeeksIn int
+	// Week is the one week the page is drilled to (week=), as the bar's
+	// selected period: the weeks' choices are none of them current, and
+	// WeekHref leaves it. WeekIgnored says week= named a week the page
+	// doesn't keep, and the page shows the period instead.
+	Week, WeekHref string
+	WeekIgnored    bool
 	// Keep are the page's other parameters, sent again with a choice.
 	Keep []field
 	// Search is the search's context, as hidden fields, and Q what was
@@ -204,7 +209,15 @@ type barView struct {
 	// is shown for it at once, with no script and no button to press after
 	// (bundle 69).
 	Teams, Periods []barLink
+	// TeamsMore are the teams a long list leaves behind "n more teams": the
+	// list shows All teams, the team in effect and the reader's own first.
+	TeamsMore []barLink
 }
+
+// barTeamsShown is how many teams the bar lists in full: with more, those
+// the reader edits and the one in effect are listed, and the rest are
+// behind a line that opens them (a list of fifty is two screens tall).
+const barTeamsShown = 12
 
 // barKeepBudget is the most of a page's other parameters, encoded, that
 // each of the bar's choices carries: past it, a choice carries the team,
@@ -272,8 +285,8 @@ func barOf(name string, r *http.Request, c pageCtx) barView {
 		// What a bulk write did is said once, not carried on.
 		// Nor is a form asked open (add=), nor, on the incidents page, the
 		// one week shown: a period is chosen to leave it.
-		but := append([]string{"team", "weeks", "add", "edit", "take"}, bulkParams...)
-		if name == "incidents" {
+		but := append([]string{"team", "weeks", "add", "edit", "take", "page"}, bulkParams...)
+		if name == "incidents" || name == "rules" {
 			but = append(but, "week")
 		}
 		// Nor the page of a list another team's has no place in.
@@ -323,15 +336,20 @@ func barOf(name string, r *http.Request, c pageCtx) barView {
 		if b.Team {
 			b.Teams = append(b.Teams, barLink{Href: b.barHref("", true, keepWeeks), Text: "All teams", Current: c.Team == ""})
 			for _, name := range c.Teams {
-				b.Teams = append(b.Teams, barLink{Href: b.barHref(name, true, keepWeeks), Text: name, Raw: true,
-					Mine: c.Mine && name == c.Team, Current: name == c.Team})
+				l := barLink{Href: b.barHref(name, true, keepWeeks), Text: name, Raw: true,
+					Mine: c.Mine && name == c.Team, Current: name == c.Team}
+				if len(c.Teams) > barTeamsShown && !l.Current && !slices.Contains(c.Edits, name) {
+					b.TeamsMore = append(b.TeamsMore, l)
+					continue
+				}
+				b.Teams = append(b.Teams, l)
 			}
 		}
 		if b.Weeks {
 			for _, w := range []struct {
 				n    int
 				text string
-			}{{1, "1 week"}, {4, "4 weeks"}, {12, "12 weeks"}} {
+			}{{1, "This week"}, {4, "4 weeks"}, {12, "12 weeks"}} {
 				b.Periods = append(b.Periods, barLink{Href: b.barHref(keepTeam, teamSet, w.n), Text: w.text, Current: w.n == b.WeeksIn})
 			}
 		}
@@ -352,6 +370,11 @@ type pageAction struct {
 	// WhyOf is the name Why says, a team's, when it says one.
 	WhyOf        string
 	Quiet, Again bool
+	// Aria draws the button as one that can be reached and read, not
+	// disabled (aria-disabled), where its reason is beside it and it is the
+	// page's main action: a disabled one takes no focus, and no one who
+	// uses a keyboard finds it, nor why.
+	Aria bool
 }
 
 // mainAction is a page's main action. need is who may: "editor", "admin", a
@@ -406,3 +429,56 @@ type emptyView struct {
 
 // emptyLink is a way out of an empty state; Name is a text to translate.
 type emptyLink struct{ Name, Href string }
+
+// toApprove is how many proposals waiting for approval the reader may
+// approve, of a team's rules when team is not "": none for a reader who
+// approves nothing, and not their own proposals, or those they approved
+// already, which wait for another.
+func (s *Server) toApprove(r *http.Request, team string) int {
+	if !s.approver(r) && !s.anyTeamApprover(r) {
+		return 0
+	}
+	ps := s.proposedList(r.Context())
+	var o *owners
+	if team != "" {
+		var err error
+		if o, err = s.owners(r.Context()); err != nil {
+			return 0
+		}
+	}
+	me, n := ledger.FoldName(s.user(r)), 0
+	for _, p := range ps {
+		switch {
+		case p.Path == ledger.PathNone || p.Kind == ledger.KindUndo, ledger.FoldName(p.MadeBy) == me,
+			slices.ContainsFunc(p.Approvals, func(a ledger.Approval) bool { return ledger.FoldName(a.By) == me }):
+			continue
+		case team != "" && o.teamOf(p.Rule) != team:
+			continue
+		case !s.approverOf(r, p):
+			continue
+		}
+		n++
+	}
+	return n
+}
+
+// proposedList are the proposals waiting for approval, until the ledger
+// changes: none when they can't be read.
+func (s *Server) proposedList(ctx context.Context) []ledger.Proposal {
+	gen := s.l.Gen()
+	s.wait.Lock()
+	if s.wait.listOK && s.wait.listGen == gen {
+		ps := s.wait.list
+		s.wait.Unlock()
+		return ps
+	}
+	s.wait.Unlock()
+	ps, err := s.l.Proposals(ctx, ledger.ProposalQuery{States: []string{ledger.StateProposed}, Limit: 1000})
+	if err != nil {
+		return nil
+	}
+	s.wait.Lock()
+	s.wait.listGen, s.wait.listOK, s.wait.list = gen, true, ps
+	s.wait.Unlock()
+	return ps
+}

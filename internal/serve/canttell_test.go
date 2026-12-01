@@ -46,7 +46,9 @@ func TestBacktestThatCantTell(t *testing.T) {
 	// Neither fired, over twelve weeks.
 	id := propose("Errors", 84*24*time.Hour, 0, 0)
 	got := page(id)
-	if !strings.Contains(got, "Neither version fired from ") || !strings.Contains(got, "this backtest can&#39;t tell what the change does.") ||
+	// The ledger has firings of Errors over the span: the history read had
+	// nothing for it, and the page says that, not that neither fired.
+	if !strings.Contains(got, "The metrics history returned nothing for this expression from ") || !strings.Contains(got, "backtest can&#39;t tell what the change does.") ||
 		!strings.Contains(got, `class="notice status-unknown"`) || strings.Contains(got, table) {
 		t.Errorf("neither fired:\n%s", got)
 	}

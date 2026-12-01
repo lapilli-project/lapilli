@@ -114,7 +114,7 @@ func (w weekView) Precision() string {
 	if !ok {
 		return "–"
 	}
-	return fmt.Sprintf("%.0f%%", 100*p)
+	return shareText(p, 0)
 }
 
 // median is the week's median time to catch, ok false with none caught.
@@ -134,6 +134,8 @@ func (w weekView) median() (time.Duration, bool) {
 // before, with its twelve weeks drawn small.
 type tile struct {
 	Label, Value, Of, Delta string
+	// Note says, under the value, what is left out of it, when something is.
+	Note string
 	// Better and Worse color the delta: whether the change is good news.
 	Better, Worse bool
 	Spark         string // an SVG path, 96 by 24
@@ -340,6 +342,13 @@ func (a action) Off() pageAction {
 }
 
 type dashboard struct {
+	// UnownedMissed are the weeks' missed incidents no team owns, left out
+	// of a team's numbers: said on its overview, with a way to own them.
+	UnownedMissed int
+	// UnownedWeeks is how many weeks they were counted over.
+	UnownedWeeks int `json:"-"`
+	// TeamNoRules says the team picked owns no rule yet.
+	TeamNoRules bool
 	// MovedVerdicts are people's verdicts to look at again: those the
 	// reader may say again, and, to an admin, how many of them are older
 	// than 14 days (docs/design/judging.md, "Through judging again").
@@ -348,6 +357,9 @@ type dashboard struct {
 	Cursor         time.Time
 	Run            *ledger.Run
 	From, To       time.Time // the last whole week
+	// SoFar is what the week under way has so far, said first when the last
+	// whole week is mostly before the first backtest, and so mostly not known.
+	SoFar string
 	// NoRecord says the last whole week had firings and no record to
 	// judge them by: the page says so once, above its tiles, and the
 	// tiles it leaves unknown say only that.
@@ -422,16 +434,19 @@ type outcomeLine struct {
 
 // setUp are the steps of a new deployment not done yet: the teams the
 // rules' labels suggest and none made, no incident from any source, the
-// weekly digest on and going nowhere. Each is said until it is done.
+// weekly digest on and going nowhere, changes on with no one to approve them.
+// Each is said until it is done.
 type setUp struct {
 	Teams     int
 	Incidents bool
 	Digest    bool
+	// Approvers says changes are on and no one is named to approve them.
+	Approvers bool
 }
 
 // setUpOf says which steps are not done, nil when all are.
 func (s *Server) setUpOf(ctx context.Context, o *owners) (*setUp, error) {
-	u := &setUp{Teams: s.suggestTeams(o).Make}
+	u := &setUp{Teams: s.suggestTeams(o).Make, Approvers: s.approversIn().No == "roles"}
 	incs, err := s.l.Incidents(ctx, s.now().AddDate(-5, 0, 0), s.now().Add(24*time.Hour), false)
 	if err != nil {
 		return nil, err
@@ -448,7 +463,7 @@ func (s *Server) setUpOf(ctx context.Context, o *owners) (*setUp, error) {
 		}
 	}
 	u.Digest = d.On && to == 0
-	if u.Teams == 0 && !u.Incidents && !u.Digest {
+	if u.Teams == 0 && !u.Incidents && !u.Digest && !u.Approvers {
 		return nil, nil
 	}
 	return u, nil
@@ -594,6 +609,9 @@ func (s *Server) overview(r *http.Request) (any, error) {
 			}
 		}
 	}
+	if team != nil {
+		v.TeamNoRules = !slices.ContainsFunc(slices.Collect(maps.Values(o.rule)), func(id int64) bool { return id == team.ID })
+	}
 	recent := t.weeks[len(t.weeks)-4]
 	var missed []ledger.Incident
 	undecided := 0
@@ -601,6 +619,10 @@ func (s *Server) overview(r *http.Request) (any, error) {
 		w := ledger.Week(s.l.Day(in.Start))
 		if in.Origin == "impact" && in.State == "" && in.Counts && w >= recent {
 			undecided++
+		}
+		if team != nil && in.Counts && !o.ownedByAny(in) && byWeek[w] != nil && t.stateAll(in, w) == "missed" {
+			v.UnownedMissed++
+			v.UnownedWeeks = len(byWeek)
 		}
 		if !in.Counts || (team != nil && !o.ownsIncident(*team, in)) {
 			continue
@@ -637,6 +659,12 @@ func (s *Server) overview(r *http.Request) (any, error) {
 	// The last whole week, beside the week before.
 	last, before := ws[len(ws)-2], ws[len(ws)-3]
 	v.From, v.To = last.Start, ws[len(ws)-1].Start
+	// A last whole week that is mostly before the first backtest is known in
+	// less than half: the page leads with what is known, the week so far.
+	if cur := ws[len(ws)-1]; !replayedFrom.IsZero() && replayedFrom.After(last.Start.AddDate(0, 0, 3).Add(12*time.Hour)) && !cur.NotReplayed &&
+		(cur.Firings > 0 || cur.Incidents > 0) {
+		v.SoFar = soFarText(l, cur)
+	}
 	sc := o.schedules(t.o.Hours)
 	asleep, sleeps := sc.asleepNote(l, t, team, s.cfg.Loc), sc.asleepHours(l, t, team, s.cfg.Loc)
 	// Once notifications come, woken for nothing counts them: a
@@ -902,6 +930,15 @@ func (s *Server) tiles(l string, ws []*weekView, last, before *weekView, asleep,
 			if b, ok := val(before); ok && show(a) != show(b) {
 				up, amount := delta(a, b)
 				x.Delta = upFrom(l, up, amount, noPlus(show(b)))
+				if label == "Time to catch" {
+					// A time is said before or after the incident began,
+					// so the change is later or earlier, and the week
+					// before is said with its own side.
+					x.Delta = tr(l, "Earlier by %[1]s (the week before: %[2]s)", amount, show(b))
+					if up {
+						x.Delta = tr(l, "Later by %[1]s (the week before: %[2]s)", amount, show(b))
+					}
+				}
 				x.Better = better != 0 && (a-b)*float64(better) > 0
 				x.Worse = better != 0 && (a-b)*float64(better) < 0
 			} else if ok {
@@ -925,8 +962,8 @@ func (s *Server) tiles(l string, ws []*weekView, last, before *weekView, asleep,
 		x.Values = strings.Join(vals, ", ")
 		out = append(out, x)
 	}
-	pct := func(f float64) string { return fmt.Sprintf("%.0f%%", 100*f) }
-	count := func(f float64) string { return fmt.Sprintf("%d", int(f)) }
+	pct := func(f float64) string { return shareText(f, 0) }
+	count := func(f float64) string { return numText(l, int(f)) }
 	// With no record, what isn't known says so, in short: the notice
 	// above the tiles says why, once.
 	caught, unjudged := tr(l, "of firings caught something"), ""
@@ -956,7 +993,7 @@ func (s *Server) tiles(l string, ws []*weekView, last, before *weekView, asleep,
 	add("Time to catch", func(w *weekView) (float64, bool) {
 		d, ok := w.median()
 		return d.Seconds(), ok
-	}, func(f float64) string { return verdict.Delay(time.Duration(f) * time.Second) },
+	}, func(f float64) string { return leadText(l, -time.Duration(f)*time.Second) },
 		func(a, b float64) (bool, string) {
 			// Of the times as shown: each cut to the unit it is shown in
 			// (whole minutes from an hour on, as verdict.Delay does, else
@@ -1283,7 +1320,7 @@ func precisionChart(l string, ws []*weekView, loc *time.Location, noisy float64)
 			}
 			c.PartialPoint = &point{x, y, title}
 			if !c.HasPoints {
-				c.End, c.EndLabel, c.HasPoints = point{x, y, title}, fmt.Sprintf("%.0f%%", 100*p), true
+				c.End, c.EndLabel, c.HasPoints = point{x, y, title}, shareText(p, 0), true
 			}
 			continue
 		}
@@ -1291,7 +1328,7 @@ func precisionChart(l string, ws []*weekView, loc *time.Location, noisy float64)
 		pen = "L"
 		c.Points = append(c.Points, point{x, y, title})
 		last = &c.Points[len(c.Points)-1]
-		c.End, c.EndLabel = point{x, y, title}, fmt.Sprintf("%.0f%%", 100*p)
+		c.End, c.EndLabel = point{x, y, title}, shareText(p, 0)
 		c.HasPoints = true
 	}
 	c.Path = strings.TrimSpace(b.String())
@@ -1750,4 +1787,17 @@ func (d dashboard) WeekCols() int {
 		n++
 	}
 	return n
+}
+
+// soFarText is what the week under way has so far, in a line: its firings
+// and its incidents, the missed ones first said.
+func soFarText(l string, w *weekView) string {
+	parts := []string{trCount(l, w.Firings, 0, "1 firing", "%d firings", w.Firings)}
+	switch {
+	case w.Missed > 0:
+		parts = append(parts, trCount(l, w.Missed, 0, "1 incident missed", "%d incidents missed", w.Missed))
+	case w.Incidents > 0:
+		parts = append(parts, trCount(l, w.Incidents, 0, "1 incident, none missed", "%d incidents, none missed", w.Incidents))
+	}
+	return tr(l, "This week so far (%d of 7 days): %s.", w.Days, strings.Join(parts, ", "))
 }

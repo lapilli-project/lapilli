@@ -24,6 +24,16 @@ type approversIn struct {
 	List     []string
 }
 
+// Shown are the list's names as the pages say them: a person by their name,
+// with no "user:"; a group, a domain and everyone as the flag writes them.
+func (a approversIn) Shown() []string {
+	out := make([]string, len(a.List))
+	for i, x := range a.List {
+		out[i] = strings.TrimPrefix(x, "user:")
+	}
+	return out
+}
+
 func (s *Server) approversIn() approversIn {
 	switch {
 	case !s.cfg.Changes:
@@ -41,11 +51,14 @@ func (s *Server) approversIn() approversIn {
 // mayApprove is who may approve a proposal waiting for approval, as its
 // page says it: who may approve a change (In), but the one it was made by
 // or for and those who approved it already, Left, as the flag names them.
-// Named is whether the page says who they are, and why none may: to an
-// admin alone, who reads the flags on the Roles page. Anyone else is told
-// only that an approver other than its maker approves it, or that no one
-// can yet and an admin sees why: who the approvers and the admins are, and
-// whether its maker is the only one, are the Roles page's, an admin's.
+// Named is whether the page says why none may, and how the flags name
+// them: to an admin alone, who reads the flags on the Roles page. Who may
+// approve it is said to every reader who is signed in, by name (Names): the
+// deeper audit asked that a reader be told whom to ask, and a name an
+// approver or an admin has is no secret from those who work with them. A
+// reader who may approve it is told so (You), and left out of the names; one
+// who may not is told only that no one can yet when it is so, and an admin
+// sees why.
 // Open says one of them may be anyone, as listed takes them: a group,
 // everyone of a domain, everyone, or a name with neither user: nor group:,
 // which is a group too where there is one of that name. Need is how many
@@ -67,6 +80,14 @@ type mayApprove struct {
 	Team     string
 	TeamLeft []string
 	TeamOpen bool
+	// Names are those who may approve it, by name, as the flags give them,
+	// said to every reader: it is who to ask. WhoMore is how many more
+	// there are.
+	Names []string
+	More  int
+	// You says the reader may approve it: one of those left. They are not
+	// among Names.
+	You bool
 }
 
 // Stuck says fewer are left who may approve it than it needs: none, when
@@ -114,6 +135,17 @@ func (s *Server) mayApproveOf(r *http.Request, p ledger.Proposal, need int) *may
 				m.In = approversIn{From: "team"}
 			}
 		}
+	}
+	if s.user(r) != "anonymous" {
+		var others []string
+		for _, x := range m.everyone() {
+			if s.listed(r, []string{x}) {
+				m.You = true
+			} else {
+				others = append(others, x)
+			}
+		}
+		m.Names, m.More = namesOf(others)
 	}
 	return m
 }

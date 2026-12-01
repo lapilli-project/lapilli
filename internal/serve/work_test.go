@@ -97,7 +97,7 @@ func TestWork(t *testing.T) {
 
 	// A task from the overview's suggestion, then done.
 	code, _, hd := post(t, h, "/tasks", url.Values{"title": {"Tune Errors"}, "kind": {"tune"}, "rule": {"Errors"}, "back": {"/"}}, "same-origin")
-	if code != http.StatusSeeOther || hd.Get("Location") != "/" {
+	if code != http.StatusSeeOther || hd.Get("Location") != "/?saved=task-added%3A1" {
 		t.Fatalf("task: %d %v", code, hd)
 	}
 	_, body, _ = get(t, h, "/")
@@ -127,7 +127,7 @@ func TestWork(t *testing.T) {
 		t.Errorf("someone else's comment: %d", code)
 	}
 	// Never back to another site after a form.
-	if _, _, hd := post(t, h, "/comments", url.Values{"on": {"rule"}, "key": {"Errors"}, "body": {"x"}, "back": {"//evil.example/"}}, "same-origin"); hd.Get("Location") != "/" {
+	if _, _, hd := post(t, h, "/comments", url.Values{"on": {"rule"}, "key": {"Errors"}, "body": {"x"}, "back": {"//evil.example/"}}, "same-origin"); hd.Get("Location") != "/#comments" {
 		t.Errorf("back to %q", hd.Get("Location"))
 	}
 	if code, _ := api(t, h, "DELETE", "/api/v1/teams/1", ""); code != http.StatusNoContent {

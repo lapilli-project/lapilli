@@ -1,5 +1,5 @@
 {{define "manage"}}{{$title := t "Summary"}}{{template "top" (titled . $title)}}{{$loc := .Loc}}{{with .View}}{{$notify := .Notify}}{{$sent := .Sent}}
-<h1>{{$title}}</h1>
+<h1>{{dated $title}}</h1>
 <p class="lede">{{t "Pick a part of Lapilli to look after: a card says when something there is wrong."}}</p>
 <ul class="manage-cards">{{range .Cards}}<li class="card">
   <h2><a href="{{$.Link .Href}}">{{t .Name}}</a></h2>

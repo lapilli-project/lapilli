@@ -310,7 +310,7 @@ func (s *Server) sparkOf(l string, t *tallies, id int64) []spark {
 		un := u.Firings - u.White
 		const h = 18.0
 		wh, bh, uh := h*float64(x.White)/float64(most), h*float64(x.Black()-un)/float64(most), h*float64(un)/float64(most)
-		title := fmt.Sprintf("%s: %d ○ %d ●", s.l.Midnight(w).In(s.cfg.Loc).Format("01-02"), x.White, x.Black()-un)
+		title := tr(l, "%s: %d caught something, %d caught nothing", s.l.Midnight(w).In(s.cfg.Loc).Format("01-02"), x.White, x.Black()-un)
 		if un > 0 {
 			title += ", " + tr(l, "%d not judged", un)
 		}
@@ -373,6 +373,11 @@ type ruleLine struct {
 	// Black, and in no precision (deploysUnjudged, of those during deploys).
 	Unjudged        int
 	deploysUnjudged int
+	// BlackJudged are, of Black, those judged (Nothing), and PrecisionRatio
+	// is Precision as a number from 0 to 1 (nil when it is "–"): given by
+	// the API alone.
+	BlackJudged    *int     `json:",omitempty"`
+	PrecisionRatio *float64 `json:",omitempty"`
 	// Unrecord is what the last digest said its firings were, of a week
 	// with no record: in place of a suggestion. FiredOn, that most of them
 	// came from what another team owns than the one its alerts go to.
@@ -432,8 +437,11 @@ type ruleLine struct {
 	// (judged: false), and NotJudgedEntry which entry, from 1.
 	Unrelated, ActionYes, ActionNo, Real int
 	PrecisionByLapilli                   string
-	NotJudged                            bool
-	NotJudgedEntry                       int
+	// byLapilli are the counts of PrecisionByLapilli, white of judged, for the
+	// API, which says it in whole percents.
+	byLapilli      [2]int
+	NotJudged      bool
+	NotJudgedEntry int
 	// Late are, of its firings that caught nothing over the weeks shown,
 	// those that came after an incident they agree with was over, its
 	// condition having held in it: its alert, too late (ledger.LateOf).
@@ -452,6 +460,15 @@ func (l ruleLine) Nothing() int { return l.Black - l.Unjudged }
 
 // pct is a share as a page shows it: "–" for none.
 func pct(n, of int) string {
+	if of == 0 {
+		return "–"
+	}
+	return pctAt(n, of, 0)
+}
+
+// plainPct is a share as the REST API has always written it: the whole
+// percent, with no "<1%" nor ">99%", which are a page's words.
+func plainPct(n, of int) string {
 	if of == 0 {
 		return "–"
 	}
@@ -878,7 +895,7 @@ func (s *Server) ruleLines(ctx context.Context, l string, t *tallies, n int) ([]
 		l.NoisyFirings, l.NoisyShare = at.Firings, percentOf(at.Precision)
 		l.NoRecord = l.Firings > 0 && judged == 0
 		l.Unrecorded = !l.Noisy && l.Unjudged >= at.Firings
-		l.Precision = pct(l.White, judged)
+		l.Precision = pctAt(l.White, judged, at.Precision)
 		l.RefiredShare = pct(l.Refired, l.Firings)
 		// refireWeeks for this rule alone, a week at a time rather than
 		// every rule's each week: two thousand rules cost what forty do.
@@ -892,6 +909,7 @@ func (s *Server) ruleLines(ctx context.Context, l string, t *tallies, n int) ([]
 		if l.Unrelated+l.Real > 0 {
 			if b := lapilli[id]; b != nil {
 				l.PrecisionByLapilli = pct(b.white, b.judged)
+				l.byLapilli = [2]int{b.white, b.judged}
 			}
 		}
 		if l.NotJudged = t.o.NotJudged(l.Name); l.NotJudged {
@@ -998,10 +1016,24 @@ func (s *Server) suggestions(ctx context.Context, l string, t *tallies) (map[str
 }
 
 type rulesView struct {
-	Weeks  int
-	Team   teamFilter
-	Lines  []ruleLine
-	Silent []string
+	Weeks int
+	// SpanFrom is the day the weeks shown start, as a period says so; ""
+	// when one week is shown alone (Week, in the page).
+	SpanFrom string `json:"-"`
+	// NoisyBar and NoisyBarShare are the bar for noisy, said where its badge
+	// is: that many firings in the period, and under that share caught,
+	// whatever the period's length. TeamNoRules says the team picked owns no
+	// rule yet.
+	NoisyBar      int    `json:"-"`
+	NoisyBarShare string `json:"-"`
+	TeamNoRules   bool   `json:"-"`
+	Team          teamFilter
+	Lines         []ruleLine
+	// Silent are the rules in effect that never fired in the twelve weeks
+	// kept; DidntFire, those in effect that didn't fire in the weeks
+	// shown, which are Silent and those that fired only before them.
+	Silent    []string
+	DidntFire []string
 	// Facts are how many problems of fact what each rule says has, for the
 	// rules that never fired as for the rest.
 	Facts map[string]int
@@ -1031,7 +1063,7 @@ func actionableText(c *verdict.RuleResponses) string {
 	if c == nil || c.Actionable == nil {
 		return "–"
 	}
-	return fmt.Sprintf("%.0f%%", 100**c.Actionable)
+	return shareText(*c.Actionable, 0)
 }
 
 // actionableOf is a rule's share of useful firings, nil when none is known.
@@ -1240,6 +1272,14 @@ func (s *Server) rulesOver(r *http.Request, week int64) (rulesData, error) {
 		return rulesData{}, err
 	}
 	v := rulesView{Weeks: n, Team: f, Lines: lines, Silent: silent, Facts: facts, Deploys: deploys, Sorts: []string{"", "refired"}}
+	at := noisyAt(t.o)
+	v.NoisyBar, v.NoisyBarShare = at.Firings, percentOf(at.Precision)
+	if team != nil {
+		v.TeamNoRules = !slices.ContainsFunc(slices.Collect(maps.Values(o.rule)), func(id int64) bool { return id == team.ID })
+	}
+	if week == 0 {
+		v.SpanFrom = s.l.Midnight(t.weeks[len(t.weeks)-n]).In(s.cfg.Loc).Format("2006-01-02")
+	}
 	for _, w := range t.weeks[len(t.weeks)-n:] {
 		if !t.someUnjudged(w) {
 			continue
@@ -1276,6 +1316,9 @@ func (s *Server) rulesOver(r *http.Request, week int64) (rulesData, error) {
 		}
 	}
 	sortRules(v.Lines, v.Sort)
+	if v.DidntFire, err = s.didntFire(r.Context(), t, v.Lines, v.Silent); err != nil {
+		return rulesData{}, err
+	}
 	return rulesData{v, t, o, proposed, cw, d, team, lang(r), meta}, nil
 }
 
@@ -1340,8 +1383,23 @@ type responseCount struct {
 	Current bool
 }
 
+// openTask is a task as a rule's page lists it.
+type openTask struct {
+	ID          int64
+	Title, Kind string
+}
+
 type ruleView struct {
 	ruleLine
+	// WindowFor is the link that adds a quiet window for the rule, with
+	// its name, team and labels in the form.
+	WindowFor string
+	// OpenTasks are the tasks open or being done about the rule: said in
+	// its header, and in place of a button that would make another.
+	OpenTasks []openTask
+	// NearBy are the incidents it nearly caught over the period, by name,
+	// and with what.
+	NearBy []nearName
 	// Signals are, with named impact signals, the rule entry that names
 	// it, the signals it is judged against, and what its record waits for.
 	Signals *ruleSignals
@@ -2175,9 +2233,12 @@ func (s *Server) firedAfter(l string, line *incidentLine, late ledger.Late, o ve
 
 type incidentsView struct {
 	Weeks int
-	Lines []incidentLine
-	Match string
-	Now   time.Time
+	// SpanFrom is the day the weeks shown start, as a period says so; ""
+	// for the one week asked for (Week).
+	SpanFrom string `json:"-"`
+	Lines    []incidentLine
+	Match    string
+	Now      time.Time
 	// Team and Source are what the incidents are picked by: a team's (one
 	// of its rules caught it, or it has a value of a label the team owns
 	// by), and written down or found by --impact.
@@ -2187,6 +2248,9 @@ type incidentsView struct {
 	// way, and the median lead.
 	Judged summaryIncidents
 	Lead   string
+	// UnownedMissed is how many missed incidents no team owns, which a
+	// team's page leaves out, said when a team is picked.
+	UnownedMissed int `json:"-"`
 	// State is what those listed are, when asked (state=): caught, noisy
 	// (caught only by noisy rules), missed, or unreplayed (before what was
 	// replayed). Week is the week shown, when
@@ -2265,6 +2329,8 @@ func (s *Server) incidentsPage(r *http.Request) (any, error) {
 	v := incidentsView{Weeks: n, Match: strings.Join(t.o.Match, ", "), Now: s.now(), LateCut: late.Cut}
 	if week != 0 {
 		v.Week = from.In(s.cfg.Loc).Format("2006-01-02")
+	} else {
+		v.SpanFrom = from.In(s.cfg.Loc).Format("2006-01-02")
 	}
 	v.Add = q.Get("add") == "1"
 	if st := q.Get("state"); st == "caught" || st == "noisy" || st == "missed" || st == "unreplayed" {
@@ -2296,6 +2362,10 @@ func (s *Server) incidentsPage(r *http.Request) (any, error) {
 			windows = append(windows, in)
 		}
 		if team != nil && !own.ownsIncident(*team, in) {
+			if in.Counts && !own.ownedByAny(in) && (v.Source == "" || (v.Source == "impact") == (in.Origin == "impact")) &&
+				s.incidentLine(l, in, t).Status == "missed" {
+				v.UnownedMissed++
+			}
 			continue
 		}
 		if (v.Source == "impact") != (in.Origin == "impact") && v.Source != "" {
@@ -2348,6 +2418,17 @@ type incidentView struct {
 	Tasks    []taskLine
 	Comments commentsView
 	Nearly   []nearLine
+	// Candidates are, of an incident nothing caught, the rules that carry
+	// its labels and didn't fire for it (CandidatesMore, how many more),
+	// and MayPropose whether the reader may propose a rule or a change:
+	// an editor, or an editor of a team that owns it.
+	Retro          bool
+	Candidates     []string
+	CandidatesMore int
+	MayPropose     bool
+	// TeamName is the team the reader edits, and that owns it, when they are
+	// an editor of that team alone: its tasks are that team's.
+	TeamName string
 	// Timeline is when the rules fired around it.
 	Timeline *timelineView
 	// Signal is, of a named signal's window, or an incident a confirmation
@@ -2374,6 +2455,12 @@ type signalOfView struct {
 // nearLine is a rule that nearly caught an incident, as a person reads it.
 type nearLine struct {
 	Rule, Text, Cost string
+	// NewFor is the "for" it would have fired with, "" when it is a
+	// threshold's change; Team its team's name; May whether the reader may
+	// propose the change or make a task about the rule (an editor, or an
+	// editor of its team).
+	NewFor, Team string
+	May          bool
 }
 
 // nearMisses are the rules that nearly caught each incident, over the
@@ -2468,7 +2555,31 @@ func (s *Server) incidentPage(r *http.Request) (any, error) {
 		}
 		nms = near[in.ID]
 		for _, nm := range nms {
-			v.Nearly = append(v.Nearly, nearText(lang(r), nm))
+			x := nearText(lang(r), nm)
+			if nm.Value == nil {
+				x.NewFor = verdict.Duration(nm.NewFor)
+			}
+			x.Team = o.teamOf(nm.Rule)
+			x.May = s.role(r) >= editor
+			if !x.May {
+				x.May, _ = s.teamProposes(r, nm.Rule)
+			}
+			v.Nearly = append(v.Nearly, x)
+		}
+	}
+	v.MayPropose = s.role(r) >= editor
+	for _, id := range s.editsTeams(r) {
+		if t, ok := o.byID[id]; ok && o.ownsIncident(t, in) {
+			v.MayPropose, v.TeamName = true, t.Name
+			break
+		}
+	}
+	// Missed, with nothing that nearly caught it, and one to write a rule
+	// for: not a window found from user impact that no one has confirmed.
+	v.Retro = v.Status == "missed" && in.Counts && len(v.Nearly) == 0 && (in.Origin != "impact" || in.State == "confirmed")
+	if v.Retro {
+		if v.Candidates, v.CandidatesMore, err = s.candidates(ctx, o, in, t.o.Match); err != nil {
+			return nil, err
 		}
 	}
 	if v.Timeline, err = s.timeline(ctx, lang(r), in, t, nms); err != nil {
@@ -3296,6 +3407,10 @@ var funcs = template.FuncMap{
 	"tbdi":     func(msg string, args ...any) template.HTML { return trBDI("en", msg, args...) },
 	"tin":      func(ctx, msg string) string { return trIn("en", ctx, msg) },
 	"incTitle": func(title string) string { return shownTitle("en", title) },
+	"savedWhat": func(what string) template.HTML {
+		t, _ := whatIn("en", what)
+		return template.HTML(template.HTMLEscapeString(t))
+	},
 	// shown is a text as a page shows what it can't change: an expression,
 	// a ruler's namespace, with what turns text around as U+FFFD.
 	"shown": rules.Shown,
@@ -3337,6 +3452,12 @@ var funcs = template.FuncMap{
 		return t.In(loc).Format("2006-01-02 15:04")
 	},
 	"day": func(loc *time.Location, t time.Time) string { return t.In(loc).Format("2006-01-02") },
+	// n is a count as the page shows it, grouped in thousands (numText).
+	"n": func(v any) string { return numText("en", v) },
+	// span says what a period of n weeks is from the day it starts.
+	"span": func(n int, from string) string { return spanText("en", n, from) },
+	// unowned says how many missed incidents no team owns.
+	"unowned": func(n, weeks int) string { return unownedNote("en", n, weeks) },
 	// mul100 is a share as a number of percent.
 	"mul100": func(f float64) float64 { return 100 * f },
 	"input": func(loc *time.Location, t time.Time) string {
@@ -3353,7 +3474,7 @@ var funcs = template.FuncMap{
 		if !ok {
 			return "–"
 		}
-		return fmt.Sprintf("%.0f%%", 100*p)
+		return shareText(p, 0)
 	},
 	"fired": func(r *verdict.RuleResult) int {
 		if r == nil {
@@ -3452,7 +3573,6 @@ var funcs = template.FuncMap{
 	},
 	"has": func(xs []string, x string) bool { return slices.Contains(xs, x) },
 	// sectionHint is a line on what a report section holds.
-	"savedWhat":   shownWhat,
 	"sectionHint": func(k string) string { return reportSectionHints[k] },
 	// sectionName is a report section as a person reads it, a text to
 	// translate.
@@ -3469,6 +3589,11 @@ var funcs = template.FuncMap{
 	},
 	// editsAny reports whether the reader may change anything a team has.
 	"editsAny": func(st statusView) bool { return !st.ReadOnly || len(st.Teams) > 0 },
+	// diffText is a diff line's class, sign and text, for the template that
+	// marks an inserted or a deleted line.
+	"diffText": func(class, op, text string) struct{ Class, Op, Text string } {
+		return struct{ Class, Op, Text string }{class, op, text}
+	},
 	// titled is the page with its title, as its h1 has it.
 	"titled": func(p page, title string) page {
 		p.Title = title
@@ -3517,6 +3642,7 @@ var funcs = template.FuncMap{
 	},
 	"ctl":         func(p page, a action) lookCtl { return lookCtl{p, a} },
 	"wbr":         wbr,
+	"dated":       dated,
 	"ruleActions": ruleActions,
 	"emptyOf": func(kind, title, text string) emptyView {
 		return emptyView{Kind: kind, Title: title, Text: text}

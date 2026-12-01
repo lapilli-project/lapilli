@@ -1,11 +1,11 @@
 {{define "outcomes"}}{{$title := t "Outcomes"}}{{if .View.Empty}}{{$title = t "Outcomes: nothing judged yet"}}{{end}}{{template "top" (titled . $title)}}{{$loc := .Loc}}{{with .View}}
 {{if .Empty}}
 <section class="note">
-  <h1>{{$title}}</h1>
+  <h1>{{dated $title}}</h1>
   <p>{{t "This page fills in once the first run has finished."}}</p>
 </section>
 {{else}}
-<h1>{{$title}}</h1>
+<h1>{{dated $title}}</h1>
 <p class="lede">{{t "Whether the changes Lapilli led to did what it said, and whether it is kept up and used."}}</p>
 <details class="howto"><summary>{{t "How it works"}}</summary><p class="quiet">{{t "All from what the ledger holds; nothing is sent anywhere, and reading a page isn't counted."}}</p></details>
 
@@ -17,6 +17,7 @@
   <div class="tile-label">{{.Label}}</div>
   <div class="tile-value">{{.Value}}</div>
   <div class="tile-of">{{or .Of " "}}</div>
+  {{if .Note}}<div class="tile-of">{{.Note}}</div>{{end}}
   {{template "tiledelta" .}}
 </div>{{end}}
 </section>

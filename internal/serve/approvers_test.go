@@ -42,9 +42,9 @@ func approval(t *testing.T, h http.Handler, id int64, who string) string {
 }
 
 // TestApproversAsTheyAre: the Roles page says who may approve a change in
-// effect, and a proposal's page who may approve it: named to an admin, who
-// reads them on the Roles page; anyone else is told only that an approver
-// other than its maker approves it, nothing of the flags.
+// effect, and a proposal's page who may approve it: with the flags to an
+// admin, who reads them on the Roles page; anyone else is told whom to ask,
+// by name, nothing of the flags.
 func TestApproversAsTheyAre(t *testing.T) {
 	parallel(t)
 	s, _ := changesServer(t, nil)
@@ -58,9 +58,9 @@ func TestApproversAsTheyAre(t *testing.T) {
 		t.Errorf("an admin isn't told who may approve it, by name:\n%s", p)
 	}
 	p := approval(t, h, id, bo)
-	if !strings.Contains(p, "Who may approve it: an approver other than the one it was made by or for.</p>") || strings.Contains(p, "cy@example.com") ||
-		strings.Contains(p, "--approvers") {
-		t.Errorf("an editor isn't told who may approve it in words alone:\n%s", p)
+	// Anyone is told who to ask, by name, and nothing of the flags.
+	if !strings.Contains(p, "Waiting for an approver: ana@example.com, cy@example.com</p>") || strings.Contains(p, "--approvers") {
+		t.Errorf("an editor isn't told who may approve it, by name:\n%s", p)
 	}
 	// Approved, nothing is said of who may.
 	if code, body := approve(t, h, id, cy); code != http.StatusSeeOther {
@@ -99,15 +99,15 @@ func TestApproversAsTheyAre(t *testing.T) {
 // nothing is said to be stuck.
 func TestApproversNoOneLeft(t *testing.T) {
 	parallel(t)
-	generic := "No one can approve this yet; an admin sees why on the Roles page."
+	generic := "No one else can approve this yet: those who may made it or approved it already. An admin names more approvers with"
 	told := func(h http.Handler, id int64, admin, said string) {
 		t.Helper()
 		if p := approval(t, h, id, admin); !containsPlain(p, said) || !strings.Contains(p, `class="notice status-warn"`) {
 			t.Errorf("an admin isn't told %q, as a warning:\n%s", said, p)
 		}
 		for _, who := range []string{bo, ""} {
-			if p := approval(t, h, id, who); !strings.Contains(p, generic) || strings.Contains(p, "admins approve") || strings.Contains(p, "--approvers") {
-				t.Errorf("%q is told more than that no one can approve it yet:\n%s", who, p)
+			if p := approval(t, h, id, who); !strings.Contains(p, generic) || strings.Contains(p, "admins approve") || strings.Contains(p, "only the admin") {
+				t.Errorf("%q is told more than that no one else can approve it yet, and who to ask:\n%s", who, p)
 			}
 		}
 	}

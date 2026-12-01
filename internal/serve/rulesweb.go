@@ -112,10 +112,16 @@ type rulesList struct {
 	QuietSince string
 	QuietOlder bool
 	// Shown and Total are how many rules are shown, of how many there are
-	// for the team and the weeks.
-	Shown, Total int
-	Facets       []facet
-	Chips        []chip
+	// for the team and the weeks. Rows are a page of the Shown (rulesPerPage
+	// of them, in the order asked, from the page= asked for); Page is that
+	// page's number, Pages how many there are, From and Upto the first and
+	// the last of Shown on it, and Prev and Next the links to the pages
+	// either side, empty at the ends.
+	Shown, Total            int
+	Page, Pages, From, Upto int
+	Prev, Next              string
+	Facets                  []facet
+	Chips                   []chip
 	// Q is the search box: its words, labels and groups, and what it
 	// didn't understand, Bad; Over, its words past maxWords, left out, and
 	// TooLong, that it was too long to be read at all.
@@ -310,12 +316,23 @@ type rulesAsk struct {
 	// during and outside are the kind of marked window asked for, the
 	// counts inside it or outside it (docs/design/marked.md).
 	during, outside string
+	// page is the page of the list asked for, 2 and later: the first is
+	// the one a link without page= goes to, so that every link that changes
+	// what the list is (a filter, an order, the weeks) starts at it.
+	page int
 }
+
+// rulesPerPage is how many rules a page of the list shows: the most one
+// form may act on at once (bulkMax).
+var rulesPerPage = maxBulk
 
 // url is the rules page for what was asked; what it doesn't take isn't
 // in it.
 func (a rulesAsk) url() string {
 	q := url.Values{}
+	if a.page > 1 {
+		q.Set("page", strconv.Itoa(a.page))
+	}
 	if a.c.TeamSet {
 		q.Set("team", a.c.Team)
 	}
@@ -357,7 +374,7 @@ var facetsOf = []struct {
 	// list; the others are in "More filters".
 	instant bool
 }{
-	{"perf", "Performance", perfValues, []string{"Noisy", "Noisy by episodes", "Caught nothing", "No record", "OK", "Silent", "Spare"}, true},
+	{"perf", "Performance", perfValues, []string{"Noisy", "Noisy by episodes", "Caught nothing", "No record", "OK", "Didn't fire", "Spare"}, true},
 	{"severity", "Severity", nil, nil, false},
 	{"trust", "Trust", trustValues, []string{"Differs", "Not backtested", "Recorded only"}, false},
 	{"status", "Disposition", statusValues, []string{"keep", "tune", "retire", "Undecided"}, false},
@@ -507,30 +524,11 @@ func (s *Server) rulesList(r *http.Request) (any, error) {
 		all = append(all, s.row(l, d, meta, w))
 		listed[l.Name] = true
 	}
-	inEffect := map[string]bool{}
-	for _, n := range d.Silent {
-		inEffect[n] = true
-	}
-	if latest, ok, err := s.l.Latest(ctx); err != nil {
-		return nil, err
-	} else if ok {
-		for _, n := range latest.Names {
-			inEffect[n] = true
-		}
-	}
-	quiet := slices.Clone(d.Silent)
 	older := map[string]bool{}
-	for _, w := range d.t.weeks {
-		for id, x := range d.t.by[w] {
-			rr := d.t.rules[id]
-			if x.Firings+x.Excused > 0 && !listed[rr.Name] && !older[rr.Name] && (inEffect[rr.Name] || rr.Source != "") {
-				older[rr.Name] = true
-				quiet = append(quiet, rr.Name)
-			}
-		}
+	for _, name := range d.DidntFire {
+		older[name] = !slices.Contains(d.Silent, name)
 	}
-	slices.Sort(quiet)
-	for _, name := range slices.Compact(quiet) {
+	for _, name := range d.DidntFire {
 		all = append(all, s.row(s.quietLine(name, d, meta), d, meta, w))
 	}
 	// Each rule's notifications for nothing while people slept, as the
@@ -765,11 +763,7 @@ func (s *Server) rulesList(r *http.Request) (any, error) {
 		b.c.Team, b.c.TeamSet = "", true
 		v.Chips = append(v.Chips, chip{Group: "Team", Value: c.Team, Raw: true, Href: b.url()})
 	}
-	if a.week != "" {
-		b := a
-		b.week = ""
-		v.Chips = append(v.Chips, chip{Group: "Week of", Value: a.week, Raw: true, Href: b.url()})
-	}
+	// A picked week is the period bar's: its one control, not a chip too.
 	// A kind of marked window: the counts inside it, or outside; each kind
 	// a link to its, as a facet's options are.
 	if a.during != "" || a.outside != "" {
@@ -893,6 +887,34 @@ func (s *Server) rulesList(r *http.Request) (any, error) {
 			}
 		}
 	}
+	// The bars on one scale: the busiest week of any rule listed, on every
+	// page of it. The page is cut from the order asked for, after the sums
+	// and the columns, which are of every rule listed, so that a page's
+	// numbers and columns are what the list's are.
+	var bars [][]spark
+	for _, row := range v.Rows {
+		bars = append(bars, row.Spark)
+	}
+	v.SparkMost = sparkMost(bars...)
+	v.Page, v.Pages = 1, (len(v.Rows)+rulesPerPage-1)/rulesPerPage
+	if n, err := strconv.Atoi(asked.Get("page")); err == nil && n > 1 {
+		v.Page = min(n, v.Pages)
+	}
+	if v.Pages > 1 {
+		v.From, v.Upto = (v.Page-1)*rulesPerPage+1, min(v.Page*rulesPerPage, len(v.Rows))
+		v.Rows = v.Rows[v.From-1 : v.Upto]
+		for _, to := range []struct {
+			n    int
+			href *string
+		}{{v.Page - 1, &v.Prev}, {v.Page + 1, &v.Next}} {
+			if to.n >= 1 && to.n <= v.Pages {
+				b := a
+				b.page = to.n
+				*to.href = b.url()
+			}
+		}
+		a.page = v.Page
+	}
 	for i := range v.Rows {
 		// A team=… label is the Team column's: not said twice.
 		ls := v.Rows[i].labels
@@ -902,19 +924,14 @@ func (s *Server) rulesList(r *http.Request) (any, error) {
 		}
 		v.Rows[i].Chips, v.Rows[i].More = a.chipsOf(ls)
 	}
-	// The bars on one scale: the busiest week of any rule shown.
-	var bars [][]spark
-	for _, row := range v.Rows {
-		bars = append(bars, row.Spark)
-	}
-	if v.SparkMost = sparkMost(bars...); v.SparkMost > 0 {
+	if v.SparkMost > 0 {
 		for i := range v.Rows {
 			v.Rows[i].Spark = slices.Clone(v.Rows[i].Spark) // the rule's own, drawn on its own scale, as the API has it, is left as it is
 			rescale(v.Rows[i].Spark, v.SparkMost)
 		}
 	}
 	allTeams := a
-	allTeams.c.Team, allTeams.c.TeamSet = "", true
+	allTeams.c.Team, allTeams.c.TeamSet, allTeams.page = "", true, 0
 	if d.team != nil {
 		on, week, err := s.firedOnWeek(ctx)
 		if err != nil {

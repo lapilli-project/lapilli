@@ -1,16 +1,17 @@
 {{define "incidents"}}{{$title := t "Incidents"}}{{template "top" (titled . $title)}}{{$loc := .Loc}}{{$ro := .Status.ReadOnly}}{{with .View}}
-<div class="head"><h1>{{$title}}</h1>{{$wk := ""}}{{$wkn := print .Weeks}}{{if .Week}}{{$wk = .Week}}{{$wkn = ""}}{{with $.Ctx.Weeks}}{{$wkn = print .}}{{end}}{{end}}{{template "action" (withHref (mainAction $ "Write one down" (not $ro) "editor" "") ($.Link "/incidents#add" "add" 1 "weeks" $wkn "week" $wk "source" .Source "signal" .Signal "state" .State))}}</div>
-<p class="lede">{{if .Week}}{{t "What went wrong in the week of %s, and what caught it." .Week}}{{else if eq .Weeks 1}}{{t "What went wrong in the last week, and what caught it."}}{{else}}{{t "What went wrong in the last %d weeks, and what caught it." .Weeks}}{{end}}</p>
+<div class="head"><h1>{{dated $title}}</h1>{{$wk := ""}}{{$wkn := print .Weeks}}{{if .Week}}{{$wk = .Week}}{{$wkn = ""}}{{with $.Ctx.Weeks}}{{$wkn = print .}}{{end}}{{end}}{{template "action" (withHref (mainAction $ "Write one down" (not $ro) "editor" "") ($.Link "/incidents#add" "add" 1 "weeks" $wkn "week" $wk "source" .Source "signal" .Signal "state" .State))}}</div>
+<p class="lede">{{if .Week}}{{t "What went wrong in the week of %s, and what caught it." .Week}}{{else}}{{t "What went wrong, and what caught it."}} <span class="period">{{span .Weeks .SpanFrom}}</span>{{end}}</p>
+{{with .UnownedMissed}}<p class="notice status-unknown"><span class="sign" aria-hidden="true">?</span> {{unowned . $.View.Weeks}} <a href="{{$.Link "/teams"}}">{{t "Teams"}}</a></p>{{end}}
 {{$of := ""}}{{if eq .Of 1}}{{$of = t "%d of 1 incident" (len .Lines)}}{{else}}{{$of = t "%d of %d incidents" (len .Lines) .Of}}{{end}}{{template "filterrow" (frow $ .Chips $of .Clear false)}}
 {{template "instantfacets" .Facets}}
 <p class="quiet"><a href="{{$.Link "/settings#incident-sources" "tab" "status"}}">{{t "Where incidents come from, and whether each is alive"}}</a></p>
 {{with .Judged}}{{if .Total}}{{if or .Unreplayed $.View.Lead}}<p class="quiet">{{if .Unreplayed}}{{t "%d started before what was backtested, so nothing could have fired for them: they are not counted as missed." .Unreplayed}}{{end}}{{with $.View.Lead}} {{t "The first alert of a rule that isn't noisy came, at the median, %s." .}}{{end}}</p>{{end}}{{end}}{{end}}{{if .LateCut}}
 <p class="notice status-unknown">{{t "More firings came near the ends of incidents than one read looks at: past them, a firing that came after an incident isn't named, so an incident may read as nothing fired."}}</p>{{end}}
-<div class="scroll"><table>
+<div class="scroll"><table><caption class="vh">{{t "Incidents"}}</caption>
 <thead><tr><th scope="col">{{t "Incident"}}</th><th scope="col">{{t "Start"}}</th><th scope="col">{{t "End"}}</th><th scope="col">{{t "From"}}</th><th scope="col">{{t "Caught"}}</th></tr></thead>
 <tbody>{{range .Lines}}
 <tr class="{{.Status}}">
-  <td><a href="{{$.Incident .ID}}">{{.ID}}</a>{{if .Title}} {{.Title}}{{end}}{{range .Kinds}} <span class="badge status-unknown"><bdi>{{.}}</bdi></span>{{end}}{{if .With}}<br><span class="quiet">{{range $i, $w := .With}}{{if $i}}; {{end}}{{tbdi "with %s, %s to %s" $w.Signal (at $loc $w.Start) (at $loc $w.End)}}{{end}}{{with .WithMore}}; {{t "and %d more" .}}{{end}}</span>{{end}}</td>
+  <th scope="row" class="id"><a href="{{$.Incident .ID}}">{{.ID}}</a>{{if .Title}} {{.Title}}{{end}}{{range .Kinds}} <span class="badge status-unknown"><bdi>{{.}}</bdi></span>{{end}}{{if .With}}<br><span class="quiet">{{range $i, $w := .With}}{{if $i}}; {{end}}{{tbdi "with %s, %s to %s" $w.Signal (at $loc $w.Start) (at $loc $w.End)}}{{end}}{{with .WithMore}}; {{t "and %d more" .}}{{end}}</span>{{end}}</th>
   <td class="t">{{at $loc .Start}}</td><td class="t">{{at $loc .End}}</td>
   <td>{{if eq .Origin "file"}}{{t "incidents file"}}{{else if eq .Origin "ui"}}{{t "written here"}}{{else if eq .Origin "copy"}}{{t "copied in"}}{{else if .Signal}}{{tbdi "found by %s" .Signal}}{{else}}{{t "found from user impact"}}{{end}}</td>
   <td>{{if eq .Status "caught"}}<span class="{{status "incident" .Status}}"><span aria-hidden="true">✓</span> <a href="{{$.Rule .FirstRule}}"><bdi>{{.FirstRule}}</bdi></a>{{with .Lead}} {{.}}{{else}} {{.FirstDelay}}{{end}}</span>{{with .Earlier}}<br><span class="quiet">{{t "%s caught it first, noisy that week" .}}</span>{{end}}{{else if eq .Status "noisy"}}<span class="{{status "incident" .Status}}">◐ <a href="{{$.Rule .FirstRule}}"><bdi>{{.FirstRule}}</bdi></a> {{.FirstDelay}}, {{t "noisy"}}</span>{{else if eq .Status "missed"}}<span class="{{status "incident" .Status}}">{{if .After}}{{tbdi "✕ nothing in time; after its end: %s" .After}}{{else}}{{t "✕ nothing fired"}}{{end}}</span>{{else if eq .Status "unreplayed"}}<span class="status-unknown">? {{t "before what was backtested"}}</span>{{else if eq .Status "covered"}}{{t "covered by one written down"}}{{else}}{{t .Status}}{{end}}{{with .Nearly}}<br><span class="quiet">{{t "nearly caught by %s" .}}</span>{{end}}{{if .NearlyMore}} <span class="quiet">{{t "and %d more" .NearlyMore}}</span>{{end}}</td>
@@ -20,9 +21,9 @@
 {{if not $ro}}
 <details id="add" class="add"{{if .Add}} open{{end}}><summary>{{t "Write one down"}}</summary>
 <form method="post" action="/incidents" class="grid">
-  <label>{{t "Title"}} <input name="title" required maxlength="200" aria-describedby="inc-title-eg"></label>
+  <label>{{t "Title"}}<span class="req"> {{t "(required)"}}</span> <input name="title" required maxlength="200" aria-describedby="inc-title-eg"></label>
   <p class="field-note"><small class="hint-text" id="inc-title-eg">{{t "For example: %s" (t "Checkout errors")}}</small></p>
-  <label>{{t "Start"}} <input name="start" type="datetime-local" required></label>
+  <label>{{t "Start"}}<span class="req"> {{t "(required)"}}</span> <input name="start" type="datetime-local" required></label>
   <label>{{t "End"}} <input name="end" type="datetime-local"></label>
   <label>{{t "Labels"}} <input name="labels" aria-describedby="inc-labels-eg"> <span class="quiet">{{with .Match}}{{t "matched on %s" .}}{{else}}{{tbdi "not matched on: no --match"}}{{end}}</span></label>
   <p class="field-note"><small class="hint-text" id="inc-labels-eg">{{t "For example: %s" "service=checkout service=cart"}}</small></p>
@@ -34,8 +35,9 @@
 {{end}}{{template "bottom" .}}{{end}}
 
 {{define "incident"}}{{$title := .View.ID}}{{with .View.Title}}{{$title = print $title " " .}}{{end}}{{template "top" (titled . $title)}}{{$loc := .Loc}}{{$ro := .Status.ReadOnly}}{{with .View}}
-<div class="head head-start"><h1>{{$title}}</h1>{{template "verdictbadge" .}}</div>
-{{if and (eq .Status "missed") .Nearly (not $ro)}}{{with index .Nearly 0}}<p class="primary-next"><a class="button" href="{{$.Link "/tasks" "rule" .Rule "incident" $.View.ID "kind" "tune" "title" (t "Make %s catch %s" .Rule $.View.ID) "team" ""}}#add">{{t "Add a task: make %s catch it" .Rule}}</a> <span>{{.Text}}.</span></p>{{end}}{{end}}
+<div class="head head-start"><h1>{{dated $title}}</h1>{{template "verdictbadge" .}}</div>
+{{if eq .Status "missed"}}{{if .Nearly}}{{with index .Nearly 0}}<p class="primary-next">{{if .May}}<a class="button" href="{{if .NewFor}}{{$.RuleAt .Rule "#propose" "tab" "proposals" "for" .NewFor "incident" $.View.ID}}{{else}}{{$.RuleAt .Rule "#propose" "tab" "proposals"}}{{end}}">{{if .NewFor}}{{t "Propose \"for\" %s on %s" .NewFor .Rule}}{{else}}{{t "Propose a new threshold on %s" .Rule}}{{end}}</a> <a class="button quiet" href="{{$.Link "/tasks" "rule" .Rule "incident" $.View.ID "kind" "tune" "title" (t "Make %s catch %s" .Rule $.View.ID) "team" .Team}}#add">{{t "Add a task: make %s catch it" .Rule}}</a>{{else}}{{template "off" (offTeam $ "Propose a change" "near-why" .Team)}}{{end}} <span>{{.Text}}.</span></p>{{end}}
+{{else if .Retro}}<p class="primary-next">{{if .MayPropose}}<a class="button" href="{{$.Link "/proposals/new" "incident" .ID}}">{{t "Propose a rule that catches %s" .ID}}</a>{{else}}{{template "off" (offOf $ "Propose a new rule" "editor" "new-rule-why")}}{{end}}{{if .Candidates}} <span>{{t "Rules about it didn't fire for it, below."}}</span>{{end}}</p>{{end}}{{end}}
 {{/* Its labels summed up: .Labels is the line its form changes, .Incident.Labels each name with its values. */}}{{$labels := labelsum .Incident.Labels}}
 <p class="lede">{{at $loc .Start}} → {{if .End.IsZero}}{{t "no end written down"}}{{else}}{{at $loc .End}}{{end}}{{if $labels.Names}} · {{template "labelnames" $labels}}{{end}}<br>
 {{with .Kinds}}{{t "During"}}:{{range .}} <span class="badge status-unknown"><bdi>{{.}}</bdi></span>{{end}}<br>{{end}}{{if eq .Origin "file"}}{{t "From the incidents file, which owns it."}}{{else if eq .Origin "copy"}}{{t "Copied in from the tool it is kept in, %s; it is changed there, not here." (at $loc .Updated)}}{{else if eq .Origin "ui"}}{{if .By}}{{t "Written here by %s, %s." .By (at $loc .Updated)}}{{else}}{{t "Written here, %s." (at $loc .Updated)}}{{end}}{{else}}{{if .State}}{{if .By}}{{t "Found from user impact; %s by %s." (t .State) .By}}{{else}}{{t "Found from user impact; %s." (t .State)}}{{end}}{{else}}{{t "Found from user impact."}}{{end}}{{end}}</p>
@@ -79,10 +81,14 @@
 {{if .Rows}}<details class="days"><summary>{{t "The firings, as a table"}}</summary>
 <div class="scroll" tabindex="0" role="region" aria-label="{{t "The firings, as a table"}}"><table>
 <thead><tr><th scope="col">{{t "Rule"}}</th><th scope="col" class="n">{{t "Fired"}}</th><th scope="col" class="n">{{t "○ Caught"}}</th><th scope="col" class="n">{{t "● Nothing"}}</th><th scope="col" class="n">{{t "Excused"}}</th><th scope="col">{{t "Started"}}</th></tr></thead>
-<tbody>{{range .Rows}}<tr><th scope="row"><bdi>{{.Rule}}</bdi></th><td class="n">{{.Firings}}</td><td class="n">{{.White}}</td><td class="n">{{.Black}}</td><td class="n">{{.Excused}}</td><td>{{or .Starts "–"}}{{with .More}} {{t "and %d more" .}}{{end}}{{range .Marks}}{{if eq .Kind "near"}} {{.Title}}{{end}}{{end}}</td></tr>{{end}}</tbody>
+<tbody>{{range .Rows}}<tr><th scope="row"><bdi>{{.Rule}}</bdi></th><td class="n">{{n .Firings}}</td><td class="n">{{n .White}}</td><td class="n">{{n .Black}}</td><td class="n">{{n .Excused}}</td><td>{{or .Starts "–"}}{{with .More}} {{t "and %d more" .}}{{end}}{{range .Marks}}{{if eq .Kind "near"}} {{.Title}}{{end}}{{end}}</td></tr>{{end}}</tbody>
 </table></div></details>{{end}}
 </section>{{end}}
 
+{{if .Candidates}}
+<h2>{{t "Rules about it that didn't fire"}}</h2>
+<p>{{range $i, $x := .Candidates}}{{if $i}}, {{end}}<a href="{{$.Rule $x}}"><bdi>{{$x}}</bdi></a>{{end}}{{with .CandidatesMore}} {{t "and %d more" .}}{{end}}. {{t "They carry a label this incident has, or their name or query says what it is about, and nothing they watch crossed its condition in time: look at what each watches, or propose a rule that does."}}</p>
+{{end}}
 {{if .Nearly}}
 <h2>{{t "Nearly caught by"}}</h2>
 <ul class="plain">{{range .Nearly}}<li><a href="{{$.Rule .Rule}}"><bdi>{{.Rule}}</bdi></a>: {{.Text}}.{{with .Cost}} <span class="quiet">{{.}}</span>{{end}}</li>{{end}}</ul>
@@ -91,7 +97,7 @@
 
 <h2>{{t "Tasks"}}</h2>
 {{template "tasklist" (on $ .Tasks)}}
-{{if not $ro}}<p><a href="{{$.Link "/tasks" "incident" .ID "kind" "write" "title" (t "A rule for %s" .ID) "team" ""}}">{{t "Add a task about this incident"}}</a></p>{{else}}<p>{{template "off" (offOf $ "Add a task about this incident" "editor" "incident-task-why")}}</p>{{end}}
+{{if or (not $ro) .TeamName}}<p><a href="{{$.Link "/tasks" "incident" .ID "kind" "write" "title" (t "A rule for %s" .ID) "team" .TeamName}}">{{t "Add a task about this incident"}}</a></p>{{else}}<p>{{template "off" (offOf $ "Add a task about this incident" "editor" "incident-task-why")}}</p>{{end}}
 
 {{template "comments" .Comments}}
 
@@ -101,7 +107,7 @@
 <form method="post" action="/incidents" class="grid">
   <input type="hidden" name="id" value="{{.ID}}">
   <label>{{t "Title"}} <input name="title" maxlength="200" value="{{.Title}}"></label>
-  <label>{{t "Start"}} <input name="start" type="datetime-local" required value="{{input $loc .Start}}"></label>
+  <label>{{t "Start"}}<span class="req"> {{t "(required)"}}</span> <input name="start" type="datetime-local" required value="{{input $loc .Start}}"></label>
   <label>{{t "End"}} <input name="end" type="datetime-local" value="{{input $loc .End}}"></label>
   <label>{{t "Labels"}} <input name="labels" value="{{.Labels}}"> <span class="quiet">{{if .Signal}}{{t "matched as its window was; with other labels, on %s, as any written down" (or $.View.Match (t "no label"))}}{{else}}{{with .Match}}{{t "matched on %s" .}}{{end}}{{end}}</span></label>
   <button>{{t "Save"}}</button>

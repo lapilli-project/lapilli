@@ -57,7 +57,7 @@ func TestRuleTabOf(t *testing.T) {
 	}
 	// Each tab is a link with the page context, the one shown current.
 	_, body, _ := get(t, h, "/rules/Errors?tab=versions&team=payments&weeks=4")
-	for _, want := range []string{`<a href="/rules/Errors?team=payments&amp;weeks=4">Summary</a>`,
+	for _, want := range []string{`<a href="/rules/Errors?team=payments&amp;weeks=4">Rule summary</a>`,
 		`<a href="/rules/Errors?tab=firings&amp;team=payments&amp;weeks=4">Firings <span class="count">`,
 		`<a href="/rules/Errors?tab=versions&amp;team=payments&amp;weeks=4" aria-current="page">Versions <span class="count">1</span></a>`,
 		`<a href="/rules/Errors?tab=proposals&amp;team=payments&amp;weeks=4">Proposals <span class="count">1</span></a>`,
@@ -393,7 +393,7 @@ func TestRuleActions(t *testing.T) {
 	s, _ := a11yServer(t)
 	_, body, _ := get(t, s.Handler(), "/rules/Errors?team=payments")
 	for _, want := range []string{`<a class="button" href="/rules/Errors?tab=proposals&amp;team=payments#propose">Propose a change</a>`,
-		`<a class="button quiet" href="/tasks?kind=tune&amp;rule=Errors&amp;team=payments&amp;title=Tune&#43;Errors">Add a task</a>`,
+		`<a class="button quiet" href="/tasks?for_team=payments&amp;kind=tune&amp;rule=Errors&amp;team=payments&amp;title=Tune&#43;Errors">Add a task</a>`,
 		`<a class="button quiet" href="/rules/Errors?edit=note&amp;team=payments#note">Edit the note</a>`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("no %s", want)
@@ -418,14 +418,15 @@ func TestRuleActions(t *testing.T) {
 	_, body, _ = get(t, s.Handler(), "/rules/Errors")
 	want := `<p class="rule-actions"><span class="action-off"><button type="button" disabled aria-describedby="rule-why-1">Propose a change</button></span> ` +
 		`<span class="action-off"><button class="quiet-button" type="button" disabled aria-describedby="rule-why-1">Add a task</button></span> ` +
-		`<span class="action-off"><button class="quiet-button" type="button" disabled aria-describedby="rule-why-1">Edit the note</button> ` +
+		`<span class="action-off"><button class="quiet-button" type="button" disabled aria-describedby="rule-why-1">Edit the note</button></span> ` +
+		`<span class="action-off"><button class="quiet-button" type="button" disabled aria-describedby="rule-why-1">Add a quiet window for this rule</button> ` +
 		`<span id="rule-why-1" class="why">Read-only: lapilli serve was started with --read-only</span></span> </p>`
 	if !containsPlain(body, want) {
 		t.Errorf("read-only: no %s", want)
 	}
 
-	// A team's editor adds their team's tasks and edits its notes, and
-	// proposes nothing.
+	// A team's editor proposes to, adds tasks about and edits the notes of
+	// their team's rules, as the writes let them.
 	r, pay, search := rolesServer(t, nil)
 	if _, err := r.l.PutGrant(context.Background(), ledger.Grant{Who: "user:pat@example.com", TeamID: pay}, "boss"); err != nil {
 		t.Fatal(err)
@@ -434,8 +435,7 @@ func TestRuleActions(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, body, _ = ui(t, r.Handler(), http.MethodGet, "/rules/Errors", "pat@example.com", "", nil)
-	for _, want := range []string{`<span class="action-off"><button type="button" disabled aria-describedby="rule-why-1">Propose a change</button> ` +
-		`<span id="rule-why-1" class="why">Editors only</span></span>`, `">Add a task</a>`, `">Edit the note</a>`} {
+	for _, want := range []string{`">Propose a change</a>`, `">Add a task</a>`, `">Edit the note</a>`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("a team's editor: no %s", want)
 		}
@@ -445,10 +445,11 @@ func TestRuleActions(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, body, _ = ui(t, r.Handler(), http.MethodGet, "/rules/Errors", "pat@example.com", "", nil)
-	for _, want := range []string{`<span id="rule-why-1" class="why">Editors only</span>`,
-		`<span class="action-off"><button class="quiet-button" type="button" disabled aria-describedby="rule-why-2">Add a task</button></span> ` +
-			`<span class="action-off"><button class="quiet-button" type="button" disabled aria-describedby="rule-why-2">Edit the note</button> ` +
-			`<span id="rule-why-2" class="why">Only <bdi>search</bdi>&#39;s editors</span></span>`} {
+	for _, want := range []string{`<span class="action-off"><button type="button" disabled aria-describedby="rule-why-1">Propose a change</button></span> ` +
+		`<span class="action-off"><button class="quiet-button" type="button" disabled aria-describedby="rule-why-1">Add a task</button></span> ` +
+		`<span class="action-off"><button class="quiet-button" type="button" disabled aria-describedby="rule-why-1">Edit the note</button></span> ` +
+		`<span class="action-off"><button class="quiet-button" type="button" disabled aria-describedby="rule-why-1">Add a quiet window for this rule</button> ` +
+		`<span id="rule-why-1" class="why">Only <bdi>search</bdi>&#39;s editors</span></span>`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("a team's editor, of another team's rule: no %s", want)
 		}
@@ -462,7 +463,7 @@ func TestRuleBar(t *testing.T) {
 	s, _ := a11yServer(t)
 	_, body, _ := get(t, s.Handler(), "/rules/Errors?tab=firings&zzz=1&edit=note&team=payments")
 	// Each period a link, taken at once, keeping the tab and the team.
-	want := `<div class="ctx" role="group" aria-label="Period"><span class="bar-k" id="bar-period">Period</span><ul class="seg" aria-labelledby="bar-period"><li><a href="/rules/Errors?tab=firings&amp;team=payments&amp;weeks=1">1 week</a></li>`
+	want := `<div class="ctx" role="group" aria-label="Period"><span class="bar-k" id="bar-period">Period</span><ul class="seg" aria-labelledby="bar-period"><li><a href="/rules/Errors?tab=firings&amp;team=payments&amp;weeks=1">This week</a></li>`
 	if !strings.Contains(body, want) || strings.Contains(unlinked(body), "zzz") {
 		t.Errorf("the bar: no %s, or zzz in it", want)
 	}
@@ -470,11 +471,11 @@ func TestRuleBar(t *testing.T) {
 		t.Error("a rule's page isn't twelve weeks unless asked")
 	}
 	_, body, _ = get(t, s.Handler(), "/rules/Errors?weeks=4")
-	if !strings.Contains(body, `aria-current="true">4 weeks</a>`) || !strings.Contains(body, "The last 4 weeks, from 2026-10-12.") {
+	if !strings.Contains(body, `aria-current="true">4 weeks</a>`) || !strings.Contains(body, "3 whole weeks and this week so far, from 2026-10-12.") {
 		t.Error("weeks=4: not four weeks")
 	}
 	_, body, _ = get(t, s.Handler(), "/rules/Errors?weeks=1")
-	if !strings.Contains(body, "The last week, from 2026-11-02.") {
+	if !strings.Contains(body, "This week so far, from 2026-11-02.") {
 		t.Error("weeks=1: not the last week")
 	}
 }
@@ -504,7 +505,7 @@ func TestRuleBadgeLegend(t *testing.T) {
 			got = append(got, squashed(nodeText(n)))
 		}
 	}
-	want := []string{"● Noisy", "⚠︎ Caught nothing", "? No record", "○ OK", "– Silent", "⧉ Spare", "≠ Differs", "◌ Not backtested", "⇣ Recorded only", "✓ keep", "± tune", "⊘ retire",
+	want := []string{"● Noisy", "⚠︎ Caught nothing", "? No record", "○ OK", "– Didn't fire", "⧉ Spare", "≠ Differs", "◌ Not backtested", "⇣ Recorded only", "✓ keep", "± tune", "⊘ retire",
 		"✎ Proposed", "⚠︎ Problems to check", "✕ Broken"}
 	if !slices.Equal(got, want) {
 		t.Errorf("legend %q, want %q", got, want)
@@ -594,7 +595,7 @@ func TestVersionsBounded(t *testing.T) {
 	if n := strings.Count(body, "<pre>errors &gt; "); n != 25 {
 		t.Errorf("%d versions in the table, want 25", n)
 	}
-	if !regexp.MustCompile(`<span class="del" data-ln="[ 0-9]*">-expr: errors &gt; 28</span>\n<span class="ins" data-ln="[ 0-9]*">&#43;expr: errors &gt; 29</span>\n<span class="same" data-ln="[ 0-9]*"> for: 2m</span>`).MatchString(body) {
+	if !regexp.MustCompile(`<span class="del" data-ln="[ 0-9]*"><del>-expr: errors &gt; 28</del></span>\n<span class="ins" data-ln="[ 0-9]*"><ins>&#43;expr: errors &gt; 29</ins></span>\n<span class="same" data-ln="[ 0-9]*"> for: 2m</span>`).MatchString(body) {
 		t.Error("the latest version isn't beside the one before")
 	}
 	if strings.Contains(body, "&#43;expr: errors &gt; 9<") {
@@ -997,7 +998,7 @@ func TestRuleGlance(t *testing.T) {
 		t.Errorf("%d days, the last %s", len(v.Strip.Days), v.Strip.Days[len(v.Strip.Days)-1].Day)
 	}
 	for _, d := range v.Strip.Days {
-		if d.Kind != dayKind(d.Span) {
+		if d.Kind != dayKind(d.Span) && !(d.Kind == "unknown" && dayKind(d.Span) == "none") {
 			t.Errorf("%s: %s, its stones %+v", d.Day, d.Kind, d.Span)
 		}
 	}
@@ -1021,6 +1022,11 @@ func TestRuleGlance(t *testing.T) {
 		case n.Data == "title" && nodeWithin(n, atom.Svg):
 			m := title.FindStringSubmatch(nodeText(n))
 			if m == nil {
+				// A day before the ledger held the rule's firings: not known.
+				if txt := nodeText(n); len(txt) > 10 && strings.Contains(txt, ": not known: before the ledger held this rule's firings") {
+					drawn[txt[:10]] = []string{"unknown"}
+					continue
+				}
 				t.Fatalf("a cell says %q", nodeText(n))
 			}
 			marks := strings.TrimPrefix(m[6], "; ")
@@ -1058,6 +1064,8 @@ func TestRuleGlance(t *testing.T) {
 			}
 			if len(cells) == 7 {
 				rows[cells[0]] = []string{cells[1], cells[2], cells[3], cells[4], cells[6]}
+			} else if len(cells) == 4 && strings.HasPrefix(cells[1], "not known:") {
+				rows[cells[0]] = []string{"unknown"}
 			}
 		}
 	}
@@ -1080,7 +1088,7 @@ func TestRulePanelText(t *testing.T) {
 	if code != http.StatusOK {
 		t.Fatalf("/rules/R20: %d", code)
 	}
-	for _, want := range []string{"The last 12 weeks, from 2026-08-17.", `<dd class="big">–</dd>`, "no firing", "no notification kept", "not set beside what really fired"} {
+	for _, want := range []string{"11 whole weeks and this week so far, from 2026-08-17.", `<dd class="big">–</dd>`, "no firing", "no notification kept", "not set beside what really fired"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("/rules/R20: no %s", want)
 		}
@@ -1110,10 +1118,10 @@ func TestRuleTabNames(t *testing.T) {
 	}
 	s, _ := a11yServer(t)
 	for lang, want := range map[string][]string{
-		"en": {`<nav class="ruletabs" aria-label="This rule">`, `aria-current="page">Summary</a>`, `>Firings <span class="count">`, `>Proposals <span class="count">`},
-		"ko": {`<nav class="ruletabs" aria-label="이 규칙">`, `aria-current="page">요약</a>`, `>알림 <span class="count">`, `>변경 제안 <span class="count">`, `>버전 <span class="count">`, `>활동 <span class="count">`},
-		"es": {`<nav class="ruletabs" aria-label="Esta regla">`, `aria-current="page">Resumen</a>`, `>Disparos <span class="count">`},
-		"ja": {`<nav class="ruletabs" aria-label="このルール">`, `aria-current="page">概要</a>`},
+		"en": {`<nav class="ruletabs" aria-label="This rule">`, `aria-current="page">Rule summary</a>`, `>Firings <span class="count">`, `>Proposals <span class="count">`},
+		"ko": {`<nav class="ruletabs" aria-label="이 규칙">`, `aria-current="page">규칙 요약</a>`, `>알림 <span class="count">`, `>변경 제안 <span class="count">`, `>버전 <span class="count">`, `>활동 <span class="count">`},
+		"es": {`<nav class="ruletabs" aria-label="Esta regla">`, `aria-current="page">Resumen de la regla</a>`, `>Disparos <span class="count">`},
+		"ja": {`<nav class="ruletabs" aria-label="このルール">`, `aria-current="page">ルールの概要</a>`},
 	} {
 		r := httptest.NewRequest(http.MethodGet, "/rules/Errors", nil)
 		r.Header.Set("Accept-Language", lang)

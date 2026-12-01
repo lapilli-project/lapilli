@@ -1,14 +1,18 @@
-{{define "overview"}}{{$title := t "Nothing judged yet"}}{{if not .View.Empty}}{{$title = t "Week of %s" (day .Loc .View.From)}}{{end}}{{template "top" (titled . $title)}}{{$loc := .Loc}}{{with .View}}{{$d := .}}
+{{define "overview"}}{{$title := t "Nothing judged yet"}}{{$ptitle := $title}}{{if not .View.Empty}}{{$title = t "Week of %s" (day .Loc .View.From)}}{{$ptitle = print (t "Overview") " · " $title}}{{end}}{{template "top" (titled . $ptitle)}}{{$loc := .Loc}}{{with .View}}{{$d := .}}
 {{if .Empty}}
-<h1>{{$title}}</h1>
+<h1>{{dated $title}}</h1>
 {{template "setup" (on $ .SetUp)}}
 {{template "empty" (emptyOf "first" "" "The first run backtests the rules over the weeks before it started; this page fills in when it has. It can take a few minutes for a busy set of rules.")}}
 {{with .Run}}{{if eq .Kind "held"}}<p class="status-warn"><span aria-hidden="true">⚠&#xFE0E;</span> {{t "The first run waits: %s." .Error}}</p>{{else if and $.View.ReplayFailed (ge $.View.ReplayFailed $.View.ReplayOf)}}<p class="status-bad">{{template "replaynone" (on $ $.View)}}</p>{{else if .Error}}<p class="status-bad"><span aria-hidden="true">✕</span> {{t "Last run %s, failed: %s." (at $loc .Finished) .Error}} <a href="{{$.Link "/runs"}}">{{t "Run history"}}</a></p>{{end}}{{end}}
 {{else}}
-<h1>{{$title}}</h1>
+<h1>{{dated $title}}</h1>
+{{template "saved" $}}
 {{template "setup" (on $ .SetUp)}}
 <p class="lede">{{t "Compared with the week before. Trends below cover 12 weeks."}}</p>
+{{with .SoFar}}<p class="headline" id="so-far">{{.}}</p>{{end}}
 {{with .Headline}}<p class="headline">{{.}}</p>{{end}}
+{{if .TeamNoRules}}<p class="notice status-unknown"><span class="sign" aria-hidden="true">?</span> {{t "This team owns no rule yet, so there is nothing to count: a rule is a team's by its labels."}} <a href="{{$.Link "/teams"}}">{{t "Teams"}}</a></p>{{end}}
+{{with .UnownedMissed}}<p class="notice status-unknown"><span class="sign" aria-hidden="true">?</span> {{unowned . $.View.UnownedWeeks}} <a href="{{$.Link "/teams"}}">{{t "Teams"}}</a></p>{{end}}
 {{with .Run}}{{if eq .Kind "held"}}<p class="status-warn">{{t "Last run %s, held: %s." (at $loc .Finished) .Error}}</p>{{else if and $d.ReplayFailed (ge $d.ReplayFailed $d.ReplayOf)}}<p class="status-bad">{{template "replaynone" (on $ $d)}}</p>{{else if .Error}}<p class="status-bad">{{t "Last run %s, failed: %s." (at $loc .Finished) .Error}}</p>{{else if $d.ReplayFailed}}<p class="status-warn"><span aria-hidden="true">⚠&#xFE0E;</span> {{t "Last run %s: %d of %d rules couldn't be backtested." (at $loc $d.ReplayWhen) $d.ReplayFailed $d.ReplayOf}} <a href="{{$.Link "/runs"}}">{{t "Run history"}}</a></p>{{end}}{{end}}
 {{if .Backlog}}<p><strong class="status-info"><span aria-hidden="true">↻</span> {{t "Catching up: firings are in up to %s." (at $loc .Cursor)}}</strong></p>{{end}}
 
@@ -25,7 +29,7 @@
 
 <section class="card look" aria-labelledby="look-h">
   <h2 id="look-h">{{t "What to look at"}}</h2>
-  {{if .Actions}}<div class="scroll" tabindex="0" role="region" aria-labelledby="look-h"><table class="look-table">
+  {{if .Actions}}<div class="scroll"><table class="look-table" aria-labelledby="look-h">
   <thead><tr><th scope="col">{{t "What"}}</th><th scope="col">{{t "Why"}}</th><th scope="col">{{t "Suggested action"}}</th><th scope="col">{{t "Task"}}</th></tr></thead>
   <tbody>{{range .Items}}{{$rule := .Rule}}{{$n := len .Rows}}{{range $i, $r := .Rows}}{{with $r}}<tr{{if $rule}}{{if gt $n 1}} class="look-group{{if .Last}} look-end{{end}}"{{end}}{{end}}>
     {{if not $rule}}<th scope="row" class="look-what"><a href="{{$.Link .A.Href}}"><bdi>{{or .A.Name .A.Rule .A.Text}}</bdi></a></th>{{else if eq $i 0}}<th scope="row" class="look-what" rowspan="{{$n}}"><a href="{{$.Rule $rule}}"><bdi>{{$rule}}</bdi></a></th>{{end}}
@@ -46,14 +50,14 @@
 </section>{{end}}
 {{if .Heat}}
 <section class="card wide">
-  <h2>{{t "Where the noise is"}}</h2>
+  <h2 id="heat-h">{{t "Where the noise is"}}</h2>
   <p class="quiet">{{t "The rules whose firings caught nothing most often in the last four weeks, week by week: the darker, the more."}}
   <span class="heat-scale" aria-hidden="true">{{t "fewer"}} <i class="h1"></i><i class="h2"></i><i class="h3"></i><i class="h4"></i><i class="h5"></i> {{t "more"}}</span></p>
   <p class="quiet">{{t "The week so far is dashed, and left out of the shades."}}</p>
   {{if .HeatLeft}}<p class="quiet">{{t "Weeks with no incident written down to judge them by are left out: what fired then caught nothing written down, which is no noise known."}}</p>{{end}}
-  <div class="scroll"><table class="heat">
+  <div class="scroll" tabindex="0" role="region" aria-labelledby="heat-h"><table class="heat" aria-labelledby="heat-h">
     <thead><tr><th scope="col" class="hr">{{t "Rule"}}</th>{{range .HeatWeeks}}<th scope="col" class="hw{{if .Partial}} hp-col{{end}}">{{.Label}}{{if .Partial}}<br><small>{{t "so far"}}</small>{{end}}</th>{{end}}<th scope="col" class="n">{{t "Nothing, 4 weeks"}}</th><th scope="col" class="n">{{t "Episodes"}}</th></tr></thead>
-    <tbody>{{range .Heat}}<tr><th scope="row" class="hn"><a href="{{$.Rule .Name}}" data-name="{{.Name}}"><bdi>{{.Name}}</bdi></a></th>{{range .Cells}}<td class="hc {{.Class}}{{if .Partial}} partial hp-col{{end}}" title="{{.Title}}"><span class="vh">{{.Black}}</span></td>{{end}}<td class="n">{{.Black}}</td><td class="n">{{if .Counted}}{{.Episodes}}{{else}}–{{end}}</td></tr>{{end}}</tbody>
+    <tbody>{{range .Heat}}<tr><th scope="row" class="hn"><a href="{{$.Rule .Name}}" data-name="{{.Name}}"><bdi>{{.Name}}</bdi></a></th>{{range .Cells}}<td class="hc {{.Class}}{{if .Partial}} partial hp-col{{end}}" title="{{.Title}}">{{if .Black}}<span class="hv">{{.Black}}</span>{{else}}<span class="vh">{{.Black}}</span>{{end}}</td>{{end}}<td class="n">{{n .Black}}</td><td class="n">{{if .Counted}}{{.Episodes}}{{else}}–{{end}}</td></tr>{{end}}</tbody>
   </table></div>
 </section>
 {{end}}
@@ -113,8 +117,8 @@
 <tbody>{{range .Weeks}}
 <tr{{if .Current}} class="current"{{end}}>
   <td class="t"><span class="d">{{day $loc .Start}}</span>{{if .Current}} {{t "(so far, %d of 7 days)" .Days}}{{end}}{{if .Changed}} <span class="tag" title="{{t "the rules changed this week"}}">{{t "rules changed"}}</span>{{end}}{{if .DeployMark}} <span class="tag">{{t "deploys"}}</span>{{end}}{{if .Quiet}} <span class="tag">{{t "a quiet window"}}</span>{{end}}{{if .NotReplayed}} <span class="tag status-unknown">{{t "not backtested"}}</span>{{else if .NoRecord}} <span class="tag status-unknown" title="{{t "no incident written down in it or in the two weeks before it: its firings are counted, not judged"}}">{{t "no record"}}</span>{{end}}</td>
-  {{if .NotReplayed}}<td class="n" colspan="{{$.View.WeekCols}}">–</td>{{else}}<td class="n">{{.Firings}}</td><td class="n">{{.White}}</td><td class="n">{{.Nothing}}</td>{{if $.View.Stones.Unjudged}}<td class="n">{{.NotJudged}}</td>{{end}}<td class="n">{{.Precision}}</td><td class="n">{{if .NoRecord}}–{{else}}{{.Noisy}}{{end}}</td><td class="n">{{.Refired}}</td>{{if $.View.Deploys}}<td class="n">{{.Deploys}}</td>{{end}}
-  <td class="n">{{.Incidents}}</td><td class="n">{{.Caught}}</td><td class="n">{{.NoisyOnly}}</td><td class="n">{{if .Missed}}<span class="status-bad">{{.Missed}}</span>{{else}}{{.Missed}}{{end}}</td>{{end}}
+  {{if .NotReplayed}}<td class="n" colspan="{{$.View.WeekCols}}">–</td>{{else}}<td class="n">{{n .Firings}}</td><td class="n">{{n .White}}</td><td class="n">{{n .Nothing}}</td>{{if $.View.Stones.Unjudged}}<td class="n">{{n .NotJudged}}</td>{{end}}<td class="n">{{n .Precision}}</td><td class="n">{{if .NoRecord}}–{{else}}{{.Noisy}}{{end}}</td><td class="n">{{n .Refired}}</td>{{if $.View.Deploys}}<td class="n">{{n .Deploys}}</td>{{end}}
+  <td class="n">{{n .Incidents}}</td><td class="n">{{n .Caught}}</td><td class="n">{{n .NoisyOnly}}</td><td class="n">{{if .Missed}}<span class="status-bad">{{.Missed}}</span>{{else}}{{.Missed}}{{end}}</td>{{end}}
 </tr>{{end}}</tbody>
 </table></div>
 
@@ -178,7 +182,7 @@ neither, as no record leaves it, in neither. */}}
 of. */}}
 {{define "lookform"}}{{$a := .A}}{{if and $a.May $a.Goal}}<form method="post" action="/goals/task" class="track"><input type="hidden" name="goal" value="{{$a.Goal}}"><input type="hidden" name="team" value="{{$a.GoalTeam}}"><input type="hidden" name="week" value="{{$a.Week}}">{{with $a.Occurrence}}<input type="hidden" name="occurrence" value="{{.}}">{{end}}<input type="hidden" name="back" value="{{.P.Link .P.Path}}"><button class="quiet-button">{{t "Make it a task"}}</button></form>
     {{else if and $a.May $a.Expect}}<form method="post" action="/expectations/task" class="track"><input type="hidden" name="rule" value="{{$a.Rule}}"><input type="hidden" name="expect" value="{{$a.Expect}}"><input type="hidden" name="week" value="{{$a.ExpectWeek}}"><input type="hidden" name="back" value="{{.P.Link .P.Path}}"><button class="quiet-button">{{t "Make it a task"}}</button></form>
-    {{else if $a.May}}<form method="post" action="/tasks" class="track"><input type="hidden" name="title" value="{{$a.Title}}"><input type="hidden" name="kind" value="{{$a.Kind}}"><input type="hidden" name="rule" value="{{$a.Rule}}"><input type="hidden" name="incident" value="{{$a.Incident}}"><input type="hidden" name="back" value="{{.P.Link .P.Path}}"><button class="quiet-button">{{t "Make it a task"}}</button></form>
+    {{else if $a.May}}<form method="post" action="/tasks" class="track"><input type="hidden" name="suggested" value="1"><input type="hidden" name="title" value="{{$a.Title}}"><input type="hidden" name="kind" value="{{$a.Kind}}"><input type="hidden" name="rule" value="{{$a.Rule}}"><input type="hidden" name="incident" value="{{$a.Incident}}"><input type="hidden" name="back" value="{{.P.Link .P.Path}}"><button class="quiet-button">{{t "Make it a task"}}</button></form>
     {{end}}{{end}}
 
 {{/* The last run replayed none of the rules: plainly, with where to see why. */}}
@@ -192,6 +196,7 @@ overview: each is said until it is done, and the card goes with the last. */}}
   {{if .Teams}}<li>{{if eq .Teams 1}}{{t "The rules' labels suggest 1 team"}}{{else}}{{t "The rules' labels suggest %d teams" .Teams}}{{end}} <a href="{{$p.Link "/teams#suggested"}}">{{t "Make them"}}</a></li>{{end}}
   {{if .Incidents}}<li><a href="{{$p.Link "/settings#incident-sources" "tab" "status"}}">{{t "Incidents: connect a source"}}</a></li>{{end}}
   {{if .Digest}}<li><a href="{{$p.Link "/settings#notifications" "tab" "status"}}">{{t "The weekly digest goes nowhere."}}</a></li>{{end}}
+  {{if .Approvers}}<li>{{if $p.Status.Admin}}<a href="{{$p.Link "/roles"}}">{{t "No one can approve a change yet: name approvers."}}</a>{{else}}{{t "No one can approve a change yet: an admin names approvers."}}{{end}}</li>{{end}}
   </ul>
 </section>{{end}}{{end}}
 

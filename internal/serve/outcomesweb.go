@@ -227,9 +227,9 @@ func thenNow(l string, then, now period) []tile {
 	var out []tile
 	x := tile{Label: tr(l, "Precision"), Value: "–"}
 	if a, ok := pct(now); ok {
-		x.Value = fmt.Sprintf("%.0f%%", 100*a)
+		x.Value = shareText(a, 0)
 		if b, ok := pct(then); ok {
-			x.Of = tr(l, "then %s", fmt.Sprintf("%.0f%%", 100*b))
+			x.Of = tr(l, "then %s", shareText(b, 0))
 			// A change between the shares shown, as the weeks' and the
 			// incidents' are: the same share is neither better nor worse.
 			if ra, rb := math.RoundToEven(100*a), math.RoundToEven(100*b); ra != rb {
@@ -242,6 +242,25 @@ func thenNow(l string, then, now period) []tile {
 	weekly := func(label string, n func(period) int, better int) {
 		a, b := now.perWeek(n(now)), then.perWeek(n(then))
 		x := tile{Label: tr(l, label), Value: fmt.Sprintf("%.0f", a), Of: tr(l, "then %s", fmt.Sprintf("%.0f", b))}
+		// Firings not judged aren't known to have caught something or
+		// nothing, and are left out of this count: with some in either
+		// period the two aren't alike, and no change is said, nor an
+		// estimate made. Under the value, how many a week there were.
+		if better < 0 && (then.Unjudged > 0 || now.Unjudged > 0) {
+			unjudged := func(p period) string {
+				switch w := p.perWeek(p.Unjudged); {
+				case p.Unjudged == 0:
+					return tr(l, "none")
+				case w < 0.5:
+					return tr(l, "under 1 a week")
+				default:
+					return tr(l, "%d a week", int(math.Round(w)))
+				}
+			}
+			x.Note = tr(l, "Not judged: %[1]s then, %[2]s now", unjudged(then), unjudged(now))
+			out = append(out, x)
+			return
+		}
 		// A change between the numbers shown, as "%.0f" rounds them, then
 		// measured over a span: none to four a week is four more, and one
 		// to three is three times one, not what the unrounded rates were.
@@ -253,7 +272,7 @@ func thenNow(l string, then, now period) []tile {
 		out = append(out, x)
 	}
 	weekly("Firings a week", func(p period) int { return p.Firings }, 0)
-	weekly("Firings that caught nothing, a week", func(p period) int { return p.Firings - p.White }, -1)
+	weekly("Firings that caught nothing, a week", func(p period) int { return p.Firings - p.White - p.Unjudged }, -1)
 	x = tile{Label: tr(l, "Incidents missed"), Value: "–"}
 	if now.Incidents > 0 {
 		x.Value = tr(l, "%d of %d", now.Missed, now.Incidents)
@@ -266,7 +285,7 @@ func thenNow(l string, then, now period) []tile {
 				up, amount := ptChange(l, a, b)
 				// The value is counts, so the change is said with the
 				// shares it is between: points, from the earlier share.
-				was := fmt.Sprintf("%.0f%%", 100*b)
+				was := shareText(b, 0)
 				if up {
 					x.Delta = tr(l, "Up %[1]s from %[2]s", amount, was)
 				} else {
