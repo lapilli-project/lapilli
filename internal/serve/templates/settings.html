@@ -96,7 +96,7 @@ line on what it does, and what serve was started with. */}}
 <div class="scroll" tabindex="0" role="region" aria-labelledby="runs-h"><table>
 <thead><tr><th scope="col">{{t "Kind"}}</th><th scope="col">{{t "Started"}}</th><th scope="col">{{t "Period"}}</th><th scope="col" class="n">{{t "Firings"}}</th><th scope="col">{{t "How it ended"}}</th><th scope="col">{{t "Not backtested"}}</th></tr></thead>
 <tbody>{{range .Runs}}
-<tr><td>{{t .Kind}}</td><td class="t">{{at $loc .Started}}</td><td class="t">{{at $loc .From}} → {{at $loc .To}}</td><td class="n">{{.Firings}}</td>
+<tr><td>{{t .Kind}}</td><th scope="row" class="t id">{{at $loc .Started}}</th><td class="t">{{at $loc .From}} → {{at $loc .To}}</td><td class="n">{{.Firings}}</td>
 <td>{{if eq .Kind "held"}}<span class="status-warn"><span aria-hidden="true">⚠&#xFE0E;</span> {{t "held"}}{{with .Error}}: {{.}}{{end}}</span>{{else if .Error}}<span class="status-bad"><span aria-hidden="true">✕</span> {{t "failed"}}: {{flagsAsCode .Error}}</span>{{else}}<span class="status-ok"><span aria-hidden="true">✓</span> {{t "ok"}}</span>{{end}}</td>
 <td>{{with .Failed}}<span class="status-warn">{{range $rule, $why := .}}{{$rule}}: {{$why}}<br>{{end}}</span>{{else}}<span class="quiet">–</span>{{end}}</td></tr>{{else}}<tr><td colspan="6" class="quiet">{{t "None yet."}}</td></tr>{{end}}</tbody>
 </table></div>
@@ -234,7 +234,7 @@ take away, give back to the start, try and read again; and the rule
 entries. */}}
 {{define "namedcriteria"}}{{$p := .P}}{{$loc := .P.Loc}}{{$edit := and .P.Status.Admin (not .V.NoHistory)}}{{with .V}}
 <p class="notice status-info"><span class="sign" aria-hidden="true">i</span> {{tbdi "Named impact signals, each read, started and judged on its own: set where serve starts (--impact NAME=PROMQL, --impact-file, the chart's impact), or here by an admin. What is set here is kept over what serve was started with of the same name; back to the start gives that back."}}</p>
-<div class="scroll" tabindex="0" role="region" aria-label="{{t "Impact signals"}}"><table id="impact-signals">
+<div class="scroll"><table id="impact-signals"><caption class="vh">{{t "Impact signals"}}</caption>
 <caption>{{t "Impact signals"}}</caption>
 <thead><tr><th scope="col">{{t "Signal"}}</th><th scope="col">{{t "How long it must last"}}</th><th scope="col">{{t "Matched on"}}</th><th scope="col">{{t "Keeps the record"}}</th><th scope="col">{{t "Started with"}}</th></tr></thead>
 <tbody>{{range .Named}}<tr id="signal-{{.Name}}"><th scope="row"><a href="#signal-{{.Name}}-h"><code><bdi>{{.Name}}</bdi></code></a></th><td>{{.For}}{{with .Lead}}<br><span class="quiet">{{t "lead %s" .}}</span>{{end}}</td><td>{{if .Follows}}{{t "the match in effect"}}{{else if .Match}}<code><bdi>{{join .Match ", "}}</bdi></code>{{else}}{{t "no label"}}{{end}}</td>

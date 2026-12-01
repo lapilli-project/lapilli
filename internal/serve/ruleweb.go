@@ -29,7 +29,7 @@ import (
 // in the sidebar. The overview, named Summary, is the one a page shows
 // without tab=, or with one it doesn't have.
 var ruleTabs = []struct{ id, name string }{
-	{"overview", "Summary"}, {"firings", "Firings"}, {"versions", "Versions"}, {"proposals", "Proposals"}, {"expectations", "Expectations"},
+	{"overview", "Rule summary"}, {"firings", "Firings"}, {"versions", "Versions"}, {"proposals", "Proposals"}, {"expectations", "Expectations"},
 	{"activity", "Activity"},
 }
 

@@ -1722,35 +1722,42 @@ func checkTask(t *Task) error {
 	if t.Kind == "" {
 		t.Kind = "other"
 	}
-	switch {
-	case t.Title == "":
-		return invalid("a task needs a title")
-	case !slices.Contains(Kinds, t.Kind):
-		return invalid("kind %q: want one of %s", t.Kind, strings.Join(Kinds, ", "))
-	case !slices.Contains(TaskStatuses, t.Status):
-		return invalid("status %q: want one of %s", t.Status, strings.Join(TaskStatuses, ", "))
+	// Every mistake is reported, not the first alone, so that a form with
+	// several is answered once.
+	var errs []error
+	if t.Title == "" {
+		errs = append(errs, invalid("a task needs a title"))
+	}
+	if !slices.Contains(Kinds, t.Kind) {
+		errs = append(errs, invalid("kind %q: want one of %s", t.Kind, strings.Join(Kinds, ", ")))
+	}
+	if !slices.Contains(TaskStatuses, t.Status) {
+		errs = append(errs, invalid("status %q: want one of %s", t.Status, strings.Join(TaskStatuses, ", ")))
 	}
 	if strings.ContainsFunc(t.Assignee, unicode.IsControl) {
-		return invalid("an assignee is a name, on one line")
+		errs = append(errs, invalid("an assignee is a name, on one line"))
 	}
 	if t.Goal != "" {
 		if err := CheckGoalName(t.Goal); err != nil {
-			return err
+			errs = append(errs, err)
 		}
 	}
 	if t.Link != "" {
 		u, err := url.Parse(t.Link)
 		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || len(t.Link) > maxLink {
-			return invalid("a task's link is an http or https URL, up to %d bytes", maxLink)
-		}
-		if u.User != nil {
-			return invalid("a link has no user name in it: one that looks like a site's and goes to another")
+			errs = append(errs, invalid("a task's link is an http or https URL, up to %d bytes", maxLink))
+		} else if u.User != nil {
+			errs = append(errs, invalid("a link has no user name in it: one that looks like a site's and goes to another"))
 		}
 	}
-	return errors.Join(checkText("a title is %d characters at most", t.Title, 200), checkText("a task's text is %d characters at most", t.Body, 10000),
+	return errors.Join(append(errs, checkText("a title is %d characters at most", t.Title, 200), checkText("a task's text is %d characters at most", t.Body, 10000),
 		checkText("an assignee is %d characters at most", t.Assignee, 200), checkText("a rule's name is %d characters at most", t.Rule, 500),
-		checkText("an incident's id is %d characters at most", t.Incident, 64))
+		checkText("an incident's id is %d characters at most", t.Incident, 64))...)
 }
+
+// CheckTask is the mistakes in a task as it would be kept, all of them, or
+// nil: what a form answers at once, the due date it parsed apart.
+func CheckTask(t Task) error { return checkTask(&t) }
 
 // DeleteTask deletes a task and its comments.
 func (l *Ledger) DeleteTask(ctx context.Context, id int64, by string) error {

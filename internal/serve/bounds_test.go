@@ -388,7 +388,7 @@ func TestFreeze(t *testing.T) {
 			t.Errorf("%s approving during the freeze: %d %s", who, code, zzMsg(body))
 		}
 	}
-	if _, body, _ := ui(t, h, http.MethodGet, "/proposals/"+itoa(during), ana, "", nil); !strings.Contains(body, `disabled aria-describedby="approve-why"`) ||
+	if _, body, _ := ui(t, h, http.MethodGet, "/proposals/"+itoa(during), ana, "", nil); !strings.Contains(body, `aria-disabled="true" aria-describedby="approve-why"`) ||
 		!strings.Contains(body, "Held by a change freeze, <bdi>Black Friday</bdi>, until it ends") || !strings.Contains(body, "2026-11-30 00:00") {
 		t.Error("the page doesn't say the freeze holds it, or offers the form")
 	}

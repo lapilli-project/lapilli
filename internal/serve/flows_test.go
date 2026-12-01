@@ -139,11 +139,11 @@ func TestMineAndChangeSaid(t *testing.T) {
 		t.Fatal(err)
 	}
 	e := ledger.LogEntry{What: `verdict on Errors {"pod":"a"} at 2026-11-02T23:08:00Z`, After: `{"action":"yes","action_by":"x"}`}
-	if got := s.changeSaid("en", o, e); got != "Marked a Errors firing from 11-02 23:08 as needing action" {
+	if got, _ := s.changeSaid("en", o, e); got != "Marked a Errors firing from 11-02 23:08 as needing action" {
 		t.Error(got)
 	}
 	e = ledger.LogEntry{What: "role given to user:pat", After: `{"who":"user:pat","role":"editor","team_id":0}`}
-	if got := s.changeSaid("en", o, e); got != "Gave pat the editor role of every team" {
+	if got, _ := s.changeSaid("en", o, e); got != "Gave pat the editor role of every team" {
 		t.Error(got)
 	}
 	if got := readable(`{"a":1,"updated":"0001-01-01T00:00:00Z"}`); got != `{"a":1}` {

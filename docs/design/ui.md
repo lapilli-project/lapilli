@@ -426,8 +426,9 @@ Firings and Proposals tabs. The URLs, the API and MCP are as they were.
 
 "Summary" is a word the rule's page uses too (its summary line, and its
 first tab), where Korean reads 요약; the sidebar's is catalogued apart
-(`rule field|Summary`, `rule tab|Summary`), so each is said as it should
-be in its place.
+(`rule field|Summary`, `rule tab|Rule summary`), so each is said as it should
+be in its place. The rule's first tab is named "Rule summary", so that the
+sidebar's Summary (Administration) and it are two names for two pages.
 
 Roles is listed for admins, who alone may open it. A group's name isn't a
 link: the summary, `/manage`, is the first of Administration's pages,
@@ -627,6 +628,31 @@ rule's page, its tab alone: a query of junk isn't written out again for
 every team (`TestBarKeepsALongQueryOnce`).
 
 ### One action first, and the shared parts
+
+How a page speaks to a keyboard and a screen reader (the deep accessibility
+audit): a table's rows are named by a `th scope="row" class="id"` (a rule, an
+incident, a task, a team, a window, a report, a name in Cleanup), a table
+with no heading above it has a visually hidden `caption`, and a column of
+actions has a visually hidden header ("Actions"). A repeated button says what
+it is for in text a screen reader reads (`vh`): "This was real", "Save",
+"Edit", "Move" and "Delete it" end with the row's name. A scroll box is
+`tabindex="0" role="region"` only where it scrolls and holds nothing a
+keyboard reaches by itself; one with links or buttons in it is reached
+through them. A verdict is its sign (hidden from a screen reader) and its
+words ("caught something", "caught nothing"), and a sparkline's label says
+the same in words. A page's title says the tab and the state it is in
+("Versions · Name", "Task #4 saved. · Tasks", "Error: ... · Tasks"), and a
+notice a write came back with (`#notice`, `tabindex="-1"`, `autofocus`) is
+the focus on load, with no script. A primary action that is off keeps its
+place in the Tab order (`aria-disabled`, with why beside it): the main
+action and Approve; the rest of the quiet ones stay `disabled`. A required
+field says "(required)" in its label; a form with several mistakes lists all of
+them at once. A diff's lines are marked inserted or deleted (`ins`, `del`),
+their numbers are drawn without a name, and the page's text follows the
+browser's default size (`font: 100%`). The overview's heatmap draws the week's number in each cell that has one, in a
+colour 4.5:1 on its shade, with an edge 3:1 on the page; in forced colours the
+shades, the legend's keys, the current page, the selected segment and the
+current tab are kept or drawn in system colours.
 
 A page, or a section of one, leads with one action, and it alone is a
 filled button; every other button is quiet (`button.quiet-button`,
@@ -2081,7 +2107,8 @@ over the table says what picking does, and the bar, after the table, is
 shown once a rule is picked, at the foot of the window, over the page (`:has`), so that the
 list starts near the top and nothing in it moves under the pointer; the
 page is scrolled, and padded at its foot, by the bar's tallest, so that
-what takes the focus is never under it (WCAG 2.4.11); one
+what takes the focus is never under it (WCAG 2.4.11); beside the sidebar it starts at the sidebar's edge (15rem), so that it hides none of its links, and
+the Pick column's head has a link to it, seen when focused, only while one is picked; one
 who may not sees the bar where it was, disabled, with why, and so does a
 browser without `:has`. There is
 no "pick every row": that takes a script. The firings have the same for

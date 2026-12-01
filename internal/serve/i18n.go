@@ -75,6 +75,15 @@ func init() {
 			"n":        func(v any) string { return numText(lang, v) },
 			"tin":      func(ctx, msg string) string { return trIn(lang, ctx, msg) },
 			"incTitle": func(title string) string { return shownTitle(lang, title) },
+			// savedWhat is a change the ledger worded, in the reader's
+			// language; one left in English is marked so.
+			"savedWhat": func(what string) template.HTML {
+				t, en := whatIn(lang, what)
+				if en {
+					return template.HTML(`<span lang="en">` + template.HTMLEscapeString(t) + `</span>`)
+				}
+				return template.HTML(template.HTMLEscapeString(t))
+			},
 			// movedText is why a person's verdict is to be looked at
 			// again (ledger.MovedText), its incident set apart.
 			"movedText": func(moved string) template.HTML { return movedText(lang, moved) },

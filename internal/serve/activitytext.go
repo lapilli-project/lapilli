@@ -24,9 +24,20 @@ var zeroUpdated = regexp.MustCompile(`,\s*"updated":\s*"0001-01-01T00:00:00Z"|"u
 func readable(data string) string { return zeroUpdated.ReplaceAllString(data, "") }
 
 // changeSaid is a change as a sentence, in lang l, or what the ledger
-// noted of it where it has none. o names the teams.
-func (s *Server) changeSaid(l string, o *owners, c ledger.LogEntry) string {
-	what := shownWhat(c.What)
+// noted of it where it has none: that, in l where the catalog has its
+// phrase (whatIn), and else in English, which the second result says. o
+// names the teams.
+func (s *Server) changeSaid(l string, o *owners, c ledger.LogEntry) (string, bool) {
+	if said := s.changeSentence(l, o, c); said != "" {
+		return said, false
+	}
+	return whatIn(l, c.What)
+}
+
+// changeSentence is changeSaid's sentences, "" for a change that is not
+// one of their shapes.
+func (s *Server) changeSentence(l string, o *owners, c ledger.LogEntry) string {
+	what := ""
 	after := func(v any) bool { return json.Unmarshal([]byte(c.After), v) == nil }
 	before := func(v any) bool { return json.Unmarshal([]byte(c.Before), v) == nil }
 	teamOf := func(id int64) string {

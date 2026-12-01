@@ -358,6 +358,11 @@ type pageAction struct {
 	// WhyOf is the name Why says, a team's, when it says one.
 	WhyOf        string
 	Quiet, Again bool
+	// Aria draws the button as one that can be reached and read, not
+	// disabled (aria-disabled), where its reason is beside it and it is the
+	// page's main action: a disabled one takes no focus, and no one who
+	// uses a keyboard finds it, nor why.
+	Aria bool
 }
 
 // mainAction is a page's main action. need is who may: "editor", "admin", a

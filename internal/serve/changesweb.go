@@ -1291,7 +1291,7 @@ func (s *Server) postProposalTask(w http.ResponseWriter, r *http.Request) {
 	// mentioned. The task is the proposal's by its id (TaskID), and its
 	// issue the task's by the marker in its text, neither by the title: a
 	// task titled "Proposal #12: ..." before stays the proposal's.
-	t := ledger.Task{Title: clip(fmt.Sprintf("Proposal %d: %s, %s", p.ID, kindText(p.Kind), p.Rule), 200), Kind: kind, Rule: p.Rule,
+	t := ledger.Task{Title: clip(tr(lang(r), "Proposal %d: %s, %s", p.ID, tr(lang(r), kindText(p.Kind)), p.Rule), 200), Kind: kind, Rule: p.Rule,
 		Body: mdCut(s.prBody(ls[0]), 10000)}
 	id, err := s.l.PutTask(ctx, t, s.user(r))
 	if err != nil {

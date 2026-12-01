@@ -193,7 +193,7 @@ func TestIncidentsOnePeriodControl(t *testing.T) {
 	// A reader who may not write sees the action disabled, with why.
 	ro, _ := server(t, func(c *Config) { c.ReadOnly = true })
 	_, body, _ = get(t, ro.Handler(), "/incidents")
-	if !strings.Contains(body, `<button type="button" disabled aria-describedby="action-why">Write one down</button>`) || strings.Contains(body, `id="add"`) {
+	if !strings.Contains(body, `<button type="button" aria-disabled="true" aria-describedby="action-why">Write one down</button>`) || strings.Contains(body, `id="add"`) {
 		t.Error("a read-only reader's action isn't the disabled one, or the form is there")
 	}
 }

@@ -894,7 +894,12 @@ func (s *Server) postTask(w http.ResponseWriter, r *http.Request) {
 	if v := r.PostFormValue("due"); v != "" {
 		day, err := dateDay(v)
 		if err != nil {
-			s.formFail(w, r, fp, fieldBad("due", "due %q: want a date like 2026-11-20", v))
+			// The mistakes of the rest are told with it, all at once.
+			errs := []fieldErr{fieldBad("due", "due %q: want a date like 2026-11-20", v)}
+			if t.ID == 0 || r.PostFormValue("only") == "" {
+				errs = append(errs, fieldErrsOf(ledger.CheckTask(t))...)
+			}
+			s.formFail(w, r, fp, errs...)
 			return
 		}
 		t.Due = s.l.Midnight(day)
@@ -945,7 +950,7 @@ func (s *Server) postTask(w http.ResponseWriter, r *http.Request) {
 		id, err = s.l.PutTask(r.Context(), t, s.user(r))
 	}
 	if err != nil {
-		s.formFail(w, r, fp, fieldErr{Err: err})
+		s.formFail(w, r, fp, fieldErrsOf(err)...)
 		return
 	}
 	saved := "task-added"
@@ -1419,4 +1424,20 @@ func errCode(err error) (int, bool) {
 		return http.StatusTooManyRequests, true
 	}
 	return 0, false
+}
+
+// fieldErrsOf is the mistakes an error joins, each its own: a form tells
+// every one at once, not the first alone.
+func fieldErrsOf(err error) []fieldErr {
+	if err == nil {
+		return nil
+	}
+	if j, ok := err.(interface{ Unwrap() []error }); ok {
+		var out []fieldErr
+		for _, e := range j.Unwrap() {
+			out = append(out, fieldErrsOf(e)...)
+		}
+		return out
+	}
+	return []fieldErr{{Err: err}}
 }

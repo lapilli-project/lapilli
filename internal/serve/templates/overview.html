@@ -1,4 +1,4 @@
-{{define "overview"}}{{$title := t "Nothing judged yet"}}{{if not .View.Empty}}{{$title = t "Week of %s" (day .Loc .View.From)}}{{end}}{{template "top" (titled . $title)}}{{$loc := .Loc}}{{with .View}}{{$d := .}}
+{{define "overview"}}{{$title := t "Nothing judged yet"}}{{$ptitle := $title}}{{if not .View.Empty}}{{$title = t "Week of %s" (day .Loc .View.From)}}{{$ptitle = print (t "Overview") " · " $title}}{{end}}{{template "top" (titled . $ptitle)}}{{$loc := .Loc}}{{with .View}}{{$d := .}}
 {{if .Empty}}
 <h1>{{$title}}</h1>
 {{template "setup" (on $ .SetUp)}}
@@ -28,7 +28,7 @@
 
 <section class="card look" aria-labelledby="look-h">
   <h2 id="look-h">{{t "What to look at"}}</h2>
-  {{if .Actions}}<div class="scroll" tabindex="0" role="region" aria-labelledby="look-h"><table class="look-table">
+  {{if .Actions}}<div class="scroll"><table class="look-table"><caption class="vh">{{t "What to look at"}}</caption>
   <thead><tr><th scope="col">{{t "What"}}</th><th scope="col">{{t "Why"}}</th><th scope="col">{{t "Suggested action"}}</th><th scope="col">{{t "Task"}}</th></tr></thead>
   <tbody>{{range .Items}}{{$rule := .Rule}}{{$n := len .Rows}}{{range $i, $r := .Rows}}{{with $r}}<tr{{if $rule}}{{if gt $n 1}} class="look-group{{if .Last}} look-end{{end}}"{{end}}{{end}}>
     {{if not $rule}}<th scope="row" class="look-what"><a href="{{$.Link .A.Href}}"><bdi>{{or .A.Name .A.Rule .A.Text}}</bdi></a></th>{{else if eq $i 0}}<th scope="row" class="look-what" rowspan="{{$n}}"><a href="{{$.Rule $rule}}"><bdi>{{$rule}}</bdi></a></th>{{end}}
@@ -56,7 +56,7 @@
   {{if .HeatLeft}}<p class="quiet">{{t "Weeks with no incident written down to judge them by are left out: what fired then caught nothing written down, which is no noise known."}}</p>{{end}}
   <div class="scroll"><table class="heat">
     <thead><tr><th scope="col" class="hr">{{t "Rule"}}</th>{{range .HeatWeeks}}<th scope="col" class="hw{{if .Partial}} hp-col{{end}}">{{.Label}}{{if .Partial}}<br><small>{{t "so far"}}</small>{{end}}</th>{{end}}<th scope="col" class="n">{{t "Nothing, 4 weeks"}}</th><th scope="col" class="n">{{t "Episodes"}}</th></tr></thead>
-    <tbody>{{range .Heat}}<tr><th scope="row" class="hn"><a href="{{$.Rule .Name}}" data-name="{{.Name}}"><bdi>{{.Name}}</bdi></a></th>{{range .Cells}}<td class="hc {{.Class}}{{if .Partial}} partial hp-col{{end}}" title="{{.Title}}"><span class="vh">{{.Black}}</span></td>{{end}}<td class="n">{{n .Black}}</td><td class="n">{{if .Counted}}{{.Episodes}}{{else}}–{{end}}</td></tr>{{end}}</tbody>
+    <tbody>{{range .Heat}}<tr><th scope="row" class="hn"><a href="{{$.Rule .Name}}" data-name="{{.Name}}"><bdi>{{.Name}}</bdi></a></th>{{range .Cells}}<td class="hc {{.Class}}{{if .Partial}} partial hp-col{{end}}" title="{{.Title}}">{{if .Black}}<span class="hv">{{.Black}}</span>{{else}}<span class="vh">{{.Black}}</span>{{end}}</td>{{end}}<td class="n">{{n .Black}}</td><td class="n">{{if .Counted}}{{.Episodes}}{{else}}–{{end}}</td></tr>{{end}}</tbody>
   </table></div>
 </section>
 {{end}}

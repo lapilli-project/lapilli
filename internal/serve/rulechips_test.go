@@ -72,7 +72,7 @@ func chipRows(t *testing.T, body string) []chipRow {
 	}
 	var out []chipRow
 	for _, td := range allNodes(doc) {
-		if td.DataAtom != atom.Td || nodeAttr(td, "class") != "rule" || !nodeWithin(td, atom.Tbody) {
+		if td.DataAtom != atom.Th || nodeAttr(td, "class") != "rule id" || !nodeWithin(td, atom.Tbody) {
 			continue
 		}
 		row := chipRow{href: map[string]string{}}
