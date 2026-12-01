@@ -39,7 +39,7 @@
   <ul>{{if .Status.Role}}<li class="role">{{.Status.Role}}</li>{{end}}
   <li class="group">{{template "langsub" .}}</li>
   {{if .Status.SignOut}}<li><form class="signout" method="post" action="/auth/logout"><button type="submit">{{t "Sign out"}}</button></form></li>{{end}}</ul>
-  {{- else}}<summary><span class="av" aria-hidden="true"><svg class="find-icon" viewBox="0 0 20 20" width="14" height="14"><circle cx="10" cy="10" r="7.5"/><ellipse cx="10" cy="10" rx="3.2" ry="7.5"/><path d="M2.5 10h15"/></svg></span><span class="vh">{{t "Language"}}: </span><span class="picked">{{range .Langs}}{{if .Used}}{{.Name}}{{end}}{{end}}</span></summary>
+  {{- else}}<summary><span class="av" aria-hidden="true"><svg class="find-icon" aria-hidden="true" focusable="false" viewBox="0 0 20 20" width="14" height="14"><circle cx="10" cy="10" r="7.5"/><ellipse cx="10" cy="10" rx="3.2" ry="7.5"/><path d="M2.5 10h15"/></svg></span><span class="vh">{{t "Language"}}: </span><span class="picked">{{range .Langs}}{{if .Used}}{{.Name}}{{end}}{{end}}</span></summary>
   <ul><li class="group">{{template "langsub" .}}</li></ul>{{end}}</details>
 </div>
 </div>
