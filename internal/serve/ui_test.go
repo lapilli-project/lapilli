@@ -450,7 +450,7 @@ func TestActionDisabled(t *testing.T) {
 	})
 	t.Run("nowhere to send a report", func(t *testing.T) {
 		s, _ := server(t, nil)
-		check(t, s.Handler(), "", "/reports", disabled("Add a report", "Nowhere to send a report yet"))
+		check(t, s.Handler(), "", "/reports", disabled("Add a report", "Nowhere to send a report yet: --report-dest names one"))
 	})
 	t.Run("no team to make a report for", func(t *testing.T) {
 		// An editor makes a team's report, and there is no team: the
@@ -676,7 +676,7 @@ func TestFrameTextsTranslated(t *testing.T) {
 	for _, c := range crumbsOf {
 		texts[c.Group], texts[c.Name] = true, true
 	}
-	for _, x := range []string{"Team and period", "Team", "Period", "Admins only", "Editors only", "Only %s's editors", "%d open", "%d to approve", "Nowhere to send a report yet", "No team yet: an editor makes a team's report",
+	for _, x := range []string{"Team and period", "Team", "Period", "Admins only", "Editors only", "Only %s's editors", "%d open", "%d to approve", "Nowhere to send a report yet: --report-dest names one", "No team yet: an editor makes a team's report",
 		"Read-only: lapilli serve was started with --read-only", "Read-only: no one is given a role here", "Read-only: no one is signed in"} {
 		texts[x] = true
 	}

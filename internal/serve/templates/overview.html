@@ -9,6 +9,7 @@
 {{template "saved" $}}
 {{template "setup" (on $ .SetUp)}}
 <p class="lede">{{t "Compared with the week before. Trends below cover 12 weeks."}}</p>
+{{with .SoFar}}<p class="headline" id="so-far">{{.}}</p>{{end}}
 {{with .Headline}}<p class="headline">{{.}}</p>{{end}}
 {{if .TeamNoRules}}<p class="notice status-unknown"><span class="sign" aria-hidden="true">?</span> {{t "This team owns no rule yet, so there is nothing to count: a rule is a team's by its labels."}} <a href="{{$.Link "/teams"}}">{{t "Teams"}}</a></p>{{end}}
 {{with .UnownedMissed}}<p class="notice status-unknown"><span class="sign" aria-hidden="true">?</span> {{unowned .}} <a href="{{$.Link "/teams"}}">{{t "Teams"}}</a></p>{{end}}
@@ -195,6 +196,7 @@ overview: each is said until it is done, and the card goes with the last. */}}
   {{if .Teams}}<li>{{if eq .Teams 1}}{{t "The rules' labels suggest 1 team"}}{{else}}{{t "The rules' labels suggest %d teams" .Teams}}{{end}} <a href="{{$p.Link "/teams#suggested"}}">{{t "Make them"}}</a></li>{{end}}
   {{if .Incidents}}<li><a href="{{$p.Link "/settings#incident-sources" "tab" "status"}}">{{t "Incidents: connect a source"}}</a></li>{{end}}
   {{if .Digest}}<li><a href="{{$p.Link "/settings#notifications" "tab" "status"}}">{{t "The weekly digest goes nowhere."}}</a></li>{{end}}
+  {{if .Approvers}}<li>{{if $p.Status.Admin}}<a href="{{$p.Link "/roles"}}">{{t "No one can approve a change yet: name approvers."}}</a>{{else}}{{t "No one can approve a change yet: an admin names approvers."}}{{end}}</li>{{end}}
   </ul>
 </section>{{end}}{{end}}
 

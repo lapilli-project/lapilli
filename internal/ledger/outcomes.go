@@ -208,6 +208,13 @@ func (l *Ledger) CountFirings(ctx context.Context, from, to time.Time) (int, err
 	return n, err
 }
 
+// CountRuleFirings is how many firings of a rule started in [from, to).
+func (l *Ledger) CountRuleFirings(ctx context.Context, rule string, from, to time.Time) (int, error) {
+	var n int
+	err := l.r.QueryRowContext(ctx, "SELECT count(*) FROM firings WHERE rule_id = (SELECT id FROM rules WHERE name = ?) AND start_at >= ? AND start_at < ?", rule, from.Unix(), to.Unix()).Scan(&n)
+	return n, err
+}
+
 // eachRow calls f on each row a query reads.
 func (l *Ledger) eachRow(ctx context.Context, f func(scanner) error, q string, args ...any) error {
 	return eachRowOf(ctx, l.r, f, q, args...)

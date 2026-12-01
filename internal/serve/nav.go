@@ -4,8 +4,11 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"sync"
+
+	"lapilli.dev/internal/ledger"
 )
 
 // The frame every page is drawn in (docs/design/ui.md): the pages in three
@@ -96,11 +99,11 @@ func bare(name string) bool { return name == "error" || name == "signedout" }
 
 // nav is the sidebar for a page: Roles only for those who may open it, an
 // admin, and the counts for the team in effect, but on a bare page.
-func (s *Server) nav(ctx context.Context, p page) []navGroup {
+func (s *Server) nav(r *http.Request, p page) []navGroup {
+	ctx := r.Context()
 	var open map[int64]int
-	var approve map[string]int
 	if !bare(p.Page) {
-		open, approve = s.waiting(ctx)
+		open, _ = s.waiting(ctx)
 	}
 	var out []navGroup
 	for _, g := range navLayout {
@@ -125,18 +128,10 @@ func (s *Server) nav(ctx context.Context, p page) []navGroup {
 				}
 				ni.CountText = "%d open"
 			case "proposals":
-				// Those of the team in effect, as the list shows them.
-				if p.Ctx.Team == "" {
-					for _, n := range approve {
-						ni.Count += n
-					}
-				} else if o, err := s.owners(ctx); err == nil {
-					for rule, n := range approve {
-						if o.teamOf(rule) == p.Ctx.Team {
-							ni.Count += n
-						}
-					}
-				}
+				// Those the reader may approve, of the team in effect, as
+				// the list shows them: not their own, nor what they
+				// approved. Nothing to a reader who approves none.
+				ni.Count = s.toApprove(r, p.Ctx.Team)
 				ni.CountText = "%d to approve"
 			}
 			ng.Items = append(ng.Items, ni)
@@ -155,6 +150,10 @@ type waitingCache struct {
 	ok      bool
 	open    map[int64]int
 	approve map[string]int
+	// list are the proposals waiting for approval, as of listGen.
+	listGen int64
+	listOK  bool
+	list    []ledger.Proposal
 }
 
 // waiting are the open tasks, by team (0 for none), and the proposals
@@ -417,3 +416,56 @@ type emptyView struct {
 
 // emptyLink is a way out of an empty state; Name is a text to translate.
 type emptyLink struct{ Name, Href string }
+
+// toApprove is how many proposals waiting for approval the reader may
+// approve, of a team's rules when team is not "": none for a reader who
+// approves nothing, and not their own proposals, or those they approved
+// already, which wait for another.
+func (s *Server) toApprove(r *http.Request, team string) int {
+	if !s.approver(r) && !s.anyTeamApprover(r) {
+		return 0
+	}
+	ps := s.proposedList(r.Context())
+	var o *owners
+	if team != "" {
+		var err error
+		if o, err = s.owners(r.Context()); err != nil {
+			return 0
+		}
+	}
+	me, n := ledger.FoldName(s.user(r)), 0
+	for _, p := range ps {
+		switch {
+		case p.Path == ledger.PathNone || p.Kind == ledger.KindUndo, ledger.FoldName(p.MadeBy) == me,
+			slices.ContainsFunc(p.Approvals, func(a ledger.Approval) bool { return ledger.FoldName(a.By) == me }):
+			continue
+		case team != "" && o.teamOf(p.Rule) != team:
+			continue
+		case !s.approverOf(r, p):
+			continue
+		}
+		n++
+	}
+	return n
+}
+
+// proposedList are the proposals waiting for approval, until the ledger
+// changes: none when they can't be read.
+func (s *Server) proposedList(ctx context.Context) []ledger.Proposal {
+	gen := s.l.Gen()
+	s.wait.Lock()
+	if s.wait.listOK && s.wait.listGen == gen {
+		ps := s.wait.list
+		s.wait.Unlock()
+		return ps
+	}
+	s.wait.Unlock()
+	ps, err := s.l.Proposals(ctx, ledger.ProposalQuery{States: []string{ledger.StateProposed}, Limit: 1000})
+	if err != nil {
+		return nil
+	}
+	s.wait.Lock()
+	s.wait.listGen, s.wait.listOK, s.wait.list = gen, true, ps
+	s.wait.Unlock()
+	return ps
+}

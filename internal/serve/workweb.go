@@ -35,8 +35,8 @@ func (s *Server) workRoutes(mux *http.ServeMux, page func(string, func(*http.Req
 	mux.HandleFunc("POST /windows/{id}/delete", s.teamWrite(s.deleteWindow))
 	mux.HandleFunc("POST /tasks", s.teamWrite(s.postTask))
 	mux.HandleFunc("POST /tasks/{id}/delete", s.teamWrite(s.deleteTask))
-	mux.HandleFunc("POST /comments", s.teamWrite(s.postComment))
-	mux.HandleFunc("POST /comments/{id}/delete", s.teamWrite(s.deleteComment))
+	mux.HandleFunc("POST /comments", s.commentWrite(s.postComment))
+	mux.HandleFunc("POST /comments/{id}/delete", s.commentWrite(s.deleteComment))
 
 	mux.HandleFunc("GET /api/v1/teams", s.cached(s.apiTeams))
 	mux.HandleFunc("GET /api/v1/teams/{id}", s.cached(s.apiTeam))
@@ -662,6 +662,10 @@ func (s *Server) commentsView(r *http.Request, on, key string) (commentsView, er
 	// A team's editor comments on what is their team's.
 	if teams := s.editsTeams(r); ro && len(teams) > 0 {
 		ro = s.commentInScope(r.WithContext(ledger.WithTeams(r.Context(), teams)), 0, on, key) != nil
+	}
+	// An approver comments on the proposals they may approve.
+	if ro && on == "proposal" {
+		ro = !s.approverComments(r, on, key)
 	}
 	return commentsView{On: on, Key: key, Back: unsaid(r.URL), List: cs, Me: s.user(r), ReadOnly: ro, Loc: s.cfg.Loc, Saved: savedComment(lang(r), r.URL.Query())}, err
 }

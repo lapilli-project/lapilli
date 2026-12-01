@@ -43,7 +43,7 @@
 <dd>{{if and .Unjudged $v.NotJudged}}{{t "%d caught nothing, %d judged by nothing, %d excused" .Nothing .Unjudged .Excused}}{{else if .Unjudged}}{{t "%d caught nothing, %d not judged, %d excused" .Nothing .Unjudged .Excused}}{{else}}{{t "%d caught nothing, %d excused" .Black .Excused}}{{end}}</dd></div>
 <div><dt><details class="def"><summary>{{t "Incidents caught"}} <span class="q" aria-hidden="true">?</span></summary><p>{{t "Incidents it fired for, as they began; nearly caught, those it would have caught with a for or a threshold a little different."}}</p></details></dt>
 <dd class="big">{{n .Incidents}}{{template "delta" .IncidentsBy}}</dd>
-<dd>{{t "%d nearly caught" .Near}}</dd></div>
+<dd>{{t "%d nearly caught" .Near}}{{with $v.NearBy}}:{{range $i, $x := .}}{{if $i}};{{end}} <a href="{{$.Incident .Incident}}"><bdi>{{.Incident}}</bdi></a>, {{if .For}}{{t "with for %s" .For}}{{else}}{{t "with %s" .By}}{{end}}{{end}}{{end}}</dd></div>
 <div><dt><details class="def"><summary>{{t "Human cost"}} <span class="q" aria-hidden="true">?</span></summary><p>{{t "Notifications sent for it, as the alert manager sent them, and of them those that came while people slept and off hours."}}{{with $v.CountedSince}} {{t "They are kept only since %s, after the weeks shown began: the count is of the days since, and when they cover under half of the weeks, none is shown." .}}{{end}}</p></details></dt>
 {{if $v.PagedOn}}{{if $v.PagedUnknown}}<dd class="big">–</dd>
 <dd>{{t "pages not known: some hours weren't worked out"}}</dd></div>{{else}}<dd class="big">{{$v.Paged}}</dd>

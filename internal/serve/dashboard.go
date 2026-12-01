@@ -353,6 +353,9 @@ type dashboard struct {
 	Cursor         time.Time
 	Run            *ledger.Run
 	From, To       time.Time // the last whole week
+	// SoFar is what the week under way has so far, said first when the last
+	// whole week is mostly before the first backtest, and so mostly not known.
+	SoFar string
 	// NoRecord says the last whole week had firings and no record to
 	// judge them by: the page says so once, above its tiles, and the
 	// tiles it leaves unknown say only that.
@@ -427,16 +430,19 @@ type outcomeLine struct {
 
 // setUp are the steps of a new deployment not done yet: the teams the
 // rules' labels suggest and none made, no incident from any source, the
-// weekly digest on and going nowhere. Each is said until it is done.
+// weekly digest on and going nowhere, changes on with no one to approve them.
+// Each is said until it is done.
 type setUp struct {
 	Teams     int
 	Incidents bool
 	Digest    bool
+	// Approvers says changes are on and no one is named to approve them.
+	Approvers bool
 }
 
 // setUpOf says which steps are not done, nil when all are.
 func (s *Server) setUpOf(ctx context.Context, o *owners) (*setUp, error) {
-	u := &setUp{Teams: s.suggestTeams(o).Make}
+	u := &setUp{Teams: s.suggestTeams(o).Make, Approvers: s.approversIn().No == "roles"}
 	incs, err := s.l.Incidents(ctx, s.now().AddDate(-5, 0, 0), s.now().Add(24*time.Hour), false)
 	if err != nil {
 		return nil, err
@@ -453,7 +459,7 @@ func (s *Server) setUpOf(ctx context.Context, o *owners) (*setUp, error) {
 		}
 	}
 	u.Digest = d.On && to == 0
-	if u.Teams == 0 && !u.Incidents && !u.Digest {
+	if u.Teams == 0 && !u.Incidents && !u.Digest && !u.Approvers {
 		return nil, nil
 	}
 	return u, nil
@@ -648,6 +654,12 @@ func (s *Server) overview(r *http.Request) (any, error) {
 	// The last whole week, beside the week before.
 	last, before := ws[len(ws)-2], ws[len(ws)-3]
 	v.From, v.To = last.Start, ws[len(ws)-1].Start
+	// A last whole week that is mostly before the first backtest is known in
+	// less than half: the page leads with what is known, the week so far.
+	if cur := ws[len(ws)-1]; !replayedFrom.IsZero() && replayedFrom.After(last.Start.AddDate(0, 0, 3).Add(12*time.Hour)) && !cur.NotReplayed &&
+		(cur.Firings > 0 || cur.Incidents > 0) {
+		v.SoFar = soFarText(l, cur)
+	}
 	sc := o.schedules(t.o.Hours)
 	asleep, sleeps := sc.asleepNote(l, t, team, s.cfg.Loc), sc.asleepHours(l, t, team, s.cfg.Loc)
 	// Once notifications come, woken for nothing counts them: a
@@ -1770,4 +1782,17 @@ func (d dashboard) WeekCols() int {
 		n++
 	}
 	return n
+}
+
+// soFarText is what the week under way has so far, in a line: its firings
+// and its incidents, the missed ones first said.
+func soFarText(l string, w *weekView) string {
+	parts := []string{trCount(l, w.Firings, 0, "1 firing", "%d firings", w.Firings)}
+	switch {
+	case w.Missed > 0:
+		parts = append(parts, trCount(l, w.Missed, 0, "1 incident missed", "%d incidents missed", w.Missed))
+	case w.Incidents > 0:
+		parts = append(parts, trCount(l, w.Incidents, 0, "1 incident, none missed", "%d incidents, none missed", w.Incidents))
+	}
+	return tr(l, "This week so far (%d of 7 days): %s.", w.Days, strings.Join(parts, ", "))
 }

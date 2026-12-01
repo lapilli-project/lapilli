@@ -67,6 +67,11 @@ type mayApprove struct {
 	Team     string
 	TeamLeft []string
 	TeamOpen bool
+	// Names are those who may approve it, by name, as the flags give them,
+	// said to every reader: it is who to ask. WhoMore is how many more
+	// there are.
+	Names []string
+	More  int
 }
 
 // Stuck says fewer are left who may approve it than it needs: none, when
@@ -114,6 +119,9 @@ func (s *Server) mayApproveOf(r *http.Request, p ledger.Proposal, need int) *may
 				m.In = approversIn{From: "team"}
 			}
 		}
+	}
+	if s.user(r) != "anonymous" {
+		m.Names, m.More = namesOf(m.everyone())
 	}
 	return m
 }

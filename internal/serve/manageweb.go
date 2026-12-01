@@ -67,6 +67,9 @@ func (s *Server) managePage(r *http.Request) (any, error) {
 	reportsCard := manageCard{Href: "/reports", Name: "Scheduled reports", About: "Who gets which report, where, and the weekly digest.", Fact: "%d reports", One: "1 report", N: len(reports)}
 	activity := manageCard{Href: "/activity", Name: "Activity log", About: "Who changed what, and when, through the pages, the API and --config."}
 	cleanup := manageCard{Href: "/orphans", Name: "Cleanup", About: "Notes, tasks, comments and proposals of rules no longer in effect, deleted or renamed: moved to a rule, or deleted."}
+	if s.approversIn().No == "roles" {
+		roles.Warn, roles.Kind = "No one can approve a change yet: name approvers.", "warn"
+	}
 	if len(items) == 0 {
 		sources.Fact = ""
 	}

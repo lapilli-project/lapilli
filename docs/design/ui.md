@@ -559,6 +559,33 @@ to the overview and the search (every unknown route
 is served so: the mux's catch-all), where Go's own answer was a bare line
 with no frame. The API keeps its JSON.
 
+A refusal (403) of someone signed in says whose the thing is, who can, and
+where they were (`refusal`): "Only an editor of search, or an admin, can
+change this." (the team a rule, task or proposal in the request belongs to,
+as `owners` works it out, a silent rule's too), "Ask an editor of search:
+sam, pat." and "Ask an admin: boss.", the names five at most, and links
+"Back to where you were" (the form's `back`, else the page the browser came
+from, a path on this server) and, for an admin, Roles, then the overview.
+The names are not said to a stranger, nor to anyone no one signed in.
+
+The account menu says what the reader may, as the writes allow it: "editor
+of search" for a team's editor, "viewer, approver" for an approver who edits
+nothing (`roleLabel`); it said "viewer" of both.
+
+### What a team's editor is told
+
+A disabled action is computed by the check its write uses, never by the
+reader's role alone. A team's editor sees, on a rule of their team's, Propose
+a change, Add a task and Edit the note as links, as `POST /proposals`,
+`/tasks` and `/notes` let them; on another team's, all three disabled with
+one sentence, "Only search's editors". "This was real" writes an incident
+down, which no team owns: `POST /firings/{id}/real` is an editor's, so a
+team's editor is told "Editors of every team only", where it said "Editors
+only" beside a Save that worked (`offOf`, `everyTeamOnly`). The reason for
+Drop it on a proposal of theirs reads "Whoever proposed it, an approver, or
+an editor of every team, only". A rule that never fired has its team all
+the same, by its name, its labels or its note (`owners`).
+
 Where a reader goes back to after signing in is kept to 2048 bytes
 (`maxNext`), as the sign-in's cookie holds it and a browser drops a cookie
 past 4096: past that, the page without its query.
@@ -1633,6 +1660,12 @@ saying so past them. Each count is how many the list would
 show with the value picked alone in its facet and what the others pick
 (`TestProposalsFacets` checks it, on filters picked at random).
 
+A row says what it changed from its own columns: an undo, "undoing #12" (the
+list's query reads which change it follows, `ProposalHead.Follows`, where it
+said "#0"); a new `for`, "2m → 15m", the old value from the rule it was made
+against when that is in effect, else from the `-for:` line of its diff, which
+an applied or closed change keeps (`diffFor`), where it read `"for" → 15m`.
+
 ### The tasks
 
 Their status is a facet with counts, a row of links (open, which is open and
@@ -2567,6 +2600,39 @@ says the date with each time. The rows are a table, a rule's name in a
 row header and its firings an SVG on the shared axis; the same numbers,
 and when each firing started, are a table in a `<details>` under it.
 
+### A missed incident ends in something to do
+
+A missed incident that a rule nearly caught leads with the proposal, the one
+filled action: "Propose "for" 3m on SearchErrors", a link to the rule's
+Proposals tab with the form begun (`?tab=proposals&for=3m&incident=INC-110`,
+read by `ruleQuery`; the form keeps "near miss" and the incident, as its
+suggestion does), or, for a threshold, the tab as it is, whose threshold
+form is begun already; and, quieter, the task, "Add a task: make
+SearchErrors catch it", made for the rule's team, not for none. A rule that
+never fired has its team (`owners`). The rule's page says by name what it
+nearly caught: "1 nearly caught: INC-110, with for 3m". A reader who may
+not sees both disabled, with the reason (`offTeam`), and a team's editor
+may on a rule of their team's (`teamProposes`) and on an incident their team
+owns (`ownsIncident`), where it was an editor's alone.
+
+Where nothing fired and nothing nearly did, the page leads with "Propose a
+rule that catches INC-105", to `/proposals/new?incident=INC-105`, the form
+begun with what it is held to (a catch of the incident within five minutes)
+and why, and lists the rules about it that didn't fire (`candidates`): those
+with an alert that carries its labels on the names that match rules to
+incidents (`ledger.RulesWithLabels`), those that set one of its values
+themselves, and those whose name or query says it (a rule for DNS, for an
+incident of service dns); eight at most, then how many more.
+
+### A backtest that read nothing
+
+A backtest in which neither version fired doesn't say so as fact when the
+ledger has firings of the rule over its span (`CountRuleFirings`): the metrics
+history read returned nothing for the expression, so it says that, with how
+many the ledger has, and to check the data source's retention. The next step
+is Backtest again, to an editor or a team's; an approver who can't is told
+who can, "An editor of every team, or of search, can backtest it again".
+
 ### The monitoring pages after the design review
 
 What changed on the overview, a rule's page, an incident's page, Alert
@@ -2658,6 +2724,15 @@ below said nothing of what was missing, or said it so that the reader
 couldn't act on it. The blocks are templates of their own
 (`templates/firstuse.html`), drawn by the pages they are on.
 
+### The first week
+
+The overview leads with the last whole week. When it is mostly before the
+first backtest, so that more than half of it is not known and the week under
+way has something, a line says what is known first, above the notices of what
+isn't: "This week so far (2 of 7 days): 3 firings, 1 incident missed."
+(`soFarText`). The tiles, as before, are the whole week's, and say what is not
+known.
+
 ### Teams the rules' labels suggest
 
 The Teams page lists, under "Teams these rules' labels suggest"
@@ -2732,21 +2807,44 @@ read-only, or neither list is given. It said "(the admins)" before,
 changes on or off.
 
 A proposal waiting for approval says who may approve it, in its approval
-panel (`mayApproveOf`), to an admin, who reads the flags on the Roles page:
-those, but the one it was made by or for (an agent's proposal is the
-person's it acted for) and those who approved it, named. When fewer are
-left than the approvals it needs, and none of them may be anyone (a group,
-a domain, everyone, or a name with neither `user:` nor `group:`, which
-`listed` takes for a group of that name too), it says so as a warning, and
-what to change: "No one may approve it: only the admins approve, as
---approvers isn't given, and the only admin is the one it was made by or
-for. Give --approvers to name who else may." Anyone else, an anonymous
-reader among them, reads only "Who may approve it: an approver other than
-the one it was made by or for", or, stuck, "No one can approve this yet;
-an admin sees why on the Roles page": whether `--approvers` is given, who
-the admins are and whether its maker is the only one are an admin's to
-read. With changes off, the disabled Approve says so already, and nothing
-more is said. Who may approve is as it was (`approver`).
+panel (`mayApproveOf`). To an admin, who reads the flags on the Roles page,
+with the flags: those, but the one it was made by or for (an agent's
+proposal is the person's it acted for) and those who approved it, named.
+When fewer are left than the approvals it needs, and none of them may be
+anyone (a group, a domain, everyone, or a name with neither `user:` nor
+`group:`, which `listed` takes for a group of that name too), it says so as
+a warning, and what to change: "No one may approve it: only the admins
+approve, as --approvers isn't given, and the only admin is the one it was
+made by or for. Give --approvers to name who else may."
+
+Anyone else who is signed in is told whom to ask, by name, with no flag:
+"Waiting for an approver: ana, kim" (`mayApprove.Names`, five at most, then
+"and N more"; groups and domains as the flag writes them). It is who to ask,
+which an admin alone used to read. When no one can, it says why and what an
+admin does, where it was "an admin sees why on the Roles page" and the Roles
+page said nothing of it (and was a 403 to the editor who read it): "No one
+can approve this yet: no approvers and no admins are named. An admin names
+them with --approvers or --admins", or, when those who may made it or
+approved it already, "No one else can approve this yet ... An admin names
+more approvers with --approvers." A reader no one signed in reads only "Who
+may approve it: an approver other than the one it was made by or for". With
+changes off, the disabled Approve says so already, and nothing more is
+said. Who may approve is as it was (`approver`).
+
+The same reason is said where an admin looks first: the overview's Set up
+card ("No one can approve a change yet: name approvers", a link to Roles for
+an admin) while `--changes` is on and neither `--approvers` nor `--admins`
+names anyone, and the Roles card of the Administration summary. The Roles
+page says how an approver is named, as the UI gives an editor's role only
+and never an approver's: in `--approvers` (the chart's `changes.approvers`),
+with a link to the docs.
+
+An approver comments on the proposals they may approve (`commentWrite`),
+with no editor's role: the box was hidden, with no reason, from them. The
+sidebar's "N to approve" counts only what the reader may approve
+(`toApprove`): nothing to a viewer, to a reader no one signed in, or to
+the one who proposed it, and not what they approved already. A team's
+approvers count their team's.
 
 ### Where notices go
 
