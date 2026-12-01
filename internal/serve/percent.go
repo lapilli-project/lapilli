@@ -12,8 +12,9 @@ import (
 //     221 caught something, next to "Caught 1".
 //   - From 99.5% to, but not, all is ">99%", not "100%".
 //   - Under line, a bar the share is compared to (the noisy line, 0 for
-//     none), it is rounded down: 19.57% under a 20% line reads 19%, never
-//     the line it is under.
+//     none), it is rounded down only where rounding as usual would reach the
+//     line: 19.57% under a 20% line reads 19%, never the line it is under;
+//     1.65% reads 2%.
 //   - Otherwise it is rounded, half to even.
 func shareText(p, line float64) string { return percentText(100*p, 100*line) }
 
@@ -29,7 +30,7 @@ func percentText(x, line float64) string {
 		return "100%"
 	case x >= 99.5:
 		return ">99%"
-	case line > 0 && x < line:
+	case line > 0 && x < line && math.RoundToEven(x) >= line:
 		return fmt.Sprintf("%d%%", int(math.Floor(x+1e-9)))
 	}
 	return fmt.Sprintf("%.0f%%", x)

@@ -315,7 +315,7 @@ func (s *Server) windowDraftFor(r *http.Request, o *owners, pick teamPick) windo
 	}
 	var ls []string
 	for _, kv := range q["for_label"] {
-		if k, v, ok := strings.Cut(kv, "="); ok && k != "" && v != "" && !strings.ContainsAny(kv, " \t\n") && len(ls) < 5 {
+		if k, v, ok := strings.Cut(kv, "="); ok && k != "" && v != "" && !strings.ContainsAny(kv, " ,\t\n") && len(ls) < 5 {
 			ls = append(ls, kv)
 		}
 	}
@@ -545,12 +545,23 @@ func (s *Server) tasksPage(r *http.Request) (any, error) {
 		v.Total += x
 	}
 	v.Pick = facetView("/tasks", s.pageContext(r), taskFacets, p, counts)
+	v.Links = s.taskLinksOf(r)
+	// Mine and by due date are asked of the ledger, before its limit: the
+	// reader's tasks are the 300 of theirs, not those among the 300 changed
+	// last.
+	if v.Links.Mine {
+		user := s.user(r)
+		tq.Assignees = []string{user}
+		if local, _, ok := strings.Cut(user, "@"); ok {
+			tq.Assignees = append(tq.Assignees, local)
+		}
+	}
+	tq.ByDue = v.Links.Due
 	ts, err := s.l.Tasks(ctx, tq)
 	if err != nil {
 		return nil, err
 	}
 	v.Lines = s.taskLines(o, ts)
-	v.Links = s.taskLinksOf(r)
 	if v.Links.Mine {
 		user := s.user(r)
 		v.Lines = slices.DeleteFunc(v.Lines, func(t taskLine) bool { return !isMine(t.Assignee, user) })
@@ -896,7 +907,8 @@ func (s *Server) deleteWindow(w http.ResponseWriter, r *http.Request) {
 // taskFail is the page a task's form comes back as: the tasks' for one
 // to add, the task's own, asked to edit, for one to change.
 func (s *Server) taskFail(id int64) formPage {
-	fp := formPage{name: "tasks", view: s.tasksPage, path: "/tasks", form: "task", anchor: "#add", labels: taskLabels, rules: taskRules}
+	fp := formPage{name: "tasks", view: s.tasksPage, path: "/tasks", form: "task", anchor: "#add", labels: taskLabels, rules: taskRules,
+		order: []string{"title", "kind", "rule", "incident", "team", "assignee", "due", "link", "body", "ack"}}
 	if id != 0 {
 		fp.name, fp.view, fp.path, fp.anchor = "task", s.taskPage, fmt.Sprintf("/tasks/%d?edit=1", id), "#edit"
 		fp.pathID = strconv.FormatInt(id, 10)

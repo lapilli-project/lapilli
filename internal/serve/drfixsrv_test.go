@@ -270,7 +270,7 @@ func TestHistorySourceJudgedByWhatTheRunReached(t *testing.T) {
 func TestFormMistakeIsASentenceAtItsField(t *testing.T) {
 	parallel(t)
 	_, h := flowServer(t)
-	for lang, want := range map[string]string{"en": "Nothing was saved. A task&#39;s link is an http or https URL", "ko": "아무것도 저장하지 않았어요."} {
+	for lang, want := range map[string]string{"en": "Nothing was saved. 1 mistake: A task&#39;s link is an http or https URL", "ko": "아무것도 저장하지 않았어요."} {
 		form := url.Values{"title": {"tune it"}, "kind": {"tune"}, "link": {"ftp://x.example/y"}}
 		r := httptest.NewRequest(http.MethodPost, "/tasks", strings.NewReader(form.Encode()))
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")

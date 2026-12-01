@@ -75,7 +75,8 @@ func TestTeamEditorIsToldWhatTheyMay(t *testing.T) {
 	if code, body, _ := ui(t, h, http.MethodPost, "/proposals", "sam@example.com", "same-origin", form); code == http.StatusForbidden {
 		t.Errorf("proposing as the editor of its team: %d\n%s", code, body)
 	}
-	code, body := formWith(h, "/proposals", form, "pat@example.com", map[string]string{"Referer": "http://example.com/rules/SearchErrors?tab=proposals"})
+	form.Set("back", "/rules/SearchErrors?tab=proposals")
+	code, body := formWith(h, "/proposals", form, "pat@example.com", nil)
 	for _, want := range []string{"Only an editor of search, or an admin, can change this.", "Ask an admin: boss@example.com.", `href="/rules/SearchErrors?tab=proposals">Back to where you were`} {
 		if code != http.StatusForbidden || !strings.Contains(body, want) {
 			t.Errorf("the refusal (%d) doesn't say %q:\n%s", code, want, between(body, "<h1>", "</main>"))
@@ -365,4 +366,246 @@ func TestRolesServe(t *testing.T) {
 	}
 	mux.Handle("/", s.Handler()) // the static files, and whoever no one named
 	serveTest(t, s, addr, mux)
+}
+
+// bodyCounter gives n bytes of a form's value and counts what was read.
+type bodyCounter struct {
+	left, read int
+}
+
+func (c *bodyCounter) Read(p []byte) (int, error) {
+	if c.left <= 0 {
+		return 0, io.EOF
+	}
+	n := min(len(p), c.left)
+	for i := range p[:n] {
+		p[i] = 'a'
+	}
+	c.left -= n
+	c.read += n
+	return n, nil
+}
+
+// Someone refused a write is refused without their body read: a viewer's or
+// a stranger's POST of 8 MB to a comment, a task or a proposal is answered
+// 403 having read no more than the limit (1 MB), and a refusal of an
+// editor of another team's, who is let to the handler, reads no more
+// either.
+func TestRefusedWriteReadsNoMoreThanTheLimit(t *testing.T) {
+	parallel(t)
+	s, h := rolesAudit(t)
+	_ = s
+	const huge = 8 << 20
+	for _, who := range []string{"", "vi@example.com", "pat@example.com"} {
+		for _, path := range []string{"/comments", "/tasks", "/proposals"} {
+			body := &bodyCounter{left: huge}
+			r := httptest.NewRequest(http.MethodPost, path, io.MultiReader(strings.NewReader("rule=SearchErrors&on=rule&key=SearchErrors&title=x&junk="), body))
+			r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			r.Header.Set("Sec-Fetch-Site", "same-origin")
+			if who != "" {
+				r.Header.Set("X-Forwarded-Email", who)
+			}
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, r)
+			if w.Code != http.StatusForbidden && w.Code != http.StatusBadRequest {
+				t.Errorf("%q posting 8 MB to %s: %d, want a refusal", who, path, w.Code)
+			}
+			if body.read > 1<<20 {
+				t.Errorf("%q posting to %s: %d bytes of the body read, over the 1 MB limit", who, path, body.read)
+			}
+		}
+	}
+}
+
+// A comment is deleted by the path's ID alone: an approver who may comment on
+// a proposal can't delete their own comment of something else by sending the ID of
+// one on a proposal in the form.
+func TestDeleteCommentIsOfThePathsID(t *testing.T) {
+	parallel(t)
+	s, _ := changesServer(t, func(c *Config) { c.Editors = []string{bo} })
+	h := s.Handler()
+	id := proposeAs(t, h, bo, "15m")
+	mine := url.Values{"on": {"proposal"}, "key": {itoa(id)}, "body": {"fine by me"}}
+	if code, body, _ := ui(t, h, http.MethodPost, "/comments", cy, "same-origin", mine); code != http.StatusSeeOther {
+		t.Fatalf("an approver commenting on a proposal: %d\n%s", code, body)
+	}
+	// cy wrote this while they edited, and edits no more.
+	if _, err := s.l.PutComment(context.Background(), ledger.Comment{On: "rule", Key: "Errors", Body: "a rule's"}, cy); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	props, err := s.l.Comments(ctx, "proposal", itoa(id))
+	rules, err2 := s.l.Comments(ctx, "rule", "Errors")
+	if err != nil || err2 != nil || len(props) != 1 || len(rules) != 1 {
+		t.Fatalf("comments: %v %v, %v %v", props, err, rules, err2)
+	}
+	onProposal, onRule := props[0].ID, rules[0].ID
+	code, _, _ := ui(t, h, http.MethodPost, "/comments/"+itoa(onRule)+"/delete", cy, "same-origin", url.Values{"id": {itoa(onProposal)}})
+	if code != http.StatusForbidden {
+		t.Errorf("an approver deleting a comment on a rule by sending a proposal comment's id: %d, not refused", code)
+	}
+	if left, _ := s.l.Comments(ctx, "rule", "Errors"); len(left) != 1 {
+		t.Errorf("%d comments left on the rule, it was deleted", len(left))
+	}
+}
+
+// Mine and the order by due date are asked of the ledger before its limit of
+// 300: a reader's oldest task, and the soonest due among many, are on the
+// page though 310 others were changed since.
+func TestMineAndDueSeeBeyondTheNewest300(t *testing.T) {
+	parallel(t)
+	s, h := rolesAudit(t)
+	ctx := context.Background()
+	put := func(title, who string, due time.Time) {
+		t.Helper()
+		if _, err := s.l.PutTask(ctx, ledger.Task{Title: title, Kind: "tune", Status: "open", Assignee: who, Due: due}, "boss"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put("zz-sams-oldest", "Sam", time.Date(2026, 12, 24, 0, 0, 0, 0, time.UTC))
+	put("zz-soonest-due", "ed", time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC))
+	for i := range 310 {
+		put("other-"+itoa(int64(i)), "ed", time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC))
+	}
+	_, body := getAs(t, h, "/tasks?team=&mine=1", "sam@example.com")
+	if !strings.Contains(body, "zz-sams-oldest") || strings.Contains(body, "other-") {
+		t.Errorf("Mine doesn't list sam's oldest task, or lists another's:\n%s", between(body, "<main", "</main>"))
+	}
+	_, body = getAs(t, h, "/tasks?team=&sort=due", "sam@example.com")
+	if !strings.Contains(body, "zz-soonest-due") || strings.Index(body, "zz-soonest-due") > strings.Index(body, "zz-sams-oldest") {
+		t.Errorf("sorting by due date doesn't put the soonest due first, beyond the newest 300")
+	}
+}
+
+// A team's editor makes a task of their team's proposal, as they may add a
+// task about its rule: the button is a form, and the write is let through; an
+// editor of another team is shown it disabled, naming the team, and refused
+// under a heading in words. A page refused says it can't be opened.
+func TestTeamEditorMakesTheirProposalATask(t *testing.T) {
+	parallel(t)
+	_, h := rolesAudit(t)
+	form := url.Values{"rule": {"SearchErrors"}, "kind": {"for"}, "for": {"15m"}}
+	code, body, hd := ui(t, h, http.MethodPost, "/proposals", "sam@example.com", "same-origin", form)
+	if code != http.StatusSeeOther {
+		t.Fatalf("proposing: %d\n%s", code, body)
+	}
+	page := hd.Get("Location")
+	_, body, _ = ui(t, h, http.MethodGet, page, "sam@example.com", "", nil)
+	if !strings.Contains(body, `action="`+page+`/task"`) || strings.Contains(body, "Editors only") {
+		t.Errorf("an editor of search can't make search's proposal a task:\n%s", between(body, `Make it a task`, "</div>"))
+	}
+	_, body, _ = ui(t, h, http.MethodGet, page, "pat@example.com", "", nil)
+	if strings.Contains(body, `action="`+page+`/task"`) || !strings.Contains(body, "Only <bdi>search</bdi>&#39;s editors") {
+		t.Errorf("an editor of payments is not told only search's editors make it a task:\n%s", between(body, `Make it a task`, "</div>"))
+	}
+	code, body, _ = ui(t, h, http.MethodPost, page+"/task", "pat@example.com", "same-origin", url.Values{})
+	if code != http.StatusForbidden || !strings.Contains(body, "<h1>Not allowed</h1>") {
+		t.Errorf("an editor of payments making search's proposal a task: %d\n%s", code, between(body, "<h1>", "</main>"))
+	}
+	if code, body, _ = ui(t, h, http.MethodPost, page+"/task", "sam@example.com", "same-origin", url.Values{}); code != http.StatusSeeOther {
+		t.Errorf("an editor of search making search's proposal a task: %d\n%s", code, body)
+	}
+	_, body, _ = ui(t, h, http.MethodGet, page, "sam@example.com", "", nil)
+	if !strings.Contains(body, `href="/tasks/`) {
+		t.Errorf("the proposal has no task after it:\n%s", between(body, `Task #`, "</div>"))
+	}
+	code, body, _ = ui(t, h, http.MethodGet, "/roles", "cy@example.com", "", nil)
+	if code != http.StatusForbidden || !strings.Contains(body, "only an admin can open this page") || strings.Contains(body, "can change this") {
+		t.Errorf("a viewer opening the roles page: %d\n%s", code, between(body, "<h1>", "</main>"))
+	}
+}
+
+// A reader who may approve a proposal is told "You can approve it.", with the
+// others who can after it, and is left out of the names; one who may not is
+// told whom to ask.
+func TestApproverIsToldTheyMayApprove(t *testing.T) {
+	parallel(t)
+	s, _ := changesServer(t, func(c *Config) { c.Editors = []string{bo} })
+	h := s.Handler()
+	id := proposeAs(t, h, bo, "15m")
+	if p := approval(t, h, id, cy); !strings.Contains(p, "You can approve it. Others who can: ana@example.com</p>") || strings.Contains(p, "Waiting for an approver") {
+		t.Errorf("an approver isn't told they may approve it:\n%s", p)
+	}
+	if p := approval(t, h, id, "dee@example.com"); !strings.Contains(p, "Waiting for an approver: ana@example.com, cy@example.com</p>") || strings.Contains(p, "You can approve it") {
+		t.Errorf("one who may not approve it isn't told whom to ask:\n%s", p)
+	}
+}
+
+// A task form with several mistakes tells them in the order of the form's
+// fields, and the notice and the page's title give how many, in the reader's
+// language, with the singular for one.
+func TestTaskFormMistakesAreInTheFormsOrderAndCounted(t *testing.T) {
+	parallel(t)
+	_, h := flowServer(t)
+	post := func(lang string, form url.Values) string {
+		r := httptest.NewRequest(http.MethodPost, "/tasks", strings.NewReader(form.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r.Header.Set("Sec-Fetch-Site", "same-origin")
+		r.Header.Set("Accept-Language", lang)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != http.StatusBadRequest {
+			t.Fatalf("%s: %d\n%s", lang, w.Code, w.Body.String())
+		}
+		return w.Body.String()
+	}
+	// A bad date, a bad link and no title: the form has the title first, the
+	// date, then the link.
+	body := post("en", url.Values{"kind": {"tune"}, "due": {"soon"}, "link": {"ftp://x.example/y"}})
+	list := between(body, `id="form-errors"`, "</ul>")
+	at := func(s string) int { return strings.Index(list, s) }
+	if !(at(">Title<") >= 0 && at(">Title<") < at(">Due<") && at(">Due<") < at(">Issue in a tracker<")) {
+		t.Errorf("the mistakes are not in the order of the form:\n%s", list)
+	}
+	if !strings.Contains(between(body, `id="notice"`, "</p>"), "Nothing was saved. 3 mistakes: ") || !strings.Contains(body, "<title>Error: 3 mistakes · ") {
+		t.Errorf("the notice and the title don't give the count:\n%s", between(body, "<title>", "</title>"))
+	}
+	body = post("en", url.Values{"kind": {"tune"}, "title": {"x"}, "link": {"ftp://x.example/y"}})
+	if !strings.Contains(body, "<title>Error: 1 mistake · ") {
+		t.Errorf("one mistake isn't said in the singular:\n%s", between(body, "<title>", "</title>"))
+	}
+	if body = post("ko", url.Values{"kind": {"tune"}, "due": {"soon"}, "link": {"ftp://x.example/y"}}); !strings.Contains(body, "아무것도 저장하지 않았어요. 오류 3개: ") || strings.Contains(body, "저장되지 않았어요") {
+		t.Errorf("Korean says it two ways, or gives no count:\n%s", between(body, `id="notice"`, "</p>"))
+	}
+}
+
+// The task form offers each person once, by the name they sign in with, and
+// says "pick one" only where it offers names.
+func TestTaskAssigneeOffersEachPersonOnce(t *testing.T) {
+	parallel(t)
+	_, h := rolesAudit(t)
+	_, body := getAs(t, h, "/tasks", "sam@example.com")
+	list := between(body, `<datalist id="f-people">`, "</datalist>")
+	if !strings.Contains(list, `"boss@example.com"`) || strings.Contains(list, `"boss"`) {
+		t.Errorf("boss is not offered once, by the name they sign in with:\n%s", list)
+	}
+	if !strings.Contains(body, "pick one, or type another") {
+		t.Errorf("the hint doesn't say to pick one, with names offered")
+	}
+	s, _ := changesServer(t, nil)
+	s.cfg.UserHeader, s.cfg.Editors, s.cfg.Admins, s.cfg.EveryoneAdmin = "", nil, nil, true
+	s.in = nil
+	if _, body, _ = ui(t, s.Handler(), http.MethodGet, "/tasks", "", "", nil); strings.Contains(body, "pick one") || !strings.Contains(body, "A name as people sign in with it, so that it reaches them.") {
+		t.Errorf("with no names to offer, the hint says to pick one:\n%s", between(body, `id="f-assignee"`, "</p>"))
+	}
+}
+
+// The quiet window's form is filled in from a rule's page with the labels it
+// can read: the form splits labels on spaces and commas, so a label with
+// either is left out, from the link and from the form alike.
+func TestQuietWindowPrefillLeavesOutWhatTheFormCantRead(t *testing.T) {
+	parallel(t)
+	to := windowFor("SearchErrors", "search", map[string]string{"service": "search", "zones": "a,b", "env": "prod stage", "tier": "web"})
+	u, err := url.Parse(to)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := u.Query()["for_label"]; len(got) != 2 || got[0] != "service=search" || got[1] != "tier=web" {
+		t.Errorf("the link carries %v, not the two labels the form can read", got)
+	}
+	_, h := rolesAudit(t)
+	_, body := getAs(t, h, "/windows?for_rule=SearchErrors&for_label=service%3Dsearch&for_label=zones%3Da%2Cb", "boss@example.com")
+	if !strings.Contains(body, `service=search"`) || strings.Contains(body, "zones=a,b") {
+		t.Errorf("the form's labels:\n%s", between(body, `name="labels"`, ">"))
+	}
 }

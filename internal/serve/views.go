@@ -437,8 +437,11 @@ type ruleLine struct {
 	// (judged: false), and NotJudgedEntry which entry, from 1.
 	Unrelated, ActionYes, ActionNo, Real int
 	PrecisionByLapilli                   string
-	NotJudged                            bool
-	NotJudgedEntry                       int
+	// byLapilli are the counts of PrecisionByLapilli, white of judged, for the
+	// API, which says it in whole percents.
+	byLapilli      [2]int
+	NotJudged      bool
+	NotJudgedEntry int
 	// Late are, of its firings that caught nothing over the weeks shown,
 	// those that came after an incident they agree with was over, its
 	// condition having held in it: its alert, too late (ledger.LateOf).
@@ -461,6 +464,15 @@ func pct(n, of int) string {
 		return "–"
 	}
 	return pctAt(n, of, 0)
+}
+
+// plainPct is a share as the REST API has always written it: the whole
+// percent, with no "<1%" nor ">99%", which are a page's words.
+func plainPct(n, of int) string {
+	if of == 0 {
+		return "–"
+	}
+	return fmt.Sprintf("%.0f%%", 100*float64(n)/float64(of))
 }
 
 // hoursCache keeps when each rule's firings came, week by week and by each
@@ -897,6 +909,7 @@ func (s *Server) ruleLines(ctx context.Context, l string, t *tallies, n int) ([]
 		if l.Unrelated+l.Real > 0 {
 			if b := lapilli[id]; b != nil {
 				l.PrecisionByLapilli = pct(b.white, b.judged)
+				l.byLapilli = [2]int{b.white, b.judged}
 			}
 		}
 		if l.NotJudged = t.o.NotJudged(l.Name); l.NotJudged {
@@ -1020,7 +1033,7 @@ type rulesView struct {
 	// kept; DidntFire, those in effect that didn't fire in the weeks
 	// shown, which are Silent and those that fired only before them.
 	Silent    []string
-	DidntFire []string `json:"didnt_fire_in_period"`
+	DidntFire []string
 	// Facts are how many problems of fact what each rule says has, for the
 	// rules that never fired as for the rest.
 	Facts map[string]int

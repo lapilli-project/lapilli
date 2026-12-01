@@ -175,6 +175,8 @@ type formPage struct {
 	anchor string
 	labels map[string]string
 	rules  []fieldRule
+	// order is the fields as the form has them: the mistakes are told in it.
+	order []string
 }
 
 // deleting is the page as it is asked to delete: its own, without the form
@@ -247,6 +249,15 @@ func (s *Server) formFail(w http.ResponseWriter, r *http.Request, fp formPage, e
 			e.Field = fp.fieldOf(e.Err)
 		}
 		fb.Errs = append(fb.Errs, shownErr{Field: e.Field, Label: tr(lg, fp.labels[e.Field]), Msg: sentence(message(lg, e.Err)), Href: s.proposalOpenFor(r, e.Err)})
+	}
+	if len(fp.order) > 0 {
+		rank := func(f string) int {
+			if i := slices.Index(fp.order, f); i >= 0 {
+				return i
+			}
+			return len(fp.order)
+		}
+		slices.SortStableFunc(fb.Errs, func(a, b shownErr) int { return rank(a.Field) - rank(b.Field) })
 	}
 	// The page as asked for with a GET, as a preview of a window answers.
 	u, err := url.Parse(fp.path)
@@ -369,12 +380,6 @@ func savedComment(lang string, q url.Values) string {
 }
 
 var savedRe = regexp.MustCompile(`^([a-z-]{1,24})(?::([0-9]{1,18}))?$`)
-
-// savedText is what a write that worked says, in lang; "" for none.
-func savedText(lang string, q url.Values) string {
-	text, _ := savedNote(lang, q)
-	return text
-}
 
 // savedNote is what a write that worked says, and where to see what it
 // kept, "" for nowhere. What names the thing, the query's sref, is read

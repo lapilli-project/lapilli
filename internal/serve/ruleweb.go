@@ -220,7 +220,9 @@ func windowFor(rule, team string, labels map[string]string) string {
 		q.Set("for_team", team)
 	}
 	for _, k := range slices.Sorted(maps.Keys(labels)) {
-		if labels[k] != "" && len(q["for_label"]) < 5 {
+		// The form splits its labels on spaces and commas, and has no
+		// quoting: a label with either can't be written there, and is left out.
+		if labels[k] != "" && !strings.ContainsAny(k+labels[k], " ,\t\n") && len(q["for_label"]) < 5 {
 			q.Add("for_label", k+"="+labels[k])
 		}
 	}

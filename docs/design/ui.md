@@ -974,8 +974,9 @@ excused", the firings a quiet window excused beside, not among them.
 
 A share is said by one helper (`shareText`): under half a percent, but not
 none, is "<1%"; from 99.5% to, but not, all is ">99%"; under a bar it is
-compared to (the noisy line) it is rounded down, so that 19.57% reads 19%
-beside "under the noisy line, 20%"; otherwise it is rounded. A count alone in
+compared to (the noisy line) it is rounded down only where rounding as usual
+would reach the line, so that 19.57% reads 19% beside "under the noisy line,
+20%", and 1.65% reads 2%; otherwise it is rounded. A count alone in
 a cell or a tile is grouped in thousands in the language's own way (`numText`:
 1,738; 1.738 in Spanish). The noisy bar is said where its badge is explained:
 a number of firings in the period, under a share caught, whatever the period's
@@ -2862,7 +2863,11 @@ made by or for. Give --approvers to name who else may."
 Anyone else who is signed in is told whom to ask, by name, with no flag:
 "Waiting for an approver: ana, kim" (`mayApprove.Names`, five at most, then
 "and N more"; groups and domains as the flag writes them). It is who to ask,
-which an admin alone used to read. When no one can, it says why and what an
+which an admin alone used to read. Showing the names of the approvers, and of
+the admins, to every signed-in reader is intended: the deeper audit asked
+for it, as a reader refused is to be told whom to ask. A reader who may
+approve it is left out of the names and told "You can approve it.", with
+"Others who can: ana, kim" after it when there are others (`mayApprove.You`). When no one can, it says why and what an
 admin does, where it was "an admin sees why on the Roles page" and the Roles
 page said nothing of it (and was a 403 to the editor who read it): "No one
 can approve this yet: no approvers and no admins are named. An admin names

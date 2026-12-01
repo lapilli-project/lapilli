@@ -38,7 +38,7 @@ func (s *Server) changesRoutes(mux *http.ServeMux, page func(string, func(*http.
 	mux.HandleFunc("POST /proposals/{id}/approve", s.person(s.postApprove))
 	mux.HandleFunc("POST /proposals/{id}/undo", s.person(s.postUndo))
 	mux.HandleFunc("POST /proposals/{id}/drop", s.need(viewer, s.postDrop)) // an approver need not be an editor
-	mux.HandleFunc("POST /proposals/{id}/task", s.write(s.postProposalTask))
+	mux.HandleFunc("POST /proposals/{id}/task", s.teamWrite(s.postProposalTask))
 	// An editor's, as proposing is: the same role, site and tries an hour.
 	mux.HandleFunc("POST /proposals/{id}/backtest", s.teamWrite(s.postBacktestAgain))
 	mux.HandleFunc("POST /settings/changes", s.admin(s.postChangesPaused))
@@ -549,6 +549,9 @@ type proposalView struct {
 	// button disabled with why, to anyone else.
 	CanAgain bool
 	AgainOff *pageAction
+	// CanTask is the form to make it a task: an editor's, or its team's
+	// editors', by the check the write makes.
+	CanTask bool
 	// Read is what the reader says they read before approving: the
 	// backtest, or, with none, the change and its evidence.
 	Read string
@@ -617,6 +620,7 @@ func (s *Server) proposalPage(r *http.Request) (any, error) {
 	// Backtested again when stale, or when its backtest can't tell: the way
 	// out of the hold once the rule has fired.
 	v.CanAgain = (v.StaleWhy != nil || v.CantTell) && (s.role(r) >= editor || s.teamEditsProposal(r, p))
+	v.CanTask = p.TaskID == 0 && (s.role(r) >= editor || s.teamEditsProposal(r, p))
 	v.Body = s.prBody(v.proposalLine)
 	if p.TaskID != 0 {
 		if t, err := s.l.TaskByID(ctx, p.TaskID); err == nil {
@@ -1281,6 +1285,12 @@ func (s *Server) postProposalTask(w http.ResponseWriter, r *http.Request) {
 		s.oops(w, r, err)
 		return
 	}
+	// A team's editor makes one of their team's proposals a task, as they
+	// may add a task about its rule.
+	if err := s.proposalInScope(r, p); err != nil {
+		s.oops(w, r, err)
+		return
+	}
 	if p.TaskID != 0 {
 		back(w, r, fmt.Sprintf("/tasks/%d", p.TaskID))
 		return
@@ -1304,6 +1314,10 @@ func (s *Server) postProposalTask(w http.ResponseWriter, r *http.Request) {
 	// task titled "Proposal #12: ..." before stays the proposal's.
 	t := ledger.Task{Title: clip(tr(lang(r), "Proposal %d: %s, %s", p.ID, tr(lang(r), kindText(p.Kind)), p.Rule), 200), Kind: kind, Rule: p.Rule,
 		Body: mdCut(s.prBody(ls[0]), 10000)}
+	// Its rule's team's, as a task about the rule is when its page makes it.
+	if o, err := s.owners(ctx); err == nil {
+		t.TeamID = o.rule[p.Rule]
+	}
 	id, err := s.l.PutTask(ctx, t, s.user(r))
 	if err != nil {
 		s.oops(w, r, err)

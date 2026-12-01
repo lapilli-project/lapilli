@@ -3,7 +3,6 @@ package serve
 import (
 	"errors"
 	"net/http"
-	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -65,7 +64,7 @@ func (s *Server) refusedTeam(r *http.Request) (ledger.Team, bool) {
 	if err != nil {
 		return ledger.Team{}, false
 	}
-	rule := r.PostFormValue("rule")
+	rule := parsedValue(r, "rule")
 	if r.URL != nil {
 		rest := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
 		if id, err := strconv.ParseInt(r.PathValue("id"), 10, 64); err == nil && len(rest) > 0 {
@@ -93,16 +92,22 @@ func (s *Server) refusedTeam(r *http.Request) (ledger.Team, bool) {
 	return x, ok && id > 0
 }
 
-// wasAt is where the reader was before a refused write, a path on this
-// server: the form's own "back", or the page the browser says it came from.
-func wasAt(r *http.Request) string {
-	if b := r.PostFormValue("back"); b != "" {
-		if p := safeBack(b, ""); p != "" {
-			return p
-		}
+// parsedValue is a posted field of a form already read, and "" when none
+// was: a refusal never reads a body itself, as the one who is refused may
+// have sent anything.
+func parsedValue(r *http.Request, name string) string {
+	if r.PostForm == nil {
+		return ""
 	}
-	if u, err := url.Parse(r.Referer()); err == nil && u.Host == r.Host && u.Path != "" {
-		return safeBack(u.RequestURI(), "")
+	return r.PostForm.Get(name)
+}
+
+// wasAt is where the reader was before a refused write, a path on this
+// server: the form's own "back". The Referer isn't used: the server sends
+// Referrer-Policy: no-referrer, so a browser never gives it.
+func wasAt(r *http.Request) string {
+	if b := parsedValue(r, "back"); b != "" {
+		return safeBack(b, "")
 	}
 	return ""
 }
