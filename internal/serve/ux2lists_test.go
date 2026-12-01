@@ -38,7 +38,7 @@ func TestRulesSeverityAgrees(t *testing.T) {
 		t.Error("a rule with a severity, and no Severity column")
 	}
 	_, body, _ := get(t, s.Handler(), "/rules?weeks=12")
-	if !strings.Contains(body, `<th scope="col">Severity</th>`) || !strings.Contains(body, `<td class="name"><bdi>page</bdi></td>`) {
+	if !strings.Contains(body, `<th scope="col">Severity</th>`) || !strings.Contains(body, `<td class="name sev"><bdi>page</bdi></td>`) {
 		t.Error("the list doesn't show the severity of its definition")
 	}
 	_, page, _ := get(t, s.Handler(), "/rules/Errors")

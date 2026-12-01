@@ -4,7 +4,7 @@
 <details class="howto"><summary>{{t "How it works"}}</summary><p class="quiet">{{t "A firing that caught nothing but was a real problem nobody wrote down: say so, and it is written down as an incident, from the firing's start and end."}} {{t "A firing that caught something it had nothing to do with: say it is unrelated, and that firing alone counts as caught nothing. Whether a firing needed someone to act doesn't change its verdict; it is counted apart."}}</p></details>
 {{if .Ranged}}<p class="row"><a href="{{$.Link .Prev}}"><span aria-hidden="true">←</span> {{t "The stretch before"}}</a> <strong>{{.Title}}</strong> <a href="{{$.Link .Then}}">{{t "The stretch after"}} <span aria-hidden="true">→</span></a> <a href="{{$.Link .PrevDay}}">{{t "Show the day it starts in"}}</a></p>
 {{else}}<p class="row"><a href="{{$.Link .Prev}}"><span aria-hidden="true">←</span> {{.PrevDay}}</a> <strong>{{.Day}}</strong>{{if .Then}} <a href="{{$.Link .Then}}">{{.ThenDay}} <span aria-hidden="true">→</span></a>{{end}}</p>{{end}}
-{{if eq .NoData "future"}}<p class="notice status-unknown"><span class="sign" aria-hidden="true">?</span> {{t "Not yet: this day hasn't come, so there is nothing to count."}}</p>{{else if eq .NoData "before"}}<p class="notice status-unknown"><span class="sign" aria-hidden="true">?</span> {{t "Not known: this day is before the ledger began to hold firings, on %s. It doesn't mean nothing fired." .Began}}</p>{{end}}
+{{if eq .NoData "future"}}<p class="notice status-unknown"><span class="sign" aria-hidden="true">?</span> {{t "Not yet: this day hasn't come, so there is nothing to count."}}</p>{{else if eq .NoData "before-range"}}<p class="notice status-unknown"><span class="sign" aria-hidden="true">?</span> {{t "Not known: this stretch is before the ledger began to hold firings, on %s. It doesn't mean nothing fired." .Began}}</p>{{else if eq .NoData "before"}}<p class="notice status-unknown"><span class="sign" aria-hidden="true">?</span> {{t "Not known: this day is before the ledger began to hold firings, on %s. It doesn't mean nothing fired." .Began}}</p>{{end}}
 {{$of := ""}}{{if lt (len .Lines) .Count}}{{$of = t "%d of %d firings" (len .Lines) .Count}}{{else if eq .Counted 1}}{{$of = t "1 firing"}}{{else}}{{$of = t "%d firings" .Counted}}{{end}}{{if .Excused}}{{$of = print $of ", " (t "%d more excused" .Excused)}}{{end}}{{if .NoData}}{{$of = ""}}{{end}}{{template "filterrow" (frow $ .Labels $of .Clear true)}}
 {{template "instantfacets" .Facets}}
 <details class="more-filters"><summary>{{t "More filters"}}</summary>
@@ -16,7 +16,7 @@
   <button class="quiet-button">{{t "Apply"}}</button>
 </form></details>
 {{if .More}}<p class="notice status-bad"><span class="sign" aria-hidden="true">✕</span> {{t "Five labels at most: the others are left out."}}</p>{{end}}
-{{template "saved" $}}{{with .Bulk.Result}}{{template "bulkresult" (on $ .)}}{{end}}
+{{if not .SavedRow}}{{template "saved" $}}{{end}}{{with .Bulk.Result}}{{template "bulkresult" (on $ .)}}{{end}}
 
 {{with .Strip}}<figure class="strip hours">
 <figcaption>{{t "By the hour they started"}}</figcaption>
@@ -30,7 +30,7 @@
 {{- if .ExcusedH}}<rect class="excused" x="{{.Cell}}" y="{{.ExcusedY}}" width="14" height="{{.ExcusedH}}"/>{{end}}
 {{- if .WhiteH}}<rect class="hollow" x="{{.Cell}}" y="{{.WhiteY}}" width="14" height="{{.WhiteH}}"/>{{end}}</g>{{end}}
 </svg>
-<p class="strip-ends">{{if .StartLabel}}<span>{{.StartLabel}}</span> <span>{{.MidLabel}}</span> <span>{{.EndLabel}}</span>{{else}}<span>00:00</span> <span>12:00</span> <span>23:00</span>{{end}}</p></div>
+<p class="strip-ends{{if .StartLabel}} ranged{{end}}">{{if .StartLabel}}<span>{{.StartLabel}}</span><span>{{.MidLabel}}</span><span>{{.EndLabel}}</span>{{else}}<span>00:00</span> <span>12:00</span> <span>23:00</span>{{end}}</p></div>
 <ul class="legend">
 <li><svg class="sym" aria-hidden="true" viewBox="0 0 10 12" width="10" height="12"><rect class="hollow" x="1.5" y="0.5" width="7" height="11"/></svg>{{t "caught something"}}</li>
 <li><svg class="sym" aria-hidden="true" viewBox="0 0 10 12" width="10" height="12"><rect class="nothing" x="1" y="0" width="8" height="12"/></svg>{{t "caught nothing"}}</li>
@@ -52,21 +52,20 @@
 <tbody>{{range .Lines}}
 <tr id="firing-{{.ID}}"><td class="pick">{{if or (not .White) (and $b.May (not .Excused))}}<input type="checkbox" form="real-picked" name="firing" value="{{.Ref}}" aria-label="{{.Rule}}, {{at $loc .Start}}"{{if not $b.May}} disabled{{end}}>{{end}}</td>
 <td class="stone">{{template "stone" .}}{{if .Refired}} {{t "refired"}}{{end}}{{range .Kinds}} <span class="badge status-unknown"><bdi>{{.}}</bdi></span>{{end}}</td>
-<th scope="row" class="rule id firing-rule"><a href="{{$.Rule .Rule}}"><bdi>{{wbr .Rule}}</bdi></a>
-<div class="said-ctl">{{if and (not .White) (not .SaidUnrelated)}}{{if $b.May}}<form method="post" action="/firings/{{.ID}}/real">{{template "firingref" .}}<input type="hidden" name="back" value="{{$.Link (printf "%s#firing-%d" $b.Back .ID)}}"><button class="quiet-button">{{t "This was real"}}<span class="vh"> <bdi>{{.Rule}}</bdi>, {{at $loc .Start}}</span></button></form>{{else}}{{template "off" (again (quiet (offOf $ "This was real" "editor" "real-why")))}}{{end}}{{end}}{{template "verdictctl" (verdictOf $ . (printf "%s#firing-%d" $b.Back .ID))}}{{if $b.May}}<a class="quiet-link" href="{{$.Link .Window}}">{{t "Quiet window"}}<span class="vh">: {{t "Add a quiet window for this rule"}}, {{.Rule}}</span></a>{{end}}</div></th>
+<th scope="row" class="rule id firing-rule"><a href="{{$.Rule .Rule}}"><bdi>{{wbr .Rule}}</bdi></a><span class="vh">, {{at $loc .Start}}</span>{{if and $.Saved (eq $.View.SavedRow .ID)}}<p class="notice status-ok row-saved row-saved-first" aria-hidden="true"><span class="sign">✓</span> {{$.Saved}}</p>{{end}}</th>
 <td class="t">{{at $loc .Start}}</td><td class="t">{{if .End.IsZero}}{{t "firing"}}{{else}}{{at $loc .End}}{{end}}</td>
 <td class="n notified">{{template "notified" .}}</td><td class="labels">{{range .Chips}}{{if .Href}}<a class="chip label" href="{{$.Link .Href}}"><span class="vh">{{t "Only those with the label"}} </span><bdi>{{template "chiptext" .Parts}}</bdi></a> {{else}}<span class="chip label{{if .On}} on{{end}}"><bdi>{{template "chiptext" .Parts}}</bdi></span> {{end}}{{end}}</td>
 {{if $.View.Responses}}<td class="response">{{template "response" (on $ .)}}</td>{{end}}
-<td class="said said-text">{{template "verdicttext" (verdictOf $ . (printf "%s#firing-%d" $b.Back .ID))}}</td></tr>{{else}}<tr><td colspan="{{if .Responses}}9{{else}}8{{end}}" class="quiet">{{t "None."}}</td></tr>{{end}}</tbody>
+<td class="said">{{if and $.Saved (eq $.View.SavedRow .ID)}}<p class="notice status-ok row-saved" role="status"><span class="sign" aria-hidden="true">✓</span> {{$.Saved}}{{with $.SavedHref}} <a href="{{$.Link .}}">{{t "View"}}</a>{{end}}</p>{{end}}<div class="said-ctl">{{if and (not .White) (not .SaidUnrelated)}}{{if $b.May}}<form method="post" action="/firings/{{.ID}}/real">{{template "firingref" .}}<input type="hidden" name="back" value="{{$.Link (printf "%s#firing-%d" $b.Back .ID)}}"><button class="quiet-button">{{t "This was real"}}<span class="vh"> <bdi>{{.Rule}}</bdi>, {{at $loc .Start}}</span></button></form>{{else}}{{template "off" (again (quiet (offOf $ "This was real" "editor" "real-why")))}}{{end}}{{end}}{{if $b.May}}<a class="quiet-link" href="{{$.Link .Window}}">{{t "Quiet window"}}<span class="vh">: {{t "Add a quiet window for this rule"}}, {{.Rule}}</span></a>{{end}}{{template "verdict" (verdictOf $ . (printf "%s#firing-%d" $b.Back .ID))}}</div></td></tr>{{else}}<tr><td colspan="{{if .Responses}}9{{else}}8{{end}}" class="quiet">{{t "None."}}</td></tr>{{end}}</tbody>
 </table></div>
 {{with .Next}}<p><a href="{{$.Link .}}">{{t "Earlier →"}}</a></p>{{end}}
 {{if and $b.May .Lines}}<form method="post" action="/firings/real" id="real-picked" class="bulk"><input type="hidden" name="back" value="{{$.Link $b.Back}}">{{template "noenter"}}
 <p class="quiet bulk-hint">{{t "Pick firings to act on several at once."}}</p>
-<fieldset class="bulk-bar"><legend>{{t "Picked:"}} <output class="picked-n"></output></legend>
+<div class="bulk-bar"><fieldset class="bulk-fields"><legend>{{t "Picked:"}} <output class="picked-n"></output></legend>
 <span class="bulk-set"><label>{{t "Whether it needed action"}} <select name="action" required><option value="">{{t "pick one"}}</option><option value="yes">{{t "Needed action"}}</option><option value="no">{{t "Needed no action"}}</option><option value="none">{{t "clear the answer"}}</option></select></label> <button class="quiet-button" formaction="/firings/verdict">{{t "Save for those picked"}}</button></span>
 <button class="quiet-button" formnovalidate>{{t "Mark the picked as real"}}</button>
 <p class="quiet">{{t "Each one picked that caught nothing is written down as an incident, as its own button does: at most %d at a time." 100}}</p>
-</fieldset></form>{{else if .Lines}}<p>{{template "off" (quiet (offOf $ "Mark the picked as real" "editor" "real-why"))}}</p>{{end}}
+</fieldset></div></form>{{else if .Lines}}<p>{{template "off" (quiet (offOf $ "Mark the picked as real" "editor" "real-why"))}}</p>{{end}}
 {{end}}{{template "bottom" .}}{{end}}
 
 {{/* How many notifications told of a firing; that it paged no one, once

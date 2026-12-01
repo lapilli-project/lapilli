@@ -212,11 +212,17 @@ func (o *owners) ownedByAny(in ledger.Incident) bool {
 
 // unownedNote says how many missed incidents no team owns, which a team's
 // pages leave out: "" for none.
-func unownedNote(l string, n int) string {
+// It says over how many weeks they were counted, as the page's own
+// period, which the overview's and the incidents' differ in.
+func unownedNote(l string, n, weeks int) string {
 	if n == 0 {
 		return ""
 	}
-	return trCount(l, n, 0, "1 missed incident belongs to no team, so no team's numbers have it: label it with a team's labels.", "%d missed incidents belong to no team, so no team's numbers have them: label them with a team's labels.", n)
+	note := trCount(l, n, 0, "1 missed incident belongs to no team, so no team's numbers have it: label it with a team's labels.", "%d missed incidents belong to no team, so no team's numbers have them: label them with a team's labels.", n)
+	if weeks <= 0 {
+		return note
+	}
+	return note + " " + trCount(l, weeks, 0, "Counted over the week shown.", "Counted over the %d weeks shown.", weeks)
 }
 
 // teamFilter is the team a page is filtered by, from ?team=.

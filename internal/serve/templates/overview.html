@@ -12,7 +12,7 @@
 {{with .SoFar}}<p class="headline" id="so-far">{{.}}</p>{{end}}
 {{with .Headline}}<p class="headline">{{.}}</p>{{end}}
 {{if .TeamNoRules}}<p class="notice status-unknown"><span class="sign" aria-hidden="true">?</span> {{t "This team owns no rule yet, so there is nothing to count: a rule is a team's by its labels."}} <a href="{{$.Link "/teams"}}">{{t "Teams"}}</a></p>{{end}}
-{{with .UnownedMissed}}<p class="notice status-unknown"><span class="sign" aria-hidden="true">?</span> {{unowned .}} <a href="{{$.Link "/teams"}}">{{t "Teams"}}</a></p>{{end}}
+{{with .UnownedMissed}}<p class="notice status-unknown"><span class="sign" aria-hidden="true">?</span> {{unowned . $.View.UnownedWeeks}} <a href="{{$.Link "/teams"}}">{{t "Teams"}}</a></p>{{end}}
 {{with .Run}}{{if eq .Kind "held"}}<p class="status-warn">{{t "Last run %s, held: %s." (at $loc .Finished) .Error}}</p>{{else if and $d.ReplayFailed (ge $d.ReplayFailed $d.ReplayOf)}}<p class="status-bad">{{template "replaynone" (on $ $d)}}</p>{{else if .Error}}<p class="status-bad">{{t "Last run %s, failed: %s." (at $loc .Finished) .Error}}</p>{{else if $d.ReplayFailed}}<p class="status-warn"><span aria-hidden="true">⚠&#xFE0E;</span> {{t "Last run %s: %d of %d rules couldn't be backtested." (at $loc $d.ReplayWhen) $d.ReplayFailed $d.ReplayOf}} <a href="{{$.Link "/runs"}}">{{t "Run history"}}</a></p>{{end}}{{end}}
 {{if .Backlog}}<p><strong class="status-info"><span aria-hidden="true">↻</span> {{t "Catching up: firings are in up to %s." (at $loc .Cursor)}}</strong></p>{{end}}
 
@@ -29,7 +29,7 @@
 
 <section class="card look" aria-labelledby="look-h">
   <h2 id="look-h">{{t "What to look at"}}</h2>
-  {{if .Actions}}<div class="scroll"><table class="look-table"><caption class="vh">{{t "What to look at"}}</caption>
+  {{if .Actions}}<div class="scroll"><table class="look-table" aria-labelledby="look-h">
   <thead><tr><th scope="col">{{t "What"}}</th><th scope="col">{{t "Why"}}</th><th scope="col">{{t "Suggested action"}}</th><th scope="col">{{t "Task"}}</th></tr></thead>
   <tbody>{{range .Items}}{{$rule := .Rule}}{{$n := len .Rows}}{{range $i, $r := .Rows}}{{with $r}}<tr{{if $rule}}{{if gt $n 1}} class="look-group{{if .Last}} look-end{{end}}"{{end}}{{end}}>
     {{if not $rule}}<th scope="row" class="look-what"><a href="{{$.Link .A.Href}}"><bdi>{{or .A.Name .A.Rule .A.Text}}</bdi></a></th>{{else if eq $i 0}}<th scope="row" class="look-what" rowspan="{{$n}}"><a href="{{$.Rule $rule}}"><bdi>{{$rule}}</bdi></a></th>{{end}}

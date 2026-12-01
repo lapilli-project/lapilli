@@ -1047,8 +1047,11 @@ type page struct {
 	// Saved is what a write that worked says on the page it lands on, and
 	// Form what a form sent with a mistake comes back with (flowweb.go).
 	Saved string
-	// SavedHref is where to see what was kept, "" for nowhere.
+	// SavedHref is where to see what was kept, "" for nowhere. SavedRow is
+	// the firing whose row says it, where a write was about one: that row
+	// says it, not the top of the page.
 	SavedHref string
+	SavedRow  int64
 	Form      formBack
 }
 
@@ -1122,6 +1125,9 @@ func (s *Server) page(r *http.Request, name string, v any) page {
 		p.Status.Doing, p.Status.Judged, p.Status.Err, p.Status.ErrLead, p.Status.ChangesPaused, p.Status.Version = "", 0, "", "", false, ""
 	}
 	p.Saved, p.SavedHref = savedNote(l, r.URL.Query())
+	if p.Saved == "" {
+		p.Saved, p.SavedHref, p.SavedRow = s.savedAbout(r.Context(), l, r.URL.Query())
+	}
 	p.Form = formBackIn(r.Context())
 	p.Here, p.HereName = navPage(name)
 	p.Nav, p.Crumb, p.Bar = s.nav(r, p), crumbsOf[name], barOf(name, r, p.Ctx)
@@ -1661,13 +1667,13 @@ func (s *Server) real(w http.ResponseWriter, r *http.Request) {
 		// Pressed twice, or caught since: there is an incident already.
 		to := "/firings?day=" + f.Start.In(s.cfg.Loc).Format("2006-01-02")
 		if r.PostFormValue("back") != "" {
-			s.wroteAbout(w, r, s.verdictBack(r, k), "real-already", s.firingName(f))
+			s.wroteAbout(w, r, s.verdictBack(r, k), "real-already", "", k.ID)
 			return
 		}
 		back(w, r, to)
 	case r.PostFormValue("back") != "":
 		// From a list: back to it, at the row, saying which incident.
-		s.wroteAbout(w, r, s.verdictBack(r, k), "real", made)
+		s.wroteAbout(w, r, s.verdictBack(r, k), "real", made, k.ID)
 	default:
 		back(w, r, "/incidents/"+url.PathEscape(made))
 	}

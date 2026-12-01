@@ -321,8 +321,11 @@ func TestWeekAsked(t *testing.T) {
 	}
 	h := s.Handler()
 	_, body, _ := get(t, h, "/rules?week=2026-10-26&perf=noisy&sort=refired")
-	for _, want := range []string{`<a class="chip" href="/rules?perf=noisy&amp;sort=refired"><span class="vh">Remove filter: </span>Week of: <bdi>2026-10-26</bdi>`,
-		`<a class="sort" href="/rules?perf=noisy&amp;sort=fired&amp;week=2026-10-26">Fired</a>`,
+	// The period bar has the week: it isn't a chip too.
+	if strings.Contains(body, "Week of: <bdi>") {
+		t.Error("rules: the picked week is a chip as well as the period bar's")
+	}
+	for _, want := range []string{`<a class="sort" href="/rules?perf=noisy&amp;sort=fired&amp;week=2026-10-26">Fired</a>`,
 		`<input type="hidden" name="back" value="/rules?perf=noisy&amp;sort=refired&amp;week=2026-10-26">`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("rules: no %s", want)
@@ -347,8 +350,7 @@ func TestWeekAsked(t *testing.T) {
 		`<a href="/incidents?state=missed&amp;weeks=4">4 weeks</a>`,
 		`aria-current="true">Week of 2026-10-26 `,
 		`<a href="/incidents?week=2026-10-26">all <span class="quiet">6</span></a>`,
-		`<a href="/incidents?state=missed&amp;week=2026-10-26" aria-current="true">✕ missed <span class="quiet">2</span></a>`,
-		`<a class="chip" href="/incidents?state=missed"><span class="vh">Remove filter: </span>Week of: <bdi>2026-10-26</bdi>`} {
+		`<a href="/incidents?state=missed&amp;week=2026-10-26" aria-current="true">✕ missed <span class="quiet">2</span></a>`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("incidents: no %s", want)
 		}

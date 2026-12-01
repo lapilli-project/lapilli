@@ -60,7 +60,7 @@
   <ul>{{range .Periods}}<li><a href="{{.Href}}"{{if and .Current (not $.Bar.Week)}} aria-current="true"{{end}}>{{t .Text}}</a></li>{{end}}{{with .Week}}<li><a href="{{$.Bar.WeekHref}}" aria-current="true">{{t "Week of %s" .}} ✕<span class="vh"> {{t "Remove filter:"}} {{t "Week of %s" .}}</span></a></li>{{end}}</ul></details>{{end}}
   {{- if .Weeks}}<span class="bar-k" id="bar-period">{{t "Period"}}</span><ul class="seg" aria-labelledby="bar-period">{{range .Periods}}<li><a href="{{.Href}}"{{if and .Current (not $.Bar.Week)}} aria-current="true"{{end}}>{{t .Text}}</a></li>{{end}}{{with .Week}}<li><a href="{{$.Bar.WeekHref}}" aria-current="true">{{t "Week of %s" .}} <span aria-hidden="true">✕</span><span class="vh"> {{t "Remove filter:"}} {{t "Week of %s" .}}</span></a></li>{{end}}</ul>{{end}}
 </div>
-</div>{{if .WeekIgnored}}<div class="notice status-warn"><p><span class="sign" aria-hidden="true">⚠&#xFE0E;</span> {{t "That week isn't one of the weeks kept, or it is still in progress: the period is shown instead."}}</p></div>{{end}}{{end}}{{end}}
+</div>{{if .WeekIgnored}}<div class="status notice status-warn"><p><span class="sign" aria-hidden="true">⚠&#xFE0E;</span> {{t "That week isn't one of the weeks kept, or it is still in progress: the period is shown instead."}}</p></div>{{end}}{{end}}{{end}}
 {{end}}
 
 {{/* The frame's notices: drawn in full on a wide screen, and, on a narrow

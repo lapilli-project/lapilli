@@ -3158,11 +3158,11 @@
  "It starts after these four weeks began: its repeats are run backward, as if it had been in place since %s.": "この 4 週間の開始より後に始まります。繰り返しを過去にさかのぼって適用し、%s からあったものとして数えました。",
  "Add a quiet window for this rule": "このルールのメンテナンスウィンドウを追加",
  "View": "表示",
- "Saved for %s.": "%s に保存しました。",
+ "Saved for %s.": "保存しました: %s",
  "Undone for %s.": "%s を元に戻しました。",
  "Incident %s written from it.": "この発火からインシデント %s を記録しました。",
  "%s had caught something, or had an incident, already.": "%s はすでに検出済みか、インシデントがあります。",
- "Links: the rules of the week %s, the alert history of the week %s, the overview %s.": "リンク: 今週のルール %s、今週のアラート履歴 %s、概要 %s。",
+ "Links: the rules of the week %s, the alert history of the week %s, the overview %s.": "リンク: その週のルール %s、その週のアラート履歴 %s、概要 %s。",
  "only those that woke people for nothing": "無駄に起こした発火のみ",
  "The firings that woke people for nothing": "無駄に起こした発火",
  "The stretch before": "前の期間",
@@ -3884,5 +3884,8 @@
  "%d rules on every page, in total": "全ページのルール %d 件の合計",
  "1 older comment": "以前のコメント 1 件",
  "%d older comments": "以前のコメント %d 件",
- "%d more teams": "他のチーム %d 件"
+ "%d more teams": "他のチーム %d 件",
+ "Not known: this stretch is before the ledger began to hold firings, on %s. It doesn't mean nothing fired.": "不明: この範囲は台帳が発火を保持し始めた %s より前です。発火がなかったという意味ではありません。",
+ "Counted over the week shown.": "表示している 1 週間で数えています。",
+ "Counted over the %d weeks shown.": "表示している %d 週間で数えています。"
 }

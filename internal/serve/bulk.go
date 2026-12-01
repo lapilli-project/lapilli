@@ -173,7 +173,7 @@ func (b bulkResult) Lines(l string) []bulkLine {
 // bulkParams are the parameters a bulk write's result is said by.
 var bulkParams = func() []string {
 	ps := []string{"bulk", "done", "theirs", "refused", "already", "failed", "untried", "editors", "admins",
-		"limit", "unreplayed", "absent", "same", "nosuggest", "tries", "late", "made", "saved", "sref"}
+		"limit", "unreplayed", "absent", "same", "nosuggest", "tries", "late", "made", "saved", "sref", "sfiring"}
 	for _, k := range namedKinds {
 		ps = append(ps, k+"_rules")
 	}

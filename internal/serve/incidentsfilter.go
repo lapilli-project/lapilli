@@ -46,9 +46,6 @@ func (s *Server) incidentFilters(c pageCtx, v *incidentsView) {
 			}
 		}
 	}
-	if v.Week != "" {
-		v.Chips = append(v.Chips, chip{Group: "Week of", Value: v.Week, Raw: true, Href: c.Link("/incidents", "source", v.Source, "signal", v.Signal, "state", v.State)})
-	}
 	if v.Source != "" {
 		label := map[string]string{"written": "written down", "impact": "user impact"}[v.Source]
 		v.Chips = append(v.Chips, chip{Group: "Of", Value: label, Href: href("", "", v.State)})
@@ -60,8 +57,4 @@ func (s *Server) incidentFilters(c pageCtx, v *incidentsView) {
 		v.Chips = append(v.Chips, chip{Group: "How they were caught", Value: stateText, Href: href(v.Source, v.Signal, "")})
 	}
 	v.Clear = href("", "", "")
-	if v.Week != "" {
-		// The week is a filter too: clearing all takes it away.
-		v.Clear = c.Link("/incidents", "weeks", wkn, "week", "", "source", "", "signal", "", "state", "")
-	}
 }

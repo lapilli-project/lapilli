@@ -150,7 +150,7 @@ func offButton(label, id, why string) string {
 		return `<button class="quiet-button" type="button" disabled aria-describedby="` + id + `">` + label + `</button> <span id="` + id + `" class="why">` + codeFlags(why) + `</span>`
 	}
 	// A flag's name in the why is code, as a page says it (codeFlags).
-	if label == "Approve" {
+	if label == "Approve" || label == "Propose a change" {
 		return `<button type="button" aria-disabled="true" aria-describedby="` + id + `">` + label + `</button> <span id="` + id + `" class="why">` + codeFlags(why) + `</span>`
 	}
 	return `<button type="button" disabled aria-describedby="` + id + `">` + label + `</button> <span id="` + id + `" class="why">` + codeFlags(why) + `</span>`

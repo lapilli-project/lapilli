@@ -136,7 +136,7 @@ says why beside it.
   summary, "+N" of labels) in two sizes: small (`xs`, in a row or beside a
   name; badges, pills, tags, counts) and regular (`s`, picked or pressed:
   chips and the checks' summary), in the five status kinds. A chip keeps
-  the control's colours (ink on the card, its edge 3:1).
+  the control's colours (ink on the card, its edge 3:1), and the regular size wraps, so that a filter as long as what it filters by never takes a page sideways at 320 CSS px. A plain tag or count has no wash, so that the status "unknown" (the grey wash, a stronger edge) isn't taken for it.
 
 Literals kept on purpose: the sizes the wide tables were fitted at
 (`.85rem` and, in Spanish, `.77rem`, in the rules list, the heat map, the
@@ -701,7 +701,7 @@ every team (`TestBarKeepsALongQueryOnce`).
 How a page speaks to a keyboard and a screen reader (the deep accessibility
 audit): a table's rows are named by a `th scope="row" class="id"` (a rule, an
 incident, a task, a team, a window, a report, a name in Cleanup), a table
-with no heading above it has a visually hidden `caption`, and a column of
+with no heading above it has a visually hidden `caption` (one a heading names, right above it, takes `aria-labelledby` to the heading instead of repeating it), and a column of
 actions has a visually hidden header ("Actions"). A repeated button says what
 it is for in text a screen reader reads (`vh`): "This was real", "Save",
 "Edit", "Move" and "Delete it" end with the row's name. A scroll box is
@@ -712,9 +712,9 @@ words ("caught something", "caught nothing"), and a sparkline's label says
 the same in words. A page's title says the tab and the state it is in
 ("Versions · Name", "Task #4 saved. · Tasks", "Error: ... · Tasks"), and a
 notice a write came back with (`#notice`, `tabindex="-1"`, `autofocus`) is
-the focus on load, with no script. A primary action that is off keeps its
+the focus on load, with no script (except a write that came back to a firing's row, whose address ends in a fragment: a browser skips `autofocus` there, so that row says it itself and is washed by `tr:target`). A primary action that is off keeps its
 place in the Tab order (`aria-disabled`, with why beside it): the main
-action and Approve; the rest of the quiet ones stay `disabled`. A required
+action, Approve and a rule's "Propose a change" (`aria` in the `off` template); the rest of the quiet ones stay `disabled`. A required
 field says "(required)" in its label; a form with several mistakes lists all of
 them at once. A diff's lines are marked inserted or deleted (`ins`, `del`),
 their numbers are drawn without a name, and the page's text follows the
@@ -2873,7 +2873,7 @@ page said nothing of it (and was a 403 to the editor who read it): "No one
 can approve this yet: no approvers and no admins are named. An admin names
 them with --approvers or --admins", or, when those who may made it or
 approved it already, "No one else can approve this yet ... An admin names
-more approvers with --approvers." A reader no one signed in reads only "Who
+more approvers with --approvers." A reader no one signed in (who isn't an admin, so is told no names) reads the reasons when none can, and otherwise only "Who
 may approve it: an approver other than the one it was made by or for". With
 changes off, the disabled Approve says so already, and nothing more is
 said. Who may approve is as it was (`approver`).
@@ -3252,7 +3252,9 @@ What it settled:
   `scroll-initial-target`; where it doesn't, each is a button of its own,
   which wraps as buttons do.
 - **What is picked is seen.** A picked row has a wash and a line at its
-  start. The bar for them has its legend inside it, a ring in place of a
+  start. The bar for them is a wrapper (`div.bulk-bar`) that holds the background, the ring, the corner and, picked, the fixed position, with a
+  transparent `fieldset` inside it that names the group and has the
+  legend (a fieldset that held them drew its background from the middle of its legend), a ring in place of a
   border, and is in the page, not fixed, in a window under 480 px tall.
   Nothing between the boxes and the bar may be a container
   (`container-type`): its counters would be its own, and the bar would say
@@ -3260,7 +3262,8 @@ What it settled:
 - **A drawing's words are 11 CSS px and more.** The incident timeline's axis
   is 360 units wide and never drawn narrower (its box scrolls), the hour
   chart's scale is HTML beside it, the overview's charts draw their words
-  larger as the window narrows, and the axis has five ticks, not eight,
+  larger as the window narrows (and, where two cards a row make a chart
+  small, from 641 CSS px, by the card's width), and the axis has five ticks, not eight,
   where each says a date.
 - **A diff's wrapped line hangs under its text**, not under its numbers.
 
@@ -3290,8 +3293,8 @@ Weighed and not done, in bundle 63:
 
 ### On-call and triage flows (deep audit)
 
-- Alert history takes a stretch of time as well as a day: `range=24h`, `range=night` (the asleep hours, the picked team's or the server's, that ended most recently; in progress ones run to now) and `range=digest` (since the week of the last posted digest ended), or `from` and `to` (`2026-11-02T22:00`, in the UI's zone, 14 days at most). The hour strip, the counts and every link carry the range; `day=` works as before. The overview's "Woken for nothing" tile links to `/firings?woken=1&from=&to=`: the firings that caught nothing and that a notification told of while people slept, by the same hours as the tile. The weekly digest holds links to the rules, the alert history and the overview of its week under `--external-url`.
-- A row's verdict forms go back to the list, at the row (`#firing-ID`), with a `saved` notice (`saved=verdict` or `real`, and `sref` naming the firing or incident, with a View link). Its controls sit under the rule's name, so on a phone they are in the frozen column.
+- Alert history takes a stretch of time as well as a day: `range=24h`, `range=night` (the asleep hours, the picked team's or the server's, that ended most recently; in progress ones run to now) and `range=digest` (since the week of the last posted digest ended), or `from` and `to` (`2026-11-02T22:00`, in the UI's zone, 14 days at most). The hour strip, the counts and every link carry the range; `day=` works as before. A range's strip is exactly as wide as its hours (a cell each, counted from the first whole hour by the hours that have passed, so a night the clocks go back has both 01:00 hours, the second named by its zone), and says its first hour at its left end, the one in the middle at its middle and its last at its right end, each under its own bar. Hours that were over before the ledger began to hold firings are drawn as not known, as a day's are, and a range wholly before it says so in a notice; the title gives both ends with their days. The overview's "Woken for nothing" tile links to `/firings?woken=1&from=&to=`: the firings that caught nothing and that a notification told of while people slept, by the same hours as the tile. The weekly digest holds links to the rules, the alert history and the overview of its week under `--external-url`.
+- A row's verdict forms go back to the list, at the row (`#firing-ID`), with a `saved` notice (`saved=verdict`, `verdict-undone`, `real` or `real-already`, and `sfiring`, the firing's id; for `real`, `sref`, the incident written, with a View link). The words are the ledger's, never the query's: the firing's rule and start are read from it, the incident is looked up, and a firing or incident that isn't there says nothing. The notice is drawn in the row's cell with the verdict (`role="status"`), not at the top of the page; the row is washed and ringed by `tr:target` (a system colour in forced colours); where the table scrolls sideways (under 1,200 CSS px) the first cell says it again, hidden from assistive technology. The page's title says it too. The row's header (`th`) is the rule's name and, for a screen reader, its start; the controls are in the verdict's cell, where rows are as tall as they were (95 px at 1,280, 111 at 390).
 - A quiet window excuses firings in Lapilli's numbers; it doesn't silence alerts. The windows page, its form and its preview say so. A rule's page and a firing's row open the form filled in: `/windows?for_rule=&for_team=&for_label=#add`. A preview of a repeating window that starts after the four weeks began runs its repeats backward over them.
 - A task made from a suggestion's button (`suggested=1`) isn't made when one is open for what it is about: the reader lands on a `task-exists` notice with a link. A rule's page lists its open tasks. The assignee offers the names the ledger knows (flags, roles, past changes) and takes any text; the list has "Mine" and a due-date order. A rule's team goes to the task form as `for_team`, not as the page's `team`.
 - The activity log says a change as a sentence (`changeSaid`), the data below it without empty times.

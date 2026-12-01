@@ -68,6 +68,12 @@ var offFuncs = template.FuncMap{
 	"offWhy": func(label, id, why string) pageAction {
 		return pageAction{Label: label, ID: id, Why: why}
 	},
+	// aria is a page's main action that is off, kept in the Tab order and
+	// read (aria-disabled, with its reason), as Approve is.
+	"aria": func(a pageAction) pageAction {
+		a.Aria = true
+		return a
+	},
 	// quiet is an action drawn less loudly, as a row's is.
 	"quiet": func(a pageAction) pageAction {
 		a.Quiet = true

@@ -232,6 +232,9 @@ type firingsView struct {
 	Clear  string  `json:"-"`
 	Count  int     `json:"-"`
 	Bulk   bulkView
+	// SavedRow is the firing, among those listed, that a write just done was
+	// about: its row says what was saved, not the top of the page.
+	SavedRow int64 `json:"-"`
 	// Said is, asked for no day, which it shows: the last with firings.
 	Said firingsSaid
 }
@@ -452,7 +455,7 @@ func (s *Server) firingsPage(r *http.Request) (any, error) {
 		return nil, err
 	}
 	if a.ranged {
-		v.Strip = s.rangeStrip(from, to, starts, v.Strip.Capped)
+		v.Strip = s.rangeStrip(from, to, starts, v.Strip.Capped, began)
 	} else {
 		v.Strip = s.hourStrip(a.day, starts, v.Strip.Capped, began)
 	}
@@ -498,6 +501,9 @@ func (s *Server) firingsPage(r *http.Request) (any, error) {
 			row.Chips = append(row.Chips, c)
 		}
 		v.Lines = append(v.Lines, row)
+		if id, _ := strconv.ParseInt(q.Get("sfiring"), 10, 64); id == l.ID && id > 0 {
+			v.SavedRow = id
+		}
 	}
 	if len(fs) == firingsPage {
 		b := a
@@ -513,6 +519,9 @@ func (s *Server) firingsPage(r *http.Request) (any, error) {
 	// before the ledger or still to come says it isn't known.
 	switch today := s.l.Day(s.now()); {
 	case a.ranged:
+		if !began.IsZero() && v.Count == 0 && !to.After(began) {
+			v.NoData, v.Began = "before-range", began.In(s.cfg.Loc).Format("2006-01-02")
+		}
 	case a.day > today:
 		v.NoData = "future"
 	case !began.IsZero() && v.Count == 0 && !s.l.Midnight(a.day+1).After(began):
