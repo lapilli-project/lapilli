@@ -370,12 +370,6 @@ func savedComment(lang string, q url.Values) string {
 
 var savedRe = regexp.MustCompile(`^([a-z-]{1,24})(?::([0-9]{1,18}))?$`)
 
-// savedText is what a write that worked says, in lang; "" for none.
-func savedText(lang string, q url.Values) string {
-	text, _ := savedNote(lang, q)
-	return text
-}
-
 // savedNote is what a write that worked says, and where to see what it
 // kept, "" for nowhere. What names the thing, the query's sref, is read
 // within bounds: some text, short, with no control character.

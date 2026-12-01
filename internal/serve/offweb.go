@@ -190,8 +190,11 @@ func (s *Server) offs(r *http.Request, p ledger.Proposal, v *proposalView) {
 			v.DropOff = off("Drop it", "drop-why", "Editors and approvers only")
 		}
 	}
-	if p.TaskID == 0 && s.role(r) < editor {
+	if p.TaskID == 0 && !v.CanTask {
 		v.TaskOff = off("Make it a task", "task-why", "Editors only")
+		if v.Team != "" && len(s.editsTeams(r)) > 0 {
+			v.TaskOff = named(off("Make it a task", "task-why", "Only %s's editors"), "Only %s's editors", v.Team)
+		}
 	}
 	// Backtesting it again: an editor's, or its team's editors', of one
 	// that waits for it.

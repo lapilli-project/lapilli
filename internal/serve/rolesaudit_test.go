@@ -476,3 +476,41 @@ func TestMineAndDueSeeBeyondTheNewest300(t *testing.T) {
 		t.Errorf("sorting by due date doesn't put the soonest due first, beyond the newest 300")
 	}
 }
+
+// A team's editor makes a task of their team's proposal, as they may add a
+// task about its rule: the button is a form, and the write is let through; an
+// editor of another team is shown it disabled, naming the team, and refused
+// under a heading in words. A page refused says it can't be opened.
+func TestTeamEditorMakesTheirProposalATask(t *testing.T) {
+	parallel(t)
+	_, h := rolesAudit(t)
+	form := url.Values{"rule": {"SearchErrors"}, "kind": {"for"}, "for": {"15m"}}
+	code, body, hd := ui(t, h, http.MethodPost, "/proposals", "sam@example.com", "same-origin", form)
+	if code != http.StatusSeeOther {
+		t.Fatalf("proposing: %d\n%s", code, body)
+	}
+	page := hd.Get("Location")
+	_, body, _ = ui(t, h, http.MethodGet, page, "sam@example.com", "", nil)
+	if !strings.Contains(body, `action="`+page+`/task"`) || strings.Contains(body, "Editors only") {
+		t.Errorf("an editor of search can't make search's proposal a task:\n%s", between(body, `Make it a task`, "</div>"))
+	}
+	_, body, _ = ui(t, h, http.MethodGet, page, "pat@example.com", "", nil)
+	if strings.Contains(body, `action="`+page+`/task"`) || !strings.Contains(body, "Only <bdi>search</bdi>&#39;s editors") {
+		t.Errorf("an editor of payments is not told only search's editors make it a task:\n%s", between(body, `Make it a task`, "</div>"))
+	}
+	code, body, _ = ui(t, h, http.MethodPost, page+"/task", "pat@example.com", "same-origin", url.Values{})
+	if code != http.StatusForbidden || !strings.Contains(body, "<h1>Not allowed</h1>") {
+		t.Errorf("an editor of payments making search's proposal a task: %d\n%s", code, between(body, "<h1>", "</main>"))
+	}
+	if code, body, _ = ui(t, h, http.MethodPost, page+"/task", "sam@example.com", "same-origin", url.Values{}); code != http.StatusSeeOther {
+		t.Errorf("an editor of search making search's proposal a task: %d\n%s", code, body)
+	}
+	_, body, _ = ui(t, h, http.MethodGet, page, "sam@example.com", "", nil)
+	if !strings.Contains(body, `href="/tasks/`) {
+		t.Errorf("the proposal has no task after it:\n%s", between(body, `Task #`, "</div>"))
+	}
+	code, body, _ = ui(t, h, http.MethodGet, "/roles", "cy@example.com", "", nil)
+	if code != http.StatusForbidden || !strings.Contains(body, "only an admin can open this page") || strings.Contains(body, "can change this") {
+		t.Errorf("a viewer opening the roles page: %d\n%s", code, between(body, "<h1>", "</main>"))
+	}
+}

@@ -1355,6 +1355,16 @@ func (s *Server) oops(w http.ResponseWriter, r *http.Request, err error) {
 		s.log.Error("serving", "path", r.URL.Path, "err", err)
 	}
 	text := func(lang string) string { return message(lang, err) }
+	// A page refused is one that can't be opened; a write, one that can't be
+	// changed.
+	if errors.As(err, &no) && !no.closed && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
+		text = func(lang string) string {
+			if no.need == admin {
+				return tr(lang, "only an admin can open this page")
+			}
+			return tr(lang, "only an editor can open this page")
+		}
+	}
 	if errors.As(err, new(notLetIn)) {
 		text = func(lang string) string { return tr(lang, notLetInText, s.user(r)) }
 	}
@@ -1385,6 +1395,7 @@ func (s *Server) oops(w http.ResponseWriter, r *http.Request, err error) {
 	p := s.page(r, "error", errorView{Code: code, Err: err.Error()})
 	v := errorView{Code: code, Err: text(p.Lang)}
 	if code == http.StatusForbidden {
+		v.Heading = tr(p.Lang, "Not allowed")
 		v.Err, v.Help, v.Links = s.refusal(p.Lang, r, err, v.Err)
 	}
 	// A thing that isn't there is told by what it was: its own message,
