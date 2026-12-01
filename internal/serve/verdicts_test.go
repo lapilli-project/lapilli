@@ -769,11 +769,11 @@ func mustOptions(t *testing.T, s *Server) verdict.Options {
 	return o
 }
 
-// TestBulkAnswerPicked: the firings list's bulk "needed action" starts on
-// no answer, which the browser holds back (required), "These were real"
-// left to go without it (formnovalidate); sent with no answer picked, it
-// writes nothing, rather than every answer picked cleared; "none" clears
-// them (bundle 65).
+// TestBulkAnswerPicked: the firings list's bulk bar answers whether the
+// firings picked needed action by three buttons (needed, not needed, clear),
+// each posting its own value; "These were real" has none; sent with no
+// answer, the write refuses and writes nothing, rather than every answer
+// picked cleared; "none" clears them.
 func TestBulkAnswerPicked(t *testing.T) {
 	parallel(t)
 	s := verdictServer(t, nil)
@@ -784,11 +784,19 @@ func TestBulkAnswerPicked(t *testing.T) {
 	}
 	day := f.Start.In(s.cfg.Loc).Format("2006-01-02")
 	_, page := getAs(t, h, "/firings?day="+day, vAdmin)
-	for _, want := range []string{`<select name="action" required><option value="">pick one</option><option value="yes">Needed action</option><option value="no">Needed no action</option>`, `<option value="none">clear the answer</option>`,
-		`<button class="quiet-button" formnovalidate>Mark the picked as real</button>`, `<button class="quiet-button" formaction="/firings/verdict">Save for those picked</button>`} {
+	for _, want := range []string{`<button type="submit" name="action" value="yes" formaction="/firings/verdict">Needed action</button>`,
+		`<button type="submit" name="action" value="no" formaction="/firings/verdict">Needed no action</button>`,
+		`<button type="submit" name="action" value="none" formaction="/firings/verdict">Clear the answer</button>`,
+		`<button class="quiet-button" formnovalidate>Mark the picked as real</button>`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the bulk bar has no %s", want)
 		}
+	}
+	if strings.Contains(page, "<select") && strings.Contains(between(page, `class="bulk-bar"`, "</form>"), "<select") {
+		t.Error("the bulk bar still has a select")
+	}
+	if strings.Index(page, "bulk-hint") > strings.Index(page, `aria-label="Firings"`) {
+		t.Error("the bulk hint is not above the table")
 	}
 	for _, v := range []url.Values{{"firing": {pickRef(f)}, "action": {""}}, {"firing": {pickRef(f)}}, {"firing": {pickRef(f)}, "action": {"maybe"}}} {
 		if code, body, _ := postAs(t, h, "/firings/verdict", v, vAdmin, "same-origin"); code != http.StatusBadRequest || !strings.Contains(body, "pick whether they needed action, or clear the answer") {
@@ -803,5 +811,79 @@ func TestBulkAnswerPicked(t *testing.T) {
 	}
 	if a := verdictOn(t, s, f).Action; a != "" {
 		t.Errorf("cleared, the answer is %q", a)
+	}
+}
+
+// TestFiringActionButtons: a firing's row answers whether it needed action
+// by two toggle buttons; the one for the saved answer is pressed and posts
+// "none" (pressing it again clears the answer), the other is not and posts
+// its own value; no select and no Save button are left in the cell, and the
+// quiet window is an action after the group.
+func TestFiringActionButtons(t *testing.T) {
+	parallel(t)
+	s := verdictServer(t, nil)
+	h := s.Handler()
+	f := errorsFiring(t, s)
+	day := f.Start.In(s.cfg.Loc).Format("2006-01-02")
+	cell := func() string {
+		_, page := getAs(t, h, "/firings?day="+day, vAdmin)
+		row := between(page, fmt.Sprintf(`<tr id="firing-%d">`, f.ID), "</tr>")
+		if row == "" {
+			t.Fatalf("no row for firing %d", f.ID)
+		}
+		return row
+	}
+	btn := func(row, label string) string {
+		i := strings.Index(row, ">"+label+"<span class=\"vh\">")
+		if i < 0 {
+			t.Fatalf("no %q button in %s", label, row)
+		}
+		return row[strings.LastIndex(row[:i], "<button"):i]
+	}
+	row := cell()
+	if strings.Contains(row, "<select") || strings.Contains(row, "Action: ") {
+		t.Errorf("the row still has the select:\n%s", row)
+	}
+	for label, want := range map[string]string{"Needed": `name="action" value="yes" aria-pressed="false"`, "Not needed": `name="action" value="no" aria-pressed="false"`} {
+		if b := btn(row, label); !strings.Contains(b, want) {
+			t.Errorf("unanswered, %s is %s, want %s", label, b, want)
+		}
+	}
+	if strings.Index(row, "Add a quiet window") < strings.Index(row, "seg-btns") {
+		t.Error("the quiet window comes before the answer buttons")
+	}
+	if !strings.Contains(row, `<span class="seg-label"`) {
+		t.Error("the group has no visible label")
+	}
+	for _, c := range []struct{ saved, yes, no string }{
+		{"yes", `value="none" aria-pressed="true"`, `value="no" aria-pressed="false"`},
+		{"no", `value="yes" aria-pressed="false"`, `value="none" aria-pressed="true"`},
+	} {
+		if code, body, _ := postAs(t, h, fmt.Sprintf("/firings/%d/verdict", f.ID), formOf(f, "action", c.saved), vAdmin, "same-origin"); code != http.StatusSeeOther {
+			t.Fatalf("answering %s: %d %.200s", c.saved, code, body)
+		}
+		row = cell()
+		if b := btn(row, "Needed"); !strings.Contains(b, c.yes) {
+			t.Errorf("saved %s: Needed is %s, want %s", c.saved, b, c.yes)
+		}
+		if b := btn(row, "Not needed"); !strings.Contains(b, c.no) {
+			t.Errorf("saved %s: Not needed is %s, want %s", c.saved, b, c.no)
+		}
+	}
+	// The pressed button's own post clears the answer.
+	if code, body, _ := postAs(t, h, fmt.Sprintf("/firings/%d/verdict", f.ID), formOf(f, "action", "none"), vAdmin, "same-origin"); code != http.StatusSeeOther {
+		t.Fatalf("pressing the pressed one: %d %.200s", code, body)
+	}
+	if a := verdictOn(t, s, f).Action; a != "" {
+		t.Errorf("pressed twice, the answer is %q", a)
+	}
+	// A bulk post with each button's value.
+	for _, c := range []struct{ value, want string }{{"yes", "yes"}, {"no", "no"}, {"none", ""}} {
+		if code, body, _ := postAs(t, h, "/firings/verdict", url.Values{"firing": {pickRef(f)}, "action": {c.value}}, vAdmin, "same-origin"); code != http.StatusSeeOther {
+			t.Fatalf("bulk %s: %d %.200s", c.value, code, body)
+		}
+		if a := verdictOn(t, s, f).Action; a != c.want {
+			t.Errorf("bulk %s: the answer is %q, want %q", c.value, a, c.want)
+		}
 	}
 }

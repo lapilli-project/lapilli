@@ -683,7 +683,7 @@ table.heat td.hc.h3 { color: var(--ht3); } table.heat td.hc.h4 { color: var(--ht
   /* Where one is, drawn with system colours, as a shadow or a wash is not
      drawn: the current page, the selected segment and choice, the current tab. */
   .nav-side a[aria-current], .nav-menu a[aria-current], .menu-end a[aria-current],
-  details.picker li a[aria-current], ul.seg a[aria-current] { forced-color-adjust: none; background: Highlight; color: HighlightText; }
+  details.picker li a[aria-current], ul.seg a[aria-current], span.seg-btns > button[aria-pressed="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; }
   .tabs a[aria-current], nav.ruletabs a[aria-current] { text-decoration: underline; text-decoration-thickness: 3px; text-decoration-color: Highlight; text-underline-offset: 6px; }
 }
 /* The totals' headers wrap, Korean's between words; under a laptop's
@@ -894,7 +894,16 @@ td.said > :last-child { margin-bottom: 0; }
 td.said p.said { font-size: var(--fs-s); }
 form.said-action { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
 td.said button, td.said select { font-size: var(--fs-s); padding-inline: var(--sp-2); }
-form.said-action label { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-s); }
+form.said-action .seg-label { font-size: var(--fs-s); color: var(--dim); }
+/* A choice made by buttons, drawn as ul.seg is: one box, its segments split
+   by a line, the saved answer (aria-pressed) washed and bold. The group of
+   a form's buttons and the bulk bar's three are the same. */
+span.seg-btns { display: inline-flex; max-width: 100%; border: 1px solid var(--line-ui); border-radius: var(--r-control); overflow: hidden; }
+span.seg-btns > button { min-height: calc(var(--control-h) - 2px); padding: 0 var(--sp-3); border: 0; border-radius: 0; background: var(--card); color: var(--ink); font-weight: 500; white-space: nowrap; }
+span.seg-btns > button + button { border-left: 1px solid var(--line-ui); }
+span.seg-btns > button:hover { filter: none; background: var(--panel); }
+span.seg-btns > button:focus-visible { outline-offset: -3px; }
+span.seg-btns > button[aria-pressed="true"] { background: var(--accent-wash); font-weight: 600; }
 td.said details form { display: grid; gap: var(--sp-1); margin-top: var(--sp-1); }
 .badges { display: inline; }
 .badge { margin: .1rem 0; }
@@ -1281,6 +1290,7 @@ details.howto p { margin: var(--sp-1) 0 0; max-width: 46rem; }
   .tabs a { display: inline-block; padding-block: var(--sp-1); }
   input[type=checkbox], input[type=radio], td.pick input { width: 1.25rem; height: 1.25rem; }
   form.facets label.opt { min-height: var(--control-h); }
+  .said-ctl a.quiet-link { display: inline-flex; align-items: center; min-height: var(--control-h); }
   summary { padding-block: var(--sp-2); }
   details.def > summary { padding-block: 0; }
 }
@@ -1340,6 +1350,8 @@ details.howto p { margin: var(--sp-1) 0 0; max-width: 46rem; }
    right of a wide table. */
 td.rule .said-ctl { margin-top: var(--sp-1); }
 .said-ctl a.quiet-link { font-size: var(--fs-s); }
+.said-ctl a.quiet-link { color: var(--dim); }
+.said-ctl a.quiet-link:hover, .said-ctl a.quiet-link:focus-visible { color: var(--accent); }
 td.said.said-text { min-width: 10rem; }
 /* Wide enough that the controls under a firing's rule sit on one line. */
 @media (min-width: 641px) { td.firing-rule { min-width: 24rem; } }
