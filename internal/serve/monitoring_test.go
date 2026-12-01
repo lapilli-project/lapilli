@@ -68,7 +68,7 @@ func TestOverviewOrderAndTable(t *testing.T) {
 	s := demoServer(t)
 	_, body, _ := get(t, s.Handler(), "/")
 	at := -1
-	for _, x := range []string{"<h1>Week of ", `class="headline"`, `class="tier tier-first"`, `class="tier tier-rest"`, `class="health quiet"`, `id="look-h"`, "<h2>Where the noise is</h2>",
+	for _, x := range []string{"<h1>Week of ", `class="headline"`, `class="tier tier-first"`, `class="tier tier-rest"`, `class="health quiet"`, `id="look-h"`, `<h2 id="heat-h">Where the noise is</h2>`,
 		`id="trend"`, `id="by-week"`, "<h2>Open tasks</h2>", "<h2>Outcomes</h2>"} {
 		i := strings.Index(body, x)
 		if i < at || i < 0 {
