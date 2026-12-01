@@ -401,7 +401,7 @@ tbody th { border-bottom-color: var(--line); }
    cell it was: the row's name in the text's size and colour, which wraps. */
 th.id { font-size: inherit; font-weight: 400; color: var(--ink); white-space: normal; word-break: normal; }
 tbody tr:hover th.id { background: color-mix(in srgb, var(--panel) 55%, transparent); }
-tbody tr:hover td { background: color-mix(in srgb, var(--panel) 55%, transparent); }
+tbody tr:hover td:not(.hc) { background: color-mix(in srgb, var(--panel) 55%, transparent); } /* a heat map's cell keeps its shade */
 td.n, th.n { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 /* A label's chips break anywhere, so the table would give them the least
    width it can: a rule's long name beside them left 47 px, a chip one
@@ -665,7 +665,9 @@ table.look-table td.look-task form.track, table.look-table td.look-task a.pill {
 .look-what .quiet { margin-left: var(--sp-1); }
 table.heat { border-collapse: separate; border-spacing: 3px; width: auto; }
 table.heat th, table.heat td { border: 0; padding: 0 .3rem; }
-table.heat tbody tr:hover td { background: none; }
+/* The row under the pointer is followed by its name and its totals, tinted as
+   any table's row is; each week keeps its shade and its number. */
+table.heat tbody tr:hover th.hn { background: color-mix(in srgb, var(--panel) 55%, transparent); }
 table.heat th.hw { font-size: .85rem; font-weight: 400; text-align: center; min-width: 2.8rem; }
 table.heat th.hn { font-weight: 400; font-size: inherit; white-space: nowrap; max-width: 18rem; padding-right: .6rem; position: relative; }
 table.heat th.hn a { display: block; overflow: hidden; text-overflow: ellipsis; }
@@ -1340,6 +1342,7 @@ details.howto p { margin: var(--sp-1) 0 0; max-width: 46rem; }
   table.heat { direction: ltr; }
   table.heat th.hn, table.heat th.hr { position: sticky; left: 0; z-index: 2; background: var(--card); max-width: 9.5rem; }
   table.heat th.hn:is(:hover, :focus-within) { z-index: 6; }
+  table.heat tbody tr:hover th.hn { background: color-mix(in srgb, var(--panel) 55%, var(--card)); }
   table.weeks td.t, table.weeks th.t { position: sticky; left: 0; z-index: 1; background: var(--bg); }
   table.weeks tbody tr:hover td.t { background: color-mix(in srgb, var(--panel) 55%, var(--bg)); }
   /* A rule's 84 days start at today, so that a day is a bar 7 px wide. */

@@ -10,6 +10,12 @@
   to the choices, with a note that it is kept in this browser (in the phone's
   menu foot too).
 
+### Fixed
+
+- A row of the overview's heat map ("where the noise is") kept its week shades
+  and numbers under the pointer; they vanished while the pointer was on it. The
+  row's name and totals are tinted instead, as in any table.
+
 ## [0.75.1] - 2026-12-01
 
 A deeper audit of the web UI, under the pages: what each number counts,
