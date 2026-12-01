@@ -32,7 +32,9 @@
       "caught": 0,
       "precision": null,
       "no_record": true,
+      "unjudged": 0,
       "not_judged": 0,
+      "judged_by_nothing": 0,
       "excused": 0,
       "critical": {
         "firings": 0,
@@ -67,11 +69,13 @@
         "noisy_only": 0,
         "missed": 0,
         "unreplayed": 0,
-        "median_lead_seconds": null
+        "median_lead_seconds": null,
+        "by_signal": {}
       },
       "episodes": {
         "total": 0,
         "caught": 0,
+        "unjudged": 0,
         "precision": null,
         "noisy_rules": 0
       },
@@ -104,7 +108,9 @@
       "caught": 0,
       "precision": null,
       "no_record": true,
+      "unjudged": 0,
       "not_judged": 0,
+      "judged_by_nothing": 0,
       "excused": 0,
       "critical": {
         "firings": 0,
@@ -139,11 +145,13 @@
         "noisy_only": 0,
         "missed": 0,
         "unreplayed": 0,
-        "median_lead_seconds": null
+        "median_lead_seconds": null,
+        "by_signal": {}
       },
       "episodes": {
         "total": 0,
         "caught": 0,
+        "unjudged": 0,
         "precision": null,
         "noisy_rules": 0
       },
@@ -176,7 +184,9 @@
       "caught": 0,
       "precision": null,
       "no_record": true,
+      "unjudged": 0,
       "not_judged": 0,
+      "judged_by_nothing": 0,
       "excused": 0,
       "critical": {
         "firings": 0,
@@ -211,11 +221,13 @@
         "noisy_only": 0,
         "missed": 0,
         "unreplayed": 0,
-        "median_lead_seconds": null
+        "median_lead_seconds": null,
+        "by_signal": {}
       },
       "episodes": {
         "total": 0,
         "caught": 0,
+        "unjudged": 0,
         "precision": null,
         "noisy_rules": 0
       },
@@ -248,7 +260,9 @@
       "caught": 0,
       "precision": null,
       "no_record": true,
+      "unjudged": 14,
       "not_judged": 0,
+      "judged_by_nothing": 0,
       "excused": 0,
       "critical": {
         "firings": 0,
@@ -296,11 +310,13 @@
         "noisy_only": 0,
         "missed": 0,
         "unreplayed": 0,
-        "median_lead_seconds": null
+        "median_lead_seconds": null,
+        "by_signal": {}
       },
       "episodes": {
         "total": 1,
         "caught": 0,
+        "unjudged": 1,
         "precision": null,
         "noisy_rules": 0
       },
@@ -333,7 +349,9 @@
       "caught": 1,
       "precision": 0.14285714285714285,
       "no_record": false,
+      "unjudged": 0,
       "not_judged": 0,
+      "judged_by_nothing": 0,
       "excused": 0,
       "critical": {
         "firings": 0,
@@ -381,11 +399,13 @@
         "noisy_only": 0,
         "missed": 1,
         "unreplayed": 0,
-        "median_lead_seconds": null
+        "median_lead_seconds": null,
+        "by_signal": {}
       },
       "episodes": {
         "total": 2,
         "caught": 1,
+        "unjudged": 0,
         "precision": 0.5,
         "noisy_rules": 0
       },

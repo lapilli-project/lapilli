@@ -3890,5 +3890,6 @@
  "An event that repeats starts and ends as its first repeat; each repeat is shorter than the time between two.": "반복하는 이벤트 구간은 첫 번째 반복처럼 시작하고 끝나요. 각 반복은 두 반복 사이 간격보다 짧아야 해요.",
  "1 detail": "세부 1개",
  "%d details": "세부 %d개",
- "rules list|Details": "세부"
+ "rules list|Details": "세부",
+ "Notification channels have their own tab now.": "발송 채널은 이제 따로 탭이 있어요."
 }

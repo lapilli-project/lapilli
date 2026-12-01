@@ -209,7 +209,7 @@ func statusSites(t *testing.T) map[string]statusSite {
 			t.Fatal(err)
 		}
 	}
-	sites["/notify"] = statusSite{n, []string{"/manage", "/settings?tab=status"}}
+	sites["/notify"] = statusSite{n, []string{"/manage", "/settings?tab=notifications"}}
 
 	p, _ := changesServer(t, nil)
 	if err := p.l.SetSwitch(ctx, pausedKey, true, ana, "changes to the rules paused"); err != nil {
@@ -249,7 +249,7 @@ var statusWant = []struct {
 	{regexp.MustCompile(`^✓ keep$`), "ok", []string{"/rules/Limited"}},
 	{regexp.MustCompile(`^✓ [A-Za-z]+ ([+-]\d+m|\d+m (before|after))$`), "ok", []string{"/incidents", "/clear/incidents"}},
 	{regexp.MustCompile(`^all ran$`), "ok", []string{"/outcomes/outcomes"}},
-	{regexp.MustCompile(`^✓ Last sent from the outbox`), "ok", []string{"/notify/manage", "/notify/settings?tab=status"}},
+	{regexp.MustCompile(`^✓ Last sent from the outbox`), "ok", []string{"/notify/manage", "/notify/settings?tab=notifications"}},
 	{regexp.MustCompile(`^✓ Nothing to look at now`), "ok", []string{"/clear/"}},
 	{regexp.MustCompile(`^as predicted$`), "ok", []string{"/outcomes/outcomes"}},
 	{regexp.MustCompile(`, better$| better$`), "ok", []string{"/proposals/2"}},
@@ -273,8 +273,8 @@ var statusWant = []struct {
 	{regexp.MustCompile(`^⚠\x{FE0E} Their team was removed`), "warn", []string{"/runs"}},
 	{regexp.MustCompile(`held nothing over`), "warn", []string{"/runs"}},
 	{regexp.MustCompile(`No one (else )?(can|may) approve`), "warn", []string{"/first/proposals/1"}},
-	{regexp.MustCompile(`goes nowhere|nowhere to go`), "warn", []string{"/first/manage", "/first/settings?tab=status"}},
-	{regexp.MustCompile(`notices? failed in the last day|wasn't sent: its last try failed`), "warn", []string{"/notify/manage", "/notify/settings?tab=status"}},
+	{regexp.MustCompile(`goes nowhere|nowhere to go`), "warn", []string{"/first/manage", "/first/settings?tab=notifications"}},
+	{regexp.MustCompile(`notices? failed in the last day|wasn't sent: its last try failed`), "warn", []string{"/notify/manage", "/notify/settings?tab=notifications"}},
 	{regexp.MustCompile(`No incident written down has started|check they are still being written down`), "warn", []string{"/facet/", "/facet/outcomes"}},
 	{regexp.MustCompile(`^⊘ closed \(expired\)$`), "warn", []string{"/proposals?state=all", "@proposal:expired"}},
 	{regexp.MustCompile(`^not as predicted$|^no longer backtested$`), "warn", []string{"/outcomes/outcomes"}},
@@ -287,7 +287,7 @@ var statusWant = []struct {
 	{regexp.MustCompile(`overdue$`), "bad", []string{"/tasks", "@task:overdue", "/"}},
 	{regexp.MustCompile(`^\d+ overdue$`), "bad", []string{"/outcomes"}},
 	{regexp.MustCompile(`^\d+ failed$`), "bad", []string{"/outcomes"}},
-	{regexp.MustCompile(`given up on`), "bad", []string{"/notify/manage", "/notify/settings?tab=status"}},
+	{regexp.MustCompile(`given up on`), "bad", []string{"/notify/manage", "/notify/settings?tab=notifications"}},
 	{regexp.MustCompile(`^✕ Left out, as it isn't understood`), "bad", []string{"/rules?perf=ok&severity=none&trust=differs&q=i+label%3Aservice%3Dsearch+group%3Ashop+foo%3Abar"}},
 	{regexp.MustCompile(`^✕ As proposed, it misses|^✕ Undone, it misses`), "bad", []string{"/proposals/3"}},
 	{regexp.MustCompile(`^✕ While it was off`), "bad", []string{"@proposal:off"}},

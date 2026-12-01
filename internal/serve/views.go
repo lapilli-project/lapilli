@@ -2936,7 +2936,7 @@ func settingsTabsOf(v *settingsView) []settingsTab {
 			tabs = append(tabs, settingsTab{Param: "graph", Name: "Service graph"})
 		}
 	}
-	return append(tabs, settingsTab{Param: "changes", Name: "Changes to the rules"}, settingsTab{Param: "status", Name: "Status"})
+	return append(tabs, settingsTab{Param: "changes", Name: "Changes to the rules"}, settingsTab{Param: "notifications", Name: "Notification channels"}, settingsTab{Param: "status", Name: "Status"})
 }
 
 // settingsTabFor is the part of the page a request is for: the one a try

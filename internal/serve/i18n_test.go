@@ -78,7 +78,7 @@ var pagePaths = []string{"/", "/rules", "/rules?weeks=1", "/rules/Errors", "/inc
 	"/settings?depends-try=1&depends=calls&depends-labels=caller%2Ccallee", "/settings?depends-try=1&depends=off", "/settings?depends-try=1&depends=calls&depends-labels=caller",
 	// Each part of the page: the others are the matching settings, and
 	// the one with the named impact signals is /named's (a11yServed).
-	"/settings?tab=noise", "/settings?tab=criteria", "/settings?tab=graph", "/settings?tab=changes", "/settings?tab=status",
+	"/settings?tab=noise", "/settings?tab=criteria", "/settings?tab=graph", "/settings?tab=changes", "/settings?tab=notifications", "/settings?tab=status",
 	"/teams", "/teams?edit=1", "/windows", "/windows/1", "/tasks", "/tasks?status=all", "/tasks/1", "/?team=payments", "/rules?team=payments", "/outcomes",
 	"/reports", "/reports/1", "/reports/2", "/reports/digest", "/roles", "/windows/2", "/windows/3",
 	"/rules?sort=refired", "/rules?sort=deploys&weeks=12", "/incidents?source=impact&team=payments", "/incidents?source=written", "/incidents?weeks=1", "/rules/Flapping",

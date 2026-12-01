@@ -3890,5 +3890,6 @@
  "An event that repeats starts and ends as its first repeat; each repeat is shorter than the time between two.": "Un evento que se repite empieza y termina como su primera repetición; cada repetición es más corta que el tiempo entre dos.",
  "1 detail": "1 detalle",
  "%d details": "%d detalles",
- "rules list|Details": "Detalles"
+ "rules list|Details": "Detalles",
+ "Notification channels have their own tab now.": "Los canales de notificación ahora tienen su propia pestaña."
 }

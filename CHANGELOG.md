@@ -12,6 +12,10 @@
   suggestion is read under its name, not behind the count.
 - In Korean, the Cleanup page is "사라진 규칙의 기록" (it was "남은 기록 정리") in the
   sidebar, the Manage card and the page, and its activity kind "사라진 규칙 기록 정리".
+- The notification channels have a Settings tab of their own, "Notification
+  channels" (`/settings?tab=notifications`), just before Status; the overview and
+  Manage links go there, and the old `tab=status#notifications` address lands on
+  a line in Status that links to it.
 
 ## [0.75.1] - 2026-12-01
 

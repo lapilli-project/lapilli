@@ -2896,8 +2896,10 @@ approvers count their team's.
 
 ### Where notices go
 
-The Administration page has a Notifications card, and the Settings page a section
-of that name on its Status tab (`#notifications`): where what happens is told (the webhook,
+The Administration page has a Notifications card, and the Settings page a tab of
+its own, "Notification channels" (`/settings?tab=notifications`), just before Status
+(which keeps a quiet line with the old `#notifications` anchor, linking to the tab).
+Both say where what happens is told (the webhook,
 Slack, or nowhere), how many places reports can go to by name and how many
 teams have a digest of their own, when the weekly digest goes ("Mondays
 09:00", "매주 월요일 09:00": `weeklyText`) and to how many places that are

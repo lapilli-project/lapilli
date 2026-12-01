@@ -44,6 +44,12 @@
 {{if and $.Status.ChangesOn $.Status.Admin}}<form method="post" action="/settings/changes"><input type="hidden" name="back" value="{{$.Link "/settings?tab=changes#changes-to-rules"}}">{{if $.Status.ChangesPaused}}<input type="hidden" name="paused" value="0"><button>{{t "Resume changes"}}</button>{{else}}<input type="hidden" name="paused" value="1"><button class="quiet-button">{{t "Pause changes"}}</button>{{end}}</form>{{else if $.Status.ChangesOn}}<p>{{if $.Status.ChangesPaused}}{{template "off" (offOf $ "Resume changes" "admin" "pause-why")}}{{else}}{{template "off" (offOf $ "Pause changes" "admin" "pause-why")}}{{end}}</p>{{end}}
 </section>{{end}}
 
+{{if eq $tab "notifications"}}<section id="notification-channels" aria-labelledby="notification-channels-h">
+<h2 id="notification-channels-h">{{t "Notification channels"}}</h2>
+<p class="quiet">{{t "Where notices, the weekly digest and reports go, and whether they went."}}</p>
+{{with .Notify}}{{template "notifystatus" (on $ .)}}{{end}}
+</section>{{end}}
+
 {{if eq $tab "status"}}<section id="status" aria-labelledby="status-h">
 <h2 id="status-h">{{t "Status"}}</h2>
 <p class="quiet">{{t "What lapilli serve was started with and what it reads. Nothing here is changed on this page, except to keep what a file gave back."}}</p>
@@ -66,7 +72,7 @@
 {{if $ro}}<p>{{template "off" (offOf $ "Keep them all as the UI's" "admin" "givenback-why")}}</p>{{end}}{{end}}
 <p>{{if $.Status.Admin}}<a href="/config.yaml">config.yaml</a> {{tbdi "gives them all, declared and made here alike, as --config takes them, to commit."}}{{else}}{{tbdi "An admin can have them all as --config takes them, from config.yaml."}}{{end}}</p>
 
-{{with .Notify}}{{template "notifystatus" (on $ .)}}{{end}}
+<p class="quiet" id="notifications">{{t "Notification channels have their own tab now."}} <a href="{{$.Link "/settings" "tab" "notifications"}}">{{t "Notification channels"}}</a></p>
 {{if .Changes}}
 <h3>{{t "Changes made to these settings"}}</h3>
 <ul class="plain">{{range .Changes}}<li>{{at $loc .At}} {{.By}}: {{.What}} {{.Before}} → {{.After}}</li>{{end}}</ul>
