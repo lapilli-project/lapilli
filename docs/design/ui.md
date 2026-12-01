@@ -3012,8 +3012,8 @@ What it settled:
   and the breadcrumb's last item, the page's own name, is one line with an
   ellipsis (the title under it has all of it). A rule's name, in the rules
   list and as a title, has a place to break at each word of it (`wbr`:
-  camel case, `_ . - : /`), the rule's column keeps 14rem and the team's
-  is capped at 11rem.
+  camel case, `_ . - : /`), the rule's column keeps 10rem and the team's
+  is capped at 10rem.
 - **Korean breaks at its spaces, everywhere.** `:lang(ko)` is `keep-all`
   at the root, not a patch on each component; Japanese is `auto-phrase`
   where the browser has it. A date in a title is one word (`.date`), and

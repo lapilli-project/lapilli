@@ -810,11 +810,11 @@ th.wk12 small { display: block; font-weight: 400; color: var(--dim); font-size: 
    look at, one line in place of a disabled button on each. */
 p.bulk-off { margin: .6rem 0 .8rem; }
 p.look-off { margin: .3rem 0 0; }
-/* The rule's column keeps 14rem, its words broken at their boundaries
+/* The rule's column keeps 10rem, its words broken at their boundaries
    (wbr), so that a long team's name, or the numbers, can't take it down to
    a few letters; the team's column is capped, its name broken anywhere. */
-td.rule { min-width: 14rem; }
-td.name.team { min-width: 8rem; max-width: 11rem; }
+td.rule { min-width: 10rem; }
+td.name.team { min-width: 6rem; max-width: 10rem; }
 /* A firing's stone, and what people said of it, in the firings list and a
    rule's firings: the stone's words break between words, Korean's too, not
    a letter at a time; each form of a verdict on a line of its own, a select
