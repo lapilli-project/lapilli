@@ -3845,6 +3845,8 @@
  "Roles: who may change what": "Roles: quién puede cambiar qué",
  "Editors of every team only": "Solo editores de todos los equipos",
  "Waiting for an approver: %s": "Espera a un aprobador: %s",
+ "You can approve it.": "Puede aprobarlo usted.",
+ "Others who can: %s": "Otros que pueden: %s",
  "No one can approve this yet: no approvers and no admins are named. An admin names them with --approvers or --admins (in the chart, changes.approvers or roles.admins).": "Nadie puede aprobarla todavía: no hay aprobadores ni administradores indicados. Un administrador los indica con --approvers o --admins (en el chart, changes.approvers o roles.admins).",
  "No one can approve this: lapilli serve is read-only.": "Nadie puede aprobarla: lapilli serve es de solo lectura.",
  "No one else can approve this yet: those who may made it or approved it already. An admin names more approvers with --approvers.": "Nadie más puede aprobarla todavía: quienes pueden ya la hicieron o la aprobaron. Un administrador indica más aprobadores con --approvers.",

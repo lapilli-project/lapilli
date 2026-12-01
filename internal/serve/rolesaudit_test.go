@@ -514,3 +514,19 @@ func TestTeamEditorMakesTheirProposalATask(t *testing.T) {
 		t.Errorf("a viewer opening the roles page: %d\n%s", code, between(body, "<h1>", "</main>"))
 	}
 }
+
+// A reader who may approve a proposal is told "You can approve it.", with the
+// others who can after it, and is left out of the names; one who may not is
+// told whom to ask.
+func TestApproverIsToldTheyMayApprove(t *testing.T) {
+	parallel(t)
+	s, _ := changesServer(t, func(c *Config) { c.Editors = []string{bo} })
+	h := s.Handler()
+	id := proposeAs(t, h, bo, "15m")
+	if p := approval(t, h, id, cy); !strings.Contains(p, "You can approve it. Others who can: ana@example.com</p>") || strings.Contains(p, "Waiting for an approver") {
+		t.Errorf("an approver isn't told they may approve it:\n%s", p)
+	}
+	if p := approval(t, h, id, "dee@example.com"); !strings.Contains(p, "Waiting for an approver: ana@example.com, cy@example.com</p>") || strings.Contains(p, "You can approve it") {
+		t.Errorf("one who may not approve it isn't told whom to ask:\n%s", p)
+	}
+}

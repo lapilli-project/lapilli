@@ -3845,6 +3845,8 @@
  "Roles: who may change what": "権限: 誰が何を変更できるか",
  "Editors of every team only": "すべてのチームの編集権限が必要",
  "Waiting for an approver: %s": "承認者を待っています: %s",
+ "You can approve it.": "あなたが承認できます。",
+ "Others who can: %s": "ほかに承認できる人: %s",
  "No one can approve this yet: no approvers and no admins are named. An admin names them with --approvers or --admins (in the chart, changes.approvers or roles.admins).": "まだこの提案を承認できる人がいません。承認者も管理者も指定されていません。管理者が --approvers か --admins で指定してください (チャートでは changes.approvers か roles.admins)。",
  "No one can approve this: lapilli serve is read-only.": "誰も承認できません。lapilli serve は読み取り専用です。",
  "No one else can approve this yet: those who may made it or approved it already. An admin names more approvers with --approvers.": "まだ他の人は承認できません。承認できる人は、すでに作成したか承認しています。管理者が --approvers で承認者を追加してください。",

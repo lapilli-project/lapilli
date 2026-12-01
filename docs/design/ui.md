@@ -2862,7 +2862,11 @@ made by or for. Give --approvers to name who else may."
 Anyone else who is signed in is told whom to ask, by name, with no flag:
 "Waiting for an approver: ana, kim" (`mayApprove.Names`, five at most, then
 "and N more"; groups and domains as the flag writes them). It is who to ask,
-which an admin alone used to read. When no one can, it says why and what an
+which an admin alone used to read. Showing the names of the approvers, and of
+the admins, to every signed-in reader is intended: the deeper audit asked
+for it, as a reader refused is to be told whom to ask. A reader who may
+approve it is left out of the names and told "You can approve it.", with
+"Others who can: ana, kim" after it when there are others (`mayApprove.You`). When no one can, it says why and what an
 admin does, where it was "an admin sees why on the Roles page" and the Roles
 page said nothing of it (and was a 403 to the editor who read it): "No one
 can approve this yet: no approvers and no admins are named. An admin names
