@@ -357,7 +357,7 @@ var facetsOf = []struct {
 	// list; the others are in "More filters".
 	instant bool
 }{
-	{"perf", "Performance", perfValues, []string{"Noisy", "Noisy by episodes", "Caught nothing", "No record", "OK", "Silent", "Spare"}, true},
+	{"perf", "Performance", perfValues, []string{"Noisy", "Noisy by episodes", "Caught nothing", "No record", "OK", "Didn't fire", "Spare"}, true},
 	{"severity", "Severity", nil, nil, false},
 	{"trust", "Trust", trustValues, []string{"Differs", "Not backtested", "Recorded only"}, false},
 	{"status", "Disposition", statusValues, []string{"keep", "tune", "retire", "Undecided"}, false},
@@ -507,30 +507,11 @@ func (s *Server) rulesList(r *http.Request) (any, error) {
 		all = append(all, s.row(l, d, meta, w))
 		listed[l.Name] = true
 	}
-	inEffect := map[string]bool{}
-	for _, n := range d.Silent {
-		inEffect[n] = true
-	}
-	if latest, ok, err := s.l.Latest(ctx); err != nil {
-		return nil, err
-	} else if ok {
-		for _, n := range latest.Names {
-			inEffect[n] = true
-		}
-	}
-	quiet := slices.Clone(d.Silent)
 	older := map[string]bool{}
-	for _, w := range d.t.weeks {
-		for id, x := range d.t.by[w] {
-			rr := d.t.rules[id]
-			if x.Firings+x.Excused > 0 && !listed[rr.Name] && !older[rr.Name] && (inEffect[rr.Name] || rr.Source != "") {
-				older[rr.Name] = true
-				quiet = append(quiet, rr.Name)
-			}
-		}
+	for _, name := range d.DidntFire {
+		older[name] = !slices.Contains(d.Silent, name)
 	}
-	slices.Sort(quiet)
-	for _, name := range slices.Compact(quiet) {
+	for _, name := range d.DidntFire {
 		all = append(all, s.row(s.quietLine(name, d, meta), d, meta, w))
 	}
 	// Each rule's notifications for nothing while people slept, as the

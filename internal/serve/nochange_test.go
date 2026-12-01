@@ -39,20 +39,20 @@ func TestNoChangeIsNeitherBetterNorWorse(t *testing.T) {
 		// 1.6% reads 2%, 1.2% 1%: a point, better.
 		{"precision a point apart as shown", week(250, 4), week(250, 3), "Precision", "Up 1 pt from 1% the week before", true, false},
 		// 1001 beside 1000 is +0.1%: the change itself, not "+0%".
-		{"firings a hair apart", week(1001, 3), week(1000, 3), "Firings", "Up 1 from 1000 the week before", false, false},
+		{"firings a hair apart", week(1001, 3), week(1000, 3), "Firings", "Up 1 from 1,000 the week before", false, false},
 		// 10.2s and 10.7s both read 10s.
 		{"time to catch the same as shown", week(9, 3, 10200*time.Millisecond), week(9, 3, 10700*time.Millisecond), "Time to catch", "as the week before", false, false},
 		// 11.2s reads 11s, 10.9s 10s: a second, worse; not "+0s".
-		{"time to catch a second apart as shown", week(9, 3, 11200*time.Millisecond), week(9, 3, 10900*time.Millisecond), "Time to catch", "Up 1s from 10s the week before", false, true},
+		{"time to catch a second apart as shown", week(9, 3, 11200*time.Millisecond), week(9, 3, 10900*time.Millisecond), "Time to catch", "Later by 1s (the week before: 10s after)", false, true},
 		// 1h5m1s reads 1h5m, 1h4m20s 1h4m: a minute, in the minutes
 		// shown, not "+41s".
-		{"time to catch past an hour", week(9, 3, 3901*time.Second), week(9, 3, 3860*time.Second), "Time to catch", "Up 1m from 1h4m the week before", false, true},
+		{"time to catch past an hour", week(9, 3, 3901*time.Second), week(9, 3, 3860*time.Second), "Time to catch", "Later by 1m (the week before: 1h4m after)", false, true},
 		// 1h0m10s reads 1h0m, 59m50s as it is: ten seconds between the
 		// two as shown, not a minute.
-		{"time to catch across the hour", week(9, 3, 3610*time.Second), week(9, 3, 3590*time.Second), "Time to catch", "Up 10s from 59m50s the week before", false, true},
-		{"time to catch back across the hour", week(9, 3, 3590*time.Second), week(9, 3, 3610*time.Second), "Time to catch", "Down 10s from 1h0m the week before", true, false},
+		{"time to catch across the hour", week(9, 3, 3610*time.Second), week(9, 3, 3590*time.Second), "Time to catch", "Later by 10s (the week before: 59m50s after)", false, true},
+		{"time to catch back across the hour", week(9, 3, 3590*time.Second), week(9, 3, 3610*time.Second), "Time to catch", "Earlier by 10s (the week before: 1h0m after)", true, false},
 		// Before the incident began: -1h5m1s reads -1h5m, -1h4m20s -1h4m.
-		{"time to catch below nothing", week(9, 3, -3901*time.Second), week(9, 3, -3860*time.Second), "Time to catch", "Down 1m from -1h4m the week before", true, false},
+		{"time to catch below nothing", week(9, 3, -3901*time.Second), week(9, 3, -3860*time.Second), "Time to catch", "Earlier by 1m (the week before: 1h4m before)", true, false},
 		// 1h0m10s and 1h0m50s both read 1h0m.
 		{"time to catch the same past an hour", week(9, 3, 3610*time.Second), week(9, 3, 3650*time.Second), "Time to catch", "as the week before", false, false},
 	} {
@@ -161,8 +161,10 @@ func TestNoChangeIsNeitherBetterNorWorse(t *testing.T) {
 // number, in points for a share and plain for a count.
 func TestChangeReadsOneWay(t *testing.T) {
 	parallel(t)
-	up := map[string]string{"en": "Up ", "ko": "증가", "ja": "増加", "es": "Sube "}
-	down := map[string]string{"en": "Down ", "ko": "감소", "ja": "減少", "es": "Baja "}
+	// A time to catch is later or earlier, being said before or after the
+	// incident began.
+	up := map[string]string{"en": "Up |Later by ", "ko": "증가|늦어졌", "ja": "増加|遅くなりました", "es": "Sube |más tarde"}
+	down := map[string]string{"en": "Down |Earlier by ", "ko": "감소|빨라졌", "ja": "減少|早くなりました", "es": "Baja |antes ("}
 	point := map[string]string{"en": "pt", "ko": "%p", "ja": "ポイント", "es": "p. p."}
 	week := func(f, w int, delays ...time.Duration) *weekView {
 		return &weekView{Firings: f, White: w, Black: f - w, Delays: delays, Kept: true}
@@ -180,7 +182,15 @@ func TestChangeReadsOneWay(t *testing.T) {
 		if strings.HasPrefix(delta, "+") || strings.HasPrefix(delta, "-") || strings.HasPrefix(delta, "−") || strings.Contains(delta, " +") || strings.Contains(delta, " -") {
 			t.Errorf("%s, %s: %q is signed", lang, what, delta)
 		}
-		if !strings.Contains(delta, up[lang]) && !strings.Contains(delta, down[lang]) {
+		has := func(words string) bool {
+			for _, w := range strings.Split(words, "|") {
+				if strings.Contains(delta, w) {
+					return true
+				}
+			}
+			return false
+		}
+		if !has(up[lang]) && !has(down[lang]) {
 			t.Errorf("%s, %s: %q has no direction", lang, what, delta)
 		}
 		if has := strings.Contains(delta, point[lang]); has != share {

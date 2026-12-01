@@ -404,6 +404,9 @@ type ruleStrip struct {
 	// firings were counted, not judged.
 	Width                             int
 	Changed, Deploys, Quiet, Unjudged bool
+	// Unknown says some day is before the ledger held the rule's firings:
+	// drawn apart, as not known, and never as a day with no firing.
+	Unknown bool
 }
 
 // Latest are the days, the latest first, as the table lists them.
@@ -487,11 +490,22 @@ func (s *Server) glance(ctx context.Context, v *ruleView, t *tallies, vs []versi
 		return x
 	}
 	strip := &ruleStrip{Width: stripDays * stripStep}
+	known, err := s.knownFrom(ctx, v)
+	if err != nil {
+		return err
+	}
 	for i := 0; i < stripDays; i++ {
 		day := first + int64(i)
 		sp := sum(s.l.Midnight(day), s.l.Midnight(day+1))
+		kind := dayKind(sp)
+		// A day before the ledger held this rule's firings, with none in
+		// it, is not known: not a day it didn't fire.
+		if kind == "none" && !known.IsZero() && !s.l.Midnight(day+1).After(known) {
+			kind = "unknown"
+			strip.Unknown = true
+		}
 		strip.Days = append(strip.Days, stripDay{Day: s.l.Midnight(day).In(s.cfg.Loc).Format("2006-01-02"),
-			Kind: dayKind(sp), Span: sp, X: i * stripStep})
+			Kind: kind, Span: sp, X: i * stripStep})
 		strip.Unjudged = strip.Unjudged || sp.Unjudged > 0
 	}
 	v.Strip = strip
@@ -539,7 +553,7 @@ func (s *Server) glance(ctx context.Context, v *ruleView, t *tallies, vs []versi
 			}
 		}
 	}
-	if pr, ok := sharePct(v.White, v.Firings-v.Unjudged); ok && float64(pr) < 100*noisyAt(t.o).Precision {
+	if j := v.Firings - v.Unjudged; j > 0 && float64(v.White)/float64(j) < noisyAt(t.o).Precision {
 		p.PrecisionUnder, p.PrecisionBy.Neutral = true, true
 	}
 	v.Panel = p
@@ -556,6 +570,40 @@ func besides(l ruleLine, was ledger.Span) (precision, firings, incidents moved) 
 	// really went off more (docs/design/ui.md, "The panel").
 	return moved{On: okNow && okThen, By: now - then, Up: true, Pt: true}, moved{On: true, By: l.Firings - was.Firings, Plain: true},
 		moved{On: true, By: l.Incidents - was.Caught, Up: true}
+}
+
+// knownFrom is when the ledger began to hold a rule's firings, as holds
+// reads it: zero when that isn't known, or the rule is neither replayed nor
+// copied in, so that no day is called unknown for it.
+func (s *Server) knownFrom(ctx context.Context, v *ruleView) (time.Time, error) {
+	src, since := v.Source, time.Time{}
+	if v.Tie != nil {
+		if v.Tie.Source == "" || v.Tie.Since.IsZero() {
+			return time.Time{}, nil
+		}
+		src, since = v.Tie.Source, v.Tie.Since
+	}
+	from := time.Time{}
+	if src != "" {
+		f, _, err := s.l.CoverageOf(ctx, src, v.Name)
+		if err != nil {
+			return time.Time{}, err
+		}
+		from = f
+	} else {
+		f, err := s.l.RunsFrom(ctx)
+		if err != nil {
+			return time.Time{}, err
+		}
+		from = f
+	}
+	if from.IsZero() {
+		return time.Time{}, nil
+	}
+	if since.After(from) {
+		from = since
+	}
+	return from, nil
 }
 
 // holds reports whether the ledger holds a rule's firings over all of a

@@ -205,7 +205,7 @@ func drillDown(t *testing.T, s *Server, notify bool) {
 						t.Errorf("%s: %d listed, the week %d caught, %d timed", what, len(iv.Lines), last.Caught, len(last.Delays))
 					}
 					m, _ := last.median()
-					if want := leadText("en", -m); iv.Lead != want || x.Value != verdict.Delay(m) {
+					if want := leadText("en", -m); iv.Lead != want || x.Value != want {
 						t.Errorf("%s: the median %q, the tile %s (%q)", what, iv.Lead, x.Value, want)
 					}
 				}
@@ -330,7 +330,8 @@ func TestWeekAsked(t *testing.T) {
 	}
 	_, body, _ = get(t, h, "/incidents?week=2026-10-26&state=missed")
 	for _, want := range []string{"What went wrong in the week of 2026-10-26, and what caught it.",
-		`<a href="/incidents?state=missed&amp;weeks=4" aria-current="true">4 weeks</a>`,
+		`<a href="/incidents?state=missed&amp;weeks=4">4 weeks</a>`,
+		`aria-current="true">Week of 2026-10-26 `,
 		`<a href="/incidents?week=2026-10-26">all <span class="quiet">6</span></a>`,
 		`<a href="/incidents?state=missed&amp;week=2026-10-26" aria-current="true">✕ missed <span class="quiet">2</span></a>`,
 		`<a class="chip" href="/incidents?state=missed"><span class="vh">Remove filter: </span>Week of: <bdi>2026-10-26</bdi>`} {

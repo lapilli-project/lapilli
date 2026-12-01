@@ -625,7 +625,7 @@ func TestBadgeReasonsSaid(t *testing.T) {
 // a backtest, a firing, in Korean, not a replay or "quiet".
 func TestBadgesInKorean(t *testing.T) {
 	parallel(t)
-	for en, ko := range map[string]string{"Not backtested": "백테스트 불가", "Not backtested: %s": "백테스트하지 못함: %s", "not backtested: %s": "백테스트하지 못함: %s", "Silent": "알림 없음"} {
+	for en, ko := range map[string]string{"Not backtested": "백테스트 불가", "Not backtested: %s": "백테스트하지 못함: %s", "not backtested: %s": "백테스트하지 못함: %s", "Didn't fire": "알림 없음"} {
 		if got := catalogs["ko"][en]; got != ko {
 			t.Errorf("%q in Korean: %q, want %q", en, got, ko)
 		}

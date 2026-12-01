@@ -16,7 +16,7 @@ with roles set.
 Six tools read what the pages show, each answer as JSON with a schema:
 
 - `overview`
-- `rules`
+- `rules`: `weeks` is 1, 4 or 12 calendar weeks, the last the week in progress (`period` says from which day). `black` is the firings that caught nothing, judged; `unjudged` are those counted, not judged, in neither `black` nor `white` (so with `overview`'s weeks, `firings` = `white` + `black` + `unjudged`). `never_fired` is the rules that never fired in twelve weeks; `didnt_fire_in_period`, those that didn't fire in the weeks asked for
 - `rule`: a rule's definition and history, and what it is held to (`expectations`: budgets, catches and scenarios, [design/expectations.md](design/expectations.md))
 - `incidents`
 - `firings`: with their labels

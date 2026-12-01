@@ -56,11 +56,11 @@
   {{- if .Team}}<details class="picker"{{if .Weeks}} name="bar-ctx"{{end}}><summary><span class="bar-k">{{t "Team"}}</span> <span class="picked">{{if $.Ctx.Team}}{{$.Ctx.Team}}{{if $.Ctx.Mine}} ({{t "your team"}}){{end}}{{else}}{{t "All teams"}}{{end}}</span></summary>
   <ul>{{range .Teams}}<li><a href="{{.Href}}"{{if .Current}} aria-current="true"{{end}}>{{if .Raw}}{{.Text}}{{if .Mine}} ({{t "your team"}}){{end}}{{else}}{{t .Text}}{{end}}</a></li>{{end}}</ul></details>{{end}}
   {{- if .TeamAll}}<span class="fixed"><span class="bar-k">{{t "Team"}}</span> <span class="picked">{{t "All teams (this page isn't per team)"}}</span></span>{{end}}
-  {{- if and .Team .Weeks}}<details class="picker period" name="bar-ctx"><summary><span class="bar-k">{{t "Period"}}</span> <span class="picked">{{range .Periods}}{{if .Current}}{{t .Text}}{{end}}{{end}}</span></summary>
-  <ul>{{range .Periods}}<li><a href="{{.Href}}"{{if .Current}} aria-current="true"{{end}}>{{t .Text}}</a></li>{{end}}</ul></details>{{end}}
-  {{- if .Weeks}}<span class="bar-k" id="bar-period">{{t "Period"}}</span><ul class="seg" aria-labelledby="bar-period">{{range .Periods}}<li><a href="{{.Href}}"{{if .Current}} aria-current="true"{{end}}>{{t .Text}}</a></li>{{end}}</ul>{{end}}
+  {{- if and .Team .Weeks}}<details class="picker period" name="bar-ctx"><summary><span class="bar-k">{{t "Period"}}</span> <span class="picked">{{if .Week}}{{t "Week of %s" .Week}}{{else}}{{range .Periods}}{{if .Current}}{{t .Text}}{{end}}{{end}}{{end}}</span></summary>
+  <ul>{{range .Periods}}<li><a href="{{.Href}}"{{if and .Current (not $.Bar.Week)}} aria-current="true"{{end}}>{{t .Text}}</a></li>{{end}}{{with .Week}}<li><a href="{{$.Bar.WeekHref}}" aria-current="true">{{t "Week of %s" .}} ✕<span class="vh"> {{t "Remove filter:"}} {{t "Week of %s" .}}</span></a></li>{{end}}</ul></details>{{end}}
+  {{- if .Weeks}}<span class="bar-k" id="bar-period">{{t "Period"}}</span><ul class="seg" aria-labelledby="bar-period">{{range .Periods}}<li><a href="{{.Href}}"{{if and .Current (not $.Bar.Week)}} aria-current="true"{{end}}>{{t .Text}}</a></li>{{end}}{{with .Week}}<li><a href="{{$.Bar.WeekHref}}" aria-current="true">{{t "Week of %s" .}} <span aria-hidden="true">✕</span><span class="vh"> {{t "Remove filter:"}} {{t "Week of %s" .}}</span></a></li>{{end}}</ul>{{end}}
 </div>
-</div>{{end}}{{end}}
+</div>{{if .WeekIgnored}}<div class="notice status-warn"><p><span class="sign" aria-hidden="true">⚠&#xFE0E;</span> {{t "That week isn't one of the weeks kept, or it is still in progress: the period is shown instead."}}</p></div>{{end}}{{end}}{{end}}
 {{end}}
 
 {{/* The frame's notices: drawn in full on a wide screen, and, on a narrow

@@ -21,13 +21,13 @@
 {{if eq .Tab "overview"}}
 {{with .Signals}}<p class="rule-signals" id="signals">{{if and .Entry (not .Against)}}{{tbdi "Rule entry #%d names %s, not read: judged by incidents written down alone." .Entry (join .NotRead ", ")}}{{else}}{{if .Entry}}{{t "Rule entry #%d: judged against the windows of %s alone." .Entry (signalsOn .Against)}}{{else}}{{t "Judged against every impact signal's windows: %s." (signalsOn .Against)}}{{end}}
 {{if .NoAlert}} {{t "No alert yet: which of them its record waits for comes with each alert, by its labels."}}{{else if .Never}} {{t "No record by reading them: one of %s keeps none yet." (join .Waits ", ")}}{{else if .From}} {{t "No record by reading them before %s: it waits for %s." (day $loc .FromAt) (join .Waits ", ")}}{{else if not .Waits}} {{t "None of them keeps the record: no record by reading them."}}{{end}}{{end}}</p>
-{{end}}<p class="period">{{if eq .Period 1}}{{t "The last week, from %s." (day $loc .From)}}{{else}}{{t "The last %d weeks, from %s." .Period (day $loc .From)}}{{end}}{{if .Panel.Beside}} {{t "Beside each number, how it changed from as long before."}}{{end}}</p>{{if .GraphOver}}
+{{end}}<p class="period">{{span .Period (day $loc .From)}}{{if .Panel.Beside}} {{t "Beside each number, how it changed from as long before."}}{{end}}</p>{{if .GraphOver}}
 <div class="notice status-warn"><p><span class="sign" aria-hidden="true">⚠&#xFE0E;</span> {{t "The last judgement of these hours was made with no graph: its incidents' windows have more edges than a judgement loads, so no catch in it is by dependency. Narrow the expression to the calls between services."}} <a href="{{$.Link "/settings#service-graph" "tab" "graph"}}">{{t "Service graph"}}</a></p></div>{{end}}{{if .NotJudged}}
 <div class="notice status-unknown"><p><span class="sign" aria-hidden="true">?</span> {{t "Judged by nothing, as rule entry #%d says: its firings are counted, not judged, and catch nothing." .NotJudgedEntry}}</p></div>{{else if .NoRecord}}
 <div class="notice status-unknown"><p><span class="sign" aria-hidden="true">?</span> {{t "No incident written down for the weeks it fired or the two weeks before: its precision isn't known, and it isn't called noisy."}} <a href="{{$.Link "/incidents"}}">{{t "Write incidents down"}}</a></p>{{template "norecordwhy"}}</div>{{end}}
 {{with .Panel}}<dl class="panel">
 <div><dt><details class="def"><summary>{{t "Precision"}} <span class="q" aria-hidden="true">?</span></summary><p>{{t "Firings that caught an incident, of all its firings."}}</p></details></dt>
-<dd class="big">{{.Precision}}{{template "delta" .PrecisionBy}}</dd>
+<dd class="big">{{n .Precision}}{{template "delta" .PrecisionBy}}</dd>
 <dd>{{if $v.NoRecord}}{{t "not known: no record"}}{{else if .Firings}}{{t "%d of %d caught something" $v.White .Firings}}{{else}}{{t "no firing"}}{{end}}</dd>
 {{- if .PrecisionUnder}}<dd class="status-warn"><span aria-hidden="true">⚠&#xFE0E;</span> {{t "under the noisy line, %s" $v.NoisyShare}}</dd>{{end}}
 {{- if $v.WhiteDepends}}<dd>{{tbdi "%d of them caught something only by the service graph (--depends): no labels or link did" $v.WhiteDepends}}</dd>{{end}}
@@ -37,10 +37,10 @@
 <dd class="big">{{actionable $v.Responses}}</dd>
 {{with $v.Responses}}<dd>{{if or .Useful .NotUseful}}{{t "%d useful, %d not useful" .Useful .NotUseful}}{{else}}{{t "not known"}}{{end}}</dd>
 <dd>{{t "%d changed, %d acknowledged, %d unanswered, %d routine, %d none" .Changed .Acknowledged .Unanswered .Routine .None}}</dd>{{else}}<dd>{{t "not known"}}</dd>{{end}}</div>{{end}}<div><dt><details class="def"><summary>{{t "Firings"}} <span class="q" aria-hidden="true">?</span></summary><p>{{t "The times it fired and was judged; those a quiet window excused are counted apart."}}</p></details></dt>
-<dd class="big">{{.Firings}}{{template "delta" .FiringsBy}}</dd>
+<dd class="big">{{n .Firings}}{{template "delta" .FiringsBy}}</dd>
 <dd>{{if and .Unjudged $v.NotJudged}}{{t "%d caught nothing, %d judged by nothing, %d excused" .Nothing .Unjudged .Excused}}{{else if .Unjudged}}{{t "%d caught nothing, %d not judged, %d excused" .Nothing .Unjudged .Excused}}{{else}}{{t "%d caught nothing, %d excused" .Black .Excused}}{{end}}</dd></div>
 <div><dt><details class="def"><summary>{{t "Incidents caught"}} <span class="q" aria-hidden="true">?</span></summary><p>{{t "Incidents it fired for, as they began; nearly caught, those it would have caught with a for or a threshold a little different."}}</p></details></dt>
-<dd class="big">{{.Incidents}}{{template "delta" .IncidentsBy}}</dd>
+<dd class="big">{{n .Incidents}}{{template "delta" .IncidentsBy}}</dd>
 <dd>{{t "%d nearly caught" .Near}}</dd></div>
 <div><dt><details class="def"><summary>{{t "Human cost"}} <span class="q" aria-hidden="true">?</span></summary><p>{{t "Notifications sent for it, as the alert manager sent them, and of them those that came while people slept and off hours."}}{{with $v.CountedSince}} {{t "They are kept only since %s, after the weeks shown began: the count is of the days since, and when they cover under half of the weeks, none is shown." .}}{{end}}</p></details></dt>
 {{if $v.PagedOn}}{{if $v.PagedUnknown}}<dd class="big">–</dd>
@@ -50,7 +50,7 @@
 {{else}}<dd class="big">{{if and .Notified (not $v.Thin)}}{{.Notifications}}{{template "delta" .NotificationsBy}}{{else}}–{{end}}</dd>
 <dd>{{if $v.Thin}}{{t "kept only since %s" $v.CountedSince}}{{else if .Notified}}{{t "notifications; %d while people slept, %d off hours" .Asleep .OffHours}}{{with $v.CountedSince}} {{t "since %s" .}}{{end}}{{else}}{{t "no notification kept"}}{{end}}</dd></div>{{end}}
 <div><dt><details class="def"><summary>{{t "Backtest"}} <span class="q" aria-hidden="true">?</span></summary><p>{{t "Of its firings, the share alike in its backtest and in what really fired: how far its verdicts can be taken as they are."}}</p></details></dt>
-<dd class="big">{{.Backtest}}{{template "delta" .BacktestBy}}</dd>
+<dd class="big">{{n .Backtest}}{{template "delta" .BacktestBy}}</dd>
 <dd>{{if .Either}}{{t "alike with what really fired, of %d" .Either}}{{else}}{{t "not set beside what really fired"}}{{end}}</dd></div>
 </dl>{{end}}
 {{if .Firings}}{{if .EpisodesCounted}}<dl class="stat-grid episodes">
@@ -64,9 +64,9 @@
 {{with .Strip}}<figure class="strip">
 <figcaption>{{t "The last 84 days"}}</figcaption>
 <div class="strip-scroll" tabindex="0" role="region" aria-label="{{t "The last 84 days"}}"><svg class="strip" viewBox="0 0 {{.Width}} 40" role="img" aria-label="{{t "Its last 84 days, a cell a day; the same numbers are in the table below"}}">{{range .Days}}
-<g><title>{{.Day}}: {{if and .Unjudged $v.NotJudged}}{{t "%d fired, %d caught something, %d caught nothing, %d judged by nothing, %d excused" .Firings .White .Nothing .Unjudged .Excused}}{{else if .Unjudged}}{{t "%d fired, %d caught something, %d caught nothing, %d not judged, %d excused" .Firings .White .Nothing .Unjudged .Excused}}{{else}}{{t "%d fired, %d caught something, %d caught nothing, %d excused" .Firings .White .Black .Excused}}{{end}}{{if .Changed}}; {{t "the rule changed"}}{{end}}{{if .Deploys}}; {{t "%d fired during a deploy" .Deploys}}{{end}}{{if .Quiet}}; {{t "a quiet window"}}{{end}}</title>
+<g><title>{{.Day}}: {{if eq .Kind "unknown"}}{{t "not known: before the ledger held this rule's firings"}}{{else if and .Unjudged $v.NotJudged}}{{t "%d fired, %d caught something, %d caught nothing, %d judged by nothing, %d excused" .Firings .White .Nothing .Unjudged .Excused}}{{else if .Unjudged}}{{t "%d fired, %d caught something, %d caught nothing, %d not judged, %d excused" .Firings .White .Nothing .Unjudged .Excused}}{{else}}{{t "%d fired, %d caught something, %d caught nothing, %d excused" .Firings .White .Black .Excused}}{{end}}{{if .Changed}}; {{t "the rule changed"}}{{end}}{{if .Deploys}}; {{t "%d fired during a deploy" .Deploys}}{{end}}{{if .Quiet}}; {{t "a quiet window"}}{{end}}</title>
 {{- if .Changed}}<path class="changed" d="{{.Version}}"/>{{end}}{{if .Deploys}}<path class="deploy" d="{{.Deploy}}"/>{{end}}{{if .Quiet}}<rect class="quiet" x="{{.X}}" y="16" width="10" height="3"/>{{end}}
-{{- if eq .Kind "none"}}<rect class="none" x="{{.Cell}}" y="36" width="8" height="4"/>{{else}}<rect class="{{.Kind}}" x="{{.Cell}}" y="21" width="8" height="19"/>{{if eq .Kind "caught"}}<circle class="hole" cx="{{.Hole}}" cy="30.5" r="2.2"/>{{end}}{{end}}</g>{{end}}
+{{- if eq .Kind "none"}}<rect class="none" x="{{.Cell}}" y="36" width="8" height="4"/>{{else if eq .Kind "unknown"}}<rect class="future" x="{{.Cell}}" y="21" width="8" height="19"/>{{else}}<rect class="{{.Kind}}" x="{{.Cell}}" y="21" width="8" height="19"/>{{if eq .Kind "caught"}}<circle class="hole" cx="{{.Hole}}" cy="30.5" r="2.2"/>{{end}}{{end}}</g>{{end}}
 </svg>
 <p class="strip-ends"><span>{{(index .Days 0).Day}}</span> <span>{{t "today"}}</span></p></div>
 <ul class="legend">
@@ -75,6 +75,7 @@
 {{if .Unjudged}}<li><svg class="sym" aria-hidden="true" viewBox="0 0 10 12" width="10" height="12"><rect class="unjudged" x="1.5" y="0.5" width="7" height="11"/></svg>{{if $v.NotJudged}}{{t "judged by nothing"}}{{else}}{{t "not judged: no record"}}{{end}}</li>{{end}}
 <li><svg class="sym" aria-hidden="true" viewBox="0 0 10 12" width="10" height="12"><rect class="excused" x="1.5" y="0.5" width="7" height="11"/></svg>{{t "excused only"}}</li>
 <li><svg class="sym" aria-hidden="true" viewBox="0 0 10 12" width="10" height="12"><rect class="none" x="1" y="8" width="8" height="4"/></svg>{{t "no firing"}}</li>
+{{if .Unknown}}<li><svg class="sym" aria-hidden="true" viewBox="0 0 10 12" width="10" height="12"><rect class="future" x="1.5" y="0.5" width="7" height="11"/></svg>{{t "not known: before the ledger held its firings"}}</li>{{end}}
 {{if .Changed}}<li><svg class="sym" aria-hidden="true" viewBox="0 0 10 8" width="10" height="8"><path class="changed" d="M5 0.5L8 4L5 7.5L2 4Z"/></svg>{{t "the rule changed"}}</li>{{end}}
 {{if .Deploys}}<li><svg class="sym" aria-hidden="true" viewBox="0 9 10 6" width="10" height="6"><path class="deploy" d="M1 9L9 9L5 14Z"/></svg>{{t "fired during a deploy of what it is about"}}</li>{{end}}
 {{if .Quiet}}<li><svg class="sym" aria-hidden="true" viewBox="0 0 10 3" width="10" height="3"><rect class="quiet" x="0" y="0" width="10" height="3"/></svg>{{t "a quiet window covered it"}}</li>{{end}}
@@ -82,14 +83,14 @@
 <details class="days"><summary>{{t "The 84 days, as a table"}}</summary>
 <div class="scroll" tabindex="0" role="region" aria-label="{{t "The 84 days, as a table"}}"><table>
 <thead><tr><th scope="col">{{t "Day"}}</th><th scope="col" class="n">{{t "Fired"}}</th><th scope="col" class="n">{{t "○ Caught"}}</th><th scope="col" class="n">{{t "● Nothing"}}</th>{{if .Unjudged}}<th scope="col" class="n">{{t "? Not judged"}}</th>{{end}}<th scope="col" class="n">{{t "Excused"}}</th><th scope="col" class="n">{{t "Incidents"}}</th><th scope="col">{{t "Marks"}}</th></tr></thead>
-<tbody>{{range .Latest}}<tr><th scope="row">{{.Day}}</th><td class="n">{{.Firings}}</td><td class="n">{{.White}}</td><td class="n">{{.Nothing}}</td>{{if $.View.Strip.Unjudged}}<td class="n">{{.Unjudged}}</td>{{end}}<td class="n">{{.Excused}}</td><td class="n">{{.Caught}}</td><td>{{if or .Changed .Deploys .Quiet}}{{if .Changed}}{{t "the rule changed"}}{{end}}{{if .Deploys}}{{if .Changed}}, {{end}}{{t "%d fired during a deploy" .Deploys}}{{end}}{{if .Quiet}}{{if or .Changed .Deploys}}, {{end}}{{t "a quiet window"}}{{end}}{{else}}–{{end}}</td></tr>{{end}}</tbody>
+<tbody>{{range .Latest}}{{if eq .Kind "unknown"}}<tr><th scope="row">{{.Day}}</th><td class="quiet" colspan="{{if $.View.Strip.Unjudged}}5{{else}}4{{end}}">{{t "not known: before the ledger held this rule's firings"}}</td><td class="n">–</td><td>–</td></tr>{{else}}<tr><th scope="row">{{.Day}}</th><td class="n">{{n .Firings}}</td><td class="n">{{n .White}}</td><td class="n">{{n .Nothing}}</td>{{if $.View.Strip.Unjudged}}<td class="n">{{n .Unjudged}}</td>{{end}}<td class="n">{{n .Excused}}</td><td class="n">{{n .Caught}}</td><td>{{if or .Changed .Deploys .Quiet}}{{if .Changed}}{{t "the rule changed"}}{{end}}{{if .Deploys}}{{if .Changed}}, {{end}}{{t "%d fired during a deploy" .Deploys}}{{end}}{{if .Quiet}}{{if or .Changed .Deploys}}, {{end}}{{t "a quiet window"}}{{end}}{{else}}–{{end}}</td></tr>{{end}}{{end}}</tbody>
 </table></div></details>
 </figure>{{end}}
 {{else}}
 <dl class="statbar" aria-label="{{t "Its numbers"}}">
 <div><dt>{{t "Fired"}}</dt><dd>{{.Panel.Firings}}</dd></div>
 <div><dt>{{t "Precision"}}</dt><dd>{{.Panel.Precision}}</dd></div>
-<div><dt>{{t "Caught"}}</dt><dd>{{.Panel.Incidents}}</dd></div>
+<div><dt>{{t "Incidents caught"}}</dt><dd>{{.Panel.Incidents}}</dd></div>
 <div><dt>{{t "Notifications"}}</dt><dd>{{if and .Panel.Notified (not .Thin)}}{{.Panel.Notifications}}{{with .CountedSince}} <small class="coverage">{{t "since %s" .}}</small>{{end}}{{else if and .Panel.Notified .Thin}}–<small class="coverage">{{t "kept only since %s" .CountedSince}}</small>{{else}}–{{end}}</dd></div>
 </dl>
 {{end}}
@@ -118,7 +119,7 @@
 <p class="quiet">{{t "A firing re-fired when it started within %s of the same alert last resolving." .Within}}</p>
 {{if $v.Refired}}<div class="scroll" tabindex="0" role="region" aria-labelledby="refired-h"><table>
 <thead><tr><th scope="col">{{t "Week"}}</th><th scope="col" class="n">{{t "Fired"}}</th><th scope="col" class="n">{{t "Refired"}}</th><th scope="col" class="n">{{t "Share"}}</th></tr></thead>
-<tbody>{{range .Weeks}}<tr><th scope="row">{{.Week}}</th><td class="n">{{.Firings}}</td><td class="n">{{.Refired}}</td><td class="n">{{.Shared}}</td></tr>{{end}}</tbody>
+<tbody>{{range .Weeks}}<tr><th scope="row">{{.Week}}</th><td class="n">{{n .Firings}}</td><td class="n">{{n .Refired}}</td><td class="n">{{n .Shared}}</td></tr>{{end}}</tbody>
 </table></div>
 {{with .Worst}}<h3>{{t "Its alerts that re-fired most"}}</h3>
 <ul class="plain">{{range .}}<li>{{range $k, $val := .Labels}}<code>{{$k}}={{$val}}</code> {{end}}{{t "%d times" .Refired}}</li>{{end}}</ul>{{end}}{{end}}

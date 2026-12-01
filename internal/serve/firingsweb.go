@@ -133,8 +133,10 @@ type hourCell struct {
 	Clock                   int
 	X                       int
 	// Future says the hour hasn't begun: not a quiet hour, one not yet come.
-	Future bool
-	toCome int
+	// Before says it was over before the ledger began to hold firings, and
+	// none came: not a quiet hour either, one not known.
+	Future, Before bool
+	toCome, over   int
 	// Black are those that caught nothing, Unjudged of them those with no
 	// record to judge them by; where its parts are drawn, from the foot
 	// up: caught nothing (judged), not judged, excused, caught something.
@@ -156,6 +158,8 @@ type dayStrip struct {
 	// to come.
 	Left, Most int
 	Future     bool
+	// Before says an hour was over before the ledger held firings.
+	Before bool
 	// ByNothing says some rule entry judges its rules by nothing, so that
 	// the legend says those not judged may be so for that (bundle 66).
 	ByNothing bool
@@ -179,6 +183,14 @@ type firingsView struct {
 	Next, Prev, Then string
 	PrevDay, ThenDay string
 	Strip            dayStrip
+	// Excused is how many of the day's firings a quiet window excused: in
+	// Count, which every firing is, and not among the firings counted.
+	Excused, Counted int `json:"-"`
+	// NoData says the day isn't known: "before" the ledger began to hold
+	// firings, or "future", not come yet.
+	NoData string `json:"-"`
+	// Began is the day the ledger began to hold firings, as a date.
+	Began string `json:"-"`
 	// Facets are the links the day is picked by (the response, those that
 	// caught nothing), Clear the day with none, and Count how many firings
 	// the day has, with what is picked.
@@ -354,7 +366,11 @@ func (s *Server) firingsPage(r *http.Request) (any, error) {
 			}
 		}
 	}
-	v.Strip = s.hourStrip(a.day, starts, v.Strip.Capped)
+	began, err := s.l.ReplayedFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	v.Strip = s.hourStrip(a.day, starts, v.Strip.Capped, began)
 	v.Strip.ByNothing = v.Strip.Unjudged && o.Signals.NotJudgedRules()
 
 	var lines []firingLine
@@ -396,6 +412,17 @@ func (s *Server) firingsPage(r *http.Request) (any, error) {
 	}
 	for _, h := range v.Strip.Hours {
 		v.Count += h.Firings
+		v.Excused += h.Excused
+	}
+	v.Counted = v.Count - v.Excused
+	switch today := s.l.Day(s.now()); {
+	case a.day > today:
+		v.NoData = "future"
+	case !began.IsZero() && v.Count == 0 && !s.l.Midnight(a.day+1).After(began):
+		v.NoData, v.Began = "before", began.In(s.cfg.Loc).Format("2006-01-02")
+	}
+	if a.day >= s.l.Day(s.now()) {
+		v.Then, v.ThenDay = "", ""
 	}
 	// The few values the day is read by, as links.
 	c := s.pageContext(r)
@@ -471,7 +498,7 @@ func (s *Server) startsJudged(ctx context.Context, fq ledger.FiringQuery, o verd
 	return out, nil
 }
 
-func (s *Server) hourStrip(day int64, starts []startCount, capped bool) dayStrip {
+func (s *Server) hourStrip(day int64, starts []startCount, capped bool, began time.Time) dayStrip {
 	st := dayStrip{Width: 24 * hourStep, Left: hourLeft, Capped: capped}
 	loc := s.cfg.Loc
 	for h := range 24 {
@@ -483,6 +510,9 @@ func (s *Server) hourStrip(day int64, starts []startCount, capped bool) dayStrip
 		c.Clock++
 		if t.After(s.now()) {
 			c.toCome++
+		}
+		if !began.IsZero() && !t.Add(time.Hour).After(began) {
+			c.over++
 		}
 	}
 	for _, x := range starts {
@@ -500,7 +530,9 @@ func (s *Server) hourStrip(day int64, starts []startCount, capped bool) dayStrip
 		c.Black = c.Firings - c.White - c.Excused
 		most = max(most, c.Firings)
 		c.Future = c.Clock > 0 && c.toCome == c.Clock
+		c.Before = !c.Future && c.Firings == 0 && c.Clock > 0 && c.over == c.Clock
 		st.Future = st.Future || c.Future
+		st.Before = st.Before || c.Before
 		st.Odd = st.Odd || c.Clock != 1
 	}
 	st.Most = most

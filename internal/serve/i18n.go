@@ -70,6 +70,9 @@ func init() {
 		pagesIn[lang] = t.Funcs(template.FuncMap{
 			"t":        func(msg string, args ...any) string { return tr(lang, msg, args...) },
 			"tbdi":     func(msg string, args ...any) template.HTML { return trBDI(lang, msg, args...) },
+			"span":     func(n int, from string) string { return spanText(lang, n, from) },
+			"unowned":  func(n int) string { return unownedNote(lang, n) },
+			"n":        func(v any) string { return numText(lang, v) },
 			"tin":      func(ctx, msg string) string { return trIn(lang, ctx, msg) },
 			"incTitle": func(title string) string { return shownTitle(lang, title) },
 			// movedText is why a person's verdict is to be looked at

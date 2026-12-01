@@ -114,7 +114,7 @@ func (w weekView) Precision() string {
 	if !ok {
 		return "–"
 	}
-	return fmt.Sprintf("%.0f%%", 100*p)
+	return shareText(p, 0)
 }
 
 // median is the week's median time to catch, ok false with none caught.
@@ -340,6 +340,11 @@ func (a action) Off() pageAction {
 }
 
 type dashboard struct {
+	// UnownedMissed are the weeks' missed incidents no team owns, left out
+	// of a team's numbers: said on its overview, with a way to own them.
+	UnownedMissed int
+	// TeamNoRules says the team picked owns no rule yet.
+	TeamNoRules bool
 	// MovedVerdicts are people's verdicts to look at again: those the
 	// reader may say again, and, to an admin, how many of them are older
 	// than 14 days (docs/design/judging.md, "Through judging again").
@@ -594,6 +599,9 @@ func (s *Server) overview(r *http.Request) (any, error) {
 			}
 		}
 	}
+	if team != nil {
+		v.TeamNoRules = !slices.ContainsFunc(slices.Collect(maps.Values(o.rule)), func(id int64) bool { return id == team.ID })
+	}
 	recent := t.weeks[len(t.weeks)-4]
 	var missed []ledger.Incident
 	undecided := 0
@@ -601,6 +609,9 @@ func (s *Server) overview(r *http.Request) (any, error) {
 		w := ledger.Week(s.l.Day(in.Start))
 		if in.Origin == "impact" && in.State == "" && in.Counts && w >= recent {
 			undecided++
+		}
+		if team != nil && in.Counts && !o.ownedByAny(in) && byWeek[w] != nil && t.stateAll(in, w) == "missed" {
+			v.UnownedMissed++
 		}
 		if !in.Counts || (team != nil && !o.ownsIncident(*team, in)) {
 			continue
@@ -902,6 +913,15 @@ func (s *Server) tiles(l string, ws []*weekView, last, before *weekView, asleep,
 			if b, ok := val(before); ok && show(a) != show(b) {
 				up, amount := delta(a, b)
 				x.Delta = upFrom(l, up, amount, noPlus(show(b)))
+				if label == "Time to catch" {
+					// A time is said before or after the incident began,
+					// so the change is later or earlier, and the week
+					// before is said with its own side.
+					x.Delta = tr(l, "Earlier by %[1]s (the week before: %[2]s)", amount, show(b))
+					if up {
+						x.Delta = tr(l, "Later by %[1]s (the week before: %[2]s)", amount, show(b))
+					}
+				}
 				x.Better = better != 0 && (a-b)*float64(better) > 0
 				x.Worse = better != 0 && (a-b)*float64(better) < 0
 			} else if ok {
@@ -925,8 +945,8 @@ func (s *Server) tiles(l string, ws []*weekView, last, before *weekView, asleep,
 		x.Values = strings.Join(vals, ", ")
 		out = append(out, x)
 	}
-	pct := func(f float64) string { return fmt.Sprintf("%.0f%%", 100*f) }
-	count := func(f float64) string { return fmt.Sprintf("%d", int(f)) }
+	pct := func(f float64) string { return shareText(f, 0) }
+	count := func(f float64) string { return numText(l, int(f)) }
 	// With no record, what isn't known says so, in short: the notice
 	// above the tiles says why, once.
 	caught, unjudged := tr(l, "of firings caught something"), ""
@@ -956,7 +976,7 @@ func (s *Server) tiles(l string, ws []*weekView, last, before *weekView, asleep,
 	add("Time to catch", func(w *weekView) (float64, bool) {
 		d, ok := w.median()
 		return d.Seconds(), ok
-	}, func(f float64) string { return verdict.Delay(time.Duration(f) * time.Second) },
+	}, func(f float64) string { return leadText(l, -time.Duration(f)*time.Second) },
 		func(a, b float64) (bool, string) {
 			// Of the times as shown: each cut to the unit it is shown in
 			// (whole minutes from an hour on, as verdict.Delay does, else
@@ -1283,7 +1303,7 @@ func precisionChart(l string, ws []*weekView, loc *time.Location, noisy float64)
 			}
 			c.PartialPoint = &point{x, y, title}
 			if !c.HasPoints {
-				c.End, c.EndLabel, c.HasPoints = point{x, y, title}, fmt.Sprintf("%.0f%%", 100*p), true
+				c.End, c.EndLabel, c.HasPoints = point{x, y, title}, shareText(p, 0), true
 			}
 			continue
 		}
@@ -1291,7 +1311,7 @@ func precisionChart(l string, ws []*weekView, loc *time.Location, noisy float64)
 		pen = "L"
 		c.Points = append(c.Points, point{x, y, title})
 		last = &c.Points[len(c.Points)-1]
-		c.End, c.EndLabel = point{x, y, title}, fmt.Sprintf("%.0f%%", 100*p)
+		c.End, c.EndLabel = point{x, y, title}, shareText(p, 0)
 		c.HasPoints = true
 	}
 	c.Path = strings.TrimSpace(b.String())

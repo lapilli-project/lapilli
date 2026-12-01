@@ -194,6 +194,12 @@ type barView struct {
 	TeamAll bool
 	// WeeksIn is the period in effect.
 	WeeksIn int
+	// Week is the one week the page is drilled to (week=), as the bar's
+	// selected period: the weeks' choices are none of them current, and
+	// WeekHref leaves it. WeekIgnored says week= named a week the page
+	// doesn't keep, and the page shows the period instead.
+	Week, WeekHref string
+	WeekIgnored    bool
 	// Keep are the page's other parameters, sent again with a choice.
 	Keep []field
 	// Search is the search's context, as hidden fields, and Q what was
@@ -273,7 +279,7 @@ func barOf(name string, r *http.Request, c pageCtx) barView {
 		// Nor is a form asked open (add=), nor, on the incidents page, the
 		// one week shown: a period is chosen to leave it.
 		but := append([]string{"team", "weeks", "add", "edit", "take"}, bulkParams...)
-		if name == "incidents" {
+		if name == "incidents" || name == "rules" {
 			but = append(but, "week")
 		}
 		// Nor the page of a list another team's has no place in.
@@ -331,7 +337,7 @@ func barOf(name string, r *http.Request, c pageCtx) barView {
 			for _, w := range []struct {
 				n    int
 				text string
-			}{{1, "1 week"}, {4, "4 weeks"}, {12, "12 weeks"}} {
+			}{{1, "This week"}, {4, "4 weeks"}, {12, "12 weeks"}} {
 				b.Periods = append(b.Periods, barLink{Href: b.barHref(keepTeam, teamSet, w.n), Text: w.text, Current: w.n == b.WeeksIn})
 			}
 		}
