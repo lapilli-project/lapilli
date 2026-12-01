@@ -194,7 +194,7 @@ func TestNoRecordInALine(t *testing.T) {
 		"/rules?weeks=12": "1 of the 12 weeks shown had no incident written down for them or the two weeks before: their firings are counted, not judged.",
 	} {
 		_, body, _ := get(t, s.Handler(), path)
-		if strings.Count(body, line) != 1 || strings.Count(body, why) != 1 || !strings.Contains(body, `href="/incidents`) {
+		if strings.Count(body, line) != 1 || strings.Count(body, why) != 1 || !strings.Contains(body, `href="/incidents?add=1#add">Write incidents down</a>`) {
 			t.Errorf("%s: the line %d times, why %d times", path, strings.Count(body, line), strings.Count(body, why))
 		}
 		if strings.Contains(body, "can&#39;t be told from one nobody wrote down, so") {

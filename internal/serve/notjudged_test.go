@@ -230,9 +230,14 @@ func TestOverviewNoRecordSaidOnce(t *testing.T) {
 	if notice < 0 || tiles < 0 || notice > tiles || strings.Count(body, "No incident written down for the week of") != 1 {
 		t.Errorf("the notice, once, before the tiles: at %d, the tiles at %d", notice, tiles)
 	}
-	if !strings.Contains(body, `href="/settings?tab=status#incident-sources"`) || !strings.Contains(body, `href="/incidents"`) {
+	if !strings.Contains(body, `href="/settings?tab=status#incident-sources"`) || !strings.Contains(body, `href="/incidents?add=1#add">Write incidents down</a>`) {
 		t.Error("the notice doesn't say where incidents come from, or where to write one down")
 	}
+	s.cfg.ReadOnly = true
+	if _, ro, _ := get(t, s.Handler(), "/?weeks=4"); !strings.Contains(ro, `href="/incidents?weeks=4">Write incidents down</a>`) || strings.Contains(ro, "add=1") {
+		t.Error("a reader who may write nothing is sent to the form")
+	}
+	s.cfg.ReadOnly = false
 	if n := strings.Count(body, `<div class="tile-of">not known: no record</div>`); n != 2 {
 		t.Errorf("%d tiles say not known: no record, want precision and noisy rules", n)
 	}
