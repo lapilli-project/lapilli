@@ -134,6 +134,8 @@ func (w weekView) median() (time.Duration, bool) {
 // before, with its twelve weeks drawn small.
 type tile struct {
 	Label, Value, Of, Delta string
+	// Note says, under the value, what is left out of it, when something is.
+	Note string
 	// Better and Worse color the delta: whether the change is good news.
 	Better, Worse bool
 	Spark         string // an SVG path, 96 by 24

@@ -242,6 +242,25 @@ func thenNow(l string, then, now period) []tile {
 	weekly := func(label string, n func(period) int, better int) {
 		a, b := now.perWeek(n(now)), then.perWeek(n(then))
 		x := tile{Label: tr(l, label), Value: fmt.Sprintf("%.0f", a), Of: tr(l, "then %s", fmt.Sprintf("%.0f", b))}
+		// Firings not judged aren't known to have caught something or
+		// nothing, and are left out of this count: with some in either
+		// period the two aren't alike, and no change is said, nor an
+		// estimate made. Under the value, how many a week there were.
+		if better < 0 && (then.Unjudged > 0 || now.Unjudged > 0) {
+			unjudged := func(p period) string {
+				switch w := p.perWeek(p.Unjudged); {
+				case p.Unjudged == 0:
+					return tr(l, "none")
+				case w < 0.5:
+					return tr(l, "under 1 a week")
+				default:
+					return tr(l, "%d a week", int(math.Round(w)))
+				}
+			}
+			x.Note = tr(l, "Not judged: %[1]s then, %[2]s now", unjudged(then), unjudged(now))
+			out = append(out, x)
+			return
+		}
 		// A change between the numbers shown, as "%.0f" rounds them, then
 		// measured over a span: none to four a week is four more, and one
 		// to three is three times one, not what the unrounded rates were.

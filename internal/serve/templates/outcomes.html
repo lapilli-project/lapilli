@@ -17,6 +17,7 @@
   <div class="tile-label">{{.Label}}</div>
   <div class="tile-value">{{.Value}}</div>
   <div class="tile-of">{{or .Of " "}}</div>
+  {{if .Note}}<div class="tile-of">{{.Note}}</div>{{end}}
   {{template "tiledelta" .}}
 </div>{{end}}
 </section>
