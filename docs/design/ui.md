@@ -340,17 +340,16 @@ On a screen 960 CSS px wide or more:
    directly over the title. A page with neither has no such row.
 4. The title and the content.
 
-The language is the account's: where someone is signed in, it is a group,
-"Language", of links in the account picker's list (the one chosen
-`aria-current="true"`, each with `lang` and `hreflang`), and the sidebar has
-no language. Where no one is (no sign-in, or signed out), the languages are
-a picker at the top bar's right end, the slot the account takes when
-someone is signed in (`details.picker.end.acct.lang`: its summary the
-language the page is in, by its own name, "Language" read out before it; its
-list the same links, and "Browser's language"). The sidebar's foot had them,
-which at 1280 by 900 was below the fold. On a narrow screen nothing of this
-changes: the language and the account are at the menu's end, and the search
-is the header's link.
+There is one account menu (`details.picker.end.acct`) at the top bar's right
+end, and the language is a row of it, "Language", which opens to the links
+(the one chosen `aria-current="true"`, each with `lang` and `hreflang`, and
+"Browser's language"). Where someone is signed in, its summary is their
+name and the menu holds their role, the Language row and Sign out. Where no
+one is (no sign-in, or signed out), its summary is the language the page is
+in, by its own name, with "Language" read out before it, and the menu is the
+Language row, open. The sidebar has no language. On a narrow screen nothing
+of this changes: the language and the account are at the menu's end, and
+the search is the header's link.
 
 ### Status notices
 
@@ -1416,9 +1415,10 @@ column, "What people said"), says what people said of it
 disclosure, with a note, for an editor of every team or an admin; one so
 made black says "Black: unrelated to INC-12, by NAME on DATE", the note
 after it in `<bdi>`, with Undo; one whose verdict moved says why, as a
-warning; and "needed action", a select that says its answer ("Action: –",
-"Action: yes", "Action: no") with Save (bundle 65), for whoever may answer it (a team's editor of its rule's team too), its
-answer shown to everyone else. Its stone says `● said unrelated`. "This
+warning; and "needed action", two toggle buttons, "Needed" and "Not needed", each
+`aria-pressed` and naming the firing for a screen reader; pressing the one
+pressed clears the answer. They are for whoever may answer it (a team's
+editor of its rule's team too), and the answer is shown to everyone else. Its stone says `● said unrelated`. "This
 was real" isn't offered on a firing said unrelated. The bulk bar answers
 needed action for the firings picked, white ones among them. Every form
 carries the firing's series and start. An incident's timeline links each
@@ -2009,14 +2009,16 @@ written.
   that came back, with what was typed, is its tab too. Each form's button
   says what it saves ("Save the noise settings"). What can't be changed on
   the page, the incident sources, the flags serve was started with, the
-  declared configuration, the notifications and routes, is under one
-  Status tab, at the end. A sentence is never in a badge: "judged again"
+  declared configuration, is under one Status tab, at the end; the
+  notifications and routes are a tab of their own, "Notification channels". A sentence is never in a badge: "judged again"
   is a `.notice`, above the tabs, as it is of every tab. On a phone the
   tabs (a rule's too) are one row that scrolls sideways, as the quick
   filters do, and starts with the current tab in view. Another page that
-  says something of a part links to its tab: the incident sources, the
-  notifications and the declared configuration are on Status
-  (`/settings?tab=status#incident-sources`); an old `/settings#x` with no
+  says something of a part links to its tab: the incident sources and the
+  declared configuration are on Status
+  (`/settings?tab=status#incident-sources`), the notifications on theirs
+  (`/settings?tab=notifications`); Status keeps a line that points there,
+  where the notifications were. An old `/settings#x` with no
   `tab=` opens the first tab, as the server never sees an anchor.
 - Scheduled reports: a State column of pills (On, Off, Not sent, with why
   under it), When in words ("Tuesdays at 10:00, the week before", worked
@@ -2272,9 +2274,9 @@ by a CSS counter over the boxes ticked (the bar is after the table, so the
 counter has run), the buttons are not numbered, as a counter can't be in a
 label; and the write with most reach, "Propose for each", is last, after
 the task, the disposition and the team. The alert history's bar is the
-same, hidden until a firing is picked, and has "Save for those picked"
-(whether it needed action) first, and "Mark the picked as real", which
-writes incidents, last.
+same, hidden until a firing is picked, and has three buttons for whether it
+needed action ("Needed action", "Needed no action", "Clear the answer")
+first, and "Mark the picked as real", which writes incidents, last.
 
 What a bulk write did is a `.notice` of the worst kind present, bad if
 anything failed, warn if anything was refused, left or not tried, ok if
@@ -3191,8 +3193,8 @@ it at 91, 331 with a note, a rule's name broken a letter from its end, and
 "● 무관 판정 재발화" a syllable a line. Bundle 65:
 
 - The column is "What people said", at least 12 rem. "needed action" is
-  one line, its select saying the answer in words ("Action: yes", 조치
-  필요, "Action: –" 답 없음), its label for a screen reader, and "Save";
+  one line, its two toggle buttons saying the answer by which is pressed
+  (these were a select that said "Action: yes" or "Action: –" with a Save);
   the other forms a line each. The stone's words break between words,
   Korean's too, and "paged no one" may take two lines: the Notified
   column is a number's. A row is 96 px at 1,280 px in each language, 171
@@ -3203,8 +3205,8 @@ it at 91, 331 with a note, a rule's name broken a letter from its end, and
   yes, so that a press marked every firing picked as needing action; its
   "none", which clears the answers, read as "needed action: none", and is
   "clear the answer". A bulk answer sent with no choice writes nothing
-  (`TestBulkAnswerPicked`). "Answer" and "Answer for those picked" are
-  "Save" and "Save for those picked".
+  (`TestBulkAnswerPicked`). The bulk bar's answer is three buttons now, not a
+  select with "Save for those picked".
 - The Episodes column fits where the tables did before it: a number's
   cells in the rules list a little tighter (1,070 px), the heatmap's
   totals' headers wrapping and a rule's name cut at 11 rem under 1,280
