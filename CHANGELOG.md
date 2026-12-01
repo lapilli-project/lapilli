@@ -35,8 +35,8 @@
 - The rules list's "notes" are "details": the computed lines behind a row (and the
   footer) no longer share a word with the notes people write, and a rule's
   suggestion is read under its name, not behind the count.
-- In Korean, the Cleanup page is "사라진 규칙의 기록" (it was "남은 기록 정리") in the
-  sidebar, the Manage card and the page, and its activity kind "사라진 규칙 기록 정리".
+- In Korean, the Cleanup page is "연결이 끊긴 기록" (it was "남은 기록 정리") in the
+  sidebar, the Manage card and the page, and its activity kind "연결이 끊긴 기록 정리".
 - The notification channels have a Settings tab of their own, "Notification
   channels" (`/settings?tab=notifications`), just before Status; the overview and
   Manage links go there, and the old `tab=status#notifications` address lands on

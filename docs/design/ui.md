@@ -463,7 +463,7 @@ Firings and Proposals tabs. The URLs, the API and MCP are as they were.
 | `/runs` | Run history | 실행 이력 | 実行履歴 | Historial de ejecuciones |
 | `/reports` | Scheduled reports | 정기 리포트 | 定期レポート | Informes programados |
 | `/activity` | Activity log | 활동 기록 | アクティビティログ | Registro de actividad |
-| `/orphans` | Cleanup | 사라진 규칙의 기록 | 整理対象 | Limpieza |
+| `/orphans` | Cleanup | 연결이 끊긴 기록 | 整理対象 | Limpieza |
 | `/notifications` | Sent notifications | 발송 기록 | 送信済みの通知 | Notificaciones enviadas |
 
 "Summary" is a word the rule's page uses too (its summary line, and its
@@ -1977,7 +1977,7 @@ changed, and its before and after in a `<details>`, its `<pre>` wrapped
 at the cell's width; "Older" goes on from the page's last change, "The
 newest" back to the first. Korean: 활동 기록; a kind is the noun the
 sidebar uses for its page where there is one (변경 제안, 메인터넌스 윈도우,
-이벤트 구간; 사라진 규칙 기록 정리 for Cleanup, which names the work where the
+이벤트 구간; 연결이 끊긴 기록 정리 for Cleanup, which names the work where the
 page names what is left), 사람의 판정 for a verdict.
 
 ### Administration pages: labels, hints and words
@@ -3000,7 +3000,7 @@ rule's panel says it and as Korean DevOps does, not 재생, so that the
 overview's check of the replay and a rule's Backtest are one word; 자는
 시간 오탐 for Woken for nothing, not 괜히 깨운 알림, which said people were
 woken in vain where only the hours are known; 검토 대상 for What to look at,
-사라진 규칙의 기록 for Cleanup, which holds what is left of rules no longer in
+연결이 끊긴 기록 for Cleanup, which holds what is left of rules no longer in
 effect and of impact windows. 오탐 is the ● stone's name, a verdict: where
 a count may hold firings not judged (the hours asleep and off hours of
 the firings that caught nothing, a rule's notifications for them, a
