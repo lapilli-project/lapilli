@@ -75,7 +75,8 @@ func TestTeamEditorIsToldWhatTheyMay(t *testing.T) {
 	if code, body, _ := ui(t, h, http.MethodPost, "/proposals", "sam@example.com", "same-origin", form); code == http.StatusForbidden {
 		t.Errorf("proposing as the editor of its team: %d\n%s", code, body)
 	}
-	code, body := formWith(h, "/proposals", form, "pat@example.com", map[string]string{"Referer": "http://example.com/rules/SearchErrors?tab=proposals"})
+	form.Set("back", "/rules/SearchErrors?tab=proposals")
+	code, body := formWith(h, "/proposals", form, "pat@example.com", nil)
 	for _, want := range []string{"Only an editor of search, or an admin, can change this.", "Ask an admin: boss@example.com.", `href="/rules/SearchErrors?tab=proposals">Back to where you were`} {
 		if code != http.StatusForbidden || !strings.Contains(body, want) {
 			t.Errorf("the refusal (%d) doesn't say %q:\n%s", code, want, between(body, "<h1>", "</main>"))
@@ -365,4 +366,85 @@ func TestRolesServe(t *testing.T) {
 	}
 	mux.Handle("/", s.Handler()) // the static files, and whoever no one named
 	serveTest(t, s, addr, mux)
+}
+
+// bodyCounter gives n bytes of a form's value and counts what was read.
+type bodyCounter struct {
+	left, read int
+}
+
+func (c *bodyCounter) Read(p []byte) (int, error) {
+	if c.left <= 0 {
+		return 0, io.EOF
+	}
+	n := min(len(p), c.left)
+	for i := range p[:n] {
+		p[i] = 'a'
+	}
+	c.left -= n
+	c.read += n
+	return n, nil
+}
+
+// Someone refused a write is refused without their body read: a viewer's or
+// a stranger's POST of 8 MB to a comment, a task or a proposal is answered
+// 403 having read no more than the limit (1 MB), and a refusal of an
+// editor of another team's, who is let to the handler, reads no more
+// either.
+func TestRefusedWriteReadsNoMoreThanTheLimit(t *testing.T) {
+	parallel(t)
+	s, h := rolesAudit(t)
+	_ = s
+	const huge = 8 << 20
+	for _, who := range []string{"", "vi@example.com", "pat@example.com"} {
+		for _, path := range []string{"/comments", "/tasks", "/proposals"} {
+			body := &bodyCounter{left: huge}
+			r := httptest.NewRequest(http.MethodPost, path, io.MultiReader(strings.NewReader("rule=SearchErrors&on=rule&key=SearchErrors&title=x&junk="), body))
+			r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			r.Header.Set("Sec-Fetch-Site", "same-origin")
+			if who != "" {
+				r.Header.Set("X-Forwarded-Email", who)
+			}
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, r)
+			if w.Code != http.StatusForbidden && w.Code != http.StatusBadRequest {
+				t.Errorf("%q posting 8 MB to %s: %d, want a refusal", who, path, w.Code)
+			}
+			if body.read > 1<<20 {
+				t.Errorf("%q posting to %s: %d bytes of the body read, over the 1 MB limit", who, path, body.read)
+			}
+		}
+	}
+}
+
+// A comment is deleted by the path's ID alone: an approver who may comment on
+// a proposal can't delete their own comment of something else by sending the ID of
+// one on a proposal in the form.
+func TestDeleteCommentIsOfThePathsID(t *testing.T) {
+	parallel(t)
+	s, _ := changesServer(t, func(c *Config) { c.Editors = []string{bo} })
+	h := s.Handler()
+	id := proposeAs(t, h, bo, "15m")
+	mine := url.Values{"on": {"proposal"}, "key": {itoa(id)}, "body": {"fine by me"}}
+	if code, body, _ := ui(t, h, http.MethodPost, "/comments", cy, "same-origin", mine); code != http.StatusSeeOther {
+		t.Fatalf("an approver commenting on a proposal: %d\n%s", code, body)
+	}
+	// cy wrote this while they edited, and edits no more.
+	if _, err := s.l.PutComment(context.Background(), ledger.Comment{On: "rule", Key: "Errors", Body: "a rule's"}, cy); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	props, err := s.l.Comments(ctx, "proposal", itoa(id))
+	rules, err2 := s.l.Comments(ctx, "rule", "Errors")
+	if err != nil || err2 != nil || len(props) != 1 || len(rules) != 1 {
+		t.Fatalf("comments: %v %v, %v %v", props, err, rules, err2)
+	}
+	onProposal, onRule := props[0].ID, rules[0].ID
+	code, _, _ := ui(t, h, http.MethodPost, "/comments/"+itoa(onRule)+"/delete", cy, "same-origin", url.Values{"id": {itoa(onProposal)}})
+	if code != http.StatusForbidden {
+		t.Errorf("an approver deleting a comment on a rule by sending a proposal comment's id: %d, not refused", code)
+	}
+	if left, _ := s.l.Comments(ctx, "rule", "Errors"); len(left) != 1 {
+		t.Errorf("%d comments left on the rule, it was deleted", len(left))
+	}
 }
