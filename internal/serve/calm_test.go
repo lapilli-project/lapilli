@@ -176,6 +176,10 @@ func TestRuleNumbersAlone(t *testing.T) {
 	})
 }
 
+// writeDownLink is a link that says to write incidents down and opens the
+// add form, with whatever period the page it is on has.
+var writeDownLink = regexp.MustCompile(`href="/incidents\?add=1(&amp;weeks=\d+)?#add">Write incidents down</a>`)
+
 // TestNoRecordInALine: a limit of the record is said in a line, once, with
 // where to write incidents down; its why is behind "Why".
 func TestNoRecordInALine(t *testing.T) {
@@ -194,7 +198,8 @@ func TestNoRecordInALine(t *testing.T) {
 		"/rules?weeks=12": "1 of the 12 weeks shown had no incident written down for them or the two weeks before: their firings are counted, not judged.",
 	} {
 		_, body, _ := get(t, s.Handler(), path)
-		if strings.Count(body, line) != 1 || strings.Count(body, why) != 1 || !strings.Contains(body, `href="/incidents?add=1#add">Write incidents down</a>`) {
+		// The link opens the add form, with the page's period when it has one.
+		if strings.Count(body, line) != 1 || strings.Count(body, why) != 1 || !writeDownLink.MatchString(body) {
 			t.Errorf("%s: the line %d times, why %d times", path, strings.Count(body, line), strings.Count(body, why))
 		}
 		if strings.Contains(body, "can&#39;t be told from one nobody wrote down, so") {
