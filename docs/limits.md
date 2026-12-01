@@ -136,6 +136,17 @@
 
 ## Changes and pull requests
 
+- An alert that reads a recording rule a change makes is replayed with that
+  recording rule's query written into its own, on both sides of the
+  comparison ([docs/design/recordingrules.md](design/recordingrules.md)).
+  The query is worked out at the alert's own evaluation, where Prometheus
+  reads what the recording rule last recorded, up to its interval earlier:
+  a firing can start up to that interval sooner, before and after alike. A
+  range over it is a subquery whose steps fall on whole multiples of the
+  recording rule's interval since the epoch, not where its group is placed.
+  A Grafana rule that reads one, and an alert reading a recording rule
+  written in LogQL or kept in Grafana, are replayed against what was
+  recorded, said under the recording rule.
 - Changes are carried out on four paths: a pull request where the rule is
   kept in git, Grafana's API, a managed Prometheus ruler's API (Mimir,
   Cortex, Amazon's, Azure's), and a cloud's own alarms' API (CloudWatch,

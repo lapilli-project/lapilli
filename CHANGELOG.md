@@ -2,6 +2,31 @@
 
 ## [Unreleased]
 
+### Added
+
+- A pull request backtest replays what a recording rule the change makes
+  would record. Every alert that reads a recording rule that differs, or one
+  that reads such a recording rule, is replayed with each side's recording
+  rules written into its query in place of what was recorded: the rules in
+  place before, those proposed after. An SLO's burn-rate alerts, alike in
+  text while their recording rules change, are backtested for what they
+  read; an alert reading a recording rule the change takes away reads
+  nothing after it, and `--fail-missed` fails on the incidents it caught.
+  Through `lapilli serve` too. Grafana's rules, and alerts reading a
+  recording rule in LogQL or kept in Grafana, are replayed against what was
+  recorded, as before, each listed with why
+  ([docs/design/recordingrules.md](docs/design/recordingrules.md)).
+
+### Changed
+
+- The comparison's summary counts the rules alike in both sets that read a
+  recording rule that differs in `recording_read`, replayed on both sides,
+  and no longer in `same`; `changed` doesn't count them either. A rule
+  replayed through recording rules names them in `recording`, one alike
+  otherwise has `by_recording`, and a recording rule that differs lists
+  the rules that read it replayed against what was recorded, with why
+  (`not_replayed`, counted in the summary's `recording_not_replayed`).
+
 ## [0.75.2] - 2026-12-01
 
 The web UI as a senior designer and a DevOps lead about to adopt it read

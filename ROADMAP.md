@@ -350,7 +350,15 @@ settle, one serve doesn't run, or one its API leaves out what its file says
 (a group's `query_offset`, which Prometheus's rules API doesn't report), is
 replayed over the incidents that hang on it, within the lane's limit and
 `--backtest-timeout`; an incident it can't settle, or the limit leaves, is
-not known, said (`missed_limited`) (0.72). Still to do:
+not known, said (`missed_limited`) (0.72). A recording rule a change makes
+is written into the queries of the alerts that read it, on both sides, so
+the backtest shows what the change would record, and an alert reading a
+recording rule taken away reads nothing after it
+([docs/design/recordingrules.md](docs/design/recordingrules.md)). Still to do:
+
+- A Grafana rule that reads a recording rule a change makes: its graph's
+  queries are still replayed against what was recorded. A recording rule in
+  LogQL, or kept in Grafana, can't be written into PromQL, and stays so.
 
 - The recipes checked against real GitHub, GitLab, Bitbucket and Azure
   DevOps accounts: how each renders the comment, and takes the status,
