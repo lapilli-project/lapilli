@@ -907,7 +907,8 @@ func (s *Server) deleteWindow(w http.ResponseWriter, r *http.Request) {
 // taskFail is the page a task's form comes back as: the tasks' for one
 // to add, the task's own, asked to edit, for one to change.
 func (s *Server) taskFail(id int64) formPage {
-	fp := formPage{name: "tasks", view: s.tasksPage, path: "/tasks", form: "task", anchor: "#add", labels: taskLabels, rules: taskRules}
+	fp := formPage{name: "tasks", view: s.tasksPage, path: "/tasks", form: "task", anchor: "#add", labels: taskLabels, rules: taskRules,
+		order: []string{"title", "kind", "rule", "incident", "team", "assignee", "due", "link", "body", "ack"}}
 	if id != 0 {
 		fp.name, fp.view, fp.path, fp.anchor = "task", s.taskPage, fmt.Sprintf("/tasks/%d?edit=1", id), "#edit"
 		fp.pathID = strconv.FormatInt(id, 10)

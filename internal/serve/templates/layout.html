@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{if .Form.Failed}}{{t "Error"}}: {{(index .Form.Errs 0).Msg}} · {{else if .Saved}}{{.Saved}} · {{end}}{{with .Title}}{{.}} · {{end}}Lapilli</title>
+<title>{{if .Form.Failed}}{{t "Error"}}: {{template "mistakes" .Form}} · {{else if .Saved}}{{.Saved}} · {{end}}{{with .Title}}{{.}} · {{end}}Lapilli</title>
 <link rel="icon" href="{{static "mark-32.png"}}" sizes="32x32" type="image/png">
 <link rel="icon" href="{{static "mark-16.png"}}" sizes="16x16" type="image/png">
 <link rel="stylesheet" href="{{static "lapilli.css"}}">

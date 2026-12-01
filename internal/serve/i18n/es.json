@@ -3085,6 +3085,8 @@
  "Go to the form": "Ir al formulario",
  "Lines shown": "Líneas mostradas",
  "Nothing was saved. What you typed is still here.": "No se guardó nada. Lo que escribiste sigue aquí.",
+ "1 mistake": "1 error",
+ "%d mistakes": "%d errores",
  "What goes with it": "Qué se va con ello",
  "write a runbook or a rule": "escribir un runbook o una regla",
  "write a runbook": "escribir un runbook",

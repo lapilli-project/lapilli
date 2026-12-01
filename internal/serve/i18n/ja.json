@@ -3085,6 +3085,8 @@
  "Go to the form": "フォームへ移動",
  "Lines shown": "表示する行",
  "Nothing was saved. What you typed is still here.": "保存されませんでした。入力した内容はそのまま残っています。",
+ "1 mistake": "誤り 1 件",
+ "%d mistakes": "誤り %d 件",
  "What goes with it": "一緒に消えるもの",
  "write a runbook or a rule": "ランブックまたは新規ルールの作成",
  "write a runbook": "ランブック作成",

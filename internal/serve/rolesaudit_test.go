@@ -530,3 +530,41 @@ func TestApproverIsToldTheyMayApprove(t *testing.T) {
 		t.Errorf("one who may not approve it isn't told whom to ask:\n%s", p)
 	}
 }
+
+// A task form with several mistakes tells them in the order of the form's
+// fields, and the notice and the page's title give how many, in the reader's
+// language, with the singular for one.
+func TestTaskFormMistakesAreInTheFormsOrderAndCounted(t *testing.T) {
+	parallel(t)
+	_, h := flowServer(t)
+	post := func(lang string, form url.Values) string {
+		r := httptest.NewRequest(http.MethodPost, "/tasks", strings.NewReader(form.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r.Header.Set("Sec-Fetch-Site", "same-origin")
+		r.Header.Set("Accept-Language", lang)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != http.StatusBadRequest {
+			t.Fatalf("%s: %d\n%s", lang, w.Code, w.Body.String())
+		}
+		return w.Body.String()
+	}
+	// A bad date, a bad link and no title: the form has the title first, the
+	// date, then the link.
+	body := post("en", url.Values{"kind": {"tune"}, "due": {"soon"}, "link": {"ftp://x.example/y"}})
+	list := between(body, `id="form-errors"`, "</ul>")
+	at := func(s string) int { return strings.Index(list, s) }
+	if !(at(">Title<") >= 0 && at(">Title<") < at(">Due<") && at(">Due<") < at(">Issue in a tracker<")) {
+		t.Errorf("the mistakes are not in the order of the form:\n%s", list)
+	}
+	if !strings.Contains(between(body, `id="notice"`, "</p>"), "Nothing was saved. 3 mistakes: ") || !strings.Contains(body, "<title>Error: 3 mistakes · ") {
+		t.Errorf("the notice and the title don't give the count:\n%s", between(body, "<title>", "</title>"))
+	}
+	body = post("en", url.Values{"kind": {"tune"}, "title": {"x"}, "link": {"ftp://x.example/y"}})
+	if !strings.Contains(body, "<title>Error: 1 mistake · ") {
+		t.Errorf("one mistake isn't said in the singular:\n%s", between(body, "<title>", "</title>"))
+	}
+	if body = post("ko", url.Values{"kind": {"tune"}, "due": {"soon"}, "link": {"ftp://x.example/y"}}); !strings.Contains(body, "아무것도 저장하지 않았어요. 오류 3개: ") || strings.Contains(body, "저장되지 않았어요") {
+		t.Errorf("Korean says it two ways, or gives no count:\n%s", between(body, `id="notice"`, "</p>"))
+	}
+}
