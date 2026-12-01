@@ -2,8 +2,9 @@
 <h1>{{$title}}</h1>
 <p class="lede">{{t "Say which firings that caught nothing were real, and which needed action."}}{{if .Said.Latest}} {{t "The last day with firings."}}{{else if .Said.None}} {{t "No firing to show in the last twelve weeks."}}{{end}}</p>
 <details class="howto"><summary>{{t "How it works"}}</summary><p class="quiet">{{t "A firing that caught nothing but was a real problem nobody wrote down: say so, and it is written down as an incident, from the firing's start and end."}} {{t "A firing that caught something it had nothing to do with: say it is unrelated, and that firing alone counts as caught nothing. Whether a firing needed someone to act doesn't change its verdict; it is counted apart."}}</p></details>
-<p class="row"><a href="{{$.Link .Prev}}"><span aria-hidden="true">←</span> {{.PrevDay}}</a> <strong>{{.Day}}</strong> <a href="{{$.Link .Then}}">{{.ThenDay}} <span aria-hidden="true">→</span></a></p>
-{{$of := ""}}{{if lt (len .Lines) .Count}}{{$of = t "%d of %d firings" (len .Lines) .Count}}{{else if eq .Count 1}}{{$of = t "1 firing"}}{{else}}{{$of = t "%d firings" .Count}}{{end}}{{template "filterrow" (frow $ .Labels $of .Clear true)}}
+<p class="row"><a href="{{$.Link .Prev}}"><span aria-hidden="true">←</span> {{.PrevDay}}</a> <strong>{{.Day}}</strong>{{if .Then}} <a href="{{$.Link .Then}}">{{.ThenDay}} <span aria-hidden="true">→</span></a>{{end}}</p>
+{{if eq .NoData "future"}}<p class="notice status-unknown"><span class="sign" aria-hidden="true">?</span> {{t "Not yet: this day hasn't come, so there is nothing to count."}}</p>{{else if eq .NoData "before"}}<p class="notice status-unknown"><span class="sign" aria-hidden="true">?</span> {{t "Not known: this day is before the ledger began to hold firings, on %s. It doesn't mean nothing fired." .Began}}</p>{{end}}
+{{$of := ""}}{{if lt (len .Lines) .Count}}{{$of = t "%d of %d firings" (len .Lines) .Count}}{{else if eq .Counted 1}}{{$of = t "1 firing"}}{{else}}{{$of = t "%d firings" .Counted}}{{end}}{{if .Excused}}{{$of = print $of ", " (t "%d more excused" .Excused)}}{{end}}{{if .NoData}}{{$of = ""}}{{end}}{{template "filterrow" (frow $ .Labels $of .Clear true)}}
 {{template "instantfacets" .Facets}}
 <details class="more-filters"><summary>{{t "More filters"}}</summary>
 <form method="get" action="/firings" class="row" aria-label="{{t "More filters"}}">{{range $.Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}{{range .Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}{{if .Black}}<input type="hidden" name="black" value="1">{{end}}{{if .Response}}<input type="hidden" name="response" value="{{.Response}}">{{end}}
@@ -18,8 +19,8 @@
 <figcaption>{{t "By the hour they started"}}</figcaption>
 <svg class="strip" viewBox="0 0 {{.Total}} 46" role="img" aria-label="{{t "The day's firings by the hour they started; the same numbers are in the table below"}}">
 <line class="scale" x1="{{.Left}}" x2="{{.Total}}" y1="8" y2="8"/><text class="scale" x="{{.Left}}" dx="-4" y="11">{{.Most}}</text><text class="scale" x="{{.Left}}" dx="-4" y="44">0</text>{{range .Hours}}
-<g><title>{{.Hour}}: {{if .Future}}{{t "not yet"}}{{else if .Unjudged}}{{t "%d fired, %d caught something, %d caught nothing, %d not judged, %d excused" .Firings .White .Nothing .Unjudged .Excused}}{{else}}{{t "%d fired, %d caught something, %d caught nothing, %d excused" .Firings .White .Black .Excused}}{{end}}</title>
-{{- if .Future}}<rect class="future" x="{{.Cell}}" y="30" width="14" height="14"/>{{else if not .Firings}}<rect class="none" x="{{.Cell}}" y="42" width="14" height="2"/>{{end}}
+<g><title>{{.Hour}}: {{if .Future}}{{t "not yet"}}{{else if .Before}}{{t "not known: before the ledger began"}}{{else if .Unjudged}}{{t "%d fired, %d caught something, %d caught nothing, %d not judged, %d excused" .Firings .White .Nothing .Unjudged .Excused}}{{else}}{{t "%d fired, %d caught something, %d caught nothing, %d excused" .Firings .White .Black .Excused}}{{end}}</title>
+{{- if or .Future .Before}}<rect class="future" x="{{.Cell}}" y="30" width="14" height="14"/>{{else if not .Firings}}<rect class="none" x="{{.Cell}}" y="42" width="14" height="2"/>{{end}}
 {{- if .BlackH}}<rect class="nothing" x="{{.Cell}}" y="{{.BlackY}}" width="14" height="{{.BlackH}}"/>{{end}}
 {{- if .UnjudgedH}}<rect class="unjudged" x="{{.Cell}}" y="{{.UnjudgedY}}" width="14" height="{{.UnjudgedH}}"/>{{end}}
 {{- if .ExcusedH}}<rect class="excused" x="{{.Cell}}" y="{{.ExcusedY}}" width="14" height="{{.ExcusedH}}"/>{{end}}
@@ -32,12 +33,13 @@
 {{if .Unjudged}}<li><svg class="sym" aria-hidden="true" viewBox="0 0 10 12" width="10" height="12"><rect class="unjudged" x="1.5" y="0.5" width="7" height="11"/></svg>{{t (notJudgedKey .ByNothing)}}</li>{{end}}
 {{if .Excused}}<li><svg class="sym" aria-hidden="true" viewBox="0 0 10 12" width="10" height="12"><rect class="excused" x="1.5" y="0.5" width="7" height="11"/></svg>{{t "excused"}}</li>{{end}}
 {{if .Future}}<li><svg class="sym" aria-hidden="true" viewBox="0 0 10 12" width="10" height="12"><rect class="future" x="1.5" y="0.5" width="7" height="11"/></svg>{{t "hours not yet come"}}</li>{{end}}
+{{if .Before}}<li><svg class="sym" aria-hidden="true" viewBox="0 0 10 12" width="10" height="12"><rect class="future" x="1.5" y="0.5" width="7" height="11"/></svg>{{t "hours before the ledger began"}}</li>{{end}}
 </ul>
 {{if .Capped}}<p class="quiet">{{t "Of the day's firings, the latest %d were looked through for the labels picked." 20000}}</p>{{end}}
 <details class="days"><summary>{{t "The 24 hours, as a table"}}</summary>
 <div class="scroll" tabindex="0" role="region" aria-label="{{t "The 24 hours, as a table"}}"><table>
 <thead><tr><th scope="col">{{t "Hour"}}</th><th scope="col" class="n">{{t "Fired"}}</th><th scope="col" class="n">{{t "○ Caught"}}</th><th scope="col" class="n">{{t "● Nothing"}}</th>{{if .Unjudged}}<th scope="col" class="n">{{t "? Not judged"}}</th>{{end}}<th scope="col" class="n">{{t "Excused"}}</th>{{if .Odd}}<th scope="col">{{t "On the clock"}}</th>{{end}}</tr></thead>
-<tbody>{{range .Hours}}<tr><th scope="row">{{.Hour}}</th><td class="n">{{.Firings}}</td><td class="n">{{.White}}</td><td class="n">{{.Nothing}}</td>{{if $.View.Strip.Unjudged}}<td class="n">{{.Unjudged}}</td>{{end}}<td class="n">{{.Excused}}</td>{{if $.View.Strip.Odd}}<td>{{if eq .Clock 0}}{{t "not this day: the clocks skipped it"}}{{else if eq .Clock 2}}{{t "twice: the clocks went back"}}{{else}}–{{end}}</td>{{end}}</tr>{{end}}</tbody>
+<tbody>{{range .Hours}}<tr><th scope="row">{{.Hour}}</th><td class="n">{{n .Firings}}</td><td class="n">{{n .White}}</td><td class="n">{{n .Nothing}}</td>{{if $.View.Strip.Unjudged}}<td class="n">{{n .Unjudged}}</td>{{end}}<td class="n">{{n .Excused}}</td>{{if $.View.Strip.Odd}}<td>{{if eq .Clock 0}}{{t "not this day: the clocks skipped it"}}{{else if eq .Clock 2}}{{t "twice: the clocks went back"}}{{else}}–{{end}}</td>{{end}}</tr>{{end}}</tbody>
 </table></div></details>
 </figure>{{end}}
 

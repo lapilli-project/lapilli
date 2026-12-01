@@ -309,7 +309,7 @@ var statusWant = []struct {
 	{regexp.MustCompile(`^measuring|^rule written$`), "info", []string{"/outcomes/outcomes"}},
 	// unknown
 	{regexp.MustCompile(`^\? No record$`), "unknown", []string{"/rules", "/facet/rules?weeks=4"}},
-	{regexp.MustCompile(`^– Silent$`), "unknown", []string{"/rules?perf=silent&weeks=12"}},
+	{regexp.MustCompile(`^– Didn't fire$`), "unknown", []string{"/rules?perf=silent&weeks=12"}},
 	{regexp.MustCompile(`^⧉ Spare$`), "unknown", []string{"/rules"}},
 	{regexp.MustCompile(`^no record$`), "unknown", []string{"/"}},
 	{regexp.MustCompile(`^declared$`), "unknown", []string{"/windows", "/reports"}},

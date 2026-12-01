@@ -227,9 +227,9 @@ func thenNow(l string, then, now period) []tile {
 	var out []tile
 	x := tile{Label: tr(l, "Precision"), Value: "–"}
 	if a, ok := pct(now); ok {
-		x.Value = fmt.Sprintf("%.0f%%", 100*a)
+		x.Value = shareText(a, 0)
 		if b, ok := pct(then); ok {
-			x.Of = tr(l, "then %s", fmt.Sprintf("%.0f%%", 100*b))
+			x.Of = tr(l, "then %s", shareText(b, 0))
 			// A change between the shares shown, as the weeks' and the
 			// incidents' are: the same share is neither better nor worse.
 			if ra, rb := math.RoundToEven(100*a), math.RoundToEven(100*b); ra != rb {
@@ -253,7 +253,7 @@ func thenNow(l string, then, now period) []tile {
 		out = append(out, x)
 	}
 	weekly("Firings a week", func(p period) int { return p.Firings }, 0)
-	weekly("Firings that caught nothing, a week", func(p period) int { return p.Firings - p.White }, -1)
+	weekly("Firings that caught nothing, a week", func(p period) int { return p.Firings - p.White - p.Unjudged }, -1)
 	x = tile{Label: tr(l, "Incidents missed"), Value: "–"}
 	if now.Incidents > 0 {
 		x.Value = tr(l, "%d of %d", now.Missed, now.Incidents)
@@ -266,7 +266,7 @@ func thenNow(l string, then, now period) []tile {
 				up, amount := ptChange(l, a, b)
 				// The value is counts, so the change is said with the
 				// shares it is between: points, from the earlier share.
-				was := fmt.Sprintf("%.0f%%", 100*b)
+				was := shareText(b, 0)
 				if up {
 					x.Delta = tr(l, "Up %[1]s from %[2]s", amount, was)
 				} else {

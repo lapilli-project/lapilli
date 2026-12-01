@@ -462,7 +462,7 @@ func TestRuleBar(t *testing.T) {
 	s, _ := a11yServer(t)
 	_, body, _ := get(t, s.Handler(), "/rules/Errors?tab=firings&zzz=1&edit=note&team=payments")
 	// Each period a link, taken at once, keeping the tab and the team.
-	want := `<div class="ctx" role="group" aria-label="Period"><span class="bar-k" id="bar-period">Period</span><ul class="seg" aria-labelledby="bar-period"><li><a href="/rules/Errors?tab=firings&amp;team=payments&amp;weeks=1">1 week</a></li>`
+	want := `<div class="ctx" role="group" aria-label="Period"><span class="bar-k" id="bar-period">Period</span><ul class="seg" aria-labelledby="bar-period"><li><a href="/rules/Errors?tab=firings&amp;team=payments&amp;weeks=1">This week</a></li>`
 	if !strings.Contains(body, want) || strings.Contains(unlinked(body), "zzz") {
 		t.Errorf("the bar: no %s, or zzz in it", want)
 	}
@@ -470,11 +470,11 @@ func TestRuleBar(t *testing.T) {
 		t.Error("a rule's page isn't twelve weeks unless asked")
 	}
 	_, body, _ = get(t, s.Handler(), "/rules/Errors?weeks=4")
-	if !strings.Contains(body, `aria-current="true">4 weeks</a>`) || !strings.Contains(body, "The last 4 weeks, from 2026-10-12.") {
+	if !strings.Contains(body, `aria-current="true">4 weeks</a>`) || !strings.Contains(body, "3 whole weeks and this week so far, from 2026-10-12.") {
 		t.Error("weeks=4: not four weeks")
 	}
 	_, body, _ = get(t, s.Handler(), "/rules/Errors?weeks=1")
-	if !strings.Contains(body, "The last week, from 2026-11-02.") {
+	if !strings.Contains(body, "This week so far, from 2026-11-02.") {
 		t.Error("weeks=1: not the last week")
 	}
 }
@@ -504,7 +504,7 @@ func TestRuleBadgeLegend(t *testing.T) {
 			got = append(got, squashed(nodeText(n)))
 		}
 	}
-	want := []string{"● Noisy", "⚠︎ Caught nothing", "? No record", "○ OK", "– Silent", "⧉ Spare", "≠ Differs", "◌ Not backtested", "⇣ Recorded only", "✓ keep", "± tune", "⊘ retire",
+	want := []string{"● Noisy", "⚠︎ Caught nothing", "? No record", "○ OK", "– Didn't fire", "⧉ Spare", "≠ Differs", "◌ Not backtested", "⇣ Recorded only", "✓ keep", "± tune", "⊘ retire",
 		"✎ Proposed", "⚠︎ Problems to check", "✕ Broken"}
 	if !slices.Equal(got, want) {
 		t.Errorf("legend %q, want %q", got, want)
@@ -997,7 +997,7 @@ func TestRuleGlance(t *testing.T) {
 		t.Errorf("%d days, the last %s", len(v.Strip.Days), v.Strip.Days[len(v.Strip.Days)-1].Day)
 	}
 	for _, d := range v.Strip.Days {
-		if d.Kind != dayKind(d.Span) {
+		if d.Kind != dayKind(d.Span) && !(d.Kind == "unknown" && dayKind(d.Span) == "none") {
 			t.Errorf("%s: %s, its stones %+v", d.Day, d.Kind, d.Span)
 		}
 	}
@@ -1021,6 +1021,11 @@ func TestRuleGlance(t *testing.T) {
 		case n.Data == "title" && nodeWithin(n, atom.Svg):
 			m := title.FindStringSubmatch(nodeText(n))
 			if m == nil {
+				// A day before the ledger held the rule's firings: not known.
+				if txt := nodeText(n); len(txt) > 10 && strings.Contains(txt, ": not known: before the ledger held this rule's firings") {
+					drawn[txt[:10]] = []string{"unknown"}
+					continue
+				}
 				t.Fatalf("a cell says %q", nodeText(n))
 			}
 			marks := strings.TrimPrefix(m[6], "; ")
@@ -1058,6 +1063,8 @@ func TestRuleGlance(t *testing.T) {
 			}
 			if len(cells) == 7 {
 				rows[cells[0]] = []string{cells[1], cells[2], cells[3], cells[4], cells[6]}
+			} else if len(cells) == 4 && strings.HasPrefix(cells[1], "not known:") {
+				rows[cells[0]] = []string{"unknown"}
 			}
 		}
 	}
@@ -1080,7 +1087,7 @@ func TestRulePanelText(t *testing.T) {
 	if code != http.StatusOK {
 		t.Fatalf("/rules/R20: %d", code)
 	}
-	for _, want := range []string{"The last 12 weeks, from 2026-08-17.", `<dd class="big">–</dd>`, "no firing", "no notification kept", "not set beside what really fired"} {
+	for _, want := range []string{"11 whole weeks and this week so far, from 2026-08-17.", `<dd class="big">–</dd>`, "no firing", "no notification kept", "not set beside what really fired"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("/rules/R20: no %s", want)
 		}

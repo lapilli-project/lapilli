@@ -191,6 +191,20 @@ func (o *owners) ownsIncident(t ledger.Team, in ledger.Incident) bool {
 	return false
 }
 
+// ownedByAny reports whether some team owns an incident.
+func (o *owners) ownedByAny(in ledger.Incident) bool {
+	return slices.ContainsFunc(o.teams, func(t ledger.Team) bool { return o.ownsIncident(t, in) })
+}
+
+// unownedNote says how many missed incidents no team owns, which a team's
+// pages leave out: "" for none.
+func unownedNote(l string, n int) string {
+	if n == 0 {
+		return ""
+	}
+	return trCount(l, n, 0, "1 missed incident belongs to no team, so no team's numbers have it: label it with a team's labels.", "%d missed incidents belong to no team, so no team's numbers have them: label them with a team's labels.", n)
+}
+
 // teamFilter is the team a page is filtered by, from ?team=.
 type teamFilter struct {
 	Name  string

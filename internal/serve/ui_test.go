@@ -736,7 +736,7 @@ func TestBarTakesAChoiceAtOnce(t *testing.T) {
 		`<span class="picked">payments</span>`,
 		`<li><a href="/rules?q=i&amp;team=&amp;weeks=12">All teams</a></li>`,
 		`<li><a href="/rules?q=i&amp;team=payments&amp;weeks=12" aria-current="true">payments</a></li>`,
-		`<li><a href="/rules?q=i&amp;team=payments&amp;weeks=1">1 week</a></li>`,
+		`<li><a href="/rules?q=i&amp;team=payments&amp;weeks=1">This week</a></li>`,
 		`<li><a href="/rules?q=i&amp;team=payments&amp;weeks=12" aria-current="true">12 weeks</a></li>`,
 	} {
 		if !strings.Contains(bar, want) {
@@ -765,7 +765,7 @@ func TestBarKeepsALongQueryOnce(t *testing.T) {
 	_, body, _ := get(t, s.Handler(), "/rules?zz="+junk+"&team=payments&weeks=12")
 	bar := body[strings.Index(body, `<div class="ctx"`):]
 	bar = bar[:strings.Index(bar, "</div>")]
-	if strings.Contains(bar, "zz=") || !strings.Contains(bar, `<li><a href="/rules?team=payments&amp;weeks=1">1 week</a></li>`) {
+	if strings.Contains(bar, "zz=") || !strings.Contains(bar, `<li><a href="/rules?team=payments&amp;weeks=1">This week</a></li>`) {
 		t.Errorf("a long query in the bar's choices:\n%.600s", bar)
 	}
 	// Nor a long tab= on a page whose tab isn't its own to name.
@@ -777,7 +777,7 @@ func TestBarKeepsALongQueryOnce(t *testing.T) {
 	}
 	// A short one is kept, as the page was asked.
 	_, body, _ = get(t, s.Handler(), "/rules?zz=1&team=payments&weeks=12")
-	if !strings.Contains(body, `<li><a href="/rules?team=payments&amp;weeks=1&amp;zz=1">1 week</a></li>`) {
+	if !strings.Contains(body, `<li><a href="/rules?team=payments&amp;weeks=1&amp;zz=1">This week</a></li>`) {
 		t.Error("a short query isn't kept in the bar's choices")
 	}
 }

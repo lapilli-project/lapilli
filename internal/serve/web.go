@@ -1122,6 +1122,7 @@ func (s *Server) page(r *http.Request, name string, v any) page {
 	p.Saved, p.Form = savedText(l, r.URL.Query()), formBackIn(r.Context())
 	p.Here, p.HereName = navPage(name)
 	p.Nav, p.Crumb, p.Bar = s.nav(r.Context(), p), crumbsOf[name], barOf(name, r, p.Ctx)
+	s.weekBar(&p.Bar, name, r, p.Ctx)
 	back := unsaid(r.URL)
 	if len(r.URL.RawQuery) > maxQuery {
 		back = r.URL.EscapedPath()
@@ -1856,20 +1857,40 @@ func writeJSON(w http.ResponseWriter, v any) {
 	enc.Encode(v)
 }
 
-// period reads from and to (RFC 3339), the last seven days when not given.
+// timeOrDay is an RFC 3339 time, or a day, as the summary takes one: in the
+// server's time zone, from its start, or, as a `to`, to its end.
+func (s *Server) timeOrDay(v string, end bool) (time.Time, error) {
+	if t, err := time.Parse(time.RFC3339, v); err == nil {
+		return t, nil
+	}
+	if len(v) > len("2006-01-02") {
+		return time.Time{}, errors.New("not a day")
+	}
+	day, err := dateDay(v)
+	if err != nil {
+		return time.Time{}, err
+	}
+	if end {
+		day++
+	}
+	return s.l.Midnight(day), nil
+}
+
+// period reads from and to (an RFC 3339 time, or a day), the last seven days
+// when not given.
 func (s *Server) period(r *http.Request, longest time.Duration) (time.Time, time.Time, error) {
 	q := r.URL.Query()
 	to := s.now()
 	from := to.Add(-7 * 24 * time.Hour)
 	var err error
 	if v := q.Get("from"); v != "" {
-		if from, err = time.Parse(time.RFC3339, v); err != nil {
-			return from, to, bad("from %q: want an RFC 3339 time", v)
+		if from, err = s.timeOrDay(v, false); err != nil {
+			return from, to, bad("%s %q: want a day like 2026-11-02, or an RFC 3339 time", "from", v)
 		}
 	}
 	if v := q.Get("to"); v != "" {
-		if to, err = time.Parse(time.RFC3339, v); err != nil {
-			return from, to, bad("to %q: want an RFC 3339 time", v)
+		if to, err = s.timeOrDay(v, true); err != nil {
+			return from, to, bad("%s %q: want a day like 2026-11-02, or an RFC 3339 time", "to", v)
 		}
 	}
 	switch {
@@ -2128,10 +2149,49 @@ func (s *Server) apiDeleteIncident(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) apiRules(w http.ResponseWriter, r *http.Request) {
-	v, err := s.rulesPage(r)
+	q := r.URL.Query()
+	// Asked of a team no one has, the page shows everyone's; the API says
+	// so, as the summary does.
+	if name := q.Get("team"); name != "" {
+		o, err := s.owners(r.Context())
+		if err != nil {
+			s.oops(w, r, err)
+			return
+		}
+		if _, ok := o.team(name); !ok {
+			s.oops(w, r, bad("there is no team called %q", name))
+			return
+		}
+	}
+	// week= is a Monday, or any day in a week before this one, of the
+	// twelve kept: that week alone, as the page's drill-down is.
+	week := s.weekOf(q)
+	if q.Get("week") != "" && week == 0 {
+		s.oops(w, r, bad("week is a day in one of the twelve whole weeks before this one"))
+		return
+	}
+	d, err := s.rulesOver(r, week)
 	if err != nil {
 		s.oops(w, r, err)
 		return
+	}
+	v := d.rulesView
+	// Black is every firing that caught nothing, as it always was, those
+	// not judged among them: BlackJudged is the judged ones, and PrecisionRatio
+	// the share as a number.
+	v.Lines = slices.Clone(v.Lines)
+	for i := range v.Lines {
+		l := &v.Lines[i]
+		n := l.Nothing()
+		l.BlackJudged = &n
+		if j := l.Firings - l.Unjudged; j > 0 {
+			p := float64(l.White) / float64(j)
+			// Precision is the whole percent it always was in the API.
+			l.Precision = fmt.Sprintf("%.0f%%", 100*p)
+			if !l.NoRecord {
+				l.PrecisionRatio = &p
+			}
+		}
 	}
 	writeJSON(w, v)
 }

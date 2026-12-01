@@ -155,7 +155,7 @@ func (s *Server) mcpServer(edit, propose bool) *mcp.Server {
 		Description: `How the alerts have done over the last twelve weeks, the latest first: each week's firings, white and black stones, precision, noisy rules (neither known in a week with no record: no_record), and incidents caught, caught only by noisy rules, or missed; what to look at first; the open tasks; and what Lapilli's own suggestions and changes came to. Start here.`},
 		guarded(s.toolOverview))
 	mcp.AddTool(srv, &mcp.Tool{Name: "rules", Title: "The rules, noisiest first", Annotations: reads,
-		Description: `Each rule's stones over the last 1, 4 or 12 weeks, the most black stones first: how often it fired, how many firings caught an incident, its precision, whether it is noisy and for how many weeks running, and a suggested longer "for" that would quiet it while it still catches what it caught. A week with no incident written down in it or the two weeks before it is counted, not judged: its firings are in no precision and make no rule noisy, and a rule none of whose firings is judged has no precision (no_record); a rule that fired as often as a noisy one says instead, from the last weekly digest, what its firings were (unrecorded): each an event its condition counts, or how many went well past its bound, which happened and a longer "for" would only hide, and the alerts that fired most. Also the rules that never fired in twelve weeks. What each adds to the others: the incidents it caught, those it caught first, those no other rule caught, and whether it is spare. And how many of its firings that caught nothing came while people slept, or off hours.`},
+		Description: `Each rule's stones over the last 1, 4 or 12 weeks, the most black stones first: how often it fired, how many firings caught an incident, its precision, whether it is noisy and for how many weeks running, and a suggested longer "for" that would quiet it while it still catches what it caught. A week with no incident written down in it or the two weeks before it is counted, not judged: its firings are in no precision and make no rule noisy, and a rule none of whose firings is judged has no precision (no_record); a rule that fired as often as a noisy one says instead, from the last weekly digest, what its firings were (unrecorded): each an event its condition counts, or how many went well past its bound, which happened and a longer "for" would only hide, and the alerts that fired most. The weeks are calendar weeks, the last of them the week in progress: weeks 4 is three whole weeks and this week so far (period says from when). Also the rules that never fired in twelve weeks (never_fired) and those that didn't fire in these weeks (didnt_fire_in_period). What each adds to the others: the incidents it caught, those it caught first, those no other rule caught, and whether it is spare. And how many of its firings that caught nothing came while people slept, or off hours.`},
 		guarded(s.toolRules))
 	mcp.AddTool(srv, &mcp.Tool{Name: "rule", Title: "One rule", Annotations: reads,
 		Description: `One rule: its definition as in effect now (expression, for, keep_firing_for, labels, group), its stones week by week over twelve weeks, its versions and what replaying each change said, the incidents it caught, its latest firings with their labels, what people keep about it (team, status, runbook, tasks), and what it is held to (expectations: budgets by week, catches and scenarios, met, broken or not known). With no record to judge it by, what its firings were (unrecorded); and whether most of its firings came from what another team owns than the one its alerts go to (fired_on). The problems found in how it is written include a "for" one event can't outlast: a condition that counts events (increase, changes, resets or rate of a counter's range, compared with a number one event passes, in a Prometheus rule or a Grafana rule's one query) with a for as long as the range or longer fires only on events that keep coming (for_outlasts, also on a proposal of such a for). Read it before proposing a change to the rule.`},
@@ -250,7 +250,8 @@ type weekOut struct {
 	SoFar             bool      `json:"so_far,omitempty" jsonschema:"the week isn't over"`
 	Firings           int       `json:"firings" jsonschema:"firings judged; those quiet windows excused aren't among them"`
 	White             int       `json:"white" jsonschema:"firings that caught an incident"`
-	Black             int       `json:"black" jsonschema:"firings that caught nothing"`
+	Black             int       `json:"black" jsonschema:"firings that caught nothing, judged: those counted and not judged (unjudged) are not among them"`
+	Unjudged          int       `json:"unjudged" jsonschema:"firings counted, not judged: no incident was written down for their day or the two weeks before it, so they can't be told from ones nobody wrote down; in no precision, and neither white nor black"`
 	Excused           int       `json:"excused"`
 	WhiteByDependency int       `json:"white_by_dependency,omitempty" jsonschema:"of the white firings, those white only by the service graph (--depends): no labels or link caught anything, so precision is wider by them"`
 	Precision         *float64  `json:"precision,omitempty" jsonschema:"white over firings, 0 to 1; not given with no firings, or no record"`
@@ -325,7 +326,7 @@ func (s *Server) toolOverview(ctx context.Context, _ *mcp.CallToolRequest, in ov
 	d := v.(dashboard)
 	out.Empty, out.Cursor, out.Behind = d.Empty, d.Cursor, d.Backlog
 	for _, w := range d.Weeks {
-		x := weekOut{Week: w.Start, SoFar: w.Current, Firings: w.Firings, White: w.White, Black: w.Black, Excused: w.Excused, WhiteByDependency: w.WhiteDepends,
+		x := weekOut{Week: w.Start, SoFar: w.Current, Firings: w.Firings, White: w.White, Black: w.Nothing(), Unjudged: w.NotJudged(), Excused: w.Excused, WhiteByDependency: w.WhiteDepends,
 			NoRecord: w.NoRecord, NoisyRules: w.Noisy, Incidents: w.Incidents, Caught: w.Caught, NoisyOnly: w.NoisyOnly,
 			Missed: w.Missed, RulesChanged: w.Changed}
 		if p, ok := w.precision(); ok {
@@ -366,7 +367,8 @@ type ruleOut struct {
 	Status            string   `json:"status,omitempty" jsonschema:"what people mean to do with it: keep, tune or retire"`
 	Firings           int      `json:"firings"`
 	White             int      `json:"white"`
-	Black             int      `json:"black"`
+	Black             int      `json:"black" jsonschema:"firings that caught nothing, judged: those counted and not judged (unjudged) are not among them"`
+	Unjudged          int      `json:"unjudged" jsonschema:"firings counted, not judged: no incident was written down for their day or the two weeks before it; in no precision, neither white nor black"`
 	Refired           int      `json:"refired" jsonschema:"firings soon after the same alert resolved"`
 	Excused           int      `json:"excused"`
 	WhiteByDependency int      `json:"white_by_dependency,omitempty" jsonschema:"of the white firings, those white only by the service graph (--depends): no labels or link caught anything"`
@@ -489,7 +491,7 @@ func ruleOutOf(l ruleLine) ruleOut {
 		precision = nil
 	}
 	return ruleOut{Name: l.Name, Group: l.Group, Severity: l.Severity, Team: l.Team, Status: l.Status, Firings: l.Firings, White: l.White, WhiteByDependency: l.WhiteDepends,
-		Black: l.Black, Refired: l.Refired, Excused: l.Excused, Precision: precision, Noisy: l.Noisy, NoRecord: l.NoRecord, NoisyWeeks: l.Streak,
+		Black: l.Black - l.Unjudged, Unjudged: l.Unjudged, Refired: l.Refired, Excused: l.Excused, Precision: precision, Noisy: l.Noisy, NoRecord: l.NoRecord, NoisyWeeks: l.Streak,
 		Suggestion: l.Suggestion, Unrecorded: unrecordedOutOf(l.Unrecord), FiredOn: firedOnOutOf(l.FiredOn), NotReplayed: l.Unsupported, Source: l.Source, Incidents: l.Incidents, First: l.First, Alone: l.Alone, Spare: l.Spare,
 		Asleep: l.AsleepBlack, OffHours: l.OffHoursBlack, Notifications: notifiedOutOf(l.pagedLine), Pages: pagesOutOf(l.pagesLine), ReplayDiffers: l.Differs,
 		ContentProblems: l.Content.Facts + l.Content.Measured, ContentGuesses: l.Content.Guesses, Episodes: ruleEpisodesOutOf(l), NoisyEpisodes: noisyEpisodesOf(l),
@@ -577,15 +579,27 @@ func notifiedOutOf(p pagedLine) *notifiedOut {
 }
 
 type rulesOut struct {
-	Weeks       int       `json:"weeks"`
-	Total       int       `json:"total" jsonschema:"how many rules fired, before the limit"`
-	Rules       []ruleOut `json:"rules"`
-	Silent      []string  `json:"never_fired" jsonschema:"rules in effect that never fired in twelve weeks, a hundred at most"`
+	Weeks int       `json:"weeks"`
+	Total int       `json:"total" jsonschema:"how many rules fired, before the limit"`
+	Rules []ruleOut `json:"rules"`
+	// Period is what weeks is: calendar weeks, the last of them the week in
+	// progress (docs/design/ui.md, "Periods").
+	Period      periodOut `json:"period"`
+	Silent      []string  `json:"never_fired" jsonschema:"rules in effect that never fired in twelve weeks, whatever weeks is, a hundred at most"`
 	SilentTotal int       `json:"never_fired_total"`
+	DidntFire   []string  `json:"didnt_fire_in_period" jsonschema:"rules in effect that didn't fire in the weeks of period: never_fired, and those that fired only in the weeks kept before them; a hundred at most"`
+	DidntTotal  int       `json:"didnt_fire_in_period_total"`
+}
+
+// periodOut says which days a number of weeks is over.
+type periodOut struct {
+	From                string `json:"from" jsonschema:"the day the first week starts, a Monday"`
+	WholeWeeks          int    `json:"whole_weeks" jsonschema:"the weeks that are over; the period is these and the week in progress"`
+	IncludesCurrentWeek bool   `json:"includes_current_week"`
 }
 
 func (s *Server) toolRules(ctx context.Context, _ *mcp.CallToolRequest, in rulesIn) (*mcp.CallToolResult, rulesOut, error) {
-	out := rulesOut{Rules: []ruleOut{}, Silent: []string{}}
+	out := rulesOut{Rules: []ruleOut{}, Silent: []string{}, DidntFire: []string{}}
 	if in.Weeks == 0 {
 		in.Weeks = 4
 	}
@@ -616,6 +630,9 @@ func (s *Server) toolRules(ctx context.Context, _ *mcp.CallToolRequest, in rules
 			out.Rules = append(out.Rules, ruleOutOf(l))
 		}
 	}
+	out.Period = periodOut{From: rv.SpanFrom, WholeWeeks: rv.Weeks - 1, IncludesCurrentWeek: true}
+	out.DidntTotal = len(rv.DidntFire)
+	out.DidntFire = append(out.DidntFire, rv.DidntFire[:min(len(rv.DidntFire), 100)]...)
 	out.SilentTotal = len(rv.Silent)
 	out.Silent = append(out.Silent, rv.Silent[:min(len(rv.Silent), 100)]...)
 	return nil, out, nil

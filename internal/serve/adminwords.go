@@ -129,7 +129,7 @@ func spanWords(lang, span string) string {
 // reportSectionNames are what a report's sections are called.
 var reportSectionNames = map[string]string{
 	"summary": "Summary", "goals": "Goals met", "noise": "Noisiest rules", "missed": "Missed incidents",
-	"woken": "Firings that woke someone", "refired": "Refired alerts", "deploys": "Rules around deploys",
+	"woken": "Firings while asleep, caught nothing", "refired": "Refired alerts", "deploys": "Rules around deploys",
 	"marked": "Marked windows", "notifications": "Notifications sent", "replay": "Backtest against what fired",
 	"sources": "Incident sources", "tasks": "Tasks", "content": "What notifications said",
 	"suggestions": "Suggested changes", "firings": "Every firing",

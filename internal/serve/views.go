@@ -373,6 +373,11 @@ type ruleLine struct {
 	// Black, and in no precision (deploysUnjudged, of those during deploys).
 	Unjudged        int
 	deploysUnjudged int
+	// BlackJudged are, of Black, those judged (Nothing), and PrecisionRatio
+	// is Precision as a number from 0 to 1 (nil when it is "–"): given by
+	// the API alone.
+	BlackJudged    *int     `json:",omitempty"`
+	PrecisionRatio *float64 `json:",omitempty"`
 	// Unrecord is what the last digest said its firings were, of a week
 	// with no record: in place of a suggestion. FiredOn, that most of them
 	// came from what another team owns than the one its alerts go to.
@@ -455,7 +460,7 @@ func pct(n, of int) string {
 	if of == 0 {
 		return "–"
 	}
-	return fmt.Sprintf("%.0f%%", 100*float64(n)/float64(of))
+	return pctAt(n, of, 0)
 }
 
 // hoursCache keeps when each rule's firings came, week by week and by each
@@ -878,7 +883,7 @@ func (s *Server) ruleLines(ctx context.Context, l string, t *tallies, n int) ([]
 		l.NoisyFirings, l.NoisyShare = at.Firings, percentOf(at.Precision)
 		l.NoRecord = l.Firings > 0 && judged == 0
 		l.Unrecorded = !l.Noisy && l.Unjudged >= at.Firings
-		l.Precision = pct(l.White, judged)
+		l.Precision = pctAt(l.White, judged, at.Precision)
 		l.RefiredShare = pct(l.Refired, l.Firings)
 		// refireWeeks for this rule alone, a week at a time rather than
 		// every rule's each week: two thousand rules cost what forty do.
@@ -998,10 +1003,24 @@ func (s *Server) suggestions(ctx context.Context, l string, t *tallies) (map[str
 }
 
 type rulesView struct {
-	Weeks  int
-	Team   teamFilter
-	Lines  []ruleLine
-	Silent []string
+	Weeks int
+	// SpanFrom is the day the weeks shown start, as a period says so; ""
+	// when one week is shown alone (Week, in the page).
+	SpanFrom string `json:"-"`
+	// NoisyBar and NoisyBarShare are the bar for noisy, said where its badge
+	// is: that many firings in the period, and under that share caught,
+	// whatever the period's length. TeamNoRules says the team picked owns no
+	// rule yet.
+	NoisyBar      int    `json:"-"`
+	NoisyBarShare string `json:"-"`
+	TeamNoRules   bool   `json:"-"`
+	Team          teamFilter
+	Lines         []ruleLine
+	// Silent are the rules in effect that never fired in the twelve weeks
+	// kept; DidntFire, those in effect that didn't fire in the weeks
+	// shown, which are Silent and those that fired only before them.
+	Silent    []string
+	DidntFire []string `json:"didnt_fire_in_period"`
 	// Facts are how many problems of fact what each rule says has, for the
 	// rules that never fired as for the rest.
 	Facts map[string]int
@@ -1031,7 +1050,7 @@ func actionableText(c *verdict.RuleResponses) string {
 	if c == nil || c.Actionable == nil {
 		return "–"
 	}
-	return fmt.Sprintf("%.0f%%", 100**c.Actionable)
+	return shareText(*c.Actionable, 0)
 }
 
 // actionableOf is a rule's share of useful firings, nil when none is known.
@@ -1240,6 +1259,14 @@ func (s *Server) rulesOver(r *http.Request, week int64) (rulesData, error) {
 		return rulesData{}, err
 	}
 	v := rulesView{Weeks: n, Team: f, Lines: lines, Silent: silent, Facts: facts, Deploys: deploys, Sorts: []string{"", "refired"}}
+	at := noisyAt(t.o)
+	v.NoisyBar, v.NoisyBarShare = at.Firings, percentOf(at.Precision)
+	if team != nil {
+		v.TeamNoRules = !slices.ContainsFunc(slices.Collect(maps.Values(o.rule)), func(id int64) bool { return id == team.ID })
+	}
+	if week == 0 {
+		v.SpanFrom = s.l.Midnight(t.weeks[len(t.weeks)-n]).In(s.cfg.Loc).Format("2006-01-02")
+	}
 	for _, w := range t.weeks[len(t.weeks)-n:] {
 		if !t.someUnjudged(w) {
 			continue
@@ -1276,6 +1303,9 @@ func (s *Server) rulesOver(r *http.Request, week int64) (rulesData, error) {
 		}
 	}
 	sortRules(v.Lines, v.Sort)
+	if v.DidntFire, err = s.didntFire(r.Context(), t, v.Lines, v.Silent); err != nil {
+		return rulesData{}, err
+	}
 	return rulesData{v, t, o, proposed, cw, d, team, lang(r), meta}, nil
 }
 
@@ -2175,9 +2205,12 @@ func (s *Server) firedAfter(l string, line *incidentLine, late ledger.Late, o ve
 
 type incidentsView struct {
 	Weeks int
-	Lines []incidentLine
-	Match string
-	Now   time.Time
+	// SpanFrom is the day the weeks shown start, as a period says so; ""
+	// for the one week asked for (Week).
+	SpanFrom string `json:"-"`
+	Lines    []incidentLine
+	Match    string
+	Now      time.Time
 	// Team and Source are what the incidents are picked by: a team's (one
 	// of its rules caught it, or it has a value of a label the team owns
 	// by), and written down or found by --impact.
@@ -2187,6 +2220,9 @@ type incidentsView struct {
 	// way, and the median lead.
 	Judged summaryIncidents
 	Lead   string
+	// UnownedMissed is how many missed incidents no team owns, which a
+	// team's page leaves out, said when a team is picked.
+	UnownedMissed int `json:"-"`
 	// State is what those listed are, when asked (state=): caught, noisy
 	// (caught only by noisy rules), missed, or unreplayed (before what was
 	// replayed). Week is the week shown, when
@@ -2265,6 +2301,8 @@ func (s *Server) incidentsPage(r *http.Request) (any, error) {
 	v := incidentsView{Weeks: n, Match: strings.Join(t.o.Match, ", "), Now: s.now(), LateCut: late.Cut}
 	if week != 0 {
 		v.Week = from.In(s.cfg.Loc).Format("2006-01-02")
+	} else {
+		v.SpanFrom = from.In(s.cfg.Loc).Format("2006-01-02")
 	}
 	v.Add = q.Get("add") == "1"
 	if st := q.Get("state"); st == "caught" || st == "noisy" || st == "missed" || st == "unreplayed" {
@@ -2296,6 +2334,10 @@ func (s *Server) incidentsPage(r *http.Request) (any, error) {
 			windows = append(windows, in)
 		}
 		if team != nil && !own.ownsIncident(*team, in) {
+			if in.Counts && !own.ownedByAny(in) && (v.Source == "" || (v.Source == "impact") == (in.Origin == "impact")) &&
+				s.incidentLine(l, in, t).Status == "missed" {
+				v.UnownedMissed++
+			}
 			continue
 		}
 		if (v.Source == "impact") != (in.Origin == "impact") && v.Source != "" {
@@ -3337,6 +3379,12 @@ var funcs = template.FuncMap{
 		return t.In(loc).Format("2006-01-02 15:04")
 	},
 	"day": func(loc *time.Location, t time.Time) string { return t.In(loc).Format("2006-01-02") },
+	// n is a count as the page shows it, grouped in thousands (numText).
+	"n": func(v any) string { return numText("en", v) },
+	// span says what a period of n weeks is from the day it starts.
+	"span": func(n int, from string) string { return spanText("en", n, from) },
+	// unowned says how many missed incidents no team owns.
+	"unowned": func(n int) string { return unownedNote("en", n) },
 	// mul100 is a share as a number of percent.
 	"mul100": func(f float64) float64 { return 100 * f },
 	"input": func(loc *time.Location, t time.Time) string {
@@ -3353,7 +3401,7 @@ var funcs = template.FuncMap{
 		if !ok {
 			return "–"
 		}
-		return fmt.Sprintf("%.0f%%", 100*p)
+		return shareText(p, 0)
 	},
 	"fired": func(r *verdict.RuleResult) int {
 		if r == nil {

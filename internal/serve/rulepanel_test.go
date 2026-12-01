@@ -214,8 +214,23 @@ func TestSharePct(t *testing.T) {
 	parallel(t)
 	for all := 1; all <= 200; all++ {
 		for n := 0; n <= all; n++ {
-			if got, _ := sharePct(n, all); fmt.Sprintf("%d%%", got) != pct(n, all) {
-				t.Fatalf("%d of %d: %d%%, the page %s", n, all, got, pct(n, all))
+			got, _ := sharePct(n, all)
+			// Under half a percent, but not none, the page says "<1%", and
+			// from 99.5% to, but not, all, ">99%": the change is between
+			// the shares as the whole percents they round to.
+			switch shown := pct(n, all); shown {
+			case "<1%":
+				if got != 0 || n == 0 {
+					t.Fatalf("%d of %d: %d%%, the page %s", n, all, got, shown)
+				}
+			case ">99%":
+				if got != 100 || n == all {
+					t.Fatalf("%d of %d: %d%%, the page %s", n, all, got, shown)
+				}
+			default:
+				if fmt.Sprintf("%d%%", got) != shown {
+					t.Fatalf("%d of %d: %d%%, the page %s", n, all, got, shown)
+				}
 			}
 		}
 	}

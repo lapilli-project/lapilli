@@ -845,6 +845,55 @@ don't use them, so they hold however the reader goes.
   picks the team in its URL for the form, and the task is its owner's.
   One about an incident, which no team owns, `team=`.
 
+### Periods, and what is not known
+
+A period of `weeks=1|4|12` is calendar weeks, Monday to Monday, and the last
+of them is the week in progress: 4 weeks is three whole weeks and this week
+so far, 12 weeks eleven whole weeks and this week so far, and 1 week is this
+week so far alone (on a Tuesday noon, 36 hours). The period's first link says
+"This week", not "1 week", so that no one reads it as seven days. This is
+the one definition everywhere, in the rules list, the incidents page, a
+rule's page, the API's `weeks` and MCP's `rules` (whose `period` says the
+`from` day and the `whole_weeks`). Each of those pages says it under its
+title, with the day it starts ("3 whole weeks and this week so far, from
+2026-10-12."), by one helper (`spanText`). The overview's focus week, the last
+whole week, is another thing and is named as it was.
+
+A page drilled to one week (`week=` on the rules list and the incidents
+page) shows that week as the bar's selected period ("Week of 2026-10-26 ✕",
+a link that leaves it); the period's links drop `week=`, as a choice of
+period leaves it. A `week=` that is not one of the twelve whole weeks kept
+(or is the week in progress) shows the period instead, and says so in a
+notice.
+
+Time the ledger knows nothing of is drawn as not known, never as a day with
+no firing: Alert history's hours before the ledger began to hold firings
+(dashed, as hours not yet come), a day wholly before it or wholly to come
+(a notice; no link to a day past today), and a rule's strip days before the
+ledger held that rule's firings. An hour or a day with firings in it is never
+marked so, whatever it is before (a source copies firings from before a
+replay began).
+
+Alert history counts a day as the overview counts a week: "179 firings, 3 more
+excused", the firings a quiet window excused beside, not among them.
+
+A share is said by one helper (`shareText`): under half a percent, but not
+none, is "<1%"; from 99.5% to, but not, all is ">99%"; under a bar it is
+compared to (the noisy line) it is rounded down, so that 19.57% reads 19%
+beside "under the noisy line, 20%"; otherwise it is rounded. A count alone in
+a cell or a tile is grouped in thousands in the language's own way (`numText`:
+1,738; 1.738 in Spanish). The noisy bar is said where its badge is explained:
+a number of firings in the period, under a share caught, whatever the period's
+length.
+
+The time to catch is said as a time before or after the incident began ("8m
+before", "8m after"), and its change as later or earlier. The API's
+`median_lead_seconds` is the lead: positive before the incident began.
+
+A team's pages leave out the missed incidents no team owns; the overview and
+the incidents page say how many there are, with a link to the teams. A team
+that owns no rule yet says so on its overview and its rules list.
+
 ### The reader's own team
 
 With no `team=` in the URL, a reader who edits one team, and only one,

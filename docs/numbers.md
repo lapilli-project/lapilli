@@ -701,6 +701,8 @@ def epoch: capture("^(?<t>.{19})(?<f>\\.[0-9]+)?(?<z>Z|[+-][0-9]{2}:[0-9]{2})$")
    | {id: $id, lead_seconds: (if $starts == [] then null else $at - ($starts | min) end)}]
 ```
 
+The pages say a time to catch as before or after the incident began ("8m before"); the API's lead is positive when the alert came before it, and negative when it came after.
+
 `/api/v1/summary`'s `median_lead_seconds` is, for a week's incidents
 caught, the median of their leads: the middle one, or with an even number
 the mean of the two in the middle, cut to whole seconds toward zero; none
