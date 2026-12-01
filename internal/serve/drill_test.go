@@ -156,15 +156,29 @@ func drillDown(t *testing.T, s *Server, notify bool) {
 			}
 			u, _ := url.Parse(x.Href)
 			dq := u.Query()
+			// The alert history asks for a stretch of time: the week.
+			if u.Path == "/firings" {
+				if dq.Get("from") != "2026-10-26T00:00" || dq.Get("to") != "2026-11-02T00:00" || dq.Get("woken") != "1" {
+					t.Errorf("%s %q: to %s, not last week's woken firings", team, x.key, x.Href)
+				}
+				dq.Set("week", "2026-10-26")
+			}
 			if dq.Get("week") != "2026-10-26" {
 				t.Errorf("%s %q: to %s, not last week", team, x.key, x.Href)
 			}
 			if team != "" {
 				dq.Set("team", team)
 			}
+			if u.Path == "/firings" {
+				dq.Del("week")
+			}
 			target := u.Path + "?" + dq.Encode()
 			what := fmt.Sprintf("%s %q → %s", cmpOr(team, "all"), x.key, target)
 			switch u.Path {
+			case "/firings":
+				if code, _, _ := get(t, s.Handler(), target); code != http.StatusOK {
+					t.Errorf("%s: %d", what, code)
+				}
 			case "/rules":
 				rl := viewOf(t, s, "rules", target, s.rulesList).(rulesList)
 				if rl.Week != "2026-10-26" {

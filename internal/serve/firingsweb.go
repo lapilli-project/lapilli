@@ -48,16 +48,36 @@ type firingsAsk struct {
 	// response picks those with a response (ledger.ResponseKinds), once
 	// responses show.
 	response string
+	// ranged says a stretch of time is asked for, not a day: from and to
+	// are its ends, and rng the preset (rangeDay and the like) it was
+	// asked as, "" for two times given.
+	ranged bool
+	rng    string
+	// woken picks those a notification woke people for, for nothing.
+	woken    bool
+	from, to time.Time
 }
 
 // url is the firings page for what was asked.
 func (a firingsAsk) url(loc dayLedger) string {
-	q := url.Values{"day": {loc.Midnight(a.day).In(loc.Location()).Format("2006-01-02")}}
+	q := url.Values{}
+	switch {
+	case a.rng != "":
+		q.Set("range", a.rng)
+	case a.ranged:
+		q.Set("from", a.from.In(loc.Location()).Format(localTime))
+		q.Set("to", a.to.In(loc.Location()).Format(localTime))
+	default:
+		q.Set("day", loc.Midnight(a.day).In(loc.Location()).Format("2006-01-02"))
+	}
 	if a.rule != "" {
 		q.Set("rule", a.rule)
 	}
 	if a.black {
 		q.Set("black", "1")
+	}
+	if a.woken {
+		q.Set("woken", "1")
 	}
 	for _, kv := range a.labels {
 		q.Add("label", kv[0]+"="+kv[1])
@@ -122,6 +142,9 @@ func (c labelChip) Parts() chipParts {
 type firingRow struct {
 	firingLine
 	Chips []labelChip
+	// Window is the page that adds a quiet window for its rule, filled in
+	// with the rule and its team.
+	Window string
 }
 
 // hourCell is an hour of the day's strip: the firings that started in it,
@@ -159,12 +182,23 @@ type dayStrip struct {
 	// ByNothing says some rule entry judges its rules by nothing, so that
 	// the legend says those not judged may be so for that (bundle 66).
 	ByNothing bool
+	// StartLabel, MidLabel and EndLabel are what the strip's ends and middle
+	// say, when it isn't a day's: its first and last hour, and the one
+	// between.
+	StartLabel, MidLabel, EndLabel string
 }
 
 type firingsView struct {
 	Day, Rule string
 	Black     bool
-	Lines     []firingRow
+	// Woken says those that woke people for nothing are picked.
+	Woken bool
+	// Ranged says a stretch of time is shown, not a day: Title says which,
+	// From and To are its ends as a datetime-local input has them.
+	Ranged   bool
+	Title    string
+	From, To string
+	Lines    []firingRow
 	// Responses says what was done about the firings is shown: the column,
 	// and the form's choice of Response, one of Kinds, "" for any.
 	Responses bool
@@ -202,7 +236,7 @@ const (
 func (s *Server) firingsPage(r *http.Request) (any, error) {
 	ctx := r.Context()
 	q := r.URL.Query()
-	a := firingsAsk{day: s.l.Day(s.now()), rule: q.Get("rule"), black: q.Get("black") != ""}
+	a := firingsAsk{day: s.l.Day(s.now()), rule: q.Get("rule"), black: q.Get("black") != "", woken: q.Get("woken") != ""}
 	if k := q.Get("kind"); k != "" && ledger.CheckKind(k) == nil {
 		a.kind = k
 	}
@@ -218,21 +252,37 @@ func (s *Server) firingsPage(r *http.Request) (any, error) {
 	if !shown {
 		a.response = "" // nothing to pick by
 	}
-	if v := q.Get("day"); v != "" {
+	// The team picked in the bar: only the firings of the rules it owns.
+	mine, err := s.teamRulesOf(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	// A stretch of time asked for, not a day.
+	var team *ledger.Team
+	if mine.on {
+		team = &mine.team
+	}
+	dg, err := s.digestPosted(ctx)
+	if err != nil {
+		return nil, err
+	}
+	span, ranged, err := s.rangeOf(q, o, team, dg.Posted)
+	if err != nil {
+		return nil, err
+	}
+	if ranged {
+		a.ranged, a.rng, a.from, a.to = true, span.rng, span.from, span.to
+		a.day = s.l.Day(a.from)
+	} else if v := q.Get("day"); v != "" {
 		day, err := dateDay(v)
 		if err != nil {
 			return nil, bad("day %q: want a date like 2026-11-02", v)
 		}
 		a.day = day
 	}
-	// The team picked in the bar: only the firings of the rules it owns.
-	mine, err := s.teamRulesOf(ctx, q)
-	if err != nil {
-		return nil, err
-	}
 	// Without a day, the last day with firings, not an empty today.
 	var said firingsSaid
-	if q.Get("day") == "" {
+	if q.Get("day") == "" && !ranged {
 		var err error
 		if a.day, said, err = s.lastFiringDay(r, ledger.FiringQuery{Rule: a.rule, Black: a.black, Response: a.response, Rules: mine.rules, OnlyRules: mine.on}); err != nil {
 			return nil, err
@@ -242,7 +292,7 @@ func (s *Server) firingsPage(r *http.Request) (any, error) {
 	var more bool
 	a.labels, more = labelsOf(q["label"])
 	dl := s.l
-	v := firingsView{Responses: shown, Response: a.response, Kinds: ledger.ResponseKinds, Said: said, Day: s.l.Midnight(a.day).In(s.cfg.Loc).Format("2006-01-02"), Rule: a.rule, Black: a.black, More: more,
+	v := firingsView{Responses: shown, Response: a.response, Kinds: ledger.ResponseKinds, Said: said, Day: s.l.Midnight(a.day).In(s.cfg.Loc).Format("2006-01-02"), Rule: a.rule, Black: a.black, Woken: a.woken, More: more,
 		PrevDay: s.l.Midnight(a.day - 1).In(s.cfg.Loc).Format("2006-01-02"), ThenDay: s.l.Midnight(a.day + 1).In(s.cfg.Loc).Format("2006-01-02")}
 	if a.rule != "" {
 		b := a
@@ -253,6 +303,11 @@ func (s *Server) firingsPage(r *http.Request) (any, error) {
 		b := a
 		b.before, b.black = 0, false
 		v.Labels = append(v.Labels, chip{Group: "Firings", Value: "only those that caught nothing", Href: b.url(dl)})
+	}
+	if a.woken {
+		b := a
+		b.before, b.woken = 0, false
+		v.Labels = append(v.Labels, chip{Group: "Firings", Value: "only those that woke people for nothing", Href: b.url(dl)})
 	}
 	if a.kind != "" {
 		v.Hidden = append(v.Hidden, field{"kind", a.kind})
@@ -281,7 +336,26 @@ func (s *Server) firingsPage(r *http.Request) (any, error) {
 		*d.to = b.url(dl)
 	}
 	from, to := s.l.Midnight(a.day), s.l.Midnight(a.day+1)
-	fq := ledger.FiringQuery{From: from, To: to, Rule: a.rule, Black: a.black, Kind: a.kind, Response: a.response, Rules: mine.rules, OnlyRules: mine.on}
+	v.Title = v.Day
+	if a.ranged {
+		from, to = a.from, a.to
+		v.Ranged, v.Title = true, s.rangeText(a)
+		v.From, v.To = from.In(s.cfg.Loc).Format(localTime), to.In(s.cfg.Loc).Format(localTime)
+		// The stretch before and the one after, as long as it is.
+		for _, d := range []struct {
+			to    *string
+			shift time.Duration
+		}{{&v.Prev, from.Sub(to)}, {&v.Then, to.Sub(from)}} {
+			b := a
+			b.rng, b.before = "", 0
+			b.from, b.to = a.from.Add(d.shift), a.to.Add(d.shift)
+			*d.to = b.url(dl)
+		}
+		b := a
+		b.ranged, b.rng, b.before = false, "", 0
+		v.PrevDay = b.url(dl)
+	}
+	fq := ledger.FiringQuery{From: from, To: to, Rule: a.rule, Black: a.black || a.woken, Kind: a.kind, Response: a.response, Rules: mine.rules, OnlyRules: mine.on}
 	// A firing that caught nothing is judged, or only counted, as the
 	// report says it: its week's record or the signals tied to it, by
 	// everyone's incidents; or, one rule's firings come to from its page
@@ -305,7 +379,14 @@ func (s *Server) firingsPage(r *http.Request) (any, error) {
 	// The firings listed, and those the strip counts: the day's whole.
 	var fs []ledger.Firing
 	var starts []startCount
-	if len(a.labels) == 0 {
+	var woke wokenSet
+	if a.woken {
+		var err error
+		if woke, err = s.wokenFirings(ctx, o); err != nil {
+			return nil, err
+		}
+	}
+	if len(a.labels) == 0 && !a.woken {
 		var err error
 		list := fq
 		list.Before, list.Limit = a.before, firingsPage
@@ -333,7 +414,7 @@ func (s *Server) firingsPage(r *http.Request) (any, error) {
 			}
 		}
 		for _, f := range day {
-			if !hasLabels(f.Labels, a.labels) {
+			if !hasLabels(f.Labels, a.labels) || a.woken && !woke.has(f) {
 				continue
 			}
 			x := startCount{StartCount: ledger.StartCount{Start: f.Start, Firings: 1}}
@@ -354,7 +435,11 @@ func (s *Server) firingsPage(r *http.Request) (any, error) {
 			}
 		}
 	}
-	v.Strip = s.hourStrip(a.day, starts, v.Strip.Capped)
+	if a.ranged {
+		v.Strip = s.rangeStrip(from, to, starts, v.Strip.Capped)
+	} else {
+		v.Strip = s.hourStrip(a.day, starts, v.Strip.Capped)
+	}
 	v.Strip.ByNothing = v.Strip.Unjudged && o.Signals.NotJudgedRules()
 
 	var lines []firingLine
@@ -371,8 +456,17 @@ func (s *Server) firingsPage(r *http.Request) (any, error) {
 	if err := s.saidOn(r, lines); err != nil {
 		return nil, err
 	}
+	own, err := s.owners(ctx)
+	if err != nil {
+		return nil, err
+	}
 	for _, l := range lines {
 		row := firingRow{firingLine: l}
+		team := ""
+		if id, ok := own.rule[l.Rule]; ok {
+			team = own.byID[id].Name
+		}
+		row.Window = windowFor(l.Rule, team, nil)
 		for _, k := range slices.Sorted(maps.Keys(l.Firing.Labels)) {
 			val := l.Firing.Labels[k]
 			c := labelChip{Text: k + "=" + val}
@@ -405,9 +499,22 @@ func (s *Server) firingsPage(r *http.Request) (any, error) {
 		f(&b)
 		return c.Link(b.url(dl))
 	}
+	when := facet{Param: "range", Name: "When", Instant: true}
+	for _, p := range []struct{ label, rng string }{{"Last 24 hours", rangeDay}, {"Last night", rangeNight}, {"Since the last digest", rangeDigest}} {
+		if _, ok, err := s.rangeOf(url.Values{"range": {p.rng}}, o, team, dg.Posted); err != nil || !ok {
+			continue
+		}
+		when.Links = append(when.Links, facetLink{Label: p.label, Href: one(func(b *firingsAsk) { b.ranged, b.rng = true, p.rng }), Current: a.rng == p.rng, Count: -1})
+	}
+	if len(when.Links) > 0 {
+		day := facetLink{Label: "One day", Href: one(func(b *firingsAsk) { b.ranged, b.rng = false, "" }), Current: !a.ranged, Count: -1}
+		when.Links = append(when.Links, day)
+		v.Facets = append(v.Facets, when)
+	}
 	v.Facets = append(v.Facets, facet{Param: "black", Name: "Firings", Instant: true, Links: []facetLink{
-		{Label: "all", Href: one(func(b *firingsAsk) { b.black = false }), Current: !a.black, Count: -1},
-		{Label: "only those that caught nothing", Href: one(func(b *firingsAsk) { b.black = true }), Current: a.black, Count: -1}}})
+		{Label: "all", Href: one(func(b *firingsAsk) { b.black, b.woken = false, false }), Current: !a.black && !a.woken, Count: -1},
+		{Label: "only those that caught nothing", Href: one(func(b *firingsAsk) { b.black, b.woken = true, false }), Current: a.black && !a.woken, Count: -1},
+		{Label: "only those that woke people for nothing", Href: one(func(b *firingsAsk) { b.black, b.woken = false, true }), Current: a.woken, Count: -1}}})
 	if shown {
 		rf := facet{Param: "response", Name: "Response", Instant: true, Links: []facetLink{
 			{Label: "all", Href: one(func(b *firingsAsk) { b.response = "" }), Current: a.response == "", Count: -1}}}
@@ -416,7 +523,9 @@ func (s *Server) firingsPage(r *http.Request) (any, error) {
 		}
 		v.Facets = append(v.Facets, rf)
 	}
-	v.Clear = one(func(b *firingsAsk) { b.rule, b.black, b.response, b.kind, b.labels = "", false, "", "", nil })
+	v.Clear = one(func(b *firingsAsk) {
+		b.rule, b.black, b.woken, b.response, b.kind, b.labels = "", false, false, "", "", nil
+	})
 	v.Bulk = s.bulkFor(r, "editor")
 	v.Bulk.Back = a.url(dl)
 	return v, nil
@@ -494,6 +603,13 @@ func (s *Server) hourStrip(day int64, starts []startCount, capped bool) dayStrip
 		st.Excused = st.Excused || x.Excused > 0
 		st.Unjudged = st.Unjudged || x.Unjudged > 0
 	}
+	st.shape()
+	return st
+}
+
+// shape works out how each hour's bar is drawn, and what the strip's scale
+// reaches, from the counts in its hours.
+func (st *dayStrip) shape() {
 	most := 1
 	for i := range st.Hours {
 		c := &st.Hours[i]
@@ -522,7 +638,6 @@ func (s *Server) hourStrip(day int64, starts []startCount, capped bool) dayStrip
 		c.ExcusedY, c.ExcusedH = part(c.Excused)
 		c.WhiteY, c.WhiteH = part(c.White)
 	}
-	return st
 }
 
 // Nothing are, of Black, those judged: black stones.
