@@ -209,6 +209,9 @@ type btTable struct {
 	// Cant says the backtest can't tell what the change does: cantNone,
 	// neither version fired in the span. "" when it can.
 	Cant string
+	// Recorded is, when Cant, how many firings of the rule the ledger has
+	// in the span: the replay found none, the history it read had nothing.
+	Recorded int
 	// Short says the span is under a week: told, as a pattern by the day
 	// or the hour may not show in it, and the change may still be approved.
 	Short bool

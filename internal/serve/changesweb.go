@@ -224,6 +224,10 @@ func (s *Server) linesOf(ctx context.Context, ps []ledger.Proposal) ([]proposalL
 		}
 		if x, ok := e.byHash[p.BeforeHash]; ok && p.Kind == ledger.KindFor && p.BeforeHash != "" {
 			l.Was, l.WasKnown = x.For, true
+		} else if p.Kind == ledger.KindFor {
+			// A change applied or closed is no longer against a rule in
+			// effect: its diff keeps the old value.
+			l.Was, l.WasKnown = diffFor(p.Diff)
 		}
 		out = append(out, l)
 	}
@@ -640,6 +644,13 @@ func (s *Server) proposalPage(r *http.Request) (any, error) {
 		v.File, v.FileRows = s.docName(p.Source), fileRows(p.Diff)
 	}
 	v.Backtest = btTableOf(v.Evidence.Backtest, v.NoRecord)
+	if v.Backtest != nil && v.Backtest.Cant != "" {
+		// Neither version fired in the replay: but the ledger may say
+		// the rule did, over the span (the history read had nothing).
+		if v.Backtest.Recorded, err = s.l.CountRuleFirings(ctx, p.Rule, v.Backtest.From, v.Backtest.To); err != nil {
+			return nil, err
+		}
+	}
 	if v.Add, err = s.addViewOf(ctx, v.proposalLine, v.Evidence); err != nil {
 		return nil, err
 	}
@@ -1628,6 +1639,10 @@ type ruleChanges struct {
 	// propose a change to it, OwnerTeam its team's name (bounds.go).
 	TeamPropose bool
 	OwnerTeam   string
+	// ForPrefill is a "for" the form to propose one begins with, and
+	// ForIncident the incident it would have caught: where a missed
+	// incident's page sends the reader (?for=, ?incident=).
+	ForPrefill, ForIncident string
 }
 
 // OpenProposal is the rule's proposal not finished with, its id; 0 with
@@ -1681,6 +1696,16 @@ func (s *Server) ruleChangesOf(r *http.Request, v *ruleView) error {
 		return err
 	}
 	v.TeamPropose, v.OwnerTeam = s.teamProposes(r, v.Name)
+	if f := r.URL.Query().Get("for"); f != "" {
+		if d, err := ParseDuration(f); err == nil && d > 0 {
+			v.ForPrefill = verdict.Duration(d)
+			if id := r.URL.Query().Get("incident"); id != "" {
+				if _, err := s.l.IncidentByID(ctx, id); err == nil {
+					v.ForIncident = id
+				}
+			}
+		}
+	}
 	if !s.replaying() {
 		return nil
 	}
@@ -1778,4 +1803,34 @@ func (s *Server) dropDanger(r *http.Request, v proposalView) dangerView {
 		d.Hint = "Lapilli no longer follows its pull request, which is left as it is on the host: close or revert it there."
 	}
 	return d
+}
+
+var (
+	diffForLine = regexp.MustCompile(`(?m)^-\s*"?for"?\s*:\s*"?([0-9a-z]+)"?,?\s*$`)
+	forPart     = regexp.MustCompile(`^(\d+)(ms|s|m|h|d|w|y)`)
+)
+
+// diffFor is the "for" a change's diff takes away, as the document had it:
+// "5m" of "-for: 5m". It is not known (false) when the diff takes none
+// away, or says it in a way that isn't a duration.
+func diffFor(diff string) (time.Duration, bool) {
+	m := diffForLine.FindStringSubmatch(diff)
+	if m == nil {
+		return 0, false
+	}
+	units := map[string]time.Duration{"ms": time.Millisecond, "s": time.Second, "m": time.Minute, "h": time.Hour, "d": 24 * time.Hour, "w": 7 * 24 * time.Hour, "y": 365 * 24 * time.Hour}
+	var d time.Duration
+	for rest := m[1]; rest != ""; {
+		x := forPart.FindStringSubmatch(rest)
+		if x == nil {
+			return 0, false
+		}
+		n, err := strconv.Atoi(x[1])
+		if err != nil {
+			return 0, false
+		}
+		d += time.Duration(n) * units[x[2]]
+		rest = rest[len(x[0]):]
+	}
+	return d, d > 0
 }

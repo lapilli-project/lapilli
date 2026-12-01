@@ -93,6 +93,16 @@ func ruleQuery(q url.Values) string {
 	if t != "overview" {
 		out.Set("tab", t)
 	}
+	// A "for" to begin the form to propose one with, and the incident it
+	// would have caught, from a missed incident's page.
+	if f := q.Get("for"); t == "proposals" && f != "" {
+		if d, err := ParseDuration(f); err == nil && d > 0 && d <= 7*24*time.Hour {
+			out.Set("for", verdict.Duration(d))
+			if id := q.Get("incident"); id != "" && len(id) <= maxIncidentID && ledger.Plain(id) {
+				out.Set("incident", id)
+			}
+		}
+	}
 	if t == "versions" {
 		diff, context := diffOptsOf(q).params()
 		if diff != "" {
@@ -164,10 +174,12 @@ func tabsOf(v *ruleView) []ruleTab {
 // those before it).
 func ruleActions(p page, v ruleView) []pageAction {
 	edits := !p.Status.ReadOnly || v.TeamID > 0 && slices.Contains(p.Status.Teams, v.TeamID)
-	as := []pageAction{mainAction(p, "Propose a change", !p.Status.ReadOnly, "editor", ""),
+	// Proposing is a team's editor's too, of the rules their team owns
+	// (teamProposes, as POST /proposals asks it).
+	as := []pageAction{mainAction(p, "Propose a change", !p.Status.ReadOnly || v.TeamPropose, "editor", ""),
 		mainAction(p, "Add a task", edits, "editor", ""), mainAction(p, "Edit the note", edits, "editor", "")}
 	// A team's editor, of another team's rule: whose editors may.
-	for i := 1; i < len(as); i++ {
+	for i := range as {
 		if as[i].Why == "Editors only" && len(p.Status.Teams) > 0 && v.TeamID > 0 && v.Team != "" {
 			as[i].Why, as[i].WhyOf = "Only %s's editors", v.Team
 		}
@@ -503,9 +515,10 @@ func (s *Server) glance(ctx context.Context, v *ruleView, t *tallies, vs []versi
 		// precision to set beside another.
 		p.PrecisionBy, p.FiringsBy, p.IncidentsBy = besides(v.ruleLine, sum(v.Before, from))
 	}
-	if p.Near, err = s.nearOf(ctx, name, from); err != nil {
+	if v.NearBy, err = s.nearNames(ctx, name, from); err != nil {
 		return err
 	}
+	p.Near = len(v.NearBy)
 	if v.Notified && kept {
 		pg, err := s.notified(ctx)
 		if err != nil {
@@ -592,11 +605,24 @@ func (p rulePanel) Beside() bool {
 // nearOf is how many incidents a rule nearly caught that started in the
 // weeks from from on, as each week's near misses were last worked out.
 func (s *Server) nearOf(ctx context.Context, rule string, from time.Time) (int, error) {
+	ns, err := s.nearNames(ctx, rule, from)
+	return len(ns), err
+}
+
+// nearName is an incident a rule nearly caught: the incident, and with
+// what it would have: a "for" (For) or a threshold's change (By).
+type nearName struct {
+	Incident, For, By string
+}
+
+// nearNames are the incidents a rule nearly caught, as nearMisses reads
+// them: for each incident, the week last worked out for it.
+func (s *Server) nearNames(ctx context.Context, rule string, from time.Time) ([]nearName, error) {
 	rs, err := s.l.ByPeriod(ctx, "near_misses", from)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	seen, n := map[string]bool{}, 0
+	seen, out := map[string]bool{}, []nearName(nil)
 	for _, r := range rs { // the latest week first, as nearMisses reads them
 		var nms []verdict.NearMiss
 		if !s.decodeKept(r, &nms) {
@@ -607,7 +633,11 @@ func (s *Server) nearOf(ctx context.Context, rule string, from time.Time) (int, 
 			if !seen[nm.Incident] {
 				got[nm.Incident] = true
 				if nm.Rule == rule {
-					n++
+					x := nearName{Incident: nm.Incident, For: verdict.Duration(nm.NewFor)}
+					if nm.Value != nil {
+						x.For, x.By = "", nm.Value.Changed()
+					}
+					out = append(out, x)
 				}
 			}
 		}
@@ -615,7 +645,7 @@ func (s *Server) nearOf(ctx context.Context, rule string, from time.Time) (int, 
 			seen[id] = true
 		}
 	}
-	return n, nil
+	return out, nil
 }
 
 // marks marks the strip's days, from the day first on: those the rule

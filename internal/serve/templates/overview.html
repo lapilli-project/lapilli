@@ -8,6 +8,7 @@
 <h1>{{$title}}</h1>
 {{template "setup" (on $ .SetUp)}}
 <p class="lede">{{t "Compared with the week before. Trends below cover 12 weeks."}}</p>
+{{with .SoFar}}<p class="headline" id="so-far">{{.}}</p>{{end}}
 {{with .Headline}}<p class="headline">{{.}}</p>{{end}}
 {{with .Run}}{{if eq .Kind "held"}}<p class="status-warn">{{t "Last run %s, held: %s." (at $loc .Finished) .Error}}</p>{{else if and $d.ReplayFailed (ge $d.ReplayFailed $d.ReplayOf)}}<p class="status-bad">{{template "replaynone" (on $ $d)}}</p>{{else if .Error}}<p class="status-bad">{{t "Last run %s, failed: %s." (at $loc .Finished) .Error}}</p>{{else if $d.ReplayFailed}}<p class="status-warn"><span aria-hidden="true">⚠&#xFE0E;</span> {{t "Last run %s: %d of %d rules couldn't be backtested." (at $loc $d.ReplayWhen) $d.ReplayFailed $d.ReplayOf}} <a href="{{$.Link "/runs"}}">{{t "Run history"}}</a></p>{{end}}{{end}}
 {{if .Backlog}}<p><strong class="status-info"><span aria-hidden="true">↻</span> {{t "Catching up: firings are in up to %s." (at $loc .Cursor)}}</strong></p>{{end}}
@@ -192,6 +193,7 @@ overview: each is said until it is done, and the card goes with the last. */}}
   {{if .Teams}}<li>{{if eq .Teams 1}}{{t "The rules' labels suggest 1 team"}}{{else}}{{t "The rules' labels suggest %d teams" .Teams}}{{end}} <a href="{{$p.Link "/teams#suggested"}}">{{t "Make them"}}</a></li>{{end}}
   {{if .Incidents}}<li><a href="{{$p.Link "/settings#incident-sources" "tab" "status"}}">{{t "Incidents: connect a source"}}</a></li>{{end}}
   {{if .Digest}}<li><a href="{{$p.Link "/settings#notifications" "tab" "status"}}">{{t "The weekly digest goes nowhere."}}</a></li>{{end}}
+  {{if .Approvers}}<li>{{if $p.Status.Admin}}<a href="{{$p.Link "/roles"}}">{{t "No one can approve a change yet: name approvers."}}</a>{{else}}{{t "No one can approve a change yet: an admin names approvers."}}{{end}}</li>{{end}}
   </ul>
 </section>{{end}}{{end}}
 

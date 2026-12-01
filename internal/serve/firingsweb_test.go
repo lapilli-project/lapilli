@@ -370,7 +370,7 @@ func TestBulkReal(t *testing.T) {
 	}
 
 	// Disabled, with why.
-	for who, want := range map[string]string{"pat@example.com": "Editors only", "": "Read-only: no one is signed in"} {
+	for who, want := range map[string]string{"pat@example.com": "Editors of every team only", "": "Read-only: no one is signed in"} {
 		// All teams': a team's editor sees their own team's by default.
 		_, body := getAs(t, h, "/firings?day=2026-11-01&team=", who)
 		for _, w := range []string{`<span class="action-off"><button class="quiet-button" type="button" disabled aria-describedby="real-why">Mark the picked as real</button> <span id="real-why" class="why">` + want + `</span></span>`,

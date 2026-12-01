@@ -36,7 +36,7 @@
 </form>{{end}}
 {{- if .Status.SignedIn}}
   <details class="picker end acct"><summary><span class="vh">{{t "Signed in as"}} </span><span class="picked"><bdi>{{who .Status.User}}</bdi></span></summary>
-  <ul>{{if .Status.Role}}<li class="role">{{t .Status.Role}}</li>{{end}}
+  <ul>{{if .Status.Role}}<li class="role">{{.Status.Role}}</li>{{end}}
   <li class="group"><span class="group-k" id="acct-lang">{{t "Language"}}</span>
   {{template "langlinks" .}}</li>
   {{if .Status.SignOut}}<li><form class="signout" method="post" action="/auth/logout"><button type="submit">{{t "Sign out"}}</button></form></li>{{end}}</ul></details>
@@ -82,7 +82,7 @@ two plain lists. */}}
 <ul aria-labelledby="menu-end-lang"><li><a href="{{.LangAuto.Href}}"{{if .LangAuto.Current}} aria-current="true"{{end}}>{{t "Browser's language"}}</a></li>{{range .Langs}}<li><a href="{{.Href}}" lang="{{.Code}}" hreflang="{{.Code}}"{{if .Current}} aria-current="true"{{end}}>{{.Name}}</a></li>{{end}}</ul>
 {{- if .Status.SignedIn}}
 <p class="nav-group" id="menu-end-who">{{t "Signed in as"}} <bdi>{{who .Status.User}}</bdi></p>
-<ul aria-labelledby="menu-end-who">{{if .Status.Role}}<li class="role">{{t .Status.Role}}</li>{{end}}{{if .Status.SignOut}}<li><form class="signout" method="post" action="/auth/logout"><button type="submit">{{t "Sign out"}}</button></form></li>{{end}}</ul>
+<ul aria-labelledby="menu-end-who">{{if .Status.Role}}<li class="role">{{.Status.Role}}</li>{{end}}{{if .Status.SignOut}}<li><form class="signout" method="post" action="/auth/logout"><button type="submit">{{t "Sign out"}}</button></form></li>{{end}}</ul>
 {{- else if .Status.ReadOnly}}
 <p class="quiet menu-readonly">{{t "read-only"}}</p>{{end}}
 </div>{{end}}
@@ -117,6 +117,7 @@ notice that says so in a line (docs/design/ui.md, "What a page says"). */}}
 {{define "error"}}{{template "top" (titled . (or .View.Heading (print .View.Code)))}}
 <h1>{{or .View.Heading .View.Code}}</h1>
 <p>{{flagsAsCode .View.Err}}</p>
+{{range .View.Help}}<p>{{.}}</p>{{end}}
 {{with .View.Links}}<p class="row">{{range .}}<a href="{{.Href}}">{{t .Name}}</a>{{end}}</p>{{else}}<p><a href="{{.Link "/"}}">{{t "Back to the overview"}}</a></p>{{end}}
 {{template "bottom" .}}{{end}}
 

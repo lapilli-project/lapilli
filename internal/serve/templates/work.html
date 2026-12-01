@@ -265,6 +265,7 @@ first, so that Enter in a field writes nothing. */}}
 <tr><th scope="row">{{t "editor"}}</th><td>{{or (join .Editors ", ") "–"}}</td></tr>
 <tr><th scope="row">{{t "approver"}}</th><td>{{template "approvers" .Approvers}}</td></tr></tbody>
 </table></div>
+<p class="quiet">{{tbdi "An approver is named in --approvers, as people, group:NAME or *@DOMAIN (in the chart, changes.approvers); without it, the admins approve. Admins are named in --admins (roles.admins). A role named in the UI is an editor's, never an approver's: a change to who approves is a change to serve's flags or the chart's values, then serve starts again."}} <a href="https://github.com/lapilli-project/lapilli/blob/main/docs/serve.md#who-may-change-what" rel="noopener noreferrer">{{t "Who may change what, in the docs"}}</a></p>
 <h2>{{t "Given here"}}</h2>
 {{if .Declared}}<p{{if .Kept}} id="declared-why" class="why"{{else}} class="quiet"{{end}}>{{t "Declared in config — change it in values"}}</p>{{end}}
 <div class="scroll"><table>

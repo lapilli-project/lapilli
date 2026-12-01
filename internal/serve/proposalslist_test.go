@@ -269,7 +269,7 @@ func TestSidebarProposalsOfTheTeam(t *testing.T) {
 	if _, err := s.l.PutTeam(ctx, ledger.Team{Name: "payments", Rules: "^Err"}, ana); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.l.Propose(ctx, ledger.Proposal{Rule: "Other", Kind: ledger.KindFor, Path: ledger.PathNone, MadeBy: cy}); err != nil {
+	if _, err := s.l.Propose(ctx, ledger.Proposal{Rule: "Other", Kind: ledger.KindFor, Path: ledger.PathGit, MadeBy: bo}); err != nil {
 		t.Fatal(err)
 	}
 	count := regexp.MustCompile(`<span class="vh">, (\d+) to approve</span>`)

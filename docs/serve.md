@@ -921,8 +921,9 @@ change that team's tasks, quiet windows and reports, notes on the rules it
 owns, and comments on what is its, and nothing of another team's or of
 everyone's; the ledger checks each in the write. The UI never makes an
 admin or an approver, and can't take away a role the flags give: those stay
-`--admins`, `--editors` and `--approvers`. Only admins see who holds a
-role. A team removed takes its editors with it. A team's name is unique in
+`--admins`, `--editors` and `--approvers`. An approver may also comment
+on the proposals they may approve, with no editor's role. Only admins see who
+holds a role. A team removed takes its editors with it. A team's name is unique in
 any letter case. With `--config`, the roles it declares (`grants`) are
 taken away there alone.
 

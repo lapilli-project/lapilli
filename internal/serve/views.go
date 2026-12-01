@@ -1342,6 +1342,9 @@ type responseCount struct {
 
 type ruleView struct {
 	ruleLine
+	// NearBy are the incidents it nearly caught over the period, by name,
+	// and with what.
+	NearBy []nearName
 	// Signals are, with named impact signals, the rule entry that names
 	// it, the signals it is judged against, and what its record waits for.
 	Signals *ruleSignals
@@ -2348,6 +2351,17 @@ type incidentView struct {
 	Tasks    []taskLine
 	Comments commentsView
 	Nearly   []nearLine
+	// Candidates are, of an incident nothing caught, the rules that carry
+	// its labels and didn't fire for it (CandidatesMore, how many more),
+	// and MayPropose whether the reader may propose a rule or a change:
+	// an editor, or an editor of a team that owns it.
+	Retro          bool
+	Candidates     []string
+	CandidatesMore int
+	MayPropose     bool
+	// TeamName is the team the reader edits, and that owns it, when they are
+	// an editor of that team alone: its tasks are that team's.
+	TeamName string
 	// Timeline is when the rules fired around it.
 	Timeline *timelineView
 	// Signal is, of a named signal's window, or an incident a confirmation
@@ -2374,6 +2388,12 @@ type signalOfView struct {
 // nearLine is a rule that nearly caught an incident, as a person reads it.
 type nearLine struct {
 	Rule, Text, Cost string
+	// NewFor is the "for" it would have fired with, "" when it is a
+	// threshold's change; Team its team's name; May whether the reader may
+	// propose the change or make a task about the rule (an editor, or an
+	// editor of its team).
+	NewFor, Team string
+	May          bool
 }
 
 // nearMisses are the rules that nearly caught each incident, over the
@@ -2468,7 +2488,31 @@ func (s *Server) incidentPage(r *http.Request) (any, error) {
 		}
 		nms = near[in.ID]
 		for _, nm := range nms {
-			v.Nearly = append(v.Nearly, nearText(lang(r), nm))
+			x := nearText(lang(r), nm)
+			if nm.Value == nil {
+				x.NewFor = verdict.Duration(nm.NewFor)
+			}
+			x.Team = o.teamOf(nm.Rule)
+			x.May = s.role(r) >= editor
+			if !x.May {
+				x.May, _ = s.teamProposes(r, nm.Rule)
+			}
+			v.Nearly = append(v.Nearly, x)
+		}
+	}
+	v.MayPropose = s.role(r) >= editor
+	for _, id := range s.editsTeams(r) {
+		if t, ok := o.byID[id]; ok && o.ownsIncident(t, in) {
+			v.MayPropose, v.TeamName = true, t.Name
+			break
+		}
+	}
+	// Missed, with nothing that nearly caught it, and one to write a rule
+	// for: not a window found from user impact that no one has confirmed.
+	v.Retro = v.Status == "missed" && in.Counts && len(v.Nearly) == 0 && (in.Origin != "impact" || in.State == "confirmed")
+	if v.Retro {
+		if v.Candidates, v.CandidatesMore, err = s.candidates(ctx, o, in, t.o.Match); err != nil {
+			return nil, err
 		}
 	}
 	if v.Timeline, err = s.timeline(ctx, lang(r), in, t, nms); err != nil {

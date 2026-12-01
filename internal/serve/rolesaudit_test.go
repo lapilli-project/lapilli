@@ -1,0 +1,368 @@
+package serve
+
+import (
+	"context"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"lapilli.dev/internal/firing"
+	"lapilli.dev/internal/ledger"
+	"lapilli.dev/internal/prom"
+	"lapilli.dev/internal/replay"
+)
+
+// askAs sends a form as someone, from this site, with more headers.
+func formWith(h http.Handler, path string, form url.Values, who string, header map[string]string) (int, string) {
+	r := httptest.NewRequest(http.MethodPost, path, strings.NewReader(form.Encode()))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	r.Header.Set("Sec-Fetch-Site", "same-origin")
+	r.Header.Set("X-Forwarded-Email", who)
+	for k, v := range header {
+		r.Header.Set(k, v)
+	}
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	return w.Code, w.Body.String()
+}
+
+// rolesAudit is a server whose people are the ones a roles audit walks: boss,
+// an admin; ed, an editor of every team; sam, an editor of search; pat, an
+// editor of payments (as bulkServer has him); cy, an approver who edits nothing; vi, who may look.
+func rolesAudit(t *testing.T) (*Server, http.Handler) {
+	t.Helper()
+	ctx := context.Background()
+	s, _, search := bulkServer(t, func(c *Config) {
+		c.Changes, c.ChangesToken = true, tokenFile(t, changesToken)
+		c.Approvers = []string{"user:" + cy, "user:boss@example.com"}
+	})
+	if _, err := s.l.PutGrant(ctx, ledger.Grant{Who: "user:sam@example.com", TeamID: search}, "boss"); err != nil {
+		t.Fatal(err)
+	}
+	return s, s.Handler()
+}
+
+// A team's editor is told what they may, by the same check the write uses:
+// the header's "Propose a change" is a link on their team's rule and
+// disabled, naming the team, on another's; the account menu says which team
+// they edit, and approver when they are one; a refusal names the team, who
+// to ask, and the way back.
+func TestTeamEditorIsToldWhatTheyMay(t *testing.T) {
+	parallel(t)
+	s, h := rolesAudit(t)
+	_ = s
+	propose := `Propose a change</a>`
+	_, body := getAs(t, h, "/rules/SearchErrors", "sam@example.com")
+	if !strings.Contains(body, propose) || strings.Contains(body, `disabled aria-describedby="rule-why-1">Propose a change`) {
+		t.Errorf("an editor of search can't propose a change to a rule of search's:\n%s", between(body, `class="rule-actions"`, "</p>"))
+	}
+	if !strings.Contains(body, `<li class="role">editor of search</li>`) {
+		t.Errorf("the account menu doesn't say sam edits search:\n%s", between(body, `class="role"`, "</li>"))
+	}
+	_, body = getAs(t, h, "/rules/SearchErrors", "pat@example.com")
+	if strings.Contains(body, propose) || !strings.Contains(body, "Only <bdi>search</bdi>&#39;s editors") || !strings.Contains(body, `<li class="role">editor of payments</li>`) {
+		t.Errorf("an editor of payments isn't told only search's editors may propose to its rule:\n%s", between(body, `class="rule-actions"`, "</p>"))
+	}
+	// The write agrees: sam's is let through, pat's is refused, naming the
+	// team and who to ask, and linking back to where they were.
+	form := url.Values{"rule": {"SearchErrors"}, "kind": {"for"}, "for": {"15m"}}
+	if code, body, _ := ui(t, h, http.MethodPost, "/proposals", "sam@example.com", "same-origin", form); code == http.StatusForbidden {
+		t.Errorf("proposing as the editor of its team: %d\n%s", code, body)
+	}
+	code, body := formWith(h, "/proposals", form, "pat@example.com", map[string]string{"Referer": "http://example.com/rules/SearchErrors?tab=proposals"})
+	for _, want := range []string{"Only an editor of search, or an admin, can change this.", "Ask an admin: boss@example.com.", `href="/rules/SearchErrors?tab=proposals">Back to where you were`} {
+		if code != http.StatusForbidden || !strings.Contains(body, want) {
+			t.Errorf("the refusal (%d) doesn't say %q:\n%s", code, want, between(body, "<h1>", "</main>"))
+		}
+	}
+	// Whoever is an approver says so in the menu.
+	_, body = getAs(t, h, "/", cy)
+	if !strings.Contains(body, `<li class="role">viewer, approver</li>`) {
+		t.Errorf("an approver who edits nothing isn't one in the menu:\n%s", between(body, `class="role"`, "</li>"))
+	}
+}
+
+// A firing said real is an editor of every team's: a team's editor is told
+// so, not "Editors only" while the rest of the row works.
+func TestTeamEditorRealIsEveryTeams(t *testing.T) {
+	parallel(t)
+	s, h := rolesAudit(t)
+	day := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
+	keep(t, s, day, day.Add(24*time.Hour), []firing.Firing{{Rule: "SearchErrors", Start: day.Add(8 * time.Hour), End: day.Add(9 * time.Hour), Labels: map[string]string{"service": "search"}}})
+	_, body := getAs(t, h, "/firings?day=2026-11-01&team=", "sam@example.com")
+	if strings.Contains(body, `>Editors only<`) || !strings.Contains(body, "Editors of every team only") {
+		t.Errorf("a team's editor isn't told that saying a firing real is for editors of every team:\n%s", body)
+	}
+}
+
+// An approver may comment on a proposal they may approve, with no editor's
+// role; whoever may not is refused. The page says who may approve it, by
+// name, to anyone; and the sidebar's count of proposals to approve is of
+// those the reader may approve: not a viewer's, nor a signed-out reader's,
+// nor the proposer's own.
+func TestApproverCommentsAndCounts(t *testing.T) {
+	parallel(t)
+	const dee = "dee@example.com"
+	s, _ := changesServer(t, func(c *Config) { c.Editors = []string{bo} })
+	h := s.Handler()
+	id := proposeAs(t, h, bo, "15m")
+	_, page, _ := ui(t, h, http.MethodGet, "/proposals/"+itoa(id), cy, "", nil)
+	if !strings.Contains(page, `<form method="post" action="/comments"`) {
+		t.Errorf("an approver has no box to comment on a proposal:\n%s", between(page, `id="comments"`, "</section>"))
+	}
+	comment := url.Values{"on": {"proposal"}, "key": {itoa(id)}, "body": {"Read the backtest: fine by me."}}
+	if code, body, _ := ui(t, h, http.MethodPost, "/comments", cy, "same-origin", comment); code != http.StatusSeeOther {
+		t.Errorf("an approver commenting on a proposal: %d\n%s", code, body)
+	}
+	for _, c := range []struct {
+		who  string
+		form url.Values
+	}{
+		{dee, comment},
+		{"", comment},
+		{cy, url.Values{"on": {"rule"}, "key": {"Errors"}, "body": {"x"}}},
+	} {
+		if code, _, _ := ui(t, h, http.MethodPost, "/comments", c.who, "same-origin", c.form); code != http.StatusForbidden {
+			t.Errorf("%q commenting on %s: %d, not refused", c.who, c.form.Get("on"), code)
+		}
+	}
+	if _, page, _ := ui(t, h, http.MethodGet, "/proposals/"+itoa(id), dee, "", nil); strings.Contains(page, `<form method="post" action="/comments"`) ||
+		!strings.Contains(page, "Waiting for an approver: ana@example.com, cy@example.com") {
+		t.Errorf("a viewer has a comment box, or isn't told whom to ask:\n%s", between(page, `id="approval"`, "</section>"))
+	}
+	// The count: bo's own proposal is ana's and cy's to approve, and no one
+	// else's, bo's included.
+	count := func(who string) string {
+		_, body, _ := ui(t, h, http.MethodGet, "/", who, "", nil)
+		return between(between(body, `href="/proposals"`, "</a>"), `<span class="count"`, "</span>")
+	}
+	for who, want := range map[string]string{ana: ` aria-hidden="true">1`, cy: ` aria-hidden="true">1`, bo: "", dee: "", "": ""} {
+		if got := count(who); got != want {
+			t.Errorf("%q sees %q to approve, not %q", who, got, want)
+		}
+	}
+	// Approved, it waits for no one.
+	if code, body := approve(t, h, id, cy); code != http.StatusSeeOther {
+		t.Fatalf("approving: %d\n%s", code, body)
+	}
+	if got := count(ana); got != "" {
+		t.Errorf("ana sees %q to approve of one approved", got)
+	}
+}
+
+// The proposals list says what each row changed, as the page of the rule in
+// effect would: an applied change keeps its old value ("2m → 15m", from its
+// diff, the rule it was made against no longer in effect), and an undo says
+// which change it undoes.
+func TestProposalListKeepsHistory(t *testing.T) {
+	parallel(t)
+	ctx := context.Background()
+	s, dir := changesServer(t, nil)
+	h, port := s.Handler(), s.IncidentsHandler()
+	id := proposeFor(t, h, "15m")
+	file := filepath.Join(dir, "shop.yaml")
+	if code, body := approve(t, h, id, ana); code != http.StatusSeeOther {
+		t.Fatalf("approving: %d %s", code, body)
+	}
+	s.jobs(ctx, false)
+	for _, st := range []string{"opened", "merged"} {
+		if code, body := recipe(t, port, http.MethodPatch, "/api/v1/changes/"+itoa(id), changesToken, map[string]string{"state": st, "link": "https://git.example/shop/pull/7"}); code != 200 {
+			t.Fatalf("%s: %d %s", st, code, body)
+		}
+	}
+	p := state(t, s, id)
+	os.WriteFile(file, []byte(p.Document), 0o644)
+	raw := ""
+	if err := s.look(ctx, &raw); err != nil {
+		t.Fatal(err)
+	}
+	if p = state(t, s, id); p.State != ledger.StateApplied {
+		t.Fatalf("read back: %+v", p)
+	}
+	_, list, _ := ui(t, h, http.MethodGet, "/proposals?state=all", ana, "", nil)
+	if want := `&#34;for&#34; <bdi>2m</bdi> → <bdi>15m</bdi>`; !strings.Contains(list, want) {
+		t.Errorf("an applied change doesn't keep its old value:\n%s", between(list, "<tbody>", "</tbody>"))
+	}
+	key := keyFor(t, h, id, ana, "undo")
+	code, _, hd := ui(t, h, http.MethodPost, "/proposals/"+itoa(id)+"/undo", ana, "same-origin", url.Values{"key": {key}, "read": {"1"}})
+	if code != http.StatusSeeOther {
+		t.Fatalf("undo: %d", code)
+	}
+	_, list, _ = ui(t, h, http.MethodGet, "/proposals?state=all", ana, "", nil)
+	if strings.Contains(list, "undoing #0") || !strings.Contains(list, "undoing #"+itoa(id)) {
+		t.Errorf("an undo (%s) doesn't say which change it undoes:\n%s", hd.Get("Location"), between(list, "<tbody>", "</tbody>"))
+	}
+}
+
+// diffFor reads the "for" a diff takes away, in a rule file's or Grafana's.
+func TestDiffFor(t *testing.T) {
+	parallel(t)
+	for diff, want := range map[string]time.Duration{
+		"@@\n-        for: 5m\n+        for: 15m\n":                  5 * time.Minute,
+		"@@\n- for: 1h30m\n+ for: 15m\n":                             90 * time.Minute,
+		`@@` + "\n" + `-  "for": "10m",` + "\n+  \"for\": \"1m\",\n": 10 * time.Minute,
+		"@@\n+        for: 15m\n":                                    0,
+		"@@\n-        for: soon\n":                                   0,
+		"":                                                           0,
+	} {
+		got, ok := diffFor(diff)
+		if got != want || ok != (want > 0) {
+			t.Errorf("%q: %v %v, want %v", diff, got, ok, want)
+		}
+	}
+}
+
+// nothingHistory is history that answers every query with no series.
+type nothingHistory struct{ replay.History }
+
+func (nothingHistory) QueryRange(context.Context, string, time.Time, time.Time, time.Duration) ([]prom.Series, error) {
+	return nil, nil
+}
+
+// A backtest whose metrics history returned nothing doesn't say, as fact,
+// that neither version fired when the ledger has firings of the rule over
+// its span: it says the history returned nothing, and the next step: Backtest
+// again, to an editor; to an approver who can't, that an editor can.
+func TestBacktestOfNothingSaysWhatTheLedgerHas(t *testing.T) {
+	parallel(t)
+	s, _ := changesServer(t, func(c *Config) { c.Editors = []string{bo} })
+	s.h = nothingHistory{History: s.h}
+	s.approveUntold = false // as it is served
+	day := s.l.Midnight(s.l.Day(now.Add(-3 * 24 * time.Hour)))
+	var fs []firing.Firing
+	for i := 0; i < 3; i++ {
+		at := day.Add(time.Duration(i) * 2 * time.Hour)
+		fs = append(fs, firing.Firing{Rule: "Errors", Start: at, End: at.Add(10 * time.Minute), Labels: map[string]string{"service": "checkout"}})
+	}
+	keep(t, s, day, day.Add(24*time.Hour), fs)
+	h := s.Handler()
+	id := proposeFor(t, h, "15m")
+	for _, c := range []struct{ who, want string }{
+		{bo, `<button class="quiet-button">Backtest again</button>`},
+		{cy, `An editor can backtest it again`},
+	} {
+		_, page, _ := ui(t, h, http.MethodGet, "/proposals/"+itoa(id), c.who, "", nil)
+		if !strings.Contains(page, "The metrics history returned nothing for this expression from") || !strings.Contains(page, "though the ledger has 21 firings of the rule over it: check the data source&#39;s retention.") ||
+			strings.Contains(page, "Neither version fired") || !strings.Contains(page, c.want) {
+			t.Errorf("%s: the backtest of nothing isn't worded as what it is, with %q:\n%s", c.who, c.want, between(page, `id="backtest"`, "</section>"))
+		}
+	}
+}
+
+// A missed incident's page ends in something to do: "for" 3m is proposed on
+// the rule that nearly caught it (the form of the rule's proposals tab,
+// begun with it, that remembers the incident), the rule says by name what it
+// nearly caught, a task about it is its rule's team's, a team's editor acts
+// on their team's, and where nothing fired the rules about it are listed,
+// with a new rule proposed for it.
+func TestMissedIncidentRetro(t *testing.T) {
+	parallel(t)
+	if testing.Short() {
+		t.Skip("short")
+	}
+	ctx := context.Background()
+	s := demoServer(t)
+	s.cfg.UserHeader, s.cfg.Admins = "X-Forwarded-Email", []string{"boss@example.com"}
+	teams, err := s.l.Teams(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var search, platform int64
+	for _, tm := range teams {
+		switch tm.Name {
+		case "search":
+			search = tm.ID
+		case "platform":
+			platform = tm.ID
+		}
+	}
+	for who, team := range map[string]int64{"sam@example.com": search, "pia@example.com": platform} {
+		if _, err := s.l.PutGrant(ctx, ledger.Grant{Who: "user:" + who, TeamID: team}, "boss"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h := s.Handler()
+	propose := `href="/rules/SearchErrors?for=3m&amp;incident=INC-110&amp;tab=proposals#propose">Propose &#34;for&#34; 3m on SearchErrors</a>`
+	task := `href="/tasks?incident=INC-110&amp;kind=tune&amp;rule=SearchErrors&amp;team=search&amp;title=Make&#43;SearchErrors&#43;catch&#43;INC-110#add">Add a task: make SearchErrors catch it</a>`
+	for _, who := range []string{"boss@example.com", "sam@example.com"} {
+		_, body := getAs(t, h, "/incidents/INC-110", who)
+		if !strings.Contains(body, propose) || !strings.Contains(body, task) {
+			t.Errorf("%s: the missed incident doesn't offer to propose the for, or a task of the rule's team:\n%s", who, between(body, `class="primary-next"`, "</p>"))
+		}
+	}
+	for _, who := range []string{"pia@example.com", "vi@example.com"} {
+		_, body := getAs(t, h, "/incidents/INC-110", who)
+		if strings.Contains(body, propose) || !strings.Contains(body, `disabled aria-describedby="near-why">Propose a change`) {
+			t.Errorf("%s: proposing a change to another team's rule isn't disabled:\n%s", who, between(body, `class="primary-next"`, "</p>"))
+		}
+	}
+	// The link goes where the form is begun, and keeps the incident.
+	_, body := getAs(t, h, "/rules/SearchErrors?tab=proposals&for=3m&incident=INC-110", "sam@example.com")
+	for _, want := range []string{`name="for" required maxlength="20" value="3m"`, `name="from" value="near miss"><input type="hidden" name="incident" value="INC-110"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the proposals tab isn't begun with the for and its incident: no %s", want)
+		}
+	}
+	// The rule says what it nearly caught, by name, and has its team though
+	// it never fired.
+	_, body = getAs(t, h, "/rules/SearchErrors", "boss@example.com")
+	if !strings.Contains(body, `1 nearly caught: <a href="/incidents/INC-110"><bdi>INC-110</bdi></a>, with for 3m`) || !strings.Contains(body, `<span class="k">Team</span> <bdi>search</bdi>`) {
+		t.Errorf("the rule doesn't say what it nearly caught, or whose it is:\n%s", between(body, `class="rule-facts"`, "</ul>"))
+	}
+	// Where nothing fired: the rules about it, and a new rule for it, to
+	// whoever may; no team in the demo owns it (by a label), so no team's
+	// editor does.
+	for _, c := range []struct {
+		who string
+		may bool
+	}{{"boss@example.com", true}, {"pia@example.com", false}, {"vi@example.com", false}} {
+		_, body := getAs(t, h, "/incidents/INC-105", c.who)
+		if !strings.Contains(body, `<a href="/rules/DNSErrors"><bdi>DNSErrors</bdi></a>`) {
+			t.Errorf("%s: INC-105 doesn't list the rules about it", c.who)
+		}
+		if has := strings.Contains(body, `href="/proposals/new?incident=INC-105">Propose a rule that catches INC-105</a>`); has != c.may {
+			t.Errorf("%s: may propose a rule for INC-105: %v, not %v", c.who, has, c.may)
+		}
+	}
+}
+
+// TestRolesServe serves the demo's ledger as five people, each under a path
+// of their own (/boss, /sam, /pia, /cy, /vi: an admin, the editor of search,
+// the editor of platform, an approver and one who may look), to look at what
+// each is told; it runs only with LAPILLI_ROLES_SERVE=127.0.0.1:PORT, and
+// is stopped by killing the test.
+func TestRolesServe(t *testing.T) {
+	parallel(t)
+	addr := serveAddr(t, "LAPILLI_ROLES_SERVE")
+	ctx := context.Background()
+	s := demoServer(t)
+	s.cfg.AllowedHosts = append(s.cfg.AllowedHosts, "host.docker.internal")
+	s.cfg.UserHeader, s.cfg.Admins, s.cfg.Changes = "X-Forwarded-Email", []string{"boss@example.com"}, true
+	s.cfg.Approvers = []string{"user:cy@example.com", "user:boss@example.com"}
+	teams, err := s.l.Teams(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tm := range teams {
+		who := map[string]string{"search": "sam@example.com", "platform": "pia@example.com"}[tm.Name]
+		if who == "" {
+			continue
+		}
+		if _, err := s.l.PutGrant(ctx, ledger.Grant{Who: "user:" + who, TeamID: tm.ID}, "boss"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /roles-ready", func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, "roles ready\n") })
+	for _, who := range []string{"boss", "sam", "pia", "cy", "vi"} {
+		mux.Handle("/"+who+"/", http.StripPrefix("/"+who, namedAs(s.Handler(), who+"@example.com")))
+	}
+	mux.Handle("/", s.Handler()) // the static files, and whoever no one named
+	serveTest(t, s, addr, mux)
+}

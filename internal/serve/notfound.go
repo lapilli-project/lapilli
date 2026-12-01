@@ -25,6 +25,8 @@ type errorView struct {
 	Err     string
 	Heading string
 	Links   []errLink
+	// Help are more lines under a refusal: who to ask.
+	Help []string
 }
 
 // errLink is a link on the error page: Name a message to translate.

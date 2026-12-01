@@ -1096,7 +1096,7 @@ func (s *Server) page(r *http.Request, name string, v any) page {
 	p.Status.Teams = s.editsTeams(r)
 	p.Status.RolesKept = role == admin && s.rolesKept()
 	if s.namesPeople() {
-		p.Status.User, p.Status.Role = s.user(r), role.String()
+		p.Status.User, p.Status.Role = s.user(r), s.roleLabel(l, r, role)
 	}
 	if w, ok := whoOf(r); ok && w.by == bySession {
 		p.Status.SignOut = true
@@ -1121,7 +1121,7 @@ func (s *Server) page(r *http.Request, name string, v any) page {
 	}
 	p.Saved, p.Form = savedText(l, r.URL.Query()), formBackIn(r.Context())
 	p.Here, p.HereName = navPage(name)
-	p.Nav, p.Crumb, p.Bar = s.nav(r.Context(), p), crumbsOf[name], barOf(name, r, p.Ctx)
+	p.Nav, p.Crumb, p.Bar = s.nav(r, p), crumbsOf[name], barOf(name, r, p.Ctx)
 	back := unsaid(r.URL)
 	if len(r.URL.RawQuery) > maxQuery {
 		back = r.URL.EscapedPath()
@@ -1380,6 +1380,9 @@ func (s *Server) oops(w http.ResponseWriter, r *http.Request, err error) {
 	var b bytes.Buffer
 	p := s.page(r, "error", errorView{Code: code, Err: err.Error()})
 	v := errorView{Code: code, Err: text(p.Lang)}
+	if code == http.StatusForbidden {
+		v.Err, v.Help, v.Links = s.refusal(p.Lang, r, err, v.Err)
+	}
 	// A thing that isn't there is told by what it was: its own message,
 	// where to look instead, and the list it would have been in.
 	if a, ok := absentOf(r, err); ok && code == http.StatusNotFound {

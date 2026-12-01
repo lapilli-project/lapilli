@@ -66,7 +66,7 @@ func TestFirstUseAccessible(t *testing.T) {
 		"/rules":               "No team owns a rule yet, so the Team column is empty.",
 		"/settings?tab=status": "1 report is on with nowhere to go",
 		"/manage":              "The weekly digest goes nowhere.",
-		"/proposals/1":         "No one can approve this yet; an admin sees why on the Roles page.",
+		"/proposals/1":         "No one else can approve this yet: those who may made it or approved it already. An admin names more approvers with",
 	} {
 		if _, body, _ := get(t, h, p); !strings.Contains(body, said) {
 			t.Errorf("%s doesn't say %q", p, said)

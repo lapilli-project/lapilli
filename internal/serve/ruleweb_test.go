@@ -424,8 +424,8 @@ func TestRuleActions(t *testing.T) {
 		t.Errorf("read-only: no %s", want)
 	}
 
-	// A team's editor adds their team's tasks and edits its notes, and
-	// proposes nothing.
+	// A team's editor proposes to, adds tasks about and edits the notes of
+	// their team's rules, as the writes let them.
 	r, pay, search := rolesServer(t, nil)
 	if _, err := r.l.PutGrant(context.Background(), ledger.Grant{Who: "user:pat@example.com", TeamID: pay}, "boss"); err != nil {
 		t.Fatal(err)
@@ -434,8 +434,7 @@ func TestRuleActions(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, body, _ = ui(t, r.Handler(), http.MethodGet, "/rules/Errors", "pat@example.com", "", nil)
-	for _, want := range []string{`<span class="action-off"><button type="button" disabled aria-describedby="rule-why-1">Propose a change</button> ` +
-		`<span id="rule-why-1" class="why">Editors only</span></span>`, `">Add a task</a>`, `">Edit the note</a>`} {
+	for _, want := range []string{`">Propose a change</a>`, `">Add a task</a>`, `">Edit the note</a>`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("a team's editor: no %s", want)
 		}
@@ -445,10 +444,10 @@ func TestRuleActions(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, body, _ = ui(t, r.Handler(), http.MethodGet, "/rules/Errors", "pat@example.com", "", nil)
-	for _, want := range []string{`<span id="rule-why-1" class="why">Editors only</span>`,
-		`<span class="action-off"><button class="quiet-button" type="button" disabled aria-describedby="rule-why-2">Add a task</button></span> ` +
-			`<span class="action-off"><button class="quiet-button" type="button" disabled aria-describedby="rule-why-2">Edit the note</button> ` +
-			`<span id="rule-why-2" class="why">Only <bdi>search</bdi>&#39;s editors</span></span>`} {
+	for _, want := range []string{`<span class="action-off"><button type="button" disabled aria-describedby="rule-why-1">Propose a change</button></span> ` +
+		`<span class="action-off"><button class="quiet-button" type="button" disabled aria-describedby="rule-why-1">Add a task</button></span> ` +
+		`<span class="action-off"><button class="quiet-button" type="button" disabled aria-describedby="rule-why-1">Edit the note</button> ` +
+		`<span id="rule-why-1" class="why">Only <bdi>search</bdi>&#39;s editors</span></span>`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("a team's editor, of another team's rule: no %s", want)
 		}
