@@ -3891,5 +3891,12 @@
  "1 detail": "1 detalle",
  "%d details": "%d detalles",
  "rules list|Details": "Detalles",
- "Notification channels have their own tab now.": "Los canales de notificación ahora tienen su propia pestaña."
+ "Notification channels have their own tab now.": "Los canales de notificación ahora tienen su propia pestaña.",
+ "Cancel": "Cancelar",
+ "%d incidents": "%d incidentes",
+ "1 incident": "1 incidente",
+ "%d proposals": "%d propuestas",
+ "1 proposal": "1 propuesta",
+ "%d tasks": "%d tareas",
+ "1 task": "1 tarea"
 }

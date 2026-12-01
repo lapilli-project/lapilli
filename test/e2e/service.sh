@@ -346,7 +346,7 @@ check "the incidents API: the incident written down caught by ShopErrors, with t
 incidents_page=$(page /incidents)
 # The count of how they were caught, which the filter holds (an incident
 # shown is one judged against).
-check "/incidents: both judged against, both caught" "$incidents_page" '2 of 2 incidents .*all 2 ✓ caught 2 ◐ only noisy rules caught it 0 ✕ missed 0'
+check "/incidents: both judged against, both caught" "$incidents_page" '2 incidents .*all 2 ✓ caught 2 ◐ only noisy rules caught it 0 ✕ missed 0'
 check "/incidents: the user impact, caught, and its lead" "$incidents_page" \
   "impact-[0-9T]+Z user impact [-0-9: ]+ found from user impact ✓ ShopErrors $(lead_text "$impact_lead")"
 check "/incidents: the incident written down, caught, and its lead" "$incidents_page" \

@@ -16,6 +16,10 @@
   channels" (`/settings?tab=notifications`), just before Status; the overview and
   Manage links go there, and the old `tab=status#notifications` address lands on
   a line in Status that links to it.
+- Incidents: "Write one down" is one way, the button at the top; its form is a
+  section with a Cancel link, only on the page when asked for, and it comes back
+  with what was typed and what is wrong. Unfiltered lists of incidents, rules,
+  tasks and proposals say "4 incidents", not "4 of 4 incidents".
 
 ## [0.75.1] - 2026-12-01
 

@@ -787,8 +787,9 @@ A page whose purpose includes adding something has it in its header, beside
 the title, as a link to the form on the page, `#add` alone, which loads
 nothing again: Incidents "Write one down", Tasks "Add a task", Quiet
 windows "Add a quiet window", Teams "Add a team", Reports "Add a report".
-Incidents' form is folded in a `<details id="add">`, closed unless the page
-was asked with `add=1`, so its action is a link to `?add=1#add`, keeping
+Incidents' form is not on the page unless it was asked for with `add=1`
+(or came back with mistakes): then it is a section, "Write one down", with a
+Cancel link to the page without `add`. Its action is a link to `?add=1#add`, keeping
 the page's other parameters (the bar's period links leave `add` out). A
 reader who may not use it sees the button disabled, never hidden, with why
 beside it, tied with `aria-describedby`:

@@ -3891,5 +3891,12 @@
  "1 detail": "세부 1개",
  "%d details": "세부 %d개",
  "rules list|Details": "세부",
- "Notification channels have their own tab now.": "발송 채널은 이제 따로 탭이 있어요."
+ "Notification channels have their own tab now.": "발송 채널은 이제 따로 탭이 있어요.",
+ "Cancel": "취소",
+ "%d incidents": "인시던트 %d건",
+ "1 incident": "인시던트 1건",
+ "%d proposals": "변경 제안 %d건",
+ "1 proposal": "변경 제안 1건",
+ "%d tasks": "작업 %d건",
+ "1 task": "작업 1건"
 }

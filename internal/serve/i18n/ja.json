@@ -3891,5 +3891,12 @@
  "1 detail": "詳細 1 件",
  "%d details": "詳細 %d 件",
  "rules list|Details": "詳細",
- "Notification channels have their own tab now.": "通知チャンネルは専用のタブに移りました。"
+ "Notification channels have their own tab now.": "通知チャンネルは専用のタブに移りました。",
+ "Cancel": "キャンセル",
+ "%d incidents": "インシデント %d 件",
+ "1 incident": "インシデント 1 件",
+ "%d proposals": "変更提案 %d 件",
+ "1 proposal": "変更提案 1 件",
+ "%d tasks": "タスク %d 件",
+ "1 task": "タスク 1 件"
 }

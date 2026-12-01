@@ -2274,6 +2274,8 @@ type incidentsView struct {
 	Chips  []chip  `json:"-"`
 	Clear  string  `json:"-"`
 	Of     int     `json:"-"`
+	// Back is the form to write one down, as it came back with mistakes.
+	Back formBack `json:"-"`
 }
 
 // leadText says how long before an incident's start its first alert came,
@@ -2333,6 +2335,7 @@ func (s *Server) incidentsPage(r *http.Request) (any, error) {
 		v.SpanFrom = from.In(s.cfg.Loc).Format("2006-01-02")
 	}
 	v.Add = q.Get("add") == "1"
+	v.Back = s.backFor(r, "incident-add")
 	if st := q.Get("state"); st == "caught" || st == "noisy" || st == "missed" || st == "unreplayed" {
 		v.State = st
 	}

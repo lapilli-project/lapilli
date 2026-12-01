@@ -4,7 +4,7 @@
 <details class="howto"><summary>{{t "How it works"}}</summary><p class="quiet">{{t "Each firing is judged by the incidents written down around it: ○ caught something, ● caught nothing. Precision is the share of the judged firings that caught something. The rules that caught nothing most come first, unless a column is chosen; the 12-week bars share one scale."}}</p></details>
 {{if and .Empty (eq .Empty.Kind "first")}}{{template "empty" .Empty}}{{else}}
 <div class="rules-main">
-{{$of := ""}}{{if eq .Total 1}}{{$of = t "%d of 1 rule" .Shown}}{{else if .Quiet}}{{$of = t "%d that fired, of %d rules" .Shown .Total}}{{else}}{{$of = t "%d of %d rules" .Shown .Total}}{{end}}{{template "filterrow" (frow $ .Chips $of .Clear false)}}
+{{$of := ""}}{{if and (not .Chips) (eq .Shown .Total) (not .Quiet)}}{{if eq .Total 1}}{{$of = t "1 rule"}}{{else}}{{$of = t "%d rules" .Total}}{{end}}{{else if eq .Total 1}}{{$of = t "%d of 1 rule" .Shown}}{{else if .Quiet}}{{$of = t "%d that fired, of %d rules" .Shown .Total}}{{else}}{{$of = t "%d of %d rules" .Shown .Total}}{{end}}{{template "filterrow" (frow $ .Chips $of .Clear false)}}
 {{template "instantfacets" .Facets}}
 <details class="more-filters"><summary>{{t "More filters"}}</summary>{{template "facets" $}}</details>
 {{with .Empty}}{{template "empty" .}}{{end}}
