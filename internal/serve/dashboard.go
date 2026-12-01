@@ -130,6 +130,15 @@ func (w weekView) median() (time.Duration, bool) {
 	}
 }
 
+// precisionBasis says what a week's precision is judged against: the
+// incidents written down for it, or that there are none.
+func precisionBasis(l string, n int) (text string, none bool) {
+	if n == 0 {
+		return tr(l, "No incident written down that week"), true
+	}
+	return trCount(l, n, 0, "Against 1 incident written down that week", "Against %d incidents written down that week", n), false
+}
+
 // tile is a headline number for the last whole week, beside the week
 // before, with its twelve weeks drawn small.
 type tile struct {
@@ -149,6 +158,11 @@ type tile struct {
 	// Under says the number is under the noisy line, in words, with its
 	// sign drawn beside it; "" when it isn't, or isn't known.
 	Under string
+	// Basis says what the number is judged against, when it depends on
+	// something written down: the incidents of the week, as the table counts
+	// them, linked to the list; BasisNone that there are none.
+	Basis, BasisHref string
+	BasisNone        bool
 }
 
 // geometry of the column charts
@@ -733,6 +747,16 @@ func (s *Server) overview(r *http.Request) (any, error) {
 		}
 	}
 	drill(v.Tiles, last.Start.In(s.cfg.Loc).Format("2006-01-02"))
+	if _, ok := last.precision(); ok {
+		// The precision is judged against the incidents written down for
+		// the week, the same count the weeks' table gives.
+		for i := range v.Tiles {
+			if v.Tiles[i].key == "Precision" {
+				v.Tiles[i].BasisHref = "/incidents?week=" + last.Start.In(s.cfg.Loc).Format("2006-01-02")
+				v.Tiles[i].Basis, v.Tiles[i].BasisNone = precisionBasis(l, last.Incidents)
+			}
+		}
+	}
 	if p, ok := last.precision(); ok && p < noisyAt(t.o).Precision {
 		for i := range v.Tiles {
 			if v.Tiles[i].key == "Precision" {

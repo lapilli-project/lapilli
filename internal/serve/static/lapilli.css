@@ -554,6 +554,8 @@ a.tile-more::after { content: ""; position: absolute; inset: 0; border-radius: v
 .tier-rest a.tile-more { margin-top: var(--sp-1); font-size: var(--fs-xs); }
 /* The level of a number under the noisy line, in words and a sign. */
 .tile-under { font-size: var(--fs-s); font-weight: 600; }
+.tile-basis { font-size: var(--fs-s); }
+.tile-basis.status-unknown a { color: inherit; }
 /* The week's numbers in a sentence, under the lede. */
 .headline { margin: 0 0 var(--sp-3); max-width: 46rem; font-size: var(--fs-l); }
 tfoot th, tfoot td { border-bottom: 0; border-top: 1px solid var(--line-strong); font-weight: 600; color: var(--ink); }

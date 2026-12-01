@@ -169,6 +169,7 @@ neither, as no record leaves it, in neither. */}}
   <div class="tile-value">{{$t.Value}}</div>
   <div class="tile-of">{{or $t.Of " "}}</div>
   {{template "tiledelta" $t}}
+  {{if $t.Basis}}<div class="tile-basis{{if $t.BasisNone}} status-unknown{{end}}">{{if $t.BasisNone}}<span aria-hidden="true">?</span> {{end}}<a href="{{.P.Link $t.BasisHref}}">{{$t.Basis}}</a></div>{{end}}
   {{if $t.Under}}<div class="tile-under status-warn"><span aria-hidden="true">⚠&#xFE0E;</span> {{$t.Under}}</div>{{end}}
   {{if $t.Spark}}<svg class="tile-spark" viewBox="0 0 96 24" preserveAspectRatio="none" role="img" aria-label="{{t "%s, eleven weeks: %s" $t.Label $t.Values}}"><path d="{{$t.Spark}}"/>{{if $t.Has}}<circle cx="{{$t.DotX}}" cy="{{$t.DotY}}" r="3"/>{{end}}</svg>{{end}}
   {{if $t.Href}}<a class="tile-more" href="{{.P.Link $t.Href}}">{{t $t.More}}<span class="vh">: {{$t.Label}}</span></a>{{end}}
