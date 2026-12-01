@@ -6,6 +6,7 @@
 {{define "comments"}}
 <section class="comments" id="comments">
 <h2>{{t "Comments"}}</h2>
+{{with .Saved}}<p class="notice status-ok" role="status"><span class="sign" aria-hidden="true">✓</span> {{.}}</p>{{end}}
 {{if .List}}<ul class="plain">{{range .List}}<li>
   <div class="comment-head">{{if eq .Origin "tracker"}}<strong>{{.Author}}</strong> <span class="quiet">{{t "in the tracker"}}</span>{{else}}<strong>{{template "who" .By}}</strong>{{end}} <span class="quiet">{{at $.Loc .Created}}{{if ne .Updated .Created}} · {{t "edited"}}{{end}}</span></div>
   <div class="comment-body">{{.Body}}</div>
@@ -90,6 +91,7 @@
 {{define "windows"}}{{$title := t "Quiet windows"}}{{template "top" (titled . $title)}}{{$loc := .Loc}}{{$ro := .Status.ReadOnly}}{{with .View}}
 <div class="head"><h1>{{$title}}</h1>{{template "action" (quiet (mainAction $ "Add a quiet window" (editsAny $.Status) "team" ""))}}</div>
 <p class="lede">{{t "Times when firings are expected to be noise, such as a deploy or maintenance."}}</p>
+<p class="notice status-info"><span class="sign" aria-hidden="true">ℹ</span> {{t "A quiet window doesn't silence alerts: it excuses their firings in Lapilli's numbers. To silence, use your alert manager's silences."}}</p>
 <details class="howto"><summary>{{t "How it works"}}</summary><p class="quiet">{{t "A firing that starts in a quiet window and matches it, and catches nothing, is excused, counted as neither caught something nor caught nothing, so it doesn't weigh on the rule's precision. One that caught an incident still counts."}}</p></details>
 {{template "saved" $}}{{template "formtop" $}}
 <div class="scroll" tabindex="0" role="region" aria-label="{{t "Quiet windows"}}"><table class="windows">
@@ -123,13 +125,14 @@ first, so that Enter in a field writes nothing. */}}
   {{template "windowteams" (pickOf .Pick .Team .Back)}}
   <label>{{t "Rules whose names match"}} <input id="f-rules" name="rules" maxlength="200" value="{{.Back.Val "rules" .Rules}}" {{.Back.Attr "rules" true}}></label>{{template "fnote" (.Back.Note "rules" (t "A pattern on the rule's name; all rules when empty."))}}
   <label>{{t "Firings whose labels have"}} <input id="f-labels" name="labels" value="{{.Back.Val "labels" .Labels}}" {{.Back.Attr "labels" true}}></label>{{template "fnote" (.Back.Note "labels" (t "Labels such as service=checkout; all firings when empty."))}}
+  <p class="quiet">{{t "A quiet window doesn't silence alerts: it excuses their firings in Lapilli's numbers. To silence, use your alert manager's silences."}}</p>
   <p class="row"><button name="preview" value="1" formaction="/windows#preview" class="quiet-button">{{t "Preview"}}</button> <button>{{if .ID}}{{t "Save"}}{{else}}{{t "Add it"}}{{end}}</button></p>
 </form>{{end}}
 
 {{/* What a quiet window, as its form has it, would do. */}}
 {{define "windowpreview"}}{{$loc := .V.Loc}}<section class="card preview" id="preview" aria-labelledby="preview-h">
 <h2 id="preview-h">{{t "Preview: what it would do"}}</h2>
-<p class="quiet">{{t "As the form below has it. Nothing is kept until you save it."}}</p>
+<p class="quiet">{{t "As the form below has it. Nothing is kept until you save it."}} {{t "A quiet window doesn't silence alerts: it excuses their firings in Lapilli's numbers. To silence, use your alert manager's silences."}}</p>
 <h3>{{t "The rules it applies to"}}</h3>
 {{if .V.Rules}}<div class="scroll"><table>
 <thead><tr><th scope="col">{{t "Rule"}}</th><th scope="col" class="n">{{t "Firings it would have excused"}}</th></tr></thead>
@@ -137,6 +140,7 @@ first, so that Enter in a field writes nothing. */}}
 </table></div>{{with .V.MoreRules}}<p class="quiet">{{t "And %d more." .}}</p>{{end}}
 {{else}}<p class="quiet">{{t "None of the rules: it would quiet nothing."}}</p>{{end}}
 <h3>{{t "The last four weeks"}}</h3>
+{{if not .V.Since.IsZero}}<p class="quiet">{{t "It starts after these four weeks began: its repeats are run backward, as if it had been in place since %s." (day $loc .V.Since)}}</p>{{end}}
 <p>{{if ne .V.Excused 1}}{{t "Since %s, it would have excused %d firings that caught nothing; %d of them are excused already." (day $loc .V.From) .V.Excused .V.Already}}{{else if .V.Already}}{{t "Since %s, it would have excused 1 firing that caught nothing, which is excused already." (day $loc .V.From)}}{{else}}{{t "Since %s, it would have excused 1 firing that caught nothing, which isn't excused yet." (day $loc .V.From)}}{{end}}</p>
 {{if .V.Cut}}<p class="quiet">{{t "Counted over the latest %d firings of the four weeks." .V.Read}}</p>{{end}}
 <h3>{{t "The next four weeks"}}</h3>
@@ -149,9 +153,9 @@ first, so that Enter in a field writes nothing. */}}
 {{define "windowrepeats"}}<label>{{t "Repeats"}} <select id="f-every" name="every" {{.Back.Attr "every" true}}><option value="">{{t "once"}}</option>{{range $e := list "day" "week" "month" "cron"}}<option value="{{$e}}"{{if $.Back.Is "every" $e $.Every}} selected{{end}}>{{t (everyText $e)}}</option>{{end}}</select></label>{{template "fnote" (.Back.Note "every" (t "A window that repeats starts and ends as its first repeat; each repeat is shorter than the time between two."))}}
   <label>{{t "Which days"}} <input id="f-on" name="on" maxlength="100" value="{{.Back.Val "on" .On}}" {{.Back.Attr "on" true}}></label>{{template "fnote" (.Back.Note "on" (t "Every month: a day from 1 to 28, last, or a weekday of the month such as first sat. By a cron expression: five fields, such as 0 2 * * 6, hourly at most."))}}{{end}}
 
-{{define "windowteams"}}<label>{{t "Team (a team's window quiets only its rules)"}} <select id="f-team" name="team" {{.Back.Attr "team" false}}>{{if lt .Team 0}}<option value="{{.Team}}" selected>{{t "its team was removed: it quiets nothing"}}</option>{{end}}{{if .Pick.Everyone}}<option value="0">{{t "everyone's"}}</option>{{end}}{{range .Pick.Teams}}<option value="{{.ID}}"{{if eq .ID $.Team}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>{{template "fnote" (.Back.Note "team" "")}}{{end}}
+{{define "windowteams"}}<label>{{t "Team (a team's window excuses only the firings of its rules)"}} <select id="f-team" name="team" {{.Back.Attr "team" false}}>{{if lt .Team 0}}<option value="{{.Team}}" selected>{{t "its team was removed: it excuses nothing"}}</option>{{end}}{{if .Pick.Everyone}}<option value="0">{{t "everyone's"}}</option>{{end}}{{range .Pick.Teams}}<option value="{{.ID}}"{{if eq .ID $.Team}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>{{template "fnote" (.Back.Note "team" "")}}{{end}}
 
-{{define "windowteam"}}{{if .Removed}}<strong class="status-warn"><span aria-hidden="true">⚠&#xFE0E;</span> {{t "its team was removed: it quiets nothing"}}</strong>{{else}}{{or .Name (t "everyone's")}}{{end}}{{end}}
+{{define "windowteam"}}{{if .Removed}}<strong class="status-warn"><span aria-hidden="true">⚠&#xFE0E;</span> {{t "its team was removed: it excuses nothing"}}</strong>{{else}}{{or .Name (t "everyone's")}}{{end}}{{end}}
 
 {{define "window"}}{{template "top" (titled . .View.Title)}}{{$loc := .Loc}}{{$ro := not (edits .Status .View.TeamID)}}{{with .View}}
 <div class="head"><h1>{{.Title}}</h1>
@@ -200,7 +204,7 @@ first, so that Enter in a field writes nothing. */}}
   <label>{{t "Rule"}} <input id="f-rule" name="rule" maxlength="500" value="{{.Back.Val "rule" .Task.Rule}}" {{.Back.Attr "rule" false}}></label>{{template "fnote" (.Back.Note "rule" "")}}
   <label>{{t "Incident"}} <input id="f-incident" name="incident" maxlength="64" value="{{.Back.Val "incident" .Task.Incident}}" {{.Back.Attr "incident" false}}></label>{{template "fnote" (.Back.Note "incident" "")}}
   <label>{{t "Team"}} <select id="f-team" name="team" {{.Back.Attr "team" false}}>{{if .Everyone}}<option value="0">–</option>{{end}}{{range .Teams}}<option value="{{.ID}}"{{if $.Back.Is "team" (print .ID) (print $.Task.TeamID)}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>{{template "fnote" (.Back.Note "team" "")}}
-  <label>{{t "Assignee"}} <input id="f-assignee" name="assignee" maxlength="200" value="{{.Back.Val "assignee" .Task.Assignee}}" {{.Back.Attr "assignee" false}}></label>{{template "fnote" (.Back.Note "assignee" "")}}
+  <label>{{t "Assignee"}} <input id="f-assignee" name="assignee" maxlength="200"{{if .People}} list="f-people"{{end}} value="{{.Back.Val "assignee" .Task.Assignee}}" {{.Back.Attr "assignee" false}}></label>{{if .People}}<datalist id="f-people">{{range .People}}<option value="{{.}}">{{end}}</datalist>{{end}}{{template "fnote" (.Back.Note "assignee" (t "A name as people sign in with it, so that it reaches them: pick one, or type another."))}}
   <label>{{t "Due"}} <input id="f-due" name="due" type="date" value="{{.Back.Val "due" .Due}}" {{.Back.Attr "due" false}}></label>{{template "fnote" (.Back.Note "due" "")}}
   <label>{{t "Issue in a tracker"}} <input id="f-link" name="link" type="url" maxlength="2048" value="{{.Back.Val "link" .Task.Link}}" {{.Back.Attr "link" true}}></label>{{template "fnote" (.Back.Note "link" (t "For example: %s" "https://tracker.example/issue/42"))}}
   <label>{{t "Details"}} <textarea id="f-body" name="body" rows="4" maxlength="10000" {{.Back.Attr "body" false}}>{{.Back.Val "body" .Task.Body}}</textarea></label>{{template "fnote" (.Back.Note "body" "")}}
@@ -213,7 +217,8 @@ first, so that Enter in a field writes nothing. */}}
 <p class="lede">{{t "Follow what is to be done about a rule or an incident, from open to done."}}</p>
 <details class="how"><summary>{{t "How it works"}}</summary><p>{{t "What is to be done about a rule or an incident: tune it, write one, retire one, decide on something. A task made from the overview remembers what it is about."}}</p></details>
 {{template "saved" $}}{{template "formtop" $}}
-{{if .Total}}{{$of := ""}}{{if eq .Total 1}}{{$of = t "%d of 1 task" (len .Lines)}}{{else}}{{$of = t "%d of %d tasks" (len .Lines) .Total}}{{end}}{{template "filterrow" (frow $ .Pick.Chips $of .Pick.Clear false)}}{{template "instantfacets" .Pick.Facets}}{{template "pickmore" .Pick}}{{end}}{{template "tasklist" (on $ .Lines)}}
+{{if .Total}}{{$of := ""}}{{if eq .Total 1}}{{$of = t "%d of 1 task" (len .Lines)}}{{else}}{{$of = t "%d of %d tasks" (len .Lines) .Total}}{{end}}{{template "filterrow" (frow $ .Pick.Chips $of .Pick.Clear false)}}{{template "instantfacets" .Pick.Facets}}{{with .Links}}{{if .CanMine}}<div class="instant"><span class="bar-k" id="inst-mine">{{t "Assignee"}}</span><ul class="seg facet-seg" aria-labelledby="inst-mine"><li><a href="{{.AllHref}}"{{if not .Mine}} aria-current="true"{{end}}>{{t "anyone"}}</a></li><li><a href="{{.MineHref}}"{{if .Mine}} aria-current="true"{{end}}>{{t "Mine"}}</a></li></ul></div>{{end}}
+<div class="instant"><span class="bar-k" id="inst-order">{{t "Order"}}</span><ul class="seg facet-seg" aria-labelledby="inst-order"><li><a href="{{.NewHref}}"{{if not .Due}} aria-current="true"{{end}}>{{t "latest change"}}</a></li><li><a href="{{.DueHref}}"{{if .Due}} aria-current="true"{{end}}>{{t "due date"}}</a></li></ul></div>{{end}}{{template "pickmore" .Pick}}{{end}}{{template "tasklist" (on $ .Lines)}}
 {{if editsAny $.Status}}
 <h2 id="add">{{t "Add a task"}}</h2>
 {{template "taskform" .Form}}

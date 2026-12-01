@@ -1251,3 +1251,12 @@ details.howto p { margin: .3rem 0 0; max-width: 46rem; }
   .strip-scroll { overflow-x: auto; direction: rtl; }
   .strip-scroll > * { direction: ltr; min-width: 40rem; }
 }
+
+/* On-call and triage flows (deep audit): a firing's controls sit under its
+   rule's name, so on a phone they are in the frozen column, not at the far
+   right of a wide table. */
+td.rule .said-ctl { margin-top: .35rem; }
+.said-ctl a.quiet-link { font-size: .9rem; }
+td.said.said-text { min-width: 10rem; }
+/* Wide enough that the controls under a firing's rule sit on one line. */
+@media (min-width: 641px) { td.firing-rule { min-width: 24rem; } }

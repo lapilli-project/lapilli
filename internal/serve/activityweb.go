@@ -406,6 +406,9 @@ type activityRow struct {
 	// task, proposal, window, marked, report, team, incident, goal), its
 	// name, and its id where it has one.
 	About activityAbout
+	// Said is the change in words, what the page says of it (changeSaid);
+	// What is what the ledger noted.
+	Said string
 }
 
 // activityAbout is the object a change is about.
@@ -548,8 +551,9 @@ func (s *Server) activityPage(r *http.Request) (any, error) {
 	}
 	for _, c := range got.Changes {
 		row := activityRow{At: c.At, By: c.By, Kind: c.Kind, What: shownWhat(c.What), About: aboutOf(c)}
-		row.Before, row.BeforeCut = cut(c.Before)
-		row.After, row.AfterC = cut(c.After)
+		row.Said = s.changeSaid(lang(r), o, c)
+		row.Before, row.BeforeCut = cut(readable(c.Before))
+		row.After, row.AfterC = cut(readable(c.After))
 		v.Rows = append(v.Rows, row)
 	}
 	params := url.Values{}

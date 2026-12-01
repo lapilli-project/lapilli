@@ -243,8 +243,10 @@ func TestTaskAboutItsOwner(t *testing.T) {
 			t.Fatalf("%s: no link to add a task", path)
 		}
 		u, _ := url.Parse(html.UnescapeString(m[1]))
-		if team, ok := u.Query()["team"]; !ok || team[0] != want {
-			t.Errorf("%s: %s, want team=%s", path, m[1], want)
+		// The rule's team is for the form (for_team), never the team the
+		// page is looked at for (team), which the link only carries on.
+		if team := u.Query().Get("for_team"); team != want {
+			t.Errorf("%s: %s, want for_team=%s", path, m[1], want)
 		}
 		// The form it opens has that team picked, or none.
 		_, form, _ := get(t, h, u.String())
