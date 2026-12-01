@@ -3518,9 +3518,6 @@
  "Each firing is judged by the incidents written down around it: ○ caught something, ● caught nothing. Precision is the share of the judged firings that caught something. The rules that caught nothing most come first, unless a column is chosen; the 12-week bars share one scale.": "각 알림은 그 무렵 기록된 인시던트로 판정해요. ○는 탐지한 알림, ●는 탐지하지 못한 알림이에요. 정탐률은 판정한 알림 중 탐지한 비율이에요. 열을 고르지 않으면 오탐이 많은 규칙부터 보여 주고, 12주 막대는 같은 눈금을 써요.",
  "%d of 1 rule": "규칙 1개 중 %d개",
  "one scale: %d a week at most": "같은 눈금, 주당 최대 %d건",
- "1 note": "메모 1개",
- "%d notes": "메모 %d개",
- "Notes": "메모",
  "Rules fired": "규칙이 울린 때",
  "any time": "언제든",
  "Picked:": "선택:",
@@ -3890,5 +3887,8 @@
  "Counted over the %d weeks shown.": "보이는 %d주 동안 센 수예요.",
  "Team (a team's event marks only the firings of its rules)": "팀 (팀의 이벤트 구간은 그 팀 규칙의 알림만 표시해요)",
  "its team was removed: it marks nothing": "팀이 삭제됨: 아무 알림도 표시하지 않아요",
- "An event that repeats starts and ends as its first repeat; each repeat is shorter than the time between two.": "반복하는 이벤트 구간은 첫 번째 반복처럼 시작하고 끝나요. 각 반복은 두 반복 사이 간격보다 짧아야 해요."
+ "An event that repeats starts and ends as its first repeat; each repeat is shorter than the time between two.": "반복하는 이벤트 구간은 첫 번째 반복처럼 시작하고 끝나요. 각 반복은 두 반복 사이 간격보다 짧아야 해요.",
+ "1 detail": "세부 1개",
+ "%d details": "세부 %d개",
+ "rules list|Details": "세부"
 }

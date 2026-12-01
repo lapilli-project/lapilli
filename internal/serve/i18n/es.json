@@ -3518,9 +3518,6 @@
  "Each firing is judged by the incidents written down around it: ○ caught something, ● caught nothing. Precision is the share of the judged firings that caught something. The rules that caught nothing most come first, unless a column is chosen; the 12-week bars share one scale.": "Cada disparo se juzga por los incidentes anotados a su alrededor: ○ detectó algo, ● no detectó nada. La precisión es la parte de los disparos juzgados que detectó algo. Primero van las reglas que más veces no detectaron nada, salvo que se elija una columna; las barras de 12 semanas comparten una escala.",
  "%d of 1 rule": "%d de 1 regla",
  "one scale: %d a week at most": "misma escala, hasta %d por semana",
- "1 note": "1 nota",
- "%d notes": "%d notas",
- "Notes": "Notas",
  "Rules fired": "Reglas disparadas",
  "any time": "en cualquier momento",
  "Picked:": "Elegidas:",
@@ -3890,5 +3887,8 @@
  "Counted over the %d weeks shown.": "Contado en las %d semanas mostradas.",
  "Team (a team's event marks only the firings of its rules)": "Equipo (el evento de un equipo solo marca los disparos de sus reglas)",
  "its team was removed: it marks nothing": "se eliminó su equipo: no marca nada",
- "An event that repeats starts and ends as its first repeat; each repeat is shorter than the time between two.": "Un evento que se repite empieza y termina como su primera repetición; cada repetición es más corta que el tiempo entre dos."
+ "An event that repeats starts and ends as its first repeat; each repeat is shorter than the time between two.": "Un evento que se repite empieza y termina como su primera repetición; cada repetición es más corta que el tiempo entre dos.",
+ "1 detail": "1 detalle",
+ "%d details": "%d detalles",
+ "rules list|Details": "Detalles"
 }

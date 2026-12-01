@@ -830,7 +830,7 @@ details.row-more[open] { display: block; margin: var(--sp-1) 0 0; }
 details.row-more > summary { display: inline-flex; align-items: center; min-height: 24px; min-width: 24px; font-size: var(--fs-xs); color: var(--dim); cursor: pointer; }
 details.row-more[open] > summary { margin-bottom: var(--sp-1); }
 p.row-notes { margin: 0; display: flex; flex-wrap: wrap; gap: .1rem var(--sp-4); font-size: var(--fs-s); color: var(--dim); }
-p.row-notes .hint { font-size: inherit; }
+p.row-hint { margin: .15rem 0 0; font-size: var(--fs-s); color: var(--ink); overflow-wrap: anywhere; }
 th a.sort { display: inline-flex; align-items: center; min-height: 24px; color: inherit; text-decoration: underline dotted; text-decoration-color: var(--dim); text-underline-offset: 4px; }
 th a.sort:hover { text-decoration-style: solid; text-decoration-color: currentColor; }
 /* A header that sorts says so before it is touched: a dotted line and an

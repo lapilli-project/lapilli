@@ -7,6 +7,9 @@
 - The event form (Marked windows) speaks of events, not quiet windows: its team
   says a team's event marks only the firings of its rules, a removed team
   says the event marks nothing, and the repeat note is an event's.
+- The rules list's "notes" are "details": the computed lines behind a row (and the
+  footer) no longer share a word with the notes people write, and a rule's
+  suggestion is read under its name, not behind the count.
 
 ## [0.75.1] - 2026-12-01
 
