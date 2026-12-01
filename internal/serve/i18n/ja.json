@@ -3151,6 +3151,7 @@
  "latest change": "最終更新",
  "due date": "期限",
  "A name as people sign in with it, so that it reaches them: pick one, or type another.": "サインインに使う名前でないと届きません。選ぶか、別の名前を入力してください。",
+ "A name as people sign in with it, so that it reaches them.": "サインインに使う名前でないと届きません。",
  "Open tasks:": "未完了のタスク:",
  "Task #%d is open for it already: no second one was made.": "すでにタスク #%d が未完了のため、2 つ目は作りませんでした。",
  "A quiet window doesn't silence alerts: it excuses their firings in Lapilli's numbers. To silence, use your alert manager's silences.": "メンテナンスウィンドウはアラートを止めません。Lapilli の数値でその発火を免除するだけです。止めるには alert manager のサイレンスを使ってください。",

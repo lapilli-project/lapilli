@@ -3151,6 +3151,7 @@
  "latest change": "último cambio",
  "due date": "vencimiento",
  "A name as people sign in with it, so that it reaches them: pick one, or type another.": "Un nombre como se inicia sesión, para que les llegue: elige uno o escribe otro.",
+ "A name as people sign in with it, so that it reaches them.": "Un nombre como se inicia sesión, para que les llegue.",
  "Open tasks:": "Tareas abiertas:",
  "Task #%d is open for it already: no second one was made.": "La tarea #%d ya está abierta para esto: no se creó una segunda.",
  "A quiet window doesn't silence alerts: it excuses their firings in Lapilli's numbers. To silence, use your alert manager's silences.": "Una ventana de mantenimiento no silencia las alertas: exime sus disparos en las cifras de Lapilli. Para silenciar, usa los silencios de tu alert manager.",

@@ -22,7 +22,8 @@ const maxPeople = 200
 
 // knownPeople are the people's names a form offers beside a field for one:
 // users the roles' flags name, those given a role in the UI, and those who
-// have made a change, each once, sorted. Groups, domains and "everyone"
+// have made a change, each person once by the name they sign in with
+// ("sam@example.com", not also "sam"), sorted. Groups, domains and "everyone"
 // are not people. Empty where nobody signs in: no name there is one.
 func (s *Server) knownPeople(ctx context.Context) []string {
 	if !s.namesPeople() {
@@ -55,6 +56,15 @@ func (s *Server) knownPeople(ctx context.Context) []string {
 			add(x)
 		}
 	}
+	// One person is one name: the one they sign in with, with its "@",
+	// where the flags or the log wrote the part before it alone too.
+	full := map[string]bool{}
+	for _, x := range out {
+		if local, _, ok := strings.Cut(x, "@"); ok {
+			full[strings.ToLower(local)] = true
+		}
+	}
+	out = slices.DeleteFunc(out, func(x string) bool { return !strings.Contains(x, "@") && full[strings.ToLower(x)] })
 	slices.Sort(out)
 	return out[:min(len(out), maxPeople)]
 }

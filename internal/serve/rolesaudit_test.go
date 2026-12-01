@@ -568,3 +568,24 @@ func TestTaskFormMistakesAreInTheFormsOrderAndCounted(t *testing.T) {
 		t.Errorf("Korean says it two ways, or gives no count:\n%s", between(body, `id="notice"`, "</p>"))
 	}
 }
+
+// The task form offers each person once, by the name they sign in with, and
+// says "pick one" only where it offers names.
+func TestTaskAssigneeOffersEachPersonOnce(t *testing.T) {
+	parallel(t)
+	_, h := rolesAudit(t)
+	_, body := getAs(t, h, "/tasks", "sam@example.com")
+	list := between(body, `<datalist id="f-people">`, "</datalist>")
+	if !strings.Contains(list, `"boss@example.com"`) || strings.Contains(list, `"boss"`) {
+		t.Errorf("boss is not offered once, by the name they sign in with:\n%s", list)
+	}
+	if !strings.Contains(body, "pick one, or type another") {
+		t.Errorf("the hint doesn't say to pick one, with names offered")
+	}
+	s, _ := changesServer(t, nil)
+	s.cfg.UserHeader, s.cfg.Editors, s.cfg.Admins, s.cfg.EveryoneAdmin = "", nil, nil, true
+	s.in = nil
+	if _, body, _ = ui(t, s.Handler(), http.MethodGet, "/tasks", "", "", nil); strings.Contains(body, "pick one") || !strings.Contains(body, "A name as people sign in with it, so that it reaches them.") {
+		t.Errorf("with no names to offer, the hint says to pick one:\n%s", between(body, `id="f-assignee"`, "</p>"))
+	}
+}

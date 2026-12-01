@@ -3151,6 +3151,7 @@
  "latest change": "최근 변경",
  "due date": "기한",
  "A name as people sign in with it, so that it reaches them: pick one, or type another.": "사람이 로그인할 때 쓰는 이름이어야 전달돼요. 골라 보거나 다른 이름을 입력하세요.",
+ "A name as people sign in with it, so that it reaches them.": "사람이 로그인할 때 쓰는 이름이어야 전달돼요.",
  "Open tasks:": "진행 중인 작업:",
  "Task #%d is open for it already: no second one was made.": "이미 작업 #%d가 열려 있어서 하나 더 만들지 않았어요.",
  "A quiet window doesn't silence alerts: it excuses their firings in Lapilli's numbers. To silence, use your alert manager's silences.": "메인터넌스 윈도우는 알림을 끄지 않아요. Lapilli의 숫자에서 그 알림을 면제할 뿐이에요. 알림을 끄려면 alert manager의 사일런스를 쓰세요.",
