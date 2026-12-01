@@ -828,6 +828,8 @@ ul.chips { list-style: none; display: flex; flex-wrap: wrap; gap: var(--sp-2); m
    tighter still: the Episodes column fits at 1,070 px (bundle 65). */
 .rules-main table th, .rules-main table td { padding: .5rem .2rem; }
 .rules-main table th.n, .rules-main table td.n { padding-inline: .12rem; }
+/* The incidents' count and the bars after it have a gap, so that a "0" isn't read as one of them. */
+.rules-main table th.wk12, .rules-main table td.wk12 { padding-left: .6rem; }
 .rules-main table th { white-space: normal; font-size: .85rem; }
 /* Spanish's headers are single long words (Redisparos, Episodios) that
    can't break: a little smaller, the rules list fits a laptop's 1,280 px
@@ -845,15 +847,17 @@ details.row-more > summary { display: inline-flex; align-items: center; min-heig
 details.row-more[open] > summary { margin-bottom: var(--sp-1); }
 p.row-notes { margin: 0; display: flex; flex-wrap: wrap; gap: .1rem var(--sp-4); font-size: var(--fs-s); color: var(--dim); }
 p.row-notes .hint { font-size: inherit; }
-th a.sort { display: inline-flex; align-items: center; min-height: 24px; color: inherit; text-decoration: underline dotted; text-decoration-color: var(--dim); text-underline-offset: 4px; }
+th a.sort { display: inline-block; min-height: 24px; color: inherit; text-decoration: underline dotted; text-decoration-color: var(--dim); text-underline-offset: 4px; }
 th a.sort:hover { text-decoration-style: solid; text-decoration-color: currentColor; }
 /* A header that sorts says so before it is touched: a dotted line and an
-   up-and-down arrow, which the arrow of the order in force replaces. */
-th:not([aria-sort]) a.sort::after { content: "\2195"; content: "\2195" / ""; margin-left: .1em; font-size: .7em; color: var(--dim); font-weight: 400; }
+   up-and-down arrow, which the arrow of the order in force replaces. The arrow
+   is set in the text, after a word joiner, so that when a head wraps it stays
+   on its last word, never alone or between two. */
+th:not([aria-sort]) a.sort::after { content: "\2060\2195"; content: "\2060\2195" / ""; margin-left: .1em; font-size: .7em; color: var(--dim); font-weight: 400; }
 th.nw a.sort { white-space: nowrap; }
 th[aria-sort] a.sort { color: var(--ink); font-weight: 700; }
-th[aria-sort=ascending] a.sort::after { content: "\2191"; content: "\2191" / ""; margin-left: .2em; }
-th[aria-sort=descending] a.sort::after { content: "\2193"; content: "\2193" / ""; margin-left: .2em; }
+th[aria-sort=ascending] a.sort::after { content: "\2060\2191"; content: "\2060\2191" / ""; margin-left: .2em; }
+th[aria-sort=descending] a.sort::after { content: "\2060\2193"; content: "\2060\2193" / ""; margin-left: .2em; }
 /* The numbers take what their longest word needs, the rule's column the
    rest, so that a row is a line at 1280 px. */
 .rules-main table.rules-table th.n, .rules-main table.rules-table td.n, .rules-main table.rules-table th.wk12, .rules-main table.rules-table td.wk12 { width: 1%; }

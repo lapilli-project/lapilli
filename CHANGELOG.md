@@ -15,6 +15,9 @@
 - A row of the overview's heat map ("where the noise is") kept its week shades
   and numbers under the pointer; they vanished while the pointer was on it. The
   row's name and totals are tinted instead, as in any table.
+- On the rules list a column head that wraps keeps its sort arrow on its last
+  word instead of between two, and the incidents count has a clear gap from the
+  12-week bars beside it.
 
 ## [0.75.1] - 2026-12-01
 
