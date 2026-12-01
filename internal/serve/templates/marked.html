@@ -49,11 +49,11 @@ weeks before it, outside its kind. */}}
 {{define "markedform"}}<form method="post" action="/marked" class="grid">
   {{template "formerrors" .Back}}
   {{with .ID}}<input type="hidden" name="id" value="{{.}}">{{end}}
-  <label>{{t "Kind"}}<span class="req"> {{t "(required)"}}</span> <input id="f-kind" name="kind" required maxlength="32" pattern="[a-z][a-z0-9\-]*" value="{{.Back.Val "kind" .Kind}}" list="marked-kinds" {{.Back.Attr "kind" true}}></label>{{template "fnote" (.Back.Note "kind" (t "For example: %s" "sale"))}}
+  <label><span class="lab">{{t "Kind"}}<span class="req"> {{t "(required)"}}</span></span> <input id="f-kind" name="kind" required maxlength="32" pattern="[a-z][a-z0-9\-]*" value="{{.Back.Val "kind" .Kind}}" list="marked-kinds" {{.Back.Attr "kind" true}}></label>{{template "fnote" (.Back.Note "kind" (t "For example: %s" "sale"))}}
   <datalist id="marked-kinds">{{range .Kinds}}<option value="{{.}}"></option>{{end}}</datalist>
-  <label>{{t "Title"}}<span class="req"> {{t "(required)"}}</span> <input id="f-title" name="title" required maxlength="200" value="{{.Back.Val "title" .Title}}" {{.Back.Attr "title" true}}></label>{{template "fnote" (.Back.Note "title" (t "For example: %s" (t "Autumn sale")))}}
-  <label>{{t "Start"}}<span class="req"> {{t "(required)"}}</span> <input id="f-start" name="start" type="datetime-local" required value="{{.Back.Val "start" .Start}}" {{.Back.Attr "start" false}}></label>{{template "fnote" (.Back.Note "start" "")}}
-  <label>{{t "End"}}<span class="req"> {{t "(required)"}}</span> <input id="f-end" name="end" type="datetime-local" required value="{{.Back.Val "end" .End}}" {{.Back.Attr "end" false}}></label>{{template "fnote" (.Back.Note "end" "")}}
+  <label><span class="lab">{{t "Title"}}<span class="req"> {{t "(required)"}}</span></span> <input id="f-title" name="title" required maxlength="200" value="{{.Back.Val "title" .Title}}" {{.Back.Attr "title" true}}></label>{{template "fnote" (.Back.Note "title" (t "For example: %s" (t "Autumn sale")))}}
+  <label><span class="lab">{{t "Start"}}<span class="req"> {{t "(required)"}}</span></span> <input id="f-start" name="start" type="datetime-local" required value="{{.Back.Val "start" .Start}}" {{.Back.Attr "start" false}}></label>{{template "fnote" (.Back.Note "start" "")}}
+  <label><span class="lab">{{t "End"}}<span class="req"> {{t "(required)"}}</span></span> <input id="f-end" name="end" type="datetime-local" required value="{{.Back.Val "end" .End}}" {{.Back.Attr "end" false}}></label>{{template "fnote" (.Back.Note "end" "")}}
   {{template "windowrepeats" (windowForm .Back .Every .On)}}
   <label>{{t "Until (when it repeats; for good when empty)"}} <input id="f-until" name="until" type="date" value="{{.Back.Val "until" .Until}}" {{.Back.Attr "until" false}}></label>{{template "fnote" (.Back.Note "until" "")}}
   {{template "windowteams" (pickOf .Pick .Team .Back)}}

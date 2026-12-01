@@ -18,6 +18,7 @@
 - On the rules list a column head that wraps keeps its sort arrow on its last
   word instead of between two, and the incidents count has a clear gap from the
   12-week bars beside it.
+- "(required)" is on the same line as its field's name in every form.
 
 ## [0.75.1] - 2026-12-01
 

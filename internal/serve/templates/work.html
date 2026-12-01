@@ -47,7 +47,7 @@ forms to change or delete it. */}}
 {{define "teamform"}}<form method="post" action="/teams" class="grid">
   {{template "formerrors" .Back}}
   {{with .ID}}<input type="hidden" name="id" value="{{.}}">{{end}}
-  <label>{{t "Name"}}<span class="req"> {{t "(required)"}}</span> <input id="f-name" name="name" required maxlength="64" value="{{.Back.Val "name" .Name}}" {{.Back.Attr "name" true}}></label>{{template "fnote" (.Back.Note "name" (t "For example: %s" "payments"))}}
+  <label><span class="lab">{{t "Name"}}<span class="req"> {{t "(required)"}}</span></span> <input id="f-name" name="name" required maxlength="64" value="{{.Back.Val "name" .Name}}" {{.Back.Attr "name" true}}></label>{{template "fnote" (.Back.Note "name" (t "For example: %s" "payments"))}}
   <label>{{t "Rules whose names match"}} <input id="f-rules" name="rules" maxlength="200" value="{{.Back.Val "rules" .Rules}}" {{.Back.Attr "rules" true}}></label>{{template "fnote" (.Back.Note "rules" (t "For example: %s" "^Checkout"))}}
   <label>{{t "Or whose labels have"}} <input id="f-labels" name="labels" value="{{.Back.Val "labels" .Labels}}" {{.Back.Attr "labels" true}}></label>{{template "fnote" (.Back.Note "labels" (t "For example: %s" "team=payments service=checkout"))}}
   <label>{{t "Note"}} <input id="f-note" name="note" maxlength="5000" value="{{.Back.Val "note" .Note}}" {{.Back.Attr "note" false}}></label>{{template "fnote" (.Back.Note "note" "")}}
@@ -122,9 +122,9 @@ first, so that Enter in a field writes nothing. */}}
 {{define "windowform"}}<form method="post" action="/windows" class="grid">
   {{template "formerrors" .Back}}
   {{with .ID}}<input type="hidden" name="id" value="{{.}}">{{end}}
-  <label>{{t "Title"}}<span class="req"> {{t "(required)"}}</span> <input id="f-title" name="title" required maxlength="200" value="{{.Back.Val "title" .Title}}" {{.Back.Attr "title" true}}></label>{{template "fnote" (.Back.Note "title" (t "For example: %s" "Checkout deploy"))}}
-  <label>{{t "Start"}}<span class="req"> {{t "(required)"}}</span> <input id="f-start" name="start" type="datetime-local" required value="{{.Back.Val "start" .Start}}" {{.Back.Attr "start" false}}></label>{{template "fnote" (.Back.Note "start" "")}}
-  <label>{{t "End"}}<span class="req"> {{t "(required)"}}</span> <input id="f-end" name="end" type="datetime-local" required value="{{.Back.Val "end" .End}}" {{.Back.Attr "end" false}}></label>{{template "fnote" (.Back.Note "end" "")}}
+  <label><span class="lab">{{t "Title"}}<span class="req"> {{t "(required)"}}</span></span> <input id="f-title" name="title" required maxlength="200" value="{{.Back.Val "title" .Title}}" {{.Back.Attr "title" true}}></label>{{template "fnote" (.Back.Note "title" (t "For example: %s" "Checkout deploy"))}}
+  <label><span class="lab">{{t "Start"}}<span class="req"> {{t "(required)"}}</span></span> <input id="f-start" name="start" type="datetime-local" required value="{{.Back.Val "start" .Start}}" {{.Back.Attr "start" false}}></label>{{template "fnote" (.Back.Note "start" "")}}
+  <label><span class="lab">{{t "End"}}<span class="req"> {{t "(required)"}}</span></span> <input id="f-end" name="end" type="datetime-local" required value="{{.Back.Val "end" .End}}" {{.Back.Attr "end" false}}></label>{{template "fnote" (.Back.Note "end" "")}}
   {{template "windowrepeats" (windowForm .Back .Every .On)}}
   <label>{{t "Until"}} <input id="f-until" name="until" type="date" value="{{.Back.Val "until" .Until}}" {{.Back.Attr "until" true}}></label>{{template "fnote" (.Back.Note "until" (t "For a window that repeats; empty for good."))}}
   {{template "windowteams" (pickOf .Pick .Team .Back)}}
@@ -204,7 +204,7 @@ first, so that Enter in a field writes nothing. */}}
 <form method="post" action="{{.Action}}" class="grid">
   {{template "formerrors" .Back}}
   {{if .Task.ID}}<input type="hidden" name="id" value="{{.Task.ID}}">{{end}}
-  <label>{{t "Title"}}<span class="req"> {{t "(required)"}}</span> <input id="f-title" name="title" required maxlength="200" value="{{.Back.Val "title" .Task.Title}}" {{.Back.Attr "title" false}}></label>{{template "fnote" (.Back.Note "title" "")}}
+  <label><span class="lab">{{t "Title"}}<span class="req"> {{t "(required)"}}</span></span> <input id="f-title" name="title" required maxlength="200" value="{{.Back.Val "title" .Task.Title}}" {{.Back.Attr "title" false}}></label>{{template "fnote" (.Back.Note "title" "")}}
   <label>{{t "Kind"}} <select id="f-kind" name="kind" {{.Back.Attr "kind" false}}>{{range .Kinds}}<option value="{{.}}"{{if $.Back.Is "kind" . $.Task.Kind}} selected{{end}}>{{if eq . "write"}}{{t "write a runbook or a rule"}}{{else}}{{t .}}{{end}}</option>{{end}}</select></label>{{template "fnote" (.Back.Note "kind" "")}}
   <label>{{t "Rule"}} <input id="f-rule" name="rule" maxlength="500" value="{{.Back.Val "rule" .Task.Rule}}" {{.Back.Attr "rule" false}}></label>{{template "fnote" (.Back.Note "rule" "")}}
   <label>{{t "Incident"}} <input id="f-incident" name="incident" maxlength="64" value="{{.Back.Val "incident" .Task.Incident}}" {{.Back.Attr "incident" false}}></label>{{template "fnote" (.Back.Note "incident" "")}}

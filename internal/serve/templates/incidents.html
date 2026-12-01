@@ -21,9 +21,9 @@
 {{if not $ro}}
 <details id="add" class="add"{{if .Add}} open{{end}}><summary>{{t "Write one down"}}</summary>
 <form method="post" action="/incidents" class="grid">
-  <label>{{t "Title"}}<span class="req"> {{t "(required)"}}</span> <input name="title" required maxlength="200" aria-describedby="inc-title-eg"></label>
+  <label><span class="lab">{{t "Title"}}<span class="req"> {{t "(required)"}}</span></span> <input name="title" required maxlength="200" aria-describedby="inc-title-eg"></label>
   <p class="field-note"><small class="hint-text" id="inc-title-eg">{{t "For example: %s" (t "Checkout errors")}}</small></p>
-  <label>{{t "Start"}}<span class="req"> {{t "(required)"}}</span> <input name="start" type="datetime-local" required></label>
+  <label><span class="lab">{{t "Start"}}<span class="req"> {{t "(required)"}}</span></span> <input name="start" type="datetime-local" required></label>
   <label>{{t "End"}} <input name="end" type="datetime-local"></label>
   <label>{{t "Labels"}} <input name="labels" aria-describedby="inc-labels-eg"> <span class="quiet">{{with .Match}}{{t "matched on %s" .}}{{else}}{{tbdi "not matched on: no --match"}}{{end}}</span></label>
   <p class="field-note"><small class="hint-text" id="inc-labels-eg">{{t "For example: %s" "service=checkout service=cart"}}</small></p>
@@ -107,7 +107,7 @@
 <form method="post" action="/incidents" class="grid">
   <input type="hidden" name="id" value="{{.ID}}">
   <label>{{t "Title"}} <input name="title" maxlength="200" value="{{.Title}}"></label>
-  <label>{{t "Start"}}<span class="req"> {{t "(required)"}}</span> <input name="start" type="datetime-local" required value="{{input $loc .Start}}"></label>
+  <label><span class="lab">{{t "Start"}}<span class="req"> {{t "(required)"}}</span></span> <input name="start" type="datetime-local" required value="{{input $loc .Start}}"></label>
   <label>{{t "End"}} <input name="end" type="datetime-local" value="{{input $loc .End}}"></label>
   <label>{{t "Labels"}} <input name="labels" value="{{.Labels}}"> <span class="quiet">{{if .Signal}}{{t "matched as its window was; with other labels, on %s, as any written down" (or $.View.Match (t "no label"))}}{{else}}{{with .Match}}{{t "matched on %s" .}}{{end}}{{end}}</span></label>
   <button>{{t "Save"}}</button>
