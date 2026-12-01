@@ -1271,7 +1271,8 @@ details.howto p { margin: var(--sp-1) 0 0; max-width: 46rem; }
 @media (max-width: 640px) {
   /* Where the bar has a team and a period, the period is a picker like the
      team's, so both stay on one row at 320 px in every language and the
-     team's name isn't cut to a few letters. A period alone keeps its links. */
+     team's name isn't cut to a few letters. A period alone keeps its links.
+     A week picked shows its date alone; "Week of" is read, not drawn. */
   .bar .ctx > details.picker.period { display: block; flex: none; }
   .bar .ctx > details.period ~ ul.seg, .bar .ctx > details.period ~ .bar-k { display: none; }
   details.picker.period > ul { left: auto; right: 0; }
