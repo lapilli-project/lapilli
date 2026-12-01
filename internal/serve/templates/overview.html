@@ -50,12 +50,12 @@
 </section>{{end}}
 {{if .Heat}}
 <section class="card wide">
-  <h2>{{t "Where the noise is"}}</h2>
+  <h2 id="heat-h">{{t "Where the noise is"}}</h2>
   <p class="quiet">{{t "The rules whose firings caught nothing most often in the last four weeks, week by week: the darker, the more."}}
   <span class="heat-scale" aria-hidden="true">{{t "fewer"}} <i class="h1"></i><i class="h2"></i><i class="h3"></i><i class="h4"></i><i class="h5"></i> {{t "more"}}</span></p>
   <p class="quiet">{{t "The week so far is dashed, and left out of the shades."}}</p>
   {{if .HeatLeft}}<p class="quiet">{{t "Weeks with no incident written down to judge them by are left out: what fired then caught nothing written down, which is no noise known."}}</p>{{end}}
-  <div class="scroll"><table class="heat">
+  <div class="scroll" tabindex="0" role="region" aria-labelledby="heat-h"><table class="heat" aria-labelledby="heat-h">
     <thead><tr><th scope="col" class="hr">{{t "Rule"}}</th>{{range .HeatWeeks}}<th scope="col" class="hw{{if .Partial}} hp-col{{end}}">{{.Label}}{{if .Partial}}<br><small>{{t "so far"}}</small>{{end}}</th>{{end}}<th scope="col" class="n">{{t "Nothing, 4 weeks"}}</th><th scope="col" class="n">{{t "Episodes"}}</th></tr></thead>
     <tbody>{{range .Heat}}<tr><th scope="row" class="hn"><a href="{{$.Rule .Name}}" data-name="{{.Name}}"><bdi>{{.Name}}</bdi></a></th>{{range .Cells}}<td class="hc {{.Class}}{{if .Partial}} partial hp-col{{end}}" title="{{.Title}}">{{if .Black}}<span class="hv">{{.Black}}</span>{{else}}<span class="vh">{{.Black}}</span>{{end}}</td>{{end}}<td class="n">{{n .Black}}</td><td class="n">{{if .Counted}}{{.Episodes}}{{else}}–{{end}}</td></tr>{{end}}</tbody>
   </table></div>

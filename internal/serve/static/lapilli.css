@@ -857,10 +857,11 @@ p.bulk-off { margin: var(--sp-2) 0 var(--sp-3); }
 p.look-off { margin: var(--sp-1) 0 0; }
 /* The rule's column keeps 10rem, its words broken at their boundaries
    (wbr), so that a long team's name, or the numbers, can't take it down to
-   a few letters; the team's column is capped, its name broken anywhere. */
+   a few letters; the team's column is capped, its name broken anywhere,
+   and keeps 5.5rem so that a short name ("checkout") stays whole. */
 td.rule, th.rule { min-width: 10rem; }
 td.rule bdi, th.rule bdi { overflow-wrap: anywhere; }
-td.name.team { min-width: 4rem; max-width: 10rem; }
+td.name.team { min-width: 5.5rem; max-width: 10rem; } /* literal: a short team's name whole at 1280 to 960 */
 /* The severity's word ("warning") is never broken, at any width. */
 td.name.sev { white-space: nowrap; }
 /* A firing's stone, and what people said of it, in the firings list and a
