@@ -49,10 +49,10 @@ func TestProposalPage(t *testing.T) {
 		`<span class="badge st-wait status-warn"><span aria-hidden="true">◷</span> awaiting approval</span>`,
 		`made by bo@example.com`, `a pull request`,
 		// The diff, unified, its lines alone.
-		`<pre class="diff"><span class="same" data-ln="   1    1"> Errors (shop)</span>`, `<span class="del" data-ln="   3     ">-for: 2m</span>` + "\n" + `<span class="ins" data-ln="        3">&#43;for: 15m</span>`,
+		`<pre class="diff"><span class="same" data-ln="   1    1"> Errors (shop)</span>`, `<span class="del" data-ln="   3     "><del>-for: 2m</del></span>` + "\n" + `<span class="ins" data-ln="        3"><ins>&#43;for: 15m</ins></span>`,
 		`<a href="` + path + `?diff=split#change">Side by side</a>`, `<a href="` + path + `?context=all#change">Every line</a>`,
 		// The file the pull request changes.
-		`The file as the pull request changes it: <bdi>shop.yaml</bdi>`, `<span class="ins">&#43;        for: 15m</span>`,
+		`The file as the pull request changes it: <bdi>shop.yaml</bdi>`, `<span class="ins"><ins>&#43;        for: 15m</ins></span>`,
 		// The backtest: fired 21 → 1, caught 1 → 1.
 		`<th scope="row">Fired</th><td class="n">21</td><td class="n">1</td><td class="n"> <span class="delta">Down 20</span></td>`,
 		`<th scope="row">Caught something</th><td class="n">1</td><td class="n">1</td><td class="n"> <span class="delta">no change</span></td>`,
@@ -67,8 +67,8 @@ func TestProposalPage(t *testing.T) {
 	}
 	// Side by side: a table, headed now and as proposed; every line.
 	_, body, _ = ui(t, h, http.MethodGet, path+"?diff=split&context=all", cy, "", nil)
-	if !strings.Contains(body, `<table class="diff-split">`+"\n"+`<thead><tr><th scope="col">Now</th><th scope="col">As proposed</th></tr></thead>`) ||
-		!strings.Contains(body, `<tr><td class="del" data-ln="3">-for: 2m</td><td class="ins" data-ln="3">&#43;for: 15m</td></tr>`) || strings.Contains(body, `<pre class="diff"><span class="same" data-ln="   1    1"> Errors`) {
+	if !strings.Contains(body, `<table class="diff-split"><caption class="vh">Change</caption>`+"\n"+`<thead><tr><th scope="col">Now</th><th scope="col">As proposed</th></tr></thead>`) ||
+		!strings.Contains(body, `<tr><td class="del" data-ln="3"><del>-for: 2m</del></td><td class="ins" data-ln="3"><ins>&#43;for: 15m</ins></td></tr>`) || strings.Contains(body, `<pre class="diff"><span class="same" data-ln="   1    1"> Errors`) {
 		t.Error("side by side isn't a table of the two")
 	}
 	if !strings.Contains(body, `<a href="`+path+`?context=all&amp;diff=split#change" aria-current="true">Side by side</a>`) {
@@ -150,6 +150,9 @@ func offButton(label, id, why string) string {
 		return `<button class="quiet-button" type="button" disabled aria-describedby="` + id + `">` + label + `</button> <span id="` + id + `" class="why">` + codeFlags(why) + `</span>`
 	}
 	// A flag's name in the why is code, as a page says it (codeFlags).
+	if label == "Approve" {
+		return `<button type="button" aria-disabled="true" aria-describedby="` + id + `">` + label + `</button> <span id="` + id + `" class="why">` + codeFlags(why) + `</span>`
+	}
 	return `<button type="button" disabled aria-describedby="` + id + `">` + label + `</button> <span id="` + id + `" class="why">` + codeFlags(why) + `</span>`
 }
 

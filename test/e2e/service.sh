@@ -371,7 +371,7 @@ check "the rule's page: the firing during the deploy" "$rule_firings" \
 check "/rules: its re-fire, and its firing during the deploy" "$(page /rules)" \
   "ShopErrors .*re-fired: 50% of firings.* during deploys: precision 100% without them.* $firings 100% $caught 0 [0-9]+ $refired $deployed [0-9]+ "
 # A rule's name is broken where its words begin, in the page's text.
-check "/firings: the second firing, re-fired" "$(page /firings)" '○ refired Shop ?Errors'
+check "/firings: the second firing, re-fired" "$(page /firings)" '○ caught something refired Shop ?Errors'
 
 # Grafana's notifications: each kept, each of a firing Lapilli replayed,
 # and Lapilli's firings start and end when Grafana's alert did.

@@ -150,6 +150,7 @@ func (s *Server) offs(r *http.Request, p ledger.Proposal, v *proposalView) {
 		default:
 			v.ApproveOff = off("Approve", "approve-why", "Approvers only")
 		}
+		v.ApproveOff.Aria = true
 	}
 	if undoable(p) && !v.CanUndo {
 		why := "Approvers only"

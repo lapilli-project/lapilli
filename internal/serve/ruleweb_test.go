@@ -57,7 +57,7 @@ func TestRuleTabOf(t *testing.T) {
 	}
 	// Each tab is a link with the page context, the one shown current.
 	_, body, _ := get(t, h, "/rules/Errors?tab=versions&team=payments&weeks=4")
-	for _, want := range []string{`<a href="/rules/Errors?team=payments&amp;weeks=4">Summary</a>`,
+	for _, want := range []string{`<a href="/rules/Errors?team=payments&amp;weeks=4">Rule summary</a>`,
 		`<a href="/rules/Errors?tab=firings&amp;team=payments&amp;weeks=4">Firings <span class="count">`,
 		`<a href="/rules/Errors?tab=versions&amp;team=payments&amp;weeks=4" aria-current="page">Versions <span class="count">1</span></a>`,
 		`<a href="/rules/Errors?tab=proposals&amp;team=payments&amp;weeks=4">Proposals <span class="count">1</span></a>`,
@@ -594,7 +594,7 @@ func TestVersionsBounded(t *testing.T) {
 	if n := strings.Count(body, "<pre>errors &gt; "); n != 25 {
 		t.Errorf("%d versions in the table, want 25", n)
 	}
-	if !regexp.MustCompile(`<span class="del" data-ln="[ 0-9]*">-expr: errors &gt; 28</span>\n<span class="ins" data-ln="[ 0-9]*">&#43;expr: errors &gt; 29</span>\n<span class="same" data-ln="[ 0-9]*"> for: 2m</span>`).MatchString(body) {
+	if !regexp.MustCompile(`<span class="del" data-ln="[ 0-9]*"><del>-expr: errors &gt; 28</del></span>\n<span class="ins" data-ln="[ 0-9]*"><ins>&#43;expr: errors &gt; 29</ins></span>\n<span class="same" data-ln="[ 0-9]*"> for: 2m</span>`).MatchString(body) {
 		t.Error("the latest version isn't beside the one before")
 	}
 	if strings.Contains(body, "&#43;expr: errors &gt; 9<") {
@@ -1110,10 +1110,10 @@ func TestRuleTabNames(t *testing.T) {
 	}
 	s, _ := a11yServer(t)
 	for lang, want := range map[string][]string{
-		"en": {`<nav class="ruletabs" aria-label="This rule">`, `aria-current="page">Summary</a>`, `>Firings <span class="count">`, `>Proposals <span class="count">`},
-		"ko": {`<nav class="ruletabs" aria-label="이 규칙">`, `aria-current="page">요약</a>`, `>알림 <span class="count">`, `>변경 제안 <span class="count">`, `>버전 <span class="count">`, `>활동 <span class="count">`},
-		"es": {`<nav class="ruletabs" aria-label="Esta regla">`, `aria-current="page">Resumen</a>`, `>Disparos <span class="count">`},
-		"ja": {`<nav class="ruletabs" aria-label="このルール">`, `aria-current="page">概要</a>`},
+		"en": {`<nav class="ruletabs" aria-label="This rule">`, `aria-current="page">Rule summary</a>`, `>Firings <span class="count">`, `>Proposals <span class="count">`},
+		"ko": {`<nav class="ruletabs" aria-label="이 규칙">`, `aria-current="page">규칙 요약</a>`, `>알림 <span class="count">`, `>변경 제안 <span class="count">`, `>버전 <span class="count">`, `>활동 <span class="count">`},
+		"es": {`<nav class="ruletabs" aria-label="Esta regla">`, `aria-current="page">Resumen de la regla</a>`, `>Disparos <span class="count">`},
+		"ja": {`<nav class="ruletabs" aria-label="このルール">`, `aria-current="page">ルールの概要</a>`},
 	} {
 		r := httptest.NewRequest(http.MethodGet, "/rules/Errors", nil)
 		r.Header.Set("Accept-Language", lang)

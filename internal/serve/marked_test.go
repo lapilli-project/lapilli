@@ -439,7 +439,7 @@ func TestRulesDuringKind(t *testing.T) {
 			t.Fatalf("%s: %d\n%s", path, code, body)
 		}
 		out := map[string]string{}
-		for _, part := range strings.Split(body, `<td class="rule"><a href="/rules/`)[1:] {
+		for _, part := range strings.Split(body, `<th scope="row" class="rule id"><a href="/rules/`)[1:] {
 			name, _, _ := strings.Cut(part[:strings.Index(part, `"`)], "?")
 			// The firings, the first number after the rule's cells.
 			fired := part[strings.Index(part, `<td class="n">`)+len(`<td class="n">`):]

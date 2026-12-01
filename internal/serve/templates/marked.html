@@ -11,7 +11,7 @@ people and files: shown escaped, in <bdi>. */}}
 {{else}}{{template "empty" .Empty}}{{if not .Has}}<p class="quiet">{{tbdi "Or give --marked a file, or --mark an expression."}}</p>{{end}}{{end}}
 {{if .Cut}}<p class="quiet">{{t "The latest %d occurrences are listed." 100}}</p>{{end}}
 {{with .Windows}}<h2>{{t "Windows"}}</h2>
-<div class="scroll" tabindex="0" role="region" aria-label="{{t "Marked windows"}}"><table>
+<div class="scroll"><table><caption class="vh">{{t "Marked windows"}}</caption>
 <thead><tr><th scope="col">{{t "Window"}}</th><th scope="col">{{t "Kind"}}</th><th scope="col">{{t "Start"}}</th><th scope="col">{{t "End"}}</th><th scope="col">{{t "Repeats"}}</th><th scope="col">{{t "Team"}}</th><th scope="col">{{t "Labels"}}</th><th scope="col">{{t "From"}}</th></tr></thead>
 <tbody>{{range .}}<tr>
   <td><a href="{{$.Link (printf "/marked/%d" .ID)}}"><bdi>{{.Title}}</bdi></a>{{if .Declared}} {{template "declared"}}{{end}}</td><td><bdi>{{.Kind}}</bdi></td>
@@ -49,11 +49,11 @@ weeks before it, outside its kind. */}}
 {{define "markedform"}}<form method="post" action="/marked" class="grid">
   {{template "formerrors" .Back}}
   {{with .ID}}<input type="hidden" name="id" value="{{.}}">{{end}}
-  <label>{{t "Kind"}} <input id="f-kind" name="kind" required maxlength="32" pattern="[a-z][a-z0-9\-]*" value="{{.Back.Val "kind" .Kind}}" list="marked-kinds" {{.Back.Attr "kind" true}}></label>{{template "fnote" (.Back.Note "kind" (t "For example: %s" "sale"))}}
+  <label>{{t "Kind"}}<span class="req"> {{t "(required)"}}</span> <input id="f-kind" name="kind" required maxlength="32" pattern="[a-z][a-z0-9\-]*" value="{{.Back.Val "kind" .Kind}}" list="marked-kinds" {{.Back.Attr "kind" true}}></label>{{template "fnote" (.Back.Note "kind" (t "For example: %s" "sale"))}}
   <datalist id="marked-kinds">{{range .Kinds}}<option value="{{.}}"></option>{{end}}</datalist>
-  <label>{{t "Title"}} <input id="f-title" name="title" required maxlength="200" value="{{.Back.Val "title" .Title}}" {{.Back.Attr "title" true}}></label>{{template "fnote" (.Back.Note "title" (t "For example: %s" (t "Autumn sale")))}}
-  <label>{{t "Start"}} <input id="f-start" name="start" type="datetime-local" required value="{{.Back.Val "start" .Start}}" {{.Back.Attr "start" false}}></label>{{template "fnote" (.Back.Note "start" "")}}
-  <label>{{t "End"}} <input id="f-end" name="end" type="datetime-local" required value="{{.Back.Val "end" .End}}" {{.Back.Attr "end" false}}></label>{{template "fnote" (.Back.Note "end" "")}}
+  <label>{{t "Title"}}<span class="req"> {{t "(required)"}}</span> <input id="f-title" name="title" required maxlength="200" value="{{.Back.Val "title" .Title}}" {{.Back.Attr "title" true}}></label>{{template "fnote" (.Back.Note "title" (t "For example: %s" (t "Autumn sale")))}}
+  <label>{{t "Start"}}<span class="req"> {{t "(required)"}}</span> <input id="f-start" name="start" type="datetime-local" required value="{{.Back.Val "start" .Start}}" {{.Back.Attr "start" false}}></label>{{template "fnote" (.Back.Note "start" "")}}
+  <label>{{t "End"}}<span class="req"> {{t "(required)"}}</span> <input id="f-end" name="end" type="datetime-local" required value="{{.Back.Val "end" .End}}" {{.Back.Attr "end" false}}></label>{{template "fnote" (.Back.Note "end" "")}}
   {{template "windowrepeats" (windowForm .Back .Every .On)}}
   <label>{{t "Until (when it repeats; for good when empty)"}} <input id="f-until" name="until" type="date" value="{{.Back.Val "until" .Until}}" {{.Back.Attr "until" false}}></label>{{template "fnote" (.Back.Note "until" "")}}
   {{template "windowteams" (pickOf .Pick .Team .Back)}}

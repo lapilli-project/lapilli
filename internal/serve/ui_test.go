@@ -403,7 +403,7 @@ func TestDefaultTeam(t *testing.T) {
 func TestActionDisabled(t *testing.T) {
 	parallel(t)
 	disabled := func(label, why string) string {
-		return `<button type="button" disabled aria-describedby="action-why">` + label + `</button> <span id="action-why" class="why">` + why + `</span>`
+		return `<button type="button" aria-disabled="true" aria-describedby="action-why">` + label + `</button> <span id="action-why" class="why">` + why + `</span>`
 	}
 	check := func(t *testing.T, h http.Handler, who, path, want string) {
 		t.Helper()

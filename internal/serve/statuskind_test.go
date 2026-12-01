@@ -601,7 +601,7 @@ func firstElement(n *html.Node) *html.Node {
 func perfBadges(doc *html.Node, rule string) []*html.Node {
 	var out []*html.Node
 	for _, n := range allNodes(doc) {
-		holds := n.DataAtom == atom.Td && slices.Contains(strings.Fields(nodeAttr(n, "class")), "rule") ||
+		holds := (n.DataAtom == atom.Td || n.DataAtom == atom.Th) && slices.Contains(strings.Fields(nodeAttr(n, "class")), "rule") ||
 			n.DataAtom == atom.Div && nodeAttr(n, "class") == "rule-name"
 		if !holds || !slices.ContainsFunc(allNodes(n), func(c *html.Node) bool {
 			return (c.DataAtom == atom.A || c.DataAtom == atom.H1) && squashed(nodeText(c)) == rule

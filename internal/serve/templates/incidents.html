@@ -6,11 +6,11 @@
 <p class="quiet"><a href="{{$.Link "/settings#incident-sources" "tab" "status"}}">{{t "Where incidents come from, and whether each is alive"}}</a></p>
 {{with .Judged}}{{if .Total}}{{if or .Unreplayed $.View.Lead}}<p class="quiet">{{if .Unreplayed}}{{t "%d started before what was backtested, so nothing could have fired for them: they are not counted as missed." .Unreplayed}}{{end}}{{with $.View.Lead}} {{t "The first alert of a rule that isn't noisy came, at the median, %s." .}}{{end}}</p>{{end}}{{end}}{{end}}{{if .LateCut}}
 <p class="notice status-unknown">{{t "More firings came near the ends of incidents than one read looks at: past them, a firing that came after an incident isn't named, so an incident may read as nothing fired."}}</p>{{end}}
-<div class="scroll"><table>
+<div class="scroll"><table><caption class="vh">{{t "Incidents"}}</caption>
 <thead><tr><th scope="col">{{t "Incident"}}</th><th scope="col">{{t "Start"}}</th><th scope="col">{{t "End"}}</th><th scope="col">{{t "From"}}</th><th scope="col">{{t "Caught"}}</th></tr></thead>
 <tbody>{{range .Lines}}
 <tr class="{{.Status}}">
-  <td><a href="{{$.Incident .ID}}">{{.ID}}</a>{{if .Title}} {{.Title}}{{end}}{{range .Kinds}} <span class="badge status-unknown"><bdi>{{.}}</bdi></span>{{end}}{{if .With}}<br><span class="quiet">{{range $i, $w := .With}}{{if $i}}; {{end}}{{tbdi "with %s, %s to %s" $w.Signal (at $loc $w.Start) (at $loc $w.End)}}{{end}}{{with .WithMore}}; {{t "and %d more" .}}{{end}}</span>{{end}}</td>
+  <th scope="row" class="id"><a href="{{$.Incident .ID}}">{{.ID}}</a>{{if .Title}} {{.Title}}{{end}}{{range .Kinds}} <span class="badge status-unknown"><bdi>{{.}}</bdi></span>{{end}}{{if .With}}<br><span class="quiet">{{range $i, $w := .With}}{{if $i}}; {{end}}{{tbdi "with %s, %s to %s" $w.Signal (at $loc $w.Start) (at $loc $w.End)}}{{end}}{{with .WithMore}}; {{t "and %d more" .}}{{end}}</span>{{end}}</th>
   <td class="t">{{at $loc .Start}}</td><td class="t">{{at $loc .End}}</td>
   <td>{{if eq .Origin "file"}}{{t "incidents file"}}{{else if eq .Origin "ui"}}{{t "written here"}}{{else if eq .Origin "copy"}}{{t "copied in"}}{{else if .Signal}}{{tbdi "found by %s" .Signal}}{{else}}{{t "found from user impact"}}{{end}}</td>
   <td>{{if eq .Status "caught"}}<span class="{{status "incident" .Status}}"><span aria-hidden="true">✓</span> <a href="{{$.Rule .FirstRule}}"><bdi>{{.FirstRule}}</bdi></a>{{with .Lead}} {{.}}{{else}} {{.FirstDelay}}{{end}}</span>{{with .Earlier}}<br><span class="quiet">{{t "%s caught it first, noisy that week" .}}</span>{{end}}{{else if eq .Status "noisy"}}<span class="{{status "incident" .Status}}">◐ <a href="{{$.Rule .FirstRule}}"><bdi>{{.FirstRule}}</bdi></a> {{.FirstDelay}}, {{t "noisy"}}</span>{{else if eq .Status "missed"}}<span class="{{status "incident" .Status}}">{{if .After}}{{tbdi "✕ nothing in time; after its end: %s" .After}}{{else}}{{t "✕ nothing fired"}}{{end}}</span>{{else if eq .Status "unreplayed"}}<span class="status-unknown">? {{t "before what was backtested"}}</span>{{else if eq .Status "covered"}}{{t "covered by one written down"}}{{else}}{{t .Status}}{{end}}{{with .Nearly}}<br><span class="quiet">{{t "nearly caught by %s" .}}</span>{{end}}{{if .NearlyMore}} <span class="quiet">{{t "and %d more" .NearlyMore}}</span>{{end}}</td>
@@ -20,9 +20,9 @@
 {{if not $ro}}
 <details id="add" class="add"{{if .Add}} open{{end}}><summary>{{t "Write one down"}}</summary>
 <form method="post" action="/incidents" class="grid">
-  <label>{{t "Title"}} <input name="title" required maxlength="200" aria-describedby="inc-title-eg"></label>
+  <label>{{t "Title"}}<span class="req"> {{t "(required)"}}</span> <input name="title" required maxlength="200" aria-describedby="inc-title-eg"></label>
   <p class="field-note"><small class="hint-text" id="inc-title-eg">{{t "For example: %s" (t "Checkout errors")}}</small></p>
-  <label>{{t "Start"}} <input name="start" type="datetime-local" required></label>
+  <label>{{t "Start"}}<span class="req"> {{t "(required)"}}</span> <input name="start" type="datetime-local" required></label>
   <label>{{t "End"}} <input name="end" type="datetime-local"></label>
   <label>{{t "Labels"}} <input name="labels" aria-describedby="inc-labels-eg"> <span class="quiet">{{with .Match}}{{t "matched on %s" .}}{{else}}{{tbdi "not matched on: no --match"}}{{end}}</span></label>
   <p class="field-note"><small class="hint-text" id="inc-labels-eg">{{t "For example: %s" "service=checkout service=cart"}}</small></p>
@@ -101,7 +101,7 @@
 <form method="post" action="/incidents" class="grid">
   <input type="hidden" name="id" value="{{.ID}}">
   <label>{{t "Title"}} <input name="title" maxlength="200" value="{{.Title}}"></label>
-  <label>{{t "Start"}} <input name="start" type="datetime-local" required value="{{input $loc .Start}}"></label>
+  <label>{{t "Start"}}<span class="req"> {{t "(required)"}}</span> <input name="start" type="datetime-local" required value="{{input $loc .Start}}"></label>
   <label>{{t "End"}} <input name="end" type="datetime-local" value="{{input $loc .End}}"></label>
   <label>{{t "Labels"}} <input name="labels" value="{{.Labels}}"> <span class="quiet">{{if .Signal}}{{t "matched as its window was; with other labels, on %s, as any written down" (or $.View.Match (t "no label"))}}{{else}}{{with .Match}}{{t "matched on %s" .}}{{end}}{{end}}</span></label>
   <button>{{t "Save"}}</button>

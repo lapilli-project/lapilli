@@ -310,7 +310,7 @@ func (s *Server) sparkOf(l string, t *tallies, id int64) []spark {
 		un := u.Firings - u.White
 		const h = 18.0
 		wh, bh, uh := h*float64(x.White)/float64(most), h*float64(x.Black()-un)/float64(most), h*float64(un)/float64(most)
-		title := fmt.Sprintf("%s: %d ○ %d ●", s.l.Midnight(w).In(s.cfg.Loc).Format("01-02"), x.White, x.Black()-un)
+		title := tr(l, "%s: %d caught something, %d caught nothing", s.l.Midnight(w).In(s.cfg.Loc).Format("01-02"), x.White, x.Black()-un)
 		if un > 0 {
 			title += ", " + tr(l, "%d not judged", un)
 		}
@@ -3296,6 +3296,10 @@ var funcs = template.FuncMap{
 	"tbdi":     func(msg string, args ...any) template.HTML { return trBDI("en", msg, args...) },
 	"tin":      func(ctx, msg string) string { return trIn("en", ctx, msg) },
 	"incTitle": func(title string) string { return shownTitle("en", title) },
+	"savedWhat": func(what string) template.HTML {
+		t, _ := whatIn("en", what)
+		return template.HTML(template.HTMLEscapeString(t))
+	},
 	// shown is a text as a page shows what it can't change: an expression,
 	// a ruler's namespace, with what turns text around as U+FFFD.
 	"shown": rules.Shown,
@@ -3452,7 +3456,6 @@ var funcs = template.FuncMap{
 	},
 	"has": func(xs []string, x string) bool { return slices.Contains(xs, x) },
 	// sectionHint is a line on what a report section holds.
-	"savedWhat":   shownWhat,
 	"sectionHint": func(k string) string { return reportSectionHints[k] },
 	// sectionName is a report section as a person reads it, a text to
 	// translate.
@@ -3469,6 +3472,11 @@ var funcs = template.FuncMap{
 	},
 	// editsAny reports whether the reader may change anything a team has.
 	"editsAny": func(st statusView) bool { return !st.ReadOnly || len(st.Teams) > 0 },
+	// diffText is a diff line's class, sign and text, for the template that
+	// marks an inserted or a deleted line.
+	"diffText": func(class, op, text string) struct{ Class, Op, Text string } {
+		return struct{ Class, Op, Text string }{class, op, text}
+	},
 	// titled is the page with its title, as its h1 has it.
 	"titled": func(p page, title string) page {
 		p.Title = title

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{with .Title}}{{.}} · {{end}}Lapilli</title>
+<title>{{if .Form.Failed}}{{t "Error"}}: {{(index .Form.Errs 0).Msg}} · {{else if .Saved}}{{.Saved}} · {{end}}{{with .Title}}{{.}} · {{end}}Lapilli</title>
 <link rel="icon" href="{{static "mark-32.png"}}" sizes="32x32" type="image/png">
 <link rel="icon" href="{{static "mark-16.png"}}" sizes="16x16" type="image/png">
 <link rel="stylesheet" href="{{static "lapilli.css"}}">
@@ -95,7 +95,7 @@ screen opens and the sidebar a wide one keeps, and shown one at a time. */}}
 </nav>{{end}}
 
 {{/* A page's main action, or the button disabled, with why. */}}
-{{define "action"}}{{if .Href}}<a class="button{{if .Quiet}} quiet{{end}}" href="{{.Href}}">{{t .Label}}</a>{{else}}<span class="action-off"><button type="button" disabled aria-describedby="action-why">{{t .Label}}</button> <span id="action-why" class="why">{{tbdi .Why}}</span></span>{{end}}{{end}}
+{{define "action"}}{{if .Href}}<a class="button{{if .Quiet}} quiet{{end}}" href="{{.Href}}">{{t .Label}}</a>{{else}}<span class="action-off"><button type="button" aria-disabled="true" aria-describedby="action-why">{{t .Label}}</button> <span id="action-why" class="why">{{tbdi .Why}}</span></span>{{end}}{{end}}
 
 {{/* An empty state: nothing judged yet (first), nothing matching
 (notfound), or nothing left to do (done); all clear (Clear), ok, only where
