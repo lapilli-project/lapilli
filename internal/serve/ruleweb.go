@@ -1,6 +1,7 @@
 package serve
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"maps"
@@ -165,7 +166,8 @@ func tabsOf(v *ruleView) []ruleTab {
 func ruleActions(p page, v ruleView) []pageAction {
 	edits := !p.Status.ReadOnly || v.TeamID > 0 && slices.Contains(p.Status.Teams, v.TeamID)
 	as := []pageAction{mainAction(p, "Propose a change", !p.Status.ReadOnly, "editor", ""),
-		mainAction(p, "Add a task", edits, "editor", ""), mainAction(p, "Edit the note", edits, "editor", "")}
+		mainAction(p, "Add a task", edits, "editor", ""), mainAction(p, "Edit the note", edits, "editor", ""),
+		mainAction(p, "Add a quiet window for this rule", edits, "editor", "")}
 	// A team's editor, of another team's rule: whose editors may.
 	for i := 1; i < len(as); i++ {
 		if as[i].Why == "Editors only" && len(p.Status.Teams) > 0 && v.TeamID > 0 && v.Team != "" {
@@ -173,8 +175,9 @@ func ruleActions(p page, v ruleView) []pageAction {
 		}
 	}
 	to := []string{p.Link(v.Path+"#propose", "tab", "proposals"),
-		p.Link("/tasks", "rule", v.Name, "kind", "tune", "title", tr(p.Lang, "Tune %s", v.Name), "team", v.Team),
-		p.Link(v.Path+"#note", "edit", "note")}
+		p.Link("/tasks", "rule", v.Name, "kind", "tune", "title", tr(p.Lang, "Tune %s", v.Name), "for_team", v.Team),
+		p.Link(v.Path+"#note", "edit", "note"),
+		p.Link(cmp.Or(v.WindowFor, windowFor(v.Name, v.Team, nil)))}
 	ids, last := map[string]string{}, map[string]int{}
 	for i := range as {
 		// On the proposals tab the form there is the one filled action.
@@ -194,6 +197,22 @@ func ruleActions(p page, v ruleView) []pageAction {
 		as[i].Again = false
 	}
 	return as
+}
+
+// windowFor is the quiet windows page, its form open and filled in for a
+// rule: its name, its team's and its labels, as many as the form takes
+// (windowDraftFor).
+func windowFor(rule, team string, labels map[string]string) string {
+	q := url.Values{"for_rule": {rule}}
+	if team != "" {
+		q.Set("for_team", team)
+	}
+	for _, k := range slices.Sorted(maps.Keys(labels)) {
+		if labels[k] != "" && len(q["for_label"]) < 5 {
+			q.Add("for_label", k+"="+labels[k])
+		}
+	}
+	return "/windows?" + q.Encode() + "#add"
 }
 
 // ruleCond is something to check about a rule, as its header lists them:
@@ -421,6 +440,14 @@ func (s *ruleStrip) Latest() []stripDay {
 // versions of the rules over the strip's days, the earliest first; own,
 // its labels, as far as they are known.
 func (s *Server) glance(ctx context.Context, v *ruleView, t *tallies, vs []version, own map[string]string) error {
+	v.WindowFor = windowFor(v.Name, v.Team, own)
+	ts, err := s.l.Tasks(ctx, ledger.TaskQuery{Status: []string{"open", "doing"}, Rule: v.Name, Limit: 10})
+	if err != nil {
+		return err
+	}
+	for _, t := range ts {
+		v.OpenTasks = append(v.OpenTasks, openTask{t.ID, t.Title, t.Kind})
+	}
 	name := v.Name
 	now := s.now()
 	today := s.l.Day(now)

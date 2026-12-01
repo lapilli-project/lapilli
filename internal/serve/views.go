@@ -1340,8 +1340,20 @@ type responseCount struct {
 	Current bool
 }
 
+// openTask is a task as a rule's page lists it.
+type openTask struct {
+	ID          int64
+	Title, Kind string
+}
+
 type ruleView struct {
 	ruleLine
+	// WindowFor is the link that adds a quiet window for the rule, with
+	// its name, team and labels in the form.
+	WindowFor string
+	// OpenTasks are the tasks open or being done about the rule: said in
+	// its header, and in place of a button that would make another.
+	OpenTasks []openTask
 	// Signals are, with named impact signals, the rule entry that names
 	// it, the signals it is judged against, and what its record waits for.
 	Signals *ruleSignals
