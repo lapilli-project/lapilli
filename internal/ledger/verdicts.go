@@ -1532,3 +1532,19 @@ func (l *Ledger) ChangesGrouped(ctx context.Context, limit int) ([]Change, error
 	}
 	return out, nil
 }
+
+// VerdictOn reads what a change of one verdict was noted of ("verdict on
+// RULE {labels} at START", and, perhaps, that it was undone or taken
+// away): the rule and the start of its firing, and how it ended, "" for a
+// write, "undone", or "taken away". ok is false for a change that isn't of
+// one verdict.
+func VerdictOn(what string) (rule string, start time.Time, how string, ok bool) {
+	rule, _, start, ok = verdictOn(what)
+	switch {
+	case strings.HasSuffix(what, verdictUndone):
+		how = "undone"
+	case strings.HasSuffix(what, verdictTakenAway):
+		how = "taken away"
+	}
+	return rule, start, how, ok
+}

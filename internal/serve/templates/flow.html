@@ -3,14 +3,14 @@ write that worked says, what a form sent with a mistake says at its top and
 at its fields, and the danger zone that asks before something is deleted. */}}
 
 {{/* What a write that worked says, at the top of the page it lands on. */}}
-{{define "saved"}}{{with .Saved}}<p class="notice status-ok" role="status"><span class="sign" aria-hidden="true">✓</span> {{.}}</p>{{end}}{{end}}
+{{define "saved"}}{{with .Saved}}<p class="notice status-ok" role="status"><span class="sign" aria-hidden="true">✓</span> {{.}}{{with $.SavedHref}} <a href="{{$.Link .}}">{{t "View"}}</a>{{end}}</p>{{end}}{{end}}
 
 {{/* A form that came back: at the top of the page, so that it is seen where
 the form is far below, with where it is. */}}
 {{define "formtop"}}{{if .Form.Failed}}<div class="notice status-bad" role="alert"><p><span class="sign" aria-hidden="true">✕</span> {{t "Nothing was saved."}} {{(index .Form.Errs 0).Msg}} <a href="{{.Form.Anchor}}">{{t "Go to the form"}}</a></p></div>{{end}}{{end}}
 
 {{/* The same in the form, naming each field. */}}
-{{define "formerrors"}}{{if .Failed}}<div class="notice status-bad" id="form-errors"><p><span class="sign" aria-hidden="true">✕</span> {{t "Nothing was saved. What you typed is still here."}}</p><ul>{{range .Errs}}<li>{{if .Field}}{{if .Label}}<a href="#f-{{.Field}}">{{.Label}}</a>: {{end}}{{end}}{{.Msg}}</li>{{end}}</ul></div>{{end}}{{end}}
+{{define "formerrors"}}{{if .Failed}}<div class="notice status-bad" id="form-errors"><p><span class="sign" aria-hidden="true">✕</span> {{t "Nothing was saved. What you typed is still here."}}</p><ul>{{range .Errs}}<li>{{if .Field}}{{if .Label}}<a href="#f-{{.Field}}">{{.Label}}</a>: {{end}}{{end}}{{.Msg}}{{with .Href}} <a href="{{.}}">{{t "The open proposal"}}</a>{{end}}</li>{{end}}</ul></div>{{end}}{{end}}
 
 {{/* What is said under a field: an example of what it takes, never a
 placeholder, and the mistake in it. */}}

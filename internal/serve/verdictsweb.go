@@ -54,7 +54,7 @@ func (s *Server) postVerdict(w http.ResponseWriter, r *http.Request) {
 			s.oops(w, r, err)
 			return
 		}
-		back(w, r, s.verdictBack(r, k))
+		s.verdictDone(w, r, k, "verdict-undone")
 		return
 	}
 	c, err := verdictForm(r)
@@ -66,7 +66,23 @@ func (s *Server) postVerdict(w http.ResponseWriter, r *http.Request) {
 		s.oops(w, r, err)
 		return
 	}
-	back(w, r, s.verdictBack(r, k))
+	s.verdictDone(w, r, k, "verdict")
+}
+
+// verdictDone answers a verdict form that worked: back to where it was
+// sent from, at the firing's row, saying which firing it was for.
+func (s *Server) verdictDone(w http.ResponseWriter, r *http.Request, k ledger.FiringKey, saved string) {
+	to := s.verdictBack(r, k)
+	if f, err := s.l.FiringByID(r.Context(), k.ID); err == nil {
+		s.wroteAbout(w, r, to, saved, s.firingName(f))
+		return
+	}
+	back(w, r, to)
+}
+
+// firingName is a firing as a notice names it: its rule and its start.
+func (s *Server) firingName(f ledger.Firing) string {
+	return f.Rule + " " + f.Start.In(s.cfg.Loc).Format("01-02 15:04")
 }
 
 // verdictForm reads what a verdict form says: each part given, the rest
@@ -104,7 +120,14 @@ func valPtr[T any](v T) *T { return &v }
 // verdictBack is where a verdict form goes back to: back, when it is a
 // page of this server's, else the firing's day.
 func (s *Server) verdictBack(r *http.Request, k ledger.FiringKey) string {
-	return safeBack(r.PostFormValue("back"), "/firings?day="+k.Start.In(s.cfg.Loc).Format("2006-01-02"))
+	// A fragment, the row the form was on, is kept: it isn't a part of what
+	// safeBack reads.
+	b, frag, _ := strings.Cut(r.PostFormValue("back"), "#")
+	to := safeBack(b, "/firings?day="+k.Start.In(s.cfg.Loc).Format("2006-01-02"))
+	if frag != "" {
+		to += "#" + frag
+	}
+	return to
 }
 
 // bulkVerdict is "needed action" answered of the firings picked, 100 at

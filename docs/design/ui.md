@@ -3069,3 +3069,11 @@ Weighed and not done, in bundle 63:
   heading for each table, `aria-current`, text for each state); a person
   listening is still the check left to do, and the accessibility statement
   asks whoever meets a barrier to say so.
+
+### On-call and triage flows (deep audit)
+
+- Alert history takes a stretch of time as well as a day: `range=24h`, `range=night` (the asleep hours, the picked team's or the server's, that ended most recently; in progress ones run to now) and `range=digest` (since the week of the last posted digest ended), or `from` and `to` (`2026-11-02T22:00`, in the UI's zone, 14 days at most). The hour strip, the counts and every link carry the range; `day=` works as before. The overview's "Woken for nothing" tile links to `/firings?woken=1&from=&to=`: the firings that caught nothing and that a notification told of while people slept, by the same hours as the tile. The weekly digest holds links to the rules, the alert history and the overview of its week under `--external-url`.
+- A row's verdict forms go back to the list, at the row (`#firing-ID`), with a `saved` notice (`saved=verdict` or `real`, and `sref` naming the firing or incident, with a View link). Its controls sit under the rule's name, so on a phone they are in the frozen column.
+- A quiet window excuses firings in Lapilli's numbers; it doesn't silence alerts. The windows page, its form and its preview say so. A rule's page and a firing's row open the form filled in: `/windows?for_rule=&for_team=&for_label=#add`. A preview of a repeating window that starts after the four weeks began runs its repeats backward over them.
+- A task made from a suggestion's button (`suggested=1`) isn't made when one is open for what it is about: the reader lands on a `task-exists` notice with a link. A rule's page lists its open tasks. The assignee offers the names the ledger knows (flags, roles, past changes) and takes any text; the list has "Mine" and a due-date order. A rule's team goes to the task form as `for_team`, not as the page's `team`.
+- The activity log says a change as a sentence (`changeSaid`), the data below it without empty times.

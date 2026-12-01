@@ -393,7 +393,7 @@ func TestRuleActions(t *testing.T) {
 	s, _ := a11yServer(t)
 	_, body, _ := get(t, s.Handler(), "/rules/Errors?team=payments")
 	for _, want := range []string{`<a class="button" href="/rules/Errors?tab=proposals&amp;team=payments#propose">Propose a change</a>`,
-		`<a class="button quiet" href="/tasks?kind=tune&amp;rule=Errors&amp;team=payments&amp;title=Tune&#43;Errors">Add a task</a>`,
+		`<a class="button quiet" href="/tasks?for_team=payments&amp;kind=tune&amp;rule=Errors&amp;team=payments&amp;title=Tune&#43;Errors">Add a task</a>`,
 		`<a class="button quiet" href="/rules/Errors?edit=note&amp;team=payments#note">Edit the note</a>`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("no %s", want)
@@ -418,7 +418,8 @@ func TestRuleActions(t *testing.T) {
 	_, body, _ = get(t, s.Handler(), "/rules/Errors")
 	want := `<p class="rule-actions"><span class="action-off"><button type="button" disabled aria-describedby="rule-why-1">Propose a change</button></span> ` +
 		`<span class="action-off"><button class="quiet-button" type="button" disabled aria-describedby="rule-why-1">Add a task</button></span> ` +
-		`<span class="action-off"><button class="quiet-button" type="button" disabled aria-describedby="rule-why-1">Edit the note</button> ` +
+		`<span class="action-off"><button class="quiet-button" type="button" disabled aria-describedby="rule-why-1">Edit the note</button></span> ` +
+		`<span class="action-off"><button class="quiet-button" type="button" disabled aria-describedby="rule-why-1">Add a quiet window for this rule</button> ` +
 		`<span id="rule-why-1" class="why">Read-only: lapilli serve was started with --read-only</span></span> </p>`
 	if !containsPlain(body, want) {
 		t.Errorf("read-only: no %s", want)
@@ -447,7 +448,8 @@ func TestRuleActions(t *testing.T) {
 	_, body, _ = ui(t, r.Handler(), http.MethodGet, "/rules/Errors", "pat@example.com", "", nil)
 	for _, want := range []string{`<span id="rule-why-1" class="why">Editors only</span>`,
 		`<span class="action-off"><button class="quiet-button" type="button" disabled aria-describedby="rule-why-2">Add a task</button></span> ` +
-			`<span class="action-off"><button class="quiet-button" type="button" disabled aria-describedby="rule-why-2">Edit the note</button> ` +
+			`<span class="action-off"><button class="quiet-button" type="button" disabled aria-describedby="rule-why-2">Edit the note</button></span> ` +
+			`<span class="action-off"><button class="quiet-button" type="button" disabled aria-describedby="rule-why-2">Add a quiet window for this rule</button> ` +
 			`<span id="rule-why-2" class="why">Only <bdi>search</bdi>&#39;s editors</span></span>`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("a team's editor, of another team's rule: no %s", want)
