@@ -281,6 +281,22 @@ async function heatHover(lang) {
     const page = await context.newPage();
     for (const path of paths) {
       await page.goto(base + path);
+      // A split diff's removed and added cells keep their wash under the
+      // pointer, as a heat map's cells keep their shades.
+      const split = page.locator('table.diff-split tbody tr:has(td.del, td.ins)').first();
+      if (await split.count()) {
+        const washes = () => split.evaluate((tr) => [...tr.querySelectorAll('td.del, td.ins')].map((td) => getComputedStyle(td).backgroundColor));
+        await split.scrollIntoViewIfNeeded();
+        await page.mouse.move(0, 0);
+        const was = await washes();
+        await split.locator('td').first().hover();
+        const now = await washes();
+        const lost = was.map((c, i) => [c, now[i], i]).filter(([a, b]) => a !== b).map(([a, b, i]) => `cell ${i + 1}: ${a} became ${b}`);
+        if (lost.length) {
+          found.push({ rule: 'diff-hover', impact: 'moderate', path, lang, scheme: `${width}px ${scheme}`, nodes: lost.length,
+            targets: lost.slice(0, 3), help: 'A split diff\'s removed and added cells under the pointer keep their colours' });
+        }
+      }
       const rows = await page.locator('table.heat tbody tr').count();
       if (!rows) {
         continue;

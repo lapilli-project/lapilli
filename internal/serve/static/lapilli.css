@@ -558,8 +558,8 @@ table.weeks td.t .tag { white-space: normal; }
 .tile-spark circle { fill: var(--viz-caught); }
 /* Each tile links to the list that makes its number, over the same week. */
 a.tile-more { display: inline-block; margin-top: var(--sp-2); font-size: var(--fs-s); }
-/* A tile is one link: its whole face opens the list. Nothing else in it is
-   to be pressed. */
+/* A tile is one link: its whole face opens the list. A link of its own in the
+   tile (the basis of a number) is lifted above that face. */
 a.tile-more::after { content: ""; position: absolute; inset: 0; border-radius: var(--r-card); }
 @supports selector(:has(*)) {
   .tile:has(a.tile-more:hover) { border-color: var(--line-ui); }
@@ -576,6 +576,7 @@ a.tile-more::after { content: ""; position: absolute; inset: 0; border-radius: v
 .tile-under { font-size: var(--fs-s); font-weight: 600; }
 .tile-basis { font-size: var(--fs-s); }
 .tile-basis.status-unknown a { color: inherit; }
+.tile-basis a { position: relative; z-index: 1; }
 /* The week's numbers in a sentence, under the lede. */
 .headline { margin: 0 0 var(--sp-3); max-width: 46rem; font-size: var(--fs-l); }
 tfoot th, tfoot td { border-bottom: 0; border-top: 1px solid var(--line-strong); font-weight: 600; color: var(--ink); }
