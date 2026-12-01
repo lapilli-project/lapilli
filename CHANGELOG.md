@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+## [0.75.2] - 2026-12-01
+
+The web UI as a senior designer and a DevOps lead about to adopt it read
+it: a row of the overview's heat map no longer blanks under the pointer
+(since 0.11.0), the account and the language are one menu, and what an
+on-call engineer answers, what a number is judged against and what a page
+is called each say what they are.
+
+Nothing to do on upgrading: no schema change (the ledger stays at 036)
+and no flag changed. The notification channels have a Settings tab of
+their own; the old address still leads to them.
+
 ### Changed
 
 - The account and the language are one menu at the top bar's end, signed in
