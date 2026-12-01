@@ -102,6 +102,49 @@ what is left.
   don't. Forty-eight `/rules` at once, at two
   thousand rules, went from a peak of 1.4 GB of heap to 550 MB.
 
+## Tokens
+
+The stylesheet draws from five scales, defined at `:root` in
+`lapilli.css`. A value that is not on a scale is a deliberate literal and
+says why beside it.
+
+- **Type** (`--fs-*`): `xs` .8rem (a badge, a legend, a caption under a
+  number), `s` .9rem (the text of a table, a field, a button, a note: the
+  working size), `m` 1rem (body, `h3`, a menu), `l` 1.2rem (a card's `h2`, a
+  lead sentence), `xl` 1.4rem (a page's `h2`, the second tier's numbers),
+  `2xl` 2rem (a number in a panel, a phone's title), `3xl` 2.25rem (a
+  title, a tile's number). A chart's own words are in SVG units, not rem.
+  Headings: `h1` 3xl/500, `h2` xl/500, `h3` m/600 (set apart by weight, not
+  by size), a card's `h2` l.
+- **Space** (`--sp-1` to `--sp-8`): .25rem to 2rem, a 4 px step. A gap, a
+  margin or a padding is a step; a value between two steps is rounded to
+  the nearer. Not tokens: hairlines under .2rem, a negative offset that
+  cancels a neighbour's padding, a `calc()` that measures a column.
+- **Corners** (`--r-*`): `control` 8px (a field, a button, a notice, code
+  blocks, a menu), `card` 12px (a card, a tile, a panel, an empty state),
+  `pill` (a tag, a chip), `xs` 4px (a swatch, inline code, a heat cell).
+- **Shadows**: `--shadow-1` for what is lifted a little (the skip link, a
+  hovered name), `--shadow-2` for what floats over the page (a menu or a
+  list that opens). A card has none. An inset ring or a bar drawn as a
+  `box-shadow` (a picked row, a current tab) is a drawing, not a shadow.
+- **Surfaces**: two paddings, roomy (`--sp-4`: card, tile, panel, strip,
+  empty state, note, filter form, danger zone) and compact (`--sp-2
+  --sp-3`: notice, code, the bulk bar, the second tier's tiles, a statbar).
+  Two corners, as above. One rule each, near the top of the file.
+- **Tags**: a count, a mark, a state, a label and a filter are one look
+  (`.tag`, `.pill`, `.badge`, `.count`, `a.chip`, `span.chip`, a check's
+  summary, "+N" of labels) in two sizes: small (`xs`, in a row or beside a
+  name; badges, pills, tags, counts) and regular (`s`, picked or pressed:
+  chips and the checks' summary), in the five status kinds. A chip keeps
+  the control's colours (ink on the card, its edge 3:1).
+
+Literals kept on purpose: the sizes the wide tables were fitted at
+(`.85rem` and, in Spanish, `.77rem`, in the rules list, the heat map, the
+weeks and the goals tables), a field's 16 px on a phone (Safari zooms in
+under it), the header's and the bar's paddings on a phone (the title stays
+in the first 160 CSS px and the team and period on one row at 320), a
+table's 1.7 line height (a link in a cell is 24 CSS px tall).
+
 ## Status colours
 
 What a state is reads at a glance, as it does in Argo CD: fine, needs a
@@ -136,8 +179,7 @@ every one of these pairs, in light and dark, and resolves a token that
 names another (`var(--x)`), so a change to the palette that breaks one
 fails.
 
-`--better` and `--worse` are `--ok` and `--bad`, by those names still (a
-diff's `+` and `−` lines are them). The incidents chart's fills
+A diff's `+` and `−` lines are `--ok` and `--bad`. The incidents chart's fills
 (`--viz-good`, `--viz-warn`, `--viz-bad`: caught, only noisy rules,
 missed) are the kinds' hues as chart fills, dark mode its own: light
 `#198f68`, `#ae8809`, `#bc1523`, 3.95, 3.23 and 6.24:1 on the card; dark
