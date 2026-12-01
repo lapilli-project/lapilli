@@ -429,3 +429,49 @@ func TestPrecisionBasis(t *testing.T) {
 		t.Errorf("ko, 0: %q", got)
 	}
 }
+
+// TestIncidentsCountLine: with an incident that doesn't judge firings among
+// those listed, the incidents page's count line says how many do, the number
+// the overview's precision tile is judged against for the same week and
+// team; with all counting it stays the plain count.
+func TestIncidentsCountLine(t *testing.T) {
+	parallel(t)
+	all := drillServer(t, false) // apart from the ledger changed below, so no page is kept from before
+	for _, team := range []string{"", "payments", "search"} {
+		u := "/incidents?week=2026-10-26"
+		if team != "" {
+			u += "&team=" + team
+		}
+		if _, body := getAs(t, all.Handler(), u, ""); strings.Contains(body, " judged against") {
+			t.Fatalf("%q: every incident counts, and the line says some don't", team)
+		}
+	}
+	s := drillServer(t, false)
+	ledgerExec(t, s, "UPDATE incidents SET counts = 0 WHERE key = ?", "P-1")
+	for _, team := range []string{"", "payments", "search"} {
+		q := "/"
+		u := "/incidents?week=2026-10-26"
+		if team != "" {
+			q += "?team=" + team
+			u += "&team=" + team
+		}
+		d := viewOf(t, s, "overview", q, s.overview).(dashboard)
+		iv := viewOf(t, s, "incidents", u, s.incidentsPage).(incidentsView)
+		if got := d.Weeks[1].Incidents; got != iv.Judged.Total {
+			t.Errorf("%q: the tile counts %d incidents, the page %d judged against", team, got, iv.Judged.Total)
+		}
+		if team != "" {
+			continue
+		}
+		if iv.Judged.Total >= iv.Of {
+			t.Fatalf("P-1 doesn't count, yet %d of %d do", iv.Judged.Total, iv.Of)
+		}
+		want := fmt.Sprintf("%d incidents, %d of them judged against", iv.Of, iv.Judged.Total)
+		if iv.Judged.Total == 1 {
+			want = fmt.Sprintf("%d incidents, 1 of them judged against", iv.Of)
+		}
+		if _, body := getAs(t, s.Handler(), u, ""); !strings.Contains(body, want) {
+			t.Errorf("the count line doesn't say %q", want)
+		}
+	}
+}
