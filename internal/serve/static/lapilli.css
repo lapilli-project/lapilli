@@ -401,7 +401,7 @@ tbody th { border-bottom-color: var(--line); }
    cell it was: the row's name in the text's size and colour, which wraps. */
 th.id { font-size: inherit; font-weight: 400; color: var(--ink); white-space: normal; word-break: normal; }
 tbody tr:hover th.id { background: color-mix(in srgb, var(--panel) 55%, transparent); }
-tbody tr:hover td:not(.hc) { background: color-mix(in srgb, var(--panel) 55%, transparent); } /* a heat map's cell keeps its shade */
+tbody tr:hover td:where(:not(.hc)) { background: color-mix(in srgb, var(--panel) 55%, transparent); } /* a heat map's cell keeps its shade */
 td.n, th.n { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 /* A label's chips break anywhere, so the table would give them the least
    width it can: a rule's long name beside them left 47 px, a chip one
@@ -792,7 +792,9 @@ section.about h2, section.says h2 { margin-top: 0; }
 section.says dl { display: grid; grid-template-columns: max-content 1fr; gap: var(--sp-1) var(--sp-3); margin: var(--sp-2) 0; }
 section.says dt { color: var(--dim); }
 section.says dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
-p.row { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+/* A row of a button and links (a form's Write it down and Cancel) reads on
+   one line: the link on the button's text, not at its top. */
+p.row { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-2); }
 tr.task-done td, tr.task-dropped td { color: var(--dim); }
 
 /* The rules list: a chip for each filter in effect; a rule's badges, each a
