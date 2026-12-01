@@ -257,7 +257,6 @@ nav.crumbs [aria-current] { color: var(--ink); }
   /* The search page's bar (trust): the team picked and the search share a
      row, as the title stays within the first 160 CSS px of a phone. */
   .bar:has(form.find.here) .ctx { flex: 0 1 auto; }
-  .bar:has(form.find.here) .bar-right { flex: 1 1 11rem; width: auto; }
   .bar:has(form.find.here) form.find.here { flex-wrap: nowrap; }
   .bar:has(form.find.here) form.find.here label { flex: 1 1 0; min-width: 0; }
   /* A deep page's breadcrumb, a bar and the title: the title stays within
@@ -368,17 +367,12 @@ pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .875
 code { font-family: var(--mono); font-size: .85em; background: var(--panel); padding: .1em .4em; border-radius: 6px; }
 ul.plain { list-style: none; padding: 0; margin: 0; }
 ul.plain li { padding: .45rem 0; border-bottom: 1px solid var(--line); }
-.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: 0 2rem; }
-.cols > * { min-width: 0; }
 .chart { margin: 1rem 0; }
-.chart svg { width: 100%; max-width: 640px; height: auto; display: block; }
-.chart text { font-size: 11px; fill: var(--dim); }
 rect.w { fill: var(--white); stroke: var(--ink); stroke-width: .8; }
 rect.b { fill: var(--black); }
 .spark { vertical-align: middle; }
 .spark rect.w { stroke-width: .5; }
 .spark rect.u { fill: var(--viz-unjudged); stroke: var(--viz-nothing); stroke-width: .5; }
-.w-dot, .b-dot { font-weight: 600; }
 form.grid { display: grid; gap: .7rem; max-width: 34rem; }
 form.row { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: end; margin-bottom: 1rem; }
 /* A field's label holds it, a select as wide as its longest option among
@@ -398,8 +392,7 @@ input, select, textarea {
    native select at 27 px with only a min-height, and padding put a field
    at 37.5 px beside a 36 px button. Taller when its line is, as with a
    large minimum font size; a browser without lh keeps 36 px. */
-input:not([type=checkbox], [type=radio]), select:not([multiple], [size]) { box-sizing: border-box; height: var(--control-h); height: max(var(--control-h), calc(1lh + .4rem + 2px)); padding-block: .2rem; }
-select[multiple], select[size] { min-height: var(--control-h); }
+input:not([type=checkbox], [type=radio]), select { box-sizing: border-box; height: var(--control-h); height: max(var(--control-h), calc(1lh + .4rem + 2px)); padding-block: .2rem; }
 button {
   font: inherit; font-size: .95rem; font-weight: 500; line-height: 1.2; color: var(--on-accent); background: var(--accent); border: 1px solid transparent; border-radius: var(--control-r);
   min-height: var(--control-h); padding: .35rem 1rem; cursor: pointer; justify-self: start;
@@ -471,14 +464,12 @@ table.weeks td.t .tag { white-space: normal; }
    status kinds' hues as chart fills, in light and dark: 3:1 or more on the
    card, and each pair of them 8 or more apart (ΔE in OKLab, ×100) under
    protanopia and deuteranopia, caught and missed by lightness as well as
-   hue (TestChartFillsApart); always with an icon and a label. Better and
-   worse are ok and bad. */
+   hue (TestChartFillsApart); always with an icon and a label. */
 :root {
   --viz-caught: #2a6db3; --viz-nothing: #8d897c; --viz-ui: #eb6834;
   --viz-unjudged: #dedbd1;
   --viz-good: #198f68; --viz-warn: #ae8809; --viz-bad: #bc1523;
   --viz-grid: #e6e5dd; --viz-base: #c3c2b7; --viz-muted: #6a6a65;
-  --better: var(--ok); --worse: var(--bad);
   --h0: #eeede6; --h1: #d9d1f0; --h2: #bbaae6; --h3: #9a86d2; --h4: #6f59b0; --h5: #4a3888;
   --ht3: var(--ink); --ht4: #fcfcf8; --ht5: #fcfcf8;
 }
@@ -622,13 +613,7 @@ table.look-table td.look-task form.track, table.look-table td.look-task a.pill {
   table.look-table td { min-width: 13rem; }
   .scroll:has(> table.look-table) { scroll-padding-left: calc(34vw + .5rem); }
 }
-ol.actions { margin: .2rem 0 .6rem; padding-left: 1.2rem; }
-ol.actions li { padding: .3rem 0; }
 .look-what .quiet { margin-left: .25rem; }
-/* A rule with two or more things to look at: its name, then each. */
-.look-rule { font-weight: 600; }
-ul.look-lines { margin: .15rem 0 .1rem; padding-left: 1.1rem; list-style: disc; }
-ul.look-lines li { padding: .1rem 0; }
 table.heat { border-collapse: separate; border-spacing: 3px; width: auto; }
 table.heat th, table.heat td { border: 0; padding: 0 .3rem; }
 table.heat tbody tr:hover td { background: none; }
@@ -663,7 +648,6 @@ table.heat td.hc.h3 { color: var(--ht3); } table.heat td.hc.h4 { color: var(--ht
   .nav-side a[aria-current], .nav-menu a[aria-current], .menu-end a[aria-current],
   details.picker li a[aria-current], ul.seg a[aria-current] { forced-color-adjust: none; background: Highlight; color: HighlightText; }
   .tabs a[aria-current], nav.ruletabs a[aria-current] { text-decoration: underline; text-decoration-thickness: 3px; text-decoration-color: Highlight; text-underline-offset: 6px; }
-  .nav-side .nav-group a[aria-current], .nav-menu .nav-group a[aria-current] { background: none; color: inherit; }
 }
 /* The totals' headers wrap, Korean's between words; under a laptop's
    1,280 px a rule's name is cut sooner (laid whole over the row on hover or
@@ -707,8 +691,6 @@ a.sign { display: inline-block; min-width: 24px; min-height: 24px; text-align: c
 .pill { display: inline-block; font-size: .8rem; padding: .05rem .55rem; border-radius: 9999px; border: 1px solid transparent; background: var(--panel); color: var(--dim); white-space: nowrap; text-decoration: none; }
 .pill.dropped, .pill.retire { text-decoration: line-through; }
 form.track { display: block; margin-top: .35rem; }
-ol.actions form.track, ol.actions a.pill { display: inline-block; margin: .1rem 0 .1rem .6rem; vertical-align: middle; }
-ol.actions .action-off { display: inline-flex; margin: .1rem 0 .1rem .6rem; }
 textarea { width: 100%; padding: .45rem .6rem; }
 .criteria .field { margin: .8rem 0; max-width: 48rem; }
 .criteria .field > label, .criteria .field-name { display: block; margin: 0 0 .3rem; }
@@ -729,10 +711,8 @@ caption { caption-side: top; text-align: start; font-weight: 600; padding: .9rem
 td.state { white-space: nowrap; }
 table.sources .where { overflow-wrap: anywhere; }
 /* Sources' list: a source's row header holds its path or URL, so it
-   wraps there, as its cell does on Settings; its kind keeps its words,
-   and its last error breaks anywhere (bundle 67). */
+   wraps there, as its cell does on Settings; and its kind keeps its words (bundle 67). */
 table.sources tbody th { white-space: normal; min-width: 14rem; }
-table.sources td.err { overflow-wrap: anywhere; min-width: 10rem; }
 select { padding-inline: .45rem; }
 .comment-head { font-size: .95rem; }
 .comment-body { white-space: pre-wrap; overflow-wrap: anywhere; margin: .3rem 0; }
@@ -822,9 +802,6 @@ th[aria-sort=descending] a.sort::after { content: "\2193"; content: "\2193" / ""
 .rules-main table.rules-table th.n, .rules-main table.rules-table td.n, .rules-main table.rules-table th.wk12, .rules-main table.rules-table td.wk12 { width: 1%; }
 .rules-main table.rules-table td.name { width: 1%; }
 th.wk12 small { display: block; font-weight: 400; color: var(--dim); font-size: .75rem; }
-/* How a rule's team was found, under its name, as its page says it
-   (docs/design/ui.md, "Why a rule is a team's"). */
-.team-by { display: block; font-size: .8rem; color: var(--dim); }
 /* Narrower than 1200 CSS px, the rule's column has room: the 12 weeks'
    column is left out (each rule's page has them, and the table under its
    strip), and a label chip is a little smaller. */
@@ -1172,19 +1149,12 @@ ol.steps .t { font-variant-numeric: tabular-nums; color: var(--dim); font-size: 
 form.pick { margin: 0 0 .8rem; padding: .7rem .9rem; background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
 form.pick .pick-sets { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .8rem 1.2rem; }
 form.pick p.row { margin: .2rem 0 0; }
-details.pick-menu { margin: 0 0 .8rem; }
-details.pick-menu > form.pick { margin: .5rem 0 0; }
 /* The Manage page: a card for each of its pages. */
 .card-notify { margin: .6rem 0 0; padding-top: .5rem; border-top: 1px solid var(--line); }
 .card-notify > p { margin: 0 0 .3rem; }
 ul.manage-cards { list-style: none; margin: 1rem 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 1rem; }
 ul.manage-cards h2 { margin: 0 0 .3rem; font-size: 1.2rem; }
 ul.manage-cards p { margin: .2rem 0; }
-/* The Manage group's name, a link to its page: as the other groups' names,
-   underlined when pointed at and where the reader is. */
-.nav-side .nav-group a, .nav-menu .nav-group a { display: inline; padding: 0; border-radius: 0; color: inherit; font-weight: inherit; text-decoration: none; }
-.nav-side .nav-group a:hover, .nav-menu .nav-group a:hover { background: none; text-decoration: underline; }
-.nav-side .nav-group a[aria-current], .nav-menu .nav-group a[aria-current] { background: none; color: var(--ink); text-decoration: underline; }
 /* What the badges mean, by facet, near the filters. */
 details.badge-legend { margin: 0 0 .8rem; }
 details.badge-legend p.axis { margin: .6rem 0 .2rem; font-size: .9rem; font-weight: 600; color: var(--dim); }
@@ -1239,8 +1209,7 @@ details.howto p { margin: .3rem 0 0; max-width: 46rem; }
 @media (max-width: 959.98px), (pointer: coarse) {
   :root { --control-h: 2.75rem; }
   input, select, textarea, td.said select, .criteria textarea { font-size: 1rem; }
-  .nav-menu a, .menu-end a, .nav-menu .nav-group a, details.picker li a, details.picker li button, nav.ruletabs a { min-height: var(--control-h); }
-  .nav-menu .nav-group a { display: flex; align-items: center; }
+  .nav-menu a, .menu-end a, details.picker li a, details.picker li button, nav.ruletabs a { min-height: var(--control-h); }
   details.picker li a, details.picker li button { display: flex; align-items: center; }
   /* Chips stay inline-block, so that their words keep their spaces; the
      height is padding. */
@@ -1268,13 +1237,6 @@ details.howto p { margin: .3rem 0 0; max-width: 46rem; }
   .bar .ctx > details.picker .picked { min-width: 0; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .bar .ctx > ul.seg { flex: none; }
   details.picker > summary { padding-inline: .6rem; }
-  /* What to look at: an action a block, its button on its own line under
-     its words, at the start. */
-  section.look ol.actions > li { padding: .6rem 0; }
-  section.look ol.actions > li + li { border-top: 1px solid var(--line); }
-  section.look ol.actions form.track, section.look ol.actions .action-off { display: block; margin: .45rem 0 0; }
-  section.look ol.actions .action-off { display: flex; }
-  section.look ol.actions a.pill { display: block; width: fit-content; margin: .45rem 0 0; }
 }
 @media (max-width: 640px) {
   /* Where the bar has a team and a period, the period is a picker like the
@@ -1292,7 +1254,6 @@ details.howto p { margin: .3rem 0 0; max-width: 46rem; }
   td.rule { min-width: min(10rem, 46vw); max-width: 46vw; }
   /* What takes the focus scrolls to the right of the frozen column, not under it. */
   .scroll:has(> table td.rule) { scroll-padding-left: calc(46vw + .5rem); }
-  .rules-main tbody tr:is(:hover, .has-more:has(+ tr.more:hover)) td.rule { background: color-mix(in srgb, var(--panel) 55%, var(--bg)); }
   tbody tr:hover td.rule { background: color-mix(in srgb, var(--panel) 55%, var(--bg)); }
   /* A number's notes stay in view and are no wider than the box, and, as
      before, widen no column. */
