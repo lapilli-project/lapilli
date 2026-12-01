@@ -6,15 +6,8 @@
 {{define "comments"}}
 <section class="comments" id="comments">
 <h2>{{t "Comments"}}</h2>
-{{if .List}}<ul class="plain">{{range .List}}<li>
-  <div class="comment-head">{{if eq .Origin "tracker"}}<strong>{{.Author}}</strong> <span class="quiet">{{t "in the tracker"}}</span>{{else}}<strong>{{template "who" .By}}</strong>{{end}} <span class="quiet">{{at $.Loc .Created}}{{if ne .Updated .Created}} · {{t "edited"}}{{end}}</span></div>
-  <div class="comment-body">{{.Body}}</div>
-  {{if and (not $.ReadOnly) (or (eq .By $.Me) (eq .By "anonymous"))}}<details class="inline"><summary>{{t "Change"}}</summary>
-    <form method="post" action="/comments" class="grid"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="back" value="{{$.Back}}">
-      <textarea name="body" rows="3" maxlength="10000" required aria-label="{{t "Your comment"}}">{{.Body}}</textarea><button class="quiet-button">{{t "Save"}}</button></form>
-    <form method="post" action="/comments/{{.ID}}/delete"><input type="hidden" name="back" value="{{$.Back}}"><button class="quiet-button">{{t "Delete it"}}</button></form>
-  </details>{{end}}
-</li>{{end}}</ul>{{else}}<p class="quiet">{{t "Nothing said yet."}}</p>{{end}}
+{{if .List}}{{with .Older}}<details class="older-comments"><summary>{{if eq (len .) 1}}{{t "1 older comment"}}{{else}}{{t "%d older comments" (len .)}}{{end}}</summary><ul class="plain">{{range .}}{{template "comment" ($.Item .)}}{{end}}</ul></details>{{end}}
+<ul class="plain">{{range .Latest}}{{template "comment" ($.Item .)}}{{end}}</ul>{{else}}<p class="quiet">{{t "Nothing said yet."}}</p>{{end}}
 {{if not .ReadOnly}}<form method="post" action="/comments" class="grid">
   <input type="hidden" name="on" value="{{.On}}"><input type="hidden" name="key" value="{{.Key}}"><input type="hidden" name="back" value="{{.Back}}">
   <textarea name="body" rows="3" maxlength="10000" required aria-label="{{t "Your comment"}}" aria-describedby="comment-hint"></textarea>
@@ -23,6 +16,18 @@
 </form>{{end}}
 </section>
 {{end}}
+
+{{/* One comment of a thread: who, when, what, and, for its writer, the
+forms to change or delete it. */}}
+{{define "comment"}}{{$v := .V}}{{with .C}}<li>
+  <div class="comment-head">{{if eq .Origin "tracker"}}<strong>{{.Author}}</strong> <span class="quiet">{{t "in the tracker"}}</span>{{else}}<strong>{{template "who" .By}}</strong>{{end}} <span class="quiet">{{at $v.Loc .Created}}{{if ne .Updated .Created}} · {{t "edited"}}{{end}}</span></div>
+  <div class="comment-body">{{.Body}}</div>
+  {{if and (not $v.ReadOnly) (or (eq .By $v.Me) (eq .By "anonymous"))}}<details class="inline"><summary>{{t "Change"}}</summary>
+    <form method="post" action="/comments" class="grid"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="back" value="{{$v.Back}}">
+      <textarea name="body" rows="3" maxlength="10000" required aria-label="{{t "Your comment"}}">{{.Body}}</textarea><button class="quiet-button">{{t "Save"}}</button></form>
+    <form method="post" action="/comments/{{.ID}}/delete"><input type="hidden" name="back" value="{{$v.Back}}"><button class="quiet-button">{{t "Delete it"}}</button></form>
+  </details>{{end}}
+</li>{{end}}{{end}}
 
 {{define "tasklist"}}
 {{if .V}}<div class="scroll"><table>
@@ -53,7 +58,7 @@
 </form>{{end}}
 
 {{define "teams"}}{{$title := t "Teams"}}{{template "top" (titled . $title)}}{{$ro := not .Status.Admin}}{{with .View}}
-<div class="head"><h1>{{$title}}</h1>{{template "action" (quiet (mainAction $ "Add a team" (not $ro) "admin" ""))}}</div>
+<div class="head"><h1>{{dated $title}}</h1>{{template "action" (quiet (mainAction $ "Add a team" (not $ro) "admin" ""))}}</div>
 <p class="lede">{{t "A team owns the rules whose names match its pattern, or whose labels have its values, and the incidents with those values. A rule's own note can name its team instead. The overview, the rules and the tasks can be shown for one team."}}</p>
 {{template "saved" $}}{{template "formtop" $}}
 {{if and .Edit (not $ro) (not .Edit.Team.Declared)}}
@@ -88,7 +93,7 @@
 {{end}}{{template "bottom" .}}{{end}}
 
 {{define "windows"}}{{$title := t "Quiet windows"}}{{template "top" (titled . $title)}}{{$loc := .Loc}}{{$ro := .Status.ReadOnly}}{{with .View}}
-<div class="head"><h1>{{$title}}</h1>{{template "action" (quiet (mainAction $ "Add a quiet window" (editsAny $.Status) "team" ""))}}</div>
+<div class="head"><h1>{{dated $title}}</h1>{{template "action" (quiet (mainAction $ "Add a quiet window" (editsAny $.Status) "team" ""))}}</div>
 <p class="lede">{{t "Times when firings are expected to be noise, such as a deploy or maintenance."}}</p>
 <details class="howto"><summary>{{t "How it works"}}</summary><p class="quiet">{{t "A firing that starts in a quiet window and matches it, and catches nothing, is excused, counted as neither caught something nor caught nothing, so it doesn't weigh on the rule's precision. One that caught an incident still counts."}}</p></details>
 {{template "saved" $}}{{template "formtop" $}}
@@ -209,7 +214,7 @@ first, so that Enter in a field writes nothing. */}}
 {{end}}
 
 {{define "tasks"}}{{$title := t "Tasks"}}{{template "top" (titled . $title)}}{{$ro := .Status.ReadOnly}}{{with .View}}
-<div class="head"><h1>{{$title}}</h1>{{template "action" (quiet (mainAction $ "Add a task" (editsAny $.Status) "team" ""))}}</div>
+<div class="head"><h1>{{dated $title}}</h1>{{template "action" (quiet (mainAction $ "Add a task" (editsAny $.Status) "team" ""))}}</div>
 <p class="lede">{{t "Follow what is to be done about a rule or an incident, from open to done."}}</p>
 <details class="how"><summary>{{t "How it works"}}</summary><p>{{t "What is to be done about a rule or an incident: tune it, write one, retire one, decide on something. A task made from the overview remembers what it is about."}}</p></details>
 {{template "saved" $}}{{template "formtop" $}}
@@ -221,7 +226,7 @@ first, so that Enter in a field writes nothing. */}}
 {{end}}{{template "bottom" .}}{{end}}
 
 {{define "task"}}{{$title := print "#" .View.ID " " .View.Title}}{{template "top" (titled . $title)}}{{$loc := .Loc}}{{$ro := not (edits .Status .View.TeamID)}}{{with .View}}
-<div class="head"><h1>{{$title}}</h1>
+<div class="head"><h1>{{dated $title}}</h1>
   {{if $ro}}{{template "off" (quiet (offTeam $ "Edit" "task-why" .Team))}}{{else if not .Edit}}<a class="button quiet" href="{{$.Link (printf "/tasks/%d#edit" .ID) "edit" "1"}}">{{t "Edit"}}</a>{{end}}</div>
 {{template "saved" $}}{{template "formtop" $}}
 {{if and .Edit (not $ro)}}
@@ -256,7 +261,7 @@ first, so that Enter in a field writes nothing. */}}
 {{define "repeats"}}{{if eq .Every "day"}}{{t "every day"}}{{else if eq .Every "week"}}{{t "every week"}}{{else if eq .Every "month"}}{{t "every month"}} <code>{{.On}}</code>{{else if eq .Every "cron"}}{{t "by a cron expression"}} <code>{{.On}}</code>{{else}}{{t "once"}}{{end}}{{with .Until}}, {{t "until %s" .}}{{end}}{{end}}
 
 {{define "roles"}}{{$title := t "Roles"}}{{template "top" (titled . $title)}}{{$loc := .Loc}}{{with .View}}
-<h1>{{$title}}</h1>
+<h1>{{dated $title}}</h1>
 <p class="lede">{{t "Who may change what. The flags name the admins, the editors and the approvers, and the UI can't take a role they give. An admin can also give an editor's role here, of every team or of one: a team's editors change that team's tasks, quiet windows, reports and notes on its rules, and comment on what is its. The UI never makes an admin or an approver."}}</p>
 {{template "saved" $}}{{template "formtop" $}}
 <h2>{{t "Given by the flags"}}</h2>

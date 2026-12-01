@@ -3706,5 +3706,12 @@
  "During %s: 1 firing, and it caught nothing; precision %s inside, %s outside.": "%s の期間中: 発火 1 回は何も検知せず。適合率は期間内 %s、期間外 %s。",
  "During deploys: 1 firing, and it caught something; precision %s with them, %s without.": "デプロイ中: 発火 1 回は何かを検知。適合率は含めると %s、除くと %s。",
  "During deploys: 1 firing, and it caught nothing; precision %s with them, %s without.": "デプロイ中: 発火 1 回は何も検知せず。適合率は含めると %s、除くと %s。",
- "1 waiting proposal would need a new backtest before it is approved: its backtest's weeks would have a record where it had none, or none where it had one.": "承認待ちの提案 1 件は、承認の前に再バックテストが必要になります。バックテストした週に、記録がなかったところに記録ができるか、あったところからなくなるためです。"
+ "1 waiting proposal would need a new backtest before it is approved: its backtest's weeks would have a record where it had none, or none where it had one.": "承認待ちの提案 1 件は、承認の前に再バックテストが必要になります。バックテストした週に、記録がなかったところに記録ができるか、あったところからなくなるためです。",
+ "Pages of the list": "リストのページ",
+ "%d to %d of %d rules": "ルール %[3]d 件中 %[1]d〜%[2]d 件目",
+ "The previous": "前へ",
+ "%d rules on every page, in total": "全ページのルール %d 件の合計",
+ "1 older comment": "以前のコメント 1 件",
+ "%d older comments": "以前のコメント %d 件",
+ "%d more teams": "他のチーム %d 件"
 }

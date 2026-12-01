@@ -1,5 +1,5 @@
 {{define "reports"}}{{$title := t "Scheduled reports"}}{{template "top" (titled . $title)}}{{$loc := .Loc}}{{$ro := not .View.Teams}}{{if .Status.Admin}}{{$ro = false}}{{end}}{{$admin := .Status.Admin}}{{$none := ""}}{{if not .View.Dests}}{{$none = "Nowhere to send a report yet"}}{{end}}{{$may := not $ro}}{{if and (not .Status.ReadOnly) (not .Status.Admin) (not .View.Teams)}}{{$may = true}}{{$none = "No team yet: an editor makes a team's report"}}{{end}}{{with .View}}
-<div class="head"><h1>{{$title}}</h1>{{template "action" (quiet (mainAction $ "Add a report" $may "team" $none))}}</div>
+<div class="head"><h1>{{dated $title}}</h1>{{template "action" (quiet (mainAction $ "Add a report" $may "team" $none))}}</div>
 <p class="lede">{{t "Reports Lapilli sends on a schedule, each once for each span."}}</p>
 <details class="howto"><summary>{{t "How it works"}}</summary><p class="quiet">{{t "Each report is sent once for each span, through the outbox, when the ledger has the span. Admins make and change them; everyone sees them and a preview."}} {{t "A team's editors make their team's, to its own destination."}}</p></details>
 {{template "saved" $}}{{template "formtop" $}}
@@ -46,7 +46,7 @@ came back. */}}
 </form>{{end}}
 
 {{define "report"}}{{$title := .View.Name}}{{if .View.SetBy}}{{$title = t .View.Name}}{{end}}{{template "top" (titled . $title)}}{{$loc := .Loc}}{{$ro := not .Status.Admin}}{{with .View}}
-<div class="head"><h1>{{$title}}</h1>
+<div class="head"><h1>{{dated $title}}</h1>
   {{if .SetBy}}{{if $ro}}{{template "off" (quiet (offOf $ "Edit" "admin" "report-why"))}}{{else if not .Edit}}<a class="button quiet" href="{{$.Link "/reports/digest#edit" "edit" "1"}}">{{t "Edit"}}</a>{{end}}
   {{else if .Declared}}{{template "off" (quiet (offDeclared "Edit" "report-why"))}}
   {{else if .May}}{{if not .Edit}}<a class="button quiet" href="{{$.Link (printf "/reports/%d#edit" .ID) "edit" "1"}}">{{t "Edit"}}</a>{{end}}

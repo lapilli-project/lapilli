@@ -1,5 +1,5 @@
 {{define "incidents"}}{{$title := t "Incidents"}}{{template "top" (titled . $title)}}{{$loc := .Loc}}{{$ro := .Status.ReadOnly}}{{with .View}}
-<div class="head"><h1>{{$title}}</h1>{{$wk := ""}}{{$wkn := print .Weeks}}{{if .Week}}{{$wk = .Week}}{{$wkn = ""}}{{with $.Ctx.Weeks}}{{$wkn = print .}}{{end}}{{end}}{{template "action" (withHref (mainAction $ "Write one down" (not $ro) "editor" "") ($.Link "/incidents#add" "add" 1 "weeks" $wkn "week" $wk "source" .Source "signal" .Signal "state" .State))}}</div>
+<div class="head"><h1>{{dated $title}}</h1>{{$wk := ""}}{{$wkn := print .Weeks}}{{if .Week}}{{$wk = .Week}}{{$wkn = ""}}{{with $.Ctx.Weeks}}{{$wkn = print .}}{{end}}{{end}}{{template "action" (withHref (mainAction $ "Write one down" (not $ro) "editor" "") ($.Link "/incidents#add" "add" 1 "weeks" $wkn "week" $wk "source" .Source "signal" .Signal "state" .State))}}</div>
 <p class="lede">{{if .Week}}{{t "What went wrong in the week of %s, and what caught it." .Week}}{{else if eq .Weeks 1}}{{t "What went wrong in the last week, and what caught it."}}{{else}}{{t "What went wrong in the last %d weeks, and what caught it." .Weeks}}{{end}}</p>
 {{$of := ""}}{{if eq .Of 1}}{{$of = t "%d of 1 incident" (len .Lines)}}{{else}}{{$of = t "%d of %d incidents" (len .Lines) .Of}}{{end}}{{template "filterrow" (frow $ .Chips $of .Clear false)}}
 {{template "instantfacets" .Facets}}
@@ -34,7 +34,7 @@
 {{end}}{{template "bottom" .}}{{end}}
 
 {{define "incident"}}{{$title := .View.ID}}{{with .View.Title}}{{$title = print $title " " .}}{{end}}{{template "top" (titled . $title)}}{{$loc := .Loc}}{{$ro := .Status.ReadOnly}}{{with .View}}
-<div class="head head-start"><h1>{{$title}}</h1>{{template "verdictbadge" .}}</div>
+<div class="head head-start"><h1>{{dated $title}}</h1>{{template "verdictbadge" .}}</div>
 {{if and (eq .Status "missed") .Nearly (not $ro)}}{{with index .Nearly 0}}<p class="primary-next"><a class="button" href="{{$.Link "/tasks" "rule" .Rule "incident" $.View.ID "kind" "tune" "title" (t "Make %s catch %s" .Rule $.View.ID) "team" ""}}#add">{{t "Add a task: make %s catch it" .Rule}}</a> <span>{{.Text}}.</span></p>{{end}}{{end}}
 {{/* Its labels summed up: .Labels is the line its form changes, .Incident.Labels each name with its values. */}}{{$labels := labelsum .Incident.Labels}}
 <p class="lede">{{at $loc .Start}} → {{if .End.IsZero}}{{t "no end written down"}}{{else}}{{at $loc .End}}{{end}}{{if $labels.Names}} · {{template "labelnames" $labels}}{{end}}<br>

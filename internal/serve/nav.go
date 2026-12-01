@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"sync"
 )
@@ -204,7 +205,15 @@ type barView struct {
 	// is shown for it at once, with no script and no button to press after
 	// (bundle 69).
 	Teams, Periods []barLink
+	// TeamsMore are the teams a long list leaves behind "n more teams": the
+	// list shows All teams, the team in effect and the reader's own first.
+	TeamsMore []barLink
 }
+
+// barTeamsShown is how many teams the bar lists in full: with more, those
+// the reader edits and the one in effect are listed, and the rest are
+// behind a line that opens them (a list of fifty is two screens tall).
+const barTeamsShown = 12
 
 // barKeepBudget is the most of a page's other parameters, encoded, that
 // each of the bar's choices carries: past it, a choice carries the team,
@@ -272,7 +281,7 @@ func barOf(name string, r *http.Request, c pageCtx) barView {
 		// What a bulk write did is said once, not carried on.
 		// Nor is a form asked open (add=), nor, on the incidents page, the
 		// one week shown: a period is chosen to leave it.
-		but := append([]string{"team", "weeks", "add", "edit", "take"}, bulkParams...)
+		but := append([]string{"team", "weeks", "add", "edit", "take", "page"}, bulkParams...)
 		if name == "incidents" {
 			but = append(but, "week")
 		}
@@ -323,8 +332,13 @@ func barOf(name string, r *http.Request, c pageCtx) barView {
 		if b.Team {
 			b.Teams = append(b.Teams, barLink{Href: b.barHref("", true, keepWeeks), Text: "All teams", Current: c.Team == ""})
 			for _, name := range c.Teams {
-				b.Teams = append(b.Teams, barLink{Href: b.barHref(name, true, keepWeeks), Text: name, Raw: true,
-					Mine: c.Mine && name == c.Team, Current: name == c.Team})
+				l := barLink{Href: b.barHref(name, true, keepWeeks), Text: name, Raw: true,
+					Mine: c.Mine && name == c.Team, Current: name == c.Team}
+				if len(c.Teams) > barTeamsShown && !l.Current && !slices.Contains(c.Edits, name) {
+					b.TeamsMore = append(b.TeamsMore, l)
+					continue
+				}
+				b.Teams = append(b.Teams, l)
 			}
 		}
 		if b.Weeks {

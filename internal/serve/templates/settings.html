@@ -1,5 +1,5 @@
 {{define "settings"}}{{$title := t "Settings"}}{{template "top" (titled . $title)}}{{$loc := .Loc}}{{$ro := not .Status.Admin}}{{with .View}}{{$tab := .Tab}}
-<h1>{{$title}}</h1>
+<h1>{{dated $title}}</h1>
 <p class="lede">{{t "How firings are judged and which incidents they are judged against. A change here judges the ledger again, and is kept with who made it."}} <a href="/settings.yaml">settings.yaml</a> {{t "gives the changes as Helm values, to commit."}}</p>
 {{template "saved" $}}{{template "formtop" $}}
 {{if .LinkedOnlyJudging}}<p class="notice status-info" role="status"><span class="sign" aria-hidden="true">↻</span> {{t "Every firing is being judged again with it: until that is done, the pages show what was judged before."}}</p>{{end}}

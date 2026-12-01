@@ -3706,5 +3706,12 @@
  "During %s: 1 firing, and it caught nothing; precision %s inside, %s outside.": "%s 동안: 알림 1번은 오탐이었어요. 정탐률은 안에서 %s, 밖에서 %s.",
  "During deploys: 1 firing, and it caught something; precision %s with them, %s without.": "배포 중: 알림 1번은 정탐이었어요. 정탐률은 포함하면 %s, 제외하면 %s.",
  "During deploys: 1 firing, and it caught nothing; precision %s with them, %s without.": "배포 중: 알림 1번은 오탐이었어요. 정탐률은 포함하면 %s, 제외하면 %s.",
- "1 waiting proposal would need a new backtest before it is approved: its backtest's weeks would have a record where it had none, or none where it had one.": "승인 대기 중인 제안 1건은 승인 전에 다시 백테스트해야 해요. 백테스트한 주들에 기록이 없던 곳에 생기거나, 있던 곳에서 사라지기 때문이에요."
+ "1 waiting proposal would need a new backtest before it is approved: its backtest's weeks would have a record where it had none, or none where it had one.": "승인 대기 중인 제안 1건은 승인 전에 다시 백테스트해야 해요. 백테스트한 주들에 기록이 없던 곳에 생기거나, 있던 곳에서 사라지기 때문이에요.",
+ "Pages of the list": "목록 페이지",
+ "%d to %d of %d rules": "규칙 %[3]d개 중 %[1]d~%[2]d번째",
+ "The previous": "이전",
+ "%d rules on every page, in total": "모든 페이지의 규칙 %d개 합계",
+ "1 older comment": "이전 댓글 1개",
+ "%d older comments": "이전 댓글 %d개",
+ "%d more teams": "다른 팀 %d개"
 }

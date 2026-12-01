@@ -3517,6 +3517,7 @@ var funcs = template.FuncMap{
 	},
 	"ctl":         func(p page, a action) lookCtl { return lookCtl{p, a} },
 	"wbr":         wbr,
+	"dated":       dated,
 	"ruleActions": ruleActions,
 	"emptyOf": func(kind, title, text string) emptyView {
 		return emptyView{Kind: kind, Title: title, Text: text}

@@ -70,6 +70,14 @@ body {
   margin: 0; background: var(--bg); color: var(--ink);
   font: 16px/1.6 var(--sans); overflow-wrap: break-word;
 }
+/* Where a line breaks in a language with no spaces, or few (robustness):
+   Korean at its spaces, never inside a word ("조정하세/요"), one rule for
+   every text, not a patch on each component; a word longer than its box
+   still breaks (overflow-wrap, above). Japanese between its phrases where
+   the browser knows them, else between any two characters, as it always
+   has. */
+:lang(ko) { word-break: keep-all; }
+:lang(ja) { word-break: auto-phrase; }
 /* What a keyboard needs: a way past the sidebar to the page, and a ring
    round where the focus is. */
 .skip {
@@ -108,7 +116,7 @@ header.side ul { list-style: none; margin: 0; padding: 0; }
 header.side .nav-side ul, header.side .nav-menu ul { margin-left: .95rem; padding-left: .35rem; border-left: 1px solid var(--line-strong); }
 .nav-side a, .nav-menu a { display: flex; justify-content: space-between; align-items: center; gap: .5rem; padding: .3rem .7rem; border-radius: var(--control-r); color: var(--ink); text-decoration: none; }
 /* A page's name breaks at its spaces, in Korean too, not inside a word. */
-.nav-side a, .nav-menu a { word-break: keep-all; overflow-wrap: break-word; }
+.nav-side a, .nav-menu a { overflow-wrap: break-word; }
 .nav-side a:hover, .nav-menu a:hover { color: var(--ink); background: var(--panel); }
 .nav-side a[aria-current], .nav-menu a[aria-current] { color: var(--ink); font-weight: 600; background: var(--accent-wash); }
 /* A source failing, on the Data sources item, drawn as a count is, in the
@@ -288,7 +296,7 @@ details.picker li.group + li { margin-top: .3rem; padding-top: .3rem; border-top
 details.picker li form { margin: 0; display: block; }
 details.picker li button { display: block; width: 100%; padding: .35rem .7rem; border: 0; border-radius: var(--control-r); background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
 details.picker li button:hover { background: var(--panel); }
-details.picker li a { display: block; padding: .35rem .7rem; border-radius: var(--control-r); color: var(--ink); text-decoration: none; overflow-wrap: break-word; }
+details.picker li a { display: block; padding: .35rem .7rem; border-radius: var(--control-r); color: var(--ink); text-decoration: none; overflow-wrap: anywhere; }
 details.picker li a:hover { background: var(--panel); }
 details.picker li a[aria-current] { background: var(--accent-wash); font-weight: 600; }
 ul.seg { display: inline-flex; list-style: none; margin: 0; padding: 0; border: 1px solid var(--line-ui); border-radius: var(--control-r); overflow: hidden; }
@@ -308,7 +316,6 @@ button:disabled, button:disabled:hover { cursor: not-allowed; filter: none; colo
 /* A field of a form no one may send now, as a disabled button is drawn. */
 /* A Korean button breaks between its words, not inside one: Safari put
    "실제 문제였음" one syllable a line in a table's narrow column. */
-button:lang(ko), a.button:lang(ko) { word-break: keep-all; }
 input:disabled, select:disabled, textarea:disabled { cursor: not-allowed; color: var(--dim); background: var(--panel); border: 1px dashed var(--line-ui); }
 .why { font-size: .9rem; color: var(--dim); }
 /* Nothing to show: nothing judged yet, nothing matching, nothing to do. */
@@ -444,7 +451,7 @@ td.t { white-space: nowrap; }
    between their words (Korean at its spaces), the cells as close as the
    rules list's. */
 table.weeks th, table.weeks td { padding: .5rem .4rem; }
-table.weeks th { white-space: normal; word-break: keep-all; font-size: .85rem; }
+table.weeks th { white-space: normal; font-size: .85rem; }
 table.weeks td.t { white-space: normal; }
 table.weeks td.t .d { white-space: nowrap; }
 table.weeks td.t .tag { white-space: normal; }
@@ -573,8 +580,7 @@ svg.chart path.bad.partial { stroke: var(--viz-bad); }
 svg.chart path.line.partial { fill: none; stroke-dasharray: 4 3; stroke-width: 2; }
 svg.chart circle.pt.partial { fill: var(--card); stroke: var(--viz-caught); stroke-width: 2; }
 svg.chart line.noisy, svg.sym line.noisy { stroke: var(--viz-warn); stroke-width: 1.5; stroke-dasharray: 5 3; }
-svg.chart text.noisy-label { text-anchor: end; fill: var(--viz-warn); font-size: 12px; }
-@media (max-width: 640px) { svg.chart text.noisy-label { font-size: 17px; } }
+svg.chart text.noisy-label { text-anchor: end; fill: var(--viz-warn); font-size: 14px; }
 .key.partial { background: repeating-linear-gradient(135deg, var(--viz-caught) 0 2px, transparent 2px 4px); box-shadow: inset 0 0 0 1px var(--viz-caught); }
 td.hc.partial { outline: 1.5px dashed var(--viz-nothing); outline-offset: -2px; }
 table.heat th.hw small { font-size: .75rem; }
@@ -639,7 +645,7 @@ table.heat td.hc { height: 1.7rem; border-radius: 5px; }
    focus, above):
    the table, with its Episodes column, fits beside the sidebar at 1,200
    px (bundle 65). */
-table.heat thead th.n { white-space: normal; word-break: keep-all; }
+table.heat thead th.n { white-space: normal; }
 @media (max-width: 1279.98px) { table.heat th.hn { max-width: 11rem; } }
 /* A goal's weeks (the Goals page): a cell a week, its sign in the week's
    status colour, its value under it. */
@@ -658,6 +664,9 @@ table.goals td.gw .v { display: block; font-variant-numeric: tabular-nums; }
   svg.chart text { font-size: 19px; }
   svg.chart text.end { font-size: 20px; }
   svg.chart text.wk.alt { display: none; }
+  /* A drawing 580 wide in 264 CSS px (320 wide) is at .45: its words are
+     drawn at 25 units, to be 11 px and more; in 305 (360) at .53, 22. */
+  svg.chart text.noisy-label { font-size: 19px; }
   .tile-value { font-size: 2.1rem; }
   h1 { font-size: 2rem; }
 }
@@ -698,7 +707,6 @@ table.sources .where { overflow-wrap: anywhere; }
    wraps there, as its cell does on Settings; its kind keeps its words,
    and its last error breaks anywhere (bundle 67). */
 table.sources tbody th { white-space: normal; min-width: 14rem; }
-table.sources td.kind { word-break: keep-all; }
 table.sources td.err { overflow-wrap: anywhere; min-width: 10rem; }
 select { padding-inline: .45rem; }
 .comment-head { font-size: .95rem; }
@@ -725,18 +733,11 @@ tr.task-done td, tr.task-dropped td { color: var(--dim); }
 .filter-row p.of { margin: 0; color: var(--dim); font-size: .95rem; }
 .instant { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .6rem; margin: 0 0 .6rem; }
 .instant ul.seg { flex-wrap: wrap; max-width: 100%; }
-/* On a phone the quick filters are one row that scrolls sideways, its links
-   still reached by Tab, not a box of wrapped rows with a divider at the head
-   of each; a shadow at the edge that has more says there is more. */
+/* The quick filters: one row that scrolls sideways where it doesn't fit, as
+   the end of this file says; on a phone they are under the count, not
+   beside it. */
 @media (max-width: 640px) {
   .instant { flex-direction: column; align-items: stretch; }
-  .instant ul.seg { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; max-width: 100%;
-    background:
-      linear-gradient(to right, var(--bg) 30%, transparent) 0 0 / 2rem 100% no-repeat local,
-      linear-gradient(to left, var(--bg) 30%, transparent) 100% 0 / 2rem 100% no-repeat local,
-      linear-gradient(to right, color-mix(in srgb, var(--ink) 22%, transparent), transparent) 0 0 / .9rem 100% no-repeat scroll,
-      linear-gradient(to left, color-mix(in srgb, var(--ink) 22%, transparent), transparent) 100% 0 / .9rem 100% no-repeat scroll; }
-  .instant ul.seg li { flex: none; }
 }
 .instant ul.seg a .quiet { font-size: .85rem; margin-left: .25rem; }
 details.more-filters { margin: 0 0 .8rem; }
@@ -765,7 +766,7 @@ a.chip:hover { background: var(--accent-soft); }
    tighter still: the Episodes column fits at 1,070 px (bundle 65). */
 .rules-main table th, .rules-main table td { padding: .5rem .2rem; }
 .rules-main table th.n, .rules-main table td.n { padding-inline: .12rem; }
-.rules-main table th { white-space: normal; word-break: keep-all; font-size: .85rem; }
+.rules-main table th { white-space: normal; font-size: .85rem; }
 /* Spanish's headers are single long words (Redisparos, Episodios) that
    can't break: a little smaller, the rules list fits a laptop's 1,280 px
    and the heatmap 1,200 px, as the other languages' do (bundle 66).
@@ -809,17 +810,18 @@ th.wk12 small { display: block; font-weight: 400; color: var(--dim); font-size: 
    look at, one line in place of a disabled button on each. */
 p.bulk-off { margin: .6rem 0 .8rem; }
 p.look-off { margin: .3rem 0 0; }
-td.rule { min-width: 10rem; }
-td.rule bdi { overflow-wrap: anywhere; }
+/* The rule's column keeps 14rem, its words broken at their boundaries
+   (wbr), so that a long team's name, or the numbers, can't take it down to
+   a few letters; the team's column is capped, its name broken anywhere. */
+td.rule { min-width: 14rem; }
+td.name.team { min-width: 8rem; max-width: 11rem; }
 /* A firing's stone, and what people said of it, in the firings list and a
    rule's firings: the stone's words break between words, Korean's too, not
    a letter at a time; each form of a verdict on a line of its own, a select
    between its words and its button, so that a row stays a few lines tall. */
-td.stone { word-break: keep-all; }
 td.said { min-width: 17rem; }
 /* "paged no one" may take two lines: the column is a number's. */
 td.n.notified { white-space: normal; }
-td.n.notified:lang(ko) { word-break: keep-all; }
 /* A firing's controls are one group on a line, wrapping where the column
    is narrow: Alert history's rows stay a line or two tall. */
 td.said > form, td.said > p, td.said > details { margin: 0 0 .35rem; }
@@ -846,7 +848,14 @@ a.badge:hover { text-decoration: underline; }
 /* Many at once: a bar over a list whose rows are picked by a checkbox,
    what it can do to them, each its own button; and what it did, once. */
 fieldset.bulk-bar { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem .9rem; margin: 0 0 .8rem; padding: .6rem .8rem; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--card); min-width: 0; }
-fieldset.bulk-bar legend { padding: 0 .3rem; font-size: .9rem; font-weight: 600; color: var(--dim); }
+/* The legend is the bar's first line, inside it: a legend on the border
+   straddled the top edge of the bar fixed over the page, its words with the
+   page's text showing through beside it. The bar has no border, so there is
+   no line for it to sit on: the legend takes the place of the padding, and
+   the edge is a ring drawn inside (box-shadow), which holds in every
+   browser as a floated legend didn't. */
+fieldset.bulk-bar { border: 0; box-shadow: inset 0 0 0 1px var(--line-strong); padding: 0 .8rem .6rem; }
+fieldset.bulk-bar legend { padding: .6rem 0 .1rem; margin: 0; font-size: .9rem; font-weight: 600; color: var(--dim); }
 fieldset.bulk-bar p { margin: 0; flex-basis: 100%; }
 /* The rules list's controls for the rules picked, once one is: until then
    a line says what they do, so the list starts near the top; then they
@@ -861,7 +870,7 @@ fieldset.bulk-bar p { margin: 0; flex-basis: 100%; }
   main:has(.bulk-hint):not(:has(td.pick input:checked)) fieldset.bulk-bar { display: none; }
   main:has(.bulk-hint):has(td.pick input:checked) fieldset.bulk-bar {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; margin: 0; max-height: 45vh; overflow-y: auto;
-    border-radius: 12px 12px 0 0; box-shadow: 0 -6px 18px rgb(0 0 0 / .16);
+    border-radius: 12px 12px 0 0; box-shadow: inset 0 0 0 1px var(--line-strong), 0 -6px 18px rgb(0 0 0 / .16);
   }
   /* What takes the focus, or is scrolled to, stops above the bar; and the
      list's last rows can be scrolled clear of it, however tall it is. */
@@ -869,7 +878,9 @@ fieldset.bulk-bar p { margin: 0; flex-basis: 100%; }
   main:has(.bulk-hint):has(td.pick input:checked) { padding-bottom: calc(45vh + 1rem); }
 }
 /* How many are picked, counted by the page itself: each box ticked adds
-   one, and the bar, after the list, says it. */
+   one, and the bar, after the list, says it. Nothing between the boxes and the
+   bar may be a container (container-type, contain: style): its counters
+   are its own, and the bar would say 0 (robustness, bundle 1). */
 main:has(.bulk-hint) { counter-reset: picked; }
 td.pick input:checked { counter-increment: picked; }
 output.picked-n::before { content: counter(picked); }
@@ -923,15 +934,21 @@ svg.strip rect.hollow, svg.sym rect.hollow { fill: var(--card); stroke: var(--vi
 /* Marked windows' occurrences: one column for when, and headers that wrap,
    so that the ten columns fit beside the sidebar at 1,280 px. */
 table.occ th, table.occ td { padding-left: .45rem; padding-right: .45rem; }
-table.occ thead th { white-space: normal; word-break: keep-all; font-size: .85rem; vertical-align: bottom; }
+table.occ thead th { white-space: normal; font-size: .85rem; vertical-align: bottom; }
 table.occ td.t { white-space: nowrap; }
-table.timeline { table-layout: fixed; width: 100%; min-width: 38rem; }
-table.timeline th.tlr { width: 11rem; }
-table.timeline th.tld { width: 13rem; }
+table.timeline { table-layout: fixed; width: 100%; min-width: 43.5rem; }
+table.timeline th.tlr { width: 9rem; }
+table.timeline th.tld { width: 11rem; }
+@media (min-width: 1200px) { table.timeline th.tlr { width: 11rem; } table.timeline th.tld { width: 13rem; } }
 table.timeline th.tl, table.timeline td.tl { width: auto; min-width: 0; }
 table.timeline thead th.tl { padding-bottom: 0; }
 svg.tl-axis { display: block; width: 100%; height: auto; overflow: visible; }
-svg.tl-axis text { font-size: 9.5px; fill: var(--viz-muted); font-variant-numeric: tabular-nums; }
+/* The axis is drawn 360 wide and never narrower than that on the screen (the
+   table's floor below, and the box it is in scrolls), so its words are
+   11 CSS px at least; from 1200 CSS px it has room for more, and they are
+   9.5 units. */
+svg.tl-axis text { font-size: 11px; fill: var(--viz-muted); font-variant-numeric: tabular-nums; }
+@media (min-width: 1200px) { svg.tl-axis text { font-size: 9.5px; } }
 svg.tl-axis text.mark { fill: var(--ink); font-weight: 600; }
 svg.tl-axis line.edge { stroke: var(--accent); stroke-width: 1.5; }
 svg.tl-axis line.tick, svg.tl line.tick { stroke: var(--viz-base); stroke-width: 1; }
@@ -980,7 +997,6 @@ dl.panel dt { margin: 0; }
 dl.panel dd { margin: 0; font-size: .875rem; color: var(--dim); }
 /* A number's words wrap between them, Korean's too: "정탐 1건" isn't broken
    before 건. */
-dl.panel dd, .tile-label, .tile-of, .tile-delta { word-break: keep-all; }
 dl.panel dd.big { font: 500 2rem/1.2 var(--sans); color: var(--ink); margin: .15rem 0; overflow-wrap: anywhere; }
 details.def { margin: 0; }
 details.def > summary { color: var(--dim); font-size: .95rem; list-style: none; }
@@ -994,9 +1010,12 @@ svg.strip { display: block; width: 100%; height: auto; }
 /* Alert history's hour chart: a scale, and the hours not yet come drawn
    apart from quiet ones (design review, monitoring pages). */
 svg.strip line.scale { stroke: var(--viz-grid); stroke-width: 1; }
-svg.strip text.scale { font-size: 8px; fill: var(--viz-muted); text-anchor: end; font-variant-numeric: tabular-nums; }
 svg.strip rect.future, svg.sym rect.future { fill: none; stroke: var(--viz-base); stroke-width: 1; stroke-dasharray: 1.5 2; }
-figure.hours p.strip-ends { padding-left: 5.9%; }
+/* The hour chart's scale is the page's own type, beside the chart, not
+   drawn in it, where 8 units of a 500-wide drawing were 4 px on a phone. */
+.hours-chart { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: .35rem; }
+.hours-scale { display: flex; flex-direction: column; justify-content: space-between; align-items: flex-end; padding-block: 0 0; font-size: .8rem; line-height: 1; color: var(--viz-muted); font-variant-numeric: tabular-nums; }
+.hours-chart > p.strip-ends { grid-column: 2; }
 td.rule.firing-rule bdi { overflow-wrap: break-word; }
 svg.strip rect.caught, svg.sym rect.caught { fill: var(--viz-caught); }
 svg.strip circle.hole, svg.sym circle.hole { fill: var(--card); }
@@ -1068,6 +1087,9 @@ pre.diff { margin: .4rem 0 1rem; padding: .6rem .8rem; background: var(--card); 
    its lines alone. Flow: docs/design/ui.md, "A proposal's page". */
 pre.diff span { display: inline-block; min-width: calc(100% + 1.6rem); margin-inline: -.8rem; padding-inline: .8rem; box-sizing: border-box; }
 pre.diff span[data-ln]::before { content: attr(data-ln); color: var(--dim); margin-right: .8rem; white-space: pre; user-select: none; }
+/* A line that wraps hangs under its text, not under the numbers: the
+   numbers are 9 characters ("%4s %4s"), their margin .8rem, the sign one. */
+pre.diff span[data-ln] { padding-inline-start: calc(1.6rem + 10ch); text-indent: calc(-.8rem - 10ch); }
 pre.diff .del { color: var(--bad); background: var(--bad-wash); }
 pre.diff .ins { color: var(--ok); background: var(--ok-wash); }
 pre.diff .gap { color: var(--dim); font-style: italic; background: var(--panel); }
@@ -1236,8 +1258,7 @@ details.howto p { margin: .3rem 0 0; max-width: 46rem; }
   tbody tr:hover td.rule { background: color-mix(in srgb, var(--panel) 55%, var(--bg)); }
   /* A number's notes stay in view and are no wider than the box, and, as
      before, widen no column. */
-  .rules-main .scroll { container-type: inline-size; }
-  .rules-main p.row-notes { position: sticky; left: .4rem; width: 0; min-width: min(100%, calc(100cqw - 3rem)); max-width: calc(100cqw - 3rem); }
+  .rules-main p.row-notes { position: sticky; left: .4rem; width: 0; min-width: min(100%, calc(100vw - 4rem)); max-width: calc(100vw - 4rem); }
   /* The heatmap starts at the latest weeks; the rule's name stays. */
   .scroll:has(> table.heat) { direction: rtl; }
   /* ... from its last whole week: the week still going is left off a phone's. */
@@ -1251,3 +1272,78 @@ details.howto p { margin: .3rem 0 0; max-width: 46rem; }
   .strip-scroll { overflow-x: auto; direction: rtl; }
   .strip-scroll > * { direction: ltr; min-width: 40rem; }
 }
+
+/* Robustness under real content (bundle 1, deep audit). What people name
+   things is theirs: a rule at 150 characters in one word, a team at 64, an
+   incident titled with a URL. A flex item or an inline-block keeps
+   min-width: auto, the width of its longest word, and so pushed the page
+   sideways; the names are in <bdi>, which may break anywhere when it has
+   to, and nothing that holds one may refuse to shrink. */
+bdi { overflow-wrap: anywhere; }
+nav.crumbs, nav.crumbs li, ul.rule-facts li, ul.chips li { min-width: 0; max-width: 100%; }
+/* The trail's last item, the page's own name, is one line, cut with an
+   ellipsis where it doesn't fit; the title under it has all of it. */
+nav.crumbs li:last-child { display: flex; }
+nav.crumbs li:last-child > [aria-current] { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* The list, paged: a line saying which of how many, and the pages either
+   side. */
+nav.pager { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem 1.2rem; margin: .8rem 0; }
+nav.pager p { margin: 0; }
+/* The bar's long list of teams: the rest are behind one line that opens
+   them, a list within the list. */
+details.picker li.more-teams > details > summary { display: block; padding: .35rem .7rem; border-radius: var(--control-r); color: var(--accent); cursor: pointer; }
+details.picker li.more-teams > details > summary:hover { background: var(--panel); }
+details.picker li.more-teams > details > ul { list-style: none; margin: 0; padding: 0; }
+@media (max-width: 959.98px) { details.picker li.more-teams > details > summary { display: flex; align-items: center; min-height: var(--control-h); } }
+/* A thread's older comments, folded behind a line that counts them. */
+details.older-comments { margin: 0 0 .6rem; }
+details.older-comments > summary { color: var(--accent); cursor: pointer; }
+/* A date is read as one word: it breaks at no hyphen ("2026-11-/03"); a
+   heading, a title and a tile's label break so that the lines are of about
+   a length, not a word and then a last one. */
+.date { white-space: nowrap; }
+h1, h2, .tile-label { text-wrap: balance; }
+/* A picked row is told by its colour, a line at its start and the box:
+   the box alone is 18 px of a row, and a row's hover is 1.04 to the
+   page's. */
+tr:has(td.pick input:checked) td { background: var(--accent-soft); }
+tr:has(td.pick input:checked) td:first-child { box-shadow: inset 3px 0 var(--accent); }
+/* The quick filters are one row that scrolls where they don't fit, from a
+   phone to a laptop (they wrapped into a box of two rows, a divider at the
+   head of the second), the current one in view where the browser knows
+   scroll-initial-target; where it doesn't, narrower than where they fit
+   (1100 CSS px, Spanish's the longest) each is a button of its own, which
+   wraps as buttons do. */
+@media (max-width: 1100px) {
+  .instant ul.seg { border: 0; border-radius: 0; overflow: visible; gap: .3rem; }
+  .instant ul.seg a, .instant ul.seg li + li a { border: 1px solid var(--line-ui); border-radius: var(--control-r); }
+  @supports (scroll-initial-target: nearest) {
+    .instant ul.seg { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; max-width: 100%; gap: 0;
+      border: 1px solid var(--line-ui); border-radius: var(--control-r);
+      background:
+        linear-gradient(to right, var(--bg) 30%, transparent) 0 0 / 2rem 100% no-repeat local,
+        linear-gradient(to left, var(--bg) 30%, transparent) 100% 0 / 2rem 100% no-repeat local,
+        linear-gradient(to right, color-mix(in srgb, var(--ink) 22%, transparent), transparent) 0 0 / .9rem 100% no-repeat scroll,
+        linear-gradient(to left, color-mix(in srgb, var(--ink) 22%, transparent), transparent) 100% 0 / .9rem 100% no-repeat scroll; }
+    .instant ul.seg li { flex: none; }
+    .instant ul.seg a, .instant ul.seg li + li a { border: 0; border-radius: 0; }
+    .instant ul.seg li + li a { border-left: 1px solid var(--line-ui); }
+    .instant ul.seg a[aria-current] { scroll-initial-target: nearest; scroll-snap-align: center; }
+  }
+}
+/* A short window (a phone on its side, a page zoomed to 400%): the bar for
+   the rules picked is in the page, after the list, not fixed over it, so
+   that it takes no half of the window and scrolls with the rest. */
+@media (max-height: 479.98px) {
+  @supports selector(:has(*)) {
+    main:has(.bulk-hint):has(td.pick input:checked) fieldset.bulk-bar { position: static; max-height: none; overflow: visible; box-shadow: inset 0 0 0 1px var(--line-strong); border-radius: 12px; margin: 0 0 .8rem; }
+    html:has(.bulk-hint):has(td.pick input:checked) { scroll-padding-bottom: 0; }
+    main:has(.bulk-hint):has(td.pick input:checked) { padding-bottom: 2rem; }
+  }
+}
+/* The overview's charts on a narrow screen: their words at 11 CSS px and
+   more at every width (the drawing is 580 units wide, in the card's width
+   less its padding). */
+@media (max-width: 480px) { svg.chart text { font-size: 22px; } svg.chart text.end { font-size: 23px; } svg.chart text.noisy-label { font-size: 22px; } }
+@media (max-width: 360px) { svg.chart text { font-size: 25px; } svg.chart text.end { font-size: 26px; } svg.chart text.noisy-label { font-size: 25px; } }

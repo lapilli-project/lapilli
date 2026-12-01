@@ -3706,5 +3706,12 @@
  "During %s: 1 firing, and it caught nothing; precision %s inside, %s outside.": "Durante %s: 1 disparo, que no detectó nada; precisión %s dentro, %s fuera.",
  "During deploys: 1 firing, and it caught something; precision %s with them, %s without.": "Durante despliegues: 1 disparo, que detectó algo; precisión %s con ellos, %s sin ellos.",
  "During deploys: 1 firing, and it caught nothing; precision %s with them, %s without.": "Durante despliegues: 1 disparo, que no detectó nada; precisión %s con ellos, %s sin ellos.",
- "1 waiting proposal would need a new backtest before it is approved: its backtest's weeks would have a record where it had none, or none where it had one.": "1 propuesta en espera necesitaría un nuevo backtest antes de aprobarse: las semanas de su backtest tendrían registro donde no lo tenían, o ninguno donde lo tenían."
+ "1 waiting proposal would need a new backtest before it is approved: its backtest's weeks would have a record where it had none, or none where it had one.": "1 propuesta en espera necesitaría un nuevo backtest antes de aprobarse: las semanas de su backtest tendrían registro donde no lo tenían, o ninguno donde lo tenían.",
+ "Pages of the list": "Páginas de la lista",
+ "%d to %d of %d rules": "%d a %d de %d reglas",
+ "The previous": "Las anteriores",
+ "%d rules on every page, in total": "Las %d reglas de todas las páginas, en total",
+ "1 older comment": "1 comentario anterior",
+ "%d older comments": "%d comentarios anteriores",
+ "%d more teams": "%d equipos más"
 }

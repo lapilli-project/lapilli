@@ -602,6 +602,30 @@ type commentsView struct {
 	Loc           *time.Location
 }
 
+// commentsShown is how many comments are in view, the latest: the older
+// are folded behind a line that counts them, so that a thread of a
+// hundred is a page, not a day's reading.
+const commentsShown = 20
+
+// Older are the comments before the latest commentsShown, oldest first;
+// Latest, the rest, in the same order.
+func (v commentsView) Older() []ledger.Comment {
+	return v.List[:max(len(v.List)-commentsShown, 0)]
+}
+
+func (v commentsView) Latest() []ledger.Comment {
+	return v.List[max(len(v.List)-commentsShown, 0):]
+}
+
+// commentItem is a comment with the thread it is in, for its template.
+type commentItem struct {
+	V commentsView
+	C ledger.Comment
+}
+
+// Item is c, in this thread.
+func (v commentsView) Item(c ledger.Comment) commentItem { return commentItem{v, c} }
+
 func (s *Server) commentsView(r *http.Request, on, key string) (commentsView, error) {
 	cs, err := s.l.Comments(r.Context(), on, key)
 	ro := s.role(r) < editor
