@@ -2,6 +2,7 @@ package serve
 
 import (
 	"net/http"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -75,6 +76,15 @@ func TestOverviewOrderAndTable(t *testing.T) {
 			t.Fatalf("%q is out of its place (%d after %d)", x, i, at)
 		}
 		at = i
+	}
+	// The weeks' table is folded, closed, under its heading, said how many weeks it has.
+	if !regexp.MustCompile(`<h2 id="by-week">By week</h2>\s*<details class="weeks-fold"><summary>Show the \d+ weeks as a table</summary>\s*<div class="scroll" tabindex="0" role="region" aria-labelledby="by-week"><table class="weeks">`).MatchString(body) || strings.Contains(body, `<details class="weeks-fold" open`) {
+		t.Error("the weeks' table isn't a closed fold under its heading")
+	}
+	for _, x := range []string{"quiet-button\">Make it a task"} {
+		if strings.Contains(body, x) {
+			t.Errorf("Make it a task is still a boxed button: %s", x)
+		}
 	}
 	for _, x := range []string{">What</th>", ">Why</th>", ">Suggested action</th>", ">Task</th>", "backtest ", "4 weeks"} {
 		if !strings.Contains(body, x) {

@@ -97,6 +97,8 @@ async function fit(lang) {
     for (const f of fits) {
       for (const path of paths.filter(f.pages)) {
         await page.goto(base + path);
+        // The overview's weeks fold is closed until asked for; its table is measured open.
+        await page.evaluate(() => document.querySelectorAll('details.weeks-fold').forEach((d) => { d.open = true; }));
         const over = await page.evaluate((sel) => [...document.querySelectorAll(sel)]
           .filter((box) => box.offsetParent && box.querySelector('table'))
           .map((box) => box.querySelector('table').scrollWidth - box.clientWidth)

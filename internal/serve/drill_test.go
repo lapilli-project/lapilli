@@ -378,3 +378,54 @@ func TestStateCounts(t *testing.T) {
 		t.Error("P-1 isn't listed with all")
 	}
 }
+
+// TestPrecisionBasis: the overview's precision tile says how many incidents
+// written down it is judged against, the count the weeks' table gives for
+// that week (the team's, when one is picked), linked to that week's
+// incidents; with none, it says so, as not known.
+func TestPrecisionBasis(t *testing.T) {
+	parallel(t)
+	s := drillServer(t, false)
+	for _, team := range []string{"", "payments", "search"} {
+		q := "/"
+		if team != "" {
+			q += "?team=" + team
+		}
+		d := viewOf(t, s, "overview", q, s.overview).(dashboard)
+		last := d.Weeks[1]
+		var tl *tile
+		for i := range d.Tiles {
+			if d.Tiles[i].key == "Precision" {
+				tl = &d.Tiles[i]
+			}
+		}
+		if tl == nil || tl.Value == "–" {
+			t.Fatalf("%q: no precision tile with a number", team)
+		}
+		want, none := precisionBasis("", last.Incidents)
+		if last.Incidents == 0 || tl.Basis != want || tl.BasisNone != none {
+			t.Errorf("%q: the tile says %q, the table counts %d incidents", team, tl.Basis, last.Incidents)
+		}
+		if !strings.Contains(tl.BasisHref, "/incidents?week=2026-10-26") {
+			t.Errorf("%q: the basis links to %q", team, tl.BasisHref)
+		}
+		if _, body := getAs(t, s.Handler(), q, ""); !strings.Contains(body, `class="tile-basis"><a href="`) || !strings.Contains(body, tl.Basis) {
+			t.Errorf("%q: the page doesn't show %q", team, tl.Basis)
+		}
+	}
+	for _, c := range []struct {
+		n    int
+		want string
+		none bool
+	}{{0, "No incident written down that week", true}, {1, "Against 1 incident written down that week", false}, {7, "Against 7 incidents written down that week", false}} {
+		if got, none := precisionBasis("", c.n); got != c.want || none != c.none {
+			t.Errorf("%d incidents: %q, %v", c.n, got, none)
+		}
+	}
+	if got, _ := precisionBasis("ko", 1); got != "그 주에 기록된 인시던트 1건 기준" {
+		t.Errorf("ko, 1: %q", got)
+	}
+	if got, _ := precisionBasis("ko", 0); got != "그 주에 기록된 인시던트 없음" {
+		t.Errorf("ko, 0: %q", got)
+	}
+}

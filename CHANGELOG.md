@@ -9,6 +9,16 @@
   language, and in it a Language row that shows the language in use and opens
   to the choices, with a note that it is kept in this browser (in the phone's
   menu foot too).
+- Alert history answers whether a firing needed action the same way
+  everywhere: two toggle buttons, Needed and Not needed, in place of a select
+  and a Save button (pressing the saved answer again clears it), and three
+  buttons in the bulk bar. The quiet window link is "Add a quiet window", last
+  in the row, and the hint about picking firings sits above the table.
+- The overview's precision tile says how many incidents written down that week
+  it is judged against, linked to them, or that there are none.
+- The overview's By week table is folded under its heading, opened with "Show
+  the 12 weeks as a table", and "Make it a task" in What to look at is a text
+  button, so the page is shorter.
 
 ### Fixed
 

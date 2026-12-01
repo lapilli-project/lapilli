@@ -112,6 +112,7 @@
 </div>
 
 <h2 id="by-week">{{t "By week"}}</h2>
+<details class="weeks-fold"><summary>{{t "Show the %d weeks as a table" (len .Weeks)}}</summary>
 <div class="scroll" tabindex="0" role="region" aria-labelledby="by-week"><table class="weeks">
 <thead><tr><th scope="col" class="t">{{t "Week of"}}</th><th scope="col" class="n">{{t "Fired"}}</th><th scope="col" class="n">{{t "○ Caught"}}</th><th scope="col" class="n">{{t "● Nothing"}}</th>{{if .Stones.Unjudged}}<th scope="col" class="n">{{t "? Not judged"}}</th>{{end}}<th scope="col" class="n">{{t "Precision"}}</th><th scope="col" class="n">{{t "Noisy rules"}}</th><th scope="col" class="n">{{t "Refired"}}</th>{{if .Deploys}}<th scope="col" class="n">{{t "During deploys"}}</th>{{end}}<th scope="col" class="n">{{t "Incidents"}}</th><th scope="col" class="n">{{t "✓ Caught"}}</th><th scope="col" class="n">{{t "◐ Noisy only"}}</th><th scope="col" class="n">{{t "✕ Missed"}}</th></tr></thead>
 <tbody>{{range .Weeks}}
@@ -121,6 +122,7 @@
   <td class="n">{{n .Incidents}}</td><td class="n">{{n .Caught}}</td><td class="n">{{n .NoisyOnly}}</td><td class="n">{{if .Missed}}<span class="status-bad">{{.Missed}}</span>{{else}}{{.Missed}}{{end}}</td>{{end}}
 </tr>{{end}}</tbody>
 </table></div>
+</details>
 
 <div class="cards">
 <section class="card">
@@ -168,7 +170,7 @@ neither, as no record leaves it, in neither. */}}
   <div class="tile-label">{{$t.Label}}</div>
   <div class="tile-value">{{$t.Value}}</div>
   <div class="tile-of">{{or $t.Of " "}}</div>
-  {{template "tiledelta" $t}}
+  {{template "tiledelta" $t}}{{if $t.Basis}}<div class="tile-basis{{if $t.BasisNone}} status-unknown{{end}}">{{if $t.BasisNone}}<span aria-hidden="true">?</span> {{end}}<a href="{{.P.Link $t.BasisHref}}">{{$t.Basis}}</a></div>{{end}}
   {{if $t.Under}}<div class="tile-under status-warn"><span aria-hidden="true">⚠&#xFE0E;</span> {{$t.Under}}</div>{{end}}
   {{if $t.Spark}}<svg class="tile-spark" viewBox="0 0 96 24" preserveAspectRatio="none" role="img" aria-label="{{t "%s, eleven weeks: %s" $t.Label $t.Values}}"><path d="{{$t.Spark}}"/>{{if $t.Has}}<circle cx="{{$t.DotX}}" cy="{{$t.DotY}}" r="3"/>{{end}}</svg>{{end}}
   {{if $t.Href}}<a class="tile-more" href="{{.P.Link $t.Href}}">{{t $t.More}}<span class="vh">: {{$t.Label}}</span></a>{{end}}
@@ -180,9 +182,9 @@ neither, as no record leaves it, in neither. */}}
 
 {{/* The form that makes an action's task, of the fields its kind makes it
 of. */}}
-{{define "lookform"}}{{$a := .A}}{{if and $a.May $a.Goal}}<form method="post" action="/goals/task" class="track"><input type="hidden" name="goal" value="{{$a.Goal}}"><input type="hidden" name="team" value="{{$a.GoalTeam}}"><input type="hidden" name="week" value="{{$a.Week}}">{{with $a.Occurrence}}<input type="hidden" name="occurrence" value="{{.}}">{{end}}<input type="hidden" name="back" value="{{.P.Link .P.Path}}"><button class="quiet-button">{{t "Make it a task"}}</button></form>
-    {{else if and $a.May $a.Expect}}<form method="post" action="/expectations/task" class="track"><input type="hidden" name="rule" value="{{$a.Rule}}"><input type="hidden" name="expect" value="{{$a.Expect}}"><input type="hidden" name="week" value="{{$a.ExpectWeek}}"><input type="hidden" name="back" value="{{.P.Link .P.Path}}"><button class="quiet-button">{{t "Make it a task"}}</button></form>
-    {{else if $a.May}}<form method="post" action="/tasks" class="track"><input type="hidden" name="suggested" value="1"><input type="hidden" name="title" value="{{$a.Title}}"><input type="hidden" name="kind" value="{{$a.Kind}}"><input type="hidden" name="rule" value="{{$a.Rule}}"><input type="hidden" name="incident" value="{{$a.Incident}}"><input type="hidden" name="back" value="{{.P.Link .P.Path}}"><button class="quiet-button">{{t "Make it a task"}}</button></form>
+{{define "lookform"}}{{$a := .A}}{{if and $a.May $a.Goal}}<form method="post" action="/goals/task" class="track"><input type="hidden" name="goal" value="{{$a.Goal}}"><input type="hidden" name="team" value="{{$a.GoalTeam}}"><input type="hidden" name="week" value="{{$a.Week}}">{{with $a.Occurrence}}<input type="hidden" name="occurrence" value="{{.}}">{{end}}<input type="hidden" name="back" value="{{.P.Link .P.Path}}"><button class="text-button">{{t "Make it a task"}}<span class="vh">: <bdi>{{or $a.Name $a.Rule $a.Text $a.Title}}</bdi></span></button></form>
+    {{else if and $a.May $a.Expect}}<form method="post" action="/expectations/task" class="track"><input type="hidden" name="rule" value="{{$a.Rule}}"><input type="hidden" name="expect" value="{{$a.Expect}}"><input type="hidden" name="week" value="{{$a.ExpectWeek}}"><input type="hidden" name="back" value="{{.P.Link .P.Path}}"><button class="text-button">{{t "Make it a task"}}<span class="vh">: <bdi>{{or $a.Name $a.Rule $a.Text $a.Title}}</bdi></span></button></form>
+    {{else if $a.May}}<form method="post" action="/tasks" class="track"><input type="hidden" name="suggested" value="1"><input type="hidden" name="title" value="{{$a.Title}}"><input type="hidden" name="kind" value="{{$a.Kind}}"><input type="hidden" name="rule" value="{{$a.Rule}}"><input type="hidden" name="incident" value="{{$a.Incident}}"><input type="hidden" name="back" value="{{.P.Link .P.Path}}"><button class="text-button">{{t "Make it a task"}}<span class="vh">: <bdi>{{or $a.Name $a.Rule $a.Text $a.Title}}</bdi></span></button></form>
     {{end}}{{end}}
 
 {{/* The last run replayed none of the rules: plainly, with where to see why. */}}
