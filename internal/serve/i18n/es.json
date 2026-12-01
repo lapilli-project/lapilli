@@ -3887,5 +3887,8 @@
  "%d more teams": "%d equipos más",
  "Not known: this stretch is before the ledger began to hold firings, on %s. It doesn't mean nothing fired.": "No se sabe: este tramo es anterior a que el libro registrara disparos, el %s. No significa que no se disparara nada.",
  "Counted over the week shown.": "Contado en la semana mostrada.",
- "Counted over the %d weeks shown.": "Contado en las %d semanas mostradas."
+ "Counted over the %d weeks shown.": "Contado en las %d semanas mostradas.",
+ "Team (a team's event marks only the firings of its rules)": "Equipo (el evento de un equipo solo marca los disparos de sus reglas)",
+ "its team was removed: it marks nothing": "se eliminó su equipo: no marca nada",
+ "An event that repeats starts and ends as its first repeat; each repeat is shorter than the time between two.": "Un evento que se repite empieza y termina como su primera repetición; cada repetición es más corta que el tiempo entre dos."
 }

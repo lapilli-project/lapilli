@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- The event form (Marked windows) speaks of events, not quiet windows: its team
+  says a team's event marks only the firings of its rules, a removed team
+  says the event marks nothing, and the repeat note is an event's.
+
 ## [0.75.1] - 2026-12-01
 
 A deeper audit of the web UI, under the pages: what each number counts,

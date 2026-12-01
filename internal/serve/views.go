@@ -3506,11 +3506,26 @@ var funcs = template.FuncMap{
 	"windowForm": func(back formBack, every, on string) struct {
 		Back      formBack
 		Every, On string
+		Event     bool
 	} {
 		return struct {
 			Back      formBack
 			Every, On string
-		}{back, every, on}
+			Event     bool
+		}{back, every, on, false}
+	},
+	// eventForm is the same for a marked window (an event), which says
+	// it in an event's words.
+	"eventForm": func(back formBack, every, on string) struct {
+		Back      formBack
+		Every, On string
+		Event     bool
+	} {
+		return struct {
+			Back      formBack
+			Every, On string
+			Event     bool
+		}{back, every, on, true}
 	},
 	"everyText": func(every string) string {
 		return map[string]string{"day": "every day", "week": "every week", "month": "every month", "cron": "by a cron expression"}[every]
@@ -3518,28 +3533,57 @@ var funcs = template.FuncMap{
 	"list": func(xs ...string) []string { return xs },
 	// pickOf is the teams a form offers, and the one picked.
 	"pickOf": func(p teamPick, team int64, back formBack) struct {
-		Pick teamPick
-		Team int64
-		Back formBack
+		Pick  teamPick
+		Team  int64
+		Back  formBack
+		Event bool
 	} {
 		if back.On {
 			team, _ = strconv.ParseInt(back.Vals.Get("team"), 10, 64)
 		}
 		return struct {
-			Pick teamPick
-			Team int64
-			Back formBack
-		}{p, team, back}
+			Pick  teamPick
+			Team  int64
+			Back  formBack
+			Event bool
+		}{p, team, back, false}
+	},
+	// eventPick is pickOf for a marked window's form.
+	"eventPick": func(p teamPick, team int64, back formBack) struct {
+		Pick  teamPick
+		Team  int64
+		Back  formBack
+		Event bool
+	} {
+		if back.On {
+			team, _ = strconv.ParseInt(back.Vals.Get("team"), 10, 64)
+		}
+		return struct {
+			Pick  teamPick
+			Team  int64
+			Back  formBack
+			Event bool
+		}{p, team, back, true}
 	},
 	// windowTeam is a window's team, as the windows show it.
 	"windowTeam": func(team int64, names map[int64]string) struct {
-		Name    string
-		Removed bool
+		Name           string
+		Removed, Event bool
 	} {
 		return struct {
-			Name    string
-			Removed bool
-		}{names[team], team < 0}
+			Name           string
+			Removed, Event bool
+		}{names[team], team < 0, false}
+	},
+	// eventTeam is windowTeam for a marked window.
+	"eventTeam": func(team int64, names map[int64]string) struct {
+		Name           string
+		Removed, Event bool
+	} {
+		return struct {
+			Name           string
+			Removed, Event bool
+		}{names[team], team < 0, true}
 	},
 	"teamMap": func(team int64, name string) map[int64]string { return map[int64]string{team: name} },
 	// repeats is how a quiet window repeats, for the "repeats" template.

@@ -3887,5 +3887,8 @@
  "%d more teams": "他のチーム %d 件",
  "Not known: this stretch is before the ledger began to hold firings, on %s. It doesn't mean nothing fired.": "不明: この範囲は台帳が発火を保持し始めた %s より前です。発火がなかったという意味ではありません。",
  "Counted over the week shown.": "表示している 1 週間で数えています。",
- "Counted over the %d weeks shown.": "表示している %d 週間で数えています。"
+ "Counted over the %d weeks shown.": "表示している %d 週間で数えています。",
+ "Team (a team's event marks only the firings of its rules)": "チーム(チームのイベント期間はそのチームのルールの発火だけに印を付けます)",
+ "its team was removed: it marks nothing": "チームが削除されたため、何にも印を付けません",
+ "An event that repeats starts and ends as its first repeat; each repeat is shorter than the time between two.": "繰り返すイベント期間は最初の繰り返しと同じ時刻に始まり終わります。各回は次の回までの間隔より短くしてください。"
 }
