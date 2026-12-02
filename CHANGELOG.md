@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Changed
+
+- `github.com/aws/aws-sdk-go-v2` 1.47.8 → 1.48.0 (its `config`,
+  `credentials` and `service/sts` with it), `github.com/jackc/pgx/v5`
+  5.12.0 → 5.13.0, `github.com/oracle/oci-go-sdk/v65` 65.129.0 → 65.130.0
+  and `golang.org/x/text` 0.43.0 → 0.44.0. govulncheck finds nothing the
+  code calls, before or after.
+
 ## [0.75.4] - 2026-12-02
 
 A backtest for each question people ask of their alert rules: one
