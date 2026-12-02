@@ -985,6 +985,11 @@ Beyond the report:
   start with the pages before and after, and show PAGED for each rule that differs;
   where either side stopped short they start with "Pages not known: the work-out
   stopped: …" and show nothing as a number.
+- A comparison from `lapilli serve` (a pull request's report, and the MCP's
+  `compare`) has `track_record` when changes to rules have been measured:
+  `measured`, `as_predicted`, `fired_more`, `fired_fewer`, with `fired_more` plus
+  `fired_fewer` being `measured` less `as_predicted`. `lapilli verdict --compare`
+  never has it. Its text and Markdown end with a line of it.
 - An expectation's budget `pages` is the most pages a week sends, counted as
   `week` counts firings: by the firings' own weeks.
 

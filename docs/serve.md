@@ -837,7 +837,10 @@ from the same ledger. Each change to the rules it reviewed is measured: the
 replay of the week before was its prediction, and the four weeks either
 side are what came of it, as firings a week, incidents caught, firings
 fewer since than at the rule's rate before (a rule written counts as
-more), and whether it came out as predicted. Beside them: the weeks before
+more), and whether it came out as predicted: within a quarter, or two
+firings a week, of what the replay said, scaled by how the week before it
+compares with the weeks around it. One that didn't says which way: it fired
+more than predicted, or fewer (`off`: `more` or `fewer` in the API). Beside them: the weeks before
 `lapilli serve` began and the latest (precision, firings and ● a week,
 incidents missed); whether the record is kept up (two weeks without an
 incident written down is flagged, since every firing then reads as ●;
@@ -849,6 +852,17 @@ a line of it, `/api/v1/outcomes` has it as JSON, and `/metrics` has
 `lapilli_serve_incident_last_timestamp_seconds` and `lapilli_serve_edits`,
 so an alert can say when the record goes quiet. Nothing is sent anywhere,
 and reading a page isn't counted.
+
+The count of changes measured, as predicted, and not (more, or fewer) is a
+track record of how far a replay here has held, and it is shown beside each
+new backtest. On a proposal's page, under its backtest, it is one quiet
+line, then another for the proposal's own rule when a change to it was
+measured, linking to the Outcomes page. A pull request's comment ends with
+one line, and `compare` of the MCP answers with it. It is the outcomes'
+own count, worked out by the same code for the same hour, and is left out
+while nothing has been measured. It says how far this deployment's history
+and rules have let a replay predict the week before a change; it doesn't
+make the new backtest's numbers more or less right.
 
 ## Accessibility and languages
 
@@ -1384,7 +1398,9 @@ The comment's heading says lapilli serve's record judged it. It holds the
 rules' names and labels as the pull request wrote them, the counts, and
 the incidents the change catches differently, by their ids: their titles,
 written in a tracker, only for an entry that says `incident_titles:
-true`. No label of a series a rule read, no word of what the history
+true`. Once any change has been measured, it ends with a line of how many
+came out as predicted, how many fired more and how many fewer (counts: no
+rule, no incident; the JSON has them as `track_record`). No label of a series a rule read, no word of what the history
 answered, nothing of where it is; the JSON leaves out each side's
 incidents, the thresholds and hours it was judged by, and the impact
 signals. The Run history page
