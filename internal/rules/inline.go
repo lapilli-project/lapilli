@@ -605,7 +605,7 @@ func keysOfLabels(m map[string]string) func(yield func(string) bool) {
 // rewrite is expr with each read of a recording rule that differs written,
 // "" why when it could be, in the rule at depth, and how deep it reads.
 func (w *writer) rewrite(expr string, depth int) (string, int, string) {
-	_, reads, err := readsOf(expr, w.d.differ)
+	text, reads, err := readsOf(expr, w.d.differ)
 	if err != nil {
 		return "", 0, whyUnreadable
 	}
@@ -635,13 +635,118 @@ func (w *writer) rewrite(expr string, depth int) (string, int, string) {
 		if !ok {
 			return "", 0, whyTooLong
 		}
-		out = out[:r.start] + r.form(f, x.interval) + out[r.end:]
+		form := r.form(f, x.interval)
+		if afterGroup(text, r.start) {
+			// Not a parenthesis: group_left (...) is its list of labels.
+			form = `label_replace(` + form + `, ` + strconv.Quote(markLabel) + `, "", "", "")`
+		}
+		from, to := r.start, r.end
+		if from2, closeAt, ok := absentArg(text, r); ok {
+			// absent labels its result by the selector's matchers: so a
+			// read that isn't one any more is given them.
+			set, valid := absentLabels(r.matchers)
+			if !valid {
+				return "", 0, whyUnreadable
+			}
+			if len(set) > 0 {
+				form = expr[from2:r.start] + form + expr[r.end:closeAt+1]
+				for _, k := range slices.Sorted(keysOfLabels(set)) {
+					form = `label_replace(` + form + `, ` + strconv.Quote(k) + `, ` + replacement(set[k]) + `, "", "")`
+				}
+				from, to = from2, closeAt+1
+			}
+		}
+		out = out[:from] + form + out[to:]
 		if len(out) > maxExpr {
 			return "", 0, whyTooLong
 		}
 	}
 	return out, height, ""
 }
+
+// afterGroup reports whether the read that starts at i in text comes right
+// after group_left or group_right with no list of labels.
+func afterGroup(text string, i int) bool {
+	word := wordBefore(text, i)
+	return strings.EqualFold(word, "group_left") || strings.EqualFold(word, "group_right")
+}
+
+// wordBefore is the word that ends just before i in text, past spaces; ""
+// when something else does.
+func wordBefore(text string, i int) string {
+	for i > 0 && strings.IndexByte(" \t\n\r", text[i-1]) >= 0 {
+		i--
+	}
+	j := i
+	for j > 0 && isWordByte(text[j-1]) {
+		j--
+	}
+	return text[j:i]
+}
+
+// absentArg reports whether the read r in text is the whole argument of
+// absent( or absent_over_time(, as Prometheus 3.5.0 takes it, in
+// parentheses or not: where that call starts, and where its closing
+// parenthesis is.
+func absentArg(text string, r recRead) (from, closeAt int, ok bool) {
+	skipBack := func(i int) int {
+		for i > 0 && strings.IndexByte(" \t\n\r", text[i-1]) >= 0 {
+			i--
+		}
+		return i
+	}
+	i, depth := skipBack(r.start), 0
+	for {
+		if i == 0 || text[i-1] != '(' {
+			return 0, 0, false
+		}
+		i--
+		depth++
+		word := wordBefore(text, i)
+		if word == "absent" || word == "absent_over_time" {
+			from = skipBack(i) - len(word)
+			break
+		}
+		if word != "" {
+			return 0, 0, false
+		}
+		i = skipBack(i)
+	}
+	k := r.end
+	for ; depth > 0; depth-- {
+		for k < len(text) && strings.IndexByte(" \t\n\r", text[k]) >= 0 {
+			k++
+		}
+		if k >= len(text) || text[k] != ')' {
+			return 0, 0, false
+		}
+		k++
+	}
+	return from, k - 1, true
+}
+
+// absentLabels are the labels Prometheus 3.5.0 gives the result of absent
+// of a selector with matchers ms: a label named by one matcher alone, an =
+// one, and not by two or more of any kind; false when one of them can't be
+// set by label_replace. A label whose value is empty is none.
+func absentLabels(ms []nameMatcher) (map[string]string, bool) {
+	count := map[string]int{}
+	for _, m := range ms {
+		count[m.label]++
+	}
+	set := map[string]string{}
+	for _, m := range ms {
+		if m.op == "=" && count[m.label] == 1 && m.value != "" {
+			if !legacyLabel.MatchString(m.label) {
+				return nil, false
+			}
+			set[m.label] = m.value
+		}
+	}
+	return set, true
+}
+
+var legacyLabel = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_]*$`)
 
 // markLabel is the label of Lapilli's own that marks the series a matcher
 // matches while it is written. Written in two parts so that it isn't taken

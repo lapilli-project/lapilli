@@ -55,6 +55,23 @@ func TestInlineForms(t *testing.T) {
 		{"at a negative time", `r:a @ -100`, `last_over_time((‹X›)[60s:60s] @ -100)`},
 		{"at an exponent", `r:a @ 1e+3 - up`, `last_over_time((‹X›)[60s:60s] @ 1e+3) - up`},
 		{"at start then a subtraction", `r:a @ start()-up`, `last_over_time((‹X›)[60s:60s] @ start())-up`},
+		{"absent", `absent(r:a{job="x"})`, `label_replace(absent((` + m(`"job"`, `"x"`) + `and` + tail + `)), "job", "x", "", "")`},
+		{"absent with spaces", `absent( r:a{job="x"} )`, `label_replace(absent( (` + m(`"job"`, `"x"`) + `and` + tail + `) ), "job", "x", "", "")`},
+		{"absent_over_time", `absent_over_time(r:a{job="x"}[5m])`, `label_replace(absent_over_time((` + m(`"job"`, `"x"`) + `and` + tail + `)[5m:60s]), "job", "x", "", "")`},
+		{"absent of no matcher", `absent(r:a)`, `absent((‹X›))`},
+		{"absent of a pattern", `absent(r:a{job=~"x"})`, `absent((` + m(`"job"`, `"x"`) + `and` + tail + `))`},
+		{"absent of an empty value", `absent(r:a{job=""})`, `absent((` + m(`"job"`, `""`) + `and` + tail + `))`},
+		{"absent of parentheses", `absent( ( r:a{job="x"} ) )`, `label_replace(absent( ( (` + m(`"job"`, `"x"`) + `and` + tail + `) ) ), "job", "x", "", "")`},
+		{"absent of a sum of parentheses", `absent(1 + (r:a{job="x"}))`, `absent(1 + ((` + m(`"job"`, `"x"`) + `and` + tail + `)))`},
+		{"parentheses in another call", `sum((r:a{job="x"}))`, `sum(((` + m(`"job"`, `"x"`) + `and` + tail + `)))`},
+		{"absent of more", `absent(r:a{job="x"} > 1)`, `absent((` + m(`"job"`, `"x"`) + `and` + tail + `) > 1)`},
+		{"absent in a call", `sum(absent(r:a{job="x"}))`, `sum(label_replace(absent((` + m(`"job"`, `"x"`) + `and` + tail + `)), "job", "x", "", ""))`},
+		{"group_left", `sum(up) * on() group_left r:a`, `sum(up) * on() group_left label_replace((‹X›), "lapilli_match", "", "", "")`},
+		{"group_right", `r:a * on() group_right sum(up)`, `(‹X›) * on() group_right sum(up)`},
+		{"group_right of it", `sum(up) * on() group_right r:a`, `sum(up) * on() group_right label_replace((‹X›), "lapilli_match", "", "", "")`},
+		{"group_left with a list", `sum(up) * on(a) group_left (b) r:a`, `sum(up) * on(a) group_left (b) (‹X›)`},
+		{"group_left with an empty list", `sum(up) * on(a) group_left() r:a`, `sum(up) * on(a) group_left() (‹X›)`},
+		{"group_left, any case", "sum(up) * on() GROUP_LEFT\n r:a", "sum(up) * on() GROUP_LEFT\n label_replace((‹X›), \"lapilli_match\", \"\", \"\", \"\")"},
 		{"negative offset", `r:a offset -5m`, `last_over_time((‹X›)[60s:60s] offset -5m)`},
 		{"subquery", `max_over_time(r:a[10m:30s])`, `max_over_time((‹X›)[10m:30s])`},
 		{"subquery default step", `max_over_time(r:a[10m:])`, `max_over_time((‹X›)[10m:])`},
@@ -353,6 +370,19 @@ func TestInlineRealPromtool(t *testing.T) {
 		{"chain", `job:errors:double`, 2},
 		{"chain matched", `job:errors:double{tier="gold", job="web"}`, 1},
 		{"at then a subtraction", `job:errors:rate @ 1800-up`, 1},
+		{"absent", `absent(job:errors:rate{job="x"})`, 1},
+		{"absent of what is there", `absent(job:errors:rate{job="api"})`, 0},
+		{"absent of two labels", `absent(job:errors:rate{job="x", region="eu", zone=~"z.*"})`, 1},
+		{"absent of a label twice", `absent(job:errors:rate{job="x", job="y"})`, 1},
+		{"absent of a label twice by another operator", `absent(job:errors:rate{job="x", job=~"y"})`, 1},
+		{"absent of an unequal then an equal", `absent(job:errors:rate{job!="x", job="y"})`, 1},
+		{"absent of an empty value", `absent(job:errors:rate{job="", region="x"})`, 1},
+		{"absent of an offset", `absent(job:errors:rate{job="x"} offset 5m)`, 1},
+		{"absent of an at", `absent(job:errors:rate{job="x"} @ 1800)`, 1},
+		{"absent of parentheses", `absent((job:errors:rate{job="x"}))`, 1},
+		{"absent_over_time", `absent_over_time(job:errors:rate{job="x", region="eu"}[5m])`, 1},
+		{"absent_over_time of what is there", `absent_over_time(job:errors:rate{job="api"}[5m])`, 0},
+		{"group_left", `job:errors:double * on(job) group_left job:errors:rate`, 2},
 		{"dollars in labels", `job:errors:priced{unit="$USD"}`, 2},
 	}
 	var rules strings.Builder
@@ -635,4 +665,41 @@ func TestInlineRealPromtoolSlowGroup(t *testing.T) {
 		t.Fatalf("promtool: %v\n%s\n%s", err, out, tests.String())
 	}
 	t.Logf("%s", strings.TrimSpace(string(out)))
+}
+
+// The labels of absent of a selector are those of its = matchers, as
+// Prometheus 3.5.0 gives them, quirks and all: a label named by a second
+// matcher, of any kind, in any order, comes to none, and an empty value is no label.
+func TestAbsentLabels(t *testing.T) {
+	ms := func(s ...string) (o []nameMatcher) {
+		for _, m := range s {
+			p := strings.Fields(m)
+			o = append(o, nameMatcher{p[0], p[1], p[2]})
+		}
+		return
+	}
+	for _, c := range []struct {
+		name string
+		ms   []nameMatcher
+		want map[string]string
+	}{
+		{"one", ms("job = x"), map[string]string{"job": "x"}},
+		{"two labels", ms("job = x", "region = eu", "zone =~ z.*"), map[string]string{"job": "x", "region": "eu"}},
+		{"twice", ms("job = x", "job = y"), map[string]string{}},
+		{"twice by another operator", ms("job = x", "job =~ y"), map[string]string{}},
+		{"unequal first", ms("job != x", "job = y"), map[string]string{}},
+		{"three times", ms("job = x", "job = y", "job = z"), map[string]string{}},
+		{"another label", ms("job = x", "region = _"), map[string]string{"job": "x", "region": "_"}},
+	} {
+		got, ok := absentLabels(c.ms)
+		if !ok || !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s: %v %v", c.name, got, ok)
+		}
+	}
+	if got, _ := absentLabels([]nameMatcher{{"job", "=", ""}}); len(got) != 0 {
+		t.Errorf("an empty value: %v", got)
+	}
+	if _, ok := absentLabels([]nameMatcher{{"job.name", "=", "x"}}); ok {
+		t.Error("a label that isn't a legacy name was taken")
+	}
 }
