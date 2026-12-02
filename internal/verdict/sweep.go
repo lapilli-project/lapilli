@@ -117,35 +117,134 @@ type SweepPart struct {
 // incident belonging to the part it starts in. Rows are in the order of
 // in.Runs.
 func Sweep(in SweepInput) *SweepReport {
-	o := in.Options
+	j := NewSweepJudge(in)
+	for _, run := range in.Runs {
+		j.Add(run.Number, run.For, run.Firings)
+	}
+	return j.Report()
+}
+
+// A SweepJudge judges the pairs of a sweep one at a time, as they are
+// fired, and keeps of each only what it counted and which incidents it
+// caught and how soon: its firings are let go of once it is judged, so a
+// sweep holds one pair's at once (replay.Sweep).
+type SweepJudge struct {
+	in    SweepInput
+	held  bool
+	pairs []sweepPair
+	// incs are the incidents of the period, in the order the report lists
+	// them, and labels the label sets the rule's firings had, each once.
+	incs   []incident.Incident
+	labels []map[string]string
+	seen   map[string]bool
+}
+
+// A sweepPair is what is kept of a pair once it is judged.
+type sweepPair struct {
+	number float64
+	forOf  time.Duration
+	done   bool
+	// chosen and checked count the firings by where they start, About and
+	// Caught left for the report, as what the incidents are about doesn't
+	// depend on the pair.
+	chosen, checked SweepPart
+	// caught is how soon the pair caught each incident, by its place among
+	// incs.
+	caught map[int]time.Duration
+}
+
+// NewSweepJudge is a judge for in, whose Runs say the pairs and the order
+// of the rows: those not judged by the time of the report are judged with no
+// firings. Runs' firings are Sweep's to give; Add gives a pair's.
+func NewSweepJudge(in SweepInput) *SweepJudge {
+	j := &SweepJudge{in: in, seen: map[string]bool{}}
+	j.held = in.Options.To.Sub(in.Options.From) >= SweepPeriod
+	for _, run := range in.Runs {
+		j.pairs = append(j.pairs, sweepPair{number: run.Number, forOf: run.For})
+	}
+	return j
+}
+
+// checkFrom is when the last days begin, kept apart.
+func (j *SweepJudge) checkFrom() time.Time { return j.in.Options.To.Add(-SweepKept) }
+
+// Add judges the pair of the number and the "for" with the firings it gave.
+// A pair that isn't among the runs is added to them.
+func (j *SweepJudge) Add(number float64, forOf time.Duration, fs []firing.Firing) {
+	k := slices.IndexFunc(j.pairs, func(p sweepPair) bool { return !p.done && p.number == number && p.forOf == forOf })
+	if k < 0 {
+		j.pairs = append(j.pairs, sweepPair{number: number, forOf: forOf})
+		k = len(j.pairs) - 1
+	}
+	in, o := j.in, j.in.Options
+	rd := in.Rule
+	if in.Bound != nil {
+		rd = rd.WithBound(*in.Bound, number)
+	}
+	rd.For = forOf
+	judged := Judge([]rules.Rule{rd}, fs, in.Incidents, o)
+	p := &j.pairs[k]
+	p.done, p.caught = true, map[int]time.Duration{}
+	for _, f := range judged.Firings {
+		part := &p.chosen
+		if j.held && !f.Start.Before(j.checkFrom()) {
+			part = &p.checked
+		}
+		part.Firings++
+		switch {
+		case f.NoRecord:
+			part.NoRecord++
+		case !f.White:
+			part.Black++
+		}
+	}
+	for i, ir := range judged.Incidents {
+		if i >= len(j.incs) {
+			j.incs = append(j.incs, ir.Incident)
+		}
+		if c := slices.IndexFunc(ir.CaughtBy, func(c Catch) bool { return c.Rule == rd.Name }); c >= 0 {
+			p.caught[i] = ir.CaughtBy[c].Delay
+		}
+	}
+	// The label sets the rule's alerts could have had: those its firings did.
+	for _, f := range fs {
+		if key := labelKey(f.Labels); !j.seen[key] {
+			j.seen[key] = true
+			j.labels = append(j.labels, f.Labels)
+		}
+	}
+}
+
+// Report is what the sweep says of the pairs judged.
+func (j *SweepJudge) Report() *SweepReport {
+	in, o := j.in, j.in.Options
 	rep := &SweepReport{Rule: in.Rule.Name, From: o.From, To: o.To, NumberSwept: in.Bound != nil, WhyNot: in.Why, Rows: []SweepRow{}}
 	if in.Bound != nil {
 		rep.Op = in.Bound.Op
 	}
-	held := o.To.Sub(o.From) >= SweepPeriod
-	if held {
-		rep.CheckFrom = o.To.Add(-SweepKept)
+	if j.held {
+		rep.CheckFrom = j.checkFrom()
 	}
-	for _, run := range in.Runs {
-		rd := in.Rule
-		if in.Bound != nil {
-			rd = rd.WithBound(*in.Bound, run.Number)
+	for k := range j.pairs {
+		if !j.pairs[k].done {
+			j.Add(j.pairs[k].number, j.pairs[k].forOf, nil)
 		}
-		rd.For = run.For
-		judged := Judge([]rules.Rule{rd}, run.Firings, in.Incidents, o)
-		row := SweepRow{For: run.For}
+	}
+	about := j.about()
+	for _, p := range j.pairs {
+		row := SweepRow{For: p.forOf}
 		if in.Bound != nil {
-			row.Number = run.Number
-			row.Now = run.Number == in.Bound.Value && run.For == in.Rule.For
+			row.Number = p.number
+			row.Now = p.number == in.Bound.Value && p.forOf == in.Rule.For
 		} else {
-			row.Now = run.For == in.Rule.For
+			row.Now = p.forOf == in.Rule.For
 		}
-		if held {
-			row.Chosen = sweepPart(judged, rd, o, func(t time.Time) bool { return t.Before(rep.CheckFrom) })
-			checked := sweepPart(judged, rd, o, func(t time.Time) bool { return !t.Before(rep.CheckFrom) })
+		if j.held {
+			row.Chosen = j.part(p, p.chosen, about, func(t time.Time) bool { return t.Before(rep.CheckFrom) })
+			checked := j.part(p, p.checked, about, func(t time.Time) bool { return !t.Before(rep.CheckFrom) })
 			row.Checked = &checked
 		} else {
-			row.Chosen = sweepPart(judged, rd, o, func(time.Time) bool { return true })
+			row.Chosen = j.part(p, p.chosen, about, func(time.Time) bool { return true })
 		}
 		rep.Rows = append(rep.Rows, row)
 	}
@@ -153,7 +252,7 @@ func Sweep(in SweepInput) *SweepReport {
 	for i := range rep.Rows {
 		rep.Rows[i].OnFront = rep.Rows[i].Now || !slices.ContainsFunc(rep.Rows, func(o SweepRow) bool { return o.Chosen.beats(rep.Rows[i].Chosen) })
 	}
-	if held {
+	if j.held {
 		var now *SweepPart
 		for _, r := range rep.Rows {
 			if r.Now {
@@ -170,35 +269,39 @@ func Sweep(in SweepInput) *SweepReport {
 	return rep
 }
 
-// sweepPart counts what a rule did in the part of the period that in says,
-// by a firing's start, an incident's start.
-func sweepPart(rep *Report, rd rules.Rule, o Options, in func(time.Time) bool) SweepPart {
-	var p SweepPart
-	for _, j := range rep.Firings {
-		if !in(j.Start) {
-			continue
-		}
-		p.Firings++
-		switch {
-		case j.NoRecord:
-			p.NoRecord++
-		case !j.White:
-			p.Black++
-		}
+// about is which of the period's incidents are about the rule, the same
+// whatever the pair, so that the rows are counted against the same: those an
+// alert of the rule could be about, by the label sets its firings had (each
+// carries the rule's own with its series'), or by the alerts the incident
+// lists; or, when nothing fired in any pair, by the rule's own labels; and
+// those a pair caught, as it was about them.
+func (j *SweepJudge) about() []bool {
+	o, name := j.in.Options, j.in.Rule.Name
+	labels := j.labels
+	if len(labels) == 0 {
+		labels = []map[string]string{j.in.Rule.AlertLabels()}
 	}
+	about := make([]bool, len(j.incs))
+	for i, inc := range j.incs {
+		about[i] = slices.ContainsFunc(labels, func(l map[string]string) bool { return o.About(name, l, inc) }) ||
+			slices.ContainsFunc(j.pairs, func(p sweepPair) bool { _, ok := p.caught[i]; return ok })
+	}
+	return about
+}
+
+// part is a pair's counts over the part of the period that in says, with
+// the incidents about the rule that start in it, those it caught and the
+// median of how long from their start its catches came.
+func (j *SweepJudge) part(p sweepPair, counted SweepPart, about []bool, in func(time.Time) bool) SweepPart {
 	var delays []time.Duration
-	for _, ir := range rep.Incidents {
-		if !in(ir.Start) {
+	for i, inc := range j.incs {
+		if !about[i] || !in(inc.Start) {
 			continue
 		}
-		i := slices.IndexFunc(ir.CaughtBy, func(c Catch) bool { return c.Rule == rd.Name })
-		if i < 0 && !o.About(rd.Name, rd.AlertLabels(), ir.Incident) {
-			continue
-		}
-		p.About++
-		if i >= 0 {
-			p.Caught++
-			delays = append(delays, ir.CaughtBy[i].Delay)
+		counted.About++
+		if d, ok := p.caught[i]; ok {
+			counted.Caught++
+			delays = append(delays, d)
 		}
 	}
 	if len(delays) > 0 {
@@ -207,9 +310,9 @@ func sweepPart(rep *Report, rd rules.Rule, o Options, in func(time.Time) bool) S
 		if len(delays)%2 == 0 {
 			m = delays[len(delays)/2-1] + (delays[len(delays)/2]-delays[len(delays)/2-1])/2
 		}
-		p.Delay = &m
+		counted.Delay = &m
 	}
-	return p
+	return counted
 }
 
 // beats reports whether p does better than q: as few black stones or fewer,
@@ -266,6 +369,10 @@ func (r *SweepReport) Front() []SweepRow {
 func SweepText(w io.Writer, r *SweepReport, loc *time.Location) error {
 	const stamp = "2006-01-02 15:04"
 	fmt.Fprintf(w, "Lapilli sweep  %s  %s → %s %s\n", Clean(r.Rule), r.From.In(loc).Format(stamp), r.To.In(loc).Format(stamp), Zone(loc, r.From, r.To))
+	if len(r.Rows) == 0 {
+		_, err := fmt.Fprintln(w, "Nothing was tried: no number or \"for\" was swept for this rule.")
+		return err
+	}
 	if r.NumberSwept {
 		var own float64
 		var ns []float64

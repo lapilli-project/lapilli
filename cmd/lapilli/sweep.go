@@ -106,30 +106,32 @@ func runSweep(ctx context.Context, f *verdictFlags, h history, versions []replay
 	} else {
 		in.Why = why
 	}
-	// A Grafana rule's "for" is in its states: each is a replay of its own,
-	// which WithFor makes.
-	fired := map[replay.SweepKey][]firing.Firing{}
-	if r.Graph != nil {
-		byFor, err := replay.WithFor(ctx, h, r, fors, f.opts.From, f.opts.To, f.step)
-		if err != nil {
-			return fail(err)
-		}
-		for d, fs := range byFor {
-			fired[replay.SweepKey{For: d}] = fs
-		}
-	} else {
-		err := replay.Sweep(ctx, h, r, bound, numbers, fors, f.opts.From, f.opts.To, f.step, func(k replay.SweepKey, fs []firing.Firing) { fired[k] = fs })
-		if err != nil {
-			return fail(err)
-		}
-	}
 	for _, n := range numbers {
 		for _, d := range fors {
-			in.Runs = append(in.Runs, verdict.SweepRun{Number: n, For: d, Firings: fired[replay.SweepKey{Number: n, For: d}]})
+			in.Runs = append(in.Runs, verdict.SweepRun{Number: n, For: d})
 		}
 	}
 	in.Options.Signals = indexSignals(f.opts.Signals, versions, nil)
-	rep := verdict.Sweep(in)
+	// Each pair is judged as it is fired, and its firings let go of: a sweep
+	// holds one pair's at once, and not the 81 that a wide rule's would be.
+	judge := verdict.NewSweepJudge(in)
+	if r.Graph != nil {
+		// A Grafana rule's "for" is in its states: each is a replay of its
+		// own, which WithFor makes, one at a time to hold one's firings.
+		for _, d := range fors {
+			byFor, err := replay.WithFor(ctx, h, r, []time.Duration{d}, f.opts.From, f.opts.To, f.step)
+			if err != nil {
+				return fail(err)
+			}
+			judge.Add(0, d, byFor[d])
+		}
+	} else {
+		err := replay.Sweep(ctx, h, r, bound, numbers, fors, f.opts.From, f.opts.To, f.step, func(k replay.SweepKey, fs []firing.Firing) { judge.Add(k.Number, k.For, fs) })
+		if err != nil {
+			return fail(err)
+		}
+	}
+	rep := judge.Report()
 	var werr error
 	if f.json {
 		werr = verdict.JSON(stdout, rep)

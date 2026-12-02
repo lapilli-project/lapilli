@@ -315,3 +315,90 @@ groups:
 		}
 	})
 }
+
+// The rule as it is, in a sweep's rows, is what lapilli verdict says of it,
+// also where its "for" isn't a whole number of steps: a replay looks back by
+// the "for" from the period's start, so its evaluations are half a step off
+// the steps' own.
+func TestSweepRowOfTheRuleAsItIsIsWhatVerdictSays(t *testing.T) {
+	for _, c := range []struct {
+		name, clause string
+		delay        time.Duration
+	}{
+		{"for", "for: 30s", time.Minute},
+		{"keep_firing_for", "keep_firing_for: 90s", 30 * time.Second},
+	} {
+		t.Run(c.name, func(t *testing.T) { sweepRowIsVerdict(t, c.clause, c.delay) })
+	}
+}
+
+func sweepRowIsVerdict(t *testing.T, clause string, wantDelay time.Duration) {
+	alone(t)
+	newHistory = func(context.Context, *verdictFlags) (history, error) { return loadHistory{}, nil }
+	now = func() time.Time { return t0 }
+	rulesFile := write(t, "rules.yaml", "groups:\n  - name: shop\n    rules:\n      - alert: CheckoutBusy\n        expr: load > 0.9\n        "+clause+"\n")
+	incidents := sweepIncidentsFile(t)
+	lapilli := func(args ...string) []byte {
+		var out, errs strings.Builder
+		code := run(append([]string{"verdict", "--prometheus", "http://p", "--tz", "UTC", "--rules", rulesFile, "--incidents", incidents, "--since", "21d", "--step", "1m", "--json"}, args...), &out, &errs)
+		if code != 0 {
+			t.Fatalf("exit %d\n%s\n%s", code, out.String(), errs.String())
+		}
+		return []byte(out.String())
+	}
+	var verdict struct {
+		Rules []struct {
+			Firings int
+		}
+		Incidents []struct {
+			CaughtBy []struct {
+				Delay int64 `json:"delay_ns"`
+			} `json:"caught_by"`
+		}
+	}
+	if err := json.Unmarshal(lapilli(), &verdict); err != nil {
+		t.Fatal(err)
+	}
+	var caught int
+	var delay int64
+	for _, in := range verdict.Incidents {
+		for _, c := range in.CaughtBy {
+			caught++
+			delay = c.Delay
+		}
+	}
+	if caught == 0 || delay != int64(wantDelay) {
+		t.Fatalf("verdict: %d caught, a delay of %s: the test sees nothing", caught, time.Duration(delay))
+	}
+	var sweep struct {
+		Rows []struct {
+			Now    bool `json:"now"`
+			Chosen struct {
+				Firings, Caught int
+				DelayNS         int64 `json:"delay_ns"`
+			} `json:"chosen"`
+			Checked struct {
+				Firings, Caught int
+			} `json:"checked"`
+		}
+	}
+	if err := json.Unmarshal(lapilli("--sweep", "CheckoutBusy"), &sweep); err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range sweep.Rows {
+		if !row.Now {
+			continue
+		}
+		if got := row.Chosen.Firings + row.Checked.Firings; got != verdict.Rules[0].Firings {
+			t.Errorf("the rule as it is fired %d times in the sweep, %d in verdict", got, verdict.Rules[0].Firings)
+		}
+		if got := row.Chosen.Caught + row.Checked.Caught; got != caught {
+			t.Errorf("the rule as it is caught %d incidents in the sweep, %d in verdict", got, caught)
+		}
+		if row.Chosen.DelayNS != delay {
+			t.Errorf("the rule as it is caught after %s in the sweep, %s in verdict", time.Duration(row.Chosen.DelayNS), time.Duration(delay))
+		}
+		return
+	}
+	t.Error("no row is the rule as it is")
+}

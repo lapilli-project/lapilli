@@ -208,3 +208,114 @@ func TestSweepJSONShape(t *testing.T) {
 		}
 	}
 }
+
+// withOthers are the incidents of sweepIncidents and ten of another service,
+// in the days chosen on.
+func withOthers(own int) []incident.Incident {
+	incs := sweepIncidents()[:own]
+	for i := range 10 {
+		in := incident.Incident{ID: "PAY-" + string(rune('A'+i)), Start: day(6+i%7, 3*time.Hour), Labels: incident.Labels{"service": {"payments"}}}
+		in.End = in.Start.Add(time.Hour)
+		incs = append(incs, in)
+	}
+	return incs
+}
+
+// The incidents about the rule are those its series could be about, the same
+// for every row: a rule whose service comes from its series is not about
+// the incidents of every service, and a row that caught nothing is counted
+// against as many as one that caught them all.
+func TestSweepIncidentsAboutTheRuleAreTheSameForEveryRow(t *testing.T) {
+	f := 5 * time.Minute
+	for _, strict := range []bool{false, true} {
+		r := rules.Rule{Name: "Busy", Expr: "x > 0.9", For: f}
+		b := r.Bounds()[0]
+		o := opts()
+		o.To = t0.Add(21 * 24 * time.Hour)
+		o.MatchStrict = strict
+		rep := Sweep(SweepInput{Rule: r, Bound: &b, Incidents: withOthers(6), Options: o, Runs: []SweepRun{
+			{0.8, f, sweptFirings(2*time.Minute, 1, 2, 3, 4)},
+			{0.9, f, sweptFirings(5*time.Minute, 1)},
+			{0.95, f, nil},
+		}})
+		for _, row := range rep.Rows {
+			// The five of checkout in the days chosen on, and the one in the
+			// last 7; those of payments are about no alert of the rule.
+			if row.Chosen.About != 5 || row.Checked.About != 1 {
+				t.Errorf("strict %v, number %v: about %d, and %d on the last days, want 5 and 1", strict, row.Number, row.Chosen.About, row.Checked.About)
+			}
+		}
+		if c := rowOf(rep, 0.8, f).Chosen.Caught; c != 4 {
+			t.Errorf("strict %v: 0.8 caught %d, want 4", strict, c)
+		}
+	}
+}
+
+// Too few incidents about the rule to go by is said by those about it, not
+// by every incident there is.
+func TestSweepFewIncidentsAboutTheRuleAmongMany(t *testing.T) {
+	f := 5 * time.Minute
+	rep := sweepOf([]SweepRun{{0.9, f, sweptFirings(5*time.Minute, 1)}}, withOthers(3), 21)
+	if got := rep.Rows[0].Chosen.About; got != 3 {
+		t.Fatalf("about %d, want 3", got)
+	}
+	var text bytes.Buffer
+	if err := SweepText(&text, rep, time.UTC); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(text.String(), "Only 3 incidents are about this rule") {
+		t.Errorf("text %s", text.String())
+	}
+}
+
+// With nothing fired in any pair there are no series to go by: the rule's own
+// labels are.
+func TestSweepIncidentsAboutARuleThatNeverFired(t *testing.T) {
+	f := 5 * time.Minute
+	r := rules.Rule{Name: "Busy", Expr: "x > 0.9", For: f, Labels: map[string]string{"service": "payments"}}
+	b := r.Bounds()[0]
+	o := opts()
+	o.To = t0.Add(21 * 24 * time.Hour)
+	rep := Sweep(SweepInput{Rule: r, Bound: &b, Incidents: withOthers(6), Options: o, Runs: []SweepRun{{0.9, f, nil}}})
+	if got := rep.Rows[0].Chosen.About; got != 10 {
+		t.Errorf("about %d, want the 10 of payments", got)
+	}
+}
+
+// A judge gives the same report whatever order its pairs come in, the rows in
+// the order of the runs it was made with, and keeps no firings.
+func TestSweepJudgeGivesRowsInTheOrderOfTheRuns(t *testing.T) {
+	f := 5 * time.Minute
+	r := rules.Rule{Name: "Busy", Expr: "x > 0.9", For: f}
+	b := r.Bounds()[0]
+	o := opts()
+	o.To = t0.Add(21 * 24 * time.Hour)
+	runs := []SweepRun{{Number: 0.8, For: f}, {Number: 0.9, For: f}, {Number: 0.95, For: f}}
+	j := NewSweepJudge(SweepInput{Rule: r, Bound: &b, Runs: runs, Incidents: sweepIncidents(), Options: o})
+	j.Add(0.95, f, sweptFirings(9*time.Minute, 1))
+	j.Add(0.8, f, sweptFirings(2*time.Minute, 1, 2, 3))
+	rep := j.Report()
+	if len(rep.Rows) != 3 || rep.Rows[0].Number != 0.8 || rep.Rows[1].Number != 0.9 || rep.Rows[2].Number != 0.95 {
+		t.Fatalf("rows %+v", rep.Rows)
+	}
+	if rep.Rows[0].Chosen.Caught != 3 || rep.Rows[1].Chosen.Firings != 0 || rep.Rows[2].Chosen.Caught != 1 {
+		t.Errorf("rows %+v", rep.Rows)
+	}
+}
+
+// A sweep with no pairs says so, and doesn't fail, whether its number is swept
+// or not.
+func TestSweepTextWithNoRows(t *testing.T) {
+	r := rules.Rule{Name: "Busy", Expr: "x > 0.9"}
+	b := r.Bounds()[0]
+	for _, bound := range []*rules.Bound{&b, nil} {
+		rep := Sweep(SweepInput{Rule: r, Bound: bound, Incidents: sweepIncidents(), Options: opts()})
+		var text bytes.Buffer
+		if err := SweepText(&text, rep, time.UTC); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(text.String(), "Nothing was tried") {
+			t.Errorf("text %s", text.String())
+		}
+	}
+}
