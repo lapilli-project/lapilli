@@ -233,8 +233,8 @@ threshold, that would have. With no incident written down, nothing is
 noisy: a rule that fires as often says what its firings were (0.41). A
 rule's number and `for` can be swept together over the period, the last 7
 days kept apart to check on (`--sweep`), and one incident backtested on its
-own, for a retro (`--incident`)
-([docs/design/backtestcases.md](docs/design/backtestcases.md)).
+own, for a retro (`--incident`) (0.75.4,
+[docs/design/backtestcases.md](docs/design/backtestcases.md)).
 
 - `--sweep` and `--incident` through `lapilli serve`, its pages and its MCP
   tools: today `lapilli verdict` alone. A Grafana rule's number swept: its
@@ -363,7 +363,7 @@ the backtest shows what the change would record, and an alert reading a
 recording rule taken away reads nothing after it (0.75.3,
 [docs/design/recordingrules.md](docs/design/recordingrules.md)). A
 comparison can be cut by week (`--by-week`), to see whether a change does
-the same each week. Still to do:
+the same each week (0.75.4). Still to do:
 
 - `--by-week` in a pull request backtest through `lapilli serve`.
 
