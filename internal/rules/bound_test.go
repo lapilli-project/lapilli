@@ -486,3 +486,37 @@ func boundsRead(r Rule) ([]Bound, int) {
 // readMost is the most reading expr may read: a few passes over the text at
 // each level of brackets, to depth levels.
 func readMost(expr string, depth int) int { return 4 * (depth + 1) * len(expr) }
+
+func TestSweep(t *testing.T) {
+	for _, c := range []struct {
+		b    Bound
+		want []float64
+	}{
+		// Above 0.9 holds more lower: 18 steps down to 0.72, four picks
+		// of them, and the same steps up.
+		{Bound{Op: ">", Value: 0.9}, []float64{0.72, 0.76, 0.81, 0.85, 0.9, 0.95, 0.99, 1.04, 1.08}},
+		// Below 100 holds more higher: 2 steps up to 120, two picks.
+		{Bound{Op: "<", Value: 100}, []float64{120, 110, 100, 90, 80}},
+		{Bound{Op: ">=", Value: 5}, []float64{4, 4.2, 4.5, 4.7, 5, 5.3, 5.5, 5.8, 6}},
+		{Bound{Op: "<=", Value: 0.5}, []float64{0.6, 0.58, 0.55, 0.53, 0.5, 0.47, 0.45, 0.42, 0.4}},
+		{Bound{Op: ">", Value: 0}, nil},
+	} {
+		got := c.b.Sweep()
+		if len(got) != len(c.want) {
+			t.Errorf("%+v: %v, want %v", c.b, got, c.want)
+			continue
+		}
+		for i := range got {
+			if math.Abs(got[i]-c.want[i]) > 1e-9 {
+				t.Errorf("%+v: %v, want %v", c.b, got, c.want)
+				break
+			}
+		}
+		if len(got) > 0 && c.b.Value != 0 {
+			// The furthest is among them, at the end that holds most.
+			if f := c.b.Furthest(); math.Abs(got[0]-f) > 1e-9 {
+				t.Errorf("%+v: starts at %v, want the furthest %v", c.b, got[0], f)
+			}
+		}
+	}
+}
