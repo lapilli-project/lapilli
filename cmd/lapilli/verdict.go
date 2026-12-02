@@ -307,7 +307,8 @@ What went wrong (with --compare, if you have them):
                       the rules that caught it and how soon, what fired
                       once it was over, and the near misses. Without
                       --from, --to and --since, the period is the incident
-                      and the longest lead and an hour around it. Every
+                      and the longest lead and an hour around it, longer
+                      after it for a rule with a long "for". Every
                       incident is still judged. With --compare, each side's
                       catches and how the change moves it. Text or --json
   --impact PROMQL     an expression that returns something while users are
@@ -747,6 +748,11 @@ type verdictFlags struct {
 	// the incident's (incident.go).
 	incident string
 	sinceSet bool
+	// incidentStart and incidentEnd are the incident --incident names, as
+	// the file has it, and incidentDerived whether the period is worked out
+	// from it (readOneIncident, widenIncidentPeriod).
+	incidentStart, incidentEnd time.Time
+	incidentDerived            bool
 	// firingsPrefix is --firings-prefix: put before the name of each rule
 	// --firings records, when it is read beside rules replayed.
 	firingsPrefix string
@@ -2049,6 +2055,15 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 	}
 	warnHistories(stderr, versions)
 	f.placeFromAPI(ctx, h, stderr, versions, was, same, before, after)
+	// With the rules known, the incident's period goes on as long as the
+	// slowest of them may take to fire.
+	if f.incidentDerived {
+		sets := [][]rules.Rule{was}
+		for _, v := range versions {
+			sets = append(sets, v.Rules)
+		}
+		f.widenIncidentPeriod(now().Truncate(f.step), incidentPad(f.step, sets...))
+	}
 
 	// With rules to replay, --firings is firings recorded elsewhere, to be
 	// judged with theirs: read now, as a name both have is refused before
@@ -2499,7 +2514,15 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 			gated = true
 		}
 	}
-	if cmp != nil && f.failMissed && len(cmp.Missed) > 0 {
+	switch {
+	case cmp != nil && f.failMissed && f.incident != "":
+		// Only the incident shown: another in the same hours is judged,
+		// and may be lost, but it isn't what was asked about.
+		if f.incidentLost(cmp) {
+			fmt.Fprintf(stderr, "lapilli verdict: the change leaves incident %s, which a rule caught before it, caught by no rule (--fail-missed)\n", verdict.Clean(f.incident))
+			gated = true
+		}
+	case cmp != nil && f.failMissed && len(cmp.Missed) > 0:
 		fmt.Fprintf(stderr, "lapilli verdict: %s\n", missedSaid(len(cmp.Missed)))
 		gated = true
 	}

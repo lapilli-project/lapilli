@@ -16,6 +16,10 @@ const (
 	ChangeLost       = "lost"
 	ChangeGained     = "gained"
 	ChangeMissedBoth = "missed_both"
+	// ChangeNotKnown is for an incident one side of which isn't known: a
+	// rule there couldn't be replayed, and none replayed caught it. Whether
+	// it is caught there, and so how the change moves it, isn't known.
+	ChangeNotKnown = "not_known"
 )
 
 // IncidentSide is what one set of rules did about one incident: the rules
@@ -27,17 +31,27 @@ type IncidentSide struct {
 	NotKnown   bool    `json:"not_known"`
 }
 
+// IncidentNearMiss is a near miss as the view of an incident has it: no
+// rule's stones are in it.
+type IncidentNearMiss struct {
+	NearMiss
+	// Before and After hide the stones of NearMiss, which over a window
+	// of hours say nothing of the rule.
+	Before *RuleResult `json:"before,omitempty"`
+	After  *RuleResult `json:"after,omitempty"`
+}
+
 // IncidentView is the verdict on one incident (lapilli verdict --incident):
 // the rules that caught it and what else came near it. No rule's stones
 // are in it: over a window of hours, they say nothing of the rule.
 type IncidentView struct {
-	Incident   incident.Incident `json:"incident"`
-	From       time.Time         `json:"from"`
-	To         time.Time         `json:"to"`
-	CaughtBy   []Catch           `json:"caught_by"`
-	FiredAfter []Catch           `json:"fired_after"`
-	NearMisses []NearMiss        `json:"near_misses"`
-	NotKnown   bool              `json:"not_known"`
+	Incident   incident.Incident  `json:"incident"`
+	From       time.Time          `json:"from"`
+	To         time.Time          `json:"to"`
+	CaughtBy   []Catch            `json:"caught_by"`
+	FiredAfter []Catch            `json:"fired_after"`
+	NearMisses []IncidentNearMiss `json:"near_misses"`
+	NotKnown   bool               `json:"not_known"`
 
 	// match is how the report judged it, for the text.
 	match []string
@@ -62,57 +76,66 @@ type IncidentCompareView struct {
 }
 
 // side is what the report holds of an incident, with its catches and
-// those after it never null.
+// those after it never null, and none called noisy: that is worked out
+// over a period of weeks, and says nothing over the hours of one incident.
 func (i IncidentResult) side() IncidentSide {
-	return IncidentSide{CaughtBy: nonNil(i.CaughtBy), FiredAfter: nonNil(i.FiredAfter), NotKnown: i.NotKnown}
+	return IncidentSide{CaughtBy: quiet(i.CaughtBy), FiredAfter: quiet(i.FiredAfter), NotKnown: i.NotKnown}
 }
 
-func nonNil(cs []Catch) []Catch {
-	if cs == nil {
-		return []Catch{}
+// quiet is a copy of cs, never nil, with no catch called noisy.
+func quiet(cs []Catch) []Catch {
+	out := make([]Catch, len(cs))
+	for i, c := range cs {
+		c.Noisy = false
+		out[i] = c
 	}
-	return cs
+	return out
 }
 
-// IncidentOf finds an incident of the report by its id.
-func (r *Report) IncidentOf(id string) (IncidentResult, bool) {
-	i := slices.IndexFunc(r.Incidents, func(in IncidentResult) bool { return in.ID == id })
+// IncidentOf finds an incident of the report by its id and start: the one
+// a person wrote down, not a window found in an impact signal that has the
+// same id.
+func (r *Report) IncidentOf(id string, start time.Time) (IncidentResult, bool) {
+	i := slices.IndexFunc(r.Incidents, func(in IncidentResult) bool {
+		return in.ID == id && in.Start.Equal(start) && !in.Candidate
+	})
 	if i < 0 {
 		return IncidentResult{}, false
 	}
 	return r.Incidents[i], true
 }
 
-// ViewIncident is the report's verdict on the incident with this id, with
-// the near misses found for it; false when the report has no such incident.
-func ViewIncident(r *Report, id string) (*IncidentView, bool) {
-	in, ok := r.IncidentOf(id)
+// ViewIncident is the report's verdict on the incident with this id and
+// start, with the near misses found for it; false when the report has no
+// such incident.
+func ViewIncident(r *Report, id string, start time.Time) (*IncidentView, bool) {
+	in, ok := r.IncidentOf(id, start)
 	if !ok {
 		return nil, false
 	}
-	v := &IncidentView{Incident: in.Incident, From: r.From, To: r.To, NearMisses: []NearMiss{}, NotKnown: in.NotKnown,
+	v := &IncidentView{Incident: in.Incident, From: r.From, To: r.To, NearMisses: []IncidentNearMiss{}, NotKnown: in.NotKnown,
 		match: matchOf(r.Settings)}
 	s := in.side()
 	v.CaughtBy, v.FiredAfter = s.CaughtBy, s.FiredAfter
 	for _, nm := range r.NearMisses {
 		if nm.Incident == id {
-			v.NearMisses = append(v.NearMisses, nm)
+			v.NearMisses = append(v.NearMisses, IncidentNearMiss{NearMiss: nm})
 		}
 	}
 	return v, true
 }
 
 // ViewIncidentChange is the comparison's verdict on the incident with this
-// id; false when it has no such incident.
-func ViewIncidentChange(c *Comparison, id string) (*IncidentCompareView, bool) {
+// id and start; false when it has no such incident.
+func ViewIncidentChange(c *Comparison, id string, start time.Time) (*IncidentCompareView, bool) {
 	if c.Before == nil || c.After == nil {
 		return nil, false
 	}
-	b, ok := c.Before.IncidentOf(id)
+	b, ok := c.Before.IncidentOf(id, start)
 	if !ok {
 		return nil, false
 	}
-	a, ok := c.After.IncidentOf(id)
+	a, ok := c.After.IncidentOf(id, start)
 	if !ok {
 		return nil, false
 	}
@@ -121,6 +144,10 @@ func ViewIncidentChange(c *Comparison, id string) (*IncidentCompareView, bool) {
 	dep := c.countsDependency()
 	was, now := counted(b.CaughtBy, dep), counted(a.CaughtBy, dep)
 	switch {
+	case !was && !now && (b.NotKnown || a.NotKnown), was && !now && a.NotKnown, now && !was && b.NotKnown:
+		// A side that couldn't be replayed may catch it: nothing is said
+		// of how the change moves it.
+		v.Change = ChangeNotKnown
 	case was && now:
 		v.Change = ChangeCaughtBoth
 		if x, ok := firstCounted(b.CaughtBy, dep); ok {
@@ -194,7 +221,12 @@ func sideLines(w io.Writer, s IncidentSide, match []string, indent string) {
 	} else if s.NotKnown {
 		fmt.Fprintf(w, "%s? not known: nothing replayed caught it, and a rule couldn't be replayed\n", indent)
 	} else {
-		fmt.Fprintf(w, "%s✗ nothing fired\n", indent)
+		if len(s.FiredAfter) > 0 {
+			// As the report words it: it did fire, but not in time.
+			fmt.Fprintf(w, "%s✗ nothing in time\n", indent)
+		} else {
+			fmt.Fprintf(w, "%s✗ nothing fired\n", indent)
+		}
 	}
 	if len(s.FiredAfter) > 0 {
 		catchLines(w, "fired once it was over, from its start", s.FiredAfter, match, indent)
@@ -205,7 +237,11 @@ func sideLines(w io.Writer, s IncidentSide, match []string, indent string) {
 func (v *IncidentView) Text(w io.Writer, loc *time.Location) error {
 	incidentHead(w, v.Incident, v.From, v.To, loc)
 	sideLines(w, IncidentSide{CaughtBy: v.CaughtBy, FiredAfter: v.FiredAfter, NotKnown: v.NotKnown}, v.match, "")
-	return nearMissesWith(w, v.NearMisses, false)
+	nms := make([]NearMiss, len(v.NearMisses))
+	for i, nm := range v.NearMisses {
+		nms[i] = nm.NearMiss
+	}
+	return nearMissesWith(w, nms, false)
 }
 
 // Line is how the change moves the incident, in one line.
@@ -223,8 +259,22 @@ func (v *IncidentCompareView) Line() string {
 		return "Lost: " + v.firstRule(v.Before) + " caught it before the change, and no rule catches it after."
 	case ChangeGained:
 		return "Gained: " + v.firstRule(v.After) + " catches it after the change, and no rule did before."
+	case ChangeNotKnown:
+		return "Not known: " + v.unknownSides() + ", so whether it is caught there isn't known."
 	}
 	return "Missed both ways."
+}
+
+// unknownSides says which side had a rule that couldn't be replayed, with
+// nothing replayed catching the incident.
+func (v *IncidentCompareView) unknownSides() string {
+	switch {
+	case v.Before.NotKnown && v.After.NotKnown:
+		return "a rule couldn't be replayed before the change, nor after it"
+	case v.Before.NotKnown:
+		return "a rule couldn't be replayed before the change"
+	}
+	return "a rule couldn't be replayed after the change"
 }
 
 func (v *IncidentCompareView) sooner() time.Duration {

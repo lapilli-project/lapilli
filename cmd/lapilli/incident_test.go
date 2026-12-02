@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"lapilli.dev/internal/prom"
 )
 
 // --incident shows one incident of --incidents: the period is around it
@@ -199,6 +201,7 @@ func TestVerdictIncidentRefused(t *testing.T) {
 	rules := write(t, "base.yaml", "groups:\n  - name: shop\n    rules:\n      - alert: CheckoutErrors\n        expr: errors > 5\n")
 	incidents := write(t, "incidents.yaml", "incidents:\n  - id: INC-7\n    start: 2026-11-01T21:00:00Z\n")
 	hook := write(t, "hook", "https://hooks.example.test/x\n")
+	pages := write(t, "pages.json", "[]\n")
 	base := []string{"verdict", "--prometheus", "http://p", "--rules", rules, "--incidents", incidents, "--incident", "INC-7"}
 	for _, c := range []struct {
 		args []string
@@ -216,6 +219,15 @@ func TestVerdictIncidentRefused(t *testing.T) {
 		{[]string{"--check-replay"}, "--incident doesn't go with --check-replay and --check-content: "},
 		{[]string{"--sweep", "CheckoutErrors"}, "--incident doesn't go with --sweep: "},
 		{[]string{"--compare", rules, "--by-week"}, "--incident doesn't go with --by-week: "},
+		{[]string{"--compare", rules, "--changed-only"}, "--incident doesn't go with --changed-only: "},
+		{[]string{"--alertmanager-config", rules}, "--incident doesn't go with --alertmanager-config and --alertmanager-config-before: they count a period's firings and pages"},
+		{[]string{"--compare", rules, "--alertmanager-config", rules, "--alertmanager-config-before", rules}, "--incident doesn't go with --alertmanager-config and "},
+		{[]string{"--work-hours", "mon-fri@09:00-17:00"}, "--incident doesn't go with --work-hours, --sleep-hours and --shifts: they count a period's firings and pages"},
+		{[]string{"--sleep-hours", "23:00-07:00"}, "--incident doesn't go with --work-hours, "},
+		{[]string{"--shifts", "every=1w from=2026-11-02T09:00; tz=Asia/Seoul; tz=Europe/Berlin"}, "--incident doesn't go with --work-hours, --sleep-hours and --shifts: "},
+		{[]string{"--responses", pages}, "--incident doesn't go with --responses: they count a period's firings and pages"},
+		{[]string{"--rollouts"}, "--incident doesn't go with --rollouts and --deploys: they count a period's firings and pages"},
+		{[]string{"--deploys", pages}, "--incident doesn't go with --rollouts and --deploys: "},
 	} {
 		var out, errs strings.Builder
 		if code := run(append(slicesClone(base), c.args...), &out, &errs); code != 2 || !strings.Contains(errs.String(), c.said) {
@@ -232,5 +244,137 @@ func TestVerdictIncidentRefused(t *testing.T) {
 	if code := run([]string{"serve", "--rules", rules, "--prometheus", "http://p", "--incident", "INC-7"}, &out, &errs); code != 2 ||
 		!strings.Contains(errs.String(), "lapilli serve doesn't take --incident") {
 		t.Errorf("serve: exit %d\n%s", code, errs.String())
+	}
+}
+
+// holdsHistory holds the condition of every rule from one time to another,
+// on the minutes of the day, as the history a rule is replayed over.
+type holdsHistory struct{ from, to time.Time }
+
+func (h holdsHistory) QueryRange(_ context.Context, _ string, start, end time.Time, step time.Duration) ([]prom.Series, error) {
+	s := prom.Series{Labels: map[string]string{"service": "checkout"}}
+	for t := h.from; !t.After(h.to); t = t.Add(step) {
+		if !t.Before(start) && !t.After(end) {
+			s.Samples = append(s.Samples, prom.Sample{T: t, V: 1})
+		}
+	}
+	return []prom.Series{s}, nil
+}
+
+// The period of --incident, and what is judged over it, as a normal run
+// has it.
+func TestVerdictIncidentPeriod(t *testing.T) {
+	alone(t)
+	now = func() time.Time { return t0 }
+	at := func(d time.Duration) string { return t0.Add(d).Format(time.RFC3339) }
+	rulesWith := func(forDur string) string {
+		return "groups:\n  - name: shop\n    rules:\n      - alert: CheckoutErrors\n        expr: errors > 5\n        for: " + forDur + "\n"
+	}
+	lapilli := func(args ...string) (int, string, string) {
+		var out, errs strings.Builder
+		code := run(append([]string{"verdict", "--prometheus", "http://p", "--tz", "UTC"}, args...), &out, &errs)
+		return code, out.String(), errs.String()
+	}
+
+	// A rule with a long "for": the condition holds from the start of a
+	// 30m incident for 4h, and a rule that needs 2h fires an hour and a
+	// half after the incident is over, past the hour a period used to have.
+	newHistory = func(context.Context, *verdictFlags) (history, error) {
+		return holdsHistory{from: t0.Add(-6 * time.Hour), to: t0.Add(-2 * time.Hour)}, nil
+	}
+	incidents := write(t, "incidents.yaml", fmt.Sprintf("incidents:\n  - id: INC-1\n    start: %s\n    end: %s\n", at(-6*time.Hour), at(-5*time.Hour-30*time.Minute)))
+	long := write(t, "long.yaml", rulesWith("2h"))
+	code, out, errs := lapilli("--rules", long, "--incidents", incidents, "--incident", "INC-1")
+	if code != 0 || strings.Contains(out, "✗ nothing fired") || !strings.Contains(out, "✗ nothing in time\nfired once it was over, from its start\n  CheckoutErrors +2h") {
+		t.Errorf("a long for: exit %d\n%s\n%s", code, out, errs)
+	}
+	// The same in the other side of a comparison, whose own "for" is long.
+	short := write(t, "short.yaml", rulesWith("5m"))
+	code, out, errs = lapilli("--rules", short, "--compare", long, "--incidents", incidents, "--incident", "INC-1")
+	if code != 0 || strings.Contains(out, "nothing fired") || !strings.Contains(out, "CheckoutErrors") {
+		t.Errorf("a long for, compared: exit %d\n%s\n%s", code, out, errs)
+	}
+	// Late metrics push it out further still: a firing 2h5m after the start.
+	code, out, _ = lapilli("--rules", long, "--late", "10m", "--incidents", incidents, "--incident", "INC-1", "--json")
+	if code != 0 || !strings.Contains(out, `"fired_after": [`) {
+		t.Errorf("a long for, late: exit %d\n%s", code, out)
+	}
+
+	// An incident that starts after the period would end (now, at a step)
+	// is refused at once, not judged as not among them.
+	now = func() time.Time { return t0.Add(30 * time.Second) }
+	soon := write(t, "soon.yaml", fmt.Sprintf("incidents:\n  - id: INC-2\n    start: %s\n", t0.Add(10*time.Second).Format(time.RFC3339)))
+	code, _, errs = lapilli("--rules", short, "--incidents", soon, "--incident", "INC-2")
+	if code != 1 || !strings.Contains(errs, "--incident INC-2 starts at 2026-11-02T00:00:10Z, which is after 2026-11-02T00:00:00Z") || strings.Contains(errs, "not among") {
+		t.Errorf("starts after the period's end: exit %d\n%s", code, errs)
+	}
+
+	// Times with seconds: the period is on the steps, as a normal one is.
+	now = func() time.Time { return t0 }
+	newHistory = func(context.Context, *verdictFlags) (history, error) { return fakeHistory{}, nil }
+	secs := write(t, "secs.yaml", fmt.Sprintf("incidents:\n  - id: INC-3\n    start: %s\n    end: %s\n", t0.Add(-3*time.Hour+33*time.Second).Format(time.RFC3339), t0.Add(-2*time.Hour+41*time.Second).Format(time.RFC3339)))
+	code, out, errs = lapilli("--rules", short, "--incidents", secs, "--incident", "INC-3", "--json")
+	var got struct {
+		From, To time.Time
+		CaughtBy []struct {
+			Delay int64 `json:"delay_ns"`
+		} `json:"caught_by"`
+	}
+	if err := json.Unmarshal([]byte(out), &got); err != nil || code != 0 || len(got.CaughtBy) != 1 {
+		t.Fatalf("seconds: exit %d, %v\n%s\n%s", code, err, out, errs)
+	}
+	if !got.From.Equal(got.From.Truncate(time.Minute)) || !got.To.Equal(got.To.Truncate(time.Minute)) || !got.To.After(t0.Add(-time.Hour-59*time.Minute)) {
+		t.Errorf("the period isn't on the steps: %v → %v", got.From, got.To)
+	}
+	// What a normal run over that period says of the same incident.
+	code, out2, errs := lapilli("--rules", short, "--incidents", secs, "--from", got.From.Format(time.RFC3339), "--to", got.To.Format(time.RFC3339), "--json")
+	var normal struct {
+		Incidents []struct {
+			CaughtBy []struct {
+				Delay int64 `json:"delay_ns"`
+			} `json:"caught_by"`
+		}
+	}
+	if err := json.Unmarshal([]byte(out2), &normal); err != nil || code != 0 || len(normal.Incidents) != 1 || len(normal.Incidents[0].CaughtBy) != 1 ||
+		normal.Incidents[0].CaughtBy[0].Delay != got.CaughtBy[0].Delay {
+		t.Errorf("a normal run: exit %d, %v\n%s\n%s", code, err, out2, errs)
+	}
+}
+
+// With --compare, --fail-missed fails the run for the incident shown, not
+// for another in the same hours; --changed-only is refused.
+func TestVerdictIncidentFailMissed(t *testing.T) {
+	alone(t)
+	newHistory = func(context.Context, *verdictFlags) (history, error) { return fakeHistory{}, nil }
+	now = func() time.Time { return t0 }
+	at := func(d time.Duration) string { return t0.Add(d).Format(time.RFC3339) }
+	rulesWith := func(forDur string) string {
+		return "groups:\n  - name: shop\n    rules:\n      - alert: CheckoutErrors\n        expr: errors > 5\n        for: " + forDur + "\n"
+	}
+	inPlace := write(t, "base.yaml", rulesWith("5m"))
+	slower := write(t, "slower.yaml", rulesWith("30m"))
+	// The condition holds from three hours before now to two; with a "for"
+	// of 30m the rule fires at 2h30m before, after INC-B was over.
+	incidents := write(t, "incidents.yaml", fmt.Sprintf(`incidents:
+  - id: INC-A
+    start: %s
+    end: %s
+  - id: INC-B
+    start: %s
+    end: %s
+`, at(-3*time.Hour), at(-2*time.Hour), at(-3*time.Hour+6*time.Minute), at(-2*time.Hour-35*time.Minute)))
+	lapilli := func(args ...string) (int, string, string) {
+		var out, errs strings.Builder
+		code := run(append([]string{"verdict", "--prometheus", "http://p", "--tz", "UTC", "--rules", slower, "--compare", inPlace, "--incidents", incidents, "--fail-missed"}, args...), &out, &errs)
+		return code, out.String(), errs.String()
+	}
+	// INC-A is caught both ways, though INC-B, in the same hours, is lost.
+	code, out, errs := lapilli("--incident", "INC-A")
+	if code != 0 || !strings.Contains(out, "Caught both ways") || strings.Contains(errs, "fail-missed") {
+		t.Errorf("INC-A: exit %d\n%s\n%s", code, out, errs)
+	}
+	code, out, errs = lapilli("--incident", "INC-B")
+	if code != 1 || !strings.Contains(out, "Lost: CheckoutErrors") || !strings.Contains(errs, "incident INC-B") || !strings.Contains(errs, "(--fail-missed)") {
+		t.Errorf("INC-B: exit %d\n%s\n%s", code, out, errs)
 	}
 }

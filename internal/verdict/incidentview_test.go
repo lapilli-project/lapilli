@@ -3,6 +3,7 @@ package verdict
 import (
 	"bytes"
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -29,14 +30,14 @@ func TestViewIncident(t *testing.T) {
 	rep.Incidents[1].FiredAfter = []Catch{{Rule: "SearchLate", Delay: 30 * time.Minute}}
 	rep.NearMisses = []NearMiss{{Incident: "INC-3", Rule: "SearchLate"}, {Incident: "INC-2", Rule: "CheckoutErrors"}}
 
-	v, ok := ViewIncident(rep, "INC-1")
+	v, ok := ViewIncident(rep, "INC-1", incs[0].Start)
 	if !ok || len(v.CaughtBy) != 1 || v.CaughtBy[0].Rule != "CheckoutErrors" || v.CaughtBy[0].Delay != 2*time.Minute {
 		t.Fatalf("INC-1: %+v", v)
 	}
 	if v.NearMisses == nil || len(v.NearMisses) != 0 || v.FiredAfter == nil || v.NotKnown {
 		t.Errorf("INC-1 holds what it shouldn't: %+v", v)
 	}
-	v, _ = ViewIncident(rep, "INC-2")
+	v, _ = ViewIncident(rep, "INC-2", incs[1].Start)
 	if len(v.CaughtBy) != 0 || len(v.FiredAfter) != 1 || v.FiredAfter[0].Rule != "SearchLate" {
 		t.Errorf("INC-2: %+v", v)
 	}
@@ -44,14 +45,14 @@ func TestViewIncident(t *testing.T) {
 	if len(v.NearMisses) != 1 || v.NearMisses[0].Rule != "CheckoutErrors" {
 		t.Errorf("INC-2 near misses: %+v", v.NearMisses)
 	}
-	if _, ok := ViewIncident(rep, "INC-9"); ok {
+	if _, ok := ViewIncident(rep, "INC-9", m(1)); ok {
 		t.Error("an incident the report doesn't have was found")
 	}
 
 	// A rule that couldn't be replayed: nothing caught it, and that isn't known.
 	rep = Judge([]rules.Rule{{Name: "Broken", Unsupported: "classic_conditions expressions"}}, nil, incs, opts())
 	rep.MarkNotKnown()
-	if v, _ = ViewIncident(rep, "INC-3"); !v.NotKnown {
+	if v, _ = ViewIncident(rep, "INC-3", incs[2].Start); !v.NotKnown {
 		t.Errorf("INC-3 is known: %+v", v)
 	}
 }
@@ -69,7 +70,7 @@ func TestIncidentViewText(t *testing.T) {
 	rep.NearMisses = []NearMiss{{Incident: "INC-2", Rule: "Slow", From: -time.Minute, Held: 3 * time.Minute, For: 5 * time.Minute, NewFor: 3 * time.Minute, Delay: 3 * time.Minute}}
 
 	var b bytes.Buffer
-	v, _ := ViewIncident(rep, "INC-1")
+	v, _ := ViewIncident(rep, "INC-1", incs[0].Start)
 	if err := v.Text(&b, time.UTC); err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +91,7 @@ func TestIncidentViewText(t *testing.T) {
 
 	// Nothing caught it, no end written down, and a near miss.
 	b.Reset()
-	v, _ = ViewIncident(rep, "INC-2")
+	v, _ = ViewIncident(rep, "INC-2", incs[1].Start)
 	if err := v.Text(&b, time.UTC); err != nil {
 		t.Fatal(err)
 	}
@@ -143,7 +144,7 @@ func TestViewIncidentChange(t *testing.T) {
 		{"GAIN", ChangeGained, 0, "Gained: Pager catches it after the change, and no rule did before."},
 		{"NONE", ChangeMissedBoth, 0, "Missed both ways."},
 	} {
-		v, ok := ViewIncidentChange(c, tc.id)
+		v, ok := ViewIncidentChange(c, tc.id, incs[slices.IndexFunc(incs, func(x incident.Incident) bool { return x.ID == tc.id })].Start)
 		if !ok || v.Change != tc.change || v.Line() != tc.line {
 			t.Errorf("%s: %+v, %q", tc.id, v, v.Line())
 			continue
@@ -152,12 +153,12 @@ func TestViewIncidentChange(t *testing.T) {
 			t.Errorf("%s: sooner %v", tc.id, v.SoonerNS)
 		}
 	}
-	if _, ok := ViewIncidentChange(c, "NOPE"); ok {
+	if _, ok := ViewIncidentChange(c, "NOPE", m(1)); ok {
 		t.Error("an incident the comparison doesn't have was found")
 	}
 
 	var b bytes.Buffer
-	v, _ := ViewIncidentChange(c, "LOST")
+	v, _ := ViewIncidentChange(c, "LOST", m(700))
 	if err := v.Text(&b, time.UTC); err != nil {
 		t.Fatal(err)
 	}
@@ -172,7 +173,7 @@ func TestViewIncidentChange(t *testing.T) {
 func TestIncidentViewJSON(t *testing.T) {
 	incs := []incident.Incident{{ID: "INC-1", Start: m(100), End: m(160)}}
 	rep := Judge([]rules.Rule{{Name: "Pager", Expr: "x"}}, nil, incs, opts())
-	v, _ := ViewIncident(rep, "INC-1")
+	v, _ := ViewIncident(rep, "INC-1", incs[0].Start)
 	var b bytes.Buffer
 	if err := JSON(&b, v); err != nil {
 		t.Fatal(err)
@@ -190,7 +191,7 @@ func TestIncidentViewJSON(t *testing.T) {
 		t.Errorf("null lists in\n%s", b.String())
 	}
 	c := Compare(rep, rep, nil, 1)
-	cv, _ := ViewIncidentChange(c, "INC-1")
+	cv, _ := ViewIncidentChange(c, "INC-1", incs[0].Start)
 	b.Reset()
 	if err := JSON(&b, cv); err != nil {
 		t.Fatal(err)
@@ -202,5 +203,113 @@ func TestIncidentViewJSON(t *testing.T) {
 	}
 	if strings.Contains(b.String(), "sooner_ns") || strings.Contains(b.String(), "near_misses") {
 		t.Errorf("more than a change has in\n%s", b.String())
+	}
+}
+
+// A side that couldn't be replayed says so in the change: it isn't lost,
+// gained or missed, as it isn't known whether a rule there catches it.
+func TestViewIncidentChangeNotKnown(t *testing.T) {
+	incs := []incident.Incident{{ID: "INC-1", Start: m(100), End: m(160)}}
+	works := []rules.Rule{{Name: "Pager", Expr: "x"}}
+	broken := []rules.Rule{{Name: "Pager", Expr: "x"}, {Name: "Broken", Unsupported: "classic_conditions expressions"}}
+	caught := []firing.Firing{{Rule: "Pager", Start: m(103), End: m(110)}}
+	judge := func(rs []rules.Rule, fs []firing.Firing) *Report {
+		rep := Judge(rs, fs, incs, opts())
+		rep.MarkNotKnown()
+		return rep
+	}
+	for _, tc := range []struct {
+		name          string
+		before, after *Report
+		change, line  string
+	}{
+		{"after can't be replayed", judge(works, caught), judge(broken, nil), ChangeNotKnown,
+			"Not known: a rule couldn't be replayed after the change, so whether it is caught there isn't known."},
+		{"before can't be replayed", judge(broken, nil), judge(works, caught), ChangeNotKnown,
+			"Not known: a rule couldn't be replayed before the change, so whether it is caught there isn't known."},
+		{"neither side catches it, one can't be replayed", judge(works, nil), judge(broken, nil), ChangeNotKnown,
+			"Not known: a rule couldn't be replayed after the change, so whether it is caught there isn't known."},
+		{"both can't be replayed", judge(broken, nil), judge(broken, nil), ChangeNotKnown,
+			"Not known: a rule couldn't be replayed before the change, nor after it, so whether it is caught there isn't known."},
+		// A catch is a catch, whatever else couldn't be replayed.
+		{"caught both ways, another rule broken", judge(broken, caught), judge(broken, caught), ChangeCaughtBoth,
+			"Caught both ways: the first catch comes as soon."},
+		{"lost, all known", judge(works, caught), judge(works, nil), ChangeLost,
+			"Lost: Pager caught it before the change, and no rule catches it after."},
+	} {
+		v, ok := ViewIncidentChange(Compare(tc.before, tc.after, []string{"Pager"}, 0), "INC-1", m(100))
+		if !ok || v.Change != tc.change || v.Line() != tc.line {
+			t.Errorf("%s: %+v, %q", tc.name, v, v.Line())
+		}
+	}
+}
+
+// Over the hours of one incident, no catch is called noisy and no near
+// miss carries stones; the report's own are left as they were.
+func TestIncidentViewNoNoisyNoStones(t *testing.T) {
+	incs := []incident.Incident{{ID: "INC-1", Start: m(100), End: m(160)}}
+	rep := Judge([]rules.Rule{{Name: "Pager", Expr: "x"}}, []firing.Firing{{Rule: "Pager", Start: m(103), End: m(110)}}, incs, opts())
+	rep.Incidents[0].CaughtBy[0].Noisy = true
+	rep.Incidents[0].FiredAfter = []Catch{{Rule: "Late", Noisy: true}}
+	rep.NearMisses = []NearMiss{{Incident: "INC-1", Rule: "Slow", For: time.Minute, After: &RuleResult{Rule: "Slow"}}}
+
+	v, _ := ViewIncident(rep, "INC-1", m(100))
+	var b bytes.Buffer
+	if err := JSON(&b, v); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(b.String(), `"noisy": true`) || strings.Contains(b.String(), `"before"`) || strings.Contains(b.String(), `"after"`) {
+		t.Errorf("noisy or stones in\n%s", b.String())
+	}
+	b.Reset()
+	if err := v.Text(&b, time.UTC); err != nil || strings.Contains(b.String(), "noisy") {
+		t.Errorf("noisy in\n%s", b.String())
+	}
+	if !rep.Incidents[0].CaughtBy[0].Noisy || rep.NearMisses[0].After == nil {
+		t.Error("the report was changed")
+	}
+	rep2 := Compare(rep, rep, nil, 1)
+	cv, _ := ViewIncidentChange(rep2, "INC-1", m(100))
+	if cv.Before.CaughtBy[0].Noisy || cv.After.FiredAfter[0].Noisy {
+		t.Errorf("noisy in the change: %+v", cv)
+	}
+}
+
+// Nothing caught it but something fired after: nothing in time, as the
+// report says; with nothing at all, nothing fired.
+func TestIncidentViewNothingInTime(t *testing.T) {
+	incs := []incident.Incident{{ID: "INC-1", Start: m(100), End: m(160)}}
+	rep := Judge([]rules.Rule{{Name: "Late", Expr: "x"}}, nil, incs, opts())
+	var b bytes.Buffer
+	v, _ := ViewIncident(rep, "INC-1", m(100))
+	_ = v.Text(&b, time.UTC)
+	if !strings.Contains(b.String(), "✗ nothing fired\n") || strings.Contains(b.String(), "nothing in time") {
+		t.Errorf("nothing fired at all:\n%s", b.String())
+	}
+	rep.Incidents[0].FiredAfter = []Catch{{Rule: "Late", Delay: 90 * time.Minute}}
+	b.Reset()
+	v, _ = ViewIncident(rep, "INC-1", m(100))
+	_ = v.Text(&b, time.UTC)
+	if !strings.Contains(b.String(), "✗ nothing in time\nfired once it was over") || strings.Contains(b.String(), "nothing fired") {
+		t.Errorf("fired after:\n%s", b.String())
+	}
+}
+
+// The incident is found by its id and start: a window found in an impact
+// signal with the same id isn't it.
+func TestIncidentOfByStart(t *testing.T) {
+	rep := &Report{Incidents: []IncidentResult{
+		{Incident: incident.Incident{ID: "impact-1", Start: m(50), Candidate: true}},
+		{Incident: incident.Incident{ID: "impact-1", Start: m(100)}, CaughtBy: []Catch{{Rule: "Pager"}}},
+	}}
+	in, ok := rep.IncidentOf("impact-1", m(100))
+	if !ok || in.Candidate || len(in.CaughtBy) != 1 {
+		t.Errorf("found %+v", in)
+	}
+	if _, ok := rep.IncidentOf("impact-1", m(50)); ok {
+		t.Error("a candidate window was found")
+	}
+	if _, ok := rep.IncidentOf("impact-1", m(101)); ok {
+		t.Error("another start was found")
 	}
 }
