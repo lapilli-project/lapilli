@@ -113,8 +113,8 @@ they did are folded in `<details>`.
 
 ## What counts as a change
 
-A recording rule that differs is a change too, listed apart, and so is
-every recording rule that reads one. The alerts that read one are replayed
+A recording rule that differs is a change too, listed apart. The alerts
+that read one, directly or through other recording rules, are replayed
 with each side's recording rules written into their queries in place of
 what was recorded: the rules in place before, those proposed after, so the
 backtest shows what the change would record. An alert alike in both sets
@@ -183,11 +183,11 @@ What a tool reads is stable:
   |---|---|
   | `nothing_changed` | nothing that decides when a rule fires differs, a recording rule included: nothing was replayed |
   | `changed`, `added`, `removed`, `same` | rules in both that differ, only in `--rules`, only in `--compare`, alike in both; neither `changed` nor `same` counts those of `recording_read` |
-  | `alike` | rules that differ but, replayed on both sides, fire as often and catch as much as they did |
+  | `alike` | rules that differ but, replayed on both sides, fire as often and catch as much as they did; not those of `recording_read`, whose like are folded apart |
   | `unreplayed` | rules that differ that couldn't be replayed, on one side or both, for any reason: those of `--json`'s `"unreplayed"` list with a side, each counted once |
   | `recording_changed` | recording rules that differ, listed as `"recording"`, each with the rules that read it replayed against what was recorded (`not_replayed`, with why) |
   | `recording_read` | rules alike in both sets that read a recording rule that differs, replayed on both sides with the recording rules written into their queries: in `"rules"` with `by_recording`, and each rule replayed so, alike or not, with the recording rules in `recording` |
-  | `recording_not_replayed` | rules that read a recording rule that differs replayed against what was recorded, as before: a Grafana rule, a recording rule in LogQL or kept in Grafana, a selector by a pattern of names, a recording rule that reads itself, a query that would come to more than 16 KiB, or through lapilli serve one its bounds on a backtested rule refuse |
+  | `recording_not_replayed` | rules that read a recording rule that differs replayed against what was recorded, as before: a Grafana rule, a recording rule in LogQL, kept in Grafana or scoped by an Azure rule group's cluster, a selector by a pattern of names, a recording rule that reads itself, a chain of them more than 32 deep, one that may come to a scalar or whose group has a limit, a query that would come to more than 16 KiB, or, through lapilli serve, one its bounds on a backtested rule refuse, or a rule alike in both sets past the 50 a backtest replays |
   | `firings_before`, `firings_after` | firings on each side; of the rules that differ alone with `--changed-only` |
   | `notifications` | left out unless `--alertmanager-config` (or `--grafana`) was given: `worked_out` (always true), `paged_before`, `paged_after`, `notified_before`, `notified_after`, the pages and the notifications the alert manager is worked out to have sent for the firings on each side |
   | `incidents_given` | incidents were given, `--incidents` or `--impact`; when false, nothing was judged: no firing caught anything, and `incidents` is 0. The firings were judged only when it is true and `no_record` false |

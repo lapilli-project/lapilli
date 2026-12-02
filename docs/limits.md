@@ -143,7 +143,9 @@
   reads what the recording rule last recorded, up to its interval earlier:
   a firing can start up to that interval sooner, before and after alike. A
   range over it is a subquery whose steps fall on whole multiples of the
-  recording rule's interval since the epoch, not where its group is placed.
+  recording rule's interval since the epoch, not where its group is placed;
+  so is a read of a group slower than five minutes, which Prometheus reads
+  with gaps.
   A Grafana rule that reads one, and an alert reading a recording rule
   written in LogQL or kept in Grafana, are replayed against what was
   recorded, said under the recording rule.

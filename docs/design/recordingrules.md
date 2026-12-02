@@ -77,7 +77,22 @@ test rules`, the values alike:
 | `r offset 10m`, `r @ t` | `last_over_time` of a subquery over it, `[I:I] offset 10m` |
 
 A selector that names it by `__name__="r"` is read the same way. A range
-already a subquery (`r[10m:30s]`) keeps its own step.
+already a subquery (`r[10m:30s]`) keeps its own step. Around these:
+
+- A group slower than Prometheus's five-minute lookback leaves gaps
+  between what it records: an instant read of one is
+  `last_over_time` of a subquery over the last five minutes, `[5m:I]`,
+  and an offset or `@` read looks back no further either.
+- `absent(r{job="api"})` and `absent_over_time(...)` are given the labels
+  Prometheus takes from the selector's `=` matchers (none for a label
+  named by two matchers), as it gives none to a query.
+- A read right after `group_left` or `group_right` with no list is
+  written without an opening parenthesis, which would read as the list.
+- `$` in a recording rule's labels is written `$$`, as `label_replace`
+  expands it.
+- A Google Cloud `Rules` object's recording rules are scoped to its
+  namespace as its alert rules are, and labelled with it, as Google's
+  operator does.
 
 ## Where it differs from what Prometheus records
 
@@ -110,12 +125,20 @@ sides, and listed under the recording rule it reads with why
 - A recording rule that reads itself, through others or not.
 - A query that would come to more than Lapilli reads of one (16 KiB).
 - A chain of recording rules more than 32 deep.
-- A recording rule whose query may come to a scalar (`scalar(` anywhere but as the whole query), or whose group has a limit.
-- A recording rule an Azure rule group scopes by its cluster: what Azure puts on what it records isn't known.
-- A read Lapilli can't tell the end of (`r offset (5*60)`), or a recording rule that doesn't read as PromQL.
+- A recording rule whose query may come to a scalar (`scalar(` anywhere
+  but as the whole query), or whose group has a limit, past which
+  Prometheus records nothing.
+- A recording rule an Azure rule group scopes by its cluster: what Azure
+  puts on what it records isn't known.
+- A read Lapilli can't tell the end of (`r offset (5*60)`), or a recording
+  rule that doesn't read as PromQL.
 - Through `lapilli serve`, a query that the bounds on a backtested rule
   refuse ([backtests.md](backtests.md)): what serve reads is what the
-  written query names, its ranges and its offsets.
+  written query names, its ranges and its offsets. And a rule alike in
+  both sets past the 50 rules a backtest replays, counting those that
+  differ first: the backtest goes on without it. Serve writes the queries
+  at most twice a backtest, the second time leaving out every rule the
+  first refused.
 
 ## In the report
 
@@ -132,6 +155,8 @@ sides, and listed under the recording rule it reads with why
 ## Bounds
 
 Writing a query in another is bounded as reading one is: 16 KiB at most,
-and as deep as a chain of recording rules goes before it would be longer,
-each recording rule written at most once a read. Nothing else is asked of
+checked as it is written, and a chain of recording rules 32 deep at most,
+checked before it is followed. Which names differ is found in one pass
+over what each recording rule reads, and each name's query is written once
+a side and reused at every read of it. Nothing else is asked of
 the history than the queries written, at the steps the replay asks.

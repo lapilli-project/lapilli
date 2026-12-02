@@ -15,13 +15,16 @@
   Through `lapilli serve` too. Grafana's rules, and alerts reading a
   recording rule in LogQL or kept in Grafana, are replayed against what was
   recorded, as before, each listed with why
-  ([docs/design/recordingrules.md](docs/design/recordingrules.md)).
+  ([docs/design/recordingrules.md](docs/design/recordingrules.md)). A
+  Google Cloud `Rules` object's recording rules are read scoped to its
+  namespace, as its alert rules are and as Google's operator runs them.
 
 ### Changed
 
 - The comparison's summary counts the rules alike in both sets that read a
   recording rule that differs in `recording_read`, replayed on both sides,
-  and no longer in `same`; `changed` doesn't count them either. A rule
+  and no longer in `same`; neither `changed` nor `alike` counts them, and
+  those that fire as they did are folded apart in the comment. A rule
   replayed through recording rules names them in `recording`, one alike
   otherwise has `by_recording`, and a recording rule that differs lists
   the rules that read it replayed against what was recorded, with why
