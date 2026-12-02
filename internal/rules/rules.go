@@ -636,6 +636,9 @@ func FromDocsRecorded(ctx context.Context, docs []Doc, rec *[]Recording) ([]Rule
 		if rec != nil {
 			for i := had; i < len(*rec); i++ {
 				(*rec)[i].Source = d.Source
+				if d.Logs != "" && (*rec)[i].From == RecordedPromQL {
+					(*rec)[i].From = RecordedLogQL
+				}
 			}
 		}
 		if err == nil && d.Namespace != "" {
@@ -1065,7 +1068,19 @@ type Recording struct {
 	// Off is a recording rule turned off: in Azure, not enabled; in
 	// Grafana, paused. It records nothing.
 	Off bool
+	// From is the language it is written in, or where it is kept, when
+	// that isn't PromQL in a Prometheus rule group: RecordedLogQL,
+	// RecordedGrafana. It isn't in Key.
+	From string
 }
+
+// What a Recording.From says: a recording rule in PromQL, in LogQL (a Loki
+// ruler's), or kept in Grafana, whose Expr is a digest of its queries.
+const (
+	RecordedPromQL  = ""
+	RecordedLogQL   = "logql"
+	RecordedGrafana = "grafana"
+)
 
 // Key is all of a recording rule that decides what it records.
 func (r Recording) Key() string {
@@ -1734,7 +1749,7 @@ func grafana(ctx context.Context, doc map[string]any, rec *[]Recording) ([]Rule,
 					what := fmt.Sprint(map[string]any{"data": written["data"], "record": record})
 					paused, _ := rm["isPaused"].(bool)
 					*rec = append(*rec, Recording{Record: provisioned(record["metric"]), Group: group, Labels: labels(rm["labels"]),
-						Expr: fmt.Sprintf("%x", sha256.Sum256([]byte(what))), Interval: interval, Off: paused})
+						Expr: fmt.Sprintf("%x", sha256.Sum256([]byte(what))), Interval: interval, Off: paused, From: RecordedGrafana})
 				}
 				continue
 			}
