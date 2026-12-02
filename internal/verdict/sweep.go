@@ -274,9 +274,12 @@ func (j *SweepJudge) Report() *SweepReport {
 // alert of the rule could be about, by the label sets its firings had (each
 // carries the rule's own with its series'), or by the alerts the incident
 // lists; or, when nothing fired in any pair, by the rule's own labels; and
-// those a pair caught, as it was about them.
+// those a pair caught, as it was about them. An incident that lists an alert
+// of the rule by name is about it whatever labels the pairs fired on: its
+// tool may have linked it to a series the swept numbers never fired on.
 func (j *SweepJudge) about() []bool {
 	o, name := j.in.Options, j.in.Rule.Name
+	judged := !(o.Signals.NotJudgedRules() && o.NotJudged(name))
 	labels := j.labels
 	if len(labels) == 0 {
 		labels = []map[string]string{j.in.Rule.AlertLabels()}
@@ -284,6 +287,7 @@ func (j *SweepJudge) about() []bool {
 	about := make([]bool, len(j.incs))
 	for i, inc := range j.incs {
 		about[i] = slices.ContainsFunc(labels, func(l map[string]string) bool { return o.About(name, l, inc) }) ||
+			judged && slices.ContainsFunc(inc.Alerts, func(a incident.Alert) bool { return a.Names(name) }) ||
 			slices.ContainsFunc(j.pairs, func(p sweepPair) bool { _, ok := p.caught[i]; return ok })
 	}
 	return about

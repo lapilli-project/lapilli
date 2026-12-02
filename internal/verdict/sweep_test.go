@@ -319,3 +319,37 @@ func TestSweepTextWithNoRows(t *testing.T) {
 		}
 	}
 }
+
+// An incident whose tool linked it to an alert of the rule (alerts:) is
+// about the rule, whatever label sets the swept pairs happened to fire on,
+// and when nothing fired.
+func TestSweepIncidentLinkedToTheRuleIsAboutIt(t *testing.T) {
+	f := 5 * time.Minute
+	r := rules.Rule{Name: "Busy", Expr: "x > 0.9", For: f}
+	b := r.Bounds()[0]
+	o := opts()
+	o.To = t0.Add(21 * 24 * time.Hour)
+	// The incidents of checkout, and one of payments its tool linked to a
+	// Busy alert of payments.
+	incs := append(sweepIncidents(), incident.Incident{ID: "PAY-LINKED", Start: day(7, 3*time.Hour), End: day(7, 4*time.Hour),
+		Labels: incident.Labels{"service": {"payments"}},
+		Alerts: []incident.Alert{{Rule: "Busy", Labels: map[string]string{"service": "payments"}}}})
+	// Of the days the numbers are chosen on: five of checkout, and day 7.
+	const chosenAbout = 5 + 1
+	// The pairs fired on checkout alone.
+	rep := Sweep(SweepInput{Rule: r, Bound: &b, Incidents: incs, Options: o, Runs: []SweepRun{
+		{0.8, f, sweptFirings(2*time.Minute, 1, 2)},
+		{0.9, f, sweptFirings(5*time.Minute, 1)},
+	}})
+	for _, row := range rep.Rows {
+		if got := row.Chosen.About; got != chosenAbout {
+			t.Errorf("row %v: about %d incidents, want the 5 of checkout and the one linked: %d", row.Number, got, chosenAbout)
+		}
+	}
+	// Nothing fired in any pair: the rule's own labels, and the link, the
+	// same incidents.
+	none := Sweep(SweepInput{Rule: r, Bound: &b, Incidents: incs, Options: o, Runs: []SweepRun{{0.9, f, nil}}})
+	if got := none.Rows[0].Chosen.About; got != chosenAbout {
+		t.Errorf("nothing fired: about %d incidents, want %d", got, chosenAbout)
+	}
+}
