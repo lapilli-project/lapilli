@@ -80,7 +80,8 @@ lapilli verdict --rules rules/ --since 28d --sweep HighErrorRate
 ```
 
 `--sweep` replays one rule with round numbers around its own and with
-`for`s from none to an hour, asking the history once. Each pair shows its
+`for`s from none to an hour, asking the history once (or once for each set of
+`for`s whose look-backs fall on different steps). Each pair shows its
 black stones, the incidents it caught and how soon. The rows shown are
 those no other beats, chosen on the first three weeks; each says whether it
 holds on the last week, kept apart. It picks nothing: a row worth trying

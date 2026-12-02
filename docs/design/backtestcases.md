@@ -121,16 +121,25 @@ both at once, over the period, and to know whether what looks best holds.
   report says why the number isn't: it compares more than one number, its
   values can't be read, it is on the right of `unless`, a Grafana rule,
   its number is 0.
-- One question to the history: the rule asked with its loosest number,
-  so the history returns every value any number swept would hold for, as
-  `replay.Values` asks; each number keeps the samples it holds for
-  (`Bound.Whole`), and each `for` fires them as a replay does
-  (`replay.WithFor`: the evaluations placed as the group's, pending since
-  before the period, `keep_firing_for`). `replay.Sweep` does this.
+- One question to the history for the `for`s that look back onto the same
+  steps: the rule asked with its loosest number, so the history returns
+  every value any number swept would hold for, as `replay.Values` asks;
+  each number keeps the samples it holds for (`Bound.Whole`). A replay
+  looks back from the period's start by its `for` and `keep_firing_for`
+  (and a placed group's interval), so a pair keeps the samples from its
+  own look-back on, and fires them as `replay.Run` does (`fire`, `fireAt`,
+  `stint.trim`). When every look-back is a whole number of steps that is
+  one question, and one more for each other grid (a rule's own `for` or
+  `keep_firing_for` of 30s at a 1m step). A pair is judged as it is fired
+  and its firings let go of (`replay.Sweep`'s callback,
+  `verdict.SweepJudge`), so one pair's are held at once. A Grafana rule's
+  `for`s are each replayed on their own (`replay.WithFor`).
 - Each pair is judged on its own, its firings against every incident
   (`verdict.Judge` of the one rule): firings, black stones, firings with
-  no record; the incidents about the rule (`Options.About`) it caught and
-  missed; how long from their start its catches came.
+  no record; the incidents about the rule it caught and missed, the same set
+  for every row: those `Options.About` says an alert of the rule could be
+  about, by the label sets its firings carried (the rule's own labels when
+  nothing fired) or the alerts the incident lists, and any a row caught; how long from their start its catches came.
 - Held back: with a period of 14 days or more, the last 7 are kept apart.
   Rows are chosen on the days before them, and each row says how it does on
   the last 7 beside the rule as it is: `holds` with no more black stones,

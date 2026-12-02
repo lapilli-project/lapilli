@@ -101,7 +101,8 @@ report says how many catches were so ([An alert on a dependency](dependencies.md
 ## Which number, which `for`
 
 When a number or a `for` is in doubt, `--sweep RULE` tries others for one
-alert rule over the period, asking the history once:
+alert rule over the period, asking the history once, or once more for each
+`for` that looks back by a part of a step:
 
 ```sh
 lapilli verdict --rules rules/ --prometheus http://prometheus:9090 \
@@ -112,6 +113,13 @@ lapilli verdict --rules rules/ --prometheus http://prometheus:9090 \
 fails the run. It needs `--incidents` or `--impact`, as nothing is judged
 without them, and `--rules` without `@TIME`, `--loaded-rules`, `--grafana`,
 `--ruler` or `--loki-rules`: the rules as one version.
+
+Each pair fires what `lapilli verdict` gives for the rule with that number and
+`for`: it looks back from the period's start by that `for` and the rule's
+`keep_firing_for`, on the steps that gives. `for`s whose look-backs are whole
+numbers of steps share one question to the history; a `for` or a
+`keep_firing_for` that is not (30s at a 1m step) makes one more. A Grafana
+rule's `for`s are each replayed on their own.
 
 It tries the rule's own `for` and those of 0, 1m, 2m, 5m, 10m, 15m, 30m and
 1h that are a whole number of its evaluations. For a rule whose condition
@@ -124,7 +132,9 @@ than one number, its values can't be read, its number is on the right of
 
 Each pair of a number and a `for` is judged on its own, against every
 incident: its firings, black stones, firings with no record, the incidents
-about the rule it caught, and how long from their start its catches came
+about the rule it caught (the same incidents for every row: those an alert
+of the rule could be about, by the labels of the series it returned, or the
+alerts the incident lists, and any a row caught), and how long from their start its catches came
 (the median). With a period of 14 days or more, the last 7 days are kept
 apart. Rows are chosen on the days before them, and each says how it does
 on the last 7 beside the rule as it is: `holds` (no more black stones, no

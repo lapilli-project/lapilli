@@ -75,7 +75,8 @@
 - `--sweep` tries other numbers only for a Prometheus or Loki rule whose
   condition compares a value with one number, not 0: a Grafana rule's
   numbers aren't swept, as its `for` is in its states, so each pair would
-  be a replay of its own. Its `for` alone is.
+  be a replay of its own. Its `for` alone is, each `for` a question to the
+  history of its own.
 - Replays see the history as it is now. `--late DUR` replays as if metrics
   arrived DUR after their time, but a delay that varies can't be read from
   history: a rule that resolved and fired again while the latest points
