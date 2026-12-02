@@ -581,12 +581,20 @@ func Number(v float64) string { return strconv.FormatFloat(v, 'g', 4, 64) }
 
 // nearMisses writes the rules that nearly caught the incidents nothing
 // caught, or only noisy rules did.
-func nearMisses(w io.Writer, nms []NearMiss) error {
+func nearMisses(w io.Writer, nms []NearMiss) error { return nearMissesWith(w, nms, true) }
+
+// nearMissesWith is nearMisses, with the rules' firings and stones over the
+// period when stones says so: of one incident, over hours, they say nothing.
+func nearMissesWith(w io.Writer, nms []NearMiss, stones bool) error {
 	if len(nms) == 0 {
 		return nil
 	}
 	fmt.Fprintf(w, "\nRules that nearly caught them: their condition held, but not for their \"for\", or fired too late; or their value came within a fifth of their threshold.\n")
-	rows := [][]string{{"INCIDENT", "RULE", "HELD", "CHANGE", "WOULD FIRE", "FIRED", "● NOTHING"}}
+	header := []string{"INCIDENT", "RULE", "HELD", "CHANGE", "WOULD FIRE", "FIRED", "● NOTHING"}
+	if !stones {
+		header = header[:5]
+	}
+	rows := [][]string{header}
 	for _, nm := range nms {
 		fired, black := "–", "–"
 		if nm.After != nil {
@@ -609,7 +617,11 @@ func nearMisses(w io.Writer, nms []NearMiss) error {
 		if len(nm.Dependency) > 0 {
 			rule += " (" + DependencyMark(nm.Dependency) + ")"
 		}
-		rows = append(rows, []string{Clean(nm.Incident), rule, held, Clean(change), Delay(nm.Delay), fired, black})
+		row := []string{Clean(nm.Incident), rule, held, Clean(change), Delay(nm.Delay), fired, black}
+		if !stones {
+			row = row[:5]
+		}
+		rows = append(rows, row)
 	}
 	return writeTable(w, rows)
 }
