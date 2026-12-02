@@ -1,0 +1,808 @@
+package rules
+
+import (
+	"regexp"
+	"slices"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// RecordingRead is an alert rule that reads a recording rule that differs
+// between two sets of rules.
+type RecordingRead struct {
+	Rule    string   // the alert rule's Name
+	Records []string // the record names that differ it reads, directly or through other recording rules (either side), sorted, each once
+	Alike   bool     // it was in same (alike in both sets) and is now in before and after, written on each side
+	Why     string   // "" when written on both sides it is on; else why not: the rule is left exactly where and as it was
+}
+
+// Why an alert rule that reads a recording rule that differs is left as it
+// was (RecordingRead.Why).
+const (
+	whyGrafanaRule   = "a Grafana rule"
+	whyNamePattern   = "reads recording rules by a pattern of their names"
+	whyNotPromQL     = "it reads a recording rule written in LogQL or kept in Grafana"
+	whyReadsItself   = "a recording rule that reads itself"
+	whyReadsNothing  = "a recording rule that reads no series"
+	whyTooLong       = "it would come to more than 16 KiB"
+	whyUnreadable    = "a recording rule or a read of one that doesn't read as PromQL here"
+	emptyVectorQuery = "(vector(1) unless vector(1))"
+)
+
+// Inlining says how recording rules are written into the alerts that read
+// them.
+type Inlining struct {
+	Every  time.Duration     // the interval of a recording rule's group that gives none (Recording.Interval 0)
+	Except map[string]string // alert rules by Name not to write, with why: listed with that Why, left untouched
+}
+
+// Recorded writes the recording rules that differ between was (in place) and is
+// (proposed) into the alert rules that read them: before's with was's, after's with
+// is's; a rule of same that reads one is moved into both before and after, written
+// with each side's. reads lists every alert rule that reads one, written or not,
+// sorted by Rule.
+//
+// A recording rule is written as what it records: its query with its name
+// and labels set by label_replace, several of one name joined with or, the
+// selector's other matchers kept by marking the series that match; a range
+// as a subquery over it, an offset or an @ as last_over_time of one. A name
+// no recording rule records on a side is left as it was written on the
+// before side, and is the empty vector on the after side. Neither slice
+// nor rule given is changed: a rule written is a copy with another Expr.
+// A rule that can't be written on every side it is on is written on none.
+func (in Inlining) Recorded(same, before, after []Rule, was, is []Recording) (s, b, a []Rule, reads []RecordingRead) {
+	d := in.differing(was, is)
+	if len(d.differ) == 0 {
+		return same, before, after, nil
+	}
+	type occurrence struct {
+		kind int // 0 same, 1 before, 2 after
+		idx  int
+		out  [2]string // what it is written as, before's and after's
+		do   [2]bool
+	}
+	var occs []*occurrence
+	for i := range same {
+		occs = append(occs, &occurrence{kind: 0, idx: i})
+	}
+	for i := range before {
+		occs = append(occs, &occurrence{kind: 1, idx: i})
+	}
+	for i := range after {
+		occs = append(occs, &occurrence{kind: 2, idx: i})
+	}
+	type state struct {
+		records map[string]bool
+		why     string
+		alike   bool
+	}
+	states := map[string]*state{}
+	var order []string
+	for _, o := range occs {
+		var r Rule
+		switch o.kind {
+		case 0:
+			r = same[o.idx]
+		case 1:
+			r = before[o.idx]
+		default:
+			r = after[o.idx]
+		}
+		names, why, listed := d.read(r)
+		if !listed {
+			continue
+		}
+		st := states[r.Name]
+		if st == nil {
+			st = &state{records: map[string]bool{}}
+			states[r.Name] = st
+			order = append(order, r.Name)
+		}
+		for _, n := range d.reach(names) {
+			st.records[n] = true
+		}
+		if o.kind == 0 {
+			st.alike = true
+		}
+		if why2, ok := in.Except[r.Name]; ok {
+			why = why2
+		}
+		if why != "" {
+			if st.why == "" {
+				st.why = why
+			}
+			continue
+		}
+		for side := 0; side < 2; side++ {
+			if o.kind != 0 && o.kind != side+1 {
+				continue
+			}
+			out, why := d.sides[side].rewrite(r.Expr)
+			if why == "" && len(out) > maxExpr {
+				why = whyTooLong
+			}
+			if why != "" {
+				if st.why == "" {
+					st.why = why
+				}
+				continue
+			}
+			o.out[side], o.do[side] = out, true
+		}
+	}
+	written := func(r Rule) bool { st := states[r.Name]; return st != nil && st.why == "" }
+	with := func(r Rule, expr string) Rule { r.Expr = expr; return r }
+	var movedB, movedA []Rule
+	for _, o := range occs {
+		switch o.kind {
+		case 0:
+			r := same[o.idx]
+			if written(r) && (o.do[0] || o.do[1]) {
+				movedB = append(movedB, with(r, chooseOut(o.do[0], o.out[0], r.Expr)))
+				movedA = append(movedA, with(r, chooseOut(o.do[1], o.out[1], r.Expr)))
+			} else {
+				s = append(s, r)
+			}
+		case 1:
+			r := before[o.idx]
+			if written(r) && o.do[0] {
+				r = with(r, o.out[0])
+			}
+			b = append(b, r)
+		default:
+			r := after[o.idx]
+			if written(r) && o.do[1] {
+				r = with(r, o.out[1])
+			}
+			a = append(a, r)
+		}
+	}
+	b, a = append(b, movedB...), append(a, movedA...)
+	for _, name := range order {
+		st := states[name]
+		rd := RecordingRead{Rule: name, Records: slices.Sorted(keysOf(st.records)), Why: st.why}
+		rd.Alike = st.alike && st.why == ""
+		reads = append(reads, rd)
+	}
+	sort.SliceStable(reads, func(i, j int) bool { return reads[i].Rule < reads[j].Rule })
+	return s, b, a, reads
+}
+
+func chooseOut(ok bool, a, b string) string {
+	if ok {
+		return a
+	}
+	return b
+}
+
+func keysOf(m map[string]bool) func(yield func(string) bool) {
+	return func(yield func(string) bool) {
+		for k := range m {
+			if !yield(k) {
+				return
+			}
+		}
+	}
+}
+
+// differing is the recording rules of two sets of rules, and which names
+// of them differ.
+type differing struct {
+	in      Inlining
+	differ  map[string]bool
+	sides   [2]*writer
+	all     [2]map[string][]Recording // by name, those on, sorted by Key, each side
+	reaches map[string][]string
+}
+
+// differing finds the names whose recording rules differ between was and
+// is, and the names whose recording rules read one of those, to a fixed
+// point.
+func (in Inlining) differing(was, is []Recording) *differing {
+	d := &differing{in: in, differ: map[string]bool{}, reaches: map[string][]string{}}
+	for side, rs := range [2][]Recording{was, is} {
+		m := map[string][]Recording{}
+		for _, r := range rs {
+			if !r.Off {
+				m[r.Record] = append(m[r.Record], r)
+			}
+		}
+		for _, l := range m {
+			sort.SliceStable(l, func(i, j int) bool { return l[i].Key() < l[j].Key() })
+		}
+		d.all[side] = m
+	}
+	keys := func(rs []Recording) []string {
+		var k []string
+		for _, r := range rs {
+			k = append(k, r.Key())
+		}
+		return k
+	}
+	for _, m := range d.all {
+		for name := range m {
+			if !slices.Equal(keys(d.all[0][name]), keys(d.all[1][name])) {
+				d.differ[name] = true
+			}
+		}
+	}
+	for changed := len(d.differ) > 0; changed; {
+		changed = false
+		for _, m := range d.all {
+			for name, rs := range m {
+				if d.differ[name] {
+					continue
+				}
+				for _, r := range rs {
+					if d.readsDiffering(r) {
+						d.differ[name] = true
+						changed = true
+						break
+					}
+				}
+			}
+		}
+	}
+	for side := range d.sides {
+		d.sides[side] = &writer{d: d, side: side, memo: map[string]*inlined{}, busy: map[string]bool{}}
+	}
+	return d
+}
+
+// readsDiffering reports whether a recording rule reads, by name, a name
+// that differs: a recording rule that isn't PromQL is taken to read none.
+func (d *differing) readsDiffering(r Recording) bool {
+	if r.From != RecordedPromQL {
+		return false
+	}
+	_, reads, err := readsOf(r.Expr, d.differ)
+	if err != nil {
+		return false
+	}
+	for _, x := range reads {
+		if x.name != "" {
+			return true
+		}
+	}
+	return false
+}
+
+// reach is names and the names that differ they read through recording
+// rules, on either side, sorted, each once.
+func (d *differing) reach(names []string) []string {
+	seen := map[string]bool{}
+	var walk func(n string)
+	walk = func(n string) {
+		if seen[n] {
+			return
+		}
+		seen[n] = true
+		for _, m := range d.all {
+			for _, r := range m[n] {
+				if r.From != RecordedPromQL {
+					continue
+				}
+				_, reads, err := readsOf(r.Expr, d.differ)
+				if err != nil {
+					continue
+				}
+				for _, x := range reads {
+					if x.name != "" {
+						walk(x.name)
+					}
+				}
+			}
+		}
+	}
+	for _, n := range names {
+		walk(n)
+	}
+	return slices.Sorted(keysOf(seen))
+}
+
+// read says what of the differing recording rules an alert rule reads: the
+// names it reads, why it can't be written already (a Grafana rule, a read
+// by a pattern), and whether it reads any. A LogQL rule, and one that
+// doesn't read as PromQL, read none.
+func (d *differing) read(r Rule) (names []string, why string, listed bool) {
+	if r.Logs != "" {
+		return nil, "", false
+	}
+	seen := map[string]bool{}
+	pattern := false
+	scan := func(expr string) bool {
+		_, reads, err := readsOf(expr, d.differ)
+		if err != nil {
+			return false
+		}
+		for _, x := range reads {
+			if x.name != "" && !seen[x.name] {
+				seen[x.name] = true
+				names = append(names, x.name)
+			}
+			pattern = pattern || x.pattern || x.unreadable
+		}
+		return len(reads) > 0
+	}
+	if r.Graph != nil {
+		any := false
+		for _, ref := range slices.Sorted(keysOfQueries(r.Graph.Queries)) {
+			if scan(r.Graph.Queries[ref]) {
+				any = true
+			}
+		}
+		if !any {
+			return nil, "", false
+		}
+		slices.Sort(names)
+		return names, whyGrafanaRule, true
+	}
+	if r.Expr == "" || !scan(r.Expr) {
+		return nil, "", false
+	}
+	slices.Sort(names)
+	if pattern {
+		return names, whyNamePattern, true
+	}
+	return names, "", true
+}
+
+func keysOfQueries(m map[string]string) func(yield func(string) bool) {
+	return func(yield func(string) bool) {
+		for k := range m {
+			if !yield(k) {
+				return
+			}
+		}
+	}
+}
+
+// writer writes the reads of recording rules on one side.
+type writer struct {
+	d    *differing
+	side int // 0 the rules in place, 1 the rules proposed
+	memo map[string]*inlined
+	busy map[string]bool // the names being written
+}
+
+// inlined is a name's recording rules as one query, on a side.
+type inlined struct {
+	expr     string
+	interval time.Duration
+	leave    bool   // a read of it is left as it was written
+	why      string // it can't be
+}
+
+// x is name written as one query, on a side.
+func (w *writer) x(name string) *inlined {
+	if m := w.memo[name]; m != nil {
+		return m
+	}
+	if w.busy[name] {
+		return &inlined{why: whyReadsItself}
+	}
+	w.busy[name] = true
+	defer delete(w.busy, name)
+	res := w.build(name)
+	w.memo[name] = res
+	return res
+}
+
+func (w *writer) build(name string) *inlined {
+	recs := w.d.all[w.side][name]
+	every := w.d.in.Every
+	if every <= 0 {
+		every = time.Minute
+	}
+	if len(recs) == 0 {
+		if w.side == 1 && len(w.d.all[0][name]) > 0 {
+			return &inlined{expr: emptyVectorQuery, interval: every}
+		}
+		return &inlined{leave: true}
+	}
+	var parts []string
+	var interval time.Duration
+	for _, r := range recs {
+		if r.From != RecordedPromQL {
+			return &inlined{why: whyNotPromQL}
+		}
+		e := strings.TrimSpace(blankComments(r.Expr))
+		var x scanned
+		if _, err := scopeScan(e, "", nil, &x); err != nil {
+			return &inlined{why: whyUnreadable}
+		}
+		if len(x.sels) == 0 {
+			return &inlined{why: whyReadsNothing}
+		}
+		inner, why := w.rewrite(e)
+		if why != "" {
+			return &inlined{why: why}
+		}
+		p := "(" + inner + ")"
+		if wholeCall(e, "scalar") {
+			p = "vector(" + inner + ")"
+		}
+		p = `label_replace(` + p + `, "__name__", ` + strconv.Quote(name) + `, "", "")`
+		for _, k := range slices.Sorted(keysOfLabels(r.Labels)) {
+			p = `label_replace(` + p + `, ` + strconv.Quote(k) + `, ` + strconv.Quote(r.Labels[k]) + `, "", "")`
+		}
+		parts = append(parts, p)
+		iv := r.Interval
+		if iv <= 0 {
+			iv = every
+		}
+		if interval == 0 || iv < interval {
+			interval = iv
+		}
+	}
+	expr := parts[0]
+	if len(parts) > 1 {
+		expr = "(" + strings.Join(parts, ") or (") + ")"
+	}
+	if len(expr) > maxExpr {
+		return &inlined{why: whyTooLong}
+	}
+	return &inlined{expr: expr, interval: interval}
+}
+
+func keysOfLabels(m map[string]string) func(yield func(string) bool) {
+	return func(yield func(string) bool) {
+		for k := range m {
+			if !yield(k) {
+				return
+			}
+		}
+	}
+}
+
+// rewrite is expr with each read of a recording rule that differs written,
+// "" why when it could be.
+func (w *writer) rewrite(expr string) (string, string) {
+	_, reads, err := readsOf(expr, w.d.differ)
+	if err != nil {
+		return "", whyUnreadable
+	}
+	for _, r := range reads {
+		if r.pattern || r.unreadable {
+			return "", whyNamePattern
+		}
+	}
+	out := expr
+	for i := len(reads) - 1; i >= 0; i-- {
+		r := reads[i]
+		x := w.x(r.name)
+		switch {
+		case x.why != "":
+			return "", x.why
+		case x.leave:
+			continue
+		}
+		f := wrapMatchers(x.expr, r.matchers)
+		out = out[:r.start] + r.form(f, x.interval) + out[r.end:]
+		if len(out) > maxExpr {
+			return "", whyTooLong
+		}
+	}
+	return out, ""
+}
+
+// wrapMatchers keeps the series of p that match each of matchers, in order,
+// by marking the series that match with a label of Lapilli's own, keeping
+// those that have it (= and =~) or dropping them (!= and !~), and taking
+// the mark off.
+func wrapMatchers(p string, ms []nameMatcher) string {
+	for _, m := range ms {
+		re := m.value
+		if m.op == "=" || m.op == "!=" {
+			re = regexp.QuoteMeta(m.value)
+		}
+		join := "and"
+		if m.op[0] == '!' {
+			join = "unless"
+		}
+		p = `label_replace(label_replace(` + p + `, "lapilli_match", "1", ` + strconv.Quote(m.label) + `, ` + strconv.Quote(re) + `) ` + join +
+			` on(lapilli_match) label_replace(vector(1), "lapilli_match", "1", "", ""), "lapilli_match", "", "", "")`
+	}
+	return p
+}
+
+// form is the read, f what it reads, written as one: a range as a subquery
+// of step i, an offset or an @ as last_over_time of one, an instant read as
+// f in parentheses.
+func (r recRead) form(f string, i time.Duration) string {
+	step := stepOf(i)
+	switch {
+	case r.hasRange:
+		out := "(" + f + ")[" + r.rng + ":" + step + "]"
+		if r.mods != "" {
+			out += " " + r.mods
+		}
+		return out
+	case r.mods != "":
+		return "last_over_time((" + f + ")[" + step + ":" + step + "] " + r.mods + ")"
+	}
+	return "(" + f + ")"
+}
+
+// stepOf is d as PromQL reads it: whole seconds, else milliseconds.
+func stepOf(d time.Duration) string {
+	if d%time.Second == 0 {
+		return strconv.FormatInt(int64(d/time.Second), 10) + "s"
+	}
+	return strconv.FormatInt(d.Milliseconds(), 10) + "ms"
+}
+
+// nameMatcher is a matcher of a selector other than on its metric's name,
+// its label and value as they are, unquoted.
+type nameMatcher struct{ label, op, value string }
+
+// recRead is a read of a name that differs, or of names by a pattern, in an
+// expression: where its selector starts, and where the read ends, past its
+// range, its offset and its @.
+type recRead struct {
+	start, end int
+	name       string // the metric it names; "" for a pattern
+	pattern    bool   // it reads names by a pattern that may match one that differs
+	unreadable bool   // it names one, but isn't read with certainty
+	matchers   []nameMatcher
+	rng        string // the range, as written
+	hasRange   bool
+	mods       string // the offset and @, as written, "offset 10m @ 100"
+}
+
+// readsOf are the reads in expr of the names in differ, and of names by a
+// pattern that may match one, in the order they come; an expression that
+// doesn't read is an error.
+func readsOf(expr string, differ map[string]bool) (string, []recRead, error) {
+	var x scanned
+	if _, err := scopeScan(expr, "", nil, &x); err != nil {
+		return "", nil, err
+	}
+	if len(differ) == 0 {
+		return x.text, nil, nil
+	}
+	var out []recRead
+	for i, sel := range x.sels {
+		r, ok := readOf(sel, differ)
+		if !ok {
+			continue
+		}
+		r.start, r.end = x.starts[i], x.ends[i]
+		if r.name != "" && !r.pattern && !r.unreadable {
+			end, ok := readEnd(x.text, x.ends[i], &r)
+			if !ok {
+				r.unreadable = true
+			} else {
+				r.end = end
+			}
+		}
+		out = append(out, r)
+	}
+	return x.text, out, nil
+}
+
+// readOf reads a selector, as scopeScan found it, for a read of a name in
+// differ; false for one that reads none.
+func readOf(sel string, differ map[string]bool) (recRead, bool) {
+	var r recRead
+	name, inner, braces := sel, "", false
+	if i := strings.IndexByte(sel, '{'); i >= 0 {
+		name, inner, braces = strings.TrimSpace(sel[:i]), sel[i+1:len(sel)-1], true
+	}
+	if name != "" && !differ[name] {
+		return r, false
+	}
+	var names []nameMatcher // on __name__
+	if braces {
+		for _, m := range splitMatchers(inner) {
+			norm, ok := matcher(m)
+			if !ok {
+				r.unreadable = true
+				continue
+			}
+			if norm == "" {
+				continue
+			}
+			label, op, value, ok := splitMatcher(norm)
+			if !ok {
+				r.unreadable = true
+				continue
+			}
+			l, bad := unquoteLabel(label)
+			v, vok := unquote(value)
+			if bad || !vok {
+				r.unreadable = true
+				continue
+			}
+			if l == "__name__" {
+				names = append(names, nameMatcher{l, op, v})
+				continue
+			}
+			r.matchers = append(r.matchers, nameMatcher{l, op, v})
+		}
+	}
+	switch {
+	case name != "":
+		r.name = name
+		r.unreadable = r.unreadable || len(names) > 0
+		return r, true
+	case len(names) == 1 && names[0].op == "=":
+		r.name = names[0].value
+		if !differ[r.name] {
+			return r, false
+		}
+		return r, true
+	}
+	// No name, or one by a pattern: it reads a name that differs when one
+	// matches, any when it can't be told.
+	for _, n := range names {
+		re, err := regexp.Compile("^(?:" + n.value + ")$")
+		if n.op != "=~" && n.op != "=" || err != nil && n.op == "=~" {
+			r.pattern = true
+			return r, true
+		}
+		if n.op == "=" {
+			if differ[n.value] {
+				r.pattern = true
+				return r, true
+			}
+			continue
+		}
+		for d := range differ {
+			if re.MatchString(d) {
+				r.pattern = true
+				return r, true
+			}
+		}
+	}
+	if len(names) == 0 || r.unreadable {
+		r.pattern = true
+		return r, true
+	}
+	return r, false
+}
+
+// readEnd is where the read of a selector that ends at i in text ends, past
+// its range and its modifiers, setting r's range and modifiers; false for a
+// read it can't tell the end of. A subquery's bracket right after is not
+// part of the read, nor an offset past it.
+func readEnd(text string, i int, r *recRead) (int, bool) {
+	skip := func(j int) int {
+		for j < len(text) && (text[j] == ' ' || text[j] == '\t' || text[j] == '\n' || text[j] == '\r') {
+			j++
+		}
+		return j
+	}
+	// mods reads the offsets and @s from j: where they end, as written.
+	mods := func(j int) (int, string, bool) {
+		first, last := -1, j
+		for {
+			k := skip(last)
+			switch {
+			case len(text)-k >= 6 && strings.EqualFold(text[k:k+6], "offset") && (len(text) == k+6 || !isWordByte(text[k+6])):
+				if first < 0 {
+					first = k
+				}
+				k = skip(k + 6)
+				if k < len(text) && (text[k] == '-' || text[k] == '+') {
+					k++
+				}
+				t := k
+				for k < len(text) && isDurationByte(text[k]) {
+					k++
+				}
+				if k == t {
+					return 0, "", false
+				}
+				last = k
+			case k < len(text) && text[k] == '@':
+				if first < 0 {
+					first = k
+				}
+				k = skip(k + 1)
+				t := k
+				for k < len(text) && (isDurationByte(text[k]) || text[k] == '-' || text[k] == '+') {
+					k++
+				}
+				if k == t {
+					return 0, "", false
+				}
+				if w := text[t:k]; (w == "start" || w == "end") && k < len(text) && text[k] == '(' {
+					k = skip(k + 1)
+					if k >= len(text) || text[k] != ')' {
+						return 0, "", false
+					}
+					k++
+				}
+				last = k
+			default:
+				if first < 0 {
+					return last, "", true
+				}
+				return last, strings.Join(strings.Fields(text[first:last]), " "), true
+			}
+		}
+	}
+	j := skip(i)
+	if j < len(text) && text[j] == '[' {
+		k := strings.IndexByte(text[j:], ']')
+		if k < 0 {
+			return 0, false
+		}
+		inner := text[j+1 : j+k]
+		if strings.Contains(inner, ":") {
+			return i, true // a subquery over the read
+		}
+		rng := strings.TrimSpace(inner)
+		if rng == "" || strings.IndexFunc(rng, func(c rune) bool { return c > 127 || !isDurationByte(byte(c)) }) >= 0 {
+			return 0, false
+		}
+		end, m, ok := mods(j + k + 1)
+		if !ok {
+			return 0, false
+		}
+		r.rng, r.hasRange, r.mods = rng, true, m
+		return end, true
+	}
+	end, m, ok := mods(i)
+	if !ok {
+		return 0, false
+	}
+	if m == "" {
+		return i, true
+	}
+	r.mods = m
+	return end, true
+}
+
+func isDurationByte(c byte) bool {
+	return c == '.' || c == '_' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
+}
+
+// wholeCall reports whether e, in parentheses or not, is one call of the
+// function fn and nothing else.
+func wholeCall(e, fn string) bool {
+	for {
+		e = strings.TrimSpace(e)
+		if strings.HasPrefix(e, "(") && matchParen(e, 0) == len(e)-1 {
+			e = e[1 : len(e)-1]
+			continue
+		}
+		break
+	}
+	rest, ok := strings.CutPrefix(e, fn)
+	if !ok {
+		return false
+	}
+	rest = strings.TrimLeft(rest, " \t\n\r")
+	return strings.HasPrefix(rest, "(") && matchParen(rest, 0) == len(rest)-1
+}
+
+// matchParen is where the parenthesis that opens at i closes, outside
+// quoted strings; -1 for nowhere.
+func matchParen(s string, i int) int {
+	depth := 0
+	var quote byte
+	for j := i; j < len(s); j++ {
+		c := s[j]
+		switch {
+		case quote != 0 && c == '\\' && quote != '`':
+			j++
+		case quote != 0 && c == quote:
+			quote = 0
+		case quote != 0:
+		case c == '"' || c == '\'' || c == '`':
+			quote = c
+		case c == '(':
+			depth++
+		case c == ')':
+			depth--
+			if depth == 0 {
+				return j
+			}
+		}
+	}
+	return -1
+}
