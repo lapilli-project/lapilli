@@ -99,6 +99,6 @@ said.
 
 ## Left for later
 
-- `--intervals` in the summary (`--summary`) and in serve's pages
-  other than a proposal's.
+- Ranges in serve's summary (`/api/v1/summary`) and in its pages other
+  than a proposal's.
 - A pull request's comment through serve with ranges.
