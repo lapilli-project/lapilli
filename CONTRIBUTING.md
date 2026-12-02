@@ -28,6 +28,7 @@ are skipped without them.
 go build ./cmd/lapilli   # the lapilli binary
 go test -timeout 20m ./...   # everything: ten minutes or more, most of it serve's; go test's own ten is too short
 test -z "$(gofmt -l .)" && go mod tidy -diff && go vet ./...   # as CI checks them
+(cd test/parsediff && go test -mod=mod ./...)   # the readers of PromQL against Prometheus and MetricsQL; -fuzz FuzzPortGate or FuzzParsedSame fuzzes
 test/e2e/run.sh          # the Helm chart on a kind cluster; needs Docker, kubectl, helm
 test/e2e/changes.sh      # changes to rules on a real Prometheus, Gitea, Grafana and Mimir; needs Docker, git, curl, jq
 test/e2e/loki.sh         # rules in LogQL replayed against a real Loki and Grafana; needs Docker, jq
@@ -114,12 +115,16 @@ firing fails on any machine.
   - the replay checked against what a real Prometheus fired, on the default
     rules of kube-prometheus-stack, on kind (about 40 minutes)
   - the other end-to-end jobs, against real servers in Docker
+  - the readers of PromQL against Prometheus's parser and MetricsQL's, on
+    their seed cases (`test/parsediff`; not a required check)
   - CodeQL
   - on a pull request that changes `site/`, `assets/`, `docs/` or
     `test/a11y/`, the website built and every page checked with axe
     (`pages.yml`)
   - every day, govulncheck on the latest release (`latest-release.yml`);
     weekly, OpenSSF Scorecard
+  - weekly, the fuzz job, which includes `test/parsediff`'s two targets for
+    two minutes each
   - weekly, the end-to-end jobs that use real servers, in Docker and on
     kind (the chart's CronJob, the whole service, Kubernetes's default rules), against each server's
     latest image instead of the pinned one (`upstream.yml`).

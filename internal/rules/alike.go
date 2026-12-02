@@ -30,6 +30,8 @@ import (
 // quotes with no \; none of those words of MetricsQL's; and no
 // __graphite__, which VictoriaMetrics reads as a pattern of names. A
 // string that doesn't end is left to Selectors, which refuses it.
+// test/parsediff fuzzes what is taken, with the checks that follow it,
+// against Prometheus's parser and MetricsQL's.
 func Unalike(expr string) string {
 	t := blankComments(expr)
 	// What came last, outside strings, but for spaces: a range or a

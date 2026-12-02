@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Added
+
+- `test/parsediff`, a module of its own, fuzzes the readers of PromQL the
+  backtest port and the rule comparison use against Prometheus 3.5.0's
+  parser and MetricsQL's: what the port takes reads within its bounds in
+  both, and two expressions Lapilli reads as one are one AST in both, or
+  refused by both. It runs on its seed cases in CI and for two minutes a
+  target each week. The main module takes no new dependency.
+
 ### Changed
 
 - `github.com/aws/aws-sdk-go-v2` 1.47.8 → 1.48.0 (its `config`,
