@@ -153,15 +153,26 @@ weeks and hurts the fourth reads as helping.
 - Each week, each side: the firings of the rules that differ (as
   `firings_before` and `firings_after` count, and those replayed for a
   recording rule), white, black and with no record, by when they start;
-  and the incidents starting that week that the change loses (caught before,
-  not after) and gains, from the comparison's incidents.
+  and the incidents starting that week that the change loses and gains,
+  from the comparison's incidents, decided as `--fail-missed` does
+  (service-graph-only catches by `--depends-count-catches`; with
+  `--fail-missed`, `Missed`, so a rule left alone that catches it
+  counts). An incident not known (a rule that couldn't be replayed may
+  have caught it) is neither lost nor gained, and not counted apart.
+- A rule that differs and couldn't be replayed on one side or both is left
+  out of the firings, as the rule table leaves it, and said under the
+  weeks (`left_out`).
 - The tally, over whole weeks: in how many weeks black stones are fewer
-  after, as many, more; weeks with under 3 firings of the rules that
-  differ on both sides together are too few, counted apart; and the weeks
-  an incident is lost. "The same way each week" when every week counted
+  after, as many, more (the firings when nothing is judged); weeks with
+  under 3 firings of the rules that differ on both sides together (judged
+  ones, white and black, when judged) are too few, counted apart; and the
+  weeks an incident is lost.
+- Weeks are named by dates, or with the time when a boundary isn't
+  midnight in the zone shown. "The same way each week" when every week counted
   goes one way.
 - Shown in the text after the summary, in `--markdown` as a folded table
-  in the comment, in `--json` as `by_week`. No replay more: it is the
+  in the comment right after the totals (a cut comment loses its end),
+  in `--json` as `by_week`. No replay more: it is the
   comparison's own firings, cut by week. Under two whole weeks it says
   there is one week, nothing to set side by side.
 
@@ -169,7 +180,7 @@ JSON: `"by_week": [{"from", "to", "short", "before": {"firings", "white",
 "black", "no_record"}, "after": {…}, "incidents_lost",
 "incidents_gained"}]` on the comparison, and in the summary `"weeks":
 {"weeks", "fewer_black", "as_many_black", "more_black", "too_few",
-"lost_in"}`, left out without `--by-week`.
+"left_out", "lost_in"}`, left out without `--by-week`.
 
 ## Which backtest for which question
 

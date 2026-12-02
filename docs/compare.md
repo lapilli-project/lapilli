@@ -86,14 +86,23 @@ left at its start, under a week, is a row of its own, marked short, and is
 left out of the tally. Each week and each side shows the firings of the
 rules that differ (those replayed for a recording rule that differs too),
 by when they start: how many, how many white, black, and with no record.
-It shows too the incidents starting that week that the change loses (a
-rule caught them before, none does after) and gains. Black stones are
-those judged black, so a firing with no record is in neither stone.
+A rule that differs and couldn't be replayed on one side or both is left
+out of these counts, as it is of the rule table, and the line under the
+weeks says how many. It shows too the incidents starting that week that
+the change loses and gains, decided as `--fail-missed` decides them: a
+catch by the service graph alone counts only with
+`--depends-count-catches`, and with `--fail-missed` an incident a rule
+left alone still catches is not lost. An incident whose catch is not
+known, because a rule that couldn't be replayed may have caught it, is
+neither lost nor gained, and isn't counted apart. Black stones are those
+judged black, so a firing with no record is in neither stone.
 
 Under the weeks, a tally over the whole weeks: in how many black stones are
-fewer after the change, as many, and more. A week with under 3 firings of
-the rules that differ, before and after together, is too few to say, and
-is counted apart. The weeks in which an incident is lost are named, a
+fewer after the change, as many, and more. When no incident was given, or
+none keeps the period's record, nothing is judged and the firings are
+compared instead. A week with under 3 firings of the rules that differ,
+before and after together (3 judged, white and black, when firings are
+judged), is too few to say, and is counted apart. The weeks in which an incident is lost are named, a
 loss in the short row too. When every week counted goes one way, the tally
 says "the same way each week"; otherwise, "not the same each week".
 
@@ -106,12 +115,16 @@ WEEK                      FIRED    ○ CAUGHT  ● NOTHING  NO RECORD  LOST  GAI
 Not the same each week: black stones after the change are fewer in 2 weeks and more in 1 week, of the 3 whole weeks counted. An incident is lost in the week starting 2026-10-26.
 ```
 
-`--markdown` adds the table folded in a `<details>`, and `--json` gives
+Weeks are named by their dates alone when every boundary is midnight in the
+zone shown; a period that ends mid-day, as the default `--since` does, has
+the time too (`2026-10-19 14:30 → 2026-10-26 14:30`), a week's end being
+where the next starts and not in it. `--markdown` puts the table, folded in
+a `<details>`, right after the totals, before the rule tables, and `--json` gives
 `by_week` (each row has `from`, `to`, `short`, `before` and `after` with
 `firings`, `white`, `black` and `no_record`, `incidents_lost` and
 `incidents_gained`) and, in the summary, `weeks` (`weeks`, `fewer_black`,
-`as_many_black`, `more_black`, `too_few` and `lost_in`, the start of each
-week an incident is lost in). Under two whole weeks it says the period is
+`as_many_black`, `more_black`, `too_few`, `left_out`, the rules left out as
+not replayed, and `lost_in`, the start of each week an incident is lost in). Under two whole weeks it says the period is
 one week, or under one, and there is nothing to set side by side. Nothing
 changed, and nothing is replayed: no weeks. It goes with `--compare`
 alone; `lapilli serve` doesn't take it.
