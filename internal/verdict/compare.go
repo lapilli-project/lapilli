@@ -62,6 +62,9 @@ type Comparison struct {
 	// rule catches after it, as HoldMissed found them (--fail-missed): nil
 	// when it didn't look.
 	Missed []IncidentChange `json:"missed,omitempty"`
+	// missedUnknown are the incidents HoldMissed counted as not known, not
+	// missed: for the views of them to say the same.
+	missedUnknown map[incidentKey]bool
 	// MissedByDependency are the incidents a rule caught before the change
 	// that only a catch by the service graph holds after it: they are in
 	// Missed too (the graph's catch isn't counted, as whoever can write the
@@ -351,6 +354,70 @@ func (c *Comparison) LostIncidents() []incident.Incident {
 	return out
 }
 
+// incidentKey names an incident of a comparison: by its id and start, and
+// whether it is a window found in an impact signal, not one written down.
+type incidentKey struct {
+	id        string
+	start     int64
+	candidate bool
+}
+
+func keyOf(in incident.Incident) incidentKey {
+	return incidentKey{in.ID, in.Start.UnixNano(), in.Candidate}
+}
+
+// How the change moves an incident, as --fail-missed holds it (see fates).
+type fate int
+
+const (
+	// fateNone: caught both ways, or missed both ways, or caught after by a
+	// rule left alone.
+	fateNone fate = iota
+	fateLost
+	// fateLostNotKnown: caught before, and none replayed catches it after,
+	// but a rule that couldn't be replayed may.
+	fateLostNotKnown
+	fateGained
+	// fateGainedNotKnown: caught after, and none replayed caught it before,
+	// but a rule that couldn't be replayed may have.
+	fateGainedNotKnown
+)
+
+// fates gives, for an incident of the comparison, with whether the rules
+// before the change and after it catch it (counted), how the change moves
+// it: the one decision --fail-missed, the view of one incident and the
+// weekly cut all follow, so none says lost what the gate leaves passing. A
+// run that held Missed (HoldMissed, with the rules left alone asked too)
+// is read for the incidents it lost, and for those it couldn't tell; one
+// that didn't asks only the rules replayed.
+func (c *Comparison) fates() func(in incident.Incident, was, now bool) fate {
+	var missed map[incidentKey]bool
+	if c.Missed != nil {
+		missed = make(map[incidentKey]bool, len(c.Missed))
+		for _, m := range c.Missed {
+			missed[keyOf(m.Incident)] = true
+		}
+	}
+	afterUnsure, beforeUnsure := anyUnreplayed(c.After), anyUnreplayed(c.Before)
+	return func(in incident.Incident, was, now bool) fate {
+		switch {
+		case was && !now:
+			switch k := keyOf(in); {
+			case missed == nil && afterUnsure, missed != nil && c.missedUnknown[k]:
+				return fateLostNotKnown
+			case missed == nil, missed[k]:
+				return fateLost
+			}
+		case now && !was:
+			if beforeUnsure {
+				return fateGainedNotKnown
+			}
+			return fateGained
+		}
+		return fateNone
+	}
+}
+
 // anyUnreplayed reports whether a rule r judged couldn't be replayed.
 func anyUnreplayed(r *Report) bool {
 	return r != nil && slices.ContainsFunc(r.Rules, func(rr RuleResult) bool { return rr.Unsupported != "" })
@@ -362,6 +429,7 @@ func anyUnreplayed(r *Report) bool {
 func (c *Comparison) holdMissed(leftAlone func(i int, in incident.Incident) (caught, known bool)) {
 	c.Missed = []IncidentChange{}
 	c.MissedByDependency = nil
+	c.missedUnknown = nil
 	notKnown := 0
 	count := c.countsDependency()
 	// After the change: the rules replayed after it, and the rules left
@@ -380,6 +448,10 @@ func (c *Comparison) holdMissed(leftAlone func(i int, in incident.Incident) (cau
 			}
 			if unsure || !known {
 				notKnown++
+				if c.missedUnknown == nil {
+					c.missedUnknown = map[incidentKey]bool{}
+				}
+				c.missedUnknown[keyOf(b.Incident)] = true
 				continue
 			}
 			if len(c.After.Incidents[i].CaughtBy) > 0 {

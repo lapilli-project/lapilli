@@ -28,7 +28,7 @@ func TestViewIncident(t *testing.T) {
 	rep.MarkNotKnown()
 	// Fired once INC-2 was over, its condition having held in it.
 	rep.Incidents[1].FiredAfter = []Catch{{Rule: "SearchLate", Delay: 30 * time.Minute}}
-	rep.NearMisses = []NearMiss{{Incident: "INC-3", Rule: "SearchLate"}, {Incident: "INC-2", Rule: "CheckoutErrors"}}
+	rep.NearMisses = []NearMiss{{Incident: "INC-3", Start: incs[2].Start, Rule: "SearchLate"}, {Incident: "INC-2", Start: incs[1].Start, Rule: "CheckoutErrors"}}
 
 	v, ok := ViewIncident(rep, "INC-1", incs[0].Start)
 	if !ok || len(v.CaughtBy) != 1 || v.CaughtBy[0].Rule != "CheckoutErrors" || v.CaughtBy[0].Delay != 2*time.Minute {
@@ -67,7 +67,7 @@ func TestIncidentViewText(t *testing.T) {
 		{Rule: "CheckoutErrors", Labels: map[string]string{"service": "checkout"}, Start: m(102), End: m(130)},
 		{Rule: "Early", Labels: map[string]string{"service": "checkout"}, Start: m(95), End: m(130)},
 	}, incs, opts())
-	rep.NearMisses = []NearMiss{{Incident: "INC-2", Rule: "Slow", From: -time.Minute, Held: 3 * time.Minute, For: 5 * time.Minute, NewFor: 3 * time.Minute, Delay: 3 * time.Minute}}
+	rep.NearMisses = []NearMiss{{Incident: "INC-2", Start: incs[1].Start, Rule: "Slow", From: -time.Minute, Held: 3 * time.Minute, For: 5 * time.Minute, NewFor: 3 * time.Minute, Delay: 3 * time.Minute}}
 
 	var b bytes.Buffer
 	v, _ := ViewIncident(rep, "INC-1", incs[0].Start)
@@ -251,7 +251,7 @@ func TestIncidentViewNoNoisyNoStones(t *testing.T) {
 	rep := Judge([]rules.Rule{{Name: "Pager", Expr: "x"}}, []firing.Firing{{Rule: "Pager", Start: m(103), End: m(110)}}, incs, opts())
 	rep.Incidents[0].CaughtBy[0].Noisy = true
 	rep.Incidents[0].FiredAfter = []Catch{{Rule: "Late", Noisy: true}}
-	rep.NearMisses = []NearMiss{{Incident: "INC-1", Rule: "Slow", For: time.Minute, After: &RuleResult{Rule: "Slow"}}}
+	rep.NearMisses = []NearMiss{{Incident: "INC-1", Start: incs[0].Start, Rule: "Slow", For: time.Minute, After: &RuleResult{Rule: "Slow"}}}
 
 	v, _ := ViewIncident(rep, "INC-1", m(100))
 	var b bytes.Buffer
@@ -311,5 +311,76 @@ func TestIncidentOfByStart(t *testing.T) {
 	}
 	if _, ok := rep.IncidentOf("impact-1", m(101)); ok {
 		t.Error("another start was found")
+	}
+}
+
+// A near miss is of the incident with its id and start: a written incident
+// and an --impact window may be numbered alike in the same hours.
+func TestViewIncidentNearMissesByIDAndStart(t *testing.T) {
+	written := incident.Incident{ID: "impact-1", Start: t0.Add(time.Hour)}
+	window := incident.Incident{ID: "impact-1", Start: t0.Add(5 * time.Hour), Candidate: true}
+	r := &Report{From: t0, To: t0.Add(24 * time.Hour), Incidents: []IncidentResult{{Incident: written}, {Incident: window}},
+		NearMisses: []NearMiss{
+			{Incident: "impact-1", Start: window.Start, Rule: "OfTheWindow"},
+			{Incident: "impact-1", Start: written.Start, Rule: "OfTheWritten"},
+		}}
+	v, ok := ViewIncident(r, "impact-1", written.Start)
+	if !ok {
+		t.Fatal("no view")
+	}
+	if len(v.NearMisses) != 1 || v.NearMisses[0].Rule != "OfTheWritten" {
+		t.Errorf("the written incident's view shows %+v", v.NearMisses)
+	}
+}
+
+// The view of the change and --fail-missed (HoldMissed) agree on an
+// incident: lost when the gate counts it missed, not known when it counts
+// it not known, in the view and in the weekly cut.
+func TestViewIncidentChangeFollowsTheMissedGate(t *testing.T) {
+	in := incident.Incident{ID: "INC-1", Start: t0.Add(time.Hour), End: t0.Add(2 * time.Hour)}
+	for _, c := range []struct {
+		name       string
+		afterRules []RuleResult
+		afterCatch []Catch
+		change     string
+		missed     int
+		notKnown   int
+	}{
+		{"a paused rule after", []RuleResult{{Rule: "A"}, {Rule: "P", Unsupported: rules.Paused}}, nil, ChangeNotKnown, 0, 1},
+		{"a rule unread after", []RuleResult{{Rule: "A"}, {Rule: "X", Unsupported: rules.HistoryUnread + "503"}}, nil, ChangeNotKnown, 0, 1},
+		{"only the service graph after", []RuleResult{{Rule: "A"}}, []Catch{{Rule: "B", Dependency: []string{"svc"}}}, ChangeLost, 1, 0},
+		{"nothing after", []RuleResult{{Rule: "A"}}, nil, ChangeLost, 1, 0},
+	} {
+		before := &Report{From: t0, To: t0.Add(24 * time.Hour), Rules: []RuleResult{{Rule: "A"}},
+			Incidents: []IncidentResult{{Incident: in, CaughtBy: []Catch{{Rule: "A"}}}}}
+		after := &Report{From: t0, To: t0.Add(24 * time.Hour), Rules: c.afterRules,
+			Incidents: []IncidentResult{{Incident: in, CaughtBy: c.afterCatch}}}
+		before.MarkNotKnown()
+		after.MarkNotKnown()
+		for _, held := range []bool{false, true} {
+			cmp := Compare(before, after, []string{"A"}, 0)
+			cmp.Summarize(true)
+			if held {
+				cmp.HoldMissed(nil)
+			}
+			v, ok := ViewIncidentChange(cmp, "INC-1", in.Start)
+			if !ok {
+				t.Fatal("no view")
+			}
+			if v.Change != c.change {
+				t.Errorf("%s (gate run %v): the view says %q (%s), want %q", c.name, held, v.Change, v.Line(), c.change)
+			}
+			if held && (len(cmp.Missed) != c.missed || cmp.Summary.MissedNotKnown != c.notKnown) {
+				t.Errorf("%s: the gate has Missed=%d, MissedNotKnown=%d, want %d, %d", c.name, len(cmp.Missed), cmp.Summary.MissedNotKnown, c.missed, c.notKnown)
+			}
+			cmp.ByWeeks()
+			lost := 0
+			for _, w := range cmp.ByWeek {
+				lost += w.IncidentsLost
+			}
+			if want := c.missed; lost != want {
+				t.Errorf("%s (gate run %v): the weekly cut has %d lost, want %d", c.name, held, lost, want)
+			}
+		}
 	}
 }

@@ -145,29 +145,18 @@ func (c *Comparison) ByWeeks() {
 		}
 	}
 	dependency := c.countsDependency()
-	// Not known, as HoldMissed has it: a rule after the change that
-	// couldn't be replayed may catch what none replayed does, and one
-	// before it may have caught what none replayed did.
-	afterUnsure, beforeUnsure := anyUnreplayed(c.After), anyUnreplayed(c.Before)
-	missed := map[string]bool{}
-	for _, m := range c.Missed {
-		missed[m.ID+"\x00"+m.Start.String()] = true
-	}
+	// Lost and gained as --fail-missed holds them: an incident the rules
+	// that couldn't be replayed may catch isn't lost, nor gained.
+	fate := c.fates()
 	for _, ic := range c.Incidents {
 		i := at(ic.Start)
 		if i < 0 {
 			continue
 		}
-		before, after := counted(ic.Before, dependency), counted(ic.After, dependency)
-		switch {
-		case before && !after:
-			// With HoldMissed run, it has asked the rules left alone too:
-			// they may catch it though the changed ones don't.
-			if c.Missed != nil && !missed[ic.ID+"\x00"+ic.Start.String()] || c.Missed == nil && afterUnsure {
-				continue
-			}
+		switch fate(ic.Incident, counted(ic.Before, dependency), counted(ic.After, dependency)) {
+		case fateLost:
 			rows[i].IncidentsLost++
-		case !before && after && !beforeUnsure:
+		case fateGained:
 			rows[i].IncidentsGained++
 		}
 	}

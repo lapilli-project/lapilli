@@ -118,7 +118,8 @@ func ViewIncident(r *Report, id string, start time.Time) (*IncidentView, bool) {
 	s := in.side()
 	v.CaughtBy, v.FiredAfter = s.CaughtBy, s.FiredAfter
 	for _, nm := range r.NearMisses {
-		if nm.Incident == id {
+		// By id and start: another incident of the hours may have the id.
+		if nm.Incident == id && nm.Start.Equal(start) {
 			v.NearMisses = append(v.NearMisses, IncidentNearMiss{NearMiss: nm})
 		}
 	}
@@ -143,11 +144,22 @@ func ViewIncidentChange(c *Comparison, id string, start time.Time) (*IncidentCom
 		match: matchOf(c.After.Settings)}
 	dep := c.countsDependency()
 	was, now := counted(b.CaughtBy, dep), counted(a.CaughtBy, dep)
-	switch {
-	case !was && !now && (b.NotKnown || a.NotKnown), was && !now && a.NotKnown, now && !was && b.NotKnown:
+	// How the change moves it is decided as --fail-missed does, so what is
+	// shown is what the exit status holds: an incident the gate counts as
+	// not known isn't called lost.
+	switch fate := c.fates()(b.Incident, was, now); {
+	case fate == fateLostNotKnown, fate == fateGainedNotKnown, !was && !now && (b.NotKnown || a.NotKnown):
 		// A side that couldn't be replayed may catch it: nothing is said
 		// of how the change moves it.
 		v.Change = ChangeNotKnown
+		switch fate {
+		case fateLostNotKnown:
+			// The gate's reason: a rule after the change that couldn't be
+			// replayed (a paused one among them), which may catch it.
+			v.After.NotKnown = true
+		case fateGainedNotKnown:
+			v.Before.NotKnown = true
+		}
 	case was && now:
 		v.Change = ChangeCaughtBoth
 		if x, ok := firstCounted(b.CaughtBy, dep); ok {
@@ -156,10 +168,14 @@ func ViewIncidentChange(c *Comparison, id string, start time.Time) (*IncidentCom
 				v.SoonerNS = &d
 			}
 		}
-	case was:
+	case fate == fateLost:
 		v.Change = ChangeLost
-	case now:
+	case fate == fateGained:
 		v.Change = ChangeGained
+	case was:
+		// Caught before, and after by a rule the gate asked that this
+		// comparison doesn't hold: not lost.
+		v.Change = ChangeCaughtBoth
 	default:
 		v.Change = ChangeMissedBoth
 	}

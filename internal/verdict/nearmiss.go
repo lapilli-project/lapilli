@@ -22,10 +22,14 @@ const NearBy = rules.NearBy
 // it never fired, or only so that it fired after the incident was over
 // (Late); or, by Value, it didn't hold, but its value came close.
 type NearMiss struct {
-	Incident string            `json:"incident"`
-	Rule     string            `json:"rule"`
-	Labels   map[string]string `json:"labels,omitempty"` // the alert's, while it held
-	From     time.Duration     `json:"from_ns"`
+	Incident string `json:"incident"`
+	// Start is when that incident started: with its id, the one it is
+	// about, since two incidents (a written one and an --impact window)
+	// may share an id. Not in the JSON.
+	Start  time.Time         `json:"-"`
+	Rule   string            `json:"rule"`
+	Labels map[string]string `json:"labels,omitempty"` // the alert's, while it held
+	From   time.Duration     `json:"from_ns"`
 	// Held is how long the condition held, when that was under its "for";
 	// when Late, Fired is when the rule did fire, from the incident's start.
 	Held  time.Duration `json:"held_ns,omitempty"`
@@ -136,7 +140,7 @@ func Nearly(in incident.Incident, held []firing.Firing, ruleFor, every time.Dura
 		if found && (d < best.NewFor || d == best.NewFor && delay >= best.Delay) {
 			continue
 		}
-		best = NearMiss{Incident: in.ID, Labels: f.Labels, From: f.Start.Sub(in.Start), For: ruleFor, NewFor: d, Delay: delay, Dependency: via}
+		best = NearMiss{Incident: in.ID, Start: in.Start, Labels: f.Labels, From: f.Start.Sub(in.Start), For: ruleFor, NewFor: d, Delay: delay, Dependency: via}
 		if fires := (ruleFor + every - 1) / every * every; length-every >= fires {
 			// It held long enough: it fired, once its "for" was up, too late.
 			best.Late = true
@@ -240,7 +244,7 @@ func NearlyBy(in incident.Incident, series []prom.Series, r rules.Rule, b rules.
 			if !Catches(f, in, o) {
 				continue
 			}
-			nm := NearMiss{Incident: in.ID, Labels: f.Labels, From: f.Start.Add(-wait).Sub(in.Start), For: r.For, NewFor: r.For,
+			nm := NearMiss{Incident: in.ID, Start: in.Start, Labels: f.Labels, From: f.Start.Add(-wait).Sub(in.Start), For: r.For, NewFor: r.For,
 				Delay: f.Start.Sub(in.Start), Value: &ByValue{Op: b.Op, Bound: b.Value, Of: b.Of, Reached: &reached, New: nb.Value}, Dependency: via}
 			if !found || nm.Kept() > best.Kept() || nm.Kept() == best.Kept() && nm.Delay < best.Delay {
 				best, found = nm, true
@@ -261,7 +265,7 @@ func NearlyAt(in incident.Incident, fired []firing.Firing, r rules.Rule, b rules
 		return NearMiss{}, false
 	}
 	wait := (r.For + every - 1) / every * every
-	return NearMiss{Incident: in.ID, Labels: f.Labels, From: f.Start.Add(-wait).Sub(in.Start), For: r.For, NewFor: r.For,
+	return NearMiss{Incident: in.ID, Start: in.Start, Labels: f.Labels, From: f.Start.Add(-wait).Sub(in.Start), For: r.For, NewFor: r.For,
 		Delay: f.Start.Sub(in.Start), Value: &ByValue{Op: b.Op, Bound: b.Value, Of: b.Of, Unless: b.Unless, New: n},
 		Dependency: CatchesBy(f, in, o).Dependency}, true
 }
