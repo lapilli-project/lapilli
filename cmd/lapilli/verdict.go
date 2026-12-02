@@ -154,10 +154,6 @@ Before a change to the rules:
                       back from the period's end: in each, how many black
                       stones before and after, and the incidents lost or
                       gained, and in how many weeks black stones are fewer
-  --intervals         give each precision the range it could be in, with 95%
-                      confidence, from how many firings were judged:
-                      60% (23–88%); in --json, "precision_interval" on
-                      each rule. It changes no judgement
   --markdown          with --compare, the report as Markdown, to post on a
                       pull request or a merge request: under 64,000
                       characters, and what comes from the rules written so
@@ -541,6 +537,10 @@ notification policies and contact points are read:
 
 Output:
   --json              the whole report, every firing included
+  --intervals         give each precision the range it could be in, with 95%
+                      confidence, from how many firings were judged:
+                      60% (23–88%); in --json, "precision_interval" on
+                      each rule. It changes no judgement
   --csv               the report's firings, a row each, as CSV: rule,
                       severity, labels, start, end, stone, the incidents
                       it caught, re-fired. A rule's name or severity that

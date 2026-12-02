@@ -75,6 +75,10 @@ incidents, the rules left alone judged by serve's record of them rather
 than replayed, and replayed over the incidents the record can't settle
 ([backtests.md](design/backtests.md#held-to-the-incidents-step-4)).
 
+`--intervals` gives each side's precision the range it could be in, in
+the text and in `--markdown`: `60% (23–88%) → 80% (38–96%)`
+([verdict.md](verdict.md#how-little-a-precision-rests-on)).
+
 ## Week by week
 
 A comparison over four weeks adds them up, so one loud week can carry it:
