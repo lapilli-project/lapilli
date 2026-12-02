@@ -42,6 +42,25 @@ Loki's are asked of their own). With rules on several, `verdict` warns, and
 data source's rules in a run of their own, against its Prometheus (`--rule`
 picks them by name).
 
+## How little a precision rests on
+
+A precision of 60% may be 3 firings of 5 or 300 of 500. `--intervals` gives
+each precision in the report the range it could be in, with 95% confidence,
+from how many firings were judged: `60% (23–88%)`. The range is the Wilson
+score interval of the firings that caught something out of those judged,
+which holds at the small counts alert rules have. In `--json` it is
+`precision_interval`, with `low` and `high` from 0 to 1, on each rule; with
+`--compare`, on each rule of each side, in the text and in `--markdown`
+too. A rule with no firing judged has no precision and no range. It
+changes no judgement: a rule is noisy by `--noisy-firings` and
+`--noisy-precision` whatever its range. Without the flag, every output is
+as it was. `--intervals` is refused with what shows no precision: `--sweep`,
+`--incident`, `--csv`, `--metrics`, `--check-replay` and `--check-content`
+(`--push` and `--slack-webhook-file` send the text report, with its
+ranges, to Slack, and the metrics to a Pushgateway, which have none); `lapilli serve` doesn't take it,
+and says the range on a proposal's page itself
+([docs/design/howsure.md](design/howsure.md)).
+
 ## What people did about each firing
 
 A firing that caught nothing written down may still have been worth the page,

@@ -145,6 +145,18 @@ Amazon ruler may keep them without applying them, depending on its
 version. Where they aren't applied, the replay's alerts carry labels the
 real ones don't.
 
+## The track record, at the end
+
+A comment from lapilli serve ends with one line once any change to a rule has been measured:
+"Track record of this deployment's backtests: 12 changes measured after they
+were carried out, 9 fired as predicted, 2 more than predicted, 1 fewer." The
+counts are those of the Outcomes page ([Whether Lapilli earns its
+keep](serve.md#whether-lapilli-earns-its-keep)), of every rule: no name, no
+incident. Its JSON has them as `track_record` (`measured`, `as_predicted`,
+`fired_more`, `fired_fewer`). The line is written whole or not at all, so a
+comment cut short to keep under the limit stays valid. `lapilli verdict
+--compare` has no ledger and writes none, and nothing is added to it.
+
 ## Names and errors in the comment
 
 Rule

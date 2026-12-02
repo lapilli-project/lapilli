@@ -532,8 +532,11 @@ type proposalView struct {
 	File      string
 	FileRows  []diffRow
 	Backtest  *btTable
-	Steps     []proposalStep
-	StepsCut  bool
+	// Track is how the changes measured came out against their backtests,
+	// and TrackRule the rule's own: nil when none, under a backtest.
+	Track, TrackRule *verdict.TrackRecord
+	Steps            []proposalStep
+	StepsCut         bool
 	// StepsOlder says older steps than those shown are kept, past the
 	// latest stepsMost.
 	StepsOlder bool
@@ -674,6 +677,13 @@ func (s *Server) proposalPage(r *http.Request) (any, error) {
 			v.Backtest = btUndoOf(wev.Backtest, p.Follows, no)
 		} else if !errors.Is(err, ledger.ErrNotFound) {
 			return nil, err
+		}
+	}
+	if v.Backtest != nil {
+		if v.Track = s.trackRecordShown(ctx); v.Track != nil {
+			if t, err := s.trackRecord(ctx, p.Rule); err == nil && t.Measured > 0 {
+				v.TrackRule = t
+			}
 		}
 	}
 	v.Read = "I have read the backtest"

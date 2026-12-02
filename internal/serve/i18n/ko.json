@@ -3904,5 +3904,10 @@
  "%d proposals": "변경 제안 %d건",
  "1 proposal": "변경 제안 1건",
  "%d tasks": "작업 %d건",
- "1 task": "작업 1건"
+ "1 task": "작업 1건",
+ "fired more than predicted": "예측보다 많이 울림",
+ "fired fewer than predicted": "예측보다 적게 울림",
+ "Of the changes to rules measured so far (%d), %d came out as predicted, %d fired more than predicted and %d fewer.": "지금까지 측정한 규칙 변경 %d건 중 %d건은 예측대로였고, %d건은 예측보다 많이, %d건은 적게 울렸어요.",
+ "Of this rule's own (%d), %d came out as predicted, %d fired more than predicted and %d fewer.": "이 규칙의 변경 %d건 중 %d건은 예측대로였고, %d건은 예측보다 많이, %d건은 적게 울렸어요.",
+ "Of its firings as proposed over the backtest that could be judged (%d), %d caught something: too few to know its share well, which could be anywhere from %d%% to %d%%.": "제안대로 백테스트 동안 울린 알림 중 판정할 수 있었던 %d건에서 %d건이 정탐이에요. 정탐률을 알기에는 표본이 너무 적어서, %d%%에서 %d%% 사이 어디든 될 수 있어요."
 }

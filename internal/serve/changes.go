@@ -597,6 +597,10 @@ type backtest struct {
 type side struct {
 	Firings int `json:"firings"`
 	White   int `json:"white"`
+	// Judged is the firings that could be judged: those in a day or week
+	// of the span with a record. A pointer, so a backtest kept before it
+	// was (which has none) is told apart from one with none judged.
+	Judged *int `json:"judged,omitempty"`
 }
 
 // ruleRecord is what a rule did over the weeks shown, for retiring it.
@@ -1306,7 +1310,8 @@ func (s *Server) backtestWithin(ctx context.Context, name string, before, after 
 			to *side
 		}{{rc.Before, &bt.Before}, {rc.After, &bt.After}} {
 			if x.r != nil {
-				*x.to = side{x.r.Firings, x.r.White}
+				j := x.r.Judged()
+				*x.to = side{Firings: x.r.Firings, White: x.r.White, Judged: &j}
 				bt.Unfinished = bt.Unfinished || x.r.Unsupported == replay.Unfinished
 			}
 		}

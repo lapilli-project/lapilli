@@ -30,7 +30,12 @@ comparison takes 20 rules at most and answers within 25 seconds. It
 answers with how often each rule would have fired, and which incidents it
 would have caught, sooner or later or not at all. The agent proposes and
 Lapilli measures. Once the change is merged, `outcomes` says whether it
-did what `compare` said.
+did what `compare` said. When changes have been measured, `compare` also
+answers with `track_record`: how many were measured (`measured`), how many
+came out as predicted (`as_predicted`) and how many fired more
+(`fired_more`) or fewer (`fired_fewer`) than predicted. Counts only, of all
+the rules: they say how far a backtest here has held, not whether this one
+will.
 
 `--mcp-compare` also gives `test_expectation`: it checks what a rule is
 held to (an expectations text, such as a pull request's, or serve's own),

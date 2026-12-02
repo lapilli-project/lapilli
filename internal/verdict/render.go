@@ -104,10 +104,7 @@ func Text(w io.Writer, r *Report, loc *time.Location) error {
 		sev := slices.ContainsFunc(fired, func(rr RuleResult) bool { return rr.Severity != "" })
 		rows := [][]string{withSeverity(sev, "RULE", "SEVERITY", "FIRED", "○ CAUGHT", "● NOTHING", "PRECISION", "REFIRED")}
 		for _, rr := range fired {
-			share := "–"
-			if p, ok := rr.Precision(); ok {
-				share = fmt.Sprintf("%.0f%%", 100*p)
-			}
+			share := PrecisionText(rr)
 			rows = append(rows, withSeverity(sev, Clean(rr.Rule), orDash(Clean(rr.Severity)), fmt.Sprint(rr.Firings), fmt.Sprint(rr.White),
 				fmt.Sprint(rr.Black), share, fmt.Sprint(rr.Refired)))
 		}

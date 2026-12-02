@@ -149,7 +149,7 @@ func TestOutcomes(t *testing.T) {
 	if x := by["New"]; x.State != "added" || x.Since.Caught != 2 || x.Fewer != -14 || x.FewerBlack != -12 {
 		t.Errorf("New: %+v", x)
 	}
-	if x := by["Flappy"]; x.State != "otherwise" || x.Fewer != 0 {
+	if x := by["Flappy"]; x.State != "otherwise" || x.Off != "more" || x.Fewer != 0 {
 		t.Errorf("Flappy: %+v", x)
 	}
 	if x := by["Late"]; x.State != "measuring" {
@@ -205,7 +205,7 @@ func TestOutcomes(t *testing.T) {
 		}
 	}
 	_, body, _ := get(t, h, "/outcomes")
-	for _, want := range []string{"370 fewer firings", "2 of 3 changes measured came out as predicted", "Of the firings that caught nothing, 372 fewer.", "as predicted", "not as predicted", "rule written", "rule taken away", "no longer backtested", "measuring"} {
+	for _, want := range []string{"370 fewer firings", "2 of 3 changes measured came out as predicted", "Of the firings that caught nothing, 372 fewer.", "as predicted", "fired more than predicted", "rule written", "rule taken away", "no longer backtested", "measuring"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("/outcomes should say %q", want)
 		}
@@ -316,5 +316,87 @@ func TestCaughtNothingTileSaysNothingOfUnjudged(t *testing.T) {
 	}
 	if x = find("ko", mk(0, 800, 0, 176), mk(1, 40, 10, 0)); x.Note != "판정 안 된 알림: 그때 주당 44건, 지금 없음" {
 		t.Errorf("in Korean: %q", x.Note)
+	}
+}
+
+// Which way a change is off is what asPredicted compared: a week's firings
+// beyond the margin, of a quarter or two, either way.
+func TestOffBy(t *testing.T) {
+	const week = 7 * 24 * time.Hour
+	at := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
+	x := func(predBefore, predAfter, before, after int) ruleOutcome {
+		o := ruleOutcome{At: at, BeforeFrom: at.Add(-week), AfterTo: at.Add(week), PredBefore: predBefore, PredAfter: predAfter}
+		o.Before.Firings, o.After.Firings = before, after
+		return o
+	}
+	for _, c := range []struct {
+		x    ruleOutcome
+		want string
+	}{
+		{x(70, 28, 70, 28), ""}, // as said
+		{x(70, 28, 70, 30), ""}, // within two
+		{x(70, 28, 70, 35), ""}, // within a quarter of 28
+		{x(70, 28, 70, 40), "more"},
+		{x(70, 28, 70, 20), "fewer"},
+		{x(70, 28, 140, 56), ""}, // a week twice as busy, scaled
+		{x(70, 28, 140, 90), "more"},
+		{x(70, 0, 70, 0), ""},
+		{x(70, 0, 70, 5), "more"},
+		{x(70, 100, 70, 60), "fewer"},
+	} {
+		if got := offBy(c.x); got != c.want {
+			t.Errorf("%+v: off by %q, want %q", c.x, got, c.want)
+		}
+	}
+}
+
+// The track record is the outcomes page's count: all of them, and a rule's
+// own, with More and Fewer making up the rest.
+func TestTrackRecord(t *testing.T) {
+	parallel(t)
+	ctx := context.Background()
+	s, _ := server(t, func(c *Config) { c.UserHeader = "X-Forwarded-Email" })
+	if got := s.trackRecordShown(ctx); got != nil {
+		t.Errorf("nothing kept, a track record %+v", got)
+	}
+	today := time.Now().UTC().Truncate(24 * time.Hour)
+	s.now = func() time.Time { return today.Add(12 * time.Hour) }
+	keepOutcomes(t, s, today)
+	out, err := s.outcomes(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	all, err := s.trackRecord(ctx, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := out.Effect
+	if all.Measured != e.Measured || all.AsPredicted != e.AsPredicted || all.More+all.Fewer != e.Measured-e.AsPredicted {
+		t.Errorf("track record %+v, the page's measured %d, as predicted %d", all, e.Measured, e.AsPredicted)
+	}
+	if *all != (verdict.TrackRecord{Measured: 3, AsPredicted: 2, More: 1}) {
+		t.Errorf("track record %+v", all)
+	}
+	for rule, want := range map[string]verdict.TrackRecord{
+		"Noisy":  {Measured: 1, AsPredicted: 1},
+		"Flappy": {Measured: 1, More: 1},
+		"Cpu":    {Measured: 1, AsPredicted: 1}, // its pause has nothing to measure
+		"Late":   {},                            // still measuring
+		"New":    {},                            // a rule written
+		"Nope":   {},
+	} {
+		if got, err := s.trackRecord(ctx, rule); err != nil || *got != want {
+			t.Errorf("%s: %+v %v, want %+v", rule, got, err, want)
+		}
+	}
+	if sum := (verdict.TrackRecord{}); true {
+		for _, r := range []string{"Noisy", "Flappy", "Cpu", "Late", "New", "Old"} {
+			x, _ := s.trackRecord(ctx, r)
+			sum.Measured += x.Measured
+			sum.AsPredicted += x.AsPredicted
+		}
+		if sum.Measured != all.Measured || sum.AsPredicted != all.AsPredicted {
+			t.Errorf("the rules' own add up to %+v, not %+v", sum, all)
+		}
 	}
 }

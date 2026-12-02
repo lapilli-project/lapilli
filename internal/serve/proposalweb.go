@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"html/template"
+	"math"
 	"net/http"
 	"slices"
 	"strconv"
@@ -215,6 +216,14 @@ type btTable struct {
 	// Short says the span is under a week: told, as a pattern by the day
 	// or the hour may not show in it, and the change may still be approved.
 	Short bool
+	// Few says the version proposed had under fewJudgedUnder firings
+	// judged, so little that its share catching something could be
+	// anywhere in a range: told, as Short is, not held. Of the firings
+	// judged (FewJudged), FewCaught caught something, and the share is in
+	// FewLow to FewHigh percent.
+	Few                  bool
+	FewJudged, FewCaught int
+	FewLow, FewHigh      int
 	// Undoes is, for an undo, the change it undoes, whose backtest this is,
 	// read the other way: with the change beside after undoing it. Sooner
 	// are the incidents caught sooner once it is undone, those the change
@@ -246,7 +255,36 @@ func btTableOf(bt *backtest, noRecord bool) *btTable {
 		x.counted()
 	}
 	x.Cant, x.Short = cantTell(bt), shortSpan(bt)
+	x.fewJudged(bt)
 	return x
+}
+
+// fewJudgedUnder is the firings judged under which a precision is said to
+// rest on too few: a rule that catches 5 of 10 could catch anywhere from
+// 24% to 76% (verdict.PrecisionInterval), about where the range narrows to
+// half, and a rule with fewer has a range wider than that
+// (docs/design/howsure.md).
+const fewJudgedUnder = 10
+
+// fewJudged sets Few for a backtest with a record, that can tell, and
+// whose version proposed had from one to under fewJudgedUnder firings
+// judged: those at a time with a record, which the backtest keeps (Judged)
+// apart from the firings, a span partly recorded having both. A backtest
+// kept before it did has no count, and no notice.
+func (x *btTable) fewJudged(bt *backtest) {
+	if bt.After.Judged == nil {
+		return
+	}
+	n := *bt.After.Judged
+	if x.NoRecord || x.Cant != "" || x.Unfinished || n < 1 || n >= fewJudgedUnder {
+		return
+	}
+	low, high, ok := verdict.PrecisionInterval(bt.After.White, n)
+	if !ok {
+		return
+	}
+	x.Few, x.FewJudged, x.FewCaught = true, n, bt.After.White
+	x.FewLow, x.FewHigh = int(math.Round(100*low)), int(math.Round(100*high))
 }
 
 // What a backtest can't tell (cantTell).

@@ -1338,6 +1338,8 @@ type compareOut struct {
 	Incidents  []incidentChangeOut `json:"incidents_caught_differently" jsonschema:"by other rules, or sooner or later"`
 	Unfinished []string            `json:"not_finished" jsonschema:"rules whose replay ran out of time: their numbers are partial"`
 	Note       string              `json:"note,omitempty"`
+	// Not given when no change has been measured yet.
+	TrackRecord *verdict.TrackRecord `json:"track_record,omitempty" jsonschema:"how the changes to rules measured after they were carried out came out against their backtests: measured, as_predicted, fired_more and fired_fewer, counts of all of them. How far a backtest here has held; not about this one"`
 }
 
 func (s *Server) toolCompare(ctx context.Context, _ *mcp.CallToolRequest, in compareIn) (*mcp.CallToolResult, compareOut, error) {
@@ -1355,6 +1357,10 @@ func (s *Server) toolCompare(ctx context.Context, _ *mcp.CallToolRequest, in com
 	if days < 1 || days > compareDays {
 		return nil, out, fmt.Errorf("days is 1 to %d", compareDays)
 	}
+	// Worked out before the comparison is held: a cold outcomes cache takes
+	// a while to fill, and it doesn't depend on the comparison, so it
+	// shouldn't make another one wait or be refused.
+	record := s.trackRecordShown(ctx)
 	if !s.comparing.TryLock() {
 		return nil, out, errors.New("another comparison is running: try again in a minute")
 	}
@@ -1423,6 +1429,7 @@ func (s *Server) toolCompare(ctx context.Context, _ *mcp.CallToolRequest, in com
 		return nil, out, err
 	}
 	out.Judged = len(cmp.Before.Incidents)
+	out.TrackRecord = record
 	for _, rc := range cmp.Rules {
 		out.Rules = append(out.Rules, ruleChangeOut{Rule: rc.Rule, Before: sideOf(rc.Before), After: sideOf(rc.After)})
 		for _, r := range []*verdict.RuleResult{rc.Before, rc.After} {

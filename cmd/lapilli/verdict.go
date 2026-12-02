@@ -537,6 +537,10 @@ notification policies and contact points are read:
 
 Output:
   --json              the whole report, every firing included
+  --intervals         give each precision the range it could be in, with 95%
+                      confidence, from how many firings were judged:
+                      60% (23–88%); in --json, "precision_interval" on
+                      each rule. It changes no judgement
   --csv               the report's firings, a row each, as CSV: rule,
                       severity, labels, start, end, stone, the incidents
                       it caught, re-fired. A rule's name or severity that
@@ -696,6 +700,9 @@ type verdictFlags struct {
 	changedOnly bool
 	// byWeek is --by-week.
 	byWeek bool
+	// intervals is --intervals: each precision shown with the range it
+	// could be in.
+	intervals bool
 	// sweep is --sweep: the name of the rule whose number and "for" are
 	// tried over the period.
 	sweep string
@@ -909,7 +916,7 @@ func readFlagsAs(rn *flagNames, args []string, serve func(name, val string) (boo
 	// =true or =false says, and refused with anything else.
 	onOffs := map[string]*bool{
 		"--alerts": &f.alerts, "--json": &f.json, "--csv": &f.csv, "--markdown": &f.markdown, "--metrics": &f.metrics,
-		"--changed-only": &f.changedOnly, "--by-week": &f.byWeek, "--fail-expectations": &f.failExpect, "--fail-no-expectation": &f.expectRequired,
+		"--changed-only": &f.changedOnly, "--by-week": &f.byWeek, "--intervals": &f.intervals, "--fail-expectations": &f.failExpect, "--fail-no-expectation": &f.expectRequired,
 		"--fail-missed": &f.failMissed, "--depends-count-catches": &f.dependsCountMissed, "--loaded-rules": &f.loadedRules, "--loki-loaded-rules": &f.lokiLoaded,
 		"--fail-unreplayed": &f.failUnreplayed, "--linked-only": &f.opts.LinkedOnly, "--match-strict": &f.opts.MatchStrict,
 	}
@@ -1433,7 +1440,7 @@ func checkFlags(f *verdictFlags, serve func(name, val string) (bool, error)) (*v
 		for _, no := range []struct {
 			on   bool
 			flag string
-		}{{f.firings != "", "--firings"}, {f.firingsPrefix != "", "--firings-prefix"}, {len(f.compare) > 0, "--compare"}, {f.changedOnly, "--changed-only"}, {f.byWeek, "--by-week"},
+		}{{f.firings != "", "--firings"}, {f.firingsPrefix != "", "--firings-prefix"}, {len(f.compare) > 0, "--compare"}, {f.changedOnly, "--changed-only"}, {f.byWeek, "--by-week"}, {f.intervals, "--intervals: a proposal's page in serve says it where a backtest rests on few firings"},
 			{f.expect != "" || f.expectBefore != "" || f.failExpect || f.expectRequired || f.failMissed, "--expect, --expect-before, --fail-expectations, --fail-no-expectation or --fail-missed: they hold a change to the rules, which --compare backtests"},
 			{f.dependsCountMissed, "--depends-count-catches: it goes with --fail-missed, which --compare backtests"},
 			{f.incident != "", "--incident"},
@@ -1494,6 +1501,9 @@ func checkFlags(f *verdictFlags, serve func(name, val string) (bool, error)) (*v
 		return nil, err
 	}
 	if err := f.validIncident(); err != nil {
+		return nil, err
+	}
+	if err := f.validIntervals(); err != nil {
 		return nil, err
 	}
 	if f.checkContent {
@@ -2392,6 +2402,13 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 	}
 	// What is shown and sent: with --redact, a copy with every name given
 	// its alias; the reports as they are decide the exit status below.
+	if f.intervals {
+		if cmp != nil {
+			cmp.WithIntervals()
+		} else {
+			rep.WithIntervals()
+		}
+	}
 	shown, shownCmp := rep, cmp
 	if f.redact {
 		x := verdict.NewRedactor(f.redactKey)

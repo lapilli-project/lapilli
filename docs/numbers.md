@@ -359,6 +359,23 @@ first(.rows[] | select(.team == "")) | .precision
 [.firings[] | select(.no_record | not)] | if . == [] then null else (map(select(.white)) | length) / length end
 ```
 
+With `lapilli verdict --intervals`, each rule has `precision_interval`†
+(`low` and `high`, shares from 0 to 1): the 95% Wilson score interval of
+`white` out of the firings judged. It is left out of a rule with no
+precision, and of every report made without the flag. It changes no
+judgement: a rule is noisy by `noisy_at` as before. Count it again from
+`white` and the firings judged, from a report made without the flag too:
+
+```jq
+# precision interval: counted again
+[.rules[] | (.firings - (.unjudged // 0)) as $n | select($n > 0 and (.no_record | not))
+ | (.white / $n) as $p | (1.96 * 1.96) as $z2
+ | (($p + $z2 / (2 * $n)) / (1 + $z2 / $n)) as $c
+ | (1.96 * ((($p * (1 - $p) / $n) + $z2 / (4 * $n * $n)) | sqrt) / (1 + $z2 / $n)) as $h
+ | {rule, low: ([0, $c - $h] | max), high: ([1, $c + $h] | min)}]
+| sort_by(.rule)
+```
+
 `/api/v1/summary`'s `precision` is a week's, over the firings of the week:
 count it again from `/api/v1/report` over the same week.
 
@@ -985,6 +1002,11 @@ Beyond the report:
   start with the pages before and after, and show PAGED for each rule that differs;
   where either side stopped short they start with "Pages not known: the work-out
   stopped: …" and show nothing as a number.
+- A comparison from `lapilli serve` (a pull request's report, and the MCP's
+  `compare`) has `track_record` when changes to rules have been measured:
+  `measured`, `as_predicted`, `fired_more`, `fired_fewer`, with `fired_more` plus
+  `fired_fewer` being `measured` less `as_predicted`. `lapilli verdict --compare`
+  never has it. Its text and Markdown end with a line of it.
 - An expectation's budget `pages` is the most pages a week sends, counted as
   `week` counts firings: by the firings' own weeks.
 

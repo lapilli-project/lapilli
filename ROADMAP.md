@@ -370,9 +370,14 @@ the backtest shows what the change would record, and an alert reading a
 recording rule taken away reads nothing after it (0.75.3,
 [docs/design/recordingrules.md](docs/design/recordingrules.md)). A
 comparison can be cut by week (`--by-week`), to see whether a change does
-the same each week (0.75.4). Still to do:
+the same each week (0.75.4). A backtest says how sure it is: `lapilli
+serve` sets beside it how the changes it measured came out, and
+`--intervals` gives a precision the range it could be in
+([docs/design/howsure.md](docs/design/howsure.md)). Still to do:
 
 - `--by-week` in a pull request backtest through `lapilli serve`.
+- Ranges in serve's summary, its pages other than a proposal's, and a pull
+  request's comment through it.
 
 - A Grafana rule that reads a recording rule a change makes: its graph's
   queries are still replayed against what was recorded. A recording rule in

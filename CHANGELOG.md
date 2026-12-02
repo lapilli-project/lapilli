@@ -4,6 +4,21 @@
 
 ### Added
 
+- How sure a backtest is ([docs/design/howsure.md](docs/design/howsure.md)).
+  Beside a backtest, `lapilli serve` says how the changes it measured came
+  out (the outcomes page's count: as predicted, or how many fired more or
+  fewer than predicted), on a proposal's page, at the end of a pull
+  request's comment backtested through it, and in the MCP `compare` tool's
+  answer (`track_record`); counts only, and nothing until a change is
+  measured. `lapilli verdict --intervals` gives each precision the range it
+  could be in, with 95% confidence from how many firings were judged
+  (`60% (23–88%)`; `precision_interval` in `--json`), changing no
+  judgement; a proposal's page says the range when fewer than ten of the
+  firings of the version proposed over its backtest could be judged.
+  `lapilli verdict` without the flag prints as before.
+- The outcomes page says which way a change that didn't come out as
+  predicted was off: `off` is `more` or `fewer` in `/api/v1/outcomes`.
+
 - `test/parsediff`, a module of its own, fuzzes the readers of PromQL the
   backtest port and the rule comparison use against Prometheus 3.16.0's
   parser and MetricsQL's: what the port takes reads within its bounds in

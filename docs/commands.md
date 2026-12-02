@@ -549,6 +549,10 @@ notification policies and contact points are read:
 
 Output:
   --json              the whole report, every firing included
+  --intervals         give each precision the range it could be in, with 95%
+                      confidence, from how many firings were judged:
+                      60% (23–88%); in --json, "precision_interval" on
+                      each rule. It changes no judgement
   --csv               the report's firings, a row each, as CSV: rule,
                       severity, labels, start, end, stone, the incidents
                       it caught, re-fired. A rule's name or severity that
