@@ -20,6 +20,10 @@ const (
 	// rule there couldn't be replayed, and none replayed caught it. Whether
 	// it is caught there, and so how the change moves it, isn't known.
 	ChangeNotKnown = "not_known"
+	// ChangeUnchanged is for a change to nothing that decides when a rule
+	// fires: nothing was replayed, so no side is shown, and the change
+	// can't move the incident.
+	ChangeUnchanged = "unchanged"
 )
 
 // IncidentSide is what one set of rules did about one incident: the rules
@@ -73,6 +77,29 @@ type IncidentCompareView struct {
 	SoonerNS *time.Duration `json:"sooner_ns,omitempty"`
 
 	match []string
+}
+
+// IncidentUnchangedView is the incident when the change touches nothing
+// that decides when a rule fires (lapilli verdict --incident with
+// --compare): nothing was replayed, so it has no catches to show, and none
+// are made up.
+type IncidentUnchangedView struct {
+	Incident incident.Incident `json:"incident"`
+	Change   string            `json:"change"`
+	Replayed bool              `json:"replayed"`
+}
+
+// ViewIncidentUnchanged is the view of in when the change can't move it.
+func ViewIncidentUnchanged(in incident.Incident) *IncidentUnchangedView {
+	return &IncidentUnchangedView{Incident: in, Change: ChangeUnchanged}
+}
+
+// Text writes the incident and that the change can't move it, times in loc.
+func (v *IncidentUnchangedView) Text(w io.Writer, loc *time.Location) error {
+	fmt.Fprintln(w, "Lapilli")
+	incidentBody(w, v.Incident, loc)
+	_, err := fmt.Fprintln(w, "Nothing that decides when a rule fires differs: it is caught as before, and nothing was replayed.")
+	return err
 }
 
 // side is what the report holds of an incident, with its catches and
@@ -200,6 +227,12 @@ func firstCounted(cs []Catch, dependency bool) (Catch, bool) {
 func incidentHead(w io.Writer, in incident.Incident, from, to time.Time, loc *time.Location) {
 	const stamp = "2006-01-02 15:04"
 	fmt.Fprintf(w, "Lapilli  %s → %s %s\n", from.In(loc).Format(stamp), to.In(loc).Format(stamp), Zone(loc, from, to))
+	incidentBody(w, in, loc)
+}
+
+// incidentBody writes the incident's name, when it was and its labels.
+func incidentBody(w io.Writer, in incident.Incident, loc *time.Location) {
+	const stamp = "2006-01-02 15:04"
 	fmt.Fprintf(w, "Incident %s\n", incidentName(in))
 	when := "from " + in.Start.In(loc).Format(stamp)
 	if in.End.IsZero() {

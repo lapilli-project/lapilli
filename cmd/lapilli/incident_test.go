@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -376,5 +377,40 @@ func TestVerdictIncidentFailMissed(t *testing.T) {
 	code, out, errs = lapilli("--incident", "INC-B")
 	if code != 1 || !strings.Contains(out, "Lost: CheckoutErrors") || !strings.Contains(errs, "incident INC-B") || !strings.Contains(errs, "(--fail-missed)") {
 		t.Errorf("INC-B: exit %d\n%s\n%s", code, out, errs)
+	}
+}
+
+// With --compare, when nothing that decides when a rule fires differs,
+// --incident still shows the incident, not the comparison: nothing is
+// replayed, so no catches are made up for it.
+func TestVerdictIncidentCompareNothingChanged(t *testing.T) {
+	alone(t)
+	now = func() time.Time { return t0 }
+	newHistory = func(context.Context, *verdictFlags) (history, error) { return fakeHistory{}, nil }
+	rs := write(t, "base.yaml", "groups:\n  - name: shop\n    rules:\n      - alert: CheckoutErrors\n        expr: errors > 5\n")
+	incs := write(t, "incidents.yaml", fmt.Sprintf("incidents:\n  - id: INC-1\n    start: %s\n", t0.Add(-3*time.Hour).Format(time.RFC3339)))
+	args := []string{"verdict", "--prometheus", "http://p", "--tz", "UTC", "--rules", rs, "--compare", rs, "--incidents", incs, "--incident", "INC-1"}
+	var out, errs strings.Builder
+	if code := run(append(slices.Clone(args), "--json"), &out, &errs); code != 0 {
+		t.Fatalf("exit %d\n%s", code, errs.String())
+	}
+	var got map[string]any
+	if err := json.Unmarshal([]byte(out.String()), &got); err != nil {
+		t.Fatal(err, out.String())
+	}
+	if got["change"] != "unchanged" || got["replayed"] != false || got["incident"] == nil || got["rules"] != nil || got["caught_by"] != nil {
+		t.Errorf("not the incident's view of an unchanged run:\n%s", out.String())
+	}
+	out.Reset()
+	if code := run(args, &out, &errs); code != 0 {
+		t.Fatalf("exit %d\n%s", code, errs.String())
+	}
+	for _, want := range []string{"Incident INC-1", "Nothing that decides when a rule fires differs: it is caught as before, and nothing was replayed."} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("no %q in\n%s", want, out.String())
+		}
+	}
+	if strings.Contains(out.String(), "nothing fired") {
+		t.Errorf("invents a catch:\n%s", out.String())
 	}
 }

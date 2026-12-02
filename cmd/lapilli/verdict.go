@@ -2011,6 +2011,19 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 				c = verdict.NewRedactor(f.redactKey).Comparison(c)
 			}
 			switch {
+			case f.incident != "":
+				// The incident asked about, not the comparison: nothing is
+				// replayed, so no catches are shown for it.
+				i := slices.IndexFunc(incs, func(x incident.Incident) bool { return x.ID == f.incident && x.Start.Equal(f.incidentStart) })
+				if i < 0 {
+					return fail(errors.New("--incident " + verdict.Clean(f.incident) + ": not among the incidents read"))
+				}
+				v := verdict.ViewIncidentUnchanged(incs[i])
+				if f.json {
+					err = verdict.JSON(stdout, v)
+				} else {
+					err = v.Text(stdout, shownLoc)
+				}
 			case f.json:
 				err = verdict.JSON(stdout, c)
 			case f.markdown:

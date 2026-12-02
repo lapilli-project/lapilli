@@ -342,7 +342,7 @@ lapilli verdict --rules alert-rules.yaml --prometheus http://prometheus:9090 \
 
 Without `--from`, `--to` and `--since`, the period is the incident and what
 is around it: from its start less the longest lead (`--lead`, or a signal's
-own) and an hour, to its end, or `--unknown-length` after its start when no
+own) and an hour, to its end, or an hour after its start when no
 end is written down, and an hour more, and no later than now; both ends on
 `--step`. When a rule needs longer than that to fire, its longest `for` plus
 the longest lag it has (`--late`, a group's `query_offset`) and a step
@@ -368,15 +368,22 @@ change does to the incident: caught both ways, and the first catch how much
 sooner or later; lost, with the rule that caught it before; gained; or
 missed both ways, or that it isn't known when a side had a rule that
 couldn't be replayed. `--fail-missed` fails when the change loses this
-incident, not another in the same hours.
-A comparison has no near misses.
+incident, not another in the same hours, and the line follows it: an
+incident it counts as not known (a rule after the change couldn't be
+replayed, a paused one among them) is "not known", never "lost".
+A comparison has no near misses. When nothing that decides when a rule
+fires differs, nothing is replayed: the incident is shown with "Nothing
+that decides when a rule fires differs: it is caught as before, and nothing
+was replayed.", and no catches.
 
 `--json` gives `{"incident", "from", "to", "caught_by", "fired_after",
 "near_misses", "not_known"}`; with `--compare`, `before` and `after`, each
 `{"caught_by", "fired_after", "not_known"}`, and `change`, one of
 `caught_both`, `lost`, `gained`, `missed_both` and `not_known`, with `sooner_ns` when it
 is caught both ways: the first catch's delay before the change less its
-delay after, so positive when it comes sooner.
+delay after, so positive when it comes sooner. When nothing that decides
+when a rule fires differs, it is `{"incident", "change": "unchanged",
+"replayed": false}`: no period, no sides.
 
 `--incident` gives text or `--json` only: `--markdown`, `--csv`, `--metrics`,
 `--push`, `--slack-webhook-file`, `--draft-expectations`, `--expect` (with

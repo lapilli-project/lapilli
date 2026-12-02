@@ -44,7 +44,7 @@ asks it of one incident, and the rules a fix proposes.
   picked; given too, its windows are judged as ever.
 - Without `--from`, `--to` or `--since`, the period is the incident and
   around it: from its start less the longest lead (`--lead`, a signal's
-  own) and an hour, down to a whole `--step`; to its end (`--unknown-length`
+  own) and an hour, down to a whole `--step`; to its end (an hour
   after its start when it has none) and an hour, or longer: when the rules
   are known, the longest `for` of any of them (every version, and both
   sides with `--compare`), the longest lag they have (`--late`, a group's
@@ -76,7 +76,12 @@ asks it of one incident, and the rules a fix proposes.
   replayed and nothing replayed caught the incident there, that it isn't
   known, saying which side. `--fail-missed` fails when the change loses
   this incident (by id and start), not another in the same hours, and says
-  which. A comparison has no near misses.
+  which; the line is the gate's decision, so an incident it counts as
+  not known (a rule after the change couldn't be replayed, a paused one
+  among them) is never "lost". A comparison has no near misses. When
+  nothing that decides when a rule fires differs, nothing is replayed:
+  the incident is shown with a line saying it is caught as before and
+  nothing was replayed, and no catches are made up for it.
 - Text and `--json` only: `--markdown`, `--csv`, `--metrics`, `--push`,
   `--slack-webhook-file`, `--draft-expectations`, `--expect`, `--redact`,
   `--changed-only` (a rule left alone may catch it), and what counts a
@@ -94,7 +99,8 @@ JSON: an object `{"incident": …, "from", "to", "caught_by", "fired_after",
 each `{"caught_by", "fired_after", "not_known"}`, and `"change"`, one of
 `caught_both`, `lost`, `gained`, `missed_both`, `not_known`, with `"sooner_ns"` the
 first catch's delay before less after (positive: sooner after) when caught
-both ways.
+both ways. When nothing that decides when a rule fires differs, `{"incident",
+"change": "unchanged", "replayed": false}`: no period, no sides.
 
 ## The number and the `for`: `--sweep RULE`
 
