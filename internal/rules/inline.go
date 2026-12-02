@@ -33,6 +33,7 @@ const (
 	whyTooLong       = "it would come to more than 16 KiB"
 	whyTooDeep       = "a chain of recording rules more than 32 deep"
 	whyUnreadable    = "a recording rule or a read of one that doesn't read as PromQL here"
+	whyClusterScope  = "a recording rule a cloud scopes by its cluster"
 	whyScalar        = "a recording rule whose query may come to a scalar"
 	whyLimit         = "a recording rule whose group has a limit"
 	emptyVectorQuery = "(vector(1) unless vector(1))"
@@ -509,6 +510,9 @@ func (w *writer) build(name string, depth int) *inlined {
 	for _, r := range recs {
 		if r.From != RecordedPromQL {
 			return &inlined{why: whyNotPromQL}
+		}
+		if r.Unwritable != "" {
+			return &inlined{why: r.Unwritable}
 		}
 		if r.Limit > 0 {
 			return &inlined{why: whyLimit}

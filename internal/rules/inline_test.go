@@ -351,6 +351,8 @@ func TestInlineRealPromtool(t *testing.T) {
 	rec := []Recording{
 		{Record: "job:errors:rate", Expr: "rate(errors_total[5m])", Interval: time.Minute},
 		{Record: "job:errors:double", Expr: "2 * job:errors:rate", Labels: map[string]string{"tier": "gold"}, Interval: time.Minute},
+		// What Google's operator makes of a Rules object in the namespace shop.
+		{Record: "job:ns:sum", Expr: `sum(rate(ns_errors_total{namespace="shop"}[5m]))`, Labels: map[string]string{"namespace": "shop"}, Interval: time.Minute},
 		{Record: "job:errors:priced", Expr: "rate(errors_total[5m])", Labels: map[string]string{"unit": "$USD", "n": "$1"}, Interval: time.Minute},
 	}
 	// Each read, the recorded series it is checked against, and how many
@@ -383,6 +385,7 @@ func TestInlineRealPromtool(t *testing.T) {
 		{"absent_over_time", `absent_over_time(job:errors:rate{job="x", region="eu"}[5m])`, 1},
 		{"absent_over_time of what is there", `absent_over_time(job:errors:rate{job="api"}[5m])`, 0},
 		{"group_left", `job:errors:double * on(job) group_left job:errors:rate`, 2},
+		{"scoped by namespace", `job:ns:sum{namespace="shop"} > 0`, 1},
 		{"dollars in labels", `job:errors:priced{unit="$USD"}`, 2},
 	}
 	var rules strings.Builder
@@ -401,6 +404,8 @@ func TestInlineRealPromtool(t *testing.T) {
 	tests.WriteString("      - series: 'errors_total{job=\"api\"}'\n        values: '0+60x60'\n")
 	tests.WriteString("      - series: 'errors_total{job=\"web\", region=\"eu\"}'\n        values: '0+120x60'\n")
 	tests.WriteString("      - series: 'up{job=\"api\"}'\n        values: '1x60'\n")
+	tests.WriteString("      - series: 'ns_errors_total{namespace=\"shop\"}'\n        values: '0+60x60'\n")
+	tests.WriteString("      - series: 'ns_errors_total{namespace=\"other\"}'\n        values: '0+600x60'\n")
 	tests.WriteString("    promql_expr_test:\n")
 	// Nothing in place before, so that what is written is the proposed rules'
 	// (the after side), which promtool records as the rule file says.
@@ -701,5 +706,62 @@ func TestAbsentLabels(t *testing.T) {
 	}
 	if _, ok := absentLabels([]nameMatcher{{"job.name", "=", "x"}}); ok {
 		t.Error("a label that isn't a legacy name was taken")
+	}
+}
+
+// A Google Rules object scopes its recording rules as its alert rules, and
+// labels what they record with the namespace: read so, the two sides are
+// alike, and what the alert reads is written with the scope.
+func TestInlineGoogleRulesScopeRecordingRules(t *testing.T) {
+	doc := func(w string) []Doc {
+		return []Doc{{Source: "r.yml", Data: []byte(`apiVersion: monitoring.googleapis.com/v1
+kind: Rules
+metadata: {namespace: shop, name: r}
+spec:
+  groups:
+  - name: g
+    interval: 1m
+    rules:
+    - record: job:errors:sum
+      expr: sum(rate(errors_total[` + w + `]))
+    - alert: Errors
+      expr: job:errors:sum > 0
+`)}}
+	}
+	var was, is []Recording
+	alerts, err := FromDocsRecorded(context.Background(), doc("5m"), &was)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := FromDocsRecorded(context.Background(), doc("10m"), &is); err != nil {
+		t.Fatal(err)
+	}
+	if len(was) != 1 || was[0].Expr != `sum(rate(errors_total{namespace="shop"}[5m]))` || !reflect.DeepEqual(was[0].Labels, map[string]string{"namespace": "shop"}) || was[0].Unwritable != "" {
+		t.Fatalf("%+v", was)
+	}
+	_, _, a, reads := Inlining{Every: time.Minute}.Recorded(alerts, nil, nil, was, is)
+	if len(a) != 1 || len(reads) != 1 || reads[0].Why != "" {
+		t.Fatalf("%v %+v", a, reads)
+	}
+	want := `(label_replace(label_replace(label_replace(label_replace((sum(rate(errors_total{namespace="shop"}[10m]))), "__name__", "job:errors:sum", "", ""), "namespace", "shop", "", ""), "lapilli_match", "1", "namespace", "shop") and on(lapilli_match) label_replace(vector(1), "lapilli_match", "1", "", ""), "lapilli_match", "", "", "")) > 0`
+	if a[0].Expr != want {
+		t.Errorf("%s\nwant %s", a[0].Expr, want)
+	}
+}
+
+// What Azure puts on what a recording rule scoped by its cluster records
+// isn't known: it is left as it was recorded.
+func TestInlineAzureClusterRecordingRulesAreNotWritten(t *testing.T) {
+	var was []Recording
+	alerts, err := FromDocsRecorded(context.Background(), []Doc{{Source: "az.json", Data: []byte(`{"type": "Microsoft.AlertsManagement/prometheusRuleGroups", "name": "az", "properties": {"interval": "PT1M", "clusterName": "prod", "rules": [
+  {"record": "job:errors:sum", "expression": "sum(rate(errors_total[5m]))"},
+  {"alert": "Errors", "expression": "job:errors:sum > 0"}]}}`)}}, &was)
+	if err != nil {
+		t.Fatal(err)
+	}
+	is := []Recording{{Record: "job:errors:sum", Expr: `sum(rate(errors_total{cluster="prod"}[10m]))`}}
+	_, b, a, reads := Inlining{Every: time.Minute}.Recorded(alerts, nil, nil, was, is)
+	if len(reads) != 1 || reads[0].Why != whyClusterScope || len(b) != 0 || len(a) != 0 {
+		t.Errorf("%+v", reads)
 	}
 }
