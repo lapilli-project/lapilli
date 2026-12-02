@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+## [0.75.4] - 2026-12-02
+
+A backtest for each question people ask of their alert rules: one
+incident, for a retro (`--incident`); the number and the `for` of one rule
+(`--sweep`); a change week by week (`--compare … --by-week`); and a page
+that says which run answers which question
+([docs/backtest-questions.md](docs/backtest-questions.md)).
+
+Nothing to do on upgrading: no schema change (the ledger stays at 036), and
+no flag, field or chart value changes meaning. The report is as it was
+without the new flags; the comparison's JSON has `by_week` and the
+summary's `weeks` only with `--by-week`.
+
 ### Added
 
 - `lapilli verdict --incident ID` backtests one incident written down in
