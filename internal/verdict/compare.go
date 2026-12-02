@@ -75,6 +75,10 @@ type Comparison struct {
 	// request backtested through it (JudgedByServe). CompareMarkdown's
 	// heading says so.
 	JudgedBy string `json:"judged_by,omitempty"`
+	// ByWeek is the comparison cut by week (--by-week, ByWeeks), oldest
+	// first: a leading part of the period under a week is a row of its own.
+	// Left out without --by-week.
+	ByWeek []Week `json:"by_week,omitempty"`
 }
 
 // JudgedByServe is Comparison.JudgedBy of a backtest lapilli serve ran: its
@@ -218,6 +222,11 @@ type Summary struct {
 	// puts on a backtest's replay of them (HoldMissedBy): fewer days or
 	// rules settle them. 0 when none were.
 	MissedLimited int `json:"missed_limited"`
+	// Weeks is the tally of the weekly cut over the whole weeks
+	// (--by-week, ByWeeks): in how many black stones are fewer after the
+	// change, as many, more, and which are too few to say. Left out without
+	// --by-week.
+	Weeks *WeekTally `json:"weeks,omitempty"`
 }
 
 // Summarize sets c.Summary from the rest of c; incidents says whether
@@ -790,6 +799,11 @@ func CompareText(w io.Writer, c *Comparison, loc *time.Location) error {
 		fmt.Fprintln(w)
 	}
 	partial(w, c.Unreplayed, 0, false)
+	if c.ByWeek != nil {
+		if err := byWeekText(w, c, loc); err != nil {
+			return err
+		}
+	}
 
 	if len(shown) > 0 {
 		fmt.Fprintln(w)

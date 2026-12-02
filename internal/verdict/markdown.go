@@ -276,6 +276,9 @@ func CompareMarkdown(w io.Writer, c *Comparison, loc *time.Location) error {
 			text("Rules left alone weren't replayed (`--changed-only`): incidents show the changed rules' catches alone.\n")
 		}
 	}
+	if c.ByWeek != nil {
+		parts = append(parts, byWeekMarkdown(c, loc))
+	}
 	if s := c.dependsTooMany(); s != "" {
 		text("\n" + strings.Replace(s, "--depends:", "`--depends`:", 1) + "\n")
 	}
