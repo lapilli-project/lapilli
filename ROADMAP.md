@@ -353,8 +353,8 @@ replayed over the incidents that hang on it, within the lane's limit and
 not known, said (`missed_limited`) (0.72). A recording rule a change makes
 is written into the queries of the alerts that read it, on both sides, so
 the backtest shows what the change would record, and an alert reading a
-recording rule taken away reads nothing after it
-([docs/design/recordingrules.md](docs/design/recordingrules.md)). Still to do:
+recording rule taken away reads nothing after it (0.75.3,
+[docs/design/recordingrules.md](docs/design/recordingrules.md)). Still to do:
 
 - A Grafana rule that reads a recording rule a change makes: its graph's
   queries are still replayed against what was recorded. A recording rule in

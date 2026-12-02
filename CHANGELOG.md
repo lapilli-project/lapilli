@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+## [0.75.3] - 2026-12-02
+
+A pull request backtest now shows what a changed recording rule would
+record: every alert that reads one is replayed with each side's recording
+rules written into its query, before and after the change alike, so an
+SLO's burn-rate alerts are backtested when only their recording rules
+change, and an alert reading a recording rule taken away is seen to go
+quiet.
+
+Nothing to do on upgrading: no schema change (the ledger stays at 036) and
+no flag or chart value changed. In the comparison's summary, `same`,
+`changed` and `alike` no longer count a rule replayed only for a recording
+rule that differs; `recording_read` counts it.
+
 ### Added
 
 - A pull request backtest replays what a recording rule the change makes
