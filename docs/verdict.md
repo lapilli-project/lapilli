@@ -98,6 +98,54 @@ services, how many calls away count, in which direction, and how often the
 graph is read. The catch is marked `(via checkout → payments-db)` and the
 report says how many catches were so ([An alert on a dependency](dependencies.md)).
 
+## Which number, which `for`
+
+When a number or a `for` is in doubt, `--sweep RULE` tries others for one
+alert rule over the period, asking the history once:
+
+```sh
+lapilli verdict --rules rules/ --prometheus http://prometheus:9090 \
+  --incidents incidents.yaml --since 28d --sweep HighErrorRate
+```
+
+`RULE` is the rule's name, exactly. A name no rule has, or two rules have,
+fails the run. It needs `--incidents` or `--impact`, as nothing is judged
+without them, and `--rules` without `@TIME`, `--loaded-rules`, `--grafana`,
+`--ruler` or `--loki-rules`: the rules as one version.
+
+It tries the rule's own `for` and those of 0, 1m, 2m, 5m, 10m, 15m, 30m and
+1h that are a whole number of its evaluations. For a rule whose condition
+compares a value with one number, it tries the rule's own, up to four round
+numbers on the side that holds more, as far as [near misses](how-it-judges.md#near-misses)
+look, and up to four on the other. A Grafana rule's number isn't tried. For
+any other rule only the `for` is, and the report says why: it compares more
+than one number, its values can't be read, its number is on the right of
+`unless`, or its number is 0.
+
+Each pair of a number and a `for` is judged on its own, against every
+incident: its firings, black stones, firings with no record, the incidents
+about the rule it caught, and how long from their start its catches came
+(the median). With a period of 14 days or more, the last 7 days are kept
+apart. Rows are chosen on the days before them, and each says how it does
+on the last 7 beside the rule as it is: `holds` (no more black stones, no
+fewer incidents caught, one of them better), `same` or `worse`. With less
+than 14 days, nothing is held back, and the report says to give `--since
+14d` or more.
+
+The text shows the rule as it is and the rows no other row beats on the
+days chosen on, up to 12, those that catch most first. `--json` has every
+pair. With fewer than 5 incidents about the rule on those days, the report
+says what the rows catch is too few to go by: they differ by black stones
+alone.
+
+It picks nothing. A row better on the days before that holds on the last 7
+is one to try in a pull request, backtested with `--compare`. It doesn't go
+with `--compare`, `--alerts`, `--firings`, `--markdown`, `--csv`,
+`--metrics`, `--expect`, `--draft-expectations`, `--push`,
+`--slack-webhook-file`, `--rules-history`, `--check-replay`,
+`--check-content` or `--redact`, and `lapilli serve` doesn't take it
+([docs/design/backtestcases.md](design/backtestcases.md)).
+
 ## How it asks the history
 
 A replay asks for each query a day at a time, once for every rule that needs

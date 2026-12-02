@@ -425,6 +425,25 @@ When:
                       whose name, or the file or cloud they came from,
                       matches (repeatable; the first that matches counts)
 
+Which number, which "for":
+  --sweep RULE        replay the alert rule named RULE with other numbers
+                      and "for"s over the period, and judge each pair
+                      against the incidents: firings, black stones,
+                      incidents caught and how soon. Of a rule with one
+                      number its condition compares a value with (not a
+                      Grafana rule's) it tries round numbers either side
+                      of its own; else only the "for", and says why. With
+                      14 days or more, the last 7 are kept apart to see
+                      whether what looks best holds. It picks nothing; a
+                      row is one to try in a pull request, backtested with
+                      --compare. Needs --incidents or --impact; with
+                      --json, every pair. Not with --compare, --alerts,
+                      --firings, --markdown, --csv, --metrics, --expect,
+                      --draft-expectations, --push,
+                      --slack-webhook-file, --rules-history, --rules
+                      FILE@TIME, --check-replay, --check-content or
+                      --redact
+
 Judging:
   --lead DUR          a firing up to this long before an incident starts
                       still catches it (default 15m)
