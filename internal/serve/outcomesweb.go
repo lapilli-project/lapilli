@@ -197,7 +197,14 @@ func (s *Server) outcomeRow(l string, x ruleOutcome) outcomeRow {
 	case "as-predicted":
 		row.StateText = tr(l, "as predicted")
 	case "otherwise":
-		row.StateText = tr(l, "not as predicted")
+		switch x.Off {
+		case "more":
+			row.StateText = tr(l, "fired more than predicted")
+		case "fewer":
+			row.StateText = tr(l, "fired fewer than predicted")
+		default:
+			row.StateText = tr(l, "not as predicted")
+		}
 	case "measuring":
 		row.StateText = tr(l, "measuring, %s so far", inDays(l, x.AfterTo.Sub(x.At)))
 	case "superseded":

@@ -3904,5 +3904,9 @@
  "%d proposals": "%d propuestas",
  "1 proposal": "1 propuesta",
  "%d tasks": "%d tareas",
- "1 task": "1 tarea"
+ "1 task": "1 tarea",
+ "fired more than predicted": "disparó más de lo previsto",
+ "fired fewer than predicted": "disparó menos de lo previsto",
+ "Of the changes to rules measured so far (%d), %d came out as predicted, %d fired more than predicted and %d fewer.": "De los cambios en reglas medidos hasta ahora (%d), %d salieron según lo previsto, %d dispararon más de lo previsto y %d menos.",
+ "Of this rule's own (%d), %d came out as predicted, %d fired more than predicted and %d fewer.": "De los cambios de esta regla (%d), %d salieron según lo previsto, %d dispararon más de lo previsto y %d menos."
 }

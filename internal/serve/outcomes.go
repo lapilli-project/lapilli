@@ -116,6 +116,9 @@ type ruleOutcome struct {
 	// measuring; superseded when the rule changed again within the week;
 	// no-baseline with under a week before it; else its Kind.
 	State string `json:"state"`
+	// Off is, of one that came out otherwise, whether it fired more or
+	// fewer a week than predicted, beyond the margin: more or fewer.
+	Off string `json:"off,omitempty"`
 	// Fewer is how many fewer times it fired since than at its rate before
 	// (none, for a rule written); FewerBlack, of firings with no incident.
 	Fewer      int `json:"fewer_firings"`
@@ -534,26 +537,79 @@ func (s *Server) measure(ctx context.Context, xs []ruleOutcome, rec record) erro
 			x.State = "measuring"
 		case !base:
 			x.State = "no-baseline"
-		case asPredicted(*x):
-			x.State = "as-predicted"
 		default:
-			x.State = "otherwise"
+			if off := offBy(*x); off == "" {
+				x.State = "as-predicted"
+			} else {
+				x.State, x.Off = "otherwise", off
+			}
 		}
 	}
 	return nil
 }
 
-// asPredicted reports whether a change came out as its review said: its
-// firings a week since within a quarter, or two, of those the replay of
+// offBy says how a change came out against its review: "" when as it said,
+// its firings a week since within a quarter, or two, of those the replay of
 // the week before gave it, scaled by how the weeks before compare with
-// that one.
-func asPredicted(x ruleOutcome) bool {
+// that one; else more or fewer.
+func offBy(x ruleOutcome) string {
 	before, after := rate(x.Before.Firings, x.BeforeFrom, x.At), rate(x.After.Firings, x.At, x.AfterTo)
 	want := float64(x.PredAfter)
 	if x.PredBefore > 0 && before > 0 {
 		want *= before / float64(x.PredBefore)
 	}
-	return math.Abs(after-want) <= max(2, want/4)
+	switch gap := after - want; {
+	case math.Abs(gap) <= max(2, want/4):
+		return ""
+	case gap > 0:
+		return "more"
+	default:
+		return "fewer"
+	}
+}
+
+// trackRecord is how the changes measured came out: all of them, or, with
+// a rule named, that rule's. Counts only. It reads the same outcomes the
+// outcomes page does, cached for the hour, so the counts are its own.
+func (s *Server) trackRecord(ctx context.Context, rule string) (*verdict.TrackRecord, error) {
+	out, err := s.outcomes(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return out.Effect.trackRecord(rule), nil
+}
+
+// trackRecordShown is the overall track record to show beside a backtest:
+// nil when nothing is measured, or the outcomes can't be worked out, which
+// is no reason to refuse a backtest.
+func (s *Server) trackRecordShown(ctx context.Context) *verdict.TrackRecord {
+	t, err := s.trackRecord(ctx, "")
+	if err != nil || t.Measured == 0 {
+		return nil
+	}
+	return t
+}
+
+func (e effect) trackRecord(rule string) *verdict.TrackRecord {
+	t := &verdict.TrackRecord{}
+	for _, x := range e.Changes {
+		if rule != "" && x.Rule != rule {
+			continue
+		}
+		switch x.State {
+		case "as-predicted":
+			t.Measured++
+			t.AsPredicted++
+		case "otherwise":
+			t.Measured++
+			if x.Off == "more" {
+				t.More++
+			} else {
+				t.Fewer++
+			}
+		}
+	}
+	return t
 }
 
 func (s *Server) inUse(ctx context.Context, out *outcomes) error {

@@ -316,6 +316,8 @@ func (s *Server) backtestResult(ctx context.Context, cmp *verdict.Comparison, pr
 			list[i].Signal = ""
 		}
 	}
+	// How far this deployment's backtests have held: counts, no names.
+	cmp.TrackRecord = s.trackRecordShown(ctx)
 	var md bytes.Buffer
 	if err := verdict.CompareMarkdown(&md, cmp, pr.loc); err != nil {
 		return nil, "its comment couldn't be written"

@@ -3904,5 +3904,9 @@
  "%d proposals": "변경 제안 %d건",
  "1 proposal": "변경 제안 1건",
  "%d tasks": "작업 %d건",
- "1 task": "작업 1건"
+ "1 task": "작업 1건",
+ "fired more than predicted": "예측보다 많이 울림",
+ "fired fewer than predicted": "예측보다 적게 울림",
+ "Of the changes to rules measured so far (%d), %d came out as predicted, %d fired more than predicted and %d fewer.": "지금까지 측정한 규칙 변경 %d건 중 %d건은 예측대로였고, %d건은 예측보다 많이, %d건은 적게 울렸어요.",
+ "Of this rule's own (%d), %d came out as predicted, %d fired more than predicted and %d fewer.": "이 규칙의 변경 %d건 중 %d건은 예측대로였고, %d건은 예측보다 많이, %d건은 적게 울렸어요."
 }

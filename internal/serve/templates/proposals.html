@@ -105,6 +105,7 @@
 {{with $.View.Evidence.EarlierMissed}}<p class="notice status-warn"><span class="sign" aria-hidden="true">⚠&#xFE0E;</span> {{t "An earlier backtest of it, before it was backtested again, said that as proposed it misses:"}}{{range $i, $x := .}}{{if $i}},{{end}} <a href="{{$.Incident $x}}"><bdi>{{$x}}</bdi></a>{{end}}.</p>{{end}}
 {{if .Sooner}}<p>{{t "Caught sooner once undone:"}}{{range $i, $x := .Sooner}}{{if $i}},{{end}} <a href="{{$.Incident $x}}"><bdi>{{$x}}</bdi></a>{{end}}.</p>{{end}}
 {{if .Unfinished}}<p class="notice status-warn"><span class="sign" aria-hidden="true">⚠&#xFE0E;</span> {{tbdi "The backtest didn't finish within --timeout: its numbers are partial."}}</p>{{end}}{{end}}
+{{with $.View.Track}}<p class="quiet">{{t "Of the changes to rules measured so far (%d), %d came out as predicted, %d fired more than predicted and %d fewer." .Measured .AsPredicted .More .Fewer}}{{with $.View.TrackRule}} {{t "Of this rule's own (%d), %d came out as predicted, %d fired more than predicted and %d fewer." .Measured .AsPredicted .More .Fewer}}{{end}} <a href="{{$.Link "/outcomes"}}">{{t "Outcomes"}}</a></p>{{end}}
 {{if .CanAgain}}<form method="post" action="/proposals/{{.ID}}/backtest" class="grid">
   <p class="quiet">{{t "Backtesting it again runs the change with this lapilli, against the rule in effect, over the twelve weeks to now. The backtest it replaces is kept in its history, and any approval given to that one is taken back."}}</p>
   <button class="quiet-button">{{t "Backtest again"}}</button>
