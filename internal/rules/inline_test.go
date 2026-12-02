@@ -439,3 +439,37 @@ func TestInlineManyLabelsAreRefusedForSize(t *testing.T) {
 		t.Errorf("%+v", reads)
 	}
 }
+
+// A chain of recording rules more than 32 deep is refused, before it is
+// followed: a chain of a hundred thousand costs no more than 32 steps of it,
+// and no recursion.
+func TestInlineDeepChainIsRefused(t *testing.T) {
+	const n = 100000
+	_, b, a, reads := Inlining{Every: time.Minute}.Recorded([]Rule{{Name: "A", Expr: fmt.Sprintf("r%d > 1", n-1)}}, nil, nil, chainOf(n, "x"), chainOf(n, "y"))
+	if len(reads) != 1 || reads[0].Why != whyTooDeep || len(reads[0].Records) != n || len(b) != 0 || len(a) != 0 {
+		t.Fatalf("%+v", reads)
+	}
+}
+
+func TestInlineChainDepthIsExact(t *testing.T) {
+	in := Inlining{Every: time.Minute}
+	was, is := chainOf(40, "x"), chainOf(40, "y")
+	for _, order := range [][]string{{"r31", "r32", "r39"}, {"r39", "r32", "r31"}} {
+		var same []Rule
+		for _, n := range order {
+			same = append(same, Rule{Name: n, Expr: n + " > 1"})
+		}
+		_, b, _, reads := in.Recorded(same, nil, nil, was, is)
+		got := map[string]string{}
+		for _, r := range reads {
+			got[r.Rule] = r.Why
+		}
+		// r31 is 32 rules deep, r32 is 33.
+		if want := map[string]string{"r31": "", "r32": whyTooDeep, "r39": whyTooDeep}; !reflect.DeepEqual(got, want) {
+			t.Errorf("%v: %v", order, got)
+		}
+		if len(b) != 1 || b[0].Name != "r31" {
+			t.Errorf("%v: written %v", order, exprsOf(b))
+		}
+	}
+}

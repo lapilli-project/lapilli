@@ -21,12 +21,17 @@ type RecordingRead struct {
 // Why an alert rule that reads a recording rule that differs is left as it
 // was (RecordingRead.Why).
 const (
+	// maxChain is how many recording rules deep a read is written through:
+	// each reads the one below it.
+	maxChain = 32
+
 	whyGrafanaRule   = "a Grafana rule"
 	whyNamePattern   = "reads recording rules by a pattern of their names"
 	whyNotPromQL     = "it reads a recording rule written in LogQL or kept in Grafana"
 	whyReadsItself   = "a recording rule that reads itself"
 	whyReadsNothing  = "a recording rule that reads no series"
 	whyTooLong       = "it would come to more than 16 KiB"
+	whyTooDeep       = "a chain of recording rules more than 32 deep"
 	whyUnreadable    = "a recording rule or a read of one that doesn't read as PromQL here"
 	emptyVectorQuery = "(vector(1) unless vector(1))"
 )
@@ -119,7 +124,7 @@ func (in Inlining) Recorded(same, before, after []Rule, was, is []Recording) (s,
 			if o.kind != 0 && o.kind != side+1 {
 				continue
 			}
-			out, why := d.sides[side].rewrite(r.Expr)
+			out, _, why := d.sides[side].rewrite(r.Expr, 0)
 			if why == "" && len(out) > maxExpr {
 				why = whyTooLong
 			}
@@ -438,14 +443,25 @@ type writer struct {
 // inlined is a name's recording rules as one query, on a side.
 type inlined struct {
 	expr     string
+	height   int // how many recording rules deep it reads, itself counted
 	interval time.Duration
 	leave    bool   // a read of it is left as it was written
 	why      string // it can't be
 }
 
-// x is name written as one query, on a side.
-func (w *writer) x(name string) *inlined {
+// x is name written as one query, on a side, read at depth recording rules
+// from the rule that reads it (1 for a read in an alert rule). A chain
+// deeper than maxChain is refused before it is followed, so that how deep
+// it goes is bounded, not what recursion it costs; what is refused for its
+// depth is not remembered, as it depends on where it is read from.
+func (w *writer) x(name string, depth int) *inlined {
+	if depth > maxChain {
+		return &inlined{why: whyTooDeep}
+	}
 	if m := w.memo[name]; m != nil {
+		if m.why == "" && depth+m.height-1 > maxChain {
+			return &inlined{why: whyTooDeep}
+		}
 		return m
 	}
 	if w.busy[name] {
@@ -453,12 +469,14 @@ func (w *writer) x(name string) *inlined {
 	}
 	w.busy[name] = true
 	defer delete(w.busy, name)
-	res := w.build(name)
-	w.memo[name] = res
+	res := w.build(name, depth)
+	if res.why != whyTooDeep {
+		w.memo[name] = res
+	}
 	return res
 }
 
-func (w *writer) build(name string) *inlined {
+func (w *writer) build(name string, depth int) *inlined {
 	recs := w.d.all[w.side][name]
 	every := w.d.in.Every
 	if every <= 0 {
@@ -466,12 +484,13 @@ func (w *writer) build(name string) *inlined {
 	}
 	if len(recs) == 0 {
 		if w.side == 1 && len(w.d.all[0][name]) > 0 {
-			return &inlined{expr: emptyVectorQuery, interval: every}
+			return &inlined{expr: emptyVectorQuery, interval: every, height: 1}
 		}
-		return &inlined{leave: true}
+		return &inlined{leave: true, height: 1}
 	}
 	var parts []string
 	var interval time.Duration
+	deep := 0 // the deepest of what they read
 	for _, r := range recs {
 		if r.From != RecordedPromQL {
 			return &inlined{why: whyNotPromQL}
@@ -484,10 +503,11 @@ func (w *writer) build(name string) *inlined {
 		if len(x.sels) == 0 {
 			return &inlined{why: whyReadsNothing}
 		}
-		inner, why := w.rewrite(e)
+		inner, height, why := w.rewrite(e, depth)
 		if why != "" {
 			return &inlined{why: why}
 		}
+		deep = max(deep, height)
 		p := "(" + inner + ")"
 		if wholeCall(e, "scalar") {
 			p = "vector(" + inner + ")"
@@ -515,7 +535,7 @@ func (w *writer) build(name string) *inlined {
 	if len(expr) > maxExpr {
 		return &inlined{why: whyTooLong}
 	}
-	return &inlined{expr: expr, interval: interval}
+	return &inlined{expr: expr, interval: interval, height: 1 + deep}
 }
 
 func keysOfLabels(m map[string]string) func(yield func(string) bool) {
@@ -529,37 +549,39 @@ func keysOfLabels(m map[string]string) func(yield func(string) bool) {
 }
 
 // rewrite is expr with each read of a recording rule that differs written,
-// "" why when it could be.
-func (w *writer) rewrite(expr string) (string, string) {
+// "" why when it could be, in the rule at depth, and how deep it reads.
+func (w *writer) rewrite(expr string, depth int) (string, int, string) {
 	_, reads, err := readsOf(expr, w.d.differ)
 	if err != nil {
-		return "", whyUnreadable
+		return "", 0, whyUnreadable
 	}
 	for _, r := range reads {
 		if r.pattern || r.unreadable {
-			return "", whyNamePattern
+			return "", 0, whyNamePattern
 		}
 	}
 	out := expr
+	height := 0
 	for i := len(reads) - 1; i >= 0; i-- {
 		r := reads[i]
-		x := w.x(r.name)
+		x := w.x(r.name, depth+1)
 		switch {
 		case x.why != "":
-			return "", x.why
+			return "", 0, x.why
 		case x.leave:
 			continue
 		}
+		height = max(height, x.height)
 		f, ok := wrapMatchers(x.expr, r.matchers)
 		if !ok {
-			return "", whyTooLong
+			return "", 0, whyTooLong
 		}
 		out = out[:r.start] + r.form(f, x.interval) + out[r.end:]
 		if len(out) > maxExpr {
-			return "", whyTooLong
+			return "", 0, whyTooLong
 		}
 	}
-	return out, ""
+	return out, height, ""
 }
 
 // markLabel is the label of Lapilli's own that marks the series a matcher
