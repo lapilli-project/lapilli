@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"strings"
 	"time"
 
 	"lapilli.dev/internal/firing"
@@ -317,8 +318,14 @@ func SweepText(w io.Writer, r *SweepReport, loc *time.Location) error {
 		}
 		rows = append(rows, append(line, note))
 	}
-	if err := table(w, rows); err != nil {
+	// The note column is empty but for the rule as it is: no line ends in
+	// spaces.
+	var b strings.Builder
+	if err := table(&b, rows); err != nil {
 		return err
+	}
+	for _, line := range strings.Split(strings.TrimSuffix(b.String(), "\n"), "\n") {
+		fmt.Fprintln(w, strings.TrimRight(line, " "))
 	}
 	if n := countFront(r) - len(front); n > 0 {
 		fmt.Fprintf(w, "%d more on the front, in --json.\n", n)

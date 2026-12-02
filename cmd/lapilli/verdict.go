@@ -413,6 +413,25 @@ When:
                       whose name, or the file or cloud they came from,
                       matches (repeatable; the first that matches counts)
 
+Which number, which "for":
+  --sweep RULE        replay the alert rule named RULE with other numbers
+                      and "for"s over the period, and judge each pair
+                      against the incidents: firings, black stones,
+                      incidents caught and how soon. Of a rule with one
+                      number its condition compares a value with (not a
+                      Grafana rule's) it tries round numbers either side
+                      of its own; else only the "for", and says why. With
+                      14 days or more, the last 7 are kept apart to see
+                      whether what looks best holds. It picks nothing; a
+                      row is one to try in a pull request, backtested with
+                      --compare. Needs --incidents or --impact; with
+                      --json, every pair. Not with --compare, --alerts,
+                      --firings, --markdown, --csv, --metrics, --expect,
+                      --draft-expectations, --push,
+                      --slack-webhook-file, --rules-history, --rules
+                      FILE@TIME, --check-replay, --check-content or
+                      --redact
+
 Judging:
   --lead DUR          a firing up to this long before an incident starts
                       still catches it (default 15m)
@@ -676,6 +695,9 @@ type verdictFlags struct {
 	changedOnly bool
 	// byWeek is --by-week.
 	byWeek bool
+	// sweep is --sweep: the name of the rule whose number and "for" are
+	// tried over the period.
+	sweep string
 	// expect and expectBefore are --expect and --expect-before;
 	// failExpect, --fail-expectations; expectRequired, --fail-no-expectation.
 	expect, expectBefore       string
@@ -983,6 +1005,11 @@ func readFlagsAs(rn *flagNames, args []string, serve func(name, val string) (boo
 			}
 		case "--compare":
 			f.compare = append(f.compare, val)
+		case "--sweep":
+			if val == "" {
+				return nil, errors.New("--sweep needs the name of an alert rule")
+			}
+			f.sweep = val
 		case "--expect":
 			f.expect = val
 		case "--expect-before":
@@ -1410,7 +1437,8 @@ func checkFlags(f *verdictFlags, serve func(name, val string) (bool, error)) (*v
 			{f.progressSet, "--progress"}, {f.failUnreplayed, "--fail-unreplayed"},
 			{f.failNothingSet, "--fail-nothing-replayed"}, {f.checkNoDataSet, "--check-no-data"},
 			{f.draft != "", "--draft-expectations: ask GET /api/v1/expectations/draft"},
-			{f.extrasSet, "--extras-timeout: each run's steps after the replays take what --timeout leaves"}} {
+			{f.extrasSet, "--extras-timeout: each run's steps after the replays take what --timeout leaves"},
+			{f.sweep != "", "--sweep"}} {
 			if no.on {
 				return nil, fmt.Errorf("lapilli serve doesn't take %s", no.flag)
 			}
@@ -1449,6 +1477,9 @@ func checkFlags(f *verdictFlags, serve func(name, val string) (bool, error)) (*v
 			return nil, err
 		}
 		return f, validHistory(f)
+	}
+	if err := f.validSweep(); err != nil {
+		return nil, err
 	}
 	if err := f.validResponses(); err != nil {
 		return nil, err
@@ -2055,6 +2086,10 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 
 	if err := f.readDepends(ctx, h); err != nil {
 		return fail(err)
+	}
+
+	if f.sweep != "" {
+		return runSweep(ctx, f, h, versions, incs, shownLoc, stdout, stderr)
 	}
 
 	var known []rules.Rule
