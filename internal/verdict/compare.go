@@ -1015,12 +1015,7 @@ func stones(rc RuleChange) []string {
 		both(rc, func(r RuleResult) string { return fmt.Sprint(r.Firings) }),
 		both(rc, func(r RuleResult) string { return fmt.Sprint(r.White) }),
 		both(rc, func(r RuleResult) string { return fmt.Sprint(r.Black) }),
-		both(rc, func(r RuleResult) string {
-			if p, ok := r.Precision(); ok {
-				return fmt.Sprintf("%.0f%%", 100*p)
-			}
-			return "–"
-		}),
+		both(rc, PrecisionText),
 		both(rc, func(r RuleResult) string { return fmt.Sprint(r.Refired) }),
 	}
 }

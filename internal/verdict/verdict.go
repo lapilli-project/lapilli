@@ -8,7 +8,9 @@ package verdict
 
 import (
 	"cmp"
+	"fmt"
 	"maps"
+	"math"
 	"slices"
 	"sort"
 	"strings"
@@ -299,6 +301,10 @@ type RuleResult struct {
 	AsleepBlack   int `json:"asleep_black"`
 	// Team is, in lapilli serve, the team that owns the rule.
 	Team string `json:"team,omitempty"`
+	// PrecisionInterval is, with lapilli verdict --intervals, the range
+	// its precision could be in (Interval): not set otherwise, nor for a
+	// rule with no precision.
+	PrecisionInterval *Interval `json:"precision_interval,omitempty"`
 	// DuringDeploys are, in lapilli serve, the firings that came during a
 	// deploy of what they are about, and DeploysCaught those of them that
 	// caught something: in Firings and White, and shown apart.
@@ -389,6 +395,87 @@ func (r RuleResult) Precision() (float64, bool) {
 		return 0, false
 	}
 	return float64(r.White) / float64(n), true
+}
+
+// Interval is a range of shares, from 0 to 1.
+type Interval struct {
+	Low  float64 `json:"low"`
+	High float64 `json:"high"`
+}
+
+// PrecisionInterval is the 95% Wilson score interval of the share white of
+// judged: the range a precision could be in, from how many firings were
+// judged. It holds at the small counts alert rules have, where a normal
+// approximation gives ranges below 0 or above 1. ok is false when none was
+// judged. See docs/design/howsure.md.
+func PrecisionInterval(white, judged int) (low, high float64, ok bool) {
+	if judged <= 0 {
+		return 0, 0, false
+	}
+	const z = 1.96
+	n := float64(judged)
+	p := float64(white) / n
+	z2 := z * z
+	centre := (p + z2/(2*n)) / (1 + z2/n)
+	half := z * math.Sqrt(p*(1-p)/n+z2/(4*n*n)) / (1 + z2/n)
+	low, high = max(0, centre-half), min(1, centre+half)
+	// The ends are exact in the bounds, not off by a rounding error.
+	if white <= 0 {
+		low = 0
+	}
+	if white >= judged {
+		high = 1
+	}
+	return low, high, true
+}
+
+// SetInterval sets PrecisionInterval, or clears it when the rule has no
+// precision.
+func (r *RuleResult) SetInterval() {
+	r.PrecisionInterval = nil
+	if lo, hi, ok := PrecisionInterval(r.White, r.Judged()); ok {
+		r.PrecisionInterval = &Interval{Low: lo, High: hi}
+	}
+}
+
+// WithIntervals sets PrecisionInterval on each rule (lapilli verdict
+// --intervals).
+func (r *Report) WithIntervals() {
+	if r == nil {
+		return
+	}
+	for i := range r.Rules {
+		r.Rules[i].SetInterval()
+	}
+}
+
+// WithIntervals sets PrecisionInterval on each rule of each side, and of
+// each change.
+func (c *Comparison) WithIntervals() {
+	c.Before.WithIntervals()
+	c.After.WithIntervals()
+	for _, rc := range c.Rules {
+		if rc.Before != nil {
+			rc.Before.SetInterval()
+		}
+		if rc.After != nil {
+			rc.After.SetInterval()
+		}
+	}
+}
+
+// PrecisionText is a rule's precision as it is shown: 60%, and with its
+// interval set 60% (23–88%); – with none.
+func PrecisionText(r RuleResult) string {
+	p, ok := r.Precision()
+	if !ok {
+		return "–"
+	}
+	s := fmt.Sprintf("%.0f%%", 100*p)
+	if r.PrecisionInterval != nil {
+		s += fmt.Sprintf(" (%.0f–%.0f%%)", 100*r.PrecisionInterval.Low, 100*r.PrecisionInterval.High)
+	}
+	return s
 }
 
 // Unrecorded reports whether it fired as often as a noisy rule, with no
