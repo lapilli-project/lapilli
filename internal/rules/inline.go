@@ -33,6 +33,8 @@ const (
 	whyTooLong       = "it would come to more than 16 KiB"
 	whyTooDeep       = "a chain of recording rules more than 32 deep"
 	whyUnreadable    = "a recording rule or a read of one that doesn't read as PromQL here"
+	whyScalar        = "a recording rule whose query may come to a scalar"
+	whyLimit         = "a recording rule whose group has a limit"
 	emptyVectorQuery = "(vector(1) unless vector(1))"
 )
 
@@ -395,6 +397,15 @@ func (d *differing) read(r Rule) (names []string, why string, listed bool) {
 				seen[x.name] = true
 				names = append(names, x.name)
 			}
+			if x.pattern {
+				// Every name that differs it may match is read.
+				for n := range d.differ {
+					if x.could(n) && !seen[n] {
+						seen[n] = true
+						names = append(names, n)
+					}
+				}
+			}
 			pattern = pattern || x.pattern
 			unreadable = unreadable || x.unreadable
 		}
@@ -499,6 +510,9 @@ func (w *writer) build(name string, depth int) *inlined {
 		if r.From != RecordedPromQL {
 			return &inlined{why: whyNotPromQL}
 		}
+		if r.Limit > 0 {
+			return &inlined{why: whyLimit}
+		}
 		e := strings.TrimSpace(blankComments(r.Expr))
 		var x scanned
 		if _, err := scopeScan(e, "", nil, &x); err != nil {
@@ -506,6 +520,9 @@ func (w *writer) build(name string, depth int) *inlined {
 		}
 		if len(x.sels) == 0 {
 			return &inlined{why: whyReadsNothing}
+		}
+		if !wholeCall(e, "scalar") && callsFunc(e, "scalar") {
+			return &inlined{why: whyScalar}
 		}
 		inner, height, why := w.rewrite(e, depth)
 		if why != "" {
@@ -516,9 +533,9 @@ func (w *writer) build(name string, depth int) *inlined {
 		if wholeCall(e, "scalar") {
 			p = "vector(" + inner + ")"
 		}
-		p = `label_replace(` + p + `, "__name__", ` + strconv.Quote(name) + `, "", "")`
+		p = `label_replace(` + p + `, "__name__", ` + replacement(name) + `, "", "")`
 		for _, k := range slices.Sorted(keysOfLabels(r.Labels)) {
-			p = `label_replace(` + p + `, ` + strconv.Quote(k) + `, ` + strconv.Quote(r.Labels[k]) + `, "", "")`
+			p = `label_replace(` + p + `, ` + strconv.Quote(k) + `, ` + replacement(r.Labels[k]) + `, "", "")`
 			if len(p) > maxExpr {
 				return &inlined{why: whyTooLong}
 			}
@@ -540,6 +557,39 @@ func (w *writer) build(name string, depth int) *inlined {
 		return &inlined{why: whyTooLong}
 	}
 	return &inlined{expr: expr, interval: interval, height: 1 + deep}
+}
+
+// replacement is v as label_replace's replacement, quoted: its $ is $$, as
+// the replacement is expanded (a label "$USD" is not the group USD).
+func replacement(v string) string {
+	return strconv.Quote(strings.ReplaceAll(v, "$", "$$"))
+}
+
+// callsFunc reports whether e calls the function fn anywhere outside a
+// quoted string.
+func callsFunc(e, fn string) bool {
+	var quote byte
+	for i := 0; i < len(e); i++ {
+		c := e[i]
+		switch {
+		case quote != 0 && c == '\\' && quote != '`':
+			i++
+		case quote != 0 && c == quote:
+			quote = 0
+		case quote != 0:
+		case c == '"' || c == '\'' || c == '`':
+			quote = c
+		case strings.HasPrefix(e[i:], fn) && (i == 0 || !isWordByte(e[i-1]) && e[i-1] != ':' && e[i-1] != '.'):
+			j := i + len(fn)
+			for j < len(e) && (e[j] == ' ' || e[j] == '\t' || e[j] == '\n' || e[j] == '\r') {
+				j++
+			}
+			if j < len(e) && e[j] == '(' {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func keysOfLabels(m map[string]string) func(yield func(string) bool) {

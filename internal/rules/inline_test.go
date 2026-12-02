@@ -184,6 +184,17 @@ func TestInlineScalar(t *testing.T) {
 	}
 }
 
+// A $ in a label's value, or in the name, is a $, not a group of the
+// regular expression label_replace expands it with.
+func TestInlineEscapesDollars(t *testing.T) {
+	was := []Recording{{Record: "r:a", Expr: "rate(e[5m])", Labels: map[string]string{"unit": "$USD", "n": "${1}", "plain": "a b"}}}
+	_, b, _, _ := Inlining{Every: time.Minute}.Recorded([]Rule{{Name: "A", Expr: `r:a`}}, nil, nil, was, nil)
+	want := `(label_replace(label_replace(label_replace(label_replace((rate(e[5m])), "__name__", "r:a", "", ""), "n", "$${1}", "", ""), "plain", "a b", "", ""), "unit", "$$USD", "", ""))`
+	if len(b) != 1 || b[0].Expr != want {
+		t.Errorf("%v\nwant %s", exprsOf(b), want)
+	}
+}
+
 func TestInlineWhy(t *testing.T) {
 	in := Inlining{Every: time.Minute, Except: map[string]string{"Kept": "by hand"}}
 	big := "x" + strings.Repeat(" + x", 5000)
@@ -195,10 +206,10 @@ func TestInlineWhy(t *testing.T) {
 		records  []string
 		inTheSet bool // left in same
 	}{
-		{"pattern", Rule{Name: "A", Expr: `{__name__=~"r:.+"}`}, changedA.was, changedA.is, whyNamePattern, nil, true},
+		{"pattern", Rule{Name: "A", Expr: `{__name__=~"r:.+"}`}, changedA.was, changedA.is, whyNamePattern, []string{"r:a"}, true},
 		{"pattern that matches nothing", Rule{Name: "A", Expr: `{__name__=~"q:.+"}`}, changedA.was, changedA.is, "", nil, false},
-		{"not equal name", Rule{Name: "A", Expr: `{__name__!="up"}`}, changedA.was, changedA.is, whyNamePattern, nil, true},
-		{"no name", Rule{Name: "A", Expr: `{job="x"}`}, changedA.was, changedA.is, whyNamePattern, nil, true},
+		{"not equal name", Rule{Name: "A", Expr: `{__name__!="up"}`}, changedA.was, changedA.is, whyNamePattern, []string{"r:a"}, true},
+		{"no name", Rule{Name: "A", Expr: `{job="x"}`}, changedA.was, changedA.is, whyNamePattern, []string{"r:a"}, true},
 		{"a pattern and a name", Rule{Name: "A", Expr: `r:a + {__name__=~"r:.*"}`}, changedA.was, changedA.is, whyNamePattern, []string{"r:a"}, true},
 		{"Grafana rule", Rule{Name: "A", Graph: &Graph{Queries: map[string]string{"A": "r:a > 1"}}}, changedA.was, changedA.is, whyGrafanaRule, []string{"r:a"}, true},
 		{"Excepted", Rule{Name: "Kept", Expr: `r:a`}, changedA.was, changedA.is, "by hand", []string{"r:a"}, true},
@@ -209,6 +220,9 @@ func TestInlineWhy(t *testing.T) {
 		{"Grafana recording", Rule{Name: "A", Expr: `r:a`}, changedA.was, []Recording{{Record: "r:a", Expr: "0f0f", From: RecordedGrafana}}, whyNotPromQL, []string{"r:a"}, true},
 		{"too long", Rule{Name: "A", Expr: `r:a`}, []Recording{{Record: "r:a", Expr: big}}, nil, whyTooLong, []string{"r:a"}, true},
 		{"too long by reading it often", Rule{Name: "A", Expr: strings.Repeat("r:a + ", 400) + "1"}, changedA.was, changedA.is, whyTooLong, []string{"r:a"}, true},
+		{"scalar in an expression", Rule{Name: "A", Expr: `r:a`}, []Recording{{Record: "r:a", Expr: "scalar(sum(e)) * 2"}}, nil, whyScalar, []string{"r:a"}, true},
+		{"scalar of a part", Rule{Name: "A", Expr: `r:a`}, []Recording{{Record: "r:a", Expr: "sum(e) > scalar(sum(f))"}}, nil, whyScalar, []string{"r:a"}, true},
+		{"a group with a limit", Rule{Name: "A", Expr: `r:a`}, []Recording{{Record: "r:a", Expr: "rate(e[5m])", Limit: 10}}, nil, whyLimit, []string{"r:a"}, true},
 		{"a read that can't be told", Rule{Name: "A", Expr: `r:a offset (5*60)`}, changedA.was, changedA.is, whyUnreadable, []string{"r:a"}, true},
 		{"an offset with a space after its sign", Rule{Name: "A", Expr: `r:a offset - 5m`}, changedA.was, changedA.is, whyUnreadable, []string{"r:a"}, true},
 		{"a read that can't be told in a recording rule", Rule{Name: "A", Expr: `r:b`}, []Recording{{Record: "r:a", Expr: "rate(e[5m])"}, {Record: "r:b", Expr: "r:a offset (5*60)"}}, changedA.is, whyUnreadable, []string{"r:a", "r:b"}, true},
@@ -320,6 +334,7 @@ func TestInlineRealPromtool(t *testing.T) {
 	rec := []Recording{
 		{Record: "job:errors:rate", Expr: "rate(errors_total[5m])", Interval: time.Minute},
 		{Record: "job:errors:double", Expr: "2 * job:errors:rate", Labels: map[string]string{"tier": "gold"}, Interval: time.Minute},
+		{Record: "job:errors:priced", Expr: "rate(errors_total[5m])", Labels: map[string]string{"unit": "$USD", "n": "$1"}, Interval: time.Minute},
 	}
 	// Each read, the recorded series it is checked against, and how many
 	// series it returns, so that two empty results can't agree.
@@ -338,6 +353,7 @@ func TestInlineRealPromtool(t *testing.T) {
 		{"chain", `job:errors:double`, 2},
 		{"chain matched", `job:errors:double{tier="gold", job="web"}`, 1},
 		{"at then a subtraction", `job:errors:rate @ 1800-up`, 1},
+		{"dollars in labels", `job:errors:priced{unit="$USD"}`, 2},
 	}
 	var rules strings.Builder
 	rules.WriteString("groups:\n  - name: g\n    interval: 1m\n    rules:\n")
@@ -511,6 +527,29 @@ func TestInlineRecordingRuleReadsByPattern(t *testing.T) {
 			}
 			want := []RecordingRead{{Rule: "A", Records: []string{"r:a", "r:p"}, Why: whyNamePattern}}
 			if !reflect.DeepEqual(reads, want) || len(b) != 0 || len(a) != 0 {
+				t.Errorf("%+v", reads)
+			}
+		})
+	}
+}
+
+// An alert that reads by a pattern of names is listed under every name that
+// differs the pattern may match, and what those read.
+func TestInlineAlertReadsByPatternListsTheNames(t *testing.T) {
+	was := []Recording{{Record: "job:errors:ratio", Expr: "rate(e[5m])"}, {Record: "job:other:ratio", Expr: "rate(f[5m])"}, {Record: "x:y", Expr: "rate(g[5m])"}, {Record: "job:up", Expr: "job:errors:ratio"}}
+	is := []Recording{{Record: "job:errors:ratio", Expr: "rate(e[10m])"}, {Record: "job:other:ratio", Expr: "rate(f[5m])"}, {Record: "x:y", Expr: "rate(g[5m])"}, {Record: "job:up", Expr: "job:errors:ratio"}}
+	for _, c := range []struct {
+		name, expr string
+		records    []string
+	}{
+		{"a pattern", `max({__name__=~"job:.+:ratio"}) > 0.1`, []string{"job:errors:ratio"}},
+		{"a pattern through a recording rule", `max({__name__=~"job:up"}) > 0.1`, []string{"job:errors:ratio", "job:up"}},
+		{"not equal", `max({__name__!="x:y"}) > 0.1`, []string{"job:errors:ratio", "job:up"}},
+		{"no name", `max({job="x"}) > 0.1`, []string{"job:errors:ratio", "job:up"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			_, _, _, reads := Inlining{Every: time.Minute}.Recorded([]Rule{{Name: "A", Expr: c.expr}}, nil, nil, was, is)
+			if len(reads) != 1 || reads[0].Why != whyNamePattern || !reflect.DeepEqual(reads[0].Records, c.records) {
 				t.Errorf("%+v", reads)
 			}
 		})
