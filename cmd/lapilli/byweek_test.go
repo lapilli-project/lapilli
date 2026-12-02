@@ -41,7 +41,7 @@ func TestCompareByWeek(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("text: exit %d\n%s", code, errs)
 	}
-	for _, want := range []string{"\nWeek by week\n", "2026-10-26 → 2026-11-02", "1 → 0", "Every one of the 2 weeks has under 3 firings", "An incident is lost in the week starting 2026-10-26."} {
+	for _, want := range []string{"\nWeek by week\n", "2026-10-26 → 2026-11-02", "1 → 0", "Every one of the 2 weeks has under 3 judged firings (white or black)", "An incident is lost in the week starting 2026-10-26."} {
 		if !strings.Contains(out, want) {
 			t.Errorf("text: no %q in\n%s", want, out)
 		}
