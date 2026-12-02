@@ -144,7 +144,7 @@ func TestByWeeksTally(t *testing.T) {
 	if err := byWeekText(&out, c, time.UTC); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out.String(), "In 3 whole weeks, black stones after: fewer 1, as many 1, more 1.") || !strings.Contains(out.String(), "1 week with under 3 firings") {
+	if !strings.Contains(out.String(), "Not the same each week: black stones after the change are fewer in 1 week, as many in 1 week and more in 1 week, of the 3 whole weeks counted.") || !strings.Contains(out.String(), "1 week has under 3 firings of the rules that differ, too few to count.") {
 		t.Errorf("text:\n%s", out.String())
 	}
 }

@@ -95,7 +95,7 @@ fewer after the change, as many, and more. A week with under 3 firings of
 the rules that differ, before and after together, is too few to say, and
 is counted apart. The weeks in which an incident is lost are named, a
 loss in the short row too. When every week counted goes one way, the tally
-says "the same way each week".
+says "the same way each week"; otherwise, "not the same each week".
 
 ```
 Week by week
@@ -103,7 +103,7 @@ WEEK                      FIRED    ○ CAUGHT  ● NOTHING  NO RECORD  LOST  GAI
 2026-10-12 → 2026-10-19   40 → 12  3 → 3     37 → 9     0 → 0      0     0
 2026-10-19 → 2026-10-26   35 → 38  3 → 3     32 → 35    0 → 0      0     0
 2026-10-26 → 2026-11-02   42 → 10  4 → 3     38 → 7     0 → 0      1     0
-In 3 whole weeks, black stones after: fewer 2, more 1. An incident is lost in the week starting 2026-10-26.
+Not the same each week: black stones after the change are fewer in 2 weeks and more in 1 week, of the 3 whole weeks counted. An incident is lost in the week starting 2026-10-26.
 ```
 
 `--markdown` adds the table folded in a `<details>`, and `--json` gives

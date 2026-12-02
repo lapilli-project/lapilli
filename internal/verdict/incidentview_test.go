@@ -95,7 +95,7 @@ func TestIncidentViewText(t *testing.T) {
 		t.Fatal(err)
 	}
 	got = b.String()
-	for _, want := range []string{"no end written down", "✗ nothing fired", "Rules that nearly caught them", "INC-2     Slow"} {
+	for _, want := range []string{"no end written down", "✗ nothing fired", "Rules that nearly caught it", "Slow  3m from -1m"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("no %q in\n%s", want, got)
 		}

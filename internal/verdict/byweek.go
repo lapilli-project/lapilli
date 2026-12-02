@@ -212,7 +212,7 @@ func (c *Comparison) weekTallyText(loc *time.Location) string {
 			what string
 		}{{t.FewerBlack, "fewer"}, {t.AsManyBlack, "as many"}, {t.MoreBlack, "more"}} {
 			if p.n > 0 {
-				parts = append(parts, fmt.Sprintf("%s %d", p.what, p.n))
+				parts = append(parts, fmt.Sprintf("%s in %s", p.what, plural(p.n, "week", "weeks")))
 			}
 		}
 		if len(parts) == 1 {
@@ -230,10 +230,11 @@ func (c *Comparison) weekTallyText(loc *time.Location) string {
 			}
 			s = fmt.Sprintf("The same way each week: %s %s after in %s.", stones, what, in)
 		} else {
-			s = fmt.Sprintf("In %d whole weeks, %s after: %s.", counted, stones, strings.Join(parts, ", "))
+			list := strings.Join(parts[:len(parts)-1], ", ") + " and " + parts[len(parts)-1]
+			s = fmt.Sprintf("Not the same each week: %s after the change are %s, of the %s counted.", stones, list, plural(counted, "whole week", "whole weeks"))
 		}
 		if t.TooFew > 0 {
-			s += fmt.Sprintf(" %s with under %d firings of the rules that differ not counted.", plural(t.TooFew, "week", "weeks"), TooFewFirings)
+			s += fmt.Sprintf(" %s under %d firings of the rules that differ, too few to count.", plural(t.TooFew, "week has", "weeks have"), TooFewFirings)
 		}
 	}
 	if len(t.LostIn) > 0 {

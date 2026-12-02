@@ -78,7 +78,7 @@ func TestVerdictIncident(t *testing.T) {
 	// The rule's "for" longer than the hour it held: a near miss, of this
 	// incident alone; INC-9, which nothing caught either, has none shown.
 	code, out, errs = lapilli("--rules", slower, "--incidents", incidents, "--incident", "INC-7")
-	if code != 0 || !strings.Contains(out, "✗ nothing fired") || !strings.Contains(out, "Rules that nearly caught them") ||
+	if code != 0 || !strings.Contains(out, "✗ nothing fired") || !strings.Contains(out, "Rules that nearly caught it") ||
 		!strings.Contains(out, "INC-7") || strings.Contains(out, "INC-9") || strings.Contains(out, "NOTHING") {
 		t.Errorf("near miss: exit %d\n%s\n%s", code, out, errs)
 	}

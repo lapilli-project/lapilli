@@ -277,7 +277,7 @@ func SweepText(w io.Writer, r *SweepReport, loc *time.Location) error {
 				ns = append(ns, row.Number)
 			}
 		}
-		fmt.Fprintf(w, "Numbers tried: %s %s as it is, and %d others, from %s to %s.\n", r.Op, Number(own), len(ns)-1, Number(ns[0]), Number(ns[len(ns)-1]))
+		fmt.Fprintf(w, "Numbers tried: %s %s as it is, and %d others, from %s to %s.\n", r.Op, Number(own), len(ns)-1, Number(slices.Min(ns)), Number(slices.Max(ns)))
 	} else {
 		fmt.Fprintf(w, "Only the \"for\" is swept: %s.\n", Clean(r.WhyNot))
 	}
@@ -307,7 +307,11 @@ func SweepText(w io.Writer, r *SweepReport, loc *time.Location) error {
 		if r.NumberSwept {
 			number = Number(row.Number)
 		}
-		line := []string{number, Duration(row.For), fmt.Sprint(row.Chosen.Firings), fmt.Sprint(row.Chosen.Black), fmt.Sprint(row.Chosen.NoRecord),
+		forOf := Duration(row.For)
+		if row.For == 0 {
+			forOf = "none"
+		}
+		line := []string{number, forOf, fmt.Sprint(row.Chosen.Firings), fmt.Sprint(row.Chosen.Black), fmt.Sprint(row.Chosen.NoRecord),
 			fmt.Sprintf("%d of %d", row.Chosen.Caught, row.Chosen.About), sweepDelay(row.Chosen)}
 		if row.Checked != nil {
 			line = append(line, fmt.Sprint(row.Checked.Black), fmt.Sprintf("%d of %d", row.Checked.Caught, row.Checked.About), row.CheckedVsNow)
@@ -331,6 +335,10 @@ func SweepText(w io.Writer, r *SweepReport, loc *time.Location) error {
 		fmt.Fprintf(w, "%d more on the front, in --json.\n", n)
 	}
 	fmt.Fprintln(w)
+	if r.CheckFrom.IsZero() {
+		_, err := fmt.Fprintln(w, "It picks nothing. A row better than the rule as it is is one to try in a pull request, backtested with --compare.")
+		return err
+	}
 	_, err := fmt.Fprintln(w, "It picks nothing. A row better on the days before that holds on the last 7 is one to try in a pull request, backtested with --compare.")
 	return err
 }
