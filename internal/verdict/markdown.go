@@ -66,6 +66,7 @@ func CompareMarkdown(w io.Writer, c *Comparison, loc *time.Location) error {
 			text("\n")
 			parts = append(parts, expectationsPart(c.Expectations))
 		}
+		text(c.trackLine())
 		return writeParts(w, parts, MarkdownLimit)
 	}
 	p := c.parts()
@@ -287,7 +288,18 @@ func CompareMarkdown(w io.Writer, c *Comparison, loc *time.Location) error {
 	if said := passedOver(c.PassedOver); said != "" {
 		text("\nPassed over, reading the rules: " + said + ".\n")
 	}
+	text(c.trackLine())
 	return writeParts(w, parts, MarkdownLimit)
+}
+
+// trackLine is the track record as the comment's last line, with a blank
+// one before it; "" when there is none. It is a part of its own, written
+// whole or not at all, so a comment cut short for room stays valid.
+func (c *Comparison) trackLine() string {
+	if s := c.TrackRecord.Text(); s != "" {
+		return "\n" + s + "\n"
+	}
+	return ""
 }
 
 // mdCatches is the rules that caught an incident, each with how long it

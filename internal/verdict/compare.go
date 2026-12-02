@@ -82,6 +82,32 @@ type Comparison struct {
 	// first: a leading part of the period under a week is a row of its own.
 	// Left out without --by-week.
 	ByWeek []Week `json:"by_week,omitempty"`
+	// TrackRecord is how the changes to rules lapilli serve measured came
+	// out against their backtests, when it is given: set by serve for a
+	// pull request backtested through it and for its MCP's compare, never
+	// by lapilli verdict --compare, which has no ledger.
+	TrackRecord *TrackRecord `json:"track_record,omitempty"`
+}
+
+// TrackRecord is how far a deployment's backtests have held: of the
+// changes to rules measured after they were carried out, how many fired
+// as the replay of the week before them said (within a quarter, or two a
+// week), and of the others, how many fired more and how many fewer. Counts
+// only: it names no rule and no incident.
+type TrackRecord struct {
+	Measured    int `json:"measured"`
+	AsPredicted int `json:"as_predicted"`
+	More        int `json:"fired_more"`
+	Fewer       int `json:"fired_fewer"`
+}
+
+// Text is the track record as a line, "" when nothing was measured.
+func (t *TrackRecord) Text() string {
+	if t == nil || t.Measured <= 0 {
+		return ""
+	}
+	return fmt.Sprintf("Track record of this deployment's backtests: %s measured after they were carried out, %d fired as predicted, %d more than predicted, %d fewer.",
+		plural(t.Measured, "change", "changes"), t.AsPredicted, t.More, t.Fewer)
 }
 
 // JudgedByServe is Comparison.JudgedBy of a backtest lapilli serve ran: its
@@ -797,6 +823,17 @@ func Compare(before, after *Report, changed []string, same int) *Comparison {
 // incidents to judge against (see Summary), the firings are counted, not
 // judged: no catches, no precision, nothing of incidents.
 func CompareText(w io.Writer, c *Comparison, loc *time.Location) error {
+	if err := compareText(w, c, loc); err != nil {
+		return err
+	}
+	if s := c.TrackRecord.Text(); s != "" {
+		_, err := fmt.Fprintln(w, "\n"+s)
+		return err
+	}
+	return nil
+}
+
+func compareText(w io.Writer, c *Comparison, loc *time.Location) error {
 	const stamp = "2006-01-02 15:04"
 	p := c.parts()
 	alike, alikeRead, broken, shown := p.alike, p.alikeRead, p.broken, p.shown

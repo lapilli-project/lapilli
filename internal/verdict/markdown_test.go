@@ -486,3 +486,87 @@ func TestCutNoteCountsRules(t *testing.T) {
 		t.Error("the heading counts rules")
 	}
 }
+
+// A track record is one line at the end of the comment and of the text, as
+// JSON on the comparison; with none measured, or none given, nothing.
+func TestCompareTrackRecord(t *testing.T) {
+	render := func(c *Comparison) (md, text string) {
+		t.Helper()
+		var b, x bytes.Buffer
+		if err := CompareMarkdown(&b, c, time.UTC); err != nil {
+			t.Fatal(err)
+		}
+		if err := CompareText(&x, c, time.UTC); err != nil {
+			t.Fatal(err)
+		}
+		return b.String(), x.String()
+	}
+	c := comparison(t)
+	c.Summarize(true)
+	plainMD, plainText := render(c)
+	for _, tr := range []*TrackRecord{nil, {}} {
+		c.TrackRecord = tr
+		if md, text := render(c); md != plainMD || text != plainText || strings.Contains(md, "Track record") {
+			t.Errorf("track record %+v changed the output", tr)
+		}
+	}
+	c.TrackRecord = &TrackRecord{Measured: 12, AsPredicted: 9, More: 2, Fewer: 1}
+	md, text := render(c)
+	const line = "Track record of this deployment's backtests: 12 changes measured after they were carried out, 9 fired as predicted, 2 more than predicted, 1 fewer."
+	if !strings.HasSuffix(md, "\n\n"+line+"\n") || !strings.HasSuffix(text, "\n\n"+line+"\n") {
+		t.Errorf("no line at the end:\n%s\n%s", md[max(0, len(md)-300):], text[max(0, len(text)-300):])
+	}
+	checkMarkdown(t, md, nil)
+	j, _ := json.Marshal(c)
+	if !strings.Contains(string(j), `"track_record":{"measured":12,"as_predicted":9,"fired_more":2,"fired_fewer":1}`) {
+		t.Errorf("json: %s", j)
+	}
+	c.TrackRecord = nil
+	if j, _ := json.Marshal(c); strings.Contains(string(j), "track_record") {
+		t.Errorf("json has a track record: %s", j)
+	}
+
+	// Nothing changed: the line is still the last.
+	same := Judge([]rules.Rule{{Name: "A", Expr: "x"}}, nil, nil, opts())
+	n := Compare(same, same, nil, 1)
+	n.Summarize(false)
+	n.TrackRecord = &TrackRecord{Measured: 1, AsPredicted: 1}
+	var b bytes.Buffer
+	if err := CompareMarkdown(&b, n, time.UTC); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasSuffix(b.String(), "1 change measured after they were carried out, 1 fired as predicted, 0 more than predicted, 0 fewer.\n") {
+		t.Errorf("nothing changed:\n%s", b.String())
+	}
+}
+
+// A comment cut short for room keeps its line within the limit, and valid.
+func TestCompareTrackRecordLimit(t *testing.T) {
+	var rs []rules.Rule
+	var fs []firing.Firing
+	var names []string
+	for i := range 3000 {
+		name := fmt.Sprintf("Rule%04d%s", i, strings.Repeat("x", 150))
+		rs = append(rs, rules.Rule{Name: name, Expr: "x"})
+		fs = append(fs, firing.Firing{Rule: name, Start: m(i), End: m(i + 1)})
+		names = append(names, name)
+	}
+	c := Compare(Judge(rs, fs[2000:], nil, opts()), Judge(rs, fs, nil, opts()), names, 0)
+	c.Summarize(false)
+	c.TrackRecord = &TrackRecord{Measured: 5, AsPredicted: 3, More: 1, Fewer: 1}
+	var b bytes.Buffer
+	if err := CompareMarkdown(&b, c, time.UTC); err != nil {
+		t.Fatal(err)
+	}
+	out := b.String()
+	if len(out) > MarkdownLimit {
+		t.Errorf("%d bytes, over %d", len(out), MarkdownLimit)
+	}
+	if !strings.Contains(out, "**Cut short**") {
+		t.Errorf("not cut short")
+	}
+	if strings.Contains(out, "Track record") && !strings.Contains(out, "5 changes measured") {
+		t.Errorf("a part of the line was written")
+	}
+	checkMarkdown(t, out, nil)
+}
