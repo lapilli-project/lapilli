@@ -614,20 +614,9 @@ func replayRun(ctx context.Context, h History, run []stint, to time.Time, step t
 		case err != nil:
 			return nil, rules.HistoryUnread + err.Error(), nil
 		}
-		for _, s := range series {
-			l := maps.Clone(s.Labels)
-			delete(l, "__name__")
-			k := key(l)
-			if merged[k] == nil {
-				merged[k] = &prom.Series{Labels: l}
-			}
-			merged[k].Samples = append(merged[k].Samples, s.Samples...)
-		}
+		mergeSeries(merged, series)
 	}
-	series := make([]prom.Series, 0, len(merged))
-	for _, k := range slices.Sorted(maps.Keys(merged)) {
-		series = append(series, *merged[k])
-	}
+	series := mergedSeries(merged)
 	last := run[len(run)-1]
 	if err := wide(h, last.Rule, series); err != nil {
 		return nil, err.Error(), nil
@@ -645,6 +634,30 @@ func replayRun(ctx context.Context, h History, run []stint, to time.Time, step t
 		}
 	}
 	return fs, "", failed.sorted()
+}
+
+// mergeSeries adds series to merged, by their labels without the metric's
+// name: what a rule's alerts are told apart by, a stint's samples and the
+// next one's joined.
+func mergeSeries(merged map[string]*prom.Series, series []prom.Series) {
+	for _, s := range series {
+		l := maps.Clone(s.Labels)
+		delete(l, "__name__")
+		k := key(l)
+		if merged[k] == nil {
+			merged[k] = &prom.Series{Labels: l}
+		}
+		merged[k].Samples = append(merged[k].Samples, s.Samples...)
+	}
+}
+
+// mergedSeries is what mergeSeries gathered, in the order of its keys.
+func mergedSeries(merged map[string]*prom.Series) []prom.Series {
+	series := make([]prom.Series, 0, len(merged))
+	for _, k := range slices.Sorted(maps.Keys(merged)) {
+		series = append(series, *merged[k])
+	}
+	return series
 }
 
 // failedKey is where a replay's context keeps the queries outside a

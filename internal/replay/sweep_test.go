@@ -44,6 +44,13 @@ func (h above) QueryRange(_ context.Context, expr string, start, end time.Time, 
 	return out, nil
 }
 
+// swept is what Sweep hands to yield, by pair.
+func swept(ctx context.Context, h History, r rules.Rule, b *rules.Bound, numbers []float64, fors []time.Duration, from, to time.Time, step time.Duration) (map[SweepKey][]firing.Firing, error) {
+	out := map[SweepKey][]firing.Firing{}
+	err := Sweep(ctx, h, r, b, numbers, fors, from, to, step, func(k SweepKey, fs []firing.Firing) { out[k] = fs })
+	return out, err
+}
+
 func signature(fs []firing.Firing) []string {
 	var out []string
 	for _, f := range fs {
@@ -63,7 +70,7 @@ func TestSweepIsWhatRunGives(t *testing.T) {
 		{Name: "Busy", Expr: "x > 0.8", For: 3 * time.Minute},
 		{Name: "Busy", Expr: "x > 0.8", For: 3 * time.Minute, Interval: 5 * time.Minute, Phase: 150 * time.Second},
 		{Name: "Busy", Expr: "x > 0.8", For: 3 * time.Minute, Interval: 5 * time.Minute},
-		{Name: "Busy", Expr: "x > 0.8", For: 3 * time.Minute, KeepFiringFor: 0, Labels: map[string]string{"severity": "page"}},
+		{Name: "Busy", Expr: "x > 0.8", For: 3 * time.Minute, KeepFiringFor: 4 * time.Minute, Labels: map[string]string{"severity": "page"}},
 	} {
 		bs := base.Bounds()
 		if len(bs) != 1 {
@@ -73,7 +80,7 @@ func TestSweepIsWhatRunGives(t *testing.T) {
 		numbers := []float64{0.6, 0.7, own, 0.9, 0.95}
 		fors := []time.Duration{0, 2 * time.Minute, base.For, 10 * time.Minute}
 		from, to := t0, t0.Add(100*time.Minute)
-		got, err := Sweep(context.Background(), h, base, &b, numbers, fors, from, to, time.Minute)
+		got, err := swept(context.Background(), h, base, &b, numbers, fors, from, to, time.Minute)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -109,7 +116,7 @@ func TestSweepWithoutABound(t *testing.T) {
 	r := rules.Rule{Name: "Busy", Expr: "x > 0.8", For: 3 * time.Minute}
 	fors := []time.Duration{0, 3 * time.Minute, 8 * time.Minute}
 	from, to := t0, t0.Add(100*time.Minute)
-	got, err := Sweep(context.Background(), h, r, nil, nil, fors, from, to, time.Minute)
+	got, err := swept(context.Background(), h, r, nil, nil, fors, from, to, time.Minute)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,7 +137,7 @@ func TestSweepAsksOnce(t *testing.T) {
 	r := rules.Rule{Name: "Busy", Expr: "x > 0.8"}
 	b := r.Bounds()[0]
 	numbers := []float64{0.9, 0.7, 0.8}
-	if _, err := Sweep(context.Background(), h, r, &b, numbers, []time.Duration{0, time.Minute}, t0, t0.Add(30*time.Minute), time.Minute); err != nil {
+	if _, err := swept(context.Background(), h, r, &b, numbers, []time.Duration{0, time.Minute}, t0, t0.Add(30*time.Minute), time.Minute); err != nil {
 		t.Fatal(err)
 	}
 	if len(h.asked) == 0 || slices.ContainsFunc(h.asked, func(e string) bool { return e != "x > 0.7" }) {
@@ -150,7 +157,7 @@ func (h *askLog) QueryRange(ctx context.Context, expr string, start, end time.Ti
 
 func TestSweepRefusesGrafana(t *testing.T) {
 	r := rules.Rule{Name: "G", Graph: &rules.Graph{}}
-	if _, err := Sweep(context.Background(), above{}, r, nil, nil, []time.Duration{0}, t0, t0.Add(time.Hour), time.Minute); err == nil {
+	if _, err := swept(context.Background(), above{}, r, nil, nil, []time.Duration{0}, t0, t0.Add(time.Hour), time.Minute); err == nil {
 		t.Error("a Grafana rule was swept")
 	}
 }

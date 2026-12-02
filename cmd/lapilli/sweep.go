@@ -118,8 +118,8 @@ func runSweep(ctx context.Context, f *verdictFlags, h history, versions []replay
 			fired[replay.SweepKey{For: d}] = fs
 		}
 	} else {
-		var err error
-		if fired, err = replay.Sweep(ctx, h, r, bound, numbers, fors, f.opts.From, f.opts.To, f.step); err != nil {
+		err := replay.Sweep(ctx, h, r, bound, numbers, fors, f.opts.From, f.opts.To, f.step, func(k replay.SweepKey, fs []firing.Firing) { fired[k] = fs })
+		if err != nil {
 			return fail(err)
 		}
 	}
