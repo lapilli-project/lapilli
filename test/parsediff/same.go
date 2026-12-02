@@ -17,19 +17,19 @@ func SameParsed(a, b string) []string {
 		return nil
 	}
 	var out []string
-	for _, s := range PromSettings[:2] {
-		func() {
-			defer s.Use()()
-			ea, ok1 := ParseProm(a)
-			eb, ok2 := ParseProm(b)
-			if ok1 != ok2 {
-				out = append(out, "Prometheus ("+s.Name+") reads one and refuses the other")
-			} else if ok1 {
-				if x, y := CanonProm(ea), CanonProm(eb); x != y {
-					out = append(out, "Prometheus ("+s.Name+") reads them apart:\n  "+x+"\n  "+y)
-				}
+	for _, s := range PromSettings {
+		if s.Experimental {
+			continue // Lapilli's reading is of what the default flags read
+		}
+		ea, ok1 := s.Parse(a)
+		eb, ok2 := s.Parse(b)
+		if ok1 != ok2 {
+			out = append(out, "Prometheus ("+s.Name+") reads one and refuses the other")
+		} else if ok1 {
+			if x, y := CanonProm(ea), CanonProm(eb); x != y {
+				out = append(out, "Prometheus ("+s.Name+") reads them apart:\n  "+x+"\n  "+y)
 			}
-		}()
+		}
 	}
 	ea, ok1 := ParseMetricsQL(a)
 	eb, ok2 := ParseMetricsQL(b)

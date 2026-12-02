@@ -48,7 +48,7 @@ func TestCanonPromHandWritten(t *testing.T) {
 func TestCanonPromParsed(t *testing.T) {
 	canon := func(s string) string {
 		t.Helper()
-		e, ok := ParseProm(s)
+		e, ok := PromSettings[3].Parse(s)
 		if !ok {
 			t.Fatalf("%q not read", s)
 		}
@@ -90,6 +90,20 @@ func TestCanonPromParsed(t *testing.T) {
 		{`a and on(b) c`, `a and ignoring(b) c`},
 		{`x > 1`, `x > 1.5`},
 		{`label_replace(x, "a", "$1", "b", "c")`, `label_replace(x, "a", "$1", "b", "d")`},
+		// 3.16: duration expressions are held as trees, not evaluated.
+		{`x[1h+1m]`, `x[1h+2m]`},
+		{`x[1h+1m]`, `x[1h-1m]`},
+		{`x offset (1h+1m)`, `x offset (1h+2m)`},
+		{`x[1h+1m:1m]`, `x[1h+1m:2m]`},
+		{`x[1h:step()]`, `x[1h:range()]`},
+		{`x[1h:min_of(1m,step())]`, `x[1h:max_of(1m,step())]`},
+		{`x`, `x anchored`},
+		{`x`, `x smoothed`},
+		{`x anchored`, `x smoothed`},
+		{`a + b`, `a + fill(0) b`},
+		{`a + fill_left(0) b`, `a + fill_right(0) b`},
+		{`a + fill(0) b`, `a + fill(1) b`},
+		{`topk(1, x)`, `limitk(1, x)`},
 	} {
 		if canon(c[0]) == canon(c[1]) {
 			t.Errorf("%q and %q are one: %s", c[0], c[1], canon(c[0]))
@@ -218,6 +232,18 @@ func TestBreaches(t *testing.T) {
 			continue
 		}
 		if b, _ := MetricsQLBreaches(e); len(b) == 0 {
+			t.Errorf("%q: no breach", expr)
+		}
+	}
+	// 3.16's constructs that reach further than the range, or that the gate
+	// can't bound, are breaches.
+	for _, expr := range []string{`rate(up[5m] anchored)`, `rate(up[5m] smoothed)`, `rate(up[1h+1m])`, `up offset (1h+1m)`, `rate(up[5m:step()])`, `rate(up[1h:1m+1m])`} {
+		e, ok := PromSettings[3].Parse(expr)
+		if !ok {
+			t.Errorf("%q not read by Prometheus", expr)
+			continue
+		}
+		if b, _ := PromBreaches(e); len(b) == 0 {
 			t.Errorf("%q: no breach", expr)
 		}
 	}

@@ -2,21 +2,13 @@ package parsediff
 
 import (
 	"github.com/VictoriaMetrics/metricsql"
-	"github.com/prometheus/common/model"
 	"github.com/prometheus/prometheus/promql/parser"
 )
 
-// ParseProm is Prometheus's reading of expr, ok false where it refuses it
-// (or panics, which is the parser's to answer for).
-func ParseProm(expr string) (e parser.Expr, ok bool) {
-	defer func() {
-		if recover() != nil {
-			e, ok = nil, false
-		}
-	}()
-	e, err := parser.ParseExpr(expr)
-	return e, err == nil
-}
+// ParseProm is Prometheus's reading of expr with every feature flag off
+// (PromSettings[0]), ok false where it refuses it (or panics, which is the
+// parser's to answer for).
+func ParseProm(expr string) (parser.Expr, bool) { return PromSettings[0].Parse(expr) }
 
 // ParseMetricsQL is MetricsQL's reading of expr, ok false where it refuses it.
 func ParseMetricsQL(expr string) (e metricsql.Expr, ok bool) {
@@ -29,33 +21,36 @@ func ParseMetricsQL(expr string) (e metricsql.Expr, ok bool) {
 	return e, err == nil
 }
 
-// PromSetting is how Prometheus is set up to read: the validation of names
-// (legacy or UTF-8) and its experimental features (functions, duration
-// expressions), which an operator turns on with feature flags.
+// PromSetting is how Prometheus 3.16 is set up to read: its parser's options,
+// which an operator turns on with feature flags. The parser takes them per
+// instance: name validation is no longer the global model.NameValidationScheme
+// (the grammar checks names against model.UTF8Validation, and the lexer
+// reads Unicode letters and dots in unquoted names only with
+// EnableUnquotedUTF8Names), and duration expressions have no flag (3.16 reads
+// them always, features.go registers them enabled).
 type PromSetting struct {
 	Name         string
-	Validation   model.ValidationScheme
-	Experimental bool
+	Options      parser.Options
+	Experimental bool // has a flag that lets the parser read more than the default does
 }
 
+// PromSettings: the default (all off), the unquoted UTF-8 names feature
+// flag, everything experimental (functions, and the fill modifiers of binary
+// operators), and both.
 var PromSettings = []PromSetting{
-	{"legacy", model.LegacyValidation, false},
-	{"utf8", model.UTF8Validation, false},
-	{"legacy+experimental", model.LegacyValidation, true},
-	{"utf8+experimental", model.UTF8Validation, true},
+	{"default", parser.Options{}, false},
+	{"utf8-names", parser.Options{EnableUnquotedUTF8Names: true}, false},
+	{"experimental", parser.Options{EnableExperimentalFunctions: true, EnableBinopFillModifiers: true}, true},
+	{"utf8-names+experimental", parser.Options{EnableExperimentalFunctions: true, EnableBinopFillModifiers: true, EnableUnquotedUTF8Names: true}, true},
 }
 
-// Use sets Prometheus's parser to s, and returns what puts it back.
-func (s PromSetting) Use() (restore func()) {
-	//lint:ignore SA1019 Prometheus 3.5.0's parser reads this global; there is no option.
-	oldScheme := model.NameValidationScheme
-	oldFuncs, oldDur := parser.EnableExperimentalFunctions, parser.ExperimentalDurationExpr
-	//lint:ignore SA1019 as above.
-	model.NameValidationScheme = s.Validation
-	parser.EnableExperimentalFunctions, parser.ExperimentalDurationExpr = s.Experimental, s.Experimental
-	return func() {
-		//lint:ignore SA1019 as above.
-		model.NameValidationScheme = oldScheme
-		parser.EnableExperimentalFunctions, parser.ExperimentalDurationExpr = oldFuncs, oldDur
-	}
+// Parse is s's reading of expr, ok false where it refuses it (or panics).
+func (s PromSetting) Parse(expr string) (e parser.Expr, ok bool) {
+	defer func() {
+		if recover() != nil {
+			e, ok = nil, false
+		}
+	}()
+	e, err := parser.NewParser(s.Options).ParseExpr(expr)
+	return e, err == nil
 }

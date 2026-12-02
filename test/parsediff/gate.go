@@ -72,7 +72,8 @@ func (c *breaches) read(total time.Duration) {
 // PromBreaches is what Prometheus's AST of expr holds that a taken
 // expression promises it doesn't: a selector that isn't one metric by
 // equality, an @, a subquery with no step or too many points, a duration
-// written as an expression, info(), and (Reach) how far back the furthest
+// written as an expression, an anchored or smoothed selector, a node the
+// gate doesn't know, info(), and (Reach) how far back the furthest
 // read goes: a selector's range and offset with those of every subquery
 // around it, offsets by their size, as Reach counts them. most is checked
 // by the caller against Reach.
@@ -103,6 +104,12 @@ func promSelector(c *breaches, vs *parser.VectorSelector, outer, window time.Dur
 	}
 	if vs.OriginalOffsetExpr != nil {
 		c.add("an offset written as an expression")
+	}
+	if vs.Anchored {
+		c.add("an anchored selector, which reads the sample before its range")
+	}
+	if vs.Smoothed {
+		c.add("a smoothed selector, which reads the samples around its range's edges")
 	}
 	c.read(plus(plus(outer, window), abs(vs.OriginalOffset)))
 }
@@ -143,10 +150,15 @@ func promWalk(c *breaches, e parser.Node, outer time.Duration) {
 		for _, a := range n.Args {
 			promWalk(c, a, outer)
 		}
-	default:
+	case *parser.DurationExpr:
+		c.add("a duration written as an expression")
+	case *parser.ParenExpr, *parser.UnaryExpr, *parser.StepInvariantExpr, *parser.AggregateExpr, *parser.BinaryExpr,
+		*parser.NumberLiteral, *parser.StringLiteral:
 		for _, ch := range parser.Children(e) {
 			promWalk(c, ch, outer)
 		}
+	default:
+		c.add(fmt.Sprintf("a %T, which the gate doesn't know", e))
 	}
 }
 
