@@ -555,3 +555,84 @@ func TestInlineAlertReadsByPatternListsTheNames(t *testing.T) {
 		})
 	}
 }
+
+// A recording rule that records less often than Prometheus looks back leaves
+// gaps: what is written leaves them too, with only the look back.
+func TestInlineSlowGroupLooksBackFiveMinutes(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		every time.Duration
+		expr  string
+		want  string
+	}{
+		{"instant", 10 * time.Minute, `r:a > 1`, `last_over_time((‹X›)[5m:600s]) > 1`},
+		{"offset", 10 * time.Minute, `r:a offset 10m`, `last_over_time((‹X›)[5m:600s] offset 10m)`},
+		{"at", 10 * time.Minute, `r:a @ 100`, `last_over_time((‹X›)[5m:600s] @ 100)`},
+		{"range", 10 * time.Minute, `max_over_time(r:a[30m])`, `max_over_time((‹X›)[30m:600s])`},
+		{"five minutes", 5 * time.Minute, `r:a > 1`, `(‹X›) > 1`},
+		{"five minutes offset", 5 * time.Minute, `r:a offset 1m`, `last_over_time((‹X›)[300s:300s] offset 1m)`},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			is := []Recording{{Record: "r:a", Expr: "rate(e[10m])", Interval: c.every}}
+			_, _, a, _ := Inlining{Every: time.Minute}.Recorded([]Rule{{Name: "A", Expr: c.expr}}, nil, nil, nil, is)
+			if len(a) != 1 {
+				t.Fatalf("%v", a)
+			}
+			if want := onX(c.want, `label_replace((rate(e[10m])), "__name__", "r:a", "", "")`); a[0].Expr != want {
+				t.Errorf("%s\nwant %s", a[0].Expr, want)
+			}
+		})
+	}
+}
+
+// With a real promtool on PATH, a recording rule of a ten minute group is
+// read as promtool records it: present within five minutes of a time it
+// recorded, absent after.
+func TestInlineRealPromtoolSlowGroup(t *testing.T) {
+	path, err := exec.LookPath("promtool")
+	if err != nil {
+		t.Skip("no promtool on PATH")
+	}
+	rec := []Recording{{Record: "r:slow", Expr: "rate(errors_total[5m])", Interval: 10 * time.Minute}}
+	rules := "groups:\n  - name: slow\n    interval: 10m\n    rules:\n      - record: r:slow\n        expr: rate(errors_total[5m])\n"
+	var tests strings.Builder
+	// The groups are evaluated every ten minutes, as promtool evaluates them
+	// at each evaluation_interval, whatever their own.
+	tests.WriteString("rule_files: [rules.yml]\nevaluation_interval: 10m\ntests:\n  - interval: 1m\n    input_series:\n")
+	tests.WriteString("      - series: 'errors_total{job=\"api\"}'\n        values: '0+60x80'\n    promql_expr_test:\n")
+	for _, c := range []struct {
+		expr string
+		at   string
+		n    int
+	}{
+		{`r:slow`, "33m", 1},
+		{`r:slow`, "37m", 0},
+		{`r:slow`, "40m", 1},
+		{`r:slow offset 10m`, "43m", 1},
+		{`r:slow offset 10m`, "47m", 0},
+		{`r:slow @ 1800`, "50m", 1},
+		{`r:slow @ 2220`, "50m", 0},
+	} {
+		_, _, a, got := Inlining{Every: time.Minute}.Recorded([]Rule{{Name: "A", Expr: c.expr}}, nil, nil, nil, rec)
+		if len(a) != 1 || got[0].Why != "" {
+			t.Fatalf("%s: %+v", c.expr, got)
+		}
+		for _, e := range []string{c.expr, a[0].Expr} {
+			fmt.Fprintf(&tests, "      - expr: %q\n        eval_time: %s\n        exp_samples:\n          - value: %d\n", "count("+e+") or vector(0)", c.at, c.n)
+		}
+		if c.n > 0 {
+			fmt.Fprintf(&tests, "      - expr: %q\n        eval_time: %s\n        exp_samples: []\n", "("+c.expr+") != ("+a[0].Expr+")", c.at)
+		}
+	}
+	dir := t.TempDir()
+	for name, body := range map[string]string{"rules.yml": rules, "test.yml": tests.String()} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out, err := exec.CommandContext(context.Background(), path, "test", "rules", filepath.Join(dir, "test.yml")).CombinedOutput()
+	if err != nil {
+		t.Fatalf("promtool: %v\n%s\n%s", err, out, tests.String())
+	}
+	t.Logf("%s", strings.TrimSpace(string(out)))
+}

@@ -672,11 +672,20 @@ func wrapMatchers(p string, ms []nameMatcher) (string, bool) {
 	return p, true
 }
 
+// lookback is how far back Prometheus reads a series for an instant read.
+const lookback = 5 * time.Minute
+
 // form is the read, f what it reads, written as one: a range as a subquery
 // of step i, an offset or an @ as last_over_time of one, an instant read as
-// f in parentheses.
+// f in parentheses. A recording rule whose interval i is over the lookback
+// leaves gaps, as Prometheus reads back no further than that: an instant
+// read, and an offset or an @, then look back only that far.
 func (r recRead) form(f string, i time.Duration) string {
 	step := stepOf(i)
+	window := step
+	if i > lookback {
+		window = "5m"
+	}
 	switch {
 	case r.hasRange:
 		out := "(" + f + ")[" + r.rng + ":" + step + "]"
@@ -685,7 +694,9 @@ func (r recRead) form(f string, i time.Duration) string {
 		}
 		return out
 	case r.mods != "":
-		return "last_over_time((" + f + ")[" + step + ":" + step + "] " + r.mods + ")"
+		return "last_over_time((" + f + ")[" + window + ":" + step + "] " + r.mods + ")"
+	case i > lookback:
+		return "last_over_time((" + f + ")[" + window + ":" + step + "])"
 	}
 	return "(" + f + ")"
 }
