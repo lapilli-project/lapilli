@@ -10,10 +10,6 @@ import (
 	"lapilli.dev/internal/verdict"
 )
 
-// inliningStub says rules.Inlining is still the stub that writes nothing:
-// the tests that need the real one are skipped until it is false.
-const inliningStub = false
-
 // writtenHistory answers what rules.Inlining writes of an alert that reads
 // the recording rule sum by (job) (rate(x[5m])): the query holds the
 // recording rule's query, under a label_replace. Anything else is the
@@ -47,9 +43,6 @@ const recordedBefore = `groups:
 // rule, counted apart (recording_read), the firings the change takes away
 // shown, and none of it among the rules the same.
 func TestBacktestRecordingRuleRead(t *testing.T) {
-	if inliningStub {
-		t.Skip("needs rules.Inlining")
-	}
 	parallel(t)
 	b := btServer(t, writtenHistory{&history{}}, "", nil)
 	after := strings.Replace(recordedBefore, "rate(x[5m])", "rate(x[1m])", 1)
@@ -75,9 +68,6 @@ func TestBacktestRecordingRuleRead(t *testing.T) {
 // doesn't refuse the backtest: it is replayed against what was recorded,
 // said under the recording rule, with why.
 func TestBacktestRecordingRuleRefusedBounds(t *testing.T) {
-	if inliningStub {
-		t.Skip("needs rules.Inlining")
-	}
 	parallel(t)
 	b := btServer(t, &history{}, "", nil)
 	before := strings.Replace(recordedBefore, "rate(x[5m])", "rate(x[400d])", 1)

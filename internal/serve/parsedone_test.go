@@ -23,7 +23,7 @@ import (
 func prFileRules(t *testing.T, files ...backtestFile) []rules.Rule {
 	t.Helper()
 	s := &Server{cfg: Config{Loc: time.UTC, Loki: "http://loki.example:3100"}}
-	p, why := s.prepare(backtestRequest{After: files}, Trust{Days: 30}, inEffectReads{loki: true})
+	p, why := s.prepare(context.Background(), backtestRequest{After: files}, Trust{Days: 30}, inEffectReads{loki: true})
 	if why != "" {
 		t.Fatalf("the port refuses it: %s", why)
 	}

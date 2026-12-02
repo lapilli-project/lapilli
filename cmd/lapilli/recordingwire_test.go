@@ -10,10 +10,6 @@ import (
 	"lapilli.dev/internal/prom"
 )
 
-// inliningStub says rules.Inlining is still the stub that writes nothing:
-// the tests that need the real one are skipped until it is false.
-const inliningStub = false
-
 // writtenHistory answers what rules.Inlining writes of an alert that reads
 // the recording rule sum by (job) (rate(x[5m])): the query holds the
 // recording rule's query, with the label_replace that names the series. The
@@ -39,9 +35,6 @@ func (writtenHistory) QueryRange(_ context.Context, expr string, start, end time
 // with the recording rule's query written in, counted apart (by_recording),
 // and no longer among those the same.
 func TestCompareRecordingRuleRead(t *testing.T) {
-	if inliningStub {
-		t.Skip("needs rules.Inlining")
-	}
 	alone(t)
 	newHistory = func(context.Context, *verdictFlags) (history, error) { return writtenHistory{}, nil }
 	now = func() time.Time { return t0 }

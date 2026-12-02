@@ -116,7 +116,7 @@ func (s *Server) runBacktest(ctx context.Context, b ledger.Backtest, body []byte
 		fail("lapilli serve's rules in effect couldn't be read: try again")
 		return
 	}
-	pr, why := s.prepare(req, t.Trust, eff)
+	pr, why := s.prepare(ctx, req, t.Trust, eff)
 	if why != "" {
 		fail(why)
 		return
