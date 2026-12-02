@@ -109,6 +109,10 @@ sides, and listed under the recording rule it reads with why
   matches one of them.
 - A recording rule that reads itself, through others or not.
 - A query that would come to more than Lapilli reads of one (16 KiB).
+- A chain of recording rules more than 32 deep.
+- A recording rule whose query may come to a scalar (`scalar(` anywhere but as the whole query), or whose group has a limit.
+- A recording rule an Azure rule group scopes by its cluster: what Azure puts on what it records isn't known.
+- A read Lapilli can't tell the end of (`r offset (5*60)`), or a recording rule that doesn't read as PromQL.
 - Through `lapilli serve`, a query that the bounds on a backtested rule
   refuse ([backtests.md](backtests.md)): what serve reads is what the
   written query names, its ranges and its offsets.
