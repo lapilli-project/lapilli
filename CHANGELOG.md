@@ -8,14 +8,17 @@
   `--incidents`, for a retro: which rules caught it and how long after it
   started, which fired only once it was over, which nearly caught it (a
   shorter `for`, a nearer number), and, with `--compare`, whether the
-  rules a fix proposes catch it, and how much sooner. Without a period
-  given, it replays the hours around the incident. Every incident is still
+  rules a fix proposes catch it, and how much sooner (or, when a rule
+  couldn't be replayed, that it isn't known). Without a period given, it
+  replays the hours around the incident, as long as its slowest rule needs
+  to fire. Every incident is still
   judged, so a firing about another incident in those hours isn't black.
   Text and `--json` only.
 - `lapilli verdict --sweep RULE` replays one alert rule with round numbers
   around its own and with `for`s from none to an hour, asking the history
-  once, and judges each pair: its black stones, the incidents it caught and
-  how soon. With 14 days or more, the last 7 are kept apart: rows are chosen
+  once (once more when its own `for` falls between evaluations), and judges
+  each pair as `lapilli verdict` would replay it: its black stones, the
+  incidents it caught and how soon. With 14 days or more, the last 7 are kept apart: rows are chosen
   on the days before, and each says whether it holds on the last 7 beside
   the rule as it is. It shows the rows no other beats, and picks none. A
   Grafana rule's `for` is swept, not its number.
