@@ -4,6 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -96,8 +99,6 @@ func TestIntervalsRefusals(t *testing.T) {
 		{[]string{"--incident", "INC-7", "--incidents", incidents}, "--incident"},
 		{[]string{"--csv"}, "--csv"},
 		{[]string{"--metrics"}, "--metrics"},
-		{[]string{"--push", "http://pushgateway:9091"}, "--push"},
-		{[]string{"--slack-webhook-file", rules}, "--slack-webhook-file"},
 		{[]string{"--check-replay"}, "--check-replay"},
 		{[]string{"--check-content"}, "--check-content"},
 	} {
@@ -112,5 +113,39 @@ func TestIntervalsRefusals(t *testing.T) {
 	var out, errs strings.Builder
 	if code := run([]string{"serve", "--intervals", "--prometheus", "http://p"}, &out, &errs); code != 2 || !strings.Contains(errs.String(), "lapilli serve doesn't take --intervals") {
 		t.Errorf("serve: exit %d\n%s", code, errs.String())
+	}
+}
+
+// --intervals goes with --slack-webhook-file and --push: the text report is
+// sent to Slack with its ranges, and the same report goes to stdout.
+func TestIntervalsSlack(t *testing.T) {
+	alone(t)
+	newHistory = func(context.Context, *verdictFlags) (history, error) { return fakeHistory{}, nil }
+	now = func() time.Time { return t0 }
+	var slack, push string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		if strings.HasPrefix(r.URL.Path, "/services/") {
+			slack = string(b)
+		} else {
+			push = string(b)
+		}
+	}))
+	defer srv.Close()
+	rules := write(t, "rules.yaml", "groups:\n  - name: shop\n    rules:\n      - alert: CheckoutErrors\n        expr: errors > 5\n        for: 5m\n")
+	incidents := write(t, "incidents.yaml", fmt.Sprintf("incidents:\n  - id: INC-7\n    title: Checkout down\n    start: %s\n    end: %s\n",
+		t0.Add(-3*time.Hour).Format(time.RFC3339), t0.Add(-2*time.Hour).Format(time.RFC3339)))
+	hook := write(t, "hook", srv.URL+"/services/T0/B0/SECRET\n")
+	var out, errs strings.Builder
+	code := run([]string{"verdict", "--prometheus", "http://p", "--tz", "UTC", "--since", "14d", "--incidents", incidents, "--rules", rules,
+		"--intervals", "--slack-webhook-file", hook, "--push", srv.URL}, &out, &errs)
+	if code != 0 || !strings.Contains(out.String(), "100% (21–100%)") {
+		t.Fatalf("stdout: exit %d\n%s\n%s", code, out.String(), errs.String())
+	}
+	if !strings.Contains(slack, "100% (21–100%)") {
+		t.Errorf("slack text:\n%s", slack)
+	}
+	if !strings.Contains(push, "lapilli_rule_caught{") {
+		t.Errorf("push:\n%s", push)
 	}
 }

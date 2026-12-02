@@ -55,8 +55,9 @@ too. A rule with no firing judged has no precision and no range. It
 changes no judgement: a rule is noisy by `--noisy-firings` and
 `--noisy-precision` whatever its range. Without the flag, every output is
 as it was. `--intervals` is refused with what shows no precision: `--sweep`,
-`--incident`, `--csv`, `--metrics`, `--push`, `--slack-webhook-file`,
-`--check-replay` and `--check-content`; `lapilli serve` doesn't take it,
+`--incident`, `--csv`, `--metrics`, `--check-replay` and `--check-content`
+(`--push` and `--slack-webhook-file` send the text report, with its
+ranges, to Slack, and the metrics to a Pushgateway, which have none); `lapilli serve` doesn't take it,
 and says the range on a proposal's page itself
 ([docs/design/howsure.md](design/howsure.md)).
 
