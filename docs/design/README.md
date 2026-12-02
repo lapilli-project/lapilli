@@ -25,6 +25,8 @@ here.
   written into the alerts that read it on both sides of a comparison
 - [backtestcases.md](backtestcases.md): a backtest for each question: one
   incident, the number and the `for`, a change week by week
+- [howsure.md](howsure.md): how sure a backtest is: its track record
+  beside it in `lapilli serve`, and `--intervals` on precision
 - [loki.md](loki.md): rules written in LogQL
 - [grafanahistory.md](grafanahistory.md): what Grafana's rules really
   fired, from Grafana's own history
