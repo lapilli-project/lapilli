@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -161,5 +162,91 @@ func TestRecordingReadMarkdown(t *testing.T) {
 		if !strings.Contains(b.String(), want) {
 			t.Errorf("Markdown lacks %q:\n%s", want, b.String())
 		}
+	}
+}
+
+// A read that can't be written, by a pattern of names, matches no
+// recording rule by name: it is listed under every recording rule that
+// differs, and counted, not dropped. One that names a recording rule is
+// listed under it alone.
+func TestReadRecordingPattern(t *testing.T) {
+	c := &Comparison{Rules: []RuleChange{}, Recording: []RecordingChange{
+		{Record: "job:errors:ratio", Group: "slo", Change: "changed"},
+		{Record: "job:latency:p99", Group: "slo", Change: "added"},
+	}}
+	c.ReadRecording([]rules.RecordingRead{
+		{Rule: "AnyRatio", Why: "reads recording rules by a pattern of their names"},
+		{Rule: "Named", Records: []string{"job:latency:p99"}, Why: "a Grafana rule"},
+		{Rule: "Gone", Records: []string{"not:a:differing:one"}, Why: "a Grafana rule"},
+	})
+	c.Summarize(true)
+	got := fmt.Sprint(c.Recording[0].NotReplayed, c.Recording[1].NotReplayed)
+	want := "[{AnyRatio reads recording rules by a pattern of their names} {Gone a Grafana rule}] [{AnyRatio reads recording rules by a pattern of their names} {Gone a Grafana rule} {Named a Grafana rule}]"
+	if got != want {
+		t.Errorf("not replayed %s, want %s", got, want)
+	}
+	if c.Summary.RecordingNotReplayed != 3 {
+		t.Errorf("recording_not_replayed %d, want 3", c.Summary.RecordingNotReplayed)
+	}
+}
+
+// A rule alike in both sets, replayed for a recording rule that differs
+// and firing as it did, is not among the changed rules that fire as they
+// did: its own folded line says so.
+func TestAlikeApartFromRecordingRead(t *testing.T) {
+	r := &RuleResult{Rule: "ApiErrors", Firings: 2}
+	same := &RuleResult{Rule: "Flat", Firings: 1}
+	c := &Comparison{From: time.Unix(0, 0), To: time.Unix(86400, 0), Same: 5, Before: &Report{}, After: &Report{},
+		Rules:     []RuleChange{{Rule: "ApiErrors", Before: r, After: r}, {Rule: "Flat", Before: same, After: same}},
+		Recording: []RecordingChange{{Record: "r", Group: "g", Change: "changed"}}}
+	c.ReadRecording([]rules.RecordingRead{{Rule: "ApiErrors", Records: []string{"r"}, Alike: true}})
+	c.Summarize(false)
+	if c.Summary.Alike != 1 || c.Summary.RecordingRead != 1 || c.Summary.Changed != 1 {
+		t.Errorf("summary %+v", c.Summary)
+	}
+	var md, txt bytes.Buffer
+	CompareMarkdown(&md, c, time.UTC)
+	CompareText(&txt, c, time.UTC)
+	for _, want := range []string{
+		"<summary>1 changed rules fire as they did</summary>\n\n- `Flat`\n",
+		"<summary>1 rules that read a recording rule that differs fire as they did</summary>\n\n- `ApiErrors` (through `r`)\n",
+	} {
+		if !strings.Contains(md.String(), want) {
+			t.Errorf("Markdown lacks %q:\n%s", want, md.String())
+		}
+	}
+	for _, want := range []string{"\n1 changed rules fire as they did:\n  Flat\n", "\n1 rules that read a recording rule that differs fire as they did:\n  ApiErrors\n"} {
+		if !strings.Contains(txt.String(), want) {
+			t.Errorf("text lacks %q:\n%s", want, txt.String())
+		}
+	}
+}
+
+// A recording rule and its list of rules replayed against what was
+// recorded are one row: a cut never leaves a rule without its list, and
+// its note counts recording rules.
+func TestRecordingCutCountsRecordingRules(t *testing.T) {
+	c := comparison(t)
+	for i := range 100 {
+		rc := RecordingChange{Record: fmt.Sprintf("rec%03d", i), Group: "g", Change: "changed"}
+		for j := range 12 {
+			rc.NotReplayed = append(rc.NotReplayed, RecordingNotReplayed{Rule: fmt.Sprintf("Alert%03d_%02d_%s", i, j, strings.Repeat("x", 150)), Why: "a Grafana rule"})
+		}
+		c.Recording = append(c.Recording, rc)
+	}
+	c.Summarize(true)
+	var b bytes.Buffer
+	if err := CompareMarkdown(&b, c, time.UTC); err != nil {
+		t.Fatal(err)
+	}
+	out := b.String()
+	shown := strings.Count(out, "\n- `rec")
+	m := regexp.MustCompile(`(\d+) recording rules that differ`).FindStringSubmatch(out[strings.Index(out, "**Cut short**"):])
+	if shown == 0 || shown == 100 || m == nil || m[1] != fmt.Sprint(100-shown) {
+		t.Errorf("shown %d of 100, note %v", shown, m)
+	}
+	// Each shown rule has its ten and the "and 2 more" line.
+	if got := strings.Count(out, "  - and 2 more replayed against what was recorded\n"); got != shown {
+		t.Errorf("%d recording rules shown, %d with their list whole", shown, got)
 	}
 }

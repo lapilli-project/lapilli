@@ -524,6 +524,9 @@ type compareParts struct {
 	// both; shown are the rest, and those replayed on one side of broken.
 	// all are every one.
 	alike, broken, shown, all []RuleChange
+	// alikeRead are those of byRecording that fire as they did: not in
+	// alike, which counts the rules that differ and fire as they did.
+	alikeRead []RuleChange
 }
 
 func (c *Comparison) parts() compareParts {
@@ -548,7 +551,11 @@ func (c *Comparison) parts() compareParts {
 		case rc.Alike() && !unreplayed(rc.Before) && !unreplayed(rc.After):
 			// Replayed alike on both sides: a rule replayed on neither
 			// can't be said to fire as it did.
-			p.alike = append(p.alike, rc)
+			if rc.ByRecording {
+				p.alikeRead = append(p.alikeRead, rc)
+			} else {
+				p.alike = append(p.alike, rc)
+			}
 		case (rc.Before == nil || unreplayed(rc.Before)) && (rc.After == nil || unreplayed(rc.After)):
 			// nothing replayed on either side: only the reason to show
 		default:
@@ -593,8 +600,12 @@ func (c *Comparison) ReadRecording(reads []rules.RecordingRead) {
 			}
 			continue
 		}
+		// Under each recording rule it reads; one that matches none of
+		// them by name (it reads them by a pattern) under every one, so it
+		// is listed, and counted, somewhere.
+		matched := slices.ContainsFunc(c.Recording, func(rc RecordingChange) bool { return slices.Contains(r.Records, rc.Record) })
 		for i := range c.Recording {
-			if slices.Contains(r.Records, c.Recording[i].Record) {
+			if !matched || slices.Contains(r.Records, c.Recording[i].Record) {
 				c.Recording[i].NotReplayed = append(c.Recording[i].NotReplayed, RecordingNotReplayed{Rule: r.Rule, Why: r.Why})
 			}
 		}
@@ -707,7 +718,7 @@ func Compare(before, after *Report, changed []string, same int) *Comparison {
 func CompareText(w io.Writer, c *Comparison, loc *time.Location) error {
 	const stamp = "2006-01-02 15:04"
 	p := c.parts()
-	alike, broken, shown := p.alike, p.broken, p.shown
+	alike, alikeRead, broken, shown := p.alike, p.alikeRead, p.broken, p.shown
 	judged := c.judged()
 	fmt.Fprintf(w, "Lapilli  %s → %s %s\n", c.From.In(loc).Format(stamp), c.To.In(loc).Format(stamp), Zone(loc, c.From, c.To))
 	if s := c.pagesLine(); s != "" {
@@ -817,6 +828,16 @@ func CompareText(w io.Writer, c *Comparison, loc *time.Location) error {
 		}
 		fmt.Fprintf(w, "\n%d changed rules %s:\n", len(alike), keep)
 		for _, rc := range alike {
+			fmt.Fprintf(w, "  %s\n", Clean(rc.Rule))
+		}
+	}
+	if len(alikeRead) > 0 {
+		keep := "keep the same stones"
+		if !judged {
+			keep = "fire as they did"
+		}
+		fmt.Fprintf(w, "\n%d rules that read a recording rule that differs %s:\n", len(alikeRead), keep)
+		for _, rc := range alikeRead {
 			fmt.Fprintf(w, "  %s\n", Clean(rc.Rule))
 		}
 	}

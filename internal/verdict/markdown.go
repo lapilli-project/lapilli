@@ -188,13 +188,16 @@ func CompareMarkdown(w io.Writer, c *Comparison, loc *time.Location) error {
 	if len(c.Recording) > 0 {
 		recs := mdPart{head: fmt.Sprintf("#### Recording rules that differ\n\n%s\n\n", RecordingNote), foot: "\n", noun: "recording rules that differ"}
 		for _, r := range c.Recording {
-			recs.rows = append(recs.rows, fmt.Sprintf("- %s in %s: %s\n", md(r.Record, 200, false), md(r.Group, 100, false), r.Change))
+			// A row a recording rule, its list in it: a cut never splits
+			// them, and its note counts recording rules.
+			row := fmt.Sprintf("- %s in %s: %s\n", md(r.Record, 200, false), md(r.Group, 100, false), r.Change)
 			for _, n := range r.NotReplayed[:min(len(r.NotReplayed), 10)] {
-				recs.rows = append(recs.rows, fmt.Sprintf("  - %s: replayed against what was recorded, %s\n", md(n.Rule, 200, false), md(n.Why, 300, false)))
+				row += fmt.Sprintf("  - %s: replayed against what was recorded, %s\n", md(n.Rule, 200, false), md(n.Why, 300, false))
 			}
 			if len(r.NotReplayed) > 10 {
-				recs.rows = append(recs.rows, fmt.Sprintf("  - and %d more replayed against what was recorded\n", len(r.NotReplayed)-10))
+				row += fmt.Sprintf("  - and %d more replayed against what was recorded\n", len(r.NotReplayed)-10)
 			}
+			recs.rows = append(recs.rows, row)
 		}
 		parts = append(parts, recs)
 	}
@@ -230,6 +233,18 @@ func CompareMarkdown(w io.Writer, c *Comparison, loc *time.Location) error {
 			alike.rows = append(alike.rows, "- "+md(rc.Rule, 200, false)+mdThrough(rc)+"\n")
 		}
 		parts = append(parts, alike)
+	}
+	if len(p.alikeRead) > 0 {
+		keep := "keep the same stones"
+		if !judged {
+			keep = "fire as they did"
+		}
+		read := mdPart{head: fmt.Sprintf("<details><summary>%d rules that read a recording rule that differs %s</summary>\n\n", len(p.alikeRead), keep),
+			foot: "\n</details>\n\n", noun: "rules that read a recording rule that differs and " + keep}
+		for _, rc := range p.alikeRead {
+			read.rows = append(read.rows, "- "+md(rc.Rule, 200, false)+mdThrough(rc)+"\n")
+		}
+		parts = append(parts, read)
 	}
 
 	if judged && n > 0 {
