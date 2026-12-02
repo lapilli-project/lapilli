@@ -3908,5 +3908,8 @@
  "fired more than predicted": "disparó más de lo previsto",
  "fired fewer than predicted": "disparó menos de lo previsto",
  "Of the changes to rules measured so far (%d), %d came out as predicted, %d fired more than predicted and %d fewer.": "De los cambios en reglas medidos hasta ahora (%d), %d salieron según lo previsto, %d dispararon más de lo previsto y %d menos.",
- "Of this rule's own (%d), %d came out as predicted, %d fired more than predicted and %d fewer.": "De los cambios de esta regla (%d), %d salieron según lo previsto, %d dispararon más de lo previsto y %d menos."
+ "Of this rule's own (%d), %d came out as predicted, %d fired more than predicted and %d fewer.": "De los cambios de esta regla (%d), %d salieron según lo previsto, %d dispararon más de lo previsto y %d menos.",
+ "As proposed it fired %d times over the backtest, %d of them catching something: too few to know its share well, which could be anywhere from %d%% to %d%%.": "Con la propuesta se disparó %d veces durante el backtest, y %d de ellas detectaron algo: son muy pocas para conocer bien su proporción, que podría estar en cualquier punto entre %d%% y %d%%.",
+ "As proposed it fired once over the backtest, and it caught something: too few to know its share well, which could be anywhere from %d%% to %d%%.": "Con la propuesta se disparó una vez durante el backtest, y detectó algo: son muy pocas para conocer bien su proporción, que podría estar en cualquier punto entre %d%% y %d%%.",
+ "As proposed it fired once over the backtest, and it caught nothing: too few to know its share well, which could be anywhere from %d%% to %d%%.": "Con la propuesta se disparó una vez durante el backtest, y no detectó nada: son muy pocas para conocer bien su proporción, que podría estar en cualquier punto entre %d%% y %d%%."
 }
