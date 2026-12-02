@@ -24,7 +24,9 @@ const SummaryLine = "[//]: # (lapilli-compare "
 
 // NothingChangedHeading is the heading CompareMarkdown writes when nothing
 // that decides when a rule fires changed: the whole comment is it, the
-// summary line above it, and one line below.
+// summary line above it, and one line below, with a line more when there is a
+// track record (trackLine), and the scenarios' results when a test file the
+// change edited was run.
 const NothingChangedHeading = "### Lapilli backtest: nothing changed"
 
 // CompareMarkdown writes a comparison as Markdown, ready to post as a
