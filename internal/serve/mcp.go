@@ -1357,6 +1357,10 @@ func (s *Server) toolCompare(ctx context.Context, _ *mcp.CallToolRequest, in com
 	if days < 1 || days > compareDays {
 		return nil, out, fmt.Errorf("days is 1 to %d", compareDays)
 	}
+	// Worked out before the comparison is held: a cold outcomes cache takes
+	// a while to fill, and it doesn't depend on the comparison, so it
+	// shouldn't make another one wait or be refused.
+	record := s.trackRecordShown(ctx)
 	if !s.comparing.TryLock() {
 		return nil, out, errors.New("another comparison is running: try again in a minute")
 	}
@@ -1425,7 +1429,7 @@ func (s *Server) toolCompare(ctx context.Context, _ *mcp.CallToolRequest, in com
 		return nil, out, err
 	}
 	out.Judged = len(cmp.Before.Incidents)
-	out.TrackRecord = s.trackRecordShown(ctx)
+	out.TrackRecord = record
 	for _, rc := range cmp.Rules {
 		out.Rules = append(out.Rules, ruleChangeOut{Rule: rc.Rule, Before: sideOf(rc.Before), After: sideOf(rc.After)})
 		for _, r := range []*verdict.RuleResult{rc.Before, rc.After} {
