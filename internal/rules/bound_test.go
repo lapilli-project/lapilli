@@ -520,3 +520,24 @@ func TestSweep(t *testing.T) {
 		}
 	}
 }
+
+// Past the largest number a float holds, the numbers a sweep tries are
+// finite and none twice: a row of +Inf can't be written as JSON.
+func TestSweepOfAHugeNumber(t *testing.T) {
+	for _, b := range []Bound{
+		{Op: ">", Value: 1.7e308}, {Op: "<", Value: 1.7e308}, {Op: ">", Value: 1.79e308}, {Op: "<=", Value: -1.7e308}, {Op: ">=", Value: 5e-324},
+	} {
+		got := b.Sweep()
+		if len(got) == 0 {
+			t.Errorf("%+v: no numbers", b)
+		}
+		for i, v := range got {
+			if math.IsInf(v, 0) || math.IsNaN(v) {
+				t.Errorf("%+v: %v isn't finite", b, got)
+			}
+			if i > 0 && v == got[i-1] {
+				t.Errorf("%+v: %v twice in %v", b, v, got)
+			}
+		}
+	}
+}

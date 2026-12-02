@@ -911,8 +911,8 @@ const sweepMost = 4
 // Sweep are the numbers to try for b: its own, up to four round numbers on
 // the side that holds more, out to its Furthest and spread over its Steps,
 // the furthest included, and up to four on the other side, as far in the
-// same steps; from the one that holds most to the one that holds least.
-// Nil for a bound whose number is 0.
+// same steps; from the one that holds most to the one that holds least,
+// each once and each a finite number. Nil for a bound whose number is 0.
 func (b Bound) Sweep() []float64 {
 	if b.Value == 0 {
 		return nil
@@ -934,7 +934,11 @@ func (b Bound) Sweep() []float64 {
 			out = append(out, at(math.Ceil(x)-1-float64(j)))
 		}
 	}
+	// Past the largest number a float holds the round numbers are infinite or
+	// the same one again: not ones to try.
+	out = slices.DeleteFunc(out, func(v float64) bool { return math.IsInf(v, 0) || math.IsNaN(v) })
 	slices.Sort(out)
+	out = slices.Compact(out)
 	if !b.Lowers() {
 		slices.Reverse(out)
 	}
