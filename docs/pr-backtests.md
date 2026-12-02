@@ -202,6 +202,7 @@ What a tool reads is stable:
   | `incidents_missed` | those it found, listed as `"missed"`; 0 when `missed_checked` is false |
   | `missed_not_known` | of the incidents a rule caught before the change, those no rule replayed catches after it while a rule after it couldn't be replayed (through lapilli serve, or a rule left alone that serve's record can't settle couldn't be replayed either): not known to be missed, failing nothing; 0 when `missed_checked` is false |
   | `missed_limited` | of `missed_not_known`, those left so because lapilli serve's replay of the rules left alone reached its limit; 0 when `missed_checked` is false, or none were |
+  | `weeks` | with `--by-week` only, left out else: the tally of the weekly cut over the whole weeks, `weeks`, `fewer_black`, `as_many_black`, `more_black`, `too_few` and `lost_in` (the start of each week an incident is lost in); `--json` has the weeks themselves as `by_week` ([Week by week](compare.md#week-by-week)) |
 
 - When nothing changed, `--markdown` writes that line and exactly:
 

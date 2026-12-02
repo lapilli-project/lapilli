@@ -75,6 +75,47 @@ incidents, the rules left alone judged by serve's record of them rather
 than replayed, and replayed over the incidents the record can't settle
 ([backtests.md](design/backtests.md#held-to-the-incidents-step-4)).
 
+## Week by week
+
+A comparison over four weeks adds them up, so one loud week can carry it:
+a change that helps three weeks and hurts the fourth reads as helping.
+`--by-week` adds the same comparison cut by week, with no replay more.
+
+Weeks are counted back from the period's end, each seven days. What is
+left at its start, under a week, is a row of its own, marked short, and is
+left out of the tally. Each week and each side shows the firings of the
+rules that differ (those replayed for a recording rule that differs too),
+by when they start: how many, how many white, black, and with no record.
+It shows too the incidents starting that week that the change loses (a
+rule caught them before, none does after) and gains. Black stones are
+those judged black, so a firing with no record is in neither stone.
+
+Under the weeks, a tally over the whole weeks: in how many black stones are
+fewer after the change, as many, and more. A week with under 3 firings of
+the rules that differ, before and after together, is too few to say, and
+is counted apart. The weeks in which an incident is lost are named, a
+loss in the short row too. When every week counted goes one way, the tally
+says "the same way each week".
+
+```
+Week by week
+WEEK                      FIRED    ○ CAUGHT  ● NOTHING  NO RECORD  LOST  GAINED
+2026-10-12 → 2026-10-19   40 → 12  3 → 3     37 → 9     0 → 0      0     0
+2026-10-19 → 2026-10-26   35 → 38  3 → 3     32 → 35    0 → 0      0     0
+2026-10-26 → 2026-11-02   42 → 10  4 → 3     38 → 7     0 → 0      1     0
+In 3 whole weeks, black stones after: fewer 2, more 1. An incident is lost in the week starting 2026-10-26.
+```
+
+`--markdown` adds the table folded in a `<details>`, and `--json` gives
+`by_week` (each row has `from`, `to`, `short`, `before` and `after` with
+`firings`, `white`, `black` and `no_record`, `incidents_lost` and
+`incidents_gained`) and, in the summary, `weeks` (`weeks`, `fewer_black`,
+`as_many_black`, `more_black`, `too_few` and `lost_in`, the start of each
+week an incident is lost in). Under two whole weeks it says the period is
+one week, or under one, and there is nothing to set side by side. Nothing
+changed, and nothing is replayed: no weeks. It goes with `--compare`
+alone; `lapilli serve` doesn't take it.
+
 ## What a rule is expected to do
 
 `--expect FILE` holds the rules that differ to what is expected of them,

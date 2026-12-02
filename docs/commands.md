@@ -162,6 +162,10 @@ Before a change to the rules:
                       the firings are counted, not judged
   --changed-only      with --compare, replay only the rules that differ:
                       much faster, but an incident shows only their catches
+  --by-week           with --compare, add the report cut by week, counted
+                      back from the period's end: in each, how many black
+                      stones before and after, and the incidents lost or
+                      gained, and in how many weeks black stones are fewer
   --markdown          with --compare, the report as Markdown, to post on a
                       pull request or a merge request: under 64,000
                       characters, and what comes from the rules written so
