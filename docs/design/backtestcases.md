@@ -44,9 +44,16 @@ asks it of one incident, and the rules a fix proposes.
   picked; given too, its windows are judged as ever.
 - Without `--from`, `--to` or `--since`, the period is the incident and
   around it: from its start less the longest lead (`--lead`, a signal's
-  own) and an hour, to its end (an hour after its start when it has none) and an hour, and
-  no later than now. With a period given, the incident must
-  start in it.
+  own) and an hour, down to a whole `--step`; to its end (`--unknown-length`
+  after its start when it has none) and an hour, or longer: when the rules
+  are known, the longest `for` of any of them (every version, and both
+  sides with `--compare`), the longest lag they have (`--late`, a group's
+  `query_offset`, a Grafana query's time range) and one step, when that is
+  more than an hour; up to a whole step, and no later than now. A rule
+  whose condition held from the start and fires after its `for`, once the
+  incident is over, is thus still replayed. The incident must start before
+  that end, or the run fails at once. With a period given, the incident
+  must start in it.
 - Every incident read is judged, as ever, so a firing about another
   incident in the same hours isn't black for this one. What is shown is
   the one incident.
@@ -56,16 +63,26 @@ asks it of one incident, and the rules a fix proposes.
   catch says; the rules that fired once it was over (`FiredAfter`); the
   near misses for it, worked out as for any incident nothing caught; and,
   when nothing caught it while a rule couldn't be replayed, that whether
-  one would have isn't known (`NotKnown`). A rule's stones over a window
-  of hours say nothing of the rule, so neither stones nor noisy are shown.
+  one would have isn't known (`NotKnown`); that is worded "nothing in
+  time" when a rule fired once it was over, "nothing fired" when none did.
+  A rule's stones over a window of hours say nothing of the rule, so
+  neither stones nor noisy are shown, in the text or the JSON.
+- The incident is the one written down in the file, by its `id` and
+  start; a window `--impact` found with the same id is never it.
 - With `--compare`: each side's catches, and one line saying how the
   change moves it: caught both ways and how much sooner or later, caught
   before and not after (with the rule that did), caught after and not
-  before, missed both ways. `--fail-missed` fails as ever when the change
-  loses it. A comparison has no near misses.
+  before, missed both ways; or, when a side had a rule that couldn't be
+  replayed and nothing replayed caught the incident there, that it isn't
+  known, saying which side. `--fail-missed` fails when the change loses
+  this incident (by id and start), not another in the same hours, and says
+  which. A comparison has no near misses.
 - Text and `--json` only: `--markdown`, `--csv`, `--metrics`, `--push`,
-  `--slack-webhook-file`, `--draft-expectations`, `--expect`, `--redact`
-  are refused with it, each saying why (a report of one incident is read
+  `--slack-webhook-file`, `--draft-expectations`, `--expect`, `--redact`,
+  `--changed-only` (a rule left alone may catch it), and what counts a
+  period's firings and pages (`--alertmanager-config`, `--work-hours`,
+  `--sleep-hours`, `--shifts`, `--on-call`, `--responses`, `--rollouts`,
+  `--deploys`) are refused with it, each saying why (a report of one incident is read
   by the people at its retro; expectations hold rules over weeks). The
   steps after the replays that look at the rules over the period (a longer
   `for` for noisy rules, firings with no record, rules that read nothing)
@@ -75,7 +92,7 @@ asks it of one incident, and the rules a fix proposes.
 JSON: an object `{"incident": …, "from", "to", "caught_by", "fired_after",
 "near_misses", "not_known"}`; with `--compare`, `"before"` and `"after"`,
 each `{"caught_by", "fired_after", "not_known"}`, and `"change"`, one of
-`caught_both`, `lost`, `gained`, `missed_both`, with `"sooner_ns"` the
+`caught_both`, `lost`, `gained`, `missed_both`, `not_known`, with `"sooner_ns"` the
 first catch's delay before less after (positive: sooner after) when caught
 both ways.
 

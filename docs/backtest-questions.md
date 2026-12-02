@@ -7,7 +7,8 @@ and each time wants a different run. This page says which.
 Every command below needs a history (`--prometheus URL`, or a cloud's
 managed Prometheus) and what went wrong (`--incidents FILE`, or
 `--impact` for windows a signal of user impact finds); they are left out to
-keep the lines short.
+keep the lines short. The check-replay command needs no incidents: it
+refuses both.
 
 ## Each week: do the rules earn their pages?
 

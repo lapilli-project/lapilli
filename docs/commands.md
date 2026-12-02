@@ -319,7 +319,8 @@ What went wrong (with --compare, if you have them):
                       the rules that caught it and how soon, what fired
                       once it was over, and the near misses. Without
                       --from, --to and --since, the period is the incident
-                      and the longest lead and an hour around it. Every
+                      and the longest lead and an hour around it, longer
+                      after it for a rule with a long "for". Every
                       incident is still judged. With --compare, each side's
                       catches and how the change moves it. Text or --json
   --impact PROMQL     an expression that returns something while users are

@@ -332,9 +332,12 @@ lapilli verdict --rules alert-rules.yaml --prometheus http://prometheus:9090 \
 
 Without `--from`, `--to` and `--since`, the period is the incident and what
 is around it: from its start less the longest lead (`--lead`, or a signal's
-own) and an hour, to its end, or an hour after its start when no end is
-written down, and an hour more, and no later than now.
-With a period given, the incident must start in it, or the run fails.
+own) and an hour, to its end, or `--unknown-length` after its start when no
+end is written down, and an hour more, and no later than now; both ends on
+`--step`. When a rule needs longer than that to fire, its longest `for` plus
+the longest lag it has (`--late`, a group's `query_offset`) and a step
+replaces the hour, so a rule that fires once the incident is over is still
+replayed. With a period given, the incident must start in it, or the run fails.
 
 Every incident in the file is still judged, so a firing about another
 incident in the same hours isn't black for this one; only this one is
@@ -343,28 +346,35 @@ with how long from its start (before it is negative, within the lead), and
 marked as `linked`, loose or by the service graph as ever; the rules that
 fired once it was over; the near misses for it, found as for any incident
 nothing caught; and, when nothing caught it and a rule couldn't be
-replayed, that whether one would have isn't known. No stones are shown: a
-rule's stones over a few hours say nothing of the rule. The steps that look
+replayed, that whether one would have isn't known ("nothing in time" when a
+rule fired once it was over, "nothing fired" when none did). No stones and
+no `noisy` are shown: a rule's stones over a few hours say nothing of the
+rule. The steps that look
 at the rules over the period (a longer `for` for noisy rules, firings with
 no record, rules that read nothing) are skipped.
 
 With `--compare`, each side's catches are shown, and one line for what the
 change does to the incident: caught both ways, and the first catch how much
 sooner or later; lost, with the rule that caught it before; gained; or
-missed both ways. `--fail-missed` fails as it does without `--incident`.
+missed both ways, or that it isn't known when a side had a rule that
+couldn't be replayed. `--fail-missed` fails when the change loses this
+incident, not another in the same hours.
 A comparison has no near misses.
 
 `--json` gives `{"incident", "from", "to", "caught_by", "fired_after",
 "near_misses", "not_known"}`; with `--compare`, `before` and `after`, each
 `{"caught_by", "fired_after", "not_known"}`, and `change`, one of
-`caught_both`, `lost`, `gained` and `missed_both`, with `sooner_ns` when it
+`caught_both`, `lost`, `gained`, `missed_both` and `not_known`, with `sooner_ns` when it
 is caught both ways: the first catch's delay before the change less its
 delay after, so positive when it comes sooner.
 
 `--incident` gives text or `--json` only: `--markdown`, `--csv`, `--metrics`,
 `--push`, `--slack-webhook-file`, `--draft-expectations`, `--expect` (with
 `--expect-before` and `--fail-expectations`) and `--redact` are refused, as
-are `--check-replay` and `--check-content`. `lapilli serve` doesn't take it.
+are `--check-replay` and `--check-content`, `--changed-only` (a rule left
+alone may catch the incident), and `--alertmanager-config`, `--work-hours`,
+`--sleep-hours`, `--shifts`, `--on-call`, `--responses`, `--rollouts` and
+`--deploys`, which count a period's firings and pages. `lapilli serve` doesn't take it.
 `--impact` may be given too: its windows are judged as ever, but their ids
 aren't known beforehand, so none can be picked.
 
