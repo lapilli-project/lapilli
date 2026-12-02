@@ -1,0 +1,201 @@
+# A backtest for each question
+
+Status: accepted, built in the same pull request. Under
+[GOVERNANCE.md](../../GOVERNANCE.md) it adds flags to `lapilli verdict`, so
+it is written down here; with one maintainer, it was merged before its week
+was out. It builds on the replay ([states.md](states.md)), the near misses
+of [how-it-judges.md](../how-it-judges.md#near-misses) and the comparison
+of [compare.md](../compare.md).
+
+## Why
+
+People backtest alert rules for more than one reason. Each week they look
+at whether the rules earn their pages; before a pull request merges, at
+what it changes; after an incident, at whether an alert caught it, and
+what would have; when a number or a `for` is in doubt, at which one to
+write; when a change looks good over a week, at whether it holds over the
+next. `lapilli verdict` answers the first two well. The other three could
+be pieced together from `--from`, `--to`, near misses and runs side by side,
+and nobody would.
+
+Lapilli answers one question: whether an alert rule earns its page,
+judged against what really went wrong. An option it adds has to keep to
+that:
+
+1. It changes what a person reads about catching, missing, black stones
+   or how soon: never a question about anything but alert rules.
+2. It replays the history kept. Made-up data is promtool's scenarios
+   alone (`--promtool`, [expectations.md](expectations.md)).
+3. It is off unless asked for: the report without it is as it was.
+4. It measures. A person picks and changes; nothing here writes a rule.
+5. It is no cloud's alone.
+
+So three options, each for one question, and a page that says which
+backtest answers which question.
+
+## One incident: `--incident ID`
+
+"Would these rules have caught this incident, and how soon?" A retro
+asks it of one incident, and the rules a fix proposes.
+
+- `--incident ID` takes one incident written down in `--incidents`, by its
+  `id`. An id not there fails the run, naming the file. A window
+  `--impact` finds has no id a person knows beforehand, so it can't be
+  picked; given too, its windows are judged as ever.
+- Without `--from`, `--to` or `--since`, the period is the incident and
+  around it: from its start less the longest lead (`--lead`, a signal's
+  own) and an hour, to its end (an hour after its start when it has none) and an hour, and
+  no later than now. With a period given, the incident must
+  start in it.
+- Every incident read is judged, as ever, so a firing about another
+  incident in the same hours isn't black for this one. What is shown is
+  the one incident.
+- The report: the incident (id, title, when, labels), the rules that
+  caught it, each with how long from its start (`Catch.Delay`; before it
+  is negative, within `--lead`), linked, loose or by the service graph as a
+  catch says; the rules that fired once it was over (`FiredAfter`); the
+  near misses for it, worked out as for any incident nothing caught; and,
+  when nothing caught it while a rule couldn't be replayed, that whether
+  one would have isn't known (`NotKnown`). A rule's stones over a window
+  of hours say nothing of the rule, so neither stones nor noisy are shown.
+- With `--compare`: each side's catches, and one line saying how the
+  change moves it: caught both ways and how much sooner or later, caught
+  before and not after (with the rule that did), caught after and not
+  before, missed both ways. `--fail-missed` fails as ever when the change
+  loses it. A comparison has no near misses.
+- Text and `--json` only: `--markdown`, `--csv`, `--metrics`, `--push`,
+  `--slack-webhook-file`, `--draft-expectations`, `--expect`, `--redact`
+  are refused with it, each saying why (a report of one incident is read
+  by the people at its retro; expectations hold rules over weeks). The
+  steps after the replays that look at the rules over the period (a longer
+  `for` for noisy rules, firings with no record, rules that read nothing)
+  are skipped: only near misses are looked for.
+- `lapilli serve` doesn't take it.
+
+JSON: an object `{"incident": …, "from", "to", "caught_by", "fired_after",
+"near_misses", "not_known"}`; with `--compare`, `"before"` and `"after"`,
+each `{"caught_by", "fired_after", "not_known"}`, and `"change"`, one of
+`caught_both`, `lost`, `gained`, `missed_both`, with `"sooner_ns"` the
+first catch's delay before less after (positive: sooner after) when caught
+both ways.
+
+## The number and the `for`: `--sweep RULE`
+
+"Which number, which `for`?" Near misses answer it for one incident and a
+noisy rule's longer `for` for its black stones; a person choosing wants
+both at once, over the period, and to know whether what looks best holds.
+
+- `--sweep RULE` names one alert rule, exactly, of the rules replayed
+  from one version (`--rules` without `@TIME`, `--loaded-rules`,
+  `--grafana`, `--ruler`, `--loki-rules`). A name no rule has, or two
+  rules have, fails the run. It needs incidents (`--incidents` or
+  `--impact`): without them nothing is judged. Refused with `--compare`,
+  `--alerts`, `--firings`, `--incident`, `--by-week`, `--markdown`,
+  `--csv`, `--metrics`, `--expect`, `--draft-expectations`, `--push`,
+  `--slack-webhook-file`; `lapilli serve` doesn't take it.
+- The `for`s: the rule's own, and of 0, 1m, 2m, 5m, 10m, 15m, 30m and 1h
+  those a whole number of the rule's evaluations (`replay.Every`).
+- The numbers: of a rule with one number its condition compares a value
+  with whose values can be read (`rules.Bound`, `Values`, not `Unless`),
+  that is a Prometheus or Loki rule (not Grafana's), and whose number
+  isn't 0: its own, up to four round numbers on the side that holds more,
+  out to `Bound.Furthest`, and up to four on the other, as far, in the
+  same steps (`Bound.Sweep`). Otherwise only the `for` is swept, and the
+  report says why the number isn't: it compares more than one number, its
+  values can't be read, it is on the right of `unless`, a Grafana rule,
+  its number is 0.
+- One question to the history: the rule asked with its loosest number,
+  so the history returns every value any number swept would hold for, as
+  `replay.Values` asks; each number keeps the samples it holds for
+  (`Bound.Whole`), and each `for` fires them as a replay does
+  (`replay.WithFor`: the evaluations placed as the group's, pending since
+  before the period, `keep_firing_for`). `replay.Sweep` does this.
+- Each pair is judged on its own, its firings against every incident
+  (`verdict.Judge` of the one rule): firings, black stones, firings with
+  no record; the incidents about the rule (`Options.About`) it caught and
+  missed; how long from their start its catches came.
+- Held back: with a period of 14 days or more, the last 7 are kept apart.
+  Rows are chosen on the days before them, and each row says how it does on
+  the last 7 beside the rule as it is: `holds` with no more black stones,
+  no fewer incidents caught and one of them better, `same`, or `worse`. A
+  firing and an incident belong to the part they start in. Under 14 days,
+  nothing is held back, and the report says to give `--since 14d` or
+  more.
+- The rows shown: the rule as it is, and those no other row beats on the
+  days chosen on: as few black stones or fewer, as many incidents caught or
+  more, and catches as soon or sooner, better in one. Up to 12, those that
+  catch most first, then fewest black. `--json` has every pair.
+- With fewer than 5 incidents about the rule on the days chosen on, the
+  report says what they catch is too few to go by: rows differ by black
+  stones alone.
+- It picks nothing. The text ends: a row better on the days before that
+  holds on the last 7 is one to try in a pull request, backtested with
+  `--compare`.
+
+JSON: `{"rule", "from", "to", "check_from", "number_swept", "why_not",
+"op", "rows": [{"number", "for_ns", "now", "on_front", "chosen":
+{"firings", "black", "no_record", "about", "caught", "delay_ns"},
+"checked": {…}, "checked_vs_now"}]}`, `delay_ns` the median of the
+catches' delays, absent with none; `checked` and `checked_vs_now` absent
+when nothing is held back.
+
+## Week by week: `--by-week`
+
+"Does the change do the same each week?" A comparison over four weeks
+adds them up, so one loud week can carry it, and a change that helps three
+weeks and hurts the fourth reads as helping.
+
+- `--by-week` goes with `--compare` alone (refused without it, and with
+  `--incident` or `--sweep`).
+- Weeks are counted back from the period's end. What is left at its start,
+  under a week, is a row of its own, marked short, and left out of the
+  tally.
+- Each week, each side: the firings of the rules that differ (as
+  `firings_before` and `firings_after` count, and those replayed for a
+  recording rule), white, black and with no record, by when they start;
+  and the incidents starting that week that the change loses (caught before,
+  not after) and gains, from the comparison's incidents.
+- The tally, over whole weeks: in how many weeks black stones are fewer
+  after, as many, more; weeks with under 3 firings of the rules that
+  differ on both sides together are too few, counted apart; and the weeks
+  an incident is lost. "The same way each week" when every week counted
+  goes one way.
+- Shown in the text after the summary, in `--markdown` as a folded table
+  in the comment, in `--json` as `by_week`. No replay more: it is the
+  comparison's own firings, cut by week. Under two whole weeks it says
+  there is one week, nothing to set side by side.
+
+JSON: `"by_week": [{"from", "to", "short", "before": {"firings", "white",
+"black", "no_record"}, "after": {…}, "incidents_lost",
+"incidents_gained"}]` on the comparison, and in the summary `"weeks":
+{"weeks", "fewer_black", "as_many_black", "more_black", "too_few",
+"lost_in"}`, left out without `--by-week`.
+
+## Which backtest for which question
+
+A page, docs/backtest-questions.md, linked from the docs' index and from
+verdict.md: the question, the command and its flags, what to read in the
+report. Every week; before a merge; a new rule; after an incident; which
+number or `for`; whether a change holds each week; metrics that arrive
+late; pages at night; rules changed during the period; alerts reading
+recording rules; Grafana's rules, Loki's and a cloud's alarms. And what
+it won't answer, by the list above.
+
+## Not done, on purpose
+
+- What-if traffic ("twice the load"): made-up data, a simulator's
+  question. A promtool scenario is where made-up series belong.
+- A number or `for` worked out by a model, or anomaly detection: Lapilli
+  has no model of its own (ROADMAP.md, Not planned).
+- Applying a sweep's row: a person proposes it; a change goes through
+  `--compare` and a pull request, or `lapilli serve`'s proposals.
+- Backtesting anything but alert rules: a dashboard, an SLO report, any
+  query.
+- Stage against production: two runs with another `--prometheus`.
+
+## Left for later
+
+- `--sweep` and `--incident` through `lapilli serve` and its MCP tools.
+- `--by-week` in a pull request backtest through `lapilli serve`.
+- Sweeping a Grafana rule's number: its `for` is in its states, so each
+  pair is a replay of its own.

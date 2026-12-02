@@ -23,6 +23,8 @@ here.
   its dependents' incidents, by the service graph the history keeps
 - [recordingrules.md](recordingrules.md): a recording rule a change makes,
   written into the alerts that read it on both sides of a comparison
+- [backtestcases.md](backtestcases.md): a backtest for each question: one
+  incident, the number and the `for`, a change week by week
 - [loki.md](loki.md): rules written in LogQL
 - [grafanahistory.md](grafanahistory.md): what Grafana's rules really
   fired, from Grafana's own history
