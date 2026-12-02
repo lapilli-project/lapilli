@@ -328,16 +328,89 @@ func TestSweepRowOfTheRuleAsItIsIsWhatVerdictSays(t *testing.T) {
 		{"for", "for: 30s", time.Minute},
 		{"keep_firing_for", "keep_firing_for: 90s", 30 * time.Second},
 	} {
-		t.Run(c.name, func(t *testing.T) { sweepRowIsVerdict(t, c.clause, c.delay) })
+		t.Run(c.name, func(t *testing.T) {
+			sweepRowIsVerdict(t, sweepCase{
+				rules:     "groups:\n  - name: shop\n    rules:\n      - alert: CheckoutBusy\n        expr: load > 0.9\n        " + c.clause + "\n",
+				name:      "CheckoutBusy",
+				history:   loadHistory{},
+				incidents: sweepIncidentsFile(t),
+				delay:     &c.delay,
+			})
+		})
 	}
+	// A Grafana rule whose alert is on when the period starts: a replay
+	// looks back by the "for" and writes its states from there, and so does
+	// each pair of the sweep.
+	t.Run("a Grafana alert on at the period start", func(t *testing.T) {
+		start := t0.Add(-21 * 24 * time.Hour)
+		sweepRowIsVerdict(t, sweepCase{
+			rules: `apiVersion: 1
+groups:
+  - orgId: 1
+    name: shop
+    folder: checkout
+    interval: 1m
+    rules:
+      - uid: busy
+        title: CheckoutGrafanaBusy
+        condition: C
+        for: 5m
+        keep_firing_for: 3m
+        noDataState: OK
+        execErrState: OK
+        data:
+          - {refId: A, datasourceUid: prom, relativeTimeRange: {from: 600, to: 0}, model: {expr: load, instant: true, refId: A}}
+          - refId: B
+            datasourceUid: __expr__
+            model: {type: reduce, expression: A, reducer: last, refId: B}
+          - refId: C
+            datasourceUid: __expr__
+            model: {type: threshold, expression: B, conditions: [{evaluator: {type: gt, params: [0.9]}}], refId: C}
+`,
+			name:    "CheckoutGrafanaBusy",
+			history: onAtStartHistory{until: start.Add(30 * time.Minute)},
+			incidents: write(t, "start-incidents.yaml", fmt.Sprintf("incidents:\n  - id: INC-1\n    start: %s\n    end: %s\n",
+				start.Add(10*time.Minute).Format(time.RFC3339), start.Add(25*time.Minute).Format(time.RFC3339))),
+		})
+	})
 }
 
-func sweepRowIsVerdict(t *testing.T, clause string, wantDelay time.Duration) {
+// onAtStartHistory is a metric "load" that is high until a time, before the
+// period starts too, and low after it.
+type onAtStartHistory struct{ until time.Time }
+
+func (h onAtStartHistory) QueryRange(_ context.Context, expr string, start, end time.Time, step time.Duration) ([]prom.Series, error) {
+	if expr != "load" {
+		return nil, fmt.Errorf("unknown expression %q", expr)
+	}
+	s := prom.Series{Labels: map[string]string{"service": "checkout"}}
+	for t := start; !t.After(end); t = t.Add(step) {
+		v := 0.5
+		if t.Before(h.until) {
+			v = 0.95
+		}
+		s.Samples = append(s.Samples, prom.Sample{T: t, V: v})
+	}
+	return []prom.Series{s}, nil
+}
+
+// sweepCase is a rule file and what it is judged against, for a sweep's row
+// to be set beside what lapilli verdict says.
+type sweepCase struct {
+	rules, name string
+	history     history
+	incidents   string
+	// delay, when set, is the delay the test expects of the catch: so it
+	// sees something.
+	delay *time.Duration
+}
+
+func sweepRowIsVerdict(t *testing.T, c sweepCase) {
 	alone(t)
-	newHistory = func(context.Context, *verdictFlags) (history, error) { return loadHistory{}, nil }
+	newHistory = func(context.Context, *verdictFlags) (history, error) { return c.history, nil }
 	now = func() time.Time { return t0 }
-	rulesFile := write(t, "rules.yaml", "groups:\n  - name: shop\n    rules:\n      - alert: CheckoutBusy\n        expr: load > 0.9\n        "+clause+"\n")
-	incidents := sweepIncidentsFile(t)
+	rulesFile := write(t, "rules.yaml", c.rules)
+	incidents := c.incidents
 	lapilli := func(args ...string) []byte {
 		var out, errs strings.Builder
 		code := run(append([]string{"verdict", "--prometheus", "http://p", "--tz", "UTC", "--rules", rulesFile, "--incidents", incidents, "--since", "21d", "--step", "1m", "--json"}, args...), &out, &errs)
@@ -367,7 +440,7 @@ func sweepRowIsVerdict(t *testing.T, clause string, wantDelay time.Duration) {
 			delay = c.Delay
 		}
 	}
-	if caught == 0 || delay != int64(wantDelay) {
+	if caught == 0 || c.delay != nil && delay != int64(*c.delay) {
 		t.Fatalf("verdict: %d caught, a delay of %s: the test sees nothing", caught, time.Duration(delay))
 	}
 	var sweep struct {
@@ -382,7 +455,7 @@ func sweepRowIsVerdict(t *testing.T, clause string, wantDelay time.Duration) {
 			} `json:"checked"`
 		}
 	}
-	if err := json.Unmarshal(lapilli("--sweep", "CheckoutBusy"), &sweep); err != nil {
+	if err := json.Unmarshal(lapilli("--sweep", c.name), &sweep); err != nil {
 		t.Fatal(err)
 	}
 	for _, row := range sweep.Rows {
