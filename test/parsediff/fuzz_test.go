@@ -37,13 +37,10 @@ func FuzzPortGate(f *testing.F) {
 			}
 		}
 		for _, s := range PromSettings {
-			func() {
-				defer s.Use()()
-				if e, ok := ParseProm(expr); ok {
-					b, r := PromBreaches(e)
-					check("Prometheus ("+s.Name+")", b, r)
-				}
-			}()
+			if e, ok := s.Parse(expr); ok {
+				b, r := PromBreaches(e)
+				check("Prometheus ("+s.Name+")", b, r)
+			}
 		}
 		if e, ok := ParseMetricsQL(expr); ok {
 			b, r := MetricsQLBreaches(e)

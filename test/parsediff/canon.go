@@ -51,6 +51,18 @@ func CanonProm(e parser.Expr) string {
 
 func promMs(d time.Duration) string { return strconv.FormatInt(d.Milliseconds(), 10) }
 
+// promDur writes a duration as the parser holds it: a literal's
+// milliseconds, or, where it is written as an expression (a sum, step(),
+// range(), min_of...), the tree itself, which the engine evaluates and the
+// parser doesn't (Range, Step and OriginalOffset are 0 then).
+func promDur(b *strings.Builder, lit time.Duration, expr *parser.DurationExpr) {
+	if expr == nil {
+		b.WriteString(promMs(lit))
+		return
+	}
+	promWrite(b, expr)
+}
+
 func promWrite(b *strings.Builder, e parser.Expr) {
 	switch n := e.(type) {
 	case nil:
@@ -59,6 +71,14 @@ func promWrite(b *strings.Builder, e parser.Expr) {
 		promWrite(b, n.Expr)
 	case *parser.StepInvariantExpr:
 		promWrite(b, n.Expr)
+	case *parser.DurationExpr:
+		// Wrapped (parentheses) is how it was written, the tree holds the
+		// grouping; the positions are where.
+		b.WriteString("(dexpr " + n.Op.String() + " ")
+		promWrite(b, n.LHS)
+		b.WriteString(" ")
+		promWrite(b, n.RHS)
+		b.WriteString(")")
 	case *parser.UnaryExpr:
 		// Peel the signs and parentheses: n minuses, the + being nothing
 		// (Prometheus evaluates a unary + as its operand: promql/engine.go
@@ -117,35 +137,39 @@ func promWrite(b *strings.Builder, e parser.Expr) {
 		for i, m := range n.LabelMatchers {
 			ms[i] = m.Name + m.Type.String() + strconv.Quote(m.Value)
 		}
-		b.WriteString("(vs [" + quoteAll(sorted(ms)) + "] off " + promMs(n.OriginalOffset))
+		b.WriteString("(vs [" + quoteAll(sorted(ms)) + "] off ")
+		promDur(b, n.OriginalOffset, n.OriginalOffsetExpr)
 		if n.Timestamp != nil {
 			b.WriteString(" at " + strconv.FormatInt(*n.Timestamp, 10))
 		}
 		if n.StartOrEnd != 0 {
 			b.WriteString(" at " + n.StartOrEnd.String())
 		}
-		if n.OriginalOffsetExpr != nil {
-			b.WriteString(" offexpr")
+		if n.Anchored {
+			b.WriteString(" anchored")
+		}
+		if n.Smoothed {
+			b.WriteString(" smoothed")
 		}
 		b.WriteString(")")
 	case *parser.MatrixSelector:
-		b.WriteString("(range " + promMs(n.Range))
-		if n.RangeExpr != nil {
-			b.WriteString(" rangeexpr")
-		}
+		b.WriteString("(range ")
+		promDur(b, n.Range, n.RangeExpr)
 		b.WriteString(" ")
 		promWrite(b, n.VectorSelector)
 		b.WriteString(")")
 	case *parser.SubqueryExpr:
-		b.WriteString("(subq " + promMs(n.Range) + " " + promMs(n.Step) + " off " + promMs(n.OriginalOffset))
+		b.WriteString("(subq ")
+		promDur(b, n.Range, n.RangeExpr)
+		b.WriteString(" ")
+		promDur(b, n.Step, n.StepExpr)
+		b.WriteString(" off ")
+		promDur(b, n.OriginalOffset, n.OriginalOffsetExpr)
 		if n.Timestamp != nil {
 			b.WriteString(" at " + strconv.FormatInt(*n.Timestamp, 10))
 		}
 		if n.StartOrEnd != 0 {
 			b.WriteString(" at " + n.StartOrEnd.String())
-		}
-		if n.RangeExpr != nil || n.StepExpr != nil || n.OriginalOffsetExpr != nil {
-			b.WriteString(" durexpr")
 		}
 		b.WriteString(" ")
 		promWrite(b, n.Expr)
@@ -178,6 +202,15 @@ func promWrite(b *strings.Builder, e parser.Expr) {
 			b.WriteString(" nomatch")
 		} else {
 			fmt.Fprintf(b, " card%d on=%t [%s] incl [%s]", vm.Card, vm.On, quoteAll(sorted(vm.MatchingLabels)), quoteAll(sorted(vm.Include)))
+			// A fill value stands in for a series the other side has no match
+			// for: nil is no fill, 0 is a fill of 0.
+			for _, f := range []*float64{vm.FillValues.LHS, vm.FillValues.RHS} {
+				if f == nil {
+					b.WriteString(" fill -")
+				} else {
+					b.WriteString(" fill " + canonNum(*f))
+				}
+			}
 		}
 		b.WriteString(" ")
 		promWrite(b, n.LHS)
@@ -185,7 +218,9 @@ func promWrite(b *strings.Builder, e parser.Expr) {
 		promWrite(b, n.RHS)
 		b.WriteString(")")
 	default:
-		fmt.Fprintf(b, "(unknown %T)", e)
+		// Never equal to another print: a node this printer doesn't know
+		// could change what an expression means.
+		fmt.Fprintf(b, "(unknown %T %p)", e, e)
 	}
 }
 
