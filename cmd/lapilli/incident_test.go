@@ -214,6 +214,8 @@ func TestVerdictIncidentRefused(t *testing.T) {
 		{[]string{"--fail-expectations"}, "--incident doesn't go with --expect, "},
 		{[]string{"--redact"}, "--incident doesn't go with --redact: "},
 		{[]string{"--check-replay"}, "--incident doesn't go with --check-replay and --check-content: "},
+		{[]string{"--sweep", "CheckoutErrors"}, "--incident doesn't go with --sweep: "},
+		{[]string{"--compare", rules, "--by-week"}, "--incident doesn't go with --by-week: "},
 	} {
 		var out, errs strings.Builder
 		if code := run(append(slicesClone(base), c.args...), &out, &errs); code != 2 || !strings.Contains(errs.String(), c.said) {

@@ -32,6 +32,8 @@ func (f *verdictFlags) validIncident() error {
 		{f.draft != "", "--draft-expectations", "expectations hold rules over weeks, and the hours of one incident say nothing of them"},
 		{f.expect != "" || f.expectBefore != "" || f.failExpect || f.expectRequired, "--expect, --expect-before, --fail-expectations and --fail-no-expectation", "expectations hold rules over weeks, not one incident"},
 		{f.redact, "--redact", "an incident's id and title are what the report is about"},
+		{f.sweep != "", "--sweep", "a sweep tries one rule's numbers and \"for\"s over weeks, not the hours of one incident"},
+		{f.byWeek, "--by-week", "one incident's hours fall in one week"},
 	} {
 		if no.on {
 			if no.flag == "--incidents" {
