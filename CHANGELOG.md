@@ -13,9 +13,9 @@
   measured. `lapilli verdict --intervals` gives each precision the range it
   could be in, with 95% confidence from how many firings were judged
   (`60% (23–88%)`; `precision_interval` in `--json`), changing no
-  judgement; a proposal's page says the range when the version proposed
-  fired fewer than ten times over its backtest. `lapilli verdict` without
-  the flag prints as before.
+  judgement; a proposal's page says the range when fewer than ten of the
+  firings of the version proposed over its backtest could be judged.
+  `lapilli verdict` without the flag prints as before.
 - The outcomes page says which way a change that didn't come out as
   predicted was off: `off` is `more` or `fewer` in `/api/v1/outcomes`.
 
