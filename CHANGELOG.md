@@ -2,6 +2,36 @@
 
 ## [Unreleased]
 
+### Added
+
+- `test/parsediff`, a module of its own, fuzzes the readers of PromQL the
+  backtest port and the rule comparison use against Prometheus 3.5.0's
+  parser and MetricsQL's: what the port takes reads within its bounds in
+  both, and two expressions Lapilli reads as one are one AST in both, or
+  refused by both. It runs on its seed cases in CI and for two minutes a
+  target each week. The main module takes no new dependency.
+
+### Changed
+
+- `github.com/aws/aws-sdk-go-v2` 1.47.8 → 1.48.0 (its `config`,
+  `credentials` and `service/sts` with it), `github.com/jackc/pgx/v5`
+  5.12.0 → 5.13.0, `github.com/oracle/oci-go-sdk/v65` 65.129.0 → 65.130.0
+  and `golang.org/x/text` 0.43.0 → 0.44.0. govulncheck finds nothing the
+  code calls, before or after.
+
+### Fixed
+
+- A change to a rule between two forms that Lapilli read as one, and
+  that VictoriaMetrics' MetricsQL or Prometheus reads apart, is no longer
+  taken for no change: the rule is compared by its text, so the change is
+  backtested. The forms: a sign on what `@` is given (`x @ +1 offset 1d`,
+  which MetricsQL reads as `x @ (+1 offset 1d)`), a word directly followed
+  by `.` (`0 or.0`, which MetricsQL reads as a name), an offset or `@`
+  before a range's or a subquery's brackets (`x offset 0d[5m]`, which
+  Prometheus reads as `x[5m]` and MetricsQL refuses) and two minus signs on
+  a number that `^` follows (`--2^x`, which both read as `-(-(2^x))`).
+  `test/parsediff` found them.
+
 ## [0.75.4] - 2026-12-02
 
 A backtest for each question people ask of their alert rules: one

@@ -193,6 +193,13 @@ period's start is replayed as it fired (0.72). Still to do:
   ruler started.
 - How long before a period Grafana's alerts are worked out from: an hour, for
   `noDataState` other than `NoData`.
+- The readers of PromQL checked against the histories'. Lapilli reads
+  PromQL with readers of its own (the backtest port's checks, the rule
+  comparison), not Prometheus's parser. `test/parsediff` fuzzes them against
+  Prometheus 3.5.0's parser and MetricsQL's: what the port takes is read
+  within its bounds by both, and two rules Lapilli reads as one are one AST
+  to both. Built for those two; still to do: the same against each newer
+  Prometheus, and the readers of LogQL.
 
 ## What really fired
 

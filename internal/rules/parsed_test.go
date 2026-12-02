@@ -105,7 +105,6 @@ func TestParsedExprAlike(t *testing.T) {
 		{`x[5m] offset 1h @ 100`, `x[5m] @ 100.000 offset 1h`},
 		{`x offset 0s`, `x`},
 		{`x[5m] offset 0s`, `x[5m]`},
-		{`x offset 0s [5m]`, `x[5m]`},
 		{`rate(x[5m])[1h:] offset 0s`, `rate(x[5m])[1h:]`},
 		{`x offset 0s @ 1`, `x @ 1.000`},
 		{`rate(x[90m])`, `rate(x[1h30m])`},
@@ -261,6 +260,25 @@ func TestParsedExprRefused(t *testing.T) {
 		`rate(x[300])`,
 		`x offset 300`,
 		`x @ 100s`,
+		// A sign on what @ is given: MetricsQL reads the offset after it as
+		// the number's, not the selector's.
+		`queue_depth @ +1 offset 1d`,
+		`queue_depth @ -1 offset 1d`,
+		`queue_depth[5m] @ +100 offset 1h`,
+		`queue_depth @ +1`,
+		// A word directly followed by a . : MetricsQL reads or.0 as one name.
+		`0 or.0`,
+		`x or.5`,
+		`sum.by (a) (x)`,
+		// An offset or @ before a range's brackets: Prometheus reads a zero
+		// offset as none, MetricsQL refuses it.
+		`x offset 0d[5m]`,
+		`x offset -0d[5m]`,
+		`x offset 5m[5m]`,
+		`x @ 100[5m]`,
+		// Two minus signs on a number that ^ follows: they are on 2^x.
+		`--2^x`,
+		`---2^:`,
 		`x offset 1d-1y`,
 		`x offset +5m`,
 		`f(x,)`,
