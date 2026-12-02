@@ -28,6 +28,28 @@
 
 ### Changed
 
+- A SQLite ledger that an upgrade is due for is copied first, on the same
+  volume: `lapilli serve` keeps the copy in `before-schema-NNN` beside
+  `ledger.db` (NNN the schema it was at), and a release that knows that
+  schema opens it with `--ledger DIR/before-schema-NNN`, so going back needs
+  no snapshot. `--ledger-copies N` (the chart's
+  `serve.ledger.copiesBeforeUpgrade`) says how many to keep, 1 by default,
+  the oldest removed once a new one is complete; 0 upgrades as before. A
+  copy that can't be made, for want of room, stops the upgrade and says so.
+  A new ledger, an up-to-date one and a Postgres ledger get none, and
+  `--ledger-copies` is refused with `--ledger-url-file`. `lapilli ledger
+  copy` takes the flag too, and `lapilli preflight` says the copy, how big
+  the ledger is and how much room the volume has, a problem when there is
+  less than the ledger takes and a quarter more, counting as room the older
+  copies serve removes first. The claim holds the copies too: it needs room
+  for the copies plus one times the ledger, and a quarter more for the log
+  the upgrade writes, while it is upgraded. An upgrade is one transaction,
+  so one that stops partway leaves the ledger at the schema it was at, the
+  one its copy is of. A copy that was opened as a ledger since it was kept,
+  as one is to go back to it, is never removed; serve says so. serve logs
+  the copy it is making, and the chart's pod has a startup probe on
+  `/healthz` (`serve.startupProbe.failureThreshold`, 180 tries of 10 seconds)
+  so that a long copy isn't killed by the liveness probe.
 - `github.com/aws/aws-sdk-go-v2` 1.47.8 → 1.48.0 (its `config`,
   `credentials` and `service/sts` with it), `github.com/jackc/pgx/v5`
   5.12.0 → 5.13.0, `github.com/oracle/oci-go-sdk/v65` 65.129.0 → 65.130.0
