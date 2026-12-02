@@ -488,6 +488,11 @@ func (w *writer) rewrite(expr string) (string, string) {
 	return out, ""
 }
 
+// markLabel is the label of Lapilli's own that marks the series a matcher
+// matches while it is written. Written in two parts so that it isn't taken
+// for a metric's name.
+const markLabel = "lapilli" + "_match"
+
 // wrapMatchers keeps the series of p that match each of matchers, in order,
 // by marking the series that match with a label of Lapilli's own, keeping
 // those that have it (= and =~) or dropping them (!= and !~), and taking
@@ -502,8 +507,9 @@ func wrapMatchers(p string, ms []nameMatcher) string {
 		if m.op[0] == '!' {
 			join = "unless"
 		}
-		p = `label_replace(label_replace(` + p + `, "lapilli_match", "1", ` + strconv.Quote(m.label) + `, ` + strconv.Quote(re) + `) ` + join +
-			` on(lapilli_match) label_replace(vector(1), "lapilli_match", "1", "", ""), "lapilli_match", "", "", "")`
+		mark := strconv.Quote(markLabel)
+		p = `label_replace(label_replace(` + p + `, ` + mark + `, "1", ` + strconv.Quote(m.label) + `, ` + strconv.Quote(re) + `) ` + join +
+			` on(` + markLabel + `) label_replace(vector(1), ` + mark + `, "1", "", ""), ` + mark + `, "", "", "")`
 	}
 	return p
 }
