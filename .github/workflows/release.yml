@@ -91,7 +91,7 @@ jobs:
       # library it was built with, fixes and all. No cache: setup-go would
       # restore the modules and builds that main's CI saved, and a release
       # starts from nothing another workflow wrote.
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e  # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
         with:
           go-version: stable
           check-latest: true
@@ -407,7 +407,7 @@ jobs:
           echo "${HELM_SHA256}  $dir/helm.tar.gz" | sha256sum --strict -c -
           tar -xzf "$dir/helm.tar.gz" -C "$dir" --strip-components=1 linux-amd64/helm
           echo "$dir" >> "$GITHUB_PATH"
-      - uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f  # v4.6.0
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
