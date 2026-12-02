@@ -376,3 +376,66 @@ func TestInlineRealPromtool(t *testing.T) {
 	}
 	t.Logf("%s", strings.TrimSpace(string(out)))
 }
+
+// chainOf is n recording rules, each reading the one before it, the first
+// reading x; with head, the first one's query is y.
+func chainOf(n int, head string) []Recording {
+	rs := make([]Recording, n)
+	for i := range rs {
+		e := fmt.Sprintf("r%d", i-1)
+		if i == 0 {
+			e = head
+		}
+		rs[i] = Recording{Record: fmt.Sprintf("r%d", i), Expr: e}
+	}
+	return rs
+}
+
+// What a long chain costs is counted, not timed: each recording rule's reads
+// are found once, and the names reached from a name are walked once however
+// many rules read it.
+func TestInlineLongChainWorkIsCounted(t *testing.T) {
+	const n, alerts = 16000, 1000
+	was, is := chainOf(n, "x"), chainOf(n, "y")
+	d := Inlining{Every: time.Minute}.differing(was, is)
+	if len(d.differ) != n {
+		t.Fatalf("%d names differ, want %d", len(d.differ), n)
+	}
+	if d.scans > len(was)+len(is) {
+		t.Errorf("%d scans of reads for %d recording rules", d.scans, len(was)+len(is))
+	}
+	same := make([]Rule, alerts)
+	for i := range same {
+		same[i] = Rule{Name: fmt.Sprintf("A%d", i), Expr: fmt.Sprintf("r%d > 1", n-1)}
+	}
+	for range same {
+		if got := d.reach([]string{fmt.Sprintf("r%d", n-1)}); len(got) != n {
+			t.Fatalf("reach is %d names", len(got))
+		}
+	}
+	if d.visits > n {
+		t.Errorf("%d names walked for %d names", d.visits, n)
+	}
+	_, _, _, reads := Inlining{Every: time.Minute}.Recorded(same, nil, nil, was, is)
+	if len(reads) != alerts {
+		t.Fatalf("%d reads", len(reads))
+	}
+	for _, r := range reads {
+		if len(r.Records) != n {
+			t.Fatalf("%s reads %d names", r.Rule, len(r.Records))
+		}
+	}
+}
+
+// A recording rule with a great many labels is refused for its size without
+// writing all of them first.
+func TestInlineManyLabelsAreRefusedForSize(t *testing.T) {
+	l := map[string]string{}
+	for i := 0; i < 40000; i++ {
+		l[fmt.Sprintf("l%d", i)] = "v"
+	}
+	_, _, _, reads := Inlining{Every: time.Minute}.Recorded([]Rule{{Name: "A", Expr: "r:a"}}, nil, nil, []Recording{{Record: "r:a", Expr: "x", Labels: l}}, nil)
+	if len(reads) != 1 || reads[0].Why != whyTooLong {
+		t.Errorf("%+v", reads)
+	}
+}

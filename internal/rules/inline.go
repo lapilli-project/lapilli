@@ -13,7 +13,7 @@ import (
 // between two sets of rules.
 type RecordingRead struct {
 	Rule    string   // the alert rule's Name
-	Records []string // the record names that differ it reads, directly or through other recording rules (either side), sorted, each once
+	Records []string // the record names that differ it reads, directly or through other recording rules (either side), sorted, each once; rules that read the same name share it, not to be changed
 	Alike   bool     // it was in same (alike in both sets) and is now in before and after, written on each side
 	Why     string   // "" when written on both sides it is on; else why not: the rule is left exactly where and as it was
 }
@@ -74,9 +74,9 @@ func (in Inlining) Recorded(same, before, after []Rule, was, is []Recording) (s,
 		occs = append(occs, &occurrence{kind: 2, idx: i})
 	}
 	type state struct {
-		records map[string]bool
-		why     string
-		alike   bool
+		seeds map[string]bool // the names it reads directly
+		why   string
+		alike bool
 	}
 	states := map[string]*state{}
 	var order []string
@@ -96,12 +96,12 @@ func (in Inlining) Recorded(same, before, after []Rule, was, is []Recording) (s,
 		}
 		st := states[r.Name]
 		if st == nil {
-			st = &state{records: map[string]bool{}}
+			st = &state{seeds: map[string]bool{}}
 			states[r.Name] = st
 			order = append(order, r.Name)
 		}
-		for _, n := range d.reach(names) {
-			st.records[n] = true
+		for _, n := range names {
+			st.seeds[n] = true
 		}
 		if o.kind == 0 {
 			st.alike = true
@@ -162,7 +162,7 @@ func (in Inlining) Recorded(same, before, after []Rule, was, is []Recording) (s,
 	b, a = append(b, movedB...), append(a, movedA...)
 	for _, name := range order {
 		st := states[name]
-		rd := RecordingRead{Rule: name, Records: slices.Sorted(keysOf(st.records)), Why: st.why}
+		rd := RecordingRead{Rule: name, Records: d.reach(slices.Sorted(keysOf(st.seeds))), Why: st.why}
 		rd.Alike = st.alike && st.why == ""
 		reads = append(reads, rd)
 	}
@@ -190,18 +190,31 @@ func keysOf(m map[string]bool) func(yield func(string) bool) {
 // differing is the recording rules of two sets of rules, and which names
 // of them differ.
 type differing struct {
-	in      Inlining
-	differ  map[string]bool
-	sides   [2]*writer
-	all     [2]map[string][]Recording // by name, those on, sorted by Key, each side
-	reaches map[string][]string
+	in     Inlining
+	differ map[string]bool
+	sides  [2]*writer
+	all    [2]map[string][]Recording // by name, those on, sorted by Key, each side
+	// deps is what each name's recording rules read, on either side.
+	deps map[string]*depends
+	// reached is reach's answer for a name, shared by whoever asks it.
+	reached map[string][]string
+	// scans and visits count the work: the recording rules whose reads were
+	// found, and the names reach walked through.
+	scans, visits int
+}
+
+// depends is the names a name's recording rules read: by name, and by a
+// pattern that may match a name.
+type depends struct {
+	names []string
+	could []func(string) bool
 }
 
 // differing finds the names whose recording rules differ between was and
-// is, and the names whose recording rules read one of those, to a fixed
-// point.
+// is, and the names whose recording rules read one of those, in one pass
+// over what each reads.
 func (in Inlining) differing(was, is []Recording) *differing {
-	d := &differing{in: in, differ: map[string]bool{}, reaches: map[string][]string{}}
+	d := &differing{in: in, differ: map[string]bool{}, deps: map[string]*depends{}, reached: map[string][]string{}}
 	for side, rs := range [2][]Recording{was, is} {
 		m := map[string][]Recording{}
 		for _, r := range rs {
@@ -221,29 +234,17 @@ func (in Inlining) differing(was, is []Recording) *differing {
 		}
 		return k
 	}
+	var queue []string
 	for _, m := range d.all {
 		for name := range m {
-			if !slices.Equal(keys(d.all[0][name]), keys(d.all[1][name])) {
+			if !d.differ[name] && !slices.Equal(keys(d.all[0][name]), keys(d.all[1][name])) {
 				d.differ[name] = true
+				queue = append(queue, name)
 			}
 		}
 	}
-	for changed := len(d.differ) > 0; changed; {
-		changed = false
-		for _, m := range d.all {
-			for name, rs := range m {
-				if d.differ[name] {
-					continue
-				}
-				for _, r := range rs {
-					if d.readsDiffering(r) {
-						d.differ[name] = true
-						changed = true
-						break
-					}
-				}
-			}
-		}
+	if len(queue) > 0 {
+		d.spread(queue)
 	}
 	for side := range d.sides {
 		d.sides[side] = &writer{d: d, side: side, memo: map[string]*inlined{}, busy: map[string]bool{}}
@@ -251,55 +252,122 @@ func (in Inlining) differing(was, is []Recording) *differing {
 	return d
 }
 
-// readsDiffering reports whether a recording rule reads, by name, a name
-// that differs: a recording rule that isn't PromQL is taken to read none.
-func (d *differing) readsDiffering(r Recording) bool {
-	if r.From != RecordedPromQL {
-		return false
-	}
-	_, reads, err := readsOf(r.Expr, d.differ)
-	if err != nil {
-		return false
-	}
-	for _, x := range reads {
-		if x.name != "" {
-			return true
+// spread makes differ of every name that reads one, through others, from
+// the names in queue, which already differ. Each recording rule's reads are
+// found once, and each name is looked at once.
+func (d *differing) spread(queue []string) {
+	universe := map[string]bool{}
+	for _, m := range d.all {
+		for name := range m {
+			universe[name] = true
 		}
 	}
-	return false
-}
-
-// reach is names and the names that differ they read through recording
-// rules, on either side, sorted, each once.
-func (d *differing) reach(names []string) []string {
-	seen := map[string]bool{}
-	var walk func(n string)
-	walk = func(n string) {
-		if seen[n] {
-			return
-		}
-		seen[n] = true
+	readers := map[string][]string{} // by a name read, the names that read it
+	type pattern struct {
+		who   string
+		could func(string) bool
+	}
+	var patterns []pattern
+	for name := range universe {
+		dep := &depends{}
+		d.deps[name] = dep
 		for _, m := range d.all {
-			for _, r := range m[n] {
+			for _, r := range m[name] {
 				if r.From != RecordedPromQL {
 					continue
 				}
-				_, reads, err := readsOf(r.Expr, d.differ)
+				d.scans++
+				_, reads, err := readsOf(r.Expr, universe)
 				if err != nil {
 					continue
 				}
 				for _, x := range reads {
-					if x.name != "" {
-						walk(x.name)
+					switch {
+					case x.name != "":
+						dep.names = append(dep.names, x.name)
+						readers[x.name] = append(readers[x.name], name)
+					case x.pattern:
+						dep.could = append(dep.could, x.could)
+						patterns = append(patterns, pattern{name, x.could})
 					}
 				}
 			}
 		}
 	}
+	for len(queue) > 0 {
+		n := queue[len(queue)-1]
+		queue = queue[:len(queue)-1]
+		for _, who := range readers[n] {
+			if !d.differ[who] {
+				d.differ[who] = true
+				queue = append(queue, who)
+			}
+		}
+		for _, p := range patterns {
+			if !d.differ[p.who] && p.could(n) {
+				d.differ[p.who] = true
+				queue = append(queue, p.who)
+			}
+		}
+	}
+}
+
+// reach is names and the names that differ they read through recording
+// rules, on either side, sorted, each once. What it answers for one name is
+// shared, not copied: it is not to be changed.
+func (d *differing) reach(names []string) []string {
+	if len(names) == 1 {
+		return d.reachOne(names[0])
+	}
+	seen := map[string]bool{}
 	for _, n := range names {
-		walk(n)
+		for _, m := range d.reachOne(n) {
+			seen[m] = true
+		}
 	}
 	return slices.Sorted(keysOf(seen))
+}
+
+// reachOne is reach of one name, worked out once, without recursion: a
+// chain of recording rules is as long as it is.
+func (d *differing) reachOne(name string) []string {
+	if got, ok := d.reached[name]; ok {
+		return got
+	}
+	seen := map[string]bool{name: true}
+	stack := []string{name}
+	for len(stack) > 0 {
+		n := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		d.visits++
+		dep := d.deps[n]
+		if dep == nil {
+			continue
+		}
+		for _, m := range dep.names {
+			if d.differ[m] && !seen[m] {
+				seen[m] = true
+				stack = append(stack, m)
+			}
+		}
+		if len(dep.could) > 0 {
+			for m := range d.differ {
+				if seen[m] {
+					continue
+				}
+				for _, could := range dep.could {
+					if could(m) {
+						seen[m] = true
+						stack = append(stack, m)
+						break
+					}
+				}
+			}
+		}
+	}
+	out := slices.Sorted(keysOf(seen))
+	d.reached[name] = out
+	return out
 }
 
 // read says what of the differing recording rules an alert rule reads: the
@@ -427,6 +495,9 @@ func (w *writer) build(name string) *inlined {
 		p = `label_replace(` + p + `, "__name__", ` + strconv.Quote(name) + `, "", "")`
 		for _, k := range slices.Sorted(keysOfLabels(r.Labels)) {
 			p = `label_replace(` + p + `, ` + strconv.Quote(k) + `, ` + strconv.Quote(r.Labels[k]) + `, "", "")`
+			if len(p) > maxExpr {
+				return &inlined{why: whyTooLong}
+			}
 		}
 		parts = append(parts, p)
 		iv := r.Interval
@@ -479,7 +550,10 @@ func (w *writer) rewrite(expr string) (string, string) {
 		case x.leave:
 			continue
 		}
-		f := wrapMatchers(x.expr, r.matchers)
+		f, ok := wrapMatchers(x.expr, r.matchers)
+		if !ok {
+			return "", whyTooLong
+		}
 		out = out[:r.start] + r.form(f, x.interval) + out[r.end:]
 		if len(out) > maxExpr {
 			return "", whyTooLong
@@ -496,8 +570,8 @@ const markLabel = "lapilli" + "_match"
 // wrapMatchers keeps the series of p that match each of matchers, in order,
 // by marking the series that match with a label of Lapilli's own, keeping
 // those that have it (= and =~) or dropping them (!= and !~), and taking
-// the mark off.
-func wrapMatchers(p string, ms []nameMatcher) string {
+// the mark off; false when it would come to more than maxExpr.
+func wrapMatchers(p string, ms []nameMatcher) (string, bool) {
 	for _, m := range ms {
 		re := m.value
 		if m.op == "=" || m.op == "!=" {
@@ -510,8 +584,11 @@ func wrapMatchers(p string, ms []nameMatcher) string {
 		mark := strconv.Quote(markLabel)
 		p = `label_replace(label_replace(` + p + `, ` + mark + `, "1", ` + strconv.Quote(m.label) + `, ` + strconv.Quote(re) + `) ` + join +
 			` on(` + markLabel + `) label_replace(vector(1), ` + mark + `, "1", "", ""), ` + mark + `, "", "", "")`
+		if len(p) > maxExpr {
+			return "", false
+		}
 	}
-	return p
+	return p, true
 }
 
 // form is the read, f what it reads, written as one: a range as a subquery
@@ -549,9 +626,10 @@ type nameMatcher struct{ label, op, value string }
 // range, its offset and its @.
 type recRead struct {
 	start, end int
-	name       string // the metric it names; "" for a pattern
-	pattern    bool   // it reads names by a pattern that may match one that differs
-	unreadable bool   // it names one, but isn't read with certainty
+	name       string                 // the metric it names; "" for a pattern
+	pattern    bool                   // it reads names by a pattern that may match one that differs
+	could      func(name string) bool // for a pattern: whether it may match name
+	unreadable bool                   // it names one, but isn't read with certainty
 	matchers   []nameMatcher
 	rng        string // the range, as written
 	hasRange   bool
@@ -643,29 +721,38 @@ func readOf(sel string, differ map[string]bool) (recRead, bool) {
 	}
 	// No name, or one by a pattern: it reads a name that differs when one
 	// matches, any when it can't be told.
-	for _, n := range names {
-		re, err := regexp.Compile("^(?:" + n.value + ")$")
-		if n.op != "=~" && n.op != "=" || err != nil && n.op == "=~" {
+	undecided := len(names) == 0 || r.unreadable
+	res := make([]*regexp.Regexp, len(names))
+	for i, n := range names {
+		switch n.op {
+		case "=":
+		case "=~":
+			re, err := regexp.Compile("^(?:" + n.value + ")$")
+			if err != nil {
+				undecided = true
+			}
+			res[i] = re
+		default:
+			undecided = true
+		}
+	}
+	if undecided {
+		r.pattern, r.could = true, func(string) bool { return true }
+		return r, true
+	}
+	r.could = func(d string) bool {
+		for i, n := range names {
+			if n.op == "=" && n.value == d || n.op == "=~" && res[i].MatchString(d) {
+				return true
+			}
+		}
+		return false
+	}
+	for d := range differ {
+		if r.could(d) {
 			r.pattern = true
 			return r, true
 		}
-		if n.op == "=" {
-			if differ[n.value] {
-				r.pattern = true
-				return r, true
-			}
-			continue
-		}
-		for d := range differ {
-			if re.MatchString(d) {
-				r.pattern = true
-				return r, true
-			}
-		}
-	}
-	if len(names) == 0 || r.unreadable {
-		r.pattern = true
-		return r, true
 	}
 	return r, false
 }
