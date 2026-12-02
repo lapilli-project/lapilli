@@ -116,7 +116,7 @@ func (s *Server) runBacktest(ctx context.Context, b ledger.Backtest, body []byte
 		fail("lapilli serve's rules in effect couldn't be read: try again")
 		return
 	}
-	pr, why := s.prepare(req, t.Trust, eff)
+	pr, why := s.prepare(ctx, req, t.Trust, eff)
 	if why != "" {
 		fail(why)
 		return
@@ -256,7 +256,10 @@ func scrubFor(own map[string]bool) func(string) string {
 // does, the rules left alone judged by serve's record, and replayed where it
 // can't settle them (holdPrepared, holdMissed).
 func (s *Server) backtestResult(ctx context.Context, cmp *verdict.Comparison, pr *prepared, held *leftAloneHeld, o verdict.Options, titles bool) ([]byte, string) {
-	cmp.Recording, cmp.JudgedBy, cmp.ChangedOnly = pr.recording, verdict.JudgedByServe, true
+	// A copy: what the rules that read them were replayed through is set on
+	// the comparison's, not on the request's.
+	cmp.Recording, cmp.JudgedBy, cmp.ChangedOnly = slices.Clone(pr.recording), verdict.JudgedByServe, true
+	cmp.ReadRecording(pr.reads)
 	if len(pr.passedOver) > 0 {
 		cmp.PassedOver = pr.passedOver
 	}

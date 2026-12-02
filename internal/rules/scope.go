@@ -158,7 +158,8 @@ func Ranges(expr string) ([]string, error) {
 // ranges, in text, the expression as it was read, its comments blanked.
 type scanned struct {
 	sels, ranges []string
-	ends         []int
+	// starts and ends are where each selector's text starts and ends in text.
+	starts, ends []int
 	text         string
 }
 
@@ -246,7 +247,7 @@ func scopeScan(src, matchers string, b *strings.Builder, found *scanned) (int, e
 				if nameEnd >= 0 && strings.TrimSpace(expr[nameEnd:open]) == "" {
 					from = nameStart
 				}
-				found.sels, found.ends = append(found.sels, expr[from:i+1]), append(found.ends, i+1)
+				found.sels, found.starts, found.ends = append(found.sels, expr[from:i+1]), append(found.starts, from), append(found.ends, i+1)
 			}
 			nameEnd = -1
 			// What is in it is copied as written.
@@ -324,7 +325,7 @@ func scopeScan(src, matchers string, b *strings.Builder, found *scanned) (int, e
 				w.str(matchers)
 				w.byte('}')
 				if found != nil {
-					found.sels, found.ends = append(found.sels, word), append(found.ends, i)
+					found.sels, found.starts, found.ends = append(found.sels, word), append(found.starts, wordStart), append(found.ends, i)
 				}
 			default:
 				nameStart, nameEnd = wordStart, i // its matchers come next

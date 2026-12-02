@@ -122,6 +122,17 @@ type RecordingChange struct {
 	Record string `json:"record"`
 	Group  string `json:"group"`
 	Change string `json:"change"`
+	// NotReplayed are the alert rules that read it that were replayed
+	// against what was recorded, not with its query written in, each with
+	// why, sorted by rule (ReadRecording).
+	NotReplayed []RecordingNotReplayed `json:"not_replayed,omitempty"`
+}
+
+// RecordingNotReplayed is an alert rule that reads a recording rule that
+// differs and was replayed against what was recorded, with why.
+type RecordingNotReplayed struct {
+	Rule string `json:"rule"`
+	Why  string `json:"why"`
 }
 
 // Summary is a comparison in numbers, for a tool to read: lapilli verdict
@@ -150,6 +161,14 @@ type Summary struct {
 	// RecordingChanged are the recording rules that differ (Recording):
 	// what the alerts that read them see changes, which no replay shows.
 	RecordingChanged int `json:"recording_changed"`
+	// RecordingRead are the rules alike in both sets that read a
+	// recording rule that differs, replayed on both sides with the
+	// recording rules written into their queries (RuleChange.ByRecording):
+	// neither Changed nor Same counts them. RecordingNotReplayed are the
+	// rules that read one that were replayed against what was recorded
+	// (RecordingChange.NotReplayed), each once.
+	RecordingRead        int `json:"recording_read"`
+	RecordingNotReplayed int `json:"recording_not_replayed"`
 	// Notifications are, when the notifications were worked out
 	// (--alertmanager-config), the pages and notifications before and
 	// after the change: worked out, not recorded. Left out when they
@@ -206,8 +225,15 @@ type Summary struct {
 func (c *Comparison) Summarize(incidents bool) {
 	p := c.parts()
 	s := &Summary{Changed: p.changed, Added: p.added, Removed: p.gone, Same: c.Same, Alike: len(p.alike),
-		Unreplayed: len(p.broken), RecordingChanged: len(c.Recording), IncidentsGiven: incidents, IncidentsChanged: len(c.Incidents)}
+		Unreplayed: len(p.broken), RecordingChanged: len(c.Recording), RecordingRead: p.byRecording, IncidentsGiven: incidents, IncidentsChanged: len(c.Incidents)}
 	s.NothingChanged = s.Changed+s.Added+s.Removed+s.RecordingChanged == 0
+	notReplayed := map[string]bool{}
+	for _, rc := range c.Recording {
+		for _, n := range rc.NotReplayed {
+			notReplayed[n.Rule] = true
+		}
+	}
+	s.RecordingNotReplayed = len(notReplayed)
 	s.NoRecord = incidents && c.Before != nil && c.Before.NoRecord
 	if c.Before != nil {
 		s.FiringsBefore, s.Incidents = len(c.Before.Firings), len(c.Before.Incidents)
@@ -473,7 +499,7 @@ const NoRecordCompared = "No incident was written down, or found by --impact, in
 
 // RecordingNote says what a comparison can't of a recording rule that
 // differs.
-const RecordingNote = "The alerts that read them are replayed against what was recorded, not what the change would record."
+const RecordingNote = "The alerts that read them are replayed with each side's recording rules written into their queries, in place of what was recorded."
 
 // limited is how many of the rules that differ are in a group with a
 // limit, on either side.
@@ -491,10 +517,16 @@ func (p compareParts) limited() int {
 // compareParts is a comparison's rules that differ, sorted for showing.
 type compareParts struct {
 	changed, added, gone int
+	// byRecording are the rules alike in both sets, replayed for a
+	// recording rule that differs (RuleChange.ByRecording): not in changed.
+	byRecording int
 	// alike fire as they did; broken couldn't be replayed on one side or
 	// both; shown are the rest, and those replayed on one side of broken.
 	// all are every one.
 	alike, broken, shown, all []RuleChange
+	// alikeRead are those of byRecording that fire as they did: not in
+	// alike, which counts the rules that differ and fire as they did.
+	alikeRead []RuleChange
 }
 
 func (c *Comparison) parts() compareParts {
@@ -507,6 +539,8 @@ func (c *Comparison) parts() compareParts {
 			p.added++
 		case rc.After == nil:
 			p.gone++
+		case rc.ByRecording:
+			p.byRecording++
 		default:
 			p.changed++
 		}
@@ -517,7 +551,11 @@ func (c *Comparison) parts() compareParts {
 		case rc.Alike() && !unreplayed(rc.Before) && !unreplayed(rc.After):
 			// Replayed alike on both sides: a rule replayed on neither
 			// can't be said to fire as it did.
-			p.alike = append(p.alike, rc)
+			if rc.ByRecording {
+				p.alikeRead = append(p.alikeRead, rc)
+			} else {
+				p.alike = append(p.alike, rc)
+			}
 		case (rc.Before == nil || unreplayed(rc.Before)) && (rc.After == nil || unreplayed(rc.After)):
 			// nothing replayed on either side: only the reason to show
 		default:
@@ -538,6 +576,43 @@ type RuleChange struct {
 	// sets them: what an expectation by labels holds a rule by. Not shown.
 	BeforeLabels map[string]string `json:"-"`
 	AfterLabels  map[string]string `json:"-"`
+	// Recording are the recording rules that differ it was replayed
+	// through, with their queries written into its own (ReadRecording).
+	Recording []string `json:"recording,omitempty"`
+	// ByRecording says it is alike in both sets, there only to be replayed
+	// for the recording rules in Recording.
+	ByRecording bool `json:"by_recording,omitempty"`
+}
+
+// ReadRecording sets, from what rules.Inlining.Recorded says each alert
+// rule read, the recording rules each rule that differs was replayed
+// through (Recording, ByRecording), and under each recording rule the rules
+// that read it that were replayed against what was recorded instead
+// (NotReplayed). It is called after Recording is set and before Summarize.
+func (c *Comparison) ReadRecording(reads []rules.RecordingRead) {
+	for _, r := range reads {
+		if r.Why == "" {
+			for i := range c.Rules {
+				if c.Rules[i].Rule == r.Rule {
+					c.Rules[i].Recording = r.Records
+					c.Rules[i].ByRecording = r.Alike
+				}
+			}
+			continue
+		}
+		// Under each recording rule it reads; one that matches none of
+		// them by name (it reads them by a pattern) under every one, so it
+		// is listed, and counted, somewhere.
+		matched := slices.ContainsFunc(c.Recording, func(rc RecordingChange) bool { return slices.Contains(r.Records, rc.Record) })
+		for i := range c.Recording {
+			if !matched || slices.Contains(r.Records, c.Recording[i].Record) {
+				c.Recording[i].NotReplayed = append(c.Recording[i].NotReplayed, RecordingNotReplayed{Rule: r.Rule, Why: r.Why})
+			}
+		}
+	}
+	for i := range c.Recording {
+		slices.SortStableFunc(c.Recording[i].NotReplayed, func(a, b RecordingNotReplayed) int { return strings.Compare(a.Rule, b.Rule) })
+	}
 }
 
 func cmpOr(m, or map[string]string) map[string]string {
@@ -643,13 +718,13 @@ func Compare(before, after *Report, changed []string, same int) *Comparison {
 func CompareText(w io.Writer, c *Comparison, loc *time.Location) error {
 	const stamp = "2006-01-02 15:04"
 	p := c.parts()
-	alike, broken, shown := p.alike, p.broken, p.shown
+	alike, alikeRead, broken, shown := p.alike, p.alikeRead, p.broken, p.shown
 	judged := c.judged()
 	fmt.Fprintf(w, "Lapilli  %s → %s %s\n", c.From.In(loc).Format(stamp), c.To.In(loc).Format(stamp), Zone(loc, c.From, c.To))
 	if s := c.pagesLine(); s != "" {
 		fmt.Fprintln(w, s)
 	}
-	fmt.Fprintf(w, "Rules compared: %d changed, %d added, %d taken away, %d the same\n", p.changed, p.added, p.gone, c.Same)
+	fmt.Fprintf(w, "Rules compared: %d changed, %d added, %d taken away, %s%d the same\n", p.changed, p.added, p.gone, readRecordingClause(p.byRecording), c.Same)
 	if len(c.Recording) > 0 {
 		var names []string
 		for _, r := range c.Recording[:min(len(c.Recording), 10)] {
@@ -659,6 +734,23 @@ func CompareText(w io.Writer, c *Comparison, loc *time.Location) error {
 			names = append(names, fmt.Sprintf("and %d more", len(c.Recording)-10))
 		}
 		fmt.Fprintf(w, "Recording rules that differ: %s.\n%s\n", strings.Join(names, ", "), RecordingNote)
+		var not []string
+		seen := map[string]bool{}
+		for _, r := range c.Recording {
+			for _, n := range r.NotReplayed {
+				if !seen[n.Rule] {
+					seen[n.Rule] = true
+					not = append(not, Clean(n.Rule)+" ("+Clean(n.Why)+")")
+				}
+			}
+		}
+		if len(not) > 0 {
+			shown := not[:min(len(not), 10)]
+			if len(not) > 10 {
+				shown = append(shown, fmt.Sprintf("and %d more", len(not)-10))
+			}
+			fmt.Fprintf(w, "Replayed against what was recorded: %s.\n", strings.Join(shown, ", "))
+		}
 	}
 	if n := p.limited(); n > 0 {
 		fmt.Fprintf(w, "%d of the rules that differ are in a group with a limit, which the replay doesn't hold them to: past it, Prometheus drops all of a rule's alerts.\n", n)
@@ -736,6 +828,16 @@ func CompareText(w io.Writer, c *Comparison, loc *time.Location) error {
 		}
 		fmt.Fprintf(w, "\n%d changed rules %s:\n", len(alike), keep)
 		for _, rc := range alike {
+			fmt.Fprintf(w, "  %s\n", Clean(rc.Rule))
+		}
+	}
+	if len(alikeRead) > 0 {
+		keep := "keep the same stones"
+		if !judged {
+			keep = "fire as they did"
+		}
+		fmt.Fprintf(w, "\n%d rules that read a recording rule that differs %s:\n", len(alikeRead), keep)
+		for _, rc := range alikeRead {
 			fmt.Fprintf(w, "  %s\n", Clean(rc.Rule))
 		}
 	}

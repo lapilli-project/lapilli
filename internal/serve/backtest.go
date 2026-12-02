@@ -719,6 +719,19 @@ func readBacktestBody(w http.ResponseWriter, r *http.Request) ([]byte, backtestR
 	return b, req, 0, ""
 }
 
+// recordingRefused is why a rule that reads a recording rule that differs isn't
+// written with it: what its written query reads is past serve's bounds.
+const recordingRefused = "lapilli serve's bounds on a backtested rule refuse what its written query reads"
+
+// recordedHook, set by a test, is called before each time prepare writes
+// recording rules into the rules that read them.
+var recordedHook func()
+
+// recordingPastCap is why a rule alike in both sets that reads a recording
+// rule that differs isn't written with it: the rules written for it would
+// come to more than the room a backtest has beside the rules that differ.
+var recordingPastCap = fmt.Sprintf("past the %d rules a backtest through lapilli serve replays", backtestRules)
+
 // prepared is a backtest's request as read and checked, ready to be
 // replayed: the rules alike, those it takes away and brings, the
 // recording rules that differ, what reading each side passed over, the
@@ -726,10 +739,14 @@ func readBacktestBody(w http.ResponseWriter, r *http.Request) ([]byte, backtestR
 type prepared struct {
 	same, gone, came []rules.Rule
 	recording        []verdict.RecordingChange
-	passedOver       map[string]string
-	expect, before   *verdict.Expectations
-	days             int
-	loc              *time.Location
+	// reads are the alert rules that read a recording rule that differs,
+	// written into their queries or left as they were, each with why
+	// (rules.Inlining).
+	reads          []rules.RecordingRead
+	passedOver     map[string]string
+	expect, before *verdict.Expectations
+	days           int
+	loc            *time.Location
 	// reasons are why rules the request holds can't be replayed, as read
 	// from it: its own words, said in the comment as they are.
 	reasons map[string]bool
@@ -744,7 +761,7 @@ type prepared struct {
 // it is queued and the lane does again before it is run, its Grafana and
 // Loki rules held to what the rules in effect read (eff): 400's reason
 // when it can't be, in Lapilli's words and the request's own.
-func (s *Server) prepare(req backtestRequest, t Trust, eff inEffectReads) (*prepared, string) {
+func (s *Server) prepare(ctx context.Context, req backtestRequest, t Trust, eff inEffectReads) (*prepared, string) {
 	p := &prepared{days: req.Days, loc: s.cfg.Loc, passedOver: map[string]string{}, reasons: map[string]bool{}, failMissed: req.FailMissed, eff: eff}
 	if p.days == 0 {
 		p.days = backtestDefaultDays
@@ -801,6 +818,14 @@ func (s *Server) prepare(req backtestRequest, t Trust, eff inEffectReads) (*prep
 		if err != nil && !errors.Is(err, rules.ErrNoneSelected) {
 			return nil, fmt.Sprintf("the rules %s: %s", side, clip(verdict.Clean(err.Error()), 600))
 		}
+		// The recording rules of a Loki ruler's file are LogQL, as
+		// rules.FromDocs reads those of rules.LokiFile: the alerts that read
+		// them are left as they were.
+		for i := range *rec {
+			if loki[(*rec)[i].Source] && (*rec)[i].From == rules.RecordedPromQL {
+				(*rec)[i].From = rules.RecordedLogQL
+			}
+		}
 		// A Loki ruler's file, read as --loki-rules reads one, as
 		// rules.FromDocs reads a document of rules.LokiFile: its queries
 		// LogQL, without keep_firing_for and query_offset, which Loki
@@ -839,25 +864,113 @@ func (s *Server) prepare(req backtestRequest, t Trust, eff inEffectReads) (*prep
 		return nil, fmt.Sprintf("rules_select %s keeps no document of rules on either side", clip(verdict.Clean(req.RulesSelect), 200))
 	}
 	source.TellApart(before, after)
-	p.same, p.gone, p.came = source.Split(before, after)
-	if len(p.gone) > backtestRules || len(p.came) > backtestRules {
+	same, gone, came := source.Split(before, after)
+	// What each side's recording rules that differ record is written into
+	// the alerts that read them. A rule whose written query the bounds on a
+	// backtested rule refuse is left as it was, said under the recording
+	// rule, and the backtest goes on; one that fails as written refuses it.
+	// Held to the rules that differ Split gave, as a backtest without
+	// recording rules is, a rule alike in both sets that is written for a
+	// recording rule counts toward them no more than the room left.
+	if len(gone) > backtestRules || len(came) > backtestRules {
 		return nil, fmt.Sprintf("%d rules that differ at most, on either side: backtest a change a few rules at a time", backtestRules)
 	}
-	// Replayed as the rules in effect are: --late, --scrape-interval, the
-	// scrape intervals and types of Grafana's data sources as serve read
-	// them for its own rules, where a Loki's ruler runs its groups.
-	s.replayedAs().Apply(p.gone)
-	s.replayedAs().Apply(p.came)
-	for _, side := range [][]rules.Rule{p.gone, p.came} {
-		for i := range side {
-			// What it reads first, before anything it says is taken.
-			if why := taken(side[i], eff); why != "" {
-				return nil, why
-			}
-			if why := p.checkRule(&side[i]); why != "" {
-				return nil, why
+	room := backtestRules - max(len(gone), len(came))
+	reasons := maps.Clone(p.reasons)
+	// run writes the recording rules in, but for the rules in except, and
+	// holds every rule that differs to what the port takes: it says the
+	// first refusal, and the written rules that fail.
+	run := func(except map[string]string) (why string, failed []string, err string) {
+		if recordedHook != nil {
+			recordedHook()
+		}
+		var reads []rules.RecordingRead
+		p.same, p.gone, p.came, reads = rules.Inlining{Every: s.cfg.Step, Except: except}.Recorded(slices.Clone(same), slices.Clone(gone), slices.Clone(came), recBefore, recAfter)
+		p.reads = reads
+		if ctx.Err() != nil {
+			return "", nil, "the request was cancelled"
+		}
+		// Replayed as the rules in effect are: --late, --scrape-interval,
+		// the scrape intervals and types of Grafana's data sources as serve
+		// read them for its own rules, where a Loki's ruler runs its groups.
+		s.replayedAs().Apply(p.gone)
+		s.replayedAs().Apply(p.came)
+		written := map[string]bool{}
+		for _, r := range reads {
+			if r.Why == "" {
+				written[r.Rule] = true
 			}
 		}
+		for _, side := range [][]rules.Rule{p.gone, p.came} {
+			for i := range side {
+				if ctx.Err() != nil {
+					return "", nil, "the request was cancelled"
+				}
+				// What it reads first, before anything it says is taken.
+				w := taken(side[i], eff)
+				if w == "" {
+					w = p.checkRule(&side[i])
+				}
+				switch {
+				case w == "":
+				case written[side[i].Name]:
+					if !slices.Contains(failed, side[i].Name) {
+						failed = append(failed, side[i].Name)
+					}
+				case why == "":
+					why = w
+				}
+			}
+		}
+		return why, failed, ""
+	}
+	why, failed, cancelled := run(nil)
+	switch {
+	case cancelled != "":
+		return nil, cancelled
+	case why != "":
+		return nil, why
+	}
+	// The rules that fail as written, and those past the room, are left as
+	// they were: written again, once.
+	var except map[string]string
+	for _, n := range failed {
+		if except == nil {
+			except = map[string]string{}
+		}
+		except[n] = recordingRefused
+	}
+	var moved []string
+	for _, r := range p.reads {
+		if r.Alike && r.Why == "" && except[r.Rule] == "" {
+			moved = append(moved, r.Rule)
+		}
+	}
+	slices.Sort(moved)
+	moved = slices.Compact(moved)
+	if len(moved) > room {
+		if except == nil {
+			except = map[string]string{}
+		}
+		for _, n := range moved[room:] {
+			except[n] = recordingPastCap
+		}
+	}
+	if except != nil {
+		p.reasons = reasons
+		why, failed, cancelled = run(except)
+		switch {
+		case cancelled != "":
+			return nil, cancelled
+		case why != "":
+			return nil, why
+		case len(failed) > 0:
+			// Left as it was, it fails as it did: refused as before.
+			return nil, "the rules written for the recording rules that differ fail what a backtest holds a rule to: " + verdict.Clean(failed[0])
+		}
+	}
+	if len(p.gone) > backtestRules || len(p.came) > backtestRules {
+		return nil, fmt.Sprintf("%d rules that differ at most, on either side: backtest a change a few rules at a time", backtestRules)
 	}
 	p.recording = verdict.RecordingChanges(recBefore, recAfter)
 	// Given, however empty, as --expect takes an empty file: a field
@@ -1548,7 +1661,7 @@ func (s *Server) postBacktest(w http.ResponseWriter, r *http.Request) {
 		refused(http.StatusBadRequest, "pull_request isn't the one the token's ref names")
 		return
 	}
-	p, why := s.prepare(req, a.t.Trust, eff)
+	p, why := s.prepare(r.Context(), req, a.t.Trust, eff)
 	if why != "" {
 		refused(http.StatusBadRequest, why)
 		return

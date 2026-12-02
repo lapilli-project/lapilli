@@ -2,6 +2,48 @@
 
 ## [Unreleased]
 
+## [0.75.3] - 2026-12-02
+
+A pull request backtest now shows what a changed recording rule would
+record: every alert that reads one is replayed with each side's recording
+rules written into its query, before and after the change alike, so an
+SLO's burn-rate alerts are backtested when only their recording rules
+change, and an alert reading a recording rule taken away is seen to go
+quiet.
+
+Nothing to do on upgrading: no schema change (the ledger stays at 036) and
+no flag or chart value changed. In the comparison's summary, `same`,
+`changed` and `alike` no longer count a rule replayed only for a recording
+rule that differs; `recording_read` counts it.
+
+### Added
+
+- A pull request backtest replays what a recording rule the change makes
+  would record. Every alert that reads a recording rule that differs, or one
+  that reads such a recording rule, is replayed with each side's recording
+  rules written into its query in place of what was recorded: the rules in
+  place before, those proposed after. An SLO's burn-rate alerts, alike in
+  text while their recording rules change, are backtested for what they
+  read; an alert reading a recording rule the change takes away reads
+  nothing after it, and `--fail-missed` fails on the incidents it caught.
+  Through `lapilli serve` too. Grafana's rules, and alerts reading a
+  recording rule in LogQL or kept in Grafana, are replayed against what was
+  recorded, as before, each listed with why
+  ([docs/design/recordingrules.md](docs/design/recordingrules.md)). A
+  Google Cloud `Rules` object's recording rules are read scoped to its
+  namespace, as its alert rules are and as Google's operator runs them.
+
+### Changed
+
+- The comparison's summary counts the rules alike in both sets that read a
+  recording rule that differs in `recording_read`, replayed on both sides,
+  and no longer in `same`; neither `changed` nor `alike` counts them, and
+  those that fire as they did are folded apart in the comment. A rule
+  replayed through recording rules names them in `recording`, one alike
+  otherwise has `by_recording`, and a recording rule that differs lists
+  the rules that read it replayed against what was recorded, with why
+  (`not_replayed`, counted in the summary's `recording_not_replayed`).
+
 ## [0.75.2] - 2026-12-01
 
 The web UI as a senior designer and a DevOps lead about to adopt it read

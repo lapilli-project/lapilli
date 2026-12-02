@@ -398,6 +398,8 @@
     "alike": 0,
     "unreplayed": 0,
     "recording_changed": 0,
+    "recording_read": 0,
+    "recording_not_replayed": 0,
     "notifications": {
       "worked_out": true,
       "paged_before": 1,

@@ -636,6 +636,9 @@ func FromDocsRecorded(ctx context.Context, docs []Doc, rec *[]Recording) ([]Rule
 		if rec != nil {
 			for i := had; i < len(*rec); i++ {
 				(*rec)[i].Source = d.Source
+				if d.Logs != "" && (*rec)[i].From == RecordedPromQL {
+					(*rec)[i].From = RecordedLogQL
+				}
 			}
 		}
 		if err == nil && d.Namespace != "" {
@@ -851,6 +854,10 @@ func parseDocRec(ctx context.Context, doc map[string]any, rec *[]Recording) ([]R
 		// Google Cloud Managed Service for Prometheus: spec.groups as
 		// Prometheus writes them. Rules see only their namespace's data.
 		spec, _ := doc["spec"].(map[string]any)
+		first := 0
+		if rec != nil {
+			first = len(*rec)
+		}
 		rs, err := prometheus(ctx, spec, rec)
 		if err != nil {
 			return nil, true, err
@@ -858,6 +865,27 @@ func parseDocRec(ctx context.Context, doc map[string]any, rec *[]Recording) ([]R
 		meta, _ := doc["metadata"].(map[string]any)
 		if ns := str(meta["namespace"]); doc["kind"] == "Rules" && ns != "" {
 			s := scoping{in: inputOf(ctx), matchers: matchersOf(map[string]string{"namespace": ns}), what: "namespace", value: ns}
+			if rec != nil {
+				// The operator scopes a recording rule's selectors as an
+				// alert's, and sets the namespace on what it records, even
+				// when the query aggregates it away.
+				for i := first; i < len(*rec); i++ {
+					x := &(*rec)[i]
+					scoped, err := s.scope(x.Expr)
+					switch {
+					case refused(err):
+						return nil, true, err
+					case err != nil:
+						x.Unwritable = whyUnreadable
+					default:
+						x.Expr = scoped
+					}
+					labels := make(map[string]string, len(x.Labels)+1)
+					maps.Copy(labels, x.Labels)
+					labels["namespace"] = ns
+					x.Labels = labels
+				}
+			}
 			for i := range rs {
 				// Its expression is no longer as its file writes it.
 				rs[i].Prometheus = false
@@ -1065,7 +1093,23 @@ type Recording struct {
 	// Off is a recording rule turned off: in Azure, not enabled; in
 	// Grafana, paused. It records nothing.
 	Off bool
+	// From is the language it is written in, or where it is kept, when
+	// that isn't PromQL in a Prometheus rule group: RecordedLogQL,
+	// RecordedGrafana. It isn't in Key.
+	From string
+	// Unwritable is why what it records can't be written into the queries
+	// that read it ("" when it can): what its cloud does to it when it
+	// records isn't known well enough. It isn't in Key.
+	Unwritable string
 }
+
+// What a Recording.From says: a recording rule in PromQL, in LogQL (a Loki
+// ruler's), or kept in Grafana, whose Expr is a digest of its queries.
+const (
+	RecordedPromQL  = ""
+	RecordedLogQL   = "logql"
+	RecordedGrafana = "grafana"
+)
 
 // Key is all of a recording rule that decides what it records.
 func (r Recording) Key() string {
@@ -1102,6 +1146,9 @@ func azure(ctx context.Context, doc map[string]any, rec *[]Recording) ([]Rule, e
 				x := Recording{Record: record, Group: group, Expr: strings.TrimSpace(str(rm["expression"])), Labels: labels(rm["labels"]),
 					Interval: interval, Off: groupOff || rm["enabled"] == false}
 				if cluster != "" {
+					// What Azure puts on what it records, of a rule scoped by
+					// its cluster, isn't known: it isn't written.
+					x.Unwritable = whyClusterScope
 					scoped, err := s.scope(x.Expr)
 					switch {
 					case refused(err):
@@ -1734,7 +1781,7 @@ func grafana(ctx context.Context, doc map[string]any, rec *[]Recording) ([]Rule,
 					what := fmt.Sprint(map[string]any{"data": written["data"], "record": record})
 					paused, _ := rm["isPaused"].(bool)
 					*rec = append(*rec, Recording{Record: provisioned(record["metric"]), Group: group, Labels: labels(rm["labels"]),
-						Expr: fmt.Sprintf("%x", sha256.Sum256([]byte(what))), Interval: interval, Off: paused})
+						Expr: fmt.Sprintf("%x", sha256.Sum256([]byte(what))), Interval: interval, Off: paused, From: RecordedGrafana})
 				}
 				continue
 			}
