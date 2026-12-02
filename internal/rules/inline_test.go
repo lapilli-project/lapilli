@@ -49,6 +49,12 @@ func TestInlineForms(t *testing.T) {
 		{"offset", `r:a offset 10m > 1`, `last_over_time((‹X›)[60s:60s] offset 10m) > 1`},
 		{"at then offset", `r:a @ 100 offset 1m`, `last_over_time((‹X›)[60s:60s] @ 100 offset 1m)`},
 		{"at end", `r:a @ end()`, `last_over_time((‹X›)[60s:60s] @ end())`},
+		{"at then a subtraction", `r:a @ 1800-up`, `last_over_time((‹X›)[60s:60s] @ 1800)-up`},
+		{"at then a subtraction of itself", `r:a @ 100-r:a`, `last_over_time((‹X›)[60s:60s] @ 100)-(‹X›)`},
+		{"at then an addition", `r:a@100+up`, `last_over_time((‹X›)[60s:60s] @100)+up`},
+		{"at a negative time", `r:a @ -100`, `last_over_time((‹X›)[60s:60s] @ -100)`},
+		{"at an exponent", `r:a @ 1e+3 - up`, `last_over_time((‹X›)[60s:60s] @ 1e+3) - up`},
+		{"at start then a subtraction", `r:a @ start()-up`, `last_over_time((‹X›)[60s:60s] @ start())-up`},
 		{"negative offset", `r:a offset -5m`, `last_over_time((‹X›)[60s:60s] offset -5m)`},
 		{"subquery", `max_over_time(r:a[10m:30s])`, `max_over_time((‹X›)[10m:30s])`},
 		{"subquery default step", `max_over_time(r:a[10m:])`, `max_over_time((‹X›)[10m:])`},
@@ -327,6 +333,7 @@ func TestInlineRealPromtool(t *testing.T) {
 		{"offset", `job:errors:rate offset 10m`, 2},
 		{"chain", `job:errors:double`, 2},
 		{"chain matched", `job:errors:double{tier="gold", job="web"}`, 1},
+		{"at then a subtraction", `job:errors:rate @ 1800-up`, 1},
 	}
 	var rules strings.Builder
 	rules.WriteString("groups:\n  - name: g\n    interval: 1m\n    rules:\n")
@@ -343,6 +350,7 @@ func TestInlineRealPromtool(t *testing.T) {
 	tests.WriteString("rule_files: [rules.yml]\nevaluation_interval: 1m\ntests:\n  - interval: 1m\n    input_series:\n")
 	tests.WriteString("      - series: 'errors_total{job=\"api\"}'\n        values: '0+60x60'\n")
 	tests.WriteString("      - series: 'errors_total{job=\"web\", region=\"eu\"}'\n        values: '0+120x60'\n")
+	tests.WriteString("      - series: 'up{job=\"api\"}'\n        values: '1x60'\n")
 	tests.WriteString("    promql_expr_test:\n")
 	// Nothing in place before, so that what is written is the proposed rules'
 	// (the after side), which promtool records as the rule file says.

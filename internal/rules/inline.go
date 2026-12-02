@@ -818,7 +818,9 @@ func readEnd(text string, i int, r *recRead) (int, bool) {
 				}
 				k = skip(k + 1)
 				t := k
-				for k < len(text) && (isDurationByte(text[k]) || text[k] == '-' || text[k] == '+') {
+				// A number: a sign comes first, or right after an exponent's
+				// e, and nowhere else (r @ 1800-up is a subtraction).
+				for k < len(text) && (isDurationByte(text[k]) || (text[k] == '-' || text[k] == '+') && (k == t || text[k-1] == 'e' || text[k-1] == 'E')) {
 					k++
 				}
 				if k == t {
