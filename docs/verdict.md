@@ -15,6 +15,9 @@ lapilli verdict --rules alert-rules.yaml --prometheus http://prometheus:9090 --i
   --metrics > lapilli.prom.tmp && mv lapilli.prom.tmp lapilli.prom
 ```
 
+Which run answers which question (a retro, a number to pick, a change
+week by week) is in [Which backtest for which question](backtest-questions.md).
+
 ## Reports as JSON, CSV and metrics
 
 `--json` gives the whole report, every firing and its stone included;
