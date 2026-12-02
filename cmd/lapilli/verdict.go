@@ -2150,9 +2150,6 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 		cmp.ReadRecording(reads)
 		cmp.PassedOver = f.passedOver
 		cmp.Summarize(f.incidents != "" || f.anyImpact())
-		if f.byWeek {
-			cmp.ByWeeks()
-		}
 		if expAfter != nil {
 			if f.promtool != "" {
 				var is []rules.Rule
@@ -2184,6 +2181,11 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 				leftAlone = verdict.Judge(ranAlike[0], firedAlike[0], incs, ol)
 			}
 			cmp.HoldMissed(leftAlone)
+		}
+		// After HoldMissed: an incident is lost in a week as --fail-missed
+		// says it is.
+		if f.byWeek {
+			cmp.ByWeeks()
 		}
 	case len(versions) > 0:
 		known, fs = replay.Run(ctx, h, versions, f.opts.From, f.opts.To, f.step, f.parallel)

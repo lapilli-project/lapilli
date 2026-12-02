@@ -140,6 +140,11 @@ func CompareMarkdown(w io.Writer, c *Comparison, loc *time.Location) error {
 		}
 	}
 	parts = append(parts, totals)
+	// The weeks, a handful of rows, before the tables that can run long:
+	// a comment too large is cut from its end.
+	if c.ByWeek != nil {
+		parts = append(parts, byWeekMarkdown(c, loc))
+	}
 	// What the change does to what the rules are expected to do: right
 	// after the totals, as a reviewer's first question.
 	if c.Expectations != nil {
@@ -275,9 +280,6 @@ func CompareMarkdown(w io.Writer, c *Comparison, loc *time.Location) error {
 		if c.ChangedOnly {
 			text("Rules left alone weren't replayed (`--changed-only`): incidents show the changed rules' catches alone.\n")
 		}
-	}
-	if c.ByWeek != nil {
-		parts = append(parts, byWeekMarkdown(c, loc))
 	}
 	if s := c.dependsTooMany(); s != "" {
 		text("\n" + strings.Replace(s, "--depends:", "`--depends`:", 1) + "\n")

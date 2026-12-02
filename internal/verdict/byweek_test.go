@@ -344,3 +344,157 @@ func TestRedactorKeepsTheWeeks(t *testing.T) {
 		t.Errorf("a name in %s", line)
 	}
 }
+
+func TestByWeeksNothingJudgedCountsFirings(t *testing.T) {
+	// No incidents: every firing is counted with no record, none is black,
+	// and the weeks are compared by how many fired.
+	var before, after []Judged
+	for _, d := range []float64{1, 8, 15} {
+		before = append(before, weekFirings("Flappy", d, "none", 10)...)
+		after = append(after, weekFirings("Flappy", d, "none", 2)...)
+	}
+	c := weeklyCmp(21, []string{"Flappy"}, before, after, nil)
+	c.Summary.IncidentsGiven = false
+	c.ByWeeks()
+	if got := c.Summary.Weeks; got.FewerBlack != 3 || got.AsManyBlack != 0 {
+		t.Errorf("tally = %+v: 10 → 2 firings each week is fewer", got)
+	}
+	if s := c.weekTallyText(time.UTC); !strings.Contains(s, "firings fewer after in each of the 3 weeks") {
+		t.Errorf("tally text = %q", s)
+	}
+}
+
+func TestByWeeksJudgedWeekNeedsJudgedFirings(t *testing.T) {
+	// Judged, a week whose firings are mostly with no record has too few
+	// judged ones to say: 1 black before, none after, and 8 with no record.
+	before := append(weekFirings("Flappy", 1, "none", 8), weekFiring("Flappy", 1, "black"))
+	c := weeklyCmp(7, []string{"Flappy"}, before, nil, nil)
+	if got := c.Summary.Weeks; got.TooFew != 1 || got.FewerBlack != 0 {
+		t.Errorf("tally = %+v", got)
+	}
+}
+
+func TestByWeeksLeavesOutRulesNotReplayed(t *testing.T) {
+	before := weekFirings("Broken", 1, "black", 5)
+	before = append(before, weekFirings("Flappy", 1, "black", 4)...)
+	after := weekFirings("Flappy", 1, "black", 4)
+	c := weeklyCmp(14, []string{"Flappy", "Broken"}, before, after, nil)
+	// Broken's query fails after the change: it has no firings there.
+	c.Rules[1].After = &RuleResult{Rule: "Broken", Unsupported: "query refused"}
+	c.Summarize(true)
+	c.ByWeeks()
+	if got := c.ByWeek[0]; got.Before.Firings != 4 || got.After.Firings != 4 {
+		t.Errorf("week = %+v: the rule not replayed is counted", got)
+	}
+	if got := c.Summary.Weeks; got.LeftOut != 1 || got.AsManyBlack != 1 {
+		t.Errorf("tally = %+v", got)
+	}
+	var text, md bytes.Buffer
+	if err := byWeekText(&text, c, time.UTC); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeParts(&md, []mdPart{byWeekMarkdown(c, time.UTC)}, MarkdownLimit); err != nil {
+		t.Fatal(err)
+	}
+	for name, out := range map[string]string{"text": text.String(), "markdown": md.String()} {
+		if !strings.Contains(out, "1 rule that differ couldn't be replayed") && !strings.Contains(out, "1 rule that differs couldn't be replayed") {
+			t.Errorf("%s says nothing of the rule left out:\n%s", name, out)
+		}
+	}
+	// Nothing left out, nothing said.
+	c = weeklyCmp(14, []string{"Flappy"}, before, after, nil)
+	if c.weekLeftOut() != "" {
+		t.Errorf("said %q with nothing left out", c.weekLeftOut())
+	}
+}
+
+func TestByWeeksIncidentsAsFailMissedDecidesThem(t *testing.T) {
+	lost := func(id string, day float64) IncidentChange {
+		return IncidentChange{Incident: incident.Incident{ID: id, Start: weekDay(day)}, Before: weekCatch("A"), After: []Catch{}}
+	}
+	// Caught after only by the service graph: lost unless the run counts it.
+	graph := IncidentChange{Incident: incident.Incident{ID: "INC-G", Start: weekDay(1)}, Before: weekCatch("A"), After: []Catch{{Rule: "B", Dependency: []string{"svc"}}}}
+	incs := []IncidentChange{lost("INC-1", 1), lost("INC-2", 2), graph}
+	c := weeklyCmp(7, []string{"Flappy"}, nil, nil, incs)
+	if got := c.ByWeek[0].IncidentsLost; got != 3 {
+		t.Errorf("lost = %d, want 3: a catch by the service graph alone isn't one", got)
+	}
+	// With the service graph counted, INC-G is caught.
+	c.Before.Settings = &Settings{Depends: &DependsSettings{CountCatches: true}}
+	c.ByWeeks()
+	if got := c.ByWeek[0].IncidentsLost; got != 2 {
+		t.Errorf("lost with the graph counted = %d, want 2", got)
+	}
+	// With --fail-missed run, a rule left alone caught INC-2: not lost.
+	c.Before.Settings = nil
+	c.Missed = []IncidentChange{incs[0], graph}
+	c.ByWeeks()
+	if got := c.ByWeek[0].IncidentsLost; got != 2 {
+		t.Errorf("lost with Missed = %d, want 2 (INC-1 and INC-G)", got)
+	}
+	// A rule after the change that couldn't be replayed: not known, not lost.
+	c.Missed = nil
+	c.After.Rules = []RuleResult{{Rule: "B", Unsupported: "refused"}}
+	c.ByWeeks()
+	if got := c.ByWeek[0].IncidentsLost; got != 0 {
+		t.Errorf("lost with a rule not replayed = %d, want 0", got)
+	}
+	// And one before it: an incident caught after isn't gained.
+	c.After.Rules = nil
+	c.Before.Rules = []RuleResult{{Rule: "A", Unsupported: "refused"}}
+	c.Incidents = []IncidentChange{{Incident: incident.Incident{ID: "INC-N", Start: weekDay(3)}, Before: nil, After: weekCatch("B")}}
+	c.ByWeeks()
+	if got := c.ByWeek[0].IncidentsGained; got != 0 {
+		t.Errorf("gained with a rule not replayed before = %d, want 0", got)
+	}
+}
+
+func TestByWeekMarkdownIsAfterTheSummary(t *testing.T) {
+	c := weeklyCmp(14, []string{"Flappy"}, weekFirings("Flappy", 1, "black", 3), weekFirings("Flappy", 1, "black", 1), nil)
+	var out bytes.Buffer
+	if err := CompareMarkdown(&out, c, time.UTC); err != nil {
+		t.Fatal(err)
+	}
+	s := out.String()
+	w, r := strings.Index(s, "Week by week"), strings.Index(s, "1 changed rules")
+	if w < 0 || r < 0 || w > r || w < strings.Index(s, "Rules compared") {
+		t.Errorf("weeks at %d, rules at %d:\n%s", w, r, s)
+	}
+}
+
+func TestByWeekUnderTwoWeeksHasItsHeading(t *testing.T) {
+	c := weeklyCmp(7, []string{"Flappy"}, weekFirings("Flappy", 1, "black", 3), nil, nil)
+	var text, md bytes.Buffer
+	if err := CompareText(&text, c, time.UTC); err != nil {
+		t.Fatal(err)
+	}
+	if err := CompareMarkdown(&md, c, time.UTC); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(text.String(), "Week by week\nThe period is one week") || !strings.Contains(md.String(), "#### Week by week\n\nThe period is one week") {
+		t.Errorf("no heading:\ntext: %s\nmarkdown: %s", text.String(), md.String())
+	}
+}
+
+func TestWeekNamesCarryTheTimeWhenABoundaryIsntMidnight(t *testing.T) {
+	// A period ending mid-day: the boundaries are at noon.
+	c := &Comparison{From: t0.Add(12 * time.Hour), To: weekDay(14).Add(12 * time.Hour), Before: &Report{}, After: &Report{}}
+	c.Summarize(true)
+	c.ByWeeks()
+	var out bytes.Buffer
+	if err := byWeekText(&out, c, time.UTC); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), " 12:00 → ") {
+		t.Errorf("no time in\n%s", out.String())
+	}
+	// Midnights: dates alone.
+	c = weeklyCmp(14, []string{"Flappy"}, nil, nil, nil)
+	out.Reset()
+	if err := byWeekText(&out, c, time.UTC); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.String(), "00:00") {
+		t.Errorf("a time when every boundary is midnight:\n%s", out.String())
+	}
+}

@@ -40,9 +40,11 @@ type Week struct {
 	Before WeekSide  `json:"before"`
 	After  WeekSide  `json:"after"`
 	// IncidentsLost are the incidents starting in the week that a rule
-	// replayed caught before the change and none replayed catches after it
-	// (Comparison.Lost), IncidentsGained those caught after it and not
-	// before.
+	// replayed caught before the change and none catches after it, as
+	// --fail-missed decides it (Comparison.Missed when HoldMissed ran, with
+	// the service graph's catches counted as the run counts them),
+	// IncidentsGained those caught after it and not before. An incident a
+	// rule that couldn't be replayed may have caught is in neither.
 	IncidentsLost   int `json:"incidents_lost"`
 	IncidentsGained int `json:"incidents_gained"`
 }
@@ -51,7 +53,10 @@ type Week struct {
 // FewerBlack, AsManyBlack and MoreBlack are the weeks in which black
 // stones are fewer after the change, as many, and more; TooFew are the
 // weeks with under TooFewFirings firings of the rules that differ, before
-// and after together, counted in none of those. The four add up to Weeks.
+// and after together (those judged, White + Black, when firings were
+// judged), counted in none of those. The four add up to Weeks. LeftOut are
+// the rules that differ left out of every count because they couldn't be
+// replayed on one side or both.
 // LostIn are the starts of the weeks, oldest first, in which an incident is
 // lost, the short week among them: a loss isn't left out because its week
 // is.
@@ -61,6 +66,7 @@ type WeekTally struct {
 	AsManyBlack int         `json:"as_many_black"`
 	MoreBlack   int         `json:"more_black"`
 	TooFew      int         `json:"too_few"`
+	LeftOut     int         `json:"left_out"`
 	LostIn      []time.Time `json:"lost_in"`
 }
 
@@ -69,9 +75,12 @@ type WeekTally struct {
 // Summarize. The firings counted are those of the rules that differ
 // (Rules, the rules replayed for a recording rule that differs among
 // them), whether or not the rules left alone were replayed (ChangedOnly),
-// by when they start; incidents are those the two sets catch differently
-// (Incidents), by their start. What starts outside the period is left
-// out.
+// by when they start; a rule that couldn't be replayed on one side or both
+// is left out, as the rule table leaves it, and counted in LeftOut.
+// Incidents are those the two sets catch differently (Incidents), by their
+// start, lost or gained as --fail-missed would say (call it after
+// HoldMissed to have the rules left alone held to it). What starts outside
+// the period is left out.
 func (c *Comparison) ByWeeks() {
 	c.ByWeek = nil
 	if c.Before == nil || c.After == nil || !c.To.After(c.From) {
@@ -105,6 +114,12 @@ func (c *Comparison) ByWeeks() {
 	for _, rc := range c.Rules {
 		differ[rc.Rule] = true
 	}
+	// A rule that couldn't be replayed on a side has no firings there to
+	// count: against the other side's it would read as fewer or more.
+	broken := c.parts().broken
+	for _, rc := range broken {
+		delete(differ, rc.Rule)
+	}
 	for _, side := range []struct {
 		r    *Report
 		into func(*Week) *WeekSide
@@ -129,17 +144,35 @@ func (c *Comparison) ByWeeks() {
 			}
 		}
 	}
+	dependency := c.countsDependency()
+	// Not known, as HoldMissed has it: a rule after the change that
+	// couldn't be replayed may catch what none replayed does, and one
+	// before it may have caught what none replayed did.
+	afterUnsure, beforeUnsure := anyUnreplayed(c.After), anyUnreplayed(c.Before)
+	missed := map[string]bool{}
+	for _, m := range c.Missed {
+		missed[m.ID+"\x00"+m.Start.String()] = true
+	}
 	for _, ic := range c.Incidents {
 		i := at(ic.Start)
+		if i < 0 {
+			continue
+		}
+		before, after := counted(ic.Before, dependency), counted(ic.After, dependency)
 		switch {
-		case i < 0:
-		case len(ic.Before) > 0 && len(ic.After) == 0:
+		case before && !after:
+			// With HoldMissed run, it has asked the rules left alone too:
+			// they may catch it though the changed ones don't.
+			if c.Missed != nil && !missed[ic.ID+"\x00"+ic.Start.String()] || c.Missed == nil && afterUnsure {
+				continue
+			}
 			rows[i].IncidentsLost++
-		case len(ic.Before) == 0 && len(ic.After) > 0:
+		case !before && after && !beforeUnsure:
 			rows[i].IncidentsGained++
 		}
 	}
-	t := &WeekTally{LostIn: []time.Time{}}
+	t := &WeekTally{LostIn: []time.Time{}, LeftOut: len(broken)}
+	judged := c.judged()
 	for _, w := range rows {
 		if w.IncidentsLost > 0 {
 			t.LostIn = append(t.LostIn, w.From)
@@ -148,12 +181,19 @@ func (c *Comparison) ByWeeks() {
 			continue
 		}
 		t.Weeks++
+		// Judged, black stones are compared; of firings with no record, or
+		// with nothing to judge by, the firings themselves are.
+		before, after, n := w.Before.Firings, w.After.Firings, w.Before.Firings+w.After.Firings
+		if judged {
+			before, after = w.Before.Black, w.After.Black
+			n = w.Before.White + w.Before.Black + w.After.White + w.After.Black
+		}
 		switch {
-		case w.Before.Firings+w.After.Firings < TooFewFirings:
+		case n < TooFewFirings:
 			t.TooFew++
-		case w.After.Black < w.Before.Black:
+		case after < before:
 			t.FewerBlack++
-		case w.After.Black > w.Before.Black:
+		case after > before:
 			t.MoreBlack++
 		default:
 			t.AsManyBlack++
@@ -240,11 +280,21 @@ func (c *Comparison) weekTallyText(loc *time.Location) string {
 	if len(t.LostIn) > 0 {
 		var weeks []string
 		for _, w := range t.LostIn {
-			weeks = append(weeks, w.In(loc).Format("2006-01-02"))
+			weeks = append(weeks, w.In(loc).Format(c.weekFormat(loc)))
 		}
 		s += fmt.Sprintf(" An incident is lost in the %s starting %s.", noun(len(weeks), "week", "weeks"), strings.Join(weeks, ", "))
 	}
 	return s
+}
+
+// weekLeftOut says how many rules that differ the weekly counts leave out
+// because they couldn't be replayed, or nothing.
+func (c *Comparison) weekLeftOut() string {
+	n := c.weekTally().LeftOut
+	if n == 0 {
+		return ""
+	}
+	return fmt.Sprintf("Left out of the weekly counts: %s that differ couldn't be replayed on one side or both.", plural(n, "rule", "rules"))
 }
 
 // weekCells are a week's cells, before → after: fired, caught, nothing,
@@ -270,9 +320,24 @@ func (c *Comparison) weekHead(fired, caught, nothing, noRecord, lost, gained str
 	return []string{fired, caught, nothing, noRecord, lost, gained}
 }
 
-// weekName is a week as a row names it: its first day to its last, in loc.
-func weekName(w Week, loc *time.Location) string {
-	name := w.From.In(loc).Format("2006-01-02") + " → " + w.To.In(loc).Format("2006-01-02")
+// weekFormat is how the weeks' boundaries are written: dates alone when
+// every one is midnight in loc, else with the time, so that a firing on
+// the date a week ends isn't taken for one of the next week's.
+func (c *Comparison) weekFormat(loc *time.Location) string {
+	for _, w := range c.ByWeek {
+		for _, t := range []time.Time{w.From, w.To} {
+			if h, m, s := t.In(loc).Clock(); h+m+s != 0 || t.Nanosecond() != 0 {
+				return "2006-01-02 15:04"
+			}
+		}
+	}
+	return "2006-01-02"
+}
+
+// weekName is a week as a row names it: from its start to where the next
+// starts, which is not in it, in loc, written as format says.
+func weekName(w Week, loc *time.Location, format string) string {
+	name := w.From.In(loc).Format(format) + " → " + w.To.In(loc).Format(format)
 	if w.Short {
 		name += " (short)"
 	}
@@ -287,12 +352,16 @@ func byWeekText(w io.Writer, c *Comparison, loc *time.Location) error {
 		_, err := fmt.Fprintln(w, s)
 		return err
 	}
+	format := c.weekFormat(loc)
 	rows := [][]string{append([]string{"WEEK"}, c.weekHead("FIRED", "○ CAUGHT", "● NOTHING", "NO RECORD", "LOST", "GAINED")...)}
 	for _, wk := range c.ByWeek {
-		rows = append(rows, append([]string{weekName(wk, loc)}, c.weekCells(wk)...))
+		rows = append(rows, append([]string{weekName(wk, loc, format)}, c.weekCells(wk)...))
 	}
 	if err := table(w, rows); err != nil {
 		return err
+	}
+	if s := c.weekLeftOut(); s != "" {
+		fmt.Fprintln(w, s)
 	}
 	_, err := fmt.Fprintf(w, "%s\n", c.weekTallyText(loc))
 	return err
@@ -302,17 +371,22 @@ func byWeekText(w io.Writer, c *Comparison, loc *time.Location) error {
 // and counts in it, or a line saying there is nothing to set side by side.
 func byWeekMarkdown(c *Comparison, loc *time.Location) mdPart {
 	if s, only := c.byWeekOnly(); only {
-		return mdPart{head: s + "\n\n"}
+		return mdPart{head: "#### Week by week\n\n" + s + "\n\n"}
 	}
+	format := c.weekFormat(loc)
 	head := c.weekHead("Fired", "○ Caught", "● Nothing", "No record", "Lost", "Gained")
 	align := []string{"---"}
 	for range head {
 		align = append(align, "--:")
 	}
+	left := ""
+	if s := c.weekLeftOut(); s != "" {
+		left = s + "\n\n"
+	}
 	part := mdPart{head: "<details><summary>Week by week</summary>\n\n" + mdRow(append([]string{"Week"}, head...)) + mdRow(align),
-		foot: "\n" + c.weekTallyText(loc) + "\n\n</details>\n\n", noun: "weeks"}
+		foot: "\n" + left + c.weekTallyText(loc) + "\n\n</details>\n\n", noun: "weeks"}
 	for _, wk := range c.ByWeek {
-		part.rows = append(part.rows, mdRow(append([]string{weekName(wk, loc)}, c.weekCells(wk)...)))
+		part.rows = append(part.rows, mdRow(append([]string{weekName(wk, loc, format)}, c.weekCells(wk)...)))
 	}
 	return part
 }
