@@ -299,6 +299,13 @@ Is the replay right?
 
 What went wrong (with --compare, if you have them):
   --incidents FILE    incidents written down, in YAML; see below
+  --incident ID       with --incidents, show the one incident with this id:
+                      the rules that caught it and how soon, what fired
+                      once it was over, and the near misses. Without
+                      --from, --to and --since, the period is the incident
+                      and the longest lead and an hour around it. Every
+                      incident is still judged. With --compare, each side's
+                      catches and how the change moves it. Text or --json
   --impact PROMQL     an expression that returns something while users are
                       hurt, such as a 5xx ratio above 1%; its windows become
                       incidents too, so a thin incident log still works. By
@@ -707,6 +714,11 @@ type verdictFlags struct {
 	scrapeInterval                    time.Duration
 	alerts                            bool
 	firings, incidents                string
+	// incident is --incident: the id of the one incident to show, and
+	// sinceSet whether --since was given, which sets the period apart from
+	// the incident's (incident.go).
+	incident string
+	sinceSet bool
 	// firingsPrefix is --firings-prefix: put before the name of each rule
 	// --firings records, when it is read beside rules replayed.
 	firingsPrefix string
@@ -1133,6 +1145,9 @@ func readFlagsAs(rn *flagNames, args []string, serve func(name, val string) (boo
 			f.promTenant = val
 		case "--since":
 			f.since, err = dur(time.Minute)
+			f.sinceSet = true
+		case "--incident":
+			f.incident = val
 		case "--from", "--to":
 			t, perr := time.Parse(time.RFC3339, val)
 			if perr != nil {
@@ -1382,6 +1397,7 @@ func checkFlags(f *verdictFlags, serve func(name, val string) (bool, error)) (*v
 		}{{f.firings != "", "--firings"}, {f.firingsPrefix != "", "--firings-prefix"}, {len(f.compare) > 0, "--compare"}, {f.changedOnly, "--changed-only"},
 			{f.expect != "" || f.expectBefore != "" || f.failExpect || f.expectRequired || f.failMissed, "--expect, --expect-before, --fail-expectations, --fail-no-expectation or --fail-missed: they hold a change to the rules, which --compare backtests"},
 			{f.dependsCountMissed, "--depends-count-catches: it goes with --fail-missed, which --compare backtests"},
+			{f.incident != "", "--incident"},
 			{f.json, "--json"}, {f.csv, "--csv: ask /api/v1/report?format=csv"}, {f.redact, "--redact: ask /api/v1/report?redact=true"}, {f.markdown, "--markdown"}, {f.metrics, "--metrics"}, {f.checkFirings != "", "--check-firings: it reads what a cloud's alarms fired from the firings copied in, with --firings-token-file"}, {f.push != "", "--push: scrape /metrics instead"},
 			{!f.from.IsZero(), "--from"}, {!f.to.IsZero(), "--to"}, {len(f.rules) > 1, "--rules more than once: give a directory"},
 			{slices.ContainsFunc(f.rules, func(rf ruleFile) bool { return !rf.from.IsZero() }), "--rules FILE@TIME: serve records each version itself, and takes earlier ones with --rules-history"},
@@ -1432,6 +1448,9 @@ func checkFlags(f *verdictFlags, serve func(name, val string) (bool, error)) (*v
 		return nil, err
 	}
 	if err := f.validNotifications(); err != nil {
+		return nil, err
+	}
+	if err := f.validIncident(); err != nil {
 		return nil, err
 	}
 	if f.checkContent {
@@ -1783,6 +1802,17 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 		f.opts.To = now().Truncate(f.step)
 		f.opts.From = f.opts.To.Add(-f.since)
 	}
+	// With --incident the incidents are read first: the period may be
+	// the incident's.
+	var incs []incident.Incident
+	incsRead := false
+	if f.incident != "" {
+		var err error
+		if incs, err = f.readOneIncident(now()); err != nil {
+			return fail(err)
+		}
+		incsRead = true
+	}
 
 	versions, err := loadVersions(f)
 	if err != nil {
@@ -1850,8 +1880,7 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 	if f.checkContent {
 		return runContent(ctx, f, versions, stdout, stderr)
 	}
-	var incs []incident.Incident
-	if f.incidents != "" {
+	if f.incidents != "" && !incsRead {
 		if incs, err = incident.Load(f.incidents); err != nil {
 			return fail(err)
 		}
@@ -2232,7 +2261,9 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 		// Cut is what a step says it didn't finish, as time ran out: not
 		// the time read after it, which may run out after the last one.
 		cut := false
-		if len(versions) == 1 && !brief {
+		// With --incident, the steps that look at the rules over the period
+		// are skipped: of an incident's hours, they say nothing.
+		if len(versions) == 1 && !brief && f.incident == "" {
 			var done bool
 			rep.Suggestions, done = source.Suggest(ectx, h, versions[0].Rules, rep, incs, f.opts, f.step, f.parallel, nil)
 			cut = cut || !done && ectx.Err() != nil
@@ -2250,7 +2281,7 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 		}
 		// With no record, what the firings of the rules that fired most were:
 		// how many went well past their bound, and from which alerts.
-		if !brief && rep.Unjudged > 0 && len(versions) > 0 {
+		if !brief && f.incident == "" && rep.Unjudged > 0 && len(versions) > 0 {
 			var err error
 			rep.Unrecorded, err = source.Unrecorded(ectx, h, versions, rep, source.Judged(rep.Firings), f.step)
 			cut = cut || err != nil && ectx.Err() != nil
@@ -2259,7 +2290,7 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 			}
 		}
 		// Of the rules that never fired, those that read no series at all.
-		if !brief && !f.noCheckNoData && len(versions) > 0 {
+		if !brief && f.incident == "" && !f.noCheckNoData && len(versions) > 0 {
 			err := source.NoData(ectx, h, versions, rep, rep.From, rep.To, f.step)
 			cut = cut || err != nil && ectx.Err() != nil
 			if err != nil && ectx.Err() == nil {
@@ -2307,6 +2338,8 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 		return verdict.Text(w, shown, shownLoc)
 	}
 	switch {
+	case f.incident != "":
+		err = f.showIncident(stdout, rep, cmp, shownLoc)
 	case f.json && cmp != nil:
 		err = verdict.JSON(stdout, shownCmp)
 	case f.markdown:
