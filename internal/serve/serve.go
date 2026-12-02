@@ -124,6 +124,11 @@ type Config struct {
 	// ledger is kept in that database, not in Ledger (docs/design/postgres.md).
 	// The string is read once, at start, and said nowhere.
 	LedgerURLFile string
+	// LedgerCopies is how many copies of the SQLite ledger are kept from
+	// before an upgrade of its schema, each in a directory beside it
+	// (ledger.KeptName): --ledger-copies, 1 by default, 0 for none. A
+	// Postgres ledger isn't copied.
+	LedgerCopies int
 	// CheckReplay sets the replay beside what really fired, read from
 	// CheckSeries or ALERTS and GRAFANA_ALERTS; a rule differs as
 	// CheckDiffers says (docs/design/fidelity.md).
@@ -924,9 +929,18 @@ func openLedger(ctx context.Context, cfg Config, log *slog.Logger) (*ledger.Ledg
 			}
 		}
 	}
-	l, err := ledger.Open(ctx, path, cfg.Loc)
+	l, err := ledger.Open(ctx, path, cfg.Loc, ledger.KeepCopies(cfg.LedgerCopies),
+		ledger.OnCopy(func(dir string, bytes int64, from, to int) {
+			log.Info(fmt.Sprintf("keeping a copy of the ledger (%.1f MB) in %s before upgrading it from %03d to %03d", float64(bytes)/1e6, dir, from, to))
+		}))
 	if err != nil {
 		return nil, fmt.Errorf("--ledger: %w", err)
+	}
+	if k := l.Kept(); k != "" {
+		log.Info("kept a copy of the ledger before upgrading it", "dir", k)
+	}
+	for _, w := range l.Warnings() {
+		log.Warn(w)
 	}
 	return l, nil
 }

@@ -83,6 +83,12 @@ spec:
             - {{ printf "--ledger-url-file=/var/run/lapilli/ledger/%s" $s.ledger.postgres.secret.key | quote }}
             {{- else }}
             - --ledger=/var/lib/lapilli
+            {{- if or $s.ledger.persistence $s.ledger.existingClaim }}
+            {{- if lt (int $s.ledger.copiesBeforeUpgrade) 0 }}
+            {{- fail "serve.ledger.copiesBeforeUpgrade is how many copies to keep: 0 or more" }}
+            {{- end }}
+            - {{ printf "--ledger-copies=%d" (int $s.ledger.copiesBeforeUpgrade) | quote }}
+            {{- end }}
             {{- end }}
             - --listen=:8080
             - {{ printf "--metrics-listen=:%d" (int .Values.serve.metricsPort) | quote }}
@@ -421,6 +427,12 @@ spec:
           readinessProbe:
             httpGet: {path: {{ $s.readinessPath | default "/readyz" }}, port: metrics}
             periodSeconds: 10
+          # /healthz answers once the ledger is open, which includes the copy
+          # and the upgrade of a ledger: until then the liveness probe waits.
+          startupProbe:
+            httpGet: {path: /healthz, port: metrics}
+            periodSeconds: 10
+            failureThreshold: {{ int ($s.startupProbe).failureThreshold | default 180 }}
           livenessProbe:
             httpGet: {path: /healthz, port: metrics}
             periodSeconds: 30

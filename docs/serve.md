@@ -684,7 +684,9 @@ not in the numbers here. To set the chart, from the nearest row:
 `serve.ledger.size` (SQLite's volume) is the weeks kept times a week's
 firings times the bytes a firing, and half as much again for growth (the
 default `2Gi` holds about 10 million firings at 135 bytes with the half to
-spare, computed); a Postgres ledger (`serve.ledger.postgres`) is sized the
+spare, computed), and room for a copy of the ledger, which an upgrade of its
+schema keeps on the same volume (`--ledger-copies`, 1 by default: the copies plus one times the
+ledger, and a quarter more, while it is upgraded); a Postgres ledger (`serve.ledger.postgres`) is sized the
 same way from its own table, with autovacuum's fifth on top.
 `resources.requests.memory` is the process memory above, and
 `resources.limits.memory` that and what `lapilli preflight` says a run
@@ -984,8 +986,9 @@ kubectl -n monitoring port-forward svc/lapilli 8080
 ```
 
 A release that changes the ledger's schema upgrades the ledger as it
-starts, and the releases before can't open it after: keep a copy of the
-ledger before such an upgrade, to go back to
+starts, and the releases before can't open it after. A SQLite ledger is
+copied first, on its volume (`--ledger-copies`), to go back to; a Postgres
+ledger isn't, so back the database up before such an upgrade
 ([Going back after a schema upgrade](../charts/lapilli/README.md#going-back-after-a-schema-upgrade)).
 
 ## Before it is deployed

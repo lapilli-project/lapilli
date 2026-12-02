@@ -1234,13 +1234,39 @@ serve:
   port: 8080
   # /metrics and the health checks, alone, for Prometheus and the probes.
   metricsPort: 9091
+  # The startup probe, on /healthz every 10 seconds: the liveness probe
+  # waits until it has passed, or until it has failed this many times, and
+  # then the pod is restarted. The metrics port answers once the ledger is
+  # open, which includes the copy and the upgrade of a SQLite ledger
+  # (ledger.copiesBeforeUpgrade): of a ledger of many GB on a slow disk they
+  # take minutes, and a restart would start them over. 180 is 30 minutes;
+  # raise it for a longer copy.
+  startupProbe:
+    failureThreshold: 180
   ledger:
     # A PersistentVolumeClaim (kept when the release is uninstalled), or an
     # emptyDir when false: the ledger starts again with the pod.
     persistence: true
+    # The claim holds the copies below as well: it needs room for the
+    # copies plus one times the ledger's size, and a quarter of the ledger
+    # more, for the log the upgrade writes, while it is upgraded (twice the
+    # ledger and a quarter with the one copy).
     size: 2Gi
     storageClass: ""   # the cluster's default when empty
     existingClaim: ""
+    # How many copies serve keeps of the ledger from before an upgrade of
+    # its schema (--ledger-copies), each in before-schema-NNN beside it on
+    # the claim (NNN the schema it was at): a release that knows that schema
+    # opens one with extraArgs: ["--ledger=/var/lib/lapilli/before-schema-NNN"],
+    # which is how to go back (charts/lapilli/README.md). The oldest is
+    # removed once a new one is complete, as long as it is as it was when
+    # kept: one that was opened as a ledger since is never removed. The copy
+    # is made before serve listens, so give startupProbe.failureThreshold
+    # time for it. A copy that can't be made, for want
+    # of room on the claim, stops the upgrade: grow the claim, or set 0 to
+    # upgrade without one. Only for a SQLite ledger on a claim: not with an
+    # emptyDir (persistence false) nor Postgres, where nothing is rendered.
+    copiesBeforeUpgrade: 1
     # Keep the ledger in Postgres instead (docs/design/postgres.md): a
     # Secret holding its connection string under key, such as
     # postgres://lapilli:PASSWORD@db.example:5432/lapilli?sslmode=verify-full&sslrootcert=/var/run/lapilli/ledger/ca.crt.

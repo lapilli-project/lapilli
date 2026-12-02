@@ -1294,6 +1294,7 @@ spec:
           args:
             - serve
             - --ledger=/var/lib/lapilli
+            - "--ledger-copies=1"
             - --listen=:8080
             - "--metrics-listen=:9091"
             - "--every=1h"
@@ -1333,6 +1334,12 @@ spec:
           readinessProbe:
             httpGet: {path: /readyz, port: metrics}
             periodSeconds: 10
+          # /healthz answers once the ledger is open, which includes the copy
+          # and the upgrade of a ledger: until then the liveness probe waits.
+          startupProbe:
+            httpGet: {path: /healthz, port: metrics}
+            periodSeconds: 10
+            failureThreshold: 180
           livenessProbe:
             httpGet: {path: /healthz, port: metrics}
             periodSeconds: 30

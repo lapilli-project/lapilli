@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 
@@ -29,6 +30,10 @@ Usage:
   --ledger-url-file FILE
                       or the Postgres ledger to copy: the file holds its
                       connection string, as for lapilli serve
+  --ledger-copies N   the SQLite ledgers are brought to this lapilli's schema
+                      as lapilli serve does, which first keeps N copies of
+                      one that needs an upgrade, each in
+                      DIR/before-schema-NNN (default 1; 0 for none)
   --to DIR            copy into a SQLite ledger there, made if it isn't
   --to-url-file FILE  or into the Postgres database the file's connection
                       string names, in its schema (search_path)
@@ -54,6 +59,7 @@ func runLedger(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	var from, fromURL, to, toURL string
+	copies, copiesSet := ledger.DefaultCopies, false
 	rest := args[1:]
 	rn := newFlagNames("ledger", renamedFlags, stderr)
 	for i := 0; i < len(rest); i++ {
@@ -80,6 +86,13 @@ func runLedger(args []string, stdout, stderr io.Writer) int {
 			from = val
 		case "--ledger-url-file":
 			fromURL = val
+		case "--ledger-copies":
+			n, convErr := strconv.Atoi(val)
+			if convErr != nil || n < 0 {
+				fmt.Fprintf(stderr, "lapilli ledger copy: %s %s: want a number of copies, 0 or more\n", name, val)
+				return 2
+			}
+			copies, copiesSet = n, true
 		case "--to":
 			to = val
 		case "--to-url-file":
@@ -96,19 +109,22 @@ func runLedger(args []string, stdout, stderr io.Writer) int {
 	case (to == "") == (toURL == ""):
 		fmt.Fprintln(stderr, "lapilli ledger copy: give where to copy it, --to or --to-url-file")
 		return 2
+	case copiesSet && fromURL != "" && toURL != "":
+		fmt.Fprintln(stderr, "lapilli ledger copy: --ledger-copies keeps copies of a SQLite ledger, and both ledgers are Postgres, which lapilli doesn't copy: back the database up instead")
+		return 2
 	case from != "" && to != "" && filepath.Clean(from) == filepath.Clean(to), fromURL != "" && fromURL == toURL:
 		fmt.Fprintln(stderr, "lapilli ledger copy: a ledger into itself")
 		return 2
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	src, err := openForCopy(ctx, from, fromURL, true)
+	src, err := openForCopy(ctx, from, fromURL, true, copies)
 	if err != nil {
 		fmt.Fprintf(stderr, "lapilli ledger copy: the ledger to copy: %s\n", verdict.Clean(err.Error()))
 		return 1
 	}
 	defer src.Close()
-	dst, err := openForCopy(ctx, to, toURL, false)
+	dst, err := openForCopy(ctx, to, toURL, false, copies)
 	if err != nil {
 		fmt.Fprintf(stderr, "lapilli ledger copy: the ledger to copy into: %s\n", verdict.Clean(err.Error()))
 		return 1
@@ -136,7 +152,7 @@ func runLedger(args []string, stdout, stderr io.Writer) int {
 
 // openForCopy opens a ledger as it is, in the zone it was counted in. The
 // ledger to copy must be there already.
-func openForCopy(ctx context.Context, dir, urlFile string, there bool) (*ledger.Ledger, error) {
+func openForCopy(ctx context.Context, dir, urlFile string, there bool, copies int) (*ledger.Ledger, error) {
 	if urlFile != "" {
 		b, err := os.ReadFile(urlFile)
 		if err != nil {
@@ -156,5 +172,5 @@ func openForCopy(ctx context.Context, dir, urlFile string, there bool) (*ledger.
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return nil, err
 	}
-	return ledger.Open(ctx, path, nil)
+	return ledger.Open(ctx, path, nil, ledger.KeepCopies(copies))
 }

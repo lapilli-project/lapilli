@@ -826,6 +826,14 @@ is, and how to judge: as for lapilli verdict (lapilli verdict -h), except:
 
 The ledger:
   --ledger DIR        where the ledger is kept (default lapilli-ledger)
+  --ledger-copies N   keep N copies of the SQLite ledger from before an
+                      upgrade of its schema, each in DIR/before-schema-NNN
+                      (NNN the schema it was at), the oldest removed once
+                      a new one is complete (default 1). A release that
+                      knows that schema opens one with --ledger
+                      DIR/before-schema-NNN. A copy that can't be made
+                      stops the upgrade. 0 upgrades without a copy. Not
+                      with --ledger-url-file: back a Postgres database up
   --ledger-url-file FILE
                       keep the ledger in Postgres instead: the file holds
                       its connection string, as pgx reads it
@@ -1544,6 +1552,10 @@ Usage:
   --ledger-url-file FILE
                       or the Postgres ledger to copy: the file holds its
                       connection string, as for lapilli serve
+  --ledger-copies N   the SQLite ledgers are brought to this lapilli's schema
+                      as lapilli serve does, which first keeps N copies of
+                      one that needs an upgrade, each in
+                      DIR/before-schema-NNN (default 1; 0 for none)
   --to DIR            copy into a SQLite ledger there, made if it isn't
   --to-url-file FILE  or into the Postgres database the file's connection
                       string names, in its schema (search_path)

@@ -167,6 +167,14 @@ is, and how to judge: as for lapilli verdict (lapilli verdict -h), except:
 
 The ledger:
   --ledger DIR        where the ledger is kept (default lapilli-ledger)
+  --ledger-copies N   keep N copies of the SQLite ledger from before an
+                      upgrade of its schema, each in DIR/before-schema-NNN
+                      (NNN the schema it was at), the oldest removed once
+                      a new one is complete (default 1). A release that
+                      knows that schema opens one with --ledger
+                      DIR/before-schema-NNN. A copy that can't be made
+                      stops the upgrade. 0 upgrades without a copy. Not
+                      with --ledger-url-file: back a Postgres database up
   --ledger-url-file FILE
                       keep the ledger in Postgres instead: the file holds
                       its connection string, as pgx reads it
@@ -825,13 +833,14 @@ func readServeAs(args []string, secretsLater, trustSaid bool) (serveSetup, error
 // readServeWith is readServeAs, a flag by an old name taken as rn says.
 func readServeWith(rn *flagNames, args []string, secretsLater, trustSaid bool) (serveSetup, error) {
 	cfg := serve.Config{
-		Ledger: "lapilli-ledger", Listen: "127.0.0.1:8080", Every: time.Hour, Settle: time.Hour,
+		Ledger: "lapilli-ledger", LedgerCopies: ledger.DefaultCopies, Listen: "127.0.0.1:8080", Every: time.Hour, Settle: time.Hour,
 		Backfill: 28 * 24 * time.Hour, Keep: 400 * 24 * time.Hour, KeepActivity: 800 * 24 * time.Hour, Watch: time.Minute,
 		Digest: serve.Weekly{Day: time.Monday, Hour: 9}, Version: buildVersion(), PromtoolMemory: defaultPromtoolMemory,
 	}
 	timeoutSet := false
 	promtoolMemorySet := false
 	ledgerSet := false
+	ledgerCopiesSet := false
 	keepActivitySet := false
 	yieldForSet := false
 	deployAfter, deployBefore, deployTimes := 10*time.Minute, time.Duration(0), false
@@ -879,6 +888,12 @@ func readServeWith(rn *flagNames, args []string, secretsLater, trustSaid bool) (
 		switch name {
 		case "--ledger":
 			cfg.Ledger, ledgerSet = val, true
+		case "--ledger-copies":
+			n, convErr := strconv.Atoi(val)
+			if convErr != nil || n < 0 {
+				return true, fmt.Errorf("%s %s: want a number of copies, 0 or more", name, val)
+			}
+			cfg.LedgerCopies, ledgerCopiesSet = n, true
 		case "--ledger-url-file":
 			// Read once here, to say at once what is wrong; serve reads it
 			// again, and keeps only the file's name.
@@ -1390,6 +1405,8 @@ func readServeWith(rn *flagNames, args []string, secretsLater, trustSaid bool) (
 	case err != nil:
 	case ledgerSet && cfg.LedgerURLFile != "":
 		err = fmt.Errorf("--ledger and --ledger-url-file are two places to keep the ledger: give one")
+	case ledgerCopiesSet && cfg.LedgerURLFile != "":
+		err = fmt.Errorf("--ledger-copies keeps copies of a SQLite ledger, and --ledger-url-file keeps the ledger in Postgres, which lapilli doesn't copy: back the database up instead")
 	case signIns > 1:
 		err = fmt.Errorf("--user-header, --oidc-issuer and --proxy-jwt are three ways to say who people are: give one")
 	case ocSet && (oc.Issuer == "" || oc.ClientID == ""):
