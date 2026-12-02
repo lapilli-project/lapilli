@@ -719,6 +719,10 @@ func readBacktestBody(w http.ResponseWriter, r *http.Request) ([]byte, backtestR
 	return b, req, 0, ""
 }
 
+// recordingRefused is why a rule that reads a recording rule that differs isn't
+// written with it: what its written query reads is past serve's bounds.
+const recordingRefused = "lapilli serve's bounds on a backtested rule refuse what its written query reads"
+
 // prepared is a backtest's request as read and checked, ready to be
 // replayed: the rules alike, those it takes away and brings, the
 // recording rules that differ, what reading each side passed over, the
@@ -726,10 +730,14 @@ func readBacktestBody(w http.ResponseWriter, r *http.Request) ([]byte, backtestR
 type prepared struct {
 	same, gone, came []rules.Rule
 	recording        []verdict.RecordingChange
-	passedOver       map[string]string
-	expect, before   *verdict.Expectations
-	days             int
-	loc              *time.Location
+	// reads are the alert rules that read a recording rule that differs,
+	// written into their queries or left as they were, each with why
+	// (rules.Inlining).
+	reads          []rules.RecordingRead
+	passedOver     map[string]string
+	expect, before *verdict.Expectations
+	days           int
+	loc            *time.Location
 	// reasons are why rules the request holds can't be replayed, as read
 	// from it: its own words, said in the comment as they are.
 	reasons map[string]bool
@@ -839,25 +847,48 @@ func (s *Server) prepare(req backtestRequest, t Trust, eff inEffectReads) (*prep
 		return nil, fmt.Sprintf("rules_select %s keeps no document of rules on either side", clip(verdict.Clean(req.RulesSelect), 200))
 	}
 	source.TellApart(before, after)
-	p.same, p.gone, p.came = source.Split(before, after)
-	if len(p.gone) > backtestRules || len(p.came) > backtestRules {
-		return nil, fmt.Sprintf("%d rules that differ at most, on either side: backtest a change a few rules at a time", backtestRules)
-	}
-	// Replayed as the rules in effect are: --late, --scrape-interval, the
-	// scrape intervals and types of Grafana's data sources as serve read
-	// them for its own rules, where a Loki's ruler runs its groups.
-	s.replayedAs().Apply(p.gone)
-	s.replayedAs().Apply(p.came)
-	for _, side := range [][]rules.Rule{p.gone, p.came} {
-		for i := range side {
-			// What it reads first, before anything it says is taken.
-			if why := taken(side[i], eff); why != "" {
-				return nil, why
-			}
-			if why := p.checkRule(&side[i]); why != "" {
-				return nil, why
+	same, gone, came := source.Split(before, after)
+	// What each side's recording rules that differ record is written into
+	// the alerts that read them. A rule whose written query the bounds on a
+	// backtested rule refuse is left as it was, said under the recording
+	// rule, and the backtest goes on; one that fails as written refuses it.
+	var except map[string]string
+	for {
+		var reads []rules.RecordingRead
+		p.same, p.gone, p.came, reads = rules.Inlining{Every: s.cfg.Step, Except: except}.Recorded(slices.Clone(same), slices.Clone(gone), slices.Clone(came), recBefore, recAfter)
+		p.reads = reads
+		if len(p.gone) > backtestRules || len(p.came) > backtestRules {
+			return nil, fmt.Sprintf("%d rules that differ at most, on either side: backtest a change a few rules at a time", backtestRules)
+		}
+		// Replayed as the rules in effect are: --late, --scrape-interval,
+		// the scrape intervals and types of Grafana's data sources as serve
+		// read them for its own rules, where a Loki's ruler runs its groups.
+		s.replayedAs().Apply(p.gone)
+		s.replayedAs().Apply(p.came)
+		failed, why := "", ""
+	check:
+		for _, side := range [][]rules.Rule{p.gone, p.came} {
+			for i := range side {
+				// What it reads first, before anything it says is taken.
+				if why = taken(side[i], eff); why == "" {
+					why = p.checkRule(&side[i])
+				}
+				if why != "" {
+					failed = side[i].Name
+					break check
+				}
 			}
 		}
+		if why == "" {
+			break
+		}
+		if i := slices.IndexFunc(p.reads, func(r rules.RecordingRead) bool { return r.Rule == failed && r.Why == "" }); i < 0 {
+			return nil, why
+		}
+		if except == nil {
+			except = map[string]string{}
+		}
+		except[failed] = recordingRefused
 	}
 	p.recording = verdict.RecordingChanges(recBefore, recAfter)
 	// Given, however empty, as --expect takes an empty file: a field
