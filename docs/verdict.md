@@ -270,6 +270,56 @@ and the file have is refused, exit 2, listing up to five of them.
 `--firings-prefix STR` puts `STR` before every recorded name, to keep the
 two apart on purpose (an incident's `alerts` then name a recorded rule as the report does, with the prefix: `cloud/X`, as the firings keep no name but that one, and with `--linked-only` an alert `X` links to no recorded rule); alone, with `--firings` and no rules replayed, it is refused, exit 2. `--firings` doesn't go with `--alerts` or `--compare`.
 
+## One incident
+
+"Would these rules have caught this incident, and how soon?" A retro asks
+it of one incident, and so does a change to the rules.
+`--incident ID` takes the incident with that `id` from `--incidents`; an id
+the file doesn't have fails the run, naming the file.
+
+```
+lapilli verdict --rules alert-rules.yaml --prometheus http://prometheus:9090 \
+  --incidents incidents.yaml --incident INC-12
+```
+
+Without `--from`, `--to` and `--since`, the period is the incident and what
+is around it: from its start less the longest lead (`--lead`, or a signal's
+own) and an hour, to its end, or an hour after its start when no end is
+written down, and an hour more, and no later than now.
+With a period given, the incident must start in it, or the run fails.
+
+Every incident in the file is still judged, so a firing about another
+incident in the same hours isn't black for this one; only this one is
+shown: when and for how long, its labels, the rules that caught it, each
+with how long from its start (before it is negative, within the lead), and
+marked as `linked`, loose or by the service graph as ever; the rules that
+fired once it was over; the near misses for it, found as for any incident
+nothing caught; and, when nothing caught it and a rule couldn't be
+replayed, that whether one would have isn't known. No stones are shown: a
+rule's stones over a few hours say nothing of the rule. The steps that look
+at the rules over the period (a longer `for` for noisy rules, firings with
+no record, rules that read nothing) are skipped.
+
+With `--compare`, each side's catches are shown, and one line for what the
+change does to the incident: caught both ways, and the first catch how much
+sooner or later; lost, with the rule that caught it before; gained; or
+missed both ways. `--fail-missed` fails as it does without `--incident`.
+A comparison has no near misses.
+
+`--json` gives `{"incident", "from", "to", "caught_by", "fired_after",
+"near_misses", "not_known"}`; with `--compare`, `before` and `after`, each
+`{"caught_by", "fired_after", "not_known"}`, and `change`, one of
+`caught_both`, `lost`, `gained` and `missed_both`, with `sooner_ns` when it
+is caught both ways: the first catch's delay before the change less its
+delay after, so positive when it comes sooner.
+
+`--incident` gives text or `--json` only: `--markdown`, `--csv`, `--metrics`,
+`--push`, `--slack-webhook-file`, `--draft-expectations`, `--expect` (with
+`--expect-before` and `--fail-expectations`) and `--redact` are refused, as
+are `--check-replay` and `--check-content`. `lapilli serve` doesn't take it.
+`--impact` may be given too: its windows are judged as ever, but their ids
+aren't known beforehand, so none can be picked.
+
 ## Rules kept in Terraform
 
 Grafana alerting managed with the Grafana provider's `grafana_rule_group`

@@ -311,6 +311,13 @@ Is the replay right?
 
 What went wrong (with --compare, if you have them):
   --incidents FILE    incidents written down, in YAML; see below
+  --incident ID       with --incidents, show the one incident with this id:
+                      the rules that caught it and how soon, what fired
+                      once it was over, and the near misses. Without
+                      --from, --to and --since, the period is the incident
+                      and the longest lead and an hour around it. Every
+                      incident is still judged. With --compare, each side's
+                      catches and how the change moves it. Text or --json
   --impact PROMQL     an expression that returns something while users are
                       hurt, such as a 5xx ratio above 1%; its windows become
                       incidents too, so a thin incident log still works. By
