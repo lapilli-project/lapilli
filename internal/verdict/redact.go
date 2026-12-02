@@ -412,6 +412,9 @@ func (x *Redactor) prepare(c *Comparison, reps ...*Report) {
 		}
 		for _, rc := range c.Rules {
 			n.rules[rc.Rule] = true
+			for _, r := range rc.Recording {
+				n.records[r] = true
+			}
 		}
 		for _, ic := range c.Incidents {
 			n.incidents = append(n.incidents, ic.Incident)
@@ -426,6 +429,9 @@ func (x *Redactor) prepare(c *Comparison, reps ...*Report) {
 		for _, rc := range c.Recording {
 			n.records[rc.Record] = true
 			n.groups[rc.Group] = true
+			for _, nr := range rc.NotReplayed {
+				n.rules[nr.Rule] = true
+			}
 		}
 		if c.Expectations != nil {
 			for _, r := range c.Expectations.Results {
@@ -848,7 +854,14 @@ func (x *Redactor) Comparison(c *Comparison) *Comparison {
 	out.Before, out.After = x.report(c.Before), x.report(c.After)
 	out.Rules = make([]RuleChange, len(c.Rules))
 	for i, rc := range c.Rules {
-		out.Rules[i] = RuleChange{Rule: x.alias("rule", rc.Rule), Before: x.ruleResultPtr(rc.Before), After: x.ruleResultPtr(rc.After)}
+		out.Rules[i] = RuleChange{Rule: x.alias("rule", rc.Rule), Before: x.ruleResultPtr(rc.Before), After: x.ruleResultPtr(rc.After), ByRecording: rc.ByRecording}
+		if rc.Recording != nil {
+			out.Rules[i].Recording = make([]string, len(rc.Recording))
+			for j, r := range rc.Recording {
+				out.Rules[i].Recording[j] = x.alias("record", r)
+			}
+			slices.Sort(out.Rules[i].Recording)
+		}
 	}
 	// As Compare orders them, those whose firings change most first; at a
 	// tie, by alias, so no name decides it.
@@ -893,6 +906,13 @@ func (x *Redactor) Comparison(c *Comparison) *Comparison {
 		out.Recording = make([]RecordingChange, len(c.Recording))
 		for i, rc := range c.Recording {
 			out.Recording[i] = RecordingChange{Record: x.alias("record", rc.Record), Group: x.alias("group", rc.Group), Change: rc.Change}
+			if rc.NotReplayed != nil {
+				out.Recording[i].NotReplayed = make([]RecordingNotReplayed, len(rc.NotReplayed))
+				for j, nr := range rc.NotReplayed {
+					out.Recording[i].NotReplayed[j] = RecordingNotReplayed{Rule: x.alias("rule", nr.Rule), Why: nr.Why}
+				}
+				slices.SortFunc(out.Recording[i].NotReplayed, func(a, b RecordingNotReplayed) int { return strings.Compare(a.Rule, b.Rule) })
+			}
 		}
 		slices.SortFunc(out.Recording, func(a, b RecordingChange) int {
 			return cmp.Or(strings.Compare(a.Record, b.Record), strings.Compare(a.Group, b.Group))

@@ -209,6 +209,10 @@ func TestRedactComparison(t *testing.T) {
 	c := Compare(before, after, []string{"PaymentsQueueStuck", "CheckoutApiErrors"}, 1)
 	c.Recording = []RecordingChange{{Record: "KafkaLagRecording", Group: "recording-group", Change: "changed"}}
 	c.PassedOver = map[string]string{"rules": "2 documents that hold no rules"}
+	c.ReadRecording([]rules.RecordingRead{
+		{Rule: "CheckoutApiErrors", Records: []string{"KafkaLagRecording"}},
+		{Rule: "LedgerDiskFull", Records: []string{"KafkaLagRecording"}, Why: "a Grafana rule"},
+	})
 	c.Summarize(true)
 	c.Unreplayed = c.UnreplayedRules()
 	// What --expect held them to, an incident outside the period among it.
@@ -250,6 +254,22 @@ func TestRedactComparison(t *testing.T) {
 	}
 	if *red.Summary != *c.Summary || red.PassedOver["rules"] != "2 documents that hold no rules" {
 		t.Errorf("summary %+v, was %+v", red.Summary, c.Summary)
+	}
+	if len(red.Recording) != 1 || len(red.Recording[0].NotReplayed) != 1 || !strings.HasPrefix(red.Recording[0].NotReplayed[0].Rule, "rule-") ||
+		red.Recording[0].NotReplayed[0].Why != "a Grafana rule" || red.Summary.RecordingNotReplayed != 1 {
+		t.Errorf("not replayed %+v", red.Recording)
+	}
+	through := 0
+	for _, rc := range red.Rules {
+		if len(rc.Recording) > 0 {
+			through++
+			if !strings.HasPrefix(rc.Recording[0], "record-") {
+				t.Errorf("recording of %s: %v", rc.Rule, rc.Recording)
+			}
+		}
+	}
+	if through != 1 {
+		t.Errorf("%d rules replayed through a recording rule, want 1", through)
 	}
 	for _, rc := range red.Rules {
 		if rc.Before != nil && rc.Before.Rule != rc.Rule || rc.After != nil && rc.After.Rule != rc.Rule {

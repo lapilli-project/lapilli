@@ -78,7 +78,7 @@ func CompareMarkdown(w io.Writer, c *Comparison, loc *time.Location) error {
 	if s := c.pagesLine(); s != "" {
 		text(fmt.Sprintf("**%s**\n\n", s))
 	}
-	text(fmt.Sprintf("Rules compared: **%d changed, %d added, %d taken away**, %d the same.", p.changed, p.added, p.gone, c.Same))
+	text(fmt.Sprintf("Rules compared: **%d changed, %d added, %d taken away**, %s%d the same.", p.changed, p.added, p.gone, readRecordingClause(p.byRecording), c.Same))
 	switch {
 	case c.noRecord():
 		text(" " + c.noRecordText())
@@ -181,7 +181,7 @@ func CompareMarkdown(w io.Writer, c *Comparison, loc *time.Location) error {
 		}
 		rules := mdPart{head: "#### Rules that differ\n\n" + mdRow(head) + mdRow(align), foot: "\n", noun: "rules that differ"}
 		for _, rc := range p.shown {
-			rules.rows = append(rules.rows, mdRow(withPaged(withActionable(judgedColumns(judged, withSeverity(sev, md(rc.Rule, 200, true), mdSeverities(rc), stones(rc)...)), actionables(rc)), pagedCells(c, rc))))
+			rules.rows = append(rules.rows, mdRow(withPaged(withActionable(judgedColumns(judged, withSeverity(sev, md(rc.Rule, 200, true)+mdThrough(rc), mdSeverities(rc), stones(rc)...)), actionables(rc)), pagedCells(c, rc))))
 		}
 		parts = append(parts, rules)
 	}
@@ -189,6 +189,12 @@ func CompareMarkdown(w io.Writer, c *Comparison, loc *time.Location) error {
 		recs := mdPart{head: fmt.Sprintf("#### Recording rules that differ\n\n%s\n\n", RecordingNote), foot: "\n", noun: "recording rules that differ"}
 		for _, r := range c.Recording {
 			recs.rows = append(recs.rows, fmt.Sprintf("- %s in %s: %s\n", md(r.Record, 200, false), md(r.Group, 100, false), r.Change))
+			for _, n := range r.NotReplayed[:min(len(r.NotReplayed), 10)] {
+				recs.rows = append(recs.rows, fmt.Sprintf("  - %s: replayed against what was recorded, %s\n", md(n.Rule, 200, false), md(n.Why, 300, false)))
+			}
+			if len(r.NotReplayed) > 10 {
+				recs.rows = append(recs.rows, fmt.Sprintf("  - and %d more replayed against what was recorded\n", len(r.NotReplayed)-10))
+			}
 		}
 		parts = append(parts, recs)
 	}
@@ -221,7 +227,7 @@ func CompareMarkdown(w io.Writer, c *Comparison, loc *time.Location) error {
 		alike := mdPart{head: fmt.Sprintf("<details><summary>%d changed rules %s</summary>\n\n", len(p.alike), keep),
 			foot: "\n</details>\n\n", noun: "changed rules that " + keep}
 		for _, rc := range p.alike {
-			alike.rows = append(alike.rows, "- "+md(rc.Rule, 200, false)+"\n")
+			alike.rows = append(alike.rows, "- "+md(rc.Rule, 200, false)+mdThrough(rc)+"\n")
 		}
 		parts = append(parts, alike)
 	}
@@ -538,4 +544,30 @@ func severityCounts(before, after *Report) []severityCount {
 		out = append(out, severityCount{k, b[k], a[k]})
 	}
 	return out
+}
+
+// readRecordingClause is what the rules compared line says of the rules
+// alike in both sets that were replayed for a recording rule that differs,
+// ending in ", " to run into what follows: nothing when there are none.
+func readRecordingClause(n int) string {
+	if n == 0 {
+		return ""
+	}
+	return fmt.Sprintf("%d read a recording rule that differs, ", n)
+}
+
+// mdThrough is what a table cell adds after a rule's name when it was
+// replayed through recording rules: the first three, then how many more.
+func mdThrough(rc RuleChange) string {
+	if len(rc.Recording) == 0 {
+		return ""
+	}
+	var names []string
+	for _, r := range rc.Recording[:min(len(rc.Recording), 3)] {
+		names = append(names, md(r, 200, true))
+	}
+	if len(rc.Recording) > 3 {
+		names = append(names, fmt.Sprintf("and %d more", len(rc.Recording)-3))
+	}
+	return " (through " + strings.Join(names, ", ") + ")"
 }

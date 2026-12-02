@@ -95,6 +95,7 @@ func TestRedactEveryField(t *testing.T) {
 		"ByValue.Op":                true,
 		"Unreplayed.Side":           true, // before or after
 		"RecordingChange.Change":    true, // changed, added, removed
+		"RecordingNotReplayed.Why":  true, // why a rule wasn't written so: Lapilli's own words
 		"Comparison.PassedOver":     true, // Lapilli's own words and counts
 		"Comparison.JudgedBy":       true, // whose record judged: Lapilli's own words
 		"ExpectResult.Limit":        true, // numbers and durations Lapilli writes
