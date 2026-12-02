@@ -15,6 +15,9 @@ lapilli verdict --rules alert-rules.yaml --prometheus http://prometheus:9090 --i
   --metrics > lapilli.prom.tmp && mv lapilli.prom.tmp lapilli.prom
 ```
 
+Which run answers which question (a retro, a number to pick, a change
+week by week) is in [Which backtest for which question](backtest-questions.md).
+
 ## Reports as JSON, CSV and metrics
 
 `--json` gives the whole report, every firing and its stone included;
@@ -94,6 +97,64 @@ incident's service calls (a database's, a queue's) catches it though their
 services, how many calls away count, in which direction, and how often the
 graph is read. The catch is marked `(via checkout → payments-db)` and the
 report says how many catches were so ([An alert on a dependency](dependencies.md)).
+
+## Which number, which `for`
+
+When a number or a `for` is in doubt, `--sweep RULE` tries others for one
+alert rule over the period, asking the history once, or once more for each
+`for` that looks back by a part of a step:
+
+```sh
+lapilli verdict --rules rules/ --prometheus http://prometheus:9090 \
+  --incidents incidents.yaml --since 28d --sweep HighErrorRate
+```
+
+`RULE` is the rule's name, exactly. A name no rule has, or two rules have,
+fails the run. It needs `--incidents` or `--impact`, as nothing is judged
+without them, and `--rules` without `@TIME`, `--loaded-rules`, `--grafana`,
+`--ruler` or `--loki-rules`: the rules as one version.
+
+Each pair fires what `lapilli verdict` gives for the rule with that number and
+`for`: it looks back from the period's start by that `for` and the rule's
+`keep_firing_for`, on the steps that gives. `for`s whose look-backs are whole
+numbers of steps share one question to the history; a `for` or a
+`keep_firing_for` that is not (30s at a 1m step) makes one more. A Grafana
+rule's `for`s are each replayed on their own.
+
+It tries the rule's own `for` and those of 0, 1m, 2m, 5m, 10m, 15m, 30m and
+1h that are a whole number of its evaluations. For a rule whose condition
+compares a value with one number, it tries the rule's own, up to four round
+numbers on the side that holds more, as far as [near misses](how-it-judges.md#near-misses)
+look, and up to four on the other. A Grafana rule's number isn't tried. For
+any other rule only the `for` is, and the report says why: it compares more
+than one number, its values can't be read, its number is on the right of
+`unless`, or its number is 0.
+
+Each pair of a number and a `for` is judged on its own, against every
+incident: its firings, black stones, firings with no record, the incidents
+about the rule it caught (the same incidents for every row: those an alert
+of the rule could be about, by the labels of the series it returned, or the
+alerts the incident lists, and any a row caught), and how long from their start its catches came
+(the median). With a period of 14 days or more, the last 7 days are kept
+apart. Rows are chosen on the days before them, and each says how it does
+on the last 7 beside the rule as it is: `holds` (no more black stones, no
+fewer incidents caught, one of them better), `same` or `worse`. With less
+than 14 days, nothing is held back, and the report says to give `--since
+14d` or more.
+
+The text shows the rule as it is and the rows no other row beats on the
+days chosen on, up to 12, those that catch most first. `--json` has every
+pair. With fewer than 5 incidents about the rule on those days, the report
+says what the rows catch is too few to go by: they differ by black stones
+alone.
+
+It picks nothing. A row better on the days before that holds on the last 7
+is one to try in a pull request, backtested with `--compare`. It doesn't go
+with `--compare`, `--alerts`, `--firings`, `--markdown`, `--csv`,
+`--metrics`, `--expect`, `--draft-expectations`, `--push`,
+`--slack-webhook-file`, `--rules-history`, `--check-replay`,
+`--check-content` or `--redact`, and `lapilli serve` doesn't take it
+([docs/design/backtestcases.md](design/backtestcases.md)).
 
 ## How it asks the history
 
@@ -266,6 +327,73 @@ firings were judged, the report then judging only what was recorded. A rule's fi
 and the file have is refused, exit 2, listing up to five of them.
 `--firings-prefix STR` puts `STR` before every recorded name, to keep the
 two apart on purpose (an incident's `alerts` then name a recorded rule as the report does, with the prefix: `cloud/X`, as the firings keep no name but that one, and with `--linked-only` an alert `X` links to no recorded rule); alone, with `--firings` and no rules replayed, it is refused, exit 2. `--firings` doesn't go with `--alerts` or `--compare`.
+
+## One incident
+
+"Would these rules have caught this incident, and how soon?" A retro asks
+it of one incident, and so does a change to the rules.
+`--incident ID` takes the incident with that `id` from `--incidents`; an id
+the file doesn't have fails the run, naming the file.
+
+```
+lapilli verdict --rules alert-rules.yaml --prometheus http://prometheus:9090 \
+  --incidents incidents.yaml --incident INC-12
+```
+
+Without `--from`, `--to` and `--since`, the period is the incident and what
+is around it: from its start less the longest lead (`--lead`, or a signal's
+own) and an hour, to its end, or an hour after its start when no
+end is written down, and an hour more, and no later than now; both ends on
+`--step`. When a rule needs longer than that to fire, its longest `for` plus
+the longest lag it has (`--late`, a group's `query_offset`) and a step
+replaces the hour, so a rule that fires once the incident is over is still
+replayed. With a period given, the incident must start in it, or the run fails.
+
+Every incident in the file is still judged, so a firing about another
+incident in the same hours isn't black for this one; only this one is
+shown: when and for how long, its labels, the rules that caught it, each
+with how long from its start (before it is negative, within the lead), and
+marked as `linked`, loose or by the service graph as ever; the rules that
+fired once it was over; the near misses for it, found as for any incident
+nothing caught; and, when nothing caught it and a rule couldn't be
+replayed, that whether one would have isn't known ("nothing in time" when a
+rule fired once it was over, "nothing fired" when none did). No stones and
+no `noisy` are shown: a rule's stones over a few hours say nothing of the
+rule. The steps that look
+at the rules over the period (a longer `for` for noisy rules, firings with
+no record, rules that read nothing) are skipped.
+
+With `--compare`, each side's catches are shown, and one line for what the
+change does to the incident: caught both ways, and the first catch how much
+sooner or later; lost, with the rule that caught it before; gained; or
+missed both ways, or that it isn't known when a side had a rule that
+couldn't be replayed. `--fail-missed` fails when the change loses this
+incident, not another in the same hours, and the line follows it: an
+incident it counts as not known (a rule after the change couldn't be
+replayed, a paused one among them) is "not known", never "lost".
+A comparison has no near misses. When nothing that decides when a rule
+fires differs, nothing is replayed: the incident is shown with "Nothing
+that decides when a rule fires differs: it is caught as before, and nothing
+was replayed.", and no catches.
+
+`--json` gives `{"incident", "from", "to", "caught_by", "fired_after",
+"near_misses", "not_known"}`; with `--compare`, `before` and `after`, each
+`{"caught_by", "fired_after", "not_known"}`, and `change`, one of
+`caught_both`, `lost`, `gained`, `missed_both` and `not_known`, with `sooner_ns` when it
+is caught both ways: the first catch's delay before the change less its
+delay after, so positive when it comes sooner. When nothing that decides
+when a rule fires differs, it is `{"incident", "change": "unchanged",
+"replayed": false}`: no period, no sides.
+
+`--incident` gives text or `--json` only: `--markdown`, `--csv`, `--metrics`,
+`--push`, `--slack-webhook-file`, `--draft-expectations`, `--expect` (with
+`--expect-before` and `--fail-expectations`) and `--redact` are refused, as
+are `--check-replay` and `--check-content`, `--changed-only` (a rule left
+alone may catch the incident), and `--alertmanager-config`, `--work-hours`,
+`--sleep-hours`, `--shifts`, `--on-call`, `--responses`, `--rollouts` and
+`--deploys`, which count a period's firings and pages. `lapilli serve` doesn't take it.
+`--impact` may be given too: its windows are judged as ever, but their ids
+aren't known beforehand, so none can be picked.
 
 ## Rules kept in Terraform
 

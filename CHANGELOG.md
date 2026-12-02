@@ -2,6 +2,37 @@
 
 ## [Unreleased]
 
+### Added
+
+- `lapilli verdict --incident ID` backtests one incident written down in
+  `--incidents`, for a retro: which rules caught it and how long after it
+  started, which fired only once it was over, which nearly caught it (a
+  shorter `for`, a nearer number), and, with `--compare`, whether the
+  rules a fix proposes catch it, and how much sooner (or, when a rule
+  couldn't be replayed, that it isn't known). Without a period given, it
+  replays the hours around the incident, as long as its slowest rule needs
+  to fire. Every incident is still
+  judged, so a firing about another incident in those hours isn't black.
+  Text and `--json` only.
+- `lapilli verdict --sweep RULE` replays one alert rule with round numbers
+  around its own and with `for`s from none to an hour, asking the history
+  once (once more when its own `for` falls between evaluations), and judges
+  each pair as `lapilli verdict` would replay it: its black stones, the
+  incidents it caught and how soon. With 14 days or more, the last 7 are kept apart: rows are chosen
+  on the days before, and each says whether it holds on the last 7 beside
+  the rule as it is. It shows the rows no other beats, and picks none. A
+  Grafana rule's `for` is swept, not its number.
+- `lapilli verdict --compare … --by-week` cuts the comparison by week: the
+  firings of the rules that differ on each side, white, black and with no
+  record, and the incidents the change loses or gains, week by week, with
+  in how many weeks black stones are fewer after. In the text, the pull
+  request comment (folded) and `--json` (`by_week`, and `weeks` in the
+  summary, left out without the flag).
+- [Which backtest for which question](docs/backtest-questions.md): each
+  week, before a merge, a new rule, after an incident, which number or
+  `for`, whether a change holds each week, and what Lapilli won't answer
+  ([docs/design/backtestcases.md](docs/design/backtestcases.md)).
+
 ## [0.75.3] - 2026-12-02
 
 A pull request backtest now shows what a changed recording rule would

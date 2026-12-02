@@ -150,6 +150,10 @@ Before a change to the rules:
                       the firings are counted, not judged
   --changed-only      with --compare, replay only the rules that differ:
                       much faster, but an incident shows only their catches
+  --by-week           with --compare, add the report cut by week, counted
+                      back from the period's end: in each, how many black
+                      stones before and after, and the incidents lost or
+                      gained, and in how many weeks black stones are fewer
   --markdown          with --compare, the report as Markdown, to post on a
                       pull request or a merge request: under 64,000
                       characters, and what comes from the rules written so
@@ -299,6 +303,14 @@ Is the replay right?
 
 What went wrong (with --compare, if you have them):
   --incidents FILE    incidents written down, in YAML; see below
+  --incident ID       with --incidents, show the one incident with this id:
+                      the rules that caught it and how soon, what fired
+                      once it was over, and the near misses. Without
+                      --from, --to and --since, the period is the incident
+                      and the longest lead and an hour around it, longer
+                      after it for a rule with a long "for". Every
+                      incident is still judged. With --compare, each side's
+                      catches and how the change moves it. Text or --json
   --impact PROMQL     an expression that returns something while users are
                       hurt, such as a 5xx ratio above 1%; its windows become
                       incidents too, so a thin incident log still works. By
@@ -401,6 +413,25 @@ When:
                       reads earlier still. PATTERN=DUR for only the rules
                       whose name, or the file or cloud they came from,
                       matches (repeatable; the first that matches counts)
+
+Which number, which "for":
+  --sweep RULE        replay the alert rule named RULE with other numbers
+                      and "for"s over the period, and judge each pair
+                      against the incidents: firings, black stones,
+                      incidents caught and how soon. Of a rule with one
+                      number its condition compares a value with (not a
+                      Grafana rule's) it tries round numbers either side
+                      of its own; else only the "for", and says why. With
+                      14 days or more, the last 7 are kept apart to see
+                      whether what looks best holds. It picks nothing; a
+                      row is one to try in a pull request, backtested with
+                      --compare. Needs --incidents or --impact; with
+                      --json, every pair. Not with --compare, --alerts,
+                      --firings, --markdown, --csv, --metrics, --expect,
+                      --draft-expectations, --push,
+                      --slack-webhook-file, --rules-history, --rules
+                      FILE@TIME, --check-replay, --check-content or
+                      --redact
 
 Judging:
   --lead DUR          a firing up to this long before an incident starts
@@ -663,6 +694,11 @@ type verdictFlags struct {
 
 	compare     []string
 	changedOnly bool
+	// byWeek is --by-week.
+	byWeek bool
+	// sweep is --sweep: the name of the rule whose number and "for" are
+	// tried over the period.
+	sweep string
 	// expect and expectBefore are --expect and --expect-before;
 	// failExpect, --fail-expectations; expectRequired, --fail-no-expectation.
 	expect, expectBefore       string
@@ -707,6 +743,16 @@ type verdictFlags struct {
 	scrapeInterval                    time.Duration
 	alerts                            bool
 	firings, incidents                string
+	// incident is --incident: the id of the one incident to show, and
+	// sinceSet whether --since was given, which sets the period apart from
+	// the incident's (incident.go).
+	incident string
+	sinceSet bool
+	// incidentStart and incidentEnd are the incident --incident names, as
+	// the file has it, and incidentDerived whether the period is worked out
+	// from it (readOneIncident, widenIncidentPeriod).
+	incidentStart, incidentEnd time.Time
+	incidentDerived            bool
 	// firingsPrefix is --firings-prefix: put before the name of each rule
 	// --firings records, when it is read beside rules replayed.
 	firingsPrefix string
@@ -863,7 +909,7 @@ func readFlagsAs(rn *flagNames, args []string, serve func(name, val string) (boo
 	// =true or =false says, and refused with anything else.
 	onOffs := map[string]*bool{
 		"--alerts": &f.alerts, "--json": &f.json, "--csv": &f.csv, "--markdown": &f.markdown, "--metrics": &f.metrics,
-		"--changed-only": &f.changedOnly, "--fail-expectations": &f.failExpect, "--fail-no-expectation": &f.expectRequired,
+		"--changed-only": &f.changedOnly, "--by-week": &f.byWeek, "--fail-expectations": &f.failExpect, "--fail-no-expectation": &f.expectRequired,
 		"--fail-missed": &f.failMissed, "--depends-count-catches": &f.dependsCountMissed, "--loaded-rules": &f.loadedRules, "--loki-loaded-rules": &f.lokiLoaded,
 		"--fail-unreplayed": &f.failUnreplayed, "--linked-only": &f.opts.LinkedOnly, "--match-strict": &f.opts.MatchStrict,
 	}
@@ -965,6 +1011,11 @@ func readFlagsAs(rn *flagNames, args []string, serve func(name, val string) (boo
 			}
 		case "--compare":
 			f.compare = append(f.compare, val)
+		case "--sweep":
+			if val == "" {
+				return nil, errors.New("--sweep needs the name of an alert rule")
+			}
+			f.sweep = val
 		case "--expect":
 			f.expect = val
 		case "--expect-before":
@@ -1133,6 +1184,9 @@ func readFlagsAs(rn *flagNames, args []string, serve func(name, val string) (boo
 			f.promTenant = val
 		case "--since":
 			f.since, err = dur(time.Minute)
+			f.sinceSet = true
+		case "--incident":
+			f.incident = val
 		case "--from", "--to":
 			t, perr := time.Parse(time.RFC3339, val)
 			if perr != nil {
@@ -1379,16 +1433,18 @@ func checkFlags(f *verdictFlags, serve func(name, val string) (bool, error)) (*v
 		for _, no := range []struct {
 			on   bool
 			flag string
-		}{{f.firings != "", "--firings"}, {f.firingsPrefix != "", "--firings-prefix"}, {len(f.compare) > 0, "--compare"}, {f.changedOnly, "--changed-only"},
+		}{{f.firings != "", "--firings"}, {f.firingsPrefix != "", "--firings-prefix"}, {len(f.compare) > 0, "--compare"}, {f.changedOnly, "--changed-only"}, {f.byWeek, "--by-week"},
 			{f.expect != "" || f.expectBefore != "" || f.failExpect || f.expectRequired || f.failMissed, "--expect, --expect-before, --fail-expectations, --fail-no-expectation or --fail-missed: they hold a change to the rules, which --compare backtests"},
 			{f.dependsCountMissed, "--depends-count-catches: it goes with --fail-missed, which --compare backtests"},
+			{f.incident != "", "--incident"},
 			{f.json, "--json"}, {f.csv, "--csv: ask /api/v1/report?format=csv"}, {f.redact, "--redact: ask /api/v1/report?redact=true"}, {f.markdown, "--markdown"}, {f.metrics, "--metrics"}, {f.checkFirings != "", "--check-firings: it reads what a cloud's alarms fired from the firings copied in, with --firings-token-file"}, {f.push != "", "--push: scrape /metrics instead"},
 			{!f.from.IsZero(), "--from"}, {!f.to.IsZero(), "--to"}, {len(f.rules) > 1, "--rules more than once: give a directory"},
 			{slices.ContainsFunc(f.rules, func(rf ruleFile) bool { return !rf.from.IsZero() }), "--rules FILE@TIME: serve records each version itself, and takes earlier ones with --rules-history"},
 			{f.progressSet, "--progress"}, {f.failUnreplayed, "--fail-unreplayed"},
 			{f.failNothingSet, "--fail-nothing-replayed"}, {f.checkNoDataSet, "--check-no-data"},
 			{f.draft != "", "--draft-expectations: ask GET /api/v1/expectations/draft"},
-			{f.extrasSet, "--extras-timeout: each run's steps after the replays take what --timeout leaves"}} {
+			{f.extrasSet, "--extras-timeout: each run's steps after the replays take what --timeout leaves"},
+			{f.sweep != "", "--sweep"}} {
 			if no.on {
 				return nil, fmt.Errorf("lapilli serve doesn't take %s", no.flag)
 			}
@@ -1428,10 +1484,16 @@ func checkFlags(f *verdictFlags, serve func(name, val string) (bool, error)) (*v
 		}
 		return f, validHistory(f)
 	}
+	if err := f.validSweep(); err != nil {
+		return nil, err
+	}
 	if err := f.validResponses(); err != nil {
 		return nil, err
 	}
 	if err := f.validNotifications(); err != nil {
+		return nil, err
+	}
+	if err := f.validIncident(); err != nil {
 		return nil, err
 	}
 	if f.checkContent {
@@ -1492,6 +1554,8 @@ func checkFlags(f *verdictFlags, serve func(name, val string) (bool, error)) (*v
 		return nil, errors.New("--compare doesn't go with --metrics or --push")
 	case f.changedOnly && len(f.compare) == 0:
 		return nil, errors.New("--changed-only goes with --compare")
+	case f.byWeek && len(f.compare) == 0:
+		return nil, errors.New("--by-week cuts --compare's report by week: it goes with --compare")
 	case f.failMissed && len(f.compare) == 0:
 		return nil, errors.New("--fail-missed holds a change to the rules to the incidents those in place catch: it goes with --compare")
 	case f.failMissed && f.incidents == "" && !f.anyImpact():
@@ -1783,6 +1847,17 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 		f.opts.To = now().Truncate(f.step)
 		f.opts.From = f.opts.To.Add(-f.since)
 	}
+	// With --incident the incidents are read first: the period may be
+	// the incident's.
+	var incs []incident.Incident
+	incsRead := false
+	if f.incident != "" {
+		var err error
+		if incs, err = f.readOneIncident(now()); err != nil {
+			return fail(err)
+		}
+		incsRead = true
+	}
 
 	versions, err := loadVersions(f)
 	if err != nil {
@@ -1850,8 +1925,7 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 	if f.checkContent {
 		return runContent(ctx, f, versions, stdout, stderr)
 	}
-	var incs []incident.Incident
-	if f.incidents != "" {
+	if f.incidents != "" && !incsRead {
 		if incs, err = incident.Load(f.incidents); err != nil {
 			return fail(err)
 		}
@@ -1937,6 +2011,19 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 				c = verdict.NewRedactor(f.redactKey).Comparison(c)
 			}
 			switch {
+			case f.incident != "":
+				// The incident asked about, not the comparison: nothing is
+				// replayed, so no catches are shown for it.
+				i := slices.IndexFunc(incs, func(x incident.Incident) bool { return x.ID == f.incident && x.Start.Equal(f.incidentStart) })
+				if i < 0 {
+					return fail(errors.New("--incident " + verdict.Clean(f.incident) + ": not among the incidents read"))
+				}
+				v := verdict.ViewIncidentUnchanged(incs[i])
+				if f.json {
+					err = verdict.JSON(stdout, v)
+				} else {
+					err = v.Text(stdout, shownLoc)
+				}
 			case f.json:
 				err = verdict.JSON(stdout, c)
 			case f.markdown:
@@ -1981,6 +2068,15 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 	}
 	warnHistories(stderr, versions)
 	f.placeFromAPI(ctx, h, stderr, versions, was, same, before, after)
+	// With the rules known, the incident's period goes on as long as the
+	// slowest of them may take to fire.
+	if f.incidentDerived {
+		sets := [][]rules.Rule{was}
+		for _, v := range versions {
+			sets = append(sets, v.Rules)
+		}
+		f.widenIncidentPeriod(now().Truncate(f.step), incidentPad(f.step, sets...))
+	}
 
 	// With rules to replay, --firings is firings recorded elsewhere, to be
 	// judged with theirs: read now, as a name both have is refused before
@@ -2018,6 +2114,10 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 
 	if err := f.readDepends(ctx, h); err != nil {
 		return fail(err)
+	}
+
+	if f.sweep != "" {
+		return runSweep(ctx, f, h, versions, incs, shownLoc, stdout, stderr)
 	}
 
 	var known []rules.Rule
@@ -2109,6 +2209,11 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 				leftAlone = verdict.Judge(ranAlike[0], firedAlike[0], incs, ol)
 			}
 			cmp.HoldMissed(leftAlone)
+		}
+		// After HoldMissed: an incident is lost in a week as --fail-missed
+		// says it is.
+		if f.byWeek {
+			cmp.ByWeeks()
 		}
 	case len(versions) > 0:
 		known, fs = replay.Run(ctx, h, versions, f.opts.From, f.opts.To, f.step, f.parallel)
@@ -2232,7 +2337,9 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 		// Cut is what a step says it didn't finish, as time ran out: not
 		// the time read after it, which may run out after the last one.
 		cut := false
-		if len(versions) == 1 && !brief {
+		// With --incident, the steps that look at the rules over the period
+		// are skipped: of an incident's hours, they say nothing.
+		if len(versions) == 1 && !brief && f.incident == "" {
 			var done bool
 			rep.Suggestions, done = source.Suggest(ectx, h, versions[0].Rules, rep, incs, f.opts, f.step, f.parallel, nil)
 			cut = cut || !done && ectx.Err() != nil
@@ -2250,7 +2357,7 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 		}
 		// With no record, what the firings of the rules that fired most were:
 		// how many went well past their bound, and from which alerts.
-		if !brief && rep.Unjudged > 0 && len(versions) > 0 {
+		if !brief && f.incident == "" && rep.Unjudged > 0 && len(versions) > 0 {
 			var err error
 			rep.Unrecorded, err = source.Unrecorded(ectx, h, versions, rep, source.Judged(rep.Firings), f.step)
 			cut = cut || err != nil && ectx.Err() != nil
@@ -2259,7 +2366,7 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 			}
 		}
 		// Of the rules that never fired, those that read no series at all.
-		if !brief && !f.noCheckNoData && len(versions) > 0 {
+		if !brief && f.incident == "" && !f.noCheckNoData && len(versions) > 0 {
 			err := source.NoData(ectx, h, versions, rep, rep.From, rep.To, f.step)
 			cut = cut || err != nil && ectx.Err() != nil
 			if err != nil && ectx.Err() == nil {
@@ -2307,6 +2414,8 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 		return verdict.Text(w, shown, shownLoc)
 	}
 	switch {
+	case f.incident != "":
+		err = f.showIncident(stdout, rep, cmp, shownLoc)
 	case f.json && cmp != nil:
 		err = verdict.JSON(stdout, shownCmp)
 	case f.markdown:
@@ -2418,7 +2527,15 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 			gated = true
 		}
 	}
-	if cmp != nil && f.failMissed && len(cmp.Missed) > 0 {
+	switch {
+	case cmp != nil && f.failMissed && f.incident != "":
+		// Only the incident shown: another in the same hours is judged,
+		// and may be lost, but it isn't what was asked about.
+		if f.incidentLost(cmp) {
+			fmt.Fprintf(stderr, "lapilli verdict: the change leaves incident %s, which a rule caught before it, caught by no rule (--fail-missed)\n", verdict.Clean(f.incident))
+			gated = true
+		}
+	case cmp != nil && f.failMissed && len(cmp.Missed) > 0:
 		fmt.Fprintf(stderr, "lapilli verdict: %s\n", missedSaid(len(cmp.Missed)))
 		gated = true
 	}

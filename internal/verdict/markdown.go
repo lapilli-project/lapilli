@@ -140,6 +140,11 @@ func CompareMarkdown(w io.Writer, c *Comparison, loc *time.Location) error {
 		}
 	}
 	parts = append(parts, totals)
+	// The weeks, a handful of rows, before the tables that can run long:
+	// a comment too large is cut from its end.
+	if c.ByWeek != nil {
+		parts = append(parts, byWeekMarkdown(c, loc))
+	}
 	// What the change does to what the rules are expected to do: right
 	// after the totals, as a reviewer's first question.
 	if c.Expectations != nil {

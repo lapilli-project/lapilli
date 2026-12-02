@@ -230,8 +230,15 @@ period's start is replayed as it fired (0.72). Still to do:
 A noisy rule gets a longer `for` that would quiet it; a rule that nearly caught
 an incident nothing caught gets the shorter `for`, or the number short of its
 threshold, that would have. With no incident written down, nothing is
-noisy: a rule that fires as often says what its firings were (0.41).
+noisy: a rule that fires as often says what its firings were (0.41). A
+rule's number and `for` can be swept together over the period, the last 7
+days kept apart to check on (`--sweep`), and one incident backtested on its
+own, for a retro (`--incident`)
+([docs/design/backtestcases.md](docs/design/backtestcases.md)).
 
+- `--sweep` and `--incident` through `lapilli serve`, its pages and its MCP
+  tools: today `lapilli verdict` alone. A Grafana rule's number swept: its
+  `for` is in its states, so each pair would be a replay of its own.
 - What a rule's firings were with no record is said of one bound, a
   range, and comparisons joined by `and`, `or` and `unless` where they
   decide the condition (0.70); a value beside them under `or`, or a
@@ -354,7 +361,11 @@ not known, said (`missed_limited`) (0.72). A recording rule a change makes
 is written into the queries of the alerts that read it, on both sides, so
 the backtest shows what the change would record, and an alert reading a
 recording rule taken away reads nothing after it (0.75.3,
-[docs/design/recordingrules.md](docs/design/recordingrules.md)). Still to do:
+[docs/design/recordingrules.md](docs/design/recordingrules.md)). A
+comparison can be cut by week (`--by-week`), to see whether a change does
+the same each week. Still to do:
+
+- `--by-week` in a pull request backtest through `lapilli serve`.
 
 - A Grafana rule that reads a recording rule a change makes: its graph's
   queries are still replayed against what was recorded. A recording rule in

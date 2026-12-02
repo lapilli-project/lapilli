@@ -32,6 +32,8 @@ docs/를 변경할 때마다 다시 써서 만든 사본입니다. Lapilli가 �
   언제 울렸는지, 니어 미스, 바뀐 규칙
 - [`lapilli verdict` 사용법](../verdict.md): 명령, 만들어 주는 리포트, 읽는 데이터
   소스와 속도, 실패하는 경우
+- [질문별 백테스트](../backtest-questions.md): 매주, 병합 전, 새 규칙, 인시던트 회고,
+  임계값과 `for` 고르기, 변경이 매주 같은지, 그리고 Lapilli가 답하지 않는 것
 - [숫자의 의미](../numbers.md): 각 숫자가 무엇인지, 그리고 Lapilli 없이 리포트에서
   다시 세는 방법
 - [알림이 울렸을 때 사람이 한 일](../responses.md): `--responses`, `--rollouts`,

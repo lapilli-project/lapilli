@@ -904,6 +904,47 @@ func (b Bound) Steps() []float64 {
 	return out
 }
 
+// sweepMost is how many round numbers a sweep tries on each side of a
+// bound's own.
+const sweepMost = 4
+
+// Sweep are the numbers to try for b: its own, up to four round numbers on
+// the side that holds more, out to its Furthest and spread over its Steps,
+// the furthest included, and up to four on the other side, as far in the
+// same steps; from the one that holds most to the one that holds least,
+// each once and each a finite number. Nil for a bound whose number is 0.
+func (b Bound) Sweep() []float64 {
+	if b.Value == 0 {
+		return nil
+	}
+	steps := b.Steps()
+	n := len(steps)
+	at, x := b.grid(b.Value)
+	out := []float64{b.Value}
+	m := min(sweepMost, n)
+	for i := 1; i <= m; i++ {
+		// The i-th of m evenly spread picks of the n steps, the last of
+		// them the furthest; the other side goes as many steps the other
+		// way, from the first round number past b's own.
+		j := (i*n+m-1)/m - 1
+		out = append(out, steps[j])
+		if b.Lowers() {
+			out = append(out, at(math.Floor(x)+1+float64(j)))
+		} else {
+			out = append(out, at(math.Ceil(x)-1-float64(j)))
+		}
+	}
+	// Past the largest number a float holds the round numbers are infinite or
+	// the same one again: not ones to try.
+	out = slices.DeleteFunc(out, func(v float64) bool { return math.IsInf(v, 0) || math.IsNaN(v) })
+	slices.Sort(out)
+	out = slices.Compact(out)
+	if !b.Lowers() {
+		slices.Reverse(out)
+	}
+	return out
+}
+
 // grid is the bound's round numbers, k of them from nothing at(k), and v
 // in them.
 func (b Bound) grid(v float64) (at func(k float64) float64, x float64) {

@@ -162,6 +162,10 @@ Before a change to the rules:
                       the firings are counted, not judged
   --changed-only      with --compare, replay only the rules that differ:
                       much faster, but an incident shows only their catches
+  --by-week           with --compare, add the report cut by week, counted
+                      back from the period's end: in each, how many black
+                      stones before and after, and the incidents lost or
+                      gained, and in how many weeks black stones are fewer
   --markdown          with --compare, the report as Markdown, to post on a
                       pull request or a merge request: under 64,000
                       characters, and what comes from the rules written so
@@ -311,6 +315,14 @@ Is the replay right?
 
 What went wrong (with --compare, if you have them):
   --incidents FILE    incidents written down, in YAML; see below
+  --incident ID       with --incidents, show the one incident with this id:
+                      the rules that caught it and how soon, what fired
+                      once it was over, and the near misses. Without
+                      --from, --to and --since, the period is the incident
+                      and the longest lead and an hour around it, longer
+                      after it for a rule with a long "for". Every
+                      incident is still judged. With --compare, each side's
+                      catches and how the change moves it. Text or --json
   --impact PROMQL     an expression that returns something while users are
                       hurt, such as a 5xx ratio above 1%; its windows become
                       incidents too, so a thin incident log still works. By
@@ -413,6 +425,25 @@ When:
                       reads earlier still. PATTERN=DUR for only the rules
                       whose name, or the file or cloud they came from,
                       matches (repeatable; the first that matches counts)
+
+Which number, which "for":
+  --sweep RULE        replay the alert rule named RULE with other numbers
+                      and "for"s over the period, and judge each pair
+                      against the incidents: firings, black stones,
+                      incidents caught and how soon. Of a rule with one
+                      number its condition compares a value with (not a
+                      Grafana rule's) it tries round numbers either side
+                      of its own; else only the "for", and says why. With
+                      14 days or more, the last 7 are kept apart to see
+                      whether what looks best holds. It picks nothing; a
+                      row is one to try in a pull request, backtested with
+                      --compare. Needs --incidents or --impact; with
+                      --json, every pair. Not with --compare, --alerts,
+                      --firings, --markdown, --csv, --metrics, --expect,
+                      --draft-expectations, --push,
+                      --slack-webhook-file, --rules-history, --rules
+                      FILE@TIME, --check-replay, --check-content or
+                      --redact
 
 Judging:
   --lead DUR          a firing up to this long before an incident starts

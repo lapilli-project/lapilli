@@ -948,6 +948,24 @@ func (x *Redactor) Comparison(c *Comparison) *Comparison {
 	}
 	// PassedOver is Lapilli's own words and counts: kept, a copy.
 	out.PassedOver = maps.Clone(c.PassedOver)
+	// The weeks hold dates and counts, no name: kept, in UTC as the
+	// period is.
+	if c.ByWeek != nil {
+		out.ByWeek = make([]Week, len(c.ByWeek))
+		for i, w := range c.ByWeek {
+			w.From, w.To = utc(w.From), utc(w.To)
+			out.ByWeek[i] = w
+		}
+	}
+	if c.Summary != nil && c.Summary.Weeks != nil {
+		sum, t := *c.Summary, *c.Summary.Weeks
+		t.LostIn = make([]time.Time, len(c.Summary.Weeks.LostIn))
+		for i, at := range c.Summary.Weeks.LostIn {
+			t.LostIn[i] = utc(at)
+		}
+		sum.Weeks = &t
+		out.Summary = &sum
+	}
 	out.Unreplayed = x.unreplayed(c.Unreplayed)
 	return &out
 }
