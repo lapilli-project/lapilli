@@ -209,7 +209,11 @@ func TestInlineWhy(t *testing.T) {
 		{"Grafana recording", Rule{Name: "A", Expr: `r:a`}, changedA.was, []Recording{{Record: "r:a", Expr: "0f0f", From: RecordedGrafana}}, whyNotPromQL, []string{"r:a"}, true},
 		{"too long", Rule{Name: "A", Expr: `r:a`}, []Recording{{Record: "r:a", Expr: big}}, nil, whyTooLong, []string{"r:a"}, true},
 		{"too long by reading it often", Rule{Name: "A", Expr: strings.Repeat("r:a + ", 400) + "1"}, changedA.was, changedA.is, whyTooLong, []string{"r:a"}, true},
-		{"a read that can't be told", Rule{Name: "A", Expr: `r:a offset (5*60)`}, changedA.was, changedA.is, whyNamePattern, []string{"r:a"}, true},
+		{"a read that can't be told", Rule{Name: "A", Expr: `r:a offset (5*60)`}, changedA.was, changedA.is, whyUnreadable, []string{"r:a"}, true},
+		{"an offset with a space after its sign", Rule{Name: "A", Expr: `r:a offset - 5m`}, changedA.was, changedA.is, whyUnreadable, []string{"r:a"}, true},
+		{"a read that can't be told in a recording rule", Rule{Name: "A", Expr: `r:b`}, []Recording{{Record: "r:a", Expr: "rate(e[5m])"}, {Record: "r:b", Expr: "r:a offset (5*60)"}}, changedA.is, whyUnreadable, []string{"r:a", "r:b"}, true},
+		{"a name given twice", Rule{Name: "A", Expr: `r:a{__name__="r:a"}`}, changedA.was, changedA.is, whyUnreadable, []string{"r:a"}, true},
+		{"a pattern and a read that can't be told", Rule{Name: "A", Expr: `r:a offset (5*60) + {__name__=~"r:.*"}`}, changedA.was, changedA.is, whyNamePattern, []string{"r:a"}, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			s, b, a, reads := in.Recorded([]Rule{c.rule}, nil, nil, c.was, c.is)

@@ -384,7 +384,7 @@ func (d *differing) read(r Rule) (names []string, why string, listed bool) {
 		return nil, "", false
 	}
 	seen := map[string]bool{}
-	pattern := false
+	pattern, unreadable := false, false
 	scan := func(expr string) bool {
 		_, reads, err := readsOf(expr, d.differ)
 		if err != nil {
@@ -395,7 +395,8 @@ func (d *differing) read(r Rule) (names []string, why string, listed bool) {
 				seen[x.name] = true
 				names = append(names, x.name)
 			}
-			pattern = pattern || x.pattern || x.unreadable
+			pattern = pattern || x.pattern
+			unreadable = unreadable || x.unreadable
 		}
 		return len(reads) > 0
 	}
@@ -416,8 +417,11 @@ func (d *differing) read(r Rule) (names []string, why string, listed bool) {
 		return nil, "", false
 	}
 	slices.Sort(names)
-	if pattern {
+	switch {
+	case pattern:
 		return names, whyNamePattern, true
+	case unreadable:
+		return names, whyUnreadable, true
 	}
 	return names, "", true
 }
@@ -556,8 +560,13 @@ func (w *writer) rewrite(expr string, depth int) (string, int, string) {
 		return "", 0, whyUnreadable
 	}
 	for _, r := range reads {
-		if r.pattern || r.unreadable {
+		if r.pattern {
 			return "", 0, whyNamePattern
+		}
+	}
+	for _, r := range reads {
+		if r.unreadable {
+			return "", 0, whyUnreadable
 		}
 	}
 	out := expr
