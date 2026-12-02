@@ -12,7 +12,7 @@ import (
 
 // inliningStub says rules.Inlining is still the stub that writes nothing:
 // the tests that need the real one are skipped until it is false.
-const inliningStub = true
+const inliningStub = false
 
 // writtenHistory answers what rules.Inlining writes of an alert that reads
 // the recording rule sum by (job) (rate(x[5m])): the query holds the
