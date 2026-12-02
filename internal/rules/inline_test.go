@@ -485,3 +485,34 @@ func TestInlineChainDepthIsExact(t *testing.T) {
 		}
 	}
 }
+
+// A recording rule that reads names by a pattern reads a name that differs
+// when the pattern may match it: so it differs too, and an alert that reads
+// it is listed, with the pattern as why.
+func TestInlineRecordingRuleReadsByPattern(t *testing.T) {
+	in := Inlining{Every: time.Minute}
+	for _, c := range []struct {
+		name, expr string
+		differs    bool
+	}{
+		{"a pattern that matches", `sum({__name__=~"r:a"})`, true},
+		{"a pattern that matches by a prefix", `sum({__name__=~"r:.+", job="x"})`, true},
+		{"a name it can't be told", `sum({job="x"})`, true},
+		{"a pattern that matches nothing", `sum({__name__=~"q:.+"})`, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			p := []Recording{{Record: "r:p", Expr: c.expr}}
+			_, b, a, reads := in.Recorded([]Rule{{Name: "A", Expr: `r:p > 1`}}, nil, nil, append(p, changedA.was...), append(p, changedA.is...))
+			if !c.differs {
+				if len(reads) != 0 || len(b) != 0 || len(a) != 0 {
+					t.Errorf("%+v", reads)
+				}
+				return
+			}
+			want := []RecordingRead{{Rule: "A", Records: []string{"r:a", "r:p"}, Why: whyNamePattern}}
+			if !reflect.DeepEqual(reads, want) || len(b) != 0 || len(a) != 0 {
+				t.Errorf("%+v", reads)
+			}
+		})
+	}
+}
