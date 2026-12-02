@@ -49,7 +49,7 @@ gives each precision the range it could be in, with 95% confidence:
 ([verdict.md](verdict.md#how-little-a-precision-rests-on)). Beside a
 backtest on a proposal's page, `lapilli serve` shows the track record of
 backtests made before, and says the range itself when the version proposed
-fired under ten times ([design/howsure.md](design/howsure.md)).
+had under ten firings judged ([design/howsure.md](design/howsure.md)).
 
 ## Does the change do the same each week?
 

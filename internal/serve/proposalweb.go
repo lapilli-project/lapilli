@@ -216,14 +216,14 @@ type btTable struct {
 	// Short says the span is under a week: told, as a pattern by the day
 	// or the hour may not show in it, and the change may still be approved.
 	Short bool
-	// Few says the version proposed fired, and was judged, under
-	// fewJudgedUnder times, so little that its share catching something
-	// could be anywhere in a range: told, as Short is, not held. Of the
-	// firings the backtest kept (FewFired), FewCaught caught something
-	// (FewCaught), and the share is in FewLow to FewHigh percent.
-	Few                 bool
-	FewFired, FewCaught int
-	FewLow, FewHigh     int
+	// Few says the version proposed had under fewJudgedUnder firings
+	// judged, so little that its share catching something could be
+	// anywhere in a range: told, as Short is, not held. Of the firings
+	// judged (FewJudged), FewCaught caught something, and the share is in
+	// FewLow to FewHigh percent.
+	Few                  bool
+	FewJudged, FewCaught int
+	FewLow, FewHigh      int
 	// Undoes is, for an undo, the change it undoes, whose backtest this is,
 	// read the other way: with the change beside after undoing it. Sooner
 	// are the incidents caught sooner once it is undone, those the change
@@ -267,12 +267,15 @@ func btTableOf(bt *backtest, noRecord bool) *btTable {
 const fewJudgedUnder = 10
 
 // fewJudged sets Few for a backtest with a record, that can tell, and
-// whose version proposed fired and was judged from once to under
-// fewJudgedUnder times. The backtest keeps the firings and those that
-// caught something, not those with no record at their time apart: with a
-// record kept for the period, they are the firings judged.
+// whose version proposed had from one to under fewJudgedUnder firings
+// judged: those at a time with a record, which the backtest keeps (Judged)
+// apart from the firings, a span partly recorded having both. A backtest
+// kept before it did has no count, and no notice.
 func (x *btTable) fewJudged(bt *backtest) {
-	n := bt.After.Firings
+	if bt.After.Judged == nil {
+		return
+	}
+	n := *bt.After.Judged
 	if x.NoRecord || x.Cant != "" || x.Unfinished || n < 1 || n >= fewJudgedUnder {
 		return
 	}
@@ -280,7 +283,7 @@ func (x *btTable) fewJudged(bt *backtest) {
 	if !ok {
 		return
 	}
-	x.Few, x.FewFired, x.FewCaught = true, n, bt.After.White
+	x.Few, x.FewJudged, x.FewCaught = true, n, bt.After.White
 	x.FewLow, x.FewHigh = int(math.Round(100*low)), int(math.Round(100*high))
 }
 

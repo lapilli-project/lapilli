@@ -3905,11 +3905,9 @@
  "1 proposal": "変更提案 1 件",
  "%d tasks": "タスク %d 件",
  "1 task": "タスク 1 件",
- "fired more than predicted": "予測より多く発報",
- "fired fewer than predicted": "予測より少なく発報",
- "Of the changes to rules measured so far (%d), %d came out as predicted, %d fired more than predicted and %d fewer.": "これまでに測定したルールの変更 %d 件のうち、%d 件は予測どおりで、%d 件は予測より多く、%d 件は少なく発報しました。",
- "Of this rule's own (%d), %d came out as predicted, %d fired more than predicted and %d fewer.": "このルール自身の変更 %d 件のうち、%d 件は予測どおりで、%d 件は予測より多く、%d 件は少なく発報しました。",
- "As proposed it fired %d times over the backtest, %d of them catching something: too few to know its share well, which could be anywhere from %d%% to %d%%.": "提案どおりだと、バックテストの間に %d 回発火し、そのうち %d 回が検知ありでした。割合を知るには少なすぎて、%d%% から %d%% のどこにでもなり得ます。",
- "As proposed it fired once over the backtest, and it caught something: too few to know its share well, which could be anywhere from %d%% to %d%%.": "提案どおりだと、バックテストの間に 1 回発火し、検知ありでした。割合を知るには少なすぎて、%d%% から %d%% のどこにでもなり得ます。",
- "As proposed it fired once over the backtest, and it caught nothing: too few to know its share well, which could be anywhere from %d%% to %d%%.": "提案どおりだと、バックテストの間に 1 回発火し、検知なしでした。割合を知るには少なすぎて、%d%% から %d%% のどこにでもなり得ます。"
+ "fired more than predicted": "予測より多く発火",
+ "fired fewer than predicted": "予測より少なく発火",
+ "Of the changes to rules measured so far (%d), %d came out as predicted, %d fired more than predicted and %d fewer.": "これまでに測定したルールの変更 %d 件のうち、%d 件は予測どおりで、%d 件は予測より多く、%d 件は少なく発火しました。",
+ "Of this rule's own (%d), %d came out as predicted, %d fired more than predicted and %d fewer.": "このルール自身の変更 %d 件のうち、%d 件は予測どおりで、%d 件は予測より多く、%d 件は少なく発火しました。",
+ "Of its firings as proposed over the backtest that could be judged (%d), %d caught something: too few to know its share well, which could be anywhere from %d%% to %d%%.": "提案どおりだと、バックテストの間の発火のうち判定できたもの (%d 件) で、%d 件が検知ありでした。割合を知るには少なすぎて、%d%% から %d%% のどこにでもなり得ます。"
 }

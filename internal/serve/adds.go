@@ -1241,7 +1241,12 @@ func (s *Server) addBacktest(ctx context.Context, c *checked) (*backtest, error)
 		return nil, err
 	}
 	no := !kept
-	return &backtest{From: c.out.From, To: c.out.To, After: side{Firings: c.out.Fired[1], White: c.out.Caught[1]},
+	after := side{Firings: c.out.Fired[1], White: c.out.Caught[1]}
+	if x := c.sides[1]; x != nil {
+		j := x.Judged()
+		after.Judged = &j
+	}
+	return &backtest{From: c.out.From, To: c.out.To, After: after,
 		Lost: []string{}, Gained: []string{}, Later: []string{}, Unfinished: c.out.Unfinished, NoRecord: &no, At: s.now().UTC().Truncate(time.Second)}, nil
 }
 

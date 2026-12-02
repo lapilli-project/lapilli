@@ -76,10 +76,12 @@ scripts as well as people. It changes no judgement: a rule is noisy by
 `--noisy-firings` and `--noisy-precision` as before, whatever its range.
 
 On a proposal's page, where a person approves a change on its backtest,
-the range is said without a flag when the version proposed fired, and was
-judged, fewer than ten times over the backtest: a notice beside the
+the range is said without a flag when fewer than ten of the firings of the
+version proposed over the backtest could be judged: a notice beside the
 backtest's other warnings (a span under a week, no record) that says how
-many caught something of how many, and the range. Ten is about where the
+many of those caught something, and the range. A span partly recorded has
+firings that couldn't be judged, and they aren't counted; a backtest kept
+before the count was has none, and no notice. Ten is about where the
 range narrows to half: a rule that catches 5 of 10 could catch anywhere
 from 24% to 76%. With no record, the firings aren't judged and nothing is
 said.

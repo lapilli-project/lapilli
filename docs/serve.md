@@ -839,7 +839,7 @@ side are what came of it, as firings a week, incidents caught, firings
 fewer since than at the rule's rate before (a rule written counts as
 more), and whether it came out as predicted: within a quarter, or two
 firings a week, of what the replay said, scaled by how the week before it
-compares with the weeks around it. One that didn't says which way: it fired
+compares with the weeks before it. One that didn't says which way: it fired
 more than predicted, or fewer (`off`: `more` or `fewer` in the API). Beside them: the weeks before
 `lapilli serve` began and the latest (precision, firings and ● a week,
 incidents missed); whether the record is kept up (two weeks without an
