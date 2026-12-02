@@ -223,17 +223,17 @@ func (c *Comparison) byWeekOnly() (string, bool) {
 // Markdown; loc says the zone of the dates.
 func (c *Comparison) weekTallyText(loc *time.Location) string {
 	t := c.weekTally()
-	stones := "black stones"
+	stones, few := "black stones", "judged firings (white or black)"
 	if !c.judged() {
 		// Nothing judged: each firing is black, and the weeks are
 		// compared by how many fired.
-		stones = "firings"
+		stones, few = "firings", "firings"
 	}
 	counted := t.FewerBlack + t.AsManyBlack + t.MoreBlack
 	var s string
 	switch {
 	case counted == 0:
-		s = fmt.Sprintf("Every one of the %s has under %d firings of the rules that differ: too few to say.", plural(t.Weeks, "week", "weeks"), TooFewFirings)
+		s = fmt.Sprintf("Every one of the %s has under %d %s of the rules that differ: too few to say.", plural(t.Weeks, "week", "weeks"), TooFewFirings, few)
 	default:
 		var parts []string
 		for _, p := range []struct {
@@ -263,7 +263,7 @@ func (c *Comparison) weekTallyText(loc *time.Location) string {
 			s = fmt.Sprintf("Not the same each week: %s after the change are %s, of the %s counted.", stones, list, plural(counted, "whole week", "whole weeks"))
 		}
 		if t.TooFew > 0 {
-			s += fmt.Sprintf(" %s under %d firings of the rules that differ, too few to count.", plural(t.TooFew, "week has", "weeks have"), TooFewFirings)
+			s += fmt.Sprintf(" %s under %d %s of the rules that differ, too few to count.", plural(t.TooFew, "week has", "weeks have"), TooFewFirings, few)
 		}
 	}
 	if len(t.LostIn) > 0 {
@@ -283,7 +283,11 @@ func (c *Comparison) weekLeftOut() string {
 	if n == 0 {
 		return ""
 	}
-	return fmt.Sprintf("Left out of the weekly counts: %s that differ couldn't be replayed on one side or both.", plural(n, "rule", "rules"))
+	verb := "differ"
+	if n == 1 {
+		verb = "differs"
+	}
+	return fmt.Sprintf("Left out of the weekly counts: %s that %s couldn't be replayed on one side or both.", plural(n, "rule", "rules"), verb)
 }
 
 // weekCells are a week's cells, before → after: fired, caught, nothing,

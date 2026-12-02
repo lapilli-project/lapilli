@@ -144,7 +144,7 @@ func TestByWeeksTally(t *testing.T) {
 	if err := byWeekText(&out, c, time.UTC); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out.String(), "Not the same each week: black stones after the change are fewer in 1 week, as many in 1 week and more in 1 week, of the 3 whole weeks counted.") || !strings.Contains(out.String(), "1 week has under 3 firings of the rules that differ, too few to count.") {
+	if !strings.Contains(out.String(), "Not the same each week: black stones after the change are fewer in 1 week, as many in 1 week and more in 1 week, of the 3 whole weeks counted.") || !strings.Contains(out.String(), "1 week has under 3 judged firings (white or black) of the rules that differ, too few to count.") {
 		t.Errorf("text:\n%s", out.String())
 	}
 }
@@ -175,7 +175,7 @@ func TestByWeeksEveryWeekTooFew(t *testing.T) {
 	if got := c.Summary.Weeks; got.TooFew != 2 || got.FewerBlack+got.AsManyBlack+got.MoreBlack != 0 {
 		t.Errorf("tally = %+v", got)
 	}
-	if s := c.weekTallyText(time.UTC); !strings.Contains(s, "Every one of the 2 weeks has under 3 firings") {
+	if s := c.weekTallyText(time.UTC); !strings.Contains(s, "Every one of the 2 weeks has under 3 judged firings (white or black) of the rules that differ") {
 		t.Errorf("tally text = %q", s)
 	}
 }
@@ -397,7 +397,7 @@ func TestByWeeksLeavesOutRulesNotReplayed(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, out := range map[string]string{"text": text.String(), "markdown": md.String()} {
-		if !strings.Contains(out, "1 rule that differ couldn't be replayed") && !strings.Contains(out, "1 rule that differs couldn't be replayed") {
+		if !strings.Contains(out, "1 rule that differs couldn't be replayed") || strings.Contains(out, "1 rule that differ couldn't") {
 			t.Errorf("%s says nothing of the rule left out:\n%s", name, out)
 		}
 	}
@@ -496,5 +496,24 @@ func TestWeekNamesCarryTheTimeWhenABoundaryIsntMidnight(t *testing.T) {
 	}
 	if strings.Contains(out.String(), "00:00") {
 		t.Errorf("a time when every boundary is midnight:\n%s", out.String())
+	}
+}
+
+// Judged, a week of firings with no record is too few by the judged ones,
+// and the sentence says so, though the table shows how many fired.
+func TestByWeeksTooFewSaysJudgedFiringsWhenJudged(t *testing.T) {
+	var before, after []Judged
+	for _, d := range []float64{1, 8} {
+		before = append(before, weekFirings("Flappy", d, "none", 20)...)
+		after = append(after, weekFirings("Flappy", d, "none", 20)...)
+	}
+	c := weeklyCmp(14, []string{"Flappy"}, before, after, nil)
+	var out bytes.Buffer
+	if err := byWeekText(&out, c, time.UTC); err != nil {
+		t.Fatal(err)
+	}
+	s := out.String()
+	if !strings.Contains(s, "20 → 20") || !strings.Contains(s, "has under 3 judged firings (white or black) of the rules that differ") || strings.Contains(s, "has under 3 firings") {
+		t.Errorf("the tally doesn't say what it counted:\n%s", s)
 	}
 }
