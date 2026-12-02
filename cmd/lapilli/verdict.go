@@ -1857,6 +1857,7 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 		}
 	}
 	var same, before, after, was []rules.Rule
+	var reads []rules.RecordingRead
 	if len(f.compare) > 0 {
 		var noneSelected error
 		for _, p := range f.compare {
@@ -1899,6 +1900,10 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 			is = versions[0].Rules
 		}
 		same, before, after = source.Split(was, is)
+		// A recording rule that differs is written into the alerts that
+		// read it, on each side; one alike in both sets that reads one is
+		// moved from same into before and after.
+		same, before, after, reads = rules.Inlining{Every: f.step}.Recorded(same, before, after, f.recorded, recordedIs)
 		recs := recordingChanges(f.recorded, recordedIs)
 		if len(before)+len(after) == 0 && len(recs) == 0 {
 			c := &verdict.Comparison{From: f.opts.From, To: f.opts.To, Same: len(same), ChangedOnly: f.changedOnly,
@@ -2070,6 +2075,7 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 		cmp.ChangedOnly = f.changedOnly
 		cmp.LabelRules(before, after)
 		cmp.Recording = recordingChanges(f.recorded, recordedIs)
+		cmp.ReadRecording(reads)
 		cmp.PassedOver = f.passedOver
 		cmp.Summarize(f.incidents != "" || f.anyImpact())
 		if expAfter != nil {

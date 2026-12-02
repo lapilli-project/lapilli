@@ -856,7 +856,7 @@ func TestComparePullRequest(t *testing.T) {
 		{"a group's labels", []string{"verdict", "--rules", labelled, "--compare", inPlace, "--prometheus", "http://p", "--json", "--changed-only"},
 			[]string{`"nothing_changed": false`, `"changed": 1,`, `"team": "shop"`}},
 		{"a recording rule, as text", []string{"verdict", "--rules", recorded, "--compare", inPlace, "--prometheus", "http://p", "--tz", "UTC"},
-			[]string{"Recording rules that differ: shop:errors (changed).\nThe alerts that read them are replayed against what was recorded"}},
+			[]string{"Recording rules that differ: shop:errors (changed).\nThe alerts that read them are replayed with each side's recording rules written into their queries"}},
 	} {
 		code, out, errs := run(c.args...)
 		if code != 0 {
