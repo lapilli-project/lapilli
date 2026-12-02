@@ -150,6 +150,10 @@ Before a change to the rules:
                       the firings are counted, not judged
   --changed-only      with --compare, replay only the rules that differ:
                       much faster, but an incident shows only their catches
+  --by-week           with --compare, add the report cut by week, counted
+                      back from the period's end: in each, how many black
+                      stones before and after, and the incidents lost or
+                      gained, and in how many weeks black stones are fewer
   --markdown          with --compare, the report as Markdown, to post on a
                       pull request or a merge request: under 64,000
                       characters, and what comes from the rules written so
@@ -670,6 +674,8 @@ type verdictFlags struct {
 
 	compare     []string
 	changedOnly bool
+	// byWeek is --by-week.
+	byWeek bool
 	// expect and expectBefore are --expect and --expect-before;
 	// failExpect, --fail-expectations; expectRequired, --fail-no-expectation.
 	expect, expectBefore       string
@@ -875,7 +881,7 @@ func readFlagsAs(rn *flagNames, args []string, serve func(name, val string) (boo
 	// =true or =false says, and refused with anything else.
 	onOffs := map[string]*bool{
 		"--alerts": &f.alerts, "--json": &f.json, "--csv": &f.csv, "--markdown": &f.markdown, "--metrics": &f.metrics,
-		"--changed-only": &f.changedOnly, "--fail-expectations": &f.failExpect, "--fail-no-expectation": &f.expectRequired,
+		"--changed-only": &f.changedOnly, "--by-week": &f.byWeek, "--fail-expectations": &f.failExpect, "--fail-no-expectation": &f.expectRequired,
 		"--fail-missed": &f.failMissed, "--depends-count-catches": &f.dependsCountMissed, "--loaded-rules": &f.loadedRules, "--loki-loaded-rules": &f.lokiLoaded,
 		"--fail-unreplayed": &f.failUnreplayed, "--linked-only": &f.opts.LinkedOnly, "--match-strict": &f.opts.MatchStrict,
 	}
@@ -1394,7 +1400,7 @@ func checkFlags(f *verdictFlags, serve func(name, val string) (bool, error)) (*v
 		for _, no := range []struct {
 			on   bool
 			flag string
-		}{{f.firings != "", "--firings"}, {f.firingsPrefix != "", "--firings-prefix"}, {len(f.compare) > 0, "--compare"}, {f.changedOnly, "--changed-only"},
+		}{{f.firings != "", "--firings"}, {f.firingsPrefix != "", "--firings-prefix"}, {len(f.compare) > 0, "--compare"}, {f.changedOnly, "--changed-only"}, {f.byWeek, "--by-week"},
 			{f.expect != "" || f.expectBefore != "" || f.failExpect || f.expectRequired || f.failMissed, "--expect, --expect-before, --fail-expectations, --fail-no-expectation or --fail-missed: they hold a change to the rules, which --compare backtests"},
 			{f.dependsCountMissed, "--depends-count-catches: it goes with --fail-missed, which --compare backtests"},
 			{f.incident != "", "--incident"},
@@ -1511,6 +1517,8 @@ func checkFlags(f *verdictFlags, serve func(name, val string) (bool, error)) (*v
 		return nil, errors.New("--compare doesn't go with --metrics or --push")
 	case f.changedOnly && len(f.compare) == 0:
 		return nil, errors.New("--changed-only goes with --compare")
+	case f.byWeek && len(f.compare) == 0:
+		return nil, errors.New("--by-week cuts --compare's report by week: it goes with --compare")
 	case f.failMissed && len(f.compare) == 0:
 		return nil, errors.New("--fail-missed holds a change to the rules to the incidents those in place catch: it goes with --compare")
 	case f.failMissed && f.incidents == "" && !f.anyImpact():
@@ -2107,6 +2115,9 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 		cmp.ReadRecording(reads)
 		cmp.PassedOver = f.passedOver
 		cmp.Summarize(f.incidents != "" || f.anyImpact())
+		if f.byWeek {
+			cmp.ByWeeks()
+		}
 		if expAfter != nil {
 			if f.promtool != "" {
 				var is []rules.Rule
