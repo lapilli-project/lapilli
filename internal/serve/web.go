@@ -146,6 +146,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /incidents", s.write(s.postIncident))
 	mux.HandleFunc("POST /incidents/{id}/delete", s.write(s.deleteIncident))
 	mux.HandleFunc("POST /incidents/{id}/decide", s.write(s.decide))
+	mux.HandleFunc("POST /incidents/{id}/backtest", s.teamWrite(s.postIncidentBacktest))
 	mux.HandleFunc("POST /firings/{id}/real", s.write(s.real))
 	s.bulkRoutes(mux)
 	s.verdictRoutes(mux)

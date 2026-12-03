@@ -2439,6 +2439,11 @@ type incidentView struct {
 	Signal *signalOfView
 	// Danger is where one written in the UI is deleted.
 	Danger dangerView
+	// Backtestable says the incident can be backtested with the rules in
+	// effect now, MayBacktest that the reader may; Backtested is what one
+	// asked for says (postIncidentBacktest), only in its response.
+	Backtestable, MayBacktest bool
+	Backtested                *incidentNow
 }
 
 // signalOfView is a named signal as a window's page says it: its "for",
@@ -2577,6 +2582,13 @@ func (s *Server) incidentPage(r *http.Request) (any, error) {
 			break
 		}
 	}
+	no, err := s.incidentRefusal(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	v.Backtestable = no == nil
+	v.MayBacktest = s.mayBacktestIncident(r, o, in)
+	v.Backtested, _ = ctx.Value(incidentBacktestKey{}).(*incidentNow)
 	// Missed, with nothing that nearly caught it, and one to write a rule
 	// for: not a window found from user impact that no one has confirmed.
 	v.Retro = v.Status == "missed" && in.Counts && len(v.Nearly) == 0 && (in.Origin != "impact" || in.State == "confirmed")
