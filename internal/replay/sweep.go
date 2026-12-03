@@ -94,6 +94,11 @@ func Sweep(ctx context.Context, h History, r rules.Rule, b *rules.Bound, numbers
 		mergeSeries(merged, series)
 		series = mergedSeries(merged)
 		for _, n := range numbers {
+			// Each number's "for"s are judged in memory, the history
+			// already read: a sweep given up on stops here.
+			if err := ctx.Err(); err != nil {
+				return err
+			}
 			rn, held := r, series
 			if b != nil {
 				rn = r.WithBound(*b, n)

@@ -107,7 +107,7 @@ its `for` swept alone. With fewer than 5 incidents about the rule, what the
 pairs catch is too few to go by. It picks nothing: an agent proposes a pair
 with `propose`, for a person to approve. One comparison runs at a time, with
 `compare`'s, a sweep is one of the tries an hour as `incident` is, and a
-sweep that runs past `--timeout` is refused.
+sweep that runs past `--timeout`, or 90 seconds, is refused.
 
 Nothing an agent asks for changes anything: `compare`, `incident`, `sweep` and
 `test_expectation` replay and keep nothing. With `--mcp-propose editors`

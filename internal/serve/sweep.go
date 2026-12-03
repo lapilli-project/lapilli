@@ -24,8 +24,11 @@ import (
 // lapilli verdict --sweep says it.
 const sweepFew = 5
 
-// sweepTimeout is what a sweep that ran past --timeout is refused with.
-const sweepTimeout = "the sweep didn't finish within --timeout: nothing is shown of it"
+// sweepTimeout is what a sweep that ran past --timeout, or tryWithin, is
+// refused with. A sweep holds the one comparison and the heavy turn, and the
+// page that asked has two minutes to answer: it is given what a try is, not
+// all of --timeout, which a proposal's backtest has.
+const sweepTimeout = "the sweep didn't finish within --timeout (%s at most): nothing is shown of it"
 
 // sweepRule sweeps the rule in effect the ledger calls name, as lapilli
 // verdict --sweep does (replay.SweepRule), over the twelve weeks to now less
@@ -72,7 +75,7 @@ func (s *Server) sweepRule(ctx context.Context, name string, wait bool) (*verdic
 		return nil, rules.Rule{}, err
 	}
 	o.SomeRules = true
-	rctx, cancel := context.WithTimeout(s.askedFor(ctx), s.cfg.Timeout)
+	rctx, cancel := context.WithTimeout(s.askedFor(ctx), min(s.cfg.Timeout, tryWithin))
 	defer cancel()
 	rep, err := replay.SweepRule(rctx, s.h, verdict.SweepInput{Rule: one[0], Incidents: incs, Options: o}, s.cfg.Step)
 	switch {
@@ -81,9 +84,9 @@ func (s *Server) sweepRule(ctx context.Context, name string, wait bool) (*verdic
 	case ctx.Err() != nil:
 		return nil, rules.Rule{}, err
 	case errors.Is(err, context.DeadlineExceeded), errors.Is(err, prom.ErrPastDeadline):
-		// Past --timeout, or a turn of --max-rate or a backoff that would
-		// end past it.
-		return nil, rules.Rule{}, bad(sweepTimeout)
+		// Past --timeout or tryWithin, or a turn of --max-rate or a backoff
+		// that would end past it.
+		return nil, rules.Rule{}, bad(sweepTimeout, verdict.Duration(min(s.cfg.Timeout, tryWithin)))
 	}
 	// What the history refused, or a Grafana rule's "for" that couldn't
 	// be replayed: said, as a rule that isn't replayed is.

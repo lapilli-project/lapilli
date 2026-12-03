@@ -3974,7 +3974,7 @@
  "this lapilli serve reads no rules of its own: there is nothing to sweep": "이 lapilli serve는 자체 규칙을 읽지 않아서 훑어볼 것이 없어요",
  "it isn't backtested (%s): nothing could be swept": "백테스트하지 않는 규칙이에요(%s). 훑어볼 수 없어요",
  "no backtest has run yet to sweep it against: try again after the first run": "값을 견줄 백테스트가 아직 실행되지 않았어요. 첫 실행 뒤에 다시 시도하세요",
- "the sweep didn't finish within --timeout: nothing is shown of it": "--timeout 안에 끝나지 않아서 보여 드릴 결과가 없어요",
+ "the sweep didn't finish within --timeout (%s at most): nothing is shown of it": "--timeout (최대 %s) 안에 끝나지 않아서 보여 드릴 결과가 없어요",
  "Only %d judged firings: its precision could be anywhere from %d%% to %d%%.": "판정된 알림이 %d건뿐이라, 정탐률은 %d%%에서 %d%% 사이 어디든 될 수 있어요.",
  "The rule couldn't be replayed on one side or both: no week counts its firings.": "이 규칙은 한쪽 또는 양쪽에서 백테스트하지 못했어요. 어느 주도 그 알림을 세지 않아요.",
  "you have asked for as many backtests in the last hour as anyone may: try again later": "지난 한 시간 동안 할 수 있는 만큼 백테스트를 요청했어요. 나중에 다시 시도해 주세요",

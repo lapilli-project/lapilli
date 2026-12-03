@@ -3974,7 +3974,7 @@
  "this lapilli serve reads no rules of its own: there is nothing to sweep": "este lapilli serve no lee reglas propias: no hay nada que probar",
  "it isn't backtested (%s): nothing could be swept": "no se prueba con backtest (%s): no se pudo probar nada",
  "no backtest has run yet to sweep it against: try again after the first run": "aún no se ha ejecutado ningún backtest con el que compararlo: inténtalo de nuevo tras la primera ejecución",
- "the sweep didn't finish within --timeout: nothing is shown of it": "no terminó dentro de --timeout: no se muestra nada",
+ "the sweep didn't finish within --timeout (%s at most): nothing is shown of it": "no terminó dentro de --timeout (%s como máximo): no se muestra nada",
  "Only %d judged firings: its precision could be anywhere from %d%% to %d%%.": "Solo %d disparos juzgados: su precisión podría estar entre el %d%% y el %d%%.",
  "The rule couldn't be replayed on one side or both: no week counts its firings.": "La regla no se pudo reproducir en un lado o en ambos: ninguna semana cuenta sus disparos.",
  "you have asked for as many backtests in the last hour as anyone may: try again later": "has pedido en la última hora tantos backtests como cualquiera puede: vuelve a intentarlo más tarde",

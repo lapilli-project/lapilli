@@ -3974,7 +3974,7 @@
  "this lapilli serve reads no rules of its own: there is nothing to sweep": "この lapilli serve は独自のルールを読まないため、試すものがありません",
  "it isn't backtested (%s): nothing could be swept": "バックテストされないルールです（%s）。試せるものがありません",
  "no backtest has run yet to sweep it against: try again after the first run": "照らし合わせるバックテストがまだ実行されていません。最初の実行のあとにもう一度お試しください",
- "the sweep didn't finish within --timeout: nothing is shown of it": "--timeout 内に終わらなかったため、表示できる結果がありません",
+ "the sweep didn't finish within --timeout (%s at most): nothing is shown of it": "--timeout (最大 %s) 内に終わらなかったため、表示できる結果がありません",
  "Only %d judged firings: its precision could be anywhere from %d%% to %d%%.": "判定された発火は %d 件だけなので、適合率は %d%% から %d%% のどこにでもなり得ます。",
  "The rule couldn't be replayed on one side or both: no week counts its firings.": "このルールは片側または両側でバックテストできませんでした。どの週もその発火を数えていません。",
  "you have asked for as many backtests in the last hour as anyone may: try again later": "この 1 時間にできるだけのバックテストを求めました。しばらくしてからもう一度お試しください",

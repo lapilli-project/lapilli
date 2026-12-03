@@ -75,7 +75,9 @@ retro.
   as it fires), over the period a proposal's backtest takes (twelve weeks
   to now less `--settle`, or since the runs began), judged against the
   ledger's incidents, record and people's verdicts, the last 7 days held
-  back. A rule serve doesn't replay, or can't, is said, as on its page.
+  back, within `--timeout` and 90 seconds (it holds the one comparison,
+  and the page has two minutes to answer). A rule serve doesn't replay, or
+  can't, is said, as on its page.
 - The tab shows the rows `SweepReport.Front` gives, the rule as it is
   first, each with its firings, black stones, incidents about the rule
   caught of how many, the median delay, and on the last 7 days whether it

@@ -48,11 +48,14 @@ func TestBulkProposeAtLimitScale(t *testing.T) {
 		picks = append(picks, fmt.Sprintf("Rule%04d", i*97))
 	}
 	form := url.Values{"do": {"propose"}, "propose": {"retire"}, "rule": picks, "back": {"/rules"}}
+	// The handler is built first: what is measured is the request, not the
+	// pages' and the MCP tools' setup.
+	h := s.Handler()
 	var m0, m1 runtime.MemStats
 	runtime.GC()
 	runtime.ReadMemStats(&m0)
 	began := time.Now()
-	code, _, hd := postAs(t, s.Handler(), "/rules/bulk", form, bo, "same-origin")
+	code, _, hd := postAs(t, h, "/rules/bulk", form, bo, "same-origin")
 	took := time.Since(began)
 	runtime.ReadMemStats(&m1)
 	alloc := m1.TotalAlloc - m0.TotalAlloc
@@ -75,7 +78,7 @@ func TestBulkProposeAtLimitScale(t *testing.T) {
 	runtime.GC()
 	runtime.ReadMemStats(&m0)
 	began = time.Now()
-	code, _, hd = postAs(t, s.Handler(), "/rules/bulk", form, ana, "same-origin")
+	code, _, hd = postAs(t, h, "/rules/bulk", form, ana, "same-origin")
 	took = time.Since(began)
 	runtime.ReadMemStats(&m1)
 	alloc = m1.TotalAlloc - m0.TotalAlloc
