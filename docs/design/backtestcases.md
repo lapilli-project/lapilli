@@ -214,6 +214,64 @@ JSON: `"by_week": [{"from", "to", "short", "before": {"firings", "white",
 {"weeks", "fewer_black", "as_many_black", "more_black", "too_few",
 "left_out", "lost_in"}`, left out without `--by-week`.
 
+## The numbers around a change: `--compare … --sweep-changed`
+
+Status: accepted, built in its own pull request.
+
+A pull request that moves a rule's number or its `for` picked one; the
+backtest says what that one does against the rule before. Whether a number
+near it would do better, and whether that holds on the last week, is the
+sweep's question, asked today only with `--sweep RULE` or on the rule's
+page in `lapilli serve`, apart from the pull request. A reviewer wants it
+beside the change.
+
+- **`lapilli verdict --compare … --sweep-changed`**, `SWEEP` in the
+  recipes (the action's `sweep` input), `sweep` in a backtest asked of
+  `lapilli serve` (a pull request's), and `sweep` in MCP's `compare`. Off
+  unless asked. Refused with `--sweep`, `--incident`, `--metrics`,
+  `--csv`, and without incidents (nothing would be judged).
+- **Which rules.** Of the rules the change changes, those that tune: the
+  same condition but for its one number (`SweepBound` reads a bound on
+  both sides, the same but its value), or the same condition with another
+  `for`, or both. Not a rule whose expression changes otherwise, one added
+  or taken away, or one whose labels, annotations or `keep_firing_for`
+  alone changed: there is nothing around it to sweep. A rule whose number
+  changed but whose number can't be swept (a Grafana rule, values that
+  can't be read) isn't either: the rule before wouldn't be a row. At most
+  three, the first by name; the report says how many more there were.
+- **What is swept.** The rule after the change, as `--sweep` sweeps one
+  rule (`SweepBound`, `Bound.Sweep`, `replay.SweepFors`, `replay.Sweep`,
+  `verdict.SweepJudge`), over the comparison's period, judged against its
+  incidents as the after side is, the last 7 days held back with 14 days or
+  more. The rule's number and `for` before the change are added to the
+  grid, so the rule before is a row (`before`) beside the change (`now`).
+- **What it says.** For each rule a table ("Around HighErrorRate's
+  change"): the rows the sweep's front gives, the rule before and the
+  change always among them and marked, each with its firings, black stones,
+  incidents about the rule caught of how many, the median delay, and on the
+  last 7 days whether it holds, is the same or worse than the change. Then
+  one line: a row better than the change on the days chosen on that holds
+  on the last 7 (`> 0.95 for 5m`), or that no row near it does. With fewer
+  than 5 incidents about the rule, the note that what they catch is too few
+  to go by. In the Markdown comment, each table folded, after the rooms.
+  It picks nothing and fails nothing.
+- **JSON.** `sweeps`, a `SweepReport` for each rule as `--sweep --json`
+  gives it, its rows marking `before`; `sweeps_more`, how many rules that
+  tune weren't swept; `sweeps_cut` when time ran out. The summary has the
+  count of rules swept and of those with a row that does better and holds
+  (an addition).
+- **Bounds.** Each sweep asks one question per grid, as `--sweep` does,
+  within what is left of `--timeout` after the comparison. In `lapilli
+  serve`, after holding the change to the incidents and after the rooms,
+  within half of what is left (none with under a minute, said as cut); and
+  each pair counts as a rule toward the 50 a backtest through serve
+  replays, with the rules that differ: the pairs nearest the change (by
+  steps of the number, then of the `for`) are swept and the rest left out
+  and said, so a sweep learns no more of the history than a pull request
+  that wrote those rules would, and an entry's day stays bounded as
+  docs/serve.md says. MCP's `compare` (editors, `--mcp-compare`) sweeps the
+  grid whole, as its `sweep` does.
+
 ## Which backtest for which question
 
 A page, docs/backtest-questions.md, linked from the docs' index and from
