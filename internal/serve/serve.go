@@ -597,11 +597,12 @@ type Server struct {
 	firingsWarned atomic.Bool
 	firingsRate   *limiter
 	firingsBusy   chan struct{}
-	// responsesWarned, responsesRate and responsesBusy are the responses
-	// token's.
+	// responsesWarned is set once a responses token that can't be used was
+	// logged; responsesRate and responsesBusy are each source's own, by
+	// source, as the flag names them at start.
 	responsesWarned atomic.Bool
-	responsesRate   *limiter
-	responsesBusy   chan struct{}
+	responsesRate   map[string]*limiter
+	responsesBusy   map[string]chan struct{}
 	// tasksWarned, tasksRate and tasksBusy are the tasks token's.
 	tasksWarned atomic.Bool
 	tasksRate   *limiter
@@ -610,6 +611,8 @@ type Server struct {
 	port *notifyPort
 	// paged keeps the notifications of the weeks shown, tied to firings.
 	paged pagedCache
+	// nview keeps the Notifications view for a generation of the ledger.
+	nview notifViewCache
 	// routed is who each firing reached, worked out (routed.go).
 	routed routedState
 	// passedOver is how many ids the incidents file has that the ledger
@@ -808,11 +811,17 @@ func New(ctx context.Context, cfg Config, h replay.History, log *slog.Logger) (*
 		// day apart: twenty at once for a first copy of the cloud's months,
 		// then one each five seconds at most.
 		firingsRate: &limiter{rate: 0.2, burst: 20}, firingsBusy: make(chan struct{}, 1),
-		responsesRate: &limiter{rate: 0.2, burst: 20}, responsesBusy: make(chan struct{}, 1), port: newNotifyPort(),
+		responsesRate: map[string]*limiter{}, responsesBusy: map[string]chan struct{}{}, port: newNotifyPort(),
 		// A tracker job reads a page of tasks, then makes an issue and
 		// writes a link for each: a few a second, a first run's in a burst.
 		tasksRate: &limiter{rate: 5, burst: 100}, tasksBusy: make(chan struct{}, 1), changes: newChanges(ctx, l),
 		impactTries: tries{limit: impactTriesAnHour}, settingsTries: tries{limit: settingsTriesAnHour}}
+	// Each response source's token has a limit and a turn of its own: one
+	// source writing often, or slowly, doesn't keep another's refused.
+	for src := range cfg.ResponsesTokens {
+		s.responsesRate[src] = &limiter{rate: 0.2, burst: 20}
+		s.responsesBusy[src] = make(chan struct{}, 1)
+	}
 	if cfg.Clock != nil {
 		s.now = cfg.Clock
 	}

@@ -1379,14 +1379,6 @@ func (s *Server) toolCompare(ctx context.Context, _ *mcp.CallToolRequest, in com
 	if days < 1 || days > compareDays {
 		return nil, out, fmt.Errorf("days is 1 to %d", compareDays)
 	}
-	// Worked out before the comparison is held: a cold outcomes cache takes
-	// a while to fill, and it doesn't depend on the comparison, so it
-	// shouldn't make another one wait or be refused.
-	record := s.trackRecordShown(ctx)
-	if !s.comparing.TryLock() {
-		return nil, out, errors.New("another comparison is running: try again in a minute")
-	}
-	defer s.comparing.Unlock()
 	if len(in.Remove) > compareRemove {
 		return nil, out, fmt.Errorf("%d rules to take away at most", compareRemove)
 	}
@@ -1419,6 +1411,24 @@ func (s *Server) toolCompare(ctx context.Context, _ *mcp.CallToolRequest, in com
 			return nil, out, fmt.Errorf("%s: its group's interval is %s at most here", r.Name, verdict.Duration(compareEvery))
 		}
 	}
+	// Worked out before the comparison is held: a cold outcomes cache takes
+	// a while to fill, and it doesn't depend on the comparison, so it
+	// shouldn't make another one wait or be refused.
+	record := s.trackRecordShown(ctx)
+	// A try of the agent's, and the heavy turn, before the comparison is
+	// held: asked again and again it uses up its own tries, not people's.
+	by, _ := actsFor(ctx)
+	done, err := s.mayReplay(ctx, by, true)
+	if err != nil {
+		return nil, out, err
+	}
+	defer done()
+	if !s.comparing.TryLock() {
+		// Not replayed: not a try spent.
+		s.tries.give(by, true)
+		return nil, out, errors.New("another comparison is running: try again in a minute")
+	}
+	defer s.comparing.Unlock()
 	latest, ok, err := s.l.Latest(ctx)
 	if err != nil {
 		return nil, out, err
@@ -1628,6 +1638,7 @@ func (s *Server) toolSweep(ctx context.Context, _ *mcp.CallToolRequest, in sweep
 	defer done()
 	rep, _, err := s.sweepRule(ctx, in.Rule, false)
 	if err != nil {
+		s.refundBusy(by, true, err)
 		return nil, verdict.SweepReport{}, err
 	}
 	return nil, *rep, nil

@@ -12,6 +12,7 @@ import (
 	"lapilli.dev/internal/firing"
 	"lapilli.dev/internal/prom"
 	"lapilli.dev/internal/rules"
+	"lapilli.dev/internal/sse"
 )
 
 var t0 = time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
@@ -95,6 +96,39 @@ groups:
 	// resolves at 8.
 	if !fs[0].Start.Equal(t0.Add(6*time.Minute)) || !fs[0].End.Equal(t0.Add(8*time.Minute)) || fs[0].Labels["service"] != "checkout" {
 		t.Errorf("firing %+v", fs[0])
+	}
+}
+
+// A math step that pairs a labelled series with an unlabelled one doubles
+// with each term; past the bound the rule's replay ends with the error,
+// and the rule is marked as it is for any query that fails.
+func TestGrafanaMathTooManySeries(t *testing.T) {
+	rs, err := rules.Parse([]byte(`apiVersion: 1
+groups:
+  - name: g
+    rules:
+      - title: Doubling
+        condition: C
+        data:
+          - {refId: A, datasourceUid: gmp, model: {expr: both, instant: true}}
+          - {refId: M, datasourceUid: __expr__, model: {type: math, expression: '` + strings.Repeat("$A + ", 40) + `$A'}}
+          - refId: C
+            datasourceUid: __expr__
+            model: {type: threshold, expression: M, conditions: [{evaluator: {type: gt, params: [0]}}]}
+`))
+	if err != nil || rs[0].Graph == nil {
+		t.Fatalf("%+v %v", rs, err)
+	}
+	h := history{"both": {
+		values(map[string]string{"service": "web"}, 1, 1, 1),
+		values(nil, 1, 1, 1),
+	}}
+	ran, fs := Run(context.Background(), h, one(rs), t0, t0.Add(2*time.Minute), time.Minute, 4)
+	if len(fs) != 0 {
+		t.Errorf("firings %+v, want none", fs)
+	}
+	if len(ran) != 1 || !strings.Contains(ran[0].Unsupported, sse.ErrTooMany.Error()) {
+		t.Errorf("the rule should fail with %q: %+v", sse.ErrTooMany, ran)
 	}
 }
 

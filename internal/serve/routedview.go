@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"lapilli.dev/internal/ledger"
@@ -163,7 +164,7 @@ func (s *Server) loadPageEvents(ctx context.Context, p *paged, from, to time.Tim
 		return nil
 	}
 	cfg := s.routingForView(ctx)
-	cover, err := s.l.RoutedCover(ctx)
+	cover, err := s.routedCover(ctx)
 	if err != nil {
 		return err
 	}
@@ -531,7 +532,7 @@ type notificationsView struct {
 	// Unknown are the stretches not worked out, or worked out with a caveat,
 	// each with why in full, the latest first, at most unknownShown of them;
 	// UnknownMore how many more there were.
-	Unknown     []string
+	Unknown     []unknownStretch
 	UnknownMore int
 	// RecordedOnly is how many receivers have notifications recorded and
 	// none worked out: they are counted apart from the agreement.
@@ -551,6 +552,9 @@ const unknownShown = 5
 // went in the stretches of [from, to) that were worked out: a recorded
 // notification in an hour not worked out is no one's to compare.
 func (s *Server) countsOver(ctx context.Context, cover ledger.RoutedCover, from, to time.Time) (map[string]map[string]ledger.RoutedCount, map[string]ledger.RecordedCount, error) {
+	if h := s.routed.limits.countsHook; h != nil {
+		h(from)
+	}
 	worked := map[string]map[string]ledger.RoutedCount{}
 	rec := map[string]ledger.RecordedCount{}
 	for _, iv := range cover {
@@ -601,17 +605,64 @@ func (s *Server) countsOver(ctx context.Context, cover ledger.RoutedCover, from,
 // that receiver's webhook integrations only. A receiver with notifications
 // recorded and none worked out is counted apart (RecordedOnly), not in the
 // agreement.
+//
+// The view is worked out once for each generation of the ledger and state of
+// the routing (as notified is), not for each request: a viewer that varies
+// the address, or the metrics, don't repeat it.
 func (s *Server) notificationsNow(ctx context.Context) (*notificationsView, error) {
-	v := &notificationsView{On: s.notifies()}
-	if !v.On {
-		return v, nil
+	if !s.notifies() {
+		return &notificationsView{}, nil
 	}
 	cfg := s.routingForView(ctx)
 	s.routed.Lock()
-	v.Stopped, v.Failed = s.routed.stopped, s.routed.failed
-	v.ConfigErr = cfg == nil || s.routed.readFailed != ""
+	key := notifViewKey{gen: s.l.Gen(), cfg: cfg, sum: s.routed.sum, stopped: s.routed.stopped, failed: s.routed.failed,
+		readFailed: s.routed.readFailed != ""}
 	s.routed.Unlock()
-	cover, err := s.l.RoutedCover(ctx)
+	s.nview.Lock()
+	defer s.nview.Unlock()
+	if s.nview.v != nil && s.nview.key == key {
+		return s.nview.v, nil
+	}
+	v, err := s.notificationsWork(ctx, cfg, key)
+	if err != nil {
+		return nil, err
+	}
+	s.nview.key, s.nview.v = key, v
+	return v, nil
+}
+
+// unknownStretch is a stretch not worked out: its text in full, or, when the
+// reason is one of the fixed ones, which of them (Fixed) and its hours.
+type unknownStretch struct {
+	Text, From, To, Fixed string
+}
+
+// ReadFailed and Failed say which fixed reason a stretch has.
+func (u unknownStretch) ReadFailed() bool { return u.Fixed == routedReadFailedWhy }
+func (u unknownStretch) Failed() bool     { return u.Fixed == routedFailedWhy }
+
+// notifViewKey is what the Notifications view is worked out of: it is kept
+// while none of it changes.
+type notifViewKey struct {
+	gen             int64
+	cfg             *routing.Config
+	sum             string
+	stopped, failed string
+	readFailed      bool
+}
+
+// notifViewCache keeps the last view worked out.
+type notifViewCache struct {
+	sync.Mutex
+	key notifViewKey
+	v   *notificationsView
+}
+
+func (s *Server) notificationsWork(ctx context.Context, cfg *routing.Config, key notifViewKey) (*notificationsView, error) {
+	v := &notificationsView{On: true}
+	v.Stopped, v.Failed = key.stopped, key.failed
+	v.ConfigErr = cfg == nil || key.readFailed
+	cover, err := s.routedCover(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -627,8 +678,15 @@ func (s *Server) notificationsNow(ctx context.Context) (*notificationsView, erro
 		if cover[i].Worked {
 			what = "worked out, with a caveat"
 		}
-		v.Unknown = append(v.Unknown, fmt.Sprintf("%s to %s, %s: %s", cover[i].From.In(s.cfg.Loc).Format("2006-01-02 15:04"),
-			cover[i].To.In(s.cfg.Loc).Format("2006-01-02 15:04"), what, cover[i].Why))
+		u := unknownStretch{From: cover[i].From.In(s.cfg.Loc).Format("2006-01-02 15:04"), To: cover[i].To.In(s.cfg.Loc).Format("2006-01-02 15:04")}
+		switch cover[i].Why {
+		case routedReadFailedWhy, routedFailedWhy:
+			// Said in the page's language, as a fixed text.
+			u.Fixed = cover[i].Why
+		default:
+			u.Text = fmt.Sprintf("%s to %s, %s: %s", u.From, u.To, what, cover[i].Why)
+		}
+		v.Unknown = append(v.Unknown, u)
 	}
 	from, ok := cover.First()
 	to, _ := cover.Last()
@@ -692,6 +750,21 @@ func (s *Server) notificationsNow(ctx context.Context) (*notificationsView, erro
 	for name := range recorded {
 		names[name] = true
 	}
+	// What a count over a start is, worked out once for each start (they are
+	// to the hour), and, of each, the recorded counts summed by receiver.
+	type counted struct {
+		w        map[string]map[string]ledger.RoutedCount
+		recorded map[string]int
+	}
+	sumBy := func(r map[string]ledger.RecordedCount) map[string]int {
+		m := make(map[string]int, len(r))
+		for rn, x := range r {
+			m[base(rn)] += x.Notifications
+		}
+		return m
+	}
+	byStart := map[time.Time]counted{}
+	whole := counted{w: worked, recorded: recorded}
 	var sumMin, sumMax int
 	for _, name := range slices.Sorted(maps.Keys(names)) {
 		row := receiverRow{Receiver: name, From: from, Webhook: bare[name]}
@@ -703,30 +776,29 @@ func (s *Server) notificationsNow(ctx context.Context) (*notificationsView, erro
 			// Counted from when its first came, to the hour.
 			row.From = t.Truncate(time.Hour)
 		}
-		w, r := worked, rec
+		cn := whole
 		if hasRecorded && row.From.After(from) {
-			if w, r, err = s.countsOver(ctx, cover, row.From, to); err != nil {
-				return nil, err
+			var ok bool
+			if cn, ok = byStart[row.From]; !ok {
+				w, r, err := s.countsOver(ctx, cover, row.From, to)
+				if err != nil {
+					return nil, err
+				}
+				cn = counted{w: w, recorded: sumBy(r)}
+				byStart[row.From] = cn
 			}
 		}
+		w := cn.w
 		c := of(w, name)
 		row.WorkedOut, row.WorkedOutPages = c.Notifications, c.Pages
 		if hasRecorded && all(w, name) == 0 && all(worked, name) == 0 {
 			// Nothing was worked out for it at all: it isn't compared.
 			row.RecordedOnly = true
-			for rn, x := range r {
-				if base(rn) == name {
-					row.Recorded += x.Notifications
-				}
-			}
+			row.Recorded = cn.recorded[name]
 			v.RecordedOnly++
 		} else if hasRecorded {
 			row.Compared = true
-			for rn, x := range r {
-				if base(rn) == name {
-					row.Recorded += x.Notifications
-				}
-			}
+			row.Recorded = cn.recorded[name]
 			sumMin += min(row.WorkedOut, row.Recorded)
 			sumMax += max(row.WorkedOut, row.Recorded)
 			v.Compared++
@@ -813,7 +885,7 @@ func (s *Server) routedMetrics(ctx context.Context, b *bytes.Buffer, today int64
 // and the Notifications page's.
 func (s *Server) reportRouted(ctx context.Context, rep *verdict.Report, o verdict.Options) error {
 	cfg := s.routingForView(ctx)
-	cover, err := s.l.RoutedCover(ctx)
+	cover, err := s.routedCover(ctx)
 	if err != nil || !cover.Any() || cfg == nil {
 		return err
 	}

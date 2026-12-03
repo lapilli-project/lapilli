@@ -617,3 +617,23 @@ func TestBulkNoteReadEach(t *testing.T) {
 		t.Errorf("SearchLatency: %+v", n)
 	}
 }
+
+// A result names only rules the ledger knows: the query's own words, of
+// any kind, are counted and never shown.
+func TestBulkResultNamesKnown(t *testing.T) {
+	parallel(t)
+	s, _, _ := bulkServer(t, nil)
+	h := s.Handler()
+	const fake = "MadeUpSpoof"
+	for _, k := range namedKinds {
+		path := "/rules?bulk=propose&" + k + "=2&" + k + "_rules=SearchErrors&" + k + "_rules=" + fake
+		if code, body := getAs(t, h, path, "ed@example.com"); code != 200 || strings.Contains(body, fake) {
+			t.Errorf("%s: %d, the made-up name is shown", k, code)
+		} else if k != "absent" && !strings.Contains(body, "SearchErrors") {
+			t.Errorf("%s: a rule the ledger knows isn't named", k)
+		}
+		if _, body := getAs(t, h, strings.Replace(path, "/rules", "/firings", 1), "ed@example.com"); strings.Contains(body, fake) {
+			t.Errorf("%s: firings shows the made-up name", k)
+		}
+	}
+}

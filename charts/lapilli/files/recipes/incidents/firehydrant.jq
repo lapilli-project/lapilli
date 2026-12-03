@@ -20,7 +20,7 @@ def at($slug): first(
   | select(. != null and . != ""));
 def keep: select(.discarded_at == null);
 def alert:
-  .labels as $l
+  (if type == "object" then .labels else null end) as $l
   | if ($l | type) != "object" then null
     else ($l | with_entries(.key |= sub("\\Aalertmanager/labels-"; ""))) as $l
       | {rule: $l.alertname, labels: ($l | del(.alertname))} | as_alert end;

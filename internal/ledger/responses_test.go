@@ -427,3 +427,39 @@ func TestResponseInputsShown(t *testing.T) {
 		}
 	}
 }
+
+// A name no Kubernetes name is is not kept: a run with one in what it read
+// is recorded all the same, and the rest of it kept.
+func TestKeepRolloutsSkipsNamesNoKubernetesHas(t *testing.T) {
+	ctx := context.Background()
+	l := open(t, time.UTC)
+	at := t0.Add(24 * time.Hour)
+	long := strings.Repeat("d", 3000)
+	good := response.Workload{Namespace: "shop", Kind: "DaemonSet", Name: "agent"}
+	bad := response.Workload{Namespace: "shop", Kind: "DaemonSet", Name: long}
+	span := []response.Span{{From: t0, To: at}}
+	r := &response.Rollouts{
+		Changes: []response.Change{
+			{Kind: response.Rollout, At: at, Namespace: "shop", WorkloadKind: "DaemonSet", Workload: long, Revision: "2"},
+			{Kind: response.Rollout, At: at, Namespace: strings.Repeat("n", 64), WorkloadKind: "DaemonSet", Workload: "agent", Revision: "2"},
+			{Kind: response.Rollout, At: at, Namespace: "shop", WorkloadKind: "DaemonSet", Workload: "agent", Revision: "2"},
+		},
+		Coverage: map[response.Workload][]response.Span{good: span, bad: span},
+		Owners: map[response.Pod]response.Workload{
+			{Namespace: "shop", Name: "p-1"}: good,
+			{Namespace: "shop", Name: long}:  good,
+			{Namespace: "shop", Name: "p-2"}: bad,
+		},
+	}
+	err := l.Record(ctx, Found{From: t0, To: at, Rollouts: r,
+		Run: Run{Kind: "test", Started: t0, Finished: t0, From: t0, To: at}}, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for table, want := range map[string]int{"rollouts": 1, "rollout_spans": 1, "rollout_owners": 1} {
+		var n int
+		if err := l.r.QueryRowContext(ctx, "SELECT count(*) FROM "+table).Scan(&n); err != nil || n != want {
+			t.Errorf("%s holds %d, want %d (%v)", table, n, want, err)
+		}
+	}
+}

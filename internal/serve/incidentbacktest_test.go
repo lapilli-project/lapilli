@@ -468,3 +468,35 @@ func TestIncidentNowThenNotReplayed(t *testing.T) {
 		}
 	}
 }
+
+// An agent's compare and test_expectation are tries of its own, as
+// incident and sweep are: past them each is refused with the tries error,
+// and the tries of the person it acts for are untouched.
+func TestMCPCompareTries(t *testing.T) {
+	parallel(t)
+	s, _ := incidentServer(t, nil)
+	s.tries.limit = 2
+	ts := httptest.NewServer(s.Handler())
+	defer ts.Close()
+	edit := connect(t, ts.URL, incEditor)
+	var cmp compareOut
+	var exp testExpectOut
+	for i := range 2 {
+		if _, text := call(t, edit, "compare", map[string]any{"days": 7, "rules": incRules("up > 0", "5m")}, &cmp); strings.Contains(text, "as many backtests") {
+			t.Fatalf("compare %d refused within the limit: %s", i, text)
+		}
+	}
+	if failed, text := call(t, edit, "compare", map[string]any{"days": 7, "rules": incRules("up > 0", "5m")}, &cmp); !failed || !strings.Contains(text, "as many backtests in the last hour") {
+		t.Errorf("compare past the limit: %v %s", failed, text)
+	}
+	if failed, text := call(t, edit, "test_expectation", map[string]any{"rule": "Errors", "expectations": errorsHeld}, &exp); !failed || !strings.Contains(text, "as many backtests in the last hour") {
+		t.Errorf("test_expectation past the limit: %v %s", failed, text)
+	}
+	now := time.Now()
+	if !s.tries.may(incEditor, false, now) {
+		t.Errorf("the person's tries were used by their agent's")
+	}
+	if s.tries.may(incEditor, true, now) {
+		t.Errorf("the agent's tries are not used up")
+	}
+}

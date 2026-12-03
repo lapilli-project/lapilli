@@ -200,13 +200,16 @@ type forced struct {
 	v float64
 }
 
-func (f forced) Eval(refs func(string) (Set, bool)) Set {
-	in := f.e.Eval(refs)
+func (f forced) Eval(refs func(string) (Set, bool)) (Set, error) {
+	in, err := f.e.Eval(refs)
+	if err != nil {
+		return nil, err
+	}
 	out := make(Set, len(in))
 	for i, it := range in {
 		out[i] = Item{Labels: it.Labels, Key: it.Key, V: f.v}
 	}
-	return out
+	return out, nil
 }
 func (f forced) Refs() []string { return f.e.Refs() }
 
@@ -217,10 +220,17 @@ type decides struct {
 
 func (d decides) Refs() []string { return append(d.yes.Refs(), d.value.Refs()...) }
 
-func (d decides) Eval(refs func(string) (Set, bool)) Set {
+func (d decides) Eval(refs func(string) (Set, bool)) (Set, error) {
 	// yes and no have the same series, in the same order: they are the
 	// condition with only what one comparison says changed.
-	yes, no := d.yes.Eval(refs), d.no.Eval(refs)
+	yes, err := d.yes.Eval(refs)
+	if err != nil {
+		return nil, err
+	}
+	no, err := d.no.Eval(refs)
+	if err != nil {
+		return nil, err
+	}
 	both := make(Set, 0, len(yes))
 	for i, it := range yes {
 		if i >= len(no) {
@@ -232,7 +242,11 @@ func (d decides) Eval(refs func(string) (Set, bool)) Set {
 	if !d.above {
 		best = math.Inf(-1)
 	}
-	return Join(both, d.value.Eval(refs), func(c, v float64) float64 {
+	value, err := d.value.Eval(refs)
+	if err != nil {
+		return nil, err
+	}
+	return Join(both, value, func(c, v float64) float64 {
 		switch c {
 		case 3: // either way
 			return best

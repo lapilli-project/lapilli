@@ -164,6 +164,66 @@ func matcher(names []string) string {
 
 type rsKey struct{ ns, rs string }
 
+// MaxNamespace and MaxObjectName are the longest a Kubernetes namespace (a
+// DNS label) and an object's name (a DNS subdomain) are.
+const (
+	MaxNamespace  = 63
+	MaxObjectName = 253
+)
+
+func dnsChars(s string) bool {
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-' || c == '.') {
+			return false
+		}
+	}
+	return s != ""
+}
+
+// ValidNamespace reports whether name could be a Kubernetes namespace's: a
+// DNS label, at most 63 of lower-case letters, digits and "-" ("." is let
+// through: the length is what the ledger's keys need).
+func ValidNamespace(name string) bool {
+	return len(name) <= MaxNamespace && dnsChars(name)
+}
+
+// ValidObjectName reports whether name could be a Kubernetes object's (a
+// workload's, a pod's, a ReplicaSet's, an owner's): a DNS subdomain, at most
+// 253 of lower-case letters, digits, "-" and ".".
+func ValidObjectName(name string) bool {
+	return len(name) <= MaxObjectName && dnsChars(name)
+}
+
+// named reports whether a series' namespace and names are Kubernetes ones;
+// those that aren't are left out of what is read, and counted (Rollouts.Refused).
+func (r *reader) named(l map[string]string, ns string, names ...string) bool {
+	ok, bad := ValidNamespace(l[ns]), l[ns]
+	for _, n := range names {
+		if ok && !ValidObjectName(l[n]) {
+			ok, bad = false, l[n]
+		}
+	}
+	if !ok {
+		if r.out.Refused == 0 {
+			r.out.RefusedExample = bad
+		}
+		r.out.Refused++
+	}
+	return ok
+}
+
+// namedSeries keeps the series whose namespace and names are Kubernetes ones (named).
+func (r *reader) namedSeries(series []prom.Series, ns string, names ...string) []prom.Series {
+	out := series[:0:0]
+	for _, s := range series {
+		if r.named(s.Labels, ns, names...) {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
 type reader struct {
 	h        History
 	from, to time.Time
@@ -245,6 +305,7 @@ func (r *reader) namespaces(ctx context.Context, sel string) error {
 	// have (rsChunk).
 	dup := 1
 	copies := map[rsKey]int{}
+	owners = r.namedSeries(owners, "namespace", "replicaset", "owner_name")
 	for _, s := range owners {
 		if controller(s.Labels) {
 			k := rsKey{s.Labels["namespace"], s.Labels["replicaset"]}
@@ -259,7 +320,7 @@ func (r *reader) namespaces(ctx context.Context, sel string) error {
 	}
 	hasCreated := map[rsKey]bool{}
 	newRS := map[rsKey]bool{}
-	for _, s := range created {
+	for _, s := range r.namedSeries(created, "namespace", "replicaset") {
 		v, ok := lastValue(s)
 		if !ok {
 			continue
@@ -294,7 +355,7 @@ func (r *reader) namespaces(ctx context.Context, sel string) error {
 	if err != nil {
 		return err
 	}
-	for w, ss := range mergeMax(own, func(l map[string]string) Workload { return Workload{l["namespace"], KindDeployment, l["owner_name"]} }) {
+	for w, ss := range mergeMax(r.namedSeries(own, "namespace", "owner_name"), func(l map[string]string) Workload { return Workload{l["namespace"], KindDeployment, l["owner_name"]} }) {
 		if hasRS[w] {
 			r.rsCover[w] = MergeSpans(append(r.rsCover[w], r.presence(ss)...))
 		}
@@ -505,7 +566,7 @@ func (r *reader) scales(ctx context.Context, sel string) error {
 		if err != nil {
 			return err
 		}
-		for w, ss := range mergeMax(series, func(l map[string]string) Workload { return Workload{l["namespace"], x.kind, l[x.label]} }) {
+		for w, ss := range mergeMax(r.namedSeries(series, "namespace", x.label), func(l map[string]string) Workload { return Workload{l["namespace"], x.kind, l[x.label]} }) {
 			own := r.presence(ss)
 			if x.kind == KindDeployment {
 				// Known where its ReplicaSets' series are too.
@@ -546,7 +607,7 @@ func (r *reader) scales(ctx context.Context, sel string) error {
 		return err
 	}
 	revs := map[Workload]map[time.Time]map[string]bool{}
-	for _, s := range series {
+	for _, s := range r.namedSeries(series, "namespace", "statefulset") {
 		w := Workload{s.Labels["namespace"], KindStatefulSet, s.Labels["statefulset"]}
 		if revs[w] == nil {
 			revs[w] = map[time.Time]map[string]bool{}
@@ -595,7 +656,7 @@ func (r *reader) scales(ctx context.Context, sel string) error {
 	if err != nil {
 		return err
 	}
-	for w, ss := range mergeMax(series, func(l map[string]string) Workload { return Workload{l["namespace"], KindDaemonSet, l["daemonset"]} }) {
+	for w, ss := range mergeMax(r.namedSeries(series, "namespace", "daemonset"), func(l map[string]string) Workload { return Workload{l["namespace"], KindDaemonSet, l["daemonset"]} }) {
 		cover(w, r.presence(ss))
 		for i := 1; i < len(ss); i++ {
 			if ss[i].V > ss[i-1].V {
@@ -616,7 +677,7 @@ func (r *reader) pods(ctx context.Context, sel string) error {
 	}
 	for _, s := range series {
 		l := s.Labels
-		if !controller(l) {
+		if !controller(l) || !r.named(l, "namespace", "pod", "owner_name") {
 			continue
 		}
 		p := Pod{l["namespace"], l["pod"]}

@@ -48,3 +48,34 @@ func TestResponsesTokenPerSource(t *testing.T) {
 		t.Errorf("a token two sources hold, the other's: %d", got)
 	}
 }
+
+// Each source's token has its own rate: one at its limit leaves another
+// source's accepted.
+func TestResponsesTokenRatePerSource(t *testing.T) {
+	parallel(t)
+	pdTok, opsTok := "a-pagerduty-token-long-enough", "an-ops-token-long-enough-too"
+	s, _ := server(t, func(c *Config) {
+		c.IncidentsListen, c.ResponsesTokens = "127.0.0.1:0", map[string]string{"pd": tokenFile(t, pdTok), "ops": tokenFile(t, opsTok)}
+	})
+	port := s.IncidentsHandler()
+	send := func(source, tok string) int {
+		r := httptest.NewRequest("PUT", "/api/v1/responses/"+source+respWeek, strings.NewReader(`{"responses": []}`))
+		r.Header.Set("Authorization", "Bearer "+tok)
+		w := httptest.NewRecorder()
+		port.ServeHTTP(w, r)
+		return w.Code
+	}
+	limited := false
+	for range 40 {
+		if send("pd", pdTok) == http.StatusTooManyRequests {
+			limited = true
+			break
+		}
+	}
+	if !limited {
+		t.Fatal("pd was never limited")
+	}
+	if got := send("ops", opsTok); got != http.StatusOK {
+		t.Errorf("ops, while pd is at its limit: %d", got)
+	}
+}

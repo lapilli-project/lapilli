@@ -5,6 +5,7 @@ import (
 	"errors"
 	"maps"
 	"net/http"
+	"net/url"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -41,6 +42,70 @@ func (s *Server) redactPaths(text, l string) string {
 	return hidePaths(text, s.filePaths(), l)
 }
 
+// addressFlag is an address serve was started with, and the flag that gave it.
+type addressFlag struct{ text, flag string }
+
+// addressesOf are the addresses serve was given (--prometheus, --grafana,
+// --loki, --ruler, a cloud's --alarms, an on-call schedule's feed,
+// --alertmanager-config when it is a URL): each as given and as a request
+// names it, and its host and port where it has a dot or a port, the longest
+// first. Where a service is
+// is the admin's to read, as where a file is (filePaths).
+func (s *Server) addressesOf() []addressFlag {
+	c := s.cfg
+	given := []addressFlag{{c.Prometheus, "--prometheus"}, {c.Grafana, "--grafana"}, {c.Loki, "--loki"}, {c.Ruler, "--ruler"},
+		{c.AlertmanagerConfig, "--alertmanager-config"}}
+	for _, a := range c.Alarms {
+		given = append(given, addressFlag{a.URL, "--alarms"})
+	}
+	if c.OnCall != nil {
+		for _, sc := range c.OnCall.Schedules {
+			given = append(given, addressFlag{sc.URL, "--on-call"})
+		}
+	}
+	var out []addressFlag
+	add := func(text, flag string) {
+		if text = strings.TrimSpace(text); text != "" && !slices.Contains(out, addressFlag{text, flag}) {
+			out = append(out, addressFlag{text, flag})
+		}
+	}
+	for _, g := range given {
+		u, err := url.Parse(g.text)
+		if err != nil || u.Host == "" || u.Scheme != "http" && u.Scheme != "https" {
+			continue
+		}
+		add(g.text, g.flag)
+		add(strings.TrimRight(g.text, "/"), g.flag)
+		// A host alone only when it can't be a word of the text's own: one
+		// with a dot or a port. "prometheus", an in-cluster service's name,
+		// is hidden where its URL is said, and not in "prometheus answered".
+		if strings.ContainsAny(u.Host, ".:") {
+			add(u.Host, g.flag)
+		}
+	}
+	slices.SortStableFunc(out, func(a, b addressFlag) int { return len(b.text) - len(a.text) })
+	return out
+}
+
+// hideAddresses is a text as a reader below admin reads it, an error of a
+// read of a service: each address serve was given, and its host, said by
+// the flag that gave it (flagsAsCode shows it as code), once for each place
+// it is said and not looked in again. An admin reads the text as it is.
+func (s *Server) hideAddresses(text string, adminReads bool) string {
+	if adminReads || text == "" {
+		return text
+	}
+	as := s.addressesOf()
+	if len(as) == 0 {
+		return text
+	}
+	pairs := make([]string, 0, 2*len(as))
+	for _, a := range as {
+		pairs = append(pairs, a.text, a.flag)
+	}
+	return strings.NewReplacer(pairs...).Replace(text)
+}
+
 // runsFor are runs as they are shown to a reader, an admin or not, in
 // language l: why a run failed, and why a rule couldn't be replayed, can
 // name a file serve was started with (a webhook's that can't be read, the
@@ -57,7 +122,7 @@ func (s *Server) runsFor(runs []ledger.Run, adminReads bool, l string) []ledger.
 		if unreached(text) {
 			return tr(l, unreachedText)
 		}
-		return hidePaths(text, ps, l)
+		return s.hideAddresses(hidePaths(text, ps, l), false)
 	}
 	out := slices.Clone(runs)
 	for i, r := range out {
@@ -86,7 +151,7 @@ func (s *Server) errorsFor(adminReads bool) func(error) error {
 		}
 		if t := err.Error(); unreached(t) {
 			return errors.New(unreachedText)
-		} else if hidden := s.redactPaths(t, ""); hidden != t {
+		} else if hidden := s.hideAddresses(s.redactPaths(t, ""), false); hidden != t {
 			return errors.New(hidden)
 		}
 		return err
@@ -172,7 +237,8 @@ func (s *Server) filePaths() []filePath {
 		{c.NotifyToken, "--notifications-token-file"}, {c.NotifyGrafanaSecret, "--notifications-grafana-secret-file"},
 		{c.ChangesToken, "--changes-recipe-token-file"}, {c.ChangesGrafanaToken, "--changes-grafana-token-file"},
 		{c.ChangesRulerToken, "--changes-ruler-token-file"}, {c.ChangesLokiToken, "--changes-loki-token-file"},
-		{c.ChangesPaused, "--changes-pause-file"}, {c.ChangesOCIConfig, "--changes-oci-config"}}
+		{c.ChangesPaused, "--changes-pause-file"}, {c.ChangesOCIConfig, "--changes-oci-config"},
+		{c.AlertmanagerConfig, "--alertmanager-config"}, {c.Silences, "--silences"}}
 	for _, f := range c.ResponsesFiles() {
 		given = append(given, filePath{f, "--responses-token-file"})
 	}
@@ -429,7 +495,7 @@ func (s *Server) sourcesOf(ctx context.Context, r *http.Request) (*sourcesView, 
 		case seen.FileErr != "" && !seen.FileFailed.Before(seen.FileRead):
 			file.State, file.Err = "failing", seen.FileErr
 			if !adminReads {
-				file.Err = s.redactPaths(file.Err, lang(r))
+				file.Err = s.hideAddresses(s.redactPaths(file.Err, lang(r)), false)
 			}
 		case seen.FileRead.IsZero():
 			file.State = "pending"
@@ -451,6 +517,9 @@ func (s *Server) sourcesOf(ctx context.Context, r *http.Request) (*sourcesView, 
 		rows, err := s.signalSources(ctx, n, seen, now)
 		if err != nil {
 			return nil, err
+		}
+		for i := range rows {
+			rows[i].Err = s.hideAddresses(rows[i].Err, adminReads)
 		}
 		v.Rows = append(v.Rows, rows...)
 		if gone != nil {
@@ -475,7 +544,7 @@ func (s *Server) sourcesOf(ctx context.Context, r *http.Request) (*sourcesView, 
 		imp.Data = dataViewOf(dataOf(k, c.key()))
 		switch {
 		case seen.ImpactErr != "" && !seen.ImpactFailed.Before(seen.ImpactRead):
-			imp.State, imp.Err = "failing", seen.ImpactErr
+			imp.State, imp.Err = "failing", s.hideAddresses(seen.ImpactErr, adminReads)
 		case seen.ImpactRead.IsZero() || seen.ImpactKey != c.key():
 			// Not yet read with the criterion in effect: its last read was
 			// another's.

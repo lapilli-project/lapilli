@@ -237,6 +237,7 @@ func (s *Server) postSweep(w http.ResponseWriter, r *http.Request) {
 	}
 	rep, rule, err := s.sweepRule(ctx, name, false)
 	done()
+	s.refundBusy(s.user(r), false, err)
 	if err != nil {
 		s.oops(w, r, err)
 		return

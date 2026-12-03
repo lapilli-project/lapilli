@@ -467,6 +467,13 @@ func TestProposeExpectation(t *testing.T) {
 	if failed, text := call(t, connect(t, ts.URL, "boss@example.com"), "propose_expectation", map[string]any{"rule": "Errors", "expectations": errorsHeld}, &mine); failed {
 		t.Fatalf("the admin's agent: %s", text)
 	}
+	// It took the heavy turn as test_expectation does: its time held is counted.
+	s.tries.Lock()
+	heldRuns := len(s.tries.held[triesKey("boss@example.com", true)])
+	s.tries.Unlock()
+	if heldRuns != 1 {
+		t.Errorf("propose_expectation's replays counted in the time held: %d", heldRuns)
+	}
 	minePath := "/expectations/drafts/" + strconv.FormatInt(mine.ID, 10) + "/accept"
 	if _, page := getAs(t, h, "/rules/Errors?tab=expectations", "boss@example.com"); strings.Contains(page, `action="`+minePath+`"`) {
 		t.Error("an approver is offered to accept their own agent's draft")

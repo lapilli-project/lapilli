@@ -47,13 +47,16 @@ func scalar(v float64) Set { return Set{{V: v}} }
 
 // Expr is a parsed math expression.
 type Expr interface {
-	Eval(refs func(string) (Set, bool)) Set
+	Eval(refs func(string) (Set, bool)) (Set, error)
 	Refs() []string
 }
 
 // ParseMath parses a Grafana math expression such as
 // "$A * ($B >= 20)" or "$D > 10 && ${F} > ($H + 5)".
 func ParseMath(s string) (Expr, error) {
+	if len(s) > maxMathLen {
+		return nil, fmt.Errorf("math expression of %d bytes: more than %d", len(s), maxMathLen)
+	}
 	p := &parser{toks: nil}
 	if err := p.lex(s); err != nil {
 		return nil, fmt.Errorf("math expression %q: %w", s, err)
@@ -75,8 +78,26 @@ type tok struct {
 }
 
 type parser struct {
-	toks []tok
-	pos  int
+	toks  []tok
+	pos   int
+	depth int
+}
+
+// A real expression is a line or two, its brackets a few deep. A longer or
+// deeper one is refused before it is read, so that what comes from a file
+// or a pull request can't run the parser, or the walks over its tree, out
+// of stack.
+const (
+	maxMathLen   = 8192
+	maxMathDepth = 32
+)
+
+func (p *parser) enter() error {
+	// The expression itself is read at depth 1: its brackets are the rest.
+	if p.depth++; p.depth > maxMathDepth+1 {
+		return fmt.Errorf("its brackets are more than %d deep", maxMathDepth)
+	}
+	return nil
 }
 
 // symbols are the characters Grafana's lexer runs an operator together of,
@@ -199,6 +220,10 @@ func (p *parser) expr(minPrec int) (Expr, error) {
 }
 
 func (p *parser) unary() (Expr, error) {
+	if err := p.enter(); err != nil {
+		return nil, err
+	}
+	defer func() { p.depth-- }()
 	t := p.peek()
 	if t == nil {
 		return nil, fmt.Errorf("ends too soon")
@@ -265,14 +290,14 @@ var funcs = map[string]func(float64) float64{
 
 type number float64
 
-func (n number) Eval(func(string) (Set, bool)) Set { return scalar(float64(n)) }
-func (number) Refs() []string                      { return nil }
+func (n number) Eval(func(string) (Set, bool)) (Set, error) { return scalar(float64(n)), nil }
+func (number) Refs() []string                               { return nil }
 
 type ref string
 
-func (r ref) Eval(refs func(string) (Set, bool)) Set {
+func (r ref) Eval(refs func(string) (Set, bool)) (Set, error) {
 	s, _ := refs(string(r))
-	return s
+	return s, nil
 }
 func (r ref) Refs() []string { return []string{string(r)} }
 
@@ -288,8 +313,11 @@ type unaryOp struct {
 	e  Expr
 }
 
-func (u unaryOp) Eval(refs func(string) (Set, bool)) Set {
-	in := u.e.Eval(refs)
+func (u unaryOp) Eval(refs func(string) (Set, bool)) (Set, error) {
+	in, err := u.e.Eval(refs)
+	if err != nil {
+		return nil, err
+	}
 	out := make(Set, len(in))
 	for i, it := range in {
 		v := -it.V
@@ -298,7 +326,7 @@ func (u unaryOp) Eval(refs func(string) (Set, bool)) Set {
 		}
 		out[i] = Item{Labels: it.Labels, Key: it.Key, V: v}
 	}
-	return out
+	return out, nil
 }
 func (u unaryOp) Refs() []string { return u.e.Refs() }
 
@@ -308,13 +336,16 @@ type call struct {
 	arg  Expr
 }
 
-func (c call) Eval(refs func(string) (Set, bool)) Set {
-	in := c.arg.Eval(refs)
+func (c call) Eval(refs func(string) (Set, bool)) (Set, error) {
+	in, err := c.arg.Eval(refs)
+	if err != nil {
+		return nil, err
+	}
 	out := make(Set, len(in))
 	for i, it := range in {
 		out[i] = Item{Labels: it.Labels, Key: it.Key, V: c.fn(it.V)}
 	}
-	return out
+	return out, nil
 }
 func (c call) Refs() []string { return c.arg.Refs() }
 
@@ -325,8 +356,16 @@ type binary struct {
 
 func (b binary) Refs() []string { return append(b.l.Refs(), b.r.Refs()...) }
 
-func (b binary) Eval(refs func(string) (Set, bool)) Set {
-	return Join(b.l.Eval(refs), b.r.Eval(refs), func(x, y float64) float64 { return apply(b.op, x, y) })
+func (b binary) Eval(refs func(string) (Set, bool)) (Set, error) {
+	l, err := b.l.Eval(refs)
+	if err != nil {
+		return nil, err
+	}
+	r, err := b.r.Eval(refs)
+	if err != nil {
+		return nil, err
+	}
+	return Join(l, r, func(x, y float64) float64 { return apply(b.op, x, y) })
 }
 
 func apply(op string, x, y float64) float64 {
@@ -361,25 +400,38 @@ func apply(op string, x, y float64) float64 {
 	return math.NaN()
 }
 
+// maxJoined is how many series one join may give, unless a side of it has
+// more: a query that gives more than that is still worked with, but a
+// join is not let to make more of them than it was given.
+const maxJoined = 100_000
+
+// ErrTooMany is what a join gives when it would give more series than
+// maxJoined (or than its bigger side has).
+var ErrTooMany = fmt.Errorf("a step of the math expression gives more than %d series", maxJoined)
+
 // Join pairs two sets the way Grafana's math does: items with the same
 // labels; a lone item with no labels goes with every item on the other side;
-// otherwise items whose labels are a subset of the other's.
-func Join(l, r Set, f func(x, y float64) float64) Set {
+// otherwise items whose labels are a subset of the other's. It gives at most
+// max(maxJoined, len(l), len(r)) items; past that it stops at once and gives
+// ErrTooMany, so that a series with no labels, which pairs with every other,
+// can't double the result with each term of an expression.
+func Join(l, r Set, f func(x, y float64) float64) (Set, error) {
+	limit := max(maxJoined, len(l), len(r))
 	switch {
 	case len(l) == 0 || len(r) == 0:
-		return nil
+		return nil, nil
 	case len(r) == 1 && len(r[0].Labels) == 0:
 		out := make(Set, len(l))
 		for i, it := range l {
 			out[i] = Item{Labels: it.Labels, Key: it.Key, V: f(it.V, r[0].V)}
 		}
-		return out
+		return out, nil
 	case len(l) == 1 && len(l[0].Labels) == 0:
 		out := make(Set, len(r))
 		for i, it := range r {
 			out[i] = Item{Labels: it.Labels, Key: it.Key, V: f(l[0].V, it.V)}
 		}
-		return out
+		return out, nil
 	}
 	// When every label set has as many labels, one can only be a subset of
 	// another by being equal: pair them by key, without comparing each
@@ -399,23 +451,32 @@ func Join(l, r Set, f func(x, y float64) float64) Set {
 		var out Set
 		for _, a := range l {
 			for _, i := range byKey[a.key()] {
+				if len(out) >= limit {
+					return nil, ErrTooMany
+				}
 				out = append(out, Item{Labels: a.Labels, Key: a.Key, V: f(a.V, r[i].V)})
 			}
 		}
-		return out
+		return out, nil
 	}
 	var out Set
 	for _, a := range l {
 		for _, b := range r {
 			switch {
 			case maps.Equal(a.Labels, b.Labels), subset(b.Labels, a.Labels):
+				if len(out) >= limit {
+					return nil, ErrTooMany
+				}
 				out = append(out, Item{Labels: a.Labels, Key: a.Key, V: f(a.V, b.V)})
 			case subset(a.Labels, b.Labels):
+				if len(out) >= limit {
+					return nil, ErrTooMany
+				}
 				out = append(out, Item{Labels: b.Labels, Key: b.Key, V: f(a.V, b.V)})
 			}
 		}
 	}
-	return out
+	return out, nil
 }
 
 // subset reports whether every label of a is in b with the same value.

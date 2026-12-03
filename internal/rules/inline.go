@@ -14,8 +14,12 @@ import (
 type RecordingRead struct {
 	Rule    string   // the alert rule's Name
 	Records []string // the record names that differ it reads, directly or through other recording rules (either side), sorted, each once; rules that read the same name share it, not to be changed
-	Alike   bool     // it was in same (alike in both sets) and is now in before and after, written on each side
-	Why     string   // "" when written on both sides it is on; else why not: the rule is left exactly where and as it was
+	// ByPattern says it reads recording rules by a pattern of their names
+	// (or by none, a selector with no name), which may be any that differ:
+	// Records holds only the names it reads outright.
+	ByPattern bool
+	Alike     bool   // it was in same (alike in both sets) and is now in before and after, written on each side
+	Why       string // "" when written on both sides it is on; else why not: the rule is left exactly where and as it was
 }
 
 // Why an alert rule that reads a recording rule that differs is left as it
@@ -24,6 +28,13 @@ const (
 	// maxChain is how many recording rules deep a read is written through:
 	// each reads the one below it.
 	maxChain = 32
+
+	// maxWork is how many times a pattern of names is tried against a name,
+	// and names walked, in all, to find which recording rules read one that
+	// differs. A repository of hundreds of recording rules comes to a few
+	// thousand; past it the rest isn't worked out, and every alert rule
+	// that reads a recording rule is left as it was, with whyTooMany.
+	maxWork = 2_000_000
 
 	whyGrafanaRule   = "a Grafana rule"
 	whyNamePattern   = "reads recording rules by a pattern of their names"
@@ -36,6 +47,7 @@ const (
 	whyClusterScope  = "a recording rule a cloud scopes by its cluster"
 	whyScalar        = "a recording rule whose query may come to a scalar"
 	whyLimit         = "a recording rule whose group has a limit"
+	whyTooMany       = "too many recording rules read by a pattern to work out what they read"
 	emptyVectorQuery = "(vector(1) unless vector(1))"
 )
 
@@ -82,9 +94,10 @@ func (in Inlining) Recorded(same, before, after []Rule, was, is []Recording) (s,
 		occs = append(occs, &occurrence{kind: 2, idx: i})
 	}
 	type state struct {
-		seeds map[string]bool // the names it reads directly
-		why   string
-		alike bool
+		seeds   map[string]bool // the names it reads directly
+		why     string
+		alike   bool
+		pattern bool
 	}
 	states := map[string]*state{}
 	var order []string
@@ -98,7 +111,7 @@ func (in Inlining) Recorded(same, before, after []Rule, was, is []Recording) (s,
 		default:
 			r = after[o.idx]
 		}
-		names, why, listed := d.read(r)
+		names, why, pattern, listed := d.read(r)
 		if !listed {
 			continue
 		}
@@ -114,6 +127,7 @@ func (in Inlining) Recorded(same, before, after []Rule, was, is []Recording) (s,
 		if o.kind == 0 {
 			st.alike = true
 		}
+		st.pattern = st.pattern || pattern
 		if why2, ok := in.Except[r.Name]; ok {
 			why = why2
 		}
@@ -170,7 +184,7 @@ func (in Inlining) Recorded(same, before, after []Rule, was, is []Recording) (s,
 	b, a = append(b, movedB...), append(a, movedA...)
 	for _, name := range order {
 		st := states[name]
-		rd := RecordingRead{Rule: name, Records: d.reach(slices.Sorted(keysOf(st.seeds))), Why: st.why}
+		rd := RecordingRead{Rule: name, Records: d.reach(slices.Sorted(keysOf(st.seeds))), Why: st.why, ByPattern: st.pattern}
 		rd.Alike = st.alike && st.why == ""
 		reads = append(reads, rd)
 	}
@@ -209,6 +223,22 @@ type differing struct {
 	// scans and visits count the work: the recording rules whose reads were
 	// found, and the names reach walked through.
 	scans, visits int
+	// work counts every try of a pattern against a name and every visit,
+	// against maxWork; over is set once it is spent.
+	work     int
+	over     bool
+	universe map[string]bool // every name recorded, either side
+}
+
+// spend counts n more tries or visits, and says whether the budget holds.
+func (d *differing) spend(n int) bool {
+	if d.over {
+		return false
+	}
+	if d.work += n; d.work > maxWork {
+		d.over = true
+	}
+	return !d.over
 }
 
 // depends is the names a name's recording rules read: by name, and by a
@@ -270,6 +300,7 @@ func (d *differing) spread(queue []string) {
 			universe[name] = true
 		}
 	}
+	d.universe = universe
 	readers := map[string][]string{} // by a name read, the names that read it
 	type pattern struct {
 		who   string
@@ -285,7 +316,7 @@ func (d *differing) spread(queue []string) {
 					continue
 				}
 				d.scans++
-				_, reads, err := readsOf(r.Expr, universe)
+				_, reads, err := readsOf(r.Expr, universe, d)
 				if err != nil {
 					continue
 				}
@@ -312,7 +343,13 @@ func (d *differing) spread(queue []string) {
 			}
 		}
 		for _, p := range patterns {
-			if !d.differ[p.who] && p.could(n) {
+			if d.differ[p.who] {
+				continue
+			}
+			if !d.spend(1) {
+				return
+			}
+			if p.could(n) {
 				d.differ[p.who] = true
 				queue = append(queue, p.who)
 			}
@@ -348,6 +385,9 @@ func (d *differing) reachOne(name string) []string {
 		n := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
 		d.visits++
+		if !d.spend(1) {
+			break
+		}
 		dep := d.deps[n]
 		if dep == nil {
 			continue
@@ -359,11 +399,17 @@ func (d *differing) reachOne(name string) []string {
 			}
 		}
 		if len(dep.could) > 0 {
+			if !d.spend(len(d.differ)) {
+				break
+			}
 			for m := range d.differ {
 				if seen[m] {
 					continue
 				}
 				for _, could := range dep.could {
+					if !d.spend(1) {
+						break
+					}
 					if could(m) {
 						seen[m] = true
 						stack = append(stack, m)
@@ -382,14 +428,20 @@ func (d *differing) reachOne(name string) []string {
 // names it reads, why it can't be written already (a Grafana rule, a read
 // by a pattern), and whether it reads any. A LogQL rule, and one that
 // doesn't read as PromQL, read none.
-func (d *differing) read(r Rule) (names []string, why string, listed bool) {
+func (d *differing) read(r Rule) (names []string, why string, byPattern, listed bool) {
 	if r.Logs != "" {
-		return nil, "", false
+		return nil, "", false, false
 	}
 	seen := map[string]bool{}
 	pattern, unreadable := false, false
+	// Spent, what differs isn't known in full: a rule that reads any name
+	// recorded is taken to read one that does.
+	universe := d.differ
+	if d.over {
+		universe = d.universe
+	}
 	scan := func(expr string) bool {
-		_, reads, err := readsOf(expr, d.differ)
+		_, reads, err := readsOf(expr, universe, d)
 		if err != nil {
 			return false
 		}
@@ -398,15 +450,9 @@ func (d *differing) read(r Rule) (names []string, why string, listed bool) {
 				seen[x.name] = true
 				names = append(names, x.name)
 			}
-			if x.pattern {
-				// Every name that differs it may match is read.
-				for n := range d.differ {
-					if x.could(n) && !seen[n] {
-						seen[n] = true
-						names = append(names, n)
-					}
-				}
-			}
+			// A read by a pattern is any name that differs it may match,
+			// not listed: the rule isn't replayed (whyNamePattern), and
+			// listing them would cost as many as there are.
 			pattern = pattern || x.pattern
 			unreadable = unreadable || x.unreadable
 		}
@@ -420,22 +466,24 @@ func (d *differing) read(r Rule) (names []string, why string, listed bool) {
 			}
 		}
 		if !any {
-			return nil, "", false
+			return nil, "", false, false
 		}
 		slices.Sort(names)
-		return names, whyGrafanaRule, true
+		return names, whyGrafanaRule, pattern, true
 	}
 	if r.Expr == "" || !scan(r.Expr) {
-		return nil, "", false
+		return nil, "", false, false
 	}
 	slices.Sort(names)
 	switch {
+	case d.over:
+		return names, whyTooMany, pattern, true
 	case pattern:
-		return names, whyNamePattern, true
+		return names, whyNamePattern, true, true
 	case unreadable:
-		return names, whyUnreadable, true
+		return names, whyUnreadable, pattern, true
 	}
-	return names, "", true
+	return names, "", false, true
 }
 
 func keysOfQueries(m map[string]string) func(yield func(string) bool) {
@@ -609,7 +657,7 @@ func keysOfLabels(m map[string]string) func(yield func(string) bool) {
 // rewrite is expr with each read of a recording rule that differs written,
 // "" why when it could be, in the rule at depth, and how deep it reads.
 func (w *writer) rewrite(expr string, depth int) (string, int, string) {
-	text, reads, err := readsOf(expr, w.d.differ)
+	text, reads, err := readsOf(expr, w.d.differ, w.d)
 	if err != nil {
 		return "", 0, whyUnreadable
 	}
@@ -840,7 +888,7 @@ type recRead struct {
 // readsOf are the reads in expr of the names in differ, and of names by a
 // pattern that may match one, in the order they come; an expression that
 // doesn't read is an error.
-func readsOf(expr string, differ map[string]bool) (string, []recRead, error) {
+func readsOf(expr string, differ map[string]bool, d *differing) (string, []recRead, error) {
 	var x scanned
 	if _, err := scopeScan(expr, "", nil, &x); err != nil {
 		return "", nil, err
@@ -850,7 +898,7 @@ func readsOf(expr string, differ map[string]bool) (string, []recRead, error) {
 	}
 	var out []recRead
 	for i, sel := range x.sels {
-		r, ok := readOf(sel, differ)
+		r, ok := readOf(sel, differ, d)
 		if !ok {
 			continue
 		}
@@ -870,7 +918,7 @@ func readsOf(expr string, differ map[string]bool) (string, []recRead, error) {
 
 // readOf reads a selector, as scopeScan found it, for a read of a name in
 // differ; false for one that reads none.
-func readOf(sel string, differ map[string]bool) (recRead, bool) {
+func readOf(sel string, differ map[string]bool, d *differing) (recRead, bool) {
 	var r recRead
 	name, inner, braces := sel, "", false
 	if i := strings.IndexByte(sel, '{'); i >= 0 {
@@ -949,8 +997,13 @@ func readOf(sel string, differ map[string]bool) (recRead, bool) {
 		}
 		return false
 	}
-	for d := range differ {
-		if r.could(d) {
+	for name := range differ {
+		if d != nil && !d.spend(1) {
+			// Out of budget: it is taken to read one.
+			r.pattern, r.could = true, func(string) bool { return true }
+			return r, true
+		}
+		if r.could(name) {
 			r.pattern = true
 			return r, true
 		}
