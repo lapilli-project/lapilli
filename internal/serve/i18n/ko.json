@@ -3943,7 +3943,6 @@
  "Replays this rule with other numbers and other \"for\"s over the twelve weeks a proposal's backtest takes, each judged against the incidents written down, with the last 7 days kept apart to see whether what looks best holds. It changes nothing and picks nothing.": "변경 제안의 백테스트와 같은 12주 동안, 이 규칙을 다른 임계값과 다른 for로 백테스트하고 각각을 기록된 인시던트로 판정해요. 가장 좋아 보이는 값이 유지되는지 보려고 마지막 7일은 따로 떼어 둬요. 아무것도 바꾸지 않고 아무것도 고르지 않아요.",
  "Sweep it": "값 훑어보기",
  "What each would have done": "각각이었다면 어땠는지",
- "Replayed from %s to %s.": "%s ~ %s 구간을 백테스트했어요.",
  "Numbers tried: %s %s as it is, and %d others, from %s to %s.": "시도한 임계값: 지금은 %s %s이고, 다른 값 %d개를 %s부터 %s까지 시도했어요.",
  "Only the \"for\" is swept: %s.": "for만 훑어봐요: %s.",
  "Nothing is held back: the period is under 14 days.": "따로 떼어 둔 구간이 없어요. 기간이 14일보다 짧아요.",

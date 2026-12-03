@@ -3943,7 +3943,6 @@
  "Replays this rule with other numbers and other \"for\"s over the twelve weeks a proposal's backtest takes, each judged against the incidents written down, with the last 7 days kept apart to see whether what looks best holds. It changes nothing and picks nothing.": "Reproduce esta regla con otros umbrales y otros \"for\" durante las doce semanas que toma el backtest de una propuesta, juzgando cada uno con los incidentes registrados, y deja aparte los últimos 7 días para ver si lo que parece mejor se mantiene. No cambia nada ni elige nada.",
  "Sweep it": "Probar los valores",
  "What each would have done": "Qué habría hecho cada uno",
- "Replayed from %s to %s.": "Reproducido de %s a %s.",
  "Numbers tried: %s %s as it is, and %d others, from %s to %s.": "Umbrales probados: %s %s como está, y %d más, de %s a %s.",
  "Only the \"for\" is swept: %s.": "Solo se prueba el \"for\": %s.",
  "Nothing is held back: the period is under 14 days.": "No se deja nada aparte: el período es de menos de 14 días.",

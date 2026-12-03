@@ -3926,7 +3926,6 @@
  "Fired once it was over": "終了後に発火したルール",
  "Nearly catch it now": "現在あと少しで検知するルール",
  "These couldn't be replayed, and one of them may catch it": "再生できなかったルールです。この中に検知するものがあるかもしれません",
- "Replayed from %s to %s.": "%s から %s まで再生しました。",
  "this lapilli serve replays no rules of its own, so there are none to backtest an incident with": "この lapilli serve には自前で再生するルールがないため、インシデントをバックテストするルールがありません",
  "an incident that isn't judged against can't be backtested": "判定に使われていないインシデントはバックテストできません",
  "this incident started before the runs began: no replay of the rules covers its hours": "このインシデントは実行の開始前に始まっており、ルールを再生した期間に含まれません",
