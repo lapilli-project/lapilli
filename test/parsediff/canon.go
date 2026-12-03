@@ -1,7 +1,7 @@
-// Package parsediff checks Lapilli's own readers of PromQL against the
-// parsers of the histories it queries: Prometheus's promql/parser and
-// VictoriaMetrics' metricsql. It is a module of its own so that the main
-// module takes neither as a dependency.
+// Package parsediff checks Lapilli's own readers of PromQL and LogQL against
+// the parsers of the histories it queries: Prometheus's promql/parser,
+// VictoriaMetrics' metricsql and Loki's pkg/logql/syntax. It is a module of
+// its own so that the main module takes none of them as a dependency.
 package parsediff
 
 import (
