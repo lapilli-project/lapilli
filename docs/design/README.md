@@ -27,6 +27,9 @@ here.
   incident, the number and the `for`, a change week by week
 - [howsure.md](howsure.md): how sure a backtest is: its track record
   beside it in `lapilli serve`, and `--intervals` on precision
+- [samejudging.md](samejudging.md): judging alike in `lapilli serve` and
+  `lapilli verdict`: `--record-by day|week`, and an impact signal's floor
+  by the day
 - [loki.md](loki.md): rules written in LogQL
 - [grafanahistory.md](grafanahistory.md): what Grafana's rules really
   fired, from Grafana's own history
