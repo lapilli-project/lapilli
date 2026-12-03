@@ -836,48 +836,6 @@ func readServeAs(args []string, secretsLater, trustSaid bool) (serveSetup, error
 	return readServeWith(nil, args, secretsLater, trustSaid)
 }
 
-// onOffFlags are the flags that are on or off, which take no value as a
-// separate argument: what follows one is a flag, not its value.
-var onOffFlags = map[string]bool{
-	"--alerts": true, "--json": true, "--csv": true, "--markdown": true, "--metrics": true, "--changed-only": true, "--by-week": true,
-	"--intervals": true, "--fail-expectations": true, "--fail-no-expectation": true, "--fail-missed": true, "--depends-count-catches": true,
-	"--loaded-rules": true, "--loki-loaded-rules": true, "--room": true, "--fail-unreplayed": true, "--linked-only": true, "--match-strict": true,
-	"--rollouts": true, "--redact": true, "--check-replay": true, "--check-content": true, "--grafana-history": true, "--progress": true,
-	"--fail-nothing-replayed": true, "--check-no-data": true, "--notifications-worked-out": true, "--read-only": true, "--notify-slack": true,
-	"--changes": true, "--everyone-admin": true, "--oidc-bearer": true, "--config-prune": true, "--goal-tasks": true, "--expect-tasks": true,
-	"--yield-on-429": true, "--record-by-week": true, "--rooms": true,
-}
-
-// roomsFlag takes --rooms, on by itself and =true or =false as it says, out of
-// args as a whole argument that is a flag and not another flag's value, and
-// says whether it was turned off. --room is lapilli verdict's: refused.
-func roomsFlag(args []string) (rest []string, off bool, err error) {
-	valueNext := false
-	for _, a := range args {
-		if valueNext {
-			valueNext = false
-			rest = append(rest, a)
-			continue
-		}
-		name, val, hasVal := strings.Cut(a, "=")
-		switch name {
-		case "--rooms":
-			on, err := onOff(name, val, hasVal)
-			if err != nil {
-				return nil, false, err
-			}
-			off = !on
-			continue
-		case "--room":
-			return nil, false, errors.New("--room is lapilli verdict's; serve's is --rooms")
-		}
-		// A flag with no =VALUE and that isn't on or off takes the next argument.
-		valueNext = strings.HasPrefix(a, "-") && !hasVal && !onOffFlags[a]
-		rest = append(rest, a)
-	}
-	return rest, off, nil
-}
-
 // readServeWith is readServeAs, a flag by an old name taken as rn says.
 func readServeWith(rn *flagNames, args []string, secretsLater, trustSaid bool) (serveSetup, error) {
 	cfg := serve.Config{
@@ -885,14 +843,6 @@ func readServeWith(rn *flagNames, args []string, secretsLater, trustSaid bool) (
 		Backfill: 28 * 24 * time.Hour, Keep: 400 * 24 * time.Hour, KeepActivity: 800 * 24 * time.Hour, Watch: time.Minute,
 		Digest: serve.Weekly{Day: time.Monday, Hour: 9}, Version: buildVersion(), PromtoolMemory: defaultPromtoolMemory,
 	}
-	// --rooms is on by itself and =false turns it off, as --check-content
-	// does; read here, serve's alone, so that lapilli verdict (which has
-	// --room) doesn't know it.
-	args, noRooms, err := roomsFlag(args)
-	if err != nil {
-		return serveSetup{}, err
-	}
-	cfg.NoRooms = noRooms
 	timeoutSet := false
 	promtoolMemorySet := false
 	ledgerSet := false
@@ -1154,6 +1104,8 @@ func readServeWith(rn *flagNames, args []string, secretsLater, trustSaid bool) (
 			cfg.Yield = val == "true"
 		case "--record-by-week":
 			cfg.RecordByWeek = val == "true"
+		case "--rooms":
+			cfg.NoRooms = val == "false"
 		case "--guard":
 			if strings.TrimSpace(val) == "" {
 				return true, fmt.Errorf("--guard: want a PromQL expression, such as rate(prometheus_rule_evaluation_failures_total[5m]) > 0")

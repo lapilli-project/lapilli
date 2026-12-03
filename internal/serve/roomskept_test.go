@@ -404,33 +404,59 @@ func (h refuseAfter) QueryRange(ctx context.Context, expr string, start, end tim
 // is tried again, not kept for twelve weeks.
 func TestRoomsCutKeepsOnlyWhole(t *testing.T) {
 	ctx := context.Background()
-	left := new(atomic.Int64)
-	left.Store(1 << 40)
-	s, _ := keptRoomServerOn(t, refuseAfter{roomHistory{&history{}}, left}, "", func(c *Config) { c.NoRooms = true })
-	// Its "for" is asked (three questions), its number is refused.
-	left.Store(3)
-	s.cfg.NoRooms = false
-	s.jobs(ctx, false)
-	kept, err := s.roomsKept(ctx)
-	if err != nil || len(kept["INC-1"]) != 0 {
-		t.Errorf("a room worked out by half is kept: %v %+v", err, kept)
+	// How many questions a rooms run asks is not this test's to know: a first
+	// server, the same setup, counts them, and then a server for each point the
+	// run can be cut at (refused every question from the k-th on) must keep
+	// either a whole room or none, and mark the week when it kept none.
+	count := new(atomic.Int64)
+	count.Store(1 << 40)
+	c, _ := keptRoomServerOn(t, refuseAfter{roomHistory{&history{}}, count}, "", func(c *Config) { c.NoRooms = true })
+	c.cfg.NoRooms = false
+	c.jobs(ctx, false)
+	asked := 1<<40 - count.Load()
+	if asked < 1 {
+		t.Fatalf("a rooms run asked %d questions", asked)
 	}
-	in, _ := s.l.IncidentByID(ctx, "INC-1")
-	if b := caughtBarely(in.CaughtBy, kept["INC-1"]); b != nil {
-		t.Errorf("caught_barely says %v of what wasn't looked at", *b)
+	cut := 0
+	for k := int64(0); k < asked; k++ {
+		left := new(atomic.Int64)
+		left.Store(1 << 40)
+		s, _ := keptRoomServerOn(t, refuseAfter{roomHistory{&history{}}, left}, "", func(c *Config) { c.NoRooms = true })
+		left.Store(k)
+		s.cfg.NoRooms = false
+		s.jobs(ctx, false)
+		kept, err := s.roomsKept(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, marked, _ := s.roomsTodo(ctx, ledger.Week(s.l.Day(thisWeek)))
+		if rs := kept["INC-1"]; len(rs) != 0 {
+			if len(rs[0].ByNumber) == 0 || rs[0].ByFor == nil {
+				t.Errorf("cut at %d: a room worked out by half is kept: %+v", k, rs)
+			}
+			continue
+		}
+		cut++
+		in, _ := s.l.IncidentByID(ctx, "INC-1")
+		if b := caughtBarely(in.CaughtBy, kept["INC-1"]); b != nil {
+			t.Errorf("cut at %d: caught_barely says %v of what wasn't looked at", k, *b)
+		}
+		if !marked {
+			t.Errorf("cut at %d: the week isn't marked to be caught up", k)
+		}
+		// With the history back and the backoff past, the week is worked out whole.
+		left.Store(1 << 40)
+		s.setRoomsTodoNow(t, thisWeek)
+		s.jobs(ctx, false)
+		if kept, _ = s.roomsKept(ctx); len(kept["INC-1"]) != 1 || len(kept["INC-1"][0].ByNumber) == 0 {
+			t.Errorf("cut at %d: not worked out whole once the history is back: %+v", k, kept)
+		}
+		if _, ok, _ := s.roomsTodo(ctx, ledger.Week(s.l.Day(thisWeek))); ok {
+			t.Errorf("cut at %d: the week is still marked", k)
+		}
 	}
-	if _, ok, _ := s.roomsTodo(ctx, ledger.Week(s.l.Day(thisWeek))); !ok {
-		t.Error("the week isn't marked to be caught up")
-	}
-	// With the history back and the backoff past, the week is worked out whole.
-	left.Store(1 << 40)
-	s.setRoomsTodoNow(t, thisWeek)
-	s.jobs(ctx, false)
-	if kept, _ = s.roomsKept(ctx); len(kept["INC-1"]) != 1 || len(kept["INC-1"][0].ByNumber) == 0 {
-		t.Errorf("not worked out whole once the history is back: %+v", kept)
-	}
-	if _, ok, _ := s.roomsTodo(ctx, ledger.Week(s.l.Day(thisWeek))); ok {
-		t.Error("the week is still marked")
+	if cut == 0 {
+		t.Error("no cut point left the room unkept")
 	}
 }
 

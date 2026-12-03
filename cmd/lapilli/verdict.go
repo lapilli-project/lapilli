@@ -952,6 +952,10 @@ func readFlagsAs(rn *flagNames, args []string, serve func(name, val string) (boo
 		if nerr != nil {
 			return nil, nerr
 		}
+		if serve != nil && name == "--room" {
+			// --room is the verdict's; serve keeps the rooms by --rooms.
+			return nil, errors.New("--room is lapilli verdict's; serve's is --rooms")
+		}
 		if p, ok := onOffs[name]; ok {
 			on, err := onOff(name, val, hasVal)
 			if err != nil {
@@ -987,7 +991,7 @@ func readFlagsAs(rn *flagNames, args []string, serve func(name, val string) (boo
 			continue
 		}
 		if serve != nil && (name == "--read-only" || name == "--notify-slack" || name == "--changes" || name == "--everyone-admin" || name == "--oidc-bearer" ||
-			name == "--config-prune" || name == "--goal-tasks" || name == "--expect-tasks" || name == "--yield-on-429" || name == "--record-by-week") {
+			name == "--config-prune" || name == "--goal-tasks" || name == "--expect-tasks" || name == "--yield-on-429" || name == "--record-by-week" || name == "--rooms") {
 			// On by itself; =false turns it off, as --check-content=false does.
 			on, err := onOff(name, val, hasVal)
 			if err != nil {
