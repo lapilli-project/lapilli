@@ -211,6 +211,11 @@ func unnamedUnchanged(t *testing.T, s *Server, key string, restarted bool) {
 			// (docs/design/servequestions.md).
 			body = withoutBacktest(body)
 		}
+		if !*updateUnnamed {
+			// The ranges beside each precision, which the summary, MCP and a
+			// rule's page have since (docs/design/servequestions.md).
+			body = withoutIntervals(body)
+		}
 		if !*updateUnnamed && strings.Contains(name, "summary") {
 			// What docs/design/signals.md adds to the summary, beside what
 			// it said before, for every ledger: each row's unjudged, held
@@ -282,6 +287,24 @@ var (
 
 func addedToSummary(s string) string {
 	return addedBySignal.ReplaceAllString(addedBeside.ReplaceAllString(addedUnjudged.ReplaceAllString(s, ""), ""), "")
+}
+
+// withoutIntervals takes out what docs/design/servequestions.md adds
+// beside a precision, so that the rest can be held to what a release
+// before it said: each "…_interval" of a summary and MCP's answers, as
+// written with indents or without (and its keys sorted), and a rule's page's line of the range.
+var (
+	addedIntervalLast   = regexp.MustCompile(`,\n\s*"[a-z_]*_interval": \{\n\s*"low": [^\n]*,\n\s*"high": [^\n]*\n\s*\}`)
+	addedIntervalMiddle = regexp.MustCompile(`(?m)^\s*"[a-z_]*_interval": \{\n\s*"low": [^\n]*,\n\s*"high": [^\n]*\n\s*\},\n`)
+	addedIntervalFlat   = regexp.MustCompile(`,"[a-z_]*_interval":\{"(?:low|high)":[^,}]*,"(?:low|high)":[^}]*\}|"[a-z_]*_interval":\{"(?:low|high)":[^,}]*,"(?:low|high)":[^}]*\},`)
+	addedRangeLine      = regexp.MustCompile(`<dd class="quiet">Only [0-9]+ of its firings could be judged:[^<]*</dd>`)
+)
+
+func withoutIntervals(s string) string {
+	s = addedIntervalMiddle.ReplaceAllString(s, "")
+	s = addedIntervalLast.ReplaceAllString(s, "")
+	s = addedIntervalFlat.ReplaceAllString(s, "")
+	return addedRangeLine.ReplaceAllString(s, "")
 }
 
 // firstDiff is where two texts first differ, with some of each around it.

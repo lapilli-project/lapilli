@@ -640,10 +640,6 @@
       "firings": 5,
       "caught": 1,
       "precision": 0.2,
-      "precision_interval": {
-        "low": 0.03622316096978745,
-        "high": 0.6244717358814611
-      },
       "no_record": false,
       "unjudged": 0,
       "not_judged": 0,
@@ -672,11 +668,7 @@
       "during_deploys": {
         "firings": 0,
         "caught": 0,
-        "precision_without": 0.2,
-        "precision_without_interval": {
-          "low": 0.03622316096978745,
-          "high": 0.6244717358814611
-        }
+        "precision_without": 0.2
       },
       "incidents": {
         "total": 1,
@@ -700,11 +692,7 @@
         "caught": 1,
         "unjudged": 0,
         "precision": 1,
-        "noisy_rules": 0,
-        "precision_interval": {
-          "low": 0.20654329147389294,
-          "high": 1
-        }
+        "noisy_rules": 0
       },
       "people": {
         "unrelated": 0,
@@ -714,10 +702,6 @@
         "real_excused": 0,
         "caught_by_lapilli": 1,
         "precision_by_lapilli": 0.2,
-        "precision_by_lapilli_interval": {
-          "low": 0.03622316096978745,
-          "high": 0.6244717358814611
-        },
         "action": {
           "firings": 5,
           "answered": 0,
@@ -754,10 +738,6 @@
       "firings": 5,
       "caught": 1,
       "precision": 0.2,
-      "precision_interval": {
-        "low": 0.03622316096978745,
-        "high": 0.6244717358814611
-      },
       "no_record": false,
       "unjudged": 0,
       "not_judged": 0,
@@ -786,11 +766,7 @@
       "during_deploys": {
         "firings": 0,
         "caught": 0,
-        "precision_without": 0.2,
-        "precision_without_interval": {
-          "low": 0.03622316096978745,
-          "high": 0.6244717358814611
-        }
+        "precision_without": 0.2
       },
       "incidents": {
         "total": 1,
@@ -814,11 +790,7 @@
         "caught": 1,
         "unjudged": 0,
         "precision": 1,
-        "noisy_rules": 0,
-        "precision_interval": {
-          "low": 0.20654329147389294,
-          "high": 1
-        }
+        "noisy_rules": 0
       },
       "people": {
         "unrelated": 0,
@@ -828,10 +800,6 @@
         "real_excused": 0,
         "caught_by_lapilli": 1,
         "precision_by_lapilli": 0.2,
-        "precision_by_lapilli_interval": {
-          "low": 0.03622316096978745,
-          "high": 0.6244717358814611
-        },
         "action": {
           "firings": 5,
           "answered": 0,
@@ -972,10 +940,6 @@
       "firings": 4,
       "caught": 2,
       "precision": 0.5,
-      "precision_interval": {
-        "low": 0.15003570882017148,
-        "high": 0.8499642911798285
-      },
       "no_record": false,
       "unjudged": 0,
       "not_judged": 0,
@@ -1015,11 +979,7 @@
       "during_deploys": {
         "firings": 0,
         "caught": 0,
-        "precision_without": 0.5,
-        "precision_without_interval": {
-          "low": 0.15003570882017148,
-          "high": 0.8499642911798285
-        }
+        "precision_without": 0.5
       },
       "incidents": {
         "total": 2,
@@ -1043,11 +1003,7 @@
         "caught": 1,
         "unjudged": 0,
         "precision": 0.5,
-        "noisy_rules": 0,
-        "precision_interval": {
-          "low": 0.09452865480086614,
-          "high": 0.9054713451991339
-        }
+        "noisy_rules": 0
       },
       "people": {
         "unrelated": 0,
@@ -1057,10 +1013,6 @@
         "real_excused": 0,
         "caught_by_lapilli": 2,
         "precision_by_lapilli": 0.5,
-        "precision_by_lapilli_interval": {
-          "low": 0.15003570882017148,
-          "high": 0.8499642911798285
-        },
         "action": {
           "firings": 4,
           "answered": 0,
@@ -1097,10 +1049,6 @@
       "firings": 2,
       "caught": 2,
       "precision": 1,
-      "precision_interval": {
-        "low": 0.34237195288961925,
-        "high": 1
-      },
       "no_record": false,
       "unjudged": 0,
       "not_judged": 0,
@@ -1129,11 +1077,7 @@
       "during_deploys": {
         "firings": 0,
         "caught": 0,
-        "precision_without": 1,
-        "precision_without_interval": {
-          "low": 0.34237195288961925,
-          "high": 1
-        }
+        "precision_without": 1
       },
       "incidents": {
         "total": 1,
@@ -1157,11 +1101,7 @@
         "caught": 1,
         "unjudged": 0,
         "precision": 1,
-        "noisy_rules": 0,
-        "precision_interval": {
-          "low": 0.20654329147389294,
-          "high": 1
-        }
+        "noisy_rules": 0
       },
       "people": {
         "unrelated": 0,
@@ -1171,10 +1111,6 @@
         "real_excused": 0,
         "caught_by_lapilli": 2,
         "precision_by_lapilli": 1,
-        "precision_by_lapilli_interval": {
-          "low": 0.34237195288961925,
-          "high": 1
-        },
         "action": {
           "firings": 2,
           "answered": 0,
@@ -1222,10 +1158,6 @@
       "firings": 2,
       "caught": 0,
       "precision": 0,
-      "precision_interval": {
-        "low": 0,
-        "high": 0.6576280471103808
-      },
       "no_record": false,
       "unjudged": 0,
       "not_judged": 0,
@@ -1260,11 +1192,7 @@
       "during_deploys": {
         "firings": 0,
         "caught": 0,
-        "precision_without": 0,
-        "precision_without_interval": {
-          "low": 0,
-          "high": 0.6576280471103808
-        }
+        "precision_without": 0
       },
       "incidents": {
         "total": 0,
@@ -1288,11 +1216,7 @@
         "caught": 0,
         "unjudged": 0,
         "precision": 0,
-        "noisy_rules": 0,
-        "precision_interval": {
-          "low": 0,
-          "high": 0.7934567085261071
-        }
+        "noisy_rules": 0
       },
       "people": {
         "unrelated": 0,
@@ -1302,10 +1226,6 @@
         "real_excused": 0,
         "caught_by_lapilli": 0,
         "precision_by_lapilli": 0,
-        "precision_by_lapilli_interval": {
-          "low": 0,
-          "high": 0.6576280471103808
-        },
         "action": {
           "firings": 2,
           "answered": 0,
@@ -1343,10 +1263,6 @@
       "firings": 41,
       "caught": 0,
       "precision": 0,
-      "precision_interval": {
-        "low": 0,
-        "high": 0.08567044886890746
-      },
       "no_record": false,
       "unjudged": 0,
       "not_judged": 0,
@@ -1375,11 +1291,7 @@
       "during_deploys": {
         "firings": 0,
         "caught": 0,
-        "precision_without": 0,
-        "precision_without_interval": {
-          "low": 0,
-          "high": 0.08567044886890746
-        }
+        "precision_without": 0
       },
       "incidents": {
         "total": 0,
@@ -1403,11 +1315,7 @@
         "caught": 0,
         "unjudged": 0,
         "precision": 0,
-        "noisy_rules": 0,
-        "precision_interval": {
-          "low": 0,
-          "high": 0.7934567085261071
-        }
+        "noisy_rules": 0
       },
       "people": {
         "unrelated": 0,
@@ -1417,10 +1325,6 @@
         "real_excused": 0,
         "caught_by_lapilli": 0,
         "precision_by_lapilli": 0,
-        "precision_by_lapilli_interval": {
-          "low": 0,
-          "high": 0.08567044886890746
-        },
         "action": {
           "firings": 41,
           "answered": 0,
@@ -1457,10 +1361,6 @@
       "firings": 41,
       "caught": 0,
       "precision": 0,
-      "precision_interval": {
-        "low": 0,
-        "high": 0.08567044886890746
-      },
       "no_record": false,
       "unjudged": 0,
       "not_judged": 0,
@@ -1489,11 +1389,7 @@
       "during_deploys": {
         "firings": 0,
         "caught": 0,
-        "precision_without": 0,
-        "precision_without_interval": {
-          "low": 0,
-          "high": 0.08567044886890746
-        }
+        "precision_without": 0
       },
       "incidents": {
         "total": 0,
@@ -1517,11 +1413,7 @@
         "caught": 0,
         "unjudged": 0,
         "precision": 0,
-        "noisy_rules": 0,
-        "precision_interval": {
-          "low": 0,
-          "high": 0.7934567085261071
-        }
+        "noisy_rules": 0
       },
       "people": {
         "unrelated": 0,
@@ -1531,10 +1423,6 @@
         "real_excused": 0,
         "caught_by_lapilli": 0,
         "precision_by_lapilli": 0,
-        "precision_by_lapilli_interval": {
-          "low": 0,
-          "high": 0.08567044886890746
-        },
         "action": {
           "firings": 41,
           "answered": 0,

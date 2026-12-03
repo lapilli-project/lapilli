@@ -332,10 +332,6 @@
       "firings": 7,
       "caught": 1,
       "precision": 0.14285714285714285,
-      "precision_interval": {
-        "low": 0.02567895594897479,
-        "high": 0.51313450331903
-      },
       "no_record": false,
       "not_judged": 0,
       "excused": 0,
@@ -369,11 +365,7 @@
       "during_deploys": {
         "firings": 0,
         "caught": 0,
-        "precision_without": 0.14285714285714285,
-        "precision_without_interval": {
-          "low": 0.02567895594897479,
-          "high": 0.51313450331903
-        }
+        "precision_without": 0.14285714285714285
       },
       "incidents": {
         "total": 1,
@@ -395,11 +387,7 @@
         "total": 2,
         "caught": 1,
         "precision": 0.5,
-        "noisy_rules": 0,
-        "precision_interval": {
-          "low": 0.09452865480086614,
-          "high": 0.9054713451991339
-        }
+        "noisy_rules": 0
       },
       "people": {
         "unrelated": 0,
@@ -409,10 +397,6 @@
         "real_excused": 0,
         "caught_by_lapilli": 1,
         "precision_by_lapilli": 0.14285714285714285,
-        "precision_by_lapilli_interval": {
-          "low": 0.02567895594897479,
-          "high": 0.51313450331903
-        },
         "action": {
           "firings": 7,
           "answered": 0,
