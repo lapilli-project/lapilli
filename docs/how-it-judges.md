@@ -576,8 +576,9 @@ the right of `unless`, a Grafana math expression or classic condition, or a
 range). The strictest round number is found by firing the values read, as the
 replay fires them, with each round number the value reached (in steps of a
 tenth of the number's leading figure), strictest first, at most 200 for each
-label set (the strictest hundred, and a hundred spread evenly over the rest),
-with the rule's own always tried last; the first that catches the incident is
+label set (the strictest hundred, and a hundred spread evenly over the rest)
+and 5,000 over all of them, none no stricter than the most another label set
+found, with the rule's own always tried last; the first that catches the incident is
 the most (`> 0.9 → 0.92 at most`), and what the value stayed past it for the
 rule's `for` is what it reached (0.93). No question is asked for it, and the
 way back is not halved: the firing is exact. A rule with no

@@ -2,6 +2,7 @@ package verdict
 
 import (
 	"bytes"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -575,5 +576,33 @@ func TestRoomRedacted(t *testing.T) {
 	}
 	if !bytes.Contains(b.Bytes(), []byte("0.92 at most")) || !bytes.Contains(b.Bytes(), []byte("Caught barely")) || !red.RoomsCut || len(red.Rooms) != 1 || !red.Barely(red.Incidents[0]) {
 		t.Errorf("what stays:\n%s", b.String())
+	}
+}
+
+// Of many label sets, the one with the most room is found, though each
+// reached many round numbers: one no stricter than the most found isn't
+// fired, and the firings tried stay within roomFirings.
+func TestRoomByManyLabelSets(t *testing.T) {
+	o := opts()
+	in := incident.Incident{ID: "INC-1", Start: m(100), End: m(400), Labels: incident.Labels{"service": {"checkout"}}}
+	var series []prom.Series
+	for p := range 60 {
+		s := prom.Series{Labels: map[string]string{"service": "checkout", "pod": fmt.Sprintf("p%02d", p)}}
+		top := 1.0 + float64(p%7)*0.1
+		if p == 41 {
+			top = 3 // the one with the most room
+		}
+		for i := 0; i <= 500; i++ {
+			v := 0.1
+			if i >= 100 && i < 350 {
+				v = 1 + (top-1)*float64(i-100)/249 // a ramp, many round numbers
+			}
+			s.Samples = append(s.Samples, prom.Sample{T: m(i), V: v})
+		}
+		series = append(series, s)
+	}
+	labels, n, ok := RoomBy(in, series, rules.Rule{Name: "R", For: 0}, rules.Bound{Op: ">", Value: 0.9}, time.Time{}, time.Minute, o)
+	if !ok || labels["pod"] != "p41" || n.Most < 2.98 || n.Most > 3 {
+		t.Errorf("%v %v %+v", ok, labels, n)
 	}
 }

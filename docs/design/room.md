@@ -52,7 +52,8 @@ incident, so the fragile catches surface without anyone naming them.
   period's start (`firing.FromSeries`, `firing.After`, as `firingWith`),
   and the first that catches I as `Catches` says is the most. At most 200
   are tried for a label set (the strictest hundred, and a hundred spread
-  evenly over the rest), R's own last. `Reached` is what the value stayed
+  evenly over the rest), R's own last; none no stricter than the most
+  another label set found, and 5,000 over all of them (`roomFirings`). `Reached` is what the value stayed
   past it for the `for` before that firing. The firing is exact, so the way
   back isn't halved. Of several label sets, the one with the most room is
   kept.

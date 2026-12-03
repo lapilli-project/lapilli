@@ -205,6 +205,11 @@ func ForBack(own, d, every time.Duration) time.Duration {
 // roomCandidates is the most round numbers tried for one label set.
 const roomCandidates = 200
 
+// roomFirings is the most numbers fired, over every label set, for one
+// number of one rule and one incident: a rule over many label sets stops
+// there, with the most room found so far.
+const roomFirings = 5000
+
 // RoomBy is, of a rule whose condition compares a value with b, the
 // strictest round number past b with which it would still have caught the
 // incident, the others as they are, found by firing the values read as the
@@ -232,6 +237,7 @@ func RoomBy(in incident.Incident, series []prom.Series, r rules.Rule, b rules.Bo
 		smp []prom.Sample
 	}
 	var reads []read
+	fired := 0
 	for _, s := range series {
 		l := maps.Clone(s.Labels)
 		delete(l, "__name__")
@@ -271,6 +277,12 @@ func RoomBy(in incident.Incident, series []prom.Series, r rules.Rule, b rules.Bo
 		}
 		cands = append(cands, b.Value)
 		for _, c := range cands {
+			// One no stricter than the most found of another label set adds
+			// nothing; and the firings tried are bounded over all of them.
+			if ok && math.Abs(c-b.Value) <= room(n) || fired >= roomFirings {
+				break
+			}
+			fired++
 			f, fine := FirstCatch(in, firingWith(r, s, smp, rules.Bound{Op: b.Op, Value: c}, start, every), o)
 			if !fine {
 				continue
