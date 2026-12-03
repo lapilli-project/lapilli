@@ -49,7 +49,10 @@ gives each precision the range it could be in, with 95% confidence:
 ([verdict.md](verdict.md#how-little-a-precision-rests-on)). Beside a
 backtest on a proposal's page, `lapilli serve` shows the track record of
 backtests made before, and says the range itself when the version proposed
-had under ten firings judged ([design/howsure.md](design/howsure.md)).
+had under ten firings judged, and on a rule's page when fewer than ten of
+its firings could be ([design/howsure.md](design/howsure.md)). The API and
+MCP give it as `precision_interval`, and a pull request's backtest through
+serve takes `intervals` for it (`INTERVALS=1` in the recipes).
 
 ## Does the change do the same each week?
 
@@ -60,7 +63,10 @@ lapilli verdict --compare rules-main/ --rules rules-branch/ --since 28d --by-wee
 A month adds up to one number, so one loud week can carry it. `--by-week`
 cuts the comparison by week: in how many weeks black stones are fewer
 after, and the weeks an incident is lost. A change that helps three weeks
-and hurts the fourth shows it.
+and hurts the fourth shows it. In `lapilli serve`, the same cut is on a
+proposal's page, folded under its backtest; MCP's `compare` takes
+`by_week`, and a pull request's backtest through serve `by_week`
+(`BY_WEEK=1` in the recipes).
 
 ## A new rule: how often would it have paged?
 

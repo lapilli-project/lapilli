@@ -351,9 +351,18 @@ window was over it; and its sections in tabs: summary, firings, versions
   <img alt="A noisy rule's page over four weeks: its name, its badges (noisy six weeks, to tune) and three actions; its team, severity, for, group and the runbook the rule names; five numbers in a row: precision beside the four weeks before, better, firings beside them, told as neither better nor worse, incidents caught the same, the notifications it sent and its backtest with nothing beside; its last 84 days as a strip of cells, marked where the rule changed and on the days it fired during a deploy of checkout; its tabs; and what to do first" src="../assets/serve-rule.png" width="820">
 </picture>
 
+A rule's page says the range its precision could be in (95%, the
+[howsure.md](design/howsure.md) interval) beneath it, quietly, when fewer
+than ten of its firings over the period shown could be judged; lists and
+the overview don't, as a column of ranges is read past.
+
 A proposal's page shows the change as a diff (unified or side by side, the
 lines around it or the whole rule), its backtest as a table, now beside as
-proposed, the approval, and what happened to it; the proposals and the
+proposed, and under it, folded, the backtest week by week (each week's
+firings, those that caught nothing and the incidents lost or gained, as
+the rule is now beside as proposed, with how many of the whole weeks
+caught nothing fewer; a rule added has no rule before it to set beside,
+and a backtest kept before the weeks were has none), the approval, and what happened to it; the proposals and the
 tasks have counted facets, as the rules do; a quiet window can be
 previewed before it is saved (the rules it applies to, the firings of the
 last four weeks it would have excused, when it falls next); `/manage`,
@@ -1421,7 +1430,10 @@ The comment's heading says lapilli serve's record judged it. It holds the
 rules' names and labels as the pull request wrote them, the counts, and
 the incidents the change catches differently, by their ids: their titles,
 written in a tracker, only for an entry that says `incident_titles:
-true`. Once any change has been measured, it ends with a line of how many
+true`. With `by_week` in the request (the recipes' `BY_WEEK`) it also
+holds the comparison cut by week, folded, and the JSON `by_week`; with
+`intervals` (`INTERVALS`) each precision has its range, and the JSON
+`precision_interval` ([pull request backtests](pr-backtests.md#week-by-week-and-ranges-in-the-comment)). Once any change has been measured, it ends with a line of how many
 came out as predicted, how many fired more and how many fewer (counts: no
 rule, no incident; the JSON has them as `track_record`). No label of a series a rule read, no word of what the history
 answered, nothing of where it is; the JSON leaves out each side's

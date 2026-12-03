@@ -3936,5 +3936,6 @@
  "under a week": "menos de una semana",
  "Firings, as proposed against now, over the whole weeks: fewer in %d, as many in %d, more in %d; too few to count in %d.": "Los disparos tal como se propone frente a los de ahora, en las semanas completas: menos en %d, igual en %d, más en %d; demasiado pocos para contar en %d.",
  "Firings that caught nothing, as proposed against now, over the whole weeks: fewer in %d, as many in %d, more in %d; too few firings to count in %d.": "Los disparos que no detectaron nada tal como se propone frente a los de ahora, en las semanas completas: menos en %d, igual en %d, más en %d; demasiados pocos disparos para contar en %d.",
- "Under two whole weeks: there is nothing to set side by side.": "Menos de dos semanas completas: no hay nada que poner lado a lado."
+ "Under two whole weeks: there is nothing to set side by side.": "Menos de dos semanas completas: no hay nada que poner lado a lado.",
+ "Only %d of its firings could be judged: its precision could be anywhere from %d%% to %d%%.": "Solo se pudieron juzgar %d de sus disparos: su precisión podría estar entre el %d%% y el %d%%."
 }

@@ -210,11 +210,14 @@ func (x *markedSpan) row(w int64, team *ledger.Team, mine func(string) bool, row
 		u, ue := x.unjudgedBoth(w, kind, mine, t)
 		c.Precision = judged(c.Caught, c.Firings, u)
 		c.PrecisionOutside = judged(row.Caught-c.Caught, row.Firings-c.Firings, row.Unjudged-u)
+		c.PrecisionInterval = intervalOf(c.Precision, c.Caught, c.Firings-u)
+		c.PrecisionOutsideInterval = intervalOf(c.PrecisionOutside, row.Caught-c.Caught, (row.Firings-c.Firings)-(row.Unjudged-u))
 		// Episodes by their first firing's marks, once the week's are
 		// counted (docs/design/judging.md, item 2).
 		if t.episodesCounted(w) {
 			c.Episodes, c.EpisodesCaught = &episodes, &caught
 			c.EpisodesPrecision = judged(caught, episodes, ue)
+			c.EpisodesPrecisionInterval = intervalOf(c.EpisodesPrecision, caught, episodes-ue)
 		}
 		var leads, impactLeads []time.Duration
 		for _, in := range incs {

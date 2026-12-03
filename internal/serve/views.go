@@ -378,6 +378,10 @@ type ruleLine struct {
 	// the API alone.
 	BlackJudged    *int     `json:",omitempty"`
 	PrecisionRatio *float64 `json:",omitempty"`
+	// PrecisionInterval is the range PrecisionRatio could be in, 95%, from
+	// how many firings were judged: low and high, 0 to 1. The API alone
+	// gives it, where PrecisionRatio is given.
+	PrecisionInterval *verdict.Interval `json:",omitempty"`
 	// Unrecord is what the last digest said its firings were, of a week
 	// with no record: in place of a suggestion. FiredOn, that most of them
 	// came from what another team owns than the one its alerts go to.

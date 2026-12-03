@@ -3936,5 +3936,6 @@
  "under a week": "1 週間未満",
  "Firings, as proposed against now, over the whole weeks: fewer in %d, as many in %d, more in %d; too few to count in %d.": "提案どおりの発火を今と比べると、完全な週のうち %d 週は少なく、%d 週は同じで、%d 週は多くなります。発火が少なすぎて数えない週は %d 週です。",
  "Firings that caught nothing, as proposed against now, over the whole weeks: fewer in %d, as many in %d, more in %d; too few firings to count in %d.": "提案どおりの検知なしの発火を今と比べると、完全な週のうち %d 週は少なく、%d 週は同じで、%d 週は多くなります。発火が少なすぎて数えない週は %d 週です。",
- "Under two whole weeks: there is nothing to set side by side.": "完全な週が 2 週間未満なので、並べて比べるものがありません。"
+ "Under two whole weeks: there is nothing to set side by side.": "完全な週が 2 週間未満なので、並べて比べるものがありません。",
+ "Only %d of its firings could be judged: its precision could be anywhere from %d%% to %d%%.": "判定できた発火は %d 件だけなので、適合率は %d%% から %d%% のどこにでもなり得ます。"
 }

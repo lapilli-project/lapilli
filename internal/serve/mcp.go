@@ -249,23 +249,24 @@ func share(n, of int) *float64 {
 // What the tools return. Lists are never null.
 
 type weekOut struct {
-	Week              time.Time `json:"week" jsonschema:"the Monday the week starts on"`
-	SoFar             bool      `json:"so_far,omitempty" jsonschema:"the week isn't over"`
-	Firings           int       `json:"firings" jsonschema:"firings judged; those quiet windows excused aren't among them"`
-	White             int       `json:"white" jsonschema:"firings that caught an incident"`
-	Black             int       `json:"black" jsonschema:"firings that caught nothing, judged: those counted and not judged (unjudged) are not among them"`
-	Unjudged          int       `json:"unjudged" jsonschema:"firings counted, not judged: no incident was written down for their day or the two weeks before it, so they can't be told from ones nobody wrote down; in no precision, and neither white nor black"`
-	Excused           int       `json:"excused"`
-	WhiteByDependency int       `json:"white_by_dependency,omitempty" jsonschema:"of the white firings, those white only by the service graph (--depends): no labels or link caught anything, so precision is wider by them"`
-	Precision         *float64  `json:"precision,omitempty" jsonschema:"white over firings, 0 to 1; not given with no firings, or no record"`
-	NoRecord          bool      `json:"no_record,omitempty" jsonschema:"it had firings, and none was judged: no incident was on in the day of any of them or in the two weeks before it (the week's, with --record-by-week): a firing that caught nothing can't be told from one nobody wrote down, so its precision isn't known and no rule was noisy"`
-	NoisyRules        int       `json:"noisy_rules"`
-	Incidents         int       `json:"incidents"`
-	Caught            int       `json:"caught"`
-	NoisyOnly         int       `json:"caught_only_by_noisy_rules"`
-	Missed            int       `json:"missed"`
-	TimeToCatch       *float64  `json:"median_seconds_to_catch,omitempty" jsonschema:"to the first catch by a rule that isn't noisy; negative when the alert came first"`
-	RulesChanged      bool      `json:"rules_changed,omitempty"`
+	Week              time.Time         `json:"week" jsonschema:"the Monday the week starts on"`
+	SoFar             bool              `json:"so_far,omitempty" jsonschema:"the week isn't over"`
+	Firings           int               `json:"firings" jsonschema:"firings judged; those quiet windows excused aren't among them"`
+	White             int               `json:"white" jsonschema:"firings that caught an incident"`
+	Black             int               `json:"black" jsonschema:"firings that caught nothing, judged: those counted and not judged (unjudged) are not among them"`
+	Unjudged          int               `json:"unjudged" jsonschema:"firings counted, not judged: no incident was written down for their day or the two weeks before it, so they can't be told from ones nobody wrote down; in no precision, and neither white nor black"`
+	Excused           int               `json:"excused"`
+	WhiteByDependency int               `json:"white_by_dependency,omitempty" jsonschema:"of the white firings, those white only by the service graph (--depends): no labels or link caught anything, so precision is wider by them"`
+	Precision         *float64          `json:"precision,omitempty" jsonschema:"white over firings, 0 to 1; not given with no firings, or no record"`
+	PrecisionInterval *verdict.Interval `json:"precision_interval,omitempty" jsonschema:"the range precision could be in, 95%, from how many firings were judged: low and high, 0 to 1; not given where precision isn't"`
+	NoRecord          bool              `json:"no_record,omitempty" jsonschema:"it had firings, and none was judged: no incident was on in the day of any of them or in the two weeks before it (the week's, with --record-by-week): a firing that caught nothing can't be told from one nobody wrote down, so its precision isn't known and no rule was noisy"`
+	NoisyRules        int               `json:"noisy_rules"`
+	Incidents         int               `json:"incidents"`
+	Caught            int               `json:"caught"`
+	NoisyOnly         int               `json:"caught_only_by_noisy_rules"`
+	Missed            int               `json:"missed"`
+	TimeToCatch       *float64          `json:"median_seconds_to_catch,omitempty" jsonschema:"to the first catch by a rule that isn't noisy; negative when the alert came first"`
+	RulesChanged      bool              `json:"rules_changed,omitempty"`
 }
 
 type lookAtOut struct {
@@ -334,6 +335,7 @@ func (s *Server) toolOverview(ctx context.Context, _ *mcp.CallToolRequest, in ov
 			Missed: w.Missed, RulesChanged: w.Changed}
 		if p, ok := w.precision(); ok {
 			x.Precision = &p
+			x.PrecisionInterval = intervalOf(&p, w.White, w.Firings-w.Unjudged)
 		}
 		if m, ok := w.median(); ok {
 			t := m.Seconds()
@@ -363,23 +365,24 @@ type rulesIn struct {
 }
 
 type ruleOut struct {
-	Name              string   `json:"name"`
-	Group             string   `json:"group,omitempty"`
-	Severity          string   `json:"severity,omitempty"`
-	Team              string   `json:"team,omitempty"`
-	Status            string   `json:"status,omitempty" jsonschema:"what people mean to do with it: keep, tune or retire"`
-	Firings           int      `json:"firings"`
-	White             int      `json:"white"`
-	Black             int      `json:"black" jsonschema:"firings that caught nothing, judged: those counted and not judged (unjudged) are not among them"`
-	Unjudged          int      `json:"unjudged" jsonschema:"firings counted, not judged: no incident was written down for their day or the two weeks before it; in no precision, neither white nor black"`
-	Refired           int      `json:"refired" jsonschema:"firings soon after the same alert resolved"`
-	Excused           int      `json:"excused"`
-	WhiteByDependency int      `json:"white_by_dependency,omitempty" jsonschema:"of the white firings, those white only by the service graph (--depends): no labels or link caught anything"`
-	Precision         *float64 `json:"precision,omitempty" jsonschema:"white over firings, 0 to 1; not given with no firings, or no record"`
-	Noisy             bool     `json:"noisy"`
-	NoRecord          bool     `json:"no_record,omitempty" jsonschema:"it fired over days with no incident written down on them or in the two weeks before them (weeks, with --record-by-week): a firing that caught nothing can't be told from one nobody wrote down, so its precision isn't known and it isn't called noisy"`
-	NoisyWeeks        int      `json:"noisy_weeks_running,omitempty"`
-	Suggestion        string   `json:"suggestion,omitempty" jsonschema:"a longer for that would quiet it, from the last weekly digest"`
+	Name              string            `json:"name"`
+	Group             string            `json:"group,omitempty"`
+	Severity          string            `json:"severity,omitempty"`
+	Team              string            `json:"team,omitempty"`
+	Status            string            `json:"status,omitempty" jsonschema:"what people mean to do with it: keep, tune or retire"`
+	Firings           int               `json:"firings"`
+	White             int               `json:"white"`
+	Black             int               `json:"black" jsonschema:"firings that caught nothing, judged: those counted and not judged (unjudged) are not among them"`
+	Unjudged          int               `json:"unjudged" jsonschema:"firings counted, not judged: no incident was written down for their day or the two weeks before it; in no precision, neither white nor black"`
+	Refired           int               `json:"refired" jsonschema:"firings soon after the same alert resolved"`
+	Excused           int               `json:"excused"`
+	WhiteByDependency int               `json:"white_by_dependency,omitempty" jsonschema:"of the white firings, those white only by the service graph (--depends): no labels or link caught anything"`
+	Precision         *float64          `json:"precision,omitempty" jsonschema:"white over firings, 0 to 1; not given with no firings, or no record"`
+	PrecisionInterval *verdict.Interval `json:"precision_interval,omitempty" jsonschema:"the range precision could be in, 95%, from how many firings were judged: low and high, 0 to 1; not given where precision isn't"`
+	Noisy             bool              `json:"noisy"`
+	NoRecord          bool              `json:"no_record,omitempty" jsonschema:"it fired over days with no incident written down on them or in the two weeks before them (weeks, with --record-by-week): a firing that caught nothing can't be told from one nobody wrote down, so its precision isn't known and it isn't called noisy"`
+	NoisyWeeks        int               `json:"noisy_weeks_running,omitempty"`
+	Suggestion        string            `json:"suggestion,omitempty" jsonschema:"a longer for that would quiet it, from the last weekly digest"`
 	// What its firings were, of a week with no record.
 	FiredOn     *firedOnOut    `json:"fired_on,omitempty" jsonschema:"from the last weekly digest, when most of its firings, more than half, came from what another team owns, by the teams' labels, than the one its alerts go to"`
 	Unrecorded  *unrecordedOut `json:"unrecorded,omitempty" jsonschema:"from the last weekly digest, when its week had no incident written down to judge firings by and the rule fired as often as a noisy rule: what its firings were instead. Not given once an incident is written down for that week"`
@@ -402,23 +405,25 @@ type ruleOut struct {
 	Episodes      *ruleEpisodesOut `json:"episodes,omitempty" jsonschema:"its firings counted as episodes: one problem, however many alerts or re-fires, a day at most; beside the firings, which every other number counts. Not given before the ledger has counted the weeks'"`
 	NoisyEpisodes *bool            `json:"noisy_episodes,omitempty" jsonschema:"noisy by its episodes, by the same thresholds as noisy by its firings: shown, and deciding nothing. Not given before the ledger has counted the weeks' episodes"`
 	// People's verdicts on its firings (docs/design/judging.md, item 3).
-	Unrelated          int      `json:"unrelated,omitempty" jsonschema:"firings that caught an incident by Lapilli's judging that a person said were unrelated to it: black by their word"`
-	PrecisionByLapilli *float64 `json:"precision_by_lapilli,omitempty" jsonschema:"its precision as Lapilli's own judging would have it, people's verdicts and the incidents This was real wrote left out; given when they moved it"`
-	ActionYes          int      `json:"needed_action,omitempty" jsonschema:"firings a person said needed someone to act"`
-	ActionNo           int      `json:"needed_no_action,omitempty" jsonschema:"firings a person said needed no one to act"`
-	NotJudged          bool     `json:"not_judged,omitempty" jsonschema:"a rule entry says it is judged by nothing (judged: false): its firings are counted, never white nor black; the old name of judged_by_nothing"`
-	JudgedByNothing    bool     `json:"judged_by_nothing,omitempty" jsonschema:"a rule entry says it is judged by nothing (judged: false): its firings are counted, never white nor black"`
-	Late               int      `json:"late,omitempty" jsonschema:"of its firings that caught nothing, those that came after an incident they agree with was over, its condition having held in it, but its for and how late its metrics arrive ran past its end: an alert too late, black all the same"`
-	LateCut            bool     `json:"late_cut,omitempty" jsonschema:"more firings came near the ends of incidents than one read looks at: late may be fewer than they are"`
+	Unrelated                  int               `json:"unrelated,omitempty" jsonschema:"firings that caught an incident by Lapilli's judging that a person said were unrelated to it: black by their word"`
+	PrecisionByLapilli         *float64          `json:"precision_by_lapilli,omitempty" jsonschema:"its precision as Lapilli's own judging would have it, people's verdicts and the incidents This was real wrote left out; given when they moved it"`
+	PrecisionByLapilliInterval *verdict.Interval `json:"precision_by_lapilli_interval,omitempty" jsonschema:"the range precision_by_lapilli could be in, 95%: low and high, 0 to 1"`
+	ActionYes                  int               `json:"needed_action,omitempty" jsonschema:"firings a person said needed someone to act"`
+	ActionNo                   int               `json:"needed_no_action,omitempty" jsonschema:"firings a person said needed no one to act"`
+	NotJudged                  bool              `json:"not_judged,omitempty" jsonschema:"a rule entry says it is judged by nothing (judged: false): its firings are counted, never white nor black; the old name of judged_by_nothing"`
+	JudgedByNothing            bool              `json:"judged_by_nothing,omitempty" jsonschema:"a rule entry says it is judged by nothing (judged: false): its firings are counted, never white nor black"`
+	Late                       int               `json:"late,omitempty" jsonschema:"of its firings that caught nothing, those that came after an incident they agree with was over, its condition having held in it, but its for and how late its metrics arrive ran past its end: an alert too late, black all the same"`
+	LateCut                    bool              `json:"late_cut,omitempty" jsonschema:"more firings came near the ends of incidents than one read looks at: late may be fewer than they are"`
 	// What was done about its firings (docs/design/responses.md).
 	Responses *verdict.RuleResponses `json:"responses,omitempty" jsonschema:"its firings counted by what was done about them: changed (a change on its target followed, not a routine one), routine (only routine changes, which are chance), acknowledged (its page was acknowledged by a person or resolved by one), unanswered (its page was not acknowledged and its alert manager resolved it), none; useful and not_useful, and actionable, useful over both (null when none is known). Not given until pages, changes or deploys are kept"`
 }
 
 type ruleEpisodesOut struct {
-	Total     int      `json:"total"`
-	White     int      `json:"white" jsonschema:"episodes with a firing that caught an incident"`
-	Unjudged  int      `json:"unjudged,omitempty" jsonschema:"episodes with no white firing whose first firing had no record to judge it by"`
-	Precision *float64 `json:"precision,omitempty" jsonschema:"white over the episodes judged, 0 to 1; not given with none judged"`
+	Total             int               `json:"total"`
+	White             int               `json:"white" jsonschema:"episodes with a firing that caught an incident"`
+	Unjudged          int               `json:"unjudged,omitempty" jsonschema:"episodes with no white firing whose first firing had no record to judge it by"`
+	Precision         *float64          `json:"precision,omitempty" jsonschema:"white over the episodes judged, 0 to 1; not given with none judged"`
+	PrecisionInterval *verdict.Interval `json:"precision_interval,omitempty" jsonschema:"the range precision could be in, 95%: low and high, 0 to 1; not given where precision isn't"`
 }
 
 // pagesOut are a rule's pages, and which kind they are.
@@ -493,7 +498,11 @@ func ruleOutOf(l ruleLine) ruleOut {
 	if l.NoRecord {
 		precision = nil
 	}
-	return ruleOut{Name: l.Name, Group: l.Group, Severity: l.Severity, Team: l.Team, Status: l.Status, Firings: l.Firings, White: l.White, WhiteByDependency: l.WhiteDepends,
+	var by *verdict.Interval
+	if pl := pctShare(l.PrecisionByLapilli); pl != nil {
+		by = intervalOf(pl, l.byLapilli[0], l.byLapilli[1])
+	}
+	return ruleOut{PrecisionInterval: intervalOf(precision, l.White, l.Firings-l.Unjudged), PrecisionByLapilliInterval: by, Name: l.Name, Group: l.Group, Severity: l.Severity, Team: l.Team, Status: l.Status, Firings: l.Firings, White: l.White, WhiteByDependency: l.WhiteDepends,
 		Black: l.Black - l.Unjudged, Unjudged: l.Unjudged, Refired: l.Refired, Excused: l.Excused, Precision: precision, Noisy: l.Noisy, NoRecord: l.NoRecord, NoisyWeeks: l.Streak,
 		Suggestion: l.Suggestion, Unrecorded: unrecordedOutOf(l.Unrecord), FiredOn: firedOnOutOf(l.FiredOn), NotReplayed: l.Unsupported, Source: l.Source, Incidents: l.Incidents, First: l.First, Alone: l.Alone, Spare: l.Spare,
 		Asleep: l.AsleepBlack, OffHours: l.OffHoursBlack, Notifications: notifiedOutOf(l.pagedLine), Pages: pagesOutOf(l.pagesLine), ReplayDiffers: l.Differs,
@@ -518,7 +527,9 @@ func ruleEpisodesOutOf(l ruleLine) *ruleEpisodesOut {
 	if !l.EpisodesCounted {
 		return nil
 	}
-	return &ruleEpisodesOut{Total: l.Episodes, White: l.EpisodesWhite, Unjudged: l.EpisodesUnjudged, Precision: share(l.EpisodesWhite, l.Episodes-l.EpisodesUnjudged)}
+	p := share(l.EpisodesWhite, l.Episodes-l.EpisodesUnjudged)
+	return &ruleEpisodesOut{Total: l.Episodes, White: l.EpisodesWhite, Unjudged: l.EpisodesUnjudged, Precision: p,
+		PrecisionInterval: intervalOf(p, l.EpisodesWhite, l.Episodes-l.EpisodesUnjudged)}
 }
 
 func noisyEpisodesOf(l ruleLine) *bool {

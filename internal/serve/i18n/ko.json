@@ -3936,5 +3936,6 @@
  "under a week": "1주 미만",
  "Firings, as proposed against now, over the whole weeks: fewer in %d, as many in %d, more in %d; too few to count in %d.": "제안대로일 때 알림을 지금과 비교하면, 온전한 주 중 %d주는 적고, %d주는 같고, %d주는 많아요. 알림이 너무 적어 세지 않은 주는 %d주예요.",
  "Firings that caught nothing, as proposed against now, over the whole weeks: fewer in %d, as many in %d, more in %d; too few firings to count in %d.": "제안대로일 때 오탐을 지금과 비교하면, 온전한 주 중 %d주는 적고, %d주는 같고, %d주는 많아요. 알림이 너무 적어 세지 않은 주는 %d주예요.",
- "Under two whole weeks: there is nothing to set side by side.": "온전한 주가 2주 미만이라 나란히 비교할 것이 없어요."
+ "Under two whole weeks: there is nothing to set side by side.": "온전한 주가 2주 미만이라 나란히 비교할 것이 없어요.",
+ "Only %d of its firings could be judged: its precision could be anywhere from %d%% to %d%%.": "판정할 수 있었던 알림이 %d건뿐이라, 정탐률은 %d%%에서 %d%% 사이 어디든 될 수 있어요."
 }

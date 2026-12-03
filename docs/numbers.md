@@ -365,6 +365,16 @@ first(.rows[] | select(.team == "")) | .precision
 [.firings[] | select(.no_record | not)] | if . == [] then null else (map(select(.white)) | length) / length end
 ```
 
+In `lapilli serve`, `precision_interval`† (`low` and `high`, shares from 0 to 1, the same
+interval) is beside each `precision` of `/api/v1/summary`'s weeks (the row's, its
+`episodes`, `during_deploys`' `precision_without` as `precision_without_interval`,
+the `people`'s `precision_by_lapilli_interval` and each marked kind's
+`precision_interval`, `precision_outside_interval` and
+`episodes_precision_interval`), of MCP's `overview`, `summary`, `rules` and `rule`, and, as
+`PrecisionInterval` beside `PrecisionRatio`, of `/api/v1/rules`' `Lines`: left
+out where there is no precision. A pull request backtest's request takes
+`intervals` for `precision_interval` in its report.
+
 With `lapilli verdict --intervals`, each rule has `precision_interval`†
 (`low` and `high`, shares from 0 to 1): the 95% Wilson score interval of
 `white` out of the firings judged. It is left out of a rule with no

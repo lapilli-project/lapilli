@@ -2258,6 +2258,7 @@ func (s *Server) apiRules(w http.ResponseWriter, r *http.Request) {
 			l.Precision = fmt.Sprintf("%.0f%%", 100*p)
 			if !l.NoRecord {
 				l.PrecisionRatio = &p
+				l.PrecisionInterval = intervalOf(&p, l.White, j)
 			}
 		}
 	}
