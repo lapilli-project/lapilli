@@ -104,30 +104,13 @@ func (f *verdictFlags) readOneIncident(at time.Time) ([]incident.Incident, error
 // widenIncidentPeriod ends a period of the incident's own pad after its
 // end, up to a whole step, and no later than now (a step's start).
 func (f *verdictFlags) widenIncidentPeriod(now time.Time, pad time.Duration) {
-	to := f.incidentEnd.Add(pad)
-	if t := to.Truncate(f.step); t.Before(to) {
-		to = t.Add(f.step)
-	}
-	if to.After(now) {
-		to = now
-	}
-	f.opts.To = to
+	f.opts.To = verdict.IncidentTo(f.incidentEnd, pad, f.step, now)
 }
 
-// incidentPad is how long after an incident's end its period goes on,
-// when the rules are known: an hour, or longer when a rule that fires
-// only after its "for", on metrics that arrive late, would fire later,
-// and one more step. Without it, a rule whose condition held from the
-// incident's start, but for longer than an hour after its end, would be
-// said not to have fired.
+// incidentPad is verdict.IncidentPad: how long after an incident's end its
+// period goes on.
 func incidentPad(step time.Duration, sets ...[]rules.Rule) time.Duration {
-	var longFor, lag time.Duration
-	for _, rs := range sets {
-		for _, r := range rs {
-			longFor, lag = max(longFor, r.For), max(lag, r.Slowest())
-		}
-	}
-	return max(time.Hour, longFor+lag+step)
+	return verdict.IncidentPad(step, sets...)
 }
 
 // showIncident writes the verdict on the one incident, as text or JSON:
