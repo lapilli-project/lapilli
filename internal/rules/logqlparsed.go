@@ -72,6 +72,10 @@ func parsedLogQL(expr string) (string, bool) {
 	return n.s, true
 }
 
+// ParsedLogQL is parsedLogQL, exported for test/parsediff, which fuzzes it
+// against Loki's parser.
+func ParsedLogQL(expr string) (string, bool) { return parsedLogQL(expr) }
+
 // lq reads an expression: s, read as far as i; depth, how many levels of
 // brackets deep; bad, that it isn't read.
 type lq struct {
