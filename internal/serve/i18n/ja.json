@@ -3998,5 +3998,6 @@
  "its \"for\" of %s could have been %s at most and still caught it, but %s missed it": "\"for\" %s は最大 %s まで延ばしても検知できましたが、%s では見逃しました",
  "How far each rule that caught it could have changed and still caught it, as the rules stood: worked out with the weekly digest.": "当時のルールで、このインシデントを検知した各ルールがどこまで変えても検知できたかを示します。週次ダイジェストと一緒に計算します。",
  "caught barely": "ぎりぎりで検知",
- "Caught with little room: %d of the %d incidents it caught that were looked at": "余裕わずかで検知: 確認した検知済みインシデント %[2]d 件のうち %[1]d 件"
+ "Caught with little room: %d of the %d incidents it caught that were looked at": "余裕わずかで検知: 確認した検知済みインシデント %[2]d 件のうち %[1]d 件",
+ "Caught with little room: %d of the 1 incident it caught that was looked at": "余裕わずかで検知: 確認した検知済みインシデント 1 件のうち %d 件"
 }

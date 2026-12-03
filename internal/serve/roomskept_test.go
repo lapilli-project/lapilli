@@ -3,16 +3,20 @@ package serve
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"html"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
-	"lapilli.dev/internal/incident"
+	"lapilli.dev/internal/ledger"
+	"lapilli.dev/internal/prom"
+	"lapilli.dev/internal/replay"
 	"lapilli.dev/internal/verdict"
 )
 
@@ -22,7 +26,14 @@ import (
 // "for".
 func keptRoomServer(t *testing.T, change func(*Config)) (*Server, string) {
 	t.Helper()
-	s, dir := serverWith(t, roomHistory{&history{}}, func(c *Config) {
+	return keptRoomServerOn(t, roomHistory{&history{}}, "", change)
+}
+
+// keptRoomServerOn is keptRoomServer over another history, with more
+// incidents written down before the first round (lines of the incidents file).
+func keptRoomServerOn(t *testing.T, h replay.History, more string, change func(*Config)) (*Server, string) {
+	t.Helper()
+	s, dir := serverWith(t, h, func(c *Config) {
 		c.UserHeader = "X-Forwarded-Email"
 		c.Editors = []string{incEditor}
 		c.MCPCompare = "editors"
@@ -32,6 +43,10 @@ func keptRoomServer(t *testing.T, change func(*Config)) (*Server, string) {
 	})
 	if err := os.WriteFile(filepath.Join(dir, "shop.yaml"), []byte(incRules("errors > 0.5", "38m")), 0o644); err != nil {
 		t.Fatal(err)
+	}
+	if more != "" {
+		b, _ := os.ReadFile(s.cfg.Incidents)
+		os.WriteFile(s.cfg.Incidents, append(b, []byte(more)...), 0o644)
 	}
 	ctx := context.Background()
 	if err := s.look(ctx, new(string)); err != nil {
@@ -185,7 +200,7 @@ func TestRoomsKeptShown(t *testing.T) {
 		t.Errorf("the list:\n%s", list)
 	}
 	rule := html.UnescapeString(htmlTags.ReplaceAllString(getIn(t, h, "/rules/Errors", "en"), ""))
-	if !strings.Contains(rule, "Caught with little room: 1 of the 1 incidents it caught that were looked at") || !strings.Contains(rule, "INC-1") ||
+	if !strings.Contains(rule, "Caught with little room: 1 of the 1 incident it caught that was looked at") || !strings.Contains(rule, "INC-1") ||
 		!strings.Contains(rule, "could have been 40m at most and still caught it") {
 		t.Errorf("the rule's page:\n%s", rule)
 	}
@@ -209,7 +224,7 @@ func TestRoomsKeptShown(t *testing.T) {
 	if body := getIn(t, h, "/incidents/INC-1", "ko"); !strings.Contains(body, "탐지의 여유") || !strings.Contains(body, "아슬아슬하게 탐지") {
 		t.Errorf("korean:\n%s", body)
 	}
-	if body := getIn(t, h, "/rules/Errors", "ko"); !strings.Contains(body, "여유 적게 탐지: 탐지한 인시던트 중 살펴본 1건 가운데 1건") {
+	if body := getIn(t, h, "/rules/Errors", "ko"); !strings.Contains(body, "여유 적게 탐지: 탐지한 인시던트 1건을 살펴봤고 그중 1건") {
 		t.Errorf("korean rule page:\n%s", body)
 	}
 }
@@ -264,8 +279,11 @@ func TestRoomsKeptAPIAndMCP(t *testing.T) {
 	if failed, text := call(t, cs, "rule", map[string]any{"name": "Errors"}, &rule); failed {
 		t.Fatal(text)
 	}
-	if len(rule.Rooms) != 1 || rule.Rooms[0].Incident != "INC-1" || !rule.Rooms[0].Little || rule.Rooms[0].ByFor == nil || rule.Rooms[0].ByFor.Longest != 40*time.Minute {
+	if len(rule.Rooms) != 1 || rule.Rooms[0].Incident != "INC-1" || !rule.Rooms[0].Little || rule.Rooms[0].ByFor == nil || rule.Rooms[0].ByFor.Longest != (40*time.Minute).Seconds() || rule.Rooms[0].Rule != "Errors" {
 		t.Errorf("MCP rule: %+v", rule.Rooms)
+	}
+	if len(rule.Caught) != 1 || rule.Caught[0].CaughtBarely == nil || !*rule.Caught[0].CaughtBarely {
+		t.Errorf("MCP rule's caught: %+v", rule.Caught)
 	}
 }
 
@@ -311,17 +329,149 @@ func TestRoomsKeptFailingHistory(t *testing.T) {
 	}
 }
 
-// What a round that failed found is added for the incidents that had none; the
-// rooms kept stay, in the report's order of incidents.
-func TestAddNewRooms(t *testing.T) {
-	rep := &verdict.Report{Incidents: []verdict.IncidentResult{{Incident: incident.Incident{ID: "A"}}, {Incident: incident.Incident{ID: "B"}}, {Incident: incident.Incident{ID: "C"}}}}
-	kept := []verdict.Room{{Incident: "A", Rule: "R1", Little: true}, {Incident: "C", Rule: "R1"}}
-	found := []verdict.Room{{Incident: "A", Rule: "R1"}, {Incident: "B", Rule: "R1"}, {Incident: "B", Rule: "R2"}}
-	got, added := addNewRooms(kept, found, rep)
-	if !added || len(got) != 4 || got[0].Incident != "A" || !got[0].Little || got[1].Incident != "B" || got[2].Rule != "R2" || got[3].Incident != "C" {
-		t.Errorf("%+v %v", got, added)
+// Rooms on, then off while INC-1 is replaced by INC-3, then on again: the
+// rooms of the week are worked out whole once they are back, and a deleted
+// incident's are not kept.
+func TestRoomsToggleOffOn(t *testing.T) {
+	ctx := context.Background()
+	s, _ := keptRoomServer(t, nil)
+	if kept, _ := s.roomsKept(ctx); len(kept["INC-1"]) != 1 {
+		t.Fatalf("kept: %+v", kept)
 	}
-	if got, added := addNewRooms(kept, found[:1], rep); added || len(got) != 2 {
-		t.Errorf("nothing new: %+v %v", got, added)
+	s.cfg.NoRooms = true
+	if err := os.WriteFile(s.cfg.Incidents, []byte("incidents:\n  - {id: INC-3, title: Checkout slow, start: 2026-11-02T06:02:00Z, end: 2026-11-02T06:41:00Z, labels: {service: checkout}}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s.jobs(ctx, false)
+	s.jobs(ctx, false)
+	s.cfg.NoRooms = false
+	s.jobs(ctx, false)
+	s.jobs(ctx, false)
+	kept, _ := s.roomsKept(ctx)
+	if len(kept["INC-3"]) == 0 {
+		t.Errorf("INC-3, written down while rooms were off, never gets rooms: %+v", kept)
+	}
+	if len(kept["INC-1"]) != 0 {
+		t.Errorf("deleted INC-1's rooms are still kept and shown: %+v", kept)
+	}
+}
+
+// Catching up rooms works the rooms of the whole week out and none of the near
+// misses again, and one week a round, the latest first.
+func TestRoomsCatchUp(t *testing.T) {
+	ctx := context.Background()
+	s, _ := keptRoomServerOn(t, roomHistory{&history{}},
+		"  - {id: INC-0, title: Search slow, start: 2026-10-27T06:00:00Z, end: 2026-10-27T06:30:00Z, labels: {service: search}}\n", func(c *Config) { c.NoRooms = true })
+	lastWeek := thisWeek.AddDate(0, 0, -7)
+	// Near misses kept for INC-1's week that a rework would take away.
+	if err := s.l.ReplaceResult(ctx, "near_misses", s.now(), thisWeek, thisWeek.AddDate(0, 0, 7), []verdict.NearMiss{{Incident: "INC-1", Rule: "Sentinel"}}); err != nil {
+		t.Fatal(err)
+	}
+	s.cfg.NoRooms = false
+	has := func(w time.Time) bool { _, ok, _ := s.l.ForPeriod(ctx, "rooms", w); return ok }
+	s.jobs(ctx, false)
+	if !has(thisWeek) || has(lastWeek) {
+		t.Fatalf("one week a round, the latest first: this %v, last %v", has(thisWeek), has(lastWeek))
+	}
+	s.jobs(ctx, false)
+	if !has(lastWeek) {
+		t.Errorf("the week before isn't caught up the round after")
+	}
+	r, _, _ := s.l.ForPeriod(ctx, "near_misses", thisWeek)
+	var nms []verdict.NearMiss
+	r.Decode(&nms)
+	if len(nms) != 1 || nms[0].Rule != "Sentinel" {
+		t.Errorf("the near misses were worked out again: %+v", nms)
+	}
+}
+
+// refuseAfter is a history that answers the first n questions after it is
+// armed and refuses the rest.
+type refuseAfter struct {
+	replay.History
+	left *atomic.Int64
+}
+
+func (h refuseAfter) QueryRange(ctx context.Context, expr string, start, end time.Time, step time.Duration) ([]prom.Series, error) {
+	if h.left.Add(-1) < 0 {
+		return nil, errors.New("unavailable")
+	}
+	return h.History.QueryRange(ctx, expr, start, end, step)
+}
+
+// A round that couldn't read the numbers keeps no room it half worked out: by
+// its "for" alone INC-1 would be caught barely, though its number has room. It
+// is tried again, not kept for twelve weeks.
+func TestRoomsCutKeepsOnlyWhole(t *testing.T) {
+	ctx := context.Background()
+	left := new(atomic.Int64)
+	left.Store(1 << 40)
+	s, _ := keptRoomServerOn(t, refuseAfter{roomHistory{&history{}}, left}, "", func(c *Config) { c.NoRooms = true })
+	// Its "for" is asked (three questions), its number is refused.
+	left.Store(3)
+	s.cfg.NoRooms = false
+	s.jobs(ctx, false)
+	kept, err := s.roomsKept(ctx)
+	if err != nil || len(kept["INC-1"]) != 0 {
+		t.Errorf("a room worked out by half is kept: %v %+v", err, kept)
+	}
+	in, _ := s.l.IncidentByID(ctx, "INC-1")
+	if b := caughtBarely(in.CaughtBy, kept["INC-1"]); b != nil {
+		t.Errorf("caught_barely says %v of what wasn't looked at", *b)
+	}
+	if _, ok, _ := s.roomsTodo(ctx, ledger.Week(s.l.Day(thisWeek))); !ok {
+		t.Error("the week isn't marked to be caught up")
+	}
+	// With the history back and the backoff past, the week is worked out whole.
+	left.Store(1 << 40)
+	s.setRoomsTodoNow(t, thisWeek)
+	s.jobs(ctx, false)
+	if kept, _ = s.roomsKept(ctx); len(kept["INC-1"]) != 1 || len(kept["INC-1"][0].ByNumber) == 0 {
+		t.Errorf("not worked out whole once the history is back: %+v", kept)
+	}
+	if _, ok, _ := s.roomsTodo(ctx, ledger.Week(s.l.Day(thisWeek))); ok {
+		t.Error("the week is still marked")
+	}
+}
+
+// caught_barely is true when every rule that caught it was looked at and had
+// little room, false when one looked at had room, and left out when a rule that
+// caught it wasn't looked at.
+func TestCaughtBarelyTriState(t *testing.T) {
+	little := verdict.Room{Incident: "I", Rule: "A", Little: true, ByFor: &verdict.RoomFor{}}
+	roomy := verdict.Room{Incident: "I", Rule: "B", ByFor: &verdict.RoomFor{Longest: time.Hour, Next: time.Minute, NextCaught: true}}
+	catch := func(rs ...string) (out []verdict.Catch) {
+		for _, r := range rs {
+			out = append(out, verdict.Catch{Rule: r})
+		}
+		return
+	}
+	for name, c := range map[string]struct {
+		caught []verdict.Catch
+		rooms  []verdict.Room
+		want   string
+	}{
+		"little":                 {catch("A"), []verdict.Room{little}, "true"},
+		"one with room":          {catch("A", "B"), []verdict.Room{little, roomy}, "false"},
+		"one not looked at":      {catch("A", "C"), []verdict.Room{little}, "nil"},
+		"room beside not looked": {catch("B", "C"), []verdict.Room{roomy}, "false"},
+		"none looked at":         {catch("A"), nil, "nil"},
+		"noisy apart":            {[]verdict.Catch{{Rule: "A"}, {Rule: "N", Noisy: true}}, []verdict.Room{little}, "true"},
+	} {
+		got := "nil"
+		if b := caughtBarely(c.caught, c.rooms); b != nil {
+			got = map[bool]string{true: "true", false: "false"}[*b]
+		}
+		if got != c.want {
+			t.Errorf("%s: %s, want %s", name, got, c.want)
+		}
+	}
+}
+
+// setRoomsTodoNow marks a week's rooms to be caught up, its backoff past.
+func (s *Server) setRoomsTodoNow(t *testing.T, week time.Time) {
+	t.Helper()
+	if err := s.setRoomsTodo(context.Background(), ledger.Week(s.l.Day(week)), &roomsTodo{At: 0, Tries: 1}); err != nil {
+		t.Fatal(err)
 	}
 }

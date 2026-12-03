@@ -2001,6 +2001,7 @@ func (s *Server) digest(ctx context.Context, o verdict.Options) (fresh bool, err
 		var sugg []verdict.Suggestion
 		var near []verdict.NearMiss
 		var rooms []verdict.Room
+		roomsCut := false
 		var unrec []verdict.Unrecorded
 		// The suggestions, the near misses, the room the catches had and what
 		// firings with no record were share one --timeout, so the digest's replays hold the runs up
@@ -2043,27 +2044,39 @@ func (s *Server) digest(ctx context.Context, o verdict.Options) (fresh bool, err
 			} else {
 				seen = seenNow(seen, rep, nil)
 			}
-			// How much room the week's catches had, in the time the near
-			// misses left, kept as they are. What a round couldn't work out is
-			// worked out again, with the near misses, by nearLater.
-			if !s.cfg.NoRooms {
-				var rerr error
-				rooms, _, rerr = source.Rooms(rctx, s.h, in.versions, rep, in.o, s.cfg.Step, s.cfg.Parallel)
-				if rerr != nil {
-					s.log.Warn("the digest's room in the catches wasn't all worked out", "err", rerr)
-					seen = nil
-					if prev, ok, err := s.l.ForPeriod(ctx, "rooms", from); err != nil {
-						return true, err
-					} else if ok {
-						rooms, _ = addNewRooms(s.keptRooms(prev), rooms, rep)
-					}
-				}
-			}
 			// With no record, no rule was noisy: what the firings of those
 			// that fired as often were, in the time that is left; and of a
 			// team's rules, by its own record, when the ledger's is kept.
 			if unrec, err = s.unrecordedTeams(ctx, rctx, in, rep, o, from, to); err != nil {
 				s.log.Warn("the digest's firings with no record to judge them by weren't all looked at", "err", err)
+			}
+			// How much room the week's catches had, in the time that is left,
+			// after what the others needed of it. Cut short, the week is caught
+			// up again by nearLater, whole, with a backoff.
+			if !s.cfg.NoRooms {
+				var done bool
+				var rerr error
+				rooms, done, rerr = source.Rooms(rctx, s.h, in.versions, rep, in.o, s.cfg.Step, s.cfg.Parallel)
+				if roomsCut = rerr != nil || !done; roomsCut {
+					s.log.Warn("the digest's room in the catches wasn't all worked out", "err", rerr)
+					rooms = source.RoomsComplete(in.versions, rooms)
+					// What a digest worked out before for the week stays for
+					// incidents this found none for.
+					if prev, ok, err := s.l.ForPeriod(ctx, "rooms", from); err != nil {
+						return true, err
+					} else if ok {
+						standing := map[string]bool{}
+						for _, ir := range rep.Incidents {
+							standing[ir.ID] = true
+						}
+						old := s.keptRooms(prev)
+						drop := map[string]bool{}
+						for _, rm := range old {
+							drop[rm.Incident] = !standing[rm.Incident]
+						}
+						rooms = mergeRooms(old, rooms, drop, rep)
+					}
+				}
 			}
 		}
 		if err := s.l.AddResult(ctx, "suggestions", s.now(), from, to, orNone(sugg)); err != nil {
@@ -2094,10 +2107,13 @@ func (s *Server) digest(ctx context.Context, o verdict.Options) (fresh bool, err
 				return true, err
 			}
 		}
-		if !s.cfg.NoRooms {
-			if err := s.keepRooms(ctx, from, to, rooms); err != nil {
+		if s.cfg.NoRooms {
+			// Worked out again without them: what was kept is no longer of it.
+			if err := s.dropRooms(ctx, from, ledger.Week(s.l.Day(from))); err != nil {
 				return true, err
 			}
+		} else if err := s.keepRoomsWeek(ctx, from, to, ledger.Week(s.l.Day(from)), rooms, roomsCut, roomsTodo{}, false); err != nil {
+			return true, err
 		}
 		if err := s.keepNear(ctx, from, to, cursor, seen, orNoneOf(near)); err != nil {
 			return true, err
@@ -2332,6 +2348,8 @@ func (s *Server) nearLater(ctx context.Context, o verdict.Options) error {
 	}
 	o.Hours = nil // no hours to count for this
 	var rctx context.Context
+	// One week a round is caught up on rooms.
+	caughtUp := false
 	for w := now; w >= first; w -= 7 {
 		x, ok, err := s.nearSeen(ctx, w)
 		if err != nil {
@@ -2383,27 +2401,39 @@ func (s *Server) nearLater(ctx context.Context, o verdict.Options) error {
 			}
 			slices.Sort(gone)
 		}
-		// A week whose room in the catches was never worked out (kept from
-		// before it was, or with --rooms=false before): looked at whole, once.
+		// How much room the week's catches had (docs/design/room.md). Off, a
+		// week worked again loses what was kept, so that it is worked out whole
+		// when rooms are on again. On, a week with none kept, or kept cut short, is
+		// caught up whole, one week a round (the latest first, then each after its
+		// backoff), and otherwise the incidents looked at again are.
 		var keptRoomsOf []verdict.Room
-		roomed := false
-		if !s.cfg.NoRooms {
+		var todo roomsTodo
+		roomsFound, hasTodo := false, false
+		{
 			r, found, err := s.l.ForPeriod(ctx, "rooms", s.l.Midnight(w))
 			if err != nil {
 				return err
 			}
-			if roomed = found; roomed {
+			if roomsFound = found; found && !s.cfg.NoRooms {
 				keptRoomsOf = s.keptRooms(r)
-			} else if (ok || worked) && len(byWeek[w]) > 0 {
-				look = byWeek[w]
+			}
+			if todo, hasTodo, err = s.roomsTodo(ctx, w); err != nil {
+				return err
 			}
 		}
-		if len(look) == 0 && len(gone) == 0 && (ok || worked) {
+		wantAll := !s.cfg.NoRooms && len(byWeek[w]) > 0 && (!roomsFound || hasTodo) && (!hasTodo || todo.due(s.now()))
+		roomsAll := wantAll && !caughtUp
+		doRooms := !s.cfg.NoRooms && (!wantAll || roomsAll) && !(hasTodo && !wantAll)
+		nearWork := len(look) > 0 || len(gone) > 0 || !(ok || worked)
+		fp := incidentsPrint(look, gone)
+		if nearWork && x.Failed == fp && s.now().Unix() < x.At+int64(min(time.Hour<<min(x.Tries-1, 5), 24*time.Hour)/time.Second) {
+			nearWork = false // failed lately, and nothing has changed
+		}
+		if !nearWork && !(roomsAll && (ok || worked)) {
 			continue
 		}
-		fp := incidentsPrint(look, gone)
-		if x.Failed == fp && s.now().Unix() < x.At+int64(min(time.Hour<<min(x.Tries-1, 5), 24*time.Hour)/time.Second) {
-			continue // failed lately, and nothing has changed
+		if roomsAll {
+			caughtUp = true
 		}
 		if rctx == nil {
 			s.status.set("Finding near misses of incidents written down since")
@@ -2418,6 +2448,11 @@ func (s *Server) nearLater(ctx context.Context, o verdict.Options) error {
 		if to.After(cursor) {
 			to = cursor
 		}
+		if s.cfg.NoRooms && roomsFound {
+			if err := s.dropRooms(ctx, from, w); err != nil {
+				return err
+			}
+		}
 		rep, err := s.l.Report(ctx, from, to, o, false)
 		if err != nil {
 			return err
@@ -2428,83 +2463,85 @@ func (s *Server) nearLater(ctx context.Context, o verdict.Options) error {
 		}
 		// Only the incidents to look at again; the cost is judged against
 		// them all.
+		reportOf := func(incs []ledger.Incident) *verdict.Report {
+			set := map[string]bool{}
+			for _, l := range incs {
+				set[l.ID] = true
+			}
+			some := *rep
+			some.Incidents = slices.DeleteFunc(slices.Clone(rep.Incidents), func(ir verdict.IncidentResult) bool { return !set[ir.ID] })
+			return &some
+		}
 		again := map[string]bool{}
 		for _, l := range look {
 			again[l.ID] = true
 		}
-		some := *rep
-		some.Incidents = slices.DeleteFunc(slices.Clone(rep.Incidents), func(ir verdict.IncidentResult) bool { return !again[ir.ID] })
-		near, _, err := source.NearMisses(rctx, s.h, in.versions, &some, in.incs, in.o, s.cfg.Step, s.cfg.Parallel, in.excuse)
-		// And how much room the catches of those had, as the digest works it
-		// out.
-		var rooms []verdict.Room
-		var roomErr error
-		if !s.cfg.NoRooms {
-			rooms, _, roomErr = source.Rooms(rctx, s.h, in.versions, &some, in.o, s.cfg.Step, s.cfg.Parallel)
-		}
-		// What the week's other incidents had kept, the incidents gone and
-		// those looked at again apart.
+		some := reportOf(look)
+		// What the week's other incidents keep, those gone and those looked at
+		// again apart.
 		drop := maps.Clone(again)
 		for _, id := range gone {
 			drop[id] = true
 		}
-		if err != nil || roomErr != nil {
-			// Tried again later. What was kept stays: what was found may be
-			// short of it. An incident that had nothing kept gets what was
-			// found for it meanwhile; what worked out whole is kept.
-			tries := 1
-			if x.Failed == fp {
-				tries = x.Tries + 1
-			}
-			x.Failed, x.At, x.Tries = fp, s.now().Unix(), tries
+		if nearWork {
+			near, _, err := source.NearMisses(rctx, s.h, in.versions, some, in.incs, in.o, s.cfg.Step, s.cfg.Parallel, in.excuse)
 			if err != nil {
+				// Tried again later. What was kept stays: what was found may be
+				// short of it. An incident that had nothing kept gets what was
+				// found for it meanwhile.
+				tries := 1
+				if x.Failed == fp {
+					tries = x.Tries + 1
+				}
+				x.Failed, x.At, x.Tries = fp, s.now().Unix(), tries
 				s.log.Warn("near misses of incidents written down since weren't worked out", "week", from.Format(time.DateOnly), "err", err)
 				if more, added := addNew(kept, near, rep); added {
 					if err := s.l.ReplaceResult(ctx, "near_misses", s.now(), from, to, more); err != nil {
 						return err
 					}
 				}
+				if err := s.setNearSeen(ctx, w, x); err != nil {
+					return err
+				}
 			} else {
-				more := slices.DeleteFunc(slices.Clone(kept), func(nm verdict.NearMiss) bool { return drop[nm.Incident] })
-				if err := s.l.ReplaceResult(ctx, "near_misses", s.now(), from, to, orNoneOf(byIncident(append(more, near...), rep))); err != nil {
+				// The week's other incidents keep what was kept for them.
+				kept = slices.DeleteFunc(kept, func(nm verdict.NearMiss) bool { return drop[nm.Incident] })
+				kept = byIncident(append(kept, near...), rep)
+				seen := map[string]int64{}
+				for _, in := range byWeek[w] {
+					seen[in.ID] = in.Updated.Unix()
+				}
+				if err := s.keepNear(ctx, from, to, cursor, seenNow(seen, some, x.Incidents), orNoneOf(kept)); err != nil {
 					return err
 				}
+				s.log.Info("near misses worked out again", "week", from.Format(time.DateOnly), "incidents", len(look), "near misses", len(near))
 			}
-			if roomErr != nil {
-				s.log.Warn("room in the catches of incidents written down since wasn't worked out", "week", from.Format(time.DateOnly), "err", roomErr)
-				if more, added := addNewRooms(keptRoomsOf, rooms, rep); added && roomed {
-					if err := s.keepRooms(ctx, from, to, more); err != nil {
-						return err
-					}
-				}
-			} else if !s.cfg.NoRooms {
-				more := slices.DeleteFunc(slices.Clone(keptRoomsOf), func(rm verdict.Room) bool { return drop[rm.Incident] })
-				if err := s.keepRooms(ctx, from, to, byIncidentRooms(append(more, rooms...), rep)); err != nil {
-					return err
-				}
-			}
-			if err := s.setNearSeen(ctx, w, x); err != nil {
-				return err
-			}
-			continue
 		}
-		// The week's other incidents keep what was kept for them.
-		kept = slices.DeleteFunc(kept, func(nm verdict.NearMiss) bool { return drop[nm.Incident] })
-		kept = byIncident(append(kept, near...), rep)
-		seen := map[string]int64{}
-		for _, in := range byWeek[w] {
-			seen[in.ID] = in.Updated.Unix()
-		}
-		if !s.cfg.NoRooms {
-			more := slices.DeleteFunc(slices.Clone(keptRoomsOf), func(rm verdict.Room) bool { return drop[rm.Incident] })
-			if err := s.keepRooms(ctx, from, to, byIncidentRooms(append(more, rooms...), rep)); err != nil {
+		// And how much room the catches of those had, as the digest works it
+		// out: of the whole week when it is caught up.
+		if doRooms {
+			looked := look
+			if roomsAll {
+				looked = byWeek[w]
+			}
+			rooms, done, roomErr := source.Rooms(rctx, s.h, in.versions, reportOf(looked), in.o, s.cfg.Step, s.cfg.Parallel)
+			incomplete := roomErr != nil || !done
+			if incomplete {
+				s.log.Warn("room in the catches wasn't all worked out", "week", from.Format(time.DateOnly), "err", roomErr)
+				rooms = source.RoomsComplete(in.versions, rooms)
+			}
+			// Kept stays for the incidents that still stand and were not looked at
+			// again; what was found takes the place of the rest.
+			gonefor := maps.Clone(drop)
+			for _, rm := range keptRoomsOf {
+				if !here[rm.Incident] {
+					gonefor[rm.Incident] = true
+				}
+			}
+			if err := s.keepRoomsWeek(ctx, from, to, w, mergeRooms(keptRoomsOf, rooms, gonefor, rep), incomplete, todo, hasTodo); err != nil {
 				return err
 			}
 		}
-		if err := s.keepNear(ctx, from, to, cursor, seenNow(seen, &some, x.Incidents), orNoneOf(kept)); err != nil {
-			return err
-		}
-		s.log.Info("near misses worked out again", "week", from.Format(time.DateOnly), "incidents", len(look), "near misses", len(near))
 	}
 	return nil
 }

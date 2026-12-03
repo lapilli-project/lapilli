@@ -94,6 +94,17 @@ func TestServeRoomsFlag(t *testing.T) {
 	if _, err := readServe(append(demoServeArgs(dir, demoListen, "UTC", time.UTC), "--rooms=no"), false); err == nil || !strings.Contains(err.Error(), "--rooms=no: want true or false") {
 		t.Errorf("--rooms=no: %v", err)
 	}
+	// Only whole arguments that are flags: another flag's value is its own.
+	args := append(demoServeArgs(dir, demoListen, "UTC", time.UTC), "--marked", "--rooms", "--rooms=false")
+	if st, err := readServe(args, false); err != nil || !st.cfg.NoRooms || st.cfg.Marked != "--rooms" {
+		t.Errorf("a value --rooms: %v %+v", err, st.cfg.Marked)
+	}
+	if _, err := readServe(append(demoServeArgs(dir, demoListen, "UTC", time.UTC), "--room"), false); err == nil || !strings.Contains(err.Error(), "--room is lapilli verdict's; serve's is --rooms") {
+		t.Errorf("serve --room: %v", err)
+	}
+	if _, err := readServe(append(demoServeArgs(dir, demoListen, "UTC", time.UTC), "--room=true"), false); err == nil {
+		t.Error("serve --room=true taken")
+	}
 	rules := write(t, "rules.yaml", "groups: []\n")
 	var out, errs strings.Builder
 	if code := run([]string{"verdict", "--prometheus", "http://127.0.0.1:1", "--rules", rules, "--rooms", "x"}, &out, &errs); code != 2 || !strings.Contains(errs.String(), "unknown flag") {

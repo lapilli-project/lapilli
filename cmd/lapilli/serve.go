@@ -836,20 +836,44 @@ func readServeAs(args []string, secretsLater, trustSaid bool) (serveSetup, error
 	return readServeWith(nil, args, secretsLater, trustSaid)
 }
 
-// roomsFlag takes --rooms, on by itself and =true or =false as it says,
-// out of args, and says whether it was turned off.
+// onOffFlags are the flags that are on or off, which take no value as a
+// separate argument: what follows one is a flag, not its value.
+var onOffFlags = map[string]bool{
+	"--alerts": true, "--json": true, "--csv": true, "--markdown": true, "--metrics": true, "--changed-only": true, "--by-week": true,
+	"--intervals": true, "--fail-expectations": true, "--fail-no-expectation": true, "--fail-missed": true, "--depends-count-catches": true,
+	"--loaded-rules": true, "--loki-loaded-rules": true, "--room": true, "--fail-unreplayed": true, "--linked-only": true, "--match-strict": true,
+	"--rollouts": true, "--redact": true, "--check-replay": true, "--check-content": true, "--grafana-history": true, "--progress": true,
+	"--fail-nothing-replayed": true, "--check-no-data": true, "--notifications-worked-out": true, "--read-only": true, "--notify-slack": true,
+	"--changes": true, "--everyone-admin": true, "--oidc-bearer": true, "--config-prune": true, "--goal-tasks": true, "--expect-tasks": true,
+	"--yield-on-429": true, "--record-by-week": true, "--rooms": true,
+}
+
+// roomsFlag takes --rooms, on by itself and =true or =false as it says, out of
+// args as a whole argument that is a flag and not another flag's value, and
+// says whether it was turned off. --room is lapilli verdict's: refused.
 func roomsFlag(args []string) (rest []string, off bool, err error) {
+	valueNext := false
 	for _, a := range args {
-		name, val, hasVal := strings.Cut(a, "=")
-		if name != "--rooms" {
+		if valueNext {
+			valueNext = false
 			rest = append(rest, a)
 			continue
 		}
-		on, err := onOff(name, val, hasVal)
-		if err != nil {
-			return nil, false, err
+		name, val, hasVal := strings.Cut(a, "=")
+		switch name {
+		case "--rooms":
+			on, err := onOff(name, val, hasVal)
+			if err != nil {
+				return nil, false, err
+			}
+			off = !on
+			continue
+		case "--room":
+			return nil, false, errors.New("--room is lapilli verdict's; serve's is --rooms")
 		}
-		off = !on
+		// A flag with no =VALUE and that isn't on or off takes the next argument.
+		valueNext = strings.HasPrefix(a, "-") && !hasVal && !onOffFlags[a]
+		rest = append(rest, a)
 	}
 	return rest, off, nil
 }

@@ -1410,6 +1410,8 @@ type ruleView struct {
 	// are those caught with little room, each with its room, for the page.
 	Rooms  []verdict.Room `json:"-"`
 	Little []roomName     `json:"-"`
+	// LittleText says how many of Rooms are Little.
+	LittleText string `json:"-"`
 	// Signals are, with named impact signals, the rule entry that names
 	// it, the signals it is judged against, and what its record waits for.
 	Signals *ruleSignals
@@ -1713,8 +1715,17 @@ func (s *Server) rule(r *http.Request, html bool) (ruleView, error) {
 	if err != nil {
 		return ruleView{}, err
 	}
+	keptRooms, err := s.roomsKept(ctx)
+	if err != nil {
+		return ruleView{}, err
+	}
 	for _, in := range caught {
 		l := s.incidentLine(lang(r), in, t)
+		if l.Status == "caught" {
+			if l.CaughtBarely = caughtBarely(in.CaughtBy, keptRooms[in.ID]); l.CaughtBarely != nil {
+				l.Barely = *l.CaughtBarely
+			}
+		}
 		// Caught by an alert its tool linked to it (docs/design/links.md).
 		l.Linked = slices.ContainsFunc(in.CaughtBy, func(c verdict.Catch) bool { return c.Rule == name && c.Linked })
 		for _, c := range in.CaughtBy {
@@ -1849,6 +1860,8 @@ func (s *Server) rule(r *http.Request, html bool) (ruleView, error) {
 		return ruleView{}, err
 	}
 	v.Little = littleRooms(lang(r), v.Rooms)
+	v.LittleText = trCount(lang(r), len(v.Rooms), 1, "Caught with little room: %d of the 1 incident it caught that was looked at",
+		"Caught with little room: %d of the %d incidents it caught that were looked at", len(v.Little), len(v.Rooms))
 	return v, nil
 }
 

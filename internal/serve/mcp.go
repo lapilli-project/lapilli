@@ -965,7 +965,7 @@ type ruleDetailOut struct {
 	Proposals  []proposalOut  `json:"proposals" jsonschema:"the changes proposed to it, the latest first, twenty at most"`
 	Signals    *ruleSignals   `json:"impact_signals,omitempty" jsonschema:"with named impact signals: the rule entry that names it (its place, from 1), the signals whose windows it is judged against with the labels it is matched on, the signals its record waits for, and before when it has no record by reading them; no_alert_yet, of a rule no entry names that hasn't fired, as what its record waits for comes with each alert"`
 	// What it is held to (docs/design/expectations.md).
-	Rooms        []verdict.Room   `json:"rooms,omitempty" jsonschema:"for each incident it caught that was looked at, how far its for (by_for: longest_ns) and each number it compares (by_number: most) could have gone and still caught it, as the rules stood, worked out with the weekly digest; little: a for one step longer or a number a fifth stricter would have lost the catch; labels, the alert's that caught it. Not given with --rooms=false, or when none was looked at"`
+	Rooms        []roomOut        `json:"rooms,omitempty" jsonschema:"for each incident it caught that was looked at, how far its for (by_for: longest_ns) and each number it compares (by_number: most) could have gone and still caught it, as the rules stood, worked out with the weekly digest; little: a for one step longer or a number a fifth stricter would have lost the catch; labels, the alert's that caught it. Not given with --rooms=false, or when none was looked at"`
 	Expectations []expectCheckOut `json:"expectations" jsonschema:"what it is held to, as last checked after a run: each budget (what: budget week, budget asleep or budget refires, held: the most a week) by week (week_of, its Monday), over the week so far and the twelve whole weeks before, each catch (what: catches ID, held: within a delay) of its incident, and each scenario (what: scenario PATH, a promtool test file, held: passes; detail: what promtool said of it failing, or why it couldn't be run); result met, broken, not known (why says why) or open (the week under way, not over its budget yet); selector and source say what holds it and where it is declared. Empty when it is held to nothing"`
 }
 
@@ -1143,7 +1143,9 @@ func (s *Server) toolRule(ctx context.Context, _ *mcp.CallToolRequest, in ruleIn
 	for _, l := range rv.Caught {
 		out.Caught = append(out.Caught, incidentOutOf(l))
 	}
-	out.Rooms = rv.Rooms
+	for _, rm := range rv.Rooms {
+		out.Rooms = append(out.Rooms, roomOutOf(rm))
+	}
 	for i, f := range rv.Latest {
 		if i == 20 {
 			break
@@ -1681,4 +1683,45 @@ func (s *Server) toolSweep(ctx context.Context, _ *mcp.CallToolRequest, in sweep
 		return nil, verdict.SweepReport{}, err
 	}
 	return nil, *rep, nil
+}
+
+// roomOut is how far a rule that caught an incident could have changed and still
+// caught it, in seconds as nearOut is.
+type roomOut struct {
+	Incident string            `json:"incident"`
+	Rule     string            `json:"rule"`
+	Labels   map[string]string `json:"labels,omitempty" jsonschema:"the alert's that caught it"`
+	For      float64           `json:"for_seconds" jsonschema:"the rule's own for"`
+	ByFor    *roomForOut       `json:"by_for,omitempty"`
+	ByNumber []roomNumberOut   `json:"by_number,omitempty" jsonschema:"each number its condition compares whose values could be read"`
+	Little   bool              `json:"little,omitempty" jsonschema:"a for one step longer or a number a fifth stricter would have lost the catch"`
+}
+
+type roomForOut struct {
+	Longest    float64 `json:"longest_seconds" jsonschema:"the longest for that would still have caught it"`
+	Held       float64 `json:"held_seconds,omitempty" jsonschema:"how long the stretch of its condition that longest is of held"`
+	From       float64 `json:"from_seconds,omitempty" jsonschema:"when that stretch began, from the incident's start"`
+	Next       float64 `json:"next_seconds,omitempty" jsonschema:"the for one step longer"`
+	NextCaught bool    `json:"next_caught" jsonschema:"it would still have caught it"`
+}
+
+type roomNumberOut struct {
+	Op         string  `json:"op"`
+	Threshold  float64 `json:"threshold"`
+	Of         string  `json:"of,omitempty"`
+	Reached    float64 `json:"reached" jsonschema:"the most its value stayed past the threshold for the rule's for"`
+	Most       float64 `json:"most" jsonschema:"the strictest round number that would still have caught it"`
+	Next       float64 `json:"next,omitempty" jsonschema:"the round number a fifth stricter"`
+	NextCaught bool    `json:"next_caught"`
+}
+
+func roomOutOf(rm verdict.Room) roomOut {
+	x := roomOut{Incident: rm.Incident, Rule: rm.Rule, Labels: rm.Labels, For: rm.For.Seconds(), Little: rm.Little}
+	if f := rm.ByFor; f != nil {
+		x.ByFor = &roomForOut{Longest: f.Longest.Seconds(), Held: f.Held.Seconds(), From: f.From.Seconds(), Next: f.Next.Seconds(), NextCaught: f.NextCaught}
+	}
+	for _, n := range rm.ByNumber {
+		x.ByNumber = append(x.ByNumber, roomNumberOut{Op: n.Op, Threshold: n.Bound, Of: n.Of, Reached: n.Reached, Most: n.Most, Next: n.Next, NextCaught: n.NextCaught})
+	}
+	return x
 }
