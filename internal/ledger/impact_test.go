@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 	"testing"
 	"time"
 
@@ -335,11 +336,19 @@ func TestReadAgainJudgedByWeek(t *testing.T) {
 }
 
 // Where the data of the criterion's selectors begins moves the record's
-// start forward to the first whole week after it, never back; with a
+// start forward to the first whole day after it (the first whole week,
+// with --record-by-week), never back; with a
 // selector that has none at all, the signal keeps no record.
 func TestImpactData(t *testing.T) {
+	for _, week := range []bool{false, true} {
+		t.Run(map[bool]string{false: "day", true: "week"}[week], func(t *testing.T) { testImpactData(t, week) })
+	}
+}
+
+func testImpactData(t *testing.T, week bool) {
 	ctx := context.Background()
 	l := open(t, time.UTC)
+	l.SetFloorByWeek(week)
 	start := t0.Add(-3 * 7 * 24 * time.Hour) // a Monday, three weeks before
 	impactRun(t, l, start, "c")
 	first := start.Add(7*24*time.Hour + 30*time.Hour) // the Tuesday of the week after
@@ -348,7 +357,12 @@ func TestImpactData(t *testing.T) {
 		t.Fatal(err)
 	}
 	k, err := l.ImpactKept(ctx)
-	if want := start.Add(14 * 24 * time.Hour); err != nil || !k.Since.Equal(want) || !k.From().Equal(want) || k.Data.Late() != "b" {
+	// By the day, the Wednesday's midnight; by the week, the next Monday's.
+	want := start.Add(9 * 24 * time.Hour)
+	if week {
+		want = start.Add(14 * 24 * time.Hour)
+	}
+	if err != nil || !k.Since.Equal(want) || !k.From().Equal(want) || k.Data.Late() != "b" {
 		t.Fatalf("moved to %s, from %s, late %q, not %s (%v)", k.Since, k.From(), k.Data.Late(), want, err)
 	}
 	// Found earlier after all: kept where it is.
@@ -794,4 +808,97 @@ func TestImpactDataPending(t *testing.T) {
 // does (Record).
 func impactFound(l *Ledger, tx *txn, f Found, fresh bool) (int64, error) {
 	return l.impact(tx, f.unnamed(), f.Impact, fresh)
+}
+
+// A signal whose data starts mid-week keeps the record from the next day,
+// not the next Monday; with --record-by-week, from the Monday. A floor
+// the ledger kept by the week is moved to the day when serve starts
+// (ReworkFloors), once, and back to the week the same way: the signal's
+// since goes with it, and nothing else changes.
+func TestReworkFloors(t *testing.T) {
+	ctx := context.Background()
+	l := open(t, time.UTC)
+	l.SetFloorByWeek(true)
+	start := t0.Add(-3 * 7 * 24 * time.Hour) // a Monday, three weeks before
+	impactRun(t, l, start, "c")
+	first := start.Add(7*24*time.Hour + 2*24*time.Hour + 5*time.Hour) // the Wednesday of the week after, 05:00
+	d := ImpactData{Criterion: "c", From: start, CheckedTo: t0, Selectors: []SelectorData{{Sel: "a", First: start, AtStart: true}, {Sel: "b", First: first}}}
+	if err := l.SetImpactData(ctx, d); err != nil {
+		t.Fatal(err)
+	}
+	monday, thursday := start.Add(14*24*time.Hour), start.Add(10*24*time.Hour)
+	k, err := l.ImpactKept(ctx)
+	if err != nil || !k.Since.Equal(monday) || !k.From().Equal(monday) || !k.Data.Floor.Equal(monday) {
+		t.Fatalf("by the week: since %s from %s floor %s, not %s (%v)", k.Since, k.From(), k.Data.Floor, monday, err)
+	}
+	// Still the week's: nothing to move, nothing written.
+	gen := l.gen.Load()
+	if n, err := l.ReworkFloors(ctx); err != nil || n != 0 || l.gen.Load() != gen {
+		t.Fatalf("by the same unit: moved %d, written %v (%v)", n, l.gen.Load() != gen, err)
+	}
+	// Started by days: the floor and since go to the Thursday's midnight.
+	l.SetFloorByWeek(false)
+	if n, err := l.ReworkFloors(ctx); err != nil || n != 1 {
+		t.Fatalf("to the day: moved %d (%v)", n, err)
+	}
+	k, err = l.ImpactKept(ctx)
+	if err != nil || !k.Since.Equal(thursday) || !k.From().Equal(thursday) || !k.Data.Floor.Equal(thursday) {
+		t.Fatalf("by the day: since %s from %s floor %s, not %s (%v)", k.Since, k.From(), k.Data.Floor, thursday, err)
+	}
+	// Once: a replica that starts after finds it done.
+	gen = l.gen.Load()
+	if n, err := l.ReworkFloors(ctx); err != nil || n != 0 || l.gen.Load() != gen {
+		t.Fatalf("again: moved %d, written %v (%v)", n, l.gen.Load() != gen, err)
+	}
+	// A new read of the data keeps the day.
+	if err := l.SetImpactData(ctx, d); err != nil {
+		t.Fatal(err)
+	}
+	if k, _ := l.ImpactKept(ctx); !k.From().Equal(thursday) {
+		t.Errorf("read again: from %s", k.From())
+	}
+	// And back, with --record-by-week.
+	l.SetFloorByWeek(true)
+	if n, err := l.ReworkFloors(ctx); err != nil || n != 1 {
+		t.Fatalf("back to the week: moved %d (%v)", n, err)
+	}
+	if k, _ := l.ImpactKept(ctx); !k.Since.Equal(monday) || !k.From().Equal(monday) {
+		t.Errorf("back by the week: since %s from %s", k.Since, k.From())
+	}
+}
+
+// Two replicas that start together move a floor once between them: the
+// second reads it already moved in its own write.
+func TestReworkFloorsTogether(t *testing.T) {
+	ctx := context.Background()
+	l := open(t, time.UTC)
+	l.SetFloorByWeek(true)
+	start := t0.Add(-3 * 7 * 24 * time.Hour)
+	impactRun(t, l, start, "c")
+	d := ImpactData{Criterion: "c", From: start, CheckedTo: t0, Selectors: []SelectorData{{Sel: "a", First: start, AtStart: true}, {Sel: "b", First: start.Add(9*24*time.Hour + time.Hour)}}}
+	if err := l.SetImpactData(ctx, d); err != nil {
+		t.Fatal(err)
+	}
+	l.SetFloorByWeek(false)
+	var wg sync.WaitGroup
+	moved := make([]int, 4)
+	for i := range moved {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			n, err := l.ReworkFloors(ctx)
+			if err != nil {
+				t.Error(err)
+			}
+			moved[i] = n
+		}()
+	}
+	wg.Wait()
+	total := 0
+	for _, n := range moved {
+		total += n
+	}
+	if total != 1 {
+		t.Errorf("moved %v: not once between them", moved)
+	}
 }

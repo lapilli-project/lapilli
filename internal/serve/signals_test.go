@@ -171,8 +171,7 @@ func reportOf(t *testing.T, s *Server) verdict.Report {
 func TestSignalsJudgedByTheirOwn(t *testing.T) {
 	parallel(t)
 	ctx := context.Background()
-	s := signalServer(t, shopHistory(), nil)
-	s.cfg.RecordByWeek = true
+	s := signalServer(t, shopHistory(), func(c *Config) { c.RecordByWeek = true })
 	rows, err := s.l.SignalRows(ctx)
 	if err != nil {
 		t.Fatal(err)

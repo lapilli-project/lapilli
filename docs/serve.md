@@ -45,7 +45,9 @@ last week first; a change of `--linked-only` judges every firing again,
 once. `--match-strict` is a flag the Settings page says is on or off:
 given or taken away at a start, every firing is judged again with it.
 `--record-by-week`, which judges a firing by its week's record, not its
-day's, is said there too, and judges nothing again. So can the impact
+day's, and keeps an impact signal's record from the first whole week after
+its data begins, not the first whole day, is said there too, and judges
+nothing again. So can the impact
 signal,
 `--impact` and `--impact-for`, by an admin, under Incident criteria, tried
 on the last four weeks first: the windows it would find, and how the

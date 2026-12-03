@@ -857,7 +857,8 @@ Open:
   period, or, of a selector with no data there, where its data begins, by
   v0.49.0's rule (`ledger.FloorBy`); `lapilli verdict` judges each firing
   by its own time, so the start is that time itself, not the first whole
-  week after it. A selector with no data at all: no start, the signal
+  day after it (serve's, since [samejudging.md](samejudging.md); a week
+  with `--record-by-week`; `lapilli verdict --record-by` takes the same). A selector with no data at all: no start, the signal
   never keeps the record; but one that only narrows another selector of
   the expression begins where its stand-in's data does (the other's
   series with each label it narrows by: `http_requests_total{code!=""}`
