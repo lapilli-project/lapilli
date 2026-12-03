@@ -29,7 +29,7 @@ import (
 // in the sidebar. The overview, named Summary, is the one a page shows
 // without tab=, or with one it doesn't have.
 var ruleTabs = []struct{ id, name string }{
-	{"overview", "Rule summary"}, {"firings", "Firings"}, {"versions", "Versions"}, {"proposals", "Proposals"}, {"expectations", "Expectations"},
+	{"overview", "Rule summary"}, {"firings", "Firings"}, {"versions", "Versions"}, {"proposals", "Proposals"}, {"sweep", "Number and for"}, {"expectations", "Expectations"},
 	{"activity", "Activity"},
 }
 
@@ -159,7 +159,7 @@ func tabsOf(v *ruleView) []ruleTab {
 		x := ruleTab{ID: t.id, Name: t.name, Current: t.id == v.Tab}
 		if t.id != "overview" {
 			x.Param = t.id
-			x.Count, x.Counted = counts[t.id], true
+			x.Count, x.Counted = counts[t.id], t.id != "sweep"
 			x.Bad = t.id == "expectations" && v.Expect != nil && v.Expect.Broken > 0
 		}
 		out = append(out, x)
@@ -353,6 +353,12 @@ type rulePanel struct {
 	PrecisionBy moved // in points
 	// PrecisionUnder says the precision is under the noisy line.
 	PrecisionUnder bool
+	// Few says under fewJudgedUnder of its firings could be judged over
+	// the weeks shown, so that its precision could be anywhere from FewLow
+	// to FewHigh percent: told quietly beside it, FewJudged being how many
+	// were judged. Not when the precision isn't known at all.
+	Few                        bool
+	FewJudged, FewLow, FewHigh int
 	// Firings are those judged; Black of them caught nothing, Unjudged of
 	// those with no record to judge them by; Excused, more, a quiet window
 	// excused.
@@ -597,6 +603,12 @@ func (s *Server) glance(ctx context.Context, v *ruleView, t *tallies, vs []versi
 	}
 	if j := v.Firings - v.Unjudged; j > 0 && float64(v.White)/float64(j) < noisyAt(t.o).Precision {
 		p.PrecisionUnder, p.PrecisionBy.Neutral = true, true
+	}
+	if j := v.Firings - v.Unjudged; j > 0 && j < fewJudgedUnder && !v.NoRecord && !v.NotJudged {
+		if low, high, ok := verdict.PrecisionInterval(v.White, j); ok {
+			p.Few, p.FewJudged = true, j
+			p.FewLow, p.FewHigh = int(math.Round(100*low)), int(math.Round(100*high))
+		}
 	}
 	v.Panel = p
 	return s.marks(ctx, v, vs, own, first)

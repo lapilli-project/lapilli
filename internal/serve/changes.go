@@ -592,6 +592,22 @@ type backtest struct {
 	// (docs/design/judging.md, "Through judging again"). Zero for one made
 	// before it was kept.
 	At time.Time `json:"at,omitzero"`
+	// Weeks is the rule's backtest cut by week, as --by-week cuts one: kept
+	// with it, counts alone. nil for a backtest made before it was kept,
+	// which the page shows no weeks for, and for a rule added, which has
+	// no rule before it to set week by week beside.
+	Weeks *btWeeks `json:"weeks,omitempty"`
+}
+
+// btWeeks is a change's weekly cut (verdict.Comparison.ByWeeks) of the one
+// rule it changes: each week's firings, black stones and incidents lost or
+// gained, before and after, and the tally over the whole weeks.
+type btWeeks struct {
+	Rows  []verdict.Week    `json:"rows"`
+	Tally verdict.WeekTally `json:"tally"`
+	// Counted says nothing was judged (the period had no record, or no
+	// incident): the weeks are compared by how many fired.
+	Counted bool `json:"counted,omitempty"`
 }
 
 type side struct {
@@ -1255,16 +1271,29 @@ func (s *Server) backtest(ctx context.Context, name string, before, after rules.
 // (TestComparingBusyText holds them alike).
 const comparingBusy = "another comparison is running: try again in a minute"
 
+// backtestSpan is the period a backtest, and a sweep, takes: the twelve
+// weeks to now less --settle, or since the runs began when that is later.
+// It is empty (from isn't before to) before the runs began.
+func (s *Server) backtestSpan(ctx context.Context) (from, to time.Time, err error) {
+	to = s.now().Add(-s.cfg.Settle).Truncate(s.cfg.Step).UTC()
+	from = to.Add(-weeks * weekLen)
+	began, err := s.l.RunsFrom(ctx)
+	if err != nil {
+		return time.Time{}, time.Time{}, err
+	}
+	if began.After(from) {
+		from = began
+	}
+	return from, to, nil
+}
+
 // backtestWithin is backtest, its replay given within at most; begun,
 // when given, is told just before it replays, the one comparison taken,
 // and stops it with its error.
 func (s *Server) backtestWithin(ctx context.Context, name string, before, after rules.Rule, wait bool, within time.Duration, begun func() error) (*backtest, error) {
-	to := s.now().Add(-s.cfg.Settle).Truncate(s.cfg.Step).UTC()
-	from := to.Add(-weeks * weekLen)
-	if began, err := s.l.RunsFrom(ctx); err != nil {
+	from, to, err := s.backtestSpan(ctx)
+	if err != nil {
 		return nil, err
-	} else if began.After(from) {
-		from = began
 	}
 	if !from.Before(to) {
 		return nil, bad("no backtest has run yet to check it against: try again after the first run")
@@ -1289,10 +1318,19 @@ func (s *Server) backtestWithin(ctx context.Context, name string, before, after 
 			return nil, err
 		}
 	}
-	cmp, err := s.replayChange(ctx, both[:1], both[1:], 0, from, to, within, o)
+	cmp, err := s.replayCompared(ctx, s.h, s.cfg.Parallel, both[:1], both[1:], 0, from, to, within, o)
 	if err != nil {
 		return nil, err
 	}
+	// The weeks are counted from the firings, which a proposal doesn't keep.
+	cmp.Summarize(true)
+	cmp.ByWeeks()
+	weeksOf := cmp.ByWeek
+	var tally verdict.WeekTally
+	if cmp.Summary.Weeks != nil {
+		tally = *cmp.Summary.Weeks
+	}
+	cmp.Before.Firings, cmp.After.Firings = nil, nil
 	// Whether the period had its record, as the ledger says, which is what
 	// it is told by when it is read again (proposalsNow).
 	kept, err := s.l.RecordKept(ctx, from, to, o)
@@ -1301,6 +1339,9 @@ func (s *Server) backtestWithin(ctx context.Context, name string, before, after 
 	}
 	no := !kept
 	bt := &backtest{From: from, To: to, Lost: []string{}, Gained: []string{}, Later: []string{}, NoRecord: &no, At: s.now().UTC().Truncate(time.Second)}
+	if weeksOf != nil {
+		bt.Weeks = &btWeeks{Rows: weeksOf, Tally: tally, Counted: cmp.Before.NoRecord}
+	}
 	for _, rc := range cmp.Rules {
 		if rc.Rule != name {
 			continue
@@ -1326,7 +1367,51 @@ func (s *Server) backtestWithin(ctx context.Context, name string, before, after 
 			bt.Later = append(bt.Later, ic.ID)
 		}
 	}
+	if bt.Weeks != nil {
+		bt.Weeks.Rows, bt.Weeks.Tally.LostIn = weeksAsTable(bt.Weeks.Rows, cmp.Incidents, bt.Lost, bt.Gained)
+	}
 	return bt, nil
+}
+
+// weeksAsTable is a proposal's weeks with the incidents lost and gained its
+// table says (lost, gained), each in the week it starts in, and the weeks
+// that lost one: a catch counted as the table counts it, through the
+// service graph too, so that the weeks add up to it.
+func weeksAsTable(rows []verdict.Week, incs []verdict.IncidentChange, lost, gained []string) ([]verdict.Week, []time.Time) {
+	rows = slices.Clone(rows)
+	starts := map[string]time.Time{}
+	for _, ic := range incs {
+		starts[ic.ID] = ic.Start
+	}
+	at := func(id string) int {
+		t, ok := starts[id]
+		for i, w := range rows {
+			if ok && !t.Before(w.From) && t.Before(w.To) {
+				return i
+			}
+		}
+		return -1
+	}
+	for i := range rows {
+		rows[i].IncidentsLost, rows[i].IncidentsGained = 0, 0
+	}
+	for _, id := range lost {
+		if i := at(id); i >= 0 {
+			rows[i].IncidentsLost++
+		}
+	}
+	for _, id := range gained {
+		if i := at(id); i >= 0 {
+			rows[i].IncidentsGained++
+		}
+	}
+	in := []time.Time{}
+	for _, w := range rows {
+		if w.IncidentsLost > 0 {
+			in = append(in, w.From)
+		}
+	}
+	return rows, in
 }
 
 // recordOf is what a rule did over the twelve weeks shown.

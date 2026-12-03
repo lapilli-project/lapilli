@@ -242,11 +242,12 @@ noisy: a rule that fires as often says what its firings were (0.41). A
 rule's number and `for` can be swept together over the period, the last 7
 days kept apart to check on (`--sweep`), and one incident backtested on its
 own, for a retro (`--incident`) (0.75.4,
-[docs/design/backtestcases.md](docs/design/backtestcases.md)).
+[docs/design/backtestcases.md](docs/design/backtestcases.md)); both in
+`lapilli serve` too, on a rule's page and an incident's, and over MCP
+([docs/design/servequestions.md](docs/design/servequestions.md)).
 
-- `--sweep` and `--incident` through `lapilli serve`, its pages and its MCP
-  tools: today `lapilli verdict` alone. A Grafana rule's number swept: its
-  `for` is in its states, so each pair would be a replay of its own.
+- A Grafana rule's number swept: its `for` is in its states, so each pair
+  would be a replay of its own.
 - What a rule's firings were with no record is said of one bound, a
   range, and comparisons joined by `and`, `or` and `unless` where they
   decide the condition (0.70); a value beside them under `or`, or a
@@ -376,11 +377,14 @@ comparison can be cut by week (`--by-week`), to see whether a change does
 the same each week (0.75.4). A backtest says how sure it is: `lapilli
 serve` sets beside it how the changes it measured came out, and
 `--intervals` gives a precision the range it could be in
-([docs/design/howsure.md](docs/design/howsure.md)). Still to do:
+([docs/design/howsure.md](docs/design/howsure.md)), and a pull request
+backtested through serve takes both (`by_week`, `intervals`), as a
+proposal's backtest keeps its weeks
+([docs/design/servequestions.md](docs/design/servequestions.md)). Still to
+do:
 
-- `--by-week` in a pull request backtest through `lapilli serve`.
-- Ranges in serve's summary, its pages other than a proposal's, and a pull
-  request's comment through it.
+- A sweep in a pull request backtest, a table for each rule a change's
+  number is in doubt of.
 
 - A Grafana rule that reads a recording rule a change makes: its graph's
   queries are still replayed against what was recorded. A recording rule in

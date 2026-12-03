@@ -92,6 +92,19 @@ type summaryEntry struct {
 	Require []string        `json:"require,omitempty"`
 }
 
+// intervalOf is the range of a precision p that is white of judged firings,
+// 95%: nil where p is (there was no precision to give a range to).
+func intervalOf(p *float64, white, judged int) *verdict.Interval {
+	if p == nil {
+		return nil
+	}
+	low, high, ok := verdict.PrecisionInterval(white, judged)
+	if !ok {
+		return nil
+	}
+	return &verdict.Interval{Low: low, High: high}
+}
+
 // summaryRow is a week, for everyone (Team "") or for one team: its rules'
 // firings, and the incidents it owns.
 type summaryRow struct {
@@ -105,6 +118,11 @@ type summaryRow struct {
 	Firings   int      `json:"firings"`
 	Caught    int      `json:"caught"`
 	Precision *float64 `json:"precision"`
+	// PrecisionInterval is the range Precision could be in, 95%, from how
+	// many firings were judged (verdict.PrecisionInterval); absent where
+	// Precision is null. The same for each precision below, as
+	// <precision>_interval.
+	PrecisionInterval *verdict.Interval `json:"precision_interval,omitempty"`
 	// NoRecord says no incident was on in the week, or in the two weeks
 	// before it, and no impact signal was read over it: its firings are
 	// counted, not judged. With named impact signals, none of its firings
@@ -218,6 +236,10 @@ type summaryMarked struct {
 	Episodes          *int     `json:"episodes"`
 	EpisodesCaught    *int     `json:"episodes_caught"`
 	EpisodesPrecision *float64 `json:"episodes_precision"`
+	// The ranges of Precision, PrecisionOutside and EpisodesPrecision.
+	PrecisionInterval         *verdict.Interval `json:"precision_interval,omitempty"`
+	PrecisionOutsideInterval  *verdict.Interval `json:"precision_outside_interval,omitempty"`
+	EpisodesPrecisionInterval *verdict.Interval `json:"episodes_precision_interval,omitempty"`
 }
 
 // summaryEpisodes are a row's episodes: Total, Caught those with a white
@@ -232,6 +254,8 @@ type summaryEpisodes struct {
 	Unjudged   int      `json:"unjudged"`
 	Precision  *float64 `json:"precision"`
 	NoisyRules int      `json:"noisy_rules"`
+	// PrecisionInterval is the range of Precision, as the row's.
+	PrecisionInterval *verdict.Interval `json:"precision_interval,omitempty"`
 }
 
 // summaryResponses are a row's firings counted by what was done about them.
@@ -266,14 +290,16 @@ type summaryActionable struct {
 // what caught something and the precision as Lapilli's own judging would
 // have them; Action, the answers to "needed action".
 type summaryPeople struct {
-	Unrelated          int           `json:"unrelated"`
-	UnrelatedExcused   int           `json:"unrelated_excused"`
-	Real               int           `json:"real"`
-	RealWhite          int           `json:"real_white"`
-	RealExcused        int           `json:"real_excused"`
-	CaughtByLapilli    int           `json:"caught_by_lapilli"`
-	PrecisionByLapilli *float64      `json:"precision_by_lapilli"`
-	Action             summaryAction `json:"action"`
+	Unrelated          int      `json:"unrelated"`
+	UnrelatedExcused   int      `json:"unrelated_excused"`
+	Real               int      `json:"real"`
+	RealWhite          int      `json:"real_white"`
+	RealExcused        int      `json:"real_excused"`
+	CaughtByLapilli    int      `json:"caught_by_lapilli"`
+	PrecisionByLapilli *float64 `json:"precision_by_lapilli"`
+	// PrecisionByLapilliInterval is its range, as the row's precision_interval.
+	PrecisionByLapilliInterval *verdict.Interval `json:"precision_by_lapilli_interval,omitempty"`
+	Action                     summaryAction     `json:"action"`
 }
 
 // summaryAction are a row's answers to whether a firing needed someone to
@@ -328,6 +354,9 @@ type summaryDeploys struct {
 	Caught  int `json:"caught"`
 	// PrecisionWithout is the week's precision leaving them out.
 	PrecisionWithout *float64 `json:"precision_without"`
+	// PrecisionWithoutInterval is the range of PrecisionWithout, as the
+	// row's.
+	PrecisionWithoutInterval *verdict.Interval `json:"precision_without_interval,omitempty"`
 }
 
 type summaryIncidents struct {
@@ -602,8 +631,10 @@ func (s *Server) summaryOf(ctx context.Context, w1, w2 int64, who []*ledger.Team
 			crit.Share = judged(crit.Caught, crit.Firings, unjudgedCrit)
 			row.Critical = crit
 			row.Precision = judged(row.Caught, row.Firings, row.Unjudged)
+			row.PrecisionInterval = intervalOf(row.Precision, row.Caught, row.Firings-row.Unjudged)
 			if t.episodesCounted(w) {
 				ep.Precision = judged(ep.Caught, ep.Total, ep.Unjudged)
+				ep.PrecisionInterval = intervalOf(ep.Precision, ep.Caught, ep.Total-ep.Unjudged)
 				row.Episodes = &ep
 			}
 			row.Refired.Share, row.Refired.Rules = share(row.Refired.Firings, row.Firings), refiredRules
@@ -619,6 +650,8 @@ func (s *Server) summaryOf(ctx context.Context, w1, w2 int64, who []*ledger.Team
 				}
 			}
 			row.DuringDeploys.PrecisionWithout = judged(row.Caught-row.DuringDeploys.Caught, row.Firings-row.DuringDeploys.Firings, row.Unjudged-unjudgedDeploys)
+			row.DuringDeploys.PrecisionWithoutInterval = intervalOf(row.DuringDeploys.PrecisionWithout, row.Caught-row.DuringDeploys.Caught,
+				(row.Firings-row.DuringDeploys.Firings)-(row.Unjudged-unjudgedDeploys))
 			if hours != nil {
 				row.OffHours, row.Asleep = &summaryHours{}, &summaryHours{}
 				for id, x := range hours[w] {
@@ -1022,6 +1055,7 @@ func (t *tallies) people(w int64, mine func(string) bool, row summaryRow, incs [
 	}
 	if judgedL > 0 {
 		p.PrecisionByLapilli = share(judgedWhiteL, judgedL)
+		p.PrecisionByLapilliInterval = intervalOf(p.PrecisionByLapilli, judgedWhiteL, judgedL)
 	}
 	p.Action.Firings = row.Firings
 	p.Action.Answered = p.Action.Yes + p.Action.No

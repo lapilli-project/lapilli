@@ -31,6 +31,7 @@
 <div><dt><details class="def"><summary>{{t "Precision"}} <span class="q" aria-hidden="true">?</span></summary><p>{{t "Firings that caught an incident, of all its firings."}}</p></details></dt>
 <dd class="big">{{n .Precision}}{{template "delta" .PrecisionBy}}</dd>
 <dd>{{if $v.NoRecord}}{{t "not known: no record"}}{{else if .Firings}}{{t "%d of %d caught something" $v.White .Firings}}{{else}}{{t "no firing"}}{{end}}</dd>
+{{- if .Few}}<dd class="quiet">{{t "Only %d judged firings: its precision could be anywhere from %d%% to %d%%." .FewJudged .FewLow .FewHigh}}</dd>{{end}}
 {{- if .PrecisionUnder}}<dd class="status-warn"><span aria-hidden="true">⚠&#xFE0E;</span> {{t "under the noisy line, %s" $v.NoisyShare}}</dd>{{end}}
 {{- if $v.WhiteDepends}}<dd>{{tbdi "%d of them caught something only by the service graph (--depends): no labels or link did" $v.WhiteDepends}}</dd>{{end}}
 {{- if $v.PrecisionByLapilli}}<dd>{{if and $v.Unrelated $v.Real}}{{t "%s as Lapilli judged it: people said %d firings were unrelated, and This was real made %d caught something" $v.PrecisionByLapilli $v.Unrelated $v.Real}}{{else if $v.Unrelated}}{{t "%s as Lapilli judged it: people said %d firings were unrelated" $v.PrecisionByLapilli $v.Unrelated}}{{else}}{{t "%s as Lapilli judged it: This was real made %d caught something" $v.PrecisionByLapilli $v.Real}}{{end}}</dd>{{end}}
@@ -203,6 +204,9 @@
 {{if .Incs}}<ul class="plain">{{range .Incs}}<li>{{.ID}} {{incTitle .Title}}: {{catches .Before}} → {{catches .After}}</li>{{end}}</ul>{{end}}
 {{end}}{{else}}<p class="quiet">{{t "None."}}</p>{{end}}
 </section>
+
+{{else if eq .Tab "sweep"}}{{/* tab: sweep */}}
+{{template "rulesweep" $}}
 
 {{else if eq .Tab "expectations"}}{{/* tab: expectations */}}
 <section class="card" id="expectations">

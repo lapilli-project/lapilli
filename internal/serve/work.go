@@ -1860,33 +1860,44 @@ func (s *Server) replayCompared(ctx context.Context, h replay.History, parallel 
 	rctx, cancel := context.WithTimeout(s.askedFor(ctx), timeout)
 	defer cancel()
 	ran, fired := replay.RunEach(rctx, h, [][]replay.Version{{{Rules: gone}}, {{Rules: came}}}, from, to, s.cfg.Step, parallel)
-	incs, err := s.l.Incidents(ctx, from, to, false)
+	plain, o, err := s.judgedAgainst(ctx, from, to, o)
 	if err != nil {
 		return nil, err
 	}
-	plain, err := s.recordAround(ctx, from, to, o) // the record kept, as the ledger's
-	if err != nil {
-		return nil, err
-	}
-	for _, in := range incs {
-		plain = append(plain, in.Incident)
-	}
-	o.From, o.To, o.SomeRules = from, to, true
-	// People's verdicts, on both sides alike (docs/design/judging.md,
-	// "Through judging again"): a change mustn't look better on the
-	// firings people called coincidences.
-	if o.Verdicts, err = s.l.ReplayVerdicts(ctx, from, to); err != nil {
-		return nil, err
-	}
+	o.SomeRules = true
 	var changed []string
 	for _, r := range slices.Concat(gone, came) {
 		changed = append(changed, r.Name)
 	}
-	o = s.graphed(ctx, o, plain)
 	cmp := verdict.Compare(verdict.Judge(ran[0], fired[0], plain, o), verdict.Judge(ran[1], fired[1], plain, o), changed, same)
 	cmp.ChangedOnly = true
 	cmp.LabelRules(gone, came)
 	return cmp, nil
+}
+
+// judgedAgainst is what a replay over [from, to) is judged by: the
+// incidents of the ledger that started in it beside those that keep its
+// record from before, people's verdicts on both sides alike
+// (docs/design/judging.md, "Through judging again": a change mustn't look
+// better on the firings people called coincidences), and the options with
+// the period and the service graph of those incidents' hours.
+func (s *Server) judgedAgainst(ctx context.Context, from, to time.Time, o verdict.Options) ([]incident.Incident, verdict.Options, error) {
+	incs, err := s.l.Incidents(ctx, from, to, false)
+	if err != nil {
+		return nil, o, err
+	}
+	plain, err := s.recordAround(ctx, from, to, o) // the record kept, as the ledger's
+	if err != nil {
+		return nil, o, err
+	}
+	for _, in := range incs {
+		plain = append(plain, in.Incident)
+	}
+	o.From, o.To = from, to
+	if o.Verdicts, err = s.l.ReplayVerdicts(ctx, from, to); err != nil {
+		return nil, o, err
+	}
+	return plain, s.graphed(ctx, o, plain), nil
 }
 
 // wholeAfter is how far past a span's end the run cursor must be before

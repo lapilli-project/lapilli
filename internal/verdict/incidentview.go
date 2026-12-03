@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"lapilli.dev/internal/incident"
+	"lapilli.dev/internal/rules"
 )
 
 // The changes --incident with --compare names, as the JSON says them.
@@ -357,4 +358,34 @@ func (v *IncidentCompareView) Text(w io.Writer, loc *time.Location) error {
 	sideLines(w, v.After, v.match, "  ")
 	fmt.Fprintln(w, v.Line())
 	return nil
+}
+
+// IncidentTo is where the period of one incident's backtest ends: its end
+// and pad after, up to a whole step, and no later than now (a step's
+// start).
+func IncidentTo(end time.Time, pad, step time.Duration, now time.Time) time.Time {
+	to := end.Add(pad)
+	if t := to.Truncate(step); t.Before(to) {
+		to = t.Add(step)
+	}
+	if to.After(now) {
+		to = now
+	}
+	return to
+}
+
+// IncidentPad is how long after an incident's end its period goes on, when
+// the rules are known: an hour, or longer when a rule that fires only
+// after its "for", on metrics that arrive late, would fire later, and one
+// more step. Without it, a rule whose condition held from the incident's
+// start, but for longer than an hour after its end, would be said not to
+// have fired.
+func IncidentPad(step time.Duration, sets ...[]rules.Rule) time.Duration {
+	var longFor, lag time.Duration
+	for _, rs := range sets {
+		for _, r := range rs {
+			longFor, lag = max(longFor, r.For), max(lag, r.Slowest())
+		}
+	}
+	return max(time.Hour, longFor+lag+step)
 }

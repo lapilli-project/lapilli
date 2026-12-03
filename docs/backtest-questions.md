@@ -49,7 +49,10 @@ gives each precision the range it could be in, with 95% confidence:
 ([verdict.md](verdict.md#how-little-a-precision-rests-on)). Beside a
 backtest on a proposal's page, `lapilli serve` shows the track record of
 backtests made before, and says the range itself when the version proposed
-had under ten firings judged ([design/howsure.md](design/howsure.md)).
+had under ten firings judged, and on a rule's page when fewer than ten of
+its firings could be ([design/howsure.md](design/howsure.md)). The API and
+MCP give it as `precision_interval`, and a pull request's backtest through
+serve takes `intervals` for it (`INTERVALS=1` in the recipes).
 
 ## Does the change do the same each week?
 
@@ -60,7 +63,10 @@ lapilli verdict --compare rules-main/ --rules rules-branch/ --since 28d --by-wee
 A month adds up to one number, so one loud week can carry it. `--by-week`
 cuts the comparison by week: in how many weeks black stones are fewer
 after, and the weeks an incident is lost. A change that helps three weeks
-and hurts the fourth shows it.
+and hurts the fourth shows it. In `lapilli serve`, the same cut is on a
+proposal's page, folded under its backtest; MCP's `compare` takes
+`by_week`, and a pull request's backtest through serve `by_week`
+(`BY_WEEK=1` in the recipes).
 
 ## A new rule: how often would it have paged?
 
@@ -87,6 +93,12 @@ it started, which fired only once it was over, which nearly caught it
 (a shorter `for`, a nearer number). With `--compare`, whether the fix a
 retro proposes catches it, and how much sooner.
 
+`lapilli serve` answers this one on the incident's page, "Backtest it with
+the rules in effect now": would the rules in effect now catch it, and
+sooner or later than they did then ([serve.md](serve.md)). An agent asks
+it with the `incident` tool, with or without a change to one rule
+([mcp.md](mcp.md)).
+
 ## Which number, which `for`?
 
 ```sh
@@ -100,6 +112,11 @@ black stones, the incidents it caught and how soon. The rows shown are
 those no other beats, chosen on the first three weeks; each says whether it
 holds on the last week, kept apart. It picks nothing: a row worth trying
 goes into a pull request, backtested with `--compare`.
+
+`lapilli serve` answers it on the rule's page, in the Number and for tab, for
+the rule's team's editors, with "Propose this" on the rows that differ from the
+rule as it is ([serve.md](serve.md#rules-and-proposals)); an agent asks it with
+MCP's `sweep` ([mcp.md](mcp.md)).
 
 ## Metrics that arrive late
 

@@ -146,6 +146,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /incidents", s.write(s.postIncident))
 	mux.HandleFunc("POST /incidents/{id}/delete", s.write(s.deleteIncident))
 	mux.HandleFunc("POST /incidents/{id}/decide", s.write(s.decide))
+	mux.HandleFunc("POST /incidents/{id}/backtest", s.teamWrite(s.postIncidentBacktest))
 	mux.HandleFunc("POST /firings/{id}/real", s.write(s.real))
 	s.bulkRoutes(mux)
 	s.verdictRoutes(mux)
@@ -2257,6 +2258,7 @@ func (s *Server) apiRules(w http.ResponseWriter, r *http.Request) {
 			l.Precision = fmt.Sprintf("%.0f%%", 100*p)
 			if !l.NoRecord {
 				l.PrecisionRatio = &p
+				l.PrecisionInterval = intervalOf(&p, l.White, j)
 			}
 		}
 	}

@@ -1,0 +1,36 @@
+{{/* A rule's number and "for" swept, on its tab (docs/design/servequestions.md):
+the form to ask for it, a team's editor's as proposing is; and, in the answer
+to it, the front of the rows, the rule as it is first. It picks nothing. */}}
+{{define "rulesweep"}}{{$ro := .Status.ReadOnly}}{{with .View}}{{$v := .}}{{$loc := $.Loc}}
+<section class="card" id="sweep">
+<h2>{{t "The number and the \"for\""}}</h2>
+<p class="quiet">{{t "Replays this rule with other numbers and other \"for\"s over the twelve weeks a proposal's backtest takes, each judged against the incidents written down, with the last 7 days kept apart to see whether what looks best holds. It changes nothing and picks nothing."}}</p>
+{{if or (not $ro) .TeamPropose}}<form method="post" action="{{$.Link (print .Path "/sweep")}}" class="track"><button>{{t "Sweep it"}}</button></form>
+{{else if and $.Status.Teams .OwnerTeam}}<p>{{template "off" (aria (offTeam $ "Sweep it" "sweep-why" .OwnerTeam))}}</p>
+{{else}}<p>{{template "off" (aria (offOf $ "Sweep it" "editor" "sweep-why"))}}</p>{{end}}
+</section>
+{{with .Sweep}}{{$sw := .}}{{$open := $v.OpenProposal}}<section class="card" id="sweep-rows">
+<h2>{{t "What each would have done"}}</h2>
+<p class="period">{{t "Replayed from %s to %s." (at $loc .From) (at $loc .To)}}</p>
+<p>{{if .NumberSwept}}{{t "Numbers tried: %s %s as it is, and %d others, from %s to %s." .Op .Own .Others .Lowest .Max}}{{else}}{{t "Only the \"for\" is swept: %s." (t .WhyNot)}}{{end}}</p>
+<p>{{if .CheckFrom.IsZero}}{{t "Nothing is held back: the period is under 14 days."}}{{else}}{{t "Rows are chosen on the days before %s; the last 7 days are kept apart, to see whether they hold." (at $loc .CheckFrom)}}{{end}}</p>
+{{if .Few}}<div class="notice status-warn"><p><span class="sign" aria-hidden="true">⚠&#xFE0E;</span> {{t "Fewer than 5 incidents are about this rule on the days chosen on (%d): what the rows catch is too few to go by, and they differ by black stones alone." .About}}</p></div>{{end}}
+{{with $open}}<p id="sweep-open" class="why">{{t "this rule has a proposal not yet finished with: one at a time"}} <a href="{{$.Link (printf "/proposals/%d" .)}}">#{{.}}</a></p>{{end}}
+{{if .Rows}}<div class="scroll" tabindex="0" role="region" aria-label="{{t "What each would have done"}}"><table>
+<thead><tr><th scope="col">{{t "Number"}}</th><th scope="col">{{t "For"}}</th><th scope="col">{{t "Firings"}}</th><th scope="col">{{t "Black stones"}}</th><th scope="col">{{t "No record"}}</th><th scope="col">{{t "Incidents caught"}}</th><th scope="col">{{t "Delay"}}</th>{{if not .CheckFrom.IsZero}}<th scope="col">{{t "Last 7 days: black stones"}}</th><th scope="col">{{t "Last 7 days: caught"}}</th><th scope="col">{{t "Against the rule as it is"}}</th>{{end}}<th scope="col"><span class="vh">{{t "Propose"}}</span></th></tr></thead>
+<tbody>{{range .Rows}}{{$row := .}}<tr>
+<td>{{if and $sw.NumberSwept (not .Now)}}{{$sw.Op}} {{end}}{{if $sw.NumberSwept}}{{.Number}}{{else}}–{{end}}{{if .Now}} <span class="quiet">← {{t "the rule as it is"}}</span>{{end}}</td>
+<td>{{if .For}}{{.For}}{{else}}{{t "none"}}{{end}}</td>
+<td>{{.Firings}}</td><td>{{.Black}}</td><td>{{.NoRecord}}</td><td>{{t "%d of %d" .Caught .About}}</td><td>{{.Delay}}</td>
+{{if not $sw.CheckFrom.IsZero}}{{with .Checked}}<td>{{.Black}}</td><td>{{t "%d of %d" .Caught .About}}</td>{{end}}<td>{{if .Vs}}{{t .Vs}}{{else}}–{{end}}</td>{{end}}
+<td>{{if .ProposeNumber}}{{if $open}}{{template "off" (again (offWhy "Propose the number" "sweep-open" "this rule has a proposal not yet finished with: one at a time"))}}{{else}}<form method="post" action="/proposals" class="track"><input type="hidden" name="rule" value="{{$v.Name}}"><input type="hidden" name="kind" value="threshold"><input type="hidden" name="bound" value="{{.Bound}}"><input type="hidden" name="value" value="{{.Value}}"><button class="quiet-button">{{if .DiffFor}}{{t "Propose the number"}}{{else}}{{t "Propose this"}}{{end}}</button></form>{{end}}{{end}}
+{{if .ProposeFor}}{{if $open}}{{template "off" (again (offWhy "Propose the \"for\"" "sweep-open" "this rule has a proposal not yet finished with: one at a time"))}}{{else}}<form method="post" action="/proposals" class="track"><input type="hidden" name="rule" value="{{$v.Name}}"><input type="hidden" name="kind" value="for"><input type="hidden" name="for" value="{{.ForValue}}"><button class="quiet-button">{{if .ProposeNumber}}{{t "Propose the \"for\""}}{{else}}{{t "Propose this"}}{{end}}</button></form>{{end}}{{end}}
+{{if and .ProposeNumber .ProposeFor}}<p class="quiet">{{t "Each is backtested on its own: a proposal changes one thing, and its backtest, not this row, is what is approved."}}</p>{{end}}
+{{if .NoFor}}<span class="quiet">{{t "A \"for\" of none isn't proposed here."}}</span>{{end}}</td>
+</tr>{{end}}</tbody>
+</table></div>
+{{if .More}}<p class="quiet">{{tbdi "%d more on the front aren't shown here: lapilli verdict --sweep --json, or the sweep tool over MCP, gives every row." .More}}</p>{{end}}
+{{else}}<p class="quiet">{{t "Nothing was tried: no number or \"for\" was swept for this rule."}}</p>{{end}}
+<p class="hint">{{if .CheckFrom.IsZero}}{{t "It picks nothing. A row better than the rule as it is is one to propose, backtested as every proposal is, and approved by a person."}}{{else}}{{t "It picks nothing. A row better on the days before that holds on the last 7 is one to propose, backtested as every proposal is, and approved by a person."}}{{end}}</p>
+</section>{{end}}
+{{end}}{{end}}

@@ -214,7 +214,7 @@ What a tool reads is stable:
   | `incidents_missed` | those it found, listed as `"missed"`; 0 when `missed_checked` is false |
   | `missed_not_known` | of the incidents a rule caught before the change, those no rule replayed catches after it while a rule after it couldn't be replayed (through lapilli serve, or a rule left alone that serve's record can't settle couldn't be replayed either): not known to be missed, failing nothing; 0 when `missed_checked` is false |
   | `missed_limited` | of `missed_not_known`, those left so because lapilli serve's replay of the rules left alone reached its limit; 0 when `missed_checked` is false, or none were |
-  | `weeks` | with `--by-week` only, left out else: the tally of the weekly cut over the whole weeks, `weeks`, `fewer_black`, `as_many_black`, `more_black`, `too_few`, `left_out` (rules that differ and couldn't be replayed, left out of the counts) and `lost_in` (the start of each week an incident is lost in); `--json` has the weeks themselves as `by_week` ([Week by week](compare.md#week-by-week)) |
+  | `weeks` | with `--by-week` only (through lapilli serve, `BY_WEEK`, the request's `by_week`), left out else: the tally of the weekly cut over the whole weeks, `weeks`, `fewer_black`, `as_many_black`, `more_black`, `too_few`, `left_out` (rules that differ and couldn't be replayed, left out of the counts) and `lost_in` (the start of each week an incident is lost in); `--json` has the weeks themselves as `by_week` ([Week by week](compare.md#week-by-week)) |
 
 - When nothing changed, `--markdown` writes that line and exactly:
 
@@ -246,6 +246,30 @@ the period, `Asia/Seoul (+09:00)`, `Europe/Berlin (+01:00 → +02:00)`, or
 it, the machine's own is named as `TZ` or `/etc/localtime` says, through
 every link. A zone file copied rather than linked has no name: its
 abbreviations are said, `CEST (+02:00) → CET (+01:00)`.
+
+## Week by week and ranges, in the comment
+
+Two settings add to the comment what `lapilli verdict` adds with flags,
+both off unless asked for, and the comment is byte for byte what it was
+without them:
+
+- `BY_WEEK=true` (the action's `by-week`): the comparison cut by week,
+  folded under "Week by week", with the sentence saying whether black
+  stones are fewer in each week (`--by-week`, [compare.md](compare.md#week-by-week));
+  the report has the weeks as `by_week` and their tally as `weeks` of the
+  summary. Through lapilli serve it is the request's `by_week`. Weeks are
+  set side by side only with two whole weeks: give `since: 14d` (the
+  action's default, `7d`, is one week).
+- `INTERVALS=true` (the action's `intervals`): each precision has the 95%
+  range it could be in beside it (`--intervals`), `precision_interval` in
+  the report. Through lapilli serve it is the request's `intervals`.
+
+A serve that doesn't know a field refuses the request as unknown; the
+recipe then says so and sends it again without them. While replicas of two
+releases run side by side, in a rollout, a request with one taken by a
+newer replica can be run by an older leader, which can't read it back: the
+backtest fails ("its request couldn't be read back"), as one with
+`fail_missed` did, and a run once the rollout is done backtests it.
 
 ## Stopping a merge
 

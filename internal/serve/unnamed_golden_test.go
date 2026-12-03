@@ -206,6 +206,16 @@ func unnamedUnchanged(t *testing.T, s *Server, key string, restarted bool) {
 	dir := filepath.Join("testdata", "unnamed-signal")
 	for name, body := range got {
 		body = unnamedNormal(body)
+		if !*updateUnnamed && strings.HasSuffix(name, ".html") {
+			// The incident's backtest section, which the page has since
+			// (docs/design/servequestions.md).
+			body = withoutBacktest(body)
+		}
+		if !*updateUnnamed {
+			// The ranges beside each precision, which the summary, MCP and a
+			// rule's page have since (docs/design/servequestions.md).
+			body = withoutIntervals(body)
+		}
 		if !*updateUnnamed && strings.Contains(name, "summary") {
 			// What docs/design/signals.md adds to the summary, beside what
 			// it said before, for every ledger: each row's unjudged, held
@@ -234,6 +244,16 @@ func unnamedUnchanged(t *testing.T, s *Server, key string, restarted bool) {
 			t.Errorf("%s differs from the release before named signals:\n%s", name, firstDiff(wantS, body))
 		}
 	}
+}
+
+// withoutBacktest is a page without an incident's backtest section.
+func withoutBacktest(x string) string {
+	if i := strings.Index(x, `<section class="card" id="backtest">`); i >= 0 {
+		if j := strings.Index(x[i:], "</section>\n"); j >= 0 {
+			x = x[:i] + strings.TrimPrefix(x[i+j+len("</section>\n"):], "\n")
+		}
+	}
+	return x
 }
 
 // withoutStatus is a page without its status lines, which say what this
@@ -267,6 +287,27 @@ var (
 
 func addedToSummary(s string) string {
 	return addedBySignal.ReplaceAllString(addedBeside.ReplaceAllString(addedUnjudged.ReplaceAllString(s, ""), ""), "")
+}
+
+// withoutIntervals takes out what docs/design/servequestions.md adds
+// beside a precision, so that the rest can be held to what a release
+// before it said: each "…_interval" of a summary and MCP's answers, as
+// written with indents or without (and its keys sorted), a rule's page's
+// line of the range, and its tab of the number and the for.
+var (
+	addedIntervalLast   = regexp.MustCompile(`,\n\s*"[a-z_]*_interval": \{\n\s*"low": [^\n]*,\n\s*"high": [^\n]*\n\s*\}`)
+	addedIntervalMiddle = regexp.MustCompile(`(?m)^\s*"[a-z_]*_interval": \{\n\s*"low": [^\n]*,\n\s*"high": [^\n]*\n\s*\},\n`)
+	addedIntervalFlat   = regexp.MustCompile(`,"[a-z_]*_interval":\{"(?:low|high)":[^,}]*,"(?:low|high)":[^}]*\}|"[a-z_]*_interval":\{"(?:low|high)":[^,}]*,"(?:low|high)":[^}]*\},`)
+	addedSweepTab       = regexp.MustCompile(`<li><a href="/rules/[^"]*\?tab=sweep"[^>]*>[^<]*</a></li>`)
+	addedRangeLine      = regexp.MustCompile(`<dd class="quiet">Only [0-9]+ judged firings:[^<]*</dd>`)
+)
+
+func withoutIntervals(s string) string {
+	s = addedIntervalMiddle.ReplaceAllString(s, "")
+	s = addedIntervalLast.ReplaceAllString(s, "")
+	s = addedIntervalFlat.ReplaceAllString(s, "")
+	s = addedSweepTab.ReplaceAllString(s, "")
+	return addedRangeLine.ReplaceAllString(s, "")
 }
 
 // firstDiff is where two texts first differ, with some of each around it.

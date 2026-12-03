@@ -92,6 +92,26 @@ them), and takes incidents
 so Prometheus scrapes it instead of a Pushgateway, and the chart has a
 Grafana dashboard of them.
 
+An incident's page says what caught it as the rules stood then, from the
+ledger, and its near misses. "Backtest it with the rules in effect now" (an
+editor's, or a team's editor's of an incident their team owns) asks the
+other question: would the rules in effect now catch it, after rules changed
+or a fix merged. It replays them as the runs replay them, over the
+incident's own hours as `lapilli verdict --incident` does (from its start,
+each rule looking back by its own `for`, to its end and a pad after, and no
+later than now less `--settle`), judged against the ledger's incidents, record
+and people's verdicts, and answers on the page: the rules that would catch
+it and how long after it started, those that would fire only once it was
+over, those that nearly would, and whether the rules now catch it as soon
+as they did then, sooner or later by how much, or no longer. A rule that
+couldn't be replayed is named, and when nothing replayed catches it, or
+the rule that caught it then couldn't be replayed, the page says it isn't
+known, never that it is lost or later. It is offered only for an incident
+that is judged against (an impact window not yet confirmed isn't), started
+after the runs began and before now less `--settle`, and no longer than
+two weeks; one comparison runs at a time, so a second is told to try
+again. The answer is shown in the response and kept nowhere.
+
 ## The sidebar, search and filters
 
 The pages are in a sidebar of four groups, named as a console names them
@@ -326,16 +346,49 @@ to what really fired), each beside as long a span before when the ledger
 holds all of it; its last 84 days, a cell a day, marked where it changed,
 where it fired during a deploy of what it is about and where a quiet
 window was over it; and its sections in tabs: summary, firings, versions
-(each beside the one before), proposals and activity.
+(each beside the one before), proposals, number and for, and activity.
+
+The Number and for tab (`?tab=sweep`) answers
+[which number, which `for`?](backtest-questions.md#which-number-which-for)
+for the rule on the page. Its team's editors press "Sweep it", and Lapilli
+replays the rule as `lapilli verdict --sweep` does, with round numbers around
+its own and `for`s from none to an hour, over the twelve weeks a proposal's
+backtest takes (to now less `--settle`, or since the runs began), each pair
+judged against the ledger's incidents, the record around them and what people
+said of its firings, with the last 7 days kept apart. One comparison runs at a
+time, as for a proposal's backtest: asking while another runs is told to try
+again in a minute, and a sweep that runs past `--timeout`, or 90 seconds (the
+page has two minutes to answer), is refused. The
+answer shows the rows no other beats, the rule as it is first, each with its
+firings, black stones, the incidents about the rule it caught of how many and
+how soon, and whether it holds, is the same or is worse on the last 7 days; and
+says when fewer than 5 incidents are about the rule, so that what the rows
+catch is too few to go by. It is shown in the answer and kept nowhere, and it
+picks nothing. A row that differs from the rule as it is in its number, or its
+`for`, has "Propose this", which makes the proposal a person would have made,
+backtested and held for approval like any other; one that differs in both has a
+button for each, since a proposal changes one thing and its own backtest, not
+the sweep's row, is what is approved. Readers who aren't the team's editors see
+the tab and who can use it. [MCP](mcp.md)'s `sweep` gives an agent the same,
+every pair.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../assets/serve-rule-dark.png">
   <img alt="A noisy rule's page over four weeks: its name, its badges (noisy six weeks, to tune) and three actions; its team, severity, for, group and the runbook the rule names; five numbers in a row: precision beside the four weeks before, better, firings beside them, told as neither better nor worse, incidents caught the same, the notifications it sent and its backtest with nothing beside; its last 84 days as a strip of cells, marked where the rule changed and on the days it fired during a deploy of checkout; its tabs; and what to do first" src="../assets/serve-rule.png" width="820">
 </picture>
 
+A rule's page says the range its precision could be in (95%, the
+[howsure.md](design/howsure.md) interval) beneath it, quietly, when fewer
+than ten of its firings over the period shown could be judged; lists and
+the overview don't, as a column of ranges is read past.
+
 A proposal's page shows the change as a diff (unified or side by side, the
 lines around it or the whole rule), its backtest as a table, now beside as
-proposed, the approval, and what happened to it; the proposals and the
+proposed, and under it, folded, the backtest week by week (each week's
+firings, those that caught nothing and the incidents lost or gained, as
+the rule is now beside as proposed, with how many of the whole weeks
+caught nothing fewer; a rule added has no rule before it to set beside,
+and a backtest kept before the weeks were has none), the approval, and what happened to it; the proposals and the
 tasks have counted facets, as the rules do; a quiet window can be
 previewed before it is saved (the rules it applies to, the firings of the
 last four weeks it would have excused, when it falls next); `/manage`,
@@ -1403,7 +1456,10 @@ The comment's heading says lapilli serve's record judged it. It holds the
 rules' names and labels as the pull request wrote them, the counts, and
 the incidents the change catches differently, by their ids: their titles,
 written in a tracker, only for an entry that says `incident_titles:
-true`. Once any change has been measured, it ends with a line of how many
+true`. With `by_week` in the request (the recipes' `BY_WEEK`) it also
+holds the comparison cut by week, folded, and the JSON `by_week`; with
+`intervals` (`INTERVALS`) each precision has its range, and the JSON
+`precision_interval` ([pull request backtests](pr-backtests.md#week-by-week-and-ranges-in-the-comment)). Once any change has been measured, it ends with a line of how many
 came out as predicted, how many fired more and how many fewer (counts: no
 rule, no incident; the JSON has them as `track_record`). No label of a series a rule read, no word of what the history
 answered, nothing of where it is; the JSON leaves out each side's

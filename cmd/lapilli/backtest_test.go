@@ -151,7 +151,7 @@ func withoutCI(env []string) []string {
 		}
 		switch k {
 		case "CI", "TF_BUILD", "PR", "PATHS", "INCIDENTS", "KEY", "REPO", "TARGET", "TARGET_BRANCH", "FAIL_ON_ERROR", "IMPACT", "IMPACT_FOR", "MATCH",
-			"FAIL_MISSED", "STATUS", "STATUS_SHA", "STATUS_URL", "ALERTMANAGER_CONFIG":
+			"FAIL_MISSED", "BY_WEEK", "INTERVALS", "STATUS", "STATUS_SHA", "STATUS_URL", "ALERTMANAGER_CONFIG":
 			ci = true
 		}
 		if !ci {

@@ -22,6 +22,21 @@ const triesAnHour = 3 * ledger.ProposalsAnHour
 // errTooManyTries is a proposal asked for past triesAnHour.
 var errTooManyTries = errors.New("you have asked for as many proposals in the last hour as anyone may, made or refused: try again later")
 
+// errTooManyReplays is a sweep or an incident's backtest asked for past
+// triesAnHour, proposals and backtests again counted with them.
+var errTooManyReplays = bad("you have asked for as many backtests in the last hour as anyone may: try again later")
+
+// mayReplay is a sweep or an incident's backtest a reader asks for (an
+// agent's counted apart): a try of theirs, as backtesting a proposal again
+// takes one, and the heavy turn, which done gives back. Each replays with
+// Lapilli's access, and holds the one comparison while it does.
+func (s *Server) mayReplay(ctx context.Context, by string, agent bool) (done func(), err error) {
+	if !s.tries.take(by, agent, time.Now()) {
+		return nil, errTooManyReplays
+	}
+	return s.busy(ctx)
+}
+
 // tries are, by reader, when each of their tries in the last hour was. An
 // agent's are counted apart from the person's it acts for, so that an
 // agent asking again and again uses up its own, not theirs; people who

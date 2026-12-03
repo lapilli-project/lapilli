@@ -279,6 +279,9 @@ func TestGoalsWeeklyUnchanged(t *testing.T) {
 	dir := filepath.Join("testdata", "goals-weekly")
 	for name, body := range got {
 		body = unnamedNormal(body)
+		if !*updateGoalsWeekly {
+			body = withoutIntervals(body)
+		}
 		path := filepath.Join(dir, name)
 		if *updateGoalsWeekly {
 			if err := os.MkdirAll(dir, 0o755); err != nil {

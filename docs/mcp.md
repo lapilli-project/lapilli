@@ -37,6 +37,17 @@ came out as predicted (`as_predicted`) and how many fired more
 the rules: they say how far a backtest here has held, not whether this one
 will.
 
+With `by_week: true`, `compare` also answers with `by_week`, the
+comparison cut by week as `lapilli verdict --compare --by-week` cuts it
+([compare.md](compare.md#week-by-week)): each week's firings, those that
+caught something and nothing, and incidents lost or gained, before and
+after, of the rules that differ. The weeks are counted back from the end
+of the period, so give `days: 14` for two whole weeks; what is left at its
+start is a `short` week. `week_tally` adds the whole weeks up, as the
+summary's `weeks` does, with `left_out`, the rules that differ that
+couldn't be replayed on a side and so are in no week's count. Without it,
+the answer has neither.
+
 `--mcp-compare` also gives `test_expectation`: it checks what a rule is
 held to (an expectations text, such as a pull request's, or serve's own),
 or a rewrite of the rule, against the rule replayed over the twelve weeks
@@ -58,7 +69,47 @@ numbers before and after, which the agent or a person may post on the
 pull request. Lapilli posts nothing; without `post`, the items and the note say
 why. One check runs at a time, with `compare`'s.
 
-Nothing an agent asks for changes anything: `compare` and
+`--mcp-compare` also gives `incident`: it backtests one incident written
+down (`id`, as `incidents` gives it) with the rules in effect now, as the
+"Backtest it with the rules in effect now" button on its page does, over
+the incident's own hours, as `lapilli verdict --incident` does. It answers
+with `view`: the rules that would catch it and how long after it started
+(a negative delay is before), those that would fire only once it was over,
+those that nearly would (a shorter `for`, a nearer number), and `not_known`
+when nothing replayed caught it while a rule couldn't be replayed
+(`not_replayed` names them); `caught_then` is the first rule that caught it
+as the rules stood then, from the ledger. With `rule` and `expr`, `for` or
+both, the answer is `change` instead: every rule replayed as it is and as
+changed, and whether the change catches the incident both ways (and how
+much sooner or later), loses it, gains it, or isn't known; a change to
+nothing that decides when a rule fires answers `unchanged`, with nothing
+replayed. A Grafana rule isn't changed here, and an incident that isn't
+judged against (an impact window not yet confirmed among them), started
+before the runs began, is too recent or lasted over 14 days is refused.
+When the rule that caught it then couldn't be replayed, the rules now can
+be said to catch it sooner, never as soon, later or not at all: compare
+`caught_then` with `not_replayed`. One comparison runs at a time, with
+`compare`'s, within 25 seconds, and each is one of the tries an hour the
+person the agent acts for has, as proposals are, an agent's counted apart.
+
+`--mcp-compare` gives `sweep` as well: `{"rule"}` names one rule in effect, and
+Lapilli replays it as `lapilli verdict --sweep` does, with round numbers around
+its own and `for`s from none to an hour, over the twelve weeks to now less
+`--settle` (or since the runs began), judged against the ledger's incidents and
+what people said of its firings. It answers with the report `--json` gives, every
+pair: the number and `for_ns`, and over the days chosen on (`chosen`) the
+firings, black stones, those with no record, the incidents about the rule, how
+many it caught and the median delay; with a period of 14 days or more, the last
+7 days kept apart (`checked`) and whether the pair holds, is the same or is worse
+there than the rule as it is (`checked_vs_now`). `now` marks the rule as it is.
+A rule whose number isn't swept (`number_swept` false, `why_not` says why) has
+its `for` swept alone. With fewer than 5 incidents about the rule, what the
+pairs catch is too few to go by. It picks nothing: an agent proposes a pair
+with `propose`, for a person to approve. One comparison runs at a time, with
+`compare`'s, a sweep is one of the tries an hour as `incident` is, and a
+sweep that runs past `--timeout`, or 90 seconds, is refused.
+
+Nothing an agent asks for changes anything: `compare`, `incident`, `sweep` and
 `test_expectation` replay and keep nothing. With `--mcp-propose editors`
 (or `admins`), `propose` keeps a change to one rule, or to what it says, or a new rule (kind `add`, where `places` says one may go, telling only whom the rules there tell, one of their contact points where every Grafana rule there names one (`places`' `must_tell`), its labels plain text, held to the expectations given: no one approves it while one is broken), as a proposal ([Changing rules](changing-rules.md)),
 marked as an agent's, for someone other than the person it acts for to

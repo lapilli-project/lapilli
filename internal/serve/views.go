@@ -378,6 +378,10 @@ type ruleLine struct {
 	// the API alone.
 	BlackJudged    *int     `json:",omitempty"`
 	PrecisionRatio *float64 `json:",omitempty"`
+	// PrecisionInterval is the range PrecisionRatio could be in, 95%, from
+	// how many firings were judged: low and high, 0 to 1. The API alone
+	// gives it, where PrecisionRatio is given.
+	PrecisionInterval *verdict.Interval `json:",omitempty"`
 	// Unrecord is what the last digest said its firings were, of a week
 	// with no record: in place of a suggestion. FiredOn, that most of them
 	// came from what another team owns than the one its alerts go to.
@@ -1474,6 +1478,9 @@ type ruleView struct {
 	// Panel is its five numbers, Strip its last 84 days.
 	Panel rulePanel
 	Strip *ruleStrip
+	// Sweep is a sweep of its number and "for" (docs/design/servequestions.md):
+	// on its tab, in the answer to "Sweep it", never kept.
+	Sweep *sweepView `json:"-"`
 	// EditNote opens the note's form (edit=note).
 	EditNote bool
 	// LastWeek is its replay beside what really fired over the last week,
@@ -2439,6 +2446,11 @@ type incidentView struct {
 	Signal *signalOfView
 	// Danger is where one written in the UI is deleted.
 	Danger dangerView
+	// Backtestable says the incident can be backtested with the rules in
+	// effect now, MayBacktest that the reader may; Backtested is what one
+	// asked for says (postIncidentBacktest), only in its response.
+	Backtestable, MayBacktest bool
+	Backtested                *incidentNow
 }
 
 // signalOfView is a named signal as a window's page says it: its "for",
@@ -2577,6 +2589,13 @@ func (s *Server) incidentPage(r *http.Request) (any, error) {
 			break
 		}
 	}
+	no, err := s.incidentRefusal(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	v.Backtestable = no == nil
+	v.MayBacktest = s.mayBacktestIncident(r, o, in)
+	v.Backtested, _ = ctx.Value(incidentBacktestKey{}).(*incidentNow)
 	// Missed, with nothing that nearly caught it, and one to write a rule
 	// for: not a window found from user impact that no one has confirmed.
 	v.Retro = v.Status == "missed" && in.Counts && len(v.Nearly) == 0 && (in.Origin != "impact" || in.State == "confirmed")
@@ -3462,6 +3481,15 @@ var funcs = template.FuncMap{
 		return t.In(loc).Format("2006-01-02 15:04")
 	},
 	"day": func(loc *time.Location, t time.Time) string { return t.In(loc).Format("2006-01-02") },
+	// bound is a week's boundary: its date, with the time when it isn't
+	// midnight, so that a firing on the date a week ends isn't taken for
+	// one of the next week's (as lapilli verdict --by-week writes it).
+	"bound": func(loc *time.Location, t time.Time) string {
+		if h, m, s := t.In(loc).Clock(); h+m+s != 0 || t.Nanosecond() != 0 {
+			return t.In(loc).Format("2006-01-02 15:04")
+		}
+		return t.In(loc).Format("2006-01-02")
+	},
 	// n is a count as the page shows it, grouped in thousands (numText).
 	"n": func(v any) string { return numText("en", v) },
 	// span says what a period of n weeks is from the day it starts.

@@ -30,6 +30,9 @@ here.
 - [samejudging.md](samejudging.md): judging alike in `lapilli serve` and
   `lapilli verdict`: `--record-by day|week`, and an impact signal's floor
   by the day
+- [servequestions.md](servequestions.md): the backtest questions in
+  `lapilli serve`: one incident on its page, a rule's number and `for` on
+  its page, week by week and ranges in proposals, pull requests and MCP
 - [loki.md](loki.md): rules written in LogQL
 - [grafanahistory.md](grafanahistory.md): what Grafana's rules really
   fired, from Grafana's own history

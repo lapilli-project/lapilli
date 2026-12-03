@@ -130,7 +130,7 @@ func (s *serveStandIn) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			s.t.Errorf("a body that isn't JSON: %v\n%s", err, b)
 		}
 		for k := range body {
-			if !slices.Contains([]string{"before", "after", "expect", "expect_before", "rules_select", "days", "tz", "pull_request", "commit", "fail_missed"}, k) {
+			if !slices.Contains([]string{"before", "after", "expect", "expect_before", "rules_select", "days", "tz", "pull_request", "commit", "fail_missed", "by_week", "intervals"}, k) {
 				s.t.Errorf("a field serve doesn't take: %s", k)
 			}
 		}
@@ -909,6 +909,58 @@ func TestBacktestServeRecipeFailMissed(t *testing.T) {
 				t.Errorf("the status: %+v, want %s on %s", st, c.state, sha)
 			}
 		})
+	}
+}
+
+// BY_WEEK and INTERVALS through serve: the request has by_week and
+// intervals when asked, and neither when not; a serve that doesn't know
+// them is sent the request again without them, and the job's log says so,
+// as the comment is then as it was without.
+func TestBacktestServeRecipeByWeekIntervals(t *testing.T) {
+	parallel(t)
+	needRecipeTools(t)
+	repo := newPRRepo(t, map[string]string{"alerts/shop.yaml": shopRules("5m")})
+	repo.pullRequest(map[string]string{"alerts/shop.yaml": shopRules("2h")})
+	sha := repo.git("rev-parse", "pr")
+	srv := newServeStandIn(t)
+	rr := serveRun(t, backtestHosts[0], repo, srv)
+	ci, _ := headOf(t, "github", sha)
+	rr.env = append(append(rr.env, ci...), githubMerge(repo.git("rev-parse", "HEAD"))...)
+	accepted := serveAnswer{202, nil, `{"id":"` + serveID + `","key":"` + serveKey + `","position":0,"requests":80}`}
+	unknown := func(f string) serveAnswer {
+		return serveState(400, map[string]any{"error": `the body isn't a backtest's request: json: unknown field "` + f + `"`})
+	}
+	for _, c := range []struct {
+		name     string
+		post     []serveAnswer
+		settings []string
+		by, iv   any // what the last request had
+		says     string
+	}{
+		{"neither", []serveAnswer{accepted}, nil, nil, nil, ""},
+		{"by week", []serveAnswer{accepted}, []string{"BY_WEEK=true"}, true, nil, ""},
+		{"intervals", []serveAnswer{accepted}, []string{"INTERVALS=1"}, nil, true, ""},
+		{"both", []serveAnswer{accepted}, []string{"BY_WEEK=1", "INTERVALS=true"}, true, true, ""},
+		{"serve takes no by_week", []serveAnswer{unknown("by_week"), accepted}, []string{"BY_WEEK=true", "INTERVALS=true"}, nil, nil,
+			"asking again without them"},
+		{"serve takes no intervals", []serveAnswer{unknown("intervals"), accepted}, []string{"INTERVALS=true"}, nil, nil,
+			"asking again without them"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			srv.answers(c.post, []serveAnswer{serveDone(serveMarkdown(changedSummary))})
+			rr.host.set(func(h *commentHost) { h.comments, h.statuses = nil, nil })
+			out, err := rr.run(append([]string{"PATHS=alerts"}, c.settings...))
+			if err != nil || c.says != "" && !strings.Contains(out, c.says) || c.says == "" && strings.Contains(out, "asking again") {
+				t.Fatalf("%v, want it to end well saying %q\n%s", err, c.says, out)
+			}
+			sent := srv.sent()
+			if sent["by_week"] != c.by || sent["intervals"] != c.iv {
+				t.Errorf("by_week %v and intervals %v sent, want %v and %v", sent["by_week"], sent["intervals"], c.by, c.iv)
+			}
+		})
+	}
+	if out, err := rr.run([]string{"PATHS=alerts", "BY_WEEK=maybe"}); err == nil || !strings.Contains(out, "BY_WEEK maybe: want true or false") {
+		t.Errorf("a BY_WEEK that isn't true or false: %v\n%s", err, out)
 	}
 }
 

@@ -11,6 +11,27 @@
   under the text report's header, only with the flag
   ([docs/design/samejudging.md](docs/design/samejudging.md)). Without it, a
   firing is judged at its own time, as before.
+- The backtest questions in `lapilli serve`
+  ([docs/design/servequestions.md](docs/design/servequestions.md)). An
+  incident's page backtests it with the rules in effect now ("Backtest it
+  with the rules in effect now", `POST /incidents/{id}/backtest`), as
+  `lapilli verdict --incident` does: whether they catch it, sooner or later
+  than then, or no longer. A rule's page sweeps its number and its `for`
+  (the "Number and for" tab, `POST /rules/{name}/sweep`), as `lapilli
+  verdict --sweep` does over a proposal's twelve weeks, the last 7 days
+  kept apart, with "Propose this" on a row that differs in one of the two.
+  Both for a team's editors, one comparison at a time and one of a
+  person's tries an hour (an agent's counted apart), rendered and not
+  kept; an impact window not yet confirmed, or an incident over 14 days,
+  isn't backtested, and a sweep is given 90 seconds at most. MCP's `incident` and `sweep` (with `--mcp-compare`), and `compare`'s
+  `by_week`. A pull request backtested through serve takes `by_week` and
+  `intervals` (the recipes' `BY_WEEK=1`, `INTERVALS=1`; an older serve's
+  refusal of them is sent again without), a proposal's backtest keeps its
+  rule's weeks and its page shows them folded, and `precision_interval`
+  is beside each precision of `/api/v1/summary`, `/api/v1/rules`
+  (`PrecisionInterval`) and MCP's `overview`, `summary`, `rules` and `rule`;
+  a rule's page says the range when fewer than ten of its firings could be
+  judged. No schema change.
 - How sure a backtest is ([docs/design/howsure.md](docs/design/howsure.md)).
   Beside a backtest, `lapilli serve` says how the changes it measured came
   out (the outcomes page's count: as predicted, or how many fired more or

@@ -660,6 +660,14 @@ type backtestRequest struct {
 	// of them, and replayed where it can't settle them (holdPrepared). The
 	// job fails on it; serve fails nothing.
 	FailMissed bool `json:"fail_missed,omitempty"`
+	// ByWeek cuts the comparison by week, as --by-week does: the comment
+	// has the weeks folded, the report them as by_week and their tally as
+	// summary.weeks. Counts alone, nothing of what a rule read.
+	ByWeek bool `json:"by_week,omitempty"`
+	// Intervals gives each precision the range it could be in, as
+	// --intervals does: in the comment, and as precision_interval in the
+	// report.
+	Intervals bool `json:"intervals,omitempty"`
 }
 
 type backtestFile struct {
@@ -752,6 +760,8 @@ type prepared struct {
 	reasons map[string]bool
 	// failMissed is the request's fail_missed.
 	failMissed bool
+	// byWeek and intervals are the request's by_week and intervals.
+	byWeek, intervals bool
 	// eff is what the rules in effect read, by which the rules that differ
 	// were taken, and the rules left alone are before a replay of them.
 	eff inEffectReads
@@ -762,7 +772,7 @@ type prepared struct {
 // Loki rules held to what the rules in effect read (eff): 400's reason
 // when it can't be, in Lapilli's words and the request's own.
 func (s *Server) prepare(ctx context.Context, req backtestRequest, t Trust, eff inEffectReads) (*prepared, string) {
-	p := &prepared{days: req.Days, loc: s.cfg.Loc, passedOver: map[string]string{}, reasons: map[string]bool{}, failMissed: req.FailMissed, eff: eff}
+	p := &prepared{days: req.Days, loc: s.cfg.Loc, passedOver: map[string]string{}, reasons: map[string]bool{}, failMissed: req.FailMissed, byWeek: req.ByWeek, intervals: req.Intervals, eff: eff}
 	if p.days == 0 {
 		p.days = backtestDefaultDays
 	}
