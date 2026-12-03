@@ -37,6 +37,14 @@ came out as predicted (`as_predicted`) and how many fired more
 the rules: they say how far a backtest here has held, not whether this one
 will.
 
+With `by_week: true`, `compare` also answers with `by_week`, the
+comparison cut by week as `lapilli verdict --compare --by-week` cuts it
+([compare.md](compare.md#week-by-week)): each week's firings, those that
+caught something and nothing, and incidents lost or gained, before and
+after, of the rules that differ. The weeks are counted back from the end
+of the period, so give `days: 14` for two whole weeks; what is left at its
+start is a `short` week. Without it, the answer has no `by_week`.
+
 `--mcp-compare` also gives `test_expectation`: it checks what a rule is
 held to (an expectations text, such as a pull request's, or serve's own),
 or a rewrite of the rule, against the rule replayed over the twelve weeks

@@ -178,6 +178,24 @@ func TestMCP(t *testing.T) {
 		cmp.Rules[0].After != nil || len(cmp.Incidents) != 1 || len(cmp.Incidents[0].After) != 0 {
 		t.Errorf("taking Errors away: %s %+v", text, cmp)
 	}
+	// By week only when asked: the weeks of the rule that differs, its
+	// firings in them the firings it has, as the answer says.
+	if _, text, cmp := compare(map[string]any{"rules": longer, "days": 14}); cmp.ByWeek != nil || strings.Contains(text, "by_week") {
+		t.Errorf("weeks, not asked for: %s", text)
+	}
+	if failed, text, cmp := compare(map[string]any{"rules": longer, "days": 14, "by_week": true}); failed || len(cmp.ByWeek) == 0 {
+		t.Errorf("by_week: %s %+v", text, cmp)
+	} else {
+		var before, after, lost int
+		for _, w := range cmp.ByWeek {
+			before += w.Before.Firings
+			after += w.After.Firings
+			lost += w.IncidentsLost
+		}
+		if before != cmp.Rules[0].Before.Firings || after != cmp.Rules[0].After.Firings || lost != 0 || !strings.Contains(text, `"incidents_lost"`) {
+			t.Errorf("by_week holds %d → %d firings and %d lost: %s", before, after, lost, text)
+		}
+	}
 	added := strings.Replace(longer, "alert: Errors", "alert: MoreErrors", 1)
 	if failed, text, cmp := compare(map[string]any{"rules": added}); failed || len(cmp.Rules) != 1 ||
 		cmp.Rules[0].Rule != "MoreErrors" || cmp.Rules[0].Before != nil || cmp.Rules[0].After == nil || cmp.Note != "" {

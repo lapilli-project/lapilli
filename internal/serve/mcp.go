@@ -1316,6 +1316,7 @@ type compareIn struct {
 	Rules  string   `json:"rules,omitempty" jsonschema:"the changed or new rules, as a Prometheus rule file: groups, each with a name and rules"`
 	Remove []string `json:"remove,omitempty" jsonschema:"the names of rules to take away"`
 	Days   int      `json:"days,omitempty" jsonschema:"how many days before now to replay over: 7 when not given, 14 at most"`
+	ByWeek bool     `json:"by_week,omitempty" jsonschema:"also cut the comparison by week (by_week in the answer): each week's firings, those that caught something and nothing, and incidents lost or gained, before and after, of the rules that differ. Weeks are counted back from now; over 14 days at most, so give days 14 for two whole weeks"`
 }
 
 type ruleChangeOut struct {
@@ -1341,6 +1342,8 @@ type compareOut struct {
 	Incidents  []incidentChangeOut `json:"incidents_caught_differently" jsonschema:"by other rules, or sooner or later"`
 	Unfinished []string            `json:"not_finished" jsonschema:"rules whose replay ran out of time: their numbers are partial"`
 	Note       string              `json:"note,omitempty"`
+	// ByWeek is given only when asked for (by_week).
+	ByWeek []verdict.Week `json:"by_week,omitempty" jsonschema:"given when asked for: the comparison cut by week, counted back from the end of the period; a week left over at its start, under a week long, is short: true, and has no part in a tally. Counts alone"`
 	// Not given when no change has been measured yet.
 	TrackRecord *verdict.TrackRecord `json:"track_record,omitempty" jsonschema:"how the changes to rules measured after they were carried out came out against their backtests: measured, as_predicted, fired_more and fired_fewer, counts of all of them. How far a backtest here has held; not about this one"`
 }
@@ -1427,10 +1430,16 @@ func (s *Server) toolCompare(ctx context.Context, _ *mcp.CallToolRequest, in com
 	if err != nil {
 		return nil, out, err
 	}
-	cmp, err := s.replayChange(ctx, gone, came, len(same), out.From, out.To, min(s.cfg.Timeout, compareTime), o)
+	// The firings are kept to cut by week, then dropped as replayChange does.
+	cmp, err := s.replayCompared(ctx, s.h, s.cfg.Parallel, gone, came, len(same), out.From, out.To, min(s.cfg.Timeout, compareTime), o)
 	if err != nil {
 		return nil, out, err
 	}
+	if in.ByWeek {
+		cmp.ByWeeks()
+		out.ByWeek = cmp.ByWeek
+	}
+	cmp.Before.Firings, cmp.After.Firings = nil, nil
 	out.Judged = len(cmp.Before.Incidents)
 	out.TrackRecord = record
 	for _, rc := range cmp.Rules {
