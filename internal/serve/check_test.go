@@ -347,7 +347,7 @@ func TestCheckReplayHeldDayTold(t *testing.T) {
 	copyFirings(t, s, "cloudwatch-prod", "2026-10-31T00:00:00Z", "2026-11-03T12:00:00Z", strings.Join(lines, "\n")+"\n")
 	s.now = func() time.Time { return time.Date(2026, 11, 4, 1, 0, 0, 0, time.UTC) }
 	s.jobs(ctx, true)
-	ns, err := s.l.Due(ctx, "webhook", time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC), 1000)
+	ns, err := s.l.Due(ctx, "webhook", time.Date(2100, 1, 1, 0, 0, 0, 0, time.UTC), 1000) // whenever they were made
 	if err != nil {
 		t.Fatal(err)
 	}

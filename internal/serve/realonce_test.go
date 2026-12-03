@@ -71,7 +71,7 @@ func writtenOnce(t *testing.T, s *Server, what string, n int) {
 			from[in.Start.UTC().Format(time.RFC3339)+" "+in.Title]++
 		}
 	}
-	ns, err := s.l.Due(ctx, "webhook", time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC), 10000)
+	ns, err := s.l.Due(ctx, "webhook", time.Date(2100, 1, 1, 0, 0, 0, 0, time.UTC), 10000) // whenever they were made
 	if err != nil {
 		t.Fatal(err)
 	}
