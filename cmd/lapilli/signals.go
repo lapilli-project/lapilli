@@ -571,7 +571,8 @@ func (f *verdictFlags) readSignals(ctx context.Context, h history, incs []incide
 
 // recordStart is from when an impact signal read from from on keeps the
 // record, named or not, by the one rule lapilli serve keeps it by
-// (ledger.FloorBy), each firing judged by its own time: from, or later,
+// (ledger.FloorBy), each firing judged by its own time, or by --record-by's
+// day or week: from, or later,
 // where the data of every selector expr reads begins, the earliest series
 // of each, the latest of those; zero when a selector it reads has no data.
 func (f *verdictFlags) recordStart(ctx context.Context, h history, expr string, from time.Time) (time.Time, error) {
@@ -580,7 +581,13 @@ func (f *verdictFlags) recordStart(ctx context.Context, h history, expr string, 
 		return time.Time{}, err
 	}
 	d := ledger.ImpactData{From: from, CheckedTo: f.opts.To, Selectors: sels}
-	ledger.FloorBy(&d, func(t time.Time) time.Time { return t })
+	// Each firing judged by its own time: from that time itself; by
+	// --record-by, from the first whole day or week after it, as serve.
+	onOrAfter := func(t time.Time) time.Time { return t }
+	if f.recordBy != "" {
+		onOrAfter = ledger.FloorIn(f.loc, f.recordBy == "week")
+	}
+	ledger.FloorBy(&d, onOrAfter)
 	if d.NoData {
 		return time.Time{}, nil
 	}

@@ -53,6 +53,7 @@ func Text(w io.Writer, r *Report, loc *time.Location) error {
 	fmt.Fprintln(w)
 	signalsKept(w, r, loc)
 	signalLeads(w, r)
+	recordedBy(w, r)
 	if len(r.RulesChanged) > 0 {
 		var at []string
 		for _, t := range r.RulesChanged {
@@ -386,6 +387,15 @@ func signalsKept(w io.Writer, r *Report, loc *time.Location) {
 		}
 	}
 	fmt.Fprintf(w, "Impact signals keep the record of the firings they could have seen: %s\n", strings.Join(parts, ", "))
+}
+
+// recordedBy says, when the report was judged by the unit a firing's record
+// is kept by (lapilli verdict --record-by, lapilli serve), which: nothing
+// for a firing judged at its own time.
+func recordedBy(w io.Writer, r *Report) {
+	if s := r.Settings; s != nil && s.RecordBy != "" {
+		fmt.Fprintf(w, "Record: each firing is judged by the record of its %s, in %s\n", s.RecordBy, s.Zone)
+	}
 }
 
 // signalLeads writes, of named impact signals when one of them or a rule
