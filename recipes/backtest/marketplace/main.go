@@ -2,7 +2,7 @@
 // the repository that lists the backtest action on GitHub Marketplace, which
 // lists only an action.yml at a repository's root. The file is a wrapper:
 // the recipe's name, description, author, branding and inputs (but those it
-// deprecates), and one step that runs recipes/backtest of this repository,
+// deprecates; each its description, required and default), and one step that runs recipes/backtest of this repository,
 // pinned by the commit of a release's tag, with every input passed on.
 //
 //	go run ./recipes/backtest/marketplace VERSION COMMIT < recipes/backtest/action.yml > action.yml
@@ -132,7 +132,7 @@ func generate(recipe []byte, version, commit string) ([]byte, error) {
 			continue
 		}
 		spec := mapping()
-		for _, k := range []string{"description", "default"} {
+		for _, k := range []string{"description", "required", "default"} {
 			if v := field(in, k); v != nil {
 				spec.Content = append(spec.Content, str(k), clone(v))
 			}

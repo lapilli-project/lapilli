@@ -25,8 +25,8 @@
 # what replays the rules and sets the firings beside them (as e2e-kubernetes
 # is reached) and by what reads the history. A path that reaches none
 # is named so (Markdown, docs/, site/, assets/, Go's tests,
-# test/shard.sh and test/fuzz.sh, other workflows, recipes/backtest/marketplace); a path named nowhere
-# here reaches every job.
+# test/shard.sh and test/fuzz.sh, recipes/backtest/marketplace, other
+# workflows); a path named nowhere here reaches every job.
 # shellcheck disable=SC2086 # a list of jobs, split into its ids
 set -euo pipefail
 

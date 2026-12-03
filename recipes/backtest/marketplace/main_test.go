@@ -156,3 +156,26 @@ func TestRefused(t *testing.T) {
 		}
 	}
 }
+
+// An input's required is kept with its description and default, and
+// nothing else of it (a deprecationMessage leaves the input out).
+func TestRequiredKept(t *testing.T) {
+	t.Parallel()
+	r := "name: n\ndescription: d\nauthor: a\nbranding: {icon: x, color: y}\ninputs:\n  must:\n    description: d\n    required: true\n    default: \"\"\n  old:\n    description: o\n    deprecationMessage: gone\nruns:\n  using: composite\n  steps: []\n"
+	out, err := generate([]byte(r), version, commit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var w struct {
+		Inputs map[string]map[string]any `yaml:"inputs"`
+	}
+	if err := yaml.Unmarshal(out, &w); err != nil {
+		t.Fatal(err)
+	}
+	if got := w.Inputs["must"]; got["required"] != true || got["description"] != "d" || got["default"] != "" || len(got) != 3 {
+		t.Errorf("must: %v", got)
+	}
+	if _, ok := w.Inputs["old"]; ok || len(w.Inputs) != 1 {
+		t.Errorf("inputs: %v", w.Inputs)
+	}
+}

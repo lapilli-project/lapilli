@@ -16,8 +16,8 @@
 # clone of the repository commits it with README.md, LICENSE and SECURITY.md
 # (this directory's two, and the root's), tags the commit vX.Y.Z, pushes both
 # to main, and creates the release. A tag there is never moved: when it exists
-# already with the same action.yml there is nothing to do, and with another
-# the script fails.
+# already with the same action.yml, the release is made if it isn't yet, and
+# with another action.yml the script fails.
 #
 #   DRY_RUN=1   do all of it in the clone, up to the commit and the tag, print
 #               them and the action.yml, and push and create nothing
@@ -70,36 +70,53 @@ gh api -H 'Accept: application/vnd.github.raw' \
   "repos/$src/contents/recipes/backtest/action.yml?ref=$commit" >"$work/recipe.yml"
 go run ./recipes/backtest/marketplace "$version" "$commit" <"$work/recipe.yml" >"$work/action.yml"
 
-# drafted: whether a draft release of the version exists in the new repository.
-drafted() {
-  gh api --paginate "repos/$dst/releases" \
-    --jq ".[] | select(.draft and .tag_name == \"$version\") | .id" | grep -q .
+# released: the release of the version in the new repository, as
+# published, draft or none (getting a release by its tag finds no draft).
+released() {
+  if gh api "repos/$dst/releases/tags/$version" --jq .id >/dev/null 2>&1; then
+    echo published
+  elif gh api --paginate "repos/$dst/releases" \
+    --jq ".[] | select(.draft and .tag_name == \"$version\") | .id" | grep -q .; then
+    echo draft
+  else
+    echo none
+  fi
 }
 
 repo=$work/repo
 git clone --quiet "https://github.com/$dst.git" "$repo"
+tagged=false
 if git -C "$repo" rev-parse -q --verify "refs/tags/$version" >/dev/null; then
-  if git -C "$repo" show "$version:action.yml" | cmp -s - "$work/action.yml"; then
-    if drafted; then
-      echo "$version of $dst is tagged and its release is a draft: publish it from https://github.com/$dst/releases"
-    else
-      echo "$version of $dst is already published"
-    fi
-    exit 0
+  if ! git -C "$repo" show "$version:action.yml" | cmp -s - "$work/action.yml"; then
+    echo "publish.sh: the tag $version of $dst has another action.yml, and a tag there is not moved" >&2
+    exit 1
   fi
-  echo "publish.sh: the tag $version of $dst has another action.yml, and a tag there is not moved" >&2
-  exit 1
+  case $(released) in
+    published)
+      echo "$version of $dst is already published"
+      exit 0
+      ;;
+    draft)
+      echo "$version of $dst is tagged and its release is a draft: publish it from https://github.com/$dst/releases"
+      exit 0
+      ;;
+  esac
+  # Tagged and pushed by a run that stopped before the release.
+  echo "$version of $dst is tagged but not released: releasing it"
+  tagged=true
 fi
 
-# The clone of an empty repository has no branch yet: main is made.
-git -C "$repo" checkout --quiet -B main
-cp "$work/action.yml" "$repo/action.yml"
-cp recipes/backtest/marketplace/README.md "$repo/README.md"
-cp LICENSE "$repo/LICENSE"
-cp recipes/backtest/marketplace/SECURITY.md "$repo/SECURITY.md"
-git -C "$repo" add action.yml README.md LICENSE SECURITY.md
-git -C "$repo" commit --quiet -m "Lapilli $version"
-git -C "$repo" tag -a "$version" -m "Lapilli $version"
+if [ "$tagged" = false ]; then
+  # The clone of an empty repository has no branch yet: main is made.
+  git -C "$repo" checkout --quiet -B main
+  cp "$work/action.yml" "$repo/action.yml"
+  cp recipes/backtest/marketplace/README.md "$repo/README.md"
+  cp LICENSE "$repo/LICENSE"
+  cp recipes/backtest/marketplace/SECURITY.md "$repo/SECURITY.md"
+  git -C "$repo" add action.yml README.md LICENSE SECURITY.md
+  git -C "$repo" commit --quiet -m "Lapilli $version"
+  git -C "$repo" tag -a "$version" -m "Lapilli $version"
+fi
 
 if [ "${DRY_RUN:-}" = 1 ]; then
   git -C "$repo" show --stat "$version"
@@ -108,7 +125,9 @@ if [ "${DRY_RUN:-}" = 1 ]; then
   exit 0
 fi
 
-git -C "$repo" push origin HEAD:refs/heads/main "refs/tags/$version"
+if [ "$tagged" = false ]; then
+  git -C "$repo" push origin HEAD:refs/heads/main "refs/tags/$version"
+fi
 
 flags=()
 if [ "${DRAFT:-}" = 1 ]; then
