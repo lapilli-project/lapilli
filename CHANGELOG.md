@@ -4,6 +4,13 @@
 
 ### Added
 
+- The GitHub Action as its own repository for GitHub Marketplace,
+  `lapilli-project/backtest-action`, released with each release by
+  `recipes/backtest/marketplace/publish.sh`: a wrapper whose `action.yml`
+  runs `recipes/backtest` pinned by the commit of the release's tag, with
+  the same inputs but the two old names (`gcp-project` and
+  `expect-required`). The daily check of the latest release fails when it
+  is behind.
 - `lapilli verdict --record-by day|week` judges each firing by the record
   of its day (or week) in `--tz`, as `lapilli serve` does by default (or
   with `--record-by-week`), so that the CLI and serve say the same of the

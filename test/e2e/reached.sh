@@ -25,8 +25,8 @@
 # what replays the rules and sets the firings beside them (as e2e-kubernetes
 # is reached) and by what reads the history. A path that reaches none
 # is named so (Markdown, docs/, site/, assets/, Go's tests,
-# test/shard.sh and test/fuzz.sh, other workflows); a path named nowhere
-# here reaches every job.
+# test/shard.sh and test/fuzz.sh, recipes/backtest/marketplace, other
+# workflows); a path named nowhere here reaches every job.
 # shellcheck disable=SC2086 # a list of jobs, split into its ids
 set -euo pipefail
 
@@ -46,6 +46,8 @@ while IFS= read -r f || [ -n "$f" ]; do
     # lapilli, which every job builds, and what runs the jobs
     go.mod | go.sum | .github/workflows/ci.yml | test/e2e/reached.sh) to $jobs ;;
     *.md | docs/* | site/* | assets/* | .github/* | LICENSE | .gitignore) ;;
+    # the Marketplace action's generator, run by Go's tests alone
+    recipes/backtest/marketplace/*) ;;
     *_test.go | */testdata/* | test/shard.sh | test/fuzz.sh | test/screenshots/*) ;;
     # what reads the history, which e2e-compat and e2e-rollouts check too
     internal/prom/* | internal/source/*) to $jobs ;;
