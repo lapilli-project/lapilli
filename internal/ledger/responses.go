@@ -741,6 +741,9 @@ func (l *Ledger) keepRollouts(t *txn, r *response.Rollouts, seen, lo int64) erro
 	defer ins.Close()
 	var fresh []changeTarget
 	for _, c := range r.Changes {
+		if !keepableName(c.Namespace, c.Workload) {
+			continue
+		}
 		res, err := ins.ExecContext(t.ctx, string(c.Kind), c.At.Unix(), c.Namespace, c.WorkloadKind, c.Workload, c.Revision)
 		if err != nil {
 			return err
@@ -774,6 +777,9 @@ func (l *Ledger) keepRollouts(t *txn, r *response.Rollouts, seen, lo int64) erro
 	}
 	defer put.Close()
 	for _, w := range ws {
+		if !keepableName(w.Namespace, w.Name) {
+			continue
+		}
 		for _, s := range r.Coverage[w] {
 			from, to := s.From.Unix(), s.To.Unix()
 			if s.To.IsZero() {
@@ -830,6 +836,9 @@ func (l *Ledger) keepRollouts(t *txn, r *response.Rollouts, seen, lo int64) erro
 	})
 	for _, p := range pods {
 		w := r.Owners[p]
+		if !keepableName(p.Namespace, p.Name) || !keepableName(w.Namespace, w.Name) {
+			continue
+		}
 		if _, err := own.ExecContext(t.ctx, p.Namespace, p.Name, w.Kind, w.Name, seen); err != nil {
 			return err
 		}
@@ -840,6 +849,13 @@ func (l *Ledger) keepRollouts(t *txn, r *response.Rollouts, seen, lo int64) erro
 		}
 	}
 	return l.pendTargets(t, fresh, lo-1)
+}
+
+// keepableName reports whether a namespace and a name could be a Kubernetes
+// one's: the keys of the rollout tables hold them, and a name past what the
+// index holds would refuse the whole run's record.
+func keepableName(namespace, name string) bool {
+	return response.ValidNamespace(namespace) && response.ValidObjectName(name)
 }
 
 // changeTarget is a change that is new to the ledger and what it was made to:

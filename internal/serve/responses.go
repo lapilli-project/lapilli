@@ -207,6 +207,10 @@ func (s *Server) rolloutsFor(parent context.Context, from, to time.Time, fs []fi
 	if err != nil {
 		return nil, fmt.Errorf("reading rollouts: %w", err)
 	}
+	if r != nil && r.Refused > 0 {
+		s.log.Warn("series of the rollouts' read were left out for a namespace or a name that is no Kubernetes one: a relabelling of namespace may have made them so",
+			"series", r.Refused, "example", clip(r.RefusedExample, 80))
+	}
 	return r, nil
 }
 

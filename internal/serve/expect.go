@@ -864,7 +864,7 @@ func (s *Server) checkExpectations(ctx context.Context, e *verdict.Expectations,
 	var pagesCover ledger.RoutedCover
 	pagesKnown := false
 	if s.notifies() && wantPages {
-		if pagesCover, err = s.l.RoutedCover(ctx); err != nil {
+		if pagesCover, err = s.routedCover(ctx); err != nil {
 			return false, err
 		}
 		if pagesKnown = pagesCover.Any(); pagesKnown {

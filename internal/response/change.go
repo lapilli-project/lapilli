@@ -85,6 +85,11 @@ type Rollouts struct {
 	// AutoscalersKnown says kube_horizontalpodautoscaler_info was found; when
 	// it wasn't, every scale is counted, an autoscaler's too.
 	AutoscalersKnown bool
+	// Refused is how many series were left out for a namespace or a name that
+	// is no Kubernetes one (ValidNamespace, ValidObjectName).
+	Refused int
+	// RefusedExample is the first namespace or name left out, as it was.
+	RefusedExample string
 }
 
 // ChangeSet is the changes of a period, from the history and from the

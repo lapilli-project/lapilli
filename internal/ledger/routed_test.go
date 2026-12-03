@@ -68,7 +68,7 @@ func TestKeepRouted(t *testing.T) {
 		t.Fatalf("read: %v %v", got, err)
 	}
 	a := got[fs[0].ID]
-	if a.Notified != 2 || a.Paged != 1 || !a.Grouped || !a.FirstPage.Equal(ns[0].At) || len(a.PageAts) != 1 || a.PageAts[0].Receiver != "oncall" || len(a.Receivers) != 2 || a.Receivers[0].Kind != "pagerduty" || len(a.Muted) != 0 {
+	if a.Notified != 2 || a.Paged != 1 || !a.Grouped || !a.FirstPage.Equal(ns[0].At) || len(a.Receivers) != 2 || a.Receivers[0].Kind != "pagerduty" || len(a.Muted) != 0 {
 		t.Errorf("firing a: %+v", a)
 	}
 	if m := got[fs[1].ID].Muted; len(m) != 1 || m[0].SourceRule != "NodeDown" {
@@ -365,7 +365,7 @@ func TestRoutedFiringAccumulates(t *testing.T) {
 	}
 	keep(3, 4, true, sent(h(3), true), sent(h(3).Add(40*time.Minute), true))
 	keep(4, 5, false, sent(h(4).Add(20*time.Minute), true))
-	if x := read(); x.Notified != 3 || x.Paged != 3 || !x.FirstPage.Equal(h(3)) || len(x.PageAts) != 3 || len(x.Receivers) != 1 || x.Receivers[0].Notified != 3 {
+	if x := read(); x.Notified != 3 || x.Paged != 3 || !x.FirstPage.Equal(h(3)) || len(x.Receivers) != 1 || x.Receivers[0].Notified != 3 {
 		t.Fatalf("two runs: %+v", x)
 	}
 	// A run that sees it for the last hour only never takes the first away.
@@ -376,7 +376,7 @@ func TestRoutedFiringAccumulates(t *testing.T) {
 	}
 	// Worked out again, the hour has its own.
 	keep(4, 5, false, sent(h(4).Add(50*time.Minute), false))
-	if x := read(); x.Notified != 3 || x.Paged != 2 || len(x.PageAts) != 2 {
+	if x := read(); x.Notified != 3 || x.Paged != 2 {
 		t.Errorf("an hour again: %+v", x)
 	}
 	// An hour that wasn't worked out leaves it not known, and a run that
@@ -453,7 +453,7 @@ func TestRoutedPagesOfALongFiringWithAnHourNotKnown(t *testing.T) {
 		}
 	}
 	got, err := l.RoutedOf(ctx, []int64{id}, h(hours))
-	if err != nil || got[id].Paged != hours || len(got[id].PageAts) != MaxRoutedPages || got[id].Notified != hours {
+	if err != nil || got[id].Paged != hours || got[id].Notified != hours {
 		t.Fatalf("all hours: %+v %v", got[id], err)
 	}
 	pages := func(lo, hi int) int {

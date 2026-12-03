@@ -145,3 +145,38 @@ func TestReadRolloutsChunkIsSizedFromTheSampleCap(t *testing.T) {
 		t.Errorf("%d queries for 500 names over 2 hours, want 3", h.queries)
 	}
 }
+
+// A series whose name is no Kubernetes name (3000 characters of it) is left
+// out of what is read, and counted; the others are read as before.
+func TestReadRolloutsLeavesOutNamesNoKubernetesHas(t *testing.T) {
+	long := strings.Repeat("d", 3000)
+	s := &standIn{t: t, series: []fake{
+		{metric: "kube_daemonset_metadata_generation", labels: lb("namespace", "shop", "daemonset", long), vals: []float64{1, 2}},
+		{metric: "kube_daemonset_metadata_generation", labels: lb("namespace", "shop", "daemonset", "agent"), vals: []float64{1, 2}},
+		{metric: "kube_daemonset_metadata_generation", labels: lb("namespace", "shop", "daemonset", "Not_A_Name"), vals: []float64{1, 2}},
+		{metric: "kube_pod_owner", labels: lb("namespace", "shop", "pod", "p-1", "owner_kind", "DaemonSet", "owner_name", long), vals: []float64{1}},
+	}}
+	r, err := ReadRollouts(context.Background(), s.client(), t0, t0.Add(time.Hour), time.Minute, []string{"shop"}, []Pod{{"shop", "p-1"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for w := range r.Coverage {
+		if w.Name != "agent" {
+			t.Errorf("a workload with no Kubernetes name is covered: %.20s", w.Name)
+		}
+	}
+	if _, ok := r.Coverage[Workload{"shop", KindDaemonSet, "agent"}]; !ok {
+		t.Error("the valid workload is not covered")
+	}
+	for _, c := range r.Changes {
+		if c.Workload != "agent" {
+			t.Errorf("a change of a workload with no Kubernetes name: %.20s", c.Workload)
+		}
+	}
+	if len(r.Owners) != 0 {
+		t.Errorf("a pod owned by a name no Kubernetes has: %v", r.Owners)
+	}
+	if r.Refused != 3 {
+		t.Errorf("refused %d, want 3", r.Refused)
+	}
+}

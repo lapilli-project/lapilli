@@ -353,14 +353,9 @@ func agentText(what, v string, n int) error {
 	return nil
 }
 
-// checkHeld checks what a rule is held to against it and its history, as
-// test_expectation and propose_expectation do: the expectations given (or
-// serve's own for the rule), against the rule replayed over the twelve
-// weeks to now, beside its rewrite when one is given; each scenario run by
-// --promtool, an agent's test file bounded first and run one at a time.
-// One comparison runs at a time, as compare's: it replays history with
-// Lapilli's access.
-func (s *Server) checkHeld(ctx context.Context, rule, text, rewrite string, tests map[string]string, ownOnly bool) (*checked, error) {
+// heldInput checks what checkHeld is given before anything is read or
+// replayed, and gives the test files cleaned: what a try isn't spent on.
+func (s *Server) heldInput(rule, text, rewrite string, tests map[string]string) (map[string][]byte, error) {
 	switch {
 	case s.cfg.Alerts:
 		return nil, errors.New("this lapilli serve judges the ALERTS series, not rules: there are no rules to replay")
@@ -378,6 +373,21 @@ func (s *Server) checkHeld(ctx context.Context, rule, text, rewrite string, test
 	}
 	if len(given) > 0 && strings.TrimSpace(text) == "" {
 		return nil, errors.New("tests are the files the expectations given name: give the expectations too")
+	}
+	return given, nil
+}
+
+// checkHeld checks what a rule is held to against it and its history, as
+// test_expectation and propose_expectation do: the expectations given (or
+// serve's own for the rule), against the rule replayed over the twelve
+// weeks to now, beside its rewrite when one is given; each scenario run by
+// --promtool, an agent's test file bounded first and run one at a time.
+// One comparison runs at a time, as compare's: it replays history with
+// Lapilli's access.
+func (s *Server) checkHeld(ctx context.Context, rule, text, rewrite string, tests map[string]string, ownOnly bool) (*checked, error) {
+	given, err := s.heldInput(rule, text, rewrite, tests)
+	if err != nil {
+		return nil, err
 	}
 	latest, ok, err := s.l.Latest(ctx)
 	if err != nil {
@@ -883,9 +893,21 @@ func (s *Server) scenarioGroupWith(ctx context.Context, name string, with rules.
 // toolTestExpectation checks an expectation, or a rewrite of a rule,
 // against the rule and its history, and keeps nothing.
 func (s *Server) toolTestExpectation(ctx context.Context, _ *mcp.CallToolRequest, in testExpectIn) (*mcp.CallToolResult, testExpectOut, error) {
+	out := testExpectOut{Items: []draftItem{}, Lost: []string{}}
+	// A try of the agent's, and the heavy turn, as incident and sweep take.
+	if _, err := s.heldInput(in.Rule, in.Expectations, in.Rewrite, in.Tests); err != nil {
+		return nil, out, err
+	}
+	by, _ := actsFor(ctx)
+	done, err := s.mayReplay(ctx, by, true)
+	if err != nil {
+		return nil, out, err
+	}
+	defer done()
 	c, err := s.checkHeld(ctx, in.Rule, in.Expectations, in.Rewrite, in.Tests, false)
 	if err != nil {
-		return nil, testExpectOut{Items: []draftItem{}, Lost: []string{}}, err
+		s.refundBusy(by, true, err)
+		return nil, out, err
 	}
 	return nil, c.out, nil
 }
@@ -917,11 +939,17 @@ func (s *Server) toolProposeExpectation(ctx context.Context, _ *mcp.CallToolRequ
 	if err := s.l.MayDraft(ctx, by); err != nil {
 		return nil, out, err
 	}
-	if !s.tries.take(by, true, time.Now()) {
-		return nil, out, errTooManyTries
+	if _, err := s.heldInput(in.Rule, in.Expectations, "", in.Tests); err != nil {
+		return nil, out, err
 	}
+	done, err := s.mayReplay(ctx, by, true)
+	if err != nil {
+		return nil, out, err
+	}
+	defer done()
 	c, err := s.checkHeld(ctx, in.Rule, in.Expectations, "", in.Tests, true)
 	if err != nil {
+		s.refundBusy(by, true, err)
 		return nil, out, err
 	}
 	text, err := verdict.ExpectationsYAML(c.entries)

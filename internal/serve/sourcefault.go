@@ -44,6 +44,13 @@ var historyReads = map[string]bool{
 	"backtesting the rules": true, "a run": true,
 }
 
+// historyFailures are the failures of the status banner whose error may hold
+// the address of a history source, though faultOf doesn't classify them:
+// said to an admin alone, as a classified failure's address is.
+var historyFailures = map[string]bool{
+	"rollouts": true, "depends": true, "responses": true, "near misses": true,
+}
+
 // shownAddress is an address as the banner says it: without the user and
 // password, the query and the fragment.
 func shownAddress(raw string) string {

@@ -616,3 +616,26 @@ func TestPagerDutyResponsesUrgency(t *testing.T) {
 		t.Errorf("URGENCY=low: wrote %q, said %q, err %v", stdout, said, err)
 	}
 }
+
+// An alert whose details hold anything but objects in firing and resolved
+// keeps the alerts that are objects, and the run still sends what it read.
+func TestPagerDutyResponsesOddDetails(t *testing.T) {
+	parallel(t)
+	needTools(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/incidents":
+			w.Write([]byte(`{"incidents": [{"id": "Q2ODD0000000001", "incident_number": 501, "title": "x", "created_at": "2026-11-20T01:00:00Z", "status": "triggered", "urgency": "high"}], "more": false}`))
+		case strings.HasSuffix(r.URL.Path, "/alerts"):
+			w.Write(responseFixture(t, "pagerduty-alerts-odd.json"))
+		case strings.HasSuffix(r.URL.Path, "/log_entries"):
+			fmt.Fprint(w, `{"log_entries": [], "more": false}`)
+		default:
+			t.Errorf("asked for %s", r.URL.Path)
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	out, _ := runResponses(t, "pagerduty.sh", "PAGERDUTY_API="+srv.URL, "PAGERDUTY_TOKEN_FILE="+tokenFile(t, "x"), "SINCE="+responsesPeriod, "UNTIL="+responsesUntil)
+	wantResponses(t, out, `{"responses": [{"id": "PD-501", "alerts": [{"rule": "KubePodCrashLooping", "labels": {"namespace": "shop", "pod": "cart-7f9c"}}], "sent": "2026-11-20T01:00:00Z"}]}`)
+}

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -184,5 +185,98 @@ func TestRecordedNearAcrossHours(t *testing.T) {
 		if got := recordedNear(recorded, c.at); got != c.want {
 			t.Errorf("%v: %v, want %v", c.at, got, c.want)
 		}
+	}
+}
+
+// A mute is looked for among the firings that began near it, not among every
+// firing of its rule, and the matching stops with its context.
+func TestMutedSilencesLooksNearOnly(t *testing.T) {
+	parallel(t)
+	s, _ := workedServer(t, nil)
+	ctx := context.Background()
+	const n = 400
+	base := now.Add(-48 * time.Hour).Truncate(time.Hour)
+	var fs []ledger.Firing
+	var alerts []routing.Alert
+	var ms []ledger.Mute
+	for i := 0; i < n; i++ {
+		start := base.Add(time.Duration(i) * 3 * time.Minute)
+		labels := map[string]string{"service": fmt.Sprint("s", i)}
+		fs = append(fs, ledger.Firing{ID: int64(i + 1), Firing: firing.Firing{Rule: "Errors", Labels: labels, Start: start, End: start.Add(time.Minute)}})
+		alerts = append(alerts, routing.Alert{Labels: map[string]string{"alertname": "Errors", "service": fmt.Sprint("s", i)}, Start: start})
+		ms = append(ms, ledger.Mute{At: start, Last: start.Add(time.Minute), Rule: "Errors", Kind: ledger.MutedSilence, Ref: fmt.Sprint("m", i),
+			Labels: map[string]string{"alertname": "Errors", "service": fmt.Sprint("s", i)}})
+	}
+	if _, errs, err := s.l.KeepMutes(ctx, ms); err != nil || slices.ContainsFunc(errs, func(e error) bool { return e != nil }) {
+		t.Fatal(errs, err)
+	}
+	s.routed.limits.muteLongest = 10 * time.Minute
+	checked, calls := 0, 0
+	s.routed.limits.muteChecked = func(k int) { checked += k; calls++ }
+	got, over, err := s.mutedSilences(ctx, base.Add(-time.Hour), now, fs, alerts, 1000)
+	if err != nil || over || len(got) != n {
+		t.Fatalf("%d silences, over %v, %v", len(got), over, err)
+	}
+	// Each mute is checked against the firings within a few minutes of it:
+	// a handful, where every firing of its rule would be n.
+	if calls != n || checked > 10*n {
+		t.Errorf("%d mutes checked against %d firings in all (%d firings of the rule)", calls, checked, n)
+	}
+	done, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, _, err := s.mutedSilences(done, base.Add(-time.Hour), now, fs, alerts, 1000); err == nil {
+		t.Error("the matching went on past its context")
+	}
+}
+
+// A firing of a rule that lasted for days, or is still open, doesn't widen
+// where the rule's other firings are looked for: it is checked against every
+// mute of its rule on its own, and a mute of it that began well into it is
+// still matched.
+func TestMutedSilencesLongFiringKeepsTheWindow(t *testing.T) {
+	parallel(t)
+	s, _ := workedServer(t, nil)
+	ctx := context.Background()
+	const n = 400
+	base := now.Add(-48 * time.Hour).Truncate(time.Hour)
+	var fs []ledger.Firing
+	var alerts []routing.Alert
+	var ms []ledger.Mute
+	add := func(id int64, service string, start, end time.Time, mute bool) {
+		fs = append(fs, ledger.Firing{ID: id, Firing: firing.Firing{Rule: "Errors", Labels: map[string]string{"service": service}, Start: start, End: end}})
+		alerts = append(alerts, routing.Alert{Labels: map[string]string{"alertname": "Errors", "service": service}, Start: start})
+		if mute {
+			at := start
+			if start.Before(base) {
+				at = base.Add(time.Hour)
+			}
+			ms = append(ms, ledger.Mute{At: at, Last: at.Add(time.Minute), Rule: "Errors", Kind: ledger.MutedSilence, Ref: "m" + service,
+				Labels: map[string]string{"alertname": "Errors", "service": service}})
+		}
+	}
+	for i := 0; i < n; i++ {
+		start := base.Add(time.Duration(i) * 3 * time.Minute)
+		add(int64(i+1), fmt.Sprint("s", i), start, start.Add(time.Minute), true)
+	}
+	// One that began a day and a half before the mute and lasted past it,
+	// and one still open.
+	add(n+1, "long", base.Add(-36*time.Hour), base.Add(30*time.Hour), true)
+	add(n+2, "open", base.Add(-30*time.Hour), time.Time{}, false)
+	if _, errs, err := s.l.KeepMutes(ctx, ms); err != nil || slices.ContainsFunc(errs, func(e error) bool { return e != nil }) {
+		t.Fatal(errs, err)
+	}
+	checked := 0
+	s.routed.limits.muteLongest = 10 * time.Minute
+	s.routed.limits.muteChecked = func(k int) { checked += k }
+	got, over, err := s.mutedSilences(ctx, base.Add(-time.Hour), now, fs, alerts, 1000)
+	if err != nil || over {
+		t.Fatalf("over %v, %v", over, err)
+	}
+	if len(got) != n+1 {
+		t.Errorf("%d silences, want %d: the long firing's mute is among them", len(got), n+1)
+	}
+	// Each mute: a handful that began near it, and the two long ones.
+	if checked > 14*(n+1) {
+		t.Errorf("%d checks for %d mutes", checked, n+1)
 	}
 }

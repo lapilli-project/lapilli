@@ -905,7 +905,7 @@ func (x *Redactor) Comparison(c *Comparison) *Comparison {
 	if c.Recording != nil {
 		out.Recording = make([]RecordingChange, len(c.Recording))
 		for i, rc := range c.Recording {
-			out.Recording[i] = RecordingChange{Record: x.alias("record", rc.Record), Group: x.alias("group", rc.Group), Change: rc.Change}
+			out.Recording[i] = RecordingChange{Record: x.alias("record", rc.Record), Group: x.alias("group", rc.Group), Change: rc.Change, NotReplayedMore: rc.NotReplayedMore}
 			if rc.NotReplayed != nil {
 				out.Recording[i].NotReplayed = make([]RecordingNotReplayed, len(rc.NotReplayed))
 				for j, nr := range rc.NotReplayed {

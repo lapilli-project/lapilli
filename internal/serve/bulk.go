@@ -514,5 +514,32 @@ func (s *Server) bulkFor(r *http.Request, writers string) bulkView {
 		v.May = true
 	}
 	v.Result = bulkOf(r.URL.Query())
+	s.knownNames(r.Context(), v.Result)
 	return v
+}
+
+// knownNames keeps, of the names a result's query gives, those of rules the
+// ledger knows, and none of the absent kind, which by definition aren't
+// rules in effect: the query's own words are never shown. A name left out
+// is still counted, by its kind.
+func (s *Server) knownNames(ctx context.Context, b *bulkResult) {
+	if b == nil || len(b.Names) == 0 {
+		return
+	}
+	table, err := s.l.RuleTable(ctx)
+	if err != nil {
+		b.Names = nil
+		return
+	}
+	known := make(map[string]bool, len(table))
+	for _, r := range table {
+		known[r.Name] = true
+	}
+	for k, names := range b.Names {
+		if k == "absent" {
+			delete(b.Names, k)
+			continue
+		}
+		b.Names[k] = slices.DeleteFunc(names, func(n string) bool { return !known[n] })
+	}
 }

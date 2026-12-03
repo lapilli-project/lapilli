@@ -67,6 +67,11 @@ func (d *Dependencies) depth() int {
 	return min(d.Depth, DependsMaxDepth)
 }
 
+// ThroughGraph stands in a catch's Dependency, in what a pull request's
+// backtest through lapilli serve gives back, for the path: it says the
+// catch was made through the service graph and not by which services.
+const ThroughGraph = "(service graph)"
+
 // Via is how an incident reaches a firing's service through the graph: the
 // services on the way, in call order, from the caller to the callee. Of an
 // incident with several values of the label, the shortest way from any;

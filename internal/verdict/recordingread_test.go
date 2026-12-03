@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -248,5 +249,55 @@ func TestRecordingCutCountsRecordingRules(t *testing.T) {
 	// Each shown rule has its ten and the "and 2 more" line.
 	if got := strings.Count(out, "  - and 2 more replayed against what was recorded\n"); got != shown {
 		t.Errorf("%d recording rules shown, %d with their list whole", shown, got)
+	}
+}
+
+// A recording rule lists the first ten rules replayed against what was
+// recorded and counts the rest, however many read by a pattern: reading
+// them costs what is allocated for each once, not under each change.
+func TestReadRecordingManyByPatternAreBounded(t *testing.T) {
+	const n = 4000
+	c := &Comparison{Rules: []RuleChange{}}
+	var reads []rules.RecordingRead
+	for i := 0; i < n; i++ {
+		c.Recording = append(c.Recording, RecordingChange{Record: fmt.Sprintf("r%d", i), Group: "g", Change: "added"})
+		reads = append(reads, rules.RecordingRead{Rule: fmt.Sprintf("A%04d", i), Why: "reads recording rules by a pattern of their names", ByPattern: true})
+	}
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+	c.ReadRecording(reads)
+	c.Summarize(false)
+	runtime.ReadMemStats(&after)
+	if got := after.TotalAlloc - before.TotalAlloc; got > 100<<20 {
+		t.Errorf("%d MiB allocated", got>>20)
+	}
+	for _, rc := range c.Recording {
+		if len(rc.NotReplayed) != 10 || rc.NotReplayedMore != n-10 || rc.NotReplayed[0].Rule != "A0000" || rc.NotReplayed[9].Rule != "A0009" {
+			t.Fatalf("%s: %d listed, %d more", rc.Record, len(rc.NotReplayed), rc.NotReplayedMore)
+		}
+	}
+	if c.Summary.RecordingNotReplayed != n {
+		t.Errorf("recording_not_replayed %d, want %d", c.Summary.RecordingNotReplayed, n)
+	}
+	if listed, total := c.notReplayedRules(); total != n || len(listed) < 10 {
+		t.Errorf("%d listed of %d", len(listed), total)
+	}
+}
+
+// A rule read by name is listed under the names it reads alone, and the
+// ones past ten by rule are counted.
+func TestReadRecordingCountsPastTen(t *testing.T) {
+	c := &Comparison{Rules: []RuleChange{}, Recording: []RecordingChange{{Record: "r", Group: "g", Change: "added"}, {Record: "q", Group: "g", Change: "added"}}}
+	var reads []rules.RecordingRead
+	for i := 0; i < 13; i++ {
+		reads = append(reads, rules.RecordingRead{Rule: fmt.Sprintf("A%02d", 12-i), Records: []string{"r"}, Why: "a Grafana rule"})
+	}
+	c.ReadRecording(reads)
+	if rc := c.Recording[0]; len(rc.NotReplayed) != 10 || rc.NotReplayedMore != 3 || rc.NotReplayed[0].Rule != "A00" {
+		t.Errorf("%+v", rc)
+	}
+	if rc := c.Recording[1]; len(rc.NotReplayed) != 0 || rc.NotReplayedMore != 0 {
+		t.Errorf("%+v", rc)
 	}
 }

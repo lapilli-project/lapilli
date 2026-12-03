@@ -83,6 +83,30 @@ const (
 	routedClamp   = time.Hour
 )
 
+// The reasons kept for hours that weren't worked out, when the cause is in
+// the log: a viewer reads them on the Notifications page.
+const (
+	routedReadFailedWhy = "the routing configuration couldn't be read: the log says why"
+	routedFailedWhy     = "the notifications couldn't be worked out: the log says why"
+)
+
+// routedCover is the ledger's cover with the reasons stored before the
+// ones above were fixed texts made into them: an hour marked then kept the
+// address or path of the routing configuration and what the server
+// answered, which a viewer reads. Nothing is migrated.
+func (s *Server) routedCover(ctx context.Context) (ledger.RoutedCover, error) {
+	cover, err := s.l.RoutedCover(ctx)
+	for i := range cover {
+		switch why := cover[i].Why; {
+		case strings.HasPrefix(why, "the routing configuration can't be read"):
+			cover[i].Why = routedReadFailedWhy
+		case strings.HasPrefix(why, "failed: "):
+			cover[i].Why = routedFailedWhy
+		}
+	}
+	return cover, err
+}
+
 // routedState is the routing configuration serve last read, and what the
 // last work-out said.
 type routedState struct {
@@ -127,6 +151,12 @@ type routedLimits struct {
 	// waiting for the context to be done, not for a time to pass, which a
 	// busy machine may reach before the context knows it.
 	inPiece func(ctx context.Context)
+	// countsHook is called as the Notifications view counts over a start.
+	countsHook func(from time.Time)
+	// muteChecked is called with how many firings a mute is checked against.
+	muteChecked func(n int)
+	// muteLongest is muteLongest, for a test.
+	muteLongest time.Duration
 }
 
 // routedTry is when the catch-up tried a stretch last, and how many times
@@ -371,6 +401,11 @@ func (s *Server) fileSilences() []routing.Silence {
 	return s.routed.silences
 }
 
+// muteLongest is how long a firing lasts for a mute to be looked for among
+// the firings of its rule by when they began; a longer one is always
+// checked.
+const muteLongest = 6 * time.Hour
+
 // mutedSilences are the silences the event recorder told of that touch
 // [from, to], tied to the ledger's firings: a mute of an alert by a silence
 // is a silence of the labels of the firing it is of (what the model is given
@@ -392,6 +427,9 @@ func (s *Server) mutedSilences(ctx context.Context, from, to time.Time, fs []led
 	if err != nil {
 		return nil, false, err
 	}
+	// The firings of a rule, by when they began: a mute is looked for among
+	// those that began within the longest one lasted of its hours, not among
+	// every firing of its rule.
 	byRule := map[string][]int{}
 	for i, f := range fs {
 		byRule[f.Rule] = append(byRule[f.Rule], i)
@@ -401,15 +439,61 @@ func (s *Server) mutedSilences(ctx context.Context, from, to time.Time, fs []led
 			}
 		}
 	}
+	// A firing that lasted longer than muteLongest, or is still open, is in
+	// a list of its rule's own that every mute of the rule is checked
+	// against: one of them doesn't widen the window of the rest, which is
+	// muteLongest back from a mute.
+	muteLongest := cmp.Or(s.routed.limits.muteLongest, muteLongest)
+	long := map[string][]int{}
+	for rule, idx := range byRule {
+		slices.SortStableFunc(idx, func(a, b int) int { return fs[a].Start.Compare(fs[b].Start) })
+		var short []int
+		for _, i := range idx {
+			if fs[i].End.IsZero() || fs[i].End.Sub(fs[i].Start) > muteLongest {
+				long[rule] = append(long[rule], i)
+			} else {
+				short = append(short, i)
+			}
+		}
+		byRule[rule] = short
+	}
 	within := 2 * max(s.cfg.Step, time.Minute)
 	seen := map[string]bool{}
 	for _, m := range ms {
+		if err := ctx.Err(); err != nil {
+			return nil, false, err
+		}
 		// One that begins after the hours, or ends before them, doesn't
 		// touch them.
 		if m.Kind != ledger.MutedSilence || m.At.Add(-mutePad).After(to) || m.Last.Add(mutePad).Before(from) {
 			continue
 		}
-		for _, i := range byRule[m.Rule] {
+		idx := byRule[m.Rule]
+		lo, hi := m.At.Add(-within).Add(-muteLongest), m.Last.Add(within)
+		first, _ := slices.BinarySearchFunc(idx, lo, func(i int, t time.Time) int { return fs[i].Start.Compare(t) })
+		var near []int
+		for _, i := range idx[first:] {
+			if fs[i].Start.After(hi) {
+				break
+			}
+			near = append(near, i)
+		}
+		for _, i := range long[m.Rule] {
+			if fs[i].Start.After(hi) {
+				break
+			}
+			near = append(near, i)
+		}
+		// In the order they were given: what is kept first when there are more
+		// than most.
+		slices.Sort(near)
+		if h := s.routed.limits.muteChecked; h != nil {
+			h(len(near))
+		}
+		for _, i := range near {
+			if err := ctx.Err(); err != nil {
+				return nil, false, err
+			}
 			f := fs[i]
 			end := f.End
 			if end.IsZero() {
@@ -490,7 +574,7 @@ func (s *Server) workOutRoutedIn(ctx, run context.Context, from, to time.Time) {
 	if !s.notifies() {
 		// The firings of these hours may have been recorded again: what was
 		// worked out of them isn't theirs now.
-		if c, err := s.l.RoutedCover(ctx); err == nil && c.Any() {
+		if c, err := s.routedCover(ctx); err == nil && c.Any() {
 			if err := s.l.MarkRoutedUnknown(ctx, from, to, "--notifications-worked-out was off while these hours were recorded"); err != nil {
 				s.log.Warn("the hours recorded with --notifications-worked-out off weren't marked not worked out", "err", err)
 			}
@@ -499,20 +583,16 @@ func (s *Server) workOutRoutedIn(ctx, run context.Context, from, to time.Time) {
 	}
 	cfg := s.routingConfig(ctx)
 	if cfg == nil {
-		s.routed.Lock()
-		why := "the routing configuration can't be read"
-		if s.routed.readFailed != "" {
-			why += ": " + s.routed.readFailed
-		}
-		s.routed.Unlock()
-		if err := s.l.MarkRoutedUnknown(ctx, from, to, why); err != nil {
+		// Why it can't be read is in the log (routingConfig): the address or
+		// the path it was read from isn't said to every viewer.
+		if err := s.l.MarkRoutedUnknown(ctx, from, to, routedReadFailedWhy); err != nil {
 			s.log.Warn("the hours judged weren't marked not worked out", "from", from, "to", to, "err", err)
 		}
 		return
 	}
 	stopped, kept, err := s.routeHours(ctx, run, cfg, from, to)
 	if err != nil {
-		stopped = "failed: " + err.Error()
+		stopped = routedFailedWhy
 		s.log.Warn("the notifications of the hours judged weren't worked out", "from", from, "to", to, "err", err)
 	}
 	if err != nil || stopped != "" && !kept {
@@ -565,21 +645,11 @@ func (s *Server) routeHours(ctx, run context.Context, cfg *routing.Config, from,
 		// began where it is, and is first notified when its group flushes.
 		alerts[i].Carried = f.Start.Before(begin.Add(-routedClamp))
 	}
-	sils := s.fileSilences()
-	silMax := s.maxSilences()
-	recorded, over, err := s.mutedSilences(ctx, begin, to, fs, alerts, silMax)
-	if err != nil {
-		return "", false, err
-	}
-	if over || len(sils)+len(recorded) > silMax {
-		return fmt.Sprintf("more than %d silences to take into account: the %d of --silences and the %d the recorder told of that touch the hours: not worked out, as they would be worked out as if there were none", silMax, len(sils), len(recorded)), false, nil
-	}
-	sils = slices.Concat(sils, recorded)
 	// What the groups were last notified at, before the lead-in: repeats
 	// are counted from there. Where hours of the look-back weren't worked
 	// out, the look goes back as far before the first of them as it does
 	// before the lead-in: a group's last notification kept is older.
-	cover, err := s.l.RoutedCover(ctx)
+	cover, err := s.routedCover(ctx)
 	if err != nil {
 		return "", false, err
 	}
@@ -614,8 +684,24 @@ func (s *Server) routeHours(ctx, run context.Context, cfg *routing.Config, from,
 	case advanced:
 		caveat = "the repeats were counted from a notification before an hour that wasn't worked out, as if the group had repeated on schedule in it"
 	}
+	// The work-out's time begins here, after what is read of the ledger,
+	// with what it takes to match the silences, which is bounded by it as
+	// the model's run is.
 	rctx, cancel := context.WithTimeout(run, deadline)
 	defer cancel()
+	sils := s.fileSilences()
+	silMax := s.maxSilences()
+	recorded, over, err := s.mutedSilences(rctx, begin, to, fs, alerts, silMax)
+	if err != nil {
+		if rctx.Err() != nil && ctx.Err() == nil {
+			return "matching the silences took longer than the time a work-out is given: not worked out", false, nil
+		}
+		return "", false, err
+	}
+	if over || len(sils)+len(recorded) > silMax {
+		return fmt.Sprintf("more than %d silences to take into account: the %d of --silences and the %d the recorder told of that touch the hours: not worked out, as they would be worked out as if there were none", silMax, len(sils), len(recorded)), false, nil
+	}
+	sils = slices.Concat(sils, recorded)
 	res, err := cfg.RunContext(rctx, alerts, routing.Options{ExternalLabels: s.cfg.ExternalLabels, Silences: sils, PagingReceivers: s.cfg.PagingReceivers,
 		From: begin, Notified: notified, Until: to, Budget: budget})
 	if err != nil {
@@ -779,7 +865,7 @@ func (s *Server) catchUpRouted(ctx context.Context, now time.Time) {
 		return
 	}
 	from = maxTime(from, first.Truncate(24*time.Hour))
-	cover, err := s.l.RoutedCover(ctx)
+	cover, err := s.routedCover(ctx)
 	if err != nil {
 		return
 	}
@@ -825,7 +911,7 @@ func (s *Server) catchUpRouted(ctx context.Context, now time.Time) {
 				// the round's time as it runs out of its own) is one: else
 				// every round would spend its time on it, and no later gap
 				// would be tried.
-				c, err := s.l.RoutedCover(ctx)
+				c, err := s.routedCover(ctx)
 				s.routed.Lock()
 				if err == nil && c.Covers(at, end) || !full && cctx.Err() != nil && ctx.Err() == nil {
 					delete(s.routed.tried, at.Unix())

@@ -1790,3 +1790,28 @@ func TestRecipesCurlReadsNoCurlrc(t *testing.T) {
 		t.Errorf("found %d curls: the pattern finds too few", n)
 	}
 }
+
+// An alert whose details hold anything but objects in firing and resolved
+// (a number, a text, an array) keeps the alerts that are objects, and the
+// run still sends what it read.
+func TestPagerDutyRecipeOddDetails(t *testing.T) {
+	parallel(t)
+	needTools(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/incidents":
+			w.Write([]byte(`{"incidents": [{"id": "Q0ODDODDODD001", "incident_number": 111, "title": "Odd", "created_at": "2026-10-28T03:01:00Z", "resolved_at": "2026-10-28T03:40:00Z",
+				"status": "resolved", "urgency": "high", "service": {"id": "P1", "summary": "checkout", "type": "service_reference"}}], "more": false}`))
+		case strings.HasSuffix(r.URL.Path, "/alerts"):
+			w.Write(fixture(t, "pagerduty-alerts-odd.json"))
+		default:
+			t.Errorf("asked for %s", r.URL.Path)
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	got := runRecipe(t, "pagerduty.sh", "PAGERDUTY_API="+srv.URL, "PAGERDUTY_TOKEN_FILE="+tokenFile(t, "pd-secret"), "SINCE=2026-10-01")
+	if len(got) != 1 || len(got[0].Alerts) != 1 || got[0].Alerts[0].Rule != "KubePodCrashLooping" || got[0].Alerts[0].Labels["pod"] != "cart-7f9c" {
+		t.Errorf("incidents: %+v", got)
+	}
+}

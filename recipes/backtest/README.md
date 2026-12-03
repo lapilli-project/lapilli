@@ -130,6 +130,9 @@ And, as wanted:
 - `KEY`, to tell apart the comments of several jobs on one pull request,
   one per Prometheus say (default `default`).
 - `FAIL_ON_ERROR=true`, to fail the job when the backtest fails (below).
+- `FAIL_ON_RECORDING=false`, to leave a change to a recording rule out of
+  `FAIL_ON_ERROR` and `FAIL_MISSED` (the action's `fail-on-recording`);
+  on by default ([`docs/pr-backtests.md`](../../docs/pr-backtests.md)).
 - `ALERTMANAGER_CONFIG`, Alertmanager's configuration file in the repository,
   read from both commits: the pull request's is `--alertmanager-config`, so the
   comment starts with the pages before and after, and the commit it goes into's,
@@ -376,7 +379,7 @@ the release the action is at), `sha256`, `paths` or `render` and
 `render-prepare`, `incidents`, `impact`, `impact-for`, `match`,
 `prometheus-url`, `auth`, `google-project`, `aws-region`, `since` (default
 `7d`), `args` (more flags, split at spaces and never expanded by a shell),
-`target`, `key`, `fail-on-error`, `expect`, `fail-on-expectations`,
+`target`, `key`, `fail-on-error`, `fail-on-recording`, `expect`, `fail-on-expectations`,
 `fail-no-expectation`, `promtool`, `fail-missed`, `status` (which needs the
 job's `statuses: write`), `token` (default the job's own) and `login` (the
 account a GitHub App's token comments as, `NAME[bot]`); and, to backtest

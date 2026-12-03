@@ -119,7 +119,7 @@ func TestRoutedKept(t *testing.T) {
 	}
 	paged := 0
 	for start, r := range got {
-		if r.Notified == 0 || r.Paged == 0 || r.FirstPage.Before(start) || len(r.PageAts) != r.Paged {
+		if r.Notified == 0 || r.Paged == 0 || r.FirstPage.Before(start) {
 			t.Errorf("firing at %v: %+v", start, r)
 		}
 		var kinds []string

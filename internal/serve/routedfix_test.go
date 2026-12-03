@@ -3,8 +3,13 @@ package serve
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -304,5 +309,216 @@ func TestNotificationsAgreementWebhook(t *testing.T) {
 	}
 	if v.RecordedOnly != 1 || v.Compared != 1 {
 		t.Errorf("recorded only %d, compared %d", v.RecordedOnly, v.Compared)
+	}
+}
+
+// Receivers whose first notifications came after the hours began are counted
+// from their own hour, and what is counted over an hour is counted once, not
+// for each receiver; the view is worked out once for a generation of the
+// ledger, so asking again counts nothing.
+func TestNotificationsViewCountsOnceForEachStart(t *testing.T) {
+	parallel(t)
+	s, _ := workedServer(t, nil)
+	ctx := context.Background()
+	cover, err := s.l.RoutedCover(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, _ := cover.First()
+	fs, _, _ := s.l.FiringsOverlapping(ctx, now.Add(-4*24*time.Hour), now, now.Add(-4*24*time.Hour), 1000)
+	if len(fs) == 0 {
+		t.Fatal("no firings")
+	}
+	const receivers = 300
+	for i := 0; i < receivers; i++ {
+		at := first.Add(time.Duration(2+i%3) * time.Hour).Add(time.Duration(i) * time.Second / 10)
+		if _, err := s.l.Notify(ctx, ledger.Notification{At: at, Source: "webhook", Receiver: fmt.Sprintf("r-%03d", i), Group: "g", Reason: ledger.ReasonFirst,
+			Alerts: []ledger.Alert{{Rule: "Errors", Labels: map[string]string{"alertname": "Errors"}, Start: fs[0].Start}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var mu sync.Mutex
+	starts := map[time.Time]int{}
+	s.routed.limits.countsHook = func(from time.Time) {
+		mu.Lock()
+		starts[from]++
+		mu.Unlock()
+	}
+	v, err := s.notificationsNow(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The hours of the first notifications, and the whole of the hours.
+	if len(starts) > 4 {
+		t.Errorf("counted over %d starts for 3 hours: %v", len(starts), starts)
+	}
+	for from, n := range starts {
+		if n != 1 {
+			t.Errorf("counted %d times over %v", n, from)
+		}
+	}
+	got := 0
+	for _, r := range v.Rows {
+		if strings.HasPrefix(r.Receiver, "r-") {
+			got++
+			if !r.RecordedOnly || r.Recorded != 1 {
+				t.Errorf("%+v", r)
+			}
+		}
+	}
+	if got != receivers {
+		t.Errorf("%d receivers in the view, want %d", got, receivers)
+	}
+	again, err := s.notificationsNow(ctx)
+	if err != nil || again != v {
+		t.Errorf("worked out again for the same generation: %v", err)
+	}
+	mu.Lock()
+	n := len(starts)
+	mu.Unlock()
+	if n > 4 {
+		t.Errorf("counted again: %v", starts)
+	}
+}
+
+// Why the routing configuration couldn't be read (the path it was read from,
+// the address) is in the log, not in what a viewer is shown or the ledger
+// keeps of the hours.
+func TestRoutedReadFailureNamesNoPath(t *testing.T) {
+	parallel(t)
+	missing := filepath.Join(t.TempDir(), "secret-dir", "alertmanager.yml")
+	s, _ := server(t, func(c *Config) {
+		c.Notifications, c.AlertmanagerConfig = true, missing
+	})
+	ctx := context.Background()
+	from := now.Add(-3 * time.Hour)
+	s.workOutRouted(ctx, from, now)
+	cover, err := s.l.RoutedCover(ctx)
+	if err != nil || len(cover) == 0 {
+		t.Fatalf("hours not marked: %v %v", cover, err)
+	}
+	if why := cover.Unknown(from, from.Add(time.Hour)); why != routedReadFailedWhy {
+		t.Errorf("kept as why: %q", why)
+	}
+	if got := s.routed.readFailed; !strings.Contains(got, "secret-dir") {
+		t.Fatalf("the failure isn't what the test thinks it is: %q", got)
+	}
+	_, body, _ := get(t, s.Handler(), "/notifications")
+	if strings.Contains(body, "secret-dir") || !strings.Contains(body, "the log says why") {
+		t.Errorf("the page shows the path, or not the fixed text: %.600s", body)
+	}
+	found := false
+	for _, p := range s.filePaths() {
+		found = found || p.flag == "--alertmanager-config"
+	}
+	if !found {
+		t.Error("--alertmanager-config's path isn't hidden")
+	}
+}
+
+// Hours marked before the reasons were fixed texts kept the address and
+// what the server answered: they are shown as the fixed texts.
+func TestRoutedOldReasonsAreShownFixed(t *testing.T) {
+	s, _ := workedServer(t, nil)
+	ctx := context.Background()
+	from, _, _, _ := routedSpan(s.l, ctx)
+	mid := from.Truncate(24 * time.Hour).Add(36 * time.Hour)
+	if err := s.l.MarkRoutedUnknown(ctx, mid, mid.Add(time.Hour), "the routing configuration can't be read: Get \"http://am.internal.example:9093/api\": 500 secret-body"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.l.MarkRoutedUnknown(ctx, mid.Add(2*time.Hour), mid.Add(3*time.Hour), "failed: read /etc/secret-dir/am.yml"); err != nil {
+		t.Fatal(err)
+	}
+	c, err := s.routedCover(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := c.Unknown(mid, mid.Add(time.Hour)); got != routedReadFailedWhy {
+		t.Errorf("read: %q", got)
+	}
+	if got := c.Unknown(mid.Add(2*time.Hour), mid.Add(3*time.Hour)); got != routedFailedWhy {
+		t.Errorf("failed: %q", got)
+	}
+	_, body, _ := get(t, s.Handler(), "/notifications")
+	for _, bad := range []string{"am.internal.example", "secret-body", "secret-dir"} {
+		if strings.Contains(body, bad) {
+			t.Errorf("the page shows %q", bad)
+		}
+	}
+}
+
+// A report of notifications worked out, without its firings, over more than
+// a month takes the heavy turn too: it loads every group of its period, and
+// those that vary the address aren't served side by side.
+func TestLongNotificationsReportTakesTheTurn(t *testing.T) {
+	s, _ := workedServer(t, nil)
+	h := s.Handler()
+	// A busy wait that doesn't hold the other tests' (it is a variable).
+	was := busyWait
+	defer func() { busyWait = was }()
+	busyWait = 50 * time.Millisecond
+	long := "/api/v1/report?from=2026-08-01T00:00:00Z&to=2026-11-03T12:00:00Z&firings=false"
+	if code, _, _ := get(t, h, long); code != 200 {
+		t.Fatalf("not busy: %d", code)
+	}
+	s.heavy <- struct{}{}
+	defer func() { <-s.heavy }()
+	if code, body, _ := get(t, h, long+"&x=1"); code != http.StatusServiceUnavailable || !strings.Contains(body, "busy") {
+		t.Errorf("while another holds the turn: %d %.200s", code, body)
+	}
+}
+
+// A report of notifications without its firings that is kept, or whose
+// ETag the client has, is answered while another holds the turn: the turn is
+// for a miss.
+func TestNotificationsReportHitTakesNoTurn(t *testing.T) {
+	s, _ := workedServer(t, nil)
+	h := s.Handler()
+	was := busyWait
+	defer func() { busyWait = was }()
+	busyWait = 50 * time.Millisecond
+	for _, q := range []string{
+		"/api/v1/report?from=2026-10-31T00:00:00Z&to=2026-11-03T12:00:00Z&firings=false",
+		"/api/v1/report?from=2026-08-01T00:00:00Z&to=2026-11-03T12:00:00Z&firings=false",
+	} {
+		code, _, hdr := get(t, h, q)
+		if code != 200 {
+			t.Fatalf("%s: %d", q, code)
+		}
+		etag := hdr.Get("ETag")
+		s.heavy <- struct{}{}
+		code, _, _ = get(t, h, q)
+		if code != 200 {
+			t.Errorf("%s: a hit while the turn is held: %d", q, code)
+		}
+		req := httptest.NewRequest(http.MethodGet, q, nil)
+		req.Header.Set("If-None-Match", etag)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusNotModified {
+			t.Errorf("%s: a 304 while the turn is held: %d", q, rec.Code)
+		}
+		if code, body, _ := get(t, h, q+"&x=1"); code != http.StatusServiceUnavailable || !strings.Contains(body, "busy") {
+			t.Errorf("%s: a miss while the turn is held: %d %.100s", q, code, body)
+		}
+		<-s.heavy
+	}
+}
+
+// A read of the history that failed, and isn't classified as a source's
+// failure, names the address it asked: an admin reads it in the status
+// banner, anyone else that an admin sees the error.
+func TestStatusBannerHidesHistoryAddressFromViewers(t *testing.T) {
+	parallel(t)
+	s, _ := server(t, nil)
+	for _, what := range []string{"rollouts", "depends", "responses", "near misses"} {
+		s.fail(what, fmt.Errorf(`reading changes from kube-state-metrics: Get "http://prom.internal.example:9090/api/v1/query_range": dial tcp 10.9.8.7:9090: i/o timeout`))
+		admin, viewer := s.statusView("en", true), s.statusView("en", false)
+		if !strings.Contains(admin.Err, "prom.internal.example") {
+			t.Errorf("%s: an admin doesn't see the error: %q", what, admin.Err)
+		}
+		if strings.Contains(viewer.Err, "prom.internal.example") || strings.Contains(viewer.Err, "10.9.8.7") || !strings.Contains(viewer.Err, "An admin sees the error.") {
+			t.Errorf("%s: a viewer sees %q", what, viewer.Err)
+		}
 	}
 }

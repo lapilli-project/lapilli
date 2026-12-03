@@ -369,6 +369,7 @@ func (s *Server) postIncidentBacktest(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		b, err = s.backtestIncident(r.Context(), id, nil)
 		done()
+		s.refundBusy(s.user(r), false, err)
 	}
 	switch {
 	case err == nil:
@@ -454,6 +455,7 @@ func (s *Server) toolIncident(ctx context.Context, _ *mcp.CallToolRequest, in in
 	defer done()
 	b, err := s.backtestIncident(ctx, in.ID, change)
 	if err != nil {
+		s.refundBusy(by, true, err)
 		return nil, out, err
 	}
 	out.View, out.Change, out.Unchanged, out.Unreplayed = b.View, b.Change, b.Unchanged, b.Unreplayed

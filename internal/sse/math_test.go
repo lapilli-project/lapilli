@@ -1,9 +1,12 @@
 package sse
 
 import (
+	"errors"
 	"maps"
 	"math"
+	"runtime"
 	"strconv"
+	"strings"
 	"testing"
 )
 
@@ -23,7 +26,11 @@ func eval(t *testing.T, expr string, refs map[string]Set) Set {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return e.Eval(func(r string) (Set, bool) { s, ok := refs[r]; return s, ok })
+	got, err := e.Eval(func(r string) (Set, bool) { s, ok := refs[r]; return s, ok })
+	if err != nil {
+		t.Fatalf("%s: %v", expr, err)
+	}
+	return got
 }
 
 func TestPrecedenceAndComparisons(t *testing.T) {
@@ -130,7 +137,10 @@ func TestJoinEven(t *testing.T) {
 	}
 	for seed := range 5 {
 		l, r := mk(seed), mk(seed+1)
-		got := Join(l, r, func(x, y float64) float64 { return x - y })
+		got, err := Join(l, r, func(x, y float64) float64 { return x - y })
+		if err != nil {
+			t.Fatalf("seed %d: %v", seed, err)
+		}
 		want := slow(l, r)
 		if len(got) != len(want) {
 			t.Fatalf("seed %d: %d pairs, want %d", seed, len(got), len(want))
@@ -139,6 +149,52 @@ func TestJoinEven(t *testing.T) {
 			if !maps.Equal(got[i].Labels, want[i].Labels) || got[i].V != want[i].V {
 				t.Errorf("seed %d pair %d: %+v, want %+v", seed, i, got[i], want[i])
 			}
+		}
+	}
+}
+
+// Grafana pairs a series with no labels with every series on the other
+// side, so each term added to a set that has one doubles the result: a
+// step is let to give so many series, and past that the expression is
+// refused, before it is built.
+func TestJoinBound(t *testing.T) {
+	both := Set{{Labels: lab("pod", "a"), V: 1}, {V: 2}}
+	e, err := ParseMath(strings.Repeat("$A + ", 40) + "$A")
+	if err != nil {
+		t.Fatal(err)
+	}
+	refs := func(string) (Set, bool) { return both, true }
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+	got, err := e.Eval(refs)
+	runtime.GC()
+	runtime.ReadMemStats(&after)
+	if !errors.Is(err, ErrTooMany) || got != nil {
+		t.Fatalf("40 terms gave %d series, error %v; want ErrTooMany", len(got), err)
+	}
+	if used := after.TotalAlloc - before.TotalAlloc; used > 64<<20 {
+		t.Errorf("working it out allocated %d bytes, want under 64 MiB", used)
+	}
+
+	// A big query is still worked with: its join is never fewer than
+	// its bigger side.
+	const n = 150_000
+	many := func(v float64) Set {
+		s := make(Set, n)
+		for i := range s {
+			s[i] = Item{Labels: lab("pod", strconv.Itoa(i)), V: v}
+		}
+		return s
+	}
+	for _, expr := range []string{"$A > 0", "$A / $B"} {
+		e, err := ParseMath(expr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := e.Eval(func(r string) (Set, bool) { return many(2), true })
+		if err != nil || len(got) != n {
+			t.Errorf("%s: %d series, error %v; want %d and none", expr, len(got), err, n)
 		}
 	}
 }

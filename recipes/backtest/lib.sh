@@ -219,8 +219,19 @@
 #                    (the summary's unreplayed: the history out of reach, or
 #                    a query it refused as written), or the comment can't be
 #                    posted, once the comment says so if it can (default
-#                    false). lapilli's --fail-unreplayed, which leaves out
+#                    false), or a rule that reads a recording rule the
+#                    change alters couldn't be replayed with the change
+#                    (the summary's recording_not_replayed; FAIL_ON_RECORDING
+#                    below). lapilli's
+#                    --fail-unreplayed, which leaves out
 #                    the queries refused as written, isn't taken
+#   FAIL_ON_RECORDING  false (or 0): FAIL_ON_ERROR and FAIL_MISSED leave out
+#                    a rule that reads a recording rule the change alters
+#                    and couldn't be replayed with it (default true): a
+#                    pull request that changes a recording rule is then
+#                    failed by them whenever one does, such as an alert on
+#                    a selector with no name ({job="x"}), which reads any
+#                    recorded name
 #   MAX_TREE_FILES, MAX_TREE_BYTES
 #                    the most files (20000) and bytes (256 MiB) a commit is
 #                    read with: with RENDER all of its files, without, those
@@ -586,6 +597,11 @@ case ${FAIL_ON_ERROR:-false} in
   true) strict=1 ;;
   false | '') strict= ;;
   *) say "FAIL_ON_ERROR $FAIL_ON_ERROR: want true or false"; exit 1 ;;
+esac
+case ${FAIL_ON_RECORDING:-true} in
+  true | 1 | '') recording_gate=1 ;;
+  false | 0) recording_gate= ;;
+  *) say "FAIL_ON_RECORDING $FAIL_ON_RECORDING: want true or false"; exit 1 ;;
 esac
 case ${FAIL_ON_EXPECTATIONS:-false} in
   true) held=1 ;;
@@ -1780,6 +1796,35 @@ summary() {
   head -n 1 "$tmp/report.md" | sed -n 's/^\[\/\/\]: # (lapilli-compare \({.*}\))$/\1/p' | jq -r ".$1 // empty" 2>/dev/null
 }
 
+# recording_not_replayed: how many rules that read a recording rule the
+# change alters were replayed against what it recorded before the change,
+# not with its change written in; 0 when the report doesn't say, and with
+# FAIL_ON_RECORDING=false, which leaves it out of the gates.
+recording_not_replayed() {
+  [ -n "$recording_gate" ] || { echo 0; return; }
+  n=$(summary recording_not_replayed)
+  case $n in '' | *[!0-9]*) echo 0 ;; *) echo "$n" ;; esac
+}
+
+# recording_unsaid: whether the report says recording rules differ but not
+# how many of the rules that read them were replayed against what was
+# recorded (recording_changed is there from lapilli 0.32.0,
+# recording_not_replayed from 0.75.3): a gate on it can't be held.
+recording_unsaid() {
+  [ -n "$recording_gate" ] || return 1
+  case $(summary recording_changed) in '' | 0 | *[!0-9]*) return 1 ;; esac
+  [ -z "$(summary recording_not_replayed)" ]
+}
+
+# recording_unsaid_trouble: trouble, saying which lapilli the report needs.
+recording_unsaid_trouble() {
+  if [ -n "$serve" ]; then
+    trouble "lapilli serve's report doesn't say how many rules that read a recording rule the change alters couldn't be replayed with its change ($1): it needs lapilli 0.75.3 or later"
+  else
+    trouble "the report doesn't say how many rules that read a recording rule the change alters couldn't be replayed with its change ($1): give LAPILLI_VERSION 0.75.3 or later" "$tmp/lapilli.said"
+  fi
+}
+
 # backtest ARG...: lapilli verdict on the rules of both commits, with the
 # arguments given, or lapilli serve, with what it is sent of them; the
 # report in $tmp/report.md, lapilli's exit status in $verdict (0 for a
@@ -1963,7 +2008,12 @@ judge() {
         case $n$unreplayed$unknown in *[!0-9]*) ;; *) missed_judged=1 ;; esac
         ;;
     esac
-    if [ -z "$missed_judged" ] && [ -n "$serve" ]; then
+    if [ -n "$missed_judged" ] && recording_unsaid; then
+      # What the rules that read it catch after the change can't be judged:
+      # a gate that can't judge doesn't pass.
+      missed_judged=
+      recording_unsaid_trouble "FAIL_MISSED=true"
+    elif [ -z "$missed_judged" ] && [ -n "$serve" ]; then
       trouble "lapilli serve's report doesn't say which incidents the change leaves caught by no rule: it needs lapilli 0.70.0 or later"
     elif [ -z "$missed_judged" ]; then
       trouble "the report doesn't say which incidents the change leaves caught by no rule: give LAPILLI_VERSION a release with --fail-missed" "$tmp/lapilli.said"
@@ -1971,6 +2021,11 @@ judge() {
       lost="the change leaves $n incidents a rule caught before it caught by no rule (FAIL_MISSED=true)"
     elif [ "$unreplayed" -gt 0 ]; then
       lost="$unreplayed of the rules that differ couldn't be replayed, so what they catch can't be judged (FAIL_MISSED=true)"
+    elif [ "$(recording_not_replayed)" -gt 0 ]; then
+      # A recording rule the change alters that a rule reading it couldn't
+      # be replayed with: it was replayed against what was recorded before
+      # the change, so what it catches after isn't known.
+      lost="$(recording_not_replayed) of the rules that read a recording rule the change alters couldn't be replayed with its change, so what they catch can't be judged (FAIL_MISSED=true)"
     elif [ "$unknown" -gt 0 ] && [ -n "$serve" ]; then
       # Through serve, a rule left alone that its record can't settle and
       # that couldn't be replayed may catch it too: the comment says which.
@@ -1983,7 +2038,13 @@ judge() {
     n=$(summary unreplayed)
     case $n in
       '' | *[!0-9]*) trouble "the report has no summary line" "$tmp/lapilli.said" ;;
-      0) ;;
+      0)
+        if recording_unsaid; then
+          recording_unsaid_trouble "FAIL_ON_ERROR=true"
+        elif [ "$(recording_not_replayed)" -gt 0 ]; then
+          trouble "$(recording_not_replayed) of the rules that read a recording rule the change alters couldn't be replayed with its change (FAIL_ON_ERROR=true)"
+        fi
+        ;;
       # Which, the report lists; why, the job's log says.
       *) trouble "$n of the rules that differ couldn't be replayed (FAIL_ON_ERROR=true)" ;;
     esac

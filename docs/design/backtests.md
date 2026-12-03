@@ -821,6 +821,12 @@ A request with `fail_missed: true` is held so:
   integer, a math expression Grafana's lexer refuses (`$A>-1`, `$A--$B`,
   `^`: it takes a run of operator characters whole, and its power is
   `**`), a relative time range that isn't numbers, a refId twice.
+  A math expression is read to 32 brackets deep and 8192 bytes at most.
+  One step of it gives 100,000 series at most, or as many as the bigger of
+  the two sides it pairs: Grafana pairs a series with no labels with every
+  series on the other side, so a query that gives one beside series with
+  labels doubles at each term it is added to. Past that the rule can't be
+  replayed, and its replay says so (`sse.ErrTooMany`).
 - **A group's `query_offset`.** Prometheus's rules API doesn't say it
   (3.5.0's `RuleGroup` has no such field), so a rule serve reads from it
   has none, and serve's record is of the rule replayed without one. A pull

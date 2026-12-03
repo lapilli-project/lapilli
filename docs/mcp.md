@@ -26,7 +26,8 @@ The seventh, `compare`, is the one an agent can't do by itself. The agent
 writes the changed rules as a Prometheus rule file. Lapilli replays them,
 as they are and as proposed, against the metrics' history over the days
 before (up to 14), and judges both against the ledger's incidents. A
-comparison takes 20 rules at most and answers within 25 seconds. It
+comparison takes 20 rules at most and answers within 25 seconds; each is one of the tries an hour the agent has,
+counted apart from the person's it acts for, as `incident`'s are. It
 answers with how often each rule would have fired, and which incidents it
 would have caught, sooner or later or not at all. The agent proposes and
 Lapilli measures. Once the change is merged, `outcomes` says whether it
@@ -67,7 +68,8 @@ expectations it meets (serve's own for the rule, or the ones the agent
 gave, which aren't necessarily what the rule is held to), with the
 numbers before and after, which the agent or a person may post on the
 pull request. Lapilli posts nothing; without `post`, the items and the note say
-why. One check runs at a time, with `compare`'s.
+why. One check runs at a time, with `compare`'s, and each is one of the tries
+an hour as `incident` is.
 
 `--mcp-compare` also gives `incident`: it backtests one incident written
 down (`id`, as `incidents` gives it) with the rules in effect now, as the
@@ -110,7 +112,7 @@ with `propose`, for a person to approve. One comparison runs at a time, with
 sweep that runs past `--timeout`, or 90 seconds, is refused.
 
 Nothing an agent asks for changes anything: `compare`, `incident`, `sweep` and
-`test_expectation` replay and keep nothing. With `--mcp-propose editors`
+`test_expectation` replay and keep nothing, and each is a try. So is `propose_expectation`, which replays too. Tries are counted, and so is the time they hold the comparison: an agent whose backtests have held it for 15 minutes in the last hour, counted apart from the person it acts for and from every other agent, waits until they have not. A request refused for what it is given, or because another comparison is running, is not a try. With `--mcp-propose editors`
 (or `admins`), `propose` keeps a change to one rule, or to what it says, or a new rule (kind `add`, where `places` says one may go, telling only whom the rules there tell, one of their contact points where every Grafana rule there names one (`places`' `must_tell`), its labels plain text, held to the expectations given: no one approves it while one is broken), as a proposal ([Changing rules](changing-rules.md)),
 marked as an agent's, for someone other than the person it acts for to
 approve in the UI, and `backtest_again` backtests a stale proposal again,

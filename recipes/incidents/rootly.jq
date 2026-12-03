@@ -19,7 +19,7 @@ def keep:
   select((.attributes.kind // "normal") | IN("test", "test_sub", "example", "example_sub", "scheduled", "scheduled_sub") | not)
   | select((.attributes.status // "") | IN("in_triage", "cancelled", "scheduled", "in_progress", "completed") | not);
 def alert:
-  ([.attributes.labels[]? | select((.key | type) == "string") | {key, value}] | from_entries) as $l
+  ([(objects | .attributes | objects | .labels | arrays | .[] | objects) | select((.key | type) == "string") | {key, value}] | from_entries) as $l
   | {rule: $l.alertname, labels: ($l | del(.alertname, .status, .version, .source_name))}
   | as_alert;
 (($ARGS.named.linked // []) | group_by(.id) | map({key: .[0].id, value: [.[].alerts[]? | alert]}) | from_entries) as $by

@@ -18,7 +18,7 @@ def of_labels: {rule: .alertname, labels: del(.alertname)} | as_alert;
 def alerts:
   (.body.details // .body.cef_details.details) as $d
   | if ($d | type) != "object" then [null]
-    else [($d.firing, $d.resolved) | arrays | .[] | .labels | objects | of_labels] as $each
+    else [($d.firing, $d.resolved) | arrays | .[] | objects | .labels | objects | of_labels] as $each
       | if ($each | length) > 0 then $each
         elif ($d.alertname | type) == "string" then
           # Its other details may be anything (a description, a runbook):

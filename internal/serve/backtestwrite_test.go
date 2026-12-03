@@ -3,6 +3,7 @@ package serve
 import (
 	"context"
 	"fmt"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -127,5 +128,59 @@ func TestPrepareRecordingLoki(t *testing.T) {
 	}
 	if len(p.reads) != 1 || p.reads[0].Rule != "AppErrors" || !strings.Contains(p.reads[0].Why, "LogQL") || len(p.gone) != 0 || len(p.came) != 0 {
 		t.Errorf("reads %+v, gone %d, came %d", p.reads, len(p.gone), len(p.came))
+	}
+}
+
+// manyRecorded is a file with n recording rules, and a alert rules that
+// read a selector with no name: what makes each read any of them.
+func manyRecorded(n, a int, expr string) string {
+	var b strings.Builder
+	b.WriteString("groups:\n  - name: g\n    rules:\n")
+	for i := 0; i < n; i++ {
+		fmt.Fprintf(&b, "      - record: r%d\n        expr: %s\n", i, expr)
+	}
+	for i := 0; i < a; i++ {
+		fmt.Fprintf(&b, "      - alert: A%d\n        expr: sum({a=\"b\"}) > 0\n", i)
+	}
+	return b.String()
+}
+
+// A request with more recording rules on a side than a repository has, or
+// more alert rules reading the ones that differ than are replayed, is
+// refused with what the bound is, not worked out.
+func TestPrepareRecordingBounds(t *testing.T) {
+	_, why, calls := prepareRecorded(t, manyRecorded(0, 50, "up"), manyRecorded(backtestRecording+1, 50, "up"))
+	if !strings.Contains(why, "recording rules at most") || calls != 0 {
+		t.Errorf("recording rules past the bound: %q, Recorded asked %d times", why, calls)
+	}
+	_, why, _ = prepareRecorded(t, manyRecorded(0, backtestReads+1, "up"), manyRecorded(5, backtestReads+1, "up"))
+	if !strings.Contains(why, "read a recording rule that differs") {
+		t.Errorf("reads past the bound: %q", why)
+	}
+	// A repository's own, a few hundred, is taken.
+	p, why, _ := prepareRecorded(t, manyRecorded(0, 100, "up"), manyRecorded(400, 100, "up"))
+	if why != "" || len(p.reads) != 100 {
+		t.Errorf("refused %q, or %d reads", why, len(p.reads))
+	}
+}
+
+// What a request's recording rules and the alert rules reading them cost
+// grows with how many there are, not faster: twice as many allocate about
+// twice as much, not four or eight times.
+func TestPrepareRecordingCostGrowsWithIt(t *testing.T) {
+	alloc := func(n int) uint64 {
+		var before, after runtime.MemStats
+		runtime.GC()
+		runtime.ReadMemStats(&before)
+		if _, why, _ := prepareRecorded(t, manyRecorded(0, n, "up"), manyRecorded(n, n, "up")); why != "" {
+			t.Fatalf("%d of each refused: %s", n, why)
+		}
+		runtime.ReadMemStats(&after)
+		return after.TotalAlloc - before.TotalAlloc
+	}
+	one, two := alloc(2000), alloc(4000)
+	t.Logf("2000 of each: %d MiB, 4000: %d MiB", one>>20, two>>20)
+	if two > 3*one {
+		t.Errorf("twice as many allocated %.1f times as much", float64(two)/float64(one))
 	}
 }
