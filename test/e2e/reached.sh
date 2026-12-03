@@ -24,9 +24,9 @@
 # (internal/routing, internal/content, cmd/lapilli/notifications.go), by
 # what replays the rules and sets the firings beside them (as e2e-kubernetes
 # is reached) and by what reads the history. A path that reaches none
-# is named so (Markdown, docs/, site/, assets/, Go's tests and
-# test/shard.sh, other workflows); a path named nowhere here reaches every
-# job.
+# is named so (Markdown, docs/, site/, assets/, Go's tests,
+# test/shard.sh and test/fuzz.sh, other workflows); a path named nowhere
+# here reaches every job.
 # shellcheck disable=SC2086 # a list of jobs, split into its ids
 set -euo pipefail
 
@@ -46,7 +46,7 @@ while IFS= read -r f || [ -n "$f" ]; do
     # lapilli, which every job builds, and what runs the jobs
     go.mod | go.sum | .github/workflows/ci.yml | test/e2e/reached.sh) to $jobs ;;
     *.md | docs/* | site/* | assets/* | .github/* | LICENSE | .gitignore) ;;
-    *_test.go | */testdata/* | test/shard.sh | test/screenshots/*) ;;
+    *_test.go | */testdata/* | test/shard.sh | test/fuzz.sh | test/screenshots/*) ;;
     # what reads the history, which e2e-compat and e2e-rollouts check too
     internal/prom/* | internal/source/*) to $jobs ;;
     # what replays it, which e2e-compat checks too
@@ -85,6 +85,7 @@ while IFS= read -r f || [ -n "$f" ]; do
     # the replay's measurements, taken by hand (.github/workflows/measure.yml)
     test/e2e/measure.sh | test/e2e/measure-feed/*) ;;
     test/e2e/rollouts.sh) to e2e-rollouts ;;
+    test/e2e/kps-lib.sh) to e2e-kubernetes e2e-rollouts ;;
     test/e2e/routing.sh | test/e2e/routing/*) to e2e-routing ;;
     # the other recipes are run by Go's tests, against stand-ins
     recipes/firings/* | recipes/incidents/* | recipes/trackers/*) ;;

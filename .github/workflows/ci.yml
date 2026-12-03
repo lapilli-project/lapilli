@@ -556,17 +556,24 @@ jobs:
         working-directory: test/parsediff
 
   fuzz:
-    # The parsers of what comes from outside (rule files and APIs, what an
-    # agent sends over MCP, Grafana expressions, incidents and firings
-    # files, what a ruler or a cloud's alarms API answers, a history API's
-    # range answers, on-call feeds, a JWKS and a load balancer's signed
-    # header), each fuzzed for two minutes: weekly, and when asked. So are
-    # the four targets of test/parsediff, which hold Lapilli's readers of
-    # PromQL and LogQL against Prometheus's parser, MetricsQL's and Loki's.
-    name: fuzz
+    # Every fuzz test, each for two minutes, in three parts: weekly, and
+    # when asked. test/fuzz.sh finds them by their names, so a new one is
+    # fuzzed with no list to keep: the parsers of what comes from outside
+    # (rule files and APIs, what an agent sends over MCP, Grafana
+    # expressions, incidents and firings files, what a ruler or a cloud's
+    # alarms API answers, a history API's answers, on-call feeds, a JWKS
+    # and a load balancer's signed header), and test/parsediff's, which
+    # hold Lapilli's readers of PromQL and LogQL against Prometheus's
+    # parser, MetricsQL's and Loki's. A failing input is kept as the run's
+    # artifact.
+    name: fuzz, part ${{ matrix.part }} of 3
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -574,24 +581,55 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
         with:
           go-version: stable
-      - name: fuzz
-        run: |
-          set -euo pipefail
-          for t in rules:FuzzParse rules:FuzzPick rules:FuzzFromAPI rules:FuzzScope rules:FuzzYAMLValue sse:FuzzParseMath firing:FuzzReadJSONL \
-            incident:FuzzIncidents source:FuzzConfigDocs source:FuzzAmazon source:FuzzAzure source:FuzzAlarms prom:FuzzRangeAnswer \
-            oncall:FuzzFeed signin:FuzzJWKS signin:FuzzALB; do
-            echo "::group::${t}"
-            go test -run '^$' -fuzz "^${t#*:}\$" -fuzztime 2m "./internal/${t%%:*}"
-            echo "::endgroup::"
-          done
-      - name: fuzz the PromQL and LogQL readers against Prometheus, MetricsQL and Loki
-        working-directory: test/parsediff
+      - run: test/fuzz.sh "$PART/3"
         env:
-          GOFLAGS: -mod=mod
+          PART: ${{ matrix.part }}
+      - name: the failing inputs
+        if: failure()
         run: |
           set -euo pipefail
-          for t in FuzzPortGate FuzzParsedSame FuzzLogQLPortGate FuzzLogQLParsedSame; do
-            echo "::group::${t}"
-            go test -run '^$' -fuzz "^${t}\$" -fuzztime 2m
-            echo "::endgroup::"
-          done
+          mkdir -p "$RUNNER_TEMP/inputs"
+          git ls-files -z --others --exclude-standard | grep -z '/testdata/fuzz/' | xargs -0 -r cp --parents -t "$RUNNER_TEMP/inputs"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: failure()
+        with:
+          name: fuzz-inputs-${{ matrix.part }}
+          path: ${{ runner.temp }}/inputs
+          if-no-files-found: ignore
+          retention-days: 14
+
+  fuzz-changes:
+    # On a pull request, the fuzz tests its changes reach, through the
+    # packages each one's tests build (test/fuzz.sh --changed), twenty
+    # seconds each: what a change breaks in a parser is found before it is
+    # merged, not at the next weekly run. Not a required check.
+    name: fuzz what a pull request changes
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: |
+          set -euo pipefail
+          git diff --name-only --no-renames HEAD^1 HEAD | test/fuzz.sh --changed
+        env:
+          FUZZTIME: 20s
+      - name: the failing inputs
+        if: failure()
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/inputs"
+          git ls-files -z --others --exclude-standard | grep -z '/testdata/fuzz/' | xargs -0 -r cp --parents -t "$RUNNER_TEMP/inputs"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: failure()
+        with:
+          name: fuzz-inputs
+          path: ${{ runner.temp }}/inputs
+          if-no-files-found: ignore
+          retention-days: 14

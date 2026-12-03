@@ -69,8 +69,9 @@ func reached(t *testing.T, changed ...string) (reach, all []string) {
 	return reach, all
 }
 
-// On main, on the schedule and when asked, every job of CI runs; on a pull
-// request, an end-to-end job runs when the changes reach it
+// On main, on the schedule and when asked, every job of CI runs, but the
+// fuzzing (fuzz weekly and when asked, fuzz-changes on a pull request); on a
+// pull request, an end-to-end job runs when the changes reach it
 // (test/e2e/reached.sh), and the run is cancelled by the pull request's
 // next push, no other run by anything. The checks the branch ruleset
 // requires run on every pull request, by their names.
@@ -110,6 +111,9 @@ func TestWorkflowMainRunsEverything(t *testing.T) {
 		switch {
 		case j.If == "":
 		case id == "fuzz" && j.If == "github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'":
+		// A pull request's short fuzzing of what it changes: fuzz, on the
+		// schedule and when asked, runs every fuzz test longer.
+		case id == "fuzz-changes" && j.If == "github.event_name == 'pull_request'":
 		case j.If == "${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.outputs."+id+" == 'true') }}":
 			filtered = append(filtered, id)
 			if j.Needs.Value != "changes" {
