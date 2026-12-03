@@ -63,7 +63,10 @@ written down in its pull request:
   `vX.Y.Z` on a commit of `main` whose CI run passed in full. The workflow
   tests and builds the binaries, the image and the chart, checks the code
   and each binary with govulncheck before publishing, and attests their
-  provenance; the latest release is checked again every day.
+  provenance; the latest release is checked again every day. After the
+  release is published, `recipes/backtest/marketplace/publish.sh vX.Y.Z`
+  releases the Marketplace action (`lapilli-project/backtest-action`),
+  which the daily check of the latest release holds to it.
 - **When:** a patch release (`0.Y.Z+1`) carries what is added or fixed
   since the last release, as long as nothing in it asks an operator to act
   on upgrading; there are at most two of those a week, each with everything

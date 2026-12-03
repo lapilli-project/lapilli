@@ -30,6 +30,9 @@ jobs:
           since: 14d
 ```
 
+The same action is on GitHub Marketplace as `lapilli-project/backtest-action`,
+pinned the same way (`uses: lapilli-project/backtest-action@COMMIT-OF-THE-vX.Y.Z-TAG # vX.Y.Z`).
+
 Each installs a pinned release, checked against its `SHA256SUMS` (the
 action, the release it is at, which Dependabot keeps up to date with the
 `uses:` line); reads the

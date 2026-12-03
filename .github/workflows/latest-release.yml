@@ -39,3 +39,29 @@ jobs:
             echo "$b"
             "$(go env GOPATH)/bin/govulncheck" -mode=binary "$b"
           done
+  marketplace:
+    name: the Marketplace action at the latest release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Compare
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=$(gh api repos/lapilli-project/lapilli/releases/latest --jq .tag_name)
+          there=$(gh api repos/lapilli-project/backtest-action/releases/latest --jq .tag_name)
+          if [ "$tag" != "$there" ]; then
+            echo "::error::lapilli-project/backtest-action is at $there, Lapilli at $tag: run recipes/backtest/marketplace/publish.sh $tag"
+            exit 1
+          fi
+          commit=$(git ls-remote https://github.com/lapilli-project/lapilli "refs/tags/$tag^{}" | cut -f1)
+          if [ -z "$commit" ]; then
+            commit=$(git ls-remote https://github.com/lapilli-project/lapilli "refs/tags/$tag" | cut -f1)
+          fi
+          gh api -H 'Accept: application/vnd.github.raw' \
+            "repos/lapilli-project/backtest-action/contents/action.yml?ref=$tag" > action.yml
+          if ! grep -Eq "^ +- uses: lapilli-project/lapilli/recipes/backtest@$commit( |$)" action.yml; then
+            echo "::error::the action.yml of backtest-action at $tag does not run lapilli-project/lapilli/recipes/backtest@$commit, the commit of Lapilli's $tag"
+            exit 1
+          fi
+          echo "backtest-action $tag runs the commit $commit"

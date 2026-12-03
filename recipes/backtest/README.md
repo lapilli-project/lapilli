@@ -344,6 +344,13 @@ jobs:
           since: 14d
 ```
 
+The same action is published as its own repository for GitHub
+Marketplace, `lapilli-project/backtest-action`: a wrapper, released with
+each Lapilli release, that runs this recipe pinned by the commit of that
+release's tag. `uses: lapilli-project/backtest-action@COMMIT-OF-THE-vX.Y.Z-TAG # vX.Y.Z`
+works the same, and takes the same inputs but the old names `gcp-project`
+and `expect-required`.
+
 In a merge queue, run it on `merge_group` too, with the same `with:`:
 the merge group's head (`merge_group.head_sha`) is backtested against the
 commit GitHub's event names as its base (`merge_group.base_sha`), the
@@ -950,9 +957,10 @@ Without `version`, the action installs the release it is at: the first
 `## [X.Y.Z]` heading in the `CHANGELOG.md` of the commit it is at,
 read offline from the files GitHub fetched for the `uses:` line. At the
 commit a release's tag names, that is the release (each release's workflow
-checks it). Dependabot and Renovate move the commit and its `# vX.Y.Z`
-comment together, and so the binary with them; nothing else in the
-workflow names a release to fall behind:
+checks it). Through `lapilli-project/backtest-action`, the release
+installed is the one its tag names, as for this path. Dependabot and
+Renovate move the commit and its `# vX.Y.Z` comment together, and so the
+binary with them; nothing else in the workflow names a release to fall behind:
 
 ```yaml
 # .github/dependabot.yml
