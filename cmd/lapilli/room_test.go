@@ -90,9 +90,9 @@ func TestVerdictRoom(t *testing.T) {
 	want := `
 Caught barely: each rule that caught these would have missed them with its "for" one step longer (5m, 10m, 15m, 30m, 1h, 2h) or a number a fifth stricter.
 INCIDENT  RULE      HELD          ROOM
-INC-8     EdgeCase  reached 5.1   > 5 → 5 at most
+INC-8     EdgeCase  reached 5.1   > 5, none stricter
 INC-8     EdgeCase  10m from +0s  for 5m → 9m at most
-Looked at the room in the catches of 2 incidents: 1 caught barely, 1 with room, or also caught by a rule that wasn't looked at.
+Of 2 caught incidents looked at for room, 1 was caught barely.
 `
 	if code != 0 || !strings.Contains(out, want) {
 		t.Errorf("--room: exit %d, no\n%s\nin\n%s\n%s", code, want, out, errs)
@@ -141,7 +141,7 @@ Looked at the room in the catches of 2 incidents: 1 caught barely, 1 with room, 
 
 	// One incident: the room of each rule that caught it, little room marked.
 	code, out, errs = lapilli("--room", "--incident", "INC-8")
-	for _, w := range []string{"caught by\n  EdgeCase", "Caught barely: every rule that caught it has little room.", "Room in the catch:", "for 5m → 9m at most (little room)", "> 5 → 5 at most (little room)"} {
+	for _, w := range []string{"caught by\n  EdgeCase", "Caught barely: every rule that caught it has little room.", "Room in the catch:", "for 5m → 9m at most (little room)", "> 5, none stricter (little room)"} {
 		if code != 0 || !strings.Contains(out, w) {
 			t.Errorf("--incident --room: exit %d, no %q in\n%s\n%s", code, w, out, errs)
 		}

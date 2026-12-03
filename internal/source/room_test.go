@@ -133,11 +133,17 @@ func TestRooms(t *testing.T) {
 			t.Errorf("shared name: %+v", rm)
 		}
 	}
-	// With neither a "for" nor a number to read there is nothing to look at.
+	// With no number to read, a rule is looked at by its "for" alone, none
+	// as it is.
 	bare := []rules.Rule{{Name: "High", Expr: "high"}, {Name: "Edge", Expr: "edge"}}
 	rooms, done, _ = Rooms(context.Background(), h, []replay.Version{{Rules: bare}}, rep, o, time.Minute, 4)
-	if !done || len(rooms) != 0 || rooms == nil {
-		t.Errorf("bare: %v %#v", done, rooms)
+	if !done || len(rooms) != 2 {
+		t.Fatalf("bare: %v %+v", done, rooms)
+	}
+	for _, rm := range rooms {
+		if rm.ByFor == nil || len(rm.ByNumber) != 0 || rm.ByFor.Longest != 0 {
+			t.Errorf("bare: %+v %+v", rm, rm.ByFor)
+		}
 	}
 	// Past the rule's week: not looked at.
 	long := []rules.Rule{{Name: "High", Expr: "high > 0.9", For: 8 * 24 * time.Hour}, {Name: "Edge", Expr: "edge > 0.9", For: -time.Second}}
@@ -145,11 +151,11 @@ func TestRooms(t *testing.T) {
 		t.Errorf("long: %+v", rooms)
 	}
 
-	// Out of time, it says what it found.
+	// Out of time, it says what it found: nothing, but asked, and cut.
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if rooms, done, _ := Rooms(ctx, h, versions, rep, o, time.Minute, 4); len(rooms) != 0 || done {
-		t.Errorf("cancelled: %v %+v", done, rooms)
+	if rooms, done, _ := Rooms(ctx, h, versions, rep, o, time.Minute, 4); len(rooms) != 0 || rooms == nil || done {
+		t.Errorf("cancelled: %v %#v", done, rooms)
 	}
 }
 
@@ -208,5 +214,75 @@ func TestRoomLookedAt(t *testing.T) {
 	got := RoomLookedAt(rep)
 	if len(got) != roomIncidents || got[2].ID != "INC-4" || got[len(got)-1].ID != "INC-21" {
 		t.Errorf("%d incidents looked at, ending with %s: %v", len(got), got[len(got)-1].ID, got[2].ID)
+	}
+}
+
+// podded answers "pods" with two series of one service: pod a, holding all
+// week, and pod b, from a minute before INC-1 to 14 minutes into it.
+type podded struct{}
+
+func (podded) QueryRange(ctx context.Context, expr string, start, end time.Time, step time.Duration) ([]prom.Series, error) {
+	tue := t0.Add(24 * time.Hour)
+	b0 := tue.Add(10*time.Hour - time.Minute)
+	a := prom.Series{Labels: map[string]string{"service": "checkout", "pod": "a"}}
+	b := prom.Series{Labels: map[string]string{"service": "checkout", "pod": "b"}}
+	for t := start; !t.After(end); t = t.Add(step) {
+		a.Samples = append(a.Samples, prom.Sample{T: t, V: 1})
+		if !t.Before(b0) && t.Before(b0.Add(15*time.Minute)) {
+			b.Samples = append(b.Samples, prom.Sample{T: t, V: 1})
+		}
+	}
+	if len(b.Samples) == 0 {
+		return []prom.Series{a}, nil
+	}
+	return []prom.Series{a, b}, nil
+}
+
+// A stretch already holding where the history looked at begins is no
+// stretch of the incident's: its "for" can't be told, and pod b, which
+// caught it, is the room's.
+func TestRoomsStartedHolding(t *testing.T) {
+	o := verdict.Options{From: t0, To: t0.Add(7 * 24 * time.Hour), Lead: 15 * time.Minute, Match: []string{"service"},
+		RefireWithin: time.Hour, UnknownLen: time.Hour}
+	tue := t0.Add(24 * time.Hour)
+	rs := []rules.Rule{{Name: "Pods", Expr: "pods", For: 5 * time.Minute}}
+	incs := []incident.Incident{{ID: "INC-1", Start: tue.Add(10 * time.Hour), End: tue.Add(11*time.Hour + 30*time.Minute), Labels: incident.Labels{"service": {"checkout"}}}}
+	versions := []replay.Version{{Rules: rs}}
+	_, fs := replay.Run(context.Background(), podded{}, versions, o.From, o.To, time.Minute, 4)
+	rep := verdict.Judge(rs, fs, incs, o)
+	if len(rep.Incidents[0].CaughtBy) != 1 {
+		t.Fatalf("caught: %+v", rep.Incidents[0])
+	}
+	rooms, done, err := Rooms(context.Background(), podded{}, versions, rep, o, time.Minute, 1)
+	if !done || err != nil || len(rooms) != 1 {
+		t.Fatalf("%v %v %+v", done, err, rooms)
+	}
+	rm := rooms[0]
+	if rm.ByFor == nil || rm.ByFor.Longest != 14*time.Minute || rm.ByFor.Held != 15*time.Minute || rm.ByFor.From != -time.Minute || rm.Labels["pod"] != "b" || rm.Little {
+		t.Errorf("room: %+v %+v", rm, rm.ByFor)
+	}
+}
+
+// Out of questions with a job left unsent, it says it wasn't all looked at.
+func TestRoomsUnsent(t *testing.T) {
+	o := verdict.Options{From: t0, To: t0.Add(7 * 24 * time.Hour), Lead: 15 * time.Minute, Match: []string{"service"},
+		RefireWithin: time.Hour, UnknownLen: time.Hour}
+	tue := t0.Add(24 * time.Hour)
+	rs := []rules.Rule{{Name: "High", Expr: "high > 0.9", For: 5 * time.Minute}, {Name: "Same", Expr: "high > 0.8", For: 5 * time.Minute}}
+	incs := []incident.Incident{{ID: "INC-1", Start: tue.Add(10 * time.Hour), End: tue.Add(10*time.Hour + 30*time.Minute), Labels: incident.Labels{"service": {"checkout"}}}}
+	h := &roomy{}
+	versions := []replay.Version{{Rules: rs}}
+	_, fs := replay.Run(context.Background(), h, versions, o.From, o.To, time.Minute, 4)
+	rep := verdict.Judge(rs, fs, incs, o)
+	// The questions one rule takes, as the budget: the other job, none is
+	// asked for, and isn't sent.
+	h.asked.Store(0)
+	one := verdict.Report{Rules: rep.Rules, Incidents: rep.Incidents}
+	Rooms(context.Background(), h, []replay.Version{{Rules: rs[:1]}}, &one, o, time.Minute, 1)
+	defer func(was int64) { roomAsks = was }(roomAsks)
+	roomAsks = h.asked.Load()
+	rooms, done, _ := Rooms(context.Background(), h, versions, rep, o, time.Minute, 1)
+	if done || rooms == nil {
+		t.Errorf("unsent: %v %#v", done, rooms)
 	}
 }

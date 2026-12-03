@@ -10,7 +10,9 @@ import (
 	"testing"
 	"time"
 
+	"lapilli.dev/internal/ledger"
 	"lapilli.dev/internal/prom"
+	"lapilli.dev/internal/verdict"
 )
 
 // roomHistory answers "errors > N" for any N as the test history does
@@ -117,7 +119,7 @@ func TestIncidentBacktestRoom(t *testing.T) {
 		t.Errorf("%s has no translation for %q", lang, msg)
 	}
 	missing.Unlock()
-	if body := post("ko"); !strings.Contains(body, "탐지의 여유") || !strings.Contains(body, "아슬아슬하게 잡음") {
+	if body := post("ko"); !strings.Contains(body, "탐지의 여유") || !strings.Contains(body, "아슬아슬하게 탐지") {
 		t.Errorf("korean:\n%s", body)
 	}
 }
@@ -132,5 +134,32 @@ func TestMCPIncidentRoom(t *testing.T) {
 	if failed, text := call(t, connect(t, ts.URL, incEditor), "incident", map[string]any{"id": "INC-1"}, &out); failed || out.View == nil || len(out.View.Rooms) != 1 ||
 		out.View.Rooms[0].Rule != "Errors" || out.View.Rooms[0].ByFor == nil || out.View.Rooms[0].ByFor.Longest != 40*time.Minute || !out.View.Rooms[0].Little || !out.View.Barely {
 		t.Fatalf("the rooms: %s %+v", text, out.View)
+	}
+}
+
+// Zero room is said so, in every language, and a cut room step is noted only
+// on an incident that was caught.
+func TestRoomTextsNone(t *testing.T) {
+	rm := verdict.Room{Rule: "Errors", For: 5 * time.Minute, ByFor: &verdict.RoomFor{Longest: 5 * time.Minute},
+		ByNumber: []verdict.RoomNumber{{Op: ">", Bound: 5, Reached: 5.1, Most: 5}}}
+	got := roomTexts("en", rm)
+	if len(got) != 2 || got[0].Text != "its condition > 5 could not have been stricter and still caught it (its value reached 5.1)" ||
+		got[1].Text != `its "for" of 5m could not have been longer and still caught it` || !got[0].Little || !got[1].Little {
+		t.Errorf("lines: %+v", got)
+	}
+	for _, lg := range []string{"ko", "ja", "es"} {
+		for _, l := range roomTexts(lg, rm) {
+			if strings.Contains(l.Text, "could not have been") {
+				t.Errorf("%s: untranslated %q", lg, l.Text)
+			}
+		}
+	}
+	v := &verdict.IncidentView{RoomsCut: true}
+	if n := incidentNowOf("en", ledger.Incident{}, &incidentBacktest{View: v}); n.RoomsCut {
+		t.Error("cut noted for an incident nothing caught")
+	}
+	v.CaughtBy = []verdict.Catch{{Rule: "Errors"}}
+	if n := incidentNowOf("en", ledger.Incident{}, &incidentBacktest{View: v}); !n.RoomsCut {
+		t.Error("cut not noted")
 	}
 }

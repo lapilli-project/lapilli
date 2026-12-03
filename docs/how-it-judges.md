@@ -576,10 +576,16 @@ range). The most the value stayed past the number, for the rule's `for`, is
 what it reached; the round number it still meets, in steps of a tenth of the
 number's leading figure, is checked as near misses check theirs, the way back
 to the rule's own number halved when it doesn't catch the incident
-(`> 0.9 → 0.92 at most`, with the value having reached 0.93). A rule with
-neither a number to read nor a `for` it could change, a noisy one, one that
-shares its name with another, one that couldn't be replayed or was judged
-from its history, isn't looked at: what it caught has room nobody knows.
+(`> 0.9 → 0.92 at most`, with the value having reached 0.93). A rule with no
+number to read is looked at by its `for` alone, even with none. A stretch
+already holding where the history looked at begins isn't counted: it began
+earlier, when isn't known, and a replay from there leaves it out; nor is a
+level the value had already been past before the incident's lead, which would
+have fired earlier. A noisy rule, one that shares its name with another, one
+that couldn't be replayed or was judged from its history isn't looked at: what
+it caught has room nobody knows. When no stricter number, or no longer `for`,
+would have caught it, the table says `> 5, none stricter` or `for 5m, none
+longer`.
 
 **Little room.** A catch has little room when a change Lapilli itself would
 try would lose it: its `for` one step longer (the next of 5m, 10m, 15m, 30m,
@@ -592,9 +598,12 @@ other than noisy rules, was looked at and has little room. One caught also by
 a rule that wasn't looked at, or by a rule with room, isn't: it may well be
 caught after a small change. The report's "Caught barely" table lists these
 incidents, each with the rooms of the rules that caught it, and says how many
-caught incidents were looked at and how many were caught barely. `--json` has
+caught incidents were looked at and how many were caught barely (`Of 3 caught
+incidents looked at for room, 1 was caught barely.`). `--json` has
 every room looked at (`rooms`, each with `by_for`, `by_number` and `little`)
-and says when the bounds or the time cut the looking short (`rooms_cut`).
+and says when the bounds or the time cut the looking short (`rooms_cut`); a
+report with no room found leaves `rooms` out, as one without `--room` does, and
+`rooms_cut` and the text say that it was asked.
 `--redact` hides the incidents, rules and labels as it does near misses'.
 `lapilli verdict --incident ID --room` shows the room of each rule that caught
 that incident, little room marked, and `lapilli serve` shows the same on an

@@ -28,14 +28,22 @@ func roomRows(rooms []Room, withIncident, mark bool) [][]string {
 	}
 	for _, rm := range rooms {
 		for _, n := range rm.ByNumber {
-			add(rm, "reached "+Number(n.Reached), n.Compared()+" → "+Number(n.Most)+" at most", n.Little())
+			room := Clean(n.Compared()) + " → " + Number(n.Most) + " at most"
+			if n.None() {
+				room = Clean(n.Compared()) + ", none stricter"
+			}
+			add(rm, "reached "+Number(n.Reached), room, n.Little())
 		}
 		if f := rm.ByFor; f != nil {
 			held := "–"
 			if f.Held > 0 {
 				held = Duration(f.Held) + " from " + Delay(f.From)
 			}
-			add(rm, held, "for "+Duration(rm.For)+" → "+Duration(f.Longest)+" at most", f.Little(rm.For))
+			room := "for " + Duration(rm.For) + " → " + Duration(f.Longest) + " at most"
+			if f.None(rm.For) {
+				room = "for " + Duration(rm.For) + ", none longer"
+			}
+			add(rm, held, room, f.Little(rm.For))
 		}
 	}
 	return rows
@@ -66,23 +74,27 @@ func roomTable(w io.Writer, r *Report) error {
 		}
 	}
 	if looked == 0 {
-		fmt.Fprintln(w, "\nNo caught incident was looked at for room: none was caught by a rule with a \"for\" or a number to read.")
+		fmt.Fprintln(w, "\nNo caught incident was looked at for room: the rules that caught them were noisy, couldn't be replayed, or were judged from what was recorded.")
 		return nil
 	}
-	if barely > 0 {
+	if barely == 0 {
+		fmt.Fprintln(w)
+	} else {
 		fmt.Fprintf(w, "\nCaught barely: each rule that caught these would have missed them with its \"for\" one step longer (%s) or a number a fifth stricter.\n", forSteps())
 		if err := writeTable(w, roomRows(r.RoomsBarely(), true, false)); err != nil {
 			return err
 		}
 	}
-	fmt.Fprintf(w, "Looked at the room in the catches of %s: %d caught barely, %d with room, or also caught by a rule that wasn't looked at.\n",
-		plural(looked, "incident", "incidents"), barely, looked-barely)
+	fmt.Fprintf(w, "Of %s looked at for room, %d %s caught barely.\n", plural(looked, "caught incident", "caught incidents"), barely, noun(barely, "was", "were"))
 	return nil
 }
 
 // roomLines writes the room of each rule that caught one incident, with
 // little room marked.
-func roomLines(w io.Writer, rooms []Room, barely bool) error {
+func roomLines(w io.Writer, rooms []Room, barely, cut bool) error {
+	if cut {
+		fmt.Fprintln(w, "\nThe room in the catch wasn't worked out in time.")
+	}
 	rooms = slices.DeleteFunc(slices.Clone(rooms), func(rm Room) bool { return !rm.Looked() })
 	if len(rooms) == 0 {
 		return nil

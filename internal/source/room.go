@@ -64,7 +64,7 @@ type roomKey struct {
 // halved three times at most when that doesn't catch the incident.
 //
 // A rule is passed over that is noisy, couldn't be replayed or was judged
-// from its history, has neither a "for" nor such a number, has a "for" over
+// from its history, has a "for" over
 // a week, shares its name with another, or whose alerts' labels disagree
 // with the incident's and that the incident doesn't list (About): what it
 // caught is then without a room. versions are the rules as they stood, in
@@ -77,7 +77,7 @@ func Rooms(ctx context.Context, h replay.History, versions []replay.Version, rep
 	// A rule no check foresaw stops the looking, not the server.
 	defer func() {
 		if v := recover(); v != nil {
-			out, done, err = nil, false, fmt.Errorf("looking at room: %v", v)
+			out, done, err = []verdict.Room{}, false, fmt.Errorf("looking at room: %v", v)
 		}
 	}()
 	results := map[string]verdict.RuleResult{}
@@ -94,22 +94,12 @@ func Rooms(ctx context.Context, h replay.History, versions []replay.Version, rep
 	for i, ir := range rep.Incidents {
 		order[roomKey{ir.ID, ir.Start, ""}] = i
 	}
-	bounded := map[string]bool{}
-	numbers := func(r rules.Rule) bool {
-		k := r.Name + "\x00" + r.Key()
-		b, ok := bounded[k]
-		if !ok {
-			b = len(roomBounds(r)) > 0
-			bounded[k] = b
-		}
-		return b
-	}
 	for _, ir := range RoomLookedAt(rep) {
 		if len(versions) == 0 {
 			break
 		}
 		if ctx.Err() != nil {
-			return nil, false, ctx.Err()
+			return []verdict.Room{}, false, ctx.Err()
 		}
 		// The first version stands for the time before it too.
 		v := 0
@@ -134,10 +124,9 @@ func Rooms(ctx context.Context, h replay.History, versions []replay.Version, rep
 			rr, ok := results[r.Name]
 			switch {
 			case !slices.Contains(catchers, r.Name),
-				r.For < 0, r.For > nearFor,
+				r.For < 0, r.For > verdict.RoomLongest,
 				r.Unsupported != "" || !ok || rr.Noisy || rr.Unsupported != "" || rr.Source != "" || named[r.Name] > 1,
-				!o.About(r.Name, r.AlertLabels(), ir.Incident),
-				r.For == 0 && !numbers(r):
+				!o.About(r.Name, r.AlertLabels(), ir.Incident):
 				continue
 			}
 			k := r.Name + "\x00" + r.Key()
@@ -207,46 +196,80 @@ func Rooms(ctx context.Context, h replay.History, versions []replay.Version, rep
 					fired := map[time.Duration][]firing.Firing{}
 					stop := false
 					for _, in := range w.incs {
-						labels, f, ok := verdict.RoomOfFor(in, held, every, nearFor, o)
-						if !ok {
-							f = verdict.RoomFor{Longest: j.rule.For}
+						// Each stretch's longest "for", the longest first, is checked by
+						// replaying the rule with it: four at most, then the way back
+						// from the longest, halved, to the rule's own.
+						guesses := verdict.RoomOfFor(in, held, w.from, every, verdict.RoomLongest, o)
+						replayed := func(d time.Duration) (fs []firing.Firing, ok bool) {
+							if fs, seen := fired[d]; seen {
+								return fs, true
+							}
+							if !ask() {
+								stop = true
+								return nil, false
+							}
+							r := j.rule
+							r.For = d
+							var err error
+							if _, fs, err = replay.Fired(ctx, h, r, w.from, w.to, step); err != nil {
+								fail(err)
+								stop = true
+								return nil, false
+							}
+							fired[d] = fs
+							return fs, true
 						}
-						// A longer "for" is checked as it would be, the way back to
-						// the rule's own halved when it doesn't catch the incident.
-						d, caught := f.Longest, labels
-						verified := d <= j.rule.For
-						for i := 0; !verified && i < 4; i++ {
-							fs, seen := fired[d]
-							if !seen {
-								if !ask() {
-									stop = true
+						var best *verdict.ForGuess
+						var caught map[string]string
+						try := guesses[:0:0]
+						for _, g := range guesses {
+							if g.Longest > j.rule.For {
+								try = append(try, g)
+							}
+						}
+						for i := 0; best == nil && i < min(len(try), 4) && !stop; i++ {
+							if fs, ok := replayed(try[i].Longest); ok {
+								if c, yes := verdict.FirstCatch(in, fs, o); yes {
+									best, caught = &try[i], c.Labels
+								}
+							}
+						}
+						if best == nil && len(try) > 0 && !stop {
+							d := try[0].Longest
+							for i := 0; best == nil && i < 3 && !stop; i++ {
+								if d = verdict.ForBack(j.rule.For, d, every); d <= j.rule.For {
 									break
 								}
-								r := j.rule
-								r.For = d
-								var err error
-								if _, fs, err = replay.Fired(ctx, h, r, w.from, w.to, step); err != nil {
-									fail(err)
-									stop = true
-									break
+								if fs, ok := replayed(d); ok {
+									if c, yes := verdict.FirstCatch(in, fs, o); yes {
+										g := try[0]
+										g.Longest = d
+										best, caught = &g, c.Labels
+									}
 								}
-								fired[d] = fs
-							}
-							if c, yes := verdict.FirstCatch(in, fs, o); yes {
-								caught, verified = c.Labels, true
-								break
-							}
-							if d = verdict.ForBack(j.rule.For, d, every); d <= j.rule.For {
-								verified = true // the rule's own is known to catch it
 							}
 						}
 						if stop {
 							break
 						}
-						if !verified {
-							d = j.rule.For
+						f := verdict.RoomFor{Longest: j.rule.For}
+						if best != nil {
+							f = best.RoomFor
+						} else if fs, ok := replayed(j.rule.For); ok {
+							// The rule's own "for": the catch it is known by.
+							if c, yes := verdict.FirstCatch(in, fs, o); yes {
+								caught = c.Labels
+								// Of the stretch it fired at the end of the wait.
+								for _, h := range held {
+									if h.Start.Equal(c.Start.Add(-wait)) {
+										f.Held, f.From = h.End.Sub(h.Start), h.Start.Sub(in.Start)
+									}
+								}
+							}
 						}
-						f.Longest = max(d, j.rule.For)
+						if stop {
+							break
+						}
 						room(in, j.rule, func(rm *verdict.Room) {
 							rm.ByFor = &f
 							if rm.Labels == nil {
@@ -286,8 +309,10 @@ func Rooms(ctx context.Context, h replay.History, versions []replay.Version, rep
 			}
 		})
 	}
+	unsent := false
 	for _, k := range keys {
 		if ctx.Err() != nil || asked.Load() >= roomAsks {
+			unsent = true
 			break
 		}
 		work <- jobs[k]
@@ -297,7 +322,7 @@ func Rooms(ctx context.Context, h replay.History, versions []replay.Version, rep
 	if failed == nil {
 		failed = ctx.Err()
 	}
-	done = failed == nil && asked.Load() <= roomAsks
+	done = failed == nil && asked.Load() <= roomAsks && !unsent
 
 	for _, rm := range rooms {
 		rm.Judge()

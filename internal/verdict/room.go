@@ -17,6 +17,9 @@ import (
 // against.
 var ForSteps = []time.Duration{5 * time.Minute, 10 * time.Minute, 15 * time.Minute, 30 * time.Minute, time.Hour, 2 * time.Hour}
 
+// RoomLongest is the longest "for" room is looked at: a week.
+const RoomLongest = 7 * 24 * time.Hour
+
 // NextFor is the "for" one step longer than own: the next of ForSteps above
 // it, or twice its own past the last.
 func NextFor(own time.Duration) time.Duration {
@@ -88,14 +91,24 @@ func (n RoomNumber) MostCompared() string {
 // Little is whether the number could have been no more than a fifth
 // stricter and still caught the incident.
 func (n RoomNumber) Little() bool {
+	// A fifth stricter, within the error of a float: 0.8 and 0.96 are a
+	// fifth apart.
+	tol := 1e-9 * math.Abs(n.Bound)
 	if n.Op == ">" || n.Op == ">=" {
-		return n.Most < n.Bound+NearBy*math.Abs(n.Bound)
+		return n.Most < n.Bound+NearBy*math.Abs(n.Bound)-tol
 	}
-	return n.Most > n.Bound-NearBy*math.Abs(n.Bound)
+	return n.Most > n.Bound-NearBy*math.Abs(n.Bound)+tol
 }
 
+// None is whether no stricter number would still have caught it.
+func (n RoomNumber) None() bool { return n.Most == n.Bound }
+
 // Little is whether the "for" could have been no more than one step longer.
-func (f RoomFor) Little(own time.Duration) bool { return f.Longest < NextFor(own) }
+func (f RoomFor) Little(own time.Duration) bool { return f.Longest < min(NextFor(own), RoomLongest) }
+
+// None is whether no longer "for" than the rule's own would still have
+// caught it.
+func (f RoomFor) None(own time.Duration) bool { return f.Longest <= own }
 
 // Judge sets Little from what the room is by. It is true when any part of
 // the room is little.
@@ -110,26 +123,34 @@ func (r *Room) Judge() {
 // or by a number.
 func (r Room) Looked() bool { return r.ByFor != nil || len(r.ByNumber) > 0 }
 
-// wider is whether the room by "for" is more than o's.
-func (f RoomFor) wider(o RoomFor) bool { return f.Longest > o.Longest }
+// ForGuess is a "for" that might still have caught an incident, of one
+// stretch the rule's condition held, and the labels of that stretch.
+type ForGuess struct {
+	Labels map[string]string
+	RoomFor
+}
 
 // RoomOfFor finds, of the stretches a rule's condition held (firings with
-// no "for"), the one that would have caught the incident with the longest
-// "for" at most limit, of those about the incident, like Nearly, but not
-// held to the rule's own. It is a guess to verify: the rule replayed with
-// the "for" it names. ok is false when no stretch would have caught it.
-func RoomOfFor(in incident.Incident, held []firing.Firing, every, limit time.Duration, o Options) (labels map[string]string, f RoomFor, ok bool) {
+// no "for") about the incident, like Nearly but not held to the rule's own
+// "for", the longest "for" at most limit that each would have caught it
+// with, longest first, each distinct "for" once. A stretch already holding
+// where the history looked at begins (from) isn't counted: it began
+// earlier, when isn't known, and a replay from there leaves it out. They are
+// guesses to verify, by replaying the rule with each.
+func RoomOfFor(in incident.Incident, held []firing.Firing, from time.Time, every, limit time.Duration, o Options) []ForGuess {
+	var out []ForGuess
 	for _, h := range held {
-		d, _, _, fine := longestFor(in, h, every, limit, o)
-		if !fine {
+		if !h.Start.After(from) {
 			continue
 		}
-		cand := RoomFor{Longest: d, Held: h.End.Sub(h.Start), From: h.Start.Sub(in.Start)}
-		if !ok || cand.wider(f) {
-			labels, f, ok = h.Labels, cand, true
+		d, _, _, fine := longestFor(in, h, every, limit, o)
+		if !fine || slices.ContainsFunc(out, func(g ForGuess) bool { return g.Longest == d }) {
+			continue
 		}
+		out = append(out, ForGuess{h.Labels, RoomFor{Longest: d, Held: h.End.Sub(h.Start), From: h.Start.Sub(in.Start)}})
 	}
-	return labels, f, ok
+	slices.SortStableFunc(out, func(a, b ForGuess) int { return int(b.Longest - a.Longest) })
+	return out
 }
 
 // ForBack is the way back from a "for" that didn't catch the incident
@@ -172,7 +193,23 @@ func RoomBy(in incident.Incident, series []prom.Series, r rules.Rule, b rules.Bo
 			continue
 		}
 		foldRest(smp, b)
-		reached, any := reachedOf(smp, b, k, span, from, to)
+		// Only a stretch whose firing would start at its end counts: the
+		// evaluation before it doesn't meet the round number its level
+		// meets, or there is a gap before it, or the series begins after the
+		// history looked at does, when what came before it held nothing.
+		counts := func(i int, level float64) bool {
+			p := i - k - 1
+			switch {
+			case p < 0:
+				return smp[0].T.After(start)
+			case smp[p+1].T.Sub(smp[p].T) > every+every/2:
+				return true
+			}
+			// With the round number that level meets, the one before holds
+			// or not.
+			return !(rules.Bound{Op: b.Op, Value: rules.Round(level, b)}).Holds(smp[p].V)
+		}
+		reached, any := reachedOf(smp, b, k, span, from, to, counts)
 		if !any || math.IsInf(reached, 0) || !b.Holds(reached) {
 			continue
 		}
@@ -183,7 +220,11 @@ func RoomBy(in incident.Incident, series []prom.Series, r rules.Rule, b rules.Bo
 		var caught map[string]string
 		for i := 0; ; i++ {
 			if most == b.Value {
+				// Its own number: the catch is the one it is known by.
 				caught = l
+				if f, fine := FirstCatch(in, firingWith(r, s, smp, rules.Bound{Op: b.Op, Value: b.Value}, start, every), o); fine {
+					caught = f.Labels
+				}
 				break
 			}
 			f, fine := FirstCatch(in, firingWith(r, s, smp, rules.Bound{Op: b.Op, Value: most}, start, every), o)

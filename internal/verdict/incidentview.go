@@ -61,7 +61,9 @@ type IncidentView struct {
 	Rooms []Room `json:"rooms,omitempty"`
 	// Barely says every rule that isn't noisy that caught it has little
 	// room: see Report.Barely.
-	Barely   bool `json:"caught_barely,omitempty"`
+	Barely bool `json:"caught_barely,omitempty"`
+	// RoomsCut says the room wasn't worked out in time or within the bounds.
+	RoomsCut bool `json:"rooms_cut,omitempty"`
 	NotKnown bool `json:"not_known"`
 
 	// match is how the report judged it, for the text.
@@ -162,7 +164,7 @@ func ViewIncident(r *Report, id string, start time.Time) (*IncidentView, bool) {
 			v.Rooms = append(v.Rooms, rm)
 		}
 	}
-	v.Barely = r.Barely(in)
+	v.Barely, v.RoomsCut = r.Barely(in), r.RoomsCut
 	return v, true
 }
 
@@ -306,7 +308,7 @@ func (v *IncidentView) Text(w io.Writer, loc *time.Location) error {
 	if err := nearMissesWith(w, nms, false); err != nil {
 		return err
 	}
-	return roomLines(w, v.Rooms, v.Barely)
+	return roomLines(w, v.Rooms, v.Barely, v.RoomsCut && len(v.CaughtBy) > 0)
 }
 
 // Line is how the change moves the incident, in one line.

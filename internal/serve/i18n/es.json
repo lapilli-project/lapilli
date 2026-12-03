@@ -3990,5 +3990,8 @@
  "How far each rule that catches it could change and still catch it, with the rules in effect now.": "Cuánto podría cambiar cada regla que lo detecta y seguir detectándolo, con las reglas vigentes ahora.",
  "little room": "poco margen",
  "its condition %s could have been %s at most and still caught it (its value reached %s)": "su condición %s podría haber sido %s como máximo y aun así lo detectó (su valor llegó a %s)",
- "its \"for\" of %s could have been %s at most and still caught it": "su \"for\" de %s podría haber sido de %s como máximo y aun así lo detectó"
+ "its \"for\" of %s could have been %s at most and still caught it": "su \"for\" de %s podría haber sido de %s como máximo y aun así lo detectó",
+ "The room in the catch wasn't worked out in time.": "El margen de la detección no se calculó a tiempo.",
+ "its condition %s could not have been stricter and still caught it (its value reached %s)": "su condición %s no podría haber sido más estricta y aun así lo detectó (su valor llegó a %s)",
+ "its \"for\" of %s could not have been longer and still caught it": "su \"for\" de %s no podría haber sido más largo y aun así lo detectó"
 }

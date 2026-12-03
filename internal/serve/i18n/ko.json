@@ -3986,9 +3986,12 @@
  "it couldn't be swept: %s": "스윕하지 못했어요: %s",
  "Not known: the rule that caught it then couldn't be replayed, and may catch it as soon.": "알 수 없어요: 그때 탐지한 규칙을 백테스트하지 못했고, 그 규칙이 그때만큼 빨리 탐지할 수도 있어요.",
  "Room in the catch": "탐지의 여유",
- "Caught barely: a small change to a rule's for or number would lose it.": "아슬아슬하게 잡음: 규칙의 for나 숫자를 조금만 바꿔도 놓치게 돼요.",
+ "Caught barely: a small change to a rule's for or number would lose it.": "아슬아슬하게 탐지: 규칙의 for나 숫자를 조금만 바꿔도 놓치게 돼요.",
  "How far each rule that catches it could change and still catch it, with the rules in effect now.": "지금 규칙으로, 이 인시던트를 탐지하는 규칙마다 얼마나 바꿔도 여전히 탐지하는지 보여줘요.",
  "little room": "여유 적음",
  "its condition %s could have been %s at most and still caught it (its value reached %s)": "조건 %s을(를) 최대 %s까지 바꿔도 탐지했어요 (값은 %s까지 갔어요)",
- "its \"for\" of %s could have been %s at most and still caught it": "\"for\" %s을(를) 최대 %s까지 늘려도 탐지했어요"
+ "its \"for\" of %s could have been %s at most and still caught it": "\"for\" %s을(를) 최대 %s까지 늘려도 탐지했어요",
+ "The room in the catch wasn't worked out in time.": "탐지의 여유를 제때 계산하지 못했어요.",
+ "its condition %s could not have been stricter and still caught it (its value reached %s)": "조건 %s을(를) 더 엄격하게 바꾸면 탐지하지 못했어요 (값은 %s까지 갔어요)",
+ "its \"for\" of %s could not have been longer and still caught it": "\"for\" %s을(를) 더 늘리면 탐지하지 못했어요"
 }

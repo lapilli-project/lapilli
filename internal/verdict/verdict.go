@@ -660,8 +660,9 @@ type Report struct {
 	NearMissesCut bool `json:"near_misses_cut,omitempty"`
 	// Rooms, with --room, are how much each rule that caught one of the
 	// first incidents it did could have changed and still caught it: the
-	// other side of near misses. Empty and set, none was looked at; nil,
-	// without --room.
+	// other side of near misses. Set, even when empty, with --room; in the
+	// JSON, empty is left out, as without --room: RoomsCut and the text
+	// say that room was asked and cut.
 	Rooms []Room `json:"rooms,omitempty"`
 	// RoomsCut says the bounds or the time ran out before every caught
 	// incident was looked at for room.

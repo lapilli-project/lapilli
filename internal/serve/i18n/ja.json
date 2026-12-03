@@ -3990,5 +3990,8 @@
  "How far each rule that catches it could change and still catch it, with the rules in effect now.": "現在のルールで、これを検知する各ルールをどこまで変えても検知できるかを示します。",
  "little room": "余裕わずか",
  "its condition %s could have been %s at most and still caught it (its value reached %s)": "条件 %s は最大 %s まで変えても検知できました (値は %s に達しました)",
- "its \"for\" of %s could have been %s at most and still caught it": "\"for\" %s は最大 %s まで延ばしても検知できました"
+ "its \"for\" of %s could have been %s at most and still caught it": "\"for\" %s は最大 %s まで延ばしても検知できました",
+ "The room in the catch wasn't worked out in time.": "検知の余裕は時間内に算出できませんでした。",
+ "its condition %s could not have been stricter and still caught it (its value reached %s)": "条件 %s は、これ以上厳しくすると検知できませんでした (値は %s に達しました)",
+ "its \"for\" of %s could not have been longer and still caught it": "\"for\" %s は、これ以上延ばすと検知できませんでした"
 }

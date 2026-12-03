@@ -80,6 +80,7 @@
 {{if .Barely}}<p class="status-noisy"><span aria-hidden="true">◐</span> {{t "Caught barely: a small change to a rule's for or number would lose it."}}</p>{{end}}
 <p class="quiet">{{t "How far each rule that catches it could change and still catch it, with the rules in effect now."}}</p>
 <ul class="plain">{{range .Rooms}}<li><a href="{{$.Rule .Rule}}"><bdi>{{.Rule}}</bdi></a>: {{.Text}}{{if .Little}} <strong>{{t "little room"}}</strong>{{end}}.</li>{{end}}</ul>{{end}}
+{{if .RoomsCut}}<p class="quiet">{{t "The room in the catch wasn't worked out in time."}}</p>{{end}}
 {{if .Unreplayed}}<p class="quiet">{{t "These couldn't be replayed, and one of them may catch it"}}: {{range $i, $x := .Unreplayed}}{{if $i}}, {{end}}<bdi>{{$x}}</bdi>{{end}}.</p>{{end}}
 <p class="quiet">{{t "Replayed from %s to %s." (at $loc .From) (at $loc .To)}}</p>{{end}}{{end}}
 </section>
