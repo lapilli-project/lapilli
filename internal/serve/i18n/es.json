@@ -2150,6 +2150,7 @@
  "a team's marked windows would have %d occurrences in the week of %s; a team's have %d a week at most": "las ventanas marcadas de un equipo tendrían %d apariciones en la semana del %s; las de un equipo tienen %d por semana como máximo",
  "a team's editors use the kinds of marked window there are; an editor or an admin can make %s": "los editores de un equipo usan los tipos de ventana marcada que ya existen; un editor o un administrador puede crear %s",
  "keeping the impact signals": "guardando las señales de impacto",
+ "working the impact signals' data floors out again": "recalculando el inicio de datos de las señales de impacto",
  "judging again the windows of impact signals not in effect": "juzgando de nuevo las ventanas de señales de impacto que ya no se leen",
  "reading the impact signal %s again over the last four weeks": "volviendo a leer la señal de impacto %s en las últimas cuatro semanas",
  "reading what the impact signals read": "leyendo lo que leen las señales de impacto",

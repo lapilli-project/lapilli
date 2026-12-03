@@ -2150,6 +2150,7 @@
  "a team's marked windows would have %d occurrences in the week of %s; a team's have %d a week at most": "팀의 이벤트 구간이 %[2]s 주에 %[1]d개가 돼요. 한 팀의 구간은 한 주에 %[3]d개까지예요",
  "a team's editors use the kinds of marked window there are; an editor or an admin can make %s": "팀 편집자는 이미 있는 이벤트 구간 종류만 쓸 수 있어요. %s는 편집자나 관리자가 만들 수 있어요",
  "keeping the impact signals": "영향 지표 저장",
+ "working the impact signals' data floors out again": "영향 지표 데이터 시작점 다시 계산",
  "judging again the windows of impact signals not in effect": "더 이상 읽지 않는 영향 지표의 구간 다시 판정",
  "reading the impact signal %s again over the last four weeks": "지난 4주 영향 지표 %s 다시 읽는 중",
  "reading what the impact signals read": "영향 지표가 읽는 데이터 읽기",

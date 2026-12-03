@@ -406,7 +406,7 @@ func TestSignalRuleEntry(t *testing.T) {
 	}
 	rs, err := s.ruleSignalsOf(ctx, o, "Errors")
 	if err != nil || rs.Entry != 1 || len(rs.Against) != 1 || rs.Against[0].Signal != "probe" || !slices.Equal(rs.Waits, []string{"probe"}) ||
-		rs.From == nil || !rs.From.Equal(time.Date(2026, 11, 9, 0, 0, 0, 0, time.UTC)) {
+		rs.From == nil || !rs.From.Equal(time.Date(2026, 11, 3, 0, 0, 0, 0, time.UTC)) {
 		t.Errorf("the rule's signals: %+v %v", rs, err)
 	}
 }
@@ -437,7 +437,7 @@ func TestSignalsShown(t *testing.T) {
 		`lapilli_incident_lead_seconds{incident="impact-probe-20261102T0600Z",source="impact",signal="probe"} `,
 		`lapilli_impact_windows{signal="errors",state="caught"} 1`,
 		`lapilli_impact_windows{signal="probe",state="missed"} 0`,
-		`lapilli_impact_signal_start_timestamp_seconds{signal="probe"} 1794182400`,
+		`lapilli_impact_signal_start_timestamp_seconds{signal="probe"} 1793664000`,
 		`lapilli_incidents{state="caught",source="impact"} 2`,
 	} {
 		if !strings.Contains(body, want) {
@@ -1782,7 +1782,7 @@ func TestSignalPages(t *testing.T) {
 	}
 	body = page("/rules/Errors")
 	if !strings.Contains(body, "Judged against every impact signal&#39;s windows: errors (service), probe (service).") ||
-		!strings.Contains(body, "No record by reading them before 2026-11-09: it waits for errors, probe.") {
+		!strings.Contains(body, "No record by reading them before 2026-11-03: it waits for errors, probe.") {
 		t.Errorf("the rule's page:\n%s", body)
 	}
 	// Dismissed together: the errors' window too, each noted on its own.
