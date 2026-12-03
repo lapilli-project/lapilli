@@ -77,7 +77,7 @@
 {{if .Near}}<h3>{{t "Nearly catch it now"}}</h3>
 <ul class="plain">{{range .Near}}<li><a href="{{$.Rule .Rule}}"><bdi>{{.Rule}}</bdi></a>: {{.Text}}.</li>{{end}}</ul>{{end}}
 {{if .Rooms}}<h3>{{t "Room in the catch"}}</h3>
-{{if .Barely}}<p class="status-noisy"><span aria-hidden="true">◐</span> {{t "Caught barely: a small change to a rule's for or number would lose it."}}</p>{{end}}
+{{if .Barely}}<p class="status-warn"><span aria-hidden="true">◐</span> {{t "Caught barely: a small change to a rule's for or number would lose it."}}</p>{{end}}
 <p class="quiet">{{t "How far each rule that catches it could change and still catch it, with the rules in effect now."}}</p>
 <ul class="plain">{{range .Rooms}}<li><a href="{{$.Rule .Rule}}"><bdi>{{.Rule}}</bdi></a>: {{.Text}}{{if .Little}} <strong>{{t "little room"}}</strong>{{end}}.</li>{{end}}</ul>{{end}}
 {{if .RoomsCut}}<p class="quiet">{{t "The room in the catch wasn't worked out in time."}}</p>{{end}}
