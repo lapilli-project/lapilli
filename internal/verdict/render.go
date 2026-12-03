@@ -272,12 +272,24 @@ func Text(w io.Writer, r *Report, loc *time.Location) error {
 		if r.NearMissesCut {
 			fmt.Fprintln(w, "Not every incident was looked at for rules that nearly caught it: the time or the bounds ran out, or a question of the history failed.")
 		}
+		if r.Rooms != nil {
+			if err := roomTable(w, r); err != nil {
+				return err
+			}
+			if r.RoomsCut {
+				fmt.Fprintln(w, "Not every caught incident was looked at for room: the time or the bounds ran out, or a question of the history failed.")
+			}
+		}
+	}
+	roomIn := ""
+	if r.Rooms != nil {
+		roomIn = "room in a catch, "
 	}
 	switch r.Extras {
 	case "skipped":
 		fmt.Fprintln(w, "\nA longer \"for\" for the noisy rules, near misses, what fired with no record and whether the rules that never fired read anything weren't looked for (--extras-timeout 0).")
 	case "cut":
-		fmt.Fprintln(w, "\nA longer \"for\" for the noisy rules, near misses, what fired with no record and whether the rules that never fired read anything are in part: the steps after the replays ran out of time (--extras-timeout, or --timeout).")
+		fmt.Fprintln(w, "\nA longer \"for\" for the noisy rules, near misses, "+roomIn+"what fired with no record and whether the rules that never fired read anything are in part: the steps after the replays ran out of time (--extras-timeout, or --timeout).")
 	}
 	return nil
 }

@@ -111,31 +111,14 @@ func (nm NearMiss) Kept() float64 {
 func Nearly(in incident.Incident, held []firing.Firing, ruleFor, every time.Duration, o Options) (NearMiss, bool) {
 	var best NearMiss
 	found := false
-	to := in.EndOr(o.UnknownLen)
 	// The longest "for" short of the rule's own, in whole evaluations.
 	longest := (ruleFor - 1) / every * every
 	for _, f := range held {
-		if f.End.IsZero() {
+		d, at, via, ok := longestFor(in, f, every, longest, o)
+		if !ok {
 			continue
 		}
-		about, via := o.AboutBy(f.Rule, f.Labels, in)
-		if !about {
-			continue
-		}
-		// From the rule's own lead for the incident.
-		from := in.Start.Add(-o.LeadFor(f.Rule, in))
-		// With a "for" of d it fires at Start+d, if it still held then, and
-		// catches the incident if that is in [from, to].
 		length := f.End.Sub(f.Start)
-		d := min(length-every, to.Sub(f.Start), longest)
-		if d < 0 {
-			continue
-		}
-		d = d / every * every
-		at := f.Start.Add(d)
-		if at.Before(from) {
-			continue
-		}
 		delay := at.Sub(in.Start)
 		if found && (d < best.NewFor || d == best.NewFor && delay >= best.Delay) {
 			continue
@@ -151,6 +134,41 @@ func Nearly(in incident.Incident, held []firing.Firing, ruleFor, every time.Dura
 		found = true
 	}
 	return best, found
+}
+
+// longestFor is, of one stretch f a rule's condition held (a firing with no
+// "for"), the longest "for", in whole evaluations (every) and at most limit,
+// with which the rule would still have caught the incident: it fires at the
+// stretch's start plus that, if it still held then, and catches the
+// incident when that is from its lead before the incident's start to its
+// end. at is when it would fire; via is, of a stretch about the incident
+// only by the service graph, the way. ok is false when the stretch is
+// still on, isn't about the incident, or no "for" up to limit would have
+// caught it.
+func longestFor(in incident.Incident, f firing.Firing, every, limit time.Duration, o Options) (d time.Duration, at time.Time, via []string, ok bool) {
+	if f.End.IsZero() {
+		return 0, time.Time{}, nil, false
+	}
+	about, via := o.AboutBy(f.Rule, f.Labels, in)
+	if !about {
+		return 0, time.Time{}, nil, false
+	}
+	// From the rule's own lead for the incident.
+	from := in.Start.Add(-o.LeadFor(f.Rule, in))
+	to := in.EndOr(o.UnknownLen)
+	// With a "for" of d it fires at Start+d, if it still held then, and
+	// catches the incident if that is in [from, to].
+	length := f.End.Sub(f.Start)
+	d = min(length-every, to.Sub(f.Start), limit)
+	if d < 0 {
+		return 0, time.Time{}, nil, false
+	}
+	d = d / every * every
+	at = f.Start.Add(d)
+	if at.Before(from) {
+		return 0, time.Time{}, nil, false
+	}
+	return d, at, via, true
 }
 
 // NearlyBy finds, of a rule whose condition compares a value with a bound,
@@ -181,49 +199,8 @@ func NearlyBy(in incident.Incident, series []prom.Series, r rules.Rule, b rules.
 		if len(smp) == 0 || !about {
 			continue
 		}
-		// For a range, a value its other end alone decides is as near holding,
-		// or as far from it, as can be.
-		if b.Rest != nil {
-			best, worst := math.Inf(1), math.Inf(-1)
-			if !b.Above() {
-				best, worst = worst, best
-			}
-			for i := range smp {
-				switch rest := b.Rest.Holds(smp[i].V); {
-				case b.Either && rest:
-					smp[i].V = best
-				case !b.Either && !rest:
-					smp[i].V = worst
-				}
-			}
-		}
-		// The closest to the bound the value stayed, n+1 evaluations in a row,
-		// ending in [from, to]: the least of them above, the most below.
-		reached, any := 0.0, false
-		// q is a sliding window's indexes, their values in order; worse is
-		// whether x is no closer to holding than y.
-		var q []int
-		worse := func(x, y float64) bool {
-			if b.Above() {
-				return x <= y
-			}
-			return x >= y
-		}
-		for k := range smp {
-			for len(q) > 0 && worse(smp[k].V, smp[q[len(q)-1]].V) {
-				q = q[:len(q)-1]
-			}
-			q = append(q, k)
-			for q[0] < k-n {
-				q = q[1:]
-			}
-			if k < n || smp[k].T.Before(from) || smp[k].T.After(to) || smp[k].T.Sub(smp[k-n].T) > span {
-				continue
-			}
-			if v := smp[q[0]].V; !any || worse(reached, v) && reached != v {
-				reached, any = v, true
-			}
-		}
+		foldRest(smp, b)
+		reached, any := reachedOf(smp, b, n, span, from, to)
 		if !any || b.Holds(reached) {
 			continue // it held, and fired before the incident if at all
 		}
@@ -234,13 +211,9 @@ func NearlyBy(in incident.Incident, series []prom.Series, r rules.Rule, b rules.
 		if far := b.Furthest(); b.Above() && !(nb.Value >= far) || !b.Above() && !(nb.Value <= far) {
 			continue // more than a fifth short
 		}
-		// When it would have fired with that, as the replay fires: from the
-		// evaluations that held, with its "for" and keep_firing_for.
-		held := prom.Series{Labels: s.Labels, Samples: slices.DeleteFunc(slices.Clone(smp), func(x prom.Sample) bool { return !nb.Holds(x.V) })}
+		// When it would have fired with that, as the replay fires.
 		wait := time.Duration(n) * every
-		fs := firing.FromSeries(r.Name, r.AlertLabels(), firing.After([]prom.Series{held}, start, every, r.KeepFiringFor), every,
-			func(p time.Time) time.Time { return p.Add(wait) }, r.KeepFiringFor, smp[len(smp)-1].T.Add(every))
-		for _, f := range fs {
+		for _, f := range firingWith(r, s, smp, nb, start, every) {
 			if !Catches(f, in, o) {
 				continue
 			}
@@ -253,6 +226,69 @@ func NearlyBy(in incident.Incident, series []prom.Series, r rules.Rule, b rules.
 		}
 	}
 	return best, found
+}
+
+// foldRest makes, for a range, a value its other end alone decides as near
+// holding, or as far from it, as can be, in smp, as it is read against b.
+func foldRest(smp []prom.Sample, b rules.Bound) {
+	if b.Rest == nil {
+		return
+	}
+	best, worst := math.Inf(1), math.Inf(-1)
+	if !b.Above() {
+		best, worst = worst, best
+	}
+	for i := range smp {
+		switch rest := b.Rest.Holds(smp[i].V); {
+		case b.Either && rest:
+			smp[i].V = best
+		case !b.Either && !rest:
+			smp[i].V = worst
+		}
+	}
+}
+
+// reachedOf is the closest to b the value stayed, n+1 evaluations in a row
+// (their times no more than span apart), the last in [from, to]: the least
+// of them above b, the most below it. any is false when there was no such
+// stretch.
+func reachedOf(smp []prom.Sample, b rules.Bound, n int, span time.Duration, from, to time.Time) (reached float64, any bool) {
+	// q is a sliding window's indexes, their values in order; worse is
+	// whether x is no closer to holding than y.
+	var q []int
+	worse := func(x, y float64) bool {
+		if b.Above() {
+			return x <= y
+		}
+		return x >= y
+	}
+	for k := range smp {
+		for len(q) > 0 && worse(smp[k].V, smp[q[len(q)-1]].V) {
+			q = q[:len(q)-1]
+		}
+		q = append(q, k)
+		for q[0] < k-n {
+			q = q[1:]
+		}
+		if k < n || smp[k].T.Before(from) || smp[k].T.After(to) || smp[k].T.Sub(smp[k-n].T) > span {
+			continue
+		}
+		if v := smp[q[0]].V; !any || worse(reached, v) && reached != v {
+			reached, any = v, true
+		}
+	}
+	return reached, any
+}
+
+// firingWith is when a rule would have fired with b's number at nb.Value, from
+// the evaluations of the series s (smp, its samples read against b) that
+// hold: as the replay fires it, with the rule's "for" and keep_firing_for,
+// from start, every apart.
+func firingWith(r rules.Rule, s prom.Series, smp []prom.Sample, nb rules.Bound, start time.Time, every time.Duration) []firing.Firing {
+	held := prom.Series{Labels: s.Labels, Samples: slices.DeleteFunc(slices.Clone(smp), func(x prom.Sample) bool { return !nb.Holds(x.V) })}
+	wait := (r.For + every - 1) / every * every
+	return firing.FromSeries(r.Name, r.AlertLabels(), firing.After([]prom.Series{held}, start, every, r.KeepFiringFor), every,
+		func(p time.Time) time.Time { return p.Add(wait) }, r.KeepFiringFor, smp[len(smp)-1].T.Add(every))
 }
 
 // NearlyAt is whether a rule with b's number at n in place of its own,

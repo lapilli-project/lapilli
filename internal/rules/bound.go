@@ -885,6 +885,17 @@ func (b Bound) Furthest() float64 {
 	return at(math.Floor(x))
 }
 
+// Stricter is the round number a fifth (NearBy) of b's number stricter, the
+// way it would hold less: 1.08 for > 0.9, 80 for < 100.
+func (b Bound) Stricter() float64 {
+	target := b.Value - NearBy*math.Abs(b.Value)
+	if b.Lowers() {
+		target = b.Value + NearBy*math.Abs(b.Value)
+	}
+	at, x := b.grid(target)
+	return at(math.Round(x))
+}
+
 // Steps are the round numbers from b, not b's own, to its Furthest, the
 // nearest first: 0.89, 0.88 … 0.72 for > 0.9.
 func (b Bound) Steps() []float64 {

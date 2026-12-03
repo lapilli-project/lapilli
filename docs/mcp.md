@@ -77,7 +77,11 @@ down (`id`, as `incidents` gives it) with the rules in effect now, as the
 the incident's own hours, as `lapilli verdict --incident` does. It answers
 with `view`: the rules that would catch it and how long after it started
 (a negative delay is before), those that would fire only once it was over,
-those that nearly would (a shorter `for`, a nearer number), and `not_known`
+those that nearly would (a shorter `for`, a nearer number), `rooms`, how far
+each rule that would catch it could change its `for` (`by_for`) and its numbers
+(`by_number`) and still catch it, with `little` when a change Lapilli itself
+would try would lose it, and `caught_barely` when every rule that isn't noisy
+has little room ([Room in a catch](how-it-judges.md#room-in-a-catch)), and `not_known`
 when nothing replayed caught it while a rule couldn't be replayed
 (`not_replayed` names them); `caught_then` is the first rule that caught it
 as the rules stood then, from the ledger. With `rule` and `expr`, `for` or

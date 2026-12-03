@@ -272,7 +272,8 @@ func TestGoalsNothingChanges(t *testing.T) {
 	if s.l.Gen() != gen || s.goalsShownNow() != nil {
 		t.Error("the leader's work wrote, or kept, something with no goals")
 	}
-	if due, _ := s.l.Due(ctx, "webhook", now.Add(time.Hour), 100); len(due) != 0 {
+	// When a notice is due is the database's clock, not the test's.
+	if due, _ := s.l.Due(ctx, "webhook", time.Now().Add(time.Hour), 100); len(due) != 0 {
 		t.Errorf("told with no goals: %+v", due)
 	}
 	if ts, _ := s.l.Tasks(ctx, ledger.TaskQuery{}); len(ts) != 0 {
@@ -357,7 +358,8 @@ func TestGoalsAfterRun(t *testing.T) {
 	}
 	// Told once each: none-missed's, and no-refire's of search.
 	told := func() []string {
-		due, err := s.l.Due(ctx, "webhook", now.Add(30*24*time.Hour), 500)
+		// When a notice is due is the database's clock, not the test's.
+		due, err := s.l.Due(ctx, "webhook", time.Now().Add(time.Hour), 500)
 		if err != nil {
 			t.Fatal(err)
 		}

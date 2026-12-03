@@ -93,6 +93,7 @@ func TestRedactEveryField(t *testing.T) {
 		"TeamHours.Sleep":           true,
 		"Unrecorded.Bound":          true, // "> 0.5": a number
 		"ByValue.Op":                true,
+		"RoomNumber.Op":             true,
 		"Unreplayed.Side":           true, // before or after
 		"RecordingChange.Change":    true, // changed, added, removed
 		"RecordingNotReplayed.Why":  true, // why a rule wasn't written so: Lapilli's own words

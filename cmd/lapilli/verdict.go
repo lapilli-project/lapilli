@@ -585,13 +585,19 @@ Output:
                       also post the report to the Slack incoming webhook
                       whose URL is in FILE
   --timeout DUR       give up after this long (default 10m)
+  --room              say, for the incidents rules caught, how much room the
+                      catch had: how long each rule's "for" and how strict
+                      each of its numbers could have been and still caught
+                      it, and which incidents were caught barely; a step
+                      after the replays, bounded by --extras-timeout
   --extras-timeout DUR
                       let the steps after the replays take this long at most:
                       a longer "for" for the noisy rules, near misses,
-                      what fired with no record and whether the rules that
-                      never fired read anything, each a replay or questions
-                      of the history again, as long again as the replays at
-                      times; 0 skips them (default: what --timeout leaves)
+                      room in a catch (--room), what fired with no record
+                      and whether the rules that never fired read anything,
+                      each a replay or questions of the history again, as
+                      long again as the replays at times; 0 skips them
+                      (default: what --timeout leaves)
   --check-no-data=false
                       skip the question to the history, for each rule that
                       never fired, of whether it read any series at all in
@@ -810,8 +816,10 @@ type verdictFlags struct {
 	timeout          time.Duration
 	// extras is how long the steps after the replays may take, set by
 	// --extras-timeout (extrasSet); 0 skips them.
-	extras              time.Duration
-	extrasSet           bool
+	extras    time.Duration
+	extrasSet bool
+	// room is --room: how much room each catch had, after near misses.
+	room                bool
 	parallel            int
 	push, slackFile     string
 	work, sleep, shifts string
@@ -929,7 +937,7 @@ func readFlagsAs(rn *flagNames, args []string, serve func(name, val string) (boo
 		"--alerts": &f.alerts, "--json": &f.json, "--csv": &f.csv, "--markdown": &f.markdown, "--metrics": &f.metrics,
 		"--changed-only": &f.changedOnly, "--by-week": &f.byWeek, "--intervals": &f.intervals, "--fail-expectations": &f.failExpect, "--fail-no-expectation": &f.expectRequired,
 		"--fail-missed": &f.failMissed, "--depends-count-catches": &f.dependsCountMissed, "--loaded-rules": &f.loadedRules, "--loki-loaded-rules": &f.lokiLoaded,
-		"--fail-unreplayed": &f.failUnreplayed, "--linked-only": &f.opts.LinkedOnly, "--match-strict": &f.opts.MatchStrict,
+		"--room": &f.room, "--fail-unreplayed": &f.failUnreplayed, "--linked-only": &f.opts.LinkedOnly, "--match-strict": &f.opts.MatchStrict,
 	}
 	onOffs["--rollouts"] = &f.rollouts
 	// redactOff is --redact=false, which --redact-key-file can't go with.
@@ -1457,6 +1465,16 @@ func checkFlags(f *verdictFlags, serve func(name, val string) (bool, error)) (*v
 	if serve == nil && f.extrasSet && len(f.compare) > 0 {
 		return nil, errors.New("--extras-timeout: --compare has no steps after the replays to bound")
 	}
+	if serve == nil && f.room {
+		for _, no := range []struct {
+			on   bool
+			flag string
+		}{{len(f.compare) > 0, "--compare"}, {f.sweep != "", "--sweep"}, {f.byWeek, "--by-week"}, {f.metrics, "--metrics"}, {f.csv, "--csv"}, {f.extrasSet && f.extras == 0, "--extras-timeout 0"}} {
+			if no.on {
+				return nil, fmt.Errorf("--room: %s has no step after the replays to look at room in a catch", no.flag)
+			}
+		}
+	}
 	if serve != nil {
 		for _, no := range []struct {
 			on   bool
@@ -1472,7 +1490,7 @@ func checkFlags(f *verdictFlags, serve func(name, val string) (bool, error)) (*v
 			{f.failNothingSet, "--fail-nothing-replayed"}, {f.checkNoDataSet, "--check-no-data"},
 			{f.draft != "", "--draft-expectations: ask GET /api/v1/expectations/draft"},
 			{f.extrasSet, "--extras-timeout: each run's steps after the replays take what --timeout leaves"},
-			{f.sweep != "", "--sweep"}} {
+			{f.sweep != "", "--sweep"}, {f.room, "--room: an incident's page backtests it with the rules in effect now, room included"}} {
 			if no.on {
 				return nil, fmt.Errorf("lapilli serve doesn't take %s", no.flag)
 			}
@@ -2388,6 +2406,17 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 				fmt.Fprintf(stderr, "lapilli verdict: looking for near misses: %s\n", verdict.Clean(err.Error()))
 			}
 		}
+		// How much room each catch had: the other side of near misses.
+		if !brief && f.room {
+			var done bool
+			var err error
+			rep.Rooms, done, err = source.Rooms(ectx, h, versions, rep, f.opts, f.step, f.parallel)
+			rep.RoomsCut = !done
+			cut = cut || !done && ectx.Err() != nil
+			if err != nil && ectx.Err() == nil {
+				fmt.Fprintf(stderr, "lapilli verdict: looking at room in the catches: %s\n", verdict.Clean(err.Error()))
+			}
+		}
 		// With no record, what the firings of the rules that fired most were:
 		// how many went well past their bound, and from which alerts.
 		if !brief && f.incident == "" && rep.Unjudged > 0 && len(versions) > 0 {
@@ -2409,7 +2438,11 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 		if cut {
 			rep.Extras = "cut"
 			if ctx.Err() == nil {
-				fmt.Fprintf(stderr, "lapilli verdict: the steps after the replays stopped at --extras-timeout %s: a longer \"for\", near misses, what fired with no record and whether the rules that never fired read anything are in part\n", f.extras)
+				roomIn := ""
+				if f.room {
+					roomIn = "room in a catch, "
+				}
+				fmt.Fprintf(stderr, "lapilli verdict: the steps after the replays stopped at --extras-timeout %s: a longer \"for\", near misses, %swhat fired with no record and whether the rules that never fired read anything are in part\n", f.extras, roomIn)
 			}
 		}
 		cancelExtras()

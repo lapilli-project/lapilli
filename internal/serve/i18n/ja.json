@@ -3984,5 +3984,16 @@
  "an impact window not yet confirmed can't be backtested: confirm it as a real outage first": "まだ確認されていない影響ウィンドウはバックテストできません。先に実際の障害として確認してください",
  "this incident lasted over %d days: too long to replay every rule over here": "このインシデントは %d 日を超えて続きました。ここですべてのルールをバックテストするには長すぎます",
  "it couldn't be swept: %s": "スイープできませんでした: %s",
- "Not known: the rule that caught it then couldn't be replayed, and may catch it as soon.": "不明です: そのとき検知したルールをバックテストできず、そのルールが同じくらい早く検知するかもしれません。"
+ "Not known: the rule that caught it then couldn't be replayed, and may catch it as soon.": "不明です: そのとき検知したルールをバックテストできず、そのルールが同じくらい早く検知するかもしれません。",
+ "Room in the catch": "検知の余裕",
+ "Caught barely: a small change to a rule's for or number would lose it.": "ぎりぎりで検知: ルールの for や数値を少し変えるだけで見逃します。",
+ "How far each rule that catches it could change and still catch it, with the rules in effect now.": "現在のルールで、これを検知する各ルールをどこまで変えても検知できるかを示します。",
+ "little room": "余裕わずか",
+ "its condition %s could have been %s at most and still caught it (its value reached %s)": "条件 %s は最大 %s まで変えても検知できました (値は %s に達しました)",
+ "its \"for\" of %s could have been %s at most and still caught it": "\"for\" %s は最大 %s まで延ばしても検知できました",
+ "The room in the catch wasn't worked out in time.": "検知の余裕は時間内に算出できませんでした。",
+ "its condition %s could not have been stricter and still caught it (its value reached %s)": "条件 %s は、これ以上厳しくすると検知できませんでした (値は %s に達しました)",
+ "its \"for\" of %s could not have been longer and still caught it": "\"for\" %s は、これ以上延ばすと検知できませんでした",
+ "its condition %s could have been %s at most and still caught it, but %s missed it (its value reached %s)": "条件 %s は最大 %s まで変えても検知できましたが、%s では見逃しました (値は %s に達しました)",
+ "its \"for\" of %s could have been %s at most and still caught it, but %s missed it": "\"for\" %s は最大 %s まで延ばしても検知できましたが、%s では見逃しました"
 }

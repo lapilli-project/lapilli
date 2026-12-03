@@ -196,6 +196,10 @@ func (s *Server) backtestIncident(ctx context.Context, id string, change *incide
 		return nil, err
 	}
 	rep.NearMisses, _, _ = source.NearMisses(rctx, s.h, []replay.Version{{Rules: current}}, &only, plain, o, step, s.cfg.Parallel, ledger.Excusing(quiet, from, to))
+	// And, when it was caught, how much room each rule that caught it had.
+	var roomDone bool
+	rep.Rooms, roomDone, _ = source.Rooms(rctx, s.h, []replay.Version{{Rules: current}}, &only, o, step, s.cfg.Parallel)
+	rep.RoomsCut = !roomDone
 	v, ok := verdict.ViewIncident(rep, in.ID, in.Start)
 	if !ok {
 		return nil, errors.New("the incident isn't among those judged over its hours: try again")
@@ -267,6 +271,12 @@ type incidentNow struct {
 	By          string // how much sooner or later, as a duration
 	Unreplayed  []string
 	Near        []nearLine
+	// Rooms are how far each rule that catches it now could change and
+	// still catch it, Barely that every one that isn't noisy has little.
+	Rooms  []roomLine
+	Barely bool
+	// RoomsCut says the room of a catch wasn't worked out in time.
+	RoomsCut bool
 	// Afters are the rules that fired only once it was over, each by how
 	// long after its end.
 	Afters []afterLine
@@ -332,7 +342,48 @@ func incidentNowOf(lg string, in ledger.Incident, b *incidentBacktest) *incident
 	for _, nm := range v.NearMisses {
 		n.Near = append(n.Near, nearText(lg, nm.NearMiss))
 	}
+	for _, rm := range v.Rooms {
+		n.Rooms = append(n.Rooms, roomTexts(lg, rm)...)
+	}
+	n.Barely, n.RoomsCut = v.Barely, v.RoomsCut && len(v.CaughtBy) > 0
 	return n
+}
+
+// roomLine is how far one thing about a rule that catches an incident
+// could change, as a person reads it: its "for", or one of its numbers.
+type roomLine struct {
+	Rule, Text string
+	// Little says a change Lapilli itself would try would lose the catch.
+	Little bool
+}
+
+// roomTexts are the lines of a rule's room: each number looked at, then its
+// "for".
+func roomTexts(l string, rm verdict.Room) []roomLine {
+	var out []roomLine
+	for _, n := range rm.ByNumber {
+		line := roomLine{Rule: rm.Rule, Little: n.Little(),
+			Text: tr(l, `its condition %s could have been %s at most and still caught it (its value reached %s)`, n.Compared(), n.MostCompared(), verdict.Number(n.Reached))}
+		if n.NextMissed() {
+			line.Text = tr(l, `its condition %s could have been %s at most and still caught it, but %s missed it (its value reached %s)`, n.Compared(), n.MostCompared(), verdict.Number(n.Next), verdict.Number(n.Reached))
+		}
+		if n.None() {
+			line.Text = tr(l, `its condition %s could not have been stricter and still caught it (its value reached %s)`, n.Compared(), verdict.Number(n.Reached))
+		}
+		out = append(out, line)
+	}
+	if f := rm.ByFor; f != nil {
+		line := roomLine{Rule: rm.Rule, Little: f.Little(rm.For),
+			Text: tr(l, `its "for" of %s could have been %s at most and still caught it`, verdict.Duration(rm.For), verdict.Duration(f.Longest))}
+		if f.NextMissed(rm.For) {
+			line.Text = tr(l, `its "for" of %s could have been %s at most and still caught it, but %s missed it`, verdict.Duration(rm.For), verdict.Duration(f.Longest), verdict.Duration(f.Next))
+		}
+		if f.None(rm.For) {
+			line.Text = tr(l, `its "for" of %s could not have been longer and still caught it`, verdict.Duration(rm.For))
+		}
+		out = append(out, line)
+	}
+	return out
 }
 
 // incidentBacktestKey is a backtest of the incident a page is asked to

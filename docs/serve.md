@@ -102,7 +102,10 @@ each rule looking back by its own `for`, to its end and a pad after, and no
 later than now less `--settle`), judged against the ledger's incidents, record
 and people's verdicts, and answers on the page: the rules that would catch
 it and how long after it started, those that would fire only once it was
-over, those that nearly would, and whether the rules now catch it as soon
+over, those that nearly would, how far each rule that would catch it could
+change its `for` and its numbers and still catch it (its room, with little
+room marked, and when every such rule has little, that it would be caught
+barely: [Room in a catch](how-it-judges.md#room-in-a-catch)), and whether the rules now catch it as soon
 as they did then, sooner or later by how much, or no longer. A rule that
 couldn't be replayed is named, and when nothing replayed catches it, or
 the rule that caught it then couldn't be replayed, the page says it isn't
