@@ -58,7 +58,25 @@ numbers before and after, which the agent or a person may post on the
 pull request. Lapilli posts nothing; without `post`, the items and the note say
 why. One check runs at a time, with `compare`'s.
 
-Nothing an agent asks for changes anything: `compare` and
+`--mcp-compare` also gives `incident`: it backtests one incident written
+down (`id`, as `incidents` gives it) with the rules in effect now, as the
+"Backtest it with the rules in effect now" button on its page does, over
+the incident's own hours, as `lapilli verdict --incident` does. It answers
+with `view`: the rules that would catch it and how long after it started
+(a negative delay is before), those that would fire only once it was over,
+those that nearly would (a shorter `for`, a nearer number), and `not_known`
+when nothing replayed caught it while a rule couldn't be replayed
+(`not_replayed` names them); `caught_then` is the first rule that caught it
+as the rules stood then, from the ledger. With `rule` and `expr`, `for` or
+both, the answer is `change` instead: every rule replayed as it is and as
+changed, and whether the change catches the incident both ways (and how
+much sooner or later), loses it, gains it, or isn't known; a change to
+nothing that decides when a rule fires answers `unchanged`, with nothing
+replayed. A Grafana rule isn't changed here, and an incident that isn't
+judged against, started before the runs began or is too recent is refused.
+One comparison runs at a time, with `compare`'s, within 25 seconds.
+
+Nothing an agent asks for changes anything: `compare`, `incident` and
 `test_expectation` replay and keep nothing. With `--mcp-propose editors`
 (or `admins`), `propose` keeps a change to one rule, or to what it says, or a new rule (kind `add`, where `places` says one may go, telling only whom the rules there tell, one of their contact points where every Grafana rule there names one (`places`' `must_tell`), its labels plain text, held to the expectations given: no one approves it while one is broken), as a proposal ([Changing rules](changing-rules.md)),
 marked as an agent's, for someone other than the person it acts for to

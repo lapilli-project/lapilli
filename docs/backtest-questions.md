@@ -87,6 +87,12 @@ it started, which fired only once it was over, which nearly caught it
 (a shorter `for`, a nearer number). With `--compare`, whether the fix a
 retro proposes catches it, and how much sooner.
 
+`lapilli serve` answers this one on the incident's page, "Backtest it with
+the rules in effect now": would the rules in effect now catch it, and
+sooner or later than they did then ([serve.md](serve.md)). An agent asks
+it with the `incident` tool, with or without a change to one rule
+([mcp.md](mcp.md)).
+
 ## Which number, which `for`?
 
 ```sh
