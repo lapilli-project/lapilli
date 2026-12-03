@@ -24,7 +24,10 @@
   parser and MetricsQL's: what the port takes reads within its bounds in
   both, and two expressions Lapilli reads as one are one AST in both, or
   refused by both. It runs on its seed cases in CI and for two minutes a
-  target each week. The main module takes no new dependency.
+  target each week. The main module takes no new dependency. It does the
+  same of the readers of LogQL against Loki 3.7.11's own parser: what the
+  port takes of a Loki rule names its streams and reads within its bounds,
+  and two Loki rules Lapilli reads as one are one AST to Loki.
 
 ### Changed
 
@@ -68,6 +71,11 @@
   Prometheus reads as `x[5m]` and MetricsQL refuses) and two minus signs on
   a number that `^` follows (`--2^x`, which both read as `-(-(2^x))`).
   `test/parsediff` found them.
+- The same of a Loki ruler's rule: a label filter right after a parser
+  (`| json | x="1"`, a parser and then a filter) was read as the parser
+  taking the label by an expression (`| json x="1"`), and a NUL byte, which
+  Loki refuses wherever it stands, was read in a comment. A change between
+  such forms is now backtested.
 
 ## [0.75.4] - 2026-12-02
 
