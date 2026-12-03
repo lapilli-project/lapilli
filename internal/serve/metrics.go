@@ -153,6 +153,7 @@ func (s *Server) metrics(w http.ResponseWriter, r *http.Request) {
 			// Each named signal's windows by state, and its start
 			// (lapilli_impact_windows, lapilli_impact_signal_start_timestamp_seconds).
 			rep.Settings = o.Settings()
+			rep.Settings.Ledger = true
 		}
 		var inEffect func(string) bool
 		if latest, ok, err := s.l.Latest(ctx); err == nil && ok {

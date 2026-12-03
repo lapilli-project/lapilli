@@ -185,10 +185,11 @@ func (s *Server) jobs(ctx context.Context, run bool) {
 	if err := s.l.PruneBacktests(ctx, s.now()); err != nil && ctx.Err() == nil {
 		s.log.Warn("letting go of the pull request backtests kept", "err", err)
 	}
-	// Once a start, the data floors the ledger keeps are worked out again
-	// by the unit in effect, as the leader's first round does: a ledger kept
-	// by weeks moves to days, or the reverse with --record-by-week. A
-	// replica that leads later finds it done (ledger.ReworkFloors).
+	// Once a term, the data floors the ledger keeps are worked out again by
+	// the unit in effect, as the leader's first round does: a ledger kept by
+	// weeks moves to days, or the reverse with --record-by-week. A replica
+	// that leads later finds it done, unless one of an older release led in
+	// between (ledger.ReworkFloors).
 	if !s.floorsReworked.Load() {
 		if n, err := s.l.ReworkFloors(ctx); err != nil {
 			s.fail("working the impact signals' data floors out again", err)

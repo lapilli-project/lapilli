@@ -390,11 +390,11 @@ func signalsKept(w io.Writer, r *Report, loc *time.Location) {
 }
 
 // recordedBy says, when the report was judged by the unit a firing's record
-// is kept by (lapilli verdict --record-by, lapilli serve), which: nothing
-// for a firing judged at its own time.
+// is kept by (lapilli verdict --record-by), which: nothing for a firing
+// judged at its own time, nor of lapilli serve's ledger, whose pages say it.
 func recordedBy(w io.Writer, r *Report) {
-	if s := r.Settings; s != nil && s.RecordBy != "" {
-		fmt.Fprintf(w, "Record: each firing is judged by the record of its %s, in %s\n", s.RecordBy, s.Zone)
+	if s := r.Settings; s != nil && s.RecordBy != "" && !s.Ledger {
+		fmt.Fprintf(w, "Record: each firing is judged by the record of its %s, in %s\n", s.RecordBy, hoursZone(s.Zone, r))
 	}
 }
 
@@ -428,16 +428,19 @@ func signalLeads(w io.Writer, r *Report) {
 // the record, when that is within the period: where the data of every
 // selector it reads begins; or that it keeps none, a selector it reads
 // having no data, unless the period's no record says so below, as it does
-// when anything fired. Nothing
-// when it keeps the record of all of the period, nor in lapilli serve's
-// digest (RecordBy), whose record by it starts where its ledger says.
+// when anything fired; with --record-by, from the first whole day (or
+// week) after that. Nothing when it keeps the record of all of the period,
+// nor in lapilli serve's digest (Ledger), whose record by it starts where
+// its ledger says.
 func impactKept(w io.Writer, r *Report, loc *time.Location) {
 	switch s := r.Settings; {
-	case s == nil, s.ByWeek, s.RecordBy != "":
+	case s == nil, s.Ledger:
 	case s.ImpactNoData:
 		if !r.NoRecord || !slices.ContainsFunc(r.Rules, func(rr RuleResult) bool { return rr.Firings > 0 }) {
 			fmt.Fprintln(w, "--impact keeps no record: a selector it reads has no data")
 		}
+	case s.ImpactFrom.After(r.From) && s.RecordBy != "":
+		fmt.Fprintf(w, "--impact keeps the record from %s, the first whole %s after the data of every selector it reads begins\n", s.ImpactFrom.In(loc).Format("2006-01-02 15:04"), s.RecordBy)
 	case s.ImpactFrom.After(r.From):
 		fmt.Fprintf(w, "--impact keeps the record from %s, where the data of every selector it reads begins\n", s.ImpactFrom.In(loc).Format("2006-01-02 15:04"))
 	}

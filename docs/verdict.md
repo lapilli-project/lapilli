@@ -197,7 +197,7 @@ The text report says it under its header, and `--json` has
 `settings.record_by` (`"day"` or `"week"`; it is there only with the flag).
 Without the flag a firing is judged at its own time and the report is as it
 was. It goes with `--incidents` or `--impact`, and with `--compare`,
-`--by-week`, `--incident`, `--sweep` and every output
+`--by-week`, `--incident`, `--sweep`, `--intervals` and every output
 ([design/samejudging.md](design/samejudging.md)).
 
 ## How it asks the history

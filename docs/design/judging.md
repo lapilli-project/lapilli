@@ -1265,8 +1265,9 @@ day.
 
 `lapilli verdict` judges a firing by the record at its own time. By day,
 serve and verdict say the same of every firing but those of these three
-cases (the first two held by `TestVerdictAndServeJudgeAlike`, which runs the same firings and
-incidents through both, in UTC and in Seoul):
+cases (held by `TestVerdictAndServeJudgeAlike`, which runs the same firings and
+incidents through both, in UTC and in Seoul, and with `lapilli verdict
+--record-by day` or `week` finds them alike in all three):
 
 1. **An incident later the same day.** A firing at 09:00 with an incident
    starting at 12:00: verdict has no record at 09:00, serve's day has.

@@ -45,6 +45,8 @@ func (s *Server) beginTerm(term int64) {
 // a single replica, leads from its start. failed is told of what makes
 // serve stop: the rules' history that can't be added.
 func (s *Server) lead(ctx context.Context, failed chan<- error) {
+	// The data floors, worked out again in this term's first round.
+	s.floorsReworked.Store(false)
 	// The sources' reads are those of the term before, taken as the term
 	// began (beginTerm).
 	if s.l.Shared() {

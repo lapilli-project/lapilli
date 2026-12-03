@@ -739,6 +739,11 @@ type Settings struct {
 	// its own time's (lapilli verdict).
 	ByWeek   bool   `json:"record_by_week,omitempty"`
 	RecordBy string `json:"record_by,omitempty"`
+	// Ledger says the report is lapilli serve's, of its ledger: its record
+	// by an impact signal starts where the ledger says, and the unit it is
+	// kept by is said on serve's pages, so its text says neither. Not in
+	// its JSON.
+	Ledger bool `json:"-"`
 	// ImpactSignals are the named impact signals, each with its "for", its
 	// match (null for the match in effect), whether it keeps the record,
 	// and from when it does; ImpactRules the rule entries, in order. None

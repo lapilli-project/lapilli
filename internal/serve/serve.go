@@ -509,8 +509,10 @@ type Server struct {
 	boot string
 	// rejudge is set when the settings that decide the stones changed.
 	rejudge atomic.Bool
-	// floorsReworked is whether this process worked the impact signals' data
-	// floors out again (ledger.ReworkFloors), once.
+	// floorsReworked is whether this replica worked the impact signals' data
+	// floors out again (ledger.ReworkFloors) in the term it leads: once a
+	// term, so that what a replica of an older release wrote while it led
+	// in between is moved again.
 	floorsReworked atomic.Bool
 	// comparing is held while an agent's proposed change is replayed.
 	comparing sync.Mutex

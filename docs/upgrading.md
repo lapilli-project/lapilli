@@ -314,8 +314,8 @@ first day and the Monday after it, which were counted and not judged, are
 judged. `lapilli verdict --record-by day|week` judges as serve does
 ([design/samejudging.md](design/samejudging.md)).
 
-`lapilli verdict` is unchanged: it judges by the record at the firing's own
-time.
+`lapilli verdict` without `--record-by` is unchanged: it judges by the
+record at the firing's own time.
 
 ## The Helm chart
 

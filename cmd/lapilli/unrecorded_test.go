@@ -254,6 +254,16 @@ func TestVerdictImpactDataBegins(t *testing.T) {
 	if _, text := verdictOf(impactHistory{begins: begins}, ""); !strings.Contains(text, "--impact keeps the record from 2026-11-01 12:00, where the data of every selector it reads begins") {
 		t.Errorf("text:\n%s", text)
 	}
+	// With --record-by, from the first whole day (or week) after it, and
+	// said so: the floor serve would take (docs/design/samejudging.md).
+	for flag, want := range map[string]string{
+		"--record-by=day":  "--impact keeps the record from 2026-11-02 00:00, the first whole day after the data of every selector it reads begins",
+		"--record-by=week": "--impact keeps the record from 2026-11-02 00:00, the first whole week after the data of every selector it reads begins",
+	} {
+		if _, text := verdictOf(impactHistory{begins: begins}, flag); !strings.Contains(text, want) {
+			t.Errorf("%s, text:\n%s", flag, text)
+		}
+	}
 
 	// Data all along: the record from where it was first read, and nothing
 	// said of it, as before.
@@ -286,6 +296,9 @@ func TestVerdictImpactDataBegins(t *testing.T) {
 	}
 	if _, text := verdictOf(impactHistory{noData: true}, ""); !strings.Contains(text, verdict.NoRecordNoDataText) || strings.Contains(text, verdict.NoRecordText) {
 		t.Errorf("no data, text:\n%s", text)
+	}
+	if _, text := verdictOf(impactHistory{noData: true}, "--record-by=day"); !strings.Contains(text, verdict.NoRecordNoDataText) || strings.Contains(text, verdict.NoRecordText) {
+		t.Errorf("no data, --record-by=day, text:\n%s", text)
 	}
 }
 

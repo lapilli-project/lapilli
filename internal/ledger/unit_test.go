@@ -152,6 +152,7 @@ func TestVerdictAndServeJudgeAlike(t *testing.T) {
 		name           string
 		verdict, serve func(l *Ledger, loc *time.Location) verdict.Options
 		alike          bool
+		week           bool
 	}
 	unit := func(week bool) func(l *Ledger, loc *time.Location) verdict.Options {
 		return func(l *Ledger, loc *time.Location) verdict.Options {
@@ -171,9 +172,9 @@ func TestVerdictAndServeJudgeAlike(t *testing.T) {
 		}
 	}
 	modes := []mode{
-		{"its own time", func(*Ledger, *time.Location) verdict.Options { return opts }, serveUnit(false), false},
-		{"--record-by day", unit(false), serveUnit(false), true},
-		{"--record-by week", unit(true), serveUnit(true), true},
+		{"its own time", func(*Ledger, *time.Location) verdict.Options { return opts }, serveUnit(false), false, false},
+		{"--record-by day", unit(false), serveUnit(false), true, false},
+		{"--record-by week", unit(true), serveUnit(true), true, true},
 	}
 	for _, loc := range []*time.Location{time.UTC, seoul} {
 		// Local midnight of the incident's day.
@@ -181,15 +182,27 @@ func TestVerdictAndServeJudgeAlike(t *testing.T) {
 		start := d0.Add(12 * hour)
 		inc := incident.Incident{ID: "INC-1", Start: start, End: start.Add(hour), Labels: incident.Labels{"service": {"b"}}}
 		ends := inc.End.Add(verdict.RecordLookback)
-		// Two scenarios, each in a ledger of its own: an incident written
-		// down, and an impact signal that keeps the record from 15:00.
+		// Three scenarios, each in a ledger of its own: an incident written
+		// down, an impact signal that keeps the record from 15:00, and one
+		// whose data begins at 15:00, each side taking its floor from there
+		// as it does (ownFloor: lapilli verdict at the data's start, or with
+		// --record-by by ledger.FloorIn; lapilli serve by DayOnOrAfter, or
+		// WeekOnOrAfter with --record-by-week).
+		midDay := []firingAt{
+			{"the day before", d0.Add(-hour), false},
+			{"the same day, before it", d0.Add(14 * hour), false},
+			{"the same day, after it", d0.Add(16 * hour), true},
+			{"the day after", d0.Add(25 * hour), false},
+			{"a week after", d0.AddDate(0, 0, 8), false},
+		}
 		scenarios := []struct {
 			name       string
 			incs       []incident.Incident
 			impactFrom time.Time
+			ownFloor   bool
 			fires      []firingAt
 		}{
-			{"an incident", []incident.Incident{inc}, time.Time{}, []firingAt{
+			{"an incident", []incident.Incident{inc}, time.Time{}, false, []firingAt{
 				{"the day before, late", d0.Add(-time.Minute), false},
 				{"the day before, just after midnight", d0.Add(-23*hour - 59*time.Minute), false},
 				{"the same day, before the incident", d0.Add(time.Minute), true},
@@ -200,13 +213,8 @@ func TestVerdictAndServeJudgeAlike(t *testing.T) {
 				{"the day it ends its two weeks, after them", ends.Add(30 * time.Minute), true},
 				{"the next day", d0.AddDate(0, 0, 15).Add(time.Hour), false},
 			}},
-			{"an impact signal read from mid-day", nil, d0.Add(15 * hour), []firingAt{
-				{"the day before", d0.Add(-hour), false},
-				{"the same day, before it", d0.Add(14 * hour), false},
-				{"the same day, after it", d0.Add(16 * hour), true},
-				{"the day after", d0.Add(25 * hour), false},
-				{"a week after", d0.AddDate(0, 0, 8), false},
-			}},
+			{"an impact signal read from mid-day", nil, d0.Add(15 * hour), false, midDay},
+			{"an impact signal whose data begins mid-day", nil, d0.Add(15 * hour), true, midDay},
 		}
 		for _, sc := range scenarios {
 			l := open(t, loc)
@@ -232,6 +240,15 @@ func TestVerdictAndServeJudgeAlike(t *testing.T) {
 				vo, so := m.verdict(l, loc), m.serve(l, loc)
 				vo.From, vo.To, vo.Zone, vo.ImpactFrom = from, to, loc, sc.impactFrom
 				so.ImpactFrom = sc.impactFrom
+				if sc.ownFloor {
+					if m.alike {
+						vo.ImpactFrom = FloorIn(loc, m.week)(sc.impactFrom)
+					}
+					so.ImpactFrom = l.DayOnOrAfter(sc.impactFrom)
+					if m.week {
+						so.ImpactFrom = l.WeekOnOrAfter(sc.impactFrom)
+					}
+				}
 				vrep := verdict.Judge(nil, fs, sc.incs, vo)
 				srep, err := l.Report(ctx, from, to, so, true)
 				if err != nil {
