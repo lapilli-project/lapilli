@@ -175,6 +175,31 @@ with `--compare`, `--alerts`, `--firings`, `--markdown`, `--csv`,
 `--check-content` or `--redact`, and `lapilli serve` doesn't take it
 ([docs/design/backtestcases.md](design/backtestcases.md)).
 
+## The same numbers as `lapilli serve`
+
+A firing that caught nothing is judged only where the record was kept.
+`lapilli verdict` asks at the firing's own time; `lapilli serve` asks of
+the firing's day in `--tz` (its week with `--record-by-week`). So an
+incident later the same day, the day an incident's two weeks end, and an
+impact signal read from mid-day give two numbers for the same firings.
+`--record-by day` (or `week`) judges as serve does, so that a number you
+read in CI and one on serve's pages, or one you check by hand, are the
+same:
+
+```bash
+lapilli verdict --rules rules/ --prometheus http://prometheus:9090 \
+  --incidents incidents.yaml --tz Asia/Seoul --record-by day
+```
+
+With `--impact`, the signal keeps the record from the first whole day (or
+week) after its data begins, as serve does, not from that sample's time.
+The text report says it under its header, and `--json` has
+`settings.record_by` (`"day"` or `"week"`; it is there only with the flag).
+Without the flag a firing is judged at its own time and the report is as it
+was. It goes with `--incidents` or `--impact`, and with `--compare`,
+`--by-week`, `--incident`, `--sweep` and every output
+([design/samejudging.md](design/samejudging.md)).
+
 ## How it asks the history
 
 A replay asks for each query a day at a time, once for every rule that needs

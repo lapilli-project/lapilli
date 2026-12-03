@@ -459,6 +459,15 @@ Judging:
   --linked-only       an incident that lists the alerts its tool linked to
                       it is caught by those alone, not by any other firing
                       at the time; one that lists none is caught as ever
+  --record-by day|week
+                      judge a firing that caught nothing by the record of
+                      its day in --tz (or its week, from Monday), as
+                      lapilli serve does, not at the firing's own time: an
+                      incident later the same day, or the day its two
+                      weeks end, keeps it; with --impact, the signal keeps
+                      the record from the first whole day (or week) after
+                      its data begins. Without it, each firing is judged
+                      at its own time. Goes with --incidents or --impact
   --refire DUR        a firing this soon after the same alert resolved counts
                       as refired (default 1h)
   --rule REGEX        only rules whose name matches
