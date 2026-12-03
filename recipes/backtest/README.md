@@ -210,6 +210,15 @@ And, as wanted:
   it could be in, 95%, beside it (`--intervals`). With `LAPILLI_SERVE`,
   the request's `intervals`, with `precision_interval` in the report, and
   asked again without it of a serve that doesn't know it, as `BY_WEEK`.
+- `ROOM=true` (or `1`): the comment also has "Still caught, with little
+  room now": of the incidents a rule that differs still catches after the
+  change, those with little room now that had none before, with how far
+  the rule's `for` and its numbers could go and still catch them, before
+  and after (`lapilli verdict --compare --room`;
+  [compare.md](../../docs/compare.md#still-caught-with-little-room-now)).
+  It nothing fails on. It costs questions of the history, within the
+  run's timeout. With `LAPILLI_SERVE`, the request's `room`, asked again
+  without it of a serve that doesn't know it, as `BY_WEEK`.
 - `STATUS=true` (or `1`): a commit status on the pull request's head
   commit too, `lapilli/backtest` (`lapilli/backtest/KEY` with a `KEY` of
   its own), success or failure as the job ends, with why, linking to the

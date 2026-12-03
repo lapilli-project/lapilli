@@ -216,7 +216,7 @@ func (s *Server) backtestCompared(ctx context.Context, pr *prepared, from, to ti
 		return &verdict.Comparison{From: from, To: to, Same: len(pr.same), ChangedOnly: true,
 			Rules: []verdict.RuleChange{}, Incidents: []verdict.IncidentChange{}}, nil
 	}
-	return s.replayCompared(ctx, s.btPort.lane, s.btPort.parallel, pr.gone, pr.came, len(pr.same), from, to, s.backtestTimeout(), o)
+	return s.replayComparedRoom(ctx, s.btPort.lane, s.btPort.parallel, pr.gone, pr.came, len(pr.same), from, to, s.backtestTimeout(), o, pr.room)
 }
 
 // unreadByServe is, in a backtest's comment, why a rule whose query the
@@ -291,6 +291,15 @@ func (s *Server) backtestResult(ctx context.Context, cmp *verdict.Comparison, pr
 		cmp.ByWeeks()
 	}
 	verdict.ForComment(cmp, unreadByServe, scrubFor(pr.reasons), nil)
+	// A room's labels are those of a series a rule read: no label is said.
+	for i := range cmp.Rooms {
+		cmp.Rooms[i].After.Labels = nil
+		if cmp.Rooms[i].Before != nil {
+			b := *cmp.Rooms[i].Before
+			b.Labels = nil
+			cmp.Rooms[i].Before = &b
+		}
+	}
 	cmp.Unreplayed = cmp.UnreplayedRules()
 	if pr.intervals {
 		cmp.WithIntervals()

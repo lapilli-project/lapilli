@@ -1330,6 +1330,7 @@ type compareIn struct {
 	Rules  string   `json:"rules,omitempty" jsonschema:"the changed or new rules, as a Prometheus rule file: groups, each with a name and rules"`
 	Remove []string `json:"remove,omitempty" jsonschema:"the names of rules to take away"`
 	Days   int      `json:"days,omitempty" jsonschema:"how many days before now to replay over: 7 when not given, 14 at most"`
+	Room   bool     `json:"room,omitempty" jsonschema:"also say which catches the change keeps with little room now (rooms in the answer): of the incidents a rule that differs still catches after the change, those where it has little room now that it had none before, with how far its for and its numbers could go and still catch them, before and after, and the other rules that catch it. It looks at the history again, within the same time"`
 	ByWeek bool     `json:"by_week,omitempty" jsonschema:"also cut the comparison by week (by_week in the answer): each week's firings, those that caught something and nothing, and incidents lost or gained, before and after, of the rules that differ. Weeks are counted back from now; over 14 days at most, so give days 14 for two whole weeks"`
 }
 
@@ -1360,6 +1361,10 @@ type compareOut struct {
 	ByWeek []verdict.Week `json:"by_week,omitempty" jsonschema:"given when asked for: the comparison cut by week, counted back from the end of the period; a week left over at its start, under a week long, is short: true, and has no part in a tally. Counts alone"`
 	// WeekTally is given with ByWeek.
 	WeekTally *verdict.WeekTally `json:"week_tally,omitempty" jsonschema:"given with by_week: the whole weeks added up, those with fewer firings that caught nothing after the change, as many and more, those with too few to count, and left_out, the rules that differ that couldn't be replayed on a side and are in no week's count"`
+	// Rooms, RoomTally and RoomsCut are given only when asked for (room).
+	Rooms     []verdict.CompareRoom `json:"rooms,omitempty" jsonschema:"given when asked for: the incidents a rule that differs still catches after the change with little room now that it had none before: the rule's room before (not given for a rule added) and after, how far its for (by_for) and its numbers (by_number) could go and still catch the incident, and others, the other rules that aren't noisy and catch it after the change"`
+	RoomTally *verdict.RoomTally    `json:"room_tally,omitempty" jsonschema:"given with room: how many incidents a rule that differs still catches were looked at for room (looked), how many have little room now (little_now), how many of those had little room before too (little_before), and cut, true when the bounds or the time ran out before every one was looked at"`
+	RoomsCut  bool                  `json:"rooms_cut,omitempty" jsonschema:"given with room: the room wasn't worked out for every incident in time"`
 	// Not given when no change has been measured yet.
 	TrackRecord *verdict.TrackRecord `json:"track_record,omitempty" jsonschema:"how the changes to rules measured after they were carried out came out against their backtests: measured, as_predicted, fired_more and fired_fewer, counts of all of them. How far a backtest here has held; not about this one"`
 }
@@ -1457,9 +1462,22 @@ func (s *Server) toolCompare(ctx context.Context, _ *mcp.CallToolRequest, in com
 		return nil, out, err
 	}
 	// The firings are kept to cut by week, then dropped as replayChange does.
-	cmp, err := s.replayCompared(ctx, s.h, s.cfg.Parallel, gone, came, len(same), out.From, out.To, min(s.cfg.Timeout, compareTime), o)
+	cmp, err := s.replayComparedRoom(ctx, s.h, s.cfg.Parallel, gone, came, len(same), out.From, out.To, min(s.cfg.Timeout, compareTime), o, in.Room)
 	if err != nil {
 		return nil, out, err
+	}
+	if in.Room && cmp.RoomCounts != nil {
+		// No label of a series a rule read.
+		for _, r := range cmp.Rooms {
+			r.After.Labels = nil
+			if r.Before != nil {
+				b := *r.Before
+				b.Labels = nil
+				r.Before = &b
+			}
+			out.Rooms = append(out.Rooms, r)
+		}
+		out.RoomTally, out.RoomsCut = cmp.RoomCounts, cmp.RoomsCut
 	}
 	if in.ByWeek {
 		// The tally is the summary's: one made for it when there is none.

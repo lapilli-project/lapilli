@@ -20,6 +20,20 @@
   effect now, in every language, and MCP's `incident` returns `rooms` and
   `caught_barely`. Without `--room`, the report is as it was
   ([docs/design/room.md](docs/design/room.md)).
+- `lapilli verdict --compare --room` says which catches a change keeps with
+  little room now: of the incidents a rule that differs (changed or added)
+  still catches after the change, the first twenty, it works out the room of
+  those rules after the change and before it, and lists the catches that have
+  little room now and didn't before (`for 5m → 40m at most` → `for 10m → 12m
+  at most`), with the other rules that caught the incident, and a line with
+  how many incidents were looked at and how many have little room now or had
+  it before too. `rooms` and `rooms_cut` in `--json`, the counts as the
+  summary's `rooms`, a "Still caught, with little room now" section in
+  `--markdown` (folded past ten rows), hidden by `--redact`. Within
+  `--timeout`, nothing fails on it, and `--room` now goes with `--compare` and
+  `--by-week`. `ROOM=true` in the backtest recipes (the action's `room`), `room`
+  in a backtest asked of `lapilli serve` and in MCP's `compare`. Without
+  `--room`, the report is as it was ([docs/compare.md](docs/compare.md#still-caught-with-little-room-now)).
 - The GitHub Action as its own repository for GitHub Marketplace,
   `lapilli-project/backtest-action`, released with each release by
   `recipes/backtest/marketplace/publish.sh`: a wrapper whose `action.yml`

@@ -151,7 +151,7 @@ func withoutCI(env []string) []string {
 		}
 		switch k {
 		case "CI", "TF_BUILD", "PR", "PATHS", "INCIDENTS", "KEY", "REPO", "TARGET", "TARGET_BRANCH", "FAIL_ON_ERROR", "IMPACT", "IMPACT_FOR", "MATCH",
-			"FAIL_MISSED", "BY_WEEK", "INTERVALS", "STATUS", "STATUS_SHA", "STATUS_URL", "ALERTMANAGER_CONFIG":
+			"FAIL_MISSED", "BY_WEEK", "INTERVALS", "ROOM", "STATUS", "STATUS_SHA", "STATUS_URL", "ALERTMANAGER_CONFIG":
 			ci = true
 		}
 		if !ci {
@@ -1411,10 +1411,10 @@ func TestSummaryDocumented(t *testing.T) {
 	ty := reflect.TypeOf(verdict.Summary{})
 	for i := range ty.NumField() {
 		tag := strings.Split(ty.Field(i).Tag.Get("json"), ",")
-		// The notifications worked out, and the weeks of --by-week, are the
-		// fields that are left out when there are none: a summary without
-		// them is what it was.
-		if (ty.Field(i).Name == "Notifications" || ty.Field(i).Name == "Weeks") && len(tag) == 2 && tag[1] == "omitempty" {
+		// The notifications worked out, the weeks of --by-week and the rooms
+		// of --room are the fields that are left out when there are none: a
+		// summary without them is what it was.
+		if (ty.Field(i).Name == "Notifications" || ty.Field(i).Name == "Weeks" || ty.Field(i).Name == "Rooms") && len(tag) == 2 && tag[1] == "omitempty" {
 			tag = tag[:1]
 		} else if len(tag) != 1 || tag[0] == "" {
 			t.Errorf("%s: %q, want a name and nothing else (no omitempty: every field is always there)", ty.Field(i).Name, tag)

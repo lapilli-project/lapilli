@@ -130,7 +130,7 @@ func (s *serveStandIn) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			s.t.Errorf("a body that isn't JSON: %v\n%s", err, b)
 		}
 		for k := range body {
-			if !slices.Contains([]string{"before", "after", "expect", "expect_before", "rules_select", "days", "tz", "pull_request", "commit", "fail_missed", "by_week", "intervals"}, k) {
+			if !slices.Contains([]string{"before", "after", "expect", "expect_before", "rules_select", "days", "tz", "pull_request", "commit", "fail_missed", "by_week", "intervals", "room"}, k) {
 				s.t.Errorf("a field serve doesn't take: %s", k)
 			}
 		}
@@ -912,9 +912,9 @@ func TestBacktestServeRecipeFailMissed(t *testing.T) {
 	}
 }
 
-// BY_WEEK and INTERVALS through serve: the request has by_week and
-// intervals when asked, and neither when not; a serve that doesn't know
-// them is sent the request again without them, and the job's log says so,
+// BY_WEEK, INTERVALS and ROOM through serve: the request has by_week,
+// intervals and room when asked, and none when not; a serve that doesn't
+// know them is sent the request again without them, and the job's log says so,
 // as the comment is then as it was without.
 func TestBacktestServeRecipeByWeekIntervals(t *testing.T) {
 	parallel(t)
@@ -935,15 +935,20 @@ func TestBacktestServeRecipeByWeekIntervals(t *testing.T) {
 		post     []serveAnswer
 		settings []string
 		by, iv   any // what the last request had
+		room     any
 		says     string
 	}{
-		{"neither", []serveAnswer{accepted}, nil, nil, nil, ""},
-		{"by week", []serveAnswer{accepted}, []string{"BY_WEEK=true"}, true, nil, ""},
-		{"intervals", []serveAnswer{accepted}, []string{"INTERVALS=1"}, nil, true, ""},
-		{"both", []serveAnswer{accepted}, []string{"BY_WEEK=1", "INTERVALS=true"}, true, true, ""},
-		{"serve takes no by_week", []serveAnswer{unknown("by_week"), accepted}, []string{"BY_WEEK=true", "INTERVALS=true"}, nil, nil,
+		{"neither", []serveAnswer{accepted}, nil, nil, nil, nil, ""},
+		{"by week", []serveAnswer{accepted}, []string{"BY_WEEK=true"}, true, nil, nil, ""},
+		{"intervals", []serveAnswer{accepted}, []string{"INTERVALS=1"}, nil, true, nil, ""},
+		{"room", []serveAnswer{accepted}, []string{"ROOM=true"}, nil, nil, true, ""},
+		{"room off", []serveAnswer{accepted}, []string{"ROOM=false"}, nil, nil, nil, ""},
+		{"all", []serveAnswer{accepted}, []string{"BY_WEEK=1", "INTERVALS=true", "ROOM=1"}, true, true, true, ""},
+		{"serve takes no by_week", []serveAnswer{unknown("by_week"), accepted}, []string{"BY_WEEK=true", "INTERVALS=true"}, nil, nil, nil,
 			"asking again without them"},
-		{"serve takes no intervals", []serveAnswer{unknown("intervals"), accepted}, []string{"INTERVALS=true"}, nil, nil,
+		{"serve takes no intervals", []serveAnswer{unknown("intervals"), accepted}, []string{"INTERVALS=true"}, nil, nil, nil,
+			"asking again without them"},
+		{"serve takes no room", []serveAnswer{unknown("room"), accepted}, []string{"ROOM=true", "BY_WEEK=true"}, nil, nil, nil,
 			"asking again without them"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -954,13 +959,16 @@ func TestBacktestServeRecipeByWeekIntervals(t *testing.T) {
 				t.Fatalf("%v, want it to end well saying %q\n%s", err, c.says, out)
 			}
 			sent := srv.sent()
-			if sent["by_week"] != c.by || sent["intervals"] != c.iv {
-				t.Errorf("by_week %v and intervals %v sent, want %v and %v", sent["by_week"], sent["intervals"], c.by, c.iv)
+			if sent["by_week"] != c.by || sent["intervals"] != c.iv || sent["room"] != c.room {
+				t.Errorf("by_week %v, intervals %v and room %v sent, want %v, %v and %v", sent["by_week"], sent["intervals"], sent["room"], c.by, c.iv, c.room)
 			}
 		})
 	}
 	if out, err := rr.run([]string{"PATHS=alerts", "BY_WEEK=maybe"}); err == nil || !strings.Contains(out, "BY_WEEK maybe: want true or false") {
 		t.Errorf("a BY_WEEK that isn't true or false: %v\n%s", err, out)
+	}
+	if out, err := rr.run([]string{"PATHS=alerts", "ROOM=maybe"}); err == nil || !strings.Contains(out, "ROOM maybe: want true or false") {
+		t.Errorf("a ROOM that isn't true or false: %v\n%s", err, out)
 	}
 }
 

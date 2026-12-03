@@ -196,6 +196,22 @@ func TestMCP(t *testing.T) {
 			t.Errorf("by_week holds %d → %d firings and %d lost: %s", before, after, lost, text)
 		}
 	}
+	// Room only when asked for: the catches of the rules that differ, before
+	// and after, with no label of a series.
+	if _, text, cmp := compare(map[string]any{"rules": longer}); cmp.Rooms != nil || cmp.RoomTally != nil || strings.Contains(text, "room") {
+		t.Errorf("room, not asked for: %s", text)
+	}
+	// A "for" of 30m still catches INC-1, with little room: 1h would miss
+	// it. Before, the rule was noisy and had none looked at.
+	failed, text, cmp := compare(map[string]any{"rules": strings.Replace(longer, "15m", "30m", 1), "room": true})
+	if failed || cmp.RoomTally == nil || cmp.RoomTally.Looked != 1 || cmp.RoomTally.LittleNow != 1 || cmp.RoomTally.LittleBefore != 0 || cmp.RoomsCut ||
+		len(cmp.Rooms) != 1 || cmp.Rooms[0].Rule != "Errors" || cmp.Rooms[0].Incident != "INC-1" || cmp.Rooms[0].Before != nil ||
+		cmp.Rooms[0].After.ByFor == nil || cmp.Rooms[0].After.ByFor.Longest != 40*60*1e9 || !cmp.Rooms[0].After.Little {
+		t.Errorf("room: %s %+v", text, cmp)
+	}
+	if strings.Contains(text, `"labels"`) || strings.Contains(text, "checkout") {
+		t.Errorf("a label of a series in %s", text)
+	}
 	added := strings.Replace(longer, "alert: Errors", "alert: MoreErrors", 1)
 	if failed, text, cmp := compare(map[string]any{"rules": added}); failed || len(cmp.Rules) != 1 ||
 		cmp.Rules[0].Rule != "MoreErrors" || cmp.Rules[0].Before != nil || cmp.Rules[0].After == nil || cmp.Note != "" {

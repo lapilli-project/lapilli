@@ -158,6 +158,9 @@ func CompareMarkdown(w io.Writer, c *Comparison, loc *time.Location) error {
 	if s.MissedChecked {
 		parts = append(parts, missedPart(c, loc))
 	}
+	if c.RoomCounts != nil {
+		parts = append(parts, roomsMarkdown(c))
+	}
 
 	if len(p.shown) > 0 {
 		sev := slices.ContainsFunc(p.shown, func(rc RuleChange) bool {

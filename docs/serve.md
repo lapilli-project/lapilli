@@ -1462,7 +1462,7 @@ written in a tracker, only for an entry that says `incident_titles:
 true`. With `by_week` in the request (the recipes' `BY_WEEK`) it also
 holds the comparison cut by week, folded, and the JSON `by_week`; with
 `intervals` (`INTERVALS`) each precision has its range, and the JSON
-`precision_interval` ([pull request backtests](pr-backtests.md#week-by-week-and-ranges-in-the-comment)). Once any change has been measured, it ends with a line of how many
+`precision_interval` ([pull request backtests](pr-backtests.md#week-by-week-and-ranges-in-the-comment)); with `room` (`ROOM`) it says which catches the change keeps with little room now, and the JSON has `rooms`, with no label of a series ([compare.md](compare.md#still-caught-with-little-room-now)). Once any change has been measured, it ends with a line of how many
 came out as predicted, how many fired more and how many fewer (counts: no
 rule, no incident; the JSON has them as `track_record`). No label of a series a rule read, no word of what the history
 answered, nothing of where it is; the JSON leaves out each side's

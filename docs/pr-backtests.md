@@ -218,6 +218,7 @@ What a tool reads is stable:
   | `missed_not_known` | of the incidents a rule caught before the change, those no rule replayed catches after it while a rule after it couldn't be replayed (through lapilli serve, or a rule left alone that serve's record can't settle couldn't be replayed either): not known to be missed, failing nothing; 0 when `missed_checked` is false |
   | `missed_limited` | of `missed_not_known`, those left so because lapilli serve's replay of the rules left alone reached its limit; 0 when `missed_checked` is false, or none were |
   | `weeks` | with `--by-week` only (through lapilli serve, `BY_WEEK`, the request's `by_week`), left out else: the tally of the weekly cut over the whole weeks, `weeks`, `fewer_black`, `as_many_black`, `more_black`, `too_few`, `left_out` (rules that differ and couldn't be replayed, left out of the counts) and `lost_in` (the start of each week an incident is lost in); `--json` has the weeks themselves as `by_week` ([Week by week](compare.md#week-by-week)) |
+  | `rooms` | with `--room` only (through lapilli serve, `ROOM`, the request's `room`), left out else: what it looked at, `looked` (incidents a rule that differs still catches, looked at for room), `little_now` (those with little room now), `little_before` (of those, the ones whose little room isn't new) and `cut` (the bounds or the time ran out); `--json` has the rows as `rooms` and `rooms_cut` ([Still caught, with little room now](compare.md#still-caught-with-little-room-now)) |
 
 - When nothing changed, `--markdown` writes that line and exactly:
 
@@ -252,7 +253,7 @@ abbreviations are said, `CEST (+02:00) → CET (+01:00)`.
 
 ## Week by week and ranges, in the comment
 
-Two settings add to the comment what `lapilli verdict` adds with flags,
+Three settings add to the comment what `lapilli verdict` adds with flags,
 both off unless asked for, and the comment is byte for byte what it was
 without them:
 
@@ -263,6 +264,14 @@ without them:
   summary. Through lapilli serve it is the request's `by_week`. Weeks are
   set side by side only with two whole weeks: give `since: 14d` (the
   action's default, `7d`, is one week).
+- `ROOM=true` (the action's `room`): the comment also has "Still caught,
+  with little room now": of the incidents a rule that differs still catches
+  after the change, those with little room now that had none before, with how
+  far the rule's `for` and its numbers could go and still catch them
+  (`--room`, [compare.md](compare.md#still-caught-with-little-room-now)); the
+  report has them as `rooms` and `rooms_cut`, their count as `rooms` of the
+  summary. Nothing fails on it. It looks at the history again, within the
+  run's timeout. Through lapilli serve it is the request's `room`.
 - `INTERVALS=true` (the action's `intervals`): each precision has the 95%
   range it could be in beside it (`--intervals`), `precision_interval` in
   the report. Through lapilli serve it is the request's `intervals`.

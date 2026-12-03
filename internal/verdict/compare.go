@@ -85,6 +85,14 @@ type Comparison struct {
 	// first: a leading part of the period under a week is a row of its own.
 	// Left out without --by-week.
 	ByWeek []Week `json:"by_week,omitempty"`
+	// Rooms are the incidents a rule that differs still catches after the
+	// change with little room now that it didn't have before (--room,
+	// SetRooms); RoomsCut says the bounds or the time ran out before every
+	// incident was looked at. RoomCounts, the tally, is Summary.Rooms: nil
+	// without --room.
+	Rooms      []CompareRoom `json:"rooms,omitempty"`
+	RoomsCut   bool          `json:"rooms_cut,omitempty"`
+	RoomCounts *RoomTally    `json:"-"`
 	// TrackRecord is how the changes to rules lapilli serve measured came
 	// out against their backtests, when it is given: set by serve for a
 	// pull request backtested through it and for its MCP's compare, never
@@ -262,6 +270,10 @@ type Summary struct {
 	// change, as many, more, and which are too few to say. Left out without
 	// --by-week.
 	Weeks *WeekTally `json:"weeks,omitempty"`
+	// Rooms is what --room looked at (SetRooms): the incidents a rule that
+	// differs still catches, how many have little room now and how many
+	// had it before too. Left out without --room.
+	Rooms *RoomTally `json:"rooms,omitempty"`
 }
 
 // Summarize sets c.Summary from the rest of c; incidents says whether
@@ -280,6 +292,7 @@ func (c *Comparison) Summarize(incidents bool) {
 		s.FiringsAfter = len(c.After.Firings)
 	}
 	s.Notifications = c.summaryNotifications()
+	s.Rooms = c.RoomCounts
 	c.Summary = s
 }
 
@@ -889,6 +902,9 @@ func Compare(before, after *Report, changed []string, same int) *Comparison {
 // judged: no catches, no precision, nothing of incidents.
 func CompareText(w io.Writer, c *Comparison, loc *time.Location) error {
 	if err := compareText(w, c, loc); err != nil {
+		return err
+	}
+	if err := roomsText(w, c); err != nil {
 		return err
 	}
 	if s := c.TrackRecord.Text(); s != "" {

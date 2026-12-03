@@ -1,6 +1,7 @@
 package serve
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -85,4 +86,53 @@ func hasInterval(rep map[string]any) bool {
 		}
 	}
 	return false
+}
+
+// room of a pull request backtest's request: the comment gains "Still
+// caught, with little room now", the report rooms and the summary's tally,
+// with no label of a series; without it, none of them.
+func TestBacktestRoom(t *testing.T) {
+	parallel(t)
+	b := btServing(t, rulesOf(errorsRule))
+	longer := strings.Replace(errorsRule, "for: 2m", "for: 30m", 1)
+	ask := func(more map[string]any) (string, map[string]any) {
+		m := map[string]any{"days": 3}
+		for k, v := range more {
+			m[k] = v
+		}
+		return b.done(t, b.plain, btBody(rulesOf(errorsRule), rulesOf(longer), m))
+	}
+	plainMD, plainRep := ask(nil)
+	if strings.Contains(plainMD, "little room") {
+		t.Errorf("room, not asked for:\n%s", plainMD)
+	}
+	if _, ok := plainRep["rooms"]; ok {
+		t.Errorf("rooms in a report not asked for: %v", plainRep["rooms"])
+	}
+	if sum, _ := plainRep["summary"].(map[string]any); sum["rooms"] != nil {
+		t.Errorf("summary rooms not asked for: %v", sum["rooms"])
+	}
+	if md, _ := ask(map[string]any{"room": false}); md != plainMD {
+		t.Errorf("false is not as if left out:\n%s\n%s", md, plainMD)
+	}
+
+	md, rep := ask(map[string]any{"room": true})
+	for _, w := range []string{"#### Still caught, with little room now", "| `INC-1` | `Errors` |", "for 30m → 40m at most",
+		"Of 1 incident the changed rules still catch, looked at for room: 1 has little room now, 0 had little room before too."} {
+		if !strings.Contains(md, w) {
+			t.Errorf("no %q in the comment:\n%s", w, md)
+		}
+	}
+	rooms, _ := rep["rooms"].([]any)
+	sum, _ := rep["summary"].(map[string]any)
+	tally, _ := sum["rooms"].(map[string]any)
+	if len(rooms) != 1 || tally["looked"] != float64(1) || tally["little_now"] != float64(1) {
+		t.Errorf("the report's rooms %v, summary rooms %v", rooms, sum["rooms"])
+	}
+	if js, _ := json.Marshal(rep); strings.Contains(string(js), `"labels"`) || strings.Contains(string(js), "checkout") {
+		t.Errorf("a label of a series in the report: %s", js)
+	}
+	if code, m, _ := btAsk(t, b.h, "POST", "/v1/backtests", b.plain, btBody(rulesOf(errorsRule), rulesOf(longer), map[string]any{"room": "yes"})); code != 400 {
+		t.Errorf("room a string: %d %v", code, m)
+	}
 }

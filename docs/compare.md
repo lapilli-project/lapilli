@@ -133,6 +133,54 @@ one week, or under one, and there is nothing to set side by side. Nothing
 changed, and nothing is replayed: no weeks. It goes with `--compare`
 alone; `lapilli serve` doesn't take it.
 
+## Still caught, with little room now
+
+A change that raises a number or lengthens a `for` to cut noise is judged
+by what it loses: an incident a rule caught before and no rule catches
+after (`--fail-missed`). One it keeps by a hair passes, and the next such
+change loses it. `--room` says which incidents the change keeps with little
+room now:
+
+```
+Still caught, with little room now
+A rule the change touches still catches each of these, but a "for" one step longer (5m, 10m, 15m, 30m, 1h, 2h) or a number a fifth stricter would miss it now, which wasn't so before.
+INCIDENT  RULE           BEFORE                NOW                    ALSO CAUGHT BY
+INC-12    HighErrorRate  for 5m → 40m at most  for 10m → 12m at most  PodRestarts
+Of 6 incidents the changed rules still catch, looked at for room: 2 have little room now, 1 had little room before too.
+```
+
+Of the incidents a rule that differs (changed or added) catches after the
+change, the first twenty, five such rules for each, it works out the room
+of those rules after the change, and of the same rules before it, for the
+same incidents, as `lapilli verdict --room` does for a report
+([Room in a catch](how-it-judges.md#room-in-a-catch)). A row is a catch
+whose room is little now and wasn't before, or had none to measure: a rule
+added has no room before (`–`), and neither has a rule that caught nothing
+of the incident before, or was noisy. A catch with little room before too
+isn't new, and is counted in the closing line only. The last column lists
+other rules that aren't noisy and caught the incident after the change, of
+those replayed: with one of them, the incident is still caught after a small
+change to this rule.
+
+Rules left alone aren't looked at: the question is what the change did.
+Each side has the bounds of a report (2,000 questions of the history),
+within `--timeout`, and the closing line says when they ran out. With
+`--changed-only` it is as without it. `--room` goes with `--by-week` and
+the other flags of a comparison, but not with `--extras-timeout`, which a
+comparison has no steps to bound with.
+
+Nothing fails on it: `--fail-missed` is about incidents lost, and little
+room is a warning to read. Off unless asked, so the report without it is as
+it was. `--json` has `rooms` (each with `incident`, `rule`, `before`, `after`,
+the rooms as `lapilli verdict --room --json` gives them, and `others`) and
+`rooms_cut`, and, in the summary, `rooms` (`looked`, `little_now`,
+`little_before` and `cut`). `--markdown` writes the table under "Still
+caught, with little room now", folded in `<details>` past ten rows, and
+`--redact` hides the incidents, rules and labels as it does a report's. A
+pull request backtested through `lapilli serve` takes it as the request's
+`room` (`ROOM` in the recipes, the action's `room`), MCP's `compare` as
+`room`.
+
 ## What a rule is expected to do
 
 `--expect FILE` holds the rules that differ to what is expected of them,

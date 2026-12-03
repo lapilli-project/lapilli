@@ -129,6 +129,13 @@
 #   BY_WEEK          true (or 1): the comment also has the comparison cut
 #                    by week, folded (lapilli's --by-week; default false).
 #                    With LAPILLI_SERVE, the request's by_week
+#   ROOM             true (or 1): the comment also says which catches the
+#                    change keeps with little room now that they didn't
+#                    have before: of the incidents a rule that differs
+#                    still catches, how far its "for" and its numbers
+#                    could go and still catch them, before and after
+#                    (lapilli's --room; default false). With LAPILLI_SERVE,
+#                    the request's room
 #   INTERVALS        true (or 1): each precision in the comment has the
 #                    range it could be in, 95% (lapilli's --intervals;
 #                    default false). With LAPILLI_SERVE, the request's
@@ -622,6 +629,11 @@ case ${BY_WEEK:-false} in
   true | 1) by_week=1 ;;
   false | 0 | '') by_week= ;;
   *) say "BY_WEEK $BY_WEEK: want true or false"; exit 1 ;;
+esac
+case ${ROOM:-false} in
+  true | 1) room=1 ;;
+  false | 0 | '') room= ;;
+  *) say "ROOM $ROOM: want true or false"; exit 1 ;;
 esac
 case ${INTERVALS:-false} in
   true | 1) intervals=1 ;;
@@ -1874,6 +1886,9 @@ run_lapilli() {
   if [ -n "$intervals" ]; then
     set -- --intervals "$@"
   fi
+  if [ -n "$room" ]; then
+    set -- --room "$@"
+  fi
   if [ -n "$promtool" ] && [ -f "$tmp/expect.head.yaml" ]; then
     # Read beside their test files, as each commit has them.
     set -- --expect "$tmp/expect/head/$EXPECT" --promtool "$promtool" "$@"
@@ -1930,6 +1945,8 @@ run_lapilli() {
         trouble "the lapilli run has no --promtool: give LAPILLI_VERSION (or LAPILLI) a release with it" "$tmp/lapilli.said"
       elif grep -q -e 'unknown flag --by-week' "$tmp/lapilli.log"; then
         trouble "the lapilli run has no --by-week: give LAPILLI_VERSION (or LAPILLI) a release with it, or leave BY_WEEK out" "$tmp/lapilli.said"
+      elif grep -q -e 'unknown flag --room' "$tmp/lapilli.log"; then
+        trouble "the lapilli run has no --room for a comparison: give LAPILLI_VERSION (or LAPILLI) a release with it, or leave ROOM out" "$tmp/lapilli.said"
       elif grep -q -e 'unknown flag --intervals' "$tmp/lapilli.log"; then
         trouble "the lapilli run has no --intervals: give LAPILLI_VERSION (or LAPILLI) a release with it, or leave INTERVALS out" "$tmp/lapilli.said"
       elif grep -q -e '--markdown needs a value' -e 'unknown flag --markdown' "$tmp/lapilli.log" && [ -n "${LAPILLI:-}" ]; then
@@ -2141,7 +2158,8 @@ side() {
 # alone: both sides' files, the expectations as expectations() wrote them,
 # --rules-select, the period's days, the zone, whether the change is held
 # to the incidents (FAIL_MISSED: fail_missed), whether the comment has the
-# weeks and the ranges (BY_WEEK: by_week, INTERVALS: intervals), the pull request's number
+# weeks, the ranges and the room (BY_WEEK: by_week, INTERVALS: intervals,
+# ROOM: room), the pull request's number
 # and its commit. 4 MiB at most, as serve takes it: past it, said before
 # anything is sent.
 request() {
@@ -2161,7 +2179,7 @@ request() {
     --rawfile expect "$expect_head" --rawfile expect_before "$expect_base" \
     --arg expect_given "${expect_head#/dev/null}" --arg before_given "${expect_base#/dev/null}" --arg select "$serve_select" \
     --arg tz "$serve_tz" --arg days "$serve_days" --argjson pr "$PR" --arg commit "$head" --arg missed "$missed_gate" \
-    --arg by_week "$by_week" --arg intervals "$intervals" '
+    --arg by_week "$by_week" --arg intervals "$intervals" --arg room "$room" '
       {before: $before, after: $after}
       + (if $expect_given != "" then {expect: $expect} else {} end)
       + (if $before_given != "" then {expect_before: $expect_before} else {} end)
@@ -2171,6 +2189,7 @@ request() {
       + (if $missed != "" then {fail_missed: true} else {} end)
       + (if $by_week != "" then {by_week: true} else {} end)
       + (if $intervals != "" then {intervals: true} else {} end)
+      + (if $room != "" then {room: true} else {} end)
       + {pull_request: $pr, commit: $commit}' >"$tmp/serve.json" 2>"$tmp/jq.log"; then
     trouble "the request to lapilli serve couldn't be written" "$tmp/jq.log"
     return 1
@@ -2329,12 +2348,12 @@ through_serve() {
           trouble "lapilli serve doesn't hold a change to the incidents (FAIL_MISSED): it needs lapilli 0.70.0 or later" "$tmp/serve.said"
           return 1
         fi
-        # Likewise one before the weeks and the ranges: the comment is as it
-        # was without them, said once, and the request asked again.
-        if [ -n "$by_week$intervals" ] && [ -z "$asked_again" ] && grep -Eq 'unknown field "(by_week|intervals)"' "$tmp/serve.said"; then
+        # Likewise one before the weeks, the ranges and the room: the comment
+        # is as it was without them, said once, and the request asked again.
+        if [ -n "$by_week$intervals$room" ] && [ -z "$asked_again" ] && grep -Eq 'unknown field "(by_week|intervals|room)"' "$tmp/serve.said"; then
           asked_again=1
-          say "lapilli serve doesn't cut a backtest by week or give a precision its range (BY_WEEK, INTERVALS): it needs a later lapilli; asking again without them"
-          if ! jq -c 'del(.by_week, .intervals)' "$tmp/serve.json" >"$tmp/serve.again" || ! mv "$tmp/serve.again" "$tmp/serve.json"; then
+          say "lapilli serve doesn't cut a backtest by week, give a precision its range or say which catches have little room (BY_WEEK, INTERVALS, ROOM): it needs a later lapilli; asking again without them"
+          if ! jq -c 'del(.by_week, .intervals, .room)' "$tmp/serve.json" >"$tmp/serve.again" || ! mv "$tmp/serve.again" "$tmp/serve.json"; then
             trouble "the request to lapilli serve couldn't be written again"
             return 1
           fi
