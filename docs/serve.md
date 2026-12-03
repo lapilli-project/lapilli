@@ -344,7 +344,30 @@ to what really fired), each beside as long a span before when the ledger
 holds all of it; its last 84 days, a cell a day, marked where it changed,
 where it fired during a deploy of what it is about and where a quiet
 window was over it; and its sections in tabs: summary, firings, versions
-(each beside the one before), proposals and activity.
+(each beside the one before), proposals, number and for, and activity.
+
+The Number and for tab (`?tab=sweep`) answers
+[which number, which `for`?](backtest-questions.md#which-number-which-for)
+for the rule on the page. Its team's editors press "Sweep it", and Lapilli
+replays the rule as `lapilli verdict --sweep` does, with round numbers around
+its own and `for`s from none to an hour, over the twelve weeks a proposal's
+backtest takes (to now less `--settle`, or since the runs began), each pair
+judged against the ledger's incidents, the record around them and what people
+said of its firings, with the last 7 days kept apart. One comparison runs at a
+time, as for a proposal's backtest: asking while another runs is told to try
+again in a minute, and a sweep that runs past `--timeout` is refused. The
+answer shows the rows no other beats, the rule as it is first, each with its
+firings, black stones, the incidents about the rule it caught of how many and
+how soon, and whether it holds, is the same or is worse on the last 7 days; and
+says when fewer than 5 incidents are about the rule, so that what the rows
+catch is too few to go by. It is shown in the answer and kept nowhere, and it
+picks nothing. A row that differs from the rule as it is in its number, or its
+`for`, has "Propose this", which makes the proposal a person would have made,
+backtested and held for approval like any other; one that differs in both has a
+button for each, since a proposal changes one thing and its own backtest, not
+the sweep's row, is what is approved. Readers who aren't the team's editors see
+the tab and who can use it. [MCP](mcp.md)'s `sweep` gives an agent the same,
+every pair.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../assets/serve-rule-dark.png">

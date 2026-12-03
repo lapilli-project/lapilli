@@ -113,6 +113,11 @@ those no other beats, chosen on the first three weeks; each says whether it
 holds on the last week, kept apart. It picks nothing: a row worth trying
 goes into a pull request, backtested with `--compare`.
 
+`lapilli serve` answers it on the rule's page, in the Number and for tab, for
+the rule's team's editors, with "Propose this" on the rows that differ from the
+rule as it is ([serve.md](serve.md#rules-and-proposals)); an agent asks it with
+MCP's `sweep` ([mcp.md](mcp.md)).
+
 ## Metrics that arrive late
 
 ```sh

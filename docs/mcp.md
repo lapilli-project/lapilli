@@ -84,7 +84,23 @@ replayed. A Grafana rule isn't changed here, and an incident that isn't
 judged against, started before the runs began or is too recent is refused.
 One comparison runs at a time, with `compare`'s, within 25 seconds.
 
-Nothing an agent asks for changes anything: `compare`, `incident` and
+`--mcp-compare` gives `sweep` as well: `{"rule"}` names one rule in effect, and
+Lapilli replays it as `lapilli verdict --sweep` does, with round numbers around
+its own and `for`s from none to an hour, over the twelve weeks to now less
+`--settle` (or since the runs began), judged against the ledger's incidents and
+what people said of its firings. It answers with the report `--json` gives, every
+pair: the number and `for_ns`, and over the days chosen on (`chosen`) the
+firings, black stones, those with no record, the incidents about the rule, how
+many it caught and the median delay; with a period of 14 days or more, the last
+7 days kept apart (`checked`) and whether the pair holds, is the same or is worse
+there than the rule as it is (`checked_vs_now`). `now` marks the rule as it is.
+A rule whose number isn't swept (`number_swept` false, `why_not` says why) has
+its `for` swept alone. With fewer than 5 incidents about the rule, what the
+pairs catch is too few to go by. It picks nothing: an agent proposes a pair
+with `propose`, for a person to approve. One comparison runs at a time, with
+`compare`'s, and a sweep that runs past `--timeout` is refused.
+
+Nothing an agent asks for changes anything: `compare`, `incident`, `sweep` and
 `test_expectation` replay and keep nothing. With `--mcp-propose editors`
 (or `admins`), `propose` keeps a change to one rule, or to what it says, or a new rule (kind `add`, where `places` says one may go, telling only whom the rules there tell, one of their contact points where every Grafana rule there names one (`places`' `must_tell`), its labels plain text, held to the expectations given: no one approves it while one is broken), as a proposal ([Changing rules](changing-rules.md)),
 marked as an agent's, for someone other than the person it acts for to
