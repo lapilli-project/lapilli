@@ -2,6 +2,7 @@ package parsediff
 
 import (
 	"github.com/VictoriaMetrics/metricsql"
+	"github.com/grafana/loki/v3/pkg/logql/syntax"
 	"github.com/prometheus/prometheus/promql/parser"
 )
 
@@ -52,5 +53,18 @@ func (s PromSetting) Parse(expr string) (e parser.Expr, ok bool) {
 		}
 	}()
 	e, err := parser.NewParser(s.Options).ParseExpr(expr)
+	return e, err == nil
+}
+
+// ParseLoki is Loki's reading of a LogQL expression (syntax.ParseExpr: the
+// grammar and the checks a ruler applies to a rule's query), ok false where
+// it refuses it or panics.
+func ParseLoki(expr string) (e syntax.Expr, ok bool) {
+	defer func() {
+		if recover() != nil {
+			e, ok = nil, false
+		}
+	}()
+	e, err := syntax.ParseExpr(expr)
 	return e, err == nil
 }
