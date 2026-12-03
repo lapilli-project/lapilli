@@ -21,7 +21,12 @@ func TestFormat(t *testing.T) {
 		}
 		// Written again, it reads the same: the same value on any input.
 		refs := func(r string) (Set, bool) { return Set{{V: float64(len(r)) + 1.5}}, true }
-		if a, b := e.Eval(refs), again.Eval(refs); len(a) != 1 || len(b) != 1 || a[0].V != b[0].V && !(math.IsNaN(a[0].V) && math.IsNaN(b[0].V)) {
+		a, aerr := e.Eval(refs)
+		b, berr := again.Eval(refs)
+		if aerr != nil || berr != nil {
+			t.Fatalf("%s: %v, %v", s, aerr, berr)
+		}
+		if len(a) != 1 || len(b) != 1 || a[0].V != b[0].V && !(math.IsNaN(a[0].V) && math.IsNaN(b[0].V)) {
 			t.Errorf("%s wrote %q: %v, then %v", s, f, a, b)
 		}
 	}
@@ -85,19 +90,28 @@ func TestDecides(t *testing.T) {
 		t.Fatal("no comparison 0")
 	}
 	// pod a: B holds, so A decides; pod b: B doesn't, nothing would.
-	got := d.Eval(refs(map[string]Set{"A": pods(0.8, 0.85), "B": pods(5, 50)}))
+	got, err := d.Eval(refs(map[string]Set{"A": pods(0.8, 0.85), "B": pods(5, 50)}))
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(got) != 2 || got[0].V != 0.8 || !math.IsNaN(got[1].V) {
 		t.Errorf("and: %+v", got)
 	}
 	or, _ := ParseMath("$A > 0.9 || $B < 10")
 	d, _ = Decides(or, 0)
 	// pod a: B holds, so it holds either way; pod b: A decides.
-	got = d.Eval(refs(map[string]Set{"A": pods(0.8, 0.85), "B": pods(5, 50)}))
+	got, err = d.Eval(refs(map[string]Set{"A": pods(0.8, 0.85), "B": pods(5, 50)}))
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(got) != 2 || !math.IsInf(got[0].V, 1) || got[1].V != 0.85 {
 		t.Errorf("or: %+v", got)
 	}
 	d, _ = Decides(or, 1)
-	got = d.Eval(refs(map[string]Set{"A": pods(0.95, 0.85), "B": pods(5, 50)}))
+	got, err = d.Eval(refs(map[string]Set{"A": pods(0.95, 0.85), "B": pods(5, 50)}))
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(got) != 2 || !math.IsInf(got[0].V, -1) || got[1].V != 50 {
 		t.Errorf("or, below: %+v", got)
 	}
@@ -106,7 +120,10 @@ func TestDecides(t *testing.T) {
 	withNS := Set{{Labels: lab("pod", "a", "ns", "x"), V: 0.5}, {Labels: lab("pod", "b", "ns", "x"), V: 2}}
 	gated, _ := ParseMath("$A > 1 && $G > 0")
 	d, _ = Decides(gated, 0)
-	got = d.Eval(refs(map[string]Set{"A": withNS, "G": byNS}))
+	got, err = d.Eval(refs(map[string]Set{"A": withNS, "G": byNS}))
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(got) != 2 || got[0].V != 0.5 || got[1].V != 2 {
 		t.Errorf("joined: %+v", got)
 	}

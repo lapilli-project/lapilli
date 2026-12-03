@@ -8,7 +8,7 @@ span has both, and how far they agree. */}}
 {{if .ConfigErr}}{{template "warnnotice"}}{{t "The routing configuration can't be read now: the log says why. What was worked out before stays."}}</p>{{end}}
 {{- with .Failed}}{{template "warnnotice"}}{{t "The last hours judged weren't worked out: the log says why."}}</p>{{end}}
 {{- with .Stopped}}{{template "warnnotice"}}{{t "The work-out stopped short: %s" .}}</p>{{end}}
-{{- range .Unknown}}{{template "warnnotice"}}{{t "Not known: %s" .}}</p>{{end}}
+{{- range .Unknown}}{{template "warnnotice"}}{{if .ReadFailed}}{{t "Not known: %s to %s, not worked out: the routing configuration couldn't be read, the log says why." .From .To}}{{else if .Failed}}{{t "Not known: %s to %s, not worked out: the notifications couldn't be worked out, the log says why." .From .To}}{{else}}{{t "Not known: %s" .Text}}{{end}}</p>{{end}}
 {{- if .UnknownMore}}<p class="quiet">{{t "%d more stretches are not known." .UnknownMore}}</p>{{end}}
 {{if .From.IsZero}}<p>{{t "No hour has been worked out yet: each run works out the hours it judges."}}</p>
 {{else}}

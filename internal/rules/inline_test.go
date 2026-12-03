@@ -223,10 +223,10 @@ func TestInlineWhy(t *testing.T) {
 		records  []string
 		inTheSet bool // left in same
 	}{
-		{"pattern", Rule{Name: "A", Expr: `{__name__=~"r:.+"}`}, changedA.was, changedA.is, whyNamePattern, []string{"r:a"}, true},
+		{"pattern", Rule{Name: "A", Expr: `{__name__=~"r:.+"}`}, changedA.was, changedA.is, whyNamePattern, nil, true},
 		{"pattern that matches nothing", Rule{Name: "A", Expr: `{__name__=~"q:.+"}`}, changedA.was, changedA.is, "", nil, false},
-		{"not equal name", Rule{Name: "A", Expr: `{__name__!="up"}`}, changedA.was, changedA.is, whyNamePattern, []string{"r:a"}, true},
-		{"no name", Rule{Name: "A", Expr: `{job="x"}`}, changedA.was, changedA.is, whyNamePattern, []string{"r:a"}, true},
+		{"not equal name", Rule{Name: "A", Expr: `{__name__!="up"}`}, changedA.was, changedA.is, whyNamePattern, nil, true},
+		{"no name", Rule{Name: "A", Expr: `{job="x"}`}, changedA.was, changedA.is, whyNamePattern, nil, true},
 		{"a pattern and a name", Rule{Name: "A", Expr: `r:a + {__name__=~"r:.*"}`}, changedA.was, changedA.is, whyNamePattern, []string{"r:a"}, true},
 		{"Grafana rule", Rule{Name: "A", Graph: &Graph{Queries: map[string]string{"A": "r:a > 1"}}}, changedA.was, changedA.is, whyGrafanaRule, []string{"r:a"}, true},
 		{"Excepted", Rule{Name: "Kept", Expr: `r:a`}, changedA.was, changedA.is, "by hand", []string{"r:a"}, true},
@@ -568,23 +568,24 @@ func TestInlineRecordingRuleReadsByPattern(t *testing.T) {
 	}
 }
 
-// An alert that reads by a pattern of names is listed under every name that
-// differs the pattern may match, and what those read.
-func TestInlineAlertReadsByPatternListsTheNames(t *testing.T) {
+// An alert that reads by a pattern of names is listed as reading by one,
+// and not under the names that differ it may match.
+func TestInlineAlertReadsByPatternListsNoNames(t *testing.T) {
 	was := []Recording{{Record: "job:errors:ratio", Expr: "rate(e[5m])"}, {Record: "job:other:ratio", Expr: "rate(f[5m])"}, {Record: "x:y", Expr: "rate(g[5m])"}, {Record: "job:up", Expr: "job:errors:ratio"}}
 	is := []Recording{{Record: "job:errors:ratio", Expr: "rate(e[10m])"}, {Record: "job:other:ratio", Expr: "rate(f[5m])"}, {Record: "x:y", Expr: "rate(g[5m])"}, {Record: "job:up", Expr: "job:errors:ratio"}}
 	for _, c := range []struct {
 		name, expr string
 		records    []string
 	}{
-		{"a pattern", `max({__name__=~"job:.+:ratio"}) > 0.1`, []string{"job:errors:ratio"}},
-		{"a pattern through a recording rule", `max({__name__=~"job:up"}) > 0.1`, []string{"job:errors:ratio", "job:up"}},
-		{"not equal", `max({__name__!="x:y"}) > 0.1`, []string{"job:errors:ratio", "job:up"}},
-		{"no name", `max({job="x"}) > 0.1`, []string{"job:errors:ratio", "job:up"}},
+		{"a pattern", `max({__name__=~"job:.+:ratio"}) > 0.1`, nil},
+		{"a pattern through a recording rule", `max({__name__=~"job:up"}) > 0.1`, nil},
+		{"not equal", `max({__name__!="x:y"}) > 0.1`, nil},
+		{"no name", `max({job="x"}) > 0.1`, nil},
+		{"a name and a pattern", `max({__name__=~"job:up"}) > 0.1 and job:errors:ratio > 0`, []string{"job:errors:ratio"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			_, _, _, reads := Inlining{Every: time.Minute}.Recorded([]Rule{{Name: "A", Expr: c.expr}}, nil, nil, was, is)
-			if len(reads) != 1 || reads[0].Why != whyNamePattern || !reflect.DeepEqual(reads[0].Records, c.records) {
+			if len(reads) != 1 || reads[0].Why != whyNamePattern || !reads[0].ByPattern || !reflect.DeepEqual(reads[0].Records, c.records) {
 				t.Errorf("%+v", reads)
 			}
 		})
@@ -763,5 +764,89 @@ func TestInlineAzureClusterRecordingRulesAreNotWritten(t *testing.T) {
 	_, b, a, reads := Inlining{Every: time.Minute}.Recorded(alerts, nil, nil, was, is)
 	if len(reads) != 1 || reads[0].Why != whyClusterScope || len(b) != 0 || len(a) != 0 {
 		t.Errorf("%+v", reads)
+	}
+}
+
+// Recording rules that each read what a pattern of names matches, which is
+// every name that differs, cost the square of their number a name: the work
+// is counted against a budget, not run to its end, and what it couldn't work
+// out is not replayed.
+func TestInlineReadsByPatternAreBoundedByABudget(t *testing.T) {
+	const n = 2000
+	rec := func(sel string) []Recording {
+		rs := make([]Recording, n)
+		for i := range rs {
+			rs[i] = Recording{Record: fmt.Sprintf("r%d", i), Expr: "sum(" + sel + ")"}
+		}
+		return rs
+	}
+	was, is := rec(`{a="b"}`), rec(`{a="c"}`)
+	d := Inlining{Every: time.Minute}.differing(was, is)
+	same := []Rule{{Name: "A", Expr: `sum({a="b"}) > 0`}, {Name: "B", Expr: `up > 0`}}
+	s, b, a, reads := Inlining{Every: time.Minute}.Recorded(same, nil, nil, was, is)
+	if len(reads) != 1 || reads[0].Rule != "A" || reads[0].Why == "" {
+		t.Fatalf("reads: %+v", reads)
+	}
+	// Count the same walk on a differing the test holds.
+	for i := 0; i < n; i++ {
+		d.reach([]string{fmt.Sprintf("r%d", i)})
+	}
+	if !d.over {
+		t.Errorf("%d of work done and the budget of %d not spent", d.work, maxWork)
+	}
+	if d.work > maxWork+n {
+		t.Errorf("%d of work done, the budget is %d", d.work, maxWork)
+	}
+	if len(s) != 2 || len(b) != 0 || len(a) != 0 {
+		t.Errorf("rules not left as they were: %d %d %d", len(s), len(b), len(a))
+	}
+	// Spent, an alert rule that reads any recorded name is not replayed,
+	// for what it reads is not known in full.
+	d.over = true
+	_, why, _, listed := d.read(Rule{Name: "C", Expr: "r5 > 1"})
+	if !listed || why != whyTooMany {
+		t.Errorf("a read of a recorded name once the budget is spent: %q, %v", why, listed)
+	}
+	if _, _, _, listed := d.read(Rule{Name: "D", Expr: "up > 1"}); listed {
+		t.Errorf("a read of nothing recorded is listed")
+	}
+}
+
+// A normal repository's recording rules come nowhere near the budget.
+func TestInlineChainedRulesSpendLittleOfTheBudget(t *testing.T) {
+	was, is := chainOf(300, "x"), chainOf(300, "y")
+	d := Inlining{Every: time.Minute}.differing(was, is)
+	d.reach([]string{"r299"})
+	if d.over || d.work > 1000 {
+		t.Errorf("work %d, over %v", d.work, d.over)
+	}
+}
+
+// Alert rules that read by a selector with no name, in a repository with as
+// many recording rules that differ, don't cost what each of them is
+// multiplied by the other: what is allocated is bounded, and none lists
+// the names it may read.
+func TestInlineManyReadsByPatternAreBounded(t *testing.T) {
+	const n = 4000
+	var is []Recording
+	same := make([]Rule, n)
+	for i := 0; i < n; i++ {
+		is = append(is, Recording{Record: fmt.Sprintf("r%d", i), Expr: "up"})
+		same[i] = Rule{Name: fmt.Sprintf("A%d", i), Expr: `sum({a="b"}) > 0`}
+	}
+	var reads []RecordingRead
+	bytes, _ := allocated(func() {
+		_, _, _, reads = Inlining{Every: time.Minute}.Recorded(same, nil, nil, nil, is)
+	})
+	if len(reads) != n {
+		t.Fatalf("%d reads", len(reads))
+	}
+	for _, r := range reads {
+		if !r.ByPattern || len(r.Records) != 0 {
+			t.Fatalf("%+v", r)
+		}
+	}
+	if bytes > 200<<20 {
+		t.Errorf("%d MiB allocated", bytes>>20)
 	}
 }

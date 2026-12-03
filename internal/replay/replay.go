@@ -1453,7 +1453,13 @@ func condition(ctx context.Context, h History, r rules.Rule, from, to time.Time,
 						failed = err
 					}
 				default:
-					s = st.Math.Eval(func(r string) (sse.Set, bool) { return eval(r), true })
+					var err error
+					if s, err = st.Math.Eval(func(r string) (sse.Set, bool) { return eval(r), true }); err != nil {
+						s = nil
+						if failed == nil {
+							failed = err
+						}
+					}
 				}
 				memo[ref] = s
 				return s

@@ -3041,6 +3041,44 @@ var errSettingsNotFromHere = bad("a try of the settings judges the last week aga
 // errSettingsTries is a try of the settings past settingsTriesAnHour.
 var errSettingsTries = bad("you have tried the settings on the last week as many times in the last hour as anyone may: each judges a week of firings again; try again later")
 
+// hideSettingsAddresses says, in the errors the Settings page shows to
+// someone who isn't an admin, the flag in place of each address serve was
+// given (hideAddresses): why the service graph or the impact signals were
+// last read or tried unsuccessfully names the history it asked.
+func (s *Server) hideSettingsAddresses(v *settingsView) {
+	hide := func(t *string) { *t = s.hideAddresses(*t, false) }
+	again := func(a *againView) {
+		if a != nil {
+			a2 := *a
+			hide(&a2.Err)
+			*a = a2
+		}
+	}
+	c := v.Criteria
+	if c == nil {
+		return
+	}
+	again(c.Again)
+	for i := range c.Named {
+		again(c.Named[i].Again)
+	}
+	for i := range c.Removed {
+		again(c.Removed[i].Again)
+	}
+	if c.Tried != nil {
+		hide(&c.Tried.Err)
+	}
+	if c.SignalsTried != nil {
+		hide(&c.SignalsTried.Err)
+	}
+	if d := c.Depends; d != nil {
+		hide(&d.Err)
+		if d.Tried != nil {
+			hide(&d.Tried.Err)
+		}
+	}
+}
+
 func (s *Server) settingsPage(r *http.Request) (any, error) {
 	v, err := s.settingsView(r.Context())
 	if err != nil {
@@ -3108,6 +3146,9 @@ func (s *Server) settingsPage(r *http.Request) (any, error) {
 		if err := s.tryDepends(r, v.Criteria); err != nil {
 			return nil, err
 		}
+	}
+	if s.role(r) != admin {
+		s.hideSettingsAddresses(&v)
 	}
 	// Only the try the chosen tab shows runs (settingsTabFor picks the tab
 	// by the same order): a hand-made address with two asks runs one.
@@ -3348,6 +3389,11 @@ func (s *Server) runsPage(r *http.Request) (any, error) {
 	// The leader's, on a replica that follows.
 	st := s.shownStatus()
 	v := runsView{runs, cs, cursor, st.Runs, st.Took, srcs, s.cfg.FiringsToken != "", nil, nil, s.onCallShown(st), s.configFor(r), 0, nil}
+	if s.role(r) != admin {
+		for i := range v.OnCall {
+			v.OnCall[i].Err = s.hideAddresses(v.OnCall[i].Err, false)
+		}
+	}
 	if s.btPort != nil {
 		bs, err := s.l.Backtests(r.Context(), 50)
 		if err != nil {

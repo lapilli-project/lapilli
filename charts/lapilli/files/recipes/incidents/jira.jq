@@ -116,7 +116,7 @@ def labelled($f; $labels):
       if .big > 0 then "\(.big) past 4 KB in all" else empty end] | join(", "))};
 
 def alert:
-  .extraProperties as $p
+  (if type == "object" then .extraProperties else null end) as $p
   | if ($p | type) != "object" then null
     else {rule: $p.alertname, labels: ($p | del(.alertname))} | as_alert end;
 

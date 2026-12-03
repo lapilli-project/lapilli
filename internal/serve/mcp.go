@@ -1355,10 +1355,6 @@ func (s *Server) toolCompare(ctx context.Context, _ *mcp.CallToolRequest, in com
 	if days < 1 || days > compareDays {
 		return nil, out, fmt.Errorf("days is 1 to %d", compareDays)
 	}
-	if !s.comparing.TryLock() {
-		return nil, out, errors.New("another comparison is running: try again in a minute")
-	}
-	defer s.comparing.Unlock()
 	if len(in.Remove) > compareRemove {
 		return nil, out, fmt.Errorf("%d rules to take away at most", compareRemove)
 	}
@@ -1391,6 +1387,20 @@ func (s *Server) toolCompare(ctx context.Context, _ *mcp.CallToolRequest, in com
 			return nil, out, fmt.Errorf("%s: its group's interval is %s at most here", r.Name, verdict.Duration(compareEvery))
 		}
 	}
+	// A try of the agent's, and the heavy turn, before the comparison is
+	// held: asked again and again it uses up its own tries, not people's.
+	by, _ := actsFor(ctx)
+	done, err := s.mayReplay(ctx, by, true)
+	if err != nil {
+		return nil, out, err
+	}
+	defer done()
+	if !s.comparing.TryLock() {
+		// Not replayed: not a try spent.
+		s.tries.give(by, true)
+		return nil, out, errors.New("another comparison is running: try again in a minute")
+	}
+	defer s.comparing.Unlock()
 	latest, ok, err := s.l.Latest(ctx)
 	if err != nil {
 		return nil, out, err

@@ -308,12 +308,24 @@ func (s *Server) backtestResult(ctx context.Context, cmp *verdict.Comparison, pr
 	// Of the incidents, those caught differently, and those caught by no
 	// rule after the change, by their ids: a title written in a tracker is
 	// said only where the entry says so.
-	for _, list := range [][]verdict.IncidentChange{cmp.Incidents, cmp.Missed} {
+	// A catch through the service graph says so and not by which services,
+	// which serve's graph says and the request must not read back.
+	for _, rep := range []*verdict.Report{cmp.Before, cmp.After} {
+		if rep == nil {
+			continue
+		}
+		for i := range rep.Incidents {
+			hideGraphPath(rep.Incidents[i].CaughtBy)
+		}
+	}
+	for _, list := range [][]verdict.IncidentChange{cmp.Incidents, cmp.Missed, cmp.MissedByDependency} {
 		for i := range list {
 			if !titles {
 				list[i].Title = ""
 			}
 			list[i].Signal = ""
+			hideGraphPath(list[i].Before)
+			hideGraphPath(list[i].After)
 		}
 	}
 	var md bytes.Buffer
@@ -333,6 +345,16 @@ func (s *Server) backtestResult(ctx context.Context, cmp *verdict.Comparison, pr
 		return nil, "its result is past 1 MiB"
 	}
 	return out, ""
+}
+
+// hideGraphPath leaves a catch made through the service graph saying that it
+// was, with no service on the way.
+func hideGraphPath(cs []verdict.Catch) {
+	for i := range cs {
+		if len(cs[i].Dependency) > 0 {
+			cs[i].Dependency = []string{verdict.ThroughGraph}
+		}
+	}
 }
 
 // reportForPullRequest is a comparison's JSON as verdict.JSON writes it,
@@ -359,19 +381,38 @@ func reportForPullRequest(c *verdict.Comparison) ([]byte, error) {
 			}
 		}
 	}
-	for _, list := range []string{"incidents", "missed"} {
+	// What is kept of an incident is listed, so that a field added later is
+	// not given out by being there: its id, start, title (blank unless the
+	// entry says titles) and each catch's rule, delay and marks.
+	for _, list := range []string{"incidents", "missed", "missed_by_dependency"} {
 		incs, _ := m[list].([]any)
 		for _, x := range incs {
-			if in, ok := x.(map[string]any); ok {
-				for k := range in {
-					switch k {
-					case "id", "title", "start", "before", "after":
-					default:
-						delete(in, k)
-					}
+			in, ok := x.(map[string]any)
+			if !ok {
+				continue
+			}
+			for k := range in {
+				switch k {
+				case "id", "title", "start", "before", "after":
+				default:
+					delete(in, k)
 				}
-				if in["title"] == "" {
-					delete(in, "title")
+			}
+			if in["title"] == "" {
+				delete(in, "title")
+			}
+			for _, side := range []string{"before", "after"} {
+				catches, _ := in[side].([]any)
+				for _, y := range catches {
+					if c, ok := y.(map[string]any); ok {
+						for k := range c {
+							switch k {
+							case "rule", "delay_ns", "noisy", "linked", "loose", "lacked", "dependency":
+							default:
+								delete(c, k)
+							}
+						}
+					}
 				}
 			}
 		}

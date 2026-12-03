@@ -16,10 +16,6 @@ import (
 // are kept apart (notifications), and a page that shows these says which
 // kind it shows.
 
-// MaxRoutedPages is how many page times RoutedOf gives for a firing, to
-// show: the count is of all of them.
-const MaxRoutedPages = 200
-
 // RoutedNotification is a notification the model worked out, on one
 // integration of its receiver.
 type RoutedNotification struct {
@@ -40,12 +36,6 @@ type RoutedReceiver struct {
 	Notified int    `json:"notified,omitempty"`
 	Paged    int    `json:"paged,omitempty"`
 	Empty    bool   `json:"empty,omitempty"`
-}
-
-// RoutedPageAt is a page: when it went, and to which receiver.
-type RoutedPageAt struct {
-	At       time.Time
-	Receiver string
 }
 
 // RoutedMute is what kept a firing out of a notification: Kind is
@@ -74,15 +64,12 @@ type RoutedFiring struct {
 	FiringID int64
 	// Notified are the notifications that told of it, Paged the pages
 	// among them and FirstPage when the first went (zero for none): all of
-	// them, however many. PageAts is a sample for display, the first
-	// MaxRoutedPages page times with their receivers: no number is counted
-	// from it (EachRoutedPage gives every page).
+	// them, however many (EachRoutedPage gives every page's time).
 	Notified, Paged int
 	// Grouped says a notification that told of it told of another rule's
 	// alert as well.
 	Grouped   bool
 	FirstPage time.Time
-	PageAts   []RoutedPageAt
 	Receivers []RoutedReceiver
 	Muted     []RoutedMute
 	// Sent are, for KeepRouted, its notifications in [from, to]. Whole says
@@ -631,24 +618,6 @@ func (l *Ledger) RoutedOf(ctx context.Context, ids []int64, upTo time.Time) (map
 			kept[id] = f
 			return nil
 		}, "SELECT firing_id, receiver, kind, count(*), coalesce(sum(page), 0), min(CASE WHEN page <> 0 THEN at END) FROM firing_routed_sent WHERE firing_id IN ("+in+") GROUP BY firing_id, receiver, kind ORDER BY firing_id, min(at), receiver, kind", args...)
-		if err != nil {
-			return nil, err
-		}
-		// A sample of the pages, to show.
-		err = each(func(r scanner) error {
-			var id, at int64
-			var rc string
-			if err := r.Scan(&id, &at, &rc); err != nil {
-				return err
-			}
-			if f, ok := kept[id]; ok {
-				f.PageAts = append(f.PageAts, RoutedPageAt{unix(at), rc})
-				kept[id] = f
-			}
-			return nil
-		}, `SELECT firing_id, at, receiver FROM (SELECT firing_id, at, receiver, kind,
-			row_number() OVER (PARTITION BY firing_id ORDER BY at, receiver, kind) AS rn
-			FROM firing_routed_sent WHERE page <> 0 AND firing_id IN (`+in+`)) p WHERE rn <= `+fmt.Sprint(MaxRoutedPages)+` ORDER BY firing_id, at, receiver`, args...)
 		if err != nil {
 			return nil, err
 		}

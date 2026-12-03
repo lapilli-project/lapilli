@@ -185,9 +185,9 @@ What a tool reads is stable:
   | `changed`, `added`, `removed`, `same` | rules in both that differ, only in `--rules`, only in `--compare`, alike in both; neither `changed` nor `same` counts those of `recording_read` |
   | `alike` | rules that differ but, replayed on both sides, fire as often and catch as much as they did; not those of `recording_read`, whose like are folded apart |
   | `unreplayed` | rules that differ that couldn't be replayed, on one side or both, for any reason: those of `--json`'s `"unreplayed"` list with a side, each counted once |
-  | `recording_changed` | recording rules that differ, listed as `"recording"`, each with the rules that read it replayed against what was recorded (`not_replayed`, with why) |
+  | `recording_changed` | recording rules that differ, listed as `"recording"`, each with the rules that read it replayed against what was recorded (`not_replayed`, with why: the first ten by rule, and `not_replayed_more` counts the rest; a rule that reads by a pattern of names is under every recording rule) |
   | `recording_read` | rules alike in both sets that read a recording rule that differs, replayed on both sides with the recording rules written into their queries: in `"rules"` with `by_recording`, and each rule replayed so, alike or not, with the recording rules in `recording` |
-  | `recording_not_replayed` | rules that read a recording rule that differs replayed against what was recorded, as before: a Grafana rule, a recording rule in LogQL, kept in Grafana or scoped by an Azure rule group's cluster, a selector by a pattern of names, a recording rule that reads itself, a chain of them more than 32 deep, one that may come to a scalar or whose group has a limit, a query that would come to more than 16 KiB, or, through lapilli serve, one its bounds on a backtested rule refuse, or a rule alike in both sets past the 50 a backtest replays |
+  | `recording_not_replayed` | rules that read a recording rule that differs replayed against what was recorded, as before: a Grafana rule, a recording rule in LogQL, kept in Grafana or scoped by an Azure rule group's cluster, a selector by a pattern of names, a recording rule that reads itself, a chain of them more than 32 deep, one that may come to a scalar or whose group has a limit, a query that would come to more than 16 KiB, or, through lapilli serve, one its bounds on a backtested rule refuse, or a rule alike in both sets past the 50 a backtest replays. Through lapilli serve a request with more than 20000 recording rules on a side, or more than 20000 alert rules that read a recording rule that differs, is refused. A summary without it (lapilli before 0.75.3) that has `recording_changed` above 0 fails the recipe's `FAIL_ON_ERROR` and `FAIL_MISSED` gates, which can't be held without it |
   | `firings_before`, `firings_after` | firings on each side; of the rules that differ alone with `--changed-only` |
   | `notifications` | left out unless `--alertmanager-config` (or `--grafana`) was given: `worked_out` (always true), `paged_before`, `paged_after`, `notified_before`, `notified_after`, the pages and the notifications the alert manager is worked out to have sent for the firings on each side |
   | `incidents_given` | incidents were given, `--incidents` or `--impact`; when false, nothing was judged: no firing caught anything, and `incidents` is 0. The firings were judged only when it is true and `no_record` false |
@@ -247,7 +247,27 @@ the branch's rules:
   [compare.md](compare.md#an-incident-no-rule-catches-after-the-change)),
   and when a rule that differs couldn't be replayed, or an incident can't
   be told caught or missed (`missed_not_known`), as a gate that can't
-  judge doesn't pass. It needs no expectations file.
+  judge doesn't pass. A rule that reads a recording rule the change alters
+  and couldn't be replayed with the change (`recording_not_replayed`)
+  is not known too: it was replayed against what the recording rule
+  recorded before. It needs no expectations file.
+- `FAIL_ON_ERROR=true`: the job also fails when a rule that differs
+  couldn't be replayed, and when a rule that reads a recording rule the
+  change alters couldn't be replayed with the change
+  (`recording_not_replayed`).
+- `FAIL_ON_RECORDING=false` (the action's `fail-on-recording`, `true` by
+  default) leaves that out of `FAIL_ON_ERROR` and `FAIL_MISSED`: a rule
+  that reads a recording rule the change alters and couldn't be replayed
+  with it, and a report that doesn't say (lapilli before 0.75.3), then
+  fail neither. Left on, a pull request that changes a recording rule
+  fails both gates whenever an alert rule reads a selector with no name
+  (`{job="x"}`, taken to read any recorded name), a name by a pattern, or,
+  through lapilli serve, whenever rules alike on both sides that read it
+  pass the room the 50 rules a backtest replays leave. One would turn it
+  off in a repository where such an alert is kept, or recording rules
+  change often, and a person reads the comment's list of the rules
+  replayed against what was recorded instead; the comment says so either
+  way.
 - `FAIL_ON_EXPECTATIONS=true` and `EXPECT_REQUIRED=true`, with `EXPECT`:
   the job fails when the change breaks an expectation, or adds a rule none
   holds. Each gate fails the job on its own.

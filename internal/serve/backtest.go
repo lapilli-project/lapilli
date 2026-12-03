@@ -51,6 +51,14 @@ const (
 	// of them takes.
 	backtestDays, backtestDefaultDays = 14, 7
 	backtestRules                     = 50
+	// backtestRecording are the most recording rules a side has, and
+	// backtestReads the most alert rules that read a recording rule that
+	// differs: past either, which recording rules an alert reads isn't
+	// worked out. What they cost grows with them, not faster (a request of
+	// ten thousand of each, under 1 MB, allocates about 300 MB in all); the
+	// body's 4 MiB holds about twenty thousand. A repository of thousands
+	// of recording rules, generated as some are, is within them.
+	backtestRecording, backtestReads = 20000, 20000
 	// backtestsOfEntry are how many of an entry's may wait at once;
 	// backtestReading, how many requests' bodies are read and checked at
 	// once.
@@ -875,6 +883,9 @@ func (s *Server) prepare(ctx context.Context, req backtestRequest, t Trust, eff 
 	if len(gone) > backtestRules || len(came) > backtestRules {
 		return nil, fmt.Sprintf("%d rules that differ at most, on either side: backtest a change a few rules at a time", backtestRules)
 	}
+	if len(recBefore) > backtestRecording || len(recAfter) > backtestRecording {
+		return nil, fmt.Sprintf("%d recording rules at most, on either side: backtest a change in a repository with fewer, or its rules apart", backtestRecording)
+	}
 	room := backtestRules - max(len(gone), len(came))
 	reasons := maps.Clone(p.reasons)
 	// run writes the recording rules in, but for the rules in except, and
@@ -930,6 +941,8 @@ func (s *Server) prepare(ctx context.Context, req backtestRequest, t Trust, eff 
 		return nil, cancelled
 	case why != "":
 		return nil, why
+	case len(p.reads) > backtestReads:
+		return nil, fmt.Sprintf("%d alert rules at most read a recording rule that differs: backtest a change to fewer recording rules at a time", backtestReads)
 	}
 	// The rules that fail as written, and those past the room, are left as
 	// they were: written again, once.

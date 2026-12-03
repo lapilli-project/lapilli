@@ -199,8 +199,8 @@ func CompareMarkdown(w io.Writer, c *Comparison, loc *time.Location) error {
 			for _, n := range r.NotReplayed[:min(len(r.NotReplayed), 10)] {
 				row += fmt.Sprintf("  - %s: replayed against what was recorded, %s\n", md(n.Rule, 200, false), md(n.Why, 300, false))
 			}
-			if len(r.NotReplayed) > 10 {
-				row += fmt.Sprintf("  - and %d more replayed against what was recorded\n", len(r.NotReplayed)-10)
+			if more := max(len(r.NotReplayed)-10, 0) + r.NotReplayedMore; more > 0 {
+				row += fmt.Sprintf("  - and %d more replayed against what was recorded\n", more)
 			}
 			recs.rows = append(recs.rows, row)
 		}
@@ -304,6 +304,9 @@ func mdCatches(cs []Catch, match []string) string {
 // the path as a code span, escaped as a rule's name is, as a service's name
 // is whatever a label's value was.
 func dependencyMarkMD(path []string) string {
+	if len(path) == 1 && path[0] == ThroughGraph {
+		return "via the service graph"
+	}
 	parts := make([]string, len(path))
 	for i, v := range path {
 		parts[i] = md(v, 200, true)

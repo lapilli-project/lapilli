@@ -20,7 +20,7 @@ def at($name): [.incident_timestamp_values[]? | select(.incident_timestamp.name 
 def services: [.custom_field_entries[]? | select(.custom_field.name == "Affected services") | .values[]?
   | (.value_catalog_entry.name // .value_option.value // .value_text // empty)];
 def alert:
-  ([.attributes[]? | select(.attribute.array != true and (.value.literal | type) == "string")
+  ([(objects | .attributes | arrays | .[] | objects) | select((.attribute | objects | .array) != true and (.value | objects | .literal | type) == "string" and (.attribute | objects | .name | type) == "string")
     | {key: .attribute.name, value: .value.literal}] | from_entries) as $a
   | {rule: $a.alertname, labels: ($a | del(.alertname))}
   | as_alert;

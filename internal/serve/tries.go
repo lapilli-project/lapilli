@@ -22,6 +22,56 @@ const triesAnHour = 3 * ledger.ProposalsAnHour
 // errTooManyTries is a proposal asked for past triesAnHour.
 var errTooManyTries = errors.New("you have asked for as many proposals in the last hour as anyone may, made or refused: try again later")
 
+// errTooManyReplays is a compare, a test_expectation or a
+// propose_expectation asked for past triesAnHour, proposals and backtests
+// again counted with them.
+var errTooManyReplays = bad("you have asked for as many backtests in the last hour as anyone may: try again later")
+
+// heldAnHour is how long a reader's backtests may have held the comparison
+// and the heavy turn in the hour before: past it they wait, however few
+// tries they have used.
+const heldAnHour = 15 * time.Minute
+
+// errHeldTooLong is a replay asked for by a reader whose backtests have held
+// the turn for heldAnHour in the last hour.
+var errHeldTooLong = bad("you have held backtests for as long as anyone may in the last hour: try again later")
+
+// mayReplay is an agent's compare, test_expectation or propose_expectation
+// (an agent's tries counted apart from the person's it acts for): a try of
+// theirs, as backtesting a proposal again takes one, and the heavy turn,
+// which done gives back. Each replays with Lapilli's access, and holds the
+// one comparison while it does: how long done is called after is counted
+// against the reader's heldAnHour, and a try that isn't used (the turn is
+// busy) is given back.
+func (s *Server) mayReplay(ctx context.Context, by string, agent bool) (done func(), err error) {
+	now := s.tries.nowAt()
+	if s.tries.heldOut(by, agent, now) {
+		return nil, errHeldTooLong
+	}
+	if !s.tries.take(by, agent, now) {
+		return nil, errTooManyReplays
+	}
+	give, err := s.busy(ctx)
+	if err != nil {
+		s.tries.give(by, agent)
+		return nil, err
+	}
+	start := s.tries.nowAt()
+	return func() {
+		give()
+		s.tries.hold(by, agent, start, s.tries.nowAt())
+	}, nil
+}
+
+// refundBusy gives back the try of a replay that wasn't run because
+// another comparison was (comparingBusy): it cost nothing to anyone.
+func (s *Server) refundBusy(by string, agent bool, err error) {
+	var b badRequest
+	if errors.As(err, &b) && b.format == comparingBusy {
+		s.tries.give(by, agent)
+	}
+}
+
 // tries are, by reader, when each of their tries in the last hour was. An
 // agent's are counted apart from the person's it acts for, so that an
 // agent asking again and again uses up its own, not theirs; people who
@@ -30,8 +80,77 @@ var errTooManyTries = errors.New("you have asked for as many proposals in the la
 type tries struct {
 	sync.Mutex
 	at map[string][]time.Time
+	// held is, by reader, how long each replay of theirs held the heavy
+	// turn, and when it ended, in the last hour.
+	held map[string][]heldFor
 	// limit is how many an hour a reader may: triesAnHour when 0.
 	limit int
+	// clock is the time, time.Now when nil.
+	clock func() time.Time
+}
+
+// heldFor is how long a replay held the heavy turn, ended at.
+type heldFor struct {
+	end time.Time
+	d   time.Duration
+}
+
+// nowAt is the time now.
+func (t *tries) nowAt() time.Time {
+	if t.clock != nil {
+		return t.clock()
+	}
+	return time.Now()
+}
+
+// hold counts a replay of who's (or who's agents') that held the heavy
+// turn from start to end.
+func (t *tries) hold(who string, agent bool, start, end time.Time) {
+	t.Lock()
+	defer t.Unlock()
+	if t.held == nil {
+		t.held = map[string][]heldFor{}
+	}
+	key := triesKey(who, agent)
+	var kept []heldFor
+	for _, h := range t.held[key] {
+		if end.Sub(h.end) < time.Hour {
+			kept = append(kept, h)
+		}
+	}
+	t.held[key] = append(kept, heldFor{end: end, d: max(end.Sub(start), 0)})
+	if len(t.held) > 1000 {
+		for k, v := range t.held {
+			if end.Sub(v[len(v)-1].end) >= time.Hour {
+				delete(t.held, k)
+			}
+		}
+	}
+}
+
+// heldOut reports whether who's (or who's agents') replays that ended in the
+// hour before now held the heavy turn for heldAnHour or more.
+func (t *tries) heldOut(who string, agent bool, now time.Time) bool {
+	t.Lock()
+	defer t.Unlock()
+	var sum time.Duration
+	for _, h := range t.held[triesKey(who, agent)] {
+		if now.Sub(h.end) < time.Hour {
+			sum += h.d
+		}
+	}
+	return sum >= heldAnHour
+}
+
+// give takes back the latest try of who's (or who's agents'): one that
+// wasn't used.
+func (t *tries) give(who string, agent bool) {
+	t.Lock()
+	defer t.Unlock()
+	key := triesKey(who, agent)
+	if n := len(t.at[key]); n > 0 {
+		t.at[key] = t.at[key][:n-1]
+	}
 }
 
 // most is how many tries an hour a reader may.

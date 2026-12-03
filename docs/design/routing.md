@@ -406,8 +406,7 @@ What was decided building the second part, in `lapilli serve`
   firings it told of, 0 for one that told of resolves alone); `firing_routed_sent`: one
   row for each firing and notification that told of it (`firing_id`, `at`, `receiver`, `kind`,
   `page`), replaced for the hours a run works out, from which every count of a firing's
-  notifications and pages is made when read (`PageAts` of `RoutedOf` is the first 200
-  page times, to show, and no number is counted from it); `firing_routed`: one
+  notifications and pages is made when read; `firing_routed`: one
   row for each firing a run saw, `ON DELETE CASCADE` with its firing (`grouped`;
   `receivers`: a JSON list of {receiver, empty} for those that send nothing;
   `muted`: {kind, by, source_rule}), kept when hours of its life aren't worked out. `routed_cover` (`from_at`, `to_at`, `ok`, `why`): the

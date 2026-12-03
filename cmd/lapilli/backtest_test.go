@@ -1964,6 +1964,146 @@ func TestBacktestRecipeLongComment(t *testing.T) {
 	}
 }
 
+// A change to a recording rule that no alert rule reading it can be replayed
+// with (it is replayed against what the rule recorded before) is a rule not
+// replayed to FAIL_ON_ERROR and not known to FAIL_MISSED, not a pass.
+func TestBacktestRecipeRecordingNotReplayedFailsTheGates(t *testing.T) {
+	parallel(t)
+	needRecipeTools(t)
+	repo := newPRRepo(t, map[string]string{"alerts/shop.yaml": shopRules("5m"), "incidents.yaml": "incidents: []\n"})
+	repo.pullRequest(map[string]string{"alerts/shop.yaml": shopRules("2h")})
+	fake := func() string {
+		f := filepath.Join(t.TempDir(), "lapilli")
+		os.WriteFile(f, []byte("#!/bin/sh\necho '[//]: # (lapilli-compare "+
+			`{"nothing_changed":false,"changed":1,"unreplayed":0,"recording_changed":1,"recording_read":0,"recording_not_replayed":2,`+
+			`"missed_checked":true,"incidents_missed":0,"missed_not_known":0}`+")'\nexit 0\n"), 0o755)
+		return f
+	}
+	for _, c := range []struct {
+		env  string
+		want string
+	}{
+		{"FAIL_ON_ERROR=true", "2 of the rules that read a recording rule the change alters couldn't be replayed with its change (FAIL_ON_ERROR=true)"},
+		{"FAIL_MISSED=true", "2 of the rules that read a recording rule the change alters couldn't be replayed with its change, so what they catch can't be judged (FAIL_MISSED=true)"},
+		{"", ""},
+	} {
+		rr := newRecipeRun(t, backtestHosts[0], repo)
+		env := []string{"PATHS=alerts", "INCIDENTS=incidents.yaml", "LAPILLI=" + fake()}
+		if c.env != "" {
+			env = append(env, c.env)
+		}
+		out, err := rr.run(env, "--prometheus", "http://127.0.0.1:9")
+		if c.want == "" {
+			if err != nil {
+				t.Errorf("no gate: the job failed: %v\n%s", err, out)
+			}
+			continue
+		}
+		if err == nil {
+			t.Errorf("%s: the job succeeded\n%s", c.env, out)
+			continue
+		}
+		// The comment says what fails the run, FAIL_ON_ERROR's; the log, the
+		// incidents' gate's.
+		if !strings.Contains(out, c.want) {
+			t.Errorf("%s: the job's log doesn't say %q:\n%s", c.env, c.want, out)
+		}
+	}
+}
+
+// A lapilli before 0.75.3 doesn't say how many rules that read a changed
+// recording rule weren't replayed with the change: with a recording rule
+// that differs, the gates can't be held, and fail, not pass.
+func TestBacktestRecipeRecordingNotReplayedUnsaidFailsTheGates(t *testing.T) {
+	parallel(t)
+	needRecipeTools(t)
+	repo := newPRRepo(t, map[string]string{"alerts/shop.yaml": shopRules("5m"), "incidents.yaml": "incidents: []\n"})
+	repo.pullRequest(map[string]string{"alerts/shop.yaml": shopRules("2h")})
+	fake := func(changed int) string {
+		f := filepath.Join(t.TempDir(), "lapilli")
+		os.WriteFile(f, []byte("#!/bin/sh\necho '[//]: # (lapilli-compare "+
+			fmt.Sprintf(`{"nothing_changed":false,"changed":1,"unreplayed":0,"recording_changed":%d,"recording_read":0,`, changed)+
+			`"missed_checked":true,"incidents_missed":0,"missed_not_known":0}`+")'\nexit 0\n"), 0o755)
+		return f
+	}
+	for _, c := range []struct {
+		env     string
+		changed int
+		want    string
+	}{
+		{"FAIL_ON_ERROR=true", 1, "the report doesn't say how many rules that read a recording rule the change alters couldn't be replayed with its change (FAIL_ON_ERROR=true): give LAPILLI_VERSION 0.75.3 or later"},
+		{"FAIL_MISSED=true", 1, "the report doesn't say how many rules that read a recording rule the change alters couldn't be replayed with its change (FAIL_MISSED=true): give LAPILLI_VERSION 0.75.3 or later"},
+		{"", 1, ""},
+		{"FAIL_ON_ERROR=true", 0, ""},
+		{"FAIL_MISSED=true", 0, ""},
+	} {
+		rr := newRecipeRun(t, backtestHosts[0], repo)
+		env := []string{"PATHS=alerts", "INCIDENTS=incidents.yaml", "LAPILLI=" + fake(c.changed)}
+		if c.env != "" {
+			env = append(env, c.env)
+		}
+		out, err := rr.run(env, "--prometheus", "http://127.0.0.1:9")
+		if c.want == "" {
+			if err != nil {
+				t.Errorf("%s with %d recording rules changed: the job failed: %v\n%s", c.env, c.changed, err, out)
+			}
+			continue
+		}
+		if err == nil {
+			t.Errorf("%s: the job succeeded\n%s", c.env, out)
+			continue
+		}
+		if !strings.Contains(out, c.want) {
+			t.Errorf("%s: the job's log doesn't say %q:\n%s", c.env, c.want, out)
+		}
+	}
+}
+
+// FAIL_ON_RECORDING=false leaves a change to a recording rule out of
+// FAIL_ON_ERROR and FAIL_MISSED, whether the report says how many rules
+// weren't replayed with it or not; on, which is the default, it fails them;
+// anything else is a setting that is wrong.
+func TestBacktestRecipeFailOnRecording(t *testing.T) {
+	parallel(t)
+	needRecipeTools(t)
+	repo := newPRRepo(t, map[string]string{"alerts/shop.yaml": shopRules("5m"), "incidents.yaml": "incidents: []\n"})
+	repo.pullRequest(map[string]string{"alerts/shop.yaml": shopRules("2h")})
+	fake := func(said string) string {
+		f := filepath.Join(t.TempDir(), "lapilli")
+		os.WriteFile(f, []byte("#!/bin/sh\necho '[//]: # (lapilli-compare "+
+			`{"nothing_changed":false,"changed":1,"unreplayed":0,"recording_changed":1,"recording_read":0,`+said+
+			`"missed_checked":true,"incidents_missed":0,"missed_not_known":0}`+")'\nexit 0\n"), 0o755)
+		return f
+	}
+	said, unsaid := `"recording_not_replayed":2,`, ""
+	for _, c := range []struct {
+		gate, rec string
+		report    string
+		fails     bool
+		want      string
+	}{
+		{"FAIL_ON_ERROR=true", "", said, true, "FAIL_ON_ERROR=true"},
+		{"FAIL_ON_ERROR=true", "FAIL_ON_RECORDING=true", said, true, "FAIL_ON_ERROR=true"},
+		{"FAIL_ON_ERROR=true", "FAIL_ON_RECORDING=false", said, false, ""},
+		{"FAIL_ON_ERROR=true", "FAIL_ON_RECORDING=0", said, false, ""},
+		{"FAIL_MISSED=true", "FAIL_ON_RECORDING=false", said, false, ""},
+		{"FAIL_MISSED=true", "FAIL_ON_RECORDING=false", unsaid, false, ""},
+		{"FAIL_ON_ERROR=true", "FAIL_ON_RECORDING=false", unsaid, false, ""},
+		{"FAIL_MISSED=true", "FAIL_ON_RECORDING=true", said, true, "FAIL_MISSED=true"},
+		{"FAIL_ON_ERROR=true", "FAIL_ON_RECORDING=sometimes", said, true, "FAIL_ON_RECORDING sometimes: want true or false"},
+	} {
+		rr := newRecipeRun(t, backtestHosts[0], repo)
+		env := []string{"PATHS=alerts", "INCIDENTS=incidents.yaml", "LAPILLI=" + fake(c.report), c.gate}
+		if c.rec != "" {
+			env = append(env, c.rec)
+		}
+		out, err := rr.run(env, "--prometheus", "http://127.0.0.1:9")
+		if (err != nil) != c.fails || !strings.Contains(out, c.want) {
+			t.Errorf("%s %s: failed %v, want %v with %q:\n%s", c.gate, c.rec, err != nil, c.fails, c.want, out)
+		}
+	}
+}
+
 // A history that refuses the job, with a reason that says who the job is
 // and where it reads from: the reason is in the job's log, never the
 // comment, whether the job is asked to fail or lapilli doesn't finish.

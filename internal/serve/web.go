@@ -485,7 +485,7 @@ func (s *Server) IncidentsHandler() http.Handler {
 					others = append(others, f)
 				}
 			}
-			tk := token{file, ledger.ResponsesCopier, "--responses-token-file " + source + "=FILE", others, &s.responsesWarned, maxResponsesBody, s.responsesRate, s.responsesBusy}
+			tk := token{file, ledger.ResponsesCopier, "--responses-token-file " + source + "=FILE", others, &s.responsesWarned, maxResponsesBody, s.responsesRate[source], s.responsesBusy[source]}
 			bySource[source] = s.withToken(tk, s.apiPutResponses)
 		}
 		mux.HandleFunc("PUT /api/v1/responses/{source}", func(w http.ResponseWriter, r *http.Request) {
@@ -1269,9 +1269,14 @@ func (s *Server) statusView(l string, adminReads bool) statusView {
 			// where it is: only that it can't, by its path as anyone but
 			// an admin reads it, as a --config file's is said.
 			why = tr(l, "%s can't be read as an expectations file; an admin sees why", s.redactPaths(s.cfg.Expect, l))
+		case historyFailures[st.ErrWhat]:
+			// A read of the history that failed names the address it asked
+			// and the one it reached: an admin's, as a classified failure's
+			// lead says (faultLead).
+			why = tr(l, "An admin sees the error.")
 		default:
 			// The paths of the files serve was started with (sources.go).
-			why = s.redactPaths(why, l)
+			why = s.hideAddresses(s.redactPaths(why, l), false)
 		}
 		v.Err = tr(l, st.ErrWhat) + ": " + why
 		v.ErrSource = errOfSource(st.ErrWhat)
@@ -1976,15 +1981,27 @@ func (s *Server) report(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Query().Get("firings") == "false" {
 		// Up to 31 days, the firings are read again to count them by the
 		// hours they came in: one such report at a time, as with firings.
-		if from, to, err := s.period(r, 366*24*time.Hour); err == nil && to.Sub(from) <= ledger.HoursLongest && s.countsHours(r.Context()) {
-			done, err := s.busy(r.Context())
-			if err != nil {
-				s.oops(w, r, err)
-				return
-			}
-			defer done()
+		// With the notifications worked out, a report of any length loads
+		// every group's key over its period: one at a time as well.
+		// A cache hit, or a 304, takes no turn: the turn is for a miss, to
+		// compute into the cache, and is given back before the answer is
+		// written, which has its 30 seconds as with firings.
+		heavy := false
+		if from, to, err := s.period(r, 366*24*time.Hour); err == nil && (to.Sub(from) <= ledger.HoursLongest && s.countsHours(r.Context()) || s.notifies()) {
+			heavy = true
 		}
-		s.cached(s.apiReport)(w, r)
+		s.cached(func(rec http.ResponseWriter, r *http.Request) {
+			if heavy {
+				done, err := s.busy(r.Context())
+				if err != nil {
+					s.oops(rec, r, err)
+					return
+				}
+				defer done()
+				http.NewResponseController(w).SetWriteDeadline(time.Now().Add(30 * time.Second))
+			}
+			s.apiReport(rec, r)
+		})(w, r)
 		return
 	}
 	from, to, err := s.period(r, 31*24*time.Hour)

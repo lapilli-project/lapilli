@@ -166,7 +166,11 @@ repository credentials. Of particular interest:
   where they are kept more than 60 times an hour for a person, and as
   many for their agents, apart (per replica; where no one is named,
   everyone is "anonymous" and shares them, as they share the twenty
-  proposals an hour).
+  proposals an hour); or for an agent's backtests apart from a proposal
+  (`compare`, `test_expectation`, `propose_expectation`) to run more than
+  60 times an hour, or a reader's backtests to hold the one comparison
+  more than 15 minutes in an hour, an agent's counted apart from its
+  person's.
 
 With `--backtest-listen`, `lapilli serve` takes a pull request's rules from
 a CI job on a port of its own, and backtests them against the history with
