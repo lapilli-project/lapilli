@@ -292,11 +292,13 @@ func addedToSummary(s string) string {
 // withoutIntervals takes out what docs/design/servequestions.md adds
 // beside a precision, so that the rest can be held to what a release
 // before it said: each "…_interval" of a summary and MCP's answers, as
-// written with indents or without (and its keys sorted), and a rule's page's line of the range.
+// written with indents or without (and its keys sorted), a rule's page's
+// line of the range, and its tab of the number and the for.
 var (
 	addedIntervalLast   = regexp.MustCompile(`,\n\s*"[a-z_]*_interval": \{\n\s*"low": [^\n]*,\n\s*"high": [^\n]*\n\s*\}`)
 	addedIntervalMiddle = regexp.MustCompile(`(?m)^\s*"[a-z_]*_interval": \{\n\s*"low": [^\n]*,\n\s*"high": [^\n]*\n\s*\},\n`)
 	addedIntervalFlat   = regexp.MustCompile(`,"[a-z_]*_interval":\{"(?:low|high)":[^,}]*,"(?:low|high)":[^}]*\}|"[a-z_]*_interval":\{"(?:low|high)":[^,}]*,"(?:low|high)":[^}]*\},`)
+	addedSweepTab       = regexp.MustCompile(`<li><a href="/rules/[^"]*\?tab=sweep"[^>]*>[^<]*</a></li>`)
 	addedRangeLine      = regexp.MustCompile(`<dd class="quiet">Only [0-9]+ of its firings could be judged:[^<]*</dd>`)
 )
 
@@ -304,6 +306,7 @@ func withoutIntervals(s string) string {
 	s = addedIntervalMiddle.ReplaceAllString(s, "")
 	s = addedIntervalLast.ReplaceAllString(s, "")
 	s = addedIntervalFlat.ReplaceAllString(s, "")
+	s = addedSweepTab.ReplaceAllString(s, "")
 	return addedRangeLine.ReplaceAllString(s, "")
 }
 
