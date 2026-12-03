@@ -563,10 +563,11 @@ By its `for`, the room is the longest `for` that would still have caught the
 incident, in whole evaluations of the rule and a week at most. Of the
 stretches the rule's condition held about the incident, each fires with a
 `for` of d at its start plus d, if it still held then, and catches the
-incident when that is between its lead before the incident and its end; the
-longest d is checked by replaying the rule with it, and, when that doesn't
-catch the incident, the way back to the rule's own `for` is halved, three
-times at most (`for 5m → 8m at most`).
+incident when that is between its lead before the incident and its end. Each
+stretch's d is checked by replaying the rule with it, the longest first and
+four at most; when none of them catches the incident, the way back from the
+longest to the rule's own `for` is halved, three times at most
+(`for 5m → 8m at most`).
 
 By a number, the room is the strictest round number that would still have
 caught it, the others as they are, for each number of the rule's condition
