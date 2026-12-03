@@ -285,8 +285,16 @@ func (s *Server) backtestResult(ctx context.Context, cmp *verdict.Comparison, pr
 	if pr.failMissed {
 		s.holdMissed(cmp, held)
 	}
+	// After holdMissed: an incident is lost in a week as --fail-missed says
+	// it is, as lapilli verdict cuts it.
+	if pr.byWeek {
+		cmp.ByWeeks()
+	}
 	verdict.ForComment(cmp, unreadByServe, scrubFor(pr.reasons), nil)
 	cmp.Unreplayed = cmp.UnreplayedRules()
+	if pr.intervals {
+		cmp.WithIntervals()
+	}
 	severity := map[string]string{}
 	for _, r := range slices.Concat(pr.gone, pr.came) {
 		if v, ok := r.Labels["severity"]; ok {

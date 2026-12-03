@@ -191,6 +191,19 @@ And, as wanted:
   failing fails the job. With `LAPILLI_SERVE`, serve's incidents judge,
   and the rules left alone are judged by serve's record of them
   ([below](#through-lapilli-serve)).
+- `BY_WEEK=true` (or `1`): the comment also has the comparison cut by
+  week, folded under "Week by week" with a sentence on whether black
+  stones are fewer in each (`lapilli verdict --compare --by-week`, which
+  the recipe gives it; [compare.md](../../docs/compare.md#week-by-week)).
+  With `LAPILLI_SERVE`, the request's `by_week`: the comment and the
+  report have the weeks as the report of a run of Lapilli's own does. A
+  serve that doesn't know the field (before the one that has it) refuses
+  the request as unknown; the recipe says so and asks again without it,
+  and the comment is as it is without.
+- `INTERVALS=true` (or `1`): each precision in the comment has the range
+  it could be in, 95%, beside it (`--intervals`). With `LAPILLI_SERVE`,
+  the request's `intervals`, with `precision_interval` in the report, and
+  asked again without it of a serve that doesn't know it, as `BY_WEEK`.
 - `STATUS=true` (or `1`): a commit status on the pull request's head
   commit too, `lapilli/backtest` (`lapilli/backtest/KEY` with a `KEY` of
   its own), success or failure as the job ends, with why, linking to the

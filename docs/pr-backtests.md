@@ -247,6 +247,24 @@ it, the machine's own is named as `TZ` or `/etc/localtime` says, through
 every link. A zone file copied rather than linked has no name: its
 abbreviations are said, `CEST (+02:00) → CET (+01:00)`.
 
+## Week by week and ranges, in the comment
+
+Two settings add to the comment what `lapilli verdict` adds with flags,
+both off unless asked for, and the comment is byte for byte what it was
+without them:
+
+- `BY_WEEK=true` (the action's `by-week`): the comparison cut by week,
+  folded under "Week by week", with the sentence saying whether black
+  stones are fewer in each week (`--by-week`, [compare.md](compare.md#week-by-week));
+  the report has the weeks as `by_week` and their tally as `weeks` of the
+  summary. Through lapilli serve it is the request's `by_week`.
+- `INTERVALS=true` (the action's `intervals`): each precision has the 95%
+  range it could be in beside it (`--intervals`), `precision_interval` in
+  the report. Through lapilli serve it is the request's `intervals`.
+
+A serve that doesn't know a field refuses the request as unknown; the
+recipe then says so and sends it again without them.
+
 ## Stopping a merge
 
 A comment stops nothing. To stop a merge on what the backtest finds, have
