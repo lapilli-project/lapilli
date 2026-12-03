@@ -304,8 +304,18 @@ no stone depends on whether a firing's record is of its day or its week,
 which is read when a page or a report is asked. Replicas are given the
 same, or they show different numbers from the same ledger.
 
-`lapilli verdict` is unchanged: it judges by the record at the firing's own
-time.
+An impact signal's record starts at the first whole day after where its
+data begins, not the first whole week: the leader's first round after a
+start works the floor the ledger kept out again by the unit in effect, once
+(no schema change), so a signal whose data began on a Wednesday is judged
+from Thursday, not the next Monday, and, with `--record-by-week`, a floor
+kept by days goes back to the week. Firings that fell between the signal's
+first day and the Monday after it, which were counted and not judged, are
+judged. `lapilli verdict --record-by day|week` judges as serve does
+([design/samejudging.md](design/samejudging.md)).
+
+`lapilli verdict` without `--record-by` is unchanged: it judges by the
+record at the firing's own time.
 
 ## The Helm chart
 

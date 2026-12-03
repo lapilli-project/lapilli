@@ -952,7 +952,8 @@ func (s *Server) impactAgain(ctx context.Context, o verdict.Options) (bool, erro
 // impactData looks for where the data of the selectors of the criterion
 // the ledger keeps the record by begins, from where the record starts, and
 // keeps it (ledger.SetImpactData), which moves the record's start forward
-// to the first whole week after it: on a first start, after an upgrade,
+// to the first whole day after it (week, with --record-by-week): on a
+// first start, after an upgrade,
 // and while a selector has no data yet, a round at a time, each selector
 // from where its last look got to, those it could look at kept when one
 // fails. Before it is looked for, no record is kept by the signal. Once

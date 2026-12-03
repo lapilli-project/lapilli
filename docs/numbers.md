@@ -242,7 +242,8 @@ the two weeks before it as `--argjson earlier '[{"start": "...", "end":
 "..."}]'`, from your incidents file or from `lapilli serve`'s
 `/api/v1/incidents?from=&to=`.
 
-`lapilli serve` (`record_by: "day"`) judges a firing by its day, midnight to
+`lapilli serve` (`record_by: "day"`), and `lapilli verdict --record-by day`
+(`record_by` is in its report only with the flag), judge a firing by its day, midnight to
 midnight in its `--tz`, as it keeps its tallies: a day is judged when an
 incident was on at some time from two weeks before the day's start to the
 day's end, or the impact signal was read over all of the day. With
@@ -263,15 +264,20 @@ tied to its signal: a rule's record in its days is what the signals in
 effect and the incidents written down keep, as `lapilli verdict`, which
 never read that signal, judges it, and the block below leaves it out.
 Confirmed, it is written down, and keeps everyone's.
-With named signals, a signal's start is the first whole week
-after where its data begins (`settings.impact_signals[].start`), and a
+With named signals, a signal's start is the first whole day
+after where its data begins (the first whole week, by week;
+`settings.impact_signals[].start`), and a
 firing is read as judged when each of its `signals` that keeps the record
 had started by its day's start (its week's Monday, by week). It differs
 from `lapilli verdict`, which judges a firing by the record at its own
 time, where an incident starts later in the firing's day, which keeps the
-day's, and where the two weeks end in its day, which are kept from the
-day's start ([design/judging.md](design/judging.md), "The record, by
-day"). Give the time zone's offset from UTC, in
+day's, where the two weeks end in its day, which are kept from the
+day's start, and where an impact signal's record starts in the firing's
+day ([design/judging.md](design/judging.md), "The record, by day").
+`lapilli verdict --record-by day` (or `week`) judges as serve does, and
+then the two say the same of every firing, and its `--json` has
+`settings.record_by` (only with the flag; none without it, for a firing
+judged at its own time) ([design/samejudging.md](design/samejudging.md)). Give the time zone's offset from UTC, in
 seconds, as `--argjson offset`, and the incidents of the two weeks before
 the period as `earlier` (above):
 

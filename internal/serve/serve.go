@@ -509,6 +509,11 @@ type Server struct {
 	boot string
 	// rejudge is set when the settings that decide the stones changed.
 	rejudge atomic.Bool
+	// floorsReworked is whether this replica worked the impact signals' data
+	// floors out again (ledger.ReworkFloors) in the term it leads: once a
+	// term, so that what a replica of an older release wrote while it led
+	// in between is moved again.
+	floorsReworked atomic.Bool
 	// comparing is held while an agent's proposed change is replayed.
 	comparing sync.Mutex
 	// agentScenarios is held while promtool runs a test file an agent sent
@@ -792,6 +797,10 @@ func New(ctx context.Context, cfg Config, h replay.History, log *slog.Logger) (*
 	if err != nil {
 		return nil, err
 	}
+	// An impact signal's data floor is the first whole day after its data
+	// begins, the first whole week with --record-by-week: the unit the
+	// record is judged by (docs/design/samejudging.md).
+	l.SetFloorByWeek(cfg.RecordByWeek)
 	s := &Server{cfg: cfg, h: h, l: l, log: log, routeRenames: renamedRoutes, now: time.Now, wall: time.Now, wake: make(chan struct{}, 1), boot: strconv.FormatInt(time.Now().UnixNano(), 36),
 		heavy: make(chan struct{}, 1), renders: make(chan struct{}, pageRenders), exports: make(chan struct{}, activityExports),
 		smallExports: make(chan struct{}, activitySmalls), tokenRate: &limiter{rate: 20, burst: 40}, tokenBusy: make(chan struct{}, 1),

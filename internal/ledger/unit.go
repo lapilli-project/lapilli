@@ -41,6 +41,28 @@ func (l *Ledger) DayOf(t time.Time) (time.Time, time.Time) {
 	return unix(l.midnight(d)), unix(l.midnight(d + 1))
 }
 
+// UnitsIn is what judges the record by the day (or the week, from its
+// Monday) a time is in, in loc: verdict.Options.RecordUnit as lapilli
+// serve sets it, for lapilli verdict --record-by. RecordDay is true for
+// days.
+func UnitsIn(loc *time.Location, week bool) func(time.Time) (time.Time, time.Time) {
+	l := &Ledger{loc: loc}
+	if week {
+		return l.WeekOf
+	}
+	return l.DayOf
+}
+
+// FloorIn is DayOnOrAfter in loc, or WeekOnOrAfter: where an impact
+// signal's data floor is moved to, for lapilli verdict --record-by.
+func FloorIn(loc *time.Location, week bool) func(time.Time) time.Time {
+	l := &Ledger{loc: loc}
+	if week {
+		return l.WeekOnOrAfter
+	}
+	return l.DayOnOrAfter
+}
+
 // UnitBounds are the start and the end of the unit u, as o has units.
 func (l *Ledger) UnitBounds(o verdict.Options, u int64) (time.Time, time.Time) {
 	return unix(l.midnight(u)), unix(l.midnight(u + unitDays(o)))

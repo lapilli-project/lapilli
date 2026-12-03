@@ -1265,8 +1265,9 @@ day.
 
 `lapilli verdict` judges a firing by the record at its own time. By day,
 serve and verdict say the same of every firing but those of these three
-cases (the first two held by `TestVerdictAndServeJudgeAlike`, which runs the same firings and
-incidents through both, in UTC and in Seoul):
+cases (held by `TestVerdictAndServeJudgeAlike`, which runs the same firings and
+incidents through both, in UTC and in Seoul, and with `lapilli verdict
+--record-by day` or `week` finds them alike in all three):
 
 1. **An incident later the same day.** A firing at 09:00 with an incident
    starting at 12:00: verdict has no record at 09:00, serve's day has.
@@ -1281,10 +1282,10 @@ incidents through both, in UTC and in Seoul):
 Days are of `--tz` and a firing is judged by the day it started in, one
 crossing midnight by its start. Two lapilli verdicts that differ by a
 day's width at the edge of an incident are one such pair; a week was up to
-six days wider. The impact signal's data floor is still the first whole
-week after the latest first sample of a selector (`ImpactData.Floor`), and
-a signal's start, by the same rule: finer than the week is a change of
-those rules, not of this one.
+six days wider. The impact signal's data floor and a signal's start were
+the first whole week after the latest first sample of a selector; they are
+now the first whole day, and `lapilli verdict --record-by` judges as serve
+does ([samejudging.md](samejudging.md)).
 
 ### Judged again when it changes
 
@@ -1300,11 +1301,10 @@ worked out again on the upgrade; see "Not done".
 
 ### Not done
 
-- **The impact signal's data floor and a signal's start** stay whole weeks
-  (`ImpactData.Floor`, `Signal.Start`): the first week after the latest
-  first sample of a selector. By day, a signal read from a Wednesday keeps
-  the record from the next Monday on, not the next day. Taking them by the
-  day is a change of that rule, with its own tests.
+- **The impact signal's data floor and a signal's start** were whole weeks
+  (`ImpactData.Floor`, `Signal.Start`) and are now the first whole day,
+  the week with `--record-by-week`: done, in
+  [samejudging.md](samejudging.md).
 - **The digest's results kept by week** are worked out by replaying the
   week, by day from 0.72.0; the ones kept before aren't worked out again on
   the upgrade. Suggestions and near misses are shown while any day of the
@@ -1315,7 +1315,8 @@ worked out again on the upgrade; see "Not done".
   or not.
 - **Caps by week** that aren't judging (`maxSignalWeek`, the windows a
   signal may keep in a week) stay.
-- **`lapilli verdict`** keeps judging at the firing's own time.
+- **`lapilli verdict`** keeps judging at the firing's own time unless
+  given `--record-by day|week`: done, in [samejudging.md](samejudging.md).
 
 ### Cost
 

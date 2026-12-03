@@ -4,6 +4,13 @@
 
 ### Added
 
+- `lapilli verdict --record-by day|week` judges each firing by the record
+  of its day (or week) in `--tz`, as `lapilli serve` does by default (or
+  with `--record-by-week`), so that the CLI and serve say the same of the
+  same firings and incidents; `settings.record_by` in `--json`, and a line
+  under the text report's header, only with the flag
+  ([docs/design/samejudging.md](docs/design/samejudging.md)). Without it, a
+  firing is judged at its own time, as before.
 - How sure a backtest is ([docs/design/howsure.md](docs/design/howsure.md)).
   Beside a backtest, `lapilli serve` says how the changes it measured came
   out (the outcomes page's count: as predicted, or how many fired more or
@@ -31,6 +38,13 @@
 
 ### Changed
 
+- An impact signal keeps the record in `lapilli serve` from the first
+  whole day after its selectors first had data, not the first whole week
+  (the week with `--record-by-week`): a signal whose data starts on a
+  Wednesday judges the firings from Thursday on, not the Monday after.
+  serve's leader moves a floor kept by weeks once, on start, from each
+  selector's first sample kept with the signal; no schema change. Firings
+  between the day and the Monday were unjudged, and are judged.
 - A SQLite ledger that an upgrade is due for is copied first, on the same
   volume: `lapilli serve` keeps the copy in `before-schema-NNN` beside
   `ledger.db` (NNN the schema it was at), and a release that knows that

@@ -260,8 +260,11 @@ incident on in it or in the two weeks before it, or `--impact` read over
 all of it, and, with a team picked, by the incidents the team owns. It
 differs from `lapilli verdict` where an incident starts later the same day
 as a firing, which keeps the day's record, and on the day an incident's two
-weeks end, which is kept from its midnight. `--record-by-week` judges by
-the week, as serve did before 0.72.
+weeks end, which is kept from its midnight, and, with `--impact`, on the
+day the signal's record starts. `--record-by-week` judges by
+the week, as serve did before 0.72. `lapilli verdict --record-by day|week`
+judges by the day or the week as serve does, so that the two say the same
+of every firing; without it, a firing is judged at its own time, as ever.
 
 ## What to change about a noisy rule
 

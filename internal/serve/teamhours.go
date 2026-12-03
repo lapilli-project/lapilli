@@ -116,6 +116,7 @@ func (s *Server) ledgerReportFor(ctx context.Context, from, to time.Time, o verd
 	// What judged it, for a reader counting it again (docs/numbers.md): by
 	// the ledger's days, or weeks.
 	rep.Settings = o.Settings()
+	rep.Settings.Ledger = true
 	if d := rep.Settings.Depends; d != nil {
 		// How big the graph it was judged by was, of the ledger's edges, over
 		// the hours it was loaded for as lapilli verdict reads it: from the

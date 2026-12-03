@@ -84,8 +84,8 @@ func (k ImpactKept) From() time.Time {
 
 // ImpactData is where the data of the selectors a criterion reads begins,
 // as lapilli serve looked for it from From to CheckedTo: when each first
-// had a sample (Selectors). Floor is the first whole week of the ledger
-// after the latest of them, of a selector that had none at From: the
+// had a sample (Selectors). Floor is the first whole day of the ledger (the
+// first whole week, with --record-by-week) after the latest of them, of a selector that had none at From: the
 // record is kept by the signal from there at the earliest, as only there
 // did every selector it reads have data. Zero when each had data at From.
 // NoData says one had none at all, nor its stand-ins, each (Effective):
@@ -176,17 +176,30 @@ func (d *ImpactData) Late() string {
 	return late
 }
 
-// Floor works d's Floor and NoData out, by the ledger's weeks.
+// Floor works d's Floor and NoData out, by the ledger's days, or its weeks
+// with SetFloorByWeek (--record-by-week).
 func (l *Ledger) Floor(d *ImpactData) { l.floor(d) }
 
-func (l *Ledger) floor(d *ImpactData) { FloorBy(d, l.WeekOnOrAfter) }
+func (l *Ledger) floor(d *ImpactData) {
+	if l.floorWeek.Load() {
+		FloorBy(d, l.WeekOnOrAfter)
+		return
+	}
+	FloorBy(d, l.DayOnOrAfter)
+}
+
+// SetFloorByWeek makes the floor of an impact signal's data the first whole
+// week after its selectors' first samples, as it was and is
+// with --record-by-week, not the first whole day: the unit the record is
+// judged by (docs/design/samejudging.md). Set before the ledger is used.
+func (l *Ledger) SetFloorByWeek(on bool) { l.floorWeek.Store(on) }
 
 // FloorBy works d's Floor and NoData out, by the one rule, of its
 // selectors as they keep the record (Effective): NoData when a selector
 // had no data at all; else the latest of when each selector that had none
 // at d.From first had some, each moved to onOrAfter it (the ledger's first
-// whole week then, or, judging each firing by its own time, that time
-// itself); zero when each had data at From.
+// whole day then, or week, or, judging each firing by its own time, that
+// time itself); zero when each had data at From.
 func FloorBy(d *ImpactData, onOrAfter func(time.Time) time.Time) {
 	sels := d.Effective()
 	d.Floor = time.Time{}
@@ -298,6 +311,16 @@ func later(a, b time.Time) time.Time {
 		return b
 	}
 	return a
+}
+
+// DayOnOrAfter is the start of the first whole day of the ledger's at t or
+// after it: t, when a day starts there.
+func (l *Ledger) DayOnOrAfter(t time.Time) time.Time {
+	d := l.day(t.Unix())
+	if at := unix(l.midnight(d)); !at.Before(t) {
+		return at
+	}
+	return unix(l.midnight(d + 1))
 }
 
 // WeekOnOrAfter is the start of the first whole week of the ledger's at t
@@ -698,4 +721,93 @@ func (l *Ledger) OrphanedImpact(ctx context.Context) ([]ImpactOrphan, error) {
 func (l *Ledger) DecidedImpact(ctx context.Context, from time.Time) ([]Incident, error) {
 	return l.incidents(ctx, `SELECT `+incidentCols+`
 		FROM incidents i WHERE i.origin = 'impact' AND i.signal = '' AND i.state != '' AND (i.start_at >= ? OR i.end_at > ?) ORDER BY i.start_at, i.key`, from.Unix(), from.Unix())
+}
+
+// floorMove is a signal's data and since as ReworkFloors would write them.
+type floorMove struct {
+	name  string
+	data  string
+	since string // "" to leave it
+}
+
+// floorMoves are the signals whose kept data floor isn't what the rule in
+// effect (days, or weeks with SetFloorByWeek) puts it at, read through q.
+// A signal's since, moved forward to the old floor when its data was kept,
+// goes with it: forward to a later floor, and back to an earlier one, no
+// earlier than where the look began (ImpactData.From), only when it stood
+// at the old floor.
+func (l *Ledger) floorMoves(ctx context.Context, q reader) ([]floorMove, error) {
+	rows, err := q.QueryContext(ctx, "SELECT name, criterion, since, data FROM impact_signals WHERE data != '' ORDER BY name")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []floorMove
+	for rows.Next() {
+		var name, crit, since, data string
+		if err := rows.Scan(&name, &crit, &since, &data); err != nil {
+			return nil, err
+		}
+		var d ImpactData
+		if json.Unmarshal([]byte(data), &d) != nil {
+			continue // looked for again
+		}
+		was, wasNo := d.Floor, d.NoData
+		l.floor(&d)
+		if d.Floor.Equal(was) && d.NoData == wasNo {
+			continue
+		}
+		b, err := json.Marshal(d)
+		if err != nil {
+			return nil, err
+		}
+		m := floorMove{name: name, data: string(b)}
+		if n, err := strconv.ParseInt(since, 10, 64); err == nil && since != impactNone && crit == d.Criterion && !d.Pending() {
+			switch {
+			case n < d.Floor.Unix():
+				m.since = strconv.FormatInt(d.Floor.Unix(), 10)
+			case !was.IsZero() && n == was.Unix() && !d.NoData && !d.From.IsZero() && d.Floor.Before(was):
+				m.since = strconv.FormatInt(later(d.From, d.Floor).Unix(), 10)
+			}
+		}
+		out = append(out, m)
+	}
+	return out, rows.Err()
+}
+
+// ReworkFloors works the data floor of each impact signal the ledger keeps
+// out again, from where each selector's data begins (ImpactData.Selectors),
+// by the rule in effect, and writes back those it puts elsewhere than the
+// ledger has them, with the signal's since (docs/design/samejudging.md): a
+// ledger kept by weeks and now judged by days, or the other way. It says
+// how many signals it moved. Nothing judges again: no stone depends on it.
+// What is to move is read first, so that a ledger with none changes
+// nothing; then read again in the write, so that a replica that follows
+// the one that wrote it finds it done and does nothing.
+func (l *Ledger) ReworkFloors(ctx context.Context) (int, error) {
+	moves, err := l.floorMoves(ctx, l.r)
+	if err != nil || len(moves) == 0 {
+		return 0, err
+	}
+	n := 0
+	err = l.write(ctx, func(t *txn) error {
+		n = 0
+		moves, err := l.floorMoves(t.ctx, t)
+		if err != nil {
+			return err
+		}
+		for _, m := range moves {
+			if _, err := t.ExecContext(t.ctx, "UPDATE impact_signals SET data = ? WHERE name = ?", m.data, m.name); err != nil {
+				return err
+			}
+			if m.since != "" {
+				if _, err := t.ExecContext(t.ctx, "UPDATE impact_signals SET since = ? WHERE name = ?", m.since, m.name); err != nil {
+					return err
+				}
+			}
+			n++
+		}
+		return nil
+	})
+	return n, err
 }

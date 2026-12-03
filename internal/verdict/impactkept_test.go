@@ -8,9 +8,10 @@ import (
 )
 
 // Of an impact signal with no name, the text says from when it keeps the
-// record when that is within the period, and that it keeps none when it
-// has no data; nothing when it keeps all of the period, nor in lapilli
-// serve's digest (by week), whose record starts where its ledger says.
+// record when that is within the period (with --record-by, the first whole
+// day or week after its data begins), and that it keeps none when it has
+// no data; nothing when it keeps all of the period, nor in lapilli serve's
+// digest (Ledger), whose record starts where its ledger says.
 func TestImpactKeptText(t *testing.T) {
 	from, to := t0, t0.Add(7*24*time.Hour)
 	for _, c := range []struct {
@@ -21,8 +22,11 @@ func TestImpactKeptText(t *testing.T) {
 		{"within", Settings{ImpactFrom: t0.Add(3 * 24 * time.Hour)}, "--impact keeps the record from 2026-10-29 00:00, where the data of every selector it reads begins"},
 		{"before the period", Settings{ImpactFrom: t0.Add(-3 * 24 * time.Hour)}, ""},
 		{"no data", Settings{ImpactNoData: true}, "--impact keeps no record: a selector it reads has no data"},
-		{"within, by week", Settings{ImpactFrom: t0.Add(3 * 24 * time.Hour), ByWeek: true}, ""},
-		{"no data, by week", Settings{ImpactNoData: true, ByWeek: true}, ""},
+		{"within, --record-by day", Settings{ImpactFrom: t0.Add(3 * 24 * time.Hour), RecordBy: "day"}, "--impact keeps the record from 2026-10-29 00:00, the first whole day after the data of every selector it reads begins"},
+		{"within, --record-by week", Settings{ImpactFrom: t0.Add(3 * 24 * time.Hour), RecordBy: "week", ByWeek: true}, "--impact keeps the record from 2026-10-29 00:00, the first whole week after the data of every selector it reads begins"},
+		{"no data, --record-by week", Settings{ImpactNoData: true, RecordBy: "week", ByWeek: true}, "--impact keeps no record: a selector it reads has no data"},
+		{"within, serve's digest", Settings{ImpactFrom: t0.Add(3 * 24 * time.Hour), RecordBy: "week", ByWeek: true, Ledger: true}, ""},
+		{"no data, serve's digest", Settings{ImpactNoData: true, RecordBy: "day", Ledger: true}, ""},
 	} {
 		// Nothing fired, so no record is said of the period: the line says it.
 		c.s.RecordLookback = RecordLookback

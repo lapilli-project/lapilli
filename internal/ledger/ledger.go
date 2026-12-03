@@ -64,6 +64,9 @@ type Ledger struct {
 
 	w, r *sql.DB
 	loc  *time.Location
+	// floorWeek is whether an impact signal's data floor is a week's, not a
+	// day's (SetFloorByWeek).
+	floorWeek atomic.Bool
 	// d is the database's dialect; pg, for a Postgres ledger, its writer's
 	// lock; rep, for one serve's replicas share, what one keeps of the
 	// others (replicas.go).

@@ -46,7 +46,7 @@ func options(t *testing.T, s *Server) time.Time {
 }
 
 // On a first start, a selector whose data begins within the runs' span
-// keeps the weeks before its first whole week out of the record.
+// keeps the days before its first whole day out of the record.
 func TestImpactDataFirstStart(t *testing.T) {
 	parallel(t)
 	s, _ := server(t, func(c *Config) { c.Incidents = "" })
@@ -56,9 +56,9 @@ func TestImpactDataFirstStart(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.jobs(context.Background(), true)
-	monday := time.Date(2026, 11, 9, 0, 0, 0, 0, time.UTC) // after Monday 2 06:00
-	if from := options(t, s); !from.Equal(monday) {
-		t.Errorf("kept from %s, not %s", from, monday)
+	next := time.Date(2026, 11, 3, 0, 0, 0, 0, time.UTC) // after Monday 2 06:00
+	if from := options(t, s); !from.Equal(next) {
+		t.Errorf("kept from %s, not %s", from, next)
 	}
 }
 
@@ -73,11 +73,11 @@ func TestImpactDataUpgrade(t *testing.T) {
 	hist(s).begins = map[string][]time.Time{"impact": {now.Add(-10 * 24 * time.Hour)}} // Saturday 24
 	runDue(s, 2)
 	s.jobs(ctx, true)
-	monday := time.Date(2026, 10, 26, 0, 0, 0, 0, time.UTC)
-	if from := options(t, s); !from.Equal(monday) {
-		t.Errorf("kept from %s, not %s", from, monday)
+	sunday := time.Date(2026, 10, 25, 0, 0, 0, 0, time.UTC)
+	if from := options(t, s); !from.Equal(sunday) {
+		t.Errorf("kept from %s, not %s", from, sunday)
 	}
-	if k, err := s.l.ImpactKept(ctx); err != nil || !k.Since.Equal(monday) {
+	if k, err := s.l.ImpactKept(ctx); err != nil || !k.Since.Equal(sunday) {
 		t.Errorf("impact_since %s %v", k.Since, err)
 	}
 }
@@ -95,7 +95,7 @@ func TestImpactDataSelectors(t *testing.T) {
 		want   time.Time // zero: no record
 		late   string
 	}{
-		{"a or b, b later", map[string][]time.Time{"probe_failed": {now.Add(-30 * time.Hour)}}, time.Date(2026, 11, 9, 0, 0, 0, 0, time.UTC), "probe_failed"},
+		{"a or b, b later", map[string][]time.Time{"probe_failed": {now.Add(-30 * time.Hour)}}, time.Date(2026, 11, 3, 0, 0, 0, 0, time.UTC), "probe_failed"},
 		{"a series added late", map[string][]time.Time{"probe_failed": {now.Add(-30 * time.Hour), now.Add(-80 * time.Hour)}}, time.Time{}, ""},
 		{"no data", map[string][]time.Time{"probe_failed": {}}, time.Time{}, ""},
 	} {
@@ -182,7 +182,7 @@ func TestImpactDataLabelLater(t *testing.T) {
 	if err != nil || k.Data == nil || k.Data.NoData || k.Data.Late() != `probe_failed{code="5"}` {
 		t.Fatalf("%+v %v", k.Data, err)
 	}
-	if want := time.Date(2026, 11, 9, 0, 0, 0, 0, time.UTC); !options(t, s).Equal(want) {
+	if want := time.Date(2026, 11, 3, 0, 0, 0, 0, time.UTC); !options(t, s).Equal(want) {
 		t.Errorf("kept from %s, not %s", options(t, s), want)
 	}
 }
@@ -997,9 +997,9 @@ func TestImpactDataOffset(t *testing.T) {
 		t.Fatalf("%d %s", code, body)
 	}
 	s.jobs(ctx, false)
-	monday := time.Date(2026, 11, 9, 0, 0, 0, 0, time.UTC)
-	if from := options(t, s); !from.Equal(monday) {
-		t.Errorf("kept from %s, not %s", from, monday)
+	next := time.Date(2026, 11, 3, 0, 0, 0, 0, time.UTC)
+	if from := options(t, s); !from.Equal(next) {
+		t.Errorf("kept from %s, not %s", from, next)
 	}
 }
 
@@ -1074,4 +1074,40 @@ func (h *spanHistory) QueryRange(ctx context.Context, expr string, start, end ti
 		}
 	}
 	return []prom.Series{se}, nil
+}
+
+// A ledger whose impact data floor was kept by the week (a lapilli before
+// judging alike, or --record-by-week) is moved to the day at the leader's
+// first round, once: the record is kept from the next day after the
+// signal's data begins, not the next Monday.
+func TestImpactFloorMovedToTheDayOnStart(t *testing.T) {
+	parallel(t)
+	ctx := context.Background()
+	s, _ := server(t, func(c *Config) { c.Incidents = "" })
+	s.l.SetFloorByWeek(true) // as an older release kept it
+	hist(s).begins = map[string][]time.Time{"impact": {now.Add(-30 * time.Hour)}}
+	raw := ""
+	if err := s.look(ctx, &raw); err != nil {
+		t.Fatal(err)
+	}
+	s.jobs(ctx, true)
+	monday := time.Date(2026, 11, 9, 0, 0, 0, 0, time.UTC)
+	if from := options(t, s); !from.Equal(monday) {
+		t.Fatalf("kept by the week from %s, not %s", from, monday)
+	}
+	// Started again by days: the first round moves it.
+	s.l.SetFloorByWeek(false)
+	s.floorsReworked.Store(false)
+	s.jobs(ctx, false)
+	next := time.Date(2026, 11, 3, 0, 0, 0, 0, time.UTC)
+	if from := options(t, s); !from.Equal(next) {
+		t.Errorf("kept from %s, not %s", from, next)
+	}
+	if !s.floorsReworked.Load() {
+		t.Error("the first round doesn't say it moved the floors")
+	}
+	// Nothing left to move for a replica that leads later.
+	if n, err := s.l.ReworkFloors(ctx); err != nil || n != 0 {
+		t.Errorf("moved again: %d %v", n, err)
+	}
 }

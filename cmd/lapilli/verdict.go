@@ -447,6 +447,15 @@ Judging:
   --linked-only       an incident that lists the alerts its tool linked to
                       it is caught by those alone, not by any other firing
                       at the time; one that lists none is caught as ever
+  --record-by day|week
+                      judge a firing that caught nothing by the record of
+                      its day in --tz (or its week, from Monday), as
+                      lapilli serve does, not at the firing's own time: an
+                      incident later the same day, or the day its two
+                      weeks end, keeps it; with --impact, the signal keeps
+                      the record from the first whole day (or week) after
+                      its data begins. Without it, each firing is judged
+                      at its own time. Goes with --incidents or --impact
   --refire DUR        a firing this soon after the same alert resolved counts
                       as refired (default 1h)
   --rule REGEX        only rules whose name matches
@@ -700,6 +709,8 @@ type verdictFlags struct {
 	changedOnly bool
 	// byWeek is --by-week.
 	byWeek bool
+	// recordBy is --record-by: "day" or "week", "" for a firing's own time.
+	recordBy string
 	// intervals is --intervals: each precision shown with the range it
 	// could be in.
 	intervals bool
@@ -1241,6 +1252,11 @@ func readFlagsAs(rn *flagNames, args []string, serve func(name, val string) (boo
 				return nil, fmt.Errorf("--rule %s: %v", val, err)
 			}
 			f.opts.SomeRules = true
+		case "--record-by":
+			if val != "day" && val != "week" {
+				return nil, fmt.Errorf("--record-by %s: want day or week", val)
+			}
+			f.recordBy = val
 		case "--tz":
 			if f.loc, err = time.LoadLocation(val); err != nil {
 				return nil, fmt.Errorf("--tz %s: %v", val, err)
@@ -1354,6 +1370,11 @@ func checkFlags(f *verdictFlags, serve func(name, val string) (bool, error)) (*v
 	// the days episodes are parted by.
 	f.opts.Hours = verdict.DefaultHours(f.loc)
 	f.opts.Zone = f.loc
+	// A firing judged by the record of its day, or week, in that zone, as
+	// lapilli serve judges it (docs/design/samejudging.md).
+	if f.recordBy != "" {
+		f.opts.RecordUnit, f.opts.RecordDay = ledger.UnitsIn(f.loc, f.recordBy == "week"), f.recordBy == "day"
+	}
 	if f.work != "" {
 		if err := f.opts.Hours.ParseWork(f.work); err != nil {
 			return nil, fmt.Errorf("--work-hours %v", err)
@@ -1443,7 +1464,7 @@ func checkFlags(f *verdictFlags, serve func(name, val string) (bool, error)) (*v
 		}{{f.firings != "", "--firings"}, {f.firingsPrefix != "", "--firings-prefix"}, {len(f.compare) > 0, "--compare"}, {f.changedOnly, "--changed-only"}, {f.byWeek, "--by-week"}, {f.intervals, "--intervals: a proposal's page in serve says it where a backtest rests on few firings"},
 			{f.expect != "" || f.expectBefore != "" || f.failExpect || f.expectRequired || f.failMissed, "--expect, --expect-before, --fail-expectations, --fail-no-expectation or --fail-missed: they hold a change to the rules, which --compare backtests"},
 			{f.dependsCountMissed, "--depends-count-catches: it goes with --fail-missed, which --compare backtests"},
-			{f.incident != "", "--incident"},
+			{f.incident != "", "--incident"}, {f.recordBy != "", "--record-by: serve has --record-by-week"},
 			{f.json, "--json"}, {f.csv, "--csv: ask /api/v1/report?format=csv"}, {f.redact, "--redact: ask /api/v1/report?redact=true"}, {f.markdown, "--markdown"}, {f.metrics, "--metrics"}, {f.checkFirings != "", "--check-firings: it reads what a cloud's alarms fired from the firings copied in, with --firings-token-file"}, {f.push != "", "--push: scrape /metrics instead"},
 			{!f.from.IsZero(), "--from"}, {!f.to.IsZero(), "--to"}, {len(f.rules) > 1, "--rules more than once: give a directory"},
 			{slices.ContainsFunc(f.rules, func(rf ruleFile) bool { return !rf.from.IsZero() }), "--rules FILE@TIME: serve records each version itself, and takes earlier ones with --rules-history"},
@@ -1594,6 +1615,8 @@ func checkFlags(f *verdictFlags, serve func(name, val string) (bool, error)) (*v
 		return nil, errors.New("--from and --to go together")
 	case !f.from.IsZero() && !f.to.After(f.from):
 		return nil, errors.New("--to must be after --from")
+	case f.recordBy != "" && f.incidents == "" && !f.anyImpact():
+		return nil, errors.New("--record-by judges the firings that caught nothing by the record of their day or week: it goes with --incidents or --impact")
 	case f.incidents == "" && !f.anyImpact() && !f.checkReplay && len(f.compare) == 0 && f.draft == "" && !f.usesResponses():
 		// --compare counts the firings on each side even with nothing to
 		// judge them against: what a change to the rules does to how often

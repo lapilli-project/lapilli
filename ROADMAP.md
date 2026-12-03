@@ -260,10 +260,12 @@ own, for a retro (`--incident`) (0.75.4,
   still left unsaid.
 - lapilli serve judges a firing by its day's record (0.72; `--record-by-week`
   keeps the week); lapilli verdict by the record at the firing's own time.
-  They still differ where an incident starts later in the firing's day, on
+  They differ where an incident starts later in the firing's day, on
   the day an incident's two weeks end, and where an impact signal starts
-  within a day ([docs/design/judging.md](docs/design/judging.md)). Taking
-  the impact signal's data floor by the day would bring them closer still.
+  within a day ([docs/design/judging.md](docs/design/judging.md)); `lapilli
+  verdict --record-by day` judges as serve does, and an impact signal's
+  floor is by the day in both
+  ([docs/design/samejudging.md](docs/design/samejudging.md)).
 
 - Near misses by value for a Grafana math expression joining comparisons
   with `&&` or `||`, and for classic conditions, are built (0.25). A
