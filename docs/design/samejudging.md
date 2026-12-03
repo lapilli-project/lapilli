@@ -53,14 +53,17 @@ wider than anything else needs.
   whole day (midnight in `--tz`) after the latest first sample of its
   selectors, `DayOnOrAfter`, not `WeekOnOrAfter`; with `--record-by-week`,
   the week, as now, so that a week is judged whole there.
-- The floor kept in the ledger (`floor_at`) is what serve worked out when
-  it read the signal. It is worked out again from the data kept beside it
-  (`data`: each selector's first sample) by the rule above when serve
-  starts and finds a floor that the rule in effect would put elsewhere, and
-  written back, once; no schema changes. A replica that starts later reads
-  what the first wrote. A ledger opened by an older release reads the floor
-  it finds, a day's: the older release judges from that day, which is what
-  the data says.
+- The floor kept in the ledger (`data.floor`, in the signal's `data`, and
+  `since`, moved to it) is what serve worked out when it read the signal.
+  It is worked out again from each selector's first sample, kept in the
+  same `data`, by the rule above when serve's leader starts and finds a
+  floor that the rule in effect would put elsewhere (`Ledger.ReworkFloors`),
+  and written back in one transaction that reads it again first; no
+  schema changes. `since` moves with it: forward to a later floor, and back
+  to an earlier one only where it stood at the old floor, never before the
+  data's start. A replica that starts later finds nothing to move. A ledger
+  opened by an older release reads the floor it finds, a day's: the older
+  release judges from that day, which is what the data says.
 - It judges nothing again: stones don't depend on the record, which is read
   when a page or a report is asked. Numbers change only where firings fall
   between a signal's first day and the Monday after it: they were unjudged
