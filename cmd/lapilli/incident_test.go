@@ -220,6 +220,7 @@ func TestVerdictIncidentRefused(t *testing.T) {
 		{[]string{"--check-replay"}, "--incident doesn't go with --check-replay and --check-content: "},
 		{[]string{"--sweep", "CheckoutErrors"}, "--incident doesn't go with --sweep: "},
 		{[]string{"--compare", rules, "--by-week"}, "--incident doesn't go with --by-week: "},
+		{[]string{"--compare", rules, "--room"}, "--incident doesn't go with --room with --compare: "},
 		{[]string{"--compare", rules, "--changed-only"}, "--incident doesn't go with --changed-only: "},
 		{[]string{"--alertmanager-config", rules}, "--incident doesn't go with --alertmanager-config and --alertmanager-config-before: they count a period's firings and pages"},
 		{[]string{"--compare", rules, "--alertmanager-config", rules, "--alertmanager-config-before", rules}, "--incident doesn't go with --alertmanager-config and "},

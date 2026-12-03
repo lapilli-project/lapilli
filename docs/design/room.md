@@ -112,8 +112,8 @@ caught after a small change.
   `--json` has every room looked at (`rooms`) and whether the bounds or
   the time cut it short (`rooms_cut`). It is a step after the replays:
   `--extras-timeout` bounds it, and the progress line names it. Refused
-  with `--compare`, `--sweep`, `--by-week`, `--metrics`, `--csv` and
-  `--extras-timeout 0`, none of which has the step. `--redact` hides its
+  with `--sweep`, `--metrics`, `--csv` and `--extras-timeout 0`, none of
+  which has the step; with `--compare` it is the comparison's own, below. `--redact` hides its
   incidents, rules and labels as it does near misses'.
 - **`lapilli verdict --incident ID --room`.** When the incident was
   caught, the room of each rule that caught it, little room marked, in
@@ -122,6 +122,46 @@ caught after a small change.
   effect now" says, of each rule that would catch it, how far its `for`
   and its numbers could go and still catch it, and marks little room. Its
   MCP tool (`incident`) returns the same rooms.
+
+## In a comparison: still caught, with little room now
+
+Status: accepted, built in its own pull request after the rest.
+In the summary, `rooms` holds the counts (`looked`, `little_now`,
+`little_before`, `cut`); the rows are the comparison's `rooms`.
+
+A pull request that raises a number or lengthens a `for` to cut noise is
+judged today by what it loses: an incident a rule caught before and no
+rule catches after (`FAIL_MISSED`). One it keeps by a hair passes, and the
+next such pull request loses it. The comparison says which incidents the
+change keeps, but with little room now.
+
+- **`lapilli verdict --compare … --room`**, `ROOM` in the recipes (the
+  action's `room` input), `room` in a backtest asked of `lapilli serve`
+  (a pull request's), and `room` in MCP's `compare`. Off unless asked, as
+  `--by-week` and `--intervals` are.
+- **Which catches.** Of the incidents a rule that differs (changed or
+  added) catches after the change, the first twenty, five such rules for
+  each, as in a report: the rooms of those rules after the change, worked
+  out as `source.Rooms` works them out, on the after side's rules; and of
+  the same rules before it, on the before side's, for the same incidents.
+  A rule added has no room before. Rules left alone aren't looked at: the
+  question is what the change did. Each side has the bounds of a report
+  (2,000 questions), within `--timeout` (or the backtest's timeout in
+  serve), and says when they ran out.
+- **What it says.** A row for each incident and rule whose catch has
+  little room after the change and didn't before (or had none to measure,
+  added): its room before and after (`for 5m → 40m at most` →
+  `for 10m → 12m at most`). Beside it, the other rules that aren't noisy
+  and caught the incident after the change, of those replayed: with one,
+  the incident is still caught after a small change to this rule. Then a
+  line with how many were looked at, how many have little room now and
+  how many had it before too. `--json` and the summary have `rooms`
+  (`incident`, `rule`, `before`, `after`, `others`) and `rooms_cut`; the
+  Markdown comment a section "Still caught, with little room now",
+  folded past ten rows, as the others are.
+- **Nothing fails on it.** `FAIL_MISSED` is about incidents lost; little
+  room is a warning to read. A flag to fail on it is left for later, once
+  people have seen what it flags.
 
 ## Bounds
 
@@ -151,8 +191,8 @@ them (`windows`, as near misses group them).
 
 ## Left for later
 
-- `--compare` and a pull request's comment: an incident still caught
-  after the change, but barely now.
+- Failing a pull request on a catch left with little room.
+- Room in a proposal's backtest in `lapilli serve`.
 - The rooms on a rule's page in `lapilli serve`, kept as its near misses
   are (`keepNear`).
 - Room by a number that can't be read (Grafana conditions, `unless`): a

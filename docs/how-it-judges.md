@@ -623,9 +623,16 @@ rules in effect now; MCP's `incident` returns it.
 It is bounded: twenty caught incidents, five rules for each, 2,000 questions of
 the history, within the period, `--timeout` and `--extras-timeout`; the report
 says when they ran out. It is a step after the replays, so `--room` is refused
-with `--compare`, `--sweep`, `--by-week`, `--metrics`, `--csv` and
-`--extras-timeout 0`, none of which has the step. Without `--room`, the report
-is as it was.
+with `--sweep`, `--metrics`, `--csv` and `--extras-timeout 0`, none of which
+has the step. Without `--room`, the report is as it was.
+
+**In a comparison**, `lapilli verdict --compare --room` works out the room of
+the rules that differ, after the change and before it, for the incidents a
+changed or added rule still catches, and lists the catches that have little
+room now and didn't before: the incidents a change to cut noise keeps by a
+hair, which `--fail-missed` lets through. Within `--timeout`, as a comparison
+has no `--extras-timeout`. Nothing fails on it
+([compare.md](compare.md#still-caught-with-little-room-now)).
 
 ## Rules that changed
 

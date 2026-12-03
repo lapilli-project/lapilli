@@ -589,7 +589,10 @@ Output:
                       catch had: how long each rule's "for" and how strict
                       each of its numbers could have been and still caught
                       it, and which incidents were caught barely; a step
-                      after the replays, bounded by --extras-timeout
+                      after the replays, bounded by --extras-timeout. With
+                      --compare, the catches the change keeps with little
+                      room now that they didn't have before, within
+                      --timeout
   --extras-timeout DUR
                       let the steps after the replays take this long at most:
                       a longer "for" for the noisy rules, near misses,
@@ -1469,7 +1472,7 @@ func checkFlags(f *verdictFlags, serve func(name, val string) (bool, error)) (*v
 		for _, no := range []struct {
 			on   bool
 			flag string
-		}{{len(f.compare) > 0, "--compare"}, {f.sweep != "", "--sweep"}, {f.byWeek, "--by-week"}, {f.metrics, "--metrics"}, {f.csv, "--csv"}, {f.extrasSet && f.extras == 0, "--extras-timeout 0"}} {
+		}{{f.sweep != "", "--sweep"}, {f.byWeek && len(f.compare) == 0, "--by-week"}, {f.metrics, "--metrics"}, {f.csv, "--csv"}, {f.extrasSet && f.extras == 0, "--extras-timeout 0"}} {
 			if no.on {
 				return nil, fmt.Errorf("--room: %s has no step after the replays to look at room in a catch", no.flag)
 			}
@@ -2174,6 +2177,8 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 	var known []rules.Rule
 	var fs []firing.Firing
 	var cmp *verdict.Comparison
+	// sideOpts are what each side of a comparison was judged by.
+	var sideOpts [2]verdict.Options
 	// byHistory are the rules judged from Grafana's own alert state
 	// history, not replayed (judgeFromHistory).
 	var byHistory map[string]bool
@@ -2203,6 +2208,7 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 		ob, oa := sideOptions(o), sideOptions(o)
 		ob.Signals = indexRules(o.Signals, slices.Concat(same, before), slices.Concat(fired[0], fired[1]))
 		oa.Signals = indexRules(o.Signals, slices.Concat(same, after), slices.Concat(fired[0], fired[2]))
+		sideOpts = [2]verdict.Options{ob, oa}
 		cmp = verdict.Compare(
 			verdict.Judge(slices.Concat(ran[0], ran[1]), slices.Concat(fired[0], fired[1]), incs, ob),
 			verdict.Judge(slices.Concat(ran[0], ran[2]), slices.Concat(fired[0], fired[2]), incs, oa),
@@ -2310,6 +2316,16 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 	reports := []*verdict.Report{}
 	var rep *verdict.Report
 	if cmp != nil {
+		// How much room the catches the change keeps have: the rules that
+		// differ, before and after, within --timeout.
+		if f.room {
+			done, err := source.CompareRooms(ctx, h, []replay.Version{{Rules: before}}, []replay.Version{{Rules: after}}, cmp, sideOpts[0], sideOpts[1], f.step, f.parallel)
+			if err != nil && ctx.Err() == nil {
+				fmt.Fprintf(stderr, "lapilli verdict: looking at room in the catches: %s\n", verdict.Clean(err.Error()))
+			} else if !done && ctx.Err() != nil {
+				fmt.Fprintln(stderr, "lapilli verdict: --timeout ran out while looking at room in the catches: it is in part")
+			}
+		}
 		reports = append(reports, cmp.Before, cmp.After)
 		// The rules left alone, replayed for --fail-missed, finish within
 		// --timeout as the others do.

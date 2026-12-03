@@ -291,6 +291,11 @@ func CompareMarkdown(w io.Writer, c *Comparison, loc *time.Location) error {
 		text("\nPassed over, reading the rules: " + said + ".\n")
 	}
 	text(c.trackLine())
+	// Last: a comment too large is cut from its end, and the rooms are the
+	// part to lose first.
+	if c.RoomCounts != nil {
+		parts = append(parts, roomsMarkdown(c))
+	}
 	return writeParts(w, parts, MarkdownLimit)
 }
 

@@ -35,14 +35,50 @@ func roomBounds(r rules.Rule) []rules.Bound {
 
 // RoomLookedAt are the incidents of rep Rooms looks at: the first twenty
 // that a rule that isn't noisy caught.
-func RoomLookedAt(rep *verdict.Report) []verdict.IncidentResult {
+func RoomLookedAt(rep *verdict.Report) []verdict.IncidentResult { return roomLookedAt(rep, nil) }
+
+// roomLookedAt is RoomLookedAt of the rules in only alone, when it isn't
+// nil.
+func roomLookedAt(rep *verdict.Report, only map[string]bool) []verdict.IncidentResult {
 	var out []verdict.IncidentResult
 	for _, ir := range rep.Incidents {
-		if len(out) < roomIncidents && slices.ContainsFunc(ir.CaughtBy, func(c verdict.Catch) bool { return !c.Noisy }) {
+		if len(out) < roomIncidents && slices.ContainsFunc(ir.CaughtBy, func(c verdict.Catch) bool { return !c.Noisy && (only == nil || only[c.Rule]) }) {
 			out = append(out, ir)
 		}
 	}
 	return out
+}
+
+// RoomPair is a rule and an incident, by its id and start.
+type RoomPair struct {
+	ID    string
+	Start time.Time
+	Rule  string
+}
+
+// roomCatchers are the first few rules that aren't noisy that caught an
+// incident, of those in only when it isn't nil.
+func roomCatchers(ir verdict.IncidentResult, only map[string]bool) []string {
+	var catchers []string
+	for _, c := range ir.CaughtBy {
+		if !c.Noisy && (only == nil || only[c.Rule]) && !slices.Contains(catchers, c.Rule) && len(catchers) < roomEach {
+			catchers = append(catchers, c.Rule)
+		}
+	}
+	return catchers
+}
+
+// RoomOptions narrow what RoomsOf looks at.
+type RoomOptions struct {
+	// Only are the rules looked at; nil, every rule.
+	Only map[string]bool
+	// Pairs, when not nil, are the incidents and rules looked at, and no
+	// others: a rule is looked at only for an incident it has a pair with,
+	// as the side after a change picked them for the side before it.
+	Pairs map[RoomPair]bool
+	// Incidents are the incidents looked at, of rep, in place of the first
+	// twenty a rule looked at caught; nil, those.
+	Incidents []verdict.IncidentResult
 }
 
 // roomKey says which incident, and which rule, a room is of: two incidents
@@ -74,6 +110,12 @@ type roomKey struct {
 // two it was.
 func Rooms(ctx context.Context, h replay.History, versions []replay.Version, rep *verdict.Report,
 	o verdict.Options, step time.Duration, parallel int) (out []verdict.Room, done bool, err error) {
+	return RoomsOf(ctx, h, versions, rep, o, step, parallel, RoomOptions{})
+}
+
+// RoomsOf is Rooms of the rules and incidents ro says.
+func RoomsOf(ctx context.Context, h replay.History, versions []replay.Version, rep *verdict.Report,
+	o verdict.Options, step time.Duration, parallel int, ro RoomOptions) (out []verdict.Room, done bool, err error) {
 	// A rule no check foresaw stops the looking, not the server.
 	defer func() {
 		if v := recover(); v != nil {
@@ -94,7 +136,11 @@ func Rooms(ctx context.Context, h replay.History, versions []replay.Version, rep
 	for i, ir := range rep.Incidents {
 		order[roomKey{ir.ID, ir.Start, ""}] = i
 	}
-	for _, ir := range RoomLookedAt(rep) {
+	looked := ro.Incidents
+	if looked == nil {
+		looked = roomLookedAt(rep, ro.Only)
+	}
+	for _, ir := range looked {
 		if len(versions) == 0 {
 			break
 		}
@@ -114,11 +160,9 @@ func Rooms(ctx context.Context, h replay.History, versions []replay.Version, rep
 			named[r.Name]++
 		}
 		// The first few rules that aren't noisy that caught it.
-		var catchers []string
-		for _, c := range ir.CaughtBy {
-			if !c.Noisy && !slices.Contains(catchers, c.Rule) && len(catchers) < roomEach {
-				catchers = append(catchers, c.Rule)
-			}
+		catchers := roomCatchers(ir, ro.Only)
+		if ro.Pairs != nil {
+			catchers = slices.DeleteFunc(catchers, func(r string) bool { return !ro.Pairs[RoomPair{ir.ID, ir.Start, r}] })
 		}
 		for _, r := range rs {
 			rr, ok := results[r.Name]
@@ -348,4 +392,56 @@ func Rooms(ctx context.Context, h replay.History, versions []replay.Version, rep
 		return x.Rule < y.Rule
 	})
 	return out, done, failed
+}
+
+// CompareRooms looks at the room of the rules that differ in a comparison
+// (--compare --room): of the first twenty incidents a rule that differs
+// (changed or added) catches after the change, five such rules for each,
+// the room of those rules on the side after the change (versions after,
+// judged with oa), and the room of exactly the same rules for the same
+// incidents on the side before it (versions before, judged with ob). Each
+// side has the bounds Rooms has. It sets the comparison's Rooms
+// (verdict.Comparison.SetRooms), cut when either side wasn't looked at
+// fully, the side before apart: a rule that caught before and has no room
+// there isn't then known to have had none. done is false then, and err says
+// why when a question failed or ctx ran out.
+func CompareRooms(ctx context.Context, h replay.History, before, after []replay.Version, c *verdict.Comparison,
+	ob, oa verdict.Options, step time.Duration, parallel int) (done bool, err error) {
+	if c.Before == nil || c.After == nil {
+		c.SetRooms(nil, nil, false, false)
+		return true, nil
+	}
+	only := map[string]bool{}
+	for _, rc := range c.Rules {
+		if rc.After != nil {
+			only[rc.Rule] = true
+		}
+	}
+	// The incidents of the side after the change, and the same ones of the
+	// side before it: both were judged against the same incidents.
+	picked := roomLookedAt(c.After, only)
+	was := []verdict.IncidentResult{}
+	pairs := map[RoomPair]bool{}
+	for _, ir := range picked {
+		for _, r := range roomCatchers(ir, only) {
+			pairs[RoomPair{ir.ID, ir.Start, r}] = true
+		}
+		if i := slices.IndexFunc(c.Before.Incidents, func(b verdict.IncidentResult) bool { return b.ID == ir.ID && b.Start.Equal(ir.Start) }); i >= 0 {
+			was = append(was, c.Before.Incidents[i])
+		}
+	}
+	if picked == nil {
+		picked = []verdict.IncidentResult{}
+	}
+	now, doneNow, errNow := RoomsOf(ctx, h, after, c.After, oa, step, parallel, RoomOptions{Only: only, Incidents: picked})
+	prior, doneThen, errThen := RoomsOf(ctx, h, before, c.Before, ob, step, parallel, RoomOptions{Only: only, Incidents: was, Pairs: pairs})
+	c.SetRooms(prior, now, !doneNow, !doneThen)
+	return doneNow && doneThen, cmpErr(errNow, errThen)
+}
+
+func cmpErr(a, b error) error {
+	if a != nil {
+		return a
+	}
+	return b
 }

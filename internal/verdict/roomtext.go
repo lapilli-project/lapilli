@@ -6,50 +6,70 @@ import (
 	"slices"
 )
 
-// roomRows are the rows of a table of rooms, a row for each number looked
-// at, then one for the "for": what was held, and how far the rule could go.
-// With mark, a row whose room is little says so. A rule's incident is in
-// the first cell with withIncident.
+// roomPart is how far a rule could go in one respect: by one of its
+// numbers or by its "for", as a table says it. Held is what the table
+// shows beside it, room how far the rule could go, little whether that is
+// little.
+type roomPart struct {
+	number *RoomNumber // the number it is of; nil for the "for"
+	byFor  bool
+	held   string
+	room   string
+	little bool
+}
+
+// roomParts are a room's parts, a part for each number looked at, then one
+// for the "for": what was held, and how far the rule could go.
+func roomParts(rm Room) []roomPart {
+	var out []roomPart
+	for i := range rm.ByNumber {
+		n := rm.ByNumber[i]
+		room := Clean(n.Compared()) + " → " + Number(n.Most) + " at most"
+		switch {
+		case n.None():
+			room = Clean(n.Compared()) + ", none stricter"
+		case n.NextMissed():
+			room += ", but " + Number(n.Next) + " misses"
+		}
+		out = append(out, roomPart{number: &rm.ByNumber[i], held: "reached " + Number(n.Reached), room: room, little: n.Little()})
+	}
+	if f := rm.ByFor; f != nil {
+		held := "–"
+		if f.Held > 0 {
+			held = Duration(f.Held) + " from " + Delay(f.From)
+		}
+		room := "for " + Duration(rm.For) + " → " + Duration(f.Longest) + " at most"
+		switch {
+		case f.None(rm.For):
+			room = "for " + Duration(rm.For) + ", none longer"
+		case f.NextMissed(rm.For):
+			room += ", but " + Duration(f.Next) + " misses"
+		}
+		out = append(out, roomPart{byFor: true, held: held, room: room, little: f.Little(rm.For)})
+	}
+	return out
+}
+
+// roomRows are the rows of a table of rooms, a row for each part of each
+// room. With mark, a row whose room is little says so. A rule's incident is
+// in the first cell with withIncident.
 func roomRows(rooms []Room, withIncident, mark bool) [][]string {
 	header := []string{"INCIDENT", "RULE", "HELD", "ROOM"}
 	if !withIncident {
 		header = header[1:]
 	}
 	rows := [][]string{header}
-	add := func(rm Room, held, room string, little bool) {
-		if mark && little {
-			room += " (little room)"
-		}
-		row := []string{Clean(rm.Incident), Clean(rm.Rule), held, room}
-		if !withIncident {
-			row = row[1:]
-		}
-		rows = append(rows, row)
-	}
 	for _, rm := range rooms {
-		for _, n := range rm.ByNumber {
-			room := Clean(n.Compared()) + " → " + Number(n.Most) + " at most"
-			switch {
-			case n.None():
-				room = Clean(n.Compared()) + ", none stricter"
-			case n.NextMissed():
-				room += ", but " + Number(n.Next) + " misses"
+		for _, p := range roomParts(rm) {
+			room := p.room
+			if mark && p.little {
+				room += " (little room)"
 			}
-			add(rm, "reached "+Number(n.Reached), room, n.Little())
-		}
-		if f := rm.ByFor; f != nil {
-			held := "–"
-			if f.Held > 0 {
-				held = Duration(f.Held) + " from " + Delay(f.From)
+			row := []string{Clean(rm.Incident), Clean(rm.Rule), p.held, room}
+			if !withIncident {
+				row = row[1:]
 			}
-			room := "for " + Duration(rm.For) + " → " + Duration(f.Longest) + " at most"
-			switch {
-			case f.None(rm.For):
-				room = "for " + Duration(rm.For) + ", none longer"
-			case f.NextMissed(rm.For):
-				room += ", but " + Duration(f.Next) + " misses"
-			}
-			add(rm, held, room, f.Little(rm.For))
+			rows = append(rows, row)
 		}
 	}
 	return rows

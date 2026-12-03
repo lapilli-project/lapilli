@@ -40,6 +40,7 @@ func (f *verdictFlags) validIncident() error {
 		{f.redact, "--redact", "an incident's id and title are what the report is about"},
 		{f.sweep != "", "--sweep", "a sweep tries one rule's numbers and \"for\"s over weeks, not the hours of one incident"},
 		{f.byWeek, "--by-week", "one incident's hours fall in one week"},
+		{f.room && len(f.compare) > 0, "--room with --compare", "a comparison's room is of the incidents the changed rules still catch over a period, which one incident's hours don't show"},
 		{f.changedOnly, "--changed-only", "it judges only the rules that differ, so a rule left alone that catches the incident would go unseen: the hours of one incident are cheap to replay whole"},
 		{f.amConfig != "" || f.amConfigBefore != "", "--alertmanager-config and --alertmanager-config-before", countsFirings},
 		{f.work != "" || f.sleep != "" || f.shifts != "", "--work-hours, --sleep-hours and --shifts", countsFirings},

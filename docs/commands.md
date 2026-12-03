@@ -601,7 +601,10 @@ Output:
                       catch had: how long each rule's "for" and how strict
                       each of its numbers could have been and still caught
                       it, and which incidents were caught barely; a step
-                      after the replays, bounded by --extras-timeout
+                      after the replays, bounded by --extras-timeout. With
+                      --compare, the catches the change keeps with little
+                      room now that they didn't have before, within
+                      --timeout
   --extras-timeout DUR
                       let the steps after the replays take this long at most:
                       a longer "for" for the noisy rules, near misses,

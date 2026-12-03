@@ -49,6 +49,15 @@ summary's `weeks` does, with `left_out`, the rules that differ that
 couldn't be replayed on a side and so are in no week's count. Without it,
 the answer has neither.
 
+With `room: true`, `compare` also says which catches the change keeps with
+little room now ([compare.md](compare.md#still-caught-with-little-room-now)):
+`rooms`, each the incident, the rule, its room `before` (not given for a rule
+added) and `after`, how far its `for` and its numbers could go and still catch
+the incident, and `others`, the other rules that aren't noisy and catch it
+after the change; `room_tally` (`looked`, `little_now`, `little_before`,
+`cut`) and `rooms_cut`. No label of a series a rule read. It asks the history
+again, within the time `compare` has. Without it, the answer has none.
+
 `--mcp-compare` also gives `test_expectation`: it checks what a rule is
 held to (an expectations text, such as a pull request's, or serve's own),
 or a rewrite of the rule, against the rule replayed over the twelve weeks

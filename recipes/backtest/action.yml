@@ -168,6 +168,9 @@ inputs:
   by-week:
     description: true adds the comparison cut by week to the comment, folded, with a sentence saying whether black stones are fewer each week (lapilli's --by-week). Weeks are set side by side only with two whole weeks, so give since 14d with it. With serve-url, the request's by_week; a serve without the field is asked again without it.
     default: "false"
+  room:
+    description: true adds to the comment which catches the change keeps with little room now that they didn't have before, of the incidents a rule that differs still catches (lapilli's --room, with incidents or impact). With serve-url, the request's room; a serve without the field is asked again without it.
+    default: "false"
   intervals:
     description: true gives each precision in the comment the range it could be in, 95% (lapilli's --intervals). With serve-url, the request's intervals; a serve without the field is asked again without it.
     default: "false"
@@ -231,6 +234,7 @@ runs:
         FAIL_MISSED: ${{ inputs.fail-missed }}
         BY_WEEK: ${{ inputs.by-week }}
         INTERVALS: ${{ inputs.intervals }}
+        ROOM: ${{ inputs.room }}
         STATUS: ${{ inputs.status }}
         PROMTOOL: ${{ inputs.promtool }}
         GITHUB_LOGIN: ${{ inputs.login }}

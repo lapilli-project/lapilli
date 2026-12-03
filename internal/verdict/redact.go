@@ -405,6 +405,20 @@ func (x *Redactor) prepare(c *Comparison, reps ...*Report) {
 		}
 	}
 	if c != nil {
+		for _, cr := range c.Rooms {
+			for _, rm := range []*Room{cr.Before, &cr.After} {
+				if rm == nil {
+					continue
+				}
+				for k, v := range rm.Labels {
+					n.label(k, v)
+				}
+			}
+			n.rules[cr.Rule] = true
+			for _, o := range cr.Others {
+				n.rules[o] = true
+			}
+		}
 		if x.dependsLabel != "" {
 			for _, ic := range c.Incidents {
 				n.path(x.dependsLabel, ic.Before)
@@ -602,6 +616,20 @@ func sortRules(rs []RuleResult) {
 // order r's has, by what it is ordered by, with the alias where a name
 // broke a tie or a file's order stood: a list in r's order would say which
 // names sort first.
+// room is a room with the incident, rule and labels aliased.
+func (x *Redactor) room(rm Room) Room {
+	rm.Incident = x.alias("incident", rm.Incident)
+	rm.Rule = x.alias("rule", rm.Rule)
+	rm.Labels = x.labels(rm.Labels)
+	rm.ByNumber = slices.Clone(rm.ByNumber)
+	for j := range rm.ByNumber {
+		if rm.ByNumber[j].Of != "" {
+			rm.ByNumber[j].Of = Redacted // an expression: metrics' and labels' names
+		}
+	}
+	return rm
+}
+
 func (x *Redactor) report(r *Report) *Report {
 	if r == nil {
 		return nil
@@ -707,16 +735,7 @@ func (x *Redactor) report(r *Report) *Report {
 	if r.Rooms != nil {
 		out.Rooms = make([]Room, len(r.Rooms))
 		for i, rm := range r.Rooms {
-			rm.Incident = x.alias("incident", rm.Incident)
-			rm.Rule = x.alias("rule", rm.Rule)
-			rm.Labels = x.labels(rm.Labels)
-			rm.ByNumber = slices.Clone(rm.ByNumber)
-			for j := range rm.ByNumber {
-				if rm.ByNumber[j].Of != "" {
-					rm.ByNumber[j].Of = Redacted // an expression: metrics' and labels' names
-				}
-			}
-			out.Rooms[i] = rm
+			out.Rooms[i] = x.room(rm)
 		}
 		// The incidents' order, then the rules', as source.Rooms has them.
 		slices.SortStableFunc(out.Rooms, func(a, b Room) int {
@@ -989,6 +1008,26 @@ func (x *Redactor) Comparison(c *Comparison) *Comparison {
 		}
 		sum.Weeks = &t
 		out.Summary = &sum
+	}
+	// The rooms: their incidents, rules and labels aliased, in the order of
+	// the incidents' starts, then the rules'.
+	if c.Rooms != nil {
+		out.Rooms = make([]CompareRoom, len(c.Rooms))
+		for i, cr := range c.Rooms {
+			r := CompareRoom{Incident: x.alias("incident", cr.Incident), Start: cr.Start, Rule: x.alias("rule", cr.Rule), After: x.room(cr.After), BeforeCut: cr.BeforeCut, New: slices.Clone(cr.New)}
+			if cr.Before != nil {
+				b := x.room(*cr.Before)
+				r.Before = &b
+			}
+			for _, o := range cr.Others {
+				r.Others = append(r.Others, x.alias("rule", o))
+			}
+			slices.Sort(r.Others)
+			out.Rooms[i] = r
+		}
+		slices.SortStableFunc(out.Rooms, func(a, b CompareRoom) int {
+			return cmp.Or(a.Start.Compare(b.Start), strings.Compare(a.Incident, b.Incident), strings.Compare(a.Rule, b.Rule))
+		})
 	}
 	out.Unreplayed = x.unreplayed(c.Unreplayed)
 	return &out

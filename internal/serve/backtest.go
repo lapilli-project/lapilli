@@ -676,6 +676,14 @@ type backtestRequest struct {
 	// --intervals does: in the comment, and as precision_interval in the
 	// report.
 	Intervals bool `json:"intervals,omitempty"`
+	// Room says which catches the change keeps with little room now, as
+	// --compare --room does: of the incidents a rule that differs still
+	// catches, how far its "for" and its numbers could go and still catch
+	// them, before and after. In the comment, as rooms in the report and
+	// as the summary's rooms. Only what the rule says (its for and numbers,
+	// the one step tried) and whether a replay with it still caught the
+	// incident: no value the history answered.
+	Room bool `json:"room,omitempty"`
 }
 
 type backtestFile struct {
@@ -768,8 +776,11 @@ type prepared struct {
 	reasons map[string]bool
 	// failMissed is the request's fail_missed.
 	failMissed bool
-	// byWeek and intervals are the request's by_week and intervals.
-	byWeek, intervals bool
+	// byWeek, intervals and room are the request's by_week, intervals and
+	// room.
+	byWeek, intervals, room bool
+	// recordingRead says cmp.ReadRecording was called for it.
+	recordingRead bool
 	// eff is what the rules in effect read, by which the rules that differ
 	// were taken, and the rules left alone are before a replay of them.
 	eff inEffectReads
@@ -780,7 +791,7 @@ type prepared struct {
 // Loki rules held to what the rules in effect read (eff): 400's reason
 // when it can't be, in Lapilli's words and the request's own.
 func (s *Server) prepare(ctx context.Context, req backtestRequest, t Trust, eff inEffectReads) (*prepared, string) {
-	p := &prepared{days: req.Days, loc: s.cfg.Loc, passedOver: map[string]string{}, reasons: map[string]bool{}, failMissed: req.FailMissed, byWeek: req.ByWeek, intervals: req.Intervals, eff: eff}
+	p := &prepared{days: req.Days, loc: s.cfg.Loc, passedOver: map[string]string{}, reasons: map[string]bool{}, failMissed: req.FailMissed, byWeek: req.ByWeek, intervals: req.Intervals, room: req.Room, eff: eff}
 	if p.days == 0 {
 		p.days = backtestDefaultDays
 	}

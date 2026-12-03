@@ -2,6 +2,7 @@ package source
 
 import (
 	"context"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -333,5 +334,87 @@ func TestRoomsNotMonotonic(t *testing.T) {
 	rm := rooms[0]
 	if rm.ByFor == nil || rm.ByFor.Longest != 49*time.Minute || rm.ByFor.Next != 10*time.Minute || rm.ByFor.NextCaught || !rm.Little || !rm.ByFor.NextMissed(rm.For) {
 		t.Errorf("room: %+v %+v", rm, rm.ByFor)
+	}
+}
+
+// RoomsOf looks at the rules it is given alone, and the incidents a rule
+// among them caught: a rule left out isn't looked at, though it caught the
+// same incident.
+func TestRoomsOfOnly(t *testing.T) {
+	o := verdict.Options{From: t0, To: t0.Add(7 * 24 * time.Hour), Lead: 15 * time.Minute, Match: []string{"service"},
+		RefireWithin: time.Hour, UnknownLen: time.Hour}
+	tue, wed := t0.Add(24*time.Hour), t0.Add(48*time.Hour)
+	rs := []rules.Rule{
+		{Name: "High", Expr: "high > 0.9", For: 5 * time.Minute},
+		{Name: "Edge", Expr: "edge > 0.9", For: 5 * time.Minute},
+	}
+	incs := []incident.Incident{
+		{ID: "INC-1", Start: tue.Add(10 * time.Hour), End: tue.Add(10*time.Hour + 30*time.Minute), Labels: incident.Labels{"service": {"checkout"}}},
+		{ID: "INC-2", Start: wed.Add(10 * time.Hour), End: wed.Add(10*time.Hour + 30*time.Minute), Labels: incident.Labels{"service": {"checkout"}}},
+	}
+	h := &roomy{}
+	versions := []replay.Version{{Rules: rs}}
+	_, fs := replay.Run(context.Background(), h, versions, o.From, o.To, time.Minute, 4)
+	rep := verdict.Judge(rs, fs, incs, o)
+
+	rooms, done, err := RoomsOf(context.Background(), h, versions, rep, o, time.Minute, 4, RoomOptions{Only: map[string]bool{"High": true}})
+	if !done || err != nil || len(rooms) != 1 || rooms[0].Rule != "High" || rooms[0].Incident != "INC-1" {
+		t.Fatalf("only High: %v %v %+v", done, err, rooms)
+	}
+	// INC-2 was caught by Edge alone: with Only Edge, it is looked at, and
+	// INC-1 as well.
+	rooms, _, _ = RoomsOf(context.Background(), h, versions, rep, o, time.Minute, 4, RoomOptions{Only: map[string]bool{"Edge": true}})
+	if len(rooms) != 2 || rooms[0].Rule != "Edge" || rooms[1].Rule != "Edge" {
+		t.Errorf("only Edge: %+v", rooms)
+	}
+	// Pairs are the rules and incidents looked at, and no others.
+	pair := map[RoomPair]bool{{ID: "INC-1", Start: incs[0].Start, Rule: "Edge"}: true}
+	rooms, _, _ = RoomsOf(context.Background(), h, versions, rep, o, time.Minute, 4, RoomOptions{Pairs: pair})
+	if len(rooms) != 1 || rooms[0].Rule != "Edge" || rooms[0].Incident != "INC-1" {
+		t.Errorf("pairs: %+v", rooms)
+	}
+	// The incidents given are the ones looked at: not the first twenty.
+	rooms, _, _ = RoomsOf(context.Background(), h, versions, rep, o, time.Minute, 4, RoomOptions{Incidents: rep.Incidents[1:]})
+	if len(rooms) != 1 || rooms[0].Incident != "INC-2" {
+		t.Errorf("only INC-2: %+v", rooms)
+	}
+	rooms, done, _ = RoomsOf(context.Background(), h, versions, rep, o, time.Minute, 4, RoomOptions{Incidents: []verdict.IncidentResult{}})
+	if !done || len(rooms) != 0 {
+		t.Errorf("no incidents: %v %+v", done, rooms)
+	}
+}
+
+// CompareRooms looks at the rules that differ, after the change and, for
+// the same incidents, before it.
+func TestCompareRooms(t *testing.T) {
+	o := verdict.Options{From: t0, To: t0.Add(7 * 24 * time.Hour), Lead: 15 * time.Minute, Match: []string{"service"},
+		RefireWithin: time.Hour, UnknownLen: time.Hour}
+	tue := t0.Add(24 * time.Hour)
+	before := []rules.Rule{{Name: "High", Expr: "high > 0.9", For: 5 * time.Minute}}
+	after := []rules.Rule{{Name: "High", Expr: "high > 0.9", For: 25 * time.Minute}}
+	same := []rules.Rule{{Name: "Edge", Expr: "edge > 0.9", For: 5 * time.Minute}}
+	incs := []incident.Incident{
+		{ID: "INC-1", Start: tue.Add(10 * time.Hour), End: tue.Add(10*time.Hour + 30*time.Minute), Labels: incident.Labels{"service": {"checkout"}}},
+	}
+	h := &roomy{}
+	judge := func(rs []rules.Rule) *verdict.Report {
+		_, fs := replay.Run(context.Background(), h, []replay.Version{{Rules: rs}}, o.From, o.To, time.Minute, 4)
+		return verdict.Judge(rs, fs, incs, o)
+	}
+	c := verdict.Compare(judge(append(slices.Clone(same), before...)), judge(append(slices.Clone(same), after...)), []string{"High", "High"}, 1)
+	c.Summarize(true)
+	// A rule replayed for a recording rule that differs is looked at too: the
+	// change affects it, which is what a comparison is about.
+	c.Rules[0].ByRecording = true
+	done, err := CompareRooms(context.Background(), h, []replay.Version{{Rules: before}}, []replay.Version{{Rules: after}}, c, o, o, time.Minute, 4)
+	if !done || err != nil || c.RoomCounts == nil || c.RoomCounts.Looked != 1 || c.RoomCounts.LittleNow != 1 || len(c.Rooms) != 1 {
+		t.Fatalf("%v %v: %+v %+v", done, err, c.RoomCounts, c.Rooms)
+	}
+	r := c.Rooms[0]
+	// Held 30m: 5m had up to 29m, 25m has 29m, little as the next step,
+	// 30m, misses.
+	if r.Rule != "High" || r.Before == nil || r.Before.ByFor.Longest != 29*time.Minute || r.Before.Little || r.After.ByFor.Longest != 29*time.Minute || !r.After.Little ||
+		len(r.Others) != 1 || r.Others[0] != "Edge" { // Edge, left alone, caught it too
+		t.Errorf("row: %+v before %+v after %+v", r, r.Before, r.After)
 	}
 }

@@ -166,9 +166,7 @@ func TestVerdictRoomRefused(t *testing.T) {
 		args []string
 		in   string
 	}{
-		{[]string{"--compare", rulesFile}, "--room: --compare has no step"},
 		{[]string{"--sweep", "HeavyLoad"}, "--room: --sweep has no step"},
-		{[]string{"--by-week"}, "--room: --by-week has no step"},
 		{[]string{"--metrics"}, "--room: --metrics has no step"},
 		{[]string{"--csv"}, "--room: --csv has no step"},
 		{[]string{"--extras-timeout", "0"}, "--room: --extras-timeout 0 has no step"},
@@ -184,5 +182,140 @@ func TestVerdictRoomRefused(t *testing.T) {
 	var out, errs strings.Builder
 	if code := run([]string{"verdict", "--prometheus", "http://p", "--tz", "UTC", "--rules", rulesFile, "--incidents", incidents, "--room", "--extras-timeout", "5m"}, &out, &errs); code != 0 {
 		t.Errorf("--extras-timeout 5m: exit %d\n%s", code, errs.String())
+	}
+}
+
+// --compare --room says which catches the change keeps with little room now
+// that they didn't have before, as text and in the JSON.
+func TestCompareRoom(t *testing.T) {
+	alone(t)
+	newHistory = func(context.Context, *verdictFlags) (history, error) { return roomHistory{}, nil }
+	now = func() time.Time { return t0 }
+	in := write(t, "in.yaml", `groups:
+  - name: shop
+    rules:
+      - alert: HeavyLoad
+        expr: load > 5
+        for: 5m
+      - alert: SameLoad
+        expr: load > 5
+        for: 5m
+      - alert: EdgeCase
+        expr: edge > 5
+        for: 5m
+`)
+	proposed := write(t, "proposed.yaml", `groups:
+  - name: shop
+    rules:
+      - alert: HeavyLoad
+        expr: load > 5
+        for: 55m
+      - alert: SameLoad
+        expr: load > 5
+        for: 5m
+      - alert: EdgeCase
+        expr: edge > 5
+        for: 6m
+      - alert: AddedLate
+        expr: load > 5
+        for: 50m
+`)
+	at := func(d time.Duration) string { return t0.Add(d).Format(time.RFC3339) }
+	incidents := write(t, "incidents.yaml", fmt.Sprintf(`incidents:
+  - id: INC-7
+    start: %s
+    end: %s
+    labels: {service: checkout}
+  - id: INC-8
+    start: %s
+    end: %s
+    labels: {service: checkout}
+`, at(-3*time.Hour), at(-2*time.Hour), at(-9*time.Hour), at(-8*time.Hour)))
+	lapilli := func(args ...string) (int, string, string) {
+		var out, errs strings.Builder
+		code := run(append([]string{"verdict", "--prometheus", "http://p", "--tz", "UTC", "--compare", in, "--rules", proposed, "--incidents", incidents}, args...), &out, &errs)
+		return code, out.String(), errs.String()
+	}
+
+	// Without --room, no room is looked at.
+	if code, out, errs := lapilli(); code != 0 || strings.Contains(out, "little room") {
+		t.Errorf("without --room: exit %d\n%s\n%s", code, out, errs)
+	}
+
+	code, out, errs := lapilli("--room")
+	i := strings.Index(out, "Still caught, with little room now")
+	if code != 0 || i < 0 {
+		t.Fatalf("--room: exit %d\n%s\n%s", code, out, errs)
+	}
+	want := `Still caught, with little room now
+A rule the change touches still catches each of these, but a "for" one step longer (5m, 10m, 15m, 30m, 1h, 2h) or a number a fifth stricter would miss it now, which wasn't so before.
+INCIDENT  RULE       BEFORE                NOW                    ALSO CAUGHT BY
+INC-7     AddedLate  –                     for 50m → 59m at most  SameLoad, HeavyLoad
+INC-7     HeavyLoad  for 5m → 59m at most  for 55m → 59m at most  SameLoad, AddedLate
+Of 2 incidents the changed rules still catch, looked at for room: 2 have little room now, 1 had little room before too (not listed).
+`
+	if out[i:] != want {
+		t.Errorf("--room text:\n%s\nwant\n%s", out[i:], want)
+	}
+
+	// JSON: the rows, the tally in the summary, and no cut.
+	code, out, errs = lapilli("--room", "--json")
+	var cmp struct {
+		Rooms []struct {
+			Incident string
+			Rule     string
+			Before   *struct{ Rule string }
+			After    struct {
+				Little bool
+				ByFor  *struct {
+					LongestNS int64 `json:"longest_ns"`
+				} `json:"by_for"`
+			}
+			Others []string
+		}
+		RoomsCut bool `json:"rooms_cut"`
+		Summary  struct {
+			Rooms *struct {
+				Looked       int `json:"looked"`
+				LittleNow    int `json:"little_now"`
+				LittleBefore int `json:"little_before"`
+			}
+		}
+	}
+	if err := json.Unmarshal([]byte(out), &cmp); err != nil || code != 0 {
+		t.Fatalf("exit %d: %v\n%s\n%s", code, err, out, errs)
+	}
+	if len(cmp.Rooms) != 2 || cmp.RoomsCut || cmp.Summary.Rooms == nil || cmp.Summary.Rooms.Looked != 2 || cmp.Summary.Rooms.LittleNow != 2 || cmp.Summary.Rooms.LittleBefore != 1 {
+		t.Fatalf("rooms: %+v\n%s", cmp, out)
+	}
+	if a, h := cmp.Rooms[0], cmp.Rooms[1]; a.Rule != "AddedLate" || a.Before != nil || !a.After.Little || a.After.ByFor == nil || a.After.ByFor.LongestNS != int64(59*time.Minute) ||
+		h.Rule != "HeavyLoad" || h.Before == nil || h.Before.Rule != "HeavyLoad" || strings.Join(h.Others, ",") != "SameLoad,AddedLate" {
+		t.Errorf("rows: %+v", cmp.Rooms)
+	}
+	if _, off, _ := lapilli("--json"); strings.Contains(off, `"rooms"`) || strings.Contains(off, `"rooms_cut"`) {
+		t.Errorf("without --room the JSON has rooms:\n%s", off)
+	}
+
+	// Redacted, the incidents and rules are hidden.
+	if code, out, errs = lapilli("--room", "--redact"); code != 0 || strings.Contains(out, "AddedLate") || strings.Contains(out, "INC-7") || !strings.Contains(out, "Still caught, with little room now") {
+		t.Errorf("--redact: exit %d\n%s\n%s", code, out, errs)
+	}
+
+	// Markdown: the section, and the tally in the summary line.
+	code, out, errs = lapilli("--room", "--markdown")
+	for _, w := range []string{"#### Still caught, with little room now", "| Incident | Rule | Before | Now | Also caught by |", "| `INC-7` | `AddedLate` | – | `for 50m → 59m at most` | `SameLoad`, `HeavyLoad` |",
+		`"rooms":{"looked":2,"little_now":2,"little_before":1}`, "Of 2 incidents the changed rules still catch"} {
+		if code != 0 || !strings.Contains(out, w) {
+			t.Errorf("--room --markdown: exit %d, no %q in\n%s\n%s", code, w, out, errs)
+		}
+	}
+
+	// --compare takes --room and --by-week together.
+	if code, out, errs = lapilli("--room", "--by-week"); code != 0 || !strings.Contains(out, "Week by week") || !strings.Contains(out, "Still caught, with little room now") {
+		t.Errorf("--room --by-week: exit %d\n%s\n%s", code, out, errs)
+	}
+	// And is held to --timeout, not --extras-timeout.
+	if code, _, errs = lapilli("--room", "--extras-timeout", "5m"); code == 0 || !strings.Contains(errs, "--extras-timeout") {
+		t.Errorf("--extras-timeout: exit %d\n%s", code, errs)
 	}
 }
