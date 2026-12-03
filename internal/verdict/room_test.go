@@ -3,6 +3,7 @@ package verdict
 import (
 	"bytes"
 	"maps"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -208,9 +209,8 @@ func TestRoomBy(t *testing.T) {
 			t.Errorf("%s: %v %+v %v, want %v, most %v, reached %v", c.name, ok, n, labels, c.ok, c.most, c.reached)
 		}
 	}
-	// With keep_firing_for, the rule fired at 0.99 before the lead and stays
-	// firing into the incident: no number, stricter or not, catches it, and the
-	// rule's own is the room, as it is known to.
+	// With keep_firing_for the rule fired at 0.99 before the lead and stays
+	// firing through the dip into the incident: no level starts a firing there.
 	keep := values("checkout", func(i int) float64 {
 		switch {
 		case i >= 70 && i < 80:
@@ -220,8 +220,40 @@ func TestRoomBy(t *testing.T) {
 		}
 		return 0.1
 	})
-	if labels, n, ok := RoomBy(in, keep, rules.Rule{Name: "R", For: 5 * time.Minute, KeepFiringFor: 30 * time.Minute}, above, time.Time{}, time.Minute, o); !ok || n.Most != 0.9 || n.Reached != 0.95 || labels["service"] != "checkout" {
-		t.Errorf("kept firing: %v %+v %v", ok, n, labels)
+	if labels, n, ok := RoomBy(in, keep, rules.Rule{Name: "R", For: 5 * time.Minute, KeepFiringFor: 30 * time.Minute}, above, time.Time{}, time.Minute, o); ok {
+		t.Errorf("kept firing: %+v %v", n, labels)
+	}
+	// Past 0.9 from m60 to m90 (a firing before the lead, kept on through a
+	// dip of one evaluation, or a gap of three), then 1.5 from m115: the 100
+	// of m91 to m100 is the same firing, and only 1.5 starts a new one.
+	for name, v := range map[string]func(i int) float64{
+		"a dip": func(i int) float64 {
+			switch {
+			case i >= 60 && i < 90, i >= 91 && i < 100:
+				return 100
+			case i >= 115 && i < 130:
+				return 1.5
+			}
+			return 0.1
+		},
+		"a gap": func(i int) float64 {
+			switch {
+			case i >= 60 && i < 88, i >= 91 && i < 100:
+				return 100
+			case i >= 115 && i < 130:
+				return 1.5
+			}
+			return 0.1
+		},
+	} {
+		series := values("checkout", v)
+		if name == "a gap" {
+			series[0].Samples = slices.DeleteFunc(series[0].Samples, func(x prom.Sample) bool { return !x.T.Before(m(88)) && x.T.Before(m(91)) })
+		}
+		labels, n, ok := RoomBy(in, series, rules.Rule{Name: "R", For: 5 * time.Minute, KeepFiringFor: 10 * time.Minute}, above, time.Time{}, time.Minute, o)
+		if !ok || n.Most != 1.49 || n.Reached != 1.5 || labels["service"] != "checkout" || !n.NextCaught || n.Next != 1.08 {
+			t.Errorf("%s: %v %+v %v", name, ok, n, labels)
+		}
 	}
 	// A number on the right of unless is not looked at, nor 0.
 	if _, _, ok := RoomBy(in, values("checkout", during(100, 110, 0.95, 0.1)), rules.Rule{Name: "R"}, rules.Bound{Op: ">", Value: 0.9, Unless: true}, time.Time{}, time.Minute, o); ok {
@@ -239,6 +271,42 @@ func TestRoomBy(t *testing.T) {
 func mathNaN() float64 { return float64NaN }
 
 var float64NaN = func() float64 { var z float64; return z / z }()
+
+// Room isn't monotonic: with 1.99 the value starts a firing at 98, but with
+// 1.08 it merges into a stretch that began before the lead, and misses.
+func TestRoomByNext(t *testing.T) {
+	o := opts()
+	in := incident.Incident{ID: "INC-1", Start: m(100), End: m(130), Labels: incident.Labels{"service": {"checkout"}}}
+	s := prom.Series{Labels: map[string]string{"service": "checkout"}}
+	for i := 0; i <= 200; i++ {
+		v := 0.1
+		switch {
+		case i >= 70 && i < 98:
+			v = 1.2
+		case i >= 98 && i < 110:
+			v = 2
+		}
+		s.Samples = append(s.Samples, prom.Sample{T: m(i), V: v})
+	}
+	_, n, ok := RoomBy(in, []prom.Series{s}, rules.Rule{Name: "R", For: 5 * time.Minute}, rules.Bound{Op: ">", Value: 0.9}, time.Time{}, time.Minute, o)
+	if !ok || n.Most != 1.99 || n.Next != 1.08 || n.NextCaught || !n.Little() || !n.NextMissed() {
+		t.Fatalf("%v %+v", ok, n)
+	}
+	rm := Room{Incident: "INC-1", Start: m(100), Rule: "A", For: 5 * time.Minute, ByNumber: []RoomNumber{n}}
+	rows := roomRows([]Room{rm}, true, false)
+	if got := rows[1][3]; got != "> 0.9 → 1.99 at most, but 1.08 misses" {
+		t.Errorf("row %q", got)
+	}
+	f := RoomFor{Longest: 49 * time.Minute, Next: 10 * time.Minute}
+	rm = Room{Incident: "INC-1", Start: m(100), Rule: "A", For: 5 * time.Minute, ByFor: &f}
+	if got := roomRows([]Room{rm}, true, false)[1][3]; got != "for 5m → 49m at most, but 10m misses" || !f.Little(rm.For) || !f.NextMissed(rm.For) {
+		t.Errorf("row %q", got)
+	}
+	f.NextCaught = true
+	if f.Little(rm.For) || f.NextMissed(rm.For) {
+		t.Error("caught with the next, and little")
+	}
+}
 
 func TestRoomLittle(t *testing.T) {
 	for _, c := range []struct {
@@ -379,10 +447,16 @@ Of 3 caught incidents looked at for room, 1 was caught barely.
 	if err := Text(&b, &Report{From: t0, To: t0.Add(time.Hour), Rooms: []Room{}, RoomsCut: true, Incidents: []IncidentResult{inc("INC-1")}}, time.UTC); err != nil {
 		t.Fatal(err)
 	}
-	for _, s := range []string{"No caught incident was looked at for room: the rules that caught them were noisy", "Not every caught incident was looked at for room"} {
-		if !bytes.Contains(b.Bytes(), []byte(s)) {
-			t.Errorf("no %q in:\n%s", s, b.String())
-		}
+	// Cut, the reason isn't given beside it: only that the step was cut.
+	if bytes.Contains(b.Bytes(), []byte("No caught incident was looked at")) || !bytes.Contains(b.Bytes(), []byte("Not every caught incident was looked at for room")) {
+		t.Errorf("cut:\n%s", b.String())
+	}
+	b.Reset()
+	if err := Text(&b, &Report{From: t0, To: t0.Add(time.Hour), Rooms: []Room{}, Incidents: []IncidentResult{inc("INC-1")}}, time.UTC); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(b.Bytes(), []byte("No caught incident was looked at for room: the rules that caught them were noisy")) || bytes.Contains(b.Bytes(), []byte("Not every")) {
+		t.Errorf("nothing looked at:\n%s", b.String())
 	}
 	// Zero room is said so, and a table with no barely-caught incident has
 	// the closing line after a blank one.

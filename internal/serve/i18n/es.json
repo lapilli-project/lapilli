@@ -3993,5 +3993,7 @@
  "its \"for\" of %s could have been %s at most and still caught it": "su \"for\" de %s podría haber sido de %s como máximo y aun así lo detectó",
  "The room in the catch wasn't worked out in time.": "El margen de la detección no se calculó a tiempo.",
  "its condition %s could not have been stricter and still caught it (its value reached %s)": "su condición %s no podría haber sido más estricta y aun así lo detectó (su valor llegó a %s)",
- "its \"for\" of %s could not have been longer and still caught it": "su \"for\" de %s no podría haber sido más largo y aun así lo detectó"
+ "its \"for\" of %s could not have been longer and still caught it": "su \"for\" de %s no podría haber sido más largo y aun así lo detectó",
+ "its condition %s could have been %s at most and still caught it, but %s missed it (its value reached %s)": "su condición %s podría haber sido %s como máximo y aun así lo detectó, pero con %s no lo detectó (su valor llegó a %s)",
+ "its \"for\" of %s could have been %s at most and still caught it, but %s missed it": "su \"for\" de %s podría haber sido de %s como máximo y aun así lo detectó, pero con %s no lo detectó"
 }

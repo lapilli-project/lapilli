@@ -163,3 +163,22 @@ func TestRoomTextsNone(t *testing.T) {
 		t.Error("cut not noted")
 	}
 }
+
+// A row where a shorter change loses what a longer one keeps says so, in
+// every language.
+func TestRoomTextsNextMissed(t *testing.T) {
+	rm := verdict.Room{Rule: "Errors", For: 5 * time.Minute, ByFor: &verdict.RoomFor{Longest: 49 * time.Minute, Next: 10 * time.Minute},
+		ByNumber: []verdict.RoomNumber{{Op: ">", Bound: 0.9, Reached: 2, Most: 1.99, Next: 1.08}}}
+	got := roomTexts("en", rm)
+	if len(got) != 2 || got[0].Text != "its condition > 0.9 could have been > 1.99 at most and still caught it, but 1.08 missed it (its value reached 2)" ||
+		got[1].Text != `its "for" of 5m could have been 49m at most and still caught it, but 10m missed it` || !got[0].Little || !got[1].Little {
+		t.Errorf("lines: %+v", got)
+	}
+	for _, lg := range []string{"ko", "ja", "es"} {
+		for _, l := range roomTexts(lg, rm) {
+			if strings.Contains(l.Text, "could have been") || strings.Contains(l.Text, "podría haber") && lg != "es" {
+				t.Errorf("%s: untranslated %q", lg, l.Text)
+			}
+		}
+	}
+}

@@ -3993,5 +3993,7 @@
  "its \"for\" of %s could have been %s at most and still caught it": "\"for\" %s は最大 %s まで延ばしても検知できました",
  "The room in the catch wasn't worked out in time.": "検知の余裕は時間内に算出できませんでした。",
  "its condition %s could not have been stricter and still caught it (its value reached %s)": "条件 %s は、これ以上厳しくすると検知できませんでした (値は %s に達しました)",
- "its \"for\" of %s could not have been longer and still caught it": "\"for\" %s は、これ以上延ばすと検知できませんでした"
+ "its \"for\" of %s could not have been longer and still caught it": "\"for\" %s は、これ以上延ばすと検知できませんでした",
+ "its condition %s could have been %s at most and still caught it, but %s missed it (its value reached %s)": "条件 %s は最大 %s まで変えても検知できましたが、%s では見逃しました (値は %s に達しました)",
+ "its \"for\" of %s could have been %s at most and still caught it, but %s missed it": "\"for\" %s は最大 %s まで延ばしても検知できましたが、%s では見逃しました"
 }

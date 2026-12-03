@@ -3993,5 +3993,7 @@
  "its \"for\" of %s could have been %s at most and still caught it": "\"for\" %s을(를) 최대 %s까지 늘려도 탐지했어요",
  "The room in the catch wasn't worked out in time.": "탐지의 여유를 제때 계산하지 못했어요.",
  "its condition %s could not have been stricter and still caught it (its value reached %s)": "조건 %s을(를) 더 엄격하게 바꾸면 탐지하지 못했어요 (값은 %s까지 갔어요)",
- "its \"for\" of %s could not have been longer and still caught it": "\"for\" %s을(를) 더 늘리면 탐지하지 못했어요"
+ "its \"for\" of %s could not have been longer and still caught it": "\"for\" %s을(를) 더 늘리면 탐지하지 못했어요",
+ "its condition %s could have been %s at most and still caught it, but %s missed it (its value reached %s)": "조건 %s을(를) 최대 %s까지 바꿔도 탐지했지만 %s에서는 놓쳐요 (값은 %s까지 갔어요)",
+ "its \"for\" of %s could have been %s at most and still caught it, but %s missed it": "\"for\" %s을(를) 최대 %s까지 늘려도 탐지했지만 %s에서는 놓쳐요"
 }

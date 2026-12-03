@@ -267,6 +267,13 @@ func Rooms(ctx context.Context, h replay.History, versions []replay.Version, rep
 								}
 							}
 						}
+						// Room isn't monotonic: the "for" one step longer, in whole
+						// evaluations, is replayed too, and may miss what a longer one
+						// catches.
+						f.Next = (min(verdict.NextFor(j.rule.For), verdict.RoomLongest) + every - 1) / every * every
+						if fs, ok := replayed(f.Next); ok {
+							_, f.NextCaught = verdict.FirstCatch(in, fs, o)
+						}
 						if stop {
 							break
 						}

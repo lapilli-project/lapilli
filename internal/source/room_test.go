@@ -286,3 +286,52 @@ func TestRoomsUnsent(t *testing.T) {
 		t.Errorf("unsent: %v %#v", done, rooms)
 	}
 }
+
+// twoPods answers "pods" with pod a, holding from 30m before INC-1 to 20m
+// into it, and pod b, from a minute before it to 7m into it.
+type twoPods struct{}
+
+func (twoPods) QueryRange(ctx context.Context, expr string, start, end time.Time, step time.Duration) ([]prom.Series, error) {
+	at := t0.Add(24*time.Hour + 10*time.Hour)
+	series := func(pod string, from, to time.Duration) prom.Series {
+		s := prom.Series{Labels: map[string]string{"service": "checkout", "pod": pod}}
+		for t := at.Add(from); t.Before(at.Add(to)); t = t.Add(step) {
+			if !t.Before(start) && !t.After(end) {
+				s.Samples = append(s.Samples, prom.Sample{T: t, V: 1})
+			}
+		}
+		return s
+	}
+	var out []prom.Series
+	for _, s := range []prom.Series{series("a", -30*time.Minute, 20*time.Minute), series("b", -time.Minute, 7*time.Minute)} {
+		if len(s.Samples) > 0 {
+			out = append(out, s)
+		}
+	}
+	return out, nil
+}
+
+// Room isn't monotonic: pod a's stretch, which began before the lead, takes a
+// "for" of 49m, but a "for" of 10m, one step longer, catches nothing, and the
+// room says so.
+func TestRoomsNotMonotonic(t *testing.T) {
+	o := verdict.Options{From: t0, To: t0.Add(7 * 24 * time.Hour), Lead: 15 * time.Minute, Match: []string{"service"},
+		RefireWithin: time.Hour, UnknownLen: time.Hour}
+	at := t0.Add(24*time.Hour + 10*time.Hour)
+	rs := []rules.Rule{{Name: "Pods", Expr: "pods", For: 5 * time.Minute, KeepFiringFor: 10 * time.Minute}}
+	incs := []incident.Incident{{ID: "INC-1", Start: at, End: at.Add(30 * time.Minute), Labels: incident.Labels{"service": {"checkout"}}}}
+	versions := []replay.Version{{Rules: rs}}
+	_, fs := replay.Run(context.Background(), twoPods{}, versions, o.From, o.To, time.Minute, 4)
+	rep := verdict.Judge(rs, fs, incs, o)
+	if len(rep.Incidents[0].CaughtBy) != 1 {
+		t.Fatalf("caught: %+v", rep.Incidents[0])
+	}
+	rooms, done, err := Rooms(context.Background(), twoPods{}, versions, rep, o, time.Minute, 1)
+	if !done || err != nil || len(rooms) != 1 {
+		t.Fatalf("%v %v %+v", done, err, rooms)
+	}
+	rm := rooms[0]
+	if rm.ByFor == nil || rm.ByFor.Longest != 49*time.Minute || rm.ByFor.Next != 10*time.Minute || rm.ByFor.NextCaught || !rm.Little || !rm.ByFor.NextMissed(rm.For) {
+		t.Errorf("room: %+v %+v", rm, rm.ByFor)
+	}
+}

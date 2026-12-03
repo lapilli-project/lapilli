@@ -29,8 +29,11 @@ func roomRows(rooms []Room, withIncident, mark bool) [][]string {
 	for _, rm := range rooms {
 		for _, n := range rm.ByNumber {
 			room := Clean(n.Compared()) + " → " + Number(n.Most) + " at most"
-			if n.None() {
+			switch {
+			case n.None():
 				room = Clean(n.Compared()) + ", none stricter"
+			case n.NextMissed():
+				room += ", but " + Number(n.Next) + " misses"
 			}
 			add(rm, "reached "+Number(n.Reached), room, n.Little())
 		}
@@ -40,8 +43,11 @@ func roomRows(rooms []Room, withIncident, mark bool) [][]string {
 				held = Duration(f.Held) + " from " + Delay(f.From)
 			}
 			room := "for " + Duration(rm.For) + " → " + Duration(f.Longest) + " at most"
-			if f.None(rm.For) {
+			switch {
+			case f.None(rm.For):
 				room = "for " + Duration(rm.For) + ", none longer"
+			case f.NextMissed(rm.For):
+				room += ", but " + Duration(f.Next) + " misses"
 			}
 			add(rm, held, room, f.Little(rm.For))
 		}
@@ -72,6 +78,9 @@ func roomTable(w io.Writer, r *Report) error {
 		if r.Barely(in) {
 			barely++
 		}
+	}
+	if looked == 0 && r.RoomsCut {
+		return nil // the cut line says it
 	}
 	if looked == 0 {
 		fmt.Fprintln(w, "\nNo caught incident was looked at for room: the rules that caught them were noisy, couldn't be replayed, or were judged from what was recorded.")

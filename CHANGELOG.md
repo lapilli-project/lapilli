@@ -11,7 +11,7 @@
   → 0.92 at most`), the other side of near misses, with little room marked
   when a `for` one step longer or a number a fifth stricter would have lost
   the catch, and a "Caught barely" table of the incidents every such rule
-  caught with little room. `rooms` and `rooms_cut` in `--json`, hidden by
+  caught with little room. `rooms` and `rooms_cut` in `--json` (little room is checked by replaying the change one step longer or a fifth stricter, with `next_ns`/`next` and `next_caught`), hidden by
   `--redact` as near misses are; a step after the replays, so bounded by
   `--extras-timeout` and refused with `--compare`, `--sweep`, `--by-week`,
   `--metrics`, `--csv` and `--extras-timeout 0`. With `--incident` it shows

@@ -364,6 +364,9 @@ func roomTexts(l string, rm verdict.Room) []roomLine {
 	for _, n := range rm.ByNumber {
 		line := roomLine{Rule: rm.Rule, Little: n.Little(),
 			Text: tr(l, `its condition %s could have been %s at most and still caught it (its value reached %s)`, n.Compared(), n.MostCompared(), verdict.Number(n.Reached))}
+		if n.NextMissed() {
+			line.Text = tr(l, `its condition %s could have been %s at most and still caught it, but %s missed it (its value reached %s)`, n.Compared(), n.MostCompared(), verdict.Number(n.Next), verdict.Number(n.Reached))
+		}
 		if n.None() {
 			line.Text = tr(l, `its condition %s could not have been stricter and still caught it (its value reached %s)`, n.Compared(), verdict.Number(n.Reached))
 		}
@@ -372,6 +375,9 @@ func roomTexts(l string, rm verdict.Room) []roomLine {
 	if f := rm.ByFor; f != nil {
 		line := roomLine{Rule: rm.Rule, Little: f.Little(rm.For),
 			Text: tr(l, `its "for" of %s could have been %s at most and still caught it`, verdict.Duration(rm.For), verdict.Duration(f.Longest))}
+		if f.NextMissed(rm.For) {
+			line.Text = tr(l, `its "for" of %s could have been %s at most and still caught it, but %s missed it`, verdict.Duration(rm.For), verdict.Duration(f.Longest), verdict.Duration(f.Next))
+		}
 		if f.None(rm.For) {
 			line.Text = tr(l, `its "for" of %s could not have been longer and still caught it`, verdict.Duration(rm.For))
 		}

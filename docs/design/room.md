@@ -82,6 +82,16 @@ would try would lose it:
   and of `--sweep`) would have: the strictest number that still catches
   is short of `b ± NearBy·|b|` on the side that holds less.
 
+Little room is checked by replaying that one change, not read off the room
+found: room isn't monotonic, and a shorter change can miss when a longer one
+catches. The `for` takes one replay with the next step (in whole evaluations,
+a week at most); a number is fired from the series already read with the
+round number a fifth stricter, no new question. The row says `but 10m
+misses` when the room found goes past a change that misses; `by_for` has
+`next_ns` and `next_caught`, `by_number` `next` and `next_caught`. A level
+counts only when its firing would start at its end: nothing that holds with
+it within a gap and `keep_firing_for` before it.
+
 **Caught barely.** An incident is caught barely when each rule that caught
 it, other than noisy rules, was looked at and has little room. One caught
 also by a rule not looked at, or by one with room, isn't: it may well be

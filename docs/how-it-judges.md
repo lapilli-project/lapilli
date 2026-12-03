@@ -592,7 +592,16 @@ longer`.
 try would lose it: its `for` one step longer (the next of 5m, 10m, 15m, 30m,
 1h and 2h above its own, or twice its own past 2h) would have missed the
 incident, or one of its numbers a fifth stricter would have, the same fifth
-near misses and `--sweep` look within.
+near misses and `--sweep` look within. That one change is itself replayed (the
+rule with that `for`, or with that number moved a fifth stricter, as the
+others are checked), because room isn't always one way: a longer `for` or a
+stricter number can catch an incident a shorter change misses, when another
+pod's stretch or one that began before the lead takes the firing. When it
+does, the row says so (`for 5m → 49m at most, but 10m misses`, `> 0.9 → 1.99 at
+most, but 1.08 misses`), and `--json` has `next_ns` and `next` with
+`next_caught`. A firing kept on by `keep_firing_for` through a dip or a gap
+isn't a new one, so a level doesn't count when it holds within that of an
+earlier one.
 
 **Caught barely.** An incident is caught barely when each rule that caught it,
 other than noisy rules, was looked at and has little room. One caught also by

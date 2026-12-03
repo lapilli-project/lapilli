@@ -63,6 +63,12 @@ type RoomFor struct {
 	// Held is 0 when no stretch was found and Longest is the rule's own.
 	Held time.Duration `json:"held_ns,omitempty"`
 	From time.Duration `json:"from_ns,omitempty"`
+	// Next is the "for" one step longer (NextFor, a week at most), whole
+	// evaluations, and NextCaught whether the rule replayed with it still
+	// caught the incident; Next is 0 when that wasn't checked. Room isn't
+	// always monotonic: a longer "for" may catch what a shorter one misses.
+	Next       time.Duration `json:"next_ns,omitempty"`
+	NextCaught bool          `json:"next_caught"`
 }
 
 // RoomNumber is how far a rule's number could have gone.
@@ -75,6 +81,11 @@ type RoomNumber struct {
 	// Reached is the most the value stayed past the number, long enough
 	// for the rule's "for", while the incident could be caught.
 	Reached float64 `json:"reached"`
+	// Next is the round number a fifth stricter than Bound (the way it
+	// holds less), and NextCaught whether the rule with it would still have
+	// caught the incident; Next is 0 when that wasn't checked.
+	Next       float64 `json:"next,omitempty"`
+	NextCaught bool    `json:"next_caught"`
 	// Most is the strictest round number that still catches it: Bound
 	// itself when no stricter one does.
 	Most float64 `json:"most"`
@@ -88,9 +99,12 @@ func (n RoomNumber) MostCompared() string {
 	return ByValue{Op: n.Op, Bound: n.Bound, Of: n.Of, New: n.Most}.Changed()
 }
 
-// Little is whether the number could have been no more than a fifth
-// stricter and still caught the incident.
+// Little is whether a number a fifth stricter would have lost the
+// incident: as replayed when Next says it was, else by how far Most goes.
 func (n RoomNumber) Little() bool {
+	if n.Next != 0 {
+		return !n.NextCaught
+	}
 	// A fifth stricter, within the error of a float: 0.8 and 0.96 are a
 	// fifth apart.
 	tol := 1e-9 * math.Abs(n.Bound)
@@ -103,12 +117,37 @@ func (n RoomNumber) Little() bool {
 // None is whether no stricter number would still have caught it.
 func (n RoomNumber) None() bool { return n.Most == n.Bound }
 
-// Little is whether the "for" could have been no more than one step longer.
-func (f RoomFor) Little(own time.Duration) bool { return f.Longest < min(NextFor(own), RoomLongest) }
+// NextMissed is whether a number a fifth stricter was checked and missed
+// the incident, though Most is as strict or stricter: a shorter change
+// loses what a longer one keeps.
+func (n RoomNumber) NextMissed() bool {
+	if n.Next == 0 || n.NextCaught || n.None() {
+		return false
+	}
+	if n.Op == ">" || n.Op == ">=" {
+		return n.Most >= n.Next
+	}
+	return n.Most <= n.Next
+}
+
+// Little is whether a "for" one step longer would have lost the incident:
+// as replayed when Next says it was, else by how long Longest is.
+func (f RoomFor) Little(own time.Duration) bool {
+	if f.Next != 0 {
+		return !f.NextCaught
+	}
+	return f.Longest < min(NextFor(own), RoomLongest)
+}
 
 // None is whether no longer "for" than the rule's own would still have
 // caught it.
 func (f RoomFor) None(own time.Duration) bool { return f.Longest <= own }
+
+// NextMissed is whether a "for" one step longer was checked and missed the
+// incident, though Longest is as long or longer.
+func (f RoomFor) NextMissed(own time.Duration) bool {
+	return f.Next != 0 && !f.NextCaught && f.Longest >= f.Next && !f.None(own)
+}
 
 // Judge sets Little from what the room is by. It is true when any part of
 // the room is little.
@@ -182,6 +221,14 @@ func RoomBy(in incident.Incident, series []prom.Series, r rules.Rule, b rules.Bo
 	from, to := in.Start.Add(-o.LeadFor(r.Name, in)), in.EndOr(o.UnknownLen)
 	k := int((r.For + every - 1) / every)
 	span := time.Duration(k)*every + every/2
+	// How far back an evaluation that holds is the same firing: the gap the
+	// replay bridges, one evaluation and keep_firing_for in whole ones.
+	reach := max(every+every/2, every+(r.KeepFiringFor+every-1)/every*every)
+	type read struct {
+		s   prom.Series
+		smp []prom.Sample
+	}
+	var reads []read
 	// The way past b the number goes: how much of the way from b to it.
 	room := func(x RoomNumber) float64 { return math.Abs(x.Most - x.Bound) }
 	for _, s := range series {
@@ -193,21 +240,26 @@ func RoomBy(in incident.Incident, series []prom.Series, r rules.Rule, b rules.Bo
 			continue
 		}
 		foldRest(smp, b)
+		reads = append(reads, read{s, smp})
 		// Only a stretch whose firing would start at its end counts: the
 		// evaluation before it doesn't meet the round number its level
 		// meets, or there is a gap before it, or the series begins after the
 		// history looked at does, when what came before it held nothing.
 		counts := func(i int, level float64) bool {
-			p := i - k - 1
-			switch {
-			case p < 0:
-				return smp[0].T.After(start)
-			case smp[p+1].T.Sub(smp[p].T) > every+every/2:
-				return true
+			f := i - k
+			nb := rules.Bound{Op: b.Op, Value: rules.Round(level, b)}
+			// A firing goes on through a dip or a gap shorter than
+			// keep_firing_for, which is no new firing: none of the evaluations
+			// before it, within a gap, may hold with the number.
+			j := f - 1
+			for ; j >= 0 && smp[f].T.Sub(smp[j].T) <= reach; j-- {
+				if nb.Holds(smp[j].V) {
+					return false
+				}
 			}
-			// With the round number that level meets, the one before holds
-			// or not.
-			return !(rules.Bound{Op: b.Op, Value: rules.Round(level, b)}).Holds(smp[p].V)
+			// Before the series begins nothing held, if it began after the
+			// history looked at did; else it isn't known.
+			return j >= 0 || smp[0].T.After(start)
 		}
 		reached, any := reachedOf(smp, b, k, span, from, to, counts)
 		if !any || math.IsInf(reached, 0) || !b.Holds(reached) {
@@ -244,6 +296,17 @@ func RoomBy(in incident.Incident, series []prom.Series, r rules.Rule, b rules.Bo
 		}
 		if x := (RoomNumber{Op: b.Op, Bound: b.Value, Of: b.Of, Reached: reached, Most: most}); !ok || room(x) > room(n) {
 			labels, n, ok = caught, x, true
+		}
+	}
+	if ok {
+		// Room isn't monotonic: a number a fifth stricter is replayed too, by
+		// each label set, the others as they are.
+		n.Next = b.Stricter()
+		for _, rd := range reads {
+			if _, fine := FirstCatch(in, firingWith(r, rd.s, rd.smp, rules.Bound{Op: b.Op, Value: n.Next}, start, every), o); fine {
+				n.NextCaught = true
+				break
+			}
 		}
 	}
 	return labels, n, ok
