@@ -52,8 +52,10 @@ func roomServer(t *testing.T) (*Server, string) {
 // The incident's backtest says how much room each rule that catches it had,
 // by its "for" and its number, marks little room, and says when it was caught
 // barely; the page shows it, in every language.
+//
+// Not parallel: it reads what translations went missing, which every test
+// that renders a page writes to.
 func TestIncidentBacktestRoom(t *testing.T) {
-	parallel(t)
 	ctx := context.Background()
 	s, _ := roomServer(t)
 	b, err := s.backtestIncident(ctx, "INC-1", nil)
