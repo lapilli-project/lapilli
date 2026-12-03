@@ -518,7 +518,7 @@ var nameEscape = strings.NewReplacer("%", "%25", "/", "%2F", ",", "%2C", "]", "%
 
 // longerFors are the "for"s a noisy rule is replayed with, the shortest
 // first.
-var longerFors = []time.Duration{5 * time.Minute, 10 * time.Minute, 15 * time.Minute, 30 * time.Minute, time.Hour, 2 * time.Hour}
+var longerFors = verdict.ForSteps
 
 // Suggest replays each noisy rule in rep with longer "for"s and keeps the
 // shortest that would have caught every incident the rule caught, firing at

@@ -1,0 +1,252 @@
+package verdict
+
+import (
+	"maps"
+	"math"
+	"slices"
+	"time"
+
+	"lapilli.dev/internal/firing"
+	"lapilli.dev/internal/incident"
+	"lapilli.dev/internal/prom"
+	"lapilli.dev/internal/rules"
+)
+
+// ForSteps are the "for"s a person tries a rule's with, the shortest first:
+// the longer "for"s tried for a noisy rule, and the steps room is measured
+// against.
+var ForSteps = []time.Duration{5 * time.Minute, 10 * time.Minute, 15 * time.Minute, 30 * time.Minute, time.Hour, 2 * time.Hour}
+
+// NextFor is the "for" one step longer than own: the next of ForSteps above
+// it, or twice its own past the last.
+func NextFor(own time.Duration) time.Duration {
+	for _, d := range ForSteps {
+		if d > own {
+			return d
+		}
+	}
+	return 2 * own
+}
+
+// Room is how much a rule that caught an incident could have changed and
+// still caught it: the other side of a near miss. A rule is looked at by
+// its "for" and by each of its numbers whose values can be read.
+type Room struct {
+	Incident string `json:"incident"`
+	// Start is when that incident started: with its id, the one it is
+	// about. Not in the JSON.
+	Start  time.Time         `json:"-"`
+	Rule   string            `json:"rule"`
+	Labels map[string]string `json:"labels,omitempty"` // the alert's that caught it
+	For    time.Duration     `json:"for_ns"`           // the rule's own
+	// ByFor is the longest "for" that would still have caught it; nil when
+	// that wasn't looked at.
+	ByFor *RoomFor `json:"by_for,omitempty"`
+	// ByNumber is, of each of the rule's numbers looked at, the strictest
+	// round number that would still have caught it.
+	ByNumber []RoomNumber `json:"by_number,omitempty"`
+	// Little says a change Lapilli itself would try (a "for" one step
+	// longer, a number a fifth stricter) would have lost the catch.
+	Little bool `json:"little,omitempty"`
+}
+
+// RoomFor is how long a rule's "for" could have been.
+type RoomFor struct {
+	// Longest is the longest "for" that would still have caught the
+	// incident: the rule's own, or more.
+	Longest time.Duration `json:"longest_ns"`
+	// Held and From are, of the stretch its condition held that Longest is
+	// of, how long it held and when it began, from the incident's start;
+	// Held is 0 when no stretch was found and Longest is the rule's own.
+	Held time.Duration `json:"held_ns,omitempty"`
+	From time.Duration `json:"from_ns,omitempty"`
+}
+
+// RoomNumber is how far a rule's number could have gone.
+type RoomNumber struct {
+	Op    string  `json:"op"` // >, >= , < or <=
+	Bound float64 `json:"bound"`
+	// Of is the expression compared, cut short, when the rule's condition
+	// compares more than one with a number.
+	Of string `json:"of,omitempty"`
+	// Reached is the most the value stayed past the number, long enough
+	// for the rule's "for", while the incident could be caught.
+	Reached float64 `json:"reached"`
+	// Most is the strictest round number that still catches it: Bound
+	// itself when no stricter one does.
+	Most float64 `json:"most"`
+}
+
+// Compared is the comparison as the rule makes it: "> 0.9", "errors > 0.9".
+func (n RoomNumber) Compared() string { return ByValue{Op: n.Op, Bound: n.Bound, Of: n.Of}.Compared() }
+
+// MostCompared is the comparison with the strictest number.
+func (n RoomNumber) MostCompared() string {
+	return ByValue{Op: n.Op, Bound: n.Bound, Of: n.Of, New: n.Most}.Changed()
+}
+
+// Little is whether the number could have been no more than a fifth
+// stricter and still caught the incident.
+func (n RoomNumber) Little() bool {
+	if n.Op == ">" || n.Op == ">=" {
+		return n.Most < n.Bound+NearBy*math.Abs(n.Bound)
+	}
+	return n.Most > n.Bound-NearBy*math.Abs(n.Bound)
+}
+
+// Little is whether the "for" could have been no more than one step longer.
+func (f RoomFor) Little(own time.Duration) bool { return f.Longest < NextFor(own) }
+
+// Judge sets Little from what the room is by. It is true when any part of
+// the room is little.
+func (r *Room) Judge() {
+	r.Little = r.ByFor != nil && r.ByFor.Little(r.For)
+	for _, n := range r.ByNumber {
+		r.Little = r.Little || n.Little()
+	}
+}
+
+// Looked is whether the room says anything: it was looked at by its "for"
+// or by a number.
+func (r Room) Looked() bool { return r.ByFor != nil || len(r.ByNumber) > 0 }
+
+// wider is whether the room by "for" is more than o's.
+func (f RoomFor) wider(o RoomFor) bool { return f.Longest > o.Longest }
+
+// RoomOfFor finds, of the stretches a rule's condition held (firings with
+// no "for"), the one that would have caught the incident with the longest
+// "for" at most limit, of those about the incident, like Nearly, but not
+// held to the rule's own. It is a guess to verify: the rule replayed with
+// the "for" it names. ok is false when no stretch would have caught it.
+func RoomOfFor(in incident.Incident, held []firing.Firing, every, limit time.Duration, o Options) (labels map[string]string, f RoomFor, ok bool) {
+	for _, h := range held {
+		d, _, _, fine := longestFor(in, h, every, limit, o)
+		if !fine {
+			continue
+		}
+		cand := RoomFor{Longest: d, Held: h.End.Sub(h.Start), From: h.Start.Sub(in.Start)}
+		if !ok || cand.wider(f) {
+			labels, f, ok = h.Labels, cand, true
+		}
+	}
+	return labels, f, ok
+}
+
+// ForBack is the way back from a "for" that didn't catch the incident
+// toward the rule's own: half of it, in whole evaluations; own when that
+// would be no longer than it.
+func ForBack(own, d, every time.Duration) time.Duration {
+	if every <= 0 || d <= own {
+		return own
+	}
+	return max(own, own+(d-own)/2/every*every)
+}
+
+// RoomBy is, of a rule whose condition compares a value with b, the
+// strictest round number past b with which it would still have caught the
+// incident, the others as they are: the value at each evaluation, every
+// apart, is in series, from start. The most the value stayed past the
+// number, for the rule's "for", while the incident could be caught, is
+// Reached, and the round number it still meets is checked as near misses
+// check theirs (the evaluations that hold with it fired with the rule's
+// "for" and keep_firing_for, caught as Catches says); when it doesn't
+// catch the incident, the way back to b is halved, each a round number,
+// three times at most. ok is false when the rule's value never stayed past
+// b long enough, or none of them catches it. Of several label sets it keeps
+// the one with the most room.
+func RoomBy(in incident.Incident, series []prom.Series, r rules.Rule, b rules.Bound, start time.Time, every time.Duration, o Options) (labels map[string]string, n RoomNumber, ok bool) {
+	if b.Value == 0 || math.IsNaN(b.Value) || math.IsInf(b.Value, 0) || every <= 0 || r.For < 0 || b.Unless {
+		return nil, RoomNumber{}, false
+	}
+	from, to := in.Start.Add(-o.LeadFor(r.Name, in)), in.EndOr(o.UnknownLen)
+	k := int((r.For + every - 1) / every)
+	span := time.Duration(k)*every + every/2
+	// The way past b the number goes: how much of the way from b to it.
+	room := func(x RoomNumber) float64 { return math.Abs(x.Most - x.Bound) }
+	for _, s := range series {
+		l := maps.Clone(s.Labels)
+		delete(l, "__name__")
+		maps.Copy(l, r.AlertLabels())
+		smp := slices.DeleteFunc(slices.Clone(s.Samples), func(x prom.Sample) bool { return math.IsNaN(x.V) })
+		if about, _ := o.AboutBy(r.Name, l, in); len(smp) == 0 || !about {
+			continue
+		}
+		foldRest(smp, b)
+		reached, any := reachedOf(smp, b, k, span, from, to)
+		if !any || math.IsInf(reached, 0) || !b.Holds(reached) {
+			continue
+		}
+		most := rules.Round(reached, b)
+		if b.Above() && most < b.Value || !b.Above() && most > b.Value {
+			most = b.Value // a coarse grid: no round number is stricter
+		}
+		var caught map[string]string
+		for i := 0; ; i++ {
+			if most == b.Value {
+				caught = l
+				break
+			}
+			f, fine := FirstCatch(in, firingWith(r, s, smp, rules.Bound{Op: b.Op, Value: most}, start, every), o)
+			if fine {
+				caught = f.Labels
+				break
+			}
+			if i == 3 {
+				most = b.Value // known to catch
+				continue
+			}
+			back := rules.Round((most+b.Value)/2, b)
+			if b.Above() && back <= b.Value || !b.Above() && back >= b.Value {
+				back = b.Value
+			}
+			most = back
+		}
+		if x := (RoomNumber{Op: b.Op, Bound: b.Value, Of: b.Of, Reached: reached, Most: most}); !ok || room(x) > room(n) {
+			labels, n, ok = caught, x, true
+		}
+	}
+	return labels, n, ok
+}
+
+// Barely reports whether the incident was caught barely: each rule that
+// caught it, other than noisy rules, was looked at and has little room, and
+// at least one rule that isn't noisy caught it. One caught also by a rule
+// that wasn't looked at, or by one with room, isn't: it may well be caught
+// after a small change.
+func (r *Report) Barely(in IncidentResult) bool {
+	any := false
+	for _, c := range in.CaughtBy {
+		if c.Noisy {
+			continue
+		}
+		any = true
+		little := false
+		for _, rm := range r.Rooms {
+			if rm.Incident == in.ID && rm.Start.Equal(in.Start) && rm.Rule == c.Rule && rm.Looked() {
+				little = rm.Little
+				break
+			}
+		}
+		if !little {
+			return false
+		}
+	}
+	return any
+}
+
+// RoomsBarely are the rooms of the incidents caught barely, each rule's, in
+// the order they are kept.
+func (r *Report) RoomsBarely() []Room {
+	var out []Room
+	for _, in := range r.Incidents {
+		if !r.Barely(in) {
+			continue
+		}
+		for _, rm := range r.Rooms {
+			if rm.Incident == in.ID && rm.Start.Equal(in.Start) && rm.Looked() && slices.ContainsFunc(in.CaughtBy, func(c Catch) bool { return c.Rule == rm.Rule }) {
+				out = append(out, rm)
+			}
+		}
+	}
+	return out
+}

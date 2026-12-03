@@ -399,7 +399,8 @@ shown: when and for how long, its labels, the rules that caught it, each
 with how long from its start (before it is negative, within the lead), and
 marked as `linked`, loose or by the service graph as ever; the rules that
 fired once it was over; the near misses for it, found as for any incident
-nothing caught; and, when nothing caught it and a rule couldn't be
+nothing caught; with `--room`, the room of each rule that caught it, little room
+marked ([Room in a catch](how-it-judges.md#room-in-a-catch)); and, when nothing caught it and a rule couldn't be
 replayed, that whether one would have isn't known ("nothing in time" when a
 rule fired once it was over, "nothing fired" when none did). No stones and
 no `noisy` are shown: a rule's stones over a few hours say nothing of the

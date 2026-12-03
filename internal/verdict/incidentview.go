@@ -56,7 +56,13 @@ type IncidentView struct {
 	CaughtBy   []Catch            `json:"caught_by"`
 	FiredAfter []Catch            `json:"fired_after"`
 	NearMisses []IncidentNearMiss `json:"near_misses"`
-	NotKnown   bool               `json:"not_known"`
+	// Rooms are, with --room, how far each rule that caught it could have
+	// changed and still caught it.
+	Rooms []Room `json:"rooms,omitempty"`
+	// Barely says every rule that isn't noisy that caught it has little
+	// room: see Report.Barely.
+	Barely   bool `json:"caught_barely,omitempty"`
+	NotKnown bool `json:"not_known"`
 
 	// match is how the report judged it, for the text.
 	match []string
@@ -151,6 +157,12 @@ func ViewIncident(r *Report, id string, start time.Time) (*IncidentView, bool) {
 			v.NearMisses = append(v.NearMisses, IncidentNearMiss{NearMiss: nm})
 		}
 	}
+	for _, rm := range r.Rooms {
+		if rm.Incident == id && rm.Start.Equal(start) {
+			v.Rooms = append(v.Rooms, rm)
+		}
+	}
+	v.Barely = r.Barely(in)
 	return v, true
 }
 
@@ -291,7 +303,10 @@ func (v *IncidentView) Text(w io.Writer, loc *time.Location) error {
 	for i, nm := range v.NearMisses {
 		nms[i] = nm.NearMiss
 	}
-	return nearMissesWith(w, nms, false)
+	if err := nearMissesWith(w, nms, false); err != nil {
+		return err
+	}
+	return roomLines(w, v.Rooms, v.Barely)
 }
 
 // Line is how the change moves the incident, in one line.

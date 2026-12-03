@@ -3984,5 +3984,11 @@
  "an impact window not yet confirmed can't be backtested: confirm it as a real outage first": "una ventana de impacto aún no confirmada no puede someterse a un backtest: confírmala antes como una caída real",
  "this incident lasted over %d days: too long to replay every rule over here": "este incidente duró más de %d días: demasiado para reproducir aquí todas las reglas",
  "it couldn't be swept: %s": "no se pudo barrer: %s",
- "Not known: the rule that caught it then couldn't be replayed, and may catch it as soon.": "No se sabe: la regla que lo detectó entonces no se pudo reproducir, y podría detectarlo igual de pronto."
+ "Not known: the rule that caught it then couldn't be replayed, and may catch it as soon.": "No se sabe: la regla que lo detectó entonces no se pudo reproducir, y podría detectarlo igual de pronto.",
+ "Room in the catch": "Margen de la detección",
+ "Caught barely: a small change to a rule's for or number would lose it.": "Detectado por poco: un cambio pequeño en el for o en un número de una regla lo perdería.",
+ "How far each rule that catches it could change and still catch it, with the rules in effect now.": "Cuánto podría cambiar cada regla que lo detecta y seguir detectándolo, con las reglas vigentes ahora.",
+ "little room": "poco margen",
+ "its condition %s could have been %s at most and still caught it (its value reached %s)": "su condición %s podría haber sido %s como máximo y aun así lo detectó (su valor llegó a %s)",
+ "its \"for\" of %s could have been %s at most and still caught it": "su \"for\" de %s podría haber sido de %s como máximo y aun así lo detectó"
 }

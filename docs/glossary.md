@@ -175,6 +175,14 @@ the incident was over, or whose value came within a fifth of its
 threshold. The report gives the `for` or the threshold that would have
 caught it. See [How it judges](how-it-judges.md).
 
+### Room
+
+For an incident a rule caught, how much its `for` and its numbers could have
+changed and still caught it. A catch has little room when its `for` one step
+longer, or a number a fifth stricter, would have missed it; an incident is
+caught barely when every rule that isn't noisy that caught it has little room.
+`lapilli verdict --room` says it. See [How it judges](how-it-judges.md#room-in-a-catch).
+
 ### No record
 
 A rule none of whose firings is judged has no record: its precision is

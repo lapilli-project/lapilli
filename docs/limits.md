@@ -13,7 +13,7 @@
 - Queries to data sources that are neither PromQL nor LogQL (SQL,
   Elasticsearch, InfluxDB, a cloud's own logs) can't be replayed. Read with
   `--grafana`, such a rule is judged from what Grafana's own alert state
-  history says it fired, with no longer `for`, near misses or backtests,
+  history says it fired, with no longer `for`, near misses, room or backtests,
   its labels as the history keeps them; read from files, or where the
   history can't be read or doesn't tell it apart, it is listed with the
   reason ([docs/design/grafanajudged.md](design/grafanajudged.md)). A Loki
@@ -128,7 +128,7 @@
   written in PromQL (CloudWatch PromQL alarms, Google Cloud policies with a
   PromQL condition, Azure's Prometheus rule groups). The rest are judged from
   their history, with `--firings` or copied into `lapilli serve`, and have
-  no change reviews, longer `for`s or near misses.
+  no change reviews, longer `for`s, near misses or room.
 - Datadog's monitors and New Relic's alert conditions aren't read as rules
   at all, in whatever language they are written: they are judged from their
   history only, as a cloud's alarms that aren't PromQL are, written by

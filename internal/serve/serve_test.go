@@ -21,6 +21,7 @@ import (
 	"lapilli.dev/internal/ledger"
 	"lapilli.dev/internal/ledger/ledgertest"
 	"lapilli.dev/internal/prom"
+	"lapilli.dev/internal/replay"
 	"lapilli.dev/internal/verdict"
 )
 
@@ -169,6 +170,12 @@ const ruleFile = `groups:
 
 func server(t *testing.T, change func(*Config)) (*Server, string) {
 	t.Helper()
+	return serverWith(t, &history{}, change)
+}
+
+// serverWith is server with another history to ask.
+func serverWith(t *testing.T, h replay.History, change func(*Config)) (*Server, string) {
+	t.Helper()
 	dir := t.TempDir()
 	rules := filepath.Join(dir, "rules")
 	os.MkdirAll(rules, 0o755)
@@ -186,7 +193,7 @@ func server(t *testing.T, change func(*Config)) (*Server, string) {
 	if change != nil {
 		change(&cfg)
 	}
-	s, err := New(context.Background(), cfg, &history{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	s, err := New(context.Background(), cfg, h, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}

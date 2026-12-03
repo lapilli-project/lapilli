@@ -25,6 +25,9 @@ here.
   written into the alerts that read it on both sides of a comparison
 - [backtestcases.md](backtestcases.md): a backtest for each question: one
   incident, the number and the `for`, a change week by week
+- [room.md](room.md): how much room a catch had: the longest `for` and
+  the strictest number that would still have caught an incident, and the
+  incidents caught barely (`--room`)
 - [howsure.md](howsure.md): how sure a backtest is: its track record
   beside it in `lapilli serve`, and `--intervals` on precision
 - [samejudging.md](samejudging.md): judging alike in `lapilli serve` and

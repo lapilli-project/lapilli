@@ -1,0 +1,361 @@
+package verdict
+
+import (
+	"bytes"
+	"maps"
+	"testing"
+	"time"
+
+	"lapilli.dev/internal/firing"
+	"lapilli.dev/internal/incident"
+	"lapilli.dev/internal/prom"
+	"lapilli.dev/internal/rules"
+)
+
+func TestRoomOfFor(t *testing.T) {
+	o := opts()
+	in := incident.Incident{ID: "INC-1", Start: m(100), End: m(130), Labels: incident.Labels{"service": {"checkout"}}}
+	held := func(from, to int, service string) firing.Firing {
+		return firing.Firing{Rule: "R", Labels: map[string]string{"service": service}, Start: m(from), End: m(to)}
+	}
+	week := 7 * 24 * time.Hour
+	for _, c := range []struct {
+		name    string
+		held    []firing.Firing
+		every   time.Duration
+		limit   time.Duration
+		ok      bool
+		longest time.Duration
+		heldFor time.Duration
+		from    time.Duration
+	}{
+		// Held from -5m to +20m: with a "for" of 24m it still fires at +19m,
+		// the last evaluation that held.
+		{"one stretch", []firing.Firing{held(95, 120, "checkout")}, time.Minute, week, true, 24 * time.Minute, 25 * time.Minute, -5 * time.Minute},
+		// The cap: no "for" over the limit is looked at.
+		{"capped", []firing.Firing{held(95, 120, "checkout")}, time.Minute, 10 * time.Minute, true, 10 * time.Minute, 25 * time.Minute, -5 * time.Minute},
+		// Held well before the incident: firing then catches nothing.
+		{"outside the window", []firing.Firing{held(10, 50, "checkout")}, time.Minute, week, false, 0, 0, 0},
+		// Held on past its end: it fires at the incident's end at the latest.
+		{"past the end", []firing.Firing{held(80, 200, "checkout")}, time.Minute, week, true, 50 * time.Minute, 120 * time.Minute, -20 * time.Minute},
+		// Held from before the lead, into it: it fires within the lead.
+		{"in the lead", []firing.Firing{held(60, 90, "checkout")}, time.Minute, week, true, 29 * time.Minute, 30 * time.Minute, -40 * time.Minute},
+		// Of two stretches, the one that allows the longer "for".
+		{"best of two", []firing.Firing{held(101, 103, "checkout"), held(100, 125, "checkout")}, time.Minute, week, true, 24 * time.Minute, 25 * time.Minute, 0},
+		// Another service's alert doesn't catch it.
+		{"other service", []firing.Firing{held(95, 120, "search")}, time.Minute, week, false, 0, 0, 0},
+		// One still on has no end.
+		{"still on", []firing.Firing{{Rule: "R", Labels: map[string]string{"service": "checkout"}, Start: m(95)}}, time.Minute, week, false, 0, 0, 0},
+		// On a group evaluated every 5m, the "for" is in whole evaluations.
+		{"every 5m", []firing.Firing{held(100, 125, "checkout")}, 5 * time.Minute, week, true, 20 * time.Minute, 25 * time.Minute, 0},
+	} {
+		labels, f, ok := RoomOfFor(in, c.held, c.every, c.limit, o)
+		if ok != c.ok || ok && (f.Longest != c.longest || f.Held != c.heldFor || f.From != c.from || labels["service"] == "") {
+			t.Errorf("%s: %v %+v %v, want %v, longest %s held %s from %s", c.name, ok, f, labels, c.ok, c.longest, c.heldFor, c.from)
+		}
+	}
+}
+
+func TestForBack(t *testing.T) {
+	own, every := 5*time.Minute, time.Minute
+	// Each step halves the way back to the rule's own, in whole evaluations.
+	d := 21 * time.Minute
+	for _, want := range []time.Duration{13, 9, 7, 6, 5, 5} {
+		d = ForBack(own, d, every)
+		if d != want*time.Minute {
+			t.Fatalf("the way back is %s, want %dm", d, want)
+		}
+	}
+	if got := ForBack(own, 7*time.Minute, 5*time.Minute); got != own {
+		t.Errorf("one whole evaluation of 5m short of nothing: %s", got)
+	}
+	if got := ForBack(own, 3*time.Minute, every); got != own {
+		t.Errorf("shorter than its own: %s", got)
+	}
+}
+
+func TestRoomBy(t *testing.T) {
+	o := opts()
+	in := incident.Incident{ID: "INC-1", Start: m(100), End: m(130), Labels: incident.Labels{"service": {"checkout"}}}
+	// values is a series evaluated each minute from m(0) to m(200).
+	values := func(service string, v func(i int) float64) []prom.Series {
+		s := prom.Series{Labels: map[string]string{"service": service, "__name__": "latency"}}
+		for i := 0; i <= 200; i++ {
+			s.Samples = append(s.Samples, prom.Sample{T: m(i), V: v(i)})
+		}
+		return []prom.Series{s}
+	}
+	during := func(lo, hi int, at, else_ float64) func(int) float64 {
+		return func(i int) float64 {
+			if i >= lo && i < hi {
+				return at
+			}
+			return else_
+		}
+	}
+	above, atLeast, below := rules.Bound{Op: ">", Value: 0.9}, rules.Bound{Op: ">=", Value: 0.9}, rules.Bound{Op: "<", Value: 100}
+	for _, c := range []struct {
+		name    string
+		series  []prom.Series
+		b       rules.Bound
+		for_    time.Duration
+		start   time.Time
+		ok      bool
+		most    float64
+		reached float64
+	}{
+		// At 0.95 for 10m: 0.94 is the strictest round number it is past, and
+		// with it the rule fires at +5m.
+		{"above", values("checkout", during(100, 110, 0.95, 0.1)), above, 5 * time.Minute, time.Time{}, true, 0.94, 0.95},
+		// >= meets the number it equals.
+		{"at least", values("checkout", during(100, 110, 0.95, 0.1)), atLeast, 5 * time.Minute, time.Time{}, true, 0.95, 0.95},
+		// Below: at 40, 50 is the strictest it is under.
+		{"below", values("checkout", during(110, 120, 40, 300)), below, 0, time.Time{}, true, 50, 40},
+		// The least of each 6 evaluations: 0.93, not the 0.99 it began at.
+		{"for the for", values("checkout", func(i int) float64 {
+			switch {
+			case i >= 100 && i < 103:
+				return 0.99
+			case i >= 103 && i < 110:
+				return 0.93
+			}
+			return 0.1
+		}), above, 5 * time.Minute, time.Time{}, true, 0.92, 0.93},
+		// It doesn't hold long enough for its "for": nothing is caught.
+		{"not for long", values("checkout", during(100, 103, 0.95, 0.1)), above, 5 * time.Minute, time.Time{}, false, 0, 0},
+		// Held only below the number: it doesn't hold.
+		{"below the number", values("checkout", during(100, 110, 0.85, 0.1)), above, 5 * time.Minute, time.Time{}, false, 0, 0},
+		// Another service's value doesn't catch it.
+		{"other service", values("search", during(100, 110, 0.95, 0.1)), above, 5 * time.Minute, time.Time{}, false, 0, 0},
+		// Held only well before the incident.
+		{"before", values("checkout", during(20, 40, 0.95, 0.1)), above, 5 * time.Minute, time.Time{}, false, 0, 0},
+		// An early stretch, up to 0.99, fired before the incident with 0.98: that
+		// doesn't catch it. Halving the way back to 0.9 finds 0.93, with which
+		// the 0.95 of the incident fires.
+		{"fell back", values("checkout", func(i int) float64 {
+			switch {
+			case i >= 70 && i < 90:
+				return 0.99
+			case i >= 100 && i < 110:
+				return 0.95
+			}
+			return 0.1
+		}), above, 5 * time.Minute, time.Time{}, true, 0.93, 0.99},
+		// Held from long before, and on already when the period began: nothing
+		// stricter is known to catch it, and its own number is.
+		{"on already", values("checkout", during(20, 140, 0.95, 0.1)), above, 5 * time.Minute, m(90), true, 0.9, 0.95},
+		// A value that isn't a number breaks the stretch.
+		{"not a number", values("checkout", func(i int) float64 {
+			switch {
+			case i == 103:
+				return mathNaN()
+			case i >= 100 && i < 107:
+				return 0.95
+			}
+			return 0.1
+		}), above, 5 * time.Minute, time.Time{}, false, 0, 0},
+	} {
+		labels, n, ok := RoomBy(in, c.series, rules.Rule{Name: "R", For: c.for_}, c.b, c.start, time.Minute, o)
+		if ok != c.ok || ok && (n.Most != c.most || n.Reached != c.reached || labels["service"] != "checkout" || n.Bound != c.b.Value || n.Op != c.b.Op) {
+			t.Errorf("%s: %v %+v %v, want %v, most %v, reached %v", c.name, ok, n, labels, c.ok, c.most, c.reached)
+		}
+	}
+	// A number on the right of unless is not looked at, nor 0.
+	if _, _, ok := RoomBy(in, values("checkout", during(100, 110, 0.95, 0.1)), rules.Rule{Name: "R"}, rules.Bound{Op: ">", Value: 0.9, Unless: true}, time.Time{}, time.Minute, o); ok {
+		t.Error("unless has room")
+	}
+	// Of two label sets, the one with the most room.
+	two := append(values("checkout", during(100, 110, 0.93, 0.1)), values("checkout", during(100, 110, 0.97, 0.1))...)
+	two[1].Labels = maps.Clone(two[1].Labels)
+	two[1].Labels["pod"] = "b"
+	if labels, n, ok := RoomBy(in, two, rules.Rule{Name: "R", For: 5 * time.Minute}, above, time.Time{}, time.Minute, o); !ok || n.Most != 0.96 || labels["pod"] != "b" {
+		t.Errorf("two label sets: %v %+v %v", ok, n, labels)
+	}
+}
+
+func mathNaN() float64 { return float64NaN }
+
+var float64NaN = func() float64 { var z float64; return z / z }()
+
+func TestRoomLittle(t *testing.T) {
+	for _, c := range []struct {
+		own, longest time.Duration
+		little       bool
+	}{
+		{5 * time.Minute, 5 * time.Minute, true},
+		{5 * time.Minute, 9 * time.Minute, true},   // the next step is 10m
+		{5 * time.Minute, 10 * time.Minute, false}, // it would still have caught it
+		{0, 4 * time.Minute, true},                 // the next step above none is 5m
+		{0, 5 * time.Minute, false},
+		{30 * time.Minute, 59 * time.Minute, true},
+		{30 * time.Minute, time.Hour, false},
+		{2 * time.Hour, 3*time.Hour + 59*time.Minute, true}, // twice its own past 2h
+		{2 * time.Hour, 4 * time.Hour, false},
+	} {
+		if got := (RoomFor{Longest: c.longest}).Little(c.own); got != c.little {
+			t.Errorf("for %s up to %s: little %v, want %v", c.own, c.longest, got, c.little)
+		}
+	}
+	for _, c := range []struct {
+		n      RoomNumber
+		little bool
+	}{
+		{RoomNumber{Op: ">", Bound: 0.9, Most: 0.9}, true},
+		{RoomNumber{Op: ">", Bound: 0.9, Most: 1.07}, true}, // short of a fifth, 1.08
+		{RoomNumber{Op: ">", Bound: 0.9, Most: 1.08}, false},
+		{RoomNumber{Op: ">=", Bound: 100, Most: 119}, true},
+		{RoomNumber{Op: ">=", Bound: 100, Most: 120}, false},
+		{RoomNumber{Op: "<", Bound: 100, Most: 81}, true}, // a fifth stricter is 80
+		{RoomNumber{Op: "<", Bound: 100, Most: 80}, false},
+		{RoomNumber{Op: "<=", Bound: 100, Most: 100}, true},
+	} {
+		if got := c.n.Little(); got != c.little {
+			t.Errorf("%s up to %v: little %v, want %v", c.n.Compared(), c.n.Most, got, c.little)
+		}
+	}
+	// A room is little when any part of it is.
+	rm := Room{For: 5 * time.Minute, ByFor: &RoomFor{Longest: 30 * time.Minute}, ByNumber: []RoomNumber{{Op: ">", Bound: 0.9, Most: 0.92}}}
+	if rm.Judge(); !rm.Little {
+		t.Error("a number with little room, and a long for: not little")
+	}
+	rm = Room{For: 5 * time.Minute, ByFor: &RoomFor{Longest: 30 * time.Minute}, ByNumber: []RoomNumber{{Op: ">", Bound: 0.9, Most: 2}}}
+	if rm.Judge(); rm.Little {
+		t.Error("room by both: little")
+	}
+}
+
+func TestBarely(t *testing.T) {
+	in := func(id string, caught ...Catch) IncidentResult {
+		return IncidentResult{Incident: incident.Incident{ID: id, Start: m(100)}, CaughtBy: caught}
+	}
+	little := func(id, rule string) Room {
+		return Room{Incident: id, Start: m(100), Rule: rule, For: 5 * time.Minute, ByFor: &RoomFor{Longest: 6 * time.Minute}, Little: true}
+	}
+	roomy := func(id, rule string) Room {
+		return Room{Incident: id, Start: m(100), Rule: rule, For: 5 * time.Minute, ByFor: &RoomFor{Longest: time.Hour}}
+	}
+	r := &Report{
+		Incidents: []IncidentResult{
+			in("INC-1", Catch{Rule: "A"}),                                // one rule, little room: barely
+			in("INC-2", Catch{Rule: "A"}, Catch{Rule: "B"}),              // two, both little: barely
+			in("INC-3", Catch{Rule: "A"}, Catch{Rule: "C"}),              // one with room: not
+			in("INC-4", Catch{Rule: "A"}, Catch{Rule: "Z"}),              // one not looked at: not
+			in("INC-5", Catch{Rule: "A"}, Catch{Rule: "N", Noisy: true}), // a noisy one doesn't count
+			in("INC-6", Catch{Rule: "N", Noisy: true}),                   // only noisy: not looked at
+			in("INC-7"), // missed
+		},
+		Rooms: []Room{little("INC-1", "A"), little("INC-2", "A"), little("INC-2", "B"), little("INC-3", "A"), roomy("INC-3", "C"),
+			little("INC-4", "A"), little("INC-5", "A")},
+	}
+	var got []string
+	for _, ir := range r.Incidents {
+		if r.Barely(ir) {
+			got = append(got, ir.ID)
+		}
+	}
+	if want := []string{"INC-1", "INC-2", "INC-5"}; len(got) != len(want) || got[0] != want[0] || got[1] != want[1] || got[2] != want[2] {
+		t.Errorf("caught barely: %v, want %v", got, want)
+	}
+	// The same rule's room of another incident with the same id, started
+	// otherwise, isn't this one's.
+	r.Rooms[0].Start = m(5)
+	if r.Barely(r.Incidents[0]) {
+		t.Error("another incident's room made it caught barely")
+	}
+	if rs := r.RoomsBarely(); len(rs) != 3 {
+		t.Errorf("%d rooms of incidents caught barely, want 3 (INC-2's two, INC-5's)", len(rs))
+	}
+}
+
+func TestRoomText(t *testing.T) {
+	inc := func(id string, caught ...string) IncidentResult {
+		ir := IncidentResult{Incident: incident.Incident{ID: id, Start: m(100)}}
+		for _, c := range caught {
+			ir.CaughtBy = append(ir.CaughtBy, Catch{Rule: c})
+		}
+		return ir
+	}
+	r := &Report{From: t0, To: t0.Add(24 * time.Hour),
+		Incidents: []IncidentResult{inc("INC-12", "HighErrorRate"), inc("INC-13", "HighErrorRate", "SlowCheckout"), inc("INC-14", "SlowCheckout")},
+		Rooms: []Room{
+			{Incident: "INC-12", Start: m(100), Rule: "HighErrorRate", For: 5 * time.Minute, Little: true,
+				ByFor:    &RoomFor{Longest: 8 * time.Minute, Held: 9 * time.Minute, From: time.Minute},
+				ByNumber: []RoomNumber{{Op: ">", Bound: 0.9, Reached: 0.93, Most: 0.92}}},
+			{Incident: "INC-13", Start: m(100), Rule: "HighErrorRate", For: 5 * time.Minute, ByFor: &RoomFor{Longest: time.Hour, Held: time.Hour, From: -10 * time.Minute}},
+			{Incident: "INC-13", Start: m(100), Rule: "SlowCheckout", For: 0, Little: true, ByFor: &RoomFor{Longest: time.Minute}},
+			{Incident: "INC-14", Start: m(100), Rule: "SlowCheckout", For: 0, ByFor: &RoomFor{Longest: 20 * time.Minute, Held: 30 * time.Minute}},
+		},
+		RoomsCut: true}
+	var b bytes.Buffer
+	if err := roomTable(&b, r); err != nil {
+		t.Fatal(err)
+	}
+	want := `
+Caught barely: each rule that caught these would have missed them with its "for" one step longer (5m, 10m, 15m, 30m, 1h, 2h) or a number a fifth stricter.
+INCIDENT  RULE           HELD          ROOM
+INC-12    HighErrorRate  reached 0.93  > 0.9 → 0.92 at most
+INC-12    HighErrorRate  9m from +1m   for 5m → 8m at most
+Looked at the room in the catches of 3 incidents: 1 caught barely, 2 with room, or also caught by a rule that wasn't looked at.
+`
+	if b.String() != want {
+		t.Errorf("table:\n%s\nwant:\n%s", b.String(), want)
+	}
+	// With --room set and nothing looked at, it says so; and the cut.
+	b.Reset()
+	if err := Text(&b, &Report{From: t0, To: t0.Add(time.Hour), Rooms: []Room{}, RoomsCut: true, Incidents: []IncidentResult{inc("INC-1")}}, time.UTC); err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []string{"No caught incident was looked at for room", "Not every caught incident was looked at for room"} {
+		if !bytes.Contains(b.Bytes(), []byte(s)) {
+			t.Errorf("no %q in:\n%s", s, b.String())
+		}
+	}
+	// Without --room, nothing.
+	b.Reset()
+	if err := Text(&b, &Report{From: t0, To: t0.Add(time.Hour), Incidents: []IncidentResult{inc("INC-1")}}, time.UTC); err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(b.Bytes(), []byte("room")) {
+		t.Errorf("room without --room:\n%s", b.String())
+	}
+	// One incident: every rule's room, little room marked.
+	v, ok := ViewIncident(r, "INC-13", m(100))
+	if !ok || len(v.Rooms) != 2 {
+		t.Fatalf("view: %v %+v", ok, v)
+	}
+	b.Reset()
+	if err := roomLines(&b, v.Rooms, v.Barely); err != nil {
+		t.Fatal(err)
+	}
+	if got := b.String(); !bytes.Contains([]byte(got), []byte("for 0s → 1m at most (little room)")) || bytes.Contains([]byte(got), []byte("Caught barely")) {
+		t.Errorf("one incident:\n%s", got)
+	}
+}
+
+// Redacted, a room's incident, rule, labels and expression are hidden, and
+// what it says of numbers and times stays.
+func TestRoomRedacted(t *testing.T) {
+	r := &Report{From: t0, To: t0.Add(24 * time.Hour),
+		Incidents: []IncidentResult{{Incident: incident.Incident{ID: "INC-12", Start: m(100)}, CaughtBy: []Catch{{Rule: "HighErrorRate"}}}},
+		Rules:     []RuleResult{{Rule: "HighErrorRate"}},
+		Rooms: []Room{{Incident: "INC-12", Start: m(100), Rule: "HighErrorRate", Labels: map[string]string{"service": "checkout"}, For: 5 * time.Minute, Little: true,
+			ByFor:    &RoomFor{Longest: 8 * time.Minute},
+			ByNumber: []RoomNumber{{Op: ">", Bound: 0.9, Of: "rate(http_errors_total[5m])", Reached: 0.93, Most: 0.92}}}},
+		RoomsCut: true}
+	red := NewRedactor([]byte("a key")).Report(r)
+	var b bytes.Buffer
+	if err := Text(&b, red, time.UTC); err != nil {
+		t.Fatal(err)
+	}
+	if err := JSON(&b, red); err != nil {
+		t.Fatal(err)
+	}
+	for _, not := range []string{"INC-12", "HighErrorRate", "checkout", "http_errors_total"} {
+		if bytes.Contains(b.Bytes(), []byte(not)) {
+			t.Errorf("%q in\n%s", not, b.String())
+		}
+	}
+	if !bytes.Contains(b.Bytes(), []byte("0.92 at most")) || !bytes.Contains(b.Bytes(), []byte("Caught barely")) || !red.RoomsCut || len(red.Rooms) != 1 || !red.Barely(red.Incidents[0]) {
+		t.Errorf("what stays:\n%s", b.String())
+	}
+}

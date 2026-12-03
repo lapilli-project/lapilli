@@ -4,6 +4,22 @@
 
 ### Added
 
+- `lapilli verdict --room` says how much room a catch had: for the first
+  twenty incidents a rule that isn't noisy caught, and the first five such
+  rules of each, how long the rule's `for` and how strict each of its numbers
+  could have been and still caught the incident (`for 5m → 8m at most`, `> 0.9
+  → 0.92 at most`), the other side of near misses, with little room marked
+  when a `for` one step longer or a number a fifth stricter would have lost
+  the catch, and a "Caught barely" table of the incidents every such rule
+  caught with little room. `rooms` and `rooms_cut` in `--json`, hidden by
+  `--redact` as near misses are; a step after the replays, so bounded by
+  `--extras-timeout` and refused with `--compare`, `--sweep`, `--by-week`,
+  `--metrics`, `--csv` and `--extras-timeout 0`. With `--incident` it shows
+  the room of each rule that caught that incident. "Backtest it with the
+  rules in effect now" on an incident's page says the same of the rules in
+  effect now, in every language, and MCP's `incident` returns `rooms` and
+  `caught_barely`. Without `--room`, the report is as it was
+  ([docs/design/room.md](docs/design/room.md)).
 - The GitHub Action as its own repository for GitHub Marketplace,
   `lapilli-project/backtest-action`, released with each release by
   `recipes/backtest/marketplace/publish.sh`: a wrapper whose `action.yml`

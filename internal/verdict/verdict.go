@@ -658,6 +658,14 @@ type Report struct {
 	// NearMissesCut says the time ran out before every incident was looked
 	// at for near misses.
 	NearMissesCut bool `json:"near_misses_cut,omitempty"`
+	// Rooms, with --room, are how much each rule that caught one of the
+	// first incidents it did could have changed and still caught it: the
+	// other side of near misses. Empty and set, none was looked at; nil,
+	// without --room.
+	Rooms []Room `json:"rooms,omitempty"`
+	// RoomsCut says the bounds or the time ran out before every caught
+	// incident was looked at for room.
+	RoomsCut bool `json:"rooms_cut,omitempty"`
 	// ImpactShort, with --impact, says how many of the rules judged can't
 	// fire on impact as short as --impact-for counts as an incident: their
 	// condition must hold for their "for" and one evaluation more, and

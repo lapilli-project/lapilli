@@ -535,7 +535,7 @@ to the history for each value, so `--extras-timeout 0` skips it, and
 `--check-no-data=false` skips it alone, the other steps still running.
 
 **The steps after the replays**, a longer `for` for the noisy rules, near
-misses, what fired with no record, and whether the rules that never fired
+misses, room in a catch (with `--room`), what fired with no record, and whether the rules that never fired
 read anything, ask the history again, and can take as
 long as the replays did. The progress line says which step a run is at and
 how far it is (`then looking for rules that nearly caught the incidents
@@ -547,6 +547,66 @@ change further than that would do is for `--compare`.
 **Rules that share a name**, in different groups or with different labels
 (a warning and a critical one, say), are told apart:
 `HighErrorRate [severity=critical]`, `DiskFull [node-alerts]`.
+
+## Room in a catch
+
+**What a catch could have survived.** Near misses say, of an incident nothing
+caught, how little a rule would have had to change to catch it. Room says the
+other side, of an incident a rule did catch: how much its `for` and its numbers
+could have changed and still caught it. It is the question to ask before
+tuning a rule for noise: a catch that cleared its number by a hair is the one
+a small change loses. `lapilli verdict --room` asks it, after near misses, for
+the first twenty incidents that a rule that isn't noisy caught, and for the
+first five such rules of each.
+
+By its `for`, the room is the longest `for` that would still have caught the
+incident, in whole evaluations of the rule and a week at most. Of the
+stretches the rule's condition held about the incident, each fires with a
+`for` of d at its start plus d, if it still held then, and catches the
+incident when that is between its lead before the incident and its end; the
+longest d is checked by replaying the rule with it, and, when that doesn't
+catch the incident, the way back to the rule's own `for` is halved, three
+times at most (`for 5m → 8m at most`).
+
+By a number, the room is the strictest round number that would still have
+caught it, the others as they are, for each number of the rule's condition
+whose values can be read (at most four, as near misses read them, not one on
+the right of `unless`, a Grafana math expression or classic condition, or a
+range). The most the value stayed past the number, for the rule's `for`, is
+what it reached; the round number it still meets, in steps of a tenth of the
+number's leading figure, is checked as near misses check theirs, the way back
+to the rule's own number halved when it doesn't catch the incident
+(`> 0.9 → 0.92 at most`, with the value having reached 0.93). A rule with
+neither a number to read nor a `for` it could change, a noisy one, one that
+shares its name with another, one that couldn't be replayed or was judged
+from its history, isn't looked at: what it caught has room nobody knows.
+
+**Little room.** A catch has little room when a change Lapilli itself would
+try would lose it: its `for` one step longer (the next of 5m, 10m, 15m, 30m,
+1h and 2h above its own, or twice its own past 2h) would have missed the
+incident, or one of its numbers a fifth stricter would have, the same fifth
+near misses and `--sweep` look within.
+
+**Caught barely.** An incident is caught barely when each rule that caught it,
+other than noisy rules, was looked at and has little room. One caught also by
+a rule that wasn't looked at, or by a rule with room, isn't: it may well be
+caught after a small change. The report's "Caught barely" table lists these
+incidents, each with the rooms of the rules that caught it, and says how many
+caught incidents were looked at and how many were caught barely. `--json` has
+every room looked at (`rooms`, each with `by_for`, `by_number` and `little`)
+and says when the bounds or the time cut the looking short (`rooms_cut`).
+`--redact` hides the incidents, rules and labels as it does near misses'.
+`lapilli verdict --incident ID --room` shows the room of each rule that caught
+that incident, little room marked, and `lapilli serve` shows the same on an
+incident's page, under "Backtest it with the rules in effect now", for the
+rules in effect now; MCP's `incident` returns it.
+
+It is bounded: twenty caught incidents, five rules for each, 2,000 questions of
+the history, within the period, `--timeout` and `--extras-timeout`; the report
+says when they ran out. It is a step after the replays, so `--room` is refused
+with `--compare`, `--sweep`, `--by-week`, `--metrics`, `--csv` and
+`--extras-timeout 0`, none of which has the step. Without `--room`, the report
+is as it was.
 
 ## Rules that changed
 

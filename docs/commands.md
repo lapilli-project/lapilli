@@ -597,13 +597,19 @@ Output:
                       also post the report to the Slack incoming webhook
                       whose URL is in FILE
   --timeout DUR       give up after this long (default 10m)
+  --room              say, for the incidents rules caught, how much room the
+                      catch had: how long each rule's "for" and how strict
+                      each of its numbers could have been and still caught
+                      it, and which incidents were caught barely; a step
+                      after the replays, bounded by --extras-timeout
   --extras-timeout DUR
                       let the steps after the replays take this long at most:
                       a longer "for" for the noisy rules, near misses,
-                      what fired with no record and whether the rules that
-                      never fired read anything, each a replay or questions
-                      of the history again, as long again as the replays at
-                      times; 0 skips them (default: what --timeout leaves)
+                      room in a catch (--room), what fired with no record
+                      and whether the rules that never fired read anything,
+                      each a replay or questions of the history again, as
+                      long again as the replays at times; 0 skips them
+                      (default: what --timeout leaves)
   --check-no-data=false
                       skip the question to the history, for each rule that
                       never fired, of whether it read any series at all in

@@ -382,6 +382,11 @@ func (n *names) report(r *Report) {
 			}
 		}
 	}
+	for _, rm := range r.Rooms {
+		for k, v := range rm.Labels {
+			n.label(k, v)
+		}
+	}
 	if r.Hours != nil {
 		for _, t := range r.Hours.Teams {
 			n.teams[t.Team] = true
@@ -697,6 +702,25 @@ func (x *Redactor) report(r *Report) *Report {
 		// as source.NearMisses has them.
 		slices.SortStableFunc(out.NearMisses, func(a, b NearMiss) int {
 			return cmp.Or(cmp.Compare(place[a.Incident], place[b.Incident]), cmp.Compare(b.Kept(), a.Kept()), strings.Compare(a.Rule, b.Rule))
+		})
+	}
+	if r.Rooms != nil {
+		out.Rooms = make([]Room, len(r.Rooms))
+		for i, rm := range r.Rooms {
+			rm.Incident = x.alias("incident", rm.Incident)
+			rm.Rule = x.alias("rule", rm.Rule)
+			rm.Labels = x.labels(rm.Labels)
+			rm.ByNumber = slices.Clone(rm.ByNumber)
+			for j := range rm.ByNumber {
+				if rm.ByNumber[j].Of != "" {
+					rm.ByNumber[j].Of = Redacted // an expression: metrics' and labels' names
+				}
+			}
+			out.Rooms[i] = rm
+		}
+		// The incidents' order, then the rules', as source.Rooms has them.
+		slices.SortStableFunc(out.Rooms, func(a, b Room) int {
+			return cmp.Or(cmp.Compare(place[a.Incident], place[b.Incident]), strings.Compare(a.Rule, b.Rule))
 		})
 	}
 	if r.Unrecorded != nil {
