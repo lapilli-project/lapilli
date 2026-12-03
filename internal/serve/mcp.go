@@ -179,6 +179,9 @@ func (s *Server) mcpServer(edit, propose bool) *mcp.Server {
 		mcp.AddTool(srv, &mcp.Tool{Name: "incident", Title: "Backtest one incident with the rules in effect, or with a change to one", Annotations: reads,
 			Description: `Replay the rules in effect now over the hours of one incident written down (id, as incidents gives it) and say whether they would catch it, and how soon: the rules that caught it with how long after it started (a negative delay is before), the rules that fired only once it was over, and, of an incident nothing caught, those that nearly did (a shorter "for", a nearer number); caught_then is the first rule that caught it as the rules stood then, from the ledger. The hours are the incident's from its start, each rule looking back by its own "for", to its end (an hour after its start when it has none) and a pad after, and no later than now less --settle. Rules that couldn't be replayed are in not_replayed: when nothing replayed caught the incident and one of them couldn't be, the view says it is not_known, never missed. To try a change to one rule, give rule (its name as rules gives it) with expr, for or both: the answer is then change, every rule replayed as it is and as changed, with whether the change catches the incident, loses it, gains it, or moves it sooner or later by how much, or that it isn't known; with nothing that decides when a rule fires changed, unchanged, and nothing is replayed. A Grafana rule is not changed here. Refused for an incident that isn't judged against, started before the runs began, or is too recent. Nothing is changed or kept. One comparison runs at a time, with compare's, and it answers within half a minute.`},
 			guarded(s.toolIncident))
+		mcp.AddTool(srv, &mcp.Tool{Name: "sweep", Title: "Sweep one rule's number and for", Annotations: reads,
+			Description: `Replay one rule in effect with other numbers for its threshold and other "for"s, over the twelve weeks to now less --settle (or since the runs began), judged against the incidents in the ledger and what people said of its firings; the same as lapilli verdict --sweep. Give the rule's name, as rules shows it. It answers with every pair tried: the number (when the rule's condition has one number to sweep; otherwise number_swept is false and why_not says why, and only the "for" is swept), the "for" in nanoseconds (for_ns), and for the days chosen on (chosen) how often it would have fired, how many firings caught nothing (black), how many had no record (no_record), the incidents about the rule (about), how many of them it caught (caught) and the median delay of the catches (delay_ns); and, when the period is 14 days or more, the last 7 days kept apart (checked) and whether the pair holds, is the same or is worse there than the rule as it is (checked_vs_now). now marks the rule as it is, and on_front the pairs no other beats on the days chosen on. With fewer than 5 incidents about the rule, what the pairs catch is too few to go by. It picks nothing: to try a pair, propose it with propose, which is backtested and approved by a person. Nothing is changed. One comparison runs at a time, with compare's, and a sweep that runs past --timeout is refused.`},
+			guarded(s.toolSweep))
 		mcp.AddTool(srv, &mcp.Tool{Name: "test_expectation", Title: "Check expectations, or a rewrite of a rule, against its history", Annotations: reads,
 			Description: `Check what a rule is held to, or a rewrite of it, against the rule and its history, keeping nothing (docs/design/expectations.md). Give the rule's name; expectations, an expectations file (a pull request's expectations.yaml, or one you draft: budget with week, asleep and refires, the most a week; catches with incident and within; scenarios, promtool test files, whose text you give in tests by path), its entries that hold the rule checked, or nothing for serve's own; and, to check a rewrite, rewrite, the rule rewritten as a Prometheus rule file holding it alone, its name and group kept (another expression, for, threshold or labels: what Lapilli's own suggestions don't reach). Lapilli replays the rule, and the rewrite beside it, over the twelve weeks to now, and says per item met, broken or not known (never met), as it is and rewritten: a budget by the most in a whole week, a catch as the incidents written down judge it, a scenario run by promtool (with --promtool; an agent's test file is bounded before it runs). When the rewrite meets every one, losing no incident the rule catches, it answers with post: Markdown you or a person may post on the pull request, marked as an agent's rewrite backtested by Lapilli, with the numbers before and after. Otherwise there is no post: a rewrite that meets the budget by losing a catch is never shown. Lapilli writes nothing to the pull request. One check runs at a time, with compare's, within half a minute.`},
 			guarded(s.toolTestExpectation))
@@ -1594,4 +1597,24 @@ func named(current []rules.Rule, g rules.Rule) []int {
 		}
 		return false
 	})
+}
+
+type sweepIn struct {
+	Rule string `json:"rule" jsonschema:"the rule's name, as rules shows it"`
+}
+
+// toolSweep is sweep: one rule's number and "for" swept, as lapilli verdict
+// --sweep does, every pair in the answer.
+func (s *Server) toolSweep(ctx context.Context, _ *mcp.CallToolRequest, in sweepIn) (*mcp.CallToolResult, verdict.SweepReport, error) {
+	if s.cfg.Alerts {
+		return nil, verdict.SweepReport{}, errors.New("this lapilli serve judges the ALERTS series, not rules: there are no rules to replay")
+	}
+	if strings.TrimSpace(in.Rule) == "" {
+		return nil, verdict.SweepReport{}, errors.New("give the name of the rule to sweep")
+	}
+	rep, _, err := s.sweepRule(ctx, in.Rule, false)
+	if err != nil {
+		return nil, verdict.SweepReport{}, err
+	}
+	return nil, *rep, nil
 }

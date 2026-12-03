@@ -1478,6 +1478,9 @@ type ruleView struct {
 	// Panel is its five numbers, Strip its last 84 days.
 	Panel rulePanel
 	Strip *ruleStrip
+	// Sweep is a sweep of its number and "for" (docs/design/servequestions.md):
+	// on its tab, in the answer to "Sweep it", never kept.
+	Sweep *sweepView `json:"-"`
 	// EditNote opens the note's form (edit=note).
 	EditNote bool
 	// LastWeek is its replay beside what really fired over the last week,

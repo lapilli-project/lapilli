@@ -1271,16 +1271,29 @@ func (s *Server) backtest(ctx context.Context, name string, before, after rules.
 // (TestComparingBusyText holds them alike).
 const comparingBusy = "another comparison is running: try again in a minute"
 
+// backtestSpan is the period a backtest, and a sweep, takes: the twelve
+// weeks to now less --settle, or since the runs began when that is later.
+// It is empty (from isn't before to) before the runs began.
+func (s *Server) backtestSpan(ctx context.Context) (from, to time.Time, err error) {
+	to = s.now().Add(-s.cfg.Settle).Truncate(s.cfg.Step).UTC()
+	from = to.Add(-weeks * weekLen)
+	began, err := s.l.RunsFrom(ctx)
+	if err != nil {
+		return time.Time{}, time.Time{}, err
+	}
+	if began.After(from) {
+		from = began
+	}
+	return from, to, nil
+}
+
 // backtestWithin is backtest, its replay given within at most; begun,
 // when given, is told just before it replays, the one comparison taken,
 // and stops it with its error.
 func (s *Server) backtestWithin(ctx context.Context, name string, before, after rules.Rule, wait bool, within time.Duration, begun func() error) (*backtest, error) {
-	to := s.now().Add(-s.cfg.Settle).Truncate(s.cfg.Step).UTC()
-	from := to.Add(-weeks * weekLen)
-	if began, err := s.l.RunsFrom(ctx); err != nil {
+	from, to, err := s.backtestSpan(ctx)
+	if err != nil {
 		return nil, err
-	} else if began.After(from) {
-		from = began
 	}
 	if !from.Before(to) {
 		return nil, bad("no backtest has run yet to check it against: try again after the first run")

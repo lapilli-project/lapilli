@@ -1,0 +1,256 @@
+package serve
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"lapilli.dev/internal/replay"
+	"lapilli.dev/internal/rules"
+	"lapilli.dev/internal/verdict"
+)
+
+// The number and the "for" on a rule's page (docs/design/servequestions.md):
+// what lapilli verdict --sweep says of one rule in effect, over the period a
+// proposal's backtest takes, judged by what the ledger holds. Worked out
+// when asked, shown in the answer to the request, never kept.
+
+// sweepFew is how few incidents about a rule are too few to go by, as
+// lapilli verdict --sweep says it.
+const sweepFew = 5
+
+// sweepTimeout is what a sweep that ran past --timeout is refused with.
+const sweepTimeout = "the sweep didn't finish within --timeout: nothing is shown of it"
+
+// sweepRule sweeps the rule in effect the ledger calls name, as lapilli
+// verdict --sweep does (replay.SweepRule), over the twelve weeks to now less
+// --settle, or since the runs began, judged by the ledger's incidents, the
+// record around them and people's verdicts. One comparison runs at a time:
+// wait says to wait for one running, as a job does; a person, or an agent,
+// asking is told to try again.
+func (s *Server) sweepRule(ctx context.Context, name string, wait bool) (*verdict.SweepReport, rules.Rule, error) {
+	if !s.replaying() {
+		return nil, rules.Rule{}, bad("this lapilli serve reads no rules of its own: there is nothing to sweep")
+	}
+	f, err := s.current(ctx, name, false)
+	if err != nil {
+		return nil, rules.Rule{}, err
+	}
+	r := f.rule
+	if r.Unsupported != "" {
+		return nil, rules.Rule{}, bad("it isn't backtested (%s): nothing could be swept", r.Unsupported)
+	}
+	from, to, err := s.backtestSpan(ctx)
+	if err != nil {
+		return nil, rules.Rule{}, err
+	}
+	if !from.Before(to) {
+		return nil, rules.Rule{}, bad("no backtest has run yet to sweep it against: try again after the first run")
+	}
+	if wait {
+		s.comparing.Lock()
+	} else if !s.comparing.TryLock() {
+		return nil, rules.Rule{}, bad("another comparison is running: try again in a minute")
+	}
+	defer s.comparing.Unlock()
+	o, err := s.options(ctx)
+	if err != nil {
+		return nil, rules.Rule{}, err
+	}
+	// Replayed as the runs replay the rules in effect, under the name the
+	// ledger judges it by.
+	one := []rules.Rule{r}
+	one[0].Name = f.name
+	s.replayedAs().Apply(one)
+	incs, o, err := s.judgedAgainst(ctx, from, to, o)
+	if err != nil {
+		return nil, rules.Rule{}, err
+	}
+	o.SomeRules = true
+	rctx, cancel := context.WithTimeout(s.askedFor(ctx), s.cfg.Timeout)
+	defer cancel()
+	rep, err := replay.SweepRule(rctx, s.h, verdict.SweepInput{Rule: one[0], Incidents: incs, Options: o}, s.cfg.Step)
+	switch {
+	case err == nil:
+		return rep, one[0], nil
+	case errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil:
+		return nil, rules.Rule{}, bad(sweepTimeout)
+	}
+	return nil, rules.Rule{}, err
+}
+
+// sweepView is what a rule's sweep tab shows of a sweep: the front of its
+// rows, the rule as it is first.
+type sweepView struct {
+	From, To  time.Time
+	CheckFrom time.Time // when the last 7 days begin, kept apart; zero when none are
+	// Op is the comparison of the number swept; Own the number the rule has,
+	// Lowest and Highest the numbers tried, Others how many besides its own.
+	NumberSwept          bool
+	Op, Own, Lowest, Max string
+	Others               int
+	WhyNot               string
+	// About is how many incidents are about the rule on the days chosen on;
+	// Few says it is too few to go by.
+	About int
+	Few   bool
+	Rows  []sweepRowView
+	// More is how many rows on the front aren't shown.
+	More int
+}
+
+// sweepRowView is a row of the front.
+type sweepRowView struct {
+	Number, For  string
+	Now          bool
+	Firings      int
+	Black        int
+	NoRecord     int
+	About        int
+	Caught       int
+	Delay        string
+	Checked      *verdict.SweepPart
+	CheckedDelay string
+	Vs           string
+	// A row that differs from the rule as it is in its number, its "for",
+	// or both, has a button for each: the number and the "for" a person's
+	// form would post. NoFor says its "for" is none, which no proposal
+	// sets.
+	ProposeNumber, ProposeFor, NoFor bool
+	// DiffFor says its "for" isn't the rule's, whether or not it can be
+	// proposed: the number's button is then "the number" alone.
+	DiffFor         bool
+	Bound           int
+	Value, ForValue string
+}
+
+// sweepViewOf is a sweep as the rule's page shows it; r is the rule as it
+// is, which gives the number's place in its condition.
+func sweepViewOf(rep *verdict.SweepReport, r rules.Rule) *sweepView {
+	v := &sweepView{From: rep.From, To: rep.To, CheckFrom: rep.CheckFrom, NumberSwept: rep.NumberSwept, Op: rep.Op, WhyNot: rep.WhyNot}
+	b, _, swept := verdict.SweepBound(r)
+	if len(rep.Rows) > 0 {
+		v.About = rep.Rows[0].Chosen.About
+	}
+	v.Few = v.About < sweepFew
+	if rep.NumberSwept {
+		var ns []float64
+		for _, row := range rep.Rows {
+			if row.Now {
+				v.Own = verdict.Number(row.Number)
+			}
+			if !slices.Contains(ns, row.Number) {
+				ns = append(ns, row.Number)
+			}
+		}
+		if len(ns) > 0 {
+			v.Others, v.Lowest, v.Max = len(ns)-1, verdict.Number(slices.Min(ns)), verdict.Number(slices.Max(ns))
+		}
+	}
+	front := rep.Front()
+	v.More = 0
+	for _, row := range rep.Rows {
+		if row.OnFront {
+			v.More++
+		}
+	}
+	v.More -= len(front)
+	// The rule as it is first, the others as the text has them.
+	slices.SortStableFunc(front, func(a, b verdict.SweepRow) int {
+		switch {
+		case a.Now && !b.Now:
+			return -1
+		case b.Now && !a.Now:
+			return 1
+		}
+		return 0
+	})
+	for _, row := range front {
+		x := sweepRowView{Number: "–", For: verdict.Duration(row.For), Now: row.Now, Firings: row.Chosen.Firings, Black: row.Chosen.Black,
+			NoRecord: row.Chosen.NoRecord, About: row.Chosen.About, Caught: row.Chosen.Caught, Delay: "–", Checked: row.Checked, Vs: row.CheckedVsNow}
+		if row.For == 0 {
+			x.For = ""
+		}
+		if row.Chosen.Delay != nil {
+			x.Delay = verdict.Delay(*row.Chosen.Delay)
+		}
+		if row.Checked != nil && row.Checked.Delay != nil {
+			x.CheckedDelay = verdict.Delay(*row.Checked.Delay)
+		}
+		if rep.NumberSwept {
+			x.Number = verdict.Number(row.Number)
+		}
+		if !row.Now {
+			// A "for" of none is no proposal's: the row's number alone is.
+			differs := row.For != r.For
+			x.ProposeFor, x.NoFor = differs && row.For > 0, differs && row.For <= 0
+			x.DiffFor = differs
+			if swept && rep.NumberSwept && row.Number != b.Value {
+				x.ProposeNumber, x.Bound = true, b.At
+				x.Value = strconv.FormatFloat(row.Number, 'g', -1, 64)
+			}
+			if x.ProposeFor {
+				x.ForValue = verdict.Duration(row.For)
+			}
+		}
+		v.Rows = append(v.Rows, x)
+	}
+	return v
+}
+
+// postSweep is "Sweep it" on a rule's page: the sweep, shown in the answer,
+// on the rule's page as asked for with a GET, the sweep tab.
+func (s *Server) postSweep(w http.ResponseWriter, r *http.Request) {
+	if err := form(r); err != nil {
+		s.oops(w, r, err)
+		return
+	}
+	name, ok := strings.CutSuffix(r.PathValue("name"), "/sweep")
+	if !ok || name == "" {
+		http.NotFound(w, r)
+		return
+	}
+	ctx := r.Context()
+	// A team's editor sweeps their team's rules, as they propose for them.
+	if err := s.mayProposeHere(ctx, name); err != nil {
+		s.oops(w, r, err)
+		return
+	}
+	rep, rule, err := s.sweepRule(ctx, name, false)
+	if err != nil {
+		s.oops(w, r, err)
+		return
+	}
+	// The rule's page, the sweep tab, as a GET asks for it, with the sweep
+	// shown in it.
+	gr := r.Clone(ctx)
+	gr.Method, gr.Form, gr.PostForm, gr.Body = http.MethodGet, nil, nil, http.NoBody
+	u := *r.URL
+	u.Path = "/rules/" + name
+	u.RawPath = ""
+	q := u.Query()
+	q.Set("tab", "sweep")
+	u.RawQuery = q.Encode()
+	gr.URL, gr.RequestURI = &u, u.RequestURI()
+	gr.SetPathValue("name", name)
+	tn, err := s.renderTurn(ctx)
+	if err != nil {
+		s.oops(w, r, err)
+		return
+	}
+	defer tn.give()
+	gr = gr.WithContext(context.WithValue(gr.Context(), turnKey{}, tn))
+	gr, vr := s.withContext(gr, "rule")
+	v, err := s.rule(vr, true)
+	if err != nil {
+		s.oops(w, r, err)
+		return
+	}
+	v.Sweep = sweepViewOf(rep, rule)
+	w.Header().Set("Cache-Control", "no-store")
+	s.render(w, gr, "rule", v)
+}

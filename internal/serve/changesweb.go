@@ -41,6 +41,9 @@ func (s *Server) changesRoutes(mux *http.ServeMux, page func(string, func(*http.
 	mux.HandleFunc("POST /proposals/{id}/task", s.teamWrite(s.postProposalTask))
 	// An editor's, as proposing is: the same role, site and tries an hour.
 	mux.HandleFunc("POST /proposals/{id}/backtest", s.teamWrite(s.postBacktestAgain))
+	// A rule's number and "for" swept, shown in the answer: a team's editors,
+	// of its rules, as they propose for them (sweep.go).
+	mux.HandleFunc("POST /rules/{name...}", s.teamWrite(s.postSweep))
 	mux.HandleFunc("POST /settings/changes", s.admin(s.postChangesPaused))
 	// To read, as every page can be; none of the API approves or applies.
 	mux.HandleFunc("GET /api/v1/proposals", s.cached(s.apiProposals))

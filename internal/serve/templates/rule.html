@@ -205,6 +205,9 @@
 {{end}}{{else}}<p class="quiet">{{t "None."}}</p>{{end}}
 </section>
 
+{{else if eq .Tab "sweep"}}{{/* tab: sweep */}}
+{{template "rulesweep" $}}
+
 {{else if eq .Tab "expectations"}}{{/* tab: expectations */}}
 <section class="card" id="expectations">
 <h2>{{t "Expectations"}}</h2>

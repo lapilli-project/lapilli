@@ -29,7 +29,7 @@ import (
 // in the sidebar. The overview, named Summary, is the one a page shows
 // without tab=, or with one it doesn't have.
 var ruleTabs = []struct{ id, name string }{
-	{"overview", "Rule summary"}, {"firings", "Firings"}, {"versions", "Versions"}, {"proposals", "Proposals"}, {"expectations", "Expectations"},
+	{"overview", "Rule summary"}, {"firings", "Firings"}, {"versions", "Versions"}, {"proposals", "Proposals"}, {"sweep", "Number and for"}, {"expectations", "Expectations"},
 	{"activity", "Activity"},
 }
 
@@ -159,7 +159,7 @@ func tabsOf(v *ruleView) []ruleTab {
 		x := ruleTab{ID: t.id, Name: t.name, Current: t.id == v.Tab}
 		if t.id != "overview" {
 			x.Param = t.id
-			x.Count, x.Counted = counts[t.id], true
+			x.Count, x.Counted = counts[t.id], t.id != "sweep"
 			x.Bad = t.id == "expectations" && v.Expect != nil && v.Expect.Broken > 0
 		}
 		out = append(out, x)
