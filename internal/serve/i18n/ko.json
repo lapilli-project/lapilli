@@ -3930,5 +3930,11 @@
  "this lapilli serve replays no rules of its own, so there are none to backtest an incident with": "이 lapilli serve는 직접 돌리는 규칙이 없어서, 인시던트를 백테스트할 규칙이 없어요",
  "an incident that isn't judged against can't be backtested": "알림 판정에 쓰이지 않는 인시던트는 백테스트할 수 없어요",
  "this incident started before the runs began: no replay of the rules covers its hours": "이 인시던트는 실행이 시작되기 전에 시작돼서, 규칙을 돌린 기록 중에 이 시간대가 없어요",
- "this incident is too recent to backtest: its hours aren't settled yet": "이 인시던트는 너무 최근이라 아직 백테스트할 수 없어요. 해당 시간대의 데이터가 아직 안정되지 않았어요"
+ "this incident is too recent to backtest: its hours aren't settled yet": "이 인시던트는 너무 최근이라 아직 백테스트할 수 없어요. 해당 시간대의 데이터가 아직 안정되지 않았어요",
+ "Incidents lost": "잃은 인시던트",
+ "Incidents gained": "새로 탐지한 인시던트",
+ "under a week": "1주 미만",
+ "Firings, as proposed against now, over the whole weeks: fewer in %d, as many in %d, more in %d; too few to count in %d.": "제안대로일 때 알림을 지금과 비교하면, 온전한 주 중 %d주는 적고, %d주는 같고, %d주는 많아요. 알림이 너무 적어 세지 않은 주는 %d주예요.",
+ "Firings that caught nothing, as proposed against now, over the whole weeks: fewer in %d, as many in %d, more in %d; too few firings to count in %d.": "제안대로일 때 오탐을 지금과 비교하면, 온전한 주 중 %d주는 적고, %d주는 같고, %d주는 많아요. 알림이 너무 적어 세지 않은 주는 %d주예요.",
+ "Under two whole weeks: there is nothing to set side by side.": "온전한 주가 2주 미만이라 나란히 비교할 것이 없어요."
 }

@@ -592,6 +592,22 @@ type backtest struct {
 	// (docs/design/judging.md, "Through judging again"). Zero for one made
 	// before it was kept.
 	At time.Time `json:"at,omitzero"`
+	// Weeks is the rule's backtest cut by week, as --by-week cuts one: kept
+	// with it, counts alone. nil for a backtest made before it was kept,
+	// which the page shows no weeks for, and for a rule added, which has
+	// no rule before it to set week by week beside.
+	Weeks *btWeeks `json:"weeks,omitempty"`
+}
+
+// btWeeks is a change's weekly cut (verdict.Comparison.ByWeeks) of the one
+// rule it changes: each week's firings, black stones and incidents lost or
+// gained, before and after, and the tally over the whole weeks.
+type btWeeks struct {
+	Rows  []verdict.Week    `json:"rows"`
+	Tally verdict.WeekTally `json:"tally"`
+	// Counted says nothing was judged (the period had no record, or no
+	// incident): the weeks are compared by how many fired.
+	Counted bool `json:"counted,omitempty"`
 }
 
 type side struct {
@@ -1289,10 +1305,19 @@ func (s *Server) backtestWithin(ctx context.Context, name string, before, after 
 			return nil, err
 		}
 	}
-	cmp, err := s.replayChange(ctx, both[:1], both[1:], 0, from, to, within, o)
+	cmp, err := s.replayCompared(ctx, s.h, s.cfg.Parallel, both[:1], both[1:], 0, from, to, within, o)
 	if err != nil {
 		return nil, err
 	}
+	// The weeks are counted from the firings, which a proposal doesn't keep.
+	cmp.Summarize(true)
+	cmp.ByWeeks()
+	weeksOf := cmp.ByWeek
+	var tally verdict.WeekTally
+	if cmp.Summary.Weeks != nil {
+		tally = *cmp.Summary.Weeks
+	}
+	cmp.Before.Firings, cmp.After.Firings = nil, nil
 	// Whether the period had its record, as the ledger says, which is what
 	// it is told by when it is read again (proposalsNow).
 	kept, err := s.l.RecordKept(ctx, from, to, o)
@@ -1301,6 +1326,9 @@ func (s *Server) backtestWithin(ctx context.Context, name string, before, after 
 	}
 	no := !kept
 	bt := &backtest{From: from, To: to, Lost: []string{}, Gained: []string{}, Later: []string{}, NoRecord: &no, At: s.now().UTC().Truncate(time.Second)}
+	if weeksOf != nil {
+		bt.Weeks = &btWeeks{Rows: weeksOf, Tally: tally, Counted: cmp.Before.NoRecord}
+	}
 	for _, rc := range cmp.Rules {
 		if rc.Rule != name {
 			continue

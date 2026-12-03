@@ -3930,5 +3930,11 @@
  "this lapilli serve replays no rules of its own, so there are none to backtest an incident with": "この lapilli serve には自前で再生するルールがないため、インシデントをバックテストするルールがありません",
  "an incident that isn't judged against can't be backtested": "判定に使われていないインシデントはバックテストできません",
  "this incident started before the runs began: no replay of the rules covers its hours": "このインシデントは実行の開始前に始まっており、ルールを再生した期間に含まれません",
- "this incident is too recent to backtest: its hours aren't settled yet": "このインシデントは新しすぎてまだバックテストできません。その時間帯のデータがまだ確定していません"
+ "this incident is too recent to backtest: its hours aren't settled yet": "このインシデントは新しすぎてまだバックテストできません。その時間帯のデータがまだ確定していません",
+ "Incidents lost": "失ったインシデント",
+ "Incidents gained": "新たに検知したインシデント",
+ "under a week": "1 週間未満",
+ "Firings, as proposed against now, over the whole weeks: fewer in %d, as many in %d, more in %d; too few to count in %d.": "提案どおりの発火を今と比べると、完全な週のうち %d 週は少なく、%d 週は同じで、%d 週は多くなります。発火が少なすぎて数えない週は %d 週です。",
+ "Firings that caught nothing, as proposed against now, over the whole weeks: fewer in %d, as many in %d, more in %d; too few firings to count in %d.": "提案どおりの検知なしの発火を今と比べると、完全な週のうち %d 週は少なく、%d 週は同じで、%d 週は多くなります。発火が少なすぎて数えない週は %d 週です。",
+ "Under two whole weeks: there is nothing to set side by side.": "完全な週が 2 週間未満なので、並べて比べるものがありません。"
 }

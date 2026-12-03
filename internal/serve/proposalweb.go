@@ -230,6 +230,44 @@ type btTable struct {
 	// caught later.
 	Undoes int64
 	Sooner []string
+	// Weeks is the backtest cut by week, folded under it: nil for one made
+	// before they were kept, one that can't tell or didn't finish, and an
+	// undo's, which is the other way round.
+	Weeks *btWeeksView
+}
+
+// btWeeksView is a backtest's weeks as the page shows them.
+type btWeeksView struct {
+	Rows []btWeekRow
+	// Counted says nothing was judged: the weeks are set side by side by
+	// how many fired, and there is no column of firings that caught nothing.
+	Counted bool
+	Tally   verdict.WeekTally
+	// Enough says there are two whole weeks at least to set side by side.
+	Enough bool
+}
+
+// btWeekRow is a week: before → after, as a pair of numbers does.
+type btWeekRow struct {
+	From, To     time.Time
+	Short        bool
+	Fired, Black string
+	Lost, Gained int
+}
+
+// weeksOf is a backtest's weeks for its page.
+func weeksOf(bt *backtest) *btWeeksView {
+	w := bt.Weeks
+	if w == nil || len(w.Rows) == 0 {
+		return nil
+	}
+	pair := func(b, a int) string { return fmt.Sprintf("%d → %d", b, a) }
+	v := &btWeeksView{Counted: w.Counted, Tally: w.Tally, Enough: w.Tally.Weeks >= 2}
+	for _, r := range w.Rows {
+		v.Rows = append(v.Rows, btWeekRow{From: r.From, To: r.To, Short: r.Short, Fired: pair(r.Before.Firings, r.After.Firings),
+			Black: pair(r.Before.Black, r.After.Black), Lost: r.IncidentsLost, Gained: r.IncidentsGained})
+	}
+	return v
 }
 
 // btTableOf is a backtest's table: the firings, those that caught
@@ -256,6 +294,9 @@ func btTableOf(bt *backtest, noRecord bool) *btTable {
 	}
 	x.Cant, x.Short = cantTell(bt), shortSpan(bt)
 	x.fewJudged(bt)
+	if x.Cant == "" && !bt.Unfinished {
+		x.Weeks = weeksOf(bt)
+	}
 	return x
 }
 

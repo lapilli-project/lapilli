@@ -86,7 +86,8 @@ func TestAddByPullRequest(t *testing.T) {
 		t.Fatalf("the proposal: %+v", p)
 	}
 	if ev.Add == nil || len(ev.Add.Items) != 1 || ev.Add.Items[0].State != "met" || ev.Add.Items[0].Value != "50" || addHeldWhy(ev) != "" ||
-		ev.Backtest == nil || ev.Backtest.After.Firings != 21 || ev.Backtest.Before.Firings != 0 {
+		ev.Backtest == nil || ev.Backtest.After.Firings != 21 || ev.Backtest.Before.Firings != 0 || ev.Backtest.Weeks != nil {
+		// A rule added has none before it to set week by week beside.
 		t.Fatalf("held to: %+v %+v", ev.Add, ev.Backtest)
 	}
 	if code, body, _ := ui(t, h, http.MethodGet, "/proposals/"+itoa(id), ana, "", nil); code != 200 || !strings.Contains(body, `id="held"`) ||

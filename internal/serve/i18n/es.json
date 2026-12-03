@@ -3930,5 +3930,11 @@
  "this lapilli serve replays no rules of its own, so there are none to backtest an incident with": "este lapilli serve no reproduce reglas propias, así que no hay reglas con las que repetir el backtest de un incidente",
  "an incident that isn't judged against can't be backtested": "un incidente contra el que no se juzga no puede someterse a un backtest",
  "this incident started before the runs began: no replay of the rules covers its hours": "este incidente empezó antes de que comenzaran las ejecuciones: ninguna reproducción de las reglas cubre sus horas",
- "this incident is too recent to backtest: its hours aren't settled yet": "este incidente es demasiado reciente para repetir su backtest: sus horas aún no se han asentado"
+ "this incident is too recent to backtest: its hours aren't settled yet": "este incidente es demasiado reciente para repetir su backtest: sus horas aún no se han asentado",
+ "Incidents lost": "Incidentes perdidos",
+ "Incidents gained": "Incidentes ganados",
+ "under a week": "menos de una semana",
+ "Firings, as proposed against now, over the whole weeks: fewer in %d, as many in %d, more in %d; too few to count in %d.": "Los disparos tal como se propone frente a los de ahora, en las semanas completas: menos en %d, igual en %d, más en %d; demasiado pocos para contar en %d.",
+ "Firings that caught nothing, as proposed against now, over the whole weeks: fewer in %d, as many in %d, more in %d; too few firings to count in %d.": "Los disparos que no detectaron nada tal como se propone frente a los de ahora, en las semanas completas: menos en %d, igual en %d, más en %d; demasiados pocos disparos para contar en %d.",
+ "Under two whole weeks: there is nothing to set side by side.": "Menos de dos semanas completas: no hay nada que poner lado a lado."
 }
