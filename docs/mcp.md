@@ -43,7 +43,10 @@ comparison cut by week as `lapilli verdict --compare --by-week` cuts it
 caught something and nothing, and incidents lost or gained, before and
 after, of the rules that differ. The weeks are counted back from the end
 of the period, so give `days: 14` for two whole weeks; what is left at its
-start is a `short` week. Without it, the answer has no `by_week`.
+start is a `short` week. `week_tally` adds the whole weeks up, as the
+summary's `weeks` does, with `left_out`, the rules that differ that
+couldn't be replayed on a side and so are in no week's count. Without it,
+the answer has neither.
 
 `--mcp-compare` also gives `test_expectation`: it checks what a rule is
 held to (an expectations text, such as a pull request's, or serve's own),
@@ -81,8 +84,13 @@ changed, and whether the change catches the incident both ways (and how
 much sooner or later), loses it, gains it, or isn't known; a change to
 nothing that decides when a rule fires answers `unchanged`, with nothing
 replayed. A Grafana rule isn't changed here, and an incident that isn't
-judged against, started before the runs began or is too recent is refused.
-One comparison runs at a time, with `compare`'s, within 25 seconds.
+judged against (an impact window not yet confirmed among them), started
+before the runs began, is too recent or lasted over 14 days is refused.
+When the rule that caught it then couldn't be replayed, the rules now can
+be said to catch it sooner, never as soon, later or not at all: compare
+`caught_then` with `not_replayed`. One comparison runs at a time, with
+`compare`'s, within 25 seconds, and each is one of the tries an hour the
+person the agent acts for has, as proposals are, an agent's counted apart.
 
 `--mcp-compare` gives `sweep` as well: `{"rule"}` names one rule in effect, and
 Lapilli replays it as `lapilli verdict --sweep` does, with round numbers around
@@ -98,7 +106,8 @@ A rule whose number isn't swept (`number_swept` false, `why_not` says why) has
 its `for` swept alone. With fewer than 5 incidents about the rule, what the
 pairs catch is too few to go by. It picks nothing: an agent proposes a pair
 with `propose`, for a person to approve. One comparison runs at a time, with
-`compare`'s, and a sweep that runs past `--timeout` is refused.
+`compare`'s, a sweep is one of the tries an hour as `incident` is, and a
+sweep that runs past `--timeout` is refused.
 
 Nothing an agent asks for changes anything: `compare`, `incident`, `sweep` and
 `test_expectation` replay and keep nothing. With `--mcp-propose editors`

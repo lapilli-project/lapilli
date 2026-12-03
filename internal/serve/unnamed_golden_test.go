@@ -299,7 +299,7 @@ var (
 	addedIntervalMiddle = regexp.MustCompile(`(?m)^\s*"[a-z_]*_interval": \{\n\s*"low": [^\n]*,\n\s*"high": [^\n]*\n\s*\},\n`)
 	addedIntervalFlat   = regexp.MustCompile(`,"[a-z_]*_interval":\{"(?:low|high)":[^,}]*,"(?:low|high)":[^}]*\}|"[a-z_]*_interval":\{"(?:low|high)":[^,}]*,"(?:low|high)":[^}]*\},`)
 	addedSweepTab       = regexp.MustCompile(`<li><a href="/rules/[^"]*\?tab=sweep"[^>]*>[^<]*</a></li>`)
-	addedRangeLine      = regexp.MustCompile(`<dd class="quiet">Only [0-9]+ of its firings could be judged:[^<]*</dd>`)
+	addedRangeLine      = regexp.MustCompile(`<dd class="quiet">Only [0-9]+ judged firings:[^<]*</dd>`)
 )
 
 func withoutIntervals(s string) string {

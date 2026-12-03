@@ -1358,6 +1358,8 @@ type compareOut struct {
 	Note       string              `json:"note,omitempty"`
 	// ByWeek is given only when asked for (by_week).
 	ByWeek []verdict.Week `json:"by_week,omitempty" jsonschema:"given when asked for: the comparison cut by week, counted back from the end of the period; a week left over at its start, under a week long, is short: true, and has no part in a tally. Counts alone"`
+	// WeekTally is given with ByWeek.
+	WeekTally *verdict.WeekTally `json:"week_tally,omitempty" jsonschema:"given with by_week: the whole weeks added up, those with fewer firings that caught nothing after the change, as many and more, those with too few to count, and left_out, the rules that differ that couldn't be replayed on a side and are in no week's count"`
 	// Not given when no change has been measured yet.
 	TrackRecord *verdict.TrackRecord `json:"track_record,omitempty" jsonschema:"how the changes to rules measured after they were carried out came out against their backtests: measured, as_predicted, fired_more and fired_fewer, counts of all of them. How far a backtest here has held; not about this one"`
 }
@@ -1450,8 +1452,14 @@ func (s *Server) toolCompare(ctx context.Context, _ *mcp.CallToolRequest, in com
 		return nil, out, err
 	}
 	if in.ByWeek {
+		// The tally is the summary's: one made for it when there is none.
+		had := cmp.Summary
+		if had == nil {
+			cmp.Summary = &verdict.Summary{}
+		}
 		cmp.ByWeeks()
-		out.ByWeek = cmp.ByWeek
+		out.ByWeek, out.WeekTally = cmp.ByWeek, cmp.Summary.Weeks
+		cmp.Summary = had
 	}
 	cmp.Before.Firings, cmp.After.Firings = nil, nil
 	out.Judged = len(cmp.Before.Incidents)
@@ -1612,6 +1620,12 @@ func (s *Server) toolSweep(ctx context.Context, _ *mcp.CallToolRequest, in sweep
 	if strings.TrimSpace(in.Rule) == "" {
 		return nil, verdict.SweepReport{}, errors.New("give the name of the rule to sweep")
 	}
+	by, _ := actsFor(ctx)
+	done, err := s.mayReplay(ctx, by, true)
+	if err != nil {
+		return nil, verdict.SweepReport{}, err
+	}
+	defer done()
 	rep, _, err := s.sweepRule(ctx, in.Rule, false)
 	if err != nil {
 		return nil, verdict.SweepReport{}, err

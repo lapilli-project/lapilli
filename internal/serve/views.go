@@ -3481,6 +3481,15 @@ var funcs = template.FuncMap{
 		return t.In(loc).Format("2006-01-02 15:04")
 	},
 	"day": func(loc *time.Location, t time.Time) string { return t.In(loc).Format("2006-01-02") },
+	// bound is a week's boundary: its date, with the time when it isn't
+	// midnight, so that a firing on the date a week ends isn't taken for
+	// one of the next week's (as lapilli verdict --by-week writes it).
+	"bound": func(loc *time.Location, t time.Time) string {
+		if h, m, s := t.In(loc).Clock(); h+m+s != 0 || t.Nanosecond() != 0 {
+			return t.In(loc).Format("2006-01-02 15:04")
+		}
+		return t.In(loc).Format("2006-01-02")
+	},
 	// n is a count as the page shows it, grouped in thousands (numText).
 	"n": func(v any) string { return numText("en", v) },
 	// span says what a period of n weeks is from the day it starts.

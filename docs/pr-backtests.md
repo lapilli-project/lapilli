@@ -257,13 +257,19 @@ without them:
   folded under "Week by week", with the sentence saying whether black
   stones are fewer in each week (`--by-week`, [compare.md](compare.md#week-by-week));
   the report has the weeks as `by_week` and their tally as `weeks` of the
-  summary. Through lapilli serve it is the request's `by_week`.
+  summary. Through lapilli serve it is the request's `by_week`. Weeks are
+  set side by side only with two whole weeks: give `since: 14d` (the
+  action's default, `7d`, is one week).
 - `INTERVALS=true` (the action's `intervals`): each precision has the 95%
   range it could be in beside it (`--intervals`), `precision_interval` in
   the report. Through lapilli serve it is the request's `intervals`.
 
 A serve that doesn't know a field refuses the request as unknown; the
-recipe then says so and sends it again without them.
+recipe then says so and sends it again without them. While replicas of two
+releases run side by side, in a rollout, a request with one taken by a
+newer replica can be run by an older leader, which can't read it back: the
+backtest fails ("its request couldn't be read back"), as one with
+`fail_missed` did, and a run once the rollout is done backtests it.
 
 ## Stopping a merge
 

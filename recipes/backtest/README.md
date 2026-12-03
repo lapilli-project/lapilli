@@ -199,7 +199,10 @@ And, as wanted:
   report have the weeks as the report of a run of Lapilli's own does. A
   serve that doesn't know the field (before the one that has it) refuses
   the request as unknown; the recipe says so and asks again without it,
-  and the comment is as it is without.
+  and the comment is as it is without. The weeks are set side by side
+  only with two whole weeks: the action's default period, `since: 7d`, is
+  one, and the fold says so; give `since: 14d` (or `LAPILLI_SINCE=14d`),
+  which is also the most lapilli serve replays.
 - `INTERVALS=true` (or `1`): each precision in the comment has the range
   it could be in, 95%, beside it (`--intervals`). With `LAPILLI_SERVE`,
   the request's `intervals`, with `precision_interval` in the report, and

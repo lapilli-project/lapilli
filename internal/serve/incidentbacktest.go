@@ -42,6 +42,8 @@ type incidentBacktest struct {
 	Change     *verdict.IncidentCompareView
 	Unchanged  *verdict.IncidentUnchangedView
 	Unreplayed []string
+	// unreplayed are the names of those rules, as the ledger names them.
+	unreplayed []string
 	// end is how long after its start the incident ended, as it was
 	// replayed (an hour for one with no end written down).
 	end time.Duration
@@ -57,6 +59,12 @@ func (s *Server) incidentRefusal(ctx context.Context, in ledger.Incident) (refus
 	if !in.Counts {
 		return bad("an incident that isn't judged against can't be backtested"), nil
 	}
+	if in.Candidate {
+		// An impact window not yet confirmed: judged as a window of the
+		// signal, not as an incident written down, so the replay has no
+		// incident of its own to say of.
+		return bad("an impact window not yet confirmed can't be backtested: confirm it as a real outage first"), nil
+	}
 	began, err := s.l.RunsFrom(ctx)
 	if err != nil {
 		return nil, err
@@ -66,6 +74,11 @@ func (s *Server) incidentRefusal(ctx context.Context, in ledger.Incident) (refus
 	}
 	if until := s.now().Add(-s.cfg.Settle).Truncate(s.cfg.Step); !in.Start.Before(until) {
 		return bad("this incident is too recent to backtest: its hours aren't settled yet"), nil
+	}
+	if o, err := s.options(ctx); err != nil {
+		return nil, err
+	} else if in.EndOr(o.UnknownLen).Sub(in.Start) > compareDays*24*time.Hour {
+		return bad("this incident lasted over %d days: too long to replay every rule over here", compareDays), nil
 	}
 	return nil, nil
 }
@@ -140,7 +153,7 @@ func (s *Server) backtestIncident(ctx context.Context, id string, change *incide
 	from := in.Start.Add(-o.MaxLead() - time.Hour).Truncate(step)
 	to := verdict.IncidentTo(in.EndOr(o.UnknownLen), verdict.IncidentPad(step, current, after), step, until)
 	within := min(s.cfg.Timeout, compareTime)
-	out := &incidentBacktest{end: in.EndOr(o.UnknownLen).Sub(in.Start)}
+	out := &incidentBacktest{Unreplayed: []string{}, end: in.EndOr(o.UnknownLen).Sub(in.Start)}
 	if change != nil {
 		_, gone, came := source.Split(current, after)
 		if len(gone)+len(came) == 0 {
@@ -158,7 +171,7 @@ func (s *Server) backtestIncident(ctx context.Context, id string, change *incide
 			return nil, errors.New("the incident isn't among those judged over its hours: try again")
 		}
 		out.Change = v
-		out.Unreplayed = unreplayedRules(cmp.After)
+		out.Unreplayed, out.unreplayed = unreplayedRules(cmp.After)
 		return out, nil
 	}
 	rctx, cancel := context.WithTimeout(s.askedFor(ctx), within)
@@ -187,7 +200,8 @@ func (s *Server) backtestIncident(ctx context.Context, id string, change *incide
 	if !ok {
 		return nil, errors.New("the incident isn't among those judged over its hours: try again")
 	}
-	out.View, out.Unreplayed = v, unreplayedRules(rep)
+	out.View = v
+	out.Unreplayed, out.unreplayed = unreplayedRules(rep)
 	return out, nil
 }
 
@@ -226,29 +240,33 @@ func changedRule(current []rules.Rule, c incidentChange) ([]rules.Rule, error) {
 }
 
 // unreplayedRules are the rules of a report that couldn't be replayed, each
-// with why, as a person reads them: a rule judged from its history, or one
-// that can't fire, isn't one.
-func unreplayedRules(rep *verdict.Report) []string {
-	out := []string{}
+// with why, as a person reads them, and their names: a rule judged from its
+// history, or one that can't fire, isn't one.
+func unreplayedRules(rep *verdict.Report) (said, names []string) {
+	said, names = []string{}, []string{}
 	for _, rr := range rep.Rules {
 		if rr.Unsupported != "" && !rr.ByHistory() && !rules.CantFire(rr.Unsupported) {
-			out = append(out, verdict.Clean(rr.Rule)+" ("+verdict.Clean(clip(rr.Unsupported, 120))+")")
+			said = append(said, verdict.Clean(rr.Rule)+" ("+verdict.Clean(clip(rr.Unsupported, 120))+")")
+			names = append(names, rr.Rule)
 		}
 	}
-	return out
+	return said, names
 }
 
 // incidentNow is what the incident's page says of a backtest: the rules in
 // effect now beside the rules as they caught it then, from the ledger.
 type incidentNow struct {
-	View       *verdict.IncidentView
-	From, To   time.Time
-	Then       *verdict.Catch // the first catch then; nil when none
-	Now        *verdict.Catch // the first catch now; nil when none
-	State      string         // same, sooner, later, lost, gained, missed or notknown
-	By         string         // how much sooner or later, as a duration
-	Unreplayed []string
-	Near       []nearLine
+	View     *verdict.IncidentView
+	From, To time.Time
+	Then     *verdict.Catch // the first catch then; nil when none
+	Now      *verdict.Catch // the first catch now; nil when none
+	State    string         // same, sooner, later, lost, gained, missed or notknown
+	// ThenUnknown says the rule that caught it then couldn't be replayed:
+	// notknown, whatever the rules replayed now do.
+	ThenUnknown bool
+	By          string // how much sooner or later, as a duration
+	Unreplayed  []string
+	Near        []nearLine
 	// Afters are the rules that fired only once it was over, each by how
 	// long after its end.
 	Afters []afterLine
@@ -280,11 +298,18 @@ func incidentNowOf(lg string, in ledger.Incident, b *incidentBacktest) *incident
 		c := v.CaughtBy[0]
 		n.Now = &c
 	}
+	// The rule that caught it then, not replayed now: it may catch it as
+	// soon as it did, so the rules now can't be said to catch it later, as
+	// soon, or not at all; sooner they can.
+	thenUnknown := n.Then != nil && slices.Contains(b.unreplayed, n.Then.Rule)
+	n.ThenUnknown = thenUnknown
 	switch {
 	case n.Then != nil && n.Now != nil:
 		switch d := (n.Then.Delay - n.Now.Delay).Round(time.Second); {
 		case d > 0:
 			n.State, n.By = nowSooner, verdict.Duration(d)
+		case thenUnknown:
+			n.State = nowNotKnown
 		case d < 0:
 			n.State, n.By = nowLater, verdict.Duration(-d)
 		default:
@@ -292,7 +317,7 @@ func incidentNowOf(lg string, in ledger.Incident, b *incidentBacktest) *incident
 		}
 	case n.Now != nil:
 		n.State = nowGained
-	case v.NotKnown:
+	case v.NotKnown, thenUnknown:
 		// A rule that couldn't be replayed may catch it, so it isn't said
 		// to be lost, nor missed.
 		n.State = nowNotKnown
@@ -339,7 +364,12 @@ func (s *Server) postIncidentBacktest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	got := &incidentNow{}
-	b, err := s.backtestIncident(r.Context(), id, nil)
+	var b *incidentBacktest
+	done, err := s.mayReplay(r.Context(), s.user(r), false)
+	if err == nil {
+		b, err = s.backtestIncident(r.Context(), id, nil)
+		done()
+	}
 	switch {
 	case err == nil:
 		got = incidentNowOf(lang(r), in, b)
@@ -351,7 +381,8 @@ func (s *Server) postIncidentBacktest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	gr := r.Clone(context.WithValue(r.Context(), incidentBacktestKey{}, got))
-	gr.Method, gr.URL, gr.RequestURI = http.MethodGet, &url.URL{Path: "/incidents/" + url.PathEscape(id)}, "/incidents/"+url.PathEscape(id)
+	u := &url.URL{Path: "/incidents/" + id, RawPath: "/incidents/" + url.PathEscape(id), RawQuery: r.URL.RawQuery}
+	gr.Method, gr.URL, gr.RequestURI = http.MethodGet, u, u.RequestURI()
 	gr.Form, gr.PostForm, gr.Body = nil, nil, http.NoBody
 	gr.SetPathValue("id", id)
 	tn, err := s.renderTurn(gr.Context())
@@ -415,6 +446,12 @@ func (s *Server) toolIncident(ctx context.Context, _ *mcp.CallToolRequest, in in
 	if err != nil {
 		return nil, out, err
 	}
+	by, _ := actsFor(ctx)
+	done, err := s.mayReplay(ctx, by, true)
+	if err != nil {
+		return nil, out, err
+	}
+	defer done()
 	b, err := s.backtestIncident(ctx, in.ID, change)
 	if err != nil {
 		return nil, out, err

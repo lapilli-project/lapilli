@@ -20,8 +20,10 @@
   (the "Number and for" tab, `POST /rules/{name}/sweep`), as `lapilli
   verdict --sweep` does over a proposal's twelve weeks, the last 7 days
   kept apart, with "Propose this" on a row that differs in one of the two.
-  Both for a team's editors, one comparison at a time, rendered and not
-  kept. MCP's `incident` and `sweep` (with `--mcp-compare`), and `compare`'s
+  Both for a team's editors, one comparison at a time and one of a
+  person's tries an hour (an agent's counted apart), rendered and not
+  kept; an impact window not yet confirmed, or an incident over 14 days,
+  isn't backtested. MCP's `incident` and `sweep` (with `--mcp-compare`), and `compare`'s
   `by_week`. A pull request backtested through serve takes `by_week` and
   `intervals` (the recipes' `BY_WEEK=1`, `INTERVALS=1`; an older serve's
   refusal of them is sent again without), a proposal's backtest keeps its

@@ -1367,7 +1367,51 @@ func (s *Server) backtestWithin(ctx context.Context, name string, before, after 
 			bt.Later = append(bt.Later, ic.ID)
 		}
 	}
+	if bt.Weeks != nil {
+		bt.Weeks.Rows, bt.Weeks.Tally.LostIn = weeksAsTable(bt.Weeks.Rows, cmp.Incidents, bt.Lost, bt.Gained)
+	}
 	return bt, nil
+}
+
+// weeksAsTable is a proposal's weeks with the incidents lost and gained its
+// table says (lost, gained), each in the week it starts in, and the weeks
+// that lost one: a catch counted as the table counts it, through the
+// service graph too, so that the weeks add up to it.
+func weeksAsTable(rows []verdict.Week, incs []verdict.IncidentChange, lost, gained []string) ([]verdict.Week, []time.Time) {
+	rows = slices.Clone(rows)
+	starts := map[string]time.Time{}
+	for _, ic := range incs {
+		starts[ic.ID] = ic.Start
+	}
+	at := func(id string) int {
+		t, ok := starts[id]
+		for i, w := range rows {
+			if ok && !t.Before(w.From) && t.Before(w.To) {
+				return i
+			}
+		}
+		return -1
+	}
+	for i := range rows {
+		rows[i].IncidentsLost, rows[i].IncidentsGained = 0, 0
+	}
+	for _, id := range lost {
+		if i := at(id); i >= 0 {
+			rows[i].IncidentsLost++
+		}
+	}
+	for _, id := range gained {
+		if i := at(id); i >= 0 {
+			rows[i].IncidentsGained++
+		}
+	}
+	in := []time.Time{}
+	for _, w := range rows {
+		if w.IncidentsLost > 0 {
+			in = append(in, w.From)
+		}
+	}
+	return rows, in
 }
 
 // recordOf is what a rule did over the twelve weeks shown.

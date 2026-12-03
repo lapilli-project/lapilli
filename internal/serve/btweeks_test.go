@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"lapilli.dev/internal/incident"
 	"lapilli.dev/internal/ledger"
 	"lapilli.dev/internal/rules"
 	"lapilli.dev/internal/verdict"
@@ -90,9 +91,41 @@ func TestProposalPageWeeks(t *testing.T) {
 	if got := page("Cant", &backtest{Weeks: weeksOf(false)}); strings.Contains(got, "Week by week") {
 		t.Errorf("a backtest that can't tell:\n%s", got)
 	}
+	// The rule left out of the weeks, not replayed on a side: said.
+	out := weeksOf(false)
+	out.Tally.LeftOut = 1
+	if got := page("LeftOut", &backtest{Before: side{Firings: 18, White: 7}, After: side{Firings: 5, White: 5}, Weeks: out}); !strings.Contains(got, "The rule couldn&#39;t be replayed on one side or both: no week counts its firings.") {
+		t.Errorf("a rule left out:\n%s", got)
+	}
 	short := weeksOf(false)
 	short.Tally = verdict.WeekTally{Weeks: 1}
 	if got := page("Short", &backtest{Before: side{Firings: 18, White: 7}, After: side{Firings: 5, White: 5}, Weeks: short}); !strings.Contains(got, "Under two whole weeks: there is nothing to set side by side.") {
 		t.Errorf("one whole week:\n%s", got)
+	}
+}
+
+// A proposal's weeks count the incidents lost and gained its table lists,
+// each in the week it starts in, whatever the weeks of the comparison
+// counted: the weeks add up to the table.
+func TestWeeksAsTable(t *testing.T) {
+	from := time.Date(2026, 11, 2, 12, 0, 0, 0, time.UTC)
+	week := 7 * 24 * time.Hour
+	rows := []verdict.Week{
+		{From: from, To: from.Add(week), IncidentsGained: 3},
+		{From: from.Add(week), To: from.Add(2 * week)},
+	}
+	inc := func(id string, at time.Time) verdict.IncidentChange {
+		return verdict.IncidentChange{Incident: incident.Incident{ID: id, Start: at}}
+	}
+	incs := []verdict.IncidentChange{inc("A", from.Add(time.Hour)), inc("B", from.Add(week+time.Hour)), inc("C", from.Add(week+2*time.Hour)), inc("Out", from.Add(-time.Hour))}
+	got, lostIn := weeksAsTable(rows, incs, []string{"B", "Out"}, []string{"A", "C"})
+	if got[0].IncidentsLost != 0 || got[0].IncidentsGained != 1 || got[1].IncidentsLost != 1 || got[1].IncidentsGained != 1 {
+		t.Errorf("weeks: %+v", got)
+	}
+	if len(lostIn) != 1 || !lostIn[0].Equal(from.Add(week)) {
+		t.Errorf("lost in %v", lostIn)
+	}
+	if rows[0].IncidentsGained != 3 {
+		t.Error("the rows given were changed")
 	}
 }

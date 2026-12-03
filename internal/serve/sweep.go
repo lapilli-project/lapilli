@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"lapilli.dev/internal/prom"
 	"lapilli.dev/internal/replay"
 	"lapilli.dev/internal/rules"
 	"lapilli.dev/internal/verdict"
@@ -77,10 +78,16 @@ func (s *Server) sweepRule(ctx context.Context, name string, wait bool) (*verdic
 	switch {
 	case err == nil:
 		return rep, one[0], nil
-	case errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil:
+	case ctx.Err() != nil:
+		return nil, rules.Rule{}, err
+	case errors.Is(err, context.DeadlineExceeded), errors.Is(err, prom.ErrPastDeadline):
+		// Past --timeout, or a turn of --max-rate or a backoff that would
+		// end past it.
 		return nil, rules.Rule{}, bad(sweepTimeout)
 	}
-	return nil, rules.Rule{}, err
+	// What the history refused, or a Grafana rule's "for" that couldn't
+	// be replayed: said, as a rule that isn't replayed is.
+	return nil, rules.Rule{}, bad("it couldn't be swept: %s", verdict.Clean(clip(err.Error(), 200)))
 }
 
 // sweepView is what a rule's sweep tab shows of a sweep: the front of its
@@ -220,7 +227,13 @@ func (s *Server) postSweep(w http.ResponseWriter, r *http.Request) {
 		s.oops(w, r, err)
 		return
 	}
+	done, err := s.mayReplay(ctx, s.user(r), false)
+	if err != nil {
+		s.oops(w, r, err)
+		return
+	}
 	rep, rule, err := s.sweepRule(ctx, name, false)
+	done()
 	if err != nil {
 		s.oops(w, r, err)
 		return

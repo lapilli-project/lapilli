@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -148,8 +149,23 @@ func TestBacktestIncidentRefused(t *testing.T) {
 	}
 	put("OLD", time.Date(2026, 9, 1, 6, 0, 0, 0, time.UTC))
 	put("NEW", now.Add(-20*time.Minute))
-	// An impact window people dismissed isn't judged against.
+	long := time.Date(2026, 11, 2, 1, 0, 0, 0, time.UTC)
+	if _, err := s.l.Put(ctx, incident.Incident{ID: "LONG", Start: long, End: long.Add(15 * 24 * time.Hour), Labels: incident.Labels{"service": {"checkout"}}}, "ana", o); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.backtestIncident(ctx, "LONG", nil); err == nil || !strings.Contains(err.Error(), "lasted over 14 days") {
+		t.Errorf("an incident of fifteen days: %v", err)
+	}
+	// An impact window not yet confirmed is judged as the signal's, not as
+	// an incident of its own: refused, not replayed to no answer.
 	const window = "impact-20261103T0600Z"
+	if x, err := s.l.IncidentByID(ctx, window); err != nil || !x.Candidate {
+		t.Fatalf("the window undecided: %+v %v", x, err)
+	}
+	if _, err := s.backtestIncident(ctx, window, nil); err == nil || !strings.Contains(err.Error(), "not yet confirmed") {
+		t.Errorf("an undecided window: %v", err)
+	}
+	// An impact window people dismissed isn't judged against.
 	if _, err := s.l.Decide(ctx, window, "dismissed", "", "ana", o); err != nil {
 		t.Fatal(err)
 	}
@@ -313,8 +329,31 @@ func TestIncidentBacktestSlashID(t *testing.T) {
 		Labels: incident.Labels{"service": {"checkout"}}}, "ana", s.cfg.Options); err != nil {
 		t.Fatal(err)
 	}
-	if code, body, _ := ui(t, s.Handler(), http.MethodPost, "/incidents/"+url.PathEscape("team/INC-9")+"/backtest", incEditor, "same-origin", url.Values{}); code != 200 || !strings.Contains(body, "team/INC-9") {
-		t.Errorf("an id with a slash: %d\n%s", code, body)
+	h := s.Handler()
+	code, body, _ := ui(t, h, http.MethodPost, "/incidents/"+url.PathEscape("team/INC-9")+"/backtest", incEditor, "same-origin", url.Values{})
+	if code != 200 || !strings.Contains(body, "team/INC-9") {
+		t.Fatalf("an id with a slash: %d\n%s", code, body)
+	}
+	// Its links back (the languages') are the page's own, as a GET has them.
+	back := regexp.MustCompile(`back=[^"&]*`)
+	_, page, _ := ui(t, h, http.MethodGet, "/incidents/"+url.PathEscape("team/INC-9"), incEditor, "", nil)
+	if got, want := back.FindString(body), back.FindString(page); got == "" || got != want {
+		t.Errorf("the answer links back to %q, the page to %q", got, want)
+	}
+}
+
+// A person's backtests of incidents count against their tries an hour, as
+// backtesting a proposal again does: past them, refused on the page.
+func TestIncidentBacktestTries(t *testing.T) {
+	parallel(t)
+	s, _ := incidentServer(t, nil)
+	s.tries.limit = 1
+	h := s.Handler()
+	if code, body, _ := ui(t, h, http.MethodPost, "/incidents/INC-1/backtest", incEditor, "same-origin", url.Values{}); code != 200 || strings.Contains(body, "as many backtests") {
+		t.Fatalf("the first: %d\n%s", code, body)
+	}
+	if code, body, _ := ui(t, h, http.MethodPost, "/incidents/INC-1/backtest", incEditor, "same-origin", url.Values{}); code != 200 || !strings.Contains(body, "You have asked for as many backtests in the last hour as anyone may") {
+		t.Errorf("the second: %d\n%s", code, body)
 	}
 }
 
@@ -402,6 +441,30 @@ func TestMCPIncident(t *testing.T) {
 			if x.Name == "incident" {
 				t.Errorf("%s has the incident tool", name)
 			}
+		}
+	}
+}
+
+// The rule that caught it then, not replayed now (not one judged from its
+// history, nor one that can't fire): what the rules now do isn't known but
+// sooner, and never later, as soon or lost.
+func TestIncidentNowThenNotReplayed(t *testing.T) {
+	then := ledger.Incident{Incident: incident.Incident{ID: "INC-1"}, CaughtBy: []verdict.Catch{{Rule: "Errors", Delay: 2 * time.Minute}}}
+	for name, c := range map[string]struct {
+		now        []verdict.Catch
+		unreplayed []string
+		want       string
+	}{
+		"later":                    {[]verdict.Catch{{Rule: "Slow", Delay: 9 * time.Minute}}, []string{"Errors"}, nowNotKnown},
+		"as soon":                  {[]verdict.Catch{{Rule: "Other", Delay: 2 * time.Minute}}, []string{"Errors"}, nowNotKnown},
+		"lost":                     {nil, []string{"Errors"}, nowNotKnown},
+		"sooner":                   {[]verdict.Catch{{Rule: "Fast", Delay: time.Minute}}, []string{"Errors"}, nowSooner},
+		"later, the rule replayed": {[]verdict.Catch{{Rule: "Errors", Delay: 9 * time.Minute}}, []string{"Odd"}, nowLater},
+		"lost, the rule replayed":  {nil, []string{"Odd"}, nowLost},
+	} {
+		b := &incidentBacktest{View: &verdict.IncidentView{CaughtBy: c.now}, unreplayed: c.unreplayed}
+		if n := incidentNowOf("en", then, b); n.State != c.want {
+			t.Errorf("%s: %q, want %q", name, n.State, c.want)
 		}
 	}
 }

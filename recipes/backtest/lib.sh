@@ -1883,6 +1883,10 @@ run_lapilli() {
         trouble "the lapilli run has no --fail-missed: give LAPILLI_VERSION (or LAPILLI) a release with it" "$tmp/lapilli.said"
       elif grep -q -e 'unknown flag --promtool' "$tmp/lapilli.log"; then
         trouble "the lapilli run has no --promtool: give LAPILLI_VERSION (or LAPILLI) a release with it" "$tmp/lapilli.said"
+      elif grep -q -e 'unknown flag --by-week' "$tmp/lapilli.log"; then
+        trouble "the lapilli run has no --by-week: give LAPILLI_VERSION (or LAPILLI) a release with it, or leave BY_WEEK out" "$tmp/lapilli.said"
+      elif grep -q -e 'unknown flag --intervals' "$tmp/lapilli.log"; then
+        trouble "the lapilli run has no --intervals: give LAPILLI_VERSION (or LAPILLI) a release with it, or leave INTERVALS out" "$tmp/lapilli.said"
       elif grep -q -e '--markdown needs a value' -e 'unknown flag --markdown' "$tmp/lapilli.log" && [ -n "${LAPILLI:-}" ]; then
         trouble "the lapilli LAPILLI names has no --markdown: give a later release" "$tmp/lapilli.said"
       elif grep -q -e '--markdown needs a value' -e 'unknown flag --markdown' "$tmp/lapilli.log"; then

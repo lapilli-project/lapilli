@@ -3935,9 +3935,8 @@
  "Incidents gained": "Incidentes ganados",
  "under a week": "menos de una semana",
  "Firings, as proposed against now, over the whole weeks: fewer in %d, as many in %d, more in %d; too few to count in %d.": "Los disparos tal como se propone frente a los de ahora, en las semanas completas: menos en %d, igual en %d, más en %d; demasiado pocos para contar en %d.",
- "Firings that caught nothing, as proposed against now, over the whole weeks: fewer in %d, as many in %d, more in %d; too few firings to count in %d.": "Los disparos que no detectaron nada tal como se propone frente a los de ahora, en las semanas completas: menos en %d, igual en %d, más en %d; demasiados pocos disparos para contar en %d.",
+ "Firings that caught nothing, as proposed against now, over the whole weeks: fewer in %d, as many in %d, more in %d; too few firings to count in %d.": "Los disparos que no detectaron nada tal como se propone frente a los de ahora, en las semanas completas: menos en %d, igual en %d, más en %d; demasiado pocos disparos para contar en %d.",
  "Under two whole weeks: there is nothing to set side by side.": "Menos de dos semanas completas: no hay nada que poner lado a lado.",
- "Only %d of its firings could be judged: its precision could be anywhere from %d%% to %d%%.": "Solo se pudieron juzgar %d de sus disparos: su precisión podría estar entre el %d%% y el %d%%.",
  "rule tab|Number and for": "Umbral y for",
  "The number and the \"for\"": "El umbral y el \"for\"",
  "Replays this rule with other numbers and other \"for\"s over the twelve weeks a proposal's backtest takes, each judged against the incidents written down, with the last 7 days kept apart to see whether what looks best holds. It changes nothing and picks nothing.": "Reproduce esta regla con otros umbrales y otros \"for\" durante las doce semanas que toma el backtest de una propuesta, juzgando cada uno con los incidentes registrados, y deja aparte los últimos 7 días para ver si lo que parece mejor se mantiene. No cambia nada ni elige nada.",
@@ -3975,5 +3974,12 @@
  "this lapilli serve reads no rules of its own: there is nothing to sweep": "este lapilli serve no lee reglas propias: no hay nada que probar",
  "it isn't backtested (%s): nothing could be swept": "no se prueba con backtest (%s): no se pudo probar nada",
  "no backtest has run yet to sweep it against: try again after the first run": "aún no se ha ejecutado ningún backtest con el que compararlo: inténtalo de nuevo tras la primera ejecución",
- "the sweep didn't finish within --timeout: nothing is shown of it": "no terminó dentro de --timeout: no se muestra nada"
+ "the sweep didn't finish within --timeout: nothing is shown of it": "no terminó dentro de --timeout: no se muestra nada",
+ "Only %d judged firings: its precision could be anywhere from %d%% to %d%%.": "Solo %d disparos juzgados: su precisión podría estar entre el %d%% y el %d%%.",
+ "The rule couldn't be replayed on one side or both: no week counts its firings.": "La regla no se pudo reproducir en un lado o en ambos: ninguna semana cuenta sus disparos.",
+ "you have asked for as many backtests in the last hour as anyone may: try again later": "has pedido en la última hora tantos backtests como cualquiera puede: vuelve a intentarlo más tarde",
+ "an impact window not yet confirmed can't be backtested: confirm it as a real outage first": "una ventana de impacto aún no confirmada no puede someterse a un backtest: confírmala antes como una caída real",
+ "this incident lasted over %d days: too long to replay every rule over here": "este incidente duró más de %d días: demasiado para reproducir aquí todas las reglas",
+ "it couldn't be swept: %s": "no se pudo barrer: %s",
+ "Not known: the rule that caught it then couldn't be replayed, and may catch it as soon.": "No se sabe: la regla que lo detectó entonces no se pudo reproducir, y podría detectarlo igual de pronto."
 }

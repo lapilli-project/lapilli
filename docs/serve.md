@@ -44,24 +44,6 @@ linked to it caught by those alone) can be changed there and tried on the
 last week first; a change of `--linked-only` judges every firing again,
 once. `--match-strict` is a flag the Settings page says is on or off:
 given or taken away at a start, every firing is judged again with it.
-
-An incident's page says what caught it as the rules stood then, from the
-ledger, and its near misses. "Backtest it with the rules in effect now" (an
-editor's, or a team's editor's of an incident their team owns) asks the
-other question: would the rules in effect now catch it, after rules changed
-or a fix merged. It replays them as the runs replay them, over the
-incident's own hours as `lapilli verdict --incident` does (from its start,
-each rule looking back by its own `for`, to its end and a pad after, and no
-later than now less `--settle`), judged against the ledger's incidents, record
-and people's verdicts, and answers on the page: the rules that would catch
-it and how long after it started, those that would fire only once it was
-over, those that nearly would, and whether the rules now catch it as soon
-as they did then, sooner or later by how much, or no longer. A rule that
-couldn't be replayed is named, and when nothing replayed catches it, the
-page says it isn't known, never that it is lost. It is offered only for an
-incident that is judged against and started after the runs began, and
-once its hours have settled; one comparison runs at a time, so a second is
-told to try again. The answer is shown in the response and kept nowhere.
 `--record-by-week`, which judges a firing by its week's record, not its
 day's, and keeps an impact signal's record from the first whole week after
 its data begins, not the first whole day, is said there too, and judges
@@ -109,6 +91,26 @@ them), and takes incidents
 (`/api/v1/incidents`); `/metrics` gives `--metrics` over the last seven days,
 so Prometheus scrapes it instead of a Pushgateway, and the chart has a
 Grafana dashboard of them.
+
+An incident's page says what caught it as the rules stood then, from the
+ledger, and its near misses. "Backtest it with the rules in effect now" (an
+editor's, or a team's editor's of an incident their team owns) asks the
+other question: would the rules in effect now catch it, after rules changed
+or a fix merged. It replays them as the runs replay them, over the
+incident's own hours as `lapilli verdict --incident` does (from its start,
+each rule looking back by its own `for`, to its end and a pad after, and no
+later than now less `--settle`), judged against the ledger's incidents, record
+and people's verdicts, and answers on the page: the rules that would catch
+it and how long after it started, those that would fire only once it was
+over, those that nearly would, and whether the rules now catch it as soon
+as they did then, sooner or later by how much, or no longer. A rule that
+couldn't be replayed is named, and when nothing replayed catches it, or
+the rule that caught it then couldn't be replayed, the page says it isn't
+known, never that it is lost or later. It is offered only for an incident
+that is judged against (an impact window not yet confirmed isn't), started
+after the runs began and before now less `--settle`, and no longer than
+two weeks; one comparison runs at a time, so a second is told to try
+again. The answer is shown in the response and kept nowhere.
 
 ## The sidebar, search and filters
 

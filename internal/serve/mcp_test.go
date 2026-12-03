@@ -183,7 +183,7 @@ func TestMCP(t *testing.T) {
 	if _, text, cmp := compare(map[string]any{"rules": longer, "days": 14}); cmp.ByWeek != nil || strings.Contains(text, "by_week") {
 		t.Errorf("weeks, not asked for: %s", text)
 	}
-	if failed, text, cmp := compare(map[string]any{"rules": longer, "days": 14, "by_week": true}); failed || len(cmp.ByWeek) == 0 {
+	if failed, text, cmp := compare(map[string]any{"rules": longer, "days": 14, "by_week": true}); failed || len(cmp.ByWeek) == 0 || cmp.WeekTally == nil || cmp.WeekTally.LeftOut != 0 {
 		t.Errorf("by_week: %s %+v", text, cmp)
 	} else {
 		var before, after, lost int

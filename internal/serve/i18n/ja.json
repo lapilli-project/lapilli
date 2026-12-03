@@ -3936,7 +3936,6 @@
  "Firings, as proposed against now, over the whole weeks: fewer in %d, as many in %d, more in %d; too few to count in %d.": "提案どおりの発火を今と比べると、完全な週のうち %d 週は少なく、%d 週は同じで、%d 週は多くなります。発火が少なすぎて数えない週は %d 週です。",
  "Firings that caught nothing, as proposed against now, over the whole weeks: fewer in %d, as many in %d, more in %d; too few firings to count in %d.": "提案どおりの検知なしの発火を今と比べると、完全な週のうち %d 週は少なく、%d 週は同じで、%d 週は多くなります。発火が少なすぎて数えない週は %d 週です。",
  "Under two whole weeks: there is nothing to set side by side.": "完全な週が 2 週間未満なので、並べて比べるものがありません。",
- "Only %d of its firings could be judged: its precision could be anywhere from %d%% to %d%%.": "判定できた発火は %d 件だけなので、適合率は %d%% から %d%% のどこにでもなり得ます。",
  "rule tab|Number and for": "しきい値と for",
  "The number and the \"for\"": "しきい値と for",
  "Replays this rule with other numbers and other \"for\"s over the twelve weeks a proposal's backtest takes, each judged against the incidents written down, with the last 7 days kept apart to see whether what looks best holds. It changes nothing and picks nothing.": "提案のバックテストと同じ 12 週間について、このルールを別のしきい値と別の for でバックテストし、それぞれを記録されたインシデントで判定します。最も良く見える値が保たれるかを見るため、直近 7 日は別に取り分けます。何も変更せず、何も選びません。",
@@ -3975,5 +3974,12 @@
  "this lapilli serve reads no rules of its own: there is nothing to sweep": "この lapilli serve は独自のルールを読まないため、試すものがありません",
  "it isn't backtested (%s): nothing could be swept": "バックテストされないルールです（%s）。試せるものがありません",
  "no backtest has run yet to sweep it against: try again after the first run": "照らし合わせるバックテストがまだ実行されていません。最初の実行のあとにもう一度お試しください",
- "the sweep didn't finish within --timeout: nothing is shown of it": "--timeout 内に終わらなかったため、表示できる結果がありません"
+ "the sweep didn't finish within --timeout: nothing is shown of it": "--timeout 内に終わらなかったため、表示できる結果がありません",
+ "Only %d judged firings: its precision could be anywhere from %d%% to %d%%.": "判定された発火は %d 件だけなので、適合率は %d%% から %d%% のどこにでもなり得ます。",
+ "The rule couldn't be replayed on one side or both: no week counts its firings.": "このルールは片側または両側でバックテストできませんでした。どの週もその発火を数えていません。",
+ "you have asked for as many backtests in the last hour as anyone may: try again later": "この 1 時間にできるだけのバックテストを求めました。しばらくしてからもう一度お試しください",
+ "an impact window not yet confirmed can't be backtested: confirm it as a real outage first": "まだ確認されていない影響ウィンドウはバックテストできません。先に実際の障害として確認してください",
+ "this incident lasted over %d days: too long to replay every rule over here": "このインシデントは %d 日を超えて続きました。ここですべてのルールをバックテストするには長すぎます",
+ "it couldn't be swept: %s": "スイープできませんでした: %s",
+ "Not known: the rule that caught it then couldn't be replayed, and may catch it as soon.": "不明です: そのとき検知したルールをバックテストできず、そのルールが同じくらい早く検知するかもしれません。"
 }
