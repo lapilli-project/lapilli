@@ -222,7 +222,8 @@ func TestGoalsWeeklyUnchanged(t *testing.T) {
 	round("INC-C taken out")
 	round("again")
 	got["leader.txt"] = strings.Join(leader, "\n")
-	due, err := s.l.Due(ctx, "webhook", now.Add(30*24*time.Hour), 500)
+	// When a notice is due is the database's clock, not the test's.
+	due, err := s.l.Due(ctx, "webhook", time.Now().Add(time.Hour), 500)
 	if err != nil {
 		t.Fatal(err)
 	}
