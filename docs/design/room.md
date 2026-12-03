@@ -163,6 +163,42 @@ change keeps, but with little room now.
   room is a warning to read. A flag to fail on it is left for later, once
   people have seen what it flags.
 
+## In `lapilli serve`, kept: a rule's page, an incident's, the list
+
+Status: accepted, built in its own pull request after the rest.
+
+The backtest on an incident's page says the room of the rules in effect
+now, when someone asks. What the rules as they stood had is worked out
+once a week, as near misses are, and kept, so a rule's page can say which
+of its catches were narrow without anyone asking.
+
+- **Worked out with the digest.** Where the digest works out a week's near
+  misses (`source.NearMisses`, with the versions in effect, the week's
+  incidents and the quiet windows that excuse), it works out the week's
+  rooms (`source.Rooms`), in the time the near misses leave of the same
+  `--timeout`, and keeps them as near misses are kept: a result for the
+  week (`ReplaceResult(ctx, "rooms", …)`), worked out again when the week
+  is, and when it is cut short, what was kept for the incidents it found
+  nothing for stays. No schema step: the results table holds any kind.
+- **`--rooms` (default true), the chart's `serve.rooms`.** Off, nothing
+  is asked of the history for it and nothing is shown; for a history that
+  is paid by the question.
+- **A rule's page.** Beside the incidents it nearly caught, those it
+  caught with little room: each incident, its room by `for` and by number,
+  and "but 10m misses" where it says so; with a count, `Caught with little
+  room: 2 of the 9 incidents it caught that were looked at`.
+- **An incident's page.** Under its catches, "Room in the catch" as the
+  rules stood, kept, beside the backtest's with the rules in effect now;
+  "Caught barely" in the warning colour when every rule that caught it
+  that isn't noisy has little room.
+- **The incidents list.** A caught incident caught barely says so under
+  its catch, quiet, as "nearly caught by" does for a missed one.
+- **API and MCP.** An incident's `caught_barely` (true, false, or left
+  out when not looked at) in `GET /api/v1/incidents` and MCP's
+  `incidents`; a rule's `rooms` in MCP's `rule`.
+- **In every language**, the warning colour and the symbols the statuses
+  use (◐).
+
 ## Bounds
 
 Twenty caught incidents (the first in the report's order, as near
@@ -193,7 +229,5 @@ them (`windows`, as near misses group them).
 
 - Failing a pull request on a catch left with little room.
 - Room in a proposal's backtest in `lapilli serve`.
-- The rooms on a rule's page in `lapilli serve`, kept as its near misses
-  are (`keepNear`).
 - Room by a number that can't be read (Grafana conditions, `unless`): a
   replay per round number, as near misses do (`byValue`).

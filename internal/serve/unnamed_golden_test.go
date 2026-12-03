@@ -59,6 +59,8 @@ func TestUnnamedSignalUnchanged(t *testing.T) {
 	s, _ := server(t, func(c *Config) {
 		c.UserHeader, c.Admins, c.Editors = "X-Forwarded-Email", []string{"ana@example.com"}, []string{"bo@example.com"}
 		c.Impact = "impact > 1"
+		// What the release before said, which had no rooms to show.
+		c.NoRooms = true
 	})
 	s.cfg.RecordByWeek = true
 	raw := ""
@@ -124,6 +126,7 @@ func TestUnnamedSignalUnchanged(t *testing.T) {
 		c.UserHeader, c.Admins, c.Editors = "X-Forwarded-Email", []string{"ana@example.com"}, []string{"bo@example.com"}
 		c.Impact = "impact > 1"
 		c.Ledger, c.LedgerURLFile = s.cfg.Ledger, s.cfg.LedgerURLFile
+		c.NoRooms = true
 	})
 	again.cfg.RecordByWeek = true
 	again.jobs(ctx, false)

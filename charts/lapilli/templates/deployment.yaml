@@ -154,6 +154,9 @@ spec:
             {{- if $s.recordByWeek }}
             - --record-by-week
             {{- end }}
+            {{- if not $s.rooms }}
+            - --rooms=false
+            {{- end }}
             {{- if $s.goalTasks }}
             {{- if not $s.config }}
             {{- fail "serve.goalTasks makes tasks for the goals serve.config declares: give serve.config" }}

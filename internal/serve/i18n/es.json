@@ -3995,5 +3995,9 @@
  "its condition %s could not have been stricter and still caught it (its value reached %s)": "su condición %s no podría haber sido más estricta y aun así lo detectó (su valor llegó a %s)",
  "its \"for\" of %s could not have been longer and still caught it": "su \"for\" de %s no podría haber sido más largo y aun así lo detectó",
  "its condition %s could have been %s at most and still caught it, but %s missed it (its value reached %s)": "su condición %s podría haber sido %s como máximo y aun así lo detectó, pero con %s no lo detectó (su valor llegó a %s)",
- "its \"for\" of %s could have been %s at most and still caught it, but %s missed it": "su \"for\" de %s podría haber sido de %s como máximo y aun así lo detectó, pero con %s no lo detectó"
+ "its \"for\" of %s could have been %s at most and still caught it, but %s missed it": "su \"for\" de %s podría haber sido de %s como máximo y aun así lo detectó, pero con %s no lo detectó",
+ "How far each rule that caught it could have changed and still caught it, as the rules stood: worked out with the weekly digest.": "Hasta dónde pudo haber cambiado cada regla que lo detectó y aun así detectarlo, con las reglas de entonces: se calcula con el resumen semanal.",
+ "caught barely": "detectado por poco",
+ "Caught with little room: %d of the %d incidents it caught that were looked at": "Detectados con poco margen: %[1]d de los %[2]d incidentes que detectó y que se revisaron",
+ "Caught with little room: %d of the 1 incident it caught that was looked at": "Detectado con poco margen: %d del 1 incidente que detectó y que se revisó"
 }

@@ -203,6 +203,15 @@ func (l *Ledger) ReplaceResult(ctx context.Context, kind string, at, from, to ti
 	})
 }
 
+// DeleteResults takes away the results of a kind kept for the period
+// starting at from.
+func (l *Ledger) DeleteResults(ctx context.Context, kind string, from time.Time) error {
+	return l.write(ctx, func(t *txn) error {
+		_, err := t.ExecContext(t.ctx, "DELETE FROM results WHERE kind = ? AND period_from = ?", kind, from.Unix())
+		return err
+	})
+}
+
 // ByPeriod are, of the results of a kind for periods from since on, the
 // latest for each period's start, the latest period first.
 func (l *Ledger) ByPeriod(ctx context.Context, kind string, since time.Time) ([]Result, error) {

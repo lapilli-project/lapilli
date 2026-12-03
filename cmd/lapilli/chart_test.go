@@ -951,3 +951,36 @@ func TestChartVerdictExit(t *testing.T) {
 		t.Errorf("serve: %v\n%s", err, out)
 	}
 }
+
+// serve.rooms is --rooms=false when false, in serve mode; no flag by
+// default, which is on. A key the values lack, or null, is on too, so that a
+// release's values kept by --reuse-values read as the default; text that isn't
+// true or false is refused.
+func TestChartRooms(t *testing.T) {
+	parallel(t)
+	out, err := helmTemplate(t, serveValues...)
+	if err != nil || strings.Contains(out, "--rooms") {
+		t.Errorf("by default: %v\n%s", err, out)
+	}
+	out, err = helmTemplate(t, append(serveValues, "--set", "serve.rooms=false")...)
+	if err != nil || strings.Count(out, "- --rooms=false\n") != 1 {
+		t.Errorf("rooms false: %v\n%s", err, out)
+	}
+	for _, v := range []string{"serve.rooms=true", "serve.rooms=null"} {
+		out, err = helmTemplate(t, append(serveValues, "--set", v)...)
+		if err != nil || strings.Contains(out, "--rooms") {
+			t.Errorf("%s: %v\n%s", v, err, out)
+		}
+	}
+	out, err = helmTemplate(t, append(serveValues, "--set-string", "serve.rooms=false")...)
+	if err != nil || strings.Count(out, "- --rooms=false\n") != 1 {
+		t.Errorf(`rooms "false": %v\n%s`, err, out)
+	}
+	out, err = helmTemplate(t, append(serveValues, "--set-string", "serve.rooms=True")...)
+	if err != nil || strings.Contains(out, "--rooms") {
+		t.Errorf(`rooms "True": %v\n%s`, err, out)
+	}
+	if out, err = helmTemplate(t, append(serveValues, "--set-string", "serve.rooms=no")...); err == nil || !strings.Contains(out, `serve.rooms: true or false, not "no"`) {
+		t.Errorf(`rooms "no": %v\n%s`, err, out)
+	}
+}

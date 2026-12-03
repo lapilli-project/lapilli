@@ -164,6 +164,12 @@ is, and how to judge: as for lapilli verdict (lapilli verdict -h), except:
                       read over all of it, so a day's are judged by the
                       week's record. No stone depends on it, so changing it
                       judges nothing again
+  --rooms=false       leave out how much room the week's catches had, which
+                      the weekly digest works out beside near misses, and
+                      keeps for a rule's page, an incident's and the list
+                      (docs/serve.md): the history is asked nothing for it,
+                      and nothing is shown. On by default; for a history
+                      that is paid by the question
 
 The ledger:
   --ledger DIR        where the ledger is kept (default lapilli-ledger)
@@ -1098,6 +1104,8 @@ func readServeWith(rn *flagNames, args []string, secretsLater, trustSaid bool) (
 			cfg.Yield = val == "true"
 		case "--record-by-week":
 			cfg.RecordByWeek = val == "true"
+		case "--rooms":
+			cfg.NoRooms = val == "false"
 		case "--guard":
 			if strings.TrimSpace(val) == "" {
 				return true, fmt.Errorf("--guard: want a PromQL expression, such as rate(prometheus_rule_evaluation_failures_total[5m]) > 0")

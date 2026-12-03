@@ -2153,6 +2153,12 @@ type apiIncident struct {
 	// Unreplayed says nothing caught it and it started before the ledger's
 	// first replayed time: not missed.
 	Unreplayed bool `json:"unreplayed,omitempty"`
+	// CaughtBarely is, of one a rule that isn't noisy caught, whether each
+	// such rule had little room: a longer for or a stricter number would
+	// have lost it (docs/design/room.md). Left out when its room wasn't
+	// looked at, which the weekly digest does for twenty a week, and with
+	// --rooms=false.
+	CaughtBarely *bool `json:"caught_barely,omitempty"`
 }
 
 func (s *Server) apiIncidents(w http.ResponseWriter, r *http.Request) {
@@ -2166,9 +2172,15 @@ func (s *Server) apiIncidents(w http.ResponseWriter, r *http.Request) {
 		s.oops(w, r, err)
 		return
 	}
+	rooms, err := s.roomsKept(r.Context())
+	if err != nil {
+		s.oops(w, r, err)
+		return
+	}
 	out := []apiIncident{}
 	for _, in := range incs {
-		out = append(out, apiIncident{in.ID, in.Title, in.Start, in.End, in.Labels, in.Alerts, in.Origin, in.State, in.Counts, in.Updated, in.By, in.CaughtBy, in.Unreplayed})
+		out = append(out, apiIncident{in.ID, in.Title, in.Start, in.End, in.Labels, in.Alerts, in.Origin, in.State, in.Counts, in.Updated, in.By, in.CaughtBy, in.Unreplayed,
+			caughtBarely(in.CaughtBy, rooms[in.ID])})
 	}
 	writeJSON(w, out)
 }
@@ -2205,7 +2217,7 @@ func (s *Server) apiPutIncident(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Location", "/api/v1/incidents/"+url.PathEscape(id))
 		w.WriteHeader(http.StatusCreated)
 	}
-	writeJSON(w, apiIncident{got.ID, got.Title, got.Start, got.End, got.Labels, got.Alerts, got.Origin, got.State, got.Counts, got.Updated, got.By, got.CaughtBy, got.Unreplayed})
+	writeJSON(w, apiIncident{got.ID, got.Title, got.Start, got.End, got.Labels, got.Alerts, got.Origin, got.State, got.Counts, got.Updated, got.By, got.CaughtBy, got.Unreplayed, nil})
 }
 
 func (s *Server) apiDeleteIncident(w http.ResponseWriter, r *http.Request) {
