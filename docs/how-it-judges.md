@@ -573,16 +573,17 @@ By a number, the room is the strictest round number that would still have
 caught it, the others as they are, for each number of the rule's condition
 whose values can be read (at most four, as near misses read them, not one on
 the right of `unless`, a Grafana math expression or classic condition, or a
-range). The most the value stayed past the number, for the rule's `for`, is
-what it reached; the round number it still meets, in steps of a tenth of the
-number's leading figure, is checked as near misses check theirs, the way back
-to the rule's own number halved when it doesn't catch the incident
-(`> 0.9 → 0.92 at most`, with the value having reached 0.93). A rule with no
+range). The strictest round number is found by firing the values read, as the
+replay fires them, with each round number the value reached (in steps of a
+tenth of the number's leading figure), strictest first, at most 200 for each
+label set (the strictest hundred, and a hundred spread evenly over the rest),
+with the rule's own always tried last; the first that catches the incident is
+the most (`> 0.9 → 0.92 at most`), and what the value stayed past it for the
+rule's `for` is what it reached (0.93). No question is asked for it, and the
+way back is not halved: the firing is exact. A rule with no
 number to read is looked at by its `for` alone, even with none. A stretch
-already holding where the history looked at begins isn't counted: it began
-earlier, when isn't known, and a replay from there leaves it out; nor is a
-level the value had already been past before the incident's lead, which would
-have fired earlier. A noisy rule, one that shares its name with another, one
+already holding where the history looked at begins isn't counted by its `for`:
+it began earlier, when isn't known, and a replay from there leaves it out. A noisy rule, one that shares its name with another, one
 that couldn't be replayed or was judged from its history isn't looked at: what
 it caught has room nobody knows. When no stricter number, or no longer `for`,
 would have caught it, the table says `> 5, none stricter` or `for 5m, none
@@ -599,9 +600,7 @@ stricter number can catch an incident a shorter change misses, when another
 pod's stretch or one that began before the lead takes the firing. When it
 does, the row says so (`for 5m → 49m at most, but 10m misses`, `> 0.9 → 1.99 at
 most, but 1.08 misses`), and `--json` has `next_ns` and `next` with
-`next_caught`. A firing kept on by `keep_firing_for` through a dip or a gap
-isn't a new one, so a level doesn't count when it holds within that of an
-earlier one.
+`next_caught`. 
 
 **Caught barely.** An incident is caught barely when each rule that caught it,
 other than noisy rules, was looked at and has little room. One caught also by

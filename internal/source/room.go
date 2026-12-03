@@ -277,6 +277,10 @@ func Rooms(ctx context.Context, h replay.History, versions []replay.Version, rep
 						if stop {
 							break
 						}
+						// It caught with that: the room is at least that long.
+						if f.NextCaught {
+							f.Longest = max(f.Longest, f.Next)
+						}
 						room(in, j.rule, func(rm *verdict.Room) {
 							rm.ByFor = &f
 							if rm.Labels == nil {

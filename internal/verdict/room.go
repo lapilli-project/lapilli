@@ -202,35 +202,36 @@ func ForBack(own, d, every time.Duration) time.Duration {
 	return max(own, own+(d-own)/2/every*every)
 }
 
+// roomCandidates is the most round numbers tried for one label set.
+const roomCandidates = 200
+
 // RoomBy is, of a rule whose condition compares a value with b, the
 // strictest round number past b with which it would still have caught the
-// incident, the others as they are: the value at each evaluation, every
-// apart, is in series, from start. The most the value stayed past the
-// number, for the rule's "for", while the incident could be caught, is
-// Reached, and the round number it still meets is checked as near misses
-// check theirs (the evaluations that hold with it fired with the rule's
-// "for" and keep_firing_for, caught as Catches says); when it doesn't
-// catch the incident, the way back to b is halved, each a round number,
-// three times at most. ok is false when the rule's value never stayed past
-// b long enough, or none of them catches it. Of several label sets it keeps
-// the one with the most room.
+// incident, the others as they are, found by firing the values read as the
+// replay fires them: the value at each evaluation, every apart, is in
+// series, from start. Each round number a value reached (rules.Round of
+// each value that holds with b, between start and the incident's end),
+// strictest first, is fired with the rule's "for" and keep_firing_for, and
+// the first that catches the incident, as Catches says, is the most. At most
+// roomCandidates are tried for a label set: the strictest half, and the
+// rest spread evenly over the others; b's own is always tried, last.
+// Reached is what the value stayed past it for the "for" before that
+// firing. ok is false when not even b's own catches it from these values.
+// Of several label sets it keeps the one with the most room. The number a
+// fifth stricter is fired the same way, as Next.
 func RoomBy(in incident.Incident, series []prom.Series, r rules.Rule, b rules.Bound, start time.Time, every time.Duration, o Options) (labels map[string]string, n RoomNumber, ok bool) {
 	if b.Value == 0 || math.IsNaN(b.Value) || math.IsInf(b.Value, 0) || every <= 0 || r.For < 0 || b.Unless {
 		return nil, RoomNumber{}, false
 	}
-	from, to := in.Start.Add(-o.LeadFor(r.Name, in)), in.EndOr(o.UnknownLen)
-	k := int((r.For + every - 1) / every)
-	span := time.Duration(k)*every + every/2
-	// How far back an evaluation that holds is the same firing: the gap the
-	// replay bridges, one evaluation and keep_firing_for in whole ones.
-	reach := max(every+every/2, every+(r.KeepFiringFor+every-1)/every*every)
+	to := in.EndOr(o.UnknownLen)
+	wait := (r.For + every - 1) / every * every
+	// The way past b the number goes: how much of the way from b to it.
+	room := func(x RoomNumber) float64 { return math.Abs(x.Most - x.Bound) }
 	type read struct {
 		s   prom.Series
 		smp []prom.Sample
 	}
 	var reads []read
-	// The way past b the number goes: how much of the way from b to it.
-	room := func(x RoomNumber) float64 { return math.Abs(x.Most - x.Bound) }
 	for _, s := range series {
 		l := maps.Clone(s.Labels)
 		delete(l, "__name__")
@@ -241,72 +242,71 @@ func RoomBy(in incident.Incident, series []prom.Series, r rules.Rule, b rules.Bo
 		}
 		foldRest(smp, b)
 		reads = append(reads, read{s, smp})
-		// Only a stretch whose firing would start at its end counts: the
-		// evaluation before it doesn't meet the round number its level
-		// meets, or there is a gap before it, or the series begins after the
-		// history looked at does, when what came before it held nothing.
-		counts := func(i int, level float64) bool {
-			f := i - k
-			nb := rules.Bound{Op: b.Op, Value: rules.Round(level, b)}
-			// A firing goes on through a dip or a gap shorter than
-			// keep_firing_for, which is no new firing: none of the evaluations
-			// before it, within a gap, may hold with the number.
-			j := f - 1
-			for ; j >= 0 && smp[f].T.Sub(smp[j].T) <= reach; j-- {
-				if nb.Holds(smp[j].V) {
-					return false
-				}
-			}
-			// Before the series begins nothing held, if it began after the
-			// history looked at did; else it isn't known.
-			return j >= 0 || smp[0].T.After(start)
-		}
-		reached, any := reachedOf(smp, b, k, span, from, to, counts)
-		if !any || math.IsInf(reached, 0) || !b.Holds(reached) {
-			continue
-		}
-		most := rules.Round(reached, b)
-		if b.Above() && most < b.Value || !b.Above() && most > b.Value {
-			most = b.Value // a coarse grid: no round number is stricter
-		}
-		var caught map[string]string
-		for i := 0; ; i++ {
-			if most == b.Value {
-				// Its own number: the catch is the one it is known by.
-				caught = l
-				if f, fine := FirstCatch(in, firingWith(r, s, smp, rules.Bound{Op: b.Op, Value: b.Value}, start, every), o); fine {
-					caught = f.Labels
-				}
-				break
-			}
-			f, fine := FirstCatch(in, firingWith(r, s, smp, rules.Bound{Op: b.Op, Value: most}, start, every), o)
-			if fine {
-				caught = f.Labels
-				break
-			}
-			if i == 3 {
-				most = b.Value // known to catch
+		// The round numbers the values reached, the strictest first.
+		var cands []float64
+		for _, x := range smp {
+			if x.T.Before(start) || x.T.After(to) || !b.Holds(x.V) || math.IsInf(x.V, 0) {
 				continue
 			}
-			back := rules.Round((most+b.Value)/2, b)
-			if b.Above() && back <= b.Value || !b.Above() && back >= b.Value {
-				back = b.Value
+			c := rules.Round(x.V, b)
+			if b.Above() && c < b.Value || !b.Above() && c > b.Value {
+				c = b.Value // a coarse grid: no round number is stricter
 			}
-			most = back
+			cands = append(cands, c)
 		}
-		if x := (RoomNumber{Op: b.Op, Bound: b.Value, Of: b.Of, Reached: reached, Most: most}); !ok || room(x) > room(n) {
-			labels, n, ok = caught, x, true
+		slices.Sort(cands)
+		if b.Above() {
+			slices.Reverse(cands)
+		}
+		cands = slices.Compact(cands)
+		cands = slices.DeleteFunc(cands, func(c float64) bool { return c == b.Value })
+		if len(cands) > roomCandidates {
+			// The strictest half, and the rest spread evenly.
+			keep := slices.Clone(cands[:roomCandidates/2])
+			rest := cands[roomCandidates/2:]
+			for i := range roomCandidates / 2 {
+				keep = append(keep, rest[i*len(rest)/(roomCandidates/2)])
+			}
+			cands = keep
+		}
+		cands = append(cands, b.Value)
+		for _, c := range cands {
+			f, fine := FirstCatch(in, firingWith(r, s, smp, rules.Bound{Op: b.Op, Value: c}, start, every), o)
+			if !fine {
+				continue
+			}
+			// What the value stayed past it, for the "for" before the firing.
+			reached, seen := 0.0, false
+			for _, x := range smp {
+				if x.T.Before(f.Start.Add(-wait)) || x.T.After(f.Start) {
+					continue
+				}
+				if !seen || b.Above() && x.V < reached || !b.Above() && x.V > reached {
+					reached, seen = x.V, true
+				}
+			}
+			if !seen {
+				reached = c
+			}
+			if x := (RoomNumber{Op: b.Op, Bound: b.Value, Of: b.Of, Reached: reached, Most: c}); !ok || room(x) > room(n) {
+				labels, n, ok = f.Labels, x, true
+			}
+			break
 		}
 	}
 	if ok {
-		// Room isn't monotonic: a number a fifth stricter is replayed too, by
-		// each label set, the others as they are.
+		// Room isn't monotonic: a number a fifth stricter is fired too, by each
+		// label set, the others as they are.
 		n.Next = b.Stricter()
 		for _, rd := range reads {
 			if _, fine := FirstCatch(in, firingWith(r, rd.s, rd.smp, rules.Bound{Op: b.Op, Value: n.Next}, start, every), o); fine {
 				n.NextCaught = true
 				break
 			}
+		}
+		// It caught with that: the room is at least that far.
+		if n.NextCaught && (b.Above() && n.Most < n.Next || !b.Above() && n.Most > n.Next) {
+			n.Most = n.Next
 		}
 	}
 	return labels, n, ok

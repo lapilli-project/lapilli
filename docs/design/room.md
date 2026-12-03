@@ -44,25 +44,23 @@ incident, so the fragile catches surface without anyone naming them.
 - **By a number:** of R's numbers whose values can be read
   (`rules.Bound.Values`, not `Unless`, not 0, at most four:
   `nearBounds`), the strictest round number with which R would still have
-  caught I, the others as they are. The value at each evaluation is read
-  as near misses read it (`replay.Values`); the most it stayed past the
-  number, n+1 evaluations in a row for a `for` of n, ending between I's
-  start less the lead and its end, is `Reached` (the sliding window of
-  `NearlyBy`, on the holding side); the strictest round number `Reached`
-  still meets is `rules.Round(Reached, b)`. That is checked as near misses
-  check theirs: the evaluations that hold with it, fired with R's `for`
-  and `keep_firing_for` from the period's start (`firing.FromSeries`,
-  `firing.After`), and caught as `Catches` says. When it doesn't catch I,
-  the way back to R's own number is halved, three times at most, each a
-  round number; failing that, no room by that number is said. Of several
-  label sets, the one with the most room is kept.
+  caught I, the others as they are. The values are read as near misses
+  read them (`replay.Values`), and no question is asked beyond that. Each
+  round number a value reached (`rules.Round` of each value that holds with
+  R's own number, between the period's start and I's end), the strictest
+  first, is fired from them with R's `for` and `keep_firing_for` from the
+  period's start (`firing.FromSeries`, `firing.After`, as `firingWith`),
+  and the first that catches I as `Catches` says is the most. At most 200
+  are tried for a label set (the strictest hundred, and a hundred spread
+  evenly over the rest), R's own last. `Reached` is what the value stayed
+  past it for the `for` before that firing. The firing is exact, so the way
+  back isn't halved. Of several label sets, the one with the most room is
+  kept.
 
-A stretch already holding where the history looked at begins isn't counted:
-it began earlier, when isn't known, and the replay that checks it leaves it
-out. A level the value had already been past before the incident's lead isn't
-counted either: a number at that level would have fired too early to catch it.
-Each stretch's longest `for` is checked, the longest first, four at most,
-before the way back from the longest is halved.
+A stretch already holding where the history looked at begins isn't counted
+by its `for`: it began earlier, when isn't known, and the replay that checks
+it leaves it out. Each stretch's longest `for` is checked, the longest
+first, four at most, before the way back from the longest is halved.
 
 A rule with a number that can't be read this way (on the right of
 `unless`, a Grafana math or classic condition, a range) has room by its
@@ -88,9 +86,9 @@ catches. The `for` takes one replay with the next step (in whole evaluations,
 a week at most); a number is fired from the series already read with the
 round number a fifth stricter, no new question. The row says `but 10m
 misses` when the room found goes past a change that misses; `by_for` has
-`next_ns` and `next_caught`, `by_number` `next` and `next_caught`. A level
-counts only when its firing would start at its end: nothing that holds with
-it within a gap and `keep_firing_for` before it.
+`next_ns` and `next_caught`, `by_number` `next` and `next_caught`. When that
+change catches, the room is at least that far, so a row never says `none longer`
+or `none stricter` beside a change that catches.
 
 **Caught barely.** An incident is caught barely when each rule that caught
 it, other than noisy rules, was looked at and has little room. One caught

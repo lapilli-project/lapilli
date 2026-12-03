@@ -308,6 +308,52 @@ func TestRoomByNext(t *testing.T) {
 	}
 }
 
+// A short stretch that never fired is no firing for keep_firing_for to carry
+// on: the next stretch, after a dip, is a new firing, which catches it.
+func TestRoomByFlapping(t *testing.T) {
+	o := opts()
+	in := incident.Incident{ID: "INC-1", Start: m(100), End: m(130), Labels: incident.Labels{"service": {"checkout"}}}
+	rule := rules.Rule{Name: "R", For: 5 * time.Minute, KeepFiringFor: 10 * time.Minute}
+	for _, c := range []struct {
+		level  float64
+		most   float64
+		caught bool
+		little bool
+	}{{2, 1.99, true, false}, {0.95, 0.94, false, true}} {
+		s := prom.Series{Labels: map[string]string{"service": "checkout"}}
+		for i := 0; i <= 200; i++ {
+			v := 0.1
+			if i == 95 || i == 96 || i >= 98 && i < 112 {
+				v = c.level
+			}
+			s.Samples = append(s.Samples, prom.Sample{T: m(i), V: v})
+		}
+		_, n, ok := RoomBy(in, []prom.Series{s}, rule, rules.Bound{Op: ">", Value: 0.9}, time.Time{}, time.Minute, o)
+		if !ok || n.Most != c.most || n.Reached != c.level || n.Next != 1.08 || n.NextCaught != c.caught || n.Little() != c.little {
+			t.Errorf("level %v: %v %+v", c.level, ok, n)
+		}
+	}
+}
+
+// With more round numbers than the bound, the strictest and some spread over
+// the rest are tried, and the answer is still a number that catches it.
+func TestRoomByManyLevels(t *testing.T) {
+	o := opts()
+	in := incident.Incident{ID: "INC-1", Start: m(100), End: m(400), Labels: incident.Labels{"service": {"checkout"}}}
+	s := prom.Series{Labels: map[string]string{"service": "checkout"}}
+	for i := 0; i <= 500; i++ {
+		v := 0.1
+		if i >= 100 && i < 350 {
+			v = 1 + float64(i-100)*0.01 // 250 round numbers, 1.00 up to 3.49
+		}
+		s.Samples = append(s.Samples, prom.Sample{T: m(i), V: v})
+	}
+	_, n, ok := RoomBy(in, []prom.Series{s}, rules.Rule{Name: "R", For: 0}, rules.Bound{Op: ">", Value: 0.9}, time.Time{}, time.Minute, o)
+	if !ok || n.Most < 3.48 || n.Most > 3.49 {
+		t.Errorf("%v %+v", ok, n)
+	}
+}
+
 func TestRoomLittle(t *testing.T) {
 	for _, c := range []struct {
 		own, longest time.Duration

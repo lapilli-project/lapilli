@@ -200,7 +200,7 @@ func NearlyBy(in incident.Incident, series []prom.Series, r rules.Rule, b rules.
 			continue
 		}
 		foldRest(smp, b)
-		reached, any := reachedOf(smp, b, n, span, from, to, nil)
+		reached, any := reachedOf(smp, b, n, span, from, to)
 		if !any || b.Holds(reached) {
 			continue // it held, and fired before the incident if at all
 		}
@@ -251,9 +251,8 @@ func foldRest(smp []prom.Sample, b rules.Bound) {
 // reachedOf is the closest to b the value stayed, n+1 evaluations in a row
 // (their times no more than span apart), the last in [from, to]: the least
 // of them above b, the most below it. any is false when there was no such
-// stretch. counts, when not nil, says whether the stretch ending at index k,
-// whose closest value is level, is one to count.
-func reachedOf(smp []prom.Sample, b rules.Bound, n int, span time.Duration, from, to time.Time, counts func(k int, level float64) bool) (reached float64, any bool) {
+// stretch.
+func reachedOf(smp []prom.Sample, b rules.Bound, n int, span time.Duration, from, to time.Time) (reached float64, any bool) {
 	// q is a sliding window's indexes, their values in order; worse is
 	// whether x is no closer to holding than y.
 	var q []int
@@ -272,9 +271,6 @@ func reachedOf(smp []prom.Sample, b rules.Bound, n int, span time.Duration, from
 			q = q[1:]
 		}
 		if k < n || smp[k].T.Before(from) || smp[k].T.After(to) || smp[k].T.Sub(smp[k-n].T) > span {
-			continue
-		}
-		if counts != nil && !counts(k, smp[q[0]].V) {
 			continue
 		}
 		if v := smp[q[0]].V; !any || worse(reached, v) && reached != v {
