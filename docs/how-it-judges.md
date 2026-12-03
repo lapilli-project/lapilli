@@ -618,7 +618,11 @@ report with no room found leaves `rooms` out, as one without `--room` does, and
 `lapilli verdict --incident ID --room` shows the room of each rule that caught
 that incident, little room marked, and `lapilli serve` shows the same on an
 incident's page, under "Backtest it with the rules in effect now", for the
-rules in effect now; MCP's `incident` returns it.
+rules in effect now; MCP's `incident` returns it. `lapilli serve` also works
+the rooms out of the rules as they stood, once a week with the digest, and
+keeps them, for a rule's page, an incident's and the incidents list
+([serve.md](serve.md#how-much-room-the-catches-had-kept)); `--rooms=false`
+leaves that out.
 
 It is bounded: twenty caught incidents, five rules for each, 2,000 questions of
 the history, within the period, `--timeout` and `--extras-timeout`; the report

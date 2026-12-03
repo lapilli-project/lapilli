@@ -115,6 +115,38 @@ after the runs began and before now less `--settle`, and no longer than
 two weeks; one comparison runs at a time, so a second is told to try
 again. The answer is shown in the response and kept nowhere.
 
+### How much room the catches had, kept
+
+What the backtest above says of the rules in effect now, the weekly digest
+works out of the rules as they stood, for the week's catches, and keeps
+(the first twenty incidents a rule that isn't noisy caught, the first five such
+rules of each, as `lapilli verdict --room` looks at them: [Room in a
+catch](how-it-judges.md#room-in-a-catch)). It is worked out beside the near
+misses, in the time they leave of `--timeout`, and again with them: for an
+incident written down after the digest, or changed, and once for a week kept
+before this was or with `--rooms=false`. A round cut short keeps what it
+had, and the incidents it found nothing for are tried again, with a backoff,
+as near misses are. It is kept as the week's `rooms` result, which needs no
+schema step, and shows in four places:
+
+- **A rule's page**, beside the incidents it nearly caught: `Caught with
+  little room: 2 of the 9 incidents it caught that were looked at`, each of
+  the two with how far its `for` and its numbers could have gone, and `but
+  10m misses` where a shorter change loses what a longer one keeps.
+- **An incident's page**, under what caught it: "Room in the catch", as the
+  rules stood then, beside the backtest's, which is of the rules now; and
+  "Caught barely", in the warning colour (◐), when each rule that caught it
+  that isn't noisy had little room.
+- **The incidents list**, under the catch of an incident caught barely, quiet:
+  `caught barely`.
+- **The API and MCP**: `caught_barely` on an incident in `GET
+  /api/v1/incidents` and MCP's `incidents` (left out when its room wasn't
+  looked at), and `rooms` in MCP's `rule`.
+
+`--rooms=false` (the chart's `serve.rooms: false`) works none out and shows
+none: the history is asked nothing for it, which matters for one paid by the
+question. Rooms already kept stay in the ledger and are not shown.
+
 ## The sidebar, search and filters
 
 The pages are in a sidebar of four groups, named as a console names them

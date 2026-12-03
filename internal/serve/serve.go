@@ -354,6 +354,11 @@ type Config struct {
 	// RecordByWeek judges a firing by the record of its week, as before
 	// 0.72, not of its day (--record-by-week).
 	RecordByWeek bool
+	// NoRooms leaves out how much room the catches of a week had (--rooms=false):
+	// the digest asks the history nothing for it, and nothing is shown. By
+	// default the digest works it out beside near misses, for a rule's page, an
+	// incident's and the list.
+	NoRooms bool
 	// ConfigPrune deletes what it no longer declares, which is otherwise
 	// the UI's again.
 	Config      string

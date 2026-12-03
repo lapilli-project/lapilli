@@ -74,3 +74,34 @@ func TestServeRecordByWeekFlag(t *testing.T) {
 		t.Error("serve -h doesn't say --record-by-week")
 	}
 }
+
+// --rooms is lapilli serve's: on by default and by itself, off with
+// =false, refused with anything else, said in its -h, and unknown to
+// lapilli verdict, which has --room.
+func TestServeRoomsFlag(t *testing.T) {
+	parallel(t)
+	dir := t.TempDir()
+	for given, off := range map[string]bool{"": false, "--rooms": false, "--rooms=true": false, "--rooms=false": true} {
+		args := demoServeArgs(dir, demoListen, "UTC", time.UTC)
+		if given != "" {
+			args = append(args, given)
+		}
+		st, err := readServe(args, false)
+		if err != nil || st.cfg.NoRooms != off {
+			t.Errorf("%q: NoRooms %v, %v", given, st.cfg.NoRooms, err)
+		}
+	}
+	if _, err := readServe(append(demoServeArgs(dir, demoListen, "UTC", time.UTC), "--rooms=no"), false); err == nil || !strings.Contains(err.Error(), "--rooms=no: want true or false") {
+		t.Errorf("--rooms=no: %v", err)
+	}
+	rules := write(t, "rules.yaml", "groups: []\n")
+	var out, errs strings.Builder
+	if code := run([]string{"verdict", "--prometheus", "http://127.0.0.1:1", "--rules", rules, "--rooms", "x"}, &out, &errs); code != 2 || !strings.Contains(errs.String(), "unknown flag") {
+		t.Errorf("verdict --rooms: %d %s", code, errs.String())
+	}
+	out.Reset()
+	run([]string{"serve", "-h"}, &out, &errs)
+	if !strings.Contains(out.String(), "--rooms=false") {
+		t.Error("serve -h doesn't say --rooms=false")
+	}
+}

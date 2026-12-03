@@ -164,6 +164,12 @@ is, and how to judge: as for lapilli verdict (lapilli verdict -h), except:
                       read over all of it, so a day's are judged by the
                       week's record. No stone depends on it, so changing it
                       judges nothing again
+  --rooms=false       leave out how much room the week's catches had, which
+                      the weekly digest works out beside near misses, and
+                      keeps for a rule's page, an incident's and the list
+                      (docs/serve.md): the history is asked nothing for it,
+                      and nothing is shown. On by default; for a history
+                      that is paid by the question
 
 The ledger:
   --ledger DIR        where the ledger is kept (default lapilli-ledger)
@@ -830,6 +836,24 @@ func readServeAs(args []string, secretsLater, trustSaid bool) (serveSetup, error
 	return readServeWith(nil, args, secretsLater, trustSaid)
 }
 
+// roomsFlag takes --rooms, on by itself and =true or =false as it says,
+// out of args, and says whether it was turned off.
+func roomsFlag(args []string) (rest []string, off bool, err error) {
+	for _, a := range args {
+		name, val, hasVal := strings.Cut(a, "=")
+		if name != "--rooms" {
+			rest = append(rest, a)
+			continue
+		}
+		on, err := onOff(name, val, hasVal)
+		if err != nil {
+			return nil, false, err
+		}
+		off = !on
+	}
+	return rest, off, nil
+}
+
 // readServeWith is readServeAs, a flag by an old name taken as rn says.
 func readServeWith(rn *flagNames, args []string, secretsLater, trustSaid bool) (serveSetup, error) {
 	cfg := serve.Config{
@@ -837,6 +861,14 @@ func readServeWith(rn *flagNames, args []string, secretsLater, trustSaid bool) (
 		Backfill: 28 * 24 * time.Hour, Keep: 400 * 24 * time.Hour, KeepActivity: 800 * 24 * time.Hour, Watch: time.Minute,
 		Digest: serve.Weekly{Day: time.Monday, Hour: 9}, Version: buildVersion(), PromtoolMemory: defaultPromtoolMemory,
 	}
+	// --rooms is on by itself and =false turns it off, as --check-content
+	// does; read here, serve's alone, so that lapilli verdict (which has
+	// --room) doesn't know it.
+	args, noRooms, err := roomsFlag(args)
+	if err != nil {
+		return serveSetup{}, err
+	}
+	cfg.NoRooms = noRooms
 	timeoutSet := false
 	promtoolMemorySet := false
 	ledgerSet := false

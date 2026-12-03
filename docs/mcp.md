@@ -17,8 +17,8 @@ Six tools read what the pages show, each answer as JSON with a schema:
 
 - `overview`
 - `rules`: `weeks` is 1, 4 or 12 calendar weeks, the last the week in progress (`period` says from which day). `black` is the firings that caught nothing, judged; `unjudged` are those counted, not judged, in neither `black` nor `white` (so with `overview`'s weeks, `firings` = `white` + `black` + `unjudged`). `never_fired` is the rules that never fired in twelve weeks; `didnt_fire_in_period`, those that didn't fire in the weeks asked for
-- `rule`: a rule's definition and history, and what it is held to (`expectations`: budgets, catches and scenarios, [design/expectations.md](design/expectations.md))
-- `incidents`
+- `rule`: a rule's definition and history, and what it is held to (`expectations`: budgets, catches and scenarios, [design/expectations.md](design/expectations.md)), and `rooms`: for each incident it caught that was looked at, how far its `for` (`by_for`) and its numbers (`by_number`) could have gone and still caught it, as the rules stood, with `little` when a change Lapilli itself would try would lose it ([Room in a catch](how-it-judges.md#room-in-a-catch)); left out with `--rooms=false`, or when none was looked at
+- `incidents`: with `caught_barely` on an incident that was caught, when how much room the catch had was worked out (true when each rule that caught it, the noisy ones apart, had little room; left out when it wasn't looked at)
 - `firings`: with their labels
 - `outcomes`
 

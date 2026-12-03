@@ -612,6 +612,13 @@ serve:
   # or the impact signal was read over all of it). For numbers that must
   # stay as they were; changing it judges nothing again.
   recordByWeek: false
+  # false passes --rooms=false: the weekly digest leaves out how much room
+  # the week's catches had (how far a rule's for or number could change and
+  # still catch an incident), which it works out beside near misses and
+  # keeps for a rule's page, an incident's and the incidents list. Asked of
+  # the history for nothing then, and nothing is shown; for a history that
+  # is paid by the question.
+  rooms: true
   # Make a task, of kind decide, for each goal serve.config declares (goals:)
   # that a whole week missed, or an occurrence of a goal over a period
   # (each: KIND), 20 a run at most (--goal-tasks); an open one is commented

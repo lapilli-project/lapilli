@@ -4,6 +4,17 @@
 
 ### Added
 
+- `lapilli serve` keeps how much room a week's catches had, worked out with
+  the weekly digest beside near misses (the first twenty caught incidents, the
+  first five rules of each, as `lapilli verdict --room` looks at them) and
+  again with them for an incident written down or changed since: a rule's
+  page says which incidents it caught with little room, an incident's page
+  says "Room in the catch" as the rules stood and "Caught barely", the
+  incidents list says `caught barely` under the catch, `GET /api/v1/incidents`
+  and MCP's `incidents` have `caught_barely`, and MCP's `rule` has `rooms`, in
+  every language. `--rooms=false` (the chart's `serve.rooms: false`) asks the
+  history nothing for it and shows nothing; on by default. No schema step
+  ([docs/design/room.md](docs/design/room.md)).
 - `lapilli verdict --room` says how much room a catch had: for the first
   twenty incidents a rule that isn't noisy caught, and the first five such
   rules of each, how long the rule's `for` and how strict each of its numbers

@@ -150,6 +150,9 @@ values, not the new chart's): every template reads them through this. */}}
 {{- include "lapilli.bool" (dict "in" .Values "key" "linkedOnly" "name" "linkedOnly") -}}
 {{- include "lapilli.bool" (dict "in" .Values "key" "matchStrict" "name" "matchStrict") -}}
 {{- include "lapilli.bool" (dict "in" $s "key" "recordByWeek" "name" "serve.recordByWeek") -}}
+{{- /* On by default, so a values file kept from before (--reuse-values), or a null, has it on. */ -}}
+{{- if or (not (hasKey $s "rooms")) (kindIs "invalid" $s.rooms) }}{{ $_ := set $s "rooms" true }}{{ end -}}
+{{- include "lapilli.bool" (dict "in" $s "key" "rooms" "name" "serve.rooms") -}}
 {{- /* A Loki's, its ruler's rules, and Grafana's history: 0.70.0's. */ -}}
 {{- include "lapilli.fill" (dict "in" .Values "key" "loki" "with" (dict "url" "" "tenant" "")) -}}
 {{- include "lapilli.fill" (dict "in" .Values.loki "key" "tokenSecret" "with" (dict "name" "" "key" "token")) -}}

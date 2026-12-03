@@ -3995,5 +3995,8 @@
  "its condition %s could not have been stricter and still caught it (its value reached %s)": "조건 %s을(를) 더 엄격하게 바꾸면 탐지하지 못했어요 (값은 %s까지 갔어요)",
  "its \"for\" of %s could not have been longer and still caught it": "\"for\" %s을(를) 더 늘리면 탐지하지 못했어요",
  "its condition %s could have been %s at most and still caught it, but %s missed it (its value reached %s)": "조건 %s을(를) 최대 %s까지 바꿔도 탐지했지만 %s에서는 놓쳐요 (값은 %s까지 갔어요)",
- "its \"for\" of %s could have been %s at most and still caught it, but %s missed it": "\"for\" %s을(를) 최대 %s까지 늘려도 탐지했지만 %s에서는 놓쳐요"
+ "its \"for\" of %s could have been %s at most and still caught it, but %s missed it": "\"for\" %s을(를) 최대 %s까지 늘려도 탐지했지만 %s에서는 놓쳐요",
+ "How far each rule that caught it could have changed and still caught it, as the rules stood: worked out with the weekly digest.": "그때의 규칙으로, 이 인시던트를 탐지한 규칙마다 얼마나 바꿔도 여전히 탐지했는지 보여줘요. 주간 다이제스트와 함께 계산해요.",
+ "caught barely": "아슬아슬하게 탐지",
+ "Caught with little room: %d of the %d incidents it caught that were looked at": "여유 적게 탐지: 탐지한 인시던트 중 살펴본 %[2]d건 가운데 %[1]d건"
 }

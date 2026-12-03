@@ -65,6 +65,13 @@ it. `serve.recordByWeek: true` (`--record-by-week`) judges by the week's
 record instead, as before 0.72, for numbers that must stay as they were;
 changing it judges nothing again.
 
+In serve mode the weekly digest works out how much room the week's catches
+had (how far a rule's `for` or number could have changed and still caught an
+incident), beside near misses, for a rule's page, an incident's and the
+incidents list. `serve.rooms: false` (`--rooms=false`) asks the history
+nothing for it and shows nothing, for a history that is paid by the
+question.
+
 An incident may list the alerts its tool linked to it (`alerts:`, which the
 PagerDuty, incident.io, Rootly, FireHydrant and Jira Service Management
 recipes write; `docs/incidents.md` in the

@@ -1404,6 +1404,12 @@ type ruleView struct {
 	// NearBy are the incidents it nearly caught over the period, by name,
 	// and with what.
 	NearBy []nearName
+	// Rooms are the rooms kept for the incidents it caught, those looked
+	// at: how far its for and numbers could have gone and still caught
+	// each, as the rules stood, worked out with the weekly digest. Little
+	// are those caught with little room, each with its room, for the page.
+	Rooms  []verdict.Room `json:"-"`
+	Little []roomName     `json:"-"`
 	// Signals are, with named impact signals, the rule entry that names
 	// it, the signals it is judged against, and what its record waits for.
 	Signals *ruleSignals
@@ -1815,6 +1821,11 @@ func (s *Server) rule(r *http.Request, html bool) (ruleView, error) {
 			}
 		}
 	}
+	// How much room it had in the incidents it caught, as kept with the
+	// digest, over the weeks shown.
+	if v.Rooms, err = s.roomsOf(ctx, name, from); err != nil {
+		return ruleView{}, err
+	}
 	if !html {
 		return v, nil
 	}
@@ -1837,6 +1848,7 @@ func (s *Server) rule(r *http.Request, html bool) (ruleView, error) {
 	if err := s.glance(ctx, &v, t, vs, own); err != nil {
 		return ruleView{}, err
 	}
+	v.Little = littleRooms(lang(r), v.Rooms)
 	return v, nil
 }
 
@@ -1940,6 +1952,12 @@ type incidentLine struct {
 	Lead       string
 	Nearly     string
 	NearlyMore int
+	// CaughtBarely is, of one caught, whether each rule that caught it
+	// (the noisy ones apart) had little room, by the rooms kept with the
+	// weekly digest (docs/design/room.md); nil when none was looked at, or
+	// with --rooms=false. Barely is it for a page.
+	CaughtBarely *bool `json:"caught_barely,omitempty"`
+	Barely       bool  `json:"-"`
 	// Kinds are the kinds of marked window it started during.
 	Kinds []string
 	// With are, of a named signal's window, the other signals' windows on
@@ -2329,6 +2347,10 @@ func (s *Server) incidentsPage(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	rooms, err := s.roomsKept(ctx)
+	if err != nil {
+		return nil, err
+	}
 	// The rules that fired after each was over, from the start of its first
 	// week to the end of its last, which holds nothing past now.
 	late, err := s.lateOf(ctx, from, s.l.Midnight(ledger.Week(s.l.Day(to.Add(-time.Second)))+7), t.o)
@@ -2393,6 +2415,9 @@ func (s *Server) incidentsPage(r *http.Request) (any, error) {
 				v.Judged.Caught++
 				line.Lead = leadText(l, line.lead)
 				leads = append(leads, line.lead)
+				if line.CaughtBarely = caughtBarely(line.CaughtBy, rooms[in.ID]); line.CaughtBarely != nil {
+					line.Barely = *line.CaughtBarely
+				}
 			case "noisy":
 				v.Judged.NoisyOnly++
 			case "unreplayed":
@@ -2428,6 +2453,10 @@ type incidentView struct {
 	Tasks    []taskLine
 	Comments commentsView
 	Nearly   []nearLine
+	// Rooms are, of one caught, how far each rule that caught it could have
+	// changed and still caught it, as the rules stood, kept with the weekly
+	// digest; Barely that every one that isn't noisy has little.
+	Rooms []roomLine
 	// Candidates are, of an incident nothing caught, the rules that carry
 	// its labels and didn't fire for it (CandidatesMore, how many more),
 	// and MayPropose whether the reader may propose a rule or a change:
@@ -2580,6 +2609,16 @@ func (s *Server) incidentPage(r *http.Request) (any, error) {
 				x.May, _ = s.teamProposes(r, nm.Rule)
 			}
 			v.Nearly = append(v.Nearly, x)
+		}
+	}
+	if v.Status == "caught" {
+		kept, err := s.roomsKept(ctx)
+		if err != nil {
+			return nil, err
+		}
+		v.Rooms = roomLinesOf(lang(r), kept[in.ID])
+		if b := caughtBarely(v.CaughtBy, kept[in.ID]); b != nil {
+			v.CaughtBarely, v.Barely = b, *b
 		}
 	}
 	v.MayPropose = s.role(r) >= editor
