@@ -146,16 +146,16 @@ Still caught, with little room now
 A rule the change touches still catches each of these, but a "for" one step longer (5m, 10m, 15m, 30m, 1h, 2h) or a number a fifth stricter would miss it now, which wasn't so before.
 INCIDENT  RULE           BEFORE                NOW                    ALSO CAUGHT BY
 INC-12    HighErrorRate  for 5m → 40m at most  for 10m → 12m at most  PodRestarts
-Of 6 incidents the changed rules still catch, looked at for room: 2 have little room now, 1 had little room before too.
+Of 6 incidents the changed rules still catch, looked at for room: 2 have little room now, 1 had little room before too (not listed).
 ```
 
 Of the incidents a rule that differs (changed or added) catches after the
 change, the first twenty, five such rules for each, it works out the room
 of those rules after the change, and of the same rules before it, for the
 same incidents, as `lapilli verdict --room` does for a report
-([Room in a catch](how-it-judges.md#room-in-a-catch)). A row is a catch
-whose room is little now and wasn't before, or had none to measure: a rule
-added has no room before (`–`), and neither has a rule that caught nothing
+([Room in a catch](how-it-judges.md#room-in-a-catch)). A row is a part of a catch's room (the `for`, or one of its numbers)
+that is little now and wasn't before, or had none to measure: a rule
+added has no room before (`–`; a side before that ran out of bounds or time says `not worked out`, `before_cut` in the JSON, and is not counted as little before), and neither has a rule that caught nothing
 of the incident before, or was noisy. A catch with little room before too
 isn't new, and is counted in the closing line only. The last column lists
 other rules that aren't noisy and caught the incident after the change, of

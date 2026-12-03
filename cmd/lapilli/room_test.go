@@ -252,7 +252,7 @@ A rule the change touches still catches each of these, but a "for" one step long
 INCIDENT  RULE       BEFORE                NOW                    ALSO CAUGHT BY
 INC-7     AddedLate  –                     for 50m → 59m at most  SameLoad, HeavyLoad
 INC-7     HeavyLoad  for 5m → 59m at most  for 55m → 59m at most  SameLoad, AddedLate
-Of 2 incidents the changed rules still catch, looked at for room: 2 have little room now, 1 had little room before too.
+Of 2 incidents the changed rules still catch, looked at for room: 2 have little room now, 1 had little room before too (not listed).
 `
 	if out[i:] != want {
 		t.Errorf("--room text:\n%s\nwant\n%s", out[i:], want)

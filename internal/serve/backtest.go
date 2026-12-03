@@ -680,8 +680,9 @@ type backtestRequest struct {
 	// --compare --room does: of the incidents a rule that differs still
 	// catches, how far its "for" and its numbers could go and still catch
 	// them, before and after. In the comment, as rooms in the report and
-	// as the summary's rooms. Numbers and names of the request's own, no
-	// label of a series.
+	// as the summary's rooms. Only what the rule says (its for and numbers,
+	// the one step tried) and whether a replay with it still caught the
+	// incident: no value the history answered.
 	Room bool `json:"room,omitempty"`
 }
 
@@ -778,6 +779,8 @@ type prepared struct {
 	// byWeek, intervals and room are the request's by_week, intervals and
 	// room.
 	byWeek, intervals, room bool
+	// recordingRead says cmp.ReadRecording was called for it.
+	recordingRead bool
 	// eff is what the rules in effect read, by which the rules that differ
 	// were taken, and the rules left alone are before a replay of them.
 	eff inEffectReads

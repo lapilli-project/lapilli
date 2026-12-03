@@ -41,6 +41,9 @@ const (
 	// answered within one request, within the time a sign-in proxy waits.
 	compareDays = 14
 	compareTime = 25 * time.Second
+	// compareRoomMin is the least half of what compare has left that room
+	// is looked at in: with less, it is said as cut.
+	compareRoomMin = 3 * time.Second
 	// It replays 20 rules given at most, and 50 taken away; a rule's "for"
 	// and keep_firing_for, which start its replay that much earlier, are 48
 	// hours at most, its group's interval an hour.
@@ -1462,9 +1465,24 @@ func (s *Server) toolCompare(ctx context.Context, _ *mcp.CallToolRequest, in com
 		return nil, out, err
 	}
 	// The firings are kept to cut by week, then dropped as replayChange does.
-	cmp, err := s.replayComparedRoom(ctx, s.h, s.cfg.Parallel, gone, came, len(same), out.From, out.To, min(s.cfg.Timeout, compareTime), o, in.Room)
+	started := s.now()
+	cmp, judged, err := s.replayComparedBy(ctx, s.h, s.cfg.Parallel, gone, came, len(same), out.From, out.To, min(s.cfg.Timeout, compareTime), o)
 	if err != nil {
 		return nil, out, err
+	}
+	if in.Room {
+		// Within what the replay left of compare's time, as a backtest's
+		// room is within half of what it has left.
+		left := min(s.cfg.Timeout, compareTime) - s.now().Sub(started)
+		if left/2 < compareRoomMin {
+			cmp.SetRooms(nil, nil, true, true)
+		} else {
+			rctx, cancel := context.WithTimeout(ctx, left/2)
+			if _, err := source.CompareRooms(rctx, s.h, []replay.Version{{Rules: gone}}, []replay.Version{{Rules: came}}, cmp, judged, judged, s.cfg.Step, s.cfg.Parallel); err != nil && rctx.Err() == nil {
+				s.log.Warn("looking at room in compare's catches", "err", err)
+			}
+			cancel()
+		}
 	}
 	if in.Room && cmp.RoomCounts != nil {
 		// No label of a series a rule read.

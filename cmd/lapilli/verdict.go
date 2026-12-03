@@ -2177,6 +2177,8 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 	var known []rules.Rule
 	var fs []firing.Firing
 	var cmp *verdict.Comparison
+	// sideOpts are what each side of a comparison was judged by.
+	var sideOpts [2]verdict.Options
 	// byHistory are the rules judged from Grafana's own alert state
 	// history, not replayed (judgeFromHistory).
 	var byHistory map[string]bool
@@ -2206,6 +2208,7 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 		ob, oa := sideOptions(o), sideOptions(o)
 		ob.Signals = indexRules(o.Signals, slices.Concat(same, before), slices.Concat(fired[0], fired[1]))
 		oa.Signals = indexRules(o.Signals, slices.Concat(same, after), slices.Concat(fired[0], fired[2]))
+		sideOpts = [2]verdict.Options{ob, oa}
 		cmp = verdict.Compare(
 			verdict.Judge(slices.Concat(ran[0], ran[1]), slices.Concat(fired[0], fired[1]), incs, ob),
 			verdict.Judge(slices.Concat(ran[0], ran[2]), slices.Concat(fired[0], fired[2]), incs, oa),
@@ -2316,7 +2319,7 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 		// How much room the catches the change keeps have: the rules that
 		// differ, before and after, within --timeout.
 		if f.room {
-			done, err := source.CompareRooms(ctx, h, []replay.Version{{Rules: before}}, []replay.Version{{Rules: after}}, cmp, f.opts, f.step, f.parallel)
+			done, err := source.CompareRooms(ctx, h, []replay.Version{{Rules: before}}, []replay.Version{{Rules: after}}, cmp, sideOpts[0], sideOpts[1], f.step, f.parallel)
 			if err != nil && ctx.Err() == nil {
 				fmt.Fprintf(stderr, "lapilli verdict: looking at room in the catches: %s\n", verdict.Clean(err.Error()))
 			} else if !done && ctx.Err() != nil {

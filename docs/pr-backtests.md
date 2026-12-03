@@ -254,7 +254,7 @@ abbreviations are said, `CEST (+02:00) → CET (+01:00)`.
 ## Week by week and ranges, in the comment
 
 Three settings add to the comment what `lapilli verdict` adds with flags,
-both off unless asked for, and the comment is byte for byte what it was
+all off unless asked for, and the comment is byte for byte what it was
 without them:
 
 - `BY_WEEK=true` (the action's `by-week`): the comparison cut by week,
@@ -270,8 +270,16 @@ without them:
   far the rule's `for` and its numbers could go and still catch them
   (`--room`, [compare.md](compare.md#still-caught-with-little-room-now)); the
   report has them as `rooms` and `rooms_cut`, their count as `rooms` of the
-  summary. Nothing fails on it. It looks at the history again, within the
-  run's timeout. Through lapilli serve it is the request's `room`.
+  summary. Nothing fails on it. It looks at the history again. Through lapilli
+  serve it is the request's `room`, looked at last, within half of the
+  backtest's time left after `FAIL_MISSED` has its (with under a minute of
+  it, none, said as cut), and serve says of room only what the rule says: its
+  `for` and numbers, the one step tried and whether a replay with it still
+  caught the incident (`for 5m: 10m misses`, `> 0.9: 1.08 still catches`),
+  never how far the history says it could go, what a value reached, or how
+  long a stretch held: the report's `rooms` has `next_ns`, `next` and
+  `next_caught` and `little` and none of `longest_ns`, `held_ns`, `from_ns`,
+  `reached` or `most`.
 - `INTERVALS=true` (the action's `intervals`): each precision has the 95%
   range it could be in beside it (`--intervals`), `precision_interval` in
   the report. Through lapilli serve it is the request's `intervals`.

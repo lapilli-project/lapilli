@@ -19,6 +19,7 @@ import (
 	"lapilli.dev/internal/prom"
 	"lapilli.dev/internal/replay"
 	"lapilli.dev/internal/rules"
+	"lapilli.dev/internal/source"
 	"lapilli.dev/internal/verdict"
 )
 
@@ -162,13 +163,19 @@ func (s *Server) runBacktest(ctx context.Context, b ledger.Backtest, body []byte
 			}
 		}
 	}()
-	cmp, err := s.backtestCompared(rctx, pr, from, to, o)
+	cmp, judged, err := s.backtestCompared(rctx, pr, from, to, o)
 	// Held to the incidents, the record of the rules left alone read, and
 	// those it can't settle replayed, while the job can still cancel it.
 	var held *leftAloneHeld
 	if err == nil && pr.failMissed {
 		// Within what is left of --backtest-timeout, not another of it.
 		held, err = s.holdPrepared(rctx, cmp, pr, from, to, o, s.backtestTimeout()-s.now().Sub(start))
+	}
+	// Room last, so that holding the change to the incidents never loses
+	// time to it: within half of what is left, and not at all with under a
+	// minute (said as cut).
+	if err == nil && pr.room && !unfinishedCompared(cmp) {
+		s.backtestRooms(rctx, cmp, pr, judged, s.backtestTimeout()-s.now().Sub(start))
 	}
 	cancel()
 	<-watching
@@ -211,12 +218,46 @@ func (s *Server) backtestLooked(ctx context.Context, id string, n int) (bool, er
 // backtestCompared replays a backtest's rules over [from, to), with serve's
 // access through the lane, judged by serve's record, its firings kept for
 // the Markdown's counts.
-func (s *Server) backtestCompared(ctx context.Context, pr *prepared, from, to time.Time, o verdict.Options) (*verdict.Comparison, error) {
+func (s *Server) backtestCompared(ctx context.Context, pr *prepared, from, to time.Time, o verdict.Options) (*verdict.Comparison, verdict.Options, error) {
 	if len(pr.gone)+len(pr.came) == 0 && len(pr.recording) == 0 {
 		return &verdict.Comparison{From: from, To: to, Same: len(pr.same), ChangedOnly: true,
-			Rules: []verdict.RuleChange{}, Incidents: []verdict.IncidentChange{}}, nil
+			Rules: []verdict.RuleChange{}, Incidents: []verdict.IncidentChange{}}, o, nil
 	}
-	return s.replayComparedRoom(ctx, s.btPort.lane, s.btPort.parallel, pr.gone, pr.came, len(pr.same), from, to, s.backtestTimeout(), o, pr.room)
+	return s.replayComparedBy(ctx, s.btPort.lane, s.btPort.parallel, pr.gone, pr.came, len(pr.same), from, to, s.backtestTimeout(), o)
+}
+
+// minRoomTime is the least time left that room is looked at in.
+const minRoomTime = time.Minute
+
+// backtestRooms looks at how much room the catches of the rules that differ
+// have (source.CompareRooms) within half of left, the time the backtest has
+// left after holding the change to the incidents; with less than
+// minRoomTime of it, none is looked at and the comment says it was cut. The
+// rules that read a recording rule that differ are read first, so that they
+// are looked at as the rules that differ are.
+func (s *Server) backtestRooms(ctx context.Context, cmp *verdict.Comparison, pr *prepared, judged verdict.Options, left time.Duration) {
+	s.readRecording(cmp, pr)
+	budget := left / 2
+	if budget < minRoomTime {
+		cmp.SetRooms(nil, nil, true, true)
+		return
+	}
+	rctx, cancel := context.WithTimeout(ctx, budget)
+	defer cancel()
+	if _, err := source.CompareRooms(rctx, s.btPort.lane, []replay.Version{{Rules: pr.gone}}, []replay.Version{{Rules: pr.came}}, cmp, judged, judged, s.cfg.Step, s.btPort.parallel); err != nil && rctx.Err() == nil {
+		s.log.Warn("backtest lane: looking at room in the catches", "err", err)
+	}
+}
+
+// readRecording sets what the comparison says of the recording rules that
+// differ and the rules that read them, once.
+func (s *Server) readRecording(cmp *verdict.Comparison, pr *prepared) {
+	if pr.recordingRead {
+		return
+	}
+	pr.recordingRead = true
+	cmp.Recording, cmp.JudgedBy, cmp.ChangedOnly = slices.Clone(pr.recording), verdict.JudgedByServe, true
+	cmp.ReadRecording(pr.reads)
 }
 
 // unreadByServe is, in a backtest's comment, why a rule whose query the
@@ -258,8 +299,7 @@ func scrubFor(own map[string]bool) func(string) string {
 func (s *Server) backtestResult(ctx context.Context, cmp *verdict.Comparison, pr *prepared, held *leftAloneHeld, o verdict.Options, titles bool) ([]byte, string) {
 	// A copy: what the rules that read them were replayed through is set on
 	// the comparison's, not on the request's.
-	cmp.Recording, cmp.JudgedBy, cmp.ChangedOnly = slices.Clone(pr.recording), verdict.JudgedByServe, true
-	cmp.ReadRecording(pr.reads)
+	s.readRecording(cmp, pr)
 	if len(pr.passedOver) > 0 {
 		cmp.PassedOver = pr.passedOver
 	}
@@ -291,14 +331,12 @@ func (s *Server) backtestResult(ctx context.Context, cmp *verdict.Comparison, pr
 		cmp.ByWeeks()
 	}
 	verdict.ForComment(cmp, unreadByServe, scrubFor(pr.reasons), nil)
-	// A room's labels are those of a series a rule read: no label is said.
-	for i := range cmp.Rooms {
-		cmp.Rooms[i].After.Labels = nil
-		if cmp.Rooms[i].Before != nil {
-			b := *cmp.Rooms[i].Before
-			b.Labels = nil
-			cmp.Rooms[i].Before = &b
-		}
+	// A room says what the rule says and whether a step caught the incident
+	// again, no value the history answered (RoomsFromRuleOnly), as near
+	// misses are left out: what a backtest learns of the history comes a bit
+	// at a time, as a rule fires or doesn't.
+	if cmp.RoomCounts != nil {
+		cmp.RoomsFromRuleOnly()
 	}
 	cmp.Unreplayed = cmp.UnreplayedRules()
 	if pr.intervals {
@@ -397,6 +435,28 @@ func reportForPullRequest(c *verdict.Comparison) ([]byte, error) {
 			for _, k := range []string{"firings", "incidents", "settings", "noisy_at", "hours", "impact_short", "near_misses", "near_misses_cut",
 				"unrecorded", "suggestions", "extras", "rules_changed"} {
 				delete(rep, k)
+			}
+		}
+	}
+	// A room's values the history gave stay out of the JSON too, as the
+	// Markdown leaves them.
+	if rooms, ok := m["rooms"].([]any); ok {
+		for _, x := range rooms {
+			row, _ := x.(map[string]any)
+			for _, side := range []string{"before", "after"} {
+				r, _ := row[side].(map[string]any)
+				if f, ok := r["by_for"].(map[string]any); ok {
+					delete(f, "longest_ns")
+					delete(f, "held_ns")
+					delete(f, "from_ns")
+				}
+				nums, _ := r["by_number"].([]any)
+				for _, y := range nums {
+					if n, ok := y.(map[string]any); ok {
+						delete(n, "reached")
+						delete(n, "most")
+					}
+				}
 			}
 		}
 	}

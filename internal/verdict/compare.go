@@ -90,9 +90,12 @@ type Comparison struct {
 	// SetRooms); RoomsCut says the bounds or the time ran out before every
 	// incident was looked at. RoomCounts, the tally, is Summary.Rooms: nil
 	// without --room.
-	Rooms      []CompareRoom `json:"rooms,omitempty"`
+	Rooms      []CompareRoom `json:"rooms,omitzero"`
 	RoomsCut   bool          `json:"rooms_cut,omitempty"`
 	RoomCounts *RoomTally    `json:"-"`
+	// RoomsFromRule says the rooms hold only what the rule says and the
+	// yes or no of a replay (RoomsFromRuleOnly), and are written so.
+	RoomsFromRule bool `json:"-"`
 	// TrackRecord is how the changes to rules lapilli serve measured came
 	// out against their backtests, when it is given: set by serve for a
 	// pull request backtested through it and for its MCP's compare, never

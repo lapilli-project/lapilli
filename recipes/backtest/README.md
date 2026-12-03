@@ -216,9 +216,13 @@ And, as wanted:
   the rule's `for` and its numbers could go and still catch them, before
   and after (`lapilli verdict --compare --room`;
   [compare.md](../../docs/compare.md#still-caught-with-little-room-now)).
-  It nothing fails on. It costs questions of the history, within the
-  run's timeout. With `LAPILLI_SERVE`, the request's `room`, asked again
-  without it of a serve that doesn't know it, as `BY_WEEK`.
+  Nothing fails on it. It costs questions of the history, within the
+  run's timeout. With `LAPILLI_SERVE`, the request's `room`: serve says only
+  what the rule says (its `for` and numbers, the one step tried, and whether
+  a replay with it still caught the incident), not how far the history says
+  it could go. A serve that doesn't know a field (`by_week`, `intervals` or
+  `room`) refuses the request naming it; the recipe says so and asks again
+  without that field alone, three times at most.
 - `STATUS=true` (or `1`): a commit status on the pull request's head
   commit too, `lapilli/backtest` (`lapilli/backtest/KEY` with a `KEY` of
   its own), success or failure as the job ends, with why, linking to the

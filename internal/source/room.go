@@ -49,10 +49,33 @@ func roomLookedAt(rep *verdict.Report, only map[string]bool) []verdict.IncidentR
 	return out
 }
 
+// RoomPair is a rule and an incident, by its id and start.
+type RoomPair struct {
+	ID    string
+	Start time.Time
+	Rule  string
+}
+
+// roomCatchers are the first few rules that aren't noisy that caught an
+// incident, of those in only when it isn't nil.
+func roomCatchers(ir verdict.IncidentResult, only map[string]bool) []string {
+	var catchers []string
+	for _, c := range ir.CaughtBy {
+		if !c.Noisy && (only == nil || only[c.Rule]) && !slices.Contains(catchers, c.Rule) && len(catchers) < roomEach {
+			catchers = append(catchers, c.Rule)
+		}
+	}
+	return catchers
+}
+
 // RoomOptions narrow what RoomsOf looks at.
 type RoomOptions struct {
 	// Only are the rules looked at; nil, every rule.
 	Only map[string]bool
+	// Pairs, when not nil, are the incidents and rules looked at, and no
+	// others: a rule is looked at only for an incident it has a pair with,
+	// as the side after a change picked them for the side before it.
+	Pairs map[RoomPair]bool
 	// Incidents are the incidents looked at, of rep, in place of the first
 	// twenty a rule looked at caught; nil, those.
 	Incidents []verdict.IncidentResult
@@ -137,11 +160,9 @@ func RoomsOf(ctx context.Context, h replay.History, versions []replay.Version, r
 			named[r.Name]++
 		}
 		// The first few rules that aren't noisy that caught it.
-		var catchers []string
-		for _, c := range ir.CaughtBy {
-			if !c.Noisy && (ro.Only == nil || ro.Only[c.Rule]) && !slices.Contains(catchers, c.Rule) && len(catchers) < roomEach {
-				catchers = append(catchers, c.Rule)
-			}
+		catchers := roomCatchers(ir, ro.Only)
+		if ro.Pairs != nil {
+			catchers = slices.DeleteFunc(catchers, func(r string) bool { return !ro.Pairs[RoomPair{ir.ID, ir.Start, r}] })
 		}
 		for _, r := range rs {
 			rr, ok := results[r.Name]
@@ -376,43 +397,45 @@ func RoomsOf(ctx context.Context, h replay.History, versions []replay.Version, r
 // CompareRooms looks at the room of the rules that differ in a comparison
 // (--compare --room): of the first twenty incidents a rule that differs
 // (changed or added) catches after the change, five such rules for each,
-// the room of those rules on the side after the change (versions after),
-// and the room of the same rules for the same incidents on the side before
-// it (versions before). Each side has the bounds Rooms has. It sets the
-// comparison's Rooms (verdict.Comparison.SetRooms), cut when either side
-// wasn't looked at fully; done is false then, and err says why when a
-// question failed or ctx ran out.
+// the room of those rules on the side after the change (versions after,
+// judged with oa), and the room of exactly the same rules for the same
+// incidents on the side before it (versions before, judged with ob). Each
+// side has the bounds Rooms has. It sets the comparison's Rooms
+// (verdict.Comparison.SetRooms), cut when either side wasn't looked at
+// fully, the side before apart: a rule that caught before and has no room
+// there isn't then known to have had none. done is false then, and err says
+// why when a question failed or ctx ran out.
 func CompareRooms(ctx context.Context, h replay.History, before, after []replay.Version, c *verdict.Comparison,
-	o verdict.Options, step time.Duration, parallel int) (done bool, err error) {
+	ob, oa verdict.Options, step time.Duration, parallel int) (done bool, err error) {
 	if c.Before == nil || c.After == nil {
-		c.SetRooms(nil, nil, false)
+		c.SetRooms(nil, nil, false, false)
 		return true, nil
 	}
 	only := map[string]bool{}
 	for _, rc := range c.Rules {
-		if rc.After != nil && !rc.ByRecording {
+		if rc.After != nil {
 			only[rc.Rule] = true
 		}
 	}
 	// The incidents of the side after the change, and the same ones of the
 	// side before it: both were judged against the same incidents.
 	picked := roomLookedAt(c.After, only)
-	var was []verdict.IncidentResult
+	was := []verdict.IncidentResult{}
+	pairs := map[RoomPair]bool{}
 	for _, ir := range picked {
-		i := slices.IndexFunc(c.Before.Incidents, func(b verdict.IncidentResult) bool { return b.ID == ir.ID && b.Start.Equal(ir.Start) })
-		if i >= 0 {
+		for _, r := range roomCatchers(ir, only) {
+			pairs[RoomPair{ir.ID, ir.Start, r}] = true
+		}
+		if i := slices.IndexFunc(c.Before.Incidents, func(b verdict.IncidentResult) bool { return b.ID == ir.ID && b.Start.Equal(ir.Start) }); i >= 0 {
 			was = append(was, c.Before.Incidents[i])
 		}
 	}
 	if picked == nil {
 		picked = []verdict.IncidentResult{}
 	}
-	if was == nil {
-		was = []verdict.IncidentResult{}
-	}
-	now, doneNow, errNow := RoomsOf(ctx, h, after, c.After, o, step, parallel, RoomOptions{Only: only, Incidents: picked})
-	prior, doneThen, errThen := RoomsOf(ctx, h, before, c.Before, o, step, parallel, RoomOptions{Only: only, Incidents: was})
-	c.SetRooms(prior, now, !doneNow || !doneThen)
+	now, doneNow, errNow := RoomsOf(ctx, h, after, c.After, oa, step, parallel, RoomOptions{Only: only, Incidents: picked})
+	prior, doneThen, errThen := RoomsOf(ctx, h, before, c.Before, ob, step, parallel, RoomOptions{Only: only, Incidents: was, Pairs: pairs})
+	c.SetRooms(prior, now, !doneNow, !doneThen)
 	return doneNow && doneThen, cmpErr(errNow, errThen)
 }
 

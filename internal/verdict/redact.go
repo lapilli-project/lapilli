@@ -1014,7 +1014,7 @@ func (x *Redactor) Comparison(c *Comparison) *Comparison {
 	if c.Rooms != nil {
 		out.Rooms = make([]CompareRoom, len(c.Rooms))
 		for i, cr := range c.Rooms {
-			r := CompareRoom{Incident: x.alias("incident", cr.Incident), Start: cr.Start, Rule: x.alias("rule", cr.Rule), After: x.room(cr.After)}
+			r := CompareRoom{Incident: x.alias("incident", cr.Incident), Start: cr.Start, Rule: x.alias("rule", cr.Rule), After: x.room(cr.After), BeforeCut: cr.BeforeCut, New: slices.Clone(cr.New)}
 			if cr.Before != nil {
 				b := x.room(*cr.Before)
 				r.Before = &b

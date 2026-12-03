@@ -1857,19 +1857,20 @@ func (s *Server) replayChange(ctx context.Context, gone, came []rules.Rule, same
 // firings kept: a pull request's backtest's, in the lane (backtestResult),
 // counts them.
 func (s *Server) replayCompared(ctx context.Context, h replay.History, parallel int, gone, came []rules.Rule, same int, from, to time.Time, timeout time.Duration, o verdict.Options) (*verdict.Comparison, error) {
-	return s.replayComparedRoom(ctx, h, parallel, gone, came, same, from, to, timeout, o, false)
+	cmp, _, err := s.replayComparedBy(ctx, h, parallel, gone, came, same, from, to, timeout, o)
+	return cmp, err
 }
 
-// replayComparedRoom is replayCompared that, with room, looks at how much
-// room the catches of the rules that differ have too (source.CompareRooms),
-// within the same timeout, as a pull request's backtest asks (room).
-func (s *Server) replayComparedRoom(ctx context.Context, h replay.History, parallel int, gone, came []rules.Rule, same int, from, to time.Time, timeout time.Duration, o verdict.Options, room bool) (*verdict.Comparison, error) {
+// replayComparedBy is replayCompared that also gives the options the two
+// sides were judged by (the incidents of the ledger, their period and
+// graph), which looking at room in their catches needs again.
+func (s *Server) replayComparedBy(ctx context.Context, h replay.History, parallel int, gone, came []rules.Rule, same int, from, to time.Time, timeout time.Duration, o verdict.Options) (*verdict.Comparison, verdict.Options, error) {
 	rctx, cancel := context.WithTimeout(s.askedFor(ctx), timeout)
 	defer cancel()
 	ran, fired := replay.RunEach(rctx, h, [][]replay.Version{{{Rules: gone}}, {{Rules: came}}}, from, to, s.cfg.Step, parallel)
 	plain, o, err := s.judgedAgainst(ctx, from, to, o)
 	if err != nil {
-		return nil, err
+		return nil, o, err
 	}
 	o.SomeRules = true
 	var changed []string
@@ -1879,14 +1880,7 @@ func (s *Server) replayComparedRoom(ctx context.Context, h replay.History, paral
 	cmp := verdict.Compare(verdict.Judge(ran[0], fired[0], plain, o), verdict.Judge(ran[1], fired[1], plain, o), changed, same)
 	cmp.ChangedOnly = true
 	cmp.LabelRules(gone, came)
-	if room && rctx.Err() == nil {
-		// Cut, not failed, when the bounds or the time run out: the
-		// comment says so.
-		if _, err := source.CompareRooms(rctx, h, []replay.Version{{Rules: gone}}, []replay.Version{{Rules: came}}, cmp, o, s.cfg.Step, parallel); err != nil && rctx.Err() == nil {
-			s.log.Warn("looking at room in a backtest's catches", "err", err)
-		}
-	}
-	return cmp, nil
+	return cmp, o, nil
 }
 
 // judgedAgainst is what a replay over [from, to) is judged by: the

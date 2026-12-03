@@ -30,9 +30,11 @@
   it before too. `rooms` and `rooms_cut` in `--json`, the counts as the
   summary's `rooms`, a "Still caught, with little room now" section in
   `--markdown` (folded past ten rows), hidden by `--redact`. Within
-  `--timeout`, nothing fails on it, and `--room` now goes with `--compare` and
-  `--by-week`. `ROOM=true` in the backtest recipes (the action's `room`), `room`
-  in a backtest asked of `lapilli serve` and in MCP's `compare`. Without
+  `--timeout`, nothing fails on it, and `--room` now goes with `--compare` (and
+  `--by-week`, which goes only with `--compare`), not with `--incident`. `ROOM=true` in the backtest recipes (the action's `room`), `room`
+  in a backtest asked of `lapilli serve` (which says only what the rule says and
+  whether a replay with the one step still caught the incident, never what the
+  history answered) and in MCP's `compare`. Without
   `--room`, the report is as it was ([docs/compare.md](docs/compare.md#still-caught-with-little-room-now)).
 - The GitHub Action as its own repository for GitHub Marketplace,
   `lapilli-project/backtest-action`, released with each release by

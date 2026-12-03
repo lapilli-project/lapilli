@@ -367,6 +367,12 @@ func TestRoomsOfOnly(t *testing.T) {
 	if len(rooms) != 2 || rooms[0].Rule != "Edge" || rooms[1].Rule != "Edge" {
 		t.Errorf("only Edge: %+v", rooms)
 	}
+	// Pairs are the rules and incidents looked at, and no others.
+	pair := map[RoomPair]bool{{ID: "INC-1", Start: incs[0].Start, Rule: "Edge"}: true}
+	rooms, _, _ = RoomsOf(context.Background(), h, versions, rep, o, time.Minute, 4, RoomOptions{Pairs: pair})
+	if len(rooms) != 1 || rooms[0].Rule != "Edge" || rooms[0].Incident != "INC-1" {
+		t.Errorf("pairs: %+v", rooms)
+	}
 	// The incidents given are the ones looked at: not the first twenty.
 	rooms, _, _ = RoomsOf(context.Background(), h, versions, rep, o, time.Minute, 4, RoomOptions{Incidents: rep.Incidents[1:]})
 	if len(rooms) != 1 || rooms[0].Incident != "INC-2" {
@@ -397,7 +403,10 @@ func TestCompareRooms(t *testing.T) {
 	}
 	c := verdict.Compare(judge(append(slices.Clone(same), before...)), judge(append(slices.Clone(same), after...)), []string{"High", "High"}, 1)
 	c.Summarize(true)
-	done, err := CompareRooms(context.Background(), h, []replay.Version{{Rules: before}}, []replay.Version{{Rules: after}}, c, o, time.Minute, 4)
+	// A rule replayed for a recording rule that differs is looked at too: the
+	// change affects it, which is what a comparison is about.
+	c.Rules[0].ByRecording = true
+	done, err := CompareRooms(context.Background(), h, []replay.Version{{Rules: before}}, []replay.Version{{Rules: after}}, c, o, o, time.Minute, 4)
 	if !done || err != nil || c.RoomCounts == nil || c.RoomCounts.Looked != 1 || c.RoomCounts.LittleNow != 1 || len(c.Rooms) != 1 {
 		t.Fatalf("%v %v: %+v %+v", done, err, c.RoomCounts, c.Rooms)
 	}

@@ -944,12 +944,15 @@ func TestBacktestServeRecipeByWeekIntervals(t *testing.T) {
 		{"room", []serveAnswer{accepted}, []string{"ROOM=true"}, nil, nil, true, ""},
 		{"room off", []serveAnswer{accepted}, []string{"ROOM=false"}, nil, nil, nil, ""},
 		{"all", []serveAnswer{accepted}, []string{"BY_WEEK=1", "INTERVALS=true", "ROOM=1"}, true, true, true, ""},
-		{"serve takes no by_week", []serveAnswer{unknown("by_week"), accepted}, []string{"BY_WEEK=true", "INTERVALS=true"}, nil, nil, nil,
-			"asking again without them"},
+		// Only the field serve names is left out; the others it takes stay.
+		{"serve takes no by_week", []serveAnswer{unknown("by_week"), accepted}, []string{"BY_WEEK=true", "INTERVALS=true"}, nil, true, nil,
+			"asking again without it"},
 		{"serve takes no intervals", []serveAnswer{unknown("intervals"), accepted}, []string{"INTERVALS=true"}, nil, nil, nil,
-			"asking again without them"},
-		{"serve takes no room", []serveAnswer{unknown("room"), accepted}, []string{"ROOM=true", "BY_WEEK=true"}, nil, nil, nil,
-			"asking again without them"},
+			"asking again without it"},
+		{"serve takes no room", []serveAnswer{unknown("room"), accepted}, []string{"ROOM=true", "BY_WEEK=true"}, true, nil, nil,
+			"asking again without it"},
+		{"serve takes none of the three", []serveAnswer{unknown("by_week"), unknown("room"), unknown("intervals"), accepted}, []string{"BY_WEEK=1", "INTERVALS=1", "ROOM=1"}, nil, nil, nil,
+			"asking again without it"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			srv.answers(c.post, []serveAnswer{serveDone(serveMarkdown(changedSummary))})

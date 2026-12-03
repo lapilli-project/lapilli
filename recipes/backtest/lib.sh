@@ -2318,7 +2318,7 @@ actions_token() {
 # trouble, in serve's words where it has them.
 through_serve() {
   request || return 1
-  asked_again=
+  asked_again=0
   deadline=$(($(date +%s) + serve_wait))
   # The token is asked for, or read, for each request: an ID token is
   # taken within its hour, and a plain one may be rotated.
@@ -2348,12 +2348,19 @@ through_serve() {
           trouble "lapilli serve doesn't hold a change to the incidents (FAIL_MISSED): it needs lapilli 0.70.0 or later" "$tmp/serve.said"
           return 1
         fi
-        # Likewise one before the weeks, the ranges and the room: the comment
-        # is as it was without them, said once, and the request asked again.
-        if [ -n "$by_week$intervals$room" ] && [ -z "$asked_again" ] && grep -Eq 'unknown field "(by_week|intervals|room)"' "$tmp/serve.said"; then
-          asked_again=1
-          say "lapilli serve doesn't cut a backtest by week, give a precision its range or say which catches have little room (BY_WEEK, INTERVALS, ROOM): it needs a later lapilli; asking again without them"
-          if ! jq -c 'del(.by_week, .intervals, .room)' "$tmp/serve.json" >"$tmp/serve.again" || ! mv "$tmp/serve.again" "$tmp/serve.json"; then
+        # Likewise one before the weeks, the ranges or the room: the comment is
+        # as it was without what it doesn't know, and the request asked again
+        # without that field alone, each said, three times at most.
+        unknown_field=$(grep -Eo 'unknown field "(by_week|intervals|room)"' "$tmp/serve.said" | head -n 1 | sed -e 's/^unknown field "//' -e 's/"$//')
+        if [ -n "$unknown_field" ] && [ "$asked_again" -lt 3 ] && [ "$(jq --arg f "$unknown_field" 'has($f)' "$tmp/serve.json")" = true ]; then
+          asked_again=$((asked_again + 1))
+          case $unknown_field in
+            by_week) setting=BY_WEEK what="cut a backtest by week" ;;
+            intervals) setting=INTERVALS what="give a precision its range" ;;
+            room) setting=ROOM what="say which catches have little room" ;;
+          esac
+          say "lapilli serve doesn't $what ($setting): it needs a later lapilli; asking again without it"
+          if ! jq -c --arg f "$unknown_field" 'del(.[$f])' "$tmp/serve.json" >"$tmp/serve.again" || ! mv "$tmp/serve.again" "$tmp/serve.json"; then
             trouble "the request to lapilli serve couldn't be written again"
             return 1
           fi
