@@ -58,6 +58,15 @@
   same of the readers of LogQL against Loki 3.7.11's own parser: what the
   port takes of a Loki rule names its streams and reads within its bounds,
   and two Loki rules Lapilli reads as one are one AST to Loki.
+- CI fuzzes a pull request's changes: the fuzz tests they reach, through
+  the packages each one's tests build, twenty seconds each
+  (`test/fuzz.sh --changed`; not a required check). The weekly fuzzing
+  finds every fuzz test by its name, where a list in the workflow had left
+  eight out (the readers of parsed PromQL and LogQL, of Grafana's Loki
+  expressions and of Terraform, Loki's answers, a condition's comparisons
+  for near misses, event windows and the jobs an expression names), and
+  runs in three parts; a failing input is kept as the run's artifact.
+  `test/fuzz.sh` runs them by hand.
 
 ### Changed
 
@@ -113,6 +122,12 @@
   taking the label by an expression (`| json x="1"`), and a NUL byte, which
   Loki refuses wherever it stands, was read in a comment. A change between
   such forms is now backtested.
+- The weekly runs of `test/e2e/kubernetes-rules.sh` and
+  `test/e2e/rollouts.sh` against the latest Prometheus (`upstream.yml`)
+  made no Prometheus at all: the chart told the Prometheus resource the
+  image's tag, `latest`, as its version, and the operator makes none of a
+  version it can't read. The scripts tell it the version the image says it
+  is.
 
 ## [0.75.5] - 2026-12-03
 

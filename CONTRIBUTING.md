@@ -28,7 +28,8 @@ are skipped without them.
 go build ./cmd/lapilli   # the lapilli binary
 go test -timeout 20m ./...   # everything: ten minutes or more, most of it serve's; go test's own ten is too short
 test -z "$(gofmt -l .)" && go mod tidy -diff && go vet ./...   # as CI checks them
-(cd test/parsediff && go test -mod=mod ./...)   # the readers of PromQL and LogQL against Prometheus, MetricsQL and Loki; -fuzz FuzzPortGate, FuzzParsedSame, FuzzLogQLPortGate or FuzzLogQLParsedSame fuzzes
+(cd test/parsediff && go test -mod=mod ./...)   # the readers of PromQL and LogQL against Prometheus, MetricsQL and Loki
+test/fuzz.sh             # every fuzz test, two minutes each (FUZZTIME); --list names them, --changed takes paths on stdin
 test/e2e/run.sh          # the Helm chart on a kind cluster; needs Docker, kubectl, helm
 test/e2e/changes.sh      # changes to rules on a real Prometheus, Gitea, Grafana and Mimir; needs Docker, git, curl, jq
 test/e2e/loki.sh         # rules in LogQL replayed against a real Loki and Grafana; needs Docker, jq
@@ -124,8 +125,9 @@ firing fails on any machine.
     (`pages.yml`)
   - every day, govulncheck on the latest release (`latest-release.yml`);
     weekly, OpenSSF Scorecard
-  - weekly, the fuzz job, which includes `test/parsediff`'s four targets for
-    two minutes each
+  - on a pull request, the fuzz tests its changes reach, twenty seconds
+    each (`test/fuzz.sh --changed`; not a required check); weekly, every
+    fuzz test, `test/parsediff`'s too, for two minutes each
   - weekly, the end-to-end jobs that use real servers, in Docker and on
     kind (the chart's CronJob, the whole service, Kubernetes's default rules), against each server's
     latest image instead of the pinned one (`upstream.yml`).

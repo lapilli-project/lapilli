@@ -106,24 +106,8 @@ until_true() {
 }
 wait_until() { while [ "$(now)" -lt "$1" ]; do sleep 2; done; }
 
-prom_values=()
-if [ -n "${PROMETHEUS_IMAGE:-}" ]; then
-  if ! [[ $PROMETHEUS_IMAGE =~ ^[A-Za-z0-9][A-Za-z0-9._/:@-]*$ ]]; then
-    echo "PROMETHEUS_IMAGE is not an image reference: '$PROMETHEUS_IMAGE'" >&2
-    exit 2
-  fi
-  ref=$PROMETHEUS_IMAGE sha='' tag='' registry=docker.io
-  case $ref in *@sha256:*) sha=${ref#*@} ref=${ref%%@*} ;; esac
-  case ${ref##*/} in *:*) tag=${ref##*:} ref=${ref%:*} ;; esac
-  repository=$ref
-  case ${ref%%/*} in
-    *.* | *:* | localhost) if [[ $ref == */* ]]; then registry=${ref%%/*} repository=${ref#*/}; fi ;;
-  esac
-  prom_values=(--set-string "prometheus.prometheusSpec.image.registry=$registry"
-    --set-string "prometheus.prometheusSpec.image.repository=$repository"
-    --set-string "prometheus.prometheusSpec.image.tag=$tag" --set-string "prometheus.prometheusSpec.image.sha=$sha")
-  echo "PROMETHEUS_IMAGE=$PROMETHEUS_IMAGE"
-fi
+# shellcheck source=test/e2e/kps-lib.sh
+. test/e2e/kps-lib.sh
 
 go build -o "$work/lapilli" ./cmd/lapilli
 go install sigs.k8s.io/kind@v0.33.0
