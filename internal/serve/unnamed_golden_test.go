@@ -206,6 +206,11 @@ func unnamedUnchanged(t *testing.T, s *Server, key string, restarted bool) {
 	dir := filepath.Join("testdata", "unnamed-signal")
 	for name, body := range got {
 		body = unnamedNormal(body)
+		if !*updateUnnamed && strings.HasSuffix(name, ".html") {
+			// The incident's backtest section, which the page has since
+			// (docs/design/servequestions.md).
+			body = withoutBacktest(body)
+		}
 		if !*updateUnnamed && strings.Contains(name, "summary") {
 			// What docs/design/signals.md adds to the summary, beside what
 			// it said before, for every ledger: each row's unjudged, held
@@ -234,6 +239,16 @@ func unnamedUnchanged(t *testing.T, s *Server, key string, restarted bool) {
 			t.Errorf("%s differs from the release before named signals:\n%s", name, firstDiff(wantS, body))
 		}
 	}
+}
+
+// withoutBacktest is a page without an incident's backtest section.
+func withoutBacktest(x string) string {
+	if i := strings.Index(x, `<section class="card" id="backtest">`); i >= 0 {
+		if j := strings.Index(x[i:], "</section>\n"); j >= 0 {
+			x = x[:i] + strings.TrimPrefix(x[i+j+len("</section>\n"):], "\n")
+		}
+	}
+	return x
 }
 
 // withoutStatus is a page without its status lines, which say what this
