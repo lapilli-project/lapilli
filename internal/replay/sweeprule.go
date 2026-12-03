@@ -50,9 +50,41 @@ func SweepRule(ctx context.Context, h History, in verdict.SweepInput, step time.
 	} else {
 		in.Why = why
 	}
+	// The number and the "for" the rule had before a change are tried too,
+	// so that the rule before is a row.
+	if in.Before != nil {
+		if bound != nil && !slices.Contains(numbers, in.Before.Number) {
+			numbers = append(numbers, in.Before.Number)
+			slices.Sort(numbers)
+			if !bound.Lowers() {
+				slices.Reverse(numbers)
+			}
+		}
+		if !slices.Contains(fors, in.Before.For) {
+			fors = append(fors, in.Before.For)
+			slices.Sort(fors)
+		}
+	}
 	for _, n := range numbers {
 		for _, d := range fors {
 			in.Runs = append(in.Runs, verdict.SweepRun{Number: n, For: d})
+		}
+	}
+	// Held to the pairs nearest the rule as it is, and the history asked
+	// for no number or "for" of the others.
+	var keep map[SweepKey]bool
+	if in.MaxPairs > 0 && len(in.Runs) > in.MaxPairs {
+		in.Runs, in.LeftOut = nearestPairs(in, numbers, fors, bound != nil)
+		keep = map[SweepKey]bool{}
+		numbers, fors = nil, nil
+		for _, run := range in.Runs {
+			keep[SweepKey{run.Number, run.For}] = true
+			if !slices.Contains(numbers, run.Number) {
+				numbers = append(numbers, run.Number)
+			}
+			if !slices.Contains(fors, run.For) {
+				fors = append(fors, run.For)
+			}
 		}
 	}
 	// Each pair is judged as it is fired, and its firings let go of: a sweep
@@ -66,6 +98,9 @@ func SweepRule(ctx context.Context, h History, in verdict.SweepInput, step time.
 		// and the keep_firing_for), so a row is what verdict says. One at
 		// a time, to hold one's firings.
 		for _, d := range fors {
+			if keep != nil && !keep[SweepKey{0, d}] {
+				continue
+			}
 			rd := r
 			rd.For = d
 			ran, fs := Run(ctx, h, []Version{{Rules: []rules.Rule{rd}}}, from, to, step, 1)
@@ -82,10 +117,81 @@ func SweepRule(ctx context.Context, h History, in verdict.SweepInput, step time.
 			judge.Add(0, d, fs)
 		}
 	} else {
-		err := Sweep(ctx, h, r, bound, numbers, fors, from, to, step, func(k SweepKey, fs []firing.Firing) { judge.Add(k.Number, k.For, fs) })
+		err := Sweep(ctx, h, r, bound, numbers, fors, from, to, step, func(k SweepKey, fs []firing.Firing) {
+			if keep == nil || keep[k] {
+				judge.Add(k.Number, k.For, fs)
+			}
+		})
 		if err != nil {
 			return nil, err
 		}
 	}
 	return judge.Report(), nil
+}
+
+// nearestPairs are the in.MaxPairs pairs of in.Runs nearest the rule as it
+// is: by how many steps of the number it is from the rule's own among the
+// numbers, then how many steps of the "for" among the "for"s, the rule as it
+// is and in.Before always among them; in the order of in.Runs. left is how
+// many it left out. numbers and fors are those tried, in order.
+func nearestPairs(in verdict.SweepInput, numbers []float64, fors []time.Duration, swept bool) (kept []verdict.SweepRun, left int) {
+	nowN, nowF := 0, slices.Index(fors, in.Rule.For)
+	if swept && in.Bound != nil {
+		nowN = slices.Index(numbers, in.Bound.Value)
+	}
+	must := func(run verdict.SweepRun) bool {
+		own := run.For == in.Rule.For && (!swept || in.Bound == nil || run.Number == in.Bound.Value)
+		before := in.Before != nil && run.For == in.Before.For && (!swept || run.Number == in.Before.Number)
+		return own || before
+	}
+	type scored struct {
+		run          verdict.SweepRun
+		number, step int
+		at           int
+	}
+	var all []scored
+	for i, run := range in.Runs {
+		n := 0
+		if swept {
+			n = abs(slices.Index(numbers, run.Number) - nowN)
+		}
+		all = append(all, scored{run, n, abs(slices.Index(fors, run.For) - nowF), i})
+	}
+	var rest []scored
+	room := in.MaxPairs
+	pick := map[int]bool{}
+	for _, x := range all {
+		if must(x.run) {
+			pick[x.at] = true
+			room--
+		} else {
+			rest = append(rest, x)
+		}
+	}
+	slices.SortStableFunc(rest, func(a, b scored) int {
+		if a.number != b.number {
+			return a.number - b.number
+		}
+		return a.step - b.step
+	})
+	for _, x := range rest {
+		if room <= 0 {
+			break
+		}
+		pick[x.at] = true
+		room--
+	}
+	for i, run := range in.Runs {
+		if pick[i] {
+			kept = append(kept, run)
+		}
+	}
+	return kept, len(in.Runs) - len(kept)
+}
+
+func abs(n int) int {
+	if n < 0 {
+		return -n
+	}
+	return n
 }

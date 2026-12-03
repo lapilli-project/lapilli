@@ -166,6 +166,17 @@ Before a change to the rules:
                       back from the period's end: in each, how many black
                       stones before and after, and the incidents lost or
                       gained, and in how many weeks black stones are fewer
+  --sweep-changed     with --compare, sweep the numbers around each rule the
+                      change tunes: a rule that moves its number, its "for"
+                      or both and nothing else of its condition. As --sweep
+                      does, the rule after the change with other numbers
+                      and "for"s, the rule before among them, judged
+                      against the incidents, with the last 7 days kept
+                      apart to see whether a row better than the change
+                      holds. Three rules at most, the first by name; the
+                      others are counted. It picks nothing. Needs
+                      --incidents or --impact; within --timeout. Not with
+                      --sweep, --incident, --metrics or --csv
   --markdown          with --compare, the report as Markdown, to post on a
                       pull request or a merge request: under 64,000
                       characters, and what comes from the rules written so

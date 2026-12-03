@@ -171,6 +171,9 @@ inputs:
   room:
     description: true adds to the comment which catches the change keeps with little room now that they didn't have before, of the incidents a rule that differs still catches (lapilli's --room, with incidents or impact). With serve-url, the request's room; a serve without the field is asked again without it.
     default: "false"
+  sweep:
+    description: true adds to the comment the numbers around each rule the change tunes (a rule that moves its number, its for or both and nothing else of its condition), folded, one table a rule, three at most, the rule before among the rows, judged by the incidents, with the last 7 days kept apart (lapilli's --sweep-changed, with incidents or impact). With serve-url, the request's sweep; a serve without the field is asked again without it.
+    default: "false"
   intervals:
     description: true gives each precision in the comment the range it could be in, 95% (lapilli's --intervals). With serve-url, the request's intervals; a serve without the field is asked again without it.
     default: "false"
@@ -235,6 +238,7 @@ runs:
         BY_WEEK: ${{ inputs.by-week }}
         INTERVALS: ${{ inputs.intervals }}
         ROOM: ${{ inputs.room }}
+        SWEEP: ${{ inputs.sweep }}
         STATUS: ${{ inputs.status }}
         PROMTOOL: ${{ inputs.promtool }}
         GITHUB_LOGIN: ${{ inputs.login }}

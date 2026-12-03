@@ -31,6 +31,28 @@
   effect now, in every language, and MCP's `incident` returns `rooms` and
   `caught_barely`. Without `--room`, the report is as it was
   ([docs/design/room.md](docs/design/room.md)).
+- `lapilli verdict --compare --sweep-changed` sweeps the numbers around each
+  rule a change tunes: of the rules that differ, those that move their
+  number, their `for` or both and nothing else of their condition (not a
+  changed expression, an added or removed rule, or anything else that changes how it fires, such as `keep_firing_for` or labels; a Grafana
+  rule only for its `for`), three at most by name. Each is swept as `--sweep`
+  sweeps a rule, the rule after the change with other round numbers and
+  `for`s, judged against the incidents with the last 7 days kept apart, the
+  number and `for` it had before added to the grid so the rule before is a
+  row (`before` in the JSON, `← before the change`) beside the change. A
+  table for each rule, and a line saying whether a row better than the
+  change holds on the last 7 days; `sweeps`, `sweeps_more` and `sweeps_cut`
+  in `--json`, the counts as the summary's `sweeps`, folded tables in
+  `--markdown` after the rooms, the rule aliased by `--redact`. It needs `--incidents`
+  or `--impact`, is refused with `--sweep`, `--incident`, `--metrics` and
+  `--csv`, picks nothing and fails nothing, within `--timeout`. `SWEEP=true`
+  in the backtest recipes (the action's `sweep`), `sweep` in a backtest asked
+  of `lapilli serve`, whose pairs count toward the 50 rules a backtest
+  replays with the rules that differ (the nearest to the change kept, the
+  rest said left out) and which says only counts judged from firings, made
+  after the room within half of the time left, and in MCP's `compare`.
+  Without it, the report is as it was
+  ([docs/compare.md](docs/compare.md#the-numbers-around-a-change)).
 - `lapilli verdict --compare --room` says which catches a change keeps with
   little room now: of the incidents a rule that differs (changed or added)
   still catches after the change, the first twenty, it works out the room of

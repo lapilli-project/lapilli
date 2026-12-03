@@ -177,6 +177,11 @@ func (s *Server) runBacktest(ctx context.Context, b ledger.Backtest, body []byte
 	if err == nil && pr.room && !unfinishedCompared(cmp) {
 		s.backtestRooms(rctx, cmp, pr, judged, s.backtestTimeout()-s.now().Sub(start))
 	}
+	// The sweep after the room, within half of what is left then, so that
+	// neither the incidents nor the room lose time to it.
+	if err == nil && pr.sweep && !unfinishedCompared(cmp) {
+		s.backtestSweeps(rctx, cmp, pr, judged, s.backtestTimeout()-s.now().Sub(start))
+	}
 	cancel()
 	<-watching
 	switch {
@@ -246,6 +251,45 @@ func (s *Server) backtestRooms(ctx context.Context, cmp *verdict.Comparison, pr 
 	defer cancel()
 	if _, err := source.CompareRooms(rctx, s.btPort.lane, []replay.Version{{Rules: pr.gone}}, []replay.Version{{Rules: pr.came}}, cmp, judged, judged, s.cfg.Step, s.btPort.parallel); err != nil && rctx.Err() == nil {
 		s.log.Warn("backtest lane: looking at room in the catches", "err", err)
+	}
+}
+
+// minSweepTime is the least time left that the rules a change tunes are
+// swept in.
+const minSweepTime = time.Minute
+
+// backtestSweeps sweeps the numbers around the rules the change tunes
+// (source.CompareSweeps) within half of left, the time the backtest has left
+// after holding the change to the incidents and looking at room; with less
+// than minSweepTime of it, none is swept and the comment says it was cut.
+// The pairs of numbers and "for"s count toward the rules a backtest replays
+// with those that differ: what the rules that differ leave of
+// backtestRules is shared among the rules swept, each keeping the pairs
+// nearest its change, so that a sweep learns of the history no more than a
+// pull request that wrote those rules would.
+func (s *Server) backtestSweeps(ctx context.Context, cmp *verdict.Comparison, pr *prepared, judged verdict.Options, left time.Duration) {
+	s.readRecording(cmp, pr)
+	tuned, more := verdict.Tunings(pr.gone, pr.came)
+	if len(tuned) == 0 {
+		cmp.SetSweeps(nil, 0, false)
+		return
+	}
+	pairs := backtestRules - max(len(pr.gone), len(pr.came))
+	budget := left / 2
+	if pairs < 2 {
+		// No room in the 50 rules a backtest replays: said as left out, not as
+		// time that ran out.
+		cmp.SetSweeps(nil, len(tuned)+more, false)
+		return
+	}
+	if budget < minSweepTime {
+		cmp.SetSweeps(nil, len(tuned)+more, true)
+		return
+	}
+	rctx, cancel := context.WithTimeout(ctx, budget)
+	defer cancel()
+	if _, err := source.CompareSweeps(rctx, s.btPort.lane, pr.gone, pr.came, cmp, judged, s.cfg.Step, pairs); err != nil && rctx.Err() == nil {
+		s.log.Warn("backtest lane: sweeping the numbers around the change", "err", err)
 	}
 }
 
@@ -435,6 +479,33 @@ func reportForPullRequest(c *verdict.Comparison) ([]byte, error) {
 			for _, k := range []string{"firings", "incidents", "settings", "noisy_at", "hours", "impact_short", "near_misses", "near_misses_cut",
 				"unrecorded", "suggestions", "extras", "rules_changed"} {
 				delete(rep, k)
+			}
+		}
+	}
+	// A sweep's row is counts of firings, whether each incident was caught
+	// and how soon, and the round numbers and "for"s of the rule: what is
+	// kept of it is listed, so that a field added later is not given out by
+	// being there.
+	if sweeps, ok := m["sweeps"].([]any); ok {
+		keep := func(x any, names ...string) {
+			if o, ok := x.(map[string]any); ok {
+				for k := range o {
+					if !slices.Contains(names, k) {
+						delete(o, k)
+					}
+				}
+			}
+		}
+		for _, x := range sweeps {
+			keep(x, "rule", "from", "to", "check_from", "number_swept", "why_not", "op", "rows", "left_out")
+			sw, _ := x.(map[string]any)
+			rows, _ := sw["rows"].([]any)
+			for _, y := range rows {
+				keep(y, "number", "for_ns", "now", "before", "on_front", "chosen", "checked", "checked_vs_now")
+				row, _ := y.(map[string]any)
+				for _, part := range []string{"chosen", "checked"} {
+					keep(row[part], "firings", "black", "no_record", "about", "caught", "delay_ns")
+				}
 			}
 		}
 	}

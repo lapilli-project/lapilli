@@ -216,7 +216,7 @@ JSON: `"by_week": [{"from", "to", "short", "before": {"firings", "white",
 
 ## The numbers around a change: `--compare … --sweep-changed`
 
-Status: accepted, built in its own pull request.
+Status: built.
 
 A pull request that moves a rule's number or its `for` picked one; the
 backtest says what that one does against the rule before. Whether a number
@@ -234,8 +234,11 @@ beside the change.
   same condition but for its one number (`SweepBound` reads a bound on
   both sides, the same but its value), or the same condition with another
   `for`, or both. Not a rule whose expression changes otherwise, one added
-  or taken away, or one whose labels, annotations or `keep_firing_for`
-  alone changed: there is nothing around it to sweep. A rule whose number
+  or taken away, or one that differs in anything else that changes how it fires or
+  what its alerts carry (`keep_firing_for`, labels, its group's interval,
+  query offset, limit or placement): there is nothing around it to sweep,
+  and the rule before, replayed with the rule after's settings, would be a
+  rule that never was. A rule whose number
   changed but whose number can't be swept (a Grafana rule, values that
   can't be read) isn't either: the rule before wouldn't be a row. At most
   three, the first by name; the report says how many more there were.

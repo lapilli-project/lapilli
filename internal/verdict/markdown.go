@@ -296,6 +296,9 @@ func CompareMarkdown(w io.Writer, c *Comparison, loc *time.Location) error {
 	if c.RoomCounts != nil {
 		parts = append(parts, roomsMarkdown(c))
 	}
+	if c.SweepCounts != nil {
+		parts = append(parts, sweepsMarkdown(c)...)
+	}
 	return writeParts(w, parts, MarkdownLimit)
 }
 
@@ -383,6 +386,9 @@ type mdPart struct {
 	head, foot string
 	rows       []string
 	noun       string
+	// heading says head is a heading held back for the next part written:
+	// it goes with the first of the parts after it that fits.
+	heading bool
 }
 
 // writeParts writes parts, at most limit bytes of them: what is left out
@@ -407,18 +413,25 @@ func writeParts(w io.Writer, parts []mdPart, limit int) error {
 		}
 		cuts = append(cuts, cut{noun, n})
 	}
+	held := ""
 	for _, p := range parts {
+		if p.heading {
+			held = p.head
+			continue
+		}
 		if len(p.rows) == 0 {
-			if b.Len()+len(p.head)+len(p.foot) <= room {
-				b.WriteString(p.head + p.foot)
+			if b.Len()+len(held)+len(p.head)+len(p.foot) <= room {
+				b.WriteString(held + p.head + p.foot)
+				held = ""
 			}
 			continue
 		}
-		if b.Len()+len(p.head)+len(p.rows[0])+len(p.foot) > room {
+		if b.Len()+len(held)+len(p.head)+len(p.rows[0])+len(p.foot) > room {
 			leave(p.noun, len(p.rows))
 			continue
 		}
-		b.WriteString(p.head)
+		b.WriteString(held + p.head)
+		held = ""
 		i := 0
 		for ; i < len(p.rows) && b.Len()+len(p.rows[i])+len(p.foot) <= room; i++ {
 			b.WriteString(p.rows[i])

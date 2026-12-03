@@ -1091,7 +1091,7 @@ them. A value of a label may be added too: `lapilli serve`'s
 `lapilli_incidents` and `lapilli_impact_windows` have a fourth `state`,
 `unreplayed`, from 0.72, for an incident that started before its ledger's
 first replayed time; `caught`, `noisy_only` and `missed` keep their
-meaning, and the four add up to the incidents listed. What isn't listed (`near_misses`, `rooms` and `rooms_cut` of a report or a comparison, `suggestions`, `unrecorded`,
+meaning, and the four add up to the incidents listed. What isn't listed (`near_misses`, `rooms` and `rooms_cut` of a report or a comparison, `sweeps`, `sweeps_more` and `sweeps_cut` of a comparison, `suggestions`, `unrecorded`,
 `unreplayed`, `hours`, `impact_short`, a rule's `unseen`, `no_data`, `for_outlasts`
 and `late`, an incident's `fired_after`, a firing's `after` and
 `held_from`, the report's `late_cut`, and the
@@ -1103,7 +1103,9 @@ of `--compare` its own too ([Pull request backtests in CI](pr-backtests.md), "Wh
 stable").
 The summary of `--compare` has `rooms` (`looked`, `little_now`, `little_before`,
 `cut`) only with `--room`: a field added in a minor release, left out as
-`weeks` is when it wasn't asked for.
+`weeks` is when it wasn't asked for. So does `sweeps` (`swept`, `better`,
+`more`, `cut`) only with `--sweep-changed`, and `sweeps`, `sweeps_more` and
+`sweeps_cut` of the comparison.
 
 ### The report's fields
 

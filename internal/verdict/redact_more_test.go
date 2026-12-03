@@ -94,6 +94,9 @@ func TestRedactEveryField(t *testing.T) {
 		"Unrecorded.Bound":          true, // "> 0.5": a number
 		"ByValue.Op":                true,
 		"RoomNumber.Op":             true,
+		"SweepReport.Op":            true, // the comparison swept: > or <=
+		"SweepReport.WhyNot":        true, // why a number isn't swept: Lapilli's own words
+		"SweepRow.CheckedVsNow":     true, // holds, same or worse
 		"Unreplayed.Side":           true, // before or after
 		"RecordingChange.Change":    true, // changed, added, removed
 		"RecordingNotReplayed.Why":  true, // why a rule wasn't written so: Lapilli's own words

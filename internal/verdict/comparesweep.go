@@ -1,0 +1,331 @@
+package verdict
+
+import (
+	"cmp"
+	"fmt"
+	"io"
+	"reflect"
+	"slices"
+	"strings"
+	"time"
+
+	"lapilli.dev/internal/rules"
+)
+
+// SweepsMost is the most rules a comparison sweeps (--compare
+// --sweep-changed): the first by name; the others are counted.
+const SweepsMost = 3
+
+// SweepsTitle is the lead of each rule's heading in the text and the
+// Markdown: "Around HighErrorRate's change".
+const SweepsTitle = "Around"
+
+// sweepsMdTitle is the heading of the sweeps in the Markdown.
+const sweepsMdTitle = "Around the changed rules"
+
+// A Tuning is a rule a change tunes: the rule after the change, and the
+// number and the "for" it had before.
+type Tuning struct {
+	// Rule is the rule after the change, the one a sweep replays.
+	Rule rules.Rule
+	// Before is its number and "for" before the change; the number is 0
+	// where the rule's number isn't swept (only its "for" differs).
+	Before SweepPair
+}
+
+// Tunings are the rules a change tunes, of the rules that differ: the same
+// condition but for its one number (SweepBound reads a bound on both sides,
+// the same but its value), the same condition with another "for", or both;
+// by name, as many as SweepsMost, and how many more there were. Not a rule
+// whose expression changes otherwise, one added or taken away, one whose
+// number changed but can't be swept (a Grafana rule's, values that can't be
+// read), or one whose labels, annotations or keep_firing_for alone differ:
+// there is nothing around it to sweep.
+func Tunings(gone, came []rules.Rule) (tuned []Tuning, more int) {
+	before := map[string]rules.Rule{}
+	for _, r := range gone {
+		if _, dup := before[r.Name]; dup {
+			before[r.Name] = rules.Rule{} // told apart by name or not at all
+			continue
+		}
+		before[r.Name] = r
+	}
+	var all []Tuning
+	for _, a := range came {
+		b, ok := before[a.Name]
+		if !ok || b.Name == "" || a.Unsupported != "" || b.Unsupported != "" {
+			continue
+		}
+		if t, ok := tuning(b, a); ok {
+			all = append(all, t)
+		}
+	}
+	slices.SortStableFunc(all, func(x, y Tuning) int { return strings.Compare(x.Rule.Name, y.Rule.Name) })
+	if len(all) > SweepsMost {
+		return all[:SweepsMost], len(all) - SweepsMost
+	}
+	return all, 0
+}
+
+// tuning says whether a is b with another number, another "for", or both,
+// and nothing about its condition changed.
+func tuning(b, a rules.Rule) (Tuning, bool) {
+	if !sameButTuned(b, a) {
+		return Tuning{}, false
+	}
+	if a.Graph != nil || b.Graph != nil {
+		// Only the "for" alone: a Grafana rule's number is in its steps.
+		if a.Graph == nil || b.Graph == nil || a.For == b.For || !reflect.DeepEqual(a.Graph, b.Graph) {
+			return Tuning{}, false
+		}
+		return Tuning{Rule: a, Before: SweepPair{For: b.For}}, true
+	}
+	if a.Expr == b.Expr {
+		if a.For == b.For {
+			return Tuning{}, false
+		}
+		t := Tuning{Rule: a, Before: SweepPair{For: b.For}}
+		if bound, _, ok := SweepBound(a); ok {
+			t.Before.Number = bound.Value
+		}
+		return t, true
+	}
+	ba, _, oka := SweepBound(a)
+	bb, _, okb := SweepBound(b)
+	if !oka || !okb || ba.Op != bb.Op || ba.At != bb.At || ba.Of != bb.Of || ba.Value == bb.Value && a.For == b.For {
+		return Tuning{}, false
+	}
+	// The condition apart from its number: written with the same one.
+	if a.WithBound(ba, 1).Expr != b.WithBound(bb, 1).Expr {
+		return Tuning{}, false
+	}
+	return Tuning{Rule: a, Before: SweepPair{Number: bb.Value, For: b.For}}, true
+}
+
+// sameButTuned says a is b but for its condition's number and its "for":
+// nothing else that changes how or when it fires, or what its alerts carry,
+// differs (its keep_firing_for, group, interval, query offset, limit,
+// placement, labels, group labels, source of data and what a Grafana rule
+// starts its alerts afresh on), so that the rule before, replayed with the
+// settings of the rule after, is the rule that was.
+func sameButTuned(b, a rules.Rule) bool {
+	x, y := b, a
+	x.Expr, y.Expr = "", ""
+	x.For, y.For = 0, 0
+	// A Grafana rule's digest and fingerprint change with its "for".
+	x.Digest, y.Digest = "", ""
+	x.Fingerprint, y.Fingerprint = "", ""
+	return x.Whole() == y.Whole() && x.Placed == y.Placed && x.Phase == y.Phase && x.Alert == y.Alert
+}
+
+// SweepTally counts what --compare --sweep-changed did (Summary.Sweeps):
+// the rules swept, those with a row that does better than the change and
+// holds (on the last 7 days, or, with a period under 14 days, on the days
+// there are), the rules that tune and weren't swept, and whether the
+// bounds or the time ran out first.
+type SweepTally struct {
+	Swept  int  `json:"swept"`
+	Better int  `json:"better"`
+	More   int  `json:"more"`
+	Cut    bool `json:"cut,omitempty"`
+}
+
+// Better are the rows of a sweep of a change that do better than the
+// change (the row marked as it is) on the days chosen on, and hold on the
+// last 7 days; with a period under 14 days, those better on the days there
+// are. The rule before may be one. Best first, as Front orders them.
+func (r *SweepReport) Better() []SweepRow {
+	var now *SweepRow
+	for i := range r.Rows {
+		if r.Rows[i].Now {
+			now = &r.Rows[i]
+		}
+	}
+	if now == nil {
+		return nil
+	}
+	var out []SweepRow
+	for _, row := range r.Rows {
+		if row.Now || !row.Chosen.beats(now.Chosen) {
+			continue
+		}
+		if r.CheckFrom.IsZero() || row.CheckedVsNow == "holds" {
+			out = append(out, row)
+		}
+	}
+	slices.SortStableFunc(out, func(a, b SweepRow) int {
+		return cmp.Or(cmp.Compare(b.Chosen.Caught, a.Chosen.Caught), cmp.Compare(a.Chosen.Black, b.Chosen.Black))
+	})
+	return out
+}
+
+// Row says a row as the line of a table names it: "> 0.95 for 5m", or
+// "for 5m" where the number isn't swept.
+func (r *SweepReport) Row(row SweepRow) string {
+	forOf := "for " + Duration(row.For)
+	if row.For == 0 {
+		forOf = "for none"
+	}
+	if !r.NumberSwept {
+		return forOf
+	}
+	return r.Op + " " + Number(row.Number) + " " + forOf
+}
+
+// SetSweeps sets Sweeps, SweepsMore, SweepsCut and the tally (--compare
+// --sweep-changed) from the sweeps made: more is how many rules that tune
+// weren't swept, cut that the bounds or the time ran out before the rest
+// were. The tally is set even when no rule was swept: it was asked. Call it
+// after Summarize.
+func (c *Comparison) SetSweeps(reps []*SweepReport, more int, cut bool) {
+	c.Sweeps = []SweepReport{}
+	t := &SweepTally{Swept: len(reps), More: more, Cut: cut}
+	for _, r := range reps {
+		c.Sweeps = append(c.Sweeps, *r)
+		if len(r.Better()) > 0 {
+			t.Better++
+		}
+	}
+	c.SweepsMore, c.SweepsCut, c.SweepCounts = more, cut, t
+	if c.Summary != nil {
+		c.Summary.Sweeps = t
+	}
+}
+
+// sweepLine is the line under a rule's table: the rows that do better and
+// hold, or that none does; and what is too few to go by, and what was left
+// out.
+func (r *SweepReport) sweepLine(say func(string) string) string {
+	better := r.Better()
+	about := 0
+	if len(r.Rows) > 0 {
+		about = r.Rows[0].Chosen.About
+	}
+	var s string
+	switch {
+	case len(better) == 0 && r.CheckFrom.IsZero():
+		s = "No row near the change is better on the days there are (under 14 days: nothing is held back)."
+	case len(better) == 0:
+		s = "No row near the change is better on the days chosen on and holds on the last 7."
+	default:
+		var names []string
+		for _, row := range better[:min(len(better), 3)] {
+			n := say(r.Row(row))
+			if row.Before {
+				n += " (the rule before)"
+			}
+			names = append(names, n)
+		}
+		if r.CheckFrom.IsZero() {
+			s = "A row better than the change on the days there are (under 14 days: nothing is held back): "
+		} else {
+			s = "A row better than the change on the days chosen on that holds on the last 7: "
+		}
+		s += strings.Join(names, ", ")
+		if len(better) > 3 {
+			s += fmt.Sprintf(" and %d more", len(better)-3)
+		}
+		s += "."
+	}
+	if about < sweepFew {
+		s += fmt.Sprintf(" Only %s about this rule on the days chosen on: what the rows catch is too few to go by.", plural(about, "incident is", "incidents are"))
+	}
+	if r.LeftOut > 0 {
+		s += fmt.Sprintf(" %s further from the change weren't tried.", plural(r.LeftOut, "pair", "pairs"))
+	}
+	return s
+}
+
+// sweepsClosing says how many rules were swept, and how many that tune
+// weren't or were cut.
+func (c *Comparison) sweepsClosing() string {
+	t := c.SweepCounts
+	var s string
+	switch {
+	case t.Swept == 0 && t.More == 0:
+		s = "No rule the change touches only moves its number or its \"for\": nothing to sweep."
+	default:
+		s = fmt.Sprintf("%s swept around its change; it picks nothing: a row better than the change that holds is one to try in a pull request.", plural(t.Swept, "rule", "rules"))
+	}
+	if t.More > 0 {
+		s += fmt.Sprintf(" %d more %s tune %s and weren't swept.", t.More, noun(t.More, "rule", "rules"), noun(t.More, "its number or \"for\"", "their numbers or \"for\"s"))
+	}
+	if t.Cut {
+		s += " The sweeps weren't finished in time: some are left out."
+	}
+	return s
+}
+
+// sweepsText writes the sweeps of a comparison for a person (--compare
+// --sweep-changed).
+func sweepsText(w io.Writer, c *Comparison, loc *time.Location) error {
+	if c.SweepCounts == nil {
+		return nil
+	}
+	const stamp = "2006-01-02 15:04"
+	fmt.Fprintln(w)
+	for i := range c.Sweeps {
+		r := &c.Sweeps[i]
+		fmt.Fprintln(w, SweepsTitle+" "+Clean(r.Rule)+"'s change")
+		if r.CheckFrom.IsZero() {
+			fmt.Fprintln(w, "Nothing is held back: the period is under 14 days. Give --since 14d or more to keep the last 7 apart.")
+		} else {
+			fmt.Fprintf(w, "Rows are chosen on the days before %s; the last 7 days are kept apart, to see whether they hold.\n", r.CheckFrom.In(loc).Format(stamp))
+		}
+		if !r.NumberSwept {
+			fmt.Fprintf(w, "Only the \"for\" is swept: %s.\n", Clean(r.WhyNot))
+		}
+		if err := r.writeTable(w, "the change", "before the change", r.betterMark(), "vs the change"); err != nil {
+			return err
+		}
+		fmt.Fprintln(w, r.sweepLine(Clean))
+		fmt.Fprintln(w)
+	}
+	_, err := fmt.Fprintln(w, c.sweepsClosing())
+	return err
+}
+
+// sweepsMarkdown is the sweeps as parts of the comment, each rule's table
+// folded in <details>, after the rooms. A rule's name is in no <summary>: an
+// HTML block doesn't read a code span, so the summary is Lapilli's own text
+// and the name is Markdown after it. The heading goes with the first table
+// that fits.
+func sweepsMarkdown(c *Comparison) []mdPart {
+	var parts []mdPart
+	for i := range c.Sweeps {
+		r := &c.Sweeps[i]
+		head := "<details><summary>" + fmt.Sprintf("Around a changed rule (%s)", plural(len(r.Rows), "row", "rows")) + "</summary>\n\n" +
+			"Around " + md(r.Rule, 200, true) + "'s change\n\n"
+		header := []string{"Number", "For", "Firings", "Black", "No record", "Caught", "Delay"}
+		if !r.CheckFrom.IsZero() {
+			header = append(header, "Last 7: black", "Caught", "Vs the change")
+		}
+		header = append(header, "")
+		sep := make([]string, len(header))
+		for j := range sep {
+			sep[j] = "---"
+		}
+		head += mdRow(header) + mdRow(sep)
+		part := mdPart{head: head, noun: "rows of sweeps"}
+		rows, _ := r.shown(true)
+		for _, row := range rows {
+			mark := ""
+			if r.isBetter(row) {
+				mark = r.betterMark()
+			}
+			part.rows = append(part.rows, mdRow(r.rowCells(row, "the change", "before the change", mark)))
+		}
+		foot := "\n"
+		if n := r.moreOnFront(rows); n > 0 {
+			foot += fmt.Sprintf("%d more on the front, in `--json`.\n\n", n)
+		}
+		foot += r.sweepLine(func(s string) string { return md(s, 100, false) }) + "\n\n</details>\n\n"
+		part.foot = foot
+		parts = append(parts, part)
+	}
+	closing := c.sweepsClosing() + "\n\n"
+	if len(parts) == 0 {
+		return []mdPart{{head: "#### " + sweepsMdTitle + "\n\n" + closing}}
+	}
+	return append([]mdPart{{head: "#### " + sweepsMdTitle + "\n\n", heading: true}}, append(parts, mdPart{head: closing})...)
+}
