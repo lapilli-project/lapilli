@@ -46,7 +46,7 @@ const (
 
 // maxWarmup is the longest Grafana's alerts are worked out from before a
 // period, besides "for" and keep_firing_for: a day, however many
-// evaluations clearStaleseries_evals_to_resolve asks to wait.
+// evaluations missing_series_evals_to_resolve asks to wait.
 const maxWarmup = 24 * time.Hour
 
 // grafanaStates holds a Grafana rule's alerts, evaluation by evaluation,

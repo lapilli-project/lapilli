@@ -243,6 +243,8 @@ func (p *run) asker(ctx context.Context, g *queryGroup) (func(context.Context, *
 			return h.QueryRange(ctx, a.expr, t, t, s.Step)
 		}, nil
 	}
+	// (These queries are asked one at a time, as the page's own: no rule's
+	// math is replayed here, so --grafana-math-limit has nothing to hold.)
 	// One Limiter for each data source, within the Grafana's pace and cap,
 	// as the replay asks them (cmd/lapilli verdictFlags.logs).
 	pace, most := prom.NewPace(p.c.MaxRate), prom.NewCap(s.Parallel)
