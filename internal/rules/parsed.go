@@ -70,8 +70,13 @@ func (r Rule) Parsed() (string, bool) {
 // Prometheus 3.5.0 reads and prints it (promql/parser), and VictoriaMetrics'
 // MetricsQL reads it alike: so what MetricsQL reads otherwise (a
 // backtick's string ending in \, a label's name in quotes with a \ in it, a
-// \r in a comment, a duration outside brackets and offsets, 1d-1y) isn't
-// read at all.
+// \r in a comment, a duration outside brackets and offsets, 1d-1y, a sign
+// on what @ is given: MetricsQL reads @ +1 offset 1d as @ (+1 offset 1d), a
+// word directly followed by a . (or.0: MetricsQL reads one name), an offset
+// or @ before a range's brackets (x offset 0d[5m]: MetricsQL refuses it),
+// two minus signs before a number that ^ follows (--2^x: Prometheus reads
+// them on 2^x))
+// isn't read at all.
 //
 // It is held as Lapilli reads every expression (ReadExpr): 16 KiB, 32
 // levels of brackets at most.
@@ -194,11 +199,16 @@ func pqLetter(c byte) bool { return c == '_' || c >= 'a' && c <= 'z' || c >= 'A'
 func pqDigit(c byte) bool  { return c >= '0' && c <= '9' }
 
 // word is the name at i, as Prometheus reads one outside braces: a letter,
-// _ or :, then letters, digits, _ and :. "" for none; nothing is read.
+// _ or :, then letters, digits, _ and :. "" for none; nothing is read. A
+// word directly followed by . isn't read: MetricsQL allows . in a name, and
+// reads or.0 as one name where Prometheus reads or 0.
 func (p *pq) word() string {
 	j := p.i
 	for j < len(p.s) && (pqLetter(p.s[j]) || p.s[j] == ':' || j > p.i && pqDigit(p.s[j])) {
 		j++
+	}
+	if j > p.i && j < len(p.s) && p.s[j] == '.' {
+		p.bad = true
 	}
 	return p.s[p.i:j]
 }
@@ -221,6 +231,11 @@ func (p *pq) expr() *pqExpr {
 		op, ok := p.op()
 		if !ok {
 			return e
+		}
+		// --2^x is -(-(2^x)) to Prometheus, which folds the signs of a number
+		// alone (--2^2) but not of 2^x: not 2^x, as a number's signs are its own.
+		if op.op == "^" && (t.prim.kind == 'n' || t.prim.kind == 'p') && strings.Count(t.signs, "-") > 1 {
+			p.bad = true
 		}
 		e.ops = append(e.ops, op)
 	}
@@ -732,6 +747,12 @@ func (p *pq) postfixes(selector bool) []pqPost {
 		p.space(true)
 		switch {
 		case p.peek() == '[':
+			// An offset or @ before a range's brackets (x offset 0d[5m]) is
+			// read by Prometheus as a zero offset, and refused by MetricsQL.
+			if offset || at {
+				p.bad = true
+				break
+			}
 			bracket, offset, at = true, false, false
 			p.i++
 			p.space(false)
@@ -767,12 +788,8 @@ func (p *pq) postfixes(selector bool) []pqPost {
 				out = append(out, pqPost{'@', w + "()"})
 				continue
 			}
-			neg := false
-			if c := p.peek(); c == '+' || c == '-' {
-				neg = c == '-'
-				p.i++
-				p.space(true)
-			}
+			// A sign isn't read: MetricsQL reads @ +1 offset 1d as @ (+1
+			// offset 1d), the offset the number's, not the selector's.
 			if c := p.peek(); !pqDigit(c) && c != '.' {
 				p.bad = true
 				break
@@ -781,10 +798,6 @@ func (p *pq) postfixes(selector bool) []pqPost {
 			switch {
 			case bad:
 				p.bad = true
-			case !byValue && neg:
-				text = "-" + text
-			case byValue && neg:
-				text = pqFloat(-v)
 			case byValue:
 				text = pqFloat(v)
 			}

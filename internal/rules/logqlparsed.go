@@ -55,12 +55,14 @@ import (
 // on approx_topk or on sort with labels, an unwrap where the aggregation
 // takes none or none where it needs one, an offset of a bare 0, a regexp
 // stage with no named group, a pattern with no named capture, and a - that
-// its lexer reads as a duration's (sum(x) > -0).
+// its lexer reads as a duration's (sum(x) > -0). A NUL byte anywhere, in
+// a comment or a string too, isn't read: Go's scanner, which Loki's lexer
+// copies, refuses it wherever it stands.
 //
 // It is held as Lapilli holds every expression: 16 KiB, 32 levels of
 // brackets at most.
 func parsedLogQL(expr string) (string, bool) {
-	if len(expr) > maxExpr || !utf8.ValidString(expr) {
+	if len(expr) > maxExpr || !utf8.ValidString(expr) || strings.IndexByte(expr, 0) >= 0 {
 		return "", false
 	}
 	p := &lq{s: expr}
@@ -768,7 +770,9 @@ func (p *lq) stage() lqStage {
 		p.space()
 		return lqStage{'u', p.unwrap()}
 	}
-	return lqStage{'l', p.labelFilter()}
+	// With its |, so that json | x="1" (a parser, then a filter) is not
+	// json x="1" (one parser that takes x from "1").
+	return lqStage{'l', "| " + p.labelFilter()}
 }
 
 // list reads one or more of item, between commas.

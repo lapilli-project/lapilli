@@ -197,6 +197,10 @@ func TestParsedLogQLUnalike(t *testing.T) {
 		{`rate({a="b"} | json [5m])`, `rate({a="b"} | logfmt [5m])`},
 		{`rate({a="b"} | json [5m])`, `rate({a="b"} | json x [5m])`},
 		{`rate({a="b"} | json x [5m])`, `rate({a="b"} | json x="y" [5m])`},
+		// A parser then a filter, and a parser that takes a label by an expression.
+		{`rate({a="b"} | json | x="1" [5m])`, `rate({a="b"} | json x="1" [5m])`},
+		{`rate({a="b"} | logfmt | x="1" [5m])`, `rate({a="b"} | logfmt x="1" [5m])`},
+		{`rate({a="b"} | json | x="1" [5m])`, `rate({a="b"} | json x [5m])`},
 		{`rate({a="b"} | label_format x=y [5m])`, `rate({a="b"} | label_format x="y" [5m])`},
 		{`rate({a="b"} | drop x [5m])`, `rate({a="b"} | keep x [5m])`},
 		{`rate({a="b"} | x = "5" [5m])`, `rate({a="b"} | x == 5 [5m])`},
@@ -395,6 +399,12 @@ func TestParsedLogQLRefused(t *testing.T) {
 		`vector()`,
 		`up`,
 		`rate`,
+		// A NUL byte, which Loki's scanner refuses wherever it stands: in a
+		// comment, a string, or between tokens.
+		"vector(1) #\x00",
+		"vector(1)\x00",
+		"rate({a=\"b\x00\"}[5m])",
+		"0#\x00",
 		// Bounds: 16 KiB, 32 levels of brackets.
 		strings.Repeat("(", 33) + `vector(1)` + strings.Repeat(")", 33),
 		strings.Repeat("sum(", 32) + `rate({a="b"}[5m])` + strings.Repeat(")", 32),
