@@ -47,6 +47,11 @@ reports:
 grants:
   - group: platform-oncall
     team: platform
+goals:
+  - name: platform-firings
+    team: platform
+    measure: firings
+    at_most: 500
 `
 	os.WriteFile(path, []byte(good), 0o644)
 	s.cfg.Config, s.cfg.ProposalsExpire = path, 30*24*time.Hour
@@ -73,10 +78,14 @@ grants:
 	if _, err := s.l.PutTask(ctx, ledger.Task{Title: "move it", Kind: "tune", Rule: "ErrorsOld"}, "ana"); err != nil {
 		t.Fatal(err)
 	}
+	// A goal made in the UI, beside the one the file declares.
+	if err := s.l.PutGoal(ctx, ledger.Goal{Name: "made-in-the-ui", Measure: "precision", AtLeast: "0.5"}, "ana", true); err != nil {
+		t.Fatal(err)
+	}
 	ts, _ := s.l.Teams(ctx)
 	ws, _ := s.l.Windows(ctx, now.Add(-30*24*time.Hour), now.Add(30*24*time.Hour))
 	rs, _ := s.l.Scheduleds(ctx)
-	paths := []string{"/orphans", "/settings?tab=status", "/settings?tab=notifications", "/settings?tab=changes", "/runs", "/manage", "/teams", "/roles", "/reports", "/windows"}
+	paths := []string{"/goals/platform-firings", "/goals/made-in-the-ui", "/goals/made-in-the-ui?edit=1", "/goals/platform-firings?edit=1", "/orphans", "/settings?tab=status", "/settings?tab=notifications", "/settings?tab=changes", "/runs", "/manage", "/teams", "/roles", "/reports", "/windows"}
 	for _, x := range ts {
 		if x.Declared {
 			paths = append(paths, "/teams?edit="+strconv.FormatInt(x.ID, 10))
