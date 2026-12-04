@@ -87,6 +87,12 @@ func (h *leftAloneHeld) aloneOf(in incident.Incident) *verdict.IncidentAlone {
 			out.Catches = append(out.Catches, c)
 		}
 	}
+	if len(out.Catches) == 0 {
+		// Caught, but by no catch the view can show (one of a rule that shares
+		// its name with a rule the change changes): said not known rather
+		// than missed.
+		return &verdict.IncidentAlone{}
+	}
 	return out
 }
 
@@ -96,7 +102,9 @@ func (h *leftAloneHeld) aloneOf(in incident.Incident) *verdict.IncidentAlone {
 func (a *leftAlone) recorded(in incident.Incident) []verdict.Catch {
 	var out []verdict.Catch
 	for _, k := range a.by[caughtAt{in.ID, in.Start.Unix()}] {
-		if len(k.Dependency) > 0 || a.changed[k.Rule] && !a.same[k.Rule] {
+		// Not one of a rule the change changes, even where a rule left alone
+		// shares its name: the record can't tell which of the two caught it.
+		if len(k.Dependency) > 0 || a.changed[k.Rule] {
 			continue
 		}
 		if (a.same[k.Rule] || a.want[k.Rule] != (aloneText{})) && a.held(k.Rule, in) {
