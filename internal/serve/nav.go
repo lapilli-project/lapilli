@@ -41,7 +41,7 @@ var crumbsOf = map[string]crumbOf{
 	"overview": {"Monitoring", "Overview", "/", false}, "rules": {"Monitoring", "Rules", "/rules", false}, "rule": {"Monitoring", "Rules", "/rules", true},
 	"incidents": {"Monitoring", "Incidents", "/incidents", false}, "incident": {"Monitoring", "Incidents", "/incidents", true},
 	"firings": {"Monitoring", "Alert history", "/firings", false}, "notifications": {"Monitoring", "Alert history", "/firings", true},
-	"goals": {"Monitoring", "Goals", "/goals", false},
+	"goals": {"Monitoring", "Goals", "/goals", false}, "goalone": {"Monitoring", "Goals", "/goals", true},
 	"tasks": {"Improve", "Tasks", "/tasks", false}, "task": {"Improve", "Tasks", "/tasks", true},
 	"proposals": {"Improve", "Proposals", "/proposals", false}, "proposal": {"Improve", "Proposals", "/proposals", true},
 	"outcomes": {"Improve", "Outcomes", "/outcomes", false},

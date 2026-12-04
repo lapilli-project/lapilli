@@ -163,7 +163,7 @@ type summaryRow struct {
 	// left out until pages, changes or deploys are given.
 	Responses  *summaryResponses  `json:"responses,omitempty"`
 	Actionable *summaryActionable `json:"actionable,omitempty"`
-	// Goals are the goals --config declares of the row's team (everyone's,
+	// Goals are the goals, declared in --config or made in the UI, of the row's team (everyone's,
 	// in a row for everyone; the team's own and each team's, in a team's),
 	// each with its value and the week's result (docs/design/goals.md); left
 	// out with none declared.
