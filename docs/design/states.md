@@ -901,4 +901,10 @@ Grafana's Prometheus state history writes them.
 
 **Left for later.** Lapilli's written alert labels leave `__name__` out
 where Grafana's alert instance labels keep it for an unaggregated query
-(unchanged by this branch).
+(unchanged by this branch). What it changes is small: `--check-replay`
+compares the labels both sides have, so a real firing whose labels in
+the history keep the name still agrees with the replay's; two alerts that differ only by name are one replayed firing
+over their times, where Grafana counts two. Writing the name would change
+the labels `lapilli serve` keeps for such a rule's firings, so that those
+kept before an upgrade and those after would differ: it waits for a
+reason that outweighs that.

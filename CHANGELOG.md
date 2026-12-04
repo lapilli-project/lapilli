@@ -335,16 +335,6 @@
   with the cut (HTML and CSS only; it reads at 320px and 200% zoom, light
   and dark).
 
-- A pull request backtested through `lapilli serve` with `BY_WEEK` (and, as
-  they came, `ROOM` and `SWEEP`) was refused whole since 0.75.4: the recipe
-  read the first line of serve's Markdown, whose summary has had an object
-  inside it since the weeks, and the rooms and sweeps after them, as one that
-  isn't Lapilli's, and `FAIL_MISSED` failed every pull request on it. The
-  recipe keeps what serve writes: the summary line with its nested objects,
-  Lapilli's own `<summary>` lines (`Around a changed rule (49 rows)`, `Still
-  caught, with little room now (3)`, `Week by week`), the quotes of a `for`,
-  and the `←` of a row marked as the change. The recipe's tests now run it on
-  the Markdown serve itself writes, with the weeks, ranges, room and sweep.
 - A pull request's backtest through `lapilli serve` with `room` looked at room
   outside the 50 rules it replays: each rule it looks at counts (one for the
   rule, one for each of its numbers, those it reads and those it replays, the
@@ -372,9 +362,9 @@
   incident's backtest ("Backtest it with the rules in effect now", MCP's
   `incident`), a pull request's backtest with `room`, nor MCP's `compare` with
   `room`, which asked the history for it all the same.
-- A bidi control in an expression a rule compares reached a room's line or a
-  near miss's line on an incident's page as written, and moved the text
-  around it: it is shown as `\u{202e}` now.
+- A bidi control in an expression a rule compares reached a room's line as
+  written, and moved the text around it: it is shown as `\u{202e}` now, as
+  a near miss's is from 0.75.6.
 - A number between 2^-1022 and 1e-300 in a rule's condition made the number
   one step stricter NaN, and one near the largest a float holds infinite,
   which JSON can't write: it isn't a number a rule is swept or looked at room
@@ -390,6 +380,26 @@
   someone who writes many incidents in one window no longer makes it hold them
   all (20 incidents of 2,000 label sets held 21 replays, 23 MB at its peak
   against 7 MB for one). One dropped is replayed again if it is asked for again.
+- The weekly runs of `test/e2e/kubernetes-rules.sh` and
+  `test/e2e/rollouts.sh` against the latest Prometheus (`upstream.yml`)
+  made no Prometheus at all: the chart told the Prometheus resource the
+  image's tag, `latest`, as its version, and the operator makes none of a
+  version it can't read. The scripts tell it the version the image says it
+  is.
+
+## [0.75.6] - 2026-12-05
+
+Fixes from the next release's work. A change to a rule between two forms
+that Lapilli read as one, where Prometheus, VictoriaMetrics' MetricsQL or
+Loki reads them apart, was taken for no change, so a pull request's
+backtest and its gates passed over it; and a bidi control in a near miss's
+line on an incident's page moved the text around it.
+
+Before upgrading: nothing to do. The ledger stays at 036, and no flag,
+field of the API or value of the chart changes.
+
+### Fixed
+
 - A change to a rule between two forms that Lapilli read as one, and
   that VictoriaMetrics' MetricsQL or Prometheus reads apart, is no longer
   taken for no change: the rule is compared by its text, so the change is
@@ -399,18 +409,14 @@
   before a range's or a subquery's brackets (`x offset 0d[5m]`, which
   Prometheus reads as `x[5m]` and MetricsQL refuses) and two minus signs on
   a number that `^` follows (`--2^x`, which both read as `-(-(2^x))`).
-  `test/parsediff` found them.
 - The same of a Loki ruler's rule: a label filter right after a parser
   (`| json | x="1"`, a parser and then a filter) was read as the parser
   taking the label by an expression (`| json x="1"`), and a NUL byte, which
   Loki refuses wherever it stands, was read in a comment. A change between
   such forms is now backtested.
-- The weekly runs of `test/e2e/kubernetes-rules.sh` and
-  `test/e2e/rollouts.sh` against the latest Prometheus (`upstream.yml`)
-  made no Prometheus at all: the chart told the Prometheus resource the
-  image's tag, `latest`, as its version, and the operator makes none of a
-  version it can't read. The scripts tell it the version the image says it
-  is.
+- A bidi control in the expression a near miss compares reached the near
+  miss's line on an incident's page in `lapilli serve` as written, and
+  moved the text around it: it is shown as `\u{202e}` now.
 
 ## [0.75.5] - 2026-12-03
 

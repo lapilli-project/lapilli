@@ -255,8 +255,12 @@ them (`windows`, as near misses group them).
   tries those steps. A number is moved in small round steps, and a fifth
   is how far near misses and `--sweep` look.
 - **Room in a pull request's backtest ("kept, with little room now").**
-  Useful, and left for later: `--compare` would need the step on its
-  after side.
+  Left for later at first, as `--compare` needed the step on its after
+  side; built since
+  ([In a comparison](#in-a-comparison-still-caught-with-little-room-now)).
 
 ## Left for later
+
+- Nothing for now: room in a comparison, in `lapilli serve`, in a
+  proposal's backtest and failing a pull request on it are built above.
 

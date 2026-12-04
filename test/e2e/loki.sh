@@ -129,6 +129,13 @@ query() { # refId, LogQL, queryType, window in seconds
   jq -nc --arg r "$1" --arg e "$2" --arg q "$3" --argjson f "$4" '{refId: $r, queryType: $q, relativeTimeRange: {from: $f, to: 0},
     datasourceUid: "loki", model: {expr: $e, queryType: $q, refId: $r, intervalMs: 1000, maxDataPoints: 43200}}'
 }
+# late: a Loki range query whose window ends some seconds before the
+# evaluation, at a step of its own: off the step's grid when those seconds
+# aren't a multiple of it.
+late() { # refId, LogQL, window in seconds, its end before the evaluation in seconds, step
+  jq -nc --arg r "$1" --arg e "$2" --argjson f "$3" --argjson o "$4" --arg s "$5" '{refId: $r, queryType: "range", relativeTimeRange: {from: $f, to: $o},
+    datasourceUid: "loki", model: {expr: $e, queryType: "range", step: $s, refId: $r, intervalMs: 1000, maxDataPoints: 43200}}'
+}
 step() { jq -nc --arg r "$1" --argjson m "$2" '{refId: $r, datasourceUid: "__expr__", model: ($m + {refId: $r})}'; }
 threshold() { step "$1" "{\"type\":\"threshold\",\"expression\":\"$2\",\"conditions\":[{\"evaluator\":{\"type\":\"gt\",\"params\":[$3]}}]}"; }
 reduce() { step "$1" "{\"type\":\"reduce\",\"expression\":\"$2\",\"reducer\":\"$3\"}"; }
@@ -218,6 +225,14 @@ cart='sum(count_over_time({app="cart", level="error"}[30s]))'
   # Both reduced, then math.
   rule LkMixedReduced E OK 0s "$(query A "$errors" range 60)" "$(promx B "vector($wave)" range 60)" \
     "$(reduce C A max)" "$(reduce D B max)" "$(step E '{"type":"math","expression":"$C > 20 && $D > 1"}')"
+  # A classic condition over an instant query of each.
+  rule LkMixedInstantClassic C OK 0s "$(query A "$errors" instant 600)" "$(promx B "vector($wave)" instant 600)" \
+    "$(classic C "$(cond gt "[20]" and A last),$(cond gt "[1]" and B last)")"
+  # A Loki range whose window ends 7s before each evaluation, off its 5s
+  # step's grid, reduced, beside a Prometheus query: both are read at the
+  # same evaluations.
+  rule LkMixedLate D OK 0s "$(late A "$errors" 67 7 5s)" "$(promx B "vector($wave)" instant 600)" \
+    "$(reduce C A max)" "$(step D '{"type":"math","expression":"$C > 20 && $B > 1"}')"
   # A Loki condition beside a Prometheus query that returns nothing half
   # the time: no data, for the Prometheus query.
   rule LkMixedNoData C NoData 0s "$(query A "$errors" instant 600)" "$(promx B "vector(1) and on() (time() % 300 < 150)" instant 600)" \
@@ -367,7 +382,7 @@ if [ "$(jq '.errors_left_out.LkSeries // 0' <<<"$out")" -gt 0 ]; then echo "ok: 
 # their condition are replayed, none listed as not.
 if grep -E "^ *(LkClassic|LkBeside|LkMixed|PmOne|PmRepeated|PmName)[A-Za-z]*:" <<<"$listed"; then echo "FAILED: listed, not replayed"; fail=1; else echo "ok: classic and beside rules replayed"; fi
 for name in LkClassicMax LkClassicMin LkClassicNoValue LkClassicPercentDiff LkClassicNoData LkClassicLogicOr LkBeside LkBesideRange LkBesideOK \
-  LkMixed LkMixedRatio LkMixedBare LkMixedOne LkMixedClassic LkMixedReduced LkMixedNoData PmOne PmRepeatedAlerting PmNameSelector; do
+  LkMixed LkMixedRatio LkMixedBare LkMixedOne LkMixedClassic LkMixedReduced LkMixedInstantClassic LkMixedLate LkMixedNoData PmOne PmRepeatedAlerting PmNameSelector; do
   n=$(jq --arg n "$name" '[.rules[] | select(.rule == $n)] | length' <<<"$out")
   if [ "$n" = 1 ]; then echo "ok: $name checked"; else echo "FAILED: $name not in the check"; fail=1; fi
 done
