@@ -236,6 +236,25 @@ func TestGrafanaLokiConditionPromBeside(t *testing.T) {
 	}
 }
 
+// A query beside a Loki condition on a data source that isn't known (deleted,
+// or with no type) doesn't make the rule one on Prometheus: it stays a rule
+// on Loki, as a Prometheus kind alone widens it.
+func TestGrafanaLokiConditionUnknownBeside(t *testing.T) {
+	cond := `          - refId: C
+            datasourceUid: __expr__
+            model: {type: threshold, expression: A, conditions: [{evaluator: {type: gt, params: [3]}}]}
+`
+	gone := `          - refId: B
+            relativeTimeRange: {from: 600, to: 0}
+            datasourceUid: gone
+            model: {expr: 'sum by (app) (up)', instant: true}
+`
+	r := readMixed(t, mixedDoc(mixedLoki+gone+cond, "NoData"), nil)
+	if r.Unsupported != "" || r.Logs != "lk" || r.Graph.Together || len(r.Graph.Aside) != 0 {
+		t.Errorf("a query on an unknown data source: %q logs %q together %v", r.Unsupported, r.Logs, r.Graph.Together)
+	}
+}
+
 // HistoryUIDs leaves out what is asked of a Loki beside the rule's own
 // history, whether the condition reads it or not.
 func TestHistoryUIDsAside(t *testing.T) {

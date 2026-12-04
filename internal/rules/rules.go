@@ -2402,12 +2402,14 @@ func grafanaGraph(rm map[string]any, ds DataSources, kinds map[string]string) (*
 		}
 	}
 	// A Loki condition with a PromQL query beside it (one it doesn't read,
-	// whose nothing is Grafana's no data) is a rule on Prometheus too.
+	// whose nothing is Grafana's no data) is a rule on Prometheus too; a
+	// query on a data source not known to be Prometheus (one deleted, or of
+	// no type) isn't one.
 	if len(loki) == 1 && len(prom) == 0 {
 		for _, d := range list(rm["data"]) {
 			dm, _ := d.(map[string]any)
 			uid := str(dm["datasourceUid"])
-			if k := kindOf(dm, kinds); uid != "__expr__" && !replayed[uid] && (k == "" || slices.Contains(promKinds, k)) {
+			if k := kindOf(dm, kinds); uid != "__expr__" && !replayed[uid] && slices.Contains(promKinds, k) {
 				replayed[uid] = true
 				if g.kinds == nil {
 					g.kinds = map[string]string{}
