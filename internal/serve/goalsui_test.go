@@ -514,3 +514,21 @@ func TestConfigExportGoalNumbers(t *testing.T) {
 		}
 	}
 }
+
+// An edit sent with a name no goal can have (a path in it, a query) comes
+// back as the form with the name's error, not an error page, and the page it
+// comes back as is one that exists.
+func TestGoalEditWithBadName(t *testing.T) {
+	_, h := goalUIServer(t, nil)
+	for _, name := range []string{"../x", "a b?edit=1#", "Upper", "a/b", "%2e%2e"} {
+		form := url.Values{"edit": {"1"}, "name": {name}, "measure": {"firings"}, "bound": {"at_most"}, "value": {"60"}, "each": {"week"}}
+		code, body, _ := postAs(t, h, "/goals", form, "boss@example.com", "same-origin")
+		if code != http.StatusOK && code != http.StatusUnprocessableEntity && code != http.StatusBadRequest {
+			t.Errorf("name %q: %d, want the form again", name, code)
+			continue
+		}
+		if !strings.Contains(body, "lower-case letters") {
+			t.Errorf("name %q: the page says nothing of the name:\n%.400s", name, body)
+		}
+	}
+}

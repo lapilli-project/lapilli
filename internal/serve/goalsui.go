@@ -3,6 +3,7 @@ package serve
 import (
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -125,8 +126,9 @@ func (s *Server) goalDraftOf(l string, g *ledger.Goal, pick teamPick, kinds []st
 // add; the goal's own, asked to edit, for one to change.
 func (s *Server) goalFail(name string) formPage {
 	fp := formPage{name: "goals", view: s.goalsPage, path: "/goals", form: "goal", anchor: "#add", labels: goalLabels, rules: goalRules, order: goalFields}
-	if name != "" {
-		fp.name, fp.view, fp.path, fp.anchor = "goalone", s.goalPage, "/goals/"+name+"?edit=1", "#edit"
+	// A name no goal can have has no page of its own to come back as.
+	if name != "" && ledger.CheckGoalName(name) == nil {
+		fp.name, fp.view, fp.path, fp.anchor = "goalone", s.goalPage, "/goals/"+url.PathEscape(name)+"?edit=1", "#edit"
 		fp.pathID, fp.pathKey = name, "name"
 	}
 	return fp
@@ -193,6 +195,11 @@ func (s *Server) postGoal(w http.ResponseWriter, r *http.Request) {
 	name := ""
 	if !isNew {
 		name = g.Name
+	}
+	if !isNew {
+		if err := ledger.CheckGoalName(name); err != nil {
+			errs = append(errs, fieldErr{"name", err})
+		}
 	}
 	fp := s.goalFail(name)
 	if len(errs) > 0 {
