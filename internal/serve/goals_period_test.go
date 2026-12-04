@@ -360,7 +360,8 @@ func TestGoalsPeriodAfterRun(t *testing.T) {
 	// Told: the autumn sale's and the launch's, ended since 10-26; not the
 	// flash sale's, which ended before.
 	told := func() []string {
-		due, err := s.l.Due(ctx, "webhook", now.Add(30*24*time.Hour), 500)
+		// When a notice is due is the database's clock, not the test's.
+		due, err := s.l.Due(ctx, "webhook", time.Now().Add(time.Hour), 500)
 		if err != nil {
 			t.Fatal(err)
 		}
