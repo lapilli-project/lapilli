@@ -4,6 +4,16 @@
 
 ### Added
 
+- A Grafana rule whose condition reads Prometheus and Loki together is
+  replayed: the rule is on Prometheus, each Loki query asked of the Loki
+  (through Grafana's data source proxy, or `--loki`) at the same evaluation
+  seconds. Math pairs their series by labels as Grafana does, a classic
+  condition reduces each query in its own history, and a Loki condition
+  beside a Prometheus query that returns nothing is no data. Still listed,
+  each with its reason: a reduce over math or a threshold reading range
+  queries of both kinds, two Lokis in one condition, a log query, and a rule
+  Lapilli has no way to the Loki for. `test/e2e/loki.sh` gains the rules
+  ([docs/design/loki.md](docs/design/loki.md)).
 - `--grafana-math-limit BYTES` (the chart's `grafanaMathLimit`), for
   `lapilli verdict` and `lapilli serve`: the most memory a step of a
   Grafana rule's math is let, estimated as Grafana 13.1 and later estimate

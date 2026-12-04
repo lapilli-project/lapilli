@@ -312,8 +312,14 @@ func TestRealLokiGrafana(t *testing.T) {
 		ran, fs := Run(context.Background(), h, []Version{{Rules: rs}}, c.from, c.to, c.step, 4)
 		c.save(t, rec)
 		c.saveLogs(t, logs)
+		// LkMixed, as recorded, reads a Prometheus query that is a range query
+		// (no instant: true), whose time series Grafana's evaluation errored
+		// on: listed, with that reason. The rules test/e2e/loki.sh writes now
+		// read it as an instant query, and are replayed (docs/design/loki.md,
+		// "A condition reading Prometheus and Loki together"); they take the
+		// place of this one when the measurement is recorded again.
 		listed := map[string]string{
-			"LkMixed": "Prometheus and Loki together", "LkSQL": "a mysql data source",
+			"LkMixed": "which Grafana can't alert on", "LkSQL": "a mysql data source",
 		}
 		for _, r := range ran {
 			want := listed[r.Name]

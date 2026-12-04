@@ -133,7 +133,7 @@ func (r Rule) parsedGrafana() (string, bool) {
 			w("classic", q(ref), strconv.Itoa(c.Of))
 			for _, cd := range c.Conds {
 				text := cd.Expr
-				if g.Logs == "" {
+				if !g.LokiOf(cd.Query) {
 					var ok bool
 					if text, ok = parsedExpr(text); !ok {
 						return "", false

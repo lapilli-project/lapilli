@@ -424,7 +424,7 @@ Grafana gives, so a rule that isn't replayed says why.
 
 ## A condition reading Prometheus and Loki together
 
-Status: accepted, built in its own pull request. A change to how a firing
+Status: built, in its own pull request. A change to how a firing
 is found is designed first ([GOVERNANCE.md](../../GOVERNANCE.md)). No rule
 replayed whole now changes.
 
@@ -496,8 +496,8 @@ listed. `TestRealLokiGrafana` stops listing `LkMixed`.
 
 ## Not done, and why
 
-- **A condition reading Prometheus and Loki together**: designed after, in
-  "A condition reading Prometheus and Loki together", above.
+- **A reduce or threshold over range queries of both kinds**: Grafana pairs
+  their points by time at two steps; refused, with its reason.
 - **Sub-second phases.** Loki's ruler, like Prometheus's, runs a group at a
   fraction of a second past a second; the replay evaluates on the second
   (states.md, section 5). Prometheus's samples are scraped seconds apart,

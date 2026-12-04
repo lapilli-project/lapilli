@@ -55,11 +55,19 @@ lapilli verdict --grafana https://grafana.example.com --grafana-token-file token
   that query returned nothing is replayed as Grafana sent it. A log query
   beside it, or one Grafana can't run, is left as a query on another data
   source, and the rule is marked "replayed in part".
+- **Prometheus and Loki together.** A condition may read a query of each: the
+  rule is on Prometheus, and each Loki query is asked of the Loki, at the
+  same evaluation seconds, through Grafana's data source proxy or `--loki`.
+  Math pairs the series of the two by their labels, as Grafana does, a
+  classic condition reduces each query in its own history, and a Loki
+  condition beside a Prometheus query that returns nothing is no data. With
+  neither `--grafana` nor `--loki` the rule is listed.
 - **Not replayed, and listed with why:** log queries, which return lines,
   not numbers; a reduce or classic condition asking Loki finer than a point
   a second (86,400 a series a day); a query Grafana can't run (over Loki's
   11,000 points a window, or a step or `queryType` Grafana can't read); a
-  condition reading Prometheus and Loki together; and every data source that
+  condition reading range queries of Prometheus and Loki together under a
+  reduce, two Lokis in one condition; and every data source that
   is neither PromQL nor LogQL, SQL ones among them, by the type Grafana
   gives.
 - **Late lines.** A log shipper sends a line a second or two after it was

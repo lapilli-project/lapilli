@@ -139,14 +139,6 @@ func TestGrafanaNotReplayed(t *testing.T) {
 		"a log query": {swap(`'sum(count_over_time({app="shop"} |= "error" [5m]))'`, `'{app="shop"} |= "error"'`), nil,
 			"query A is a log query"},
 		"SQL": {lokiGrafana, map[string]string{"lk": "mysql"}, "its condition reads a mysql data source: only PromQL and LogQL are replayed"},
-		"Loki and Prometheus": {swap(`          - refId: B
-            datasourceUid: __expr__
-            model: {type: threshold, expression: A, conditions: [{evaluator: {type: gt, params: [10]}}]}`, `          - refId: P
-            datasourceUid: prom
-            model: {expr: up}
-          - refId: B
-            datasourceUid: __expr__
-            model: {type: math, expression: '$A > 10 && $P > 0'}`), nil, "Prometheus and Loki together"},
 	} {
 		rs, err := Parse([]byte(c.file))
 		if err != nil {

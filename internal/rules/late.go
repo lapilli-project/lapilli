@@ -173,7 +173,11 @@ func (p Replaying) Apply(rs []Rule) {
 				rs[i].Graph, rs[i].Logs = g, g.Logs
 			}
 		}
-		if r := &rs[i]; r.Graph != nil && r.Unsupported == "" && p.NoGrafanaLoki && len(r.Graph.Aside) > 0 {
+		if r := &rs[i]; r.Graph != nil && r.Unsupported == "" && p.NoGrafanaLoki && r.Graph.Together {
+			// The condition reads a Loki it has no way to: it can't be left
+			// as a query on another data source.
+			r.Unsupported = "its condition reads Prometheus and Loki together: read the rules with --grafana, or give --loki URL, to replay it"
+		} else if r.Graph != nil && r.Unsupported == "" && p.NoGrafanaLoki && len(r.Graph.Aside) > 0 {
 			// No way to the Loki its query beside the condition is on: it
 			// is a query on another data source, which isn't asked.
 			r.Graph = r.Graph.AsOther()

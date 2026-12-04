@@ -1,0 +1,254 @@
+package rules
+
+import (
+	"slices"
+	"strings"
+	"testing"
+)
+
+// mixedDoc is a Grafana rule with a Loki query (lk) and a Prometheus one
+// (prom), the data of the rule from the model's types; body adds the rule's
+// own expressions.
+func mixedDoc(data, noData string) string {
+	return `apiVersion: 1
+groups:
+  - orgId: 1
+    name: g
+    folder: F
+    interval: 1m
+    rules:
+      - uid: mixed
+        title: Mixed
+        condition: C
+        noDataState: ` + noData + `
+        data:
+` + data
+}
+
+const (
+	mixedLoki = `          - refId: A
+            queryType: instant
+            relativeTimeRange: {from: 600, to: 0}
+            datasourceUid: lk
+            model: {datasource: {type: loki, uid: lk}, expr: 'sum by (app) (count_over_time({level="error"}[5m]))', queryType: instant}
+`
+	mixedProm = `          - refId: B
+            relativeTimeRange: {from: 600, to: 0}
+            datasourceUid: prom
+            model: {datasource: {type: prometheus, uid: prom}, expr: 'sum by (app) (up)', instant: true}
+`
+	mixedRatio = `          - refId: M
+            datasourceUid: __expr__
+            model: {type: math, expression: '$A / $B'}
+          - refId: C
+            datasourceUid: __expr__
+            model: {type: threshold, expression: M, conditions: [{evaluator: {type: gt, params: [3]}}]}
+`
+)
+
+func readMixed(t *testing.T, doc string, kinds map[string]string) Rule {
+	t.Helper()
+	rs, err := Parse([]byte(doc))
+	if err != nil {
+		t.Fatal(err)
+	}
+	Replaying{Kinds: kinds}.Apply(rs)
+	return rs[0]
+}
+
+// A condition that reads Prometheus and Loki together is replayed: the rule
+// is on Prometheus, its Loki queries asked of their Loki, beside it.
+func TestGrafanaMixedRead(t *testing.T) {
+	r := readMixed(t, mixedDoc(mixedLoki+mixedProm+mixedRatio, "OK"), nil)
+	g := r.Graph
+	if r.Unsupported != "" || r.Logs != "" || g.Logs != "" || !g.Together {
+		t.Fatalf("%q logs %q %q, together %v", r.Unsupported, r.Logs, g.Logs, g != nil && g.Together)
+	}
+	if g.Aside["A"] != "lk" || g.Aside["B"] != "" || !g.LokiOf("A") || g.LokiOf("B") || g.LokiOf("M") {
+		t.Errorf("aside %v", g.Aside)
+	}
+	if g.Data["A"].UID != "lk" || g.Data["B"].UID != "prom" {
+		t.Errorf("data %+v", g.Data)
+	}
+	if got := strings.Join(g.AsideUIDs(), ","); got != "lk" {
+		t.Errorf("Lokis %q", got)
+	}
+	if got := strings.Join(HistoryUIDs([]Rule{r}), ","); got != "prom" {
+		t.Errorf("the Prometheus history's data sources: %q, want prom alone", got)
+	}
+	// The same read again, once Grafana says what its data sources are.
+	bare := strings.ReplaceAll(strings.ReplaceAll(mixedDoc(mixedLoki+mixedProm+mixedRatio, "OK"), "{datasource: {type: loki, uid: lk}, ", "{"), "{datasource: {type: prometheus, uid: prom}, ", "{")
+	// Types unknown, every query is PromQL: a range query by default, whose
+	// time series a condition can't be.
+	if r := readMixed(t, bare, nil); r.Graph != nil || !strings.Contains(r.Unsupported, "time series") {
+		t.Errorf("types unknown: every query is PromQL: %q", r.Unsupported)
+	}
+	if r := readMixed(t, bare, map[string]string{"lk": KindLoki, "prom": "prometheus"}); !r.Graph.Together || r.Graph.Aside["A"] != "lk" || r.Unsupported != "" {
+		t.Errorf("types known: %q %v", r.Unsupported, r.Graph.Aside)
+	}
+}
+
+// A Loki range query reduced, beside a Prometheus one: the reduce is asked
+// of the Loki too, and a classic condition reduces each query in its own
+// history.
+func TestGrafanaMixedReduceAndClassic(t *testing.T) {
+	lokiRange := strings.Replace(strings.Replace(mixedLoki, "queryType: instant}", "queryType: range}", 1), "from: 600, to: 0", "from: 120, to: 0", 1)
+	promRange := strings.Replace(strings.Replace(mixedProm, "instant: true", "queryType: range", 1), "from: 600, to: 0", "from: 120, to: 0", 1)
+	reduced := `          - refId: R
+            datasourceUid: __expr__
+            model: {type: reduce, expression: A, reducer: max}
+          - refId: S
+            datasourceUid: __expr__
+            model: {type: reduce, expression: B, reducer: max}
+          - refId: M
+            datasourceUid: __expr__
+            model: {type: math, expression: '$R / $S'}
+          - refId: C
+            datasourceUid: __expr__
+            model: {type: threshold, expression: M, conditions: [{evaluator: {type: gt, params: [3]}}]}
+`
+	r := readMixed(t, mixedDoc(lokiRange+promRange+reduced, "OK"), nil)
+	g := r.Graph
+	if r.Unsupported != "" || !g.Together {
+		t.Fatalf("%q", r.Unsupported)
+	}
+	if a, ok := g.Asks["R"]; !ok || !a.Logs || g.Aside["R"] != "lk" {
+		t.Errorf("the Loki reduce: %+v, aside %v", g.Asks["R"], g.Aside)
+	}
+	if a := g.Asks["S"]; a.Logs || g.Aside["S"] != "" {
+		t.Errorf("the Prometheus reduce is asked of Prometheus: %+v %v", a, g.Aside)
+	}
+	if g.Data["A"].Present != "R" || g.Data["B"].Present != "S" {
+		t.Errorf("what says each returned something: %+v", g.Data)
+	}
+	// A classic condition over one query of each.
+	classic := `          - refId: C
+            datasourceUid: __expr__
+            model: {type: classic_conditions, conditions: [
+              {evaluator: {type: gt, params: [5]}, operator: {type: and}, query: {params: [A]}, reducer: {type: max}},
+              {evaluator: {type: gt, params: [0]}, operator: {type: and}, query: {params: [B]}, reducer: {type: avg}}]}
+`
+	r = readMixed(t, mixedDoc(lokiRange+promRange+classic, "OK"), nil)
+	g = r.Graph
+	if r.Unsupported != "" {
+		t.Fatalf("%q", r.Unsupported)
+	}
+	cs := g.Steps["C"].Classic.Conds
+	if len(cs) != 2 || !cs[0].Reduced || cs[1].Reduced {
+		t.Fatalf("conditions %+v", cs)
+	}
+	for _, k := range []string{cs[0].Value, cs[0].Present} {
+		if g.Aside[k] != "lk" || !g.Asks[k].Logs {
+			t.Errorf("the Loki condition's ask %q: aside %q, %+v", k, g.Aside[k], g.Asks[k])
+		}
+	}
+	for _, k := range []string{cs[1].Value, cs[1].Present} {
+		if g.Aside[k] != "" || g.Asks[k].Logs {
+			t.Errorf("the Prometheus condition's ask %q: aside %q", k, g.Aside[k])
+		}
+	}
+}
+
+// The shapes still refused, each with its reason.
+func TestGrafanaMixedRefused(t *testing.T) {
+	lokiRange := strings.Replace(strings.Replace(mixedLoki, "queryType: instant}", "queryType: range}", 1), "from: 600, to: 0", "from: 120, to: 0", 1)
+	promRange := strings.Replace(strings.Replace(mixedProm, "instant: true", "queryType: range", 1), "from: 600, to: 0", "from: 120, to: 0", 1)
+	together := `          - refId: M
+            datasourceUid: __expr__
+            model: {type: math, expression: '$A + $B'}
+          - refId: R
+            datasourceUid: __expr__
+            model: {type: reduce, expression: M, reducer: max}
+          - refId: C
+            datasourceUid: __expr__
+            model: {type: threshold, expression: R, conditions: [{evaluator: {type: gt, params: [3]}}]}
+`
+	second := `          - refId: X
+            relativeTimeRange: {from: 600, to: 0}
+            datasourceUid: other
+            model: {datasource: {type: loki, uid: other}, expr: 'sum(count_over_time({app="x"}[5m]))', queryType: instant}
+`
+	twoLokis := `          - refId: M
+            datasourceUid: __expr__
+            model: {type: math, expression: '$A + $X'}
+          - refId: C
+            datasourceUid: __expr__
+            model: {type: threshold, expression: M, conditions: [{evaluator: {type: gt, params: [3]}}]}
+`
+	logQuery := strings.Replace(mixedLoki, `sum by (app) (count_over_time({level="error"}[5m]))`, `{level="error"}`, 1)
+	fine := strings.Replace(strings.Replace(mixedLoki, "queryType: instant}", "queryType: range, step: 500ms}", 1), "from: 600, to: 0", "from: 120, to: 0", 1)
+	for name, c := range map[string]struct{ doc, want string }{
+		"a reduce over range queries of both": {mixedDoc(lokiRange+promRange+together, "OK"),
+			"reduce R is over range queries of Prometheus (B) and Loki (A) together"},
+		"two Lokis":   {mixedDoc(mixedLoki+second+mixedProm+twoLokis, "OK"), "its condition reads two Loki data sources"},
+		"a log query": {mixedDoc(logQuery+mixedProm+mixedRatio, "OK"), "query A is a log query"},
+		"a step under": {mixedDoc(fine+mixedProm+`          - refId: R
+            datasourceUid: __expr__
+            model: {type: reduce, expression: A, reducer: max}
+          - refId: C
+            datasourceUid: __expr__
+            model: {type: threshold, expression: R, conditions: [{evaluator: {type: gt, params: [3]}}]}
+`, "OK"), "query A asks Loki for a point every 500ms"},
+	} {
+		r := readMixed(t, c.doc, nil)
+		if !strings.Contains(r.Unsupported, c.want) {
+			t.Errorf("%s: %q, want %q", name, r.Unsupported, c.want)
+		}
+	}
+	// No way to the Loki: listed, as a rule on Loki is.
+	rs, _ := Parse([]byte(mixedDoc(mixedLoki+mixedProm+mixedRatio, "OK")))
+	Replaying{NoGrafanaLoki: true}.Apply(rs)
+	if !strings.Contains(rs[0].Unsupported, "reads Prometheus and Loki together: read the rules with --grafana, or give --loki URL") {
+		t.Errorf("no way to the Loki: %q", rs[0].Unsupported)
+	}
+	// A Loki query beside the condition only is left as before.
+	beside := mixedDoc(mixedProm+strings.Replace(mixedLoki, "refId: A", "refId: L", 1)+strings.ReplaceAll(strings.Replace(mixedRatio, "$A / $B", "$B", 1), "M", "M"), "OK")
+	rs, _ = Parse([]byte(beside))
+	Replaying{NoGrafanaLoki: true}.Apply(rs)
+	if rs[0].Unsupported != "" || len(rs[0].Graph.Aside) != 0 || rs[0].Graph.Other["L"] != "lk" || rs[0].Graph.Together {
+		t.Errorf("a query beside, no way to Loki: %q %+v", rs[0].Unsupported, rs[0].Graph.Other)
+	}
+}
+
+// A Loki condition with a Prometheus query beside it is a rule on
+// Prometheus, the Loki queries aside, and the Prometheus query is asked:
+// when it returns nothing, Grafana's rule has no data.
+func TestGrafanaLokiConditionPromBeside(t *testing.T) {
+	cond := `          - refId: C
+            datasourceUid: __expr__
+            model: {type: threshold, expression: A, conditions: [{evaluator: {type: gt, params: [3]}}]}
+`
+	r := readMixed(t, mixedDoc(mixedLoki+mixedProm+cond, "NoData"), nil)
+	g := r.Graph
+	if r.Unsupported != "" || r.Logs != "" || !g.Together || g.Aside["A"] != "lk" {
+		t.Fatalf("%q logs %q aside %v", r.Unsupported, r.Logs, g.Aside)
+	}
+	if g.Data["B"].UID != "prom" || g.Aside["B"] != "" || len(g.Other) != 0 {
+		t.Errorf("the query beside: %+v, other %v", g.Data, g.Other)
+	}
+	if got := strings.Join(HistoryUIDs([]Rule{r}), ","); got != "prom" {
+		t.Errorf("history %q", got)
+	}
+	// Without a Prometheus query, it is a rule on Loki, as it was.
+	only := readMixed(t, mixedDoc(mixedLoki+cond, "NoData"), nil)
+	if only.Logs != "lk" || only.Graph.Together || len(only.Graph.Aside) != 0 {
+		t.Errorf("a Loki rule: %q %v", only.Logs, only.Graph.Aside)
+	}
+}
+
+// HistoryUIDs leaves out what is asked of a Loki beside the rule's own
+// history, whether the condition reads it or not.
+func TestHistoryUIDsAside(t *testing.T) {
+	beside := mixedDoc(mixedProm+strings.Replace(mixedLoki, "refId: A", "refId: L", 1)+strings.Replace(mixedRatio, "$A / $B", "$B", 1), "OK")
+	together := mixedDoc(mixedLoki+mixedProm+mixedRatio, "OK")
+	for name, doc := range map[string]string{"beside": beside, "together": together} {
+		rs, err := Parse([]byte(doc))
+		if err != nil {
+			t.Fatal(err)
+		}
+		Replaying{Kinds: map[string]string{"lk": KindLoki, "prom": "prometheus"}}.Apply(rs)
+		if got := HistoryUIDs(rs); !slices.Equal(got, []string{"prom"}) {
+			t.Errorf("%s: %v, want [prom]", name, got)
+		}
+	}
+}

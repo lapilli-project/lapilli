@@ -193,7 +193,8 @@ func (r Rule) GrafanaUIDs() []string {
 // the Grafana rules in rs name and the replay asks of the Prometheus
 // history: not an expression's, not a query of a rule written in LogQL,
 // nor one the replay doesn't ask (a rule that isn't replayed, or a query on
-// a data source its condition doesn't read). More than one means rules
+// a data source its condition doesn't read), nor one asked of a Loki beside
+// the rule's own history (Graph.Aside). More than one means rules
 // judged by one history that Grafana runs against several.
 func HistoryUIDs(rs []Rule) []string {
 	var out []string
@@ -201,7 +202,11 @@ func HistoryUIDs(rs []Rule) []string {
 		if r.Graph == nil || r.Unsupported != "" || r.Graph.Logs != "" {
 			continue
 		}
-		for _, d := range r.Graph.Data {
+		for ref, d := range r.Graph.Data {
+			// A query asked of a Loki is not of this history.
+			if r.Graph.Aside[ref] != "" {
+				continue
+			}
 			if d.UID != "" && d.UID != "__expr__" && !slices.Contains(out, d.UID) {
 				out = append(out, d.UID)
 			}
@@ -1977,6 +1982,11 @@ type Graph struct {
 	// the query's ref (in Queries) and, for a range query, the ref of what
 	// says it has a point in its window (in Asks) are here.
 	Aside map[string]string
+	// Together says the condition reads Prometheus and Loki together: the
+	// rule's own history is Prometheus, and the Loki queries it reads are
+	// asked of their Loki, in Aside, as a query beside the condition is
+	// (docs/design/loki.md).
+	Together bool
 	// reads are, by ref of Queries, what each data query, PromQL or
 	// LogQL, and each reduce folded into one reads, as read: what tells
 	// whether the condition counts events (EventWindow).
@@ -2362,7 +2372,7 @@ func grafanaGraph(rm map[string]any, ds DataSources, kinds map[string]string) (*
 	g := &Graph{Queries: map[string]string{}, Steps: map[string]Step{}, Cond: str(rm["condition"]),
 		Asks: map[string]Ask{}, Shift: map[string]time.Duration{}, Data: map[string]Source{}, reads: map[string]read{}, src: rm}
 	replayed, tainted := dataSources(rm, g.Cond)
-	// What the data sources the condition reads are: all PromQL, or one
+	// What the data sources the condition reads are: PromQL, and at most one
 	// Loki.
 	var loki, prom []string
 	for _, d := range list(rm["data"]) {
@@ -2391,13 +2401,38 @@ func grafanaGraph(rm map[string]any, ds DataSources, kinds map[string]string) (*
 			return nil, fmt.Errorf("its condition reads a %s data source: only PromQL and LogQL are replayed", k)
 		}
 	}
+	// A Loki condition with a PromQL query beside it (one it doesn't read,
+	// whose nothing is Grafana's no data) is a rule on Prometheus too.
+	if len(loki) == 1 && len(prom) == 0 {
+		for _, d := range list(rm["data"]) {
+			dm, _ := d.(map[string]any)
+			uid := str(dm["datasourceUid"])
+			if k := kindOf(dm, kinds); uid != "__expr__" && !replayed[uid] && (k == "" || slices.Contains(promKinds, k)) {
+				replayed[uid] = true
+				if g.kinds == nil {
+					g.kinds = map[string]string{}
+				}
+				if k != "" {
+					g.kinds[uid] = k
+				}
+				prom = append(prom, uid)
+			}
+		}
+	}
+	// The rule's own history is Prometheus when any of its queries is PromQL,
+	// and a Loki only when every one is LogQL on one Loki. The Loki queries
+	// of a rule that has both are asked of their Loki, beside (Aside).
+	var lokiUID string
 	switch {
-	case len(loki) > 0 && len(prom) > 0:
-		return nil, errors.New("its condition reads Prometheus and Loki together, which isn't replayed")
 	case len(loki) > 1:
 		return nil, errors.New("its condition reads two Loki data sources, which isn't replayed")
 	case len(loki) == 1:
-		g.Logs = loki[0]
+		lokiUID = loki[0]
+		if len(prom) == 0 {
+			g.Logs = lokiUID
+		} else {
+			g.Together = true
+		}
 	}
 	for _, d := range list(rm["data"]) {
 		dm, _ := d.(map[string]any)
@@ -2425,7 +2460,8 @@ func grafanaGraph(rm map[string]any, ds DataSources, kinds map[string]string) (*
 			continue
 		}
 		q := dataQuery{expr: strings.TrimSpace(str(model["expr"]))}
-		if q.expr == "" && g.Logs != "" {
+		isLoki := lokiUID != "" && uid == lokiUID
+		if q.expr == "" && isLoki {
 			return nil, fmt.Errorf("query %s has no LogQL expr", ref)
 		}
 		if q.expr == "" {
@@ -2439,11 +2475,11 @@ func grafanaGraph(rm map[string]any, ds DataSources, kinds map[string]string) (*
 				return nil, fmt.Errorf("query %s: relativeTimeRange from %v to %v", ref, rt["from"], rt["to"])
 			}
 			q.to = time.Duration(to) * time.Second
-			if !truthy(model["instant"]) && g.Logs == "" {
+			if !truthy(model["instant"]) && !isLoki {
 				q.window = time.Duration(from-to) * time.Second
 			}
 		}
-		if g.Logs != "" {
+		if isLoki {
 			if q, err := lokiQuery(ref, q, dm, model, time.Duration(from-to)*time.Second); err != nil {
 				return nil, err
 			} else {
@@ -2452,6 +2488,9 @@ func grafanaGraph(rm map[string]any, ds DataSources, kinds map[string]string) (*
 				g.Shift[ref] = q.to
 				g.Data[ref] = Source{Present: ref, UID: uid}
 				g.reads[ref] = read{query: ref, window: q.window}
+				if g.Together {
+					g.aside(ref, uid)
+				}
 			}
 			continue
 		}
@@ -2497,14 +2536,15 @@ func grafanaGraph(rm map[string]any, ds DataSources, kinds map[string]string) (*
 				g.Steps[ref] = Step{Reduce: &Reduce{Input: in, Fn: str(m["reducer"]), Mode: str(set["mode"])}}
 				continue
 			}
-			if q.window > 0 && g.Logs != "" && q.res < LokiLeastStep {
+			if q.window > 0 && g.LokiOf(in) && q.res < LokiLeastStep {
 				return nil, fmt.Errorf("query %s asks Loki for a point every %s: a replay asks no finer than every %s (86,400 points a series a day), so it isn't replayed", in, q.res, LokiLeastStep)
 			}
-			if q.window > 0 && g.Logs != "" {
+			if q.window > 0 && g.LokiOf(in) {
 				// LogQL has no subqueries: the replay reduces the window's
 				// points itself.
 				g.Asks[ref] = Ask{Fn: str(m["reducer"]), Expr: q.expr, Window: q.window, Res: q.res, Logs: true}
 				g.Shift[ref] = q.to
+				g.asideLike(ref, in)
 				present(in, ref)
 				continue
 			}
@@ -2523,6 +2563,7 @@ func grafanaGraph(rm map[string]any, ds DataSources, kinds map[string]string) (*
 				g.Queries[ref] = q.expr
 			}
 			g.Shift[ref] = q.to
+			g.asideLike(ref, in)
 			present(in, ref)
 		case "threshold":
 			conds := list(m["conditions"])
@@ -2608,9 +2649,13 @@ func grafanaGraph(rm map[string]any, ds DataSources, kinds map[string]string) (*
 	}
 	// A reduce over an expression reduces over the widest range query
 	// beneath it.
-	for _, st := range g.Steps {
+	for _, ref := range slices.Sorted(maps.Keys(g.Steps)) {
+		st := g.Steps[ref]
 		if st.Reduce == nil {
 			continue
+		}
+		if err := g.togetherPoints(ref, st.Reduce.Input, queries); err != nil {
+			return nil, err
 		}
 		seen := map[string]bool{}
 		var walk func(string)
@@ -2636,6 +2681,70 @@ func grafanaGraph(rm map[string]any, ds DataSources, kinds map[string]string) (*
 		return nil, fmt.Errorf("its condition %s comes to query %s's time series, which Grafana can't alert on: its evaluation errors with \"looks like time series data, only reduced data can be alerted on\" whenever its queries return something (a reduce, or a classic condition, makes the series one number), and errors aren't replayed", g.Cond, ref)
 	}
 	return g, nil
+}
+
+// LokiOf reports whether a ref of the rule's queries (or the asks made of
+// one) is LogQL, asked of a Loki: wherever the rule was asked, not only
+// of a rule written wholly in LogQL (Logs).
+func (g *Graph) LokiOf(ref string) bool {
+	return g != nil && (g.Logs != "" || g.Aside[ref] != "")
+}
+
+// aside notes ref is asked of the Loki uid, beside the rule's own history.
+func (g *Graph) aside(ref, uid string) {
+	if g.Aside == nil {
+		g.Aside = map[string]string{}
+	}
+	g.Aside[ref] = uid
+}
+
+// asideLike notes ref, an ask made of the query in, is asked of in's Loki,
+// in a rule whose own history is Prometheus.
+func (g *Graph) asideLike(ref, in string) {
+	if g.Logs == "" && g.Aside[in] != "" {
+		g.aside(ref, g.Aside[in])
+	}
+}
+
+// togetherPoints refuses a reduce over math or a threshold that reads
+// range queries of both Prometheus and Loki: Grafana pairs their points by
+// time, at two steps, which a replay evaluating at its own can't see.
+func (g *Graph) togetherPoints(reduce, ref string, queries map[string]dataQuery) error {
+	if !g.Together {
+		return nil
+	}
+	var loki, prom []string
+	seen := map[string]bool{}
+	var walk func(string)
+	walk = func(r string) {
+		if seen[r] {
+			return
+		}
+		seen[r] = true
+		if q, ok := queries[r]; ok {
+			switch {
+			case q.window == 0:
+			case g.LokiOf(r):
+				loki = append(loki, r)
+			default:
+				prom = append(prom, r)
+			}
+			return
+		}
+		if st, ok := g.Steps[r]; ok && (st.Math != nil || st.Threshold != nil) {
+			for _, u := range st.Uses() {
+				walk(u)
+			}
+		}
+	}
+	walk(ref)
+	if len(loki) > 0 && len(prom) > 0 {
+		slices.Sort(loki)
+		slices.Sort(prom)
+		return fmt.Errorf("reduce %s is over range queries of Prometheus (%s) and Loki (%s) together: Grafana pairs their points by time, at two steps, which a replay evaluating at its own can't see",
+			reduce, strings.Join(prom, ", "), strings.Join(loki, ", "))
+	}
+	return nil
 }
 
 // seriesCondition reports whether the rule's condition comes to a time

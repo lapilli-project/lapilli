@@ -358,6 +358,7 @@ func classic(ref string, m map[string]any, queries map[string]dataQuery, g *Grap
 			a.Expr, a.Window, a.Res = q.expr, q.window, q.res
 			g.Asks[k] = a
 			g.Shift[k] = q.to
+			g.asideLike(k, cd.Query)
 			return k
 		}
 		if q.window == 0 {
@@ -366,7 +367,7 @@ func classic(ref string, m map[string]any, queries map[string]dataQuery, g *Grap
 			c.Conds = append(c.Conds, cd)
 			continue
 		}
-		if g.Logs != "" {
+		if g.LokiOf(cd.Query) {
 			// LogQL has no subqueries: the replay reduces the points of
 			// the range query Grafana's evaluation reads, as Grafana's
 			// classic reducers do, in Go (ClassicReduce).

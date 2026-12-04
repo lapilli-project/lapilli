@@ -164,10 +164,12 @@ period's start is replayed as it fired (0.72). Still to do:
   3.7.10 and Grafana 13.3.2, 0.72)
   ([docs/design/loki.md](docs/design/loki.md)); classic conditions over
   Loki, and a Grafana rule reading Prometheus with a Loki query beside its
-  condition, replayed whole (0.72), checked against a real Grafana and Loki
-  in `test/e2e/loki.sh` and in those measurements. Still to do: a condition reading Prometheus and
-  Loki together, and a Prometheus query beside a Loki condition, which need
-  a condition evaluated over two histories; a Loki group's fraction of a
+  condition, replayed whole (0.72), and a condition reading Prometheus and
+  Loki together, and a Loki condition beside a Prometheus query, with each
+  query asked of its own history, checked against a real Grafana and Loki
+  in `test/e2e/loki.sh` and in those measurements. Still to do: a reduce or
+  threshold over range queries of both kinds, whose points Grafana pairs by
+  time at two steps; a Loki group's fraction of a
   second, and instant queries an evaluation for a short `--check-replay`,
   which would see exactly what the ruler saw. A Loki ruler's rules are
   changed as every other rule is: those read from its API through it, as
