@@ -91,6 +91,16 @@ func (l *Ledger) PutGoal(ctx context.Context, g Goal, by string, isNew bool) err
 	if err := CheckGoal(&g); err != nil {
 		return err
 	}
+	for _, n := range []struct {
+		key string
+		v   *string
+	}{{"at_least", &g.AtLeast}, {"at_most", &g.AtMost}, {"by", &g.By}} {
+		w, err := goalNumberWritten(n.key, *n.v)
+		if err != nil {
+			return err
+		}
+		*n.v = w
+	}
 	if g.EveryTeam {
 		g.TeamID = 0
 	}

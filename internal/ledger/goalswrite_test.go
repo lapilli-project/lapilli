@@ -454,3 +454,41 @@ func TestDeleteTeamTakesGoals(t *testing.T) {
 		t.Errorf("renamed a team the UI's goals name: %v", err)
 	}
 }
+
+// A number the UI or the API gives is kept as a plain number, 40 bytes at
+// most as written: not a megabyte copied into the activity log at each
+// edit, and not a form (0x1p-2, +.5, 0.8e0, 00000.5) a YAML file would
+// read as a string.
+func TestPutGoalNumberKeptPlain(t *testing.T) {
+	ctx := context.Background()
+	l, pay, _ := goalLedger(t)
+	long := "0." + strings.Repeat("0", 900_000) + "1"
+	err := l.PutGoal(ctx, Goal{Name: "long", Measure: "precision", AtLeast: long, TeamID: pay}, "ana", true)
+	if !errors.As(err, new(ErrInvalid)) {
+		t.Errorf("a number of %d bytes: %v", len(long), err)
+	}
+	if err := l.PutGoal(ctx, Goal{Name: "edge", Measure: "precision", AtLeast: "0." + strings.Repeat("0", 38), TeamID: pay}, "ana", true); err != nil {
+		t.Errorf("a number of 40 bytes: %v", err)
+	}
+	if err := l.PutGoal(ctx, Goal{Name: "toolong", Measure: "precision", AtLeast: "0." + strings.Repeat("0", 39), TeamID: pay}, "ana", true); !errors.As(err, new(ErrInvalid)) {
+		t.Errorf("a number of 41 bytes: %v", err)
+	}
+	for in, want := range map[string]string{"0x1p-1": "0.5", "+.5": "0.5", "0.8e0": "0.8", "00000.5": "0.5", " 0.25 ": "0.25", "1": "1"} {
+		name := "n" + strings.NewReplacer(".", "d", "+", "p", "-", "m", " ", "s").Replace(in)
+		g := Goal{Name: name, Measure: "precision", AtLeast: in, TeamID: pay}
+		if err := l.PutGoal(ctx, g, "ana", true); err != nil {
+			t.Errorf("%q: %v", in, err)
+			continue
+		}
+		if got := goalNamed(t, l, name).AtLeast; got != want {
+			t.Errorf("%q kept as %q, want %q", in, got, want)
+		}
+	}
+	g := Goal{Name: "slack", Measure: "precision", NoWorseThan: "before", Each: "sale", By: "0x1p-4", TeamID: pay}
+	if err := l.PutGoal(ctx, g, "ana", true); err != nil {
+		t.Fatal(err)
+	}
+	if got := goalNamed(t, l, "slack").By; got != "0.0625" {
+		t.Errorf("by kept as %q", got)
+	}
+}

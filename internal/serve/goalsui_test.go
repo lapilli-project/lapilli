@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"go.yaml.in/yaml/v3"
+
 	"lapilli.dev/internal/ledger"
 )
 
@@ -474,6 +476,41 @@ func TestGoalsMCPWritesNone(t *testing.T) {
 			if strings.Contains(strings.ToLower(x.Name), "goal") || x.Annotations == nil || !x.Annotations.ReadOnlyHint {
 				t.Errorf("%s's tool %s writes, or is for goals", who, x.Name)
 			}
+		}
+	}
+}
+
+// A goal's number is written to /config.yaml as a YAML number whatever form
+// it is held in (a hexadecimal float tagged as an int made a file nothing
+// could read): as the file wrote it when that is already a number, plainly
+// otherwise.
+func TestConfigExportGoalNumbers(t *testing.T) {
+	parallel(t)
+	for in, want := range map[string]float64{
+		"40": 40, "0.80": 0.8, "1e+06": 1e6, "0x1p-2": 0.25, "+.5": 0.5, "00000.5": 0.5, "0.8e0": 0.8,
+	} {
+		out, err := yaml.Marshal(struct {
+			N yNumber `yaml:"n"`
+		}{yNumber(in)})
+		if err != nil {
+			t.Fatalf("%s: %v", in, err)
+		}
+		var back struct{ N any }
+		if err := yaml.Unmarshal(out, &back); err != nil {
+			t.Fatalf("%s: %q: %v", in, out, err)
+		}
+		var got float64
+		switch v := back.N.(type) {
+		case int:
+			got = float64(v)
+		case float64:
+			got = v
+		default:
+			t.Errorf("%s written as %q, read as %T", in, out, back.N)
+			continue
+		}
+		if got != want {
+			t.Errorf("%s written as %q, read as %v, want %v", in, out, got, want)
 		}
 	}
 }

@@ -193,6 +193,28 @@ func goalNumber(key, s string) (float64, error) {
 	return n, nil
 }
 
+// MaxGoalNumber is the most bytes of a goal's number the UI and the API
+// keep, as the form's field takes.
+const MaxGoalNumber = 40
+
+// goalNumberWritten is a goal's number as the UI and the API keep it: at
+// most MaxGoalNumber bytes as written, and then written plainly (0.5, not
+// +.5, 0.8e0, 00000.5 or 0x1p-1), so that what the pages and /config.yaml
+// show is a number a YAML file reads as one.
+func goalNumberWritten(key, s string) (string, error) {
+	if s == "" {
+		return "", nil
+	}
+	if len(s) > MaxGoalNumber {
+		return "", invalid("%s is %d bytes at most", key, MaxGoalNumber)
+	}
+	x, err := goalNumber(key, s)
+	if err != nil {
+		return "", err
+	}
+	return strconv.FormatFloat(x, 'g', -1, 64), nil
+}
+
 // CheckGoal refuses a goal that breaks a rule of the design's, and fills
 // in its defaults: exactly one bound, at_least, at_most or no_worse_than;
 // a share's bound from 0 to 1, a count's from 0; by only with

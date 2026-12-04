@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -129,12 +131,26 @@ type yNumber string
 func (n yNumber) IsZero() bool { return n == "" }
 
 func (n yNumber) MarshalYAML() (any, error) {
+	v := string(n)
+	// As written when a YAML file reads it as a number; otherwise (a
+	// hexadecimal float, a sign, leading zeros, an underscore) as the plain
+	// number it is.
+	if !yamlNumber.MatchString(v) {
+		x, err := strconv.ParseFloat(v, 64)
+		if err != nil || math.IsNaN(x) || math.IsInf(x, 0) {
+			return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: v}, nil
+		}
+		v = strconv.FormatFloat(x, 'g', -1, 64)
+	}
 	tag := "!!int"
-	if strings.ContainsAny(string(n), ".eE") {
+	if strings.ContainsAny(v, ".eE") {
 		tag = "!!float"
 	}
-	return &yaml.Node{Kind: yaml.ScalarNode, Tag: tag, Value: string(n)}, nil
+	return &yaml.Node{Kind: yaml.ScalarNode, Tag: tag, Value: v}, nil
 }
+
+// yamlNumber is a number as YAML's core schema writes one: an int or a float.
+var yamlNumber = regexp.MustCompile(`^-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][-+]?[0-9]+)?$`)
 
 type yMarked struct {
 	Kind   string            `yaml:"kind"`
