@@ -4002,5 +4002,12 @@
  "Caught with little room: %d of the 1 incident it caught that was looked at": "Detectado con poco margen: %d del 1 incidente que detectó y que se revisó",
  "its condition %s, as %s, would have missed it": "su condición %s, como %s, no lo habría detectado",
  "its condition %s, as %s, still caught it": "su condición %s, como %s, aun así lo detectó",
- "The grid is a cross, not every pair: the rule's own \"for\" with each number, and its own number with each \"for\".": "La cuadrícula es una cruz, no todos los pares: el \"for\" propio de la regla con cada umbral, y su propio umbral con cada \"for\"."
+ "The grid is a cross, not every pair: the rule's own \"for\" with each number, and its own number with each \"for\".": "La cuadrícula es una cruz, no todos los pares: el \"for\" propio de la regla con cada umbral, y su propio umbral con cada \"for\".",
+ "Still caught, with little room now": "Aún detectado, con poco margen ahora",
+ "A rule the change touches still catches each of these, but a \"for\" one step longer (%s) or a number a fifth stricter would miss it as proposed, which wasn't so before.": "La regla que toca el cambio sigue detectando cada uno de estos, pero con lo propuesto un \"for\" un paso más largo (%s) o un umbral un quinto más estricto lo perdería, lo que antes no ocurría.",
+ "not worked out": "no calculado",
+ "Also caught by": "También detectado por",
+ "%d more rows are left out.": "Se omiten %d filas más.",
+ "Looked at for room: %d incidents the rule still catches; %d have little room as proposed, %d had little room before too (not listed).": "Se revisó el margen de %d incidentes que la regla aún detecta; %d tienen poco margen con lo propuesto y %d ya lo tenían antes (no listados).",
+ "The room wasn't worked out in time for every incident.": "El margen no se calculó a tiempo para todos los incidentes."
 }

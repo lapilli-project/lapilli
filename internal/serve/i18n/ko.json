@@ -4002,5 +4002,12 @@
  "Caught with little room: %d of the 1 incident it caught that was looked at": "여유 적게 탐지: 탐지한 인시던트 1건을 살펴봤고 그중 %d건",
  "its condition %s, as %s, would have missed it": "조건 %s을(를) %s(으)로 바꾸면 탐지하지 못했어요",
  "its condition %s, as %s, still caught it": "조건 %s을(를) %s(으)로 바꿔도 탐지했어요",
- "The grid is a cross, not every pair: the rule's own \"for\" with each number, and its own number with each \"for\".": "모든 조합이 아니라 십자로 훑어봐요: 규칙의 기존 \"for\"에 각 임계값을, 기존 임계값에 각 \"for\"를 맞춰 봤어요."
+ "The grid is a cross, not every pair: the rule's own \"for\" with each number, and its own number with each \"for\".": "모든 조합이 아니라 십자로 훑어봐요: 규칙의 기존 \"for\"에 각 임계값을, 기존 임계값에 각 \"for\"를 맞춰 봤어요.",
+ "Still caught, with little room now": "여전히 탐지하지만 여유가 적어진 인시던트",
+ "A rule the change touches still catches each of these, but a \"for\" one step longer (%s) or a number a fifth stricter would miss it as proposed, which wasn't so before.": "변경하는 규칙이 아래 인시던트를 여전히 탐지하지만, 제안대로면 \"for\"를 한 단계 늘리거나(%s) 임계값을 5분의 1 더 엄격하게 하면 놓치게 돼요. 변경 전에는 그렇지 않았어요.",
+ "not worked out": "계산하지 못했어요",
+ "Also caught by": "함께 탐지한 규칙",
+ "%d more rows are left out.": "%d개 행은 생략했어요.",
+ "Looked at for room: %d incidents the rule still catches; %d have little room as proposed, %d had little room before too (not listed).": "여유를 살펴본 인시던트는 규칙이 여전히 탐지하는 %d건이고, 제안대로면 여유가 적은 것은 %d건, 변경 전에도 여유가 적었던 것(목록에 없음)은 %d건이에요.",
+ "The room wasn't worked out in time for every incident.": "모든 인시던트의 여유를 제때 계산하지 못했어요."
 }

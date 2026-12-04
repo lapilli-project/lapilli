@@ -234,6 +234,41 @@ type btTable struct {
 	// before they were kept, one that can't tell or didn't finish, and an
 	// undo's, which is the other way round.
 	Weeks *btWeeksView
+	// Rooms is how much room the incidents still caught as proposed have,
+	// under the backtest: nil for one made before they were kept, one that
+	// looked at none, and an undo's.
+	Rooms *btRoomsView
+}
+
+// btRoomsView is a backtest's rooms as the page shows them: the rows
+// "Still caught, with little room now" has, with every value (the page is
+// for the editors and viewers of the team, who see the history already),
+// and what was looked at.
+type btRoomsView struct {
+	Rows []verdict.RoomRow
+	// More is how many rows weren't kept; Steps the "for"s a step is of.
+	More  int
+	Steps string
+	// Looked, Little and LittleBefore are the incidents the changed rule
+	// still catches that were looked at, those with little room as
+	// proposed, and those whose little room was little before too, which
+	// the rows leave out. Cut says the time ran out before every one was
+	// looked at.
+	Looked, Little, LittleBefore int
+	Cut                          bool
+}
+
+// roomsViewOf is a backtest's rooms for its page.
+func roomsViewOf(r *btRooms) *btRoomsView {
+	if r == nil {
+		return nil
+	}
+	var steps []string
+	for _, d := range verdict.ForSteps {
+		steps = append(steps, verdict.Duration(d))
+	}
+	return &btRoomsView{Rows: r.Rows, More: r.More, Steps: strings.Join(steps, ", "), Looked: r.Tally.Looked, Little: r.Tally.LittleNow,
+		LittleBefore: r.Tally.LittleBefore, Cut: r.Tally.Cut}
 }
 
 // btWeeksView is a backtest's weeks as the page shows them.
@@ -296,6 +331,7 @@ func btTableOf(bt *backtest, noRecord bool) *btTable {
 	x.fewJudged(bt)
 	if x.Cant == "" && !bt.Unfinished {
 		x.Weeks = weeksOf(bt)
+		x.Rooms = roomsViewOf(bt.Rooms)
 	}
 	return x
 }

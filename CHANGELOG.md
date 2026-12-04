@@ -4,6 +4,15 @@
 
 ### Added
 
+- A proposal's backtest in `lapilli serve` looks at the room of the catches its
+  rule keeps, as `lapilli verdict --compare --room` does for the rule alone:
+  the page shows "Still caught, with little room now" under the backtest, the
+  incidents the rule still catches as proposed that a `for` one step longer or
+  a number a fifth stricter would now miss and wouldn't have before, with every
+  value, in every language. Kept with the backtest, with no schema step (one
+  kept before has none and shows nothing); `--rooms=false` asks the history
+  nothing for it, and shows none
+  ([docs/design/room.md](docs/design/room.md)).
 - A Grafana rule's number is swept: `lapilli verdict --sweep` tries the
   number its threshold, classic condition or math expression compares (`$A >
   5`) as a cross, not the grid: the rule's own `for` with each number

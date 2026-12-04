@@ -627,7 +627,9 @@ rules in effect now; MCP's `incident` returns it. `lapilli serve` also works
 the rooms out of the rules as they stood, once a week with the digest, and
 keeps them, for a rule's page, an incident's and the incidents list
 ([serve.md](serve.md#how-much-room-the-catches-had-kept)); `--rooms=false`
-leaves that out.
+leaves that out. A proposal's backtest there looks at the room of the rule it
+changes, as `--compare --room` does, and shows the catches it keeps with little
+room now under the backtest.
 
 It is bounded: twenty caught incidents, five rules for each, 2,000 questions of
 the history, within the period, `--timeout` and `--extras-timeout`; the report

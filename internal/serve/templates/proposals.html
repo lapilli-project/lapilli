@@ -107,6 +107,18 @@
 </table></div>
 {{if .Tally.LeftOut}}<p class="quiet">{{t "The rule couldn't be replayed on one side or both: no week counts its firings."}}</p>{{end}}{{if .Enough}}<p class="quiet">{{if .Counted}}{{t "Firings, as proposed against now, over the whole weeks: fewer in %d, as many in %d, more in %d; too few to count in %d." .Tally.FewerBlack .Tally.AsManyBlack .Tally.MoreBlack .Tally.TooFew}}{{else}}{{t "Firings that caught nothing, as proposed against now, over the whole weeks: fewer in %d, as many in %d, more in %d; too few firings to count in %d." .Tally.FewerBlack .Tally.AsManyBlack .Tally.MoreBlack .Tally.TooFew}}{{end}}</p>{{else}}<p class="quiet">{{t "Under two whole weeks: there is nothing to set side by side."}}</p>{{end}}
 </details>{{end}}
+{{with .Rooms}}<section class="rooms" id="backtest-rooms">
+<h3>{{t "Still caught, with little room now"}}</h3>
+{{if .Looked}}{{if .Rows}}<p class="quiet">{{t "A rule the change touches still catches each of these, but a \"for\" one step longer (%s) or a number a fifth stricter would miss it as proposed, which wasn't so before." .Steps}}</p>
+<div class="scroll" tabindex="0" role="region" aria-label="{{t "Still caught, with little room now"}}"><table class="backtest"><caption class="vh">{{t "Still caught, with little room now"}}</caption>
+<thead><tr><th scope="col">{{t "Incident"}}</th><th scope="col">{{t "Rule"}}</th><th scope="col">{{t "Before"}}</th><th scope="col">{{t "As proposed"}}</th><th scope="col">{{t "Also caught by"}}</th></tr></thead>
+<tbody>{{range .Rows}}<tr><th scope="row"><a href="{{$.Incident .Incident}}"><bdi>{{.Incident}}</bdi></a></th><td><bdi>{{.Rule}}</bdi></td><td><bdi>{{if eq .Before "not worked out"}}{{t "not worked out"}}{{else}}{{.Before}}{{end}}</bdi></td><td><bdi>{{.Now}}</bdi></td><td>{{range $i, $n := .Also}}{{if $i}}, {{end}}<bdi>{{$n}}</bdi>{{else}}–{{end}}</td></tr>{{end}}</tbody>
+</table></div>
+{{if .More}}<p class="quiet">{{t "%d more rows are left out." .More}}</p>{{end}}{{end}}
+<p class="quiet">{{t "Looked at for room: %d incidents the rule still catches; %d have little room as proposed, %d had little room before too (not listed)." .Looked .Little .LittleBefore}}</p>
+{{end}}
+{{if .Cut}}<p class="notice status-warn"><span class="sign" aria-hidden="true">⚠&#xFE0E;</span> {{t "The room wasn't worked out in time for every incident."}}</p>{{end}}
+</section>{{end}}
 {{if .Gained}}<p>{{if .Undoes}}{{t "Caught once undone, missed with #%d:" .Undoes}}{{else}}{{t "Caught as proposed, missed as it is:"}}{{end}}{{range $i, $x := .Gained}}{{if $i}},{{end}} <a href="{{$.Incident $x}}"><bdi>{{$x}}</bdi></a>{{end}}.</p>{{end}}
 {{if .Later}}<p>{{t "Caught later as proposed:"}}{{range $i, $x := .Later}}{{if $i}},{{end}} <a href="{{$.Incident $x}}"><bdi>{{$x}}</bdi></a>{{end}}.</p>{{end}}
 {{with $.View.Evidence.EarlierMissed}}<p class="notice status-warn"><span class="sign" aria-hidden="true">⚠&#xFE0E;</span> {{t "An earlier backtest of it, before it was backtested again, said that as proposed it misses:"}}{{range $i, $x := .}}{{if $i}},{{end}} <a href="{{$.Incident $x}}"><bdi>{{$x}}</bdi></a>{{end}}.</p>{{end}}
