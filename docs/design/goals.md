@@ -105,7 +105,9 @@ goals:
   **`by`**, a slack, goes only with `no_worse_than`.
 - **`critical`**: the severities counted as critical, only with a
   `critical.*` measure, as the summary's `critical=` takes them (`critical`
-  when left out; 32 at most, 64 bytes each). The goals hold four different
+  when left out; 32 at most, 64 bytes each; plain text, with no control,
+  line-break or direction character and no space but U+0020, none at either
+  end, so `critical` and `critical` with a no-break space are not two). The goals hold four different
   lists at most, as each is a count of its own over the week's rules.
 - **`each`**: `week` when left out; or a kind of marked window. `each:
   deploy` is refused: deploys are counted by `during_deploys`, and are too
@@ -783,7 +785,8 @@ declared one is; nothing that reads goals changes.
   held.
 - A goal the file declares for another whom than the UI's of the same name
   is skipped with "a goal called X is the UI's, for another team: rename one
-  of them"; of the same whom, it is taken over (`declared = 1`, counted in
+  of them", and the UI's goal says so on its page and in the list ("the
+  config file's goal of this name is skipped"); of the same whom, it is taken over (`declared = 1`, counted in
   `Adopted`) and the log says "goal X declared in config". A file that
   would make a fifth list of critical severities is skipped, naming the
   four in use, as the UI is refused.

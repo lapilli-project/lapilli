@@ -830,7 +830,13 @@ Grafana errs.
   every group that can pair: the result is Grafana's, order and repeats
   included. Then the pair of one series a side, and NoData, as Grafana.
 - The work is the lookups and the pairs made, not the product of the
-  sides.
+  sides. Every lane a left series walks, every group compared (by the
+  names it holds) and every right series indexed is counted; a right group
+  cut to the same names by several lanes is indexed once, under a 64-bit
+  hash of its labels cut to those names, a hit checked against the labels,
+  so memory is what the bound counted and not the labels' bytes again for
+  each lane. A key that tells label sets apart writes a NUL, or an `=` in a
+  name, as an escape, so no value forges another set's.
 
 **Grafana's limit, replayed.** `--grafana-math-limit BYTES`, 1 GiB by
 default as Grafana's, 0 for none (Grafana 13.0 and before, or a server set

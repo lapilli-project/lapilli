@@ -12,7 +12,9 @@
   beside a Prometheus query that returns nothing is no data. Still listed,
   each with its reason: a reduce over math or a threshold reading range
   queries of both kinds, two Lokis in one condition, a log query, and a rule
-  Lapilli has no way to the Loki for. `test/e2e/loki.sh` gains the rules
+  Lapilli has no way to the Loki for. A Loki rule with a query beside it on
+  a data source not known to be Prometheus (deleted, or of no type) stays a
+  rule on Loki. `test/e2e/loki.sh` gains the rules
   ([docs/design/loki.md](docs/design/loki.md)).
 - `--grafana-math-limit BYTES` (the chart's `grafanaMathLimit`), for
   `lapilli verdict` and `lapilli serve`: the most memory a step of a
@@ -32,9 +34,13 @@
   lists of critical severities at most. `--config` leaves the UI's goals
   alone, takes one over when it declares the same name for the same whom
   (and skips it for another), without `--config` the UI's stay, and a team
-  removed takes its goals. `GET /config.yaml` gives them. A severity is plain
-  text now, in the file too ([docs/design/goals.md](docs/design/goals.md)). No
-  schema step.
+  removed takes its goals. `GET /config.yaml` gives them. A goal's number
+  made in the UI or the API is 40 bytes at most and kept plainly (`0.80` is
+  `0.8`, `0x1p-2` is `0.25`), as the file's is kept as written. A goal made
+  in the UI of a name the file declares for another team says on its page
+  and in the list that the file's is skipped. A severity is plain text now,
+  in the file too, with no space but a plain one and none at either end
+  ([docs/design/goals.md](docs/design/goals.md)). No schema step.
 - `lapilli serve` keeps how much room a week's catches had, worked out with
   the weekly digest beside near misses (the first twenty caught incidents, the
   first five rules of each, as `lapilli verdict --room` looks at them) and
@@ -184,7 +190,16 @@
   series of one side with each of the other: 10,000 series by `pod` and
   `namespace` against 10,000 by `pod` took a hundred million comparisons an
   evaluation. A rule whose math pairs sets unevenly can fire, or stop
-  firing, where it didn't ([docs/design/states.md](docs/design/states.md),
+  firing, where it didn't. A Prometheus series keeps its `__name__` among
+  the labels it is paired and checked for repeats by, as Grafana's frames
+  have it: `{__name__=~"orders_failed|orders_slow"}` is two results, not an
+  Error, and `$A / $B` of raw selectors of two metrics with several series
+  each pairs nothing, as in Grafana (the alerts Lapilli writes leave the
+  name out, as before). Series are paired by a key a NUL in a label can't
+  forge, and what the join does is counted by the lanes it walks and keys
+  it builds, with one hashed index of a side shared by every lane that cuts
+  it to the same names, so sets made to defeat the index stop at the bound
+  and take the memory they are charged ([docs/design/states.md](docs/design/states.md),
   section 6).
 - A Grafana rule's evaluation that Grafana itself ends in an Error, which
   history shows (a condition that repeats labels, a step past its math
