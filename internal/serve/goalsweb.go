@@ -51,7 +51,7 @@ func goalCellOf(l string, w goalWeek, loc *time.Location) goalCell {
 // and its twelve whole weeks and the week under way, the earliest first.
 type goalRowView struct {
 	ID, Name, Team, Measure, Target, Critical string
-	EveryTeam                                 bool
+	EveryTeam, Declared                       bool
 	Last                                      goalCell
 	LastWhy                                   string
 	// Moved says what moved its last whole week's measure besides
@@ -70,7 +70,7 @@ type goalRowView struct {
 // so that the rows line up); Earlier, those left out.
 type goalPeriodRow struct {
 	ID, Name, Team, Measure, Target, Kind string
-	EveryTeam                             bool
+	EveryTeam, Declared                   bool
 	Last                                  goalCell
 	LastOcc, LastWhy                      string
 	Cells                                 []goalCell
@@ -107,6 +107,10 @@ type goalsView struct {
 	// Slots, how many cells the widest of them has.
 	Periods []goalPeriodRow
 	Slots   int
+	// Add is the form to make one in the UI, which the reader may use
+	// when May.
+	Add goalDraft
+	May bool
 }
 
 // goalTeamsShown is how many teams a goal of each team's (team: "*") is
@@ -114,18 +118,35 @@ type goalsView struct {
 // first.
 const goalTeamsShown = 50
 
-func (s *Server) goalsPage(r *http.Request) (any, error) {
+func (s *Server) goalsPage(r *http.Request) (any, error) { return s.goalsOf(r, "") }
+
+// goalsOf is the Goals page, or, with only a name, the rows of that goal
+// alone, as its own page shows them.
+func (s *Server) goalsOf(r *http.Request, only string) (goalsView, error) {
 	ctx := r.Context()
 	l := lang(r)
 	gs, err := s.goalsNow(ctx)
 	if err != nil {
-		return nil, err
+		return goalsView{}, err
+	}
+	if only != "" {
+		gs = slices.DeleteFunc(slices.Clone(gs), func(g ledger.Goal) bool { return g.Name != only })
 	}
 	o, err := s.owners(ctx)
 	if err != nil {
-		return nil, err
+		return goalsView{}, err
 	}
 	v := goalsView{Doc: goalsDocURL}
+	pick := s.goalPicks(r, o)
+	v.May = pick.Everyone || len(pick.Teams) > 0
+	if only == "" && v.May {
+		kinds, err := s.l.MarkedKinds(ctx)
+		if err != nil {
+			return goalsView{}, err
+		}
+		v.Add = s.goalDraftOf(l, nil, pick, kinds)
+		v.Add.Back = s.backFor(r, "goal")
+	}
 	var team *ledger.Team
 	v.Team, team = s.teamFilter(o, r.URL.Query().Get("team"))
 	if len(gs) == 0 {
@@ -149,17 +170,17 @@ func (s *Server) goalsPage(r *http.Request) (any, error) {
 		// of as many takes them: in the heavy turn.
 		done, err := s.busy(ctx)
 		if err != nil {
-			return nil, err
+			return goalsView{}, err
 		}
 		defer done()
 	}
 	lines, err := s.goalTable(ctx, w1, this, who)
 	if err != nil {
-		return nil, err
+		return goalsView{}, err
 	}
 	open, err := s.l.OpenGoalTasks(ctx)
 	if err != nil {
-		return nil, err
+		return goalsView{}, err
 	}
 	// With no team picked, a goal of each team's shows its teams missed
 	// last week first, goalTeamsShown of them.
@@ -206,7 +227,7 @@ func (s *Server) goalsPage(r *http.Request) (any, error) {
 			v.Slots = max(v.Slots, len(v.Periods[len(v.Periods)-1].Cells))
 			continue
 		}
-		row := goalRowView{Name: g.Name, Team: gl.TeamName(), Measure: goalMeasureText(l, g.Measure), Target: goalTarget(l, g), EveryTeam: g.EveryTeam,
+		row := goalRowView{Name: g.Name, Team: gl.TeamName(), Measure: goalMeasureText(l, g.Measure), Target: goalTarget(l, g), EveryTeam: g.EveryTeam, Declared: g.Declared,
 			Task: open[ledger.GoalKey(g.Name, teamIDOf(gl.Team))]}
 		if !seen[g.Name] {
 			row.ID, seen[g.Name] = "goal-"+g.Name, true
@@ -240,7 +261,7 @@ func (s *Server) goalsPage(r *http.Request) (any, error) {
 func (s *Server) goalPeriodRowOf(l string, gl goalLine, open map[string]int64, seen map[string]bool) goalPeriodRow {
 	g := gl.Goal
 	row := goalPeriodRow{Name: g.Name, Team: gl.TeamName(), Measure: goalMeasureText(l, g.Measure), Target: goalTarget(l, g), Kind: g.Each,
-		EveryTeam: g.EveryTeam, Task: open[ledger.GoalKey(g.Name, teamIDOf(gl.Team))]}
+		EveryTeam: g.EveryTeam, Declared: g.Declared, Task: open[ledger.GoalKey(g.Name, teamIDOf(gl.Team))]}
 	if !seen[g.Name] {
 		row.ID, seen[g.Name] = "goal-"+g.Name, true
 	}

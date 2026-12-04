@@ -20,6 +20,21 @@
   it, from the labels' bytes and 500 a pair, before any pair is made. 1
   GiB by default as Grafana's own; 0 for none, as 13.0 and before, or a
   server set so. A step past it is Grafana's Error (see Changed).
+- Goals can be made in the UI: "Add a goal" on the Goals page, a page for
+  each goal (`/goals/{name}`) with who kept it last and when, Edit and
+  Delete, and `GET POST /api/v1/goals`, `GET PUT DELETE /api/v1/goals/{name}`.
+  The form has the file's fields under the file's names and refuses what the
+  file refuses, in the same words, in every language, beside the field. An
+  admin makes any goal, an editor a team's, a team's editors their team's
+  alone; a goal `--config` declares is changed in the file alone (409), and
+  has a `declared` badge. 50 are made in the UI (the last 10 an admin's), 10
+  of a team's by its editors, 100 with the file's, and the goals count four
+  lists of critical severities at most. `--config` leaves the UI's goals
+  alone, takes one over when it declares the same name for the same whom
+  (and skips it for another), without `--config` the UI's stay, and a team
+  removed takes its goals. `GET /config.yaml` gives them. A severity is plain
+  text now, in the file too ([docs/design/goals.md](docs/design/goals.md)). No
+  schema step.
 - `lapilli serve` keeps how much room a week's catches had, worked out with
   the weekly digest beside near misses (the first twenty caught incidents, the
   first five rules of each, as `lapilli verdict --room` looks at them) and

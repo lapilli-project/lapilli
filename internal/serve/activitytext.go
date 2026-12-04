@@ -173,7 +173,8 @@ func (s *Server) changeSentence(l string, o *owners, c ledger.LogEntry) string {
 			return tr(l, "Wrote the note on %s: %s", rule[0], tr(l, n.Status))
 		}
 		return tr(l, "Wrote the note on %s", rule[0])
-	case strings.HasPrefix(c.What, "quiet window "), strings.HasPrefix(c.What, "team "), strings.HasPrefix(c.What, "report "), strings.HasPrefix(c.What, "marked window "):
+	case strings.HasPrefix(c.What, "quiet window "), strings.HasPrefix(c.What, "team "), strings.HasPrefix(c.What, "report "), strings.HasPrefix(c.What, "marked window "),
+		strings.HasPrefix(c.What, "goal "):
 		a := aboutOf(c)
 		if a.Name == "" {
 			return what
@@ -203,6 +204,13 @@ func (s *Server) changeSentence(l string, o *owners, c ledger.LogEntry) string {
 				return tr(l, "Saved the marked window %s", a.Name)
 			} else if deleted {
 				return tr(l, "Deleted the marked window %s", a.Name)
+			}
+		case "goal":
+			// What the file does of a goal has its own sentences, in whatPhrases.
+			if saved {
+				return tr(l, "Saved the goal %s", a.Name)
+			} else if c.What == "goal "+a.Name+" deleted" {
+				return tr(l, "Deleted the goal %s", a.Name)
 			}
 		}
 		return what

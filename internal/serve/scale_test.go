@@ -448,6 +448,69 @@ func goalsScale(t *testing.T, s *Server, h http.Handler) {
 				c.name, rows, c.rows, read, weeksRead, firings, occs, counted, c.who, peak>>20, c.most>>20, err)
 		}
 	}
+	goalsMany(t, s, h)
+}
+
+// goalsMany holds the goals at their most (docs/design/goals.md, "Goals
+// made in the UI"): the file's fifty and the UI's fifty, half of each of
+// everyone's and half of one team's. A team's page, a goal's page and
+// the leader's work read the summary's rows as they did with a few goals,
+// and take the heap a few goals did, as far as this headroom.
+func goalsMany(t *testing.T, s *Server, h http.Handler) {
+	ctx := context.Background()
+	var b strings.Builder
+	b.WriteString("goals:\n")
+	for i := range ledger.MaxGoals {
+		team := ""
+		if i%2 == 1 {
+			team = ", team: team3"
+		}
+		fmt.Fprintf(&b, "  - {name: file-%02d, measure: firings, at_most: %d%s}\n", i, 1_000_000+i, team)
+	}
+	declare(t, s, b.String())
+	team3 := teamOf(t, s, "team3")
+	for i := range 50 {
+		g := ledger.Goal{Name: fmt.Sprintf("ui-%02d", i), Measure: "firings", AtMost: fmt.Sprint(2_000_000 + i)}
+		if i%2 == 1 {
+			g.TeamID = team3.ID
+		}
+		if err := s.l.PutGoal(ctx, g, "ana", true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if gs, err := s.l.Goals(ctx); err != nil || len(gs) != 100 {
+		t.Fatalf("%d goals, %v", len(gs), err)
+	}
+	afresh := func() {
+		s.cache.Lock()
+		s.cache.gen = ""
+		s.cache.Unlock()
+		s.goalRows.Lock()
+		s.goalRows.by = nil
+		s.goalRows.Unlock()
+		s.goalsK.Lock()
+		s.goalsK.key = ""
+		s.goalsK.Unlock()
+	}
+	for _, c := range []struct {
+		path string
+		most uint64
+	}{{"/goals?team=team3", 64 << 20}, {"/goals/ui-01", 64 << 20}, {"/goals/file-00?edit=1", 64 << 20}} {
+		var code, rows int
+		summaryRowSeen = func() { rows++ }
+		peak := leastPeak(func() {
+			afresh()
+			rows = 0
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, c.path, nil))
+			code = w.Code
+		})
+		summaryRowSeen = nil
+		t.Logf("%-32s %4d rows, heap +%d MiB, 100 goals (the least of three runs)", c.path, rows, peak>>20)
+		if code != 200 || peak > c.most || rows > 13*2 {
+			t.Errorf("%s: %d, %d rows, want 26 at most; heap +%d MiB, most %d", c.path, code, rows, peak>>20, c.most>>20)
+		}
+	}
 }
 
 // heapAfterGC is the live heap.

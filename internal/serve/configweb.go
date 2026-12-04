@@ -18,7 +18,8 @@ import (
 )
 
 // GET /config.yaml (docs/design/serveops.md): the teams, quiet windows,
-// reports and roles the ledger holds, declared and made in the UI alike,
+// reports, roles, goals and marked windows the ledger holds, declared and
+// made in the UI alike,
 // as --config takes them, to paste under serve.config in the chart's
 // values. Admins' alone: it names who has which role. Read with --config,
 // it changes nothing, but that what it holds is declared.
@@ -286,9 +287,6 @@ func exportConfig(d ledger.Declaring, loc *time.Location) []byte {
 	var b bytes.Buffer
 	b.WriteString("# The teams, quiet windows, reports, roles, goals and marked windows lapilli serve's ledger holds,\n")
 	b.WriteString("# declared in --config and made in the UI alike, as --config takes them.\n")
-	if len(d.Goals) > 0 {
-		b.WriteString("# The goals, which only --config declares.\n")
-	}
 	b.WriteString("# In the Helm chart, put them under serve.config in values.yaml: what\n")
 	b.WriteString("# they declare can then be changed only there.\n")
 	if len(left) > 0 {

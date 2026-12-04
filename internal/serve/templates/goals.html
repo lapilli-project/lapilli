@@ -1,8 +1,9 @@
-{{define "goals"}}{{$title := t "Goals"}}{{template "top" (titled . $title)}}{{$loc := .Loc}}{{with .View}}
-<h1>{{dated $title}}</h1>
+{{define "goals"}}{{$title := t "Goals"}}{{template "top" (titled . $title)}}{{$loc := .Loc}}{{with .View}}{{$may := .May}}{{$none := ""}}{{if and (not .May) (editsAny $.Status)}}{{$may = true}}{{$none = "No team yet: an editor makes a team's goal"}}{{end}}
+<div class="head"><h1>{{dated $title}}</h1>{{template "action" (quiet (mainAction $ "Add a goal" $may "team" $none))}}</div>
 <p class="lede">{{t "Whether your alerting met the goals you set, week by week."}}</p>
-<details class="howto"><summary>{{t "How it works"}}</summary><p class="quiet">{{tbdi "Each whole week is met, not met or not known, as its numbers read now, and the week under way as it stands. Goals are declared in --config, under goals:, and changed there, not here."}}</p></details>
-{{if .Empty}}<div class="empty empty-first"><p class="empty-title">{{t "No goals are declared"}}</p><p class="quiet">{{tbdi "A goal is a bound on one of the weekly numbers, for everyone, for a team or for each team. Declare goals in --config (serve.config in the Helm chart's values), under goals:, for example:"}}</p>
+<details class="howto"><summary>{{t "How it works"}}</summary><p class="quiet">{{tbdi "Each whole week is met, not met or not known, as its numbers read now, and the week under way as it stands. Goals are made here, or declared in --config, under goals:: a goal declared there is changed there alone."}}</p></details>
+{{template "saved" $}}{{template "formtop" $}}
+{{if .Empty}}<div class="empty empty-first"><p class="empty-title">{{t "No goals yet"}}</p><p class="quiet">{{tbdi "A goal is a bound on one of the weekly numbers, for everyone, for a team or for each team. Make one with Add a goal, or declare goals in --config (serve.config in the Helm chart's values), under goals:, for example:"}}</p>
 <pre class="example"><code>goals:
   - name: critical-caught
     measure: critical.share_caught
@@ -11,35 +12,84 @@
     measure: incidents.missed
     at_most: 0</code></pre>
 <p class="row"><a href="{{.Doc}}">{{t "Every number a goal can be held to"}}</a></p></div>
-{{else if .NoneFor}}{{template "empty" (emptyOf "notfound" "No goal is of this team, or of everyone" "A team's goals are those --config declares for it, and those declared for each team, with team set to *.")}}
+{{else if .NoneFor}}{{template "empty" (emptyOf "notfound" "No goal is of this team, or of everyone" "A team's goals are those made or declared for it, and those for each team (team set to *).")}}
 {{else}}
+{{template "goaltables" (on $ .)}}
+{{end}}
+{{if .May}}
+<h2 id="add">{{t "Add a goal"}}</h2>
+{{template "goalform" .Add}}
+<p class="quiet">{{tbdi "The UI keeps %d goals at most, and a team's editors make %d of a team's. A goal declared in --config isn't counted." .Add.Most .Add.MostTeam}}</p>
+{{end}}
+{{end}}{{template "bottom" .}}{{end}}
+
+{{/* The goals, week by week, and occurrence by occurrence: the Goals page's
+and a goal's own. */}}
+{{define "goaltables"}}{{$loc := .P.Loc}}{{with .V}}
 <p class="quiet">{{t "The last whole week is the week of %s." (day $loc .Last)}} {{t "✓ met, ✕ not met, ? not known, … so far."}}</p>
-{{if .ByCatching}}<p class="notice status-unknown"><span class="sign" aria-hidden="true">?</span> {{t "A goal on incidents isn't known for a team with no labels: it owns only the incidents its rules caught, so it never missed one. Give the team labels on the Teams page."}} <a href="{{$.Link "/teams"}}">{{t "Teams"}}</a></p>{{end}}
+{{if .ByCatching}}<p class="notice status-unknown"><span class="sign" aria-hidden="true">?</span> {{t "A goal on incidents isn't known for a team with no labels: it owns only the incidents its rules caught, so it never missed one. Give the team labels on the Teams page."}} <a href="{{$.P.Link "/teams"}}">{{t "Teams"}}</a></p>{{end}}
 {{if .Rows}}<h2 id="goal-weeks">{{t "Week by week"}}</h2>
 <div class="scroll" tabindex="0" role="region" aria-labelledby="goal-weeks"><table class="goals">
 <thead><tr><th scope="col">{{t "Goal"}}</th><th scope="col">{{t "Team"}}</th><th scope="col">{{t "Target"}}</th><th scope="col">{{t "Last week"}}</th>{{range .Weeks}}<th scope="col" class="hw">{{if .Current}}{{t "so far"}}{{else}}{{.Label}}{{end}}</th>{{end}}<th scope="col">{{t "Task"}}</th></tr></thead>
 <tbody>{{range .Rows}}<tr{{with .ID}} id="{{.}}"{{end}}>
-  <th scope="row"><code>{{.Name}}</code> {{template "declared"}}</th>
+  <th scope="row"><a href="{{$.P.Link (printf "/goals/%s" .Name)}}"><code>{{.Name}}</code></a>{{if .Declared}} {{template "declared"}}{{end}}</th>
   <td>{{if .Team}}<bdi>{{.Team}}</bdi>{{if .EveryTeam}} <span class="quiet">{{t "(each team)"}}</span>{{end}}{{else}}{{t "everyone"}}{{end}}</td>
   <td>{{.Measure}}: {{.Target}}{{with .Critical}}<br><span class="quiet">{{t "counted as critical: %s" .}}</span>{{end}}</td>
   <td class="{{.Last.Class}}"><span aria-hidden="true">{{.Last.Sign}} {{.Last.Value}}</span><span class="vh">{{.Last.Text}}</span>{{with .LastWhy}}<br><span class="quiet">{{.}}</span>{{end}}{{with .Moved}}<br><span class="quiet">{{.}}</span>{{end}}</td>
   {{range .Cells}}<td class="gw {{.Class}}" title="{{.Text}}"><span aria-hidden="true">{{.Sign}}<span class="v">{{.Value}}</span></span><span class="vh">{{.Text}}</span></td>{{end}}
-  <td>{{if .Task}}<a class="pill open {{status "task" "open"}}" href="{{$.Link (printf "/tasks/%d" .Task)}}">{{t "task #%d" .Task}}</a>{{else}}–{{end}}</td>
+  <td>{{if .Task}}<a class="pill open {{status "task" "open"}}" href="{{$.P.Link (printf "/tasks/%d" .Task)}}">{{t "task #%d" .Task}}</a>{{else}}–{{end}}</td>
 </tr>{{end}}</tbody>
 </table></div>{{end}}
 {{with .More}}<p class="quiet">{{t "And %d more teams' rows of goals of each team: pick a team to see its own." .}}</p>{{end}}{{if .Periods}}
 <h2 id="goal-periods">{{t "Occurrence by occurrence"}}</h2>
-<p class="quiet">{{t "A goal over a period is checked for each occurrence of its kind of marked window that ended in the weeks above, and for the one on now, as it stands: the firings marked with the kind on the days it covers, and the incidents during it, as the Marked windows page counts them. A goal of no worse than before sets it beside the four whole weeks before the occurrence's first week, outside the kind."}} <a href="{{$.Link "/marked"}}">{{t "Marked windows"}}</a></p>
+<p class="quiet">{{t "A goal over a period is checked for each occurrence of its kind of marked window that ended in the weeks above, and for the one on now, as it stands: the firings marked with the kind on the days it covers, and the incidents during it, as the Marked windows page counts them. A goal of no worse than before sets it beside the four whole weeks before the occurrence's first week, outside the kind."}} <a href="{{$.P.Link "/marked"}}">{{t "Marked windows"}}</a></p>
 <div class="scroll" tabindex="0" role="region" aria-labelledby="goal-periods"><table class="goals">
 <thead><tr><th scope="col">{{t "Goal"}}</th><th scope="col">{{t "Team"}}</th><th scope="col">{{t "Target"}}</th><th scope="col">{{t "Last ended"}}</th>{{if .Slots}}<th scope="col" colspan="{{.Slots}}">{{t "Occurrences, the earliest first"}}</th>{{end}}<th scope="col">{{t "Task"}}</th></tr></thead>
 <tbody>{{range .Periods}}<tr{{with .ID}} id="{{.}}"{{end}}>
-  <th scope="row"><code>{{.Name}}</code> {{template "declared"}}</th>
+  <th scope="row"><a href="{{$.P.Link (printf "/goals/%s" .Name)}}"><code>{{.Name}}</code></a>{{if .Declared}} {{template "declared"}}{{end}}</th>
   <td>{{if .Team}}<bdi>{{.Team}}</bdi>{{if .EveryTeam}} <span class="quiet">{{t "(each team)"}}</span>{{end}}{{else}}{{t "everyone"}}{{end}}</td>
   <td>{{t "each %s" .Kind}}: {{.Measure}}: {{.Target}}</td>
   {{if .LastOcc}}<td class="{{.Last.Class}}"><span aria-hidden="true">{{.Last.Sign}} {{.Last.Value}}</span><span class="vh">{{.Last.Text}}</span><br><span class="quiet"><bdi>{{.LastOcc}}</bdi></span>{{with .LastWhy}}<br><span class="quiet">{{.}}</span>{{end}}{{with .Earlier}}<br><span class="quiet">{{t "%d earlier occurrences left out" .}}</span>{{end}}</td>{{else}}<td><span class="quiet">{{t "None ended in the weeks shown."}}</span></td>{{end}}
   {{range .Cells}}<td class="gw {{.Class}}" title="{{.Text}}"><span aria-hidden="true">{{.Sign}}<span class="v">{{.Value}}</span></span><span class="vh">{{.Text}}</span></td>{{end}}{{range .Pad}}<td></td>{{end}}
-  <td>{{if .Task}}<a class="pill open {{status "task" "open"}}" href="{{$.Link (printf "/tasks/%d" .Task)}}">{{t "task #%d" .Task}}</a>{{else}}–{{end}}</td>
+  <td>{{if .Task}}<a class="pill open {{status "task" "open"}}" href="{{$.P.Link (printf "/tasks/%d" .Task)}}">{{t "task #%d" .Task}}</a>{{else}}–{{end}}</td>
 </tr>{{end}}</tbody>
 </table></div>{{end}}
+{{end}}{{end}}
+
+{{/* A goal's form, to make one or change one: as kept, or as typed when it
+came back. The names are the file's. */}}
+{{define "goalform"}}{{$b := .Back}}<form method="post" action="/goals" class="grid">
+  {{template "formerrors" $b}}
+  {{if .Edit}}<input type="hidden" name="edit" value="1"><input type="hidden" name="name" value="{{.Name}}">
+  <p><span class="lab">{{t "Name"}}</span> <code>{{.Name}}</code><br><span class="quiet">{{t "A goal's name is fixed once it is made: tasks, notices and metrics know it by its name. To rename it, make another."}}</span></p>
+  {{else}}<label><span class="lab">{{t "Name"}}<span class="req"> {{t "(required)"}}</span></span> <input id="f-name" name="name" required maxlength="64" pattern="[a-z0-9][a-z0-9_\-]*" value="{{$b.Val "name" .Name}}" {{$b.Attr "name" true}}></label>{{template "fnote" ($b.Note "name" (t "For example: %s" "critical-caught"))}}{{end}}
+  <label>{{t "For whom"}} <select id="f-team" name="team" {{$b.Attr "team" true}}>{{if .Pick.Everyone}}<option value="0"{{if $b.Is "team" "0" $.Team}} selected{{end}}>{{t "everyone"}}</option><option value="*"{{if $b.Is "team" "*" $.Team}} selected{{end}}>{{t "each team, its own"}}</option>{{end}}{{range .Pick.Teams}}<option value="{{.ID}}"{{if $b.Is "team" (print .ID) $.Team}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>{{template "fnote" ($b.Note "team" (t "A goal of everyone's, or of each team's, holds every team to one bound: an admin makes it."))}}
+  <label><span class="lab">{{t "Measure"}}<span class="req"> {{t "(required)"}}</span></span> <select id="f-measure" name="measure" required {{$b.Attr "measure" false}}>{{range .Measures}}<option value="{{.Value}}"{{if $b.Is "measure" .Value $.Measure}} selected{{end}}>{{.Text}} ({{.Value}})</option>{{end}}</select></label>{{template "fnote" ($b.Note "measure" "")}}
+  <label>{{t "Bound"}} <select id="f-bound" name="bound" {{$b.Attr "bound" false}}><option value="at_least"{{if $b.Is "bound" "at_least" $.Bound}} selected{{end}}>{{t "at least"}} (at_least)</option><option value="at_most"{{if $b.Is "bound" "at_most" $.Bound}} selected{{end}}>{{t "at most"}} (at_most)</option><option value="no_worse_than"{{if $b.Is "bound" "no_worse_than" $.Bound}} selected{{end}}>{{t "no worse than before"}} (no_worse_than)</option></select></label>{{template "fnote" ($b.Note "bound" (t "No worse than before holds over a marked window's occurrence, beside the four whole weeks before it: choose a kind below."))}}
+  <label>{{t "Number"}} <input id="f-value" name="value" inputmode="decimal" maxlength="40" value="{{$b.Val "value" .Value}}" {{$b.Attr "value" true}}></label>{{template "fnote" ($b.Note "value" (t "For example: %s" "0.8"))}}
+  <label>{{t "Slack (by)"}} <input id="f-by" name="by" inputmode="decimal" maxlength="40" value="{{$b.Val "by" .By}}" {{$b.Attr "by" true}}></label>{{template "fnote" ($b.Note "by" (t "Only with no worse than before: how much worse still counts as no worse, such as 0.05."))}}
+  <label>{{t "Counted as critical"}} <input id="f-critical" name="critical" maxlength="2000" value="{{$b.Val "critical" .Critical}}" {{$b.Attr "critical" true}}></label>{{template "fnote" ($b.Note "critical" (t "Only with critical.firings and critical.share_caught: the severities counted as critical, separated by commas, such as critical, page. Left empty, critical. The goals count four different lists at most."))}}
+  <label>{{t "Checked for each"}} <select id="f-each" name="each" {{$b.Attr "each" false}}><option value="week"{{if $b.Is "each" "week" $.Each}} selected{{end}}>{{t "week"}}</option>{{range .Kinds}}<option value="{{.}}"{{if $b.Is "each" . $.Each}} selected{{end}}>{{.}}</option>{{end}}</select></label>{{template "fnote" ($b.Note "each" "")}}
+  <label><input type="checkbox" id="f-stones" name="stones" value="lapilli"{{if $b.Checked "stones" "lapilli" .Stones}} checked{{end}} {{$b.Attr "stones" false}}> {{t "Judged by Lapilli's stones alone, leaving out people's verdicts and the incidents written down as real (precision only)"}}</label>{{template "fnote" ($b.Note "stones" "")}}
+  <p class="row"><button>{{if .Edit}}{{t "Save"}}{{else}}{{t "Add it"}}{{end}}</button></p>
+</form>{{end}}
+
+{{define "goalone"}}{{template "top" (titled . .View.Name)}}{{$loc := .Loc}}{{with .View}}
+<div class="head"><h1><code>{{.Name}}</code></h1>
+  {{if .Declared}}{{template "off" (quiet (offDeclared "Edit" "goal-why"))}}{{else if not .May}}{{if .TeamName}}{{template "off" (quiet (offTeam $ "Edit" "goal-why" .TeamName))}}{{else}}{{template "off" (quiet (offOf $ "Edit" "admin" "goal-why"))}}{{end}}{{else if not .Edit}}<a class="button quiet" href="{{$.Link (printf "/goals/%s#edit" .Name) "edit" "1"}}">{{t "Edit"}}</a>{{end}}</div>
+{{template "saved" $}}{{template "formtop" $}}
+{{if and .Edit .May (not .Declared)}}
+<section id="edit" aria-labelledby="edit-h"><h2 id="edit-h">{{t "Edit the goal"}}</h2>
+{{template "goalform" .Form}}
+<p><a href="{{$.Link (printf "/goals/%s" .Name)}}">{{t "Back to the goal"}}</a></p></section>
+{{else}}
+<dl class="props">
+<dt>{{t "For whom"}}</dt><dd>{{if .TeamName}}<bdi>{{.TeamName}}</bdi>{{else if .EveryTeam}}{{t "each team, its own"}}{{else}}{{t "everyone"}}{{end}}</dd>
+<dt>{{t "Target"}}</dt><dd>{{.Measure}}: {{.Target}}{{if ne .Kind "week"}}; {{t "each %s" .Kind}}{{end}}{{with .Critical}}<br><span class="quiet">{{t "counted as critical: %s" .}}</span>{{end}}{{if .Stones}}<br><span class="quiet">{{t "Judged by Lapilli's stones alone"}}</span>{{end}}</dd>
+<dt>{{t "From"}}</dt><dd>{{if .Declared}}{{template "declared"}} {{tbdi "declared in --config: changed there alone"}}{{else}}{{t "made here"}}{{end}}</dd>
+<dt>{{t "Kept by"}}</dt><dd>{{if .ChangedKnown}}{{if eq .ChangedBy "config"}}{{t "config"}}{{else}}{{who .ChangedBy}}{{end}}, {{at $loc .ChangedAt}}{{else if not .ChangedAt.IsZero}}{{at $loc .ChangedAt}}{{else}}–{{end}}</dd>
+</dl>
 {{end}}
+{{if .Tables.NoneFor}}<p class="quiet">{{t "This goal is not of the team picked."}}</p>{{else}}{{template "goaltables" (on $ .Tables)}}{{end}}
+{{if and .May (not .Declared)}}{{template "danger" .Danger}}{{end}}
 {{end}}{{template "bottom" .}}{{end}}

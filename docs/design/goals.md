@@ -349,8 +349,9 @@ Nothing listed there changes.
 
 ## In the ledger
 
-Goals are declared, not made in the UI: the ledger keeps what the file
-declares, for every replica to read, and what was done about them, not
+Goals are declared, or made in the UI ("Goals made in the UI", below): the
+ledger keeps what the file declares and what the UI makes, for every replica
+to read, and what was done about them, not
 their results, which are worked out as above. The next schema at build
 time adds:
 
@@ -694,7 +695,7 @@ Settled as step 3 was built, over [marked.md](marked.md)'s occurrences:
 
 ## Goals made in the UI
 
-Status: accepted, built in its own pull request: open question 1. No
+Status: built, in its own pull request: open question 1. No
 schema step: `goals` has had `declared` since 020, always 1 until now. A
 goal made in the UI is checked, shown, told and made a task of as a
 declared one is; nothing that reads goals changes.
@@ -766,3 +767,35 @@ declared one is; nothing that reads goals changes.
   changes nothing; `TestPagesScale` with 100 goals; MCP's no-write check.
 - **The same**: results, the summary, `/metrics`, `goal.missed`, tasks and
   `--goal-tasks`, the leader's work, the overview, the digest and reports.
+
+### As built
+
+- The ledger: `PutGoal`, `DeleteGoal`, `GoalByName` and `GoalChangedBy` in
+  `internal/ledger/goalswrite.go`; the file's take-over and skip in
+  `declareGoals`. `PutGoal` checks, in order: `CheckGoal`; the team's scope,
+  before and after; that the team is there; the bounds; the name; and the
+  critical lists, counting every other goal's, the file's and the UI's.
+  The file's 100-in-all limit is `full("goals", ...)`: 50 each way, 100
+  held.
+- A goal the file declares for another whom than the UI's of the same name
+  is skipped with "a goal called X is the UI's, for another team: rename one
+  of them"; of the same whom, it is taken over (`declared = 1`, counted in
+  `Adopted`) and the log says "goal X declared in config". A file that
+  would make a fifth list of critical severities is skipped, naming the
+  four in use, as the UI is refused.
+- A team removed deletes its goals outright, the UI's with the file's, and
+  the log says "goal X deleted, as team Y was deleted"; a report's are kept
+  stopped, because a report has a destination and a past, and a goal has
+  neither. Their tasks keep the goal's name as text.
+- A deleted goal's entry in the activity log links to `/goals`, the list:
+  its own page is gone.
+- The form's bound is a select (`at_least`, `at_most`, `no_worse_than`) and a
+  number: the file's three keys, one at a time. A change is posted to
+  `POST /goals` with `edit=1` and the goal's name, not to a path of its
+  name, because a goal called `task` would be `POST /goals/task`, which makes
+  a task of a goal missed.
+- The API's `team` is the team's name (`""` for everyone's, `"*"` for each
+  team's); the response has `declared` and `updated`. A `PUT` that names
+  another `name` than the path's is refused (400): a name is fixed.
+- MCP's descriptions of goals say they are declared in `--config` or made in
+  the UI; no tool writes one (`TestGoalsMCPWritesNone`).

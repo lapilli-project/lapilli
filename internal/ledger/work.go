@@ -403,7 +403,7 @@ func namedByDeclared(t *txn, id int64) error {
 	if err := t.QueryRowContext(t.ctx, `SELECT EXISTS (SELECT 1 FROM windows WHERE team_id = ? AND declared = 1)
 		OR EXISTS (SELECT 1 FROM reports WHERE team_id = ? AND declared = 1)
 		OR EXISTS (SELECT 1 FROM grants WHERE team_id = ? AND declared = 1)
-		OR EXISTS (SELECT 1 FROM goals WHERE team_id = ? AND every_team = 0)
+		OR EXISTS (SELECT 1 FROM goals WHERE team_id = ? AND every_team = 0 AND declared = 1)
 		OR EXISTS (SELECT 1 FROM marked WHERE team_id = ? AND declared = 1)`, id, id, id, id, id).Scan(&named); err != nil {
 		return err
 	}
@@ -516,6 +516,10 @@ func (l *Ledger) deleteTeamAs(t *txn, id int64, by, what string) error {
 		if err := change(t, by, RoleTaken+g.Who, g, nil); err != nil {
 			return err
 		}
+	}
+	// Its goals made in the UI go with it, each noted.
+	if err := deleteTeamGoals(t, id, name, by); err != nil {
+		return err
 	}
 	// What was its stops, and its editors go with it, in this write: a
 	// team made later may be given its id.
