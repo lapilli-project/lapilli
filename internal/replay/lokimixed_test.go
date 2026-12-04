@@ -122,9 +122,47 @@ func TestTogetherClassicAgrees(t *testing.T) {
 	both := &points{name: "x", v: val}
 	eq := strings.Replace(strings.Replace(cl, "datasourceUid: loki", "datasourceUid: prom", 1), `{type: loki, uid: loki}`, `{type: prometheus, uid: prom}`, 1)
 	want := spans(runFirings(t, both, together(t, eq)))
-	_ = want
-	if !strings.Contains(got, "[]") {
-		t.Errorf("firings %s", got)
+	// Minutes 2 and 3 of every four are over 5, and the Prometheus side is
+	// on throughout, as the same condition reads on one history.
+	if got != want || !strings.Contains(got, "2-4[]") {
+		t.Errorf("firings %s, on one history %s", got, want)
+	}
+}
+
+// A Loki range query whose window ends off its step's grid (to 7s before
+// the evaluation, a step of 5s) is read at the same evaluations as the
+// Prometheus query beside it. Each value is its point's seconds since t0:
+// Loki's last point of an evaluation's window is the first on its 5s grid
+// at or after the window's end (docs/design/loki.md), 5s before the
+// evaluation, and the Prometheus answer is the evaluation's own, so the
+// two differ by 5 at every evaluation they are read at alike.
+func TestTogetherLateOffGrid(t *testing.T) {
+	doc := strings.Replace(mixedCond,
+		`relativeTimeRange: {from: 600, to: 0}, model: {datasource: {type: loki, uid: loki}, expr: 'sum(count_over_time({app="shop"}[5m]))', queryType: instant}}`,
+		`relativeTimeRange: {from: 67, to: 7}, model: {datasource: {type: loki, uid: loki}, expr: 'sum(count_over_time({app="shop"}[5m]))', queryType: range, step: 5s}}`, 1)
+	doc = strings.Replace(doc, `          - {refId: M, datasourceUid: __expr__, model: {type: math, expression: '$A / $B'}}`,
+		`          - {refId: R, datasourceUid: __expr__, model: {type: reduce, expression: A, reducer: max}}
+          - {refId: M, datasourceUid: __expr__, model: {type: math, expression: '$B - $R == 5'}}`, 1)
+	doc = strings.Replace(doc, `params: [3]`, `params: [0]`, 1)
+	r := together(t, doc)
+	since := func(x time.Time) (float64, bool) { return x.Sub(t0).Seconds(), true }
+	lokiP := &points{name: "loki", v: since}
+	promP := &points{name: "prom", v: since}
+	_, fs := Run(context.Background(), logsAt2(t, promP, lokiP), one([]rules.Rule{r}), t0, t0.Add(8*time.Minute), time.Minute, 1)
+	if got := spans(fs); got != "0-on[]" {
+		t.Errorf("firings %q, want one from the start on", got)
+	}
+	var fives bool
+	for _, a := range lokiP.asked {
+		fives = fives || strings.HasSuffix(a, " 5s")
+	}
+	if !fives {
+		t.Errorf("Loki wasn't asked at its 5s step: %q", lokiP.asked)
+	}
+	for _, a := range promP.asked {
+		if strings.Contains(a, "count_over_time") {
+			t.Errorf("Prometheus asked LogQL: %s", a)
+		}
 	}
 }
 
