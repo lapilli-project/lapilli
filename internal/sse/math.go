@@ -18,12 +18,15 @@ import (
 type Item struct {
 	Labels map[string]string
 	V      float64
-	// Key is Labels as LabelKey writes them, made once per series so that
+	// Key is Labels as PairKey writes them, made once per series so that
 	// pairing items needn't; empty, it is worked out when needed.
 	Key string
 }
 
-// LabelKey writes a label set as one string, equal for equal sets.
+// LabelKey writes a label set as one string, equal for equal sets. A value
+// holding a NUL can pass for the end of a label and the start of another, so
+// it is not for telling sets apart that matter (see PairKey); it is kept as
+// it is for the rule keys written with it.
 func LabelKey(l map[string]string) string {
 	var b strings.Builder
 	for _, k := range slices.Sorted(maps.Keys(l)) {
@@ -32,9 +35,48 @@ func LabelKey(l map[string]string) string {
 	return b.String()
 }
 
+// PairKey writes a label set as one string, equal for equal sets and for
+// those only: it is LabelKey's form, "name=value" and a NUL after each, but
+// with a NUL in a name or a value, or an "=" in a name, written as an escape,
+// so none can pass for the end of one label and the start of another. It is
+// what series are paired and checked for repeats by, and it orders as
+// LabelKey does for any set with no NUL in it.
+func PairKey(l map[string]string) string {
+	return keyOf(slices.Sorted(maps.Keys(l)), l)
+}
+
+// keyOf writes names, and their values in l unless it is nil.
+func keyOf(names []string, l map[string]string) string {
+	var b strings.Builder
+	for _, k := range names {
+		escape(&b, k, true)
+		if l != nil {
+			b.WriteByte('=')
+			escape(&b, l[k], false)
+		}
+		b.WriteString("\x00\x00")
+	}
+	return b.String()
+}
+
+// escape writes s with each NUL as NUL 1 (so the end of a label, NUL NUL, is
+// not found in it) and, in a name, each "=" as NUL 2.
+func escape(b *strings.Builder, s string, name bool) {
+	for i := 0; i < len(s); i++ {
+		switch c := s[i]; {
+		case c == 0:
+			b.WriteString("\x00\x01")
+		case c == '=' && name:
+			b.WriteString("\x00\x02")
+		default:
+			b.WriteByte(c)
+		}
+	}
+}
+
 func (it Item) key() string {
 	if it.Key == "" && len(it.Labels) > 0 {
-		return LabelKey(it.Labels)
+		return PairKey(it.Labels)
 	}
 	return it.Key
 }
@@ -47,8 +89,17 @@ func scalar(v float64) Set { return Set{{V: v}} }
 
 // Expr is a parsed math expression.
 type Expr interface {
+	// Eval works the expression out, with no limits but the default
+	// bound of one evaluation's math (DefaultItems).
 	Eval(refs func(string) (Set, bool)) (Set, error)
 	Refs() []string
+	eval(refs func(string) (Set, bool), run *Run) (Set, error)
+}
+
+// EvalIn works e out as a step of the evaluation run is: its pairs counted
+// against the run's bound, and estimated against Grafana's limit.
+func EvalIn(e Expr, refs func(string) (Set, bool), run *Run) (Set, error) {
+	return e.eval(refs, run)
 }
 
 // ParseMath parses a Grafana math expression such as
@@ -290,12 +341,14 @@ var funcs = map[string]func(float64) float64{
 
 type number float64
 
-func (n number) Eval(func(string) (Set, bool)) (Set, error) { return scalar(float64(n)), nil }
-func (number) Refs() []string                               { return nil }
+func (n number) Eval(refs func(string) (Set, bool)) (Set, error)  { return n.eval(refs, nil) }
+func (n number) eval(func(string) (Set, bool), *Run) (Set, error) { return scalar(float64(n)), nil }
+func (number) Refs() []string                                     { return nil }
 
 type ref string
 
-func (r ref) Eval(refs func(string) (Set, bool)) (Set, error) {
+func (r ref) Eval(refs func(string) (Set, bool)) (Set, error) { return r.eval(refs, nil) }
+func (r ref) eval(refs func(string) (Set, bool), _ *Run) (Set, error) {
 	s, _ := refs(string(r))
 	return s, nil
 }
@@ -314,7 +367,10 @@ type unaryOp struct {
 }
 
 func (u unaryOp) Eval(refs func(string) (Set, bool)) (Set, error) {
-	in, err := u.e.Eval(refs)
+	return u.eval(refs, NewRun(Limits{}))
+}
+func (u unaryOp) eval(refs func(string) (Set, bool), run *Run) (Set, error) {
+	in, err := u.e.eval(refs, run)
 	if err != nil {
 		return nil, err
 	}
@@ -336,8 +392,9 @@ type call struct {
 	arg  Expr
 }
 
-func (c call) Eval(refs func(string) (Set, bool)) (Set, error) {
-	in, err := c.arg.Eval(refs)
+func (c call) Eval(refs func(string) (Set, bool)) (Set, error) { return c.eval(refs, NewRun(Limits{})) }
+func (c call) eval(refs func(string) (Set, bool), run *Run) (Set, error) {
+	in, err := c.arg.eval(refs, run)
 	if err != nil {
 		return nil, err
 	}
@@ -357,15 +414,19 @@ type binary struct {
 func (b binary) Refs() []string { return append(b.l.Refs(), b.r.Refs()...) }
 
 func (b binary) Eval(refs func(string) (Set, bool)) (Set, error) {
-	l, err := b.l.Eval(refs)
+	return b.eval(refs, NewRun(Limits{}))
+}
+func (b binary) eval(refs func(string) (Set, bool), run *Run) (Set, error) {
+	l, err := b.l.eval(refs, run)
 	if err != nil {
 		return nil, err
 	}
-	r, err := b.r.Eval(refs)
+	r, err := b.r.eval(refs, run)
 	if err != nil {
 		return nil, err
 	}
-	return Join(l, r, func(x, y float64) float64 { return apply(b.op, x, y) })
+	run.cur = b
+	return run.Join(l, r, func(x, y float64) float64 { return apply(b.op, x, y) })
 }
 
 func apply(op string, x, y float64) float64 {
@@ -398,98 +459,6 @@ func apply(op string, x, y float64) float64 {
 		return b2f(x != 0 || y != 0)
 	}
 	return math.NaN()
-}
-
-// maxJoined is how many series one join may give, unless a side of it has
-// more: a query that gives more than that is still worked with, but a
-// join is not let to make more of them than it was given.
-const maxJoined = 100_000
-
-// ErrTooMany is what a join gives when it would give more series than
-// maxJoined (or than its bigger side has).
-var ErrTooMany = fmt.Errorf("a step of the math expression gives more than %d series", maxJoined)
-
-// Join pairs two sets the way Grafana's math does: items with the same
-// labels; a lone item with no labels goes with every item on the other side;
-// otherwise items whose labels are a subset of the other's. It gives at most
-// max(maxJoined, len(l), len(r)) items; past that it stops at once and gives
-// ErrTooMany, so that a series with no labels, which pairs with every other,
-// can't double the result with each term of an expression.
-func Join(l, r Set, f func(x, y float64) float64) (Set, error) {
-	limit := max(maxJoined, len(l), len(r))
-	switch {
-	case len(l) == 0 || len(r) == 0:
-		return nil, nil
-	case len(r) == 1 && len(r[0].Labels) == 0:
-		out := make(Set, len(l))
-		for i, it := range l {
-			out[i] = Item{Labels: it.Labels, Key: it.Key, V: f(it.V, r[0].V)}
-		}
-		return out, nil
-	case len(l) == 1 && len(l[0].Labels) == 0:
-		out := make(Set, len(r))
-		for i, it := range r {
-			out[i] = Item{Labels: it.Labels, Key: it.Key, V: f(l[0].V, it.V)}
-		}
-		return out, nil
-	}
-	// When every label set has as many labels, one can only be a subset of
-	// another by being equal: pair them by key, without comparing each
-	// with each. This is the usual case, two queries by the same labels.
-	n, even := len(l[0].Labels), true
-	for _, s := range [2]Set{l, r} {
-		for _, it := range s {
-			even = even && len(it.Labels) == n
-		}
-	}
-	if even {
-		byKey := make(map[string][]int, len(r))
-		for i, b := range r {
-			k := b.key()
-			byKey[k] = append(byKey[k], i)
-		}
-		var out Set
-		for _, a := range l {
-			for _, i := range byKey[a.key()] {
-				if len(out) >= limit {
-					return nil, ErrTooMany
-				}
-				out = append(out, Item{Labels: a.Labels, Key: a.Key, V: f(a.V, r[i].V)})
-			}
-		}
-		return out, nil
-	}
-	var out Set
-	for _, a := range l {
-		for _, b := range r {
-			switch {
-			case maps.Equal(a.Labels, b.Labels), subset(b.Labels, a.Labels):
-				if len(out) >= limit {
-					return nil, ErrTooMany
-				}
-				out = append(out, Item{Labels: a.Labels, Key: a.Key, V: f(a.V, b.V)})
-			case subset(a.Labels, b.Labels):
-				if len(out) >= limit {
-					return nil, ErrTooMany
-				}
-				out = append(out, Item{Labels: b.Labels, Key: b.Key, V: f(a.V, b.V)})
-			}
-		}
-	}
-	return out, nil
-}
-
-// subset reports whether every label of a is in b with the same value.
-func subset(a, b map[string]string) bool {
-	if len(a) > len(b) {
-		return false
-	}
-	for k, v := range a {
-		if bv, ok := b[k]; !ok || bv != v {
-			return false
-		}
-	}
-	return true
 }
 
 func b2f(b bool) float64 {

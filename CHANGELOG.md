@@ -4,6 +4,43 @@
 
 ### Added
 
+- A Grafana rule whose condition reads Prometheus and Loki together is
+  replayed: the rule is on Prometheus, each Loki query asked of the Loki
+  (through Grafana's data source proxy, or `--loki`) at the same evaluation
+  seconds. Math pairs their series by labels as Grafana does, a classic
+  condition reduces each query in its own history, and a Loki condition
+  beside a Prometheus query that returns nothing is no data. Still listed,
+  each with its reason: a reduce over math or a threshold reading range
+  queries of both kinds, two Lokis in one condition, a log query, and a rule
+  Lapilli has no way to the Loki for. A Loki rule with a query beside it on
+  a data source not known to be Prometheus (deleted, or of no type) stays a
+  rule on Loki. `test/e2e/loki.sh` gains the rules
+  ([docs/design/loki.md](docs/design/loki.md)).
+- `--grafana-math-limit BYTES` (the chart's `grafanaMathLimit`), for
+  `lapilli verdict` and `lapilli serve`: the most memory a step of a
+  Grafana rule's math is let, estimated as Grafana 13.1 and later estimate
+  it, from the labels' bytes and 500 a pair, before any pair is made. 1
+  GiB by default as Grafana's own; 0 for none, as 13.0 and before, or a
+  server set so. A step past it is Grafana's Error (see Changed).
+- Goals can be made in the UI: "Add a goal" on the Goals page, a page for
+  each goal (`/goals/{name}`) with who kept it last and when, Edit and
+  Delete, and `GET POST /api/v1/goals`, `GET PUT DELETE /api/v1/goals/{name}`.
+  The form has the file's fields under the file's names and refuses what the
+  file refuses, in the same words, in every language, beside the field. An
+  admin makes any goal, an editor a team's, a team's editors their team's
+  alone; a goal `--config` declares is changed in the file alone (409), and
+  has a `declared` badge. 50 are made in the UI (the last 10 an admin's), 10
+  of a team's by its editors, 100 with the file's, and the goals count four
+  lists of critical severities at most. `--config` leaves the UI's goals
+  alone, takes one over when it declares the same name for the same whom
+  (and skips it for another), without `--config` the UI's stay, and a team
+  removed takes its goals. `GET /config.yaml` gives them. A goal's number
+  made in the UI or the API is 40 bytes at most and kept plainly (`0.80` is
+  `0.8`, `0x1p-2` is `0.25`), as the file's is kept as written. A goal made
+  in the UI of a name the file declares for another team says on its page
+  and in the list that the file's is skipped. A severity is plain text now,
+  in the file too, with no space but a plain one and none at either end
+  ([docs/design/goals.md](docs/design/goals.md)). No schema step.
 - One incident in a pull request's backtest, through `lapilli serve` too:
   `lapilli verdict --incident ID --compare --markdown` writes the comparison
   of the incident's hours with a section "INC-12 with this change" (caught
@@ -208,6 +245,51 @@
 
 ### Changed
 
+- A Grafana rule's math pairs two sets of series as Grafana does, which the
+  replay did not in three ways. A side that is one series and a side that
+  is one series that match nothing pair anyway, with no labels, so two data
+  sources' series combine without matching labels (before, the rule saw
+  nothing). A condition that gives two results of the same labels (`$A / $B`
+  with `or vector(0)` on each side) is Grafana's Error, which it was not
+  (the last result won). And the pairs are found by index, by the names of
+  each series' labels, in Grafana's order and with its repeats, not each
+  series of one side with each of the other: 10,000 series by `pod` and
+  `namespace` against 10,000 by `pod` took a hundred million comparisons an
+  evaluation. A rule whose math pairs sets unevenly can fire, or stop
+  firing, where it didn't. A Prometheus series keeps its `__name__` among
+  the labels it is paired and checked for repeats by, as Grafana's frames
+  have it: `{__name__=~"orders_failed|orders_slow"}` is two results, not an
+  Error, and `$A / $B` of raw selectors of two metrics with several series
+  each pairs nothing, as in Grafana. Two results that differ only by name
+  are two alerts, each with its own state, as in Grafana's state cache; the
+  labels Lapilli writes leave the name out, as before. Series are paired by a key a NUL in a label can't
+  forge, and what the join does is counted by the lanes it walks and keys
+  it builds, with one hashed index of a side shared by every lane that cuts
+  it to the same names, so sets made to defeat the index stop at the bound
+  and take the memory they are charged ([docs/design/states.md](docs/design/states.md),
+  section 6).
+- A Grafana rule's evaluation that Grafana itself ends in an Error, which
+  history shows (a condition that repeats labels, a step past its math
+  memory limit), is replayed as its `execErrState` says: `Alerting`, `OK`
+  and `KeepLast` move every alert the rule has as `noDataState` does at no
+  data, and `Error` makes no alert (as `--check-replay` leaves Grafana's
+  error alerts out of what fired). A query that fails still isn't replayed.
+  A rule's replay says how many evaluations erred and why (`Grafana's
+  evaluation errs at 37 evaluations: its condition gives two results
+  labelled {pod="a"}`), under "Grafana rules whose evaluation errs" and as
+  `grafana_errors` of a rule in `--json`.
+- The bound on a Grafana rule's math is set by `--max-samples`, not flat:
+  one evaluation's math, its steps together, may make a tenth of it in
+  items, 1,000,000 at its default and never fewer than 100,000, the pairs
+  made and the lookups and group comparisons it takes to find them. Past
+  it the rule isn't replayed, and says at which step and evaluation, with
+  each side's count. Before, a step past 100,000 series refused it.
+  **Correction to 0.75.5's "Before upgrading":** its line said a rule
+  couldn't be replayed where a step gave more than 100,000 series or more
+  than the bigger of its two sides; the bound was 100,000 series a step
+  and no more (no answer holds more than that), so the second half never
+  raised it.
+
 - An impact signal keeps the record in `lapilli serve` from the first
   whole day after its selectors first had data, not the first whole week
   (the week with `--record-by-week`): a signal whose data starts on a
@@ -351,7 +433,9 @@ Before upgrading (no schema change: the ledger stays at 036):
   the port and `lapilli verdict` refuse a Grafana math expression more than
   32 brackets deep or longer than 8192 bytes, and a rule can't be
   replayed where a step of its math gives more than 100,000 series, or
-  more than the bigger of the two sides it pairs.
+  more than the bigger of the two sides it pairs. (Corrected afterwards:
+  the bound was 100,000 series a step, and no more; no answer holds more
+  than that, so "more than the bigger of its two sides" never raised it.)
 - **An agent's `compare`, `test_expectation` and `propose_expectation`**
   are each one of its tries (60 an hour, apart from its person's), and a
   reader's backtests may hold the comparison 15 minutes an hour: past

@@ -419,6 +419,8 @@ type activityRow struct {
 type activityAbout struct {
 	Kind, Name string
 	ID         int64
+	// Gone says the object is deleted: a goal's page is not there to link to.
+	Gone bool
 }
 
 // shownWhat is a change as the page says it: kept is what a person saves.
@@ -463,7 +465,11 @@ var whatPhrases = func() []struct {
 			add(k+` (.+) `+v, k+" %s "+v, false)
 		}
 	}
-	add(`goal (.+) saved`, "goal %s saved", false)
+	add(`goal (\S+) saved`, "goal %s saved", false)
+	add(`goal (\S+) deleted`, "goal %s deleted", false)
+	add(`goal (\S+) deleted, as the file no longer declares it`, "goal %s deleted, as the file no longer declares it", false)
+	add(`goal (\S+) deleted, as team (.+) was deleted`, "goal %s deleted, as team %s was deleted", false, false)
+	add(`goal (\S+) declared in config`, "goal %s declared in config", false)
 	add(`(\d+) verdicts on firings`, "%d verdicts on firings", true)
 	for _, v := range []string{"made", "approved", "ready", "applying", "opened", "merged", "applied", "refused", "failed", "undone", "dropped", "amended", "expired", "backtested again"} {
 		add(`proposal #(\d+) `+v, "proposal #%d "+v, true)
@@ -550,7 +556,9 @@ func aboutOf(c ledger.LogEntry) activityAbout {
 			return activityAbout{Kind: "incident", Name: f[0]}
 		}
 	case strings.HasPrefix(c.What, "goal "):
-		return activityAbout{Kind: "goal"}
+		// Its name is the first word: a goal's has no space.
+		n, rest, _ := strings.Cut(strings.TrimPrefix(c.What, "goal "), " ")
+		return activityAbout{Kind: "goal", Name: n, Gone: strings.HasPrefix(rest, "deleted")}
 	}
 	return activityAbout{}
 }

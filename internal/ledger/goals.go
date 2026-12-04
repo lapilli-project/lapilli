@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
 
 // Goals (docs/design/goals.md): what an operations team holds its alerting
@@ -46,6 +48,9 @@ type Goal struct {
 	// for the stones as they are.
 	Stones   string `json:"stones,omitempty"`
 	Declared bool   `json:"declared,omitempty"`
+	// Updated is when it was last kept, by the file or in the UI; who did
+	// is the activity log's (GoalChangedBy).
+	Updated time.Time `json:"-"`
 }
 
 // StonesLapilli is what a goal checked against Lapilli's stones alone says
@@ -137,7 +142,13 @@ var GoalMeasureNames = []string{"firings", "precision", "critical.firings", "cri
 // over the week's rules; a list of 32 at most, 64 bytes each, as the
 // summary's critical= takes them.
 const (
+	// MaxGoals is how many goals a file declares, and how many the UI may
+	// make, apart (the ledger keeps 2*MaxGoals); MaxTeamGoals, how many of
+	// a team's a team's editors make; AdminGoals, how many of the UI's
+	// are kept for admins alone, however many teams' editors fill.
 	MaxGoals            = 50
+	MaxTeamGoals        = 10
+	AdminGoals          = 10
 	MaxGoalCriticals    = 4
 	MaxGoalCritical     = 32
 	MaxGoalSeverityLen  = 64
@@ -180,6 +191,28 @@ func goalNumber(key, s string) (float64, error) {
 		return 0, invalid("%s is a number, such as 0.8 or 40", key)
 	}
 	return n, nil
+}
+
+// MaxGoalNumber is the most bytes of a goal's number the UI and the API
+// keep, as the form's field takes.
+const MaxGoalNumber = 40
+
+// goalNumberWritten is a goal's number as the UI and the API keep it: at
+// most MaxGoalNumber bytes as written, and then written plainly (0.5, not
+// +.5, 0.8e0, 00000.5 or 0x1p-1), so that what the pages and /config.yaml
+// show is a number a YAML file reads as one.
+func goalNumberWritten(key, s string) (string, error) {
+	if s == "" {
+		return "", nil
+	}
+	if len(s) > MaxGoalNumber {
+		return "", invalid("%s is %d bytes at most", key, MaxGoalNumber)
+	}
+	x, err := goalNumber(key, s)
+	if err != nil {
+		return "", err
+	}
+	return strconv.FormatFloat(x, 'g', -1, 64), nil
 }
 
 // CheckGoal refuses a goal that breaks a rule of the design's, and fills
@@ -246,6 +279,9 @@ func CheckGoal(g *Goal) error {
 			if c == "" || len(c) > MaxGoalSeverityLen || len(cs) == MaxGoalCritical {
 				return invalid("critical is %d severities at most, each %d bytes at most", MaxGoalCritical, MaxGoalSeverityLen)
 			}
+			if !plainSeverity(c) {
+				return invalid("a severity is plain text: no control, line-break, direction or odd space character")
+			}
 			if !slices.Contains(cs, c) {
 				cs = append(cs, c)
 			}
@@ -277,6 +313,18 @@ func CheckGoal(g *Goal) error {
 		return invalid("stones: lapilli is of a week's goal: give it without each")
 	}
 	return nil
+}
+
+// plainSeverity reports whether a severity is valid UTF-8 with no control
+// character, no line or paragraph separator, no format character (the ones
+// that turn text round or hide it) and no space but U+0020, none of those
+// at either end: "critical" and "critical " (or with a no-break space) are
+// not two severities. A severity is now an editor's to write, and pages
+// show it among text of their own.
+func plainSeverity(s string) bool {
+	return utf8.ValidString(s) && !strings.HasPrefix(s, " ") && !strings.HasSuffix(s, " ") && strings.IndexFunc(s, func(r rune) bool {
+		return unicode.IsControl(r) || unicode.In(r, unicode.Cf, unicode.Zl, unicode.Zp) || unicode.Is(unicode.Zs, r) && r != ' '
+	}) < 0
 }
 
 // OverPeriod reports whether a goal is over each occurrence of a kind of
@@ -333,16 +381,24 @@ type DeclaredGoal struct {
 	Bad  error
 }
 
+// GoalIsUIs is what a goal of the file is skipped with when the UI made a
+// goal of its name for another team.
+const GoalIsUIs = "a goal called %s is the UI's, for another team: rename one of them"
+
 // KindGoal is a goal, as a DeclaredError names it.
 const KindGoal = "goal"
 
-const goalCols = "id, name, team_id, every_team, measure, at_least, at_most, no_worse_than, slack, critical, each, declared, stones"
+const goalCols = "id, name, team_id, every_team, measure, at_least, at_most, no_worse_than, slack, critical, each, declared, stones, updated"
 
 func scanGoal(s scanner) (Goal, error) {
 	var g Goal
 	var critical string
-	if err := s.Scan(&g.ID, &g.Name, &g.TeamID, &g.EveryTeam, &g.Measure, &g.AtLeast, &g.AtMost, &g.NoWorseThan, &g.By, &critical, &g.Each, &g.Declared, &g.Stones); err != nil {
+	var updated int64
+	if err := s.Scan(&g.ID, &g.Name, &g.TeamID, &g.EveryTeam, &g.Measure, &g.AtLeast, &g.AtMost, &g.NoWorseThan, &g.By, &critical, &g.Each, &g.Declared, &g.Stones, &updated); err != nil {
 		return g, err
+	}
+	if updated > 0 {
+		g.Updated = time.Unix(updated, 0).UTC()
 	}
 	if err := json.Unmarshal([]byte(critical), &g.Critical); err != nil {
 		return g, err
@@ -422,12 +478,18 @@ func (l *Ledger) pruneGoalMarks(ctx context.Context, before int64, prefixes ...s
 }
 
 // declareGoals keeps the goals to the file: each matched by its name, made
-// or changed; one that can't be kept (it breaks a rule, or names a team
-// the file doesn't declare and the ledger doesn't hold) skipped, said, and
-// kept as it was; and every goal the file no longer declares deleted,
-// pruned or not, as no form in the UI takes one back. Without a file
-// (left.NoFile), there are none. What was told of a goal, and which weeks
-// tasks were made for, are kept by its name and each team's id, deleted or
+// or changed; one that can't be kept (it breaks a rule, names a team the
+// file doesn't declare and the ledger doesn't hold, is the UI's, for
+// another team, would be a fifth list of severities counted as critical,
+// or finds the ledger full) skipped, said, and kept as it was; and every
+// declared goal the file no longer declares deleted, pruned or not, as no
+// form in the UI takes one back. Without a file (left.NoFile), there are
+// none declared. What the UI made is the UI's: a goal of the name the file
+// declares, for the same whom (everyone's, each team's, or one team's), is
+// taken over, its tasks and marks kept, and noted as declared in config; of
+// another whom, the file's is skipped, as a report's is; one the file
+// doesn't name is left alone. What was told of a goal, and which weeks tasks
+// were made for, are kept by its name and each team's id, deleted or
 // changed, until they are weeks old (PruneGoalMarks); its tasks keep its
 // name, as text.
 func (l *Ledger) declareGoals(t *txn, want []DeclaredGoal, team resolver, r *Reconciled, skip func(string, int, string, error)) error {
@@ -442,8 +504,9 @@ func (l *Ledger) declareGoals(t *txn, want []DeclaredGoal, team resolver, r *Rec
 	matched := make([]bool, len(have))
 	seen := map[string]int{}
 	type todo struct {
-		g Goal
-		i int // -1 for a new one
+		g    Goal
+		i    int // -1 for a new one
+		line int
 	}
 	var todos []todo
 	for _, dg := range want {
@@ -467,8 +530,12 @@ func (l *Ledger) declareGoals(t *txn, want []DeclaredGoal, team resolver, r *Rec
 			}
 		}
 		i, there := byName[strings.TrimSpace(g.Name)]
+		if err == nil && there && !have[i].Declared && (have[i].TeamID != g.TeamID || have[i].EveryTeam != g.EveryTeam) {
+			// The UI's, for another whom: not taken over.
+			err = invalid(GoalIsUIs, g.Name)
+		}
 		if err != nil {
-			if there {
+			if there && have[i].Declared {
 				matched[i] = true // kept as it was
 			}
 			skip(KindGoal, dg.Line, dg.Name, err)
@@ -480,38 +547,89 @@ func (l *Ledger) declareGoals(t *txn, want []DeclaredGoal, team resolver, r *Rec
 		} else {
 			matched[i] = true
 		}
-		todos = append(todos, todo{g, i})
+		todos = append(todos, todo{g, i, dg.Line})
 	}
 	now := time.Now().Unix()
+	// What the file no longer declares, of those it declared, first, so
+	// that a file that replaces its goals isn't refused as full.
+	var kept []Goal
 	for i, h := range have {
-		if matched[i] {
+		if h.Declared && !matched[i] {
+			if _, err := t.ExecContext(t.ctx, "DELETE FROM goals WHERE id = ?", h.ID); err != nil {
+				return err
+			}
+			if err := change(t, ConfigBy, "goal "+h.Name+" deleted, as the file no longer declares it", h, nil); err != nil {
+				return err
+			}
+			r.Deleted++
 			continue
 		}
-		if _, err := t.ExecContext(t.ctx, "DELETE FROM goals WHERE id = ?", h.ID); err != nil {
-			return err
-		}
-		if err := change(t, ConfigBy, "goal "+h.Name+" deleted, as the file no longer declares it", h, nil); err != nil {
-			return err
-		}
-		r.Deleted++
+		kept = append(kept, h)
 	}
+	// The lists of severities counted as critical, held to four in all, the
+	// UI's and the file's together: by how many goals count each, a goal
+	// taking a list from another as it changes its own.
+	lists := map[string]int{}
+	listOf := map[string][]string{}
+	count := func(g Goal, by int) {
+		if !GoalMeasures[g.Measure].Critical {
+			return
+		}
+		k := criticalKey(g.CriticalOf())
+		listOf[k] = g.CriticalOf()
+		if lists[k] += by; lists[k] == 0 {
+			delete(lists, k)
+		}
+	}
+	for _, h := range kept {
+		count(h, 1)
+	}
+	all := len(kept)
 	for _, td := range todos {
 		g := td.g
+		var h Goal
+		if td.i >= 0 {
+			h = have[td.i]
+			count(h, -1)
+		}
+		count(g, 1)
+		if len(lists) > MaxGoalCriticals {
+			count(g, -1)
+			if td.i >= 0 {
+				count(h, 1)
+			}
+			var ls [][]string
+			for k := range lists {
+				ls = append(ls, listOf[k])
+			}
+			skip(KindGoal, td.line, g.Name, fifthList(append(ls, g.CriticalOf())))
+			continue
+		}
 		critical, _ := json.Marshal(orNoStrings(g.Critical))
 		if td.i < 0 {
+			if err := full("goals", all); err != nil {
+				count(g, -1)
+				skip(KindGoal, td.line, g.Name, err)
+				continue
+			}
+			all++
 			if _, err := t.ExecContext(t.ctx, `INSERT INTO goals (name, team_id, every_team, measure, at_least, at_most, no_worse_than, slack, critical, each, declared, updated, stones)
 				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
 				g.Name, g.TeamID, g.EveryTeam, g.Measure, g.AtLeast, g.AtMost, g.NoWorseThan, g.By, string(critical), g.Each, now, g.Stones); err != nil {
 				return err
 			}
-			if err := change(t, ConfigBy, "goal "+g.Name+" kept", nil, g); err != nil {
+			if err := change(t, ConfigBy, GoalKeptWhat(g.Name), nil, g); err != nil {
 				return err
 			}
 			r.Made++
 			continue
 		}
-		h := have[td.i]
-		if sameGoal(h, g) {
+		// What the UI made, of the same whom, is taken over.
+		what, n := GoalKeptWhat(g.Name), &r.Changed
+		if !h.Declared {
+			what, n = GoalDeclaredWhat(g.Name), &r.Adopted
+		}
+		if h.Declared && sameGoal(h, g) {
 			continue
 		}
 		if _, err := t.ExecContext(t.ctx, `UPDATE goals SET team_id = ?, every_team = ?, measure = ?, at_least = ?, at_most = ?, no_worse_than = ?, slack = ?,
@@ -519,10 +637,10 @@ func (l *Ledger) declareGoals(t *txn, want []DeclaredGoal, team resolver, r *Rec
 			g.TeamID, g.EveryTeam, g.Measure, g.AtLeast, g.AtMost, g.NoWorseThan, g.By, string(critical), g.Each, now, g.Stones, h.ID); err != nil {
 			return err
 		}
-		if err := change(t, ConfigBy, "goal "+g.Name+" kept", h, g); err != nil {
+		if err := change(t, ConfigBy, what, h, g); err != nil {
 			return err
 		}
-		r.Changed++
+		*n++
 	}
 	return nil
 }

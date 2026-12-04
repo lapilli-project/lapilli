@@ -836,6 +836,10 @@ func promQL(r rules.Rule) string {
 		return ""
 	}
 	for ref := range from {
+		// A Loki query's LogQL isn't PromQL.
+		if r.Graph.Aside[ref] != "" {
+			return ""
+		}
 		// A reduce over a range query is folded into it, as an _over_time
 		// of a subquery, which keeps the labels of what it is over.
 		q := r.Graph.Queries[ref]

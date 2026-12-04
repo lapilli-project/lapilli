@@ -129,6 +129,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /outcomes", page("outcomes", s.outcomesPage))
 	mux.HandleFunc("GET /goals", page("goals", s.goalsPage))
 	mux.HandleFunc("POST /goals/task", s.teamWrite(s.postGoalTask))
+	s.goalRoutes(mux, page)
 	mux.HandleFunc("POST /expectations/task", s.teamWrite(s.postExpectTask))
 	s.draftRoutes(mux)
 	mux.HandleFunc("GET /search", page("search", s.searchPage))

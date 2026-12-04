@@ -141,7 +141,7 @@ history tells it every way. A rule whose query has returned nothing for
 more than a day, a filtering query on a system that has been well that
 long, is replayed as quiet, where Grafana sent NoData all along.
 
-**Errors aren't replayed.** History can't say when a query failed: a
+**Errors of a query aren't replayed** (those a condition's own math makes, a repeat of labels or a step past Grafana's memory limit, are: section 6). History can't say when a query failed: a
 Prometheus that was down leaves the same gap as a series that wasn't
 there. Rather than guess, the replay says so:
 
@@ -773,3 +773,132 @@ API, and takes the three the way it took them first.
 Run by hand as the workflow `measure` (`.github/workflows/measure.yml`),
 with the images as inputs, it writes nothing to the repository: the
 recordings are the run's artifact, to unpack and commit.
+
+
+## 6. Pairing series in a math expression
+
+Status: built, in its own pull request. It changes which firings
+are found for a Grafana rule whose math pairs sets unevenly, so it is
+designed first ([GOVERNANCE.md](../../GOVERNANCE.md)). It replaces
+0.75.5's bound on a step.
+
+**What Grafana does**, read from its source at 13.3.2 (`pkg/expr/mathexp`,
+its `union`; `pkg/services/ngalert/eval` and `.../state`). The rules are
+restated here; none of Grafana's code is copied, Grafana being AGPL and
+Lapilli Apache 2.0.
+- A side with nothing gives nothing. A side that is one NoData result pairs
+  with the other's first, with no labels: the step is NoData.
+- Each series of the left meets each of the right, in that order. They pair
+  when their labels are equal, or either has none (the pair takes the
+  other's), or one's contain the other's (the pair takes the bigger's).
+  Two of as many labels that differ never pair.
+- When nothing paired and each side is one series, the two pair anyway,
+  with no labels, so that two data sources' series combine without
+  matching labels.
+- Repeats are kept. A condition that gives two results of the same labels
+  makes the whole evaluation one Error ("frame cannot uniquely be
+  identified by its labels"), labelled as the repeated results.
+- From 13.1, before a step pairs, its cost is estimated pair by pair: the
+  bigger side's label bytes and 500, and for series 40 bytes a point, 88
+  more when both are series. Past `[expressions]
+  math_expression_memory_limit` (1 GiB by default; 0, none) the step errs
+  and the evaluation is an Error, with no labels. 13.0 and before have no
+  such limit.
+- An Error is to the rule's alerts what NoData is, by `execErrState`:
+  `Alerting`, `OK` and `KeepLast` move every alert the rule has, as
+  section 1's NoData of the same name does; `Error` makes an alert of its
+  own, in the error state.
+
+**What the replay does now** (`sse.Join`): the same pairs, but not the pair
+of one series a side that matched nothing; each with each when the sides'
+label counts differ, a hundred million comparisons an evaluation for
+10,000 series by `pod` and `namespace` against 10,000 by `pod`; and a
+refusal of any step past 100,000 series. No answer holds more than 100,000
+series (`maxRangeSeries`), so 0.75.5's "or more than the bigger of its two
+sides" never raised the bound: it was 100,000 flat. A condition that
+repeats labels moves its alert twice and the last value wins, where
+Grafana errs.
+
+**Pairing by index.**
+- Each side's series are grouped by their set of label names; a query's
+  series have one set, or a few.
+- A group of the left can pair only with a group of the right whose names
+  are the same, fewer or more (no names is fewer than any). Equal names
+  pair by the whole label set, a hash lookup, as now; otherwise the group
+  with more names is looked up by its labels cut to the other's names.
+- Each series of the left takes its partners in the right's order, from
+  every group that can pair: the result is Grafana's, order and repeats
+  included. Then the pair of one series a side, and NoData, as Grafana.
+- The work is the lookups and the pairs made, not the product of the
+  sides. Every lane a left series walks, every group compared (by the
+  names it holds) and every right series indexed is counted; a right group
+  cut to the same names by several lanes is indexed once, under a 64-bit
+  hash of its labels cut to those names, a hit checked against the labels,
+  so memory is what the bound counted and not the labels' bytes again for
+  each lane. A key that tells label sets apart writes a NUL, or an `=` in a
+  name, as an escape, so no value forges another set's.
+
+**Grafana's limit, replayed.** `--grafana-math-limit BYTES`, 1 GiB by
+default as Grafana's, 0 for none (Grafana 13.0 and before, or a server set
+so). Each step's cost is estimated as Grafana estimates it, from the
+index, before any pair is made; past the limit the evaluation is Grafana's
+Error.
+
+**Grafana's errors the history shows.** Unlike a failed query (section 1,
+"Errors aren't replayed"), a condition that repeats labels and a step past
+the limit are worked out from the history. At such an evaluation the
+replay does as Grafana does by `execErrState`: `Alerting`, `OK` and
+`KeepLast` by the code that does section 1's NoData of the same name;
+`Error` makes no alert, as `--check-replay` leaves Grafana's error alerts
+out of what fired. The rule's replay says at how many evaluations it was
+in error, and why: "Grafana's evaluation errs at 37 evaluations: its
+condition gives two results labelled {pod="a"}".
+
+**Lapilli's own bound.** One evaluation's math, its steps together, makes
+at most a tenth of `--max-samples` items (1,000,000 at the default), never
+fewer than 100,000; groups compared and lookups count against it, so sets
+made to defeat the index stop at the same point. Past it the rule isn't
+replayed, and says at which step and evaluation, with each side's count
+(`sse.ErrTooMany`, reworded). What outlives an evaluation is its alerts,
+20,000 a rule's replay, as now.
+
+**Tested.**
+- A reference pairing written in the test from this section's bullets, each
+  with each. `FuzzJoin` builds two sets from the fuzzer's bytes over three
+  label names and three values, so subsets, no labels, one a side and
+  repeats are common, and wants `Join` to give exactly the reference's
+  series in its order, or the bound's error exactly past it. `test/fuzz.sh`
+  finds it.
+- Cases: one series a side with unrelated labels pairs, with no labels;
+  equal counts that differ don't pair; `$A / $B` with `or vector(0)` on
+  each side repeats labels and the evaluation errs; a step past a small
+  `--grafana-math-limit` errs; each `execErrState`.
+- Real Grafana, in `test/e2e/loki.sh`: one series a side with unrelated
+  labels, firing; a condition that repeats labels, with `execErrState`
+  `Alerting` and `OK`; their firings set beside Grafana's as the others'
+  are, in the pull request's `Loki on real servers` job.
+- `TestJoinBound` keeps its doubling sum and adds uneven label counts at
+  10,000 a side, counted in comparisons, not time.
+- The 0.75.5 entry's "Before upgrading" line is corrected: the bound was
+  100,000 series a step.
+
+**The metric's name in the labels.** A Prometheus series' `__name__` is
+among its labels in Grafana's frame (verified in its Prometheus client:
+`__name__=up, instance=..., job=...`), so its union pairs by it and its
+check for a repeat sees it. The replay keeps it for the pairing, the math,
+the reduces and the check for repeats, and so `{__name__=~"orders_failed|orders_slow"}`
+is two results, not an Error, as in Grafana. Two consequences: `$A / $B`
+with both raw selectors of different metrics and several series each pairs
+nothing (as many labels that differ), as in Grafana, except the pair of one
+series a side; and a series with its name against one from `rate()` (no
+name) pairs, the one's labels containing the other's. The replay tells
+its alerts apart by the name too, as Grafana's state cache does: two
+results that differ only by name are two alerts, each with its own state,
+in whatever order they come (one above a threshold fires though the other
+sorts after it). The labels Lapilli writes for an alert leave `__name__`
+out, as before, so two such alerts are written with the same labels, as
+Grafana's Prometheus state history writes them.
+
+**Left for later.** Lapilli's written alert labels leave `__name__` out
+where Grafana's alert instance labels keep it for an unaggregated query
+(unchanged by this branch).

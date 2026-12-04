@@ -471,8 +471,8 @@ The rules, a rule's page, the incidents and the overview show them, the digest
 and reports tell them, and `/api/v1/summary` gives them, in a shape that
 keeps its schema, to dashboards and other tools.
 
-A team holds its alerting to goals, declared in `--config` under `goals:`
-(docs/design/goals.md): each a bound on one of the summary's numbers, for
+A team holds its alerting to goals, declared in `--config` under `goals:`,
+or made on the Goals page (docs/design/goals.md): each a bound on one of the summary's numbers, for
 everyone, a team, or each team (`team: "*"`):
 
 ```yaml
@@ -481,6 +481,19 @@ goals:
   - {name: none-missed, measure: incidents.missed, at_most: 0}
   - {name: paged, team: payments, measure: critical.firings, critical: [critical, page], at_most: 40}
 ```
+
+On the Goals page, "Add a goal" makes one with the file's fields under the
+file's names, checked as the file is, in your language, beside each field.
+An admin makes any goal, everyone's, each team's (`*`) or a team's; an
+editor makes a team's; a team's editors make their own team's alone (10 at
+most, and the UI keeps 50, the last 10 for admins; the file's 50 are apart,
+100 in all). A goal's name, a link to its page, is fixed once it is made;
+its page has Edit and Delete for who may use them. A goal the file declares
+has a `declared` badge and is changed in the file alone; made in the UI, it
+stays when `--config` is not given, and a goal of the file's with the same
+name and for the same whom takes it over. The goals that count severities as
+critical use four different lists at most, in all. `GET /config.yaml` gives
+the UI's goals as the file takes them.
 
 Each whole week is met, missed or not known (with why: no record, nothing
 to divide, a week the ledger holds only part of), never met for a week

@@ -348,6 +348,16 @@ A quiet window's repeats are in [Keep judging](serve.md) and
 | `PUT /api/v1/reports/digest` | admin | `schedule` (`weekly DAY@HH:MM`), `dests`, `enabled` | the digest |
 | `DELETE /api/v1/reports/digest` | admin | | 204: the flags define it again |
 
+Goals, made in the UI or declared in `--config` ([goals.md](design/goals.md)):
+
+| Route | Role | Takes | Gives |
+|---|---|---|---|
+| `GET /api/v1/goals` | viewer | | the goals: `name`, `team` (the team's name, `""` for everyone's, `"*"` for each team's), `measure`, `at_least`, `at_most`, `no_worse_than`, `by`, `critical`, `each`, `stones`, `declared` (the file declares it: changed there alone) and `updated`; numbers are JSON numbers: a goal made here or in the UI has them 40 bytes at most and kept plainly (`0.80` is `0.8`), the file's as written |
+| `GET /api/v1/goals/{name}` | viewer | | the goal |
+| `POST /api/v1/goals` | admin; an editor, a team's goal; a team's editor, their team's | the goal's fields, `name` among them | 201, the goal; 400 for what the file's check refuses, a name taken or a bound past (50 in the UI, 10 of a team's by its editors, 100 in all, four lists of critical severities) |
+| `PUT /api/v1/goals/{name}` | as `POST` | the goal's fields; a `name` other than the path's is refused (400) | the goal; 409 for a declared goal |
+| `DELETE /api/v1/goals/{name}` | as `POST` | | 204; 409 for a declared goal |
+
 The schedules, the sections and the destinations are in
 [Keep judging](serve.md) and [docs/design/reports.md](design/reports.md).
 

@@ -132,12 +132,12 @@ func (g *Graph) eventWindow() (time.Duration, bool) {
 		}
 		in, op, n = ref, o, x
 	}
-	expr, ok := g.eventQuery(in, 0)
+	expr, ref, ok := g.eventQuery(in, 0)
 	if !ok || op == "" || len(expr) > eventMaxExpr {
 		return 0, false
 	}
 	value := eventValue
-	if g.Logs != "" {
+	if g.LokiOf(ref) {
 		if !plainLogQL(expr) {
 			return 0, false
 		}
@@ -156,22 +156,22 @@ var graphOps = map[string]string{"gt": ">", "gte": ">="}
 // eventQuery is the PromQL of the instant data query a ref of a Grafana rule
 // reads, as it is or through reduces that leave its value so (keeps). ok is
 // false for any other ref.
-func (g *Graph) eventQuery(ref string, depth int) (string, bool) {
+func (g *Graph) eventQuery(ref string, depth int) (expr, query string, ok bool) {
 	if depth > eventMaxDepth {
-		return "", false
+		return "", "", false
 	}
 	if st, isStep := g.Steps[ref]; isStep {
 		if r := st.Reduce; r == nil || r.Mode == "replaceNN" || !keeps(r.Fn, r.Window) {
-			return "", false
+			return "", "", false
 		}
 		return g.eventQuery(st.Reduce.Input, depth+1)
 	}
 	rd, isRead := g.reads[ref]
 	if _, isData := g.Data[rd.query]; !isRead || !isData || !keeps(rd.fn, rd.window) {
-		return "", false
+		return "", "", false
 	}
-	expr, ok := g.Queries[rd.query]
-	return expr, ok
+	expr, ok = g.Queries[rd.query]
+	return expr, rd.query, ok
 }
 
 // keeps reports whether a reduce leaves the value it reduces as it is: of

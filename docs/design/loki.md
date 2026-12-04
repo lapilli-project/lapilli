@@ -422,13 +422,83 @@ rest each have a language and an API of their own; each would be a piece
 as large as this, and none is asked for. They are listed, by the type
 Grafana gives, so a rule that isn't replayed says why.
 
+## A condition reading Prometheus and Loki together
+
+Status: built, in its own pull request. A change to how a firing
+is found is designed first ([GOVERNANCE.md](../../GOVERNANCE.md)). No rule
+replayed whole now changes.
+
+**The read is what refuses.** The replay already asks each query of its own
+history (`historyOf`, by `Graph.Aside`) and plans, shares and paces
+requests by history (`side`, `By`). `grafanaGraph` refuses: it reads a
+condition as all PromQL or all one Loki's (`g.Logs`).
+
+**One history of the rule's own, the rest aside.**
+- A rule's own history is Prometheus when any of its queries is PromQL, and
+  a Loki only when every query is LogQL on that one Loki, as now.
+  `Rule.Logs` keeps its meaning.
+- `Graph.Aside` then holds every ref asked of a Loki, whether the condition
+  reads it or not: each query, and the asks made of it.
+- Whether a ref is LogQL is asked of the ref (`Graph.LokiOf`), not the
+  rule, wherever the rule was asked.
+- A Loki condition with a Prometheus query beside it becomes a rule on
+  Prometheus with its Loki queries aside. Its parsed form changes, so a
+  pull request's backtest replays it once rather than holding its record.
+- A rule with Loki queries aside counts one history: `HistoryUIDs` skips
+  what is aside, so `verdict` no longer warns that a 0.72 rule with a Loki
+  query beside its condition queries two data sources.
+
+**Each query at each evaluation.**
+- Both histories are asked at the rule's evaluations, never on a history's
+  own grid: Loki's client asks a range off its step's grid at a finer step.
+  Both land on the same second.
+- Each query keeps its data source's rules: its window ends
+  `relativeTimeRange.to` (or `--late`) before the evaluation; a Prometheus
+  range is reduced by a subquery (`resolutionOf`), a Loki range in Go from
+  its points at Grafana's Loki step (`logReduceMany`). The steps needn't
+  agree: math reads one number a series an evaluation.
+- No data is told per query, in its own history; a NoData result is one per
+  data source, as Grafana gives it ([states.md](states.md), section 1).
+- A classic condition reduces each query in its own history; its
+  conditions pair no series.
+
+**Pairing in math** is as for any two sets ([states.md](states.md), section
+6), on the labels each data source gives Grafana: Prometheus's with
+`__name__`, as Grafana's frames have it (states.md, section 6); Loki's with
+those it adds (`service_name`). One
+series a side with unrelated labels pairs anyway, with no labels, as
+Grafana pairs them to combine data sources: the case is commonest here.
+
+**Refused, with why.**
+- A reduce over math, or a threshold, that reads range queries of both:
+  Grafana pairs their points by time at two steps, which a replay
+  evaluating at its own can't see.
+- A Loki query the condition reads that can't be asked (a log query, a step
+  under a second): its own reason. It can't be left aside.
+- No way to the Loki, neither `--grafana` nor `--loki`: listed as now.
+  `AsOther` takes only refs the condition doesn't read.
+- Two Lokis in one condition stay refused.
+
+**What it costs.** Nothing new is asked: each query costs what it costs on
+its own history, a day at a time, with Loki's bounds (10,000 points and a
+window a request, a second a point at finest). Requests are planned, paced
+and shared by history. Held at once: a day's answers of both, each to
+`--max-samples`; math to section 6's bound.
+
+**Checked against real servers.** `test/e2e/loki.sh`, in the pull
+request's `Loki on real servers` job: its Prometheus scrapes nothing, so
+its side is a function of the clock (`vector(1 + (time() % 300 < bool
+150))`, labels by `label_replace`). Rules: `LkMixed`, replayed now; a
+ratio by `app`; unaggregated Loki series against Prometheus by `app`; one
+series a side with unrelated labels; a classic condition on one query of
+each; both reduced, then math; a Loki condition beside a Prometheus query
+that returns nothing half the time. Each fires alike; the refused shape is
+listed. `TestRealLokiGrafana` stops listing `LkMixed`.
+
 ## Not done, and why
 
-- **A condition reading Prometheus and Loki together**, and, by the same
-  token, a Prometheus query beside a condition that reads Loki: each
-  needs a condition evaluated over histories in two places. Only the queries
-  beside the condition are asked of a second history (section 2); a
-  condition's own are all of one.
+- **A reduce or threshold over range queries of both kinds**: Grafana pairs
+  their points by time at two steps; refused, with its reason.
 - **Sub-second phases.** Loki's ruler, like Prometheus's, runs a group at a
   fraction of a second past a second; the replay evaluates on the second
   (states.md, section 5). Prometheus's samples are scraped seconds apart,

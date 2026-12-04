@@ -46,6 +46,10 @@ type Client struct {
 	// maxSamples is the most samples the answers to one range may hold in
 	// all (WithMaxSamples, --max-samples).
 	maxSamples int
+	// grafanaMathLimit is Grafana's limit on a math step's memory, replayed
+	// (WithGrafanaMathLimit, --grafana-math-limit): 0 for the default, below
+	// 0 for none.
+	grafanaMathLimit int64
 	// api is which of APIs its requests are counted under (CountedAs).
 	api string
 	// queryTimeout, when set, is sent with each range query as its
@@ -110,6 +114,19 @@ func WithMaxSamples(n int) Option {
 	}
 }
 
+// DefaultGrafanaMathLimit is Grafana's own limit on a math step's memory
+// ([expressions] math_expression_memory_limit), 1 GiB.
+const DefaultGrafanaMathLimit int64 = 1 << 30
+
+// WithGrafanaMathLimit sets the limit on a math step's memory a Grafana
+// rule's replay holds the step to (--grafana-math-limit), as Grafana's own
+// is set: past it the evaluation is Grafana's Error. n of 0 leaves
+// DefaultGrafanaMathLimit; below 0, none (Grafana 13.0 and before, or a
+// server set so).
+func WithGrafanaMathLimit(n int64) Option {
+	return func(c *Client) { c.grafanaMathLimit = n }
+}
+
 // Limiter is the Limiter c's requests are shared out by.
 func (c *Client) Limiter() *Limiter { return c.limit }
 
@@ -143,6 +160,18 @@ func (c *Client) IsLoki() bool { return c.loki }
 // MaxSamples is the most samples the answers to one range may hold in all
 // (WithMaxSamples, --max-samples).
 func (c *Client) MaxSamples() int { return c.maxSamples }
+
+// GrafanaMathLimit is the most bytes a Grafana rule's math step is let
+// (WithGrafanaMathLimit, --grafana-math-limit); 0 for no limit.
+func (c *Client) GrafanaMathLimit() int64 {
+	switch {
+	case c.grafanaMathLimit < 0:
+		return 0
+	case c.grafanaMathLimit == 0:
+		return DefaultGrafanaMathLimit
+	}
+	return c.grafanaMathLimit
+}
 
 // client is what a Client asks with, unless WithHTTPClient replaces it. It
 // follows no redirect: a query, a token or a signature goes only to the API

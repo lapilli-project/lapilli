@@ -249,7 +249,7 @@ func RunEach(ctx context.Context, h History, sets [][]Version, from, to time.Tim
 				sem <- struct{}{}
 				each.Go(func() {
 					defer func() { <-sem }()
-					results[i], ran[i].Unsupported, ran[i].Failed = replayRun(ctx, askers[i], runs[i], to, step)
+					results[i], ran[i].Unsupported, ran[i].Failed, ran[i].Errored = replayRun(ctx, askers[i], runs[i], to, step)
 					askers[i].done()
 					p.ran()
 				})
@@ -596,30 +596,30 @@ func same(a, b rules.Rule) bool {
 
 // replayRun replays one run of stints and says why it couldn't, if it
 // couldn't; and which of its queries outside its condition failed.
-func replayRun(ctx context.Context, h History, run []stint, to time.Time, step time.Duration) ([]firing.Firing, string, []string) {
+func replayRun(ctx context.Context, h History, run []stint, to time.Time, step time.Duration) ([]firing.Firing, string, []string, *rules.Errored) {
 	merged := map[string]*prom.Series{}
 	failed := &failedRefs{refs: map[string]bool{}}
 	ctx = context.WithValue(ctx, failedKey{}, failed)
 	for j, st := range run {
 		if st.Unsupported != "" {
-			return nil, st.Unsupported, nil
+			return nil, st.Unsupported, nil, nil
 		}
 		lo, hi := st.span(step)
 		series, err := condition(ctx, h, st.Rule, lo, hi, step, false, st.warm(j))
 		switch {
 		case err != nil && (ctx.Err() != nil || errors.Is(err, prom.ErrPastDeadline)):
-			return nil, Unfinished, nil
+			return nil, Unfinished, nil, nil
 		case err != nil && prom.Refused(err):
-			return nil, rules.QueryFailed + err.Error(), nil
+			return nil, rules.QueryFailed + err.Error(), nil, nil
 		case err != nil:
-			return nil, rules.HistoryUnread + err.Error(), nil
+			return nil, rules.HistoryUnread + err.Error(), nil, nil
 		}
 		mergeSeries(merged, series)
 	}
 	series := mergedSeries(merged)
 	last := run[len(run)-1]
 	if err := wide(h, last.Rule, series); err != nil {
-		return nil, err.Error(), nil
+		return nil, err.Error(), nil, nil
 	}
 	fs := fire(last.Rule, series, step, fireAt(run, step), to)
 	fs = run[0].trim(fs, step)
@@ -633,7 +633,7 @@ func replayRun(ctx context.Context, h History, run []stint, to time.Time, step t
 			}
 		}
 	}
-	return fs, "", failed.sorted()
+	return fs, "", failed.sorted(), failed.errored()
 }
 
 // mergeSeries adds series to merged, by their labels without the metric's
@@ -651,11 +651,20 @@ func mergeSeries(merged map[string]*prom.Series, series []prom.Series) {
 	}
 }
 
-// mergedSeries is what mergeSeries gathered, in the order of its keys.
+// mergedSeries is what mergeSeries gathered, in the order of its keys, each
+// series' samples in time order, one a time: two of a Grafana rule's alerts
+// that differ only by the metric's name are written with the same labels,
+// so their samples meet in one series, the later alert's maybe first.
 func mergedSeries(merged map[string]*prom.Series) []prom.Series {
 	series := make([]prom.Series, 0, len(merged))
+	before := func(a, b prom.Sample) int { return a.T.Compare(b.T) }
 	for _, k := range slices.Sorted(maps.Keys(merged)) {
-		series = append(series, *merged[k])
+		s := merged[k]
+		if !slices.IsSortedFunc(s.Samples, before) {
+			slices.SortStableFunc(s.Samples, before)
+		}
+		s.Samples = slices.CompactFunc(s.Samples, func(a, b prom.Sample) bool { return a.T.Equal(b.T) })
+		series = append(series, *s)
 	}
 	return series
 }
@@ -667,6 +676,51 @@ type failedKey struct{}
 type failedRefs struct {
 	mu   sync.Mutex
 	refs map[string]bool
+	// errs counts the evaluations that ended in Grafana's Error, and why
+	// the first did.
+	errs rules.Errored
+}
+
+// errored is how often the replay was in Grafana's Error, and why; nil for
+// never.
+func (f *failedRefs) errored() *rules.Errored {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.errs.Count == 0 {
+		return nil
+	}
+	e := f.errs
+	return &e
+}
+
+// noteErrored tells the replay's context that an evaluation of a Grafana
+// rule ended in Grafana's Error, for why.
+func noteErrored(ctx context.Context, why string) {
+	if f, ok := ctx.Value(failedKey{}).(*failedRefs); ok {
+		f.mu.Lock()
+		if f.errs.Count++; f.errs.Why == "" {
+			f.errs.Why = why
+		}
+		f.mu.Unlock()
+	}
+}
+
+// mathLimits are what the math of one evaluation is held to, for the
+// history a rule is replayed against: a tenth of its --max-samples, at
+// least sse.MinItems, and --grafana-math-limit.
+func mathLimits(h History) sse.Limits {
+	if a, ok := h.(*asker); ok {
+		h = a.h
+	}
+	most := prom.DefaultMaxSamples
+	if m, ok := Base(h).(interface{ MaxSamples() int }); ok && m.MaxSamples() > 0 {
+		most = m.MaxSamples()
+	}
+	lim := sse.Limits{Items: sse.ItemsFor(most), GrafanaBytes: prom.DefaultGrafanaMathLimit}
+	if g, ok := Base(h).(interface{ GrafanaMathLimit() int64 }); ok {
+		lim.GrafanaBytes = g.GrafanaMathLimit()
+	}
+	return lim
 }
 
 func (f *failedRefs) sorted() []string {
@@ -1320,6 +1374,7 @@ func condition(ctx context.Context, h History, r rules.Rule, from, to time.Time,
 	}
 	firsts := map[int]*windowFirsts{}
 	var failed error
+	limits := mathLimits(both)
 	for _, c := range chunks(start.Add(-warmup(g, step)), to, step) {
 		// The queries of one day are asked for together.
 		answers := make([][]prom.Series, len(refs))
@@ -1393,8 +1448,10 @@ func condition(ctx context.Context, h History, r rules.Rule, from, to time.Time,
 			series := answers[i]
 			byT := map[int64]sse.Set{}
 			for _, s := range series {
-				l := maps.Clone(s.Labels)
-				delete(l, "__name__")
+				// The labels as Grafana's frames have them, a metric's name
+				// among them: what its math pairs by and its condition
+				// is checked for repeats by.
+				l := s.Labels
 				k := key(l)
 				for _, smp := range s.Samples {
 					t := smp.T.Unix()
@@ -1406,6 +1463,12 @@ func condition(ctx context.Context, h History, r rules.Rule, from, to time.Time,
 		for at := c[0]; !at.After(c[1]); at = at.Add(step) {
 			t := at.Unix()
 			memo := map[string]sse.Set{}
+			// The math of one evaluation, its steps together, is held to a
+			// bound; and an evaluation Grafana ends in an Error (a step
+			// past its memory limit, a condition that repeats labels) is
+			// one, whatever else it gives.
+			run := sse.NewRun(limits)
+			var evalErr error
 			var eval func(ref string) sse.Set
 			eval = func(ref string) sse.Set {
 				if s, ok := memo[ref]; ok {
@@ -1454,10 +1517,15 @@ func condition(ctx context.Context, h History, r rules.Rule, from, to time.Time,
 					}
 				default:
 					var err error
-					if s, err = st.Math.Eval(func(r string) (sse.Set, bool) { return eval(r), true }); err != nil {
+					if s, err = sse.EvalIn(st.Math, func(r string) (sse.Set, bool) { return eval(r), true }, run); err != nil {
 						s = nil
-						if failed == nil {
-							failed = err
+						switch {
+						case sse.IsGrafanaError(err):
+							if evalErr == nil {
+								evalErr = err
+							}
+						case failed == nil:
+							failed = fmt.Errorf("at %s, %w", at.UTC().Format(time.RFC3339), err)
 						}
 					}
 				}
@@ -1476,6 +1544,24 @@ func condition(ctx context.Context, h History, r rules.Rule, from, to time.Time,
 			if failed != nil {
 				return nil, failed
 			}
+			if dup, repeated := sse.Repeated(cond); repeated && evalErr == nil {
+				evalErr = &sse.RepeatedError{Labels: dup}
+			}
+			if evalErr != nil {
+				// Grafana's Error: what execErrState says.
+				if values {
+					continue
+				}
+				if !at.Before(from) {
+					noteErrored(ctx, evalErr.Error())
+				}
+				for _, s := range held.errored(at) {
+					if !at.Before(from) {
+						add(s.key, s.labels, prom.Sample{T: at, V: 1})
+					}
+				}
+				continue
+			}
 			if values {
 				for _, it := range cond {
 					if it.V == 0 || math.IsNaN(it.V) {
@@ -1485,7 +1571,7 @@ func condition(ctx context.Context, h History, r rules.Rule, from, to time.Time,
 					if k == "" {
 						k = key(it.Labels)
 					}
-					add(k, it.Labels, prom.Sample{T: at, V: it.V})
+					add(k, alertLabels(it.Labels), prom.Sample{T: at, V: it.V})
 				}
 				continue
 			}
@@ -1499,11 +1585,14 @@ func condition(ctx context.Context, h History, r rules.Rule, from, to time.Time,
 				// history yet. The alerts stay as they are.
 				now = held.firing()
 			} else {
+				// Each result is its own alert, told apart by its labels as
+				// Grafana's state cache tells them apart: the metric's name
+				// among them. Only the labels written leave the name out.
 				now = held.eval(at, cond, noData)
 			}
 			if !at.Before(from) {
 				for _, s := range now {
-					add(s.key, s.labels, prom.Sample{T: at, V: 1})
+					add(s.key, alertLabels(s.labels), prom.Sample{T: at, V: 1})
 				}
 			}
 		}
@@ -1701,21 +1790,17 @@ func classicAt(ctx context.Context, h History, r rules.Rule, c *rules.Classic, a
 				return m
 			}
 			for _, it := range eval(ref) {
-				k := it.Key
-				if k == "" {
-					k = key(it.Labels)
-				}
-				m[k] = it.V
+				m[key(alertLabels(it.Labels))] = it.V
 			}
 			return m
 		}
 		values, oldest, points := byKey(cd.Value), byKey(cd.Oldest), byKey(cd.Points)
 		var out []rules.Reduced
 		for _, it := range eval(cd.Present) {
-			k := it.Key
-			if k == "" {
-				k = key(it.Labels)
-			}
+			// The condition's own series (what Lapilli asks for of a
+			// reducer, which may drop a name another has) are matched by
+			// labels without the metric's name.
+			k := key(alertLabels(it.Labels))
 			v, ok := values[k]
 			o, has := oldest[k]
 			if cd.Diff() && ok && !has {
@@ -1756,6 +1841,18 @@ func classicAt(ctx context.Context, h History, r rules.Rule, c *rules.Classic, a
 	return one(0), nil
 }
 
+// alertLabels are the labels of an alert Lapilli writes for a result: the
+// result's, but for the metric's name, which Grafana's own alert instances
+// keep for an unaggregated query and Lapilli's have never had.
+func alertLabels(l map[string]string) map[string]string {
+	if _, ok := l["__name__"]; !ok {
+		return l
+	}
+	l = maps.Clone(l)
+	delete(l, "__name__")
+	return l
+}
+
 // windowFirsts are, for a classic condition, the first numbers of its
 // series' windows, as last asked for: a series that appeared within the
 // window keeps its first number until the window has passed it, so it is
@@ -1789,8 +1886,7 @@ func (w *windowFirsts) first(ctx context.Context, h History, r rules.Rule, cd ru
 		w.byKey = map[string]firstAt{}
 	}
 	for _, s := range series {
-		l := maps.Clone(s.Labels)
-		delete(l, "__name__")
+		l := alertLabels(s.Labels)
 		for _, smp := range s.Samples {
 			if !math.IsNaN(smp.V) && !smp.T.Before(end.Add(-cd.Window)) && !smp.T.After(end) {
 				w.byKey[key(l)] = firstAt{t: smp.T, v: smp.V, found: true}
@@ -1919,7 +2015,7 @@ func reduce(fn string, vs []float64) float64 {
 	return acc
 }
 
-func key(l map[string]string) string { return sse.LabelKey(l) }
+func key(l map[string]string) string { return sse.PairKey(l) }
 
 // promStep is a step as PromQL writes it: whole seconds, or milliseconds.
 func promStep(d time.Duration) string {

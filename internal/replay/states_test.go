@@ -212,7 +212,9 @@ groups:
 		t.Fatal(err)
 	}
 	pod := func(p string) map[string]string { return map[string]string{"pod": p} }
-	h := history{"a": {warm(at(pod("x"), 1, 1, 1, 1), 1)}, "b": {warm(at(pod("y"), 1, 1, 1, 1), 1)}}
+	// (Two series a side: one a side that match nothing pair, with no
+	// labels, as Grafana pairs them.)
+	h := history{"a": {warm(at(pod("x"), 1, 1, 1, 1), 1), warm(at(pod("z"), 1, 1, 1, 1), 1)}, "b": {warm(at(pod("y"), 1, 1, 1, 1), 1), warm(at(pod("w"), 1, 1, 1, 1), 1)}}
 	_, fs := Run(context.Background(), h, one(rs), t0, t0.Add(3*time.Minute), time.Minute, 1)
 	if got, want := spans(fs), "0-on[grafana_alertstate=nodata]"; got != want {
 		t.Errorf("nothing joins: got %s, want %s", got, want)

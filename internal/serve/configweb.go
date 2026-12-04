@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -18,7 +20,8 @@ import (
 )
 
 // GET /config.yaml (docs/design/serveops.md): the teams, quiet windows,
-// reports and roles the ledger holds, declared and made in the UI alike,
+// reports, roles, goals and marked windows the ledger holds, declared and
+// made in the UI alike,
 // as --config takes them, to paste under serve.config in the chart's
 // values. Admins' alone: it names who has which role. Read with --config,
 // it changes nothing, but that what it holds is declared.
@@ -128,12 +131,26 @@ type yNumber string
 func (n yNumber) IsZero() bool { return n == "" }
 
 func (n yNumber) MarshalYAML() (any, error) {
+	v := string(n)
+	// As written when a YAML file reads it as a number; otherwise (a
+	// hexadecimal float, a sign, leading zeros, an underscore) as the plain
+	// number it is.
+	if !yamlNumber.MatchString(v) {
+		x, err := strconv.ParseFloat(v, 64)
+		if err != nil || math.IsNaN(x) || math.IsInf(x, 0) {
+			return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: v}, nil
+		}
+		v = strconv.FormatFloat(x, 'g', -1, 64)
+	}
 	tag := "!!int"
-	if strings.ContainsAny(string(n), ".eE") {
+	if strings.ContainsAny(v, ".eE") {
 		tag = "!!float"
 	}
-	return &yaml.Node{Kind: yaml.ScalarNode, Tag: tag, Value: string(n)}, nil
+	return &yaml.Node{Kind: yaml.ScalarNode, Tag: tag, Value: v}, nil
 }
+
+// yamlNumber is a number as YAML's core schema writes one: an int or a float.
+var yamlNumber = regexp.MustCompile(`^-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][-+]?[0-9]+)?$`)
 
 type yMarked struct {
 	Kind   string            `yaml:"kind"`
@@ -286,9 +303,6 @@ func exportConfig(d ledger.Declaring, loc *time.Location) []byte {
 	var b bytes.Buffer
 	b.WriteString("# The teams, quiet windows, reports, roles, goals and marked windows lapilli serve's ledger holds,\n")
 	b.WriteString("# declared in --config and made in the UI alike, as --config takes them.\n")
-	if len(d.Goals) > 0 {
-		b.WriteString("# The goals, which only --config declares.\n")
-	}
 	b.WriteString("# In the Helm chart, put them under serve.config in values.yaml: what\n")
 	b.WriteString("# they declare can then be changed only there.\n")
 	if len(left) > 0 {

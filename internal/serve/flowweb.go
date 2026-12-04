@@ -171,10 +171,13 @@ type formPage struct {
 	view   func(*http.Request) (any, error)
 	path   string // "/tasks/3?edit=1"
 	pathID string // the {id} of the path, when it has one
-	form   string
-	anchor string
-	labels map[string]string
-	rules  []fieldRule
+	// pathKey is that wildcard's name, "id" when left out: a goal's is its
+	// name.
+	pathKey string
+	form    string
+	anchor  string
+	labels  map[string]string
+	rules   []fieldRule
 	// order is the fields as the form has them: the mistakes are told in it.
 	order []string
 }
@@ -277,7 +280,11 @@ func (s *Server) formFail(w http.ResponseWriter, r *http.Request, fp formPage, e
 	gr.Method, gr.URL, gr.RequestURI = http.MethodGet, u, u.RequestURI()
 	gr.Form, gr.PostForm, gr.Body = nil, nil, http.NoBody
 	if fp.pathID != "" {
-		gr.SetPathValue("id", fp.pathID)
+		key := "id"
+		if fp.pathKey != "" {
+			key = fp.pathKey
+		}
+		gr.SetPathValue(key, fp.pathID)
 	}
 	tn, err := s.renderTurn(gr.Context())
 	if err != nil {
@@ -347,6 +354,9 @@ var savedTexts = map[string]string{
 	"marked-deleted": "Marked window deleted.",
 	"marked":         "Marked window saved.",
 	"marked-added":   "Marked window added.",
+	"goal-added":     "Goal added.",
+	"goal":           "Goal saved.",
+	"goal-deleted":   "Goal deleted.",
 	// Of one firing, named by sref: "NodeNotReady 11:00".
 	"verdict":        "Saved for %s.",
 	"verdict-undone": "Undone for %s.",

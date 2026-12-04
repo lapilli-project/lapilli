@@ -116,6 +116,24 @@ read where its data can be reached: `sqlite3 COPY/ledger.db 'PRAGMA
 user_version'` on a copy of a SQLite ledger's files, or `SELECT version
 FROM schema_version` in its Postgres database.
 
+## Goals made in the UI
+
+No schema step: `goals` has had `declared` since 020. Goals can now be made on
+the Goals page and over `POST /api/v1/goals`, beside the file's, and what
+`--config` does with goals changes with it:
+
+- A goal the UI made stays when `--config` is not given. Before, a ledger
+  with no `--config` held no goals; it now holds the UI's, and deletes the
+  file's.
+- A goal the file declares, of a name and for the same whom (everyone's, each
+  team's or one team's) as one the UI made, takes it over: its tasks and
+  what was told of it are kept, and the activity log says "goal X declared in
+  config". Of another whom, the file's is skipped, and the config's status on the
+  Settings page says so.
+- A goal's name is unique across the UI's and the file's, and the lists of
+  severities goals count as critical stay four in all, the UI's and the file's
+  together.
+
 ## Before an upgrade that changes the schema
 
 - Read the changelog's entries for each release between the two. From

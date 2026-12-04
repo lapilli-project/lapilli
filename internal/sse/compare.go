@@ -201,7 +201,10 @@ type forced struct {
 }
 
 func (f forced) Eval(refs func(string) (Set, bool)) (Set, error) {
-	in, err := f.e.Eval(refs)
+	return f.eval(refs, NewRun(Limits{}))
+}
+func (f forced) eval(refs func(string) (Set, bool), run *Run) (Set, error) {
+	in, err := f.e.eval(refs, run)
 	if err != nil {
 		return nil, err
 	}
@@ -221,13 +224,16 @@ type decides struct {
 func (d decides) Refs() []string { return append(d.yes.Refs(), d.value.Refs()...) }
 
 func (d decides) Eval(refs func(string) (Set, bool)) (Set, error) {
+	return d.eval(refs, NewRun(Limits{}))
+}
+func (d decides) eval(refs func(string) (Set, bool), run *Run) (Set, error) {
 	// yes and no have the same series, in the same order: they are the
 	// condition with only what one comparison says changed.
-	yes, err := d.yes.Eval(refs)
+	yes, err := d.yes.eval(refs, run)
 	if err != nil {
 		return nil, err
 	}
-	no, err := d.no.Eval(refs)
+	no, err := d.no.eval(refs, run)
 	if err != nil {
 		return nil, err
 	}
@@ -242,11 +248,12 @@ func (d decides) Eval(refs func(string) (Set, bool)) (Set, error) {
 	if !d.above {
 		best = math.Inf(-1)
 	}
-	value, err := d.value.Eval(refs)
+	value, err := d.value.eval(refs, run)
 	if err != nil {
 		return nil, err
 	}
-	return Join(both, value, func(c, v float64) float64 {
+	run.cur = d.value
+	return run.Join(both, value, func(c, v float64) float64 {
 		switch c {
 		case 3: // either way
 			return best

@@ -22,7 +22,18 @@
   that fraction is counted an evaluation later.
 - Query errors aren't replayed: history can't say when a query failed.
   `--check-replay` says how many of Grafana's error alerts it left out of
-  what really fired.
+  what really fired. The errors history does show are: a Grafana rule's
+  condition that gives two results of the same labels, and a math step past
+  `--grafana-math-limit` (Grafana's 1 GiB), are replayed as the rule's
+  `execErrState` says, and the rule says how many evaluations erred. The
+  limit's estimate is Grafana 13.1's (labels' bytes and 500 a pair): a
+  Grafana at 13.0 or before has none, `--grafana-math-limit 0`.
+- The math of one evaluation of a Grafana rule, its steps together, is held
+  to a tenth of `--max-samples` items (1,000,000 at the default, never
+  fewer than 100,000), counting the pairs made and the lookups it takes to
+  find them. A query that gives a series with no labels beside many with
+  labels doubles at each term, and past the bound the rule isn't replayed:
+  it says at which step and evaluation, with each side's count.
 - A query that has returned nothing for over a day, or never in the
   history there is, is taken to have no history, not no data: such a
   Grafana rule is replayed as quiet, where Grafana may have sent NoData.

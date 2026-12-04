@@ -132,16 +132,28 @@ query() { # refId, LogQL, queryType, window in seconds
 step() { jq -nc --arg r "$1" --argjson m "$2" '{refId: $r, datasourceUid: "__expr__", model: ($m + {refId: $r})}'; }
 threshold() { step "$1" "{\"type\":\"threshold\",\"expression\":\"$2\",\"conditions\":[{\"evaluator\":{\"type\":\"gt\",\"params\":[$3]}}]}"; }
 reduce() { step "$1" "{\"type\":\"reduce\",\"expression\":\"$2\",\"reducer\":\"$3\"}"; }
+# exec is the rule's execErrState, Error unless a rule sets it before it.
 rule() { # uid, condition, noDataState, for, data...
   local uid=$1 cond=$2 nodata=$3 for=$4
   shift 4
-  jq -nc --arg u "$uid" --arg c "$cond" --arg n "$nodata" --arg f "$for" --slurpfile d <(printf '%s\n' "$@") \
-    '{uid: $u, title: $u, condition: $c, noDataState: $n, execErrState: "Error", for: $f, labels: {team: "logs"}, data: $d}'
+  jq -nc --arg u "$uid" --arg c "$cond" --arg n "$nodata" --arg f "$for" --arg x "${exec:-Error}" --slurpfile d <(printf '%s\n' "$@") \
+    '{uid: $u, title: $u, condition: $c, noDataState: $n, execErrState: $x, for: $f, labels: {team: "logs"}, data: $d}'
 }
 promq() { # refId: vector(1) on Prometheus, instant
   jq -nc --arg r "$1" '{refId: $r, queryType: "instant", relativeTimeRange: {from: 600, to: 0}, datasourceUid: "prom",
     model: {expr: "vector(1)", instant: true, queryType: "instant", refId: $r, intervalMs: 1000, maxDataPoints: 43200}}'
 }
+# promx: a Prometheus query of PromQL that is a function of the clock, so
+# what it returns is the same asked by Grafana or by a replay; instant, or a
+# range over the window (seconds).
+promx() { # refId, PromQL, queryType, window
+  jq -nc --arg r "$1" --arg e "$2" --arg q "$3" --argjson f "$4" '{refId: $r, queryType: $q, relativeTimeRange: {from: $f, to: 0},
+    datasourceUid: "prom", model: {expr: $e, instant: ($q == "instant"), queryType: $q, refId: $r, intervalMs: 1000, maxDataPoints: 43200}}'
+}
+# lab: PromQL for one series of value $1 with the label $2="$3".
+lab() { printf 'label_replace(vector(%s), "%s", "%s", "", "")' "$1" "$2" "$3"; }
+# wave: 1 for the first 150s of every 300s, else 2: a function of the clock.
+wave='(1 + (time() % 300 < bool 150))'
 cond() { # evaluator, params, operator, query, reducer: one classic condition
   jq -nc --arg e "$1" --argjson p "$2" --arg o "$3" --arg q "$4" --arg r "$5" \
     '{evaluator: {type: $e, params: $p}, operator: {type: $o}, query: {params: [$q]}, reducer: {type: $r}}'
@@ -185,6 +197,48 @@ cart='sum(count_over_time({app="cart", level="error"}[30s]))'
   rule LkBeside B NoData 0s "$(promq A)" "$(threshold B A 0)" "$(query L "$errors" instant 600)"
   rule LkBesideRange B NoData 0s "$(promq A)" "$(threshold B A 0)" "$(query L "$errors" range 120)"
   rule LkBesideOK B OK 0s "$(promq A)" "$(threshold B A 0)" "$(query L "$errors" instant 600)"
+  # A condition reading Prometheus and Loki together (docs/loki.md): the
+  # rule is on Prometheus, its Loki queries asked of the Loki beside it.
+  rule LkMixed C OK 0s "$(query A "$errors" instant 600)" "$(promx B "vector($wave)" instant 600)" \
+    "$(step C '{"type":"math","expression":"$A > 20 && $B > 0"}')"
+  # A ratio by app, the two sides paired by their labels.
+  rule LkMixedRatio C OK 0s "$(query A 'sum by (app) (count_over_time({level="error"}[1m]))' instant 600)" \
+    "$(promx B "label_replace(vector($wave), \"app\", \"shop\", \"\", \"\")" instant 600)" \
+    "$(step C '{"type":"math","expression":"$A / $B > 20"}')"
+  # Loki's series with the labels of the stream, against Prometheus's by app.
+  rule LkMixedBare C OK 0s "$(query A 'count_over_time({app="shop"}[1m])' instant 600)" \
+    "$(promx B "label_replace(vector($wave), \"app\", \"shop\", \"\", \"\")" instant 600)" \
+    "$(step C '{"type":"math","expression":"$A > $B * 20"}')"
+  # One series a side, labels with nothing in common: they pair anyway.
+  rule LkMixedOne C OK 0s "$(query A 'sum by (app) (count_over_time({app="shop", level="error"}[1m]))' instant 600)" \
+    "$(promx B "$(lab "$wave" zone a)" instant 600)" "$(step C '{"type":"math","expression":"$A + $B > 40"}')"
+  # A classic condition over a query of each, reduced by the replay.
+  rule LkMixedClassic C OK 0s "$(query A "$errors" range 60)" "$(promx B "vector($wave)" range 60)" \
+    "$(classic C "$(cond gt "[20]" and A max),$(cond gt "[1]" and B max)")"
+  # Both reduced, then math.
+  rule LkMixedReduced E OK 0s "$(query A "$errors" range 60)" "$(promx B "vector($wave)" range 60)" \
+    "$(reduce C A max)" "$(reduce D B max)" "$(step E '{"type":"math","expression":"$C > 20 && $D > 1"}')"
+  # A Loki condition beside a Prometheus query that returns nothing half
+  # the time: no data, for the Prometheus query.
+  rule LkMixedNoData C NoData 0s "$(query A "$errors" instant 600)" "$(promx B "vector(1) and on() (time() % 300 < 150)" instant 600)" \
+    "$(threshold C A 0)"
+  # Two Prometheus series pair with one that has nothing in common, and a
+  # condition that gives two results with the same labels is Grafana's
+  # Error, replayed as execErrState says.
+  rule PmOne C OK 0s "$(promx A "$(lab 2 a x)" instant 600)" "$(promx B "$(lab 3 b y)" instant 600)" \
+    "$(step C '{"type":"math","expression":"$A + $B > 4"}')"
+  twice="$(lab 1 a 1) or $(lab 1 b 1)"
+  both="label_replace($(lab 1 a 1), \"b\", \"1\", \"\", \"\")"
+  exec=Alerting rule PmRepeatedAlerting C OK 0s "$(promx A "$twice" instant 600)" "$(promx B "$both" instant 600)" \
+    "$(step C '{"type":"math","expression":"$A + $B"}')"
+  exec=OK rule PmRepeatedOK C OK 0s "$(promx A "$twice" instant 600)" "$(promx B "$both" instant 600)" \
+    "$(step C '{"type":"math","expression":"$A + $B"}')"
+  # Grafana's frames keep a series' __name__ among their labels, so two
+  # series of one job and instance that differ by their names are two
+  # results, not a repeat: one is 1 and one 10000, and only the second is
+  # above 5.
+  rule PmNameSelector B OK 0s "$(promx A '{__name__=~"prometheus_ready|prometheus_notifications_queue_capacity"}' instant 600)" \
+    "$(threshold B A 5)"
   # A threshold on a range query: Grafana's evaluation errors ("only reduced
   # data can be alerted on"), which isn't replayed: listed.
   rule LkSeries B OK 0s "$(query A "$errors" range 60)" "$(threshold B A 10)"
@@ -193,7 +247,8 @@ cart='sum(count_over_time({app="cart", level="error"}[30s]))'
 } | jq -s '{apiVersion: 1, groups: [{orgId: 1, name: "logs", folder: "logs", interval: "10s", rules: .}]}' >"$work/prov/alerting/rules.json"
 
 docker network create "$p" >/dev/null
-printf 'global: {scrape_interval: 15s}\n' >"$work/prometheus.yml"
+# It scrapes itself, for the two metrics of PmNameSelector.
+printf 'global: {scrape_interval: 15s}\nscrape_configs:\n  - {job_name: self, static_configs: [{targets: ["localhost:9090"]}]}\n' >"$work/prometheus.yml"
 docker run -d --name "$p-prom" --network "$p" -p 127.0.0.1::9090 -v "$work/prometheus.yml:/etc/prometheus/prometheus.yml:ro" \
   "$prom" --config.file=/etc/prometheus/prometheus.yml --web.enable-remote-write-receiver >/dev/null
 docker run -d --name "$p-loki" --network "$p" -p 127.0.0.1::3100 -v "$work/loki.yaml:/etc/loki/loki.yaml:ro" \
@@ -310,11 +365,17 @@ done
 if [ "$(jq '.errors_left_out.LkSeries // 0' <<<"$out")" -gt 0 ]; then echo "ok: LkSeries is in Grafana's error state"; else echo "FAILED: LkSeries isn't in Grafana's error state"; fail=1; fi
 # The classic conditions over Loki and the rules with a Loki query beside
 # their condition are replayed, none listed as not.
-if grep -E "^ *(LkClassic|LkBeside)[A-Za-z]*:" <<<"$listed"; then echo "FAILED: listed, not replayed"; fail=1; else echo "ok: classic and beside rules replayed"; fi
-for name in LkClassicMax LkClassicMin LkClassicNoValue LkClassicPercentDiff LkClassicNoData LkClassicLogicOr LkBeside LkBesideRange LkBesideOK; do
+if grep -E "^ *(LkClassic|LkBeside|LkMixed|PmOne|PmRepeated|PmName)[A-Za-z]*:" <<<"$listed"; then echo "FAILED: listed, not replayed"; fail=1; else echo "ok: classic and beside rules replayed"; fi
+for name in LkClassicMax LkClassicMin LkClassicNoValue LkClassicPercentDiff LkClassicNoData LkClassicLogicOr LkBeside LkBesideRange LkBesideOK \
+  LkMixed LkMixedRatio LkMixedBare LkMixedOne LkMixedClassic LkMixedReduced LkMixedNoData PmOne PmRepeatedAlerting PmNameSelector; do
   n=$(jq --arg n "$name" '[.rules[] | select(.rule == $n)] | length' <<<"$out")
   if [ "$n" = 1 ]; then echo "ok: $name checked"; else echo "FAILED: $name not in the check"; fail=1; fi
 done
+# PmRepeatedOK's repeat is Grafana's Error, which its execErrState takes as
+# OK: it fires neither way, so the check counts it silent (it isn't listed
+# as not replayed, above).
+n=$(jq '[.rules[] | select(.rule == "PmRepeatedOK")] | length' <<<"$out")
+if [ "$n" = 0 ] && [ "$(jq .silent <<<"$out")" -gt 0 ]; then echo "ok: PmRepeatedOK fired neither way"; else echo "FAILED: PmRepeatedOK fired"; jq -c '.rules[] | select(.rule == "PmRepeatedOK")' <<<"$out"; fail=1; fi
 
 missed_say "Loki Grafana" "$missed_in"
 if [ "$fail" != 0 ]; then

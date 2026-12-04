@@ -822,11 +822,18 @@ A request with `fail_missed: true` is held so:
   `^`: it takes a run of operator characters whole, and its power is
   `**`), a relative time range that isn't numbers, a refId twice.
   A math expression is read to 32 brackets deep and 8192 bytes at most.
-  One step of it gives 100,000 series at most, or as many as the bigger of
-  the two sides it pairs: Grafana pairs a series with no labels with every
+  One evaluation's math, its steps together, makes a tenth of
+  `--max-samples` items at most (1,000,000 at the default, never fewer than
+  100,000): the pairs it makes and the lookups and group comparisons it
+  takes to find them. Grafana pairs a series with no labels with every
   series on the other side, so a query that gives one beside series with
-  labels doubles at each term it is added to. Past that the rule can't be
-  replayed, and its replay says so (`sse.ErrTooMany`).
+  labels doubles at each term it is added to. Past the bound the rule can't
+  be replayed, and its replay says at which step and evaluation, with
+  each side's count (`sse.ErrTooMany`). 0.75.5 said a step could give 100,000
+  series, or as many as the bigger of its sides; no answer holds more than
+  100,000 series, so it was 100,000. Grafana's own limit on a step's memory
+  (`--grafana-math-limit`, 1 GiB) is replayed as its Error
+  ([states.md](states.md), section 6).
 - **A group's `query_offset`.** Prometheus's rules API doesn't say it
   (3.5.0's `RuleGroup` has no such field), so a rule serve reads from it
   has none, and serve's record is of the rule replayed without one. A pull

@@ -566,7 +566,7 @@ func TestGoalTaskButton(t *testing.T) {
 func TestGoalsPage(t *testing.T) {
 	s := goalServer(t, nil)
 	h := s.Handler()
-	if _, body, _ := get(t, h, "/goals"); !strings.Contains(body, "No goals are declared") || !strings.Contains(body, "<pre class=\"example\"><code>goals:\n  - name: critical-caught\n") ||
+	if _, body, _ := get(t, h, "/goals"); !strings.Contains(body, "No goals yet") || !strings.Contains(body, "<pre class=\"example\"><code>goals:\n  - name: critical-caught\n") ||
 		!strings.Contains(body, `href="`+goalsDocURL+`"`) || strings.Contains(body, "/api/v1/summary") {
 		t.Error("no goals: the page doesn't say how to declare them, with an example and every measure a link away")
 	}
