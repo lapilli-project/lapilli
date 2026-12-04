@@ -3,6 +3,7 @@ package sse
 import (
 	"errors"
 	"fmt"
+	"hash/maphash"
 	"maps"
 	"slices"
 	"strconv"
@@ -42,6 +43,7 @@ type Limits struct {
 // worked out at one evaluation time, which together keep to its Limits.
 type Run struct {
 	lim  Limits
+	seed maphash.Seed
 	used int
 	cur  Expr // the step being joined, for the errors
 }
@@ -143,7 +145,7 @@ type group struct {
 	items []int
 }
 
-func namesKey(names []string) string { return strings.Join(names, "\x00") }
+func namesKey(names []string) string { return keyOf(names, nil) }
 
 // groupsOf sorts a side's items by their names of labels, in the order
 // each set of names first appears.
@@ -195,14 +197,14 @@ func within(small, big []string) bool {
 	return i == len(small)
 }
 
-// cutKey writes the labels of l under names, as LabelKey writes a set of
-// those labels alone.
-func cutKey(l map[string]string, names []string) string {
-	var b strings.Builder
+// sameCut reports whether two label sets agree on every one of names.
+func sameCut(a, b map[string]string, names []string) bool {
 	for _, k := range names {
-		b.WriteString(k + "=" + l[k] + "\x00")
+		if a[k] != b[k] {
+			return false
+		}
 	}
-	return b.String()
+	return true
 }
 
 func labelBytes(l map[string]string) int64 {
@@ -279,42 +281,79 @@ func (r *Run) Join(l, rt Set, f func(x, y float64) float64) (Set, error) {
 	}
 	gl, gr := groupsOf(l), groupsOf(rt)
 	// For each group of the left, the groups of the right it can pair
-	// with, and how to find its partners in each.
+	// with, and how to find its partners in each. Lanes that cut a right
+	// group to the same names share one index of it, and an index holds the
+	// positions of the right's items under a 64-bit hash of their labels cut
+	// to those names (a hit is checked against the labels), so what a lane
+	// costs in memory is what it was charged, not the size of the labels.
+	type index struct {
+		names  []string
+		byHash map[uint64][]int
+	}
 	type lane struct {
-		g     *group
-		rel   int
-		index map[string][]int
-		names []string // the names the index is cut to, of the side with fewer
+		g    *group
+		rel  int
+		idx  *index
+		slot int // which of the left group's cuts is this lane's
+	}
+	type cutKeyOf struct {
+		g    int
+		cuts string
+	}
+	indexes := map[cutKeyOf]*index{}
+	var h maphash.Hash
+	if r.seed == (maphash.Seed{}) {
+		r.seed = maphash.MakeSeed()
+	}
+	h.SetSeed(r.seed)
+	hashCut := func(lbl map[string]string, names []string) uint64 {
+		h.Reset()
+		for _, k := range names {
+			h.WriteString(k)
+			h.WriteByte(0)
+			h.WriteString(lbl[k])
+			h.WriteByte(1)
+		}
+		return h.Sum64()
 	}
 	lanes := make([][]lane, len(gl))
+	cutsOf := make([][][]string, len(gl)) // per left group, the distinct cut names of its lanes
 	for i, a := range gl {
-		for _, b := range gr {
-			if err := r.charge(1, nl, nr); err != nil {
+		slots := map[string]int{}
+		for bi, b := range gr {
+			if err := r.charge(1+len(a.names)+len(b.names), nl, nr); err != nil {
 				return nil, err
 			}
 			rel := relation(a.names, b.names)
 			if rel == apart {
 				continue
 			}
-			ln := lane{g: b, rel: rel, index: make(map[string][]int, len(b.items)), names: a.names}
+			cut := a.names
 			if rel == moreNames {
-				ln.names = b.names
+				cut = b.names
 			}
-			// The right's items are keyed by their labels cut to the names
-			// of the side with fewer.
-			if err := r.charge(len(b.items), nl, nr); err != nil {
-				return nil, err
+			ck := namesKey(cut)
+			slot, ok := slots[ck]
+			if !ok {
+				slot = len(cutsOf[i])
+				slots[ck] = slot
+				cutsOf[i] = append(cutsOf[i], cut)
 			}
-			for _, j := range b.items {
-				var k string
-				if rel == moreNames || rel == equal {
-					k = rt[j].key()
-				} else {
-					k = cutKey(rt[j].Labels, ln.names)
+			ix := indexes[cutKeyOf{bi, ck}]
+			if ix == nil {
+				// The right's items are keyed by their labels cut to the
+				// names of the side with fewer.
+				if err := r.charge(len(b.items), nl, nr); err != nil {
+					return nil, err
 				}
-				ln.index[k] = append(ln.index[k], j)
+				ix = &index{names: cut, byHash: make(map[uint64][]int, len(b.items))}
+				for _, j := range b.items {
+					hv := hashCut(rt[j].Labels, cut)
+					ix.byHash[hv] = append(ix.byHash[hv], j)
+				}
+				indexes[cutKeyOf{bi, ck}] = ix
 			}
-			lanes[i] = append(lanes[i], ln)
+			lanes[i] = append(lanes[i], lane{g: b, rel: rel, idx: ix, slot: slot})
 		}
 	}
 	groupOf := make([]int, len(l))
@@ -325,22 +364,29 @@ func (r *Run) Join(l, rt Set, f func(x, y float64) float64) (Set, error) {
 	}
 	var pairs []pairing
 	var est int64
+	var hs []uint64
 	for i := range l {
-		if err := r.charge(1, nl, nr); err != nil {
+		ls := lanes[groupOf[i]]
+		cuts := cutsOf[groupOf[i]]
+		// Every lane walked is work, and counted (a cut hashed is one of them:
+		// there are no more cuts than lanes).
+		if err := r.charge(1+len(ls), nl, nr); err != nil {
 			return nil, err
 		}
 		a := l[i]
+		hs = hs[:0]
+		for _, c := range cuts {
+			hs = append(hs, hashCut(a.Labels, c))
+		}
 		var cand []int
 		var from []int
-		ls := lanes[groupOf[i]]
 		for n, ln := range ls {
-			var k string
-			if ln.rel == moreNames {
-				k = cutKey(a.Labels, ln.names)
-			} else {
-				k = a.key()
+			var js []int
+			for _, j := range ln.idx.byHash[hs[ln.slot]] {
+				if sameCut(a.Labels, rt[j].Labels, ln.idx.names) {
+					js = append(js, j)
+				}
 			}
-			js := ln.index[k]
 			if len(ls) == 1 {
 				cand = js
 				break

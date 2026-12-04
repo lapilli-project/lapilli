@@ -23,11 +23,27 @@ type Item struct {
 	Key string
 }
 
-// LabelKey writes a label set as one string, equal for equal sets.
+// LabelKey writes a label set as one string, equal for equal sets and for
+// those only: names and values are written with their lengths, so no value
+// can pass for the end of one label and the start of another.
 func LabelKey(l map[string]string) string {
+	return keyOf(slices.Sorted(maps.Keys(l)), l)
+}
+
+// keyOf writes names, and their values in l unless it is nil, each with its
+// length first.
+func keyOf(names []string, l map[string]string) string {
 	var b strings.Builder
-	for _, k := range slices.Sorted(maps.Keys(l)) {
-		b.WriteString(k + "=" + l[k] + "\x00")
+	for _, k := range names {
+		b.WriteString(strconv.Itoa(len(k)))
+		b.WriteByte(':')
+		b.WriteString(k)
+		if l != nil {
+			v := l[k]
+			b.WriteString(strconv.Itoa(len(v)))
+			b.WriteByte(':')
+			b.WriteString(v)
+		}
 	}
 	return b.String()
 }

@@ -197,6 +197,10 @@ func FuzzJoin(f *testing.F) {
 	f.Add([]byte{0}, []byte{0})
 	f.Add([]byte{0, 1, 5, 9, 33}, []byte{0, 77})
 	f.Add([]byte{17}, []byte{200})
+	// A value with a NUL in it: a="1 NUL b=2" (byte 3) must not pass for
+	// a=1, b=2 (byte 9).
+	f.Add([]byte{3}, []byte{9})
+	f.Add([]byte{3, 9}, []byte{9, 3})
 	build := func(b []byte) Set {
 		if len(b) > 12 {
 			b = b[:12]
@@ -208,6 +212,9 @@ func FuzzJoin(f *testing.F) {
 				// Two bits a name: 0 is missing, 1 to 3 its value.
 				if v := (c >> (2 * n)) & 3; v > 0 {
 					l[name] = strconv.Itoa(int(v))
+					if v == 3 {
+						l[name] = "1\x00b=2"
+					}
 				}
 			}
 			s = append(s, Item{Labels: l, V: float64(i + 1)})
@@ -377,10 +384,10 @@ func TestJoinUneven(t *testing.T) {
 	if err != nil || len(got) != n || got[7].Labels["ns"] != "x" || got[7].V != 2 {
 		t.Fatalf("%d pairs, %v", len(got), err)
 	}
-	// Each side's items grouped, indexed and looked up, and the pairs: about
-	// 5 n, nowhere near n * n.
-	if run.used > 6*n {
-		t.Errorf("counted %d for %d a side: want about %d", run.used, n, 5*n)
+	// Each side's items grouped, indexed and looked up (each with the lane it
+	// walks), and the pairs: about 6 n, nowhere near n * n.
+	if run.used > 7*n {
+		t.Errorf("counted %d for %d a side: want about %d", run.used, n, 6*n)
 	}
 	// The other way round, and with a bound just under what it takes.
 	run = NewRun(Limits{Items: 3 * n})
@@ -397,5 +404,107 @@ func TestJoinUneven(t *testing.T) {
 	run = NewRun(Limits{})
 	if _, err := run.Join(allNone, byBoth, minus); !errors.Is(err, ErrTooMany) || run.used > DefaultItems+1 {
 		t.Errorf("no labels against all: %v, counted %d", err, run.used)
+	}
+}
+
+// A value holding a NUL doesn't make one label set pass for another: two
+// series that differ only so are not a repeat and don't pair.
+func TestLabelKeyNul(t *testing.T) {
+	x := lab("a", "1\x00b=2")
+	y := lab("a", "1", "b", "2")
+	if LabelKey(x) == LabelKey(y) {
+		t.Fatalf("%q is the key of both", LabelKey(x))
+	}
+	if _, dup := Repeated(Set{{Labels: x, V: 1}, {Labels: y, V: 2}}); dup {
+		t.Error("two different label sets are a repeat")
+	}
+	got, err := Join(Set{{Labels: x, V: 5}, {Labels: lab("a", "9"), V: 5}}, Set{{Labels: y, V: 1}, {Labels: lab("a", "8"), V: 1}}, minus)
+	if err != nil || len(got) != 0 {
+		t.Errorf("paired %v, %v; want none", got, err)
+	}
+}
+
+// 924 groups of one series each, every six of twelve names, against a left
+// group of series with all twelve: each left series meets each group, which is
+// work the bound counts, so a left too big to do is stopped by it.
+func TestJoinManyLanesCounted(t *testing.T) {
+	names := make([]string, 12)
+	for i := range names {
+		names[i] = "n" + strconv.Itoa(i)
+	}
+	var right Set
+	for m := 0; m < 1<<12; m++ {
+		l := map[string]string{}
+		for i, n := range names {
+			if m&(1<<i) != 0 {
+				l[n] = "z"
+			}
+		}
+		if len(l) == 6 {
+			right = append(right, Item{Labels: l, V: 1})
+		}
+	}
+	if len(right) != 924 {
+		t.Fatalf("%d groups", len(right))
+	}
+	const n = 2000
+	var left Set
+	for i := range n {
+		l := map[string]string{}
+		for _, nm := range names {
+			l[nm] = strconv.Itoa(i)
+		}
+		left = append(left, Item{Labels: l, V: 1})
+	}
+	run := NewRun(Limits{})
+	_, err := run.Join(left, right, minus)
+	if !errors.Is(err, ErrTooMany) {
+		t.Fatalf("n*924 = %d lanes walked under a bound of %d: %v", n*924, DefaultItems, err)
+	}
+	if run.used > DefaultItems+1000 {
+		t.Errorf("counted %d, past the bound %d", run.used, DefaultItems)
+	}
+}
+
+// One right group of series with long values, cut by 400 different sets of
+// names: what is allocated is what the bound counts (an index of hashes per
+// cut), not the labels again for each.
+func TestJoinManyCutsMemory(t *testing.T) {
+	names := make([]string, 12)
+	for i := range names {
+		names[i] = "n" + strconv.Itoa(i)
+	}
+	long := strings.Repeat("v", 200)
+	var right Set
+	for i := range 2000 {
+		l := map[string]string{}
+		for _, n := range names {
+			l[n] = long + strconv.Itoa(i)
+		}
+		right = append(right, Item{Labels: l, V: 1})
+	}
+	var left Set
+	for m := 0; m < 1<<12 && len(left) < 400; m++ {
+		l := map[string]string{}
+		for i, n := range names {
+			if m&(1<<i) != 0 {
+				l[n] = "other"
+			}
+		}
+		if len(l) == 6 {
+			left = append(left, Item{Labels: l, V: 1})
+		}
+	}
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+	run := NewRun(Limits{})
+	_, err := run.Join(left, right, minus)
+	runtime.ReadMemStats(&after)
+	if err != nil {
+		t.Fatalf("%v (counted %d)", err, run.used)
+	}
+	if used := after.TotalAlloc - before.TotalAlloc; used > 400<<20 {
+		t.Errorf("joining allocated %d bytes for %d counted items, want under 400 MiB", used, run.used)
 	}
 }
