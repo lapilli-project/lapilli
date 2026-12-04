@@ -179,6 +179,11 @@
 
 ### Fixed
 
+- Room (`lapilli verdict --room`, and the rooms `lapilli serve` keeps) holds at
+  most a few replays of a window at once, not one for each `for` it tries:
+  someone who writes many incidents in one window no longer makes it hold them
+  all (20 incidents of 2,000 label sets held 21 replays, 23 MB at its peak
+  against 7 MB for one). One dropped is replayed again if it is asked for again.
 - A change to a rule between two forms that Lapilli read as one, and
   that VictoriaMetrics' MetricsQL or Prometheus reads apart, is no longer
   taken for no change: the rule is compared by its text, so the change is

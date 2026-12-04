@@ -22,6 +22,50 @@ const (
 	roomEach      = 5
 )
 
+// roomHeldMost is the most replays of one window kept at once, each with its
+// own "for": someone who writes incidents chooses how many "for"s are tried
+// in a window, so a few are kept, the least lately used going first, and one
+// dropped is replayed again if it is asked for again.
+const roomHeldMost = 6
+
+// roomHeld is called, when not nil, with how many replays of a window are
+// held after one is kept: a test counts them.
+var roomHeld func(n int)
+
+// replays are the firings of a rule replayed with each "for" tried in one
+// window, roomHeldMost at most.
+type replays struct {
+	by    map[time.Duration][]firing.Firing
+	order []time.Duration // the least lately used first
+}
+
+func (c *replays) get(d time.Duration) ([]firing.Firing, bool) {
+	fs, ok := c.by[d]
+	if ok {
+		i := slices.Index(c.order, d)
+		c.order = append(slices.Delete(c.order, i, i+1), d)
+	}
+	return fs, ok
+}
+
+func (c *replays) put(d time.Duration, fs []firing.Firing) {
+	if c.by == nil {
+		c.by = map[time.Duration][]firing.Firing{}
+	}
+	if _, ok := c.by[d]; !ok {
+		for len(c.order) >= roomHeldMost {
+			delete(c.by, c.order[0])
+			c.order[0] = 0
+			c.order = c.order[1:]
+		}
+		c.order = append(c.order, d)
+	}
+	c.by[d] = fs
+	if roomHeld != nil {
+		roomHeld(len(c.by))
+	}
+}
+
 // roomAsks is the most questions asked of the history in all: 2000, a
 // variable only so that a test can lower it.
 var roomAsks int64 = 2000
@@ -236,8 +280,9 @@ func RoomsOf(ctx context.Context, h replay.History, versions []replay.Version, r
 						fail(err)
 						break
 					}
-					// Replayed with each "for" tried, once for all the incidents.
-					fired := map[time.Duration][]firing.Firing{}
+					// Replayed with each "for" tried, once for all the incidents, a few
+					// held at a time.
+					var fired replays
 					stop := false
 					for _, in := range w.incs {
 						// Each stretch's longest "for", the longest first, is checked by
@@ -245,7 +290,7 @@ func RoomsOf(ctx context.Context, h replay.History, versions []replay.Version, r
 						// from the longest, halved, to the rule's own.
 						guesses := verdict.RoomOfFor(in, held, w.from, every, verdict.RoomLongest, o)
 						replayed := func(d time.Duration) (fs []firing.Firing, ok bool) {
-							if fs, seen := fired[d]; seen {
+							if fs, seen := fired.get(d); seen {
 								return fs, true
 							}
 							if !ask() {
@@ -260,7 +305,7 @@ func RoomsOf(ctx context.Context, h replay.History, versions []replay.Version, r
 								stop = true
 								return nil, false
 							}
-							fired[d] = fs
+							fired.put(d, fs)
 							return fs, true
 						}
 						var best *verdict.ForGuess
