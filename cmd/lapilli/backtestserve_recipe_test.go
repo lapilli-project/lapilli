@@ -130,7 +130,7 @@ func (s *serveStandIn) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			s.t.Errorf("a body that isn't JSON: %v\n%s", err, b)
 		}
 		for k := range body {
-			if !slices.Contains([]string{"before", "after", "expect", "expect_before", "rules_select", "days", "tz", "pull_request", "commit", "fail_missed", "by_week", "intervals", "room", "sweep"}, k) {
+			if !slices.Contains([]string{"before", "after", "expect", "expect_before", "rules_select", "days", "tz", "pull_request", "commit", "fail_missed", "by_week", "intervals", "room", "sweep", "incident", "fail_room"}, k) {
 				s.t.Errorf("a field serve doesn't take: %s", k)
 			}
 		}
@@ -972,6 +972,71 @@ func TestBacktestServeRecipeByWeekIntervals(t *testing.T) {
 	}
 	if out, err := rr.run([]string{"PATHS=alerts", "ROOM=maybe"}); err == nil || !strings.Contains(out, "ROOM maybe: want true or false") {
 		t.Errorf("a ROOM that isn't true or false: %v\n%s", err, out)
+	}
+}
+
+// INCIDENT and FAIL_ROOM through serve: the request has incident and
+// fail_room when asked; a change that leaves a catch with little room fails
+// the job, one that doesn't, or whose rooms weren't worked out before, does
+// not; a serve that doesn't know them is not asked again without them.
+func TestBacktestServeRecipeIncidentFailRoom(t *testing.T) {
+	parallel(t)
+	needRecipeTools(t)
+	repo := newPRRepo(t, map[string]string{"alerts/shop.yaml": shopRules("5m")})
+	repo.pullRequest(map[string]string{"alerts/shop.yaml": shopRules("2h")})
+	sha := repo.git("rev-parse", "pr")
+	srv := newServeStandIn(t)
+	rr := serveRun(t, backtestHosts[0], repo, srv)
+	ci, _ := headOf(t, "github", sha)
+	rr.env = append(append(rr.env, ci...), githubMerge(repo.git("rev-parse", "HEAD"))...)
+	accepted := serveAnswer{202, nil, `{"id":"` + serveID + `","key":"` + serveKey + `","position":0,"requests":80}`}
+	unknown := func(f string) serveAnswer {
+		return serveState(400, map[string]any{"error": `the body isn't a backtest's request: json: unknown field "` + f + `"`})
+	}
+	withRooms := func(rooms string) string {
+		return strings.Replace(changedSummary, `"unreplayed":0}`, `"unreplayed":0,"rooms":`+rooms+`}`, 1)
+	}
+	for _, c := range []struct {
+		name     string
+		post     []serveAnswer
+		report   string
+		settings []string
+		failed   string // what the job says when it fails
+		incident any
+		failRoom any
+	}{
+		{"incident", []serveAnswer{accepted}, changedSummary, []string{"INCIDENT=INC-12"}, "", "INC-12", nil},
+		{"little room new", []serveAnswer{accepted}, withRooms(`{"looked":3,"little_now":2,"little_before":0,"new":2}`), []string{"ROOM=true", "FAIL_ROOM=true"}, "2 catches with little room now", nil, true},
+		{"little room, not new", []serveAnswer{accepted}, withRooms(`{"looked":3,"little_now":2,"little_before":2}`), []string{"ROOM=true", "FAIL_ROOM=true"}, "", nil, true},
+		{"room, not held to it", []serveAnswer{accepted}, withRooms(`{"looked":3,"little_now":2,"new":2}`), []string{"ROOM=true"}, "", nil, nil},
+		{"no rooms in the report", []serveAnswer{accepted}, changedSummary, []string{"ROOM=true", "FAIL_ROOM=true"}, "couldn't be judged", nil, true},
+		{"serve takes no incident", []serveAnswer{unknown("incident")}, changedSummary, []string{"INCIDENT=INC-12"}, "doesn't answer for one incident", "INC-12", nil},
+		{"serve takes no fail_room", []serveAnswer{unknown("fail_room")}, changedSummary, []string{"ROOM=true", "FAIL_ROOM=true"}, "doesn't hold a change to the rooms", nil, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			srv.answers(c.post, []serveAnswer{serveDone(serveMarkdown(c.report))})
+			rr.host.set(func(h *commentHost) { h.comments, h.statuses = nil, nil })
+			out, err := rr.run(append([]string{"PATHS=alerts"}, c.settings...))
+			// A serve without incident only says so: nothing is held to it.
+			if c.failed == "" && err != nil || c.failed != "" && (err == nil && !strings.Contains(c.name, "incident") || !strings.Contains(out, c.failed)) {
+				t.Fatalf("%v, want it to say %q\n%s", err, c.failed, out)
+			}
+			sent := srv.sent()
+			if sent["incident"] != c.incident || sent["fail_room"] != c.failRoom {
+				t.Errorf("incident %v and fail_room %v sent, want %v and %v", sent["incident"], sent["fail_room"], c.incident, c.failRoom)
+			}
+		})
+	}
+	for _, c := range []struct{ env, said string }{
+		{"FAIL_ROOM=true", "FAIL_ROOM fails the job on the catches a change keeps with little room now: give ROOM=true too"},
+		{"FAIL_ROOM=maybe", "FAIL_ROOM maybe: want true or false"},
+	} {
+		if out, err := rr.run([]string{"PATHS=alerts", c.env}); err == nil || !strings.Contains(out, c.said) {
+			t.Errorf("%s: %v\n%s", c.env, err, out)
+		}
+	}
+	if out, err := rr.run([]string{"PATHS=alerts", "INCIDENT=INC-12", "ROOM=true"}); err == nil || !strings.Contains(out, "INCIDENT is of the hours of one incident") {
+		t.Errorf("INCIDENT with ROOM: %v\n%s", err, out)
 	}
 }
 

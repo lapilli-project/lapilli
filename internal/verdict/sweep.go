@@ -27,14 +27,15 @@ const sweepFew = 5
 // sweepRows is how many rows of the front the text shows.
 const sweepRows = 12
 
+// SweepCrossNote says a sweep's grid is a cross.
+const SweepCrossNote = "The grid is a cross, not every pair: the rule's own \"for\" with each number, and its own number with each \"for\"."
+
 // SweepBound is the number of a rule's condition lapilli verdict --sweep
 // tries others for, and, when there is none, why: ok is false then, and
 // why says it, as the report does.
 func SweepBound(r rules.Rule) (b rules.Bound, why string, ok bool) {
 	bs := r.Bounds()
 	switch {
-	case r.Graph != nil:
-		return b, "it is a Grafana rule, whose numbers aren't swept", false
 	case len(bs) == 0:
 		return b, "its condition compares no number with a value", false
 	case len(bs) > 1:
@@ -73,6 +74,11 @@ type SweepInput struct {
 	// tried, and its row marked. Its number is read only where Rule's is
 	// swept.
 	Before *SweepPair
+	// Cross says the pairs are a cross, not the grid of every number with
+	// every "for": the rule's own "for" with each number, and its own number
+	// with each "for" (a Grafana rule's, each pair a replay of its own). Set
+	// by the sweep that chose them.
+	Cross bool
 	// MaxPairs, when above 0, is the most pairs tried: those nearest the
 	// rule as it is, by steps of the number and then of the "for", the rule
 	// as it is and Before always among them; the rest are left out
@@ -100,7 +106,11 @@ type SweepReport struct {
 	// period is too short for that.
 	CheckFrom   time.Time `json:"check_from,omitzero"`
 	NumberSwept bool      `json:"number_swept"`
-	WhyNot      string    `json:"why_not,omitempty"`
+	// Grid is "cross" when the pairs are the rule's own "for" with each
+	// number and its own number with each "for", not every pair; absent
+	// for the grid of all of them.
+	Grid   string `json:"grid,omitempty"`
+	WhyNot string `json:"why_not,omitempty"`
 	// Op is the comparison of the number swept: ">", "<=".
 	Op   string     `json:"op,omitempty"`
 	Rows []SweepRow `json:"rows"`
@@ -246,6 +256,9 @@ func (j *SweepJudge) Report() *SweepReport {
 	rep := &SweepReport{Rule: in.Rule.Name, From: o.From, To: o.To, NumberSwept: in.Bound != nil, WhyNot: in.Why, Rows: []SweepRow{}, LeftOut: in.LeftOut}
 	if in.Bound != nil {
 		rep.Op = in.Bound.Op
+	}
+	if in.Cross && in.Bound != nil {
+		rep.Grid = "cross"
 	}
 	if j.held {
 		rep.CheckFrom = j.checkFrom()
@@ -430,6 +443,9 @@ func SweepText(w io.Writer, r *SweepReport, loc *time.Location) error {
 			}
 		}
 		fmt.Fprintf(w, "Numbers tried: %s %s as it is, and %d others, from %s to %s.\n", r.Op, Number(own), len(ns)-1, Number(slices.Min(ns)), Number(slices.Max(ns)))
+		if r.Grid == "cross" {
+			fmt.Fprintln(w, SweepCrossNote)
+		}
 	} else {
 		fmt.Fprintf(w, "Only the \"for\" is swept: %s.\n", Clean(r.WhyNot))
 	}

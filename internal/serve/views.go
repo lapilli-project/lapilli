@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"lapilli.dev/internal/firing"
 	"lapilli.dev/internal/incident"
@@ -2554,7 +2555,11 @@ func nearText(l string, nm verdict.NearMiss) nearLine {
 		verdict.Duration(nm.Held), verdict.Delay(nm.From), verdict.Duration(nm.For), verdict.Duration(nm.NewFor), verdict.Delay(nm.Delay))}
 	switch {
 	case nm.Value != nil:
-		v := nm.Value
+		// The expression compared is a rule's own text, a bidi override
+		// among it: shown, not acted on.
+		vc := *nm.Value
+		vc.Of = verdict.Clean(vc.Of)
+		v := &vc
 		switch {
 		case v.Reached != nil && v.Of == "":
 			x.Text = tr(l, `its value came to %s, short of its threshold of %s %s: with %s it would have fired at %s`,
@@ -3521,12 +3526,42 @@ func historyShown(where string) string {
 	return "annotations"
 }
 
+// breakable is a name as the page shows it, with a <wbr> where a line may
+// break between words: before an uppercase letter that follows a lowercase
+// letter or a digit, and after _ - . : and /. The text is the same, so what
+// a screen reader reads and what is copied is the plain name. Every segment
+// is escaped, the <wbr> is the only markup added.
+func breakable(name string) template.HTML {
+	var b strings.Builder
+	rs := []rune(name)
+	from := 0
+	flush := func(to int) {
+		if to > from {
+			b.WriteString(template.HTMLEscapeString(string(rs[from:to])))
+			from = to
+		}
+	}
+	for i, r := range rs {
+		if i > 0 && unicode.IsUpper(r) && (unicode.IsLower(rs[i-1]) || unicode.IsDigit(rs[i-1])) {
+			flush(i)
+			b.WriteString("<wbr>")
+		}
+		if strings.ContainsRune("_-.:/", r) && i+1 < len(rs) {
+			flush(i + 1)
+			b.WriteString("<wbr>")
+		}
+	}
+	flush(len(rs))
+	return template.HTML(b.String())
+}
+
 var funcs = template.FuncMap{
-	"static":   static,
-	"t":        func(msg string, args ...any) string { return tr("en", msg, args...) }, // each language's own, in pagesIn
-	"tbdi":     func(msg string, args ...any) template.HTML { return trBDI("en", msg, args...) },
-	"tin":      func(ctx, msg string) string { return trIn("en", ctx, msg) },
-	"incTitle": func(title string) string { return shownTitle("en", title) },
+	"static":    static,
+	"breakable": breakable,
+	"t":         func(msg string, args ...any) string { return tr("en", msg, args...) }, // each language's own, in pagesIn
+	"tbdi":      func(msg string, args ...any) template.HTML { return trBDI("en", msg, args...) },
+	"tin":       func(ctx, msg string) string { return trIn("en", ctx, msg) },
+	"incTitle":  func(title string) string { return shownTitle("en", title) },
 	"savedWhat": func(what string) template.HTML {
 		t, _ := whatIn("en", what)
 		return template.HTML(template.HTMLEscapeString(t))

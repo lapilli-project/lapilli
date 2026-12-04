@@ -142,38 +142,19 @@ func (s *Server) backtestIncident(ctx context.Context, id string, change *incide
 			return nil, err
 		}
 	}
+	if change != nil {
+		return s.incidentChanged(ctx, in, current, after)
+	}
+	// The period, as the command line's: it starts early enough for the
+	// longest lead, and ends once the rules that fire late would have.
 	o, err := s.options(ctx)
 	if err != nil {
 		return nil, err
 	}
-	// The period, as the command line's: it starts early enough for the
-	// longest lead, and ends once the rules that fire late would have.
 	step := s.cfg.Step
-	until := s.now().Add(-s.cfg.Settle).Truncate(step).UTC()
-	from := in.Start.Add(-o.MaxLead() - time.Hour).Truncate(step)
-	to := verdict.IncidentTo(in.EndOr(o.UnknownLen), verdict.IncidentPad(step, current, after), step, until)
+	from, to := s.incidentHours(in, o, current, after)
 	within := min(s.cfg.Timeout, compareTime)
 	out := &incidentBacktest{Unreplayed: []string{}, end: in.EndOr(o.UnknownLen).Sub(in.Start)}
-	if change != nil {
-		_, gone, came := source.Split(current, after)
-		if len(gone)+len(came) == 0 {
-			out.Unchanged = verdict.ViewIncidentUnchanged(in.Incident)
-			return out, nil
-		}
-		// Every rule is replayed on both sides, not only the one changed:
-		// another may catch the incident either way.
-		cmp, err := s.replayCompared(ctx, s.h, s.cfg.Parallel, current, after, 0, from, to, within, o)
-		if err != nil {
-			return nil, err
-		}
-		v, ok := verdict.ViewIncidentChange(cmp, in.ID, in.Start)
-		if !ok {
-			return nil, errors.New("the incident isn't among those judged over its hours: try again")
-		}
-		out.Change = v
-		out.Unreplayed, out.unreplayed = unreplayedRules(cmp.After)
-		return out, nil
-	}
 	rctx, cancel := context.WithTimeout(s.askedFor(ctx), within)
 	defer cancel()
 	ran, fired := replay.RunEach(rctx, s.h, [][]replay.Version{{{Rules: current}}}, from, to, step, s.cfg.Parallel)
@@ -197,15 +178,57 @@ func (s *Server) backtestIncident(ctx context.Context, id string, change *incide
 	}
 	rep.NearMisses, _, _ = source.NearMisses(rctx, s.h, []replay.Version{{Rules: current}}, &only, plain, o, step, s.cfg.Parallel, ledger.Excusing(quiet, from, to))
 	// And, when it was caught, how much room each rule that caught it had.
-	var roomDone bool
-	rep.Rooms, roomDone, _ = source.Rooms(rctx, s.h, []replay.Version{{Rules: current}}, &only, o, step, s.cfg.Parallel)
-	rep.RoomsCut = !roomDone
+	if !s.cfg.NoRooms {
+		var roomDone bool
+		rep.Rooms, roomDone, _ = source.Rooms(rctx, s.h, []replay.Version{{Rules: current}}, &only, o, step, s.cfg.Parallel)
+		rep.RoomsCut = !roomDone
+	}
 	v, ok := verdict.ViewIncident(rep, in.ID, in.Start)
 	if !ok {
 		return nil, errors.New("the incident isn't among those judged over its hours: try again")
 	}
 	out.View = v
 	out.Unreplayed, out.unreplayed = unreplayedRules(rep)
+	return out, nil
+}
+
+// incidentHours is the period of one incident's backtest, as the command
+// line's: from its start less the longest lead and an hour, to its end and
+// an hour or what the rules that fire late need (verdict.IncidentPad), and no
+// later than now less --settle.
+func (s *Server) incidentHours(in ledger.Incident, o verdict.Options, sets ...[]rules.Rule) (time.Time, time.Time) {
+	step := s.cfg.Step
+	until := s.now().Add(-s.cfg.Settle).Truncate(step).UTC()
+	from := in.Start.Add(-o.MaxLead() - time.Hour).Truncate(step)
+	return from, verdict.IncidentTo(in.EndOr(o.UnknownLen), verdict.IncidentPad(step, sets...), step, until)
+}
+
+// incidentChanged is the incident's backtest with the rules in effect
+// (current) and with after, which the change makes of them, every rule
+// replayed on both sides: another may catch the incident either way. The
+// caller holds s.comparing.
+func (s *Server) incidentChanged(ctx context.Context, in ledger.Incident, current, after []rules.Rule) (*incidentBacktest, error) {
+	o, err := s.options(ctx)
+	if err != nil {
+		return nil, err
+	}
+	from, to := s.incidentHours(in, o, current, after)
+	out := &incidentBacktest{Unreplayed: []string{}, end: in.EndOr(o.UnknownLen).Sub(in.Start)}
+	_, gone, came := source.Split(current, after)
+	if len(gone)+len(came) == 0 {
+		out.Unchanged = verdict.ViewIncidentUnchanged(in.Incident)
+		return out, nil
+	}
+	cmp, err := s.replayCompared(ctx, s.h, s.cfg.Parallel, current, after, 0, from, to, min(s.cfg.Timeout, compareTime), o)
+	if err != nil {
+		return nil, err
+	}
+	v, ok := verdict.ViewIncidentChange(cmp, in.ID, in.Start)
+	if !ok {
+		return nil, errors.New("the incident isn't among those judged over its hours: try again")
+	}
+	out.Change = v
+	out.Unreplayed, out.unreplayed = unreplayedRules(cmp.After)
 	return out, nil
 }
 
@@ -362,6 +385,18 @@ type roomLine struct {
 func roomTexts(l string, rm verdict.Room) []roomLine {
 	var out []roomLine
 	for _, n := range rm.ByNumber {
+		// The expression compared is a rule's own text, a bidi override
+		// among it: shown, not acted on.
+		n.Of = verdict.Clean(n.Of)
+		if n.Replayed {
+			// Its values weren't read: only whether the step tried still caught it.
+			text := tr(l, `its condition %s, as %s, would have missed it`, n.Compared(), n.NextCompared())
+			if n.NextCaught {
+				text = tr(l, `its condition %s, as %s, still caught it`, n.Compared(), n.NextCompared())
+			}
+			out = append(out, roomLine{Rule: rm.Rule, Little: n.Little(), Text: text})
+			continue
+		}
 		line := roomLine{Rule: rm.Rule, Little: n.Little(),
 			Text: tr(l, `its condition %s could have been %s at most and still caught it (its value reached %s)`, n.Compared(), n.MostCompared(), verdict.Number(n.Reached))}
 		if n.NextMissed() {

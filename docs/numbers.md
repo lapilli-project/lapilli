@@ -1102,10 +1102,11 @@ minor release, said in the changelog.
 of `--compare` its own too ([Pull request backtests in CI](pr-backtests.md), "What a tool reads is
 stable").
 The summary of `--compare` has `rooms` (`looked`, `little_now`, `little_before`,
-`cut`) only with `--room`: a field added in a minor release, left out as
+`cut`, and `new`, `not_known`, `over` when not zero) only with `--room`: a field added in a minor release, left out as
 `weeks` is when it wasn't asked for. So does `sweeps` (`swept`, `better`,
 `more`, `cut`) only with `--sweep-changed`, and `sweeps`, `sweeps_more` and
-`sweeps_cut` of the comparison.
+`sweeps_cut` of the comparison. `incident` (`id`, `change`, `sooner_ns`) is there
+only with `--incident` and `--compare`, as `incident_change` is.
 
 ### The report's fields
 

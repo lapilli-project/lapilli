@@ -696,6 +696,17 @@ type backtestRequest struct {
 	// differ: those nearest the change are swept, the rest left out and
 	// said.
 	Sweep bool `json:"sweep,omitempty"`
+	// Incident asks about one incident: the id of an incident as written
+	// down in serve's ledger. The period is its hours, as --incident takes
+	// them, judged by the ledger; the answer says how the change moves it
+	// (incident_change, the summary's incident), and fail_missed fails on it
+	// alone. Not with room, sweep, by_week or intervals, which are of weeks.
+	Incident string `json:"incident,omitempty"`
+	// FailRoom holds the change to the rooms, as --fail-little-room does:
+	// the comment says it fails when a catch has little room now that it
+	// didn't have before. The job fails on it; serve fails nothing. Goes
+	// with room.
+	FailRoom bool `json:"fail_room,omitempty"`
 }
 
 type backtestFile struct {
@@ -791,6 +802,14 @@ type prepared struct {
 	// byWeek, intervals, room and sweep are the request's by_week,
 	// intervals, room and sweep.
 	byWeek, intervals, room, sweep bool
+	// failRoom is the request's fail_room.
+	failRoom bool
+	// incident is the incident the request asks about, nil for none: the
+	// ledger's, as the request named it.
+	incident *ledger.Incident
+	// roomSpent is how many of the rules a backtest replays room used
+	// (roomCost), which the sweep doesn't have.
+	roomSpent int
 	// recordingRead says cmp.ReadRecording was called for it.
 	recordingRead bool
 	// eff is what the rules in effect read, by which the rules that differ
@@ -803,7 +822,7 @@ type prepared struct {
 // Loki rules held to what the rules in effect read (eff): 400's reason
 // when it can't be, in Lapilli's words and the request's own.
 func (s *Server) prepare(ctx context.Context, req backtestRequest, t Trust, eff inEffectReads) (*prepared, string) {
-	p := &prepared{days: req.Days, loc: s.cfg.Loc, passedOver: map[string]string{}, reasons: map[string]bool{}, failMissed: req.FailMissed, byWeek: req.ByWeek, intervals: req.Intervals, room: req.Room, sweep: req.Sweep, eff: eff}
+	p := &prepared{days: req.Days, loc: s.cfg.Loc, passedOver: map[string]string{}, reasons: map[string]bool{}, failMissed: req.FailMissed, byWeek: req.ByWeek, intervals: req.Intervals, room: req.Room, sweep: req.Sweep, failRoom: req.FailRoom, eff: eff}
 	if p.days == 0 {
 		p.days = backtestDefaultDays
 	}
@@ -824,6 +843,19 @@ func (s *Server) prepare(ctx context.Context, req backtestRequest, t Trust, eff 
 		return nil, "tz is a zone's name, such as Asia/Seoul"
 	case len(req.RulesSelect) > 1024:
 		return nil, "rules_select is 1024 bytes at most"
+	case req.FailRoom && !req.Room:
+		return nil, "fail_room goes with room"
+	case req.Incident != "" && (req.Room || req.Sweep || req.ByWeek || req.Intervals):
+		return nil, "incident asks about the hours of one incident: it goes with none of room, sweep, by_week and intervals, which are of weeks"
+	case len(req.Incident) > 200 || strings.ContainsFunc(req.Incident, isControl) || !utf8.ValidString(req.Incident):
+		return nil, noSuchIncident
+	}
+	if req.Incident != "" {
+		in, why := s.incidentOfBacktest(ctx, req.Incident, t)
+		if why != "" {
+			return nil, why
+		}
+		p.incident = in
 	}
 	if req.TZ != "" {
 		loc, err := time.LoadLocation(req.TZ)
@@ -1375,7 +1407,18 @@ func (s *Server) fits(p *prepared) (int, string) {
 	plan := func(days int) int {
 		return BacktestRequests(s.btPort.lane, p.gone, p.came, days, s.now(), s.cfg.Settle, s.cfg.Step)
 	}
-	n := plan(p.days)
+	var n int
+	if p.incident != nil {
+		// The hours of one incident, which no fewer days would shorten.
+		o, err := s.options(context.Background())
+		if err != nil {
+			return 0, "lapilli serve's settings couldn't be read: try again"
+		}
+		from, to := s.periodOf(p, o)
+		n = replay.PlanEach(s.btPort.lane, [][]replay.Version{{{Rules: p.gone}}, {{Rules: p.came}}}, from, to, s.cfg.Step).Requests
+	} else {
+		n = plan(p.days)
+	}
 	rate := s.btPort.rate
 	if rate <= 0 {
 		return n, ""
@@ -1388,6 +1431,9 @@ func (s *Server) fits(p *prepared) (int, string) {
 	// What the rate is stays serve's: said as more than fits, not as a
 	// number a job could read --max-rate from.
 	why := fmt.Sprintf("it needs %d requests of the history, more than the backtests' share of the rate asks within --backtest-timeout %s:", n, verdict.Duration(limit))
+	if p.incident != nil {
+		return n, why + " backtest fewer rules at a time"
+	}
 	for d := p.days - 1; d >= 1; d-- {
 		if took(plan(d)) <= limit {
 			return n, fmt.Sprintf("%s %d days would fit", why, d)
@@ -1985,4 +2031,55 @@ func randomKey() string {
 func (s *Server) backtestLog(b ledger.Backtest, state string, made int, took time.Duration) {
 	s.log.Info("backtest ended", slog.String("id", b.ID), slog.String("trust", b.Trust), slog.String("state", state),
 		slog.Int("rules", b.Rules), slog.Int("requests", made), slog.Duration("took", took.Round(time.Second)))
+}
+
+// noSuchIncident is the one answer to an incident a backtest can't be asked
+// about, whichever the reason (not written down, not judged against, not
+// replayed, outside the days the entry backtests), so that an id can't be
+// probed beyond what the entry would list anyway.
+const noSuchIncident = "lapilli serve has no such incident within the days this entry backtests"
+
+// incidentOfBacktest is the incident of serve's ledger with this id, when a
+// backtest of this entry may ask about it: it counts (is judged against and
+// is no impact window not yet confirmed), started within the days the entry
+// backtests and after serve's runs began to replay, and its hours fit in the
+// days a backtest takes at most. Otherwise noSuchIncident.
+func (s *Server) incidentOfBacktest(ctx context.Context, id string, t Trust) (*ledger.Incident, string) {
+	in, err := s.l.IncidentByID(ctx, id)
+	switch {
+	case errors.Is(err, ledger.ErrNotFound):
+		return nil, noSuchIncident
+	case err != nil:
+		if ctx.Err() == nil {
+			s.log.Error("backtest: reading an incident", "err", err)
+		}
+		return nil, "lapilli serve's ledger couldn't be read: try again"
+	}
+	began, err := s.l.RunsFrom(ctx)
+	if err != nil {
+		return nil, "lapilli serve's ledger couldn't be read: try again"
+	}
+	o, err := s.options(ctx)
+	if err != nil {
+		return nil, "lapilli serve's settings couldn't be read: try again"
+	}
+	_, until := s.backtestPeriod(1)
+	switch {
+	case !in.Counts, in.Candidate, in.Unreplayed, began.IsZero(), in.Start.Before(began),
+		!in.Start.Before(until), in.Start.Before(until.Add(-time.Duration(t.Days) * 24 * time.Hour)),
+		in.EndOr(o.UnknownLen).Sub(in.Start) > backtestDays*24*time.Hour:
+		return nil, noSuchIncident
+	}
+	return &in, ""
+}
+
+// periodOf is the period a prepared backtest replays: the days it asks, or,
+// for one incident, its hours as --incident takes them: from its start less
+// the longest lead and an hour, to its end and an hour or the longest "for"
+// and lag, and no later than now less --settle.
+func (s *Server) periodOf(pr *prepared, o verdict.Options) (time.Time, time.Time) {
+	if pr.incident == nil {
+		return s.backtestPeriod(pr.days)
+	}
+	return s.incidentHours(*pr.incident, o, pr.gone, pr.came)
 }

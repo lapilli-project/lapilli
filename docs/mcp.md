@@ -38,6 +38,8 @@ came out as predicted (`as_predicted`) and how many fired more
 the rules: they say how far a backtest here has held, not whether this one
 will.
 
+With `incident` (an incident's id as serve has it written down), `compare` answers for that incident alone: the period is its hours, every rule is replayed on both sides (the rules left alone too, unlike a pull request's backtest through serve, which counts them as serve's record has them), and the answer is `incident_change` (`change` is `caught_both`, `lost`, `gained`, `missed_both` or `not_known`, `sooner_ns` how much sooner the first catch comes, negative for later, and each side's catches), or `incident_unchanged` when nothing that decides when a rule fires differs. It goes with none of `room`, `sweep`, `by_week` and `days`.
+
 With `by_week: true`, `compare` also answers with `by_week`, the
 comparison cut by week as `lapilli verdict --compare --by-week` cuts it
 ([compare.md](compare.md#week-by-week)): each week's firings, those that
@@ -55,7 +57,7 @@ little room now ([compare.md](compare.md#still-caught-with-little-room-now)):
 added) and `after`, how far its `for` and its numbers could go and still catch
 the incident, and `others`, the other rules that aren't noisy and catch it
 after the change; `room_tally` (`looked`, `little_now`, `little_before`,
-`cut`) and `rooms_cut`. No label of a series a rule read. It asks the history
+`cut`, `over`) and `rooms_cut`. No label of a series a rule read, and none of what the history answered: how far a `for` or a number could go, what a value reached and how long a stretch held are 0, as in a pull request's backtest, and what is left is what the rule says and whether the one step tried still caught the incident. It asks the history
 again, within the time `compare` has. Without it, the answer has none.
 
 With `sweep: true`, `compare` also sweeps the numbers around each rule the

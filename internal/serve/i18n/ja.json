@@ -4046,5 +4046,15 @@
  "A team's goals are those made or declared for it, and those for each team (team set to *).": "チームの目標は、そのチームに作成または宣言したものと、チームごとの目標（team を * に設定）です。",
  "the config file's goal of this name is skipped": "設定ファイルの同名の目標はスキップされます",
  "The config file also declares a goal of this name, for another team. It is skipped while this one has the name: rename one of them.": "設定ファイルにも同じ名前の目標が別のチーム向けに宣言されています。この目標がその名前を使っている間はスキップされます。どちらかの名前を変えてください。",
- "%s is %d bytes at most": "%s は最大 %d バイトです"
+ "%s is %d bytes at most": "%s は最大 %d バイトです",
+ "its condition %s, as %s, would have missed it": "条件 %s を %s にすると検知できませんでした",
+ "its condition %s, as %s, still caught it": "条件 %s を %s にしても検知できました",
+ "The grid is a cross, not every pair: the rule's own \"for\" with each number, and its own number with each \"for\".": "全ての組ではなく十字で試します: ルール自身の \"for\" に各しきい値を、自身のしきい値に各 \"for\" を組み合わせます。",
+ "Still caught, with little room now": "まだ検知するが、余裕が少なくなったインシデント",
+ "A rule the change touches still catches each of these, but a \"for\" one step longer (%s) or a number a fifth stricter would miss it as proposed, which wasn't so before.": "この変更が触れるルールは次のインシデントを今も検知しますが、提案どおりだと \"for\" を 1 段階長くする (%s) か、しきい値を 5 分の 1 厳しくすると見逃します。変更前はそうではありませんでした。",
+ "not worked out": "算出できませんでした",
+ "Also caught by": "同時に検知したルール",
+ "%d more rows are left out.": "さらに %d 行は省略しました。",
+ "Looked at for room: %d incidents the rule still catches; %d have little room as proposed, %d had little room before too (not listed).": "余裕を調べたのは、ルールが今も検知するインシデント %d 件です。提案どおりだと余裕が少ないのは %d 件、変更前から余裕が少なかった (一覧にはありません) のは %d 件です。",
+ "The room wasn't worked out in time for every incident.": "すべてのインシデントの余裕を時間内に算出できませんでした。"
 }

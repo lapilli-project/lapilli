@@ -12,7 +12,9 @@
 #   recipes/backtest/marketplace/publish.sh vX.Y.Z
 #
 # It needs git, gh (signed in) and go. It finds the commit the tag vX.Y.Z
-# names, reads the recipe at that commit, generates action.yml, and in a
+# names, checks it out apart from this checkout (a detached worktree: the
+# recipe, the generator and the files published are the release's, not this
+# working tree's), generates action.yml from it, and in a
 # clone of the repository commits it with README.md, LICENSE and SECURITY.md
 # (this directory's two, and the root's), tags the commit vX.Y.Z, pushes both
 # to main, and creates the release. A tag there is never moved: when it exists
@@ -64,11 +66,18 @@ if [[ ! $commit =~ ^[0-9a-f]{40}$ ]]; then
 fi
 
 work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+cleanup() {
+  git worktree remove --force "$work/src" >/dev/null 2>&1 || true
+  rm -rf "$work"
+}
+trap cleanup EXIT
 
-gh api -H 'Accept: application/vnd.github.raw' \
-  "repos/$src/contents/recipes/backtest/action.yml?ref=$commit" >"$work/recipe.yml"
-go run ./recipes/backtest/marketplace "$version" "$commit" <"$work/recipe.yml" >"$work/action.yml"
+# Lapilli at the commit of the tag, not the working tree: the generator, the
+# recipe and the files published with it are those of the release, whatever
+# this checkout holds.
+git fetch --quiet "https://github.com/$src" "$commit"
+git worktree add --quiet --detach "$work/src" "$commit"
+(cd "$work/src" && go run ./recipes/backtest/marketplace "$version" "$commit" <recipes/backtest/action.yml) >"$work/action.yml"
 
 # released: the release of the version in the new repository, as
 # published, draft or none (getting a release by its tag finds no draft).
@@ -110,9 +119,9 @@ if [ "$tagged" = false ]; then
   # The clone of an empty repository has no branch yet: main is made.
   git -C "$repo" checkout --quiet -B main
   cp "$work/action.yml" "$repo/action.yml"
-  cp recipes/backtest/marketplace/README.md "$repo/README.md"
-  cp LICENSE "$repo/LICENSE"
-  cp recipes/backtest/marketplace/SECURITY.md "$repo/SECURITY.md"
+  cp "$work/src/recipes/backtest/marketplace/README.md" "$repo/README.md"
+  cp "$work/src/LICENSE" "$repo/LICENSE"
+  cp "$work/src/recipes/backtest/marketplace/SECURITY.md" "$repo/SECURITY.md"
   git -C "$repo" add action.yml README.md LICENSE SECURITY.md
   git -C "$repo" commit --quiet -m "Lapilli $version"
   git -C "$repo" tag -a "$version" -m "Lapilli $version"

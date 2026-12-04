@@ -142,7 +142,7 @@ func TestJudgeAloneBounded(t *testing.T) {
 	allocs := func(n int) float64 {
 		rs, fs := build(n)
 		return testing.AllocsPerRun(3, func() {
-			caught, unclear, err := judgeAlone(context.Background(), rs, fs, nil, []incident.Incident{in}, o)
+			caught, unclear, _, err := judgeAlone(context.Background(), rs, fs, nil, []incident.Incident{in}, nil, o)
 			if err != nil || !caught[0] || unclear[0] {
 				t.Fatalf("caught %v, unclear %v, %v", caught, unclear, err)
 			}
@@ -163,25 +163,25 @@ func TestJudgeAloneCold(t *testing.T) {
 	in := incident.Incident{ID: "INC-1", Start: t0, End: t0.Add(30 * time.Minute)}
 	o := verdict.Options{Lead: 15 * time.Minute, UnknownLen: time.Hour, From: t0.Add(-time.Hour), To: t0.Add(time.Hour)}
 	cold := []firing.Firing{{Rule: "Old", Start: t0.Add(-time.Hour)}}
-	caught, unclear, err := judgeAlone(context.Background(), nil, nil, cold, []incident.Incident{in}, o)
+	caught, unclear, _, err := judgeAlone(context.Background(), nil, nil, cold, []incident.Incident{in}, nil, o)
 	if err != nil || caught[0] || !unclear[0] {
 		t.Errorf("on at the start: caught %v, unclear %v, %v", caught, unclear, err)
 	}
 	// One that had ended before the incident could not have caught it.
 	cold = []firing.Firing{{Rule: "Old", Start: t0.Add(-3 * time.Hour), End: t0.Add(-2 * time.Hour)}}
-	if caught, unclear, _ = judgeAlone(context.Background(), nil, nil, cold, []incident.Incident{in}, o); caught[0] || unclear[0] {
+	if caught, unclear, _, _ = judgeAlone(context.Background(), nil, nil, cold, []incident.Incident{in}, nil, o); caught[0] || unclear[0] {
 		t.Errorf("ended before: caught %v, unclear %v", caught, unclear)
 	}
 	// A catch settles it, whatever else was on.
 	fs := []firing.Firing{{Rule: "New", Start: t0.Add(time.Minute), End: t0.Add(5 * time.Minute)}}
 	cold = []firing.Firing{{Rule: "Old", Start: t0.Add(-time.Hour)}}
-	if caught, unclear, _ = judgeAlone(context.Background(), nil, fs, cold, []incident.Incident{in}, o); !caught[0] || unclear[0] {
+	if caught, unclear, _, _ = judgeAlone(context.Background(), nil, fs, cold, []incident.Incident{in}, nil, o); !caught[0] || unclear[0] {
 		t.Errorf("caught: %v, unclear %v", caught, unclear)
 	}
 	// Past the context: stops.
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, _, err = judgeAlone(ctx, nil, fs, nil, []incident.Incident{in}, o); err == nil {
+	if _, _, _, err = judgeAlone(ctx, nil, fs, nil, []incident.Incident{in}, nil, o); err == nil {
 		t.Error("judging went on past its context")
 	}
 }
@@ -366,5 +366,38 @@ func TestReadVersionsFailsLeavesRecord(t *testing.T) {
 	}
 	if err := b.s.readVersions(context.Background(), a); err != nil || !a.read {
 		t.Errorf("read again: %v, read %v", err, a.read)
+	}
+}
+
+// Of the incident a backtest is asked about, the view shows the record's
+// catches by the rules left alone, and none by a rule that shares its name
+// with a rule the change changes: the record can't tell which caught it.
+func TestAloneOfLeavesOutARuleSharingAChangedName(t *testing.T) {
+	parallel(t)
+	t0 := time.Date(2026, 11, 2, 6, 0, 0, 0, time.UTC)
+	in := incident.Incident{ID: "INC-1", Start: t0, End: t0.Add(30 * time.Minute)}
+	text := aloneText{sum: [32]byte{1}, reach: 6 * time.Minute}
+	texts := map[string]aloneText{"Keep": text, "Dup": text}
+	rec := &leftAlone{o: verdict.Options{Lead: 15 * time.Minute, UnknownLen: time.Hour}, read: true,
+		want:     texts,
+		versions: []aloneVersion{{since: t0.Add(-48 * time.Hour), until: time.Date(9999, 1, 1, 0, 0, 0, 0, time.UTC), texts: texts}},
+		changed:  map[string]bool{"Dup": true},
+		same:     map[string]bool{"Keep": true, "Dup": true},
+		by: map[caughtAt][]verdict.Catch{{in.ID, in.Start.Unix()}: {
+			{Rule: "Keep", Delay: 2 * time.Minute},
+			{Rule: "Dup", Delay: time.Minute},
+		}},
+	}
+	h := &leftAloneHeld{rec: rec, answers: map[caughtAt]aloneAnswer{}, seen: map[caughtAt][]verdict.Catch{}}
+	got := h.aloneOf(in)
+	if !got.Known || len(got.Catches) != 1 || got.Catches[0].Rule != "Keep" {
+		t.Fatalf("the view's rules left alone: %+v", got)
+	}
+	// Caught, by the record's answer, with no catch the view can show: not
+	// known, not missed.
+	h.answers[caughtAt{in.ID, in.Start.Unix()}] = aloneAnswer{caught: true, known: true}
+	rec.by = map[caughtAt][]verdict.Catch{{in.ID, in.Start.Unix()}: {{Rule: "Dup", Delay: time.Minute}}}
+	if got := h.aloneOf(in); got.Known {
+		t.Errorf("caught with no catch to show: %+v", got)
 	}
 }

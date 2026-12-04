@@ -157,8 +157,22 @@ func TestSweepBoundWhy(t *testing.T) {
 			t.Errorf("%s: %v %q", c.expr, ok, why)
 		}
 	}
-	if _, why, ok := SweepBound(rules.Rule{Name: "R", Graph: &rules.Graph{}}); ok || !strings.Contains(why, "Grafana") {
-		t.Errorf("grafana: %v %q", ok, why)
+	// A Grafana rule's number is swept as a Prometheus rule's: the one a
+	// threshold, a classic condition or a math expression compares.
+	for _, c := range []struct{ cond, why string }{
+		{`{type: threshold, expression: A, conditions: [{evaluator: {type: gt, params: [0.9]}}]}`, ""},
+		{`{type: math, expression: '$A > 5'}`, ""},
+		{`{type: classic_conditions, conditions: [{evaluator: {type: gt, params: [0.9]}, operator: {type: and}, query: {params: [A]}, reducer: {type: last}}]}`, ""},
+		{`{type: threshold, expression: A, conditions: [{evaluator: {type: within_range, params: [1, 3]}}]}`, "more than one number"},
+		{`{type: math, expression: '$A > 5 && $A < 9'}`, "more than one number"},
+		{`{type: math, expression: '$A > 0'}`, "its number is 0"},
+		{`{type: math, expression: '$A'}`, "no number"},
+	} {
+		r := grafanaRule(t, "R", c.cond, "5m")
+		b, why, ok := SweepBound(r)
+		if ok != (c.why == "") || !strings.Contains(why, c.why) || ok && b.Value == 0 {
+			t.Errorf("%s: %v %q %+v", c.cond, ok, why, b)
+		}
 	}
 }
 
@@ -351,5 +365,55 @@ func TestSweepIncidentLinkedToTheRuleIsAboutIt(t *testing.T) {
 	none := Sweep(SweepInput{Rule: r, Bound: &b, Incidents: incs, Options: o, Runs: []SweepRun{{0.9, f, nil}}})
 	if got := none.Rows[0].Chosen.About; got != chosenAbout {
 		t.Errorf("nothing fired: about %d incidents, want %d", got, chosenAbout)
+	}
+}
+
+// grafanaRule is a Grafana rule whose condition is cond, over one query.
+func grafanaRule(t *testing.T, title, cond, forOf string) rules.Rule {
+	t.Helper()
+	rs, err := rules.Parse([]byte(`apiVersion: 1
+groups:
+  - orgId: 1
+    name: g
+    folder: f
+    interval: 1m
+    rules:
+      - uid: u1
+        title: ` + title + `
+        condition: C
+        for: ` + forOf + `
+        noDataState: OK
+        data:
+          - {refId: A, datasourceUid: prom, model: {expr: load, instant: true}}
+          - {refId: C, datasourceUid: __expr__, model: ` + cond + `}
+`))
+	if err != nil || len(rs) != 1 || rs[0].Unsupported != "" {
+		t.Fatalf("%+v %v", rs, err)
+	}
+	return rs[0]
+}
+
+// A cross says so, in the text and the JSON; a grid says nothing.
+func TestSweepGridSaid(t *testing.T) {
+	f := 5 * time.Minute
+	r := rules.Rule{Name: "Busy", Expr: "x > 0.9", For: f}
+	b := r.Bounds()[0]
+	o := opts()
+	o.To = t0.Add(21 * 24 * time.Hour)
+	for _, cross := range []bool{true, false} {
+		rep := Sweep(SweepInput{Rule: r, Bound: &b, Cross: cross, Incidents: withOthers(6), Options: o, Runs: []SweepRun{{0.9, f, nil}, {0.8, f, nil}, {0.9, 10 * time.Minute, nil}}})
+		var text, js bytes.Buffer
+		if err := SweepText(&text, rep, time.UTC); err != nil {
+			t.Fatal(err)
+		}
+		if err := JSON(&js, rep); err != nil {
+			t.Fatal(err)
+		}
+		if said := strings.Contains(text.String(), "The grid is a cross, not every pair:") && strings.Contains(js.String(), `"grid": "cross"`); said != cross {
+			t.Errorf("cross %v: said %v\n%s\n%s", cross, said, text.String(), js.String())
+		}
+		if !cross && (strings.Contains(js.String(), `"grid"`) || strings.Contains(text.String(), "cross")) {
+			t.Errorf("a grid says cross:\n%s", js.String())
+		}
 	}
 }

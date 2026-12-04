@@ -4,12 +4,16 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
 	"unicode"
 	"unicode/utf8"
 )
+
+// summaryID is the characters of an incident's id the summary line keeps.
+var summaryID = regexp.MustCompile(`^[A-Za-z0-9._:-]{1,64}$`)
 
 // MarkdownLimit is the most bytes CompareMarkdown writes: under the 65,536
 // characters GitHub takes in a comment, the least of the hosts a pull
@@ -52,7 +56,15 @@ func CompareMarkdown(w io.Writer, c *Comparison, loc *time.Location) error {
 		cc.Summarize(true)
 		s = cc.Summary
 	}
-	line, err := json.Marshal(s)
+	// The summary line holds nothing but a few characters a reader takes it
+	// by: an incident id past them is left out of it, the report has it.
+	sl := *s
+	if s.Incident != nil && !summaryID.MatchString(s.Incident.ID) {
+		inc := *s.Incident
+		inc.ID = ""
+		sl.Incident = &inc
+	}
+	line, err := json.Marshal(&sl)
 	if err != nil {
 		return err
 	}
@@ -62,6 +74,9 @@ func CompareMarkdown(w io.Writer, c *Comparison, loc *time.Location) error {
 	if s.NothingChanged || c.Before == nil || c.After == nil {
 		text(NothingChangedHeading + "\n\n")
 		text(fmt.Sprintf("Nothing that decides when the %d rules fire has changed: nothing to replay.\n", c.Same))
+		if s.Incident != nil {
+			text(fmt.Sprintf("\nIncident %s: nothing that decides when a rule fires differs, so the change can't move it.\n", md(s.Incident.ID, 100, false)))
+		}
 		// But a scenario's test file the change edited, run before and
 		// after.
 		if c.Expectations != nil && len(c.Expectations.Results) > 0 {
@@ -77,7 +92,11 @@ func CompareMarkdown(w io.Writer, c *Comparison, loc *time.Location) error {
 	if c.JudgedBy == JudgedByServe {
 		by = ", judged by lapilli serve's record"
 	}
-	text(fmt.Sprintf("### Lapilli backtest, %s → %s %s%s\n\n", c.From.In(loc).Format(stamp), c.To.In(loc).Format(stamp), Zone(loc, c.From, c.To), by))
+	if c.NoEnd {
+		text(fmt.Sprintf("### Lapilli backtest, from %s %s%s\n\n", c.From.In(loc).Format(stamp), Zone(loc, c.From, c.From), by))
+	} else {
+		text(fmt.Sprintf("### Lapilli backtest, %s → %s %s%s\n\n", c.From.In(loc).Format(stamp), c.To.In(loc).Format(stamp), Zone(loc, c.From, c.To), by))
+	}
 	if s := c.pagesLine(); s != "" {
 		text(fmt.Sprintf("**%s**\n\n", s))
 	}
@@ -143,6 +162,11 @@ func CompareMarkdown(w io.Writer, c *Comparison, loc *time.Location) error {
 		}
 	}
 	parts = append(parts, totals)
+	// The one incident asked about (--incident), before anything that can
+	// run long.
+	if c.IncidentChange != nil {
+		parts = append(parts, incidentChangePart(c.IncidentChange, loc))
+	}
 	// The weeks, a handful of rows, before the tables that can run long:
 	// a comment too large is cut from its end.
 	if c.ByWeek != nil {
@@ -280,7 +304,8 @@ func CompareMarkdown(w io.Writer, c *Comparison, loc *time.Location) error {
 			}
 			parts = append(parts, incs)
 		}
-		if c.ChangedOnly {
+		// The one incident's view holds every rule, those left alone too.
+		if c.ChangedOnly && c.IncidentChange == nil {
 			text("Rules left alone weren't replayed (`--changed-only`): incidents show the changed rules' catches alone.\n")
 		}
 	}

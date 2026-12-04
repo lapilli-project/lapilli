@@ -321,7 +321,9 @@ What went wrong (with --compare, if you have them):
                       and the longest lead and an hour around it, longer
                       after it for a rule with a long "for". Every
                       incident is still judged. With --compare, each side's
-                      catches and how the change moves it. Text or --json
+                      catches and how the change moves it. Text, --json, or
+                      with --compare --markdown, the report with a section
+                      for the incident
   --impact PROMQL     an expression that returns something while users are
                       hurt, such as a 5xx ratio above 1%; its windows become
                       incidents too, so a thin incident log still works. By
@@ -430,9 +432,11 @@ Which number, which "for":
                       and "for"s over the period, and judge each pair
                       against the incidents: firings, black stones,
                       incidents caught and how soon. Of a rule with one
-                      number its condition compares a value with (not a
-                      Grafana rule's) it tries round numbers either side
-                      of its own; else only the "for", and says why. With
+                      number its condition compares a value with it
+                      tries round numbers either side of its own (a
+                      Grafana rule's as a cross: its own "for" with each
+                      number, and its own number with each "for"); else
+                      only the "for", and says why. With
                       14 days or more, the last 7 are kept apart to see
                       whether what looks best holds. It picks nothing; a
                       row is one to try in a pull request, backtested with
@@ -604,6 +608,14 @@ Output:
                       --compare, the catches the change keeps with little
                       room now that they didn't have before, within
                       --timeout
+  --fail-little-room  with --compare --room, exit 1 when a row of "Still
+                      caught, with little room now" is there: a rule that
+                      differs keeps an incident, but a step further would
+                      lose it now and wouldn't have before. A row whose room
+                      before wasn't worked out fails nothing, nor does room
+                      that wasn't looked at (--timeout, the bounds): what
+                      isn't known never fails a run, and the report says
+                      which weren't
   --extras-timeout DUR
                       let the steps after the replays take this long at most:
                       a longer "for" for the noisy rules, near misses,
@@ -842,7 +854,9 @@ type verdictFlags struct {
 	extras    time.Duration
 	extrasSet bool
 	// room is --room: how much room each catch had, after near misses.
-	room                bool
+	room bool
+	// failRoom is --fail-little-room.
+	failRoom            bool
 	parallel            int
 	push, slackFile     string
 	work, sleep, shifts string
@@ -963,7 +977,7 @@ func readFlagsAs(rn *flagNames, args []string, serve func(name, val string) (boo
 		"--alerts": &f.alerts, "--json": &f.json, "--csv": &f.csv, "--markdown": &f.markdown, "--metrics": &f.metrics,
 		"--changed-only": &f.changedOnly, "--by-week": &f.byWeek, "--sweep-changed": &f.sweepChanged, "--intervals": &f.intervals, "--fail-expectations": &f.failExpect, "--fail-no-expectation": &f.expectRequired,
 		"--fail-missed": &f.failMissed, "--depends-count-catches": &f.dependsCountMissed, "--loaded-rules": &f.loadedRules, "--loki-loaded-rules": &f.lokiLoaded,
-		"--room": &f.room, "--fail-unreplayed": &f.failUnreplayed, "--linked-only": &f.opts.LinkedOnly, "--match-strict": &f.opts.MatchStrict,
+		"--room": &f.room, "--fail-little-room": &f.failRoom, "--fail-unreplayed": &f.failUnreplayed, "--linked-only": &f.opts.LinkedOnly, "--match-strict": &f.opts.MatchStrict,
 	}
 	onOffs["--rollouts"] = &f.rollouts
 	// redactOff is --redact=false, which --redact-key-file can't go with.
@@ -974,6 +988,9 @@ func readFlagsAs(rn *flagNames, args []string, serve func(name, val string) (boo
 		name, nerr := rn.name(name)
 		if nerr != nil {
 			return nil, nerr
+		}
+		if serve != nil && name == "--fail-little-room" {
+			return nil, errors.New("--fail-little-room is lapilli verdict's")
 		}
 		if serve != nil && name == "--room" {
 			// --room is the verdict's; serve keeps the rooms by --rooms.
@@ -1648,6 +1665,8 @@ func checkFlags(f *verdictFlags, serve func(name, val string) (bool, error)) (*v
 		return nil, errors.New("--sweep-changed sweeps the numbers around the rules a change tunes: it goes with --compare")
 	case f.sweepChanged && f.incidents == "" && !f.anyImpact():
 		return nil, errors.New("--sweep-changed judges what each number and \"for\" would have done against what went wrong: give the incidents, --incidents FILE or --impact PROMQL")
+	case f.failRoom && (len(f.compare) == 0 || !f.room):
+		return nil, errors.New("--fail-little-room fails the run on the catches a change keeps with little room now: it goes with --compare --room")
 	case f.failMissed && len(f.compare) == 0:
 		return nil, errors.New("--fail-missed holds a change to the rules to the incidents those in place catch: it goes with --compare")
 	case f.failMissed && f.incidents == "" && !f.anyImpact():
@@ -2105,6 +2124,9 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 				c = verdict.NewRedactor(f.redactKey).Comparison(c)
 			}
 			switch {
+			case f.incident != "" && f.markdown:
+				c.SetIncidentUnchanged(f.incident)
+				err = verdict.CompareMarkdown(stdout, c, shownLoc)
 			case f.incident != "":
 				// The incident asked about, not the comparison: nothing is
 				// replayed, so no catches are shown for it.
@@ -2358,6 +2380,7 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 	if cmp != nil {
 		// How much room the catches the change keeps have: the rules that
 		// differ, before and after, within --timeout.
+		cmp.FailLittleRoom = f.failRoom
 		if f.room {
 			done, err := source.CompareRooms(ctx, h, []replay.Version{{Rules: before}}, []replay.Version{{Rules: after}}, cmp, sideOpts[0], sideOpts[1], f.step, f.parallel)
 			if err != nil && ctx.Err() == nil {
@@ -2552,6 +2575,12 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 		return verdict.Text(w, shown, shownLoc)
 	}
 	switch {
+	case f.incident != "" && f.markdown && cmp != nil:
+		// The report of the hours, with a section for the incident.
+		if !cmp.SetIncident(f.incident, f.incidentStart, f.failMissed) {
+			return fail(errors.New("--incident " + verdict.Clean(f.incident) + ": not among the incidents judged"))
+		}
+		err = verdict.CompareMarkdown(stdout, cmp, shownLoc)
 	case f.incident != "":
 		err = f.showIncident(stdout, rep, cmp, shownLoc)
 	case f.json && cmp != nil:
@@ -2677,6 +2706,12 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "lapilli verdict: %s\n", missedSaid(len(cmp.Missed)))
 		gated = true
 	}
+	if cmp != nil && f.failRoom {
+		if n := cmp.LittleRoomNew(); n > 0 {
+			fmt.Fprintf(stderr, "lapilli verdict: %s\n", littleRoomSaid(n))
+			gated = true
+		}
+	}
 	if gated {
 		return 1
 	}
@@ -2690,6 +2725,13 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 // run, n incidents missed; the backtest recipes read it from its stderr.
 func missedSaid(n int) string {
 	return fmt.Sprintf("the change leaves %d incidents a rule caught before it caught by no rule (--fail-missed)", n)
+}
+
+// littleRoomSaid is what lapilli verdict says when --fail-little-room fails
+// the run, n catches with little room now that they didn't have before; the
+// backtest recipes read it from its stderr.
+func littleRoomSaid(n int) string {
+	return fmt.Sprintf("the change leaves %d catches with little room now that they didn't have before (--fail-little-room)", n)
 }
 
 // scenarioSides runs the scenarios of --expect and --expect-before with

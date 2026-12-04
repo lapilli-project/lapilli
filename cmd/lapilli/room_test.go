@@ -304,12 +304,23 @@ Of 2 incidents the changed rules still catch, looked at for room: 2 have little 
 	// Markdown: the section, and the tally in the summary line.
 	code, out, errs = lapilli("--room", "--markdown")
 	for _, w := range []string{"#### Still caught, with little room now", "| Incident | Rule | Before | Now | Also caught by |", "| `INC-7` | `AddedLate` | – | `for 50m → 59m at most` | `SameLoad`, `HeavyLoad` |",
-		`"rooms":{"looked":2,"little_now":2,"little_before":1}`, "Of 2 incidents the changed rules still catch"} {
+		`"rooms":{"looked":2,"little_now":2,"little_before":1,"new":2}`, "Of 2 incidents the changed rules still catch"} {
 		if code != 0 || !strings.Contains(out, w) {
 			t.Errorf("--room --markdown: exit %d, no %q in\n%s\n%s", code, w, out, errs)
 		}
 	}
 
+	// --fail-little-room fails the run on the rows, once it has said them,
+	// and goes with --compare --room alone.
+	code, out, errs = lapilli("--room", "--fail-little-room")
+	if code != 1 || !strings.Contains(out, "Still caught, with little room now") ||
+		!strings.Contains(errs, "lapilli verdict: the change leaves 2 catches with little room now that they didn't have before (--fail-little-room)") ||
+		!strings.Contains(out, "This run fails (--fail-little-room): 2 rows above") {
+		t.Errorf("--fail-little-room: exit %d\n%s\n%s", code, out, errs)
+	}
+	if code, _, errs = lapilli("--fail-little-room"); code != 2 || !strings.Contains(errs, "--fail-little-room") {
+		t.Errorf("--fail-little-room without --room: exit %d\n%s", code, errs)
+	}
 	// --compare takes --room and --by-week together.
 	if code, out, errs = lapilli("--room", "--by-week"); code != 0 || !strings.Contains(out, "Week by week") || !strings.Contains(out, "Still caught, with little room now") {
 		t.Errorf("--room --by-week: exit %d\n%s\n%s", code, out, errs)
@@ -317,5 +328,72 @@ Of 2 incidents the changed rules still catch, looked at for room: 2 have little 
 	// And is held to --timeout, not --extras-timeout.
 	if code, _, errs = lapilli("--room", "--extras-timeout", "5m"); code == 0 || !strings.Contains(errs, "--extras-timeout") {
 		t.Errorf("--extras-timeout: exit %d\n%s", code, errs)
+	}
+}
+
+// A Grafana range's numbers have values to read but no number to find by
+// them: each is replayed a fifth stricter, and the room says only whether it
+// still caught the incident, as a rule says it.
+func TestVerdictRoomGrafanaRange(t *testing.T) {
+	alone(t)
+	newHistory = func(context.Context, *verdictFlags) (history, error) { return roomHistory{}, nil }
+	now = func() time.Time { return t0 }
+	rulesFile := write(t, "grafana.yaml", `apiVersion: 1
+groups:
+  - orgId: 1
+    name: shop
+    folder: f
+    interval: 1m
+    rules:
+      - uid: h1
+        title: HeavyLoad
+        condition: C
+        for: 5m
+        noDataState: OK
+        labels: {service: checkout}
+        data:
+          - {refId: A, datasourceUid: prom, model: {expr: load, instant: true}}
+          - {refId: C, datasourceUid: __expr__, model: {type: threshold, expression: A, conditions: [{evaluator: {type: within_range, params: [8, 20]}}]}}
+`)
+	at := func(d time.Duration) string { return t0.Add(d).Format(time.RFC3339) }
+	incidents := write(t, "incidents.yaml", fmt.Sprintf(`incidents:
+  - id: INC-7
+    start: %s
+    end: %s
+    labels: {service: checkout}
+`, at(-3*time.Hour), at(-2*time.Hour)))
+	lapilli := func(args ...string) (int, string, string) {
+		var out, errs strings.Builder
+		code := run(append([]string{"verdict", "--prometheus", "http://p", "--tz", "UTC", "--rules", rulesFile, "--incidents", incidents, "--room"}, args...), &out, &errs)
+		return code, out.String(), errs.String()
+	}
+	code, out, errs := lapilli()
+	for _, w := range []string{"> 8: 9.6 misses", "< 20: 16 still catches", "Caught barely"} {
+		if code != 0 || !strings.Contains(out, w) {
+			t.Errorf("no %q: exit %d\n%s\n%s", w, code, out, errs)
+		}
+	}
+	if strings.Contains(out, "at most") && strings.Contains(out, "> 8 →") {
+		t.Errorf("a number was read that has no values:\n%s", out)
+	}
+	code, out, errs = lapilli("--json")
+	var rep struct {
+		Rooms []struct {
+			ByNumber []map[string]any `json:"by_number"`
+			Little   bool
+		}
+	}
+	if err := json.Unmarshal([]byte(out), &rep); err != nil || code != 0 || len(rep.Rooms) != 1 || len(rep.Rooms[0].ByNumber) != 2 || !rep.Rooms[0].Little {
+		t.Fatalf("exit %d: %v\n%s\n%s", code, err, out, errs)
+	}
+	n := rep.Rooms[0].ByNumber[0]
+	if n["replayed"] != true || n["next"] != 9.6 || n["next_caught"] != false {
+		t.Errorf("number: %+v", n)
+	}
+	if _, has := n["most"]; has {
+		t.Errorf("most in %+v", n)
+	}
+	if _, has := n["reached"]; has {
+		t.Errorf("reached in %+v", n)
 	}
 }

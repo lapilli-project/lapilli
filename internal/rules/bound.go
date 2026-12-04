@@ -302,9 +302,12 @@ func (c *Classic) param(at int) (cond, i int, ok bool) {
 	return 0, 0, false
 }
 
-// fine is a number a float holds to the full, or nothing.
+// fine is a number a float holds to the full, or nothing; and one whose
+// round numbers (grid) a float holds too: a number under 1e-300 is a bound
+// of none, as a tenth of its leading figure has no power of ten a float
+// holds, so that the next round number would be NaN.
 func fine(v float64) bool {
-	return v == 0 || math.Abs(v) >= 0x1p-1022 && math.Abs(v) <= math.MaxFloat64
+	return v == 0 || math.Abs(v) >= 1e-300 && math.Abs(v) <= math.MaxFloat64
 }
 
 // ValueOf is, for a bound with Values, the rule whose condition returns the
@@ -894,6 +897,14 @@ func (b Bound) Stricter() float64 {
 	}
 	at, x := b.grid(target)
 	return at(math.Round(x))
+}
+
+// StricterOK is Stricter, and whether it is a number a float holds: a bound
+// near the largest a float holds has none a fifth stricter (it would be
+// infinite, which no JSON writes and no rule has).
+func (b Bound) StricterOK() (float64, bool) {
+	v := b.Stricter()
+	return v, !math.IsInf(v, 0) && !math.IsNaN(v)
 }
 
 // Steps are the round numbers from b, not b's own, to its Furthest, the

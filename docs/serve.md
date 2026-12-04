@@ -156,6 +156,18 @@ schema step, and shows in four places:
 none: the history is asked nothing for it, which matters for one paid by the
 question.
 
+A proposal's backtest looks at room too, while `--rooms` is on: of the first
+twenty incidents the rule catches as proposed, the room of that rule as
+proposed and as it is, within what is left of the backtest's time (`--timeout`;
+under 10 seconds of it, none is looked at, and the page says so). The page shows
+"Still caught, with little room now" under the backtest, in every language:
+the incidents the rule still catches whose `for` one step longer, or a number a
+fifth stricter, would now miss, and wouldn't have before, with every value (how
+far the `for` or number could go: `for 30m → 40m at most`), and how many were
+looked at. It is kept with the backtest, in its evidence, with no schema step; a
+backtest kept before has none and shows none, and "Backtest again" works it
+out again.
+
 ## The sidebar, search and filters
 
 The pages are in a sidebar of four groups, named as a console names them
@@ -397,8 +409,9 @@ The Number and for tab (`?tab=sweep`) answers
 for the rule on the page. Its team's editors press "Sweep it", and Lapilli
 replays the rule as `lapilli verdict --sweep` does, with round numbers around
 its own and `for`s from none to an hour, over the twelve weeks a proposal's
-backtest takes (to now less `--settle`, or since the runs began), each pair
-judged against the ledger's incidents, the record around them and what people
+backtest takes (to now less `--settle`, or since the runs began; a Grafana
+rule's as a cross of its own `for` with each number and its own number with
+each `for`, said so on the tab), each pair judged against the ledger's incidents, the record around them and what people
 said of its firings, with the last 7 days kept apart. One comparison runs at a
 time, as for a proposal's backtest: asking while another runs is told to try
 again in a minute, and a sweep that runs past `--timeout`, or 90 seconds (the
@@ -1516,7 +1529,7 @@ written in a tracker, only for an entry that says `incident_titles:
 true`. With `by_week` in the request (the recipes' `BY_WEEK`) it also
 holds the comparison cut by week, folded, and the JSON `by_week`; with
 `intervals` (`INTERVALS`) each precision has its range, and the JSON
-`precision_interval` ([pull request backtests](pr-backtests.md#week-by-week-and-ranges-in-the-comment)); with `room` (`ROOM`) it says which catches the change keeps with little room now, and the JSON has `rooms`: of each, the rule's own `for` and numbers, the one step tried and whether a replay with it still caught the incident, and nothing of how far the history says it could go (no value a series had, no label of one, no length of a stretch) ([compare.md](compare.md#still-caught-with-little-room-now)); with `sweep` (`SWEEP`) it sweeps the numbers around the rules the change tunes, three at most, and the JSON has `sweeps`: a table of counts judged from firings (firings, black stones, incidents caught, the median delay) for each, and no value the history answered. The pairs it tries count toward the 50 rules a backtest replays, with the rules that differ: the pairs nearest the change are kept, the change and the rule before always, the rest left out and said, and with no room for two pairs, or under a minute of the half of the time left after the incidents and the room, none is swept, said as cut ([compare.md](compare.md#the-numbers-around-a-change)). Once any change has been measured, it ends with a line of how many
+`precision_interval` ([pull request backtests](pr-backtests.md#week-by-week-and-ranges-in-the-comment)); with `room` (`ROOM`) it says which catches the change keeps with little room now, and the JSON has `rooms`: of each, the rule's own `for` and numbers, the one step tried and whether a replay with it still caught the incident, and nothing of how far the history says it could go (no value a series had, no label of one, no length of a stretch) ([compare.md](compare.md#still-caught-with-little-room-now)); with `fail_room` (`FAIL_ROOM`, with `room`) the recipe fails the job on a row of them that is new, and serve fails nothing; with `incident` (`INCIDENT`) the period is that one incident's hours (as `lapilli verdict --incident` takes them), only the rules that differ are replayed, the rules left alone being on both sides as serve's record has them (replayed where it can't settle the incident), with how soon each caught it, or, where that isn't known, only the catches of the rules that differ being shown and said so, and the comment has the section "ID with this change" and the JSON `incident_change` (nothing of other incidents in its hours, nor where they end): serve answers for an incident it counts, within the days the entry backtests, and says "lapilli serve has no such incident within the days this entry backtests" in the same words for any other, and it goes with none of `room`, `sweep`, `by_week` and `intervals`; with `sweep` (`SWEEP`) it sweeps the numbers around the rules the change tunes, three at most, and the JSON has `sweeps`: a table of counts judged from firings (firings, black stones, incidents caught, the median delay) for each, and no value the history answered. What room looks at counts toward the 50 rules a backtest replays too, with the rules that differ (a rule looked at counts one, and one more for each of its numbers, those it reads and those it replays, the dearer of its two versions), first, and what doesn't fit is left out and said as cut, in the comment and as `rooms_cut`, not as time; a `for` one step longer than the 48 hours a request has isn't tried, and is not little room. With `--rooms=false` a request's `room`, and MCP's `compare` with `room`, look at none and say so (`rooms.off`). The pairs a sweep tries count toward them, with the rules that differ and the room: the pairs nearest the change are kept, the change and the rule before always, the rest left out and said, and with no room for two pairs, or under a minute of the half of the time left after the incidents and the room, none is swept, said as cut ([compare.md](compare.md#the-numbers-around-a-change)). Once any change has been measured, it ends with a line of how many
 came out as predicted, how many fired more and how many fewer (counts: no
 rule, no incident; the JSON has them as `track_record`). No label of a series a rule read, no word of what the history
 answered, nothing of where it is; the JSON leaves out each side's

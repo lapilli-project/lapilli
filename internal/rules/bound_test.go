@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"lapilli.dev/internal/sse"
 )
@@ -537,6 +538,30 @@ func TestSweepOfAHugeNumber(t *testing.T) {
 			}
 			if i > 0 && v == got[i-1] {
 				t.Errorf("%+v: %v twice in %v", b, v, got)
+			}
+		}
+	}
+}
+
+// A number whose round numbers a float can't hold (under 1e-300, down to
+// the smallest it does) is no bound: no number is asked that is NaN.
+func TestBoundsSkipTinyNumbers(t *testing.T) {
+	for _, n := range []string{"3e-308", "2.2250738585072014e-308", "-3e-308", "1e-301"} {
+		r := Rule{Name: "Tiny", Expr: "cond > " + n, For: time.Minute}
+		if bs := r.Bounds(); len(bs) != 0 {
+			t.Errorf("%s: bounds %+v", n, bs)
+		}
+	}
+	for _, n := range []string{"1e-300", "0.5", "1e300"} {
+		r := Rule{Name: "R", Expr: "cond > " + n, For: time.Minute}
+		bs := r.Bounds()
+		if len(bs) != 1 {
+			t.Errorf("%s: bounds %+v", n, bs)
+			continue
+		}
+		for _, v := range append(bs[0].Sweep(), bs[0].Stricter(), bs[0].Furthest()) {
+			if math.IsNaN(v) {
+				t.Errorf("%s: a NaN among its round numbers", n)
 			}
 		}
 	}

@@ -63,9 +63,8 @@ by its `for`: it began earlier, when isn't known, and the replay that checks
 it leaves it out. Each stretch's longest `for` is checked, the longest
 first, four at most, before the way back from the longest is halved.
 
-A rule with a number that can't be read this way (on the right of
-`unless`, a Grafana math or classic condition, a range) has room by its
-`for` only. A rule with no number to read at all, even with no `for`, is looked at
+A number that can't be read this way (on the right of `unless`, a
+Grafana range's) is replayed a fifth stricter, below. A rule with no number to read at all, even with no `for`, is looked at
 by its `for`. A noisy one, one shared by name, one that
 couldn't be replayed or that was judged from its history or what was
 recorded, isn't looked at: what it caught is said to have room nobody
