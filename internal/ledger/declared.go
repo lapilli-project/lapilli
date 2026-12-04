@@ -689,7 +689,7 @@ func (l *Ledger) leaveTeams(t *txn, leftover []DeclaredTeam, left Leave, r *Reco
 // MaxScheduled and MaxGrants: what a file declares has its own most, as
 // many again, but what it gives back to the UI doesn't make the UI's grow
 // past its own.
-var allMost = map[string]int{"teams": MaxTeams + MaxDeclaredTeams, "windows": 2 * MaxWindows, "reports": 2 * MaxScheduled, "grants": 2 * MaxGrants}
+var allMost = map[string]int{"teams": MaxTeams + MaxDeclaredTeams, "windows": 2 * MaxWindows, "reports": 2 * MaxScheduled, "goals": 2 * MaxGoals, "grants": 2 * MaxGrants}
 
 // MaxTeams is how many teams the ledger keeps made in the UI.
 const MaxTeams = 1000
@@ -713,6 +713,8 @@ func full(table string, all int) error {
 		return invalid("the ledger keeps %d quiet windows at most, declared and made in the UI together", allMost[table])
 	case "reports":
 		return invalid("the ledger keeps %d reports at most, declared and made in the UI together", allMost[table])
+	case "goals":
+		return invalid("the ledger keeps %d goals at most, declared and made in the UI together", allMost[table])
 	}
 	return invalid("the ledger keeps %d roles at most, declared and made in the UI together", allMost[table])
 }
