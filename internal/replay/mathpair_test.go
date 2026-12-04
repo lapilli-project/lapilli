@@ -150,3 +150,69 @@ func TestGrafanaMathLimit(t *testing.T) {
 		t.Errorf("no limit: %q, %+v", got, e)
 	}
 }
+
+// Grafana's frames carry a Prometheus series' __name__ among their labels,
+// so its pairing and its check for repeats see it: two series that differ
+// only by their names are two results, not an Error, and the alerts Lapilli
+// writes leave the name out as they always have.
+func TestGrafanaPairsByMetricName(t *testing.T) {
+	run := func(h history) ([]rules.Rule, string) {
+		ran, fs := Run(context.Background(), h, one(pairDoc(t, "Error")), t0, t0.Add(4*time.Minute), time.Minute, 2)
+		if ran[0].Errored != nil || ran[0].Unsupported != "" {
+			t.Fatalf("errored %+v, unsupported %q", ran[0].Errored, ran[0].Unsupported)
+		}
+		for _, f := range fs {
+			if _, ok := f.Labels["__name__"]; ok {
+				t.Errorf("the alert's labels hold the name: %v", f.Labels)
+			}
+		}
+		return ran, span(fs)
+	}
+	named := func(name, pod string) prom.Series {
+		return from(map[string]string{"__name__": name, "pod": pod}, 0, 5)
+	}
+	// Two series of one pod that differ by their names, against one with no
+	// labels (what rate() gives): each pairs with it, and the two results
+	// differ by name, so they aren't a repeat.
+	_, got := run(history{
+		"top":    {named("orders_failed", "a"), named("orders_slow", "a")},
+		"bottom": {from(nil, 0, 5)},
+	})
+	if got != "a 0-on" {
+		t.Errorf("two names against none: %q", got)
+	}
+	// Equal sets pair by name too: each series meets its own.
+	_, got = run(history{
+		"top":    {named("orders_failed", "a"), named("orders_slow", "a")},
+		"bottom": {named("orders_failed", "a"), named("orders_slow", "a")},
+	})
+	if got != "a 0-on" {
+		t.Errorf("each with its own: %q", got)
+	}
+	// Raw selectors of two metrics, several series each, pair nothing, as
+	// Grafana's: as many labels that differ never pair.
+	_, got = run(history{
+		"top":    {named("orders_failed", "a"), named("orders_failed", "b")},
+		"bottom": {named("orders_slow", "a"), named("orders_slow", "b")},
+	})
+	if got != "" {
+		t.Errorf("two metrics, two series each: %q", got)
+	}
+	// Except one a side, which pair anyway, with no labels.
+	_, got = run(history{
+		"top":    {named("orders_failed", "a")},
+		"bottom": {named("orders_slow", "a")},
+	})
+	if got != " 0-on" {
+		t.Errorf("one a side: %q", got)
+	}
+	// A series with a name against one without (rate): its labels contain
+	// the other's, so they pair, with the bigger's.
+	_, got = run(history{
+		"top":    {named("orders_failed", "a"), named("orders_failed", "b")},
+		"bottom": {from(map[string]string{"pod": "a"}, 0, 5)},
+	})
+	if got != "a 0-on" {
+		t.Errorf("a name against none: %q", got)
+	}
+}

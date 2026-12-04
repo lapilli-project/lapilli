@@ -233,6 +233,12 @@ cart='sum(count_over_time({app="cart", level="error"}[30s]))'
     "$(step C '{"type":"math","expression":"$A + $B"}')"
   exec=OK rule PmRepeatedOK C OK 0s "$(promx A "$twice" instant 600)" "$(promx B "$both" instant 600)" \
     "$(step C '{"type":"math","expression":"$A + $B"}')"
+  # Grafana's frames keep a series' __name__ among their labels, so two
+  # series of one job and instance that differ by their names are two
+  # results, not a repeat: one is 1 and one 10000, and only the second is
+  # above 5.
+  rule PmNameSelector B OK 0s "$(promx A '{__name__=~"prometheus_ready|prometheus_notifications_queue_capacity"}' instant 600)" \
+    "$(threshold B A 5)"
   # A threshold on a range query: Grafana's evaluation errors ("only reduced
   # data can be alerted on"), which isn't replayed: listed.
   rule LkSeries B OK 0s "$(query A "$errors" range 60)" "$(threshold B A 10)"
@@ -241,7 +247,8 @@ cart='sum(count_over_time({app="cart", level="error"}[30s]))'
 } | jq -s '{apiVersion: 1, groups: [{orgId: 1, name: "logs", folder: "logs", interval: "10s", rules: .}]}' >"$work/prov/alerting/rules.json"
 
 docker network create "$p" >/dev/null
-printf 'global: {scrape_interval: 15s}\n' >"$work/prometheus.yml"
+# It scrapes itself, for the two metrics of PmNameSelector.
+printf 'global: {scrape_interval: 15s}\nscrape_configs:\n  - {job_name: self, static_configs: [{targets: ["localhost:9090"]}]}\n' >"$work/prometheus.yml"
 docker run -d --name "$p-prom" --network "$p" -p 127.0.0.1::9090 -v "$work/prometheus.yml:/etc/prometheus/prometheus.yml:ro" \
   "$prom" --config.file=/etc/prometheus/prometheus.yml --web.enable-remote-write-receiver >/dev/null
 docker run -d --name "$p-loki" --network "$p" -p 127.0.0.1::3100 -v "$work/loki.yaml:/etc/loki/loki.yaml:ro" \
@@ -358,9 +365,9 @@ done
 if [ "$(jq '.errors_left_out.LkSeries // 0' <<<"$out")" -gt 0 ]; then echo "ok: LkSeries is in Grafana's error state"; else echo "FAILED: LkSeries isn't in Grafana's error state"; fail=1; fi
 # The classic conditions over Loki and the rules with a Loki query beside
 # their condition are replayed, none listed as not.
-if grep -E "^ *(LkClassic|LkBeside|LkMixed|PmOne|PmRepeated)[A-Za-z]*:" <<<"$listed"; then echo "FAILED: listed, not replayed"; fail=1; else echo "ok: classic and beside rules replayed"; fi
+if grep -E "^ *(LkClassic|LkBeside|LkMixed|PmOne|PmRepeated|PmName)[A-Za-z]*:" <<<"$listed"; then echo "FAILED: listed, not replayed"; fail=1; else echo "ok: classic and beside rules replayed"; fi
 for name in LkClassicMax LkClassicMin LkClassicNoValue LkClassicPercentDiff LkClassicNoData LkClassicLogicOr LkBeside LkBesideRange LkBesideOK \
-  LkMixed LkMixedRatio LkMixedBare LkMixedOne LkMixedClassic LkMixedReduced LkMixedNoData PmOne PmRepeatedAlerting PmRepeatedOK; do
+  LkMixed LkMixedRatio LkMixedBare LkMixedOne LkMixedClassic LkMixedReduced LkMixedNoData PmOne PmRepeatedAlerting PmRepeatedOK PmNameSelector; do
   n=$(jq --arg n "$name" '[.rules[] | select(.rule == $n)] | length' <<<"$out")
   if [ "$n" = 1 ]; then echo "ok: $name checked"; else echo "FAILED: $name not in the check"; fail=1; fi
 done

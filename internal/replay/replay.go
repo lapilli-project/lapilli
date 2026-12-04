@@ -1439,8 +1439,10 @@ func condition(ctx context.Context, h History, r rules.Rule, from, to time.Time,
 			series := answers[i]
 			byT := map[int64]sse.Set{}
 			for _, s := range series {
-				l := maps.Clone(s.Labels)
-				delete(l, "__name__")
+				// The labels as Grafana's frames have them, a metric's name
+				// among them: what its math pairs by and its condition
+				// is checked for repeats by.
+				l := s.Labels
 				k := key(l)
 				for _, smp := range s.Samples {
 					t := smp.T.Unix()
@@ -1560,7 +1562,7 @@ func condition(ctx context.Context, h History, r rules.Rule, from, to time.Time,
 					if k == "" {
 						k = key(it.Labels)
 					}
-					add(k, it.Labels, prom.Sample{T: at, V: it.V})
+					add(k, alertLabels(it.Labels), prom.Sample{T: at, V: it.V})
 				}
 				continue
 			}
@@ -1574,7 +1576,7 @@ func condition(ctx context.Context, h History, r rules.Rule, from, to time.Time,
 				// history yet. The alerts stay as they are.
 				now = held.firing()
 			} else {
-				now = held.eval(at, cond, noData)
+				now = held.eval(at, withoutName(cond), noData)
 			}
 			if !at.Before(from) {
 				for _, s := range now {
@@ -1776,21 +1778,17 @@ func classicAt(ctx context.Context, h History, r rules.Rule, c *rules.Classic, a
 				return m
 			}
 			for _, it := range eval(ref) {
-				k := it.Key
-				if k == "" {
-					k = key(it.Labels)
-				}
-				m[k] = it.V
+				m[key(alertLabels(it.Labels))] = it.V
 			}
 			return m
 		}
 		values, oldest, points := byKey(cd.Value), byKey(cd.Oldest), byKey(cd.Points)
 		var out []rules.Reduced
 		for _, it := range eval(cd.Present) {
-			k := it.Key
-			if k == "" {
-				k = key(it.Labels)
-			}
+			// The condition's own series (what Lapilli asks for of a
+			// reducer, which may drop a name another has) are matched by
+			// labels without the metric's name.
+			k := key(alertLabels(it.Labels))
 			v, ok := values[k]
 			o, has := oldest[k]
 			if cd.Diff() && ok && !has {
@@ -1831,6 +1829,40 @@ func classicAt(ctx context.Context, h History, r rules.Rule, c *rules.Classic, a
 	return one(0), nil
 }
 
+// alertLabels are the labels of an alert Lapilli writes for a result: the
+// result's, but for the metric's name, which Grafana's own alert instances
+// keep for an unaggregated query and Lapilli's have never had.
+func alertLabels(l map[string]string) map[string]string {
+	if _, ok := l["__name__"]; !ok {
+		return l
+	}
+	l = maps.Clone(l)
+	delete(l, "__name__")
+	return l
+}
+
+// withoutName is a condition's results with the alerts' labels (see
+// alertLabels); a result that had a name is keyed by what is left.
+func withoutName(s sse.Set) sse.Set {
+	var out sse.Set
+	for i, it := range s {
+		if _, ok := it.Labels["__name__"]; !ok {
+			if out != nil {
+				out = append(out, it)
+			}
+			continue
+		}
+		if out == nil {
+			out = append(sse.Set{}, s[:i]...)
+		}
+		out = append(out, sse.Item{Labels: alertLabels(it.Labels), V: it.V})
+	}
+	if out == nil {
+		return s
+	}
+	return out
+}
+
 // windowFirsts are, for a classic condition, the first numbers of its
 // series' windows, as last asked for: a series that appeared within the
 // window keeps its first number until the window has passed it, so it is
@@ -1864,8 +1896,7 @@ func (w *windowFirsts) first(ctx context.Context, h History, r rules.Rule, cd ru
 		w.byKey = map[string]firstAt{}
 	}
 	for _, s := range series {
-		l := maps.Clone(s.Labels)
-		delete(l, "__name__")
+		l := alertLabels(s.Labels)
 		for _, smp := range s.Samples {
 			if !math.IsNaN(smp.V) && !smp.T.Before(end.Add(-cd.Window)) && !smp.T.After(end) {
 				w.byKey[key(l)] = firstAt{t: smp.T, v: smp.V, found: true}
@@ -1994,7 +2025,7 @@ func reduce(fn string, vs []float64) float64 {
 	return acc
 }
 
-func key(l map[string]string) string { return sse.LabelKey(l) }
+func key(l map[string]string) string { return sse.PairKey(l) }
 
 // promStep is a step as PromQL writes it: whole seconds, or milliseconds.
 func promStep(d time.Duration) string {

@@ -463,8 +463,9 @@ condition as all PromQL or all one Loki's (`g.Logs`).
   conditions pair no series.
 
 **Pairing in math** is as for any two sets ([states.md](states.md), section
-6), on the labels each data source gives Grafana: Prometheus's without
-`__name__`, as read now; Loki's with those it adds (`service_name`). One
+6), on the labels each data source gives Grafana: Prometheus's with
+`__name__`, as Grafana's frames have it (states.md, section 6); Loki's with
+those it adds (`service_name`). One
 series a side with unrelated labels pairs anyway, with no labels, as
 Grafana pairs them to combine data sources: the case is commonest here.
 

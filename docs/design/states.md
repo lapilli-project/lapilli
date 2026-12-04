@@ -875,3 +875,21 @@ replayed, and says at which step and evaluation, with each side's count
   10,000 a side, counted in comparisons, not time.
 - The 0.75.5 entry's "Before upgrading" line is corrected: the bound was
   100,000 series a step.
+
+**The metric's name in the labels.** A Prometheus series' `__name__` is
+among its labels in Grafana's frame (verified in its Prometheus client:
+`__name__=up, instance=..., job=...`), so its union pairs by it and its
+check for a repeat sees it. The replay keeps it for the pairing, the math,
+the reduces and the check for repeats, and so `{__name__=~"orders_failed|orders_slow"}`
+is two results, not an Error, as in Grafana. Two consequences: `$A / $B`
+with both raw selectors of different metrics and several series each pairs
+nothing (as many labels that differ), as in Grafana, except the pair of one
+series a side; and a series with its name against one from `rate()` (no
+name) pairs, the one's labels containing the other's. The alerts Lapilli
+writes leave `__name__` out, as before: two results that differ only by
+name are two results to the math and one alert to the replay.
+
+**Left for later.** Lapilli's alert labels leave `__name__` out where
+Grafana's alert instance labels keep it for an unaggregated query (unchanged
+by this branch). It is the one place two results that are two alerts in
+Grafana are one in a replay.
