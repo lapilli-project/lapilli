@@ -1042,6 +1042,27 @@ func (x *Redactor) Comparison(c *Comparison) *Comparison {
 		}
 		slices.SortStableFunc(out.Sweeps, func(a, b SweepReport) int { return strings.Compare(a.Rule, b.Rule) })
 	}
+	// The one incident asked about: its id, labels and catches aliased as
+	// the others are, and what matched them left out.
+	if v := c.IncidentChange; v != nil {
+		iv := *v
+		iv.Incident = x.incident(v.Incident)
+		iv.From, iv.To = utc(v.From), utc(v.To)
+		iv.Before = IncidentSide{CaughtBy: x.catches(v.Before.CaughtBy), FiredAfter: x.catches(v.Before.FiredAfter), NotKnown: v.Before.NotKnown}
+		iv.After = IncidentSide{CaughtBy: x.catches(v.After.CaughtBy), FiredAfter: x.catches(v.After.FiredAfter), NotKnown: v.After.NotKnown}
+		iv.match = nil
+		out.IncidentChange = &iv
+		if c.Summary != nil && c.Summary.Incident != nil {
+			sum := *out.Summary
+			if out.Summary == nil || out.Summary == c.Summary {
+				sum = *c.Summary
+			}
+			is := *c.Summary.Incident
+			is.ID = x.alias("incident", is.ID)
+			sum.Incident = &is
+			out.Summary = &sum
+		}
+	}
 	out.Unreplayed = x.unreplayed(c.Unreplayed)
 	return &out
 }

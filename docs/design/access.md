@@ -91,16 +91,19 @@ the tracker link at least 24px square (2.5.8). There is no animation, so
 nothing for reduced motion. The look is otherwise unchanged; screenshots
 were compared light, dark and at 320px.
 
-**Fixed after, for the next release.** The heatmap cuts a long rule's
-name short to keep its layout, and the whole name was in the link's title,
-which the keyboard and a touch screen don't show. Now the name is in the
-markup whole (a screen reader reads it), and with the pointer on the link
-or the focus in it, the whole name is laid over the cells beside it, in the
-row's own height, so nothing moves: the cut is on the link, and the name is
-in its `data-name`, shown by CSS with an empty alternative, so a screen
-reader doesn't read it twice. A title would show it a second time, so it is
-gone. `TestHeatmapNameReachable` holds it, and axe over every page stays
-clean.
+**Fixed after, for the next release.** The heatmap cut a long rule's name
+short with an ellipsis, and the whole name was in the link's title, which
+the keyboard and a touch screen don't show. Now the name is shown whole in
+the cell, wrapping within it and the row growing to fit. It breaks at word
+boundaries (the server puts a `<wbr>` before a capital after a lowercase
+letter or digit, and after `_ - . : /`; the text read stays the plain name),
+and anywhere (`overflow-wrap: anywhere`) only in a long run without one, so
+two names that differ only at their end look different. The name column has a
+readable minimum width (8.5rem), so at 320px and at 200% zoom the weeks
+narrow and the table scrolls inside its own container, and the page itself
+does not scroll sideways. There is no title and no copy
+of the name to show. `TestHeatmapNameWhole` holds it, and axe over every
+page stays clean.
 
 **Not fixed.** The rules page is about 9% larger for the weeks its
 sparklines now read out; its render time and the scale budget are

@@ -82,7 +82,45 @@ func TestTuningKinds(t *testing.T) {
 	}
 	gn := rules.Rule{Name: "G", Graph: &rules.Graph{Cond: "D"}, For: ten}
 	if tuned, _ := Tunings([]rules.Rule{gb}, []rules.Rule{gn}); len(tuned) != 0 {
-		t.Errorf("a Grafana rule's number: %+v", tuned)
+		t.Errorf("another condition: %+v", tuned)
+	}
+	// A Grafana rule's number, alone or with its "for": the rule before is
+	// the number and "for" it had.
+	thr := func(n, forOf string) rules.Rule {
+		return grafanaRule(t, "G", `{type: threshold, expression: A, conditions: [{evaluator: {type: gt, params: [`+n+`]}}]}`, forOf)
+	}
+	for name, c := range map[string]struct {
+		gone, came rules.Rule
+		before     SweepPair
+	}{
+		"number":      {thr("0.9", "5m"), thr("0.95", "5m"), SweepPair{Number: 0.9, For: five}},
+		"both":        {thr("0.9", "5m"), thr("0.95", "10m"), SweepPair{Number: 0.9, For: five}},
+		"for":         {thr("0.9", "5m"), thr("0.9", "10m"), SweepPair{Number: 0.9, For: five}},
+		"math number": {grafanaRule(t, "G", `{type: math, expression: '$A > 5'}`, "5m"), grafanaRule(t, "G", `{type: math, expression: '$A > 6'}`, "5m"), SweepPair{Number: 5, For: five}},
+	} {
+		tuned, _ := Tunings([]rules.Rule{c.gone}, []rules.Rule{c.came})
+		if len(tuned) != 1 || tuned[0].Before != c.before {
+			t.Errorf("%s: %+v", name, tuned)
+		}
+	}
+	// Not one that changes its operator, what it compares, or has no one
+	// number to sweep.
+	two := func(a, b string) rules.Rule {
+		return grafanaRule(t, "G", `{type: math, expression: '$A > `+a+` && $A < `+b+`'}`, "5m")
+	}
+	for name, c := range map[string]struct{ gone, came rules.Rule }{
+		"operator":          {thr("0.9", "5m"), grafanaRule(t, "G", `{type: threshold, expression: A, conditions: [{evaluator: {type: lt, params: [0.95]}}]}`, "5m")},
+		"another number":    {two("1", "9"), two("2", "9")},
+		"math to threshold": {thr("0.9", "5m"), grafanaRule(t, "G", `{type: math, expression: '$A > 0.95'}`, "5m")},
+		"labels": {thr("0.9", "5m"), func() rules.Rule {
+			r := thr("0.95", "5m")
+			r.Labels = map[string]string{"severity": "page"}
+			return r
+		}()},
+	} {
+		if tuned, _ := Tunings([]rules.Rule{c.gone}, []rules.Rule{c.came}); len(tuned) != 0 {
+			t.Errorf("%s: tuned %+v", name, tuned)
+		}
 	}
 }
 

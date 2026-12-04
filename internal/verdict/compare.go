@@ -20,6 +20,9 @@ type Comparison struct {
 	notReplayed map[string]string
 	From        time.Time `json:"from"`
 	To          time.Time `json:"to"`
+	// NoEnd says the comment doesn't say where the period ends: of one
+	// incident's hours, that is when it ended and a pad after.
+	NoEnd bool `json:"-"`
 	// Same is how many rules are alike in both.
 	Same int `json:"same"`
 	// ChangedOnly says the rules alike in both weren't replayed: the
@@ -105,6 +108,19 @@ type Comparison struct {
 	SweepsMore  int           `json:"sweeps_more,omitempty"`
 	SweepsCut   bool          `json:"sweeps_cut,omitempty"`
 	SweepCounts *SweepTally   `json:"-"`
+	// SweepNoAbout leaves out of a sweep's table, in the Markdown, how many
+	// incidents are about the rule (the "M" of "N of M") and what is said of
+	// it: serve's pull request backtest sets it, as a rule that never fired
+	// would otherwise say which incidents match its labels.
+	SweepNoAbout bool `json:"-"`
+	// IncidentChange is the comparison's verdict on the one incident
+	// --incident asks about (SetIncident): the report of that incident's
+	// hours, as the comment's section "INC-12 with this change" and the
+	// JSON's incident_change.
+	IncidentChange *IncidentCompareView `json:"incident_change,omitempty"`
+	// FailLittleRoom says the run is held to the rooms (--fail-little-room):
+	// the comment says it fails when a row of them is new.
+	FailLittleRoom bool `json:"-"`
 	// TrackRecord is how the changes to rules lapilli serve measured came
 	// out against their backtests, when it is given: set by serve for a
 	// pull request backtested through it and for its MCP's compare, never
@@ -290,6 +306,18 @@ type Summary struct {
 	// those with a row better than the change that holds. Left out without
 	// --sweep-changed.
 	Sweeps *SweepTally `json:"sweeps,omitempty"`
+	// Incident is how the change moves the one incident --incident names
+	// (SetIncident). Left out without --incident.
+	Incident *IncidentSummary `json:"incident,omitempty"`
+}
+
+// IncidentSummary is how a change moves the one incident a comparison was
+// asked about: the incident's id, one of the Change constants, and, caught
+// both ways, how much sooner the first catch comes (negative: later).
+type IncidentSummary struct {
+	ID       string         `json:"id"`
+	Change   string         `json:"change"`
+	SoonerNS *time.Duration `json:"sooner_ns,omitempty"`
 }
 
 // Summarize sets c.Summary from the rest of c; incidents says whether
@@ -985,6 +1013,8 @@ func compareText(w io.Writer, c *Comparison, loc *time.Location) error {
 	}
 	if n := len(c.Before.Incidents); n == 0 || !judged {
 		// nothing judged: nothing to say of incidents
+	} else if c.ChangedOnly && c.IncidentChange != nil {
+		// The one incident's view holds every rule, those left alone too.
 	} else if c.ChangedOnly {
 		fmt.Fprintln(w, "Rules left alone weren't replayed (--changed-only): incidents show the changed rules' catches alone.")
 	} else {
@@ -1191,4 +1221,71 @@ func (c *Comparison) matchOf() []string {
 		return matchOf(c.Before.Settings)
 	}
 	return nil
+}
+
+// SetIncident sets the comparison's verdict on the incident with this id
+// and start (IncidentChange, Summary.Incident), false when it has no such
+// incident. Call it after Summarize and after HoldMissed when the run is held
+// to the incidents. Of the incidents HoldMissed found missed only this one is
+// kept, so that a run asked about one incident fails on it alone, and the
+// summary's counts are of it; with keepMissed false none is kept, as the run
+// wasn't held to the incidents and HoldMissed was only there to say whether a
+// rule left alone still catches it.
+func (c *Comparison) SetIncident(id string, start time.Time, keepMissed bool) bool {
+	return c.SetIncidentBy(id, start, keepMissed, nil)
+}
+
+// SetIncidentBy is SetIncident, with what the rules the change leaves alone
+// did about the incident (alone) when they weren't replayed with the others:
+// their catches are on both sides, or, where they aren't known, the view
+// says only the catches of the rules that differ are shown.
+func (c *Comparison) SetIncidentBy(id string, start time.Time, keepMissed bool, alone *IncidentAlone) bool {
+	v, ok := viewIncidentChange(c, id, start, alone)
+	if !ok {
+		return false
+	}
+	c.IncidentChange = v
+	if c.Summary == nil {
+		return true
+	}
+	c.Summary.Incident = &IncidentSummary{ID: id, Change: v.Change, SoonerNS: v.SoonerNS}
+	if c.Missed != nil {
+		key := keyOf(v.Incident)
+		only := func(list []IncidentChange) []IncidentChange {
+			var out []IncidentChange
+			for _, m := range list {
+				if keepMissed && keyOf(m.Incident) == key {
+					out = append(out, m)
+				}
+			}
+			return out
+		}
+		c.Missed, c.MissedByDependency = only(c.Missed), only(c.MissedByDependency)
+		if c.Missed == nil {
+			c.Missed = []IncidentChange{}
+		}
+		unknown := keepMissed && c.missedUnknown[key]
+		c.missedUnknown = nil
+		if unknown {
+			c.missedUnknown = map[incidentKey]bool{key: true}
+		}
+		c.Summary.IncidentsMissed, c.Summary.MissedNotKnown = len(c.Missed), 0
+		if unknown {
+			c.Summary.MissedNotKnown = 1
+		}
+		if !keepMissed {
+			c.Missed, c.MissedByDependency = nil, nil
+			c.Summary.MissedChecked, c.Summary.MissedLimited = false, 0
+		}
+	}
+	return true
+}
+
+// SetIncidentUnchanged says of a comparison with nothing that decides when a
+// rule fires differing that the incident --incident asks about can't be moved
+// by it, and nothing was replayed.
+func (c *Comparison) SetIncidentUnchanged(id string) {
+	if c.Summary != nil {
+		c.Summary.Incident = &IncidentSummary{ID: id, Change: ChangeUnchanged}
+	}
 }

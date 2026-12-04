@@ -207,8 +207,13 @@ func TestSweep(t *testing.T) {
 		}
 	})
 
+	// A Grafana rule's number is swept as a cross, not the grid: its own "for"
+	// with each number, and its own number with each "for", each a replay of
+	// its own, and each row what lapilli verdict says of the rule written with
+	// that number and "for".
 	t.Run("a Grafana rule", func(t *testing.T) {
-		grafana := write(t, "grafana.yaml", `apiVersion: 1
+		grafana := func(number, forOf string) string {
+			return `apiVersion: 1
 groups:
   - orgId: 1
     name: shop
@@ -218,7 +223,7 @@ groups:
       - uid: busy
         title: CheckoutGrafanaBusy
         condition: C
-        for: 5m
+        for: ` + forOf + `
         noDataState: OK
         execErrState: OK
         data:
@@ -228,12 +233,69 @@ groups:
             model: {type: reduce, expression: A, reducer: last, refId: B}
           - refId: C
             datasourceUid: __expr__
-            model: {type: threshold, expression: B, conditions: [{evaluator: {type: gt, params: [0.9]}}], refId: C}
-`)
+            model: {type: threshold, expression: B, conditions: [{evaluator: {type: gt, params: [` + number + `]}}], refId: C}
+`
+		}
+		file := write(t, "grafana.yaml", grafana("0.9", "5m"))
 		var out, errs strings.Builder
-		code := run([]string{"verdict", "--prometheus", "http://p", "--tz", "UTC", "--rules", grafana, "--incidents", incidents, "--sweep", "CheckoutGrafanaBusy", "--since", "21d", "--json"}, &out, &errs)
-		if code != 0 || !strings.Contains(out.String(), `"number_swept": false`) || !strings.Contains(out.String(), "Grafana rule") || !strings.Contains(out.String(), `"for_ns"`) {
-			t.Errorf("exit %d\n%s\n%s", code, out.String(), errs.String())
+		code := run([]string{"verdict", "--prometheus", "http://p", "--tz", "UTC", "--rules", file, "--incidents", incidents, "--sweep", "CheckoutGrafanaBusy", "--since", "21d", "--step", "1m", "--json"}, &out, &errs)
+		if code != 0 {
+			t.Fatalf("exit %d\n%s\n%s", code, out.String(), errs.String())
+		}
+		var rep struct {
+			Grid        string `json:"grid"`
+			NumberSwept bool   `json:"number_swept"`
+			Op          string
+			Rows        []struct {
+				Number  float64 `json:"number"`
+				ForNS   int64   `json:"for_ns"`
+				Now     bool
+				Chosen  struct{ Firings, Caught int }
+				Checked struct{ Firings, Caught int }
+			}
+		}
+		if err := json.Unmarshal([]byte(out.String()), &rep); err != nil || !rep.NumberSwept || rep.Grid != "cross" || rep.Op != ">" {
+			t.Fatalf("%v: %+v\n%s", err, rep, out.String())
+		}
+		own := int64(5 * time.Minute)
+		numbers, fors := map[float64]bool{}, map[int64]bool{}
+		for _, row := range rep.Rows {
+			if row.Number != 0.9 && row.ForNS != own {
+				t.Errorf("a pair off the cross: %+v", row)
+			}
+			numbers[row.Number], fors[row.ForNS] = true, true
+		}
+		if len(numbers) < 5 || len(numbers) > 9 || len(fors) < 4 || len(rep.Rows) != len(numbers)+len(fors)-1 {
+			t.Errorf("%d rows, %d numbers, %d fors: %+v", len(rep.Rows), len(numbers), len(fors), rep.Rows)
+		}
+		// Each row is what verdict says of the rule written with its number and "for".
+		checked := 0
+		fired := map[int]bool{}
+		for _, row := range rep.Rows {
+			fired[row.Chosen.Firings+row.Checked.Firings] = true
+			if row.Now {
+				continue
+			}
+			checked++
+			f := write(t, "row.yaml", grafana(strconv.FormatFloat(row.Number, 'g', -1, 64), time.Duration(row.ForNS).String()))
+			var o, e strings.Builder
+			if code := run([]string{"verdict", "--prometheus", "http://p", "--tz", "UTC", "--rules", f, "--incidents", incidents, "--since", "21d", "--step", "1m", "--json"}, &o, &e); code != 0 {
+				t.Fatalf("exit %d\n%s", code, e.String())
+			}
+			var v struct{ Rules []struct{ Firings int } }
+			if err := json.Unmarshal([]byte(o.String()), &v); err != nil || len(v.Rules) != 1 || v.Rules[0].Firings != row.Chosen.Firings+row.Checked.Firings {
+				t.Errorf("number %v for %s: verdict fired %+v, the sweep %d", row.Number, time.Duration(row.ForNS), v.Rules, row.Chosen.Firings+row.Checked.Firings)
+			}
+		}
+		if checked == 0 || len(fired) < 3 {
+			t.Errorf("%d rows checked against verdict, %d different counts of firings: the test sees little", checked, len(fired))
+		}
+		// In the text, which says the grid is a cross.
+		out.Reset()
+		errs.Reset()
+		code = run([]string{"verdict", "--prometheus", "http://p", "--tz", "UTC", "--rules", file, "--incidents", incidents, "--sweep", "CheckoutGrafanaBusy", "--since", "21d", "--step", "1m"}, &out, &errs)
+		if code != 0 || !strings.Contains(out.String(), "Numbers tried: > 0.9 as it is") || !strings.Contains(out.String(), "The grid is a cross, not every pair:") {
+			t.Errorf("text: exit %d\n%s\n%s", code, out.String(), errs.String())
 		}
 	})
 

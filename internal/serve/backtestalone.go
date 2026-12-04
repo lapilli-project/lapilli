@@ -40,6 +40,9 @@ type leftAloneHeld struct {
 	rec     *leftAlone
 	answers map[caughtAt]aloneAnswer
 	limited int
+	// seen are the catches a replay found of the incident a backtest is
+	// asked about, by the rules it replayed.
+	seen map[caughtAt][]verdict.Catch
 }
 
 // aloneAnswer is verdict.LeftAlone's answer to an incident, as a replay of
@@ -58,6 +61,58 @@ func (h *leftAloneHeld) catches(in incident.Incident) (caught, known bool) {
 		return a.caught, a.known
 	}
 	return h.rec.catches(in)
+}
+
+// aloneOf is what the rules left alone did about the one incident a backtest
+// is asked about, for its view (verdict.IncidentAlone): their catches of it,
+// as serve's record has them with how soon, and those a replay found, where
+// the record couldn't settle it; not known where neither did, or the record
+// of them wasn't read.
+func (h *leftAloneHeld) aloneOf(in incident.Incident) *verdict.IncidentAlone {
+	if h == nil || h.rec == nil {
+		return &verdict.IncidentAlone{}
+	}
+	k := caughtAt{in.ID, in.Start.Unix()}
+	caught, known := h.catches(in)
+	if !known {
+		return &verdict.IncidentAlone{}
+	}
+	out := &verdict.IncidentAlone{Known: true}
+	if !caught {
+		return out
+	}
+	out.Catches = h.rec.recorded(in)
+	for _, c := range h.seen[k] {
+		if !slices.ContainsFunc(out.Catches, func(x verdict.Catch) bool { return x.Rule == c.Rule }) {
+			out.Catches = append(out.Catches, c)
+		}
+	}
+	if len(out.Catches) == 0 {
+		// Caught, but by no catch the view can show (one of a rule that shares
+		// its name with a rule the change changes): said not known rather
+		// than missed.
+		return &verdict.IncidentAlone{}
+	}
+	return out
+}
+
+// recorded are the catches of in that serve's record holds of the rules left
+// alone, each by a rule that was the rule it is after the change over the
+// incident's time (held), none by the service graph.
+func (a *leftAlone) recorded(in incident.Incident) []verdict.Catch {
+	var out []verdict.Catch
+	for _, k := range a.by[caughtAt{in.ID, in.Start.Unix()}] {
+		// Not one of a rule the change changes, even where a rule left alone
+		// shares its name: the record can't tell which of the two caught it.
+		if len(k.Dependency) > 0 || a.changed[k.Rule] {
+			continue
+		}
+		if (a.same[k.Rule] || a.want[k.Rule] != (aloneText{})) && a.held(k.Rule, in) {
+			k.Noisy = false
+			out = append(out, k)
+		}
+	}
+	return out
 }
 
 // unfinishedCompared says a rule a backtest's own replay judged was not
@@ -86,8 +141,16 @@ func (s *Server) holdPrepared(ctx context.Context, cmp *verdict.Comparison, pr *
 		return nil, nil
 	}
 	lost := cmp.LostIncidents()
-	held := &leftAloneHeld{answers: map[caughtAt]aloneAnswer{}}
-	if len(lost) == 0 {
+	held := &leftAloneHeld{answers: map[caughtAt]aloneAnswer{}, seen: map[caughtAt][]verdict.Catch{}}
+	// The incident a backtest is asked about is held too, lost or not: what
+	// the rules left alone did about it is on both sides of its view.
+	var asked *incident.Incident
+	if pr != nil && pr.incident != nil {
+		if r, ok := cmp.Before.IncidentOf(pr.incident.ID, pr.incident.Start); ok {
+			asked = &r.Incident
+		}
+	}
+	if len(lost) == 0 && asked == nil {
 		return held, nil
 	}
 	rec, err := s.leftAloneRecord(ctx, pr, from, to, o, lost)
@@ -102,10 +165,19 @@ func (s *Server) holdPrepared(ctx context.Context, cmp *verdict.Comparison, pr *
 		return held, nil
 	}
 	var open []aloneCase
+	isLost := map[caughtAt]bool{}
+	every := slices.Clone(lost)
 	for _, in := range lost {
+		isLost[caughtAt{in.ID, in.Start.Unix()}] = true
+	}
+	if asked != nil && !isLost[caughtAt{asked.ID, asked.Start.Unix()}] {
+		every = append(every, *asked)
+	}
+	for _, in := range every {
 		caught, known, need := rec.judge(in)
+		viewOnly := !isLost[caughtAt{in.ID, in.Start.Unix()}]
 		if !caught && !known {
-			open = append(open, aloneCase{in: in, need: need})
+			open = append(open, aloneCase{in: in, need: need, viewOnly: viewOnly})
 			continue
 		}
 		// What the record settled stays so: widen reads again, and may fail
@@ -126,6 +198,10 @@ func (s *Server) holdPrepared(ctx context.Context, cmp *verdict.Comparison, pr *
 type aloneCase struct {
 	in   incident.Incident
 	need replayNeed
+	// viewOnly says the incident is the one a backtest is asked about and
+	// not one the change loses: what is left not known of it isn't one of
+	// the incidents not known for the limit (held.limited).
+	viewOnly bool
 }
 
 // aloneWindow is a span of one rule's replay and the cases it is asked for.
@@ -202,7 +278,7 @@ func (s *Server) replayLeftAlone(ctx context.Context, held *leftAloneHeld, pr *p
 	limit := func(cs []aloneCase) {
 		for _, c := range cs {
 			held.answers[caughtAt{c.in.ID, c.in.Start.Unix()}] = aloneAnswer{}
-			if !c.need.hard {
+			if !c.need.hard && !c.viewOnly {
 				held.limited++
 			}
 		}
@@ -389,7 +465,11 @@ func (s *Server) replayLeftAlone(ctx context.Context, held *leftAloneHeld, pr *p
 	for i, c := range open[:fit] {
 		incs[i] = c.in
 	}
-	caught, unclear, err := judgeAlone(rctx, ran, fs, cold, incs, o)
+	listed := map[caughtAt]bool{}
+	if pr.incident != nil {
+		listed[caughtAt{pr.incident.ID, pr.incident.Start.Unix()}] = true
+	}
+	caught, unclear, seen, err := judgeAlone(rctx, ran, fs, cold, incs, listed, o)
 	if err != nil {
 		if !stopped() {
 			return err
@@ -398,16 +478,19 @@ func (s *Server) replayLeftAlone(ctx context.Context, held *leftAloneHeld, pr *p
 		for i := range open[:fit] {
 			bad[i].failed, bad[i].unfinished = true, true
 		}
-		caught, unclear = make([]bool, fit), make([]bool, fit)
+		caught, unclear, seen = make([]bool, fit), make([]bool, fit), nil
 	}
 	for i, c := range open[:fit] {
 		k := caughtAt{c.in.ID, c.in.Start.Unix()}
 		switch {
 		case caught[i]:
 			held.answers[k] = aloneAnswer{caught: true, known: true}
+			if len(seen) > i {
+				held.seen[k] = seen[i]
+			}
 		case c.need.hard || bad[i].failed || unclear[i]:
 			held.answers[k] = aloneAnswer{}
-			if !c.need.hard && bad[i].unfinished {
+			if !c.need.hard && !c.viewOnly && bad[i].unfinished {
 				held.limited++
 			}
 		default:
@@ -425,8 +508,10 @@ func (s *Server) replayLeftAlone(ctx context.Context, held *leftAloneHeld, pr *p
 // verdict.Judge does (Report.Credit's work grows with the square of the
 // rules that caught an incident). unclear is of an incident none caught
 // that a firing on at the replay's first evaluation (cold) was about, as
-// it may have been the catch were its start known. It stops when ctx does.
-func judgeAlone(ctx context.Context, ran []rules.Rule, fs, cold []firing.Firing, incs []incident.Incident, o verdict.Options) (caught, unclear []bool, err error) {
+// it may have been the catch were its start known. Of the incidents in list
+// seen are all the rules that caught it, each with its first catch's delay,
+// not only whether one did. It stops when ctx does.
+func judgeAlone(ctx context.Context, ran []rules.Rule, fs, cold []firing.Firing, incs []incident.Incident, list map[caughtAt]bool, o verdict.Options) (caught, unclear []bool, seen [][]verdict.Catch, err error) {
 	forOf := map[string]time.Duration{}
 	for _, r := range ran {
 		forOf[r.Name] = max(forOf[r.Name], r.For)
@@ -448,20 +533,36 @@ func judgeAlone(ctx context.Context, ran []rules.Rule, fs, cold []firing.Firing,
 			cands = append(cands, i)
 		}
 	}
-	caught, unclear = make([]bool, len(incs)), make([]bool, len(incs))
+	caught, unclear, seen = make([]bool, len(incs)), make([]bool, len(incs)), make([][]verdict.Catch, len(incs))
 	for i, in := range incs {
 		if err := ctx.Err(); err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 		for _, fi := range cands {
-			if !verdict.Catches(fs[fi], in, o) {
+			c := verdict.CatchesBy(fs[fi], in, o)
+			if !c.Caught {
 				continue
 			}
 			if said := people[fi]; said != nil && slices.Contains(said.Unrelated, in.ID) {
 				continue
 			}
 			caught[i] = true
-			break
+			if !list[caughtAt{in.ID, in.Start.Unix()}] {
+				break
+			}
+			// Of an incident listed (the one a backtest is asked about),
+			// each rule's first catch with how soon: what its view shows.
+			if len(c.Dependency) > 0 {
+				continue
+			}
+			d := fs[fi].Start.Sub(in.Start)
+			if j := slices.IndexFunc(seen[i], func(x verdict.Catch) bool { return x.Rule == fs[fi].Rule }); j >= 0 {
+				if d < seen[i][j].Delay {
+					seen[i][j].Delay = d
+				}
+			} else {
+				seen[i] = append(seen[i], verdict.Catch{Rule: fs[fi].Rule, Delay: d, Linked: c.Linked, Loose: len(c.Lacked) > 0, Lacked: c.Lacked})
+			}
 		}
 		if !caught[i] {
 			for _, f := range cold {
@@ -472,7 +573,7 @@ func judgeAlone(ctx context.Context, ran []rules.Rule, fs, cold []firing.Firing,
 			}
 		}
 	}
-	return caught, unclear, nil
+	return caught, unclear, seen, nil
 }
 
 // aloneBudget is the most requests a replay of the rules left alone may

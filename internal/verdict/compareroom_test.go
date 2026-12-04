@@ -67,7 +67,7 @@ func TestCompareRooms(t *testing.T) {
 		strings.Join(r.Others, ",") != "LateRule,Steady" {
 		t.Errorf("row = %+v", r)
 	}
-	if want := (RoomTally{Looked: 2, LittleNow: 2, LittleBefore: 1}); *c.RoomCounts != want || *c.Summary.Rooms != want {
+	if want := (RoomTally{Looked: 2, LittleNow: 2, LittleBefore: 1, New: 1}); *c.RoomCounts != want || *c.Summary.Rooms != want {
 		t.Errorf("tally = %+v, summary %+v; want %+v", c.RoomCounts, c.Summary.Rooms, want)
 	}
 
@@ -170,7 +170,7 @@ func TestCompareRoomsMarkdown(t *testing.T) {
 	for _, w := range []string{"#### Still caught, with little room now\n", "| Incident | Rule | Before | Now | Also caught by |\n",
 		"| `INC-1` | `HighErrorRate` | `for 5m → 40m at most` | `for 10m → 12m at most` | `LateRule`, `Steady` |\n",
 		"Of 1 incident the changed rules still catch, looked at for room: 1 has little room now, 0 had little room before too (not listed).\n",
-		`"rooms":{"looked":1,"little_now":1,"little_before":0}`} {
+		`"rooms":{"looked":1,"little_now":1,"little_before":0,"new":1}`} {
 		if !strings.Contains(b.String(), w) {
 			t.Errorf("no %q in\n%s", w, b.String())
 		}

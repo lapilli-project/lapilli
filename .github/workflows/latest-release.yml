@@ -43,7 +43,8 @@ jobs:
     name: the Marketplace action at the latest release
     runs-on: ubuntu-latest
     steps:
-      - name: Compare
+      - name: Find the release
+        id: find
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -58,10 +59,45 @@ jobs:
           if [ -z "$commit" ]; then
             commit=$(git ls-remote https://github.com/lapilli-project/lapilli "refs/tags/$tag" | cut -f1)
           fi
-          gh api -H 'Accept: application/vnd.github.raw' \
-            "repos/lapilli-project/backtest-action/contents/action.yml?ref=$tag" > action.yml
-          if ! grep -Eq "^ +- uses: lapilli-project/lapilli/recipes/backtest@$commit( |$)" action.yml; then
-            echo "::error::the action.yml of backtest-action at $tag does not run lapilli-project/lapilli/recipes/backtest@$commit, the commit of Lapilli's $tag"
+          if ! printf '%s' "$commit" | grep -Eq '^[0-9a-f]{40}$'; then
+            echo "::error::no commit for the tag $tag of lapilli-project/lapilli"
             exit 1
           fi
-          echo "backtest-action $tag runs the commit $commit"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+      # Lapilli at the commit of the tag: what the wrapper is generated from,
+      # and the files it is published with.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ steps.find.outputs.commit }}
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Compare
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.find.outputs.tag }}
+          COMMIT: ${{ steps.find.outputs.commit }}
+        run: |
+          set -euo pipefail
+          # The whole wrapper, not a line of it: a step added before the
+          # pinned one would run too.
+          go run ./recipes/backtest/marketplace "$TAG" "$COMMIT" < recipes/backtest/action.yml > "$RUNNER_TEMP/action.yml"
+          fetch() {
+            gh api -H 'Accept: application/vnd.github.raw' "repos/lapilli-project/backtest-action/contents/$1?ref=$TAG" > "$RUNNER_TEMP/there-$1"
+          }
+          fetch action.yml
+          if ! cmp "$RUNNER_TEMP/action.yml" "$RUNNER_TEMP/there-action.yml"; then
+            echo "::error::the action.yml of backtest-action at $TAG is not what Lapilli's $TAG at $COMMIT generates"
+            exit 1
+          fi
+          for pair in README.md:recipes/backtest/marketplace/README.md SECURITY.md:recipes/backtest/marketplace/SECURITY.md LICENSE:LICENSE; do
+            name=${pair%%:*}
+            fetch "$name"
+            if ! cmp "$RUNNER_TEMP/there-$name" "${pair#*:}"; then
+              echo "::error::the $name of backtest-action at $TAG is not that of Lapilli's $TAG at $COMMIT"
+              exit 1
+            fi
+          done
+          echo "backtest-action $TAG is what the commit $COMMIT generates and holds"

@@ -22,15 +22,80 @@ const (
 	roomEach      = 5
 )
 
+// roomHeldMost is the most replays of one window kept at once, each with its
+// own "for": someone who writes incidents chooses how many "for"s are tried
+// in a window, so a few are kept, the least lately used going first, and one
+// dropped is replayed again if it is asked for again.
+const roomHeldMost = 6
+
+// roomHeld is called, when not nil, with how many replays of a window are
+// held after one is kept: a test counts them.
+var roomHeld func(n int)
+
+// replays are the firings of a rule replayed with each "for" tried in one
+// window, roomHeldMost at most.
+type replays struct {
+	by    map[time.Duration][]firing.Firing
+	order []time.Duration // the least lately used first
+}
+
+func (c *replays) get(d time.Duration) ([]firing.Firing, bool) {
+	fs, ok := c.by[d]
+	if ok {
+		i := slices.Index(c.order, d)
+		c.order = append(slices.Delete(c.order, i, i+1), d)
+	}
+	return fs, ok
+}
+
+func (c *replays) put(d time.Duration, fs []firing.Firing) {
+	if c.by == nil {
+		c.by = map[time.Duration][]firing.Firing{}
+	}
+	if _, ok := c.by[d]; !ok {
+		for len(c.order) >= roomHeldMost {
+			delete(c.by, c.order[0])
+			c.order[0] = 0
+			c.order = c.order[1:]
+		}
+		c.order = append(c.order, d)
+	}
+	c.by[d] = fs
+	if roomHeld != nil {
+		roomHeld(len(c.by))
+	}
+}
+
 // roomAsks is the most questions asked of the history in all: 2000, a
 // variable only so that a test can lower it.
 var roomAsks int64 = 2000
 
-// roomBounds are the numbers of a rule's condition whose room is looked at:
+// roomNumbersOf are the numbers of a rule's condition whose room is looked
+// at (the first few near misses look at, none of nothing), by how: read are
 // those near misses look at whose values can be read, not on the right of
-// unless and not a range's.
-func roomBounds(r rules.Rule) []rules.Bound {
-	return slices.DeleteFunc(nearBounds(r), func(b rules.Bound) bool { return !b.Values || b.Unless || b.Rest != nil })
+// unless and not a range's; replayed, the rest: one on the right of unless,
+// one of a set operation that doesn't return the values it compares, a
+// range's, whose room is replayed, not read: the rule with the number a fifth
+// stricter, caught or not. RoomsOf looks at no other, and RoomCost counts
+// no other.
+func roomNumbersOf(r rules.Rule) (read, replayed []rules.Bound) {
+	for _, b := range nearBounds(r) {
+		if b.Values && !b.Unless && b.Rest == nil {
+			read = append(read, b)
+		} else {
+			replayed = append(replayed, b)
+		}
+	}
+	return read, replayed
+}
+
+// RoomCost is how many replays of the rule's condition RoomsOf looks at a
+// rule's room with, which count toward the rules a backtest replays: the
+// rule, and one for each of its numbers it reads or replays. A caller that
+// counts them counts as RoomsOf looks.
+func RoomCost(r rules.Rule) int {
+	read, replayed := roomNumbersOf(r)
+	return 1 + len(read) + len(replayed)
 }
 
 // RoomLookedAt are the incidents of rep Rooms looks at: the first twenty
@@ -79,6 +144,10 @@ type RoomOptions struct {
 	// Incidents are the incidents looked at, of rep, in place of the first
 	// twenty a rule looked at caught; nil, those.
 	Incidents []verdict.IncidentResult
+	// MaxFor, when not 0, is the longest "for" a rule is replayed with: a
+	// rule whose next step would be longer isn't asked the history for any
+	// longer one, and has none longer.
+	MaxFor time.Duration
 }
 
 // roomKey says which incident, and which rule, a room is of: two incidents
@@ -236,16 +305,22 @@ func RoomsOf(ctx context.Context, h replay.History, versions []replay.Version, r
 						fail(err)
 						break
 					}
-					// Replayed with each "for" tried, once for all the incidents.
-					fired := map[time.Duration][]firing.Firing{}
+					// Replayed with each "for" tried, once for all the incidents, a few
+					// held at a time.
+					var fired replays
 					stop := false
 					for _, in := range w.incs {
 						// Each stretch's longest "for", the longest first, is checked by
 						// replaying the rule with it: four at most, then the way back
 						// from the longest, halved, to the rule's own.
-						guesses := verdict.RoomOfFor(in, held, w.from, every, verdict.RoomLongest, o)
+						// With a cap, a "for" past it isn't asked of the history.
+						capped := ro.MaxFor > 0 && min(verdict.NextFor(j.rule.For), verdict.RoomLongest) > ro.MaxFor
+						var guesses []verdict.ForGuess
+						if !capped {
+							guesses = verdict.RoomOfFor(in, held, w.from, every, verdict.RoomLongest, o)
+						}
 						replayed := func(d time.Duration) (fs []firing.Firing, ok bool) {
-							if fs, seen := fired[d]; seen {
+							if fs, seen := fired.get(d); seen {
 								return fs, true
 							}
 							if !ask() {
@@ -260,7 +335,7 @@ func RoomsOf(ctx context.Context, h replay.History, versions []replay.Version, r
 								stop = true
 								return nil, false
 							}
-							fired[d] = fs
+							fired.put(d, fs)
 							return fs, true
 						}
 						var best *verdict.ForGuess
@@ -314,9 +389,15 @@ func RoomsOf(ctx context.Context, h replay.History, versions []replay.Version, r
 						// Room isn't monotonic: the "for" one step longer, in whole
 						// evaluations, is replayed too, and may miss what a longer one
 						// catches.
-						f.Next = (min(verdict.NextFor(j.rule.For), verdict.RoomLongest) + every - 1) / every * every
-						if fs, ok := replayed(f.Next); ok {
-							_, f.NextCaught = verdict.FirstCatch(in, fs, o)
+						if capped {
+							// Not tried: the rule's own is all that was looked at, and
+							// nothing is known of a longer one.
+							f = verdict.RoomFor{Longest: j.rule.For, Capped: true}
+						} else {
+							f.Next = (min(verdict.NextFor(j.rule.For), verdict.RoomLongest) + every - 1) / every * every
+							if fs, ok := replayed(f.Next); ok {
+								_, f.NextCaught = verdict.FirstCatch(in, fs, o)
+							}
 						}
 						if stop {
 							break
@@ -335,7 +416,8 @@ func RoomsOf(ctx context.Context, h replay.History, versions []replay.Version, r
 					if stop {
 						break
 					}
-					for _, b := range roomBounds(j.rule) {
+					read, replayed := roomNumbersOf(j.rule)
+					for _, b := range read {
 						if !ask() {
 							stop = true
 							break
@@ -359,6 +441,39 @@ func RoomsOf(ctx context.Context, h replay.History, versions []replay.Version, r
 					}
 					if stop {
 						break
+					}
+					// A number whose values can't be read has no stricter number to
+					// find: the rule with it a fifth stricter is replayed once, for
+					// all the incidents of the window.
+					for _, b := range replayed {
+						next, ok := b.StricterOK()
+						if !ok {
+							continue // none a float holds: left out, not looked at
+						}
+						if !ask() {
+							stop = true
+							break
+						}
+						_, fs, err := replay.Fired(ctx, h, j.rule.WithBound(b, next), w.from, w.to, step)
+						if err != nil {
+							fail(err)
+							stop = true
+							break
+						}
+						for _, in := range w.incs {
+							_, caught := verdict.FirstCatch(in, fs, o)
+							room(in, j.rule, func(rm *verdict.Room) {
+								rm.ByNumber = append(rm.ByNumber, verdict.RoomNumber{Op: b.Op, Bound: b.Value, Of: b.Of, Unless: b.Unless,
+									Next: next, NextCaught: caught, Replayed: true})
+							})
+						}
+					}
+					if stop {
+						break
+					}
+					// Every part of each room of the window was worked out.
+					for _, in := range w.incs {
+						room(in, j.rule, func(rm *verdict.Room) { rm.Whole = true })
 					}
 				}
 			}

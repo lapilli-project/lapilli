@@ -403,6 +403,23 @@ func TestCompareMarkdownChangedOnly(t *testing.T) {
 		!strings.Contains(out, "| Firings of the changed rules | 4 | 2 |") {
 		t.Errorf("changed only:\n%s", out)
 	}
+	// The one incident's view holds the rules left alone: no note that they
+	// weren't replayed, in the Markdown or the text.
+	view := comparison(t)
+	view.ChangedOnly = true
+	view.IncidentChange = &IncidentCompareView{Incident: incident.Incident{ID: "INC-1"}, Change: "caught_both"}
+	view.Summarize(true)
+	b.Reset()
+	if err := CompareMarkdown(&b, view, time.UTC); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(b.String(), "weren't replayed") {
+		t.Errorf("incident view's markdown:\n%s", b.String())
+	}
+	b.Reset()
+	if err := CompareText(&b, view, time.UTC); err == nil && strings.Contains(b.String(), "weren't replayed") {
+		t.Errorf("incident view's text:\n%s", b.String())
+	}
 	alike := comparison(t)
 	alike.Incidents = nil
 	alike.Summarize(true)

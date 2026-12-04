@@ -333,7 +333,9 @@ What went wrong (with --compare, if you have them):
                       and the longest lead and an hour around it, longer
                       after it for a rule with a long "for". Every
                       incident is still judged. With --compare, each side's
-                      catches and how the change moves it. Text or --json
+                      catches and how the change moves it. Text, --json, or
+                      with --compare --markdown, the report with a section
+                      for the incident
   --impact PROMQL     an expression that returns something while users are
                       hurt, such as a 5xx ratio above 1%; its windows become
                       incidents too, so a thin incident log still works. By
@@ -442,9 +444,11 @@ Which number, which "for":
                       and "for"s over the period, and judge each pair
                       against the incidents: firings, black stones,
                       incidents caught and how soon. Of a rule with one
-                      number its condition compares a value with (not a
-                      Grafana rule's) it tries round numbers either side
-                      of its own; else only the "for", and says why. With
+                      number its condition compares a value with it
+                      tries round numbers either side of its own (a
+                      Grafana rule's as a cross: its own "for" with each
+                      number, and its own number with each "for"); else
+                      only the "for", and says why. With
                       14 days or more, the last 7 are kept apart to see
                       whether what looks best holds. It picks nothing; a
                       row is one to try in a pull request, backtested with
@@ -616,6 +620,14 @@ Output:
                       --compare, the catches the change keeps with little
                       room now that they didn't have before, within
                       --timeout
+  --fail-little-room  with --compare --room, exit 1 when a row of "Still
+                      caught, with little room now" is there: a rule that
+                      differs keeps an incident, but a step further would
+                      lose it now and wouldn't have before. A row whose room
+                      before wasn't worked out fails nothing, nor does room
+                      that wasn't looked at (--timeout, the bounds): what
+                      isn't known never fails a run, and the report says
+                      which weren't
   --extras-timeout DUR
                       let the steps after the replays take this long at most:
                       a longer "for" for the noisy rules, near misses,

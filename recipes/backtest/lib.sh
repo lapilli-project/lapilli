@@ -136,6 +136,26 @@
 #                    could go and still catch them, before and after
 #                    (lapilli's --room; default false). With LAPILLI_SERVE,
 #                    the request's room
+#   FAIL_ROOM        true (or 1), with ROOM: the job fails when a row of
+#                    "Still caught, with little room now" is there: a rule
+#                    that differs keeps an incident, but a step further
+#                    would lose it now and wouldn't have before, once the
+#                    comment says which (lapilli's --fail-little-room;
+#                    default false). A row whose room before wasn't worked
+#                    out, and rooms not looked at, fail nothing; the comment
+#                    says which. With LAPILLI_SERVE, the request's
+#                    fail_room
+#   INCIDENT         the id of one incident, as written down in INCIDENTS
+#                    (or, with LAPILLI_SERVE, as serve has it): the
+#                    comment is of that incident's hours, with a section
+#                    "ID with this change" that says whether the change
+#                    catches it still, sooner or later, loses it or gains it
+#                    (lapilli's --incident ID --compare; every rule is
+#                    replayed on both sides). With FAIL_MISSED, the job
+#                    fails when the change loses it. Not with ROOM, SWEEP,
+#                    BY_WEEK, INTERVALS or FAIL_ROOM. With LAPILLI_SERVE,
+#                    the request's incident, which serve answers for an
+#                    incident within the days its entry backtests alone
 #   SWEEP            true (or 1): the comment also sweeps the numbers
 #                    around each rule the change tunes (a rule that moves
 #                    its number, its "for" or both, nothing else of its
@@ -643,6 +663,12 @@ case ${ROOM:-false} in
   false | 0 | '') room= ;;
   *) say "ROOM $ROOM: want true or false"; exit 1 ;;
 esac
+case ${FAIL_ROOM:-false} in
+  true | 1) room_gate=1 ;;
+  false | 0 | '') room_gate= ;;
+  *) say "FAIL_ROOM $FAIL_ROOM: want true or false"; exit 1 ;;
+esac
+incident=${INCIDENT:-}
 case ${SWEEP:-false} in
   true | 1) sweep=1 ;;
   false | 0 | '') sweep= ;;
@@ -1126,6 +1152,27 @@ if [ -n "$missed_gate" ] && [ -z "$serve" ] && [ -z "${INCIDENTS:-}${IMPACT:-}$i
   say "FAIL_MISSED fails the job when the change leaves an incident caught by no rule: give the incidents, INCIDENTS or IMPACT"
   exit 1
 fi
+if [ -n "$room_gate" ] && [ -z "$room" ]; then
+  say "FAIL_ROOM fails the job on the catches a change keeps with little room now: give ROOM=true too"
+  exit 1
+fi
+if [ -n "$incident" ]; then
+  case $incident in
+    *[![:print:]]*) say "INCIDENT is an incident's id: no control character"; exit 1 ;;
+  esac
+  if [ "${#incident}" -gt 200 ]; then
+    say "INCIDENT is an incident's id: 200 characters at most"
+    exit 1
+  fi
+  if [ -n "$room$room_gate$sweep$by_week$intervals" ]; then
+    say "INCIDENT is of the hours of one incident: it goes with none of ROOM, FAIL_ROOM, SWEEP, BY_WEEK and INTERVALS, which are of weeks"
+    exit 1
+  fi
+  if [ -z "$serve" ] && [ -z "${INCIDENTS:-}" ]; then
+    say "INCIDENT is picked from the incidents written down: give INCIDENTS"
+    exit 1
+  fi
+fi
 # A sweep judges each number and "for" against what went wrong.
 if [ -n "$sweep" ] && [ -z "$serve" ] && [ -z "${INCIDENTS:-}${IMPACT:-}$incidents_given" ]; then
   say "SWEEP sweeps the numbers around a change and judges them by what went wrong: give the incidents, INCIDENTS or IMPACT"
@@ -1153,6 +1200,7 @@ unmet=
 judged=
 lost=
 missed_judged=
+room_judged=
 # trouble WHAT [LOG]: the backtest can't be what the comment shows: WHAT,
 # said in the comment, with LOG's last lines.
 problem=
@@ -1345,14 +1393,14 @@ commits() {
     return 1
   elif [ -n "${ci_head:-}" ] && [ "$head" != "$ci_head" ] && [ "$head" != "${ci_merge:-}" ]; then
     strayed=1
-    if [ -n "$strict$held$required$missed_gate$status_on" ]; then
+    if [ -n "$strict$held$required$missed_gate$room_gate$status_on" ]; then
       refused="HEAD isn't the pull request's head as the CI says, nor the CI's merge of it"
       trouble "HEAD $head is neither the pull request's head as the CI says, $ci_head, nor the CI's merge of it: the gates and the status would say of that head what was read of another commit. Check out the pull request's head commit, or the merge commit the CI made of it"
       return 1
     fi
   elif [ -n "${ci_head:-}" ] && [ "$head" = "${ci_merge:-}" ] && of=$(git -C "$repo" rev-parse --verify -q "HEAD^2^{commit}" 2>/dev/null) && [ "$of" != "$ci_head" ]; then
     strayed=1
-    if [ -n "$strict$held$required$missed_gate$status_on" ]; then
+    if [ -n "$strict$held$required$missed_gate$room_gate$status_on" ]; then
       refused="HEAD is the CI's merge of another head than the pull request's as the CI says"
       trouble "HEAD $head is the CI's merge of $of, not of the pull request's head as the CI says, $ci_head: the gates and the status would say of that head what was read of another commit. Run the job again, once the CI has merged the head, or check out the pull request's head commit"
       return 1
@@ -1390,7 +1438,7 @@ commits() {
       # of no pull request, push or workflow_run; Gitea's and Forgejo's
       # Actions, in any event) made none: HEAD a merge is one its author
       # made, its first parent any commit they chose.
-      if [ "$(git -C "$repo" rev-list --parents -n 1 HEAD 2>/dev/null | wc -w)" -gt 2 ] && [ -n "$strict$held$required$missed_gate$status_on" ] && [ -z "${ci_branch:-}" ]; then
+      if [ "$(git -C "$repo" rev-list --parents -n 1 HEAD 2>/dev/null | wc -w)" -gt 2 ] && [ -n "$strict$held$required$missed_gate$room_gate$status_on" ] && [ -z "${ci_branch:-}" ]; then
         refused="TARGET is HEAD's first parent, and the CI made no merge of a pull request"
         trouble "TARGET $TARGET is HEAD's first parent, and HEAD a merge, but the CI made no merge of a pull request (GitHub's Actions makes one in a pull request's event alone, Gitea's and Forgejo's in none): that parent is whatever commit the merge's author chose, which the gates and the status would judge the pull request against. Give TARGET or TARGET_BRANCH, the branch it goes into"
         return 1
@@ -1401,7 +1449,7 @@ commits() {
     if [ -z "$merged" ] && [ -n "${ci_branch:-}" ]; then
       TARGET_BRANCH=$ci_branch
       say "HEAD isn't the CI's merge of the pull request: compared with the branch it goes into, $TARGET_BRANCH"
-    elif [ -z "$merged" ] && [ -n "$strict$held$required$missed_gate$status_on" ]; then
+    elif [ -z "$merged" ] && [ -n "$strict$held$required$missed_gate$room_gate$status_on" ]; then
       refused="TARGET is the pull request's own commit, not the branch it goes into"
       trouble "TARGET $TARGET is HEAD's first parent, but HEAD isn't the CI's merge of the pull request: that parent is the pull request's own commit, which the gates and the status would judge it against. Give TARGET or TARGET_BRANCH, the branch it goes into, or check out the merge commit"
       return 1
@@ -1422,7 +1470,7 @@ commits() {
   # A name git would read as a tag before the branch the job means: refused,
   # a gate passed and a status set by it being whoever pushed the tag's.
   if ! ref=$(target_ref "$TARGET"); then
-    if [ -n "$strict$held$required$missed_gate$status_on" ]; then
+    if [ -n "$strict$held$required$missed_gate$room_gate$status_on" ]; then
       refused="TARGET names a tag too, which git would take for it"
     fi
     trouble "TARGET $TARGET names a tag too (refs/tags/${TARGET%%[~^]*}), which git takes before a branch of that name: give the branch in full, such as refs/remotes/origin/main, or the commit's full hash"
@@ -1910,6 +1958,12 @@ run_lapilli() {
   if [ -n "$sweep" ]; then
     set -- --sweep-changed "$@"
   fi
+  if [ -n "$room_gate" ]; then
+    set -- --fail-little-room "$@"
+  fi
+  if [ -n "$incident" ]; then
+    set -- --incident "$incident" "$@"
+  fi
   if [ -n "$promtool" ] && [ -f "$tmp/expect.head.yaml" ]; then
     # Read beside their test files, as each commit has them.
     set -- --expect "$tmp/expect/head/$EXPECT" --promtool "$promtool" "$@"
@@ -1934,7 +1988,11 @@ run_lapilli() {
   fi
   verdict=0
   rm -f "$tmp/verdict.status"
-  { "$bin" verdict "$@" --changed-only --markdown 2>&1 >"$tmp/report.md" || echo "$?" >"$tmp/verdict.status"; } | live "$tmp/lapilli.log"
+  # One incident's hours are cheap to replay whole, and a rule left alone may
+  # catch it: lapilli refuses --changed-only with --incident.
+  only=--changed-only
+  [ -z "$incident" ] || only=
+  { "$bin" verdict "$@" ${only:+"$only"} --markdown 2>&1 >"$tmp/report.md" || echo "$?" >"$tmp/verdict.status"; } | live "$tmp/lapilli.log"
   [ ! -s "$tmp/verdict.status" ] || verdict=$(cat "$tmp/verdict.status")
   # Held to the incidents (FAIL_MISSED), lapilli exits 1 once its report
   # says the change leaves one caught by no rule, and says so: that is the
@@ -1942,8 +2000,16 @@ run_lapilli() {
   # Unless a rule's replay didn't finish too, which it says, or a report
   # was sent elsewhere (--slack-webhook-file), whose failure it says only
   # in its own words: then exit 1 can't be told the gate's alone.
-  if [ "$verdict" = 1 ] && [ -n "$missed_gate" ] && [ -z "$sends" ] && [ -s "$tmp/report.md" ] &&
-    grep -qE '^lapilli verdict: the change leaves [0-9]+ incidents a rule caught before it caught by no rule \(--fail-missed\)$' "$tmp/lapilli.log" &&
+  # So does a change that leaves catches with little room now
+  # (FAIL_ROOM): its own line, read the same way.
+  gated=
+  if [ -n "$missed_gate" ] && grep -qE -e '^lapilli verdict: the change leaves [0-9]+ incidents a rule caught before it caught by no rule \(--fail-missed\)$' -e '^lapilli verdict: the change leaves incident .*, which a rule caught before it, caught by no rule \(--fail-missed\)$' "$tmp/lapilli.log"; then
+    gated=1
+  fi
+  if [ -n "$room_gate" ] && grep -qE '^lapilli verdict: the change leaves [0-9]+ catches with little room now that they didn.t have before \(--fail-little-room\)$' "$tmp/lapilli.log"; then
+    gated=1
+  fi
+  if [ "$verdict" = 1 ] && [ -n "$gated" ] && [ -z "$sends" ] && [ -s "$tmp/report.md" ] &&
     ! grep -q "didn't finish within --timeout" "$tmp/lapilli.log"; then
     verdict=0
   fi
@@ -1968,6 +2034,10 @@ run_lapilli() {
         trouble "the lapilli run has no --by-week: give LAPILLI_VERSION (or LAPILLI) a release with it, or leave BY_WEEK out" "$tmp/lapilli.said"
       elif grep -q -e 'unknown flag --room' "$tmp/lapilli.log"; then
         trouble "the lapilli run has no --room for a comparison: give LAPILLI_VERSION (or LAPILLI) a release with it, or leave ROOM out" "$tmp/lapilli.said"
+      elif grep -q -e 'unknown flag --fail-little-room' "$tmp/lapilli.log"; then
+        trouble "the lapilli run has no --fail-little-room: give LAPILLI_VERSION (or LAPILLI) a release with it, or leave FAIL_ROOM out" "$tmp/lapilli.said"
+      elif grep -q -e 'unknown flag --incident' "$tmp/lapilli.log" && [ -n "$incident" ]; then
+        trouble "the lapilli run can't give --incident with --compare --markdown: give LAPILLI_VERSION (or LAPILLI) a release with it, or leave INCIDENT out" "$tmp/lapilli.said"
       elif grep -q -e 'unknown flag --sweep-changed' "$tmp/lapilli.log"; then
         trouble "the lapilli run has no --sweep-changed: give LAPILLI_VERSION (or LAPILLI) a release with it, or leave SWEEP out" "$tmp/lapilli.said"
       elif grep -q -e 'unknown flag --intervals' "$tmp/lapilli.log"; then
@@ -2072,6 +2142,26 @@ judge() {
       lost="$unknown incidents a rule caught before the change can't be told caught or missed by lapilli serve (FAIL_MISSED=true)"
     elif [ "$unknown" -gt 0 ]; then
       lost="$unknown incidents a rule caught before the change can't be told caught or missed, as a rule after it couldn't be replayed (FAIL_MISSED=true)"
+    fi
+  fi
+  # Held to the rooms (FAIL_ROOM), a change that leaves a catch with little
+  # room now that it didn't have before fails the job, once the comment says
+  # which. What isn't known (a room before the change that wasn't worked out,
+  # rooms cut) fails nothing, and the comment says it.
+  if [ -n "$room_gate" ] && [ "$verdict" = 0 ]; then
+    case $(summary rooms.looked)/$(summary rooms.new) in
+      [0-9]*/ | [0-9]*/[0-9]*)
+        room_judged=1
+        n=$(summary rooms.new)
+        if [ "${n:-0}" -gt 0 ]; then
+          lost="${lost:+$lost; }the change leaves $n catches with little room now that they didn't have before (FAIL_ROOM=true)"
+        fi
+        ;;
+    esac
+    if [ -z "$room_judged" ] && [ -n "$serve" ]; then
+      trouble "lapilli serve's report doesn't say which catches the change leaves with little room: it needs a later lapilli"
+    elif [ -z "$room_judged" ]; then
+      trouble "the report doesn't say which catches the change leaves with little room: give LAPILLI_VERSION a release with --fail-little-room" "$tmp/lapilli.said"
     fi
   fi
   if [ "$verdict" = 0 ] && [ -n "$strict" ]; then
@@ -2202,7 +2292,7 @@ request() {
     --rawfile expect "$expect_head" --rawfile expect_before "$expect_base" \
     --arg expect_given "${expect_head#/dev/null}" --arg before_given "${expect_base#/dev/null}" --arg select "$serve_select" \
     --arg tz "$serve_tz" --arg days "$serve_days" --argjson pr "$PR" --arg commit "$head" --arg missed "$missed_gate" \
-    --arg by_week "$by_week" --arg intervals "$intervals" --arg room "$room" --arg sweep "$sweep" '
+    --arg by_week "$by_week" --arg intervals "$intervals" --arg room "$room" --arg sweep "$sweep" --arg fail_room "$room_gate" --arg incident "$incident" '
       {before: $before, after: $after}
       + (if $expect_given != "" then {expect: $expect} else {} end)
       + (if $before_given != "" then {expect_before: $expect_before} else {} end)
@@ -2214,6 +2304,8 @@ request() {
       + (if $intervals != "" then {intervals: true} else {} end)
       + (if $room != "" then {room: true} else {} end)
       + (if $sweep != "" then {sweep: true} else {} end)
+      + (if $fail_room != "" then {fail_room: true} else {} end)
+      + (if $incident != "" then {incident: $incident} else {} end)
       + {pull_request: $pr, commit: $commit}' >"$tmp/serve.json" 2>"$tmp/jq.log"; then
     trouble "the request to lapilli serve couldn't be written" "$tmp/jq.log"
     return 1
@@ -2370,6 +2462,17 @@ through_serve() {
         # fail_missed.
         if [ -n "$missed_gate" ] && grep -q 'unknown field "fail_missed"' "$tmp/serve.said"; then
           trouble "lapilli serve doesn't hold a change to the incidents (FAIL_MISSED): it needs lapilli 0.70.0 or later" "$tmp/serve.said"
+          return 1
+        fi
+        # One before the incident or the failing on room can't hold them: a
+        # request asked again without either would answer another question
+        # or fail nothing.
+        if [ -n "$incident" ] && grep -q 'unknown field "incident"' "$tmp/serve.said"; then
+          trouble "lapilli serve doesn't answer for one incident (INCIDENT): it needs a later lapilli" "$tmp/serve.said"
+          return 1
+        fi
+        if [ -n "$room_gate" ] && grep -Eq 'unknown field "(room|fail_room)"' "$tmp/serve.said"; then
+          trouble "lapilli serve doesn't hold a change to the rooms (FAIL_ROOM): it needs a later lapilli" "$tmp/serve.said"
           return 1
         fi
         # Likewise one before the weeks, the ranges, the room or the sweeps: the comment is
@@ -2570,8 +2673,11 @@ serve_report() {
 # no further (long), what is past it left out too. Lapilli writes what
 # came from the rules as code spans, each closed on its own line, and
 # outside them only its own text: letters, digits, spaces and the
-# punctuation of its tables, times and counts; a # only to start a
-# heading; <details><summary>N ...</summary> and </details>, each opened
+# punctuation of its tables, times and counts (the quotes of a "for", the
+# arrow of a row marked as the change); a # only to start a heading;
+# <details><summary>...</summary> (N changed rules ..., Week by week, Still
+# caught, with little room now (N), Around a changed rule (N rows): lapilli's
+# own words and counts) and </details>, each opened
 # and then closed, each with a blank line after it, as an HTML block runs
 # to one. Not what a host reads as a
 # mention (@), a reference (#1, !1, ~x, $1, &1, %x, GH-1), HTML or an
@@ -2610,7 +2716,7 @@ report_of_serve() {
       | if $t[-1][0] != "closed" then null
         else {plain: ([$p[0]] + [$t[] | select(.[0] == "plain") | .[1]] | join(" ")), code: ([$t[] | select(.[0] == "code") | .[1]] | join(" "))} end;
     def plain:
-      test("^[A-Za-z0-9 |:;,.\u0027+%?()*/_\u2192\u2013\u2717\u25cb\u25cf-]*$")
+      test("^[A-Za-z0-9 |:;,.\u0027\"+%?()*/_\u2190\u2192\u2013\u2717\u25cb\u25cf-]*$")
       and (test("//|www\\.|mailto:|gh-[0-9]|\\*iteration:|%[a-z0-9_\"]"; "i") | not);
     # Nothing that does not show, or moves the text around it: control
     # and format characters, line and paragraph separators, spaces but the
@@ -2627,7 +2733,7 @@ report_of_serve() {
       and ((if test("^#{1,6} ") then sub("^#{1,6} "; "") else . end | spans) as $s
         | $s != null and ($s.plain | plain) and (($table | not) or ($s.code | test("(?<!\\\\)[|]") | not)));
     def kind($table):
-      if test("^<details><summary>[0-9]+ [a-z ]+</summary>$") then "open"
+      if test("^<details><summary>([0-9]+ [a-z ]+|Week by week|Still caught, with little room now \\([0-9]+\\)|Around a changed rule \\([0-9]+ rows?\\))</summary>$") then "open"
       elif . == "</details>" then "close"
       elif ours($table) then "ours"
       else "left" end;
@@ -2635,7 +2741,7 @@ report_of_serve() {
     | ($md | length > 65536) as $long
     | (if $long then $md[:65536] | split("\n") | .[:-1] else $md | split("\n") end) as $all
     | ($all[0] // "") as $first
-    | if ($first | test("^\\[//\\]: # \\(lapilli-compare \\{[a-z0-9_\":,.+-]*\\}\\)$"))
+    | if ($first | test("^\\[//\\]: # \\(lapilli-compare \\{[A-Za-z0-9_\":,.+{}\\[\\]-]*\\}\\)$"))
         and ($first | ltrimstr("[//]: # (lapilli-compare ") | rtrimstr(")") | (try fromjson catch null) | type == "object")
       then
         $all[1:] as $rest
@@ -2865,6 +2971,10 @@ main() {
   if [ -z "$rc" ] && [ -n "$missed_gate" ] && [ -z "$missed_judged" ]; then
     say "the incidents the change leaves caught by no rule couldn't be judged (FAIL_MISSED)"
     rc=1 why="the incidents the change leaves caught by no rule couldn't be judged: the comment says why"
+  fi
+  if [ -z "$rc" ] && [ -n "$room_gate" ] && [ -z "$room_judged" ]; then
+    say "the catches the change leaves with little room now couldn't be judged (FAIL_ROOM)"
+    rc=1 why="the catches the change leaves with little room now couldn't be judged: the comment says why"
   fi
   if [ -z "$rc" ] && [ -n "$unmet$lost" ]; then
     for m in "$unmet" "$lost"; do [ -z "$m" ] || say "$m"; done

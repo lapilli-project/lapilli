@@ -37,6 +37,52 @@ sides: a longer `--since` judges against more incidents, and takes longer.
 In CI, run it on each pull request that changes the rules
 ([Pull request backtests in CI](pr-backtests.md)).
 
+### Failing on it
+
+`--fail-little-room`, with `--compare --room`, exits 1 when a row of "Still
+caught, with little room now" is there, after the report says so. A row whose
+room before wasn't worked out (`not worked out`: a part of it the side before
+never worked out, cut short, counts so too), and rooms that weren't looked at
+(cut by `--timeout`, left out past the rules a backtest replays, or off with
+`--rooms=false` through lapilli serve), fail nothing: what isn't known never
+fails a run, and the report says which weren't. A `for` whose next step is
+past the longest a request has (48 hours through lapilli serve) was not tried:
+the row says `none longer tried`, which is not little room. The summary's
+`rooms` has `new` (the rows, which is what fails), `not_known`, `over` and
+`off`.
+
+## One incident, with the change
+
+`--incident ID --compare` with `--markdown` writes the comparison of that
+incident's hours, with a section for it after the totals:
+
+```
+#### INC-12 with this change
+
+Started 2026-11-02 06:01. Caught both ways: the first catch comes 28m later after the change.
+
+|  | Caught by |
+| --- | --- |
+| Before the change | `HighErrorRate` +1m |
+| After the change | `HighErrorRate` +29m |
+```
+
+Every rule is replayed on both sides, not only those that differ. `--json`
+has it as `incident_change` and the summary's `incident` (`id`, `change`,
+`sooner_ns`); with `--fail-missed` the run fails when the change loses it.
+
+Through [lapilli serve](pr-backtests.md#through-lapilli-serve) only the rules
+that differ are replayed: the rules left alone are on both sides of the view
+as serve's record has them (a replay of them where the record can't settle
+it), each with how soon it caught the incident, and the section ends with
+"The rules left alone weren't replayed: their catches of this incident are as
+lapilli serve last judged them, on both sides". Where they can't be read for
+that incident (`left_alone: "not_known"` in `incident_change`), only the
+catches of the rules that differ are shown, the section says so, and it says
+nothing of the incident being missed both ways, gained, or caught as soon. The
+comment and the report say nothing of the other incidents of the hours, nor
+where they end.
+
 ## An incident no rule catches after the change
 
 `--fail-missed` exits 1 when the change leaves an incident a rule caught
@@ -210,9 +256,10 @@ A row better than the change on the days chosen on that holds on the last 7: > 0
   query offset, limit or placement): there is nothing around it to sweep,
   and the rule before, replayed with the rule after's settings, would be a
   rule that never was. A rule whose number changed
-  but can't be swept (a Grafana rule's, values that can't be read, a
-  condition with two numbers) isn't one either, and a Grafana rule's `for`
-  alone is. Three at most, the first by name; the line at the end says how
+  but can't be swept (values that can't be read, a condition with two
+  numbers, a Grafana range's) isn't one either; a Grafana rule's number, alone
+  or with its `for`, is, swept as a cross of its own `for` with each number
+  and its own number with each `for`, the rule before a row of its own. Three at most, the first by name; the line at the end says how
   many more there were (`sweeps_more`).
 - **What is swept.** The rule after the change, as `--sweep` sweeps a rule,
   over the comparison's period, judged against the incidents as the side

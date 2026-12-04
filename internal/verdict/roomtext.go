@@ -25,13 +25,17 @@ func roomParts(rm Room) []roomPart {
 	for i := range rm.ByNumber {
 		n := rm.ByNumber[i]
 		room := Clean(n.Compared()) + " → " + Number(n.Most) + " at most"
+		held := "reached " + Number(n.Reached)
 		switch {
+		case n.Replayed:
+			// No values were read: only the step tried, as a rule says it.
+			room, held = numberRuleCell(n), "–"
 		case n.None():
 			room = Clean(n.Compared()) + ", none stricter"
 		case n.NextMissed():
 			room += ", but " + Number(n.Next) + " misses"
 		}
-		out = append(out, roomPart{number: &rm.ByNumber[i], held: "reached " + Number(n.Reached), room: room, little: n.Little()})
+		out = append(out, roomPart{number: &rm.ByNumber[i], held: held, room: room, little: n.Little()})
 	}
 	if f := rm.ByFor; f != nil {
 		held := "–"
@@ -40,6 +44,8 @@ func roomParts(rm Room) []roomPart {
 		}
 		room := "for " + Duration(rm.For) + " → " + Duration(f.Longest) + " at most"
 		switch {
+		case f.Capped:
+			room = "for " + Duration(rm.For) + ", none longer tried"
 		case f.None(rm.For):
 			room = "for " + Duration(rm.For) + ", none longer"
 		case f.NextMissed(rm.For):

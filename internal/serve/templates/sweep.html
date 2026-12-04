@@ -12,7 +12,7 @@ to it, the front of the rows, the rule as it is first. It picks nothing. */}}
 {{with .Sweep}}{{$sw := .}}{{$open := $v.OpenProposal}}<section class="card" id="sweep-rows">
 <h2>{{t "What each would have done"}}</h2>
 <p class="period">{{t "Replayed from %s to %s." (at $loc .From) (at $loc .To)}}</p>
-<p>{{if .NumberSwept}}{{t "Numbers tried: %s %s as it is, and %d others, from %s to %s." .Op .Own .Others .Lowest .Max}}{{else}}{{t "Only the \"for\" is swept: %s." (t .WhyNot)}}{{end}}</p>
+<p>{{if .NumberSwept}}{{t "Numbers tried: %s %s as it is, and %d others, from %s to %s." .Op .Own .Others .Lowest .Max}}{{else}}{{t "Only the \"for\" is swept: %s." (t .WhyNot)}}{{end}}{{if .Cross}} {{t "The grid is a cross, not every pair: the rule's own \"for\" with each number, and its own number with each \"for\"."}}{{end}}</p>
 <p>{{if .CheckFrom.IsZero}}{{t "Nothing is held back: the period is under 14 days."}}{{else}}{{t "Rows are chosen on the days before %s; the last 7 days are kept apart, to see whether they hold." (at $loc .CheckFrom)}}{{end}}</p>
 {{if .Few}}<div class="notice status-warn"><p><span class="sign" aria-hidden="true">⚠&#xFE0E;</span> {{t "Fewer than 5 incidents are about this rule on the days chosen on (%d): what the rows catch is too few to go by, and they differ by black stones alone." .About}}</p></div>{{end}}
 {{with $open}}<p id="sweep-open" class="why">{{t "this rule has a proposal not yet finished with: one at a time"}} <a href="{{$.Link (printf "/proposals/%d" .)}}">#{{.}}</a></p>{{end}}

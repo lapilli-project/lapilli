@@ -171,6 +171,12 @@ inputs:
   room:
     description: true adds to the comment which catches the change keeps with little room now that they didn't have before, of the incidents a rule that differs still catches (lapilli's --room, with incidents or impact). With serve-url, the request's room; a serve without the field is asked again without it.
     default: "false"
+  fail-room:
+    description: true, with room, fails the job when the change leaves a catch with little room now that it didn't have before (a rule that differs still catches an incident, but a for one step longer or a number a fifth stricter would lose it), once the comment says which (lapilli's --fail-little-room). A row whose room before wasn't worked out, and rooms not looked at, fail nothing. With serve-url, the request's fail_room; a serve without the field fails the job.
+    default: "false"
+  incident:
+    description: the id of one incident, as written down in incidents (or, with serve-url, as lapilli serve has it), the comment is of that incident's hours, with a section called ID with this change that says whether the change still catches it, sooner or later, loses it or gains it (lapilli's --incident ID --compare). With fail-missed, the job fails when the change loses it. Not with room, sweep, by-week or intervals. With serve-url, the request's incident, which serve answers for an incident within the days its entry backtests alone; a serve without the field fails the job.
+    default: ""
   sweep:
     description: true adds to the comment the numbers around each rule the change tunes (a rule that moves its number, its for or both and nothing else of its condition), folded, one table a rule, three at most, the rule before among the rows, judged by the incidents, with the last 7 days kept apart (lapilli's --sweep-changed, with incidents or impact). With serve-url, the request's sweep; a serve without the field is asked again without it.
     default: "false"
@@ -239,6 +245,8 @@ runs:
         INTERVALS: ${{ inputs.intervals }}
         ROOM: ${{ inputs.room }}
         SWEEP: ${{ inputs.sweep }}
+        FAIL_ROOM: ${{ inputs.fail-room }}
+        INCIDENT: ${{ inputs.incident }}
         STATUS: ${{ inputs.status }}
         PROMTOOL: ${{ inputs.promtool }}
         GITHUB_LOGIN: ${{ inputs.login }}
