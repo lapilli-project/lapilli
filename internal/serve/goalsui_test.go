@@ -532,3 +532,39 @@ func TestGoalEditWithBadName(t *testing.T) {
 		}
 	}
 }
+
+// A goal made in the UI of a name the config file declares for another team
+// says so, on its page and in the Goals list: the file's goal is skipped,
+// and rename one of them.
+func TestGoalUIAndFileOfOneName(t *testing.T) {
+	s, path := configServer(t, configFile, nil)
+	h := s.Handler()
+	if err := s.l.PutGoal(context.Background(), ledger.Goal{Name: "quiet", Measure: "firings", AtMost: "9", EveryTeam: true}, "boss@example.com", true); err != nil {
+		t.Fatal(err)
+	}
+	if _, body := getAs(t, h, "/goals/quiet", "boss@example.com"); strings.Contains(body, "also declares a goal of this name") {
+		t.Fatalf("said before the file declares it:\n%s", body)
+	}
+	writeConfig(t, path, configFile+"goals:\n  - {name: quiet, team: payments, measure: firings, at_most: 5}\n")
+	readTwice(t, s)
+	if e := s.configShown().ErrText("en"); !strings.Contains(e, "is the UI's, for another team") {
+		t.Fatalf("the file's goal wasn't skipped: %q", e)
+	}
+	code, one := getAs(t, h, "/goals/quiet", "boss@example.com")
+	if code != 200 || !strings.Contains(one, "also declares a goal of this name, for another team. It is skipped") {
+		t.Errorf("the goal's page: %d\n%s", code, one)
+	}
+	if _, list := getAs(t, h, "/goals", "boss@example.com"); !strings.Contains(list, "the config file&#39;s goal of this name is skipped") {
+		t.Errorf("the list says nothing:\n%s", list)
+	}
+	for _, l := range []string{"ko", "ja", "es"} {
+		r := httptest.NewRequest("GET", "/goals/quiet", nil)
+		r.Header.Set("Accept-Language", l)
+		r.Header.Set("X-Forwarded-Email", "boss@example.com")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if strings.Contains(w.Body.String(), "also declares a goal") {
+			t.Errorf("%s: left in English", l)
+		}
+	}
+}

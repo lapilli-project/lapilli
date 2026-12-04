@@ -4016,7 +4016,7 @@
  "The goal is deleted, and no week is checked against it. Its tasks stay, with its name; what was told of it isn't told again if it is made again.": "목표를 삭제하면 어떤 주도 이 기준으로 확인하지 않아요. 작업은 이름과 함께 남고, 이미 알린 내용은 목표를 다시 만들어도 다시 알리지 않아요.",
  "a goal called %s is the UI's, for another team: rename one of them": "%s라는 목표는 화면에서 만든 다른 팀의 목표예요. 둘 중 하나의 이름을 바꿔 주세요",
  "a goal's name is fixed once made: %s can't be renamed %s": "목표 이름은 만든 뒤 바꿀 수 없어요. %s을(를) %s(으)로 바꿀 수 없어요",
- "a severity is plain text: no control, line-break or direction character": "심각도는 일반 텍스트예요. 제어 문자, 줄바꿈, 방향 문자는 쓸 수 없어요",
+ "a severity is plain text: no control, line-break, direction or odd space character": "심각도는 일반 텍스트예요. 제어 문자, 줄바꿈, 방향 문자, 특이한 공백은 쓸 수 없어요",
  "a team's editors make %d of its goals at most; an admin can make more": "팀 편집자는 팀 목표를 최대 %d개까지 만들 수 있어요. 더 만들려면 관리자가 필요해요",
  "at least": "이상",
  "at most": "이하",
@@ -4043,5 +4043,7 @@
  "Goal deleted.": "목표를 삭제했어요.",
  "This goal is not of the team picked.": "이 목표는 고른 팀의 것이 아니에요.",
  "Judged by Lapilli's stones alone": "Lapilli의 판정만으로 계산",
- "A team's goals are those made or declared for it, and those for each team (team set to *).": "팀의 목표는 그 팀에 만들었거나 선언한 것과, 팀마다 두는 목표(team을 * 로 설정)예요."
+ "A team's goals are those made or declared for it, and those for each team (team set to *).": "팀의 목표는 그 팀에 만들었거나 선언한 것과, 팀마다 두는 목표(team을 * 로 설정)예요.",
+ "the config file's goal of this name is skipped": "설정 파일의 같은 이름 목표는 건너뜁니다",
+ "The config file also declares a goal of this name, for another team. It is skipped while this one has the name: rename one of them.": "설정 파일도 같은 이름의 목표를 다른 팀용으로 선언했어요. 이 목표가 이름을 쓰는 동안 그쪽은 건너뜁니다. 둘 중 하나의 이름을 바꿔 주세요."
 }

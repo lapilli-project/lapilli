@@ -4016,7 +4016,7 @@
  "The goal is deleted, and no week is checked against it. Its tasks stay, with its name; what was told of it isn't told again if it is made again.": "目標を削除すると、どの週もこの基準では確認されません。タスクは名前とともに残り、すでに通知した内容は、目標を作り直しても再通知されません。",
  "a goal called %s is the UI's, for another team: rename one of them": "%s という目標は、画面で作られた別のチームのものです。どちらかの名前を変えてください",
  "a goal's name is fixed once made: %s can't be renamed %s": "目標の名前は作成後に変更できません。%s を %s に変更することはできません",
- "a severity is plain text: no control, line-break or direction character": "重大度は通常のテキストです。制御文字、改行、方向文字は使えません",
+ "a severity is plain text: no control, line-break, direction or odd space character": "重大度は通常のテキストです。制御文字、改行、方向文字、特殊な空白は使えません",
  "a team's editors make %d of its goals at most; an admin can make more": "チームの編集者が作れるチームの目標は最大 %d 件です。それ以上は管理者が作成できます",
  "at least": "以上",
  "at most": "以下",
@@ -4043,5 +4043,7 @@
  "Goal deleted.": "目標を削除しました。",
  "This goal is not of the team picked.": "この目標は選んだチームのものではありません。",
  "Judged by Lapilli's stones alone": "Lapilli の判定のみで計算",
- "A team's goals are those made or declared for it, and those for each team (team set to *).": "チームの目標は、そのチームに作成または宣言したものと、チームごとの目標（team を * に設定）です。"
+ "A team's goals are those made or declared for it, and those for each team (team set to *).": "チームの目標は、そのチームに作成または宣言したものと、チームごとの目標（team を * に設定）です。",
+ "the config file's goal of this name is skipped": "設定ファイルの同名の目標はスキップされます",
+ "The config file also declares a goal of this name, for another team. It is skipped while this one has the name: rename one of them.": "設定ファイルにも同じ名前の目標が別のチーム向けに宣言されています。この目標がその名前を使っている間はスキップされます。どちらかの名前を変えてください。"
 }

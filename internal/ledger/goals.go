@@ -280,7 +280,7 @@ func CheckGoal(g *Goal) error {
 				return invalid("critical is %d severities at most, each %d bytes at most", MaxGoalCritical, MaxGoalSeverityLen)
 			}
 			if !plainSeverity(c) {
-				return invalid("a severity is plain text: no control, line-break or direction character")
+				return invalid("a severity is plain text: no control, line-break, direction or odd space character")
 			}
 			if !slices.Contains(cs, c) {
 				cs = append(cs, c)
@@ -316,12 +316,14 @@ func CheckGoal(g *Goal) error {
 }
 
 // plainSeverity reports whether a severity is valid UTF-8 with no control
-// character, no line or paragraph separator and no format character (the
-// ones that turn text round or hide it): a severity is now an editor's to
-// write, and pages show it among text of their own.
+// character, no line or paragraph separator, no format character (the ones
+// that turn text round or hide it) and no space but U+0020, none of those
+// at either end: "critical" and "critical " (or with a no-break space) are
+// not two severities. A severity is now an editor's to write, and pages
+// show it among text of their own.
 func plainSeverity(s string) bool {
-	return utf8.ValidString(s) && strings.IndexFunc(s, func(r rune) bool {
-		return unicode.IsControl(r) || unicode.In(r, unicode.Cf, unicode.Zl, unicode.Zp)
+	return utf8.ValidString(s) && !strings.HasPrefix(s, " ") && !strings.HasSuffix(s, " ") && strings.IndexFunc(s, func(r rune) bool {
+		return unicode.IsControl(r) || unicode.In(r, unicode.Cf, unicode.Zl, unicode.Zp) || unicode.Is(unicode.Zs, r) && r != ' '
 	}) < 0
 }
 
@@ -378,6 +380,10 @@ type DeclaredGoal struct {
 	Line int
 	Bad  error
 }
+
+// GoalIsUIs is what a goal of the file is skipped with when the UI made a
+// goal of its name for another team.
+const GoalIsUIs = "a goal called %s is the UI's, for another team: rename one of them"
 
 // KindGoal is a goal, as a DeclaredError names it.
 const KindGoal = "goal"
@@ -526,7 +532,7 @@ func (l *Ledger) declareGoals(t *txn, want []DeclaredGoal, team resolver, r *Rec
 		i, there := byName[strings.TrimSpace(g.Name)]
 		if err == nil && there && !have[i].Declared && (have[i].TeamID != g.TeamID || have[i].EveryTeam != g.EveryTeam) {
 			// The UI's, for another whom: not taken over.
-			err = invalid("a goal called %s is the UI's, for another team: rename one of them", g.Name)
+			err = invalid(GoalIsUIs, g.Name)
 		}
 		if err != nil {
 			if there && have[i].Declared {

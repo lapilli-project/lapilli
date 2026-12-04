@@ -52,8 +52,11 @@ func goalCellOf(l string, w goalWeek, loc *time.Location) goalCell {
 type goalRowView struct {
 	ID, Name, Team, Measure, Target, Critical string
 	EveryTeam, Declared                       bool
-	Last                                      goalCell
-	LastWhy                                   string
+	// FileSkipped says the config file's goal of this name is skipped: the
+	// UI made this one for another team.
+	FileSkipped bool
+	Last        goalCell
+	LastWhy     string
 	// Moved says what moved its last whole week's measure besides
 	// Lapilli's own judging (docs/design/judging.md, item 3), "" for
 	// nothing.
@@ -71,6 +74,7 @@ type goalRowView struct {
 type goalPeriodRow struct {
 	ID, Name, Team, Measure, Target, Kind string
 	EveryTeam, Declared                   bool
+	FileSkipped                           bool
 	Last                                  goalCell
 	LastOcc, LastWhy                      string
 	Cells                                 []goalCell
@@ -132,6 +136,7 @@ func (s *Server) goalsOf(r *http.Request, only string) (goalsView, error) {
 	if only != "" {
 		gs = slices.DeleteFunc(slices.Clone(gs), func(g ledger.Goal) bool { return g.Name != only })
 	}
+	skipped := s.fileSkippedGoals()
 	o, err := s.owners(ctx)
 	if err != nil {
 		return goalsView{}, err
@@ -220,7 +225,9 @@ func (s *Server) goalsOf(r *http.Request, only string) (goalsView, error) {
 			shown[g.Name]++
 		}
 		if g.OverPeriod() {
-			v.Periods = append(v.Periods, s.goalPeriodRowOf(l, gl, open, seen))
+			pr := s.goalPeriodRowOf(l, gl, open, seen)
+			pr.FileSkipped = skipped[gl.Goal.Name] && !gl.Goal.Declared
+			v.Periods = append(v.Periods, pr)
 			if w, ok := gl.lastEnded(); ok && w.Why == whyByCatching {
 				v.ByCatching = true
 			}
@@ -228,7 +235,7 @@ func (s *Server) goalsOf(r *http.Request, only string) (goalsView, error) {
 			continue
 		}
 		row := goalRowView{Name: g.Name, Team: gl.TeamName(), Measure: goalMeasureText(l, g.Measure), Target: goalTarget(l, g), EveryTeam: g.EveryTeam, Declared: g.Declared,
-			Task: open[ledger.GoalKey(g.Name, teamIDOf(gl.Team))]}
+			FileSkipped: skipped[g.Name] && !g.Declared, Task: open[ledger.GoalKey(g.Name, teamIDOf(gl.Team))]}
 		if !seen[g.Name] {
 			row.ID, seen[g.Name] = "goal-"+g.Name, true
 		}

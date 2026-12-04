@@ -789,6 +789,9 @@ type configProblem struct {
 	Line int               `json:"line,omitempty"`
 	Kind string            `json:"kind"`
 	Text map[string]string `json:"text,omitempty"`
+	// Goal is the name of a goal of the file skipped because the UI made
+	// a goal of that name for another team.
+	Goal string `json:"goal,omitempty"`
 }
 
 // briefs are what a problem says to a reader who isn't an admin: its line
@@ -830,6 +833,10 @@ func problemOf(err error) configProblem {
 	switch {
 	case errors.As(err, &de):
 		p.Kind, p.Line = de.Kind, de.Line
+		var inv ledger.ErrInvalid
+		if de.Kind == ledger.KindGoal && errors.As(de.Err, &inv) && inv.Format == ledger.GoalIsUIs {
+			p.Goal = de.Name
+		}
 	case errors.As(err, &ce):
 		p.Line = ce.line
 	}
@@ -979,6 +986,22 @@ func (c *configShown) forReader(admin bool) *configShown {
 // reader is shown it.
 func (s *Server) configFor(r *http.Request) *configShown {
 	return s.shownStatus().Config.forReader(s.role(r) == admin)
+}
+
+// fileSkippedGoals are the names of the goals the file declares that are
+// skipped, the UI holding the name for another team.
+func (s *Server) fileSkippedGoals() map[string]bool {
+	c := s.configShown()
+	if c == nil {
+		return nil
+	}
+	out := map[string]bool{}
+	for _, p := range c.Problems {
+		if p.Goal != "" {
+			out[p.Goal] = true
+		}
+	}
+	return out
 }
 
 // configShown is this replica's: without --config, nil.

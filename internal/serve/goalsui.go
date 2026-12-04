@@ -240,6 +240,9 @@ type goalOneView struct {
 	Tables                                          goalsView
 	Name, TeamName, Measure, Target, Critical, Kind string
 	EveryTeam, Declared, Stones                     bool
+	// FileSkipped says the config file's goal of this name is skipped, the
+	// UI's being for another team.
+	FileSkipped bool
 	// Changed says who last kept it, and when (ChangedKnown: the log
 	// holds it); Updated is when it was kept.
 	ChangedBy    string
@@ -270,6 +273,7 @@ func (s *Server) goalPage(r *http.Request) (any, error) {
 	}
 	v := goalOneView{Tables: rows, Name: g.Name, Measure: goalMeasureText(l, g.Measure), Target: goalTarget(l, g), EveryTeam: g.EveryTeam,
 		Declared: g.Declared, Stones: g.Stones == ledger.StonesLapilli, Kind: g.Each, ChangedAt: g.Updated}
+	v.FileSkipped = !g.Declared && s.fileSkippedGoals()[g.Name]
 	if g.TeamID > 0 {
 		v.TeamName = own.byID[g.TeamID].Name
 	}
