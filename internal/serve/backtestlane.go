@@ -15,6 +15,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"lapilli.dev/internal/incident"
 	"lapilli.dev/internal/ledger"
 	"lapilli.dev/internal/prom"
 	"lapilli.dev/internal/replay"
@@ -178,7 +179,14 @@ func (s *Server) runBacktest(ctx context.Context, b ledger.Backtest, body []byte
 	// time to it: within half of what is left, and not at all with under a
 	// minute (said as cut).
 	if err == nil && pr.room && !unfinishedCompared(cmp) {
-		s.backtestRooms(rctx, cmp, pr, judged, s.backtestTimeout()-s.now().Sub(start))
+		if s.cfg.NoRooms {
+			// --rooms=false: the history is asked nothing for room, and the
+			// comment says so.
+			s.readRecording(cmp, pr)
+			cmp.SetRoomsOff()
+		} else {
+			s.backtestRooms(rctx, cmp, pr, judged, s.backtestTimeout()-s.now().Sub(start))
+		}
 	}
 	// The sweep after the room, within half of what is left then, so that
 	// neither the incidents nor the room lose time to it.
@@ -245,20 +253,7 @@ const (
 	// roomMostFor is the longest "for" a rule a backtest replays has (the
 	// request's own limit): a step beyond it isn't tried.
 	roomMostFor = 48 * time.Hour
-	// roomNumbers is how many of a rule's numbers room looks at
-	// (source's nearNumbers).
-	roomNumbers = 4
 )
-
-// roomCost is what looking at a rule's room counts toward the rules a
-// backtest replays: the rule as it stands, and a variant for each of its
-// numbers whose values can be read, as source.RoomsOf looks at them.
-func roomCost(r rules.Rule) int {
-	bs := slices.DeleteFunc(r.Bounds(), func(b rules.Bound) bool { return b.Value == 0 })
-	bs = bs[:min(len(bs), roomNumbers)]
-	bs = slices.DeleteFunc(bs, func(b rules.Bound) bool { return !b.Values || b.Unless || b.Rest != nil })
-	return 1 + len(bs)
-}
 
 // roomPicked are the incidents of rep that a rule of only caught and wasn't
 // noisy, the first twenty, and the first five rules of only that caught
@@ -290,7 +285,7 @@ func roomPicked(rep *verdict.Report, only map[string]bool) ([]verdict.IncidentRe
 // roomFits are the rules of only that room looks at that fit in avail, the
 // rules a backtest replays less those that differ, in the order the rules
 // are given; room is first and the sweep has what is left. Each counts as
-// roomCost says. left is how many rules didn't fit.
+// source.RoomCost says. left is how many rules didn't fit.
 func roomFits(rep *verdict.Report, only map[string]bool, cost map[string]int, avail int) (fits map[string]bool, spent, left int) {
 	_, pairs := roomPicked(rep, only)
 	var order []string
@@ -318,7 +313,7 @@ func roomFits(rep *verdict.Report, only map[string]bool, cost map[string]int, av
 // have within half of left, the time the backtest has left after holding
 // the change to the incidents; with less than minRoomTime of it, none is
 // looked at and the comment says it was cut. Each rule looked at counts
-// (roomCost) toward the rules a backtest replays with those that differ, so
+// (source.RoomCost) toward the rules a backtest replays with those that differ, so
 // that room learns of the history no more than a pull request that wrote
 // those rules would: what is past them is left out and said as cut, not as
 // time; what room uses the sweep doesn't have. The "for" one step longer is
@@ -343,9 +338,11 @@ func (s *Server) backtestRooms(ctx context.Context, cmp *verdict.Comparison, pr 
 			only[rc.Rule] = true
 		}
 	}
+	// Each side replays its own version of a rule: the dearer counts, as the
+	// rules a backtest replays are of one side.
 	cost := map[string]int{}
-	for _, r := range pr.came {
-		cost[r.Name] = roomCost(r)
+	for _, r := range slices.Concat(pr.gone, pr.came) {
+		cost[r.Name] = max(cost[r.Name], source.RoomCost(r))
 	}
 	fits, spent, over := roomFits(cmp.After, only, cost, backtestRules-max(len(pr.gone), len(pr.came)))
 	pr.roomSpent = spent
@@ -490,12 +487,21 @@ func (s *Server) backtestResult(ctx context.Context, cmp *verdict.Comparison, pr
 	// The one incident asked about: how the change moves it, and, held to the
 	// incidents, the only one the run fails on.
 	if pr.incident != nil {
+		// What the rules left alone did about it is on both sides of its
+		// view, as serve judged them (holdPrepared), or said not known.
+		alone := &verdict.IncidentAlone{}
+		if cmp.Before != nil {
+			if r, ok := cmp.Before.IncidentOf(pr.incident.ID, pr.incident.Start); ok {
+				alone = held.aloneOf(r.Incident)
+			}
+		}
 		switch {
 		case cmp.Summary.NothingChanged || cmp.Before == nil || cmp.After == nil:
 			cmp.SetIncidentUnchanged(pr.incident.ID)
-		case !cmp.SetIncident(pr.incident.ID, pr.incident.Start, pr.failMissed):
+		case !cmp.SetIncidentBy(pr.incident.ID, pr.incident.Start, pr.failMissed, alone):
 			return nil, "the incident isn't among those judged over its hours: try again"
 		default:
+			onlyIncident(cmp, pr.incident.ID, pr.incident.Start)
 			if !titles {
 				cmp.IncidentChange.Incident.Title = ""
 			}
@@ -569,6 +575,8 @@ func (s *Server) backtestResult(ctx context.Context, cmp *verdict.Comparison, pr
 	// How many incidents are about a swept rule is what a rule that never
 	// fired could learn which incidents its labels match from.
 	cmp.SweepNoAbout = true
+	// Of one incident's hours, not where they end.
+	cmp.NoEnd = pr.incident != nil
 	var md bytes.Buffer
 	if err := verdict.CompareMarkdown(&md, cmp, pr.loc); err != nil {
 		return nil, "its comment couldn't be written"
@@ -577,6 +585,9 @@ func (s *Server) backtestResult(ctx context.Context, cmp *verdict.Comparison, pr
 	// carries of each room the parts that are new alone.
 	keepNewRoomParts(cmp)
 	js, err := reportForPullRequest(cmp)
+	if err == nil && pr.incident != nil {
+		js, err = withoutEnd(js)
+	}
 	if err != nil {
 		return nil, "its report couldn't be written"
 	}
@@ -589,6 +600,40 @@ func (s *Server) backtestResult(ctx context.Context, cmp *verdict.Comparison, pr
 		return nil, "its result is past 1 MiB"
 	}
 	return out, ""
+}
+
+// onlyIncident leaves in the comparison the incident it is asked about alone:
+// the hours it is replayed over reach before it and past it, where other
+// incidents may be, whose ids and starts a request asked of one incident
+// must not read back.
+func onlyIncident(c *verdict.Comparison, id string, start time.Time) {
+	one := func(in incident.Incident) bool { return in.ID == id && in.Start.Equal(start) }
+	for _, rep := range []*verdict.Report{c.Before, c.After} {
+		if rep != nil {
+			rep.Incidents = slices.DeleteFunc(slices.Clone(rep.Incidents), func(r verdict.IncidentResult) bool { return !one(r.Incident) })
+		}
+	}
+	c.Incidents = slices.DeleteFunc(slices.Clone(c.Incidents), func(ic verdict.IncidentChange) bool { return !one(ic.Incident) })
+	if c.Summary != nil {
+		c.Summary.Incidents, c.Summary.IncidentsChanged = len(c.Before.Incidents), len(c.Incidents)
+	}
+}
+
+// withoutEnd is a report's JSON less where the hours of one incident end,
+// the comparison's and each side's (to): when the incident ended, and a pad
+// after.
+func withoutEnd(js []byte) ([]byte, error) {
+	var m map[string]any
+	if err := json.Unmarshal(js, &m); err != nil {
+		return nil, err
+	}
+	delete(m, "to")
+	for _, side := range []string{"before", "after", "incident_change"} {
+		if x, ok := m[side].(map[string]any); ok {
+			delete(x, "to")
+		}
+	}
+	return json.Marshal(m)
 }
 
 // keepNewRoomParts leaves in each row of rooms the parts that are little now
@@ -685,7 +730,9 @@ func reportForPullRequest(c *verdict.Comparison) ([]byte, error) {
 	// The one incident asked about: its id, its title where the entry says
 	// so, its start, and each side's catches by rule, delay and marks.
 	if ic, ok := m["incident_change"].(map[string]any); ok {
-		keepKeys(ic, "incident", "from", "to", "before", "after", "change", "sooner_ns")
+		// Not where its hours end (to), which says when it ended; its start
+		// is there, and the verdict needs no more.
+		keepKeys(ic, "incident", "from", "before", "after", "change", "sooner_ns", "left_alone")
 		keepKeys(ic["incident"], "id", "title", "start")
 		if in, ok := ic["incident"].(map[string]any); ok && in["title"] == "" {
 			delete(in, "title")

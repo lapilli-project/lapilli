@@ -227,7 +227,9 @@ And, as wanted:
   caught, with little room now" is there (`lapilli verdict --compare --room
   --fail-little-room`, [compare.md](../../docs/compare.md#failing-on-it)). A
   row whose room before wasn't worked out and rooms not looked at fail
-  nothing. With `LAPILLI_SERVE`, the request's `fail_room`.
+  nothing (nor a `for` past the 48 hours a request has, not tried, nor a serve
+  with `--rooms=false`, whose summary says `rooms.off`). With `LAPILLI_SERVE`,
+  the request's `fail_room`.
 - `INCIDENT=ID`, with `INCIDENTS`: the comment is of that one incident's
   hours, with a section "ID with this change"
   ([compare.md](../../docs/compare.md#one-incident-with-the-change)); with

@@ -2,6 +2,8 @@ package source
 
 import (
 	"context"
+	"encoding/json"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -470,6 +472,11 @@ func TestRoomsMaxFor(t *testing.T) {
 	if capped.ByFor.Next != 0 || capped.ByFor.Longest != capped.For || !capped.ByFor.None(capped.For) {
 		t.Errorf("with a cap: %+v", capped.ByFor)
 	}
+	// A step not tried is not known: it is not little room, though nothing
+	// longer was asked.
+	if !capped.ByFor.Capped || capped.ByFor.Little(capped.For) || free.ByFor.Capped {
+		t.Errorf("a \"for\" not tried past the cap: capped %+v, free %+v", capped.ByFor, free.ByFor)
+	}
 	if cappedAsked >= freeAsked {
 		t.Errorf("the history was asked %d times with a cap, as often as without (%d): a longer \"for\" was replayed", cappedAsked, freeAsked)
 	}
@@ -477,5 +484,53 @@ func TestRoomsMaxFor(t *testing.T) {
 	same, _ := run(10 * time.Minute)
 	if same.ByFor.Next != 10*time.Minute {
 		t.Errorf("within the cap: %+v", same.ByFor)
+	}
+}
+
+// firstThree answers "name > n unless ...", which roomy doesn't know, as
+// "name > n": the rule fires as its first condition says.
+type firstThree struct{ roomy }
+
+func (h *firstThree) QueryRange(ctx context.Context, expr string, start, end time.Time, step time.Duration) ([]prom.Series, error) {
+	if f := strings.Fields(expr); len(f) > 3 {
+		expr = strings.Join(f[:3], " ")
+	}
+	return h.roomy.QueryRange(ctx, expr, start, end, step)
+}
+
+// A number near the largest a float holds has none a fifth stricter (it would
+// be infinite, which JSON can't write): it is left out, not looked at, and
+// the rooms are written whole, replayed or read.
+func TestRoomsOfANumberNearTheLargestFloat(t *testing.T) {
+	o := verdict.Options{From: t0, To: t0.Add(7 * 24 * time.Hour), Lead: 15 * time.Minute, Match: []string{"service"},
+		RefireWithin: time.Hour, UnknownLen: time.Hour}
+	tue := t0.Add(24 * time.Hour)
+	incs := []incident.Incident{{ID: "INC-1", Start: tue.Add(10 * time.Hour), End: tue.Add(10*time.Hour + 30*time.Minute), Labels: incident.Labels{"service": {"checkout"}}}}
+	for _, expr := range []string{
+		"high > 0.9 unless edge > 1.7e308",
+		"high > 0.9 unless edge < -1.7e308",
+		"high > 0.9 or high > 1.7e308",
+	} {
+		rs := []rules.Rule{{Name: "High", Expr: expr, For: 5 * time.Minute}}
+		versions := []replay.Version{{Rules: rs}}
+		_, fs := replay.Run(context.Background(), &firstThree{}, versions, o.From, o.To, time.Minute, 4)
+		rep := verdict.Judge(rs, fs, incs, o)
+		rooms, _, err := RoomsOf(context.Background(), &firstThree{}, versions, rep, o, time.Minute, 1, RoomOptions{})
+		if err != nil {
+			t.Fatalf("%s: %v", expr, err)
+		}
+		if _, err := json.Marshal(rooms); err != nil {
+			t.Errorf("%s: rooms can't be written: %v", expr, err)
+		}
+		for _, rm := range rooms {
+			for _, n := range rm.ByNumber {
+				if math.IsInf(n.Next, 0) || math.IsNaN(n.Next) {
+					t.Errorf("%s: a number tried a fifth stricter is %v", expr, n.Next)
+				}
+			}
+		}
+		if len(rooms) != 1 {
+			t.Errorf("%s: %d rooms, not the one catch's", expr, len(rooms))
+		}
 	}
 }

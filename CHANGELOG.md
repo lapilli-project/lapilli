@@ -9,8 +9,19 @@
   of the incident's hours with a section "INC-12 with this change" (caught
   both ways and how much sooner or later, lost, gained, missed both ways or
   not known, each side's catches), `incident_change` in the JSON and
-  `incident` (`id`, `change`, `sooner_ns`) in the summary. Every rule is
-  replayed on both sides, as a rule left alone may catch it. The recipe has
+  `incident` (`id`, `change`, `sooner_ns`) in the summary. The command line
+  replays every rule on both sides, as a rule left alone may catch it; through
+  `lapilli serve` the rules left alone aren't replayed, and their catches of
+  the incident are on both sides of its view as serve's record has them, with
+  how soon (a replay of them where the record can't settle it, as
+  `FAIL_MISSED` has it), so that its line and its rows are true, and the
+  section says so ("The rules left alone weren't replayed: their catches of
+  this incident are as lapilli serve last judged them"). Where they can't be
+  read for it (`left_alone: "not_known"`), only the catches of the rules that
+  differ are shown, and nothing is said of the incident being missed both
+  ways, gained, or caught as soon. Of the hours it is replayed over, the
+  comment and the report say nothing of other incidents in them, nor where
+  they end. The recipe has
   `INCIDENT` (the action's `incident`), serve the request's `incident` and
   the MCP tool `compare` its `incident`; `FAIL_MISSED` fails the job when the
   change loses that incident. A serve answers for an incident within the days
@@ -22,7 +33,13 @@
   exits 1 when a row of "Still caught, with little room now" is there. A row
   whose room before wasn't worked out, and rooms cut or left out, fail
   nothing, and the comment says which weren't looked at; the summary's
-  `rooms` has `new`, `not_known` and `over`.
+  `rooms` has `new`, `not_known` and `over`. A `for` whose next step is past
+  the longest a request has (48 hours), and a part of the room that the side
+  before the change never worked out because it was cut short, are not known
+  rather than little room. With `--rooms=false` a request's `room` and
+  MCP's `compare` with `room` look at none, say "Rooms are off in this
+  serve" (`rooms.off` in the summary, `room_tally.off` in MCP), and fail
+  nothing.
 
 - A proposal's backtest in `lapilli serve` looks at the room of the catches its
   rule keeps, as `lapilli verdict --compare --room` does for the rule alone:
@@ -228,10 +245,6 @@
 
 ### Fixed
 
-- One incident's view in a pull request's backtest no longer ends with "Rules
-  left alone weren't replayed (`--changed-only`)": it holds every rule, those
-  left alone too.
-
 - The overview's heatmap shows a rule's whole name: it wraps within its cell
   and the row grows to fit, breaking between words and anywhere only in a
   long run without one, with a name column at least 8.5rem wide at 320 px, where
@@ -252,11 +265,12 @@
   the Markdown serve itself writes, with the weeks, ranges, room and sweep.
 - A pull request's backtest through `lapilli serve` with `room` looked at room
   outside the 50 rules it replays: each rule it looks at counts (one for the
-  rule, one for each of its numbers) toward them with the rules that differ,
-  the sweep having what is left, and what doesn't fit is left out and said so
-  in the comment (`rooms_cut`, the summary's `rooms.over`), not as time. A `for`
-  one step longer than the 48 hours a request has isn't tried: the rule has
-  none longer. The JSON of each row carries the parts that are new alone, not
+  rule, one for each of its numbers, those it reads and those it replays, the
+  dearer of the rule's versions before and after) toward them with the rules
+  that differ, the sweep having what is left, and what doesn't fit is left out
+  and said so in the comment (`rooms_cut`, the summary's `rooms.over`), not as
+  time. A `for` one step longer than the 48 hours a request has isn't tried,
+  and the row says none longer was tried (`capped`): not little room. The JSON of each row carries the parts that are new alone, not
   every number of the rule.
 - A pull request's backtest with `sweep` said, in `about` and in "N of M" of the
   Markdown, how many incidents were about the rule, which for a rule that
@@ -264,21 +278,25 @@
   serve.
 - A week's room kept from before an incident was rewritten while the week
   waited out a backoff was merged back when the week was caught up, and the
-  digest's cut path kept the room of an incident written down since: the room
-  of an incident changed since is worked out again, and the old one dropped.
+  digest's cut path kept the room of an incident written down since, also when
+  its near misses failed: the room of an incident changed since is worked out
+  again, and the old one dropped, while a catch-up cut short keeps the room of
+  the incidents it didn't work out and that haven't changed.
 - MCP's `compare` with `room` gave back what the history answered (how far a
   `for` or a number could go), which an agent's own PromQL could use to read
   the history; it gives what the rule says and whether a replay still caught
   the incident, as a pull request's backtest does.
 - `--rooms=false` stopped the room of the weekly digest but not that of an
   incident's backtest ("Backtest it with the rules in effect now", MCP's
-  `incident`), which asked the history for it all the same.
+  `incident`), a pull request's backtest with `room`, nor MCP's `compare` with
+  `room`, which asked the history for it all the same.
 - A bidi control in an expression a rule compares reached a room's line or a
   near miss's line on an incident's page as written, and moved the text
   around it: it is shown as `\u{202e}` now.
 - A number between 2^-1022 and 1e-300 in a rule's condition made the number
-  one step stricter NaN, which JSON can't write: it isn't a number a rule is
-  swept or looked at room for now.
+  one step stricter NaN, and one near the largest a float holds infinite,
+  which JSON can't write: it isn't a number a rule is swept or looked at room
+  for now.
 - The daily check of the Marketplace action (`latest-release.yml`) accepted a
   `backtest-action` `action.yml` that ran an extra step as long as one line
   pinned the right commit: it generates the wrapper from Lapilli at the

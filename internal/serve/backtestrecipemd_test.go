@@ -85,4 +85,31 @@ func TestBacktestRecipeKeepsServeMarkdown(t *testing.T) {
 			}
 		}
 	}
+	// The one incident, which serve's summary line names with capitals in
+	// its id (INC-1): caught both ways, lost where the run is held to the
+	// incidents, and unchanged where nothing that decides when a rule fires
+	// differs.
+	lost := strings.Replace(errorsRule, "for: 2m", "for: 3h", 1)
+	same := strings.Replace(errorsRule, "labels: {severity: page}", "labels: {severity: page}\n        annotations: {summary: x}", 1)
+	for name, c := range map[string]struct {
+		after string
+		more  map[string]any
+		line  string
+	}{
+		"incident caught both": {longer, map[string]any{"days": 3, "incident": "INC-1"}, "Caught both ways"},
+		"incident lost":        {lost, map[string]any{"days": 3, "incident": "INC-1", "fail_missed": true}, "Lost: "},
+		"incident unchanged":   {same, map[string]any{"days": 3, "incident": "INC-1"}, ""},
+	} {
+		md, _ := b.done(t, b.plain, btBody(rulesOf(errorsRule), rulesOf(c.after), c.more))
+		if !strings.Contains(strings.SplitN(md, "\n", 2)[0], `"incident":{"id":"INC-1"`) {
+			t.Errorf("%s: no incident in the summary line of\n%s", name, md)
+		}
+		kept, leaving, unusable := reportOfServe(t, md)
+		if unusable || leaving != 0 || kept != md {
+			t.Errorf("%s: unusable %t, leaving %d lines of what serve wrote:\n%s\nkept:\n%s", name, unusable, leaving, md, kept)
+		}
+		if !strings.Contains(kept, c.line) {
+			t.Errorf("%s: no %q in\n%s", name, c.line, kept)
+		}
+	}
 }

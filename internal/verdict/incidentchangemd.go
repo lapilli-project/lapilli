@@ -19,7 +19,14 @@ func incidentChangePart(v *IncidentCompareView, loc *time.Location) mdPart {
 	say := func(s string) string { return md(s, 200, false) }
 	head := fmt.Sprintf("#### %s with this change\n\nStarted %s. %s\n\n", name, v.Incident.Start.In(loc).Format("2006-01-02 15:04"), v.line(say))
 	head += mdRow([]string{"", "Caught by"}) + mdRow([]string{"---", "---"})
-	part := mdPart{head: head, foot: "\n", noun: "sides of the incident"}
+	foot := "\n"
+	switch v.LeftAlone {
+	case LeftAloneJudged:
+		foot = "\nThe rules left alone weren't replayed: their catches of this incident are as lapilli serve last judged them, on both sides.\n\n"
+	case LeftAloneNotKnown:
+		foot = "\nOnly the catches of the rules that differ are shown: what the rules left alone did about this incident isn't known.\n\n"
+	}
+	part := mdPart{head: head, foot: foot, noun: "sides of the incident"}
 	for _, side := range []struct {
 		name string
 		s    IncidentSide

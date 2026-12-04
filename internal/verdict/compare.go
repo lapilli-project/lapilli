@@ -20,6 +20,9 @@ type Comparison struct {
 	notReplayed map[string]string
 	From        time.Time `json:"from"`
 	To          time.Time `json:"to"`
+	// NoEnd says the comment doesn't say where the period ends: of one
+	// incident's hours, that is when it ended and a pad after.
+	NoEnd bool `json:"-"`
 	// Same is how many rules are alike in both.
 	Same int `json:"same"`
 	// ChangedOnly says the rules alike in both weren't replayed: the
@@ -1229,7 +1232,15 @@ func (c *Comparison) matchOf() []string {
 // wasn't held to the incidents and HoldMissed was only there to say whether a
 // rule left alone still catches it.
 func (c *Comparison) SetIncident(id string, start time.Time, keepMissed bool) bool {
-	v, ok := ViewIncidentChange(c, id, start)
+	return c.SetIncidentBy(id, start, keepMissed, nil)
+}
+
+// SetIncidentBy is SetIncident, with what the rules the change leaves alone
+// did about the incident (alone) when they weren't replayed with the others:
+// their catches are on both sides, or, where they aren't known, the view
+// says only the catches of the rules that differ are shown.
+func (c *Comparison) SetIncidentBy(id string, start time.Time, keepMissed bool, alone *IncidentAlone) bool {
+	v, ok := viewIncidentChange(c, id, start, alone)
 	if !ok {
 		return false
 	}

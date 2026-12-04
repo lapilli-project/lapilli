@@ -2741,7 +2741,7 @@ report_of_serve() {
     | ($md | length > 65536) as $long
     | (if $long then $md[:65536] | split("\n") | .[:-1] else $md | split("\n") end) as $all
     | ($all[0] // "") as $first
-    | if ($first | test("^\\[//\\]: # \\(lapilli-compare \\{[a-z0-9_\":,.+{}\\[\\]-]*\\}\\)$"))
+    | if ($first | test("^\\[//\\]: # \\(lapilli-compare \\{[A-Za-z0-9_\":,.+{}\\[\\]-]*\\}\\)$"))
         and ($first | ltrimstr("[//]: # (lapilli-compare ") | rtrimstr(")") | (try fromjson catch null) | type == "object")
       then
         $all[1:] as $rest

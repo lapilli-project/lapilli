@@ -1377,7 +1377,7 @@ type compareOut struct {
 	WeekTally *verdict.WeekTally `json:"week_tally,omitempty" jsonschema:"given with by_week: the whole weeks added up, those with fewer firings that caught nothing after the change, as many and more, those with too few to count, and left_out, the rules that differ that couldn't be replayed on a side and are in no week's count"`
 	// Rooms, RoomTally and RoomsCut are given only when asked for (room).
 	Rooms     []verdict.CompareRoom `json:"rooms,omitempty" jsonschema:"given when asked for: the incidents a rule that differs still catches after the change with little room now that it had none before: the rule's room before (not given for a rule added) and after, how far its for (by_for) and its numbers (by_number) could go and still catch the incident, and others, the other rules that aren't noisy and catch it after the change"`
-	RoomTally *verdict.RoomTally    `json:"room_tally,omitempty" jsonschema:"given with room: how many incidents a rule that differs still catches were looked at for room (looked), how many have little room now (little_now), how many of those had little room before too (little_before), and cut, true when the bounds or the time ran out before every one was looked at"`
+	RoomTally *verdict.RoomTally    `json:"room_tally,omitempty" jsonschema:"given with room: how many incidents a rule that differs still catches were looked at for room (looked), how many have little room now (little_now), how many of those had little room before too (little_before), and cut, true when the bounds or the time ran out before every one was looked at; off, true when this serve works no room out (--rooms=false) and none was looked at"`
 	RoomsCut  bool                  `json:"rooms_cut,omitempty" jsonschema:"given with room: the room wasn't worked out for every incident in time"`
 	// Sweeps, SweepTally, SweepsMore and SweepsCut are given only when asked
 	// for (sweep).
@@ -1518,7 +1518,11 @@ func (s *Server) toolCompare(ctx context.Context, _ *mcp.CallToolRequest, in com
 	if err != nil {
 		return nil, out, err
 	}
-	if in.Room {
+	roomsOff := in.Room && s.cfg.NoRooms
+	if roomsOff {
+		// --rooms=false: the history is asked nothing for room.
+		cmp.SetRoomsOff()
+	} else if in.Room {
 		// Within what the replay left of compare's time, as a backtest's
 		// room is within half of what it has left.
 		left := min(s.cfg.Timeout, compareTime) - s.now().Sub(started)
@@ -1598,6 +1602,9 @@ func (s *Server) toolCompare(ctx context.Context, _ *mcp.CallToolRequest, in com
 	}
 	if len(out.Unfinished) > 0 {
 		out.Note = fmt.Sprintf("%d rules didn't finish replaying within %s: give fewer days, or fewer rules.", len(out.Unfinished), min(s.cfg.Timeout, compareTime))
+	}
+	if roomsOff {
+		out.Note = strings.TrimSpace(out.Note + " Rooms are off in this serve (--rooms=false): none were looked at.")
 	}
 	return nil, out, nil
 }

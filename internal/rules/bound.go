@@ -899,6 +899,14 @@ func (b Bound) Stricter() float64 {
 	return at(math.Round(x))
 }
 
+// StricterOK is Stricter, and whether it is a number a float holds: a bound
+// near the largest a float holds has none a fifth stricter (it would be
+// infinite, which no JSON writes and no rule has).
+func (b Bound) StricterOK() (float64, bool) {
+	v := b.Stricter()
+	return v, !math.IsInf(v, 0) && !math.IsNaN(v)
+}
+
 // Steps are the round numbers from b, not b's own, to its Furthest, the
 // nearest first: 0.89, 0.88 … 0.72 for > 0.9.
 func (b Bound) Steps() []float64 {

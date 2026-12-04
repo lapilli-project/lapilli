@@ -84,8 +84,33 @@ type IncidentCompareView struct {
 	// negative when later.
 	Change   string         `json:"change"`
 	SoonerNS *time.Duration `json:"sooner_ns,omitempty"`
+	// LeftAlone says what the sides hold of the rules the change leaves
+	// alone, which a comparison of only the rules that differ (lapilli
+	// serve's backtests) doesn't replay: LeftAloneJudged, their catches of
+	// the incident are on both sides, as serve judged them; LeftAloneNotKnown,
+	// they couldn't be read for this incident, and only the catches of the
+	// rules that differ are shown, so that nothing is said of the incident
+	// being missed both ways, gained, or caught as soon. Blank when every
+	// rule was replayed.
+	LeftAlone string `json:"left_alone,omitempty"`
 
 	match []string
+}
+
+// What IncidentCompareView.LeftAlone says.
+const (
+	LeftAloneJudged   = "judged"
+	LeftAloneNotKnown = "not_known"
+)
+
+// IncidentAlone is what the rules a change leaves alone did about the one
+// incident a comparison is asked about, when they weren't replayed with the
+// rules that differ (lapilli serve): Known says it was read, and Catches are
+// their catches, with how long from the incident's start, none counted
+// twice. Not Known, nothing is said of them.
+type IncidentAlone struct {
+	Known   bool
+	Catches []Catch
 }
 
 // IncidentUnchangedView is the incident when the change touches nothing
@@ -171,6 +196,14 @@ func ViewIncident(r *Report, id string, start time.Time) (*IncidentView, bool) {
 // ViewIncidentChange is the comparison's verdict on the incident with this
 // id and start; false when it has no such incident.
 func ViewIncidentChange(c *Comparison, id string, start time.Time) (*IncidentCompareView, bool) {
+	return viewIncidentChange(c, id, start, nil)
+}
+
+// viewIncidentChange is ViewIncidentChange, with what the rules left alone
+// did about the incident when they weren't replayed (alone, nil when they
+// were): their catches are on both sides, and where they aren't known, the
+// view says only the catches of the rules that differ are shown.
+func viewIncidentChange(c *Comparison, id string, start time.Time, alone *IncidentAlone) (*IncidentCompareView, bool) {
 	if c.Before == nil || c.After == nil {
 		return nil, false
 	}
@@ -185,7 +218,18 @@ func ViewIncidentChange(c *Comparison, id string, start time.Time) (*IncidentCom
 	v := &IncidentCompareView{Incident: b.Incident, From: c.From, To: c.To, Before: b.side(), After: a.side(),
 		match: matchOf(c.After.Settings)}
 	dep := c.countsDependency()
-	was, now := counted(b.CaughtBy, dep), counted(a.CaughtBy, dep)
+	bc, ac := b.CaughtBy, a.CaughtBy
+	switch {
+	case alone == nil:
+	case alone.Known:
+		// The rules left alone catch it on both sides alike.
+		v.LeftAlone = LeftAloneJudged
+		bc, ac = withAlone(bc, alone.Catches), withAlone(ac, alone.Catches)
+		v.Before.CaughtBy, v.After.CaughtBy = quiet(bc), quiet(ac)
+	default:
+		v.LeftAlone = LeftAloneNotKnown
+	}
+	was, now := counted(bc, dep), counted(ac, dep)
 	// How the change moves it is decided as --fail-missed does, so what is
 	// shown is what the exit status holds: an incident the gate counts as
 	// not known isn't called lost.
@@ -204,8 +248,8 @@ func ViewIncidentChange(c *Comparison, id string, start time.Time) (*IncidentCom
 		}
 	case was && now:
 		v.Change = ChangeCaughtBoth
-		if x, ok := firstCounted(b.CaughtBy, dep); ok {
-			if y, ok := firstCounted(a.CaughtBy, dep); ok {
+		if x, ok := firstCounted(bc, dep); ok {
+			if y, ok := firstCounted(ac, dep); ok {
 				d := x.Delay - y.Delay
 				v.SoonerNS = &d
 			}
@@ -221,7 +265,32 @@ func ViewIncidentChange(c *Comparison, id string, start time.Time) (*IncidentCom
 	default:
 		v.Change = ChangeMissedBoth
 	}
+	if v.LeftAlone == LeftAloneNotKnown {
+		// What a rule left alone did isn't known: a catch by the rules that
+		// differ stands, how soon it comes may not (a rule left alone may
+		// have come sooner), and an incident they miss, or gain, may be
+		// caught by one on both sides.
+		switch v.Change {
+		case ChangeCaughtBoth:
+			v.SoonerNS = nil
+		case ChangeMissedBoth, ChangeGained:
+			v.Change = ChangeNotKnown
+		}
+	}
 	return v, true
+}
+
+// withAlone is the catches cs with those of alone that cs doesn't have, by
+// rule, the soonest first.
+func withAlone(cs, alone []Catch) []Catch {
+	out := slices.Clone(cs)
+	for _, a := range alone {
+		if !slices.ContainsFunc(out, func(c Catch) bool { return c.Rule == a.Rule }) {
+			out = append(out, a)
+		}
+	}
+	sortCatches(out)
+	return out
 }
 
 // firstCounted is the earliest catch that counts as one: by a rule's
@@ -324,12 +393,18 @@ func (v *IncidentCompareView) line(say func(string) string) string {
 		case s < 0:
 			return "Caught both ways: the first catch comes " + Duration(-s) + " later after the change."
 		}
+		if v.LeftAlone == LeftAloneNotKnown {
+			return "Caught both ways: how much sooner or later the first catch comes isn't known, as what the rules left alone did about it isn't."
+		}
 		return "Caught both ways: the first catch comes as soon."
 	case ChangeLost:
 		return "Lost: " + v.firstRule(v.Before, say) + " caught it before the change, and no rule catches it after."
 	case ChangeGained:
 		return "Gained: " + v.firstRule(v.After, say) + " catches it after the change, and no rule did before."
 	case ChangeNotKnown:
+		if v.LeftAlone == LeftAloneNotKnown && !v.Before.NotKnown && !v.After.NotKnown {
+			return "Not known: what the rules left alone did about it isn't known, so whether it is caught on either side isn't."
+		}
 		return "Not known: " + v.unknownSides() + ", so whether it is caught there isn't known."
 	case ChangeUnchanged:
 		return "Unchanged: nothing that decides when a rule fires differs, so the change can't move it."

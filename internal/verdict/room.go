@@ -52,6 +52,10 @@ type Room struct {
 	// Little says a change Lapilli itself would try (a "for" one step
 	// longer, a number a fifth stricter) would have lost the catch.
 	Little bool `json:"little,omitempty"`
+	// Whole says every part of the room was worked out: the "for" and each
+	// number looked at, read and replayed. A room of a run that was cut
+	// short may hold some of them alone. Not in the JSON.
+	Whole bool `json:"-"`
 }
 
 // RoomFor is how long a rule's "for" could have been.
@@ -70,6 +74,11 @@ type RoomFor struct {
 	// always monotonic: a longer "for" may catch what a shorter one misses.
 	Next       time.Duration `json:"next_ns,omitempty"`
 	NextCaught bool          `json:"next_caught"`
+	// Capped says the "for" one step longer was past the longest this look
+	// at room tries (RoomOptions.MaxFor), so that it wasn't tried: nothing is
+	// known of how much longer the rule's "for" could be, and it is not
+	// little room.
+	Capped bool `json:"capped,omitempty"`
 }
 
 // RoomNumber is how far a rule's number could have gone.
@@ -169,6 +178,9 @@ func (n RoomNumber) NextMissed() bool {
 // Little is whether a "for" one step longer would have lost the incident:
 // as replayed when Next says it was, else by how long Longest is.
 func (f RoomFor) Little(own time.Duration) bool {
+	if f.Capped {
+		return false // not tried: nothing is known of it
+	}
 	if f.Next != 0 {
 		return !f.NextCaught
 	}
@@ -345,7 +357,11 @@ func RoomBy(in incident.Incident, series []prom.Series, r rules.Rule, b rules.Bo
 	if ok {
 		// Room isn't monotonic: a number a fifth stricter is fired too, by each
 		// label set, the others as they are.
-		n.Next = b.Stricter()
+		next, fine := b.StricterOK()
+		if !fine {
+			return nil, RoomNumber{}, false // none a float holds: left out
+		}
+		n.Next = next
 		for _, rd := range reads {
 			if _, fine := FirstCatch(in, firingWith(r, rd.s, rd.smp, rules.Bound{Op: b.Op, Value: n.Next}, start, every), o); fine {
 				n.NextCaught = true

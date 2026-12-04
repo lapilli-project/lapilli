@@ -44,6 +44,8 @@ func roomParts(rm Room) []roomPart {
 		}
 		room := "for " + Duration(rm.For) + " → " + Duration(f.Longest) + " at most"
 		switch {
+		case f.Capped:
+			room = "for " + Duration(rm.For) + ", none longer tried"
 		case f.None(rm.For):
 			room = "for " + Duration(rm.For) + ", none longer"
 		case f.NextMissed(rm.For):

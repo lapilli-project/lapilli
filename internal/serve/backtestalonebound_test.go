@@ -142,7 +142,7 @@ func TestJudgeAloneBounded(t *testing.T) {
 	allocs := func(n int) float64 {
 		rs, fs := build(n)
 		return testing.AllocsPerRun(3, func() {
-			caught, unclear, err := judgeAlone(context.Background(), rs, fs, nil, []incident.Incident{in}, o)
+			caught, unclear, _, err := judgeAlone(context.Background(), rs, fs, nil, []incident.Incident{in}, nil, o)
 			if err != nil || !caught[0] || unclear[0] {
 				t.Fatalf("caught %v, unclear %v, %v", caught, unclear, err)
 			}
@@ -163,25 +163,25 @@ func TestJudgeAloneCold(t *testing.T) {
 	in := incident.Incident{ID: "INC-1", Start: t0, End: t0.Add(30 * time.Minute)}
 	o := verdict.Options{Lead: 15 * time.Minute, UnknownLen: time.Hour, From: t0.Add(-time.Hour), To: t0.Add(time.Hour)}
 	cold := []firing.Firing{{Rule: "Old", Start: t0.Add(-time.Hour)}}
-	caught, unclear, err := judgeAlone(context.Background(), nil, nil, cold, []incident.Incident{in}, o)
+	caught, unclear, _, err := judgeAlone(context.Background(), nil, nil, cold, []incident.Incident{in}, nil, o)
 	if err != nil || caught[0] || !unclear[0] {
 		t.Errorf("on at the start: caught %v, unclear %v, %v", caught, unclear, err)
 	}
 	// One that had ended before the incident could not have caught it.
 	cold = []firing.Firing{{Rule: "Old", Start: t0.Add(-3 * time.Hour), End: t0.Add(-2 * time.Hour)}}
-	if caught, unclear, _ = judgeAlone(context.Background(), nil, nil, cold, []incident.Incident{in}, o); caught[0] || unclear[0] {
+	if caught, unclear, _, _ = judgeAlone(context.Background(), nil, nil, cold, []incident.Incident{in}, nil, o); caught[0] || unclear[0] {
 		t.Errorf("ended before: caught %v, unclear %v", caught, unclear)
 	}
 	// A catch settles it, whatever else was on.
 	fs := []firing.Firing{{Rule: "New", Start: t0.Add(time.Minute), End: t0.Add(5 * time.Minute)}}
 	cold = []firing.Firing{{Rule: "Old", Start: t0.Add(-time.Hour)}}
-	if caught, unclear, _ = judgeAlone(context.Background(), nil, fs, cold, []incident.Incident{in}, o); !caught[0] || unclear[0] {
+	if caught, unclear, _, _ = judgeAlone(context.Background(), nil, fs, cold, []incident.Incident{in}, nil, o); !caught[0] || unclear[0] {
 		t.Errorf("caught: %v, unclear %v", caught, unclear)
 	}
 	// Past the context: stops.
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, _, err = judgeAlone(ctx, nil, fs, nil, []incident.Incident{in}, o); err == nil {
+	if _, _, _, err = judgeAlone(ctx, nil, fs, nil, []incident.Incident{in}, nil, o); err == nil {
 		t.Error("judging went on past its context")
 	}
 }

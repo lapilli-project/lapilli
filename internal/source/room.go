@@ -70,23 +70,32 @@ func (c *replays) put(d time.Duration, fs []firing.Firing) {
 // variable only so that a test can lower it.
 var roomAsks int64 = 2000
 
-// roomBounds are the numbers of a rule's condition whose room is looked at:
+// roomNumbersOf are the numbers of a rule's condition whose room is looked
+// at (the first few near misses look at, none of nothing), by how: read are
 // those near misses look at whose values can be read, not on the right of
-// unless and not a range's.
-func roomBounds(r rules.Rule) []rules.Bound {
-	return slices.DeleteFunc(nearBounds(r), func(b rules.Bound) bool { return !b.Values || b.Unless || b.Rest != nil })
+// unless and not a range's; replayed, the rest: one on the right of unless,
+// one of a set operation that doesn't return the values it compares, a
+// range's, whose room is replayed, not read: the rule with the number a fifth
+// stricter, caught or not. RoomsOf looks at no other, and RoomCost counts
+// no other.
+func roomNumbersOf(r rules.Rule) (read, replayed []rules.Bound) {
+	for _, b := range nearBounds(r) {
+		if b.Values && !b.Unless && b.Rest == nil {
+			read = append(read, b)
+		} else {
+			replayed = append(replayed, b)
+		}
+	}
+	return read, replayed
 }
 
-// roomReplayed are the numbers of a rule's condition that near misses look at
-// and room can't read the values of: one on the right of unless, one of a
-// set operation that doesn't return the values it compares, a range's. Their
-// room is replayed, not read: the rule with the number a fifth stricter,
-// caught or not.
-func roomReplayed(r rules.Rule) []rules.Bound {
-	read := roomBounds(r)
-	return slices.DeleteFunc(nearBounds(r), func(b rules.Bound) bool {
-		return slices.ContainsFunc(read, func(x rules.Bound) bool { return x.At == b.At && x.Op == b.Op })
-	})
+// RoomCost is how many replays of the rule's condition RoomsOf looks at a
+// rule's room with, which count toward the rules a backtest replays: the
+// rule, and one for each of its numbers it reads or replays. A caller that
+// counts them counts as RoomsOf looks.
+func RoomCost(r rules.Rule) int {
+	read, replayed := roomNumbersOf(r)
+	return 1 + len(read) + len(replayed)
 }
 
 // RoomLookedAt are the incidents of rep Rooms looks at: the first twenty
@@ -381,8 +390,9 @@ func RoomsOf(ctx context.Context, h replay.History, versions []replay.Version, r
 						// evaluations, is replayed too, and may miss what a longer one
 						// catches.
 						if capped {
-							// None longer: the rule's own is all that was looked at.
-							f = verdict.RoomFor{Longest: j.rule.For}
+							// Not tried: the rule's own is all that was looked at, and
+							// nothing is known of a longer one.
+							f = verdict.RoomFor{Longest: j.rule.For, Capped: true}
 						} else {
 							f.Next = (min(verdict.NextFor(j.rule.For), verdict.RoomLongest) + every - 1) / every * every
 							if fs, ok := replayed(f.Next); ok {
@@ -406,7 +416,8 @@ func RoomsOf(ctx context.Context, h replay.History, versions []replay.Version, r
 					if stop {
 						break
 					}
-					for _, b := range roomBounds(j.rule) {
+					read, replayed := roomNumbersOf(j.rule)
+					for _, b := range read {
 						if !ask() {
 							stop = true
 							break
@@ -434,12 +445,15 @@ func RoomsOf(ctx context.Context, h replay.History, versions []replay.Version, r
 					// A number whose values can't be read has no stricter number to
 					// find: the rule with it a fifth stricter is replayed once, for
 					// all the incidents of the window.
-					for _, b := range roomReplayed(j.rule) {
+					for _, b := range replayed {
+						next, ok := b.StricterOK()
+						if !ok {
+							continue // none a float holds: left out, not looked at
+						}
 						if !ask() {
 							stop = true
 							break
 						}
-						next := b.Stricter()
 						_, fs, err := replay.Fired(ctx, h, j.rule.WithBound(b, next), w.from, w.to, step)
 						if err != nil {
 							fail(err)
@@ -456,6 +470,10 @@ func RoomsOf(ctx context.Context, h replay.History, versions []replay.Version, r
 					}
 					if stop {
 						break
+					}
+					// Every part of each room of the window was worked out.
+					for _, in := range w.incs {
+						room(in, j.rule, func(rm *verdict.Room) { rm.Whole = true })
 					}
 				}
 			}

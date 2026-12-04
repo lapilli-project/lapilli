@@ -2,6 +2,7 @@ package serve
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"html/template"
@@ -12,7 +13,9 @@ import (
 	"testing"
 	"time"
 
+	"lapilli.dev/internal/prom"
 	"lapilli.dev/internal/rules"
+	"lapilli.dev/internal/source"
 	"lapilli.dev/internal/verdict"
 )
 
@@ -42,15 +45,62 @@ func TestBacktestRoomHeldToTheRules(t *testing.T) {
 	}
 }
 
-// What room uses of the rules a backtest replays the sweep doesn't have: with
-// a rule that has numbers, the pairs left are fewer.
+// What room uses of the rules a backtest replays the sweep doesn't have: a
+// rule costs one, and one more for each of the numbers RoomsOf looks at, those
+// it reads and those it replays (on the right of unless, a range's).
 func TestRoomCostCountsNumbers(t *testing.T) {
-	r := rules.Rule{Name: "R", Expr: "errors > 5 and latency > 2", For: time.Minute}
-	if got := roomCost(r); got < 2 {
-		t.Errorf("a rule with numbers costs %d", got)
+	for _, c := range []struct {
+		expr string
+		want int
+	}{
+		{"up == 0", 1},
+		{"errors > 5 and latency > 2", 3},
+		{"errors > 5 unless quiet > 3 unless calm > 2 unless idle > 1", 5},
+		{"a > 1 and b > 2 and c > 3 and d > 4 and e > 5", 5},
+	} {
+		if got := source.RoomCost(rules.Rule{Name: "R", Expr: c.expr, For: time.Minute}); got != c.want {
+			t.Errorf("%s costs %d, not %d", c.expr, got, c.want)
+		}
 	}
-	if got := roomCost(rules.Rule{Name: "R", Expr: "up == 0", For: time.Minute}); got != 1 {
-		t.Errorf("a rule with no number costs %d", got)
+}
+
+// unlessHistory answers a rule that differs from errors > 5 by what it
+// excludes as errors > 5 does, so that such a rule catches INC-1.
+type unlessHistory struct{ *history }
+
+func (u unlessHistory) QueryRange(ctx context.Context, expr string, start, end time.Time, step time.Duration) ([]prom.Series, error) {
+	if strings.HasPrefix(expr, "errors > 5 unless") {
+		expr = "errors > 5"
+	}
+	return u.history.QueryRange(ctx, expr, start, end, step)
+}
+
+// What room counts of a rule is what RoomsOf replays of it: the numbers it
+// can't read (the right of unless) too, and the dearer of the rule on either
+// side, as each side replays its own version. A rule with four numbers
+// beside 45 more that differ doesn't fit in the 50 rules a backtest replays, on
+// whichever side it is.
+func TestBacktestRoomCostIsWhatRoomsOfReplays(t *testing.T) {
+	parallel(t)
+	const chain = "      - alert: Errors\n        expr: errors > 5 unless quiet > 3 unless calm > 2 unless idle > 1\n        for: %s\n"
+	const plain = "      - alert: Errors\n        expr: errors > 5\n        for: %s\n"
+	// 46 rules that differ, none of which fires but one: the one that catches INC-1
+	// has the rules left of 50, 4, and costs 5 or 2.
+	filler := ""
+	for i := 1; i <= 45; i++ {
+		filler += fmt.Sprintf("      - alert: E%02d\n        expr: quiet > 5\n        for: 30m\n", i)
+	}
+	for name, c := range map[string]struct{ before, after string }{
+		"the side after has the numbers it can't read": {fmt.Sprintf(plain, "2m"), fmt.Sprintf(chain, "3m") + filler},
+		"the side before has them":                     {fmt.Sprintf(chain, "2m"), fmt.Sprintf(plain, "3m") + filler},
+	} {
+		b := btServingOn(t, unlessHistory{&history{}}, rulesOf(c.before))
+		_, rep := b.done(t, b.plain, btBody(rulesOf(c.before), rulesOf(c.after), map[string]any{"days": 3, "room": true}))
+		sum, _ := rep["summary"].(map[string]any)
+		tally, _ := sum["rooms"].(map[string]any)
+		if rep["rooms_cut"] != true || tally["over"] != float64(1) {
+			t.Errorf("%s: a rule that costs 5 of the 4 left fits: rooms_cut %v, tally %v", name, rep["rooms_cut"], tally)
+		}
 	}
 }
 

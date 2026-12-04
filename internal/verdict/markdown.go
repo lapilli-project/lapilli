@@ -92,7 +92,11 @@ func CompareMarkdown(w io.Writer, c *Comparison, loc *time.Location) error {
 	if c.JudgedBy == JudgedByServe {
 		by = ", judged by lapilli serve's record"
 	}
-	text(fmt.Sprintf("### Lapilli backtest, %s → %s %s%s\n\n", c.From.In(loc).Format(stamp), c.To.In(loc).Format(stamp), Zone(loc, c.From, c.To), by))
+	if c.NoEnd {
+		text(fmt.Sprintf("### Lapilli backtest, from %s %s%s\n\n", c.From.In(loc).Format(stamp), Zone(loc, c.From, c.From), by))
+	} else {
+		text(fmt.Sprintf("### Lapilli backtest, %s → %s %s%s\n\n", c.From.In(loc).Format(stamp), c.To.In(loc).Format(stamp), Zone(loc, c.From, c.To), by))
+	}
 	if s := c.pagesLine(); s != "" {
 		text(fmt.Sprintf("**%s**\n\n", s))
 	}

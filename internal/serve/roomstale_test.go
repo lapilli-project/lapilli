@@ -6,9 +6,11 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"lapilli.dev/internal/incident"
 	"lapilli.dev/internal/ledger"
 	"lapilli.dev/internal/verdict"
 )
@@ -73,5 +75,41 @@ func TestRoomNotKeptForARewrittenIncident(t *testing.T) {
 	_ = in
 	if len(kept["INC-1"]) != 0 {
 		t.Errorf("control kept a stale room too")
+	}
+}
+
+// A catch-up of a week's rooms that is cut short keeps the rooms it had for
+// the incidents it didn't work out: the history refused every question, and
+// INC-1, not written down again since, still has its room.
+func TestRoomsCatchUpCutKeepsTheRoomsItDidNotWorkOut(t *testing.T) {
+	ctx := context.Background()
+	left := new(atomic.Int64)
+	left.Store(1 << 40)
+	s, _ := keptRoomServerOn(t, refuseAfter{roomHistory{&history{}}, left}, "", nil)
+	kept, _ := s.roomsKept(ctx)
+	if len(kept["INC-1"]) != 1 {
+		t.Fatalf("setup: %+v", kept)
+	}
+	left.Store(0)
+	s.setRoomsTodoNow(t, thisWeek)
+	s.jobs(ctx, false)
+	if _, marked, _ := s.roomsTodo(ctx, ledger.Week(s.l.Day(thisWeek))); !marked {
+		t.Fatal("the catch-up wasn't cut: the history was asked")
+	}
+	if kept, _ = s.roomsKept(ctx); len(kept["INC-1"]) != 1 {
+		t.Errorf("a catch-up cut short dropped the room of an incident it didn't work out: %+v", kept)
+	}
+}
+
+// What stands of the rooms kept for a week is read from when each incident
+// was written down, whatever the near misses made of what they saw: an
+// incident written down since is not one they stand for, nor one that near
+// misses that failed left unseen.
+func TestRoomsStandingAreThoseNotWrittenDownSince(t *testing.T) {
+	rep := &verdict.Report{Incidents: []verdict.IncidentResult{{Incident: incident.Incident{ID: "A"}}, {Incident: incident.Incident{ID: "B"}}}}
+	updated := map[string]int64{"A": 100, "B": 300}
+	got := roomsStanding(rep, updated, 200)
+	if !got["A"] || got["B"] {
+		t.Errorf("standing %v: A was written down before the rooms were kept, B after", got)
 	}
 }
