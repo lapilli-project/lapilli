@@ -304,12 +304,23 @@ Of 2 incidents the changed rules still catch, looked at for room: 2 have little 
 	// Markdown: the section, and the tally in the summary line.
 	code, out, errs = lapilli("--room", "--markdown")
 	for _, w := range []string{"#### Still caught, with little room now", "| Incident | Rule | Before | Now | Also caught by |", "| `INC-7` | `AddedLate` | – | `for 50m → 59m at most` | `SameLoad`, `HeavyLoad` |",
-		`"rooms":{"looked":2,"little_now":2,"little_before":1}`, "Of 2 incidents the changed rules still catch"} {
+		`"rooms":{"looked":2,"little_now":2,"little_before":1,"new":2}`, "Of 2 incidents the changed rules still catch"} {
 		if code != 0 || !strings.Contains(out, w) {
 			t.Errorf("--room --markdown: exit %d, no %q in\n%s\n%s", code, w, out, errs)
 		}
 	}
 
+	// --fail-little-room fails the run on the rows, once it has said them,
+	// and goes with --compare --room alone.
+	code, out, errs = lapilli("--room", "--fail-little-room")
+	if code != 1 || !strings.Contains(out, "Still caught, with little room now") ||
+		!strings.Contains(errs, "lapilli verdict: the change leaves 2 catches with little room now that they didn't have before (--fail-little-room)") ||
+		!strings.Contains(out, "This run fails (--fail-little-room): 2 rows above") {
+		t.Errorf("--fail-little-room: exit %d\n%s\n%s", code, out, errs)
+	}
+	if code, _, errs = lapilli("--fail-little-room"); code != 2 || !strings.Contains(errs, "--fail-little-room") {
+		t.Errorf("--fail-little-room without --room: exit %d\n%s", code, errs)
+	}
 	// --compare takes --room and --by-week together.
 	if code, out, errs = lapilli("--room", "--by-week"); code != 0 || !strings.Contains(out, "Week by week") || !strings.Contains(out, "Still caught, with little room now") {
 		t.Errorf("--room --by-week: exit %d\n%s\n%s", code, out, errs)

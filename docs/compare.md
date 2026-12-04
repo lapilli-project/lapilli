@@ -37,6 +37,36 @@ sides: a longer `--since` judges against more incidents, and takes longer.
 In CI, run it on each pull request that changes the rules
 ([Pull request backtests in CI](pr-backtests.md)).
 
+### Failing on it
+
+`--fail-little-room`, with `--compare --room`, exits 1 when a row of "Still
+caught, with little room now" is there, after the report says so. A row whose
+room before wasn't worked out (`not worked out`), and rooms that weren't
+looked at (cut by `--timeout`, or left out past the rules a backtest
+replays), fail nothing: what isn't known never fails a run, and the report
+says which weren't. The summary's `rooms` has `new` (the rows, which is what
+fails), `not_known` and `over`.
+
+## One incident, with the change
+
+`--incident ID --compare` with `--markdown` writes the comparison of that
+incident's hours, with a section for it after the totals:
+
+```
+#### INC-12 with this change
+
+Started 2026-11-02 06:01. Caught both ways: the first catch comes 28m later after the change.
+
+|  | Caught by |
+| --- | --- |
+| Before the change | `HighErrorRate` +1m |
+| After the change | `HighErrorRate` +29m |
+```
+
+Every rule is replayed on both sides, not only those that differ. `--json`
+has it as `incident_change` and the summary's `incident` (`id`, `change`,
+`sooner_ns`); with `--fail-missed` the run fails when the change loses it.
+
 ## An incident no rule catches after the change
 
 `--fail-missed` exits 1 when the change leaves an incident a rule caught

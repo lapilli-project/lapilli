@@ -142,38 +142,19 @@ func (s *Server) backtestIncident(ctx context.Context, id string, change *incide
 			return nil, err
 		}
 	}
+	if change != nil {
+		return s.incidentChanged(ctx, in, current, after)
+	}
+	// The period, as the command line's: it starts early enough for the
+	// longest lead, and ends once the rules that fire late would have.
 	o, err := s.options(ctx)
 	if err != nil {
 		return nil, err
 	}
-	// The period, as the command line's: it starts early enough for the
-	// longest lead, and ends once the rules that fire late would have.
 	step := s.cfg.Step
-	until := s.now().Add(-s.cfg.Settle).Truncate(step).UTC()
-	from := in.Start.Add(-o.MaxLead() - time.Hour).Truncate(step)
-	to := verdict.IncidentTo(in.EndOr(o.UnknownLen), verdict.IncidentPad(step, current, after), step, until)
+	from, to := s.incidentHours(in, o, current, after)
 	within := min(s.cfg.Timeout, compareTime)
 	out := &incidentBacktest{Unreplayed: []string{}, end: in.EndOr(o.UnknownLen).Sub(in.Start)}
-	if change != nil {
-		_, gone, came := source.Split(current, after)
-		if len(gone)+len(came) == 0 {
-			out.Unchanged = verdict.ViewIncidentUnchanged(in.Incident)
-			return out, nil
-		}
-		// Every rule is replayed on both sides, not only the one changed:
-		// another may catch the incident either way.
-		cmp, err := s.replayCompared(ctx, s.h, s.cfg.Parallel, current, after, 0, from, to, within, o)
-		if err != nil {
-			return nil, err
-		}
-		v, ok := verdict.ViewIncidentChange(cmp, in.ID, in.Start)
-		if !ok {
-			return nil, errors.New("the incident isn't among those judged over its hours: try again")
-		}
-		out.Change = v
-		out.Unreplayed, out.unreplayed = unreplayedRules(cmp.After)
-		return out, nil
-	}
 	rctx, cancel := context.WithTimeout(s.askedFor(ctx), within)
 	defer cancel()
 	ran, fired := replay.RunEach(rctx, s.h, [][]replay.Version{{{Rules: current}}}, from, to, step, s.cfg.Parallel)
@@ -208,6 +189,46 @@ func (s *Server) backtestIncident(ctx context.Context, id string, change *incide
 	}
 	out.View = v
 	out.Unreplayed, out.unreplayed = unreplayedRules(rep)
+	return out, nil
+}
+
+// incidentHours is the period of one incident's backtest, as the command
+// line's: from its start less the longest lead and an hour, to its end and
+// an hour or what the rules that fire late need (verdict.IncidentPad), and no
+// later than now less --settle.
+func (s *Server) incidentHours(in ledger.Incident, o verdict.Options, sets ...[]rules.Rule) (time.Time, time.Time) {
+	step := s.cfg.Step
+	until := s.now().Add(-s.cfg.Settle).Truncate(step).UTC()
+	from := in.Start.Add(-o.MaxLead() - time.Hour).Truncate(step)
+	return from, verdict.IncidentTo(in.EndOr(o.UnknownLen), verdict.IncidentPad(step, sets...), step, until)
+}
+
+// incidentChanged is the incident's backtest with the rules in effect
+// (current) and with after, which the change makes of them, every rule
+// replayed on both sides: another may catch the incident either way. The
+// caller holds s.comparing.
+func (s *Server) incidentChanged(ctx context.Context, in ledger.Incident, current, after []rules.Rule) (*incidentBacktest, error) {
+	o, err := s.options(ctx)
+	if err != nil {
+		return nil, err
+	}
+	from, to := s.incidentHours(in, o, current, after)
+	out := &incidentBacktest{Unreplayed: []string{}, end: in.EndOr(o.UnknownLen).Sub(in.Start)}
+	_, gone, came := source.Split(current, after)
+	if len(gone)+len(came) == 0 {
+		out.Unchanged = verdict.ViewIncidentUnchanged(in.Incident)
+		return out, nil
+	}
+	cmp, err := s.replayCompared(ctx, s.h, s.cfg.Parallel, current, after, 0, from, to, min(s.cfg.Timeout, compareTime), o)
+	if err != nil {
+		return nil, err
+	}
+	v, ok := verdict.ViewIncidentChange(cmp, in.ID, in.Start)
+	if !ok {
+		return nil, errors.New("the incident isn't among those judged over its hours: try again")
+	}
+	out.Change = v
+	out.Unreplayed, out.unreplayed = unreplayedRules(cmp.After)
 	return out, nil
 }
 

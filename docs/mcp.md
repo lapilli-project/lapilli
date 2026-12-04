@@ -38,6 +38,8 @@ came out as predicted (`as_predicted`) and how many fired more
 the rules: they say how far a backtest here has held, not whether this one
 will.
 
+With `incident` (an incident's id as serve has it written down), `compare` answers for that incident alone: the period is its hours, every rule is replayed on both sides, and the answer is `incident_change` (`change` is `caught_both`, `lost`, `gained`, `missed_both` or `not_known`, `sooner_ns` how much sooner the first catch comes, negative for later, and each side's catches), or `incident_unchanged` when nothing that decides when a rule fires differs. It goes with none of `room`, `sweep`, `by_week` and `days`.
+
 With `by_week: true`, `compare` also answers with `by_week`, the
 comparison cut by week as `lapilli verdict --compare --by-week` cuts it
 ([compare.md](compare.md#week-by-week)): each week's firings, those that

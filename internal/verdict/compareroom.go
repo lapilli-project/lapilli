@@ -65,6 +65,12 @@ type RoomTally struct {
 	// Over is how many rules weren't looked at for room because the rules a
 	// backtest replays ran out (lapilli serve), not time: said apart.
 	Over int `json:"over,omitempty"`
+	// New are the rows of the table: little room now that the rule's room
+	// before the change wasn't little; they are what --fail-little-room
+	// fails on. NotKnown are the rows whose room before wasn't worked out:
+	// nothing is known of how it was, so they fail nothing.
+	New      int `json:"new,omitempty"`
+	NotKnown int `json:"not_known,omitempty"`
 }
 
 // SetRoomsOver says n rules a change touches weren't looked at for room: the
@@ -163,10 +169,29 @@ func (c *Comparison) SetRooms(before, after []Room, cut, beforeCut bool) {
 			}
 		}
 	}
+	for _, r := range c.Rooms {
+		if r.BeforeCut {
+			t.NotKnown++
+		} else {
+			t.New++
+		}
+	}
 	c.RoomCounts = t
 	if c.Summary != nil {
 		c.Summary.Rooms = t
 	}
+}
+
+// LittleRoomNew is how many rows of rooms --fail-little-room fails the run
+// on: a rule that still catches an incident with little room now that it
+// didn't have before. A row whose room before wasn't worked out isn't
+// counted, nor are the rooms that weren't looked at (cut for time or by the
+// rules a backtest replays): what isn't known fails nothing.
+func (c *Comparison) LittleRoomNew() int {
+	if c.RoomCounts == nil {
+		return 0
+	}
+	return c.RoomCounts.New
 }
 
 // RoomsFromRuleOnly strips from the rooms what came out of the history:
@@ -271,12 +296,32 @@ func (c *Comparison) roomRowCells(cell func(string) string, also func([]string) 
 
 // roomsClosing is the line that says how many incidents were looked at
 // and how many had little room.
-func (c *Comparison) roomsClosing() string {
+func (c *Comparison) roomsClosing(markdown bool) string {
 	t := c.RoomCounts
 	s := fmt.Sprintf("Of %s the changed rules still catch, looked at for room: %d %s little room now, %d had little room before too (not listed).",
 		plural(t.Looked, "incident", "incidents"), t.LittleNow, noun(t.LittleNow, "has", "have"), t.LittleBefore)
 	if t.Over > 0 {
 		s += fmt.Sprintf(" %s left out of the room: past the rules a backtest replays.", plural(t.Over, "rule was", "rules were"))
+	}
+	if t.NotKnown > 0 {
+		s += fmt.Sprintf(" The room before the change wasn't worked out for %s above: whether it was little then isn't known.", plural(t.NotKnown, "row", "rows"))
+	}
+	if c.FailLittleRoom {
+		switch {
+		case t.New > 0:
+			s += fmt.Sprintf(" This run fails (--fail-little-room): %s above have little room now that they didn't have before.", plural(t.New, "row", "rows"))
+			if markdown {
+				s = strings.Replace(s, "This run fails (--fail-little-room)", "**This run fails** (`--fail-little-room`)", 1)
+			}
+		default:
+			s += " Nothing here fails (--fail-little-room)."
+			if markdown {
+				s = strings.Replace(s, "(--fail-little-room)", "(`--fail-little-room`)", 1)
+			}
+		}
+		if t.Cut || t.Over > 0 {
+			s += " What wasn't looked at for room fails nothing."
+		}
 	}
 	if t.Cut {
 		s += " The room wasn't worked out in time for every incident."
@@ -327,14 +372,14 @@ func roomsText(w io.Writer, c *Comparison) error {
 			return err
 		}
 	}
-	_, err := fmt.Fprintln(w, c.roomsClosing())
+	_, err := fmt.Fprintln(w, c.roomsClosing(false))
 	return err
 }
 
 // roomsMarkdown is the rooms as a part of the comment, folded in <details>
 // past roomsFold rows.
 func roomsMarkdown(c *Comparison) mdPart {
-	closing := c.roomsClosing() + "\n\n"
+	closing := c.roomsClosing(true) + "\n\n"
 	rows := c.roomRowCells(func(s string) string {
 		if s == "–" {
 			return s // nothing before: no text of a rule's

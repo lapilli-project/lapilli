@@ -110,6 +110,14 @@ type Comparison struct {
 	// it: serve's pull request backtest sets it, as a rule that never fired
 	// would otherwise say which incidents match its labels.
 	SweepNoAbout bool `json:"-"`
+	// IncidentChange is the comparison's verdict on the one incident
+	// --incident asks about (SetIncident): the report of that incident's
+	// hours, as the comment's section "INC-12 with this change" and the
+	// JSON's incident_change.
+	IncidentChange *IncidentCompareView `json:"incident_change,omitempty"`
+	// FailLittleRoom says the run is held to the rooms (--fail-little-room):
+	// the comment says it fails when a row of them is new.
+	FailLittleRoom bool `json:"-"`
 	// TrackRecord is how the changes to rules lapilli serve measured came
 	// out against their backtests, when it is given: set by serve for a
 	// pull request backtested through it and for its MCP's compare, never
@@ -295,6 +303,18 @@ type Summary struct {
 	// those with a row better than the change that holds. Left out without
 	// --sweep-changed.
 	Sweeps *SweepTally `json:"sweeps,omitempty"`
+	// Incident is how the change moves the one incident --incident names
+	// (SetIncident). Left out without --incident.
+	Incident *IncidentSummary `json:"incident,omitempty"`
+}
+
+// IncidentSummary is how a change moves the one incident a comparison was
+// asked about: the incident's id, one of the Change constants, and, caught
+// both ways, how much sooner the first catch comes (negative: later).
+type IncidentSummary struct {
+	ID       string         `json:"id"`
+	Change   string         `json:"change"`
+	SoonerNS *time.Duration `json:"sooner_ns,omitempty"`
 }
 
 // Summarize sets c.Summary from the rest of c; incidents says whether
@@ -1196,4 +1216,63 @@ func (c *Comparison) matchOf() []string {
 		return matchOf(c.Before.Settings)
 	}
 	return nil
+}
+
+// SetIncident sets the comparison's verdict on the incident with this id
+// and start (IncidentChange, Summary.Incident), false when it has no such
+// incident. Call it after Summarize and after HoldMissed when the run is held
+// to the incidents. Of the incidents HoldMissed found missed only this one is
+// kept, so that a run asked about one incident fails on it alone, and the
+// summary's counts are of it; with keepMissed false none is kept, as the run
+// wasn't held to the incidents and HoldMissed was only there to say whether a
+// rule left alone still catches it.
+func (c *Comparison) SetIncident(id string, start time.Time, keepMissed bool) bool {
+	v, ok := ViewIncidentChange(c, id, start)
+	if !ok {
+		return false
+	}
+	c.IncidentChange = v
+	if c.Summary == nil {
+		return true
+	}
+	c.Summary.Incident = &IncidentSummary{ID: id, Change: v.Change, SoonerNS: v.SoonerNS}
+	if c.Missed != nil {
+		key := keyOf(v.Incident)
+		only := func(list []IncidentChange) []IncidentChange {
+			var out []IncidentChange
+			for _, m := range list {
+				if keepMissed && keyOf(m.Incident) == key {
+					out = append(out, m)
+				}
+			}
+			return out
+		}
+		c.Missed, c.MissedByDependency = only(c.Missed), only(c.MissedByDependency)
+		if c.Missed == nil {
+			c.Missed = []IncidentChange{}
+		}
+		unknown := keepMissed && c.missedUnknown[key]
+		c.missedUnknown = nil
+		if unknown {
+			c.missedUnknown = map[incidentKey]bool{key: true}
+		}
+		c.Summary.IncidentsMissed, c.Summary.MissedNotKnown = len(c.Missed), 0
+		if unknown {
+			c.Summary.MissedNotKnown = 1
+		}
+		if !keepMissed {
+			c.Missed, c.MissedByDependency = nil, nil
+			c.Summary.MissedChecked, c.Summary.MissedLimited = false, 0
+		}
+	}
+	return true
+}
+
+// SetIncidentUnchanged says of a comparison with nothing that decides when a
+// rule fires differing that the incident --incident asks about can't be moved
+// by it, and nothing was replayed.
+func (c *Comparison) SetIncidentUnchanged(id string) {
+	if c.Summary != nil {
+		c.Summary.Incident = &IncidentSummary{ID: id, Change: ChangeUnchanged}
+	}
 }

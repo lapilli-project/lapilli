@@ -223,6 +223,17 @@ And, as wanted:
   it could go. A serve that doesn't know a field (`by_week`, `intervals`,
   `room` or `sweep`) refuses the request naming it; the recipe says so and
   asks again without that field alone, four times at most.
+- `FAIL_ROOM=true` (or `1`), with `ROOM`: the job fails when a row of "Still
+  caught, with little room now" is there (`lapilli verdict --compare --room
+  --fail-little-room`, [compare.md](../../docs/compare.md#failing-on-it)). A
+  row whose room before wasn't worked out and rooms not looked at fail
+  nothing. With `LAPILLI_SERVE`, the request's `fail_room`.
+- `INCIDENT=ID`, with `INCIDENTS`: the comment is of that one incident's
+  hours, with a section "ID with this change"
+  ([compare.md](../../docs/compare.md#one-incident-with-the-change)); with
+  `FAIL_MISSED` the job fails when the change loses it. Not with `ROOM`,
+  `SWEEP`, `BY_WEEK` or `INTERVALS`. With `LAPILLI_SERVE`, the request's
+  `incident`, for an incident within the days serve's entry backtests.
 - `SWEEP=true` (or `1`): the comment also has "Around the changed rules":
   for each rule the change tunes (it moves its number, its `for` or both
   and nothing else of its condition), three at most, a folded table of

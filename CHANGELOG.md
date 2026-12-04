@@ -4,6 +4,26 @@
 
 ### Added
 
+- One incident in a pull request's backtest, through `lapilli serve` too:
+  `lapilli verdict --incident ID --compare --markdown` writes the comparison
+  of the incident's hours with a section "INC-12 with this change" (caught
+  both ways and how much sooner or later, lost, gained, missed both ways or
+  not known, each side's catches), `incident_change` in the JSON and
+  `incident` (`id`, `change`, `sooner_ns`) in the summary. Every rule is
+  replayed on both sides, as a rule left alone may catch it. The recipe has
+  `INCIDENT` (the action's `incident`), serve the request's `incident` and
+  the MCP tool `compare` its `incident`; `FAIL_MISSED` fails the job when the
+  change loses that incident. A serve answers for an incident within the days
+  its entry backtests alone, in the same words for any other ("no such
+  incident"). It goes with none of `ROOM`, `SWEEP`, `BY_WEEK` and
+  `INTERVALS`.
+- Failing on little room: `--fail-little-room` (with `--compare --room`),
+  `FAIL_ROOM` (the action's `fail-room`), the request's `fail_room`. The run
+  exits 1 when a row of "Still caught, with little room now" is there. A row
+  whose room before wasn't worked out, and rooms cut or left out, fail
+  nothing, and the comment says which weren't looked at; the summary's
+  `rooms` has `new`, `not_known` and `over`.
+
 - `lapilli serve` keeps how much room a week's catches had, worked out with
   the weekly digest beside near misses (the first twenty caught incidents, the
   first five rules of each, as `lapilli verdict --room` looks at them) and

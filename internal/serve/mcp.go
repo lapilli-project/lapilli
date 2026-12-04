@@ -1339,12 +1339,13 @@ func (s *Server) toolSummary(ctx context.Context, _ *mcp.CallToolRequest, in sum
 }
 
 type compareIn struct {
-	Rules  string   `json:"rules,omitempty" jsonschema:"the changed or new rules, as a Prometheus rule file: groups, each with a name and rules"`
-	Remove []string `json:"remove,omitempty" jsonschema:"the names of rules to take away"`
-	Days   int      `json:"days,omitempty" jsonschema:"how many days before now to replay over: 7 when not given, 14 at most"`
-	Room   bool     `json:"room,omitempty" jsonschema:"also say which catches the change keeps with little room now (rooms in the answer): of the incidents a rule that differs still catches after the change, those where it has little room now that it had none before, with how far its for and its numbers could go and still catch them, before and after, and the other rules that catch it. It looks at the history again, within the same time"`
-	Sweep  bool     `json:"sweep,omitempty" jsonschema:"also sweep the numbers around each rule the change tunes (sweeps in the answer): a rule that moves its number, its for or both and nothing else of its condition, three at most, tried with other round numbers and fors, the rule before among them, judged by the ledger's incidents, with the last 7 days kept apart when the period is 14 days. It looks at the history again, within the same time. It picks nothing"`
-	ByWeek bool     `json:"by_week,omitempty" jsonschema:"also cut the comparison by week (by_week in the answer): each week's firings, those that caught something and nothing, and incidents lost or gained, before and after, of the rules that differ. Weeks are counted back from now; over 14 days at most, so give days 14 for two whole weeks"`
+	Rules    string   `json:"rules,omitempty" jsonschema:"the changed or new rules, as a Prometheus rule file: groups, each with a name and rules"`
+	Remove   []string `json:"remove,omitempty" jsonschema:"the names of rules to take away"`
+	Days     int      `json:"days,omitempty" jsonschema:"how many days before now to replay over: 7 when not given, 14 at most"`
+	Room     bool     `json:"room,omitempty" jsonschema:"also say which catches the change keeps with little room now (rooms in the answer): of the incidents a rule that differs still catches after the change, those where it has little room now that it had none before, with how far its for and its numbers could go and still catch them, before and after, and the other rules that catch it. It looks at the history again, within the same time"`
+	Sweep    bool     `json:"sweep,omitempty" jsonschema:"also sweep the numbers around each rule the change tunes (sweeps in the answer): a rule that moves its number, its for or both and nothing else of its condition, three at most, tried with other round numbers and fors, the rule before among them, judged by the ledger's incidents, with the last 7 days kept apart when the period is 14 days. It looks at the history again, within the same time. It picks nothing"`
+	Incident string   `json:"incident,omitempty" jsonschema:"ask about one incident, by its id as serve has it written down: the period is its hours, as lapilli verdict --incident takes them, and the answer is incident_change: caught both ways and how much sooner or later, lost, gained, missed both ways or not known, each side's catches. Not with room, sweep, by_week or days, which are of weeks. Every rule is replayed on both sides"`
+	ByWeek   bool     `json:"by_week,omitempty" jsonschema:"also cut the comparison by week (by_week in the answer): each week's firings, those that caught something and nothing, and incidents lost or gained, before and after, of the rules that differ. Weeks are counted back from now; over 14 days at most, so give days 14 for two whole weeks"`
 }
 
 type ruleChangeOut struct {
@@ -1383,6 +1384,9 @@ type compareOut struct {
 	Sweeps     []verdict.SweepReport `json:"sweeps,omitempty" jsonschema:"given when asked for: for each rule the change tunes, as the sweep tool gives a rule's sweep, with the rule before marked (before: true) and the change (now: true) among the rows"`
 	SweepTally *verdict.SweepTally   `json:"sweep_tally,omitempty" jsonschema:"given with sweep: how many rules were swept (swept), how many have a row better than the change that holds (better), how many more tune and weren't swept (more), and cut, true when the time ran out"`
 	SweepsCut  bool                  `json:"sweeps_cut,omitempty" jsonschema:"given with sweep: the sweeps weren't finished in time"`
+	// IncidentChange and IncidentUnchanged are given only for incident.
+	IncidentChange    *verdict.IncidentCompareView   `json:"incident_change,omitempty" jsonschema:"given with incident: how the change moves that incident, as lapilli verdict --incident --compare says it: change is caught_both (with sooner_ns, how much sooner the first catch comes, negative for later), lost, gained, missed_both or not_known, and before and after hold the rules that caught it and how soon"`
+	IncidentUnchanged *verdict.IncidentUnchangedView `json:"incident_unchanged,omitempty" jsonschema:"given with incident when nothing that decides when a rule fires differs: the change can't move it, and nothing was replayed"`
 	// Not given when no change has been measured yet.
 	TrackRecord *verdict.TrackRecord `json:"track_record,omitempty" jsonschema:"how the changes to rules measured after they were carried out came out against their backtests: measured, as_predicted, fired_more and fired_fewer, counts of all of them. How far a backtest here has held; not about this one"`
 }
@@ -1404,6 +1408,9 @@ func (s *Server) toolCompare(ctx context.Context, _ *mcp.CallToolRequest, in com
 	}
 	if len(in.Remove) > compareRemove {
 		return nil, out, fmt.Errorf("%d rules to take away at most", compareRemove)
+	}
+	if in.Incident != "" && (in.Room || in.Sweep || in.ByWeek || in.Days != 0) {
+		return nil, out, errors.New("incident asks about the hours of one incident: it goes with none of room, sweep, by_week and days, which are of weeks")
 	}
 	var given []rules.Rule
 	if strings.TrimSpace(in.Rules) != "" {
@@ -1466,6 +1473,32 @@ func (s *Server) toolCompare(ctx context.Context, _ *mcp.CallToolRequest, in com
 	is, err := proposed(current, given, in.Remove)
 	if err != nil {
 		return nil, out, err
+	}
+	if in.Incident != "" {
+		rec, err := s.l.IncidentByID(ctx, in.Incident)
+		switch {
+		case errors.Is(err, ledger.ErrNotFound):
+			s.tries.give(by, true)
+			return nil, out, errors.New("no incident with that id")
+		case err != nil:
+			return nil, out, err
+		}
+		if no, err := s.incidentRefusal(ctx, rec); err != nil {
+			return nil, out, err
+		} else if no != nil {
+			s.tries.give(by, true)
+			return nil, out, no
+		}
+		b, err := s.incidentChanged(ctx, rec, current, is)
+		if err != nil {
+			return nil, out, err
+		}
+		out.IncidentChange, out.IncidentUnchanged = b.Change, b.Unchanged
+		if b.Change != nil {
+			out.From, out.To = b.Change.From, b.Change.To
+		}
+		out.Judged, out.Rules, out.Unfinished = 0, []ruleChangeOut{}, []string{}
+		return nil, out, nil
 	}
 	same, gone, came := source.Split(current, is)
 	out.Same = len(same)

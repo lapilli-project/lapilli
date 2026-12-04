@@ -312,7 +312,10 @@ func (v *IncidentView) Text(w io.Writer, loc *time.Location) error {
 }
 
 // Line is how the change moves the incident, in one line.
-func (v *IncidentCompareView) Line() string {
+func (v *IncidentCompareView) Line() string { return v.line(Clean) }
+
+// line is Line with each rule's name as say writes it.
+func (v *IncidentCompareView) line(say func(string) string) string {
 	switch v.Change {
 	case ChangeCaughtBoth:
 		switch s := v.sooner(); {
@@ -323,11 +326,13 @@ func (v *IncidentCompareView) Line() string {
 		}
 		return "Caught both ways: the first catch comes as soon."
 	case ChangeLost:
-		return "Lost: " + v.firstRule(v.Before) + " caught it before the change, and no rule catches it after."
+		return "Lost: " + v.firstRule(v.Before, say) + " caught it before the change, and no rule catches it after."
 	case ChangeGained:
-		return "Gained: " + v.firstRule(v.After) + " catches it after the change, and no rule did before."
+		return "Gained: " + v.firstRule(v.After, say) + " catches it after the change, and no rule did before."
 	case ChangeNotKnown:
 		return "Not known: " + v.unknownSides() + ", so whether it is caught there isn't known."
+	case ChangeUnchanged:
+		return "Unchanged: nothing that decides when a rule fires differs, so the change can't move it."
 	}
 	return "Missed both ways."
 }
@@ -353,12 +358,12 @@ func (v *IncidentCompareView) sooner() time.Duration {
 
 // firstRule names the rule of a side that caught the incident soonest;
 // with more, how many more.
-func (v *IncidentCompareView) firstRule(s IncidentSide) string {
+func (v *IncidentCompareView) firstRule(s IncidentSide, say func(string) string) string {
 	if len(s.CaughtBy) == 0 {
 		return ""
 	}
 	first, _ := firstCounted(s.CaughtBy, true)
-	name := Clean(first.Rule)
+	name := say(first.Rule)
 	if n := len(s.CaughtBy) - 1; n > 0 {
 		name += fmt.Sprintf(" (and %d more)", n)
 	}

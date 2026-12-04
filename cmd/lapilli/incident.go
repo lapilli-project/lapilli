@@ -30,7 +30,7 @@ func (f *verdictFlags) validIncident() error {
 	}{
 		{f.incidents == "", "--incidents", "the incident is picked from the file of incidents written down: give --incidents FILE"},
 		{f.checkReplay || f.checkContent, "--check-replay and --check-content", "they judge nothing against an incident"},
-		{f.markdown, "--markdown", "a report of one incident is read at its retro, as text, or as --json"},
+		{f.markdown && len(f.compare) == 0, "--markdown", "a report of one incident is read at its retro, as text, or as --json; with --compare it is the comparison's, with a section for the incident"},
 		{f.csv, "--csv", "a table of firings has no place for one incident"},
 		{f.metrics, "--metrics", "metrics count a period's rules, not one incident"},
 		{f.push != "", "--push", "it sends metrics, which count a period's rules, not one incident"},

@@ -219,6 +219,7 @@ What a tool reads is stable:
   | `missed_limited` | of `missed_not_known`, those left so because lapilli serve's replay of the rules left alone reached its limit; 0 when `missed_checked` is false, or none were |
   | `weeks` | with `--by-week` only (through lapilli serve, `BY_WEEK`, the request's `by_week`), left out else: the tally of the weekly cut over the whole weeks, `weeks`, `fewer_black`, `as_many_black`, `more_black`, `too_few`, `left_out` (rules that differ and couldn't be replayed, left out of the counts) and `lost_in` (the start of each week an incident is lost in); `--json` has the weeks themselves as `by_week` ([Week by week](compare.md#week-by-week)) |
   | `rooms` | with `--room` only (through lapilli serve, `ROOM`, the request's `room`), left out else: what it looked at, `looked` (incidents a rule that differs still catches, looked at for room), `little_now` (those with little room now), `little_before` (of those, the ones whose little room isn't new) and `cut` (the bounds or the time ran out); `--json` has the rows as `rooms` and `rooms_cut` ([Still caught, with little room now](compare.md#still-caught-with-little-room-now)) |
+  | `incident` | with `--incident` only (through lapilli serve, `INCIDENT`, the request's `incident`), left out else: `id`, `change` (`caught_both`, `lost`, `gained`, `missed_both` or `not_known`) and `sooner_ns` (caught both ways: how much sooner the first catch comes, negative for later); `--json` has the view as `incident_change` |
   | `sweeps` | with `--sweep-changed` only (through lapilli serve, `SWEEP`, the request's `sweep`), left out else: `swept` (rules the change tunes that were swept), `better` (of them, those with a row better than the change that holds on the last 7 days), `more` (rules that tune and weren't swept) and `cut` (the bounds or the time ran out); `--json` has the tables as `sweeps`, `sweeps_more` and `sweeps_cut` ([The numbers around a change](compare.md#the-numbers-around-a-change)) |
 
 - When nothing changed, `--markdown` writes that line and exactly:
@@ -271,7 +272,7 @@ without them:
   far the rule's `for` and its numbers could go and still catch them
   (`--room`, [compare.md](compare.md#still-caught-with-little-room-now)); the
   report has them as `rooms` and `rooms_cut`, their count as `rooms` of the
-  summary. Nothing fails on it. It looks at the history again. Through lapilli
+  summary. Nothing fails on it without `FAIL_ROOM`. It looks at the history again. Through lapilli
   serve it is the request's `room`, looked at last, within half of the
   backtest's time left after `FAIL_MISSED` has its (with under a minute of
   it, none, said as cut), and serve says of room only what the rule says: its
@@ -281,6 +282,21 @@ without them:
   long a stretch held: the report's `rooms` has `next_ns`, `next` and
   `next_caught` and `little` and none of `longest_ns`, `held_ns`, `from_ns`,
   `reached` or `most`.
+- `FAIL_ROOM=true` (the action's `fail-room`), with `ROOM`: the job fails when
+  a row of "Still caught, with little room now" is there (`--fail-little-room`,
+  [compare.md](compare.md#failing-on-it)), once the comment says so. A row
+  whose room before wasn't worked out and rooms not looked at fail nothing.
+  Through lapilli serve it is the request's `fail_room`, and the recipe
+  decides from the report's `rooms.new`. A serve that doesn't know it fails
+  the job, as a gate that can't be held does.
+- `INCIDENT=ID` (the action's `incident`), with `INCIDENTS` (through lapilli
+  serve, serve's own incident): the comment is of that incident's hours, with
+  a section "ID with this change" ([compare.md](compare.md#one-incident-with-the-change)),
+  and `FAIL_MISSED` fails the job when the change loses it. Serve answers for
+  an incident within the days its entry backtests alone, and says "no such
+  incident" in the same words for any other. It goes with none of `ROOM`,
+  `SWEEP`, `BY_WEEK` and `INTERVALS`. The request's `incident`; a serve that
+  doesn't know it is not asked again without it.
 - `SWEEP=true` (the action's `sweep`): the comment also has "Around the
   changed rules": for each rule the change tunes (it moves its number, its
   `for` or both and nothing else of its condition), three at most, a folded

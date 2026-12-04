@@ -133,7 +133,7 @@ func (s *Server) runBacktest(ctx context.Context, b ledger.Backtest, body []byte
 		fail("lapilli serve's settings couldn't be read")
 		return
 	}
-	from, to := s.backtestPeriod(pr.days)
+	from, to := s.periodOf(pr, o)
 	rctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	var cancelled atomic.Bool
@@ -167,7 +167,10 @@ func (s *Server) runBacktest(ctx context.Context, b ledger.Backtest, body []byte
 	// Held to the incidents, the record of the rules left alone read, and
 	// those it can't settle replayed, while the job can still cancel it.
 	var held *leftAloneHeld
-	if err == nil && pr.failMissed {
+	// An incident asked about is held too, whether the run fails on it or
+	// not: a rule left alone may still catch it, which says whether it is
+	// lost.
+	if err == nil && (pr.failMissed || pr.incident != nil) {
 		// Within what is left of --backtest-timeout, not another of it.
 		held, err = s.holdPrepared(rctx, cmp, pr, from, to, o, s.backtestTimeout()-s.now().Sub(start))
 	}
@@ -497,9 +500,28 @@ func (s *Server) backtestResult(ctx context.Context, cmp *verdict.Comparison, pr
 			return nil, "expect: " + clip(verdict.Clean(err.Error()), 600)
 		}
 	}
-	if pr.failMissed {
+	if pr.failMissed || pr.incident != nil {
 		s.holdMissed(cmp, held)
 	}
+	// The one incident asked about: how the change moves it, and, held to the
+	// incidents, the only one the run fails on.
+	if pr.incident != nil {
+		switch {
+		case cmp.Summary.NothingChanged || cmp.Before == nil || cmp.After == nil:
+			cmp.SetIncidentUnchanged(pr.incident.ID)
+		case !cmp.SetIncident(pr.incident.ID, pr.incident.Start, pr.failMissed):
+			return nil, "the incident isn't among those judged over its hours: try again"
+		default:
+			if !titles {
+				cmp.IncidentChange.Incident.Title = ""
+			}
+			hideGraphPath(cmp.IncidentChange.Before.CaughtBy)
+			hideGraphPath(cmp.IncidentChange.Before.FiredAfter)
+			hideGraphPath(cmp.IncidentChange.After.CaughtBy)
+			hideGraphPath(cmp.IncidentChange.After.FiredAfter)
+		}
+	}
+	cmp.FailLittleRoom = pr.failRoom
 	// After holdMissed: an incident is lost in a week as --fail-missed says
 	// it is, as lapilli verdict cuts it.
 	if pr.byWeek {
@@ -629,6 +651,19 @@ func onlyRoomParts(rm verdict.Room, keep map[int]bool) verdict.Room {
 	return rm
 }
 
+// keepKeys leaves in x, an object, the keys of names alone: what is kept of
+// a report is listed, so that a field added later is not given out by being
+// there.
+func keepKeys(x any, names ...string) {
+	if o, ok := x.(map[string]any); ok {
+		for k := range o {
+			if !slices.Contains(names, k) {
+				delete(o, k)
+			}
+		}
+	}
+}
+
 // hideGraphPath leaves a catch made through the service graph saying that it
 // was, with no service on the way.
 func hideGraphPath(cs []verdict.Catch) {
@@ -660,6 +695,25 @@ func reportForPullRequest(c *verdict.Comparison) ([]byte, error) {
 			for _, k := range []string{"firings", "incidents", "settings", "noisy_at", "hours", "impact_short", "near_misses", "near_misses_cut",
 				"unrecorded", "suggestions", "extras", "rules_changed"} {
 				delete(rep, k)
+			}
+		}
+	}
+	// The one incident asked about: its id, its title where the entry says
+	// so, its start, and each side's catches by rule, delay and marks.
+	if ic, ok := m["incident_change"].(map[string]any); ok {
+		keepKeys(ic, "incident", "from", "to", "before", "after", "change", "sooner_ns")
+		keepKeys(ic["incident"], "id", "title", "start")
+		if in, ok := ic["incident"].(map[string]any); ok && in["title"] == "" {
+			delete(in, "title")
+		}
+		for _, side := range []string{"before", "after"} {
+			keepKeys(ic[side], "caught_by", "fired_after", "not_known")
+			sd, _ := ic[side].(map[string]any)
+			for _, list := range []string{"caught_by", "fired_after"} {
+				cs, _ := sd[list].([]any)
+				for _, c := range cs {
+					keepKeys(c, "rule", "delay_ns", "noisy", "linked", "loose", "lacked", "dependency")
+				}
 			}
 		}
 	}
