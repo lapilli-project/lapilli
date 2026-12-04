@@ -742,8 +742,12 @@ declared one is; nothing that reads goals changes.
   stone, as a report kept tells none.
 - **The API** as reports': `GET POST /api/v1/goals`,
   `GET PUT DELETE /api/v1/goals/{name}`, by the form's roles, by the name
-  every other place knows a goal by. Numbers are JSON numbers, kept as
-  written.
+  every other place knows a goal by. Numbers are JSON numbers, 40 bytes at
+  most as written (as the form's field takes) and kept plainly, as
+  `strconv.FormatFloat(x, 'g', -1, 64)` writes them (`0.80` is `0.8`; `+.5`,
+  `0x1p-2` and `00000.5` are `0.5`, `0.25` and `0.5`), so that the log, the
+  reads and `/config.yaml` never hold a megabyte or a form a YAML file reads
+  as text. The file's goals are kept as written, as before.
 - **MCP** writes no goal, as it writes no window. `/config.yaml` gives the
   UI's goals as the file takes them; read back, the file takes them over.
 - **History.** A week's result is worked out when it is read, so a goal

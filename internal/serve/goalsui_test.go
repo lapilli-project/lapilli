@@ -107,9 +107,9 @@ func TestGoalsAPIWrite(t *testing.T) {
 			t.Errorf("%s: %s %s as %s: %d %s, want %d", c.name, c.method, c.path, c.who, code, body, c.want)
 		}
 	}
-	// Numbers are JSON numbers, kept as written, and read back so.
+	// Numbers are JSON numbers, kept plainly (0.80 as 0.8), and read back so.
 	if code, body := goalAPIAs(t, h, "POST", "/api/v1/goals", boss, `{"name":"share","measure":"precision","at_least":0.80,"team":"search"}`); code != http.StatusCreated ||
-		!strings.Contains(body, `"at_least": 0.80`) || strings.Contains(body, `"at_least": "`) {
+		!strings.Contains(body, `"at_least": 0.8`) || strings.Contains(body, `"at_least": 0.80`) || strings.Contains(body, `"at_least": "`) {
 		t.Errorf("a number as written: %d %s", code, body)
 	}
 	code, body := goalAPIAs(t, h, "GET", "/api/v1/goals", viewer, "")
@@ -426,7 +426,7 @@ func TestGoalsExportReadBack(t *testing.T) {
 	}
 	before, _ := s.l.Goals(ctx)
 	code, body := getAs(t, h, "/config.yaml", "boss@example.com")
-	if code != 200 || !strings.Contains(body, "name: made-here") || !strings.Contains(body, "at_least: 0.80") || !strings.Contains(body, "team: search") ||
+	if code != 200 || !strings.Contains(body, "name: made-here") || !strings.Contains(body, "at_least: 0.8\n") || !strings.Contains(body, "team: search") ||
 		!strings.Contains(body, "name: each-one") || !strings.Contains(body, `team: '*'`) && !strings.Contains(body, `team: "*"`) || strings.Contains(body, "which only --config declares") {
 		t.Fatalf("the export: %d\n%s", code, body)
 	}
