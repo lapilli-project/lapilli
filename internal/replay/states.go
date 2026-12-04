@@ -41,11 +41,12 @@ const (
 	resNormal result = iota
 	resAlerting
 	resNoData
+	resError
 )
 
 // maxWarmup is the longest Grafana's alerts are worked out from before a
 // period, besides "for" and keep_firing_for: a day, however many
-// evaluations missing_series_evals_to_resolve asks to wait.
+// evaluations clearStaleseries_evals_to_resolve asks to wait.
 const maxWarmup = 24 * time.Hour
 
 // grafanaStates holds a Grafana rule's alerts, evaluation by evaluation,
@@ -57,6 +58,7 @@ const maxWarmup = 24 * time.Hour
 // those are here.
 type grafanaStates struct {
 	noData   string
+	execErr  string
 	forDur   time.Duration
 	keep     time.Duration
 	interval time.Duration
@@ -77,10 +79,13 @@ type alert struct {
 
 func newStates(r rules.Rule, every time.Duration) *grafanaStates {
 	g := r.Graph
-	s := &grafanaStates{noData: g.NoData, forDur: r.For, keep: r.KeepFiringFor, interval: r.Interval, missing: g.MissingToResolve,
+	s := &grafanaStates{noData: g.NoData, execErr: g.ExecErr, forDur: r.For, keep: r.KeepFiringFor, interval: r.Interval, missing: g.MissingToResolve,
 		alerts: map[string]*alert{}}
 	if s.noData == "" {
 		s.noData = rules.StateNoData
+	}
+	if s.execErr == "" {
+		s.execErr = rules.StateAlerting
 	}
 	if s.interval <= 0 {
 		s.interval = every
@@ -118,8 +123,38 @@ type heldAt struct {
 // nothing at all is NoData too, with no labels. It returns the alerts
 // firing after it.
 func (s *grafanaStates) eval(t time.Time, cond sse.Set, noData []map[string]string) []heldAt {
+	return s.step(t, cond, noData, false)
+}
+
+// errored takes one evaluation at t that ended in Grafana's Error, which
+// history shows (a condition that repeats labels, a step past its math
+// limit): what the rule's execErrState says, as noDataState says it of an
+// evaluation with no data. Alerting, OK and KeepLast move every alert the
+// rule has, or, with none, an alert with no labels; Error makes an alert
+// of its own, in the error state, which isn't replayed, as --check-replay
+// leaves Grafana's error alerts out of what fired: the rule's alerts are
+// then missing from the evaluation, and resolve as missing ones do. It
+// returns the alerts firing after it.
+func (s *grafanaStates) errored(t time.Time) []heldAt {
+	return s.step(t, nil, nil, true)
+}
+
+// step is eval and errored: one evaluation, with the result of the
+// condition, the labels of NoData results, or Grafana's Error.
+func (s *grafanaStates) step(t time.Time, cond sse.Set, noData []map[string]string, bad bool) []heldAt {
+	if bad && s.execErr != rules.StateAlerting && s.execErr != rules.StateOK && s.execErr != rules.StateKeepLast {
+		s.clearStale(t, map[string]bool{})
+		return s.firing()
+	}
+	if bad {
+		noData = []map[string]string{{}}
+	}
 	if len(noData) == 0 && len(cond) == 0 {
 		noData = []map[string]string{{}}
+	}
+	res := resNoData
+	if bad {
+		res = resError
 	}
 	seen := map[string]bool{}
 	get := func(l map[string]string) *alert {
@@ -145,20 +180,26 @@ func (s *grafanaStates) eval(t time.Time, cond sse.Set, noData []map[string]stri
 			}
 			s.transition(get(it.Labels), res, t)
 		}
-	case s.noData != rules.StateNoData && len(s.alerts) > 0:
-		// Every alert the rule has takes the NoData result.
+	case bad && len(s.alerts) > 0, !bad && s.noData != rules.StateNoData && len(s.alerts) > 0:
+		// Every alert the rule has takes the NoData or Error result.
 		for k, a := range s.alerts {
 			seen[k] = true
-			s.transition(a, resNoData, t)
+			s.transition(a, res, t)
 		}
 	default:
 		for _, l := range noData {
-			s.transition(get(l), resNoData, t)
+			s.transition(get(l), res, t)
 		}
 	}
-	// Alerts missing from the evaluation stay as they were, firing or
-	// pending, until stale, and then are Normal; one in the NoData state,
-	// or pending for no data, after one evaluation.
+	s.clearStale(t, seen)
+	return s.firing()
+}
+
+// clearStale ends the alerts the evaluation at t had no result for, once
+// stale. They stay as they were, firing or pending, until then, and then
+// are Normal; one in the NoData state, or pending for no data, after one
+// evaluation.
+func (s *grafanaStates) clearStale(t time.Time, seen map[string]bool) {
 	for k, a := range s.alerts {
 		if seen[k] {
 			continue
@@ -171,7 +212,6 @@ func (s *grafanaStates) eval(t time.Time, cond sse.Set, noData []map[string]stri
 			delete(s.alerts, k)
 		}
 	}
-	return s.firing()
 }
 
 // firing are the alerts firing now, NoData ones labelled so.
@@ -203,7 +243,11 @@ func (s *grafanaStates) transition(a *alert, res result, t time.Time) {
 	case resAlerting:
 		s.alerting(a, t)
 	default:
-		switch s.noData {
+		setting := s.noData
+		if res == resError {
+			setting = s.execErr
+		}
+		switch setting {
 		case rules.StateAlerting:
 			s.alerting(a, t)
 		case rules.StateOK:
@@ -241,6 +285,12 @@ func (s *grafanaStates) transition(a *alert, res result, t time.Time) {
 		a.reason = rules.StateNoData
 		if s.noData == rules.StateKeepLast {
 			a.reason = "NoData, KeepLast"
+		}
+	}
+	if res == resError {
+		a.reason = rules.StateError
+		if s.execErr == rules.StateKeepLast {
+			a.reason = "Error, KeepLast"
 		}
 	}
 }

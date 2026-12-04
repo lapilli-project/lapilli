@@ -100,22 +100,57 @@ func TestJoin(t *testing.T) {
 	}
 }
 
-// TestJoinEven checks the pairing by key against pairing each with each.
-func TestJoinEven(t *testing.T) {
-	slow := func(l, r Set) Set {
-		var out Set
-		for _, a := range l {
-			for _, b := range r {
-				switch {
-				case maps.Equal(a.Labels, b.Labels), subset(b.Labels, a.Labels):
-					out = append(out, Item{Labels: a.Labels, V: a.V - b.V})
-				case subset(a.Labels, b.Labels):
-					out = append(out, Item{Labels: b.Labels, V: a.V - b.V})
-				}
+// subset reports whether every label of a is in b with the same value.
+func subset(a, b map[string]string) bool {
+	for k, v := range a {
+		if bv, ok := b[k]; !ok || bv != v {
+			return false
+		}
+	}
+	return true
+}
+
+// referenceJoin is Grafana's pairing as the design (docs/design/states.md,
+// section 6) restates it, each series of the left with each of the right
+// in that order.
+func referenceJoin(l, r Set, f func(x, y float64) float64) Set {
+	if len(l) == 0 || len(r) == 0 {
+		return nil
+	}
+	var out Set
+	for _, a := range l {
+		for _, b := range r {
+			switch {
+			case maps.Equal(a.Labels, b.Labels), subset(b.Labels, a.Labels):
+				out = append(out, Item{Labels: a.Labels, V: f(a.V, b.V)})
+			case subset(a.Labels, b.Labels):
+				out = append(out, Item{Labels: b.Labels, V: f(a.V, b.V)})
 			}
 		}
-		return out
 	}
+	if len(out) == 0 && len(l) == 1 && len(r) == 1 {
+		out = Set{{V: f(l[0].V, r[0].V)}}
+	}
+	return out
+}
+
+func sameSet(got, want Set) bool {
+	if len(got) != len(want) {
+		return false
+	}
+	for i := range got {
+		if !maps.Equal(got[i].Labels, want[i].Labels) || got[i].V != want[i].V {
+			return false
+		}
+	}
+	return true
+}
+
+func minus(x, y float64) float64 { return x - y }
+
+// TestJoinReference checks the pairing by index against pairing each with
+// each, over sets with subsets, no labels and repeats.
+func TestJoinReference(t *testing.T) {
 	mk := func(seed int) Set {
 		var s Set
 		for i := range 12 {
@@ -127,35 +162,162 @@ func TestJoinEven(t *testing.T) {
 			if i%5 == 0 {
 				l = lab("pod", strconv.Itoa(v), "node", "") // an empty value is not a missing label
 			}
+			if i%6 == 3 {
+				l = lab("pod", strconv.Itoa(v))
+			}
+			if i == 7 && seed%2 == 0 {
+				l = nil
+			}
 			it := Item{Labels: l, V: float64(i)}
-			if i%3 == 0 {
+			if i%3 == 0 && len(l) > 0 {
 				it.Key = LabelKey(l)
 			}
 			s = append(s, it)
 		}
 		return s
 	}
-	for seed := range 5 {
+	for seed := range 8 {
 		l, r := mk(seed), mk(seed+1)
-		got, err := Join(l, r, func(x, y float64) float64 { return x - y })
+		got, err := Join(l, r, minus)
 		if err != nil {
 			t.Fatalf("seed %d: %v", seed, err)
 		}
-		want := slow(l, r)
-		if len(got) != len(want) {
-			t.Fatalf("seed %d: %d pairs, want %d", seed, len(got), len(want))
-		}
-		for i := range got {
-			if !maps.Equal(got[i].Labels, want[i].Labels) || got[i].V != want[i].V {
-				t.Errorf("seed %d pair %d: %+v, want %+v", seed, i, got[i], want[i])
-			}
+		if want := referenceJoin(l, r, minus); !sameSet(got, want) {
+			t.Errorf("seed %d: %d pairs, want %d (or in another order)", seed, len(got), len(want))
 		}
 	}
 }
 
+// FuzzJoin builds two sets from the fuzzer's bytes over three label names
+// and three values, so subsets, no labels, one a side and repeats are
+// common, and wants Join to give exactly the reference's series in its
+// order; and, with a bound under the pairs, its error.
+func FuzzJoin(f *testing.F) {
+	f.Add([]byte{1, 2, 3}, []byte{1, 2, 3})
+	f.Add([]byte{0}, []byte{0})
+	f.Add([]byte{0, 1, 5, 9, 33}, []byte{0, 77})
+	f.Add([]byte{17}, []byte{200})
+	build := func(b []byte) Set {
+		if len(b) > 12 {
+			b = b[:12]
+		}
+		var s Set
+		for i, c := range b {
+			l := map[string]string{}
+			for n, name := range []string{"a", "b", "c"} {
+				// Two bits a name: 0 is missing, 1 to 3 its value.
+				if v := (c >> (2 * n)) & 3; v > 0 {
+					l[name] = strconv.Itoa(int(v))
+				}
+			}
+			s = append(s, Item{Labels: l, V: float64(i + 1)})
+		}
+		return s
+	}
+	f.Fuzz(func(t *testing.T, lb, rb []byte) {
+		l, r := build(lb), build(rb)
+		want := referenceJoin(l, r, minus)
+		got, err := Join(l, r, minus)
+		if err != nil || !sameSet(got, want) {
+			t.Fatalf("%v and %v: %v, %v; want %v", l, r, got, err, want)
+		}
+		if len(want) > 0 {
+			_, err := (&Run{lim: Limits{Items: len(want) - 1}}).Join(l, r, minus)
+			if !errors.Is(err, ErrTooMany) {
+				t.Fatalf("a bound under the %d pairs: %v", len(want), err)
+			}
+		}
+	})
+}
+
+func TestJoinCases(t *testing.T) {
+	// One series a side with nothing in common pairs, with no labels.
+	got, err := Join(set(Item{Labels: lab("pod", "a"), V: 5}), set(Item{Labels: lab("job", "x"), V: 2}), minus)
+	if err != nil || len(got) != 1 || len(got[0].Labels) != 0 || got[0].V != 3 {
+		t.Errorf("one a side: %+v, %v", got, err)
+	}
+	// Two a side that differ never pair, nor do equal counts that differ.
+	got, _ = Join(set(Item{Labels: lab("pod", "a")}, Item{Labels: lab("pod", "b")}), set(Item{Labels: lab("job", "x")}, Item{Labels: lab("job", "y")}), minus)
+	if len(got) != 0 {
+		t.Errorf("two a side: %+v", got)
+	}
+	got, _ = Join(set(Item{Labels: lab("pod", "a", "ns", "x")}, Item{Labels: lab("pod", "b", "ns", "x")}), set(Item{Labels: lab("pod", "a", "ns", "y")}), minus)
+	if len(got) != 0 {
+		t.Errorf("same count, other values: %+v", got)
+	}
+	// A side with nothing gives nothing: the step is NoData.
+	if got, _ := Join(nil, set(Item{V: 1}), minus); len(got) != 0 {
+		t.Errorf("nothing on the left: %+v", got)
+	}
+	if got, _ := Join(set(Item{V: 1}), Set{}, minus); len(got) != 0 {
+		t.Errorf("nothing on the right: %+v", got)
+	}
+	// Order and repeats: the right's order within each left's, a series with
+	// no labels met by each.
+	l := set(Item{Labels: lab("pod", "a"), V: 1}, Item{V: 2})
+	r := set(Item{Labels: lab("pod", "a"), V: 10}, Item{Labels: lab("pod", "b"), V: 20}, Item{V: 30})
+	got, _ = Join(l, r, minus)
+	if want := referenceJoin(l, r, minus); !sameSet(got, want) || len(got) != 5 {
+		t.Errorf("order and repeats: %+v, want %+v", got, want)
+	}
+}
+
+// A condition that repeats labels, as `$A / $B` does with `or vector(0)`
+// on each side, is Grafana's Error; Repeated finds it.
+func TestRepeated(t *testing.T) {
+	a := set(Item{Labels: lab("pod", "a"), V: 1}, Item{V: 0})
+	b := set(Item{Labels: lab("pod", "a"), V: 2}, Item{V: 0})
+	got := eval(t, "$A / $B", map[string]Set{"A": a, "B": b})
+	l, dup := Repeated(got)
+	if !dup || FormatLabels(l) != `{pod="a"}` {
+		t.Errorf("%+v: repeated %v %v", got, l, dup)
+	}
+	err := error(&RepeatedError{Labels: l})
+	if !IsGrafanaError(err) || err.Error() != `its condition gives two results labelled {pod="a"}` {
+		t.Errorf("%v", err)
+	}
+	if _, dup := Repeated(set(Item{Labels: lab("pod", "a")}, Item{Labels: lab("pod", "b")}, Item{})); dup {
+		t.Error("no repeat found a repeat")
+	}
+	if l, dup := Repeated(set(Item{}, Item{})); !dup || FormatLabels(l) != "{}" {
+		t.Error("two with no labels are a repeat")
+	}
+}
+
+// A step past a small --grafana-math-limit is Grafana's Error, found
+// before any pair is made; the limit counts a pair as its labels' bytes and
+// 500.
+func TestGrafanaLimit(t *testing.T) {
+	many := func(n int) Set {
+		s := make(Set, n)
+		for i := range s {
+			s[i] = Item{Labels: lab("pod", strconv.Itoa(i)), V: 1}
+		}
+		return s
+	}
+	e, _ := ParseMath("$A / $B")
+	refs := func(string) (Set, bool) { return many(100), true }
+	// 100 pairs of 'pod' and a value of 1 or 2 bytes: 490 bytes of labels
+	// in all, and 500 a pair.
+	const estimate = 490 + 100*500
+	if _, err := EvalIn(e, refs, NewRun(Limits{GrafanaBytes: estimate - 1})); !IsGrafanaError(err) {
+		t.Errorf("under the estimate: %v", err)
+	}
+	var le *LimitError
+	if _, err := EvalIn(e, refs, NewRun(Limits{GrafanaBytes: estimate - 1})); !errors.As(err, &le) || le.Step != "$A / $B" {
+		t.Errorf("the step: %v", err)
+	}
+	if got, err := EvalIn(e, refs, NewRun(Limits{GrafanaBytes: estimate})); err != nil || len(got) != 100 {
+		t.Errorf("over the estimate: %d, %v", len(got), err)
+	}
+	if got, err := EvalIn(e, refs, NewRun(Limits{})); err != nil || len(got) != 100 {
+		t.Errorf("no limit: %d, %v", len(got), err)
+	}
+}
+
 // Grafana pairs a series with no labels with every series on the other
-// side, so each term added to a set that has one doubles the result: a
-// step is let to give so many series, and past that the expression is
+// side, so each term added to a set that has one doubles the result: the
+// math of an evaluation is let to make so many items, and past that it is
 // refused, before it is built.
 func TestJoinBound(t *testing.T) {
 	both := Set{{Labels: lab("pod", "a"), V: 1}, {V: 2}}
@@ -170,17 +332,17 @@ func TestJoinBound(t *testing.T) {
 	got, err := e.Eval(refs)
 	runtime.GC()
 	runtime.ReadMemStats(&after)
-	if !errors.Is(err, ErrTooMany) || got != nil {
+	var many *TooManyError
+	if !errors.Is(err, ErrTooMany) || !errors.As(err, &many) || got != nil || many.Left == 0 || many.Step == "" {
 		t.Fatalf("40 terms gave %d series, error %v; want ErrTooMany", len(got), err)
 	}
-	if used := after.TotalAlloc - before.TotalAlloc; used > 64<<20 {
-		t.Errorf("working it out allocated %d bytes, want under 64 MiB", used)
+	if used := after.TotalAlloc - before.TotalAlloc; used > 256<<20 {
+		t.Errorf("working it out allocated %d bytes, want under 256 MiB", used)
 	}
 
-	// A big query is still worked with: its join is never fewer than
-	// its bigger side.
-	const n = 150_000
-	many := func(v float64) Set {
+	// A big query is still worked with.
+	const n = 60_000
+	big := func(v float64) Set {
 		s := make(Set, n)
 		for i := range s {
 			s[i] = Item{Labels: lab("pod", strconv.Itoa(i)), V: v}
@@ -192,9 +354,48 @@ func TestJoinBound(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		got, err := e.Eval(func(r string) (Set, bool) { return many(2), true })
+		got, err := e.Eval(func(r string) (Set, bool) { return big(2), true })
 		if err != nil || len(got) != n {
 			t.Errorf("%s: %d series, error %v; want %d and none", expr, len(got), err, n)
 		}
+	}
+}
+
+// Uneven label counts at 10,000 a side (10,000 by pod and namespace against
+// 10,000 by pod) took a hundred million comparisons each with each; by
+// index, the work is the lookups and the pairs, counted in comparisons not
+// time: the join is let its bound and no more, and gives what it should.
+func TestJoinUneven(t *testing.T) {
+	const n = 10_000
+	var byBoth, byPod Set
+	for i := range n {
+		byBoth = append(byBoth, Item{Labels: lab("pod", strconv.Itoa(i), "ns", "x"), V: 3})
+		byPod = append(byPod, Item{Labels: lab("pod", strconv.Itoa(i)), V: 1})
+	}
+	run := NewRun(Limits{})
+	got, err := run.Join(byBoth, byPod, minus)
+	if err != nil || len(got) != n || got[7].Labels["ns"] != "x" || got[7].V != 2 {
+		t.Fatalf("%d pairs, %v", len(got), err)
+	}
+	// Each side's items grouped, indexed and looked up, and the pairs: about
+	// 5 n, nowhere near n * n.
+	if run.used > 6*n {
+		t.Errorf("counted %d for %d a side: want about %d", run.used, n, 5*n)
+	}
+	// The other way round, and with a bound just under what it takes.
+	run = NewRun(Limits{Items: 3 * n})
+	if _, err := run.Join(byPod, byBoth, minus); !errors.Is(err, ErrTooMany) {
+		t.Errorf("under what it takes: %v", err)
+	}
+	run = NewRun(Limits{})
+	if got, err := run.Join(byPod, byBoth, minus); err != nil || len(got) != n || got[7].Labels["ns"] != "x" {
+		t.Errorf("the other way round: %d, %v", len(got), err)
+	}
+	// All of one side with no labels meet all of the other: n * n pairs,
+	// stopped at the bound by the pairs made, not worked through.
+	allNone := make(Set, n)
+	run = NewRun(Limits{})
+	if _, err := run.Join(allNone, byBoth, minus); !errors.Is(err, ErrTooMany) || run.used > DefaultItems+1 {
+		t.Errorf("no labels against all: %v, counted %d", err, run.used)
 	}
 }

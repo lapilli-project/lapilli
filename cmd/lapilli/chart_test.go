@@ -614,6 +614,24 @@ func TestChartMaxSamples(t *testing.T) {
 	}
 }
 
+// grafanaMathLimit is --grafana-math-limit, in both modes; none when empty,
+// and 0 is given as it is, for no limit.
+func TestChartGrafanaMathLimit(t *testing.T) {
+	parallel(t)
+	for _, mode := range [][]string{serveValues, {"--set", "prometheus.url=http://prometheus:9090", "--set", "rules.configMaps={rules}", "--set", "impact=up == 0"}} {
+		out, err := helmTemplate(t, mode...)
+		if err != nil || strings.Contains(out, "--grafana-math-limit") {
+			t.Errorf("by default: %v\n%s", err, out)
+		}
+		for set, want := range map[string]string{"1073741824": "1073741824", "0": "0", "268435456": "268435456"} {
+			out, err = helmTemplate(t, append(mode, "--set", "grafanaMathLimit="+set)...)
+			if err != nil || !strings.Contains(out, `- "--grafana-math-limit=`+want+`"`) {
+				t.Errorf("grafanaMathLimit=%s: %v\n%s", set, err, out)
+			}
+		}
+	}
+}
+
 // noisyFirings and noisyPrecision are --noisy-firings and
 // --noisy-precision, in both modes, passed only when set.
 func TestChartNoisyBar(t *testing.T) {

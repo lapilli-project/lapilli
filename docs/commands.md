@@ -648,6 +648,13 @@ Output:
                       at a minute holds 1,440 samples a series firing all
                       through it, so the default is some 6,900 such series;
                       a longer --step holds fewer
+  --grafana-math-limit BYTES
+                      the most memory a step of a Grafana rule's math expression
+                      is let, estimated as Grafana estimates it before the
+                      step's pairs are made (default 1073741824, 1 GiB, as
+                      Grafana 13.1 and later; 0 for none, as 13.0 and before,
+                      or a server set so): a step past it is Grafana's Error,
+                      and the rule's execErrState says what that does
   --fail-nothing-replayed=false
                       exit 0 when the replay of every rule failed because the
                       history couldn't be read, as lapilli exits 1 then, the

@@ -110,6 +110,11 @@ type Rule struct {
 	// condition that failed (UnseenFailed): not the rule, whose condition
 	// was worked out, but whether they returned anything isn't known.
 	Failed []string
+	// Errored, of a Grafana rule replayed, is how often its evaluation
+	// ended in Grafana's own Error, which history shows, and why (a
+	// condition that repeats labels, a math step past Grafana's memory
+	// limit), and so did what its execErrState says; nil for never.
+	Errored *Errored
 	// Cloud, for an alarm read from a cloud's own list (cloudwatch,
 	// google), says so: such an alarm keeps no series of what it fired, as
 	// Prometheus's ALERTS is, for a replay to be set beside.
@@ -455,6 +460,13 @@ const (
 	// drops them all.
 	UnseenLimit = "limit"
 )
+
+// Errored is how many evaluations of a Grafana rule ended in Grafana's
+// Error, and why the first did.
+type Errored struct {
+	Count int
+	Why   string
+}
 
 // Unseen is what a replay of the rule can't see, which may have made it
 // fire otherwise than it did: UnseenLate. A Grafana rule's query errors

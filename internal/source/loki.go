@@ -32,6 +32,8 @@ type Loki struct {
 	// MaxSamples, when set, is the most samples the answers to one range
 	// may hold in all (--max-samples; prom.DefaultMaxSamples).
 	MaxSamples int
+	// GrafanaMathLimit is as Prometheus has it, for a Grafana rule on Loki.
+	GrafanaMathLimit int64
 	// Limit, when set, is the Limiter every client of the Loki shares, its
 	// queries' and its ruler's: one is made of MaxRate otherwise.
 	Limit *prom.Limiter
@@ -56,7 +58,7 @@ func (l Loki) limiter() *prom.Limiter {
 
 // History is a client for the Loki's query API.
 func (l Loki) History(agent string) *prom.Client {
-	opts := []prom.Option{prom.Loki(), prom.WithHTTPClient(noRedirects), prom.WithLimiter(l.limiter()), prom.WithMaxSamples(l.MaxSamples)}
+	opts := []prom.Option{prom.Loki(), prom.WithHTTPClient(noRedirects), prom.WithLimiter(l.limiter()), prom.WithMaxSamples(l.MaxSamples), prom.WithGrafanaMathLimit(l.GrafanaMathLimit)}
 	if l.Tenant != "" {
 		opts = append(opts, prom.WithHeader("X-Scope-OrgID", l.Tenant))
 	}

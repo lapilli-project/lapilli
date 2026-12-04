@@ -507,6 +507,12 @@ func (x *Redactor) ruleResult(rr RuleResult) RuleResult {
 	rr.Source = x.alias("source", rr.Source)
 	rr.Unsupported = reason(rr.Unsupported)
 	rr.Unseen = slices.Clone(rr.Unseen)
+	if rr.GrafanaErrors != nil {
+		// Its why has labels' values.
+		e := *rr.GrafanaErrors
+		e.Why = Redacted
+		rr.GrafanaErrors = &e
+	}
 	if rr.NoData != nil {
 		// Expressions: metrics' and labels' names.
 		rr.NoData = slices.Repeat([]string{Redacted}, len(rr.NoData))

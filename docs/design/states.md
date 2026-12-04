@@ -141,7 +141,7 @@ history tells it every way. A rule whose query has returned nothing for
 more than a day, a filtering query on a system that has been well that
 long, is replayed as quiet, where Grafana sent NoData all along.
 
-**Errors aren't replayed.** History can't say when a query failed: a
+**Errors of a query aren't replayed** (those a condition's own math makes, a repeat of labels or a step past Grafana's memory limit, are: section 6). History can't say when a query failed: a
 Prometheus that was down leaves the same gap as a series that wasn't
 there. Rather than guess, the replay says so:
 
@@ -777,7 +777,7 @@ recordings are the run's artifact, to unpack and commit.
 
 ## 6. Pairing series in a math expression
 
-Status: accepted, built in its own pull request. It changes which firings
+Status: built, in its own pull request. It changes which firings
 are found for a Grafana rule whose math pairs sets unevenly, so it is
 designed first ([GOVERNANCE.md](../../GOVERNANCE.md)). It replaces
 0.75.5's bound on a step.

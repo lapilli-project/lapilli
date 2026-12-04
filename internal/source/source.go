@@ -50,6 +50,10 @@ type Prometheus struct {
 	// MaxSamples, when set, is the most samples the answers to one range
 	// may hold in all (--max-samples; prom.DefaultMaxSamples).
 	MaxSamples int
+	// GrafanaMathLimit is the limit on a Grafana rule's math step the
+	// replay holds to (--grafana-math-limit): 0 for Grafana's default
+	// (1 GiB), below 0 for none.
+	GrafanaMathLimit int64
 }
 
 // History is a client for the API.
@@ -59,7 +63,7 @@ func (p Prometheus) History(ctx context.Context, agent string) (*prom.Client, er
 		base = "https://monitoring.googleapis.com/v1/projects/" + url.PathEscape(p.GCPProject) + "/location/global/prometheus"
 		auth = "google"
 	}
-	opts := []prom.Option{prom.WithLimiter(prom.NewLimiter(p.MaxRate)), prom.WithMaxSamples(p.MaxSamples)}
+	opts := []prom.Option{prom.WithLimiter(prom.NewLimiter(p.MaxRate)), prom.WithMaxSamples(p.MaxSamples), prom.WithGrafanaMathLimit(p.GrafanaMathLimit)}
 	if auth != "" {
 		o, err := cloud.Auth(ctx, auth, base, p.AWSRegion)
 		if err != nil {

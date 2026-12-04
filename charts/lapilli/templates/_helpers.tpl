@@ -1018,6 +1018,9 @@ the rules and the incidents are, and how to judge. */}}
 {{- with .Values.maxSamples }}
 - {{ printf "--max-samples=%d" (int64 .) | quote }}
 {{- end }}
+{{- if ne (toString .Values.grafanaMathLimit) "" }}
+- {{ printf "--grafana-math-limit=%d" (int64 .Values.grafanaMathLimit) | quote }}
+{{- end }}
 {{- if .Values.report.slackWebhookSecret.name }}
 - {{ printf "--slack-webhook-file=/var/run/lapilli/slack/%s" .Values.report.slackWebhookSecret.key | quote }}
 {{- end }}

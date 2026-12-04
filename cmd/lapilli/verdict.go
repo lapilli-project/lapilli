@@ -636,6 +636,13 @@ Output:
                       at a minute holds 1,440 samples a series firing all
                       through it, so the default is some 6,900 such series;
                       a longer --step holds fewer
+  --grafana-math-limit BYTES
+                      the most memory a step of a Grafana rule's math expression
+                      is let, estimated as Grafana estimates it before the
+                      step's pairs are made (default 1073741824, 1 GiB, as
+                      Grafana 13.1 and later; 0 for none, as 13.0 and before,
+                      or a server set so): a step past it is Grafana's Error,
+                      and the rule's execErrState says what that does
   --fail-nothing-replayed=false
                       exit 0 when the replay of every rule failed because the
                       history couldn't be read, as lapilli exits 1 then, the
@@ -862,8 +869,11 @@ type verdictFlags struct {
 	// prom.DefaultMaxSamples; noProgress --progress=false, and
 	// progressSet whether --progress was given; failUnreplayed
 	// --fail-unreplayed.
-	maxRate                 float64
-	maxSamples              int
+	maxRate    float64
+	maxSamples int
+	// grafanaMathLimit is --grafana-math-limit: 0 for Grafana's own 1 GiB,
+	// below 0 for none (given as 0).
+	grafanaMathLimit        int64
 	noProgress, progressSet bool
 	failUnreplayed          bool
 	// noFailNothingReplayed is --fail-nothing-replayed=false, and
@@ -1355,6 +1365,15 @@ func readFlagsAs(rn *flagNames, args []string, serve func(name, val string) (boo
 			f.maxSamples, err = strconv.Atoi(val)
 			if err != nil || f.maxSamples < 1000 || f.maxSamples > 1000000000 {
 				return nil, fmt.Errorf("--max-samples %s: want a number of samples from 1000 to 1000000000, like 40000000", val)
+			}
+		case "--grafana-math-limit":
+			var n int64
+			n, err = strconv.ParseInt(val, 10, 64)
+			if err != nil || n < 0 || n > 1<<50 {
+				return nil, fmt.Errorf("--grafana-math-limit %s: want a number of bytes, like 1073741824, or 0 for none", val)
+			}
+			if f.grafanaMathLimit = n; n == 0 {
+				f.grafanaMathLimit = -1
 			}
 		default:
 			return nil, fmt.Errorf("unknown flag %s", a)
@@ -1852,7 +1871,7 @@ var newHistory = func(ctx context.Context, f *verdictFlags) (history, error) {
 
 func (f *verdictFlags) prometheus() source.Prometheus {
 	return source.Prometheus{URL: f.promURL, GCPProject: f.gcpProj, Auth: f.auth, AWSRegion: f.awsRegion, TokenFile: f.tokenFile, Tenant: f.historyTenant(),
-		MaxRate: f.maxRate, MaxSamples: f.maxSamples}
+		MaxRate: f.maxRate, MaxSamples: f.maxSamples, GrafanaMathLimit: f.grafanaMathLimit}
 }
 
 // tenantID reports whether s is a tenant's ID as Mimir, Cortex and Loki
@@ -2905,7 +2924,7 @@ var newLoki = func(f *verdictFlags) history {
 // --grafana's data source proxy, asked by limit, its own; replaced in
 // tests.
 var newGrafanaLoki = func(f *verdictFlags, uid string, limit *prom.Limiter) history {
-	return source.GrafanaLoki(f.grafana, f.grafanaTk, "lapilli/"+buildVersion(), uid, limit, prom.WithMaxSamples(f.maxSamples))
+	return source.GrafanaLoki(f.grafana, f.grafanaTk, "lapilli/"+buildVersion(), uid, limit, prom.WithMaxSamples(f.maxSamples), prom.WithGrafanaMathLimit(f.grafanaMathLimit))
 }
 
 // lokiSource is --loki, its every client sharing one Limiter: its
@@ -2915,7 +2934,7 @@ func (f *verdictFlags) lokiSource() source.Loki {
 	if f.lokiLimit == nil {
 		f.lokiLimit = prom.NewLimiter(f.maxRate)
 	}
-	return source.Loki{URL: f.loki, TokenFile: f.lokiTk, Tenant: f.lokiTenant, MaxRate: f.maxRate, MaxSamples: f.maxSamples, Limit: f.lokiLimit}
+	return source.Loki{URL: f.loki, TokenFile: f.lokiTk, Tenant: f.lokiTenant, MaxRate: f.maxRate, MaxSamples: f.maxSamples, GrafanaMathLimit: f.grafanaMathLimit, Limit: f.lokiLimit}
 }
 
 // withLogs is h with the Lokis rules written in LogQL are replayed

@@ -249,7 +249,7 @@ func RunEach(ctx context.Context, h History, sets [][]Version, from, to time.Tim
 				sem <- struct{}{}
 				each.Go(func() {
 					defer func() { <-sem }()
-					results[i], ran[i].Unsupported, ran[i].Failed = replayRun(ctx, askers[i], runs[i], to, step)
+					results[i], ran[i].Unsupported, ran[i].Failed, ran[i].Errored = replayRun(ctx, askers[i], runs[i], to, step)
 					askers[i].done()
 					p.ran()
 				})
@@ -596,30 +596,30 @@ func same(a, b rules.Rule) bool {
 
 // replayRun replays one run of stints and says why it couldn't, if it
 // couldn't; and which of its queries outside its condition failed.
-func replayRun(ctx context.Context, h History, run []stint, to time.Time, step time.Duration) ([]firing.Firing, string, []string) {
+func replayRun(ctx context.Context, h History, run []stint, to time.Time, step time.Duration) ([]firing.Firing, string, []string, *rules.Errored) {
 	merged := map[string]*prom.Series{}
 	failed := &failedRefs{refs: map[string]bool{}}
 	ctx = context.WithValue(ctx, failedKey{}, failed)
 	for j, st := range run {
 		if st.Unsupported != "" {
-			return nil, st.Unsupported, nil
+			return nil, st.Unsupported, nil, nil
 		}
 		lo, hi := st.span(step)
 		series, err := condition(ctx, h, st.Rule, lo, hi, step, false, st.warm(j))
 		switch {
 		case err != nil && (ctx.Err() != nil || errors.Is(err, prom.ErrPastDeadline)):
-			return nil, Unfinished, nil
+			return nil, Unfinished, nil, nil
 		case err != nil && prom.Refused(err):
-			return nil, rules.QueryFailed + err.Error(), nil
+			return nil, rules.QueryFailed + err.Error(), nil, nil
 		case err != nil:
-			return nil, rules.HistoryUnread + err.Error(), nil
+			return nil, rules.HistoryUnread + err.Error(), nil, nil
 		}
 		mergeSeries(merged, series)
 	}
 	series := mergedSeries(merged)
 	last := run[len(run)-1]
 	if err := wide(h, last.Rule, series); err != nil {
-		return nil, err.Error(), nil
+		return nil, err.Error(), nil, nil
 	}
 	fs := fire(last.Rule, series, step, fireAt(run, step), to)
 	fs = run[0].trim(fs, step)
@@ -633,7 +633,7 @@ func replayRun(ctx context.Context, h History, run []stint, to time.Time, step t
 			}
 		}
 	}
-	return fs, "", failed.sorted()
+	return fs, "", failed.sorted(), failed.errored()
 }
 
 // mergeSeries adds series to merged, by their labels without the metric's
@@ -667,6 +667,51 @@ type failedKey struct{}
 type failedRefs struct {
 	mu   sync.Mutex
 	refs map[string]bool
+	// errs counts the evaluations that ended in Grafana's Error, and why
+	// the first did.
+	errs rules.Errored
+}
+
+// errored is how often the replay was in Grafana's Error, and why; nil for
+// never.
+func (f *failedRefs) errored() *rules.Errored {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.errs.Count == 0 {
+		return nil
+	}
+	e := f.errs
+	return &e
+}
+
+// noteErrored tells the replay's context that an evaluation of a Grafana
+// rule ended in Grafana's Error, for why.
+func noteErrored(ctx context.Context, why string) {
+	if f, ok := ctx.Value(failedKey{}).(*failedRefs); ok {
+		f.mu.Lock()
+		if f.errs.Count++; f.errs.Why == "" {
+			f.errs.Why = why
+		}
+		f.mu.Unlock()
+	}
+}
+
+// mathLimits are what the math of one evaluation is held to, for the
+// history a rule is replayed against: a tenth of its --max-samples, at
+// least sse.MinItems, and --grafana-math-limit.
+func mathLimits(h History) sse.Limits {
+	if a, ok := h.(*asker); ok {
+		h = a.h
+	}
+	most := prom.DefaultMaxSamples
+	if m, ok := Base(h).(interface{ MaxSamples() int }); ok && m.MaxSamples() > 0 {
+		most = m.MaxSamples()
+	}
+	lim := sse.Limits{Items: sse.ItemsFor(most), GrafanaBytes: prom.DefaultGrafanaMathLimit}
+	if g, ok := Base(h).(interface{ GrafanaMathLimit() int64 }); ok {
+		lim.GrafanaBytes = g.GrafanaMathLimit()
+	}
+	return lim
 }
 
 func (f *failedRefs) sorted() []string {
@@ -1320,6 +1365,7 @@ func condition(ctx context.Context, h History, r rules.Rule, from, to time.Time,
 	}
 	firsts := map[int]*windowFirsts{}
 	var failed error
+	limits := mathLimits(both)
 	for _, c := range chunks(start.Add(-warmup(g, step)), to, step) {
 		// The queries of one day are asked for together.
 		answers := make([][]prom.Series, len(refs))
@@ -1406,6 +1452,12 @@ func condition(ctx context.Context, h History, r rules.Rule, from, to time.Time,
 		for at := c[0]; !at.After(c[1]); at = at.Add(step) {
 			t := at.Unix()
 			memo := map[string]sse.Set{}
+			// The math of one evaluation, its steps together, is held to a
+			// bound; and an evaluation Grafana ends in an Error (a step
+			// past its memory limit, a condition that repeats labels) is
+			// one, whatever else it gives.
+			run := sse.NewRun(limits)
+			var evalErr error
 			var eval func(ref string) sse.Set
 			eval = func(ref string) sse.Set {
 				if s, ok := memo[ref]; ok {
@@ -1454,10 +1506,15 @@ func condition(ctx context.Context, h History, r rules.Rule, from, to time.Time,
 					}
 				default:
 					var err error
-					if s, err = st.Math.Eval(func(r string) (sse.Set, bool) { return eval(r), true }); err != nil {
+					if s, err = sse.EvalIn(st.Math, func(r string) (sse.Set, bool) { return eval(r), true }, run); err != nil {
 						s = nil
-						if failed == nil {
-							failed = err
+						switch {
+						case sse.IsGrafanaError(err):
+							if evalErr == nil {
+								evalErr = err
+							}
+						case failed == nil:
+							failed = fmt.Errorf("at %s, %w", at.UTC().Format(time.RFC3339), err)
 						}
 					}
 				}
@@ -1475,6 +1532,24 @@ func condition(ctx context.Context, h History, r rules.Rule, from, to time.Time,
 			cond := eval(g.Cond)
 			if failed != nil {
 				return nil, failed
+			}
+			if dup, repeated := sse.Repeated(cond); repeated && evalErr == nil {
+				evalErr = &sse.RepeatedError{Labels: dup}
+			}
+			if evalErr != nil {
+				// Grafana's Error: what execErrState says.
+				if values {
+					continue
+				}
+				if !at.Before(from) {
+					noteErrored(ctx, evalErr.Error())
+				}
+				for _, s := range held.errored(at) {
+					if !at.Before(from) {
+						add(s.key, s.labels, prom.Sample{T: at, V: 1})
+					}
+				}
+				continue
 			}
 			if values {
 				for _, it := range cond {

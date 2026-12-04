@@ -1335,6 +1335,13 @@ timeoutMinutes: 50
 # is 40,320 samples a series firing all through it; with --parallel rules
 # at once, give resources.limits.memory room for as many.
 maxSamples: 0
+# The most memory a step of a Grafana rule's math expression is let
+# (--grafana-math-limit), estimated as Grafana 13.1 and later estimate it
+# before the step's pairs are made; past it the evaluation is Grafana's
+# Error and the rule's execErrState says what that does. Empty is
+# Grafana's own default, 1073741824 (1 GiB); 0 is none, as Grafana 13.0 and
+# before, or a server set so.
+grafanaMathLimit: ""
 # What makes a cronjob run exit 1 (mode: cronjob only; lapilli serve has no
 # exit status). The defaults are the CLI's.
 # failUnreplayed: exit 1 when any rule's replay failed because the history

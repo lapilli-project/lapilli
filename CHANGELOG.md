@@ -4,6 +4,12 @@
 
 ### Added
 
+- `--grafana-math-limit BYTES` (the chart's `grafanaMathLimit`), for
+  `lapilli verdict` and `lapilli serve`: the most memory a step of a
+  Grafana rule's math is let, estimated as Grafana 13.1 and later estimate
+  it, from the labels' bytes and 500 a pair, before any pair is made. 1
+  GiB by default as Grafana's own; 0 for none, as 13.0 and before, or a
+  server set so. A step past it is Grafana's Error (see Changed).
 - `lapilli serve` keeps how much room a week's catches had, worked out with
   the weekly digest beside near misses (the first twenty caught incidents, the
   first five rules of each, as `lapilli verdict --room` looks at them) and
@@ -142,6 +148,41 @@
 
 ### Changed
 
+- A Grafana rule's math pairs two sets of series as Grafana does, which the
+  replay did not in three ways. A side that is one series and a side that
+  is one series that match nothing pair anyway, with no labels, so two data
+  sources' series combine without matching labels (before, the rule saw
+  nothing). A condition that gives two results of the same labels (`$A / $B`
+  with `or vector(0)` on each side) is Grafana's Error, which it was not
+  (the last result won). And the pairs are found by index, by the names of
+  each series' labels, in Grafana's order and with its repeats, not each
+  series of one side with each of the other: 10,000 series by `pod` and
+  `namespace` against 10,000 by `pod` took a hundred million comparisons an
+  evaluation. A rule whose math pairs sets unevenly can fire, or stop
+  firing, where it didn't ([docs/design/states.md](docs/design/states.md),
+  section 6).
+- A Grafana rule's evaluation that Grafana itself ends in an Error, which
+  history shows (a condition that repeats labels, a step past its math
+  memory limit), is replayed as its `execErrState` says: `Alerting`, `OK`
+  and `KeepLast` move every alert the rule has as `noDataState` does at no
+  data, and `Error` makes no alert (as `--check-replay` leaves Grafana's
+  error alerts out of what fired). A query that fails still isn't replayed.
+  A rule's replay says how many evaluations erred and why (`Grafana's
+  evaluation errs at 37 evaluations: its condition gives two results
+  labelled {pod="a"}`), under "Grafana rules whose evaluation errs" and as
+  `grafana_errors` of a rule in `--json`.
+- The bound on a Grafana rule's math is set by `--max-samples`, not flat:
+  one evaluation's math, its steps together, may make a tenth of it in
+  items, 1,000,000 at its default and never fewer than 100,000, the pairs
+  made and the lookups and group comparisons it takes to find them. Past
+  it the rule isn't replayed, and says at which step and evaluation, with
+  each side's count. Before, a step past 100,000 series refused it.
+  **Correction to 0.75.5's "Before upgrading":** its line said a rule
+  couldn't be replayed where a step gave more than 100,000 series or more
+  than the bigger of its two sides; the bound was 100,000 series a step
+  and no more (no answer holds more than that), so the second half never
+  raised it.
+
 - An impact signal keeps the record in `lapilli serve` from the first
   whole day after its selectors first had data, not the first whole week
   (the week with `--record-by-week`): a signal whose data starts on a
@@ -222,7 +263,9 @@ Before upgrading (no schema change: the ledger stays at 036):
   the port and `lapilli verdict` refuse a Grafana math expression more than
   32 brackets deep or longer than 8192 bytes, and a rule can't be
   replayed where a step of its math gives more than 100,000 series, or
-  more than the bigger of the two sides it pairs.
+  more than the bigger of the two sides it pairs. (Corrected afterwards:
+  the bound was 100,000 series a step, and no more; no answer holds more
+  than that, so "more than the bigger of its two sides" never raised it.)
 - **An agent's `compare`, `test_expectation` and `propose_expectation`**
   are each one of its tries (60 an hour, apart from its person's), and a
   reader's backtests may hold the comparison 15 minutes an hour: past

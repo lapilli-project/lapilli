@@ -276,6 +276,12 @@ type RuleResult struct {
 	// condition counts events over, or longer: one event alone can never
 	// fire it (rules.Rule.ForOutlasts). Of a rule replayed.
 	Outlasts *Outlast `json:"for_outlasts,omitempty"`
+	// GrafanaErrors, when not nil, says how many of a Grafana rule's
+	// evaluations Grafana itself would have ended in an Error, which the
+	// history shows (a condition that repeats labels, a math step past
+	// Grafana's memory limit), and why the first did: the rule's
+	// execErrState was applied at each (docs/design/states.md, section 6).
+	GrafanaErrors *GrafanaErrors `json:"grafana_errors,omitempty"`
 	// Source is, in lapilli serve, where a rule's firings were recorded
 	// before they were copied in: a rule not replayed, whose condition
 	// Lapilli doesn't have. In lapilli verdict, GrafanaSource for a
@@ -869,6 +875,12 @@ func Judge(known []rules.Rule, fs []firing.Firing, incs []incident.Incident, o O
 			if !slices.Contains(r.Unseen, u) {
 				r.Unseen = append(r.Unseen, u)
 			}
+		}
+		if k.Errored != nil {
+			if r.GrafanaErrors == nil {
+				r.GrafanaErrors = &GrafanaErrors{Why: k.Errored.Why}
+			}
+			r.GrafanaErrors.Count += k.Errored.Count
 		}
 		// Of a rule as it was at several times, as the last given is.
 		r.Outlasts = nil

@@ -255,7 +255,13 @@ most samples the answers to one read of a rule's query may hold in all, some
 midnight UTC, so the bound is a day's: 1,440 samples a series at a minute,
 some 6,900 series firing all day. Past it the rule isn't replayed, and the
 reason says to read it at a longer `--step`, over a shorter `--since`, or with
-a larger `--max-samples`. What lapilli does without, the configuration
+a larger `--max-samples`. `--grafana-math-limit BYTES` (default 1073741824,
+1 GiB, as Grafana 13.1's; 0 for none) is the most memory a step of a Grafana
+rule's math is let, estimated as Grafana estimates it before the step's pairs
+are made: past it the evaluation is Grafana's Error, and the rule's
+`execErrState` says what that does. One evaluation's math is also held to a
+tenth of `--max-samples` items, at least 100,000, which a rule that pairs
+many series with a series of no labels can pass: it isn't replayed then. What lapilli does without, the configuration
 and the targets Prometheus is asked for, and where a Loki's ruler runs its
 groups as `lapilli serve` reads it each minute, is asked once, within 30
 seconds, not while the API said to wait, and its answers don't change how
