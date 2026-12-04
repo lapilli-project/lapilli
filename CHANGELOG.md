@@ -4,6 +4,15 @@
 
 ### Added
 
+- Room says something of the numbers whose values can't be read: one on the
+  right of `unless`, a Grafana range's. Each is replayed once a fifth stricter
+  (a replay for each number and window of incidents, within the same 2,000
+  questions) and the row says only whether that still caught the incident, as a
+  rule says it: `> 8: 9.6 misses`, `unless quiet > 5: 4 still catches`; `--json`
+  has `next`, `next_caught` and `"replayed": true`, with no `reached` or `most`,
+  and a replayed number that misses is little room as any other. In every
+  language, and in MCP's `rooms`
+  ([docs/design/room.md](docs/design/room.md)).
 - `lapilli serve` keeps how much room a week's catches had, worked out with
   the weekly digest beside near misses (the first twenty caught incidents, the
   first five rules of each, as `lapilli verdict --room` looks at them) and

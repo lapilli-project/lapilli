@@ -3999,5 +3999,7 @@
  "How far each rule that caught it could have changed and still caught it, as the rules stood: worked out with the weekly digest.": "Hasta dónde pudo haber cambiado cada regla que lo detectó y aun así detectarlo, con las reglas de entonces: se calcula con el resumen semanal.",
  "caught barely": "detectado por poco",
  "Caught with little room: %d of the %d incidents it caught that were looked at": "Detectados con poco margen: %[1]d de los %[2]d incidentes que detectó y que se revisaron",
- "Caught with little room: %d of the 1 incident it caught that was looked at": "Detectado con poco margen: %d del 1 incidente que detectó y que se revisó"
+ "Caught with little room: %d of the 1 incident it caught that was looked at": "Detectado con poco margen: %d del 1 incidente que detectó y que se revisó",
+ "its condition %s, as %s, would have missed it": "su condición %s, como %s, no lo habría detectado",
+ "its condition %s, as %s, still caught it": "su condición %s, como %s, aun así lo detectó"
 }

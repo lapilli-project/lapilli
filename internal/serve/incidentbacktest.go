@@ -362,6 +362,15 @@ type roomLine struct {
 func roomTexts(l string, rm verdict.Room) []roomLine {
 	var out []roomLine
 	for _, n := range rm.ByNumber {
+		if n.Replayed {
+			// Its values weren't read: only whether the step tried still caught it.
+			text := tr(l, `its condition %s, as %s, would have missed it`, n.Compared(), n.NextCompared())
+			if n.NextCaught {
+				text = tr(l, `its condition %s, as %s, still caught it`, n.Compared(), n.NextCompared())
+			}
+			out = append(out, roomLine{Rule: rm.Rule, Little: n.Little(), Text: text})
+			continue
+		}
 		line := roomLine{Rule: rm.Rule, Little: n.Little(),
 			Text: tr(l, `its condition %s could have been %s at most and still caught it (its value reached %s)`, n.Compared(), n.MostCompared(), verdict.Number(n.Reached))}
 		if n.NextMissed() {

@@ -1737,6 +1737,7 @@ type roomNumberOut struct {
 	Most       float64 `json:"most" jsonschema:"the strictest round number that would still have caught it"`
 	Next       float64 `json:"next,omitempty" jsonschema:"the round number a fifth stricter"`
 	NextCaught bool    `json:"next_caught"`
+	Replayed   bool    `json:"replayed,omitempty" jsonschema:"its values couldn't be read: only next and next_caught were worked out, not reached or most"`
 }
 
 func roomOutOf(rm verdict.Room) roomOut {
@@ -1745,7 +1746,7 @@ func roomOutOf(rm verdict.Room) roomOut {
 		x.ByFor = &roomForOut{Longest: f.Longest.Seconds(), Held: f.Held.Seconds(), From: f.From.Seconds(), Next: f.Next.Seconds(), NextCaught: f.NextCaught}
 	}
 	for _, n := range rm.ByNumber {
-		x.ByNumber = append(x.ByNumber, roomNumberOut{Op: n.Op, Threshold: n.Bound, Of: n.Of, Reached: n.Reached, Most: n.Most, Next: n.Next, NextCaught: n.NextCaught})
+		x.ByNumber = append(x.ByNumber, roomNumberOut{Op: n.Op, Threshold: n.Bound, Of: n.Of, Reached: n.Reached, Most: n.Most, Next: n.Next, NextCaught: n.NextCaught, Replayed: n.Replayed})
 	}
 	return x
 }

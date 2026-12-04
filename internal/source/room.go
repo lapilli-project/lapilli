@@ -77,6 +77,18 @@ func roomBounds(r rules.Rule) []rules.Bound {
 	return slices.DeleteFunc(nearBounds(r), func(b rules.Bound) bool { return !b.Values || b.Unless || b.Rest != nil })
 }
 
+// roomReplayed are the numbers of a rule's condition that near misses look at
+// and room can't read the values of: one on the right of unless, one of a
+// set operation that doesn't return the values it compares, a range's. Their
+// room is replayed, not read: the rule with the number a fifth stricter,
+// caught or not.
+func roomReplayed(r rules.Rule) []rules.Bound {
+	read := roomBounds(r)
+	return slices.DeleteFunc(nearBounds(r), func(b rules.Bound) bool {
+		return slices.ContainsFunc(read, func(x rules.Bound) bool { return x.At == b.At && x.Op == b.Op })
+	})
+}
+
 // RoomLookedAt are the incidents of rep Rooms looks at: the first twenty
 // that a rule that isn't noisy caught.
 func RoomLookedAt(rep *verdict.Report) []verdict.IncidentResult { return roomLookedAt(rep, nil) }
@@ -400,6 +412,32 @@ func RoomsOf(ctx context.Context, h replay.History, versions []replay.Version, r
 									}
 								})
 							}
+						}
+					}
+					if stop {
+						break
+					}
+					// A number whose values can't be read has no stricter number to
+					// find: the rule with it a fifth stricter is replayed once, for
+					// all the incidents of the window.
+					for _, b := range roomReplayed(j.rule) {
+						if !ask() {
+							stop = true
+							break
+						}
+						next := b.Stricter()
+						_, fs, err := replay.Fired(ctx, h, j.rule.WithBound(b, next), w.from, w.to, step)
+						if err != nil {
+							fail(err)
+							stop = true
+							break
+						}
+						for _, in := range w.incs {
+							_, caught := verdict.FirstCatch(in, fs, o)
+							room(in, j.rule, func(rm *verdict.Room) {
+								rm.ByNumber = append(rm.ByNumber, verdict.RoomNumber{Op: b.Op, Bound: b.Value, Of: b.Of, Unless: b.Unless,
+									Next: next, NextCaught: caught, Replayed: true})
+							})
 						}
 					}
 					if stop {

@@ -572,8 +572,8 @@ longest to the rule's own `for` is halved, three times at most
 By a number, the room is the strictest round number that would still have
 caught it, the others as they are, for each number of the rule's condition
 whose values can be read (at most four, as near misses read them, not one on
-the right of `unless`, a Grafana math expression or classic condition, or a
-range). The strictest round number is found by firing the values read, as the
+the right of `unless`, a Grafana range's, or one an operand of `and` or `or`
+doesn't return the values of). The strictest round number is found by firing the values read, as the
 replay fires them, with each round number the value reached (in steps of a
 tenth of the number's leading figure), strictest first, at most 200 for each
 label set (the strictest hundred, and a hundred spread evenly over the rest)
@@ -581,8 +581,13 @@ and 5,000 over all of them, none no stricter than the most another label set
 found, with the rule's own always tried last; the first that catches the incident is
 the most (`> 0.9 → 0.92 at most`), and what the value stayed past it for the
 rule's `for` is what it reached (0.93). No question is asked for it, and the
-way back is not halved: the firing is exact. A rule with no
-number to read is looked at by its `for` alone, even with none. A stretch
+way back is not halved: the firing is exact. A number whose values can't be
+read has no stricter number to find: the rule with that number a fifth stricter
+is replayed, caught or not, once for each number and window of incidents and
+within the same 2,000 questions, and the row says only that step, as a rule says
+it (`> 8: 9.6 misses`, `unless quiet > 5: 4 still catches`); `--json` has
+`next` and `next_caught` with `"replayed": true`, and no `reached` or `most`.
+A rule with no number at all is looked at by its `for` alone, even with none. A stretch
 already holding where the history looked at begins isn't counted by its `for`:
 it began earlier, when isn't known, and a replay from there leaves it out. A noisy rule, one that shares its name with another, one
 that couldn't be replayed or was judged from its history isn't looked at: what
