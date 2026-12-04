@@ -181,6 +181,65 @@ pull request backtested through `lapilli serve` takes it as the request's
 `room` (`ROOM` in the recipes, the action's `room`), MCP's `compare` as
 `room`.
 
+## The numbers around a change
+
+A pull request that moves a rule's number or its `for` picked one; the
+backtest says what that one does against the rule before. Whether a number
+near it would do better is [which number, which `for`](backtest-questions.md#which-number-which-for),
+which `--sweep RULE` answers apart from the pull request. `--sweep-changed`
+asks it beside the change:
+
+```
+Around HighErrorRate's change
+Rows are chosen on the days before 2026-11-16 00:00; the last 7 days are kept apart, to see whether they hold.
+number  for  firings  black  no record  caught  delay   last 7: black  caught  vs the change
+0.84    5m   9        0      0          5 of 5  +3m     0              1 of 1  holds
+0.8     10m  7        2      0          5 of 5  +10m    2              1 of 1  same            ← the change
+0.9     5m   3        0      0          3 of 5  +5m     0              1 of 1  holds           ← before the change
+A row better than the change on the days chosen on that holds on the last 7: > 0.84 for 5m, > 0.9 for 5m.
+
+1 rule swept around its change; it picks nothing: a row better than the change that holds is one to try in a pull request.
+```
+
+- **Which rules.** Of the rules the change changes, those that tune: the
+  same condition but for its one number (read as `--sweep` reads a bound,
+  on both sides, the same but its value), or the same condition with another
+  `for`, or both. Not a rule whose expression changes otherwise, one added
+  or taken away, or one that differs in anything else that changes how it fires or
+  what its alerts carry (`keep_firing_for`, labels, its group's interval,
+  query offset, limit or placement): there is nothing around it to sweep,
+  and the rule before, replayed with the rule after's settings, would be a
+  rule that never was. A rule whose number changed
+  but can't be swept (a Grafana rule's, values that can't be read, a
+  condition with two numbers) isn't one either, and a Grafana rule's `for`
+  alone is. Three at most, the first by name; the line at the end says how
+  many more there were (`sweeps_more`).
+- **What is swept.** The rule after the change, as `--sweep` sweeps a rule,
+  over the comparison's period, judged against the incidents as the side
+  after is, with the last 7 days kept apart from 14 days or more. The
+  number and the `for` the rule had before are added to the grid, so the
+  rule before is a row (`← before the change`, `before` in the JSON)
+  beside the change (`← the change`, `now`), always among the rows shown.
+- **What it says.** A table for each rule, the rows on the sweep's front, and
+  one line: a row better than the change on the days chosen on that holds on
+  the last 7 (`> 0.84 for 5m`; the rule before may be one, said so). A row the line names
+  that isn't on the front is added to the table, marked `← better, holds`.
+  With fewer than 5 incidents about the rule, that what they catch is too few
+  to go by. It picks nothing, and nothing fails on it.
+- **Bounds.** It needs `--incidents` or `--impact`, and is refused with
+  `--sweep`, `--incident`, `--metrics` and `--csv`. Each sweep asks one
+  question of the history for each set of `for`s, within what is left of
+  `--timeout` after the comparison and the room, and the report says when it
+  ran out (`sweeps_cut`). `--markdown` folds each table in `<details>`, after
+  the rooms, and `--redact` gives the rules aliases.
+
+`--json` has `sweeps` (each as `--sweep --json` gives it, with `before` on the
+rule before's row, and `left_out`, the pairs a bound left out), `sweeps_more`
+and `sweeps_cut`; the summary has `sweeps` (`swept`, `better`, `more` and
+`cut`). Off unless asked, so the report without it is as it was. A pull
+request backtested through `lapilli serve` takes it as the request's `sweep`
+(`SWEEP` in the recipes, the action's `sweep`), MCP's `compare` as `sweep`.
+
 ## What a rule is expected to do
 
 `--expect FILE` holds the rules that differ to what is expected of them,

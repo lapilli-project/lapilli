@@ -68,6 +68,25 @@ type SweepInput struct {
 	Runs      []SweepRun
 	Incidents []incident.Incident
 	Options   Options
+	// Before, when it isn't nil, is the number and the "for" the rule had
+	// before a change (a comparison's --sweep-changed): added to the pairs
+	// tried, and its row marked. Its number is read only where Rule's is
+	// swept.
+	Before *SweepPair
+	// MaxPairs, when above 0, is the most pairs tried: those nearest the
+	// rule as it is, by steps of the number and then of the "for", the rule
+	// as it is and Before always among them; the rest are left out
+	// (SweepReport.LeftOut).
+	MaxPairs int
+	// LeftOut is how many pairs MaxPairs left out, set by the sweep that
+	// chose them.
+	LeftOut int
+}
+
+// A SweepPair is a number and a "for".
+type SweepPair struct {
+	Number float64
+	For    time.Duration
 }
 
 // A SweepReport is what lapilli verdict --sweep says: each pair of a number
@@ -85,16 +104,22 @@ type SweepReport struct {
 	// Op is the comparison of the number swept: ">", "<=".
 	Op   string     `json:"op,omitempty"`
 	Rows []SweepRow `json:"rows"`
+	// LeftOut is how many pairs of the grid weren't tried, for want of room
+	// (SweepInput.MaxPairs); absent when none were left out.
+	LeftOut int `json:"left_out,omitempty"`
 }
 
 // A SweepRow is a pair of a number and a "for".
 type SweepRow struct {
-	Number  float64       `json:"number,omitempty"`
-	For     time.Duration `json:"for_ns"`
-	Now     bool          `json:"now"`
-	OnFront bool          `json:"on_front"`
-	Chosen  SweepPart     `json:"chosen"`
-	Checked *SweepPart    `json:"checked,omitempty"`
+	Number float64       `json:"number,omitempty"`
+	For    time.Duration `json:"for_ns"`
+	Now    bool          `json:"now"`
+	// Before marks the pair the rule had before the change a comparison
+	// sweeps around (SweepInput.Before).
+	Before  bool       `json:"before,omitempty"`
+	OnFront bool       `json:"on_front"`
+	Chosen  SweepPart  `json:"chosen"`
+	Checked *SweepPart `json:"checked,omitempty"`
 	// CheckedVsNow is holds, same or worse: how the row does on the last
 	// days against the rule as it is.
 	CheckedVsNow string `json:"checked_vs_now,omitempty"`
@@ -218,7 +243,7 @@ func (j *SweepJudge) Add(number float64, forOf time.Duration, fs []firing.Firing
 // Report is what the sweep says of the pairs judged.
 func (j *SweepJudge) Report() *SweepReport {
 	in, o := j.in, j.in.Options
-	rep := &SweepReport{Rule: in.Rule.Name, From: o.From, To: o.To, NumberSwept: in.Bound != nil, WhyNot: in.Why, Rows: []SweepRow{}}
+	rep := &SweepReport{Rule: in.Rule.Name, From: o.From, To: o.To, NumberSwept: in.Bound != nil, WhyNot: in.Why, Rows: []SweepRow{}, LeftOut: in.LeftOut}
 	if in.Bound != nil {
 		rep.Op = in.Bound.Op
 	}
@@ -239,6 +264,9 @@ func (j *SweepJudge) Report() *SweepReport {
 		} else {
 			row.Now = p.forOf == in.Rule.For
 		}
+		if in.Before != nil {
+			row.Before = p.forOf == in.Before.For && (in.Bound == nil || p.number == in.Before.Number)
+		}
 		if j.held {
 			row.Chosen = j.part(p, p.chosen, about, func(t time.Time) bool { return t.Before(rep.CheckFrom) })
 			checked := j.part(p, p.checked, about, func(t time.Time) bool { return !t.Before(rep.CheckFrom) })
@@ -250,7 +278,7 @@ func (j *SweepJudge) Report() *SweepReport {
 	}
 	// The rows no other beats on the days chosen on, and the rule as it is.
 	for i := range rep.Rows {
-		rep.Rows[i].OnFront = rep.Rows[i].Now || !slices.ContainsFunc(rep.Rows, func(o SweepRow) bool { return o.Chosen.beats(rep.Rows[i].Chosen) })
+		rep.Rows[i].OnFront = rep.Rows[i].Now || rep.Rows[i].Before || !slices.ContainsFunc(rep.Rows, func(o SweepRow) bool { return o.Chosen.beats(rep.Rows[i].Chosen) })
 	}
 	if j.held {
 		var now *SweepPart
@@ -360,11 +388,24 @@ func (r *SweepReport) Front() []SweepRow {
 		return cmp.Or(cmp.Compare(b.Chosen.Caught, a.Chosen.Caught), cmp.Compare(a.Chosen.Black, b.Chosen.Black))
 	})
 	if len(front) > sweepRows {
-		now := slices.IndexFunc(front, func(row SweepRow) bool { return row.Now })
-		if now >= sweepRows {
-			front[sweepRows-1] = front[now]
+		// The rule as it is, and the rule before a change, stay among them.
+		kept := sweepRows
+		for _, row := range front {
+			if row.Now || row.Before {
+				kept--
+			}
 		}
-		front = front[:sweepRows]
+		var shown []SweepRow
+		for _, row := range front {
+			switch {
+			case row.Now || row.Before:
+				shown = append(shown, row)
+			case kept > 0:
+				kept--
+				shown = append(shown, row)
+			}
+		}
+		front = shown
 	}
 	return front
 }
@@ -406,44 +447,8 @@ func SweepText(w io.Writer, r *SweepReport, loc *time.Location) error {
 		fmt.Fprintf(w, "Only %s about this rule on the days chosen on: what the rows catch is too few to go by, and they differ by black stones alone.\n", plural(about, "incident is", "incidents are"))
 	}
 	fmt.Fprintln(w)
-	front := r.Front()
-	header := []string{"number", "for", "firings", "black", "no record", "caught", "delay"}
-	if !r.CheckFrom.IsZero() {
-		header = append(header, "last 7: black", "caught", "vs now")
-	}
-	header = append(header, "")
-	rows := [][]string{header}
-	for _, row := range front {
-		number := "–"
-		if r.NumberSwept {
-			number = Number(row.Number)
-		}
-		forOf := Duration(row.For)
-		if row.For == 0 {
-			forOf = "none"
-		}
-		line := []string{number, forOf, fmt.Sprint(row.Chosen.Firings), fmt.Sprint(row.Chosen.Black), fmt.Sprint(row.Chosen.NoRecord),
-			fmt.Sprintf("%d of %d", row.Chosen.Caught, row.Chosen.About), sweepDelay(row.Chosen)}
-		if row.Checked != nil {
-			line = append(line, fmt.Sprint(row.Checked.Black), fmt.Sprintf("%d of %d", row.Checked.Caught, row.Checked.About), row.CheckedVsNow)
-		}
-		note := ""
-		if row.Now {
-			note = "← the rule as it is"
-		}
-		rows = append(rows, append(line, note))
-	}
-	// The note column is empty but for the rule as it is: no line ends in
-	// spaces.
-	var b strings.Builder
-	if err := table(&b, rows); err != nil {
+	if err := r.writeTable(w, "the rule as it is", "", "", "vs now"); err != nil {
 		return err
-	}
-	for _, line := range strings.Split(strings.TrimSuffix(b.String(), "\n"), "\n") {
-		fmt.Fprintln(w, strings.TrimRight(line, " "))
-	}
-	if n := countFront(r) - len(front); n > 0 {
-		fmt.Fprintf(w, "%d more on the front, in --json.\n", n)
 	}
 	fmt.Fprintln(w)
 	if r.CheckFrom.IsZero() {
@@ -454,14 +459,117 @@ func SweepText(w io.Writer, r *SweepReport, loc *time.Location) error {
 	return err
 }
 
-func countFront(r *SweepReport) int {
+// rowCells are the cells of a row of the table, the last one empty but for
+// the note of the rule as it is (now), the rule before the change (before)
+// and a row better than the change that holds (better, "" when the table
+// marks none).
+func (r *SweepReport) rowCells(row SweepRow, now, before, better string) []string {
+	number := "–"
+	if r.NumberSwept {
+		number = Number(row.Number)
+	}
+	forOf := Duration(row.For)
+	if row.For == 0 {
+		forOf = "none"
+	}
+	line := []string{number, forOf, fmt.Sprint(row.Chosen.Firings), fmt.Sprint(row.Chosen.Black), fmt.Sprint(row.Chosen.NoRecord),
+		fmt.Sprintf("%d of %d", row.Chosen.Caught, row.Chosen.About), sweepDelay(row.Chosen)}
+	if row.Checked != nil {
+		line = append(line, fmt.Sprint(row.Checked.Black), fmt.Sprintf("%d of %d", row.Checked.Caught, row.Checked.About), row.CheckedVsNow)
+	}
+	var marks []string
+	if row.Now {
+		marks = append(marks, now)
+	}
+	if row.Before {
+		marks = append(marks, before)
+	}
+	if better != "" && !row.Now {
+		marks = append(marks, better)
+	}
+	note := ""
+	if len(marks) > 0 {
+		note = "← " + strings.Join(marks, ", ")
+	}
+	return append(line, note)
+}
+
+// shown are the rows of the table: the front, and the rows the line under
+// it names (Better, three at most) that aren't on it, so that a reader
+// looking for one finds it. extra is how many of those were added.
+func (r *SweepReport) shown(withBetter bool) (rows []SweepRow, extra int) {
+	rows = r.Front()
+	if !withBetter {
+		return rows, 0
+	}
+	for _, b := range r.Better()[:min(len(r.Better()), 3)] {
+		if !slices.ContainsFunc(rows, func(x SweepRow) bool { return x.Number == b.Number && x.For == b.For }) {
+			rows = append(rows, b)
+			extra++
+		}
+	}
+	return rows, extra
+}
+
+// isBetter says row is one the line names.
+func (r *SweepReport) isBetter(row SweepRow) bool {
+	b := r.Better()
+	return slices.ContainsFunc(b[:min(len(b), 3)], func(x SweepRow) bool { return x.Number == row.Number && x.For == row.For })
+}
+
+// moreOnFront is how many rows of the front the table doesn't show.
+func (r *SweepReport) moreOnFront(shown []SweepRow) int {
 	n := 0
 	for _, row := range r.Rows {
-		if row.OnFront {
+		if row.OnFront && !slices.ContainsFunc(shown, func(x SweepRow) bool { return x.Number == row.Number && x.For == row.For }) {
 			n++
 		}
 	}
 	return n
+}
+
+// betterMark is the note of a row the line names.
+func (r *SweepReport) betterMark() string {
+	if r.CheckFrom.IsZero() {
+		return "better"
+	}
+	return "better, holds"
+}
+
+// writeTable writes the table of the rows, with now and before as the notes
+// of the rows that are the rule as it is and the rule before the change,
+// better as the note of the rows a comparison's line names (those off the
+// front are added to the table; "" for none), vs the head of the column
+// that says how a row does against the rule as it is, and the count of
+// those on the front that aren't shown.
+func (r *SweepReport) writeTable(w io.Writer, now, before, better, vs string) error {
+	rows0, _ := r.shown(better != "")
+	header := []string{"number", "for", "firings", "black", "no record", "caught", "delay"}
+	if !r.CheckFrom.IsZero() {
+		header = append(header, "last 7: black", "caught", vs)
+	}
+	header = append(header, "")
+	rows := [][]string{header}
+	for _, row := range rows0 {
+		mark := ""
+		if better != "" && r.isBetter(row) {
+			mark = better
+		}
+		rows = append(rows, r.rowCells(row, now, before, mark))
+	}
+	// The note column is empty but for the rule as it is: no line ends in
+	// spaces.
+	var b strings.Builder
+	if err := table(&b, rows); err != nil {
+		return err
+	}
+	for _, line := range strings.Split(strings.TrimSuffix(b.String(), "\n"), "\n") {
+		fmt.Fprintln(w, strings.TrimRight(line, " "))
+	}
+	if n := r.moreOnFront(rows0); n > 0 {
+		fmt.Fprintf(w, "%d more on the front, in --json.\n", n)
+	}
+	return nil
 }
 
 func sweepDelay(p SweepPart) string {

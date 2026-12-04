@@ -220,9 +220,21 @@ And, as wanted:
   run's timeout. With `LAPILLI_SERVE`, the request's `room`: serve says only
   what the rule says (its `for` and numbers, the one step tried, and whether
   a replay with it still caught the incident), not how far the history says
-  it could go. A serve that doesn't know a field (`by_week`, `intervals` or
-  `room`) refuses the request naming it; the recipe says so and asks again
-  without that field alone, three times at most.
+  it could go. A serve that doesn't know a field (`by_week`, `intervals`,
+  `room` or `sweep`) refuses the request naming it; the recipe says so and
+  asks again without that field alone, four times at most.
+- `SWEEP=true` (or `1`): the comment also has "Around the changed rules":
+  for each rule the change tunes (it moves its number, its `for` or both
+  and nothing else of its condition), three at most, a folded table of
+  other round numbers and `for`s with the rule before and the change
+  marked, judged by the incidents, and whether a row better than the change
+  holds on the last 7 days (`lapilli verdict --compare --sweep-changed`;
+  [compare.md](../../docs/compare.md#the-numbers-around-a-change)). It picks
+  nothing and nothing fails on it. It needs `INCIDENTS` or `IMPACT`, and
+  costs questions of the history, within the run's timeout. With
+  `LAPILLI_SERVE`, the request's `sweep`: serve says only counts judged from
+  firings, and the pairs count toward the 50 rules a backtest replays, with
+  the rules that differ.
 - `STATUS=true` (or `1`): a commit status on the pull request's head
   commit too, `lapilli/backtest` (`lapilli/backtest/KEY` with a `KEY` of
   its own), success or failure as the job ends, with why, linking to the

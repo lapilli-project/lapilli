@@ -419,6 +419,9 @@ func (x *Redactor) prepare(c *Comparison, reps ...*Report) {
 				n.rules[o] = true
 			}
 		}
+		for _, sw := range c.Sweeps {
+			n.rules[sw.Rule] = true
+		}
 		if x.dependsLabel != "" {
 			for _, ic := range c.Incidents {
 				n.path(x.dependsLabel, ic.Before)
@@ -1028,6 +1031,16 @@ func (x *Redactor) Comparison(c *Comparison) *Comparison {
 		slices.SortStableFunc(out.Rooms, func(a, b CompareRoom) int {
 			return cmp.Or(a.Start.Compare(b.Start), strings.Compare(a.Incident, b.Incident), strings.Compare(a.Rule, b.Rule))
 		})
+	}
+	// The sweeps: the rule aliased; what is left are numbers and counts.
+	if c.Sweeps != nil {
+		out.Sweeps = slices.Clone(c.Sweeps)
+		for i := range out.Sweeps {
+			out.Sweeps[i].Rule = x.alias("rule", out.Sweeps[i].Rule)
+			out.Sweeps[i].From, out.Sweeps[i].To = utc(out.Sweeps[i].From), utc(out.Sweeps[i].To)
+			out.Sweeps[i].CheckFrom = utc(out.Sweeps[i].CheckFrom)
+		}
+		slices.SortStableFunc(out.Sweeps, func(a, b SweepReport) int { return strings.Compare(a.Rule, b.Rule) })
 	}
 	out.Unreplayed = x.unreplayed(c.Unreplayed)
 	return &out

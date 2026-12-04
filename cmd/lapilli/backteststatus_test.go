@@ -309,6 +309,7 @@ func TestBacktestRecipeFailMissed(t *testing.T) {
 		args     []string
 		said     string
 	}{
+		{[]string{"PATHS=alerts", "SWEEP=true"}, nil, "SWEEP sweeps the numbers around a change and judges them by what went wrong: give the incidents, INCIDENTS or IMPACT"},
 		{[]string{"PATHS=alerts", "FAIL_MISSED=true"}, nil, "FAIL_MISSED fails the job when the change leaves an incident caught by no rule: give the incidents, INCIDENTS or IMPACT"},
 		{[]string{"PATHS=alerts", "FAIL_MISSED=yes", "INCIDENTS=incidents.yaml"}, nil, "FAIL_MISSED yes: want true or false"},
 		{[]string{"PATHS=alerts", "INCIDENTS=incidents.yaml"}, []string{"--fail-missed"}, "--fail-missed: the recipe gives lapilli --fail-missed itself"},

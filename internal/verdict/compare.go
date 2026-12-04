@@ -96,6 +96,15 @@ type Comparison struct {
 	// RoomsFromRule says the rooms hold only what the rule says and the
 	// yes or no of a replay (RoomsFromRuleOnly), and are written so.
 	RoomsFromRule bool `json:"-"`
+	// Sweeps are the rules the change tunes, each swept around its change
+	// (--sweep-changed, SetSweeps), at most SweepsMost; SweepsMore is how
+	// many more tune and weren't swept, SweepsCut that the bounds or the
+	// time ran out before every sweep was made. SweepCounts, the tally, is
+	// Summary.Sweeps: nil without --sweep-changed.
+	Sweeps      []SweepReport `json:"sweeps,omitzero"`
+	SweepsMore  int           `json:"sweeps_more,omitempty"`
+	SweepsCut   bool          `json:"sweeps_cut,omitempty"`
+	SweepCounts *SweepTally   `json:"-"`
 	// TrackRecord is how the changes to rules lapilli serve measured came
 	// out against their backtests, when it is given: set by serve for a
 	// pull request backtested through it and for its MCP's compare, never
@@ -277,6 +286,10 @@ type Summary struct {
 	// differs still catches, how many have little room now and how many
 	// had it before too. Left out without --room.
 	Rooms *RoomTally `json:"rooms,omitempty"`
+	// Sweeps is what --sweep-changed did (SetSweeps): the rules swept, and
+	// those with a row better than the change that holds. Left out without
+	// --sweep-changed.
+	Sweeps *SweepTally `json:"sweeps,omitempty"`
 }
 
 // Summarize sets c.Summary from the rest of c; incidents says whether
@@ -296,6 +309,7 @@ func (c *Comparison) Summarize(incidents bool) {
 	}
 	s.Notifications = c.summaryNotifications()
 	s.Rooms = c.RoomCounts
+	s.Sweeps = c.SweepCounts
 	c.Summary = s
 }
 
@@ -908,6 +922,9 @@ func CompareText(w io.Writer, c *Comparison, loc *time.Location) error {
 		return err
 	}
 	if err := roomsText(w, c); err != nil {
+		return err
+	}
+	if err := sweepsText(w, c, loc); err != nil {
 		return err
 	}
 	if s := c.TrackRecord.Text(); s != "" {

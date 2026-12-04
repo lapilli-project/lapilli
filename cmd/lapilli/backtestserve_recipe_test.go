@@ -130,7 +130,7 @@ func (s *serveStandIn) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			s.t.Errorf("a body that isn't JSON: %v\n%s", err, b)
 		}
 		for k := range body {
-			if !slices.Contains([]string{"before", "after", "expect", "expect_before", "rules_select", "days", "tz", "pull_request", "commit", "fail_missed", "by_week", "intervals", "room"}, k) {
+			if !slices.Contains([]string{"before", "after", "expect", "expect_before", "rules_select", "days", "tz", "pull_request", "commit", "fail_missed", "by_week", "intervals", "room", "sweep"}, k) {
 				s.t.Errorf("a field serve doesn't take: %s", k)
 			}
 		}

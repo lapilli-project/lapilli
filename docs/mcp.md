@@ -58,6 +58,16 @@ after the change; `room_tally` (`looked`, `little_now`, `little_before`,
 `cut`) and `rooms_cut`. No label of a series a rule read. It asks the history
 again, within the time `compare` has. Without it, the answer has none.
 
+With `sweep: true`, `compare` also sweeps the numbers around each rule the
+change tunes ([compare.md](compare.md#the-numbers-around-a-change)): a rule that
+moves its number, its `for` or both and nothing else of its condition, three at
+most, tried as `sweep` tries a rule, with the rule before (`before: true`) and
+the change (`now: true`) among the rows. The answer has `sweeps`, each as
+`sweep` gives it, `sweep_tally` (`swept`, `better`, `more` and `cut`) and
+`sweeps_cut`. It asks the history again, within the time `compare` has left
+after the room, half of it; with under 3 seconds of that, none is swept, said as
+cut. Without it, the answer has none.
+
 `--mcp-compare` also gives `test_expectation`: it checks what a rule is
 held to (an expectations text, such as a pull request's, or serve's own),
 or a rewrite of the rule, against the rule replayed over the twelve weeks

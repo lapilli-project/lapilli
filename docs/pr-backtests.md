@@ -219,6 +219,7 @@ What a tool reads is stable:
   | `missed_limited` | of `missed_not_known`, those left so because lapilli serve's replay of the rules left alone reached its limit; 0 when `missed_checked` is false, or none were |
   | `weeks` | with `--by-week` only (through lapilli serve, `BY_WEEK`, the request's `by_week`), left out else: the tally of the weekly cut over the whole weeks, `weeks`, `fewer_black`, `as_many_black`, `more_black`, `too_few`, `left_out` (rules that differ and couldn't be replayed, left out of the counts) and `lost_in` (the start of each week an incident is lost in); `--json` has the weeks themselves as `by_week` ([Week by week](compare.md#week-by-week)) |
   | `rooms` | with `--room` only (through lapilli serve, `ROOM`, the request's `room`), left out else: what it looked at, `looked` (incidents a rule that differs still catches, looked at for room), `little_now` (those with little room now), `little_before` (of those, the ones whose little room isn't new) and `cut` (the bounds or the time ran out); `--json` has the rows as `rooms` and `rooms_cut` ([Still caught, with little room now](compare.md#still-caught-with-little-room-now)) |
+  | `sweeps` | with `--sweep-changed` only (through lapilli serve, `SWEEP`, the request's `sweep`), left out else: `swept` (rules the change tunes that were swept), `better` (of them, those with a row better than the change that holds on the last 7 days), `more` (rules that tune and weren't swept) and `cut` (the bounds or the time ran out); `--json` has the tables as `sweeps`, `sweeps_more` and `sweeps_cut` ([The numbers around a change](compare.md#the-numbers-around-a-change)) |
 
 - When nothing changed, `--markdown` writes that line and exactly:
 
@@ -253,7 +254,7 @@ abbreviations are said, `CEST (+02:00) → CET (+01:00)`.
 
 ## Week by week and ranges, in the comment
 
-Three settings add to the comment what `lapilli verdict` adds with flags,
+Four settings add to the comment what `lapilli verdict` adds with flags,
 all off unless asked for, and the comment is byte for byte what it was
 without them:
 
@@ -280,6 +281,25 @@ without them:
   long a stretch held: the report's `rooms` has `next_ns`, `next` and
   `next_caught` and `little` and none of `longest_ns`, `held_ns`, `from_ns`,
   `reached` or `most`.
+- `SWEEP=true` (the action's `sweep`): the comment also has "Around the
+  changed rules": for each rule the change tunes (it moves its number, its
+  `for` or both and nothing else of its condition), three at most, a folded
+  table of other round numbers and `for`s with the rule before and the change
+  marked, and whether a row better than the change holds on the last 7 days
+  (`--sweep-changed`, [compare.md](compare.md#the-numbers-around-a-change)); the
+  report has them as `sweeps`, `sweeps_more` and `sweeps_cut`, the counts as
+  `sweeps` of the summary. It needs `INCIDENTS` or `IMPACT`, picks nothing
+  and fails nothing. Through lapilli serve it is the request's `sweep`, made
+  after `FAIL_MISSED` and `ROOM` have theirs, within half of the backtest's
+  time left then (with under a minute of it, none, said as cut). The pairs
+  of numbers and `for`s count toward the 50 rules a backtest replays, with
+  the rules that differ: what they leave is shared among the rules swept, each
+  keeping the pairs nearest its change (by steps of the number, then of the
+  `for`), the change and the rule before always, and the comment says how many
+  were left out; with no room for two pairs, none is swept, said as cut. Serve
+  says of a row only counts judged from firings (firings, black stones,
+  incidents caught and the median delay), which is what a rule firing or not
+  tells, and no value the history answered.
 - `INTERVALS=true` (the action's `intervals`): each precision has the 95%
   range it could be in beside it (`--intervals`), `precision_interval` in
   the report. Through lapilli serve it is the request's `intervals`.

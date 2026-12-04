@@ -154,6 +154,17 @@ Before a change to the rules:
                       back from the period's end: in each, how many black
                       stones before and after, and the incidents lost or
                       gained, and in how many weeks black stones are fewer
+  --sweep-changed     with --compare, sweep the numbers around each rule the
+                      change tunes: a rule that moves its number, its "for"
+                      or both and nothing else of its condition. As --sweep
+                      does, the rule after the change with other numbers
+                      and "for"s, the rule before among them, judged
+                      against the incidents, with the last 7 days kept
+                      apart to see whether a row better than the change
+                      holds. Three rules at most, the first by name; the
+                      others are counted. It picks nothing. Needs
+                      --incidents or --impact; within --timeout. Not with
+                      --sweep, --incident, --metrics or --csv
   --markdown          with --compare, the report as Markdown, to post on a
                       pull request or a merge request: under 64,000
                       characters, and what comes from the rules written so
@@ -718,6 +729,8 @@ type verdictFlags struct {
 	changedOnly bool
 	// byWeek is --by-week.
 	byWeek bool
+	// sweepChanged is --sweep-changed.
+	sweepChanged bool
 	// recordBy is --record-by: "day" or "week", "" for a firing's own time.
 	recordBy string
 	// intervals is --intervals: each precision shown with the range it
@@ -938,7 +951,7 @@ func readFlagsAs(rn *flagNames, args []string, serve func(name, val string) (boo
 	// =true or =false says, and refused with anything else.
 	onOffs := map[string]*bool{
 		"--alerts": &f.alerts, "--json": &f.json, "--csv": &f.csv, "--markdown": &f.markdown, "--metrics": &f.metrics,
-		"--changed-only": &f.changedOnly, "--by-week": &f.byWeek, "--intervals": &f.intervals, "--fail-expectations": &f.failExpect, "--fail-no-expectation": &f.expectRequired,
+		"--changed-only": &f.changedOnly, "--by-week": &f.byWeek, "--sweep-changed": &f.sweepChanged, "--intervals": &f.intervals, "--fail-expectations": &f.failExpect, "--fail-no-expectation": &f.expectRequired,
 		"--fail-missed": &f.failMissed, "--depends-count-catches": &f.dependsCountMissed, "--loaded-rules": &f.loadedRules, "--loki-loaded-rules": &f.lokiLoaded,
 		"--room": &f.room, "--fail-unreplayed": &f.failUnreplayed, "--linked-only": &f.opts.LinkedOnly, "--match-strict": &f.opts.MatchStrict,
 	}
@@ -1486,7 +1499,7 @@ func checkFlags(f *verdictFlags, serve func(name, val string) (bool, error)) (*v
 		for _, no := range []struct {
 			on   bool
 			flag string
-		}{{f.firings != "", "--firings"}, {f.firingsPrefix != "", "--firings-prefix"}, {len(f.compare) > 0, "--compare"}, {f.changedOnly, "--changed-only"}, {f.byWeek, "--by-week"}, {f.intervals, "--intervals: a proposal's page in serve says it where a backtest rests on few firings"},
+		}{{f.firings != "", "--firings"}, {f.firingsPrefix != "", "--firings-prefix"}, {len(f.compare) > 0, "--compare"}, {f.changedOnly, "--changed-only"}, {f.byWeek, "--by-week"}, {f.sweepChanged, "--sweep-changed"}, {f.intervals, "--intervals: a proposal's page in serve says it where a backtest rests on few firings"},
 			{f.expect != "" || f.expectBefore != "" || f.failExpect || f.expectRequired || f.failMissed, "--expect, --expect-before, --fail-expectations, --fail-no-expectation or --fail-missed: they hold a change to the rules, which --compare backtests"},
 			{f.dependsCountMissed, "--depends-count-catches: it goes with --fail-missed, which --compare backtests"},
 			{f.incident != "", "--incident"}, {f.recordBy != "", "--record-by: serve has --record-by-week"},
@@ -1612,6 +1625,10 @@ func checkFlags(f *verdictFlags, serve func(name, val string) (bool, error)) (*v
 		return nil, errors.New("--changed-only goes with --compare")
 	case f.byWeek && len(f.compare) == 0:
 		return nil, errors.New("--by-week cuts --compare's report by week: it goes with --compare")
+	case f.sweepChanged && len(f.compare) == 0:
+		return nil, errors.New("--sweep-changed sweeps the numbers around the rules a change tunes: it goes with --compare")
+	case f.sweepChanged && f.incidents == "" && !f.anyImpact():
+		return nil, errors.New("--sweep-changed judges what each number and \"for\" would have done against what went wrong: give the incidents, --incidents FILE or --impact PROMQL")
 	case f.failMissed && len(f.compare) == 0:
 		return nil, errors.New("--fail-missed holds a change to the rules to the incidents those in place catch: it goes with --compare")
 	case f.failMissed && f.incidents == "" && !f.anyImpact():
@@ -2328,6 +2345,15 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 				fmt.Fprintf(stderr, "lapilli verdict: looking at room in the catches: %s\n", verdict.Clean(err.Error()))
 			} else if !done && ctx.Err() != nil {
 				fmt.Fprintln(stderr, "lapilli verdict: --timeout ran out while looking at room in the catches: it is in part")
+			}
+		}
+		// The numbers around the rules the change tunes, within --timeout.
+		if f.sweepChanged {
+			done, err := source.CompareSweeps(ctx, h, before, after, cmp, sideOpts[1], f.step, 0)
+			if err != nil && ctx.Err() == nil {
+				fmt.Fprintf(stderr, "lapilli verdict: sweeping the numbers around the change: %s\n", verdict.Clean(err.Error()))
+			} else if !done && ctx.Err() != nil {
+				fmt.Fprintln(stderr, "lapilli verdict: --timeout ran out while sweeping the numbers around the change: the sweeps are in part")
 			}
 		}
 		reports = append(reports, cmp.Before, cmp.After)

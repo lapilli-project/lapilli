@@ -128,6 +128,9 @@ lapilli verdict --rules rules/ --prometheus http://prometheus:9090 \
   --incidents incidents.yaml --since 28d --sweep HighErrorRate
 ```
 
+A change to a rule's number or `for` is swept beside the comparison with
+`--compare … --sweep-changed` ([compare.md](compare.md#the-numbers-around-a-change)).
+
 `RULE` is the rule's name, exactly. A name no rule has, or two rules have,
 fails the run. It needs `--incidents` or `--impact`, as nothing is judged
 without them, and `--rules` without `@TIME`, `--loaded-rules`, `--grafana`,

@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -211,6 +212,27 @@ func TestMCP(t *testing.T) {
 	}
 	if strings.Contains(text, `"labels"`) || strings.Contains(text, "checkout") {
 		t.Errorf("a label of a series in %s", text)
+	}
+	// A sweep only when asked for: the rule tuned, swept around its change,
+	// the rule before and the change among its rows.
+	if _, text, cmp := compare(map[string]any{"rules": longer}); cmp.Sweeps != nil || cmp.SweepTally != nil || strings.Contains(text, "sweep") {
+		t.Errorf("a sweep, not asked for: %s", text)
+	}
+	failed, text, cmp = compare(map[string]any{"rules": longer, "sweep": true})
+	if failed || cmp.SweepTally == nil || cmp.SweepTally.Swept != 1 || cmp.SweepsCut || len(cmp.Sweeps) != 1 || cmp.Sweeps[0].Rule != "Errors" {
+		t.Fatalf("sweep: %s %+v", text, cmp)
+	}
+	var nowRows, beforeRows int
+	for _, r := range cmp.Sweeps[0].Rows {
+		if r.Now && r.For == 15*time.Minute {
+			nowRows++
+		}
+		if r.Before && r.For == 2*time.Minute {
+			beforeRows++
+		}
+	}
+	if nowRows != 1 || beforeRows != 1 || strings.Contains(text, `"labels"`) {
+		t.Errorf("sweep rows: %d the change, %d before it: %s", nowRows, beforeRows, text)
 	}
 	added := strings.Replace(longer, "alert: Errors", "alert: MoreErrors", 1)
 	if failed, text, cmp := compare(map[string]any{"rules": added}); failed || len(cmp.Rules) != 1 ||

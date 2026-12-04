@@ -44,6 +44,10 @@ const (
 	// compareRoomMin is the least half of what compare has left that room
 	// is looked at in: with less, it is said as cut.
 	compareRoomMin = 3 * time.Second
+	// compareSweepMin is the least half of what is left, after the room,
+	// that the rules a change tunes are swept in: with less, it is said as
+	// cut.
+	compareSweepMin = 3 * time.Second
 	// It replays 20 rules given at most, and 50 taken away; a rule's "for"
 	// and keep_firing_for, which start its replay that much earlier, are 48
 	// hours at most, its group's interval an hour.
@@ -1339,6 +1343,7 @@ type compareIn struct {
 	Remove []string `json:"remove,omitempty" jsonschema:"the names of rules to take away"`
 	Days   int      `json:"days,omitempty" jsonschema:"how many days before now to replay over: 7 when not given, 14 at most"`
 	Room   bool     `json:"room,omitempty" jsonschema:"also say which catches the change keeps with little room now (rooms in the answer): of the incidents a rule that differs still catches after the change, those where it has little room now that it had none before, with how far its for and its numbers could go and still catch them, before and after, and the other rules that catch it. It looks at the history again, within the same time"`
+	Sweep  bool     `json:"sweep,omitempty" jsonschema:"also sweep the numbers around each rule the change tunes (sweeps in the answer): a rule that moves its number, its for or both and nothing else of its condition, three at most, tried with other round numbers and fors, the rule before among them, judged by the ledger's incidents, with the last 7 days kept apart when the period is 14 days. It looks at the history again, within the same time. It picks nothing"`
 	ByWeek bool     `json:"by_week,omitempty" jsonschema:"also cut the comparison by week (by_week in the answer): each week's firings, those that caught something and nothing, and incidents lost or gained, before and after, of the rules that differ. Weeks are counted back from now; over 14 days at most, so give days 14 for two whole weeks"`
 }
 
@@ -1373,6 +1378,11 @@ type compareOut struct {
 	Rooms     []verdict.CompareRoom `json:"rooms,omitempty" jsonschema:"given when asked for: the incidents a rule that differs still catches after the change with little room now that it had none before: the rule's room before (not given for a rule added) and after, how far its for (by_for) and its numbers (by_number) could go and still catch the incident, and others, the other rules that aren't noisy and catch it after the change"`
 	RoomTally *verdict.RoomTally    `json:"room_tally,omitempty" jsonschema:"given with room: how many incidents a rule that differs still catches were looked at for room (looked), how many have little room now (little_now), how many of those had little room before too (little_before), and cut, true when the bounds or the time ran out before every one was looked at"`
 	RoomsCut  bool                  `json:"rooms_cut,omitempty" jsonschema:"given with room: the room wasn't worked out for every incident in time"`
+	// Sweeps, SweepTally, SweepsMore and SweepsCut are given only when asked
+	// for (sweep).
+	Sweeps     []verdict.SweepReport `json:"sweeps,omitempty" jsonschema:"given when asked for: for each rule the change tunes, as the sweep tool gives a rule's sweep, with the rule before marked (before: true) and the change (now: true) among the rows"`
+	SweepTally *verdict.SweepTally   `json:"sweep_tally,omitempty" jsonschema:"given with sweep: how many rules were swept (swept), how many have a row better than the change that holds (better), how many more tune and weren't swept (more), and cut, true when the time ran out"`
+	SweepsCut  bool                  `json:"sweeps_cut,omitempty" jsonschema:"given with sweep: the sweeps weren't finished in time"`
 	// Not given when no change has been measured yet.
 	TrackRecord *verdict.TrackRecord `json:"track_record,omitempty" jsonschema:"how the changes to rules measured after they were carried out came out against their backtests: measured, as_predicted, fired_more and fired_fewer, counts of all of them. How far a backtest here has held; not about this one"`
 }
@@ -1501,6 +1511,20 @@ func (s *Server) toolCompare(ctx context.Context, _ *mcp.CallToolRequest, in com
 			out.Rooms = append(out.Rooms, r)
 		}
 		out.RoomTally, out.RoomsCut = cmp.RoomCounts, cmp.RoomsCut
+	}
+	if in.Sweep {
+		// After the room, within half of what is left of compare's time.
+		left := min(s.cfg.Timeout, compareTime) - s.now().Sub(started)
+		if tuned, more := verdict.Tunings(gone, came); len(tuned) == 0 || left/2 < compareSweepMin {
+			cmp.SetSweeps(nil, len(tuned)+more, len(tuned) > 0)
+		} else {
+			rctx, cancel := context.WithTimeout(ctx, left/2)
+			if _, err := source.CompareSweeps(rctx, s.h, gone, came, cmp, judged, s.cfg.Step, 0); err != nil && rctx.Err() == nil {
+				s.log.Warn("sweeping the numbers around compare's change", "err", err)
+			}
+			cancel()
+		}
+		out.Sweeps, out.SweepTally, out.SweepsCut = cmp.Sweeps, cmp.SweepCounts, cmp.SweepsCut
 	}
 	if in.ByWeek {
 		// The tally is the summary's: one made for it when there is none.

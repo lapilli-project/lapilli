@@ -684,6 +684,18 @@ type backtestRequest struct {
 	// the one step tried) and whether a replay with it still caught the
 	// incident: no value the history answered.
 	Room bool `json:"room,omitempty"`
+	// Sweep says to sweep the numbers around each rule the change tunes, as
+	// --compare --sweep-changed does: a rule that moves its number, its
+	// "for" or both and nothing else of its condition, with other numbers
+	// and "for"s and the rule before among them, judged by the ledger's
+	// incidents. In the comment, as sweeps in the report and as the
+	// summary's sweeps. What a row says is counts judged from firings
+	// (firings, black stones, incidents caught, median delay), which is all
+	// a rule firing or not tells: no value the history answered. The pairs
+	// count toward the rules a backtest replays, with the rules that
+	// differ: those nearest the change are swept, the rest left out and
+	// said.
+	Sweep bool `json:"sweep,omitempty"`
 }
 
 type backtestFile struct {
@@ -776,9 +788,9 @@ type prepared struct {
 	reasons map[string]bool
 	// failMissed is the request's fail_missed.
 	failMissed bool
-	// byWeek, intervals and room are the request's by_week, intervals and
-	// room.
-	byWeek, intervals, room bool
+	// byWeek, intervals, room and sweep are the request's by_week,
+	// intervals, room and sweep.
+	byWeek, intervals, room, sweep bool
 	// recordingRead says cmp.ReadRecording was called for it.
 	recordingRead bool
 	// eff is what the rules in effect read, by which the rules that differ
@@ -791,7 +803,7 @@ type prepared struct {
 // Loki rules held to what the rules in effect read (eff): 400's reason
 // when it can't be, in Lapilli's words and the request's own.
 func (s *Server) prepare(ctx context.Context, req backtestRequest, t Trust, eff inEffectReads) (*prepared, string) {
-	p := &prepared{days: req.Days, loc: s.cfg.Loc, passedOver: map[string]string{}, reasons: map[string]bool{}, failMissed: req.FailMissed, byWeek: req.ByWeek, intervals: req.Intervals, room: req.Room, eff: eff}
+	p := &prepared{days: req.Days, loc: s.cfg.Loc, passedOver: map[string]string{}, reasons: map[string]bool{}, failMissed: req.FailMissed, byWeek: req.ByWeek, intervals: req.Intervals, room: req.Room, sweep: req.Sweep, eff: eff}
 	if p.days == 0 {
 		p.days = backtestDefaultDays
 	}

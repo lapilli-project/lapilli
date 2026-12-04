@@ -374,7 +374,11 @@ the backtest shows what the change would record, and an alert reading a
 recording rule taken away reads nothing after it (0.75.3,
 [docs/design/recordingrules.md](docs/design/recordingrules.md)). A
 comparison can be cut by week (`--by-week`), to see whether a change does
-the same each week (0.75.4). A backtest says how sure it is: `lapilli
+the same each week (0.75.4), and swept around the rules it tunes
+(`--sweep-changed`): a table of other round numbers and `for`s for each
+rule whose number or `for` it moves, the rule before among the rows, also
+in a pull request backtested through serve (`sweep`) and in MCP's `compare`
+([docs/design/backtestcases.md](docs/design/backtestcases.md)). A backtest says how sure it is: `lapilli
 serve` sets beside it how the changes it measured came out, and
 `--intervals` gives a precision the range it could be in
 ([docs/design/howsure.md](docs/design/howsure.md)), and a pull request
@@ -382,9 +386,6 @@ backtested through serve takes both (`by_week`, `intervals`), as a
 proposal's backtest keeps its weeks
 ([docs/design/servequestions.md](docs/design/servequestions.md)). Still to
 do:
-
-- A sweep in a pull request backtest, a table for each rule a change's
-  number is in doubt of.
 
 - A Grafana rule that reads a recording rule a change makes: its graph's
   queries are still replayed against what was recorded. A recording rule in
