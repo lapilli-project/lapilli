@@ -170,7 +170,7 @@ func TestJoinReference(t *testing.T) {
 			}
 			it := Item{Labels: l, V: float64(i)}
 			if i%3 == 0 && len(l) > 0 {
-				it.Key = LabelKey(l)
+				it.Key = PairKey(l)
 			}
 			s = append(s, it)
 		}
@@ -409,11 +409,20 @@ func TestJoinUneven(t *testing.T) {
 
 // A value holding a NUL doesn't make one label set pass for another: two
 // series that differ only so are not a repeat and don't pair.
-func TestLabelKeyNul(t *testing.T) {
+func TestPairKeyNul(t *testing.T) {
 	x := lab("a", "1\x00b=2")
 	y := lab("a", "1", "b", "2")
-	if LabelKey(x) == LabelKey(y) {
-		t.Fatalf("%q is the key of both", LabelKey(x))
+	if PairKey(x) == PairKey(y) {
+		t.Fatalf("%q is the key of both", PairKey(x))
+	}
+	for _, c := range [][2]map[string]string{
+		{lab("a", "1\x00"), lab("a", "1")},
+		{lab("a=b", "c"), lab("a", "b=c")},
+		{lab("a", "1\x00\x00b=2"), lab("a", "1", "b", "2")},
+	} {
+		if PairKey(c[0]) == PairKey(c[1]) {
+			t.Errorf("%q is the key of both %q and %q", PairKey(c[0]), c[0], c[1])
+		}
 	}
 	if _, dup := Repeated(Set{{Labels: x, V: 1}, {Labels: y, V: 2}}); dup {
 		t.Error("two different label sets are a repeat")

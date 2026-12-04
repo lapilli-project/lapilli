@@ -18,39 +18,65 @@ import (
 type Item struct {
 	Labels map[string]string
 	V      float64
-	// Key is Labels as LabelKey writes them, made once per series so that
+	// Key is Labels as PairKey writes them, made once per series so that
 	// pairing items needn't; empty, it is worked out when needed.
 	Key string
 }
 
-// LabelKey writes a label set as one string, equal for equal sets and for
-// those only: names and values are written with their lengths, so no value
-// can pass for the end of one label and the start of another.
+// LabelKey writes a label set as one string, equal for equal sets. A value
+// holding a NUL can pass for the end of a label and the start of another, so
+// it is not for telling sets apart that matter (see PairKey); it is kept as
+// it is for the rule keys written with it.
 func LabelKey(l map[string]string) string {
-	return keyOf(slices.Sorted(maps.Keys(l)), l)
-}
-
-// keyOf writes names, and their values in l unless it is nil, each with its
-// length first.
-func keyOf(names []string, l map[string]string) string {
 	var b strings.Builder
-	for _, k := range names {
-		b.WriteString(strconv.Itoa(len(k)))
-		b.WriteByte(':')
-		b.WriteString(k)
-		if l != nil {
-			v := l[k]
-			b.WriteString(strconv.Itoa(len(v)))
-			b.WriteByte(':')
-			b.WriteString(v)
-		}
+	for _, k := range slices.Sorted(maps.Keys(l)) {
+		b.WriteString(k + "=" + l[k] + "\x00")
 	}
 	return b.String()
 }
 
+// PairKey writes a label set as one string, equal for equal sets and for
+// those only: it is LabelKey's form, "name=value" and a NUL after each, but
+// with a NUL in a name or a value, or an "=" in a name, written as an escape,
+// so none can pass for the end of one label and the start of another. It is
+// what series are paired and checked for repeats by, and it orders as
+// LabelKey does for any set with no NUL in it.
+func PairKey(l map[string]string) string {
+	return keyOf(slices.Sorted(maps.Keys(l)), l)
+}
+
+// keyOf writes names, and their values in l unless it is nil.
+func keyOf(names []string, l map[string]string) string {
+	var b strings.Builder
+	for _, k := range names {
+		escape(&b, k, true)
+		if l != nil {
+			b.WriteByte('=')
+			escape(&b, l[k], false)
+		}
+		b.WriteString("\x00\x00")
+	}
+	return b.String()
+}
+
+// escape writes s with each NUL as NUL 1 (so the end of a label, NUL NUL, is
+// not found in it) and, in a name, each "=" as NUL 2.
+func escape(b *strings.Builder, s string, name bool) {
+	for i := 0; i < len(s); i++ {
+		switch c := s[i]; {
+		case c == 0:
+			b.WriteString("\x00\x01")
+		case c == '=' && name:
+			b.WriteString("\x00\x02")
+		default:
+			b.WriteByte(c)
+		}
+	}
+}
+
 func (it Item) key() string {
 	if it.Key == "" && len(it.Labels) > 0 {
-		return LabelKey(it.Labels)
+		return PairKey(it.Labels)
 	}
 	return it.Key
 }
