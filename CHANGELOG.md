@@ -179,6 +179,51 @@
 
 ### Fixed
 
+- A pull request backtested through `lapilli serve` with `BY_WEEK` (and, as
+  they came, `ROOM` and `SWEEP`) was refused whole since 0.75.4: the recipe
+  read the first line of serve's Markdown, whose summary has had an object
+  inside it since the weeks, and the rooms and sweeps after them, as one that
+  isn't Lapilli's, and `FAIL_MISSED` failed every pull request on it. The
+  recipe keeps what serve writes: the summary line with its nested objects,
+  Lapilli's own `<summary>` lines (`Around a changed rule (49 rows)`, `Still
+  caught, with little room now (3)`, `Week by week`), the quotes of a `for`,
+  and the `←` of a row marked as the change. The recipe's tests now run it on
+  the Markdown serve itself writes, with the weeks, ranges, room and sweep.
+- A pull request's backtest through `lapilli serve` with `room` looked at room
+  outside the 50 rules it replays: each rule it looks at counts (one for the
+  rule, one for each of its numbers) toward them with the rules that differ,
+  the sweep having what is left, and what doesn't fit is left out and said so
+  in the comment (`rooms_cut`, the summary's `rooms.over`), not as time. A `for`
+  one step longer than the 48 hours a request has isn't tried: the rule has
+  none longer. The JSON of each row carries the parts that are new alone, not
+  every number of the rule.
+- A pull request's backtest with `sweep` said, in `about` and in "N of M" of the
+  Markdown, how many incidents were about the rule, which for a rule that
+  never fired told which incidents match its labels. Both are left out through
+  serve.
+- A week's room kept from before an incident was rewritten while the week
+  waited out a backoff was merged back when the week was caught up, and the
+  digest's cut path kept the room of an incident written down since: the room
+  of an incident changed since is worked out again, and the old one dropped.
+- MCP's `compare` with `room` gave back what the history answered (how far a
+  `for` or a number could go), which an agent's own PromQL could use to read
+  the history; it gives what the rule says and whether a replay still caught
+  the incident, as a pull request's backtest does.
+- `--rooms=false` stopped the room of the weekly digest but not that of an
+  incident's backtest ("Backtest it with the rules in effect now", MCP's
+  `incident`), which asked the history for it all the same.
+- A bidi control in an expression a rule compares reached a room's line or a
+  near miss's line on an incident's page as written, and moved the text
+  around it: it is shown as `\u{202e}` now.
+- A number between 2^-1022 and 1e-300 in a rule's condition made the number
+  one step stricter NaN, which JSON can't write: it isn't a number a rule is
+  swept or looked at room for now.
+- The daily check of the Marketplace action (`latest-release.yml`) accepted a
+  `backtest-action` `action.yml` that ran an extra step as long as one line
+  pinned the right commit: it generates the wrapper from Lapilli at the
+  release's commit and compares it, and the README, `SECURITY.md` and
+  `LICENSE`, byte for byte. `publish.sh` generates and copies them from that
+  commit too, not the working tree it is run from.
 - A change to a rule between two forms that Lapilli read as one, and
   that VictoriaMetrics' MetricsQL or Prometheus reads apart, is no longer
   taken for no change: the rule is compared by its text, so the change is

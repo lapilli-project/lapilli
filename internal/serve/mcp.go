@@ -1500,6 +1500,11 @@ func (s *Server) toolCompare(ctx context.Context, _ *mcp.CallToolRequest, in com
 		}
 	}
 	if in.Room && cmp.RoomCounts != nil {
+		// What the rule says and the yes or no of a replay, no value the
+		// history gave: what an agent's own PromQL learns of the history
+		// comes a count at a time, as a pull request's backtest says it
+		// (docs/design/backtests.md).
+		cmp.RoomsFromRuleOnly()
 		// No label of a series a rule read.
 		for _, r := range cmp.Rooms {
 			r.After.Labels = nil

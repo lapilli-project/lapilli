@@ -2067,7 +2067,9 @@ func (s *Server) digest(ctx context.Context, o verdict.Options) (fresh bool, err
 					} else if ok {
 						standing := map[string]bool{}
 						for _, ir := range rep.Incidents {
-							standing[ir.ID] = true
+							// One written down again since what was kept was
+							// worked out doesn't stand as it was.
+							standing[ir.ID] = seen[ir.ID] <= prev.At.Unix()
 						}
 						old := s.keptRooms(prev)
 						drop := map[string]bool{}
@@ -2533,12 +2535,26 @@ func (s *Server) nearLater(ctx context.Context, o verdict.Options) error {
 			// Kept stays for the incidents that still stand and were not looked at
 			// again; what was found takes the place of the rest.
 			gonefor := maps.Clone(drop)
+			// Every incident looked at is worked out whole, whatever was
+			// kept: one rewritten while the week waited out a backoff is
+			// not among those looked at again, and its room kept from
+			// before would be merged back.
+			for _, l := range looked {
+				gonefor[l.ID] = true
+			}
 			for _, rm := range keptRoomsOf {
 				if !here[rm.Incident] {
 					gonefor[rm.Incident] = true
 				}
 			}
 			if err := s.keepRoomsWeek(ctx, from, to, w, mergeRooms(keptRoomsOf, rooms, gonefor, rep), incomplete, todo, hasTodo); err != nil {
+				return err
+			}
+		}
+		// Not worked out now (the week waits out a backoff): what was kept for
+		// an incident looked at again, or gone, no longer says what it did.
+		if !doRooms && !s.cfg.NoRooms && roomsFound && len(drop) > 0 && slices.ContainsFunc(keptRoomsOf, func(rm verdict.Room) bool { return drop[rm.Incident] }) {
+			if err := s.keepRooms(ctx, from, to, mergeRooms(keptRoomsOf, nil, drop, rep)); err != nil {
 				return err
 			}
 		}

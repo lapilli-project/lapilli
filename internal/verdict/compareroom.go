@@ -62,6 +62,18 @@ type RoomTally struct {
 	LittleNow    int  `json:"little_now"`
 	LittleBefore int  `json:"little_before"`
 	Cut          bool `json:"cut,omitempty"`
+	// Over is how many rules weren't looked at for room because the rules a
+	// backtest replays ran out (lapilli serve), not time: said apart.
+	Over int `json:"over,omitempty"`
+}
+
+// SetRoomsOver says n rules a change touches weren't looked at for room: the
+// rules a backtest replays ran out. Call it after SetRooms.
+func (c *Comparison) SetRoomsOver(n int) {
+	if c.RoomCounts != nil && n > 0 {
+		c.RoomCounts.Over = n
+		c.RoomsCut = true
+	}
 }
 
 // sameRoomPart is whether two parts are of the same thing: the "for", or
@@ -263,6 +275,9 @@ func (c *Comparison) roomsClosing() string {
 	t := c.RoomCounts
 	s := fmt.Sprintf("Of %s the changed rules still catch, looked at for room: %d %s little room now, %d had little room before too (not listed).",
 		plural(t.Looked, "incident", "incidents"), t.LittleNow, noun(t.LittleNow, "has", "have"), t.LittleBefore)
+	if t.Over > 0 {
+		s += fmt.Sprintf(" %s left out of the room: past the rules a backtest replays.", plural(t.Over, "rule was", "rules were"))
+	}
 	if t.Cut {
 		s += " The room wasn't worked out in time for every incident."
 	}

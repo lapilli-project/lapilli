@@ -197,9 +197,11 @@ func (s *Server) backtestIncident(ctx context.Context, id string, change *incide
 	}
 	rep.NearMisses, _, _ = source.NearMisses(rctx, s.h, []replay.Version{{Rules: current}}, &only, plain, o, step, s.cfg.Parallel, ledger.Excusing(quiet, from, to))
 	// And, when it was caught, how much room each rule that caught it had.
-	var roomDone bool
-	rep.Rooms, roomDone, _ = source.Rooms(rctx, s.h, []replay.Version{{Rules: current}}, &only, o, step, s.cfg.Parallel)
-	rep.RoomsCut = !roomDone
+	if !s.cfg.NoRooms {
+		var roomDone bool
+		rep.Rooms, roomDone, _ = source.Rooms(rctx, s.h, []replay.Version{{Rules: current}}, &only, o, step, s.cfg.Parallel)
+		rep.RoomsCut = !roomDone
+	}
 	v, ok := verdict.ViewIncident(rep, in.ID, in.Start)
 	if !ok {
 		return nil, errors.New("the incident isn't among those judged over its hours: try again")
@@ -362,6 +364,9 @@ type roomLine struct {
 func roomTexts(l string, rm verdict.Room) []roomLine {
 	var out []roomLine
 	for _, n := range rm.ByNumber {
+		// The expression compared is a rule's own text, a bidi override
+		// among it: shown, not acted on.
+		n.Of = verdict.Clean(n.Of)
 		line := roomLine{Rule: rm.Rule, Little: n.Little(),
 			Text: tr(l, `its condition %s could have been %s at most and still caught it (its value reached %s)`, n.Compared(), n.MostCompared(), verdict.Number(n.Reached))}
 		if n.NextMissed() {

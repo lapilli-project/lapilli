@@ -2570,8 +2570,11 @@ serve_report() {
 # no further (long), what is past it left out too. Lapilli writes what
 # came from the rules as code spans, each closed on its own line, and
 # outside them only its own text: letters, digits, spaces and the
-# punctuation of its tables, times and counts; a # only to start a
-# heading; <details><summary>N ...</summary> and </details>, each opened
+# punctuation of its tables, times and counts (the quotes of a "for", the
+# arrow of a row marked as the change); a # only to start a heading;
+# <details><summary>...</summary> (N changed rules ..., Week by week, Still
+# caught, with little room now (N), Around a changed rule (N rows): lapilli's
+# own words and counts) and </details>, each opened
 # and then closed, each with a blank line after it, as an HTML block runs
 # to one. Not what a host reads as a
 # mention (@), a reference (#1, !1, ~x, $1, &1, %x, GH-1), HTML or an
@@ -2610,7 +2613,7 @@ report_of_serve() {
       | if $t[-1][0] != "closed" then null
         else {plain: ([$p[0]] + [$t[] | select(.[0] == "plain") | .[1]] | join(" ")), code: ([$t[] | select(.[0] == "code") | .[1]] | join(" "))} end;
     def plain:
-      test("^[A-Za-z0-9 |:;,.\u0027+%?()*/_\u2192\u2013\u2717\u25cb\u25cf-]*$")
+      test("^[A-Za-z0-9 |:;,.\u0027\"+%?()*/_\u2190\u2192\u2013\u2717\u25cb\u25cf-]*$")
       and (test("//|www\\.|mailto:|gh-[0-9]|\\*iteration:|%[a-z0-9_\"]"; "i") | not);
     # Nothing that does not show, or moves the text around it: control
     # and format characters, line and paragraph separators, spaces but the
@@ -2627,7 +2630,7 @@ report_of_serve() {
       and ((if test("^#{1,6} ") then sub("^#{1,6} "; "") else . end | spans) as $s
         | $s != null and ($s.plain | plain) and (($table | not) or ($s.code | test("(?<!\\\\)[|]") | not)));
     def kind($table):
-      if test("^<details><summary>[0-9]+ [a-z ]+</summary>$") then "open"
+      if test("^<details><summary>([0-9]+ [a-z ]+|Week by week|Still caught, with little room now \\([0-9]+\\)|Around a changed rule \\([0-9]+ rows?\\))</summary>$") then "open"
       elif . == "</details>" then "close"
       elif ours($table) then "ours"
       else "left" end;
@@ -2635,7 +2638,7 @@ report_of_serve() {
     | ($md | length > 65536) as $long
     | (if $long then $md[:65536] | split("\n") | .[:-1] else $md | split("\n") end) as $all
     | ($all[0] // "") as $first
-    | if ($first | test("^\\[//\\]: # \\(lapilli-compare \\{[a-z0-9_\":,.+-]*\\}\\)$"))
+    | if ($first | test("^\\[//\\]: # \\(lapilli-compare \\{[a-z0-9_\":,.+{}\\[\\]-]*\\}\\)$"))
         and ($first | ltrimstr("[//]: # (lapilli-compare ") | rtrimstr(")") | (try fromjson catch null) | type == "object")
       then
         $all[1:] as $rest

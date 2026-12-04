@@ -105,6 +105,11 @@ type Comparison struct {
 	SweepsMore  int           `json:"sweeps_more,omitempty"`
 	SweepsCut   bool          `json:"sweeps_cut,omitempty"`
 	SweepCounts *SweepTally   `json:"-"`
+	// SweepNoAbout leaves out of a sweep's table, in the Markdown, how many
+	// incidents are about the rule (the "M" of "N of M") and what is said of
+	// it: serve's pull request backtest sets it, as a rule that never fired
+	// would otherwise say which incidents match its labels.
+	SweepNoAbout bool `json:"-"`
 	// TrackRecord is how the changes to rules lapilli serve measured came
 	// out against their backtests, when it is given: set by serve for a
 	// pull request backtested through it and for its MCP's compare, never

@@ -791,6 +791,9 @@ type prepared struct {
 	// byWeek, intervals, room and sweep are the request's by_week,
 	// intervals, room and sweep.
 	byWeek, intervals, room, sweep bool
+	// roomSpent is how many of the rules a backtest replays room used
+	// (roomCost), which the sweep doesn't have.
+	roomSpent int
 	// recordingRead says cmp.ReadRecording was called for it.
 	recordingRead bool
 	// eff is what the rules in effect read, by which the rules that differ

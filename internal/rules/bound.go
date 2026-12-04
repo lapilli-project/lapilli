@@ -302,9 +302,12 @@ func (c *Classic) param(at int) (cond, i int, ok bool) {
 	return 0, 0, false
 }
 
-// fine is a number a float holds to the full, or nothing.
+// fine is a number a float holds to the full, or nothing; and one whose
+// round numbers (grid) a float holds too: a number under 1e-300 is a bound
+// of none, as a tenth of its leading figure has no power of ten a float
+// holds, so that the next round number would be NaN.
 func fine(v float64) bool {
-	return v == 0 || math.Abs(v) >= 0x1p-1022 && math.Abs(v) <= math.MaxFloat64
+	return v == 0 || math.Abs(v) >= 1e-300 && math.Abs(v) <= math.MaxFloat64
 }
 
 // ValueOf is, for a bound with Values, the rule whose condition returns the

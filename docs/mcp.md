@@ -55,7 +55,7 @@ little room now ([compare.md](compare.md#still-caught-with-little-room-now)):
 added) and `after`, how far its `for` and its numbers could go and still catch
 the incident, and `others`, the other rules that aren't noisy and catch it
 after the change; `room_tally` (`looked`, `little_now`, `little_before`,
-`cut`) and `rooms_cut`. No label of a series a rule read. It asks the history
+`cut`, `over`) and `rooms_cut`. No label of a series a rule read, and none of what the history answered: how far a `for` or a number could go, what a value reached and how long a stretch held are 0, as in a pull request's backtest, and what is left is what the rule says and whether the one step tried still caught the incident. It asks the history
 again, within the time `compare` has. Without it, the answer has none.
 
 With `sweep: true`, `compare` also sweeps the numbers around each rule the

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -195,7 +196,7 @@ func (c *Comparison) SetSweeps(reps []*SweepReport, more int, cut bool) {
 // sweepLine is the line under a rule's table: the rows that do better and
 // hold, or that none does; and what is too few to go by, and what was left
 // out.
-func (r *SweepReport) sweepLine(say func(string) string) string {
+func (r *SweepReport) sweepLine(say func(string) string, showAbout bool) string {
 	better := r.Better()
 	about := 0
 	if len(r.Rows) > 0 {
@@ -227,7 +228,7 @@ func (r *SweepReport) sweepLine(say func(string) string) string {
 		}
 		s += "."
 	}
-	if about < sweepFew {
+	if showAbout && about < sweepFew {
 		s += fmt.Sprintf(" Only %s about this rule on the days chosen on: what the rows catch is too few to go by.", plural(about, "incident is", "incidents are"))
 	}
 	if r.LeftOut > 0 {
@@ -278,12 +279,15 @@ func sweepsText(w io.Writer, c *Comparison, loc *time.Location) error {
 		if err := r.writeTable(w, "the change", "before the change", r.betterMark(), "vs the change"); err != nil {
 			return err
 		}
-		fmt.Fprintln(w, r.sweepLine(Clean))
+		fmt.Fprintln(w, r.sweepLine(Clean, true))
 		fmt.Fprintln(w)
 	}
 	_, err := fmt.Fprintln(w, c.sweepsClosing())
 	return err
 }
+
+// ofAbout is a count of incidents caught, of those about the rule: "N of M".
+var ofAbout = regexp.MustCompile(`^([0-9]+) of [0-9]+$`)
 
 // sweepsMarkdown is the sweeps as parts of the comment, each rule's table
 // folded in <details>, after the rooms. A rule's name is in no <summary>: an
@@ -313,13 +317,19 @@ func sweepsMarkdown(c *Comparison) []mdPart {
 			if r.isBetter(row) {
 				mark = r.betterMark()
 			}
-			part.rows = append(part.rows, mdRow(r.rowCells(row, "the change", "before the change", mark)))
+			cells := r.rowCells(row, "the change", "before the change", mark)
+			if c.SweepNoAbout {
+				for k, cell := range cells {
+					cells[k] = ofAbout.ReplaceAllString(cell, "$1")
+				}
+			}
+			part.rows = append(part.rows, mdRow(cells))
 		}
 		foot := "\n"
 		if n := r.moreOnFront(rows); n > 0 {
 			foot += fmt.Sprintf("%d more on the front, in `--json`.\n\n", n)
 		}
-		foot += r.sweepLine(func(s string) string { return md(s, 100, false) }) + "\n\n</details>\n\n"
+		foot += r.sweepLine(func(s string) string { return md(s, 100, false) }, !c.SweepNoAbout) + "\n\n</details>\n\n"
 		part.foot = foot
 		parts = append(parts, part)
 	}

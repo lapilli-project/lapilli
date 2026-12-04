@@ -2554,7 +2554,11 @@ func nearText(l string, nm verdict.NearMiss) nearLine {
 		verdict.Duration(nm.Held), verdict.Delay(nm.From), verdict.Duration(nm.For), verdict.Duration(nm.NewFor), verdict.Delay(nm.Delay))}
 	switch {
 	case nm.Value != nil:
-		v := nm.Value
+		// The expression compared is a rule's own text, a bidi override
+		// among it: shown, not acted on.
+		vc := *nm.Value
+		vc.Of = verdict.Clean(vc.Of)
+		v := &vc
 		switch {
 		case v.Reached != nil && v.Of == "":
 			x.Text = tr(l, `its value came to %s, short of its threshold of %s %s: with %s it would have fired at %s`,
