@@ -240,9 +240,10 @@ A row better than the change on the days chosen on that holds on the last 7: > 0
   query offset, limit or placement): there is nothing around it to sweep,
   and the rule before, replayed with the rule after's settings, would be a
   rule that never was. A rule whose number changed
-  but can't be swept (a Grafana rule's, values that can't be read, a
-  condition with two numbers) isn't one either, and a Grafana rule's `for`
-  alone is. Three at most, the first by name; the line at the end says how
+  but can't be swept (values that can't be read, a condition with two
+  numbers, a Grafana range's) isn't one either; a Grafana rule's number, alone
+  or with its `for`, is, swept as a cross of its own `for` with each number
+  and its own number with each `for`, the rule before a row of its own. Three at most, the first by name; the line at the end says how
   many more there were (`sweeps_more`).
 - **What is swept.** The rule after the change, as `--sweep` sweeps a rule,
   over the comparison's period, judged against the incidents as the side

@@ -1,8 +1,11 @@
 package serve
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
 	"html/template"
+	"lapilli.dev/internal/incident"
 	"net/http/httptest"
 	"regexp"
 	"strings"
@@ -48,21 +51,6 @@ func TestRoomCostCountsNumbers(t *testing.T) {
 	}
 	if got := roomCost(rules.Rule{Name: "R", Expr: "up == 0", For: time.Minute}); got != 1 {
 		t.Errorf("a rule with no number costs %d", got)
-	}
-}
-
-// A "for" one step past the 48 hours a request has isn't tried: the rule has
-// none longer.
-func TestCapRoomFor(t *testing.T) {
-	rm := verdict.Room{For: 30 * time.Hour, ByFor: &verdict.RoomFor{Longest: 40 * time.Hour, Next: 60 * time.Hour, NextCaught: true}}
-	capRoomFor(&rm)
-	if rm.ByFor == nil || rm.ByFor.Next != 0 || !rm.ByFor.None(rm.For) {
-		t.Errorf("%+v", rm.ByFor)
-	}
-	ok := verdict.Room{For: 10 * time.Hour, ByFor: &verdict.RoomFor{Longest: 20 * time.Hour, Next: 20 * time.Hour, NextCaught: true}}
-	capRoomFor(&ok)
-	if ok.ByFor.Next != 20*time.Hour {
-		t.Errorf("a step within the limit: %+v", ok.ByFor)
 	}
 }
 
@@ -165,5 +153,85 @@ func TestRoomTextHasNoBidi(t *testing.T) {
 	nm := verdict.NearMiss{Rule: "Errors", Value: &verdict.ByValue{Op: ">", Bound: 0.5, Of: of, Reached: &reached, New: 0.4}}
 	if esc := template.HTMLEscapeString(nearText("en", nm).Text); strings.ContainsRune(esc, '‮') {
 		t.Errorf("a near miss's line carries U+202E: %q", esc)
+	}
+}
+
+// A replayed number (one whose values couldn't be read) goes through the pull
+// request's port with the rule's own words alone: its operator, bound, the
+// expression, whether it is on the right of unless, the stricter one tried and
+// whether that still caught the incident, and that it was replayed; never
+// what the history's values reached or the most they allowed, in the JSON or
+// the Markdown.
+func TestBacktestPortKeepsReplayedNumbersOwn(t *testing.T) {
+	at := time.Date(2026, 1, 5, 10, 0, 0, 0, time.UTC)
+	inc := func(rules ...string) verdict.IncidentResult {
+		ir := verdict.IncidentResult{Incident: incident.Incident{ID: "INC-1", Start: at}}
+		for _, r := range rules {
+			ir.CaughtBy = append(ir.CaughtBy, verdict.Catch{Rule: r})
+		}
+		return ir
+	}
+	room := func(ns ...verdict.RoomNumber) verdict.Room {
+		r := verdict.Room{Incident: "INC-1", Start: at, Rule: "Quiet", For: 5 * time.Minute, ByNumber: ns,
+			ByFor: &verdict.RoomFor{Longest: 40 * time.Minute, Held: 41 * time.Minute, From: time.Minute, Next: 10 * time.Minute, NextCaught: true}}
+		r.Judge()
+		return r
+	}
+	read := verdict.RoomNumber{Op: ">", Bound: 5, Reached: 7.7, Most: 6.1, Next: 6, NextCaught: true}
+	replayed := verdict.RoomNumber{Op: ">", Bound: 5, Of: "quiet", Unless: true, Next: 4, Replayed: true}
+	c := &verdict.Comparison{From: at.Add(-time.Hour), To: at.Add(time.Hour), Incidents: []verdict.IncidentChange{},
+		Rules:  []verdict.RuleChange{{Rule: "Quiet", Before: &verdict.RuleResult{Rule: "Quiet"}, After: &verdict.RuleResult{Rule: "Quiet"}}},
+		Before: &verdict.Report{From: at.Add(-time.Hour), To: at.Add(time.Hour), Incidents: []verdict.IncidentResult{inc("Quiet")}},
+		After:  &verdict.Report{From: at.Add(-time.Hour), To: at.Add(time.Hour), Incidents: []verdict.IncidentResult{inc("Quiet")}}}
+	c.Summarize(true)
+	c.SetRooms(nil, []verdict.Room{room(read, replayed)}, false, false)
+	c.RoomsFromRuleOnly()
+	raw, err := reportForPullRequest(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m map[string]any
+	if err := json.Unmarshal(raw, &m); err != nil {
+		t.Fatal(err)
+	}
+	rows, _ := m["rooms"].([]any)
+	if len(rows) == 0 {
+		t.Fatalf("no rooms: %s", raw)
+	}
+	var sawReplayed bool
+	for _, x := range rows {
+		after, _ := x.(map[string]any)["after"].(map[string]any)
+		nums, _ := after["by_number"].([]any)
+		for _, y := range nums {
+			n := y.(map[string]any)
+			for k := range n {
+				switch k {
+				case "op", "bound", "of", "unless", "next", "next_caught", "replayed":
+				default:
+					t.Errorf("a number's %q came through the port: %v", k, n)
+				}
+			}
+			if n["replayed"] == true {
+				sawReplayed = true
+				if n["unless"] != true || n["of"] != "quiet" || n["next"] != float64(4) {
+					t.Errorf("the replayed number lost what is the rule's own: %v", n)
+				}
+			}
+		}
+	}
+	if !sawReplayed {
+		t.Errorf("no replayed number kept: %s", raw)
+	}
+	var b bytes.Buffer
+	if err := verdict.CompareMarkdown(&b, c, time.UTC); err != nil {
+		t.Fatal(err)
+	}
+	for _, not := range []string{"at most", "reached", "7.7", "6.1", "most"} {
+		if strings.Contains(b.String(), not) {
+			t.Errorf("%q in the port's Markdown:\n%s", not, b.String())
+		}
+	}
+	if !strings.Contains(b.String(), "unless quiet > 5: 4 misses") {
+		t.Errorf("the replayed number isn't in the Markdown as the rule says it:\n%s", b.String())
 	}
 }

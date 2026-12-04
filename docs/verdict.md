@@ -147,10 +147,14 @@ It tries the rule's own `for` and those of 0, 1m, 2m, 5m, 10m, 15m, 30m and
 1h that are a whole number of its evaluations. For a rule whose condition
 compares a value with one number, it tries the rule's own, up to four round
 numbers on the side that holds more, as far as [near misses](how-it-judges.md#near-misses)
-look, and up to four on the other. A Grafana rule's number isn't tried. For
-any other rule only the `for` is, and the report says why: it compares more
-than one number, its values can't be read, its number is on the right of
-`unless`, or its number is 0.
+look, and up to four on the other. A Grafana rule's number is read as a
+threshold's, a classic condition's or a math expression's single number
+(`$A > 5`) and tried as a cross, not the grid: its own `for` with each number,
+and its own number with each `for`, each pair a replay of its own, within
+`--timeout`; the report says the grid is a cross (`"grid": "cross"` in the
+JSON). For any other rule only the `for` is tried, and the report says why: it
+compares more than one number (a Grafana range's two, too), its values can't be
+read, its number is on the right of `unless`, or its number is 0.
 
 Each pair of a number and a `for` is judged on its own, against every
 incident: its firings, black stones, firings with no record, the incidents

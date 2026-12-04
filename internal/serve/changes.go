@@ -597,6 +597,55 @@ type backtest struct {
 	// which the page shows no weeks for, and for a rule added, which has
 	// no rule before it to set week by week beside.
 	Weeks *btWeeks `json:"weeks,omitempty"`
+	// Rooms is how much room the incidents the rule catches as proposed
+	// have, as the change leaves it and as it was: kept with the backtest, and
+	// nil for one made before they were kept and when --rooms=false.
+	Rooms *btRooms `json:"rooms,omitempty"`
+}
+
+// btRooms is the room of the catches of the rule a change touches that are
+// still caught as proposed (source.CompareRooms of that rule alone, as
+// lapilli verdict --compare --room works it out): the rows of "Still caught,
+// with little room now" as the text writes them, with every value, how many
+// were left out, and what was looked at. A backtest made before they were
+// kept has none.
+type btRooms struct {
+	Rows []verdict.RoomRow `json:"rows"`
+	// More is how many rows there were past those kept.
+	More  int               `json:"more,omitempty"`
+	Tally verdict.RoomTally `json:"tally"`
+}
+
+// btRoomsMost is the most rows of rooms a backtest keeps.
+const btRoomsMost = 50
+
+// minProposalRoomTime is the least time left of a backtest's that room is
+// looked at in.
+const minProposalRoomTime = 10 * time.Second
+
+// proposalRooms looks at the room of the catches of the rule a backtest
+// replayed (cmp, as Summarize made it) before and after the change, within
+// left of its time; nil when there is none to tell: nothing was looked at
+// and it wasn't for want of time.
+func (s *Server) proposalRooms(ctx context.Context, cmp *verdict.Comparison, before, after []rules.Rule, judged verdict.Options, left time.Duration) *btRooms {
+	if left < minProposalRoomTime {
+		cmp.SetRooms(nil, nil, true, true)
+	} else {
+		rctx, cancel := context.WithTimeout(s.askedFor(ctx), left)
+		defer cancel()
+		if _, err := source.CompareRooms(rctx, s.h, []replay.Version{{Rules: before}}, []replay.Version{{Rules: after}}, cmp, judged, judged, s.cfg.Step, s.cfg.Parallel); err != nil && rctx.Err() == nil {
+			s.log.Warn("looking at room in a proposal's catches", "err", err)
+		}
+	}
+	t := cmp.RoomCounts
+	if t == nil || t.Looked == 0 && !t.Cut {
+		return nil
+	}
+	r := &btRooms{Rows: cmp.RoomRows(), Tally: *t}
+	if len(r.Rows) > btRoomsMost {
+		r.More, r.Rows = len(r.Rows)-btRoomsMost, r.Rows[:btRoomsMost]
+	}
+	return r
 }
 
 // btWeeks is a change's weekly cut (verdict.Comparison.ByWeeks) of the one
@@ -1318,12 +1367,19 @@ func (s *Server) backtestWithin(ctx context.Context, name string, before, after 
 			return nil, err
 		}
 	}
-	cmp, err := s.replayCompared(ctx, s.h, s.cfg.Parallel, both[:1], both[1:], 0, from, to, within, o)
+	started := s.now()
+	cmp, judged, err := s.replayComparedBy(ctx, s.h, s.cfg.Parallel, both[:1], both[1:], 0, from, to, within, o)
 	if err != nil {
 		return nil, err
 	}
 	// The weeks are counted from the firings, which a proposal doesn't keep.
 	cmp.Summarize(true)
+	// How much room the catches it keeps have, within what is left of its
+	// time, when rooms are looked at.
+	var rooms *btRooms
+	if !s.cfg.NoRooms {
+		rooms = s.proposalRooms(ctx, cmp, both[:1], both[1:], judged, within-s.now().Sub(started))
+	}
 	cmp.ByWeeks()
 	weeksOf := cmp.ByWeek
 	var tally verdict.WeekTally
@@ -1338,7 +1394,7 @@ func (s *Server) backtestWithin(ctx context.Context, name string, before, after 
 		return nil, err
 	}
 	no := !kept
-	bt := &backtest{From: from, To: to, Lost: []string{}, Gained: []string{}, Later: []string{}, NoRecord: &no, At: s.now().UTC().Truncate(time.Second)}
+	bt := &backtest{From: from, To: to, Lost: []string{}, Gained: []string{}, Later: []string{}, NoRecord: &no, At: s.now().UTC().Truncate(time.Second), Rooms: rooms}
 	if weeksOf != nil {
 		bt.Weeks = &btWeeks{Rows: weeksOf, Tally: tally, Counted: cmp.Before.NoRecord}
 	}

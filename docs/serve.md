@@ -156,6 +156,18 @@ schema step, and shows in four places:
 none: the history is asked nothing for it, which matters for one paid by the
 question.
 
+A proposal's backtest looks at room too, while `--rooms` is on: of the first
+twenty incidents the rule catches as proposed, the room of that rule as
+proposed and as it is, within what is left of the backtest's time (`--timeout`;
+under 10 seconds of it, none is looked at, and the page says so). The page shows
+"Still caught, with little room now" under the backtest, in every language:
+the incidents the rule still catches whose `for` one step longer, or a number a
+fifth stricter, would now miss, and wouldn't have before, with every value (how
+far the `for` or number could go: `for 30m → 40m at most`), and how many were
+looked at. It is kept with the backtest, in its evidence, with no schema step; a
+backtest kept before has none and shows none, and "Backtest again" works it
+out again.
+
 ## The sidebar, search and filters
 
 The pages are in a sidebar of four groups, named as a console names them
@@ -397,8 +409,9 @@ The Number and for tab (`?tab=sweep`) answers
 for the rule on the page. Its team's editors press "Sweep it", and Lapilli
 replays the rule as `lapilli verdict --sweep` does, with round numbers around
 its own and `for`s from none to an hour, over the twelve weeks a proposal's
-backtest takes (to now less `--settle`, or since the runs began), each pair
-judged against the ledger's incidents, the record around them and what people
+backtest takes (to now less `--settle`, or since the runs began; a Grafana
+rule's as a cross of its own `for` with each number and its own number with
+each `for`, said so on the tab), each pair judged against the ledger's incidents, the record around them and what people
 said of its firings, with the last 7 days kept apart. One comparison runs at a
 time, as for a proposal's backtest: asking while another runs is told to try
 again in a minute, and a sweep that runs past `--timeout`, or 90 seconds (the

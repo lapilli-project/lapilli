@@ -24,6 +24,35 @@
   nothing, and the comment says which weren't looked at; the summary's
   `rooms` has `new`, `not_known` and `over`.
 
+- A proposal's backtest in `lapilli serve` looks at the room of the catches its
+  rule keeps, as `lapilli verdict --compare --room` does for the rule alone:
+  the page shows "Still caught, with little room now" under the backtest, the
+  incidents the rule still catches as proposed that a `for` one step longer or
+  a number a fifth stricter would now miss and wouldn't have before, with every
+  value, in every language. Kept with the backtest, with no schema step (one
+  kept before has none and shows nothing); `--rooms=false` asks the history
+  nothing for it, and shows none
+  ([docs/design/room.md](docs/design/room.md)).
+- A Grafana rule's number is swept: `lapilli verdict --sweep` tries the
+  number its threshold, classic condition or math expression compares (`$A >
+  5`) as a cross, not the grid: the rule's own `for` with each number
+  around its own (nine at most), and its own number with each `for`, each pair
+  a replay of its own within `--timeout`, and `--compare --sweep-changed`
+  sweeps a Grafana rule that moves its number, its `for` or both, the rule
+  before a row of its own. The report says the grid is a cross (`"grid":
+  "cross"` in the JSON), in `lapilli serve`'s number and for tab too, in every
+  language. A condition with more than one number, or none, sweeps its `for`
+  alone, saying why
+  ([docs/design/backtestcases.md](docs/design/backtestcases.md)).
+- Room says something of the numbers whose values can't be read: one on the
+  right of `unless`, a Grafana range's. Each is replayed once a fifth stricter
+  (a replay for each number and window of incidents, within the same 2,000
+  questions) and the row says only whether that still caught the incident, as a
+  rule says it: `> 8: 9.6 misses`, `unless quiet > 5: 4 still catches`; `--json`
+  has `next`, `next_caught` and `"replayed": true`, with no `reached` or `most`,
+  and a replayed number that misses is little room as any other. In every
+  language, and in MCP's `rooms`
+  ([docs/design/room.md](docs/design/room.md)).
 - `lapilli serve` keeps how much room a week's catches had, worked out with
   the weekly digest beside near misses (the first twenty caught incidents, the
   first five rules of each, as `lapilli verdict --room` looks at them) and
@@ -199,6 +228,13 @@
 
 ### Fixed
 
+- The overview's heatmap shows a rule's whole name: it wraps within its cell
+  and the row grows to fit, a name with no space breaking anywhere, where
+  the name was cut at 18rem with an ellipsis and two rules that differed only
+  at their end looked alike. The name laid over the cells on hover is gone
+  with the cut (HTML and CSS only; it reads at 320px and 200% zoom, light
+  and dark).
+
 - A pull request backtested through `lapilli serve` with `BY_WEEK` (and, as
   they came, `ROOM` and `SWEEP`) was refused whole since 0.75.4: the recipe
   read the first line of serve's Markdown, whose summary has had an object
@@ -244,6 +280,11 @@
   release's commit and compares it, and the README, `SECURITY.md` and
   `LICENSE`, byte for byte. `publish.sh` generates and copies them from that
   commit too, not the working tree it is run from.
+- Room (`lapilli verdict --room`, and the rooms `lapilli serve` keeps) holds at
+  most a few replays of a window at once, not one for each `for` it tries:
+  someone who writes many incidents in one window no longer makes it hold them
+  all (20 incidents of 2,000 label sets held 21 replays, 23 MB at its peak
+  against 7 MB for one). One dropped is replayed again if it is asked for again.
 - A change to a rule between two forms that Lapilli read as one, and
   that VictoriaMetrics' MetricsQL or Prometheus reads apart, is no longer
   taken for no change: the rule is compared by its text, so the change is

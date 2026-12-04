@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -416,5 +417,65 @@ func TestCompareRooms(t *testing.T) {
 	if r.Rule != "High" || r.Before == nil || r.Before.ByFor.Longest != 29*time.Minute || r.Before.Little || r.After.ByFor.Longest != 29*time.Minute || !r.After.Little ||
 		len(r.Others) != 1 || r.Others[0] != "Edge" { // Edge, left alone, caught it too
 		t.Errorf("row: %+v before %+v after %+v", r, r.Before, r.After)
+	}
+}
+
+// forSpans records how far back and long each query reached, to see which "for"
+// a rule was replayed with.
+type forSpans struct {
+	roomy
+	mu   sync.Mutex
+	span []time.Duration
+}
+
+func (h *forSpans) QueryRange(ctx context.Context, expr string, start, end time.Time, step time.Duration) ([]prom.Series, error) {
+	h.mu.Lock()
+	h.span = append(h.span, end.Sub(start))
+	h.mu.Unlock()
+	return h.roomy.QueryRange(ctx, expr, start, end, step)
+}
+
+// asked is how many queries were asked: a replay with another "for" asks
+// the condition again, so a "for" not tried asks fewer.
+func (h *forSpans) asked() int {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return len(h.span)
+}
+
+// With MaxFor, a rule whose next "for" step is past it isn't asked of the
+// history with a longer "for", and has none longer; without it, it is.
+func TestRoomsMaxFor(t *testing.T) {
+	o := verdict.Options{From: t0, To: t0.Add(7 * 24 * time.Hour), Lead: 15 * time.Minute, Match: []string{"service"},
+		RefireWithin: time.Hour, UnknownLen: time.Hour}
+	tue := t0.Add(24 * time.Hour)
+	rs := []rules.Rule{{Name: "High", Expr: "high > 0.9", For: 5 * time.Minute}}
+	incs := []incident.Incident{{ID: "INC-1", Start: tue.Add(10 * time.Hour), End: tue.Add(10*time.Hour + 30*time.Minute), Labels: incident.Labels{"service": {"checkout"}}}}
+	versions := []replay.Version{{Rules: rs}}
+	_, fs := replay.Run(context.Background(), &roomy{}, versions, o.From, o.To, time.Minute, 4)
+	rep := verdict.Judge(rs, fs, incs, o)
+	run := func(max time.Duration) (verdict.Room, int) {
+		h := &forSpans{}
+		rooms, done, err := RoomsOf(context.Background(), h, versions, rep, o, time.Minute, 1, RoomOptions{MaxFor: max})
+		if !done || err != nil || len(rooms) != 1 || rooms[0].ByFor == nil {
+			t.Fatalf("max %v: %v %v %+v", max, done, err, rooms)
+		}
+		return rooms[0], h.asked()
+	}
+	free, freeAsked := run(0)
+	capped, cappedAsked := run(8 * time.Minute)
+	if free.ByFor.Next != 10*time.Minute || free.ByFor.Longest <= 5*time.Minute {
+		t.Fatalf("without a cap: %+v", free.ByFor)
+	}
+	if capped.ByFor.Next != 0 || capped.ByFor.Longest != capped.For || !capped.ByFor.None(capped.For) {
+		t.Errorf("with a cap: %+v", capped.ByFor)
+	}
+	if cappedAsked >= freeAsked {
+		t.Errorf("the history was asked %d times with a cap, as often as without (%d): a longer \"for\" was replayed", cappedAsked, freeAsked)
+	}
+	// A cap the next step is within changes nothing.
+	same, _ := run(10 * time.Minute)
+	if same.ByFor.Next != 10*time.Minute {
+		t.Errorf("within the cap: %+v", same.ByFor)
 	}
 }

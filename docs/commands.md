@@ -444,9 +444,11 @@ Which number, which "for":
                       and "for"s over the period, and judge each pair
                       against the incidents: firings, black stones,
                       incidents caught and how soon. Of a rule with one
-                      number its condition compares a value with (not a
-                      Grafana rule's) it tries round numbers either side
-                      of its own; else only the "for", and says why. With
+                      number its condition compares a value with it
+                      tries round numbers either side of its own (a
+                      Grafana rule's as a cross: its own "for" with each
+                      number, and its own number with each "for"); else
+                      only the "for", and says why. With
                       14 days or more, the last 7 are kept apart to see
                       whether what looks best holds. It picks nothing; a
                       row is one to try in a pull request, backtested with

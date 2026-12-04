@@ -234,7 +234,6 @@ func (c *Comparison) RoomsFromRuleOnly() {
 // tried still catches the incident.
 func ruleCell(rm Room, p roomPart) string {
 	var own, step string
-	var next float64
 	var nextFor time.Duration
 	var caught bool
 	if p.byFor {
@@ -247,17 +246,24 @@ func ruleCell(rm Room, p roomPart) string {
 			return own
 		}
 	} else if p.number != nil {
-		own = Clean(p.number.Compared())
-		next, caught = p.number.Next, p.number.NextCaught
-		step = Number(next)
-		if next == 0 {
-			return own
-		}
+		return numberRuleCell(*p.number)
 	}
 	if caught {
 		return own + ": " + step + " still catches"
 	}
 	return own + ": " + step + " misses"
+}
+
+// numberRuleCell is a number as a rule says it: "> 0.9: 1.08 misses".
+func numberRuleCell(n RoomNumber) string {
+	own := Clean(n.Compared())
+	if n.Next == 0 {
+		return own
+	}
+	if n.NextCaught {
+		return own + ": " + Number(n.Next) + " still catches"
+	}
+	return own + ": " + Number(n.Next) + " misses"
 }
 
 // cells are a row's cells, before and now, one for each part that is

@@ -362,30 +362,14 @@ func (s *Server) backtestRooms(ctx context.Context, cmp *verdict.Comparison, pr 
 	rctx, cancel := context.WithTimeout(ctx, budget)
 	defer cancel()
 	now, doneNow, errNow := source.RoomsOf(rctx, s.btPort.lane, []replay.Version{{Rules: pr.came}}, cmp.After, judged, s.cfg.Step, s.btPort.parallel,
-		source.RoomOptions{Only: only, Incidents: picked})
+		source.RoomOptions{Only: only, Incidents: picked, MaxFor: roomMostFor})
 	prior, doneThen, errThen := source.RoomsOf(rctx, s.btPort.lane, []replay.Version{{Rules: pr.gone}}, cmp.Before, judged, s.cfg.Step, s.btPort.parallel,
-		source.RoomOptions{Only: only, Incidents: was, Pairs: pairs})
-	for _, side := range [][]verdict.Room{now, prior} {
-		for i := range side {
-			capRoomFor(&side[i])
-		}
-	}
+		source.RoomOptions{Only: only, Incidents: was, Pairs: pairs, MaxFor: roomMostFor})
 	cmp.SetRooms(prior, now, !doneNow, !doneThen)
 	cmp.SetRoomsOver(over)
 	if err := errors.Join(errNow, errThen); err != nil && rctx.Err() == nil {
 		s.log.Warn("backtest lane: looking at room in the catches", "err", err)
 	}
-}
-
-// capRoomFor says a rule that has no "for" step longer than the request's
-// own limit allows has none longer: the step beyond roomMostFor isn't a
-// rule a backtest replays, whatever was asked of the history for it.
-func capRoomFor(rm *verdict.Room) {
-	if rm.ByFor == nil || min(verdict.NextFor(rm.For), verdict.RoomLongest) <= roomMostFor {
-		return
-	}
-	rm.ByFor = &verdict.RoomFor{Longest: rm.For}
-	rm.Judge()
 }
 
 // minSweepTime is the least time left that the rules a change tunes are
@@ -758,9 +742,20 @@ func reportForPullRequest(c *verdict.Comparison) ([]byte, error) {
 				}
 				nums, _ := r["by_number"].([]any)
 				for _, y := range nums {
+					// What is kept of a number is the rule's own (its
+					// operator, bound, expression, whether it is on the
+					// right of unless, the stricter one tried and whether a
+					// replay still caught it, and that its values weren't
+					// read): never what the history's values reached or
+					// the most they allowed.
 					if n, ok := y.(map[string]any); ok {
-						delete(n, "reached")
-						delete(n, "most")
+						for k := range n {
+							switch k {
+							case "op", "bound", "of", "unless", "next", "next_caught", "replayed":
+							default:
+								delete(n, k)
+							}
+						}
 					}
 				}
 			}

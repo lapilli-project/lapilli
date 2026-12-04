@@ -1,6 +1,7 @@
 package verdict
 
 import (
+	"encoding/json"
 	"maps"
 	"math"
 	"slices"
@@ -78,6 +79,8 @@ type RoomNumber struct {
 	// Of is the expression compared, cut short, when the rule's condition
 	// compares more than one with a number.
 	Of string `json:"of,omitempty"`
+	// Unless says the number is on the right of unless.
+	Unless bool `json:"unless,omitempty"`
 	// Reached is the most the value stayed past the number, long enough
 	// for the rule's "for", while the incident could be caught.
 	Reached float64 `json:"reached"`
@@ -89,19 +92,52 @@ type RoomNumber struct {
 	// Most is the strictest round number that still catches it: Bound
 	// itself when no stricter one does.
 	Most float64 `json:"most"`
+	// Replayed says the number's values couldn't be read (a Grafana range's,
+	// one on the right of unless): Next was replayed and NextCaught says
+	// whether it still caught the incident, and Reached and Most were not
+	// worked out, so they are not in the JSON.
+	Replayed bool `json:"replayed,omitempty"`
+}
+
+// MarshalJSON leaves out what a replayed number didn't work out: no values
+// were read, so it reached and could have been nothing.
+func (n RoomNumber) MarshalJSON() ([]byte, error) {
+	type plain RoomNumber
+	if !n.Replayed {
+		return json.Marshal(plain(n))
+	}
+	return json.Marshal(struct {
+		Op         string  `json:"op"`
+		Bound      float64 `json:"bound"`
+		Of         string  `json:"of,omitempty"`
+		Unless     bool    `json:"unless,omitempty"`
+		Next       float64 `json:"next,omitempty"`
+		NextCaught bool    `json:"next_caught"`
+		Replayed   bool    `json:"replayed"`
+	}{n.Op, n.Bound, n.Of, n.Unless, n.Next, n.NextCaught, true})
 }
 
 // Compared is the comparison as the rule makes it: "> 0.9", "errors > 0.9".
-func (n RoomNumber) Compared() string { return ByValue{Op: n.Op, Bound: n.Bound, Of: n.Of}.Compared() }
+func (n RoomNumber) Compared() string {
+	return ByValue{Op: n.Op, Bound: n.Bound, Of: n.Of, Unless: n.Unless}.Compared()
+}
 
 // MostCompared is the comparison with the strictest number.
 func (n RoomNumber) MostCompared() string {
-	return ByValue{Op: n.Op, Bound: n.Bound, Of: n.Of, New: n.Most}.Changed()
+	return ByValue{Op: n.Op, Bound: n.Bound, Of: n.Of, Unless: n.Unless, New: n.Most}.Changed()
+}
+
+// NextCompared is the comparison with the number a fifth stricter.
+func (n RoomNumber) NextCompared() string {
+	return ByValue{Op: n.Op, Bound: n.Bound, Of: n.Of, Unless: n.Unless, New: n.Next}.Changed()
 }
 
 // Little is whether a number a fifth stricter would have lost the
 // incident: as replayed when Next says it was, else by how far Most goes.
 func (n RoomNumber) Little() bool {
+	if n.Replayed {
+		return !n.NextCaught
+	}
 	if n.Next != 0 {
 		return !n.NextCaught
 	}
@@ -115,13 +151,13 @@ func (n RoomNumber) Little() bool {
 }
 
 // None is whether no stricter number would still have caught it.
-func (n RoomNumber) None() bool { return n.Most == n.Bound }
+func (n RoomNumber) None() bool { return !n.Replayed && n.Most == n.Bound }
 
 // NextMissed is whether a number a fifth stricter was checked and missed
 // the incident, though Most is as strict or stricter: a shorter change
 // loses what a longer one keeps.
 func (n RoomNumber) NextMissed() bool {
-	if n.Next == 0 || n.NextCaught || n.None() {
+	if n.Replayed || n.Next == 0 || n.NextCaught || n.None() {
 		return false
 	}
 	if n.Op == ">" || n.Op == ">=" {

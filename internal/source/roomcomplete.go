@@ -30,7 +30,7 @@ func RoomsComplete(versions []replay.Version, rooms []verdict.Room) []verdict.Ro
 }
 
 // roomReadsNumbers says whether the rule of a room has a number whose room
-// is looked at.
+// is looked at, read or replayed.
 func roomReadsNumbers(versions []replay.Version, rm verdict.Room) bool {
 	if len(versions) == 0 {
 		return false
@@ -42,5 +42,5 @@ func roomReadsNumbers(versions []replay.Version, rm verdict.Room) bool {
 		}
 	}
 	i := slices.IndexFunc(versions[v].Rules, func(r rules.Rule) bool { return r.Name == rm.Rule })
-	return i >= 0 && len(roomBounds(versions[v].Rules[i])) > 0
+	return i >= 0 && len(roomBounds(versions[v].Rules[i]))+len(roomReplayed(versions[v].Rules[i])) > 0
 }

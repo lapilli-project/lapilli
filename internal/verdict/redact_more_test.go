@@ -118,6 +118,7 @@ func TestRedactEveryField(t *testing.T) {
 		"FiringResponse.Kind":        true, // changed, routine, acknowledged, unanswered, none
 		"ResponseChange.Kind":        true, // rollout, rollback, scale, deploy
 		"ResponsePage.ResolvedBy":    true, // alert or person
+		"SweepReport.Grid":           true, // cross: Lapilli's word
 		"Settings.NoisyBy":           true, // caught or useful
 		// The notifications worked out: kinds of integrations, what muted
 		// a firing (inhibition, silence, ...), and why a receiver pages are

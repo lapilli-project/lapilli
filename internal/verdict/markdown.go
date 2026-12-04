@@ -300,7 +300,8 @@ func CompareMarkdown(w io.Writer, c *Comparison, loc *time.Location) error {
 			}
 			parts = append(parts, incs)
 		}
-		if c.ChangedOnly {
+		// The one incident's view holds every rule, those left alone too.
+		if c.ChangedOnly && c.IncidentChange == nil {
 			text("Rules left alone weren't replayed (`--changed-only`): incidents show the changed rules' catches alone.\n")
 		}
 	}

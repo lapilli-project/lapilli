@@ -1010,6 +1010,8 @@ func compareText(w io.Writer, c *Comparison, loc *time.Location) error {
 	}
 	if n := len(c.Before.Incidents); n == 0 || !judged {
 		// nothing judged: nothing to say of incidents
+	} else if c.ChangedOnly && c.IncidentChange != nil {
+		// The one incident's view holds every rule, those left alone too.
 	} else if c.ChangedOnly {
 		fmt.Fprintln(w, "Rules left alone weren't replayed (--changed-only): incidents show the changed rules' catches alone.")
 	} else {
