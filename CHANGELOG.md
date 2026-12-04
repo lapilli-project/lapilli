@@ -387,6 +387,37 @@
   version it can't read. The scripts tell it the version the image says it
   is.
 
+## [0.75.6] - 2026-12-05
+
+Fixes from the next release's work. A change to a rule between two forms
+that Lapilli read as one, where Prometheus, VictoriaMetrics' MetricsQL or
+Loki reads them apart, was taken for no change, so a pull request's
+backtest and its gates passed over it; and a bidi control in a near miss's
+line on an incident's page moved the text around it.
+
+Before upgrading: nothing to do. The ledger stays at 036, and no flag,
+field of the API or value of the chart changes.
+
+### Fixed
+
+- A change to a rule between two forms that Lapilli read as one, and
+  that VictoriaMetrics' MetricsQL or Prometheus reads apart, is no longer
+  taken for no change: the rule is compared by its text, so the change is
+  backtested. The forms: a sign on what `@` is given (`x @ +1 offset 1d`,
+  which MetricsQL reads as `x @ (+1 offset 1d)`), a word directly followed
+  by `.` (`0 or.0`, which MetricsQL reads as a name), an offset or `@`
+  before a range's or a subquery's brackets (`x offset 0d[5m]`, which
+  Prometheus reads as `x[5m]` and MetricsQL refuses) and two minus signs on
+  a number that `^` follows (`--2^x`, which both read as `-(-(2^x))`).
+- The same of a Loki ruler's rule: a label filter right after a parser
+  (`| json | x="1"`, a parser and then a filter) was read as the parser
+  taking the label by an expression (`| json x="1"`), and a NUL byte, which
+  Loki refuses wherever it stands, was read in a comment. A change between
+  such forms is now backtested.
+- A bidi control in the expression a near miss compares reached the near
+  miss's line on an incident's page in `lapilli serve` as written, and
+  moved the text around it: it is shown as `\u{202e}` now.
+
 ## [0.75.5] - 2026-12-03
 
 A security release, of what a review of the code since 0.69.2 found: a
