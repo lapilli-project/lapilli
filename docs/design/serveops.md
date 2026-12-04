@@ -544,10 +544,14 @@ YAML 1.1, where a key `on`, unquoted, is `true`.
 A fifth list, `goals:`, declares what the alerting is held to
 ([goals.md](goals.md)): `name`, `team` (left out for everyone's, `"*"`
 for each team's), `measure`, one of `at_least`, `at_most` and
-`no_worse_than`, `by`, `critical` and `each`. Only the file declares a
-goal: one it no longer declares is deleted, with or without
-`--config-prune`, and without `--config` there are none. An export gives
-them back as the file declares them.
+`no_worse_than`, `by`, `critical` and `each`. A goal can also be made in the
+UI ([goals.md](goals.md), "Goals made in the UI"): the file leaves it alone,
+unless it declares a goal of the same name for the same whom, which takes it
+over, and of another whom, which is skipped and said. A goal the file
+declares and no longer does is deleted, with or without `--config-prune`;
+without `--config`, declared goals are deleted and the UI's stay;
+`--config-prune` prunes declared goals alone. An export gives back the UI's
+goals too, as the file declares them.
 
 A sixth key, `notify:`, declares who is told what: routes by an event's
 kind, team and labels to destinations the flags name, a default, and a
