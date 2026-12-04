@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"fmt"
 	"io"
-	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -38,8 +37,8 @@ type Tuning struct {
 // the same but its value), the same condition with another "for", or both;
 // by name, as many as SweepsMost, and how many more there were. Not a rule
 // whose expression changes otherwise, one added or taken away, one whose
-// number changed but can't be swept (a Grafana rule's, values that can't be
-// read), or one whose labels, annotations or keep_firing_for alone differ:
+// number changed but can't be swept (more than one number, or values that
+// can't be read), or one whose labels, annotations or keep_firing_for alone differ:
 // there is nothing around it to sweep.
 func Tunings(gone, came []rules.Rule) (tuned []Tuning, more int) {
 	before := map[string]rules.Rule{}
@@ -74,11 +73,30 @@ func tuning(b, a rules.Rule) (Tuning, bool) {
 		return Tuning{}, false
 	}
 	if a.Graph != nil || b.Graph != nil {
-		// Only the "for" alone: a Grafana rule's number is in its steps.
-		if a.Graph == nil || b.Graph == nil || a.For == b.For || !reflect.DeepEqual(a.Graph, b.Graph) {
+		if a.Graph == nil || b.Graph == nil {
 			return Tuning{}, false
 		}
-		return Tuning{Rule: a, Before: SweepPair{For: b.For}}, true
+		// A Grafana rule's number is in its steps: the same steps but for its
+		// one number (SweepBound reads the same one on both sides), another
+		// "for", or both.
+		same := rules.SameGraph(a.Graph, b.Graph)
+		ba, _, oka := SweepBound(a)
+		bb, _, okb := SweepBound(b)
+		switch {
+		case same && a.For == b.For:
+			return Tuning{}, false
+		case same:
+			t := Tuning{Rule: a, Before: SweepPair{For: b.For}}
+			if oka {
+				t.Before.Number = ba.Value
+			}
+			return t, true
+		case !oka || !okb || ba.Op != bb.Op || ba.At != bb.At || ba.Of != bb.Of || ba.Value == bb.Value && a.For == b.For:
+			return Tuning{}, false
+		case !rules.SameGraph(a.WithBound(ba, 1).Graph, b.WithBound(bb, 1).Graph):
+			return Tuning{}, false
+		}
+		return Tuning{Rule: a, Before: SweepPair{Number: bb.Value, For: b.For}}, true
 	}
 	if a.Expr == b.Expr {
 		if a.For == b.For {
@@ -275,6 +293,9 @@ func sweepsText(w io.Writer, c *Comparison, loc *time.Location) error {
 		if !r.NumberSwept {
 			fmt.Fprintf(w, "Only the \"for\" is swept: %s.\n", Clean(r.WhyNot))
 		}
+		if r.Grid == "cross" {
+			fmt.Fprintln(w, SweepCrossNote)
+		}
 		if err := r.writeTable(w, "the change", "before the change", r.betterMark(), "vs the change"); err != nil {
 			return err
 		}
@@ -296,6 +317,9 @@ func sweepsMarkdown(c *Comparison) []mdPart {
 		r := &c.Sweeps[i]
 		head := "<details><summary>" + fmt.Sprintf("Around a changed rule (%s)", plural(len(r.Rows), "row", "rows")) + "</summary>\n\n" +
 			"Around " + md(r.Rule, 200, true) + "'s change\n\n"
+		if r.Grid == "cross" {
+			head += SweepCrossNote + "\n\n"
+		}
 		header := []string{"Number", "For", "Firings", "Black", "No record", "Caught", "Delay"}
 		if !r.CheckFrom.IsZero() {
 			header = append(header, "Last 7: black", "Caught", "Vs the change")

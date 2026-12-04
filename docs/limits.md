@@ -72,11 +72,12 @@
   alerted on") whenever its queries return something, and errors can't be
   replayed. A reduce or a classic condition over the query, or an instant
   query, is replayed.
-- `--sweep` tries other numbers only for a Prometheus or Loki rule whose
-  condition compares a value with one number, not 0: a Grafana rule's
-  numbers aren't swept, as its `for` is in its states, so each pair would
-  be a replay of its own. Its `for` alone is, each `for` a question to the
-  history of its own.
+- `--sweep` tries other numbers only for a rule whose condition compares a
+  value with one number, not 0. A Grafana rule's is tried as a cross, not
+  the grid, as its `for` is in its states and each pair is a replay of its
+  own: its own `for` with each number, and its own number with each `for`,
+  at most 9 numbers and 8 `for`s, each a question to the history of its own.
+  A Grafana range's two numbers aren't swept: its `for` alone is.
 - Replays see the history as it is now. `--late DUR` replays as if metrics
   arrived DUR after their time, but a delay that varies can't be read from
   history: a rule that resolved and fired again while the latest points

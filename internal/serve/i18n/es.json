@@ -4001,5 +4001,6 @@
  "Caught with little room: %d of the %d incidents it caught that were looked at": "Detectados con poco margen: %[1]d de los %[2]d incidentes que detectó y que se revisaron",
  "Caught with little room: %d of the 1 incident it caught that was looked at": "Detectado con poco margen: %d del 1 incidente que detectó y que se revisó",
  "its condition %s, as %s, would have missed it": "su condición %s, como %s, no lo habría detectado",
- "its condition %s, as %s, still caught it": "su condición %s, como %s, aun así lo detectó"
+ "its condition %s, as %s, still caught it": "su condición %s, como %s, aun así lo detectó",
+ "The grid is a cross, not every pair: the rule's own \"for\" with each number, and its own number with each \"for\".": "La cuadrícula es una cruz, no todos los pares: el \"for\" propio de la regla con cada umbral, y su propio umbral con cada \"for\"."
 }

@@ -104,6 +104,8 @@ type sweepView struct {
 	Op, Own, Lowest, Max string
 	Others               int
 	WhyNot               string
+	// Cross says the grid is a cross, not every pair.
+	Cross bool
 	// About is how many incidents are about the rule on the days chosen on;
 	// Few says it is too few to go by.
 	About int
@@ -141,7 +143,7 @@ type sweepRowView struct {
 // sweepViewOf is a sweep as the rule's page shows it; r is the rule as it
 // is, which gives the number's place in its condition.
 func sweepViewOf(rep *verdict.SweepReport, r rules.Rule) *sweepView {
-	v := &sweepView{From: rep.From, To: rep.To, CheckFrom: rep.CheckFrom, NumberSwept: rep.NumberSwept, Op: rep.Op, WhyNot: rep.WhyNot}
+	v := &sweepView{From: rep.From, To: rep.To, CheckFrom: rep.CheckFrom, NumberSwept: rep.NumberSwept, Op: rep.Op, WhyNot: rep.WhyNot, Cross: rep.Grid == "cross"}
 	b, _, swept := verdict.SweepBound(r)
 	if len(rep.Rows) > 0 {
 		v.About = rep.Rows[0].Chosen.About

@@ -113,6 +113,7 @@ func TestRedactEveryField(t *testing.T) {
 		"Judged.Day":                true, // a date, which parts episodes
 		"Settings.RecordBy":         true, // day or week
 		"Judged.Action":             true, // yes or no: Lapilli's words
+		"SweepReport.Grid":          true, // cross: Lapilli's word
 		"FiringResponse.Kind":       true, // changed, routine, acknowledged, unanswered, none
 		"ResponseChange.Kind":       true, // rollout, rollback, scale, deploy
 		"ResponsePage.ResolvedBy":   true, // alert or person

@@ -397,8 +397,9 @@ The Number and for tab (`?tab=sweep`) answers
 for the rule on the page. Its team's editors press "Sweep it", and Lapilli
 replays the rule as `lapilli verdict --sweep` does, with round numbers around
 its own and `for`s from none to an hour, over the twelve weeks a proposal's
-backtest takes (to now less `--settle`, or since the runs began), each pair
-judged against the ledger's incidents, the record around them and what people
+backtest takes (to now less `--settle`, or since the runs began; a Grafana
+rule's as a cross of its own `for` with each number and its own number with
+each `for`, said so on the tab), each pair judged against the ledger's incidents, the record around them and what people
 said of its firings, with the last 7 days kept apart. One comparison runs at a
 time, as for a proposal's backtest: asking while another runs is told to try
 again in a minute, and a sweep that runs past `--timeout`, or 90 seconds (the

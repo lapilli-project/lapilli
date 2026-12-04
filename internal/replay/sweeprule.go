@@ -65,9 +65,32 @@ func SweepRule(ctx context.Context, h History, in verdict.SweepInput, step time.
 			slices.Sort(fors)
 		}
 	}
-	for _, n := range numbers {
+	if r.Graph != nil && bound != nil {
+		// A Grafana rule's number is in its expression and its "for" in its
+		// states: each pair is a replay of its own, so it is a cross, not the
+		// grid: its own "for" with each number, and its own number with each
+		// "for". The rule before a change is a row of its own, with the number
+		// and the "for" it had.
+		in.Cross = true
+		add := func(n float64, d time.Duration) {
+			if !slices.ContainsFunc(in.Runs, func(x verdict.SweepRun) bool { return x.Number == n && x.For == d }) {
+				in.Runs = append(in.Runs, verdict.SweepRun{Number: n, For: d})
+			}
+		}
+		for _, n := range numbers {
+			add(n, r.For)
+		}
 		for _, d := range fors {
-			in.Runs = append(in.Runs, verdict.SweepRun{Number: n, For: d})
+			add(bound.Value, d)
+		}
+		if in.Before != nil {
+			add(in.Before.Number, in.Before.For)
+		}
+	} else {
+		for _, n := range numbers {
+			for _, d := range fors {
+				in.Runs = append(in.Runs, verdict.SweepRun{Number: n, For: d})
+			}
 		}
 	}
 	// Held to the pairs nearest the rule as it is, and the history asked
@@ -92,16 +115,18 @@ func SweepRule(ctx context.Context, h History, in verdict.SweepInput, step time.
 	judge := verdict.NewSweepJudge(in)
 	from, to := in.Options.From, in.Options.To
 	if r.Graph != nil {
-		// A Grafana rule's "for" is in its states: each is a replay of its
-		// own, the rule alone with that "for" and by Run, as lapilli
-		// verdict replays it (it asks from before the period by the "for"
-		// and the keep_firing_for), so a row is what verdict says. One at
-		// a time, to hold one's firings.
-		for _, d := range fors {
-			if keep != nil && !keep[SweepKey{0, d}] {
-				continue
-			}
+		// A Grafana rule's "for" is in its states and its number in its
+		// expression: each pair is a replay of its own, the rule alone with
+		// that number and "for" and by Run, as lapilli verdict replays it (it
+		// asks from before the period by the "for" and the keep_firing_for),
+		// so a row is what verdict says. One at a time, to hold one's
+		// firings.
+		for _, run := range in.Runs {
+			d := run.For
 			rd := r
+			if bound != nil {
+				rd = rd.WithBound(*bound, run.Number)
+			}
 			rd.For = d
 			ran, fs := Run(ctx, h, []Version{{Rules: []rules.Rule{rd}}}, from, to, step, 1)
 			if err := ctx.Err(); err != nil {
@@ -114,7 +139,7 @@ func SweepRule(ctx context.Context, h History, in verdict.SweepInput, step time.
 				}
 				return nil, fmt.Errorf("the rule can't be replayed with a \"for\" of %s: %s", d, why)
 			}
-			judge.Add(0, d, fs)
+			judge.Add(run.Number, d, fs)
 		}
 	} else {
 		err := Sweep(ctx, h, r, bound, numbers, fors, from, to, step, func(k SweepKey, fs []firing.Firing) {

@@ -4,6 +4,17 @@
 
 ### Added
 
+- A Grafana rule's number is swept: `lapilli verdict --sweep` tries the
+  number its threshold, classic condition or math expression compares (`$A >
+  5`) as a cross, not the grid: the rule's own `for` with each number
+  around its own (nine at most), and its own number with each `for`, each pair
+  a replay of its own within `--timeout`, and `--compare --sweep-changed`
+  sweeps a Grafana rule that moves its number, its `for` or both, the rule
+  before a row of its own. The report says the grid is a cross (`"grid":
+  "cross"` in the JSON), in `lapilli serve`'s number and for tab too, in every
+  language. A condition with more than one number, or none, sweeps its `for`
+  alone, saying why
+  ([docs/design/backtestcases.md](docs/design/backtestcases.md)).
 - Room says something of the numbers whose values can't be read: one on the
   right of `unless`, a Grafana range's. Each is replayed once a fifth stricter
   (a replay for each number and window of incidents, within the same 2,000
