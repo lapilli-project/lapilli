@@ -4045,5 +4045,6 @@
  "Judged by Lapilli's stones alone": "Solo según los juicios de Lapilli",
  "A team's goals are those made or declared for it, and those for each team (team set to *).": "Los objetivos de un equipo son los creados o declarados para él, y los de cada equipo (team con valor *).",
  "the config file's goal of this name is skipped": "el objetivo de este nombre en el archivo de configuración se omite",
- "The config file also declares a goal of this name, for another team. It is skipped while this one has the name: rename one of them.": "El archivo de configuración también declara un objetivo con este nombre, para otro equipo. Se omite mientras este tenga el nombre: cambie el nombre de uno de los dos."
+ "The config file also declares a goal of this name, for another team. It is skipped while this one has the name: rename one of them.": "El archivo de configuración también declara un objetivo con este nombre, para otro equipo. Se omite mientras este tenga el nombre: cambie el nombre de uno de los dos.",
+ "%s is %d bytes at most": "%s tiene como máximo %d bytes"
 }

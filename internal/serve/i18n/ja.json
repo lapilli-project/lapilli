@@ -4045,5 +4045,6 @@
  "Judged by Lapilli's stones alone": "Lapilli の判定のみで計算",
  "A team's goals are those made or declared for it, and those for each team (team set to *).": "チームの目標は、そのチームに作成または宣言したものと、チームごとの目標（team を * に設定）です。",
  "the config file's goal of this name is skipped": "設定ファイルの同名の目標はスキップされます",
- "The config file also declares a goal of this name, for another team. It is skipped while this one has the name: rename one of them.": "設定ファイルにも同じ名前の目標が別のチーム向けに宣言されています。この目標がその名前を使っている間はスキップされます。どちらかの名前を変えてください。"
+ "The config file also declares a goal of this name, for another team. It is skipped while this one has the name: rename one of them.": "設定ファイルにも同じ名前の目標が別のチーム向けに宣言されています。この目標がその名前を使っている間はスキップされます。どちらかの名前を変えてください。",
+ "%s is %d bytes at most": "%s は最大 %d バイトです"
 }

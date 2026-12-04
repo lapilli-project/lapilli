@@ -4044,6 +4044,7 @@
  "This goal is not of the team picked.": "이 목표는 고른 팀의 것이 아니에요.",
  "Judged by Lapilli's stones alone": "Lapilli의 판정만으로 계산",
  "A team's goals are those made or declared for it, and those for each team (team set to *).": "팀의 목표는 그 팀에 만들었거나 선언한 것과, 팀마다 두는 목표(team을 * 로 설정)예요.",
- "the config file's goal of this name is skipped": "설정 파일의 같은 이름 목표는 건너뜁니다",
- "The config file also declares a goal of this name, for another team. It is skipped while this one has the name: rename one of them.": "설정 파일도 같은 이름의 목표를 다른 팀용으로 선언했어요. 이 목표가 이름을 쓰는 동안 그쪽은 건너뜁니다. 둘 중 하나의 이름을 바꿔 주세요."
+ "the config file's goal of this name is skipped": "설정 파일의 같은 이름 목표는 건너뛰어요",
+ "The config file also declares a goal of this name, for another team. It is skipped while this one has the name: rename one of them.": "설정 파일도 같은 이름의 목표를 다른 팀용으로 선언했어요. 이 목표가 이름을 쓰는 동안 그쪽은 건너뛰어요. 둘 중 하나의 이름을 바꿔 주세요.",
+ "%s is %d bytes at most": "%s은(는) 최대 %d바이트예요"
 }
