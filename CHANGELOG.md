@@ -228,6 +228,10 @@
 
 ### Fixed
 
+- One incident's view in a pull request's backtest no longer ends with "Rules
+  left alone weren't replayed (`--changed-only`)": it holds every rule, those
+  left alone too.
+
 - The overview's heatmap shows a rule's whole name: it wraps within its cell
   and the row grows to fit, a name with no space breaking anywhere, where
   the name was cut at 18rem with an ellipsis and two rules that differed only
