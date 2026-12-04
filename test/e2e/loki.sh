@@ -367,10 +367,15 @@ if [ "$(jq '.errors_left_out.LkSeries // 0' <<<"$out")" -gt 0 ]; then echo "ok: 
 # their condition are replayed, none listed as not.
 if grep -E "^ *(LkClassic|LkBeside|LkMixed|PmOne|PmRepeated|PmName)[A-Za-z]*:" <<<"$listed"; then echo "FAILED: listed, not replayed"; fail=1; else echo "ok: classic and beside rules replayed"; fi
 for name in LkClassicMax LkClassicMin LkClassicNoValue LkClassicPercentDiff LkClassicNoData LkClassicLogicOr LkBeside LkBesideRange LkBesideOK \
-  LkMixed LkMixedRatio LkMixedBare LkMixedOne LkMixedClassic LkMixedReduced LkMixedNoData PmOne PmRepeatedAlerting PmRepeatedOK PmNameSelector; do
+  LkMixed LkMixedRatio LkMixedBare LkMixedOne LkMixedClassic LkMixedReduced LkMixedNoData PmOne PmRepeatedAlerting PmNameSelector; do
   n=$(jq --arg n "$name" '[.rules[] | select(.rule == $n)] | length' <<<"$out")
   if [ "$n" = 1 ]; then echo "ok: $name checked"; else echo "FAILED: $name not in the check"; fail=1; fi
 done
+# PmRepeatedOK's repeat is Grafana's Error, which its execErrState takes as
+# OK: it fires neither way, so the check counts it silent (it isn't listed
+# as not replayed, above).
+n=$(jq '[.rules[] | select(.rule == "PmRepeatedOK")] | length' <<<"$out")
+if [ "$n" = 0 ] && [ "$(jq .silent <<<"$out")" -gt 0 ]; then echo "ok: PmRepeatedOK fired neither way"; else echo "FAILED: PmRepeatedOK fired"; jq -c '.rules[] | select(.rule == "PmRepeatedOK")' <<<"$out"; fail=1; fi
 
 missed_say "Loki Grafana" "$missed_in"
 if [ "$fail" != 0 ]; then

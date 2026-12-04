@@ -260,8 +260,9 @@
   the labels it is paired and checked for repeats by, as Grafana's frames
   have it: `{__name__=~"orders_failed|orders_slow"}` is two results, not an
   Error, and `$A / $B` of raw selectors of two metrics with several series
-  each pairs nothing, as in Grafana (the alerts Lapilli writes leave the
-  name out, as before). Series are paired by a key a NUL in a label can't
+  each pairs nothing, as in Grafana. Two results that differ only by name
+  are two alerts, each with its own state, as in Grafana's state cache; the
+  labels Lapilli writes leave the name out, as before. Series are paired by a key a NUL in a label can't
   forge, and what the join does is counted by the lanes it walks and keys
   it builds, with one hashed index of a side shared by every lane that cuts
   it to the same names, so sets made to defeat the index stop at the bound

@@ -173,12 +173,12 @@ func TestGrafanaPairsByMetricName(t *testing.T) {
 	}
 	// Two series of one pod that differ by their names, against one with no
 	// labels (what rate() gives): each pairs with it, and the two results
-	// differ by name, so they aren't a repeat.
+	// differ by name, so they aren't a repeat: two alerts, written alike.
 	_, got := run(history{
 		"top":    {named("orders_failed", "a"), named("orders_slow", "a")},
 		"bottom": {from(nil, 0, 5)},
 	})
-	if got != "a 0-on" {
+	if got != "a 0-on, a 0-on" {
 		t.Errorf("two names against none: %q", got)
 	}
 	// Equal sets pair by name too: each series meets its own.
@@ -186,7 +186,7 @@ func TestGrafanaPairsByMetricName(t *testing.T) {
 		"top":    {named("orders_failed", "a"), named("orders_slow", "a")},
 		"bottom": {named("orders_failed", "a"), named("orders_slow", "a")},
 	})
-	if got != "a 0-on" {
+	if got != "a 0-on, a 0-on" {
 		t.Errorf("each with its own: %q", got)
 	}
 	// Raw selectors of two metrics, several series each, pair nothing, as
@@ -214,5 +214,50 @@ func TestGrafanaPairsByMetricName(t *testing.T) {
 	})
 	if got != "a 0-on" {
 		t.Errorf("a name against none: %q", got)
+	}
+}
+
+// Two series of one instance that differ by their names, under a threshold
+// that one of them passes: Grafana's state cache tells their alerts apart by
+// the name, so the one above fires whatever order they come in, and its
+// alert's labels leave the name out (as Lapilli's always have).
+func TestGrafanaAlertsToldApartByName(t *testing.T) {
+	rs, err := rules.Parse([]byte(`apiVersion: 1
+groups:
+  - name: g
+    rules:
+      - title: Named
+        condition: B
+        noDataState: OK
+        execErrState: Error
+        data:
+          - {refId: A, datasourceUid: gmp, model: {expr: names, instant: true}}
+          - refId: B
+            datasourceUid: __expr__
+            model: {type: threshold, expression: A, conditions: [{evaluator: {type: gt, params: [5]}}]}
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	valued := func(name string, v float64) prom.Series {
+		s := from(map[string]string{"__name__": name, "instance": "localhost:9090", "job": "self"}, 0, 5)
+		for i := range s.Samples {
+			s.Samples[i].V = v
+		}
+		return s
+	}
+	for _, order := range [][2]string{{"queue_capacity", "ready"}, {"ready", "queue_capacity"}} {
+		value := map[string]float64{"queue_capacity": 10000, "ready": 1}
+		h := history{"names": {valued(order[0], value[order[0]]), valued(order[1], value[order[1]])}}
+		ran, fs := Run(context.Background(), h, one(rs), t0, t0.Add(4*time.Minute), time.Minute, 2)
+		if ran[0].Errored != nil || ran[0].Unsupported != "" {
+			t.Fatalf("%v: errored %+v, unsupported %q", order, ran[0].Errored, ran[0].Unsupported)
+		}
+		if len(fs) != 1 {
+			t.Fatalf("%v: %d firings, want the one above: %+v", order, len(fs), fs)
+		}
+		if _, ok := fs[0].Labels["__name__"]; ok || fs[0].Labels["instance"] != "localhost:9090" {
+			t.Errorf("%v: the alert's labels: %v", order, fs[0].Labels)
+		}
 	}
 }

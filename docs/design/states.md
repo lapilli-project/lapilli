@@ -891,11 +891,14 @@ is two results, not an Error, as in Grafana. Two consequences: `$A / $B`
 with both raw selectors of different metrics and several series each pairs
 nothing (as many labels that differ), as in Grafana, except the pair of one
 series a side; and a series with its name against one from `rate()` (no
-name) pairs, the one's labels containing the other's. The alerts Lapilli
-writes leave `__name__` out, as before: two results that differ only by
-name are two results to the math and one alert to the replay.
+name) pairs, the one's labels containing the other's. The replay tells
+its alerts apart by the name too, as Grafana's state cache does: two
+results that differ only by name are two alerts, each with its own state,
+in whatever order they come (one above a threshold fires though the other
+sorts after it). The labels Lapilli writes for an alert leave `__name__`
+out, as before, so two such alerts are written with the same labels, as
+Grafana's Prometheus state history writes them.
 
-**Left for later.** Lapilli's alert labels leave `__name__` out where
-Grafana's alert instance labels keep it for an unaggregated query (unchanged
-by this branch). It is the one place two results that are two alerts in
-Grafana are one in a replay.
+**Left for later.** Lapilli's written alert labels leave `__name__` out
+where Grafana's alert instance labels keep it for an unaggregated query
+(unchanged by this branch).

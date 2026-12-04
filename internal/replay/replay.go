@@ -1576,11 +1576,14 @@ func condition(ctx context.Context, h History, r rules.Rule, from, to time.Time,
 				// history yet. The alerts stay as they are.
 				now = held.firing()
 			} else {
-				now = held.eval(at, withoutName(cond), noData)
+				// Each result is its own alert, told apart by its labels as
+				// Grafana's state cache tells them apart: the metric's name
+				// among them. Only the labels written leave the name out.
+				now = held.eval(at, cond, noData)
 			}
 			if !at.Before(from) {
 				for _, s := range now {
-					add(s.key, s.labels, prom.Sample{T: at, V: 1})
+					add(s.key, alertLabels(s.labels), prom.Sample{T: at, V: 1})
 				}
 			}
 		}
@@ -1839,28 +1842,6 @@ func alertLabels(l map[string]string) map[string]string {
 	l = maps.Clone(l)
 	delete(l, "__name__")
 	return l
-}
-
-// withoutName is a condition's results with the alerts' labels (see
-// alertLabels); a result that had a name is keyed by what is left.
-func withoutName(s sse.Set) sse.Set {
-	var out sse.Set
-	for i, it := range s {
-		if _, ok := it.Labels["__name__"]; !ok {
-			if out != nil {
-				out = append(out, it)
-			}
-			continue
-		}
-		if out == nil {
-			out = append(sse.Set{}, s[:i]...)
-		}
-		out = append(out, sse.Item{Labels: alertLabels(it.Labels), V: it.V})
-	}
-	if out == nil {
-		return s
-	}
-	return out
 }
 
 // windowFirsts are, for a classic condition, the first numbers of its
