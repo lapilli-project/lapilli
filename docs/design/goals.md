@@ -420,7 +420,8 @@ As counts and bytes, which the tests hold, not times:
 ## Not in this design
 
 - **Failing a pull request.** That is what expectations do, for a rule.
-- **Goals made in the UI** (below, "Open questions").
+- **Goals made in the UI** (below, "Open questions"): designed after, in
+  "Goals made in the UI".
 - **A measure the summary doesn't give**, such as how fast a page was taken
   on an on-call tool.
 - **Spans other than the summary's weeks**: a month only as a marked window
@@ -462,7 +463,7 @@ Decided on 2026-11-16, by the maintainer:
 
 Open:
 
-1. **Goals in the UI**, by admins, or by a team's editors for their team's
+1. **Goals in the UI** (designed in "Goals made in the UI", below), by admins, or by a team's editors for their team's
    goals, as their quiet windows and reports.
 2. **Months and quarters** as `each:`, without writing a marked window for
    them; a quarter is longer than a marked window may be.
@@ -690,3 +691,78 @@ Settled as step 3 was built, over [marked.md](marked.md)'s occurrences:
   the rows and weeks read, the counts against occurrences times teams,
   and the heap.
 
+
+## Goals made in the UI
+
+Status: accepted, built in its own pull request: open question 1. No
+schema step: `goals` has had `declared` since 020, always 1 until now. A
+goal made in the UI is checked, shown, told and made a task of as a
+declared one is; nothing that reads goals changes.
+
+- **Who.** An admin: any goal, everyone's, each team's (`*`) or a team's.
+  An editor: a team's, as a report for a team (`reportWrite`); a team's
+  editors: their team's, before and after, checked where it is written
+  (`inScope`), so none moves a goal to another team, to everyone or to
+  `*`. Everyone's and `*` hold every team to one bound, and stay an
+  admin's. No one changes a declared goal in the UI (409, "declared in
+  config"); viewers and `--read-only`, none.
+- **The form** has the file's fields under the file's names: `name`, for
+  whom (the reader's choices), `measure`, one bound and its number, `by`,
+  `critical`, `each` (week, or a kind of marked window the ledger holds)
+  and `stones`. It is checked by what checks the file (`CheckGoal`), so a
+  goal is refused alike in both, in the same words, translated, each
+  beside its field. A name is fixed once made, as tasks, marks, notices
+  and `/metrics` know a goal by its name: to rename, make another.
+- **Bounds.** 50 made in the UI, the last 10 an admin's; 10 of a team's by
+  its editors; the file's 50 apart, 100 in all. The lists of severities
+  counted as critical stay four in all, the file's and the UI's together,
+  as "Cost and bounds" holds them: a goal that names a fifth is refused,
+  with the four in use.
+- **Stored** in `goals`, `declared` 0, under its unique index on `name`, so
+  a name is unique across both. Who changed a goal last is the activity
+  log's latest entry for it; when is `updated`.
+- **`--config` leaves what the UI made alone.** A goal the file declares,
+  of a name the UI made for the same whom (both everyone's, both `*`, or
+  one team's), takes it over, its tasks and marks kept, and the log says
+  "goal X declared in config". Of another whom, the file's is skipped and
+  said, as a report's is. Without `--config`, declared goals go as today;
+  the UI's stay. `--config-prune` prunes declared goals alone.
+- **A team removed** takes its goals with it, the UI's too, as its quiet
+  windows and reports.
+- **The Goals page**: "Add a goal" in its head, the form at `#add` with the
+  team picked; the `declared` badge on declared goals alone; each name a
+  link to `/goals/{name}`: its target, who changed it last and when, its
+  rows, Edit (`?edit=1`) and Delete (with its ack), drawn off, with why
+  beside them, for a reader who may not.
+- **The activity log**, kind `goal`, by the person: "goal X kept", with the
+  fields before and after, and "goal X deleted", each linking to the goal.
+  The file's "goal X deleted, as the file no longer declares it" gains the
+  translation and the link it lacked. No notice: a goal kept turns no
+  stone, as a report kept tells none.
+- **The API** as reports': `GET POST /api/v1/goals`,
+  `GET PUT DELETE /api/v1/goals/{name}`, by the form's roles, by the name
+  every other place knows a goal by. Numbers are JSON numbers, kept as
+  written.
+- **MCP** writes no goal, as it writes no window. `/config.yaml` gives the
+  UI's goals as the file takes them; read back, the file takes them over.
+- **History.** A week's result is worked out when it is read, so a goal
+  whose target is changed reads every week shown, past ones too, against
+  the goal as it now is, as a goal changed in the file does today. What
+  was done stays: a notice or a task keeps the value and target it said,
+  and a week told missed isn't told again. A deleted goal's tasks keep its
+  name as text.
+- **Security.** The role is checked before the body is read, 1 MB at most;
+  POSTs go through Go's cross-origin protection; the team's scope is
+  checked where the goal is written. Names come from an alphabet safe in a
+  path, an anchor and a label. Severities, read once in a file's review,
+  are now an editor's to write: `CheckGoal` refuses one that isn't plain
+  text, the file's too, and pages isolate them as every chosen name.
+- **Tests.** The ledger: made, changed, deleted, `ErrDeclared`, a name taken
+  across both, scope before and after, the bounds, a fifth critical list,
+  `Reconcile`'s take-over and skip, a team removed, on SQLite and
+  Postgres. Serve: one goal through the file and the form, refused in the
+  same words; the API's codes; a cross-site POST; `--read-only`; the
+  badge; the pages in four languages and under axe; the export read back
+  changes nothing; `TestPagesScale` with 100 goals; MCP's no-write check.
+- **The same**: results, the summary, `/metrics`, `goal.missed`, tasks and
+  `--goal-tasks`, the leader's work, the overview, the digest and reports.
