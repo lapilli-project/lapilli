@@ -681,9 +681,12 @@ table.heat th, table.heat td { border: 0; padding: 0 .3rem; }
 table.heat tbody tr:hover th.hn { background: color-mix(in srgb, var(--panel) 55%, transparent); }
 table.heat th.hw { font-size: .85rem; font-weight: 400; text-align: center; min-width: 2.8rem; }
 /* A rule's name is shown whole, wrapping within the cell and the row growing
-   to fit; a name with no space (KubePersistentVolumeFillingUp...) breaks
-   anywhere, so that two names differing only at their end look different. */
-table.heat th.hn { font-weight: 400; font-size: inherit; white-space: normal; overflow-wrap: anywhere; max-width: 18rem; padding-right: .6rem; padding-top: .15rem; padding-bottom: .15rem; }
+   to fit. It breaks where the server put a <wbr> (between words); only a long
+   run with none breaks anywhere, so that two names differing only at their
+   end look different. The cell keeps a readable width (the weeks narrow, and
+   the table scrolls inside its own container), so that a name is not broken
+   every two letters at 320 px or at 200% zoom. */
+table.heat th.hn { font-weight: 400; font-size: inherit; white-space: normal; overflow-wrap: anywhere; min-width: 8.5rem; max-width: 18rem; padding-right: .6rem; padding-top: .15rem; padding-bottom: .15rem; }
 table.heat th.hn a { display: block; }
 table.heat td.hc { height: 1.7rem; border-radius: var(--r-xs); }
 /* Accessibility (heat map): the week's number is drawn in each cell that has
@@ -1359,7 +1362,7 @@ details.howto p { margin: var(--sp-1) 0 0; max-width: 46rem; }
   /* ... from its last whole week: the week still going is left off a phone's. */
   table.heat .hp-col { display: none; }
   table.heat { direction: ltr; }
-  table.heat th.hn, table.heat th.hr { position: sticky; left: 0; z-index: 2; background: var(--card); max-width: 9.5rem; }
+  table.heat th.hn, table.heat th.hr { position: sticky; left: 0; z-index: 2; background: var(--card); min-width: 8.5rem; max-width: 9.5rem; }
   table.heat tbody tr:hover th.hn { background: color-mix(in srgb, var(--panel) 55%, var(--card)); }
   table.weeks td.t, table.weeks th.t { position: sticky; left: 0; z-index: 1; background: var(--bg); }
   table.weeks tbody tr:hover td.t { background: color-mix(in srgb, var(--panel) 55%, var(--bg)); }

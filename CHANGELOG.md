@@ -233,7 +233,8 @@
   left alone too.
 
 - The overview's heatmap shows a rule's whole name: it wraps within its cell
-  and the row grows to fit, a name with no space breaking anywhere, where
+  and the row grows to fit, breaking between words and anywhere only in a
+  long run without one, with a name column at least 8.5rem wide at 320 px, where
   the name was cut at 18rem with an ellipsis and two rules that differed only
   at their end looked alike. The name laid over the cells on hover is gone
   with the cut (HTML and CSS only; it reads at 320px and 200% zoom, light

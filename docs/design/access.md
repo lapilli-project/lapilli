@@ -94,10 +94,14 @@ were compared light, dark and at 320px.
 **Fixed after, for the next release.** The heatmap cut a long rule's name
 short with an ellipsis, and the whole name was in the link's title, which
 the keyboard and a touch screen don't show. Now the name is shown whole in
-the cell, wrapping within it and the row growing to fit; a name with no
-space breaks anywhere (`overflow-wrap: anywhere`), so two names that differ
-only at their end look different. It reads at 320px (the name column stays
-beside the weeks, narrower) and at 200% zoom. There is no title and no copy
+the cell, wrapping within it and the row growing to fit. It breaks at word
+boundaries (the server puts a `<wbr>` before a capital after a lowercase
+letter or digit, and after `_ - . : /`; the text read stays the plain name),
+and anywhere (`overflow-wrap: anywhere`) only in a long run without one, so
+two names that differ only at their end look different. The name column has a
+readable minimum width (8.5rem), so at 320px and at 200% zoom the weeks
+narrow and the table scrolls inside its own container, and the page itself
+does not scroll sideways. There is no title and no copy
 of the name to show. `TestHeatmapNameWhole` holds it, and axe over every
 page stays clean.
 
