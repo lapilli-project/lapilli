@@ -492,3 +492,20 @@ func TestPutGoalNumberKeptPlain(t *testing.T) {
 		t.Errorf("by kept as %q", got)
 	}
 }
+
+// A severity holds no space but a plain one, none at either end: "critical"
+// and "critical" with a no-break space are not two severities.
+func TestPlainSeverityRefusesOddSpaces(t *testing.T) {
+	for s, want := range map[string]bool{
+		"critical": true, "page now": true, "critical ": false, " critical": false,
+		"page now": false, "page　now": false, "page now": false, "page​now": false,
+	} {
+		if got := plainSeverity(s); got != want {
+			t.Errorf("plainSeverity(%q) = %t, want %t", s, got, want)
+		}
+	}
+	g := Goal{Name: "g", Measure: "critical.firings", AtMost: "1", Critical: []string{"page now"}}
+	if err := CheckGoal(&g); !errors.As(err, new(ErrInvalid)) {
+		t.Errorf("a severity with a no-break space: %v", err)
+	}
+}
