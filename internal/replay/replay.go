@@ -651,11 +651,20 @@ func mergeSeries(merged map[string]*prom.Series, series []prom.Series) {
 	}
 }
 
-// mergedSeries is what mergeSeries gathered, in the order of its keys.
+// mergedSeries is what mergeSeries gathered, in the order of its keys, each
+// series' samples in time order, one a time: two of a Grafana rule's alerts
+// that differ only by the metric's name are written with the same labels,
+// so their samples meet in one series, the later alert's maybe first.
 func mergedSeries(merged map[string]*prom.Series) []prom.Series {
 	series := make([]prom.Series, 0, len(merged))
+	before := func(a, b prom.Sample) int { return a.T.Compare(b.T) }
 	for _, k := range slices.Sorted(maps.Keys(merged)) {
-		series = append(series, *merged[k])
+		s := merged[k]
+		if !slices.IsSortedFunc(s.Samples, before) {
+			slices.SortStableFunc(s.Samples, before)
+		}
+		s.Samples = slices.CompactFunc(s.Samples, func(a, b prom.Sample) bool { return a.T.Equal(b.T) })
+		series = append(series, *s)
 	}
 	return series
 }

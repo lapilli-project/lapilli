@@ -173,12 +173,13 @@ func TestGrafanaPairsByMetricName(t *testing.T) {
 	}
 	// Two series of one pod that differ by their names, against one with no
 	// labels (what rate() gives): each pairs with it, and the two results
-	// differ by name, so they aren't a repeat: two alerts, written alike.
+	// differ by name, so they aren't a repeat. They are two alerts, written
+	// with the same labels: one firing.
 	_, got := run(history{
 		"top":    {named("orders_failed", "a"), named("orders_slow", "a")},
 		"bottom": {from(nil, 0, 5)},
 	})
-	if got != "a 0-on, a 0-on" {
+	if got != "a 0-on" {
 		t.Errorf("two names against none: %q", got)
 	}
 	// Equal sets pair by name too: each series meets its own.
@@ -186,7 +187,7 @@ func TestGrafanaPairsByMetricName(t *testing.T) {
 		"top":    {named("orders_failed", "a"), named("orders_slow", "a")},
 		"bottom": {named("orders_failed", "a"), named("orders_slow", "a")},
 	})
-	if got != "a 0-on, a 0-on" {
+	if got != "a 0-on" {
 		t.Errorf("each with its own: %q", got)
 	}
 	// Raw selectors of two metrics, several series each, pair nothing, as
@@ -259,5 +260,46 @@ groups:
 		if _, ok := fs[0].Labels["__name__"]; ok || fs[0].Labels["instance"] != "localhost:9090" {
 			t.Errorf("%v: the alert's labels: %v", order, fs[0].Labels)
 		}
+	}
+}
+
+// Two alerts that differ only by the metric's name are written with the same
+// labels, so their samples meet in one series: the one whose name sorts first
+// fires later here, and the series is still read in time order, two firings.
+func TestGrafanaAlertsWrittenAlikeInTimeOrder(t *testing.T) {
+	rs, err := rules.Parse([]byte(`apiVersion: 1
+groups:
+  - name: g
+    rules:
+      - title: Named
+        condition: B
+        noDataState: OK
+        execErrState: Error
+        data:
+          - {refId: A, datasourceUid: gmp, model: {expr: names, instant: true}}
+          - refId: B
+            datasourceUid: __expr__
+            model: {type: threshold, expression: A, conditions: [{evaluator: {type: gt, params: [5]}}]}
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	valued := func(name string, vs ...float64) prom.Series {
+		s := from(map[string]string{"__name__": name, "pod": "a"}, 0, len(vs))
+		for i := range s.Samples {
+			s.Samples[i].V = vs[i]
+		}
+		return s
+	}
+	h := history{"names": {
+		valued("a_late", 1, 1, 1, 9, 9, 9, 9),
+		valued("z_early", 9, 9, 1, 1, 1, 1, 1),
+	}}
+	ran, fs := Run(context.Background(), h, one(rs), t0, t0.Add(6*time.Minute), time.Minute, 2)
+	if ran[0].Errored != nil || ran[0].Unsupported != "" {
+		t.Fatalf("errored %+v, unsupported %q", ran[0].Errored, ran[0].Unsupported)
+	}
+	if got := span(fs); got != "a 0-2, a 3-on" {
+		t.Errorf("got %q", got)
 	}
 }
