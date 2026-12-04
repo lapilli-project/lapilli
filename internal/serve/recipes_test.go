@@ -544,15 +544,25 @@ func TestJiraRecipeSearchWaits(t *testing.T) {
 func TestJiraRecipeFields(t *testing.T) {
 	parallel(t)
 	needTools(t)
-	var asked []string
+	// The handler keeps what it was asked in heard while the recipe runs,
+	// under mu: nothing else orders it with the test across the recipe's
+	// process. A run adds it to asked, which the test reads and empties.
+	var mu sync.Mutex
+	var heard, asked []string
 	body := fixture(t, "jira-fields.json")
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		asked = append(asked, r.URL.Query().Get("fields"))
+		mu.Lock()
+		heard = append(heard, r.URL.Query().Get("fields"))
+		mu.Unlock()
 		w.Write(body)
 	}))
 	defer srv.Close()
 	run := func(env ...string) (string, string, error) {
-		return runJira(t, srv.URL, env...)
+		out, stderr, err := runJira(t, srv.URL, env...)
+		mu.Lock()
+		asked, heard = append(asked, heard...), nil
+		mu.Unlock()
+		return out, stderr, err
 	}
 	titles := []string{"Payment errors", "Login slow", "Queue backlog", "Postmortem written later", "Ends on a day",
 		"Ends before it starts", "Written by hand", "A key to keep off a terminal", "Times written otherwise",
@@ -1301,12 +1311,20 @@ func TestCompassLogsBounded(t *testing.T) {
 		return `{"values": [{"id": "` + id + `", "tinyId": "7", "createdAt": "2026-10-28T03:00:00Z", "updatedAt": "2026-10-28T04:00:00Z",
 			"message": "x", "status": "closed", "priority": "P1"}], "links": {}}`
 	}
-	var asked []string
-	var listing string
+	// The handler keeps what it was asked in heard, and reads the listing
+	// a run gives it from served, while the recipe runs, under mu: nothing
+	// else orders them with the test across the recipe's process. A run
+	// adds heard to asked, which the test reads and empties.
+	var mu sync.Mutex
+	var heard, asked []string
+	var listing, served string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		asked = append(asked, r.URL.RequestURI())
+		mu.Lock()
+		heard = append(heard, r.URL.RequestURI())
+		list := served
+		mu.Unlock()
 		if r.URL.Path == "/alerts" {
-			w.Write([]byte(listing))
+			w.Write([]byte(list))
 			return
 		}
 		// Each page says there is another, at a cursor that isn't one, or
@@ -1316,12 +1334,18 @@ func TestCompassLogsBounded(t *testing.T) {
 	}))
 	defer srv.Close()
 	run := func(env ...string) (string, string, error) {
+		mu.Lock()
+		served = listing
+		mu.Unlock()
 		cmd := exec.Command("sh", recipes+"compass.sh")
 		cmd.Env = append(os.Environ(), append([]string{"COMPASS_API=" + srv.URL, "COMPASS_CLOUD_ID=35273b54", "COMPASS_EMAIL=a@example.com",
 			"COMPASS_TOKEN_FILE=" + tokenFile(t, "x")}, env...)...)
 		var out, errb strings.Builder
 		cmd.Stdout, cmd.Stderr = &out, &errb
 		err := cmd.Run()
+		mu.Lock()
+		asked, heard = append(asked, heard...), nil
+		mu.Unlock()
 		return out.String(), errb.String(), err
 	}
 

@@ -480,6 +480,11 @@ func TestMarkedGoingOnDroppedKeepsOld(t *testing.T) {
 	if len(expr) != 2 || !expr[0].Start.Equal(old.Start) || !expr[0].End.Equal(old.End) || !expr[1].Start.Equal(other.Start) {
 		t.Errorf("the expression's windows: %+v, want the one before, as it was, and the other", expr)
 	}
+	// A write judges what it leaves pending for a while only, the worker
+	// the rest: judged to the end here, however slowly the test runs.
+	if err := l.JudgePending(ctx, opts); err != nil {
+		t.Fatal(err)
+	}
 	fs, err := l.Firings(ctx, FiringQuery{From: t0, To: next, Kind: "sale"})
 	if err != nil || len(fs) != 1 {
 		t.Errorf("%d firings marked, %v; want the one in the window before", len(fs), err)

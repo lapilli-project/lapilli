@@ -88,6 +88,9 @@ const responsesUntil = "2026-11-21T00:00:00Z"
 func TestPagerDutyResponses(t *testing.T) {
 	parallel(t)
 	needTools(t)
+	// Asked for by the recipe's requests and read by the test between its
+	// runs: a lock, as nothing else orders the two across the process.
+	var mu sync.Mutex
 	var asked []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Token token=pd-secret" || !strings.Contains(r.Header.Get("Accept"), "pagerduty+json;version=2") {
@@ -95,7 +98,9 @@ func TestPagerDutyResponses(t *testing.T) {
 			return
 		}
 		q := r.URL.Query()
+		mu.Lock()
 		asked = append(asked, r.URL.Path+"?"+q.Get("offset"))
+		mu.Unlock()
 		// The incidents of a period over two pages, each one's alerts and
 		// log entries, and the first one's log over two pages too.
 		alerts := map[string]string{"1": "1", "2": "2", "3": "3", "4": "4", "6": "6"}
@@ -155,7 +160,9 @@ func TestPagerDutyResponses(t *testing.T) {
 	}
 	// The first incident's log read over its two pages, and the one before
 	// the period and the low-urgency one not asked for at all.
+	mu.Lock()
 	joined := strings.Join(asked, " ")
+	mu.Unlock()
 	for _, want := range []string{"/incidents/Q2RESP00000001/log_entries?0", "/incidents/Q2RESP00000001/log_entries?100"} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("never asked for %s: %s", want, joined)
