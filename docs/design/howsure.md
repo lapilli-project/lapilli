@@ -101,6 +101,6 @@ said.
 
 ## Left for later
 
-- Ranges in serve's summary (`/api/v1/summary`) and in its pages other
-  than a proposal's.
-- A pull request's comment through serve with ranges.
+- Nothing for now: ranges in serve's API, a rule's page and a pull
+  request's backtest through serve are built
+  ([servequestions.md](servequestions.md#ranges)).

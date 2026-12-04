@@ -130,6 +130,41 @@ ten firings could be judged. In serve:
   ranges in the comment and `precision_interval` in the report. Off unless
   asked, as the CLI's.
 
+## One incident, in a pull request's backtest
+
+Status: accepted, built in its own pull request.
+
+A retro ends with a fix, and the fix's pull request is backtested through
+serve over the days its entry allows. Whether it catches the incident of
+the retro is `lapilli verdict --incident … --compare`, run by hand with
+the history's access; the pull request should say it.
+
+- The backtest request takes `incident` (an id as written down in serve's
+  ledger, never an impact window), the recipes `INCIDENT=ID` (the
+  action's `incident` input), run directly as `--incident ID --compare`.
+- The incident must have started within the entry's `days` and the time
+  serve's runs have replayed, and count (not excluded, not unreplayed);
+  otherwise the answer is one sentence that serve has no such incident
+  within the days this entry backtests, the same whichever is the reason,
+  so an id can't be probed outside what the entry would list anyway.
+- The period is the incident's hours, as `--incident` takes them (its
+  start less the longest lead and an hour, to its end and an hour or the
+  longest `for` and lag), judged against serve's ledger as a backtest is.
+  The answer is `verdict.ViewIncidentChange`'s: caught both ways and how
+  much sooner or later, lost (with the rule that caught it before), gained,
+  missed both ways, or not known (saying which side), or unchanged when
+  nothing that decides when a rule fires differs.
+- In the comment, a section "INC-12 with this change": that line, each
+  side's catches (rule, how long from the start, linked or loose), the
+  incident's id and start, its title only when the entry says titles, as
+  a backtest's incidents are. JSON `incident_change`; the summary's
+  `incident` (`id`, `change`, `sooner_ns`).
+- `fail_missed` with `incident` fails when the change loses this incident,
+  as `--fail-missed` does with `--incident`. `room`, `sweep`, `by_week`
+  and `intervals` are refused with it, as the CLI refuses them: a report of
+  one incident's hours.
+- MCP's `compare` takes `incident` the same way; its `incident` tool stays.
+
 ## Weighed against
 
 - Keeping an incident's or a sweep's backtest in the ledger, to show it
@@ -147,8 +182,6 @@ ten firings could be judged. In serve:
 
 ## Left for later
 
-- A sweep in a pull request backtest (a rule's number in doubt in a pull
-  request): the comment would need a table per rule.
-- `--incident` against a pull request's change through serve (does the
-  fix catch the incident of the retro): today `lapilli verdict --incident
-  … --compare`, or MCP's `incident` with the change.
+- Nothing for now: the two items left here are built (a sweep in a pull
+  request's backtest, [backtestcases.md](backtestcases.md); one incident
+  in a pull request's backtest, above).

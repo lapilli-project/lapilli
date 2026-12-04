@@ -275,6 +275,23 @@ beside the change.
   docs/serve.md says. MCP's `compare` (editors, `--mcp-compare`) sweeps the
   grid whole, as its `sweep` does.
 
+## Sweeping a Grafana rule's number
+
+Status: accepted, built with the rooms of numbers that can't be read
+([room.md](room.md)).
+
+A Grafana rule's number is in its threshold or math expression, and its
+`for` in its states: each pair is a replay of its own (`replay.WithFor`
+with the number set in the expression). So it sweeps a cross, not the
+grid: its own `for` with each number `Bound.Sweep` gives around its own
+(up to nine), and its own number with each `for` (as now), each a replay,
+within `--timeout`; in `--sweep-changed`, the rule before's number and
+`for` added as rows. The numbers are those of the one number its condition
+compares, as `SweepBound` reads it from the expression (a classic
+condition's or a threshold's single number, a math expression's
+`$A > 5`); a condition with more than one, or none, sweeps its `for`
+alone, saying why. The report says the grid is a cross.
+
 ## Which backtest for which question
 
 A page, docs/backtest-questions.md, linked from the docs' index and from
@@ -299,7 +316,7 @@ it won't answer, by the list above.
 
 ## Left for later
 
-- `--sweep` and `--incident` through `lapilli serve` and its MCP tools.
-- `--by-week` in a pull request backtest through `lapilli serve`.
-- Sweeping a Grafana rule's number: its `for` is in its states, so each
-  pair is a replay of its own.
+- Nothing for now: `--sweep` and `--incident` through serve and MCP, and
+  `--by-week` in a pull request backtest through serve, are built
+  ([servequestions.md](servequestions.md)), and a Grafana rule's number is
+  swept above.

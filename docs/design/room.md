@@ -199,6 +199,40 @@ of its catches were narrow without anyone asking.
 - **In every language**, the warning colour and the symbols the statuses
   use (◐).
 
+## In a proposal's backtest, failing a pull request on it, and numbers that can't be read
+
+Status: accepted, built in one pull request with the incident of a retro
+in a pull request's backtest ([servequestions.md](servequestions.md)).
+
+- **A proposal's backtest in `lapilli serve`.** A proposal changes one
+  rule's number or `for`, and a person approves it on its backtest. Its
+  backtest works out the rooms of that rule after the change and before,
+  for the incidents it catches after, as `--compare --room` does (the
+  rule alone, `RoomOptions.Only`), within the proposal backtest's time,
+  when `--rooms` is on. The page shows "Still caught, with little room
+  now" under the backtest, as the comparison's text says it, with every
+  value (the page is the team's editors' and viewers', who see the history
+  already). Kept with the backtest as its other results are, with no
+  schema step (a field of what is kept); a backtest kept before has none,
+  and the page says nothing.
+- **Failing a pull request on it.** `--fail-little-room` (with
+  `--compare --room`), `FAIL_ROOM` in the recipes (the action's
+  `fail-room` input), `fail_room` in a backtest asked of serve: exits 1, as
+  `--fail-missed` does, when a row of "Still caught, with little room now"
+  is there: a rule that differs keeps an incident, but a step further
+  would lose it now and wouldn't have before. A row whose before side
+  wasn't worked out doesn't fail, nor do rooms cut for time: what isn't
+  known never fails a pull request, and the comment says which weren't
+  worked out. Off unless asked, refused without `--room`.
+- **Numbers that can't be read.** A number in a Grafana rule's condition
+  (its threshold or math expression's), or on the right of `unless`, has
+  no values to simulate on. Its room by number is replayed, as near misses
+  replay such a number (`byValue`): the rule with that number a fifth
+  stricter, caught or not, one replay per number and incident window,
+  within the same 2,000 questions; `most` and `reached` are left out (no
+  values were read), `next` and `next_caught` say it. The text reads
+  `> 0.9: 1.08 misses` / `1.08 still catches`, as through serve.
+
 ## Bounds
 
 Twenty caught incidents (the first in the report's order, as near
@@ -227,7 +261,3 @@ them (`windows`, as near misses group them).
 
 ## Left for later
 
-- Failing a pull request on a catch left with little room.
-- Room in a proposal's backtest in `lapilli serve`.
-- Room by a number that can't be read (Grafana conditions, `unless`): a
-  replay per round number, as near misses do (`byValue`).
