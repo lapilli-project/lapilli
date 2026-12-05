@@ -19,6 +19,11 @@ type dataQuery struct {
 	res time.Duration
 	// to is how long before the evaluation its range ends.
 	to time.Duration
+	// offset is a Prometheus query's utcOffsetSec, which Grafana's data
+	// source aligns the range's start and end by; offsetErr says it isn't
+	// one Grafana reads (a whole number of seconds).
+	offset    time.Duration
+	offsetErr string
 }
 
 // An Ask is PromQL the replay asks for a Grafana rule besides its queries:
@@ -44,6 +49,11 @@ type Ask struct {
 	// Grafana's reducer (last, mean, min, max, sum, count), and Res how far
 	// apart Grafana's Loki data source asks for the points.
 	Logs bool
+	// Mode and Replace are the reduce's mode (dropNN, replaceNN) and its
+	// replaceWithValue, which a Logs reduce applies as Grafana does; a
+	// classic condition's reducers have none.
+	Mode    string
+	Replace float64
 	// Classic, with Logs, says Fn is a classic condition's reducer (avg,
 	// sum, min, max, count, last, median, diff, diff_abs, percent_diff,
 	// percent_diff_abs, count_non_null; ClassicReduce), or ClassicPresent,
@@ -63,27 +73,41 @@ const ClassicPresent = "present"
 // server work out fifteen times as many for the same answer. When the
 // scrape interval isn't known, at Grafana's resolution too: the server's
 // own (its evaluation interval) can step over a spike Grafana's points
-// see. The newest number is the query's own value at the evaluation, or,
+// see. When Grafana's resolution is the longer (an interval, an
+// intervalFactor, a long window), at it as well: Grafana's points then
+// step over samples, and a max of every sample can be one Grafana never
+// saw. The newest number is the query's own value at the evaluation, or,
 // for a series that ended within the window, the last before. The range
 // reaches half a point further back than the window, so it holds the
 // window's points with both ends, as Grafana's range query does, whether
 // the server's subqueries leave out their start (Prometheus 3) or not
-// (Prometheus 2).
+// (Prometheus 2). At Grafana's own step when that is longer than a second,
+// it reaches a point less a millisecond further back: Grafana's range
+// starts at the window's start rounded down to its step, a point earlier
+// when an evaluation is off the step's grid (every 10s at a 20s step), and
+// on whole seconds that reach holds just its points, either way.
 func (a Ask) PromQL(scrape time.Duration) string {
 	q := "(" + a.Expr + ")"
 	if a.Numbers {
 		q = "(" + q + " >= -Inf)"
 	}
 	at := scrape
-	if a.Counts || at <= 0 {
+	if a.Counts || at <= 0 || a.Res > at {
 		at = a.Res
 	}
-	window := "[" + promRange(a.Window+at/2) + ":" + promRange(at) + "]"
+	reach, first := a.Window+at/2, a.Res/2
+	if at == a.Res && at > time.Second {
+		reach = a.Window + at - time.Millisecond
+	}
+	if a.Res > time.Second {
+		first = a.Res - time.Millisecond
+	}
+	window := "[" + promRange(reach) + ":" + promRange(at) + "]"
 	switch a.Fn {
 	case "last":
 		return q + " or last_over_time(" + q + window + ")"
 	case "oldest":
-		return "last_over_time(" + q + "[" + promRange(a.Res/2) + ":" + promRange(a.Res) + "] offset " + promRange(a.Window) + ")"
+		return "last_over_time(" + q + "[" + promRange(first) + ":" + promRange(a.Res) + "] offset " + promRange(a.Window) + ")"
 	case "quantile_over_time":
 		return "quantile_over_time(0.5, " + q + window + ")"
 	}
@@ -97,7 +121,15 @@ func (a Ask) PromQL(scrape time.Duration) string {
 // points, each rounded as Grafana rounds them. Checked against Grafana
 // 13.3: 1s for 10m, 2s for 6h, 10s for a day. A query whose interval is
 // $__rate_interval is asked at its rate interval (rateInterval), with the
-// data source's own scrape interval, scrape.
+// data source's own scrape interval, scrape, and the factor doesn't come
+// into it. A step that times its factor overflows a duration is 0 (Grafana
+// wraps it, and Prometheus refuses what that comes to). Any other is multiplied by the query's intervalFactor (0 is 1;
+// intervalFactorOf): grafana-prometheus-datasource, pkg/promlib/models,
+// CalculatePrometheusInterval, which multiplies the larger of the
+// calculated and the safe interval, and returns the rate interval as it is.
+// The step that comes out is also what $__interval and $__interval_ms are
+// put in as (Parse hands InterpolateVariables the factored step), so macros
+// is given this one.
 func resolutionOf(model map[string]any, span, scrape time.Duration) time.Duration {
 	least := intervalMs(model)
 	if s := str(model["interval"]); s != "" && s != "0s" {
@@ -105,11 +137,19 @@ func resolutionOf(model map[string]any, span, scrape time.Duration) time.Duratio
 			least = d
 		}
 	}
-	maxDP := 43200.0
-	if n, ok := toFloat(model["maxDataPoints"]); ok && n >= 1 {
-		maxDP = n
+	maxDP := int64(43200)
+	if n, ok := toFloat(model["maxDataPoints"]); ok && n >= 1 && n <= 1e12 {
+		maxDP = int64(n)
 	}
-	res := max(least, roundInterval(time.Duration(float64(span)/maxDP)))
+	// Grafana's Calculate: the window over maxDataPoints is the step,
+	// rounded, whenever it reaches the least step, even when rounding takes
+	// it below (a least step that isn't a round one, a low maxDataPoints);
+	// below the least step it is the least step. Then the larger of that
+	// and the window over 11,000, rounded.
+	res := least
+	if calc := span / time.Duration(maxDP); calc >= least {
+		res = roundInterval(calc)
+	}
 	res = max(res, roundInterval(span/11000))
 	if isRateVar(str(model["interval"])) {
 		if scrape <= 0 {
@@ -117,7 +157,67 @@ func resolutionOf(model map[string]any, span, scrape time.Duration) time.Duratio
 		}
 		return rateInterval(res, scrape)
 	}
+	if f, err := intervalFactorOf(model); err == nil && f > 1 {
+		if res > time.Duration(math.MaxInt64/f) {
+			// Grafana's product wraps, and Prometheus refuses the step it
+			// comes to (or answers at one nothing like the query's).
+			return 0
+		}
+		res *= time.Duration(f)
+	}
 	return res
+}
+
+// promMaxPoints is the most points Prometheus answers a range query with
+// (web/api/v1/api.go).
+const promMaxPoints = 11000
+
+// maxIntervalFactor is the largest intervalFactor a replay takes. A step
+// times it can still overflow a duration (resolutionOf says so, with 0):
+// the factor alone is bounded so that a float of it is exact.
+const maxIntervalFactor = 1 << 20
+
+// intervalFactorOf is a query's intervalFactor as Grafana's Prometheus data
+// source reads it, an integer (0, or none, is 1). A negative one, or one
+// too large to make a step of, is an error: Grafana would ask Prometheus
+// for a step that isn't one.
+func intervalFactorOf(model map[string]any) (int64, error) {
+	v, has := model["intervalFactor"]
+	if !has || v == nil {
+		return 1, nil
+	}
+	f, ok := jsonNumber(v)
+	if !ok || f != math.Trunc(f) {
+		return 0, fmt.Errorf("its intervalFactor %v isn't a whole number", v)
+	}
+	switch {
+	case f == 0:
+		return 1, nil
+	case f < 0 || f > maxIntervalFactor:
+		return 0, fmt.Errorf("its intervalFactor %v isn't one a replay can ask a step by (1 to %d)", v, maxIntervalFactor)
+	}
+	return int64(f), nil
+}
+
+// utcOffsetOf is a Prometheus query's utcOffsetSec as Grafana's data source
+// reads it, an integer number of seconds (0, or none, is none): it moves the
+// grid its range's start and end are rounded down to (AlignTimeRange, less
+// the offset). Grafana's editor doesn't save it; an alert's model may have
+// it. A fraction, or a number too large to align by, is a query Grafana
+// fails; the text says so.
+func utcOffsetOf(model map[string]any) (time.Duration, string) {
+	v, has := model["utcOffsetSec"]
+	if !has || v == nil {
+		return 0, ""
+	}
+	f, ok := jsonNumber(v)
+	if !ok || f != math.Trunc(f) {
+		return 0, fmt.Sprintf("its utcOffsetSec %v isn't a whole number of seconds", v)
+	}
+	if math.Abs(f) > 1e9 {
+		return 0, fmt.Sprintf("its utcOffsetSec %v is more than a replay aligns a range by (1e9 seconds)", v)
+	}
+	return time.Duration(f) * time.Second, ""
 }
 
 // intervalMs is a query's intervalMs, 1s when it has none, as Grafana
@@ -139,8 +239,12 @@ func rateInterval(interval, scrape time.Duration) time.Duration {
 	return max(interval+scrape, 4*scrape)
 }
 
-// isRateVar reports whether a query's interval is $__rate_interval.
-func isRateVar(s string) bool { return s == "$__rate_interval" || s == "${__rate_interval}" }
+// isRateVar reports whether a query's interval is $__rate_interval or
+// $__rate_interval_ms (isRateIntervalVariable, promlib models/query.go),
+// each also written ${...}.
+func isRateVar(s string) bool {
+	return s == "$__rate_interval" || s == "${__rate_interval}" || s == "$__rate_interval_ms" || s == "${__rate_interval_ms}"
+}
 
 // macros is a Prometheus query with the variables Grafana's Prometheus data
 // source puts in it before asking, as Grafana 13.3 was measured to: the
@@ -221,14 +325,14 @@ func roundInterval(d time.Duration) time.Duration {
 		upTo float64
 		to   time.Duration
 	}{
-		{15, 10 * time.Millisecond}, {35, 20 * time.Millisecond}, {75, 50 * time.Millisecond},
+		{10, time.Millisecond}, {15, 10 * time.Millisecond}, {35, 20 * time.Millisecond}, {75, 50 * time.Millisecond},
 		{150, 100 * time.Millisecond}, {350, 200 * time.Millisecond}, {750, 500 * time.Millisecond},
 		{1500, time.Second}, {3500, 2 * time.Second}, {7500, 5 * time.Second}, {12500, 10 * time.Second},
 		{17500, 15 * time.Second}, {25000, 20 * time.Second}, {45000, 30 * time.Second}, {90000, time.Minute},
 		{210000, 2 * time.Minute}, {450000, 5 * time.Minute}, {750000, 10 * time.Minute}, {1050000, 15 * time.Minute},
 		{1500000, 20 * time.Minute}, {2700000, 30 * time.Minute}, {5400000, time.Hour}, {9000000, 2 * time.Hour},
 		{16200000, 3 * time.Hour}, {32400000, 6 * time.Hour}, {86400000, 12 * time.Hour},
-		{604800000, 24 * time.Hour}, {1814400000, 7 * 24 * time.Hour}, {3628800000, 30 * 24 * time.Hour},
+		{604800000, 24 * time.Hour}, {1814400000, 7 * 24 * time.Hour}, {math.Nextafter(63072000000, 0), 30 * 24 * time.Hour},
 	} {
 		if ms <= r.upTo {
 			return r.to

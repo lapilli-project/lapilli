@@ -2163,9 +2163,49 @@ type Reduce struct {
 	// Mode is its settings' mode, as read: "", strict, dropNN, or
 	// replaceNN, which puts a number in place of NaN.
 	Mode string
+	// Replace is the number replaceNN puts in place of NaN and infinities
+	// (replaceWithValue); 0 in any other mode.
+	Replace float64
 	// Window is the widest range query under Input; 0 when they are all
 	// instant, and the reduce passes each value through.
 	Window time.Duration
+	// Paired are the range queries under Input, through math and
+	// thresholds, when they are of both Prometheus and Loki: Grafana pairs
+	// their points by time, each at its own step (docs/design/loki.md),
+	// sorted by ref. Nil for every other reduce.
+	Paired []PairedSource
+}
+
+// A PairedSource is one range query a paired reduce reads: where it is
+// asked and at what step, over what window, as Grafana asks it.
+type PairedSource struct {
+	Ref string
+	// UID is its data source's.
+	UID  string
+	Loki bool
+	// Step is how far apart its points are: a Prometheus query's
+	// resolutionOf, a Loki's lokiStep.
+	Step time.Duration
+	// Window is from less to; End is how long before the evaluation it
+	// ends (its to).
+	Window, End time.Duration
+	// Offset is a Prometheus query's utcOffsetSec, which its range's start
+	// and end are aligned by; 0 for a Loki's.
+	Offset time.Duration
+}
+
+// PairedReduce is the ref of a reduce over Prometheus and Loki points
+// together, if the rule has one.
+func (g *Graph) PairedReduce() (string, bool) {
+	if g == nil {
+		return "", false
+	}
+	for _, ref := range slices.Sorted(maps.Keys(g.Steps)) {
+		if r := g.Steps[ref].Reduce; r != nil && len(r.Paired) > 0 {
+			return ref, true
+		}
+	}
+	return "", false
 }
 
 // Uses lists the refs a step reads.
@@ -2188,6 +2228,12 @@ type Threshold struct {
 	Input string
 	Type  string // gt, lt, gte, lte, within_range, outside_range, and the _included forms
 	A, B  float64
+	// Unload is the threshold's unloadEvaluator, when it has one: it is
+	// then a hysteresis command, which holds a value to the inverse of it
+	// while its alert instance is Alerting or Pending (with no reason),
+	// and to this threshold otherwise (pkg/expr/hysteresis.go). Its Input
+	// is the threshold's; it is never changed once read.
+	Unload *Threshold
 }
 
 // Pass reports whether v meets the threshold.
@@ -2216,6 +2262,25 @@ func (t Threshold) Pass(v float64) bool {
 var reducers = map[string]string{
 	"last": "last_over_time", "mean": "avg_over_time", "max": "max_over_time",
 	"min": "min_over_time", "sum": "sum_over_time", "count": "count_over_time",
+}
+
+// readThreshold reads a threshold's evaluator, as the load one or, of an
+// unloadEvaluator, the unload one.
+func readThreshold(ref, in string, ev map[string]any) (*Threshold, error) {
+	t := &Threshold{Input: in, Type: str(ev["type"])}
+	n, ok := thresholdTypes[t.Type]
+	if !ok {
+		return nil, fmt.Errorf("threshold type %q", t.Type)
+	}
+	p := list(ev["params"])
+	if len(p) < n {
+		return nil, fmt.Errorf("threshold %s needs %d values", ref, n)
+	}
+	t.A, _ = toFloat(p[0])
+	if n == 2 {
+		t.B, _ = toFloat(p[1])
+	}
+	return t, nil
 }
 
 var thresholdTypes = map[string]int{ // how many values each takes
@@ -2512,7 +2577,23 @@ func grafanaGraph(rm map[string]any, ds DataSources, kinds map[string]string) (*
 			}
 			g.scraped[uid] = scrape
 		}
+		if _, err := intervalFactorOf(model); err != nil {
+			return nil, fmt.Errorf("query %s: %w", ref, err)
+		}
 		q.res = resolutionOf(model, time.Duration(from-to)*time.Second, scrape)
+		if q.res <= 0 {
+			f, _ := intervalFactorOf(model)
+			return nil, fmt.Errorf("query %s's step times its intervalFactor %d overflows a duration: Grafana's step wraps and Prometheus refuses the query, so Grafana's query fails and it isn't replayed", ref, f)
+		}
+		// Prometheus answers 11,000 points a range at most
+		// (web/api/v1/api.go: end less start over step): the range's ends
+		// are aligned to the step, so a window of more steps than that
+		// always has more. Grafana's step for it, rounded
+		// (gtime.RoundInterval), can be one too fine.
+		if q.window > 0 && q.window/q.res > promMaxPoints {
+			return nil, fmt.Errorf("query %s asks Prometheus for a point every %s over %s, %d points, where Prometheus gives 11,000 at most: Grafana's query fails, so it isn't replayed", ref, q.res, q.window, q.window/q.res)
+		}
+		q.offset, q.offsetErr = utcOffsetOf(model)
 		q.expr = macros(q.expr, model, q.res, time.Duration(from-to)*time.Second, scrape)
 		queries[ref] = q
 		g.Queries[ref] = q.expr
@@ -2544,7 +2625,11 @@ func grafanaGraph(rm map[string]any, ds DataSources, kinds map[string]string) (*
 			set, _ := m["settings"].(map[string]any)
 			q, ok := queries[in]
 			if !ok {
-				g.Steps[ref] = Step{Reduce: &Reduce{Input: in, Fn: str(m["reducer"]), Mode: str(set["mode"])}}
+				rd := &Reduce{Input: in, Fn: str(m["reducer"]), Mode: str(set["mode"])}
+				if rd.Mode == "replaceNN" {
+					rd.Replace, _ = jsonNumber(set["replaceWithValue"])
+				}
+				g.Steps[ref] = Step{Reduce: rd}
 				continue
 			}
 			if q.window > 0 && g.LokiOf(in) && q.res < LokiLeastStep {
@@ -2553,7 +2638,11 @@ func grafanaGraph(rm map[string]any, ds DataSources, kinds map[string]string) (*
 			if q.window > 0 && g.LokiOf(in) {
 				// LogQL has no subqueries: the replay reduces the window's
 				// points itself.
-				g.Asks[ref] = Ask{Fn: str(m["reducer"]), Expr: q.expr, Window: q.window, Res: q.res, Logs: true}
+				ask := Ask{Fn: str(m["reducer"]), Expr: q.expr, Window: q.window, Res: q.res, Logs: true, Mode: str(set["mode"])}
+				if ask.Mode == "replaceNN" {
+					ask.Replace, _ = jsonNumber(set["replaceWithValue"])
+				}
+				g.Asks[ref] = ask
 				g.Shift[ref] = q.to
 				g.asideLike(ref, in)
 				present(in, ref)
@@ -2583,18 +2672,22 @@ func grafanaGraph(rm map[string]any, ds DataSources, kinds map[string]string) (*
 			}
 			cm, _ := conds[0].(map[string]any)
 			ev, _ := cm["evaluator"].(map[string]any)
-			t := &Threshold{Input: in, Type: str(ev["type"])}
-			n, ok := thresholdTypes[t.Type]
-			if !ok {
-				return nil, fmt.Errorf("threshold type %q", t.Type)
+			t, err := readThreshold(ref, in, ev)
+			if err != nil {
+				return nil, err
 			}
-			p := list(ev["params"])
-			if len(p) < n {
-				return nil, fmt.Errorf("threshold %s needs %d values", ref, n)
-			}
-			t.A, _ = toFloat(p[0])
-			if n == 2 {
-				t.B, _ = toFloat(p[1])
+			// A null unloadEvaluator is none (pkg/expr, threshold.go).
+			if u, has := cm["unloadEvaluator"]; has && u != nil {
+				um, _ := u.(map[string]any)
+				if t.Unload, err = readThreshold(ref+"'s unloadEvaluator", in, um); err != nil {
+					return nil, err
+				}
+				// pkg/services/ngalert/eval/eval.go: a hysteresis command
+				// is allowed as the rule's condition alone, and every
+				// evaluation of any other fails.
+				if ref != g.Cond {
+					return nil, fmt.Errorf("threshold %s has an unloadEvaluator and isn't the rule's condition (%s): Grafana fails every evaluation of such a rule with \"recovery threshold '%s' is only allowed to be the alert condition\", and errors aren't replayed", ref, g.Cond, ref)
+				}
 			}
 			g.Steps[ref] = Step{Threshold: t}
 		case "math":
@@ -2659,15 +2752,18 @@ func grafanaGraph(rm map[string]any, ds DataSources, kinds map[string]string) (*
 		}
 	}
 	// A reduce over an expression reduces over the widest range query
-	// beneath it.
+	// beneath it, down to a reduce or an instant query, whose output is a
+	// number: a reduce over numbers has no window, and passes each through.
 	for _, ref := range slices.Sorted(maps.Keys(g.Steps)) {
 		st := g.Steps[ref]
 		if st.Reduce == nil {
 			continue
 		}
-		if err := g.togetherPoints(ref, st.Reduce.Input, queries); err != nil {
+		paired, err := g.pairedSources(ref, st.Reduce, queries)
+		if err != nil {
 			return nil, err
 		}
+		st.Reduce.Paired = paired
 		seen := map[string]bool{}
 		var walk func(string)
 		walk = func(r string) {
@@ -2678,7 +2774,10 @@ func grafanaGraph(rm map[string]any, ds DataSources, kinds map[string]string) (*
 			if q, ok := queries[r]; ok {
 				st.Reduce.Window = max(st.Reduce.Window, q.window)
 			}
-			if s, ok := g.Steps[r]; ok {
+			// A reduce, or classic conditions, gives numbers: what is under
+			// it is not its window (Grafana passes a number through a
+			// reduce), and an instant query's value is one too.
+			if s, ok := g.Steps[r]; ok && s.Reduce == nil && s.Classic == nil {
 				for _, u := range s.Uses() {
 					walk(u)
 				}
@@ -2717,12 +2816,14 @@ func (g *Graph) asideLike(ref, in string) {
 	}
 }
 
-// togetherPoints refuses a reduce over math or a threshold that reads
-// range queries of both Prometheus and Loki: Grafana pairs their points by
-// time, at two steps, which a replay evaluating at its own can't see.
-func (g *Graph) togetherPoints(reduce, ref string, queries map[string]dataQuery) error {
+// pairedSources lists the range queries a reduce over math or a threshold
+// reads when they are of both Prometheus and Loki: Grafana pairs their
+// points by time, each at its own step, so the replay asks each at its own
+// (docs/design/loki.md). Nil when they are of one kind. It refuses what a
+// replay doesn't pair: a step under a second, and a reduce in dropNN mode.
+func (g *Graph) pairedSources(reduce string, rd *Reduce, queries map[string]dataQuery) ([]PairedSource, error) {
 	if !g.Together {
-		return nil
+		return nil, nil
 	}
 	var loki, prom []string
 	seen := map[string]bool{}
@@ -2748,14 +2849,40 @@ func (g *Graph) togetherPoints(reduce, ref string, queries map[string]dataQuery)
 			}
 		}
 	}
-	walk(ref)
-	if len(loki) > 0 && len(prom) > 0 {
-		slices.Sort(loki)
-		slices.Sort(prom)
-		return fmt.Errorf("reduce %s is over range queries of Prometheus (%s) and Loki (%s) together: Grafana pairs their points by time, at two steps, which a replay evaluating at its own can't see",
-			reduce, strings.Join(prom, ", "), strings.Join(loki, ", "))
+	walk(rd.Input)
+	if len(loki) == 0 || len(prom) == 0 {
+		return nil, nil
 	}
-	return nil
+	slices.Sort(loki)
+	slices.Sort(prom)
+	both := fmt.Sprintf("reduce %s is over range queries of Prometheus (%s) and Loki (%s) together", reduce, strings.Join(prom, ", "), strings.Join(loki, ", "))
+	var out []PairedSource
+	for _, refs := range [][]string{prom, loki} {
+		for _, ref := range refs {
+			q := queries[ref]
+			isLoki := g.LokiOf(ref)
+			if q.res < time.Second {
+				kind := "Prometheus"
+				if isLoki {
+					kind = "Loki"
+				}
+				return nil, fmt.Errorf("%s: query %s asks %s for a point every %s, and a replay pairs no finer than every %s (86,400 points a series a day): Grafana's pairs at that step aren't replayed", both, ref, kind, q.res, time.Second)
+			}
+			if !isLoki && q.offsetErr != "" {
+				return nil, fmt.Errorf("%s: query %s: %s, so Grafana's query fails and isn't replayed", both, ref, q.offsetErr)
+			}
+			src := PairedSource{Ref: ref, UID: g.Data[ref].UID, Loki: isLoki, Step: q.res, Window: q.window, End: q.to}
+			if !isLoki {
+				src.Offset = q.offset
+			}
+			out = append(out, src)
+		}
+	}
+	if rd.Mode == "dropNN" {
+		return nil, fmt.Errorf("%s, in dropNN mode: a series it empties reduces to no value, which Grafana takes as NoData for that series beside the others' states, and a replay takes NoData for an evaluation as a whole", both)
+	}
+	slices.SortFunc(out, func(a, b PairedSource) int { return strings.Compare(a.Ref, b.Ref) })
+	return out, nil
 }
 
 // seriesCondition reports whether the rule's condition comes to a time

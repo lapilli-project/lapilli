@@ -32,7 +32,7 @@ func (c *tallied) QueryRange(_ context.Context, expr string, start, end time.Tim
 		n = len(prom.Pieces(start, end, step, true))
 	}
 	c.by[c.name] += n
-	c.asks[request{expr: expr, start: start.Unix(), end: end.Unix()}]++
+	c.asks[request{expr: expr, start: start.UnixMilli(), end: end.UnixMilli(), step: int64(step)}]++
 	c.mu.Unlock()
 	s := prom.Series{Labels: map[string]string{"job": "a"}}
 	for t := start; !t.After(end); t = t.Add(step) {

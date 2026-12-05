@@ -112,6 +112,18 @@ func (s *grafanaStates) warmup() time.Duration {
 	return min(w, maxWarmup) + s.forDur + s.keep
 }
 
+// loaded reports whether the alert a result with these labels is of is one
+// Grafana's hysteresis command takes as loaded: Alerting or Pending, and
+// with no state reason (pkg/services/ngalert/schedule, loaded_metrics_reader.go).
+// An alert in NoData, Error, Recovering or Normal isn't, nor is a state
+// with a reason ("NoData", "NoData, KeepLast", "Error"...), and one that
+// isn't there yet isn't. It is asked before the evaluation steps the
+// alerts, so it says what the last evaluation left.
+func (s *grafanaStates) loaded(labels map[string]string) bool {
+	a := s.alerts[key(labels)]
+	return a != nil && a.reason == "" && (a.state == alerting || a.state == pending)
+}
+
 // heldAt is an alert firing at an evaluation, and its labels as replayed.
 type heldAt struct {
 	key    string
@@ -123,7 +135,18 @@ type heldAt struct {
 // nothing at all is NoData too, with no labels. It returns the alerts
 // firing after it.
 func (s *grafanaStates) eval(t time.Time, cond sse.Set, noData []map[string]string) []heldAt {
-	return s.step(t, cond, noData, false)
+	return s.step(t, cond, noData, nil, false)
+}
+
+// evalSeries is eval for an evaluation whose results are some of the
+// condition's and some series with no value, as Grafana's can be (a reduce
+// in dropNN mode that leaves a series nothing: eval.go, stateFromVal of no
+// value is NoData): noValue are the labels of those, each a NoData result of
+// its own beside the others' states, which the rule's noDataState moves
+// that alert by alone; where the others are the rule's alerts, an
+// evaluation of no data at all, as eval has it, leaves them as they are.
+func (s *grafanaStates) evalSeries(t time.Time, cond sse.Set, noData, noValue []map[string]string) []heldAt {
+	return s.step(t, cond, noData, noValue, false)
 }
 
 // errored takes one evaluation at t that ended in Grafana's Error, which
@@ -136,12 +159,12 @@ func (s *grafanaStates) eval(t time.Time, cond sse.Set, noData []map[string]stri
 // then missing from the evaluation, and resolve as missing ones do. It
 // returns the alerts firing after it.
 func (s *grafanaStates) errored(t time.Time) []heldAt {
-	return s.step(t, nil, nil, true)
+	return s.step(t, nil, nil, nil, true)
 }
 
 // step is eval and errored: one evaluation, with the result of the
 // condition, the labels of NoData results, or Grafana's Error.
-func (s *grafanaStates) step(t time.Time, cond sse.Set, noData []map[string]string, bad bool) []heldAt {
+func (s *grafanaStates) step(t time.Time, cond sse.Set, noData, noValue []map[string]string, bad bool) []heldAt {
 	if bad && s.execErr != rules.StateAlerting && s.execErr != rules.StateOK && s.execErr != rules.StateKeepLast {
 		s.clearStale(t, map[string]bool{})
 		return s.firing()
@@ -149,7 +172,7 @@ func (s *grafanaStates) step(t time.Time, cond sse.Set, noData []map[string]stri
 	if bad {
 		noData = []map[string]string{{}}
 	}
-	if len(noData) == 0 && len(cond) == 0 {
+	if len(noData) == 0 && len(cond) == 0 && len(noValue) == 0 {
 		noData = []map[string]string{{}}
 	}
 	res := resNoData
@@ -190,6 +213,11 @@ func (s *grafanaStates) step(t time.Time, cond sse.Set, noData []map[string]stri
 		for _, l := range noData {
 			s.transition(get(l), res, t)
 		}
+	}
+	// A series with no value is a NoData result of its own, whatever the
+	// others are: the alert it is of takes the rule's noDataState alone.
+	for _, l := range noValue {
+		s.transition(get(l), resNoData, t)
 	}
 	s.clearStale(t, seen)
 	return s.firing()

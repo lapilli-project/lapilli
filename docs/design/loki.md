@@ -472,7 +472,8 @@ Grafana pairs them to combine data sources: the case is commonest here.
 **Refused, with why.**
 - A reduce over math, or a threshold, that reads range queries of both:
   Grafana pairs their points by time at two steps, which a replay
-  evaluating at its own can't see.
+  evaluating at its own can't see. Designed to be replayed (the next
+  section); refused until that is built.
 - A Loki query the condition reads that can't be asked (a log query, a step
   under a second): its own reason. It can't be left aside.
 - No way to the Loki, neither `--grafana` nor `--loki`: listed as now.
@@ -495,10 +496,531 @@ each; both reduced, then math; a Loki condition beside a Prometheus query
 that returns nothing half the time. Each fires alike; the refused shape is
 listed. `TestRealLokiGrafana` stops listing `LkMixed`.
 
+## A reduce over Prometheus and Loki points together
+
+Status: built, all seven steps of the plan (0.76; see "As built"): the
+paired evaluation replays a reduce over Prometheus and Loki points together,
+and `test/e2e/loki.sh` has the six rules that check it against a real
+Grafana, which CI runs. A change to how a firing is found is designed
+first ([GOVERNANCE.md](../../GOVERNANCE.md)); this is that design. The
+rules it replays were refused before, so no rule replayed before changes,
+but for math on NaN (step 1 of the plan) and a query step that follows
+Grafana's `Calculate` (step 4), each a fix of its own.
+
+**The shape.** A Grafana condition whose reduce reads, through math or a
+threshold, range queries of both Prometheus and Loki: errors counted from
+the logs over requests from a metric, `$A / $B`, reduced by `mean` over ten
+minutes. Each reduced first and then math (`LkMixedReduced`) is replayed.
+This was refused when the rules were read (`Graph.togetherPoints`): "reduce R
+is over range queries of Prometheus (B) and Loki (A) together: Grafana
+pairs their points by time, at two steps, which a replay evaluating at its
+own can't see".
+
+**The replay now**, for the shapes beside it:
+- A reduce over math of two Prometheus range queries: each query is asked
+  at the replay's step (`shifted`), the math worked out at each step
+  (`sse.EvalIn`), and the reduce taken over the steps in its window
+  (`condition`, `past`). Those are the replay's points, not Grafana's (below,
+  "Found on the way").
+- A reduce straight over a Loki range query: Grafana's own points, asked at
+  Grafana's Loki step on its grid and reduced in Go (`logReduceMany`,
+  section 2).
+- Over both kinds: refused at read, before anything is asked (before 0.76;
+  now what this section builds).
+
+**What Grafana 13.3.2 does**, read from source: `grafana/grafana` v13.3.2
+(`pkg/expr`, `pkg/expr/mathexp`, `pkg/services/ngalert`),
+`grafana/grafana-prometheus-datasource` v13.3.2 (`pkg/promlib`),
+`grafana/grafana-plugin-sdk-go` v0.302.0 (`backend/gtime`),
+`grafana/grafana-loki-datasource` v13.2.6, its latest tag (`pkg/loki`; which
+version 13.3.2 runs is for the e2e to show), and `grafana/loki` v3.7.9
+(`pkg/querier/queryrange`). T is the evaluation; F and O are a query's
+`relativeTimeRange` `from` and `to`.
+
+- **Prometheus asks at its step, from a start rounded down.**
+  `CalculatePrometheusInterval` (`promlib/models/query.go`): the least step
+  is the query's `interval`, else its `intervalMs`, else the data source's
+  scrape interval, else 15s (`gtime.GetIntervalFrom`). The step is the
+  larger of two: the least step, or the window over `maxDataPoints` rounded
+  (`gtime.RoundInterval`) when that passes the least step; and the window
+  over 11,000, rounded. It is then times `intervalFactor` (0 is 1).
+  `$__rate_interval` as the `interval` gives a step of its own, final.
+  `Query.TimeRange` rounds both the start and the end down to a multiple of
+  the step (`AlignTimeRange`, less the model's `utcOffsetSec`), and
+  `client.QueryRange` asks that range. So the points are at multiples of the
+  step from `T-F` rounded down to `T-O` rounded down. An alert's query has
+  `intervalMs` 1000 and `maxDataPoints` 43,200
+  (`ngalert/models/alert_query.go`): 1s up to a window of about 4.6 hours,
+  2s at six hours, 10s at a day.
+- **Loki asks at its step, and its frontend aligns the range.**
+  `calculateStep` (`pkg/loki/step.go`): the query's own `step` times its
+  `resolution`, else the larger of `intervalMs` times `resolution` and the
+  window over 11,000, rounded up to the millisecond (section 2, measured).
+  `api.go` asks the window's ends as they are. Loki's query frontend rounds
+  the start down and the end up to a multiple of the step when it splits a
+  query by time (`splitters.go`, `alignStartEnd`), which it does by default:
+  points at multiples of the step from `T-F` rounded down to `T-O` rounded
+  up, as measured (section 2, `…866172`). 1s up to 3.06 hours; 1.31s at
+  four hours, 1.964s at six, 2.619s at eight, 7.855s at a day.
+- **One converter reads both** (`promlib/converter`,
+  `ReadPrometheusStyleResult`, which Loki's `api.go` calls too), a time to
+  the millisecond: the same time from either is the same time to the
+  math.
+- **Pairing** (`mathexp/exp.go`). Series pair by their labels as any two
+  sets do (states.md, section 6). Of a pair of series, `biSeriesSeries`
+  keeps the times both have, equal to the nanosecond (`t.UTC().String()`), in
+  the left side's order, and drops a time either lacks. A series and a
+  number: each point of the series (`biSeriesNumber`). Each point is worked
+  out by `binaryOp`: `||` is 1 when its left is not 0, and `&&` 0 when its
+  left is 0, before anything else; otherwise NaN on either side is NaN,
+  comparisons included. `-` and `!` of NaN are NaN (`unaryOp`); functions
+  go point by point.
+- **A threshold over a series** (`threshold.go`) is 1 or 0 at each point,
+  the times kept. NaN passes no predicate but `ne`.
+- **A reduce over a series** (`mathexp/reduce.go`, `Series.Reduce`) is one
+  number with the series' labels, however many points the series has, none
+  included. In the default mode, strict: `sum` is 0 of no points, and NaN
+  when any is NaN; `mean` is the sum over the count, so NaN of none; `min`
+  and `max` are NaN of none or when any is NaN; `last` is the last point, NaN
+  of none; `count` is the points, 0 of none. `replaceNN`: NaN and infinities
+  become its number before reducing, and a NaN result becomes it. `dropNN`:
+  they are left out, and a NaN result is no value. A number passes through.
+- **The condition** (`ngalert/eval/eval.go`, `stateFromVal`): no value is
+  NoData, 0 Normal, anything else Alerting, NaN too.
+
+**Which times are shared.** A time is shared when it is on both grids, in
+both answers, and both series have a point there. The grids meet at
+multiples of the two steps' least common multiple (less Prometheus's
+offset); the answers overlap from the later of their two starts to
+Prometheus's end.
+
+- **Defaults, a window up to 3.06 hours.** Both at 1s on whole seconds:
+  every second both have a point is shared.
+- **Defaults, longer windows.** At four hours, 1s and 1.31s meet every 131s,
+  about 110 times a window; at six, 2s and 1.964s every 982s, about 22
+  times; at eight, 2s and 2.619s every 5,238s, 5 or 6 times; at a day, 10s
+  and 7.855s every 15,710s, 5 or 6 times.
+- **Steps of their own.** 15s against 10s meet every 30s. 15s against 7s
+  meet every 105s, so a minute's window has one shared time or none.
+- **Points a side lacks.** Prometheus has none where a series had no sample
+  in its lookback (five minutes by default); a Loki metric query none where
+  its range held no line (`count_over_time`). Those times aren't shared.
+- **The window's ends.** Both starts are rounded down, so each side has
+  points up to a step before `T-F`, its own step; shared ones start at the
+  later of the two starts. Loki's end is rounded up: a Loki point after
+  `T-O`, there when `T-O` is off Loki's grid, has no Prometheus point beside
+  it (Prometheus's last is at or before `T-O`), and is never paired.
+- **No time shared.** The pair's series has no point. `count` and `sum` are
+  0, which a threshold above 0 doesn't pass. `mean`, `min`, `max` and `last`
+  are NaN, which no threshold Lapilli reads passes (only `ne` would), but
+  math on it is NaN: `$R > 5` is NaN, and the condition is Alerting. Under
+  `dropNN` the result is no value: NoData for that series alone.
+- **A query with no series at all** is NoData for the evaluation, as any
+  query is (states.md, section 1), before anything is paired.
+
+**What the replay does.**
+- **Read** (`internal/rules`). A reduce whose input reads range queries of
+  both kinds, through math and thresholds (the walk `togetherPoints` makes
+  now), is paired rather than refused: `Reduce.Paired` holds each range
+  query under it, its kind, its step, its window, its end and, for
+  Prometheus, its offset. Prometheus's step is `resolutionOf`'s, Loki's
+  `lokiStep`'s. The other refs under it (instant queries, reduces folded
+  into a query) are numbers, read at each evaluation as now.
+- **Asked** (`internal/replay`). Each source is asked once for a batch of
+  evaluations, at its own step on its own grid: Prometheus from `T-F`
+  rounded down at the batch's first evaluation to `T-O` rounded down at its
+  last; Loki from the first rounded down to the last rounded up. A range
+  query's point at a time doesn't depend on the range's other times
+  (Prometheus evaluates each step alone; Loki was measured to, "What a LogQL
+  rule is"), so one long range holds the points of each of Grafana's
+  windows. Each window ends `max(O, --late)` before the evaluation, as
+  every query's does.
+- **At each evaluation T**, each source's series are cut to their window at
+  T (a search in the batch's points). The math and thresholds under the
+  reduce are worked out on series as Grafana's are: pairs by labels, then by
+  time, to the millisecond. Each series is reduced by Grafana's reducers,
+  with their results for none and NaN, and the mode. Nothing is carried
+  from one evaluation to the next, so no evaluation before the period is
+  needed for it (`warmup` leaves it out).
+- **No data.** A source returned something at T when one of its series has
+  a point in its window at T: Grafana's NoData exactly. Today a range query
+  under math is taken from its value at `T-O` alone.
+- **Math on NaN** follows `binaryOp` and `unaryOp` (`sse.apply`). Today a
+  comparison with NaN is 0, `NaN && 1` is 1 and `!NaN` is 0, where Grafana's
+  are NaN, which is Alerting. This changes rules replayed now whose math
+  reads a NaN, toward what Grafana did; it is said as a fix.
+
+**What is asked, and what is shared.** A batch is as many evaluations as
+hold `reducePoints` (10,000) points a series beyond the window, at the
+finest of the rule's paired steps, as a Loki reduce's batch is
+(`logBatches`), within each chunk the replay evaluates (1,440 steps). A
+source's batch is one range, in requests of 1,440 points for Prometheus
+(`prom.Pieces`) and 10,000 for Loki.
+- Evaluated every 10s over a ten-minute window, both at 1s: a chunk is four
+  hours and two batches (1,000 and 440 evaluations); a day is 72 requests to
+  Prometheus and, as designed, 18 to Loki, about 93,500 points a series of
+  each. (As built, `prom.Pieces` cuts a Loki range at 1,440 points too unless
+  its step is finer than the client's, so Loki's is 72 as well; see "As
+  built, steps 6 and 7".)
+- Over a six-hour window, 2s and 1.964s: a chunk is one batch; a day is 78
+  requests to Prometheus and 12 to Loki, about 108,000 and 110,000 points a
+  series, the window's points asked again each chunk.
+- The ranges are planned, counted (`Plan`) and shared as every request is,
+  by history and expression: two rules reading the same query at the same
+  step and evaluations share them. A paired source is no longer asked at the
+  replay's step; a query that a reduce not paired reads too is asked both
+  ways. The day before, for no history, is asked as now. A request is told
+  apart by its step too, so a batch never takes an answer planned at
+  another step.
+
+**What is held.**
+- A source's points: a batch's and a window's, at most about 21,000 a
+  series (no window Grafana asks is over 11,000), and each answer within
+  `--max-samples`, as every answer is.
+- One evaluation's math, within Lapilli's bound (states.md, section 6, a
+  tenth of `--max-samples`): each point a pair looks up and each it makes
+  count as an item does. At the default that is about 830 pairs of
+  ten-minute windows at 1s, or 138 of hour-long ones; past it the rule isn't
+  replayed, and says where.
+- Grafana's estimate (`estimateBinaryMemory`), against
+  `--grafana-math-limit`, from the points the series have at T, as Grafana's
+  is: of a pair, the longer side's points at 40 bytes, 88 more each when
+  both are series, its labels and 500.
+
+**Still refused, with why.**
+- **A source's step under a second**: Prometheus's (an `interval` or
+  `intervalMs` under 1s), or Loki's, as for a reduce (`LokiLeastStep`); more
+  than 86,400 points a series a day. Its step isn't changed to fit: the pairs would be others.
+- **A reduce in `dropNN` mode.** A series it empties reduces to no value,
+  which Grafana takes as NoData for that series beside the others' states;
+  the replay takes NoData for an evaluation as a whole (states.md, section
+  1).
+- As before: a reducer Lapilli doesn't read (`median`), a threshold it
+  doesn't (`eq`, `ne`), two Lokis, a log query, no way to the Loki.
+
+**Found on the way**, not changed here:
+- A reduce over math of one kind's range queries is worked out on the
+  replay's steps. At Grafana's 1s against a 10s replay, `count` and `sum`
+  come to a tenth of Grafana's; `mean`, `min` and `max` are of a tenth of
+  the points. The paired evaluation would replay it on Grafana's points, at
+  about ten times the points asked, and change the firings of rules replayed
+  now: its own decision (Questions for review).
+- The math estimate counts a Prometheus range query's points at the larger
+  of its resolution and its scrape interval (states.md, section 6). From
+  source, Grafana counts the series' points, which an alert's query has at
+  its `intervalMs`, 1s: fifteen times more at a 15s scrape interval. To be
+  measured.
+- A reduce's mode was read but not applied by the reduces worked out in Go
+  (`logReduceMany`, `past`): applied in step 3, a fix.
+- `resolutionOf` takes the larger of the query's interval and the window
+  over `maxDataPoints` rounded. `Calculate` takes the rounded one whenever
+  the window over `maxDataPoints` passes the interval, even when rounding
+  takes it below (a low `maxDataPoints`, an interval that isn't a round
+  step). Made to follow `Calculate` in step 4 of the plan, for every query;
+  only those steps change (built: "As built, steps 4 and 5").
+- Loki's grid is the epoch's only when its frontend splits queries by time
+  (the default). With splitting off, its points start at `T-F` as asked;
+  `logGrid` assumes the default.
+
+**Checked against real servers.** `test/e2e/loki.sh`, beside
+`LkMixedReduced`, its group at 10s and `--step 10s` as the others. A helper
+for a Prometheus range query with an `interval` and `utcOffsetSec` of its
+own; `late` gives Loki's step of its own:
+
+```
+promi() { # refId, PromQL, window in seconds, interval, utcOffsetSec
+  jq -nc --arg r "$1" --arg e "$2" --argjson f "$3" --arg i "$4" --argjson u "$5" '{refId: $r, queryType: "range",
+    relativeTimeRange: {from: $f, to: 0}, datasourceUid: "prom", model: {expr: $e, instant: false, range: true,
+    queryType: "range", interval: $i, utcOffsetSec: $u, refId: $r, intervalMs: 1000, maxDataPoints: 43200}}'
+}
+# The shop's info lines, one a second all the time: a point at every step.
+info='sum(count_over_time({app="shop", level="info"}[30s]))'
+# 1 for the first 150s of every 300s, then 0/0, NaN.
+nan='vector((time() % 300 < bool 150) / (time() % 300 < bool 150))'
+# Loki at 10s, Prometheus at 15s: they meet every 30s. Over a window of 65s,
+# evaluated on multiples of 10s: three shared times at an evaluation on a
+# multiple of 30s or 10s past one (at 10s past, one is 70s before: both
+# starts are rounded down), two at 20s past. Fires at two of every three.
+rule LkMixedPairedSteps E OK 0s "$(late A "$info" 65 0 10s)" "$(promi B "vector($wave)" 65 15s 0)" \
+  "$(step C '{"type":"math","expression":"$A * $B"}')" "$(reduce D C count)" "$(threshold E D 2)"
+# Loki at 7s, Prometheus at 15s: every 105s, so one time in a minute or none.
+rule LkMixedPairedFew E OK 0s "$(late A "$info" 60 0 7s)" "$(promi B "vector($wave)" 60 15s 0)" \
+  "$(step C '{"type":"math","expression":"$A * $B"}')" "$(reduce D C count)" "$(threshold E D 0)"
+# The same by mean: none shared is NaN, and NaN > 1000 is NaN, Alerting.
+rule LkMixedPairedNone E OK 0s "$(late A "$info" 60 0 7s)" "$(promi B "vector($wave)" 60 15s 0)" \
+  "$(step C '{"type":"math","expression":"$A / $B"}')" "$(reduce D C mean)" "$(step E '{"type":"math","expression":"$D > 1000"}')"
+# Both at 1s over the errors, there 70s of every 180s: sparse points pair
+# where both have one, and no data between. A threshold on the series, then
+# its sum.
+rule LkMixedPairedDefault F OK 0s "$(query A "$errors" range 60)" "$(promx B "vector($wave)" range 60)" \
+  "$(step C '{"type":"math","expression":"$A / $B"}')" "$(threshold D C 10)" "$(reduce E D sum)" "$(threshold F E 20)"
+# NaN half the time on Prometheus's side: max is NaN, and so is the comparison.
+rule LkMixedPairedNaN E OK 0s "$(query A "$info" range 60)" "$(promx B "$nan" range 60)" \
+  "$(step C '{"type":"math","expression":"$A * $B"}')" "$(reduce D C max)" "$(step E '{"type":"math","expression":"$D > 1000"}')"
+# Both at 7s, Prometheus's grid 2s before Loki's by utcOffsetSec 3600: none
+# shared, so it fires throughout, if Grafana applies the offset; never if not.
+rule LkMixedPairedOffset E OK 0s "$(late A "$info" 60 0 7s)" "$(promi B "vector($wave)" 60 7s 3600)" \
+  "$(step C '{"type":"math","expression":"$A / $B"}')" "$(reduce D C mean)" "$(step E '{"type":"math","expression":"$D > 1000"}')"
+```
+
+Each is added to the names the script wants checked; `LkMixed` in the
+listed check already covers them. Each must fire alike; none may be listed.
+The info lines make the grids alone decide all but `LkMixedPairedDefault`,
+so each fires within the script's six minutes at least, wherever the
+evaluations fall. `LkMixedPairedNaN` fails with today's `sse.apply`.
+
+**What the e2e must settle**, not certain from source:
+- The Loki data source Grafana 13.3.2 runs, and that its steps and ends are
+  v13.2.6's: the 7s and 10s points on the epoch's grid.
+- That Grafana's Prometheus range at an `interval` of 15s starts rounded
+  down, on multiples of 15s; and that an alert model's `utcOffsetSec`, which
+  Grafana's editor doesn't save, is applied when it is there
+  (`LkMixedPairedOffset`).
+- That a pair with no shared time reduces as `reduce.go` says, and that NaN
+  through math is Alerting (`LkMixedPairedFew`, `LkMixedPairedNone`,
+  `LkMixedPairedNaN`).
+- That the evaluation's time is the replay's, to the second (states.md,
+  section 5): on a 30s or 105s grid, which evaluations pair depends on it.
+- Left unmeasured: a step that isn't a whole or half second (1.31s, four
+  hours of feed), where Grafana reads a time as float seconds
+  (`timeFromFloat`); the same text from both data sources reads alike, so
+  only a data source that wrote a time differently could pair it apart.
+
+**Plan.** Unit tests build their histories by hand, values only, no clock.
+1. `internal/sse` `apply` and `unaryOp`: NaN as `binaryOp` and `unaryOp`.
+   Test: each operator with NaN on the left, the right and both, and the
+   short circuits. A CHANGELOG "Fixed".
+2. `internal/sse`: `Item` gains a series' points (milliseconds and values;
+   none for a number). `Run.Join` pairs by labels as now, then a pair of
+   series by time (the left's order, exact times), a series and a number
+   point by point; `unaryOp` and `call` point by point; each point looked up
+   and made charged; Grafana's estimate from the points the series have.
+   Tests: 15s and 10s grids give the 30s times; disjoint grids give a series
+   of no points with the union's labels; the left's order; NaN points; the
+   bound stops at the point counted; the estimate is `estimateBinaryMemory`'s
+   for given lengths.
+3. `internal/replay` `reduce`: Grafana's results for no points (`count`,
+   `sum` 0) and the modes (`replaceNN` and its number). Test: each reducer
+   over none, a NaN, an infinity and plain numbers, against `reduce.go`.
+4. `internal/rules`: `togetherPoints` becomes `pairedSources`, filling
+   `Reduce.Paired` and refusing as above; `resolutionOf` follows `Calculate`;
+   `utcOffsetSec` read; `grafanaparsed.go` writes a paired reduce's sources,
+   so a change to a step or an offset is a change. Tests: the case
+   `TestGrafanaMixedRefused` refuses now is paired, with its sources and
+   steps (15s and 10s, 1s and 1s, an offset); each refusal; a low
+   `maxDataPoints`; the parsed form differs on a source's step.
+5. `internal/prom` `queryRange` asks Prometheus a range off whole seconds in
+   milliseconds; `internal/replay/shared.go` `request` gains its step.
+   Tests: the range asked on a 1.5s grid; two planned requests that differ
+   by step alone.
+6. `internal/replay`: `pairedBatches`, shared by `condition` and `ranges`; a
+   holder for each rule that asks a batch's ranges together when an
+   evaluation passes the last batch's; the `Reduce` case for a paired reduce,
+   working the steps under it on series with a memo of its own;
+   `dataSeen.noData` from the holder; `queriesUnder` and `asked` leaving out
+   what only paired reduces read; `warmup` leaving them out; `plan.go`
+   counting the batches; `internal/serve/backtest.go` `checkGraph` reading a
+   paired source back its window. Tests with stand-ins, a Prometheus answering
+   from `start` every step (`points`, `loki_test.go`) and a Loki on the
+   epoch's grid: the count at each evaluation at 15s and 10s, and at 15s
+   and 7s; a Loki point after `T-O` unpaired and points before `T-F` in; none
+   shared firing through math and not through a threshold; NoData from a
+   source with no point in its window; a window across a batch's end alike
+   to one range, and the requests asked equal to `Plan`'s count; the bound.
+7. The e2e cases above, ROADMAP.md, CHANGELOG.md and this section's "As
+   built".
+
+**As built, steps 6 and 7** (branch `fid-m3`; `internal/replay/paired.go`).
+- **Grids and batches.** `pairedSource` is a `Reduce.Paired` entry with its
+  expression (`Graph.Queries`), its Loki's uid (`Graph.Aside`, "" for
+  Prometheus) and its lag (`max(to, --late)`). `down` and `up` are its grid
+  on `UnixNano`: Prometheus's `floor((t + offset) / step) * step - offset`,
+  as `AlignTimeRange` does (read from `grafana-prometheus-datasource`
+  v13.3.2, `promlib/models/query.go`: it works on the nanosecond, no whole
+  second is cut first), Loki's the epoch's multiples; `window(T)` is
+  `down(T-lag-window)` to `down(T-lag)` for Prometheus and to `up(T-lag)`
+  for Loki. `pairedBatches` cuts the evaluations of a chunk (`evalGrid`:
+  from where the alerts are worked out, as often as the group is) into
+  batches of the evaluations within `reducePoints` points at the finest step
+  (a span, not a count of evaluations: with a group interval longer than
+  `--step` the evaluations are further apart, and a count by the step held
+  up to eight times the points), each source's range from its window at the
+  batch's first evaluation to its window at the last.
+  `ranges` lists them (`askedRange.paired`), `queries` plans them as shared
+  requests (a request's start and end are in milliseconds now, as a 1.5s
+  grid needs; a replay's own are whole seconds, but for a `query_offset` or
+  `--late` of a fraction of a second, which the shared answer used to cut
+  to the second and is asked as it is now), and
+  `Plan` counts the pieces the client makes of each.
+- **Held.** `pairedHolder` (one for each replay of a rule) asks a batch's
+  ranges together, one goroutine each, when an evaluation passes the
+  last batch's, and holds their points as milliseconds and values, a batch
+  at a time: the one before is let go before the next is asked. `cut` gives
+  each series' points in the window at T, as subslices (nothing copied), a
+  series with none in it left out, as Prometheus and Loki return none.
+- **Evaluated.** `condition` has the `Reduce` case for a paired reduce: the
+  steps under it are worked out on series with a memo of its own
+  (`pairedHolder.reduce`): a source is its `cut`, a math step is
+  `sse.EvalIn` over them (so pairs by labels and then by time, each point
+  charged), a threshold gives 1 or 0 at each point (`sse.Run.Map`, new,
+  charged), anything else (an instant query, a reduce, classic conditions) is
+  a number read as before. The series is then reduced by `reduceMode`; a
+  number passes through. A Grafana error (a step past `--grafana-math-limit`,
+  repeated labels) is the evaluation's Error as for any math; Lapilli's
+  bound fails the replay as before. `dataSeen.noData` takes the holder: a
+  source returned something when a series of it has a point in its window.
+  The rest of what it does (the day before, `unknown`) is as before.
+- **What leaves the replay's step.** `queriesUnder` doesn't count the
+  sources only a paired reduce reads, `asked` neither (nor their data
+  presence), `warmup` leaves a paired reduce out (nothing is carried), and
+  `Queries` (preflight) lists the sources' queries, a Loki's by its
+  data source's uid. A source another step reads too is asked both ways.
+  `serve`'s `checkGraph` reads a paired source back its window and a step
+  before the evaluation as well as its `to` (its start is rounded down), so a
+  window past `backtestReach` is refused as a Loki reduce's is.
+- **Requests, for the design's example.** Evaluated every 10s over a
+  ten-minute window, both at 1s, a day is 72 requests to Prometheus and 72 to
+  Loki, and one more of each for the stretch before the day the alerts are
+  worked out from (a chunk of its own): `Plan` counts the same, request for
+  request (`TestPairedRequestsAreThePlan`). The count for Loki is the one
+  that differs from "What is asked": `prom.Pieces` cuts a Loki range at
+  1,440 points, as it cuts Prometheus's, unless its step is finer than the
+  client's, and not at the 10,000 this design counted. The points held are
+  those of a batch and a window: about 10,600 a series here (a batch's
+  10,000 points at the finest step, and the window's 600), at most about
+  21,000 for any rule (no window Grafana asks is over 11,000), and each
+  answer is within `--max-samples` as every answer of the client is.
+- **After review.** A paired reduce is worked out only at an evaluation its
+  batch was asked for (`ensure`), never at the steps between, where a reduce
+  over several steps reads the steps under it; a reduce over a paired reduce
+  has no window and passes each value through, with its mode, as Grafana
+  does for a number (states.md, section 6). `Plan` agrees with the batches
+  by span (`TestPairedBatchesBySpanLongInterval`: an interval of 10m at a
+  step of 1m, 1s points, 600s window, 9 batches of 17 evaluations a day, not
+  one of 144).
+- **Still the same.** The estimate for items that carry no points
+  (`Limits.Points`, a flat 88 bytes a pair) is still what every rule that
+  isn't paired uses: step 2 expected it to go, and it stays for them. The
+  refusals are the read-time ones of step 4 (a step under a second,
+  `dropNN`, two Lokis, a log query, no way to the Loki); nothing in the
+  replay refuses beyond them.
+- **Tests** (`paired_test.go`, stand-ins that answer from the range's start
+  every step, so the grid is Lapilli's alone): the count at each evaluation
+  at 15s and 10s (three, three, two) and at 15s and 7s (one or none), against
+  a count made from the grids' own definition; an offset that shifts
+  Prometheus's grid; the first and last shared time of a window ending
+  before the evaluation, and the Loki point after `T-O` that is held and
+  never paired; none shared firing through math (`mean`, `max`, `last`) and
+  not through a threshold, nor `count` or `sum`; NaN through `max`; NoData
+  for a source with no point in its window; the batches of a chunk of 1,440
+  evaluations (1,000 and 440) and a count across their end; a threshold over
+  the pair's series, summed; the requests asked of the day equal to `Plan`'s;
+  the points a range holds; the bound at four pairs, not two.
+- **Step 7.** `test/e2e/loki.sh` has `promi` and the six rules
+  `LkMixedPairedSteps`, `Few`, `None`, `Default`, `NaN` and `Offset`, each in
+  the names the check wants. The shop's info lines they read are pushed by
+  `push()` already, one a second all the time, so nothing there changed. They
+  are not run by this change: CI runs them, and what they must settle (above)
+  is open until they have.
+
+**As built, steps 4 and 5** (the lane of `internal/rules`, `internal/prom` and
+`internal/replay/shared.go`; step 6 follows, above):
+- **`intervalFactor` is no refusal.** It is built on this branch
+  (states.md, section 8: `resolutionOf`, `intervalFactorOf`): a paired
+  Prometheus source's step is the factored one, as Grafana's, so the
+  refusal of a factor other than 1 that this section first had is gone. A
+  factor that isn't a whole number from 1 is refused as for any query.
+- **Step 4.** `togetherPoints` is `pairedSources`, filling `Reduce.Paired`:
+  one `PairedSource` for each range query under the reduce (through math
+  and thresholds), sorted by ref, with its data source's uid, whether it is
+  Loki's, its step (`resolutionOf` for Prometheus, `lokiStep` for Loki), its
+  window, its end (`to`) and, for Prometheus, its offset (`utcOffsetSec`,
+  read by `utcOffsetOf`, a whole number of seconds up to 1e9; a fraction is
+  a query Grafana fails, and refuses the rule when it is paired, and isn't
+  read of a query that isn't). It refuses what stays refused: a source's
+  step under a second, Prometheus's or Loki's, and a reduce in `dropNN`
+  mode; the rest was refused before (two Lokis, a log query, no way to the
+  Loki, a reducer or threshold not read). `resolutionOf` follows
+  `Calculate` for every query: the window over `maxDataPoints` (integer
+  division, as Grafana's) is rounded and taken whenever it reaches the
+  least step; below it, the least step; then the larger of that and the
+  window over 11,000 rounded, times the factor. The steps that change are
+  those of a query whose `interval` or `intervalMs` isn't a round step and
+  whose window over `maxDataPoints` lies in the stretch from that step up to
+  where it rounds above it: `interval: 3s` over ten minutes at
+  `maxDataPoints: 187` is 2s now, 3s before. An alert's own `intervalMs`
+  1000 and `maxDataPoints` 43,200 are unchanged at every window.
+  `grafanaparsed.go` writes each paired source (ref, uid, kind, step,
+  window, end, offset), so a change to a step or an offset is a change of
+  the rule. Not replayed yet: `historyFor` in `internal/replay` refuses a
+  rule with a paired reduce as "not replayed yet: a reduce over Prometheus
+  and Loki points together", which Run, Held, Condition and Plan all take as
+  a rule that asks nothing, until step 6.
+- **Step 5.** `internal/prom` `queryRange` asks a range whose start, end or
+  step isn't a whole second in milliseconds (`start=1794424474.500`), for
+  Prometheus as it did for Loki; whole seconds are asked as they were.
+  `internal/replay/shared.go`'s `request` gains `step` (nanoseconds), set
+  from the step each ask is planned and made at (`asker.QueryRange`,
+  `probe`, `queries`, `PlanEach`), so two planned requests that differ by
+  step alone aren't shared. A request's start and end are still whole
+  seconds, as the replay's grid is; a paired source's grid at a half second
+  (a 1.5s step) is for step 6 to plan.
+
+Steps 1 to 3 and steps 4 and 5 are two lanes, each built and tested on its
+own; step 6 needs both, and 7 follows.
+
+**As built, steps 1 to 3** (branch `fid-m1`; read from Grafana v13.3.2
+`pkg/expr/mathexp/exp.go` and `reduce.go`).
+1. `sse.apply` and the new `sse.unary` are `binaryOp` and `unaryOp`: the short
+   circuits of `||` and `&&` first (so `NaN || x` is 1 and `NaN && x` is NaN,
+   `0 && NaN` is 0 and `0 || NaN` is NaN), then NaN on either side is NaN. As
+   planned. It applies to numbers as well as series points.
+2. `Item` gains `Pts *Samples` (`points.go`: times in milliseconds and values).
+   `Item` is 40 bytes, from 32: one pointer, so an evaluation's millions of
+   numbers pay 8 bytes each. nil is a number; a series with no points is a
+   non-nil empty `Samples`, which stays a series (math on it has no points).
+   `Run.Join` pairs by labels as before, then by time (`seriesSeries`: the
+   left's order and times, `map[int64]` of the right with its last point
+   winning on a repeated time, as Grafana's map of strings does), a series
+   against a number point by point, `unaryOp` and `call` point by point. The
+   charge: a pair of series pays the points of both sides for the lookups
+   before the map is built, then a unit for each point made before it is
+   appended; a series with a number, or through `unaryOp` or a function, pays
+   twice its points (looked at, made) before it allocates. Numbers are charged
+   as before (the whole `internal/sse` suite and `FuzzJoin` hold it). The
+   estimate (`Run.estimate`) is `estimateBinaryMemory`'s whenever either item
+   of a pair carries points: the longer side's points at 40 bytes, and 88
+   bytes a point more when both have points, the bigger labels and 500. It
+   differs from the plan in one place found on the way: for items that carry
+   no points, the estimate still comes from `Limits.Points` and charges a flat
+   88 a pair when both sides are series, as before, where Grafana charges 88
+   a point (`outputDP * bytesPerBPoint`). That path is left as it was (its
+   test holds the number) and goes when step 6 gives the math real points. The
+   pair of one series a side that matched nothing is estimated too when it
+   carries points. A point Grafana holds as nil (no value, not NaN) isn't
+   modelled: the replay's points always have a value.
+3. `replay.reduce` is `Series.Reduce` in its default mode (`count` and `sum`
+   of no points 0, `mean` NaN, `min`, `max`, `last` NaN; any NaN makes `sum`,
+   `mean`, `min` and `max` NaN; infinities are numbers), and `reduceMode`
+   adds `dropNN` (non-numbers left out, a NaN result is no value) and
+   `replaceNN` (them replaced, and a NaN result). It is used where a reduce
+   is worked out in Go: `logReduced`, so `logReduceMany` and every reduce of a
+   Loki range query, and `past`, a reduce over math. The mode and
+   `replaceWithValue` are read into `Ask` (`Mode`, `Replace`) and `Reduce`
+   (`Replace`) in `internal/rules` (a hook: three fields and where the two are
+   made). A classic condition's reducers (`rules.ClassicReduce`) are its own
+   and aren't changed, and a reduce folded into PromQL is Prometheus's.
+   A series `dropNN` leaves with no value is left out of the step's results
+   (as `logReduceMany` already left out a series with no point in the
+   window), where Grafana keeps it as a number with no value, NoData for that
+   series beside the others' states; the replay can't tell the two apart, and
+   the paired evaluation refuses `dropNN` for this reason still.
+
 ## Not done, and why
 
 - **A reduce or threshold over range queries of both kinds**: Grafana pairs
-  their points by time at two steps; refused, with its reason.
+  their points by time at two steps. Designed ("A reduce over Prometheus and
+  Loki points together"), not built; refused, with its reason, until it is.
 - **Sub-second phases.** Loki's ruler, like Prometheus's, runs a group at a
   fraction of a second past a second; the replay evaluates on the second
   (states.md, section 5). Prometheus's samples are scraped seconds apart,
@@ -585,6 +1107,15 @@ Taken while building; each is open to the review.
   would see exactly what the ruler saw where a range query can't (a line
   arriving within the fraction of a second a group runs past its second):
   in ROADMAP.md.
+- Should the paired evaluation ("A reduce over Prometheus and Loki points
+  together") replay a reduce over math of one kind's range queries too? It
+  would be Grafana's points, where the replay's steps are now: `count` and
+  `sum` right rather than a tenth, at about ten times the points asked; the
+  firings of rules replayed now would change.
+- Should a paired source be asked only at the times that can be shared
+  (multiples of both steps) when every step under the reduce pairs two
+  series? Fewer points off the defaults, none fewer at them; a source's no
+  data still needs its own grid, so it isn't designed in.
 
 ## As built
 

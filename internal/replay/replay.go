@@ -70,6 +70,15 @@ func LogsOf(h History) Logs {
 	return nil
 }
 
+// pairedRefs are the refs of the range queries a rule's paired reduces read.
+func pairedRefs(r rules.Rule) []string {
+	var out []string
+	for _, s := range pairedSourcesOf(r) {
+		out = append(out, s.Ref)
+	}
+	return out
+}
+
 // historyFor is the history r is replayed against: h for PromQL; for LogQL,
 // the Loki WithLogs gives for it. An asker already asks its rule's.
 func historyFor(h History, r rules.Rule) (History, error) {
@@ -1012,7 +1021,9 @@ func chunks(from, to time.Time, step time.Duration) [][2]time.Time {
 func warmup(g *rules.Graph, step time.Duration) time.Duration {
 	var warm time.Duration
 	for _, st := range g.Steps {
-		if st.Reduce != nil {
+		// A paired reduce carries nothing from one evaluation to the next:
+		// its windows are asked for, not worked out from the steps before.
+		if st.Reduce != nil && len(st.Reduce.Paired) == 0 {
 			warm = max(warm, (st.Reduce.Window+step-1)/step*step)
 		}
 	}
@@ -1026,7 +1037,7 @@ func queries(r rules.Rule, from, to time.Time, step time.Duration, warm bool) ma
 	out := map[string][]request{}
 	for _, a := range ranges(r, from, to, step, warm) {
 		if !a.reduce {
-			out[a.side] = append(out[a.side], request{expr: a.expr, start: a.start.Unix(), end: a.end.Unix()})
+			out[a.side] = append(out[a.side], request{expr: a.expr, start: a.start.UnixMilli(), end: a.end.UnixMilli(), step: int64(a.step)})
 		}
 	}
 	return out
@@ -1040,6 +1051,8 @@ type askedRange struct {
 	start, end time.Time
 	step       time.Duration
 	reduce     bool
+	// paired says it is a batch of a paired reduce's source (paired.go).
+	paired bool
 	// side is the Loki data source a query beside the rule's condition is
 	// asked of, by uid; "" for the history the rule is replayed against.
 	side string
@@ -1081,6 +1094,19 @@ func ranges(r rules.Rule, from, to time.Time, step time.Duration, warm bool) []a
 		expr, _ := r.Graph.Expr(ref, r.AskStep(ref))
 		for _, c := range chunks(start, to, step) {
 			out = append(out, askedRange{expr: expr, start: c[0].Add(-lag), end: c[1].Add(-lag), step: step, side: r.Graph.Aside[ref]})
+		}
+	}
+	if srcs := pairedSourcesOf(r); len(srcs) > 0 {
+		// Each paired source, a batch of evaluations at a time, at its own
+		// step on its own grid (paired.go).
+		on := evalGrid(r, from, step, warm)
+		for _, c := range chunks(start, to, step) {
+			for _, b := range pairedBatches(srcs, c, step, on) {
+				for _, rd := range b.reads {
+					s := srcs[rd.src]
+					out = append(out, askedRange{expr: s.expr, start: rd.lo, end: rd.hi, step: s.Step, paired: true, side: s.side})
+				}
+			}
 		}
 	}
 	return out
@@ -1199,7 +1225,7 @@ func logReduced(a rules.Ask, vs []float64) (float64, bool) {
 	if a.Classic {
 		return rules.ClassicReduce(a.Fn, vs)
 	}
-	return reduce(a.Fn, vs), true
+	return reduceMode(a.Fn, a.Mode, a.Replace, vs)
 }
 
 // logSame is the key of the LogQL asks that read the same points of one
@@ -1329,7 +1355,8 @@ func condition(ctx context.Context, h History, r rules.Rule, from, to time.Time,
 	// The rule's history in two places at once: a query beside its
 	// condition, on a Loki, is asked of that Loki.
 	sides := map[string]History{}
-	for _, ref := range refs {
+	// (The Loki a paired source is asked of among them.)
+	for _, ref := range append(slices.Clone(refs), pairedRefs(r)...) {
 		if uid := g.Aside[ref]; uid != "" && sides[uid] == nil {
 			side, err := asideFor(both, r, uid)
 			if err != nil {
@@ -1344,6 +1371,7 @@ func condition(ctx context.Context, h History, r rules.Rule, from, to time.Time,
 		}
 		return h
 	}
+	paired := newPairedHolder(r, historyOf)
 	under := map[string]bool{}
 	for _, ref := range queriesUnder(g, g.Cond) {
 		under[ref] = true
@@ -1357,7 +1385,9 @@ func condition(ctx context.Context, h History, r rules.Rule, from, to time.Time,
 	past := map[string]map[string][]point{}
 	var reduces []string
 	for _, ref := range slices.Sorted(maps.Keys(g.Steps)) {
-		if g.Steps[ref].Reduce != nil {
+		// A reduce over numbers (Window 0) remembers nothing: it passes
+		// each through, so it is worked out when it is asked for.
+		if rd := g.Steps[ref].Reduce; rd != nil && len(rd.Paired) == 0 && rd.Window > 0 {
 			reduces = append(reduces, ref)
 		}
 	}
@@ -1366,6 +1396,7 @@ func condition(ctx context.Context, h History, r rules.Rule, from, to time.Time,
 	// Grafana's alerts, worked out from before from, so the evaluations
 	// from it find those Grafana would have had.
 	start := grafanaStart(r, from, step, warm && !values).Add(warmup(g, step))
+	on := evalGrid(r, from, step, warm && !values)
 	var held *grafanaStates
 	var known *dataSeen
 	if !values {
@@ -1378,6 +1409,9 @@ func condition(ctx context.Context, h History, r rules.Rule, from, to time.Time,
 	limits.Points = seriesPoints(g)
 	limits.Ctx = ctx
 	for _, c := range chunks(start.Add(-warmup(g, step)), to, step) {
+		if paired != nil {
+			paired.chunk(c, step, on)
+		}
 		// The queries of one day are asked for together.
 		answers := make([][]prom.Series, len(refs))
 		errs := make([]error, len(refs))
@@ -1476,6 +1510,11 @@ func condition(ctx context.Context, h History, r rules.Rule, from, to time.Time,
 			// one, whatever else it gives.
 			run := sse.NewRun(limits)
 			var evalErr error
+			pairedAsked := false
+			// lost are the series a reduce in dropNN mode left no value,
+			// by step: Grafana keeps them, and a threshold over them, as
+			// results with no value, which are NoData for that series.
+			lost := map[string]sse.Set{}
 			var eval func(ref string) sse.Set
 			eval = func(ref string) sse.Set {
 				if s, ok := memo[ref]; ok {
@@ -1486,12 +1525,61 @@ func condition(ctx context.Context, h History, r rules.Rule, from, to time.Time,
 				case !isStep:
 					s = data[ref][t]
 				case st.Threshold != nil:
+					// A hysteresis threshold (an unloadEvaluator) is the
+					// rule's condition alone, and holds a value whose alert
+					// is loaded to the inverse of the unload evaluator, the
+					// others to its own (pkg/expr/hysteresis.go). What is
+					// loaded is the alerts as the last evaluation left them,
+					// which the states, stepped after this one, still are.
+					// Without states (values mode, which asks what the
+					// value does, not what the alerts did) nothing is
+					// loaded, as in Grafana with no alert yet: the load
+					// evaluator alone. A threshold that isn't the condition
+					// can't have an unloadEvaluator (the rule isn't replayed).
+					unload := st.Threshold.Unload != nil && ref == g.Cond && held != nil
 					for _, it := range eval(st.Threshold.Input) {
 						v := 0.0
-						if st.Threshold.Pass(it.V) {
+						switch {
+						case unload && held.loaded(it.Labels):
+							// NaN fails the evaluator, so it passes inverted.
+							if !st.Threshold.Unload.Pass(it.V) {
+								v = 1
+							}
+						case st.Threshold.Pass(it.V):
 							v = 1
 						}
 						s = append(s, sse.Item{Labels: it.Labels, Key: it.Key, V: v})
+					}
+					lost[ref] = lost[st.Threshold.Input]
+				case st.Reduce != nil && len(st.Reduce.Paired) > 0:
+					// Over Prometheus and Loki points together: the steps
+					// under it are worked out on the series Grafana pairs
+					// by time, not at this step alone.
+					// Only at an evaluation its batch was asked for: not at the
+					// steps between, where a reduce over several steps
+					// reads it.
+					if !pairedAsked {
+						break
+					}
+					var err error
+					if s, err = paired.reduce(st.Reduce, g, at, run, eval); err != nil {
+						s = nil
+						switch {
+						case sse.IsGrafanaError(err):
+							if evalErr == nil {
+								evalErr = err
+							}
+						case failed == nil:
+							failed = fmt.Errorf("at %s, %w", at.UTC().Format(time.RFC3339), err)
+						}
+					}
+				case st.Reduce != nil && st.Reduce.Window == 0:
+					// Grafana passes a number through a reduce, whatever
+					// the reducer: only its mode maps it.
+					for _, it := range eval(st.Reduce.Input) {
+						if v, ok := passNumber(st.Reduce.Mode, st.Reduce.Replace, it.V); ok {
+							s = append(s, sse.Item{Labels: it.Labels, Key: it.Key, V: v})
+						}
 					}
 				case st.Reduce != nil:
 					rd := st.Reduce
@@ -1504,18 +1592,21 @@ func condition(ctx context.Context, h History, r rules.Rule, from, to time.Time,
 							k = key(it.Labels)
 						}
 						pts := append(past[ref][k], point{t, it.V})
-						for len(pts) > 0 && pts[0].t <= t-int64(rd.Window/time.Second) && rd.Window > 0 {
+						for len(pts) > 0 && pts[0].t <= t-int64(rd.Window/time.Second) {
 							pts = pts[1:]
-						}
-						if rd.Window == 0 {
-							pts = pts[len(pts)-1:]
 						}
 						past[ref][k] = pts
 						vs := make([]float64, len(pts))
 						for i, p := range pts {
 							vs[i] = p.v
 						}
-						s = append(s, sse.Item{Labels: it.Labels, Key: it.Key, V: reduce(rd.Fn, vs)})
+						// A series dropNN leaves with no value has none: it is
+						// not in the step's values, and is lost.
+						if v, ok := reduceMode(rd.Fn, rd.Mode, rd.Replace, vs); ok {
+							s = append(s, sse.Item{Labels: it.Labels, Key: it.Key, V: v})
+						} else {
+							lost[ref] = append(lost[ref], sse.Item{Labels: it.Labels, Key: it.Key})
+						}
 					}
 				case st.Classic != nil:
 					var err error
@@ -1547,6 +1638,12 @@ func condition(ctx context.Context, h History, r rules.Rule, from, to time.Time,
 				}
 				continue
 			}
+			if paired != nil {
+				if err := paired.ensure(ctx, at); err != nil {
+					return nil, err
+				}
+			}
+			pairedAsked = true
 			cond := eval(g.Cond)
 			if failed != nil {
 				return nil, failed
@@ -1582,12 +1679,16 @@ func condition(ctx context.Context, h History, r rules.Rule, from, to time.Time,
 				}
 				continue
 			}
-			noData, unknown, err := known.noData(ctx, historyOf, r, data, unasked, refused, at)
+			noData, unknown, err := known.noData(ctx, historyOf, r, data, paired, unasked, refused, at)
 			if err != nil {
 				return nil, err
 			}
+			var noValue []map[string]string
+			for _, it := range lost[g.Cond] {
+				noValue = append(noValue, it.Labels)
+			}
 			var now []heldAt
-			if unknown && len(noData) == 0 && len(cond) == 0 {
+			if unknown && len(noData) == 0 && len(cond) == 0 && len(noValue) == 0 {
 				// Nothing to say: a query the condition reads has no
 				// history yet. The alerts stay as they are.
 				now = held.firing()
@@ -1595,7 +1696,7 @@ func condition(ctx context.Context, h History, r rules.Rule, from, to time.Time,
 				// Each result is its own alert, told apart by its labels as
 				// Grafana's state cache tells them apart: the metric's name
 				// among them. Only the labels written leave the name out.
-				now = held.eval(at, cond, noData)
+				now = held.evalSeries(at, cond, noData, noValue)
 			}
 			if !at.Before(from) {
 				for _, s := range now {
@@ -1623,7 +1724,7 @@ type dataSeen struct {
 // data source than the one read), and Grafana's NoData can't be told from
 // it. unknown says such a query returned nothing. A question about the day
 // before that fails fails the replay, as a query does.
-func (k *dataSeen) noData(ctx context.Context, historyOf func(string) History, r rules.Rule, data map[string]map[int64]sse.Set, failed, refused map[string]bool, at time.Time) (out []map[string]string, unknown bool, err error) {
+func (k *dataSeen) noData(ctx context.Context, historyOf func(string) History, r rules.Rule, data map[string]map[int64]sse.Set, paired *pairedHolder, failed, refused map[string]bool, at time.Time) (out []map[string]string, unknown bool, err error) {
 	g := r.Graph
 	t := at.Unix()
 	byUID := map[string][]string{}
@@ -1637,7 +1738,9 @@ func (k *dataSeen) noData(ctx context.Context, historyOf func(string) History, r
 			byUID[d.UID] = append(byUID[d.UID], ref)
 			continue
 		}
-		if len(data[d.Present][t]) > 0 {
+		// A paired source returned something when one of its series has a
+		// point in its window; any other, when it has a value at the step.
+		if paired.is(d.Present) && paired.has(d.Present, at) || !paired.is(d.Present) && len(data[d.Present][t]) > 0 {
 			k.seen[ref] = true
 			continue
 		}
@@ -1916,8 +2019,9 @@ func (w *windowFirsts) first(ctx context.Context, h History, r rules.Rule, cd ru
 func asked(g *rules.Graph, values bool) []string {
 	refs := queriesUnder(g, g.Cond)
 	if !values {
+		only := pairedOnly(g)
 		for _, d := range g.Data {
-			if !slices.Contains(refs, d.Present) {
+			if !slices.Contains(refs, d.Present) && !only[d.Present] {
 				refs = append(refs, d.Present)
 			}
 		}
@@ -1963,63 +2067,163 @@ func Queries(r rules.Rule) []Query {
 			out = append(out, q)
 		}
 	}
+	for _, s := range pairedSourcesOf(r) {
+		q := Query{Expr: s.expr, Logs: r.Logs}
+		if s.side != "" {
+			q.Logs = s.side
+		}
+		if !slices.Contains(out, q) {
+			out = append(out, q)
+		}
+	}
 	return out
 }
 
-// queriesUnder lists the queries a node depends on.
+// queriesUnder lists the queries a node depends on, but for the range
+// queries only a paired reduce reads: those it reads as points on their own
+// grids (paired.go), not as the values at each step.
 func queriesUnder(g *rules.Graph, ref string) []string {
-	seen := map[string]bool{}
-	var walk func(string)
-	walk = func(r string) {
-		if seen[r] {
+	type at struct{ ref, owner string }
+	seen := map[at]bool{}
+	found := map[string]bool{}
+	var walk func(ref, owner string, skip map[string]bool)
+	walk = func(ref, owner string, skip map[string]bool) {
+		if seen[at{ref, owner}] {
 			return
 		}
-		seen[r] = true
-		if st, ok := g.Steps[r]; ok {
-			for _, u := range st.Uses() {
-				walk(u)
+		seen[at{ref, owner}] = true
+		st, isStep := g.Steps[ref]
+		if !isStep {
+			if _, ok := g.Expr(ref, 0); ok && !skip[ref] {
+				found[ref] = true
 			}
+			return
+		}
+		// Math and thresholds under a paired reduce read its sources as
+		// series; a reduce or classic condition under them is its own.
+		inner, innerOwner := skip, owner
+		switch {
+		case st.Reduce != nil && len(st.Reduce.Paired) > 0:
+			inner, innerOwner = map[string]bool{}, ref
+			for _, p := range st.Reduce.Paired {
+				inner[p.Ref] = true
+			}
+		case st.Reduce != nil || st.Classic != nil:
+			inner, innerOwner = nil, ""
+		}
+		for _, u := range st.Uses() {
+			walk(u, innerOwner, inner)
 		}
 	}
-	walk(ref)
-	var out []string
-	for r := range seen {
-		if _, ok := g.Expr(r, 0); ok {
-			if _, isStep := g.Steps[r]; !isStep {
-				out = append(out, r)
-			}
-		}
+	walk(ref, "", nil)
+	out := make([]string, 0, len(found))
+	for r := range found {
+		out = append(out, r)
 	}
 	sort.Strings(out)
 	return out
 }
 
-// reduce collapses values the way Grafana's reducers do.
+// reduce collapses a series' values the way Grafana's reducers do in their
+// default mode (pkg/expr/mathexp/reduce.go, v13.3.2, Series.Reduce): of no
+// points count and sum are 0 and the others NaN (mean is 0 over 0); sum,
+// mean, min and max are NaN when any point is; last is the last point, NaN
+// among them, and count the points; infinities are numbers, so a sum of +Inf
+// and -Inf is NaN.
 func reduce(fn string, vs []float64) float64 {
-	if len(vs) == 0 {
-		return math.NaN()
-	}
 	switch fn {
-	case "last":
-		return vs[len(vs)-1]
 	case "count":
 		return float64(len(vs))
-	}
-	acc := vs[0]
-	for _, v := range vs[1:] {
-		switch fn {
-		case "max":
-			acc = max(acc, v)
-		case "min":
-			acc = min(acc, v)
-		default: // sum, mean
-			acc += v
+	case "last":
+		if len(vs) == 0 {
+			return math.NaN()
 		}
+		return vs[len(vs)-1]
+	case "min", "max":
+		if len(vs) == 0 {
+			return math.NaN()
+		}
+		acc := vs[0]
+		for _, v := range vs {
+			if math.IsNaN(v) {
+				return v
+			}
+			if fn == "max" && v > acc || fn == "min" && v < acc {
+				acc = v
+			}
+		}
+		return acc
+	}
+	// sum, mean
+	sum := 0.0
+	for _, v := range vs {
+		if math.IsNaN(v) {
+			return v
+		}
+		sum += v
 	}
 	if fn == "mean" {
-		acc /= float64(len(vs))
+		return sum / float64(len(vs))
 	}
-	return acc
+	return sum
+}
+
+// reduceMode is reduce in a reduce expression's mode as Grafana applies it
+// (Series.Reduce with a ReduceMapper): replaceNN puts its number in place of
+// NaN and infinities before reducing, and in place of a NaN result; dropNN
+// leaves them out, and a NaN result is no value (ok is false), which
+// Grafana takes as NoData for that series. In the default mode, and for
+// any other, the values are reduced as they are.
+func reduceMode(fn, mode string, replace float64, vs []float64) (v float64, ok bool) {
+	nonNumber := func(x float64) bool { return math.IsNaN(x) || math.IsInf(x, 0) }
+	switch mode {
+	case "replaceNN":
+		in := vs
+		if slices.ContainsFunc(vs, nonNumber) {
+			in = make([]float64, len(vs))
+			for i, x := range vs {
+				in[i] = x
+				if nonNumber(x) {
+					in[i] = replace
+				}
+			}
+		}
+		if v = reduce(fn, in); math.IsNaN(v) {
+			v = replace
+		}
+		return v, true
+	case "dropNN":
+		in := vs
+		if slices.ContainsFunc(vs, nonNumber) {
+			in = make([]float64, 0, len(vs))
+			for _, x := range vs {
+				if !nonNumber(x) {
+					in = append(in, x)
+				}
+			}
+		}
+		if v = reduce(fn, in); math.IsNaN(v) {
+			return 0, false
+		}
+		return v, true
+	}
+	return reduce(fn, vs), true
+}
+
+// passNumber is a number a reduce passes through, as Grafana does whatever
+// the reducer (ReduceCommand.Execute, case mathexp.Number): its mode's
+// mapper applied to it and nothing else. replaceNN puts its number in place
+// of NaN and infinities; dropNN leaves such a number out (ok is false).
+func passNumber(mode string, replace, v float64) (float64, bool) {
+	if math.IsNaN(v) || math.IsInf(v, 0) {
+		switch mode {
+		case "replaceNN":
+			return replace, true
+		case "dropNN":
+			return 0, false
+		}
+	}
+	return v, true
 }
 
 func key(l map[string]string) string { return sse.PairKey(l) }
@@ -2047,6 +2251,8 @@ func seriesPoints(g *rules.Graph) func(ref string) int {
 		case !isStep:
 			return g.Points[ref]
 		case st.Threshold != nil:
+			// (An unloadEvaluator changes which values pass, not how many
+			// points there are.)
 			return of(st.Threshold.Input, depth+1)
 		case st.Math != nil:
 			return sse.Points(st.Math, func(r string) int { return of(r, depth+1) })
