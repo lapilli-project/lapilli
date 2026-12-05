@@ -368,7 +368,7 @@ func (s *Server) apiGoals(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) apiGoal(w http.ResponseWriter, r *http.Request) {
-	g, err := s.l.GoalByName(r.Context(), r.PathValue("name"))
+	g, err := s.l.GoalByName(r.Context(), strings.TrimSpace(r.PathValue("name")))
 	if err != nil {
 		s.oops(w, r, ofGoal(err))
 		return
@@ -391,6 +391,7 @@ func (s *Server) apiPutGoal(w http.ResponseWriter, r *http.Request) {
 		s.oops(w, r, bad("want JSON of a goal: %v", err))
 		return
 	}
+	in.Name = strings.TrimSpace(in.Name) // a name is trimmed once, as the path's is
 	own, err := s.owners(r.Context())
 	if err != nil {
 		s.oops(w, r, err)
@@ -412,7 +413,7 @@ func (s *Server) apiPutGoal(w http.ResponseWriter, r *http.Request) {
 	}
 	isNew := r.Method == http.MethodPost
 	if !isNew {
-		name := r.PathValue("name")
+		name := strings.TrimSpace(r.PathValue("name"))
 		if g.Name != "" && g.Name != name {
 			s.oops(w, r, bad("a goal's name is fixed once made: %s can't be renamed %s", name, g.Name))
 			return
@@ -433,7 +434,7 @@ func (s *Server) apiPutGoal(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) apiDeleteGoal(w http.ResponseWriter, r *http.Request) {
-	if err := s.l.DeleteGoal(r.Context(), r.PathValue("name"), s.user(r)); err != nil {
+	if err := s.l.DeleteGoal(r.Context(), strings.TrimSpace(r.PathValue("name")), s.user(r)); err != nil {
 		s.oops(w, r, ofGoal(err))
 		return
 	}

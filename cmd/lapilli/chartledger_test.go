@@ -30,6 +30,9 @@ func TestChartLedgerCopies(t *testing.T) {
 		{"by default", nil, []string{"--ledger-copies=1"}},
 		{"left out", []string{"--set", "serve.ledger.copiesBeforeUpgrade=null"}, []string{"--ledger-copies=1"}},
 		{"none", []string{"--set", "serve.ledger.copiesBeforeUpgrade=0"}, []string{"--ledger-copies=0"}},
+		{"left out as an empty string", []string{"--set-string", "serve.ledger.copiesBeforeUpgrade="}, []string{"--ledger-copies=1"}},
+		{"three, as a string", []string{"--set-string", "serve.ledger.copiesBeforeUpgrade=3"}, []string{"--ledger-copies=3"}},
+		{"none, as a string", []string{"--set-string", "serve.ledger.copiesBeforeUpgrade=0"}, []string{"--ledger-copies=0"}},
 		{"three", []string{"--set", "serve.ledger.copiesBeforeUpgrade=3"}, []string{"--ledger-copies=3"}},
 		{"a claim of its own", []string{"--set", "serve.ledger.existingClaim=ledger"}, []string{"--ledger-copies=1"}},
 		{"an emptyDir", []string{"--set", "serve.ledger.persistence=false"}, nil},
@@ -52,6 +55,12 @@ func TestChartLedgerCopies(t *testing.T) {
 	out, err := helmTemplate(t, append(slices.Clone(serveValues), "--set", "serve.ledger.copiesBeforeUpgrade=-1")...)
 	if err == nil || !strings.Contains(out, "0 or more") {
 		t.Errorf("-1: %v\n%s", err, out)
+	}
+	for _, v := range []string{"abc", "1.5", "-1", "1e3", "99999999999"} {
+		out, err = helmTemplate(t, append(slices.Clone(serveValues), "--set-string", "serve.ledger.copiesBeforeUpgrade="+v)...)
+		if err == nil || !strings.Contains(out, "how many copies to keep") || strings.Contains(out, "--ledger-copies=") {
+			t.Errorf("%q: want a refusal: %v\n%s", v, err, out)
+		}
 	}
 }
 
