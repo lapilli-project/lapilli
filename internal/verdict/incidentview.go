@@ -93,6 +93,10 @@ type IncidentCompareView struct {
 	// being missed both ways, gained, or caught as soon. Blank when every
 	// rule was replayed.
 	LeftAlone string `json:"left_alone,omitempty"`
+	// ServeCaught, with LeftAloneJudged, says a rule lapilli serve runs that
+	// the change doesn't hold caught the incident, on both sides: nothing of
+	// which rule, nor how soon, so that no delay of it reaches SoonerNS.
+	ServeCaught bool `json:"serve_caught,omitempty"`
 
 	match []string
 }
@@ -107,10 +111,13 @@ const (
 // incident a comparison is asked about, when they weren't replayed with the
 // rules that differ (lapilli serve): Known says it was read, and Catches are
 // their catches, with how long from the incident's start, none counted
-// twice. Not Known, nothing is said of them.
+// twice. Catches are those of rules the change holds; Serve says a rule
+// that lapilli serve runs, which the change doesn't hold, caught it too:
+// no name, no delay. Not Known, nothing is said of them.
 type IncidentAlone struct {
 	Known   bool
 	Catches []Catch
+	Serve   bool
 }
 
 // IncidentUnchangedView is the incident when the change touches nothing
@@ -226,10 +233,14 @@ func viewIncidentChange(c *Comparison, id string, start time.Time, alone *Incide
 		v.LeftAlone = LeftAloneJudged
 		bc, ac = withAlone(bc, alone.Catches), withAlone(ac, alone.Catches)
 		v.Before.CaughtBy, v.After.CaughtBy = quiet(bc), quiet(ac)
+		v.ServeCaught = alone.Serve
 	default:
 		v.LeftAlone = LeftAloneNotKnown
 	}
 	was, now := counted(bc, dep), counted(ac, dep)
+	if v.ServeCaught {
+		was, now = true, true
+	}
 	// How the change moves it is decided as --fail-missed does, so what is
 	// shown is what the exit status holds: an incident the gate counts as
 	// not known isn't called lost.
@@ -248,7 +259,10 @@ func viewIncidentChange(c *Comparison, id string, start time.Time, alone *Incide
 		}
 	case was && now:
 		v.Change = ChangeCaughtBoth
-		if x, ok := firstCounted(bc, dep); ok {
+		// With a rule of serve's among the catches, how soon the first comes
+		// isn't said: its delay is not given out, and hiding it from a
+		// difference would be telling it.
+		if x, ok := firstCounted(bc, dep); ok && !v.ServeCaught {
 			if y, ok := firstCounted(ac, dep); ok {
 				d := x.Delay - y.Delay
 				v.SoonerNS = &d
@@ -395,6 +409,9 @@ func (v *IncidentCompareView) line(say func(string) string) string {
 		}
 		if v.LeftAlone == LeftAloneNotKnown {
 			return "Caught both ways: how much sooner or later the first catch comes isn't known, as what the rules left alone did about it isn't."
+		}
+		if v.ServeCaught {
+			return "Caught both ways: how much sooner or later the first catch comes isn't said, as a rule lapilli serve runs caught it too."
 		}
 		return "Caught both ways: the first catch comes as soon."
 	case ChangeLost:

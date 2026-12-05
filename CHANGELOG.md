@@ -32,7 +32,10 @@ Before upgrading:
 - The chart gives serve's pod a startup probe on `/healthz`
   (`serve.startupProbe.failureThreshold`, 180), and has `serve.rooms`,
   `serve.ledger.copiesBeforeUpgrade` and `grafanaMathLimit`: a values file
-  kept from before (`--reuse-values`) gets their defaults.
+  kept from before (`--reuse-values`) gets their defaults. `grafanaMathLimit`
+  is empty, or a whole number of bytes, 0 or more: a quantity (`1Gi`), a
+  fraction or a quoted number fails the chart, as it would have been read as
+  0, which is no limit.
 - The action's new inputs (`by-week`, `room`, `fail-room`, `incident`,
   `sweep`, `intervals`) are off by default.
 
@@ -75,7 +78,12 @@ Before upgrading:
   `0.8`, `0x1p-2` is `0.25`), as the file's is kept as written. A goal made
   in the UI of a name the file declares for another team says on its page
   and in the list that the file's is skipped. A severity is plain text now,
-  in the file too, with no space but a plain one and none at either end
+  in the file too, with no space but a plain one, none at either end and no
+  comma (the form lists severities by commas), and the pages show each in
+  its own `<bdi>`. A team's editors can't pass the 10 of a team's by moving
+  goals between the teams they edit: a goal moved to a team is counted
+  there. `/api/v1/goals/{name}` says "no such goal" where there is none, and
+  a name with spaces round it is made as it is trimmed
   ([docs/design/goals.md](docs/design/goals.md)). No schema step.
 - One incident in a pull request's backtest, through `lapilli serve` too:
   `lapilli verdict --incident ID --compare --markdown` writes the comparison
@@ -92,7 +100,11 @@ Before upgrading:
   this incident are as lapilli serve last judged them"). Where they can't be
   read for it (`left_alone: "not_known"`), only the catches of the rules that
   differ are shown, and nothing is said of the incident being missed both
-  ways, gained, or caught as soon. Of the hours it is replayed over, the
+  ways, gained, or caught as soon. Of the rules left alone, only a rule the
+  pull request holds is named, with how soon; that a rule `lapilli serve`
+  runs that the pull request doesn't hold caught it is said without its name
+  or delay (`serve_caught`), and with it how much sooner the first catch
+  comes isn't said (no `sooner_ns`). Of the hours it is replayed over, the
   comment and the report say nothing of other incidents in them, nor where
   they end. The recipe has
   `INCIDENT` (the action's `incident`), serve the request's `incident` and
@@ -318,7 +330,10 @@ Before upgrading:
   A rule's replay says how many evaluations erred and why (`Grafana's
   evaluation errs at 37 evaluations: its condition gives two results
   labelled {pod="a"}`), under "Grafana rules whose evaluation errs" and as
-  `grafana_errors` of a rule in `--json`.
+  `grafana_errors` of a rule in `--json`. A pull request's backtest gives
+  the why in fixed words for the kind of error (two results of the same
+  labels, a step past the memory limit), with no label of a series the rule
+  read and no limit, and its report keeps a listed set of a rule's fields.
 - The bound on a Grafana rule's math is set by `--max-samples`, not flat:
   one evaluation's math, its steps together, may make a tenth of it in
   items, 1,000,000 at its default and never fewer than 100,000, the pairs

@@ -31,7 +31,17 @@ func incidentChangePart(v *IncidentCompareView, loc *time.Location) mdPart {
 		name string
 		s    IncidentSide
 	}{{"Before the change", v.Before}, {"After the change", v.After}} {
-		part.rows = append(part.rows, mdRow([]string{side.name, sideMD(side.s, v.match)}))
+		cell := sideMD(side.s, v.match)
+		if v.ServeCaught {
+			// Of a rule the change doesn't hold, only that one caught it.
+			serve := "a rule lapilli serve runs caught it"
+			if len(side.s.CaughtBy) > 0 {
+				cell += "; " + serve
+			} else {
+				cell = serve
+			}
+		}
+		part.rows = append(part.rows, mdRow([]string{side.name, cell}))
 	}
 	return part
 }

@@ -158,6 +158,10 @@ func movedText(lang, moved string) template.HTML {
 // translation's and each argument's. A number is as its verb (%d) has it:
 // digits, nothing to set apart. One given as asCode is set in <code> too;
 // one given as template.HTML (flagsAsCode's) is kept as it is, in a <bdi>.
+// setApart is HTML whose parts are each set apart already (severitiesHTML):
+// tbdi gives it as it is, with no <bdi> round the whole.
+type setApart template.HTML
+
 func trBDI(lang, msg string, args ...any) template.HTML {
 	// Without arguments, the translation as it is, its verbs too, as tr
 	// gives it: a why of a team not found ("Only %s's editors") is said as
@@ -172,6 +176,9 @@ func trBDI(lang, msg string, args ...any) template.HTML {
 			set[i] = a
 		case asCode:
 			set[i] = template.HTML("<code><bdi>" + template.HTMLEscapeString(string(a)) + "</bdi></code>")
+		case setApart:
+			// Each part already in a <bdi> of its own.
+			set[i] = template.HTML(a)
 		case template.HTML:
 			// Already escaped, as flagsAsCode gives a text said: its own
 			// direction still set apart.

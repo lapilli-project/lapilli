@@ -576,7 +576,7 @@ func TestGoalsPage(t *testing.T) {
 		`class="gw status-bad" title="week of 2026-10-19: not met, 20%"`, `title="week of 2026-10-26: met, 100%"`,
 		`title="week of 2026-10-12: not known: no incident written down to judge the firings by, –"`,
 		`title="week of 2026-10-05: not known: the ledger holds only part of the week, –"`,
-		`class="gw status-warn" title="week of 2026-11-02: over so far, 41"`, "counted as critical: critical, page",
+		`class="gw status-warn" title="week of 2026-11-02: over so far, 41"`, "counted as critical: <bdi>critical</bdi>, <bdi>page</bdi>",
 		"not known: the team has no labels, so it owns only the incidents its rules caught: give it labels",
 		"for a team with no labels: it owns only the incidents its rules caught, so it never missed one"} {
 		if !strings.Contains(body, want) {

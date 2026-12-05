@@ -634,6 +634,41 @@ func TestChartGrafanaMathLimit(t *testing.T) {
 				t.Errorf("grafanaMathLimit=%s: %v\n%s", set, err, out)
 			}
 		}
+		// A number in a values file is a float64 (1.073741824e+09 as text),
+		// which renders as the same whole number; so does 0.
+		file := filepath.Join(t.TempDir(), "values.yaml")
+		for yaml, want := range map[string]string{"1073741824": "1073741824", "1.073741824e+09": "1073741824", "1e9": "1000000000", "0": "0", "268435456.0": "268435456"} {
+			os.WriteFile(file, []byte("grafanaMathLimit: "+yaml+"\n"), 0o644)
+			out, err = helmTemplate(t, append(mode, "-f", file)...)
+			if err != nil || !strings.Contains(out, `- "--grafana-math-limit=`+want+`"`) {
+				t.Errorf("values file grafanaMathLimit: %s: %v\n%s", yaml, err, out)
+			}
+		}
+		for _, empty := range []string{"null", `""`, "~"} {
+			os.WriteFile(file, []byte("grafanaMathLimit: "+empty+"\n"), 0o644)
+			out, err = helmTemplate(t, append(mode, "-f", file)...)
+			if err != nil || strings.Contains(out, "--grafana-math-limit") {
+				t.Errorf("values file grafanaMathLimit: %s renders nothing: %v\n%s", empty, err, out)
+			}
+		}
+		// What int64 would make 0, which is no limit, fails the chart.
+		for _, args := range [][]string{
+			{"--set", "grafanaMathLimit=0.5"}, {"--set", "grafanaMathLimit=-1"}, {"--set", "grafanaMathLimit=1Gi"}, {"--set", "grafanaMathLimit=512MiB"},
+			{"--set-string", "grafanaMathLimit=1e9"}, {"--set-string", "grafanaMathLimit=1073741824"}, {"--set", "grafanaMathLimit=true"},
+			{"--set", "grafanaMathLimit=1e30"},
+		} {
+			out, err = helmTemplate(t, append(mode, args...)...)
+			if err == nil || !strings.Contains(out, "grafanaMathLimit is a whole number of bytes") || strings.Contains(out, "--grafana-math-limit=") {
+				t.Errorf("%v: want a refusal: %v\n%s", args, err, out)
+			}
+		}
+		for _, yaml := range []string{`"1e9"`, "0.5", "1Gi", "512MiB", "-5"} {
+			os.WriteFile(file, []byte("grafanaMathLimit: "+yaml+"\n"), 0o644)
+			out, err = helmTemplate(t, append(mode, "-f", file)...)
+			if err == nil || !strings.Contains(out, "grafanaMathLimit is a whole number of bytes") {
+				t.Errorf("values file grafanaMathLimit: %s: want a refusal: %v\n%s", yaml, err, out)
+			}
+		}
 	}
 }
 

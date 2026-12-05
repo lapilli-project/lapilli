@@ -76,7 +76,12 @@ that differ are replayed: the rules left alone are on both sides of the view
 as serve's record has them (a replay of them where the record can't settle
 it), each with how soon it caught the incident, and the section ends with
 "The rules left alone weren't replayed: their catches of this incident are as
-lapilli serve last judged them, on both sides". Where they can't be read for
+lapilli serve last judged them, on both sides". Only a rule the pull request
+holds is named; that a rule `lapilli serve` runs that the pull request doesn't
+hold caught it is said without its name or delay (`serve_caught: true` in
+`incident_change`, and "a rule lapilli serve runs caught it" in each side's
+cell), and then how much sooner the first catch comes isn't said (no
+`sooner_ns`). Where they can't be read for
 that incident (`left_alone: "not_known"` in `incident_change`), only the
 catches of the rules that differ are shown, the section says so, and it says
 nothing of the incident being missed both ways, gained, or caught as soon. The

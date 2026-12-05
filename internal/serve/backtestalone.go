@@ -66,8 +66,10 @@ func (h *leftAloneHeld) catches(in incident.Incident) (caught, known bool) {
 // aloneOf is what the rules left alone did about the one incident a backtest
 // is asked about, for its view (verdict.IncidentAlone): their catches of it,
 // as serve's record has them with how soon, and those a replay found, where
-// the record couldn't settle it; not known where neither did, or the record
-// of them wasn't read.
+// the record couldn't settle it, but only of the rules the pull request
+// holds are named, with how soon; of the others (serve's own) only that one
+// caught it (Serve). Not known where neither did, or the record of them
+// wasn't read.
 func (h *leftAloneHeld) aloneOf(in incident.Incident) *verdict.IncidentAlone {
 	if h == nil || h.rec == nil {
 		return &verdict.IncidentAlone{}
@@ -81,13 +83,25 @@ func (h *leftAloneHeld) aloneOf(in incident.Incident) *verdict.IncidentAlone {
 	if !caught {
 		return out
 	}
-	out.Catches = h.rec.recorded(in)
+	// Only a rule the pull request holds is named, with how soon: of a rule
+	// serve runs that it doesn't hold, only that one caught it (Serve).
+	held := func(rule string) bool {
+		return h.rec.same[rule] || slices.ContainsFunc(h.rec.alone, func(r aloneRule) bool { return r.pr && r.rule.Name == rule })
+	}
+	catches := h.rec.recorded(in)
 	for _, c := range h.seen[k] {
-		if !slices.ContainsFunc(out.Catches, func(x verdict.Catch) bool { return x.Rule == c.Rule }) {
-			out.Catches = append(out.Catches, c)
+		if !slices.ContainsFunc(catches, func(x verdict.Catch) bool { return x.Rule == c.Rule }) {
+			catches = append(catches, c)
 		}
 	}
-	if len(out.Catches) == 0 {
+	for _, c := range catches {
+		if held(c.Rule) {
+			out.Catches = append(out.Catches, c)
+		} else {
+			out.Serve = true
+		}
+	}
+	if len(catches) == 0 {
 		// Caught, but by no catch the view can show (one of a rule that shares
 		// its name with a rule the change changes): said not known rather
 		// than missed.

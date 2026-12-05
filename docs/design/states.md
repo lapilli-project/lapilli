@@ -867,7 +867,13 @@ replay does as Grafana does by `execErrState`: `Alerting`, `OK` and
 `Error` makes no alert, as `--check-replay` leaves Grafana's error alerts
 out of what fired. The rule's replay says at how many evaluations it was
 in error, and why: "Grafana's evaluation errs at 37 evaluations: its
-condition gives two results labelled {pod="a"}".
+condition gives two results labelled {pod="a"}". In a comment on a pull
+request, which more people read than the job's log, the why is Lapilli's
+words for the kind of error ("its condition gives two results of the same
+labels", "a step of its math is estimated at more than Grafana's memory
+limit for one"), with no label of a series the rule read and no limit
+serve was given; a pull request's backtest says so in its report too
+(`docs/design/backtests.md`).
 
 **Lapilli's own bound.** One evaluation's math, its steps together, makes
 at most a tenth of `--max-samples` items (1,000,000 at the default), never
