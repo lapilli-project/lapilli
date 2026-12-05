@@ -331,3 +331,17 @@ func TestItemSize(t *testing.T) {
 		t.Errorf("Item is %d bytes, want %d", got, before+unsafe.Sizeof(uintptr(0)))
 	}
 }
+
+// Map works a function out at each point, the times kept, and charges each
+// point looked at and made, so a series past the bound stops it.
+func TestRunMap(t *testing.T) {
+	p := &Samples{T: []int64{1000, 2000, 3000}, V: []float64{1, 2, 3}}
+	got, err := NewRun(Limits{}).Map(p, func(v float64) float64 { return v * 10 }, 1)
+	if err != nil || len(got.T) != 3 || got.T[1] != 2000 || got.V[2] != 30 || p.V[2] != 3 {
+		t.Fatalf("%+v %v", got, err)
+	}
+	// Six units for three points; a bound of five stops it.
+	if _, err := NewRun(Limits{Items: 5}).Map(p, func(v float64) float64 { return v }, 1); !errors.Is(err, ErrTooMany) {
+		t.Errorf("past the bound: %v", err)
+	}
+}
