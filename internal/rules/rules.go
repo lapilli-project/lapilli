@@ -446,10 +446,36 @@ func (r Rule) Whole() string {
 // history is split by it; this is what decides whether a rule is to be
 // backtested, or is a new version, because it is not the one before.
 func (r Rule) Exactly() string {
+	k := r.Whole() + oddLabels(r.AlertLabels())
 	if r.Exact == "" {
-		return r.Whole()
+		return k
 	}
-	return r.Whole() + "\x00exact " + r.Exact
+	return k + "\x00exact " + r.Exact
+}
+
+// oddLabels is "" for labels whose LabelKey cannot be the same as another
+// set's, and otherwise an escaped form of them (sse.PairKey): LabelKey
+// writes name=value and a NUL unescaped, so a NUL, or a "=" in a name, lets
+// two sets of labels pass for one (severity: "page=no" for "severity=page":
+// "no"). Labels with none keep the Key and Exactly they always had.
+func oddLabels(l map[string]string) string {
+	for k, v := range l {
+		if strings.ContainsAny(k, "=\x00") || strings.Contains(v, "\x00") {
+			return "\x00labels " + sse.PairKey(l)
+		}
+	}
+	return ""
+}
+
+// Exactly is Key and, for a Grafana rule, Exact (with escaped labels where
+// they need it), as Rule.Exactly is for a rule: what tells a recording rule
+// that changed from the same one. Nothing keeps it, so it may change.
+func (r Recording) Exactly() string {
+	k := r.Key() + oddLabels(r.Labels)
+	if r.Exact == "" {
+		return k
+	}
+	return k + "\x00exact " + r.Exact
 }
 
 // canonical writes v as bytes that differ for any two values that differ in
@@ -1161,6 +1187,11 @@ type Recording struct {
 	// Off is a recording rule turned off: in Azure, not enabled; in
 	// Grafana, paused. It records nothing.
 	Off bool
+	// Exact, for a Grafana rule, is a hash of the rule's queries and what
+	// it records, as they are written, with every value's type and every
+	// string quoted (Expr prints them as fmt does, and cannot tell true
+	// from "true"). Exactly says whether a rule changed; it is not in Key.
+	Exact string
 	// From is the language it is written in, or where it is kept, when
 	// that isn't PromQL in a Prometheus rule group: RecordedLogQL,
 	// RecordedGrafana. It isn't in Key.
@@ -1849,7 +1880,8 @@ func grafana(ctx context.Context, doc map[string]any, rec *[]Recording) ([]Rule,
 					what := fmt.Sprint(map[string]any{"data": written["data"], "record": record})
 					paused, _ := rm["isPaused"].(bool)
 					*rec = append(*rec, Recording{Record: provisioned(record["metric"]), Group: group, Labels: labels(rm["labels"]),
-						Expr: fmt.Sprintf("%x", sha256.Sum256([]byte(what))), Interval: interval, Off: paused, From: RecordedGrafana})
+						Expr: fmt.Sprintf("%x", sha256.Sum256([]byte(what))), Interval: interval, Off: paused, From: RecordedGrafana,
+						Exact: fmt.Sprintf("%x", sha256.Sum256(canonical(map[string]any{"data": written["data"], "record": record}, nil)))})
 				}
 				continue
 			}
