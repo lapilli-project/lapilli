@@ -2188,6 +2188,12 @@ type Threshold struct {
 	Input string
 	Type  string // gt, lt, gte, lte, within_range, outside_range, and the _included forms
 	A, B  float64
+	// Unload is the threshold's unloadEvaluator, when it has one: it is
+	// then a hysteresis command, which holds a value to the inverse of it
+	// while its alert instance is Alerting or Pending (with no reason),
+	// and to this threshold otherwise (pkg/expr/hysteresis.go). Its Input
+	// is the threshold's; it is never changed once read.
+	Unload *Threshold
 }
 
 // Pass reports whether v meets the threshold.
@@ -2216,6 +2222,25 @@ func (t Threshold) Pass(v float64) bool {
 var reducers = map[string]string{
 	"last": "last_over_time", "mean": "avg_over_time", "max": "max_over_time",
 	"min": "min_over_time", "sum": "sum_over_time", "count": "count_over_time",
+}
+
+// readThreshold reads a threshold's evaluator, as the load one or, of an
+// unloadEvaluator, the unload one.
+func readThreshold(ref, in string, ev map[string]any) (*Threshold, error) {
+	t := &Threshold{Input: in, Type: str(ev["type"])}
+	n, ok := thresholdTypes[t.Type]
+	if !ok {
+		return nil, fmt.Errorf("threshold type %q", t.Type)
+	}
+	p := list(ev["params"])
+	if len(p) < n {
+		return nil, fmt.Errorf("threshold %s needs %d values", ref, n)
+	}
+	t.A, _ = toFloat(p[0])
+	if n == 2 {
+		t.B, _ = toFloat(p[1])
+	}
+	return t, nil
 }
 
 var thresholdTypes = map[string]int{ // how many values each takes
@@ -2583,18 +2608,22 @@ func grafanaGraph(rm map[string]any, ds DataSources, kinds map[string]string) (*
 			}
 			cm, _ := conds[0].(map[string]any)
 			ev, _ := cm["evaluator"].(map[string]any)
-			t := &Threshold{Input: in, Type: str(ev["type"])}
-			n, ok := thresholdTypes[t.Type]
-			if !ok {
-				return nil, fmt.Errorf("threshold type %q", t.Type)
+			t, err := readThreshold(ref, in, ev)
+			if err != nil {
+				return nil, err
 			}
-			p := list(ev["params"])
-			if len(p) < n {
-				return nil, fmt.Errorf("threshold %s needs %d values", ref, n)
-			}
-			t.A, _ = toFloat(p[0])
-			if n == 2 {
-				t.B, _ = toFloat(p[1])
+			// A null unloadEvaluator is none (pkg/expr, threshold.go).
+			if u, has := cm["unloadEvaluator"]; has && u != nil {
+				um, _ := u.(map[string]any)
+				if t.Unload, err = readThreshold(ref+"'s unloadEvaluator", in, um); err != nil {
+					return nil, err
+				}
+				// pkg/services/ngalert/eval/eval.go: a hysteresis command
+				// is allowed as the rule's condition alone, and every
+				// evaluation of any other fails.
+				if ref != g.Cond {
+					return nil, fmt.Errorf("threshold %s has an unloadEvaluator and isn't the rule's condition (%s): Grafana fails every evaluation of such a rule with \"recovery threshold '%s' is only allowed to be the alert condition\", and errors aren't replayed", ref, g.Cond, ref)
+				}
 			}
 			g.Steps[ref] = Step{Threshold: t}
 		case "math":

@@ -1486,9 +1486,27 @@ func condition(ctx context.Context, h History, r rules.Rule, from, to time.Time,
 				case !isStep:
 					s = data[ref][t]
 				case st.Threshold != nil:
+					// A hysteresis threshold (an unloadEvaluator) is the
+					// rule's condition alone, and holds a value whose alert
+					// is loaded to the inverse of the unload evaluator, the
+					// others to its own (pkg/expr/hysteresis.go). What is
+					// loaded is the alerts as the last evaluation left them,
+					// which the states, stepped after this one, still are.
+					// Without states (values mode, which asks what the
+					// value does, not what the alerts did) nothing is
+					// loaded, as in Grafana with no alert yet: the load
+					// evaluator alone. A threshold that isn't the condition
+					// can't have an unloadEvaluator (the rule isn't replayed).
+					unload := st.Threshold.Unload != nil && ref == g.Cond && held != nil
 					for _, it := range eval(st.Threshold.Input) {
 						v := 0.0
-						if st.Threshold.Pass(it.V) {
+						switch {
+						case unload && held.loaded(it.Labels):
+							// NaN fails the evaluator, so it passes inverted.
+							if !st.Threshold.Unload.Pass(it.V) {
+								v = 1
+							}
+						case st.Threshold.Pass(it.V):
 							v = 1
 						}
 						s = append(s, sse.Item{Labels: it.Labels, Key: it.Key, V: v})
@@ -2047,6 +2065,8 @@ func seriesPoints(g *rules.Graph) func(ref string) int {
 		case !isStep:
 			return g.Points[ref]
 		case st.Threshold != nil:
+			// (An unloadEvaluator changes which values pass, not how many
+			// points there are.)
 			return of(st.Threshold.Input, depth+1)
 		case st.Math != nil:
 			return sse.Points(st.Math, func(r string) int { return of(r, depth+1) })

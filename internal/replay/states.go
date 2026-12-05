@@ -112,6 +112,18 @@ func (s *grafanaStates) warmup() time.Duration {
 	return min(w, maxWarmup) + s.forDur + s.keep
 }
 
+// loaded reports whether the alert a result with these labels is of is one
+// Grafana's hysteresis command takes as loaded: Alerting or Pending, and
+// with no state reason (pkg/services/ngalert/schedule, loaded_metrics_reader.go).
+// An alert in NoData, Error, Recovering or Normal isn't, nor is a state
+// with a reason ("NoData", "NoData, KeepLast", "Error"...), and one that
+// isn't there yet isn't. It is asked before the evaluation steps the
+// alerts, so it says what the last evaluation left.
+func (s *grafanaStates) loaded(labels map[string]string) bool {
+	a := s.alerts[key(labels)]
+	return a != nil && a.reason == "" && (a.state == alerting || a.state == pending)
+}
+
 // heldAt is an alert firing at an evaluation, and its labels as replayed.
 type heldAt struct {
 	key    string
