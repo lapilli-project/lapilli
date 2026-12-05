@@ -1533,7 +1533,7 @@ func condition(ctx context.Context, h History, r rules.Rule, from, to time.Time,
 					}
 				case st.Classic != nil:
 					var err error
-					if s, err = classicAt(ctx, h, r, st.Classic, at, eval, firsts); err != nil && failed == nil {
+					if s, err = classicAt(ctx, h, r, st.Classic, at, eval, firsts, run); err != nil && failed == nil {
 						failed = err
 					}
 				default:
@@ -1801,23 +1801,48 @@ func before(ctx context.Context, h History, r rules.Rule, ref string, at time.Ti
 // with no labels, 1 when they hold, 0 when not, none when Grafana would say
 // there was no data; or, for c.Of, the value that condition compares.
 func classicAt(ctx context.Context, h History, r rules.Rule, c *rules.Classic, at time.Time, eval func(string) sse.Set,
-	firsts map[int]*windowFirsts) (sse.Set, error) {
+	firsts map[int]*windowFirsts, run *sse.Run) (sse.Set, error) {
 	var failed error
+	// What each query's series come to by labels, made once for the
+	// evaluation, whatever number of conditions read it.
+	byRef := map[string]map[string]float64{}
 	series := func(i int) []rules.Reduced {
+		if failed != nil {
+			return nil
+		}
 		cd := c.Conds[i]
+		// What a condition makes (a map of each of its queries' series, once
+		// each, and a reduced number for each of its own) is counted against
+		// the evaluation's bound before it is made, as any step's is.
+		charge := func(n int, what string) bool {
+			if err := run.Charge(n, "classic condition "+what, n); err != nil {
+				failed = fmt.Errorf("at %s, %w", at.UTC().Format(time.RFC3339), err)
+				return false
+			}
+			return true
+		}
 		byKey := func(ref string) map[string]float64 {
-			m := map[string]float64{}
-			if ref == "" {
+			if m, ok := byRef[ref]; ok || ref == "" {
 				return m
 			}
-			for _, it := range eval(ref) {
+			in := eval(ref)
+			if !charge(len(in), ref) {
+				return nil
+			}
+			m := make(map[string]float64, len(in))
+			for _, it := range in {
 				m[key(alertLabels(it.Labels))] = it.V
 			}
+			byRef[ref] = m
 			return m
 		}
 		values, oldest, points := byKey(cd.Value), byKey(cd.Oldest), byKey(cd.Points)
+		present := eval(cd.Present)
+		if failed != nil || !charge(len(present), cd.Present) {
+			return nil
+		}
 		var out []rules.Reduced
-		for _, it := range eval(cd.Present) {
+		for _, it := range present {
 			// The condition's own series (what Lapilli asks for of a
 			// reducer, which may drop a name another has) are matched by
 			// labels without the metric's name.

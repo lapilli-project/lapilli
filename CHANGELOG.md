@@ -487,11 +487,23 @@ Before upgrading:
   written now, each value with its type and each string quoted, in
   `--compare`, in serve's backtest port and its MCP `compare`, and where
   serve tells a new version of a rule (its versions, its rule page, the
-  sweep of a changed number). Nothing a ledger keeps changes: a rule's key,
-  its versions' digests and its proposals' hashes are as they were, so no
-  history splits on upgrade; a version of a rule that differs from the one
-  before only by such a change is a new version from now on, where it was
-  not one.
+  sweep of a changed number). The same was true of a Grafana recording
+  rule (from 0.75.3, which first compared them), whose queries were
+  hashed as `fmt` prints them too, so `instant: true` made `"true"` was
+  "nothing to replay", and of the labels of any rule, whose key writes
+  `name=value` with nothing escaped (from 0.4.0 for an alert rule, 0.32.0
+  for a recording rule): `severity: "page=no"` made `"severity=page": "no"`,
+  or a NUL in a value, was the same rule. Both are told apart now, a
+  recording rule by the same hash of how it is written and any rule by
+  its labels written with escapes, only when a label has a `=` in its name
+  or a NUL in it, so no other rule's key changes. Nothing a ledger keeps
+  changes: a rule's key, its versions' digests and its proposals' hashes
+  are as they were, so no history splits on upgrade; a version of a rule
+  that differs from the one before only by such a change is a new version
+  from now on, where it was not one. What serve keeps of a checked
+  expectation is the key of the rule's version: one on a Grafana rule is
+  judged again once after the upgrade, and a catch whose rule is changed
+  only in how it is written is judged again, as one on any rule changed is.
 - **A chain of math steps that pair nothing was not held to the bound**
   (affected: 0.1.0 through 0.75.6;
   `lapilli serve`'s MCP `compare` and its hourly replay of the rules in
@@ -501,7 +513,13 @@ Before upgrading:
   2,000 `abs()` steps over 5,000 series made ten million items against a
   bound of one million, and was replayed, at 323 MB. Each such step is
   counted by the items it makes, before it makes them, against the same
-  bound, and the chain is refused with the message the joins give.
+  bound, and the chain is refused with the message the joins give. So was a
+  Grafana classic-conditions step (from 0.26.0): each condition made maps of
+  its queries' series and a number for each, uncounted and once for every
+  condition, so 2,000 conditions over 1,000 series made two million items
+  against a bound of 100,000, and 730 MB in one evaluation. Each query's
+  series are mapped once for the evaluation, and what a condition makes is
+  counted before it is made.
 
 ## [0.75.6] - 2026-12-05
 
