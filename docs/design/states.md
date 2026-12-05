@@ -989,28 +989,13 @@ loaded alert from before the states are worked out from (a day, and the
 rule's `for` and `keepFiringFor`): one held by hysteresis from before that
 begins as if nothing were loaded.
 
-Not yet measured against a real Grafana: the recordings of `test/e2e/measure.sh`
-are two hours of real servers, and a rule can't be added to
-`testdata/grafana-13.3.2/rules.json` without its recording (every rule there
-is replayed beside what it fired). The rule to add at the next measurement is
-a threshold over a value that crosses between the two numbers (the feed's
-metrics have none; a function of the clock does):
-
-```json
-{"uid": "hy-between", "title": "Hysteresis between the numbers", "condition": "B",
- "data": [
-  {"refId": "A", "relativeTimeRange": {"from": 600, "to": 0}, "datasourceUid": "prom",
-   "model": {"refId": "A", "expr": "vector(120 - abs((time() % 240) - 120))", "intervalMs": 1000, "maxDataPoints": 43200, "instant": true}},
-  {"refId": "B", "datasourceUid": "__expr__",
-   "model": {"refId": "B", "type": "threshold", "expression": "A",
-    "conditions": [{"evaluator": {"type": "gt", "params": [80]}, "unloadEvaluator": {"type": "lt", "params": [40]}}]}}],
- "noDataState": "NoData", "execErrState": "Error", "for": "0s", "labels": {"exp": "fidelity"}, "isPaused": false}
-```
-
-The value is a triangle from 0 to 120 over 240s: the load number alone ends
-each firing at 160s of the cycle, the hysteresis at 200s. The unit tests in
-`internal/replay/hysteresis_test.go` check it against Grafana's source, with
-a constructed history.
+Checked against a real Grafana by `test/e2e/loki.sh` (`PmHysteresis`, in
+every pull request that reaches the replay): a threshold above 80 that,
+once firing, holds until below 40, over a triangle from 0 to 120 every 240s,
+a function of the clock, so the first number alone would end each firing
+at 160s of the cycle and the hysteresis ends it at 200s. The unit tests in
+`internal/replay/hysteresis_test.go` hold the states it reads, with a
+constructed history.
 
 ## 8. A query's `intervalFactor`
 
@@ -1034,22 +1019,10 @@ one: the points a reduce or classic condition asks of the history
 variables put into the text (`macros`). A factor that isn't a whole number,
 is negative, or is past a million makes the rule one that isn't replayed.
 
-Not yet measured against a real Grafana, for the reason above. The rule to
-add at the next measurement: a range query whose value differs by the
-second, which only a step of 2s misses.
-
-```json
-{"uid": "if-two", "title": "Interval factor 2", "condition": "C",
- "data": [
-  {"refId": "A", "relativeTimeRange": {"from": 30, "to": 0}, "datasourceUid": "prom",
-   "model": {"refId": "A", "expr": "vector((time() % 2) + (time() % 120 < bool 60))", "intervalMs": 1000, "intervalFactor": 2, "maxDataPoints": 43200, "range": true}},
-  {"refId": "B", "datasourceUid": "__expr__", "model": {"refId": "B", "type": "reduce", "expression": "A", "reducer": "max"}},
-  {"refId": "C", "datasourceUid": "__expr__",
-   "model": {"refId": "C", "type": "threshold", "expression": "B", "conditions": [{"evaluator": {"type": "gt", "params": [0]}}]}}],
- "noDataState": "NoData", "execErrState": "Error", "for": "0s", "labels": {"exp": "fidelity"}, "isPaused": false}
-```
-
-At a 1s step the window holds an odd second, whose value is at least 1, and
-the rule always fires; at 2s Grafana aligns the range to even seconds and
-the value is 1 only in the first half of each 120s, so it fires for the 90s
-that a window of 30s reaches back from it.
+Checked against a real Grafana by `test/e2e/loki.sh` (`PmFactor`): a range
+query of 30s with `intervalFactor: 2` over `(time() % 2) + (time() % 120 <
+bool 60)`, reduced by max and above 0. At a 1s step the window holds an odd
+second, whose value is at least 1, and the rule always fires; at 2s the
+range's points fall on even seconds, where the value is 1 only in the first
+half of each 120s, so it fires for the 90s that a window of 30s reaches back
+from it.

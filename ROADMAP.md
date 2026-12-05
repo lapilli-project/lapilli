@@ -129,7 +129,14 @@ groups placed where Prometheus places them, for rules read from its API,
 and for rule files by the group of the same name the rules API lists, its
 hash checked against the groups' own evaluations (0.72); a placed group
 replayed from its last evaluation before the period, so a firing on at the
-period's start is replayed as it fired (0.72). Still to do:
+period's start is replayed as it fired (0.72); a threshold's
+`unloadEvaluator` (hysteresis), a firing held until its value is past a
+second number, judged as Grafana's hysteresis command judges it by the
+alerts firing or pending before each evaluation, and a query's
+`intervalFactor`, its step multiplied as Grafana's Prometheus data source
+multiplies it, both read from Grafana's source and checked against a real
+Grafana in `test/e2e/loki.sh` (0.76; [docs/design/states.md](docs/design/states.md),
+7 and 8). Still to do:
 
 - Newer Grafana, Prometheus and Loki. What Grafana's expressions mean is
   written again here (`internal/sse`), not read from Grafana. Built: the
@@ -147,24 +154,6 @@ period's start is replayed as it fired (0.72). Still to do:
   before they are kept; and nothing opens the pull request that moves a
   pin, by choice so far (a workflow that could would need to write to the
   repository).
-- A Grafana query's `intervalFactor`, which Grafana's Prometheus data
-  source multiplies a range query's step by: built (0.76). The replay takes
-  the larger of the calculated and the safe interval times the factor (0 is
-  1), except for a `$__rate_interval` step, asks history at that step and
-  puts it in as `$__interval` and `$__interval_ms`, as the data source's
-  plugin does (read from its source; a rule's form as parsed already held
-  the factor). Still to do: the rule that measures it against a real
-  Grafana ([docs/design/states.md](docs/design/states.md), 8), which waits
-  for the next recording.
-- A Grafana threshold's `unloadEvaluator` (hysteresis), which keeps an
-  alert firing until its value is past a second number: built (0.76). A
-  value whose alert is Alerting or Pending with no state reason is judged by
-  the inverse of the unload evaluator, any other by the first number, as
-  Grafana's hysteresis command does; one that isn't the rule's condition is
-  a rule that isn't replayed, with why, as Grafana fails every evaluation of
-  it (read from its source). Still to do: the rule that measures it against
-  a real Grafana ([docs/design/states.md](docs/design/states.md), 7), which
-  waits for the next recording.
 - Query errors. History can't say when a query failed, so a rule's error
   states aren't replayed: Grafana's error alerts are left out of what really
   fired, and `--check-replay` says how many; `serve` keeps no count of them.

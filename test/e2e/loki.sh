@@ -254,6 +254,18 @@ cart='sum(count_over_time({app="cart", level="error"}[30s]))'
   # above 5.
   rule PmNameSelector B OK 0s "$(promx A '{__name__=~"prometheus_ready|prometheus_notifications_queue_capacity"}' instant 600)" \
     "$(threshold B A 5)"
+  # A threshold with a second number (unloadEvaluator): a triangle from 0 to
+  # 120 over 240s, firing above 80 and, once firing, until below 40, so the
+  # first number alone would end each firing at 160s of the cycle, not 200s
+  # (docs/design/states.md, section 7).
+  rule PmHysteresis B OK 0s "$(promx A 'vector(120 - abs((time() % 240) - 120))' instant 600)" \
+    "$(step B '{"type":"threshold","expression":"A","conditions":[{"evaluator":{"type":"gt","params":[80]},"unloadEvaluator":{"type":"lt","params":[40]}}]}')"
+  # A range query with intervalFactor 2, asked at a 2s step: its points fall
+  # on even seconds, where the value is 1 for the first 60s of every 120s and
+  # else 0, so the max over 30s fires for 90s of every 120s; at a 1s step an
+  # odd second's 1 would fire it always (section 8).
+  rule PmFactor C OK 0s "$(promx A 'vector((time() % 2) + (time() % 120 < bool 60))' range 30 | jq -c '.model.intervalFactor = 2')" \
+    "$(reduce B A max)" "$(threshold C B 0)"
   # A threshold on a range query: Grafana's evaluation errors ("only reduced
   # data can be alerted on"), which isn't replayed: listed.
   rule LkSeries B OK 0s "$(query A "$errors" range 60)" "$(threshold B A 10)"
@@ -380,9 +392,9 @@ done
 if [ "$(jq '.errors_left_out.LkSeries // 0' <<<"$out")" -gt 0 ]; then echo "ok: LkSeries is in Grafana's error state"; else echo "FAILED: LkSeries isn't in Grafana's error state"; fail=1; fi
 # The classic conditions over Loki and the rules with a Loki query beside
 # their condition are replayed, none listed as not.
-if grep -E "^ *(LkClassic|LkBeside|LkMixed|PmOne|PmRepeated|PmName)[A-Za-z]*:" <<<"$listed"; then echo "FAILED: listed, not replayed"; fail=1; else echo "ok: classic and beside rules replayed"; fi
+if grep -E "^ *(LkClassic|LkBeside|LkMixed|PmOne|PmRepeated|PmName|PmHysteresis|PmFactor)[A-Za-z]*:" <<<"$listed"; then echo "FAILED: listed, not replayed"; fail=1; else echo "ok: classic and beside rules replayed"; fi
 for name in LkClassicMax LkClassicMin LkClassicNoValue LkClassicPercentDiff LkClassicNoData LkClassicLogicOr LkBeside LkBesideRange LkBesideOK \
-  LkMixed LkMixedRatio LkMixedBare LkMixedOne LkMixedClassic LkMixedReduced LkMixedInstantClassic LkMixedLate LkMixedNoData PmOne PmRepeatedAlerting PmNameSelector; do
+  LkMixed LkMixedRatio LkMixedBare LkMixedOne LkMixedClassic LkMixedReduced LkMixedInstantClassic LkMixedLate LkMixedNoData PmOne PmRepeatedAlerting PmNameSelector PmHysteresis PmFactor; do
   n=$(jq --arg n "$name" '[.rules[] | select(.rule == $n)] | length' <<<"$out")
   if [ "$n" = 1 ]; then echo "ok: $name checked"; else echo "FAILED: $name not in the check"; fail=1; fi
 done
