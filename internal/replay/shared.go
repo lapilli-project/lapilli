@@ -15,6 +15,10 @@ type request struct {
 	src        int
 	expr       string
 	start, end int64
+	// step is the step it is asked at, in nanoseconds: two requests that
+	// differ by step alone are two (a paired source asks the same query
+	// at its own step, not the replay's).
+	step int64
 }
 
 // maxHeld is how many samples shared keeps for rules still to ask for them,
@@ -96,7 +100,7 @@ type asker struct {
 }
 
 func (a *asker) QueryRange(ctx context.Context, expr string, start, end time.Time, step time.Duration) ([]prom.Series, error) {
-	r := request{a.src, expr, start.Unix(), end.Unix()}
+	r := request{a.src, expr, start.Unix(), end.Unix(), int64(step)}
 	a.mu.Lock()
 	planned := a.left[r] > 0
 	if planned {
@@ -182,7 +186,7 @@ func (s *shared) get(ctx context.Context, r request, step time.Duration) ([]prom
 // for all the runs that share s.
 func (a *asker) probe(ctx context.Context, expr string, from, at time.Time, step time.Duration) ([]prom.Series, error) {
 	s := a.s
-	r := request{a.src, expr, from.Unix(), at.Unix()}
+	r := request{a.src, expr, from.Unix(), at.Unix(), int64(step)}
 	s.mu.Lock()
 	c, asked := s.probes[r]
 	if !asked {

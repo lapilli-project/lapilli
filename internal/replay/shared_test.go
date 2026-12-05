@@ -79,7 +79,7 @@ func TestShared(t *testing.T) {
 
 func TestSharedLetsGo(t *testing.T) {
 	sh := newShared(&counting{calls: map[string]int{}})
-	r := request{expr: "up", start: 0, end: 60}
+	r := request{expr: "up", start: 0, end: 60, step: int64(time.Minute)}
 	a, b := sh.expect(sh.h, 0, []request{r}), sh.expect(sh.h, 0, []request{r, r})
 	ctx := context.Background()
 	a.QueryRange(ctx, "up", time.Unix(0, 0), time.Unix(60, 0), time.Minute)
@@ -126,5 +126,28 @@ func TestRunEach(t *testing.T) {
 	alone, _ := Run(context.Background(), &counting{calls: map[string]int{}}, one(after), day, day.Add(24*time.Hour-time.Minute), time.Minute, 2)
 	if len(alone) != 2 {
 		t.Errorf("Run alone: %+v", alone)
+	}
+}
+
+// Two planned requests that differ by step alone are two: each is asked at
+// its own step, and gets the points of it, not the other's (a paired
+// source asks a query at its own step, the replay's rules at theirs).
+func TestSharedTellsSteps(t *testing.T) {
+	h := &counting{calls: map[string]int{}}
+	sh := newShared(h)
+	fine := request{expr: "up", start: 0, end: 60, step: int64(15 * time.Second)}
+	coarse := request{expr: "up", start: 0, end: 60, step: int64(30 * time.Second)}
+	a, b := sh.expect(sh.h, 0, []request{fine}), sh.expect(sh.h, 0, []request{coarse})
+	ctx := context.Background()
+	got, err := a.QueryRange(ctx, "up", time.Unix(0, 0), time.Unix(60, 0), 15*time.Second)
+	if err != nil || len(got) != 1 || len(got[0].Samples) != 5 {
+		t.Fatalf("at 15s: %v %v", got, err)
+	}
+	got, err = b.QueryRange(ctx, "up", time.Unix(0, 0), time.Unix(60, 0), 30*time.Second)
+	if err != nil || len(got) != 1 || len(got[0].Samples) != 3 {
+		t.Fatalf("at 30s: %v %v", got, err)
+	}
+	if h.calls["up"] != 2 {
+		t.Errorf("asked %d times, want 2: one for each step", h.calls["up"])
 	}
 }
