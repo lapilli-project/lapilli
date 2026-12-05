@@ -102,7 +102,7 @@ func PlanEach(h History, sets [][]Version, from, to time.Time, step time.Duratio
 					}
 				}
 				if !a.reduce {
-					r := request{src: from, expr: a.expr, start: a.start.Unix(), end: a.end.Unix()}
+					r := request{src: from, expr: a.expr, start: a.start.Unix(), end: a.end.Unix(), step: int64(a.step)}
 					if seen[r] {
 						continue
 					}

@@ -223,6 +223,18 @@ func TestResolutionOf(t *testing.T) {
 		{map[string]any{"intervalMs": 15000}, 10 * time.Minute, 15 * time.Second},
 		{map[string]any{"intervalMs": 500}, 10 * time.Minute, 500 * time.Millisecond},
 		{map[string]any{"intervalMs": 1000, "interval": "30s"}, 4 * time.Minute, 30 * time.Second},
+		// Calculate takes the rounded window over maxDataPoints whenever it
+		// reaches the least step, even when rounding takes it below: 3.2s
+		// rounds to 2s under a least step of 3s, 7.5s to 5s under 7s.
+		{map[string]any{"interval": "3s", "maxDataPoints": 187}, 10 * time.Minute, 2 * time.Second},
+		{map[string]any{"interval": "7s", "maxDataPoints": 80}, 10 * time.Minute, 5 * time.Second},
+		// Under the least step it is the least step, however it rounds.
+		{map[string]any{"interval": "7s", "maxDataPoints": 90}, 10 * time.Minute, 7 * time.Second},
+		{map[string]any{"interval": "7s"}, 10 * time.Minute, 7 * time.Second},
+		// A low maxDataPoints that rounds above the least step.
+		{map[string]any{"intervalMs": 1000, "maxDataPoints": 10}, 10 * time.Minute, time.Minute},
+		// The factor multiplies what comes out.
+		{map[string]any{"interval": "3s", "maxDataPoints": 187, "intervalFactor": 2}, 10 * time.Minute, 4 * time.Second},
 	} {
 		if got := resolutionOf(c.model, c.span, 0); got != c.want {
 			t.Errorf("%v over %s: %s, want %s", c.model, c.span, got, c.want)

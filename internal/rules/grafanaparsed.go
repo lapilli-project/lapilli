@@ -146,6 +146,11 @@ func (r Rule) parsedGraph(lenient bool) (string, bool) {
 		case s.Reduce != nil:
 			x := s.Reduce
 			w("reduce", q(ref), q(x.Input), q(x.Fn), q(x.Mode), dur(x.Window))
+			// What a paired reduce reads each at: a step or an offset
+			// that changes pairs other times.
+			for _, p := range x.Paired {
+				w("paired", q(ref), q(p.Ref), q(p.UID), strconv.FormatBool(p.Loki), dur(p.Step), dur(p.Window), dur(p.End), dur(p.Offset))
+			}
 		case s.Classic != nil:
 			c := s.Classic
 			w("classic", q(ref), strconv.Itoa(c.Of))

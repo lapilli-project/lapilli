@@ -498,10 +498,12 @@ listed. `TestRealLokiGrafana` stops listing `LkMixed`.
 
 ## A reduce over Prometheus and Loki points together
 
-Status: designed, not built. A change to how a firing is found is designed
+Status: designed; steps 4 and 5 of the plan built (see its "As built"),
+not yet the replay's paired evaluation. A change to how a firing is found is designed
 first ([GOVERNANCE.md](../../GOVERNANCE.md)); this is that design. The
 rules it replays are refused now, so no rule replayed now changes, but for
-math on NaN (step 1 of the plan), a fix of its own.
+math on NaN (step 1 of the plan) and a query step that follows Grafana's
+`Calculate` (step 4), each a fix of its own.
 
 **The shape.** A Grafana condition whose reduce reads, through math or a
 threshold, range queries of both Prometheus and Loki: errors counted from
@@ -684,10 +686,6 @@ source's batch is one range, in requests of 1,440 points for Prometheus
 - **A source's step under a second**: Prometheus's (an `interval` or
   `intervalMs` under 1s), or Loki's, as for a reduce (`LokiLeastStep`); more
   than 86,400 points a series a day. Its step isn't changed to fit: the pairs would be others.
-- **A Prometheus source with an `intervalFactor` other than 1.** The replay
-  takes the factor as 1 everywhere (ROADMAP.md); Grafana multiplies the step
-  and `$__interval` by it. Paired, the step decides which times are shared,
-  so it isn't guessed.
 - **A reduce in `dropNN` mode.** A series it empties reduces to no value,
   which Grafana takes as NoData for that series beside the others' states;
   the replay takes NoData for an evaluation as a whole (states.md, section
@@ -714,7 +712,7 @@ source's batch is one range, in requests of 1,440 points for Prometheus
   the window over `maxDataPoints` passes the interval, even when rounding
   takes it below (a low `maxDataPoints`, an interval that isn't a round
   step). Made to follow `Calculate` in step 4 of the plan, for every query;
-  only those steps change.
+  only those steps change (built: "As built, steps 4 and 5").
 - Loki's grid is the epoch's only when its frontend splits queries by time
   (the default). With splitting off, its points start at `T-F` as asked;
   `logGrid` assumes the default.
@@ -826,6 +824,49 @@ evaluations fall. `LkMixedPairedNaN` fails with today's `sse.apply`.
    to one range, and the requests asked equal to `Plan`'s count; the bound.
 7. The e2e cases above, ROADMAP.md, CHANGELOG.md and this section's "As
    built".
+
+**As built, steps 4 and 5** (the lane of `internal/rules`, `internal/prom` and
+`internal/replay/shared.go`; step 6 follows):
+- **`intervalFactor` is no refusal.** It is built on this branch
+  (states.md, section 8: `resolutionOf`, `intervalFactorOf`): a paired
+  Prometheus source's step is the factored one, as Grafana's, so the
+  refusal of a factor other than 1 that this section first had is gone. A
+  factor that isn't a whole number from 1 is refused as for any query.
+- **Step 4.** `togetherPoints` is `pairedSources`, filling `Reduce.Paired`:
+  one `PairedSource` for each range query under the reduce (through math
+  and thresholds), sorted by ref, with its data source's uid, whether it is
+  Loki's, its step (`resolutionOf` for Prometheus, `lokiStep` for Loki), its
+  window, its end (`to`) and, for Prometheus, its offset (`utcOffsetSec`,
+  read by `utcOffsetOf`, a whole number of seconds up to 1e9; a fraction is
+  a query Grafana fails, and refuses the rule when it is paired, and isn't
+  read of a query that isn't). It refuses what stays refused: a source's
+  step under a second, Prometheus's or Loki's, and a reduce in `dropNN`
+  mode; the rest was refused before (two Lokis, a log query, no way to the
+  Loki, a reducer or threshold not read). `resolutionOf` follows
+  `Calculate` for every query: the window over `maxDataPoints` (integer
+  division, as Grafana's) is rounded and taken whenever it reaches the
+  least step; below it, the least step; then the larger of that and the
+  window over 11,000 rounded, times the factor. The steps that change are
+  those of a query whose `interval` or `intervalMs` isn't a round step and
+  whose window over `maxDataPoints` lies in the stretch from that step up to
+  where it rounds above it: `interval: 3s` over ten minutes at
+  `maxDataPoints: 187` is 2s now, 3s before. An alert's own `intervalMs`
+  1000 and `maxDataPoints` 43,200 are unchanged at every window.
+  `grafanaparsed.go` writes each paired source (ref, uid, kind, step,
+  window, end, offset), so a change to a step or an offset is a change of
+  the rule. Not replayed yet: `historyFor` in `internal/replay` refuses a
+  rule with a paired reduce as "not replayed yet: a reduce over Prometheus
+  and Loki points together", which Run, Held, Condition and Plan all take as
+  a rule that asks nothing, until step 6.
+- **Step 5.** `internal/prom` `queryRange` asks a range whose start, end or
+  step isn't a whole second in milliseconds (`start=1794424474.500`), for
+  Prometheus as it did for Loki; whole seconds are asked as they were.
+  `internal/replay/shared.go`'s `request` gains `step` (nanoseconds), set
+  from the step each ask is planned and made at (`asker.QueryRange`,
+  `probe`, `queries`, `PlanEach`), so two planned requests that differ by
+  step alone aren't shared. A request's start and end are still whole
+  seconds, as the replay's grid is; a paired source's grid at a half second
+  (a 1.5s step) is for step 6 to plan.
 
 Steps 1 to 3 and steps 4 and 5 are two lanes, each built and tested on its
 own; step 6 needs both, and 7 follows.

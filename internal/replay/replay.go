@@ -73,6 +73,11 @@ func LogsOf(h History) Logs {
 // historyFor is the history r is replayed against: h for PromQL; for LogQL,
 // the Loki WithLogs gives for it. An asker already asks its rule's.
 func historyFor(h History, r rules.Rule) (History, error) {
+	if ref, ok := r.Graph.PairedReduce(); ok {
+		// Read, not replayed: its paired evaluation isn't built, and a
+		// replay at the replay's own step would be another rule's.
+		return nil, fmt.Errorf("not replayed yet: a reduce over Prometheus and Loki points together (reduce %s)", ref)
+	}
 	if r.Logs == "" {
 		return Base(h), nil
 	}
@@ -1026,7 +1031,7 @@ func queries(r rules.Rule, from, to time.Time, step time.Duration, warm bool) ma
 	out := map[string][]request{}
 	for _, a := range ranges(r, from, to, step, warm) {
 		if !a.reduce {
-			out[a.side] = append(out[a.side], request{expr: a.expr, start: a.start.Unix(), end: a.end.Unix()})
+			out[a.side] = append(out[a.side], request{expr: a.expr, start: a.start.Unix(), end: a.end.Unix(), step: int64(a.step)})
 		}
 	}
 	return out
