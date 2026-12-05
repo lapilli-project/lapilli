@@ -12,8 +12,10 @@ import (
 // request is one query over one chunk of the period, of one history: the
 // Prometheus, or a Loki (src, as shared numbers them).
 type request struct {
-	src        int
-	expr       string
+	src  int
+	expr string
+	// start and end are in milliseconds: a paired source's grid may be at
+	// a half second (a 1.5s step), and its range with it.
 	start, end int64
 	// step is the step it is asked at, in nanoseconds: two requests that
 	// differ by step alone are two (a paired source asks the same query
@@ -100,7 +102,7 @@ type asker struct {
 }
 
 func (a *asker) QueryRange(ctx context.Context, expr string, start, end time.Time, step time.Duration) ([]prom.Series, error) {
-	r := request{a.src, expr, start.Unix(), end.Unix(), int64(step)}
+	r := request{a.src, expr, start.UnixMilli(), end.UnixMilli(), int64(step)}
 	a.mu.Lock()
 	planned := a.left[r] > 0
 	if planned {
@@ -147,7 +149,7 @@ func (s *shared) get(ctx context.Context, r request, step time.Duration) ([]prom
 	c := s.calls[r]
 	if c == nil { // let go to keep memory down: ask again
 		s.mu.Unlock()
-		return h.QueryRange(ctx, r.expr, time.Unix(r.start, 0), time.Unix(r.end, 0), step)
+		return h.QueryRange(ctx, r.expr, time.UnixMilli(r.start), time.UnixMilli(r.end), step)
 	}
 	first := c.done == nil
 	if first {
@@ -163,7 +165,7 @@ func (s *shared) get(ctx context.Context, r request, step time.Duration) ([]prom
 			return nil, ctx.Err()
 		}
 	}
-	c.series, c.err = h.QueryRange(ctx, r.expr, time.Unix(r.start, 0), time.Unix(r.end, 0), step)
+	c.series, c.err = h.QueryRange(ctx, r.expr, time.UnixMilli(r.start), time.UnixMilli(r.end), step)
 	close(c.done)
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -186,7 +188,7 @@ func (s *shared) get(ctx context.Context, r request, step time.Duration) ([]prom
 // for all the runs that share s.
 func (a *asker) probe(ctx context.Context, expr string, from, at time.Time, step time.Duration) ([]prom.Series, error) {
 	s := a.s
-	r := request{a.src, expr, from.Unix(), at.Unix(), int64(step)}
+	r := request{a.src, expr, from.UnixMilli(), at.UnixMilli(), int64(step)}
 	s.mu.Lock()
 	c, asked := s.probes[r]
 	if !asked {

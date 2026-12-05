@@ -79,7 +79,7 @@ func TestShared(t *testing.T) {
 
 func TestSharedLetsGo(t *testing.T) {
 	sh := newShared(&counting{calls: map[string]int{}})
-	r := request{expr: "up", start: 0, end: 60, step: int64(time.Minute)}
+	r := request{expr: "up", start: 0, end: 60_000, step: int64(time.Minute)}
 	a, b := sh.expect(sh.h, 0, []request{r}), sh.expect(sh.h, 0, []request{r, r})
 	ctx := context.Background()
 	a.QueryRange(ctx, "up", time.Unix(0, 0), time.Unix(60, 0), time.Minute)
@@ -135,8 +135,8 @@ func TestRunEach(t *testing.T) {
 func TestSharedTellsSteps(t *testing.T) {
 	h := &counting{calls: map[string]int{}}
 	sh := newShared(h)
-	fine := request{expr: "up", start: 0, end: 60, step: int64(15 * time.Second)}
-	coarse := request{expr: "up", start: 0, end: 60, step: int64(30 * time.Second)}
+	fine := request{expr: "up", start: 0, end: 60_000, step: int64(15 * time.Second)}
+	coarse := request{expr: "up", start: 0, end: 60_000, step: int64(30 * time.Second)}
 	a, b := sh.expect(sh.h, 0, []request{fine}), sh.expect(sh.h, 0, []request{coarse})
 	ctx := context.Background()
 	got, err := a.QueryRange(ctx, "up", time.Unix(0, 0), time.Unix(60, 0), 15*time.Second)

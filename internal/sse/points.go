@@ -36,6 +36,14 @@ func (r *Run) mapPoints(p *Samples, f func(float64) float64, n int) (*Samples, e
 	return out, nil
 }
 
+// Map works f out at each point of p, the times kept, as a threshold's
+// predicate or a function is over a series: each point looked at and made is
+// charged to the run before it is done. n is how many series the step has,
+// for the error.
+func (r *Run) Map(p *Samples, f func(float64) float64, n int) (*Samples, error) {
+	return r.mapPoints(p, f, n)
+}
+
 // seriesNumber works f out at each point of s with a number, which is f's
 // left argument when numberFirst (Grafana's biSeriesNumber), the times kept.
 func (r *Run) seriesNumber(s *Samples, v float64, numberFirst bool, f func(x, y float64) float64, nl, nr int) (*Samples, error) {

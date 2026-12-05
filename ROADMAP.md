@@ -169,12 +169,15 @@ Grafana in `test/e2e/loki.sh` (0.76; [docs/design/states.md](docs/design/states.
   Loki, and a Grafana rule reading Prometheus with a Loki query beside its
   condition, replayed whole (0.72), and a condition reading Prometheus and
   Loki together, and a Loki condition beside a Prometheus query, with each
-  query asked of its own history, checked against a real Grafana and Loki
-  in `test/e2e/loki.sh` and in those measurements. Still to do: a reduce or
-  threshold over range queries of both kinds, whose points Grafana pairs by
-  time at two steps, designed (each query asked at its own step on its own
-  grid, the points paired by time as Grafana pairs them; refused until
-  built); a Loki group's fraction of a
+  query asked of its own history, and a reduce over range queries of both
+  kinds, whose points Grafana pairs by time at two steps (0.76: each query
+  asked at its own step on its own grid, a batch of evaluations at a time,
+  the points paired by time as Grafana pairs them, and the reduce taken over
+  them), checked against a real Grafana and Loki in `test/e2e/loki.sh` and
+  in those measurements. That reduce still isn't replayed when a query's
+  step is under a second, when the reduce is in `dropNN` mode, with two
+  Lokis, a log query or no way to the Loki. Still to do: a Loki group's
+  fraction of a
   second, and instant queries an evaluation for a short `--check-replay`,
   which would see exactly what the ruler saw. A Loki ruler's rules are
   changed as every other rule is: those read from its API through it, as
@@ -192,6 +195,18 @@ Grafana in `test/e2e/loki.sh` (0.76; [docs/design/states.md](docs/design/states.
   past the reader's bounds, or of more firings than a write holds, a gap
   for every rule judged so; and those `--check-grafana`'s Grafana runs from
   files.
+- A reduce over math of one kind's range queries is worked out on the
+  replay's steps, not Grafana's points. Found with the paired reduce
+  ([docs/design/loki.md](docs/design/loki.md)): at Grafana's 1s against a
+  10s replay, `count` and `sum` come to a tenth of Grafana's, and `mean`,
+  `min` and `max` are of a tenth of the points. Replaying it on Grafana's
+  points would ask about ten times the points, change the firings of rules
+  replayed now, and with the math bound (a tenth of `--max-samples`) refuse
+  rules with many series that are replayed now: its own decision, not made
+  in 0.76.
+- The math estimate counts a range query's points at its scrape interval,
+  where Grafana counts the points of its series, which an alert's query has
+  at its step (1s): to be measured, against a real Grafana.
 - Metrics whose lateness varies. `--late` is one delay; a gap the live rule
   saw, filled in a minute later, isn't in history at all.
 - A ruler started within an interval of a period's start: a placed group

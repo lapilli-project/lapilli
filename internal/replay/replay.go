@@ -70,14 +70,18 @@ func LogsOf(h History) Logs {
 	return nil
 }
 
+// pairedRefs are the refs of the range queries a rule's paired reduces read.
+func pairedRefs(r rules.Rule) []string {
+	var out []string
+	for _, s := range pairedSourcesOf(r) {
+		out = append(out, s.Ref)
+	}
+	return out
+}
+
 // historyFor is the history r is replayed against: h for PromQL; for LogQL,
 // the Loki WithLogs gives for it. An asker already asks its rule's.
 func historyFor(h History, r rules.Rule) (History, error) {
-	if ref, ok := r.Graph.PairedReduce(); ok {
-		// Read, not replayed: its paired evaluation isn't built, and a
-		// replay at the replay's own step would be another rule's.
-		return nil, fmt.Errorf("not replayed yet: a reduce over Prometheus and Loki points together (reduce %s)", ref)
-	}
 	if r.Logs == "" {
 		return Base(h), nil
 	}
@@ -1017,7 +1021,9 @@ func chunks(from, to time.Time, step time.Duration) [][2]time.Time {
 func warmup(g *rules.Graph, step time.Duration) time.Duration {
 	var warm time.Duration
 	for _, st := range g.Steps {
-		if st.Reduce != nil {
+		// A paired reduce carries nothing from one evaluation to the next:
+		// its windows are asked for, not worked out from the steps before.
+		if st.Reduce != nil && len(st.Reduce.Paired) == 0 {
 			warm = max(warm, (st.Reduce.Window+step-1)/step*step)
 		}
 	}
@@ -1031,7 +1037,7 @@ func queries(r rules.Rule, from, to time.Time, step time.Duration, warm bool) ma
 	out := map[string][]request{}
 	for _, a := range ranges(r, from, to, step, warm) {
 		if !a.reduce {
-			out[a.side] = append(out[a.side], request{expr: a.expr, start: a.start.Unix(), end: a.end.Unix(), step: int64(a.step)})
+			out[a.side] = append(out[a.side], request{expr: a.expr, start: a.start.UnixMilli(), end: a.end.UnixMilli(), step: int64(a.step)})
 		}
 	}
 	return out
@@ -1045,6 +1051,8 @@ type askedRange struct {
 	start, end time.Time
 	step       time.Duration
 	reduce     bool
+	// paired says it is a batch of a paired reduce's source (paired.go).
+	paired bool
 	// side is the Loki data source a query beside the rule's condition is
 	// asked of, by uid; "" for the history the rule is replayed against.
 	side string
@@ -1086,6 +1094,19 @@ func ranges(r rules.Rule, from, to time.Time, step time.Duration, warm bool) []a
 		expr, _ := r.Graph.Expr(ref, r.AskStep(ref))
 		for _, c := range chunks(start, to, step) {
 			out = append(out, askedRange{expr: expr, start: c[0].Add(-lag), end: c[1].Add(-lag), step: step, side: r.Graph.Aside[ref]})
+		}
+	}
+	if srcs := pairedSourcesOf(r); len(srcs) > 0 {
+		// Each paired source, a batch of evaluations at a time, at its own
+		// step on its own grid (paired.go).
+		on := evalGrid(r, from, step, warm)
+		for _, c := range chunks(start, to, step) {
+			for _, b := range pairedBatches(srcs, c, step, on) {
+				for _, rd := range b.reads {
+					s := srcs[rd.src]
+					out = append(out, askedRange{expr: s.expr, start: rd.lo, end: rd.hi, step: s.Step, paired: true, side: s.side})
+				}
+			}
 		}
 	}
 	return out
@@ -1334,7 +1355,8 @@ func condition(ctx context.Context, h History, r rules.Rule, from, to time.Time,
 	// The rule's history in two places at once: a query beside its
 	// condition, on a Loki, is asked of that Loki.
 	sides := map[string]History{}
-	for _, ref := range refs {
+	// (The Loki a paired source is asked of among them.)
+	for _, ref := range append(slices.Clone(refs), pairedRefs(r)...) {
 		if uid := g.Aside[ref]; uid != "" && sides[uid] == nil {
 			side, err := asideFor(both, r, uid)
 			if err != nil {
@@ -1349,6 +1371,7 @@ func condition(ctx context.Context, h History, r rules.Rule, from, to time.Time,
 		}
 		return h
 	}
+	paired := newPairedHolder(r, historyOf)
 	under := map[string]bool{}
 	for _, ref := range queriesUnder(g, g.Cond) {
 		under[ref] = true
@@ -1362,7 +1385,7 @@ func condition(ctx context.Context, h History, r rules.Rule, from, to time.Time,
 	past := map[string]map[string][]point{}
 	var reduces []string
 	for _, ref := range slices.Sorted(maps.Keys(g.Steps)) {
-		if g.Steps[ref].Reduce != nil {
+		if g.Steps[ref].Reduce != nil && len(g.Steps[ref].Reduce.Paired) == 0 {
 			reduces = append(reduces, ref)
 		}
 	}
@@ -1371,6 +1394,7 @@ func condition(ctx context.Context, h History, r rules.Rule, from, to time.Time,
 	// Grafana's alerts, worked out from before from, so the evaluations
 	// from it find those Grafana would have had.
 	start := grafanaStart(r, from, step, warm && !values).Add(warmup(g, step))
+	on := evalGrid(r, from, step, warm && !values)
 	var held *grafanaStates
 	var known *dataSeen
 	if !values {
@@ -1383,6 +1407,9 @@ func condition(ctx context.Context, h History, r rules.Rule, from, to time.Time,
 	limits.Points = seriesPoints(g)
 	limits.Ctx = ctx
 	for _, c := range chunks(start.Add(-warmup(g, step)), to, step) {
+		if paired != nil {
+			paired.chunk(c, step, on)
+		}
 		// The queries of one day are asked for together.
 		answers := make([][]prom.Series, len(refs))
 		errs := make([]error, len(refs))
@@ -1516,6 +1543,22 @@ func condition(ctx context.Context, h History, r rules.Rule, from, to time.Time,
 						}
 						s = append(s, sse.Item{Labels: it.Labels, Key: it.Key, V: v})
 					}
+				case st.Reduce != nil && len(st.Reduce.Paired) > 0:
+					// Over Prometheus and Loki points together: the steps
+					// under it are worked out on the series Grafana pairs
+					// by time, not at this step alone.
+					var err error
+					if s, err = paired.reduce(st.Reduce, g, at, run, eval); err != nil {
+						s = nil
+						switch {
+						case sse.IsGrafanaError(err):
+							if evalErr == nil {
+								evalErr = err
+							}
+						case failed == nil:
+							failed = fmt.Errorf("at %s, %w", at.UTC().Format(time.RFC3339), err)
+						}
+					}
 				case st.Reduce != nil:
 					rd := st.Reduce
 					if past[ref] == nil {
@@ -1574,6 +1617,11 @@ func condition(ctx context.Context, h History, r rules.Rule, from, to time.Time,
 				}
 				continue
 			}
+			if paired != nil {
+				if err := paired.ensure(ctx, at); err != nil {
+					return nil, err
+				}
+			}
 			cond := eval(g.Cond)
 			if failed != nil {
 				return nil, failed
@@ -1609,7 +1657,7 @@ func condition(ctx context.Context, h History, r rules.Rule, from, to time.Time,
 				}
 				continue
 			}
-			noData, unknown, err := known.noData(ctx, historyOf, r, data, unasked, refused, at)
+			noData, unknown, err := known.noData(ctx, historyOf, r, data, paired, unasked, refused, at)
 			if err != nil {
 				return nil, err
 			}
@@ -1650,7 +1698,7 @@ type dataSeen struct {
 // data source than the one read), and Grafana's NoData can't be told from
 // it. unknown says such a query returned nothing. A question about the day
 // before that fails fails the replay, as a query does.
-func (k *dataSeen) noData(ctx context.Context, historyOf func(string) History, r rules.Rule, data map[string]map[int64]sse.Set, failed, refused map[string]bool, at time.Time) (out []map[string]string, unknown bool, err error) {
+func (k *dataSeen) noData(ctx context.Context, historyOf func(string) History, r rules.Rule, data map[string]map[int64]sse.Set, paired *pairedHolder, failed, refused map[string]bool, at time.Time) (out []map[string]string, unknown bool, err error) {
 	g := r.Graph
 	t := at.Unix()
 	byUID := map[string][]string{}
@@ -1664,7 +1712,9 @@ func (k *dataSeen) noData(ctx context.Context, historyOf func(string) History, r
 			byUID[d.UID] = append(byUID[d.UID], ref)
 			continue
 		}
-		if len(data[d.Present][t]) > 0 {
+		// A paired source returned something when one of its series has a
+		// point in its window; any other, when it has a value at the step.
+		if paired.is(d.Present) && paired.has(d.Present, at) || !paired.is(d.Present) && len(data[d.Present][t]) > 0 {
 			k.seen[ref] = true
 			continue
 		}
@@ -1943,8 +1993,9 @@ func (w *windowFirsts) first(ctx context.Context, h History, r rules.Rule, cd ru
 func asked(g *rules.Graph, values bool) []string {
 	refs := queriesUnder(g, g.Cond)
 	if !values {
+		only := pairedOnly(g)
 		for _, d := range g.Data {
-			if !slices.Contains(refs, d.Present) {
+			if !slices.Contains(refs, d.Present) && !only[d.Present] {
 				refs = append(refs, d.Present)
 			}
 		}
@@ -1990,32 +2041,58 @@ func Queries(r rules.Rule) []Query {
 			out = append(out, q)
 		}
 	}
+	for _, s := range pairedSourcesOf(r) {
+		q := Query{Expr: s.expr, Logs: r.Logs}
+		if s.side != "" {
+			q.Logs = s.side
+		}
+		if !slices.Contains(out, q) {
+			out = append(out, q)
+		}
+	}
 	return out
 }
 
-// queriesUnder lists the queries a node depends on.
+// queriesUnder lists the queries a node depends on, but for the range
+// queries only a paired reduce reads: those it reads as points on their own
+// grids (paired.go), not as the values at each step.
 func queriesUnder(g *rules.Graph, ref string) []string {
-	seen := map[string]bool{}
-	var walk func(string)
-	walk = func(r string) {
-		if seen[r] {
+	type at struct{ ref, owner string }
+	seen := map[at]bool{}
+	found := map[string]bool{}
+	var walk func(ref, owner string, skip map[string]bool)
+	walk = func(ref, owner string, skip map[string]bool) {
+		if seen[at{ref, owner}] {
 			return
 		}
-		seen[r] = true
-		if st, ok := g.Steps[r]; ok {
-			for _, u := range st.Uses() {
-				walk(u)
+		seen[at{ref, owner}] = true
+		st, isStep := g.Steps[ref]
+		if !isStep {
+			if _, ok := g.Expr(ref, 0); ok && !skip[ref] {
+				found[ref] = true
 			}
+			return
+		}
+		// Math and thresholds under a paired reduce read its sources as
+		// series; a reduce or classic condition under them is its own.
+		inner, innerOwner := skip, owner
+		switch {
+		case st.Reduce != nil && len(st.Reduce.Paired) > 0:
+			inner, innerOwner = map[string]bool{}, ref
+			for _, p := range st.Reduce.Paired {
+				inner[p.Ref] = true
+			}
+		case st.Reduce != nil || st.Classic != nil:
+			inner, innerOwner = nil, ""
+		}
+		for _, u := range st.Uses() {
+			walk(u, innerOwner, inner)
 		}
 	}
-	walk(ref)
-	var out []string
-	for r := range seen {
-		if _, ok := g.Expr(r, 0); ok {
-			if _, isStep := g.Steps[r]; !isStep {
-				out = append(out, r)
-			}
-		}
+	walk(ref, "", nil)
+	out := make([]string, 0, len(found))
+	for r := range found {
+		out = append(out, r)
 	}
 	sort.Strings(out)
 	return out

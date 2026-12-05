@@ -1154,7 +1154,8 @@ func (p *prepared) checkPromQL(r *rules.Rule, name, expr string, before time.Dur
 // queries and expressions at most; each query's relativeTimeRange within
 // backtestReach; and each query the replay asks, PromQL or LogQL, as a
 // rule's query is held, read back as far again as its relativeTimeRange
-// ends before the evaluation, and, of a reduce over LogQL, as its window;
+// ends before the evaluation, and, of a reduce over LogQL or a range query
+// a paired reduce reads, as its window;
 // and each data source query a day further back again, as the replay asks
 // it when it returns nothing (backtestNoData). Its expressions are worked
 // out by Lapilli, and read nothing. A refusal
@@ -1179,9 +1180,20 @@ func (p *prepared) checkGraph(r *rules.Rule) string {
 		}
 	}
 	slices.Sort(refs)
+	// A range query a reduce over Prometheus and Loki points together reads
+	// is asked from its window before the evaluation, and a step more, its
+	// start rounded down to its grid.
+	reach := map[string]time.Duration{}
+	for _, st := range g.Steps {
+		if st.Reduce != nil {
+			for _, ps := range st.Reduce.Paired {
+				reach[ps.Ref] = max(reach[ps.Ref], ps.Window+ps.Step)
+			}
+		}
+	}
 	for _, ref := range refs {
 		expr, _ := g.Expr(ref, r.AskStep(ref))
-		before := g.Shift[ref]
+		before := g.Shift[ref] + reach[ref]
 		query := name + "'s query " + clip(verdict.Clean(ref), 100)
 		if g.Logs != "" || g.Aside[ref] != "" {
 			if a, ok := g.Asks[ref]; ok && a.Logs {
