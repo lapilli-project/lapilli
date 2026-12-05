@@ -1376,6 +1376,7 @@ func condition(ctx context.Context, h History, r rules.Rule, from, to time.Time,
 	var failed error
 	limits := mathLimits(both)
 	limits.Points = seriesPoints(g)
+	limits.Ctx = ctx
 	for _, c := range chunks(start.Add(-warmup(g, step)), to, step) {
 		// The queries of one day are asked for together.
 		answers := make([][]prom.Series, len(refs))
