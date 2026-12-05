@@ -121,7 +121,7 @@ func TestLogReduceMode(t *testing.T) {
 		want     string // at 19:01, then at 19:03 (19:02:20 to 19:02:50: all NaN)
 	}{
 		{"count", "", "31 31"},
-		{"count", "dropNN", fmt.Sprintf("23 0")},
+		{"count", "dropNN", "23 0"},
 		{"count", "replaceNN", "31 31"},
 		{"sum", "", "NaN NaN"},
 		{"sum", "dropNN", fmt.Sprintf("%g 0", numbers)},
