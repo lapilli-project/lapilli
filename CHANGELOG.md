@@ -34,8 +34,16 @@ Before upgrading:
   `serve.ledger.copiesBeforeUpgrade` and `grafanaMathLimit`: a values file
   kept from before (`--reuse-values`) gets their defaults. `grafanaMathLimit`
   is empty, or a whole number of bytes, 0 or more: a quantity (`1Gi`), a
-  fraction or a quoted number fails the chart, as it would have been read as
-  0, which is no limit.
+  fraction or any string but one of digits fails the chart, as it would have
+  been read as 0, which is no limit; a number quoted (`"1073741824"`, or
+  `--set-string`) is that number. `serve.ledger.copiesBeforeUpgrade` is left
+  out when `""`, a string of digits is its number, and any other string
+  fails the chart, not read as 0, which keeps no copy.
+- A goal in `--config` whose severity isn't plain text (a comma or a
+  character that reads as one, a control, line-break or direction character,
+  an odd space) is skipped, and the config's status says why: the rest of the
+  file applies, as the others of a file do. Write a list as `critical: [P1,
+  P2]`, not as one severity `"P1, P2"`.
 - The action's new inputs (`by-week`, `room`, `fail-room`, `incident`,
   `sweep`, `intervals`) are off by default.
 
@@ -79,11 +87,13 @@ Before upgrading:
   in the UI of a name the file declares for another team says on its page
   and in the list that the file's is skipped. A severity is plain text now,
   in the file too, with no space but a plain one, none at either end and no
-  comma (the form lists severities by commas), and the pages show each in
+  comma or character that reads as one (U+201A, U+FF0C, U+3001 and the
+  like: the form lists severities by commas), and the pages show each in
   its own `<bdi>`. A team's editors can't pass the 10 of a team's by moving
   goals between the teams they edit: a goal moved to a team is counted
   there. `/api/v1/goals/{name}` says "no such goal" where there is none, and
-  a name with spaces round it is made as it is trimmed
+  a name with spaces round it, in the path or the body, is trimmed the same
+  for GET, PUT and DELETE
   ([docs/design/goals.md](docs/design/goals.md)). No schema step.
 - One incident in a pull request's backtest, through `lapilli serve` too:
   `lapilli verdict --incident ID --compare --markdown` writes the comparison

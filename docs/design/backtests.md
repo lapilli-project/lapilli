@@ -1065,7 +1065,13 @@ How much can a holder make Lapilli read, fetch, keep or judge?
   an incident and a sweep. A pull request can ask so, a
   name at a time, whether serve runs a rule of that name, as a refusal
   tells a uid at a time whether one is in effect: each a backtest of the
-  entry's hour; and whether a rule over that time is, as parsed, the one
+  entry's hour. A name guessed tells a little more in the one-incident
+  view: a pull request that holds a rule of that name takes the name out of
+  serve's own rules there, so whether a rule of serve's caught an incident
+  the change loses (`serve_caught`) answers for the rest without it, and
+  tells whether that rule was one of those that caught it. That is the
+  same name at a time, bounded by the same hour of each entry's token, and
+  gives no delay, no rule's labels and nothing of its firings. And whether a rule over that time is, as parsed, the one
   the pull request leaves alone, a rule at a time. A pull request can't
   make its rule count by serve's record of another: two are one only
   where Prometheus and MetricsQL read them alike, and what either may

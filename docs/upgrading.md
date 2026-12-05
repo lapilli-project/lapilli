@@ -133,6 +133,12 @@ the Goals page and over `POST /api/v1/goals`, beside the file's, and what
 - A goal's name is unique across the UI's and the file's, and the lists of
   severities goals count as critical stay four in all, the UI's and the file's
   together.
+- A goal whose severity isn't plain text is skipped, and the config's status
+  says so: the rest of the file applies. A severity has no comma (nor a
+  character that reads as one, such as `，`, `、` or `‚`), no control,
+  line-break or direction character, and no space but a plain one, none at
+  either end. Write a list as `critical: [P1, P2]`, never as one severity
+  `"P1, P2"`.
 
 ## Before an upgrade that changes the schema
 
