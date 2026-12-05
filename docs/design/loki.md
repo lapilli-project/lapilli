@@ -841,8 +841,11 @@ evaluations fall. `LkMixedPairedNaN` fails with today's `sse.apply`.
   `down(T-lag-window)` to `down(T-lag)` for Prometheus and to `up(T-lag)`
   for Loki. `pairedBatches` cuts the evaluations of a chunk (`evalGrid`:
   from where the alerts are worked out, as often as the group is) into
-  batches of `reducePoints / (step / finest)`, each source's range from
-  its window at the batch's first evaluation to its window at the last.
+  batches of the evaluations within `reducePoints` points at the finest step
+  (a span, not a count of evaluations: with a group interval longer than
+  `--step` the evaluations are further apart, and a count by the step held
+  up to eight times the points), each source's range from its window at the
+  batch's first evaluation to its window at the last.
   `ranges` lists them (`askedRange.paired`), `queries` plans them as shared
   requests (a request's start and end are in milliseconds now, as a 1.5s
   grid needs; a replay's own are whole seconds, but for a `query_offset` or
@@ -887,6 +890,14 @@ evaluations fall. `LkMixedPairedNaN` fails with today's `sse.apply`.
   10,000 points at the finest step, and the window's 600), at most about
   21,000 for any rule (no window Grafana asks is over 11,000), and each
   answer is within `--max-samples` as every answer of the client is.
+- **After review.** A paired reduce is worked out only at an evaluation its
+  batch was asked for (`ensure`), never at the steps between, where a reduce
+  over several steps reads the steps under it; a reduce over a paired reduce
+  has no window and passes each value through, with its mode, as Grafana
+  does for a number (states.md, section 6). `Plan` agrees with the batches
+  by span (`TestPairedBatchesBySpanLongInterval`: an interval of 10m at a
+  step of 1m, 1s points, 600s window, 9 batches of 17 evaluations a day, not
+  one of 144).
 - **Still the same.** The estimate for items that carry no points
   (`Limits.Points`, a flat 88 bytes a pair) is still what every rule that
   isn't paired uses: step 2 expected it to go, and it stays for them. The

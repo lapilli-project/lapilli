@@ -108,7 +108,8 @@ func (a Ask) PromQL(scrape time.Duration) string {
 // 13.3: 1s for 10m, 2s for 6h, 10s for a day. A query whose interval is
 // $__rate_interval is asked at its rate interval (rateInterval), with the
 // data source's own scrape interval, scrape, and the factor doesn't come
-// into it. Any other is multiplied by the query's intervalFactor (0 is 1;
+// into it. A step that times its factor overflows a duration is 0 (Grafana
+// wraps it, and Prometheus refuses what that comes to). Any other is multiplied by the query's intervalFactor (0 is 1;
 // intervalFactorOf): grafana-prometheus-datasource, pkg/promlib/models,
 // CalculatePrometheusInterval, which multiplies the larger of the
 // calculated and the safe interval, and returns the rate interval as it is.
@@ -143,13 +144,23 @@ func resolutionOf(model map[string]any, span, scrape time.Duration) time.Duratio
 		return rateInterval(res, scrape)
 	}
 	if f, err := intervalFactorOf(model); err == nil && f > 1 {
+		if res > time.Duration(math.MaxInt64/f) {
+			// Grafana's product wraps, and Prometheus refuses the step it
+			// comes to (or answers at one nothing like the query's).
+			return 0
+		}
 		res *= time.Duration(f)
 	}
 	return res
 }
 
-// maxIntervalFactor is the largest intervalFactor a replay takes: a step
-// of an hour at the least, times it, stays well within a duration.
+// promMaxPoints is the most points Prometheus answers a range query with
+// (web/api/v1/api.go).
+const promMaxPoints = 11000
+
+// maxIntervalFactor is the largest intervalFactor a replay takes. A step
+// times it can still overflow a duration (resolutionOf says so, with 0):
+// the factor alone is bounded so that a float of it is exact.
 const maxIntervalFactor = 1 << 20
 
 // intervalFactorOf is a query's intervalFactor as Grafana's Prometheus data
@@ -214,8 +225,12 @@ func rateInterval(interval, scrape time.Duration) time.Duration {
 	return max(interval+scrape, 4*scrape)
 }
 
-// isRateVar reports whether a query's interval is $__rate_interval.
-func isRateVar(s string) bool { return s == "$__rate_interval" || s == "${__rate_interval}" }
+// isRateVar reports whether a query's interval is $__rate_interval or
+// $__rate_interval_ms (isRateIntervalVariable, promlib models/query.go),
+// each also written ${...}.
+func isRateVar(s string) bool {
+	return s == "$__rate_interval" || s == "${__rate_interval}" || s == "$__rate_interval_ms" || s == "${__rate_interval_ms}"
+}
 
 // macros is a Prometheus query with the variables Grafana's Prometheus data
 // source puts in it before asking, as Grafana 13.3 was measured to: the
@@ -296,14 +311,14 @@ func roundInterval(d time.Duration) time.Duration {
 		upTo float64
 		to   time.Duration
 	}{
-		{15, 10 * time.Millisecond}, {35, 20 * time.Millisecond}, {75, 50 * time.Millisecond},
+		{10, time.Millisecond}, {15, 10 * time.Millisecond}, {35, 20 * time.Millisecond}, {75, 50 * time.Millisecond},
 		{150, 100 * time.Millisecond}, {350, 200 * time.Millisecond}, {750, 500 * time.Millisecond},
 		{1500, time.Second}, {3500, 2 * time.Second}, {7500, 5 * time.Second}, {12500, 10 * time.Second},
 		{17500, 15 * time.Second}, {25000, 20 * time.Second}, {45000, 30 * time.Second}, {90000, time.Minute},
 		{210000, 2 * time.Minute}, {450000, 5 * time.Minute}, {750000, 10 * time.Minute}, {1050000, 15 * time.Minute},
 		{1500000, 20 * time.Minute}, {2700000, 30 * time.Minute}, {5400000, time.Hour}, {9000000, 2 * time.Hour},
 		{16200000, 3 * time.Hour}, {32400000, 6 * time.Hour}, {86400000, 12 * time.Hour},
-		{604800000, 24 * time.Hour}, {1814400000, 7 * 24 * time.Hour}, {3628800000, 30 * 24 * time.Hour},
+		{604800000, 24 * time.Hour}, {1814400000, 7 * 24 * time.Hour}, {math.Nextafter(63072000000, 0), 30 * 24 * time.Hour},
 	} {
 		if ms <= r.upTo {
 			return r.to

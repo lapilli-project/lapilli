@@ -2,6 +2,7 @@ package replay
 
 import (
 	"context"
+	"math"
 	"slices"
 	"sort"
 	"sync"
@@ -133,10 +134,12 @@ type pairedBatch struct {
 }
 
 // pairedBatches are the batches of the evaluations in a chunk of the
-// replay's steps (on says which of its steps are evaluations): as many
-// evaluations as hold reducePoints points a series beyond a window, at the
-// finest of the paired steps, as a Loki reduce's batch is (logBatches). It
-// is what Condition asks and what Plan counts.
+// replay's steps (on says which of its steps are evaluations): the
+// evaluations within a span of reducePoints points at the finest of the
+// paired steps, so a range holds about reducePoints points a series beyond a
+// window, however far apart the evaluations are (a group's interval longer
+// than the step puts fewer of them in a batch). It is what Condition asks
+// and what Plan counts.
 func pairedBatches(srcs []pairedSource, c [2]time.Time, step time.Duration, on func(time.Time) bool) []pairedBatch {
 	if len(srcs) == 0 {
 		return nil
@@ -145,7 +148,10 @@ func pairedBatches(srcs []pairedSource, c [2]time.Time, step time.Duration, on f
 	for _, s := range srcs {
 		finest = min(finest, s.Step)
 	}
-	size := max(reducePoints/max(int(step/finest), 1), 1)
+	span := time.Duration(math.MaxInt64)
+	if finest < span/reducePoints {
+		span = time.Duration(reducePoints) * finest
+	}
 	var evals []time.Time
 	for at := c[0]; !at.After(c[1]); at = at.Add(step) {
 		if on(at) {
@@ -153,8 +159,13 @@ func pairedBatches(srcs []pairedSource, c [2]time.Time, step time.Duration, on f
 		}
 	}
 	var out []pairedBatch
-	for i := 0; i < len(evals); i += size {
-		b := pairedBatch{first: evals[i], last: evals[min(i+size, len(evals))-1]}
+	for i := 0; i < len(evals); {
+		j := i + 1
+		for j < len(evals) && evals[j].Sub(evals[i]) < span {
+			j++
+		}
+		b := pairedBatch{first: evals[i], last: evals[j-1]}
+		i = j
 		for k, s := range srcs {
 			lo, _ := s.window(b.first)
 			_, hi := s.window(b.last)
@@ -369,8 +380,10 @@ func (p *pairedHolder) reduce(rd *rules.Reduce, g *rules.Graph, at time.Time, ru
 	var out sse.Set
 	for _, it := range in {
 		if it.Pts == nil {
-			// A number passes through a reduce.
-			out = append(out, sse.Item{Labels: it.Labels, Key: it.Key, V: it.V})
+			// A number passes through a reduce, its mode applied.
+			if v, ok := passNumber(rd.Mode, rd.Replace, it.V); ok {
+				out = append(out, sse.Item{Labels: it.Labels, Key: it.Key, V: v})
+			}
 			continue
 		}
 		if v, ok := reduceMode(rd.Fn, rd.Mode, rd.Replace, it.Pts.V); ok {

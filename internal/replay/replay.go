@@ -1385,7 +1385,9 @@ func condition(ctx context.Context, h History, r rules.Rule, from, to time.Time,
 	past := map[string]map[string][]point{}
 	var reduces []string
 	for _, ref := range slices.Sorted(maps.Keys(g.Steps)) {
-		if g.Steps[ref].Reduce != nil && len(g.Steps[ref].Reduce.Paired) == 0 {
+		// A reduce over numbers (Window 0) remembers nothing: it passes
+		// each through, so it is worked out when it is asked for.
+		if rd := g.Steps[ref].Reduce; rd != nil && len(rd.Paired) == 0 && rd.Window > 0 {
 			reduces = append(reduces, ref)
 		}
 	}
@@ -1508,6 +1510,11 @@ func condition(ctx context.Context, h History, r rules.Rule, from, to time.Time,
 			// one, whatever else it gives.
 			run := sse.NewRun(limits)
 			var evalErr error
+			pairedAsked := false
+			// lost are the series a reduce in dropNN mode left no value,
+			// by step: Grafana keeps them, and a threshold over them, as
+			// results with no value, which are NoData for that series.
+			lost := map[string]sse.Set{}
 			var eval func(ref string) sse.Set
 			eval = func(ref string) sse.Set {
 				if s, ok := memo[ref]; ok {
@@ -1543,10 +1550,17 @@ func condition(ctx context.Context, h History, r rules.Rule, from, to time.Time,
 						}
 						s = append(s, sse.Item{Labels: it.Labels, Key: it.Key, V: v})
 					}
+					lost[ref] = lost[st.Threshold.Input]
 				case st.Reduce != nil && len(st.Reduce.Paired) > 0:
 					// Over Prometheus and Loki points together: the steps
 					// under it are worked out on the series Grafana pairs
 					// by time, not at this step alone.
+					// Only at an evaluation its batch was asked for: not at the
+					// steps between, where a reduce over several steps
+					// reads it.
+					if !pairedAsked {
+						break
+					}
 					var err error
 					if s, err = paired.reduce(st.Reduce, g, at, run, eval); err != nil {
 						s = nil
@@ -1557,6 +1571,14 @@ func condition(ctx context.Context, h History, r rules.Rule, from, to time.Time,
 							}
 						case failed == nil:
 							failed = fmt.Errorf("at %s, %w", at.UTC().Format(time.RFC3339), err)
+						}
+					}
+				case st.Reduce != nil && st.Reduce.Window == 0:
+					// Grafana passes a number through a reduce, whatever
+					// the reducer: only its mode maps it.
+					for _, it := range eval(st.Reduce.Input) {
+						if v, ok := passNumber(st.Reduce.Mode, st.Reduce.Replace, it.V); ok {
+							s = append(s, sse.Item{Labels: it.Labels, Key: it.Key, V: v})
 						}
 					}
 				case st.Reduce != nil:
@@ -1570,11 +1592,8 @@ func condition(ctx context.Context, h History, r rules.Rule, from, to time.Time,
 							k = key(it.Labels)
 						}
 						pts := append(past[ref][k], point{t, it.V})
-						for len(pts) > 0 && pts[0].t <= t-int64(rd.Window/time.Second) && rd.Window > 0 {
+						for len(pts) > 0 && pts[0].t <= t-int64(rd.Window/time.Second) {
 							pts = pts[1:]
-						}
-						if rd.Window == 0 {
-							pts = pts[len(pts)-1:]
 						}
 						past[ref][k] = pts
 						vs := make([]float64, len(pts))
@@ -1582,9 +1601,11 @@ func condition(ctx context.Context, h History, r rules.Rule, from, to time.Time,
 							vs[i] = p.v
 						}
 						// A series dropNN leaves with no value has none: it is
-						// not in the step's results.
+						// not in the step's values, and is lost.
 						if v, ok := reduceMode(rd.Fn, rd.Mode, rd.Replace, vs); ok {
 							s = append(s, sse.Item{Labels: it.Labels, Key: it.Key, V: v})
+						} else {
+							lost[ref] = append(lost[ref], sse.Item{Labels: it.Labels, Key: it.Key})
 						}
 					}
 				case st.Classic != nil:
@@ -1622,6 +1643,7 @@ func condition(ctx context.Context, h History, r rules.Rule, from, to time.Time,
 					return nil, err
 				}
 			}
+			pairedAsked = true
 			cond := eval(g.Cond)
 			if failed != nil {
 				return nil, failed
@@ -1661,8 +1683,12 @@ func condition(ctx context.Context, h History, r rules.Rule, from, to time.Time,
 			if err != nil {
 				return nil, err
 			}
+			var noValue []map[string]string
+			for _, it := range lost[g.Cond] {
+				noValue = append(noValue, it.Labels)
+			}
 			var now []heldAt
-			if unknown && len(noData) == 0 && len(cond) == 0 {
+			if unknown && len(noData) == 0 && len(cond) == 0 && len(noValue) == 0 {
 				// Nothing to say: a query the condition reads has no
 				// history yet. The alerts stay as they are.
 				now = held.firing()
@@ -1670,7 +1696,7 @@ func condition(ctx context.Context, h History, r rules.Rule, from, to time.Time,
 				// Each result is its own alert, told apart by its labels as
 				// Grafana's state cache tells them apart: the metric's name
 				// among them. Only the labels written leave the name out.
-				now = held.eval(at, cond, noData)
+				now = held.evalSeries(at, cond, noData, noValue)
 			}
 			if !at.Before(from) {
 				for _, s := range now {
@@ -2182,6 +2208,22 @@ func reduceMode(fn, mode string, replace float64, vs []float64) (v float64, ok b
 		return v, true
 	}
 	return reduce(fn, vs), true
+}
+
+// passNumber is a number a reduce passes through, as Grafana does whatever
+// the reducer (ReduceCommand.Execute, case mathexp.Number): its mode's
+// mapper applied to it and nothing else. replaceNN puts its number in place
+// of NaN and infinities; dropNN leaves such a number out (ok is false).
+func passNumber(mode string, replace, v float64) (float64, bool) {
+	if math.IsNaN(v) || math.IsInf(v, 0) {
+		switch mode {
+		case "replaceNN":
+			return replace, true
+		case "dropNN":
+			return 0, false
+		}
+	}
+	return v, true
 }
 
 func key(l map[string]string) string { return sse.PairKey(l) }

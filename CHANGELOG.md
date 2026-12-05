@@ -43,7 +43,20 @@ Before upgrading:
     meets a NaN can fire, or stop firing;
   - a reduce of a LogQL range query, or over math, applies its `dropNN` or
     `replaceNN` mode, which it only read before, so such a rule can fire, or
-    stop firing.
+    stop firing;
+  - a reduce over a number passes it through, whatever its reducer: a `count`
+    over math of an instant query is the value (it was 1), and a reduce over
+    a reduce is the value below, so such a rule can fire, or stop firing;
+  - a series a `dropNN` reduce leaves no value for is NoData for that series
+    (with `noDataState: Alerting` it fires), where it was left out;
+  - a rule is listed as not replayed whose query's step times its
+    `intervalFactor` overflows, or whose range query asks Prometheus for more
+    than 11,000 points (at the default 1s and 43,200 points: a window of 3.06 to
+    4.58 hours, 6.1 to 10.7 hours, 3.8 to 5.7 days, 7.6 to 11.5 days, among
+    others): Grafana's query fails at every evaluation of it; a replay judged it
+    before;
+  - a query whose `interval` is `$__rate_interval_ms` is asked at the rate
+    interval.
 - An impact signal's record starts on the first whole day after its data,
   not the first whole week: the firings between were unjudged and are
   judged, so counts can grow.
@@ -462,11 +475,41 @@ Before upgrading:
   replay works a reduce out itself (a reduce of a LogQL range query, and a
   reduce over math). `replaceNN` now puts its number in place of NaN and
   infinities before reducing and in place of a NaN result, and `dropNN`
-  leaves them out and takes a NaN result as no value for that series, as
-  Grafana does. A reduce of no points is Grafana's: `count` and `sum` are 0,
+  leaves them out and takes a NaN result as no value for that series, which
+  Grafana makes NoData for that series alone, beside the other series'
+  states, moved by the rule's `noDataState` (so with `Alerting` it fires),
+  when the condition is the reduce or a threshold over it; through math it
+  isn't carried (ROADMAP). A reduce of no points is Grafana's: `count` and `sum` are 0,
   the others NaN. A rule that reduces a window with a NaN in it by
   `replaceNN` or `dropNN` could fire where the replay didn't, or the other
   way.
+- A Grafana reduce over a number passes it through as Grafana does
+  (`ReduceCommand.Execute`: only its mode applied, whatever the reducer), as
+  the replay reduced it across the evaluations before: a reduce over a
+  reduce (a reduce over math over a paired reduce gave the `min` of the
+  last evaluations' values, not the value), and `count` over math of an
+  instant query (1, where Grafana gives the value). A reduce's window is the
+  range queries under it down to a reduce or an instant query.
+- The batches of a paired reduce's points are cut by span, `reducePoints`
+  points at the finest step, not by a count of evaluations by `--step`: with
+  a group interval longer than the step a range held up to eight times the
+  points the design allows (an interval of 10m, 1s points and a window of
+  600s asked 86,401 points a series in one range), and `Plan` counts the
+  requests that makes.
+- A range query whose step times its `intervalFactor` overflows a duration
+  (an `interval` of 3h times 2^20) is listed as not replayed, with why:
+  Grafana's step wraps and Prometheus refuses the query. So is one whose
+  window over its step is over 11,000 points, which Prometheus refuses
+  (`exceeded maximum resolution of 11,000 points per timeseries`) and
+  Grafana's rounded step can ask for wherever rounding takes the step below
+  the window over 11,000: at an alert query's defaults (1s, 43,200 points) a
+  window of 3.06 to 4.58 hours, 6.1 to 10.7 hours, 15.3 to 22.9 hours, 3.8 to
+  5.7 days or 7.6 to 11.5 days, among others. Grafana's query fails at every
+  evaluation of such a rule.
+  `roundInterval` is `gtime.RoundInterval` at the ends it differed (10ms and
+  under is 1ms, and over 42 days it is 30 days up to two years).
+- `$__rate_interval_ms` and `${__rate_interval_ms}` as a query's `interval`
+  are rate variables, as `$__rate_interval` is.
 - A Grafana range query's step followed Grafana's `Calculate` only when the
   window over `maxDataPoints`, rounded, was above its `interval` or
   `intervalMs`: Grafana takes the rounded window whenever the window over

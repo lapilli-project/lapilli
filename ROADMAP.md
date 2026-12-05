@@ -204,6 +204,17 @@ Grafana in `test/e2e/loki.sh` (0.76; [docs/design/states.md](docs/design/states.
   replayed now, and with the math bound (a tenth of `--max-samples`) refuse
   rules with many series that are replayed now: its own decision, not made
   in 0.76.
+- `utcOffsetSec` outside the paired path. A reduce of one Prometheus range
+  query is asked as a subquery, whose points Prometheus puts on multiples
+  of the step since the epoch, so an offset that the step doesn't divide (an
+  `interval` of 7s with an hour's offset) isn't followed: the points are
+  those of the epoch's grid, not Grafana's, which only the paired reduce
+  asks on.
+- A reduce in `dropNN` mode that leaves a series no value is NoData for that
+  series alone in Grafana, beside the others' states: carried when the
+  condition is the reduce or a threshold over it, not through math (Grafana's
+  math keeps a value of none through its steps, which Lapilli's doesn't
+  hold), nor for a paired reduce, which is still refused.
 - The math estimate counts a range query's points at its scrape interval,
   where Grafana counts the points of its series, which an alert's query has
   at its step (1s): to be measured, against a real Grafana.
