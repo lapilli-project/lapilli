@@ -247,6 +247,9 @@ func (r Rule) parsedGrafana() (string, bool) {
 			// A data source the replay doesn't read: all of its model, but
 			// what Grafana fills in or only names, as it is filled in.
 			m := maps.Clone(model)
+			if m == nil {
+				m = map[string]any{} // a query with no model at all
+			}
 			delete(m, "refId")
 			delete(m, "datasource")
 			if h, has := m["hide"]; has && !truthy(h) {

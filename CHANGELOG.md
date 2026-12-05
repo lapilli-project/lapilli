@@ -53,7 +53,9 @@ Before upgrading:
 - `--grafana-math-limit BYTES` (the chart's `grafanaMathLimit`), for
   `lapilli verdict` and `lapilli serve`: the most memory a step of a
   Grafana rule's math is let, estimated as Grafana 13.1 and later estimate
-  it, from the labels' bytes and 500 a pair, before any pair is made. 1
+  it, from the labels' bytes and 500 a pair (and, of math over range
+  queries, 40 bytes a point, 88 more a pair when both sides are series),
+  before any pair is made. 1
   GiB by default as Grafana's own; 0 for none, as 13.0 and before, or a
   server set so. A step past it is Grafana's Error (see Changed).
 - Goals can be made in the UI: "Add a goal" on the Goals page, a page for
@@ -127,7 +129,9 @@ Before upgrading:
   around its own (nine at most), and its own number with each `for`, each pair
   a replay of its own within `--timeout`, and `--compare --sweep-changed`
   sweeps a Grafana rule that moves its number, its `for` or both, the rule
-  before a row of its own. The report says the grid is a cross (`"grid":
+  before a row of its own (a rule that differs otherwise in what fires, as
+  by an `unloadEvaluator`, or `hide`, `format` or `queryType` of a query, is
+  another rule, not one swept). The report says the grid is a cross (`"grid":
   "cross"` in the JSON), in `lapilli serve`'s number and for tab too, in every
   language. A condition with more than one number, or none, sweeps its `for`
   alone, saying why
@@ -297,11 +301,14 @@ Before upgrading:
   each pairs nothing, as in Grafana. Two results that differ only by name
   are two alerts, each with its own state, as in Grafana's state cache; the
   labels Lapilli writes leave the name out, as before. Series are paired by a key a NUL in a label can't
-  forge, and what the join does is counted by the lanes it walks and keys
-  it builds, with one hashed index of a side shared by every lane that cuts
-  it to the same names, so sets made to defeat the index stop at the bound
-  and take the memory they are charged ([docs/design/states.md](docs/design/states.md),
-  section 6).
+  forge, and what the join does is counted by the lanes it walks, the keys
+  it builds and the entries of an index's bucket it walks (counted before
+  it walks them), with one hashed index of a side shared by every lane that
+  cuts it to the same names. The index hashes each name and value after its
+  length, so no label set's bytes are another's and label values made to
+  share a bucket don't; and a bucket that is full anyway, of series that do
+  share the labels it is cut by, stops at the bound as its pairs do
+  ([docs/design/states.md](docs/design/states.md), section 6).
 - A Grafana rule's evaluation that Grafana itself ends in an Error, which
   history shows (a condition that repeats labels, a step past its math
   memory limit), is replayed as its `execErrState` says: `Alerting`, `OK`
@@ -361,6 +368,9 @@ Before upgrading:
 
 ### Fixed
 
+- A Grafana rule with a query on a data source that isn't replayed, and no
+  `model` for it, panicked in `Parsed` (the comparison of two rules'
+  expressions, `--compare`) instead of being read.
 - The overview's heatmap shows a rule's whole name: it wraps within its cell
   and the row grows to fit, breaking between words and anywhere only in a
   long run without one, with a name column at least 8.5rem wide at 320 px, where
