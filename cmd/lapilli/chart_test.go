@@ -614,8 +614,9 @@ func TestChartMaxSamples(t *testing.T) {
 	}
 }
 
-// grafanaMathLimit is --grafana-math-limit, in both modes; none when empty,
-// and 0 is given as it is, for no limit.
+// grafanaMathLimit is --grafana-math-limit, in both modes; none when empty
+// or left out (a values file kept from before, as --reuse-values keeps it,
+// has no such key), and 0 is given as it is, for no limit.
 func TestChartGrafanaMathLimit(t *testing.T) {
 	parallel(t)
 	for _, mode := range [][]string{serveValues, {"--set", "prometheus.url=http://prometheus:9090", "--set", "rules.configMaps={rules}", "--set", "impact=up == 0"}} {
@@ -623,10 +624,62 @@ func TestChartGrafanaMathLimit(t *testing.T) {
 		if err != nil || strings.Contains(out, "--grafana-math-limit") {
 			t.Errorf("by default: %v\n%s", err, out)
 		}
+		out, err = helmTemplate(t, append(mode, "--set", "grafanaMathLimit=null")...)
+		if err != nil || strings.Contains(out, "--grafana-math-limit") {
+			t.Errorf("left out: %v\n%s", err, out)
+		}
 		for set, want := range map[string]string{"1073741824": "1073741824", "0": "0", "268435456": "268435456"} {
 			out, err = helmTemplate(t, append(mode, "--set", "grafanaMathLimit="+set)...)
 			if err != nil || !strings.Contains(out, `- "--grafana-math-limit=`+want+`"`) {
 				t.Errorf("grafanaMathLimit=%s: %v\n%s", set, err, out)
+			}
+		}
+		// A number in a values file is a float64 (1.073741824e+09 as text),
+		// which renders as the same whole number; so does 0.
+		file := filepath.Join(t.TempDir(), "values.yaml")
+		for yaml, want := range map[string]string{"1073741824": "1073741824", "1.073741824e+09": "1073741824", "1e9": "1000000000", "0": "0", "268435456.0": "268435456"} {
+			os.WriteFile(file, []byte("grafanaMathLimit: "+yaml+"\n"), 0o644)
+			out, err = helmTemplate(t, append(mode, "-f", file)...)
+			if err != nil || !strings.Contains(out, `- "--grafana-math-limit=`+want+`"`) {
+				t.Errorf("values file grafanaMathLimit: %s: %v\n%s", yaml, err, out)
+			}
+		}
+		for _, empty := range []string{"null", `""`, "~"} {
+			os.WriteFile(file, []byte("grafanaMathLimit: "+empty+"\n"), 0o644)
+			out, err = helmTemplate(t, append(mode, "-f", file)...)
+			if err != nil || strings.Contains(out, "--grafana-math-limit") {
+				t.Errorf("values file grafanaMathLimit: %s renders nothing: %v\n%s", empty, err, out)
+			}
+		}
+		// A string of digits alone, quoted or --set-string, is its number.
+		for _, args := range [][]string{{"--set-string", "grafanaMathLimit=1073741824"}, {"--set-string", "grafanaMathLimit=0"}, {"--set-string", "grafanaMathLimit=010"}} {
+			want := map[string]string{"grafanaMathLimit=1073741824": "1073741824", "grafanaMathLimit=0": "0", "grafanaMathLimit=010": "10"}[args[1]]
+			out, err = helmTemplate(t, append(slices.Clone(mode), args...)...)
+			if err != nil || !strings.Contains(out, `- "--grafana-math-limit=`+want+`"`) {
+				t.Errorf("%v: want --grafana-math-limit=%s: %v\n%s", args, want, err, out)
+			}
+		}
+		os.WriteFile(file, []byte("grafanaMathLimit: \"1073741824\"\n"), 0o644)
+		out, err = helmTemplate(t, append(slices.Clone(mode), "-f", file)...)
+		if err != nil || !strings.Contains(out, `- "--grafana-math-limit=1073741824"`) {
+			t.Errorf("a quoted number in a values file: %v\n%s", err, out)
+		}
+		// What int64 would make 0, which is no limit, fails the chart.
+		for _, args := range [][]string{
+			{"--set", "grafanaMathLimit=0.5"}, {"--set", "grafanaMathLimit=-1"}, {"--set", "grafanaMathLimit=1Gi"}, {"--set", "grafanaMathLimit=512MiB"},
+			{"--set-string", "grafanaMathLimit=1e9"}, {"--set-string", "grafanaMathLimit=1Gi"}, {"--set-string", "grafanaMathLimit=-1"}, {"--set-string", "grafanaMathLimit=99999999999999999999"}, {"--set", "grafanaMathLimit=true"},
+			{"--set", "grafanaMathLimit=1e30"},
+		} {
+			out, err = helmTemplate(t, append(mode, args...)...)
+			if err == nil || !strings.Contains(out, "grafanaMathLimit is a whole number of bytes") || strings.Contains(out, "--grafana-math-limit=") {
+				t.Errorf("%v: want a refusal: %v\n%s", args, err, out)
+			}
+		}
+		for _, yaml := range []string{`"1e9"`, "0.5", "1Gi", "512MiB", "-5"} {
+			os.WriteFile(file, []byte("grafanaMathLimit: "+yaml+"\n"), 0o644)
+			out, err = helmTemplate(t, append(mode, "-f", file)...)
+			if err == nil || !strings.Contains(out, "grafanaMathLimit is a whole number of bytes") {
+				t.Errorf("values file grafanaMathLimit: %s: want a refusal: %v\n%s", yaml, err, out)
 			}
 		}
 	}

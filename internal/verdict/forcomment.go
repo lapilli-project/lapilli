@@ -23,6 +23,13 @@ const UnreadHistory = "query failed: the history couldn't be read; the job's log
 // given to said, with the rule and the side, before or after. The rest is
 // as scrub gives it: where the history is taken out of it.
 func ForComment(c *Comparison, unread string, scrub func(string) string, said func(rule, side, why string)) {
+	// A Grafana rule's error says the labels of a series it read, or the
+	// limit serve was given: Lapilli's words for the kind of error instead.
+	for i := range c.Rules {
+		for _, rr := range []*RuleResult{c.Rules[i].Before, c.Rules[i].After} {
+			fixGrafanaWhy(rr)
+		}
+	}
 	for _, rep := range []*Report{c.Before, c.After} {
 		if rep == nil {
 			continue
@@ -33,6 +40,7 @@ func ForComment(c *Comparison, unread string, scrub func(string) string, said fu
 		}
 		for i := range rep.Rules {
 			r := &rep.Rules[i]
+			fixGrafanaWhy(r)
 			switch {
 			case r.Unsupported == "" || r.Unsupported == rules.Unfinished:
 			case strings.HasPrefix(r.Unsupported, rules.HistoryUnread):
@@ -45,6 +53,34 @@ func ForComment(c *Comparison, unread string, scrub func(string) string, said fu
 			}
 		}
 	}
+}
+
+// What a comment gives of why a Grafana rule's evaluation errs: one wording
+// to a kind of error, with no label of a series the rule read and no limit
+// the deployment was given.
+const (
+	grafanaWhyRepeated = "its condition gives two results of the same labels"
+	grafanaWhyLimit    = "a step of its math is estimated at more than Grafana's memory limit for one"
+	grafanaWhyOther    = "its evaluation ends in an Error"
+)
+
+// fixGrafanaWhy gives rr's GrafanaErrors the fixed wording of its kind
+// (its why is the one sse says, which names the labels of a series, or the
+// limit). It copies what it sets, as a rule's result may be shared.
+func fixGrafanaWhy(rr *RuleResult) {
+	if rr == nil || rr.GrafanaErrors == nil {
+		return
+	}
+	e := *rr.GrafanaErrors
+	switch {
+	case strings.HasPrefix(e.Why, "its condition gives two results"):
+		e.Why = grafanaWhyRepeated
+	case strings.Contains(e.Why, "--grafana-math-limit") || strings.HasPrefix(e.Why, "its math step"):
+		e.Why = grafanaWhyLimit
+	default:
+		e.Why = grafanaWhyOther
+	}
+	rr.GrafanaErrors = &e
 }
 
 // RecordingChanges are the recording rules that differ between was, those

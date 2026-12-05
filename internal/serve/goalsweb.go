@@ -50,8 +50,11 @@ func goalCellOf(l string, w goalWeek, loc *time.Location) goalCell {
 // goalRowView is a goal for a team on the Goals page: its last whole week
 // and its twelve whole weeks and the week under way, the earliest first.
 type goalRowView struct {
-	ID, Name, Team, Measure, Target, Critical string
-	EveryTeam, Declared                       bool
+	ID, Name, Team, Measure, Target string
+	// Critical are the severities counted as critical, each set apart
+	// as text of its own.
+	Critical            setApart
+	EveryTeam, Declared bool
 	// FileSkipped says the config file's goal of this name is skipped: the
 	// UI made this one for another team.
 	FileSkipped bool
@@ -240,7 +243,7 @@ func (s *Server) goalsOf(r *http.Request, only string) (goalsView, error) {
 			row.ID, seen[g.Name] = "goal-"+g.Name, true
 		}
 		if ledger.GoalMeasures[g.Measure].Critical {
-			row.Critical = strings.Join(g.CriticalOf(), ", ")
+			row.Critical = severitiesHTML(g.CriticalOf())
 		}
 		for _, w := range gl.Weeks {
 			row.Cells = append(row.Cells, goalCellOf(l, w, s.cfg.Loc))

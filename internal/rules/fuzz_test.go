@@ -64,6 +64,21 @@ groups:
 	if b, err := os.ReadFile(filepath.Join("testdata", "grafana-13.3.1-export.yaml")); err == nil {
 		f.Add(b)
 	}
+	// A query on another data source with no model at all.
+	f.Add([]byte(`apiVersion: 1
+groups:
+  - name: g
+    rules:
+      - uid: u
+        title: T
+        condition: C
+        data:
+          - {refId: A, datasourceUid: prom, model: {expr: up, instant: true}}
+          - {refId: B, datasourceUid: elsewhere}
+          - refId: C
+            datasourceUid: __expr__
+            model: {type: threshold, expression: A, conditions: [{evaluator: {type: lt, params: [1]}}]}
+`))
 	f.Fuzz(func(t *testing.T, b []byte) {
 		rs, err := Parse(b)
 		if err != nil {
@@ -71,6 +86,10 @@ groups:
 		}
 		for _, r := range rs {
 			_ = r.Key()
+			_, _ = r.Parsed()
+			if r.Graph != nil {
+				_ = SameGraph(r.Graph, r.Graph)
+			}
 			if r.For < 0 || r.KeepFiringFor < 0 || r.Interval < 0 {
 				t.Fatalf("a negative duration: %+v", r)
 			}

@@ -739,6 +739,12 @@ func checkGoals(gs []ledger.DeclaredGoal) error {
 	var all []ledger.Goal
 	for i := range gs {
 		g := &gs[i]
+		if err := ledger.CheckSeverities(g.Critical); err != nil {
+			// This goal alone is skipped, and said why: the rest of the
+			// file applies, as one with a goal of this kind did before.
+			g.Bad = err
+			continue
+		}
 		if err := ledger.CheckGoal(&g.Goal); err != nil {
 			return atLine(g.Line, err)
 		}

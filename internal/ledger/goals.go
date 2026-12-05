@@ -280,7 +280,7 @@ func CheckGoal(g *Goal) error {
 				return invalid("critical is %d severities at most, each %d bytes at most", MaxGoalCritical, MaxGoalSeverityLen)
 			}
 			if !plainSeverity(c) {
-				return invalid("a severity is plain text: no control, line-break, direction or odd space character")
+				return invalid(SeverityNotPlain)
 			}
 			if !slices.Contains(cs, c) {
 				cs = append(cs, c)
@@ -315,14 +315,38 @@ func CheckGoal(g *Goal) error {
 	return nil
 }
 
+// SeverityNotPlain is what a goal with a severity that isn't plain text is
+// refused with, or skipped with when a file declares it.
+const SeverityNotPlain = "a severity is plain text: no comma (or character that reads as one), control, line-break, direction or odd space character"
+
+// CheckSeverities checks each severity (as CheckGoal trims it) is plain
+// text, and no other: a goal with one that isn't is skipped from a file,
+// not the file refused.
+func CheckSeverities(cs []string) error {
+	for _, c := range cs {
+		if c = strings.TrimSpace(c); c != "" && !plainSeverity(c) {
+			return invalid(SeverityNotPlain)
+		}
+	}
+	return nil
+}
+
+// commaLike are the characters, besides ",", that read as a comma or as
+// one beside it: a severity holding one looks like a list of two. The
+// commas of other scripts, the small, full-width and vertical ones, and
+// the quotation marks and cedilla that are drawn as a comma.
+const commaLike = "\u00B8\u0326\u055D\u060C\u07F8\u1363\u1802\u1808\u201A\u201E\u2E32\u2E34\u2E41\u2E4C\u3001\uA4FE\uA60D\uA6F5\uFE10\uFE11\uFE50\uFE51\uFF0C\uFF64\U00010100"
+
 // plainSeverity reports whether a severity is valid UTF-8 with no control
 // character, no line or paragraph separator, no format character (the ones
 // that turn text round or hide it) and no space but U+0020, none of those
 // at either end: "critical" and "critical " (or with a no-break space) are
 // not two severities. A severity is now an editor's to write, and pages
-// show it among text of their own.
+// show it among text of their own, and the form lists severities by
+// commas: "sev, page" is two severities, never one, so no severity holds
+// a comma, nor a character that reads as one.
 func plainSeverity(s string) bool {
-	return utf8.ValidString(s) && !strings.HasPrefix(s, " ") && !strings.HasSuffix(s, " ") && strings.IndexFunc(s, func(r rune) bool {
+	return utf8.ValidString(s) && !strings.Contains(s, ",") && !strings.ContainsAny(s, commaLike) && !strings.HasPrefix(s, " ") && !strings.HasSuffix(s, " ") && strings.IndexFunc(s, func(r rune) bool {
 		return unicode.IsControl(r) || unicode.In(r, unicode.Cf, unicode.Zl, unicode.Zp) || unicode.Is(unicode.Zs, r) && r != ' '
 	}) < 0
 }

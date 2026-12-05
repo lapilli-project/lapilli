@@ -133,13 +133,19 @@ the Goals page and over `POST /api/v1/goals`, beside the file's, and what
 - A goal's name is unique across the UI's and the file's, and the lists of
   severities goals count as critical stay four in all, the UI's and the file's
   together.
+- A goal whose severity isn't plain text is skipped, and the config's status
+  says so: the rest of the file applies. A severity has no comma (nor a
+  character that reads as one, such as `，`, `、` or `‚`), no control,
+  line-break or direction character, and no space but a plain one, none at
+  either end. Write a list as `critical: [P1, P2]`, never as one severity
+  `"P1, P2"`.
 
 ## Before an upgrade that changes the schema
 
 - Read the changelog's entries for each release between the two. From
   0.12.0 on, the entry of a release that changes the schema says so, as
   0.55.0's does: **Ledger schema 022**, after 021.
-- **SQLite: serve keeps the copy.** From 0.75 on, a release that is about
+- **SQLite: serve keeps the copy.** From 0.76 on, a release that is about
   to upgrade a SQLite ledger copies it first, in `before-schema-NNN` beside
   `ledger.db` (NNN the schema it was at: `before-schema-021` before 021 to
   022), and starts the upgrade only once the copy is complete. A new

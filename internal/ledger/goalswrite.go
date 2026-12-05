@@ -139,6 +139,22 @@ func (l *Ledger) PutGoal(ctx context.Context, g Goal, by string, isNew bool) err
 				return invalid("there is no team %d", g.TeamID)
 			}
 		}
+		// A goal moved to a team (its editors may move it to another they
+		// edit) is one more of that team's: counted as one made is.
+		moved := !isNew && !g.EveryTeam && (have[i].EveryTeam || have[i].TeamID != g.TeamID)
+		if moved {
+			if _, limited := scopeOf(t.ctx); limited {
+				team := 0
+				for _, h := range have {
+					if !h.Declared && !h.EveryTeam && h.TeamID == g.TeamID {
+						team++
+					}
+				}
+				if team >= MaxTeamGoals {
+					return invalid("a team's editors make %d of its goals at most; an admin can make more", MaxTeamGoals)
+				}
+			}
+		}
 		if isNew {
 			var team, ui int
 			for _, h := range have {

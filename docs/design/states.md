@@ -835,14 +835,47 @@ Grafana errs.
   cut to the same names by several lanes is indexed once, under a 64-bit
   hash of its labels cut to those names, a hit checked against the labels,
   so memory is what the bound counted and not the labels' bytes again for
-  each lane. A key that tells label sets apart writes a NUL, or an `=` in a
-  name, as an escape, so no value forges another set's.
+  each lane. The hash is of each name and value written after its length,
+  so no label set's bytes are another's, whatever its values hold, and sets
+  can't be made to share a bucket (the seed is per run, as the hash's own).
+  Each entry of a bucket a series walks past the first is counted before it
+  is walked (the first is the lane's own unit: a well-formed pairing has
+  one entry, so an ordinary rule is counted as it was before walks were,
+  and the most series a side at the default bound is 120,000 for
+  `$A * 100 > 1`, 90,000 for `$A / $B > 1` and 40,000 for
+  `($A + $B) / ($A - $B) > 0.5`), so a bucket that is full anyway, of series
+  that share the labels it is cut by, stops at the bound as its pairs do.
+  What is hashed, and each entry compared, is counted by its bytes: a unit
+  for each whole kilobyte of the cut's names and values past its first, so
+  that labels of up to two kilobytes cost nothing more, and 200 series of
+  megabyte values through a chain of joins stop within a few joins. A key
+  that tells label sets apart
+  writes a NUL, or an `=` in a name, as an escape, so no value forges
+  another set's.
+- A backtest that has timed out stops at the next evaluation of a Grafana
+  condition, which looks at its context once an evaluation, and inside one:
+  the math's run looks at the same context every 4,096 units it is charged
+  (`Limits.Ctx`), and ends with the context's error, which is no Grafana
+  error and no bound.
+- `SameGraph` (which a pull request's sweep asks) holds each graph as
+  `Parsed` does, a query's `relativeTimeRange` with no `from` or no `to`
+  read as 0 as Grafana and the Graph do. What `Parsed` can't read (PromQL
+  its parser doesn't, a node it can't tell the fields of) is held as
+  written, so a graph is the same as itself and as another written alike
+  there, never "not the same" for being unread.
 
 **Grafana's limit, replayed.** `--grafana-math-limit BYTES`, 1 GiB by
 default as Grafana's, 0 for none (Grafana 13.0 and before, or a server set
 so). Each step's cost is estimated as Grafana estimates it, from the
 index, before any pair is made; past the limit the evaluation is Grafana's
-Error.
+Error. The estimate is, of a pair, the labels' bytes and 500 and, when an
+input of the math is an unreduced range query (series, to Grafana's math),
+40 bytes for each of its points, and 88 more when both inputs are series.
+A query's points are its window over the step Grafana asks it at (the
+greater of its resolution and the data source's scrape interval, 15s when
+not known: 240 for an hour), kept through a threshold or a math step, and
+none after a reduce or a classic condition, which give numbers. A Loki query
+is counted as numbers.
 
 **Grafana's errors the history shows.** Unlike a failed query (section 1,
 "Errors aren't replayed"), a condition that repeats labels and a step past
@@ -852,7 +885,13 @@ replay does as Grafana does by `execErrState`: `Alerting`, `OK` and
 `Error` makes no alert, as `--check-replay` leaves Grafana's error alerts
 out of what fired. The rule's replay says at how many evaluations it was
 in error, and why: "Grafana's evaluation errs at 37 evaluations: its
-condition gives two results labelled {pod="a"}".
+condition gives two results labelled {pod="a"}". In a comment on a pull
+request, which more people read than the job's log, the why is Lapilli's
+words for the kind of error ("its condition gives two results of the same
+labels", "a step of its math is estimated at more than Grafana's memory
+limit for one"), with no label of a series the rule read and no limit
+serve was given; a pull request's backtest says so in its report too
+(`docs/design/backtests.md`).
 
 **Lapilli's own bound.** One evaluation's math, its steps together, makes
 at most a tenth of `--max-samples` items (1,000,000 at the default), never

@@ -2,6 +2,51 @@
 
 ## [Unreleased]
 
+Backtests that say more of what they found. How much room a catch had: how
+far a rule's `for` or number could move and still catch the incident
+(`--room`), in a pull request's backtest too, failing it on little room when
+asked, and kept for each week by `lapilli serve`. The numbers around a
+change swept in a pull request (`--sweep-changed`), a Grafana rule's number
+swept, one incident backtested in a pull request, and how sure a backtest is
+(`--intervals`). The CLI's sweep, incident and weeks in `lapilli serve` and
+its MCP tools; goals made in the UI. A Grafana rule's math paired as Grafana
+pairs it, and Prometheus and Loki read together in one Grafana condition. A
+SQLite ledger copied before an upgrade of its schema.
+
+Before upgrading:
+- No schema change: the ledger stays at 036, and going back to 0.75.6 is its
+  image alone. From this release on, a SQLite ledger is copied before an
+  upgrade of its schema: one at 036 isn't, and one from before 0.72.0 is,
+  on its claim, which needs room for the copy (below).
+- A Grafana rule can be judged otherwise: math that pairs two sets of series
+  unevenly pairs them as Grafana does, so such a rule can fire, or stop
+  firing, where it didn't; an evaluation Grafana ends in an Error is
+  replayed as the rule's `execErrState` says; and the bound on its math is a
+  tenth of `--max-samples`, not 100,000 series a step.
+- An impact signal's record starts on the first whole day after its data,
+  not the first whole week: the firings between were unjudged and are
+  judged, so counts can grow.
+- The weekly digest works out the room of the week's catches, asking the
+  history for it: `--rooms=false` (the chart's `serve.rooms: false`) leaves
+  it out.
+- The chart gives serve's pod a startup probe on `/healthz`
+  (`serve.startupProbe.failureThreshold`, 180), and has `serve.rooms`,
+  `serve.ledger.copiesBeforeUpgrade` and `grafanaMathLimit`: a values file
+  kept from before (`--reuse-values`) gets their defaults. `grafanaMathLimit`
+  is empty, or a whole number of bytes, 0 or more: a quantity (`1Gi`), a
+  fraction or any string but one of digits fails the chart, as it would have
+  been read as 0, which is no limit; a number quoted (`"1073741824"`, or
+  `--set-string`) is that number. `serve.ledger.copiesBeforeUpgrade` is left
+  out when `""`, a string of digits is its number, and any other string
+  fails the chart, not read as 0, which keeps no copy.
+- A goal in `--config` whose severity isn't plain text (a comma or a
+  character that reads as one, a control, line-break or direction character,
+  an odd space) is skipped, and the config's status says why: the rest of the
+  file applies, as the others of a file do. Write a list as `critical: [P1,
+  P2]`, not as one severity `"P1, P2"`.
+- The action's new inputs (`by-week`, `room`, `fail-room`, `incident`,
+  `sweep`, `intervals`) are off by default.
+
 ### Added
 
 - A Grafana rule whose condition reads Prometheus and Loki together is
@@ -19,7 +64,9 @@
 - `--grafana-math-limit BYTES` (the chart's `grafanaMathLimit`), for
   `lapilli verdict` and `lapilli serve`: the most memory a step of a
   Grafana rule's math is let, estimated as Grafana 13.1 and later estimate
-  it, from the labels' bytes and 500 a pair, before any pair is made. 1
+  it, from the labels' bytes and 500 a pair (and, of math over range
+  queries, 40 bytes a point, 88 more a pair when both sides are series),
+  before any pair is made. 1
   GiB by default as Grafana's own; 0 for none, as 13.0 and before, or a
   server set so. A step past it is Grafana's Error (see Changed).
 - Goals can be made in the UI: "Add a goal" on the Goals page, a page for
@@ -39,7 +86,14 @@
   `0.8`, `0x1p-2` is `0.25`), as the file's is kept as written. A goal made
   in the UI of a name the file declares for another team says on its page
   and in the list that the file's is skipped. A severity is plain text now,
-  in the file too, with no space but a plain one and none at either end
+  in the file too, with no space but a plain one, none at either end and no
+  comma or character that reads as one (U+201A, U+FF0C, U+3001 and the
+  like: the form lists severities by commas), and the pages show each in
+  its own `<bdi>`. A team's editors can't pass the 10 of a team's by moving
+  goals between the teams they edit: a goal moved to a team is counted
+  there. `/api/v1/goals/{name}` says "no such goal" where there is none, and
+  a name with spaces round it, in the path or the body, is trimmed the same
+  for GET, PUT and DELETE
   ([docs/design/goals.md](docs/design/goals.md)). No schema step.
 - One incident in a pull request's backtest, through `lapilli serve` too:
   `lapilli verdict --incident ID --compare --markdown` writes the comparison
@@ -56,7 +110,11 @@
   this incident are as lapilli serve last judged them"). Where they can't be
   read for it (`left_alone: "not_known"`), only the catches of the rules that
   differ are shown, and nothing is said of the incident being missed both
-  ways, gained, or caught as soon. Of the hours it is replayed over, the
+  ways, gained, or caught as soon. Of the rules left alone, only a rule the
+  pull request holds is named, with how soon; that a rule `lapilli serve`
+  runs that the pull request doesn't hold caught it is said without its name
+  or delay (`serve_caught`), and with it how much sooner the first catch
+  comes isn't said (no `sooner_ns`). Of the hours it is replayed over, the
   comment and the report say nothing of other incidents in them, nor where
   they end. The recipe has
   `INCIDENT` (the action's `incident`), serve the request's `incident` and
@@ -93,7 +151,9 @@
   around its own (nine at most), and its own number with each `for`, each pair
   a replay of its own within `--timeout`, and `--compare --sweep-changed`
   sweeps a Grafana rule that moves its number, its `for` or both, the rule
-  before a row of its own. The report says the grid is a cross (`"grid":
+  before a row of its own (a rule that differs otherwise in what fires, as
+  by an `unloadEvaluator`, or `hide`, `format` or `queryType` of a query, is
+  another rule, not one swept). The report says the grid is a cross (`"grid":
   "cross"` in the JSON), in `lapilli serve`'s number and for tab too, in every
   language. A condition with more than one number, or none, sweeps its `for`
   alone, saying why
@@ -263,11 +323,30 @@
   each pairs nothing, as in Grafana. Two results that differ only by name
   are two alerts, each with its own state, as in Grafana's state cache; the
   labels Lapilli writes leave the name out, as before. Series are paired by a key a NUL in a label can't
-  forge, and what the join does is counted by the lanes it walks and keys
-  it builds, with one hashed index of a side shared by every lane that cuts
-  it to the same names, so sets made to defeat the index stop at the bound
-  and take the memory they are charged ([docs/design/states.md](docs/design/states.md),
-  section 6).
+  forge, and what the join does is counted by the lanes it walks, the keys
+  it builds and the entries of an index's bucket it walks past the first
+  (counted before it walks them; the first is what its lane's unit pays,
+  so a rule that pairs well is counted as it always was, and the most
+  series a side stays what it was: 120,000 for `$A * 100 > 1`, 90,000 for
+  `$A / $B > 1`, 40,000 for `($A + $B) / ($A - $B) > 0.5` at the default
+  bound), with one hashed index of a side shared by every lane that cuts it
+  to the same names. The index hashes each name and value after its length,
+  so no label set's bytes are another's and label values made to share a
+  bucket don't; and a bucket that is full anyway, of series that do share
+  the labels it is cut by, stops at the bound as its pairs do. What is
+  hashed or compared is counted by its bytes too: a unit for each whole
+  kilobyte of a cut's labels past its first, so labels of up to two
+  kilobytes cost what they did and a chain of joins over series with
+  megabyte values stops at the bound in a few joins, not hundreds, and the
+  bound is looked at against the backtest's deadline as it is counted, so a
+  backtest that times out stops in the middle of a heavy evaluation
+  ([docs/design/states.md](docs/design/states.md), section 6).
+- A Grafana rule is always the same graph as itself in a pull request's
+  sweep: a query whose `relativeTimeRange` has a `from` and no `to` (or the
+  other way) is read with the missing bound as 0, as Grafana does, and a
+  rule whose PromQL Lapilli's parser doesn't read (`rate(x[5m+1m])`) is
+  compared as written, where it was never the same as anything, itself
+  included, and so lost its sweep.
 - A Grafana rule's evaluation that Grafana itself ends in an Error, which
   history shows (a condition that repeats labels, a step past its math
   memory limit), is replayed as its `execErrState` says: `Alerting`, `OK`
@@ -277,7 +356,10 @@
   A rule's replay says how many evaluations erred and why (`Grafana's
   evaluation errs at 37 evaluations: its condition gives two results
   labelled {pod="a"}`), under "Grafana rules whose evaluation errs" and as
-  `grafana_errors` of a rule in `--json`.
+  `grafana_errors` of a rule in `--json`. A pull request's backtest gives
+  the why in fixed words for the kind of error (two results of the same
+  labels, a step past the memory limit), with no label of a series the rule
+  read and no limit, and its report keeps a listed set of a rule's fields.
 - The bound on a Grafana rule's math is set by `--max-samples`, not flat:
   one evaluation's math, its steps together, may make a tenth of it in
   items, 1,000,000 at its default and never fewer than 100,000, the pairs
@@ -327,6 +409,9 @@
 
 ### Fixed
 
+- A Grafana rule with a query on a data source that isn't replayed, and no
+  `model` for it, panicked in `Parsed` (the comparison of two rules'
+  expressions, `--compare`) instead of being read.
 - The overview's heatmap shows a rule's whole name: it wraps within its cell
   and the row grows to fit, breaking between words and anywhere only in a
   long run without one, with a name column at least 8.5rem wide at 320 px, where
