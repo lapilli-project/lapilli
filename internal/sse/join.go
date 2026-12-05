@@ -325,6 +325,31 @@ func (r *Run) chargeBytes(n, nl, nr int) error {
 	return nil
 }
 
+// Charge counts the n items a step makes without pairing (a function, a
+// negation, a threshold, a reduce, a comparison made to say 1 or 0) against
+// the run's bound, before it makes them, so that a chain of such steps is
+// refused at the bound as a chain of joins is. step is the step as it is
+// written, for the error; in is how many series it reads.
+func (r *Run) Charge(n int, step string, in int) error {
+	r.used += n
+	if r.used > r.lim.Items {
+		if len(step) > 80 {
+			step = step[:77] + "..."
+		}
+		return &TooManyError{Step: step, Left: in, Bound: r.lim.Items}
+	}
+	return nil
+}
+
+// chargeStep is Charge for the expression being worked out.
+func (r *Run) chargeStep(e Expr, in int) error {
+	if r == nil {
+		return nil
+	}
+	r.cur = e
+	return r.Charge(in, r.stepText(), in)
+}
+
 // Join pairs two sets as Grafana's math does, with the limits of no run
 // in particular (Limits{}): see Run.Join.
 func Join(l, r Set, f func(x, y float64) float64) (Set, error) {
