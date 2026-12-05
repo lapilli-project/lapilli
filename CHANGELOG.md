@@ -23,7 +23,14 @@ Before upgrading:
   firing, where it didn't; a threshold with an `unloadEvaluator` holds a
   firing until its value is past that number, so it can fire longer; a range
   query with an `intervalFactor` is asked at its step times the factor, so
-  its reduce can come out differently; a rule whose `unloadEvaluator` is on
+  its reduce can come out differently; a range query whose `interval` or
+  `intervalMs` isn't a round step (3s, 7s) and whose `maxDataPoints` is low
+  enough for the window over it to reach that step is asked at that window's
+  rounded step, which Grafana does and a replay took the larger of before
+  (a 3s interval over ten minutes at `maxDataPoints` 187: 2s, not 3s), so a
+  reduce that counts its points or a math over it can come out differently
+  (no rule at the default `intervalMs` of 1000 and `maxDataPoints` of 43,200
+  changes); a rule whose `unloadEvaluator` is on
   a threshold that isn't its condition, or whose factor isn't a whole number
   from 1, is listed as not replayed; an evaluation Grafana ends in an Error is
   replayed as the rule's `execErrState` says; and the bound on its math is a
@@ -424,6 +431,18 @@ Before upgrading:
 
 ### Fixed
 
+- A Grafana range query's step followed Grafana's `Calculate` only when the
+  window over `maxDataPoints`, rounded, was above its `interval` or
+  `intervalMs`: Grafana takes the rounded window whenever the window over
+  `maxDataPoints` reaches the interval, even when rounding takes it below,
+  so an interval that isn't a round step (3s, 7s) with a low `maxDataPoints`
+  was asked at the interval, not the rounded step (3s, not 2s, for a 3s
+  interval over ten minutes at `maxDataPoints` 187), and a reduce that counts
+  its points, or math over it, was worked out on other points than
+  Grafana's. A rule at an alert query's own `intervalMs` 1000 and
+  `maxDataPoints` 43,200 is asked at the same step as before.
+- A Prometheus range whose start, end or step isn't a whole number of
+  seconds is asked in milliseconds, as a Loki's was, not in whole seconds.
 - A Grafana rule with a query on a data source that isn't replayed, and no
   `model` for it, panicked in `Parsed` (the comparison of two rules'
   expressions, `--compare`) instead of being read.

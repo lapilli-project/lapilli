@@ -19,6 +19,11 @@ type dataQuery struct {
 	res time.Duration
 	// to is how long before the evaluation its range ends.
 	to time.Duration
+	// offset is a Prometheus query's utcOffsetSec, which Grafana's data
+	// source aligns the range's start and end by; offsetErr says it isn't
+	// one Grafana reads (a whole number of seconds).
+	offset    time.Duration
+	offsetErr string
 }
 
 // An Ask is PromQL the replay asks for a Grafana rule besides its queries:
@@ -112,11 +117,19 @@ func resolutionOf(model map[string]any, span, scrape time.Duration) time.Duratio
 			least = d
 		}
 	}
-	maxDP := 43200.0
-	if n, ok := toFloat(model["maxDataPoints"]); ok && n >= 1 {
-		maxDP = n
+	maxDP := int64(43200)
+	if n, ok := toFloat(model["maxDataPoints"]); ok && n >= 1 && n <= 1e12 {
+		maxDP = int64(n)
 	}
-	res := max(least, roundInterval(time.Duration(float64(span)/maxDP)))
+	// Grafana's Calculate: the window over maxDataPoints is the step,
+	// rounded, whenever it reaches the least step, even when rounding takes
+	// it below (a least step that isn't a round one, a low maxDataPoints);
+	// below the least step it is the least step. Then the larger of that
+	// and the window over 11,000, rounded.
+	res := least
+	if calc := span / time.Duration(maxDP); calc >= least {
+		res = roundInterval(calc)
+	}
 	res = max(res, roundInterval(span/11000))
 	if isRateVar(str(model["interval"])) {
 		if scrape <= 0 {
@@ -154,6 +167,27 @@ func intervalFactorOf(model map[string]any) (int64, error) {
 		return 0, fmt.Errorf("its intervalFactor %v isn't one a replay can ask a step by (1 to %d)", v, maxIntervalFactor)
 	}
 	return int64(f), nil
+}
+
+// utcOffsetOf is a Prometheus query's utcOffsetSec as Grafana's data source
+// reads it, an integer number of seconds (0, or none, is none): it moves the
+// grid its range's start and end are rounded down to (AlignTimeRange, less
+// the offset). Grafana's editor doesn't save it; an alert's model may have
+// it. A fraction, or a number too large to align by, is a query Grafana
+// fails; the text says so.
+func utcOffsetOf(model map[string]any) (time.Duration, string) {
+	v, has := model["utcOffsetSec"]
+	if !has || v == nil {
+		return 0, ""
+	}
+	f, ok := jsonNumber(v)
+	if !ok || f != math.Trunc(f) {
+		return 0, fmt.Sprintf("its utcOffsetSec %v isn't a whole number of seconds", v)
+	}
+	if math.Abs(f) > 1e9 {
+		return 0, fmt.Sprintf("its utcOffsetSec %v is more than a replay aligns a range by (1e9 seconds)", v)
+	}
+	return time.Duration(f) * time.Second, ""
 }
 
 // intervalMs is a query's intervalMs, 1s when it has none, as Grafana
