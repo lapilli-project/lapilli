@@ -129,7 +129,14 @@ groups placed where Prometheus places them, for rules read from its API,
 and for rule files by the group of the same name the rules API lists, its
 hash checked against the groups' own evaluations (0.72); a placed group
 replayed from its last evaluation before the period, so a firing on at the
-period's start is replayed as it fired (0.72). Still to do:
+period's start is replayed as it fired (0.72); a threshold's
+`unloadEvaluator` (hysteresis), a firing held until its value is past a
+second number, judged as Grafana's hysteresis command judges it by the
+alerts firing or pending before each evaluation, and a query's
+`intervalFactor`, its step multiplied as Grafana's Prometheus data source
+multiplies it, both read from Grafana's source and checked against a real
+Grafana in `test/e2e/loki.sh` (0.76; [docs/design/states.md](docs/design/states.md),
+7 and 8). Still to do:
 
 - Newer Grafana, Prometheus and Loki. What Grafana's expressions mean is
   written again here (`internal/sse`), not read from Grafana. Built: the
@@ -147,15 +154,6 @@ period's start is replayed as it fired (0.72). Still to do:
   before they are kept; and nothing opens the pull request that moves a
   pin, by choice so far (a workflow that could would need to write to the
   repository).
-- A Grafana query's `intervalFactor`, which Grafana's Prometheus data
-  source multiplies a range query's step by: the replay takes the step as
-  if it were 1 (a rule's form as parsed holds it, so one with another
-  factor is never one with the record's).
-- A Grafana threshold's `unloadEvaluator` (hysteresis), which keeps an
-  alert firing until its value is past a second number: the replay judges
-  by the first number alone, so it ends such a firing sooner than Grafana
-  does. A change to it alone is taken for a change and backtested, and
-  comes out as no difference.
 - Query errors. History can't say when a query failed, so a rule's error
   states aren't replayed: Grafana's error alerts are left out of what really
   fired, and `--check-replay` says how many; `serve` keeps no count of them.
@@ -171,10 +169,15 @@ period's start is replayed as it fired (0.72). Still to do:
   Loki, and a Grafana rule reading Prometheus with a Loki query beside its
   condition, replayed whole (0.72), and a condition reading Prometheus and
   Loki together, and a Loki condition beside a Prometheus query, with each
-  query asked of its own history, checked against a real Grafana and Loki
-  in `test/e2e/loki.sh` and in those measurements. Still to do: a reduce or
-  threshold over range queries of both kinds, whose points Grafana pairs by
-  time at two steps; a Loki group's fraction of a
+  query asked of its own history, and a reduce over range queries of both
+  kinds, whose points Grafana pairs by time at two steps (0.76: each query
+  asked at its own step on its own grid, a batch of evaluations at a time,
+  the points paired by time as Grafana pairs them, and the reduce taken over
+  them), checked against a real Grafana and Loki in `test/e2e/loki.sh` and
+  in those measurements. That reduce still isn't replayed when a query's
+  step is under a second, when the reduce is in `dropNN` mode, with two
+  Lokis, a log query or no way to the Loki. Still to do: a Loki group's
+  fraction of a
   second, and instant queries an evaluation for a short `--check-replay`,
   which would see exactly what the ruler saw. A Loki ruler's rules are
   changed as every other rule is: those read from its API through it, as
@@ -192,6 +195,29 @@ period's start is replayed as it fired (0.72). Still to do:
   past the reader's bounds, or of more firings than a write holds, a gap
   for every rule judged so; and those `--check-grafana`'s Grafana runs from
   files.
+- A reduce over math of one kind's range queries is worked out on the
+  replay's steps, not Grafana's points. Found with the paired reduce
+  ([docs/design/loki.md](docs/design/loki.md)): at Grafana's 1s against a
+  10s replay, `count` and `sum` come to a tenth of Grafana's, and `mean`,
+  `min` and `max` are of a tenth of the points. Replaying it on Grafana's
+  points would ask about ten times the points, change the firings of rules
+  replayed now, and with the math bound (a tenth of `--max-samples`) refuse
+  rules with many series that are replayed now: its own decision, not made
+  in 0.76.
+- `utcOffsetSec` outside the paired path. A reduce of one Prometheus range
+  query is asked as a subquery, whose points Prometheus puts on multiples
+  of the step since the epoch, so an offset that the step doesn't divide (an
+  `interval` of 7s with an hour's offset) isn't followed: the points are
+  those of the epoch's grid, not Grafana's, which only the paired reduce
+  asks on.
+- A reduce in `dropNN` mode that leaves a series no value is NoData for that
+  series alone in Grafana, beside the others' states: carried when the
+  condition is the reduce or a threshold over it, not through math (Grafana's
+  math keeps a value of none through its steps, which Lapilli's doesn't
+  hold), nor for a paired reduce, which is still refused.
+- The math estimate counts a range query's points at its scrape interval,
+  where Grafana counts the points of its series, which an alert's query has
+  at its step (1s): to be measured, against a real Grafana.
 - Metrics whose lateness varies. `--late` is one delay; a gap the live rule
   saw, filled in a minute later, isn't in history at all.
 - A ruler started within an interval of a period's start: a placed group

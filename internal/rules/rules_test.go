@@ -166,6 +166,27 @@ func TestGrafanaProvisioning(t *testing.T) {
 	if q, _ := c.Graph.Expr("B", 30*time.Second); q != "(sum(rate(http_errors[5m]))) or last_over_time((sum(rate(http_errors[5m])))[10m15s:30s])" {
 		t.Errorf("at a scrape interval of 30s: %q", q)
 	}
+	// Grafana's step longer than the scrape interval: at Grafana's step,
+	// whose points step over samples a max of every sample would see.
+	coarse := Ask{Fn: "max_over_time", Expr: "x", Window: time.Minute, Res: 2 * time.Second}
+	if q := coarse.PromQL(time.Second); q != "max_over_time((x)[1m1s999ms:2s])" {
+		t.Errorf("a 2s step over a 1s scrape asked as %q", q)
+	}
+	if q := coarse.PromQL(15 * time.Second); q != "max_over_time((x)[1m7s500ms:15s])" {
+		t.Errorf("a 2s step over a 15s scrape asked as %q", q)
+	}
+	// At Grafana's step of 20s, evaluated every 10s: half the evaluations
+	// are off its grid, where Grafana's range starts a point before the
+	// window (its start rounded down), and a point less a millisecond back
+	// holds just Grafana's points, its oldest too.
+	twenty := Ask{Fn: "max_over_time", Expr: "x", Window: time.Minute, Res: 20 * time.Second}
+	if q := twenty.PromQL(5 * time.Second); q != "max_over_time((x)[1m19s999ms:20s])" {
+		t.Errorf("a 20s step asked as %q", q)
+	}
+	twenty.Fn = "oldest"
+	if q := twenty.PromQL(5 * time.Second); q != "last_over_time((x)[19s999ms:20s] offset 1m)" {
+		t.Errorf("a 20s step's oldest asked as %q", q)
+	}
 	if th := c.Graph.Steps["C"].Threshold; c.Graph.Cond != "C" || th == nil || th.Input != "B" || th.Type != "gt" || th.A != 5 {
 		t.Errorf("threshold %+v cond %s", th, c.Graph.Cond)
 	}
@@ -676,8 +697,8 @@ groups:
 	}
 	r := rs[0]
 	c := r.Graph.Steps["B"].Classic.Conds[0]
-	// Counted at Grafana's resolution, both ends of the window in.
-	if r.KeepFiringFor != 5*time.Minute || r.Graph.Asks[c.Value].PromQL(0) != "count_over_time((errors)[10m15s:30s])" || c.Present != c.Value {
+	// Counted at Grafana's resolution, from the window's start rounded down to it.
+	if r.KeepFiringFor != 5*time.Minute || r.Graph.Asks[c.Value].PromQL(0) != "count_over_time((errors)[10m29s999ms:30s])" || c.Present != c.Value {
 		t.Errorf("keepFiringFor %s, %+v asked %v", r.KeepFiringFor, c, r.Graph.Asks)
 	}
 }

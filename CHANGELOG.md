@@ -18,11 +18,51 @@ Before upgrading:
   image alone. From this release on, a SQLite ledger is copied before an
   upgrade of its schema: one at 036 isn't, and one from before 0.72.0 is,
   on its claim, which needs room for the copy (below).
-- A Grafana rule can be judged otherwise: math that pairs two sets of series
-  unevenly pairs them as Grafana does, so such a rule can fire, or stop
-  firing, where it didn't; an evaluation Grafana ends in an Error is
-  replayed as the rule's `execErrState` says; and the bound on its math is a
-  tenth of `--max-samples`, not 100,000 series a step.
+- A Grafana rule can be judged otherwise:
+  - math that pairs two sets of series unevenly pairs them as Grafana does,
+    so such a rule can fire, or stop firing, where it didn't;
+  - a threshold with an `unloadEvaluator` holds a firing until its value is
+    past that number, so it can fire longer;
+  - a range query with an `intervalFactor` is asked at its step times the
+    factor, so its reduce can come out differently;
+  - a range query whose `interval` or `intervalMs` isn't a round step (3s,
+    7s) and whose `maxDataPoints` is low enough for the window over it to
+    reach that step is asked at that window's rounded step, which Grafana
+    does and a replay took the larger of before (a 3s interval over ten
+    minutes at `maxDataPoints` 187: 2s, not 3s), so a reduce that counts its
+    points or a math over it can come out differently (no rule at the
+    default `intervalMs` of 1000 and `maxDataPoints` of 43,200 changes);
+  - a rule whose `unloadEvaluator` is on a threshold that isn't its
+    condition, or whose factor isn't a whole number from 1, is listed as not
+    replayed;
+  - an evaluation Grafana ends in an Error is replayed as the rule's
+    `execErrState` says;
+  - the bound on its math is a tenth of `--max-samples`, not 100,000 series a
+    step;
+  - math on NaN is worked out as Grafana works it out, so a rule whose math
+    meets a NaN can fire, or stop firing;
+  - a reduce of a LogQL range query, or over math, applies its `dropNN` or
+    `replaceNN` mode, which it only read before, so such a rule can fire, or
+    stop firing;
+  - a reduce over a number passes it through, whatever its reducer: a `count`
+    over math of an instant query is the value (it was 1), and a reduce over
+    a reduce is the value below, so such a rule can fire, or stop firing;
+  - a series a `dropNN` reduce leaves no value for is NoData for that series
+    (with `noDataState: Alerting` it fires), where it was left out;
+  - a rule is listed as not replayed whose query's step times its
+    `intervalFactor` overflows, or whose range query asks Prometheus for more
+    than 11,000 points (at the default 1s and 43,200 points: a window of 3.06 to
+    4.58 hours, 6.1 to 10.7 hours, 3.8 to 5.7 days, 7.6 to 11.5 days, among
+    others): Grafana's query fails at every evaluation of it; a replay judged it
+    before;
+  - a query whose `interval` is `$__rate_interval_ms` is asked at the rate
+    interval;
+  - a reduce or classic condition over a range query whose step is longer
+    than its metrics' scrape interval reads the points Grafana's step reads,
+    not every sample, so a `max` no longer fires on a sample Grafana
+    stepped over; and one at a step longer than a second, evaluated off the
+    step's grid, reads the point before the window Grafana's range starts
+    at.
 - An impact signal's record starts on the first whole day after its data,
   not the first whole week: the firings between were unjudged and are
   judged, so counts can grow.
@@ -49,17 +89,36 @@ Before upgrading:
 
 ### Added
 
+- A Grafana threshold's `unloadEvaluator` (hysteresis) is replayed as
+  Grafana runs it: a value whose alert is Alerting or Pending with no state
+  reason is judged by the inverse of the unload evaluator, any other by the
+  threshold's own, and with no states (near misses) by its own alone. One
+  on a threshold that isn't the rule's condition is listed as not replayed,
+  as Grafana fails every evaluation of it. A Grafana query's
+  `intervalFactor` multiplies its step as the Prometheus data source does
+  (not a `$__rate_interval` step), in what is asked of history and in
+  `$__interval` and `$__interval_ms`
+  ([docs/design/states.md](docs/design/states.md), 7 and 8).
 - A Grafana rule whose condition reads Prometheus and Loki together is
   replayed: the rule is on Prometheus, each Loki query asked of the Loki
   (through Grafana's data source proxy, or `--loki`) at the same evaluation
   seconds. Math pairs their series by labels as Grafana does, a classic
   condition reduces each query in its own history, and a Loki condition
   beside a Prometheus query that returns nothing is no data. Still listed,
-  each with its reason: a reduce over math or a threshold reading range
-  queries of both kinds, two Lokis in one condition, a log query, and a rule
+  each with its reason: two Lokis in one condition, a log query, and a rule
   Lapilli has no way to the Loki for. A Loki rule with a query beside it on
   a data source not known to be Prometheus (deleted, or of no type) stays a
   rule on Loki. `test/e2e/loki.sh` gains the rules
+  ([docs/design/loki.md](docs/design/loki.md)).
+- A Grafana reduce over math or a threshold reading range queries of both
+  Prometheus and Loki is replayed: each query is asked at its own step on its
+  own grid (Prometheus's start and end rounded down to its step, less its
+  `utcOffsetSec`, Loki's on the epoch's multiples), a batch of evaluations at
+  a time, and the math pairs the two series by time, as Grafana does, before
+  the reduce takes the points of its window; a source with no point in its
+  window is no data. Still listed, with why: a query whose step is under a
+  second, a reduce in `dropNN` mode, two Lokis, a log query, and no way to the
+  Loki. `test/e2e/loki.sh` gains six rules for it
   ([docs/design/loki.md](docs/design/loki.md)).
 - `--grafana-math-limit BYTES` (the chart's `grafanaMathLimit`), for
   `lapilli verdict` and `lapilli serve`: the most memory a step of a
@@ -409,6 +468,77 @@ Before upgrading:
 
 ### Fixed
 
+- A Grafana rule's math on NaN is worked out as Grafana's does
+  (`pkg/expr/mathexp`, `binaryOp` and `unaryOp`): NaN on either side of an
+  operator is NaN, comparisons and `!=` included, and `!` and `-` of NaN are
+  NaN. Before, a comparison with NaN was 0, `NaN && 1` was 1 and `!NaN` was
+  0, where Grafana's are NaN, which its condition takes as Alerting; so a
+  rule such as `$A / $B > 1` over a series of `0 / 0` fired in Grafana at
+  those points and not in the replay. `||` is 1 when its left isn't 0 and
+  `&&` is 0 when its left is 0 before NaN is looked at, as Grafana's are
+  (`NaN || 0` is 1, `0 && NaN` is 0, `NaN && 1` is NaN).
+- A Grafana reduce expression's mode was read and not applied where the
+  replay works a reduce out itself (a reduce of a LogQL range query, and a
+  reduce over math). `replaceNN` now puts its number in place of NaN and
+  infinities before reducing and in place of a NaN result, and `dropNN`
+  leaves them out and takes a NaN result as no value for that series, which
+  Grafana makes NoData for that series alone, beside the other series'
+  states, moved by the rule's `noDataState` (so with `Alerting` it fires),
+  when the condition is the reduce or a threshold over it; through math it
+  isn't carried (ROADMAP). A reduce of no points is Grafana's: `count` and `sum` are 0,
+  the others NaN. A rule that reduces a window with a NaN in it by
+  `replaceNN` or `dropNN` could fire where the replay didn't, or the other
+  way.
+- A Grafana reduce over a number passes it through as Grafana does
+  (`ReduceCommand.Execute`: only its mode applied, whatever the reducer), as
+  the replay reduced it across the evaluations before: a reduce over a
+  reduce (a reduce over math over a paired reduce gave the `min` of the
+  last evaluations' values, not the value), and `count` over math of an
+  instant query (1, where Grafana gives the value). A reduce's window is the
+  range queries under it down to a reduce or an instant query.
+- The batches of a paired reduce's points are cut by span, `reducePoints`
+  points at the finest step, not by a count of evaluations by `--step`: with
+  a group interval longer than the step a range held up to eight times the
+  points the design allows (an interval of 10m, 1s points and a window of
+  600s asked 86,401 points a series in one range), and `Plan` counts the
+  requests that makes.
+- A range query whose step times its `intervalFactor` overflows a duration
+  (an `interval` of 3h times 2^20) is listed as not replayed, with why:
+  Grafana's step wraps and Prometheus refuses the query. So is one whose
+  window over its step is over 11,000 points, which Prometheus refuses
+  (`exceeded maximum resolution of 11,000 points per timeseries`) and
+  Grafana's rounded step can ask for wherever rounding takes the step below
+  the window over 11,000: at an alert query's defaults (1s, 43,200 points) a
+  window of 3.06 to 4.58 hours, 6.1 to 10.7 hours, 15.3 to 22.9 hours, 3.8 to
+  5.7 days or 7.6 to 11.5 days, among others. Grafana's query fails at every
+  evaluation of such a rule.
+  `roundInterval` is `gtime.RoundInterval` at the ends it differed (10ms and
+  under is 1ms, and over 42 days it is 30 days up to two years).
+- `$__rate_interval_ms` and `${__rate_interval_ms}` as a query's `interval`
+  are rate variables, as `$__rate_interval` is.
+- A Grafana reduce or classic condition over a range query was asked at the
+  scrape interval even when Grafana's step for the query was the longer (an
+  `interval`, an `intervalFactor`, a long window): every sample was reduced
+  where Grafana's points step over some, so a `max` could fire on one
+  Grafana never saw. It is asked at Grafana's step then, as a real Grafana
+  in `test/e2e/loki.sh` showed (`PmFactor`).
+- A Grafana reduce or classic condition asked at Grafana's step longer than
+  a second held its points only for an evaluation on the step's grid: off
+  it (every 10s at a 20s step), Grafana's range starts a point before the
+  window, which the replay left out, so a `count` or `min` could come out
+  otherwise. It reaches back as Grafana's range does.
+- A Grafana range query's step followed Grafana's `Calculate` only when the
+  window over `maxDataPoints`, rounded, was above its `interval` or
+  `intervalMs`: Grafana takes the rounded window whenever the window over
+  `maxDataPoints` reaches the interval, even when rounding takes it below,
+  so an interval that isn't a round step (3s, 7s) with a low `maxDataPoints`
+  was asked at the interval, not the rounded step (3s, not 2s, for a 3s
+  interval over ten minutes at `maxDataPoints` 187), and a reduce that counts
+  its points, or math over it, was worked out on other points than
+  Grafana's. A rule at an alert query's own `intervalMs` 1000 and
+  `maxDataPoints` 43,200 is asked at the same step as before.
+- A Prometheus range whose start, end or step isn't a whole number of
+  seconds is asked in milliseconds, as a Loki's was, not in whole seconds.
 - A Grafana rule with a query on a data source that isn't replayed, and no
   `model` for it, panicked in `Parsed` (the comparison of two rules'
   expressions, `--compare`) instead of being read.

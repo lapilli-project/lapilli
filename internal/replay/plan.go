@@ -23,7 +23,8 @@ type Planned struct {
 	// returned anything in the day before (once a query a replay), and the
 	// first numbers of a classic condition's window. A LogQL query a
 	// reduce reads is counted, a batch of evaluations at a time as
-	// logReduce asks it.
+	// logReduce asks it, and so is each range a reduce over Prometheus
+	// and Loki points together reads, a batch at a time (pairedBatches).
 	Unsure int
 }
 
@@ -90,6 +91,10 @@ func PlanEach(h History, sets [][]Version, from, to time.Time, step time.Duratio
 				n := 1
 				if loki || a.side != "" {
 					n = len(prom.Pieces(a.start, a.end, a.step, true))
+				} else if a.paired {
+					// A paired source's batch is one range, which the
+					// Prometheus client sends in pieces of its own.
+					n = len(prom.Pieces(a.start, a.end, a.step, false))
 				}
 				by, from := name, src
 				if a.side != "" {
@@ -102,7 +107,7 @@ func PlanEach(h History, sets [][]Version, from, to time.Time, step time.Duratio
 					}
 				}
 				if !a.reduce {
-					r := request{src: from, expr: a.expr, start: a.start.Unix(), end: a.end.Unix()}
+					r := request{src: from, expr: a.expr, start: a.start.UnixMilli(), end: a.end.UnixMilli(), step: int64(a.step)}
 					if seen[r] {
 						continue
 					}

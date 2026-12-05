@@ -123,6 +123,9 @@ func (g *Graph) eventWindow() (time.Duration, bool) {
 	var n float64
 	switch st := g.Steps[g.Cond]; {
 	case st.Threshold != nil:
+		if st.Threshold.Unload != nil {
+			return 0, false // a firing it holds past its number isn't one event
+		}
 		in, op, n = st.Threshold.Input, graphOps[st.Threshold.Type], st.Threshold.A
 	case st.Math != nil:
 		value, o, x, ok := sse.Compared(st.Math)

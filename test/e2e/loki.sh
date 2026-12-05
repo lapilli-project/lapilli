@@ -157,6 +157,14 @@ promx() { # refId, PromQL, queryType, window
   jq -nc --arg r "$1" --arg e "$2" --arg q "$3" --argjson f "$4" '{refId: $r, queryType: $q, relativeTimeRange: {from: $f, to: 0},
     datasourceUid: "prom", model: {expr: $e, instant: ($q == "instant"), queryType: $q, refId: $r, intervalMs: 1000, maxDataPoints: 43200}}'
 }
+# promi: a Prometheus range query with an interval and a utcOffsetSec of its
+# own, so that its points are on a grid of its own (a step of 15s, or 7s,
+# its range's ends rounded down to it, less the offset).
+promi() { # refId, PromQL, window in seconds, interval, utcOffsetSec
+  jq -nc --arg r "$1" --arg e "$2" --argjson f "$3" --arg i "$4" --argjson u "$5" '{refId: $r, queryType: "range",
+    relativeTimeRange: {from: $f, to: 0}, datasourceUid: "prom", model: {expr: $e, instant: false, range: true,
+    queryType: "range", interval: $i, utcOffsetSec: $u, refId: $r, intervalMs: 1000, maxDataPoints: 43200}}'
+}
 # lab: PromQL for one series of value $1 with the label $2="$3".
 lab() { printf 'label_replace(vector(%s), "%s", "%s", "", "")' "$1" "$2" "$3"; }
 # wave: 1 for the first 150s of every 300s, else 2: a function of the clock.
@@ -169,6 +177,11 @@ classic() { # refId, conditions as JSON objects joined by commas
   step "$1" "{\"type\":\"classic_conditions\",\"conditions\":[$2]}"
 }
 errors='sum(count_over_time({app="shop", level="error"}[30s]))'
+# The shop's info lines, one a second all the time (push): a point at every
+# step, so that the two sides' grids alone decide which times are shared.
+info='sum(count_over_time({app="shop", level="info"}[30s]))'
+# 1 for the first 150s of every 300s, then 0/0, NaN.
+nan='vector((time() % 300 < bool 150) / (time() % 300 < bool 150))'
 cart='sum(count_over_time({app="cart", level="error"}[30s]))'
 {
   rule LkInstant B OK 0s "$(query A "$errors" instant 600)" "$(threshold B A 20)"
@@ -225,6 +238,32 @@ cart='sum(count_over_time({app="cart", level="error"}[30s]))'
   # Both reduced, then math.
   rule LkMixedReduced E OK 0s "$(query A "$errors" range 60)" "$(promx B "vector($wave)" range 60)" \
     "$(reduce C A max)" "$(reduce D B max)" "$(step E '{"type":"math","expression":"$C > 20 && $D > 1"}')"
+  # A reduce over the points of both together (docs/design/loki.md), which
+  # Grafana pairs by time, each at its own step. Loki at 10s, Prometheus at
+  # 15s: they meet every 30s. Over a window of 65s, evaluated on multiples of
+  # 10s: three shared times at an evaluation on a multiple of 30s or 10s past
+  # one (at 10s past, one is 70s before: both starts are rounded down), two
+  # at 20s past. Fires at two of every three.
+  rule LkMixedPairedSteps E OK 0s "$(late A "$info" 65 0 10s)" "$(promi B "vector($wave)" 65 15s 0)" \
+    "$(step C '{"type":"math","expression":"$A * $B"}')" "$(reduce D C count)" "$(threshold E D 2)"
+  # Loki at 7s, Prometheus at 15s: every 105s, so one time in a minute or none.
+  rule LkMixedPairedFew E OK 0s "$(late A "$info" 60 0 7s)" "$(promi B "vector($wave)" 60 15s 0)" \
+    "$(step C '{"type":"math","expression":"$A * $B"}')" "$(reduce D C count)" "$(threshold E D 0)"
+  # The same by mean: none shared is NaN, and NaN > 1000 is NaN, Alerting.
+  rule LkMixedPairedNone E OK 0s "$(late A "$info" 60 0 7s)" "$(promi B "vector($wave)" 60 15s 0)" \
+    "$(step C '{"type":"math","expression":"$A / $B"}')" "$(reduce D C mean)" "$(step E '{"type":"math","expression":"$D > 1000"}')"
+  # Both at 1s over the errors, there 70s of every 180s: sparse points pair
+  # where both have one, and no data between. A threshold on the series, then
+  # its sum.
+  rule LkMixedPairedDefault F OK 0s "$(query A "$errors" range 60)" "$(promx B "vector($wave)" range 60)" \
+    "$(step C '{"type":"math","expression":"$A / $B"}')" "$(threshold D C 10)" "$(reduce E D sum)" "$(threshold F E 20)"
+  # NaN half the time on Prometheus's side: max is NaN, and so is the comparison.
+  rule LkMixedPairedNaN E OK 0s "$(query A "$info" range 60)" "$(promx B "$nan" range 60)" \
+    "$(step C '{"type":"math","expression":"$A * $B"}')" "$(reduce D C max)" "$(step E '{"type":"math","expression":"$D > 1000"}')"
+  # Both at 7s, Prometheus's grid 2s before Loki's by utcOffsetSec 3600: none
+  # shared, so it fires throughout, if Grafana applies the offset; never if not.
+  rule LkMixedPairedOffset E OK 0s "$(late A "$info" 60 0 7s)" "$(promi B "vector($wave)" 60 7s 3600)" \
+    "$(step C '{"type":"math","expression":"$A / $B"}')" "$(reduce D C mean)" "$(step E '{"type":"math","expression":"$D > 1000"}')"
   # A classic condition over an instant query of each.
   rule LkMixedInstantClassic C OK 0s "$(query A "$errors" instant 600)" "$(promx B "vector($wave)" instant 600)" \
     "$(classic C "$(cond gt "[20]" and A last),$(cond gt "[1]" and B last)")"
@@ -254,6 +293,22 @@ cart='sum(count_over_time({app="cart", level="error"}[30s]))'
   # above 5.
   rule PmNameSelector B OK 0s "$(promx A '{__name__=~"prometheus_ready|prometheus_notifications_queue_capacity"}' instant 600)" \
     "$(threshold B A 5)"
+  # A threshold with a second number (unloadEvaluator): a triangle from 0 to
+  # 120 over 240s, firing above 80 and, once firing, until below 40, so the
+  # first number alone would end each firing at 160s of the cycle, not 200s
+  # (docs/design/states.md, section 7).
+  rule PmHysteresis B OK 0s "$(promx A '120 - abs(vector(time() % 240) - 120)' instant 600)" \
+    "$(step B '{"type":"threshold","expression":"A","conditions":[{"evaluator":{"type":"gt","params":[80]},"unloadEvaluator":{"type":"lt","params":[40]}}]}')"
+  # A range query with intervalFactor 20, asked at a 20s step, longer than
+  # the 15s scrape interval: its points fall on multiples of 20s, where the
+  # value is 1 for the first 120s of every 240s and else 0, so the max over
+  # 60s fires for some of every 240s; at a finer step (the scrape
+  # interval's, 1s without the factor) a point off a multiple of 20s adds 1
+  # and fires it always. Evaluated every 10s, half the evaluations are off
+  # its grid, where Grafana's range starts a point before the window
+  # (docs/design/states.md, section 8).
+  rule PmFactor C OK 0s "$(promx A 'vector((time() % 20 > bool 0) + (time() % 240 < bool 120))' range 60 | jq -c '.model.intervalFactor = 20')" \
+    "$(reduce B A max)" "$(threshold C B 0)"
   # A threshold on a range query: Grafana's evaluation errors ("only reduced
   # data can be alerted on"), which isn't replayed: listed.
   rule LkSeries B OK 0s "$(query A "$errors" range 60)" "$(threshold B A 10)"
@@ -380,9 +435,10 @@ done
 if [ "$(jq '.errors_left_out.LkSeries // 0' <<<"$out")" -gt 0 ]; then echo "ok: LkSeries is in Grafana's error state"; else echo "FAILED: LkSeries isn't in Grafana's error state"; fail=1; fi
 # The classic conditions over Loki and the rules with a Loki query beside
 # their condition are replayed, none listed as not.
-if grep -E "^ *(LkClassic|LkBeside|LkMixed|PmOne|PmRepeated|PmName)[A-Za-z]*:" <<<"$listed"; then echo "FAILED: listed, not replayed"; fail=1; else echo "ok: classic and beside rules replayed"; fi
+if grep -E "^ *(LkClassic|LkBeside|LkMixed|PmOne|PmRepeated|PmName|PmHysteresis|PmFactor)[A-Za-z]*:" <<<"$listed"; then echo "FAILED: listed, not replayed"; fail=1; else echo "ok: classic and beside rules replayed"; fi
 for name in LkClassicMax LkClassicMin LkClassicNoValue LkClassicPercentDiff LkClassicNoData LkClassicLogicOr LkBeside LkBesideRange LkBesideOK \
-  LkMixed LkMixedRatio LkMixedBare LkMixedOne LkMixedClassic LkMixedReduced LkMixedInstantClassic LkMixedLate LkMixedNoData PmOne PmRepeatedAlerting PmNameSelector; do
+  LkMixed LkMixedRatio LkMixedBare LkMixedOne LkMixedClassic LkMixedReduced LkMixedInstantClassic LkMixedLate LkMixedNoData \
+  LkMixedPairedSteps LkMixedPairedFew LkMixedPairedNone LkMixedPairedDefault LkMixedPairedNaN LkMixedPairedOffset PmOne PmRepeatedAlerting PmNameSelector PmHysteresis PmFactor; do
   n=$(jq --arg n "$name" '[.rules[] | select(.rule == $n)] | length' <<<"$out")
   if [ "$n" = 1 ]; then echo "ok: $name checked"; else echo "FAILED: $name not in the check"; fail=1; fi
 done

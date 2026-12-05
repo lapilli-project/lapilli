@@ -917,15 +917,17 @@ func (c *Client) queryRange(ctx context.Context, expr string, start, end time.Ti
 	if c.queryTimeout > 0 && !c.loki {
 		q.Set("timeout", strconv.FormatFloat(c.queryTimeout.Seconds(), 'f', -1, 64)+"s")
 	}
+	// A range off whole seconds (a start or an end with a fraction, or a
+	// step that isn't whole: a paired source's, or a Loki's) is asked in
+	// milliseconds, as seconds with a point in them, which both read;
+	// whole seconds, as before.
+	if start.UnixMilli()%1000 != 0 || end.UnixMilli()%1000 != 0 || ask%time.Second != 0 {
+		q.Set("start", strconv.FormatFloat(float64(start.UnixMilli())/1e3, 'f', 3, 64))
+		q.Set("end", strconv.FormatFloat(float64(end.UnixMilli())/1e3, 'f', 3, 64))
+	}
 	var req *http.Request
 	var err error
 	if c.loki {
-		// A range off whole seconds is asked in milliseconds: Loki reads a
-		// time with a point in it as seconds.
-		if start.UnixMilli()%1000 != 0 || end.UnixMilli()%1000 != 0 || ask%time.Second != 0 {
-			q.Set("start", strconv.FormatFloat(float64(start.UnixMilli())/1e3, 'f', 3, 64))
-			q.Set("end", strconv.FormatFloat(float64(end.UnixMilli())/1e3, 'f', 3, 64))
-		}
 		req, err = http.NewRequestWithContext(ctx, http.MethodGet, c.base+"/loki/api/v1/query_range?"+q.Encode(), nil)
 	} else {
 		req, err = http.NewRequestWithContext(ctx, http.MethodPost, c.base+"/api/v1/query_range", strings.NewReader(q.Encode()))

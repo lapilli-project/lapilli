@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // mixedDoc is a Grafana rule with a Loki query (lk) and a Prometheus one
@@ -151,18 +152,6 @@ func TestGrafanaMixedReduceAndClassic(t *testing.T) {
 
 // The shapes still refused, each with its reason.
 func TestGrafanaMixedRefused(t *testing.T) {
-	lokiRange := strings.Replace(strings.Replace(mixedLoki, "queryType: instant}", "queryType: range}", 1), "from: 600, to: 0", "from: 120, to: 0", 1)
-	promRange := strings.Replace(strings.Replace(mixedProm, "instant: true", "queryType: range", 1), "from: 600, to: 0", "from: 120, to: 0", 1)
-	together := `          - refId: M
-            datasourceUid: __expr__
-            model: {type: math, expression: '$A + $B'}
-          - refId: R
-            datasourceUid: __expr__
-            model: {type: reduce, expression: M, reducer: max}
-          - refId: C
-            datasourceUid: __expr__
-            model: {type: threshold, expression: R, conditions: [{evaluator: {type: gt, params: [3]}}]}
-`
 	second := `          - refId: X
             relativeTimeRange: {from: 600, to: 0}
             datasourceUid: other
@@ -178,8 +167,6 @@ func TestGrafanaMixedRefused(t *testing.T) {
 	logQuery := strings.Replace(mixedLoki, `sum by (app) (count_over_time({level="error"}[5m]))`, `{level="error"}`, 1)
 	fine := strings.Replace(strings.Replace(mixedLoki, "queryType: instant}", "queryType: range, step: 500ms}", 1), "from: 600, to: 0", "from: 120, to: 0", 1)
 	for name, c := range map[string]struct{ doc, want string }{
-		"a reduce over range queries of both": {mixedDoc(lokiRange+promRange+together, "OK"),
-			"reduce R is over range queries of Prometheus (B) and Loki (A) together"},
 		"two Lokis":   {mixedDoc(mixedLoki+second+mixedProm+twoLokis, "OK"), "its condition reads two Loki data sources"},
 		"a log query": {mixedDoc(logQuery+mixedProm+mixedRatio, "OK"), "query A is a log query"},
 		"a step under": {mixedDoc(fine+mixedProm+`          - refId: R
@@ -268,6 +255,131 @@ func TestHistoryUIDsAside(t *testing.T) {
 		Replaying{Kinds: map[string]string{"lk": KindLoki, "prom": "prometheus"}}.Apply(rs)
 		if got := HistoryUIDs(rs); !slices.Equal(got, []string{"prom"}) {
 			t.Errorf("%s: %v, want [prom]", name, got)
+		}
+	}
+}
+
+// pairedDoc is a Grafana rule whose reduce R reads a Loki range query (A) and
+// a Prometheus one (B) together, by math: lokiOpts and promOpts are what the
+// two models have besides their expression and range, and mode the reduce's
+// settings.
+func pairedDoc(lokiOpts, promOpts, mode string) string {
+	loki := strings.Replace(strings.Replace(mixedLoki, "queryType: instant}", "queryType: range"+lokiOpts+"}", 1), "from: 600, to: 0", "from: 120, to: 0", 1)
+	prom := strings.Replace(strings.Replace(mixedProm, "instant: true", "queryType: range"+promOpts, 1), "from: 600, to: 0", "from: 120, to: 0", 1)
+	settings := ""
+	if mode != "" {
+		settings = ", settings: {mode: " + mode + "}"
+	}
+	return mixedDoc(loki+prom+`          - refId: M
+            datasourceUid: __expr__
+            model: {type: math, expression: '$A / $B'}
+          - refId: R
+            datasourceUid: __expr__
+            model: {type: reduce, expression: M, reducer: mean`+settings+`}
+          - refId: C
+            datasourceUid: __expr__
+            model: {type: threshold, expression: R, conditions: [{evaluator: {type: gt, params: [3]}}]}
+`, "OK")
+}
+
+// A reduce over range queries of Prometheus and Loki together is read with
+// each source, at its step, over its window, and its offset: not refused.
+func TestGrafanaMixedPaired(t *testing.T) {
+	// Defaults: both at 1s, over two minutes.
+	r := readMixed(t, pairedDoc("", "", ""), nil)
+	if r.Unsupported != "" {
+		t.Fatalf("a reduce over both: %q", r.Unsupported)
+	}
+	got := r.Graph.Steps["R"].Reduce.Paired
+	want := []PairedSource{
+		{Ref: "A", UID: "lk", Loki: true, Step: time.Second, Window: 2 * time.Minute},
+		{Ref: "B", UID: "prom", Step: time.Second, Window: 2 * time.Minute},
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("paired %+v, want %+v", got, want)
+	}
+	if ref, ok := r.Graph.PairedReduce(); !ok || ref != "R" {
+		t.Errorf("PairedReduce: %q %v", ref, ok)
+	}
+	// Loki at 10s, Prometheus at 15s with an hour's offset: 15s and 10s.
+	r = readMixed(t, pairedDoc(", step: 10s", ", interval: 15s, utcOffsetSec: 3600", ""), nil)
+	if r.Unsupported != "" {
+		t.Fatalf("at their own steps: %q", r.Unsupported)
+	}
+	want = []PairedSource{
+		{Ref: "A", UID: "lk", Loki: true, Step: 10 * time.Second, Window: 2 * time.Minute},
+		{Ref: "B", UID: "prom", Step: 15 * time.Second, Window: 2 * time.Minute, Offset: time.Hour},
+	}
+	if got := r.Graph.Steps["R"].Reduce.Paired; !slices.Equal(got, want) {
+		t.Errorf("paired %+v, want %+v", got, want)
+	}
+	// A factor multiplies Prometheus's step, as Grafana's; it isn't refused.
+	r = readMixed(t, pairedDoc("", ", interval: 5s, intervalFactor: 3", ""), nil)
+	if g := r.Graph; r.Unsupported != "" || g.Steps["R"].Reduce.Paired[1].Step != 15*time.Second {
+		t.Errorf("an intervalFactor: %q", r.Unsupported)
+	}
+	// A low maxDataPoints follows Calculate: 120s over 40 is 3s, rounded to
+	// 2s, below the interval's 3s.
+	r = readMixed(t, pairedDoc("", ", interval: 3s, maxDataPoints: 40", ""), nil)
+	if r.Unsupported != "" || r.Graph.Steps["R"].Reduce.Paired[1].Step != 2*time.Second {
+		t.Errorf("a low maxDataPoints: %q", r.Unsupported)
+	}
+	// A reduce over one kind alone, and one over instant queries, aren't paired.
+	if r := readMixed(t, mixedDoc(mixedLoki+mixedProm+mixedRatio, "OK"), nil); len(r.Graph.Steps) > 0 {
+		if _, ok := r.Graph.PairedReduce(); ok {
+			t.Error("instant queries are numbers, not paired")
+		}
+	}
+}
+
+// What stays refused of a reduce over both, each with its reason.
+func TestGrafanaMixedPairedRefused(t *testing.T) {
+	for name, c := range map[string]struct{ doc, want string }{
+		"a Prometheus step under a second": {pairedDoc("", ", interval: 500ms", ""),
+			"query B asks Prometheus for a point every 500ms"},
+		"a Loki step under a second": {pairedDoc(", step: 500ms", "", ""),
+			"query A asks Loki for a point every 500ms"},
+		"dropNN": {pairedDoc("", "", "dropNN"), "in dropNN mode"},
+		"a utcOffsetSec with a fraction": {pairedDoc("", ", utcOffsetSec: 1.5", ""),
+			"its utcOffsetSec 1.5 isn't a whole number of seconds"},
+	} {
+		r := readMixed(t, c.doc, nil)
+		if !strings.Contains(r.Unsupported, c.want) || !strings.Contains(r.Unsupported, "reduce R is over range queries of Prometheus (B) and Loki (A) together") {
+			t.Errorf("%s: %q, want %q", name, r.Unsupported, c.want)
+		}
+	}
+	// replaceNN is paired, not refused.
+	if r := readMixed(t, pairedDoc("", "", "replaceNN"), nil); r.Unsupported != "" {
+		t.Errorf("replaceNN: %q", r.Unsupported)
+	}
+}
+
+// A change to a paired source's step or offset is a change of the rule: the
+// pairs it makes are other times.
+func TestGrafanaMixedPairedParsed(t *testing.T) {
+	form := func(lokiOpts, promOpts string) string {
+		t.Helper()
+		r := readMixed(t, pairedDoc(lokiOpts, promOpts, ""), nil)
+		if r.Unsupported != "" {
+			t.Fatalf("%q", r.Unsupported)
+		}
+		s, ok := r.parsedGrafana()
+		if !ok {
+			t.Fatal("no parsed form")
+		}
+		return s
+	}
+	base := form(", step: 10s", ", interval: 15s")
+	if base != form(", step: 10s", ", interval: 15s") {
+		t.Error("the same rule has two forms")
+	}
+	for name, other := range map[string]string{
+		"Loki's step":         form(", step: 5s", ", interval: 15s"),
+		"Prometheus's step":   form(", step: 10s", ", interval: 20s"),
+		"Prometheus's offset": form(", step: 10s", ", interval: 15s, utcOffsetSec: 3600"),
+	} {
+		if other == base {
+			t.Errorf("a change to %s isn't a change of the parsed form", name)
 		}
 	}
 }
