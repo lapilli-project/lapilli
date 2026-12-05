@@ -2581,6 +2581,18 @@ func grafanaGraph(rm map[string]any, ds DataSources, kinds map[string]string) (*
 			return nil, fmt.Errorf("query %s: %w", ref, err)
 		}
 		q.res = resolutionOf(model, time.Duration(from-to)*time.Second, scrape)
+		if q.res <= 0 {
+			f, _ := intervalFactorOf(model)
+			return nil, fmt.Errorf("query %s's step times its intervalFactor %d overflows a duration: Grafana's step wraps and Prometheus refuses the query, so Grafana's query fails and it isn't replayed", ref, f)
+		}
+		// Prometheus answers 11,000 points a range at most
+		// (web/api/v1/api.go: end less start over step): the range's ends
+		// are aligned to the step, so a window of more steps than that
+		// always has more. Grafana's step for it, rounded
+		// (gtime.RoundInterval), can be one too fine.
+		if q.window > 0 && q.window/q.res > promMaxPoints {
+			return nil, fmt.Errorf("query %s asks Prometheus for a point every %s over %s, %d points, where Prometheus gives 11,000 at most: Grafana's query fails, so it isn't replayed", ref, q.res, q.window, q.window/q.res)
+		}
 		q.offset, q.offsetErr = utcOffsetOf(model)
 		q.expr = macros(q.expr, model, q.res, time.Duration(from-to)*time.Second, scrape)
 		queries[ref] = q
@@ -2740,7 +2752,8 @@ func grafanaGraph(rm map[string]any, ds DataSources, kinds map[string]string) (*
 		}
 	}
 	// A reduce over an expression reduces over the widest range query
-	// beneath it.
+	// beneath it, down to a reduce or an instant query, whose output is a
+	// number: a reduce over numbers has no window, and passes each through.
 	for _, ref := range slices.Sorted(maps.Keys(g.Steps)) {
 		st := g.Steps[ref]
 		if st.Reduce == nil {
@@ -2761,7 +2774,10 @@ func grafanaGraph(rm map[string]any, ds DataSources, kinds map[string]string) (*
 			if q, ok := queries[r]; ok {
 				st.Reduce.Window = max(st.Reduce.Window, q.window)
 			}
-			if s, ok := g.Steps[r]; ok {
+			// A reduce, or classic conditions, gives numbers: what is under
+			// it is not its window (Grafana passes a number through a
+			// reduce), and an instant query's value is one too.
+			if s, ok := g.Steps[r]; ok && s.Reduce == nil && s.Classic == nil {
 				for _, u := range s.Uses() {
 					walk(u)
 				}

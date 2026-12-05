@@ -306,7 +306,7 @@ func TestBacktestGrafanaLokiBounds(t *testing.T) {
 	grafana := map[string]struct{ rule, says string }{
 		"9 queries":                   {gRule("p1", "Raised", "Q0", many...), "9 queries of data sources"},
 		"17 expressions":              {gRule("p1", "Raised", "A", wide...), "8 and 16 at most"},
-		"relativeTimeRange 9d":        {gRule("p1", "Raised", "B", gRange("A", "prom-a", 9*86400, 0, prom("errors")), gQuery("B", "__expr__", `{type: reduce, expression: A, reducer: max}`)), "before each evaluation (its relativeTimeRange)"},
+		"relativeTimeRange 12d":       {gRule("p1", "Raised", "B", gRange("A", "prom-a", 12*86400, 0, prom("errors")), gQuery("B", "__expr__", `{type: reduce, expression: A, reducer: max}`)), "before each evaluation (its relativeTimeRange)"},
 		"a selector naming no metric": {gRule("p1", "Raised", "A", gQuery("A", "prom-a", prom(`{job="api"} > 1`))), "Raised's query A reads a selector that names no metric"},
 		"7d read, ending 2d before":   {gRule("p1", "Raised", "A", gRange("A", "prom-a", 2*86400, 2*86400, prom("rate(errors[7d]) > 1"))), "Raised's query A reads past what is taken: here"},
 		"for 49h":                     {strings.Replace(gRule("p1", "Raised", "A", gQuery("A", "prom-a", prom("errors > 1"))), "        condition:", "        for: 49h\n        condition:", 1), "48h"},
