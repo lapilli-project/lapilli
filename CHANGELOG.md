@@ -56,7 +56,11 @@ Before upgrading:
     others): Grafana's query fails at every evaluation of it; a replay judged it
     before;
   - a query whose `interval` is `$__rate_interval_ms` is asked at the rate
-    interval.
+    interval;
+  - a reduce or classic condition over a range query whose step is longer
+    than its metrics' scrape interval reads the points Grafana's step reads,
+    not every sample, so a `max` no longer fires on a sample Grafana
+    stepped over.
 - An impact signal's record starts on the first whole day after its data,
   not the first whole week: the firings between were unjudged and are
   judged, so counts can grow.
@@ -510,6 +514,12 @@ Before upgrading:
   under is 1ms, and over 42 days it is 30 days up to two years).
 - `$__rate_interval_ms` and `${__rate_interval_ms}` as a query's `interval`
   are rate variables, as `$__rate_interval` is.
+- A Grafana reduce or classic condition over a range query was asked at the
+  scrape interval even when Grafana's step for the query was the longer (an
+  `interval`, an `intervalFactor`, a long window): every sample was reduced
+  where Grafana's points step over some, so a `max` could fire on one
+  Grafana never saw. It is asked at Grafana's step then, as a real Grafana
+  in `test/e2e/loki.sh` showed (`PmFactor`).
 - A Grafana range query's step followed Grafana's `Calculate` only when the
   window over `maxDataPoints`, rounded, was above its `interval` or
   `intervalMs`: Grafana takes the rounded window whenever the window over

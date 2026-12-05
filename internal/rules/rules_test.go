@@ -166,6 +166,15 @@ func TestGrafanaProvisioning(t *testing.T) {
 	if q, _ := c.Graph.Expr("B", 30*time.Second); q != "(sum(rate(http_errors[5m]))) or last_over_time((sum(rate(http_errors[5m])))[10m15s:30s])" {
 		t.Errorf("at a scrape interval of 30s: %q", q)
 	}
+	// Grafana's step longer than the scrape interval: at Grafana's step,
+	// whose points step over samples a max of every sample would see.
+	coarse := Ask{Fn: "max_over_time", Expr: "x", Window: time.Minute, Res: 2 * time.Second}
+	if q := coarse.PromQL(time.Second); q != "max_over_time((x)[1m1s:2s])" {
+		t.Errorf("a 2s step over a 1s scrape asked as %q", q)
+	}
+	if q := coarse.PromQL(15 * time.Second); q != "max_over_time((x)[1m7s500ms:15s])" {
+		t.Errorf("a 2s step over a 15s scrape asked as %q", q)
+	}
 	if th := c.Graph.Steps["C"].Threshold; c.Graph.Cond != "C" || th == nil || th.Input != "B" || th.Type != "gt" || th.A != 5 {
 		t.Errorf("threshold %+v cond %s", th, c.Graph.Cond)
 	}

@@ -73,7 +73,10 @@ const ClassicPresent = "present"
 // server work out fifteen times as many for the same answer. When the
 // scrape interval isn't known, at Grafana's resolution too: the server's
 // own (its evaluation interval) can step over a spike Grafana's points
-// see. The newest number is the query's own value at the evaluation, or,
+// see. When Grafana's resolution is the longer (an interval, an
+// intervalFactor, a long window), at it as well: Grafana's points then
+// step over samples, and a max of every sample can be one Grafana never
+// saw. The newest number is the query's own value at the evaluation, or,
 // for a series that ended within the window, the last before. The range
 // reaches half a point further back than the window, so it holds the
 // window's points with both ends, as Grafana's range query does, whether
@@ -85,7 +88,7 @@ func (a Ask) PromQL(scrape time.Duration) string {
 		q = "(" + q + " >= -Inf)"
 	}
 	at := scrape
-	if a.Counts || at <= 0 {
+	if a.Counts || at <= 0 || a.Res > at {
 		at = a.Res
 	}
 	window := "[" + promRange(a.Window+at/2) + ":" + promRange(at) + "]"

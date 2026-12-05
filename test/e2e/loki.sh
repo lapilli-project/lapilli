@@ -297,7 +297,7 @@ cart='sum(count_over_time({app="cart", level="error"}[30s]))'
   # 120 over 240s, firing above 80 and, once firing, until below 40, so the
   # first number alone would end each firing at 160s of the cycle, not 200s
   # (docs/design/states.md, section 7).
-  rule PmHysteresis B OK 0s "$(promx A 'vector(120 - abs((time() % 240) - 120))' instant 600)" \
+  rule PmHysteresis B OK 0s "$(promx A '120 - abs(vector(time() % 240) - 120)' instant 600)" \
     "$(step B '{"type":"threshold","expression":"A","conditions":[{"evaluator":{"type":"gt","params":[80]},"unloadEvaluator":{"type":"lt","params":[40]}}]}')"
   # A range query with intervalFactor 2, asked at a 2s step: its points fall
   # on even seconds, where the value is 1 for the first 60s of every 120s and
