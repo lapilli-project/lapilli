@@ -174,7 +174,9 @@ period's start is replayed as it fired (0.72). Still to do:
   query asked of its own history, checked against a real Grafana and Loki
   in `test/e2e/loki.sh` and in those measurements. Still to do: a reduce or
   threshold over range queries of both kinds, whose points Grafana pairs by
-  time at two steps; a Loki group's fraction of a
+  time at two steps, designed (each query asked at its own step on its own
+  grid, the points paired by time as Grafana pairs them; refused until
+  built); a Loki group's fraction of a
   second, and instant queries an evaluation for a short `--check-replay`,
   which would see exactly what the ruler saw. A Loki ruler's rules are
   changed as every other rule is: those read from its API through it, as
