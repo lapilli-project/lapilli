@@ -14,13 +14,22 @@ import (
 	"unicode"
 )
 
-// Item is one series' value at one evaluation.
+// Item is one series' value at one evaluation, or, when Pts is set, the
+// series itself: its points through time.
 type Item struct {
 	Labels map[string]string
 	V      float64
 	// Key is Labels as PairKey writes them, made once per series so that
 	// pairing items needn't; empty, it is worked out when needed.
 	Key string
+	// Pts is the series' points, for a result that is a series to Grafana's
+	// math (a range query, or math over one); nil for a number, and V is
+	// then its value. A series with no points is a non-nil Pts that is
+	// empty, which is not a number: its math has no points either. It is
+	// one pointer, not the slices, so that an Item, of which an evaluation
+	// makes a great many, all of them numbers, grows by 8 bytes and not 48
+	// (see points.go).
+	Pts *Samples
 }
 
 // LabelKey writes a label set as one string, equal for equal sets. A value
@@ -375,12 +384,18 @@ func (u unaryOp) eval(refs func(string) (Set, bool), run *Run) (Set, error) {
 		return nil, err
 	}
 	out := make(Set, len(in))
+	f := func(x float64) float64 { return unary(u.op, x) }
 	for i, it := range in {
-		v := -it.V
-		if u.op == "!" {
-			v = b2f(it.V == 0)
+		if it.Pts != nil {
+			run.cur = u
+			pts, err := run.mapPoints(it.Pts, f, len(in))
+			if err != nil {
+				return nil, err
+			}
+			out[i] = Item{Labels: it.Labels, Key: it.Key, Pts: pts}
+			continue
 		}
-		out[i] = Item{Labels: it.Labels, Key: it.Key, V: v}
+		out[i] = Item{Labels: it.Labels, Key: it.Key, V: f(it.V)}
 	}
 	return out, nil
 }
@@ -400,6 +415,15 @@ func (c call) eval(refs func(string) (Set, bool), run *Run) (Set, error) {
 	}
 	out := make(Set, len(in))
 	for i, it := range in {
+		if it.Pts != nil {
+			run.cur = c
+			pts, err := run.mapPoints(it.Pts, c.fn, len(in))
+			if err != nil {
+				return nil, err
+			}
+			out[i] = Item{Labels: it.Labels, Key: it.Key, Pts: pts}
+			continue
+		}
 		out[i] = Item{Labels: it.Labels, Key: it.Key, V: c.fn(it.V)}
 	}
 	return out, nil
@@ -431,7 +455,36 @@ func (b binary) eval(refs func(string) (Set, bool), run *Run) (Set, error) {
 	return run.Join(l, r, func(x, y float64) float64 { return apply(b.op, x, y) })
 }
 
+// unary is Grafana's unaryOp (pkg/expr/mathexp/exp.go, v13.3.2): NaN is NaN
+// before anything else, "!" is 1 of 0 and 0 of any other number, "-" negates.
+func unary(op string, x float64) float64 {
+	if math.IsNaN(x) {
+		return math.NaN()
+	}
+	if op == "!" {
+		return b2f(x == 0)
+	}
+	return -x
+}
+
+// apply is Grafana's binaryOp (pkg/expr/mathexp/exp.go, v13.3.2): "||" is 1
+// when its left is not 0, and "&&" 0 when its left is 0, before anything
+// else, NaN's left included (NaN is not 0); otherwise NaN on either side is
+// NaN, comparisons too.
 func apply(op string, x, y float64) float64 {
+	switch op {
+	case "||":
+		if x != 0 {
+			return 1
+		}
+	case "&&":
+		if x == 0 {
+			return 0
+		}
+	}
+	if math.IsNaN(x) || math.IsNaN(y) {
+		return math.NaN()
+	}
 	switch op {
 	case "+":
 		return x + y

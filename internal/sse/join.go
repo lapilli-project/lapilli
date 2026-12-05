@@ -537,16 +537,37 @@ func (r *Run) Join(l, rt Set, f func(x, y float64) float64) (Set, error) {
 		}
 	}
 	if len(pairs) == 0 && nl == 1 && nr == 1 {
-		return Set{{V: f(l[0].V, rt[0].V)}}, nil
+		a, b := l[0], rt[0]
+		if a.Pts == nil && b.Pts == nil {
+			return Set{{V: f(a.V, b.V)}}, nil
+		}
+		// The pair Grafana makes of one series a side that matched
+		// nothing is estimated like any other (estimateBinaryMemory).
+		if _, err := r.estimate(0, a, b, nil); err != nil {
+			return nil, err
+		}
+		pts, err := r.pairPoints(a, b, f, nl, nr)
+		if err != nil {
+			return nil, err
+		}
+		return Set{{Pts: pts}}, nil
 	}
 	out := make(Set, len(pairs))
 	for n, p := range pairs {
 		a, b := l[p.l], rt[p.r]
+		it := Item{Labels: a.Labels, Key: a.Key}
 		if p.right {
-			out[n] = Item{Labels: b.Labels, Key: b.Key, V: f(a.V, b.V)}
-		} else {
-			out[n] = Item{Labels: a.Labels, Key: a.Key, V: f(a.V, b.V)}
+			it = Item{Labels: b.Labels, Key: b.Key}
 		}
+		if a.Pts == nil && b.Pts == nil {
+			it.V = f(a.V, b.V)
+		} else {
+			var err error
+			if it.Pts, err = r.pairPoints(a, b, f, nl, nr); err != nil {
+				return nil, err
+			}
+		}
+		out[n] = it
 	}
 	return out, nil
 }
@@ -558,18 +579,42 @@ func (r *Run) pair(pairs []pairing, est int64, l, rt Set, i, j int, right bool) 
 	if right {
 		pick = rt[j]
 	}
-	est += labelBytes(pick.Labels) + pairBytes
-	if pts := int64(max(r.ptsL, r.ptsR)); pts > 0 {
-		est += pointBytes * pts
-		if r.ptsL > 0 && r.ptsR > 0 {
-			est += bothSeriesBytes
-		}
-	}
-	if r.lim.GrafanaBytes > 0 && est > r.lim.GrafanaBytes {
-		return nil, 0, &LimitError{Step: r.stepText(), Limit: r.lim.GrafanaBytes}
+	est, err := r.estimate(est, l[i], rt[j], pick.Labels)
+	if err != nil {
+		return nil, 0, err
 	}
 	if err := r.charge(1, len(l), len(rt)); err != nil {
 		return nil, 0, err
 	}
 	return append(pairs, pairing{int32(i), int32(j), right}), est, nil
+}
+
+// estimate adds the memory Grafana estimates for the pair a, b to est
+// (estimateBinaryMemory, pkg/expr/mathexp/exp.go, v13.3.2) and fails past
+// its limit: the labels' bytes (of the pair's, labels, for items that are
+// numbers) and 500, and for the output series, as long as the longer of the
+// two, 40 bytes a point and 88 a point more when both have points. The points are those the items carry; items that carry none are a
+// side the refs' points say (Limits.Points), 40 bytes a point of the longest
+// and a flat 88 when both sides have some.
+func (r *Run) estimate(est int64, a, b Item, labels map[string]string) (int64, error) {
+	if a.Pts == nil && b.Pts == nil {
+		est += labelBytes(labels) + pairBytes
+		if pts := int64(max(r.ptsL, r.ptsR)); pts > 0 {
+			est += pointBytes * pts
+			if r.ptsL > 0 && r.ptsR > 0 {
+				est += bothSeriesBytes
+			}
+		}
+	} else {
+		na, nb := int64(a.Pts.Len()), int64(b.Pts.Len())
+		out := max(na, nb)
+		est += max(labelBytes(a.Labels), labelBytes(b.Labels)) + pairBytes + out*pointBytes
+		if na > 0 && nb > 0 {
+			est += out * bothSeriesBytes
+		}
+	}
+	if r.lim.GrafanaBytes > 0 && est > r.lim.GrafanaBytes {
+		return 0, &LimitError{Step: r.stepText(), Limit: r.lim.GrafanaBytes}
+	}
+	return est, nil
 }
