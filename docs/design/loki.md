@@ -707,8 +707,8 @@ source's batch is one range, in requests of 1,440 points for Prometheus
   source, Grafana counts the series' points, which an alert's query has at
   its `intervalMs`, 1s: fifteen times more at a 15s scrape interval. To be
   measured.
-- A reduce's mode is read but not applied by the reduces worked out in Go
-  now (`logReduceMany`, `past`).
+- A reduce's mode was read but not applied by the reduces worked out in Go
+  (`logReduceMany`, `past`): applied in step 3, a fix.
 - `resolutionOf` takes the larger of the query's interval and the window
   over `maxDataPoints` rounded. `Calculate` takes the rounded one whenever
   the window over `maxDataPoints` passes the interval, even when rounding
@@ -829,6 +829,53 @@ evaluations fall. `LkMixedPairedNaN` fails with today's `sse.apply`.
 
 Steps 1 to 3 and steps 4 and 5 are two lanes, each built and tested on its
 own; step 6 needs both, and 7 follows.
+
+**As built, steps 1 to 3** (branch `fid-m1`; read from Grafana v13.3.2
+`pkg/expr/mathexp/exp.go` and `reduce.go`).
+1. `sse.apply` and the new `sse.unary` are `binaryOp` and `unaryOp`: the short
+   circuits of `||` and `&&` first (so `NaN || x` is 1 and `NaN && x` is NaN,
+   `0 && NaN` is 0 and `0 || NaN` is NaN), then NaN on either side is NaN. As
+   planned. It applies to numbers as well as series points.
+2. `Item` gains `Pts *Samples` (`points.go`: times in milliseconds and values).
+   `Item` is 40 bytes, from 32: one pointer, so an evaluation's millions of
+   numbers pay 8 bytes each. nil is a number; a series with no points is a
+   non-nil empty `Samples`, which stays a series (math on it has no points).
+   `Run.Join` pairs by labels as before, then by time (`seriesSeries`: the
+   left's order and times, `map[int64]` of the right with its last point
+   winning on a repeated time, as Grafana's map of strings does), a series
+   against a number point by point, `unaryOp` and `call` point by point. The
+   charge: a pair of series pays the points of both sides for the lookups
+   before the map is built, then a unit for each point made before it is
+   appended; a series with a number, or through `unaryOp` or a function, pays
+   twice its points (looked at, made) before it allocates. Numbers are charged
+   as before (the whole `internal/sse` suite and `FuzzJoin` hold it). The
+   estimate (`Run.estimate`) is `estimateBinaryMemory`'s whenever either item
+   of a pair carries points: the longer side's points at 40 bytes, and 88
+   bytes a point more when both have points, the bigger labels and 500. It
+   differs from the plan in one place found on the way: for items that carry
+   no points, the estimate still comes from `Limits.Points` and charges a flat
+   88 a pair when both sides are series, as before, where Grafana charges 88
+   a point (`outputDP * bytesPerBPoint`). That path is left as it was (its
+   test holds the number) and goes when step 6 gives the math real points. The
+   pair of one series a side that matched nothing is estimated too when it
+   carries points. A point Grafana holds as nil (no value, not NaN) isn't
+   modelled: the replay's points always have a value.
+3. `replay.reduce` is `Series.Reduce` in its default mode (`count` and `sum`
+   of no points 0, `mean` NaN, `min`, `max`, `last` NaN; any NaN makes `sum`,
+   `mean`, `min` and `max` NaN; infinities are numbers), and `reduceMode`
+   adds `dropNN` (non-numbers left out, a NaN result is no value) and
+   `replaceNN` (them replaced, and a NaN result). It is used where a reduce
+   is worked out in Go: `logReduced`, so `logReduceMany` and every reduce of a
+   Loki range query, and `past`, a reduce over math. The mode and
+   `replaceWithValue` are read into `Ask` (`Mode`, `Replace`) and `Reduce`
+   (`Replace`) in `internal/rules` (a hook: three fields and where the two are
+   made). A classic condition's reducers (`rules.ClassicReduce`) are its own
+   and aren't changed, and a reduce folded into PromQL is Prometheus's.
+   A series `dropNN` leaves with no value is left out of the step's results
+   (as `logReduceMany` already left out a series with no point in the
+   window), where Grafana keeps it as a number with no value, NoData for that
+   series beside the others' states; the replay can't tell the two apart, and
+   the paired evaluation refuses `dropNN` for this reason still.
 
 ## Not done, and why
 

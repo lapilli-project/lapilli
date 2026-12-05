@@ -26,8 +26,12 @@ Before upgrading:
   its reduce can come out differently; a rule whose `unloadEvaluator` is on
   a threshold that isn't its condition, or whose factor isn't a whole number
   from 1, is listed as not replayed; an evaluation Grafana ends in an Error is
-  replayed as the rule's `execErrState` says; and the bound on its math is a
-  tenth of `--max-samples`, not 100,000 series a step.
+  replayed as the rule's `execErrState` says; the bound on its math is a
+  tenth of `--max-samples`, not 100,000 series a step; math on NaN is
+  worked out as Grafana works it out, so a rule whose math meets a NaN can
+  fire, or stop firing; and a reduce of a LogQL range query, or over math,
+  applies its `dropNN` or `replaceNN` mode, which it only read before, so
+  such a rule can fire, or stop firing.
 - An impact signal's record starts on the first whole day after its data,
   not the first whole week: the firings between were unjudged and are
   judged, so counts can grow.
@@ -424,6 +428,24 @@ Before upgrading:
 
 ### Fixed
 
+- A Grafana rule's math on NaN is worked out as Grafana's does
+  (`pkg/expr/mathexp`, `binaryOp` and `unaryOp`): NaN on either side of an
+  operator is NaN, comparisons and `!=` included, and `!` and `-` of NaN are
+  NaN. Before, a comparison with NaN was 0, `NaN && 1` was 1 and `!NaN` was
+  0, where Grafana's are NaN, which its condition takes as Alerting; so a
+  rule such as `$A / $B > 1` over a series of `0 / 0` fired in Grafana at
+  those points and not in the replay. `||` is 1 when its left isn't 0 and
+  `&&` is 0 when its left is 0 before NaN is looked at, as Grafana's are
+  (`NaN || 0` is 1, `0 && NaN` is 0, `NaN && 1` is NaN).
+- A Grafana reduce expression's mode was read and not applied where the
+  replay works a reduce out itself (a reduce of a LogQL range query, and a
+  reduce over math). `replaceNN` now puts its number in place of NaN and
+  infinities before reducing and in place of a NaN result, and `dropNN`
+  leaves them out and takes a NaN result as no value for that series, as
+  Grafana does. A reduce of no points is Grafana's: `count` and `sum` are 0,
+  the others NaN. A rule that reduces a window with a NaN in it by
+  `replaceNN` or `dropNN` could fire where the replay didn't, or the other
+  way.
 - A Grafana rule with a query on a data source that isn't replayed, and no
   `model` for it, panicked in `Parsed` (the comparison of two rules'
   expressions, `--compare`) instead of being read.

@@ -2163,6 +2163,9 @@ type Reduce struct {
 	// Mode is its settings' mode, as read: "", strict, dropNN, or
 	// replaceNN, which puts a number in place of NaN.
 	Mode string
+	// Replace is the number replaceNN puts in place of NaN and infinities
+	// (replaceWithValue); 0 in any other mode.
+	Replace float64
 	// Window is the widest range query under Input; 0 when they are all
 	// instant, and the reduce passes each value through.
 	Window time.Duration
@@ -2572,7 +2575,11 @@ func grafanaGraph(rm map[string]any, ds DataSources, kinds map[string]string) (*
 			set, _ := m["settings"].(map[string]any)
 			q, ok := queries[in]
 			if !ok {
-				g.Steps[ref] = Step{Reduce: &Reduce{Input: in, Fn: str(m["reducer"]), Mode: str(set["mode"])}}
+				rd := &Reduce{Input: in, Fn: str(m["reducer"]), Mode: str(set["mode"])}
+				if rd.Mode == "replaceNN" {
+					rd.Replace, _ = jsonNumber(set["replaceWithValue"])
+				}
+				g.Steps[ref] = Step{Reduce: rd}
 				continue
 			}
 			if q.window > 0 && g.LokiOf(in) && q.res < LokiLeastStep {
@@ -2581,7 +2588,11 @@ func grafanaGraph(rm map[string]any, ds DataSources, kinds map[string]string) (*
 			if q.window > 0 && g.LokiOf(in) {
 				// LogQL has no subqueries: the replay reduces the window's
 				// points itself.
-				g.Asks[ref] = Ask{Fn: str(m["reducer"]), Expr: q.expr, Window: q.window, Res: q.res, Logs: true}
+				ask := Ask{Fn: str(m["reducer"]), Expr: q.expr, Window: q.window, Res: q.res, Logs: true, Mode: str(set["mode"])}
+				if ask.Mode == "replaceNN" {
+					ask.Replace, _ = jsonNumber(set["replaceWithValue"])
+				}
+				g.Asks[ref] = ask
 				g.Shift[ref] = q.to
 				g.asideLike(ref, in)
 				present(in, ref)
