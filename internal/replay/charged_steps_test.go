@@ -66,7 +66,7 @@ groups:
 		}
 	}
 	// The same steps in small numbers are as they were.
-	if got := ranRefused(t, strings.Replace(`apiVersion: 1
+	if got := ranRefused(t, `apiVersion: 1
 groups:
   - name: g
     interval: 1m
@@ -79,7 +79,7 @@ groups:
           - refId: C
             datasourceUid: __expr__
             model: {type: threshold, expression: S1, conditions: [{evaluator: {type: gt, params: [0]}}]}
-`, "", "", 0), seriesN(n)); got != "" {
+`, seriesN(n)); got != "" {
 		t.Errorf("a short chain: %q", got)
 	}
 }
