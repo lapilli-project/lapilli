@@ -8,8 +8,9 @@ import (
 
 // The chart renders --ledger-copies, right after --ledger, for a SQLite
 // ledger on a claim, as many as serve.ledger.copiesBeforeUpgrade says, 1 by
-// default; with an emptyDir or Postgres it renders nothing, and a number
-// below 0 is refused.
+// default, left out too (a values file kept from before, as --reuse-values
+// keeps it, has no such key); with an emptyDir or Postgres it renders
+// nothing, and a number below 0 is refused.
 func TestChartLedgerCopies(t *testing.T) {
 	parallel(t)
 	copies := func(args []string) []string {
@@ -27,6 +28,7 @@ func TestChartLedgerCopies(t *testing.T) {
 		want   []string
 	}{
 		{"by default", nil, []string{"--ledger-copies=1"}},
+		{"left out", []string{"--set", "serve.ledger.copiesBeforeUpgrade=null"}, []string{"--ledger-copies=1"}},
 		{"none", []string{"--set", "serve.ledger.copiesBeforeUpgrade=0"}, []string{"--ledger-copies=0"}},
 		{"three", []string{"--set", "serve.ledger.copiesBeforeUpgrade=3"}, []string{"--ledger-copies=3"}},
 		{"a claim of its own", []string{"--set", "serve.ledger.existingClaim=ledger"}, []string{"--ledger-copies=1"}},

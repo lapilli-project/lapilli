@@ -84,10 +84,15 @@ spec:
             {{- else }}
             - --ledger=/var/lib/lapilli
             {{- if or $s.ledger.persistence $s.ledger.existingClaim }}
-            {{- if lt (int $s.ledger.copiesBeforeUpgrade) 0 }}
+            {{- /* 1 when left out, as a values file kept from before (--reuse-values) leaves it, or null: not 0, which keeps no copy. */ -}}
+            {{- $copies := 1 }}
+            {{- if and (hasKey $s.ledger "copiesBeforeUpgrade") (not (kindIs "invalid" $s.ledger.copiesBeforeUpgrade)) }}
+            {{- $copies = int $s.ledger.copiesBeforeUpgrade }}
+            {{- end }}
+            {{- if lt $copies 0 }}
             {{- fail "serve.ledger.copiesBeforeUpgrade is how many copies to keep: 0 or more" }}
             {{- end }}
-            - {{ printf "--ledger-copies=%d" (int $s.ledger.copiesBeforeUpgrade) | quote }}
+            - {{ printf "--ledger-copies=%d" $copies | quote }}
             {{- end }}
             {{- end }}
             - --listen=:8080

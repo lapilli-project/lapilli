@@ -1018,7 +1018,8 @@ the rules and the incidents are, and how to judge. */}}
 {{- with .Values.maxSamples }}
 - {{ printf "--max-samples=%d" (int64 .) | quote }}
 {{- end }}
-{{- if ne (toString .Values.grafanaMathLimit) "" }}
+{{- /* Left out (a values file kept from before, --reuse-values) or null is empty, Grafana's own default: not 0, which is none. */ -}}
+{{- if not (or (kindIs "invalid" .Values.grafanaMathLimit) (eq (toString .Values.grafanaMathLimit) "")) }}
 - {{ printf "--grafana-math-limit=%d" (int64 .Values.grafanaMathLimit) | quote }}
 {{- end }}
 {{- if .Values.report.slackWebhookSecret.name }}

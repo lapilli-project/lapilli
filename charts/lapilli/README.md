@@ -352,7 +352,7 @@ the upgrade gives that.
 
 #### SQLite: the copy serve keeps
 
-From 0.75 on, a release that upgrades a SQLite ledger copies it first, on
+From 0.76 on, a release that upgrades a SQLite ledger copies it first, on
 the claim it is on: `ledger.db` as it was, in `before-schema-NNN` beside it
 (`/var/lib/lapilli/before-schema-021`, NNN the schema the ledger was at).
 `serve.ledger.copiesBeforeUpgrade` (`--ledger-copies`) is how many are

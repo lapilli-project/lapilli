@@ -139,7 +139,7 @@ the Goals page and over `POST /api/v1/goals`, beside the file's, and what
 - Read the changelog's entries for each release between the two. From
   0.12.0 on, the entry of a release that changes the schema says so, as
   0.55.0's does: **Ledger schema 022**, after 021.
-- **SQLite: serve keeps the copy.** From 0.75 on, a release that is about
+- **SQLite: serve keeps the copy.** From 0.76 on, a release that is about
   to upgrade a SQLite ledger copies it first, in `before-schema-NNN` beside
   `ledger.db` (NNN the schema it was at: `before-schema-021` before 021 to
   022), and starts the upgrade only once the copy is complete. A new

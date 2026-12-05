@@ -2,6 +2,40 @@
 
 ## [Unreleased]
 
+Backtests that say more of what they found. How much room a catch had: how
+far a rule's `for` or number could move and still catch the incident
+(`--room`), in a pull request's backtest too, failing it on little room when
+asked, and kept for each week by `lapilli serve`. The numbers around a
+change swept in a pull request (`--sweep-changed`), a Grafana rule's number
+swept, one incident backtested in a pull request, and how sure a backtest is
+(`--intervals`). The CLI's sweep, incident and weeks in `lapilli serve` and
+its MCP tools; goals made in the UI. A Grafana rule's math paired as Grafana
+pairs it, and Prometheus and Loki read together in one Grafana condition. A
+SQLite ledger copied before an upgrade of its schema.
+
+Before upgrading:
+- No schema change: the ledger stays at 036, and going back to 0.75.6 is its
+  image alone. From this release on, a SQLite ledger is copied before an
+  upgrade of its schema: one at 036 isn't, and one from before 0.72.0 is,
+  on its claim, which needs room for the copy (below).
+- A Grafana rule can be judged otherwise: math that pairs two sets of series
+  unevenly pairs them as Grafana does, so such a rule can fire, or stop
+  firing, where it didn't; an evaluation Grafana ends in an Error is
+  replayed as the rule's `execErrState` says; and the bound on its math is a
+  tenth of `--max-samples`, not 100,000 series a step.
+- An impact signal's record starts on the first whole day after its data,
+  not the first whole week: the firings between were unjudged and are
+  judged, so counts can grow.
+- The weekly digest works out the room of the week's catches, asking the
+  history for it: `--rooms=false` (the chart's `serve.rooms: false`) leaves
+  it out.
+- The chart gives serve's pod a startup probe on `/healthz`
+  (`serve.startupProbe.failureThreshold`, 180), and has `serve.rooms`,
+  `serve.ledger.copiesBeforeUpgrade` and `grafanaMathLimit`: a values file
+  kept from before (`--reuse-values`) gets their defaults.
+- The action's new inputs (`by-week`, `room`, `fail-room`, `incident`,
+  `sweep`, `intervals`) are off by default.
+
 ### Added
 
 - A Grafana rule whose condition reads Prometheus and Loki together is

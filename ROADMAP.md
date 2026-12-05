@@ -246,10 +246,12 @@ days kept apart to check on (`--sweep`), and one incident backtested on its
 own, for a retro (`--incident`) (0.75.4,
 [docs/design/backtestcases.md](docs/design/backtestcases.md)); both in
 `lapilli serve` too, on a rule's page and an incident's, and over MCP
-([docs/design/servequestions.md](docs/design/servequestions.md)).
+([docs/design/servequestions.md](docs/design/servequestions.md)). A Grafana
+rule's number is swept as a cross: its own `for` with each number around its
+own, and its own number with each `for`, each pair a replay of its own.
 
-- A Grafana rule's number swept: its `for` is in its states, so each pair
-  would be a replay of its own.
+- A Grafana rule swept over the whole grid, as other rules are, and a Grafana
+  condition with more than one number, which sweeps its `for` alone.
 - What a rule's firings were with no record is said of one bound, a
   range, and comparisons joined by `and`, `or` and `unless` where they
   decide the condition (0.70); a value beside them under `or`, or a
@@ -468,10 +470,11 @@ is built in and none is favoured.
   reports and roles in one file, kept to as it changes; routes of who is
   told what, a team as the boundary of change, the Sources page and the
   activity log (0.64).
-- Goals (0.53; over a period, 0.57) and marked windows (0.53; in the UI,
-  0.57) ([docs/design/goals.md](docs/design/goals.md),
-  [docs/design/marked.md](docs/design/marked.md)). Still to do: goals in
-  the UI; months and quarters as `each:`; weeks in a team's own zone;
+- Goals (0.53; over a period, 0.57; made in the UI and the API beside
+  those `--config` declares) and marked windows (0.53; in the UI, 0.57)
+  ([docs/design/goals.md](docs/design/goals.md),
+  [docs/design/marked.md](docs/design/marked.md)). Still to do: months and
+  quarters as `each:`; weeks in a team's own zone;
   expressions for marked windows in the UI; deploys among their kinds;
   budgets inside a kind.
 - `lapilli preflight` (0.53; what each identity may write, 0.60; the
