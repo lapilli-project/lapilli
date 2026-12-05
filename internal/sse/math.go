@@ -426,6 +426,8 @@ func (b binary) eval(refs func(string) (Set, bool), run *Run) (Set, error) {
 		return nil, err
 	}
 	run.cur = b
+	run.ptsL, run.ptsR = Points(b.l, run.lim.Points), Points(b.r, run.lim.Points)
+	defer func() { run.ptsL, run.ptsR = 0, 0 }()
 	return run.Join(l, r, func(x, y float64) float64 { return apply(b.op, x, y) })
 }
 

@@ -385,9 +385,10 @@ func TestJoinUneven(t *testing.T) {
 		t.Fatalf("%d pairs, %v", len(got), err)
 	}
 	// Each side's items grouped, indexed and looked up (each with the lane it
-	// walks), and the pairs: about 6 n, nowhere near n * n.
-	if run.used > 7*n {
-		t.Errorf("counted %d for %d a side: want about %d", run.used, n, 6*n)
+	// walks), the bucket each lookup walks, and the pairs: about 7 n, nowhere
+	// near n * n.
+	if run.used > 8*n {
+		t.Errorf("counted %d for %d a side: want about %d", run.used, n, 7*n)
 	}
 	// The other way round, and with a bound just under what it takes.
 	run = NewRun(Limits{Items: 3 * n})
@@ -399,10 +400,12 @@ func TestJoinUneven(t *testing.T) {
 		t.Errorf("the other way round: %d, %v", len(got), err)
 	}
 	// All of one side with no labels meet all of the other: n * n pairs,
-	// stopped at the bound by the pairs made, not worked through.
+	// stopped at the bound by the pairs made, not worked through; a bucket
+	// walked is charged before it is walked, so the count may end a bucket
+	// past the bound, the walk not made.
 	allNone := make(Set, n)
 	run = NewRun(Limits{})
-	if _, err := run.Join(allNone, byBoth, minus); !errors.Is(err, ErrTooMany) || run.used > DefaultItems+1 {
+	if _, err := run.Join(allNone, byBoth, minus); !errors.Is(err, ErrTooMany) || run.used > DefaultItems+n {
 		t.Errorf("no labels against all: %v, counted %d", err, run.used)
 	}
 }

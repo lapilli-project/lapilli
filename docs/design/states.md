@@ -835,14 +835,29 @@ Grafana errs.
   cut to the same names by several lanes is indexed once, under a 64-bit
   hash of its labels cut to those names, a hit checked against the labels,
   so memory is what the bound counted and not the labels' bytes again for
-  each lane. A key that tells label sets apart writes a NUL, or an `=` in a
-  name, as an escape, so no value forges another set's.
+  each lane. The hash is of each name and value written after its length,
+  so no label set's bytes are another's, whatever its values hold, and sets
+  can't be made to share a bucket (the seed is per run, as the hash's own).
+  Each entry of a bucket a series walks is counted before it is walked, so
+  a bucket that is full anyway, of series that share the labels it is cut
+  by, stops at the bound as its pairs do. A key that tells label sets apart
+  writes a NUL, or an `=` in a name, as an escape, so no value forges
+  another set's.
+- A backtest that has timed out stops at the next evaluation of a Grafana
+  condition, which looks at its context once an evaluation.
 
 **Grafana's limit, replayed.** `--grafana-math-limit BYTES`, 1 GiB by
 default as Grafana's, 0 for none (Grafana 13.0 and before, or a server set
 so). Each step's cost is estimated as Grafana estimates it, from the
 index, before any pair is made; past the limit the evaluation is Grafana's
-Error.
+Error. The estimate is, of a pair, the labels' bytes and 500 and, when an
+input of the math is an unreduced range query (series, to Grafana's math),
+40 bytes for each of its points, and 88 more when both inputs are series.
+A query's points are its window over the step Grafana asks it at (the
+greater of its resolution and the data source's scrape interval, 15s when
+not known: 240 for an hour), kept through a threshold or a math step, and
+none after a reduce or a classic condition, which give numbers. A Loki query
+is counted as numbers.
 
 **Grafana's errors the history shows.** Unlike a failed query (section 1,
 "Errors aren't replayed"), a condition that repeats labels and a step past

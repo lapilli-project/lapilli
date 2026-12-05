@@ -1991,6 +1991,12 @@ type Graph struct {
 	// LogQL, and each reduce folded into one reads, as read: what tells
 	// whether the condition counts events (EventWindow).
 	reads map[string]read
+	// Points are, for a data query that is a range one (not Loki's), how
+	// many points a series of it has in Grafana: its window over the step
+	// Grafana asks at, the greater of its resolution and the data source's
+	// scrape interval. Math over such a query is series math to Grafana,
+	// which estimates its memory by them (docs/design/states.md, section 6).
+	Points map[string]int
 }
 
 // read is what a ref of a Grafana rule's Queries reads: a data query, as it
@@ -2370,7 +2376,7 @@ func grafanaGraph(rm map[string]any, ds DataSources, kinds map[string]string) (*
 	queries := map[string]dataQuery{}
 	exprs := map[string]map[string]any{}
 	g := &Graph{Queries: map[string]string{}, Steps: map[string]Step{}, Cond: str(rm["condition"]),
-		Asks: map[string]Ask{}, Shift: map[string]time.Duration{}, Data: map[string]Source{}, reads: map[string]read{}, src: rm}
+		Asks: map[string]Ask{}, Shift: map[string]time.Duration{}, Data: map[string]Source{}, reads: map[string]read{}, Points: map[string]int{}, src: rm}
 	replayed, tainted := dataSources(rm, g.Cond)
 	// What the data sources the condition reads are: PromQL, and at most one
 	// Loki.
@@ -2513,6 +2519,9 @@ func grafanaGraph(rm map[string]any, ds DataSources, kinds map[string]string) (*
 		g.Shift[ref] = q.to
 		g.Data[ref] = Source{Present: ref, UID: str(dm["datasourceUid"])}
 		g.reads[ref] = read{query: ref, window: q.window}
+		if step := max(q.res, scrape); q.window > 0 && step > 0 {
+			g.Points[ref] = int(q.window / step)
+		}
 	}
 	// A data source query that returns nothing is told by what is asked
 	// of it over its window: a reduce folded in, or a classic condition's

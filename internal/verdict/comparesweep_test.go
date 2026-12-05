@@ -459,3 +459,39 @@ func TestWritePartsHeldHeading(t *testing.T) {
 		t.Errorf("heading not with the table that fits:\n%s", out)
 	}
 }
+
+// A sweep's "before" row is of the rule before when it is the same graph:
+// a rule that differs by an unloadEvaluator is another, not a tuning of
+// its "for" alone.
+func TestSweepNotATuningWhenUnloadDiffers(t *testing.T) {
+	read := func(forDur, extra string) rules.Rule {
+		rs, err := rules.Parse([]byte(`apiVersion: 1
+groups:
+  - name: g
+    folder: f
+    interval: 1m
+    rules:
+      - uid: q1
+        title: Quotient
+        condition: C
+        for: ` + forDur + `
+        data:
+          - {refId: A, datasourceUid: gmp, model: {expr: errors, instant: true}}
+          - refId: C
+            datasourceUid: __expr__
+            model: {type: threshold, expression: A, conditions: [{evaluator: {type: gt, params: [5]}` + extra + `}]}
+`))
+		if err != nil || rs[0].Unsupported != "" {
+			t.Fatalf("%+v %v", rs, err)
+		}
+		return rs[0]
+	}
+	before := read("5m", `, unloadEvaluator: {type: lt, params: [1]}`)
+	after := read("10m", ``)
+	if tuned, _ := Tunings([]rules.Rule{before}, []rules.Rule{after}); len(tuned) != 0 {
+		t.Errorf("swept as a tuning of for alone: %+v", tuned[0].Before)
+	}
+	if tuned, _ := Tunings([]rules.Rule{read("5m", "")}, []rules.Rule{after}); len(tuned) != 1 {
+		t.Errorf("a change of for alone is a tuning: %d", len(tuned))
+	}
+}

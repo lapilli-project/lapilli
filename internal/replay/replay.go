@@ -1375,6 +1375,7 @@ func condition(ctx context.Context, h History, r rules.Rule, from, to time.Time,
 	firsts := map[int]*windowFirsts{}
 	var failed error
 	limits := mathLimits(both)
+	limits.Points = seriesPoints(g)
 	for _, c := range chunks(start.Add(-warmup(g, step)), to, step) {
 		// The queries of one day are asked for together.
 		answers := make([][]prom.Series, len(refs))
@@ -1461,6 +1462,11 @@ func condition(ctx context.Context, h History, r rules.Rule, from, to time.Time,
 			data[ref] = byT
 		}
 		for at := c[0]; !at.After(c[1]); at = at.Add(step) {
+			// A backtest that has timed out stops here, not at the end of
+			// its range.
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
 			t := at.Unix()
 			memo := map[string]sse.Set{}
 			// The math of one evaluation, its steps together, is held to a
@@ -2023,4 +2029,28 @@ func promStep(d time.Duration) string {
 		return strconv.FormatInt(int64(d/time.Second), 10) + "s"
 	}
 	return strconv.FormatInt(int64(d/time.Millisecond), 10) + "ms"
+}
+
+// seriesPoints is how many points a series each ref of a Grafana rule's
+// math inputs has in Grafana: a range query's window over its resolution,
+// kept through a threshold or math step; a reduce or a classic condition
+// gives numbers, which have none.
+func seriesPoints(g *rules.Graph) func(ref string) int {
+	var of func(ref string, depth int) int
+	of = func(ref string, depth int) int {
+		if depth > len(g.Steps)+1 {
+			return 0
+		}
+		st, isStep := g.Steps[ref]
+		switch {
+		case !isStep:
+			return g.Points[ref]
+		case st.Threshold != nil:
+			return of(st.Threshold.Input, depth+1)
+		case st.Math != nil:
+			return sse.Points(st.Math, func(r string) int { return of(r, depth+1) })
+		}
+		return 0
+	}
+	return func(ref string) int { return of(ref, 0) }
 }

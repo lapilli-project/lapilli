@@ -1,6 +1,7 @@
 package sse
 
 import (
+	bin "encoding/binary"
 	"errors"
 	"fmt"
 	"hash/maphash"
@@ -37,6 +38,10 @@ type Limits struct {
 	// GrafanaBytes is Grafana's limit on a step's estimated memory
 	// (--grafana-math-limit); 0 for none.
 	GrafanaBytes int64
+	// Points says, of a ref the math reads, how many points each of its
+	// series has in Grafana when it is an unreduced range query (series, to
+	// Grafana's math), and 0 when it is a number. nil is 0 for every ref.
+	Points func(ref string) int
 }
 
 // A Run is one evaluation's math: the steps of one or more expressions
@@ -46,6 +51,12 @@ type Run struct {
 	seed maphash.Seed
 	used int
 	cur  Expr // the step being joined, for the errors
+	// walked is how many entries of an index's buckets the joins have
+	// looked at (each charged to used before it is).
+	walked int
+	// ptsL and ptsR are the points of a series on each side of the step
+	// being joined, in Grafana's estimate of it; 0 for a side of numbers.
+	ptsL, ptsR int
 }
 
 // NewRun starts the math of an evaluation.
@@ -136,8 +147,32 @@ func Repeated(s Set) (map[string]string, bool) {
 }
 
 // Per pair, Grafana estimates a step's memory as the labels' bytes and
-// this much besides.
-const pairBytes = 500
+// this much besides; with series on a side, also pointBytes a point, and
+// bothSeriesBytes more when both sides are series (states.md, section 6).
+const (
+	pairBytes       = 500
+	pointBytes      = 40
+	bothSeriesBytes = 88
+)
+
+// Points is how many points a series of e's result has in Grafana, as the
+// refs it reads do (of): the most of its inputs', 0 for numbers.
+func Points(e Expr, of func(ref string) int) int {
+	if of == nil {
+		return 0
+	}
+	switch e := e.(type) {
+	case ref:
+		return of(string(e))
+	case unaryOp:
+		return Points(e.e, of)
+	case call:
+		return Points(e.arg, of)
+	case binary:
+		return max(Points(e.l, of), Points(e.r, of))
+	}
+	return 0
+}
 
 // group is the items of a side with the same names of labels, by index.
 type group struct {
@@ -306,13 +341,19 @@ func (r *Run) Join(l, rt Set, f func(x, y float64) float64) (Set, error) {
 		r.seed = maphash.MakeSeed()
 	}
 	h.SetSeed(r.seed)
+	// Each name and value is written after its length, so that no label
+	// set's bytes are another's whatever its values hold: sets made to
+	// share a hash would otherwise share a bucket.
+	var lenBuf [bin.MaxVarintLen64]byte
+	writeLen := func(n int) { h.Write(lenBuf[:bin.PutUvarint(lenBuf[:], uint64(n))]) }
 	hashCut := func(lbl map[string]string, names []string) uint64 {
 		h.Reset()
 		for _, k := range names {
+			writeLen(len(k))
 			h.WriteString(k)
-			h.WriteByte(0)
-			h.WriteString(lbl[k])
-			h.WriteByte(1)
+			v := lbl[k]
+			writeLen(len(v))
+			h.WriteString(v)
 		}
 		return h.Sum64()
 	}
@@ -382,7 +423,13 @@ func (r *Run) Join(l, rt Set, f func(x, y float64) float64) (Set, error) {
 		var from []int
 		for n, ln := range ls {
 			var js []int
-			for _, j := range ln.idx.byHash[hs[ln.slot]] {
+			// Walking a bucket is work: counted before it is done.
+			bucket := ln.idx.byHash[hs[ln.slot]]
+			if err := r.charge(len(bucket), nl, nr); err != nil {
+				return nil, err
+			}
+			r.walked += len(bucket)
+			for _, j := range bucket {
 				if sameCut(a.Labels, rt[j].Labels, ln.idx.names) {
 					js = append(js, j)
 				}
@@ -446,6 +493,12 @@ func (r *Run) pair(pairs []pairing, est int64, l, rt Set, i, j int, right bool) 
 		pick = rt[j]
 	}
 	est += labelBytes(pick.Labels) + pairBytes
+	if pts := int64(max(r.ptsL, r.ptsR)); pts > 0 {
+		est += pointBytes * pts
+		if r.ptsL > 0 && r.ptsR > 0 {
+			est += bothSeriesBytes
+		}
+	}
 	if r.lim.GrafanaBytes > 0 && est > r.lim.GrafanaBytes {
 		return nil, 0, &LimitError{Step: r.stepText(), Limit: r.lim.GrafanaBytes}
 	}
