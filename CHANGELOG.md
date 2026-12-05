@@ -314,13 +314,29 @@ Before upgrading:
   are two alerts, each with its own state, as in Grafana's state cache; the
   labels Lapilli writes leave the name out, as before. Series are paired by a key a NUL in a label can't
   forge, and what the join does is counted by the lanes it walks, the keys
-  it builds and the entries of an index's bucket it walks (counted before
-  it walks them), with one hashed index of a side shared by every lane that
-  cuts it to the same names. The index hashes each name and value after its
-  length, so no label set's bytes are another's and label values made to
-  share a bucket don't; and a bucket that is full anyway, of series that do
-  share the labels it is cut by, stops at the bound as its pairs do
+  it builds and the entries of an index's bucket it walks past the first
+  (counted before it walks them; the first is what its lane's unit pays,
+  so a rule that pairs well is counted as it always was, and the most
+  series a side stays what it was: 120,000 for `$A * 100 > 1`, 90,000 for
+  `$A / $B > 1`, 40,000 for `($A + $B) / ($A - $B) > 0.5` at the default
+  bound), with one hashed index of a side shared by every lane that cuts it
+  to the same names. The index hashes each name and value after its length,
+  so no label set's bytes are another's and label values made to share a
+  bucket don't; and a bucket that is full anyway, of series that do share
+  the labels it is cut by, stops at the bound as its pairs do. What is
+  hashed or compared is counted by its bytes too: a unit for each whole
+  kilobyte of a cut's labels past its first, so labels of up to two
+  kilobytes cost what they did and a chain of joins over series with
+  megabyte values stops at the bound in a few joins, not hundreds, and the
+  bound is looked at against the backtest's deadline as it is counted, so a
+  backtest that times out stops in the middle of a heavy evaluation
   ([docs/design/states.md](docs/design/states.md), section 6).
+- A Grafana rule is always the same graph as itself in a pull request's
+  sweep: a query whose `relativeTimeRange` has a `from` and no `to` (or the
+  other way) is read with the missing bound as 0, as Grafana does, and a
+  rule whose PromQL Lapilli's parser doesn't read (`rate(x[5m+1m])`) is
+  compared as written, where it was never the same as anything, itself
+  included, and so lost its sweep.
 - A Grafana rule's evaluation that Grafana itself ends in an Error, which
   history shows (a condition that repeats labels, a step past its math
   memory limit), is replayed as its `execErrState` says: `Alerting`, `OK`

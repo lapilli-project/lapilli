@@ -838,13 +838,31 @@ Grafana errs.
   each lane. The hash is of each name and value written after its length,
   so no label set's bytes are another's, whatever its values hold, and sets
   can't be made to share a bucket (the seed is per run, as the hash's own).
-  Each entry of a bucket a series walks is counted before it is walked, so
-  a bucket that is full anyway, of series that share the labels it is cut
-  by, stops at the bound as its pairs do. A key that tells label sets apart
+  Each entry of a bucket a series walks past the first is counted before it
+  is walked (the first is the lane's own unit: a well-formed pairing has
+  one entry, so an ordinary rule is counted as it was before walks were,
+  and the most series a side at the default bound is 120,000 for
+  `$A * 100 > 1`, 90,000 for `$A / $B > 1` and 40,000 for
+  `($A + $B) / ($A - $B) > 0.5`), so a bucket that is full anyway, of series
+  that share the labels it is cut by, stops at the bound as its pairs do.
+  What is hashed, and each entry compared, is counted by its bytes: a unit
+  for each whole kilobyte of the cut's names and values past its first, so
+  that labels of up to two kilobytes cost nothing more, and 200 series of
+  megabyte values through a chain of joins stop within a few joins. A key
+  that tells label sets apart
   writes a NUL, or an `=` in a name, as an escape, so no value forges
   another set's.
 - A backtest that has timed out stops at the next evaluation of a Grafana
-  condition, which looks at its context once an evaluation.
+  condition, which looks at its context once an evaluation, and inside one:
+  the math's run looks at the same context every 4,096 units it is charged
+  (`Limits.Ctx`), and ends with the context's error, which is no Grafana
+  error and no bound.
+- `SameGraph` (which a pull request's sweep asks) holds each graph as
+  `Parsed` does, a query's `relativeTimeRange` with no `from` or no `to`
+  read as 0 as Grafana and the Graph do. What `Parsed` can't read (PromQL
+  its parser doesn't, a node it can't tell the fields of) is held as
+  written, so a graph is the same as itself and as another written alike
+  there, never "not the same" for being unread.
 
 **Grafana's limit, replayed.** `--grafana-math-limit BYTES`, 1 GiB by
 default as Grafana's, 0 for none (Grafana 13.0 and before, or a server set

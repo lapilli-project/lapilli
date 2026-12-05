@@ -41,10 +41,25 @@ import (
 // begins "parsed grafana", which no PromQL or Loki rule's does. ok is false
 // for a rule with no Graph (not supported, paused, judged from Grafana's
 // history), and for a Graph that can't be printed by value.
-func (r Rule) parsedGrafana() (string, bool) {
+func (r Rule) parsedGrafana() (string, bool) { return r.parsedGraph(false) }
+
+// parsedGraph is parsedGrafana, or with lenient, the same form for a graph
+// it can't hold: what it can't read (a PromQL its parser doesn't, a node it
+// can't tell the fields of) is written as it is, so that a graph is always
+// one with itself, and with another only when each is written alike there.
+// ok is then false only for no Graph.
+func (r Rule) parsedGraph(lenient bool) (string, bool) {
 	g := r.Graph
-	if g == nil || g.src == nil || r.Unsupported != "" {
+	if g == nil || (g.src == nil && !lenient) || r.Unsupported != "" {
 		return "", false
+	}
+	// norm reads a query's text through f, or as written when lenient.
+	norm := func(f func(string) (string, bool), s string) (string, bool) {
+		t, ok := f(s)
+		if !ok && lenient {
+			return "raw:" + s, true
+		}
+		return t, ok
 	}
 	var o strings.Builder
 	w := func(parts ...string) {
@@ -77,9 +92,9 @@ func (r Rule) parsedGrafana() (string, bool) {
 		// A Loki query beside a condition on Prometheus (Aside) is LogQL,
 		// as every query of a rule on Loki is.
 		if _, aside := g.Aside[ref]; g.Logs == "" && !aside {
-			text, ok = parsedExpr(text)
+			text, ok = norm(parsedExpr, text)
 		} else {
-			text, ok = parsedLogQL(text)
+			text, ok = norm(parsedLogQL, text)
 		}
 		if !ok {
 			return "", false
@@ -90,9 +105,9 @@ func (r Rule) parsedGrafana() (string, bool) {
 		a := g.Asks[ref]
 		text, ok := a.Expr, false
 		if a.Logs {
-			text, ok = parsedLogQL(text)
+			text, ok = norm(parsedLogQL, text)
 		} else {
-			text, ok = parsedExpr(text)
+			text, ok = norm(parsedExpr, text)
 		}
 		if !ok {
 			return "", false
@@ -121,6 +136,9 @@ func (r Rule) parsedGrafana() (string, bool) {
 			w("threshold", q(ref), q(t.Input), q(t.Type), flt(t.A), flt(t.B))
 		case s.Math != nil:
 			m, ok := sse.Canon(s.Math)
+			if !ok && lenient {
+				m, ok = "raw:"+sse.Format(s.Math), true
+			}
 			if !ok {
 				return "", false
 			}
@@ -135,7 +153,7 @@ func (r Rule) parsedGrafana() (string, bool) {
 				text := cd.Expr
 				if !g.LokiOf(cd.Query) {
 					var ok bool
-					if text, ok = parsedExpr(text); !ok {
+					if text, ok = norm(parsedExpr, text); !ok {
 						return "", false
 					}
 				}
@@ -148,7 +166,10 @@ func (r Rule) parsedGrafana() (string, bool) {
 					dur(cd.Window), dur(cd.Res), strconv.FormatBool(cd.Reduced))
 			}
 		default:
-			return "", false
+			if !lenient {
+				return "", false
+			}
+			w("step", q(ref))
 		}
 	}
 
@@ -158,23 +179,32 @@ func (r Rule) parsedGrafana() (string, bool) {
 	for _, d := range list(g.src["data"]) {
 		dm, ok := d.(map[string]any)
 		if !ok {
-			return "", false
+			if !lenient {
+				return "", false
+			}
+			dm = map[string]any{"refId": "", "asis": d}
 		}
 		if ref := str(dm["refId"]); seen[ref] {
-			return "", false
+			if !lenient {
+				return "", false
+			}
+			dm = map[string]any{"refId": ref, "asis": dm}
 		} else {
 			seen[ref] = true
 		}
 		nodes = append(nodes, dm)
 	}
-	slices.SortFunc(nodes, func(a, b map[string]any) int { return strings.Compare(str(a["refId"]), str(b["refId"])) })
-	for _, dm := range nodes {
+	slices.SortStableFunc(nodes, func(a, b map[string]any) int { return strings.Compare(str(a["refId"]), str(b["refId"])) })
+	node := func(dm map[string]any) bool {
+		if _, as := dm["asis"]; as {
+			return false
+		}
 		ref := str(dm["refId"])
 		model, _ := dm["model"].(map[string]any)
 		if str(dm["datasourceUid"]) == "__expr__" {
 			if _, ok := g.Steps[ref]; !ok {
 				if _, ok := g.Queries[ref]; !ok {
-					continue // not worked out by the replay
+					return true // not worked out by the replay
 				}
 			}
 			switch str(model["type"]) {
@@ -188,7 +218,7 @@ func (r Rule) parsedGrafana() (string, bool) {
 				if v, has := model["settings"]; has {
 					m, isMap := v.(map[string]any)
 					if !isMap {
-						return "", false
+						return false
 					}
 					set = m
 				}
@@ -196,7 +226,7 @@ func (r Rule) parsedGrafana() (string, bool) {
 				if v, has := set["mode"]; has {
 					var isStr bool
 					if mode, isStr = v.(string); !isStr {
-						return "", false
+						return false
 					}
 				}
 				switch mode {
@@ -207,11 +237,11 @@ func (r Rule) parsedGrafana() (string, bool) {
 				case "replaceNN":
 					v, ok := jsonNumber(set["replaceWithValue"])
 					if !ok {
-						return "", false
+						return false
 					}
 					w("reduce", q(ref), q(str(model["reducer"])), q(mode), flt(v))
 				default:
-					return "", false
+					return false
 				}
 			case "threshold":
 				if conds := list(model["conditions"]); len(conds) == 1 {
@@ -219,26 +249,34 @@ func (r Rule) parsedGrafana() (string, bool) {
 					if u, has := cm["unloadEvaluator"]; has && u != nil {
 						b, err := json.Marshal(u)
 						if err != nil {
-							return "", false
+							return false
 						}
 						w("unload", q(ref), q(string(b)))
 					}
 				}
 			}
-			continue
+			return true
 		}
 		_, replayed := g.Data[ref]
 		_, other := g.Other[ref]
 		if !replayed && !other {
-			return "", false // a query the Graph has no place for
+			return false // a query the Graph has no place for
 		}
 		rt := "none"
 		if v, has := dm["relativeTimeRange"]; has && v != nil {
+			// A bound it has none of is 0, as Grafana reads it and the
+			// Graph does; one it has that isn't a number is no rule.
 			rm, _ := v.(map[string]any)
-			from, fok := toFloat(rm["from"])
-			to, tok := toFloat(rm["to"])
+			bound := func(k string) (float64, bool) {
+				if b, has := rm[k]; has && b != nil {
+					return toFloat(b)
+				}
+				return 0, true
+			}
+			from, fok := bound("from")
+			to, tok := bound("to")
 			if !fok || !tok {
-				return "", false
+				return false
 			}
 			rt = flt(from) + "," + flt(to)
 		}
@@ -263,10 +301,10 @@ func (r Rule) parsedGrafana() (string, bool) {
 			}
 			b, err := json.Marshal(m)
 			if err != nil {
-				return "", false
+				return false
 			}
 			w("model", q(ref), q(string(b)))
-			continue
+			return true
 		}
 		_, aside := g.Aside[ref]
 		if g.Logs != "" || aside {
@@ -274,7 +312,7 @@ func (r Rule) parsedGrafana() (string, bool) {
 			// range when it has none.
 			w("shape", q(ref), "loki", q(ifEmpty(str(model["queryType"]), "range")),
 				"hide", strconv.FormatBool(truthy(model["hide"])))
-			continue
+			return true
 		}
 		instant := truthy(model["instant"])
 		// Grafana's Prometheus takes a query with neither as a range one.
@@ -288,7 +326,7 @@ func (r Rule) parsedGrafana() (string, bool) {
 		if v, has := model["intervalFactor"]; has && v != nil {
 			f, ok := jsonNumber(v)
 			if !ok || f != math.Trunc(f) || math.Abs(f) > 1<<53 {
-				return "", false
+				return false
 			}
 			if factor = int64(f); factor == 0 {
 				factor = 1
@@ -297,6 +335,17 @@ func (r Rule) parsedGrafana() (string, bool) {
 		w("shape", q(ref), "instant", strconv.FormatBool(instant), "range", strconv.FormatBool(rng),
 			"hide", strconv.FormatBool(truthy(model["hide"])), "format", q(ifEmpty(str(model["format"]), "time_series")),
 			"factor", strconv.FormatInt(factor, 10))
+		return true
+	}
+	for _, dm := range nodes {
+		if node(dm) {
+			continue
+		}
+		if !lenient {
+			return "", false
+		}
+		b, _ := json.Marshal(dm)
+		w("asis", q(str(dm["refId"])), q(string(b)))
 	}
 	return o.String(), true
 }
