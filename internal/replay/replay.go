@@ -1582,8 +1582,16 @@ func condition(ctx context.Context, h History, r rules.Rule, from, to time.Time,
 					}
 				case st.Reduce != nil && st.Reduce.Window == 0:
 					// Grafana passes a number through a reduce, whatever
-					// the reducer: only its mode maps it.
-					for _, it := range eval(st.Reduce.Input) {
+					// the reducer: only its mode maps it. Each item it makes
+					// is counted against the bound, as a reduce's are.
+					in := eval(st.Reduce.Input)
+					if err := run.Charge(len(in), "reduce "+ref, len(in)); err != nil {
+						if failed == nil {
+							failed = fmt.Errorf("at %s, %w", at.UTC().Format(time.RFC3339), err)
+						}
+						break
+					}
+					for _, it := range in {
 						if v, ok := passNumber(st.Reduce.Mode, st.Reduce.Replace, it.V); ok {
 							s = append(s, sse.Item{Labels: it.Labels, Key: it.Key, V: v})
 						}

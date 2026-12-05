@@ -53,7 +53,7 @@ func TestGrafanaRecordingRuleChangeIsSeenByHowItIsWritten(t *testing.T) {
 	}
 }
 
-func promRule(t *testing.T, labels string) Rule {
+func exactlyPromRule(t *testing.T, labels string) Rule {
 	t.Helper()
 	got, err := Parse([]byte("groups:\n  - name: shop\n    rules:\n      - alert: CheckoutErrors\n        expr: errors > 5\n        for: 5m\n        labels: " + labels + "\n"))
 	if err != nil || len(got) != 1 {
@@ -67,7 +67,7 @@ func TestExactlyTellsLabelsLabelKeyWritesAlike(t *testing.T) {
 	for _, c := range [][2]string{
 		{`{severity: "page=no"}`, `{"severity=page": "no"}`},
 	} {
-		x, y := promRule(t, c[0]), promRule(t, c[1])
+		x, y := exactlyPromRule(t, c[0]), exactlyPromRule(t, c[1])
 		if x.Key() != y.Key() {
 			t.Fatalf("test premise: Key tells %s and %s apart", c[0], c[1])
 		}
@@ -82,7 +82,7 @@ func TestExactlyTellsLabelsLabelKeyWritesAlike(t *testing.T) {
 		t.Errorf("NUL in a value: %q %q", x.Exactly(), y.Exactly())
 	}
 	// Ordinary labels keep what they had.
-	r := promRule(t, `{severity: page}`)
+	r := exactlyPromRule(t, `{severity: page}`)
 	if r.Exactly() != r.Whole() {
 		t.Errorf("an ordinary rule's Exactly changed: %q", r.Exactly())
 	}
