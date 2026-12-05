@@ -280,7 +280,7 @@ func CheckGoal(g *Goal) error {
 				return invalid("critical is %d severities at most, each %d bytes at most", MaxGoalCritical, MaxGoalSeverityLen)
 			}
 			if !plainSeverity(c) {
-				return invalid("a severity is plain text: no control, line-break, direction or odd space character")
+				return invalid("a severity is plain text: no comma, control, line-break, direction or odd space character")
 			}
 			if !slices.Contains(cs, c) {
 				cs = append(cs, c)
@@ -320,9 +320,11 @@ func CheckGoal(g *Goal) error {
 // that turn text round or hide it) and no space but U+0020, none of those
 // at either end: "critical" and "critical " (or with a no-break space) are
 // not two severities. A severity is now an editor's to write, and pages
-// show it among text of their own.
+// show it among text of their own, and the form lists severities by
+// commas: "sev, page" is two severities, never one, so no severity holds
+// a comma.
 func plainSeverity(s string) bool {
-	return utf8.ValidString(s) && !strings.HasPrefix(s, " ") && !strings.HasSuffix(s, " ") && strings.IndexFunc(s, func(r rune) bool {
+	return utf8.ValidString(s) && !strings.Contains(s, ",") && !strings.HasPrefix(s, " ") && !strings.HasSuffix(s, " ") && strings.IndexFunc(s, func(r rune) bool {
 		return unicode.IsControl(r) || unicode.In(r, unicode.Cf, unicode.Zl, unicode.Zp) || unicode.Is(unicode.Zs, r) && r != ' '
 	}) < 0
 }

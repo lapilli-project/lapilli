@@ -105,9 +105,11 @@ goals:
   **`by`**, a slack, goes only with `no_worse_than`.
 - **`critical`**: the severities counted as critical, only with a
   `critical.*` measure, as the summary's `critical=` takes them (`critical`
-  when left out; 32 at most, 64 bytes each; plain text, with no control,
-  line-break or direction character and no space but U+0020, none at either
-  end, so `critical` and `critical` with a no-break space are not two). The goals hold four different
+  when left out; 32 at most, 64 bytes each; plain text, with no comma
+  (the form lists severities by commas, so `sev, page` is two, never one),
+  control, line-break or direction character and no space but U+0020, none
+  at either end, so `critical` and `critical` with a no-break space are not
+  two; the pages set each severity apart in a `<bdi>` of its own). The goals hold four different
   lists at most, as each is a count of its own over the week's rules.
 - **`each`**: `week` when left out; or a kind of marked window. `each:
   deploy` is refused: deploys are counted by `during_deploys`, and are too
@@ -717,7 +719,8 @@ declared one is; nothing that reads goals changes.
   beside its field. A name is fixed once made, as tasks, marks, notices
   and `/metrics` know a goal by its name: to rename, make another.
 - **Bounds.** 50 made in the UI, the last 10 an admin's; 10 of a team's by
-  its editors; the file's 50 apart, 100 in all. The lists of severities
+  its editors (counted too where a goal is moved to a team they edit,
+  from another team's or everyone's); the file's 50 apart, 100 in all. The lists of severities
   counted as critical stay four in all, the file's and the UI's together,
   as "Cost and bounds" holds them: a goal that names a fifth is refused,
   with the four in use.

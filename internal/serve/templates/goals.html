@@ -34,7 +34,7 @@ and a goal's own. */}}
 <tbody>{{range .Rows}}<tr{{with .ID}} id="{{.}}"{{end}}>
   <th scope="row"><a href="{{$.P.Link (printf "/goals/%s" .Name)}}"><code>{{.Name}}</code></a>{{if .Declared}} {{template "declared"}}{{end}}{{if .FileSkipped}}<br><span class="quiet">{{t "the config file's goal of this name is skipped"}}</span>{{end}}</th>
   <td>{{if .Team}}<bdi>{{.Team}}</bdi>{{if .EveryTeam}} <span class="quiet">{{t "(each team)"}}</span>{{end}}{{else}}{{t "everyone"}}{{end}}</td>
-  <td>{{.Measure}}: {{.Target}}{{with .Critical}}<br><span class="quiet">{{t "counted as critical: %s" .}}</span>{{end}}</td>
+  <td>{{.Measure}}: {{.Target}}{{with .Critical}}<br><span class="quiet">{{tbdi "counted as critical: %s" .}}</span>{{end}}</td>
   <td class="{{.Last.Class}}"><span aria-hidden="true">{{.Last.Sign}} {{.Last.Value}}</span><span class="vh">{{.Last.Text}}</span>{{with .LastWhy}}<br><span class="quiet">{{.}}</span>{{end}}{{with .Moved}}<br><span class="quiet">{{.}}</span>{{end}}</td>
   {{range .Cells}}<td class="gw {{.Class}}" title="{{.Text}}"><span aria-hidden="true">{{.Sign}}<span class="v">{{.Value}}</span></span><span class="vh">{{.Text}}</span></td>{{end}}
   <td>{{if .Task}}<a class="pill open {{status "task" "open"}}" href="{{$.P.Link (printf "/tasks/%d" .Task)}}">{{t "task #%d" .Task}}</a>{{else}}–{{end}}</td>
@@ -85,7 +85,7 @@ came back. The names are the file's. */}}
 {{else}}
 <dl class="props">
 <dt>{{t "For whom"}}</dt><dd>{{if .TeamName}}<bdi>{{.TeamName}}</bdi>{{else if .EveryTeam}}{{t "each team, its own"}}{{else}}{{t "everyone"}}{{end}}</dd>
-<dt>{{t "Target"}}</dt><dd>{{.Measure}}: {{.Target}}{{if ne .Kind "week"}}; {{t "each %s" .Kind}}{{end}}{{with .Critical}}<br><span class="quiet">{{t "counted as critical: %s" .}}</span>{{end}}{{if .Stones}}<br><span class="quiet">{{t "Judged by Lapilli's stones alone"}}</span>{{end}}</dd>
+<dt>{{t "Target"}}</dt><dd>{{.Measure}}: {{.Target}}{{if ne .Kind "week"}}; {{t "each %s" .Kind}}{{end}}{{with .Critical}}<br><span class="quiet">{{tbdi "counted as critical: %s" .}}</span>{{end}}{{if .Stones}}<br><span class="quiet">{{t "Judged by Lapilli's stones alone"}}</span>{{end}}</dd>
 <dt>{{t "From"}}</dt><dd>{{if .Declared}}{{template "declared"}} {{tbdi "declared in --config: changed there alone"}}{{else}}{{t "made here"}}{{end}}{{if .FileSkipped}}<br><span class="quiet">{{t "The config file also declares a goal of this name, for another team. It is skipped while this one has the name: rename one of them."}}</span>{{end}}</dd>
 <dt>{{t "Kept by"}}</dt><dd>{{if .ChangedKnown}}{{if eq .ChangedBy "config"}}{{t "config"}}{{else}}{{who .ChangedBy}}{{end}}, {{at $loc .ChangedAt}}{{else if not .ChangedAt.IsZero}}{{at $loc .ChangedAt}}{{else}}–{{end}}</dd>
 </dl>

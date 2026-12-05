@@ -2,6 +2,8 @@ package serve
 
 import (
 	"encoding/json"
+	"errors"
+	"html/template"
 	"net/http"
 	"net/url"
 	"slices"
@@ -237,9 +239,10 @@ func (s *Server) deleteGoal(w http.ResponseWriter, r *http.Request) {
 // goalOneView is a goal's own page: what it is, who last changed it, its
 // rows (the Goals page's, of this goal alone), and the forms to change it.
 type goalOneView struct {
-	Tables                                          goalsView
-	Name, TeamName, Measure, Target, Critical, Kind string
-	EveryTeam, Declared, Stones                     bool
+	Tables                                goalsView
+	Name, TeamName, Measure, Target, Kind string
+	Critical                              setApart
+	EveryTeam, Declared, Stones           bool
 	// FileSkipped says the config file's goal of this name is skipped, the
 	// UI's being for another team.
 	FileSkipped bool
@@ -278,7 +281,7 @@ func (s *Server) goalPage(r *http.Request) (any, error) {
 		v.TeamName = own.byID[g.TeamID].Name
 	}
 	if ledger.GoalMeasures[g.Measure].Critical {
-		v.Critical = strings.Join(g.CriticalOf(), ", ")
+		v.Critical = severitiesHTML(g.CriticalOf())
 	}
 	if by, at, ok, err := s.l.GoalChangedBy(ctx, name); err != nil {
 		return nil, err
@@ -331,6 +334,21 @@ func goalAPIOf(g ledger.Goal, own *owners) goalAPI {
 	return a
 }
 
+// noGoal is a goal that isn't there, said as a goal (the ledger's own
+// ErrNotFound says an incident), and still a not found.
+type noGoal struct{}
+
+func (noGoal) Error() string        { return "no such goal" }
+func (noGoal) Is(target error) bool { return target == ledger.ErrNotFound }
+
+// ofGoal words err as a goal's where it says one isn't there.
+func ofGoal(err error) error {
+	if errors.Is(err, ledger.ErrNotFound) {
+		return noGoal{}
+	}
+	return err
+}
+
 func (s *Server) apiGoals(w http.ResponseWriter, r *http.Request) {
 	gs, err := s.l.Goals(r.Context())
 	if err != nil {
@@ -352,7 +370,7 @@ func (s *Server) apiGoals(w http.ResponseWriter, r *http.Request) {
 func (s *Server) apiGoal(w http.ResponseWriter, r *http.Request) {
 	g, err := s.l.GoalByName(r.Context(), r.PathValue("name"))
 	if err != nil {
-		s.oops(w, r, err)
+		s.oops(w, r, ofGoal(err))
 		return
 	}
 	own, err := s.owners(r.Context())
@@ -402,12 +420,13 @@ func (s *Server) apiPutGoal(w http.ResponseWriter, r *http.Request) {
 		g.Name = name
 	}
 	if err := s.l.PutGoal(r.Context(), g, s.user(r), isNew); err != nil {
-		s.oops(w, r, err)
+		s.oops(w, r, ofGoal(err))
 		return
 	}
-	got, err := s.l.GoalByName(r.Context(), g.Name)
+	// By the name as it was kept: the ledger trims it.
+	got, err := s.l.GoalByName(r.Context(), strings.TrimSpace(g.Name))
 	if err != nil {
-		s.oops(w, r, err)
+		s.oops(w, r, ofGoal(err))
 		return
 	}
 	answer(w, r, "/api/v1/goals/"+got.Name, goalAPIOf(got, own))
@@ -415,8 +434,22 @@ func (s *Server) apiPutGoal(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) apiDeleteGoal(w http.ResponseWriter, r *http.Request) {
 	if err := s.l.DeleteGoal(r.Context(), r.PathValue("name"), s.user(r)); err != nil {
-		s.oops(w, r, err)
+		s.oops(w, r, ofGoal(err))
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// severitiesHTML is severities as the pages list them: each in a <bdi> of
+// its own, as a severity is an editor's text and may run either way, and
+// joined by ", " (a severity holds no comma).
+func severitiesHTML(cs []string) setApart {
+	var b strings.Builder
+	for i, c := range cs {
+		if i > 0 {
+			b.WriteString(", ")
+		}
+		b.WriteString("<bdi>" + template.HTMLEscapeString(c) + "</bdi>")
+	}
+	return setApart(b.String())
 }

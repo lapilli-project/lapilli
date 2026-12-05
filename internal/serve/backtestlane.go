@@ -727,12 +727,13 @@ func reportForPullRequest(c *verdict.Comparison) ([]byte, error) {
 			}
 		}
 	}
+	keepRuleResults(m)
 	// The one incident asked about: its id, its title where the entry says
 	// so, its start, and each side's catches by rule, delay and marks.
 	if ic, ok := m["incident_change"].(map[string]any); ok {
 		// Not where its hours end (to), which says when it ended; its start
 		// is there, and the verdict needs no more.
-		keepKeys(ic, "incident", "from", "before", "after", "change", "sooner_ns", "left_alone")
+		keepKeys(ic, "incident", "from", "before", "after", "change", "sooner_ns", "left_alone", "serve_caught")
 		keepKeys(ic["incident"], "id", "title", "start")
 		if in, ok := ic["incident"].(map[string]any); ok && in["title"] == "" {
 			delete(in, "title")
@@ -845,6 +846,35 @@ func reportForPullRequest(c *verdict.Comparison) ([]byte, error) {
 		}
 	}
 	return json.Marshal(m)
+}
+
+// keepRuleResults leaves of each rule's result in a report (m, the report's
+// JSON) what is listed, so that a field added later is not given out by
+// being there: its counts, whether it was replayed and why not (Lapilli's
+// words or the scrubbed ones), and how its Grafana evaluation erred; not its
+// team, nor where its firings were recorded from, which serve's settings
+// made.
+func keepRuleResults(m map[string]any) {
+	keep := func(x any) {
+		keepKeys(x, "rule", "group", "severity", "firings", "white", "black", "white_by_dependency", "refired", "late", "replayed",
+			"noisy", "unjudged", "no_record", "unsupported", "unseen", "for_outlasts", "grafana_errors", "incidents", "first",
+			"alone", "spare", "off_hours", "off_hours_black", "asleep", "asleep_black", "precision_interval", "episodes",
+			"unrelated", "action_yes", "action_no", "not_judged", "judged_by_nothing")
+	}
+	for _, side := range []string{"before", "after"} {
+		rep, _ := m[side].(map[string]any)
+		rs, _ := rep["rules"].([]any)
+		for _, x := range rs {
+			keep(x)
+		}
+	}
+	changed, _ := m["rules"].([]any)
+	for _, x := range changed {
+		if rc, ok := x.(map[string]any); ok {
+			keep(rc["before"])
+			keep(rc["after"])
+		}
+	}
 }
 
 // endBacktest keeps how a backtest ended, logs its one line, and counts

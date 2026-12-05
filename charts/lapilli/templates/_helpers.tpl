@@ -1019,8 +1019,16 @@ the rules and the incidents are, and how to judge. */}}
 - {{ printf "--max-samples=%d" (int64 .) | quote }}
 {{- end }}
 {{- /* Left out (a values file kept from before, --reuse-values) or null is empty, Grafana's own default: not 0, which is none. */ -}}
-{{- if not (or (kindIs "invalid" .Values.grafanaMathLimit) (eq (toString .Values.grafanaMathLimit) "")) }}
-- {{ printf "--grafana-math-limit=%d" (int64 .Values.grafanaMathLimit) | quote }}
+{{- /* Else a whole number of bytes, 0 or more (0 is none): a number from a values file is a float64, from --set an int64. A quantity (1Gi), a fraction, a negative or a string is refused, as int64 would make it 0, which is no limit. */ -}}
+{{- $mathLimit := .Values.grafanaMathLimit }}
+{{- if not (or (kindIs "invalid" $mathLimit) (eq (toString $mathLimit) "")) }}
+{{- if not (or (kindIs "int64" $mathLimit) (kindIs "int" $mathLimit) (kindIs "float64" $mathLimit)) }}
+{{- fail (printf "grafanaMathLimit is a whole number of bytes, 0 or more, such as 1073741824 (not %s %v): a quantity such as 1Gi or a quoted number is refused, as it would be read as no limit" (kindOf $mathLimit) $mathLimit) }}
+{{- end }}
+{{- if or (lt (float64 $mathLimit) 0.0) (ne (floor (float64 $mathLimit)) (float64 $mathLimit)) (gt (float64 $mathLimit) 9007199254740992.0) }}
+{{- fail (printf "grafanaMathLimit is a whole number of bytes, 0 or more and 9007199254740992 at most (not %v)" $mathLimit) }}
+{{- end }}
+- {{ printf "--grafana-math-limit=%d" (int64 $mathLimit) | quote }}
 {{- end }}
 {{- if .Values.report.slackWebhookSecret.name }}
 - {{ printf "--slack-webhook-file=/var/run/lapilli/slack/%s" .Values.report.slackWebhookSecret.key | quote }}

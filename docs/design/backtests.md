@@ -1054,7 +1054,15 @@ How much can a holder make Lapilli read, fetch, keep or judge?
   rule that differs caught before the change and none catches after it,
   whether a rule of serve's caught it, and whether its record holds each
   rule the pull request leaves alone over that time (not known): never
-  which rule, nor anything of its firings. A pull request can ask so, a
+  which rule, nor anything of its firings. Of one incident asked about
+  (`incident`), the view names the rules the pull request holds, with how
+  soon each caught it, and says of the others only that a rule `lapilli
+  serve` runs caught it (`serve_caught`): no name and no delay, and with it
+  no `sooner_ns`, so that a delay of theirs isn't read from a difference. A
+  Grafana rule's evaluation that errs says why in fixed words of Lapilli's
+  by kind (no label of a series it read, no limit serve was given), and
+  what the report keeps of a rule's result is a listed set of fields, as of
+  an incident and a sweep. A pull request can ask so, a
   name at a time, whether serve runs a rule of that name, as a refusal
   tells a uid at a time whether one is in effect: each a backtest of the
   entry's hour; and whether a rule over that time is, as parsed, the one
