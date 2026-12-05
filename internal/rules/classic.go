@@ -44,6 +44,11 @@ type Ask struct {
 	// Grafana's reducer (last, mean, min, max, sum, count), and Res how far
 	// apart Grafana's Loki data source asks for the points.
 	Logs bool
+	// Mode and Replace are the reduce's mode (dropNN, replaceNN) and its
+	// replaceWithValue, which a Logs reduce applies as Grafana does; a
+	// classic condition's reducers have none.
+	Mode    string
+	Replace float64
 	// Classic, with Logs, says Fn is a classic condition's reducer (avg,
 	// sum, min, max, count, last, median, diff, diff_abs, percent_diff,
 	// percent_diff_abs, count_non_null; ClassicReduce), or ClassicPresent,

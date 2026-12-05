@@ -1199,7 +1199,7 @@ func logReduced(a rules.Ask, vs []float64) (float64, bool) {
 	if a.Classic {
 		return rules.ClassicReduce(a.Fn, vs)
 	}
-	return reduce(a.Fn, vs), true
+	return reduceMode(a.Fn, a.Mode, a.Replace, vs)
 }
 
 // logSame is the key of the LogQL asks that read the same points of one
@@ -1533,7 +1533,11 @@ func condition(ctx context.Context, h History, r rules.Rule, from, to time.Time,
 						for i, p := range pts {
 							vs[i] = p.v
 						}
-						s = append(s, sse.Item{Labels: it.Labels, Key: it.Key, V: reduce(rd.Fn, vs)})
+						// A series dropNN leaves with no value has none: it is
+						// not in the step's results.
+						if v, ok := reduceMode(rd.Fn, rd.Mode, rd.Replace, vs); ok {
+							s = append(s, sse.Item{Labels: it.Labels, Key: it.Key, V: v})
+						}
 					}
 				case st.Classic != nil:
 					var err error
@@ -2012,32 +2016,90 @@ func queriesUnder(g *rules.Graph, ref string) []string {
 	return out
 }
 
-// reduce collapses values the way Grafana's reducers do.
+// reduce collapses a series' values the way Grafana's reducers do in their
+// default mode (pkg/expr/mathexp/reduce.go, v13.3.2, Series.Reduce): of no
+// points count and sum are 0 and the others NaN (mean is 0 over 0); sum,
+// mean, min and max are NaN when any point is; last is the last point, NaN
+// among them, and count the points; infinities are numbers, so a sum of +Inf
+// and -Inf is NaN.
 func reduce(fn string, vs []float64) float64 {
-	if len(vs) == 0 {
-		return math.NaN()
-	}
 	switch fn {
-	case "last":
-		return vs[len(vs)-1]
 	case "count":
 		return float64(len(vs))
-	}
-	acc := vs[0]
-	for _, v := range vs[1:] {
-		switch fn {
-		case "max":
-			acc = max(acc, v)
-		case "min":
-			acc = min(acc, v)
-		default: // sum, mean
-			acc += v
+	case "last":
+		if len(vs) == 0 {
+			return math.NaN()
 		}
+		return vs[len(vs)-1]
+	case "min", "max":
+		if len(vs) == 0 {
+			return math.NaN()
+		}
+		acc := vs[0]
+		for _, v := range vs {
+			if math.IsNaN(v) {
+				return v
+			}
+			if fn == "max" && v > acc || fn == "min" && v < acc {
+				acc = v
+			}
+		}
+		return acc
+	}
+	// sum, mean
+	sum := 0.0
+	for _, v := range vs {
+		if math.IsNaN(v) {
+			return v
+		}
+		sum += v
 	}
 	if fn == "mean" {
-		acc /= float64(len(vs))
+		return sum / float64(len(vs))
 	}
-	return acc
+	return sum
+}
+
+// reduceMode is reduce in a reduce expression's mode as Grafana applies it
+// (Series.Reduce with a ReduceMapper): replaceNN puts its number in place of
+// NaN and infinities before reducing, and in place of a NaN result; dropNN
+// leaves them out, and a NaN result is no value (ok is false), which
+// Grafana takes as NoData for that series. In the default mode, and for
+// any other, the values are reduced as they are.
+func reduceMode(fn, mode string, replace float64, vs []float64) (v float64, ok bool) {
+	nonNumber := func(x float64) bool { return math.IsNaN(x) || math.IsInf(x, 0) }
+	switch mode {
+	case "replaceNN":
+		in := vs
+		if slices.ContainsFunc(vs, nonNumber) {
+			in = make([]float64, len(vs))
+			for i, x := range vs {
+				in[i] = x
+				if nonNumber(x) {
+					in[i] = replace
+				}
+			}
+		}
+		if v = reduce(fn, in); math.IsNaN(v) {
+			v = replace
+		}
+		return v, true
+	case "dropNN":
+		in := vs
+		if slices.ContainsFunc(vs, nonNumber) {
+			in = make([]float64, 0, len(vs))
+			for _, x := range vs {
+				if !nonNumber(x) {
+					in = append(in, x)
+				}
+			}
+		}
+		if v = reduce(fn, in); math.IsNaN(v) {
+			return 0, false
+		}
+		return v, true
+	}
+	return reduce(fn, vs), true
 }
 
 func key(l map[string]string) string { return sse.PairKey(l) }
