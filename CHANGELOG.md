@@ -476,8 +476,8 @@ Before upgrading:
 
 - **A changed Grafana rule could be taken for the same, and a pull request's
   backtest skip it** (affected: `lapilli verdict --compare` from 0.4.0,
-  `lapilli serve`'s pull request backtest and its MCP `compare` from the
-  releases that have them, every one up to 0.75.6). Whether a Grafana rule
+  `lapilli serve`'s MCP `compare` from 0.13.0 and its pull request
+  backtest from 0.61.0, through 0.75.6). Whether a Grafana rule
   changed was decided by a hash of the rule as `fmt` prints it, which prints
   `true` and `"true"` alike and doesn't quote a string, so a string could
   swallow the next key: `instant: true` made `instant: "true"`, or
@@ -493,7 +493,7 @@ Before upgrading:
   before only by such a change is a new version from now on, where it was
   not one.
 - **A chain of math steps that pair nothing was not held to the bound**
-  (affected: every release that replays a Grafana rule's math, from 0.1.0;
+  (affected: 0.1.0 through 0.75.6;
   `lapilli serve`'s MCP `compare` and its hourly replay of the rules in
   effect have no cap on a rule's size). The bound on one evaluation's math
   counted the items joins make; `abs()`, a negation, a threshold and a
