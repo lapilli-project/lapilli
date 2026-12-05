@@ -151,6 +151,11 @@ period's start is replayed as it fired (0.72). Still to do:
   source multiplies a range query's step by: the replay takes the step as
   if it were 1 (a rule's form as parsed holds it, so one with another
   factor is never one with the record's).
+- A Grafana threshold's `unloadEvaluator` (hysteresis), which keeps an
+  alert firing until its value is past a second number: the replay judges
+  by the first number alone, so it ends such a firing sooner than Grafana
+  does. A change to it alone is taken for a change and backtested, and
+  comes out as no difference.
 - Query errors. History can't say when a query failed, so a rule's error
   states aren't replayed: Grafana's error alerts are left out of what really
   fired, and `--check-replay` says how many; `serve` keeps no count of them.
