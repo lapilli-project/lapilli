@@ -1,6 +1,7 @@
 package sse
 
 import (
+	"context"
 	bin "encoding/binary"
 	"errors"
 	"fmt"
@@ -42,7 +43,21 @@ type Limits struct {
 	// series has in Grafana when it is an unreduced range query (series, to
 	// Grafana's math), and 0 when it is a number. nil is 0 for every ref.
 	Points func(ref string) int
+	// Ctx, when set, is looked at as the math's work is charged (every
+	// checkEvery units), so that a backtest that has timed out stops in the
+	// middle of a heavy evaluation, not after it. The error is Ctx.Err().
+	Ctx context.Context
 }
+
+// checkEvery is how many units of charge pass between two looks at the
+// context.
+const checkEvery = 4096
+
+// bytesPerUnit is how many bytes of labels a join hashes or compares for
+// one unit of charge, beyond the first bytesPerUnit of each, which the
+// series' own unit pays: a label set under two of them costs nothing more,
+// so an ordinary rule is charged as it always was.
+const bytesPerUnit = 1024
 
 // A Run is one evaluation's math: the steps of one or more expressions
 // worked out at one evaluation time, which together keep to its Limits.
@@ -52,8 +67,11 @@ type Run struct {
 	used int
 	cur  Expr // the step being joined, for the errors
 	// walked is how many entries of an index's buckets the joins have
-	// looked at (each charged to used before it is).
+	// looked at (each charged to used before it is, but for the first of
+	// each, which its lane's unit pays).
 	walked int
+	// next is the charge at which the context is looked at next.
+	next int
 	// ptsL and ptsR are the points of a series on each side of the step
 	// being joined, in Grafana's estimate of it; 0 for a side of numbers.
 	ptsL, ptsR int
@@ -280,6 +298,30 @@ func (r *Run) charge(n, nl, nr int) error {
 	if r.used > r.lim.Items {
 		return r.tooMany(nl, nr)
 	}
+	if r.lim.Ctx != nil && r.used >= r.next {
+		r.next = r.used + checkEvery
+		return r.lim.Ctx.Err()
+	}
+	return nil
+}
+
+// cutBytes is the bytes of the names and values of lbl that a cut to names
+// holds: what hashing or comparing it reads.
+func cutBytes(lbl map[string]string, names []string) int {
+	n := 0
+	for _, k := range names {
+		n += len(k) + len(lbl[k])
+	}
+	return n
+}
+
+// chargeBytes counts what reading n bytes of labels costs beyond the unit
+// of the series that holds them: one unit for each whole bytesPerUnit past
+// the first.
+func (r *Run) chargeBytes(n, nl, nr int) error {
+	if u := n/bytesPerUnit - 1; u > 0 {
+		return r.charge(u, nl, nr)
+	}
 	return nil
 }
 
@@ -346,7 +388,12 @@ func (r *Run) Join(l, rt Set, f func(x, y float64) float64) (Set, error) {
 	// share a hash would otherwise share a bucket.
 	var lenBuf [bin.MaxVarintLen64]byte
 	writeLen := func(n int) { h.Write(lenBuf[:bin.PutUvarint(lenBuf[:], uint64(n))]) }
-	hashCut := func(lbl map[string]string, names []string) uint64 {
+	hashCut := func(lbl map[string]string, names []string) (uint64, error) {
+		// What is hashed is charged before it is: a label of a megabyte
+		// costs a thousand units a time it is hashed.
+		if err := r.chargeBytes(cutBytes(lbl, names), nl, nr); err != nil {
+			return 0, err
+		}
 		h.Reset()
 		for _, k := range names {
 			writeLen(len(k))
@@ -355,7 +402,7 @@ func (r *Run) Join(l, rt Set, f func(x, y float64) float64) (Set, error) {
 			writeLen(len(v))
 			h.WriteString(v)
 		}
-		return h.Sum64()
+		return h.Sum64(), nil
 	}
 	lanes := make([][]lane, len(gl))
 	cutsOf := make([][][]string, len(gl)) // per left group, the distinct cut names of its lanes
@@ -389,7 +436,10 @@ func (r *Run) Join(l, rt Set, f func(x, y float64) float64) (Set, error) {
 				}
 				ix = &index{names: cut, byHash: make(map[uint64][]int, len(b.items))}
 				for _, j := range b.items {
-					hv := hashCut(rt[j].Labels, cut)
+					hv, err := hashCut(rt[j].Labels, cut)
+					if err != nil {
+						return nil, err
+					}
 					ix.byHash[hv] = append(ix.byHash[hv], j)
 				}
 				indexes[cutKeyOf{bi, ck}] = ix
@@ -406,6 +456,7 @@ func (r *Run) Join(l, rt Set, f func(x, y float64) float64) (Set, error) {
 	var pairs []pairing
 	var est int64
 	var hs []uint64
+	var cb []int // the bytes of each of the left item's cuts
 	for i := range l {
 		ls := lanes[groupOf[i]]
 		cuts := cutsOf[groupOf[i]]
@@ -415,18 +466,33 @@ func (r *Run) Join(l, rt Set, f func(x, y float64) float64) (Set, error) {
 			return nil, err
 		}
 		a := l[i]
-		hs = hs[:0]
+		hs, cb = hs[:0], cb[:0]
 		for _, c := range cuts {
-			hs = append(hs, hashCut(a.Labels, c))
+			hv, err := hashCut(a.Labels, c)
+			if err != nil {
+				return nil, err
+			}
+			hs = append(hs, hv)
+			cb = append(cb, cutBytes(a.Labels, c))
 		}
 		var cand []int
 		var from []int
 		for n, ln := range ls {
 			var js []int
-			// Walking a bucket is work: counted before it is done.
+			// Walking a bucket is work, counted before it is done: the
+			// first entry is what the lane's own unit pays (a well-formed
+			// pairing has one), each more is a unit; and each entry
+			// compared is the cut's bytes read again.
 			bucket := ln.idx.byHash[hs[ln.slot]]
-			if err := r.charge(len(bucket), nl, nr); err != nil {
-				return nil, err
+			if len(bucket) > 0 {
+				if err := r.charge(len(bucket)-1, nl, nr); err != nil {
+					return nil, err
+				}
+				if extra := cb[ln.slot]/bytesPerUnit - 1; extra > 0 {
+					if err := r.charge(len(bucket)*extra, nl, nr); err != nil {
+						return nil, err
+					}
+				}
 			}
 			r.walked += len(bucket)
 			for _, j := range bucket {
