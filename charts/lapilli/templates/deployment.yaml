@@ -87,7 +87,19 @@ spec:
             {{- /* 1 when left out, as a values file kept from before (--reuse-values) leaves it, or null: not 0, which keeps no copy. */ -}}
             {{- $copies := 1 }}
             {{- if and (hasKey $s.ledger "copiesBeforeUpgrade") (not (kindIs "invalid" $s.ledger.copiesBeforeUpgrade)) }}
-            {{- $copies = int $s.ledger.copiesBeforeUpgrade }}
+            {{- $c := $s.ledger.copiesBeforeUpgrade }}
+            {{- if kindIs "string" $c }}
+            {{- /* "" is left out; a string of digits is its number (--set-string); else refused, not read as 0, which keeps no copy. */ -}}
+            {{- if regexMatch "^[0-9]{1,9}$" $c }}
+            {{- $copies = atoi $c }}
+            {{- else if ne $c "" }}
+            {{- fail (printf "serve.ledger.copiesBeforeUpgrade is how many copies to keep: a number, 0 or more, such as 1 (not %q)" $c) }}
+            {{- end }}
+            {{- else if or (kindIs "int64" $c) (kindIs "int" $c) (kindIs "float64" $c) }}
+            {{- $copies = int $c }}
+            {{- else }}
+            {{- fail (printf "serve.ledger.copiesBeforeUpgrade is how many copies to keep: a number, 0 or more, such as 1 (not %s %v)" (kindOf $c) $c) }}
+            {{- end }}
             {{- end }}
             {{- if lt $copies 0 }}
             {{- fail "serve.ledger.copiesBeforeUpgrade is how many copies to keep: 0 or more" }}

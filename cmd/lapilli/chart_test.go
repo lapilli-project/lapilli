@@ -651,10 +651,23 @@ func TestChartGrafanaMathLimit(t *testing.T) {
 				t.Errorf("values file grafanaMathLimit: %s renders nothing: %v\n%s", empty, err, out)
 			}
 		}
+		// A string of digits alone, quoted or --set-string, is its number.
+		for _, args := range [][]string{{"--set-string", "grafanaMathLimit=1073741824"}, {"--set-string", "grafanaMathLimit=0"}, {"--set-string", "grafanaMathLimit=010"}} {
+			want := map[string]string{"grafanaMathLimit=1073741824": "1073741824", "grafanaMathLimit=0": "0", "grafanaMathLimit=010": "10"}[args[1]]
+			out, err = helmTemplate(t, append(slices.Clone(mode), args...)...)
+			if err != nil || !strings.Contains(out, `- "--grafana-math-limit=`+want+`"`) {
+				t.Errorf("%v: want --grafana-math-limit=%s: %v\n%s", args, want, err, out)
+			}
+		}
+		os.WriteFile(file, []byte("grafanaMathLimit: \"1073741824\"\n"), 0o644)
+		out, err = helmTemplate(t, append(slices.Clone(mode), "-f", file)...)
+		if err != nil || !strings.Contains(out, `- "--grafana-math-limit=1073741824"`) {
+			t.Errorf("a quoted number in a values file: %v\n%s", err, out)
+		}
 		// What int64 would make 0, which is no limit, fails the chart.
 		for _, args := range [][]string{
 			{"--set", "grafanaMathLimit=0.5"}, {"--set", "grafanaMathLimit=-1"}, {"--set", "grafanaMathLimit=1Gi"}, {"--set", "grafanaMathLimit=512MiB"},
-			{"--set-string", "grafanaMathLimit=1e9"}, {"--set-string", "grafanaMathLimit=1073741824"}, {"--set", "grafanaMathLimit=true"},
+			{"--set-string", "grafanaMathLimit=1e9"}, {"--set-string", "grafanaMathLimit=1Gi"}, {"--set-string", "grafanaMathLimit=-1"}, {"--set-string", "grafanaMathLimit=99999999999999999999"}, {"--set", "grafanaMathLimit=true"},
 			{"--set", "grafanaMathLimit=1e30"},
 		} {
 			out, err = helmTemplate(t, append(mode, args...)...)
