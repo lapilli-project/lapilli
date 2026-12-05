@@ -299,11 +299,15 @@ cart='sum(count_over_time({app="cart", level="error"}[30s]))'
   # (docs/design/states.md, section 7).
   rule PmHysteresis B OK 0s "$(promx A '120 - abs(vector(time() % 240) - 120)' instant 600)" \
     "$(step B '{"type":"threshold","expression":"A","conditions":[{"evaluator":{"type":"gt","params":[80]},"unloadEvaluator":{"type":"lt","params":[40]}}]}')"
-  # A range query with intervalFactor 2, asked at a 2s step: its points fall
-  # on even seconds, where the value is 1 for the first 60s of every 120s and
-  # else 0, so the max over 30s fires for 90s of every 120s; at a 1s step an
-  # odd second's 1 would fire it always (section 8).
-  rule PmFactor C OK 0s "$(promx A 'vector((time() % 2) + (time() % 120 < bool 60))' range 30 | jq -c '.model.intervalFactor = 2')" \
+  # A range query with intervalFactor 20, asked at a 20s step, longer than
+  # the 15s scrape interval: its points fall on multiples of 20s, where the
+  # value is 1 for the first 120s of every 240s and else 0, so the max over
+  # 60s fires for some of every 240s; at a finer step (the scrape
+  # interval's, 1s without the factor) a point off a multiple of 20s adds 1
+  # and fires it always. Evaluated every 10s, half the evaluations are off
+  # its grid, where Grafana's range starts a point before the window
+  # (docs/design/states.md, section 8).
+  rule PmFactor C OK 0s "$(promx A 'vector((time() % 20 > bool 0) + (time() % 240 < bool 120))' range 60 | jq -c '.model.intervalFactor = 20')" \
     "$(reduce B A max)" "$(threshold C B 0)"
   # A threshold on a range query: Grafana's evaluation errors ("only reduced
   # data can be alerted on"), which isn't replayed: listed.

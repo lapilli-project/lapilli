@@ -60,7 +60,9 @@ Before upgrading:
   - a reduce or classic condition over a range query whose step is longer
     than its metrics' scrape interval reads the points Grafana's step reads,
     not every sample, so a `max` no longer fires on a sample Grafana
-    stepped over.
+    stepped over; and one at a step longer than a second, evaluated off the
+    step's grid, reads the point before the window Grafana's range starts
+    at.
 - An impact signal's record starts on the first whole day after its data,
   not the first whole week: the firings between were unjudged and are
   judged, so counts can grow.
@@ -520,6 +522,11 @@ Before upgrading:
   where Grafana's points step over some, so a `max` could fire on one
   Grafana never saw. It is asked at Grafana's step then, as a real Grafana
   in `test/e2e/loki.sh` showed (`PmFactor`).
+- A Grafana reduce or classic condition asked at Grafana's step longer than
+  a second held its points only for an evaluation on the step's grid: off
+  it (every 10s at a 20s step), Grafana's range starts a point before the
+  window, which the replay left out, so a `count` or `min` could come out
+  otherwise. It reaches back as Grafana's range does.
 - A Grafana range query's step followed Grafana's `Calculate` only when the
   window over `maxDataPoints`, rounded, was above its `interval` or
   `intervalMs`: Grafana takes the rounded window whenever the window over

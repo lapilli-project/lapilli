@@ -81,7 +81,11 @@ const ClassicPresent = "present"
 // reaches half a point further back than the window, so it holds the
 // window's points with both ends, as Grafana's range query does, whether
 // the server's subqueries leave out their start (Prometheus 3) or not
-// (Prometheus 2).
+// (Prometheus 2). At Grafana's own step when that is longer than a second,
+// it reaches a point less a millisecond further back: Grafana's range
+// starts at the window's start rounded down to its step, a point earlier
+// when an evaluation is off the step's grid (every 10s at a 20s step), and
+// on whole seconds that reach holds just its points, either way.
 func (a Ask) PromQL(scrape time.Duration) string {
 	q := "(" + a.Expr + ")"
 	if a.Numbers {
@@ -91,12 +95,19 @@ func (a Ask) PromQL(scrape time.Duration) string {
 	if a.Counts || at <= 0 || a.Res > at {
 		at = a.Res
 	}
-	window := "[" + promRange(a.Window+at/2) + ":" + promRange(at) + "]"
+	reach, first := a.Window+at/2, a.Res/2
+	if at == a.Res && at > time.Second {
+		reach = a.Window + at - time.Millisecond
+	}
+	if a.Res > time.Second {
+		first = a.Res - time.Millisecond
+	}
+	window := "[" + promRange(reach) + ":" + promRange(at) + "]"
 	switch a.Fn {
 	case "last":
 		return q + " or last_over_time(" + q + window + ")"
 	case "oldest":
-		return "last_over_time(" + q + "[" + promRange(a.Res/2) + ":" + promRange(a.Res) + "] offset " + promRange(a.Window) + ")"
+		return "last_over_time(" + q + "[" + promRange(first) + ":" + promRange(a.Res) + "] offset " + promRange(a.Window) + ")"
 	case "quantile_over_time":
 		return "quantile_over_time(0.5, " + q + window + ")"
 	}

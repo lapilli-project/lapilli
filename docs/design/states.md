@@ -1060,9 +1060,26 @@ had two differences from `gtime.RoundInterval`, fixed: 10ms and under is
 1ms, and a step over 42 days is 30 days up to two years.
 
 Checked against a real Grafana by `test/e2e/loki.sh` (`PmFactor`): a range
-query of 30s with `intervalFactor: 2` over `(time() % 2) + (time() % 120 <
-bool 60)`, reduced by max and above 0. At a 1s step the window holds an odd
-second, whose value is at least 1, and the rule always fires; at 2s the
-range's points fall on even seconds, where the value is 1 only in the first
-half of each 120s, so it fires for the 90s that a window of 30s reaches back
-from it.
+query of 60s with `intervalFactor: 20` over `(time() % 20 > bool 0) +
+(time() % 240 < bool 120)`, reduced by max and above 0. At any step finer
+than 20s the window holds a point off a multiple of 20s, whose value is at
+least 1, and the rule always fires; at 20s the range's points fall on
+multiples of 20s, where the value is 1 only in the first half of each 240s,
+so it fires for part of each 240s.
+
+The case found two things on its way. A reduce that doesn't count points
+was asked at the scrape interval (or the step that divides it, the rule's
+interval and the window, `AskStep`), on the ground that its points hold
+every sample; where Grafana's step is the longer, as an `intervalFactor`,
+an `interval` or a long window can make it, Grafana's points step over
+samples, and a max of every sample can fire where Grafana's doesn't. Such
+a reduce, and a classic condition's, is asked at Grafana's step then. And
+on Grafana's step the subquery reached half a step back of the window,
+which holds Grafana's points only when the evaluation is on the step's
+grid: Grafana's range starts at the window's start rounded down, a point
+earlier off it (an evaluation every 10s at a 20s step). At a step longer
+than a second it reaches a step less a millisecond back, which holds just
+Grafana's points on whole seconds, on the grid or off it, whether the
+subquery leaves out its start (Prometheus 3) or not (Prometheus 2); a
+reduce's oldest point (`diff`, `percent_diff`) alike. At 1s and less, where
+evaluations on whole seconds are on the grid, the half step is kept.

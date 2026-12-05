@@ -234,7 +234,7 @@ groups:
 		if strings.Contains(e, "[10m1s:1s]") || strings.Contains(e, "x[1s]") {
 			t.Errorf("asked at the step without its factor: %s", e)
 		}
-		factored = factored || strings.Contains(e, "rate(x[2s]))[10m1s:2s]")
+		factored = factored || strings.Contains(e, "rate(x[2s]))[10m1s999ms:2s]")
 	}
 	if !factored {
 		t.Errorf("never asked at the factored step: %q", h.asked)
