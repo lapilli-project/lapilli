@@ -2537,6 +2537,9 @@ func grafanaGraph(rm map[string]any, ds DataSources, kinds map[string]string) (*
 			}
 			g.scraped[uid] = scrape
 		}
+		if _, err := intervalFactorOf(model); err != nil {
+			return nil, fmt.Errorf("query %s: %w", ref, err)
+		}
 		q.res = resolutionOf(model, time.Duration(from-to)*time.Second, scrape)
 		q.expr = macros(q.expr, model, q.res, time.Duration(from-to)*time.Second, scrape)
 		queries[ref] = q

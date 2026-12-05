@@ -148,14 +148,23 @@ period's start is replayed as it fired (0.72). Still to do:
   pin, by choice so far (a workflow that could would need to write to the
   repository).
 - A Grafana query's `intervalFactor`, which Grafana's Prometheus data
-  source multiplies a range query's step by: the replay takes the step as
-  if it were 1 (a rule's form as parsed holds it, so one with another
-  factor is never one with the record's).
+  source multiplies a range query's step by: built (0.76). The replay takes
+  the larger of the calculated and the safe interval times the factor (0 is
+  1), except for a `$__rate_interval` step, asks history at that step and
+  puts it in as `$__interval` and `$__interval_ms`, as the data source's
+  plugin does (read from its source; a rule's form as parsed already held
+  the factor). Still to do: the rule that measures it against a real
+  Grafana ([docs/design/states.md](docs/design/states.md), 8), which waits
+  for the next recording.
 - A Grafana threshold's `unloadEvaluator` (hysteresis), which keeps an
-  alert firing until its value is past a second number: the replay judges
-  by the first number alone, so it ends such a firing sooner than Grafana
-  does. A change to it alone is taken for a change and backtested, and
-  comes out as no difference.
+  alert firing until its value is past a second number: built (0.76). A
+  value whose alert is Alerting or Pending with no state reason is judged by
+  the inverse of the unload evaluator, any other by the first number, as
+  Grafana's hysteresis command does; one that isn't the rule's condition is
+  a rule that isn't replayed, with why, as Grafana fails every evaluation of
+  it (read from its source). Still to do: the rule that measures it against
+  a real Grafana ([docs/design/states.md](docs/design/states.md), 7), which
+  waits for the next recording.
 - Query errors. History can't say when a query failed, so a rule's error
   states aren't replayed: Grafana's error alerts are left out of what really
   fired, and `--check-replay` says how many; `serve` keeps no count of them.

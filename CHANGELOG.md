@@ -20,7 +20,12 @@ Before upgrading:
   on its claim, which needs room for the copy (below).
 - A Grafana rule can be judged otherwise: math that pairs two sets of series
   unevenly pairs them as Grafana does, so such a rule can fire, or stop
-  firing, where it didn't; an evaluation Grafana ends in an Error is
+  firing, where it didn't; a threshold with an `unloadEvaluator` holds a
+  firing until its value is past that number, so it can fire longer; a range
+  query with an `intervalFactor` is asked at its step times the factor, so
+  its reduce can come out differently; a rule whose `unloadEvaluator` is on
+  a threshold that isn't its condition, or whose factor isn't a whole number
+  from 1, is listed as not replayed; an evaluation Grafana ends in an Error is
   replayed as the rule's `execErrState` says; and the bound on its math is a
   tenth of `--max-samples`, not 100,000 series a step.
 - An impact signal's record starts on the first whole day after its data,
@@ -49,6 +54,16 @@ Before upgrading:
 
 ### Added
 
+- A Grafana threshold's `unloadEvaluator` (hysteresis) is replayed as
+  Grafana runs it: a value whose alert is Alerting or Pending with no state
+  reason is judged by the inverse of the unload evaluator, any other by the
+  threshold's own, and with no states (near misses) by its own alone. One
+  on a threshold that isn't the rule's condition is listed as not replayed,
+  as Grafana fails every evaluation of it. A Grafana query's
+  `intervalFactor` multiplies its step as the Prometheus data source does
+  (not a `$__rate_interval` step), in what is asked of history and in
+  `$__interval` and `$__interval_ms`
+  ([docs/design/states.md](docs/design/states.md), 7 and 8).
 - A Grafana rule whose condition reads Prometheus and Loki together is
   replayed: the rule is on Prometheus, each Loki query asked of the Loki
   (through Grafana's data source proxy, or `--loki`) at the same evaluation

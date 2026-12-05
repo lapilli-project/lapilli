@@ -97,7 +97,14 @@ func (a Ask) PromQL(scrape time.Duration) string {
 // points, each rounded as Grafana rounds them. Checked against Grafana
 // 13.3: 1s for 10m, 2s for 6h, 10s for a day. A query whose interval is
 // $__rate_interval is asked at its rate interval (rateInterval), with the
-// data source's own scrape interval, scrape.
+// data source's own scrape interval, scrape, and the factor doesn't come
+// into it. Any other is multiplied by the query's intervalFactor (0 is 1;
+// intervalFactorOf): grafana-prometheus-datasource, pkg/promlib/models,
+// CalculatePrometheusInterval, which multiplies the larger of the
+// calculated and the safe interval, and returns the rate interval as it is.
+// The step that comes out is also what $__interval and $__interval_ms are
+// put in as (Parse hands InterpolateVariables the factored step), so macros
+// is given this one.
 func resolutionOf(model map[string]any, span, scrape time.Duration) time.Duration {
 	least := intervalMs(model)
 	if s := str(model["interval"]); s != "" && s != "0s" {
@@ -117,7 +124,36 @@ func resolutionOf(model map[string]any, span, scrape time.Duration) time.Duratio
 		}
 		return rateInterval(res, scrape)
 	}
+	if f, err := intervalFactorOf(model); err == nil && f > 1 {
+		res *= time.Duration(f)
+	}
 	return res
+}
+
+// maxIntervalFactor is the largest intervalFactor a replay takes: a step
+// of an hour at the least, times it, stays well within a duration.
+const maxIntervalFactor = 1 << 20
+
+// intervalFactorOf is a query's intervalFactor as Grafana's Prometheus data
+// source reads it, an integer (0, or none, is 1). A negative one, or one
+// too large to make a step of, is an error: Grafana would ask Prometheus
+// for a step that isn't one.
+func intervalFactorOf(model map[string]any) (int64, error) {
+	v, has := model["intervalFactor"]
+	if !has || v == nil {
+		return 1, nil
+	}
+	f, ok := jsonNumber(v)
+	if !ok || f != math.Trunc(f) {
+		return 0, fmt.Errorf("its intervalFactor %v isn't a whole number", v)
+	}
+	switch {
+	case f == 0:
+		return 1, nil
+	case f < 0 || f > maxIntervalFactor:
+		return 0, fmt.Errorf("its intervalFactor %v isn't one a replay can ask a step by (1 to %d)", v, maxIntervalFactor)
+	}
+	return int64(f), nil
 }
 
 // intervalMs is a query's intervalMs, 1s when it has none, as Grafana
