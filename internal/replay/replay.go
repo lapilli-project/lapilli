@@ -591,7 +591,7 @@ func identity(r rules.Rule, dups map[string]int) string {
 
 func same(a, b rules.Rule) bool {
 	return a.Expr == b.Expr && a.For == b.For && a.KeepFiringFor == b.KeepFiringFor && a.Interval == b.Interval && a.QueryOffset == b.QueryOffset &&
-		a.Digest == b.Digest && a.Unsupported == b.Unsupported
+		a.Digest == b.Digest && a.Exact == b.Exact && a.Unsupported == b.Unsupported
 }
 
 // replayRun replays one run of stints and says why it couldn't, if it
@@ -1486,7 +1486,14 @@ func condition(ctx context.Context, h History, r rules.Rule, from, to time.Time,
 				case !isStep:
 					s = data[ref][t]
 				case st.Threshold != nil:
-					for _, it := range eval(st.Threshold.Input) {
+					in := eval(st.Threshold.Input)
+					if err := run.Charge(len(in), "threshold "+ref, len(in)); err != nil {
+						if failed == nil {
+							failed = fmt.Errorf("at %s, %w", at.UTC().Format(time.RFC3339), err)
+						}
+						break
+					}
+					for _, it := range in {
 						v := 0.0
 						if st.Threshold.Pass(it.V) {
 							v = 1
@@ -1498,7 +1505,14 @@ func condition(ctx context.Context, h History, r rules.Rule, from, to time.Time,
 					if past[ref] == nil {
 						past[ref] = map[string][]point{}
 					}
-					for _, it := range eval(rd.Input) {
+					in := eval(rd.Input)
+					if err := run.Charge(len(in), "reduce "+ref, len(in)); err != nil {
+						if failed == nil {
+							failed = fmt.Errorf("at %s, %w", at.UTC().Format(time.RFC3339), err)
+						}
+						break
+					}
+					for _, it := range in {
 						k := it.Key
 						if k == "" {
 							k = key(it.Labels)

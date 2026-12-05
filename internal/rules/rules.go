@@ -101,6 +101,12 @@ type Rule struct {
 	UID string
 	// Digest, for a Grafana rule, changes when anything in the rule does.
 	Digest string
+	// Exact, for a Grafana rule, is a hash of the rule as it is written,
+	// with each value's type and every string quoted, so that two rules
+	// written differently in any way differ (Digest, which is kept in a
+	// Key, prints values as fmt does and cannot tell true from "true").
+	// Exactly says whether a rule changed; it is not in Key or Whole.
+	Exact string
 	// Fingerprint, for a Grafana rule, changes when what Grafana starts
 	// its alerts afresh on does: not, for one, its annotations.
 	Fingerprint string
@@ -433,6 +439,51 @@ func (r Rule) Whole() string {
 	w := r
 	w.Labels, w.GroupLabels = r.AlertLabels(), nil
 	return w.Key() + fmt.Sprintf(" limit %d", r.Limit)
+}
+
+// Exactly is Whole and, for a Grafana rule, Exact: what tells a rule that
+// changed from the same one. Whole stays what a ledger keeps, so that no
+// history is split by it; this is what decides whether a rule is to be
+// backtested, or is a new version, because it is not the one before.
+func (r Rule) Exactly() string {
+	if r.Exact == "" {
+		return r.Whole()
+	}
+	return r.Whole() + "\x00exact " + r.Exact
+}
+
+// canonical writes v as bytes that differ for any two values that differ in
+// type or content: a map's keys in order, every string quoted, every other
+// value with its type.
+func canonical(v any, b []byte) []byte {
+	switch x := v.(type) {
+	case nil:
+		return append(b, "null;"...)
+	case string:
+		return strconv.AppendQuote(append(b, 's'), x)
+	case bool:
+		return fmt.Appendf(b, "b%t;", x)
+	case map[string]any:
+		b = fmt.Appendf(b, "m%d{", len(x))
+		for _, k := range slices.Sorted(maps.Keys(x)) {
+			b = canonical(x[k], strconv.AppendQuote(b, k))
+		}
+		return append(b, '}')
+	case map[any]any:
+		m := make(map[string]any, len(x))
+		for k, e := range x {
+			m[fmt.Sprintf("%T:%v", k, k)] = e
+		}
+		return canonical(m, b)
+	case []any:
+		b = fmt.Appendf(b, "l%d[", len(x))
+		for _, e := range x {
+			b = canonical(e, b)
+		}
+		return append(b, ']')
+	default:
+		return fmt.Appendf(b, "%T:%q;", x, fmt.Sprint(x))
+	}
 }
 
 // AlertLabels are the labels a rule's alerts carry: its group's, which its
@@ -1808,6 +1859,7 @@ func grafana(ctx context.Context, doc map[string]any, rec *[]Recording) ([]Rule,
 				Says: annotated(rm["annotations"], TemplateGrafana), Folder: folder, Receiver: str(ns["receiver"]), Notify: notifySettings(ns),
 				// fmt prints maps in key order, so this is the same for the same rule.
 				Digest: fmt.Sprintf("%x", sha256.Sum256([]byte(fmt.Sprint(written)))),
+				Exact:  fmt.Sprintf("%x", sha256.Sum256(canonical(written, nil))),
 			}
 			if rule.Name == "" {
 				rule.Name = str(rm["uid"])

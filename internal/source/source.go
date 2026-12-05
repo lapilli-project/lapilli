@@ -369,10 +369,10 @@ func grafanaGetter(ctx context.Context, base, tokenFile, agent string) (func(pat
 func Split(was, is []rules.Rule) (same, before, after []rules.Rule) {
 	left := map[string]int{}
 	for _, r := range was {
-		left[r.Whole()]++
+		left[r.Exactly()]++
 	}
 	for _, r := range is {
-		if k := r.Whole(); left[k] > 0 {
+		if k := r.Exactly(); left[k] > 0 {
 			left[k]--
 			same = append(same, r)
 		} else {
@@ -380,7 +380,7 @@ func Split(was, is []rules.Rule) (same, before, after []rules.Rule) {
 		}
 	}
 	for _, r := range was {
-		if k := r.Whole(); left[k] > 0 {
+		if k := r.Exactly(); left[k] > 0 {
 			left[k]--
 			before = append(before, r)
 		}
