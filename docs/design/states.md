@@ -948,6 +948,29 @@ the labels `lapilli serve` keeps for such a rule's firings, so that those
 kept before an upgrade and those after would differ: it waits for a
 reason that outweighs that.
 
+**After review.** Grafana passes a number through a reduce, with only its
+mode applied, whatever the reducer, `count` included
+(`ReduceCommand.Execute`, `case mathexp.Number`): a reduce whose input is a
+reduce, a classic condition or an instant query has no window and passes each
+value through (`replaceNN` puts its number in place of NaN and infinities,
+`dropNN` leaves such a value out). The window of a reduce is the widest range
+query under it, down to a reduce or an instant query. This changes a `count`
+over math of an instant query (the value, not 1), and a reduce over a reduce
+(the value of the one below, not a reduce across the evaluations). A paired
+reduce is worked out only at the evaluations its batch was asked for, never
+at the steps between.
+
+A reduce in `dropNN` mode that leaves a series no value (all its points NaN or
+infinite) gives Grafana a result with no value for it, which
+`stateFromVal(nil)` makes NoData for that series alone, beside the other
+series' states, moved by the rule's `noDataState`. The replay carries it to
+the states when the condition is the reduce, or a threshold directly over it
+(`grafanaStates.evalSeries`: results and series with no value in one
+evaluation; an evaluation with neither is NoData as a whole, as before). Not
+carried: through math (`$D * 2` of a series with no value is one with none in
+Grafana, which the replay's math doesn't hold), and a paired reduce in `dropNN`
+mode, which is still refused.
+
 ## 7. A threshold's `unloadEvaluator` (hysteresis)
 
 What Grafana 13.3.2 does, read from its source (tag `v13.3.2`:
@@ -1018,6 +1041,23 @@ one: the points a reduce or classic condition asks of the history
 (`Ask.Res`), how many points a series has for the math's bound, and the
 variables put into the text (`macros`). A factor that isn't a whole number,
 is negative, or is past a million makes the rule one that isn't replayed.
+
+After review: a step times its factor that overflows a duration (an
+`interval` of 3h times 2^20) wraps in Grafana, and Prometheus then refuses
+the step or asks at one nothing like the query's: such a rule is one that
+isn't replayed (`resolutionOf` is 0), with the reason that Grafana's query
+fails, as a Loki query's own step that is too fine is. Prometheus also
+refuses a range of more than 11,000 points (`web/api/v1/api.go`, `end less
+start over step`), and the step Grafana rounds the window over 11,000 to
+(`gtime.RoundInterval`) can be the finer one: at an alert query's 1s and
+43,200 points, a window of 11,001s to 16,500s asks 11,001 to 16,500 points,
+and so do 22,001s to 38,500s, 55,001s to 82,500s, and longer ones (3.8 to
+5.7 days, 7.6 to 11.5 days), and Grafana's query
+fails at every evaluation. A range query whose window over its step is over
+11,000 is one that isn't replayed, for that reason; a window of 11,000s or
+under, or one Grafana rounds up to 2s (from 16,501s), is. `roundInterval`
+had two differences from `gtime.RoundInterval`, fixed: 10ms and under is
+1ms, and a step over 42 days is 30 days up to two years.
 
 Checked against a real Grafana by `test/e2e/loki.sh` (`PmFactor`): a range
 query of 30s with `intervalFactor: 2` over `(time() % 2) + (time() % 120 <
