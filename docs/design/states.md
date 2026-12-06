@@ -1197,7 +1197,7 @@ way" for `$B`'s comparison). Classic conditions are unchanged: Grafana's classic
 raw query series with their own `nilOrNaN`. Not carried: a reduce straight
 over a Loki or a Prometheus range query in `dropNN` mode (it is folded into
 the query asked of the history, which leaves a series with nothing out, not
-none), and the `median` reducer, which is still not replayed. A reduce of
+none), and the `median` reducer, which section 10 replays. A reduce of
 one kind that is a direct reduce on a moved grid is on points in `dropNN`
 mode too (the exclusion of that mode is gone). `test/e2e/loki.sh` has the
 three rules named above, none of them run at the time of writing.
@@ -1255,7 +1255,7 @@ now (`S` is the subquery range `Ask.PromQL` writes, `q` the query):
   the name; its answer is the window's last point, which the replay reads as
   `v` where it isn't a number (NaN, or either infinity).
 
-`median` stays as it is (not replayed). A reduce on a moved grid
+`median` is section 10's. A reduce on a moved grid
 (`utcOffsetSec`) and one on Grafana's points (`--grafana-points`) are
 worked out in Go already, in their mode. A Loki reduce is worked out in Go
 from the window's points (`logReduce`), where a window with no finite point
