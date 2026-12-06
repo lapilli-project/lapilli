@@ -20,18 +20,18 @@ func TestDirectReducePromQL(t *testing.T) {
 		{"mean", "", `avg_over_time((m)[1m4s999ms:5s])`},
 		{"mean", "dropNN", `avg_over_time(((m) + 0 > -Inf < +Inf)[1m4s999ms:5s]) or count_over_time((m)[1m4s999ms:5s]) * NaN`},
 		{"mean", "replaceNN", `avg_over_time((((m) + 0 > -Inf < +Inf) or timestamp((m)) * 0 + 7)[1m4s999ms:5s])`},
-		{"min", "", `sum_over_time(((m) != (m))[1m4s999ms:5s]) or min_over_time((m)[1m4s999ms:5s])`},
+		{"min", "", `min_over_time((m)[1m4s999ms:5s]) + 0 * (1 / min_over_time(((m) >= bool -Inf)[1m4s999ms:5s]) - 1)`},
 		{"min", "dropNN", `min_over_time(((m) + 0 > -Inf < +Inf)[1m4s999ms:5s]) or count_over_time((m)[1m4s999ms:5s]) * NaN`},
 		{"min", "replaceNN", `min_over_time((((m) + 0 > -Inf < +Inf) or timestamp((m)) * 0 + 7)[1m4s999ms:5s])`},
-		{"max", "", `sum_over_time(((m) != (m))[1m4s999ms:5s]) or max_over_time((m)[1m4s999ms:5s])`},
+		{"max", "", `max_over_time((m)[1m4s999ms:5s]) + 0 * (1 / min_over_time(((m) >= bool -Inf)[1m4s999ms:5s]) - 1)`},
 		{"max", "dropNN", `max_over_time(((m) + 0 > -Inf < +Inf)[1m4s999ms:5s]) or count_over_time((m)[1m4s999ms:5s]) * NaN`},
 		{"max", "replaceNN", `max_over_time((((m) + 0 > -Inf < +Inf) or timestamp((m)) * 0 + 7)[1m4s999ms:5s])`},
 		{"count", "", `count_over_time((m)[1m4s999ms:5s])`},
 		{"count", "dropNN", `count_over_time(((m) + 0 > -Inf < +Inf)[1m4s999ms:5s]) or count_over_time((m)[1m4s999ms:5s]) * 0`},
 		{"count", "replaceNN", `count_over_time((((m) + 0 > -Inf < +Inf) or timestamp((m)) * 0 + 7)[1m4s999ms:5s])`},
 		{"last", "", `(m) or last_over_time((m)[1m4s999ms:5s])`},
-		{"last", "dropNN", `((m) + 0 > -Inf < +Inf) or last_over_time(((m) + 0 > -Inf < +Inf)[1m4s999ms:5s]) or count_over_time((m)[1m4s999ms:5s]) * NaN`},
-		{"last", "replaceNN", `(((m) + 0 > -Inf < +Inf) or timestamp((m)) * 0 + 7) or last_over_time((((m) + 0 > -Inf < +Inf) or timestamp((m)) * 0 + 7)[1m4s999ms:5s])`},
+		{"last", "dropNN", `((m) > -Inf < +Inf) or last_over_time(((m) > -Inf < +Inf)[1m4s999ms:5s]) or last_over_time((m)[1m4s999ms:5s])`},
+		{"last", "replaceNN", `(m) or last_over_time((m)[1m4s999ms:5s])`},
 	} {
 		a := Ask{Fn: pfn[c.fn], Expr: "m", Window: time.Minute, Res: 5 * time.Second, Counts: c.fn == "sum" || c.fn == "count",
 			Direct: true, Mode: c.mode, Replace: 7}
@@ -41,7 +41,7 @@ func TestDirectReducePromQL(t *testing.T) {
 		// Not Direct (a classic condition's reducer, or a reduce as it was
 		// asked): the plain subquery, whatever the mode says.
 		a.Direct = false
-		if got := a.PromQL(0); got == c.want && (c.mode != "" || c.fn == "min" || c.fn == "max") {
+		if got := a.PromQL(0); got == c.want && (c.mode != "" || c.fn == "min" || c.fn == "max") && !(c.fn == "last" && c.mode == "replaceNN") {
 			t.Errorf("%s in mode %q asked as a direct one without being one", c.fn, c.mode)
 		}
 	}
@@ -70,7 +70,7 @@ groups:
 		replace               float64
 		want                  string
 	}{
-		{"strict", "", "", "", 0, `sum_over_time(((x) != (x))[3m500ms:1s]) or max_over_time((x)[3m500ms:1s])`},
+		{"strict", "", "", "", 0, `max_over_time((x)[3m500ms:1s]) + 0 * (1 / min_over_time(((x) >= bool -Inf)[3m500ms:1s]) - 1)`},
 		{"dropNN", ", settings: {mode: dropNN}", "", "dropNN", 0, `max_over_time(((x) + 0 > -Inf < +Inf)[3m500ms:1s]) or count_over_time((x)[3m500ms:1s]) * NaN`},
 		{"replaceNN", ", settings: {mode: replaceNN, replaceWithValue: -2.5}", "", "replaceNN", -2.5, `max_over_time((((x) + 0 > -Inf < +Inf) or timestamp((x)) * 0 + -2.5)[3m500ms:1s])`},
 		// A step that doesn't divide the offset: worked out on the points,

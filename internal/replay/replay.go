@@ -2382,9 +2382,19 @@ func reduced(fn, mode string, replace float64, vs []float64) float64 {
 // reduce straight over a range query that Grafana runs in dropNN mode gives
 // NaN where its reducer left no value (the PromQL says so, Ask.PromQL), which
 // is none, and one in replaceNN mode gives NaN where Grafana's result is
-// replaced. Any other answer is what it is.
+// replaced. A last is asked as a strict last is, and answers the window's
+// last point when none of them is a number (dropNN: none) or when it isn't
+// (replaceNN: its number), whatever kind of non-number it is, an infinity
+// as much as a NaN. Any other answer is what it is.
 func answered(a rules.Ask, v float64) float64 {
-	if !a.Direct || a.Logs || a.Classic || !math.IsNaN(v) {
+	if !a.Direct || a.Logs || a.Classic {
+		return v
+	}
+	nonNumber := math.IsNaN(v)
+	if a.Fn == "last" {
+		nonNumber = nonNumber || math.IsInf(v, 0)
+	}
+	if !nonNumber {
 		return v
 	}
 	switch a.Mode {

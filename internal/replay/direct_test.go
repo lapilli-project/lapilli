@@ -9,6 +9,7 @@ import (
 
 	"lapilli.dev/internal/prom"
 	"lapilli.dev/internal/rules"
+	"lapilli.dev/internal/sse"
 )
 
 // A reduce straight over a range query is asked in its mode
@@ -127,7 +128,7 @@ func TestDirectStrictMaxIsNaNOverANaN(t *testing.T) {
 	answer := map[string]prom.Series{"a": values(a, 0, 10, 10, n, n, n, 0, 0), "b": {Labels: map[string]string{"job": "b"}}}
 	r := directRule(t, "max", "", "OK")
 	q, _ := r.Graph.Expr("R", r.AskStep("R"))
-	if want := `sum_over_time(((x) != (x))[3m500ms:1s]) or max_over_time((x)[3m500ms:1s])`; q != want {
+	if want := `max_over_time((x)[3m500ms:1s]) + 0 * (1 / min_over_time(((x) >= bool -Inf)[3m500ms:1s]) - 1)`; q != want {
 		t.Fatalf("asked %s, want %s", q, want)
 	}
 	got, _ := runDirect(t, r, answer)
@@ -168,6 +169,43 @@ func TestDirectIsOneQueryAMode(t *testing.T) {
 			if planned != basePlan || sent != baseSent || len(exprs) != len(baseExprs) || exprs[q] == 0 {
 				t.Errorf("%s%s: plans %d requests, sends %d, of %d queries (a strict sum: %d, %d, %d)", fn, settings, planned, sent, len(exprs), basePlan, baseSent, len(baseExprs))
 			}
+		}
+	}
+}
+
+// What a direct ask's answer is, as a value of the rule: a last answers its
+// last point where none is a number (dropNN) or where it isn't one
+// (replaceNN), so an infinity is read as a NaN is, none in the one mode and
+// the number in the other; any other reducer's infinity is a sum past the
+// float range, which Grafana keeps (MapOutput changes a NaN alone).
+func TestDirectAnswerReadByKind(t *testing.T) {
+	inf, nan := math.Inf(1), math.NaN()
+	ask := func(fn, mode string) rules.Ask {
+		return rules.Ask{Fn: fn, Direct: true, Mode: mode, Replace: 7}
+	}
+	for _, c := range []struct {
+		name string
+		a    rules.Ask
+		in   float64
+		none bool
+		want float64
+	}{
+		{"dropNN last, NaN", ask("last", "dropNN"), nan, true, 0},
+		{"dropNN last, +Inf", ask("last", "dropNN"), inf, true, 0},
+		{"dropNN last, -Inf", ask("last", "dropNN"), -inf, true, 0},
+		{"dropNN last, a number", ask("last", "dropNN"), 3, false, 3},
+		{"dropNN sum, +Inf kept", ask("sum_over_time", "dropNN"), inf, false, inf},
+		{"dropNN sum, NaN", ask("sum_over_time", "dropNN"), nan, true, 0},
+		{"replaceNN last, NaN", ask("last", "replaceNN"), nan, false, 7},
+		{"replaceNN last, +Inf", ask("last", "replaceNN"), inf, false, 7},
+		{"replaceNN last, -Inf", ask("last", "replaceNN"), -inf, false, 7},
+		{"replaceNN mean, +Inf kept", ask("avg_over_time", "replaceNN"), inf, false, inf},
+		{"replaceNN mean, NaN", ask("avg_over_time", "replaceNN"), nan, false, 7},
+		{"strict last, +Inf", ask("last", ""), inf, false, inf},
+	} {
+		got := answered(c.a, c.in)
+		if sse.IsNone(got) != c.none || !c.none && got != c.want {
+			t.Errorf("%s: %v (none %v), want %v (none %v)", c.name, got, sse.IsNone(got), c.want, c.none)
 		}
 	}
 }

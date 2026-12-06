@@ -151,19 +151,30 @@ func (a Ask) direct(q, w string) string {
 		}
 		none := " or count_over_time(" + q + w + ")" + empty
 		if fn == "last" {
-			return finite + " or last_over_time(" + finite + w + ")" + none
+			// The last finite point of the window, with the metric's name
+			// kept (no + 0) as a strict last keeps it, and a series with
+			// none finite answers its last point, which isn't finite and is
+			// read as none.
+			f := "(" + q + " > -Inf < +Inf)"
+			return f + " or last_over_time(" + f + w + ") or last_over_time(" + q + w + ")"
 		}
 		return fn + "(" + finite + w + ")" + none
 	case "replaceNN":
 		put := "(" + finite + " or timestamp(" + q + ") * 0 + " + strconv.FormatFloat(a.Replace, 'g', -1, 64) + ")"
 		if fn == "last" {
-			return put + " or last_over_time(" + put + w + ")"
+			// As a strict last asks, name and all; a point that isn't
+			// finite, the answer included, is read as the number.
+			return q + " or last_over_time(" + q + w + ")"
 		}
 		return fn + "(" + put + w + ")"
 	}
 	switch fn {
 	case "max_over_time", "min_over_time":
-		return "sum_over_time((" + q + " != " + q + ")" + w + ") or " + fn + "(" + q + w + ")"
+		// The query is evaluated twice: the reducer passes over a NaN, and
+		// the second term is NaN exactly when a point is NaN (min of 1 for
+		// a point that is a number, 0 for NaN: 1/0 - 1 is +Inf, and 0 times
+		// it is NaN, where 0 times 0 is 0).
+		return fn + "(" + q + w + ") + 0 * (1 / min_over_time((" + q + " >= bool -Inf)" + w + ") - 1)"
 	case "last":
 		return q + " or last_over_time(" + q + w + ")"
 	}

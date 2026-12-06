@@ -4,12 +4,15 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/prometheus/prometheus/model/labels"
 	"github.com/prometheus/prometheus/promql/promqltest"
+	"github.com/prometheus/prometheus/storage"
 	"lapilli.dev/internal/rules"
 )
 
@@ -194,7 +197,10 @@ func TestDirectReduceOnPrometheusEngine(t *testing.T) {
 					}
 					// The replay's reading of an answer.
 					isNone := false
-					if math.IsNaN(v) {
+					// A last is asked as a strict last and answers the
+					// window's last point where none is a number, an
+					// infinity as much as a NaN.
+					if math.IsNaN(v) || fn == "last" && math.IsInf(v, 0) {
 						switch mode {
 						case "dropNN":
 							isNone = true
@@ -207,7 +213,8 @@ func TestDirectReduceOnPrometheusEngine(t *testing.T) {
 					}
 					// A dropNN reducer that leaves no value is NaN in the
 					// engine's own answer, as the design says.
-					if mode == "dropNN" && none && !math.IsNaN(got[w.id]) {
+					// (A last answers its last point, so any non-number.)
+					if mode == "dropNN" && none && !math.IsNaN(got[w.id]) && !(fn == "last" && math.IsInf(got[w.id], 0)) {
 						t.Errorf("%s over %s: Grafana's none, the engine's %v and not NaN", fn+"/"+mode, w.id, got[w.id])
 					}
 				}
@@ -215,6 +222,110 @@ func TestDirectReduceOnPrometheusEngine(t *testing.T) {
 					t.Errorf("%s: %d series, want %d", expr, len(got), len(directWindows))
 				}
 			})
+		}
+	}
+}
+
+// A last in any mode answers series by the labels a strict last does, the
+// metric's name included, as Grafana's frames carry it: two series that
+// differ by name alone stay two (one name for each), where a name dropped
+// would have them collide ("vector cannot contain metrics with the same
+// labelset") or pair with each other's in math. The whole label sets are
+// compared, not only the values.
+func TestDirectLastKeepsTheName(t *testing.T) {
+	st := promqltest.LoadedStorage(t, "load 5s\n  m_a{id=\"x\"} 1+1x12\n  m_b{id=\"x\"} 2+1x12\n")
+	t.Cleanup(func() { st.Close() })
+	eng := promqltest.NewTestEngine(t, false, 0, 1_000_000)
+	labels := func(expr string) []string {
+		t.Helper()
+		q, err := eng.NewInstantQuery(context.Background(), st, nil, expr, time.Unix(60, 0))
+		if err != nil {
+			t.Fatalf("%s: %v", expr, err)
+		}
+		defer q.Close()
+		res := q.Exec(context.Background())
+		if res.Err != nil {
+			t.Fatalf("%s: %v", expr, res.Err)
+		}
+		vec, err := res.Vector()
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, s := range vec {
+			out = append(out, s.Metric.String())
+		}
+		slices.Sort(out)
+		return out
+	}
+	// Where every series has a number: the labels of a strict last.
+	for _, mode := range []string{"", "dropNN", "replaceNN"} {
+		a := directAsk("last", mode, 7)
+		a.Expr = `{__name__=~"m_a|m_b"}`
+		strict := a
+		strict.Mode = ""
+		got, want := labels(a.PromQL(0)), labels(strict.PromQL(0))
+		if len(want) != 2 || !slices.Equal(got, want) {
+			t.Errorf("last in mode %q: %v, a strict last gives %v\n%s", mode, got, want, a.PromQL(0))
+		}
+		for _, l := range got {
+			if !strings.HasPrefix(l, "{__name__=") {
+				t.Errorf("last in mode %q: %s has no name", mode, l)
+			}
+		}
+	}
+}
+
+// selects counts the selections an engine makes of the storage: one for
+// each place the query's selector is written in the PromQL it is given.
+type selects struct {
+	storage.Queryable
+	n *int
+}
+
+func (s selects) Querier(mint, maxt int64) (storage.Querier, error) {
+	q, err := s.Queryable.Querier(mint, maxt)
+	return counted{q, s.n}, err
+}
+
+type counted struct {
+	storage.Querier
+	n *int
+}
+
+func (c counted) Select(ctx context.Context, sorted bool, h *storage.SelectHints, m ...*labels.Matcher) storage.SeriesSet {
+	*c.n++
+	return c.Querier.Select(ctx, sorted, h, m...)
+}
+
+// A strict max or min evaluates the query twice, not three times (the
+// reducer, and the one term that says whether a point is NaN), which is what
+// Prometheus spends on it: the selector of the text before this one (a sum of
+// the points that differ from themselves, or, and the reducer) is selected
+// three times.
+func TestStrictMaxMinEvaluateTheQueryTwice(t *testing.T) {
+	st := promqltest.LoadedStorage(t, directLoad())
+	t.Cleanup(func() { st.Close() })
+	selected := func(expr string) int {
+		t.Helper()
+		n := 0
+		eng := promqltest.NewTestEngine(t, false, 0, 1_000_000)
+		q, err := eng.NewInstantQuery(context.Background(), selects{st, &n}, nil, expr, time.Unix(60, 0))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer q.Close()
+		if res := q.Exec(context.Background()); res.Err != nil {
+			t.Fatal(res.Err)
+		}
+		return n
+	}
+	for _, fn := range []string{"max_over_time", "min_over_time"} {
+		a := rules.Ask{Fn: fn, Expr: "m", Window: time.Minute, Res: 5 * time.Second, Direct: true}
+		w := "[1m4s999ms:5s]"
+		before := "sum_over_time(((m) != (m))" + w + ") or " + fn + "((m)" + w + ")"
+		if got, was := selected(a.PromQL(0)), selected(before); got != 2 || was != 3 {
+			t.Errorf("%s: the query is selected %d times, the text before %d: want 2 and 3", fn, got, was)
 		}
 	}
 }
