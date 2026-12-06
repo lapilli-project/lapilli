@@ -71,6 +71,24 @@ Before upgrading:
     the rules replayed, and the firings counted, are more;
   - Prometheus evaluates a `median` straight over a range query's query twice
     in each mode, as for a `max`, with the same bound on its samples;
+  - a `median` is asked at Grafana's step, as a `count` and a `sum` are, not
+    at the scrape interval (`--scrape-interval`): Grafana's median is over
+    its own points, 1s apart, each sample held until the next, so a sample
+    counts once for each second it was the newest, and a replay that asked
+    at the scrape interval counted it once. A classic condition's `median`,
+    in releases from before this one, was asked that way, so its numbers
+    could differ (over five minutes of a series scraped each minute, a ramp's
+    median was 3.5 where Grafana's is 4, and a spike of three minutes of 10
+    gave 5 where Grafana's is 10, and lost a firing). A classic `median`'s
+    counts can change, and it asks Prometheus for more points, as many as a
+    `count` does;
+  - a `median` over Prometheus older than 3.16.0 is NaN where
+    Grafana's isn't, in a strict one, in three cases: an odd count
+    whose point just above the middle is infinite, `+Inf` in the middle, and a
+    single `+Inf` or `-Inf` point. Only 3.16.0 has the line (`weight == 0`) that
+    makes them the middle sample; 2.53.0, 3.0.0 and 3.5.0 through 3.15.0 were
+    checked, and none does. A classic condition's `median`, which asks over
+    the numbers, infinities included, has them too;
   - a rule is listed as not replayed whose query's step times its
     `intervalFactor` overflows, or whose range query asks Prometheus for more
     than 11,000 points (at the default 1s and 43,200 points: a window of 3.06 to
@@ -486,11 +504,12 @@ Before upgrading:
   an even count, with infinities as numbers (the middle of `-Inf` and `+Inf`
   is NaN); in `dropNN` and `replaceNN` mode as every other reducer. Straight
   over a Prometheus range query it is asked as `quantile_over_time(0.5, ...)`
-  in the mode, as a `max` is, and elsewhere (over math, on Grafana's points,
+  in the mode, at Grafana's step as a `count` is, and elsewhere (over math, on Grafana's points,
   over a Loki range query, on a moved grid, both kinds together) worked out
   from the window's points. `test/e2e/loki.sh` has three rules for it, and a
   failed comparison there names a firing of Grafana's NoData for a data
-  source query, which no replay has.
+  source query, which a replay has where the history returned nothing after
+  returning something in the day before (`docs/design/states.md`, 1).
 
 ### Changed
 
@@ -622,6 +641,15 @@ Before upgrading:
 
 ### Fixed
 
+- A classic condition's `median` is asked at Grafana's step, as a `count` and
+  a `sum` are, not at the scrape interval. Grafana's median is over its own
+  points, 1s apart, each sample held until the next, so a sample counts as
+  many times as the seconds it was the newest; at the scrape interval it
+  counted once, and the middle of a series scraped each minute differed (over
+  five minutes, a ramp's median was 3.5 where Grafana's is 4, and a spike of
+  three minutes of 10 gave 5 where Grafana's is 10, losing a firing).
+  `test/parsediff` runs the ask on Prometheus's engine against Grafana's
+  median of the engine's own 1s points.
 - A reduce straight over a Prometheus range query is asked in its mode, as
   one query still, so that Prometheus reduces near its data and the requests
   are as many as before. It was the plain subquery (`max_over_time` and the

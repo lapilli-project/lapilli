@@ -177,7 +177,8 @@ the replay asks the server for, per condition:
 |---|---|---|
 | `count` | `count_over_time((q)[W:R])` | every point, NaN too |
 | `count_non_null`, `sum` | `…_over_time(((q) >= -Inf)[W:R])` | NaN left out (`>= -Inf` fails only NaN) |
-| `avg`, `min`, `max`, `median` | `…_over_time(((q) >= -Inf)[S])` | |
+| `median` | `quantile_over_time(0.5, ((q) >= -Inf)[W:R])` | NaN left out; every point, as a sample counts once for each of Grafana's points it was the newest at |
+| `avg`, `min`, `max` | `…_over_time(((q) >= -Inf)[S])` | |
 | `last` | `((q) >= -Inf) or last_over_time(((q) >= -Inf)[S])` | the query's own value at the evaluation; for a series that ended in the window, its last |
 | `diff`, `diff_abs` | the newest number, as `last`, and the number at the window's start, `last_over_time(((q) >= -Inf)[R/2:R] offset w)` | worked out in Go |
 | `percent_diff`, `percent_diff_abs` | as the diffs, and how many numbers there are, `count_over_time(((q) >= -Inf)[W:R])` | one number alone differs from itself by nothing, 0 too, as `calculateDiff` has it |
@@ -193,11 +194,15 @@ out their start (Prometheus 3) or not (Prometheus 2).
 
 `S` is the scrape interval, `[w + S/2 : S]`, when `--scrape-interval`
 gives it: a series scraped every 15s has the same numbers at 15s as at
-Grafana's 1s, each held until the next scrape, so `min`, `max` and
-`median` come out the same, and `avg` weighs each sample alike rather than
-by how long it held. Without it, `[w:]`, the server's own resolution. A
-reduce that counts points needs them all, at `R`. The same holds for a
-reduce folded over a range query. Asking Grafana's 1s points of a reduce
+Grafana's 1s, each held until the next scrape, so `min` and `max` come out
+the same, and `avg` weighs each sample alike rather than by how long it
+held. Without it, `[w:]`, the server's own resolution. A reduce that
+counts points, or that weighs them (`median`: the middle of the points,
+each sample counting once for each of Grafana's points it was the newest
+at, so over five minutes of a series scraped each minute the middle of a
+ramp is a sample's own value, where at the scrape interval it is the mean
+of two), needs them all, at `R`. The same holds for a reduce folded over a
+range query. Asking Grafana's 1s points of a reduce
 that doesn't need them has the server work out sixty times as many for the
 same answer: over 600 series, a day of a ten-minute `max` asked at 1s was
 refused by Prometheus 3.5 (422, too many samples); at 15s it took 3.0s, at
@@ -220,8 +225,8 @@ the points of the range query, as Grafana's are (`rules.ClassicReduce`):
 [loki.md](loki.md), section 2.
 
 What it costs: two or three subqueries for each condition, at Grafana's
-resolution only where points are counted (`count`, `count_non_null`, `sum`,
-and the percent diffs' count), as before; the rest at the scrape interval or
+resolution only where points are counted or weighed (`count`,
+`count_non_null`, `sum`, `median`, and the percent diffs' count); the rest at the scrape interval or
 the server's own; the newest number as an instant value.
 
 ## 3. Near misses by value
@@ -1376,8 +1381,8 @@ none; `replaceNN` puts its number in place of them, and of a NaN result.
 (`vectorByValueHeap`), the rank `0.5 * (n - 1)`; an odd count gives the
 middle sample itself (`weight == 0`), an even one `a * 0.5 + b * 0.5`.
 That is `(a + b) / 2` for every pair of floats but two kinds: where
-`a + b` overflows (both beyond ±8.98e307: Grafana's is an infinity,
-Prometheus's the finite middle), and in the last bit where a half is
+`a + b` overflows (Grafana's is an infinity, Prometheus's the finite
+middle), and in the last bit where a half is
 subnormal (below 2.2e-308). Scaling by 0.5 is exact otherwise, and
 rounding commutes with it. `-Inf * 0.5 + Inf * 0.5` is NaN, as Grafana's.
 A NaN in the window gives a number, not NaN (NaN sorts first): a strict
@@ -1415,9 +1420,22 @@ median needs the same guard a strict `max` has.
 
 **What it changes.** A rule that reduces by median is backtested where it
 was refused. Prometheus evaluates its query twice for a strict or `dropNN`
-median, as for a strict `max`. Where Prometheus is older than the
-`weight == 0` line (not checked here), an odd count with an infinity just
-above the middle gives NaN (`Inf * 0`) where Grafana's is the middle.
+median, as for a strict `max`. A median is asked at Grafana's step, `R`, as
+a `count` and a `sum` are, and so for as many points: Grafana's median is
+over its own points (1s by default), each sample held until the next, so a
+sample counts as many times as the seconds it was the newest. Asked at the
+scrape interval it counts once, and a series scraped each minute gives a
+different middle over five minutes (a ramp: 3.5 against Grafana's 4; a spike
+of three minutes of 10: 5 against 10, and a firing lost). Classic
+conditions' `median` was asked at the scrape interval before this, and now
+is at `R` too.
+
+Only Prometheus 3.16.0 has the `weight == 0` line (checked: 2.53.0, 3.0.0 and
+3.5.0 through 3.15.0 don't). Without it a strict median is NaN where
+Grafana's isn't, in three cases: an odd count whose point just above the
+middle is infinite (`Inf * 0`), `+Inf` in the middle, and a single `±Inf`
+point. A classic condition's `median`, which asks over the numbers,
+infinities included, has them too.
 
 **Tests.** `internal/rules`: the three texts pinned; `median` read from a
 rule straight over a Prometheus query, over math, and over a Loki query.
@@ -1425,7 +1443,11 @@ rule straight over a Prometheus query, over math, and over a Loki query.
 none, `±Inf`, `-Inf` and `+Inf` in the middle, of no points, in each mode.
 `test/parsediff`: three more rows of the engine test
 (`TestDirectReduceOnPrometheusEngine`), against `Median` copied into its
-oracle, on every window there and on one of an even count. Real Grafana in
+oracle, on every window there and on one of an even count; and
+`TestMedianAskedAtGrafanasStepOnPrometheusEngine`, a series scraped each
+minute (a ramp, a spike of three minutes, a step) with a rule's own ask at a
+1m scrape interval, in each mode and as a classic condition's, against
+`Median` of the engine's 1s range query of the series. Real Grafana in
 `test/e2e/loki.sh`: a strict median of a sawtooth, which fires where a
 `mean` or a `max` wouldn't; a `dropNN` median over `x / x`, firing by no
 value where the window is all NaN; and a median over a Loki range query.
@@ -1457,3 +1479,15 @@ below 35, where a mean or a max don't fire), `PmMedianDropNN` and `LkMedian`,
 none run at the time of writing, and `test/e2e/missed.sh` has `nodata_explain`,
 which a failed Loki check calls to say what Grafana's NoData for a data
 source query is.
+
+The review that followed found the median asked at the scrape interval, as
+`min` and `max` are, which differs from Grafana's where the series is scraped
+more slowly than Grafana's points (section 2): a `Counts` ask now, in a direct
+reduce (`grafanaGraph`, which a moved grid's `Folded` ask is built from) and
+in a classic condition's. Those are every place a median's ask is built, and
+its step is the query's, `R`, whatever the scrape interval.
+
+The Go median sorts a copy of the window at each evaluation: about 170 µs
+over a day's 8,641 points, against 8.5 µs for `max`, so a 30-day replay of a
+median over a day's window costs seconds a series. Selecting the middle in
+linear time is left.
