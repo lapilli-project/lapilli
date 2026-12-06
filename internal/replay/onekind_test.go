@@ -412,7 +412,7 @@ groups:
 		t.Fatalf("%+v %v", rs, err)
 	}
 	rules.Replaying{NoGrafanaPoints: true}.Apply(rs)
-	const n, points = 100, 3600
+	const n, points = 100, 3601 // an hour at 1s, both ends in
 	h := history{}
 	labels := 0
 	for i := 0; i < n; i++ {

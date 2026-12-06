@@ -2630,9 +2630,10 @@ func grafanaGraph(rm map[string]any, ds DataSources, kinds map[string]string) (*
 		// Prometheus answers a range at every step a sample is within its
 		// lookback of, so Grafana's frame has a point every step, however
 		// seldom the series was scraped, and estimateBinaryMemory counts
-		// them (seriesLen).
+		// them (seriesLen): the range's ends rounded down to the step, both
+		// in, a point more than the window over the step.
 		if q.window > 0 && q.res > 0 {
-			g.Points[ref] = int(q.window / q.res)
+			g.Points[ref] = int(q.window/q.res) + 1
 		}
 	}
 	// A data source query that returns nothing is told by what is asked

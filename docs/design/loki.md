@@ -1088,7 +1088,7 @@ Two smaller ones go with it:
    answer's fidelity. It is on by default. `Plan` counts what either way
    asks.
 6. **The estimate** counts a range query's points at its step
-   (`window/res`), Grafana's count, where an item carries no points (the
+   (`window/res`, and one for both ends), Grafana's count, where an item carries no points (the
    replay's steps); an item that carries points is estimated from them, as
    now.
 
@@ -1120,7 +1120,7 @@ Two smaller ones go with it:
   (the requests equal to `Plan`'s count either way).
 - `utcOffsetSec` 7s step with an hour's offset: Grafana's grid; with a 15s
   step it stays a subquery.
-- The estimate: `window/res` points.
+- The estimate: `window/res` points, and one for both ends.
 - Real Grafana: in `test/e2e/loki.sh`, `PmMathSum` (a sum over
   `$A > 0` of a range query of 60s at 1s, a clock function, above a
   number only Grafana's points reach) and `LkMathSum` alike for Loki.

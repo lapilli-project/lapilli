@@ -78,7 +78,7 @@ func TestPointsAtTheStep(t *testing.T) {
 	for _, c := range []struct {
 		model string
 		want  int
-	}{{"intervalMs: 1000", 3600}, {"interval: 30s", 120}, {"intervalMs: 1000, maxDataPoints: 100", 120}} {
+	}{{"intervalMs: 1000", 3601}, {"interval: 30s", 121}, {"intervalMs: 1000, maxDataPoints: 100", 121}} {
 		r := oneKindRule(t, c.model, mathM, "", Replaying{Scrape: time.Minute})
 		if got := r.Graph.Points["A"]; got != c.want {
 			t.Errorf("%s: %d points, want %d", c.model, got, c.want)
