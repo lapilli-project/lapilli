@@ -661,10 +661,13 @@ Output:
                       alone) out on the replay's steps, as before 0.76, not
                       on Grafana's points, which Grafana reduces: a count or
                       a sum of the replay's steps is a fraction of Grafana's,
-                      and a max misses a spike between steps, but it asks
-                      each query once a step. On by default; a rule whose
-                      points pass the bound on one evaluation's math is
-                      worked out on steps and says so. A reduce over
+                      and a max misses a spike between steps, but the steps
+                      ask less: about a tenth of the samples and, for one
+                      rule over a week, 9 to 44 requests against 431 to 508
+                      on points. On by default; a rule whose points pass
+                      the bound on one evaluation's math, or the answers to
+                      a batch --max-samples, is worked out on steps and
+                      says so. A reduce over
                       Prometheus and Loki together has no steps to be worked
                       out on, and is always on points
   --fail-nothing-replayed=false

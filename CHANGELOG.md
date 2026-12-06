@@ -71,8 +71,21 @@ Before upgrading:
     times what it was, a `max` or `min` sees a spike between two steps, and a
     window holds both its ends, one more point than the steps did, so such a
     rule can fire, or stop firing (`--grafana-points=false`, the chart's
-    `grafanaPoints: false`, replays them on steps as before; one past the
-    bound on one evaluation's math is worked out on steps and says so);
+    `grafanaPoints: false`, replays them on steps as before, asking what
+    0.75 asked; one past the bound on one evaluation's math or a batch's
+    answers is worked out on steps and says so);
+  - the same rules ask more: one rule over a week is 431 to 508 requests
+    where it was 9 to 44, and about ten times the samples, and a rule just
+    under the bound costs several times the CPU (about 4.8s a day at a 1m
+    step against 0.74s for 800 series; `--backtest-timeout` bounds it in
+    `lapilli serve`). `lapilli serve`'s backtest port admits a backtest by
+    the requests it plans, so a pull request backtest that fit before can be
+    refused, or cut to fewer days: `--grafana-points=false` (the chart's
+    `grafanaPoints: false`) keeps 0.75's asks;
+  - a `--compare` of a rule whose two versions were worked out on different
+    points (one fell back to the steps, the other didn't) says so, as it
+    says a rule isn't replayed, and leaves the rule out of its counts and
+    of what `--fail-missed` reads;
   - a reduce straight over a Prometheus range query with a `utcOffsetSec` its
     step doesn't divide (a 7s step and an hour's offset) is on the grid the
     offset moves, not the epoch's, so it can fire, or stop firing;
@@ -397,13 +410,21 @@ Before upgrading:
   grid, a batch of evaluations at a time, the math worked out on the points,
   and the reduce taken over them. It was worked out on the replay's steps, so
   at a 10s replay a `count` or `sum` came to a tenth of Grafana's over a query
-  at 1s, and a `max` missed a spike between two steps. Fewer requests, more
-  points: a day at 1s is 86,400 points a series. A step under a second, a
+  at 1s, and a `max` missed a spike between two steps. More points and more
+  requests: a day at 1s is 86,400 points a series, and one rule over a week
+  asks 431 to 508 requests (a window of a minute or ten, a step of 10s or
+  1m) where it asked 9 to 44 on steps, and about ten times the samples; its
+  evaluations that run far apart (a rule every hour with a minute's window)
+  are not asked in one range with the points between. A step under a second, a
   reduce in `dropNN` mode and an offset Grafana fails the query on stay on the
   replay's steps, not listed as not replayed, as two kinds are. A rule whose
   points pass the bound on one evaluation's math (a tenth of `--max-samples`,
-  at least 100,000 items; about 800 series at 1s over ten minutes) is worked
-  out again, once, from its start, on the replay's steps, and says so beside
+  at least 100,000 items; about 800 series at 1s over ten minutes), anywhere
+  in its evaluation, or whose batch of ranges is answered with more than
+  `--max-samples` samples (about 1,000 series), is worked out again, once,
+  from its start, on the replay's steps, which asks 1,440 points a series and
+  replays up to some 6,900 (raise `--max-samples`, not `--step`, to keep it
+  on points), and says so beside
   the rule (`on_steps` in the report's JSON, a line in its text, and in
   `--check-replay`); two kinds past it are listed as not replayed, as before
   (see Added, `--grafana-points`).

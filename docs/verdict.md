@@ -267,10 +267,12 @@ are made: past it the evaluation is Grafana's Error, and the rule's
 tenth of `--max-samples` items, at least 100,000, which a rule that pairs
 many series with a series of no labels can pass: it isn't replayed then. A
 reduce over math or a threshold of one kind's range queries is worked out on
-Grafana's points, and a rule that passes the bound there is worked out again
-on the replay's steps, and says so beside the rule; `--grafana-points=false`
-(the chart's `grafanaPoints: false`) works every such reduce out on steps, as
-before 0.76, asking each query once a step. What lapilli does without, the configuration
+Grafana's points, and a rule that passes the bound there (one evaluation's
+math, or the answers to a batch of ranges past `--max-samples`, about 1,000
+series) is worked out again on the replay's steps, and says so beside the
+rule; `--grafana-points=false` (the chart's `grafanaPoints: false`) works
+every such reduce out on steps, as before 0.76, asking about a tenth of the
+samples and far fewer requests. What lapilli does without, the configuration
 and the targets Prometheus is asked for, and where a Loki's ruler runs its
 groups as `lapilli serve` reads it each minute, is asked once, within 30
 seconds, not while the API said to wait, and its answers don't change how

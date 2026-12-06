@@ -1100,8 +1100,18 @@ Two smaller ones go with it:
   Firings can change: in "Before upgrading".
 - Such a rule asks each query a batch at a time at its step (a day at 1s
   is 86,400 points a series, in ranges of `reducePoints`), where it asked
-  the query at each step: fewer requests, more points.
-- A rule of many series is worked out as before, with the note.
+  the query a chunk at a time at each step: more requests and more points.
+  `Plan` for one rule over a week is 431 to 508 requests on points (a
+  window of a minute or ten, a step of 10s or 1m) against 9 to 44 on steps,
+  and about ten times the samples; `lapilli serve`'s backtest port admits by
+  the requests planned, so a pull request backtest that fit can be refused or
+  cut to fewer days (`--grafana-points=false` asks as 0.75 did). A rule just
+  under the bound costs several times the CPU on points (about 4.8s a day at
+  a 1m step for 800 series, against 0.74s): `--backtest-timeout` bounds it in
+  serve.
+- A rule of many series (about 1,000, whatever the window, or about 800
+  through one math step over ten minutes) is worked out as before, with the
+  note.
 - A reduce of one Prometheus range query with an `utcOffsetSec` its step
   doesn't divide is on Grafana's grid.
 - The estimate for `--grafana-math-limit` is up to the scrape interval
@@ -1193,8 +1203,48 @@ Steps 1 to 4 of the plan, 0.76 (branch `pts`).
   window of four, fires to minute 5), and the estimate of a math step on
   points is 40 and 88 bytes a point of the points returned
   (`TestGrafanaSeriesMathEstimate`).
-- `test/e2e/loki.sh` has `PmMathSum` and `LkMathSum`, written, not run
+- `test/e2e/loki.sh` has `PmMathSum`, `PmMathCount` and `LkMathSum`, written, not run
   here: CI runs them.
+
+**As built, after review** (the fixes a review of the above found):
+
+- **A batch's answers past `--max-samples`** are past the bound too. A batch
+  asks each source one range of about `reducePoints` of Grafana's steps a
+  series and a window, so a rule of about 1,000 series passes the 10,000,000
+  samples of the default in one answer (0.75's steps asked 1,440 a series
+  and replayed up to about 6,900). `prom.OverSamples` names the client's
+  error for it (the tally's, not the series or labels bounds), and
+  `pairedHolder.ensure` returns it as a `pastBound` for a rule with no reduce
+  over two kinds. The note and the error advice say to raise `--max-samples`:
+  a longer `--step` doesn't change a batch. The tests give their history the
+  cap a real client has (`capped`).
+- **Any `sse.ErrTooMany` in the evaluation** of a rule with one-kind reduces
+  and no two-kind one is past the bound: the reduce's items count against
+  the evaluation's `sse.Run`, so math after it can pass the bound the
+  reduce didn't, where on steps the rule replayed. It falls back as one
+  passed inside the reduce does.
+- **The fallback is remembered**: the replay's context carries which rules
+  fell back, by name, group, namespace, uid, version (`Digest`) and `--late`
+  (`withOnSteps`, set by `RunEach`, `WithFor`, `Held`, `Fired`, `Values` and
+  `Sweep`), so the sweep's, `WithFor`'s and `Held`'s calls after the first go
+  straight to steps, and don't try points up to the bound each time. Where
+  there is no collector (every call but `RunEach`'s) nothing shows the note:
+  the rule falls back silently.
+- **`--compare`** works a rule out on points on one side and on steps on the
+  other (one fell back, the other didn't: a PR that widens a window) as a
+  rule that couldn't be replayed: `verdict.OnStepsMixed` is its reason in
+  `CompareText` and `CompareMarkdown`, its firings and catches are left out,
+  and an incident it alone caught is not known, so it is not in `Lost()` or
+  the gate. Both on steps (both fell back, or the option off) compare as
+  usual.
+- **Batches don't span a gap**: an evaluation whose window starts 1,000 of
+  the finest step or more after the batch's last window ends starts a batch
+  of its own (`reduceGap`), so a rule every hour with a minute's window asks
+  61 points an evaluation, not the 10,000 between. `Plan` follows.
+- **The fallback's asks are the option's**: `Replaying.Apply` gives the
+  scrape interval to the asks of `Graph.OnSteps()` as well, so a direct
+  reduce over an odd offset, which is an ask only on steps, is asked as the
+  option asks it.
 
 ## Not done, and why
 

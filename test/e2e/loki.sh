@@ -320,6 +320,13 @@ cart='sum(count_over_time({app="cart", level="error"}[30s]))'
   # steps, 6 points at 10s, which is never above 30: it would never fire.
   rule PmMathSum E OK 0s "$(promx A 'vector(time() % 120 < bool 60)' range 60)" \
     "$(step C '{"type":"math","expression":"$A > 0"}')" "$(reduce D C sum)" "$(threshold E D 30)"
+  # Both ends of a range are points: a count of $A > 0 over vector(1), a
+  # range query of 60s at 1s, is 61 (the point at each end and one each
+  # second between), so above 60 it fires at every evaluation. A range
+  # that held 60 points never would, and nor does the replay's steps (6 at
+  # 10s), which is 0.75's answer.
+  rule PmMathCount E OK 0s "$(promx A 'vector(1)' range 60)" \
+    "$(step C '{"type":"math","expression":"$A > 0"}')" "$(reduce D C count)" "$(threshold E D 60)"
   # The same over a Loki range query: the shop's errors, two a second for 40s
   # of every 180s, counted over the last 30s, so there is a point (at 1s)
   # for 70s of every 180s, none between. $A > 0 is 1 at each, and the sum is
@@ -456,7 +463,7 @@ if [ "$(jq '.errors_left_out.LkSeries // 0' <<<"$out")" -gt 0 ]; then echo "ok: 
 if grep -E "^ *(LkClassic|LkBeside|LkMixed|LkMathSum|PmOne|PmRepeated|PmName|PmHysteresis|PmFactor|PmMath)[A-Za-z]*:" <<<"$listed"; then echo "FAILED: listed, not replayed"; fail=1; else echo "ok: classic and beside rules replayed"; fi
 for name in LkClassicMax LkClassicMin LkClassicNoValue LkClassicPercentDiff LkClassicNoData LkClassicLogicOr LkBeside LkBesideRange LkBesideOK \
   LkMixed LkMixedRatio LkMixedBare LkMixedOne LkMixedClassic LkMixedReduced LkMixedInstantClassic LkMixedLate LkMixedNoData \
-  LkMixedPairedSteps LkMixedPairedFew LkMixedPairedNone LkMixedPairedDefault LkMixedPairedNaN LkMixedPairedOffset PmOne PmRepeatedAlerting PmNameSelector PmHysteresis PmFactor PmMathSum LkMathSum; do
+  LkMixedPairedSteps LkMixedPairedFew LkMixedPairedNone LkMixedPairedDefault LkMixedPairedNaN LkMixedPairedOffset PmOne PmRepeatedAlerting PmNameSelector PmHysteresis PmFactor PmMathSum PmMathCount LkMathSum; do
   n=$(jq --arg n "$name" '[.rules[] | select(.rule == $n)] | length' <<<"$out")
   if [ "$n" = 1 ]; then echo "ok: $name checked"; else echo "FAILED: $name not in the check"; fail=1; fi
 done
