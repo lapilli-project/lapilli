@@ -47,6 +47,8 @@ func format(b *strings.Builder, e Expr, outer int) {
 		b.WriteString(x.name + "(")
 		format(b, x.arg, 0)
 		b.WriteString(")")
+	case constant:
+		b.WriteString(string(x) + "()")
 	case binary:
 		p := prec[x.op]
 		if p < outer {
@@ -242,7 +244,13 @@ func (d decides) eval(refs func(string) (Set, bool), run *Run) (Set, error) {
 		if i >= len(no) {
 			break
 		}
-		both = append(both, Item{Labels: it.Labels, Key: it.Key, V: b2f(it.V != 0)*2 + b2f(no[i].V != 0)})
+		// A condition with no value either way (none) holds neither: it
+		// says nothing of a comparison's number, as NaN doesn't.
+		v := math.NaN()
+		if !IsNone(it.V) && !IsNone(no[i].V) {
+			v = b2f(it.V != 0)*2 + b2f(no[i].V != 0)
+		}
+		both = append(both, Item{Labels: it.Labels, Key: it.Key, V: v})
 	}
 	best := math.Inf(1)
 	if !d.above {
@@ -258,6 +266,9 @@ func (d decides) eval(refs func(string) (Set, bool), run *Run) (Set, error) {
 		case 3: // either way
 			return best
 		case 2: // only with it
+			if IsNone(v) {
+				return math.NaN()
+			}
 			return v
 		}
 		return math.NaN()

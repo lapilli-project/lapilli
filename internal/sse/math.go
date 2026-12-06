@@ -234,6 +234,8 @@ func (p *parser) lex(s string) error {
 	return nil
 }
 
+func isConstant(name string) bool { _, ok := constants[name]; return ok }
+
 func isWord(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) || r == '_' }
 
 // Binding powers, loosest first, as in Grafana's (Go-like) grammar.
@@ -313,6 +315,19 @@ func (p *parser) unary() (Expr, error) {
 		}
 		p.pos++
 		return e, nil
+	case t.kind == 'f' && isConstant(t.s):
+		// null(), nan(), inf(), infn(): no arguments.
+		name := t.s
+		p.pos++
+		if next := p.peek(); next == nil || next.kind != '(' {
+			return nil, fmt.Errorf("%s needs (", name)
+		}
+		p.pos++
+		if t := p.peek(); t == nil || t.kind != ')' {
+			return nil, fmt.Errorf("%s takes no argument", name)
+		}
+		p.pos++
+		return constant(name), nil
 	case t.kind == 'f':
 		name := t.s
 		fn, ok := funcs[name]
@@ -337,16 +352,44 @@ func (p *parser) unary() (Expr, error) {
 	return nil, fmt.Errorf("unexpected %q", t.s)
 }
 
-var funcs = map[string]func(float64) float64{
-	"abs": math.Abs, "ceil": math.Ceil, "floor": math.Floor, "round": math.Round, "log": math.Log,
-	"is_nan": func(v float64) float64 { return b2f(math.IsNaN(v)) },
-	// Grafana's: 1 for a real number, 0 for NaN or an infinity. Its own
-	// conversion of a Prometheus rule fires on is_number($A) || is_nan($A)
-	// || is_inf($A): every series the query returns.
-	"is_number": func(v float64) float64 { return b2f(!math.IsNaN(v) && !math.IsInf(v, 0)) },
-	"is_inf":    func(v float64) float64 { return b2f(math.IsInf(v, 0)) },
-	"is_null":   func(v float64) float64 { return b2f(math.IsNaN(v)) },
+// perFloat is a function of a number as Grafana's perFloat gives it
+// (pkg/expr/mathexp/funcs.go, v13.3.2): a value of none gives NaN, not none,
+// and the function isn't called; a NaN it makes is math.NaN().
+func perFloat(f func(float64) float64) func(float64) float64 {
+	return func(v float64) float64 {
+		if IsNone(v) {
+			return math.NaN()
+		}
+		return Plain(f(v))
+	}
 }
+
+var funcs = map[string]func(float64) float64{
+	"abs": perFloat(math.Abs), "ceil": perFloat(math.Ceil), "floor": perFloat(math.Floor),
+	"round": perFloat(math.Round), "log": perFloat(math.Log),
+	"is_nan": perFloat(func(v float64) float64 { return b2f(math.IsNaN(v)) }),
+	"is_inf": perFloat(func(v float64) float64 { return b2f(math.IsInf(v, 0)) }),
+	// Grafana's (perNullableFloat): 1 for a real number, 0 for none, NaN or
+	// an infinity. Its own conversion of a Prometheus rule fires on
+	// is_number($A) || is_nan($A) || is_inf($A): every series the query
+	// returns.
+	"is_number": func(v float64) float64 { return b2f(!IsNone(v) && !math.IsNaN(v) && !math.IsInf(v, 0)) },
+	// 1 for none and 0 for anything else, NaN included.
+	"is_null": func(v float64) float64 { return b2f(IsNone(v)) },
+}
+
+// constants are the functions that take nothing and give a scalar
+// (null(), nan(), inf() and infn()).
+var constants = map[string]float64{"null": None, "nan": math.NaN(), "inf": math.Inf(1), "infn": math.Inf(-1)}
+
+// constant is a function of no arguments: a number with no labels.
+type constant string
+
+func (c constant) Eval(refs func(string) (Set, bool)) (Set, error) { return c.eval(refs, nil) }
+func (c constant) eval(func(string) (Set, bool), *Run) (Set, error) {
+	return scalar(constants[string(c)]), nil
+}
+func (constant) Refs() []string { return nil }
 
 type number float64
 
@@ -455,9 +498,13 @@ func (b binary) eval(refs func(string) (Set, bool), run *Run) (Set, error) {
 	return run.Join(l, r, func(x, y float64) float64 { return apply(b.op, x, y) })
 }
 
-// unary is Grafana's unaryOp (pkg/expr/mathexp/exp.go, v13.3.2): NaN is NaN
-// before anything else, "!" is 1 of 0 and 0 of any other number, "-" negates.
+// unary is Grafana's unaryOp (pkg/expr/mathexp/exp.go, v13.3.2): none stays
+// none (unaryNumber, unarySeries), NaN is NaN before anything else, "!" is 1
+// of 0 and 0 of any other number, "-" negates.
 func unary(op string, x float64) float64 {
+	if IsNone(x) {
+		return None
+	}
 	if math.IsNaN(x) {
 		return math.NaN()
 	}
@@ -467,11 +514,16 @@ func unary(op string, x float64) float64 {
 	return -x
 }
 
-// apply is Grafana's binaryOp (pkg/expr/mathexp/exp.go, v13.3.2): "||" is 1
-// when its left is not 0, and "&&" 0 when its left is 0, before anything
-// else, NaN's left included (NaN is not 0); otherwise NaN on either side is
-// NaN, comparisons too.
+// apply is Grafana's binaryOp (pkg/expr/mathexp/exp.go, v13.3.2): none on
+// either side is none, before anything else, "||" and "&&" included (the
+// scalar, number and series cases test for nil before they call it); "||"
+// is 1 when its left is not 0, and "&&" 0 when its left is 0, before
+// anything else, NaN's left included (NaN is not 0); otherwise NaN on either
+// side is NaN, comparisons too. A NaN the arithmetic makes is math.NaN().
 func apply(op string, x, y float64) float64 {
+	if IsNone(x) || IsNone(y) {
+		return None
+	}
 	switch op {
 	case "||":
 		if x != 0 {
@@ -487,15 +539,15 @@ func apply(op string, x, y float64) float64 {
 	}
 	switch op {
 	case "+":
-		return x + y
+		return Plain(x + y)
 	case "-":
-		return x - y
+		return Plain(x - y)
 	case "*":
-		return x * y
+		return Plain(x * y)
 	case "/":
-		return x / y
+		return Plain(x / y)
 	case "%":
-		return math.Mod(x, y)
+		return Plain(math.Mod(x, y))
 	case ">":
 		return b2f(x > y)
 	case ">=":

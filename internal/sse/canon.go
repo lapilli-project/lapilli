@@ -30,6 +30,8 @@ func canon(b *strings.Builder, e Expr) bool {
 			return false
 		}
 		b.WriteString(")")
+	case constant:
+		b.WriteString(string(x) + "()")
 	case call:
 		b.WriteString(x.name + "(")
 		if !canon(b, x.arg) {
