@@ -1191,7 +1191,9 @@ are read with it, as constants, as Grafana's. Binary math tests none before
 the `||` and `&&` short circuits, as Grafana's nil test comes first. A
 threshold of none is none through the unload evaluator too, while a NaN
 fails the evaluator (0, and 1 inverted). Values mode leaves a none out, as it
-did NaN. Classic conditions are unchanged: Grafana's classic reducers read
+did NaN. The near misses give a comparison of none as none (it is neither
+yes nor no: `$B > 3 || $A > 5` with `$B` none and `$A` 10 isn't "holds either
+way" for `$B`'s comparison). Classic conditions are unchanged: Grafana's classic reducers read
 raw query series with their own `nilOrNaN`. Not carried: a reduce straight
 over a Loki or a Prometheus range query in `dropNN` mode (it is folded into
 the query asked of the history, which leaves a series with nothing out, not
@@ -1220,23 +1222,38 @@ is asked as PromQL that gives Grafana's answer, in one query, so that
 Prometheus still reduces near its data and the requests are as many as
 now (`S` is the subquery range `Ask.PromQL` writes, `q` the query):
 
-- **strict `max`, `min`**: `sum_over_time(((q) != (q))S) or
-  max_over_time((q)S)`: a series with a NaN in the window has the NaN sum
-  of its NaN points, the others their most (`or` matches by labels without
-  the name, and both sides drop it).
+- **strict `max`, `min`**: `max_over_time((q)S) + 0 * (1 /
+  min_over_time(((q) >= bool -Inf)S) - 1)`: the reducer, which passes over a
+  NaN, and a term that is 0 for a window of numbers (the `min` of the
+  points' `>= bool -Inf` is 1, and 1 / 1 - 1 is 0) and NaN for a window
+  with a NaN (0, and 1 / 0 - 1 is +Inf, which times 0 is NaN); the query is
+  evaluated twice. (A sum of the points that differ from themselves, `or`
+  the reducer, was the first text, and evaluated it three times.)
 - **`dropNN` `count`, `sum`**: `count_over_time(((q) + 0 > -Inf < +Inf)S) or
   count_over_time((q)S) * 0`: the finite points' count, and 0 for a series
   in the window with none (`+ 0` drops the name, so a filtered series is
   one series through the window).
-- **`dropNN` `mean`, `min`, `max`, `last`**: `avg_over_time(((q) + 0 > -Inf <
+- **`dropNN` `mean`, `min`, `max`**: `avg_over_time(((q) + 0 > -Inf <
   +Inf)S) or count_over_time((q)S) * NaN`: of the finite points, which are
   never NaN, and NaN for a series in the window with none, which the
   replay reads as none (the ask says so: a NaN answer of a `dropNN` ask
-  is none).
+  is none). The query is evaluated twice.
+- **`dropNN` `last`**: `F or last_over_time(F S) or last_over_time((q)S)`
+  with `F = ((q) > -Inf < +Inf)`: no `+ 0`, so that the name stays, as a
+  strict `last`'s does and as Grafana's frames have it (`or` matches without
+  the name); the last number of the window, and for a series with none the
+  window's last point, which isn't a number, and the replay reads a
+  non-number answer of a `dropNN` `last` (a NaN or either infinity) as
+  none. Three evaluations of the query.
 - **`replaceNN` with `v`**: the reducer over `((q) + 0 > -Inf < +Inf) or
   timestamp(q) * 0 + v`: every point finite or `v` (`timestamp` gives a
-  finite number for every sample, NaN's included), and a NaN result (a
-  `mean` past the float range) made `v` by the replay.
+  finite number for every sample, NaN's included), and a NaN result made
+  `v` by the replay. (A sum of finite numbers past the float range is
+  +Inf or -Inf, not NaN, in Grafana, and `MapOutput` keeps it; `reduceMode`
+  keeps it, and so does the replay's reading of an answer.) A `replaceNN`
+  `last` is asked as a strict `last` is, `(q) or last_over_time((q)S)`, with
+  the name; its answer is the window's last point, which the replay reads as
+  `v` where it isn't a number (NaN, or either infinity).
 
 `median` stays as it is (not replayed). A reduce on a moved grid
 (`utcOffsetSec`) and one on Grafana's points (`--grafana-points`) are
@@ -1275,15 +1292,37 @@ built:
   `count_over_time` over the finite points, and the same `* 0` for a window
   with none. Every reducer is the one named in place of `avg_over_time`.
 - A `last` is asked as `last` always was, the query's own value at the
-  evaluation, or else the window's last, over the points that are numbers
-  (`dropNN`) or replaced (`replaceNN`): `F or last_over_time(F S) or
-  count_over_time((q)S) * NaN` for `dropNN`. The design's `avg_over_time`
-  form for `last` would have given up the newest number the strict `last`
-  reads.
+  evaluation, or else the window's last, with the metric's name: `replaceNN`
+  as the strict text exactly, and `dropNN` as `F or last_over_time(F S) or
+  last_over_time((q)S)`, `F = ((q) > -Inf < +Inf)`. The first build put
+  `+ 0` in both (to be one form with the others) and so dropped the name,
+  where a strict `last` has it, as Grafana's frames do: a `last` over
+  `{__name__=~"m_a|m_b"}` failed with "vector cannot contain metrics with
+  the same labelset", and math paired series Grafana's frames wouldn't. The
+  other reducers keep their `+ 0`: their `_over_time` drops the name anyway.
+  The design's `avg_over_time` form for `last` would have given up the
+  newest number the strict `last` reads.
+- Prometheus's work: strict `max` and `min` first evaluated the query three
+  times (a sum of the points differing from themselves, `or` the reducer),
+  and are now `max_over_time((q)S) + 0 * (1 / min_over_time(((q) >= bool
+  -Inf)S) - 1)`, twice (`TestStrictMaxMinEvaluateTheQueryTwice` counts the
+  selections; `TestDirectReduceOnPrometheusEngine` runs the text over every
+  window against the oracle). `dropNN` is twice, but for `last`, three
+  times; `replaceNN` twice, but for `last`, which is as it was. So an answer
+  past Prometheus's `query.max-samples` comes sooner than the plain
+  subquery's. The client asks a range again in halves when the server says
+  it would load too many samples (`internal/prom`, `fetch` and `tooBig`),
+  until a half is shorter than a step: more requests, not a failure, for a
+  range longer than a step. At a single step (the range's start is its end)
+  there is nothing to halve, and the server's refusal is the query's error.
 - The replay reads a NaN answer of any `dropNN` ask as none, `sum` and
-  `count` too (a sum of finite numbers past the float range is NaN in
-  Grafana, and none after `MapOutput`), and of a `replaceNN` ask as its
-  number. A Loki reduce gives none from `logReduceMany` for a window of
+  `count` too (a sum of finite numbers past the float range is not NaN: it
+  is +Inf or -Inf, which Grafana's `MapOutput` keeps, as `reduceMode` does:
+  `TestReduceModeKeepsInfinityPastTheRange`), and of a `replaceNN` ask as
+  its number. For a `last`, any non-number answer, an infinity as much as a
+  NaN, is read so (none in `dropNN`, its number in `replaceNN`), as the
+  last point of the window is what a `last` answers where it has no number.
+  A Loki reduce gives none from `logReduceMany` for a window of
   points with none finite in `dropNN` mode (`mean`, `min`, `max`, `last`);
   `count` and `sum` were 0 already (`reduceMode` agreed with the source for
   every other cell), and a classic condition's reducers still leave the
@@ -1296,8 +1335,7 @@ built:
   (`internal/content`); the port's checks, the rule comparison (which holds
   the mode and number from the rule's nodes) and `test/parsediff`'s gate
   (`Taken`, run on every row) take the new texts; a query a reduce is asked
-  with is longer, three times its expression at most (strict `max`, `last`
-  in `dropNN` mode); no bound on an ask's text was found (the 16 KiB of
+  with is longer, three times its expression at most (`last` in `dropNN` mode); no bound on an ask's text was found (the 16 KiB of
   `ReadExpr` and the near misses is of what a rule wrote, not of an ask).
 - Tests. `internal/rules`: each row's PromQL, pinned, and the mode read from
   a rule, for a subquery and for a fallback. `internal/replay`: a `dropNN`
@@ -1306,10 +1344,12 @@ built:
   over a NaN not at all; `TestLogReduceMode` for the Loki cells; the plan and
   the requests of every row equal a strict `sum`'s. `test/parsediff`
   (`TestDirectReduceOnPrometheusEngine`): all 18 rows on Prometheus 3's
-  engine against the oracle, none being NaN in the engine's answer for the
-  `dropNN` rows; Prometheus 2's subqueries, which hold their start, were not
-  run. The two recordings with a strict `max` of `fv_spiky`
+  engine against the oracle, none being NaN (for a `last`, a non-number) in
+  the engine's answer for the `dropNN` rows, and `TestDirectLastKeepsTheName`:
+  the whole label sets, `__name__` included, of a `last` in each mode
+  against a strict `last`'s over two series that differ by name alone.
+  Prometheus 2's subqueries, which hold their start, were not run. The two recordings with a strict `max` of `fv_spiky`
   (`testdata/grafana-13.3.*-scraped`) hold the new text as the key of the
-  answer the old one had (no NaN in the series, so both give the same
+  answer the old ones had (no NaN in the series, so all give the same
   answer): they were not recorded again. `test/e2e/loki.sh` has
   `PmStrictMaxNaN` and `PmDropNNDirect`, neither run at the time of writing.

@@ -119,6 +119,14 @@ Before upgrading:
     `noDataState: Alerting` fires) or is 0 (`count`, `sum`), as Grafana's;
     one in `replaceNN` mode puts its number in place of them, which it only
     read before, so such a rule can fire, or stop firing;
+  - Prometheus evaluates a reduce straight over a range query's query twice
+    for a strict `max` or `min`, for `dropNN` (a `last`, three times: the
+    last number, and the last point where none is a number) and for
+    `replaceNN` (a `last`, unchanged), where the plain subquery did it
+    once, so an answer past Prometheus's `query.max-samples` comes sooner. The
+    range is then asked again in halves (more requests, not a failure) for a
+    range longer than a step; at a single step it can't be halved, and the
+    server's refusal is the rule's failure;
   - a reduce straight over a Loki range query in `dropNN` mode, over a
     window with points and no number among them, has no value (`mean`,
     `min`, `max`, `last`) where it was left out, so it fires on no value with
@@ -609,7 +617,16 @@ Before upgrading:
   nothing. Each reducer and mode is asked as PromQL that gives Grafana's
   answer, and the replay reads a NaN answer of a `dropNN` ask as no value
   and of a `replaceNN` one as its number (`docs/design/states.md`, 9). Strict
-  `sum`, `mean`, `count` and `last` are asked as they were.
+  `sum`, `mean`, `count` and `last` are asked as they were. A `last` in
+  either mode is asked with the metric's name, as a strict one is and as
+  Grafana's frames have it, so a `last` over two metrics that differ by name
+  alone gives two series, as Grafana does, and math pairs them as it does.
+- A condition whose comparison has no value (a `dropNN` reduce that left
+  nothing, compared) is no value in the near misses too: `$B > 3 || $A > 5`
+  with `$B` none and `$A` 10 isn't "holds either way" for the comparison of
+  `$B`.
+- A rule that reads Loki data sources one `--loki` can't tell apart (two or
+  more) is refused naming `--grafana` alone, not `--loki URL`.
 - A reduce straight over a Loki range query in `dropNN` mode, over a window
   with points and no number among them, has no value (`mean`, `min`, `max`,
   `last`), where its series was left out of the answer; `count` and `sum`
