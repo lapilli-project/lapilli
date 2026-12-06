@@ -10,7 +10,8 @@ change swept in a pull request (`--sweep-changed`), a Grafana rule's number
 swept, one incident backtested in a pull request, and how sure a backtest is
 (`--intervals`). The CLI's sweep, incident and weeks in `lapilli serve` and
 its MCP tools; goals made in the UI. A Grafana rule's math paired as Grafana
-pairs it, and Prometheus and Loki read together in one Grafana condition. A
+pairs it, and Prometheus and Loki read together in one Grafana condition; its
+reduce over one kind's range queries on Grafana's points. A
 SQLite ledger copied before an upgrade of its schema.
 
 Before upgrading:
@@ -62,7 +63,38 @@ Before upgrading:
     not every sample, so a `max` no longer fires on a sample Grafana
     stepped over; and one at a step longer than a second, evaluated off the
     step's grid, reads the point before the window Grafana's range starts
-    at.
+    at;
+  - a reduce over math or a threshold of one kind's range queries
+    (Prometheus alone, or one Loki alone) is worked out on Grafana's points,
+    each query at its own step, not on the replay's steps: at a replay step
+    of 10s over a query Grafana asks at 1s, a `count` or `sum` is about ten
+    times what it was, a `max` or `min` sees a spike between two steps, and a
+    window holds both its ends, one more point than the steps did, so such a
+    rule can fire, or stop firing (`--grafana-points=false`, the chart's
+    `grafanaPoints: false`, replays them on steps as before, asking what
+    0.75 asked; one past the bound on one evaluation's math or a batch's
+    answers is worked out on steps and says so);
+  - the same rules ask more: one rule over a week is 431 to 508 requests
+    where it was 9 to 44, and about ten times the samples, and a rule just
+    under the bound costs several times the CPU (about 4.8s a day at a 1m
+    step against 0.74s for 800 series; `--backtest-timeout` bounds it in
+    `lapilli serve`). `lapilli serve`'s backtest port admits a backtest by
+    the requests it plans, so a pull request backtest that fit before can be
+    refused, or cut to fewer days: `--grafana-points=false` (the chart's
+    `grafanaPoints: false`) keeps 0.75's asks;
+  - a `--compare` of a rule whose two versions were worked out on different
+    points (one fell back to the steps, the other didn't) says so, as it
+    says a rule isn't replayed, and leaves the rule out of its counts and
+    of what `--fail-missed` reads;
+  - a reduce straight over a Prometheus range query with a `utcOffsetSec` its
+    step doesn't divide (a 7s step and an hour's offset) is on the grid the
+    offset moves, not the epoch's, so it can fire, or stop firing;
+  - the memory a math step is estimated at, for `--grafana-math-limit`,
+    counts a range query's points at its step, both ends in, not at its
+    scrape interval or its step, whichever is longer, and 88 bytes more for
+    each point when both sides are series, not once a pair, where the
+    replay's steps are used: a rule near Grafana's limit can be Grafana's
+    Error, as in Grafana.
 - An impact signal's record starts on the first whole day after its data,
   not the first whole week: the firings between were unjudged and are
   judged, so counts can grow.
@@ -84,6 +116,9 @@ Before upgrading:
   an odd space) is skipped, and the config's status says why: the rest of the
   file applies, as the others of a file do. Write a list as `critical: [P1,
   P2]`, not as one severity `"P1, P2"`.
+- The chart has `grafanaPoints` (true): a values file kept from before
+  (`--reuse-values`) gets it. Only `true` and `false` are read; anything else
+  fails the chart.
 - The action's new inputs (`by-week`, `room`, `fail-room`, `incident`,
   `sweep`, `intervals`) are off by default.
 
@@ -120,6 +155,13 @@ Before upgrading:
   second, a reduce in `dropNN` mode, two Lokis, a log query, and no way to the
   Loki. `test/e2e/loki.sh` gains six rules for it
   ([docs/design/loki.md](docs/design/loki.md)).
+- `--grafana-points=false` (the chart's `grafanaPoints: false`), for
+  `lapilli verdict` and `lapilli serve`: a Grafana reduce over math or a
+  threshold of one kind's range queries is worked out on the replay's steps,
+  as before this release, where it is on Grafana's points by default (see
+  Changed). For a run that must ask less, at the old answer's fidelity. A
+  reduce over Prometheus and Loki together has no steps to be worked out on,
+  and is always on points.
 - `--grafana-math-limit BYTES` (the chart's `grafanaMathLimit`), for
   `lapilli verdict` and `lapilli serve`: the most memory a step of a
   Grafana rule's math is let, estimated as Grafana 13.1 and later estimate
@@ -364,6 +406,30 @@ Before upgrading:
 
 ### Changed
 
+- A Grafana reduce over math or a threshold of one kind's range queries
+  (Prometheus alone, or one Loki alone) is worked out on Grafana's points, as
+  a reduce over both kinds is: each query asked at its own step on its own
+  grid, a batch of evaluations at a time, the math worked out on the points,
+  and the reduce taken over them. It was worked out on the replay's steps, so
+  at a 10s replay a `count` or `sum` came to a tenth of Grafana's over a query
+  at 1s, and a `max` missed a spike between two steps. More points and more
+  requests: a day at 1s is 86,400 points a series, and one rule over a week
+  asks 431 to 508 requests (a window of a minute or ten, a step of 10s or
+  1m) where it asked 9 to 44 on steps, and about ten times the samples; its
+  evaluations that run far apart (a rule every hour with a minute's window)
+  are not asked in one range with the points between. A step under a second, a
+  reduce in `dropNN` mode and an offset Grafana fails the query on stay on the
+  replay's steps, not listed as not replayed, as two kinds are. A rule whose
+  points pass the bound on one evaluation's math (a tenth of `--max-samples`,
+  at least 100,000 items; about 800 series at 1s over ten minutes), anywhere
+  in its evaluation, or whose batch of ranges is answered with more than
+  `--max-samples` samples (about 1,000 series), is worked out again, once,
+  from its start, on the replay's steps, which asks 1,440 points a series and
+  replays up to some 6,900 (raise `--max-samples`, not `--step`, to keep it
+  on points), and says so beside
+  the rule (`on_steps` in the report's JSON, a line in its text, and in
+  `--check-replay`); two kinds past it are listed as not replayed, as before
+  (see Added, `--grafana-points`).
 - A Grafana rule's math pairs two sets of series as Grafana does, which the
   replay did not in three ways. A side that is one series and a side that
   is one series that match nothing pair anyway, with no labels, so two data
@@ -468,6 +534,21 @@ Before upgrading:
 
 ### Fixed
 
+- A reduce straight over a Prometheus range query with a `utcOffsetSec` its
+  step doesn't divide (an `interval` of 7s with an hour's offset) is on
+  Grafana's grid, the step's multiples less the offset. It was a subquery,
+  whose points are on the epoch's multiples of its step, so the offset wasn't
+  followed. One the step divides (15s and an hour) stays a subquery, whose
+  grid is the same.
+- The memory estimate for `--grafana-math-limit` counts a range query's
+  points at its step (`window` over `step`, and one for both ends), where
+  the replay's steps are used, not at its scrape interval or its step,
+  whichever is longer: Prometheus answers a range at every step a sample is
+  within its lookback of, so Grafana's frame has a point every step, and its
+  estimate counts them. And where both sides of a pair are series it adds
+  88 bytes for each point (`pairCost`, `outputDP` times `bytesPerBPoint`),
+  not 88 once. A rule near Grafana's limit is Grafana's Error where it was
+  under it.
 - A Grafana rule's math on NaN is worked out as Grafana's does
   (`pkg/expr/mathexp`, `binaryOp` and `unaryOp`): NaN on either side of an
   operator is NaN, comparisons and `!=` included, and `!` and `-` of NaN are

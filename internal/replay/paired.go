@@ -133,12 +133,17 @@ type pairedBatch struct {
 	reads       []pairedRead
 }
 
+// reduceGap is how many of the finest step a gap between one evaluation's
+// window and the next's is, from which they are not asked in one range.
+const reduceGap = 1000
+
 // pairedBatches are the batches of the evaluations in a chunk of the
 // replay's steps (on says which of its steps are evaluations): the
 // evaluations within a span of reducePoints points at the finest of the
 // paired steps, so a range holds about reducePoints points a series beyond a
 // window, however far apart the evaluations are (a group's interval longer
-// than the step puts fewer of them in a batch). It is what Condition asks
+// than the step puts fewer of them in a batch); and not across a gap of
+// reduceGap points or more between one evaluation's window and the next's. It is what Condition asks
 // and what Plan counts.
 func pairedBatches(srcs []pairedSource, c [2]time.Time, step time.Duration, on func(time.Time) bool) []pairedBatch {
 	if len(srcs) == 0 {
@@ -159,9 +164,33 @@ func pairedBatches(srcs []pairedSource, c [2]time.Time, step time.Duration, on f
 		}
 	}
 	var out []pairedBatch
+	// ends is when the latest of the sources' windows for an evaluation
+	// ends, and starts when the earliest begins.
+	ends := func(at time.Time) time.Time {
+		var out time.Time
+		for _, s := range srcs {
+			if _, hi := s.window(at); hi.After(out) {
+				out = hi
+			}
+		}
+		return out
+	}
+	starts := func(at time.Time) time.Time {
+		out := time.Unix(0, math.MaxInt64)
+		for _, s := range srcs {
+			if lo, _ := s.window(at); lo.Before(out) {
+				out = lo
+			}
+		}
+		return out
+	}
 	for i := 0; i < len(evals); {
 		j := i + 1
-		for j < len(evals) && evals[j].Sub(evals[i]) < span {
+		for j < len(evals) && evals[j].Sub(evals[i]) < span &&
+			// A new batch where the next window starts a gap after the last
+			// one ends (a rule every hour with a minute's window), so the
+			// points between, which none reads, aren't asked.
+			starts(evals[j]).Sub(ends(evals[j-1])) < reduceGap*finest {
 			j++
 		}
 		b := pairedBatch{first: evals[i], last: evals[j-1]}
@@ -208,6 +237,9 @@ type pairedHolder struct {
 	batches []pairedBatch
 	cur     int
 	held    map[string][]heldSeries
+	// fallsBack says the rule has its steps to fall back to when a batch's
+	// answers are past --max-samples.
+	fallsBack bool
 }
 
 // newPairedHolder is the holder of r's paired sources, asked through hist;
@@ -217,7 +249,7 @@ func newPairedHolder(r rules.Rule, hist func(ref string) History) *pairedHolder 
 	if len(srcs) == 0 {
 		return nil
 	}
-	p := &pairedHolder{srcs: srcs, byRef: map[string]int{}, hist: hist}
+	p := &pairedHolder{srcs: srcs, byRef: map[string]int{}, hist: hist, fallsBack: onePoints(r.Graph) && !twoKinds(r.Graph)}
 	for i, s := range srcs {
 		p.byRef[s.Ref] = i
 	}
@@ -243,6 +275,11 @@ func (p *pairedHolder) ensure(ctx context.Context, at time.Time) error {
 	for p.cur+1 < len(p.batches) && (p.cur < 0 || at.After(p.batches[p.cur].last)) {
 		p.cur++
 		if err := p.load(ctx, p.batches[p.cur]); err != nil {
+			if p.fallsBack && prom.OverSamples(err) {
+				// The batch's answers are past --max-samples: past the bound
+				// on points, as the math's is, for a rule that has its steps.
+				return &pastBound{at: at, err: err, samples: true}
+			}
 			return err
 		}
 	}

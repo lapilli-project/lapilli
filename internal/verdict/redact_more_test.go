@@ -98,6 +98,8 @@ func TestRedactEveryField(t *testing.T) {
 		"SweepReport.WhyNot":            true, // why a number isn't swept: Lapilli's own words
 		"SweepRow.CheckedVsNow":         true, // holds, same or worse
 		"Unreplayed.Side":               true, // before or after
+		"RuleResult.OnSteps":            true, // why a rule is on the replay's steps: Lapilli's own words
+		"RuleCheck.OnSteps":             true,
 		"RecordingChange.Change":        true, // changed, added, removed
 		"RecordingNotReplayed.Why":      true, // why a rule wasn't written so: Lapilli's own words
 		"IncidentCompareView.Change":    true, // caught_both, lost, gained: Lapilli's words

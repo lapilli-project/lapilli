@@ -897,6 +897,7 @@ type IncidentChange struct {
 // the rules named in changed, and the incidents caught differently. same is
 // how many rules the two sets have alike.
 func Compare(before, after *Report, changed []string, same int) *Comparison {
+	before, after = leaveMixed(before, after, changed)
 	c := &Comparison{From: before.From, To: before.To, Same: same,
 		Rules: []RuleChange{}, Incidents: []IncidentChange{}, Before: before, After: after}
 	find := func(r *Report, name string) *RuleResult {
@@ -1288,4 +1289,62 @@ func (c *Comparison) SetIncidentUnchanged(id string) {
 	if c.Summary != nil {
 		c.Summary.Incident = &IncidentSummary{ID: id, Change: ChangeUnchanged}
 	}
+}
+
+// OnStepsMixed is why a rule's two versions aren't compared: one was
+// worked out on Grafana's points, the other, past a bound, on the replay's
+// steps (rules.OnStepsBound), and a count of one isn't a count of the other.
+// It is said as a rule that couldn't be replayed is, and the rule is left
+// out of what the comparison counts and gates on.
+const OnStepsMixed = "its two versions were worked out on different points (one on Grafana's, the other, past a bound, on the replay's steps), so their counts aren't compared: raise --max-samples, or give --grafana-points=false for both"
+
+// leaveMixed is before and after with each rule of changed that was worked
+// out on points on one side and on the replay's steps on the other taken
+// as one that couldn't be replayed: Unsupported, its firings and its
+// catches left out, and an incident it alone caught not known. Both on
+// steps (both past the bound, or the option off) compare as usual. The
+// reports given are not changed.
+func leaveMixed(before, after *Report, changed []string) (*Report, *Report) {
+	if before == nil || after == nil {
+		return before, after
+	}
+	mixed := map[string]bool{}
+	for _, name := range changed {
+		b, a := ruleResult(before, name), ruleResult(after, name)
+		if b != nil && a != nil && b.Unsupported == "" && a.Unsupported == "" && (b.OnSteps == "") != (a.OnSteps == "") {
+			mixed[name] = true
+		}
+	}
+	if len(mixed) == 0 {
+		return before, after
+	}
+	leave := func(r *Report) *Report {
+		c := *r
+		c.Rules = slices.Clone(r.Rules)
+		for i := range c.Rules {
+			if mixed[c.Rules[i].Rule] {
+				c.Rules[i].Unsupported, c.Rules[i].Replayed = OnStepsMixed, false
+			}
+		}
+		c.Firings = slices.DeleteFunc(slices.Clone(r.Firings), func(j Judged) bool { return mixed[j.Rule] })
+		c.Incidents = slices.Clone(r.Incidents)
+		for i := range c.Incidents {
+			in := &c.Incidents[i]
+			caught := slices.DeleteFunc(slices.Clone(in.CaughtBy), func(x Catch) bool { return mixed[x.Rule] })
+			if len(caught) < len(in.CaughtBy) {
+				in.NotKnown = in.NotKnown || len(caught) == 0
+				in.CaughtBy = caught
+			}
+		}
+		return &c
+	}
+	return leave(before), leave(after)
+}
+
+func ruleResult(r *Report, name string) *RuleResult {
+	i := slices.IndexFunc(r.Rules, func(rr RuleResult) bool { return rr.Rule == name })
+	if i < 0 {
+		return nil
+	}
+	return &r.Rules[i]
 }

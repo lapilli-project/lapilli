@@ -136,7 +136,19 @@ alerts firing or pending before each evaluation, and a query's
 `intervalFactor`, its step multiplied as Grafana's Prometheus data source
 multiplies it, both read from Grafana's source and checked against a real
 Grafana in `test/e2e/loki.sh` (0.76; [docs/design/states.md](docs/design/states.md),
-7 and 8). Still to do:
+7 and 8); and a reduce over math or a threshold of one kind's range queries
+worked out on Grafana's points, each query at its own step, as the reduce over
+both kinds is, not on the replay's steps (at 1s against a 10s replay, `count`
+and `sum` came to a tenth of Grafana's, and `max` missed a spike between
+steps), with `--grafana-points=false` for the old answer; a reduce straight
+over a Prometheus range query with a `utcOffsetSec` its step doesn't divide,
+on the grid the offset moves; and the math estimate for `--grafana-math-limit`
+counting a range query's points at its step (0.76,
+[docs/design/loki.md](docs/design/loki.md); `test/e2e/loki.sh` has `PmMathSum`
+and `LkMathSum`). What stays on the replay's steps, not refused: a step under a
+second, a reduce in `dropNN` mode and an offset Grafana fails the query on,
+for one kind; and a rule past the bound on one evaluation's math (a tenth of
+`--max-samples`), worked out again on steps with a note beside it. Still to do:
 
 - Newer Grafana, Prometheus and Loki. What Grafana's expressions mean is
   written again here (`internal/sse`), not read from Grafana. Built: the
@@ -195,29 +207,11 @@ Grafana in `test/e2e/loki.sh` (0.76; [docs/design/states.md](docs/design/states.
   past the reader's bounds, or of more firings than a write holds, a gap
   for every rule judged so; and those `--check-grafana`'s Grafana runs from
   files.
-- A reduce over math of one kind's range queries is worked out on the
-  replay's steps, not Grafana's points. Found with the paired reduce
-  ([docs/design/loki.md](docs/design/loki.md)): at Grafana's 1s against a
-  10s replay, `count` and `sum` come to a tenth of Grafana's, and `mean`,
-  `min` and `max` are of a tenth of the points. Replaying it on Grafana's
-  points would ask about ten times the points, change the firings of rules
-  replayed now, and with the math bound (a tenth of `--max-samples`) refuse
-  rules with many series that are replayed now: its own decision, not made
-  in 0.76.
-- `utcOffsetSec` outside the paired path. A reduce of one Prometheus range
-  query is asked as a subquery, whose points Prometheus puts on multiples
-  of the step since the epoch, so an offset that the step doesn't divide (an
-  `interval` of 7s with an hour's offset) isn't followed: the points are
-  those of the epoch's grid, not Grafana's, which only the paired reduce
-  asks on.
 - A reduce in `dropNN` mode that leaves a series no value is NoData for that
   series alone in Grafana, beside the others' states: carried when the
   condition is the reduce or a threshold over it, not through math (Grafana's
   math keeps a value of none through its steps, which Lapilli's doesn't
   hold), nor for a paired reduce, which is still refused.
-- The math estimate counts a range query's points at its scrape interval,
-  where Grafana counts the points of its series, which an alert's query has
-  at its step (1s): to be measured, against a real Grafana.
 - Metrics whose lateness varies. `--late` is one delay; a gap the live rule
   saw, filled in a minute later, isn't in history at all.
 - A ruler started within an interval of a period's start: a placed group

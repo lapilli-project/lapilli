@@ -131,3 +131,27 @@ func TestCompareNoneSelectedEither(t *testing.T) {
 		}
 	}
 }
+
+// --grafana-points=false reaches how rules are replayed, in lapilli verdict
+// and in lapilli serve, and is on without it.
+func TestGrafanaPointsFlag(t *testing.T) {
+	parallel(t)
+	rules := write(t, "rules.yaml", "groups: []\n")
+	for _, c := range []struct {
+		args []string
+		off  bool
+	}{{nil, false}, {[]string{"--grafana-points"}, false}, {[]string{"--grafana-points=true"}, false}, {[]string{"--grafana-points=false"}, true}} {
+		args := append([]string{"--prometheus", "http://127.0.0.1:1", "--rules", rules}, c.args...)
+		st, err := readServe(args, false)
+		if err != nil || st.cfg.NoGrafanaPoints != c.off || st.f.replaying().NoGrafanaPoints != c.off {
+			t.Errorf("serve %v: %v, %+v", c.args, err, st.cfg.NoGrafanaPoints)
+		}
+		f, err := parseVerdictFlags(append(args, "--impact", "up == 0"))
+		if err != nil || f.replaying().NoGrafanaPoints != c.off {
+			t.Errorf("verdict %v: %v", c.args, err)
+		}
+	}
+	if _, err := parseVerdictFlags([]string{"--prometheus", "http://127.0.0.1:1", "--rules", rules, "--impact", "up == 0", "--grafana-points=maybe"}); err == nil {
+		t.Error("--grafana-points=maybe was taken")
+	}
+}

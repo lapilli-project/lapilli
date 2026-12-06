@@ -282,6 +282,12 @@ type RuleResult struct {
 	// Grafana's memory limit), and why the first did: the rule's
 	// execErrState was applied at each (docs/design/states.md, section 6).
 	GrafanaErrors *GrafanaErrors `json:"grafana_errors,omitempty"`
+	// OnSteps, when not empty, says why a Grafana rule's reduces over one
+	// kind's range queries were worked out on the replay's steps, not on
+	// Grafana's points: they passed the bound on one evaluation's math
+	// (rules.OnStepsBound), so its counts and sums are of the replay's
+	// steps, as before 0.76.
+	OnSteps string `json:"on_steps,omitempty"`
 	// Source is, in lapilli serve, where a rule's firings were recorded
 	// before they were copied in: a rule not replayed, whose condition
 	// Lapilli doesn't have. In lapilli verdict, GrafanaSource for a
@@ -881,6 +887,9 @@ func Judge(known []rules.Rule, fs []firing.Firing, incs []incident.Incident, o O
 				r.GrafanaErrors = &GrafanaErrors{Why: k.Errored.Why}
 			}
 			r.GrafanaErrors.Count += k.Errored.Count
+		}
+		if k.OnSteps != "" {
+			r.OnSteps = k.OnSteps
 		}
 		// Of a rule as it was at several times, as the last given is.
 		r.Outlasts = nil

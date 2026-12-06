@@ -132,6 +132,7 @@ func Text(w io.Writer, r *Report, loc *time.Location) error {
 	}
 	outlasting(w, r.Rules)
 	grafanaErrs(w, r.Rules)
+	onSteps(w, r.Rules)
 	if len(r.Suggestions) > 0 {
 		fmt.Fprintf(w, "\nNoisy rules that a longer \"for\" would quiet, still catching every incident they caught:\n")
 		rows := [][]string{{"RULE", "FOR", "FIRED", "INCIDENTS", "CAUGHT LATER BY"}}

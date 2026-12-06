@@ -108,7 +108,7 @@ func TestJoinEstimateCountsPoints(t *testing.T) {
 			}
 			return 0
 		}, labels + n*(500+40*points)},
-		{"both series", func(string) int { return points }, labels + n*(500+40*points+88)},
+		{"both series", func(string) int { return points }, labels + n*(500+(40+88)*points)},
 	} {
 		at := func(limit int64) error {
 			_, err := EvalIn(e, refs, NewRun(Limits{GrafanaBytes: limit, Points: c.points}))

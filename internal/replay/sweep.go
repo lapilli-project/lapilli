@@ -40,6 +40,7 @@ type SweepKey struct {
 // than one pair's firings are held at once, besides the series. yield must
 // not keep the slice it is given past the pair if it is to stay so.
 func Sweep(ctx context.Context, h History, r rules.Rule, b *rules.Bound, numbers []float64, fors []time.Duration, from, to time.Time, step time.Duration, yield func(SweepKey, []firing.Firing)) error {
+	ctx = withOnSteps(ctx)
 	if len(fors) == 0 || r.Unsupported != "" {
 		return nil
 	}

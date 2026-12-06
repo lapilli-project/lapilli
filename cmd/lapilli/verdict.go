@@ -655,6 +655,21 @@ Output:
                       Grafana 13.1 and later; 0 for none, as 13.0 and before,
                       or a server set so): a step past it is Grafana's Error,
                       and the rule's execErrState says what that does
+  --grafana-points=false
+                      work a Grafana reduce over math or a threshold of one
+                      kind's range queries (Prometheus alone, or one Loki
+                      alone) out on the replay's steps, as before 0.76, not
+                      on Grafana's points, which Grafana reduces: a count or
+                      a sum of the replay's steps is a fraction of Grafana's,
+                      and a max misses a spike between steps, but the steps
+                      ask less: about a tenth of the samples and, for one
+                      rule over a week, 9 to 44 requests against 431 to 508
+                      on points. On by default; a rule whose points pass
+                      the bound on one evaluation's math, or the answers to
+                      a batch --max-samples, is worked out on steps and
+                      says so. A reduce over
+                      Prometheus and Loki together has no steps to be worked
+                      out on, and is always on points
   --fail-nothing-replayed=false
                       exit 0 when the replay of every rule failed because the
                       history couldn't be read, as lapilli exits 1 then, the
@@ -887,7 +902,10 @@ type verdictFlags struct {
 	maxSamples int
 	// grafanaMathLimit is --grafana-math-limit: 0 for Grafana's own 1 GiB,
 	// below 0 for none (given as 0).
-	grafanaMathLimit        int64
+	grafanaMathLimit int64
+	// noGrafanaPoints is --grafana-points=false: a Grafana reduce over one
+	// kind's range queries is worked out on the replay's steps.
+	noGrafanaPoints         bool
 	noProgress, progressSet bool
 	failUnreplayed          bool
 	// noFailNothingReplayed is --fail-nothing-replayed=false, and
@@ -1005,7 +1023,7 @@ func readFlagsAs(rn *flagNames, args []string, serve func(name, val string) (boo
 			continue
 		}
 		switch name {
-		case "--redact", "--check-replay", "--check-content", "--grafana-history", "--progress", "--fail-nothing-replayed", "--check-no-data", "--notifications-worked-out":
+		case "--redact", "--check-replay", "--check-content", "--grafana-history", "--progress", "--fail-nothing-replayed", "--check-no-data", "--notifications-worked-out", "--grafana-points":
 			on, err := onOff(name, val, hasVal)
 			if err != nil {
 				return nil, err
@@ -1025,6 +1043,8 @@ func readFlagsAs(rn *flagNames, args []string, serve func(name, val string) (boo
 				f.noNotifications, f.notificationsSet = !on, true
 			case "--fail-nothing-replayed":
 				f.noFailNothingReplayed, f.failNothingSet = !on, true
+			case "--grafana-points":
+				f.noGrafanaPoints = !on
 			default:
 				f.noProgress, f.progressSet = !on, true
 			}
@@ -2950,7 +2970,7 @@ func replaceName(s, old, with string, google bool) string {
 // where a Loki's ruler runs its groups.
 func (f *verdictFlags) replaying() rules.Replaying {
 	p := rules.Replaying{Late: f.late, Scrape: f.scrapeInterval, DataSources: f.dataSources, Kinds: f.kinds, Places: f.places,
-		NoLoki: f.loki == "", NoGrafanaLoki: f.loki == "" && f.grafana == ""}
+		NoLoki: f.loki == "", NoGrafanaLoki: f.loki == "" && f.grafana == "", NoGrafanaPoints: f.noGrafanaPoints}
 	if f.scrapes != nil {
 		p.ScrapeOf = f.scrapes.Shortest
 	}

@@ -521,9 +521,20 @@ type unreadable struct {
 	// sample is a sample that isn't a time and a number, as the answer
 	// wrote it, when that is what can't be read.
 	sample [2]string
+	// samples says it is the answers to the range holding more samples in
+	// all than --max-samples (tally.add).
+	samples bool
 }
 
 func (e *unreadable) Error() string { return e.msg }
+
+// OverSamples reports whether err is the answers to a range holding more
+// samples in all than the client's --max-samples: the one bound that more
+// samples, not more series or labels, pass.
+func OverSamples(err error) bool {
+	var u *unreadable
+	return errors.As(err, &u) && u.samples
+}
 
 // OverBound reports whether err is the client's own bound on an answer
 // (--max-samples, and the series and labels a range is read with), which
@@ -793,10 +804,12 @@ func (t *tally) add(part []Series) error {
 		t.samples += len(s.Samples)
 	}
 	var msg string
+	samples := false
 	switch {
 	case t.series > maxRangeSeries:
 		msg = fmt.Sprintf("the answers to the range hold more than %d series in all, the most a range is read with: read it over a shorter range (--since)", maxRangeSeries)
 	case t.samples > t.maxSamples:
+		samples = true
 		msg = fmt.Sprintf("the answers to the range hold more than %d samples in all (--max-samples): read it at a longer --step, over a shorter range (--since), or with a larger --max-samples, each 1000000 more taking some %d MB more at the peak",
 			t.maxSamples, SampleBytes)
 	case t.labels > maxRangeLabels:
@@ -804,7 +817,7 @@ func (t *tally) add(part []Series) error {
 	default:
 		return nil
 	}
-	return &unreadable{msg: msg}
+	return &unreadable{msg: msg, samples: samples}
 }
 
 // asked is what an error says, at its end, of how often its request was

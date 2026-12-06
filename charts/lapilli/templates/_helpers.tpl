@@ -1033,6 +1033,14 @@ the rules and the incidents are, and how to judge. */}}
 {{- end }}
 - {{ printf "--grafana-math-limit=%d" (int64 $mathLimit) | quote }}
 {{- end }}
+{{- /* On unless false (left out, as a values file kept from before has it, or null, is on): a Grafana reduce over one kind's range queries is worked out on Grafana's points. */ -}}
+{{- $points := .Values.grafanaPoints }}
+{{- if not (or (kindIs "invalid" $points) (kindIs "bool" $points)) }}
+{{- fail (printf "grafanaPoints is true or false (not %s %v)" (kindOf $points) $points) }}
+{{- end }}
+{{- if and (kindIs "bool" $points) (not $points) }}
+- "--grafana-points=false"
+{{- end }}
 {{- if .Values.report.slackWebhookSecret.name }}
 - {{ printf "--slack-webhook-file=/var/run/lapilli/slack/%s" .Values.report.slackWebhookSecret.key | quote }}
 {{- end }}

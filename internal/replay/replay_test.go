@@ -287,7 +287,7 @@ func TestVersions(t *testing.T) {
 }
 
 func TestAcrossDays(t *testing.T) {
-	// A mean over 10m that is above 0.5 only when the window covers both
+	// A mean over 10m (11 points) that is above 0.5 only when the window covers both
 	// sides of midnight, where one day's request ends and the next begins.
 	rs, err := rules.Parse([]byte(`apiVersion: 1
 groups:
@@ -317,10 +317,11 @@ groups:
 	}
 	h := history{"x": {s}}
 	_, fs := Run(context.Background(), h, one(rs), midnight.Add(-time.Hour), midnight.Add(59*time.Minute), time.Minute, 4)
-	// The mean is 6 of 10 from 23:59 to 00:03, which needs the minutes
-	// before midnight after midnight; at 00:04 it is 5 of 10.
-	if len(fs) != 1 || !fs[0].Start.Equal(midnight.Add(-time.Minute)) || !fs[0].End.Equal(midnight.Add(4*time.Minute)) {
-		t.Errorf("firings %+v, want one from 23:59 to 00:04", fs)
+	// Grafana's range holds both its ends: 11 points. The mean is 6 of 11
+	// from 23:59 to 00:04, which needs the minutes before midnight after
+	// midnight; at 00:05 it is 5 of 11.
+	if len(fs) != 1 || !fs[0].Start.Equal(midnight.Add(-time.Minute)) || !fs[0].End.Equal(midnight.Add(5*time.Minute)) {
+		t.Errorf("firings %+v, want one from 23:59 to 00:05", fs)
 	}
 }
 

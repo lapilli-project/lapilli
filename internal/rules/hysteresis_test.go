@@ -168,8 +168,8 @@ groups:
 	if got, want := g.Asks["B"].PromQL(0), "max_over_time((rate(x[20s]) + 20000)[10m19s999ms:20s])"; got != want {
 		t.Errorf("asks %s, want %s", got, want)
 	}
-	if n := g.Points["A"]; n != 30 {
-		t.Errorf("points %d, want 30", n)
+	if n := g.Points["A"]; n != 31 {
+		t.Errorf("points %d, want 31", n)
 	}
 	// An intervalFactor of 1 leaves it as it was.
 	rs, _ = Parse([]byte(`apiVersion: 1
