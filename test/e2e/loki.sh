@@ -445,6 +445,27 @@ cart='sum(count_over_time({app="cart", level="error"}[30s]))'
   # of them (NaN is above nothing).
   rule PmMedianDropNN C Alerting 0s "$(promx A 'vector(time() % 240 >= bool 120) / vector(time() % 240 >= bool 120)' range 60)" \
     "$(step B '{"type":"reduce","expression":"A","reducer":"median","settings":{"mode":"dropNN"}}')" "$(threshold C B 5)"
+  # A mean straight over a range query (docs/design/states.md, 11).
+  # PmMean: x = vector(time() % 10 + 2 * (time() % 120 >= bool 60)), a sawtooth
+  # of 0 to 9 a second that is 2 higher for the second minute of every two, a
+  # strict mean over 60s at 1s (61 points, both ends in), threshold above 4.9.
+  # The e2e's Prometheus scrapes every 15s, so the replay asked it before at
+  # the step the scrape interval, the rule's 10s and the window's 60s have in
+  # common, 5s: 13 points, which are 0 or 5 of the sawtooth, where Grafana's
+  # 61 hold every number of it. The evaluations are every 10s, so at u seconds
+  # into the 120s cycle (a multiple of 10) the window holds the points from
+  # u - 60 to u, whose sawtooth is 0 to 9 six times and one 0 more: 270 / 61 =
+  # 4.43 on 1s points, and 0, 5, 0, ... 0 on 5s points: 30 / 13 = 2.31. Of the
+  # 2 that is added, n of the 61 points are in the second minute: 60 at u = 0,
+  # then 50, 40, 30, 20, 10, 1 (at 60), 11, 21, 31, 41 and 51 at 110, and of
+  # the 13 on 5s points 12, 10, 8, 6, 4, 2, 1, 3, 5, 7, 9 and 11. So on 1s
+  # points the mean is 4.43 + 2 n / 61: 6.39 at 0, 6.07, 5.74, 5.41, 5.08 at
+  # 40, 4.75 at 50, 4.46 at 60, 4.79 at 70, then 5.12 at 80, 5.44, 5.77 and
+  # 6.10 at 110: above 4.9 for the evaluations at 0 to 40 and 80 to 110, and
+  # not at 50, 60 and 70. On 5s points it is 2.31 + 2 n / 13: 4.15 at 0 and
+  # never above it (4.0 at 110), so the replay's old answer never fires.
+  rule PmMean C OK 0s "$(promx A 'vector(time() % 10 + 2 * (time() % 120 >= bool 60))' range 60)" \
+    "$(reduce B A mean)" "$(threshold C B 4.9)"
   # The paired reduce in dropNN mode, over a Prometheus and a Loki query
   # together (docs/design/loki.md): LkMixedPairedNaN with its max in dropNN
   # mode. The shop's info lines are 30 in every window, so $A * $B is that
@@ -596,10 +617,10 @@ done
 if [ "$(jq '.errors_left_out.LkSeries // 0' <<<"$out")" -gt 0 ]; then echo "ok: LkSeries is in Grafana's error state"; else echo "FAILED: LkSeries isn't in Grafana's error state"; fail=1; fi
 # The classic conditions over Loki and the rules with a Loki query beside
 # their condition are replayed, none listed as not.
-if grep -E "^ *(LkClassic|LkBeside|LkMixed|LkMathSum|LkNone|LkTwoLokis|PmOne|PmRepeated|PmName|PmHysteresis|PmFactor|PmMath|PmNone|PmIsNull|PmStrictMaxNaN|PmDropNNDirect|PmMedian|LkMedian)[A-Za-z]*:" <<<"$listed"; then echo "FAILED: listed, not replayed"; fail=1; else echo "ok: classic and beside rules replayed"; fi
+if grep -E "^ *(LkClassic|LkBeside|LkMixed|LkMathSum|LkNone|LkTwoLokis|PmOne|PmRepeated|PmName|PmHysteresis|PmFactor|PmMath|PmNone|PmIsNull|PmStrictMaxNaN|PmDropNNDirect|PmMedian|PmMean|LkMedian)[A-Za-z]*:" <<<"$listed"; then echo "FAILED: listed, not replayed"; fail=1; else echo "ok: classic and beside rules replayed"; fi
 for name in LkClassicMax LkClassicMin LkClassicNoValue LkClassicPercentDiff LkClassicNoData LkClassicLogicOr LkBeside LkBesideRange LkBesideOK \
   LkMixed LkMixedRatio LkMixedBare LkMixedOne LkMixedClassic LkMixedReduced LkMixedInstantClassic LkMixedLate LkMixedNoData \
-  LkMixedPairedSteps LkMixedPairedFew LkMixedPairedNone LkMixedPairedDefault LkMixedPairedNaN LkMixedPairedOffset PmOne PmRepeatedAlerting PmNameSelector PmHysteresis PmFactor PmMathSum PmMathCount LkMathSum PmNone PmStrictMaxNaN PmDropNNDirect PmMedian PmMedianDropNN LkMedian LkNone LkTwoLokis; do
+  LkMixedPairedSteps LkMixedPairedFew LkMixedPairedNone LkMixedPairedDefault LkMixedPairedNaN LkMixedPairedOffset PmOne PmRepeatedAlerting PmNameSelector PmHysteresis PmFactor PmMathSum PmMathCount LkMathSum PmNone PmStrictMaxNaN PmDropNNDirect PmMedian PmMedianDropNN PmMean LkMedian LkNone LkTwoLokis; do
   n=$(jq --arg n "$name" '[.rules[] | select(.rule == $n)] | length' <<<"$out")
   if [ "$n" = 1 ]; then echo "ok: $name checked"; else echo "FAILED: $name not in the check"; fail=1; fi
 done

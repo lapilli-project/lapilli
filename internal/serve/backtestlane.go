@@ -207,7 +207,7 @@ func (s *Server) runBacktest(ctx context.Context, b ledger.Backtest, body []byte
 		return
 	}
 	if unfinishedCompared(cmp) {
-		fail(fmt.Sprintf("it didn't finish within --backtest-timeout %s: give fewer days, or fewer rules", verdict.Duration(s.backtestTimeout())))
+		fail(fmt.Sprintf("it didn't finish within --backtest-timeout %s: give fewer days, or fewer rules (a Grafana rule's mean or count over many series asks more of Prometheus than the requests planned say, as ranges halved past its query.max-samples; --grafana-points=false asks fewer points)", verdict.Duration(s.backtestTimeout())))
 		return
 	}
 	result, why := s.backtestResult(ctx, cmp, pr, held, o, t.IncidentTitles)

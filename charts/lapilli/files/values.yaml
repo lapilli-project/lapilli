@@ -1353,6 +1353,17 @@ grafanaMathLimit: ""
 # to 508 on points). A rule whose points pass the bound on one evaluation's
 # math (a tenth of maxSamples, at least 100,000 items) or a batch's answers
 # (maxSamples) is worked out on steps, and says so. A reduce over Prometheus and Loki together is always on points.
+# A mean asked of the server (a classic condition's avg, a reduce's mean
+# straight over a Prometheus range query) is asked at Grafana's step, as a
+# count is, which weighs each sample by the seconds it was the newest; false
+# asks it at the scrape interval, as before 0.76, each sample counted once, and
+# the server works out fewer points (the ask's step, the greatest dividing the
+# scrape interval, the group's interval and the window, say 5s, over Grafana's
+# step times fewer). Past Prometheus's query.max-samples (50 million) a mean at
+# Grafana's step is asked as halved ranges, more requests than a backtest
+# plans: for a day of a 5m window at 1s, about 173,000 samples a series, so over
+# about 290 series of an avg; false is the way back to fewer. A median is at
+# Grafana's step either way.
 grafanaPoints: true
 # What makes a cronjob run exit 1 (mode: cronjob only; lapilli serve has no
 # exit status). The defaults are the CLI's.

@@ -224,7 +224,12 @@ backtest port counts. Still to do:
   Grafana's answer ([docs/design/states.md](docs/design/states.md), 9). The
   `median` reducer is replayed as Grafana's, straight over a Prometheus range
   query as `quantile_over_time(0.5, ...)` in its mode and in Go elsewhere
-  ([docs/design/states.md](docs/design/states.md), 10; built, 0.76).
+  ([docs/design/states.md](docs/design/states.md), 10; built, 0.76). A
+  `mean` straight over a Prometheus range query and a classic condition's
+  `avg` are asked at Grafana's step, as a `count` and a `median` are, not at
+  the scrape interval, which weighed each sample alike where Grafana's points
+  weigh it by the seconds it was the newest; `--grafana-points=false` asks
+  them as before ([docs/design/states.md](docs/design/states.md), 11).
 - Metrics whose lateness varies. `--late` is one delay; a gap the live rule
   saw, filled in a minute later, isn't in history at all.
 - A ruler started within an interval of a period's start: a placed group

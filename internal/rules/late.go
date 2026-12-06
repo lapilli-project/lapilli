@@ -99,8 +99,11 @@ type Replaying struct {
 	OneLoki bool
 	// NoGrafanaPoints is --grafana-points=false: a Grafana reduce over one
 	// kind's range queries is worked out on the replay's steps, as before
-	// 0.76, not on Grafana's points (Graph.OnSteps). One over Prometheus
-	// and Loki together has no steps to be worked out on, and stays.
+	// 0.76, not on Grafana's points (Graph.OnSteps), and a mean asked of the
+	// server (a classic condition's avg, a reduce's mean straight over a
+	// Prometheus range query) is asked at the scrape interval, as before
+	// 0.76 (Graph.AtTheScrape). One over Prometheus and Loki together has
+	// no steps to be worked out on, and stays.
 	NoGrafanaPoints bool
 }
 
@@ -212,7 +215,7 @@ func (p Replaying) Apply(rs []Rule) {
 			}
 		}
 		if r := &rs[i]; p.NoGrafanaPoints && r.Graph != nil && r.Unsupported == "" {
-			r.Graph = r.Graph.OnSteps()
+			r.Graph = r.Graph.OnSteps().AtTheScrape()
 		}
 		p.PlaceFiles(rs[i : i+1])
 		rs[i].Scrapes = nil
