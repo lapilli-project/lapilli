@@ -67,7 +67,9 @@ lapilli verdict --grafana https://grafana.example.com --grafana-token-file token
   a second (86,400 a series a day); a query Grafana can't run (over Loki's
   11,000 points a window, or a step or `queryType` Grafana can't read); a
   condition reading range queries of Prometheus and Loki together under a
-  reduce, two Lokis in one condition; and every data source that
+  reduce with a step under a second; two Lokis in one condition read from
+  files with one `--loki` (read the rules with `--grafana`, which asks each
+  by its uid); and every data source that
   is neither PromQL nor LogQL, SQL ones among them, by the type Grafana
   gives.
 - **Late lines.** A log shipper sends a line a second or two after it was

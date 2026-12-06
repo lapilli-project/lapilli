@@ -376,18 +376,13 @@ func (p *pairedHolder) reduce(rd *rules.Reduce, g *rules.Graph, at time.Time, ru
 		case isStep && st.Threshold != nil:
 			th := st.Threshold
 			in := series(th.Input)
-			pass := func(v float64) float64 {
-				if th.Pass(v) {
-					return 1
-				}
-				return 0
-			}
 			for _, it := range in {
 				if it.Pts == nil {
-					s = append(s, sse.Item{Labels: it.Labels, Key: it.Key, V: pass(it.V)})
+					s = append(s, sse.Item{Labels: it.Labels, Key: it.Key, V: th.Value(it.V)})
 					continue
 				}
-				pts, err := run.Map(it.Pts, pass, len(in))
+				// A point of none stays none.
+				pts, err := run.Map(it.Pts, th.Value, len(in))
 				if err != nil {
 					if inner == nil {
 						inner = err
@@ -423,9 +418,9 @@ func (p *pairedHolder) reduce(rd *rules.Reduce, g *rules.Graph, at time.Time, ru
 			}
 			continue
 		}
-		if v, ok := reduceMode(rd.Fn, rd.Mode, rd.Replace, it.Pts.V); ok {
-			out = append(out, sse.Item{Labels: it.Labels, Key: it.Key, V: v})
-		}
+		// A series dropNN leaves no point is a result with no value (none),
+		// not one left out: its states are NoData for it alone.
+		out = append(out, sse.Item{Labels: it.Labels, Key: it.Key, V: reduced(rd.Fn, rd.Mode, rd.Replace, it.Pts.V)})
 	}
 	return out, nil
 }

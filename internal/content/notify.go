@@ -842,6 +842,11 @@ func promQL(r rules.Rule) string {
 		}
 		// A reduce over a range query is folded into it, as an _over_time
 		// of a subquery, which keeps the labels of what it is over.
+		// The query it is folded over is the ask's own, whatever the PromQL
+		// that asks it in the reduce's mode is wrapped in.
+		if a, ok := r.Graph.Asks[ref]; ok && a.Direct && !a.Logs && !a.Classic {
+			return a.Expr
+		}
 		q := r.Graph.Queries[ref]
 		if m := folded.FindStringSubmatch(q); m != nil {
 			return m[1] + m[2]

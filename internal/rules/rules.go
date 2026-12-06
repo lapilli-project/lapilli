@@ -1997,6 +1997,11 @@ type Graph struct {
 	// asked of their Loki, in Aside, as a query beside the condition is
 	// (docs/design/loki.md).
 	Together bool
+	// Lokis are the Loki data sources the condition reads, by uid and
+	// sorted, when it reads more than one: Logs, or none for Together, is
+	// the history of the rule; the queries of each of the others are Aside
+	// (docs/design/loki.md, "Two Loki data sources in one condition").
+	Lokis []string
 	// reads are, by ref of Queries, what each data query, PromQL or
 	// LogQL, and each reduce folded into one reads, as read: what tells
 	// whether the condition counts events (EventWindow).
@@ -2287,6 +2292,33 @@ func (t Threshold) Pass(v float64) bool {
 	return false
 }
 
+// Value is what the threshold gives for v as Grafana's ThresholdCommand does
+// (pkg/expr/threshold.go, Execute): 1 when it holds, 0 when not, and a value
+// of none (sse.None) for none, which the evaluator is never asked of. NaN
+// fails every evaluator.
+func (t Threshold) Value(v float64) float64 {
+	if sse.IsNone(v) {
+		return sse.None
+	}
+	if t.Pass(v) {
+		return 1
+	}
+	return 0
+}
+
+// Inverse is Value of the evaluator run inverted, as an unloadEvaluator is
+// for a value whose alert is loaded: none stays none, and NaN, which fails
+// the evaluator, passes inverted.
+func (t Threshold) Inverse(v float64) float64 {
+	if sse.IsNone(v) {
+		return sse.None
+	}
+	if t.Pass(v) {
+		return 0
+	}
+	return 1
+}
+
 var reducers = map[string]string{
 	"last": "last_over_time", "mean": "avg_over_time", "max": "max_over_time",
 	"min": "min_over_time", "sum": "sum_over_time", "count": "count_over_time",
@@ -2504,7 +2536,7 @@ func grafanaGraph(rm map[string]any, ds DataSources, kinds map[string]string) (*
 	// whose nothing is Grafana's no data) is a rule on Prometheus too; a
 	// query on a data source not known to be Prometheus (one deleted, or of
 	// no type) isn't one.
-	if len(loki) == 1 && len(prom) == 0 {
+	if len(loki) > 0 && len(prom) == 0 {
 		for _, d := range list(rm["data"]) {
 			dm, _ := d.(map[string]any)
 			uid := str(dm["datasourceUid"])
@@ -2521,18 +2553,23 @@ func grafanaGraph(rm map[string]any, ds DataSources, kinds map[string]string) (*
 		}
 	}
 	// The rule's own history is Prometheus when any of its queries is PromQL,
-	// and a Loki only when every one is LogQL on one Loki. The Loki queries
-	// of a rule that has both are asked of their Loki, beside (Aside).
-	var lokiUID string
-	switch {
-	case len(loki) > 1:
-		return nil, errors.New("its condition reads two Loki data sources, which isn't replayed")
-	case len(loki) == 1:
-		lokiUID = loki[0]
+	// and a Loki only when every one is LogQL: the Loki of the first query
+	// by refId. The Loki queries of a rule that has both, and those of each
+	// other Loki the condition reads, are asked of their Loki, beside (Aside).
+	if len(loki) > 0 {
 		if len(prom) == 0 {
-			g.Logs = lokiUID
+			var first string
+			for _, d := range list(rm["data"]) {
+				dm, _ := d.(map[string]any)
+				if ref, uid := str(dm["refId"]), str(dm["datasourceUid"]); slices.Contains(loki, uid) && (first == "" || ref < first) {
+					first, g.Logs = ref, uid
+				}
+			}
 		} else {
 			g.Together = true
+		}
+		if len(loki) > 1 {
+			g.Lokis = slices.Sorted(slices.Values(loki))
 		}
 	}
 	for _, d := range list(rm["data"]) {
@@ -2561,7 +2598,7 @@ func grafanaGraph(rm map[string]any, ds DataSources, kinds map[string]string) (*
 			continue
 		}
 		q := dataQuery{expr: strings.TrimSpace(str(model["expr"]))}
-		isLoki := lokiUID != "" && uid == lokiUID
+		isLoki := slices.Contains(loki, uid)
 		if q.expr == "" && isLoki {
 			return nil, fmt.Errorf("query %s has no LogQL expr", ref)
 		}
@@ -2589,7 +2626,7 @@ func grafanaGraph(rm map[string]any, ds DataSources, kinds map[string]string) (*
 				g.Shift[ref] = q.to
 				g.Data[ref] = Source{Present: ref, UID: uid}
 				g.reads[ref] = read{query: ref, window: q.window}
-				if g.Together {
+				if g.Together || uid != g.Logs {
 					g.aside(ref, uid)
 				}
 			}
@@ -2686,7 +2723,11 @@ func grafanaGraph(rm map[string]any, ds DataSources, kinds map[string]string) (*
 				g.reads[ref] = read{query: in, fn: str(m["reducer"]), window: q.window}
 			}
 			if q.window > 0 {
-				a := Ask{Fn: fn, Expr: q.expr, Window: q.window, Res: q.res, Counts: fn == "count_over_time" || fn == "sum_over_time"}
+				a := Ask{Fn: fn, Expr: q.expr, Window: q.window, Res: q.res, Counts: fn == "count_over_time" || fn == "sum_over_time",
+					Direct: true, Mode: str(set["mode"])}
+				if a.Mode == "replaceNN" {
+					a.Replace, _ = jsonNumber(set["replaceWithValue"])
+				}
 				if fn == "last_over_time" {
 					a.Fn = "last"
 				}
@@ -2696,7 +2737,7 @@ func grafanaGraph(rm map[string]any, ds DataSources, kinds map[string]string) (*
 				// divide the offset they differ: the reduce is worked out on
 				// the points, as a reduce over math is (pairedSources), and
 				// is a subquery where that can't be (Folded).
-				if q.offsetErr == "" && q.offset%q.res != 0 && q.res >= time.Second && str(set["mode"]) != "dropNN" {
+				if q.offsetErr == "" && q.offset%q.res != 0 && q.res >= time.Second {
 					rd := &Reduce{Input: in, Fn: str(m["reducer"]), Mode: str(set["mode"]),
 						Folded: &Folded{Ask: a, Query: a.PromQL(0), Shift: q.to, In: in}}
 					if rd.Mode == "replaceNN" {
@@ -2862,9 +2903,9 @@ func (g *Graph) aside(ref, uid string) {
 }
 
 // asideLike notes ref, an ask made of the query in, is asked of in's Loki,
-// in a rule whose own history is Prometheus.
+// where that isn't the rule's own history's: Prometheus, or another Loki.
 func (g *Graph) asideLike(ref, in string) {
-	if g.Logs == "" && g.Aside[in] != "" {
+	if g.Aside[in] != "" {
 		g.aside(ref, g.Aside[in])
 	}
 }
@@ -2875,9 +2916,10 @@ func (g *Graph) asideLike(ref, in string) {
 // Grafana pairs by time; and when they are of one kind, where the reduce
 // is of Grafana's points as it is, not of the replay's steps (oneKind).
 // Nil for a reduce over none. For two kinds it refuses what a replay
-// doesn't pair: a step under a second, a reduce in dropNN mode, and an
-// offset Grafana fails the query on. For one kind such a reduce has the
-// replay's steps to be worked out on, as before: nil, not refused.
+// doesn't pair: a step under a second, and an offset Grafana fails the
+// query on. For one kind such a reduce has the replay's steps to be worked
+// out on, as before: nil, not refused. Every mode is worked out, dropNN's
+// too: a series it empties is a result of none (sse.None), as Grafana's.
 func (g *Graph) pairedSources(reduce string, rd *Reduce, queries map[string]dataQuery) (out []PairedSource, oneKind bool, err error) {
 	var loki, prom []string
 	seen := map[string]bool{}
@@ -2937,12 +2979,6 @@ func (g *Graph) pairedSources(reduce string, rd *Reduce, queries map[string]data
 			}
 			out = append(out, src)
 		}
-	}
-	if rd.Mode == "dropNN" {
-		if oneKind {
-			return nil, true, nil
-		}
-		return nil, false, fmt.Errorf("%s, in dropNN mode: a series it empties reduces to no value, which Grafana takes as NoData for that series beside the others' states, and a replay takes NoData for an evaluation as a whole", both)
 	}
 	slices.SortFunc(out, func(a, b PairedSource) int { return strings.Compare(a.Ref, b.Ref) })
 	return out, oneKind, nil

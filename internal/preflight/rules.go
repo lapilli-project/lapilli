@@ -171,7 +171,7 @@ func (p *run) rules(ctx context.Context) *read {
 		p.dataSources(ctx, rd, rs)
 	}
 	rules.Replaying{Late: s.Late, Scrape: s.ScrapeInterval, DataSources: p.ds, Kinds: rd.kinds, Places: places,
-		NoLoki: s.Loki == "", NoGrafanaLoki: s.Loki == "" && s.Grafana == "", NoGrafanaPoints: s.NoGrafanaPoints}.Apply(rs)
+		NoLoki: s.Loki == "", NoGrafanaLoki: s.Loki == "" && s.Grafana == "", OneLoki: s.Loki != "" && s.Grafana == "", NoGrafanaPoints: s.NoGrafanaPoints}.Apply(rs)
 	rd.all = rs
 
 	where := strings.Join(from, ", ")

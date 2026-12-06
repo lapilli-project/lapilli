@@ -2970,7 +2970,7 @@ func replaceName(s, old, with string, google bool) string {
 // where a Loki's ruler runs its groups.
 func (f *verdictFlags) replaying() rules.Replaying {
 	p := rules.Replaying{Late: f.late, Scrape: f.scrapeInterval, DataSources: f.dataSources, Kinds: f.kinds, Places: f.places,
-		NoLoki: f.loki == "", NoGrafanaLoki: f.loki == "" && f.grafana == "", NoGrafanaPoints: f.noGrafanaPoints}
+		NoLoki: f.loki == "", NoGrafanaLoki: f.loki == "" && f.grafana == "", OneLoki: f.loki != "" && f.grafana == "", NoGrafanaPoints: f.noGrafanaPoints}
 	if f.scrapes != nil {
 		p.ScrapeOf = f.scrapes.Shortest
 	}

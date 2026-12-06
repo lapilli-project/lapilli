@@ -155,7 +155,7 @@ func TestPairedBatchesBySpanLongInterval(t *testing.T) {
 // states: with noDataState Alerting, that series fires and the other, a
 // number, doesn't.
 func TestDropNNSeriesIsNoDataForItAlone(t *testing.T) {
-	run := func(noData string) string {
+	run := func(noData string, onSteps bool) string {
 		doc := `apiVersion: 1
 groups:
   - name: g
@@ -175,6 +175,9 @@ groups:
 		if err != nil || rs[0].Graph == nil || rs[0].Unsupported != "" {
 			t.Fatalf("%+v %v", rs, err)
 		}
+		if onSteps {
+			rules.Replaying{NoGrafanaPoints: true}.Apply(rs)
+		}
 		n := math.NaN()
 		h := history{"available": {
 			values(map[string]string{"job": "a"}, 0, 0, 0, 0, 0, 0, 0, 0),
@@ -187,14 +190,22 @@ groups:
 		}
 		return strings.Join(out, " ")
 	}
-	// b is NaN at minutes 2 to 5: its window of 3 minutes holds nothing
-	// but NaN at 4 and 5, so it has no value then, and with Alerting b
-	// fires then and a, a number, doesn't.
-	if got := run("Alerting"); got != "b:4-6" {
-		t.Errorf("noDataState Alerting: %q, want b:4-6", got)
-	}
-	if got := run("OK"); got != "" {
-		t.Errorf("noDataState OK: %q, want none", got)
+	// b is NaN at minutes 2 to 5. On the replay's steps its window of 3
+	// minutes (the start out) holds nothing but NaN at 4 and 5; on Grafana's
+	// points, which have both ends in, a window that ends at 4 holds minute
+	// 1's number, and only the one at 5 holds NaN alone. Then it has no
+	// value, and with Alerting b fires and a, a number, doesn't.
+	for _, c := range []struct {
+		name    string
+		onSteps bool
+		want    string
+	}{{"points", false, "b:5-6"}, {"steps", true, "b:4-6"}} {
+		if got := run("Alerting", c.onSteps); got != c.want {
+			t.Errorf("noDataState Alerting, on %s: %q, want %s", c.name, got, c.want)
+		}
+		if got := run("OK", c.onSteps); got != "" {
+			t.Errorf("noDataState OK, on %s: %q, want none", c.name, got)
+		}
 	}
 }
 

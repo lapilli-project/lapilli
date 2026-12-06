@@ -49,7 +49,23 @@ Before upgrading:
     over math of an instant query is the value (it was 1), and a reduce over
     a reduce is the value below, so such a rule can fire, or stop firing;
   - a series a `dropNN` reduce leaves no value for is NoData for that series
-    (with `noDataState: Alerting` it fires), where it was left out;
+    (with `noDataState: Alerting` it fires), where it was left out; that
+    holds through math too, where the series was lost (an error rate
+    `$errors / $requests` reduced in `dropNN` mode over a stretch with no
+    requests, `$B > 0.05` as math: a rule of `dropNN` through math now fires
+    by no value where it didn't), through a threshold with an
+    `unloadEvaluator`, and for a reduce over Prometheus and Loki together;
+  - `is_null` is 1 for a value of none and 0 for NaN, as Grafana's, where it
+    was 1 for NaN (a rule on `is_null($B)` of a NaN, which Grafana never
+    fires, fired), and `is_nan`, `is_inf`, `abs` and the other functions of
+    a number give NaN for none; `is_number` is 0 for none;
+  - a reduce in `dropNN` mode over a paired reduce's points (Prometheus and
+    Loki together), or over one kind's range queries, is worked out on
+    Grafana's points, not refused or left on the replay's steps, so such a
+    rule can fire, or stop firing;
+  - a rule that reads two Loki data sources is replayed with `--grafana`
+    where it was listed as not replayed, so it can fire where it wasn't
+    judged;
   - a rule is listed as not replayed whose query's step times its
     `intervalFactor` overflows, or whose range query asks Prometheus for more
     than 11,000 points (at the default 1s and 43,200 points: a window of 3.06 to
@@ -92,6 +108,29 @@ Before upgrading:
   - a reduce straight over a Prometheus range query with a `utcOffsetSec` its
     step doesn't divide (a 7s step and an hour's offset) is on the grid the
     offset moves, not the epoch's, so it can fire, or stop firing;
+  - a `max` or `min` reduce straight over a Prometheus range query, in the
+    default mode, is NaN when its window holds a NaN, as Grafana's, so it no
+    longer fires on the other points of that window (an error rate over a
+    stretch of no requests, 0 / 0, reduced by `max` over a threshold: it
+    fired on the window's numbers, and doesn't);
+  - a reduce straight over a Prometheus range query in `dropNN` mode leaves
+    NaN and infinities out, and a window with no number left has no value
+    (`mean`, `min`, `max`, `last`: NoData for that series alone, which
+    `noDataState: Alerting` fires) or is 0 (`count`, `sum`), as Grafana's;
+    one in `replaceNN` mode puts its number in place of them, which it only
+    read before, so such a rule can fire, or stop firing;
+  - Prometheus evaluates a reduce straight over a range query's query twice
+    for a strict `max` or `min`, for `dropNN` (a `last`, three times: the
+    last number, and the last point where none is a number) and for
+    `replaceNN` (a `last`, unchanged), where the plain subquery did it
+    once, so an answer past Prometheus's `query.max-samples` comes sooner. The
+    range is then asked again in halves (more requests, not a failure) for a
+    range longer than a step; at a single step it can't be halved, and the
+    server's refusal is the rule's failure;
+  - a reduce straight over a Loki range query in `dropNN` mode, over a
+    window with points and no number among them, has no value (`mean`,
+    `min`, `max`, `last`) where it was left out, so it fires on no value with
+    `noDataState: Alerting`;
   - the memory a math step is estimated at, for `--grafana-math-limit`,
     counts a range query's points at its step, both ends in, not at its
     scrape interval or its step, whichever is longer, and 88 bytes more for
@@ -127,6 +166,34 @@ Before upgrading:
 
 ### Added
 
+- A value of none, which Grafana's math keeps apart from NaN (a nil
+  `*float64`): `sse.None`, carried where any value is, through every
+  operator (none with a number, with NaN or with none is none, `||` and `&&`
+  included), through a threshold and its `unloadEvaluator`, and through a
+  reduce (a strict `last` of a series whose last point is none is none; `sum`,
+  `mean`, `min` and `max` of a series with a point of none are NaN; `dropNN`
+  drops it with NaN and infinities and leaves a series of nothing none;
+  `replaceNN` puts its number in place of it). A result of none is NoData
+  for that series alone beside the others' states, moved by the rule's
+  `noDataState`, from wherever it comes, not only from a reduce or a
+  threshold directly over it. `null()`, `nan()`, `inf()` and `infn()` are
+  read ([docs/design/states.md](docs/design/states.md), 9).
+- A reduce in `dropNN` mode over a paired reduce's sources (Prometheus and
+  Loki together) is replayed, and a reduce over one kind's range queries in
+  `dropNN` mode, and a reduce straight over a Prometheus range query whose
+  `utcOffsetSec` its step doesn't divide, are on Grafana's points, as every
+  other mode is.
+- A Grafana rule whose condition reads two Loki data sources is replayed
+  with `--grafana`: each query is asked of its own data source through
+  Grafana's data source proxy, by its uid, the rule's history being
+  Prometheus when any query is PromQL and otherwise the Loki of the first
+  query by refId. Read from files with one `--loki`, which is one Loki and
+  not two data sources, such a rule is listed, naming them and saying to
+  read the rules with `--grafana`
+  ([docs/design/loki.md](docs/design/loki.md)). `test/e2e/loki.sh` gains
+  `PmNone`, `PmIsNull`, `LkNone` and `LkTwoLokis`, with a second Loki data
+  source.
+
 - A Grafana threshold's `unloadEvaluator` (hysteresis) is replayed as
   Grafana runs it: a value whose alert is Alerting or Pending with no state
   reason is judged by the inverse of the unload evaluator, any other by the
@@ -143,8 +210,9 @@ Before upgrading:
   seconds. Math pairs their series by labels as Grafana does, a classic
   condition reduces each query in its own history, and a Loki condition
   beside a Prometheus query that returns nothing is no data. Still listed,
-  each with its reason: two Lokis in one condition, a log query, and a rule
-  Lapilli has no way to the Loki for. A Loki rule with a query beside it on
+  each with its reason: a log query, and a rule
+  Lapilli has no way to the Loki for (two Lokis in one condition are
+  replayed since, below). A Loki rule with a query beside it on
   a data source not known to be Prometheus (deleted, or of no type) stays a
   rule on Loki. `test/e2e/loki.sh` gains the rules
   ([docs/design/loki.md](docs/design/loki.md)).
@@ -155,8 +223,9 @@ Before upgrading:
   a time, and the math pairs the two series by time, as Grafana does, before
   the reduce takes the points of its window; a source with no point in its
   window is no data. Still listed, with why: a query whose step is under a
-  second, a reduce in `dropNN` mode, two Lokis, a log query, and no way to the
-  Loki. `test/e2e/loki.sh` gains six rules for it
+  second, a log query, and no way to the Loki (a reduce in `dropNN` mode and
+  two Lokis are replayed since, below). `test/e2e/loki.sh` gains six rules
+  for it
   ([docs/design/loki.md](docs/design/loki.md)).
 - `--grafana-points=false` (the chart's `grafanaPoints: false`), for
   `lapilli verdict` and `lapilli serve`: a Grafana reduce over math or a
@@ -537,6 +606,31 @@ Before upgrading:
 
 ### Fixed
 
+- A reduce straight over a Prometheus range query is asked in its mode, as
+  one query still, so that Prometheus reduces near its data and the requests
+  are as many as before. It was the plain subquery (`max_over_time` and the
+  others of it), which has no mode and differs from Grafana where the window
+  holds a NaN or an infinity: a strict `max` or `min` passed over a NaN where
+  Grafana's is NaN; `dropNN` counted and summed the NaN and infinities it
+  leaves out, and gave a window with none left a NaN, or the infinity, or the
+  most of the rest, where Grafana has no value; `replaceNN` replaced
+  nothing. Each reducer and mode is asked as PromQL that gives Grafana's
+  answer, and the replay reads a NaN answer of a `dropNN` ask as no value
+  and of a `replaceNN` one as its number (`docs/design/states.md`, 9). Strict
+  `sum`, `mean`, `count` and `last` are asked as they were. A `last` in
+  either mode is asked with the metric's name, as a strict one is and as
+  Grafana's frames have it, so a `last` over two metrics that differ by name
+  alone gives two series, as Grafana does, and math pairs them as it does.
+- A condition whose comparison has no value (a `dropNN` reduce that left
+  nothing, compared) is no value in the near misses too: `$B > 3 || $A > 5`
+  with `$B` none and `$A` 10 isn't "holds either way" for the comparison of
+  `$B`.
+- A rule that reads Loki data sources one `--loki` can't tell apart (two or
+  more) is refused naming `--grafana` alone, not `--loki URL`.
+- A reduce straight over a Loki range query in `dropNN` mode, over a window
+  with points and no number among them, has no value (`mean`, `min`, `max`,
+  `last`), where its series was left out of the answer; `count` and `sum`
+  are 0, as they were.
 - A reduce straight over a Prometheus range query with a `utcOffsetSec` its
   step doesn't divide (an `interval` of 7s with an hour's offset) is on
   Grafana's grid, the step's multiples less the offset. It was a subquery,

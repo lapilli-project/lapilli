@@ -59,10 +59,15 @@ func TestOneKindPairedSources(t *testing.T) {
 	if rd := r.Graph.Steps["D"].Reduce; rd == nil || rd.OneKind || len(rd.Paired) != 0 {
 		t.Errorf("--grafana-points=false: %+v", rd)
 	}
-	// Left on steps, not refused: a step under a second, and dropNN.
+	// dropNN is worked out on the points like any mode: a series it empties
+	// is a result of none.
+	r = oneKindRule(t, "intervalMs: 1000", mathM, ", settings: {mode: dropNN}", Replaying{})
+	if rd := r.Graph.Steps["D"].Reduce; rd == nil || !rd.OneKind || len(rd.Paired) != 1 {
+		t.Errorf("dropNN: %+v", rd)
+	}
+	// Left on steps, not refused: a step under a second.
 	for name, c := range map[string]struct{ q, settings string }{
 		"500ms":  {"interval: 500ms", ""},
-		"dropNN": {"intervalMs: 1000", ", settings: {mode: dropNN}"},
 		"offset": {"intervalMs: 1000, utcOffsetSec: 0.5", ""},
 	} {
 		r := oneKindRule(t, c.q, mathM, c.settings, Replaying{})
@@ -89,8 +94,11 @@ func TestPointsAtTheStep(t *testing.T) {
 // A reduce straight over a Prometheus range query is on Grafana's grid, which
 // its utcOffsetSec moves, when its step doesn't divide the offset; else a
 // subquery, whose grid is the epoch's. Either way it is a subquery again on
-// the replay's steps.
+// the replay's steps. A reduce in dropNN mode is one too, as any mode is.
 func TestDirectReduceOffset(t *testing.T) {
+	if rd := oneKindOf(t, "interval: 7s, utcOffsetSec: 3600", "", "A", ", settings: {mode: dropNN}", Replaying{}).Graph.Steps["D"].Reduce; rd == nil || len(rd.Paired) != 1 || rd.Folded == nil {
+		t.Errorf("dropNN: %+v", rd)
+	}
 	for _, c := range []struct {
 		model  string
 		points bool

@@ -234,13 +234,11 @@ func TestOneKindSpikeBetweenSteps(t *testing.T) {
 	}
 }
 
-// A step under a second, and a reduce in dropNN mode, have the replay's
-// steps to be worked out on: they aren't refused, as over two kinds.
+// A step under a second has the replay's steps to be worked out on: it
+// isn't refused, as over two kinds.
 func TestOneKindWhatStaysOnSteps(t *testing.T) {
 	for name, spec := range map[string]oneSpec{
 		"a step under 1s (Prometheus)":     {step: "500ms"},
-		"dropNN":                           {mode: "dropNN"},
-		"a reduce in dropNN of a Loki":     {loki: true, step: "1s", mode: "dropNN"},
 		"an offset that isn't whole":       {offset: 0, step: "500ms", math: "threshold"},
 		"a direct reduce, a step under 1s": {direct: true, step: "500ms", offset: 3600},
 	} {
