@@ -365,6 +365,35 @@ cart='sum(count_over_time({app="cart", level="error"}[30s]))'
   rule PmIsNull C Alerting 0s "$(promx A 'vector(0) / vector(0)' range 60)" \
     "$(step M '{"type":"math","expression":"$A * 1"}')" "$(reduce B M max)" \
     "$(step C '{"type":"math","expression":"is_null($B)"}')"
+  # A reduce straight over a range query, in its mode (docs/design/states.md,
+  # section 9, "A reduce straight over a range query, in its mode"). Both use
+  # x / x of x = vector(time() % 240 >= bool 120): x is 0 for the first 120s
+  # of every 240s and 1 for the rest, so x / x is 0 / 0, NaN, for the first
+  # 120s and 1 for the rest. A reduce over 60s at 1s holds 61 points (both
+  # ends in), at T seconds into the cycle those from T - 60 to T.
+  #
+  # PmStrictMaxNaN: x / x * 10, a strict max over it, threshold 5. Grafana's
+  # max of a window that holds a NaN is NaN, and NaN is above nothing: the
+  # window is all 10 only when T - 60 is at 120 or later and T is before the
+  # cycle's end (at 240 the point at T is NaN again), so it fires for T from
+  # 180s to 230s into each 240s (the evaluations every 10s: 180 to 230). The
+  # subquery it was asked as, max_over_time, passes over a NaN: its max is 10
+  # wherever the window holds a 10 (T from 120s into the cycle to 59s into
+  # the next), which fires 180s of the 240s and is wrong for the 120s to
+  # 170s and the 0s to 50s.
+  rule PmStrictMaxNaN C OK 0s "$(promx A 'vector(time() % 240 >= bool 120) / vector(time() % 240 >= bool 120) * 10' range 60)" \
+    "$(reduce B A max)" "$(threshold C B 5)"
+  # PmDropNNDirect: a max in dropNN mode straight over x / x, threshold 5,
+  # noDataState Alerting. The NaN are left out, so the max is 1 wherever the
+  # window holds a 1 and has no value where it holds only NaN: T from 60s to
+  # 119s into the cycle (the window from 0s to 60s up to the one from 59s to
+  # 119s; at 120s it holds a 1, and at 59s it holds the point 1s before the cycle, which is 239s into the one before and a 1). A
+  # 1 is not above 5 and none is none, so the rule is Alerting only by no
+  # value, from 60s to 110s into each 240s on the 10s evaluations: Normal
+  # else. The subquery it was asked as gave NaN there, which was not read as
+  # no value, and nothing fired.
+  rule PmDropNNDirect C Alerting 0s "$(promx A 'vector(time() % 240 >= bool 120) / vector(time() % 240 >= bool 120)' range 60)" \
+    "$(step B '{"type":"reduce","expression":"A","reducer":"max","settings":{"mode":"dropNN"}}')" "$(threshold C B 5)"
   # The paired reduce in dropNN mode, over a Prometheus and a Loki query
   # together (docs/design/loki.md): LkMixedPairedNaN with its max in dropNN
   # mode. The shop's info lines are 30 in every window, so $A * $B is that
@@ -515,10 +544,10 @@ done
 if [ "$(jq '.errors_left_out.LkSeries // 0' <<<"$out")" -gt 0 ]; then echo "ok: LkSeries is in Grafana's error state"; else echo "FAILED: LkSeries isn't in Grafana's error state"; fail=1; fi
 # The classic conditions over Loki and the rules with a Loki query beside
 # their condition are replayed, none listed as not.
-if grep -E "^ *(LkClassic|LkBeside|LkMixed|LkMathSum|LkNone|LkTwoLokis|PmOne|PmRepeated|PmName|PmHysteresis|PmFactor|PmMath|PmNone|PmIsNull)[A-Za-z]*:" <<<"$listed"; then echo "FAILED: listed, not replayed"; fail=1; else echo "ok: classic and beside rules replayed"; fi
+if grep -E "^ *(LkClassic|LkBeside|LkMixed|LkMathSum|LkNone|LkTwoLokis|PmOne|PmRepeated|PmName|PmHysteresis|PmFactor|PmMath|PmNone|PmIsNull|PmStrictMaxNaN|PmDropNNDirect)[A-Za-z]*:" <<<"$listed"; then echo "FAILED: listed, not replayed"; fail=1; else echo "ok: classic and beside rules replayed"; fi
 for name in LkClassicMax LkClassicMin LkClassicNoValue LkClassicPercentDiff LkClassicNoData LkClassicLogicOr LkBeside LkBesideRange LkBesideOK \
   LkMixed LkMixedRatio LkMixedBare LkMixedOne LkMixedClassic LkMixedReduced LkMixedInstantClassic LkMixedLate LkMixedNoData \
-  LkMixedPairedSteps LkMixedPairedFew LkMixedPairedNone LkMixedPairedDefault LkMixedPairedNaN LkMixedPairedOffset PmOne PmRepeatedAlerting PmNameSelector PmHysteresis PmFactor PmMathSum PmMathCount LkMathSum PmNone LkNone LkTwoLokis; do
+  LkMixedPairedSteps LkMixedPairedFew LkMixedPairedNone LkMixedPairedDefault LkMixedPairedNaN LkMixedPairedOffset PmOne PmRepeatedAlerting PmNameSelector PmHysteresis PmFactor PmMathSum PmMathCount LkMathSum PmNone PmStrictMaxNaN PmDropNNDirect LkNone LkTwoLokis; do
   n=$(jq --arg n "$name" '[.rules[] | select(.rule == $n)] | length' <<<"$out")
   if [ "$n" = 1 ]; then echo "ok: $name checked"; else echo "FAILED: $name not in the check"; fail=1; fi
 done
