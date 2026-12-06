@@ -188,6 +188,10 @@ func (p Replaying) Apply(rs []Rule) {
 			// The condition reads a Loki it has no way to: it can't be left
 			// as a query on another data source.
 			r.Unsupported = "its condition reads Prometheus and Loki together: read the rules with --grafana, or give --loki URL, to replay it"
+			if len(r.Graph.Lokis) > 1 {
+				// A single --loki can't tell the data sources apart.
+				r.Unsupported = fmt.Sprintf("its condition reads Prometheus and %d Loki data sources (%s) together: read the rules with --grafana to replay it", len(r.Graph.Lokis), strings.Join(r.Graph.Lokis, ", "))
+			}
 		} else if r.Graph != nil && r.Unsupported == "" && p.NoGrafanaLoki && len(r.Graph.Aside) > 0 {
 			// No way to the Loki its query beside the condition is on: it
 			// is a query on another data source, which isn't asked.
@@ -199,6 +203,9 @@ func (p Replaying) Apply(rs []Rule) {
 			r.Unsupported = "it is LogQL, from a Loki ruler: give --loki URL to replay it"
 		case r.Graph != nil && p.NoGrafanaLoki:
 			r.Unsupported = "its condition reads Loki: read the rules with --grafana, or give --loki URL, to replay it"
+			if len(r.Graph.Lokis) > 1 {
+				r.Unsupported = fmt.Sprintf("its condition reads %d Loki data sources (%s), which one --loki can't tell apart: read the rules with --grafana to replay it", len(r.Graph.Lokis), strings.Join(r.Graph.Lokis, ", "))
+			}
 		case r.Graph == nil:
 			if d, ok := p.Places[Place{r.Namespace, r.Group}]; ok {
 				r.Phase = d

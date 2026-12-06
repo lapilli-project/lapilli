@@ -126,3 +126,28 @@ func TestTwoLokisRefusedWithOneLoki(t *testing.T) {
 		t.Errorf("one Loki data source: %q %v", rs[0].Unsupported, rs[0].Graph.Lokis)
 	}
 }
+
+// Where no way to the Loki is given (rules read from files, no --loki), a
+// rule that reads two Loki data sources is refused naming --grafana alone:
+// one --loki URL can't serve two, so it isn't advice. A rule of one Loki
+// still names both ways.
+func TestTwoLokisRefusalNamesGrafanaAlone(t *testing.T) {
+	together := mixedDoc(mixedLoki+twoLokisY+mixedProm+strings.Replace(twoLokisMath, "$A + $X", "$A + $X + $B", 1), "OK")
+	lokiOnly := mixedDoc(mixedLoki+twoLokisY+twoLokisMath, "OK")
+	for name, doc := range map[string]string{"with Prometheus": together, "Loki alone": lokiOnly} {
+		rs, err := Parse([]byte(doc))
+		if err != nil {
+			t.Fatal(err)
+		}
+		Replaying{NoGrafanaLoki: true}.Apply(rs)
+		u := rs[0].Unsupported
+		if !strings.Contains(u, "--grafana") || strings.Contains(u, "--loki URL") || !strings.Contains(u, "2 Loki data sources (lk, other)") {
+			t.Errorf("%s: %q", name, u)
+		}
+	}
+	rs, _ := Parse([]byte(mixedDoc(mixedLoki+mixedProm+mixedRatio, "OK")))
+	Replaying{NoGrafanaLoki: true}.Apply(rs)
+	if u := rs[0].Unsupported; !strings.Contains(u, "--grafana, or give --loki URL") {
+		t.Errorf("one Loki: %q", u)
+	}
+}
