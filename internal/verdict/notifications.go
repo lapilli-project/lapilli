@@ -460,12 +460,36 @@ func (r *Report) notificationsStopped() string {
 }
 
 // pagesNotKnown is why the pages of a comparison aren't known: the work-out
-// of either side stopped short; "" when they are.
+// of either side stopped short, or a rule left out of it as worked out on
+// different points on its two sides (OnStepsMixed) told of a firing on
+// either, its alerts grouped with others' so its share can't be taken out
+// (pagesMixed); "" when they are.
 func (c *Comparison) pagesNotKnown() string {
 	if s := c.Before.notificationsStopped(); s != "" {
 		return s
 	}
-	return c.After.notificationsStopped()
+	if s := c.After.notificationsStopped(); s != "" {
+		return s
+	}
+	told := func(r *RuleResult) bool {
+		return r != nil && r.Unsupported == OnStepsMixed && r.Notifications != nil && r.Notifications.Notified > 0
+	}
+	if slices.ContainsFunc(c.Rules, func(rc RuleChange) bool { return told(rc.Before) || told(rc.After) }) {
+		return pagesMixed
+	}
+	return ""
+}
+
+// pagesMixed is why a comparison's pages aren't known when a rule left out
+// of it as worked out on different points told of a firing.
+const pagesMixed = "a rule left out, worked out on different points before and after, told of firings grouped with others'"
+
+// pagesNotKnownSaid is how a comparison says its pages aren't known.
+func pagesNotKnownSaid(why string) string {
+	if why == pagesMixed {
+		return "not known: " + why
+	}
+	return notKnown(why)
 }
 
 // notKnown is how a stopped work-out's numbers are said.
@@ -644,7 +668,7 @@ func (c *Comparison) pagesLine() string {
 		what = "Pages of the changed rules' firings"
 	}
 	if stopped := c.pagesNotKnown(); stopped != "" {
-		return fmt.Sprintf("%s %s", what, notKnown(stopped))
+		return fmt.Sprintf("%s %s", what, pagesNotKnownSaid(stopped))
 	}
 	b, a := c.Before.Notifications.Paged, c.After.Notifications.Paged
 	return fmt.Sprintf("%s %d → %d (worked out from the alert manager's configuration, not recorded)", what, b, a)
@@ -653,9 +677,10 @@ func (c *Comparison) pagesLine() string {
 // SummaryNotifications are, on a comparison's summary, the pages worked out
 // before and after the change.
 //
-// Known is false when the work-out of either side stopped short (Stopped
-// says why): the counts are then of part of the period, and not to be read as
-// pages.
+// Known is false when the work-out of either side stopped short, or a rule
+// left out as worked out on different points on its two sides told of a
+// firing (Stopped says why): the counts are then of part of the period, or
+// hold a rule's pages the comparison left out, and not to be read as pages.
 type SummaryNotifications struct {
 	WorkedOut      bool   `json:"worked_out"`
 	PagedBefore    int    `json:"paged_before"`
