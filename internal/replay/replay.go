@@ -1263,7 +1263,13 @@ func logReduceMany(ctx context.Context, h History, as []rules.Ask, from, to time
 				for n, a := range as {
 					v, ok := logReduced(a, vs)
 					if !ok {
-						continue
+						// Points, none of them numbers, in dropNN mode: no
+						// value, which is none (a classic condition's reducer
+						// finds none, and leaves the series out).
+						if a.Classic {
+							continue
+						}
+						v = sse.None
 					}
 					if byKey[n][k] == nil {
 						byKey[n][k] = &kept{labels: s.Labels}
@@ -1682,7 +1688,7 @@ func evaluate(ctx context.Context, h History, r rules.Rule, from, to time.Time, 
 				k := key(l)
 				for _, smp := range s.Samples {
 					t := smp.T.Unix()
-					byT[t] = append(byT[t], sse.Item{Labels: l, Key: k, V: smp.V})
+					byT[t] = append(byT[t], sse.Item{Labels: l, Key: k, V: answered(g.Asks[ref], smp.V)})
 				}
 			}
 			data[ref] = byT
@@ -2370,6 +2376,24 @@ func reduced(fn, mode string, replace float64, vs []float64) float64 {
 		return v
 	}
 	return sse.None
+}
+
+// answered is a value of an ask's answer as the values of the rule are: a
+// reduce straight over a range query that Grafana runs in dropNN mode gives
+// NaN where its reducer left no value (the PromQL says so, Ask.PromQL), which
+// is none, and one in replaceNN mode gives NaN where Grafana's result is
+// replaced. Any other answer is what it is.
+func answered(a rules.Ask, v float64) float64 {
+	if !a.Direct || a.Logs || a.Classic || !math.IsNaN(v) {
+		return v
+	}
+	switch a.Mode {
+	case "dropNN":
+		return sse.None
+	case "replaceNN":
+		return a.Replace
+	}
+	return v
 }
 
 // reduceMode is reduce in a reduce expression's mode as Grafana applies it

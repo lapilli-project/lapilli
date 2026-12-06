@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"lapilli.dev/internal/rules"
+	"lapilli.dev/internal/sse"
 )
 
 func sameNum(a, b float64) bool { return a == b || (math.IsNaN(a) && math.IsNaN(b)) }
@@ -128,6 +129,10 @@ func TestLogReduceMode(t *testing.T) {
 		{"sum", "replaceNN", fmt.Sprintf("%g %g", numbers+8*7, 31*7.0)},
 		{"max", "", "NaN NaN"},
 		{"max", "dropNN", "50 none"},
+		{"min", "dropNN", "21 none"},
+		{"mean", "dropNN", fmt.Sprintf("%g none", numbers/23)},
+		{"last", "dropNN", "50 none"},
+		{"last", "", "50 NaN"},
 		{"max", "replaceNN", "50 7"},
 	} {
 		a.Fn, a.Mode, a.Replace = c.fn, c.mode, 7
@@ -138,11 +143,17 @@ func TestLogReduceMode(t *testing.T) {
 		vals := map[string]string{}
 		for _, s := range got {
 			for _, smp := range s.Samples {
-				vals[smp.T.Format("04")] = fmt.Sprint(smp.V)
+				// A window with points, none of them numbers, in dropNN mode
+				// has no value: a value of none, not a series left out.
+				if sse.IsNone(smp.V) {
+					vals[smp.T.Format("04")] = "none"
+				} else {
+					vals[smp.T.Format("04")] = fmt.Sprint(smp.V)
+				}
 			}
 		}
 		if vals["03"] == "" {
-			vals["03"] = "none"
+			vals["03"] = "left out"
 		}
 		if g := vals["01"] + " " + vals["03"]; g != c.want {
 			t.Errorf("%s in mode %q: %q, want %q", c.fn, c.mode, g, c.want)
