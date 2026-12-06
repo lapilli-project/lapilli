@@ -2287,6 +2287,33 @@ func (t Threshold) Pass(v float64) bool {
 	return false
 }
 
+// Value is what the threshold gives for v as Grafana's ThresholdCommand does
+// (pkg/expr/threshold.go, Execute): 1 when it holds, 0 when not, and a value
+// of none (sse.None) for none, which the evaluator is never asked of. NaN
+// fails every evaluator.
+func (t Threshold) Value(v float64) float64 {
+	if sse.IsNone(v) {
+		return sse.None
+	}
+	if t.Pass(v) {
+		return 1
+	}
+	return 0
+}
+
+// Inverse is Value of the evaluator run inverted, as an unloadEvaluator is
+// for a value whose alert is loaded: none stays none, and NaN, which fails
+// the evaluator, passes inverted.
+func (t Threshold) Inverse(v float64) float64 {
+	if sse.IsNone(v) {
+		return sse.None
+	}
+	if t.Pass(v) {
+		return 0
+	}
+	return 1
+}
+
 var reducers = map[string]string{
 	"last": "last_over_time", "mean": "avg_over_time", "max": "max_over_time",
 	"min": "min_over_time", "sum": "sum_over_time", "count": "count_over_time",
@@ -2696,7 +2723,7 @@ func grafanaGraph(rm map[string]any, ds DataSources, kinds map[string]string) (*
 				// divide the offset they differ: the reduce is worked out on
 				// the points, as a reduce over math is (pairedSources), and
 				// is a subquery where that can't be (Folded).
-				if q.offsetErr == "" && q.offset%q.res != 0 && q.res >= time.Second && str(set["mode"]) != "dropNN" {
+				if q.offsetErr == "" && q.offset%q.res != 0 && q.res >= time.Second {
 					rd := &Reduce{Input: in, Fn: str(m["reducer"]), Mode: str(set["mode"]),
 						Folded: &Folded{Ask: a, Query: a.PromQL(0), Shift: q.to, In: in}}
 					if rd.Mode == "replaceNN" {
@@ -2875,9 +2902,10 @@ func (g *Graph) asideLike(ref, in string) {
 // Grafana pairs by time; and when they are of one kind, where the reduce
 // is of Grafana's points as it is, not of the replay's steps (oneKind).
 // Nil for a reduce over none. For two kinds it refuses what a replay
-// doesn't pair: a step under a second, a reduce in dropNN mode, and an
-// offset Grafana fails the query on. For one kind such a reduce has the
-// replay's steps to be worked out on, as before: nil, not refused.
+// doesn't pair: a step under a second, and an offset Grafana fails the
+// query on. For one kind such a reduce has the replay's steps to be worked
+// out on, as before: nil, not refused. Every mode is worked out, dropNN's
+// too: a series it empties is a result of none (sse.None), as Grafana's.
 func (g *Graph) pairedSources(reduce string, rd *Reduce, queries map[string]dataQuery) (out []PairedSource, oneKind bool, err error) {
 	var loki, prom []string
 	seen := map[string]bool{}
@@ -2937,12 +2965,6 @@ func (g *Graph) pairedSources(reduce string, rd *Reduce, queries map[string]data
 			}
 			out = append(out, src)
 		}
-	}
-	if rd.Mode == "dropNN" {
-		if oneKind {
-			return nil, true, nil
-		}
-		return nil, false, fmt.Errorf("%s, in dropNN mode: a series it empties reduces to no value, which Grafana takes as NoData for that series beside the others' states, and a replay takes NoData for an evaluation as a whole", both)
 	}
 	slices.SortFunc(out, func(a, b PairedSource) int { return strings.Compare(a.Ref, b.Ref) })
 	return out, oneKind, nil

@@ -1702,10 +1702,6 @@ func evaluate(ctx context.Context, h History, r rules.Rule, from, to time.Time, 
 			run := sse.NewRun(limits)
 			var evalErr error
 			pairedAsked := false
-			// lost are the series a reduce in dropNN mode left no value,
-			// by step: Grafana keeps them, and a threshold over them, as
-			// results with no value, which are NoData for that series.
-			lost := map[string]sse.Set{}
 			var eval func(ref string) sse.Set
 			eval = func(ref string) sse.Set {
 				if s, ok := memo[ref]; ok {
@@ -1729,19 +1725,15 @@ func evaluate(ctx context.Context, h History, r rules.Rule, from, to time.Time, 
 					// can't have an unloadEvaluator (the rule isn't replayed).
 					unload := st.Threshold.Unload != nil && ref == g.Cond && held != nil
 					for _, it := range eval(st.Threshold.Input) {
-						v := 0.0
-						switch {
-						case unload && held.loaded(it.Labels):
-							// NaN fails the evaluator, so it passes inverted.
-							if !st.Threshold.Unload.Pass(it.V) {
-								v = 1
-							}
-						case st.Threshold.Pass(it.V):
-							v = 1
+						// A value of none stays none through either evaluator
+						// (ThresholdCommand.Execute); NaN fails the evaluator, so
+						// it passes inverted.
+						v := st.Threshold.Value(it.V)
+						if unload && held.loaded(it.Labels) {
+							v = st.Threshold.Unload.Inverse(it.V)
 						}
 						s = append(s, sse.Item{Labels: it.Labels, Key: it.Key, V: v})
 					}
-					lost[ref] = lost[st.Threshold.Input]
 				case st.Reduce != nil && len(st.Reduce.Paired) > 0:
 					// Over Prometheus and Loki points together: the steps
 					// under it are worked out on the series Grafana pairs
@@ -1793,13 +1785,7 @@ func evaluate(ctx context.Context, h History, r rules.Rule, from, to time.Time, 
 						for i, p := range pts {
 							vs[i] = p.v
 						}
-						// A series dropNN leaves with no value has none: it is
-						// not in the step's values, and is lost.
-						if v, ok := reduceMode(rd.Fn, rd.Mode, rd.Replace, vs); ok {
-							s = append(s, sse.Item{Labels: it.Labels, Key: it.Key, V: v})
-						} else {
-							lost[ref] = append(lost[ref], sse.Item{Labels: it.Labels, Key: it.Key})
-						}
+						s = append(s, sse.Item{Labels: it.Labels, Key: it.Key, V: reduced(rd.Fn, rd.Mode, rd.Replace, vs)})
 					}
 				case st.Classic != nil:
 					var err error
@@ -1861,6 +1847,7 @@ func evaluate(ctx context.Context, h History, r rules.Rule, from, to time.Time, 
 			}
 			if values {
 				for _, it := range cond {
+					// (None is NaN to the bit, and is no value to write.)
 					if it.V == 0 || math.IsNaN(it.V) {
 						continue
 					}
@@ -1876,10 +1863,20 @@ func evaluate(ctx context.Context, h History, r rules.Rule, from, to time.Time, 
 			if err != nil {
 				return nil, err
 			}
+			// A result with no value (none: a reduce in dropNN mode that left
+			// a series nothing, math over one, null()) is a NoData result of
+			// that series alone beside the others' states
+			// (stateFromVal(nil)), which the rule's noDataState moves.
 			var noValue []map[string]string
-			for _, it := range lost[g.Cond] {
-				noValue = append(noValue, it.Labels)
+			valued := make(sse.Set, 0, len(cond))
+			for _, it := range cond {
+				if sse.IsNone(it.V) {
+					noValue = append(noValue, it.Labels)
+				} else {
+					valued = append(valued, it)
+				}
 			}
+			cond = valued
 			var now []heldAt
 			if unknown && len(noData) == 0 && len(cond) == 0 && len(noValue) == 0 {
 				// Nothing to say: a query the condition reads has no
@@ -2324,10 +2321,14 @@ func queriesUnder(g *rules.Graph, ref string) []string {
 // among them, and count the points; infinities are numbers, so a sum of +Inf
 // and -Inf is NaN.
 func reduce(fn string, vs []float64) float64 {
+	// A value that is NaN or none (neither is a number) is tested for
+	// before it is computed with, and what comes out is math.NaN(): none
+	// is a NaN with a payload, which arithmetic may carry on.
 	switch fn {
 	case "count":
 		return float64(len(vs))
 	case "last":
+		// The last point as it is: none when it is none.
 		if len(vs) == 0 {
 			return math.NaN()
 		}
@@ -2339,7 +2340,7 @@ func reduce(fn string, vs []float64) float64 {
 		acc := vs[0]
 		for _, v := range vs {
 			if math.IsNaN(v) {
-				return v
+				return math.NaN()
 			}
 			if fn == "max" && v > acc || fn == "min" && v < acc {
 				acc = v
@@ -2351,14 +2352,24 @@ func reduce(fn string, vs []float64) float64 {
 	sum := 0.0
 	for _, v := range vs {
 		if math.IsNaN(v) {
-			return v
+			return math.NaN()
 		}
 		sum += v
 	}
 	if fn == "mean" {
-		return sum / float64(len(vs))
+		return sse.Plain(sum / float64(len(vs)))
 	}
-	return sum
+	return sse.Plain(sum)
+}
+
+// reduced is a series' values reduced in a reduce expression's mode, as a
+// value: none where Grafana's result has no value (dropNN's, for a series
+// it leaves nothing, and a strict last whose point is none).
+func reduced(fn, mode string, replace float64, vs []float64) float64 {
+	if v, ok := reduceMode(fn, mode, replace, vs); ok {
+		return v
+	}
+	return sse.None
 }
 
 // reduceMode is reduce in a reduce expression's mode as Grafana applies it

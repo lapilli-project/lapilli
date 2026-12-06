@@ -339,7 +339,6 @@ func TestGrafanaMixedPairedRefused(t *testing.T) {
 			"query B asks Prometheus for a point every 500ms"},
 		"a Loki step under a second": {pairedDoc(", step: 500ms", "", ""),
 			"query A asks Loki for a point every 500ms"},
-		"dropNN": {pairedDoc("", "", "dropNN"), "in dropNN mode"},
 		"a utcOffsetSec with a fraction": {pairedDoc("", ", utcOffsetSec: 1.5", ""),
 			"its utcOffsetSec 1.5 isn't a whole number of seconds"},
 	} {
@@ -348,9 +347,12 @@ func TestGrafanaMixedPairedRefused(t *testing.T) {
 			t.Errorf("%s: %q, want %q", name, r.Unsupported, c.want)
 		}
 	}
-	// replaceNN is paired, not refused.
-	if r := readMixed(t, pairedDoc("", "", "replaceNN"), nil); r.Unsupported != "" {
-		t.Errorf("replaceNN: %q", r.Unsupported)
+	// replaceNN and dropNN are paired, not refused: a series dropNN empties
+	// is a result of none, as Grafana's (docs/design/states.md, section 9).
+	for _, mode := range []string{"replaceNN", "dropNN"} {
+		if r := readMixed(t, pairedDoc("", "", mode), nil); r.Unsupported != "" {
+			t.Errorf("%s: %q", mode, r.Unsupported)
+		}
 	}
 }
 
