@@ -134,6 +134,11 @@ func TestLogReduceMode(t *testing.T) {
 		{"last", "dropNN", "50 none"},
 		{"last", "", "50 NaN"},
 		{"max", "replaceNN", "50 7"},
+		// The 23 numbers sorted, the 12th is 35; with 8 sevens put in, 31
+		// points, the 16th is 30 (eight 7s, then 21 22 23 25 26 27 29 30).
+		{"median", "", "NaN NaN"},
+		{"median", "dropNN", "35 none"},
+		{"median", "replaceNN", "30 7"},
 	} {
 		a.Fn, a.Mode, a.Replace = c.fn, c.mode, 7
 		got, err := logReduce(context.Background(), h, a, t0.Add(time.Minute), t0.Add(3*time.Minute), 2*time.Minute, 10*time.Second)

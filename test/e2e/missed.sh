@@ -76,6 +76,21 @@ missed_explain() {
   fi
 }
 
+# nodata_explain JSON: for a failed comparison, JSON being the
+# --check-replay --json of it, says what a firing of Grafana's own NoData for
+# a data source query is. Grafana alerts, with the labels datasource_uid and
+# ref_id, when a query of a rule returned nothing at an evaluation. A replay
+# has that firing only where the history it reads returned nothing too, after
+# returning something in the day before (docs/design/states.md, section 1):
+# where the history has data there now, the difference is the server's. Of
+# each rule's only_real_firings with the label datasource_uid, one line. It
+# explains the difference and doesn't excuse it: the caller still fails, and
+# this prints nothing when there is no such firing.
+nodata_explain() {
+  jq -r '.rules[]? | .rule as $r | (.only_real_firings // [])[] | select((.labels // {}).datasource_uid != null) |
+    "  \($r): Grafana fired NoData for query \(.labels.ref_id // "?") of \(.labels.datasource_uid) at \(.start): its data source returned nothing at that evaluation, which the replay doesn'"'"'t have then (data there now, or none in the day before: docs/design/states.md, section 1); where the history has data there, the server'"'"'s, as a missed evaluation is: run again"' <<<"$1" 2>/dev/null || true
+}
+
 # missed_ticks CONTAINER FROM UNTIL: the "Tick dropped" lines Grafana in
 # CONTAINER logged from FROM to UNTIL (epoch seconds), each reduced to its
 # rule uid and the tick it dropped.

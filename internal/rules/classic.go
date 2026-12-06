@@ -40,13 +40,14 @@ type Ask struct {
 	// rest.
 	Numbers bool
 	// Counts is a reduce whose result hangs on how many points there are
-	// (count, sum): asked at Grafana's resolution, Res, as Grafana reads
-	// them.
+	// (count, sum, median, which counts a sample once for each of Grafana's
+	// points it was the newest at): asked at Grafana's resolution, Res, as
+	// Grafana reads them.
 	Counts      bool
 	Window, Res time.Duration
 	// Logs is a reduce of a LogQL range query's points over its window,
 	// worked out by the replay, as LogQL has no subqueries: Fn is
-	// Grafana's reducer (last, mean, min, max, sum, count), and Res how far
+	// Grafana's reducer (last, mean, min, max, sum, count, median), and Res how far
 	// apart Grafana's Loki data source asks for the points.
 	Logs bool
 	// Mode and Replace are the reduce's mode (dropNN, replaceNN) and its
@@ -140,6 +141,15 @@ func (a Ask) window(scrape time.Duration) string {
 // Each is a single query.
 func (a Ask) direct(q, w string) string {
 	fn := a.Fn
+	// call is the function over a subquery's points: quantile_over_time
+	// takes the quantile first, 0.5 for a median, and no text may leave it
+	// out.
+	call := func(arg string) string {
+		if fn == "quantile_over_time" {
+			return fn + "(0.5, " + arg + ")"
+		}
+		return fn + "(" + arg + ")"
+	}
 	// The points that are numbers: + 0 drops the name, so that this and
 	// what it is joined with by or match by labels alone.
 	finite := "(" + q + " + 0 > -Inf < +Inf)"
@@ -158,7 +168,7 @@ func (a Ask) direct(q, w string) string {
 			f := "(" + q + " > -Inf < +Inf)"
 			return f + " or last_over_time(" + f + w + ") or last_over_time(" + q + w + ")"
 		}
-		return fn + "(" + finite + w + ")" + none
+		return call(finite+w) + none
 	case "replaceNN":
 		put := "(" + finite + " or timestamp(" + q + ") * 0 + " + strconv.FormatFloat(a.Replace, 'g', -1, 64) + ")"
 		if fn == "last" {
@@ -166,19 +176,19 @@ func (a Ask) direct(q, w string) string {
 			// finite, the answer included, is read as the number.
 			return q + " or last_over_time(" + q + w + ")"
 		}
-		return fn + "(" + put + w + ")"
+		return call(put + w)
 	}
 	switch fn {
-	case "max_over_time", "min_over_time":
+	case "max_over_time", "min_over_time", "quantile_over_time":
 		// The query is evaluated twice: the reducer passes over a NaN, and
 		// the second term is NaN exactly when a point is NaN (min of 1 for
 		// a point that is a number, 0 for NaN: 1/0 - 1 is +Inf, and 0 times
 		// it is NaN, where 0 times 0 is 0).
-		return fn + "(" + q + w + ") + 0 * (1 / min_over_time((" + q + " >= bool -Inf)" + w + ") - 1)"
+		return call(q+w) + " + 0 * (1 / min_over_time((" + q + " >= bool -Inf)" + w + ") - 1)"
 	case "last":
 		return q + " or last_over_time(" + q + w + ")"
 	}
-	return fn + "(" + q + w + ")"
+	return call(q + w)
 }
 
 // resolutionOf is how far apart Grafana asks a Prometheus data source for a
@@ -563,7 +573,7 @@ func classic(ref string, m map[string]any, queries map[string]dataQuery, g *Grap
 		case "sum":
 			cd.Value = ask("value", Ask{Fn: "sum_over_time", Numbers: true, Counts: true})
 		case "median":
-			cd.Value = ask("value", Ask{Fn: "quantile_over_time", Numbers: true})
+			cd.Value = ask("value", Ask{Fn: "quantile_over_time", Numbers: true, Counts: true})
 		case "last":
 			cd.Value = ask("value", Ask{Fn: "last", Numbers: true})
 		case "avg", "min", "max":

@@ -2322,6 +2322,7 @@ func (t Threshold) Inverse(v float64) float64 {
 var reducers = map[string]string{
 	"last": "last_over_time", "mean": "avg_over_time", "max": "max_over_time",
 	"min": "min_over_time", "sum": "sum_over_time", "count": "count_over_time",
+	"median": "quantile_over_time",
 }
 
 // readThreshold reads a threshold's evaluator, as the load one or, of an
@@ -2723,7 +2724,7 @@ func grafanaGraph(rm map[string]any, ds DataSources, kinds map[string]string) (*
 				g.reads[ref] = read{query: in, fn: str(m["reducer"]), window: q.window}
 			}
 			if q.window > 0 {
-				a := Ask{Fn: fn, Expr: q.expr, Window: q.window, Res: q.res, Counts: fn == "count_over_time" || fn == "sum_over_time",
+				a := Ask{Fn: fn, Expr: q.expr, Window: q.window, Res: q.res, Counts: fn == "count_over_time" || fn == "sum_over_time" || fn == "quantile_over_time",
 					Direct: true, Mode: str(set["mode"])}
 				if a.Mode == "replaceNN" {
 					a.Replace, _ = jsonNumber(set["replaceWithValue"])

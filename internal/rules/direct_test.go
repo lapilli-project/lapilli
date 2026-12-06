@@ -1,6 +1,7 @@
 package rules
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -12,7 +13,7 @@ import (
 // on Prometheus's engine against Grafana's reducers.
 func TestDirectReducePromQL(t *testing.T) {
 	pfn := map[string]string{"sum": "sum_over_time", "mean": "avg_over_time", "min": "min_over_time",
-		"max": "max_over_time", "count": "count_over_time", "last": "last"}
+		"max": "max_over_time", "count": "count_over_time", "last": "last", "median": "quantile_over_time"}
 	for _, c := range []struct{ fn, mode, want string }{
 		{"sum", "", `sum_over_time((m)[1m4s999ms:5s])`},
 		{"sum", "dropNN", `sum_over_time(((m) + 0 > -Inf < +Inf)[1m4s999ms:5s]) or count_over_time((m)[1m4s999ms:5s]) * 0`},
@@ -29,6 +30,9 @@ func TestDirectReducePromQL(t *testing.T) {
 		{"count", "", `count_over_time((m)[1m4s999ms:5s])`},
 		{"count", "dropNN", `count_over_time(((m) + 0 > -Inf < +Inf)[1m4s999ms:5s]) or count_over_time((m)[1m4s999ms:5s]) * 0`},
 		{"count", "replaceNN", `count_over_time((((m) + 0 > -Inf < +Inf) or timestamp((m)) * 0 + 7)[1m4s999ms:5s])`},
+		{"median", "", `quantile_over_time(0.5, (m)[1m4s999ms:5s]) + 0 * (1 / min_over_time(((m) >= bool -Inf)[1m4s999ms:5s]) - 1)`},
+		{"median", "dropNN", `quantile_over_time(0.5, ((m) + 0 > -Inf < +Inf)[1m4s999ms:5s]) or count_over_time((m)[1m4s999ms:5s]) * NaN`},
+		{"median", "replaceNN", `quantile_over_time(0.5, (((m) + 0 > -Inf < +Inf) or timestamp((m)) * 0 + 7)[1m4s999ms:5s])`},
 		{"last", "", `(m) or last_over_time((m)[1m4s999ms:5s])`},
 		{"last", "dropNN", `((m) > -Inf < +Inf) or last_over_time(((m) > -Inf < +Inf)[1m4s999ms:5s]) or last_over_time((m)[1m4s999ms:5s])`},
 		{"last", "replaceNN", `(m) or last_over_time((m)[1m4s999ms:5s])`},
@@ -37,6 +41,10 @@ func TestDirectReducePromQL(t *testing.T) {
 			Direct: true, Mode: c.mode, Replace: 7}
 		if got := a.PromQL(0); got != c.want {
 			t.Errorf("%s in mode %q:\n got %s\nwant %s", c.fn, c.mode, got, c.want)
+		}
+		// quantile_over_time takes the quantile first: no text leaves it out.
+		if strings.Contains(a.PromQL(0), "quantile_over_time(") != (c.fn == "median") || strings.Contains(a.PromQL(0), "quantile_over_time(0.5, ") != (c.fn == "median") {
+			t.Errorf("%s in mode %q: %s", c.fn, c.mode, a.PromQL(0))
 		}
 		// Not Direct (a classic condition's reducer, or a reduce as it was
 		// asked): the plain subquery, whatever the mode says.
