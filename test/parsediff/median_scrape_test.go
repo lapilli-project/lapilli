@@ -135,9 +135,13 @@ func askedAtGrafanasStep(t *testing.T, fn string) {
 							pts = append(pts, p.F)
 						}
 						want, _ := grafanaReduce(fn, c.mode, 7, pts)
-						// A sum over 301 points differs in the last bits by
-						// the order it is added in.
-						if got := vec[0].F; !same(got, want) && math.Abs(got-want) > 1e-9*math.Max(1, math.Abs(want)) {
+						// A mean over 301 points differs in the last bits by
+						// the order it is added in; a median is exact.
+						tol := 0.0
+						if fn == "mean" {
+							tol = 1e-9 * math.Max(1, math.Abs(want))
+						}
+						if got := vec[0].F; !same(got, want) && math.Abs(got-want) > tol {
 							t.Errorf("at %ds: the replay's ask gives %v, Grafana's %s of %d points %v\n%s", ts, got, fn, len(pts), want, expr)
 						}
 						n++
