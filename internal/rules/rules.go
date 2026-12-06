@@ -2322,6 +2322,7 @@ func (t Threshold) Inverse(v float64) float64 {
 var reducers = map[string]string{
 	"last": "last_over_time", "mean": "avg_over_time", "max": "max_over_time",
 	"min": "min_over_time", "sum": "sum_over_time", "count": "count_over_time",
+	"median": "quantile_over_time",
 }
 
 // readThreshold reads a threshold's evaluator, as the load one or, of an

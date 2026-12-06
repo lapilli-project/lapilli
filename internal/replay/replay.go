@@ -2324,7 +2324,8 @@ func queriesUnder(g *rules.Graph, ref string) []string {
 // default mode (pkg/expr/mathexp/reduce.go, v13.3.2, Series.Reduce): of no
 // points count and sum are 0 and the others NaN (mean is 0 over 0); sum,
 // mean, min and max are NaN when any point is; last is the last point, NaN
-// among them, and count the points; infinities are numbers, so a sum of +Inf
+// among them, and count the points; median is the middle of the sorted points (NaN
+// of any NaN); infinities are numbers, so a sum of +Inf
 // and -Inf is NaN.
 func reduce(fn string, vs []float64) float64 {
 	// A value that is NaN or none (neither is a number) is tested for
@@ -2339,6 +2340,26 @@ func reduce(fn string, vs []float64) float64 {
 			return math.NaN()
 		}
 		return vs[len(vs)-1]
+	case "median":
+		// Grafana's Median: NaN of any NaN (none is one) and of no points;
+		// the points sorted, the middle of an odd count, and (a + b) / 2 of
+		// the two in the middle of an even one. Infinities are numbers.
+		sorted := make([]float64, 0, len(vs))
+		for _, v := range vs {
+			if math.IsNaN(v) {
+				return math.NaN()
+			}
+			sorted = append(sorted, v)
+		}
+		if len(sorted) == 0 {
+			return math.NaN()
+		}
+		sort.Float64s(sorted)
+		mid := len(sorted) / 2
+		if len(sorted)%2 == 0 {
+			return sse.Plain((sorted[mid-1] + sorted[mid]) / 2)
+		}
+		return sse.Plain(sorted[mid])
 	case "min", "max":
 		if len(vs) == 0 {
 			return math.NaN()
