@@ -94,8 +94,11 @@ func TestPointsAtTheStep(t *testing.T) {
 // A reduce straight over a Prometheus range query is on Grafana's grid, which
 // its utcOffsetSec moves, when its step doesn't divide the offset; else a
 // subquery, whose grid is the epoch's. Either way it is a subquery again on
-// the replay's steps.
+// the replay's steps. A reduce in dropNN mode is one too, as any mode is.
 func TestDirectReduceOffset(t *testing.T) {
+	if rd := oneKindOf(t, "interval: 7s, utcOffsetSec: 3600", "", "A", ", settings: {mode: dropNN}", Replaying{}).Graph.Steps["D"].Reduce; rd == nil || len(rd.Paired) != 1 || rd.Folded == nil {
+		t.Errorf("dropNN: %+v", rd)
+	}
 	for _, c := range []struct {
 		model  string
 		points bool

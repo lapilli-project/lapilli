@@ -318,3 +318,80 @@ func kindOf(v float64) string {
 	}
 	return fmt.Sprint(v)
 }
+
+// A reduce of one kind's range query in dropNN mode is worked out on
+// Grafana's points: its max is that of the points that are numbers, both
+// ends in, and where every point of the window is NaN it has no value, which
+// has no value to write (the condition's value is left out), for a
+// Prometheus query and a Loki's, through math and straight over the query
+// when its utcOffsetSec moves the grid.
+func TestOneKindDropNNOnPoints(t *testing.T) {
+	from := t0.Add(time.Hour)
+	s0, s1 := from.Add(2*time.Minute), from.Add(3*time.Minute+30*time.Second)
+	v := func(x time.Time) (float64, bool) {
+		if !x.Before(s0) && x.Before(s1) {
+			return math.NaN(), true
+		}
+		return holes(x)
+	}
+	// The brute force: the max of the window's points that are numbers, twice
+	// (the rule's math is $A * 2; a third of the seconds have no point at
+	// all), NaN of none.
+	brute := func(T time.Time) float64 {
+		mx := math.NaN()
+		for s := T.Unix() - 60; s <= T.Unix(); s++ {
+			if x, ok := v(time.Unix(s, 0).UTC()); ok && !math.IsNaN(x) && (math.IsNaN(mx) || 2*x > mx) {
+				mx = 2 * x
+			}
+		}
+		return mx
+	}
+	for _, loki := range []bool{false, true} {
+		spec := oneSpec{loki: loki, interval: "10s", reducer: "max", mode: "dropNN"}
+		if loki {
+			spec.step = "1s"
+		}
+		r := spec.rule(t, rules.Replaying{})
+		if rd := r.Graph.Steps["D"].Reduce; rd == nil || len(rd.Paired) != 1 || !rd.OneKind || rd.Mode != "dropNN" {
+			t.Fatalf("loki=%v: reduce %+v", loki, rd)
+		}
+		h, _ := spec.history(t, v)
+		got := pairedValues(t, h, r, from, from.Add(6*time.Minute), 10*time.Second)
+		none, numbers := 0, 0
+		for at := from; !at.After(from.Add(6 * time.Minute)); at = at.Add(10 * time.Second) {
+			want := brute(at)
+			x, has := got[at]
+			switch {
+			case math.IsNaN(want):
+				none++
+				if has {
+					t.Errorf("loki=%v at %s: %v, want no value", loki, at.Format("15:04:05"), x)
+				}
+			default:
+				numbers++
+				if !has || x != want+1 {
+					t.Errorf("loki=%v at %s: %v (%v), want %v", loki, at.Format("15:04:05"), x, has, want+1)
+				}
+			}
+		}
+		// The stretch of 90s holds windows of NaN alone (60s and both ends in:
+		// at least 3 evaluations), and the others have numbers.
+		if none < 3 || numbers < 20 {
+			t.Errorf("loki=%v: %d evaluations with no value and %d with numbers", loki, none, numbers)
+		}
+	}
+	// Straight over the query, on a grid its offset moves.
+	spec := oneSpec{direct: true, interval: "10s", step: "7s", offset: 3600, reducer: "max", mode: "dropNN"}
+	r := spec.rule(t, rules.Replaying{})
+	if rd := r.Graph.Steps["D"].Reduce; rd == nil || len(rd.Paired) != 1 || rd.Folded == nil {
+		t.Fatalf("direct: reduce %+v", rd)
+	}
+	h, _ := spec.history(t, func(time.Time) (float64, bool) { return math.NaN(), true })
+	if got := pairedValues(t, h, r, from, from.Add(2*time.Minute), 10*time.Second); len(got) != 0 {
+		t.Errorf("direct, all NaN: %v, want no value at any evaluation", got)
+	}
+	h, _ = spec.history(t, func(time.Time) (float64, bool) { return 4, true })
+	if got := pairedValues(t, h, r, from, from.Add(2*time.Minute), 10*time.Second); len(got) != 13 {
+		t.Errorf("direct, numbers: %d values, want 13", len(got))
+	}
+}
