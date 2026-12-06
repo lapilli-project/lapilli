@@ -1353,3 +1353,79 @@ built:
   answer the old ones had (no NaN in the series, so all give the same
   answer): they were not recorded again. `test/e2e/loki.sh` has
   `PmStrictMaxNaN` and `PmDropNNDirect`, neither run at the time of writing.
+
+## 10. The `median` reducer
+
+Status: design. A Grafana reduce expression with the reducer `median` is
+refused today (`reducer "median"`: `rules.reducers` doesn't hold it), so a
+rule that reduces by median isn't backtested at all. A classic condition's
+`median` is replayed already (`quantile_over_time(0.5, …)` over the
+numbers, section 2).
+
+**What Grafana does** (13.3.2, `pkg/expr/mathexp/reduce.go`, `Median`):
+NaN when a point is nil or NaN, and NaN of no points; otherwise the points
+sorted (`sort.Float64s`), the middle one of an odd count, and
+`(a + b) / 2` of the two middle ones of an even count. Infinities are
+numbers: they sort to the ends, and the middle of `-Inf` and `+Inf` is
+NaN. In a mode it is as every other reducer: `dropNN` leaves out nil, NaN
+and infinities first, and a NaN result (a window with no number left) is
+none; `replaceNN` puts its number in place of them, and of a NaN result.
+
+**What Prometheus does** (3.16.0, `promql/quantile.go`, `quantile`, which
+`quantile_over_time` calls): the samples sorted with NaN first
+(`vectorByValueHeap`), the rank `0.5 * (n - 1)`; an odd count gives the
+middle sample itself (`weight == 0`), an even one `a * 0.5 + b * 0.5`.
+That is `(a + b) / 2` for every pair of floats but two kinds: where
+`a + b` overflows (both beyond ±8.98e307: Grafana's is an infinity,
+Prometheus's the finite middle), and in the last bit where a half is
+subnormal (below 2.2e-308). Scaling by 0.5 is exact otherwise, and
+rounding commutes with it. `-Inf * 0.5 + Inf * 0.5` is NaN, as Grafana's.
+A NaN in the window gives a number, not NaN (NaN sorts first): a strict
+median needs the same guard a strict `max` has.
+
+**Design.**
+
+- `rules.reducers` gets `median`, asked as `quantile_over_time` (the name
+  classic conditions already use, which `Ask.PromQL` writes with its `0.5,`
+  argument).
+- A reduce straight over a Prometheus range query, in its mode
+  (`Ask.direct`), with `S` the subquery range and `F` and `P` as in
+  section 9:
+  - strict: `quantile_over_time(0.5, (q)S) + 0 * (1 / min_over_time(((q)
+    >= bool -Inf)S) - 1)`, NaN exactly where a point is, as a strict `max`
+    is; two evaluations of the query.
+  - `dropNN`: `quantile_over_time(0.5, F S) or count_over_time((q)S) *
+    NaN`, read as none where it is NaN, as a `dropNN` `mean` is.
+  - `replaceNN`: `quantile_over_time(0.5, P S)`, a NaN result read as the
+    number.
+  Every text writes the `0.5,` argument: no form may come out as
+  `quantile_over_time(F S)`.
+- Everywhere else a reduce is worked out in Go (`reduce`, `reduceMode`):
+  over math or a threshold at the replay's steps, on Grafana's points
+  (`--grafana-points`), the paired reduce of both kinds, a reduce on a moved
+  grid, and a Loki reduce (`logReduce`). `reduce("median", …)` is
+  Grafana's `Median` line by line: NaN of none and of any NaN (none
+  included: it is a NaN with a payload), sort, the middle or
+  `(a + b) / 2`, `sse.Plain` on the way out. The modes need nothing more:
+  `reduceMode` already maps the input and the output for any reducer.
+- Nothing else names the reducers, or it is found and changed: every
+  switch on a reduce's `Fn`, the rule comparison, the notification checks,
+  the port's checks of an ask's PromQL, and what a page or a report writes
+  of a rule's reducer.
+
+**What it changes.** A rule that reduces by median is backtested where it
+was refused. Prometheus evaluates its query twice for a strict or `dropNN`
+median, as for a strict `max`. Where Prometheus is older than the
+`weight == 0` line (not checked here), an odd count with an infinity just
+above the middle gives NaN (`Inf * 0`) where Grafana's is the middle.
+
+**Tests.** `internal/rules`: the three texts pinned; `median` read from a
+rule straight over a Prometheus query, over math, and over a Loki query.
+`internal/replay`: Grafana's median of an odd and an even count, of NaN,
+none, `±Inf`, `-Inf` and `+Inf` in the middle, of no points, in each mode.
+`test/parsediff`: three more rows of the engine test
+(`TestDirectReduceOnPrometheusEngine`), against `Median` copied into its
+oracle, on every window there and on one of an even count. Real Grafana in
+`test/e2e/loki.sh`: a strict median of a sawtooth, which fires where a
+`mean` or a `max` wouldn't; a `dropNN` median over `x / x`, firing by no
+value where the window is all NaN; and a median over a Loki range query.
