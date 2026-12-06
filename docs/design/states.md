@@ -1200,3 +1200,58 @@ one kind that is a direct reduce on a moved grid is on points in `dropNN`
 mode too (the exclusion of that mode is gone). `test/e2e/loki.sh` has the
 three rules named above, none of them run at the time of writing.
 
+
+**A reduce straight over a range query, in its mode.** The commonest
+Grafana rule (a range query, a reduce, a threshold) asks Prometheus a
+subquery for the reduce (`Ask.PromQL`: `max_over_time((q)[w:s])`), which
+keeps none of the reduce's mode and differs from Grafana where the window
+holds a NaN or an infinity, as an error rate does over a stretch of no
+requests (0/0):
+
+| Reducer and mode | Grafana | The subquery today |
+|---|---|---|
+| strict `max`, `min` | NaN when any point is NaN | the most or least of the others (`max_over_time` passes over NaN) |
+| `dropNN` `count`, `sum` | of the finite points; 0 when there are none | NaN and infinities counted and summed |
+| `dropNN` `mean`, `min`, `max`, `last` | of the finite points; none when there are none (NoData for that series) | NaN, or the infinity, or the most of the rest |
+| `replaceNN` any | NaN and infinities replaced, then a NaN result replaced | as strict |
+
+Strict `sum`, `mean`, `count` and `last` agree already. Each of the others
+is asked as PromQL that gives Grafana's answer, in one query, so that
+Prometheus still reduces near its data and the requests are as many as
+now (`S` is the subquery range `Ask.PromQL` writes, `q` the query):
+
+- **strict `max`, `min`**: `sum_over_time(((q) != (q))S) or
+  max_over_time((q)S)`: a series with a NaN in the window has the NaN sum
+  of its NaN points, the others their most (`or` matches by labels without
+  the name, and both sides drop it).
+- **`dropNN` `count`, `sum`**: `count_over_time(((q) + 0 > -Inf < +Inf)S) or
+  count_over_time((q)S) * 0`: the finite points' count, and 0 for a series
+  in the window with none (`+ 0` drops the name, so a filtered series is
+  one series through the window).
+- **`dropNN` `mean`, `min`, `max`, `last`**: `avg_over_time(((q) + 0 > -Inf <
+  +Inf)S) or count_over_time((q)S) * NaN`: of the finite points, which are
+  never NaN, and NaN for a series in the window with none, which the
+  replay reads as none (the ask says so: a NaN answer of a `dropNN` ask
+  is none).
+- **`replaceNN` with `v`**: the reducer over `((q) + 0 > -Inf < +Inf) or
+  timestamp(q) * 0 + v`: every point finite or `v` (`timestamp` gives a
+  finite number for every sample, NaN's included), and a NaN result (a
+  `mean` past the float range) made `v` by the replay.
+
+`median` stays as it is (not replayed). A reduce on a moved grid
+(`utcOffsetSec`) and one on Grafana's points (`--grafana-points`) are
+worked out in Go already, in their mode. A Loki reduce is worked out in Go
+from the window's points (`logReduce`), where a window with no finite point
+in `dropNN` mode is to be none (a `mean`, `min`, `max`, `last`), not left
+out, and 0 (a `count`, `sum`): today it is left out.
+
+**Tests.** The PromQL of each row, read back by the PromQL reader
+(`test/parsediff`'s, as the port reads), and run against Prometheus's own
+engine (`promql` in tests, as `internal/replay` tests already run queries
+where they do) over a series with NaN, infinities and numbers in a window,
+each reducer and mode against what Grafana's reducers give
+(`reduceMode` is the replay's copy of those). Real Grafana in
+`test/e2e/loki.sh`: `PmStrictMaxNaN` (strict `max` over a window that holds
+a NaN for part of each cycle: never fires where the subquery would) and
+`PmDropNNDirect` (a `dropNN` `max` straight over `x / x`, firing by no value
+where the window is all NaN).
