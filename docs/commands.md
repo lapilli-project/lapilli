@@ -681,7 +681,15 @@ Output:
                       a batch --max-samples, is worked out on steps and
                       says so. A reduce over
                       Prometheus and Loki together has no steps to be worked
-                      out on, and is always on points
+                      out on, and is always on points. Nor is a mean asked of
+                      the server (a classic condition's avg, a reduce's mean
+                      straight over a Prometheus range query) at Grafana's
+                      step, as a count is, which weighs each sample by the
+                      seconds it was the newest: with the option it is asked
+                      at the scrape interval, as before 0.76, each sample
+                      counted once, and the server works out fewer points (a
+                      scrape interval over Grafana's step times fewer); a
+                      median is at Grafana's step either way
   --fail-nothing-replayed=false
                       exit 0 when the replay of every rule failed because the
                       history couldn't be read, as lapilli exits 1 then, the
