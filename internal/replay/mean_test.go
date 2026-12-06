@@ -3,9 +3,11 @@ package replay
 import (
 	"context"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"lapilli.dev/internal/prom"
 	"lapilli.dev/internal/rules"
 )
 
@@ -80,5 +82,53 @@ groups:
 				t.Errorf("%s, %s: asked at %v, want %s", c.name, o.opt, got, o.want)
 			}
 		}
+	}
+}
+
+// seenHist records the expressions it is asked.
+type seenHist struct {
+	boundHist
+	mu   sync.Mutex
+	seen map[string]bool
+}
+
+func (h *seenHist) QueryRange(ctx context.Context, expr string, start, end time.Time, step time.Duration) ([]prom.Series, error) {
+	h.mu.Lock()
+	h.seen[expr] = true
+	h.mu.Unlock()
+	return h.boundHist.QueryRange(ctx, expr, start, end, step)
+}
+
+// A rule past a bound is worked out on the replay's steps for the reduce
+// that passed it, and a mean asked of the server beside it is still asked at
+// Grafana's step (what passed the bound isn't the mean's ask); the option
+// asks the mean at the scrape interval, in the same rule.
+func TestMeanPastTheBoundStaysAtGrafanasStepAndTheOptionMovesIt(t *testing.T) {
+	extra := `
+          - {refId: B, datasourceUid: gmp, relativeTimeRange: {from: 180, to: 0}, model: {expr: x, instant: false}}
+          - {refId: F, datasourceUid: __expr__, model: {type: reduce, expression: B, reducer: mean}}`
+	doc := boundDoc(3000, "$A * 2", "max", extra, `{type: math, expression: '$D + $F > 0'}`)
+	steps := func(as rules.Replaying) (map[string]bool, string) {
+		t.Helper()
+		as.Scrape = 15 * time.Second
+		h := &seenHist{boundHist: boundHist{n: 40}, seen: map[string]bool{}}
+		from := t0.Add(48 * time.Hour)
+		ran, _ := Run(context.Background(), h, one([]rules.Rule{ruleOf(t, doc, as)}), from, from.Add(5*time.Minute), time.Minute, 1)
+		if ran[0].Unsupported != "" {
+			t.Fatalf("unsupported %q", ran[0].Unsupported)
+		}
+		got := map[string]bool{}
+		for q := range h.seen {
+			if i := strings.LastIndex(q, "]"); i > 0 && strings.HasPrefix(q, "avg_over_time(") {
+				got[q[strings.LastIndex(q[:i], ":")+1:i]] = true
+			}
+		}
+		return got, ran[0].OnSteps
+	}
+	if got, note := steps(rules.Replaying{}); note != rules.OnStepsBound || len(got) != 1 || !got["1s"] {
+		t.Errorf("past the bound: mean asked at %v, on steps %q; want only 1s, with the note", got, note)
+	}
+	if got, note := steps(rules.Replaying{NoGrafanaPoints: true}); note != "" || len(got) != 1 || !got["15s"] {
+		t.Errorf("by the option: mean asked at %v, on steps %q; want only 15s, no note", got, note)
 	}
 }
