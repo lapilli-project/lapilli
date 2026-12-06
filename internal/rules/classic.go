@@ -50,10 +50,18 @@ type Ask struct {
 	// apart Grafana's Loki data source asks for the points.
 	Logs bool
 	// Mode and Replace are the reduce's mode (dropNN, replaceNN) and its
-	// replaceWithValue, which a Logs reduce applies as Grafana does; a
-	// classic condition's reducers have none.
+	// replaceWithValue, which a Logs reduce applies as Grafana does, and
+	// the PromQL of a Direct one is written to give; a classic condition's
+	// reducers have none.
 	Mode    string
 	Replace float64
+	// Direct is a Grafana reduce expression straight over a Prometheus
+	// range query, as against a classic condition's reducer: its PromQL
+	// gives Grafana's answer for a window that holds NaN or an infinity
+	// (strict max and min are NaN, dropNN and replaceNN leave out and
+	// replace them), and the replay reads a NaN answer of a dropNN one as
+	// none, of a replaceNN one as its Replace (docs/design/states.md, 9).
+	Direct bool
 	// Classic, with Logs, says Fn is a classic condition's reducer (avg,
 	// sum, min, max, count, last, median, diff, diff_abs, percent_diff,
 	// percent_diff_abs, count_non_null; ClassicReduce), or ClassicPresent,
@@ -88,21 +96,17 @@ const ClassicPresent = "present"
 // on whole seconds that reach holds just its points, either way.
 func (a Ask) PromQL(scrape time.Duration) string {
 	q := "(" + a.Expr + ")"
+	if a.Direct && !a.Logs && !a.Classic && !a.Numbers {
+		return a.direct(q, a.window(scrape))
+	}
 	if a.Numbers {
 		q = "(" + q + " >= -Inf)"
 	}
-	at := scrape
-	if a.Counts || at <= 0 || a.Res > at {
-		at = a.Res
-	}
-	reach, first := a.Window+at/2, a.Res/2
-	if at == a.Res && at > time.Second {
-		reach = a.Window + at - time.Millisecond
-	}
+	first := a.Res / 2
 	if a.Res > time.Second {
 		first = a.Res - time.Millisecond
 	}
-	window := "[" + promRange(reach) + ":" + promRange(at) + "]"
+	window := a.window(scrape)
 	switch a.Fn {
 	case "last":
 		return q + " or last_over_time(" + q + window + ")"
@@ -112,6 +116,69 @@ func (a Ask) PromQL(scrape time.Duration) string {
 		return "quantile_over_time(0.5, " + q + window + ")"
 	}
 	return a.Fn + "(" + q + window + ")"
+}
+
+// window is the subquery range of the ask, [reach:step], for history scraped
+// every scrape.
+func (a Ask) window(scrape time.Duration) string {
+	at := scrape
+	if a.Counts || at <= 0 || a.Res > at {
+		at = a.Res
+	}
+	reach := a.Window + at/2
+	if at == a.Res && at > time.Second {
+		reach = a.Window + at - time.Millisecond
+	}
+	return "[" + promRange(reach) + ":" + promRange(at) + "]"
+}
+
+// direct is the PromQL of a Grafana reduce straight over a range query q, in
+// its mode, with w its subquery range: what gives the answer Grafana's
+// reducer gives where the window holds a NaN or an infinity (Series.Reduce,
+// Sum, Avg, Min, Max, Count, Last, DropNonNumber, ReplaceNonNumberWithValue).
+// A strict sum, mean, count or last is the plain subquery, which agrees.
+// Each is a single query.
+func (a Ask) direct(q, w string) string {
+	fn := a.Fn
+	// The points that are numbers: + 0 drops the name, so that this and
+	// what it is joined with by or match by labels alone.
+	finite := "(" + q + " + 0 > -Inf < +Inf)"
+	switch a.Mode {
+	case "dropNN":
+		empty := " * NaN"
+		if fn == "count_over_time" || fn == "sum_over_time" {
+			empty = " * 0"
+		}
+		none := " or count_over_time(" + q + w + ")" + empty
+		if fn == "last" {
+			// The last finite point of the window, with the metric's name
+			// kept (no + 0) as a strict last keeps it, and a series with
+			// none finite answers its last point, which isn't finite and is
+			// read as none.
+			f := "(" + q + " > -Inf < +Inf)"
+			return f + " or last_over_time(" + f + w + ") or last_over_time(" + q + w + ")"
+		}
+		return fn + "(" + finite + w + ")" + none
+	case "replaceNN":
+		put := "(" + finite + " or timestamp(" + q + ") * 0 + " + strconv.FormatFloat(a.Replace, 'g', -1, 64) + ")"
+		if fn == "last" {
+			// As a strict last asks, name and all; a point that isn't
+			// finite, the answer included, is read as the number.
+			return q + " or last_over_time(" + q + w + ")"
+		}
+		return fn + "(" + put + w + ")"
+	}
+	switch fn {
+	case "max_over_time", "min_over_time":
+		// The query is evaluated twice: the reducer passes over a NaN, and
+		// the second term is NaN exactly when a point is NaN (min of 1 for
+		// a point that is a number, 0 for NaN: 1/0 - 1 is +Inf, and 0 times
+		// it is NaN, where 0 times 0 is 0).
+		return fn + "(" + q + w + ") + 0 * (1 / min_over_time((" + q + " >= bool -Inf)" + w + ") - 1)"
+	case "last":
+		return q + " or last_over_time(" + q + w + ")"
+	}
+	return fn + "(" + q + w + ")"
 }
 
 // resolutionOf is how far apart Grafana asks a Prometheus data source for a
