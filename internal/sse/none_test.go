@@ -229,3 +229,41 @@ func TestDecidesOfNone(t *testing.T) {
 		t.Errorf("job b has no value either way: %v, want NaN", got[1].V)
 	}
 }
+
+// A near miss's comparison whose compared value is none has no value, and so
+// has the condition over it (Grafana's `nil || x` is nil): Decides doesn't
+// say it holds either way, whichever side of the `||` it is on.
+func TestDecidesOverNoneHasNoValue(t *testing.T) {
+	refs := map[string]Set{
+		"B": {{Labels: lab("job", "a"), V: None}},
+		"A": {{Labels: lab("job", "a"), V: 10}},
+	}
+	get := func(r string) (Set, bool) { s, ok := refs[r]; return s, ok }
+	for _, c := range []struct {
+		expr string
+		i    int
+	}{
+		{"$B > 3 || $A > 5", 0},
+		{"$A > 5 || $B > 3", 1},
+	} {
+		e, err := ParseMath(c.expr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		real, err := e.Eval(get)
+		if err != nil || len(real) != 1 || !IsNone(real[0].V) {
+			t.Fatalf("%s: the condition is %v, %v, want none", c.expr, real, err)
+		}
+		d, ok := Decides(e, c.i)
+		if !ok {
+			t.Fatalf("%s: no comparison %d", c.expr, c.i)
+		}
+		got, err := d.Eval(get)
+		if err != nil || len(got) != 1 {
+			t.Fatalf("%s: %v, %v", c.expr, got, err)
+		}
+		if !math.IsNaN(got[0].V) {
+			t.Errorf("%s: Decides(%d) gives %v, want no value", c.expr, c.i, got[0].V)
+		}
+	}
+}

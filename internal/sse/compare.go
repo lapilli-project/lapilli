@@ -212,7 +212,13 @@ func (f forced) eval(refs func(string) (Set, bool), run *Run) (Set, error) {
 	}
 	out := make(Set, len(in))
 	for i, it := range in {
-		out[i] = Item{Labels: it.Labels, Key: it.Key, V: f.v}
+		v := f.v
+		if IsNone(it.V) {
+			// A comparison with no value says neither yes nor no: the
+			// condition over it has none, as Grafana's has.
+			v = None
+		}
+		out[i] = Item{Labels: it.Labels, Key: it.Key, V: v}
 	}
 	return out, nil
 }
