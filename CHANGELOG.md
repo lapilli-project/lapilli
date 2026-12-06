@@ -89,6 +89,17 @@ Before upgrading:
     makes them the middle sample; 2.53.0, 3.0.0 and 3.5.0 through 3.15.0 were
     checked, and none does. A classic condition's `median`, which asks over
     the numbers, infinities included, has them too;
+  - a `mean` straight over a Prometheus range query and a classic
+    condition's `avg` are asked at Grafana's step, as a `count` and a `sum`
+    are, not at the scrape interval (`--scrape-interval`): Grafana's mean is
+    over its own points, each sample weighing the seconds it was the newest.
+    Their counts can change, and they ask Prometheus for more points (a
+    scrape interval over Grafana's step times as many, 60 at a 1m scrape and
+    1s): one past Prometheus's `query.max-samples` is asked as shorter
+    ranges, and `lapilli serve`'s backtest port refuses a window that isn't a
+    whole number of steps and reaches a point more than 11,000
+    (`--grafana-points=false`, the chart's `grafanaPoints: false`, asks a mean
+    at the scrape interval as before);
   - a rule is listed as not replayed whose query's step times its
     `intervalFactor` overflows, or whose range query asks Prometheus for more
     than 11,000 points (at the default 1s and 43,200 points: a window of 3.06 to
@@ -641,6 +652,18 @@ Before upgrading:
 
 ### Fixed
 
+- A mean is asked at Grafana's step, a classic condition's `avg` and a
+  reduce expression's `mean` straight over a Prometheus range query, not at
+  the scrape interval, in released versions. Grafana's mean is over its own
+  points, 1s apart, each sample held until the next, so a sample weighs the
+  seconds it was the newest; at the scrape interval each weighed alike, and
+  the mean of a series scraped each minute differed (over 60s of a sawtooth
+  of 0 to 9, 2.31 on points 5s apart where Grafana's 61 give 4.43; over five
+  minutes of a ramp or a spike of a series scraped each minute, by up to half
+  a scrape's change), so a rule whose threshold lay between could fire where
+  the backtest said it didn't, or the other way. `test/parsediff` runs the
+  ask on Prometheus's engine against Grafana's mean of the engine's own 1s
+  points, and `test/e2e/loki.sh` has `PmMean`.
 - A classic condition's `median` is asked at Grafana's step, as a `count` and
   a `sum` are, not at the scrape interval. Grafana's median is over its own
   points, 1s apart, each sample held until the next, so a sample counts as
