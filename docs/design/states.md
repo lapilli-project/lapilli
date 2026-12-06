@@ -1491,3 +1491,49 @@ The Go median sorts a copy of the window at each evaluation: about 170 µs
 over a day's 8,641 points, against 8.5 µs for `max`, so a 30-day replay of a
 median over a day's window costs seconds a series. Selecting the middle in
 linear time is left.
+
+## 11. A mean on Grafana's points
+
+Status: design. The author's call (2026-12-06, "권장대로 한다"): what is
+faithful by default, what is cheaper as an option.
+
+**What differs today.** A mean is asked at the scrape interval `S` (section
+2: "`avg` weighs each sample alike rather than by how long it held"), for a
+classic condition's `avg` and for a reduce expression's `mean` straight over
+a Prometheus range query. Grafana's mean is over its own points (1s by
+default), where a sample counts as many times as the seconds it was the
+newest, the window's oldest one partly. Over 60s, a series of `t % 10` is
+4.43 on Grafana's 61 points and 2.31 on 13 points 5s apart; a 1m-scraped
+ramp or spike under a 5m window differs by up to half a scrape's change. A
+rule whose threshold falls between the two fires where the backtest says it
+doesn't, or the other way. The median had the same cause and was asked at
+Grafana's step in section 10; `min`, `max` and `last` are the same numbers
+at `S` and stay there.
+
+**Design.**
+
+- A mean is asked at Grafana's step `R`, as `count`, `sum` and `median`
+  are: the reduce expression's `mean` in every mode, and the classic
+  condition's `avg`. An ask carries that it weighs its points (a field of
+  its own beside `Counts`, as `Counts` also says how the answer is read).
+- `--grafana-points=false` (the chart's `grafanaPoints: false`, `serve`'s
+  flag) asks a mean at `S` as before: the option already says "on the
+  replay's cheaper points, not Grafana's", and its help and the chart's
+  comment say this too. `Graph.OnSteps` (which the option applies) takes
+  the field off. A median is always at `R`: at `S` its even counts are
+  averaged, which isn't Grafana's at any scrape.
+- Cost: a mean asks about `S / R` times the samples (60 at a 1m scrape and
+  Grafana's 1s), as a `count` does. Past Prometheus's `query.max-samples`
+  the client halves the range and asks again (`internal/prom`, `tooBig`);
+  past Lapilli's bounds (`--max-samples`, the port's) a rule is worked out
+  as the bounds say today, and the port counts what it asks. Read where a
+  bound now refuses or shortens what it didn't, and say so.
+
+**Tests.** `test/parsediff`: a mean's ask, `PromQL(scrape)` at a 1m scrape,
+on Prometheus's engine over a 1m-scraped ramp, spike and step, against
+Grafana's mean of the engine's own 1s range query, in each mode and for the
+classic `avg`, failing before. `internal/rules`: the step of a mean's ask
+at scrapes 0, 15s and 1m, and at `S` under `OnSteps`, where a median's stays
+at `R`. Real Grafana in `test/e2e/loki.sh`: a mean straight over a
+Prometheus range query whose points 5s apart (the step the e2e's 15s scrape
+gives) and 1s apart fall either side of the threshold.
