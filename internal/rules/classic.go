@@ -40,13 +40,14 @@ type Ask struct {
 	// rest.
 	Numbers bool
 	// Counts is a reduce whose result hangs on how many points there are
-	// (count, sum): asked at Grafana's resolution, Res, as Grafana reads
-	// them.
+	// (count, sum, median, which counts a sample once for each of Grafana's
+	// points it was the newest at): asked at Grafana's resolution, Res, as
+	// Grafana reads them.
 	Counts      bool
 	Window, Res time.Duration
 	// Logs is a reduce of a LogQL range query's points over its window,
 	// worked out by the replay, as LogQL has no subqueries: Fn is
-	// Grafana's reducer (last, mean, min, max, sum, count), and Res how far
+	// Grafana's reducer (last, mean, min, max, sum, count, median), and Res how far
 	// apart Grafana's Loki data source asks for the points.
 	Logs bool
 	// Mode and Replace are the reduce's mode (dropNN, replaceNN) and its
@@ -572,7 +573,7 @@ func classic(ref string, m map[string]any, queries map[string]dataQuery, g *Grap
 		case "sum":
 			cd.Value = ask("value", Ask{Fn: "sum_over_time", Numbers: true, Counts: true})
 		case "median":
-			cd.Value = ask("value", Ask{Fn: "quantile_over_time", Numbers: true})
+			cd.Value = ask("value", Ask{Fn: "quantile_over_time", Numbers: true, Counts: true})
 		case "last":
 			cd.Value = ask("value", Ask{Fn: "last", Numbers: true})
 		case "avg", "min", "max":

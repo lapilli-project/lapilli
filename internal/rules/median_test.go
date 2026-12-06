@@ -3,6 +3,7 @@ package rules
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 // A reduce expression with the reducer median is read (it was refused:
@@ -73,5 +74,75 @@ func TestMedianReducerOverLoki(t *testing.T) {
 	}
 	if a := r.Graph.Asks["R"]; !a.Logs || a.Fn != "median" || a.Classic {
 		t.Errorf("%+v", a)
+	}
+}
+
+// A median is asked at the query's step, whatever the scrape interval: its
+// middle counts each sample once for each of Grafana's points it was the
+// newest at, which an ask at the scrape interval doesn't (a sample scraped
+// each minute counts once, not sixty times). A max, min or avg keeps the
+// scrape interval. Each place a median's ask is built: straight over a query
+// in each mode, on a moved grid, and a classic condition's.
+// docs/design/states.md, 2 and 10.
+func TestMedianAskedAtTheQueryStepWhateverTheScrape(t *testing.T) {
+	doc := func(extra, reduce string) string {
+		return `apiVersion: 1
+groups:
+  - name: g
+    rules:
+      - title: R
+        condition: B
+        data:
+          - {refId: A, datasourceUid: gmp, relativeTimeRange: {from: 180, to: 0}, model: {expr: x, instant: false` + extra + `}}
+          - {refId: B, datasourceUid: __expr__, model: ` + reduce + `}
+`
+	}
+	red := func(fn, mode string) string {
+		return `{type: reduce, expression: A, reducer: ` + fn + `, settings: {mode: "` + mode + `"}}`
+	}
+	classicOf := func(fn string) string {
+		return `{type: classic_conditions, conditions: [{evaluator: {type: gt, params: [5]}, operator: {type: and}, query: {params: [A]}, reducer: {type: ` + fn + `}}]}`
+	}
+	asks := func(d string, classic bool) (Ask, Ask) {
+		t.Helper()
+		rs, err := Parse([]byte(d))
+		if err != nil || len(rs) != 1 || rs[0].Unsupported != "" {
+			t.Fatalf("%v %+v\n%s", err, rs, d)
+		}
+		g := rs[0].Graph
+		if classic {
+			a := g.Asks[g.Steps["B"].Classic.Conds[0].Value]
+			return a, a
+		}
+		if rd := g.Steps["B"].Reduce; rd != nil && rd.Folded != nil {
+			return rd.Folded.Ask, rd.Folded.Ask
+		}
+		return g.Asks["B"], g.Asks["B"]
+	}
+	for _, scrape := range []time.Duration{0, 15 * time.Second, time.Minute} {
+		for _, c := range []struct {
+			name, doc string
+			classic   bool
+			step      string
+		}{
+			{"strict", doc("", red("median", "")), false, "1s"},
+			{"dropNN", doc("", red("median", "dropNN")), false, "1s"},
+			{"replaceNN", doc("", red("median", "replaceNN")), false, "1s"},
+			{"moved grid", doc(", utcOffsetSec: 1800, intervalMs: 7000", red("median", "dropNN")), false, "7s"},
+			{"classic", doc("", classicOf("median")), true, "1s"},
+		} {
+			a, _ := asks(c.doc, c.classic)
+			if got := a.PromQL(scrape); !strings.HasSuffix(strings.SplitN(got, "]", 2)[0], ":"+c.step) || !strings.Contains(got, "quantile_over_time(0.5, ") {
+				t.Errorf("%s at scrape %s: a median asked as %s, want its step %s", c.name, scrape, got, c.step)
+			}
+		}
+	}
+	// A max, as before, keeps the scrape interval.
+	a, _ := asks(doc("", red("max", "")), false)
+	if got := a.PromQL(time.Minute); !strings.Contains(got, "[3m30s:1m]") {
+		t.Errorf("a max at the scrape interval: %s", got)
+	}
+	if a, _ = asks(doc("", classicOf("max")), true); !strings.Contains(a.PromQL(time.Minute), ":1m]") {
+		t.Errorf("a classic max at the scrape interval: %s", a.PromQL(time.Minute))
 	}
 }

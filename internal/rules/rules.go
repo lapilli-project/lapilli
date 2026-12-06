@@ -2724,7 +2724,7 @@ func grafanaGraph(rm map[string]any, ds DataSources, kinds map[string]string) (*
 				g.reads[ref] = read{query: in, fn: str(m["reducer"]), window: q.window}
 			}
 			if q.window > 0 {
-				a := Ask{Fn: fn, Expr: q.expr, Window: q.window, Res: q.res, Counts: fn == "count_over_time" || fn == "sum_over_time",
+				a := Ask{Fn: fn, Expr: q.expr, Window: q.window, Res: q.res, Counts: fn == "count_over_time" || fn == "sum_over_time" || fn == "quantile_over_time",
 					Direct: true, Mode: str(set["mode"])}
 				if a.Mode == "replaceNN" {
 					a.Replace, _ = jsonNumber(set["replaceWithValue"])

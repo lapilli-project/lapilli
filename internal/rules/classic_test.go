@@ -176,7 +176,7 @@ func TestClassicParse(t *testing.T) {
 		t.Fatal(err)
 	}
 	cs := g.Steps["C"].Classic.Conds
-	if g.Asks[cs[0].Value].PromQL(0) != "count_over_time(((x) >= -Inf)[4m500ms:1s])" || g.Asks[cs[1].Value].PromQL(15*time.Second) != "quantile_over_time(0.5, ((x) >= -Inf)[4m7s500ms:15s])" {
+	if g.Asks[cs[0].Value].PromQL(0) != "count_over_time(((x) >= -Inf)[4m500ms:1s])" || g.Asks[cs[1].Value].PromQL(15*time.Second) != "quantile_over_time(0.5, ((x) >= -Inf)[4m500ms:1s])" {
 		t.Errorf("asks %v", g.Asks)
 	}
 	// The window ends a minute before each evaluation.
