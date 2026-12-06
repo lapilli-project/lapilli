@@ -1086,3 +1086,96 @@ Grafana's points on whole seconds, on the grid or off it, whether the
 subquery leaves out its start (Prometheus 3) or not (Prometheus 2); a
 reduce's oldest point (`diff`, `percent_diff`) alike. At 1s and less, where
 evaluations on whole seconds are on the grid, the half step is kept.
+
+## 9. A value of none
+
+Grafana's math has a value that isn't a number: a `*float64` that is nil.
+It is not NaN, and Grafana keeps the two apart. Read from Grafana 13.3.2
+(`pkg/expr/mathexp`, `pkg/expr/commands.go`, `pkg/expr/threshold.go`,
+`pkg/services/ngalert/eval/eval.go`):
+
+- **Where it comes from.** A reduce in `dropNN` mode over a series it
+  empties (every point NaN or infinite): its reducer gives NaN, which
+  `DropNonNumber.MapOutput` makes nil. `last` over a series whose last point
+  is nil. `null()`. Math over any of these.
+- **Binary math** (`+ - * / % ** == != > >= < <= && ||`), number with
+  number, series with number and series with series, point by point: nil
+  when either side is nil (`biScalarNumber`, `biSeriesNumber`,
+  `biSeriesSeries`, scalar with scalar).
+- **Unary math** (`-`, `!`): nil stays nil (`unaryNumber`, `unarySeries`).
+- **Functions** that take a number (`abs`, `log`, `round`, `ceil`, `floor`,
+  `is_nan`, `is_inf`; `perFloat`): nil gives NaN, not nil. `is_null`: 1 for
+  nil, 0 for anything else, NaN included. `is_number`: 0 for nil, NaN and
+  infinities (`perNullableFloat`).
+- **Threshold**: nil gives nil (`ThresholdCommand.Execute`), for a number
+  and for each point of a series.
+- **Reduce of a number** (no window): strict passes nil as nil; `dropNN`
+  leaves the number out, as it leaves out NaN (it is gone, not NoData);
+  `replaceNN` puts its number in place of it.
+- **Reduce of a series**: strict `sum`, `mean`, `min`, `max` and `median`
+  give NaN for a series with a nil point; `count` counts it; `last` gives
+  the last point, nil when it is. `dropNN` drops nil points with NaN and
+  infinities, and a result that is NaN is nil; `replaceNN` puts its number
+  in place of both.
+- **The condition**: a result with no value is NoData for that series
+  alone (`stateFromVal(nil)`), beside the other series' states, moved by
+  the rule's `noDataState`.
+
+The replay keeps NaN and nil apart the same way, today it doesn't: a
+series `dropNN` empties is carried to the states only when the condition
+is that reduce or a threshold straight over it (the `lost` sets in
+`replay.go`); through math it is lost, and the rule's states miss an alert
+Grafana has. A rule of an error rate (`$errors / $requests` reduced in
+`dropNN` mode, `$B > 0.05` as math) over a stretch with no requests is
+NoData for that series in Grafana, which with `noDataState: Alerting`
+fires, and the replay has it as no series at all. `is_null` is `is_nan` in
+the replay, so `is_null` of NaN is 1 where Grafana's is 0. And a paired
+reduce (Prometheus and Loki points together) in `dropNN` mode is refused,
+for this reason; one of one kind is worked out on the steps.
+
+**Design.** A value of none is `sse.None`, a NaN of a payload of its own
+(`sse.IsNone` tests the bits), stored where any value is: an item's `V`
+and a series' points. An item stays 40 bytes, a series' points stay
+`float64`. Nothing relies on how the hardware carries a NaN's payload
+through arithmetic: every place that computes on a value tests for none
+first and says what Grafana says, and a NaN that comes out of arithmetic
+is made `math.NaN()` where Grafana's is NaN, so a payload never comes back
+by chance (`math.Abs` keeps a NaN's payload, for one). The places:
+
+1. `internal/sse`: binary and unary math, numbers and series, and every
+   function, as listed above; `null()` read and given as a scalar of none,
+   if the reader doesn't take it today; `is_null` and `is_number` as
+   Grafana's.
+2. Threshold (`replay.go`, the `st.Threshold` case, and hysteresis: an
+   unload evaluator over none gives none, as `Execute` evaluates each
+   value through the same `eval`).
+3. Reduce: of a number (`passNumber`) and of a series (`reduceMode` and
+   the paired reduce, `pairedHolder.reduce`), as listed above.
+4. The condition: an item of none is a series with no value
+   (`grafanaStates.evalSeries`'s `noValue`), whatever made it; the `lost`
+   sets go, the none in the items carrying what they carried.
+5. Where a value is written (values mode, `--values`, the near misses, the
+   MCP and JSON outputs): none is no value, written as JSON writes no
+   value (`null`) or left out, as NaN is now, and never compared as a
+   number: a near miss by value isn't one with no value.
+6. Classic conditions read numbers that Grafana's classic condition
+   reducers give; Grafana's classic reducers treat nil as their own
+   (`count_non_null`, `last` of nil): kept as they are unless the reading
+   of `pkg/expr/classic` shows a case the steps above change.
+
+With the none carried, the paired reduce in `dropNN` mode is worked out
+like any other mode, and the refusal goes; a reduce of one kind in
+`dropNN` mode is worked out on Grafana's points too, not on the steps.
+
+**Tests.** Per rule above, in `internal/sse` and `internal/replay`, each
+against what Grafana's source says, and a rule of each kind through the
+states: an error rate reduced in `dropNN` over a stretch of no requests,
+`$B > 0.05` as math, `noDataState: Alerting`, firing for that series alone;
+`is_null` of NaN and of none; a paired reduce in `dropNN` mode replayed.
+Real Grafana in `test/e2e/loki.sh`: `PmNone` (a reduce in `dropNN` over
+`x / x` of `x = vector(time() % 240 >= bool 120)`, 1 for half of each 240s
+and NaN the other, over a minute's window, math `$B * 2 > 3`, which 1 never
+passes, and `noDataState: Alerting`: it fires only where the window is all
+NaN, by no value), `PmIsNull` (`is_null($B)` over a strict reduce of NaN:
+never fires, where the replay's `is_null` of NaN would) and `LkNone` (the paired reduce over a
+Prometheus and a Loki query in `dropNN` mode).

@@ -1250,6 +1250,35 @@ Steps 1 to 4 of the plan, 0.76 (branch `pts`).
   reduce over an odd offset, which is an ask only on steps, is asked as the
   option asks it.
 
+## Two Loki data sources in one condition
+
+A Grafana rule whose condition reads two Loki data sources is refused
+today ("its condition reads two Loki data sources"). Grafana asks each
+query of its own data source; the replay can too, as it asks a Loki query
+beside a Prometheus condition of its own Loki (`Graph.Aside`, reached by
+`asideFor`: Grafana's data source proxy by the query's uid with
+`--grafana`, or `--loki`).
+
+**Design.** The rule's history is still one: Prometheus when any query is
+PromQL (`Together`, every Loki query aside by its uid, as now for one), and
+otherwise the first Loki in the order of the condition's queries by refId
+(`Logs`), the queries of each other Loki aside by its uid. A paired reduce
+already asks each source of `side`; a source of the second Loki is one
+more side. Where a Loki can't be reached (rules read from files with one
+`--loki`, which is one Loki, not two data sources), the rule is refused
+for that reason, naming the data source: read the rules with `--grafana`
+to ask each Loki through Grafana. Nothing pairs across two Lokis that
+doesn't pair across a Loki and Prometheus: Grafana's math joins by labels
+and its paired points by time, whichever data source gave them.
+
+**Tests.** The refusal goes for `--grafana` (a rule of two Loki data
+sources, each asked of its own side, the requests counted by `Plan`),
+stays for one `--loki` with its new reason; a paired reduce over a
+Prometheus and two Loki queries. Real Grafana in `test/e2e/loki.sh`: a
+second Loki data source provisioned with its own uid on the same Loki
+(`LkTwoLokis`: the shop's errors on one, the cart's on the other, math
+over both, as `LkMixed` is over Prometheus and Loki).
+
 ## Not done, and why
 
 - **A reduce or threshold over range queries of both kinds**: Grafana pairs
