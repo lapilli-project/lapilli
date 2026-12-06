@@ -675,9 +675,16 @@ Output:
                       step, as a count is, which weighs each sample by the
                       seconds it was the newest: with the option it is asked
                       at the scrape interval, as before 0.76, each sample
-                      counted once, and the server works out fewer points (a
-                      scrape interval over Grafana's step times fewer); a
-                      median is at Grafana's step either way
+                      counted once, and the server works out fewer points
+                      (the ask's step, the greatest dividing the scrape
+                      interval, the group's interval and the window, say 5s,
+                      over Grafana's step times fewer). Past Prometheus's
+                      query.max-samples (50 million) a mean at Grafana's step
+                      is asked as halved ranges, more requests than a backtest
+                      plans: for a day of a 5m window at 1s, about 173,000
+                      samples a series, so over about 290 series of an avg;
+                      this is the way back to fewer. A median is at Grafana's
+                      step either way
   --fail-nothing-replayed=false
                       exit 0 when the replay of every rule failed because the
                       history couldn't be read, as lapilli exits 1 then, the

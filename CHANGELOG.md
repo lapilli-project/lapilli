@@ -95,11 +95,20 @@ Before upgrading:
     over its own points, each sample weighing the seconds it was the newest.
     Their counts can change, and they ask Prometheus for more points (a
     scrape interval over Grafana's step times as many, 60 at a 1m scrape and
-    1s): one past Prometheus's `query.max-samples` is asked as shorter
-    ranges, and `lapilli serve`'s backtest port refuses a window that isn't a
-    whole number of steps and reaches a point more than 11,000
-    (`--grafana-points=false`, the chart's `grafanaPoints: false`, asks a mean
-    at the scrape interval as before);
+    1s): one past Prometheus's `query.max-samples` (default 50 million) is
+    asked as shorter ranges: for a day of a 5m window at 1s that is about
+    173,000 peak samples a series, so more than about 290 series of a classic
+    `avg` or a `dropNN` mean (about 570 for a strict one), where at a 1m
+    scrape it was more than 11,000 to 17,000; the figure grows with the
+    series, the window over Grafana's step and the chunk, and the halved
+    ranges are requests `--backtest-timeout`'s admission doesn't count, so a
+    backtest in `lapilli serve` can run past it (`--grafana-points=false`
+    asks fewer samples). And
+    `lapilli serve`'s backtest port refuses a window strictly between 11,000
+    and 11,001 steps, which reaches 11,001 points at some evaluations (a
+    window Grafana's own query fails on there, and the parse-time check
+    lets through). `--grafana-points=false` (the chart's
+    `grafanaPoints: false`) asks a mean at the scrape interval as before;
   - a rule is listed as not replayed whose query's step times its
     `intervalFactor` overflows, or whose range query asks Prometheus for more
     than 11,000 points (at the default 1s and 43,200 points: a window of 3.06 to
