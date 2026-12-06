@@ -1235,7 +1235,11 @@ Steps 1 to 4 of the plan, 0.76 (branch `pts`).
   rule that couldn't be replayed: `verdict.OnStepsMixed` is its reason in
   `CompareText` and `CompareMarkdown`, its firings and catches are left out,
   and an incident it alone caught is not known, so it is not in `Lost()` or
-  the gate. Both on steps (both fell back, or the option off) compare as
+  the gate. Its pages can't be taken out of the pages worked out, its
+  alerts grouped with other rules' into one notification, so where it told
+  of a firing on either side those are not known (`pagesMixed`), and a
+  budget of pages is neither held nor broken, as when a work-out stops
+  short. Both on steps (both fell back, or the option off) compare as
   usual.
 - **Batches don't span a gap**: an evaluation whose window starts 1,000 of
   the finest step or more after the batch's last window ends starts a batch

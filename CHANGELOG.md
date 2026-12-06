@@ -85,7 +85,10 @@ Before upgrading:
   - a `--compare` of a rule whose two versions were worked out on different
     points (one fell back to the steps, the other didn't) says so, as it
     says a rule isn't replayed, and leaves the rule out of its counts and
-    of what `--fail-missed` reads;
+    of what `--fail-missed` reads; where the rule told of firings, the
+    pages worked out are not known (its alerts are grouped with others',
+    so its share can't be taken out), and a budget of pages is neither held
+    nor broken;
   - a reduce straight over a Prometheus range query with a `utcOffsetSec` its
     step doesn't divide (a 7s step and an hour's offset) is on the grid the
     offset moves, not the epoch's, so it can fire, or stop firing;

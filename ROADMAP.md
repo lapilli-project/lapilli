@@ -143,12 +143,17 @@ and `sum` came to a tenth of Grafana's, and `max` missed a spike between
 steps), with `--grafana-points=false` for the old answer; a reduce straight
 over a Prometheus range query with a `utcOffsetSec` its step doesn't divide,
 on the grid the offset moves; and the math estimate for `--grafana-math-limit`
-counting a range query's points at its step (0.76,
-[docs/design/loki.md](docs/design/loki.md); `test/e2e/loki.sh` has `PmMathSum`
-and `LkMathSum`). What stays on the replay's steps, not refused: a step under a
-second, a reduce in `dropNN` mode and an offset Grafana fails the query on,
-for one kind; and a rule past the bound on one evaluation's math (a tenth of
-`--max-samples`), worked out again on steps with a note beside it. Still to do:
+counting a range query's points at its step, both ends in, and 88 bytes a
+point more where both sides are series (0.76,
+[docs/design/loki.md](docs/design/loki.md); `test/e2e/loki.sh` has `PmMathSum`,
+`PmMathCount` and `LkMathSum`). What stays on the replay's steps, not refused:
+a step under a second, a reduce in `dropNN` mode and an offset Grafana fails
+the query on, for one kind; and a rule past a bound, on one evaluation's math
+(a tenth of `--max-samples`) or on a batch's answers (`--max-samples`, about
+1,000 series at the default), worked out again on steps with a note beside it,
+and left out of `--compare` where only one of its versions was. On points a
+rule asks Prometheus or Loki about ten times the samples, which `serve`'s
+backtest port counts. Still to do:
 
 - Newer Grafana, Prometheus and Loki. What Grafana's expressions mean is
   written again here (`internal/sse`), not read from Grafana. Built: the
