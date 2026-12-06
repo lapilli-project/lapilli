@@ -93,6 +93,11 @@ type Replaying struct {
 	// NoGrafanaLoki says there is no way to a Grafana rule's Loki: neither
 	// --grafana's data source proxy nor --loki.
 	NoGrafanaLoki bool
+	// NoGrafanaPoints is --grafana-points=false: a Grafana reduce over one
+	// kind's range queries is worked out on the replay's steps, as before
+	// 0.76, not on Grafana's points (Graph.OnSteps). One over Prometheus
+	// and Loki together has no steps to be worked out on, and stays.
+	NoGrafanaPoints bool
 }
 
 // FromFile reports whether a rule was read from a rule file, whose group's
@@ -192,6 +197,9 @@ func (p Replaying) Apply(rs []Rule) {
 			if d, ok := p.Places[Place{r.Namespace, r.Group}]; ok {
 				r.Phase = d
 			}
+		}
+		if r := &rs[i]; p.NoGrafanaPoints && r.Graph != nil && r.Unsupported == "" {
+			r.Graph = r.Graph.OnSteps()
 		}
 		p.PlaceFiles(rs[i : i+1])
 		rs[i].Scrapes = nil

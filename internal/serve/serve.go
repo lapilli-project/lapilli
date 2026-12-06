@@ -285,6 +285,10 @@ type Config struct {
 	CheckContent   bool
 	Severities     []string
 	ScrapeInterval time.Duration
+	// NoGrafanaPoints is --grafana-points=false: a Grafana reduce over one
+	// kind's range queries is worked out on the replay's steps, not on
+	// Grafana's points (rules.Replaying.NoGrafanaPoints).
+	NoGrafanaPoints bool
 	// AlertmanagerConfig is Alertmanager's configuration, whose templates
 	// the rules written in Prometheus's templates are sent with, checked
 	// beside them: a file, or Mimir's or Cortex's API, read with

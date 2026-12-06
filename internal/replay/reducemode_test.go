@@ -168,8 +168,8 @@ func TestReduceModeRead(t *testing.T) {
 	}
 }
 
-// A reduce over math worked out over the steps it saw (`past`) applies its
-// mode: one NaN in a window of three makes max NaN, which fires nothing;
+// A reduce over math worked out over the points of its range applies its
+// mode: one NaN in a window of four makes max NaN, which fires nothing;
 // replaceNN puts 7 in its place, which fires while the NaN is in the window;
 // dropNN leaves it out, and no NaN is left to fire.
 func TestReduceModeOverMath(t *testing.T) {
@@ -206,9 +206,11 @@ groups:
 	if got := run(", settings: {mode: dropNN}"); got != "" {
 		t.Errorf("dropNN: %q, want none", got)
 	}
-	// The NaN at minute 1 is in the window of minutes 1, 2 and 3.
-	if got := run(", settings: {mode: replaceNN, replaceWithValue: 7}"); got != "1-4" {
-		t.Errorf("replaceNN: %q, want 1-4", got)
+	// The NaN at minute 1 is in the window of minutes 1 to 4: Grafana's
+	// range, from 180s before to the evaluation, holds both its ends, four
+	// points here, where the replay's steps held three.
+	if got := run(", settings: {mode: replaceNN, replaceWithValue: 7}"); got != "1-5" {
+		t.Errorf("replaceNN: %q, want 1-5", got)
 	}
 }
 

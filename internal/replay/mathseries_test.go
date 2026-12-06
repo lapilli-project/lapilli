@@ -12,9 +12,11 @@ import (
 )
 
 // Math over two range queries is series math to Grafana: its estimate adds
-// 40 bytes a point to each pair's labels and 500, and 88 more when both
-// sides are series (docs/design/states.md, section 6). A range of an hour at
-// Grafana's 15s steps is 240 points.
+// 40 bytes a point to each pair's labels and 500, and 88 a point more when
+// both sides are series (docs/design/states.md, section 6). The reduce over this
+// math is worked out on the points its range returns, which the estimate
+// counts: the history here has one a minute, whatever step it is asked at,
+// so an hour holds 61 of them, its ends both in.
 func TestGrafanaSeriesMathEstimate(t *testing.T) {
 	rs, err := rules.Parse([]byte(`apiVersion: 1
 groups:
@@ -37,7 +39,7 @@ groups:
 	if err != nil || rs[0].Unsupported != "" {
 		t.Fatalf("%+v %v", rs, err)
 	}
-	const n, points = 100, 240
+	const n, points = 100, 61
 	h := history{}
 	labels := 0
 	for i := 0; i < n; i++ {
@@ -46,7 +48,7 @@ groups:
 		h["top"] = append(h["top"], from(l, -120, 200))
 		h["bottom"] = append(h["bottom"], from(l, -120, 200))
 	}
-	grafana := int64(labels + n*(500+40*points+88))
+	grafana := int64(labels + n*(500+(40+88)*points))
 	for _, c := range []struct {
 		limit int64
 		errs  bool

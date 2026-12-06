@@ -115,6 +115,10 @@ type Rule struct {
 	// condition that repeats labels, a math step past Grafana's memory
 	// limit), and so did what its execErrState says; nil for never.
 	Errored *Errored
+	// OnSteps, of a Grafana rule replayed, is why a reduce of one kind's
+	// range queries was worked out on the replay's steps, not on Grafana's
+	// points, when it was (OnStepsBound); "" for never.
+	OnSteps string
 	// Cloud, for an alarm read from a cloud's own list (cloudwatch,
 	// google), says so: such an alarm keeps no series of what it fired, as
 	// Prometheus's ALERTS is, for a replay to be set beside.
@@ -465,6 +469,11 @@ const (
 	// drops them all.
 	UnseenLimit = "limit"
 )
+
+// OnStepsBound is why a rule's reduces of one kind's range queries were
+// worked out on the replay's steps: Grafana's points passed the bound on
+// one evaluation's math at some evaluation.
+const OnStepsBound = "Grafana's points passed the bound on one evaluation's math (a tenth of --max-samples, at least 100,000 items), so its reduces over one kind's range queries were worked out on the replay's steps, as before 0.76; raise --max-samples to replay it on Grafana's points"
 
 // Errored is how many evaluations of a Grafana rule ended in Grafana's
 // Error, and why the first did.
@@ -1993,8 +2002,8 @@ type Graph struct {
 	reads map[string]read
 	// Points are, for a data query that is a range one (not Loki's), how
 	// many points a series of it has in Grafana: its window over the step
-	// Grafana asks at, the greater of its resolution and the data source's
-	// scrape interval. Math over such a query is series math to Grafana,
+	// Grafana asks at (Prometheus answers a point every step). Math over
+	// such a query is series math to Grafana,
 	// which estimates its memory by them (docs/design/states.md, section 6).
 	Points map[string]int
 }
@@ -2170,10 +2179,28 @@ type Reduce struct {
 	// instant, and the reduce passes each value through.
 	Window time.Duration
 	// Paired are the range queries under Input, through math and
-	// thresholds, when they are of both Prometheus and Loki: Grafana pairs
-	// their points by time, each at its own step (docs/design/loki.md),
-	// sorted by ref. Nil for every other reduce.
+	// thresholds, worked out on Grafana's points, each at its own step
+	// (docs/design/loki.md), sorted by ref: when they are of both
+	// Prometheus and Loki, which Grafana pairs by time, and when they are
+	// of one kind (OneKind). Nil for every other reduce.
 	Paired []PairedSource
+	// OneKind says Paired are of one kind alone: a reduce that has steps to
+	// fall back to, unlike one over two kinds (Graph.OnSteps).
+	OneKind bool
+	// Folded, for a reduce straight over a Prometheus range query that is
+	// worked out on its points (OneKind), is what it is on the replay's
+	// steps: a subquery.
+	Folded *Folded
+}
+
+// A Folded is a reduce straight over a Prometheus range query as it is on
+// the replay's steps: PromQL over a subquery, an Ask.
+type Folded struct {
+	Ask   Ask
+	Query string
+	Shift time.Duration
+	// In is the range query.
+	In string
 }
 
 // A PairedSource is one range query a paired reduce reads: where it is
@@ -2195,13 +2222,13 @@ type PairedSource struct {
 }
 
 // PairedReduce is the ref of a reduce over Prometheus and Loki points
-// together, if the rule has one.
+// together, if the rule has one (not one over one kind's, OneKind).
 func (g *Graph) PairedReduce() (string, bool) {
 	if g == nil {
 		return "", false
 	}
 	for _, ref := range slices.Sorted(maps.Keys(g.Steps)) {
-		if r := g.Steps[ref].Reduce; r != nil && len(r.Paired) > 0 {
+		if r := g.Steps[ref].Reduce; r != nil && len(r.Paired) > 0 && !r.OneKind {
 			return ref, true
 		}
 	}
@@ -2600,8 +2627,12 @@ func grafanaGraph(rm map[string]any, ds DataSources, kinds map[string]string) (*
 		g.Shift[ref] = q.to
 		g.Data[ref] = Source{Present: ref, UID: str(dm["datasourceUid"])}
 		g.reads[ref] = read{query: ref, window: q.window}
-		if step := max(q.res, scrape); q.window > 0 && step > 0 {
-			g.Points[ref] = int(q.window / step)
+		// Prometheus answers a range at every step a sample is within its
+		// lookback of, so Grafana's frame has a point every step, however
+		// seldom the series was scraped, and estimateBinaryMemory counts
+		// them (seriesLen).
+		if q.window > 0 && q.res > 0 {
+			g.Points[ref] = int(q.window / q.res)
 		}
 	}
 	// A data source query that returns nothing is told by what is asked
@@ -2656,6 +2687,21 @@ func grafanaGraph(rm map[string]any, ds DataSources, kinds map[string]string) (*
 				a := Ask{Fn: fn, Expr: q.expr, Window: q.window, Res: q.res, Counts: fn == "count_over_time" || fn == "sum_over_time"}
 				if fn == "last_over_time" {
 					a.Fn = "last"
+				}
+				// A subquery's points are on multiples of its step since
+				// the epoch; Grafana's, on its step's grid less the query's
+				// utcOffsetSec (AlignTimeRange). Where the step doesn't
+				// divide the offset they differ: the reduce is worked out on
+				// the points, as a reduce over math is (pairedSources), and
+				// is a subquery where that can't be (Folded).
+				if q.offsetErr == "" && q.offset%q.res != 0 && q.res >= time.Second && str(set["mode"]) != "dropNN" {
+					rd := &Reduce{Input: in, Fn: str(m["reducer"]), Mode: str(set["mode"]),
+						Folded: &Folded{Ask: a, Query: a.PromQL(0), Shift: q.to, In: in}}
+					if rd.Mode == "replaceNN" {
+						rd.Replace, _ = jsonNumber(set["replaceWithValue"])
+					}
+					g.Steps[ref] = Step{Reduce: rd}
+					continue
 				}
 				g.Asks[ref] = a
 				g.Queries[ref] = a.PromQL(0)
@@ -2759,11 +2805,16 @@ func grafanaGraph(rm map[string]any, ds DataSources, kinds map[string]string) (*
 		if st.Reduce == nil {
 			continue
 		}
-		paired, err := g.pairedSources(ref, st.Reduce, queries)
+		paired, oneKind, err := g.pairedSources(ref, st.Reduce, queries)
 		if err != nil {
 			return nil, err
 		}
-		st.Reduce.Paired = paired
+		st.Reduce.Paired, st.Reduce.OneKind = paired, oneKind && len(paired) > 0
+		if len(paired) == 0 && st.Reduce.Folded != nil {
+			// Not one to work out on points after all: a subquery.
+			g.fold(ref, st.Reduce.Folded)
+			continue
+		}
 		seen := map[string]bool{}
 		var walk func(string)
 		walk = func(r string) {
@@ -2817,14 +2868,15 @@ func (g *Graph) asideLike(ref, in string) {
 }
 
 // pairedSources lists the range queries a reduce over math or a threshold
-// reads when they are of both Prometheus and Loki: Grafana pairs their
-// points by time, each at its own step, so the replay asks each at its own
-// (docs/design/loki.md). Nil when they are of one kind. It refuses what a
-// replay doesn't pair: a step under a second, and a reduce in dropNN mode.
-func (g *Graph) pairedSources(reduce string, rd *Reduce, queries map[string]dataQuery) ([]PairedSource, error) {
-	if !g.Together {
-		return nil, nil
-	}
+// reads, for it to be worked out on their points, each at its own step
+// (docs/design/loki.md): when they are of both Prometheus and Loki, which
+// Grafana pairs by time; and when they are of one kind, where the reduce
+// is of Grafana's points as it is, not of the replay's steps (oneKind).
+// Nil for a reduce over none. For two kinds it refuses what a replay
+// doesn't pair: a step under a second, a reduce in dropNN mode, and an
+// offset Grafana fails the query on. For one kind such a reduce has the
+// replay's steps to be worked out on, as before: nil, not refused.
+func (g *Graph) pairedSources(reduce string, rd *Reduce, queries map[string]dataQuery) (out []PairedSource, oneKind bool, err error) {
 	var loki, prom []string
 	seen := map[string]bool{}
 	var walk func(string)
@@ -2850,26 +2902,32 @@ func (g *Graph) pairedSources(reduce string, rd *Reduce, queries map[string]data
 		}
 	}
 	walk(rd.Input)
-	if len(loki) == 0 || len(prom) == 0 {
-		return nil, nil
+	if len(loki) == 0 && len(prom) == 0 {
+		return nil, false, nil
 	}
+	oneKind = len(loki) == 0 || len(prom) == 0
 	slices.Sort(loki)
 	slices.Sort(prom)
 	both := fmt.Sprintf("reduce %s is over range queries of Prometheus (%s) and Loki (%s) together", reduce, strings.Join(prom, ", "), strings.Join(loki, ", "))
-	var out []PairedSource
 	for _, refs := range [][]string{prom, loki} {
 		for _, ref := range refs {
 			q := queries[ref]
 			isLoki := g.LokiOf(ref)
 			if q.res < time.Second {
+				if oneKind {
+					return nil, true, nil
+				}
 				kind := "Prometheus"
 				if isLoki {
 					kind = "Loki"
 				}
-				return nil, fmt.Errorf("%s: query %s asks %s for a point every %s, and a replay pairs no finer than every %s (86,400 points a series a day): Grafana's pairs at that step aren't replayed", both, ref, kind, q.res, time.Second)
+				return nil, false, fmt.Errorf("%s: query %s asks %s for a point every %s, and a replay pairs no finer than every %s (86,400 points a series a day): Grafana's pairs at that step aren't replayed", both, ref, kind, q.res, time.Second)
 			}
 			if !isLoki && q.offsetErr != "" {
-				return nil, fmt.Errorf("%s: query %s: %s, so Grafana's query fails and isn't replayed", both, ref, q.offsetErr)
+				if oneKind {
+					return nil, true, nil
+				}
+				return nil, false, fmt.Errorf("%s: query %s: %s, so Grafana's query fails and isn't replayed", both, ref, q.offsetErr)
 			}
 			src := PairedSource{Ref: ref, UID: g.Data[ref].UID, Loki: isLoki, Step: q.res, Window: q.window, End: q.to}
 			if !isLoki {
@@ -2879,10 +2937,60 @@ func (g *Graph) pairedSources(reduce string, rd *Reduce, queries map[string]data
 		}
 	}
 	if rd.Mode == "dropNN" {
-		return nil, fmt.Errorf("%s, in dropNN mode: a series it empties reduces to no value, which Grafana takes as NoData for that series beside the others' states, and a replay takes NoData for an evaluation as a whole", both)
+		if oneKind {
+			return nil, true, nil
+		}
+		return nil, false, fmt.Errorf("%s, in dropNN mode: a series it empties reduces to no value, which Grafana takes as NoData for that series beside the others' states, and a replay takes NoData for an evaluation as a whole", both)
 	}
 	slices.SortFunc(out, func(a, b PairedSource) int { return strings.Compare(a.Ref, b.Ref) })
-	return out, nil
+	return out, oneKind, nil
+}
+
+// fold puts a reduce straight over a Prometheus range query back as a
+// subquery of it: what it is on the replay's steps.
+func (g *Graph) fold(ref string, f *Folded) {
+	delete(g.Steps, ref)
+	g.Asks[ref] = f.Ask
+	g.Queries[ref] = f.Query
+	g.Shift[ref] = f.Shift
+	if d := g.Data[f.In]; d.Present == f.In {
+		d.Present = ref
+		g.Data[f.In] = d
+	}
+}
+
+// OnSteps is g with the reduces over one kind's range queries that are
+// worked out on Grafana's points (Reduce.OneKind) worked out on the replay's
+// steps instead, as they were before 0.76: a reduce straight over a
+// Prometheus range query a subquery again, one over math or a threshold
+// at each step. A reduce over both kinds has no steps to be worked out on,
+// and stays. g itself when it has none.
+func (g *Graph) OnSteps() *Graph {
+	if g == nil {
+		return nil
+	}
+	has := false
+	for _, st := range g.Steps {
+		has = has || st.Reduce != nil && st.Reduce.OneKind
+	}
+	if !has {
+		return g
+	}
+	c := *g
+	c.Steps, c.Asks, c.Queries, c.Shift, c.Data = maps.Clone(g.Steps), maps.Clone(g.Asks), maps.Clone(g.Queries), maps.Clone(g.Shift), maps.Clone(g.Data)
+	for _, ref := range slices.Sorted(maps.Keys(g.Steps)) {
+		rd := g.Steps[ref].Reduce
+		switch {
+		case rd == nil || !rd.OneKind:
+		case rd.Folded != nil:
+			c.fold(ref, rd.Folded)
+		default:
+			n := *rd
+			n.Paired, n.OneKind = nil, false
+			c.Steps[ref] = Step{Reduce: &n}
+		}
+	}
+	return &c
 }
 
 // seriesCondition reports whether the rule's condition comes to a time

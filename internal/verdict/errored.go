@@ -36,3 +36,20 @@ func grafanaErrs(w io.Writer, rs []RuleResult) {
 		fmt.Fprintf(w, "  %s: %s\n", Clean(rr.Rule), Clean(rr.GrafanaErrors.Text()))
 	}
 }
+
+// onSteps writes the rules replayed whose reduces over one kind's range
+// queries went past the bound on Grafana's points, and were worked out on
+// the replay's steps: what they say is of those, not of Grafana's points.
+func onSteps(w io.Writer, rs []RuleResult) {
+	said := false
+	for _, rr := range rs {
+		if rr.OnSteps == "" || rr.Unsupported != "" {
+			continue
+		}
+		if !said {
+			fmt.Fprintf(w, "\nGrafana rules worked out on the replay's steps, not on Grafana's points:\n")
+			said = true
+		}
+		fmt.Fprintf(w, "  %s: %s\n", Clean(rr.Rule), Clean(rr.OnSteps))
+	}
+}
