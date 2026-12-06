@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"testing"
@@ -79,6 +80,27 @@ func grafanaReduce(fn, mode string, replace float64, points []float64) (v float6
 		if len(in) > 0 {
 			v = in[len(in)-1]
 		}
+	case "median":
+		// Median (reduce.go): NaN of a NaN and of no points, the points
+		// sorted, the middle one of an odd count, (a + b) / 2 of an even one.
+		values := make([]float64, 0, len(in))
+		v = math.NaN()
+		for _, f := range in {
+			if math.IsNaN(f) {
+				values = nil
+				break
+			}
+			values = append(values, f)
+		}
+		if len(values) > 0 {
+			sort.Float64s(values)
+			mid := len(values) / 2
+			if len(values)%2 == 0 {
+				v = (values[mid-1] + values[mid]) / 2
+			} else {
+				v = values[mid]
+			}
+		}
 	}
 	// MapOutput.
 	if math.IsNaN(v) {
@@ -110,6 +132,13 @@ var directWindows = []struct {
 	{"nan-and-inf", []string{"1", "NaN", "Inf", "4", "5", "-Inf", "7", "8", "9", "10", "NaN", "12", "13"}},
 	{"nothing-finite", []string{"NaN", "Inf", "NaN", "-Inf", "NaN", "NaN", "Inf", "NaN", "NaN", "NaN", "NaN", "-Inf", "NaN"}},
 	{"inf-alone", []string{"Inf", "Inf", "Inf", "Inf", "Inf", "Inf", "Inf", "Inf", "Inf", "Inf", "Inf", "Inf", "Inf"}},
+	// An even count of points (a stale one leaves 12 of the 13 steps with
+	// a sample): the middle is (a + b) / 2.
+	{"even", []string{"4", "1", "3", "2", "10", "20", "8", "6", "stale", "5", "7", "9", "11"}},
+	{"even-inf-middle", []string{"1", "2", "3", "4", "5", "6", "Inf", "Inf", "Inf", "Inf", "Inf", "Inf", "stale"}},
+	// The middle of -Inf and +Inf is NaN; +Inf alone in the middle is +Inf.
+	{"inf-both-middle", []string{"-Inf", "-Inf", "-Inf", "-Inf", "-Inf", "-Inf", "Inf", "Inf", "Inf", "Inf", "Inf", "Inf", "stale"}},
+	{"inf-middle", []string{"1", "2", "3", "Inf", "Inf", "Inf", "Inf", "Inf", "Inf", "Inf", "Inf", "Inf", "Inf"}},
 }
 
 func directLoad() string {
@@ -122,24 +151,29 @@ func directLoad() string {
 }
 
 func parsePoints(ss []string) []float64 {
-	out := make([]float64, len(ss))
-	for i, s := range ss {
+	out := make([]float64, 0, len(ss))
+	for _, s := range ss {
+		var f float64
 		switch s {
+		case "stale":
+			// No sample: the window has no point there.
+			continue
 		case "NaN":
-			out[i] = math.NaN()
+			f = math.NaN()
 		case "Inf":
-			out[i] = math.Inf(1)
+			f = math.Inf(1)
 		case "-Inf":
-			out[i] = math.Inf(-1)
+			f = math.Inf(-1)
 		default:
-			out[i], _ = strconv.ParseFloat(s, 64)
+			f, _ = strconv.ParseFloat(s, 64)
 		}
+		out = append(out, f)
 	}
 	return out
 }
 
 var directFns = map[string]string{"sum": "sum_over_time", "mean": "avg_over_time", "min": "min_over_time",
-	"max": "max_over_time", "count": "count_over_time", "last": "last_over_time"}
+	"max": "max_over_time", "count": "count_over_time", "last": "last_over_time", "median": "quantile_over_time"}
 
 func directAsk(fn, mode string, replace float64) rules.Ask {
 	pfn := directFns[fn]
@@ -159,7 +193,7 @@ func TestDirectReduceOnPrometheusEngine(t *testing.T) {
 	t.Cleanup(func() { st.Close() })
 	eng := promqltest.NewTestEngine(t, false, 0, 1_000_000)
 	at := time.Unix(60, 0)
-	for _, fn := range []string{"sum", "mean", "min", "max", "count", "last"} {
+	for _, fn := range []string{"sum", "mean", "min", "max", "count", "last", "median"} {
 		for _, mode := range []string{"", "dropNN", "replaceNN"} {
 			a := directAsk(fn, mode, 7)
 			expr := a.PromQL(0)

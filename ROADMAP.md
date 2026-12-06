@@ -221,8 +221,10 @@ backtest port counts. Still to do:
   or a threshold over it. A reduce straight over a Loki range query in
   `dropNN` mode leaves such a series no value too, and one straight over a
   Prometheus range query is asked in its mode, as PromQL that gives
-  Grafana's answer ([docs/design/states.md](docs/design/states.md), 9). Still
-  to do: the `median` reducer, which isn't replayed.
+  Grafana's answer ([docs/design/states.md](docs/design/states.md), 9). The
+  `median` reducer is replayed as Grafana's, straight over a Prometheus range
+  query as `quantile_over_time(0.5, ...)` in its mode and in Go elsewhere
+  ([docs/design/states.md](docs/design/states.md), 10; built, 0.76).
 - Metrics whose lateness varies. `--late` is one delay; a gap the live rule
   saw, filled in a minute later, isn't in history at all.
 - A ruler started within an interval of a period's start: a placed group

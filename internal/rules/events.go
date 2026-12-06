@@ -178,10 +178,10 @@ func (g *Graph) eventQuery(ref string, depth int) (expr, query string, ok bool) 
 }
 
 // keeps reports whether a reduce leaves the value it reduces as it is: of
-// an instant query's one value, last, max, min or mean, or the value as it
+// an instant query's one value, last, max, min, mean or median, or the value as it
 // is (fn ""). Nothing of a range query's.
 func keeps(fn string, window time.Duration) bool {
-	return window == 0 && (fn == "" || fn == "last" || fn == "max" || fn == "min" || fn == "mean")
+	return window == 0 && (fn == "" || fn == "last" || fn == "max" || fn == "min" || fn == "mean" || fn == "median")
 }
 
 // passes reports whether v meets a comparison with n.
