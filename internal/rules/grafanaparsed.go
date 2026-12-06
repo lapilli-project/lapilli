@@ -112,8 +112,15 @@ func (r Rule) parsedGraph(lenient bool) (string, bool) {
 		if !ok {
 			return "", false
 		}
-		w("ask", q(ref), q(a.Fn), q(text), strconv.FormatBool(a.Numbers), strconv.FormatBool(a.Counts),
-			dur(a.Window), dur(a.Res), strconv.FormatBool(a.Logs), strconv.FormatBool(a.Classic))
+		parts := []string{"ask", q(ref), q(a.Fn), q(text), strconv.FormatBool(a.Numbers), strconv.FormatBool(a.Counts),
+			dur(a.Window), dur(a.Res), strconv.FormatBool(a.Logs), strconv.FormatBool(a.Classic)}
+		// Written only where it is so, as a mean asked on the replay's
+		// steps (Graph.OnSteps) is another rule's form from the same
+		// rule's on Grafana's points.
+		if a.Weighs {
+			parts = append(parts, "weighs")
+		}
+		w(parts...)
 	}
 	for _, ref := range slices.Sorted(maps.Keys(g.Shift)) {
 		w("shift", q(ref), dur(g.Shift[ref]))

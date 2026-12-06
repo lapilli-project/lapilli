@@ -2725,7 +2725,7 @@ func grafanaGraph(rm map[string]any, ds DataSources, kinds map[string]string) (*
 			}
 			if q.window > 0 {
 				a := Ask{Fn: fn, Expr: q.expr, Window: q.window, Res: q.res, Counts: fn == "count_over_time" || fn == "sum_over_time" || fn == "quantile_over_time",
-					Direct: true, Mode: str(set["mode"])}
+					Weighs: fn == "avg_over_time", Direct: true, Mode: str(set["mode"])}
 				if a.Mode == "replaceNN" {
 					a.Replace, _ = jsonNumber(set["replaceWithValue"])
 				}
@@ -3003,7 +3003,10 @@ func (g *Graph) fold(ref string, f *Folded) {
 // steps instead, as they were before 0.76: a reduce straight over a
 // Prometheus range query a subquery again, one over math or a threshold
 // at each step. A reduce over both kinds has no steps to be worked out on,
-// and stays. g itself when it has none.
+// and stays. A mean asked of the server (Ask.Weighs) stays at Grafana's
+// step: what the points passed is the reduce's, not the mean's ask (see
+// AtTheScrape for the option that moves it). g itself when it has none of
+// these.
 func (g *Graph) OnSteps() *Graph {
 	if g == nil {
 		return nil
@@ -3022,10 +3025,51 @@ func (g *Graph) OnSteps() *Graph {
 		switch {
 		case rd == nil || !rd.OneKind:
 		case rd.Folded != nil:
+			// What it falls back to is a subquery, asked at Grafana's step
+			// for a mean as it is for the rest.
 			c.fold(ref, rd.Folded)
 		default:
 			n := *rd
 			n.Paired, n.OneKind = nil, false
+			c.Steps[ref] = Step{Reduce: &n}
+		}
+	}
+	return &c
+}
+
+// AtTheScrape is g with a mean asked of the server (Ask.Weighs: a classic
+// condition's avg, a reduce's mean straight over a Prometheus range query,
+// and the Folded ask such a reduce falls back to) asked at the scrape
+// interval, as before 0.76: --grafana-points=false. It leaves where a
+// reduce is worked out (OnSteps) alone, and a median at Grafana's step: at
+// the scrape its even counts are averaged, which isn't Grafana's at any
+// scrape. The text in Queries is the same either way (PromQL(0) asks at the
+// step), so only the asks change. g itself when it has no mean.
+func (g *Graph) AtTheScrape() *Graph {
+	if g == nil {
+		return nil
+	}
+	has := false
+	for _, a := range g.Asks {
+		has = has || a.Weighs
+	}
+	for _, st := range g.Steps {
+		has = has || st.Reduce != nil && st.Reduce.Folded != nil && st.Reduce.Folded.Ask.Weighs
+	}
+	if !has {
+		return g
+	}
+	c := *g
+	c.Steps, c.Asks = maps.Clone(g.Steps), maps.Clone(g.Asks)
+	for ref, a := range g.Asks {
+		a.Weighs = false
+		c.Asks[ref] = a
+	}
+	for ref, st := range g.Steps {
+		if rd := st.Reduce; rd != nil && rd.Folded != nil && rd.Folded.Ask.Weighs {
+			n, f := *rd, *rd.Folded
+			f.Ask.Weighs = false
+			n.Folded = &f
 			c.Steps[ref] = Step{Reduce: &n}
 		}
 	}

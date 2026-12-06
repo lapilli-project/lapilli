@@ -272,7 +272,9 @@ math, or the answers to a batch of ranges past `--max-samples`, about 1,000
 series) is worked out again on the replay's steps, and says so beside the
 rule; `--grafana-points=false` (the chart's `grafanaPoints: false`) works
 every such reduce out on steps, as before 0.76, asking about a tenth of the
-samples and far fewer requests. What lapilli does without, the configuration
+samples and far fewer requests, and a mean (a classic condition's avg, a
+reduce's mean straight over a range query) at the scrape interval rather than
+Grafana's step. What lapilli does without, the configuration
 and the targets Prometheus is asked for, and where a Loki's ruler runs its
 groups as `lapilli serve` reads it each minute, is asked once, within 30
 seconds, not while the API said to wait, and its answers don't change how

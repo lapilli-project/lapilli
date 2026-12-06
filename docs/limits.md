@@ -43,6 +43,21 @@
   before 0.76, and says so (`--grafana-points=false` does it for every one);
   raise `--max-samples`, not `--step`, to keep it on points; one over Prometheus and
   Loki together has no steps, and isn't replayed past the bound.
+- A mean asked at Grafana's step (a classic condition's `avg`, a reduce's
+  `mean` straight over a Prometheus range query) needs Prometheus to hold
+  about twice the series times (the day chunk plus the window) over Grafana's
+  step in samples at the peak: about 173,000 a series for a day chunk and a
+  5m window at 1s (52 million peak samples measured on Prometheus 3.16 for
+  300 series), where at a 1m scrape it was about 2,900. Past Prometheus's
+  default `query.max-samples` of 50 million that is a classic `avg`, or a
+  `dropNN` mean, of more than about 290 series (about 570 for a strict one),
+  where at a 1m scrape it was more than 11,000 to 17,000. The range is then
+  halved and asked again (`internal/prom`), more requests than the ones
+  planned, so a backtest in `lapilli serve` admitted as fitting
+  `--backtest-timeout` can still run past it, and says so when it does. The
+  figure grows with the series and with the window over Grafana's step, and
+  shrinks with a shorter chunk. `--grafana-points=false` asks the mean at the
+  scrape interval again, the samples that many times fewer.
 - A query that has returned nothing for over a day, or never in the
   history there is, is taken to have no history, not no data: such a
   Grafana rule is replayed as quiet, where Grafana may have sent NoData.
