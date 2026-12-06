@@ -88,7 +88,7 @@ missed_explain() {
 # this prints nothing when there is no such firing.
 nodata_explain() {
   jq -r '.rules[]? | .rule as $r | (.only_real_firings // [])[] | select((.labels // {}).datasource_uid != null) |
-    "  \($r): Grafana fired NoData for query \(.labels.ref_id // "?") of \(.labels.datasource_uid) at \(.start): its data source returned nothing at that evaluation, which the replay didn'"'"'t find in the history (data there now, or none in the day before: docs/design/states.md, section 1); where the history has data there, the server'"'"'s, as a missed evaluation is: run again"' <<<"$1" 2>/dev/null || true
+    "  \($r): Grafana fired NoData for query \(.labels.ref_id // "?") of \(.labels.datasource_uid) at \(.start): its data source returned nothing at that evaluation, which the replay doesn'"'"'t have then (data there now, or none in the day before: docs/design/states.md, section 1); where the history has data there, the server'"'"'s, as a missed evaluation is: run again"' <<<"$1" 2>/dev/null || true
 }
 
 # missed_ticks CONTAINER FROM UNTIL: the "Tick dropped" lines Grafana in

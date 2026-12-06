@@ -208,8 +208,8 @@ cart='sum(count_over_time({app="cart", level="error"}[30s]))'
   # median of 41 points is the 21st smallest: 900 only when 21 or more of
   # the window's points are 900, 106 else. For an evaluation T seconds into
   # the cycle (T mod 120), the window holds the points from T - 40 to T: the
-  # 900s among them number T for T up to 29, 29 for T from 29 to 40 and
-  # 70 - T for T from 40 to 69: 21 or more for T from 21 to 49. The
+  # 900s among them number T for T up to 29, 29 for T from 29 to 41 and
+  # 70 - T for T from 41 to 69: 21 or more for T from 21 to 49. The
   # evaluations are every 10s, so it fires for T = 30 and T = 40 alone (T = 20
   # has 20, T = 50 has 20), 20s of each 120s, resolved at 50. Over 300 the
   # mean is (106 * (41 - n) + 900 * n) / 41 for n points of 900: 299.7 for
