@@ -1429,3 +1429,31 @@ oracle, on every window there and on one of an even count. Real Grafana in
 `test/e2e/loki.sh`: a strict median of a sawtooth, which fires where a
 `mean` or a `max` wouldn't; a `dropNN` median over `x / x`, firing by no
 value where the window is all NaN; and a median over a Loki range query.
+
+**As built.** As designed. `rules.reducers` has `median` (`quantile_over_time`),
+and `Ask.direct` writes the design's three texts through one `call` that puts
+the `0.5, ` first wherever the function is `quantile_over_time`, so no form of
+a direct ask comes out without it (`TestDirectReducePromQL` pins each text and
+checks for the argument). `reduce` in `internal/replay` is Grafana's `Median`
+line by line, with `sse.Plain` on the way out and the input not sorted in
+place. Nothing else switches on a reducer's name: a Loki reduce, the paired
+reduce, a reduce over math and the points path all go through `reduce` by
+`Reduce.Fn` or `Ask.Fn`, so a median reaches them with nothing more; a reduce
+on a moved grid keeps its ask (`Folded`), which is the median's own text; the
+notification checks read a direct ask's own expression, and the pattern for
+the folded text already held `quantile_over_time(0.5, ...)` for the classic
+condition's median; the rule comparison and the port's gate take the text
+(`test/parsediff` runs it); a classic condition's reducers, which name
+`median` already, are untouched. The one change beyond the design is
+`keeps` (`internal/rules/events.go`): a median of an instant query's one value
+is the value, as a `mean`'s is, so it is listed with them. The engine test's
+windows needed a stale sample to make an even count of points (a window of
+the 13 steps has 13 samples otherwise). `-Inf * 0.5 + Inf * 0.5` is NaN in
+Prometheus as the design says, and the test pins it (`inf-both-middle`). A
+`replaceNN` median evaluates the query twice too (the points and the
+`timestamp` that fills in the number), as every other `replaceNN` reducer does.
+`test/e2e/loki.sh` has `PmMedian` (a sawtooth, a median
+below 35, where a mean or a max don't fire), `PmMedianDropNN` and `LkMedian`,
+none run at the time of writing, and `test/e2e/missed.sh` has `nodata_explain`,
+which a failed Loki check calls to say what Grafana's NoData for a data
+source query is.

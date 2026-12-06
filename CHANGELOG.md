@@ -66,6 +66,11 @@ Before upgrading:
   - a rule that reads two Loki data sources is replayed with `--grafana`
     where it was listed as not replayed, so it can fire where it wasn't
     judged;
+  - a rule whose reduce is a `median` is replayed where it was listed as not
+    replayed (`reducer "median"`), so it can fire where it wasn't judged, and
+    the rules replayed, and the firings counted, are more;
+  - Prometheus evaluates a `median` straight over a range query's query twice
+    in each mode, as for a `max`, with the same bound on its samples;
   - a rule is listed as not replayed whose query's step times its
     `intervalFactor` overflows, or whose range query asks Prometheus for more
     than 11,000 points (at the default 1s and 43,200 points: a window of 3.06 to
@@ -475,6 +480,17 @@ Before upgrading:
   for near misses, event windows and the jobs an expression names), and
   runs in three parts; a failing input is kept as the run's artifact.
   `test/fuzz.sh` runs them by hand.
+- The `median` reducer of a Grafana reduce expression is replayed, as
+  Grafana's: NaN where a point is NaN or none, and of no points; otherwise
+  the points sorted, the middle one, or the mean of the two in the middle of
+  an even count, with infinities as numbers (the middle of `-Inf` and `+Inf`
+  is NaN); in `dropNN` and `replaceNN` mode as every other reducer. Straight
+  over a Prometheus range query it is asked as `quantile_over_time(0.5, ...)`
+  in the mode, as a `max` is, and elsewhere (over math, on Grafana's points,
+  over a Loki range query, on a moved grid, both kinds together) worked out
+  from the window's points. `test/e2e/loki.sh` has three rules for it, and a
+  failed comparison there names a firing of Grafana's NoData for a data
+  source query, which no replay has.
 
 ### Changed
 
