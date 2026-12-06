@@ -165,7 +165,7 @@ groups:
 	if a := g.Asks["B"]; a.Res != 20*time.Second {
 		t.Errorf("ask %+v", a)
 	}
-	if got, want := g.Asks["B"].PromQL(0), "max_over_time((rate(x[20s]) + 20000)[10m19s999ms:20s])"; got != want {
+	if got, want := g.Asks["B"].PromQL(0), "sum_over_time(((rate(x[20s]) + 20000) != (rate(x[20s]) + 20000))[10m19s999ms:20s]) or max_over_time((rate(x[20s]) + 20000)[10m19s999ms:20s])"; got != want {
 		t.Errorf("asks %s, want %s", got, want)
 	}
 	if n := g.Points["A"]; n != 31 {
