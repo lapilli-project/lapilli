@@ -595,14 +595,15 @@ func (r *Run) pair(pairs []pairing, est int64, l, rt Set, i, j int, right bool) 
 // numbers) and 500, and for the output series, as long as the longer of the
 // two, 40 bytes a point and 88 a point more when both have points. The points are those the items carry; items that carry none are a
 // side the refs' points say (Limits.Points), 40 bytes a point of the longest
-// and a flat 88 when both sides have some.
+// and 88 a point more when both sides have some (pairCost's outputDP times
+// bytesPerBPoint).
 func (r *Run) estimate(est int64, a, b Item, labels map[string]string) (int64, error) {
 	if a.Pts == nil && b.Pts == nil {
 		est += labelBytes(labels) + pairBytes
 		if pts := int64(max(r.ptsL, r.ptsR)); pts > 0 {
 			est += pointBytes * pts
 			if r.ptsL > 0 && r.ptsR > 0 {
-				est += bothSeriesBytes
+				est += bothSeriesBytes * pts
 			}
 		}
 	} else {

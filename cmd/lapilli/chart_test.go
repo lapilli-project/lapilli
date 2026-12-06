@@ -685,6 +685,31 @@ func TestChartGrafanaMathLimit(t *testing.T) {
 	}
 }
 
+// grafanaPoints is --grafana-points=false, in both modes, passed only when
+// it is false: on by default, as a values file kept from before has it
+// (--reuse-values: no such key) or null; anything but a boolean is refused.
+func TestChartGrafanaPoints(t *testing.T) {
+	parallel(t)
+	for _, mode := range [][]string{serveValues, {"--set", "prometheus.url=http://prometheus:9090", "--set", "rules.configMaps={rules}", "--set", "impact=up == 0"}} {
+		for _, set := range [][]string{nil, {"--set", "grafanaPoints=true"}, {"--set", "grafanaPoints=null"}} {
+			out, err := helmTemplate(t, append(slices.Clone(mode), set...)...)
+			if err != nil || strings.Contains(out, "--grafana-points") {
+				t.Errorf("%v: %v\n%s", set, err, out)
+			}
+		}
+		out, err := helmTemplate(t, append(slices.Clone(mode), "--set", "grafanaPoints=false")...)
+		if err != nil || !strings.Contains(out, `- "--grafana-points=false"`) {
+			t.Errorf("false: %v\n%s", err, out)
+		}
+		for _, args := range [][]string{{"--set", "grafanaPoints=no"}, {"--set-string", "grafanaPoints=false"}, {"--set", "grafanaPoints=0"}} {
+			out, err := helmTemplate(t, append(slices.Clone(mode), args...)...)
+			if err == nil || !strings.Contains(out, "grafanaPoints is true or false") {
+				t.Errorf("%v: want a refusal: %v\n%s", args, err, out)
+			}
+		}
+	}
+}
+
 // noisyFirings and noisyPrecision are --noisy-firings and
 // --noisy-precision, in both modes, passed only when set.
 func TestChartNoisyBar(t *testing.T) {

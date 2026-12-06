@@ -1143,7 +1143,7 @@ func (s *Server) replayedAs() rules.Replaying {
 	places := s.places.m
 	s.places.Unlock()
 	p := rules.Replaying{Late: s.cfg.Late, Scrape: s.cfg.ScrapeInterval, DataSources: ds, Kinds: kinds, Places: places,
-		NoLoki: s.cfg.Loki == "", NoGrafanaLoki: s.cfg.Loki == "" && s.cfg.Grafana == ""}
+		NoLoki: s.cfg.Loki == "", NoGrafanaLoki: s.cfg.Loki == "" && s.cfg.Grafana == "", NoGrafanaPoints: s.cfg.NoGrafanaPoints}
 	s.listing.Lock()
 	p.Listing, p.LokiListing, p.Unplaced = s.listing.prom, s.listing.loki, s.listing.unplaced
 	s.listing.Unlock()

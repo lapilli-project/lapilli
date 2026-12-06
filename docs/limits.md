@@ -33,7 +33,16 @@
   fewer than 100,000), counting the pairs made and the lookups it takes to
   find them. A query that gives a series with no labels beside many with
   labels doubles at each term, and past the bound the rule isn't replayed:
-  it says at which step and evaluation, with each side's count.
+  it says at which step and evaluation, with each side's count. A reduce over
+  math or a threshold of one kind's range queries is worked out on Grafana's
+  points, a point each second of a window at Grafana's 1s, so about 800 series
+  through one math step over ten minutes pass the bound at the default, and
+  about 1,000 series (a batch asks about 10,000 points a series and a
+  window) pass `--max-samples` in the answers to one batch of ranges: such a
+  rule is worked out again on the replay's steps, which asks 1,440 points a series, as
+  before 0.76, and says so (`--grafana-points=false` does it for every one);
+  raise `--max-samples`, not `--step`, to keep it on points; one over Prometheus and
+  Loki together has no steps, and isn't replayed past the bound.
 - A query that has returned nothing for over a day, or never in the
   history there is, is taken to have no history, not no data: such a
   Grafana rule is replayed as quiet, where Grafana may have sent NoData.

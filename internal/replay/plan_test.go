@@ -23,6 +23,9 @@ type tallied struct {
 	// loki says it stands for a Loki's client, which sends a range in
 	// the pieces prom.Pieces makes of it: each a request.
 	loki bool
+	// pieces says it stands for a Prometheus client, which sends a range
+	// in the pieces prom.Pieces makes of it.
+	pieces bool
 }
 
 func (c *tallied) QueryRange(_ context.Context, expr string, start, end time.Time, step time.Duration) ([]prom.Series, error) {
@@ -30,6 +33,8 @@ func (c *tallied) QueryRange(_ context.Context, expr string, start, end time.Tim
 	n := 1
 	if c.loki {
 		n = len(prom.Pieces(start, end, step, true))
+	} else if c.pieces {
+		n = len(prom.Pieces(start, end, step, false))
 	}
 	c.by[c.name] += n
 	c.asks[request{expr: expr, start: start.UnixMilli(), end: end.UnixMilli(), step: int64(step)}]++

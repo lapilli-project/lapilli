@@ -870,10 +870,13 @@ so). Each step's cost is estimated as Grafana estimates it, from the
 index, before any pair is made; past the limit the evaluation is Grafana's
 Error. The estimate is, of a pair, the labels' bytes and 500 and, when an
 input of the math is an unreduced range query (series, to Grafana's math),
-40 bytes for each of its points, and 88 more when both inputs are series.
-A query's points are its window over the step Grafana asks it at (the
-greater of its resolution and the data source's scrape interval, 15s when
-not known: 240 for an hour), kept through a threshold or a math step, and
+40 bytes for each of its points, and 88 more for each when both inputs are
+series (`pairCost`: `outputDP` times `bytesPerBPoint`). A query's points
+are those of Grafana's range at its step, both ends in (its window over the
+step, and one: 3,601 for an hour at 1s), however seldom the series is
+scraped, as Prometheus answers a point at every step a sample is within its
+lookback of (0.76; before, the greater of its resolution and the scrape
+interval, and 88 once a pair); kept through a threshold or a math step, and
 none after a reduce or a classic condition, which give numbers. A Loki query
 is counted as numbers.
 

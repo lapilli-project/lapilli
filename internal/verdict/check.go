@@ -28,6 +28,10 @@ type RuleCheck struct {
 	// Unsupported is why the rule couldn't be replayed; then there is
 	// nothing to compare.
 	Unsupported string `json:"unsupported,omitempty"`
+	// OnSteps, when not empty, says why the rule's reduces over one kind's
+	// range queries were worked out on the replay's steps, not on Grafana's
+	// points (RuleResult.OnSteps).
+	OnSteps string `json:"on_steps,omitempty"`
 	// OnlyReplayedFirings and OnlyRealFirings are the firings counted in
 	// one and not the other, the first differingMax of each: which they
 	// are, to look at.
@@ -94,6 +98,7 @@ func CheckReplay(ctx context.Context, known []rules.Rule, replayed, real []firin
 	type alert struct {
 		within      time.Duration
 		unsupported string
+		onSteps     string
 		replayed    []firing.Firing
 		real        []firing.Firing
 	}
@@ -109,6 +114,9 @@ func CheckReplay(ctx context.Context, known []rules.Rule, replayed, real []firin
 		// with nothing to compare.
 		if a.unsupported == "" {
 			a.unsupported = r.Unsupported
+		}
+		if r.OnSteps != "" {
+			a.onSteps = r.OnSteps
 		}
 	}
 	clamp := func(fs []firing.Firing) []firing.Firing {
@@ -144,7 +152,7 @@ func CheckReplay(ctx context.Context, known []rules.Rule, replayed, real []firin
 			c.Unfinished = true
 			break
 		}
-		rc := RuleCheck{Rule: name, Within: a.within, Unsupported: a.unsupported, Real: len(a.real)}
+		rc := RuleCheck{Rule: name, Within: a.within, Unsupported: a.unsupported, Real: len(a.real), OnSteps: a.onSteps}
 		if a.unsupported == "" {
 			var done bool
 			if rc, done = matchFirings(ctx, rc, a.replayed, a.real, to); !done {
@@ -312,6 +320,18 @@ func CheckText(w io.Writer, c *ReplayCheck, loc *time.Location) error {
 		fmt.Fprintf(w, "\nCould not replay %s:\n", plural(len(unsupported), "rule", "rules"))
 		for _, r := range unsupported {
 			fmt.Fprintf(w, "  %s: %s\n", Clean(r.Rule), Clean(r.Unsupported))
+		}
+	}
+	var steps []RuleCheck
+	for _, r := range c.Rules {
+		if r.OnSteps != "" && r.Unsupported == "" {
+			steps = append(steps, r)
+		}
+	}
+	if len(steps) > 0 {
+		fmt.Fprintf(w, "\nWorked out on the replay's steps, not on Grafana's points, in %s:\n", plural(len(steps), "rule", "rules"))
+		for _, r := range steps {
+			fmt.Fprintf(w, "  %s: %s\n", Clean(r.Rule), Clean(r.OnSteps))
 		}
 	}
 	if len(c.Errors) > 0 {

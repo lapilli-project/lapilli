@@ -93,6 +93,11 @@ type Replaying struct {
 	// NoGrafanaLoki says there is no way to a Grafana rule's Loki: neither
 	// --grafana's data source proxy nor --loki.
 	NoGrafanaLoki bool
+	// NoGrafanaPoints is --grafana-points=false: a Grafana reduce over one
+	// kind's range queries is worked out on the replay's steps, as before
+	// 0.76, not on Grafana's points (Graph.OnSteps). One over Prometheus
+	// and Loki together has no steps to be worked out on, and stays.
+	NoGrafanaPoints bool
 }
 
 // FromFile reports whether a rule was read from a rule file, whose group's
@@ -193,17 +198,25 @@ func (p Replaying) Apply(rs []Rule) {
 				r.Phase = d
 			}
 		}
+		if r := &rs[i]; p.NoGrafanaPoints && r.Graph != nil && r.Unsupported == "" {
+			r.Graph = r.Graph.OnSteps()
+		}
 		p.PlaceFiles(rs[i : i+1])
 		rs[i].Scrapes = nil
 		if p.Scrape > 0 || p.ScrapeOf == nil || rs[i].Graph == nil {
 			continue
 		}
-		for ref, a := range rs[i].Graph.Asks {
-			if d := p.ScrapeOf(a.Expr); d > 0 {
-				if rs[i].Scrapes == nil {
-					rs[i].Scrapes = map[string]time.Duration{}
+		// The asks the rule falls back to on the replay's steps (a direct
+		// reduce over an odd offset becomes one there) are given a scrape
+		// interval as the option's are, so the fallback is the option.
+		for _, g := range []*Graph{rs[i].Graph, rs[i].Graph.OnSteps()} {
+			for ref, a := range g.Asks {
+				if d := p.ScrapeOf(a.Expr); d > 0 {
+					if rs[i].Scrapes == nil {
+						rs[i].Scrapes = map[string]time.Duration{}
+					}
+					rs[i].Scrapes[ref] = d
 				}
-				rs[i].Scrapes[ref] = d
 			}
 		}
 	}

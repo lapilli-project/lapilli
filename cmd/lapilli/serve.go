@@ -1666,6 +1666,7 @@ func readServeWith(rn *flagNames, args []string, secretsLater, trustSaid bool) (
 		cfg.JudgedHistory = &h
 	}
 	cfg.CheckContent, cfg.Severities, cfg.ScrapeInterval = checkContentOn(f), f.severities, f.scrapeInterval
+	cfg.NoGrafanaPoints = f.noGrafanaPoints
 	cfg.AlertmanagerConfig = f.amConfig
 	// Who each firing reached, worked out for each run's hours from the
 	// configuration read (docs/design/routing.md).
