@@ -667,6 +667,18 @@ Output:
                       Grafana 13.1 and later; 0 for none, as 13.0 and before,
                       or a server set so): a step past it is Grafana's Error,
                       and the rule's execErrState says what that does
+  --grafana-points=false
+                      work a Grafana reduce over math or a threshold of one
+                      kind's range queries (Prometheus alone, or one Loki
+                      alone) out on the replay's steps, as before 0.76, not
+                      on Grafana's points, which Grafana reduces: a count or
+                      a sum of the replay's steps is a fraction of Grafana's,
+                      and a max misses a spike between steps, but it asks
+                      each query once a step. On by default; a rule whose
+                      points pass the bound on one evaluation's math is
+                      worked out on steps and says so. A reduce over
+                      Prometheus and Loki together has no steps to be worked
+                      out on, and is always on points
   --fail-nothing-replayed=false
                       exit 0 when the replay of every rule failed because the
                       history couldn't be read, as lapilli exits 1 then, the

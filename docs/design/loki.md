@@ -1018,7 +1018,7 @@ own; step 6 needs both, and 7 follows.
 
 ## A reduce over math of one kind's range queries, on Grafana's points
 
-Status: designed (0.76); for review.
+Status: built, all four steps of the plan (0.76; see "As built" below).
 
 ### What is wrong now
 
@@ -1121,7 +1121,7 @@ Two smaller ones go with it:
 - `utcOffsetSec` 7s step with an hour's offset: Grafana's grid; with a 15s
   step it stays a subquery.
 - The estimate: `window/res` points.
-- Real Grafana: in `test/e2e/loki.sh`, `PmMathCount` (a count over
+- Real Grafana: in `test/e2e/loki.sh`, `PmMathSum` (a sum over
   `$A > 0` of a range query of 60s at 1s, a clock function, above a
   number only Grafana's points reach) and `LkMathSum` alike for Loki.
 
@@ -1141,6 +1141,60 @@ Two smaller ones go with it:
 4. Tests as above, e2e cases, CHANGELOG (Added, Changed, "Before
    upgrading"), ROADMAP (the three residuals done), this section's "As
    built".
+
+### As built
+
+Steps 1 to 4 of the plan, 0.76 (branch `pts`).
+
+- **`internal/rules`.** `pairedSources` finds the range queries under a
+  reduce whose input is math or a threshold for one kind as for two
+  (`Reduce.OneKind` says it was one), and returns none, not an error, for
+  one kind where it refuses two: a step under a second, `dropNN`, an offset
+  Grafana fails the query on. A reduce straight over a Prometheus range
+  query whose step doesn't divide its `utcOffsetSec` is built as a reduce
+  step (`Reduce.Folded` keeps the subquery it would be on steps); every
+  other direct reduce is the subquery as before. `Graph.OnSteps()` is the
+  graph with the one-kind reduces put back on steps (a `Folded` one a
+  subquery again, the others with no `Paired`), which is what the option and
+  the retry both use, so the two can't differ. `g.Points` is `window` over
+  the step. An item that carries points is estimated from them, as before: a
+  range holds both its ends, so an hour at 15s is 241 points, 61 at a minute.
+- **The option** is `Replaying.NoGrafanaPoints`, set by `--grafana-points=false`
+  (`verdictFlags.noGrafanaPoints`, `verdictFlags.replaying()`), by serve's
+  `Config.NoGrafanaPoints` (`replayedAs`), and by preflight's, and by the
+  chart's `grafanaPoints: false`; `Apply`, where every rule is set up for a
+  replay, puts the graph on steps. It is not a client option, as
+  `--grafana-math-limit` is, because it changes what a rule is, not what a
+  history answers: the parsed form (`parsedGraph`, which writes the paired
+  sources) follows it.
+- **The retry** is in `condition`, which every entry point calls. A
+  one-kind reduce on points that ends in `sse.ErrTooMany` returns a
+  `pastBound`; `condition` then works the rule out again from its start on
+  `Graph.OnSteps()`, once. The first try has a collector of its own
+  (`failedRefs`) whose failed refs and Grafana errors are let go with it; the
+  second's go to the replay's. The note is `rules.OnStepsBound`, carried as
+  `Rule.OnSteps` as `Errored` is (`replayRun`), into `RuleResult.OnSteps` (JSON
+  `on_steps`), a paragraph of `lapilli verdict`'s text beside the Grafana
+  errors, and `RuleCheck.OnSteps` in `--check-replay`. The text has no label
+  and no number of the deployment's, so a comment and a redacted report keep
+  it. A rule of two kinds past the bound is refused as before. The second
+  try's requests were not planned: `asker` sends a request it wasn't told of
+  straight to the history, so the shared answers stay as Plan counted them,
+  the unasked ones of the first try let go at `done()`, and the retry asks
+  for each query once a step as 0.75 did (not shared with another rule, which
+  asks the same). Plan counts the points, as it can't know a rule will pass
+  the bound.
+- **Serve** shows no rule's Grafana errors from a replay in a page of its
+  own (they are in a result's JSON, which now has `on_steps` too), so there
+  is nothing to show the note beside.
+- **Existing tests' values that changed**, each Grafana's: a reduce over math
+  of one query holds both ends of its range (`TestAcrossDays`: 11 points, a
+  mean of 6 of 11 until 00:05; `TestReduceModeOverMath`: a NaN stays in a
+  window of four, fires to minute 5), and the estimate of a math step on
+  points is 40 and 88 bytes a point of the points returned
+  (`TestGrafanaSeriesMathEstimate`).
+- `test/e2e/loki.sh` has `PmMathSum` and `LkMathSum`, written, not run
+  here: CI runs them.
 
 ## Not done, and why
 
@@ -1233,11 +1287,9 @@ Taken while building; each is open to the review.
   would see exactly what the ruler saw where a range query can't (a line
   arriving within the fraction of a second a group runs past its second):
   in ROADMAP.md.
-- Should the paired evaluation ("A reduce over Prometheus and Loki points
-  together") replay a reduce over math of one kind's range queries too? It
-  would be Grafana's points, where the replay's steps are now: `count` and
-  `sum` right rather than a tenth, at about ten times the points asked; the
-  firings of rules replayed now would change.
+- Decided: the paired evaluation replays a reduce over math of one kind's
+  range queries too ("A reduce over math of one kind's range queries, on
+  Grafana's points", built in 0.76).
 - Should a paired source be asked only at the times that can be shared
   (multiples of both steps) when every step under the reduce pairs two
   series? Fewer points off the defaults, none fewer at them; a source's no
