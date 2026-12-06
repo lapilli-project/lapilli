@@ -90,9 +90,11 @@ Before upgrading:
     step doesn't divide (a 7s step and an hour's offset) is on the grid the
     offset moves, not the epoch's, so it can fire, or stop firing;
   - the memory a math step is estimated at, for `--grafana-math-limit`,
-    counts a range query's points at its step, not at its scrape interval or
-    its step, whichever is longer, where the replay's steps are used: a rule
-    near Grafana's limit can be Grafana's Error, as in Grafana.
+    counts a range query's points at its step, both ends in, not at its
+    scrape interval or its step, whichever is longer, and 88 bytes more for
+    each point when both sides are series, not once a pair, where the
+    replay's steps are used: a rule near Grafana's limit can be Grafana's
+    Error, as in Grafana.
 - An impact signal's record starts on the first whole day after its data,
   not the first whole week: the firings between were unjudged and are
   judged, so counts can grow.
@@ -539,12 +541,14 @@ Before upgrading:
   followed. One the step divides (15s and an hour) stays a subquery, whose
   grid is the same.
 - The memory estimate for `--grafana-math-limit` counts a range query's
-  points at its step (`window` over `step`), where the replay's steps are
-  used, not at its scrape interval or its step, whichever is longer:
-  Prometheus answers a range at every step a sample is within its lookback
-  of, so Grafana's frame has a point every step, and its estimate counts them.
-  A rule near Grafana's limit is Grafana's Error
-  where it was under it.
+  points at its step (`window` over `step`, and one for both ends), where
+  the replay's steps are used, not at its scrape interval or its step,
+  whichever is longer: Prometheus answers a range at every step a sample is
+  within its lookback of, so Grafana's frame has a point every step, and its
+  estimate counts them. And where both sides of a pair are series it adds
+  88 bytes for each point (`pairCost`, `outputDP` times `bytesPerBPoint`),
+  not 88 once. A rule near Grafana's limit is Grafana's Error where it was
+  under it.
 - A Grafana rule's math on NaN is worked out as Grafana's does
   (`pkg/expr/mathexp`, `binaryOp` and `unaryOp`): NaN on either side of an
   operator is NaN, comparisons and `!=` included, and `!` and `-` of NaN are

@@ -421,8 +421,8 @@ groups:
 		h["top"] = append(h["top"], from(l, -120, 200))
 		h["bottom"] = append(h["bottom"], from(l, -120, 200))
 	}
-	// The flat 88 of two series' sides, and 40 a point.
-	grafana := int64(labels + n*(500+40*points+88))
+	// 40 a point, and 88 a point more as both sides are series.
+	grafana := int64(labels + n*(500+(40+88)*points))
 	for _, c := range []struct {
 		limit int64
 		errs  bool
