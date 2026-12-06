@@ -206,12 +206,17 @@ func (p Replaying) Apply(rs []Rule) {
 		if p.Scrape > 0 || p.ScrapeOf == nil || rs[i].Graph == nil {
 			continue
 		}
-		for ref, a := range rs[i].Graph.Asks {
-			if d := p.ScrapeOf(a.Expr); d > 0 {
-				if rs[i].Scrapes == nil {
-					rs[i].Scrapes = map[string]time.Duration{}
+		// The asks the rule falls back to on the replay's steps (a direct
+		// reduce over an odd offset becomes one there) are given a scrape
+		// interval as the option's are, so the fallback is the option.
+		for _, g := range []*Graph{rs[i].Graph, rs[i].Graph.OnSteps()} {
+			for ref, a := range g.Asks {
+				if d := p.ScrapeOf(a.Expr); d > 0 {
+					if rs[i].Scrapes == nil {
+						rs[i].Scrapes = map[string]time.Duration{}
+					}
+					rs[i].Scrapes[ref] = d
 				}
-				rs[i].Scrapes[ref] = d
 			}
 		}
 	}
