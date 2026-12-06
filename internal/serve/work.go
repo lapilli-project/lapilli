@@ -1100,7 +1100,7 @@ func (s *Server) versions(ctx context.Context, from, to time.Time) ([]version, e
 
 func (s *Server) parse(ctx context.Context, v ledger.Version) ([]rules.Rule, error) {
 	as, scrapes := s.replayedAs(), s.scrapes()
-	k := fmt.Sprint(s.cfg.Ledger, "\x00", s.cfg.LedgerURLFile, "\x00", v.ID, "\x00", v.Digest, "\x00", as.DataSources, "\x00", scrapes.String(), "\x00", as.Kinds, "\x00", as.Places, as.NoLoki, as.NoGrafanaLoki,
+	k := fmt.Sprint(s.cfg.Ledger, "\x00", s.cfg.LedgerURLFile, "\x00", v.ID, "\x00", v.Digest, "\x00", as.DataSources, "\x00", scrapes.String(), "\x00", as.Kinds, "\x00", as.Places, as.NoLoki, as.NoGrafanaLoki, as.OneLoki,
 		"\x00", as.Listing.Tag(), "\x00", as.LokiListing.Tag())
 	parsed.Lock()
 	rs, ok := parsed.m[k]
@@ -1143,7 +1143,7 @@ func (s *Server) replayedAs() rules.Replaying {
 	places := s.places.m
 	s.places.Unlock()
 	p := rules.Replaying{Late: s.cfg.Late, Scrape: s.cfg.ScrapeInterval, DataSources: ds, Kinds: kinds, Places: places,
-		NoLoki: s.cfg.Loki == "", NoGrafanaLoki: s.cfg.Loki == "" && s.cfg.Grafana == "", NoGrafanaPoints: s.cfg.NoGrafanaPoints}
+		NoLoki: s.cfg.Loki == "", NoGrafanaLoki: s.cfg.Loki == "" && s.cfg.Grafana == "", OneLoki: s.cfg.Loki != "" && s.cfg.Grafana == "", NoGrafanaPoints: s.cfg.NoGrafanaPoints}
 	s.listing.Lock()
 	p.Listing, p.LokiListing, p.Unplaced = s.listing.prom, s.listing.loki, s.listing.unplaced
 	s.listing.Unlock()

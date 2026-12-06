@@ -152,22 +152,9 @@ func TestGrafanaMixedReduceAndClassic(t *testing.T) {
 
 // The shapes still refused, each with its reason.
 func TestGrafanaMixedRefused(t *testing.T) {
-	second := `          - refId: X
-            relativeTimeRange: {from: 600, to: 0}
-            datasourceUid: other
-            model: {datasource: {type: loki, uid: other}, expr: 'sum(count_over_time({app="x"}[5m]))', queryType: instant}
-`
-	twoLokis := `          - refId: M
-            datasourceUid: __expr__
-            model: {type: math, expression: '$A + $X'}
-          - refId: C
-            datasourceUid: __expr__
-            model: {type: threshold, expression: M, conditions: [{evaluator: {type: gt, params: [3]}}]}
-`
 	logQuery := strings.Replace(mixedLoki, `sum by (app) (count_over_time({level="error"}[5m]))`, `{level="error"}`, 1)
 	fine := strings.Replace(strings.Replace(mixedLoki, "queryType: instant}", "queryType: range, step: 500ms}", 1), "from: 600, to: 0", "from: 120, to: 0", 1)
 	for name, c := range map[string]struct{ doc, want string }{
-		"two Lokis":   {mixedDoc(mixedLoki+second+mixedProm+twoLokis, "OK"), "its condition reads two Loki data sources"},
 		"a log query": {mixedDoc(logQuery+mixedProm+mixedRatio, "OK"), "query A is a log query"},
 		"a step under": {mixedDoc(fine+mixedProm+`          - refId: R
             datasourceUid: __expr__

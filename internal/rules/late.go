@@ -93,6 +93,10 @@ type Replaying struct {
 	// NoGrafanaLoki says there is no way to a Grafana rule's Loki: neither
 	// --grafana's data source proxy nor --loki.
 	NoGrafanaLoki bool
+	// OneLoki says --loki is the only way to a Loki, with no --grafana: it
+	// is one Loki, whatever data source a rule names, so a condition that
+	// reads two Loki data sources can't have each asked of its own.
+	OneLoki bool
 	// NoGrafanaPoints is --grafana-points=false: a Grafana reduce over one
 	// kind's range queries is worked out on the replay's steps, as before
 	// 0.76, not on Grafana's points (Graph.OnSteps). One over Prometheus
@@ -178,7 +182,9 @@ func (p Replaying) Apply(rs []Rule) {
 				rs[i].Graph, rs[i].Logs = g, g.Logs
 			}
 		}
-		if r := &rs[i]; r.Graph != nil && r.Unsupported == "" && p.NoGrafanaLoki && r.Graph.Together {
+		if r := &rs[i]; r.Graph != nil && r.Unsupported == "" && p.OneLoki && len(r.Graph.Lokis) > 1 {
+			r.Unsupported = fmt.Sprintf("its condition reads %d Loki data sources (%s), which one --loki can't tell apart: read the rules with --grafana to ask each through Grafana", len(r.Graph.Lokis), strings.Join(r.Graph.Lokis, ", "))
+		} else if r.Graph != nil && r.Unsupported == "" && p.NoGrafanaLoki && r.Graph.Together {
 			// The condition reads a Loki it has no way to: it can't be left
 			// as a query on another data source.
 			r.Unsupported = "its condition reads Prometheus and Loki together: read the rules with --grafana, or give --loki URL, to replay it"
