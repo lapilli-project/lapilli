@@ -96,19 +96,62 @@ func TestErrorRateOfNoRequestsFiresByNoValue(t *testing.T) {
 }
 
 // What the rule's values are, a near miss's input: a series with no value
-// has none to write, as NaN has none.
+// has none to write, as NaN has none, and an evaluation where it has none is
+// not a point of its series. The error rate over 100 for a job with
+// requests only part of the time (a rate of 10% at minutes 0, 1, 6 and 7,
+// and 0 / 0 between, a window of 3 minutes holding a number until minute 4
+// and nothing but NaN at 5, on Grafana's points) gives its value at each
+// evaluation but 5; and `is_null($R)` over the same, which has a value of 1 for none, gives
+// it at the evaluations where the series has none and nowhere else, where a
+// series carried as lost in the math would give nothing.
 func TestErrorRateValuesLeaveOutNone(t *testing.T) {
-	h, hist := errorRate(t, "Alerting", false)
-	series, err := condition(context.Background(), hist, h[0].Rules[0], t0, t0.Add(7*time.Minute), time.Minute, true, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, s := range series {
-		for _, x := range s.Samples {
-			if math.IsNaN(x.V) {
-				t.Errorf("%v at %s: %v, written as a value", s.Labels, x.T.Format("15:04"), x.V)
+	at := func(cond string) map[string][]string {
+		t.Helper()
+		rs, err := rules.Parse([]byte(`apiVersion: 1
+groups:
+  - name: g
+    rules:
+      - title: Errors
+        condition: C
+        noDataState: Alerting
+        data:
+          - {refId: A, datasourceUid: gmp, relativeTimeRange: {from: 180, to: 0}, model: {expr: errors, instant: false}}
+          - {refId: B, datasourceUid: gmp, relativeTimeRange: {from: 180, to: 0}, model: {expr: requests, instant: false}}
+          - {refId: M, datasourceUid: __expr__, model: {type: math, expression: '$A / $B'}}
+          - {refId: R, datasourceUid: __expr__, model: {type: reduce, expression: M, reducer: max, settings: {mode: dropNN}}}
+          - {refId: C, datasourceUid: __expr__, model: {type: math, expression: '` + cond + `'}}
+`))
+		if err != nil || len(rs) != 1 || rs[0].Graph == nil || rs[0].Unsupported != "" {
+			t.Fatalf("%+v %v", rs, err)
+		}
+		b := map[string]string{"job": "b"}
+		hist := history{
+			"errors":   {values(b, 1, 1, 0, 0, 0, 0, 1, 1)},
+			"requests": {values(b, 10, 10, 0, 0, 0, 0, 10, 10)},
+		}
+		series, err := condition(context.Background(), hist, rs[0], t0, t0.Add(7*time.Minute), time.Minute, true, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := map[string][]string{}
+		for _, s := range series {
+			for _, x := range s.Samples {
+				if math.IsNaN(x.V) {
+					t.Errorf("%s, %v at %s: %v, written as a value", cond, s.Labels, x.T.Format("15:04"), x.V)
+				}
+				got[s.Labels["job"]] = append(got[s.Labels["job"]], fmt.Sprintf("%d=%g", int(x.T.Sub(t0)/time.Minute), x.V))
 			}
 		}
+		return got
+	}
+	// A number over 3 minutes of 10%s: the window holds one until minute 4
+	// (the evaluation at 5 holds the NaN of minutes 2 to 5), and it is 10
+	// again from 6.
+	if got := strings.Join(at("$R * 100")["b"], " "); got != "0=10 1=10 2=10 3=10 4=10 6=10 7=10" {
+		t.Errorf("the rate's value: %s, want it at every evaluation but 5, where it has none", got)
+	}
+	if got := strings.Join(at("is_null($R)")["b"], " "); got != "5=1" {
+		t.Errorf("is_null: %s, want 5=1 alone", got)
 	}
 }
 

@@ -254,3 +254,27 @@ groups:
 		t.Errorf("firings %v, want 0-1 and 2-3", got)
 	}
 }
+
+// A sum of finite numbers past the float range is an infinity, not NaN, and
+// Grafana's mapper keeps it (MapOutput changes a NaN alone): a sum and a
+// mean (the sum over the count) of two numbers that overflow are +Inf or
+// -Inf in every mode, neither none in dropNN nor the number of replaceNN.
+func TestReduceModeKeepsInfinityPastTheRange(t *testing.T) {
+	big := math.MaxFloat64
+	for _, c := range []struct {
+		fn   string
+		vs   []float64
+		want float64
+	}{
+		{"sum", []float64{big, big}, math.Inf(1)},
+		{"mean", []float64{big, big}, math.Inf(1)},
+		{"sum", []float64{-big, -big}, math.Inf(-1)},
+	} {
+		for _, mode := range []string{"", "dropNN", "replaceNN"} {
+			v, ok := reduceMode(c.fn, mode, 7, c.vs)
+			if !ok || v != c.want {
+				t.Errorf("%s of %v in mode %q: %v (%v), want %v", c.fn, c.vs, mode, v, ok, c.want)
+			}
+		}
+	}
+}
