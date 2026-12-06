@@ -271,14 +271,14 @@ func TestOneKindPastTheBound(t *testing.T) {
 	spec := oneSpec{interval: "1m", window: 600, reducer: "max", cond: `{type: threshold, expression: D, conditions: [{evaluator: {type: gt, params: [0]}}]}`}
 	to := t0.Add(5 * time.Minute)
 	steps := spec.rule(t, rules.Replaying{NoGrafanaPoints: true})
-	ranSteps, onSteps := Run(context.Background(), many(300), one([]rules.Rule{steps}), t0, to, time.Minute, 1)
+	ranSteps, onSteps := Run(context.Background(), newCapped(many(300), 1_000_000), one([]rules.Rule{steps}), t0, to, time.Minute, 1)
 	if ranSteps[0].OnSteps != "" || ranSteps[0].Unsupported != "" || len(onSteps) != 300 {
 		t.Fatalf("on steps by the option: %q %q, %d firings", ranSteps[0].OnSteps, ranSteps[0].Unsupported, len(onSteps))
 	}
 	// Two rules alike share their requests; each falls back.
 	a, b := spec.rule(t, rules.Replaying{}), spec.rule(t, rules.Replaying{})
 	a.Name, b.Name, b.UID = "A", "B", "ok2"
-	h := many(300)
+	h := newCapped(many(300), 1_000_000)
 	ran, fs := Run(context.Background(), h, one([]rules.Rule{a, b}), t0, to, time.Minute, 2)
 	if len(ran) != 2 || len(fs) != 600 {
 		t.Fatalf("%d rules, %d firings, want 2 and 600: %+v", len(ran), len(fs), ran)

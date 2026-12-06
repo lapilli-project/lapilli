@@ -472,8 +472,9 @@ const (
 
 // OnStepsBound is why a rule's reduces of one kind's range queries were
 // worked out on the replay's steps: Grafana's points passed the bound on
-// one evaluation's math at some evaluation.
-const OnStepsBound = "Grafana's points passed the bound on one evaluation's math (a tenth of --max-samples, at least 100,000 items), so its reduces over one kind's range queries were worked out on the replay's steps, as before 0.76; raise --max-samples to replay it on Grafana's points"
+// one evaluation's math at some evaluation, or a batch's answers passed
+// --max-samples.
+const OnStepsBound = "Grafana's points passed the bound on one evaluation's math (a tenth of --max-samples, at least 100,000 items) or on a batch's answers (--max-samples), so its reduces over one kind's range queries were worked out on the replay's steps, as before 0.76; raise --max-samples to replay it on Grafana's points (a longer --step doesn't change what a batch asks)"
 
 // Errored is how many evaluations of a Grafana rule ended in Grafana's
 // Error, and why the first did.

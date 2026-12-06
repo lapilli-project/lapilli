@@ -141,6 +141,7 @@ func Run(ctx context.Context, h History, versions []Version, from, to time.Time,
 // and the sets share their requests too: to set one set of rules beside
 // another.
 func RunEach(ctx context.Context, h History, sets [][]Version, from, to time.Time, step time.Duration, parallel int) ([][]rules.Rule, [][]firing.Firing) {
+	ctx = withOnSteps(ctx)
 	var runs [][]stint
 	var setOf []int
 	for i, versions := range sets {
@@ -296,6 +297,7 @@ func RunEach(ctx context.Context, h History, sets [][]Version, from, to time.Tim
 // WithFor replays a rule over [from, to] with each of several "for"s in
 // place of its own, asking for its history once.
 func WithFor(ctx context.Context, h History, r rules.Rule, fors []time.Duration, from, to time.Time, step time.Duration) (map[time.Duration][]firing.Firing, error) {
+	ctx = withOnSteps(ctx)
 	if len(fors) == 0 || r.Unsupported != "" {
 		return nil, nil
 	}
@@ -359,6 +361,7 @@ func WithFor(ctx context.Context, h History, r rules.Rule, fors []time.Duration,
 // from its first evaluation that held to after its last. One still holding
 // at to ends there.
 func Held(ctx context.Context, h History, r rules.Rule, from, to time.Time, step time.Duration) ([]firing.Firing, error) {
+	ctx = withOnSteps(ctx)
 	if r.Unsupported != "" {
 		return nil, nil
 	}
@@ -742,6 +745,8 @@ func noteOnSteps(ctx context.Context, why string) {
 type pastBound struct {
 	at  time.Time
 	err error
+	// samples says it is a batch's answers past --max-samples, not the math.
+	samples bool
 }
 
 func (p *pastBound) Error() string {
@@ -882,6 +887,7 @@ func evaluated(r rules.Rule, series []prom.Series, step, every time.Duration) ([
 // returns no more than that; a Grafana rule's value is worked out and the
 // rest left out. A bound whose values can't be read has none.
 func Values(ctx context.Context, h History, r rules.Rule, b rules.Bound, from, to time.Time, step time.Duration) ([]prom.Series, error) {
+	ctx = withOnSteps(ctx)
 	ask, ok := r.ValueOf(b)
 	if !ok || ask.Unsupported != "" {
 		return nil, nil
@@ -944,6 +950,7 @@ func NoData(ctx context.Context, h History, r rules.Rule, from, to time.Time, st
 // followed it within keep_firing_for (firing.After). Firings still on at to
 // have no End.
 func Fired(ctx context.Context, h History, r rules.Rule, from, to time.Time, step time.Duration) (all, known []firing.Firing, err error) {
+	ctx = withOnSteps(ctx)
 	if r.Unsupported != "" {
 		return nil, nil, nil
 	}
@@ -1376,21 +1383,107 @@ func condition(ctx context.Context, h History, r rules.Rule, from, to time.Time,
 		return evaluate(ctx, h, r, from, to, step, values, warm)
 	}
 	// A reduce of one kind's range queries is worked out on Grafana's
-	// points, which can pass the bound on one evaluation's math (a rule of
-	// many series): the rule is then worked out again, from its start, on
-	// the replay's steps, once, and says so. What the first try noted (a
+	// points, which can pass a bound (one evaluation's math, or a batch's
+	// answers past --max-samples): the rule is then worked out again, from
+	// its start, on the replay's steps, and says so, and later calls for
+	// the same rule go straight to its steps. What the first try noted (a
 	// failed query, Grafana's errors) is let go with it.
+	memo := onStepsOf(ctx)
+	id := identityOf(r)
+	if memo.has(id) {
+		noteOnSteps(ctx, rules.OnStepsBound)
+		r.Graph = r.Graph.OnSteps()
+		return evaluate(ctx, h, r, from, to, step, values, warm)
+	}
 	parent, _ := ctx.Value(failedKey{}).(*failedRefs)
 	first := &failedRefs{refs: map[string]bool{}}
 	series, err := evaluate(context.WithValue(ctx, failedKey{}, first), h, r, from, to, step, values, warm)
-	var past *pastBound
-	if !errors.As(err, &past) || ctx.Err() != nil {
+	if !pastTheBound(err, r.Graph) || ctx.Err() != nil {
 		parent.absorb(first)
 		return series, err
 	}
+	memo.set(id)
 	noteOnSteps(ctx, rules.OnStepsBound)
 	r.Graph = r.Graph.OnSteps()
 	return evaluate(ctx, h, r, from, to, step, values, warm)
+}
+
+// pastTheBound reports whether err, of a rule's evaluation on Grafana's
+// points, is one it has its steps to fall back to: a reduce of one kind's
+// range queries past the bound on one evaluation's math or a batch's
+// answers past --max-samples (a pastBound); and, for a rule with no reduce
+// over two kinds, any math of the evaluation past the bound, which the
+// reduce's items counted against.
+func pastTheBound(err error, g *rules.Graph) bool {
+	var past *pastBound
+	switch {
+	case err == nil:
+		return false
+	case errors.As(err, &past):
+		return !past.samples || !twoKinds(g)
+	}
+	return errors.Is(err, sse.ErrTooMany) && !twoKinds(g)
+}
+
+// twoKinds reports whether a Grafana rule has a reduce over Prometheus and
+// Loki points together, which has no steps to fall back to.
+func twoKinds(g *rules.Graph) bool {
+	for _, st := range g.Steps {
+		if st.Reduce != nil && len(st.Reduce.Paired) > 0 && !st.Reduce.OneKind {
+			return true
+		}
+	}
+	return false
+}
+
+// onStepsKey is where a replay's context keeps which rules were worked out
+// on the replay's steps.
+type onStepsKey struct{}
+
+// onStepsMemo is the rules a replay found past the bound on Grafana's
+// points, by their identity: a later call for one (WithFor, Held, a sweep,
+// Values) goes straight to its steps.
+type onStepsMemo struct {
+	mu sync.Mutex
+	on map[string]bool
+}
+
+// withOnSteps is ctx with a memo of its own, unless it has one: one a
+// replay's entry point sets, so its calls share it.
+func withOnSteps(ctx context.Context) context.Context {
+	if _, ok := ctx.Value(onStepsKey{}).(*onStepsMemo); ok {
+		return ctx
+	}
+	return context.WithValue(ctx, onStepsKey{}, &onStepsMemo{on: map[string]bool{}})
+}
+
+func onStepsOf(ctx context.Context) *onStepsMemo {
+	m, _ := ctx.Value(onStepsKey{}).(*onStepsMemo)
+	return m
+}
+
+func (m *onStepsMemo) has(id string) bool {
+	if m == nil {
+		return false
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.on[id]
+}
+
+func (m *onStepsMemo) set(id string) {
+	if m == nil {
+		return
+	}
+	m.mu.Lock()
+	m.on[id] = true
+	m.mu.Unlock()
+}
+
+// identityOf is a rule as a replay tells it from another: where it is, its
+// name and its version.
+func identityOf(r rules.Rule) string {
+	return strings.Join([]string{r.Namespace, r.Group, r.Name, r.UID, r.Digest, r.Late.String()}, "\x00")
 }
 
 // onePoints reports whether a Grafana rule has a reduce of one kind's range
