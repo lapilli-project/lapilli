@@ -1255,3 +1255,61 @@ each reducer and mode against what Grafana's reducers give
 a NaN for part of each cycle: never fires where the subquery would) and
 `PmDropNNDirect` (a `dropNN` `max` straight over `x / x`, firing by no value
 where the window is all NaN).
+
+**As built (a reduce straight over a range query, in its mode).** As
+designed, with these differences, each read against Grafana 13.3.2's
+`pkg/expr/mathexp/reduce.go` and `commands.go`. The source and the design
+agree on every reducer and mode in the table (the engine test below has each
+against its own copy of the source's reducers, over a window of numbers, NaN,
+`+Inf` and `-Inf`, a window of NaN alone and one with no number left), so no
+row of the table changed. What the design left open is written out as it was
+built:
+
+- `rules.Ask` has `Direct` (a Grafana reduce expression straight over a
+  Prometheus range query, as against a classic condition's reducer, whose
+  `max_over_time` is as it was), `Mode` and `Replace`. Strict `max` and `min`
+  can't be told from a classic condition's by `Fn` alone, which is why
+  `Direct` is a field and not read off the mode. A reduce falls back to a
+  subquery from a moved grid (`Folded`) with the same fields.
+- `sum` is the `count` row with `sum_over_time` in place of
+  `count_over_time` over the finite points, and the same `* 0` for a window
+  with none. Every reducer is the one named in place of `avg_over_time`.
+- A `last` is asked as `last` always was, the query's own value at the
+  evaluation, or else the window's last, over the points that are numbers
+  (`dropNN`) or replaced (`replaceNN`): `F or last_over_time(F S) or
+  count_over_time((q)S) * NaN` for `dropNN`. The design's `avg_over_time`
+  form for `last` would have given up the newest number the strict `last`
+  reads.
+- The replay reads a NaN answer of any `dropNN` ask as none, `sum` and
+  `count` too (a sum of finite numbers past the float range is NaN in
+  Grafana, and none after `MapOutput`), and of a `replaceNN` ask as its
+  number. A Loki reduce gives none from `logReduceMany` for a window of
+  points with none finite in `dropNN` mode (`mean`, `min`, `max`, `last`);
+  `count` and `sum` were 0 already (`reduceMode` agreed with the source for
+  every other cell), and a classic condition's reducers still leave the
+  series out.
+- The ask names Grafana's step and window as before (`Ask.window`), so a
+  `Counts` ask is still at `Res`. `Plan` and the requests are one query an
+  ask, as now (`TestDirectIsOneQueryAMode`). What read an ask's PromQL as
+  text: the notification checks took the query under the fold with a pattern
+  that read `max_over_time((q)[w])`, and now read the ask's own expression
+  (`internal/content`); the port's checks, the rule comparison (which holds
+  the mode and number from the rule's nodes) and `test/parsediff`'s gate
+  (`Taken`, run on every row) take the new texts; a query a reduce is asked
+  with is longer, three times its expression at most (strict `max`, `last`
+  in `dropNN` mode); no bound on an ask's text was found (the 16 KiB of
+  `ReadExpr` and the near misses is of what a rule wrote, not of an ask).
+- Tests. `internal/rules`: each row's PromQL, pinned, and the mode read from
+  a rule, for a subquery and for a fallback. `internal/replay`: a `dropNN`
+  `max` over a window of NaN alone fires by no value for that series alone
+  (`noDataState: Alerting`), a `replaceNN` one on its number, a strict `max`
+  over a NaN not at all; `TestLogReduceMode` for the Loki cells; the plan and
+  the requests of every row equal a strict `sum`'s. `test/parsediff`
+  (`TestDirectReduceOnPrometheusEngine`): all 18 rows on Prometheus 3's
+  engine against the oracle, none being NaN in the engine's answer for the
+  `dropNN` rows; Prometheus 2's subqueries, which hold their start, were not
+  run. The two recordings with a strict `max` of `fv_spiky`
+  (`testdata/grafana-13.3.*-scraped`) hold the new text as the key of the
+  answer the old one had (no NaN in the series, so both give the same
+  answer): they were not recorded again. `test/e2e/loki.sh` has
+  `PmStrictMaxNaN` and `PmDropNNDirect`, neither run at the time of writing.

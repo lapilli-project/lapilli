@@ -218,10 +218,11 @@ backtest port counts. Still to do:
   series alone in Grafana, beside the others' states, and so is any result of
   none (Grafana's math keeps a nil value through its steps): carried through
   math, thresholds and the paired reduce, where it was only for the reduce
-  or a threshold over it. Still to do: a reduce straight over a Loki range
-  query in `dropNN` mode leaves such a series out of what it asks for, and
-  a straight reduce over a Prometheus range query is a subquery, which has
-  no mode.
+  or a threshold over it. A reduce straight over a Loki range query in
+  `dropNN` mode leaves such a series no value too, and one straight over a
+  Prometheus range query is asked in its mode, as PromQL that gives
+  Grafana's answer ([docs/design/states.md](docs/design/states.md), 9). Still
+  to do: the `median` reducer, which isn't replayed.
 - Metrics whose lateness varies. `--late` is one delay; a gap the live rule
   saw, filled in a minute later, isn't in history at all.
 - A ruler started within an interval of a period's start: a placed group

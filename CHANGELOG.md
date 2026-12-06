@@ -108,6 +108,21 @@ Before upgrading:
   - a reduce straight over a Prometheus range query with a `utcOffsetSec` its
     step doesn't divide (a 7s step and an hour's offset) is on the grid the
     offset moves, not the epoch's, so it can fire, or stop firing;
+  - a `max` or `min` reduce straight over a Prometheus range query, in the
+    default mode, is NaN when its window holds a NaN, as Grafana's, so it no
+    longer fires on the other points of that window (an error rate over a
+    stretch of no requests, 0 / 0, reduced by `max` over a threshold: it
+    fired on the window's numbers, and doesn't);
+  - a reduce straight over a Prometheus range query in `dropNN` mode leaves
+    NaN and infinities out, and a window with no number left has no value
+    (`mean`, `min`, `max`, `last`: NoData for that series alone, which
+    `noDataState: Alerting` fires) or is 0 (`count`, `sum`), as Grafana's;
+    one in `replaceNN` mode puts its number in place of them, which it only
+    read before, so such a rule can fire, or stop firing;
+  - a reduce straight over a Loki range query in `dropNN` mode, over a
+    window with points and no number among them, has no value (`mean`,
+    `min`, `max`, `last`) where it was left out, so it fires on no value with
+    `noDataState: Alerting`;
   - the memory a math step is estimated at, for `--grafana-math-limit`,
     counts a range query's points at its step, both ends in, not at its
     scrape interval or its step, whichever is longer, and 88 bytes more for
@@ -583,6 +598,22 @@ Before upgrading:
 
 ### Fixed
 
+- A reduce straight over a Prometheus range query is asked in its mode, as
+  one query still, so that Prometheus reduces near its data and the requests
+  are as many as before. It was the plain subquery (`max_over_time` and the
+  others of it), which has no mode and differs from Grafana where the window
+  holds a NaN or an infinity: a strict `max` or `min` passed over a NaN where
+  Grafana's is NaN; `dropNN` counted and summed the NaN and infinities it
+  leaves out, and gave a window with none left a NaN, or the infinity, or the
+  most of the rest, where Grafana has no value; `replaceNN` replaced
+  nothing. Each reducer and mode is asked as PromQL that gives Grafana's
+  answer, and the replay reads a NaN answer of a `dropNN` ask as no value
+  and of a `replaceNN` one as its number (`docs/design/states.md`, 9). Strict
+  `sum`, `mean`, `count` and `last` are asked as they were.
+- A reduce straight over a Loki range query in `dropNN` mode, over a window
+  with points and no number among them, has no value (`mean`, `min`, `max`,
+  `last`), where its series was left out of the answer; `count` and `sum`
+  are 0, as they were.
 - A reduce straight over a Prometheus range query with a `utcOffsetSec` its
   step doesn't divide (an `interval` of 7s with an hour's offset) is on
   Grafana's grid, the step's multiples less the offset. It was a subquery,
