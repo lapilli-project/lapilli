@@ -1179,3 +1179,24 @@ passes, and `noDataState: Alerting`: it fires only where the window is all
 NaN, by no value), `PmIsNull` (`is_null($B)` over a strict reduce of NaN:
 never fires, where the replay's `is_null` of NaN would) and `LkNone` (the paired reduce over a
 Prometheus and a Loki query in `dropNN` mode).
+
+**As built.** As designed, with these differences. Grafana's source (the
+`pkg/expr/mathexp` and `pkg/expr/classic` of the version read) won where it
+and the design disagreed: a window of a reduce over a range query holds both
+its ends, so a `dropNN` reduce over points `5-6` reads one more point than
+over the replay's steps (`4-6`), and the design's "worked out on the steps"
+for one kind is now "on Grafana's points" (`--grafana-points=false` keeps the
+steps). `null()` was read already as a call; `nan()`, `inf()` and `infn()`
+are read with it, as constants, as Grafana's. Binary math tests none before
+the `||` and `&&` short circuits, as Grafana's nil test comes first. A
+threshold of none is none through the unload evaluator too, while a NaN
+fails the evaluator (0, and 1 inverted). Values mode leaves a none out, as it
+did NaN. Classic conditions are unchanged: Grafana's classic reducers read
+raw query series with their own `nilOrNaN`. Not carried: a reduce straight
+over a Loki or a Prometheus range query in `dropNN` mode (it is folded into
+the query asked of the history, which leaves a series with nothing out, not
+none), and the `median` reducer, which is still not replayed. A reduce of
+one kind that is a direct reduce on a moved grid is on points in `dropNN`
+mode too (the exclusion of that mode is gone). `test/e2e/loki.sh` has the
+three rules named above, none of them run at the time of writing.
+

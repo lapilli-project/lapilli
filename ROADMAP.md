@@ -147,8 +147,8 @@ counting a range query's points at its step, both ends in, and 88 bytes a
 point more where both sides are series (0.76,
 [docs/design/loki.md](docs/design/loki.md); `test/e2e/loki.sh` has `PmMathSum`,
 `PmMathCount` and `LkMathSum`). What stays on the replay's steps, not refused:
-a step under a second, a reduce in `dropNN` mode and an offset Grafana fails
-the query on, for one kind; and a rule past a bound, on one evaluation's math
+a step under a second and an offset Grafana fails the query on, for one kind
+(a reduce in `dropNN` mode is on points too); and a rule past a bound, on one evaluation's math
 (a tenth of `--max-samples`) or on a batch's answers (`--max-samples`, about
 1,000 series at the default), worked out again on steps with a note beside it,
 and left out of `--compare` where only one of its versions was. On points a
@@ -192,8 +192,10 @@ backtest port counts. Still to do:
   the points paired by time as Grafana pairs them, and the reduce taken over
   them), checked against a real Grafana and Loki in `test/e2e/loki.sh` and
   in those measurements. That reduce still isn't replayed when a query's
-  step is under a second, when the reduce is in `dropNN` mode, with two
-  Lokis, a log query or no way to the Loki. Still to do: a Loki group's
+  step is under a second, with a log query or with no way to the Loki (a
+  reduce in `dropNN` mode, and two Lokis in one condition, are replayed
+  since: a value of none, and each query asked of its own data source, with
+  `--grafana`; with one `--loki` two data sources are listed). Still to do: a Loki group's
   fraction of a
   second, and instant queries an evaluation for a short `--check-replay`,
   which would see exactly what the ruler saw. A Loki ruler's rules are
@@ -213,10 +215,13 @@ backtest port counts. Still to do:
   for every rule judged so; and those `--check-grafana`'s Grafana runs from
   files.
 - A reduce in `dropNN` mode that leaves a series no value is NoData for that
-  series alone in Grafana, beside the others' states: carried when the
-  condition is the reduce or a threshold over it, not through math (Grafana's
-  math keeps a value of none through its steps, which Lapilli's doesn't
-  hold), nor for a paired reduce, which is still refused.
+  series alone in Grafana, beside the others' states, and so is any result of
+  none (Grafana's math keeps a nil value through its steps): carried through
+  math, thresholds and the paired reduce, where it was only for the reduce
+  or a threshold over it. Still to do: a reduce straight over a Loki range
+  query in `dropNN` mode leaves such a series out of what it asks for, and
+  a straight reduce over a Prometheus range query is a subquery, which has
+  no mode.
 - Metrics whose lateness varies. `--late` is one delay; a gap the live rule
   saw, filled in a minute later, isn't in history at all.
 - A ruler started within an interval of a period's start: a placed group

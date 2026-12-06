@@ -1279,6 +1279,20 @@ second Loki data source provisioned with its own uid on the same Loki
 (`LkTwoLokis`: the shop's errors on one, the cart's on the other, math
 over both, as `LkMixed` is over Prometheus and Loki).
 
+**As built.** `Graph.Lokis` holds the uids of the Loki queries when there
+are two or more, and a condition with no PromQL query puts the first Loki
+query by refId as `Graph.Logs`, the history the rule is replayed on; every
+other Loki query is `Aside` by its uid, so `Plan` and `Run` ask each data
+source of its own and `Plan` names them `grafana/<uid>`. A reduce over such
+a query is as aside as the query. Where the rules are read from files with
+one `--loki` and no `--grafana`, `Replaying.OneLoki` is set and the rule is
+listed with the reason naming the data sources and saying to read the rules
+with `--grafana`, as one Loki address can't tell them apart (the design had
+this as a refusal for every case; with `--grafana` none is). `serve` and
+the preflight set it the same way. `test/e2e/loki.sh` provisions a second
+data source (uid `loki2`) of the same Loki for `LkTwoLokis`, not run at the
+time of writing.
+
 ## Not done, and why
 
 - **A reduce or threshold over range queries of both kinds**: Grafana pairs
