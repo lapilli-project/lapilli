@@ -3,6 +3,7 @@ package parsediff
 import (
 	"context"
 	"fmt"
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -18,17 +19,24 @@ import (
 // three minutes: 5 against 10). Each ask the replay writes for a median,
 // with the scrape interval known, is run on Prometheus's engine against the
 // oracle's Median over the engine's own 1s range query of the same series
-// (docs/design/states.md, 2 and 10).
+// (docs/design/states.md, 2 and 10). A mean is the same, and asked so too
+// (section 11): over a ramp or a spike of a series scraped each minute, the
+// mean of the samples held for a minute each differs from the mean of the
+// samples alone.
 
 // medianRule is a rule over `m`, a window of five minutes, Grafana's 1s
 // points, evaluated every interval, its reduce (or classic condition's
-// reducer) the median, in mode, read from its YAML with the scrape interval
-// known.
-func medianRule(t *testing.T, classic bool, mode string, interval, scrape time.Duration) (rules.Rule, string) {
+// reducer) fn (median or mean; a classic one's is avg), in mode, read from
+// its YAML with the scrape interval known.
+func medianRule(t *testing.T, fn string, classic bool, mode string, interval, scrape time.Duration) (rules.Rule, string) {
 	t.Helper()
-	second := `{refId: B, datasourceUid: __expr__, model: {type: reduce, expression: A, reducer: median, settings: {mode: "` + mode + `"}}}`
+	second := `{refId: B, datasourceUid: __expr__, model: {type: reduce, expression: A, reducer: ` + fn + `, settings: {mode: "` + mode + `"}}}`
 	if classic {
-		second = `{refId: B, datasourceUid: __expr__, model: {type: classic_conditions, conditions: [{evaluator: {type: gt, params: [7]}, operator: {type: and}, query: {params: [A]}, reducer: {type: median}}]}}`
+		ct := map[string]string{"mean": "avg"}[fn]
+		if ct == "" {
+			ct = fn
+		}
+		second = `{refId: B, datasourceUid: __expr__, model: {type: classic_conditions, conditions: [{evaluator: {type: gt, params: [7]}, operator: {type: and}, query: {params: [A]}, reducer: {type: ` + ct + `}}]}}`
 	}
 	rs, err := rules.Parse([]byte(fmt.Sprintf(`apiVersion: 1
 groups:
@@ -53,7 +61,14 @@ groups:
 	return r, ref
 }
 
-func TestMedianAskedAtGrafanasStepOnPrometheusEngine(t *testing.T) {
+func TestMedianAskedAtGrafanasStepOnPrometheusEngine(t *testing.T) { askedAtGrafanasStep(t, "median") }
+
+// A mean, straight over the query in each mode and as a classic condition's
+// avg, is asked at Grafana's 1s as a median is: Grafana's mean weighs each
+// sample by the seconds it was the newest.
+func TestMeanAskedAtGrafanasStepOnPrometheusEngine(t *testing.T) { askedAtGrafanasStep(t, "mean") }
+
+func askedAtGrafanasStep(t *testing.T, fn string) {
 	flat := func(n int, v string) []string {
 		out := make([]string, n)
 		for i := range out {
@@ -89,10 +104,10 @@ func TestMedianAskedAtGrafanasStepOnPrometheusEngine(t *testing.T) {
 			for _, interval := range []time.Duration{time.Minute, 10 * time.Second} {
 				name := sc.name + "/" + c.name + "/every " + interval.String()
 				t.Run(name, func(t *testing.T) {
-					r, ref := medianRule(t, c.classic, c.mode, interval, time.Minute)
+					r, ref := medianRule(t, fn, c.classic, c.mode, interval, time.Minute)
 					expr, _ := r.Graph.Expr(ref, r.AskStep(ref))
 					if !strings.Contains(expr, ":1s]") {
-						t.Errorf("a median isn't asked at Grafana's 1s: %s", expr)
+						t.Errorf("a %s isn't asked at Grafana's 1s: %s", fn, expr)
 					}
 					n := 0
 					for ts := int64(360); ts <= int64(60*len(sc.vals))-60; ts += int64(interval / time.Second) {
@@ -119,9 +134,11 @@ func TestMedianAskedAtGrafanasStepOnPrometheusEngine(t *testing.T) {
 						for _, p := range mat[0].Floats {
 							pts = append(pts, p.F)
 						}
-						want, _ := grafanaReduce("median", c.mode, 7, pts)
-						if got := vec[0].F; !same(got, want) {
-							t.Errorf("at %ds: the replay's ask gives %v, Grafana's median of %d points %v\n%s", ts, got, len(pts), want, expr)
+						want, _ := grafanaReduce(fn, c.mode, 7, pts)
+						// A sum over 301 points differs in the last bits by
+						// the order it is added in.
+						if got := vec[0].F; !same(got, want) && math.Abs(got-want) > 1e-9*math.Max(1, math.Abs(want)) {
+							t.Errorf("at %ds: the replay's ask gives %v, Grafana's %s of %d points %v\n%s", ts, got, fn, len(pts), want, expr)
 						}
 						n++
 					}
