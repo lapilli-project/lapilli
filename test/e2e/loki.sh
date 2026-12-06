@@ -120,6 +120,9 @@ apiVersion: 1
 datasources:
   - {name: Prometheus, type: prometheus, uid: prom, url: "http://$p-prom:9090", access: proxy, jsonData: {prometheusType: Prometheus}}
   - {name: Loki, type: loki, uid: loki, url: "http://$p-loki:3100", access: proxy}
+  # A second data source of the same Loki, with a uid of its own: a condition
+  # reading both is two Loki data sources, as Grafana tells them (LkTwoLokis).
+  - {name: Loki Two, type: loki, uid: loki2, url: "http://$p-loki:3100", access: proxy}
   - {name: Orders, type: mysql, uid: orders, url: "mysql:3306", access: proxy}
 YAML
 # Grafana's rules, as its editor writes them: instant and range queries,
@@ -128,6 +131,11 @@ YAML
 query() { # refId, LogQL, queryType, window in seconds
   jq -nc --arg r "$1" --arg e "$2" --arg q "$3" --argjson f "$4" '{refId: $r, queryType: $q, relativeTimeRange: {from: $f, to: 0},
     datasourceUid: "loki", model: {expr: $e, queryType: $q, refId: $r, intervalMs: 1000, maxDataPoints: 43200}}'
+}
+# queryon: query, on the Loki data source with the uid $1.
+queryon() { # uid, refId, LogQL, queryType, window in seconds
+  jq -nc --arg u "$1" --arg r "$2" --arg e "$3" --arg q "$4" --argjson f "$5" '{refId: $r, queryType: $q, relativeTimeRange: {from: $f, to: 0},
+    datasourceUid: $u, model: {expr: $e, queryType: $q, refId: $r, intervalMs: 1000, maxDataPoints: 43200}}'
 }
 # late: a Loki range query whose window ends some seconds before the
 # evaluation, at a step of its own: off the step's grid when those seconds
@@ -334,6 +342,53 @@ cart='sum(count_over_time({app="cart", level="error"}[30s]))'
   # its end, for 70s of every 180s. Over the replay's steps it is 6, never.
   rule LkMathSum E OK 0s "$(query A "$errors" range 60)" \
     "$(step C '{"type":"math","expression":"$A > 0"}')" "$(reduce D C sum)" "$(threshold E D 30)"
+  # A reduce in dropNN mode that leaves a series nothing has no value, which
+  # is none to Grafana's math, not NaN (docs/design/states.md, section 9).
+  # x is 0 for the first 120s of every 240s and else 1, so $A / $A is 0 / 0,
+  # NaN, for those 120s and 1 for the rest. A reduce over 60s at 1s (61
+  # points, both ends in) in dropNN mode drops the NaN: its max is 1 wherever
+  # the window holds a 1, and has no value where it holds only NaN, which is
+  # for an evaluation 60s to 119s into the cycle (the window from 0s to 60s
+  # up to the one from 59s to 119s; at 120s it holds a 1). $B * 2 > 3 is 0
+  # for a 1 (2 is not above 3) and none for none: Normal except by no value,
+  # and noDataState Alerting makes that Alerting. So it fires only for the
+  # evaluations 60s to 119s into each 240s, by no value; a replay that lost
+  # the series in the math would never fire.
+  rule PmNone C Alerting 0s "$(promx A 'vector(time() % 240 >= bool 120)' range 60)" \
+    "$(step M '{"type":"math","expression":"$A / $A"}')" \
+    "$(step B '{"type":"reduce","expression":"M","reducer":"max","settings":{"mode":"dropNN"}}')" \
+    "$(step C '{"type":"math","expression":"$B * 2 > 3"}')"
+  # is_null is 1 for none and 0 for NaN. A strict reduce (its mode is the
+  # default) of a series that is NaN throughout, max over 60s, is NaN, not
+  # none, so is_null($B) is 0 at every evaluation and the rule never fires;
+  # is_nan would be 1 (checked below: it fires neither way).
+  rule PmIsNull C Alerting 0s "$(promx A 'vector(0) / vector(0)' range 60)" \
+    "$(step M '{"type":"math","expression":"$A * 1"}')" "$(reduce B M max)" \
+    "$(step C '{"type":"math","expression":"is_null($B)"}')"
+  # The paired reduce in dropNN mode, over a Prometheus and a Loki query
+  # together (docs/design/loki.md): LkMixedPairedNaN with its max in dropNN
+  # mode. The shop's info lines are 30 in every window, so $A * $B is that
+  # where $B is 1 (the first 150s of every 300s) and NaN else. Over 60s at
+  # 1s (both ends in) the window holds a 1 until 60s after the cycle's 150s,
+  # and only NaN from 210s to 300s into it, when the max in dropNN mode has
+  # no value: $D > 1000 is 0 for a number and none for none, so the rule is
+  # Alerting by no data from 210s to 300s into each 300s and Normal else. A
+  # strict max would be NaN from 150s, and Alerting from then on.
+  rule LkNone E Alerting 0s "$(query A "$info" range 60)" "$(promx B "$nan" range 60)" \
+    "$(step C '{"type":"math","expression":"$A * $B"}')" \
+    "$(step D '{"type":"reduce","expression":"C","reducer":"max","settings":{"mode":"dropNN"}}')" \
+    "$(step E '{"type":"math","expression":"$D > 1000"}')"
+  # Two Loki data sources, one Loki (Grafana asks each of its own, by uid): the
+  # shop's errors on one and the cart's on the other, math over both, as
+  # LkMixed is over Prometheus and Loki. Each is 0 where it has no lines
+  # (or vector(0)), so both are always there to pair. The shop's errors, two
+  # a second for 40s of every 180s, count over 30s: above 20 for about 50s of
+  # each 180s; the cart's, one a second for 60s of every 300s: above 20 for
+  # about 50s of each 300s. Either is enough for ||, so it fires for those
+  # 50s of each, of which a period of six minutes holds at least two of the
+  # shop's and one of the cart's.
+  rule LkTwoLokis C OK 0s "$(queryon loki A "$errors or vector(0)" instant 600)" "$(queryon loki2 X "$cart or vector(0)" instant 600)" \
+    "$(step C '{"type":"math","expression":"$A > 20 || $X > 20"}')"
   # A threshold on a range query: Grafana's evaluation errors ("only reduced
   # data can be alerted on"), which isn't replayed: listed.
   rule LkSeries B OK 0s "$(query A "$errors" range 60)" "$(threshold B A 10)"
@@ -460,10 +515,10 @@ done
 if [ "$(jq '.errors_left_out.LkSeries // 0' <<<"$out")" -gt 0 ]; then echo "ok: LkSeries is in Grafana's error state"; else echo "FAILED: LkSeries isn't in Grafana's error state"; fail=1; fi
 # The classic conditions over Loki and the rules with a Loki query beside
 # their condition are replayed, none listed as not.
-if grep -E "^ *(LkClassic|LkBeside|LkMixed|LkMathSum|PmOne|PmRepeated|PmName|PmHysteresis|PmFactor|PmMath)[A-Za-z]*:" <<<"$listed"; then echo "FAILED: listed, not replayed"; fail=1; else echo "ok: classic and beside rules replayed"; fi
+if grep -E "^ *(LkClassic|LkBeside|LkMixed|LkMathSum|LkNone|LkTwoLokis|PmOne|PmRepeated|PmName|PmHysteresis|PmFactor|PmMath|PmNone|PmIsNull)[A-Za-z]*:" <<<"$listed"; then echo "FAILED: listed, not replayed"; fail=1; else echo "ok: classic and beside rules replayed"; fi
 for name in LkClassicMax LkClassicMin LkClassicNoValue LkClassicPercentDiff LkClassicNoData LkClassicLogicOr LkBeside LkBesideRange LkBesideOK \
   LkMixed LkMixedRatio LkMixedBare LkMixedOne LkMixedClassic LkMixedReduced LkMixedInstantClassic LkMixedLate LkMixedNoData \
-  LkMixedPairedSteps LkMixedPairedFew LkMixedPairedNone LkMixedPairedDefault LkMixedPairedNaN LkMixedPairedOffset PmOne PmRepeatedAlerting PmNameSelector PmHysteresis PmFactor PmMathSum PmMathCount LkMathSum; do
+  LkMixedPairedSteps LkMixedPairedFew LkMixedPairedNone LkMixedPairedDefault LkMixedPairedNaN LkMixedPairedOffset PmOne PmRepeatedAlerting PmNameSelector PmHysteresis PmFactor PmMathSum PmMathCount LkMathSum PmNone LkNone LkTwoLokis; do
   n=$(jq --arg n "$name" '[.rules[] | select(.rule == $n)] | length' <<<"$out")
   if [ "$n" = 1 ]; then echo "ok: $name checked"; else echo "FAILED: $name not in the check"; fail=1; fi
 done
@@ -472,6 +527,11 @@ done
 # as not replayed, above).
 n=$(jq '[.rules[] | select(.rule == "PmRepeatedOK")] | length' <<<"$out")
 if [ "$n" = 0 ] && [ "$(jq .silent <<<"$out")" -gt 0 ]; then echo "ok: PmRepeatedOK fired neither way"; else echo "FAILED: PmRepeatedOK fired"; jq -c '.rules[] | select(.rule == "PmRepeatedOK")' <<<"$out"; fail=1; fi
+
+# PmIsNull never fires in Grafana: is_null of a NaN is 0, where the replay's
+# is_nan would fire it at every evaluation.
+n=$(jq '[.rules[] | select(.rule == "PmIsNull")] | length' <<<"$out")
+if [ "$n" = 0 ]; then echo "ok: PmIsNull fired neither way"; else echo "FAILED: PmIsNull fired"; jq -c '.rules[] | select(.rule == "PmIsNull")' <<<"$out"; fail=1; fi
 
 missed_say "Loki Grafana" "$missed_in"
 if [ "$fail" != 0 ]; then
