@@ -198,6 +198,25 @@ cart='sum(count_over_time({app="cart", level="error"}[30s]))'
   rule LkRangeMax C OK 0s "$(query A "$errors" range 120)" "$(reduce B A max)" "$(threshold C B 50)"
   rule LkRangeMean C OK 0s "$(query A 'max by (app) (max_over_time({app="api"} | logfmt | unwrap latency_ms [10s]))' range 300)" \
     "$(reduce B A mean)" "$(threshold C B 250)"
+  # LkMedian: a median over a Loki range query (docs/design/states.md, 10),
+  # of the api's latency over 40s at 1s: 41 points, both ends in, threshold
+  # 300. The api's lines are 900 for the seconds s with s % 120 below 20 and
+  # else 100 + s % 7 (at most 106), and each point is the max over the 10s
+  # before it: 900 for a point at 1s to 29s into each 120s (a line of 900 is
+  # in the 10s before it: the lines are stamped .95 into their second), and
+  # 106 else (ten lines hold every s % 7, so the max of the 10s is 106). The
+  # median of 41 points is the 21st smallest: 900 only when 21 or more of
+  # the window's points are 900, 106 else. For an evaluation T seconds into
+  # the cycle (T mod 120), the window holds the points from T - 40 to T: the
+  # 900s among them number T for T up to 29, 29 for T from 29 to 40 and
+  # 70 - T for T from 40 to 69: 21 or more for T from 21 to 49. The
+  # evaluations are every 10s, so it fires for T = 30 and T = 40 alone (T = 20
+  # has 20, T = 50 has 20), 20s of each 120s, resolved at 50. Over 300 the
+  # mean is (106 * (41 - n) + 900 * n) / 41 for n points of 900: 299.7 for
+  # n = 10, 493 for n = 20, so the mean fires from T = 20 to 50 (n of 20 or
+  # more, 10 at T = 10 and 60 doesn't) and the max from T = 10 to 60.
+  rule LkMedian C OK 0s "$(query A 'max by (app) (max_over_time({app="api"} | logfmt | unwrap latency_ms [10s]))' range 40)" \
+    "$(reduce B A median)" "$(threshold C B 300)"
   rule LkMath C OK 0s "$(query A 'sum(rate({app="shop"} |= "error" [1m]))' instant 600)" "$(query B 'sum(rate({app="shop"}[1m]))' instant 600)" \
     "$(step C '{"type":"math","expression":"$A / $B > 0.3"}')"
   rule LkClassic B OK 0s "$(query A "$errors" range 60)" \
@@ -394,6 +413,38 @@ cart='sum(count_over_time({app="cart", level="error"}[30s]))'
   # no value, and nothing fired.
   rule PmDropNNDirect C Alerting 0s "$(promx A 'vector(time() % 240 >= bool 120) / vector(time() % 240 >= bool 120)' range 60)" \
     "$(step B '{"type":"reduce","expression":"A","reducer":"max","settings":{"mode":"dropNN"}}')" "$(threshold C B 5)"
+  # A median straight over a range query (docs/design/states.md, 10).
+  # PmMedian: x = vector(time() % 120), a sawtooth of 0 to 119 a second, a
+  # strict median over 60s at 1s (61 points, both ends in), threshold below
+  # 35 (a threshold of type lt). At T seconds into the 120s cycle (T mod 120)
+  # the window holds the points from T - 60 to T, and the median is the 31st
+  # smallest of 61. For T from 60 to 119 they are the T - 60 to T, so the
+  # median is T - 30, and so is the mean. For T below 60 they are the
+  # T + 60 to 119 of the cycle before and 0 to T: the 0 to T are the T + 1
+  # smallest and the T + 60 to 119 follow, so the 31st is 30 for T from 30 to
+  # 59 (0 to T is 31 or more) and 89 for T below 30. The median is below 35
+  # for T from 30 to 60 (30 until 59, 30 at 60), 40 at T = 70: the rule fires
+  # for the evaluations at 30, 40, 50 and 60 (every 10s) and resolves at 70.
+  # The mean for T below 60 is (5370 - 59T) / 61: 59 at 30, 49.3 at 40, 39.7
+  # at 50, and 30 at 60, so it is below 35 at 60 alone, and the max (119 for
+  # T below 60, T for T from 60) is never: a mean or a max wouldn't fire at
+  # 30, 40 and 50.
+  rule PmMedian C OK 0s "$(promx A 'vector(time() % 120)' range 60)" \
+    "$(reduce B A median)" \
+    "$(step C '{"type":"threshold","expression":"B","conditions":[{"evaluator":{"type":"lt","params":[35]}}]}')"
+  # PmMedianDropNN: a median in dropNN mode straight over x / x, x =
+  # vector(time() % 240 >= bool 120) (0 for the first 120s of each 240s, 1
+  # for the rest, so x / x is NaN, then 1), threshold 5, noDataState
+  # Alerting, as PmDropNNDirect has its max. The median leaves the NaN out:
+  # 1 where the window (T - 60 to T, 61 points) holds a 1, no value where it
+  # holds only NaN: T from 60 to 119 into the cycle (at 59 the window's first
+  # point, 1s before the cycle, is the cycle before's 239, a 1; at 120 the
+  # window's last is a 1). A 1 is not above 5 and none is none, so the rule
+  # is Alerting by no value for the evaluations at 60, 70, ... 110 and
+  # Normal else. A strict median would be NaN from 0 to 179 and fire at none
+  # of them (NaN is above nothing).
+  rule PmMedianDropNN C Alerting 0s "$(promx A 'vector(time() % 240 >= bool 120) / vector(time() % 240 >= bool 120)' range 60)" \
+    "$(step B '{"type":"reduce","expression":"A","reducer":"median","settings":{"mode":"dropNN"}}')" "$(threshold C B 5)"
   # The paired reduce in dropNN mode, over a Prometheus and a Loki query
   # together (docs/design/loki.md): LkMixedPairedNaN with its max in dropNN
   # mode. The shop's info lines are 30 in every window, so $A * $B is that
@@ -526,6 +577,7 @@ check() { # what, JSON of --check-replay --json
   else
     echo "FAILED: $1: $replayed replayed, $real real, $alike alike"
     jq -c '.rules[] | select(.alike != .replayed or .alike != .real)' <<<"$2"
+    nodata_explain "$2"
     fail=1
   fi
 }
@@ -544,10 +596,10 @@ done
 if [ "$(jq '.errors_left_out.LkSeries // 0' <<<"$out")" -gt 0 ]; then echo "ok: LkSeries is in Grafana's error state"; else echo "FAILED: LkSeries isn't in Grafana's error state"; fail=1; fi
 # The classic conditions over Loki and the rules with a Loki query beside
 # their condition are replayed, none listed as not.
-if grep -E "^ *(LkClassic|LkBeside|LkMixed|LkMathSum|LkNone|LkTwoLokis|PmOne|PmRepeated|PmName|PmHysteresis|PmFactor|PmMath|PmNone|PmIsNull|PmStrictMaxNaN|PmDropNNDirect)[A-Za-z]*:" <<<"$listed"; then echo "FAILED: listed, not replayed"; fail=1; else echo "ok: classic and beside rules replayed"; fi
+if grep -E "^ *(LkClassic|LkBeside|LkMixed|LkMathSum|LkNone|LkTwoLokis|PmOne|PmRepeated|PmName|PmHysteresis|PmFactor|PmMath|PmNone|PmIsNull|PmStrictMaxNaN|PmDropNNDirect|PmMedian|LkMedian)[A-Za-z]*:" <<<"$listed"; then echo "FAILED: listed, not replayed"; fail=1; else echo "ok: classic and beside rules replayed"; fi
 for name in LkClassicMax LkClassicMin LkClassicNoValue LkClassicPercentDiff LkClassicNoData LkClassicLogicOr LkBeside LkBesideRange LkBesideOK \
   LkMixed LkMixedRatio LkMixedBare LkMixedOne LkMixedClassic LkMixedReduced LkMixedInstantClassic LkMixedLate LkMixedNoData \
-  LkMixedPairedSteps LkMixedPairedFew LkMixedPairedNone LkMixedPairedDefault LkMixedPairedNaN LkMixedPairedOffset PmOne PmRepeatedAlerting PmNameSelector PmHysteresis PmFactor PmMathSum PmMathCount LkMathSum PmNone PmStrictMaxNaN PmDropNNDirect LkNone LkTwoLokis; do
+  LkMixedPairedSteps LkMixedPairedFew LkMixedPairedNone LkMixedPairedDefault LkMixedPairedNaN LkMixedPairedOffset PmOne PmRepeatedAlerting PmNameSelector PmHysteresis PmFactor PmMathSum PmMathCount LkMathSum PmNone PmStrictMaxNaN PmDropNNDirect PmMedian PmMedianDropNN LkMedian LkNone LkTwoLokis; do
   n=$(jq --arg n "$name" '[.rules[] | select(.rule == $n)] | length' <<<"$out")
   if [ "$n" = 1 ]; then echo "ok: $name checked"; else echo "FAILED: $name not in the check"; fail=1; fi
 done
