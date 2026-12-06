@@ -2725,7 +2725,7 @@ func grafanaGraph(rm map[string]any, ds DataSources, kinds map[string]string) (*
 			}
 			if q.window > 0 {
 				a := Ask{Fn: fn, Expr: q.expr, Window: q.window, Res: q.res, Counts: fn == "count_over_time" || fn == "sum_over_time" || fn == "quantile_over_time",
-					Direct: true, Mode: str(set["mode"])}
+					Weighs: fn == "avg_over_time", Direct: true, Mode: str(set["mode"])}
 				if a.Mode == "replaceNN" {
 					a.Replace, _ = jsonNumber(set["replaceWithValue"])
 				}
@@ -3003,7 +3003,11 @@ func (g *Graph) fold(ref string, f *Folded) {
 // steps instead, as they were before 0.76: a reduce straight over a
 // Prometheus range query a subquery again, one over math or a threshold
 // at each step. A reduce over both kinds has no steps to be worked out on,
-// and stays. g itself when it has none.
+// and stays. A mean asked of the server, a classic condition's avg or a
+// reduce's mean straight over a Prometheus range query (Ask.Weighs), is
+// asked at the scrape interval again, as before 0.76, whether it is asked
+// now or is what a reduce falls back to (Folded); a median is asked at
+// Grafana's step either way. g itself when it has none of these.
 func (g *Graph) OnSteps() *Graph {
 	if g == nil {
 		return nil
@@ -3012,17 +3016,36 @@ func (g *Graph) OnSteps() *Graph {
 	for _, st := range g.Steps {
 		has = has || st.Reduce != nil && st.Reduce.OneKind
 	}
+	for _, a := range g.Asks {
+		has = has || a.Weighs
+	}
 	if !has {
 		return g
 	}
 	c := *g
 	c.Steps, c.Asks, c.Queries, c.Shift, c.Data = maps.Clone(g.Steps), maps.Clone(g.Asks), maps.Clone(g.Queries), maps.Clone(g.Shift), maps.Clone(g.Data)
+	for ref, a := range g.Asks {
+		if a.Weighs {
+			a.Weighs = false
+			c.Asks[ref] = a
+			// A direct ask's text is kept in Queries as well (Graph.Expr
+			// reads the ask, which the replay asks).
+			if _, ok := c.Queries[ref]; ok && a.Direct {
+				c.Queries[ref] = a.PromQL(0)
+			}
+		}
+	}
 	for _, ref := range slices.Sorted(maps.Keys(g.Steps)) {
 		rd := g.Steps[ref].Reduce
 		switch {
 		case rd == nil || !rd.OneKind:
 		case rd.Folded != nil:
-			c.fold(ref, rd.Folded)
+			// What it falls back to is a subquery, asked at the scrape
+			// interval for a mean as the others are.
+			f := *rd.Folded
+			f.Ask.Weighs = false
+			f.Query = f.Ask.PromQL(0)
+			c.fold(ref, &f)
 		default:
 			n := *rd
 			n.Paired, n.OneKind = nil, false

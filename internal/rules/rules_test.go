@@ -210,13 +210,14 @@ func TestGrafanaProvisioning(t *testing.T) {
 		t.Errorf("classic conditions %+v", cs)
 	}
 	asks := old.Graph.Asks
-	// What doesn't count points, at the scrape interval when known; when
-	// not, at Grafana's 1s, which the server's own resolution can step
-	// over a spike of.
+	// An avg weighs its points, as Grafana's do, so it is asked at
+	// Grafana's 1s whatever the scrape interval; what doesn't (min, max) at
+	// the scrape interval when known, and when not, at 1s, which the
+	// server's own resolution can step over a spike of.
 	if a := asks[cs[0].Value].PromQL(0); a != "avg_over_time(((x) >= -Inf)[10m500ms:1s])" {
 		t.Errorf("avg asked as %q", a)
 	}
-	if a := asks[cs[0].Value].PromQL(15 * time.Second); a != "avg_over_time(((x) >= -Inf)[10m7s500ms:15s])" {
+	if a := asks[cs[0].Value].PromQL(15 * time.Second); a != "avg_over_time(((x) >= -Inf)[10m500ms:1s])" {
 		t.Errorf("avg asked as %q", a)
 	}
 	if a := asks[cs[0].Present].PromQL(0); a != "count_over_time((x)[10m500ms:1s])" {

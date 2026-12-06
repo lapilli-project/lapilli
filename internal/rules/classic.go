@@ -43,7 +43,13 @@ type Ask struct {
 	// (count, sum, median, which counts a sample once for each of Grafana's
 	// points it was the newest at): asked at Grafana's resolution, Res, as
 	// Grafana reads them.
-	Counts      bool
+	Counts bool
+	// Weighs is a mean (avg_over_time), whose result hangs on how long
+	// each sample was the newest, as Grafana's points weigh it: asked at
+	// Res as Counts is. Unlike Counts it is no part of what the answer
+	// is read as, and Graph.OnSteps takes it off, so that a mean is asked
+	// at the scrape interval as before 0.76.
+	Weighs      bool
 	Window, Res time.Duration
 	// Logs is a reduce of a LogQL range query's points over its window,
 	// worked out by the replay, as LogQL has no subqueries: Fn is
@@ -123,7 +129,7 @@ func (a Ask) PromQL(scrape time.Duration) string {
 // every scrape.
 func (a Ask) window(scrape time.Duration) string {
 	at := scrape
-	if a.Counts || at <= 0 || a.Res > at {
+	if a.Counts || a.Weighs || at <= 0 || a.Res > at {
 		at = a.Res
 	}
 	reach := a.Window + at/2
@@ -577,7 +583,7 @@ func classic(ref string, m map[string]any, queries map[string]dataQuery, g *Grap
 		case "last":
 			cd.Value = ask("value", Ask{Fn: "last", Numbers: true})
 		case "avg", "min", "max":
-			cd.Value = ask("value", Ask{Fn: cd.Reducer + "_over_time", Numbers: true})
+			cd.Value = ask("value", Ask{Fn: cd.Reducer + "_over_time", Numbers: true, Weighs: cd.Reducer == "avg"})
 		default: // the diff reducers: the newest number, and the oldest
 			cd.Value = ask("value", Ask{Fn: "last", Numbers: true})
 			cd.Oldest = ask("oldest", Ask{Fn: "oldest", Numbers: true})
