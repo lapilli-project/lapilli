@@ -51,6 +51,7 @@ the rest of the words, is in [The numbers](numbers.md#a-white-or-a-black-stone).
 | `lapilli_rule_firings` | `rule`, `severity`, `team` | Times the rule fired in the seven days, less the firings a quiet window excused |
 | `lapilli_rule_caught` | `rule`, `severity`, `team` | Of them, firings that caught an incident (white stones) |
 | `lapilli_rule_nothing` | `rule`, `severity`, `team` | Firings with no incident (black stones); those with [no record](numbers.md#no-record) among them |
+| `lapilli_rule_unjudged` | `rule`, `severity`, `team` | Of `lapilli_rule_nothing`, the firings not judged: no incident was written down at their time. `nothing` less `unjudged` is the firings judged that caught nothing |
 | `lapilli_rule_refired` | `rule`, `severity`, `team` | Firings that started within `--refire` (1h) of the same alert resolving |
 | `lapilli_rule_incidents` | `rule`, `severity`, `team` | Incidents the rule caught |
 | `lapilli_rule_incidents_first` | `rule`, `severity`, `team` | Incidents the rule caught before any other rule; a noisy rule's catch doesn't count beside another's |
@@ -286,6 +287,7 @@ the report's period, the week before for the chart, and all gauges:
 | `lapilli_rule_firings` | `rule`, `severity` | Times the rule fired in the period |
 | `lapilli_rule_caught` | `rule`, `severity` | Firings that caught an incident (white stones) |
 | `lapilli_rule_nothing` | `rule`, `severity` | Firings with no incident (black stones) |
+| `lapilli_rule_unjudged` | `rule`, `severity` | Of them, the firings not judged: no incident was written down at their time |
 | `lapilli_rule_refired` | `rule`, `severity` | Firings that came soon after the same alert resolved |
 | `lapilli_rule_incidents` | `rule`, `severity` | Incidents the rule caught |
 | `lapilli_rule_incidents_first` | `rule`, `severity` | Incidents the rule caught before any other rule |

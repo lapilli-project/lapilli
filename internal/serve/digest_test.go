@@ -97,6 +97,10 @@ func TestDigestTold(t *testing.T) {
 	if all["url"] != "https://lapilli.example.com/" || !strings.Contains(all["text"].(string), "Lapilli  2026-10-26") || all["firings"].(float64) == 0 {
 		t.Errorf("the digest for everyone: %v", all)
 	}
+	// nothing keeps counting the firings not judged, with unjudged beside it.
+	if u, ok := all["unjudged"].(float64); !ok || u < 0 || u > all["nothing"].(float64) || all["firings"].(float64) != all["caught"].(float64)+all["nothing"].(float64) {
+		t.Errorf("firings, caught, nothing and unjudged: %v", all)
+	}
 	if st, _ := all["slack_text"].(string); !strings.HasPrefix(st, "```\n") || !strings.Contains(st, "Lapilli  2026-10-26") {
 		t.Errorf("slack_text: %q", st)
 	}

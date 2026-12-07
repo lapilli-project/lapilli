@@ -178,7 +178,7 @@ func (r *Report) ByResponsesAlone() int {
 
 // responsesAlone is the line the no-record lines are followed by, "" when
 // no firing was judged by responses alone.
-func responsesAlone(r *Report) string {
+func responsesAlone(say Say, r *Report) string {
 	if r.Responses == nil {
 		return ""
 	}
@@ -186,12 +186,15 @@ func responsesAlone(r *Report) string {
 	if n == 0 {
 		return ""
 	}
-	return fmt.Sprintf("Of them, %s judged by what was done about them alone: they are in the ACTIONABLE of their rules, which --noisy-by useful holds a rule to.", plural(n, "firing was", "firings were"))
+	if n == 1 {
+		return say("Of them, %d firing was judged by what was done about them alone: they are in the ACTIONABLE of their rules, which --noisy-by useful holds a rule to.", n)
+	}
+	return say("Of them, %d firings were judged by what was done about them alone: they are in the ACTIONABLE of their rules, which --noisy-by useful holds a rule to.", n)
 }
 
 // responsesText writes the RESPONSES table: what was done about each
 // rule's firings.
-func responsesText(w io.Writer, r *Report) error {
+func responsesText(w io.Writer, say Say, r *Report) error {
 	if r.Responses == nil {
 		return nil
 	}
@@ -216,27 +219,36 @@ func responsesText(w io.Writer, r *Report) error {
 	t := r.Responses
 	fmt.Fprintln(w)
 	if len(rows) > 0 {
-		rows = slices.Insert(rows, 0, []string{"RULE", "FIRED", "ACTIONABLE", "CHANGED", "ACKNOWLEDGED", "UNANSWERED", "NONE"})
+		rows = slices.Insert(rows, 0, []string{say("RULE"), say("FIRED"), say("ACTIONABLE"), say("CHANGED"), say("ACKNOWLEDGED"), say("UNANSWERED"), say("NONE")})
 		if err := table(w, rows); err != nil {
 			return err
 		}
 		if routine {
-			fmt.Fprintln(w, "  CHANGED counts firings a change on the alert's target followed; in brackets, those whose change was routine, which counts for nothing.")
+			fmt.Fprintln(w, say("  CHANGED counts firings a change on the alert's target followed; in brackets, those whose change was routine, which counts for nothing."))
 		}
 	} else {
-		fmt.Fprintln(w, "No firing has a response to count.")
+		fmt.Fprintln(w, say("No firing has a response to count."))
 	}
 	if t.Pages > 0 {
-		fmt.Fprintf(w, "%s read, %d matched no firing (a rule renamed, labels the paging tool cut).\n", plural(t.Pages, "page", "pages"), t.PagesUnmatched)
-	}
-	if t.Rolled {
-		if t.AutoscalersKnown {
-			fmt.Fprintf(w, "%s read; a Deployment or StatefulSet an autoscaler targets isn't counted as scaled.\n", plural(t.Changes, "change", "changes"))
+		if t.Pages == 1 {
+			fmt.Fprintln(w, say("%d page read, %d matched no firing (a rule renamed, labels the paging tool cut).", t.Pages, t.PagesUnmatched))
 		} else {
-			fmt.Fprintf(w, "%s read. No autoscaler was found in the history (kube_horizontalpodautoscaler_info), so every scale is counted, an autoscaler's too.\n", plural(t.Changes, "change", "changes"))
+			fmt.Fprintln(w, say("%d pages read, %d matched no firing (a rule renamed, labels the paging tool cut).", t.Pages, t.PagesUnmatched))
 		}
-	} else if t.Changes > 0 {
-		fmt.Fprintf(w, "%s read.\n", plural(t.Changes, "change", "changes"))
+	}
+	switch one := t.Changes == 1; {
+	case t.Rolled && t.AutoscalersKnown && one:
+		fmt.Fprintln(w, say("%d change read; a Deployment or StatefulSet an autoscaler targets isn't counted as scaled.", t.Changes))
+	case t.Rolled && t.AutoscalersKnown:
+		fmt.Fprintln(w, say("%d changes read; a Deployment or StatefulSet an autoscaler targets isn't counted as scaled.", t.Changes))
+	case t.Rolled && one:
+		fmt.Fprintln(w, say("%d change read. No autoscaler was found in the history (kube_horizontalpodautoscaler_info), so every scale is counted, an autoscaler's too.", t.Changes))
+	case t.Rolled:
+		fmt.Fprintln(w, say("%d changes read. No autoscaler was found in the history (kube_horizontalpodautoscaler_info), so every scale is counted, an autoscaler's too.", t.Changes))
+	case t.Changes == 1:
+		fmt.Fprintln(w, say("%d change read.", t.Changes))
+	case t.Changes > 0:
+		fmt.Fprintln(w, say("%d changes read.", t.Changes))
 	}
 	return nil
 }

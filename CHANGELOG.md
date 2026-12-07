@@ -12,7 +12,9 @@ swept, one incident backtested in a pull request, and how sure a backtest is
 its MCP tools; goals made in the UI. A Grafana rule's math paired as Grafana
 pairs it, and Prometheus and Loki read together in one Grafana condition; its
 reduce over one kind's range queries on Grafana's points. A
-SQLite ledger copied before an upgrade of its schema.
+SQLite ledger copied before an upgrade of its schema. The weekly digest says
+what to do first, in `--lang`, with the firings not judged apart from those
+that caught nothing, and its sections as data in `digest.ready`.
 
 Before upgrading:
 - No schema change: the ledger stays at 036, and going back to 0.75.6 is its
@@ -203,9 +205,32 @@ Before upgrading:
   fails the chart.
 - The action's new inputs (`by-week`, `room`, `fail-room`, `incident`,
   `sweep`, `intervals`) are off by default.
+- The weekly digest's text and the report's tables read otherwise: the
+  digest opens with what to look at, and a table's `● NOTHING` leaves out the
+  firings not judged, which `? NOT JUDGED` counts when there are any. A script
+  that reads the text, or a table's columns by position, reads `numbers` and
+  the JSON instead, whose fields keep their meaning.
+- A team's overview and digest count the impact windows to decide of the
+  incidents the team owns, not all teams'.
 
 ### Added
 
+- The weekly digest starts with what to do ([design](docs/design/digest.md)):
+  the overview's What to look at, for everyone or the team, the week's
+  incidents no alert caught with the rules that nearly caught them and the
+  change that would have, the impact windows waiting for a decision, and the
+  tasks overdue and open, each with its page under `--external-url`; "Nothing
+  to look at this week." when there is nothing. The long tables follow it, so
+  a receiver that keeps only the first part of the text keeps what to do. The
+  same block is a report section, `look`, which the digest's sections start
+  with.
+- `digest.ready` carries `numbers`, as `report.ready` does: `look`, `summary`,
+  `noise` and `missed`, for a receiver to draw its own mail or table from. A
+  report's `missed` names, for each incident, the rules that nearly caught it
+  and the change that would have (`near_misses`), and how many.
+- `unjudged` beside `nothing`: at the top of `digest.ready`, in a report's
+  `summary` (`now` and `before`) and in each `noise` row; and the metric
+  `lapilli_rule_unjudged` beside `lapilli_rule_nothing`.
 - A value of none, which Grafana's math keeps apart from NaN (a nil
   `*float64`): `sse.None`, carried where any value is, through every
   operator (none with a number, with NaN or with none is none, `||` and `&&`
@@ -530,6 +555,19 @@ Before upgrading:
 
 ### Changed
 
+- The tables' `● NOTHING` counts the firings judged that caught nothing; the
+  firings counted but not judged (no incident written down near them) are a
+  column of their own, `? NOT JUDGED`, when there are any: in the report, the
+  digest, `--compare` and its pull request comment, and the near misses. A
+  report in which nothing was judged leaves out the caught, nothing and
+  precision columns, as `--compare` did. A week with few incidents written
+  down no longer reads as a week of firings that caught nothing. A report's
+  `summary` and `noise` lines say the firings not judged apart. The JSON's
+  `black` and `nothing`, and the metric `lapilli_rule_nothing`, keep their
+  meaning.
+- With `--lang`, the report in the weekly digest is in that language: its
+  first lines, its tables' heads and its notes. `lapilli verdict` stays
+  English.
 - A Grafana reduce over math or a threshold of one kind's range queries
   (Prometheus alone, or one Loki alone) is worked out on Grafana's points, as
   a reduce over both kinds is: each query asked at its own step on its own

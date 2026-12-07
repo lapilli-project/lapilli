@@ -203,7 +203,8 @@ func CompareMarkdown(w io.Writer, c *Comparison, loc *time.Location) error {
 			}
 			return slices.Insert(row, len(row)-1, cell)
 		}
-		head := withPaged(withActionable(judgedColumns(judged, withSeverity(sev, "Rule", "Severity", "Fired", "○ Caught", "● Nothing", "Precision", "Refired")), "Actionable"), "Paged")
+		unj := judged && anyUnjudged(p.shown)
+		head := withPaged(withActionable(judgedColumns(judged, unj, withSeverity(sev, "Rule", "Severity", stoneHead(unj, "Fired", "○ Caught", "● Nothing", "? Not judged", "Precision", "Refired")...)), "Actionable"), "Paged")
 		align := []string{"---"}
 		if sev {
 			align = append(align, "---")
@@ -213,7 +214,7 @@ func CompareMarkdown(w io.Writer, c *Comparison, loc *time.Location) error {
 		}
 		rules := mdPart{head: "#### Rules that differ\n\n" + mdRow(head) + mdRow(align), foot: "\n", noun: "rules that differ"}
 		for _, rc := range p.shown {
-			rules.rows = append(rules.rows, mdRow(withPaged(withActionable(judgedColumns(judged, withSeverity(sev, md(rc.Rule, 200, true)+mdThrough(rc), mdSeverities(rc), stones(rc)...)), actionables(rc)), pagedCells(c, rc))))
+			rules.rows = append(rules.rows, mdRow(withPaged(withActionable(judgedColumns(judged, unj, withSeverity(sev, md(rc.Rule, 200, true)+mdThrough(rc), mdSeverities(rc), stones(rc, unj)...)), actionables(rc)), pagedCells(c, rc))))
 		}
 		parts = append(parts, rules)
 	}
@@ -342,7 +343,7 @@ func (c *Comparison) trackLine() string {
 func mdCatches(cs []Catch, match []string) string {
 	var out []string
 	for _, k := range cs {
-		out = append(out, md(k.Rule, 200, true)+" "+Delay(k.Delay)+k.marksWith(match, dependencyMarkMD))
+		out = append(out, md(k.Rule, 200, true)+" "+Delay(k.Delay)+k.marksWith(match, dependencyMarkMD, english))
 	}
 	return strings.Join(out, ", ")
 }

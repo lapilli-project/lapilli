@@ -239,7 +239,7 @@ func TestReplicasDigestAfterAClaim(t *testing.T) {
 	case <-b.wake:
 	default:
 	}
-	if err := b.postDigest(ctx, digestIn{On: true, Dests: []string{"slack"}}, "2950", now.Add(-7*24*time.Hour), now, b.cfg.Options); err != nil {
+	if err := b.postDigest(ctx, digestIn{On: true, Dests: []string{"slack"}}, "2950", now.Add(-7*24*time.Hour), now, b.cfg.Options, nil); err != nil {
 		t.Fatal(err)
 	}
 	if rc.slack.Load() != 0 {
@@ -251,7 +251,7 @@ func TestReplicasDigestAfterAClaim(t *testing.T) {
 	if err := a.l.Unclaim(ctx, "digest-post:2950"); err != nil {
 		t.Fatal(err)
 	}
-	if err := b.postDigest(ctx, digestIn{On: true, Dests: []string{"slack"}}, "2950", now.Add(-7*24*time.Hour), now, b.cfg.Options); err != nil {
+	if err := b.postDigest(ctx, digestIn{On: true, Dests: []string{"slack"}}, "2950", now.Add(-7*24*time.Hour), now, b.cfg.Options, nil); err != nil {
 		t.Fatal(err)
 	}
 	if rc.slack.Load() != 1 {

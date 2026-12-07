@@ -16,6 +16,7 @@ import (
 	"golang.org/x/text/language"
 
 	"lapilli.dev/internal/ledger"
+	"lapilli.dev/internal/verdict"
 )
 
 // The UI is written in English; i18n/LANG.json gives, for each English
@@ -141,6 +142,24 @@ func trIn(lang, ctx, msg string) string {
 		missing.Unlock()
 	}
 	return msg
+}
+
+// verdictSay is the Say that lets internal/verdict speak lang: each text it
+// gives is looked up in the catalog as tr does, one given in a context
+// ("signal|%s from %s", verdict.SayContexts) by its context's key, as trIn
+// keeps it, and in English, or missing, by the text alone.
+func verdictSay(lang string) verdict.Say {
+	return func(f string, a ...any) string {
+		ctx, msg := verdict.SplitContext(f)
+		if ctx == "" {
+			return tr(lang, f, a...)
+		}
+		msg = trIn(lang, ctx, msg)
+		if len(a) == 0 {
+			return msg
+		}
+		return fmt.Sprintf(msg, a...)
+	}
 }
 
 // movedText is why a person's verdict is to be looked at again, in lang.

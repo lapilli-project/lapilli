@@ -20,36 +20,39 @@ type roomPart struct {
 
 // roomParts are a room's parts, a part for each number looked at, then one
 // for the "for": what was held, and how far the rule could go.
-func roomParts(rm Room) []roomPart {
+func roomParts(rm Room) []roomPart { return roomPartsIn(english, rm) }
+
+// roomPartsIn is roomParts said by say.
+func roomPartsIn(say Say, rm Room) []roomPart {
 	var out []roomPart
 	for i := range rm.ByNumber {
 		n := rm.ByNumber[i]
-		room := Clean(n.Compared()) + " → " + Number(n.Most) + " at most"
-		held := "reached " + Number(n.Reached)
+		room := say("%s → %s at most", Clean(n.Compared()), Number(n.Most))
+		held := say("reached %s", Number(n.Reached))
 		switch {
 		case n.Replayed:
 			// No values were read: only the step tried, as a rule says it.
-			room, held = numberRuleCell(n), "–"
+			room, held = numberRuleCellIn(say, n), "–"
 		case n.None():
-			room = Clean(n.Compared()) + ", none stricter"
+			room = say("%s, none stricter", Clean(n.Compared()))
 		case n.NextMissed():
-			room += ", but " + Number(n.Next) + " misses"
+			room = say("%s → %s at most, but %s misses", Clean(n.Compared()), Number(n.Most), Number(n.Next))
 		}
 		out = append(out, roomPart{number: &rm.ByNumber[i], held: held, room: room, little: n.Little()})
 	}
 	if f := rm.ByFor; f != nil {
 		held := "–"
 		if f.Held > 0 {
-			held = Duration(f.Held) + " from " + Delay(f.From)
+			held = say("held|%s from %s", Duration(f.Held), Delay(f.From))
 		}
-		room := "for " + Duration(rm.For) + " → " + Duration(f.Longest) + " at most"
+		room := say("for %s → %s at most", Duration(rm.For), Duration(f.Longest))
 		switch {
 		case f.Capped:
-			room = "for " + Duration(rm.For) + ", none longer tried"
+			room = say("for %s, none longer tried", Duration(rm.For))
 		case f.None(rm.For):
-			room = "for " + Duration(rm.For) + ", none longer"
+			room = say("for %s, none longer", Duration(rm.For))
 		case f.NextMissed(rm.For):
-			room += ", but " + Duration(f.Next) + " misses"
+			room = say("for %s → %s at most, but %s misses", Duration(rm.For), Duration(f.Longest), Duration(f.Next))
 		}
 		out = append(out, roomPart{byFor: true, held: held, room: room, little: f.Little(rm.For)})
 	}
@@ -60,16 +63,21 @@ func roomParts(rm Room) []roomPart {
 // room. With mark, a row whose room is little says so. A rule's incident is
 // in the first cell with withIncident.
 func roomRows(rooms []Room, withIncident, mark bool) [][]string {
-	header := []string{"INCIDENT", "RULE", "HELD", "ROOM"}
+	return roomRowsIn(english, rooms, withIncident, mark)
+}
+
+// roomRowsIn is roomRows said by say.
+func roomRowsIn(say Say, rooms []Room, withIncident, mark bool) [][]string {
+	header := []string{say("INCIDENT"), say("RULE"), say("HELD"), say("ROOM")}
 	if !withIncident {
 		header = header[1:]
 	}
 	rows := [][]string{header}
 	for _, rm := range rooms {
-		for _, p := range roomParts(rm) {
+		for _, p := range roomPartsIn(say, rm) {
 			room := p.room
 			if mark && p.little {
-				room += " (little room)"
+				room = say("%s (little room)", room)
 			}
 			row := []string{Clean(rm.Incident), Clean(rm.Rule), p.held, room}
 			if !withIncident {
@@ -94,7 +102,10 @@ func (r *Report) roomsOf(in IncidentResult) []Room {
 
 // roomTable writes the incidents caught barely, each with the rooms of the
 // rules that caught it, and how many caught incidents were looked at.
-func roomTable(w io.Writer, r *Report) error {
+func roomTable(w io.Writer, r *Report) error { return roomTableIn(w, english, r) }
+
+// roomTableIn is roomTable said by say.
+func roomTableIn(w io.Writer, say Say, r *Report) error {
 	looked, barely := 0, 0
 	for _, in := range r.Incidents {
 		if len(r.roomsOf(in)) == 0 {
@@ -109,18 +120,27 @@ func roomTable(w io.Writer, r *Report) error {
 		return nil // the cut line says it
 	}
 	if looked == 0 {
-		fmt.Fprintln(w, "\nNo caught incident was looked at for room: the rules that caught them were noisy, couldn't be replayed, or were judged from what was recorded.")
+		fmt.Fprintln(w, "\n"+say("No caught incident was looked at for room: the rules that caught them were noisy, couldn't be replayed, or were judged from what was recorded."))
 		return nil
 	}
 	if barely == 0 {
 		fmt.Fprintln(w)
 	} else {
-		fmt.Fprintf(w, "\nCaught barely: each rule that caught these would have missed them with its \"for\" one step longer (%s) or a number a fifth stricter.\n", forSteps())
-		if err := writeTable(w, roomRows(r.RoomsBarely(), true, false)); err != nil {
+		fmt.Fprintln(w, "\n"+say("Caught barely: each rule that caught these would have missed them with its \"for\" one step longer (%s) or a number a fifth stricter.", forSteps()))
+		if err := writeTable(w, roomRowsIn(say, r.RoomsBarely(), true, false)); err != nil {
 			return err
 		}
 	}
-	fmt.Fprintf(w, "Of %s looked at for room, %d %s caught barely.\n", plural(looked, "caught incident", "caught incidents"), barely, noun(barely, "was", "were"))
+	switch {
+	case looked == 1 && barely == 1:
+		fmt.Fprintln(w, say("Of %d caught incident looked at for room, %d was caught barely.", looked, barely))
+	case looked == 1:
+		fmt.Fprintln(w, say("Of %d caught incident looked at for room, %d were caught barely.", looked, barely))
+	case barely == 1:
+		fmt.Fprintln(w, say("Of %d caught incidents looked at for room, %d was caught barely.", looked, barely))
+	default:
+		fmt.Fprintln(w, say("Of %d caught incidents looked at for room, %d were caught barely.", looked, barely))
+	}
 	return nil
 }
 

@@ -19,8 +19,51 @@ import (
 	"lapilli.dev/internal/rules"
 )
 
-// Text writes the verdict for a person, times in loc.
-func Text(w io.Writer, r *Report, loc *time.Location) error {
+// Say is a text in a language: the English format, as the code writes it,
+// and its arguments, said as the language says it. lapilli serve gives its
+// own, which looks the format up in the catalog of the language it speaks;
+// nil is English (english).
+type Say func(format string, args ...any) string
+
+// SayContexts are the contexts a text given to a Say may be said in, as
+// "context|text": where the same words want another translation by what they
+// are for (a window's start, and when a rule was held from). Only these are
+// cut off, so that a text that holds a "|" of its own is never cut. English
+// has the text alone; another language looks "context|text" up first.
+var SayContexts = []string{"inhibited", "signal", "held"}
+
+// SplitContext is a text given to a Say in its context, and the text alone:
+// "" and the text itself for one that has no context of SayContexts.
+func SplitContext(format string) (ctx, text string) {
+	if ctx, text, ok := strings.Cut(format, "|"); ok && slices.Contains(SayContexts, ctx) {
+		return ctx, text
+	}
+	return "", format
+}
+
+// english is Say for English: the format as it is, less its context, with
+// its arguments put in only when there are any, as lapilli serve's own texts
+// are, so that a text with no argument may hold a % that a language's text
+// holds too.
+func english(format string, args ...any) string {
+	_, format = SplitContext(format)
+	if len(args) == 0 {
+		return format
+	}
+	return fmt.Sprintf(format, args...)
+}
+
+// Text writes the verdict for a person, in English, times in loc.
+func Text(w io.Writer, r *Report, loc *time.Location) error { return TextIn(w, r, loc, nil) }
+
+// TextIn is Text with each text it writes said by say: its sentences, its
+// notes, its headings and its tables' heads. Rule names, incident titles,
+// durations, times, flags and queries are never said, and the signs ○ ● ?
+// ✗ ! → are in the texts. nil say is English.
+func TextIn(w io.Writer, r *Report, loc *time.Location, say Say) error {
+	if say == nil {
+		say = english
+	}
 	const stamp = "2006-01-02 15:04"
 	written, found, missed, notKnown, noisy, firings := 0, 0, 0, 0, 0, 0
 	for _, rr := range r.Rules {
@@ -43,23 +86,33 @@ func Text(w io.Writer, r *Report, loc *time.Location) error {
 		}
 	}
 	fmt.Fprintf(w, "Lapilli  %s → %s %s\n", r.From.In(loc).Format(stamp), r.To.In(loc).Format(stamp), Zone(loc, r.From, r.To))
-	fmt.Fprintf(w, "%d firings, %s written down", firings, plural(written, "incident", "incidents"))
+	by := ""
 	if found > 0 {
-		fmt.Fprintf(w, ", %d more found by --impact", found)
-		if by := bySignal(r); by != "" {
-			fmt.Fprintf(w, " (%s)", by)
-		}
+		by = bySignal(r)
 	}
-	fmt.Fprintln(w)
-	signalsKept(w, r, loc)
-	signalLeads(w, r)
-	recordedBy(w, r)
+	switch one := written == 1; {
+	case found == 0 && !one:
+		fmt.Fprintln(w, say("%d firings, %d incidents written down", firings, written))
+	case found == 0:
+		fmt.Fprintln(w, say("%d firings, %d incident written down", firings, written))
+	case by == "" && !one:
+		fmt.Fprintln(w, say("%d firings, %d incidents written down, %d more found by --impact", firings, written, found))
+	case by == "":
+		fmt.Fprintln(w, say("%d firings, %d incident written down, %d more found by --impact", firings, written, found))
+	case !one:
+		fmt.Fprintln(w, say("%d firings, %d incidents written down, %d more found by --impact (%s)", firings, written, found, by))
+	default:
+		fmt.Fprintln(w, say("%d firings, %d incident written down, %d more found by --impact (%s)", firings, written, found, by))
+	}
+	signalsKept(w, say, r, loc)
+	signalLeads(w, say, r)
+	recordedBy(w, say, r)
 	if len(r.RulesChanged) > 0 {
 		var at []string
 		for _, t := range r.RulesChanged {
 			at = append(at, t.In(loc).Format(stamp))
 		}
-		fmt.Fprintf(w, "Rules replayed as they stood: replaced at %s\n", strings.Join(at, ", "))
+		fmt.Fprintln(w, say("Rules replayed as they stood: replaced at %s", strings.Join(at, ", ")))
 	}
 	// The rules there were to replay: those recorded with --firings aren't.
 	toReplay := 0
@@ -68,17 +121,19 @@ func Text(w io.Writer, r *Report, loc *time.Location) error {
 			toReplay++
 		}
 	}
-	partial(w, r.Unreplayed, toReplay, true)
+	partialIn(w, say, r.Unreplayed, toReplay, true)
 	switch {
+	case r.NoRecord && firings > 0 && r.Settings != nil && r.Settings.ImpactNoData:
+		fmt.Fprintln(w, say(NoRecordNoDataText))
 	case r.NoRecord && firings > 0:
-		fmt.Fprintln(w, NoRecordTextFor(r.Settings != nil && r.Settings.ImpactNoData))
+		fmt.Fprintln(w, say(NoRecordText))
 	case r.Unjudged > 0 && len(signals(r)) > 0:
-		fmt.Fprintf(w, SomeUnjudgedSignalsText+"\n", r.Unjudged, firings)
+		fmt.Fprintln(w, say(SomeUnjudgedSignalsText, r.Unjudged, firings))
 	case r.Unjudged > 0:
-		fmt.Fprintf(w, SomeUnjudgedText+"\n", r.Unjudged, firings)
+		fmt.Fprintln(w, say(SomeUnjudgedText, r.Unjudged, firings))
 	}
 	if r.Unjudged > 0 {
-		if s := responsesAlone(r); s != "" {
+		if s := responsesAlone(say, r); s != "" {
 			fmt.Fprintln(w, s)
 		}
 	}
@@ -103,43 +158,61 @@ func Text(w io.Writer, r *Report, loc *time.Location) error {
 	if len(fired) > 0 {
 		fmt.Fprintln(w)
 		sev := slices.ContainsFunc(fired, func(rr RuleResult) bool { return rr.Severity != "" })
-		rows := [][]string{withSeverity(sev, "RULE", "SEVERITY", "FIRED", "○ CAUGHT", "● NOTHING", "PRECISION", "REFIRED")}
+		// ● NOTHING counts the firings judged that caught nothing: those
+		// not judged (Unjudged, of Black) are ? NOT JUDGED beside it, when
+		// a rule has any. With nothing judged, neither says anything.
+		unj := !r.NoRecord && slices.ContainsFunc(fired, func(rr RuleResult) bool { return rr.Unjudged > 0 })
+		head := []string{say("FIRED")}
+		if !r.NoRecord {
+			head = append(head, say("○ CAUGHT"), say("● NOTHING"))
+			if unj {
+				head = append(head, say("? NOT JUDGED"))
+			}
+			head = append(head, say("PRECISION"))
+		}
+		rows := [][]string{withSeverity(sev, say("RULE"), say("SEVERITY"), append(head, say("REFIRED"))...)}
 		for _, rr := range fired {
-			share := PrecisionText(rr)
-			rows = append(rows, withSeverity(sev, Clean(rr.Rule), orDash(Clean(rr.Severity)), fmt.Sprint(rr.Firings), fmt.Sprint(rr.White),
-				fmt.Sprint(rr.Black), share, fmt.Sprint(rr.Refired)))
+			cells := []string{fmt.Sprint(rr.Firings)}
+			if !r.NoRecord {
+				cells = append(cells, fmt.Sprint(rr.White), fmt.Sprint(judgedNothing(rr)))
+				if unj {
+					cells = append(cells, fmt.Sprint(rr.Unjudged))
+				}
+				cells = append(cells, PrecisionText(rr))
+			}
+			rows = append(rows, withSeverity(sev, Clean(rr.Rule), orDash(Clean(rr.Severity)), append(cells, fmt.Sprint(rr.Refired))...))
 		}
 		if err := table(w, rows); err != nil {
 			return err
 		}
-		late(w, r.Rules)
+		lateIn(w, say, r.Rules)
 		if r.LateCut {
-			fmt.Fprintln(w, "! More firings came near the ends of incidents than one read looks at: past them, a firing that came after\n"+
-				"  an incident isn't named, so an incident may read as nothing fired.")
+			fmt.Fprintln(w, say("! More firings came near the ends of incidents than one read looks at: past them, a firing that came after\n"+
+				"  an incident isn't named, so an incident may read as nothing fired."))
 		}
 	}
-	if err := responsesText(w, r); err != nil {
+	if err := responsesText(w, say, r); err != nil {
 		return err
 	}
-	if err := notificationsText(w, r); err != nil {
+	if err := notificationsText(w, say, r); err != nil {
 		return err
 	}
 	if len(r.Unrecorded) > 0 {
-		fmt.Fprintf(w, "\nRules that fired as often as a noisy rule, with no record to judge them by:\n")
+		fmt.Fprintf(w, "\n%s\n", say("Rules that fired as often as a noisy rule, with no record to judge them by:"))
 		for _, u := range r.Unrecorded {
-			fmt.Fprintf(w, "  %s: %s\n", Clean(u.Rule), u.Text())
+			fmt.Fprintf(w, "  %s: %s\n", Clean(u.Rule), u.textIn(say, true))
 		}
 	}
-	outlasting(w, r.Rules)
-	grafanaErrs(w, r.Rules)
-	onSteps(w, r.Rules)
+	outlasting(w, say, r.Rules)
+	grafanaErrs(w, say, r.Rules)
+	onSteps(w, say, r.Rules)
 	if len(r.Suggestions) > 0 {
-		fmt.Fprintf(w, "\nNoisy rules that a longer \"for\" would quiet, still catching every incident they caught:\n")
-		rows := [][]string{{"RULE", "FOR", "FIRED", "INCIDENTS", "CAUGHT LATER BY"}}
+		fmt.Fprintf(w, "\n%s\n", say("Noisy rules that a longer \"for\" would quiet, still catching every incident they caught:"))
+		rows := [][]string{{say("RULE"), say("FOR"), say("FIRED"), say("INCIDENTS"), say("CAUGHT LATER BY")}}
 		for _, s := range r.Suggestions {
 			later := "–"
 			if s.Incidents > 0 {
-				later = "up to " + Duration(s.Later)
+				later = say("up to %s", Duration(s.Later))
 			}
 			rows = append(rows, []string{Clean(s.Rule), Duration(s.For) + " → " + Duration(s.NewFor),
 				fmt.Sprintf("%d → %d", s.Before.Firings, s.After.Firings), fmt.Sprint(s.Incidents), later})
@@ -148,17 +221,17 @@ func Text(w io.Writer, r *Report, loc *time.Location) error {
 			return err
 		}
 	}
-	if err := outOfHours(w, r); err != nil {
+	if err := outOfHours(w, say, r); err != nil {
 		return err
 	}
 	if !r.SomeRules {
-		if err := adds(w, r.Rules, len(unsupported)); err != nil {
+		if err := adds(w, say, r.Rules, len(unsupported)); err != nil {
 			return err
 		}
 	}
 	if len(silent) > 0 {
-		fmt.Fprintf(w, "\n%s\n", neverFired(silent))
-		if s := noData(silent); s != "" {
+		fmt.Fprintf(w, "\n%s\n", neverFiredIn(say, silent))
+		if s := noDataIn(say, silent); s != "" {
 			fmt.Fprintln(w, s)
 		}
 	}
@@ -171,54 +244,74 @@ func Text(w io.Writer, r *Report, loc *time.Location) error {
 		}
 	}
 	if len(rest) > 0 {
-		more := ""
-		if len(rest) < len(unsupported) {
-			more = " more"
+		more := len(rest) < len(unsupported)
+		var head string
+		switch {
+		case more && len(rest) == 1:
+			head = say("Could not replay %d more rule:", len(rest))
+		case more:
+			head = say("Could not replay %d more rules:", len(rest))
+		case len(rest) == 1:
+			head = say("Could not replay %d rule:", len(rest))
+		default:
+			head = say("Could not replay %d rules:", len(rest))
 		}
-		fmt.Fprintf(w, "\nCould not replay %d%s %s:\n", len(rest), more, noun(len(rest), "rule", "rules"))
+		fmt.Fprintf(w, "\n%s\n", head)
 		for _, rr := range rest {
 			fmt.Fprintf(w, "  %s: %s\n", Clean(rr.Rule), Clean(rr.Unsupported))
 		}
 	}
 	if len(byHistory) > 0 {
-		fmt.Fprintf(w, "\nJudged from what their history says they fired, not replayed, %s: no longer \"for\", near misses or backtests for them.\n", plural(len(byHistory), "rule", "rules"))
+		if len(byHistory) == 1 {
+			fmt.Fprintf(w, "\n%s\n", say("Judged from what their history says they fired, not replayed, %d rule: no longer \"for\", near misses or backtests for them.", len(byHistory)))
+		} else {
+			fmt.Fprintf(w, "\n%s\n", say("Judged from what their history says they fired, not replayed, %d rules: no longer \"for\", near misses or backtests for them.", len(byHistory)))
+		}
 		for _, rr := range byHistory {
-			fmt.Fprintf(w, "  %s, from %s: %s\n", Clean(rr.Rule), historyOf(rr.Source), Clean(rr.Unsupported))
+			fmt.Fprintf(w, "  %s\n", say("%s, from %s: %s", Clean(rr.Rule), historyOf(say, rr.Source), Clean(rr.Unsupported)))
 		}
 	}
 	if len(recorded) > 0 {
-		fmt.Fprintf(w, "\nJudged from what was recorded, not replayed, %s: no longer \"for\", near misses or backtests for them.\n", plural(len(recorded), "rule", "rules"))
+		if len(recorded) == 1 {
+			fmt.Fprintf(w, "\n%s\n", say("Judged from what was recorded, not replayed, %d rule: no longer \"for\", near misses or backtests for them.", len(recorded)))
+		} else {
+			fmt.Fprintf(w, "\n%s\n", say("Judged from what was recorded, not replayed, %d rules: no longer \"for\", near misses or backtests for them.", len(recorded)))
+		}
 		for _, rr := range recorded {
 			fmt.Fprintf(w, "  %s\n", Clean(rr.Rule))
 		}
 	}
-	unseen(w, r.Rules)
+	unseen(w, say, r.Rules)
 
 	if len(r.Incidents) > 0 {
 		fmt.Fprintln(w)
-		rows := [][]string{{"INCIDENT", "START", "LASTED", "CAUGHT BY"}}
+		rows := [][]string{{say("INCIDENT"), say("START"), say("LASTED"), say("CAUGHT BY")}}
 		var unknownLen time.Duration
 		if r.Settings != nil {
 			unknownLen = r.Settings.UnknownLength
 		}
 		for _, in := range r.Incidents {
-			rows = append(rows, []string{incidentName(in.Incident), in.Start.In(loc).Format(stamp), lasted(in.Incident), caughtBy(in, unknownLen, matchOf(r.Settings))})
+			rows = append(rows, []string{incidentName(in.Incident), in.Start.In(loc).Format(stamp), lasted(in.Incident), caughtByIn(say, in, unknownLen, matchOf(r.Settings))})
 		}
 		if err := table(w, rows); err != nil {
 			return err
 		}
 		short := r.ImpactShort != nil && found > 0
-		looseNote := LooseNote(r)
-		dependsNote := DependsNote(r)
+		looseNote := looseNoteIn(say, r)
+		dependsNote := dependsNoteIn(say, r)
 		if missed > 0 || notKnown > 0 || noisy > 0 || short || looseNote != "" || dependsNote != "" {
 			fmt.Fprintln(w)
 		}
 		if missed > 0 || notKnown > 0 {
-			of := noun(len(r.Incidents), "incident", "incidents")
+			one := len(r.Incidents) == 1
 			if missed > 0 {
-				fmt.Fprintf(w, "✗ %d of %d %s had no alert.\n", missed, len(r.Incidents), of)
+				if one {
+					fmt.Fprintln(w, say("✗ %d of %d incident had no alert.", missed, len(r.Incidents)))
+				} else {
+					fmt.Fprintln(w, say("✗ %d of %d incidents had no alert.", missed, len(r.Incidents)))
+				}
 				if n := lateFor(r.Incidents); n > 0 {
-					fmt.Fprintf(w, "  %d of them had one only once they were over (\"after its end\" above).\n", n)
+					fmt.Fprintln(w, say("  %d of them had one only once they were over (\"after its end\" above).", n))
 				}
 			}
 			unsure := 0
@@ -229,17 +322,31 @@ func Text(w io.Writer, r *Report, loc *time.Location) error {
 			}
 			switch replayed := toReplay - len(unsupported); {
 			case notKnown == 0:
+			case replayed == 0 && one:
+				fmt.Fprintln(w, say("? %d of %d incident can't be judged: no rule was replayed.", notKnown, len(r.Incidents)))
 			case replayed == 0:
-				fmt.Fprintf(w, "? %d of %d %s can't be judged: no rule was replayed.\n", notKnown, len(r.Incidents), of)
+				fmt.Fprintln(w, say("? %d of %d incidents can't be judged: no rule was replayed.", notKnown, len(r.Incidents)))
 			default:
-				them := "them"
-				if notKnown == 1 {
-					them = "it"
+				// Of the incidents, one (then one is not known: "it") or
+				// many; of the rules replayed, one or many.
+				var line string
+				switch {
+				case one && replayed == 1:
+					line = say("? %d of %d incident had no alert from the %d rule replayed: the %d that couldn't be replayed may have caught it.", notKnown, len(r.Incidents), replayed, unsure)
+				case one:
+					line = say("? %d of %d incident had no alert from the %d rules replayed: the %d that couldn't be replayed may have caught it.", notKnown, len(r.Incidents), replayed, unsure)
+				case replayed == 1 && notKnown == 1:
+					line = say("? %d of %d incidents had no alert from the %d rule replayed: the %d that couldn't be replayed may have caught it.", notKnown, len(r.Incidents), replayed, unsure)
+				case replayed == 1:
+					line = say("? %d of %d incidents had no alert from the %d rule replayed: the %d that couldn't be replayed may have caught them.", notKnown, len(r.Incidents), replayed, unsure)
+				case notKnown == 1:
+					line = say("? %d of %d incidents had no alert from the %d rules replayed: the %d that couldn't be replayed may have caught it.", notKnown, len(r.Incidents), replayed, unsure)
+				default:
+					line = say("? %d of %d incidents had no alert from the %d rules replayed: the %d that couldn't be replayed may have caught them.", notKnown, len(r.Incidents), replayed, unsure)
 				}
-				fmt.Fprintf(w, "? %d of %d %s had no alert from the %s replayed: the %d that couldn't be replayed may have caught %s.\n",
-					notKnown, len(r.Incidents), of, plural(replayed, "rule", "rules"), unsure, them)
+				fmt.Fprintln(w, line)
 			}
-			spans(w, r.Incidents, loc)
+			spans(w, say, r.Incidents, loc)
 		}
 		if s := r.ImpactShort; short {
 			// With named signals, the one with the shortest "for", by name:
@@ -248,19 +355,19 @@ func Text(w io.Writer, r *Report, loc *time.Location) error {
 			if s.Signal != "" {
 				flag += Clean(s.Signal) + "="
 			}
-			fmt.Fprintf(w, "! %s%s counts impact that lasted %s as an incident, but %d of the %d rules judged fire only once\n"+
+			fmt.Fprintln(w, say("! %s%s counts impact that lasted %s as an incident, but %d of the %d rules judged fire only once\n"+
 				"  their condition held longer: their \"for\" and one evaluation, with no \"for\" an evaluation (%s for %d\n"+
-				"  of them). Impact shorter than that they can't be sure to catch. %s%s counts only what they can.\n",
-				flag, Duration(s.For), Duration(s.For), s.Rules, s.Judged, Duration(s.Need), s.Most, flag, Duration(s.Need))
+				"  of them). Impact shorter than that they can't be sure to catch. %s%s counts only what they can.",
+				flag, Duration(s.For), Duration(s.For), s.Rules, s.Judged, Duration(s.Need), s.Most, flag, Duration(s.Need)))
 			if s.Lagged > 0 {
-				fmt.Fprintf(w, "  Of them, %d read metrics that arrive late (--late, query_offset, a Grafana query's time range): what they\n"+
-					"  need counts it.\n", s.Lagged)
+				fmt.Fprintln(w, say("  Of them, %d read metrics that arrive late (--late, query_offset, a Grafana query's time range): what they\n"+
+					"  need counts it.", s.Lagged))
 			}
 		}
 		if noisy > 0 {
-			fmt.Fprintf(w, "! %d of %d incidents were caught only by noisy rules, which fire whatever happens\n"+
-				"  (%d or more firings, under %.0f%% of them catching anything).\n",
-				noisy, len(r.Incidents), r.NoisyAt.Firings, 100*r.NoisyAt.Precision)
+			fmt.Fprintln(w, say("! %d of %d incidents were caught only by noisy rules, which fire whatever happens\n"+
+				"  (%d or more firings, under %.0f%% of them catching anything).",
+				noisy, len(r.Incidents), r.NoisyAt.Firings, 100*r.NoisyAt.Precision))
 		}
 		if dependsNote != "" {
 			fmt.Fprint(w, dependsNote)
@@ -268,30 +375,28 @@ func Text(w io.Writer, r *Report, loc *time.Location) error {
 		if looseNote != "" {
 			fmt.Fprint(w, looseNote)
 		}
-		if err := nearMisses(w, r.NearMisses); err != nil {
+		if err := nearMissesWith(w, say, r.NearMisses, true); err != nil {
 			return err
 		}
 		if r.NearMissesCut {
-			fmt.Fprintln(w, "Not every incident was looked at for rules that nearly caught it: the time or the bounds ran out, or a question of the history failed.")
+			fmt.Fprintln(w, say("Not every incident was looked at for rules that nearly caught it: the time or the bounds ran out, or a question of the history failed."))
 		}
 		if r.Rooms != nil {
-			if err := roomTable(w, r); err != nil {
+			if err := roomTableIn(w, say, r); err != nil {
 				return err
 			}
 			if r.RoomsCut {
-				fmt.Fprintln(w, "Not every caught incident was looked at for room: the time or the bounds ran out, or a question of the history failed.")
+				fmt.Fprintln(w, say("Not every caught incident was looked at for room: the time or the bounds ran out, or a question of the history failed."))
 			}
 		}
 	}
-	roomIn := ""
-	if r.Rooms != nil {
-		roomIn = "room in a catch, "
-	}
-	switch r.Extras {
-	case "skipped":
-		fmt.Fprintln(w, "\nA longer \"for\" for the noisy rules, near misses, what fired with no record and whether the rules that never fired read anything weren't looked for (--extras-timeout 0).")
-	case "cut":
-		fmt.Fprintln(w, "\nA longer \"for\" for the noisy rules, near misses, "+roomIn+"what fired with no record and whether the rules that never fired read anything are in part: the steps after the replays ran out of time (--extras-timeout, or --timeout).")
+	switch {
+	case r.Extras == "skipped":
+		fmt.Fprintln(w, "\n"+say("A longer \"for\" for the noisy rules, near misses, what fired with no record and whether the rules that never fired read anything weren't looked for (--extras-timeout 0)."))
+	case r.Extras == "cut" && r.Rooms != nil:
+		fmt.Fprintln(w, "\n"+say("A longer \"for\" for the noisy rules, near misses, room in a catch, what fired with no record and whether the rules that never fired read anything are in part: the steps after the replays ran out of time (--extras-timeout, or --timeout)."))
+	case r.Extras == "cut":
+		fmt.Fprintln(w, "\n"+say("A longer \"for\" for the noisy rules, near misses, what fired with no record and whether the rules that never fired read anything are in part: the steps after the replays ran out of time (--extras-timeout, or --timeout)."))
 	}
 	return nil
 }
@@ -302,19 +407,21 @@ const neverNamed = 10
 
 // neverFired is the line that names the rules that never fired, ten at
 // most.
-func neverFired(silent []RuleResult) string {
+func neverFired(silent []RuleResult) string { return neverFiredIn(english, silent) }
+
+// neverFiredIn is neverFired said by say.
+func neverFiredIn(say Say, silent []RuleResult) string {
 	names := make([]string, 0, min(len(silent), neverNamed))
 	for _, rr := range silent[:min(len(silent), neverNamed)] {
 		names = append(names, Clean(rr.Rule))
 	}
-	s := fmt.Sprintf("%d rules never fired: %s", len(silent), strings.Join(names, ", "))
 	if len(silent) == 1 {
-		s = "1 rule never fired: " + names[0]
+		return say("1 rule never fired: %s.", names[0])
 	}
 	if more := len(silent) - len(names); more > 0 {
-		return fmt.Sprintf("%s and %d more, all in --json", s, more)
+		return say("%d rules never fired: %s and %d more, all in --json", len(silent), strings.Join(names, ", "), more)
 	}
-	return s + "."
+	return say("%d rules never fired: %s.", len(silent), strings.Join(names, ", "))
 }
 
 // noDataNamed is how many rules the warning of noData names.
@@ -323,7 +430,10 @@ const noDataNamed = 5
 // noData is the warning for the rules that never fired whose condition
 // compared values with no series at all in the period (RuleResult.NoData),
 // "" when there are none.
-func noData(silent []RuleResult) string {
+func noData(silent []RuleResult) string { return noDataIn(english, silent) }
+
+// noDataIn is noData said by say.
+func noDataIn(say Say, silent []RuleResult) string {
 	var parts []string
 	n := 0
 	for _, rr := range silent {
@@ -345,12 +455,12 @@ func noData(silent []RuleResult) string {
 	}
 	s := strings.Join(parts, ", ")
 	if n > noDataNamed {
-		s += fmt.Sprintf(" and %d more", n-noDataNamed)
+		s = say("%s and %d more", s, n-noDataNamed)
 	}
 	if n == 1 {
-		return "! 1 of them read what had no series at all in the period, so it couldn't have fired: " + s + "."
+		return say("! 1 of them read what had no series at all in the period, so it couldn't have fired: %s.", s)
 	}
-	return fmt.Sprintf("! %d of them read what had no series at all in the period, so they couldn't have fired: %s.", n, s)
+	return say("! %d of them read what had no series at all in the period, so they couldn't have fired: %s.", n, s)
 }
 
 // signals are the named impact signals a report was judged by, none for an
@@ -383,40 +493,52 @@ func bySignal(r *Report) string {
 // signalsKept writes, of named impact signals, from when each keeps the
 // record: where it was first read with data, a firing it could have seen
 // judged from then on.
-func signalsKept(w io.Writer, r *Report, loc *time.Location) {
+func signalsKept(w io.Writer, say Say, r *Report, loc *time.Location) {
 	ss := signals(r)
 	if len(ss) == 0 {
-		impactKept(w, r, loc)
+		impactKeptIn(w, say, r, loc)
 		return
 	}
 	var parts []string
 	for _, s := range ss {
 		switch {
 		case !s.Record:
-			parts = append(parts, s.Name+" doesn't (record: no)")
+			parts = append(parts, say("%s doesn't (record: no)", s.Name))
 		case s.Start.IsZero():
-			parts = append(parts, s.Name+" never: a selector it reads has no data")
+			parts = append(parts, say("%s never: a selector it reads has no data", s.Name))
 		default:
-			parts = append(parts, s.Name+" from "+s.Start.In(loc).Format("2006-01-02 15:04"))
+			parts = append(parts, say("signal|%s from %s", s.Name, s.Start.In(loc).Format("2006-01-02 15:04")))
 		}
 	}
-	fmt.Fprintf(w, "Impact signals keep the record of the firings they could have seen: %s\n", strings.Join(parts, ", "))
+	fmt.Fprintln(w, say("Impact signals keep the record of the firings they could have seen: %s", strings.Join(parts, ", ")))
 }
 
 // recordedBy says, when the report was judged by the unit a firing's record
 // is kept by (lapilli verdict --record-by), which: nothing for a firing
 // judged at its own time, nor of lapilli serve's ledger, whose pages say it.
-func recordedBy(w io.Writer, r *Report) {
+func recordedBy(w io.Writer, say Say, r *Report) {
 	if s := r.Settings; s != nil && s.RecordBy != "" && !s.Ledger {
-		fmt.Fprintf(w, "Record: each firing is judged by the record of its %s, in %s\n", s.RecordBy, hoursZone(s.Zone, r))
+		fmt.Fprintln(w, say("Record: each firing is judged by the record of its %s, in %s", recordUnit(say, s.RecordBy), hoursZone(s.Zone, r)))
 	}
+}
+
+// recordUnit is the unit a record is kept by (--record-by), day or week, as
+// say says it; any other is as it is.
+func recordUnit(say Say, unit string) string {
+	switch unit {
+	case "day":
+		return say("day")
+	case "week":
+		return say("week")
+	}
+	return unit
 }
 
 // signalLeads writes, of named impact signals when one of them or a rule
 // entry gives a lead of its own (docs/design/judging.md, item 1), each
 // signal's lead beside its "for", each entry's that gives one, and the
 // lead incidents written down are caught by: nothing when none gives one.
-func signalLeads(w io.Writer, r *Report) {
+func signalLeads(w io.Writer, say Say, r *Report) {
 	s := r.Settings
 	if s == nil || !slices.ContainsFunc(s.ImpactSignals, func(x Signal) bool { return x.Lead != nil }) &&
 		!slices.ContainsFunc(s.ImpactRules, func(e RuleEntry) bool { return e.Lead != nil }) {
@@ -428,14 +550,14 @@ func signalLeads(w io.Writer, r *Report) {
 		if x.Lead != nil {
 			lead = *x.Lead
 		}
-		parts = append(parts, fmt.Sprintf("%s %s (for %s)", x.Name, Duration(lead), Duration(x.For)))
+		parts = append(parts, say("%s %s (for %s)", x.Name, Duration(lead), Duration(x.For)))
 	}
 	for i, e := range s.ImpactRules {
 		if e.Lead != nil {
-			parts = append(parts, fmt.Sprintf("rule entry %d %s", i+1, Duration(*e.Lead)))
+			parts = append(parts, say("rule entry %d %s", i+1, Duration(*e.Lead)))
 		}
 	}
-	fmt.Fprintf(w, "Leads: %s; incidents written down %s\n", strings.Join(parts, ", "), Duration(s.Lead))
+	fmt.Fprintln(w, say("Leads: %s; incidents written down %s", strings.Join(parts, ", "), Duration(s.Lead)))
 }
 
 // impactKept writes, of an impact signal with no name, from when it keeps
@@ -446,33 +568,36 @@ func signalLeads(w io.Writer, r *Report) {
 // week) after that. Nothing when it keeps the record of all of the period,
 // nor in lapilli serve's digest (Ledger), whose record by it starts where
 // its ledger says.
-func impactKept(w io.Writer, r *Report, loc *time.Location) {
+func impactKept(w io.Writer, r *Report, loc *time.Location) { impactKeptIn(w, english, r, loc) }
+
+// impactKeptIn is impactKept said by say.
+func impactKeptIn(w io.Writer, say Say, r *Report, loc *time.Location) {
 	switch s := r.Settings; {
 	case s == nil, s.Ledger:
 	case s.ImpactNoData:
 		if !r.NoRecord || !slices.ContainsFunc(r.Rules, func(rr RuleResult) bool { return rr.Firings > 0 }) {
-			fmt.Fprintln(w, "--impact keeps no record: a selector it reads has no data")
+			fmt.Fprintln(w, say("--impact keeps no record: a selector it reads has no data"))
 		}
 	case s.ImpactFrom.After(r.From) && s.RecordBy != "":
-		fmt.Fprintf(w, "--impact keeps the record from %s, the first whole %s after the data of every selector it reads begins\n", s.ImpactFrom.In(loc).Format("2006-01-02 15:04"), s.RecordBy)
+		fmt.Fprintln(w, say("--impact keeps the record from %s, the first whole %s after the data of every selector it reads begins", s.ImpactFrom.In(loc).Format("2006-01-02 15:04"), recordUnit(say, s.RecordBy)))
 	case s.ImpactFrom.After(r.From):
-		fmt.Fprintf(w, "--impact keeps the record from %s, where the data of every selector it reads begins\n", s.ImpactFrom.In(loc).Format("2006-01-02 15:04"))
+		fmt.Fprintln(w, say("--impact keeps the record from %s, where the data of every selector it reads begins", s.ImpactFrom.In(loc).Format("2006-01-02 15:04")))
 	}
 }
 
 // outlasting writes the rules replayed whose "for" one event can't
 // outlast, those that never fired among them: what it means for each.
-func outlasting(w io.Writer, rs []RuleResult) {
+func outlasting(w io.Writer, say Say, rs []RuleResult) {
 	said := false
 	for _, rr := range rs {
 		if rr.Outlasts == nil || rr.Unsupported != "" {
 			continue
 		}
 		if !said {
-			fmt.Fprintf(w, "\nA \"for\" one event can't outlast:\n")
+			fmt.Fprintf(w, "\n%s\n", say("A \"for\" one event can't outlast:"))
 			said = true
 		}
-		fmt.Fprintf(w, "  %s: %s\n", Clean(rr.Rule), rr.Outlasts.Text())
+		fmt.Fprintf(w, "  %s: %s\n", Clean(rr.Rule), rr.Outlasts.textIn(say))
 	}
 }
 
@@ -487,7 +612,7 @@ func hoursZone(zone string, r *Report) string {
 
 // outOfHours writes when the firings that caught nothing came: those that
 // woke people first.
-func outOfHours(w io.Writer, r *Report) error {
+func outOfHours(w io.Writer, say Say, r *Report) error {
 	if r.Hours == nil {
 		return nil
 	}
@@ -535,45 +660,45 @@ func outOfHours(w io.Writer, r *Report) error {
 	})
 	switch {
 	case r.Hours.Shifts != "":
-		fmt.Fprintf(w, "\nOut of hours, in shifts (%s; where a turn doesn't say, at work %s, asleep %s, in %s):\n",
-			Clean(r.Hours.Shifts), HoursText(r.Hours.Work), HoursText(r.Hours.Sleep), hoursZone(r.Hours.Zone, r))
+		fmt.Fprintln(w, "\n"+say("Out of hours, in shifts (%s; where a turn doesn't say, at work %s, asleep %s, in %s):",
+			Clean(r.Hours.Shifts), HoursText(r.Hours.Work), HoursText(r.Hours.Sleep), hoursZone(r.Hours.Zone, r)))
 	case r.Hours.Zone != "":
-		fmt.Fprintf(w, "\nOut of hours, in %s (at work %s, asleep %s):\n", hoursZone(r.Hours.Zone, r), HoursText(r.Hours.Work), HoursText(r.Hours.Sleep))
+		fmt.Fprintln(w, "\n"+say("Out of hours, in %s (at work %s, asleep %s):", hoursZone(r.Hours.Zone, r), HoursText(r.Hours.Work), HoursText(r.Hours.Sleep)))
 	default: // only teams' own
-		fmt.Fprintf(w, "\nOut of hours:\n")
+		fmt.Fprintln(w, "\n"+say("Out of hours:"))
 	}
 	for _, t := range r.Hours.Teams {
 		if t.Shifts != "" {
-			fmt.Fprintf(w, "%s's rules by its own shifts (%s; where a turn doesn't say, at work %s, asleep %s, in %s);\n",
-				Clean(t.Team), Clean(t.Shifts), HoursText(t.Work), HoursText(t.Sleep), hoursZone(t.Zone, r))
+			fmt.Fprintln(w, say("%s's rules by its own shifts (%s; where a turn doesn't say, at work %s, asleep %s, in %s);",
+				Clean(t.Team), Clean(t.Shifts), HoursText(t.Work), HoursText(t.Sleep), hoursZone(t.Zone, r)))
 			continue
 		}
-		fmt.Fprintf(w, "%s's rules by its own hours, in %s (at work %s, asleep %s);\n", Clean(t.Team), hoursZone(t.Zone, r), HoursText(t.Work), HoursText(t.Sleep))
+		fmt.Fprintln(w, say("%s's rules by its own hours, in %s (at work %s, asleep %s);", Clean(t.Team), hoursZone(t.Zone, r), HoursText(t.Work), HoursText(t.Sleep)))
 	}
 	// With no record, what caught nothing may have caught something nobody
 	// wrote down.
 	switch {
 	case pages && r.Responses != nil:
-		fmt.Fprintf(w, "of the pages of firings that weren't useful (worked out, not recorded), %d went while people slept, and %d more off hours.\n", asleep, off)
+		fmt.Fprintln(w, say("of the pages of firings that weren't useful (worked out, not recorded), %d went while people slept, and %d more off hours.", asleep, off))
 	case pages && r.NoRecord:
-		fmt.Fprintf(w, "of the pages of firings, with no incident written down to judge them by (worked out, not recorded), %d went while people slept, and %d more off hours.\n", asleep, off)
+		fmt.Fprintln(w, say("of the pages of firings, with no incident written down to judge them by (worked out, not recorded), %d went while people slept, and %d more off hours.", asleep, off))
 	case pages && r.Unjudged > 0:
-		fmt.Fprintf(w, "of the pages of firings that caught nothing, or had no incident written down to judge them by (worked out, not recorded), %d went while people slept, and %d more off hours.\n", asleep, off)
+		fmt.Fprintln(w, say("of the pages of firings that caught nothing, or had no incident written down to judge them by (worked out, not recorded), %d went while people slept, and %d more off hours.", asleep, off))
 	case pages:
-		fmt.Fprintf(w, "of the pages of firings that caught nothing (worked out, not recorded), %d went while people slept, and %d more off hours.\n", asleep, off)
+		fmt.Fprintln(w, say("of the pages of firings that caught nothing (worked out, not recorded), %d went while people slept, and %d more off hours.", asleep, off))
 	case r.NoRecord:
-		fmt.Fprintf(w, "of the firings, with no incident written down to judge them by, %d came while people slept, and %d more off hours.\n", asleep, off)
+		fmt.Fprintln(w, say("of the firings, with no incident written down to judge them by, %d came while people slept, and %d more off hours.", asleep, off))
 	case r.Unjudged > 0:
-		fmt.Fprintf(w, "of the firings that caught nothing, or had no incident written down to judge them by, %d came while people slept, and %d more off hours.\n", asleep, off)
+		fmt.Fprintln(w, say("of the firings that caught nothing, or had no incident written down to judge them by, %d came while people slept, and %d more off hours.", asleep, off))
 	default:
-		fmt.Fprintf(w, "of the firings that caught nothing, %d came while people slept, and %d more off hours.\n", asleep, off)
+		fmt.Fprintln(w, say("of the firings that caught nothing, %d came while people slept, and %d more off hours.", asleep, off))
 	}
 	sev := slices.ContainsFunc(rows, func(rr RuleResult) bool { return rr.Severity != "" })
-	head := []string{"● ASLEEP", "● OFF HOURS", "● AT WORK"}
+	head := []string{say("● ASLEEP"), say("● OFF HOURS"), say("● AT WORK")}
 	if pages {
-		head = []string{"PAGES ASLEEP", "PAGES OFF HOURS", "PAGES AT WORK"}
+		head = []string{say("PAGES ASLEEP"), say("PAGES OFF HOURS"), say("PAGES AT WORK")}
 	}
-	table := [][]string{withSeverity(sev, "RULE", "SEVERITY", head...)}
+	table := [][]string{withSeverity(sev, say("RULE"), say("SEVERITY"), head...)}
 	const most = 10
 	for i, rr := range rows {
 		if i == most {
@@ -586,7 +711,7 @@ func outOfHours(w io.Writer, r *Report) error {
 		return err
 	}
 	if len(rows) > most {
-		fmt.Fprintf(w, "and %d more rules.\n", len(rows)-most)
+		fmt.Fprintln(w, say("and %d more rules.", len(rows)-most))
 	}
 	return nil
 }
@@ -605,49 +730,61 @@ func Number(v float64) string { return strconv.FormatFloat(v, 'g', 4, 64) }
 
 // nearMisses writes the rules that nearly caught the incidents nothing
 // caught, or only noisy rules did.
-func nearMisses(w io.Writer, nms []NearMiss) error { return nearMissesWith(w, nms, true) }
+func nearMisses(w io.Writer, nms []NearMiss) error { return nearMissesWith(w, english, nms, true) }
 
 // nearMissesWith is nearMisses, with the rules' firings and stones over the
 // period when stones says so: of one incident, over hours, they say nothing.
-func nearMissesWith(w io.Writer, nms []NearMiss, stones bool) error {
+func nearMissesWith(w io.Writer, say Say, nms []NearMiss, stones bool) error {
 	if len(nms) == 0 {
 		return nil
 	}
 	// Of one incident (no stones), the table is of it alone: no column
 	// names it.
-	of := "them"
-	if !stones {
-		of = "it"
+	if stones {
+		fmt.Fprintln(w, "\n"+say("Rules that nearly caught them: their condition held, but not for their \"for\", or fired too late; or their value came within a fifth of their threshold."))
+	} else {
+		fmt.Fprintln(w, "\n"+say("Rules that nearly caught it: their condition held, but not for their \"for\", or fired too late; or their value came within a fifth of their threshold."))
 	}
-	fmt.Fprintf(w, "\nRules that nearly caught %s: their condition held, but not for their \"for\", or fired too late; or their value came within a fifth of their threshold.\n", of)
-	header := []string{"INCIDENT", "RULE", "HELD", "CHANGE", "WOULD FIRE", "FIRED", "● NOTHING"}
+	// ● NOTHING is the firings judged that caught nothing; ? NOT JUDGED,
+	// when any side has some, those counted and not judged.
+	unj := stones && slices.ContainsFunc(nms, func(nm NearMiss) bool {
+		return nm.Before.Unjudged > 0 || nm.After != nil && nm.After.Unjudged > 0
+	})
+	header := []string{say("INCIDENT"), say("RULE"), say("HELD"), say("CHANGE"), say("WOULD FIRE"), say("FIRED"), say("● NOTHING")}
+	if unj {
+		header = append(header, say("? NOT JUDGED"))
+	}
 	if !stones {
 		header = header[1:5]
 	}
 	rows := [][]string{header}
 	for _, nm := range nms {
-		fired, black := "–", "–"
+		fired, black, unjudged := "–", "–", "–"
 		if nm.After != nil {
 			fired = fmt.Sprintf("%d → %d", nm.Before.Firings, nm.After.Firings)
-			black = fmt.Sprintf("%d → %d", nm.Before.Black, nm.After.Black)
+			black = fmt.Sprintf("%d → %d", judgedNothing(nm.Before), judgedNothing(*nm.After))
+			unjudged = fmt.Sprintf("%d → %d", nm.Before.Unjudged, nm.After.Unjudged)
 		}
-		held := fmt.Sprintf("%s from %s", Duration(nm.Held), Delay(nm.From))
+		held := say("held|%s from %s", Duration(nm.Held), Delay(nm.From))
 		change := "for " + Duration(nm.For) + " → " + Duration(nm.NewFor)
 		switch {
 		case nm.Value != nil:
 			held = "–"
 			if nm.Value.Reached != nil {
-				held = "reached " + Number(*nm.Value.Reached)
+				held = say("reached %s", Number(*nm.Value.Reached))
 			}
 			change = nm.Value.Compared() + " → " + Number(nm.Value.New)
 		case nm.Late:
-			held = fmt.Sprintf("from %s, fired %s", Delay(nm.From), Delay(nm.Fired))
+			held = say("from %s, fired %s", Delay(nm.From), Delay(nm.Fired))
 		}
 		rule := Clean(nm.Rule)
 		if len(nm.Dependency) > 0 {
-			rule += " (" + DependencyMark(nm.Dependency) + ")"
+			rule += " (" + dependencyMarkIn(say, nm.Dependency) + ")"
 		}
 		row := []string{Clean(nm.Incident), rule, held, Clean(change), Delay(nm.Delay), fired, black}
+		if unj {
+			row = append(row, unjudged)
+		}
 		if !stones {
 			row = row[1:5]
 		}
@@ -657,7 +794,7 @@ func nearMissesWith(w io.Writer, nms []NearMiss, stones bool) error {
 }
 
 // adds writes what each rule that caught something adds to the others.
-func adds(w io.Writer, rs []RuleResult, unreplayed int) error {
+func adds(w io.Writer, say Say, rs []RuleResult, unreplayed int) error {
 	var caught []RuleResult
 	var spare []string
 	noisy := false
@@ -679,8 +816,8 @@ func adds(w io.Writer, rs []RuleResult, unreplayed int) error {
 		}
 		return strings.Compare(a.Rule, b.Rule)
 	})
-	fmt.Fprintf(w, "\nWhat each rule adds: the incidents it caught, those it caught before any other rule, those no other rule caught:\n")
-	rows := [][]string{{"RULE", "INCIDENTS", "FIRST", "ALONE"}}
+	fmt.Fprintln(w, "\n"+say("What each rule adds: the incidents it caught, those it caught before any other rule, those no other rule caught:"))
+	rows := [][]string{{say("RULE"), say("INCIDENTS"), say("FIRST"), say("ALONE")}}
 	for _, rr := range caught {
 		rows = append(rows, []string{Clean(rr.Rule), fmt.Sprint(rr.Incidents), fmt.Sprint(rr.First), fmt.Sprint(rr.Alone)})
 	}
@@ -688,26 +825,33 @@ func adds(w io.Writer, rs []RuleResult, unreplayed int) error {
 		return err
 	}
 	if noisy {
-		fmt.Fprintln(w, "A noisy rule's catch doesn't count beside one by a rule that isn't noisy.")
+		fmt.Fprintln(w, say("A noisy rule's catch doesn't count beside one by a rule that isn't noisy."))
 	}
 	if len(spare) > 0 {
 		slices.Sort(spare)
-		fmt.Fprintf(w, "Another rule caught every incident these caught, as soon, at the same severity or above: %s.\n", strings.Join(spare, ", "))
+		fmt.Fprintln(w, say("Another rule caught every incident these caught, as soon, at the same severity or above: %s.", strings.Join(spare, ", ")))
 	}
-	if unreplayed > 0 {
-		fmt.Fprintf(w, "%s couldn't be replayed, so what %s would have caught isn't counted here.\n", plural(unreplayed, "rule", "rules"), noun(unreplayed, "it", "they"))
+	switch {
+	case unreplayed == 1:
+		fmt.Fprintln(w, say("%d rule couldn't be replayed, so what it would have caught isn't counted here.", unreplayed))
+	case unreplayed > 1:
+		fmt.Fprintln(w, say("%d rules couldn't be replayed, so what they would have caught isn't counted here.", unreplayed))
 	}
 	return nil
 }
 
 // historyOf says where the firings of a rule judged from its history come
 // from: Grafana's own alert state history, or a source copied in.
-func historyOf(source string) string {
+func historyOf(say Say, source string) string {
 	if source == GrafanaSource {
-		return "Grafana's alert state history"
+		return say("Grafana's alert state history")
 	}
-	return "the history copied in under " + Clean(source)
+	return say("the history copied in under %s", Clean(source))
 }
+
+// judgedNothing is a rule's firings judged that caught nothing: its black
+// ones but those not judged, which Black counts too.
+func judgedNothing(rr RuleResult) int { return max(0, rr.Black-rr.Unjudged) }
 
 // withSeverity is a row, without its severity cell when no rule has one.
 func withSeverity(sev bool, rule, severity string, rest ...string) []string {
@@ -808,7 +952,7 @@ func clip(s string, n int) string {
 // spans writes, of the incidents nothing caught that --impact found over
 // several series, each series' own window: none may have lasted as long as
 // the incident.
-func spans(w io.Writer, ins []IncidentResult, loc *time.Location) {
+func spans(w io.Writer, say Say, ins []IncidentResult, loc *time.Location) {
 	var lines []string
 	for _, in := range ins {
 		if !in.Missed() || len(in.Spans) < 2 {
@@ -826,7 +970,7 @@ func spans(w io.Writer, ins []IncidentResult, loc *time.Location) {
 		var each []string
 		for i, sp := range in.Spans {
 			if i == spansEach {
-				each = append(each, fmt.Sprintf("%d more", len(in.Spans)-spansEach))
+				each = append(each, say("%d more", len(in.Spans)-spansEach))
 				break
 			}
 			var by []string
@@ -838,7 +982,7 @@ func spans(w io.Writer, ins []IncidentResult, loc *time.Location) {
 			slices.Sort(by)
 			name := strings.Join(by, ",")
 			if name == "" {
-				name = fmt.Sprintf("series %d", i+1) // they differ by nothing kept
+				name = say("series %d", i+1) // they differ by nothing kept
 			}
 			each = append(each, fmt.Sprintf("%s %s–%s (%s)", name, sp.Start.In(loc).Format("15:04"),
 				sp.End.In(loc).Format("15:04"), Duration(sp.End.Sub(sp.Start).Round(time.Second))))
@@ -848,10 +992,10 @@ func spans(w io.Writer, ins []IncidentResult, loc *time.Location) {
 	if len(lines) == 0 {
 		return
 	}
-	fmt.Fprintln(w, "  Of those --impact found over several series, each series' own window:")
+	fmt.Fprintln(w, say("  Of those --impact found over several series, each series' own window:"))
 	for i, l := range lines {
 		if i == spansMost {
-			fmt.Fprintf(w, "  and %d more\n", len(lines)-spansMost)
+			fmt.Fprintln(w, say("  and %d more", len(lines)-spansMost))
 			break
 		}
 		fmt.Fprintln(w, l)
@@ -871,28 +1015,33 @@ func incidentName(in incident.Incident) string {
 // once it was over, by how long after its end: with none written, after
 // unknownLen, as it was judged.
 func caughtBy(in IncidentResult, unknownLen time.Duration, match []string) string {
+	return caughtByIn(english, in, unknownLen, match)
+}
+
+// caughtByIn is caughtBy said by say.
+func caughtByIn(say Say, in IncidentResult, unknownLen time.Duration, match []string) string {
 	if len(in.CaughtBy) == 0 && len(in.FiredAfter) > 0 {
 		// Missed, but not for want of an alert: one came once it was over.
 		end := in.EndOr(unknownLen).Sub(in.Start)
 		var parts []string
 		for i, c := range in.FiredAfter {
 			if i == lateEach {
-				parts = append(parts, fmt.Sprintf("%d more", len(in.FiredAfter)-lateEach))
+				parts = append(parts, say("%d more", len(in.FiredAfter)-lateEach))
 				break
 			}
 			parts = append(parts, fmt.Sprintf("%s %s", Clean(c.Rule), Delay(c.Delay-end)))
 		}
-		return "✗ nothing in time; after its end: " + strings.Join(parts, ", ")
+		return say("✗ nothing in time; after its end: %s", strings.Join(parts, ", "))
 	}
 	if len(in.CaughtBy) == 0 && in.NotKnown {
-		return "? not known"
+		return say("? not known")
 	}
 	if len(in.CaughtBy) == 0 {
-		return "✗ nothing fired"
+		return say("✗ nothing fired")
 	}
 	var parts []string
 	for _, c := range in.CaughtBy {
-		parts = append(parts, fmt.Sprintf("%s %s", Clean(c.Rule), Delay(c.Delay))+c.marks(match))
+		parts = append(parts, fmt.Sprintf("%s %s", Clean(c.Rule), Delay(c.Delay))+c.marksWith(match, func(p []string) string { return dependencyMarkIn(say, p) }, say))
 	}
 	return strings.Join(parts, ", ")
 }
@@ -901,20 +1050,22 @@ func caughtBy(in IncidentResult, unknownLen time.Duration, match []string) strin
 // (linked), by a noisy rule (noisy), by a rule with no label of match
 // (no service, Loose; the labels it lacked, or match for one that kept
 // none), through the service graph (via checkout → payments-db), or more.
-func (c Catch) marks(match []string) string { return c.marksWith(match, DependencyMark) }
+func (c Catch) marks(match []string) string {
+	return c.marksWith(match, DependencyMark, english)
+}
 
 // marksWith is marks with the way a path is said: DependencyMark for text,
 // and for Markdown the one that writes each service as a code span.
-func (c Catch) marksWith(match []string, path func([]string) string) string {
+func (c Catch) marksWith(match []string, path func([]string) string, say Say) string {
 	var m []string
 	if c.Linked {
-		m = append(m, "linked")
+		m = append(m, say("linked"))
 	}
 	if c.Noisy {
-		m = append(m, "noisy")
+		m = append(m, say("noisy"))
 	}
 	if c.Loose {
-		m = append(m, NoLabelMark(c.LackedOr(match)))
+		m = append(m, noLabelMarkIn(say, c.LackedOr(match)))
 	}
 	if len(c.Dependency) > 0 {
 		m = append(m, path(c.Dependency))
@@ -944,7 +1095,7 @@ func lateFor(ins []IncidentResult) int {
 // late says how many of the rules' black firings came after an incident
 // was over, their condition having held in it: an alert too late, not
 // one for nothing, though black all the same.
-func late(w io.Writer, rs []RuleResult) {
+func lateIn(w io.Writer, say Say, rs []RuleResult) {
 	var by []RuleResult
 	n := 0
 	for _, rr := range rs {
@@ -960,13 +1111,13 @@ func late(w io.Writer, rs []RuleResult) {
 	var names []string
 	for i, rr := range by {
 		if i == lateEach {
-			names = append(names, fmt.Sprintf("%d more rules", len(by)-lateEach))
+			names = append(names, say("%d more rules", len(by)-lateEach))
 			break
 		}
 		names = append(names, fmt.Sprintf("%s %d", Clean(rr.Rule), rr.Late))
 	}
-	fmt.Fprintf(w, "! %d of the black firings came after an incident they agree with was over (%s): their condition\n"+
-		"  held in it, but their \"for\" and how late their metrics arrive ran past its end. Black all the same.\n", n, strings.Join(names, ", "))
+	fmt.Fprintln(w, say("! %d of the black firings came after an incident they agree with was over (%s): their condition\n"+
+		"  held in it, but their \"for\" and how late their metrics arrive ran past its end. Black all the same.", n, strings.Join(names, ", ")))
 }
 
 // Clean makes text from rule files, incident files and the API safe for a
@@ -1020,7 +1171,7 @@ func Prometheus(w io.Writer, r *Report, now time.Time) error {
 			b.WriteString(l + "\n")
 		}
 	}
-	var fired, caught, nothing, refired, incidents, first, alone, hours, episodes, episodesCaught, action, responses, actionable, notified, paged []string
+	var fired, caught, nothing, unjudged, refired, incidents, first, alone, hours, episodes, episodesCaught, action, responses, actionable, notified, paged []string
 	for _, rr := range r.Rules {
 		if rr.Unsupported != "" && !rr.ByHistory() {
 			continue
@@ -1036,6 +1187,7 @@ func Prometheus(w io.Writer, r *Report, now time.Time) error {
 		fired = append(fired, fmt.Sprintf("lapilli_rule_firings%s %d", l, rr.Firings))
 		caught = append(caught, fmt.Sprintf("lapilli_rule_caught%s %d", l, rr.White))
 		nothing = append(nothing, fmt.Sprintf("lapilli_rule_nothing%s %d", l, rr.Black))
+		unjudged = append(unjudged, fmt.Sprintf("lapilli_rule_unjudged%s %d", l, rr.Unjudged))
 		refired = append(refired, fmt.Sprintf("lapilli_rule_refired%s %d", l, rr.Refired))
 		incidents = append(incidents, fmt.Sprintf("lapilli_rule_incidents%s %d", l, rr.Incidents))
 		first = append(first, fmt.Sprintf("lapilli_rule_incidents_first%s %d", l, rr.First))
@@ -1075,6 +1227,7 @@ func Prometheus(w io.Writer, r *Report, now time.Time) error {
 	family("lapilli_rule_firings", "Times the rule fired in the period.", fired)
 	family("lapilli_rule_caught", "Firings that caught an incident (white stones).", caught)
 	family("lapilli_rule_nothing", "Firings with no incident (black stones).", nothing)
+	family("lapilli_rule_unjudged", "Firings of lapilli_rule_nothing that were not judged: no incident was recorded at their time.", unjudged)
 	family("lapilli_rule_refired", "Firings that came soon after the same alert resolved.", refired)
 	family("lapilli_rule_incidents", "Incidents the rule caught.", incidents)
 	family("lapilli_rule_episodes", "Episodes of the rule's firings: one problem, its alerts of the same match labels overlapping or re-firing within a day.", episodes)
@@ -1216,7 +1369,7 @@ func UnseenText(code string) string {
 
 // unseen writes, of the rules replayed, how many can't be seen whole by a
 // replay, and why: the names, for a few.
-func unseen(w io.Writer, rs []RuleResult) {
+func unseen(w io.Writer, say Say, rs []RuleResult) {
 	by := map[string][]string{}
 	for _, rr := range rs {
 		if rr.Unsupported != "" {
@@ -1226,34 +1379,40 @@ func unseen(w io.Writer, rs []RuleResult) {
 			by[u] = append(by[u], Clean(rr.Rule))
 		}
 	}
-	said := map[string]string{
-		rules.UnseenLate:   "%d rules read a cloud's own metrics, which often arrive minutes late: without --late, they are replayed as filled in since (%s).",
-		rules.UnseenOther:  "%d Grafana rules have a query on another data source than their condition's, which isn't replayed: whenever it returns nothing, Grafana takes the rule as having no data (%s).",
-		rules.UnseenFailed: "%d Grafana rules had a query outside their condition fail when replayed: whether it returned anything, which Grafana's no data hangs on, isn't known (%s).",
-		rules.UnseenLimit:  "%d rules are in a group with a limit, which the replay doesn't hold them to: past as many alerts at once, Prometheus drops them all (%s).",
-	}
 	for _, code := range slices.Sorted(maps.Keys(by)) {
 		names := by[code]
 		list := strings.Join(names[:min(len(names), 5)], ", ")
 		if len(names) > 5 {
-			list += fmt.Sprintf(" and %d more", len(names)-5)
+			list = say("%s and %d more", list, len(names)-5)
 		}
-		f, ok := said[code]
-		if !ok {
-			f = "%d rules replayed in part, " + Clean(code) + " (%s)."
+		var line string
+		switch code {
+		case rules.UnseenLate:
+			line = say("%d rules read a cloud's own metrics, which often arrive minutes late: without --late, they are replayed as filled in since (%s).", len(names), list)
+		case rules.UnseenOther:
+			line = say("%d Grafana rules have a query on another data source than their condition's, which isn't replayed: whenever it returns nothing, Grafana takes the rule as having no data (%s).", len(names), list)
+		case rules.UnseenFailed:
+			line = say("%d Grafana rules had a query outside their condition fail when replayed: whether it returned anything, which Grafana's no data hangs on, isn't known (%s).", len(names), list)
+		case rules.UnseenLimit:
+			line = say("%d rules are in a group with a limit, which the replay doesn't hold them to: past as many alerts at once, Prometheus drops them all (%s).", len(names), list)
+		default:
+			line = say("%d rules replayed in part, %s (%s).", len(names), Clean(code), list)
 		}
-		fmt.Fprintf(w, "\n"+f+"\n", len(names), list)
+		fmt.Fprintln(w, "\n"+line)
 	}
 }
 
 // NoLabelMark is what a loose catch (Catch.Loose) is marked with: no
 // service, for a firing that lacks service; with several, their names
 // after the one no: no service, team.
-func NoLabelMark(lacked []string) string {
+func NoLabelMark(lacked []string) string { return noLabelMarkIn(english, lacked) }
+
+// noLabelMarkIn is NoLabelMark said by say.
+func noLabelMarkIn(say Say, lacked []string) string {
 	if len(lacked) == 0 {
-		return "no label"
+		return say("no label")
 	}
-	return "no " + strings.Join(lacked, ", ")
+	return say("no %s", strings.Join(lacked, ", "))
 }
 
 // LackedOr is the labels the catch lacked, or, for a catch kept with none
@@ -1280,7 +1439,10 @@ const looseNamed = 5
 // (Catch.Loose) and by which rules, as the line that follows the incidents
 // table, naming the labels they lacked; "" when none were, or when
 // --match-strict is given, or there is no --match.
-func LooseNote(r *Report) string {
+func LooseNote(r *Report) string { return looseNoteIn(english, r) }
+
+// looseNoteIn is LooseNote said by say.
+func looseNoteIn(say Say, r *Report) string {
 	if r.Settings == nil || r.Settings.MatchStrict || len(r.Settings.Match) == 0 {
 		return ""
 	}
@@ -1305,23 +1467,25 @@ func LooseNote(r *Report) string {
 	}
 	slices.Sort(names)
 	label := strings.Join(lacked, ", ")
-	rest := ""
+	list := strings.Join(names, ", ")
 	if more := len(names) - looseNamed; more > 0 {
-		names, rest = names[:looseNamed], fmt.Sprintf(" and %d more", more)
+		list = say("%s and %d more", strings.Join(names[:looseNamed], ", "), more)
 	}
-	list := strings.Join(names, ", ") + rest
 	if n == 1 {
-		return fmt.Sprintf("! 1 catch was by a rule with no %s label, which agrees with any incident's: %s (--match-strict counts it as not caught).\n", label, list)
+		return say("! 1 catch was by a rule with no %s label, which agrees with any incident's: %s (--match-strict counts it as not caught).", label, list) + "\n"
 	}
 	if len(seen) == 1 {
-		return fmt.Sprintf("! %d catches were by a rule with no %s label, which agrees with any incident's: %s (--match-strict counts them as not caught).\n", n, label, list)
+		return say("! %d catches were by a rule with no %s label, which agrees with any incident's: %s (--match-strict counts them as not caught).", n, label, list) + "\n"
 	}
-	return fmt.Sprintf("! %d catches were by rules with no %s label, which agree with any incident's: %s (--match-strict counts them as not caught).\n", n, label, list)
+	return say("! %d catches were by rules with no %s label, which agree with any incident's: %s (--match-strict counts them as not caught).", n, label, list) + "\n"
 }
 
 // DependencyMark is what a catch by dependency is marked with: via, then
 // its path in call order, checkout → payments-db.
-func DependencyMark(path []string) string {
+func DependencyMark(path []string) string { return dependencyMarkIn(english, path) }
+
+// dependencyMarkIn is DependencyMark said by say.
+func dependencyMarkIn(say Say, path []string) string {
 	// A name the graph keeps holds no arrow, space or "," (graph.ValidName);
 	// one from older records is written escaped, so no hop forges another.
 	clean := make([]string, len(path))
@@ -1336,7 +1500,7 @@ func DependencyMark(path []string) string {
 		}
 		clean[i] = b.String()
 	}
-	return "via " + strings.Join(clean, " → ")
+	return say("via %s", strings.Join(clean, " → "))
 }
 
 // DependsNote says, of a report judged with a service graph (--depends),
@@ -1345,16 +1509,19 @@ func DependencyMark(path []string) string {
 // with no graph. A graph that says everything calls everything makes every
 // alert catch every incident, as dropping --match does: this is where it
 // shows.
-func DependsNote(r *Report) string {
+func DependsNote(r *Report) string { return dependsNoteIn(english, r) }
+
+// dependsNoteIn is DependsNote said by say.
+func dependsNoteIn(say Say, r *Report) string {
 	if r.Settings == nil || r.Settings.Depends == nil {
 		return ""
 	}
 	d := r.Settings.Depends
 	if d.TooMany {
-		return fmt.Sprintf("! --depends: the service graph had more than %d edges in an hour: it kept none, and no catch was by dependency. (It keeps at most %d edges and %d services an hour.)\n", DependsMaxEdges, DependsMaxEdges, DependsMaxNodes)
+		return say("! --depends: the service graph had more than %d edges in an hour: it kept none, and no catch was by dependency. (It keeps at most %d edges and %d services an hour.)", DependsMaxEdges, DependsMaxEdges, DependsMaxNodes) + "\n"
 	}
 	if d.Over {
-		return "! --depends: some of the period was judged with no service graph, or with none for some of its hours: its incidents' windows held more edges than a judgement loads, or an hour more edges or services than are kept, and no catch there was by dependency.\n"
+		return say("! --depends: some of the period was judged with no service graph, or with none for some of its hours: its incidents' windows held more edges than a judgement loads, or an hour more edges or services than are kept, and no catch there was by dependency.") + "\n"
 	}
 	n := 0
 	seen := map[string]bool{}
@@ -1371,30 +1538,37 @@ func DependsNote(r *Report) string {
 			}
 		}
 	}
-	g := fmt.Sprintf("the service graph had %s", plural(d.Edges, "edge", "edges"))
+	var g string
+	if d.Edges == 1 {
+		g = say("the service graph had %d edge", d.Edges)
+	} else {
+		g = say("the service graph had %d edges", d.Edges)
+	}
 	// How much it widened the rules' precision: firings white by it alone.
 	wide := 0
 	for _, ru := range r.Rules {
 		wide += ru.WhiteByDependency
 	}
 	widened := ""
-	if wide > 0 {
-		widened = fmt.Sprintf(" It made %s white that no labels or link caught.", plural(wide, "firing", "firings"))
+	switch {
+	case wide == 1:
+		widened = " " + say("It made %d firing white that no labels or link caught.", wide)
+	case wide > 1:
+		widened = " " + say("It made %d firings white that no labels or link caught.", wide)
 	}
 	if n == 0 && wide == 0 {
-		return fmt.Sprintf("  --depends: %s; no catch was by dependency.\n", g)
+		return say("  --depends: %s; no catch was by dependency.", g) + "\n"
 	}
 	if n == 0 {
-		return fmt.Sprintf("  --depends: %s; no catch was by dependency, where its rules had one by labels.%s\n", g, widened)
+		return say("  --depends: %s; no catch was by dependency, where its rules had one by labels.", g) + widened + "\n"
 	}
 	slices.Sort(names)
-	rest := ""
+	list := strings.Join(names, ", ")
 	if more := len(names) - looseNamed; more > 0 {
-		names, rest = names[:looseNamed], fmt.Sprintf(" and %d more", more)
+		list = say("%s and %d more", strings.Join(names[:looseNamed], ", "), more)
 	}
-	list := strings.Join(names, ", ") + rest
 	if n == 1 {
-		return fmt.Sprintf("! 1 catch was by dependency, a rule on a service the incident's depends on (%s): %s.%s\n", g, list, widened)
+		return say("! 1 catch was by dependency, a rule on a service the incident's depends on (%s): %s.", g, list) + widened + "\n"
 	}
-	return fmt.Sprintf("! %d catches were by dependency, rules on a service an incident's depends on (%s): %s.%s\n", n, g, list, widened)
+	return say("! %d catches were by dependency, rules on a service an incident's depends on (%s): %s.", n, g, list) + widened + "\n"
 }

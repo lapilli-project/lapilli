@@ -16,6 +16,12 @@ lapilli_rule_nothing{rule="ApiErrors",severity="critical"} 1
 lapilli_rule_nothing{rule="DiskFull"} 1
 lapilli_rule_nothing{rule="Latency"} 1
 lapilli_rule_nothing{rule="QueueDepth"} 1
+# HELP lapilli_rule_unjudged Firings of lapilli_rule_nothing that were not judged: no incident was recorded at their time.
+# TYPE lapilli_rule_unjudged gauge
+lapilli_rule_unjudged{rule="ApiErrors",severity="critical"} 0
+lapilli_rule_unjudged{rule="DiskFull"} 0
+lapilli_rule_unjudged{rule="Latency"} 0
+lapilli_rule_unjudged{rule="QueueDepth"} 0
 # HELP lapilli_rule_refired Firings that came soon after the same alert resolved.
 # TYPE lapilli_rule_refired gauge
 lapilli_rule_refired{rule="ApiErrors",severity="critical"} 0

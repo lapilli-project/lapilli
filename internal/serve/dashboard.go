@@ -310,6 +310,10 @@ type action struct {
 	Kind, Rule, Incident, Title string
 	Goal, GoalTeam, Week        string
 	Occurrence                  string
+	// About is what the digest leaves out of its list, which it says in
+	// lines of its own: "missed" for an incident no alert caught (or the
+	// count of more), "impact" for the impact windows to decide.
+	About string
 	// Expect and ExpectWeek are, of an expectation broken, the row its
 	// task is made of: its expectation's hash and week, as days.
 	Expect, ExpectWeek string
@@ -500,16 +504,7 @@ func (s *Server) overview(r *http.Request) (any, error) {
 		return nil, err
 	} else if len(runs) > 0 {
 		v.Run = &s.runsFor(runs[:1], s.role(r) == admin, l)[0]
-		// The latest that replays the rules, which a digest or a review
-		// after it doesn't say anything of.
-		replay := runs[0]
-		for _, x := range runs {
-			if x.Kind == "backfill" || x.Kind == "hourly" {
-				replay = x
-				break
-			}
-		}
-		if err := s.replayOf(ctx, &v, replay, s.role(r) == admin, l); err != nil {
+		if err := s.replayOf(ctx, &v, replayRun(runs), s.role(r) == admin, l); err != nil {
 			return nil, err
 		}
 	}
@@ -626,14 +621,9 @@ func (s *Server) overview(r *http.Request) (any, error) {
 	if team != nil {
 		v.TeamNoRules = !slices.ContainsFunc(slices.Collect(maps.Values(o.rule)), func(id int64) bool { return id == team.ID })
 	}
-	recent := t.weeks[len(t.weeks)-4]
-	var missed []ledger.Incident
-	undecided := 0
+	missed, undecided := s.missedUndecided(t, o, team, incs)
 	for _, in := range incs {
 		w := ledger.Week(s.l.Day(in.Start))
-		if in.Origin == "impact" && in.State == "" && in.Counts && w >= recent {
-			undecided++
-		}
 		if team != nil && in.Counts && !o.ownedByAny(in) && byWeek[w] != nil && t.stateAll(in, w) == "missed" {
 			v.UnownedMissed++
 			v.UnownedWeeks = len(byWeek)
@@ -664,9 +654,6 @@ func (s *Server) overview(r *http.Request) (any, error) {
 			wv.Unreplayed++
 		default:
 			wv.Missed++
-			if w >= recent {
-				missed = append(missed, in)
-			}
 		}
 	}
 
@@ -798,51 +785,17 @@ func (s *Server) overview(r *http.Request) (any, error) {
 	if team != nil {
 		silent = slices.DeleteFunc(silent, func(name string) bool { return o.rule[name] != team.ID })
 	}
-	tq := ledger.TaskQuery{Status: []string{"open", "doing"}, Limit: 200}
-	if team != nil {
-		tq.TeamID = team.ID
-	}
-	open, err := s.l.Tasks(ctx, tq)
+	open, err := s.openTasks(ctx, team)
 	if err != nil {
 		return nil, err
 	}
 	v.Tasks = s.taskLines(o, open)
-	// None of the four weeks' firings judged: that says it first.
-	noRecord := slices.ContainsFunc(lines, func(x ruleLine) bool { return x.Firings > 0 }) &&
-		!slices.ContainsFunc(lines, func(x ruleLine) bool { return x.Firings > x.Unjudged })
-	never, since := s.neverFired(t, silent, v, replayedFrom)
-	suggestWindow := ""
-	if rs, err := s.l.Results(ctx, "suggestions", 1); err == nil && len(rs) > 0 {
-		suggestWindow = tr(l, "backtest %s → %s", rs[0].From.In(s.cfg.Loc).Format("01-02"), rs[0].To.In(s.cfg.Loc).Format("01-02"))
-	}
-	v.Actions = s.actions(l, lines, never, since, missed, undecided, noRecord, suggestWindow)
-	// What is already being seen to links to its task.
-	for i, a := range v.Actions {
-		for _, x := range open {
-			// A task to tune a rule doesn't see to whether to retire it.
-			if (a.Rule != "" && x.Rule == a.Rule && (a.Kind != "retire" || x.Kind == "retire")) || (a.Incident != "" && x.Incident == a.Incident) {
-				v.Actions[i].Task = x.ID
-				break
-			}
-		}
-	}
-	// The goals missed last week first: what the team holds its alerts to.
-	card, goalActions, err := s.goalsOverview(ctx, l, team)
+	look, err := s.lookActions(ctx, l, lookIn{t: t, o: o, team: team, lines: lines, silent: silent, missed: missed, undecided: undecided,
+		replayedFrom: replayedFrom, v: v, open: open})
 	if err != nil {
 		return nil, err
 	}
-	v.Goals = card
-	// Then the expectations broken (docs/design/expectations.md): what a
-	// rule was tested to do, held to after it was deployed.
-	ea, err := s.expectActions(ctx, l, team, o)
-	if err != nil {
-		return nil, err
-	}
-	if n := len(ea); n > expectShownInActions {
-		ea = append(ea[:expectShownInActions], action{Text: trCount(l, n-expectShownInActions, 0, "1 more expectation broken", "%d more expectations broken", n-expectShownInActions),
-			Detail: tr(l, "in the week so far or the last whole week"), Href: "/rules?expect=broken"})
-	}
-	v.Actions = slices.Concat(goalActions, ea, v.Actions)
+	v.Goals, v.Actions = look.goals, look.actions
 	s.mayTask(r, o, v.Actions)
 	// Those about one rule are one item; the page shows eight of them.
 	v.Items = groupActions(v.Actions)
@@ -1486,7 +1439,7 @@ func (s *Server) actions(l string, lines []ruleLine, silent []string, silentSinc
 	for i, in := range missed {
 		if i == missedShownInActions {
 			out = append(out, action{Text: trCount(l, len(missed)-i, 0, "1 more incident no alert caught", "%d more incidents no alert caught", len(missed)-i), Detail: tr(l, "in the last four weeks"), Href: "/incidents",
-				Name: tr(l, "Incidents no alert caught"), Reason: tr(l, "%d more", len(missed)-i), Window: fourWeeks, Do: tr(l, "open the list")})
+				Name: tr(l, "Incidents no alert caught"), Reason: tr(l, "%d more", len(missed)-i), Window: fourWeeks, Do: tr(l, "open the list"), About: "missed"})
 			break
 		}
 		in = shown(l, in)
@@ -1497,12 +1450,12 @@ func (s *Server) actions(l string, lines []ruleLine, silent []string, silentSinc
 		out = append(out, action{Text: tr(l, "No alert caught %s", name), Detail: tr(l, "%s: whether to add a rule that catches it, or lower a threshold", in.Start.In(s.cfg.Loc).Format("2006-01-02 15:04")),
 			Href: "/incidents/" + url.PathEscape(in.ID), Kind: "write", Incident: in.ID, Title: tr(l, "A rule for %s", in.ID),
 			Name: name, Reason: tr(l, "no alert caught it"), Window: in.Start.In(s.cfg.Loc).Format("01-02 15:04"),
-			Do: tr(l, "add a rule that catches it, or lower a threshold")})
+			Do: tr(l, "add a rule that catches it, or lower a threshold"), About: "missed"})
 	}
 	if undecided > 0 {
 		out = append(out, action{Text: trCount(l, undecided, 0, "Decide on 1 impact window", "Decide on %d impact windows", undecided), Detail: tr(l, "confirm the real ones, dismiss the rest: the verdict sharpens either way"), Href: "/incidents",
 			Name: tr(l, "Impact windows"), Reason: tr(l, "%d wait for a decision", undecided), Window: fourWeeks,
-			Do: tr(l, "confirm the real ones, dismiss the rest: the verdict sharpens either way")})
+			Do: tr(l, "confirm the real ones, dismiss the rest: the verdict sharpens either way"), About: "impact"})
 	}
 	for _, x := range lines {
 		if x.Spare {
