@@ -1159,6 +1159,7 @@ it, which only `lapilli serve` says.
 | `lapilli_rule_firings` | `rule`, [`severity`], [`team`] |
 | `lapilli_rule_caught` | `rule`, [`severity`], [`team`] |
 | `lapilli_rule_nothing` | `rule`, [`severity`], [`team`] |
+| `lapilli_rule_unjudged` | `rule`, [`severity`], [`team`] |
 | `lapilli_rule_refired` | `rule`, [`severity`], [`team`] |
 | `lapilli_rule_incidents` | `rule`, [`severity`], [`team`] |
 | `lapilli_rule_incidents_first` | `rule`, [`severity`], [`team`] |
