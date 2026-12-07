@@ -883,6 +883,31 @@ brackets, a URL after it in parentheses) in a rule's name or an
 incident's title as one, notifying a channel or linking elsewhere. Post there through something that escapes it for that chat.
 Over twelve weeks, the digest also names the rules that are spare.
 
+The text starts, after the report's first lines, with what to do
+(`docs/design/digest.md`): the overview's What to look at
+for whom the digest is for (eight items at most, less those about incidents
+no alert caught and about impact windows), then `Missed:` for each of the
+week's incidents no alert caught (five at most, the latest first, each with
+the rules that nearly caught it and the change that would have), `Impact
+windows to decide:` over the last four weeks, and `Tasks:` with the overdue
+ones and then the open ones last changed, five at most. With none of them it
+is one line, "Nothing to look at this week." The pages are linked under
+`--external-url`. Each line is cut at 300 characters, with an ellipsis in the
+rule name or title.
+
+`digest.ready` also carries `numbers`, which has what a section of a report
+has, for the week: `look` (`items`, each with `kind`, `rule`, `incident`,
+`text`, `do`, `window` and `url`, empty without `--external-url`;
+`impact_windows_to_decide`; `tasks`, with `open`, `overdue`, `done` and
+`items`, each with `id`, `title`, `due`, `overdue` and `url`), `summary` (the
+week before it is the one before), `noise`, and `missed` (each incident with
+`near_misses`, each a `rule` and its `change`; `near_misses` counts the rules
+that nearly caught them; ten incidents at most, `more` when there are more).
+The text's tables line up only in a fixed-width font in which a wide
+character (Korean, Japanese) is two columns, as a terminal's: a mail or a
+page that pastes them won't line up, so build those from `numbers`. Fields
+that name things are as written, as above.
+
 ## Reports on a schedule
 
 Reports go on schedules people set themselves, on the Reports page or with
@@ -891,7 +916,8 @@ Reports go on schedules people set themselves, on the Reports page or with
 ledger's zone or the team's. A preset covers the day, the week from Monday or
 the month before it; a cron expression, the time since the one before, or a
 span given with it (`24h`, `7d`). A report is for everyone or one team, and
-holds the sections picked: `summary` (beside the span before), `noise` (and
+holds the sections picked: `look` (the digest's first block: what to look
+at, the incidents no alert caught and the impact windows and tasks), `summary` (beside the span before), `noise` (and
 what turned noisy), `missed`, `woken`, `notifications`, `replay`, `sources`,
 `tasks`, `content`, for a week or longer, `suggestions`, and `firings`
 (below). It goes to
