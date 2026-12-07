@@ -57,7 +57,7 @@ func TestDigestHoldsTheLedger(t *testing.T) {
 	})
 	takeLedger(t, s)
 	to := time.Now().UTC().Truncate(24 * time.Hour)
-	s.postDigest(context.Background(), digestIn{On: true, Dests: []string{"slack"}}, "2950", to.Add(-7*24*time.Hour), to, s.cfg.Options)
+	s.postDigest(context.Background(), digestIn{On: true, Dests: []string{"slack"}}, "2950", to.Add(-7*24*time.Hour), to, s.cfg.Options, nil)
 	if n := posted.Load(); n != 0 {
 		t.Errorf("a process whose lock another took posted the digest %d times", n)
 	}

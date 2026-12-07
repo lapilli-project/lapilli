@@ -539,7 +539,7 @@ func notificationsText(w io.Writer, say Say, r *Report) error {
 		if c.Inhibited > 0 {
 			inhibited = fmt.Sprintf("%.0f%%", 100*float64(c.Inhibited)/float64(rr.Firings))
 			if c.InhibitedBy != "" {
-				inhibited = say("%s by %s", inhibited, Clean(c.InhibitedBy))
+				inhibited = say("inhibited|%s by %s", inhibited, Clean(c.InhibitedBy))
 			}
 		}
 		row := []string{Clean(rr.Rule), fmt.Sprint(rr.Firings), fmt.Sprint(c.Notified), fmt.Sprint(c.Paged)}

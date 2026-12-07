@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -82,19 +84,21 @@ func (s *Server) lookActions(ctx context.Context, l string, in lookIn) (lookOut,
 }
 
 // missedUndecided are the incidents no alert caught, and how many impact
-// windows wait for a decision, of the last four weeks of the tallies: for
-// the team's, when one is picked.
+// windows wait for a decision, of the last four weeks of the tallies: of the
+// incidents the team owns, when one is picked.
 func (s *Server) missedUndecided(t *tallies, o *owners, team *ledger.Team, incs []ledger.Incident) ([]ledger.Incident, int) {
 	recent := t.weeks[len(t.weeks)-4]
 	var missed []ledger.Incident
 	undecided := 0
 	for _, in := range incs {
 		w := ledger.Week(s.l.Day(in.Start))
-		if in.Origin == "impact" && in.State == "" && in.Counts && w >= recent {
-			undecided++
-		}
 		if !in.Counts || (team != nil && !o.ownsIncident(*team, in)) {
 			continue
+		}
+		// A team's windows are those of the incidents it owns, as its missed
+		// ones are: the page and the digest count the same.
+		if in.Origin == "impact" && in.State == "" && w >= recent {
+			undecided++
 		}
 		if _, ok := t.by[w]; !ok {
 			continue
@@ -117,6 +121,43 @@ func (s *Server) openTasks(ctx context.Context, team *ledger.Team) ([]ledger.Tas
 		tq.TeamID = team.ID
 	}
 	return s.l.Tasks(ctx, tq)
+}
+
+// tasksToLookAt are the tasks the first block lists, at most lookTasksShown
+// of a team's or everyone's open or under way: those overdue at to first,
+// the longest overdue first, wherever they come among the tasks, then the
+// rest as last changed.
+func (s *Server) tasksToLookAt(ctx context.Context, team *ledger.Team, to time.Time) ([]ledger.Task, error) {
+	q := ledger.TaskQuery{Status: []string{"open", "doing"}, ByDue: true, Limit: lookTasksShown}
+	if team != nil {
+		q.TeamID = team.ID
+	}
+	// Soonest due first, so that the overdue are the first of them.
+	due, err := s.l.Tasks(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	out := due[:0]
+	for _, t := range due {
+		if !t.Due.IsZero() && t.Due.Before(to) {
+			out = append(out, t)
+		}
+	}
+	// Room for the rest, whichever of them are among the overdue already.
+	q.ByDue, q.Limit = false, 2*lookTasksShown
+	recent, err := s.l.Tasks(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	for _, t := range recent {
+		if len(out) == lookTasksShown {
+			break
+		}
+		if !slices.ContainsFunc(out, func(x ledger.Task) bool { return x.ID == t.ID }) {
+			out = append(out, t)
+		}
+	}
+	return out, nil
 }
 
 // replayRun is the latest run that replays the rules, which a digest or a
@@ -235,6 +276,36 @@ type lookNums struct {
 	Tasks                 lookTasks     `json:"tasks"`
 }
 
+// weekBeforeBuilt and lookBuilt count the weeks before and the first blocks
+// a digest works out: for tests that a round works each out once.
+var weekBeforeBuilt, lookBuilt atomic.Int64
+
+// digestRound is what the digest of one week shares between telling it and
+// posting it, in the one round: everyone's first block, worked out once.
+// A nil round shares nothing.
+type digestRound struct {
+	mu   sync.Mutex
+	look *lookBlock
+}
+
+// everyone is everyone's first block, worked out for the first report that
+// asks and kept for the round.
+func (r *digestRound) everyone(ctx context.Context, s *Server, rep *verdict.Report, from, to time.Time) (*lookBlock, error) {
+	if r == nil {
+		return s.lookBlockOf(ctx, rep, from, to, nil, s.cfg.Loc, true)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.look == nil {
+		b, err := s.lookBlockOf(ctx, rep, from, to, nil, s.cfg.Loc, true)
+		if err != nil {
+			return nil, err
+		}
+		r.look = b
+	}
+	return r.look, nil
+}
+
 // lookBlock is the first block of a digest, or the section look: its text,
 // its numbers, and the incidents missed it was told from.
 type lookBlock struct {
@@ -275,14 +346,45 @@ func cutRunes(s string, n int) string {
 	return string(r[:max(0, n-1)]) + "…"
 }
 
-// lookLine is a line of the block: its text, cut with an ellipsis so that
-// the line, with its page, is no longer than a line may be.
-func lookLine(text, page string) string {
-	text = verdict.Clean(text)
-	if page == "" {
-		return cutRunes(text, lookLineMax)
+// cleanCut is s as verdict.Clean has it, cut to n characters with an
+// ellipsis where it was cut: a character shown as an escape (\u{202e}) goes
+// whole or not at all, so that the cut is never in the middle of one.
+func cleanCut(s string, n int) string {
+	if utf8.RuneCountInString(s) <= n {
+		if c := verdict.Clean(s); utf8.RuneCountInString(c) <= n {
+			return c
+		}
 	}
-	return cutRunes(text, lookLineMax-utf8.RuneCountInString(page)-1) + " " + page
+	var b strings.Builder
+	size := 0
+	for _, r := range s {
+		c := verdict.Clean(string(r))
+		k := utf8.RuneCountInString(c)
+		if size+k > max(0, n-1) {
+			return b.String() + "…"
+		}
+		b.WriteString(c)
+		size += k
+	}
+	return b.String()
+}
+
+// lookTextMin is the least of a line's text that is kept for its page: a
+// page whose address leaves less (a long rule name in another script is
+// percent-encoded, nine bytes to a character) is left out of the line, not
+// the text cut to a stub, and the line is never longer than lookLineMax.
+const lookTextMin = 40
+
+// lookLine is a line of the block: its text, cleaned and cut with an
+// ellipsis so that the line, with its page, is no longer than a line may be.
+func lookLine(text, page string) string {
+	if page != "" && utf8.RuneCountInString(page)+1+lookTextMin > lookLineMax {
+		page = ""
+	}
+	if page == "" {
+		return cleanCut(text, lookLineMax)
+	}
+	return cleanCut(text, lookLineMax-utf8.RuneCountInString(page)-1) + " " + page
 }
 
 // lookKind is what an action is about, in a word.
@@ -305,6 +407,7 @@ func lookKind(a action) string {
 // with the rules that nearly caught them; the windows to decide; and the
 // tasks. weekly says "the week" for a digest, "the span" for a report.
 func (s *Server) lookBlockOf(ctx context.Context, rep *verdict.Report, from, to time.Time, team *ledger.Team, loc *time.Location, weekly bool) (*lookBlock, error) {
+	lookBuilt.Add(1)
 	l := s.cfg.Lang
 	items, undecided, err := s.lookItems(ctx, l, team)
 	if err != nil {
@@ -322,23 +425,11 @@ func (s *Server) lookBlockOf(ctx context.Context, rep *verdict.Report, from, to 
 	if err != nil {
 		return nil, err
 	}
-	tasks, err := s.openTasks(ctx, team)
+	tasks, err := s.tasksToLookAt(ctx, team, to)
 	if err != nil {
 		return nil, err
 	}
-	// The overdue first, the soonest due first, then the rest as last changed.
 	overdue := func(t ledger.Task) bool { return !t.Due.IsZero() && t.Due.Before(to) }
-	slices.SortStableFunc(tasks, func(a, b ledger.Task) int {
-		switch {
-		case overdue(a) && overdue(b):
-			return a.Due.Compare(b.Due)
-		case overdue(a):
-			return -1
-		case overdue(b):
-			return 1
-		}
-		return 0
-	})
 	b := &lookBlock{Missed: md, Nums: lookNums{Items: []lookNumItem{}, ImpactWindowsToDecide: undecided,
 		Tasks: lookTasks{Open: open, Overdue: late, Done: done, Items: []lookTask{}}}}
 	var lines []string
@@ -386,7 +477,7 @@ func (s *Server) lookBlockOf(ctx context.Context, rep *verdict.Report, from, to 
 	if undecided > 0 {
 		lines = append(lines, lookLine(tr(l, "Impact windows to decide: %d, the last four weeks.", undecided), s.lookURL("/incidents", team)))
 	}
-	if open > 0 {
+	if open+late+done > 0 {
 		if weekly {
 			lines = append(lines, tr(l, "Tasks: %d open, %d overdue, %d done in the week.", open, late, done))
 		} else {
@@ -433,9 +524,18 @@ func (s *Server) aboutNumbers(ctx context.Context, about map[string]any, rep *ve
 		}
 		return teamReport(r, own, *team, o.Hours), nil
 	}
-	// The week before, as the digest's own weeks go.
+	// The week before, as the digest's own weeks go: worked out once for
+	// the summary and the noise, which count its firings and say which rules
+	// were noisy, not when they came, so by no hours.
 	pfrom := s.l.Midnight(ledger.Week(s.l.Day(from)) - 7)
-	before := func() (*verdict.Report, error) { return of(pfrom, from) }
+	before := sync.OnceValues(func() (*verdict.Report, error) {
+		weekBeforeBuilt.Add(1)
+		r, err := s.digestReportHours(ctx, pfrom, from, o, team, false)
+		if err != nil || team == nil {
+			return r, err
+		}
+		return teamReport(r, own, *team, o.Hours), nil
+	})
 	_, summary, err := s.summarySection(rep, before)
 	if err != nil {
 		return err

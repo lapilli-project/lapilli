@@ -199,3 +199,21 @@ func TestPrometheusUnjudged(t *testing.T) {
 		}
 	}
 }
+
+// A text given to a Say in a context is English without it, and only a
+// context verdict names is cut off.
+func TestSayContextEnglish(t *testing.T) {
+	for _, c := range []struct{ f, want string }{
+		{"inhibited|%s by %s", "x by y"},
+		{"signal|%s from %s", "x from y"},
+		{"held|%s from %s", "x from y"},
+		{"other|%s by %s", "other|x by y"},
+	} {
+		if got := english(c.f, "x", "y"); got != c.want {
+			t.Errorf("%q: %q, want %q", c.f, got, c.want)
+		}
+	}
+	if got := english("a|b"); got != "a|b" {
+		t.Errorf("a bar: %q", got)
+	}
+}

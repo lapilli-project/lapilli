@@ -2133,7 +2133,8 @@ func (s *Server) digest(ctx context.Context, o verdict.Options) (fresh bool, err
 	if !in.On {
 		return fresh, s.passDigest(ctx, fmt.Sprint(week))
 	}
-	return fresh, errors.Join(s.tellDigest(ctx, in, fmt.Sprint(week), fresh, from, to, o), s.postDigest(ctx, in, fmt.Sprint(week), from, to, o))
+	round := &digestRound{}
+	return fresh, errors.Join(s.tellDigest(ctx, in, fmt.Sprint(week), fresh, from, to, o, round), s.postDigest(ctx, in, fmt.Sprint(week), from, to, o, round))
 }
 
 // replayInput is what a replay over a period's rules needs besides them: the
@@ -2611,7 +2612,7 @@ func (s *Server) passDigest(ctx context.Context, week string) error {
 
 // postDigest posts the week's report to Slack, trying again each hour until
 // it goes.
-func (s *Server) postDigest(ctx context.Context, in digestIn, week string, from, to time.Time, o verdict.Options) error {
+func (s *Server) postDigest(ctx context.Context, in digestIn, week string, from, to time.Time, o verdict.Options, round *digestRound) error {
 	if s.cfg.Slack == "" || !in.goes("slack") {
 		return nil
 	}
@@ -2630,7 +2631,16 @@ func (s *Server) postDigest(ctx context.Context, in digestIn, week string, from,
 	if err != nil {
 		return err
 	}
-	text, err := s.digestText(ctx, rep, spare, from, to, nil)
+	sent, err := s.sent(ctx, rep, from, to)
+	if err != nil {
+		return err
+	}
+	// The block the webhook's digest has, when it was told in this round.
+	look, err := round.everyone(ctx, s, rep, from, to)
+	if err != nil {
+		return err
+	}
+	text, err := s.digestTextSent(ctx, rep, spare, from, to, nil, sent, look)
 	if err != nil {
 		return err
 	}
@@ -2683,7 +2693,13 @@ func (s *Server) digestReport(ctx context.Context, from, to time.Time, o verdict
 // isn't nil: by the incidents it owns. Its suggestions, while the week has a
 // record; what its firings were with no record, while it has none.
 func (s *Server) digestReportFor(ctx context.Context, from, to time.Time, o verdict.Options, team *ledger.Team) (*verdict.Report, error) {
-	rep, err := s.ledgerReportFor(ctx, from, to, o, false, team)
+	return s.digestReportHours(ctx, from, to, o, team, true)
+}
+
+// digestReportHours is digestReportFor, its firings counted asleep or off
+// hours only when hours (ledgerReportHours).
+func (s *Server) digestReportHours(ctx context.Context, from, to time.Time, o verdict.Options, team *ledger.Team, hours bool) (*verdict.Report, error) {
+	rep, err := s.ledgerReportHours(ctx, from, to, o, false, team, hours)
 	if err != nil {
 		return nil, err
 	}
@@ -2777,8 +2793,7 @@ func (s *Server) digestTextSent(ctx context.Context, rep *verdict.Report, spare 
 		shown.Rules[i].Spare = false // said over twelve weeks, below
 	}
 	var report bytes.Buffer
-	say := func(f string, a ...any) string { return tr(s.cfg.Lang, f, a...) }
-	if err := verdict.TextIn(&report, &shown, s.cfg.Loc, say); err != nil {
+	if err := verdict.TextIn(&report, &shown, s.cfg.Loc, verdictSay(s.cfg.Lang)); err != nil {
 		return "", err
 	}
 	var outs string
@@ -3027,6 +3042,12 @@ func teamReport(rep *verdict.Report, o *owners, t ledger.Team, server *verdict.H
 		out.Hours = o.schedules(server).used(nil, &t)
 	}
 	out.Suggestions = slices.DeleteFunc(slices.Clone(rep.Suggestions), func(x verdict.Suggestion) bool { return o.rule[x.Rule] != t.ID })
+	// The firings with no record are its rules' alone, as the report's text
+	// puts them beside the firings it says.
+	out.Unjudged = 0
+	for _, r := range out.Rules {
+		out.Unjudged += r.Unjudged
+	}
 	// Its rules' firings with no record; and of another's, its alerts on
 	// what the team owns alone, no third team's labels with them.
 	out.Unrecorded = nil
@@ -3055,7 +3076,7 @@ func teamReport(rep *verdict.Report, o *owners, t ledger.Team, server *verdict.H
 // text, to each destination --report-dest names that it goes to. A team to
 // which nothing happened hears nothing. It goes through the outbox, so a
 // receiver that is down holds up nothing and is tried again.
-func (s *Server) tellDigest(ctx context.Context, in digestIn, week string, fresh bool, from, to time.Time, o verdict.Options) error {
+func (s *Server) tellDigest(ctx context.Context, in digestIn, week string, fresh bool, from, to time.Time, o verdict.Options, round *digestRound) error {
 	webhook := s.cfg.NotifyWebhook != "" && in.goes("webhook")
 	teams := map[string]bool{}
 	for name := range s.cfg.TeamDigests {
@@ -3121,7 +3142,7 @@ func (s *Server) tellDigest(ctx context.Context, in digestIn, week string, fresh
 		if err != nil {
 			return err
 		}
-		look, err := s.lookBlockOf(ctx, rep, from, to, nil, s.cfg.Loc, true)
+		look, err := round.everyone(ctx, s, rep, from, to)
 		if err != nil {
 			return err
 		}

@@ -43,7 +43,7 @@ func roomPartsIn(say Say, rm Room) []roomPart {
 	if f := rm.ByFor; f != nil {
 		held := "–"
 		if f.Held > 0 {
-			held = say("%s from %s", Duration(f.Held), Delay(f.From))
+			held = say("held|%s from %s", Duration(f.Held), Delay(f.From))
 		}
 		room := say("for %s → %s at most", Duration(rm.For), Duration(f.Longest))
 		switch {

@@ -210,6 +210,8 @@ Before upgrading:
   firings not judged, which `? NOT JUDGED` counts when there are any. A script
   that reads the text, or a table's columns by position, reads `numbers` and
   the JSON instead, whose fields keep their meaning.
+- A team's overview and digest count the impact windows to decide of the
+  incidents the team owns, not all teams'.
 
 ### Added
 

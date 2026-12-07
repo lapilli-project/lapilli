@@ -25,10 +25,28 @@ import (
 // nil is English (english).
 type Say func(format string, args ...any) string
 
-// english is Say for English: the format as it is, with its arguments put
-// in only when there are any, as lapilli serve's own texts are, so that a
-// text with no argument may hold a % that a language's text holds too.
+// SayContexts are the contexts a text given to a Say may be said in, as
+// "context|text": where the same words want another translation by what they
+// are for (a window's start, and when a rule was held from). Only these are
+// cut off, so that a text that holds a "|" of its own is never cut. English
+// has the text alone; another language looks "context|text" up first.
+var SayContexts = []string{"inhibited", "signal", "held"}
+
+// SplitContext is a text given to a Say in its context, and the text alone:
+// "" and the text itself for one that has no context of SayContexts.
+func SplitContext(format string) (ctx, text string) {
+	if ctx, text, ok := strings.Cut(format, "|"); ok && slices.Contains(SayContexts, ctx) {
+		return ctx, text
+	}
+	return "", format
+}
+
+// english is Say for English: the format as it is, less its context, with
+// its arguments put in only when there are any, as lapilli serve's own texts
+// are, so that a text with no argument may hold a % that a language's text
+// holds too.
 func english(format string, args ...any) string {
+	_, format = SplitContext(format)
 	if len(args) == 0 {
 		return format
 	}
@@ -489,7 +507,7 @@ func signalsKept(w io.Writer, say Say, r *Report, loc *time.Location) {
 		case s.Start.IsZero():
 			parts = append(parts, say("%s never: a selector it reads has no data", s.Name))
 		default:
-			parts = append(parts, say("%s from %s", s.Name, s.Start.In(loc).Format("2006-01-02 15:04")))
+			parts = append(parts, say("signal|%s from %s", s.Name, s.Start.In(loc).Format("2006-01-02 15:04")))
 		}
 	}
 	fmt.Fprintln(w, say("Impact signals keep the record of the firings they could have seen: %s", strings.Join(parts, ", ")))
@@ -747,7 +765,7 @@ func nearMissesWith(w io.Writer, say Say, nms []NearMiss, stones bool) error {
 			black = fmt.Sprintf("%d → %d", judgedNothing(nm.Before), judgedNothing(*nm.After))
 			unjudged = fmt.Sprintf("%d → %d", nm.Before.Unjudged, nm.After.Unjudged)
 		}
-		held := say("%s from %s", Duration(nm.Held), Delay(nm.From))
+		held := say("held|%s from %s", Duration(nm.Held), Delay(nm.From))
 		change := "for " + Duration(nm.For) + " → " + Duration(nm.NewFor)
 		switch {
 		case nm.Value != nil:
