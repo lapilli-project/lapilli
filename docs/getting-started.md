@@ -211,7 +211,8 @@ What the columns of each table say:
 | | SEVERITY | The rule's `severity` label; several, when versions or rules of the name differ, joined by `/`. The column is left out when no rule has one |
 | | FIRED | Its firings in the period |
 | | ○ CAUGHT | Those that caught an incident |
-| | ● NOTHING | Those that caught nothing: those that came after an incident was over and those with no record to judge them by are among them |
+| | ● NOTHING | Those judged that caught nothing: those that came after an incident was over are among them |
+| | ? NOT JUDGED | Those with no record to judge them by: counted, not judged. The column is there when a rule has any |
 | | PRECISION | The share of its judged firings that caught something; `–` when none was judged |
 | | REFIRED | Firings that came within `--refire` (1h by default) of the same alert last resolving |
 | Longer "for" | FOR | The rule's `for` now, and the shortest longer one that keeps every incident it caught |

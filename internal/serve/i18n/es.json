@@ -4057,5 +4057,8 @@
  "Also caught by": "También detectado por",
  "%d more rows are left out.": "Se omiten %d filas más.",
  "Looked at for room: %d incidents the rule still catches; %d have little room as proposed, %d had little room before too (not listed).": "Se revisó el margen de %d incidentes que la regla aún detecta; %d tienen poco margen con lo propuesto y %d ya lo tenían antes (no listados).",
- "The room wasn't worked out in time for every incident.": "El margen no se calculó a tiempo para todos los incidentes."
+ "The room wasn't worked out in time for every incident.": "El margen no se calculó a tiempo para todos los incidentes.",
+ "Firings: %d; %d caught something, %d caught nothing, %d not judged; precision %s. The span before: %d; %d, %d, %d; %s.": "Disparos: %d; %d detectaron algo, %d no detectaron nada, %d sin juzgar; precisión %s. El periodo anterior: %d; %d, %d, %d; %s.",
+ "%s (1 firing, %d caught nothing, %d not judged)": "%s (1 disparo, %d no detectó nada, %d sin juzgar)",
+ "%s (%d firings, %d caught nothing, %d not judged)": "%s (%d disparos, %d no detectaron nada, %d sin juzgar)"
 }

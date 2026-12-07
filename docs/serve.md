@@ -870,6 +870,9 @@ posts a team its own rules and incidents, to the Slack-style incoming webhook
 whose URL is in the file, and a team nothing happened to hears nothing.
 `--notify-webhook-file` gets `digest.ready`, for everyone and for each team, with
 the numbers as JSON and the report as `text`, for any chat or script to pass on.
+`firings` is `caught` and `nothing` together, the firings not judged in
+`nothing` as they always were, and `unjudged` says how many of them there
+were: the text says those apart from the firings that caught nothing.
 `text` is the report as written, from rule names and incident titles others
 wrote, so escape it for where it goes; `slack_text` is it as the Slack digest
 posts it, with mentions and links escaped. The other fields that name things
@@ -891,8 +894,9 @@ Reports go on schedules people set themselves, on the Reports page or with
 ledger's zone or the team's. A preset covers the day, the week from Monday or
 the month before it; a cron expression, the time since the one before, or a
 span given with it (`24h`, `7d`). A report is for everyone or one team, and
-holds the sections picked: `summary` (beside the span before), `noise` (and
-what turned noisy), `missed`, `woken`, `notifications`, `replay`, `sources`,
+holds the sections picked: `summary` (beside the span before; its `nothing`
+counts the firings not judged, `unjudged` says how many of them there were),
+`noise` (and what turned noisy; each rule's `nothing` and `unjudged` likewise), `missed`, `woken`, `notifications`, `replay`, `sources`,
 `tasks`, `content`, for a week or longer, `suggestions`, and `firings`
 (below). It goes to
 destinations by name, never a URL typed in a page: `--report-dest NAME=FILE`

@@ -189,6 +189,22 @@ precision, and it makes no rule noisy. A rule none of whose firings is
 judged has `no_record: true`†; a report none of whose firings could be,
 too.
 
+`black` and `nothing` keep counting the firings not judged, so `firings =
+white + black` still holds for whoever sums them; `unjudged` says how many
+of them were. The text says it apart: in its tables `● NOTHING` is the
+firings judged that caught nothing, `black` less `unjudged`, and `? NOT
+JUDGED` (`? Not judged` in a pull request comment) is `unjudged`, a column
+only when some row has any; `--compare` shows both before → after, and the
+near misses table too. A report none of whose firings was judged leaves
+out `○ CAUGHT`, `● NOTHING` and `PRECISION`: its first lines say why. A
+scheduled report's `summary` line says caught something, caught nothing
+and not judged, and its `noise` line, for each noisy rule, those that
+caught nothing and those not judged; in their numbers (`now` and `before`
+of `summary`, each of `noise`'s `noisy`) and at the top of `digest.ready`,
+`nothing` still counts the firings not judged, and `unjudged` is new beside
+it. `lapilli_rule_unjudged` is beside `lapilli_rule_nothing`, which still
+counts them.
+
 With named impact signals, a firing's record is kept by what could have
 seen the incident it would catch: its `signals`†. They are its rule
 entry's; else each signal that, for every label of the signal's `match`

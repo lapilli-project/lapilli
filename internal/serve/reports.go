@@ -397,22 +397,24 @@ func (s *Server) buildReport(ctx context.Context, r ledger.Scheduled, team *ledg
 // that caught nothing, and its precision, of those judged alone: nil with
 // none judged, as in weeks with no record to judge them by.
 type counted struct {
-	Firings   int      `json:"firings"`
-	Caught    int      `json:"caught"`
+	Firings int `json:"firings"`
+	Caught  int `json:"caught"`
+	// Nothing is the firings that caught nothing, those not judged among
+	// them: Firings less Caught. Unjudged are those not judged.
 	Nothing   int      `json:"nothing"`
+	Unjudged  int      `json:"unjudged"`
 	Precision *float64 `json:"precision"`
 }
 
 func count(rep *verdict.Report) counted {
 	var c counted
-	unjudged := 0
 	for _, r := range rep.Rules {
 		c.Firings += r.Firings
 		c.Caught += r.White
-		unjudged += r.Unjudged
+		c.Unjudged += r.Unjudged
 	}
 	c.Nothing = c.Firings - c.Caught
-	if judged := c.Firings - unjudged; judged > 0 {
+	if judged := c.Firings - c.Unjudged; judged > 0 {
 		p := float64(c.Caught) / float64(judged)
 		c.Precision = &p
 	}
@@ -426,8 +428,9 @@ func (c counted) pct() string {
 	return shareText(*c.Precision, 0)
 }
 
-// summarySection: firings, caught and caught nothing, and precision,
-// beside the span before.
+// summarySection: firings, caught something, caught nothing (judged) and
+// not judged, and precision, beside the span before. The numbers' nothing
+// still counts the firings not judged, with unjudged beside it.
 func (s *Server) summarySection(rep *verdict.Report, before func() (*verdict.Report, error)) (string, any, error) {
 	prev, err := before()
 	if err != nil {
@@ -436,6 +439,11 @@ func (s *Server) summarySection(rep *verdict.Report, before func() (*verdict.Rep
 	now, was := count(rep), count(prev)
 	line := tr(s.cfg.Lang, "Firings: %d; %d caught something, %d caught nothing; precision %s. The span before: %d; %d, %d; %s.",
 		now.Firings, now.Caught, now.Nothing, now.pct(), was.Firings, was.Caught, was.Nothing, was.pct())
+	if now.Unjudged+was.Unjudged > 0 {
+		line = tr(s.cfg.Lang, "Firings: %d; %d caught something, %d caught nothing, %d not judged; precision %s. The span before: %d; %d, %d, %d; %s.",
+			now.Firings, now.Caught, now.Nothing-now.Unjudged, now.Unjudged, now.pct(),
+			was.Firings, was.Caught, was.Nothing-was.Unjudged, was.Unjudged, was.pct())
+	}
 	return line, map[string]any{"now": now, "before": was, "before_from": prev.From.UTC(), "before_to": prev.To.UTC()}, nil
 }
 
@@ -443,8 +451,14 @@ func (s *Server) summarySection(rep *verdict.Report, before func() (*verdict.Rep
 type noisyRule struct {
 	Rule    string `json:"rule"`
 	Firings int    `json:"firings"`
-	Nothing int    `json:"nothing"`
+	// Nothing is the firings that caught nothing, those not judged among
+	// them; Unjudged are those not judged.
+	Nothing  int `json:"nothing"`
+	Unjudged int `json:"unjudged"`
 }
+
+// judgedNothing are the firings judged that caught nothing.
+func (n noisyRule) judgedNothing() int { return n.Nothing - n.Unjudged }
 
 // noiseSection: the noisiest rules, and those newly noisy since the span
 // before. Over a span shorter than a week, the seven days to its end beside
@@ -479,13 +493,13 @@ func (s *Server) noiseSection(rep *verdict.Report, from, to time.Time, loc *time
 		if !r.Noisy {
 			continue
 		}
-		noisy = append(noisy, noisyRule{r.Rule, r.Firings, r.Firings - r.White})
+		noisy = append(noisy, noisyRule{r.Rule, r.Firings, r.Firings - r.White, r.Unjudged})
 		if !was[r.Rule] && !unjudged[r.Rule] {
 			newly = append(newly, r.Rule)
 		}
 	}
 	slices.SortFunc(noisy, func(a, b noisyRule) int {
-		return cmp.Or(cmp.Compare(b.Nothing, a.Nothing), cmp.Compare(a.Rule, b.Rule))
+		return cmp.Or(cmp.Compare(b.judgedNothing(), a.judgedNothing()), cmp.Compare(a.Rule, b.Rule))
 	})
 	slices.Sort(newly)
 	nums := map[string]any{"from": cur.From.UTC(), "to": cur.To.UTC(), "noisy": orNoneOf(noisy), "newly_noisy": newly, "no_record": cur.NoRecord}
@@ -498,6 +512,11 @@ func (s *Server) noiseSection(rep *verdict.Report, from, to time.Time, loc *time
 	}
 	items := make([]string, 0, 10)
 	for _, n := range noisy[:min(len(noisy), 10)] {
+		if n.Unjudged > 0 {
+			items = append(items, trCount(l, n.Firings, 1, "%s (1 firing, %d caught nothing, %d not judged)", "%s (%d firings, %d caught nothing, %d not judged)",
+				verdict.Clean(n.Rule), n.Firings, n.judgedNothing(), n.Unjudged))
+			continue
+		}
 		items = append(items, trCount(l, n.Firings, 1, "%s (1 firing, %d caught nothing)", "%s (%d firings, %d caught nothing)", verdict.Clean(n.Rule), n.Firings, n.Nothing))
 	}
 	line := tr(l, "Noisy rules, from %s: %s.", cur.From.In(loc).Format("2006-01-02"), strings.Join(items, "; "))

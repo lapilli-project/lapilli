@@ -4057,5 +4057,8 @@
  "Also caught by": "함께 탐지한 규칙",
  "%d more rows are left out.": "%d개 행은 생략했어요.",
  "Looked at for room: %d incidents the rule still catches; %d have little room as proposed, %d had little room before too (not listed).": "여유를 살펴본 인시던트는 규칙이 여전히 탐지하는 %d건이고, 제안대로면 여유가 적은 것은 %d건, 변경 전에도 여유가 적었던 것(목록에 없음)은 %d건이에요.",
- "The room wasn't worked out in time for every incident.": "모든 인시던트의 여유를 제때 계산하지 못했어요."
+ "The room wasn't worked out in time for every incident.": "모든 인시던트의 여유를 제때 계산하지 못했어요.",
+ "Firings: %d; %d caught something, %d caught nothing, %d not judged; precision %s. The span before: %d; %d, %d, %d; %s.": "알림 %d건: 정탐 %d건, 오탐 %d건, 판정 안 됨 %d건, 정탐률 %s. 직전 기간: %d건, 정탐 %d건, 오탐 %d건, 판정 안 됨 %d건, %s.",
+ "%s (1 firing, %d caught nothing, %d not judged)": "%s (알림 1건, 오탐 %d건, 판정 안 됨 %d건)",
+ "%s (%d firings, %d caught nothing, %d not judged)": "%s (알림 %d건, 오탐 %d건, 판정 안 됨 %d건)"
 }

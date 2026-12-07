@@ -4057,5 +4057,8 @@
  "Also caught by": "同時に検知したルール",
  "%d more rows are left out.": "さらに %d 行は省略しました。",
  "Looked at for room: %d incidents the rule still catches; %d have little room as proposed, %d had little room before too (not listed).": "余裕を調べたのは、ルールが今も検知するインシデント %d 件です。提案どおりだと余裕が少ないのは %d 件、変更前から余裕が少なかった (一覧にはありません) のは %d 件です。",
- "The room wasn't worked out in time for every incident.": "すべてのインシデントの余裕を時間内に算出できませんでした。"
+ "The room wasn't worked out in time for every incident.": "すべてのインシデントの余裕を時間内に算出できませんでした。",
+ "Firings: %d; %d caught something, %d caught nothing, %d not judged; precision %s. The span before: %d; %d, %d, %d; %s.": "発火 %d 件: 検知あり %d 件、検知なし %d 件、判定なし %d 件、適合率 %s。前の期間: %d 件、検知あり %d 件、検知なし %d 件、判定なし %d 件、%s。",
+ "%s (1 firing, %d caught nothing, %d not judged)": "%s（発火 1 件、検知なし %d 件、判定なし %d 件）",
+ "%s (%d firings, %d caught nothing, %d not judged)": "%s（発火 %d 件、検知なし %d 件、判定なし %d 件）"
 }
