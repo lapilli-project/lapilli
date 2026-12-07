@@ -1588,6 +1588,8 @@
  "worse": "悪化",
  "Only %s's editors": "%s チームの編集者のみ",
  "%d more labels": "ほかのラベル %d 件",
+ "1 rule label": "ルールのラベル 1 件",
+ "%d rule labels": "ルールのラベル %d 件",
  "Propose for each": "それぞれに変更を提案",
  "the \"for\" suggested for it": "提案された \"for\"",
  "retiring it": "廃止",

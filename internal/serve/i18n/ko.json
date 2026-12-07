@@ -1588,6 +1588,8 @@
  "worse": "나빠짐",
  "Only %s's editors": "%s 팀 편집자만",
  "%d more labels": "라벨 %d개 더",
+ "1 rule label": "규칙 라벨 1개",
+ "%d rule labels": "규칙 라벨 %d개",
  "Propose for each": "각각 변경 제안",
  "the \"for\" suggested for it": "제안된 \"for\"",
  "retiring it": "폐기",
