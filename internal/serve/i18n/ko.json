@@ -4161,7 +4161,7 @@
  "%s doesn't (record: no)": "%s: 남기지 않아요 (record: no)",
  "%s never: a selector it reads has no data": "%s: 남기지 않아요. 읽는 셀렉터에 데이터가 없어요",
  "signal|%s from %s": "%s %s부터",
- "held|%s from %s": "%s %s부터",
+ "held|%s from %s": "%[2]s부터 %[1]s",
  "Impact signals keep the record of the firings they could have seen: %s": "영향 신호는 자신이 볼 수 있었던 알림의 기록을 남겨요: %s",
  "Record: each firing is judged by the record of its %s, in %s": "기록: 알림마다 그 %s의 기록으로 판정해요 (%s 기준)",
  "day": "일",

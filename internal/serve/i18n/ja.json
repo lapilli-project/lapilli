@@ -4161,7 +4161,7 @@
  "%s doesn't (record: no)": "%s: 残しません (record: no)",
  "%s never: a selector it reads has no data": "%s: 残しません。読み取るセレクターにデータがありません",
  "signal|%s from %s": "%s %s から",
- "held|%s from %s": "%s %s から",
+ "held|%s from %s": "%[2]s から %[1]s",
  "Impact signals keep the record of the firings they could have seen: %s": "影響シグナルは、見ることができた発火の記録を残します: %s",
  "Record: each firing is judged by the record of its %s, in %s": "記録: 発火ごとに、その %s の記録で判定します (%s)",
  "day": "日",
