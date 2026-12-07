@@ -176,7 +176,12 @@ func (g *shopGrafana) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		slices.SortStableFunc(all, func(a, b map[string]any) int { return int(b["time"].(int64) - a["time"].(int64)) }) // newest first
 		out := []map[string]any{}
+		var only int64 // alertId: one rule's changes alone, as Grafana filters
+		fmt.Sscan(r.URL.Query().Get("alertId"), &only)
 		for _, n := range all {
+			if id, _ := n["alertId"].(int64); g.ids && only != 0 && id != only {
+				continue
+			}
 			if ms := n["time"].(int64); ms >= from && ms <= to && int64(len(out)) < limit {
 				out = append(out, n)
 			}

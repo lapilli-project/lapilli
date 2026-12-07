@@ -366,7 +366,7 @@ func (s *Server) copyDay(ctx context.Context, where string, rs, all []rules.Rule
 	// first made: what the read again adds is of the period the rule was
 	// left out, no record of it.
 	left := func(j source.FromHistory, name string) bool {
-		return slices.Contains(j.Unsure, name) || slices.Contains(j.Shared, name) || twice[name]
+		return slices.Contains(j.Unsure, name) || slices.Contains(j.Shared, name) || slices.Contains(j.Over, name) || twice[name]
 	}
 	lead := a.Add(-source.JudgedLead)
 	past := map[string]time.Time{}
@@ -424,7 +424,7 @@ func (s *Server) copyDay(ctx context.Context, where string, rs, all []rules.Rule
 			// a week, as any rule's.
 			var lost []string
 			for _, r := range rs {
-				if !left(j, r.Name) && slices.Contains(again.Unsure, r.Name) {
+				if !left(j, r.Name) && (slices.Contains(again.Unsure, r.Name) || slices.Contains(again.Over, r.Name)) {
 					lost = append(lost, r.Name)
 				}
 			}
@@ -473,7 +473,7 @@ func (s *Server) copyDay(ctx context.Context, where string, rs, all []rules.Rule
 	// back from where its rule was left out, which holds it, doesn't leave
 	// the rule out again.
 	leave := map[string]bool{}
-	for _, n := range slices.Concat(j.Unsure, j.Shared) {
+	for _, n := range slices.Concat(j.Unsure, j.Shared, j.Over) {
 		leave[n] = true
 	}
 	var unheld []string
@@ -488,6 +488,13 @@ func (s *Server) copyDay(ctx context.Context, where string, rs, all []rules.Rule
 		unheld = append(unheld, x.Rule)
 		return false
 	})
+	// A day of more firings than a write holds leaves out the rules with
+	// the most, so that the others are written: one flapping rule is enough
+	// to make the day a gap for every rule judged so.
+	many := mostFirings(j.Firings, leave, maxDayFirings)
+	for _, n := range many {
+		leave[n] = true
+	}
 	if len(leave) > 0 {
 		// A name the ledger keeps no rule copied in by has no record to
 		// be left out of: no firing of it was ever written.
@@ -507,7 +514,7 @@ func (s *Server) copyDay(ctx context.Context, where string, rs, all []rules.Rule
 		if err := s.l.LeaveOut(context.WithoutCancel(ctx), ledger.GrafanaSource, names, now, a, b); err != nil {
 			return err
 		}
-		why := leftOutWhy(j.Unsure, j.Unlisted, j.Shared, unheld)
+		why := leftOutWhy(j.Unsure, j.Unlisted, j.Shared, j.Over, unheld, many)
 		if len(leave) >= len(rs) {
 			return fmt.Errorf("%w: %s", source.ErrUnusable, why)
 		}
@@ -522,9 +529,6 @@ func (s *Server) copyDay(ctx context.Context, where string, rs, all []rules.Rule
 		judging[r.Name] = !leave[r.Name]
 	}
 	fs := slices.DeleteFunc(j.Firings, func(x firing.Firing) bool { return leave[x.Rule] })
-	if len(fs) > ledger.MaxRecorded {
-		return fmt.Errorf("%w: more than %d firings in a day", source.ErrTooManyChanges, ledger.MaxRecorded)
-	}
 	open, err := s.l.OpenFirings(ctx, ledger.GrafanaSource, p)
 	if err != nil {
 		return err
@@ -782,11 +786,17 @@ func mergeJudged(j, alone source.FromHistory, names []string) source.FromHistory
 				out.Shared = append(out.Shared, n)
 			}
 		}
+		for _, n := range x.h.Over {
+			if of(n) == x.mine {
+				out.Over = append(out.Over, n)
+			}
+		}
 	}
 	firing.Sort(out.Firings)
 	slices.Sort(out.Unsure)
 	slices.Sort(out.Unlisted)
 	slices.Sort(out.Shared)
+	slices.Sort(out.Over)
 	return out
 }
 
@@ -794,8 +804,10 @@ func mergeJudged(j, alone source.FromHistory, names []string) source.FromHistory
 // those the history can't say all of (unsure), those of them Grafana's
 // list of its rules gives no id (unlisted), those whose name another of
 // Grafana's rules has too (shared), and those with a firing a write can't
-// hold (unheld).
-func leftOutWhy(unsure, unlisted, shared, unheld []string) string {
+// hold (unheld), those whose changes were past what is read of the history
+// of one rule alone (over), and those left out so that the rest fit a
+// write, with the most firings (many).
+func leftOutWhy(unsure, unlisted, shared, over, unheld, many []string) string {
 	var why []string
 	no := make(map[string]bool, len(unlisted))
 	for _, n := range unlisted {
@@ -811,8 +823,14 @@ func leftOutWhy(unsure, unlisted, shared, unheld []string) string {
 	if len(shared) > 0 {
 		why = append(why, fmt.Sprintf("it gives the name of %d of the rules to another of Grafana's rules too, and doesn't say which fired: %s", len(shared), someNames(shared)))
 	}
+	if len(over) > 0 {
+		why = append(why, fmt.Sprintf("the history of %d of the rules is past what is read of the history alone: %s", len(over), someNames(over)))
+	}
 	if len(unheld) > 0 {
 		why = append(why, fmt.Sprintf("a firing of %d of the rules is one a write can't hold: %s", len(unheld), someNames(unheld)))
+	}
+	if len(many) > 0 {
+		why = append(why, fmt.Sprintf("%d of the rules have more firings than a write holds, with the others: %s", len(many), someNames(many)))
 	}
 	return strings.Join(why, "; ")
 }
@@ -851,6 +869,42 @@ func someNames(names []string) string {
 	out := verdict.Clean(clip(strings.Join(shown, ", "), 300))
 	if n := len(names) - len(shown); n > 0 {
 		out += fmt.Sprintf(" and %d more", n)
+	}
+	return out
+}
+
+// maxDayFirings is how many firings a day's write holds at most; a
+// variable for tests.
+var maxDayFirings = ledger.MaxRecorded
+
+// mostFirings are the rules, of those not in leave, to leave out of a day
+// of more than most firings so that the rest fit: those with the most
+// firings first, ties by name. None where they fit.
+func mostFirings(fs []firing.Firing, leave map[string]bool, most int) []string {
+	by := map[string]int{}
+	total := 0
+	for _, f := range fs {
+		if !leave[f.Rule] {
+			by[f.Rule]++
+			total++
+		}
+	}
+	if total <= most {
+		return nil
+	}
+	names := slices.SortedFunc(maps.Keys(by), func(a, b string) int {
+		if by[a] != by[b] {
+			return by[b] - by[a]
+		}
+		return strings.Compare(a, b)
+	})
+	var out []string
+	for _, n := range names {
+		if total <= most {
+			break
+		}
+		total -= by[n]
+		out = append(out, n)
 	}
 	return out
 }
