@@ -205,6 +205,11 @@ Before upgrading:
   fails the chart.
 - The action's new inputs (`by-week`, `room`, `fail-room`, `incident`,
   `sweep`, `intervals`) are off by default.
+- The weekly digest's text and the report's tables read otherwise: the
+  digest opens with what to look at, and a table's `● NOTHING` leaves out the
+  firings not judged, which `? NOT JUDGED` counts when there are any. A script
+  that reads the text, or a table's columns by position, reads `numbers` and
+  the JSON instead, whose fields keep their meaning.
 
 ### Added
 
