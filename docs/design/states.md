@@ -1066,7 +1066,9 @@ start over step`), and the step Grafana rounds the window over 11,000 to
 43,200 points, a window of 11,001s to 16,500s asks 11,001 to 16,500 points,
 and so do 22,001s to 38,500s, 55,001s to 82,500s, and longer ones (3.8 to
 5.7 days, 7.6 to 11.5 days), and Grafana's query
-fails at every evaluation. A range query whose window over its step is over
+fails at every evaluation (a window whose step rounded down is 11,000 or
+less fails at some evaluations only, or none: see "Windows past 11,000
+steps" below). A range query whose window over its step, rounded down, is over
 11,000 is one that isn't replayed, for that reason; a window of 11,000s or
 under, or one Grafana rounds up to 2s (from 16,501s), is. `roundInterval`
 had two differences from `gtime.RoundInterval`, fixed: 10ms and under is
@@ -1078,14 +1080,35 @@ two durations: from 11,001 steps. Grafana asks it a range with both ends
 rounded down to the step (`AlignTimeRange`, `pkg/promlib/models/query.go`,
 lines 325-326 and 510-514), so the range spans `floor(T/R) - floor((T-W)/R)`
 steps: `ceil(W/R)` at some evaluations and `floor(W/R)` at the others, and
-exactly `W/R` always where `R` divides `W`. `utcOffsetSec` only moves `T`,
-so it changes which evaluations, not the counts. A window of `W > 11000·R`
-so fails at some evaluations (in Grafana's error state there), one of
-`W >= 11001·R` at every one, and exactly 11000·`R` never. The check is
-`ceil(W/R) > 11000` in integer durations (`promSteps`), with its own message
-for a window that fails at some evaluations only ("between 11000 and 11001
-points ... spans 11,001 steps, which it does at some evaluations"); the
-message of one that always fails is as it was.
+exactly `W/R` always where `R` divides `W`. With `W = k·R + y`, the range
+spans `k + 1` steps exactly when `(T - to + utcOffsetSec) mod R < y`, `T`
+being the evaluation and `to` the query's `relativeTimeRange.to`. Grafana
+evaluates at whole multiples of its base interval since the epoch
+(`[unified_alerting] base_interval`, 10s by default; `grafanaBaseInterval`),
+so `T mod R` runs over the multiples of `g = gcd(10s, R)`, `R` in its exact
+duration, and the smallest value reached is `(utcOffsetSec - to) mod g`,
+taken non-negative. A window of `W >= 11001·R` fails at every evaluation, and
+exactly 11000·`R` never. A window between them, `11000·R < W < 11001·R`,
+fails at some evaluations only when that smallest value is under `y`
+(`promReachesCeil`); when it is not, every evaluation spans 11,000 steps and
+the query never fails (110,005s at 10s with `to` 1 is replayed, and with `to`
+0 is not). A longer base interval that is a multiple of 10s has ticks that
+are a subset of these, so the check refuses only rules some 10s tick fails.
+The check is `floor(W/R) > 11000` for every evaluation and `ceil(W/R) > 11000`
+with `promReachesCeil` for some, in integer durations (`promSteps`), with its
+own message for a window that fails at some evaluations only ("between 11000
+and 11001 points ... spans 11,001 steps, which it does at some evaluations");
+the message of one that always fails is as it was.
+
+A query with `instant` and `range` both set is run by Grafana as both
+(`query.go:271-273` takes a range query whenever `range` is set or `instant`
+isn't, and `querydata/request.go:151-170` runs both), and `addDataResponse`
+(`:255-270`) fails the whole query when either fails. The replay asks it as
+the instant query, with no window, but the bound is held to its range window
+`from - to` at its step all the same, and the message says it is an instant
+and a range query both. An `instant` query alone has no range query and is
+held to nothing. The memory estimate counts a range of `ceil(W/R)` steps as
+`ceil(W/R) + 1` points.
 `TestPromStepsAlignedRange` works the aligned range at evaluations a
 millisecond apart, at five offsets and `R` of 500ms, 1s, 1.964s, 2.5s and
 11s, for windows of 11000·`R`, a millisecond over, half a step over, a step
@@ -1595,7 +1618,9 @@ at `S` and stay there.
   11,000 steps, or its query fails and the rule isn't replayed) is taken as
   before. A window of more than 11000·`R` isn't asked of the port at all:
   Grafana's own range, both ends rounded down to its step, spans 11,001
-  steps at some evaluations (for 121,005s at 11s, when `T mod 11 <= 4`),
+  steps at some evaluations (for 121,005s at 11s, when `(T - to + utcOffsetSec)
+  mod 11 <= 4`, which some 10s tick reaches whatever `to` and `utcOffsetSec`
+  are, as `gcd(10s, 11s)` is 1s),
   which Prometheus refuses, and the parse-time check lists the rule as not
   replayed (section 8, "Windows past 11,000 steps"); before this it let such
   a window through, and the port refused it ("a subquery 11000 points") for

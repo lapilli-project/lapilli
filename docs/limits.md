@@ -106,7 +106,11 @@
   evaluation errors ("looks like time series data, only reduced data can be
   alerted on") whenever its queries return something, and errors can't be
   replayed. A reduce or a classic condition over the query, or an instant
-  query, is replayed.
+  query, is replayed. A query with `instant` and `range` both set is
+  backtested by its instant answer, while Grafana runs both and puts their
+  answers together, and fails the query when either fails: its range query is
+  held to Prometheus's 11,000 points, so a window past that at its step is
+  listed as not replayed.
 - `--sweep` tries other numbers only for a rule whose condition compares a
   value with one number, not 0. A Grafana rule's is tried as a cross, not
   the grid, as its `for` is in its states and each pair is a replay of its
