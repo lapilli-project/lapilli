@@ -850,6 +850,10 @@ details.row-more { display: inline-block; vertical-align: baseline; margin: 0 0 
 details.row-more[open] { display: block; margin: var(--sp-1) 0 0; }
 details.row-more > summary { display: inline-flex; align-items: center; min-height: 24px; min-width: 24px; font-size: var(--fs-xs); color: var(--dim); cursor: pointer; }
 details.row-more[open] > summary { margin-bottom: var(--sp-1); }
+/* Its summary is a flex box, which draws no marker: one of its own, as the
+   page's other details have, so that what opens looks it. */
+details.row-more > summary::before { content: "▸"; content: "▸" / ""; margin-right: var(--sp-1); }
+details.row-more[open] > summary::before { content: "▾"; content: "▾" / ""; }
 p.row-notes { margin: 0; display: flex; flex-wrap: wrap; gap: .1rem var(--sp-4); font-size: var(--fs-s); color: var(--dim); }
 p.row-hint { margin: .15rem 0 0; font-size: var(--fs-s); color: var(--ink); overflow-wrap: anywhere; }
 th a.sort { display: inline-block; min-height: 24px; color: inherit; text-decoration: underline dotted; text-decoration-color: var(--dim); text-underline-offset: 4px; }
@@ -1379,8 +1383,15 @@ td.rule .said-ctl { margin-top: var(--sp-1); }
 .said-ctl a.quiet-link { color: var(--dim); }
 .said-ctl a.quiet-link:hover, .said-ctl a.quiet-link:focus-visible { color: var(--accent); }
 td.said.said-text { min-width: 10rem; }
-/* Wide enough that the controls under a firing's rule sit on one line. */
-@media (min-width: 641px) { td.firing-rule { min-width: 24rem; } }
+/* A firing's rule holds its labels, in a row under its name, as the rules
+   list's chips: wide enough for a label or two on a line. Its floor was
+   set on a td, which the rule's cell hasn't been since #230 (a th), and
+   the labels' own column left them one under another, in pills a word
+   wide. At 18rem the table fits its box at 1280 px. Those its rule gives
+   each firing alike are behind a details, at the start of the row when it
+   has none of its own. */
+@media (min-width: 641px) { th.firing-rule { min-width: 18rem; } }
+th.firing-rule div.labels > details.row-more:first-child { margin-left: 0; }
 
 /* Robustness under real content (bundle 1, deep audit). What people name
    things is theirs: a rule at 150 characters in one word, a team at 64, an

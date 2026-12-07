@@ -568,6 +568,14 @@ Before upgrading:
 - With `--lang`, the report in the weekly digest is in that language: its
   first lines, its tables' heads and its notes. `lapilli verdict` stays
   English.
+- Alert history: a firing's labels are under its rule's name, in a row, as
+  the rules list has a rule's, and the table has no column of labels. Its
+  own labels are shown, five and "+N" the rest; those its rule gives each of
+  its firings alike (severity, team and the like) are behind "N rule
+  labels". With rules of five to eight labels, a hint among them, the
+  column stacked them one to a line, in pills that broke inside a word, and
+  a row was up to 267 px tall. The rule's column's floor, which hadn't held
+  since 0.75.1, holds, and the table fits its box at 1280 px.
 - A Grafana reduce over math or a threshold of one kind's range queries
   (Prometheus alone, or one Loki alone) is worked out on Grafana's points, as
   a reduce over both kinds is: each query asked at its own step on its own

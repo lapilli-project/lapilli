@@ -1588,6 +1588,8 @@
  "worse": "peor",
  "Only %s's editors": "Solo los editores de %s",
  "%d more labels": "%d etiquetas más",
+ "1 rule label": "1 etiqueta de la regla",
+ "%d rule labels": "%d etiquetas de la regla",
  "Propose for each": "Proponer para cada una",
  "the \"for\" suggested for it": "el \"for\" sugerido para ella",
  "retiring it": "retirarla",
