@@ -2,7 +2,6 @@ package rules
 
 import (
 	"fmt"
-	"lapilli.dev/internal/sse"
 	"strconv"
 	"strings"
 	"sync"
@@ -36,7 +35,8 @@ const maxBack = 100 * 365 * 24 * time.Hour
 // milliseconds. why says what stopped it when it didn't, and expr is then
 // as it was.
 func LogQLBack(expr string, o time.Duration) (moved, why string) {
-	if len(expr) > 1<<16 {
+	if len(expr) > maxExpr {
+		// Refused whatever the offset, and not kept: the cache's keys stay small.
 		return logQLBack(expr, o)
 	}
 	k := moveKey{expr, o}
@@ -125,6 +125,10 @@ func logQLBack(expr string, o time.Duration) (moved, why string) {
 // (within a minute): "" when it can. It is worked out once for an expression:
 // a replay asks it of a rule at every chunk, and a sweep at every number.
 func LogQLBackable(expr string) string {
+	if len(expr) > maxExpr {
+		_, why := logQLBack(expr, time.Millisecond)
+		return why
+	}
 	if v, ok := backable.Load(expr); ok {
 		return v.(string)
 	}
@@ -232,9 +236,10 @@ func (r Rule) AskedPhase(step time.Duration) time.Duration {
 }
 
 // versionKey is what a rule's versions share across rule sets: the ruler's
-// namespace, the group, the name and the alert's labels.
+// namespace, the group and the name: not the alert's labels, which an edit
+// may change, and which the comparisons pair a rule by its name across.
 func versionKey(r Rule) string {
-	return r.Namespace + "\x00" + r.Group + "\x00" + r.Name + "\x00" + sse.LabelKey(r.AlertLabels())
+	return r.Namespace + "\x00" + r.Group + "\x00" + r.Name
 }
 
 // OnePlace is what a set of versions of rules is asked at: the versions of
@@ -287,7 +292,16 @@ func (p Replaying) AskInOnePlace(sets ...[]Rule) {
 		for i := range rs {
 			was := rs[i].CannotBack()
 			var why string
-			if rs[i], why = t.Of(rs[i]); why != "" && was == "" && rs[i].Phase%time.Second != 0 {
+			rs[i], why = t.Of(rs[i])
+			if rs[i].Logs == "" || rs[i].Graph != nil || rs[i].Phase%time.Second == 0 {
+				continue
+			}
+			// A rule whose own expression can't be moved back is said too:
+			// one read from the ruler was placed (Apply) with nowhere to say it.
+			switch {
+			case was != "":
+				p.Unplaced.addSecond(rs[i].Group, was)
+			case why != "":
 				p.Unplaced.addSecond(rs[i].Group, "another version of the rule: "+why)
 			}
 		}

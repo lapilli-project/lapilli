@@ -157,3 +157,54 @@ func TestOnePlace(t *testing.T) {
 		t.Errorf("rules that can all be moved: %v", one)
 	}
 }
+
+// Versions of a rule are the same rule when an edit changes its labels: the
+// comparisons pair them by name, so one that can't be moved back puts the
+// others at the second too.
+func TestOnePlaceAcrossAnEditOfLabels(t *testing.T) {
+	place := 20*time.Second + 123*time.Millisecond
+	mk := func(expr string, labels map[string]string) Rule {
+		return Rule{Name: "A", Expr: expr, Logs: LokiRuler, Group: "g", Namespace: "ns", Interval: time.Minute, Phase: place, Labels: labels}
+	}
+	before := []Rule{mk(`count_over_time({app="a"}[30s]) > 0`, map[string]string{"severity": "page"})}
+	after := []Rule{mk(`rate({app="a"}[1m] offset 1.5s) > 0`, map[string]string{"severity": "warn"})}
+	Replaying{Unplaced: &Unplaced{}}.AskInOnePlace(before, after)
+	for i, rs := range [][]Rule{before, after} {
+		if got := rs[0].AskedPhase(time.Minute); got != 20*time.Second {
+			t.Errorf("version %d is asked at %v, want the second", i, got)
+		}
+	}
+}
+
+// A rule whose own expression can't be moved back, placed by Apply from a
+// ruler, is said to be asked at the second, as a rule file's is.
+func TestAskInOnePlaceSaysAnOwnExpression(t *testing.T) {
+	r := Rule{Name: "A", Expr: `rate({app="a"}[1m] offset 1.5s) > 0`, Logs: LokiRuler, Group: "g", Namespace: "ns", Interval: time.Minute, Phase: 20*time.Second + 123*time.Millisecond}
+	u := &Unplaced{}
+	Replaying{Unplaced: u}.AskInOnePlace([]Rule{r})
+	said := strings.Join(u.Said("Loki"), "\n")
+	if !strings.Contains(said, `"g"`) || !strings.Contains(said, "placed to the second only") {
+		t.Errorf("said %q", said)
+	}
+}
+
+// An expression past what is read isn't kept in the caches, whose keys stay
+// small.
+func TestLogQLBackKeepsNoLongExpression(t *testing.T) {
+	long := `count_over_time({app="a"}[1m]) > 0` + strings.Repeat(" ", maxExpr)
+	count := func() (n int) {
+		backable.Range(func(any, any) bool { n++; return true })
+		moves.Range(func(any, any) bool { n++; return true })
+		return n
+	}
+	before := count()
+	if _, why := LogQLBack(long, time.Second); why == "" {
+		t.Error("an expression past what is read is moved")
+	}
+	if why := LogQLBackable(long); why == "" {
+		t.Error("an expression past what is read is backable")
+	}
+	if got := count(); got != before {
+		t.Errorf("%d entries kept for a long expression", got-before)
+	}
+}
