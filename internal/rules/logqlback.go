@@ -153,3 +153,15 @@ func rangeOffsets(expr string) []time.Duration {
 // RangeOffsets is rangeOffsets, for test/parsediff, which compares it with
 // the offsets Loki's parser reads.
 func RangeOffsets(expr string) []time.Duration { return rangeOffsets(expr) }
+
+// AskedPhase is where the replay evaluates the rule's group within its
+// interval: Phase, except for a Loki rule whose expression can't be moved
+// back by an offset (LogQLBack), which Loki can only be asked off its grid
+// at the cost of a request a millisecond: it is asked, as before, at its
+// place truncated to the second (states.md, section 12).
+func (r Rule) AskedPhase() time.Duration {
+	if r.Logs != "" && r.Graph == nil && r.Phase%time.Second != 0 && LogQLBackable(r.Expr) != "" {
+		return r.Phase / time.Second * time.Second
+	}
+	return r.Phase
+}

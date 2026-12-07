@@ -238,6 +238,10 @@ type Unplaced struct {
 	mu     sync.Mutex
 	placed map[string]bool
 	why    map[string]map[string]bool // reason to groups
+	// second are the groups placed, but only to the second: a Loki rule that
+	// can't be moved back by an offset is asked at its place less the
+	// fraction of a second, which is the reason's.
+	second map[string]map[string]bool
 }
 
 // Said is what was collected, as lines: how many groups were placed, and
@@ -248,7 +252,7 @@ func (u *Unplaced) Said(by string) []string {
 	}
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	if len(u.placed)+len(u.why) == 0 {
+	if len(u.placed)+len(u.why)+len(u.second) == 0 {
 		return nil
 	}
 	var out []string
@@ -259,19 +263,39 @@ func (u *Unplaced) Said(by string) []string {
 		}
 		out = append(out, fmt.Sprintf("%d %s placed as %s places them", n, groups, by))
 	}
-	for _, why := range slices.Sorted(maps.Keys(u.why)) {
-		names := slices.Sorted(maps.Keys(u.why[why]))
-		more := ""
-		if len(names) > 5 {
-			more = fmt.Sprintf(" and %d more", len(names)-5)
-			names = names[:5]
+	list := func(by map[string]map[string]bool, say string) {
+		for _, why := range slices.Sorted(maps.Keys(by)) {
+			names := slices.Sorted(maps.Keys(by[why]))
+			more := ""
+			if len(names) > 5 {
+				more = fmt.Sprintf(" and %d more", len(names)-5)
+				names = names[:5]
+			}
+			for i, n := range names {
+				names[i] = fmt.Sprintf("%q", n)
+			}
+			out = append(out, fmt.Sprintf(say, why, strings.Join(names, ", "), more))
 		}
-		for i, n := range names {
-			names[i] = fmt.Sprintf("%q", n)
-		}
-		out = append(out, fmt.Sprintf("not placed, %s: %s%s", why, strings.Join(names, ", "), more))
 	}
+	list(u.why, "not placed, %s: %s%s")
+	list(u.second, "placed to the second only, not the fraction of it, and asked at a finer step, as its expression can't be asked where the ruler asks it (%s): %s%s")
 	return out
+}
+
+// addSecond notes a group placed only to the second, and why.
+func (u *Unplaced) addSecond(group, why string) {
+	if u == nil {
+		return
+	}
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if u.second == nil {
+		u.second = map[string]map[string]bool{}
+	}
+	if u.second[why] == nil {
+		u.second[why] = map[string]bool{}
+	}
+	u.second[why][group] = true
 }
 
 func (u *Unplaced) add(group, why string) {

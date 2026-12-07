@@ -402,10 +402,11 @@ func Every(r rules.Rule, step time.Duration) time.Duration {
 // whole number of steps. ok is false otherwise: its evaluations are on the
 // steps' grid.
 func placed(r rules.Rule, step time.Duration) (off time.Duration, ok bool) {
-	if r.Graph != nil || r.Phase <= 0 || r.GroupEvery() < step || r.GroupEvery()%step != 0 || r.Phase >= r.GroupEvery() {
+	if ph := r.AskedPhase(); r.Graph != nil || ph <= 0 || r.GroupEvery() < step || r.GroupEvery()%step != 0 || ph >= r.GroupEvery() {
 		return 0, false
+	} else {
+		return ph % step, true
 	}
-	return r.Phase % step, true
 }
 
 // evaluations are the first and last of a Prometheus rule's evaluations in a
@@ -473,7 +474,7 @@ func (st stint) gap(step time.Duration) time.Duration {
 		return 0
 	}
 	iv := int64(st.GroupEvery())
-	return time.Duration(((int64(st.Phase)-st.lo.UnixNano())%iv + iv) % iv)
+	return time.Duration(((int64(st.AskedPhase())-st.lo.UnixNano())%iv + iv) % iv)
 }
 
 // early is the last evaluation of a placed rule's group before the period,
@@ -856,7 +857,7 @@ func evaluated(r rules.Rule, series []prom.Series, step, every time.Duration) ([
 	// when that is known.
 	phase := series[0].Samples[0].T.UnixNano() % int64(step)
 	if _, ok := placed(r, step); ok {
-		phase = int64(r.Phase)
+		phase = int64(r.AskedPhase())
 	}
 	on := func(t time.Time) bool { return (t.UnixNano()-phase)%int64(every) == 0 }
 	var thin []prom.Series
@@ -1132,7 +1133,9 @@ func ranges(r rules.Rule, from, to time.Time, step time.Duration, warm bool) []a
 	if r.Graph == nil {
 		for _, c := range chunks(from, to, step) {
 			if a, b, ok := evaluations(r, c, step, to); ok {
-				out = append(out, askedRange{expr: r.Expr, start: a.Add(-r.Lag()), end: b.Add(-r.Lag()), step: step})
+				// As evaluate asks it: a placed Loki rule on Loki's grid.
+				expr, from, till, _ := lokiBack(r, r.Expr, a.Add(-r.Lag()), b.Add(-r.Lag()), step)
+				out = append(out, askedRange{expr: expr, start: from, end: till, step: step})
 			}
 		}
 		return out
@@ -1189,19 +1192,58 @@ func grafanaStart(r rules.Rule, from time.Time, step time.Duration, warm bool) t
 	return from.Add(-warmup(r.Graph, step))
 }
 
+// lokiBack is what a placed Loki rule is asked, for evaluations at [from, to]
+// every step (the times its queries are asked at, less lag): Loki puts a
+// range's points on multiples of its step since the epoch, whatever its
+// start (loki.md, alignStartEnd), so a group evaluated off that grid is
+// asked on it with every range of its expression moved back by o, the
+// distance from the first evaluation up to the grid, and the point at t is
+// the evaluation at t-o: one point an evaluation (states.md, section 12).
+// back is o. A rule that isn't placed, one already on the grid, and one
+// whose expression can't be moved (rules.LogQLBack) are asked as they are,
+// off the grid, which prom's client asks at a finer step.
+func lokiBack(r rules.Rule, expr string, from, to time.Time, step time.Duration) (string, time.Time, time.Time, time.Duration) {
+	ms := step.Milliseconds()
+	if r.Logs == "" || r.Graph != nil || ms <= 0 || step%time.Millisecond != 0 {
+		return expr, from, to, 0
+	}
+	if _, ok := placed(r, step); !ok {
+		return expr, from, to, 0
+	}
+	o := time.Duration((ms-(from.UnixMilli()%ms+ms)%ms)%ms) * time.Millisecond
+	if o == 0 || from.Nanosecond()%int(time.Millisecond) != 0 {
+		return expr, from, to, 0
+	}
+	moved, why := rules.LogQLBack(expr, o)
+	if why != "" {
+		return expr, from, to, 0
+	}
+	return moved, from.Add(o), to.Add(o), o
+}
+
 // shifted asks h for expr over [start, end] as it stood lag earlier: at
 // each step, the history up to lag before it, as a rule sees it when its
 // queries are asked that much earlier.
-func shifted(ctx context.Context, h History, expr string, start, end time.Time, step, lag time.Duration) ([]prom.Series, error) {
-	series, err := h.QueryRange(ctx, expr, start.Add(-lag), end.Add(-lag), step)
-	if err != nil || lag == 0 {
+//
+// A placed Loki rule (back) is asked on Loki's own grid instead, with its
+// ranges moved back (lokiBack), and each point is put back where its
+// evaluation was.
+func shifted(ctx context.Context, h History, expr string, start, end time.Time, step, lag time.Duration, loki *rules.Rule) ([]prom.Series, error) {
+	ask, from, to, back := expr, start.Add(-lag), end.Add(-lag), time.Duration(0)
+	if loki != nil {
+		ask, from, to, back = lokiBack(*loki, expr, from, to, step)
+	}
+	series, err := h.QueryRange(ctx, ask, from, to, step)
+	// A point at t is the evaluation at t-back, which read lag before it.
+	put := lag - back
+	if err != nil || put == 0 {
 		return series, err
 	}
 	out := make([]prom.Series, len(series))
 	for i, s := range series {
 		smp := make([]prom.Sample, len(s.Samples))
 		for j, x := range s.Samples {
-			smp[j] = prom.Sample{T: x.T.Add(lag), V: x.V}
+			smp[j] = prom.Sample{T: x.T.Add(put), V: x.V}
 		}
 		out[i] = prom.Series{Labels: s.Labels, Samples: smp}
 	}
@@ -1537,7 +1579,7 @@ func evaluate(ctx context.Context, h History, r rules.Rule, from, to time.Time, 
 			if !ok {
 				continue
 			}
-			part, err := shifted(ctx, h, r.Expr, a, b, step, r.Lag())
+			part, err := shifted(ctx, h, r.Expr, a, b, step, r.Lag(), &r)
 			if err != nil {
 				return nil, err
 			}
@@ -1647,7 +1689,7 @@ func evaluate(ctx context.Context, h History, r rules.Rule, from, to time.Time, 
 					return
 				}
 				expr, _ := g.Expr(ref, r.AskStep(ref))
-				answers[i], errs[i] = shifted(ctx, historyOf(ref), expr, c[0], c[1], step, max(g.Shift[ref], r.Late))
+				answers[i], errs[i] = shifted(ctx, historyOf(ref), expr, c[0], c[1], step, max(g.Shift[ref], r.Late), nil)
 			}()
 		}
 		wg.Wait()
