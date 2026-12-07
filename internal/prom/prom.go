@@ -930,6 +930,19 @@ func (c *Client) queryRange(ctx context.Context, expr string, start, end time.Ti
 	if c.queryTimeout > 0 && !c.loki {
 		q.Set("timeout", strconv.FormatFloat(c.queryTimeout.Seconds(), 'f', -1, 64)+"s")
 	}
+	// VictoriaMetrics rounds a range's start down, and its end up, to a
+	// multiple of the step for its response cache, from 50 points, and
+	// answers the points of the rounded range (AdjustStartEnd, called from
+	// queryRangeHandler unless nocache is set; v1.156.0,
+	// app/vmselect/promql/eval.go:78 and app/vmselect/prometheus/prometheus.go:999,1010).
+	// A group placed within its interval starts off the step's grid, where
+	// that would move every point; nocache=1 stops it. Prometheus, Thanos
+	// and Mimir ignore the argument. Lapilli can't tell VictoriaMetrics from
+	// them by what it asks, so a range off the grid always carries it
+	// (states.md, section 12).
+	if !c.loki && ask >= time.Millisecond && start.UnixMilli()%ask.Milliseconds() != 0 {
+		q.Set("nocache", "1")
+	}
 	// A range off whole seconds (a start or an end with a fraction, or a
 	// step that isn't whole: a paired source's, or a Loki's) is asked in
 	// milliseconds, as seconds with a point in them, which both read;
