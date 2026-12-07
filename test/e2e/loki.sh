@@ -62,7 +62,7 @@ cleanup() {
     echo "kept: $work, containers $p-*"
     return
   fi
-  docker rm -fv "$p-loki" "$p-lokiw" "$p-prom" "$p-grafana" >/dev/null 2>&1 || true
+  docker rm -fv "$p-loki" "$p-lokiw" "$p-prom" "$p-grafana" "$p-grafana-lh" >/dev/null 2>&1 || true
   docker network rm "$p" >/dev/null 2>&1 || true
   rm -rf "$work"
 }
@@ -537,9 +537,7 @@ docker run -d --name "$p-prom" --network "$p" -p 127.0.0.1::9090 -v "$work/prome
 docker run -d --name "$p-loki" --network "$p" -p 127.0.0.1::3100 -v "$work/loki.yaml:/etc/loki/loki.yaml:ro" \
   -v "$work/rules:/etc/loki/rules:ro" "$loki" -config.file=/etc/loki/loki.yaml >/dev/null
 docker run -d --name "$p-grafana" --network "$p" -p 127.0.0.1::3000 -e GF_SECURITY_ADMIN_PASSWORD=e2e-admin-pass \
-  -e GF_UNIFIED_ALERTING_STATE_HISTORY_ENABLED=true -e GF_UNIFIED_ALERTING_STATE_HISTORY_BACKEND=multiple \
-  -e GF_UNIFIED_ALERTING_STATE_HISTORY_PRIMARY=loki -e GF_UNIFIED_ALERTING_STATE_HISTORY_SECONDARIES=prometheus \
-  -e GF_UNIFIED_ALERTING_STATE_HISTORY_LOKI_REMOTE_URL="http://$p-loki:3100" \
+  -e GF_UNIFIED_ALERTING_STATE_HISTORY_ENABLED=true -e GF_UNIFIED_ALERTING_STATE_HISTORY_BACKEND=prometheus \
   -e GF_UNIFIED_ALERTING_STATE_HISTORY_PROMETHEUS_TARGET_DATASOURCE_UID=prom \
   -v "$work/prov:/etc/grafana/provisioning:ro" "$grafana" >/dev/null
 pu=http://$(docker port "$p-prom" 9090/tcp | head -1)
@@ -677,24 +675,6 @@ fi
 out=$("$work/lapilli" verdict --check-replay --json --grafana "$gf" --grafana-token-file "$work/viewer" --prometheus "$pu" \
   --from "$from" --to "$to" --step 10s 2>/dev/null)
 check "Grafana on Loki" "$out"
-# Its state history is kept in Loki, as the primary of its history backends
-# (above), and asked for one rule's changes alone, by ruleUID (Grafana's
-# pkg/services/ngalert/api/api_ruler_history.go): each line is that rule's,
-# and the rules' changes together are more than one rule's.
-hlines() { # query: the lines of Grafana's state history, one JSON each
-  curl -sf -H "Authorization: Bearer $(cat "$work/viewer")" "$gf/api/v1/rules/history?from=$period_from&to=$((period_until + 60))&limit=5000$1" |
-    jq -c '(.schema.fields | map(.name) | index("line")) as $i | .data.values[$i][]'
-}
-hlines "" >"$work/history-all"
-histuid=$(jq -r '.ruleUID // empty' "$work/history-all" | head -1)
-hlines "&ruleUID=$histuid" >"$work/history-one"
-if [ -n "$histuid" ] && [ -s "$work/history-one" ] && [ "$(jq -r '.ruleUID' "$work/history-one" | sort -u)" = "$histuid" ] &&
-  [ "$(jq -r '.ruleUID' "$work/history-all" | sort -u | wc -l | tr -d ' ')" -gt 1 ]; then
-  echo "ok: Grafana's state history, asked by ruleUID, holds that rule's changes alone ($(wc -l <"$work/history-one" | tr -d ' ') of $(wc -l <"$work/history-all" | tr -d ' '))"
-else
-  echo "FAILED: Grafana's state history by ruleUID=$histuid: $(wc -l <"$work/history-one" | tr -d ' ') lines of $(wc -l <"$work/history-all" | tr -d ' '), rules $(jq -r '.ruleUID' "$work/history-one" | sort -u | tr '\n' ' ')"
-  fail=1
-fi
 listed=$("$work/lapilli" verdict --check-replay --grafana "$gf" --grafana-token-file "$work/viewer" --prometheus "$pu" \
   --from "$from" --to "$to" --step 10s 2>/dev/null)
 for want in "LkSQL: its condition reads a mysql data source" "LkSeries: its condition B comes to query A's time series"; do
@@ -906,7 +886,48 @@ until_true 90 is "$undo" applied || true
 check_line "a rule added, undone in Loki" "$(state "$id")" '^undone$'
 check_line "the group without it" "$(lns shop/api | grep -c LogErrorsAdded)" '^0$'
 
+# A second Grafana, started for this alone, keeps its state history in Loki
+# (this Grafana's own is in Prometheus, which is what the checks above read,
+# and is left as it is) and is asked for one rule's changes by ruleUID, as
+# Lapilli asks for them where a read of every rule's is more than it reads
+# at once (Grafana's pkg/services/ngalert/api/api_ruler_history.go:52). Two
+# rules on its TestData data source, of different uids, change state every
+# ten seconds. Its history is written to this Loki as streams labelled
+# from="state-history", orgID, group and the like; no stream selector in
+# this script (the ruler's rules, Grafana's rules, the queries above and
+# below) names those labels, app or level, so none matches them.
+mkdir -p "$work/prov-lh/datasources" "$work/prov-lh/alerting"
+printf 'apiVersion: 1\ndatasources:\n  - {name: testdata, type: grafana-testdata-datasource, uid: testdata, access: proxy}\n' >"$work/prov-lh/datasources/ds.yaml"
+for r in lh-a lh-b; do
+  jq -n --arg u "$r" '{uid: $u, title: $u, condition: "C", noDataState: "OK", execErrState: "Error", for: "0s", labels: {team: "history"},
+    data: [{refId: "A", relativeTimeRange: {from: 600, to: 0}, datasourceUid: "testdata",
+        model: {refId: "A", scenarioId: "predictable_pulse", pulseWave: {timeStep: 10, onCount: 1, offCount: 1, onValue: 1, offValue: 0}}},
+      {refId: "B", datasourceUid: "__expr__", model: {type: "reduce", expression: "A", reducer: "last", refId: "B"}},
+      {refId: "C", datasourceUid: "__expr__", model: {type: "threshold", expression: "B", refId: "C", conditions: [{evaluator: {type: "gt", params: [0.5]}}]}}]}'
+done | jq -s '{apiVersion: 1, groups: [{orgId: 1, name: "history", folder: "history", interval: "10s", rules: .}]}' >"$work/prov-lh/alerting/rules.json"
+docker run -d --name "$p-grafana-lh" --network "$p" -p 127.0.0.1::3000 -e GF_SECURITY_ADMIN_PASSWORD=e2e-admin-pass \
+  -e GF_UNIFIED_ALERTING_STATE_HISTORY_ENABLED=true -e GF_UNIFIED_ALERTING_STATE_HISTORY_BACKEND=loki \
+  -e GF_UNIFIED_ALERTING_STATE_HISTORY_LOKI_REMOTE_URL="http://$p-loki:3100" \
+  -v "$work/prov-lh:/etc/grafana/provisioning:ro" "$grafana" >/dev/null
+lg=http://$(docker port "$p-grafana-lh" 3000/tcp | head -1)
+until_true 120 curl -sf "$lg/api/health"
+hlines() { # query: the lines of the state history, one JSON each
+  curl -sf -u admin:e2e-admin-pass "$lg/api/v1/rules/history?from=$(($(date +%s) - 3600))&to=$(($(date +%s) + 60))&limit=5000$1" |
+    jq -c '(.schema.fields | map(.name) | index("line")) as $i | .data.values[$i][]'
+}
+both() { [ "$(hlines "" | jq -r '.ruleUID' | sort -u | grep -cE '^lh-(a|b)$')" = 2 ]; }
+until_true 240 both || true
+hlines "" >"$work/history-all" || true
+hlines "&ruleUID=lh-a" >"$work/history-one" || true
+if [ -s "$work/history-one" ] && [ "$(jq -r '.ruleUID' "$work/history-one" | sort -u)" = "lh-a" ] && [ "$(jq -r '.ruleUID' "$work/history-all" | sort -u | grep -c .)" = 2 ]; then
+  echo "ok: Grafana's state history in Loki, asked by ruleUID, holds that rule's changes alone ($(wc -l <"$work/history-one" | tr -d ' ') of $(wc -l <"$work/history-all" | tr -d ' '))"
+else
+  echo "FAILED: Grafana's state history in Loki by ruleUID=lh-a: $(wc -l <"$work/history-one" | tr -d ' ') lines of $(wc -l <"$work/history-all" | tr -d ' '), rules $(jq -r '.ruleUID' "$work/history-one" | sort -u | tr '\n' ' ')"
+  fail=1
+fi
+
 if [ "$fail" != 0 ]; then
   echo "--- serve (Loki's ruler)"; tail -30 "$work/serve.log"
+  echo "--- Grafana keeping its state history in Loki"; docker logs --tail 30 "$p-grafana-lh" 2>&1 || true
 fi
 exit $fail
