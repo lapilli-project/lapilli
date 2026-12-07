@@ -471,6 +471,10 @@ func (s *Server) copyDay(ctx context.Context, where string, rs, all []rules.Rule
 		}
 		return read
 	}
+	if len(j.Failed) > 0 {
+		s.log.Warn("Grafana's alert state history read for some rules alone failed: they are left out of the day, and the next round reads again",
+			"from", a, "to", b, "rules", someNames(j.Failed), "err", j.FailedWhy)
+	}
 	if j.Passed > 0 {
 		s.log.Warn("changes of state in Grafana's alert state history passed over, past what lapilli reads of one", "changes", j.Passed)
 	}
@@ -506,7 +510,7 @@ func (s *Server) copyDay(ctx context.Context, where string, rs, all []rules.Rule
 	// A day of more firings than a write holds leaves out the rules with
 	// the most, so that the others are written: one flapping rule is enough
 	// to make the day a gap for every rule judged so.
-	many := mostFirings(j.Firings, leave, maxDayFirings)
+	many := mostFirings(j.Firings, leave, maxDayFirings, p, a)
 	for _, n := range many {
 		leave[n] = true
 	}
@@ -839,7 +843,7 @@ func leftOutWhy(unsure, unlisted, shared, over, unheld, many []string) string {
 		why = append(why, fmt.Sprintf("it gives the name of %d of the rules to another of Grafana's rules too, and doesn't say which fired: %s", len(shared), someNames(shared)))
 	}
 	if len(over) > 0 {
-		why = append(why, fmt.Sprintf("the history of %d of the rules is past what is read of the history alone: %s", len(over), someNames(over)))
+		why = append(why, fmt.Sprintf("the history of %d of the rules is past what is read of the history alone, or its read alone failed: %s", len(over), someNames(over)))
 	}
 	if len(unheld) > 0 {
 		why = append(why, fmt.Sprintf("a firing of %d of the rules is one a write can't hold: %s", len(unheld), someNames(unheld)))
@@ -895,11 +899,15 @@ var maxDayFirings = ledger.MaxRecorded
 // mostFirings are the rules, of those not in leave, to leave out of a day
 // of more than most firings so that the rest fit: those with the most
 // firings first, ties by name. None where they fit.
-func mostFirings(fs []firing.Firing, leave map[string]bool, most int) []string {
+//
+// Only the firings a write holds are counted: not one over before p, the
+// start of what is written, which isn't written (the lead of a first day, or
+// what a read back from further holds).
+func mostFirings(fs []firing.Firing, leave map[string]bool, most int, p, a time.Time) []string {
 	by := map[string]int{}
 	total := 0
 	for _, f := range fs {
-		if !leave[f.Rule] {
+		if !leave[f.Rule] && (!f.Start.Before(p) || f.End.IsZero() || f.End.After(a)) {
 			by[f.Rule]++
 			total++
 		}

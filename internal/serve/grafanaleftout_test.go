@@ -47,6 +47,8 @@ type shopGrafana struct {
 	refuse   bool
 	unlisted string
 	oldFrom  int64
+	// from are the `from` of each request for annotations, in milliseconds.
+	from []int64
 }
 
 // shopRule is a rule of a title in a folder, paused or not.
@@ -154,6 +156,7 @@ func (g *shopGrafana) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		fmt.Sscan(r.URL.Query().Get("from"), &from)
 		fmt.Sscan(r.URL.Query().Get("to"), &to)
 		fmt.Sscan(r.URL.Query().Get("limit"), &limit)
+		g.from = append(g.from, from)
 		if g.oldFrom != 0 && from == g.oldFrom {
 			json.NewEncoder(w).Encode([]map[string]any{{"id": 1 << 30, "alertId": 9, "prevState": "Normal", "newState": "Alerting", "time": from, "tags": []string{}}})
 			return
@@ -165,7 +168,9 @@ func (g *shopGrafana) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			for j := range n.extra {
 				tags = append(tags, fmt.Sprintf("l%02d:v", j))
 			}
-			a := map[string]any{"id": i + 1, "alertName": n.title, "prevState": n.prev, "newState": n.next, "time": n.at.UnixMilli(), "tags": tags}
+			// ruleID is the rule's id as Grafana stores it, which it filters by
+			// (alertId) whether the answer says it or not.
+			a := map[string]any{"id": i + 1, "alertName": n.title, "prevState": n.prev, "newState": n.next, "time": n.at.UnixMilli(), "tags": tags, "ruleID": g.idOf(n.uid)}
 			if g.ids {
 				a["alertId"], a["alertName"] = g.idOf(n.uid), ""
 				if j := slices.IndexFunc(held, func(r shopRule) bool { return r.uid == n.uid }); j >= 0 {
@@ -179,12 +184,15 @@ func (g *shopGrafana) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		var only int64 // alertId: one rule's changes alone, as Grafana filters
 		fmt.Sscan(r.URL.Query().Get("alertId"), &only)
 		for _, n := range all {
-			if id, _ := n["alertId"].(int64); g.ids && only != 0 && id != only {
+			if only != 0 && n["ruleID"] != only {
 				continue
 			}
 			if ms := n["time"].(int64); ms >= from && ms <= to && int64(len(out)) < limit {
 				out = append(out, n)
 			}
+		}
+		for _, a := range out {
+			delete(a, "ruleID")
 		}
 		json.NewEncoder(w).Encode(out)
 	default:
@@ -1124,7 +1132,7 @@ func TestServeGrafanaJudgedLeftOutLong(t *testing.T) {
 func TestServeGrafanaJudgedReadBackTooMuch(t *testing.T) {
 	g := ordersAndStock()
 	for at := -18 * time.Hour; at < 12*time.Hour; at += 10 * time.Minute {
-		g.fired("Stock low", "shelf", at, at+2*time.Minute)
+		g.fired("Orders slow", "shelf", at, at+2*time.Minute)
 	}
 	sh := shopServer(t, g)
 	sh.round(0)
@@ -1135,8 +1143,10 @@ func TestServeGrafanaJudgedReadBackTooMuch(t *testing.T) {
 	sh.round(4 * time.Hour)
 	sh.round(6 * time.Hour)
 	sh.want("Orders slow's copies, left out", sh.covers("Orders slow"), "→0s")
-	// A day and a half read back holds some 480 changes; the day's read from
-	// the settle before, some 60.
+	// Orders slow alone has some 480 changes in a day and a half read back,
+	// and a day before (the shelf's); in the day's read from the settle
+	// before, some 60. The read of its changes alone, as every rule's is
+	// past the bound too, leaves it out again.
 	was := source.MaxChanges
 	t.Cleanup(func() { source.MaxChanges = was })
 	source.MaxChanges = 200
