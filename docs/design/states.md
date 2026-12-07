@@ -1072,6 +1072,42 @@ under, or one Grafana rounds up to 2s (from 16,501s), is. `roundInterval`
 had two differences from `gtime.RoundInterval`, fixed: 10ms and under is
 1ms, and a step over 42 days is 30 days up to two years.
 
+**Windows past 11,000 steps.** Prometheus refuses a range when `end.Sub(start)
+/ step > 11000` (`web/api/v1/api.go:1102` and `:1229`, v3.16.0), a floor of
+two durations: from 11,001 steps. Grafana asks it a range with both ends
+rounded down to the step (`AlignTimeRange`, `pkg/promlib/models/query.go`,
+lines 325-326 and 510-514), so the range spans `floor(T/R) - floor((T-W)/R)`
+steps: `ceil(W/R)` at some evaluations and `floor(W/R)` at the others, and
+exactly `W/R` always where `R` divides `W`. `utcOffsetSec` only moves `T`,
+so it changes which evaluations, not the counts. A window of `W > 11000·R`
+so fails at some evaluations (in Grafana's error state there), one of
+`W >= 11001·R` at every one, and exactly 11000·`R` never. The check is
+`ceil(W/R) > 11000` in integer durations (`promSteps`), with its own message
+for a window that fails at some evaluations only ("between 11000 and 11001
+points ... spans 11,001 steps, which it does at some evaluations"); the
+message of one that always fails is as it was.
+`TestPromStepsAlignedRange` works the aligned range at evaluations a
+millisecond apart, at five offsets and `R` of 500ms, 1s, 1.964s, 2.5s and
+11s, for windows of 11000·`R`, a millisecond over, half a step over, a step
+less a millisecond over, and 11,001 steps and more: the counts are only the
+floor and the ceiling, the same at every offset, and refused where
+`promSteps` says. Grafana works `AlignTimeRange` in `float64`, exact where
+the step is a multiple of 256ns (a whole second, 1.964s, 2.5s); one that
+isn't (1.001s) can come out up to 128ns off, which a floor then takes a step
+down at an evaluation: that isn't modelled, and the check holds to the exact
+one.
+
+**Loki holds the same bound the other way.** Loki refuses a range query when
+`(End.Sub(Start) / Step) > 11000` (`pkg/loghttp/query.go:510`, v3.7.11, in
+`ParseRangeQuery`), before its frontend aligns anything, and Grafana's Loki
+data source sends the window's two ends as they are, the step in whole
+milliseconds (`grafana-loki-datasource`, `pkg/loki/api.go:67-79`). So the
+count is `floor(W/R)` at every evaluation, and a window of 11000·`R` and
+under 11001·`R` passes: `lokiQuery`'s `span/q.res > lokiMaxPoints` is that
+check, with no gap (`TestLokiPointsAtEveryEvaluation`). Grafana's own step
+for a Loki window is the window over 11,000 rounded up to the millisecond,
+so it never reaches the bound.
+
 Checked against a real Grafana by `test/e2e/loki.sh` (`PmFactor`): a range
 query of 60s with `intervalFactor: 20` over `(time() % 20 > bool 0) +
 (time() % 240 < bool 120)`, reduced by max and above 0. At any step finer
@@ -1556,17 +1592,22 @@ at `S` and stay there.
   query it asks as the replay asks it: its text (`Graph.Expr` at
   `Rule.AskStep`) is held to a subquery of 11,000 points at most, so a mean
   is counted at `R`. A mean over a window Grafana asks at its step (at most
-  11,000 points, or its query fails and the rule isn't replayed) is taken as
-  before, except for a window strictly between 11000·`R` and 11001·`R`: the
-  subquery reaches a step less a millisecond past it, and Grafana's own
-  aligned range spans 11,001 steps at some evaluations (for 121,005s at 11s,
-  when `T mod 11 <= 4`), which Prometheus refuses ("a subquery 11000
-  points"); at the scrape interval (15s) it was 8,067 points and not refused,
-  until `--grafana-points=false` (a `count` of it was refused so already).
-  So the port now refuses windows of this kind, which Grafana itself fails on
-  at some evaluations, and the parse-time check (`window/res > 11000`, integer
-  division) doesn't list them, as it didn't before this change. That is the
-  one thing the port refuses now that it didn't. Its admission is by the
+  11,000 steps, or its query fails and the rule isn't replayed) is taken as
+  before. A window of more than 11000·`R` isn't asked of the port at all:
+  Grafana's own range, both ends rounded down to its step, spans 11,001
+  steps at some evaluations (for 121,005s at 11s, when `T mod 11 <= 4`),
+  which Prometheus refuses, and the parse-time check lists the rule as not
+  replayed (section 8, "Windows past 11,000 steps"); before this it let such
+  a window through, and the port refused it ("a subquery 11000 points") for
+  a mean at Grafana's step alone, where at the scrape interval (15s) it was
+  8,067 points and not refused. The port refuses no rule whose query Grafana
+  answers: a window of exactly 11000·`R`, asked at `R` as a count, sum,
+  median or mean, reaches at most 11000·`R` + `R`/2 back (`R` up to a
+  second) or 11001·`R` less a millisecond (over a second), which is 11,000
+  steps rounded down, so it is taken (`serve`'s
+  `TestBacktestPortCountsAMeansPointsAtGrafanasStep`: `R` of 500ms, 1s,
+  1.5s, 2.5s and 11s, `--grafana-points` on and off). The port's bound is
+  unchanged. Its admission is by the
   requests planned (`Plan`, `fits`), and the planned count is the same; the
   requests made are not, past Prometheus's `query.max-samples`: the client
   halves the range and asks again, requests the plan doesn't count. For a day
