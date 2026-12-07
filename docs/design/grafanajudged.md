@@ -328,7 +328,9 @@ its data sources answered.
   write holds, a day of changes passed over of more than 1,000 rules, and
   more than 5,000 rules to keep as left out. A read back
   of no use, from where a rule was left out, where the day's read was of
-  use, leaves out the rules judged again alone.
+  use, leaves out the rules judged again alone. A rule the day's read
+  judged, that isn't judged again, whose own changes in a read back from
+  further are past the bounds, keeps the day's read.
 
 ## Questions
 

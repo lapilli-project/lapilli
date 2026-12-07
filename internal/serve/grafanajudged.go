@@ -422,9 +422,18 @@ func (s *Server) copyDay(ctx context.Context, where string, rs, all []rules.Rule
 			// it on that the read says nothing of stays on, as one a read holds
 			// no change of does; ended where the rule was left out only past
 			// a week, as any rule's.
-			var lost []string
+			//
+			// A rule the day's read judged that isn't read back, whose own
+			// changes are past the bounds of the read back from further
+			// (Over), keeps the day's read: it needs no more.
+			var lost, kept []string
 			for _, r := range rs {
-				if !left(j, r.Name) && (slices.Contains(again.Unsure, r.Name) || slices.Contains(again.Over, r.Name)) {
+				_, returning := back[r.Name]
+				switch {
+				case left(j, r.Name):
+				case slices.Contains(again.Over, r.Name) && !returning:
+					kept = append(kept, r.Name)
+				case slices.Contains(again.Unsure, r.Name) || slices.Contains(again.Over, r.Name):
 					lost = append(lost, r.Name)
 				}
 			}
@@ -445,6 +454,12 @@ func (s *Server) copyDay(ctx context.Context, where string, rs, all []rules.Rule
 					for _, name := range lost {
 						readOf[name] = near
 					}
+				}
+			}
+			if len(kept) > 0 {
+				again = mergeJudged(again, j, kept)
+				for _, name := range kept {
+					readOf[name] = read
 				}
 			}
 			j, read = again, far
