@@ -1362,7 +1362,7 @@ func (s *Server) backtestWithin(ctx context.Context, name string, before, after 
 	both := []rules.Rule{before, after}
 	both[0].Name, both[1].Name = name, name
 	s.replayedAs().Apply(both)
-	s.replayedAs().AskInOnePlace(both[:1], both[1:])
+	s.askedInOnePlace().AskInOnePlace(both[:1], both[1:])
 	if begun != nil {
 		if err := begun(); err != nil {
 			return nil, err

@@ -972,7 +972,7 @@ func (s *Server) prepare(ctx context.Context, req backtestRequest, t Trust, eff 
 		s.replayedAs().Apply(p.gone)
 		s.replayedAs().Apply(p.came)
 		// The two sides ask a rule's versions at one place.
-		s.replayedAs().AskInOnePlace(p.gone, p.came)
+		s.askedInOnePlace().AskInOnePlace(p.gone, p.came)
 		written := map[string]bool{}
 		for _, r := range reads {
 			if r.Why == "" {

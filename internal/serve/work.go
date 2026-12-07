@@ -1153,6 +1153,15 @@ func (s *Server) replayedAs() rules.Replaying {
 	return p
 }
 
+// askedInOnePlace is replayedAs for the versions of a pull request's or an
+// agent's rules (Replaying.AskInOnePlace): what it notes is its own, not what
+// serve logs of the groups it reads (sayUnplaced).
+func (s *Server) askedInOnePlace() rules.Replaying {
+	p := s.replayedAs()
+	p.Unplaced = nil
+	return p
+}
+
 // readDataSources asks --grafana for each data source the rules' queries
 // name: its own scrape interval, which $__rate_interval is put in with,
 // and its type, which says whether its queries are PromQL or LogQL; and
