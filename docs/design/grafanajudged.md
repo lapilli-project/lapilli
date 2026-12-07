@@ -176,23 +176,43 @@ history (recorded.md), such a rule can get from Grafana's.
   the bounds and once, through `RuleIDs`), in Loki by its uid (`ruleUID`);
   both query parameters are in Grafana 13.3's source
   (`pkg/api/annotations.go`, `pkg/services/ngalert/api/api_ruler_history.go`).
-  A rule with no id (unlisted, as above) or no uid is unsure. Each read is
-  held to the reader's bounds of changes, alerts, labels, changes told
-  apart and an answer's size, and its requests and bytes to an equal share
-  of those of the reader, no less than a page of each span of seven days; a
-  rule past any of them is `FromHistory.Over`, left out alone, and the
-  others are judged as the same code judges any rule (`rs` the rule alone,
-  the read filtered). With every rule over, none is judged, and it is a
-  result: `serve` leaves them out of the day, a day all rules are left out
-  of is a gap as before, and `verdict` lists them, saying why. Any other
-  unusable answer stays as it is. The cost: a rule read alone takes a Loki
-  line without `ruleUID` for no one's, where the read of every rule's
-  changes leaves the rule unsure (it has no uid to say whose it is), and
-  the reads are one for each rule where there was one, so a Grafana with
-  many judged rules and a noisy one is asked more, within the bounds each.
+  A rule with no id (unlisted, as above) or no uid is unsure. The reads are
+  held together to what one read takes: requests and bytes are what the
+  full read left of the reader's (a Judge asks no more than one read does,
+  where it asked up to twice, and took the time of it in a day's copy), each
+  read within an equal share of them, no less than a page of each span of
+  seven days; the changes, alerts and labels kept are one read's across the
+  rules; and each read is held to the reader's other bounds (changes told
+  apart, an answer's size). A rule past any of them, reached with too little
+  left, or whose read fails with an answer worth asking again (Grafana 13.3.1
+  fails a read by `ruleUID`, loki.go:582-636, with HTTP 500 for a rule it
+  doesn't find where the token can't read every rule) is `FromHistory.Over`,
+  left out alone (those that failed are `Failed` too, and serve logs them),
+  and the others are judged as the same code judges any rule (`rs` the rule
+  alone, the read filtered). Where every read failed, the error is the
+  read's, so that a Grafana that is down fails the round, which asks again.
+  With every rule over, none is judged, and it is a result: `serve` leaves
+  them out of the day, a day all rules are left out of is a gap as before,
+  and `verdict` lists them, saying why. Any other unusable answer stays as it
+  is. Grafana's list of its rules is asked once, within all of the bounds,
+  by whichever read needs it first.
+  - The cost: a Loki line of a judged rule's title with no `ruleUID` is the
+    rule's to the full read, unless the title is shared, and a rule read
+    alone doesn't see it. Grafana 13.3.1 always writes `ruleUID`
+    (`StateTransitionToLokiEntry`), so only a writer to the tenant makes one.
+  - A rule Grafana's list doesn't name is unsure and unlisted read alone,
+    though it has no change, where the full read judges it quiet: the
+    answer that can't take a renamed rule's silence for a quiet day.
+  - A rule over for a day stays out of the next day too, for as long as the
+    read back from where it was left out, and the one from a day before,
+    hold the busy day: judged again, it is over again until the busy day is
+    out of what is read back (a week at most).
 - **More firings than a write holds** (`serve`). A day of more firings than
   `ledger.MaxRecorded` leaves out the rules with the most firings, most
-  first, ties by name, until the rest fit: they join the rules left out,
+  first, ties by name, until the rest fit (those a write holds are counted:
+  not a firing over before the write, as the lead of a first day, or what a
+  read back from further holds, which isn't written, so that a rule with a
+  few firings a day isn't left out for good): they join the rules left out,
   kept in `left_out` as any is, and the log names them. If every rule would
   be left out, the day is a gap.
 - **By its title.** A rule judged under a name made to tell it apart,
