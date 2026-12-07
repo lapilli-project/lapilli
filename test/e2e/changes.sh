@@ -462,6 +462,13 @@ check "Pulse, on TestData, judged from Grafana's history" \
   "$("${judge[@]}" --json 2>"$work/verdict.log" | jq -r '.rules[] | select(.rule == "Pulse") | "\(.source) \(.replayed) \(.firings)"')" '^grafana false ([2-9]|[1-9][0-9]+)$'
 check "the report says so" "$("${judge[@]}" 2>/dev/null | grep -c "^  Pulse, from Grafana's alert state history: ")" '^1$'
 check "off, it is listed" "$("${judge[@]}" --grafana-history=false 2>/dev/null | grep -cE '^  Pulse: ')" '^1$'
+# Asked for one rule's alert annotations by alertId, the rule's id in
+# Grafana's database as its provisioning API lists it (Grafana's
+# pkg/api/annotations.go): every one is that rule's, and there are some.
+pulseid=$(curl -s -H "Authorization: Bearer $(cat "$work/secrets/grafana-Viewer")" "$gf/api/v1/provisioning/alert-rules" | jq -r '[.[] | select(.title == "Pulse") | .id] | first // empty')
+mine=$(curl -s -H "Authorization: Bearer $(cat "$work/secrets/grafana-Viewer")" "$gf/api/annotations?type=alert&limit=5000&alertId=${pulseid:-0}")
+check "annotations asked by alertId=$pulseid are Pulse's alone" \
+  "$(jq -r --argjson id "${pulseid:-0}" 'if length > 0 and all(.[]; .alertId == $id) then "alone \(length)" else "mixed or none: \(length)" end' <<<"$mine")" '^alone [1-9][0-9]*$'
 
 # The ruler path, through Mimir's configuration API.
 mns() { curl -s "$mrules/$1"; }

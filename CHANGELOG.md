@@ -593,6 +593,24 @@ Before upgrading:
 
 ### Changed
 
+- A day, or a `lapilli verdict` period, of a Grafana's history past what is
+  read at once (the changes of every rule Grafana has, those Lapilli replays
+  among them, so one noisy rule anywhere could do it) is no longer a gap for
+  every rule judged from the history, nor every such rule listed as not
+  judged: each rule is read again by its own changes alone (Grafana's
+  `alertId` in annotations, `ruleUID` in Loki), within an equal share of the
+  reader's requests and bytes, and a rule whose own is past a bound or its
+  share is left out alone (`lapilli serve` keeps its period in `left_out`;
+  `lapilli verdict` lists it, saying why). The reads together, the full
+  read's among them, take no more requests, bytes, changes, alerts or labels
+  than one read does, and a read that fails with an answer worth asking
+  again leaves its rule out alone. A rule read alone doesn't see a Loki line
+  without `ruleUID` under its title, which the full read takes for the
+  rule's (Grafana always writes it), and one Grafana's list doesn't name is
+  unsure though it has no change.
+  A day of more firings than a write holds (100,000) leaves out the rules with
+  the most firings, most first, and writes the rest, where one flapping rule
+  made the day a gap for every rule judged so. No schema change.
 - The tables' `● NOTHING` counts the firings judged that caught nothing; the
   firings counted but not judged (no incident written down near them) are a
   column of their own, `? NOT JUDGED`, when there are any: in the report, the

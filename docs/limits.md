@@ -16,7 +16,13 @@
   history says it fired, with no longer `for`, near misses, room or backtests,
   its labels as the history keeps them; read from files, or where the
   history can't be read or doesn't tell it apart, it is listed with the
-  reason ([docs/design/grafanajudged.md](design/grafanajudged.md)). A Loki
+  reason ([docs/design/grafanajudged.md](design/grafanajudged.md)). Where
+  the history of every rule is more than is read at once, each such rule is
+  read by its own changes alone, and one whose own is more than that, or
+  whose firings in a day (with the other rules') are more than a write holds
+  (100,000), is left out alone: listed by `verdict`, with no record of that
+  day in `serve`, while the others are judged. A rule read alone doesn't see
+  a Loki line without `ruleUID` under its title. A Loki
   ruler's group runs a fraction of a
   second past a second, which the replay evaluates on: a log line written in
   that fraction is counted an evaluation later.

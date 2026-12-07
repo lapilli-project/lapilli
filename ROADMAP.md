@@ -216,10 +216,11 @@ backtest port counts. Still to do:
   each change taken for the rule the history says it is of, by its uid or
   id, since 0.69.2, with the severity its labels say since 0.70; still to
   do: the rules' ids read from wherever Grafana lists them once its
-  provisioning API, which its main branch marks deprecated, is gone; a day
-  past the reader's bounds, or of more firings than a write holds, a gap
-  for every rule judged so; and those `--check-grafana`'s Grafana runs from
-  files.
+  provisioning API, which its main branch marks deprecated, is gone; and
+  those `--check-grafana`'s Grafana runs from files. A day past the reader's
+  bounds is read again for each rule alone, and one of more firings than a
+  write holds leaves out the rules with the most, so neither is a gap for
+  every rule judged so.
 - A reduce in `dropNN` mode that leaves a series no value is NoData for that
   series alone in Grafana, beside the others' states, and so is any result of
   none (Grafana's math keeps a nil value through its steps): carried through

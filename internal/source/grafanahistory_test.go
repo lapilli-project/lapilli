@@ -75,6 +75,11 @@ func (g *fakeGrafana) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		var out []annotation
 		for _, a := range g.notes {
+			// alertId, as Grafana filters (pkg/api/annotations.go): one
+			// rule's alone.
+			if id := num("alertId", 0); id != 0 && a.AlertID != id {
+				continue
+			}
 			if a.Time >= from && a.Time <= to {
 				out = append(out, a)
 			}
@@ -92,6 +97,10 @@ func (g *fakeGrafana) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		from, to, limit := num("from", 0)*1000, num("to", 1<<40)*1000, num("limit", 0)
 		var in []fakeLine
 		for _, l := range g.lines {
+			// ruleUID, as Grafana filters (pkg/services/ngalert/api/api_ruler_history.go).
+			if uid := q.Get("ruleUID"); uid != "" && l.line["ruleUID"] != uid {
+				continue
+			}
 			if l.ms >= from && l.ms < to {
 				in = append(in, l)
 			}

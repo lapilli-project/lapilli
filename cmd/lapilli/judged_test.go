@@ -11,6 +11,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"lapilli.dev/internal/source"
 )
 
 // judgedRules are a Grafana's rules: GErrors on Prometheus, replayed, and
@@ -53,7 +55,9 @@ type judgedGrafana struct {
 	mu       sync.Mutex
 	refuse   bool
 	unlisted bool
-	asked    []string
+	// ids lists Orders slow too, and has its annotations carry its id.
+	ids   bool
+	asked []string
 	// rules, when set, are its rules, and tag the name its history gives
 	// Orders slow.
 	rules, tag string
@@ -71,6 +75,10 @@ func (g *judgedGrafana) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		io.WriteString(w, judgedRules)
 	case "/api/v1/provisioning/alert-rules":
+		if g.ids {
+			io.WriteString(w, `[{"id": 1, "uid": "gerrors", "title": "GErrors"}, {"id": 2, "uid": "orders", "title": "Orders slow"}]`)
+			return
+		}
 		io.WriteString(w, `[{"id": 1, "uid": "gerrors", "title": "GErrors"}]`)
 	case "/api/datasources/uid/prom":
 		io.WriteString(w, `{"uid": "prom", "type": "prometheus", "jsonData": {"prometheusType": "Prometheus"}}`)
@@ -94,7 +102,7 @@ func (g *judgedGrafana) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 			n := map[string]any{"id": id, "alertName": rule, "prevState": prev, "newState": next, "time": at.UnixMilli(),
 				"tags": []string{"alertname:" + tag, "grafana_folder:Ops", "service:orders"}}
-			if g.unlisted {
+			if g.unlisted || g.ids {
 				n["alertId"] = 2
 			}
 			return n
@@ -106,7 +114,12 @@ func (g *judgedGrafana) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		all = append(all, note(100, "Old", "Normal", "Pending", t0.Add(-9*24*time.Hour)))
 		out := []map[string]any{}
+		var only int64 // alertId, as Grafana filters
+		json.Unmarshal([]byte(r.URL.Query().Get("alertId")), &only)
 		for _, n := range all {
+			if id, _ := n["alertId"].(int); only != 0 && id != int(only) {
+				continue
+			}
 			if ms := n["time"].(int64); ms >= from && ms <= to && int64(len(out)) < limit {
 				out = append(out, n)
 			}
@@ -288,5 +301,30 @@ func TestVerdictGrafanaJudgedShared(t *testing.T) {
 	if !strings.Contains(stdout.String(), "Could not replay 1 rule:\n  Orders: slow: its condition reads a mysql data source") ||
 		!strings.Contains(stderr.String(), "1 Grafana rules aren't judged from its alert state history, which gives their name to another of Grafana's rules too") {
 		t.Errorf("judged by another rule's history:\n%s\n%s", stdout.String(), stderr.String())
+	}
+}
+
+// A rule whose own changes in Grafana's history are past what lapilli
+// reads of it, though the read of every rule's changes was too, is listed
+// as not judged, with that reason on stderr, as one the history can't say
+// all of is.
+func TestVerdictGrafanaJudgedOver(t *testing.T) {
+	alone(t)
+	newHistory = func(context.Context, *verdictFlags) (history, error) { return errorsHistory{}, nil }
+	now = func() time.Time { return t0 }
+	was := source.MaxChanges
+	t.Cleanup(func() { source.MaxChanges = was })
+	source.MaxChanges = 8 // Orders slow changes state twelve times
+	srv := httptest.NewServer(&judgedGrafana{ids: true})
+	defer srv.Close()
+	incidents := write(t, "incidents.yaml", "incidents:\n  - {id: INC-9, title: Orders slow, start: 2026-11-01T19:00:00Z, end: 2026-11-01T19:30:00Z, labels: {service: orders}}\n")
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"verdict", "--grafana", srv.URL, "--prometheus", "http://p", "--incidents", incidents, "--tz", "UTC"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("exit %d: %s", code, stderr.String())
+	}
+	if !strings.Contains(stdout.String(), "Could not replay 1 rule:\n  Orders slow: its condition reads a mysql data source") ||
+		!strings.Contains(stderr.String(), "1 Grafana rules aren't judged from its alert state history, whose own changes in it are past what lapilli reads of the history alone") ||
+		strings.Contains(stderr.String(), "passed over changes") {
+		t.Errorf("not listed with its reason:\n%s\n%s", stdout.String(), stderr.String())
 	}
 }
