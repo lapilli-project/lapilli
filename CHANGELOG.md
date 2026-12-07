@@ -780,8 +780,8 @@ Before upgrading:
   the window over 11,000: at an alert query's defaults (1s, 43,200 points) a
   window of 3.06 to 4.58 hours, 6.1 to 10.7 hours, 15.3 to 22.9 hours, 3.8 to
   5.7 days or 7.6 to 11.5 days, among others. Grafana's query fails at every
-  evaluation of such a rule (the windows whose step, rounded down, is over
-  11,000; one that fails at only some evaluations is the entry under
+  evaluation of such a rule (a window of more than 11,000 steps, counted
+  rounded down; one that fails at only some evaluations is the entry under
   Unreleased).
   `roundInterval` is `gtime.RoundInterval` at the ends it differed (10ms and
   under is 1ms, and over 42 days it is 30 days up to two years).
