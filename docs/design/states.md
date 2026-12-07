@@ -1996,8 +1996,9 @@ on VictoriaMetrics is its response cache for that request.
   did, and `TestServeListingChangeOnlyWhenPlacesDo` caught it). A group placed
   by its last evaluation keeps the millisecond it was first read at:
   `Listing.Sticky` and `StickyPlaces` (`internal/rules/listing.go`) put a
-  group read again to within a millisecond of where it was back at the place
-  held, as `lapilli serve` reads the listings and the Loki ruler's places each
+  group read again to within a millisecond of where it was, round the
+  interval's end too (a held 59.999s and a read 0s), back at the place held
+  (`StickyPlaces` takes the groups' intervals from the rules read), as `lapilli serve` reads the listings and the Loki ruler's places each
   minute (`setListing` and `extras`, `internal/serve/work.go`); a group that
   moved more is placed as read. The places go into the key serve's parsed
   rules are kept under (`parse`), so without it a millisecond across by the
@@ -2018,17 +2019,24 @@ on VictoriaMetrics is its response cache for that request.
   stint of a run where the rule changed, the two sides of `--compare`, the
   numbers of a sweep) evaluated at different times in one group would show a
   difference the edit didn't make. `rules.OnePlace` (`NewOnePlace`, `Of`) finds,
-  by namespace, group, name and alert labels, the rules with a version that
+  by namespace, group and name (not the alert labels: an edit may change them,
+  and the comparisons pair a rule by its name), the rules with a version that
   `CannotBack`, and sets `Rule.AtSecond` on every version of them, so that
   `AskedPhase` truncates all to the second. `replay.RunEach`, `PlanEach` and
   `Sweep` do it for the versions they are given, and `Replaying.AskInOnePlace`
   does it for the two sides a command or serve builds before it replays them
   (`placeFromAPI`, serve's backtest, the MCP compare, a change's backtest); a
   version that could have been moved is said, among the groups placed to the
-  second, with "another version of the rule" as why
-  (`TestVersionsOfALokiRuleAskedAtOnePlace`, `TestOnePlace`). What can't be
+  second, with "another version of the rule" as why, and a rule whose own
+  expression can't be, placed by `Apply` from a ruler, with that reason
+  (`TestVersionsOfALokiRuleAskedAtOnePlace`, `TestOnePlace`,
+  `TestOnePlaceAcrossAnEditOfLabels`, `TestAskInOnePlaceSaysAnOwnExpression`,
+  `TestVerdictSaysALokiRulerRuleAskedAtTheSecond`). For a pull request's or an
+  agent's rules serve notes it to nowhere (`askedInOnePlace`), as it logs only
+  its own groups (`sayUnplaced`). What can't be
   moved back is worked out once for an expression (`LogQLBackable` and
-  `LogQLBack` keep what they found, bounded), not at every call of
+  `LogQLBack` keep what they found, bounded, and not an expression past
+  `maxExpr`, whose key would be as long), not at every call of
   `AskedPhase`.
 
 **The LogQL rewrite** (`rules.LogQLBack`, `internal/rules/logqlback.go`) works
@@ -2112,9 +2120,13 @@ earlier, one in a thousand.)
 **A range off the grid refused with `nocache=1`.** An API that checks its
 arguments, or a proxy before one, may answer HTTP 400 to `nocache=1`. The
 client (`queryRange`, `internal/prom`) then asks the same range without it,
-once, and keeps to that for the client (`noCacheRefused`); a 400 of the
-query's own isn't taken for it, as the same range without the argument fails
-too. The run says it once (`Counts.NoCacheRefused`: `lapilli verdict` on
+once, and keeps to that for the client (`noCacheRefused`); a proxy's own 400
+(plain text, other JSON, a page) is taken for it as an API's is, as the second
+ask tells the argument's refusal from the query's. A 400 of the query's own
+isn't taken for it, as the same range without the argument fails too (the first
+400 is the error); a second ask that fails otherwise (an overload, the deadline)
+is the error, not the first 400 (`TestQueryRangeNoCacheRefusedByAProxy`,
+`TestQueryRangeNoCacheRetryKeepsTheRealError`). The run says it once (`Counts.NoCacheRefused`: `lapilli verdict` on
 stderr when it finishes, `lapilli serve` in its log): a VictoriaMetrics behind
 such a proxy would round a placed group's range to the step
 (`TestQueryRangeNoCacheRefused`).
@@ -2123,7 +2135,7 @@ such a proxy would round a placed group's range to the step
 is on by default: the frontend rounds a range's start down to a multiple of the
 step, which moves every point of a group placed off the grid onto it. What was
 done: it is detected, not corrected. An answer to a range off the grid whose
-points are all on it can't be a range answered where it was asked (points are
+points are all on it (and at least one point) can't be a range answered where it was asked (points are
 at the start and whole steps after it), so the client counts it once
 (`Counts.Aligned`, `noteAligned`) and the run says so, naming the flag that
 stops it (`TestQueryRangeAlignedAnswerIsCounted`). The points aren't mapped to

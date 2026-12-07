@@ -34,16 +34,20 @@ Before upgrading:
     lag or step isn't whole milliseconds, is asked as before, at its place to
     the second, and so is every version of it (the two sides of a comparison,
     a rule's stints, a sweep's numbers), so that a difference between them is
-    the edit's; the run says it where it says what it placed;
+    the edit's, paired by namespace, group and name, so an edit of the rule's
+    labels doesn't part them; the run says it where it says what it placed,
+    for a rule from the ruler too;
   - a range off the step's grid carries `nocache=1`, which VictoriaMetrics
     reads and Prometheus, Thanos and Mimir ignore; an API that answers HTTP
-    400 to it is asked without it from then on, and the run says so once;
+    400 to it, a proxy's own page included, is asked without it from then on,
+    and the run says so once, in `lapilli serve` whichever of its asks found
+    it; a retry that fails for another reason is that error;
   - a Thanos query-frontend rounds a range's start to the step unless
     `--query-range.align-range-with-step=false`: the run says so once when an
     answer to a range off the grid has its points on it, and those groups'
     replay isn't to be trusted;
   - `lapilli serve` keeps a group where it was placed when the server's
-    listing puts it within a millisecond of it, so the timer's lag doesn't
+    listing puts it within a millisecond of it, round the interval's end too, so the timer's lag doesn't
     parse every rule again each minute;
   - the recordings of Prometheus and Loki in `internal/replay/testdata` are
     taken again with these asks (`measure`, at Prometheus 3.5.0 and 3.16.0,

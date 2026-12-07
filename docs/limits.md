@@ -87,9 +87,12 @@
   comment, a lag or a step that isn't whole milliseconds do, and then the
   group, and every version of the rule (the two sides of a comparison, a
   rule's stints, a sweep's numbers), is asked at its place to the second, as
-  the run says. A range off the step's grid carries `nocache=1`, which a
-  VictoriaMetrics would otherwise round to the step; an API that answers HTTP
-  400 to it is asked without it from then on, and the run says so once, as a
+  the run says (a rule whose own expression can't be moved back too, read from
+  a ruler or a file; the versions of a rule are paired by namespace, group and
+  name, so an edit of its labels doesn't part them). A range off the step's
+  grid carries `nocache=1`, which a VictoriaMetrics would otherwise round to
+  the step; an API, or a proxy before one, that answers HTTP 400 to it (whatever
+  the body) is asked without it from then on, and the run says so once, as a
   VictoriaMetrics behind it would then round the range.
 - A Thanos query-frontend rounds a range's start down to the step by default
   (`--query-range.align-range-with-step`), which puts every point of a group
