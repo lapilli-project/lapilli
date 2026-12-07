@@ -46,8 +46,11 @@ Before upgrading:
     listing puts it within a millisecond of it, so the timer's lag doesn't
     parse every rule again each minute;
   - the recordings of Prometheus and Loki in `internal/replay/testdata` are
-    skipped by their tests until they are recorded again (`measure`), and a
-    recording of this release says `"places": "ms"` in its `period.json`.
+    taken again with these asks (`measure`, at Prometheus 3.5.0 and 3.16.0,
+    Loki 3.7.9 and 3.7.11, which takes the place of 3.7.10), each with a
+    group whose rules fire only where its evaluations are to the millisecond;
+    a recording says `"places": "ms"` in its `period.json`, and one without it
+    is skipped by its test.
 - No schema change: the ledger stays at 036, and going back to 0.75.6 is its
   image alone. From this release on, a SQLite ledger is copied before an
   upgrade of its schema: one at 036 isn't, and one from before 0.72.0 is,

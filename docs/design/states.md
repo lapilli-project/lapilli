@@ -2135,11 +2135,12 @@ them at the place would claim an evaluation the server didn't make. It is in
 `loki-*`. `TestRealPrometheus` and `TestRealLoki` skip a recording without it,
 saying "recorded before 0.76's millisecond places: record again", and
 `TestRecordingsAreNotAllSkipped` fails when every recording of a kind is
-skipped unless `recordingsStillOld` says they are (until they are recorded
-again, which the pull request does, and the constant then goes). The four
-recordings (`prometheus-3.5.0`, `prometheus-3.16.0`, `loki-3.7.9`,
-`loki-3.7.10`) are skipped, and no other test reads them as a recording; the
-`grafana-*` ones are not, and pass unchanged. `loki-3.7.10/rules.yaml` has the
-edge group, so a recording of a later Loki has it; it is skipped, and there is
-no answer for its asks until it is recorded again.
+skipped unless `recordingsStillOld` says they are. The four recordings
+(`prometheus-3.5.0`, `prometheus-3.16.0`, `loki-3.7.9` and `loki-3.7.11`,
+which takes the place of `loki-3.7.10`) were recorded again by the `measure`
+workflow on this branch, at the pinned versions and the latest, so none is
+skipped and the constant is false; `grafana-13.3.2-loki` was recorded again
+with Loki 3.7.11 the same way. The `grafana-*` ones of Prometheus are as they
+were and pass unchanged: Grafana's rules don't move. Each Loki recording has
+the edge group, whose answers are the ruler's, at its place.
 

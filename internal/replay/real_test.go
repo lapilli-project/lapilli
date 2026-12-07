@@ -123,11 +123,11 @@ const oldPlaces = "recorded before 0.76's millisecond places: record again (test
 
 // recordingsStillOld is true while every Prometheus and Loki recording is of
 // before places were to the millisecond, which the tests of them skip
-// (oldPlaces). It stays true until they are recorded again (test/e2e/
-// measure.sh), and goes before the pull request: TestRecordingsAreNotAllSkipped
-// fails if every recording of a kind is skipped without it, and if it is set
-// while one is current, so a kind skipped whole can't pass for tested.
-const recordingsStillOld = true
+// (oldPlaces). They were recorded again (test/e2e/measure.sh) before 0.76, so
+// it is false: TestRecordingsAreNotAllSkipped fails if every recording of a
+// kind is skipped without it, and if it is set while one is current, so a kind
+// skipped whole can't pass for tested.
+const recordingsStillOld = false
 
 func (c realCase) path(name string) string { return filepath.Join("testdata", c.dir, name) }
 
