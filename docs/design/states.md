@@ -1705,3 +1705,159 @@ have the new ask's answer already (`[1m500ms:1s]`, which the case of an
 unknown scrape interval asks), and keep the old ask's (`[1m2s500ms:5s]`),
 which nothing asks now. `test/e2e/loki.sh` has `PmMean`, not run at the time
 of writing.
+
+## 12. A group's fraction of a second
+
+Status: designed, being built. Replaces two "still to do"s of the roadmap's
+Replay fidelity: a Loki group's fraction of a second, and instant queries an
+evaluation for a short `--check-replay`.
+
+### What is wrong now
+
+Prometheus's rule manager, which Thanos Ruler, Mimir's ruler and Loki's ruler
+run too, evaluates a group at `EvalTimestamp`: a multiple of the interval
+plus the group's hash modulo the interval, in nanoseconds
+(`rules/group.go`). That is a fraction of a second past a whole second,
+and each rule is asked at that time: by Prometheus to the millisecond
+(`timestamp.FromTime` floors), by Loki to the nanosecond. Lapilli places a
+group to the second (section 5: `phaseOf` from `lastEvaluation`, and
+`offset` from the hash, both truncated to seconds) and asks at the whole
+second. So:
+
+- **On Prometheus**, a sample stamped in the fraction, between the second
+  and the group's time, is in what the rule read and not in the replay's,
+  and a range's window is off by the fraction. At a 15s scrape and
+  fractions spread over the second, about one evaluation in thirty sees
+  another newest sample. It shows where a value crosses the threshold: the
+  replay's firing starts or ends an evaluation away from the real one.
+- **On Loki**, a line stamped in the fraction is counted an evaluation later
+  than the ruler counted it. Log lines come at any time, so this happens at
+  every burst's edges. The measurement and `test/e2e/loki.sh` stamp their
+  lines past every group's fraction (the feed asks the ruler where they
+  are), which hides it.
+- **On Loki, the fraction can't be asked as things are.** Loki's frontend
+  puts a range's points on multiples of its step since the epoch
+  (`alignStartEnd`, loki.md). A placed group is asked at the greatest step
+  dividing its step and its offset, and the points between are dropped
+  (`lokiStep`, `lokiOnly` in `internal/prom`). That is 1s for an offset of
+  whole seconds (60 points an evaluation of a 1m group), and 1ms for an
+  offset with a fraction: about ten seconds of the range a request, 8,640
+  requests a rule a day.
+
+Per-evaluation instant queries were the roadmap's way round the last point
+for a short `--check-replay`. They aren't built. `--check-replay` checks the
+replay, and one that asked otherwise than the replay asks would check
+something else. The replay itself asks at the fraction instead, at no more
+requests than now.
+
+### What changes
+
+1. **A group's place, to the millisecond.**
+   - From the hash (`offset` in `internal/rules/listing.go`): the hash
+     modulo the interval floored to the millisecond, the time Prometheus
+     asks at, not to the second. Which layout the server hashes with is
+     still found by agreeing to the second (`agrees`). The API's
+     `lastEvaluation` is the wall clock when the iteration started (in
+     `group.go`, `start := time.Now()` and `setLastEvaluation(start)`), a
+     little after the time it asks at, so it can't be matched closer.
+   - From `lastEvaluation` (Loki, Thanos, Mimir, a server no layout agrees
+     with): floored to the millisecond. It may be a millisecond past the
+     time asked, by the ticker's lag (microseconds as a rule). The run
+     says where a place comes from, as now.
+   - `phaseOf` keeps its guard against nanoseconds past 2262. It takes
+     `last.Unix() % interval` in seconds and adds `last.Nanosecond()`
+     floored to the millisecond.
+   - vmalert is unchanged: it asks at a multiple of the interval, or at
+     `eval_offset` past one (section 5).
+   - Grafana's rules are unchanged: Grafana evaluates at whole ticks of its
+     10s base interval (section 8).
+2. **Prometheus, Thanos and Mimir are asked at the fraction.** A range
+   query's points are at its start and every step after, at any
+   millisecond. `internal/prom` already asks a start with a fraction in
+   milliseconds. A placed group's evaluations are its chunk's steps plus
+   its place modulo the step (`placed`, `evaluations` in
+   `internal/replay`), now in milliseconds.
+
+   **VictoriaMetrics** is to be checked, from its source (v1.156.0,
+   `app/vmselect`):
+   - Does `query_range` round the start down to the step (`AdjustStartEnd`,
+     for its cache)?
+   - Does `nocache=1` stop it?
+
+   If `nocache=1` stops it, an off-grid range is asked with `nocache=1`. If
+   nothing stops it, a placed group on VictoriaMetrics is off its place
+   today too, at whole seconds. It is then replayed on the steps' grid, and
+   the run says so. The offset below can't serve PromQL: `time()` and the
+   date functions read the step's time, not the evaluation's.
+3. **Loki is asked on its grid, with an offset.** Take a placed Loki group
+   whose evaluations fall at its steps plus p, with 0 < p < step.
+   - It is asked at its step on Loki's own grid.
+   - Every range in its expression is moved back by o = step − p: `[5m]`
+     becomes `[5m] offset o`, and o is added to an offset already there.
+   - The answer's point at t is the evaluation at t − o.
+   - In LogQL, a range aggregation at t with `offset o` reads lines in
+     (t − o − r, t − o]. That is what the ruler's instant query at t − o
+     reads.
+   - LogQL has no function of the time asked (`vector(s)` is s at any
+     time), so nothing else in the expression moves.
+   - It is one point an evaluation, where now it is up to sixty, so a placed
+     Loki group costs fewer requests than today, and a fraction no more.
+   - `lokiStep` and `lokiOnly` stay for what isn't rewritten.
+   - Where the rewrite isn't made, the group is asked as today, at its
+     place truncated to the second, and the run says so. That covers an
+     expression the reader can't rewrite, and an offset that would pass
+     what Loki parses.
+   - `query_offset` and `--late` shift the time asked (`Rule.Lag`), as
+     now. The offset is within that.
+4. **Answers shared between rules.** Rules asked the same query at the same
+   step and place share an answer, as now. Groups at different fractions
+   no longer meet, so a query that two groups ask is asked twice. The plan
+   (`Plan`, the backtest port's count) counts what is asked.
+
+### What changes for rules replayed now
+
+- **Placed groups:** every placed group on Prometheus, Thanos, Mimir and
+  Loki is evaluated up to a second later than now, where it really is.
+  A firing's start or end can move an evaluation at a crossing, and
+  `--check-replay` agrees more. The CHANGELOG has this as Fixed for
+  released versions, which placed groups to the second, and under
+  "Before upgrading".
+- **Placed Loki groups** ask one point an evaluation.
+- **Recordings:** the recordings `prometheus-*` and `loki-*` ask otherwise.
+  They are recorded again, at the pinned and the latest versions, by the
+  `measure` workflow run on the branch.
+- **The measurement feed** adds a stream stamped a millisecond past each
+  second, inside every group's fraction over a millisecond, with a rule on
+  it whose firing an on-the-second replay gets an evaluation late. The other
+  streams stay past the fraction, as they are, so what they measure
+  doesn't move.
+
+### Tests
+
+- **Unit:**
+  - `phaseOf` and `offset` give milliseconds, and the 2262 guard holds;
+  - a placed group's evaluations fall at milliseconds;
+  - for the rewrite: ranges with and without an offset, `unwrap`, binary
+    operations, `absent_over_time` and `vector`;
+  - the points are moved back;
+  - a group not rewritten is asked as today.
+
+  Each test fails without its change.
+- **`test/parsediff`:** a fuzzed LogQL expression, rewritten, is parsed by
+  Loki 3.7.11's parser, and each of its ranges has the old offset plus o.
+- **`test/e2e/loki.sh`:** the new stream and rule, against a real Loki
+  ruler. It fails on `main` and passes with the change.
+- **`test/e2e/compat.sh`** (Thanos, VictoriaMetrics) and the real-server
+  Prometheus tests still pass.
+
+### Plan
+
+1. Places to the millisecond; Prometheus asks; the VictoriaMetrics
+   question settled from its source.
+2. The LogQL rewrite, Loki's asks, and `parsediff`.
+3. The feed's stream, its rule, and `loki.sh`.
+4. The branch pushed. `measure` is run on it at the pinned and the latest
+   versions, and the `prometheus-*` and `loki-*` recordings are taken from
+   the two runs. The `grafana-*` recordings don't change: Grafana's rules
+   don't move.
+5. The full checks, a review, and a pull request.
