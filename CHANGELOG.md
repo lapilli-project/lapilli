@@ -28,11 +28,23 @@ Before upgrading:
   - a placed Loki group asks fewer points: one an evaluation, on Loki's
     grid, with every range moved back by an offset (`[5m] offset 4321ms`),
     where it asked a point a second, or a millisecond, a request each stretch
-    of its range. A rule whose LogQL can't be moved back (`on`, a Go-style
-    duration, a log query) is asked as before, at its place to the second,
-    and the run says it where it says what it placed;
+    of its range, with `on`, `ignoring`, `group_left`, `group_right` and a
+    parenthesised selector among what is moved. A rule whose LogQL can't be
+    moved back (a Go-style duration, a log query, a `//` comment), or whose
+    lag or step isn't whole milliseconds, is asked as before, at its place to
+    the second, and so is every version of it (the two sides of a comparison,
+    a rule's stints, a sweep's numbers), so that a difference between them is
+    the edit's; the run says it where it says what it placed;
   - a range off the step's grid carries `nocache=1`, which VictoriaMetrics
-    reads and Prometheus, Thanos and Mimir ignore;
+    reads and Prometheus, Thanos and Mimir ignore; an API that answers HTTP
+    400 to it is asked without it from then on, and the run says so once;
+  - a Thanos query-frontend rounds a range's start to the step unless
+    `--query-range.align-range-with-step=false`: the run says so once when an
+    answer to a range off the grid has its points on it, and those groups'
+    replay isn't to be trusted;
+  - `lapilli serve` keeps a group where it was placed when the server's
+    listing puts it within a millisecond of it, so the timer's lag doesn't
+    parse every rule again each minute;
   - the recordings of Prometheus and Loki in `internal/replay/testdata` are
     skipped by their tests until they are recorded again (`measure`), and a
     recording of this release says `"places": "ms"` in its `period.json`.
