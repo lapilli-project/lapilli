@@ -2095,8 +2095,10 @@ in `parity="odd"` and the even in `parity="even"`, for the first minute of
 every two; the group `edge` (10s) has `EdgeOdd` and `EdgeEven` over `[1s]`. A
 group at `E + f` (`E` whole) reads `(E + f - 1s, E + f]`, which holds the line
 stamped `E + f/2` alone (that of `E + 1 + f/2` is after it, and that of
-`E - 1 + f/2` before `E + f - 1s`), whatever `f` is, a group under a
-millisecond too; a replay on the second reads `(E - 1s, E]`, the line of
+`E - 1 + f/2` before `E + f - 1s`), for an `f` of 2ms or more (under that, the
+stamp is under a millisecond past the second, and a millisecond place can't be
+told from the second: `loki.sh` skips the check, with a line saying so, and
+`TestRealLoki` errors); a replay on the second reads `(E - 1s, E]`, the line of
 `E - 1`. A 10s group's `E` all have the parity of `E = 10k + q`'s `q`, so the
 ruler fires the stream of that parity and a replay on the second the other,
 whichever `q` the group's hash gives, and `loki.sh` wants exactly one of the

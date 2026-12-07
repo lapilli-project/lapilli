@@ -132,8 +132,10 @@ groups:
   # before. A group of 10s runs at E = 10k + q, all of one parity, so the
   # ruler reads the stream of E's parity and the replay on the second the
   # other: EdgeOdd fires in the ruler and not in the replay, or EdgeEven does,
-  # whichever q the group's hash gives, and whatever f is, a group at under a
-  # millisecond too. --check-replay finds a firing only the ruler had and one
+  # whichever q the group's hash gives, for an f of 2ms or more: under 2ms a
+  # millisecond place can't be told from the second (the stamp, f/2, is under a
+  # millisecond past the second), and the check of it is skipped (see below), as
+  # TestRealLoki errors for it. --check-replay finds a firing only the ruler had and one
   # only the replay had on main, and none with the replay at the group's
   # place to the millisecond (0.76), which asks at E+f, one point an
   # evaluation, as the ruler does.
@@ -575,7 +577,7 @@ push() {
     # millisecond until then.
     if [ $((s % 10)) -eq 0 ]; then
       local frac
-      frac=$(curl -sf "$lu/prometheus/api/v1/rules" | jq -r '[.data.groups[] | select(.name == "edge") | .lastEvaluation | select(. > "2000")] | first // empty | ((capture("\\.(?<f>[0-9]+)") // {f: "0"}) | .f)' 2>/dev/null || true)
+      frac=$(curl -sf "$lu/prometheus/api/v1/rules" | jq -r '[.data.groups[] | select(.name == "edge") | .lastEvaluation | select(. > "2000")] | first // empty | ((capture("\\.(?<f>[0-9]+)") // {f: "0"}) | (.f + "000000000")[0:9])' 2>/dev/null || true)
       if [ -n "$frac" ]; then
         frac=$(printf '%-9s' "${frac:0:9}" | tr ' ' 0)
         edgens=$((10#$frac / 2))
@@ -657,9 +659,17 @@ check "Loki's ruler" "$out"
 # second fires the other (the stamps are half the group's fraction past the second, in
 # the fraction that every group runs at), so this is one rule, alike, not
 # none and not two.
-n=$(jq '[.rules[] | select((.rule == "EdgeOdd" or .rule == "EdgeEven") and .real > 0 and .alike == .real and .alike == .replayed)] | length' <<<"$out")
-m=$(jq '[.rules[] | select(.rule == "EdgeOdd" or .rule == "EdgeEven")] | length' <<<"$out")
-if [ "$n" = 1 ] && [ "$m" = 1 ]; then echo "ok: the edge stream's rule fired in Loki and in the replay alike"; else echo "FAILED: the edge stream's rules: $n alike of $m checked, want 1 of 1"; fail=1; fi
+# The edge group's fraction of a second, in nanoseconds, as its last
+# evaluation says: under 2ms the stamp (half of it) is under a millisecond
+# past the second, and a millisecond place can't be told from the second.
+edgefrac=$(curl -sf "$lu/prometheus/api/v1/rules" | jq -r '[.data.groups[] | select(.name == "edge") | .lastEvaluation | select(. > "2000")] | first // empty | ((capture("\\.(?<f>[0-9]+)") // {f: "0"}) | (.f + "000000000")[0:9])' 2>/dev/null || true)
+if [ -z "$edgefrac" ] || [ "$((10#$edgefrac))" -lt 2000000 ]; then
+  echo "skipped: the edge stream's rule: the edge group runs ${edgefrac:-at a place not read}ns past its second, under 2ms, where a millisecond place can't be told from the second"
+else
+  n=$(jq '[.rules[] | select((.rule == "EdgeOdd" or .rule == "EdgeEven") and .real > 0 and .alike == .real and .alike == .replayed)] | length' <<<"$out")
+  m=$(jq '[.rules[] | select(.rule == "EdgeOdd" or .rule == "EdgeEven")] | length' <<<"$out")
+  if [ "$n" = 1 ] && [ "$m" = 1 ]; then echo "ok: the edge stream's rule fired in Loki and in the replay alike"; else echo "FAILED: the edge stream's rules: $n alike of $m checked, want 1 of 1"; fail=1; fi
+fi
 out=$("$work/lapilli" verdict --check-replay --json --grafana "$gf" --grafana-token-file "$work/viewer" --prometheus "$pu" \
   --from "$from" --to "$to" --step 10s 2>/dev/null)
 check "Grafana on Loki" "$out"

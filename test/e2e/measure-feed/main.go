@@ -177,9 +177,11 @@ func init() { edgeAt.Store(1_000_000) }
 // second, and at least a nanosecond. The group's evaluation at E+f reads
 // (E+f-1s, E+f]: the line stamped E+f/2 is in it and the line of the second
 // after (E+1+f/2) is not, nor is the line of the second before (E-1+f/2, at
-// or before E+f-1s), which a replay on the second reads at E. So it holds
-// whatever the fraction f is, a group at 0.3ms as much as one at 0.7s; a
-// stamp a fixed millisecond past the second was past a group that runs
+// or before E+f-1s), which a replay on the second reads at E. So the line is
+// told apart for any f from 2ms, when the stamp f/2 is a millisecond past the
+// second at least, the place Loki keeps; under 2ms a millisecond place can't be
+// told from the second, and loki.sh skips that check (as TestRealLoki errors).
+// A stamp a fixed millisecond past the second was past a group that runs
 // earlier, one in a thousand. The fraction read is the evaluation's, a lag
 // past the group's place (under a millisecond at the most, as Loki's timer
 // goes): half of it is past the place's half all the same, and before the
