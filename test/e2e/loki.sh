@@ -5,8 +5,10 @@
 # that Loki, writing its state history to the same Prometheus. Log lines go
 # in every second, each stamped at .95 of the second after the one it is
 # sent in, so none is late and none falls in the fraction of a second a
-# Loki group runs past its second; but for the edge stream, stamped a
-# millisecond past its second, which does (EdgeOdd and EdgeEven below).
+# Loki group runs past its second; but for the edge stream, stamped at half
+# the edge group's own fraction past its second (a millisecond until the feed
+# has it from the ruler's lastEvaluation), which does (EdgeOdd and EdgeEven
+# below).
 # After some minutes, `lapilli verdict
 # --check-replay` reads Loki's rules from its API and Grafana's from its
 # own, asks Loki directly and through Grafana's data source proxy, and
@@ -116,22 +118,25 @@ groups:
         expr: max by (app) (max_over_time({app="api"} | logfmt | unwrap latency_ms [1m])) > 500
       - alert: CartErrors
         expr: sum by (app) (count_over_time({app="cart"} |= "error" [1m])) > 30
-  # The edge stream (see push): a line a millisecond past each second, the
-  # odd seconds in the stream parity="odd" and the even in parity="even", for
-  # the first minute of every two. A group runs at a fraction of a second past
-  # a second (its hash modulo its interval, in nanoseconds), over a millisecond
-  # but for one group in a thousand, so its evaluation at E+f (E a whole
-  # second, f in (0.001, 1)) reads the window (E+f-1s, E+f], which holds the
-  # line stamped E+0.001 and no other: the line of the second it is in. A
-  # replay on the second, as every released version places a group, evaluates
-  # at E and reads (E-1s, E], which holds the line stamped E-1+0.001: the line
-  # of the second before. A group of 10s runs at E = 10k + q, all of one
-  # parity, so the ruler reads the stream of E's parity and the replay on the
-  # second the other: EdgeOdd fires in the ruler and not in the replay, or
-  # EdgeEven does, whichever q the group's hash gives. --check-replay finds a
-  # firing only the ruler had and one only the replay had on main, and none
-  # with the replay at the group's place to the millisecond (0.76), which
-  # asks at E+f, one point an evaluation, as the ruler does.
+  # The edge stream (see push): a line half the group's fraction f past each
+  # second, the odd seconds in the stream parity="odd" and the even in
+  # parity="even", for the first minute of every two. A group runs at a
+  # fraction f of a second past a second (its hash modulo its interval, in
+  # nanoseconds), which push reads from the ruler's lastEvaluation (a
+  # millisecond until the group has run). Its evaluation at E+f (E a whole
+  # second) reads the window (E+f-1s, E+f], which holds the line stamped
+  # E+f/2 and no other: the line of the second it is in (that of E+1+f/2 is
+  # after it, and that of E-1+f/2 before E+f-1s). A replay on the second, as
+  # every released version places a group, evaluates at E and reads
+  # (E-1s, E], which holds the line stamped E-1+f/2: the line of the second
+  # before. A group of 10s runs at E = 10k + q, all of one parity, so the
+  # ruler reads the stream of E's parity and the replay on the second the
+  # other: EdgeOdd fires in the ruler and not in the replay, or EdgeEven does,
+  # whichever q the group's hash gives, and whatever f is, a group at under a
+  # millisecond too. --check-replay finds a firing only the ruler had and one
+  # only the replay had on main, and none with the replay at the group's
+  # place to the millisecond (0.76), which asks at E+f, one point an
+  # evaluation, as the ruler does.
   - name: edge
     interval: 10s
     rules:
@@ -551,26 +556,41 @@ curl -sf "${ga[@]}" -X POST "$gf/api/serviceaccounts/$id/tokens" -d '{"name":"vi
 # The logs: the shop's errors, two a second for 40s of every three minutes;
 # the cart's, one a second for the first minute of every five; the api's
 # latency, 900 for 20s of every two minutes; the edge stream's, one a second
-# stamped a millisecond past it, in the first minute of every two. The shop's and the cart's
+# stamped half the edge group's fraction past it, in the first minute of every
+# two. The shop's and the cart's
 # errors begin with the logs, so every query the rules read has returned
 # something before the period: the replay takes a query that never has to
 # have no history yet, not no data, as Grafana's NoData can't be told from
 # it (docs/design/states.md, section 1), and a cart whose first errors came
 # after the period began made a rule's first firings differ.
 push() {
-  local t0
+  local t0 edgens=1000000
   t0=$(($(date +%s) + 1))
   while :; do
     local s
     s=$(($(date +%s) + 1))
     local ns="${s}950000000"
+    # The edge stream's stamp: half the fraction of a second its group last
+    # ran at, read from the ruler every ten seconds once it has run, and a
+    # millisecond until then.
+    if [ $((s % 10)) -eq 0 ]; then
+      local frac
+      frac=$(curl -sf "$lu/prometheus/api/v1/rules" | jq -r '[.data.groups[] | select(.name == "edge") | .lastEvaluation | select(. > "2000")] | first // empty | ((capture("\\.(?<f>[0-9]+)") // {f: "0"}) | .f)' 2>/dev/null || true)
+      if [ -n "$frac" ]; then
+        frac=$(printf '%-9s' "${frac:0:9}" | tr ' ' 0)
+        edgens=$((10#$frac / 2))
+        [ "$edgens" -ge 1 ] || edgens=1
+      fi
+    fi
+    local edge
+    edge=$(printf '%s%09d' "$s" "$edgens")
     local streams
-    streams=$(jq -nc --arg ns "$ns" --argjson s "$s" --argjson t0 "$t0" '[
+    streams=$(jq -nc --arg ns "$ns" --arg edge "$edge" --argjson s "$s" --argjson t0 "$t0" '[
       {stream: {app: "shop", level: "info"}, values: [[$ns, "msg=ok"]]},
       {stream: {app: "api", level: "info"}, values: [[$ns, "msg=done latency_ms=\(if $s % 120 < 20 then 900 else 100 + $s % 7 end)"]]}]
       + (if ($s - $t0) % 180 < 40 then [{stream: {app: "shop", level: "error"}, values: [[$ns, "msg=error n=1"], [$ns, "msg=error n=2"]]}] else [] end)
       + (if ($s - $t0) % 300 < 60 then [{stream: {app: "cart", level: "error"}, values: [[$ns, "msg=error"]]}] else [] end)
-      + (if $s % 120 < 60 then [{stream: {app: "edge", parity: (if $s % 2 == 1 then "odd" else "even" end)}, values: [["\($s)001000000", "msg=edge"]]}] else [] end)')
+      + (if $s % 120 < 60 then [{stream: {app: "edge", parity: (if $s % 2 == 1 then "odd" else "even" end)}, values: [[$edge, "msg=edge"]]}] else [] end)')
     curl -s -o /dev/null -H 'Content-Type: application/json' -X POST "$lu/loki/api/v1/push" -d "{\"streams\":$streams}" || true
     # The Loki whose ruler is changed, once it is up (its address is put in
     # a file, as this runs on its own), gets the shop's errors one a second,
@@ -634,7 +654,7 @@ check "Loki's ruler" "$out"
 # The edge stream's rules (see the group edge above): the ruler fires one of
 # them, which parity the group's seconds have says, and the replay at the
 # group's place to the millisecond fires the same one, alike. A replay on the
-# second fires the other (the stamps are a millisecond past the second, in
+# second fires the other (the stamps are half the group's fraction past the second, in
 # the fraction that every group runs at), so this is one rule, alike, not
 # none and not two.
 n=$(jq '[.rules[] | select((.rule == "EdgeOdd" or .rule == "EdgeEven") and .real > 0 and .alike == .real and .alike == .replayed)] | length' <<<"$out")

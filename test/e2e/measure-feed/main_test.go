@@ -29,6 +29,7 @@ func TestStamp(t *testing.T) {
 // and the other streams as they were, stamped by the fraction.
 func TestEdge(t *testing.T) {
 	fraction.Store(950_000_000)
+	edgeAt.Store(1_000_000)
 	count := func(s int64, app string) (n int, stamps []string, parity []string) {
 		for _, st := range lines(s) {
 			if st.Stream["app"] != app {
@@ -68,4 +69,35 @@ func TestEdge(t *testing.T) {
 	if _, stamps, _ := count(1794424441, "shop"); len(stamps) == 0 || stamps[0] != "1794424441950000000" {
 		t.Errorf("the shop's stamps %v", stamps)
 	}
+}
+
+// The edge stream is stamped at half the edge group's fraction of a second,
+// from its last evaluation, at least a nanosecond; a group not run yet leaves
+// the stamp as it was, a millisecond at first.
+func TestEdgeStamp(t *testing.T) {
+	edgeAt.Store(1_000_000)
+	at := func(ns int) time.Time { return time.Date(2026, 11, 25, 1, 0, 0, ns, time.UTC) }
+	for _, c := range []struct {
+		name string
+		last time.Time
+		want int64
+	}{
+		{"not run yet", time.Time{}, 1_000_000},
+		{"a fraction of .6", at(600_000_000), 300_000_000},
+		{"under a millisecond", at(400_000), 200_000},
+		{"on the second", at(0), 1},
+		{"a nanosecond", at(1), 1},
+	} {
+		if got := edgeStamp(c.last); got != c.want {
+			t.Errorf("%s: %d, want %d", c.name, got, c.want)
+		}
+	}
+	// A line is stamped at it.
+	edgeAt.Store(300_000_000)
+	for _, st := range lines(1794424441) {
+		if st.Stream["app"] == "edge" && st.Values[0][0] != "1794424441300000000" {
+			t.Errorf("stamped %s", st.Values[0][0])
+		}
+	}
+	edgeAt.Store(1_000_000)
 }
