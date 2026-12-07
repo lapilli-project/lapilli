@@ -76,8 +76,10 @@ history (recorded.md), such a rule can get from Grafana's.
   written again, so a change Grafana kept late is seen. A day the history
   holds no change up to (it begins after it, kept so far back no more, or
   not yet) is passed over, asked each day; so is a day it is of no use
-  for: refused, more than is read at once, more firings than a write
-  holds, or none of the rules it can say all of. Each is left a gap,
+  for: refused, more than is read at once from every rule alone, or none
+  of the rules it can say all of (a day of more firings than a write holds
+  leaves out the rules with the most, and a read past the bounds is read for
+  each rule alone: below). Each is left a gap,
   logged, never taken for a quiet day, and nothing already copied in is
   written over: neither by such a day, nor for a rule judged so no more
   (paused, deleted, renamed), whose firings a write keeps as they are. A
@@ -164,6 +166,35 @@ history (recorded.md), such a rule can get from Grafana's.
   before a day is refused: such a rule's record, kept under its old name
   once it is renamed or deleted, then reads as copied over the periods
   let go of.
+- **Read alone, past the bounds** (`source.GrafanaHistory.Judge`). The read
+  takes every Grafana rule's changes, the many rules Lapilli replays among
+  them, so one noisy rule anywhere could pass the reader's bounds and leave
+  every rule judged so unjudged for the day, or the period. A read past them
+  (`ErrTooManyChanges`, the list of the rules' ids included) is read again
+  for each judged rule alone, over the same period: in annotations asked by
+  the rule's id (`alertId`, from the list, asked first within the whole of
+  the bounds and once, through `RuleIDs`), in Loki by its uid (`ruleUID`);
+  both query parameters are in Grafana 13.3's source
+  (`pkg/api/annotations.go`, `pkg/services/ngalert/api/api_ruler_history.go`).
+  A rule with no id (unlisted, as above) or no uid is unsure. Each read is
+  held to the reader's bounds of changes, alerts, labels, changes told
+  apart and an answer's size, and its requests and bytes to an equal share
+  of those of the reader, no less than a page of each span of seven days; a
+  rule past any of them is `FromHistory.Over`, left out alone, and the
+  others are judged as the same code judges any rule (`rs` the rule alone,
+  the read filtered). With every rule over, none is judged, and it is a
+  result: `serve` leaves them out of the day, a day all rules are left out
+  of is a gap as before, and `verdict` lists them, saying why. Any other
+  unusable answer stays as it is. The cost: a rule read alone takes a Loki
+  line without `ruleUID` for no one's, where the read of every rule's
+  changes leaves the rule unsure (it has no uid to say whose it is), and
+  the reads are one for each rule where there was one, so a Grafana with
+  many judged rules and a noisy one is asked more, within the bounds each.
+- **More firings than a write holds** (`serve`). A day of more firings than
+  `ledger.MaxRecorded` leaves out the rules with the most firings, most
+  first, ties by name, until the rest fit: they join the rules left out,
+  kept in `left_out` as any is, and the log names them. If every rule would
+  be left out, the day is a gap.
 - **By its title.** A rule judged under a name made to tell it apart,
   from another of its title or from a rule read elsewhere (a Loki ruler's,
   a cloud's alarm), is read from the history by the title it has in
@@ -214,10 +245,13 @@ its data sources answered.
 
 - **How much.** The reader's bounds, unchanged: 16 MiB an answer, 5,000
   requests, 256 MiB of answers, Grafana's list of its rules among them,
-  200,000 changes of 50,000 alerts, their labels 64 MiB. A day past any
-  is passed over, logged, and the copy goes on from the day after; so is
-  a day of more than 100,000 firings, which no write holds. Only a
-  failure worth asking again fails the round.
+  200,000 changes of 50,000 alerts, their labels 64 MiB. A read past any is
+  read again for each rule alone, each held to the same bounds and to its
+  share of the requests and bytes (above); a day every rule is past, or can't
+  be judged for, is passed over, logged, and the copy goes on from the day
+  after. A day of more than 100,000 firings, which no write holds, leaves out
+  the rules with the most. Only a failure worth asking again fails the
+  round.
 - **What is kept.** A firing a write can't hold (more than 32 labels,
   labels past 4 KB, a name that doesn't show) leaves its rule out of the
   day before anything is made of its labels: the flipping alert of
@@ -281,15 +315,18 @@ its data sources answered.
   written from there, the other rule's among them, until the history
   says it ended.
 - **What it can make serve miss.** One rule whose changes the history
-  can't say all of, or whose alerts no write holds, is left out alone,
-  with no record for those days: the other rules' copies go on. What
+  can't say all of, whose changes alone are past the reader's bounds, or
+  whose alerts no write holds, is left out alone, with no record for those
+  days: the other rules' copies go on; so are those of a day of more
+  firings than a write holds, with the rules of the most left out. What
   still makes a day a gap for every rule judged so is of the whole read:
   the history refused or of no use, Grafana's list of its rules refused
   or past its bounds (64 MB, 50,000 rules, or what the day's read leaves
-  of the reader's) where the day's read needs a rule's id, a day of more
-  changes than the reader's bounds, of changes passed over of more than
-  1,000 rules, or of more than 100,000 firings (one rule flapping enough
-  is enough), and more than 5,000 rules to keep as left out. A read back
+  of the reader's, though the list is asked within all of them where the
+  rules are read alone) where a rule's id is needed, a day all of whose
+  rules are past the bounds alone, or are left out for more firings than a
+  write holds, a day of changes passed over of more than 1,000 rules, and
+  more than 5,000 rules to keep as left out. A read back
   of no use, from where a rule was left out, where the day's read was of
   use, leaves out the rules judged again alone.
 
@@ -300,8 +337,6 @@ its data sources answered.
   main branch marks deprecated, beside the rules API of its app platform:
   once it is gone, no rule is judged from annotations, and each day is a
   gap. Read the ids from wherever Grafana lists them then?
-- A day past the reader's bounds, or of more firings than a write holds,
-  is a gap for every rule judged so: leave out the rule with the most?
 - The rules list gives a rule that fired before the weeks shown, and has
   no firing in them, a dash for how it did, one left out through them
   too, as it does a rule of any source across a gap: say no record there?
