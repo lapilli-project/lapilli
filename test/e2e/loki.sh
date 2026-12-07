@@ -663,8 +663,10 @@ check "Loki's ruler" "$out"
 # evaluation says: under 2ms the stamp (half of it) is under a millisecond
 # past the second, and a millisecond place can't be told from the second.
 edgefrac=$(curl -sf "$lu/prometheus/api/v1/rules" | jq -r '[.data.groups[] | select(.name == "edge") | .lastEvaluation | select(. > "2000")] | first // empty | ((capture("\\.(?<f>[0-9]+)") // {f: "0"}) | (.f + "000000000")[0:9])' 2>/dev/null || true)
-if [ -z "$edgefrac" ] || [ "$((10#$edgefrac))" -lt 2000000 ]; then
-  echo "skipped: the edge stream's rule: the edge group runs ${edgefrac:-at a place not read}ns past its second, under 2ms, where a millisecond place can't be told from the second"
+if [ -z "$edgefrac" ]; then
+  echo "FAILED: the edge stream's rule: the ruler doesn't say when the edge group last ran"; fail=1
+elif [ "$((10#$edgefrac))" -lt 2000000 ]; then
+  echo "skipped: the edge stream's rule: the edge group runs ${edgefrac}ns past its second, under 2ms, where a millisecond place can't be told from the second"
 else
   n=$(jq '[.rules[] | select((.rule == "EdgeOdd" or .rule == "EdgeEven") and .real > 0 and .alike == .real and .alike == .replayed)] | length' <<<"$out")
   m=$(jq '[.rules[] | select(.rule == "EdgeOdd" or .rule == "EdgeEven")] | length' <<<"$out")
