@@ -227,7 +227,7 @@ func TestSayInContext(t *testing.T) {
 	if got := ko("inhibited|%s by %s", "40%", "Watchdog"); got != "40%, 억제한 알림: Watchdog" {
 		t.Errorf("inhibited, in Korean: %q", got)
 	}
-	if got := ko("held|%s from %s", "1m", "+30s"); got != "1m +30s부터" {
+	if got := ko("held|%s from %s", "1m", "+30s"); got != "+30s부터 1m" {
 		t.Errorf("held, in Korean: %q", got)
 	}
 	missing.Lock()
