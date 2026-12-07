@@ -91,13 +91,78 @@ func readListing(b []byte, hashed bool) (*Listing, error) {
 	// is kept under it. A group whose hash places it has that place whatever
 	// the tag says (name, file and interval are in it); one placed by its
 	// last evaluation keeps the millisecond it was first read at.
+	l.retag()
+	return l, nil
+}
+
+func (l *Listing) retag() {
 	h := sha256.New()
 	fmt.Fprintf(h, "%d", l.layout)
 	for _, g := range l.groups {
 		fmt.Fprintf(h, "\x00%q\x00%q\x00%d\x00%d\x00%t\x00%t", g.name, g.file, g.interval, g.phase/time.Second, g.ran, g.vmalert)
 	}
 	l.tag = hex.EncodeToString(h.Sum(nil)[:8])
-	return l, nil
+}
+
+// stickyWithin is how far a group's place may move between two reads and
+// still be the place held: a millisecond, the timer's lag (a last evaluation
+// is when the group ran, not when it was due), which a millisecond floor
+// shows as one more or less at times.
+const stickyWithin = time.Millisecond
+
+// Sticky puts each group of l whose place is within a millisecond of where
+// prev placed the same group (name, file and interval) back at prev's, so
+// that reading a server's listing again, where its groups run a little
+// later each time, doesn't move them, and nothing kept under the place does
+// either (serve's parsed rules). A group that moved more is placed as read.
+// l is returned, its tag worked out again.
+func (l *Listing) Sticky(prev *Listing) *Listing {
+	if l == nil || prev == nil {
+		return l
+	}
+	type key struct {
+		name, file string
+		iv         time.Duration
+	}
+	held := make(map[key]time.Duration, len(prev.groups))
+	for _, g := range prev.groups {
+		if g.ran && !g.vmalert {
+			held[key{g.name, g.file, g.interval}] = g.phase
+		}
+	}
+	for i, g := range l.groups {
+		if !g.ran || g.vmalert || g.interval <= 0 {
+			continue
+		}
+		if old, ok := held[key{g.name, g.file, g.interval}]; ok && placeNear(old, g.phase, g.interval) {
+			l.groups[i].phase = old
+		}
+	}
+	l.retag()
+	return l
+}
+
+// placeNear says two places in an interval are within a millisecond, round
+// the interval's end too.
+func placeNear(a, b, interval time.Duration) bool {
+	d := (a - b + interval) % interval
+	return d <= stickyWithin || interval-d <= stickyWithin
+}
+
+// StickyPlaces is places with each group's place put back at the one held in
+// prev where it is within a millisecond of it (Listing.Sticky), as a new map.
+func StickyPlaces(prev, places map[Place]time.Duration) map[Place]time.Duration {
+	if len(prev) == 0 {
+		return places
+	}
+	out := make(map[Place]time.Duration, len(places))
+	for p, d := range places {
+		if old, ok := prev[p]; ok && old-d <= stickyWithin && d-old <= stickyWithin {
+			d = old
+		}
+		out[p] = d
+	}
+	return out
 }
 
 // Tag tells one listing from another, by where its groups are placed, "" for none: what rules placed by it

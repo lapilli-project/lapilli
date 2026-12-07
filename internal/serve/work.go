@@ -1668,6 +1668,9 @@ func (s *Server) setListing(at **rules.Listing, bad *bool, of string, l *rules.L
 		*bad = true
 	default:
 		*bad = false
+		// A group read again to within a millisecond of where it was is
+		// where it was (Listing.Sticky).
+		l = l.Sticky(*at)
 		if l.Tag() != (*at).Tag() {
 			// Another listing places differently: what was collected of
 			// the last is of its own.
@@ -1754,6 +1757,10 @@ func (s *Server) extras(ctx context.Context) ([]rules.Rule, []rules.Doc, error) 
 			}
 			places, s.places.failing = s.places.m, true
 		} else {
+			// A place read again moves by the timer's lag, a millisecond
+			// across at times: the one held stays, or the parse key,
+			// which carries the places, would change every minute.
+			places = rules.StickyPlaces(s.places.m, places)
 			s.places.m, s.places.failing = places, false
 		}
 		s.places.Unlock()
