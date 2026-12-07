@@ -195,10 +195,16 @@ backtest port counts. Still to do:
   step is under a second, with a log query or with no way to the Loki (a
   reduce in `dropNN` mode, and two Lokis in one condition, are replayed
   since: a value of none, and each query asked of its own data source, with
-  `--grafana`; with one `--loki` two data sources are listed). Still to do: a Loki group's
-  fraction of a
-  second, and instant queries an evaluation for a short `--check-replay`,
-  which would see exactly what the ruler saw. A Loki ruler's rules are
+  `--grafana`; with one `--loki` two data sources are listed). A group's
+  fraction of a second, which Prometheus asks at to the millisecond and Loki
+  to the nanosecond, is replayed since 0.76: a placed group is evaluated at its place to
+  the millisecond, and a placed Loki group is asked on Loki's grid with its
+  ranges moved back by an offset, one point an evaluation, which also answers
+  the instant queries an evaluation that a short `--check-replay` would have
+  needed ([docs/design/states.md](docs/design/states.md), section 12). What is left of it: a
+  Loki expression the reader can't move back is asked at its place to the
+  second, as before, and a line stamped in the millisecond below the
+  ruler's nanosecond is the limit. A Loki ruler's rules are
   changed as every other rule is: those read from its API through it, as
   Mimir's are, and the chart takes Loki's values, since 0.70
   ([docs/design/rulers.md](docs/design/rulers.md)), and those of its rule

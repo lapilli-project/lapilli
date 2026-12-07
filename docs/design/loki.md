@@ -1298,13 +1298,14 @@ time of writing.
 - **A reduce or threshold over range queries of both kinds**: Grafana pairs
   their points by time at two steps. Designed ("A reduce over Prometheus and
   Loki points together"), not built; refused, with its reason, until it is.
-- **Sub-second phases.** Loki's ruler, like Prometheus's, runs a group at a
-  fraction of a second past a second; the replay evaluates on the second
-  (states.md, section 5). Prometheus's samples are scraped seconds apart,
-  so this rarely matters; a log line can come at any time, and one written
-  in that fraction of a second is counted one evaluation later by the
-  replay than by Loki. Measured below, with log lines written so that they
-  don't fall in it, and said in Questions for review.
+- **Sub-second phases.** Built in 0.76 as
+  [states.md, section 12](states.md#12-a-groups-fraction-of-a-second): a
+  placed group is evaluated at its place to the millisecond, and a placed
+  Loki group is asked on Loki's grid with its ranges moved back by an
+  offset, one point an evaluation. What stays: Loki asks at the nanosecond
+  and the place is the millisecond below, so a line stamped in that last
+  millisecond is the limit; and an expression the reader can't move back is
+  asked as before, at its place to the second, and said.
 - **A ruler that started within an interval of the period.** A placed
   group is replayed from its evaluation before the period, as one that ran;
   a Loki ruler restarted just before the period (or a rule file loaded
@@ -1366,10 +1367,14 @@ Taken while building; each is open to the review.
 
 ## Questions for review
 
-- Should a replay evaluate Loki's ruler at the fraction of a second it
-  runs at? The rules API says it to the nanosecond; Loki's range API takes
-  `start` in fractions of a second. It would change the steps every
-  replay is evaluated on, and how answers are shared between rules.
+- Decided: a replay evaluates Loki's ruler at the fraction of a second it
+  runs at, to the millisecond ("Sub-second phases" in Not done, and
+  [states.md, section 12](states.md#12-a-groups-fraction-of-a-second), "As
+  built"): the group's place is the millisecond below its last evaluation,
+  and the group is asked on Loki's grid, which doesn't take a start off it
+  (`alignStartEnd`), with every range moved back by an offset, so the point at
+  `t` is the evaluation at `t - o`. Answers are shared between rules of one
+  place only.
 - Decided in review: a Loki ruler's rule files are read without the
   `keep_firing_for` and `query_offset` Loki 3.7.9 drops, and said; what its
   API gives is trusted.
@@ -1380,10 +1385,13 @@ Taken while building; each is open to the review.
   isn't on it is listed as not replayed.
 - Decided in review: Loki's `max_query_series` is said apart, and a range
   over it asked again in halves (above).
-- Per-evaluation instant queries, for a short `--check-replay` period,
-  would see exactly what the ruler saw where a range query can't (a line
-  arriving within the fraction of a second a group runs past its second):
-  in ROADMAP.md.
+- Decided: no per-evaluation instant queries. A placed Loki group is asked
+  one point an evaluation as a range, on Loki's grid with the offset, which
+  reads what the ruler's instant query at that time reads (`range_vector.go`:
+  `(t - o - r, t - o]`), so a line arriving within the fraction of a second a
+  group runs past its second is seen, at fewer requests than the instant
+  queries would be, and `--check-replay` checks the replay as it asks
+  (states.md, section 12).
 - Decided: the paired evaluation replays a reduce over math of one kind's
   range queries too ("A reduce over math of one kind's range queries, on
   Grafana's points", built in 0.76).
