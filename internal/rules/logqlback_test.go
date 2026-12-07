@@ -39,12 +39,12 @@ func TestLogQLBack(t *testing.T) {
 			t.Errorf("%s: %q, %q; want %q", c.name, got, why, c.want)
 			continue
 		}
-		if offs := RangeOffsets(got); !slices.Equal(offs, c.offsets) && (len(offs) != 0 || len(c.offsets) != 0) {
+		if offs := rangeOffsets(got); !slices.Equal(offs, c.offsets) && (len(offs) != 0 || len(c.offsets) != 0) {
 			t.Errorf("%s: offsets %v, want %v", c.name, offs, c.offsets)
 		}
 		// A number of ranges not changed, and each moved by o.
-		before := RangeOffsets(c.in)
-		after := RangeOffsets(got)
+		before := rangeOffsets(c.in)
+		after := rangeOffsets(got)
 		if len(before) != len(after) {
 			t.Errorf("%s: %d ranges, then %d", c.name, len(before), len(after))
 			continue
