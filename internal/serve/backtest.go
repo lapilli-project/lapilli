@@ -971,6 +971,8 @@ func (s *Server) prepare(ctx context.Context, req backtestRequest, t Trust, eff 
 		// read them for its own rules, where a Loki's ruler runs its groups.
 		s.replayedAs().Apply(p.gone)
 		s.replayedAs().Apply(p.came)
+		// The two sides ask a rule's versions at one place.
+		s.askedInOnePlace().AskInOnePlace(p.gone, p.came)
 		written := map[string]bool{}
 		for _, r := range reads {
 			if r.Why == "" {

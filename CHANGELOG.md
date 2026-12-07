@@ -17,6 +17,44 @@ what to do first, in `--lang`, with the firings not judged apart from those
 that caught nothing, and its sections as data in `digest.ready`.
 
 Before upgrading:
+- A group placed within its interval is evaluated where the ruler did, to the
+  millisecond (0.75.6 and before: the second):
+  - a firing at a crossing, where the condition turns on or off between the
+    second and the group's time, can start or end an evaluation sooner or
+    later than it did, for a placed Prometheus, Thanos, Mimir or Loki group
+    (a log line stamped in the fraction of a second a Loki group runs past its
+    second, as lines come at any time, was counted an evaluation late), and
+    `--check-replay` agrees with the server more;
+  - a placed Loki group asks fewer points: one an evaluation, on Loki's
+    grid, with every range moved back by an offset (`[5m] offset 4321ms`),
+    where it asked a point a second, or a millisecond, a request each stretch
+    of its range, with `on`, `ignoring`, `group_left`, `group_right` and a
+    parenthesised selector among what is moved. A rule whose LogQL can't be
+    moved back (a Go-style duration, a log query, a `//` comment), or whose
+    lag or step isn't whole milliseconds, is asked as before, at its place to
+    the second, and so is every version of it (the two sides of a comparison,
+    a rule's stints, a sweep's numbers), so that a difference between them is
+    the edit's, paired by namespace, group and name, so an edit of the rule's
+    labels doesn't part them; the run says it where it says what it placed,
+    for a rule from the ruler too;
+  - a range off the step's grid carries `nocache=1`, which VictoriaMetrics
+    reads and Prometheus, Thanos and Mimir ignore; an API that answers HTTP
+    400 to it, a proxy's own page included, is asked without it from then on,
+    and the run says so once, in `lapilli serve` whichever of its asks found
+    it; a retry that fails for another reason is that error;
+  - a Thanos query-frontend rounds a range's start to the step unless
+    `--query-range.align-range-with-step=false`: the run says so once when an
+    answer to a range off the grid has its points on it, and those groups'
+    replay isn't to be trusted;
+  - `lapilli serve` keeps a group where it was placed when the server's
+    listing puts it within a millisecond of it, round the interval's end
+    too, so the timer's lag doesn't parse every rule again each minute;
+  - the recordings of Prometheus and Loki in `internal/replay/testdata` are
+    taken again with these asks (`measure`, at Prometheus 3.5.0 and 3.16.0,
+    Loki 3.7.9 and 3.7.11, which takes the place of 3.7.10), each with a
+    group whose rules fire only where its evaluations are to the millisecond;
+    a recording says `"places": "ms"` in its `period.json`, and one without it
+    is skipped by its test.
 - No schema change: the ledger stays at 036, and going back to 0.75.6 is its
   image alone. From this release on, a SQLite ledger is copied before an
   upgrade of its schema: one at 036 isn't, and one from before 0.72.0 is,
@@ -714,6 +752,25 @@ Before upgrading:
 
 ### Fixed
 
+- A group placed within its interval was evaluated at the whole second in
+  released versions, where Prometheus's rule manager, and Thanos Ruler's,
+  Mimir's and Loki's, which run it, evaluate it at the group's hash modulo
+  its interval in nanoseconds, a fraction of a second past a second, and ask
+  each rule at that time (Prometheus to the millisecond, Loki to the
+  nanosecond). A sample stamped between the second and the group's time was
+  in what the rule read and not in the replay's, and a range's window was off
+  by the fraction, so a firing could start or end an evaluation away from
+  the real one where a value crosses the threshold; a Loki line stamped in
+  that fraction was counted an evaluation late, which a stream stamped a
+  millisecond past each second shows (`test/e2e/loki.sh`: a rule that fires
+  in Loki's ruler fired, in a replay on the second, in none, and the other
+  of its pair did). A placed group is now evaluated at its place to the
+  millisecond, from the hash or from `lastEvaluation` floored to it, a
+  placed Loki group is asked on Loki's own grid with every range moved back
+  by an offset, and a range off the grid is asked of VictoriaMetrics with
+  `nocache=1`, which stops it rounding the start down to the step: it did,
+  for a range of 50 points or more, so a placed group on VictoriaMetrics was
+  asked at the grid's points and not its own.
 - A Grafana rule whose Prometheus range query is past 11,000 steps at some
   evaluations was backtested as if Grafana's query succeeded, in released
   versions, and is now listed as not backtested, with why. Grafana rounds

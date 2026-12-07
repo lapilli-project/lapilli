@@ -152,12 +152,22 @@ func (p Replaying) place(r *Rule, l *Listing) {
 		return
 	}
 	r.Phase = d
+	p.noteSecond(r)
 	if r.Interval <= 0 {
 		// The file gives no interval: the server's own, for placing and
 		// for replaying the group as often as it runs, and no more.
 		r.Placed = every
 	}
 	p.Unplaced.add(r.Group, "")
+}
+
+// noteSecond says of a Loki rule placed to a fraction of a second whose
+// expression can't be moved back by an offset (LogQLBack) that it is asked
+// at the second (Rule.AskedPhase).
+func (p Replaying) noteSecond(r *Rule) {
+	if why := r.CannotBack(); why != "" {
+		p.Unplaced.addSecond(r.Group, why)
+	}
 }
 
 // Place is a Loki ruler's group: its namespace and its name.
@@ -212,6 +222,7 @@ func (p Replaying) Apply(rs []Rule) {
 		case r.Graph == nil:
 			if d, ok := p.Places[Place{r.Namespace, r.Group}]; ok {
 				r.Phase = d
+				p.noteSecond(r)
 			}
 		}
 		if r := &rs[i]; p.NoGrafanaPoints && r.Graph != nil && r.Unsupported == "" {

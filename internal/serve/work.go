@@ -1153,6 +1153,15 @@ func (s *Server) replayedAs() rules.Replaying {
 	return p
 }
 
+// askedInOnePlace is replayedAs for the versions of a pull request's or an
+// agent's rules (Replaying.AskInOnePlace): what it notes is its own, not what
+// serve logs of the groups it reads (sayUnplaced).
+func (s *Server) askedInOnePlace() rules.Replaying {
+	p := s.replayedAs()
+	p.Unplaced = nil
+	return p
+}
+
 // readDataSources asks --grafana for each data source the rules' queries
 // name: its own scrape interval, which $__rate_interval is put in with,
 // and its type, which says whether its queries are PromQL or LogQL; and
@@ -1636,6 +1645,15 @@ func (s *Server) readRules(ctx context.Context) ([]rules.Rule, []rules.Doc, erro
 // held to the API's pushing back): when it can't be read, the groups are
 // placed by what was last read, or on the steps' grid, and it is said once.
 func (s *Server) readListings(ctx context.Context) {
+	// Said once: an API that refused nocache=1 (prom.Counts.NoCacheRefused).
+	// Either counter: the client's flag is set once, by whichever ask found it
+	// first, the leader's or a person's or an agent's.
+	if s.asked.Aligned.Load()+s.othersAsked.Aligned.Load() > 0 && s.alignedSaid.CompareAndSwap(false, true) {
+		s.log.Warn("the history answered a range that starts off the step's grid with points on it (a Thanos query-frontend rounds a range's start to the step: --query-range.align-range-with-step=false stops it); the points of the groups placed off the grid aren't where those groups ran, and their replay isn't to be trusted")
+	}
+	if s.asked.NoCacheRefused.Load()+s.othersAsked.NoCacheRefused.Load() > 0 && s.noCacheSaid.CompareAndSwap(false, true) {
+		s.log.Warn("the history refused the nocache argument (HTTP 400), and is asked without it for the groups placed off the step's grid; a VictoriaMetrics behind it would round such a range to the step, and move the points of those groups")
+	}
 	agent := "lapilli/" + s.cfg.Version
 	ownRules := !s.cfg.Loaded && s.cfg.Grafana == "" && s.ruler == nil && !s.following()
 	if ownRules && s.cfg.RulesPath != "" && s.h != nil {
@@ -1668,6 +1686,9 @@ func (s *Server) setListing(at **rules.Listing, bad *bool, of string, l *rules.L
 		*bad = true
 	default:
 		*bad = false
+		// A group read again to within a millisecond of where it was is
+		// where it was (Listing.Sticky).
+		l = l.Sticky(*at)
 		if l.Tag() != (*at).Tag() {
 			// Another listing places differently: what was collected of
 			// the last is of its own.
@@ -1754,6 +1775,14 @@ func (s *Server) extras(ctx context.Context) ([]rules.Rule, []rules.Doc, error) 
 			}
 			places, s.places.failing = s.places.m, true
 		} else {
+			// A place read again moves by the timer's lag, a millisecond
+			// across at times: the one held stays, or the parse key,
+			// which carries the places, would change every minute.
+			every := map[rules.Place]time.Duration{}
+			for _, x := range r {
+				every[rules.Place{Namespace: x.Namespace, Group: x.Group}] = x.Interval
+			}
+			places = rules.StickyPlaces(s.places.m, places, every)
 			s.places.m, s.places.failing = places, false
 		}
 		s.places.Unlock()

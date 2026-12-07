@@ -222,13 +222,14 @@ func TestLokiRulerRules(t *testing.T) {
 }
 
 // TestPlaces: where a Loki ruler runs each group, as its
-// /prometheus/api/v1/rules says, by the namespace it gives as the file.
+// /prometheus/api/v1/rules says, by the namespace it gives as the file, to
+// the millisecond below.
 func TestPlaces(t *testing.T) {
 	got, err := Places([]byte(`{"status":"success","data":{"groups":[
 		{"name":"shop","file":"shop.yaml","interval":10,"lastEvaluation":"2026-11-11T19:13:54.56508092Z","rules":[]},
 		{"name":"api","file":"shop.yaml","interval":60,"lastEvaluation":"2026-11-11T19:13:11.640845929Z","rules":[]},
 		{"name":"new","file":"shop.yaml","interval":60,"lastEvaluation":"0001-01-01T00:00:00Z","rules":[]}]}}`))
-	if err != nil || len(got) != 2 || got[Place{"shop.yaml", "shop"}] != 4*time.Second || got[Place{"shop.yaml", "api"}] != 11*time.Second {
+	if err != nil || len(got) != 2 || got[Place{"shop.yaml", "shop"}] != 4*time.Second+565*time.Millisecond || got[Place{"shop.yaml", "api"}] != 11*time.Second+640*time.Millisecond {
 		t.Errorf("%v %v", got, err)
 	}
 	if _, err := Places([]byte(`{"status":"error"}`)); err == nil {

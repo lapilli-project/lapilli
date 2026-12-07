@@ -47,6 +47,15 @@ func Sweep(ctx context.Context, h History, r rules.Rule, b *rules.Bound, numbers
 	if r.Graph != nil {
 		return errors.New("a Grafana rule's numbers aren't swept: its \"for\" is in its states")
 	}
+	// The rule at every number is asked at one place (rules.OnePlace): where
+	// one can't be moved back, all are asked at the second.
+	variants := []rules.Rule{r}
+	if b != nil {
+		for _, n := range numbers {
+			variants = append(variants, r.WithBound(*b, n))
+		}
+	}
+	r, _ = rules.NewOnePlace(variants).Of(r)
 	ask, loosest := r, 0.0
 	if b == nil {
 		numbers = []float64{0}

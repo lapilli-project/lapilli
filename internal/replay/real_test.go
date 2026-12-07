@@ -102,7 +102,32 @@ type realCase struct {
 	from, to    time.Time
 	step        time.Duration
 	changed     time.Time // when a rule was changed, if a recording does
+	// places is what the recording's period.json says of how its groups were
+	// asked: "ms" for a recording taken with the places of a group to the
+	// millisecond (0.76), and nothing for one taken before, whose asks are
+	// at the whole second.
+	places string
 }
+
+// placesMs is the places field of a period.json of a recording taken with a
+// group's place to the millisecond: what a Prometheus's and a Loki's
+// recording asks for, and answers, is of the asks the replay makes then
+// (states.md, section 12).
+const placesMs = "ms"
+
+// oldPlaces is why a Prometheus's or a Loki's recording that doesn't say
+// placesMs is skipped: its answers are to asks at the whole second, which
+// the replay no longer makes of a group placed to the millisecond. The
+// Grafana recordings aren't of these: Grafana's rules don't move.
+const oldPlaces = "recorded before 0.76's millisecond places: record again (test/e2e/measure.sh)"
+
+// recordingsStillOld is true while every Prometheus and Loki recording is of
+// before places were to the millisecond, which the tests of them skip
+// (oldPlaces). They were recorded again (test/e2e/measure.sh) before 0.76, so
+// it is false: TestRecordingsAreNotAllSkipped fails if every recording of a
+// kind is skipped without it, and if it is set while one is current, so a kind
+// skipped whole can't pass for tested.
+const recordingsStillOld = false
 
 func (c realCase) path(name string) string { return filepath.Join("testdata", c.dir, name) }
 
@@ -115,7 +140,7 @@ func (c *realCase) period(t *testing.T) {
 		t.Fatal(err)
 	}
 	var p struct {
-		From, To, Step, Changed string
+		From, To, Step, Changed, Places string
 	}
 	dec := json.NewDecoder(strings.NewReader(string(b)))
 	dec.DisallowUnknownFields()
@@ -136,6 +161,7 @@ func (c *realCase) period(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	c.places = p.Places
 }
 
 // recordings runs fn for every recording of a server (grafana,
@@ -166,6 +192,12 @@ func recordings(t *testing.T, server, suffix, series string, fn func(t *testing.
 		t.Run(e.Name(), func(t *testing.T) {
 			c := realCase{dir: e.Name(), series: series}
 			c.period(t)
+			// A Prometheus's or a Loki's recording of the asks of before
+			// places were to the millisecond isn't replayed: the answers
+			// aren't to the asks made now. Recording it again is.
+			if (server == "prometheus" || server == "loki") && c.places != placesMs && only == "" {
+				t.Skip(oldPlaces)
+			}
 			fn(t, c)
 		})
 	}
@@ -429,7 +461,7 @@ func TestRealPrometheus(t *testing.T) {
 		where := map[string]time.Duration{}
 		for _, g := range api.Data.Groups {
 			iv := int64(g.Interval)
-			where[g.Name] = time.Duration((g.LastEvaluation.Unix()%iv+iv)%iv) * time.Second
+			where[g.Name] = time.Duration((g.LastEvaluation.Unix()%iv+iv)%iv)*time.Second + time.Duration(g.LastEvaluation.Nanosecond()/1e6)*time.Millisecond
 		}
 		for _, r := range rs {
 			if d, ok := where[r.Group]; !ok || r.Phase != d {
@@ -599,4 +631,47 @@ func TestRealGrafanaChange(t *testing.T) {
 			t.Errorf("K2's alert isn't carried across what it says changing: %+v", k2)
 		}
 	})
+}
+
+// The skip of a recording recorded before places were to the millisecond must
+// not leave a kind (a server and its suffix) with none replayed: a test that
+// skipped them all would pass for nothing.
+func TestRecordingsAreNotAllSkipped(t *testing.T) {
+	entries, err := os.ReadDir("testdata")
+	if err != nil {
+		t.Fatal(err)
+	}
+	re := regexp.MustCompile(`^(prometheus|loki)-[0-9][0-9.]*(?:-([a-z]+))?$`)
+	type kind struct{ server, suffix string }
+	current, skipped := map[kind]int{}, map[kind]int{}
+	for _, e := range entries {
+		m := re.FindStringSubmatch(e.Name())
+		if !e.IsDir() || m == nil {
+			continue
+		}
+		c := realCase{dir: e.Name()}
+		c.period(t)
+		k := kind{m[1], m[2]}
+		if c.places == placesMs {
+			current[k]++
+		} else {
+			skipped[k]++
+		}
+	}
+	if len(skipped)+len(current) == 0 {
+		t.Fatal("no Prometheus or Loki recording in testdata")
+	}
+	for k, n := range skipped {
+		switch {
+		case current[k] == 0 && !recordingsStillOld:
+			t.Errorf("every %s recording (%q) is skipped, %d of them, as recorded before places were to the millisecond: record them again (test/e2e/measure.sh)", k.server, k.suffix, n)
+		case current[k] > 0 && recordingsStillOld:
+			t.Errorf("a %s recording (%q) is current: recordingsStillOld is no longer so", k.server, k.suffix)
+		}
+	}
+	for k := range current {
+		if recordingsStillOld && skipped[k] == 0 {
+			t.Errorf("every %s recording (%q) is current: recordingsStillOld is no longer so", k.server, k.suffix)
+		}
+	}
 }

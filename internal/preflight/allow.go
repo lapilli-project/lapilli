@@ -194,10 +194,19 @@ func (a *allowlist) recent(s string, nanos bool) bool {
 }
 
 // promQuery is a range query of exactly expr, over the last ten minutes:
-// the form prom's client sends.
+// the form prom's client sends, with nocache=1 as it sends it when the
+// range's start is off the step's grid (VictoriaMetrics, which rounds it
+// otherwise), and no other.
 func (a *allowlist) promQuery(expr string) func(url.Values) bool {
 	return func(f url.Values) bool {
-		if len(f) != 4 || f.Get("query") != expr || len(f["query"]) != 1 || f.Get("step") == "" {
+		n := len(f)
+		if nc, ok := f["nocache"]; ok {
+			if len(nc) != 1 || nc[0] != "1" {
+				return false
+			}
+			n--
+		}
+		if n != 4 || f.Get("query") != expr || len(f["query"]) != 1 || f.Get("step") == "" {
 			return false
 		}
 		return a.recent(f.Get("start"), false) && a.recent(f.Get("end"), false)

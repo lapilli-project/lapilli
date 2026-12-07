@@ -310,7 +310,8 @@ all five.
 
 **Built, for rules read from an API that runs them** (`--loaded-rules`, and
 `serve` with it): its rules API says when each group last ran, and the
-offset is that time within the interval, to the second. Such a group, at an
+offset is that time within the interval, to the millisecond (to the second
+until 0.76: section 12). Such a group, at an
 interval a whole number of `--step`s, is evaluated at its own times. The
 rules API of Prometheus, Thanos, Mimir and vmalert says `lastEvaluation`;
 where it doesn't, the group is evaluated on the steps' grid, as before.
@@ -331,7 +332,8 @@ three bytes, little endian (measured on 3.5.0); Prometheus 2's string labels
 build writes a uvarint, the same below 128 bytes and not from there, which
 is where an Operator's rule paths (130 to 180 bytes) fall; the slice labels'
 is a third. Lapilli takes the layout that the last evaluations of every
-listed group that has run agree with, to the second, and at least three of
+listed group that has run agree with, to the second (the layout's place is
+then taken to the millisecond, as the group is asked at it), and at least three of
 them (one or two fit a layout by chance, about two in the interval), and
 places the file's group by it, at the interval the file gives, so a group
 changed in a pull request is placed too. A group that ran at the same
@@ -1705,3 +1707,454 @@ have the new ask's answer already (`[1m500ms:1s]`, which the case of an
 unknown scrape interval asks), and keep the old ask's (`[1m2s500ms:5s]`),
 which nothing asks now. `test/e2e/loki.sh` has `PmMean`, not run at the time
 of writing.
+
+## 12. A group's fraction of a second
+
+Status: built in 0.76 (steps 1 to 3 of the plan; the recordings are taken again
+by the `measure` workflow). Replaces two "still to do"s of the roadmap's
+Replay fidelity: a Loki group's fraction of a second, and instant queries an
+evaluation for a short `--check-replay`.
+
+### What is wrong now
+
+Prometheus's rule manager, which Thanos Ruler, Mimir's ruler and Loki's ruler
+run too, evaluates a group at `EvalTimestamp`: a multiple of the interval
+plus the group's hash modulo the interval, in nanoseconds
+(`rules/group.go`). That is a fraction of a second past a whole second,
+and each rule is asked at that time: by Prometheus to the millisecond
+(`timestamp.FromTime` floors), by Loki to the nanosecond. Lapilli places a
+group to the second (section 5: `phaseOf` from `lastEvaluation`, and
+`offset` from the hash, both truncated to seconds) and asks at the whole
+second. So:
+
+- **On Prometheus**, a sample stamped in the fraction, between the second
+  and the group's time, is in what the rule read and not in the replay's,
+  and a range's window is off by the fraction. At a 15s scrape and
+  fractions spread over the second, about one evaluation in thirty sees
+  another newest sample. It shows where a value crosses the threshold: the
+  replay's firing starts or ends an evaluation away from the real one.
+- **On Loki**, a line stamped in the fraction is counted an evaluation later
+  than the ruler counted it. Log lines come at any time, so this happens at
+  every burst's edges. The measurement and `test/e2e/loki.sh` stamp their
+  lines past every group's fraction (the feed asks the ruler where they
+  are), which hides it.
+- **On Loki, the fraction can't be asked as things are.** Loki's frontend
+  puts a range's points on multiples of its step since the epoch
+  (`alignStartEnd`, loki.md). A placed group is asked at the greatest step
+  dividing its step and its offset, and the points between are dropped
+  (`lokiStep`, `lokiOnly` in `internal/prom`). That is 1s for an offset of
+  whole seconds (60 points an evaluation of a 1m group), and 1ms for an
+  offset with a fraction: about ten seconds of the range a request, 8,640
+  requests a rule a day.
+
+Per-evaluation instant queries were the roadmap's way round the last point
+for a short `--check-replay`. They aren't built. `--check-replay` checks the
+replay, and one that asked otherwise than the replay asks would check
+something else. The replay itself asks at the fraction instead, at no more
+requests than now.
+
+### What changes
+
+1. **A group's place, to the millisecond.**
+   - From the hash (`offset` in `internal/rules/listing.go`): the hash
+     modulo the interval floored to the millisecond, the time Prometheus
+     asks at, not to the second. Which layout the server hashes with is
+     still found by agreeing to the second (`agrees`). The API's
+     `lastEvaluation` is the wall clock when the iteration started (in
+     `group.go`, `start := time.Now()` and `setLastEvaluation(start)`), a
+     little after the time it asks at, so it can't be matched closer.
+   - From `lastEvaluation` (Loki, Thanos, Mimir, a server no layout agrees
+     with): floored to the millisecond. It may be a millisecond past the
+     time asked, by the ticker's lag (microseconds as a rule). The run
+     says where a place comes from, as now.
+   - `phaseOf` keeps its guard against nanoseconds past 2262. It takes
+     `last.Unix() % interval` in seconds and adds `last.Nanosecond()`
+     floored to the millisecond.
+   - vmalert is unchanged: it asks at a multiple of the interval, or at
+     `eval_offset` past one (section 5).
+   - Grafana's rules are unchanged: Grafana evaluates at whole ticks of its
+     10s base interval (section 8).
+2. **Prometheus, Thanos and Mimir are asked at the fraction.** A range
+   query's points are at its start and every step after, at any
+   millisecond. `internal/prom` already asks a start with a fraction in
+   milliseconds. A placed group's evaluations are its chunk's steps plus
+   its place modulo the step (`placed`, `evaluations` in
+   `internal/replay`), now in milliseconds.
+
+   **VictoriaMetrics** is to be checked, from its source (v1.156.0,
+   `app/vmselect`):
+   - Does `query_range` round the start down to the step (`AdjustStartEnd`,
+     for its cache)?
+   - Does `nocache=1` stop it?
+
+   If `nocache=1` stops it, an off-grid range is asked with `nocache=1`. If
+   nothing stops it, a placed group on VictoriaMetrics is off its place
+   today too, at whole seconds. It is then replayed on the steps' grid, and
+   the run says so. The offset below can't serve PromQL: `time()` and the
+   date functions read the step's time, not the evaluation's.
+3. **Loki is asked on its grid, with an offset.** Take a placed Loki group
+   whose evaluations fall at its steps plus p, with 0 < p < step.
+   - It is asked at its step on Loki's own grid.
+   - Every range in its expression is moved back by o = step − p: `[5m]`
+     becomes `[5m] offset o`, and o is added to an offset already there.
+   - The answer's point at t is the evaluation at t − o.
+   - In LogQL, a range aggregation at t with `offset o` reads lines in
+     (t − o − r, t − o]. That is what the ruler's instant query at t − o
+     reads.
+   - LogQL has no function of the time asked (`vector(s)` is s at any
+     time), so nothing else in the expression moves.
+   - It is one point an evaluation, where now it is up to sixty, so a placed
+     Loki group costs fewer requests than today, and a fraction no more.
+   - `lokiStep` and `lokiOnly` stay for what isn't rewritten.
+   - Where the rewrite isn't made, the group is asked as today, at its
+     place truncated to the second, and the run says so. That covers an
+     expression the reader can't rewrite, and an offset that would pass
+     what Loki parses.
+   - `query_offset` and `--late` shift the time asked (`Rule.Lag`), as
+     now. The offset is within that.
+4. **Answers shared between rules.** Rules asked the same query at the same
+   step and place share an answer, as now. Groups at different fractions
+   no longer meet, so a query that two groups ask is asked twice. The plan
+   (`Plan`, the backtest port's count) counts what is asked.
+
+### What changes for rules replayed now
+
+- **Placed groups:** every placed group on Prometheus, Thanos, Mimir and
+  Loki is evaluated up to a second later than now, where it really is.
+  A firing's start or end can move an evaluation at a crossing, and
+  `--check-replay` agrees more. The CHANGELOG has this as Fixed for
+  released versions, which placed groups to the second, and under
+  "Before upgrading".
+- **Placed Loki groups** ask one point an evaluation.
+- **Recordings:** the recordings `prometheus-*` and `loki-*` ask otherwise.
+  They are recorded again, at the pinned and the latest versions, by the
+  `measure` workflow run on the branch.
+- **The measurement feed** adds a stream stamped a millisecond past each
+  second, inside every group's fraction over a millisecond, with a rule on
+  it whose firing an on-the-second replay gets an evaluation late. The other
+  streams stay past the fraction, as they are, so what they measure
+  doesn't move.
+
+### Tests
+
+- **Unit:**
+  - `phaseOf` and `offset` give milliseconds, and the 2262 guard holds;
+  - a placed group's evaluations fall at milliseconds;
+  - for the rewrite: ranges with and without an offset, `unwrap`, binary
+    operations, `absent_over_time` and `vector`;
+  - the points are moved back;
+  - a group not rewritten is asked as today.
+
+  Each test fails without its change.
+- **`test/parsediff`:** a fuzzed LogQL expression, rewritten, is parsed by
+  Loki 3.7.11's parser, and each of its ranges has the old offset plus o.
+- **`test/e2e/loki.sh`:** the new stream and rule, against a real Loki
+  ruler. It fails on `main` and passes with the change.
+- **`test/e2e/compat.sh`** (Thanos, VictoriaMetrics) and the real-server
+  Prometheus tests still pass.
+
+### Plan
+
+1. Places to the millisecond; Prometheus asks; the VictoriaMetrics
+   question settled from its source.
+2. The LogQL rewrite, Loki's asks, and `parsediff`.
+3. The feed's stream, its rule, and `loki.sh`.
+4. The branch pushed. `measure` is run on it at the pinned and the latest
+   versions, and the `prometheus-*` and `loki-*` recordings are taken from
+   the two runs. The `grafana-*` recordings don't change: Grafana's rules
+   don't move.
+5. The full checks, a review, and a pull request.
+
+### As built
+
+Checked against the sources named in the task, before it was built on; the
+files are Prometheus v3.16.0, Loki v3.7.11 and VictoriaMetrics v1.156.0.
+
+**The scheduler places a group at the nanosecond, and asks at it.**
+
+- `Group.EvalTimestamp` (Prometheus `rules/group.go:422-445`): `offset` is
+  `g.hash() % uint64(g.interval)` in nanoseconds (424), `adjNow` is the time
+  less the offset (435), `base` the multiple of the interval at or before it
+  (438), `next` is `base + offset` (441), and the time is
+  `time.Unix(0, next)` (444). `run` waits for it at line 212. So the group's
+  times are a multiple of the interval plus the hash modulo it, as the design
+  says.
+- The same time is what each rule is asked at. `DefaultEvalIterationFunc`
+  (`rules/manager.go:86-116`) calls `g.Eval(ctx, evalTimestamp)` (109), which
+  calls `rule.Eval(ctx, ruleQueryOffset, ts, ...)` (`group.go:538`), which
+  asks `query(ctx, r.vector.String(), ts.Add(-queryOffset))`
+  (`rules/alerting.go:389`): the nanosecond time less `query_offset`, none
+  rounded. `EngineQueryFunc` passes it to `engine.NewInstantQuery(..., t)`
+  (`manager.go:55`) and the engine reads it as `timeMilliseconds(s.Start)`
+  (`promql/engine.go:1233-1235`, the nanoseconds over a million, so floored
+  for any time after 1970), at 1284 for an instant query. The samples and
+  `ALERTS` a rule writes carry `timestamp.FromTime(ts)`
+  (`rules/alerting.go:250`, `:272`; `model/timestamp/timestamp.go:22-24`,
+  `UnixMilli`). So Prometheus asks at the millisecond below the group's
+  nanosecond time.
+- `lastEvaluation` is not that time. `start := time.Now()` (`manager.go:89`)
+  is taken when the iteration runs, and `g.setLastEvaluation(start)` (`:116`)
+  is what the API says. The design placed both in `group.go`; they are in
+  `manager.go` (the setter, `group.go:399-404`). The claim stands: it is the
+  wall clock at the start of the iteration, a little after the time asked at,
+  by the timer's lag, so it can't be matched closer than the millisecond
+  below it and may be one past.
+
+**Loki's ruler runs Prometheus's rule manager.** `pkg/ruler/compat.go:161`
+calls `rules.NewManager(&rules.ManagerOptions{... QueryFunc: queryFn ...})`,
+with `github.com/prometheus/prometheus` at
+`v0.312.1-0.20260612131846-2ad3a8717015` (`go.mod:87`), not v3.16.0; the
+same functions at that commit read the same (`EvalTimestamp` at
+`group.go:422`, `start := time.Now()` at `manager.go:86`, `setLastEvaluation`
+at `:94`). The query function (`compat.go:62-99`) hands the time `t` to the
+evaluator: the local one builds `logql.NewLiteralParams(qs, now, now, 0, 0, ...)`
+(`pkg/ruler/evaluator_local.go:43-47`), the remote one sends
+`args.Set("time", ts.Format(time.RFC3339Nano))`
+(`evaluator_remote.go:224`). So Loki asks at the nanosecond, not the
+millisecond; the replay's place is the millisecond below, which is within a
+millisecond of it, and a line stamped in that last millisecond is the limit
+(the feed's edge stream is stamped at half the edge group's fraction past its
+second, so it holds for any group, one at under a millisecond too).
+The rules API's group `lastEvaluation` is `group.GetLastEvaluation()`
+(`pkg/ruler/base/ruler.go:888`, `base/api.go:204`), the same wall clock.
+
+**LogQL's `offset`.** The grammar (`pkg/logql/syntax/syntax.y:128-152`) has
+`offsetExpr: OFFSET DURATION` (510-511) and gives each range at most one,
+directly after `RANGE`: `selector RANGE offsetExpr`, `selector unwrapExpr
+RANGE offsetExpr`, `selector pipelineExpr unwrapExpr RANGE offsetExpr`, and
+`selector RANGE offsetExpr pipelineExpr [unwrapExpr]`, each also in
+parentheses. It is a range's, not an expression's; there is no offset on a
+vector aggregation or a binary operation, and none on a number or `vector(s)`.
+What it means: the evaluator reads the lines from `q.Start() - Interval -
+Offset` to `q.End() - Offset + 1ns` (`pkg/logql/evaluator.go:344-346`, and the
+same at `:369`, `:1382`); the range vector iterator takes `start - offset` and
+`end - offset` (`pkg/logql/range_vector.go:50-53`), takes each window as
+`(rangeEnd - selRange, rangeEnd]` (`:108-109`, with `sample.Timestamp <= start`
+dropped at `:157` and `> end` left for the next at `:152`) and stamps the
+point at `current + offset` (`:195`). So a point at `t` is the lines in
+`(t - o - r, t - o]`, which is what the ruler's instant query at `t - o`
+reads, as the design says. LogQL has no function of the time asked
+(`vector(s)` is `s` at any point), so only the ranges move.
+
+**Loki's frontend aligns a range** (`pkg/querier/queryrange/splitters.go:308-319`,
+`alignStartEnd`): the start is rounded down and the end up to a multiple of
+the step in nanoseconds since the epoch, `start - start % step`. A range
+whose start is on the grid is not changed, and this is what the rewrite
+relies on.
+
+**VictoriaMetrics, settled.** `queryRangeHandler`
+(`app/vmselect/prometheus/prometheus.go:995-1011`) sets
+`mayCache := !httputil.GetBool(r, "nocache")` (999) and calls
+`promql.AdjustStartEnd(start, end, step)` only `if mayCache` (1010-1011).
+`AdjustStartEnd` (`app/vmselect/promql/eval.go:78-100`) returns the range as
+it is when `-search.disableCache` is set (79-82) or when the range has fewer
+than `minTimeseriesPointsForTimeRounding`, 50, points (60, 85); otherwise
+`alignStartEnd` rounds the start down to a multiple of the step
+(`start -= start % step`, 106) and the end up, and drops the end by steps until
+the number of points is what it was. So a range of 50 points or more, off the
+step's grid, answered a range whose points are on the grid: every point at
+another time than asked, silently, where a placed group was asked at its place
+before (at the whole second, rounded again to the step). `GetTime` reads
+`start` and `end` to the millisecond (`lib/httputil/time.go:17-31`), and nothing
+else rounds. **`nocache=1` stops the rounding**: with it `AdjustStartEnd` isn't
+called, and `mayCache` is false in the evaluation (`eval.go:199-215`).
+
+So a range off the step's grid is asked with `nocache=1`
+(`internal/prom/prom.go`, `queryRange`; `TestQueryRangeOffGridIsNotCached`).
+Lapilli can't tell VictoriaMetrics from Prometheus, Thanos and Mimir by what it
+asks: they all answer `/api/v1/query_range`, and the rules API of vmalert says
+`concurrency` of its groups, not of the data source's. The argument is ignored
+by the others (Prometheus's range handler reads the arguments it names with `FormValue`, `web/api/v1/api.go:1073-1095`, and Thanos and Mimir answer the same API), so it
+is sent on every range off the grid, which are the placed groups'. A range on
+the grid, and a Loki's, don't carry it. This is safe because the only effect
+on VictoriaMetrics is its response cache for that request.
+
+**What the replay does with the place.**
+
+- `phaseOf` (`internal/rules/rules.go`) and `offset`
+  (`internal/rules/listing.go`) give the millisecond: the hash's nanoseconds
+  floored, and the seconds of `lastEvaluation` plus its nanoseconds floored
+  to the millisecond, added as two numbers so the 2262 guard holds (a time
+  of year 7000 is still placed). `Places` (Loki) uses `phaseOf`. `agrees` is
+  still within a second; it tells a layout, and a group that has run is
+  placed by the layout's own hash to the millisecond, not by its last
+  evaluation.
+- Each use of `Rule.Phase` was followed. `placed`, `gap` (and so `early`,
+  `back`, `span`) and `evaluated` in `internal/replay` take nanoseconds and
+  already handle a fraction: `gap` takes `int64(Phase) - lo.UnixNano()` modulo
+  the interval, `evaluated` keeps the samples at `(t - phase) % every == 0`
+  of the series the history answered, whose times are milliseconds; `sweep`
+  asks `placed` for the same `off`; the history is asked from `a = c[0] + off`,
+  at a millisecond, which `internal/prom` writes as seconds with three
+  decimals (`queryRange`). `lapilli serve` keeps a phase only in `mcp.go`
+  (it copies a rule's `Phase` into the version a proposal edits) and stores
+  none in the ledger, so nothing it writes or compares moves. The listing's tag
+  (`Listing.Tag`), which what serve keeps is under, hashes each group's place
+  to the second still: a last evaluation's millisecond is the timer's lag,
+  which differs from one evaluation to the next, and a tag that followed it
+  would change at nearly every read of a listing (a first version of this
+  did, and `TestServeListingChangeOnlyWhenPlacesDo` caught it). A group placed
+  by its last evaluation keeps the millisecond it was first read at:
+  `Listing.Sticky` and `StickyPlaces` (`internal/rules/listing.go`) put a
+  group read again to within a millisecond of where it was, round the
+  interval's end too (a held 59.999s and a read 0s), back at the place held
+  (`StickyPlaces` takes the groups' intervals from the rules read), as `lapilli serve` reads the listings and the Loki ruler's places each
+  minute (`setListing` and `extras`, `internal/serve/work.go`); a group that
+  moved more is placed as read. The places go into the key serve's parsed
+  rules are kept under (`parse`), so without it a millisecond across by the
+  timer's lag parsed every rule again each minute
+  (`TestServeLokiPlacesStickWithinAMillisecond`, `TestListingSticky`).
+  `comparesweep.go` compares `Phase` for equality and is unchanged by it.
+  The preflight's allow-list of the requests it sends (`internal/preflight`,
+  `promQuery`) took the range query in four keys alone, and refused the
+  `nocache=1` that a range off the step's grid now carries (the tests of
+  `cmd/lapilli` caught that); it takes `nocache=1` and no other key.
+- `AskedPhase(step)` (`internal/rules/logqlback.go`) is the place the replay
+  asks at: `Phase`, except for a Loki rule that can't be asked off Loki's grid
+  by moving its ranges back (`Rule.CannotBack`: its expression (below), a lag
+  or a place that isn't whole milliseconds), or at a step that isn't whole
+  milliseconds (where `lokiBack` can't rewrite), which is truncated to the
+  second.
+- **A rule's versions are asked at one place.** Two versions of one rule (a
+  stint of a run where the rule changed, the two sides of `--compare`, the
+  numbers of a sweep) evaluated at different times in one group would show a
+  difference the edit didn't make. `rules.OnePlace` (`NewOnePlace`, `Of`) finds,
+  by namespace, group and name (not the alert labels: an edit may change them,
+  and the comparisons pair a rule by its name), the rules with a version that
+  `CannotBack`, and sets `Rule.AtSecond` on every version of them, so that
+  `AskedPhase` truncates all to the second. `replay.RunEach`, `PlanEach` and
+  `Sweep` do it for the versions they are given, and `Replaying.AskInOnePlace`
+  does it for the two sides a command or serve builds before it replays them
+  (`placeFromAPI`, serve's backtest, the MCP compare, a change's backtest); a
+  version that could have been moved is said, among the groups placed to the
+  second, with "another version of the rule" as why, and a rule whose own
+  expression can't be, placed by `Apply` from a ruler, with that reason
+  (`TestVersionsOfALokiRuleAskedAtOnePlace`, `TestOnePlace`,
+  `TestOnePlaceAcrossAnEditOfLabels`, `TestAskInOnePlaceSaysAnOwnExpression`,
+  `TestVerdictSaysALokiRulerRuleAskedAtTheSecond`). For a pull request's or an
+  agent's rules serve notes it to nowhere (`askedInOnePlace`), as it logs only
+  its own groups (`sayUnplaced`). What can't be
+  moved back is worked out once for an expression (`LogQLBackable` and
+  `LogQLBack` keep what they found, bounded, and not an expression past
+  `maxExpr`, whose key would be as long), not at every call of
+  `AskedPhase`.
+
+**The LogQL rewrite** (`rules.LogQLBack`, `internal/rules/logqlback.go`) works
+on the text, not on `ParsedLogQL`'s form (a form to compare, with numbers as
+`n:5`): `LogQLText` blanks the comments, every `[` outside a string, a comment
+and a selector's braces is a range, and `offsetAfter` reads the offset after
+it; the range is written again as `[r] offset Nms`, N the milliseconds of the
+offset it had and `o` (in milliseconds, which Loki's lexer reads: `lex.go`
+scans `15432ms`). The expression has to be read by `ParsedLogQL` first, so
+a form the reader doesn't know (a Go-style `1.5s`, a `//` comment, a
+log query) is refused with why; and what is made has to be read back by it,
+with as many ranges, each offset the old plus `o`. The cases:
+
+| expression | moved by `o` |
+|---|---|
+| one range | `[5m]` becomes `[5m] offset o` |
+| a range with an offset | `[1m] offset 1h` becomes `offset 1h + o` |
+| `unwrap`, before or after its filters | the offset follows the range, `... unwrap x [5m] offset o` |
+| a pipeline, `bytes()` and `duration()` unwraps | the same |
+| a binary operation | each side's ranges, each by `o` |
+| `absent_over_time`, `label_replace`, a vector aggregation | the range inside |
+| `vector(s)`, a number | nothing to move: unchanged, still asked as moved |
+| a `[` in a string, a selector or a comment | not a range, left |
+| `on`, `ignoring`, `group_left`, `group_right` (with or without labels) | each side's ranges, the matching as it is |
+| a selector, with its pipeline and unwrap, in parentheses before its range | the offset follows the range, `({a="b"} \| json)[5m] offset o` |
+| a log query, a `//` comment, a Go-style duration | refused: asked as before |
+| an offset past a century, or not whole milliseconds | refused |
+
+`internal/replay` (`lokiBack`) chooses `o` for the first evaluation's time
+`x0` (less `Lag`, which is `query_offset` or `--late`): the distance up to the
+next multiple of the step, in milliseconds, so the asked range starts on
+Loki's grid and every point does (`start + o`, `end + o`, the same step); each
+point at `t` is put at `t - o + lag`. A rule that isn't placed, or whose
+`x0` is on the grid, is asked as it was. A rewrite that fails at ask time
+(an offset that has grown past the limit) is asked as it was, off the grid,
+which `internal/prom` answers by `lokiStep`, at a finer step: correct, and
+dearer. Where the expression can't be moved at all, `AskedPhase` is the place
+to the second, and `Replaying.Apply` says so with the groups that
+asked this way, in the line where unplaced groups are said ("placed to the
+second only ..."). `Plan` counts the same ranges (`ranges` calls
+`lokiBack`), and a test (`TestPlacedLokiGroupToTheMillisecond`) holds Plan's
+count to what `Run` asked.
+
+The reader (`ParsedLogQL`) reads the vector matching of a binary operation
+(`on (a)`, `ignoring (a)`, `group_left (x)`, `group_right`, after `bool`) and a
+parenthesised selector before a range, as `syntax.y:128-148,394-450` has
+them. Loki refuses a parenthesised operand straight after `group_left`, so a
+`(` there is always its labels (`test/parsediff` found the reverse). The labels
+are kept in the order written, which Loki prints; a form finer than Loki's
+is no harm to what the reader says of two expressions. 60-second fuzzes of
+`FuzzLogQLParsedSame`, `FuzzLogQLBack` and `FuzzLogQLPortGate` found nothing.
+
+`test/parsediff` (`LogQLBackGate`, `FuzzLogQLBack`): Loki 3.7.11's parser
+reads what is made, with as many ranges, each of the interval it had and the
+offset it had plus `o`, and the rest of the AST (by `CanonLoki`, its offsets
+put back) the same. A 60-second fuzz found nothing; the 543 seeds, 279 of
+which are moved, pass.
+
+**The feed and `loki.sh`.** The edge stream is stamped at half the edge group's
+own fraction of a second past each second (`edgeStamp`: from the ruler's
+`lastEvaluation` of the group `edge`, which the feed asks, and `loki.sh`'s push
+asks every ten seconds; a millisecond until the group has run), the odd seconds
+in `parity="odd"` and the even in `parity="even"`, for the first minute of
+every two; the group `edge` (10s) has `EdgeOdd` and `EdgeEven` over `[1s]`. A
+group at `E + f` (`E` whole) reads `(E + f - 1s, E + f]`, which holds the line
+stamped `E + f/2` alone (that of `E + 1 + f/2` is after it, and that of
+`E - 1 + f/2` before `E + f - 1s`), for an `f` of 2ms or more (under that, the
+stamp is under a millisecond past the second, and a millisecond place can't be
+told from the second: `loki.sh` skips the check, with a line saying so, and
+`TestRealLoki` errors); a replay on the second reads `(E - 1s, E]`, the line of
+`E - 1`. A 10s group's `E` all have the parity of `E = 10k + q`'s `q`, so the
+ruler fires the stream of that parity and a replay on the second the other,
+whichever `q` the group's hash gives, and `loki.sh` wants exactly one of the
+two alike. On `main` the other rule fires only in the replay and the ruler's
+only in the ruler; with the place to the millisecond each is alike. The rule
+is in `rules.yaml` of the newest Loki recording (`edge.yaml`), which the
+measurement provisions, so the next recording holds it. (A fixed millisecond
+past the second, as a first version stamped it, was past a group that runs
+earlier, one in a thousand.)
+
+**A range off the grid refused with `nocache=1`.** An API that checks its
+arguments, or a proxy before one, may answer HTTP 400 to `nocache=1`. The
+client (`queryRange`, `internal/prom`) then asks the same range without it,
+once, and keeps to that for the client (`noCacheRefused`); a proxy's own 400
+(plain text, other JSON, a page) is taken for it as an API's is, as the second
+ask tells the argument's refusal from the query's. A 400 of the query's own
+isn't taken for it, as the same range without the argument fails too (the first
+400 is the error); a second ask that fails otherwise (an overload, the deadline)
+is the error, not the first 400 (`TestQueryRangeNoCacheRefusedByAProxy`,
+`TestQueryRangeNoCacheRetryKeepsTheRealError`). The run says it once (`Counts.NoCacheRefused`: `lapilli verdict` on
+stderr when it finishes, `lapilli serve` in its log): a VictoriaMetrics behind
+such a proxy would round a placed group's range to the step
+(`TestQueryRangeNoCacheRefused`).
+
+**A Thanos query-frontend aligns the range.** `--query-range.align-range-with-step`
+is on by default: the frontend rounds a range's start down to a multiple of the
+step, which moves every point of a group placed off the grid onto it. What was
+done: it is detected, not corrected. An answer to a range off the grid whose
+points are all on it (and at least one point) can't be a range answered where it was asked (points are
+at the start and whole steps after it), so the client counts it once
+(`Counts.Aligned`, `noteAligned`) and the run says so, naming the flag that
+stops it (`TestQueryRangeAlignedAnswerIsCounted`). The points aren't mapped to
+the group's place: they are the evaluations at the grid, not at the place, and
+the replay of that group isn't to be trusted, which the note says. Putting
+them at the place would claim an evaluation the server didn't make. It is in
+`docs/limits.md`.
+
+**The recordings.** `period.json` of a recording taken with these asks says
+`"places": "ms"`; `test/e2e/measure.sh` writes it for `prometheus-*` and
+`loki-*`. `TestRealPrometheus` and `TestRealLoki` skip a recording without it,
+saying "recorded before 0.76's millisecond places: record again", and
+`TestRecordingsAreNotAllSkipped` fails when every recording of a kind is
+skipped unless `recordingsStillOld` says they are. The four recordings
+(`prometheus-3.5.0`, `prometheus-3.16.0`, `loki-3.7.9` and `loki-3.7.11`,
+which takes the place of `loki-3.7.10`) were recorded again by the `measure`
+workflow on this branch, at the pinned versions and the latest, so none is
+skipped and the constant is false; `grafana-13.3.2-loki` was recorded again
+with Loki 3.7.11 the same way. The `grafana-*` ones of Prometheus are as they
+were and pass unchanged: Grafana's rules don't move. Each Loki recording has
+the edge group, whose answers are the ruler's, at its place.
+

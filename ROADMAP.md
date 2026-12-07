@@ -62,8 +62,8 @@ What comes before it, as it is what everyone starts from:
   taken with the `measure` workflow and kept in `internal/replay/testdata`
   beside the pinned ones, each real-server test passing on both
   ([Replay fidelity](#replay-fidelity)). Done for Prometheus 3.16.0,
-  Grafana 13.3.2 and Loki 3.7.10 (0.72); each newer release is measured
-  so as it comes.
+  Grafana 13.3.2 and Loki 3.7.10 (0.72), and Loki 3.7.11 (0.76); each
+  newer release is measured so as it comes.
 - **Pull request backtests through serve without a gap.** A rule serve
   doesn't run is backtested, not left out; and a Loki ruler's rules,
   Grafana's rules and cloud alarms are compared as parsed (what a pull
@@ -166,7 +166,7 @@ backtest port counts. Still to do:
   finds it. The measurements kept as test data are taken again at any
   version by `test/e2e/measure.sh` and the `measure` workflow (0.72), and
   kept for the pinned versions and the latest (Prometheus 3.16.0, Grafana
-  13.3.2 and Loki 3.7.10, recorded by the workflow, every real-server test
+  13.3.2 and Loki 3.7.11, recorded by the workflow, every real-server test
   passing on both; 0.72). Still to do: the workflow is run by hand, a run being two hours and its recordings looked at
   before they are kept; and nothing opens the pull request that moves a
   pin, by choice so far (a workflow that could would need to write to the
@@ -181,7 +181,7 @@ backtest port counts. Still to do:
 - Rules written in LogQL are built (0.28): a Loki ruler's, from its files
   or its API, and Grafana's on a Loki data source, through Grafana's data
   source proxy, measured against Loki 3.7.9 and Grafana 13.3.1 (and Loki
-  3.7.10 and Grafana 13.3.2, 0.72)
+  3.7.11 and Grafana 13.3.2, 0.72 and 0.76)
   ([docs/design/loki.md](docs/design/loki.md)); classic conditions over
   Loki, and a Grafana rule reading Prometheus with a Loki query beside its
   condition, replayed whole (0.72), and a condition reading Prometheus and
@@ -195,10 +195,16 @@ backtest port counts. Still to do:
   step is under a second, with a log query or with no way to the Loki (a
   reduce in `dropNN` mode, and two Lokis in one condition, are replayed
   since: a value of none, and each query asked of its own data source, with
-  `--grafana`; with one `--loki` two data sources are listed). Still to do: a Loki group's
-  fraction of a
-  second, and instant queries an evaluation for a short `--check-replay`,
-  which would see exactly what the ruler saw. A Loki ruler's rules are
+  `--grafana`; with one `--loki` two data sources are listed). A group's
+  fraction of a second, which Prometheus asks at to the millisecond and Loki
+  to the nanosecond, is replayed since 0.76: a placed group is evaluated at its place to
+  the millisecond, and a placed Loki group is asked on Loki's grid with its
+  ranges moved back by an offset, one point an evaluation, which also answers
+  the instant queries an evaluation that a short `--check-replay` would have
+  needed ([docs/design/states.md](docs/design/states.md), section 12). What is left of it: a
+  Loki expression the reader can't move back is asked at its place to the
+  second, as before, and a line stamped in the millisecond below the
+  ruler's nanosecond is the limit. A Loki ruler's rules are
   changed as every other rule is: those read from its API through it, as
   Mimir's are, and the chart takes Loki's values, since 0.70
   ([docs/design/rulers.md](docs/design/rulers.md)), and those of its rule

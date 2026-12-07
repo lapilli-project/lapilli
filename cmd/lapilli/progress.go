@@ -39,6 +39,12 @@ func (f *verdictFlags) watch(ctx context.Context, stderr io.Writer) (_ context.C
 		if n := asked.TooMany.Load(); n > 0 {
 			fmt.Fprintf(stderr, "lapilli verdict: the history answered %d requests with HTTP 429, too many requests, and was asked fewer at once after it; --max-rate keeps a run under a quota\n", n)
 		}
+		if asked.Aligned.Load() > 0 {
+			fmt.Fprintln(stderr, "lapilli verdict: the history answered a range that starts off the step's grid with points on it (a Thanos query-frontend rounds a range's start to the step: --query-range.align-range-with-step=false stops it); the points of the groups placed off the grid aren't where those groups ran, and their replay isn't to be trusted")
+		}
+		if asked.NoCacheRefused.Load() > 0 {
+			fmt.Fprintln(stderr, "lapilli verdict: the history refused the nocache argument (HTTP 400), asked without it for the groups placed off the step's grid; a VictoriaMetrics behind it would round such a range to the step, and move the points of those groups")
+		}
 	}
 }
 

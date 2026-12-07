@@ -84,14 +84,94 @@ func readListing(b []byte, hashed bool) (*Listing, error) {
 		l.layout = l.hashLayout()
 	}
 	// What a group is placed by, not what it last did: the answer changes
-	// at every evaluation, and what is kept under the tag with it.
+	// at every evaluation, and what is kept under the tag with it. Its place
+	// to the second: the millisecond of a last evaluation is the timer's lag,
+	// which differs from one evaluation to the next, and a tag that followed
+	// it would change at nearly every read of a listing, and invalidate what
+	// is kept under it. A group whose hash places it has that place whatever
+	// the tag says (name, file and interval are in it); one placed by its
+	// last evaluation keeps the millisecond it was first read at.
+	l.retag()
+	return l, nil
+}
+
+func (l *Listing) retag() {
 	h := sha256.New()
 	fmt.Fprintf(h, "%d", l.layout)
 	for _, g := range l.groups {
-		fmt.Fprintf(h, "\x00%q\x00%q\x00%d\x00%d\x00%t\x00%t", g.name, g.file, g.interval, g.phase, g.ran, g.vmalert)
+		fmt.Fprintf(h, "\x00%q\x00%q\x00%d\x00%d\x00%t\x00%t", g.name, g.file, g.interval, g.phase/time.Second, g.ran, g.vmalert)
 	}
 	l.tag = hex.EncodeToString(h.Sum(nil)[:8])
-	return l, nil
+}
+
+// stickyWithin is how far a group's place may move between two reads and
+// still be the place held: a millisecond, the timer's lag (a last evaluation
+// is when the group ran, not when it was due), which a millisecond floor
+// shows as one more or less at times.
+const stickyWithin = time.Millisecond
+
+// Sticky puts each group of l whose place is within a millisecond of where
+// prev placed the same group (name, file and interval) back at prev's, so
+// that reading a server's listing again, where its groups run a little
+// later each time, doesn't move them, and nothing kept under the place does
+// either (serve's parsed rules). A group that moved more is placed as read.
+// l is returned, its tag worked out again.
+func (l *Listing) Sticky(prev *Listing) *Listing {
+	if l == nil || prev == nil {
+		return l
+	}
+	type key struct {
+		name, file string
+		iv         time.Duration
+	}
+	held := make(map[key]time.Duration, len(prev.groups))
+	for _, g := range prev.groups {
+		if g.ran && !g.vmalert {
+			held[key{g.name, g.file, g.interval}] = g.phase
+		}
+	}
+	for i, g := range l.groups {
+		if !g.ran || g.vmalert || g.interval <= 0 {
+			continue
+		}
+		if old, ok := held[key{g.name, g.file, g.interval}]; ok && placeNear(old, g.phase, g.interval) {
+			l.groups[i].phase = old
+		}
+	}
+	l.retag()
+	return l
+}
+
+// placeNear says two places in an interval are within a millisecond, round
+// the interval's end too.
+func placeNear(a, b, interval time.Duration) bool {
+	d := (a - b + interval) % interval
+	return d <= stickyWithin || interval-d <= stickyWithin
+}
+
+// StickyPlaces is places with each group's place put back at the one held in
+// prev where it is within a millisecond of it (Listing.Sticky), as a new map.
+// A group's interval, from interval where it is known, lets a place round the
+// interval's end count as near (a held 59.999s and a read 0s of a minute's
+// group); without it only places not past the end do.
+func StickyPlaces(prev, places, interval map[Place]time.Duration) map[Place]time.Duration {
+	if len(prev) == 0 {
+		return places
+	}
+	out := make(map[Place]time.Duration, len(places))
+	for p, d := range places {
+		if old, ok := prev[p]; ok {
+			near := old-d <= stickyWithin && d-old <= stickyWithin
+			if every := interval[p]; every > 0 {
+				near = placeNear(old, d, every)
+			}
+			if near {
+				d = old
+			}
+		}
+		out[p] = d
+	}
+	return out
 }
 
 // Tag tells one listing from another, by where its groups are placed, "" for none: what rules placed by it
@@ -139,11 +219,12 @@ func hash(layout int, name, file string) uint64 {
 }
 
 // offset is where a group of an interval is placed within it by layout's
-// hash, to the second below: Prometheus's offset is the hash modulo the
-// interval, in nanoseconds.
+// hash, to the millisecond below: Prometheus's offset is the hash modulo the
+// interval, in nanoseconds (EvalTimestamp), and it asks at that time to the
+// millisecond (timestamp.FromTime floors; states.md, section 12).
 func offset(layout int, name, file string, interval time.Duration) time.Duration {
 	ns := time.Duration(hash(layout, name, file) % uint64(interval))
-	return ns / time.Second * time.Second
+	return ns / time.Millisecond * time.Millisecond
 }
 
 // hashLayout is the layout whose hashes the groups' last evaluations
@@ -174,8 +255,10 @@ func (l *Listing) hashLayout() int {
 }
 
 // agrees reports whether where a hash places the group is where it last
-// ran, to the second: the last evaluation is when it started, a moment after
-// the time it was placed at, which may be in the next second.
+// ran, within a second: the last evaluation is when it started, a moment after
+// the time it was placed at, which may be in the next second. (Kept at the
+// second, not the millisecond: it tells a hash layout, and a loaded server's
+// iteration may start well after its time.)
 func (g listed) agrees(placed time.Duration) bool {
 	return (g.phase-placed+g.interval)%g.interval <= time.Second
 }
@@ -235,6 +318,10 @@ type Unplaced struct {
 	mu     sync.Mutex
 	placed map[string]bool
 	why    map[string]map[string]bool // reason to groups
+	// second are the groups placed, but only to the second: a Loki rule that
+	// can't be moved back by an offset is asked at its place less the
+	// fraction of a second, which is the reason's.
+	second map[string]map[string]bool
 }
 
 // Said is what was collected, as lines: how many groups were placed, and
@@ -245,7 +332,7 @@ func (u *Unplaced) Said(by string) []string {
 	}
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	if len(u.placed)+len(u.why) == 0 {
+	if len(u.placed)+len(u.why)+len(u.second) == 0 {
 		return nil
 	}
 	var out []string
@@ -256,19 +343,39 @@ func (u *Unplaced) Said(by string) []string {
 		}
 		out = append(out, fmt.Sprintf("%d %s placed as %s places them", n, groups, by))
 	}
-	for _, why := range slices.Sorted(maps.Keys(u.why)) {
-		names := slices.Sorted(maps.Keys(u.why[why]))
-		more := ""
-		if len(names) > 5 {
-			more = fmt.Sprintf(" and %d more", len(names)-5)
-			names = names[:5]
+	list := func(by map[string]map[string]bool, say string) {
+		for _, why := range slices.Sorted(maps.Keys(by)) {
+			names := slices.Sorted(maps.Keys(by[why]))
+			more := ""
+			if len(names) > 5 {
+				more = fmt.Sprintf(" and %d more", len(names)-5)
+				names = names[:5]
+			}
+			for i, n := range names {
+				names[i] = fmt.Sprintf("%q", n)
+			}
+			out = append(out, fmt.Sprintf(say, why, strings.Join(names, ", "), more))
 		}
-		for i, n := range names {
-			names[i] = fmt.Sprintf("%q", n)
-		}
-		out = append(out, fmt.Sprintf("not placed, %s: %s%s", why, strings.Join(names, ", "), more))
 	}
+	list(u.why, "not placed, %s: %s%s")
+	list(u.second, "placed to the second only, not the fraction of it, and asked at a finer step, as its expression can't be asked where the ruler asks it (%s): %s%s")
 	return out
+}
+
+// addSecond notes a group placed only to the second, and why.
+func (u *Unplaced) addSecond(group, why string) {
+	if u == nil {
+		return
+	}
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if u.second == nil {
+		u.second = map[string]map[string]bool{}
+	}
+	if u.second[why] == nil {
+		u.second[why] = map[string]bool{}
+	}
+	u.second[why][group] = true
 }
 
 func (u *Unplaced) add(group, why string) {

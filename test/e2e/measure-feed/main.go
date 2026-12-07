@@ -18,6 +18,17 @@
 // second for the first minute of every five; the api's latency, 900 for
 // 20s of every two minutes and 100 to 106 otherwise; a stream, gappy, there
 // for two minutes of every ten.
+//
+// One stream is stamped otherwise: edge, a line half the edge group's own
+// fraction of a second past its second (a millisecond until the ruler's
+// listing says it), at the odd seconds (parity "odd") or the even ones
+// ("even") of the first minute of every two. A group's evaluation is a
+// fraction f of a second past a second: the ruler's query at that time reads
+// the line of the second it is in (stamped at f/2, before f), and a replay on the second reads the line of
+// the second before (states.md, section 12). The rules over the two (EdgeOdd,
+// EdgeEven, one group) can't both read the same lines at any group's time:
+// whichever parity the group's seconds have, the ruler fires one and the
+// replay on the second the other.
 package main
 
 import (
@@ -88,6 +99,7 @@ func watch(url string) {
 			var r struct {
 				Data struct {
 					Groups []struct {
+						Name           string    `json:"name"`
 						LastEvaluation time.Time `json:"lastEvaluation"`
 					} `json:"groups"`
 				} `json:"data"`
@@ -98,6 +110,11 @@ func watch(url string) {
 				var last []time.Time
 				for _, g := range r.Data.Groups {
 					last = append(last, g.LastEvaluation)
+					if g.Name == edgeGroup {
+						if f := edgeStamp(g.LastEvaluation); edgeAt.Swap(f) != f {
+							log.Printf("the edge stream stamped at %dns", f)
+						}
+					}
 				}
 				if f := stamp(last); fraction.Swap(f) != f {
 					log.Printf("lines stamped at .%03d", f/1_000_000)
@@ -139,7 +156,52 @@ func lines(s int64) []stream {
 	if s%600 < 120 {
 		out = append(out, one("gappy", "info", "msg=here"))
 	}
+	if s%120 < 60 {
+		out = append(out, edge(s))
+	}
 	return out
+}
+
+// edgeGroup is the group of the rules over the edge stream (loki.sh).
+const edgeGroup = "edge"
+
+// edgeAt is the nanoseconds past its second the edge stream's line is
+// stamped: half the fraction of a second the edge group runs at, which its
+// last evaluation says (edgeStamp); a millisecond until that is known.
+var edgeAt atomic.Int64
+
+func init() { edgeAt.Store(1_000_000) }
+
+// edgeStamp is where to stamp the edge stream's line, in nanoseconds past its
+// second, when its group last ran at last: half that time's fraction of a
+// second, and at least a nanosecond. The group's evaluation at E+f reads
+// (E+f-1s, E+f]: the line stamped E+f/2 is in it and the line of the second
+// after (E+1+f/2) is not, nor is the line of the second before (E-1+f/2, at
+// or before E+f-1s), which a replay on the second reads at E. So the line is
+// told apart for any f from 2ms, when the stamp f/2 is a millisecond past the
+// second at least, the place Loki keeps; under 2ms a millisecond place can't be
+// told from the second, and loki.sh skips that check (as TestRealLoki errors).
+// A stamp a fixed millisecond past the second was past a group that runs
+// earlier, one in a thousand. The fraction read is the evaluation's, a lag
+// past the group's place (under a millisecond at the most, as Loki's timer
+// goes): half of it is past the place's half all the same, and before the
+// place. A group not yet run (the year 1) leaves the stamp as it was.
+func edgeStamp(last time.Time) int64 {
+	if last.Year() <= 1970 {
+		return edgeAt.Load()
+	}
+	return max(int64(last.Nanosecond())/2, 1)
+}
+
+// edge is the line of the edge stream at second s: in the stream of its
+// parity, a millisecond past the second.
+func edge(s int64) stream {
+	parity := "even"
+	if s%2 == 1 {
+		parity = "odd"
+	}
+	return stream{Stream: map[string]string{"app": "edge", "parity": parity},
+		Values: [][2]string{{fmt.Sprintf("%d%09d", s, edgeAt.Load()), "msg=edge"}}}
 }
 
 func latency(s int64) int64 {
