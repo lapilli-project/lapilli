@@ -47,8 +47,8 @@ Before upgrading:
     answer to a range off the grid has its points on it, and those groups'
     replay isn't to be trusted;
   - `lapilli serve` keeps a group where it was placed when the server's
-    listing puts it within a millisecond of it, round the interval's end too, so the timer's lag doesn't
-    parse every rule again each minute;
+    listing puts it within a millisecond of it, round the interval's end
+    too, so the timer's lag doesn't parse every rule again each minute;
   - the recordings of Prometheus and Loki in `internal/replay/testdata` are
     taken again with these asks (`measure`, at Prometheus 3.5.0 and 3.16.0,
     Loki 3.7.9 and 3.7.11, which takes the place of 3.7.10), each with a
