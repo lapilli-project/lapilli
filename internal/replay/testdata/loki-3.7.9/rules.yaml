@@ -1,3 +1,11 @@
+edge.yaml:
+    - name: edge
+      interval: 10s
+      rules:
+        - alert: EdgeOdd
+          expr: sum(count_over_time({app="edge", parity="odd"}[1s])) > 0
+        - alert: EdgeEven
+          expr: sum(count_over_time({app="edge", parity="even"}[1s])) > 0
 more.yaml:
     - name: more
       interval: 30s
