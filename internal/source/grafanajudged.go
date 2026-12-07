@@ -47,6 +47,11 @@ type FromHistory struct {
 	// own read was past its share of them or a bound: judged by none of
 	// it, as the others are (Judge). Sorted.
 	Over []string
+	// Failed are those of Over whose read alone failed with an answer
+	// worth asking again (no answer, HTTP 5xx), not one past a bound;
+	// FailedWhy is the first such error.
+	Failed    []string
+	FailedWhy string
 	// Passed is how many changes the read passed over, past what is read
 	// of one (HistoryRead.Passed).
 	Passed int
@@ -114,21 +119,26 @@ func sharedNames(where string, rs, all []rules.Rule) map[string]bool {
 // past its bounds fails, as ErrTooManyChanges, and one whose answers can't
 // be used, as ErrUnusable: none of rs is judged then.
 //
+// The whole of a Judge, the full read and each read alone after it, is held
+// to one read's totals of requests and bytes, so that one past its bounds
+// doesn't double what is asked (and the time a day takes); Grafana's list of
+// its rules is asked within all of them, once.
+//
 // A read past the bounds of the reader, which takes every Grafana rule's
 // changes, the many rules Lapilli replays among them, is read again for
 // each rule of rs alone (judgeApart): see there.
 func (g GrafanaHistory) Judge(ctx context.Context, where string, rs, all, ever []rules.Rule, from, to time.Time) (FromHistory, error) {
-	ts, read, err := g.read(ctx, where, from, to, true)
-	if err == nil {
-		var j FromHistory
-		if j, err = g.judgeRead(ctx, where, rs, all, ever, ts, read, from); err == nil {
-			return j, nil
-		}
+	if g.IDs == nil {
+		g.IDs = &RuleIDs{}
 	}
-	if !errors.Is(err, ErrTooManyChanges) {
+	ts, read, err := g.read(ctx, where, from, to, true)
+	if errors.Is(err, ErrTooManyChanges) {
+		return g.judgeApart(ctx, where, rs, all, ever, from, to, read)
+	}
+	if err != nil {
 		return FromHistory{}, err
 	}
-	return g.judgeApart(ctx, where, rs, all, ever, from, to)
+	return g.judgeRead(ctx, where, rs, all, ever, ts, read, from)
 }
 
 // judgeApart judges each rule of rs by a read of its own changes alone
@@ -155,32 +165,47 @@ func (g GrafanaHistory) Judge(ctx context.Context, where string, rs, all, ever [
 // is judged where all are Over, which is a result, not an error. Any other
 // error is the read's.
 //
-// A rule read alone doesn't see a Loki line without ruleUID under its
-// title: the read of every rule's changes leaves such a rule unsure, a
-// rule read alone takes that line for no one's. That is the cost of
-// reading alone, which is done only where the other read is past its
-// bounds.
-func (g GrafanaHistory) judgeApart(ctx context.Context, where string, rs, all, ever []rules.Rule, from, to time.Time) (FromHistory, error) {
+// The reads are held together to the reader's totals, the full read's
+// among them: requests and bytes are what the full read left (a Judge asks
+// no more than one read does, not twice), and the changes, alerts and
+// labels kept are one read's (MaxChanges, historyAlerts, historyLabels)
+// across the reads of the rules, a rule whose read would pass them being
+// Over. A read alone that fails with an answer worth asking again (Grafana
+// fails one by ruleUID with HTTP 500 for a rule it doesn't find where the
+// token can't read every rule) leaves that rule Over, in Failed; where
+// every read failed, the error is the read's.
+//
+// Two answers differ from the full read's. A Loki line of a rule's title
+// with no ruleUID is taken for the rule's by the full read, unless the title
+// is shared, and a rule read alone doesn't see it (Grafana 13.3.1 always
+// writes ruleUID: StateTransitionToLokiEntry, loki.go:367), which is the
+// cost of reading alone, done only where the full read is past its bounds.
+// And a rule Grafana's list doesn't name is unsure and unlisted even where
+// it has no change, where the full read judges it quiet: the safer answer.
+func (g GrafanaHistory) judgeApart(ctx context.Context, where string, rs, all, ever []rules.Rule, from, to time.Time, full HistoryRead) (FromHistory, error) {
 	var out FromHistory
 	unsure, unlisted, shared, over := map[string]bool{}, map[string]bool{}, map[string]bool{}, map[string]bool{}
 	var ids map[string]int64
 	// asked and used are the requests and bytes of answers the reads take
 	// together, the list of the rules' ids among them: never past the
 	// reader's totals.
-	asked, used := 0, int64(0)
+	asked, used := full.asked, full.read
+	// kept, and the alerts and labels they take, are what the reads keep
+	// together.
+	var kept, alerts int
+	var labels int64
+	var firstErr error
+	failed := map[string]bool{}
 	if where == HistoryAnnotations {
 		// The ids once, for every read: asked within the whole of the
 		// reader's bounds, and counted if asked here.
-		if g.IDs == nil {
-			g.IDs = &RuleIDs{}
-		}
 		listed := g.IDs.ids != nil
 		var err error
 		if ids, err = g.ruleIDs(ctx, rs, HistoryRead{}); err != nil {
 			return FromHistory{}, err
 		}
 		if !listed {
-			asked, used = 1, g.IDs.bytes
+			asked, used = asked+1, used+g.IDs.bytes
 		}
 	}
 	type one struct {
@@ -217,7 +242,9 @@ func (g GrafanaHistory) judgeApart(ctx context.Context, where string, rs, all, e
 			over[x.r.Name] = true
 			continue
 		}
-		scope := historyScope{query: x.filter, requests: min(shareReqs, leftReqs), bytes: min(shareBytes, leftBytes)}
+		left := func(most, have int) int { return max(most-have, -1) }
+		scope := historyScope{query: x.filter, requests: min(shareReqs, leftReqs), bytes: min(shareBytes, leftBytes),
+			changes: left(MaxChanges, kept), alerts: left(historyAlerts, alerts), labels: max(historyLabels-labels, -1)}
 		ts, read, err := g.readScoped(ctx, where, from, to, true, scope)
 		asked, used = asked+read.asked, used+read.read
 		var j FromHistory
@@ -228,9 +255,21 @@ func (g GrafanaHistory) judgeApart(ctx context.Context, where string, rs, all, e
 		case errors.Is(err, ErrTooManyChanges):
 			over[x.r.Name] = true
 			continue
-		case err != nil:
+		case errors.Is(err, ErrUnusable) || ctx.Err() != nil:
 			return FromHistory{}, err
+		case err != nil:
+			// An answer worth asking again (Grafana 13.3.1 fails a read by
+			// ruleUID with HTTP 500 for a rule it doesn't find where the
+			// token can't read every rule, loki.go:582-636): the rule alone
+			// is Over. Only where every read failed is it the read's error,
+			// as a Grafana that is down is.
+			over[x.r.Name], failed[x.r.Name] = true, true
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
 		}
+		kept, alerts, labels = kept+read.changes, alerts+read.alerts, labels+read.labels
 		out.Passed += j.Passed
 		out.Firings = append(out.Firings, j.Firings...)
 		for _, n := range j.Unsure {
@@ -243,6 +282,13 @@ func (g GrafanaHistory) judgeApart(ctx context.Context, where string, rs, all, e
 			shared[n] = true
 		}
 	}
+	if len(failed) > 0 && len(failed) == len(reads) {
+		return FromHistory{}, firstErr
+	}
+	if firstErr != nil {
+		out.FailedWhy = firstErr.Error()
+	}
+	out.Failed = slices.Sorted(maps.Keys(failed))
 	firing.Sort(out.Firings)
 	out.Unsure, out.Unlisted, out.Shared, out.Over = slices.Sorted(maps.Keys(unsure)), slices.Sorted(maps.Keys(unlisted)),
 		slices.Sorted(maps.Keys(shared)), slices.Sorted(maps.Keys(over))
@@ -309,7 +355,7 @@ func (g GrafanaHistory) judgeRead(ctx context.Context, where string, rs, all, ev
 				its = firing.RuleOf{UID: r.UID}
 			default:
 				if ids == nil {
-					if ids, err = g.ruleIDs(ctx, rs, read); err != nil {
+					if ids, err = g.ruleIDs(ctx, rs, HistoryRead{}); err != nil {
 						return FromHistory{}, err
 					}
 				}
@@ -382,9 +428,11 @@ type RuleIDs struct {
 // id. A rule it doesn't list, lists twice, lists with an id it lists
 // another rule with too, or lists under another title than rs has
 // (renamed since they were read) has none. A list past ListLimit or
-// MaxRules can't be used. It is asked within what the read of the
-// history, read, leaves of the reader's bounds of requests and bytes, and
-// past them fails as ErrTooManyChanges; with g.IDs, once.
+// MaxRules can't be used. It is asked within what read, the read
+// before it, leaves of the reader's bounds of requests and bytes, and past
+// them fails as ErrTooManyChanges; with g.IDs, once. Judge asks it with none
+// taken, so that it is asked once, whichever read needs it: a Judge asks one
+// request and ListLimit bytes more than one read does.
 func (g GrafanaHistory) ruleIDs(ctx context.Context, rs []rules.Rule, read HistoryRead) (map[string]int64, error) {
 	if g.IDs != nil && g.IDs.ids != nil {
 		return g.IDs.ids, nil

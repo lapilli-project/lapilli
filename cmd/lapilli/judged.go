@@ -65,6 +65,9 @@ func (f *verdictFlags) judgeFromHistory(ctx context.Context, known []rules.Rule,
 	if err != nil {
 		return not(err.Error())
 	}
+	if len(j.Failed) > 0 {
+		fmt.Fprintf(stderr, "lapilli verdict: Grafana's history read for %d rules alone failed: %s\n", len(j.Failed), verdict.Clean(j.FailedWhy))
+	}
 	if j.Passed > 0 {
 		fmt.Fprintf(stderr, "lapilli verdict: %d changes of state in Grafana's history passed over, past what lapilli reads of one (docs/design/grafanahistory.md).\n", j.Passed)
 	}
@@ -81,7 +84,7 @@ func (f *verdictFlags) judgeFromHistory(ctx context.Context, known []rules.Rule,
 	}{{passed, "which passed over changes of them, or doesn't tell their alerts apart"},
 		{j.Unlisted, "as Grafana's list of its rules gives them no id it names them by: it lists them no more, under another title (renamed since they were read), twice, or with an id another rule has too"},
 		{j.Shared, "which gives their name to another of Grafana's rules too, and doesn't say which fired"},
-		{j.Over, "whose own changes in it are past what lapilli reads of the history alone (docs/design/grafanajudged.md)"}} {
+		{j.Over, "whose own changes in it are past what lapilli reads of the history alone, or whose read alone failed (docs/design/grafanajudged.md)"}} {
 		if len(c.names) == 0 {
 			continue
 		}

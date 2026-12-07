@@ -116,19 +116,26 @@ func TestRealGrafanaJudged(t *testing.T) {
 	}
 }
 
-// A read past the history's bounds judges nothing, as it checks nothing:
-// it fails, counted by its changes, as too many.
+// A read past the history's bounds judges nothing of what it can't hold:
+// the changes of every rule are past MaxChanges, and so are the rule's own,
+// read alone, which leaves it Over, with no firing, and no error.
 func TestGrafanaJudgedBounds(t *testing.T) {
 	c := realHistories[0]
 	h := c.recorded(t)
+	// A rule the recording has firings of, by the uid and the title its alerts
+	// carry, which the recording's list of rules gives an id.
+	alert := c.alerts(t)[0]
+	rs := []rules.Rule{{Name: alert.Rule, UID: alert.Labels["grafana_rule_uid"], Unsupported: "its condition reads a mysql data source: only PromQL and LogQL are replayed"}}
 	was := MaxChanges
 	t.Cleanup(func() { MaxChanges = was })
-	MaxChanges = 100
-	rs := []rules.Rule{{Name: "Many pods", UID: "u", Unsupported: "its condition reads a mysql data source: only PromQL and LogQL are replayed"}}
+	// Within the bound, the rule is judged: it has firings.
+	if j, err := h.Judge(context.Background(), HistoryAnnotations, rs, nil, nil, c.read, c.to); err != nil || len(j.Firings) == 0 || len(j.Over) != 0 {
+		t.Fatalf("within the bound: %d firings, over %v, %v", len(j.Firings), j.Over, err)
+	}
+	// Its changes alone are past a bound of one.
+	MaxChanges = 1
 	j, err := h.Judge(context.Background(), HistoryAnnotations, rs, nil, nil, c.read, c.to)
-	// Read again alone, the rule's own changes are past the bound too: it
-	// is left out alone, not an error (TestGrafanaJudgedApart).
-	if err != nil || len(j.Firings) != 0 || len(j.Over)+len(j.Unsure) != 1 {
+	if err != nil || len(j.Firings) != 0 || !slices.Equal(j.Over, []string{alert.Rule}) || len(j.Unsure) != 0 {
 		t.Fatalf("%d firings, over %v, unsure %v, %v", len(j.Firings), j.Over, j.Unsure, err)
 	}
 }
@@ -405,11 +412,10 @@ func TestGrafanaJudgedListWithinBounds(t *testing.T) {
 		was := historyRequests
 		t.Cleanup(func() { historyRequests = was })
 		historyRequests = 1 // the history's one page
-		// The list past what the read leaves of the bounds fails the read
-		// of every rule's changes; read alone, the list is asked within the
-		// whole of the bounds, and counted in them: the rule's own read has
-		// none left, and it is Over, unread.
-		if j, err := judge(h); err != nil || len(j.Firings) != 0 || !slices.Equal(j.Over, []string{"Orders slow"}) {
+		// Grafana's list of its rules is asked within the whole of the
+		// bounds, once, whatever the read of the history left of them: the
+		// changes read are judged.
+		if j, err := judge(h); err != nil || len(j.Firings) != 1 || len(j.Over) != 0 {
 			t.Errorf("%d firings, over %v, %v", len(j.Firings), j.Over, err)
 		}
 	})
@@ -422,11 +428,10 @@ func TestGrafanaJudgedListWithinBounds(t *testing.T) {
 		was := historyBytes
 		t.Cleanup(func() { historyBytes = was })
 		historyBytes = int64(len(page)) + 10 // the history's page, and not the list
-		// The list past what the read leaves of the bounds fails the read
-		// of every rule's changes; read alone, the list is asked within the
-		// whole of the bounds, and counted in them: the rule's own read has
-		// none left, and it is Over, unread.
-		if j, err := judge(h); err != nil || len(j.Firings) != 0 || !slices.Equal(j.Over, []string{"Orders slow"}) {
+		// Grafana's list of its rules is asked within the whole of the
+		// bounds, once, whatever the read of the history left of them: the
+		// changes read are judged.
+		if j, err := judge(h); err != nil || len(j.Firings) != 1 || len(j.Over) != 0 {
 			t.Errorf("%d firings, over %v, %v", len(j.Firings), j.Over, err)
 		}
 		historyBytes = was

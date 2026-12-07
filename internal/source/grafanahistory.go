@@ -206,6 +206,11 @@ type HistoryRead struct {
 	// rules' (GrafanaHistory.ruleIDs).
 	asked int
 	read  int64
+	// changes, alerts and labels are what the read kept: its changes, its
+	// alerts, and what their labels take (historyPages.labels), which a read
+	// of several in turn (Judge) holds to the reader's bounds together.
+	changes, alerts int
+	labels          int64
 }
 
 // passedOf is a rule some change of which was passed over: the name the
@@ -240,6 +245,10 @@ type historyScope struct {
 	query    url.Values
 	requests int
 	bytes    int64
+	// changes, alerts and labels, where not zero (negative: none left),
+	// replace MaxChanges, historyAlerts and historyLabels.
+	changes, alerts int
+	labels          int64
 }
 
 // readScoped is read, within scope.
@@ -262,6 +271,15 @@ func (g GrafanaHistory) readScoped(ctx context.Context, where string, from, to t
 	}
 	if scope.bytes > 0 {
 		p.maxBytes = scope.bytes
+	}
+	if scope.changes != 0 {
+		p.maxChanges = scope.changes
+	}
+	if scope.alerts != 0 {
+		p.maxAlerts = scope.alerts
+	}
+	if scope.labels != 0 {
+		p.maxLabels = scope.labels
 	}
 	for a := from; a.Before(to) || a.Equal(from); a = a.Add(historySpan) {
 		b := a.Add(historySpan)
@@ -342,6 +360,10 @@ type historyPages struct {
 	filter      url.Values
 	maxRequests int
 	maxBytes    int64
+	// maxChanges, maxAlerts and maxLabels are MaxChanges, historyAlerts and
+	// historyLabels, or what is left of them (historyScope).
+	maxChanges, maxAlerts int
+	maxLabels             int64
 	// labels is what the labels of the alerts kept take, near enough;
 	// read the answers' bytes, and asked the requests.
 	labels int64
@@ -365,7 +387,7 @@ type keptChange struct {
 func newHistoryPages(where string, from, to time.Time) *historyPages {
 	return &historyPages{where: where, from: from, to: to, alerts: map[[32]byte]*keptAlert{}, states: map[string]string{},
 		seenIDs: map[int64]struct{}{}, seenKeys: map[[16]byte]struct{}{}, bad: map[[32]byte]bool{}, unsure: map[passedOf]bool{},
-		maxRequests: historyRequests, maxBytes: historyBytes}
+		maxRequests: historyRequests, maxBytes: historyBytes, maxChanges: MaxChanges, maxAlerts: historyAlerts, maxLabels: historyLabels}
 }
 
 // query is q with the filter of the read added.
@@ -457,7 +479,7 @@ func (p *historyPages) take(at time.Time, rule string, labels map[string]string,
 		if p.apart {
 			cost += int64(len(of.UID))
 		}
-		if len(p.alerts) >= historyAlerts || p.labels+cost > historyLabels {
+		if len(p.alerts) >= p.maxAlerts || p.labels+cost > p.maxLabels {
 			return p.tooMuch(fmt.Sprintf("more than %d alerts, or %d MiB of their labels", historyAlerts, historyLabels>>20))
 		}
 		l := make(map[string]string, len(labels))
@@ -473,7 +495,7 @@ func (p *historyPages) take(at time.Time, rule string, labels map[string]string,
 		p.alerts[sum] = a
 		p.labels += cost
 	}
-	if len(p.changes) >= MaxChanges {
+	if len(p.changes) >= p.maxChanges {
 		return p.tooMuch(fmt.Sprintf("more than %d changes", MaxChanges))
 	}
 	p.changes = append(p.changes, keptChange{a, at.UnixMilli(), p.state(from), p.state(to)})
@@ -508,7 +530,8 @@ func (p *historyPages) result() ([]firing.Transition, HistoryRead, error) {
 		out = append(out, firing.Transition{Rule: c.alert.rule, Labels: c.alert.labels, Key: c.alert.key, At: time.UnixMilli(c.ms).UTC(), From: c.from, To: c.to, Of: c.alert.of})
 	}
 	slices.SortStableFunc(out, func(a, b firing.Transition) int { return a.At.Compare(b.At) })
-	read := HistoryRead{Passed: p.passed, UnsureMore: p.unsureMore, asked: p.asked, read: p.read}
+	read := HistoryRead{Passed: p.passed, UnsureMore: p.unsureMore, asked: p.asked, read: p.read,
+		changes: len(p.changes), alerts: len(p.alerts), labels: p.labels}
 	names := map[string]bool{}
 	for x := range p.unsure {
 		if x.of == (firing.RuleOf{}) {
