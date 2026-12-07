@@ -503,6 +503,9 @@ dl.props dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 details { margin-top: var(--sp-4); }
 summary { cursor: pointer; color: var(--dim); font-size: var(--fs-s); }
 td.t { white-space: nowrap; }
+/* A time that heads its row (a rule's latest firings, a setting's runs) is
+   kept whole too, as th.id would break it at its space and its hyphens. */
+th.t.id { white-space: nowrap; }
 /* The overview's table of the weeks fits a laptop's screen: the week's
    date kept whole, its marks' tags under it as they fit, the headers
    between their words (Korean at its spaces), the cells as close as the
@@ -914,12 +917,13 @@ td.n.notified { white-space: normal; }
    is narrow: Alert history's rows stay a line or two tall. */
 td.said > form, td.said > p, td.said > details { margin: 0 0 var(--sp-1); }
 td.said > :last-child { margin-bottom: 0; }
-.said-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); }
+.said-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-4); }
 .said-ctl > form, .said-ctl > details, .said-ctl > p { margin: 0; }
 .said-ctl > p.said, .said-ctl > p.status-warn { flex-basis: 100%; }
 .said-ctl details.unrelated > summary { font-size: var(--fs-s); }
 td.said p.said { font-size: var(--fs-s); }
-form.said-action { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+/* The controls are set apart by more than "Action" is from its own buttons, so the label reads as theirs, not as the button before it. */
+form.said-action { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); }
 td.said button, td.said select { font-size: var(--fs-s); padding-inline: var(--sp-2); }
 form.said-action .seg-label { font-size: var(--fs-s); color: var(--dim); }
 /* A choice made by buttons, drawn as ul.seg is: one box, its segments split

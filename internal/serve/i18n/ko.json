@@ -253,6 +253,7 @@
  "Last run %s.": "마지막 실행 %s.",
  "Last week": "지난주",
  "Latest firings": "최근 알림",
+ "Each firing's own labels: those its rule gives every firing are left out.": "각 알림의 고유 라벨만 보여 줘요. 규칙이 모든 알림에 붙이는 라벨은 뺐어요.",
  "Latest incident written down": "마지막으로 기록한 인시던트",
  "Look at %s": "%s 살펴보기",
  "Made": "만든 때",
