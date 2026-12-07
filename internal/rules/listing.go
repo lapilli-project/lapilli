@@ -151,14 +151,23 @@ func placeNear(a, b, interval time.Duration) bool {
 
 // StickyPlaces is places with each group's place put back at the one held in
 // prev where it is within a millisecond of it (Listing.Sticky), as a new map.
-func StickyPlaces(prev, places map[Place]time.Duration) map[Place]time.Duration {
+// A group's interval, from interval where it is known, lets a place round the
+// interval's end count as near (a held 59.999s and a read 0s of a minute's
+// group); without it only places not past the end do.
+func StickyPlaces(prev, places, interval map[Place]time.Duration) map[Place]time.Duration {
 	if len(prev) == 0 {
 		return places
 	}
 	out := make(map[Place]time.Duration, len(places))
 	for p, d := range places {
-		if old, ok := prev[p]; ok && old-d <= stickyWithin && d-old <= stickyWithin {
-			d = old
+		if old, ok := prev[p]; ok {
+			near := old-d <= stickyWithin && d-old <= stickyWithin
+			if every := interval[p]; every > 0 {
+				near = placeNear(old, d, every)
+			}
+			if near {
+				d = old
+			}
 		}
 		out[p] = d
 	}

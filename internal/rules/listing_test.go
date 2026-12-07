@@ -272,3 +272,24 @@ func TestListingTagIsOfPlaces(t *testing.T) {
 		t.Errorf("a fraction of a second makes another place: %s, %s", ld.Tag(), la.Tag())
 	}
 }
+
+// A place read again is the held one when it is within a millisecond, round
+// the interval's end too.
+func TestStickyPlacesWrapsAtTheIntervalsEnd(t *testing.T) {
+	p := Place{Namespace: "ns", Group: "g"}
+	every := map[Place]time.Duration{p: time.Minute}
+	held := map[Place]time.Duration{p: 59999 * time.Millisecond}
+	if got := StickyPlaces(held, map[Place]time.Duration{p: 0}, every)[p]; got != 59999*time.Millisecond {
+		t.Errorf("held 59.999s, read 0s: kept %v", got)
+	}
+	if got := StickyPlaces(map[Place]time.Duration{p: 0}, map[Place]time.Duration{p: 59999 * time.Millisecond}, every)[p]; got != 0 {
+		t.Errorf("held 0s, read 59.999s: kept %v", got)
+	}
+	if got := StickyPlaces(held, map[Place]time.Duration{p: 5 * time.Second}, every)[p]; got != 5*time.Second {
+		t.Errorf("a place a few seconds away: kept %v", got)
+	}
+	// An interval not known keeps the places that are near and not past the end.
+	if got := StickyPlaces(held, map[Place]time.Duration{p: 59999*time.Millisecond + 1}, nil)[p]; got != 59999*time.Millisecond {
+		t.Errorf("no interval: kept %v", got)
+	}
+}
