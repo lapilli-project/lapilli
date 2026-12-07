@@ -537,7 +537,9 @@ docker run -d --name "$p-prom" --network "$p" -p 127.0.0.1::9090 -v "$work/prome
 docker run -d --name "$p-loki" --network "$p" -p 127.0.0.1::3100 -v "$work/loki.yaml:/etc/loki/loki.yaml:ro" \
   -v "$work/rules:/etc/loki/rules:ro" "$loki" -config.file=/etc/loki/loki.yaml >/dev/null
 docker run -d --name "$p-grafana" --network "$p" -p 127.0.0.1::3000 -e GF_SECURITY_ADMIN_PASSWORD=e2e-admin-pass \
-  -e GF_UNIFIED_ALERTING_STATE_HISTORY_ENABLED=true -e GF_UNIFIED_ALERTING_STATE_HISTORY_BACKEND=prometheus \
+  -e GF_UNIFIED_ALERTING_STATE_HISTORY_ENABLED=true -e GF_UNIFIED_ALERTING_STATE_HISTORY_BACKEND=multiple \
+  -e GF_UNIFIED_ALERTING_STATE_HISTORY_PRIMARY=loki -e GF_UNIFIED_ALERTING_STATE_HISTORY_SECONDARIES=prometheus \
+  -e GF_UNIFIED_ALERTING_STATE_HISTORY_LOKI_REMOTE_URL="http://$p-loki:3100" \
   -e GF_UNIFIED_ALERTING_STATE_HISTORY_PROMETHEUS_TARGET_DATASOURCE_UID=prom \
   -v "$work/prov:/etc/grafana/provisioning:ro" "$grafana" >/dev/null
 pu=http://$(docker port "$p-prom" 9090/tcp | head -1)
@@ -675,6 +677,24 @@ fi
 out=$("$work/lapilli" verdict --check-replay --json --grafana "$gf" --grafana-token-file "$work/viewer" --prometheus "$pu" \
   --from "$from" --to "$to" --step 10s 2>/dev/null)
 check "Grafana on Loki" "$out"
+# Its state history is kept in Loki, as the primary of its history backends
+# (above), and asked for one rule's changes alone, by ruleUID (Grafana's
+# pkg/services/ngalert/api/api_ruler_history.go): each line is that rule's,
+# and the rules' changes together are more than one rule's.
+hlines() { # query: the lines of Grafana's state history, one JSON each
+  curl -sf -H "Authorization: Bearer $(cat "$work/viewer")" "$gf/api/v1/rules/history?from=$period_from&to=$((period_until + 60))&limit=5000$1" |
+    jq -c '(.schema.fields | map(.name) | index("line")) as $i | .data.values[$i][]'
+}
+hlines "" >"$work/history-all"
+histuid=$(jq -r '.ruleUID // empty' "$work/history-all" | head -1)
+hlines "&ruleUID=$histuid" >"$work/history-one"
+if [ -n "$histuid" ] && [ -s "$work/history-one" ] && [ "$(jq -r '.ruleUID' "$work/history-one" | sort -u)" = "$histuid" ] &&
+  [ "$(jq -r '.ruleUID' "$work/history-all" | sort -u | wc -l | tr -d ' ')" -gt 1 ]; then
+  echo "ok: Grafana's state history, asked by ruleUID, holds that rule's changes alone ($(wc -l <"$work/history-one" | tr -d ' ') of $(wc -l <"$work/history-all" | tr -d ' '))"
+else
+  echo "FAILED: Grafana's state history by ruleUID=$histuid: $(wc -l <"$work/history-one" | tr -d ' ') lines of $(wc -l <"$work/history-all" | tr -d ' '), rules $(jq -r '.ruleUID' "$work/history-one" | sort -u | tr '\n' ' ')"
+  fail=1
+fi
 listed=$("$work/lapilli" verdict --check-replay --grafana "$gf" --grafana-token-file "$work/viewer" --prometheus "$pu" \
   --from "$from" --to "$to" --step 10s 2>/dev/null)
 for want in "LkSQL: its condition reads a mysql data source" "LkSeries: its condition B comes to query A's time series"; do
