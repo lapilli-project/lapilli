@@ -117,7 +117,7 @@ func TestScheduledRefused(t *testing.T) {
 		{func(r *Scheduled) { r.Schedule, r.Span = "0 9 * * *", "30m" }, "an hour at least"},
 		{func(r *Scheduled) { r.Zone = "team" }, "a team's"},
 		{func(r *Scheduled) { r.Zone = "utc" }, "ledger or team"},
-		{func(r *Scheduled) { r.Sections = []string{"summary", "everything"} }, "some of summary"},
+		{func(r *Scheduled) { r.Sections = []string{"summary", "everything"} }, "some of look, summary"},
 		{func(r *Scheduled) { r.Sections = []string{"summary", "summary"} }, "each once"},
 		{func(r *Scheduled) { r.Dests = nil }, "1 to 10"},
 		{func(r *Scheduled) { r.Dests = []string{"a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k"} }, "1 to 10"},

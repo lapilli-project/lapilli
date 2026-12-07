@@ -4057,5 +4057,13 @@
  "Also caught by": "함께 탐지한 규칙",
  "%d more rows are left out.": "%d개 행은 생략했어요.",
  "Looked at for room: %d incidents the rule still catches; %d have little room as proposed, %d had little room before too (not listed).": "여유를 살펴본 인시던트는 규칙이 여전히 탐지하는 %d건이고, 제안대로면 여유가 적은 것은 %d건, 변경 전에도 여유가 적었던 것(목록에 없음)은 %d건이에요.",
- "The room wasn't worked out in time for every incident.": "모든 인시던트의 여유를 제때 계산하지 못했어요."
+ "The room wasn't worked out in time for every incident.": "모든 인시던트의 여유를 제때 계산하지 못했어요.",
+ "What to look at:": "검토 대상:",
+ "Missed: %s": "미탐: %s",
+ "Impact windows to decide: %d, the last four weeks.": "판단할 영향 구간: %d개, 최근 4주.",
+ "Nothing to look at this week.": "이번 주에 검토할 것이 없어요.",
+ "Nothing to look at in the span.": "이 기간에 검토할 것이 없어요.",
+ "#%d %s (due %s, overdue)": "#%d %s (기한 %s, 기한 지남)",
+ "#%d %s (due %s)": "#%d %s (기한 %s)",
+ "What to look at first: the overview's list, the incidents no alert caught, the windows to decide and the tasks.": "가장 먼저 볼 것이에요. 개요의 검토 대상 목록, 탐지하지 못한 인시던트, 판단할 영향 구간, 작업이에요."
 }

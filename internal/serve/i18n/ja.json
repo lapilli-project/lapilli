@@ -4057,5 +4057,13 @@
  "Also caught by": "同時に検知したルール",
  "%d more rows are left out.": "さらに %d 行は省略しました。",
  "Looked at for room: %d incidents the rule still catches; %d have little room as proposed, %d had little room before too (not listed).": "余裕を調べたのは、ルールが今も検知するインシデント %d 件です。提案どおりだと余裕が少ないのは %d 件、変更前から余裕が少なかった (一覧にはありません) のは %d 件です。",
- "The room wasn't worked out in time for every incident.": "すべてのインシデントの余裕を時間内に算出できませんでした。"
+ "The room wasn't worked out in time for every incident.": "すべてのインシデントの余裕を時間内に算出できませんでした。",
+ "What to look at:": "まず確認すること:",
+ "Missed: %s": "見逃し: %s",
+ "Impact windows to decide: %d, the last four weeks.": "判断する影響区間: %d 件、直近 4 週間。",
+ "Nothing to look at this week.": "今週、確認することはありません。",
+ "Nothing to look at in the span.": "この期間に確認することはありません。",
+ "#%d %s (due %s, overdue)": "#%d %s (期限 %s、期限切れ)",
+ "#%d %s (due %s)": "#%d %s (期限 %s)",
+ "What to look at first: the overview's list, the incidents no alert caught, the windows to decide and the tasks.": "最初に見るもの: 概要の確認リスト、どのアラートも検知しなかったインシデント、判断する影響区間、タスク。"
 }
