@@ -23,6 +23,9 @@ func TestNocacheAndAlignmentAreSaidFromEitherCounter(t *testing.T) {
 	s.othersAsked.NoCacheRefused.Add(1)
 	s.othersAsked.Aligned.Add(1)
 	s.readListings(ctx)
+	if logged.Len() == 0 {
+		t.Fatal("a count in s.othersAsked isn't said")
+	}
 	s.asked.NoCacheRefused.Add(1)
 	s.asked.Aligned.Add(1)
 	s.readListings(ctx)
