@@ -1636,6 +1636,13 @@ func (s *Server) readRules(ctx context.Context) ([]rules.Rule, []rules.Doc, erro
 // held to the API's pushing back): when it can't be read, the groups are
 // placed by what was last read, or on the steps' grid, and it is said once.
 func (s *Server) readListings(ctx context.Context) {
+	// Said once: an API that refused nocache=1 (prom.Counts.NoCacheRefused).
+	if s.asked.Aligned.Load() > 0 && s.alignedSaid.CompareAndSwap(false, true) {
+		s.log.Warn("the history answered a range that starts off the step's grid with points on it (a Thanos query-frontend rounds a range's start to the step: --query-range.align-range-with-step=false stops it); the points of the groups placed off the grid aren't where those groups ran, and their replay isn't to be trusted")
+	}
+	if s.asked.NoCacheRefused.Load() > 0 && s.noCacheSaid.CompareAndSwap(false, true) {
+		s.log.Warn("the history refused the nocache argument (HTTP 400), and is asked without it for the groups placed off the step's grid; a VictoriaMetrics behind it would round such a range to the step, and move the points of those groups")
+	}
 	agent := "lapilli/" + s.cfg.Version
 	ownRules := !s.cfg.Loaded && s.cfg.Grafana == "" && s.ruler == nil && !s.following()
 	if ownRules && s.cfg.RulesPath != "" && s.h != nil {
