@@ -18,6 +18,16 @@
 // second for the first minute of every five; the api's latency, 900 for
 // 20s of every two minutes and 100 to 106 otherwise; a stream, gappy, there
 // for two minutes of every ten.
+//
+// One stream is stamped otherwise: edge, a line a millisecond past its
+// second, at the odd seconds (parity "odd") or the even ones ("even") of the
+// first minute of every two. A group's evaluation is a fraction of a second
+// past a second, over a millisecond: the ruler's query at that time reads the
+// line of the second it is in, and a replay on the second reads the line of
+// the second before (states.md, section 12). The rules over the two (EdgeOdd,
+// EdgeEven, one group) can't both read the same lines at any group's time:
+// whichever parity the group's seconds have, the ruler fires one and the
+// replay on the second the other.
 package main
 
 import (
@@ -139,7 +149,26 @@ func lines(s int64) []stream {
 	if s%600 < 120 {
 		out = append(out, one("gappy", "info", "msg=here"))
 	}
+	if s%120 < 60 {
+		out = append(out, edge(s))
+	}
 	return out
+}
+
+// edgeFraction is the nanoseconds past its second the edge stream's line is
+// stamped: one millisecond, inside the fraction of a second any group runs at
+// unless it runs at under a millisecond (about one in a thousand).
+const edgeFraction = 1_000_000
+
+// edge is the line of the edge stream at second s: in the stream of its
+// parity, a millisecond past the second.
+func edge(s int64) stream {
+	parity := "even"
+	if s%2 == 1 {
+		parity = "odd"
+	}
+	return stream{Stream: map[string]string{"app": "edge", "parity": parity},
+		Values: [][2]string{{fmt.Sprintf("%d%09d", s, edgeFraction), "msg=edge"}}}
 }
 
 func latency(s int64) int64 {

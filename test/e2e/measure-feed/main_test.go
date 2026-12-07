@@ -23,3 +23,49 @@ func TestStamp(t *testing.T) {
 		}
 	}
 }
+
+// The edge stream: a line a millisecond past its second, in the odd stream at
+// odd seconds and the even at even ones, in the first minute of every two,
+// and the other streams as they were, stamped by the fraction.
+func TestEdge(t *testing.T) {
+	fraction.Store(950_000_000)
+	count := func(s int64, app string) (n int, stamps []string, parity []string) {
+		for _, st := range lines(s) {
+			if st.Stream["app"] != app {
+				continue
+			}
+			n += len(st.Values)
+			parity = append(parity, st.Stream["parity"])
+			for _, v := range st.Values {
+				stamps = append(stamps, v[0])
+			}
+		}
+		return n, stamps, parity
+	}
+	// 1794424440 is a multiple of 120: these seconds are in the minute that
+	// has lines, and +60 in the one that has none.
+	for _, c := range []struct {
+		s      int64
+		n      int
+		stamp  string
+		parity string
+	}{
+		{1794424441, 1, "1794424441001000000", "odd"},
+		{1794424442, 1, "1794424442001000000", "even"},
+		{1794424440, 1, "1794424440001000000", "even"},
+	} {
+		n, stamps, parity := count(c.s, "edge")
+		if n != c.n || len(stamps) != 1 || stamps[0] != c.stamp || parity[0] != c.parity {
+			t.Errorf("%d: %d lines %v %v, want %s in %s", c.s, n, stamps, parity, c.stamp, c.parity)
+		}
+	}
+	// None in the minute without.
+	if n, _, _ := count(1794424440+60, "edge"); n != 0 {
+		t.Errorf("%d lines in the second minute", n)
+	}
+	// The shop's info line is still stamped by the fraction, not past the
+	// millisecond.
+	if _, stamps, _ := count(1794424441, "shop"); len(stamps) == 0 || stamps[0] != "1794424441950000000" {
+		t.Errorf("the shop's stamps %v", stamps)
+	}
+}
