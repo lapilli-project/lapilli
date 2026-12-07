@@ -524,7 +524,7 @@ func (n *RuleNotifications) forNothingOff() int {
 
 // notificationsText writes the NOTIFICATIONS table: who each rule's firings
 // reached, worked out.
-func notificationsText(w io.Writer, r *Report) error {
+func notificationsText(w io.Writer, say Say, r *Report) error {
 	n := r.Notifications
 	if n == nil {
 		return nil
@@ -539,7 +539,7 @@ func notificationsText(w io.Writer, r *Report) error {
 		if c.Inhibited > 0 {
 			inhibited = fmt.Sprintf("%.0f%%", 100*float64(c.Inhibited)/float64(rr.Firings))
 			if c.InhibitedBy != "" {
-				inhibited += " by " + Clean(c.InhibitedBy)
+				inhibited = say("%s by %s", inhibited, Clean(c.InhibitedBy))
 			}
 		}
 		row := []string{Clean(rr.Rule), fmt.Sprint(rr.Firings), fmt.Sprint(c.Notified), fmt.Sprint(c.Paged)}
@@ -557,34 +557,44 @@ func notificationsText(w io.Writer, r *Report) error {
 	}
 	fmt.Fprintln(w)
 	if len(rows) > 0 {
-		head := []string{"RULE", "FIRED", "NOTIFIED", "PAGED"}
+		head := []string{say("RULE"), say("FIRED"), say("NOTIFIED"), say("PAGED")}
 		if r.Hours != nil {
-			head = append(head, "PAGED ASLEEP", "PAGED OFF HOURS")
+			head = append(head, say("PAGED ASLEEP"), say("PAGED OFF HOURS"))
 		}
-		head = append(head, "PAGED FOR NOTHING", "INHIBITED", "GROUPED")
+		head = append(head, say("PAGED FOR NOTHING"), say("INHIBITED"), say("GROUPED"))
 		if err := table(w, slices.Insert(rows, 0, head)); err != nil {
 			return err
 		}
 	} else {
-		fmt.Fprintln(w, "No firing has a notification to count.")
+		fmt.Fprintln(w, say("No firing has a notification to count."))
 	}
-	fmt.Fprintf(w, "%s\n", NotificationsSaid)
-	if n.Stopped != "" {
-		fmt.Fprintf(w, "! Pages and notifications %s. The numbers above are marked ? and not to be read: what was worked out before it stopped was %s sent, %d of them pages.\n",
-			notKnown(n.Stopped), plural(n.Notified, "notification", "notifications"), n.Paged)
-	} else {
-		fmt.Fprintf(w, "%s sent for them, %d of them pages (%d on a paging integration), in %s.\n", plural(n.Notified, "notification", "notifications"), n.Paged, n.OnPaging, plural(n.Groups, "group", "groups"))
+	fmt.Fprintln(w, say(NotificationsSaid))
+	switch {
+	case n.Stopped != "" && n.Notified == 1:
+		fmt.Fprintln(w, say("! Pages and notifications not known: the work-out stopped: %s. The numbers above are marked ? and not to be read: what was worked out before it stopped was %d notification sent, %d of them pages.",
+			Clean(n.Stopped), n.Notified, n.Paged))
+	case n.Stopped != "":
+		fmt.Fprintln(w, say("! Pages and notifications not known: the work-out stopped: %s. The numbers above are marked ? and not to be read: what was worked out before it stopped was %d notifications sent, %d of them pages.",
+			Clean(n.Stopped), n.Notified, n.Paged))
+	case n.Notified == 1 && n.Groups == 1:
+		fmt.Fprintln(w, say("%d notification sent for them, %d of them pages (%d on a paging integration), in %d group.", n.Notified, n.Paged, n.OnPaging, n.Groups))
+	case n.Notified == 1:
+		fmt.Fprintln(w, say("%d notification sent for them, %d of them pages (%d on a paging integration), in %d groups.", n.Notified, n.Paged, n.OnPaging, n.Groups))
+	case n.Groups == 1:
+		fmt.Fprintln(w, say("%d notifications sent for them, %d of them pages (%d on a paging integration), in %d group.", n.Notified, n.Paged, n.OnPaging, n.Groups))
+	default:
+		fmt.Fprintln(w, say("%d notifications sent for them, %d of them pages (%d on a paging integration), in %d groups.", n.Notified, n.Paged, n.OnPaging, n.Groups))
 	}
-	fmt.Fprintln(w, "  PAGED counts what rings a phone: on PagerDuty, Opsgenie, VictorOps and incident.io the notification that opens an incident (the repeats and updates of it, on the same integration, update it and aren't pages); on any other paging integration, each.")
+	fmt.Fprintln(w, say("  PAGED counts what rings a phone: on PagerDuty, Opsgenie, VictorOps and incident.io the notification that opens an incident (the repeats and updates of it, on the same integration, update it and aren't pages); on any other paging integration, each."))
 	for _, wn := range n.Warnings {
 		fmt.Fprintf(w, "! %s\n", Clean(wn))
 	}
 	if r.Responses != nil {
-		fmt.Fprintln(w, "  PAGED FOR NOTHING counts pages of firings that weren't useful (what was done about them); without responses, of firings that caught nothing.")
+		fmt.Fprintln(w, say("  PAGED FOR NOTHING counts pages of firings that weren't useful (what was done about them); without responses, of firings that caught nothing."))
 	} else {
-		fmt.Fprintln(w, "  PAGED FOR NOTHING counts pages of firings that caught nothing.")
+		fmt.Fprintln(w, say("  PAGED FOR NOTHING counts pages of firings that caught nothing."))
 	}
-	fmt.Fprintln(w, "  GROUPED counts firings that went out in a notification with other rules' alerts; a notification of several firings counts for each.")
+	fmt.Fprintln(w, say("  GROUPED counts firings that went out in a notification with other rules' alerts; a notification of several firings counts for each."))
 	var pages []string
 	for _, rc := range n.Receivers {
 		if rc.Paging {
@@ -592,9 +602,9 @@ func notificationsText(w io.Writer, r *Report) error {
 		}
 	}
 	if len(pages) > 0 {
-		fmt.Fprintf(w, "Taken as paging: %s.\n", strings.Join(pages, "; "))
+		fmt.Fprintln(w, say("Taken as paging: %s.", strings.Join(pages, "; ")))
 	} else {
-		fmt.Fprintln(w, "No receiver pages: none has an integration of a paging kind, and --paging-receivers matched none.")
+		fmt.Fprintln(w, say("No receiver pages: none has an integration of a paging kind, and --paging-receivers matched none."))
 	}
 	var empty []string
 	for _, rc := range n.Receivers {
@@ -603,7 +613,7 @@ func notificationsText(w io.Writer, r *Report) error {
 		}
 	}
 	if len(empty) > 0 {
-		fmt.Fprintf(w, "Reached, and sends nothing: %s.\n", strings.Join(empty, ", "))
+		fmt.Fprintln(w, say("Reached, and sends nothing: %s.", strings.Join(empty, ", ")))
 	}
 	return nil
 }

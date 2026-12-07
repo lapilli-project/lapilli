@@ -16,8 +16,11 @@ type Outlast struct {
 }
 
 // Text says it, in English.
-func (o Outlast) Text() string {
-	return fmt.Sprintf("Its for (%s) is as long as the %s its condition counts over, or longer: one event alone can never fire it; only events that keep coming for %s will.",
+func (o Outlast) Text() string { return o.textIn(english) }
+
+// textIn is Text said by say.
+func (o Outlast) textIn(say Say) string {
+	return say("Its for (%s) is as long as the %s its condition counts over, or longer: one event alone can never fire it; only events that keep coming for %s will.",
 		Duration(o.For), Duration(o.Window), Duration(o.For))
 }
 

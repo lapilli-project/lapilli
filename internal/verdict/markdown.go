@@ -342,7 +342,7 @@ func (c *Comparison) trackLine() string {
 func mdCatches(cs []Catch, match []string) string {
 	var out []string
 	for _, k := range cs {
-		out = append(out, md(k.Rule, 200, true)+" "+Delay(k.Delay)+k.marksWith(match, dependencyMarkMD))
+		out = append(out, md(k.Rule, 200, true)+" "+Delay(k.Delay)+k.marksWith(match, dependencyMarkMD, english))
 	}
 	return strings.Join(out, ", ")
 }

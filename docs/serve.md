@@ -1025,7 +1025,8 @@ too), and works at 320px and 200% zoom, with no script.
 
 The UI speaks English, Spanish, Japanese and Korean: the browser's
 language, or the one picked at the top of the page; `--lang` picks the
-language of what `serve` posts to Slack and in its reports. Each language is
+language of what `serve` posts to Slack and in its reports, the weekly
+digest's report (its first lines, tables and notes) among them. Each language is
 one file of translations, `internal/serve/i18n/LANG.json`; a test fails if a
 text has none, so a new language can't be left half done. The Spanish and
 Japanese were written with a machine's help, in the plain words SREs use, and
