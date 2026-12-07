@@ -190,8 +190,8 @@ func lokiMacros(expr string, instant bool, step, interval, span time.Duration) s
 
 // Places reads where a Loki ruler runs each of its groups within its
 // interval, from its Prometheus-shaped rules API's answer
-// (/prometheus/api/v1/rules): each group's last evaluation, to the second
-// below, as FromAPI reads a Prometheus's, by the namespace Loki gives as
+// (/prometheus/api/v1/rules): each group's last evaluation, to the
+// millisecond below, as FromAPI reads a Prometheus's, by the namespace Loki gives as
 // the group's file and its name. A group not yet run isn't among them.
 func Places(b []byte) (map[Place]time.Duration, error) {
 	var r struct {
@@ -216,8 +216,7 @@ func Places(b []byte) (map[Place]time.Duration, error) {
 		if !(g.Interval >= 1 && g.Interval < never.Seconds()) || g.LastEvaluation.Year() <= 1970 {
 			continue
 		}
-		iv := int64(g.Interval)
-		out[Place{g.File, g.Name}] = time.Duration((g.LastEvaluation.Unix()%iv+iv)%iv) * time.Second
+		out[Place{g.File, g.Name}] = phaseOf(time.Duration(int64(g.Interval))*time.Second, g.LastEvaluation, false, 0)
 	}
 	return out, nil
 }

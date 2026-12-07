@@ -139,11 +139,12 @@ func hash(layout int, name, file string) uint64 {
 }
 
 // offset is where a group of an interval is placed within it by layout's
-// hash, to the second below: Prometheus's offset is the hash modulo the
-// interval, in nanoseconds.
+// hash, to the millisecond below: Prometheus's offset is the hash modulo the
+// interval, in nanoseconds (EvalTimestamp), and it asks at that time to the
+// millisecond (timestamp.FromTime floors; states.md, section 12).
 func offset(layout int, name, file string, interval time.Duration) time.Duration {
 	ns := time.Duration(hash(layout, name, file) % uint64(interval))
-	return ns / time.Second * time.Second
+	return ns / time.Millisecond * time.Millisecond
 }
 
 // hashLayout is the layout whose hashes the groups' last evaluations
@@ -174,8 +175,10 @@ func (l *Listing) hashLayout() int {
 }
 
 // agrees reports whether where a hash places the group is where it last
-// ran, to the second: the last evaluation is when it started, a moment after
-// the time it was placed at, which may be in the next second.
+// ran, within a second: the last evaluation is when it started, a moment after
+// the time it was placed at, which may be in the next second. (Kept at the
+// second, not the millisecond: it tells a hash layout, and a loaded server's
+// iteration may start well after its time.)
 func (g listed) agrees(placed time.Duration) bool {
 	return (g.phase-placed+g.interval)%g.interval <= time.Second
 }

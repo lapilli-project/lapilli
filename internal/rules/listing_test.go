@@ -189,8 +189,12 @@ func TestHashOfLongPaths(t *testing.T) {
 	}{{127, 0}, {128, 42 * time.Second}, {178, 46 * time.Second}} {
 		file := "/etc/prometheus/rules/" + strings.Repeat("x", c.n-len("/etc/prometheus/rules/"))
 		if c.want != 0 {
-			if got := offset(hashStrings, "g", file, time.Minute); got != c.want {
-				t.Errorf("%d bytes: placed at %s, Prometheus 3 places it at %s", c.n, got, c.want)
+			// Its second is Prometheus 3's; the rest is the hash modulo the
+			// minute in nanoseconds, floored to the millisecond.
+			got := offset(hashStrings, "g", file, time.Minute)
+			ns := time.Duration(hash(hashStrings, "g", file) % uint64(time.Minute))
+			if got/time.Second*time.Second != c.want || got != ns/time.Millisecond*time.Millisecond || got%time.Millisecond != 0 {
+				t.Errorf("%d bytes: placed at %s, Prometheus 3 places it at %s and %s", c.n, got, c.want, ns)
 			}
 		}
 	}
@@ -253,12 +257,17 @@ func TestListingLayoutNeedsEvidence(t *testing.T) {
 // changes at each evaluation, the tag doesn't.
 func TestListingTagIsOfPlaces(t *testing.T) {
 	a := listAPI([4]any{"g", "/f", 60, "2026-11-11T12:30:07Z"})
-	b := listAPI([4]any{"g", "/f", 60, "2026-11-11T12:41:07.5Z"})
+	b := listAPI([4]any{"g", "/f", 60, "2026-11-11T12:41:07.0004Z"})
 	c := listAPI([4]any{"g", "/f", 60, "2026-11-11T12:30:08Z"})
 	la, _ := ReadListing(a)
 	lb, _ := ReadListing(b)
 	lc, _ := ReadListing(c)
 	if la.Tag() != lb.Tag() || la.Tag() == lc.Tag() {
 		t.Errorf("tags %s %s %s", la.Tag(), lb.Tag(), lc.Tag())
+	}
+	// A millisecond is a place now.
+	ld, _ := ReadListing(listAPI([4]any{"g", "/f", 60, "2026-11-11T12:30:07.001Z"}))
+	if ld.Tag() == la.Tag() {
+		t.Errorf("a millisecond past makes no other place: %s", ld.Tag())
 	}
 }

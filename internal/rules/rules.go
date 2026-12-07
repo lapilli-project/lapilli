@@ -76,8 +76,9 @@ type Rule struct {
 	Limit       int
 	// Phase, for a rule read from an API that runs it, is where its group
 	// is placed within its interval, as the group's last evaluation there
-	// says, to the second (vmalert's by its eval_offset and alignment,
-	// FromAPI): it is evaluated at times Phase past a whole number of
+	// says, to the millisecond (Prometheus asks at the millisecond: states.md,
+	// section 12), or as its hash does; vmalert's by its eval_offset and
+	// alignment, to the second (FromAPI): it is evaluated at times Phase past a whole number of
 	// intervals since the Unix epoch, as Prometheus places a group by a
 	// hash of its name and file. Zero when not known.
 	Phase time.Duration
@@ -1692,8 +1693,9 @@ func fromAPI(ctx context.Context, b []byte) ([]Rule, error) {
 	for _, g := range r.Data.Groups {
 		charge := groupCharged(in, g.Name, len(g.Name))
 		// Where the group falls in its interval, from when it last ran: an
-		// evaluation starts just after its time, so this is to the second
-		// below. Before its first evaluation, Prometheus says year 1.
+		// evaluation starts just after its time, so this is that to the
+		// millisecond below. Before its first evaluation, Prometheus
+		// says year 1.
 		phase := phaseOf(secs(g.Interval), g.LastEvaluation, g.Concurrency != nil, g.EvalOffset)
 		for _, x := range g.Rules {
 			if x.Type != "alerting" {
@@ -1726,8 +1728,8 @@ func fromAPI(ctx context.Context, b []byte) ([]Rule, error) {
 }
 
 // phaseOf is where a group of the given interval is placed within it, from
-// when it last ran (the year 1 before its first evaluation), to the second:
-// 0 when that isn't known. vmalert's groups, which say their concurrency
+// when it last ran (the year 1 before its first evaluation), to the
+// millisecond: 0 when that isn't known. vmalert's groups, which say their concurrency
 // (vm), are placed by their eval_offset and alignment instead.
 func phaseOf(interval time.Duration, last time.Time, vm bool, evalOffset float64) time.Duration {
 	iv := int64(interval / time.Second)
@@ -1748,8 +1750,11 @@ func phaseOf(interval time.Duration, last time.Time, vm bool, evalOffset float64
 		}
 		return time.Duration(((time.Time{}.Unix()%iv+off)%iv+iv)%iv) * time.Second
 	case last.Year() > 1970:
-		// In whole seconds: nanoseconds since 1970 overflow past 2262.
-		return time.Duration((last.Unix()%iv+iv)%iv) * time.Second
+		// The whole seconds, and the fraction on to them floored to the
+		// millisecond, which is what Prometheus asks at (timestamp.FromTime,
+		// UnixMilli; states.md, section 12): nanoseconds since 1970
+		// overflow past 2262, so the two are not taken together.
+		return time.Duration((last.Unix()%iv+iv)%iv)*time.Second + time.Duration(last.Nanosecond()/int(time.Millisecond))*time.Millisecond
 	}
 	return 0
 }
