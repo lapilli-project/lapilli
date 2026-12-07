@@ -2763,12 +2763,14 @@ func (s *Server) digestText(ctx context.Context, rep *verdict.Report, spare []st
 	if err != nil {
 		return "", err
 	}
-	return s.digestTextSent(ctx, rep, spare, from, to, team, sent)
+	return s.digestTextSent(ctx, rep, spare, from, to, team, sent, nil)
 }
 
 // digestTextSent is digestText, with what the notifications came to as
 // sent worked it out: a digest's text and what is told of it read it once.
-func (s *Server) digestTextSent(ctx context.Context, rep *verdict.Report, spare []string, from, to time.Time, team *ledger.Team, sent *sentLine) (string, error) {
+// look is its first block as worked out for what is told of it, or nil to
+// work it out here.
+func (s *Server) digestTextSent(ctx context.Context, rep *verdict.Report, spare []string, from, to time.Time, team *ledger.Team, sent *sentLine, look *lookBlock) (string, error) {
 	shown := *rep
 	shown.Rules = slices.Clone(rep.Rules)
 	for i := range shown.Rules {
@@ -2778,19 +2780,20 @@ func (s *Server) digestTextSent(ctx context.Context, rep *verdict.Report, spare 
 	if err := verdict.Text(&report, &shown, s.cfg.Loc); err != nil {
 		return "", err
 	}
-	var id int64
 	var outs string
-	if team != nil {
-		id = team.ID
-	} else {
+	if team == nil {
 		var err error
 		if outs, err = s.outcomesLine(ctx); err != nil {
 			return "", err
 		}
 	}
-	tasks, err := s.tasksLine(ctx, from, to, id)
-	if err != nil {
-		return "", err
+	// What to look at comes first, after the report's first lines
+	// (docs/design/digest.md).
+	if look == nil {
+		var err error
+		if look, err = s.lookBlockOf(ctx, rep, from, to, team, s.cfg.Loc, true); err != nil {
+			return "", err
+		}
 	}
 	// Firings copied in, for everyone's digest; notifications sent, for the
 	// rules in it.
@@ -2869,7 +2872,7 @@ func (s *Server) digestTextSent(ctx context.Context, rep *verdict.Report, spare 
 	head, rest, _ := strings.Cut(report.String(), "\n\n")
 	var b strings.Builder
 	b.WriteString(head + "\n")
-	for _, x := range []string{s.digestLinks(s.cfg.Lang, from, to, team), goals, ed.text(s.cfg.Lang), onLine, episodesLine(s.cfg.Lang, rep), peopleLine(s.cfg.Lang, rep), responsesLine(s.cfg.Lang, rep), rf.refireLine(s.cfg.Lang), rf.deployLine(s.cfg.Lang), mk.text(), line, sent.text(s.cfg.Lang), copiedLine, checkedLine, tasks, outs} {
+	for _, x := range []string{look.Text, s.digestLinks(s.cfg.Lang, from, to, team), goals, ed.text(s.cfg.Lang), onLine, episodesLine(s.cfg.Lang, rep), peopleLine(s.cfg.Lang, rep), responsesLine(s.cfg.Lang, rep), rf.refireLine(s.cfg.Lang), rf.deployLine(s.cfg.Lang), mk.text(), line, sent.text(s.cfg.Lang), copiedLine, checkedLine, outs} {
 		if x != "" {
 			b.WriteString("\n" + x + "\n")
 		}
@@ -3116,13 +3119,20 @@ func (s *Server) tellDigest(ctx context.Context, in digestIn, week string, fresh
 		if err != nil {
 			return err
 		}
-		text, err := s.digestTextSent(ctx, rep, spare, from, to, nil, sent)
+		look, err := s.lookBlockOf(ctx, rep, from, to, nil, s.cfg.Loc, true)
+		if err != nil {
+			return err
+		}
+		text, err := s.digestTextSent(ctx, rep, spare, from, to, nil, sent, look)
 		if err != nil {
 			return err
 		}
 		if webhook {
 			about := digestAbout(rep, text, "", spare)
 			if err := s.aboutMore(ctx, about, rep, from, to, nil, sent); err != nil {
+				return err
+			}
+			if err := s.aboutNumbers(ctx, about, rep, from, to, nil, look, o, own); err != nil {
 				return err
 			}
 			if err := s.aboutGoals(ctx, about, from, nil); err != nil {
@@ -3157,12 +3167,19 @@ func (s *Server) tellDigest(ctx context.Context, in digestIn, week string, fresh
 		if err != nil {
 			return err
 		}
-		text, err := s.digestTextSent(ctx, part, mine, from, to, &t, sent)
+		look, err := s.lookBlockOf(ctx, part, from, to, &t, s.cfg.Loc, true)
+		if err != nil {
+			return err
+		}
+		text, err := s.digestTextSent(ctx, part, mine, from, to, &t, sent, look)
 		if err != nil {
 			return err
 		}
 		about := digestAbout(part, text, t.Name, mine)
 		if err := s.aboutMore(ctx, about, part, from, to, &t, sent); err != nil {
+			return err
+		}
+		if err := s.aboutNumbers(ctx, about, part, from, to, &t, look, o, own); err != nil {
 			return err
 		}
 		if err := s.aboutGoals(ctx, about, from, &t); err != nil {
@@ -3202,16 +3219,6 @@ func (s *Server) prune(ctx context.Context) error {
 		return err
 	}
 	return s.l.SetMeta(ctx, "pruned", today)
-}
-
-// tasksLine says, for the digest, how the follow-ups stand, of a team's or
-// of everyone's: open, overdue, and done in the week.
-func (s *Server) tasksLine(ctx context.Context, from, to time.Time, team int64) (string, error) {
-	open, late, done, err := s.l.TeamTaskCounts(ctx, from, to, team)
-	if err != nil || open+done == 0 {
-		return "", err
-	}
-	return tr(s.cfg.Lang, "Tasks: %d open, %d overdue, %d done in the week.", open, late, done), nil
 }
 
 // tellDue tells what is told once as the leader comes round to it: tasks

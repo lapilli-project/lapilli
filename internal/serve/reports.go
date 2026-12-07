@@ -306,6 +306,11 @@ func (s *Server) buildReport(ctx context.Context, r ledger.Scheduled, team *ledg
 		var nums any
 		var err error
 		switch sec {
+		case "look":
+			var lk *lookBlock
+			if lk, err = s.lookBlockOf(ctx, rep, from, to, team, loc, false); err == nil {
+				line, nums = lk.Text, lk.Nums
+			}
 		case "summary":
 			line, nums, err = s.summarySection(rep, before)
 		case "goals":
@@ -514,6 +519,13 @@ func (s *Server) noiseSection(rep *verdict.Report, from, to time.Time, loc *time
 	return line, nums, nil
 }
 
+// nearChange is a rule that nearly caught an incident, and the change that
+// would have caught it.
+type nearChange struct {
+	Rule   string `json:"rule"`
+	Change string `json:"change"`
+}
+
 // missedIncident is an incident no alert caught, as a report tells of it.
 type missedIncident struct {
 	ID    string    `json:"id"`
@@ -521,49 +533,89 @@ type missedIncident struct {
 	Start time.Time `json:"start"`
 	// Nearly are the rules that nearly caught it, as last looked for.
 	Nearly []string `json:"nearly"`
+	// NearMisses are the same rules, each with the change that would have
+	// caught it.
+	NearMisses []nearChange `json:"near_misses"`
 	// FiredAfter are the rules that fired once it was over, their condition
 	// having held in it: its alert, too late (ledger.LateOf).
 	FiredAfter []string `json:"fired_after,omitempty"`
+}
+
+// missedData is a span's incidents, and those among them no alert caught.
+type missedData struct {
+	Incidents, OnlyNoisy int
+	Missed               []missedIncident
+	// NearRules is how many rules nearly caught the incidents missed.
+	NearRules int
+	LateCut   bool
+}
+
+// nums are the data as the section missed gives them; the missed incidents
+// past keep are left out of them, and how many in more (0 for all).
+func (m missedData) nums(keep int) map[string]any {
+	missed := m.Missed
+	nums := map[string]any{"incidents": m.Incidents, "only_noisy": m.OnlyNoisy, "near_misses": m.NearRules}
+	if keep > 0 && len(missed) > keep {
+		nums["more"] = len(missed) - keep
+		missed = missed[:keep]
+	}
+	nums["missed"] = orNoneOf(missed)
+	if m.LateCut {
+		// Past what one read looks at, a missed incident's fired_after
+		// may be none.
+		nums["late_cut"] = true
+	}
+	return nums
+}
+
+// missedDataOf are the incidents that started in the span, those no alert
+// caught, and the rules that nearly caught each, as the near misses kept
+// have them.
+func (s *Server) missedDataOf(ctx context.Context, rep *verdict.Report, from, to time.Time) (missedData, error) {
+	near, err := s.nearKept(ctx, from, to)
+	if err != nil {
+		return missedData{}, err
+	}
+	md := missedData{LateCut: rep.LateCut}
+	rules := map[string]bool{}
+	for _, in := range rep.Incidents {
+		if in.Start.Before(from) || !in.Start.Before(to) {
+			continue
+		}
+		md.Incidents++
+		if in.OnlyNoisy() {
+			md.OnlyNoisy++
+		}
+		if !in.Missed() || in.Unreplayed {
+			continue // not missed, or before what was replayed
+		}
+		m := missedIncident{ID: in.ID, Title: in.Title, Start: in.Start.UTC(), Nearly: []string{}, NearMisses: []nearChange{}}
+		for _, nm := range near {
+			if nm.Incident == in.ID && !slices.Contains(m.Nearly, nm.Rule) {
+				m.Nearly = append(m.Nearly, nm.Rule)
+				m.NearMisses = append(m.NearMisses, nearChange{Rule: nm.Rule, Change: nm.Change()})
+				rules[nm.Rule] = true
+			}
+		}
+		for _, c := range in.FiredAfter {
+			m.FiredAfter = append(m.FiredAfter, c.Rule)
+		}
+		md.Missed = append(md.Missed, m)
+	}
+	md.NearRules = len(rules)
+	return md, nil
 }
 
 // missedSection: the incidents that started in the span with no alert, and
 // the rules that nearly caught each, as the near misses kept have them.
 func (s *Server) missedSection(ctx context.Context, rep *verdict.Report, from, to time.Time, loc *time.Location) (string, any, error) {
 	l := s.cfg.Lang
-	near, err := s.nearKept(ctx, from, to)
+	md, err := s.missedDataOf(ctx, rep, from, to)
 	if err != nil {
 		return "", nil, err
 	}
-	var missed []missedIncident
-	n, onlyNoisy := 0, 0
-	for _, in := range rep.Incidents {
-		if in.Start.Before(from) || !in.Start.Before(to) {
-			continue
-		}
-		n++
-		if in.OnlyNoisy() {
-			onlyNoisy++
-		}
-		if !in.Missed() || in.Unreplayed {
-			continue // not missed, or before what was replayed
-		}
-		m := missedIncident{ID: in.ID, Title: in.Title, Start: in.Start.UTC(), Nearly: []string{}}
-		for _, nm := range near {
-			if nm.Incident == in.ID && !slices.Contains(m.Nearly, nm.Rule) {
-				m.Nearly = append(m.Nearly, nm.Rule)
-			}
-		}
-		for _, c := range in.FiredAfter {
-			m.FiredAfter = append(m.FiredAfter, c.Rule)
-		}
-		missed = append(missed, m)
-	}
-	nums := map[string]any{"incidents": n, "missed": orNoneOf(missed), "only_noisy": onlyNoisy}
-	if rep.LateCut {
-		// Past what one read looks at, a missed incident's fired_after
-		// may be none.
-		nums["late_cut"] = true
-	}
+	n, missed := md.Incidents, md.Missed
+	nums := md.nums(0)
 	switch {
 	case n == 0:
 		return tr(l, "No incidents."), nums, nil

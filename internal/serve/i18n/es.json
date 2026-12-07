@@ -4057,5 +4057,13 @@
  "Also caught by": "También detectado por",
  "%d more rows are left out.": "Se omiten %d filas más.",
  "Looked at for room: %d incidents the rule still catches; %d have little room as proposed, %d had little room before too (not listed).": "Se revisó el margen de %d incidentes que la regla aún detecta; %d tienen poco margen con lo propuesto y %d ya lo tenían antes (no listados).",
- "The room wasn't worked out in time for every incident.": "El margen no se calculó a tiempo para todos los incidentes."
+ "The room wasn't worked out in time for every incident.": "El margen no se calculó a tiempo para todos los incidentes.",
+ "What to look at:": "Qué revisar:",
+ "Missed: %s": "No detectado: %s",
+ "Impact windows to decide: %d, the last four weeks.": "Ventanas de impacto por decidir: %d, las últimas cuatro semanas.",
+ "Nothing to look at this week.": "Nada que revisar esta semana.",
+ "Nothing to look at in the span.": "Nada que revisar en el periodo.",
+ "#%d %s (due %s, overdue)": "#%d %s (vence %s, vencida)",
+ "#%d %s (due %s)": "#%d %s (vence %s)",
+ "What to look at first: the overview's list, the incidents no alert caught, the windows to decide and the tasks.": "Qué mirar primero: la lista de la vista general, los incidentes que ninguna alerta detectó, las ventanas por decidir y las tareas."
 }
