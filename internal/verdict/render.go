@@ -140,11 +140,29 @@ func TextIn(w io.Writer, r *Report, loc *time.Location, say Say) error {
 	if len(fired) > 0 {
 		fmt.Fprintln(w)
 		sev := slices.ContainsFunc(fired, func(rr RuleResult) bool { return rr.Severity != "" })
-		rows := [][]string{withSeverity(sev, say("RULE"), say("SEVERITY"), say("FIRED"), say("○ CAUGHT"), say("● NOTHING"), say("PRECISION"), say("REFIRED"))}
+		// ● NOTHING counts the firings judged that caught nothing: those
+		// not judged (Unjudged, of Black) are ? NOT JUDGED beside it, when
+		// a rule has any. With nothing judged, neither says anything.
+		unj := !r.NoRecord && slices.ContainsFunc(fired, func(rr RuleResult) bool { return rr.Unjudged > 0 })
+		head := []string{say("FIRED")}
+		if !r.NoRecord {
+			head = append(head, say("○ CAUGHT"), say("● NOTHING"))
+			if unj {
+				head = append(head, say("? NOT JUDGED"))
+			}
+			head = append(head, say("PRECISION"))
+		}
+		rows := [][]string{withSeverity(sev, say("RULE"), say("SEVERITY"), append(head, say("REFIRED"))...)}
 		for _, rr := range fired {
-			share := PrecisionText(rr)
-			rows = append(rows, withSeverity(sev, Clean(rr.Rule), orDash(Clean(rr.Severity)), fmt.Sprint(rr.Firings), fmt.Sprint(rr.White),
-				fmt.Sprint(rr.Black), share, fmt.Sprint(rr.Refired)))
+			cells := []string{fmt.Sprint(rr.Firings)}
+			if !r.NoRecord {
+				cells = append(cells, fmt.Sprint(rr.White), fmt.Sprint(judgedNothing(rr)))
+				if unj {
+					cells = append(cells, fmt.Sprint(rr.Unjudged))
+				}
+				cells = append(cells, PrecisionText(rr))
+			}
+			rows = append(rows, withSeverity(sev, Clean(rr.Rule), orDash(Clean(rr.Severity)), append(cells, fmt.Sprint(rr.Refired))...))
 		}
 		if err := table(w, rows); err != nil {
 			return err
@@ -709,16 +727,25 @@ func nearMissesWith(w io.Writer, say Say, nms []NearMiss, stones bool) error {
 	} else {
 		fmt.Fprintln(w, "\n"+say("Rules that nearly caught it: their condition held, but not for their \"for\", or fired too late; or their value came within a fifth of their threshold."))
 	}
+	// ● NOTHING is the firings judged that caught nothing; ? NOT JUDGED,
+	// when any side has some, those counted and not judged.
+	unj := stones && slices.ContainsFunc(nms, func(nm NearMiss) bool {
+		return nm.Before.Unjudged > 0 || nm.After != nil && nm.After.Unjudged > 0
+	})
 	header := []string{say("INCIDENT"), say("RULE"), say("HELD"), say("CHANGE"), say("WOULD FIRE"), say("FIRED"), say("● NOTHING")}
+	if unj {
+		header = append(header, say("? NOT JUDGED"))
+	}
 	if !stones {
 		header = header[1:5]
 	}
 	rows := [][]string{header}
 	for _, nm := range nms {
-		fired, black := "–", "–"
+		fired, black, unjudged := "–", "–", "–"
 		if nm.After != nil {
 			fired = fmt.Sprintf("%d → %d", nm.Before.Firings, nm.After.Firings)
-			black = fmt.Sprintf("%d → %d", nm.Before.Black, nm.After.Black)
+			black = fmt.Sprintf("%d → %d", judgedNothing(nm.Before), judgedNothing(*nm.After))
+			unjudged = fmt.Sprintf("%d → %d", nm.Before.Unjudged, nm.After.Unjudged)
 		}
 		held := say("%s from %s", Duration(nm.Held), Delay(nm.From))
 		change := "for " + Duration(nm.For) + " → " + Duration(nm.NewFor)
@@ -737,6 +764,9 @@ func nearMissesWith(w io.Writer, say Say, nms []NearMiss, stones bool) error {
 			rule += " (" + dependencyMarkIn(say, nm.Dependency) + ")"
 		}
 		row := []string{Clean(nm.Incident), rule, held, Clean(change), Delay(nm.Delay), fired, black}
+		if unj {
+			row = append(row, unjudged)
+		}
 		if !stones {
 			row = row[1:5]
 		}
@@ -800,6 +830,10 @@ func historyOf(say Say, source string) string {
 	}
 	return say("the history copied in under %s", Clean(source))
 }
+
+// judgedNothing is a rule's firings judged that caught nothing: its black
+// ones but those not judged, which Black counts too.
+func judgedNothing(rr RuleResult) int { return max(0, rr.Black-rr.Unjudged) }
 
 // withSeverity is a row, without its severity cell when no rule has one.
 func withSeverity(sev bool, rule, severity string, rest ...string) []string {
@@ -1119,7 +1153,7 @@ func Prometheus(w io.Writer, r *Report, now time.Time) error {
 			b.WriteString(l + "\n")
 		}
 	}
-	var fired, caught, nothing, refired, incidents, first, alone, hours, episodes, episodesCaught, action, responses, actionable, notified, paged []string
+	var fired, caught, nothing, unjudged, refired, incidents, first, alone, hours, episodes, episodesCaught, action, responses, actionable, notified, paged []string
 	for _, rr := range r.Rules {
 		if rr.Unsupported != "" && !rr.ByHistory() {
 			continue
@@ -1135,6 +1169,7 @@ func Prometheus(w io.Writer, r *Report, now time.Time) error {
 		fired = append(fired, fmt.Sprintf("lapilli_rule_firings%s %d", l, rr.Firings))
 		caught = append(caught, fmt.Sprintf("lapilli_rule_caught%s %d", l, rr.White))
 		nothing = append(nothing, fmt.Sprintf("lapilli_rule_nothing%s %d", l, rr.Black))
+		unjudged = append(unjudged, fmt.Sprintf("lapilli_rule_unjudged%s %d", l, rr.Unjudged))
 		refired = append(refired, fmt.Sprintf("lapilli_rule_refired%s %d", l, rr.Refired))
 		incidents = append(incidents, fmt.Sprintf("lapilli_rule_incidents%s %d", l, rr.Incidents))
 		first = append(first, fmt.Sprintf("lapilli_rule_incidents_first%s %d", l, rr.First))
@@ -1174,6 +1209,7 @@ func Prometheus(w io.Writer, r *Report, now time.Time) error {
 	family("lapilli_rule_firings", "Times the rule fired in the period.", fired)
 	family("lapilli_rule_caught", "Firings that caught an incident (white stones).", caught)
 	family("lapilli_rule_nothing", "Firings with no incident (black stones).", nothing)
+	family("lapilli_rule_unjudged", "Firings of lapilli_rule_nothing that were not judged: no incident was recorded at their time.", unjudged)
 	family("lapilli_rule_refired", "Firings that came soon after the same alert resolved.", refired)
 	family("lapilli_rule_incidents", "Incidents the rule caught.", incidents)
 	family("lapilli_rule_episodes", "Episodes of the rule's firings: one problem, its alerts of the same match labels overlapping or re-firing within a day.", episodes)

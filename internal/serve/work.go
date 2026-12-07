@@ -2964,11 +2964,12 @@ func responsesLine(l string, rep *verdict.Report) string {
 }
 
 func digestAbout(rep *verdict.Report, text, team string, spare []string) map[string]any {
-	firings, white := 0, 0
+	firings, white, unjudged := 0, 0, 0
 	noisy, silent := []string{}, 0
 	for _, r := range rep.Rules {
 		firings += r.Firings
 		white += r.White
+		unjudged += r.Unjudged
 		if r.Noisy {
 			noisy = append(noisy, r.Rule)
 		}
@@ -2999,7 +3000,7 @@ func digestAbout(rep *verdict.Report, text, team string, spare []string) map[str
 	if spare == nil {
 		spare = []string{}
 	}
-	about := map[string]any{"from": rep.From.UTC(), "to": rep.To.UTC(), "firings": firings, "caught": white, "nothing": firings - white,
+	about := map[string]any{"from": rep.From.UTC(), "to": rep.To.UTC(), "firings": firings, "caught": white, "nothing": firings - white, "unjudged": unjudged,
 		"never_fired": silent, "incidents": len(rep.Incidents), "missed": missed, "only_noisy": onlyNoisy,
 		"noisy_rules": noisy, "spare_rules": spare, "suggestions": suggestions,
 		// With no record, no rule is noisy: what the firings of those that

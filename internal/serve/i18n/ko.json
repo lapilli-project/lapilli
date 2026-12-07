@@ -4283,5 +4283,8 @@
  "! %d rules couldn't be replayed, and are left out of what follows:": "! 규칙 %d개를 백테스트하지 못해서, 아래 내용에서 뺐어요:",
  "  and %d more, listed below": "  외 %d개는 아래에 있어요",
  "  and %d more, all in --json": "  외 %d개는 모두 --json에 있어요",
- "? NOT JUDGED": "? 판정 안 됨"
+ "? NOT JUDGED": "? 판정 안 됨",
+ "Firings: %d; %d caught something, %d caught nothing, %d not judged; precision %s. The span before: %d; %d, %d, %d; %s.": "알림 %d건: 정탐 %d건, 오탐 %d건, 판정 안 됨 %d건, 정탐률 %s. 직전 기간: %d건, 정탐 %d건, 오탐 %d건, 판정 안 됨 %d건, %s.",
+ "%s (1 firing, %d caught nothing, %d not judged)": "%s (알림 1건, 오탐 %d건, 판정 안 됨 %d건)",
+ "%s (%d firings, %d caught nothing, %d not judged)": "%s (알림 %d건, 오탐 %d건, 판정 안 됨 %d건)"
 }

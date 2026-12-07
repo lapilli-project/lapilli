@@ -4283,5 +4283,8 @@
  "! %d rules couldn't be replayed, and are left out of what follows:": "! %d reglas no se pudieron reproducir, y se dejan fuera de lo que sigue:",
  "  and %d more, listed below": "  y %d más, listadas abajo",
  "  and %d more, all in --json": "  y %d más, todas en --json",
- "? NOT JUDGED": "? Sin juzgar"
+ "? NOT JUDGED": "? Sin juzgar",
+ "Firings: %d; %d caught something, %d caught nothing, %d not judged; precision %s. The span before: %d; %d, %d, %d; %s.": "Disparos: %d; %d detectaron algo, %d no detectaron nada, %d sin juzgar; precisión %s. El periodo anterior: %d; %d, %d, %d; %s.",
+ "%s (1 firing, %d caught nothing, %d not judged)": "%s (1 disparo, %d no detectó nada, %d sin juzgar)",
+ "%s (%d firings, %d caught nothing, %d not judged)": "%s (%d disparos, %d no detectaron nada, %d sin juzgar)"
 }

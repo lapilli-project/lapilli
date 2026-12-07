@@ -43,7 +43,8 @@ now. See [Before a change is merged](compare.md) and
 
 A firing that caught no incident: nothing was wrong, as far as the record
 says. One with no record to judge it by is counted among the black stones
-(● NOTHING) but not judged. See
+(`black` in the JSON; `? NOT JUDGED`, not `● NOTHING`, in the text) but
+not judged. See
 [The numbers](numbers.md#a-white-or-a-black-stone).
 
 ### Caught

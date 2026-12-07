@@ -4283,5 +4283,8 @@
  "! %d rules couldn't be replayed, and are left out of what follows:": "! ルール %d 件をバックテストできなかったため、以下から除きました:",
  "  and %d more, listed below": "  ほか %d 件は下に一覧があります",
  "  and %d more, all in --json": "  ほか %d 件はすべて --json にあります",
- "? NOT JUDGED": "? 判定なし"
+ "? NOT JUDGED": "? 判定なし",
+ "Firings: %d; %d caught something, %d caught nothing, %d not judged; precision %s. The span before: %d; %d, %d, %d; %s.": "発火 %d 件: 検知あり %d 件、検知なし %d 件、判定なし %d 件、適合率 %s。前の期間: %d 件、検知あり %d 件、検知なし %d 件、判定なし %d 件、%s。",
+ "%s (1 firing, %d caught nothing, %d not judged)": "%s（発火 1 件、検知なし %d 件、判定なし %d 件）",
+ "%s (%d firings, %d caught nothing, %d not judged)": "%s（発火 %d 件、検知なし %d 件、判定なし %d 件）"
 }
