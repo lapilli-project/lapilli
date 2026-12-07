@@ -2775,7 +2775,8 @@ func (s *Server) digestTextSent(ctx context.Context, rep *verdict.Report, spare 
 		shown.Rules[i].Spare = false // said over twelve weeks, below
 	}
 	var report bytes.Buffer
-	if err := verdict.Text(&report, &shown, s.cfg.Loc); err != nil {
+	say := func(f string, a ...any) string { return tr(s.cfg.Lang, f, a...) }
+	if err := verdict.TextIn(&report, &shown, s.cfg.Loc, say); err != nil {
 		return "", err
 	}
 	var id int64

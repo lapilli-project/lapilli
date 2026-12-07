@@ -388,7 +388,7 @@ func (v *IncidentView) Text(w io.Writer, loc *time.Location) error {
 	for i, nm := range v.NearMisses {
 		nms[i] = nm.NearMiss
 	}
-	if err := nearMissesWith(w, nms, false); err != nil {
+	if err := nearMissesWith(w, english, nms, false); err != nil {
 		return err
 	}
 	return roomLines(w, v.Rooms, v.Barely, v.RoomsCut && len(v.CaughtBy) > 0)
