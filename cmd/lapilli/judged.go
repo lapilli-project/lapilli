@@ -80,7 +80,8 @@ func (f *verdictFlags) judgeFromHistory(ctx context.Context, known []rules.Rule,
 		why   string
 	}{{passed, "which passed over changes of them, or doesn't tell their alerts apart"},
 		{j.Unlisted, "as Grafana's list of its rules gives them no id it names them by: it lists them no more, under another title (renamed since they were read), twice, or with an id another rule has too"},
-		{j.Shared, "which gives their name to another of Grafana's rules too, and doesn't say which fired"}} {
+		{j.Shared, "which gives their name to another of Grafana's rules too, and doesn't say which fired"},
+		{j.Over, "whose own changes in it are past what lapilli reads of the history alone (docs/design/grafanajudged.md)"}} {
 		if len(c.names) == 0 {
 			continue
 		}
@@ -94,7 +95,7 @@ func (f *verdictFlags) judgeFromHistory(ctx context.Context, known []rules.Rule,
 	}
 	judged := map[string]bool{}
 	for _, r := range rs {
-		if !slices.Contains(j.Unsure, r.Name) && !slices.Contains(j.Shared, r.Name) {
+		if !slices.Contains(j.Unsure, r.Name) && !slices.Contains(j.Shared, r.Name) && !slices.Contains(j.Over, r.Name) {
 			judged[r.Name] = true
 		}
 	}

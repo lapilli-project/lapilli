@@ -126,8 +126,10 @@ func TestGrafanaJudgedBounds(t *testing.T) {
 	MaxChanges = 100
 	rs := []rules.Rule{{Name: "Many pods", UID: "u", Unsupported: "its condition reads a mysql data source: only PromQL and LogQL are replayed"}}
 	j, err := h.Judge(context.Background(), HistoryAnnotations, rs, nil, nil, c.read, c.to)
-	if !errors.Is(err, ErrTooManyChanges) || !errors.Is(err, ErrUnusable) || len(j.Firings) != 0 {
-		t.Fatalf("%d firings, %v", len(j.Firings), err)
+	// Read again alone, the rule's own changes are past the bound too: it
+	// is left out alone, not an error (TestGrafanaJudgedApart).
+	if err != nil || len(j.Firings) != 0 || len(j.Over)+len(j.Unsure) != 1 {
+		t.Fatalf("%d firings, over %v, unsure %v, %v", len(j.Firings), j.Over, j.Unsure, err)
 	}
 }
 
@@ -403,8 +405,11 @@ func TestGrafanaJudgedListWithinBounds(t *testing.T) {
 		was := historyRequests
 		t.Cleanup(func() { historyRequests = was })
 		historyRequests = 1 // the history's one page
-		if j, err := judge(h); !errors.Is(err, ErrTooManyChanges) || len(j.Firings) != 0 {
-			t.Errorf("%d firings, %v", len(j.Firings), err)
+		// The list past what the read leaves of the bounds fails the read
+		// of every rule's changes; the rule's own read, the list asked
+		// within the whole of the bounds, judges it.
+		if j, err := judge(h); err != nil || len(j.Firings) != 1 || len(j.Over) != 0 {
+			t.Errorf("%d firings, over %v, %v", len(j.Firings), j.Over, err)
 		}
 	})
 	t.Run("bytes", func(t *testing.T) {
@@ -416,8 +421,11 @@ func TestGrafanaJudgedListWithinBounds(t *testing.T) {
 		was := historyBytes
 		t.Cleanup(func() { historyBytes = was })
 		historyBytes = int64(len(page)) + 10 // the history's page, and not the list
-		if j, err := judge(h); !errors.Is(err, ErrTooManyChanges) || len(j.Firings) != 0 {
-			t.Errorf("%d firings, %v", len(j.Firings), err)
+		// The list past what the read leaves of the bounds fails the read
+		// of every rule's changes; the rule's own read, the list asked
+		// within the whole of the bounds, judges it.
+		if j, err := judge(h); err != nil || len(j.Firings) != 1 || len(j.Over) != 0 {
+			t.Errorf("%d firings, over %v, %v", len(j.Firings), j.Over, err)
 		}
 		historyBytes = was
 		if j, err := judge(h); err != nil || firingsOf(j.Firings) != "Orders slow map[service:orders] 07:01-07:09" {

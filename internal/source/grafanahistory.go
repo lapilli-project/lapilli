@@ -228,6 +228,22 @@ func (g GrafanaHistory) Read(ctx context.Context, where string, from, to time.Ti
 // the same labels are two, told apart by what the history says of each
 // change's rule (firing.RuleOf), which each change then carries.
 func (g GrafanaHistory) read(ctx context.Context, where string, from, to time.Time, apart bool) ([]firing.Transition, HistoryRead, error) {
+	return g.readScoped(ctx, where, from, to, apart, historyScope{})
+}
+
+// historyScope narrows a read to one rule's changes, and holds it to less
+// than the reader's bounds of requests and bytes: query is added to each
+// request (Grafana's own filter, alertId in annotations, ruleUID in Loki),
+// requests and bytes, where more than zero, replace historyRequests and
+// historyBytes. The other bounds are the reader's, for the read alone.
+type historyScope struct {
+	query    url.Values
+	requests int
+	bytes    int64
+}
+
+// readScoped is read, within scope.
+func (g GrafanaHistory) readScoped(ctx context.Context, where string, from, to time.Time, apart bool, scope historyScope) ([]firing.Transition, HistoryRead, error) {
 	var read func(context.Context, *prom.Client, time.Time, time.Time, *historyPages) error
 	switch where {
 	case HistoryAnnotations:
@@ -240,6 +256,13 @@ func (g GrafanaHistory) read(ctx context.Context, where string, from, to time.Ti
 	c := g.client()
 	p := newHistoryPages(where, from, to)
 	p.apart = apart
+	p.filter = scope.query
+	if scope.requests > 0 {
+		p.maxRequests = scope.requests
+	}
+	if scope.bytes > 0 {
+		p.maxBytes = scope.bytes
+	}
 	for a := from; a.Before(to) || a.Equal(from); a = a.Add(historySpan) {
 		b := a.Add(historySpan)
 		if b.After(to) {
@@ -311,6 +334,12 @@ type historyPages struct {
 	// apart says an alert is told apart by its rule too, as the history
 	// says it (firing.RuleOf).
 	apart bool
+	// filter is added to each request's query; maxRequests and maxBytes are
+	// how many requests and bytes of answers the read takes at most
+	// (historyScope).
+	filter      url.Values
+	maxRequests int
+	maxBytes    int64
 	// labels is what the labels of the alerts kept take, near enough;
 	// read the answers' bytes, and asked the requests.
 	labels int64
@@ -333,7 +362,16 @@ type keptChange struct {
 
 func newHistoryPages(where string, from, to time.Time) *historyPages {
 	return &historyPages{where: where, from: from, to: to, alerts: map[[32]byte]*keptAlert{}, states: map[string]string{},
-		seenIDs: map[int64]struct{}{}, seenKeys: map[[16]byte]struct{}{}, bad: map[[32]byte]bool{}, unsure: map[passedOf]bool{}}
+		seenIDs: map[int64]struct{}{}, seenKeys: map[[16]byte]struct{}{}, bad: map[[32]byte]bool{}, unsure: map[passedOf]bool{},
+		maxRequests: historyRequests, maxBytes: historyBytes}
+}
+
+// query is q with the filter of the read added.
+func (p *historyPages) query(q url.Values) string {
+	for k, v := range p.filter {
+		q[k] = v
+	}
+	return q.Encode()
 }
 
 // tooMuch is the error of a read past its bounds.
@@ -509,8 +547,8 @@ func historyAlert(rule string, labels map[string]string) ([32]byte, bool) {
 // gives the answer and the limit asked with.
 func (p *historyPages) page(ctx context.Context, c *prom.Client, path func(limit int) string, limit int, what string) ([]byte, int, error) {
 	for {
-		if p.asked++; p.asked > historyRequests {
-			return nil, 0, p.tooMuch(fmt.Sprintf("more than %d requests", historyRequests))
+		if p.asked++; p.asked > p.maxRequests {
+			return nil, 0, p.tooMuch(fmt.Sprintf("more than %d requests", p.maxRequests))
 		}
 		body, err := c.Get(ctx, path(limit), historyBody)
 		if errors.Is(err, prom.ErrTooLarge) && limit > minHistoryPage {
@@ -522,8 +560,8 @@ func (p *historyPages) page(ctx context.Context, c *prom.Client, path func(limit
 		}
 		// Pages that each hold one change not seen, or are asked again
 		// and again, can't go on for ever.
-		if p.read += int64(len(body)); p.read > historyBytes {
-			return nil, 0, p.tooMuch(fmt.Sprintf("more than %d MiB of answers", historyBytes>>20))
+		if p.read += int64(len(body)); p.read > p.maxBytes {
+			return nil, 0, p.tooMuch(fmt.Sprintf("more than %d bytes of answers", p.maxBytes))
 		}
 		return body, limit, nil
 	}
@@ -590,7 +628,7 @@ func readAnnotations(ctx context.Context, c *prom.Client, from, to time.Time, p 
 	return p.pages(ctx, c, to.UnixMilli(), func(until int64, n int) string {
 		q := url.Values{"type": {"alert"}, "from": {strconv.FormatInt(from.UnixMilli(), 10)},
 			"to": {strconv.FormatInt(until, 10)}, "limit": {strconv.Itoa(n)}}
-		return "/api/annotations?" + q.Encode()
+		return "/api/annotations?" + p.query(q)
 	}, func(body []byte) ([]int64, error) {
 		var items []annotation
 		if err := json.Unmarshal(body, &items); err != nil {
@@ -706,7 +744,7 @@ func readLokiHistory(ctx context.Context, c *prom.Client, from, to time.Time, p 
 	}
 	return p.pages(ctx, c, until, func(until int64, n int) string {
 		q := url.Values{"from": {strconv.FormatInt(from.Unix(), 10)}, "to": {strconv.FormatInt(until, 10)}, "limit": {strconv.Itoa(n)}}
-		return "/api/v1/rules/history?" + q.Encode()
+		return "/api/v1/rules/history?" + p.query(q)
 	}, func(body []byte) ([]int64, error) {
 		times, lines, err := lokiFrame(body)
 		if err != nil {

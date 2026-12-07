@@ -7,7 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"net/url"
 	"slices"
+	"strconv"
 	"time"
 
 	"lapilli.dev/internal/firing"
@@ -40,6 +42,11 @@ type FromHistory struct {
 	// as the history names it, another of Grafana's rules has too, where it
 	// doesn't say which of them fired.
 	Unsure, Unlisted, Shared []string
+	// Over are the rules, by name, the history is read of alone, because
+	// the read of every rule's changes was past the reader's bounds, whose
+	// own read was past its share of them or a bound: judged by none of
+	// it, as the others are (Judge). Sorted.
+	Over []string
 	// Passed is how many changes the read passed over, past what is read
 	// of one (HistoryRead.Passed).
 	Passed int
@@ -106,11 +113,121 @@ func sharedNames(where string, rs, all []rules.Rule) map[string]bool {
 // is its rule's, which fired nothing of it, whoever else has it. A read
 // past its bounds fails, as ErrTooManyChanges, and one whose answers can't
 // be used, as ErrUnusable: none of rs is judged then.
+//
+// A read past the bounds of the reader, which takes every Grafana rule's
+// changes, the many rules Lapilli replays among them, is read again for
+// each rule of rs alone (judgeApart): see there.
 func (g GrafanaHistory) Judge(ctx context.Context, where string, rs, all, ever []rules.Rule, from, to time.Time) (FromHistory, error) {
 	ts, read, err := g.read(ctx, where, from, to, true)
-	if err != nil {
+	if err == nil {
+		var j FromHistory
+		if j, err = g.judgeRead(ctx, where, rs, all, ever, ts, read, from); err == nil {
+			return j, nil
+		}
+	}
+	if !errors.Is(err, ErrTooManyChanges) {
 		return FromHistory{}, err
 	}
+	return g.judgeApart(ctx, where, rs, all, ever, from, to)
+}
+
+// judgeApart judges each rule of rs by a read of its own changes alone
+// over [from, to], where the read of every rule's changes was past the
+// bounds: one noisy rule anywhere, one Lapilli judges by nothing among
+// them, would leave every rule of rs unjudged. The changes are asked for
+// by the rule: in annotations by its id in Grafana's database (alertId,
+// from ruleIDs, asked first within the whole of the reader's bounds, once),
+// in Loki by its uid (ruleUID); a rule with none is unsure, and in
+// annotations unlisted too, as Judge says. Each read is held to the
+// reader's bounds of changes, alerts, labels, changes told apart and an
+// answer's size, and its requests and bytes to an equal share of those of
+// the reader, no less than one page of each span of the period: a rule
+// whose read is past them is Over, left out alone, and the others are
+// judged, each as Judge judges a rule (judgeRead, rs the rule alone). None
+// is judged where all are Over, which is a result, not an error. Any other
+// error is the read's.
+//
+// A rule read alone doesn't see a Loki line without ruleUID under its
+// title: the read of every rule's changes leaves such a rule unsure, a
+// rule read alone takes that line for no one's. That is the cost of
+// reading alone, which is done only where the other read is past its
+// bounds.
+func (g GrafanaHistory) judgeApart(ctx context.Context, where string, rs, all, ever []rules.Rule, from, to time.Time) (FromHistory, error) {
+	var out FromHistory
+	unsure, unlisted, shared, over := map[string]bool{}, map[string]bool{}, map[string]bool{}, map[string]bool{}
+	var ids map[string]int64
+	if where == HistoryAnnotations {
+		// The ids once, for every read: asked within the whole of the
+		// reader's bounds.
+		if g.IDs == nil {
+			g.IDs = &RuleIDs{}
+		}
+		var err error
+		if ids, err = g.ruleIDs(ctx, rs, HistoryRead{}); err != nil {
+			return FromHistory{}, err
+		}
+	}
+	type one struct {
+		r      rules.Rule
+		filter url.Values
+	}
+	var reads []one
+	for _, r := range rs {
+		switch {
+		case where == HistoryLoki && r.UID == "":
+			unsure[r.Name] = true
+		case where == HistoryLoki:
+			reads = append(reads, one{r, url.Values{"ruleUID": {r.UID}}})
+		case ids[r.UID] == 0:
+			unsure[r.Name], unlisted[r.Name] = true, true
+		default:
+			reads = append(reads, one{r, url.Values{"alertId": {strconv.FormatInt(ids[r.UID], 10)}}})
+		}
+	}
+	spans := 0
+	for a := from; a.Before(to) || a.Equal(from); a = a.Add(historySpan) {
+		spans++
+		if !a.Add(historySpan).Before(to) {
+			break
+		}
+	}
+	scope := historyScope{requests: max(historyRequests/max(len(reads), 1), spans), bytes: max(historyBytes/int64(max(len(reads), 1)), historyBody)}
+	for _, x := range reads {
+		scope.query = x.filter
+		ts, read, err := g.readScoped(ctx, where, from, to, true, scope)
+		var j FromHistory
+		if err == nil {
+			j, err = g.judgeRead(ctx, where, []rules.Rule{x.r}, all, ever, ts, read, from)
+		}
+		switch {
+		case errors.Is(err, ErrTooManyChanges):
+			over[x.r.Name] = true
+			continue
+		case err != nil:
+			return FromHistory{}, err
+		}
+		out.Passed += j.Passed
+		out.Firings = append(out.Firings, j.Firings...)
+		for _, n := range j.Unsure {
+			unsure[n] = true
+		}
+		for _, n := range j.Unlisted {
+			unlisted[n] = true
+		}
+		for _, n := range j.Shared {
+			shared[n] = true
+		}
+	}
+	firing.Sort(out.Firings)
+	out.Unsure, out.Unlisted, out.Shared, out.Over = slices.Sorted(maps.Keys(unsure)), slices.Sorted(maps.Keys(unlisted)),
+		slices.Sorted(maps.Keys(shared)), slices.Sorted(maps.Keys(over))
+	return out, nil
+}
+
+// judgeRead is Judge over the changes ts, which the read that gave read
+// kept of [from, to].
+func (g GrafanaHistory) judgeRead(ctx context.Context, where string, rs, all, ever []rules.Rule, ts []firing.Transition, read HistoryRead, from time.Time) (FromHistory, error) {
+	var err error
 	j := FromHistory{Passed: read.Passed}
 	byName := map[string][]rules.Rule{}
 	unsure, unlisted := map[string]bool{}, map[string]bool{}
