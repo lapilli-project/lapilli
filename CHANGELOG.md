@@ -102,19 +102,16 @@ Before upgrading:
     scrape it was more than 11,000 to 17,000; the figure grows with the
     series, the window over Grafana's step and the chunk, and the halved
     ranges are requests `--backtest-timeout`'s admission doesn't count, so a
-    backtest in `lapilli serve` can run past it (`--grafana-points=false`
-    asks fewer samples). And
-    `lapilli serve`'s backtest port refuses a window strictly between 11,000
-    and 11,001 steps, which reaches 11,001 points at some evaluations (a
-    window Grafana's own query fails on there, and the parse-time check
-    lets through). `--grafana-points=false` (the chart's
-    `grafanaPoints: false`) asks a mean at the scrape interval as before;
+    backtest in `lapilli serve` can run past it.
+    `--grafana-points=false` (the chart's
+    `grafanaPoints: false`) asks a mean at the scrape interval as before, and
+    fewer samples;
   - a rule is listed as not replayed whose query's step times its
     `intervalFactor` overflows, or whose range query asks Prometheus for more
     than 11,000 points (at the default 1s and 43,200 points: a window of 3.06 to
     4.58 hours, 6.1 to 10.7 hours, 3.8 to 5.7 days, 7.6 to 11.5 days, among
-    others): Grafana's query fails at every evaluation of it; a replay judged it
-    before;
+    others), at every evaluation or at some (below): Grafana's query fails
+    there; a replay judged it before;
   - a query whose `interval` is `$__rate_interval_ms` is asked at the rate
     interval;
   - a reduce or classic condition over a range query whose step is longer
@@ -661,6 +658,24 @@ Before upgrading:
 
 ### Fixed
 
+- A Grafana rule whose Prometheus range query is past 11,000 steps at some
+  evaluations was backtested as if Grafana's query succeeded, in released
+  versions, and is now listed as not backtested, with why. Grafana rounds
+  both ends of the range down to the step before asking, so a window of
+  more than 11000 steps and less than 11001 (121,005s at 11s) spans 11,001
+  steps at some evaluations, which Prometheus refuses (`end less start over
+  step`, over 11,000), and the rule is in Grafana's error state there; the
+  check held a window of at most 11,000 steps, rounded down, and let it
+  through. A window of exactly 11,000 steps never fails, and is still
+  replayed. So is a window between 11,000 and 11,001 steps that no
+  evaluation reaches the rounded-up count of: Grafana evaluates at multiples
+  of its 10s base interval, and the count is reached only where
+  `(utcOffsetSec - to) mod gcd(10s, step)` is under the window's remainder
+  over the step (110,005s at 10s with `to` 1 is replayed, with `to` 0 it is
+  not). A query with `instant` and `range` both set is held to its range
+  window too, as Grafana runs both and fails when either does; an `instant`
+  query alone is held to nothing. A Loki query is held as Loki holds it, to
+  the range as Grafana sends it, and is unchanged.
 - A mean is asked at Grafana's step, a classic condition's `avg` and a
   reduce expression's `mean` straight over a Prometheus range query, not at
   the scrape interval, in released versions. Grafana's mean is over its own
@@ -765,7 +780,9 @@ Before upgrading:
   the window over 11,000: at an alert query's defaults (1s, 43,200 points) a
   window of 3.06 to 4.58 hours, 6.1 to 10.7 hours, 15.3 to 22.9 hours, 3.8 to
   5.7 days or 7.6 to 11.5 days, among others. Grafana's query fails at every
-  evaluation of such a rule.
+  evaluation of such a rule (a window of more than 11,000 steps, counted
+  rounded down; one that fails at only some evaluations is the entry under
+  Unreleased).
   `roundInterval` is `gtime.RoundInterval` at the ends it differed (10ms and
   under is 1ms, and over 42 days it is 30 days up to two years).
 - `$__rate_interval_ms` and `${__rate_interval_ms}` as a query's `interval`
