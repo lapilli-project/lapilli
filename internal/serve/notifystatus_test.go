@@ -200,7 +200,7 @@ func TestNotifyStatusSlackPost(t *testing.T) {
 	// Posted where nothing answers, its post fails, kept as a run's.
 	post := func() error {
 		s.slackTried = time.Time{}
-		return s.postDigest(ctx, digestIn{On: true, Dests: []string{"slack"}}, itoa(week), s.l.Midnight(week-7), s.l.Midnight(week), s.cfg.Options)
+		return s.postDigest(ctx, digestIn{On: true, Dests: []string{"slack"}}, itoa(week), s.l.Midnight(week-7), s.l.Midnight(week), s.cfg.Options, nil)
 	}
 	if err := post(); err == nil {
 		t.Fatal("posting the digest where nothing answers worked")

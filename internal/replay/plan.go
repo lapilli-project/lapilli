@@ -45,8 +45,9 @@ func PlanEach(h History, sets [][]Version, from, to time.Time, step time.Duratio
 	seen := map[request]bool{}
 	names := map[string]int{"": 0}
 	var runs [][]stint
+	one := onePlace(sets)
 	for _, versions := range sets {
-		runs = append(runs, lineUp(versions, from, to, step)...)
+		runs = append(runs, lineUp(versions, one, from, to, step)...)
 	}
 	for _, run := range runs {
 		last := run[len(run)-1].Rule

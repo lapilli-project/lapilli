@@ -37,11 +37,13 @@ import (
 // (bytes(), duration() and duration_seconds() too) with the filters after
 // it, a vector aggregation of it (sum, avg, min, max, count, stddev,
 // stdvar, topk, bottomk, approx_topk, sort, sort_desc), label_replace,
-// vector, a number, and binary operations between them, bool among them.
+// vector, a number, and binary operations between them, with bool, on,
+// ignoring, group_left and group_right (labels in the order written: a form
+// finer than Loki's is no harm); a selector with its pipeline and unwrap may
+// be in parentheses before its range.
 // Everything else Loki may read otherwise, or that Lapilli isn't sure of,
-// isn't read: a log query, variants, on, ignoring, group_left and
-// group_right, a line filter's or, ip, a parser's flags, several label
-// filters in one stage (and, or, a comma, parentheses), a duration or a
+// isn't read: a log query, variants, a line filter's or, ip, a parser's
+// flags, several label filters in one stage (and, or, a comma, parentheses), a duration or a
 // number whose kind depends on the lexer (bytes, 0x10, 010, 1_000), a sign
 // before anything but a number, two numbers in a binary operation (which
 // Loki works out as it reads), a label named as one of its words, a
@@ -335,6 +337,7 @@ func (p *lq) expr(min int) lqNode {
 			p.i += len(w)
 			out += " bool"
 		}
+		out += p.matching()
 		next := prec + 1
 		if op == "^" {
 			next = prec
@@ -352,6 +355,62 @@ func (p *lq) expr(min int) lqNode {
 		l = lqNode{s: "(" + l.s + " " + out + " " + r.s + ")"}
 	}
 	return l
+}
+
+// matching reads the vector matching of a binary operation, after its
+// operator and bool: on or ignoring with its labels, then group_left or
+// group_right with the labels to take, as syntax.y has them (a ( after
+// group_left is always its labels: Loki refuses an operand in parentheses
+// there, measured by test/parsediff). Written as it was, labels in their order:
+// Loki prints them so, and a form kept finer than Loki's is no harm. "" for
+// none.
+func (p *lq) matching() string {
+	p.space()
+	w := strings.ToLower(p.word())
+	if w != "on" && w != "ignoring" {
+		return ""
+	}
+	p.i += len(w)
+	p.space()
+	if p.peek() != '(' {
+		p.bad = true
+		return ""
+	}
+	out := " " + w + " (" + strings.Join(p.labelList(), ",") + ")"
+	p.space()
+	g := strings.ToLower(p.word())
+	if g != "group_left" && g != "group_right" {
+		return out
+	}
+	p.i += len(g)
+	out += " " + g
+	p.space()
+	if p.peek() == '(' {
+		if ls := p.labelList(); len(ls) > 0 {
+			out += " (" + strings.Join(ls, ",") + ")"
+		}
+	}
+	return out
+}
+
+// labelList reads a parenthesised list of labels' names at i, in their
+// order; empty for ().
+func (p *lq) labelList() []string {
+	p.expect('(')
+	var labels []string
+	for !p.bad {
+		p.space()
+		if p.peek() == ')' {
+			break
+		}
+		if len(labels) > 0 {
+			p.expect(',')
+			p.space()
+		}
+		labels = append(labels, p.ident())
+	}
+	p.expect(')')
+	return labels
 }
 
 // binop is the binary operator at i, in lower case, and its precedence;
@@ -575,10 +634,52 @@ func (p *lq) labelReplace() string {
 // only label filters.
 func (p *lq) logRange() (string, bool) {
 	p.space()
+	// A selector with its pipeline and unwrap may be parenthesised, the
+	// range after the parenthesis: ({a="b"} | json)[5m] (syntax.y).
+	paren := p.peek() == '('
+	if paren {
+		p.i++
+		p.space()
+	}
 	out := p.selector()
 	var stages []string
 	unwrap, post := "", []string{}
 	ranged, closed := "", false
+	// stage reads the pipeline's stage at i: into stages, unwrap or post.
+	stage := func() {
+		st := p.stage()
+		switch {
+		case p.bad:
+		case st.kind == 'u' && unwrap == "":
+			unwrap = st.s
+		case unwrap != "" && st.kind == 'l':
+			post = append(post, st.s)
+		case unwrap != "":
+			p.bad = true // only label filters follow an unwrap
+		default:
+			stages = append(stages, st.s)
+		}
+	}
+	if paren {
+		for !p.bad && !closed {
+			p.space()
+			switch p.peek() {
+			case '|', '!':
+				stage()
+			case ')':
+				p.i++
+				closed = true
+			default:
+				p.bad = true
+			}
+		}
+		p.space()
+		if p.peek() != '[' {
+			p.bad = true
+		} else {
+			ranged = p.rangeOf()
+		}
+	}
 	for !p.bad && !closed {
 		p.space()
 		switch c := p.peek(); {
@@ -587,41 +688,12 @@ func (p *lq) logRange() (string, bool) {
 				p.bad = true
 				break
 			}
-			end := strings.IndexByte(p.s[p.i:], ']')
-			d, ok := time.Duration(0), false
-			if end > 0 {
-				d, ok = pqDuration(p.s[p.i+1 : p.i+end])
-			}
-			if !ok {
-				p.bad = true
-				break
-			}
-			p.i += end + 1
-			ranged = "[" + d.String() + "]"
-			p.space()
-			if w := p.word(); strings.EqualFold(w, "offset") {
-				p.i += len(w)
-				p.space()
-				o, ok := lqDuration(p.token())
-				p.bad = p.bad || !ok
-				ranged += " offset " + o.String()
-			}
+			ranged = p.rangeOf()
 			// A range written after the selector's pipeline or unwrap is
 			// the last of it; before, the pipeline may follow.
 			closed = len(stages) > 0 || unwrap != ""
 		case c == '|' || c == '!':
-			st := p.stage()
-			switch {
-			case p.bad:
-			case st.kind == 'u' && unwrap == "":
-				unwrap = st.s
-			case unwrap != "" && st.kind == 'l':
-				post = append(post, st.s)
-			case unwrap != "":
-				p.bad = true // only label filters follow an unwrap
-			default:
-				stages = append(stages, st.s)
-			}
+			stage()
 		default:
 			closed = true
 		}
@@ -634,6 +706,31 @@ func (p *lq) logRange() (string, bool) {
 		out += " " + unwrap + strings.Join(append([]string{""}, post...), " ")
 	}
 	return out + ranged, unwrap != ""
+}
+
+// rangeOf reads a range's brackets at i and the offset after them, as the
+// form they are written in: no space or comment inside the brackets.
+func (p *lq) rangeOf() string {
+	end := strings.IndexByte(p.s[p.i:], ']')
+	d, ok := time.Duration(0), false
+	if end > 0 {
+		d, ok = pqDuration(p.s[p.i+1 : p.i+end])
+	}
+	if !ok {
+		p.bad = true
+		return ""
+	}
+	p.i += end + 1
+	ranged := "[" + d.String() + "]"
+	p.space()
+	if w := p.word(); strings.EqualFold(w, "offset") {
+		p.i += len(w)
+		p.space()
+		o, ok := lqDuration(p.token())
+		p.bad = p.bad || !ok
+		ranged += " offset " + o.String()
+	}
+	return ranged
 }
 
 // selector reads a stream selector: matchers in any order, written sorted.

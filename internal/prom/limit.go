@@ -570,6 +570,14 @@ func pushedBack(status int) bool {
 // (HTTP 429 or 5xx), and answers of HTTP 429.
 type Counts struct {
 	Requests, Retries, TooMany atomic.Int64
+	// NoCacheRefused is how many history APIs answered HTTP 400 to
+	// nocache=1 and were asked without it from then on: a VictoriaMetrics
+	// behind one would round a placed group's range to the step.
+	NoCacheRefused atomic.Int64
+	// Aligned is how many history APIs answered a range that starts off the
+	// step's grid with points on it (a Thanos query-frontend's
+	// --query-range.align-range-with-step, on by default).
+	Aligned atomic.Int64
 	// apis are the same and more by the kind of API asked (Of).
 	apis [nAPIs]apiCounts
 }

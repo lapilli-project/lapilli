@@ -238,7 +238,7 @@ one is, so long as the label it narrows by is there
 none, beside all its requests). The report says from when it keeps the
 record, when that is within the period.
 Any other firing can't be told from one nobody wrote down: it is counted
-(in FIRED and ● NOTHING), and not judged: it is in no precision, and makes
+(in FIRED, `black` and `? NOT JUDGED`), and not judged: it is in no precision, and makes
 no rule noisy. A rule none of whose firings is judged has a precision of
 `–`; a period none of whose firings is, says so once, and suggests no
 longer `for`; one only some of whose are, says how many. `--json` has

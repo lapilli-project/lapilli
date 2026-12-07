@@ -351,12 +351,16 @@ func TestUnseen(t *testing.T) {
 	}
 }
 
-// A group's place in its interval from its last evaluation, in whole
-// seconds, whenever that is: past 2262 too.
+// A group's place in its interval from its last evaluation, to the
+// millisecond (states.md, section 12; the fraction is floored, as
+// timestamp.FromTime floors it), whenever that is: past 2262 too.
 func TestPhaseFarAhead(t *testing.T) {
 	for at, want := range map[string]time.Duration{
-		"2026-11-11T12:40:30.9Z": 30 * time.Second,
-		"7000-01-01T00:00:07Z":   7 * time.Second,
+		"2026-11-11T12:40:30.9Z":       30*time.Second + 900*time.Millisecond,
+		"2026-11-11T12:40:30.123456Z":  30*time.Second + 123*time.Millisecond,
+		"2026-11-11T12:40:30.9999999Z": 30*time.Second + 999*time.Millisecond,
+		"7000-01-01T00:00:07Z":         7 * time.Second,
+		"7000-01-01T00:00:07.0456Z":    7*time.Second + 45*time.Millisecond,
 	} {
 		rs, err := FromAPI([]byte(`{"status":"success","data":{"groups":[{"name":"g","interval":60,"lastEvaluation":"` + at + `",
 		  "rules":[{"type":"alerting","name":"A","query":"up == 0"}]}]}}`))
@@ -415,7 +419,7 @@ func TestPhaseOfVmalert(t *testing.T) {
 	// evaluation, as before.
 	rs, err = FromAPI([]byte(`{"status":"success","data":{"groups":[{"name":"g","file":"a.yaml","interval":60,"limit":0,"evaluationTime":0.001,
 	  "lastEvaluation":"2026-11-20T10:04:23.417Z","rules":[{"type":"alerting","name":"A","query":"up == 0"}]}]}}`))
-	if err != nil || len(rs) != 1 || rs[0].Phase != 23*time.Second || rs[0].Vmalert {
+	if err != nil || len(rs) != 1 || rs[0].Phase != 23*time.Second+417*time.Millisecond || rs[0].Vmalert {
 		t.Errorf("Prometheus's: %+v %v", rs, err)
 	}
 }

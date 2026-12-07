@@ -161,67 +161,69 @@ func TopAlerts(all []AlertCount) []AlertCount {
 
 // Text says, in English, what is known of the rule's firings, and what to
 // do with them.
-func (u Unrecorded) Text() string { return u.text(true) }
+func (u Unrecorded) Text() string { return u.textIn(english, true) }
 
 // Prose is Text without the alerts' labels, which are their sources' words:
 // for where they are given apart (MCP's top).
-func (u Unrecorded) Prose() string { return u.text(false) }
+func (u Unrecorded) Prose() string { return u.textIn(english, false) }
 
-func (u Unrecorded) text(labels bool) string {
-	var b strings.Builder
-	fmt.Fprintf(&b, "Fired %d times with no incident written down to judge them by.", u.Firings)
+// textIn is Text, or Prose without labels, said by say: each sentence a
+// text of its own, a space between them.
+func (u Unrecorded) textIn(say Say, labels bool) string {
+	parts := []string{say("Fired %d times with no incident written down to judge them by.", u.Firings)}
+	add := func(s string) { parts = append(parts, s) }
 	switch {
 	case u.Events:
-		fmt.Fprintf(&b, " All %d are events its condition counts (a count that went up): these happened.", u.Firings)
+		add(say("All %d are events its condition counts (a count that went up): these happened.", u.Firings))
 	case u.Clear == nil && u.TooMany:
-		b.WriteString(" Too many firings to tell how many happened.")
+		add(say("Too many firings to tell how many happened."))
 	case u.Clear == nil:
 	case u.Bounds > 1 && *u.Clear == u.Firings:
-		fmt.Fprintf(&b, " All %d went well past the bounds that decided them (%s), not a flicker at an edge: these happened.", *u.Clear, Clean(u.Bound))
+		add(say("All %d went well past the bounds that decided them (%s), not a flicker at an edge: these happened.", *u.Clear, Clean(u.Bound)))
 	case u.Bounds > 1 && *u.Clear > 0:
-		fmt.Fprintf(&b, " %d of them went well past the bounds that decided them (%s), not a flicker at an edge: these happened.", *u.Clear, Clean(u.Bound))
+		add(say("%d of them went well past the bounds that decided them (%s), not a flicker at an edge: these happened.", *u.Clear, Clean(u.Bound)))
 	case u.Bounds > 1:
-		fmt.Fprintf(&b, " None stayed more than a fifth past the bounds that decide it (%s) for all of its for.", Clean(u.Bound))
+		add(say("None stayed more than a fifth past the bounds that decide it (%s) for all of its for.", Clean(u.Bound)))
 	case *u.Clear == u.Firings:
-		fmt.Fprintf(&b, " All %d went well past its bound (%s), not a flicker at its edge: these happened.", *u.Clear, Clean(u.Bound))
+		add(say("All %d went well past its bound (%s), not a flicker at its edge: these happened.", *u.Clear, Clean(u.Bound)))
 	case *u.Clear > 0:
-		fmt.Fprintf(&b, " %d of them went well past its bound (%s), not a flicker at its edge: these happened.", *u.Clear, Clean(u.Bound))
+		add(say("%d of them went well past its bound (%s), not a flicker at its edge: these happened.", *u.Clear, Clean(u.Bound)))
 	default:
-		fmt.Fprintf(&b, " None stayed more than a fifth past its bound (%s) for all of its for.", Clean(u.Bound))
+		add(say("None stayed more than a fifth past its bound (%s) for all of its for.", Clean(u.Bound)))
 	}
 	if u.DuringDeploys != nil && *u.DuringDeploys > 0 {
-		fmt.Fprintf(&b, " %d came during a deploy.", *u.DuringDeploys)
+		add(say("%d came during a deploy.", *u.DuringDeploys))
 	}
 	switch {
 	case !labels && len(u.Top) > 0:
-		fmt.Fprintf(&b, " They came from %d alerts.", u.Alerts)
+		add(say("They came from %d alerts.", u.Alerts))
 	case u.Alerts == 1 && len(u.Top) == 1:
-		fmt.Fprintf(&b, " All came from one alert: %s.", alertText(u.Top[0], false))
+		add(say("All came from one alert: %s.", alertText(say, u.Top[0], false)))
 	case len(u.Top) > 0:
-		var parts []string
+		var alerts []string
 		for _, a := range u.Top {
-			parts = append(parts, alertText(a, true))
+			alerts = append(alerts, alertText(say, a, true))
 		}
-		fmt.Fprintf(&b, " Most came from: %s", strings.Join(parts, ", "))
 		if u.Alerts > len(u.Top) {
-			fmt.Fprintf(&b, ", of %d alerts", u.Alerts)
+			add(say("Most came from: %s, of %d alerts.", strings.Join(alerts, ", "), u.Alerts))
+		} else {
+			add(say("Most came from: %s.", strings.Join(alerts, ", ")))
 		}
-		b.WriteString(".")
 	}
 	if u.Happened() {
-		b.WriteString(` A longer "for" would hide them: write down whether they mattered, or fix what fires them.`)
+		add(say(`A longer "for" would hide them: write down whether they mattered, or fix what fires them.`))
 	} else {
-		b.WriteString(" Write down whether they mattered, or fix what fires them.")
+		add(say("Write down whether they mattered, or fix what fires them."))
 	}
-	return b.String()
+	return strings.Join(parts, " ")
 }
 
 // alertText is an alert as Text names it: its labels, how many times it
 // fired, and the team whose labels it has.
-func alertText(a AlertCount, count bool) string {
+func alertText(say Say, a AlertCount, count bool) string {
 	s := Clean(a.LabelsText())
 	if s == "" {
-		s = "no labels of its own"
+		s = say("no labels of its own")
 	}
 	if count {
 		s += fmt.Sprintf(" %d", a.Firings)

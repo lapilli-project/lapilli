@@ -2417,6 +2417,40 @@ one is left out and not said back; past five, the page says some were.
 With labels picked, the page looks through the day's latest 20,000
 firings for them, and says so when there were more.
 
+The chips are under the firing's rule's name, in a row, as the rules list
+has a rule's, not in a column of their own. A firing's own labels come
+first, five of them, and the rest behind "+N"; those its rule gives each of
+its firings alike, as the rules in effect have them, or, of a rule recorded
+elsewhere, those all its alerts have, are behind a details, "4 rule labels".
+A label whose value isn't its rule's is the firing's own. On a real
+deployment (130 rules, Korean, Chromium at 1440×900) a firing had five to
+eight labels, one a hint a sentence long, and the column of them, 227 px,
+stacked them one under another, in pills a word wide that broke a name
+inside its word: a row was 137 to 267 px tall, where one with its rule's
+labels behind a details is 83. The rule's cell's floor, 18rem from 641 px,
+was set on a `td` the cell no longer was (a `th`, since #230), and never
+held: the rule's name wrapped at 165 px. With it, the table fits its box at
+1280 px (1008 of 1008), which, with the labels' column, it didn't
+(1009 on the demo ledger).
+`TestFiringRuleLabels` holds which are shown and which behind each details.
+
+A rule's page lists its latest firings with each one's own labels only, as
+the chips of Alert history, and says so over the table: the rule's repeated
+on every row, severity, team and a hint a sentence long, and hid the labels
+that tell one firing from another. A chip is kept whole where it fits and
+broken after its "=" where it doesn't. The start, which heads its row, is on
+one line: th.id broke it at its space and hyphens from #230 (a setting's
+runs too). On a day, the start and end are the time alone, as the date is
+the page's and repeated on every row; one that began the day before, or
+ended the day after, keeps its date. On a range and on a rule's page, the
+start keeps its date and an end on its day is the time alone, which gives
+the labels the room the date took: at 1280 px, with the firings
+`ruleLabelled` writes, a rule's rows are 55 to 93 px tall, not 92 to 141, no
+label broken, and Alert history's, of a day or a range, 83 to 123, not 83
+to 161. Screen
+readers keep the full start. "Action" is 4 px from its buttons and 16 px
+from the control before it (it was 8 from each), so it reads as theirs.
+
 Over the table, the day's firings by the hour of the clock each started
 in: 24 cells, from where the ledger's day starts (on a day whose midnight
 the clocks skip, America/Santiago 2026-09-06, from 01:00), each counting

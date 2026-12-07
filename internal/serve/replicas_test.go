@@ -454,7 +454,7 @@ func TestReplicasFormerLeaderSendsNothing(t *testing.T) {
 	if err := a.sendDue(lctx, "webhook", time.Now()); err == nil {
 		t.Error("sending, the lease another's: no error")
 	}
-	if err := a.postDigest(lctx, digestIn{On: true, Dests: []string{"slack"}}, "2950", now.Add(-7*24*time.Hour), now, a.cfg.Options); err == nil {
+	if err := a.postDigest(lctx, digestIn{On: true, Dests: []string{"slack"}}, "2950", now.Add(-7*24*time.Hour), now, a.cfg.Options, nil); err == nil {
 		t.Error("posting the digest, the lease another's: no error")
 	}
 	if ids, _ := rc.got(); ids != 0 || rc.slack.Load() != 0 {

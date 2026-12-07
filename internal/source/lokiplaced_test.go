@@ -51,8 +51,8 @@ func TestLokiFilesPlacedByTheRulersAPI(t *testing.T) {
 	for _, r := range rs {
 		got[r.Group] = r.Phase
 	}
-	if got["shop"] != 11*time.Second || got["api"] != 0 || got["both"] != 0 {
-		t.Errorf("placed %v, want shop at 11s alone", got)
+	if got["shop"] != 11*time.Second+600*time.Millisecond || got["api"] != 0 || got["both"] != 0 {
+		t.Errorf("placed %v, want shop at 11.6s alone", got)
 	}
 	if len(u.Said("the Loki ruler's rules API")) != 3 {
 		t.Errorf("said %q", u.Said("the Loki ruler's rules API"))

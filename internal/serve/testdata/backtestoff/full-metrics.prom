@@ -13,6 +13,11 @@ lapilli_rule_caught{rule="Limited"} 1
 lapilli_rule_nothing{rule="Flapping"} 4
 lapilli_rule_nothing{rule="Errors",severity="page",team="payments"} 0
 lapilli_rule_nothing{rule="Limited"} 0
+# HELP lapilli_rule_unjudged Firings of lapilli_rule_nothing that were not judged: no incident was recorded at their time.
+# TYPE lapilli_rule_unjudged gauge
+lapilli_rule_unjudged{rule="Flapping"} 0
+lapilli_rule_unjudged{rule="Errors",severity="page",team="payments"} 0
+lapilli_rule_unjudged{rule="Limited"} 0
 # HELP lapilli_rule_refired Firings that came soon after the same alert resolved.
 # TYPE lapilli_rule_refired gauge
 lapilli_rule_refired{rule="Flapping"} 3

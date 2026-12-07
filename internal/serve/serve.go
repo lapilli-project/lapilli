@@ -732,9 +732,10 @@ type Server struct {
 	// run's piece, or, in the leader's context, a request to a history
 	// (asked) or a rule replayed (replayed): moved is their sum, as last
 	// looked at (stuck).
-	stepAt, rounded, moved atomic.Int64
-	asked                  prom.Counts
-	replayed               replay.Progress
+	stepAt, rounded, moved   atomic.Int64
+	asked                    prom.Counts
+	noCacheSaid, alignedSaid atomic.Bool
+	replayed                 replay.Progress
 	// othersAsked counts what people and agents asked of the history (a
 	// proposal's backtest, MCP's compare), apart from asked, which tells
 	// the leader's progress. yield is what the runs yield to, nil without

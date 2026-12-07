@@ -99,6 +99,13 @@ func (s *Server) ledgerReport(ctx context.Context, from, to time.Time, o verdict
 // ledgerReportFor is ledgerReport, its firings judged by the record of a
 // team's when team isn't nil: by the incidents it owns.
 func (s *Server) ledgerReportFor(ctx context.Context, from, to time.Time, o verdict.Options, firings bool, team *ledger.Team) (*verdict.Report, error) {
+	return s.ledgerReportHours(ctx, from, to, o, firings, team, true)
+}
+
+// ledgerReportHours is ledgerReportFor, its firings counted asleep or off
+// hours only when hours: a reader of the firings' counts alone, which hours
+// don't change, leaves the ledger's firings unread a second time.
+func (s *Server) ledgerReportHours(ctx context.Context, from, to time.Time, o verdict.Options, firings bool, team *ledger.Team, hours bool) (*verdict.Report, error) {
 	own, err := s.owners(ctx)
 	if err != nil {
 		return nil, err
@@ -141,7 +148,7 @@ func (s *Server) ledgerReportFor(ctx context.Context, from, to time.Time, o verd
 	if rep.Responses != nil && rep.Settings.NoisyBy == "" {
 		rep.Settings.NoisyBy, rep.Settings.Routine = verdict.NoisyByCaught, cmp.Or(o.Routine, 0.5)
 	}
-	if sc.none() || to.Sub(from) > ledger.HoursLongest {
+	if !hours || sc.none() || to.Sub(from) > ledger.HoursLongest {
 		return rep, nil
 	}
 	if err := s.l.CountHours(ctx, rep.Rules, from, to, sc.of); err != nil {

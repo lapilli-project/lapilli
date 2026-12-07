@@ -64,6 +64,7 @@ A report is a row people keep, as they keep quiet windows and tasks:
 
 | Section | What it says |
 |---|---|
+| `look` | what to look at first, as the weekly digest opens with it (`digest.md`): the overview's items, the incidents no alert caught with the rules that nearly caught them, the impact windows to decide, the tasks |
 | `summary` | firings, caught and caught nothing, precision, beside the span before |
 | `noise` | the noisiest rules, and rules newly noisy since the span before; with no incident written down in the span or the two weeks before it, that none is called noisy, and why (`no_record`) |
 | `missed` | incidents that started in the span with no alert, and a near miss for each when one was found |

@@ -12,9 +12,49 @@ swept, one incident backtested in a pull request, and how sure a backtest is
 its MCP tools; goals made in the UI. A Grafana rule's math paired as Grafana
 pairs it, and Prometheus and Loki read together in one Grafana condition; its
 reduce over one kind's range queries on Grafana's points. A
-SQLite ledger copied before an upgrade of its schema.
+SQLite ledger copied before an upgrade of its schema. The weekly digest says
+what to do first, in `--lang`, with the firings not judged apart from those
+that caught nothing, and its sections as data in `digest.ready`.
 
 Before upgrading:
+- A group placed within its interval is evaluated where the ruler did, to the
+  millisecond (0.75.6 and before: the second):
+  - a firing at a crossing, where the condition turns on or off between the
+    second and the group's time, can start or end an evaluation sooner or
+    later than it did, for a placed Prometheus, Thanos, Mimir or Loki group
+    (a log line stamped in the fraction of a second a Loki group runs past its
+    second, as lines come at any time, was counted an evaluation late), and
+    `--check-replay` agrees with the server more;
+  - a placed Loki group asks fewer points: one an evaluation, on Loki's
+    grid, with every range moved back by an offset (`[5m] offset 4321ms`),
+    where it asked a point a second, or a millisecond, a request each stretch
+    of its range, with `on`, `ignoring`, `group_left`, `group_right` and a
+    parenthesised selector among what is moved. A rule whose LogQL can't be
+    moved back (a Go-style duration, a log query, a `//` comment), or whose
+    lag or step isn't whole milliseconds, is asked as before, at its place to
+    the second, and so is every version of it (the two sides of a comparison,
+    a rule's stints, a sweep's numbers), so that a difference between them is
+    the edit's, paired by namespace, group and name, so an edit of the rule's
+    labels doesn't part them; the run says it where it says what it placed,
+    for a rule from the ruler too;
+  - a range off the step's grid carries `nocache=1`, which VictoriaMetrics
+    reads and Prometheus, Thanos and Mimir ignore; an API that answers HTTP
+    400 to it, a proxy's own page included, is asked without it from then on,
+    and the run says so once, in `lapilli serve` whichever of its asks found
+    it; a retry that fails for another reason is that error;
+  - a Thanos query-frontend rounds a range's start to the step unless
+    `--query-range.align-range-with-step=false`: the run says so once when an
+    answer to a range off the grid has its points on it, and those groups'
+    replay isn't to be trusted;
+  - `lapilli serve` keeps a group where it was placed when the server's
+    listing puts it within a millisecond of it, round the interval's end
+    too, so the timer's lag doesn't parse every rule again each minute;
+  - the recordings of Prometheus and Loki in `internal/replay/testdata` are
+    taken again with these asks (`measure`, at Prometheus 3.5.0 and 3.16.0,
+    Loki 3.7.9 and 3.7.11, which takes the place of 3.7.10), each with a
+    group whose rules fire only where its evaluations are to the millisecond;
+    a recording says `"places": "ms"` in its `period.json`, and one without it
+    is skipped by its test.
 - No schema change: the ledger stays at 036, and going back to 0.75.6 is its
   image alone. From this release on, a SQLite ledger is copied before an
   upgrade of its schema: one at 036 isn't, and one from before 0.72.0 is,
@@ -203,9 +243,32 @@ Before upgrading:
   fails the chart.
 - The action's new inputs (`by-week`, `room`, `fail-room`, `incident`,
   `sweep`, `intervals`) are off by default.
+- The weekly digest's text and the report's tables read otherwise: the
+  digest opens with what to look at, and a table's `● NOTHING` leaves out the
+  firings not judged, which `? NOT JUDGED` counts when there are any. A script
+  that reads the text, or a table's columns by position, reads `numbers` and
+  the JSON instead, whose fields keep their meaning.
+- A team's overview and digest count the impact windows to decide of the
+  incidents the team owns, not all teams'.
 
 ### Added
 
+- The weekly digest starts with what to do ([design](docs/design/digest.md)):
+  the overview's What to look at, for everyone or the team, the week's
+  incidents no alert caught with the rules that nearly caught them and the
+  change that would have, the impact windows waiting for a decision, and the
+  tasks overdue and open, each with its page under `--external-url`; "Nothing
+  to look at this week." when there is nothing. The long tables follow it, so
+  a receiver that keeps only the first part of the text keeps what to do. The
+  same block is a report section, `look`, which the digest's sections start
+  with.
+- `digest.ready` carries `numbers`, as `report.ready` does: `look`, `summary`,
+  `noise` and `missed`, for a receiver to draw its own mail or table from. A
+  report's `missed` names, for each incident, the rules that nearly caught it
+  and the change that would have (`near_misses`), and how many.
+- `unjudged` beside `nothing`: at the top of `digest.ready`, in a report's
+  `summary` (`now` and `before`) and in each `noise` row; and the metric
+  `lapilli_rule_unjudged` beside `lapilli_rule_nothing`.
 - A value of none, which Grafana's math keeps apart from NaN (a nil
   `*float64`): `sse.None`, carried where any value is, through every
   operator (none with a number, with NaN or with none is none, `||` and `&&`
@@ -530,6 +593,37 @@ Before upgrading:
 
 ### Changed
 
+- The tables' `● NOTHING` counts the firings judged that caught nothing; the
+  firings counted but not judged (no incident written down near them) are a
+  column of their own, `? NOT JUDGED`, when there are any: in the report, the
+  digest, `--compare` and its pull request comment, and the near misses. A
+  report in which nothing was judged leaves out the caught, nothing and
+  precision columns, as `--compare` did. A week with few incidents written
+  down no longer reads as a week of firings that caught nothing. A report's
+  `summary` and `noise` lines say the firings not judged apart. The JSON's
+  `black` and `nothing`, and the metric `lapilli_rule_nothing`, keep their
+  meaning.
+- With `--lang`, the report in the weekly digest is in that language: its
+  first lines, its tables' heads and its notes. `lapilli verdict` stays
+  English.
+- Alert history: a firing's labels are under its rule's name, in a row, as
+  the rules list has a rule's, and the table has no column of labels. Its
+  own labels are shown, five and "+N" the rest; those its rule gives each of
+  its firings alike (severity, team and the like) are behind "N rule
+  labels". With rules of five to eight labels, a hint among them, the
+  column stacked them one to a line, in pills that broke inside a word, and
+  a row was up to 267 px tall. The rule's column's floor, which hadn't held
+  since 0.75.1, holds, and the table fits its box at 1280 px.
+- A rule's page lists its latest firings with each one's own labels, as
+  chips, not the ones its rule gives every firing, which every row repeated;
+  a line over the table says so, and a firing with none of its own shows
+  "–". The JSON's `labels` are unchanged. A firing's start there, and a
+  setting's run's, is on one line, as it hadn't been since 0.75.1 (it heads
+  its row, and broke at its space and hyphens). On Alert history for one
+  day, a firing's start and end are the time alone, with the date only where
+  it isn't that day's; on a range and on a rule's page, an end on its
+  start's day is the time alone. "Action" sits closer to its buttons than to
+  the button before it.
 - A Grafana reduce over math or a threshold of one kind's range queries
   (Prometheus alone, or one Loki alone) is worked out on Grafana's points, as
   a reduce over both kinds is: each query asked at its own step on its own
@@ -658,6 +752,25 @@ Before upgrading:
 
 ### Fixed
 
+- A group placed within its interval was evaluated at the whole second in
+  released versions, where Prometheus's rule manager, and Thanos Ruler's,
+  Mimir's and Loki's, which run it, evaluate it at the group's hash modulo
+  its interval in nanoseconds, a fraction of a second past a second, and ask
+  each rule at that time (Prometheus to the millisecond, Loki to the
+  nanosecond). A sample stamped between the second and the group's time was
+  in what the rule read and not in the replay's, and a range's window was off
+  by the fraction, so a firing could start or end an evaluation away from
+  the real one where a value crosses the threshold; a Loki line stamped in
+  that fraction was counted an evaluation late, which a stream stamped a
+  millisecond past each second shows (`test/e2e/loki.sh`: a rule that fires
+  in Loki's ruler fired, in a replay on the second, in none, and the other
+  of its pair did). A placed group is now evaluated at its place to the
+  millisecond, from the hash or from `lastEvaluation` floored to it, a
+  placed Loki group is asked on Loki's own grid with every range moved back
+  by an offset, and a range off the grid is asked of VictoriaMetrics with
+  `nocache=1`, which stops it rounding the start down to the step: it did,
+  for a range of 50 points or more, so a placed group on VictoriaMetrics was
+  asked at the grid's points and not its own.
 - A Grafana rule whose Prometheus range query is past 11,000 steps at some
   evaluations was backtested as if Grafana's query succeeded, in released
   versions, and is now listed as not backtested, with why. Grafana rounds

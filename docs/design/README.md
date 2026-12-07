@@ -75,6 +75,8 @@ here.
 - [ui.md](ui.md): the web UI
 - [noc.md](noc.md): what an operations team asks of its alerts
 - [reports.md](reports.md): reports people schedule themselves
+- [digest.md](digest.md): the digest: what to do first, and its sections
+  as data
 - [trackers.md](trackers.md): tasks kept in step with a tracker
 - [signin.md](signin.md): signing in
 - [serveops.md](serveops.md): serve, run by the people who use it

@@ -1153,6 +1153,15 @@ func (s *Server) replayedAs() rules.Replaying {
 	return p
 }
 
+// askedInOnePlace is replayedAs for the versions of a pull request's or an
+// agent's rules (Replaying.AskInOnePlace): what it notes is its own, not what
+// serve logs of the groups it reads (sayUnplaced).
+func (s *Server) askedInOnePlace() rules.Replaying {
+	p := s.replayedAs()
+	p.Unplaced = nil
+	return p
+}
+
 // readDataSources asks --grafana for each data source the rules' queries
 // name: its own scrape interval, which $__rate_interval is put in with,
 // and its type, which says whether its queries are PromQL or LogQL; and
@@ -1636,6 +1645,15 @@ func (s *Server) readRules(ctx context.Context) ([]rules.Rule, []rules.Doc, erro
 // held to the API's pushing back): when it can't be read, the groups are
 // placed by what was last read, or on the steps' grid, and it is said once.
 func (s *Server) readListings(ctx context.Context) {
+	// Said once: an API that refused nocache=1 (prom.Counts.NoCacheRefused).
+	// Either counter: the client's flag is set once, by whichever ask found it
+	// first, the leader's or a person's or an agent's.
+	if s.asked.Aligned.Load()+s.othersAsked.Aligned.Load() > 0 && s.alignedSaid.CompareAndSwap(false, true) {
+		s.log.Warn("the history answered a range that starts off the step's grid with points on it (a Thanos query-frontend rounds a range's start to the step: --query-range.align-range-with-step=false stops it); the points of the groups placed off the grid aren't where those groups ran, and their replay isn't to be trusted")
+	}
+	if s.asked.NoCacheRefused.Load()+s.othersAsked.NoCacheRefused.Load() > 0 && s.noCacheSaid.CompareAndSwap(false, true) {
+		s.log.Warn("the history refused the nocache argument (HTTP 400), and is asked without it for the groups placed off the step's grid; a VictoriaMetrics behind it would round such a range to the step, and move the points of those groups")
+	}
 	agent := "lapilli/" + s.cfg.Version
 	ownRules := !s.cfg.Loaded && s.cfg.Grafana == "" && s.ruler == nil && !s.following()
 	if ownRules && s.cfg.RulesPath != "" && s.h != nil {
@@ -1668,6 +1686,9 @@ func (s *Server) setListing(at **rules.Listing, bad *bool, of string, l *rules.L
 		*bad = true
 	default:
 		*bad = false
+		// A group read again to within a millisecond of where it was is
+		// where it was (Listing.Sticky).
+		l = l.Sticky(*at)
 		if l.Tag() != (*at).Tag() {
 			// Another listing places differently: what was collected of
 			// the last is of its own.
@@ -1754,6 +1775,14 @@ func (s *Server) extras(ctx context.Context) ([]rules.Rule, []rules.Doc, error) 
 			}
 			places, s.places.failing = s.places.m, true
 		} else {
+			// A place read again moves by the timer's lag, a millisecond
+			// across at times: the one held stays, or the parse key,
+			// which carries the places, would change every minute.
+			every := map[rules.Place]time.Duration{}
+			for _, x := range r {
+				every[rules.Place{Namespace: x.Namespace, Group: x.Group}] = x.Interval
+			}
+			places = rules.StickyPlaces(s.places.m, places, every)
 			s.places.m, s.places.failing = places, false
 		}
 		s.places.Unlock()
@@ -2133,7 +2162,8 @@ func (s *Server) digest(ctx context.Context, o verdict.Options) (fresh bool, err
 	if !in.On {
 		return fresh, s.passDigest(ctx, fmt.Sprint(week))
 	}
-	return fresh, errors.Join(s.tellDigest(ctx, in, fmt.Sprint(week), fresh, from, to, o), s.postDigest(ctx, in, fmt.Sprint(week), from, to, o))
+	round := &digestRound{}
+	return fresh, errors.Join(s.tellDigest(ctx, in, fmt.Sprint(week), fresh, from, to, o, round), s.postDigest(ctx, in, fmt.Sprint(week), from, to, o, round))
 }
 
 // replayInput is what a replay over a period's rules needs besides them: the
@@ -2611,7 +2641,7 @@ func (s *Server) passDigest(ctx context.Context, week string) error {
 
 // postDigest posts the week's report to Slack, trying again each hour until
 // it goes.
-func (s *Server) postDigest(ctx context.Context, in digestIn, week string, from, to time.Time, o verdict.Options) error {
+func (s *Server) postDigest(ctx context.Context, in digestIn, week string, from, to time.Time, o verdict.Options, round *digestRound) error {
 	if s.cfg.Slack == "" || !in.goes("slack") {
 		return nil
 	}
@@ -2630,7 +2660,16 @@ func (s *Server) postDigest(ctx context.Context, in digestIn, week string, from,
 	if err != nil {
 		return err
 	}
-	text, err := s.digestText(ctx, rep, spare, from, to, nil)
+	sent, err := s.sent(ctx, rep, from, to)
+	if err != nil {
+		return err
+	}
+	// The block the webhook's digest has, when it was told in this round.
+	look, err := round.everyone(ctx, s, rep, from, to)
+	if err != nil {
+		return err
+	}
+	text, err := s.digestTextSent(ctx, rep, spare, from, to, nil, sent, look)
 	if err != nil {
 		return err
 	}
@@ -2683,7 +2722,13 @@ func (s *Server) digestReport(ctx context.Context, from, to time.Time, o verdict
 // isn't nil: by the incidents it owns. Its suggestions, while the week has a
 // record; what its firings were with no record, while it has none.
 func (s *Server) digestReportFor(ctx context.Context, from, to time.Time, o verdict.Options, team *ledger.Team) (*verdict.Report, error) {
-	rep, err := s.ledgerReportFor(ctx, from, to, o, false, team)
+	return s.digestReportHours(ctx, from, to, o, team, true)
+}
+
+// digestReportHours is digestReportFor, its firings counted asleep or off
+// hours only when hours (ledgerReportHours).
+func (s *Server) digestReportHours(ctx context.Context, from, to time.Time, o verdict.Options, team *ledger.Team, hours bool) (*verdict.Report, error) {
+	rep, err := s.ledgerReportHours(ctx, from, to, o, false, team, hours)
 	if err != nil {
 		return nil, err
 	}
@@ -2763,34 +2808,37 @@ func (s *Server) digestText(ctx context.Context, rep *verdict.Report, spare []st
 	if err != nil {
 		return "", err
 	}
-	return s.digestTextSent(ctx, rep, spare, from, to, team, sent)
+	return s.digestTextSent(ctx, rep, spare, from, to, team, sent, nil)
 }
 
 // digestTextSent is digestText, with what the notifications came to as
 // sent worked it out: a digest's text and what is told of it read it once.
-func (s *Server) digestTextSent(ctx context.Context, rep *verdict.Report, spare []string, from, to time.Time, team *ledger.Team, sent *sentLine) (string, error) {
+// look is its first block as worked out for what is told of it, or nil to
+// work it out here.
+func (s *Server) digestTextSent(ctx context.Context, rep *verdict.Report, spare []string, from, to time.Time, team *ledger.Team, sent *sentLine, look *lookBlock) (string, error) {
 	shown := *rep
 	shown.Rules = slices.Clone(rep.Rules)
 	for i := range shown.Rules {
 		shown.Rules[i].Spare = false // said over twelve weeks, below
 	}
 	var report bytes.Buffer
-	if err := verdict.Text(&report, &shown, s.cfg.Loc); err != nil {
+	if err := verdict.TextIn(&report, &shown, s.cfg.Loc, verdictSay(s.cfg.Lang)); err != nil {
 		return "", err
 	}
-	var id int64
 	var outs string
-	if team != nil {
-		id = team.ID
-	} else {
+	if team == nil {
 		var err error
 		if outs, err = s.outcomesLine(ctx); err != nil {
 			return "", err
 		}
 	}
-	tasks, err := s.tasksLine(ctx, from, to, id)
-	if err != nil {
-		return "", err
+	// What to look at comes first, after the report's first lines
+	// (docs/design/digest.md).
+	if look == nil {
+		var err error
+		if look, err = s.lookBlockOf(ctx, rep, from, to, team, s.cfg.Loc, true); err != nil {
+			return "", err
+		}
 	}
 	// Firings copied in, for everyone's digest; notifications sent, for the
 	// rules in it.
@@ -2869,7 +2917,7 @@ func (s *Server) digestTextSent(ctx context.Context, rep *verdict.Report, spare 
 	head, rest, _ := strings.Cut(report.String(), "\n\n")
 	var b strings.Builder
 	b.WriteString(head + "\n")
-	for _, x := range []string{s.digestLinks(s.cfg.Lang, from, to, team), goals, ed.text(s.cfg.Lang), onLine, episodesLine(s.cfg.Lang, rep), peopleLine(s.cfg.Lang, rep), responsesLine(s.cfg.Lang, rep), rf.refireLine(s.cfg.Lang), rf.deployLine(s.cfg.Lang), mk.text(), line, sent.text(s.cfg.Lang), copiedLine, checkedLine, tasks, outs} {
+	for _, x := range []string{look.Text, s.digestLinks(s.cfg.Lang, from, to, team), goals, ed.text(s.cfg.Lang), onLine, episodesLine(s.cfg.Lang, rep), peopleLine(s.cfg.Lang, rep), responsesLine(s.cfg.Lang, rep), rf.refireLine(s.cfg.Lang), rf.deployLine(s.cfg.Lang), mk.text(), line, sent.text(s.cfg.Lang), copiedLine, checkedLine, outs} {
 		if x != "" {
 			b.WriteString("\n" + x + "\n")
 		}
@@ -2960,11 +3008,12 @@ func responsesLine(l string, rep *verdict.Report) string {
 }
 
 func digestAbout(rep *verdict.Report, text, team string, spare []string) map[string]any {
-	firings, white := 0, 0
+	firings, white, unjudged := 0, 0, 0
 	noisy, silent := []string{}, 0
 	for _, r := range rep.Rules {
 		firings += r.Firings
 		white += r.White
+		unjudged += r.Unjudged
 		if r.Noisy {
 			noisy = append(noisy, r.Rule)
 		}
@@ -2995,7 +3044,7 @@ func digestAbout(rep *verdict.Report, text, team string, spare []string) map[str
 	if spare == nil {
 		spare = []string{}
 	}
-	about := map[string]any{"from": rep.From.UTC(), "to": rep.To.UTC(), "firings": firings, "caught": white, "nothing": firings - white,
+	about := map[string]any{"from": rep.From.UTC(), "to": rep.To.UTC(), "firings": firings, "caught": white, "nothing": firings - white, "unjudged": unjudged,
 		"never_fired": silent, "incidents": len(rep.Incidents), "missed": missed, "only_noisy": onlyNoisy,
 		"noisy_rules": noisy, "spare_rules": spare, "suggestions": suggestions,
 		// With no record, no rule is noisy: what the firings of those that
@@ -3022,6 +3071,12 @@ func teamReport(rep *verdict.Report, o *owners, t ledger.Team, server *verdict.H
 		out.Hours = o.schedules(server).used(nil, &t)
 	}
 	out.Suggestions = slices.DeleteFunc(slices.Clone(rep.Suggestions), func(x verdict.Suggestion) bool { return o.rule[x.Rule] != t.ID })
+	// The firings with no record are its rules' alone, as the report's text
+	// puts them beside the firings it says.
+	out.Unjudged = 0
+	for _, r := range out.Rules {
+		out.Unjudged += r.Unjudged
+	}
 	// Its rules' firings with no record; and of another's, its alerts on
 	// what the team owns alone, no third team's labels with them.
 	out.Unrecorded = nil
@@ -3050,7 +3105,7 @@ func teamReport(rep *verdict.Report, o *owners, t ledger.Team, server *verdict.H
 // text, to each destination --report-dest names that it goes to. A team to
 // which nothing happened hears nothing. It goes through the outbox, so a
 // receiver that is down holds up nothing and is tried again.
-func (s *Server) tellDigest(ctx context.Context, in digestIn, week string, fresh bool, from, to time.Time, o verdict.Options) error {
+func (s *Server) tellDigest(ctx context.Context, in digestIn, week string, fresh bool, from, to time.Time, o verdict.Options, round *digestRound) error {
 	webhook := s.cfg.NotifyWebhook != "" && in.goes("webhook")
 	teams := map[string]bool{}
 	for name := range s.cfg.TeamDigests {
@@ -3116,13 +3171,20 @@ func (s *Server) tellDigest(ctx context.Context, in digestIn, week string, fresh
 		if err != nil {
 			return err
 		}
-		text, err := s.digestTextSent(ctx, rep, spare, from, to, nil, sent)
+		look, err := round.everyone(ctx, s, rep, from, to)
+		if err != nil {
+			return err
+		}
+		text, err := s.digestTextSent(ctx, rep, spare, from, to, nil, sent, look)
 		if err != nil {
 			return err
 		}
 		if webhook {
 			about := digestAbout(rep, text, "", spare)
 			if err := s.aboutMore(ctx, about, rep, from, to, nil, sent); err != nil {
+				return err
+			}
+			if err := s.aboutNumbers(ctx, about, rep, from, to, nil, look, o, own); err != nil {
 				return err
 			}
 			if err := s.aboutGoals(ctx, about, from, nil); err != nil {
@@ -3157,12 +3219,19 @@ func (s *Server) tellDigest(ctx context.Context, in digestIn, week string, fresh
 		if err != nil {
 			return err
 		}
-		text, err := s.digestTextSent(ctx, part, mine, from, to, &t, sent)
+		look, err := s.lookBlockOf(ctx, part, from, to, &t, s.cfg.Loc, true)
+		if err != nil {
+			return err
+		}
+		text, err := s.digestTextSent(ctx, part, mine, from, to, &t, sent, look)
 		if err != nil {
 			return err
 		}
 		about := digestAbout(part, text, t.Name, mine)
 		if err := s.aboutMore(ctx, about, part, from, to, &t, sent); err != nil {
+			return err
+		}
+		if err := s.aboutNumbers(ctx, about, part, from, to, &t, look, o, own); err != nil {
 			return err
 		}
 		if err := s.aboutGoals(ctx, about, from, &t); err != nil {
@@ -3202,16 +3271,6 @@ func (s *Server) prune(ctx context.Context) error {
 		return err
 	}
 	return s.l.SetMeta(ctx, "pruned", today)
-}
-
-// tasksLine says, for the digest, how the follow-ups stand, of a team's or
-// of everyone's: open, overdue, and done in the week.
-func (s *Server) tasksLine(ctx context.Context, from, to time.Time, team int64) (string, error) {
-	open, late, done, err := s.l.TeamTaskCounts(ctx, from, to, team)
-	if err != nil || open+done == 0 {
-		return "", err
-	}
-	return tr(s.cfg.Lang, "Tasks: %d open, %d overdue, %d done in the week.", open, late, done), nil
 }
 
 // tellDue tells what is told once as the leader comes round to it: tasks

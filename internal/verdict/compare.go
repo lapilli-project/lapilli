@@ -1063,9 +1063,11 @@ func compareText(w io.Writer, c *Comparison, loc *time.Location) error {
 			}
 			return slices.Insert(row, len(row)-1, cell)
 		}
-		rows := [][]string{withPaged(withActionable(judgedColumns(judged, withSeverity(sev, "RULE", "SEVERITY", "FIRED", "○ CAUGHT", "● NOTHING", "PRECISION", "REFIRED")), "ACTIONABLE"), "PAGED")}
+		// ? NOT JUDGED beside ● NOTHING when a row has firings not judged.
+		unj := judged && anyUnjudged(shown)
+		rows := [][]string{withPaged(withActionable(judgedColumns(judged, unj, withSeverity(sev, "RULE", "SEVERITY", stoneHead(unj, "FIRED", "○ CAUGHT", "● NOTHING", "? NOT JUDGED", "PRECISION", "REFIRED")...)), "ACTIONABLE"), "PAGED")}
 		for _, rc := range shown {
-			rows = append(rows, withPaged(withActionable(judgedColumns(judged, withSeverity(sev, Clean(rc.Rule), severities(rc), stones(rc)...)), actionables(rc)), pagedCells(c, rc)))
+			rows = append(rows, withPaged(withActionable(judgedColumns(judged, unj, withSeverity(sev, Clean(rc.Rule), severities(rc), stones(rc, unj)...)), actionables(rc)), pagedCells(c, rc)))
 		}
 		if err := table(w, rows); err != nil {
 			return err
@@ -1136,15 +1138,38 @@ func compareText(w io.Writer, c *Comparison, loc *time.Location) error {
 }
 
 // stones are a changed rule's cells after its severity, before → after:
-// fired, caught, nothing, precision, refired.
-func stones(rc RuleChange) []string {
-	return []string{
+// fired, caught, nothing (judged), not judged when unj, precision,
+// refired.
+func stones(rc RuleChange, unj bool) []string {
+	cells := []string{
 		both(rc, func(r RuleResult) string { return fmt.Sprint(r.Firings) }),
 		both(rc, func(r RuleResult) string { return fmt.Sprint(r.White) }),
-		both(rc, func(r RuleResult) string { return fmt.Sprint(r.Black) }),
-		both(rc, PrecisionText),
-		both(rc, func(r RuleResult) string { return fmt.Sprint(r.Refired) }),
+		both(rc, func(r RuleResult) string { return fmt.Sprint(judgedNothing(r)) }),
 	}
+	if unj {
+		cells = append(cells, both(rc, func(r RuleResult) string { return fmt.Sprint(r.Unjudged) }))
+	}
+	return append(cells,
+		both(rc, PrecisionText),
+		both(rc, func(r RuleResult) string { return fmt.Sprint(r.Refired) }))
+}
+
+// anyUnjudged says a row has firings not judged, before or after.
+func anyUnjudged(rcs []RuleChange) bool {
+	return slices.ContainsFunc(rcs, func(rc RuleChange) bool {
+		return rc.Before != nil && rc.Before.Unjudged > 0 || rc.After != nil && rc.After.Unjudged > 0
+	})
+}
+
+// stoneHead is the head of a table of stones, without its not judged
+// column unless unj: fired, caught, nothing, not judged, precision,
+// refired.
+func stoneHead(unj bool, fired, caught, nothing, notJudged, precision, refired string) []string {
+	head := []string{fired, caught, nothing}
+	if unj {
+		head = append(head, notJudged)
+	}
+	return append(head, precision, refired)
 }
 
 // actionables is a changed rule's actionable share, before → after.
@@ -1158,15 +1183,19 @@ func actionables(rc RuleChange) string {
 }
 
 // judgedColumns is a row of a table of stones as it is shown: without
-// its caught, nothing and precision when nothing was judged, which
-// would say nothing. The row ends fired, caught, nothing, precision,
-// refired.
-func judgedColumns(judged bool, row []string) []string {
+// its caught, nothing, not judged (when unj) and precision when nothing
+// was judged, which would say nothing. The row ends fired, caught,
+// nothing, not judged (when unj), precision, refired.
+func judgedColumns(judged, unj bool, row []string) []string {
 	if judged {
 		return row
 	}
+	drop := 3
+	if unj {
+		drop = 4
+	}
 	n := len(row)
-	return append(slices.Clone(row[:n-4]), row[n-1])
+	return append(slices.Clone(row[:n-1-drop]), row[n-1])
 }
 
 // severities is a rule's severity before → after, or the one it keeps.

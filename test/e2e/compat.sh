@@ -250,17 +250,21 @@ verdict() { # name, URL
 }
 # shifted A B SECONDS: B has A's firings, each rule and labels in the same
 # order, each rule's starts and ends moved by one shift of less than SECONDS,
-# and every start and end in B on a whole SECONDS.
+# and every start and end in B on a whole SECONDS. A time can have a fraction
+# of a second, a Prometheus group being placed to the millisecond: it is read
+# in milliseconds, and only whole seconds are taken modulo SECONDS.
 shifted() {
   jq -e -n --slurpfile a "$1" --slurpfile b "$2" --argjson iv "$3" '
-    def t: fromdateiso8601;
+    def t: (capture("^(?<s>[^.Z]+)(\\.(?<f>[0-9]+))?Z$") // error("a time not read: \(.)"))
+      | ((.s + "Z") | fromdateiso8601) * 1000 + ((((.f // "") + "000")[0:3]) | tonumber);
+    def whole: (. / 1000) as $s | $s == ($s | floor) and (($s | floor) % $iv) == 0;
     $a[0] as $a | $b[0] as $b
     | ($a | length) == ($b | length) and ($a | length) > 0
       and ([range($a | length) as $i | $a[$i].rule == $b[$i].rule and $a[$i].labels == $b[$i].labels] | all)
       and ([range($a | length) as $i
             | {r: $a[$i].rule, s: (($b[$i].start | t) - ($a[$i].start | t)), e: (($b[$i].end | t) - ($a[$i].end | t))}]
-           | group_by(.r) | map([.[] | .s, .e] | unique) | all(length == 1 and .[0] > -$iv and .[0] < $iv))
-      and ($b | all(((.start | t) % $iv) == 0 and ((.end | t) % $iv) == 0))' >/dev/null
+           | group_by(.r) | map([.[] | .s, .e] | unique) | all(length == 1 and .[0] > -$iv * 1000 and .[0] < $iv * 1000))
+      and ($b | all((.start | t | whole) and (.end | t | whole)))' >/dev/null
 }
 verdict prometheus "$pu"
 verdict thanos "$tu"

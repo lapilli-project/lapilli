@@ -431,9 +431,15 @@ put_group() {
 
 # --- record ----------------------------------------------------------------
 
+# A Prometheus's or a Loki's recording says "places": "ms": its groups were
+# asked at their place to the millisecond (states.md, section 12), which the
+# tests of the recordings before it skip (internal/replay/real_test.go,
+# oldPlaces).
 period() { # directory, from, to[, changed]
-  jq -n --indent 1 --arg f "$(iso "$2")" --arg t "$(iso "$3")" --arg c "${4:+$(iso "$4")}" \
-    '{from: $f, to: $t, step: "10s"} + (if $c == "" then {} else {changed: $c} end)' >"$out/$1/period.json"
+  local places=
+  case $1 in prometheus-* | loki-*) places=ms ;; esac
+  jq -n --indent 1 --arg f "$(iso "$2")" --arg t "$(iso "$3")" --arg c "${4:+$(iso "$4")}" --arg p "$places" \
+    '{from: $f, to: $t, step: "10s"} + (if $c == "" then {} else {changed: $c} end) + (if $p == "" then {} else {places: $p} end)' >"$out/$1/period.json"
 }
 
 # missed: the evaluations Prometheus, Loki and Grafana have each missed

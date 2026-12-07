@@ -128,7 +128,7 @@ func spanWords(lang, span string) string {
 
 // reportSectionNames are what a report's sections are called.
 var reportSectionNames = map[string]string{
-	"summary": "Summary", "goals": "Goals met", "noise": "Noisiest rules", "missed": "Missed incidents",
+	"look": "What to look at", "summary": "Summary", "goals": "Goals met", "noise": "Noisiest rules", "missed": "Missed incidents",
 	"woken": "Firings while asleep, caught nothing", "refired": "Refired alerts", "deploys": "Rules around deploys",
 	"marked": "Marked windows", "notifications": "Notifications sent", "replay": "Backtest against what fired",
 	"sources": "Incident sources", "tasks": "Tasks", "content": "What notifications said",
@@ -137,6 +137,7 @@ var reportSectionNames = map[string]string{
 
 // reportSectionHints say what each section of a report holds, in a line.
 var reportSectionHints = map[string]string{
+	"look":          "What to look at first: the overview's list, the incidents no alert caught, the windows to decide and the tasks.",
 	"summary":       "The week's headline numbers: firings, incidents caught and missed.",
 	"goals":         "Each goal, met or not, for the span.",
 	"noise":         "The rules that fired most and caught least.",

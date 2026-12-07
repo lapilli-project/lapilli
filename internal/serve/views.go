@@ -1433,6 +1433,9 @@ type ruleView struct {
 	// are loaded.
 	GraphOver bool `json:"-"`
 	Latest    []firingLine
+	// RuleLabels are the labels its rule gives every firing: its latest
+	// firings leave them out, for each repeats them.
+	RuleLabels map[string]string `json:"-"`
 	// Responding says what was done about its firings is shown (a Response
 	// column, the counts, a filter); ResponseKind is the response its latest
 	// firings are picked by, "" for any; ResponseKinds, those it offers, each
@@ -1773,6 +1776,13 @@ func (s *Server) rule(r *http.Request, html bool) (ruleView, error) {
 	}
 	for _, f := range fs {
 		v.Latest = append(v.Latest, s.firingLine(f))
+	}
+	if html {
+		meta, err := s.ruleMeta(ctx)
+		if err != nil {
+			return ruleView{}, err
+		}
+		v.RuleLabels = meta[name].labels
 	}
 	if err := s.episodesOf(ctx, v.Latest); err != nil {
 		return ruleView{}, err
@@ -3613,6 +3623,18 @@ var funcs = template.FuncMap{
 		}
 		return t.In(loc).Format("2006-01-02 15:04")
 	},
+	// atDay is a time with its date only where it isn't day's: on a page
+	// of one day, a firing that began the day before keeps it; an end on
+	// its start's day is the time alone.
+	"atDay": func(loc *time.Location, t time.Time, day string) string {
+		if t.IsZero() {
+			return "–"
+		}
+		if t.In(loc).Format("2006-01-02") == day {
+			return t.In(loc).Format("15:04")
+		}
+		return t.In(loc).Format("2006-01-02 15:04")
+	},
 	"day": func(loc *time.Location, t time.Time) string { return t.In(loc).Format("2006-01-02") },
 	// bound is a week's boundary: its date, with the time when it isn't
 	// midnight, so that a firing on the date a week ends isn't taken for
@@ -3834,7 +3856,19 @@ var funcs = template.FuncMap{
 		return at.In(loc).Format("01-02 15:04")
 	},
 	"labelsText": labelsText,
-	"respLabel":  func(kind string) string { return responseLabel[kind] },
+	// ownLabels are a firing's labels that its rule doesn't give every
+	// firing, by name, as chips: each name=value is kept whole where it
+	// fits, and broken after its "=" where it doesn't.
+	"ownLabels": func(l, rule map[string]string) []labelChip {
+		var own []labelChip
+		for _, k := range slices.Sorted(maps.Keys(l)) {
+			if rv, ok := rule[k]; !ok || rv != l[k] {
+				own = append(own, labelChip{Text: k + "=" + l[k]})
+			}
+		}
+		return own
+	},
+	"respLabel": func(kind string) string { return responseLabel[kind] },
 	// actionable is a rule's share of useful firings, as precision is shown.
 	"actionable": actionableText,
 	// navOf is the sidebar of a page, as the menu or the sidebar draws it.

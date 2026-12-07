@@ -284,15 +284,18 @@ func ruleCell(rm Room, p roomPart) string {
 }
 
 // numberRuleCell is a number as a rule says it: "> 0.9: 1.08 misses".
-func numberRuleCell(n RoomNumber) string {
+func numberRuleCell(n RoomNumber) string { return numberRuleCellIn(english, n) }
+
+// numberRuleCellIn is numberRuleCell said by say.
+func numberRuleCellIn(say Say, n RoomNumber) string {
 	own := Clean(n.Compared())
 	if n.Next == 0 {
 		return own
 	}
 	if n.NextCaught {
-		return own + ": " + Number(n.Next) + " still catches"
+		return say("%s: %s still catches", own, Number(n.Next))
 	}
-	return own + ": " + Number(n.Next) + " misses"
+	return say("%s: %s misses", own, Number(n.Next))
 }
 
 // cells are a row's cells, before and now, one for each part that is

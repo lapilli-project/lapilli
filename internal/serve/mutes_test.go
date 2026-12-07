@@ -513,7 +513,7 @@ func TestDigestReadsSentOnce(t *testing.T) {
 	from := s.l.Midnight(ledger.Week(s.l.Day(silenced.Start)))
 	to := from.AddDate(0, 0, 7)
 	was := sentRead.Load()
-	if err := s.tellDigest(ctx, digestIn{On: true, Dests: []string{"webhook"}}, "w", true, from, to, o); err != nil {
+	if err := s.tellDigest(ctx, digestIn{On: true, Dests: []string{"webhook"}}, "w", true, from, to, o, nil); err != nil {
 		t.Fatal(err)
 	}
 	if n := sentRead.Load() - was; n != 2 {

@@ -78,6 +78,30 @@
   evaluation before the period, so a firing on when the period starts
   that ends before the group's first evaluation in it is replayed too,
   from the period's start.
+- A group placed within its interval is asked at its place to the
+  millisecond, where the server asked (Prometheus asks at the millisecond
+  below its nanosecond time, Loki at the nanosecond: within a millisecond).
+  A Loki group's range is asked on Loki's grid with every LogQL range moved
+  back by an offset, which `on`, `ignoring`, `group_left`, `group_right` and a
+  parenthesised selector don't stop; a Go-style duration (`1.5s`), a `//`
+  comment, a lag or a step that isn't whole milliseconds do, and then the
+  group, and every version of the rule (the two sides of a comparison, a
+  rule's stints, a sweep's numbers), is asked at its place to the second, as
+  the run says (a rule whose own expression can't be moved back too, read from
+  a ruler or a file; the versions of a rule are paired by namespace, group and
+  name, so an edit of its labels doesn't part them). A range off the step's
+  grid carries `nocache=1`, which a VictoriaMetrics would otherwise round to
+  the step; an API, or a proxy before one, that answers HTTP 400 to it (whatever
+  the body) is asked without it from then on, and the run says so once, as a
+  VictoriaMetrics behind it would then round the range.
+- A Thanos query-frontend rounds a range's start down to the step by default
+  (`--query-range.align-range-with-step`), which puts every point of a group
+  placed off the grid on it: the points are the evaluations at the grid, not
+  at the group's place. Lapilli notices an answer whose points are all on the
+  grid for a range that starts off it and says so once; it doesn't put the
+  points where the group ran, and the replay of those groups isn't to be
+  trusted. Ask the frontend for `--query-range.align-range-with-step=false`,
+  or ask Thanos Query, which doesn't align, directly.
 - Grafana reduces a query's points as far apart as its `intervalMs` (1s by
   default) or more over a long window; lapilli asks for them so for
   `count`, `count_non_null` and `sum`, and for the rest at

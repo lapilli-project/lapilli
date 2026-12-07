@@ -138,10 +138,18 @@ func (c labelChip) Parts() chipParts {
 	return chipParts{k, v, ok}
 }
 
-// firingRow is a firing as the page lists it, its labels as chips.
+// firingRow is a firing as the page lists it, its labels as chips, under
+// its rule's name: Chips, the labels that are its own, the first rowChips
+// of them, and More, the rest, behind "+N"; RuleChips, those its rule
+// fires every alert with, as the rules in effect have them, or, of a rule
+// recorded elsewhere, those all its alerts have (ruleMeta), behind a
+// details, since each of the rule's firings has them alike. A real
+// deployment's rules give a firing five to eight labels, a hint among them
+// a sentence long, and listed in a column of their own, one under another,
+// they made a row up to eleven lines tall.
 type firingRow struct {
 	firingLine
-	Chips []labelChip
+	Chips, More, RuleChips []labelChip
 	// Window is the page that adds a quiet window for its rule, filled in
 	// with the rule and its team.
 	Window string
@@ -479,6 +487,10 @@ func (s *Server) firingsPage(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	meta, err := s.ruleMeta(ctx)
+	if err != nil {
+		return nil, err
+	}
 	for _, l := range lines {
 		row := firingRow{firingLine: l}
 		team := ""
@@ -486,6 +498,7 @@ func (s *Server) firingsPage(r *http.Request) (any, error) {
 			team = own.byID[id].Name
 		}
 		row.Window = windowFor(l.Rule, team, nil)
+		ruled := meta[l.Rule].labels
 		for _, k := range slices.Sorted(maps.Keys(l.Firing.Labels)) {
 			val := l.Firing.Labels[k]
 			c := labelChip{Text: k + "=" + val}
@@ -498,7 +511,14 @@ func (s *Server) firingsPage(r *http.Request) (any, error) {
 				b.labels = append(slices.Clone(a.labels), [2]string{k, val})
 				c.Href = b.url(dl)
 			}
-			row.Chips = append(row.Chips, c)
+			switch rv, ok := ruled[k]; {
+			case ok && rv == val:
+				row.RuleChips = append(row.RuleChips, c)
+			case len(row.Chips) < rowChips:
+				row.Chips = append(row.Chips, c)
+			default:
+				row.More = append(row.More, c)
+			}
 		}
 		v.Lines = append(v.Lines, row)
 		if id, _ := strconv.ParseInt(q.Get("sfiring"), 10, 64); id == l.ID && id > 0 {

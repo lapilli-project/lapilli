@@ -27,7 +27,7 @@ starts with `=`, `+`, `-` or `@` written with `'` before it so it isn't
 run. [docs/numbers.md](numbers.md) defines every number, says how to
 count each again from `--json` with jq, and lists the fields, columns and
 metrics that keep their names. `--metrics` gives `lapilli_rule_firings`, `lapilli_rule_caught`,
-`lapilli_rule_nothing`, `lapilli_rule_refired`, `lapilli_rule_incidents`,
+`lapilli_rule_nothing`, `lapilli_rule_unjudged`, `lapilli_rule_refired`, `lapilli_rule_incidents`,
 `lapilli_rule_incidents_first`, `lapilli_rule_incidents_alone` (by `rule`),
 `lapilli_rule_nothing_by_hours` (by `rule` and `hours`: `asleep`,
 `off_hours`, `at_work`), `lapilli_rule_episodes` and

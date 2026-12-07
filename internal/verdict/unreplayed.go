@@ -105,6 +105,11 @@ const (
 // rest are listed at the foot too, as a report lists every rule it
 // couldn't replay.
 func partial(w io.Writer, us []Unreplayed, of int, below bool) {
+	partialIn(w, english, us, of, below)
+}
+
+// partialIn is partial said by say.
+func partialIn(w io.Writer, say Say, us []Unreplayed, of int, below bool) {
 	var failed []Unreplayed
 	var names []string
 	for _, u := range us {
@@ -118,14 +123,20 @@ func partial(w io.Writer, us []Unreplayed, of int, below bool) {
 	if len(failed) == 0 {
 		return
 	}
-	are := "are"
-	if len(names) == 1 {
-		are = "is"
-	}
-	if of > 0 {
-		fmt.Fprintf(w, "! %d of %s couldn't be replayed, and %s left out of what follows:\n", len(names), plural(of, "rule", "rules"), are)
-	} else {
-		fmt.Fprintf(w, "! %s couldn't be replayed, and %s left out of what follows:\n", plural(len(names), "rule", "rules"), are)
+	one := len(names) == 1
+	switch {
+	case of > 0 && one && of == 1:
+		fmt.Fprintln(w, say("! %d of %d rule couldn't be replayed, and is left out of what follows:", len(names), of))
+	case of > 0 && one:
+		fmt.Fprintln(w, say("! %d of %d rules couldn't be replayed, and is left out of what follows:", len(names), of))
+	case of > 0 && of == 1:
+		fmt.Fprintln(w, say("! %d of %d rule couldn't be replayed, and are left out of what follows:", len(names), of))
+	case of > 0:
+		fmt.Fprintln(w, say("! %d of %d rules couldn't be replayed, and are left out of what follows:", len(names), of))
+	case one:
+		fmt.Fprintln(w, say("! %d rule couldn't be replayed, and is left out of what follows:", len(names)))
+	default:
+		fmt.Fprintln(w, say("! %d rules couldn't be replayed, and are left out of what follows:", len(names)))
 	}
 	shown := shownAtTop(us)
 	// Rules whose reason reads alike share a line, in the order the first
@@ -157,9 +168,9 @@ func partial(w io.Writer, us []Unreplayed, of int, below bool) {
 		fmt.Fprintf(w, "  %s: %s\n", strings.Join(g.names, ", "), g.reason)
 	}
 	if more := len(names) - len(shown); more > 0 && below {
-		fmt.Fprintf(w, "  and %d more, listed below\n", more)
+		fmt.Fprintln(w, say("  and %d more, listed below", more))
 	} else if more > 0 {
-		fmt.Fprintf(w, "  and %d more, all in --json\n", more)
+		fmt.Fprintln(w, say("  and %d more, all in --json", more))
 	}
 }
 

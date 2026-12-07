@@ -64,7 +64,7 @@ func TestLokiLoaded(t *testing.T) {
 		t.Fatalf("rules %d, docs %+v, places %v", len(rs), docs, places)
 	}
 	for _, r := range rs {
-		want := map[string]time.Duration{"ShopErrors": 4 * time.Second, "ApiSlow": 11 * time.Second}[r.Name]
+		want := map[string]time.Duration{"ShopErrors": 4*time.Second + 565*time.Millisecond, "ApiSlow": 11*time.Second + 640*time.Millisecond}[r.Name]
 		if r.Logs != rules.LokiRuler || r.Namespace != "shop.yaml" || r.Phase != want {
 			t.Errorf("%s: logs %q, namespace %q, placed %s, want %s", r.Name, r.Logs, r.Namespace, r.Phase, want)
 		}

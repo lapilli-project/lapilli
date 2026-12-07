@@ -189,8 +189,12 @@ func TestHashOfLongPaths(t *testing.T) {
 	}{{127, 0}, {128, 42 * time.Second}, {178, 46 * time.Second}} {
 		file := "/etc/prometheus/rules/" + strings.Repeat("x", c.n-len("/etc/prometheus/rules/"))
 		if c.want != 0 {
-			if got := offset(hashStrings, "g", file, time.Minute); got != c.want {
-				t.Errorf("%d bytes: placed at %s, Prometheus 3 places it at %s", c.n, got, c.want)
+			// Its second is Prometheus 3's; the rest is the hash modulo the
+			// minute in nanoseconds, floored to the millisecond.
+			got := offset(hashStrings, "g", file, time.Minute)
+			ns := time.Duration(hash(hashStrings, "g", file) % uint64(time.Minute))
+			if got/time.Second*time.Second != c.want || got != ns/time.Millisecond*time.Millisecond || got%time.Millisecond != 0 {
+				t.Errorf("%d bytes: placed at %s, Prometheus 3 places it at %s and %s", c.n, got, c.want, ns)
 			}
 		}
 	}
@@ -260,5 +264,32 @@ func TestListingTagIsOfPlaces(t *testing.T) {
 	lc, _ := ReadListing(c)
 	if la.Tag() != lb.Tag() || la.Tag() == lc.Tag() {
 		t.Errorf("tags %s %s %s", la.Tag(), lb.Tag(), lc.Tag())
+	}
+	// The millisecond is the timer's lag, which differs at each evaluation:
+	// not another place. A second is.
+	ld, _ := ReadListing(listAPI([4]any{"g", "/f", 60, "2026-11-11T12:30:07.999Z"}))
+	if ld.Tag() != la.Tag() {
+		t.Errorf("a fraction of a second makes another place: %s, %s", ld.Tag(), la.Tag())
+	}
+}
+
+// A place read again is the held one when it is within a millisecond, round
+// the interval's end too.
+func TestStickyPlacesWrapsAtTheIntervalsEnd(t *testing.T) {
+	p := Place{Namespace: "ns", Group: "g"}
+	every := map[Place]time.Duration{p: time.Minute}
+	held := map[Place]time.Duration{p: 59999 * time.Millisecond}
+	if got := StickyPlaces(held, map[Place]time.Duration{p: 0}, every)[p]; got != 59999*time.Millisecond {
+		t.Errorf("held 59.999s, read 0s: kept %v", got)
+	}
+	if got := StickyPlaces(map[Place]time.Duration{p: 0}, map[Place]time.Duration{p: 59999 * time.Millisecond}, every)[p]; got != 0 {
+		t.Errorf("held 0s, read 59.999s: kept %v", got)
+	}
+	if got := StickyPlaces(held, map[Place]time.Duration{p: 5 * time.Second}, every)[p]; got != 5*time.Second {
+		t.Errorf("a place a few seconds away: kept %v", got)
+	}
+	// An interval not known keeps the places that are near and not past the end.
+	if got := StickyPlaces(held, map[Place]time.Duration{p: 59999*time.Millisecond + 1}, nil)[p]; got != 59999*time.Millisecond {
+		t.Errorf("no interval: kept %v", got)
 	}
 }

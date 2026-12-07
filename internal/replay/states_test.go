@@ -483,7 +483,7 @@ func TestPlaced(t *testing.T) {
 	api := `{"status":"success","data":{"groups":[{"name":"g","file":"f.yaml","interval":60,"lastEvaluation":"2026-11-11T12:40:30.123456Z",
 	  "rules":[{"type":"alerting","name":"Spike","query":"spike","duration":0}]}]}}`
 	rs, err := rules.FromAPI([]byte(api))
-	if err != nil || len(rs) != 1 || rs[0].Phase != 30*time.Second {
+	if err != nil || len(rs) != 1 || rs[0].Phase != 30*time.Second+123*time.Millisecond {
 		t.Fatalf("%+v %v", rs, err)
 	}
 	// spike holds from 20s to 40s past minutes 2 to 4.
@@ -492,19 +492,48 @@ func TestPlaced(t *testing.T) {
 		return 1, m >= 2 && m <= 4 && s >= 20*time.Second && s < 40*time.Second
 	}}
 	_, fs := Run(context.Background(), h, one(rs), t0, t0.Add(10*time.Minute), time.Minute, 1)
-	if len(fs) != 1 || !fs[0].Start.Equal(t0.Add(2*time.Minute+30*time.Second)) || !fs[0].End.Equal(t0.Add(5*time.Minute+30*time.Second)) {
+	if len(fs) != 1 || !fs[0].Start.Equal(t0.Add(2*time.Minute+30*time.Second+123*time.Millisecond)) || !fs[0].End.Equal(t0.Add(5*time.Minute+30*time.Second+123*time.Millisecond)) {
 		t.Errorf("placed: %+v", fs)
 	}
 	// With a five-minute group, every fifth step, past the phase.
 	five := rs[0]
-	five.Interval, five.Phase = 5*time.Minute, 2*time.Minute+30*time.Second
+	five.Interval, five.Phase = 5*time.Minute, 2*time.Minute+30*time.Second+123*time.Millisecond
 	_, fs = Run(context.Background(), h, one([]rules.Rule{five}), t0, t0.Add(11*time.Minute), time.Minute, 1)
-	if len(fs) != 1 || !fs[0].Start.Equal(t0.Add(2*time.Minute+30*time.Second)) || !fs[0].End.Equal(t0.Add(7*time.Minute+30*time.Second)) {
+	if len(fs) != 1 || !fs[0].Start.Equal(t0.Add(2*time.Minute+30*time.Second+123*time.Millisecond)) || !fs[0].End.Equal(t0.Add(7*time.Minute+30*time.Second+123*time.Millisecond)) {
 		t.Errorf("five minutes: %+v", fs)
 	}
 	plain := rs[0]
 	plain.Phase = 0
 	if _, fs = Run(context.Background(), h, one([]rules.Rule{plain}), t0, t0.Add(10*time.Minute), time.Minute, 1); len(fs) != 0 {
 		t.Errorf("on the minute: %+v", fs)
+	}
+}
+
+// A group placed 20.123s into its minute is evaluated there, a fraction of a
+// second past the second, as Prometheus asks at it (states.md, section 12):
+// a condition that comes true at 20.050s, between the second and the
+// group's time, holds at its evaluation. Evaluated on the second, as
+// released versions did, it was a minute later or never.
+func TestPlacedToTheMillisecond(t *testing.T) {
+	api := `{"status":"success","data":{"groups":[{"name":"g","file":"f.yaml","interval":60,"lastEvaluation":"2026-11-11T12:40:20.1239Z",
+	  "rules":[{"type":"alerting","name":"Spike","query":"spike","duration":0}]}]}}`
+	rs, err := rules.FromAPI([]byte(api))
+	if err != nil || len(rs) != 1 || rs[0].Phase != 20*time.Second+123*time.Millisecond {
+		t.Fatalf("%+v %v", rs, err)
+	}
+	// Holds from 20.050s to 40s past minutes 2 to 4.
+	h := stepped{"spike": func(t time.Time) (float64, bool) {
+		m, s := t.Sub(t0)/time.Minute, t.Sub(t0)%time.Minute
+		return 1, m >= 2 && m <= 4 && s >= 20*time.Second+50*time.Millisecond && s < 40*time.Second
+	}}
+	_, fs := Run(context.Background(), h, one(rs), t0, t0.Add(10*time.Minute), time.Minute, 1)
+	if len(fs) != 1 || !fs[0].Start.Equal(t0.Add(2*time.Minute+20*time.Second+123*time.Millisecond)) || !fs[0].End.Equal(t0.Add(5*time.Minute+20*time.Second+123*time.Millisecond)) {
+		t.Errorf("placed at the millisecond: %+v", fs)
+	}
+	// On the second, where it was placed before: never true at an evaluation.
+	whole := rs[0]
+	whole.Phase = 20 * time.Second
+	if _, fs = Run(context.Background(), h, one([]rules.Rule{whole}), t0, t0.Add(10*time.Minute), time.Minute, 1); len(fs) != 0 {
+		t.Errorf("on the second: %+v", fs)
 	}
 }

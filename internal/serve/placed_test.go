@@ -54,8 +54,10 @@ func TestServePlacesRuleFiles(t *testing.T) {
 	if err := s.look(ctx, &raw); err != nil {
 		t.Fatal(err)
 	}
-	if got := phase(); got != 2*time.Minute+30*time.Second {
-		t.Errorf("placed at %s, want 2m30s", got)
+	// To the millisecond: the group's last evaluation was 30.2s past the
+	// half minute.
+	if got := phase(); got != 2*time.Minute+30*time.Second+200*time.Millisecond {
+		t.Errorf("placed at %s, want 2m30.2s", got)
 	}
 	if asked.Load() != 1 {
 		t.Errorf("the rules API was asked %d times, want once a read", asked.Load())
@@ -66,7 +68,7 @@ func TestServePlacesRuleFiles(t *testing.T) {
 	if err := s.look(ctx, &raw); err != nil {
 		t.Fatal(err)
 	}
-	if got := phase(); got != 2*time.Minute+30*time.Second {
+	if got := phase(); got != 2*time.Minute+30*time.Second+200*time.Millisecond {
 		t.Errorf("after a failed read: placed at %s, want as last read", got)
 	}
 }

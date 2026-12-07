@@ -22,6 +22,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 	"unicode"
@@ -56,6 +57,13 @@ type Client struct {
 	// timeout, so that the API gives up on one sooner than it would (Lane);
 	// a Loki, which takes none, has each request given up on after it.
 	queryTimeout time.Duration
+	// noCacheRefused is set once the API answered HTTP 400 to a range asked
+	// with nocache=1 and answered the same range without it: the argument
+	// isn't sent to it again. Shared by a client's copies (Lane).
+	noCacheRefused *atomic.Bool
+	// alignedSaid is set once an answer to a range off the step's grid had
+	// its points on it (noteAligned).
+	alignedSaid *atomic.Bool
 }
 
 // Option configures a Client.
@@ -188,7 +196,7 @@ var client = &http.Client{
 // New returns a client for the API under base, such as
 // http://prometheus:9090.
 func New(base, userAgent string, opts ...Option) *Client {
-	c := &Client{base: strings.TrimRight(base, "/"), http: client, agent: userAgent, maxSamples: DefaultMaxSamples}
+	c := &Client{base: strings.TrimRight(base, "/"), http: client, agent: userAgent, maxSamples: DefaultMaxSamples, noCacheRefused: new(atomic.Bool), alignedSaid: new(atomic.Bool)}
 	for _, o := range opts {
 		o(c)
 	}
@@ -916,7 +924,76 @@ func lokiOnly(series []Series, start, end time.Time, step time.Duration) []Serie
 	return out
 }
 
+// wantsNoCache says a range at step from start is asked with nocache=1: one
+// off the step's grid, not a Loki's, and not to an API that refused the
+// argument.
+func (c *Client) wantsNoCache(start time.Time, step time.Duration) bool {
+	return !c.loki && step >= time.Millisecond && start.UnixMilli()%step.Milliseconds() != 0 && !c.noCacheRefused.Load()
+}
+
+// queryRange asks for one range. An API that answers HTTP 400 to nocache=1
+// (a server that checks its arguments, or a proxy that does) is asked the
+// same range without it, once, and not with it again: it may round a range
+// off the grid to the step, as a VictoriaMetrics does without it, which the
+// run says once (Counts.NoCacheRefused).
 func (c *Client) queryRange(ctx context.Context, expr string, start, end time.Time, step time.Duration) ([]Series, error) {
+	sent := c.wantsNoCache(start, step)
+	got, err := c.queryRangeAs(ctx, expr, start, end, step, sent)
+	if err == nil {
+		c.noteAligned(ctx, got, start, step)
+	}
+	var ae *APIError
+	if sent && errors.As(err, &ae) && ae.Status == http.StatusBadRequest {
+		// Whether it was the argument that was refused: the same range
+		// without it is answered. A proxy's own 400 (a page, not the API's
+		// error) is the argument's too; the second ask tells the two apart.
+		again, err2 := c.queryRangeAs(ctx, expr, start, end, step, false)
+		if err2 != nil {
+			var ae2 *APIError
+			if errors.As(err2, &ae2) && ae2.Status == http.StatusBadRequest {
+				// The query's own refusal, with or without the argument.
+				return nil, err
+			}
+			// Failed for another reason (an overload, the deadline): that is
+			// the error, not the first 400.
+			return nil, err2
+		}
+		if c.noCacheRefused.CompareAndSwap(false, true) {
+			if n := countsOf(ctx); n != nil {
+				n.NoCacheRefused.Add(1)
+			}
+		}
+		return again, nil
+	}
+	return got, err
+}
+
+// noteAligned counts, once for a client, an answer to a range that starts off
+// the step's grid whose points are on it: a Thanos query-frontend rounds a
+// range's start down to the step (--query-range.align-range-with-step, on by
+// default), and every point is then where the group isn't. A point at start
+// and a whole number of steps can't be on the grid when start isn't.
+func (c *Client) noteAligned(ctx context.Context, got []Series, start time.Time, step time.Duration) {
+	if c.loki || step < time.Millisecond || start.UnixMilli()%step.Milliseconds() == 0 {
+		return
+	}
+	seen := false
+	for _, s := range got {
+		for _, x := range s.Samples {
+			if x.T.UnixMilli()%step.Milliseconds() != 0 {
+				return
+			}
+			seen = true
+		}
+	}
+	if seen && c.alignedSaid.CompareAndSwap(false, true) {
+		if n := countsOf(ctx); n != nil {
+			n.Aligned.Add(1)
+		}
+	}
+}
+
+func (c *Client) queryRangeAs(ctx context.Context, expr string, start, end time.Time, step time.Duration, noCache bool) ([]Series, error) {
 	ask := step
 	if c.loki {
 		ask = lokiStep(start, step)
@@ -929,6 +1006,20 @@ func (c *Client) queryRange(ctx context.Context, expr string, start, end time.Ti
 	}
 	if c.queryTimeout > 0 && !c.loki {
 		q.Set("timeout", strconv.FormatFloat(c.queryTimeout.Seconds(), 'f', -1, 64)+"s")
+	}
+	// VictoriaMetrics rounds a range's start down, and its end up, to a
+	// multiple of the step for its response cache, from 50 points, and
+	// answers the points of the rounded range (AdjustStartEnd, called from
+	// queryRangeHandler unless nocache is set; v1.156.0,
+	// app/vmselect/promql/eval.go:78 and app/vmselect/prometheus/prometheus.go:999,1010).
+	// A group placed within its interval starts off the step's grid, where
+	// that would move every point; nocache=1 stops it. Prometheus, Thanos
+	// and Mimir ignore the argument. Lapilli can't tell VictoriaMetrics from
+	// them by what it asks, so a range off the grid always carries it
+	// (states.md, section 12), unless the API refused it with HTTP 400
+	// (queryRange).
+	if noCache {
+		q.Set("nocache", "1")
 	}
 	// A range off whole seconds (a start or an end with a fraction, or a
 	// step that isn't whole: a paired source's, or a Loki's) is asked in
