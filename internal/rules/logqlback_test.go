@@ -32,6 +32,11 @@ func TestLogQLBack(t *testing.T) {
 		{"a string with a range in it", `count_over_time({app="a"} |= "[5m] offset 1h" [1m])`, `count_over_time({app="a"} |= "[5m] offset 1h" [1m] offset 4321ms)`, []time.Duration{o}},
 		{"a selector with a bracket and a brace", `count_over_time({app="a", pod=~"x[0-9]{2}"}[1m])`, `count_over_time({app="a", pod=~"x[0-9]{2}"}[1m] offset 4321ms)`, []time.Duration{o}},
 		{"a comment", "count_over_time({app=\"a\"}[1m]) # [5m]\n > 1", "count_over_time({app=\"a\"}[1m] offset 4321ms) # [5m]\n > 1", []time.Duration{o}},
+		{"on", `sum by (a) (rate({app="a"}[1m])) / on (a) sum by (a) (rate({app="b"}[1m]))`, `sum by (a) (rate({app="a"}[1m] offset 4321ms)) / on (a) sum by (a) (rate({app="b"}[1m] offset 4321ms))`, []time.Duration{o, o}},
+		{"ignoring and group_left", `sum by (a) (rate({app="a"}[1m])) / ignoring (b) group_left (c) sum by (a) (rate({app="b"}[1m] offset 1m))`, `sum by (a) (rate({app="a"}[1m] offset 4321ms)) / ignoring (b) group_left (c) sum by (a) (rate({app="b"}[1m] offset 64321ms))`, []time.Duration{o, time.Minute + o}},
+		{"bool on group_right", `sum by (a) (rate({app="a"}[1m])) > bool on (a) group_right sum by (a) (rate({app="b"}[1m]))`, `sum by (a) (rate({app="a"}[1m] offset 4321ms)) > bool on (a) group_right sum by (a) (rate({app="b"}[1m] offset 4321ms))`, []time.Duration{o, o}},
+		{"a parenthesised selector", `count_over_time(({app="a"} |= "x")[1m])`, `count_over_time(({app="a"} |= "x")[1m] offset 4321ms)`, []time.Duration{o}},
+		{"a parenthesised selector with an offset and an unwrap", `sum_over_time(({app="a"} | logfmt | unwrap n)[1m] offset 1m)`, `sum_over_time(({app="a"} | logfmt | unwrap n)[1m] offset 64321ms)`, []time.Duration{time.Minute + o}},
 		{"space before offset", `count_over_time({app="a"}[1m]   offset   1m)`, `count_over_time({app="a"}[1m] offset 64321ms)`, []time.Duration{time.Minute + o}},
 	} {
 		got, why := LogQLBack(c.in, o)
@@ -64,7 +69,8 @@ func TestLogQLBackRefuses(t *testing.T) {
 		{"a log query", `{app="a"} |= "x"`, "doesn't read"},
 		{"a range of a Go duration", `rate({app="a"}[1m1.5s])`, "doesn't read"},
 		{"an offset of a Go duration", `rate({app="a"}[1m] offset 1.5s)`, "written other than as a duration"},
-		{"on", `sum by (a) (rate({app="a"}[1m])) / on (a) sum by (a) (rate({app="b"}[1m]))`, "doesn't read"},
+		{"on with a label it doesn't read", `sum by (a) (rate({app="a"}[1m])) / on (by) sum by (a) (rate({app="b"}[1m]))`, "doesn't read"},
+		{"a parenthesised range with a pipeline after it", `rate(({app="a"})[1m] | json)`, "doesn't read"},
 		{"a // comment", `rate({app="a"}[1m]) // x`, "doesn't read"},
 		{"an offset past what is kept", `rate({app="a"}[1m] offset 876000h)`, "past"},
 		{"not whole milliseconds", `rate({app="a"}[1m] offset 1ns)`, "written other than as a duration"},

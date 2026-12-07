@@ -54,6 +54,11 @@ func TestLogQLBackSeeds(t *testing.T) {
 		{`sum(rate({app="a"}[5m])) / sum(rate({app="b"}[1h] offset 10m))`, []time.Duration{o, 10*time.Minute + o}},
 		{`absent_over_time({app="a"}[5m])`, []time.Duration{o}},
 		{`sum(count_over_time({app="a"}[1m])) or vector(0)`, []time.Duration{o}},
+		{`sum by (a) (rate({app="a"}[1m])) / on (a) sum by (a) (rate({app="b"}[1m] offset 1m))`, []time.Duration{o, time.Minute + o}},
+		{`sum by (a) (rate({app="a"}[1m])) > bool ignoring (b) group_left (c) sum by (a) (rate({app="b"}[1m]))`, []time.Duration{o, o}},
+		{`sum by (a) (rate({app="a"}[1m])) / on () group_right sum by (a) (rate({app="b"}[1m]))`, []time.Duration{o, o}},
+		{`count_over_time(({app="a"} |= "x")[1m])`, []time.Duration{o}},
+		{`sum_over_time(({app="a"} | logfmt | unwrap n | n > 1)[1m] offset 1m)`, []time.Duration{time.Minute + o}},
 	} {
 		if p := LogQLBackGate(c.expr, o); len(p) != 0 {
 			t.Errorf("%q: %v", c.expr, p)
