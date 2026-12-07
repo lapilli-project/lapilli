@@ -253,6 +253,7 @@
  "Last run %s.": "Última ejecución %s.",
  "Last week": "La semana pasada",
  "Latest firings": "Últimos disparos",
+ "Each firing's own labels: those its rule gives every firing are left out.": "Solo las etiquetas propias de cada alerta: se omiten las que la regla pone a todas.",
  "Latest incident written down": "Último incidente registrado",
  "Look at %s": "Revisar %s",
  "Made": "Creado",

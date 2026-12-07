@@ -159,3 +159,62 @@ func TestFiringRuleLabels(t *testing.T) {
 		t.Errorf("a rule's label doesn't pick: %s", rows["PaymentsStopped"])
 	}
 }
+
+// TestFiringOwnLabelsAndTimes: a rule's latest firings show each one's own
+// labels, with a line saying the rule's are left out, and none of its own
+// is a dash; a rule not in the rules shows all its labels and no line.
+// Alert history on a day shows start and end as the time alone; on a
+// range, and on a rule's page, the start keeps its date and an end on the
+// same day is the time alone.
+func TestFiringOwnLabelsAndTimes(t *testing.T) {
+	parallel(t)
+	s, _ := server(t, nil)
+	ruleLabelled(t, s)
+	h := s.Handler()
+	cell := regexp.MustCompile(`<td class="labels">(.*?)</td>`)
+	chip := regexp.MustCompile(`<span class="chip label"><bdi>(.*?)</bdi></span>`)
+	labels := func(path string) (cells []string, body string) {
+		_, body, _ = get(t, h, path)
+		for _, m := range cell.FindAllStringSubmatch(body, -1) {
+			var cs []string
+			for _, c := range chip.FindAllStringSubmatch(m[1], -1) {
+				cs = append(cs, strings.ReplaceAll(c[1], "<wbr>", ""))
+			}
+			if cs == nil {
+				cs = []string{m[1]}
+			}
+			cells = append(cells, strings.Join(cs, " "))
+		}
+		return cells, body
+	}
+	const line = `Each firing&#39;s own labels: those its rule gives every firing are left out.`
+	cells, body := labels("/rules/SlowRequests?tab=firings")
+	slices.Sort(cells)
+	want := []string{"destination_service_name=orders-backend destination_workload_namespace=orders service=orders-backend", "destination_service_name=search-backend destination_workload_namespace=search service=search-backend", "service=cart severity=critical"}
+	if !slices.Equal(cells, want) {
+		t.Errorf("SlowRequests's labels %q, want %q", cells, want)
+	}
+	if !strings.Contains(body, line) {
+		t.Error("no line saying the rule's labels are left out")
+	}
+	if cells, _ = labels("/rules/PaymentsStopped?tab=firings"); !slices.Equal(cells, []string{"–"}) {
+		t.Errorf("PaymentsStopped's labels %q, want a dash", cells)
+	}
+	cells, body = labels("/rules/Unlisted?tab=firings")
+	if !slices.Equal(cells, []string{"a=1 b=2 c=3 d=4 e=5 f=6 g=7"}) || strings.Contains(body, line) {
+		t.Errorf("Unlisted: %q, line %v", cells, strings.Contains(body, line))
+	}
+
+	_, body, _ = get(t, h, "/firings?day=2026-11-02")
+	if !strings.Contains(body, `<td class="t">10:00</td><td class="t">10:20</td>`) || strings.Contains(body, `<td class="t">2026-11-02 10:00</td>`) {
+		t.Error("a day's start and end aren't the time alone")
+	}
+	_, body, _ = get(t, h, "/firings?from=2026-11-02T00:00&to=2026-11-03T00:00")
+	if !strings.Contains(body, `<td class="t">2026-11-02 10:00</td><td class="t">10:20</td>`) {
+		t.Error("a range's start lost its date, or its end on the same day kept it")
+	}
+	_, body, _ = get(t, h, "/rules/SlowRequests?tab=firings")
+	if !strings.Contains(body, `<th scope="row" class="t id">2026-11-02 10:00</th><td class="t">10:20</td>`) {
+		t.Error("a rule's latest firing's end on its start's day isn't the time alone")
+	}
+}

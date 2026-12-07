@@ -253,6 +253,7 @@
  "Last run %s.": "最終実行 %s。",
  "Last week": "先週",
  "Latest firings": "最近の発火",
+ "Each firing's own labels: those its rule gives every firing are left out.": "各アラートに固有のラベルだけを表示します。ルールがすべてのアラートに付けるラベルは省いています。",
  "Latest incident written down": "最後に記録したインシデント",
  "Look at %s": "%s を確認",
  "Made": "作成日時",

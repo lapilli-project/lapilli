@@ -576,6 +576,16 @@ Before upgrading:
   column stacked them one to a line, in pills that broke inside a word, and
   a row was up to 267 px tall. The rule's column's floor, which hadn't held
   since 0.75.1, holds, and the table fits its box at 1280 px.
+- A rule's page lists its latest firings with each one's own labels, as
+  chips, not the ones its rule gives every firing, which every row repeated;
+  a line over the table says so, and a firing with none of its own shows
+  "–". The JSON's `labels` are unchanged. A firing's start there, and a
+  setting's run's, is on one line, as it hadn't been since 0.75.1 (it heads
+  its row, and broke at its space and hyphens). On Alert history for one
+  day, a firing's start and end are the time alone, with the date only where
+  it isn't that day's; on a range and on a rule's page, an end on its
+  start's day is the time alone. "Action" sits closer to its buttons than to
+  the button before it.
 - A Grafana reduce over math or a threshold of one kind's range queries
   (Prometheus alone, or one Loki alone) is worked out on Grafana's points, as
   a reduce over both kinds is: each query asked at its own step on its own
