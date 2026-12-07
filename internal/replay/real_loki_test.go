@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"go.yaml.in/yaml/v3"
 
@@ -191,7 +192,8 @@ func TestRealLoki(t *testing.T) {
 	recordings(t, "loki", "", promFired, func(t *testing.T, rc realCase) {
 		c := logsCase{rc}
 		base := os.Getenv("LAPILLI_RECORD_LOKI")
-		rs := lokiRules(t, c.kept(t, "rules.yaml", base+"/loki/api/v1/rules", nil))
+		ruled := c.kept(t, "rules.yaml", base+"/loki/api/v1/rules", nil)
+		rs := lokiRules(t, ruled)
 		places, err := rules.Places(c.kept(t, "api.json", base+"/prometheus/api/v1/rules", nil))
 		if err != nil || len(places) == 0 {
 			t.Fatalf("places %v: %v", places, err)
@@ -202,8 +204,6 @@ func TestRealLoki(t *testing.T) {
 		logs := c.logs(t, prom.New(base, "lapilli-test", prom.Loki()))
 		h := WithLogs(rec, func(r rules.Rule) (History, error) { return logs, nil })
 		ran, fs := Run(context.Background(), h, []Version{{Rules: rs}}, c.from, c.to, c.step, 4)
-		c.save(t, rec)
-		c.saveLogs(t, logs)
 		for _, r := range ran {
 			if _, placed := places[rules.Place{Namespace: r.Namespace, Group: r.Group}]; r.Unsupported != "" || r.Logs != rules.LokiRuler || !placed {
 				t.Errorf("%s: %q, logs %q, placed %v", r.Name, r.Unsupported, r.Logs, placed)
@@ -229,9 +229,41 @@ func TestRealLoki(t *testing.T) {
 		for i := range plain {
 			plain[i].Phase = 0
 		}
-		_, unplaced := Run(context.Background(), h, []Version{{Rules: plain}}, c.from, c.to, c.step, 4)
+		gridRan, unplaced := Run(context.Background(), h, []Version{{Rules: plain}}, c.from, c.to, c.step, 4)
+		// At the second each group is placed in, not its millisecond, the edge
+		// group's rules don't fire as Loki's ruler fired them: a line of the
+		// edge stream is half the group's fraction of a second past its
+		// second (test/e2e/measure-feed), so the ruler's window, ending past
+		// it, holds that second's line, and a window ending on the second
+		// holds the line of the second before, of the other parity.
+		secs := map[rules.Place]time.Duration{}
+		for k, v := range places {
+			secs[k] = v.Truncate(time.Second)
+		}
+		atSecond := lokiRules(t, ruled)
+		rules.Replaying{Places: secs}.Apply(atSecond)
+		secRan, bySecond := Run(context.Background(), h, []Version{{Rules: atSecond}}, c.from, c.to, c.step, 4)
+		// What these two asked is recorded too, so that neither passes on
+		// queries that failed for want of an answer.
+		c.save(t, rec)
+		c.saveLogs(t, logs)
+		for _, r := range slices.Concat(gridRan, secRan) {
+			if r.Unsupported != "" {
+				t.Errorf("%s, placed %v: %s", r.Name, r.Phase, r.Unsupported)
+			}
+		}
 		if diff := sameFirings(unplaced, real, c.from, c.step); len(diff) == 0 {
 			t.Error("on the steps' grid, the firings of a group placed 11s into its minute should start later than Loki started them")
+		}
+		edge := func(fs []firing.Firing) []firing.Firing {
+			return slices.DeleteFunc(slices.Clone(fs), func(f firing.Firing) bool { return f.Rule != "EdgeOdd" && f.Rule != "EdgeEven" })
+		}
+		if p := places[rules.Place{Namespace: "edge.yaml", Group: "edge"}]; p%time.Second < 2*time.Millisecond {
+			t.Errorf("the edge group is placed %v into its interval: under 2ms past its second, its stream can't tell a millisecond place from the second", p)
+		} else if len(edge(real)) == 0 {
+			t.Error("Loki's ruler fired neither of the edge group's rules")
+		} else if diff := sameFirings(edge(bySecond), edge(real), c.from, c.step); len(diff) == 0 {
+			t.Error("at the second its group is placed in, the edge group's rules should fire otherwise than Loki's ruler fired them")
 		}
 	})
 }
