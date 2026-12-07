@@ -2651,27 +2651,36 @@ func grafanaGraph(rm map[string]any, ds DataSources, kinds map[string]string) (*
 			f, _ := intervalFactorOf(model)
 			return nil, fmt.Errorf("query %s's step times its intervalFactor %d overflows a duration: Grafana's step wraps and Prometheus refuses the query, so Grafana's query fails and it isn't replayed", ref, f)
 		}
+		q.offset, q.offsetErr = utcOffsetOf(model)
 		// Prometheus answers 11,000 steps a range at most
 		// (web/api/v1/api.go:1102 and :1229, v3.16.0: `end.Sub(start)/step >
 		// 11000`, a floor of two durations). Grafana asks it a range whose
 		// ends are both rounded down to the step (AlignTimeRange,
 		// grafana-prometheus-datasource v13.3.2, pkg/promlib/models/query.go
 		// :325-326 and :510-514), so the range spans a whole number of
-		// steps, ceil(window/step) at some evaluations and floor(window/step)
-		// at the others, whatever utcOffsetSec is (promSteps). A window past
-		// 11,000 steps fails at those evaluations, and one of 11,001 steps
-		// or more at every one. Grafana's step for a window, rounded
-		// (gtime.RoundInterval), can be one too fine.
-		if q.window > 0 {
-			least, most := promSteps(q.window, q.res)
+		// steps, ceil(window/step) at the evaluations (T, whole multiples
+		// of Grafana's base interval) where (T - to + utcOffsetSec) mod step
+		// is under the window mod step, and floor(window/step) at the others
+		// (promReachesCeil). A window past 11,000 steps by its floor fails
+		// at every evaluation, one past it by its ceiling at those. Grafana's
+		// step for a window, rounded (gtime.RoundInterval), can be one too
+		// fine. Grafana runs a range query whenever range is set or instant
+		// isn't (promlib models/query.go:271-273), and a query with both set
+		// runs both and fails when either does, so the range window is held
+		// to the bound even where the replay asks the instant answer.
+		if span := time.Duration(from-to) * time.Second; span > 0 && (truthy(model["range"]) || !truthy(model["instant"])) {
+			lead := fmt.Sprintf("query %s asks Prometheus for a point every", ref)
+			if truthy(model["instant"]) {
+				lead = fmt.Sprintf("query %s is an instant and a range query both, which Grafana runs both of and fails when either fails, and its range query asks Prometheus for a point every", ref)
+			}
+			least, most := promSteps(span, q.res)
 			switch {
 			case least > promMaxPoints:
-				return nil, fmt.Errorf("query %s asks Prometheus for a point every %s over %s, %d points, where Prometheus gives 11,000 at most: Grafana's query fails, so it isn't replayed", ref, q.res, q.window, least)
-			case most > promMaxPoints:
-				return nil, fmt.Errorf("query %s asks Prometheus for a point every %s over %s, between %d and %d points, where Prometheus gives 11,000 at most: Grafana's query fails where its range, aligned to the step, spans 11,001 steps, which it does at some evaluations, so it isn't replayed", ref, q.res, q.window, least, most)
+				return nil, fmt.Errorf("%s %s over %s, %d points, where Prometheus gives 11,000 at most: Grafana's query fails, so it isn't replayed", lead, q.res, span, least)
+			case most > promMaxPoints && promReachesCeil(span, q.res, q.to, q.offset):
+				return nil, fmt.Errorf("%s %s over %s, between %d and %d points, where Prometheus gives 11,000 at most: Grafana's query fails where its range, aligned to the step, spans 11,001 steps, which it does at some evaluations, so it isn't replayed", lead, q.res, span, least, most)
 			}
 		}
-		q.offset, q.offsetErr = utcOffsetOf(model)
 		q.expr = macros(q.expr, model, q.res, time.Duration(from-to)*time.Second, scrape)
 		queries[ref] = q
 		g.Queries[ref] = q.expr
@@ -2682,9 +2691,11 @@ func grafanaGraph(rm map[string]any, ds DataSources, kinds map[string]string) (*
 		// lookback of, so Grafana's frame has a point every step, however
 		// seldom the series was scraped, and estimateBinaryMemory counts
 		// them (seriesLen): the range's ends rounded down to the step, both
-		// in, a point more than the window over the step.
+		// in, so a range spanning ceil(window/step) steps holds one point
+		// more than that.
 		if q.window > 0 && q.res > 0 {
-			g.Points[ref] = int(q.window/q.res) + 1
+			_, most := promSteps(q.window, q.res)
+			g.Points[ref] = int(most) + 1
 		}
 	}
 	// A data source query that returns nothing is told by what is asked

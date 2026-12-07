@@ -194,3 +194,144 @@ func TestLokiPointsAtEveryEvaluation(t *testing.T) {
 		}
 	}
 }
+
+// promQueryRule is a Grafana rule whose Prometheus query B, a window of from
+// seconds back to `to` seconds back, has the model extra (its instant and
+// range, utcOffsetSec and interval), asked at an intervalMs of 1s and
+// 43,200 points unless extra says otherwise.
+func promQueryRule(t *testing.T, from, to int, extra string) Rule {
+	t.Helper()
+	rs, err := Parse([]byte(fmt.Sprintf(`apiVersion: 1
+groups:
+  - orgId: 1
+    name: g
+    folder: f
+    interval: 1m
+    rules:
+      - uid: px
+        title: Over
+        condition: C
+        data:
+          - {refId: B, datasourceUid: prom, relativeTimeRange: {from: %d, to: %d}, model: {datasource: {type: prometheus, uid: prom}, expr: 'up', intervalMs: 1000, maxDataPoints: 43200%s}}
+          - {refId: D, datasourceUid: __expr__, model: {type: reduce, expression: B, reducer: count}}
+          - {refId: C, datasourceUid: __expr__, model: {type: threshold, expression: D, conditions: [{evaluator: {type: gt, params: [0]}}]}}
+`, from, to, extra)))
+	if err != nil || len(rs) != 1 {
+		t.Fatalf("%v %+v", err, rs)
+	}
+	Replaying{Kinds: map[string]string{"prom": "prometheus"}}.Apply(rs)
+	return rs[0]
+}
+
+// A query with instant and range both set is run by Grafana as both
+// (promlib models/query.go:271-273 and grafana-prometheus-datasource's
+// querydata/request.go:151-170), and fails as a whole when either fails: its
+// range window is held to 11,000 steps even though the replay asks its
+// instant answer, and the message names the range query. Within the bound it
+// is replayed as before, and an instant query alone is held to nothing.
+func TestPrometheusInstantAndRangeBothHeldToTheRange(t *testing.T) {
+	both := ", instant: true, range: true"
+	for _, c := range []struct {
+		name  string
+		from  int
+		extra string
+		want  string // "" replayed, "all" refused at every evaluation
+	}{
+		{"both, a window past 11,000 steps at every evaluation", 11001, both, "all"},
+		{"both, within the bound", 11000, both, ""},
+		{"instant alone, a window past it", 11001, ", instant: true", ""},
+		{"range alone, a window past it", 11001, ", range: true", "all"},
+		{"neither, a window past it", 11001, "", "all"},
+	} {
+		r := promQueryRule(t, c.from, 0, c.extra)
+		switch c.want {
+		case "":
+			if r.Unsupported != "" || r.Graph == nil {
+				t.Errorf("%s: unsupported %q, want replayed", c.name, r.Unsupported)
+			}
+		case "all":
+			if !strings.Contains(r.Unsupported, "asks Prometheus for a point every 1s over ") || !strings.Contains(r.Unsupported, "Grafana's query fails, so it isn't replayed") {
+				t.Errorf("%s: unsupported %q", c.name, r.Unsupported)
+			}
+			if got := strings.Contains(r.Unsupported, "an instant and a range query both"); got != strings.Contains(c.extra, "instant") {
+				t.Errorf("%s: names the range query of both: %v, in %q", c.name, got, r.Unsupported)
+			}
+		}
+	}
+	// Both set at some evaluations: 121,005s at 11s reaches 11,001 steps.
+	r := promQueryRule(t, 121005, 0, both+", interval: '11s'")
+	for _, want := range []string{"query B is an instant and a range query both, which Grafana runs both of and fails when either fails, and its range query asks Prometheus for a point every 11s over ", "between 11000 and 11001 points", "at some evaluations, so it isn't replayed"} {
+		if !strings.Contains(r.Unsupported, want) {
+			t.Errorf("both at some evaluations: %q lacks %q", r.Unsupported, want)
+		}
+	}
+	// The replay still asks the instant answer: no window, so no points.
+	r = promQueryRule(t, 5000, 0, both)
+	if r.Graph == nil || r.Graph.Points["B"] != 0 {
+		t.Errorf("both within the bound: graph %+v", r.Graph)
+	}
+}
+
+// The rounded-up count is reached by some evaluation only where
+// (offset - to) mod g is under W mod R, g being the gcd of Grafana's 10s tick
+// and R: 110,005s at 10s (from 110006, to 1) is 11,000 steps and 5s, and
+// every evaluation sees (T - 1) mod 10s = 9s, over 5s, so it is replayed,
+// where to 0 reaches 0 and is listed.
+func TestPrometheusPointsReachedByNoEvaluation(t *testing.T) {
+	c := func(from, to int, extra string) string {
+		return promQueryRule(t, from, to, extra+", interval: '10s'").Unsupported
+	}
+	if got := c(110006, 1, ""); got != "" {
+		t.Errorf("window 110005s, to 1: %q, want replayed", got)
+	}
+	if got := c(110005, 0, ""); !strings.Contains(got, "between 11000 and 11001 points") {
+		t.Errorf("window 110005s, to 0: %q, want listed", got)
+	}
+	// A utcOffsetSec of 1 puts it back under the bound's remainder: (1 - 1) mod 10 = 0.
+	if got := c(110006, 1, ", utcOffsetSec: 1"); !strings.Contains(got, "between 11000 and 11001 points") {
+		t.Errorf("window 110005s, to 1, offset 1: %q, want listed", got)
+	}
+}
+
+// promReachesCeil is checked against every evaluation: T over Grafana's 10s
+// ticks for two days, the range's two ends aligned as AlignTimeRange does,
+// on integer nanoseconds, for steps of a whole number of seconds and not.
+func TestPromReachesCeilAgainstEveryEvaluation(t *testing.T) {
+	base := time.Unix(1_764_000_000, 0) // a multiple of 10s
+	ms := time.Millisecond
+	for _, r := range []time.Duration{10 * time.Second, 11 * time.Second, 1964 * ms, 2500 * ms, 500 * ms, 3 * time.Second, 4 * time.Second, 15 * time.Second} {
+		for _, extra := range []time.Duration{0, time.Second, 2 * time.Second, 3 * time.Second, 5 * time.Second, 7 * time.Second, 9 * time.Second} {
+			w := 11000*r + extra
+			if w%time.Second != 0 {
+				continue // a relativeTimeRange is whole seconds
+			}
+			for _, to := range []int64{0, 1, 3, 7, 12} {
+				for _, off := range []int64{0, 1, 3600, -18000, 19800, 12345, -7} {
+					maxSteps := int64(0)
+					for i := range 17280 { // 48h of 10s ticks
+						tk := base.Add(time.Duration(i) * grafanaBaseInterval).Add(-time.Duration(to) * time.Second)
+						maxSteps = max(maxSteps, alignedSteps(tk, w, r, off))
+					}
+					least, most := promSteps(w, r)
+					got := least > promMaxPoints || most > promMaxPoints && promReachesCeil(w, r, time.Duration(to)*time.Second, time.Duration(off)*time.Second)
+					if want := promRefuses(maxSteps); got != want {
+						t.Errorf("window %v at %v, to %ds, offset %ds: refused %v, an evaluation reaches %d steps", w, r, to, off, got, maxSteps)
+					}
+				}
+			}
+		}
+	}
+}
+
+// A range Grafana asks over a window that isn't whole steps spans up to
+// ceil(W/R) steps and holds a point more than that, which the memory estimate
+// counts: 3,605s at 10s is 361 steps and 362 points, and 3,600s is 360
+// steps and 361 points.
+func TestPrometheusRangePointsAreTheCeilingPlusOne(t *testing.T) {
+	for _, c := range []struct{ from, want int }{{3605, 362}, {3600, 361}, {3601, 362}} {
+		r := promQueryRule(t, c.from, 0, ", interval: '10s'")
+		if r.Graph == nil || r.Graph.Points["B"] != c.want {
+			t.Errorf("window %ds at 10s: points %v, want %d", c.from, r.Graph, c.want)
+		}
+	}
+}

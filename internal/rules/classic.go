@@ -255,14 +255,24 @@ func resolutionOf(model map[string]any, span, scrape time.Duration) time.Duratio
 // (web/api/v1/api.go).
 const promMaxPoints = 11000
 
+// grafanaBaseInterval is the tick Grafana evaluates its alert rules on: a
+// rule is evaluated at whole multiples of it since the Unix epoch
+// ([unified_alerting] base_interval, 10s by default; the scheduler's ticker
+// in pkg/services/ngalert/schedule). A longer base interval that is a
+// multiple of 10s has ticks that are a subset of these, so a rule refused
+// here fails at some 10s tick and, on such a Grafana, may not fail at any
+// of its own: the check refuses only what some 10s tick fails.
+const grafanaBaseInterval = 10 * time.Second
+
 // promSteps is how many steps the range Grafana asks Prometheus for spans
 // over a window: both its ends are rounded down to the step (AlignTimeRange,
 // grafana-prometheus-datasource v13.3.2, pkg/promlib/models/query.go
-// :510-514), so it is floor(T/R) less floor((T-W)/R) steps, whatever offset
-// (utcOffsetSec) moves T by. That is the window over the step rounded down
-// at some evaluations (least) and rounded up at the others (most); one
-// whole number when the step divides the window. Both are exact on
-// durations, in integers.
+// :510-514), so it is floor(T/R) less floor((T-W)/R) steps. That is the
+// window over the step rounded down (least) at some evaluations and rounded
+// up (most) at the others, one whole number when the step divides the
+// window. Whether an evaluation gets the rounded-up count depends on where
+// it falls, which promReachesCeil works out. Both are exact on durations,
+// in integers.
 func promSteps(window, step time.Duration) (least, most int64) {
 	least = int64(window / step)
 	most = least
@@ -270,6 +280,32 @@ func promSteps(window, step time.Duration) (least, most int64) {
 		most++
 	}
 	return least, most
+}
+
+// promReachesCeil is whether some evaluation of a rule gets the rounded-up
+// count of promSteps. A query asked at an evaluation T ends at T-to (whole
+// seconds), and its range is aligned as floor((t+offset)/R)*R-offset, so
+// with W = k*R + y the range spans k+1 steps exactly when
+// (T - to + offset) mod R < y, and k steps otherwise. T runs over multiples
+// of grafanaBaseInterval, so T mod R runs over the multiples of
+// g = gcd(base, R), in the exact duration of R (it may be milliseconds),
+// and the smallest value reached is (offset - to) mod g, taken
+// non-negative. When that is not under y every evaluation spans the floor,
+// and Grafana's query does not fail on the ceiling.
+func promReachesCeil(window, step, to, offset time.Duration) bool {
+	y := window % step
+	if y == 0 {
+		return false
+	}
+	g, r := int64(grafanaBaseInterval), int64(step)
+	for r != 0 {
+		g, r = r, g%r
+	}
+	x := int64(offset-to) % g
+	if x < 0 {
+		x += g
+	}
+	return x < int64(y)
 }
 
 // maxIntervalFactor is the largest intervalFactor a replay takes. A step
