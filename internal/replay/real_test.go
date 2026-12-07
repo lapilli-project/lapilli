@@ -121,6 +121,14 @@ const placesMs = "ms"
 // Grafana recordings aren't of these: Grafana's rules don't move.
 const oldPlaces = "recorded before 0.76's millisecond places: record again (test/e2e/measure.sh)"
 
+// recordingsStillOld is true while every Prometheus and Loki recording is of
+// before places were to the millisecond, which the tests of them skip
+// (oldPlaces). It stays true until they are recorded again (test/e2e/
+// measure.sh), and goes before the pull request: TestRecordingsAreNotAllSkipped
+// fails if every recording of a kind is skipped without it, and if it is set
+// while one is current, so a kind skipped whole can't pass for tested.
+const recordingsStillOld = true
+
 func (c realCase) path(name string) string { return filepath.Join("testdata", c.dir, name) }
 
 // period reads the recording's period.json: from, to and step, and, for a
@@ -623,4 +631,47 @@ func TestRealGrafanaChange(t *testing.T) {
 			t.Errorf("K2's alert isn't carried across what it says changing: %+v", k2)
 		}
 	})
+}
+
+// The skip of a recording recorded before places were to the millisecond must
+// not leave a kind (a server and its suffix) with none replayed: a test that
+// skipped them all would pass for nothing.
+func TestRecordingsAreNotAllSkipped(t *testing.T) {
+	entries, err := os.ReadDir("testdata")
+	if err != nil {
+		t.Fatal(err)
+	}
+	re := regexp.MustCompile(`^(prometheus|loki)-[0-9][0-9.]*(?:-([a-z]+))?$`)
+	type kind struct{ server, suffix string }
+	current, skipped := map[kind]int{}, map[kind]int{}
+	for _, e := range entries {
+		m := re.FindStringSubmatch(e.Name())
+		if !e.IsDir() || m == nil {
+			continue
+		}
+		c := realCase{dir: e.Name()}
+		c.period(t)
+		k := kind{m[1], m[2]}
+		if c.places == placesMs {
+			current[k]++
+		} else {
+			skipped[k]++
+		}
+	}
+	if len(skipped)+len(current) == 0 {
+		t.Fatal("no Prometheus or Loki recording in testdata")
+	}
+	for k, n := range skipped {
+		switch {
+		case current[k] == 0 && !recordingsStillOld:
+			t.Errorf("every %s recording (%q) is skipped, %d of them, as recorded before places were to the millisecond: record them again (test/e2e/measure.sh)", k.server, k.suffix, n)
+		case current[k] > 0 && recordingsStillOld:
+			t.Errorf("a %s recording (%q) is current: recordingsStillOld is no longer so", k.server, k.suffix)
+		}
+	}
+	for k := range current {
+		if recordingsStillOld && skipped[k] == 0 {
+			t.Errorf("every %s recording (%q) is current: recordingsStillOld is no longer so", k.server, k.suffix)
+		}
+	}
 }
