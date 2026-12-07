@@ -257,7 +257,7 @@ func TestListingLayoutNeedsEvidence(t *testing.T) {
 // changes at each evaluation, the tag doesn't.
 func TestListingTagIsOfPlaces(t *testing.T) {
 	a := listAPI([4]any{"g", "/f", 60, "2026-11-11T12:30:07Z"})
-	b := listAPI([4]any{"g", "/f", 60, "2026-11-11T12:41:07.0004Z"})
+	b := listAPI([4]any{"g", "/f", 60, "2026-11-11T12:41:07.5Z"})
 	c := listAPI([4]any{"g", "/f", 60, "2026-11-11T12:30:08Z"})
 	la, _ := ReadListing(a)
 	lb, _ := ReadListing(b)
@@ -265,9 +265,10 @@ func TestListingTagIsOfPlaces(t *testing.T) {
 	if la.Tag() != lb.Tag() || la.Tag() == lc.Tag() {
 		t.Errorf("tags %s %s %s", la.Tag(), lb.Tag(), lc.Tag())
 	}
-	// A millisecond is a place now.
-	ld, _ := ReadListing(listAPI([4]any{"g", "/f", 60, "2026-11-11T12:30:07.001Z"}))
-	if ld.Tag() == la.Tag() {
-		t.Errorf("a millisecond past makes no other place: %s", ld.Tag())
+	// The millisecond is the timer's lag, which differs at each evaluation:
+	// not another place. A second is.
+	ld, _ := ReadListing(listAPI([4]any{"g", "/f", 60, "2026-11-11T12:30:07.999Z"}))
+	if ld.Tag() != la.Tag() {
+		t.Errorf("a fraction of a second makes another place: %s, %s", ld.Tag(), la.Tag())
 	}
 }

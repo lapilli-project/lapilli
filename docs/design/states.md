@@ -1988,10 +1988,18 @@ on VictoriaMetrics is its response cache for that request.
   at a millisecond, which `internal/prom` writes as seconds with three
   decimals (`queryRange`). `lapilli serve` keeps a phase only in `mcp.go`
   (it copies a rule's `Phase` into the version a proposal edits) and stores
-  none in the ledger, so nothing it writes or compares moves; the listing's tag
-  (`Listing.Tag`) hashes the places, which are now milliseconds, so it changes
-  for a listing whose last evaluations differ in a fraction, as the test says.
+  none in the ledger, so nothing it writes or compares moves. The listing's tag
+  (`Listing.Tag`), which what serve keeps is under, hashes each group's place
+  to the second still: a last evaluation's millisecond is the timer's lag,
+  which differs from one evaluation to the next, and a tag that followed it
+  would change at nearly every read of a listing (a first version of this
+  did, and `TestServeListingChangeOnlyWhenPlacesDo` caught it). A group placed
+  by its last evaluation keeps the millisecond it was first read at.
   `comparesweep.go` compares `Phase` for equality and is unchanged by it.
+  The preflight's allow-list of the requests it sends (`internal/preflight`,
+  `promQuery`) took the range query in four keys alone, and refused the
+  `nocache=1` that a range off the step's grid now carries (the tests of
+  `cmd/lapilli` caught that); it takes `nocache=1` and no other key.
 - `AskedPhase` (`internal/rules/logqlback.go`) is the place the replay asks
   at: `Phase`, except for a Loki rule that can't be moved back (below), which
   is truncated to the second.

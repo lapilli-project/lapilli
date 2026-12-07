@@ -84,11 +84,17 @@ func readListing(b []byte, hashed bool) (*Listing, error) {
 		l.layout = l.hashLayout()
 	}
 	// What a group is placed by, not what it last did: the answer changes
-	// at every evaluation, and what is kept under the tag with it.
+	// at every evaluation, and what is kept under the tag with it. Its place
+	// to the second: the millisecond of a last evaluation is the timer's lag,
+	// which differs from one evaluation to the next, and a tag that followed
+	// it would change at nearly every read of a listing, and invalidate what
+	// is kept under it. A group whose hash places it has that place whatever
+	// the tag says (name, file and interval are in it); one placed by its
+	// last evaluation keeps the millisecond it was first read at.
 	h := sha256.New()
 	fmt.Fprintf(h, "%d", l.layout)
 	for _, g := range l.groups {
-		fmt.Fprintf(h, "\x00%q\x00%q\x00%d\x00%d\x00%t\x00%t", g.name, g.file, g.interval, g.phase, g.ran, g.vmalert)
+		fmt.Fprintf(h, "\x00%q\x00%q\x00%d\x00%d\x00%t\x00%t", g.name, g.file, g.interval, g.phase/time.Second, g.ran, g.vmalert)
 	}
 	l.tag = hex.EncodeToString(h.Sum(nil)[:8])
 	return l, nil
