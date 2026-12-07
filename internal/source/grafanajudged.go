@@ -138,12 +138,20 @@ func (g GrafanaHistory) Judge(ctx context.Context, where string, rs, all, ever [
 // by the rule: in annotations by its id in Grafana's database (alertId,
 // from ruleIDs, asked first within the whole of the reader's bounds, once),
 // in Loki by its uid (ruleUID); a rule with none is unsure, and in
-// annotations unlisted too, as Judge says. Each read is held to the
-// reader's bounds of changes, alerts, labels, changes told apart and an
+// annotations unlisted too, as Judge says. Grafana 13.3.1 takes alertId at
+// pkg/api/annotations.go:43 (alertUID, line 44, is what it prefers) and
+// applies it as `a.alert_id = ?` in
+// pkg/services/annotations/annotationsimpl/xorm_store.go:362-366; it takes
+// ruleUID at pkg/services/ngalert/api/api_ruler_history.go:52, passes it on
+// at :91, and Loki's historian puts it in its query at
+// pkg/services/ngalert/state/historian/loki.go:489-505. Each read is held to
+// the reader's bounds of changes, alerts, labels, changes told apart and an
 // answer's size, and its requests and bytes to an equal share of those of
-// the reader, no less than one page of each span of the period: a rule
-// whose read is past them is Over, left out alone, and the others are
-// judged, each as Judge judges a rule (judgeRead, rs the rule alone). None
+// the reader, no less than one page of each span of the period, and no more
+// than is left of the reader's totals after the reads before it and the
+// list of ids (asked and used): a rule reached with too little left is Over
+// without being read, as one whose read is past a bound is, left out
+// alone, and the others are judged, each as Judge judges a rule (judgeRead, rs the rule alone). None
 // is judged where all are Over, which is a result, not an error. Any other
 // error is the read's.
 //
@@ -156,15 +164,23 @@ func (g GrafanaHistory) judgeApart(ctx context.Context, where string, rs, all, e
 	var out FromHistory
 	unsure, unlisted, shared, over := map[string]bool{}, map[string]bool{}, map[string]bool{}, map[string]bool{}
 	var ids map[string]int64
+	// asked and used are the requests and bytes of answers the reads take
+	// together, the list of the rules' ids among them: never past the
+	// reader's totals.
+	asked, used := 0, int64(0)
 	if where == HistoryAnnotations {
 		// The ids once, for every read: asked within the whole of the
-		// reader's bounds.
+		// reader's bounds, and counted if asked here.
 		if g.IDs == nil {
 			g.IDs = &RuleIDs{}
 		}
+		listed := g.IDs.ids != nil
 		var err error
 		if ids, err = g.ruleIDs(ctx, rs, HistoryRead{}); err != nil {
 			return FromHistory{}, err
+		}
+		if !listed {
+			asked, used = 1, g.IDs.bytes
 		}
 	}
 	type one struct {
@@ -191,10 +207,19 @@ func (g GrafanaHistory) judgeApart(ctx context.Context, where string, rs, all, e
 			break
 		}
 	}
-	scope := historyScope{requests: max(historyRequests/max(len(reads), 1), spans), bytes: max(historyBytes/int64(max(len(reads), 1)), historyBody)}
+	// Each rule's share, which no more than what is left of the totals is
+	// taken from. A rule reached with less left than a page of each span, or
+	// no bytes, is Over without being read.
+	shareReqs, shareBytes := max(historyRequests/max(len(reads), 1), spans), max(historyBytes/int64(max(len(reads), 1)), historyBody)
 	for _, x := range reads {
-		scope.query = x.filter
+		leftReqs, leftBytes := historyRequests-asked, historyBytes-used
+		if leftReqs < spans || leftBytes <= 0 {
+			over[x.r.Name] = true
+			continue
+		}
+		scope := historyScope{query: x.filter, requests: min(shareReqs, leftReqs), bytes: min(shareBytes, leftBytes)}
 		ts, read, err := g.readScoped(ctx, where, from, to, true, scope)
+		asked, used = asked+read.asked, used+read.read
 		var j FromHistory
 		if err == nil {
 			j, err = g.judgeRead(ctx, where, []rules.Rule{x.r}, all, ever, ts, read, from)
@@ -345,6 +370,8 @@ func (g GrafanaHistory) judgeRead(ctx context.Context, where string, rs, all, ev
 // same rules, list them once: the reads of a day. One read at a time.
 type RuleIDs struct {
 	ids map[string]int64
+	// bytes is the size of the answer that gave ids, when this list asked.
+	bytes int64
 }
 
 // ruleIDs are the ids in Grafana's database of the rules of rs, by uid, as
@@ -423,7 +450,7 @@ func (g GrafanaHistory) ruleIDs(ctx context.Context, rs []rules.Rule, read Histo
 		}
 	}
 	if g.IDs != nil {
-		g.IDs.ids = ids
+		g.IDs.ids, g.IDs.bytes = ids, int64(len(body))
 	}
 	return ids, nil
 }

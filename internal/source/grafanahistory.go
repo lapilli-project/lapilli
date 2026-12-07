@@ -269,7 +269,9 @@ func (g GrafanaHistory) readScoped(ctx context.Context, where string, from, to t
 			b = to
 		}
 		if err := read(ctx, c, a, b, p); err != nil {
-			return nil, HistoryRead{}, err
+			// What was asked and read is told too: a read of several in turn
+			// (Judge) is held to the totals.
+			return nil, HistoryRead{asked: p.asked, read: p.read}, err
 		}
 		if !b.Before(to) {
 			break

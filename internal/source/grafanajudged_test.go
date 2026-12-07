@@ -406,9 +406,10 @@ func TestGrafanaJudgedListWithinBounds(t *testing.T) {
 		t.Cleanup(func() { historyRequests = was })
 		historyRequests = 1 // the history's one page
 		// The list past what the read leaves of the bounds fails the read
-		// of every rule's changes; the rule's own read, the list asked
-		// within the whole of the bounds, judges it.
-		if j, err := judge(h); err != nil || len(j.Firings) != 1 || len(j.Over) != 0 {
+		// of every rule's changes; read alone, the list is asked within the
+		// whole of the bounds, and counted in them: the rule's own read has
+		// none left, and it is Over, unread.
+		if j, err := judge(h); err != nil || len(j.Firings) != 0 || !slices.Equal(j.Over, []string{"Orders slow"}) {
 			t.Errorf("%d firings, over %v, %v", len(j.Firings), j.Over, err)
 		}
 	})
@@ -422,9 +423,10 @@ func TestGrafanaJudgedListWithinBounds(t *testing.T) {
 		t.Cleanup(func() { historyBytes = was })
 		historyBytes = int64(len(page)) + 10 // the history's page, and not the list
 		// The list past what the read leaves of the bounds fails the read
-		// of every rule's changes; the rule's own read, the list asked
-		// within the whole of the bounds, judges it.
-		if j, err := judge(h); err != nil || len(j.Firings) != 1 || len(j.Over) != 0 {
+		// of every rule's changes; read alone, the list is asked within the
+		// whole of the bounds, and counted in them: the rule's own read has
+		// none left, and it is Over, unread.
+		if j, err := judge(h); err != nil || len(j.Firings) != 0 || !slices.Equal(j.Over, []string{"Orders slow"}) {
 			t.Errorf("%d firings, over %v, %v", len(j.Firings), j.Over, err)
 		}
 		historyBytes = was

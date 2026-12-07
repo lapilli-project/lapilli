@@ -23,8 +23,8 @@ func TestGrafanaJudgedApart(t *testing.T) {
 	alpha := rules.Rule{Name: "Alpha", UID: "a", Unsupported: unsupported}
 	beta := rules.Rule{Name: "Beta", UID: "b", Unsupported: unsupported}
 	rs := []rules.Rule{alpha, beta}
-	ids := map[string]int64{"Alpha": 7, "Beta": 8, "Noisy": 9}
-	uids := map[string]string{"Alpha": "a", "Beta": "b", "Noisy": "n"}
+	ids := map[string]int64{"Alpha": 7, "Beta": 8, "Noisy": 9, "Gamma": 10, "Delta": 11}
+	uids := map[string]string{"Alpha": "a", "Beta": "b", "Noisy": "n", "Gamma": "c", "Delta": "d"}
 	// flips is how many times a rule's alert goes on and off, from minute at.
 	type flips struct {
 		rule string
@@ -128,6 +128,35 @@ func TestGrafanaJudgedApart(t *testing.T) {
 			j, err := h.Judge(context.Background(), where, rs, nil, nil, min_(0), min_(100))
 			if err != nil || len(j.Firings) != 0 || !slices.Equal(j.Over, []string{"Alpha", "Beta"}) {
 				t.Errorf("%d firings, over %v, %v", len(j.Firings), j.Over, err)
+			}
+		})
+	}
+	// Rules that together take more requests than the reader's totals: the
+	// reads of the fallback, the list of ids among them, stay within
+	// historyRequests, and the rules reached with none left are Over, unread.
+	for _, c := range []struct {
+		where string
+		total int
+	}{{HistoryAnnotations, 4}, {HistoryLoki, 3}} {
+		t.Run(c.where+"/totals", func(t *testing.T) {
+			g := build(c.where, []flips{{"Alpha", 1, 1}, {"Beta", 1, 3}, {"Gamma", 1, 5}, {"Delta", 1, 7}, {"Noisy", 30, 20}})
+			h, _ := g.start(t)
+			wasPage, wasReqs, wasMax := historyPage, historyRequests, MaxChanges
+			t.Cleanup(func() { historyPage, historyRequests, MaxChanges = wasPage, wasReqs, wasMax })
+			historyPage, historyRequests, MaxChanges = 3, c.total, 20
+			if _, _, err := h.Read(context.Background(), c.where, min_(0), min_(100)); !errors.Is(err, ErrTooManyChanges) {
+				t.Fatalf("the whole read isn't past the bounds: %v", err)
+			}
+			main := len(g.asked)
+			four := append(slices.Clone(rs), rules.Rule{Name: "Gamma", UID: "c", Unsupported: unsupported}, rules.Rule{Name: "Delta", UID: "d", Unsupported: unsupported})
+			j, err := h.Judge(context.Background(), c.where, four, nil, nil, min_(0), min_(100))
+			if err != nil || !slices.Equal(j.Over, []string{"Delta"}) || len(j.Firings) != 3 {
+				t.Fatalf("%d firings, over %v, %v", len(j.Firings), j.Over, err)
+			}
+			// The main read ran out twice (here and in Judge); the fallback
+			// took no more than the totals.
+			if n := len(g.asked) - 2*main; n > c.total {
+				t.Errorf("the fallback asked %d requests, of %d", n, c.total)
 			}
 		})
 	}
