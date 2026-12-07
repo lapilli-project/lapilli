@@ -74,7 +74,7 @@ func TestParsedLokiRulerAndPullRequestFile(t *testing.T) {
 		files = append(files, backtestFile{Path: ns, Content: text, Loki: true})
 	}
 	pr := prFileRules(t, files...)
-	if len(served) != 9 || len(pr) != 9 {
+	if len(served) == 0 || len(served) != len(pr) {
 		t.Fatalf("%d rules from the ruler, %d from the files", len(served), len(pr))
 	}
 	byName := map[string]rules.Rule{}

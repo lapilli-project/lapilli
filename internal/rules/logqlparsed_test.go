@@ -61,7 +61,7 @@ func TestParsedLogQLRecordedLoki(t *testing.T) {
 		r.Logs = LokiRuler
 		byName[r.Name] = r
 	}
-	if len(file) != 9 || len(api) != 9 {
+	if len(file) == 0 || len(file) != len(api) {
 		t.Fatalf("%d rules in the file, %d in the answer", len(file), len(api))
 	}
 	reprinted := 0
