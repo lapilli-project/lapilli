@@ -2651,13 +2651,25 @@ func grafanaGraph(rm map[string]any, ds DataSources, kinds map[string]string) (*
 			f, _ := intervalFactorOf(model)
 			return nil, fmt.Errorf("query %s's step times its intervalFactor %d overflows a duration: Grafana's step wraps and Prometheus refuses the query, so Grafana's query fails and it isn't replayed", ref, f)
 		}
-		// Prometheus answers 11,000 points a range at most
-		// (web/api/v1/api.go: end less start over step): the range's ends
-		// are aligned to the step, so a window of more steps than that
-		// always has more. Grafana's step for it, rounded
+		// Prometheus answers 11,000 steps a range at most
+		// (web/api/v1/api.go:1102 and :1229, v3.16.0: `end.Sub(start)/step >
+		// 11000`, a floor of two durations). Grafana asks it a range whose
+		// ends are both rounded down to the step (AlignTimeRange,
+		// grafana-prometheus-datasource v13.3.2, pkg/promlib/models/query.go
+		// :325-326 and :510-514), so the range spans a whole number of
+		// steps, ceil(window/step) at some evaluations and floor(window/step)
+		// at the others, whatever utcOffsetSec is (promSteps). A window past
+		// 11,000 steps fails at those evaluations, and one of 11,001 steps
+		// or more at every one. Grafana's step for a window, rounded
 		// (gtime.RoundInterval), can be one too fine.
-		if q.window > 0 && q.window/q.res > promMaxPoints {
-			return nil, fmt.Errorf("query %s asks Prometheus for a point every %s over %s, %d points, where Prometheus gives 11,000 at most: Grafana's query fails, so it isn't replayed", ref, q.res, q.window, q.window/q.res)
+		if q.window > 0 {
+			least, most := promSteps(q.window, q.res)
+			switch {
+			case least > promMaxPoints:
+				return nil, fmt.Errorf("query %s asks Prometheus for a point every %s over %s, %d points, where Prometheus gives 11,000 at most: Grafana's query fails, so it isn't replayed", ref, q.res, q.window, least)
+			case most > promMaxPoints:
+				return nil, fmt.Errorf("query %s asks Prometheus for a point every %s over %s, between %d and %d points, where Prometheus gives 11,000 at most: Grafana's query fails where its range, aligned to the step, spans 11,001 steps, which it does at some evaluations, so it isn't replayed", ref, q.res, q.window, least, most)
+			}
 		}
 		q.offset, q.offsetErr = utcOffsetOf(model)
 		q.expr = macros(q.expr, model, q.res, time.Duration(from-to)*time.Second, scrape)

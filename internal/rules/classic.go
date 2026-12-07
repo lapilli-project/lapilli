@@ -255,6 +255,23 @@ func resolutionOf(model map[string]any, span, scrape time.Duration) time.Duratio
 // (web/api/v1/api.go).
 const promMaxPoints = 11000
 
+// promSteps is how many steps the range Grafana asks Prometheus for spans
+// over a window: both its ends are rounded down to the step (AlignTimeRange,
+// grafana-prometheus-datasource v13.3.2, pkg/promlib/models/query.go
+// :510-514), so it is floor(T/R) less floor((T-W)/R) steps, whatever offset
+// (utcOffsetSec) moves T by. That is the window over the step rounded down
+// at some evaluations (least) and rounded up at the others (most); one
+// whole number when the step divides the window. Both are exact on
+// durations, in integers.
+func promSteps(window, step time.Duration) (least, most int64) {
+	least = int64(window / step)
+	most = least
+	if window%step != 0 {
+		most++
+	}
+	return least, most
+}
+
 // maxIntervalFactor is the largest intervalFactor a replay takes. A step
 // times it can still overflow a duration (resolutionOf says so, with 0):
 // the factor alone is bounded so that a float of it is exact.
