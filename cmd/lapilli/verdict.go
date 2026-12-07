@@ -3176,11 +3176,20 @@ func (f *verdictFlags) placeFromAPI(ctx context.Context, h history, stderr io.Wr
 			}
 		}
 	}
-	if !fromProm && !loki {
-		return
-	}
 	p := f.replaying()
 	p.Unplaced = &rules.Unplaced{}
+	// The versions of a rule are asked at one place, whichever way they were
+	// placed: where one can't be moved back, all are asked at the second.
+	finish := func() {
+		p.AskInOnePlace(all...)
+		if said := p.Unplaced.Said("the history's rules API"); len(said) > 0 {
+			fmt.Fprintf(stderr, "lapilli verdict: %s\n", verdict.Clean(strings.Join(said, "; ")))
+		}
+	}
+	if !fromProm && !loki {
+		finish()
+		return
+	}
 	var failed []string
 	if fromProm && h != nil {
 		switch l, err := source.Listed(ctx, h, false); {
@@ -3201,6 +3210,7 @@ func (f *verdictFlags) placeFromAPI(ctx context.Context, h history, stderr io.Wr
 	for _, rs := range all {
 		p.PlaceFiles(rs)
 	}
+	p.AskInOnePlace(all...)
 	said := p.Unplaced.Said("the history's rules API")
 	for _, why := range failed {
 		said = append(said, why+": the groups read from files are replayed on the steps' grid")

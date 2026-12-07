@@ -1512,6 +1512,8 @@ func (s *Server) toolCompare(ctx context.Context, _ *mcp.CallToolRequest, in com
 	if err != nil {
 		return nil, out, err
 	}
+	// The two sides ask a rule's versions at one place.
+	s.replayedAs().AskInOnePlace(gone, came)
 	// The firings are kept to cut by week, then dropped as replayChange does.
 	started := s.now()
 	cmp, judged, err := s.replayComparedBy(ctx, s.h, s.cfg.Parallel, gone, came, len(same), out.From, out.To, min(s.cfg.Timeout, compareTime), o)

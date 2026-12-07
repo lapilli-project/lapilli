@@ -165,8 +165,8 @@ func (p Replaying) place(r *Rule, l *Listing) {
 // expression can't be moved back by an offset (LogQLBack) that it is asked
 // at the second (Rule.AskedPhase).
 func (p Replaying) noteSecond(r *Rule) {
-	if r.Phase != r.AskedPhase() {
-		p.Unplaced.addSecond(r.Group, LogQLBackable(r.Expr))
+	if why := r.CannotBack(); why != "" {
+		p.Unplaced.addSecond(r.Group, why)
 	}
 }
 

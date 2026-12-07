@@ -2,8 +2,11 @@ package rules
 
 import (
 	"fmt"
+	"lapilli.dev/internal/sse"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -33,6 +36,19 @@ const maxBack = 100 * 365 * 24 * time.Hour
 // milliseconds. why says what stopped it when it didn't, and expr is then
 // as it was.
 func LogQLBack(expr string, o time.Duration) (moved, why string) {
+	if len(expr) > 1<<16 {
+		return logQLBack(expr, o)
+	}
+	k := moveKey{expr, o}
+	if v, ok := moves.Load(k); ok {
+		return v.(moveVal).moved, v.(moveVal).why
+	}
+	moved, why = logQLBack(expr, o)
+	remember(&moves, k, moveVal{moved, why})
+	return moved, why
+}
+
+func logQLBack(expr string, o time.Duration) (moved, why string) {
 	switch {
 	case o <= 0 || o%time.Millisecond != 0 || o > maxBack:
 		return expr, "an offset that isn't a whole number of milliseconds, or isn't past zero"
@@ -106,10 +122,40 @@ func LogQLBack(expr string, o time.Duration) (moved, why string) {
 }
 
 // LogQLBackable says why LogQLBack can't move expr back, whatever the offset
-// (within a minute): "" when it can.
+// (within a minute): "" when it can. It is worked out once for an expression:
+// a replay asks it of a rule at every chunk, and a sweep at every number.
 func LogQLBackable(expr string) string {
-	_, why := LogQLBack(expr, time.Millisecond)
+	if v, ok := backable.Load(expr); ok {
+		return v.(string)
+	}
+	_, why := logQLBack(expr, time.Millisecond)
+	remember(&backable, expr, why)
 	return why
+}
+
+// What LogQLBack and LogQLBackable worked out, by expression. Bounded: past
+// cacheMax the memory is dropped and begins again.
+var (
+	backable, moves sync.Map
+	cached          atomic.Int64
+)
+
+const cacheMax = 4096
+
+type moveKey struct {
+	expr string
+	o    time.Duration
+}
+
+type moveVal struct{ moved, why string }
+
+func remember(m *sync.Map, k, v any) {
+	if cached.Add(1) > cacheMax {
+		backable.Clear()
+		moves.Clear()
+		cached.Store(1)
+	}
+	m.Store(k, v)
 }
 
 // rangeOffsets are the offsets of the ranges of a metric expression, in the
@@ -150,14 +196,100 @@ func rangeOffsets(expr string) []time.Duration {
 	return out
 }
 
-// AskedPhase is where the replay evaluates the rule's group within its
-// interval: Phase, except for a Loki rule whose expression can't be moved
-// back by an offset (LogQLBack), which Loki can only be asked off its grid
-// at the cost of a request a millisecond: it is asked, as before, at its
-// place truncated to the second (states.md, section 12).
-func (r Rule) AskedPhase() time.Duration {
-	if r.Logs != "" && r.Graph == nil && r.Phase%time.Second != 0 && LogQLBackable(r.Expr) != "" {
+// CannotBack says why a Loki rule placed to a fraction of a second can't be
+// asked where its ruler asks it, on Loki's grid with its ranges moved back
+// (replay's lokiBack), whatever the step it is replayed at: "" when it can,
+// and for a rule that isn't a Loki ruler's or isn't placed to a fraction. It
+// is its expression (LogQLBack), a lag or a place that isn't whole
+// milliseconds, which Loki's offset can't say.
+func (r Rule) CannotBack() string {
+	if r.Logs == "" || r.Graph != nil || r.Phase%time.Second == 0 {
+		return ""
+	}
+	switch {
+	case r.Phase%time.Millisecond != 0:
+		return "a place that isn't a whole number of milliseconds"
+	case r.Lag()%time.Millisecond != 0:
+		return "a lag that isn't a whole number of milliseconds"
+	}
+	return LogQLBackable(r.Expr)
+}
+
+// AskedPhase is where the replay at step evaluates the rule's group within
+// its interval: Phase, except for a Loki rule that can't be asked off Loki's
+// grid by moving its ranges back by an offset (states.md, section 12), which
+// is asked, as before, at its place truncated to the second:
+//   - its own expression, lag or place can't be moved (CannotBack);
+//   - the step isn't whole milliseconds;
+//   - another version of it can't be (AtSecond, set by AskInOnePlace), so that
+//     the versions of a rule are asked at one place, and a difference
+//     between them is the edit's.
+func (r Rule) AskedPhase(step time.Duration) time.Duration {
+	if r.Logs != "" && r.Graph == nil && r.Phase%time.Second != 0 && (r.AtSecond || step%time.Millisecond != 0 || r.CannotBack() != "") {
 		return r.Phase / time.Second * time.Second
 	}
 	return r.Phase
+}
+
+// versionKey is what a rule's versions share across rule sets: the ruler's
+// namespace, the group, the name and the alert's labels.
+func versionKey(r Rule) string {
+	return r.Namespace + "\x00" + r.Group + "\x00" + r.Name + "\x00" + sse.LabelKey(r.AlertLabels())
+}
+
+// OnePlace is what a set of versions of rules is asked at: the versions of
+// one rule, in the sets given or the stints of one run, are asked at one
+// place (AskedPhase). Where any version of a rule can't be moved back
+// (CannotBack), every version is asked at its place to the second, and why
+// says the first reason, by rule key.
+type OnePlace map[string]string
+
+// NewOnePlace finds, in the sets of rules given, the rules with a version
+// that can't be moved back.
+func NewOnePlace(sets ...[]Rule) OnePlace {
+	var t OnePlace
+	for _, rs := range sets {
+		for _, r := range rs {
+			if why := r.CannotBack(); why != "" && r.Logs != "" && r.Graph == nil {
+				if t == nil {
+					t = OnePlace{}
+				}
+				if _, ok := t[versionKey(r)]; !ok {
+					t[versionKey(r)] = why
+				}
+			}
+		}
+	}
+	return t
+}
+
+// Of is r, with AtSecond when one of its versions can't be moved back, and
+// that version's reason ("" when AtSecond isn't set, or r can't be either).
+func (t OnePlace) Of(r Rule) (Rule, string) {
+	why, ok := t[versionKey(r)]
+	if !ok || r.Logs == "" || r.Graph != nil {
+		return r, ""
+	}
+	r.AtSecond = true
+	return r, why
+}
+
+// AskInOnePlace has each rule of the sets that has a version in another set
+// asked at one place (OnePlace), and says so, per group, in what the run
+// says of the places (Unplaced) for a rule whose own expression could be
+// moved but another version's can't.
+func (p Replaying) AskInOnePlace(sets ...[]Rule) {
+	t := NewOnePlace(sets...)
+	if len(t) == 0 {
+		return
+	}
+	for _, rs := range sets {
+		for i := range rs {
+			was := rs[i].CannotBack()
+			var why string
+			if rs[i], why = t.Of(rs[i]); why != "" && was == "" && rs[i].Phase%time.Second != 0 {
+				p.Unplaced.addSecond(rs[i].Group, "another version of the rule: "+why)
+			}
+		}
+	}
 }

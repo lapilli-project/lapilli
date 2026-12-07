@@ -86,3 +86,68 @@ func TestLogQLBackRefuses(t *testing.T) {
 		t.Error("a log query is backable")
 	}
 }
+
+// Where Loki's offset can't say the move (a step or a lag that isn't whole
+// milliseconds), the group is asked at its place to the second, as one whose
+// expression can't be moved; and every version of a rule with it.
+func TestAskedPhaseWhereTheMoveCantBeSaid(t *testing.T) {
+	place := 20*time.Second + 123*time.Millisecond
+	r := Rule{Name: "L", Expr: `count_over_time({app="a"}[30s]) > 0`, Logs: LokiRuler, Group: "g", Interval: time.Minute, Phase: place}
+	if got := r.AskedPhase(time.Minute); got != place {
+		t.Errorf("a step of a minute: %v, want the place", got)
+	}
+	if got := r.AskedPhase(1500 * time.Microsecond); got != 20*time.Second {
+		t.Errorf("a step of 1.5ms: %v, want the second", got)
+	}
+	lagged := r
+	lagged.QueryOffset = 1500 * time.Microsecond
+	if why := lagged.CannotBack(); why == "" {
+		t.Error("a lag of 1.5ms can be moved back")
+	}
+	if got := lagged.AskedPhase(time.Minute); got != 20*time.Second {
+		t.Errorf("a lag of 1.5ms: %v, want the second", got)
+	}
+	at := r
+	at.AtSecond = true
+	if got := at.AskedPhase(time.Minute); got != 20*time.Second {
+		t.Errorf("a version beside one that can't be moved: %v, want the second", got)
+	}
+	// A rule placed to the second, or not a Loki's, is as placed.
+	whole := r
+	whole.Phase = 20 * time.Second
+	if got := whole.AskedPhase(1500 * time.Microsecond); got != 20*time.Second {
+		t.Errorf("placed to the second: %v", got)
+	}
+	prom := r
+	prom.Logs = ""
+	if got := prom.AskedPhase(1500 * time.Microsecond); got != place {
+		t.Errorf("a Prometheus rule: %v, want the place", got)
+	}
+}
+
+// The versions of a rule are one place's: where one can't be moved back, a
+// version that could is asked at the second too, and the other rules of the
+// group, and a rule of the same name in another group, are not.
+func TestOnePlace(t *testing.T) {
+	place := 20*time.Second + 123*time.Millisecond
+	mk := func(group, name, expr string) Rule {
+		return Rule{Name: name, Expr: expr, Logs: LokiRuler, Group: group, Namespace: "ns", Interval: time.Minute, Phase: place}
+	}
+	ok := mk("g", "A", `count_over_time({app="a"}[30s]) > 0`)
+	stuck := mk("g", "A", `rate({app="a"}[1m] offset 1.5s) > 0`)
+	other := mk("g", "B", `count_over_time({app="a"}[30s]) > 1`)
+	elsewhere := mk("h", "A", `count_over_time({app="a"}[30s]) > 0`)
+	one := NewOnePlace([]Rule{ok, other, elsewhere}, []Rule{stuck, other})
+	if got, why := one.Of(ok); !got.AtSecond || why == "" {
+		t.Errorf("a version beside one that can't be moved: %v, %q", got.AtSecond, why)
+	}
+	if got, _ := one.Of(other); got.AtSecond {
+		t.Error("another rule of the group is moved with it")
+	}
+	if got, _ := one.Of(elsewhere); got.AtSecond {
+		t.Error("a rule of another group is moved with it")
+	}
+	if one := NewOnePlace([]Rule{ok}, []Rule{other}); len(one) != 0 {
+		t.Errorf("rules that can all be moved: %v", one)
+	}
+}

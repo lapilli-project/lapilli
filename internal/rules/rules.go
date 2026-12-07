@@ -82,6 +82,11 @@ type Rule struct {
 	// intervals since the Unix epoch, as Prometheus places a group by a
 	// hash of its name and file. Zero when not known.
 	Phase time.Duration
+	// AtSecond is set where another version of a Loki rule can't be asked
+	// where its ruler asks it (Rule.CannotBack): every version is asked at its
+	// Phase to the second, so that they are evaluated at one place
+	// (OnePlace). How the rule is replayed, not part of the rule.
+	AtSecond bool
 	// Late is how long its metrics are taken to arrive after their time,
 	// for a replay that sees only what had arrived (--late): each
 	// evaluation reads the history as it stood Late before it, when that

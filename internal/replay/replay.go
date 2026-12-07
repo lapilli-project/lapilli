@@ -144,8 +144,9 @@ func RunEach(ctx context.Context, h History, sets [][]Version, from, to time.Tim
 	ctx = withOnSteps(ctx)
 	var runs [][]stint
 	var setOf []int
+	one := onePlace(sets)
 	for i, versions := range sets {
-		for _, run := range lineUp(versions, from, to, step) {
+		for _, run := range lineUp(versions, one, from, to, step) {
 			runs = append(runs, run)
 			setOf = append(setOf, i)
 		}
@@ -402,7 +403,7 @@ func Every(r rules.Rule, step time.Duration) time.Duration {
 // whole number of steps. ok is false otherwise: its evaluations are on the
 // steps' grid.
 func placed(r rules.Rule, step time.Duration) (off time.Duration, ok bool) {
-	if ph := r.AskedPhase(); r.Graph != nil || ph <= 0 || r.GroupEvery() < step || r.GroupEvery()%step != 0 || ph >= r.GroupEvery() {
+	if ph := r.AskedPhase(step); r.Graph != nil || ph <= 0 || r.GroupEvery() < step || r.GroupEvery()%step != 0 || ph >= r.GroupEvery() {
 		return 0, false
 	} else {
 		return ph % step, true
@@ -474,7 +475,7 @@ func (st stint) gap(step time.Duration) time.Duration {
 		return 0
 	}
 	iv := int64(st.GroupEvery())
-	return time.Duration(((int64(st.AskedPhase())-st.lo.UnixNano())%iv + iv) % iv)
+	return time.Duration(((int64(st.AskedPhase(step))-st.lo.UnixNano())%iv + iv) % iv)
 }
 
 // early is the last evaluation of a placed rule's group before the period,
@@ -545,9 +546,23 @@ func (st stint) floor(step time.Duration) time.Time {
 	return st.lo
 }
 
+// onePlace is what the versions of every set are asked at, together: the
+// versions of one rule, across the sets of a comparison and the stints of
+// each, are evaluated at one place, so a difference between them is the
+// edit's. Where one can't be moved back, all are asked at the second.
+func onePlace(sets [][]Version) rules.OnePlace {
+	var all [][]rules.Rule
+	for _, versions := range sets {
+		for _, v := range versions {
+			all = append(all, v.Rules)
+		}
+	}
+	return rules.NewOnePlace(all...)
+}
+
 // lineUp puts each rule's stints in order, in runs whose alerts carry over
 // from one stint to the next. A rule unchanged across versions is one stint.
-func lineUp(versions []Version, from, to time.Time, step time.Duration) [][]stint {
+func lineUp(versions []Version, one rules.OnePlace, from, to time.Time, step time.Duration) [][]stint {
 	// Versions take over at the first step on or after their From.
 	at := func(t time.Time) time.Time {
 		if !t.After(from) {
@@ -568,6 +583,7 @@ func lineUp(versions []Version, from, to time.Time, step time.Duration) [][]stin
 		now := map[string]int{}
 		dups := map[string]int{}
 		for _, r := range v.Rules {
+			r, _ = one.Of(r)
 			id := identity(r, dups)
 			j, ok := open[id]
 			if _, twice := now[id]; twice {
@@ -857,7 +873,7 @@ func evaluated(r rules.Rule, series []prom.Series, step, every time.Duration) ([
 	// when that is known.
 	phase := series[0].Samples[0].T.UnixNano() % int64(step)
 	if _, ok := placed(r, step); ok {
-		phase = int64(r.AskedPhase())
+		phase = int64(r.AskedPhase(step))
 	}
 	on := func(t time.Time) bool { return (t.UnixNano()-phase)%int64(every) == 0 }
 	var thin []prom.Series

@@ -151,9 +151,10 @@ func TestPlacedLokiGroupAsksFewerPoints(t *testing.T) {
 func TestPlacedLokiGroupNotMovedBack(t *testing.T) {
 	loki := &gridLoki{}
 	h := WithLogs(&points{}, func(rules.Rule) (History, error) { return loki, nil })
-	// Log lines, not a metric: nothing to move.
-	r := rules.Rule{Name: "L", Expr: `sum by (a) (rate({app="a"}[1m])) / on (a) sum by (a) (rate({app="b"}[1m]))`, Logs: rules.LokiRuler, Group: "g", Namespace: "ns", Interval: time.Minute, Phase: 20*time.Second + 123*time.Millisecond}
-	if got := r.AskedPhase(); got != 20*time.Second {
+	// An offset of 1.5s: not a whole number of milliseconds as written, so
+	// Loki's own can't be added to it.
+	r := rules.Rule{Name: "L", Expr: `sum by (a) (rate({app="a"}[1m] offset 1.5s)) / sum by (a) (rate({app="b"}[1m]))`, Logs: rules.LokiRuler, Group: "g", Namespace: "ns", Interval: time.Minute, Phase: 20*time.Second + 123*time.Millisecond}
+	if got := r.AskedPhase(time.Minute); got != 20*time.Second {
 		t.Fatalf("asked at %v, want the second", got)
 	}
 	Run(context.Background(), h, one([]rules.Rule{r}), t0, t0.Add(10*time.Minute), time.Minute, 1)
@@ -172,5 +173,58 @@ func TestPlacedLokiGroupNotMovedBack(t *testing.T) {
 	said := u.Said("Loki")
 	if len(said) != 1 || !regexp.MustCompile(`placed to the second only.*"g"`).MatchString(said[0]) {
 		t.Errorf("said %q", said)
+	}
+}
+
+// The versions of a rule are asked at one place: where one can't be moved
+// back, every version is asked at the second, in the stints of one run and
+// on the two sides of a comparison, so that an edit's difference is the
+// edit's and not the group's two places.
+var offsetMS = regexp.MustCompile(`offset (\d+)ms`)
+
+func TestVersionsOfALokiRuleAskedAtOnePlace(t *testing.T) {
+	place := 20*time.Second + 123*time.Millisecond
+	mk := func(expr string) rules.Rule {
+		return rules.Rule{Name: "L", Expr: expr, Logs: rules.LokiRuler, Group: "g", Namespace: "ns", Interval: time.Minute, Phase: place}
+	}
+	movable := mk(`count_over_time({app="a"}[30s]) > 0`)
+	stuck := mk(`sum by (a) (rate({app="a"}[1m] offset 1.5s)) / sum by (a) (rate({app="b"}[1m]))`)
+	if movable.CannotBack() != "" || stuck.CannotBack() == "" {
+		t.Fatalf("test rules: %q, %q", movable.CannotBack(), stuck.CannotBack())
+	}
+	from, to := t0, t0.Add(10*time.Minute)
+	check := func(name string, loki *gridLoki) {
+		t.Helper()
+		if len(loki.reqs) == 0 {
+			t.Fatalf("%s: nothing asked", name)
+		}
+		for i, q := range loki.reqs {
+			// At the second: its start is a whole second, and any offset it
+			// was moved back by is (a movable version is still put on the
+			// grid, by 40s, which is the :20.000 evaluation's).
+			if m := offsetMS.FindStringSubmatch(loki.asked[i]); q[0]%1000 != 0 || m != nil && m[1][len(m[1])-3:] != "000" {
+				t.Errorf("%s: ask %d, %s: not evaluated at the second", name, i, loki.asked[i])
+			}
+		}
+	}
+	// Stints of one run: the rule changes at minute 5.
+	loki := &gridLoki{}
+	h := WithLogs(&points{}, func(rules.Rule) (History, error) { return loki, nil })
+	Run(context.Background(), h, []Version{{From: t0, Rules: []rules.Rule{movable}}, {From: t0.Add(5 * time.Minute), Rules: []rules.Rule{stuck}}}, from, to, time.Minute, 1)
+	check("stints", loki)
+	// The two sides of a comparison.
+	loki = &gridLoki{}
+	h = WithLogs(&points{}, func(rules.Rule) (History, error) { return loki, nil })
+	RunEach(context.Background(), h, [][]Version{one([]rules.Rule{movable}), one([]rules.Rule{stuck})}, from, to, time.Minute, 1)
+	check("sides", loki)
+	// A rule with no version that can't be moved is still asked on the grid.
+	loki = &gridLoki{}
+	h = WithLogs(&points{}, func(rules.Rule) (History, error) { return loki, nil })
+	other := mk(`count_over_time({app="a"}[45s]) > 0`)
+	RunEach(context.Background(), h, [][]Version{one([]rules.Rule{movable}), one([]rules.Rule{other})}, from, to, time.Minute, 1)
+	for _, q := range loki.reqs {
+		if q[0]%q[2] != 0 {
+			t.Errorf("movable versions asked off the grid: %v", q)
+		}
 	}
 }
