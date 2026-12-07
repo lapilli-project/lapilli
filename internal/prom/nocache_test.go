@@ -2,6 +2,7 @@ package prom
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -136,5 +137,80 @@ func TestQueryRangeAlignedAnswerIsCounted(t *testing.T) {
 	aligned = false
 	if n := ask(start); n != 0 {
 		t.Errorf("a range answered where it was asked: counted %d times", n)
+	}
+}
+
+// A proxy that turns nocache=1 away with a 400 of its own, whatever it
+// writes (plain text, other JSON, a page), is taken for refusing the
+// argument as an API is: the range is asked again without it.
+func TestQueryRangeNoCacheRefusedByAProxy(t *testing.T) {
+	for name, body := range map[string]string{
+		"plain text": "bad request: unknown argument",
+		"other json": `{"message":"bad request"}`,
+		"html":       "<html><head><title>400 Bad Request</title></head><body>nginx</body></html>",
+	} {
+		t.Run(name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				r.ParseForm()
+				if r.Form.Get("nocache") != "" {
+					http.Error(w, body, http.StatusBadRequest)
+					return
+				}
+				w.Write([]byte(`{"status":"success","data":{"resultType":"matrix","result":[]}}`))
+			}))
+			defer srv.Close()
+			c := New(srv.URL, "test")
+			var counts Counts
+			start := time.Unix(1794424440, 0).Add(23417 * time.Millisecond)
+			if _, err := c.QueryRange(Counting(context.Background(), &counts), "up", start, start.Add(10*time.Minute), time.Minute); err != nil {
+				t.Fatal(err)
+			}
+			if counts.NoCacheRefused.Load() != 1 || !c.noCacheRefused.Load() {
+				t.Errorf("refusal said %d times, remembered %v", counts.NoCacheRefused.Load(), c.noCacheRefused.Load())
+			}
+		})
+	}
+}
+
+// When the ask without nocache fails for another reason, that is the error,
+// not the 400 the argument got; a 400 of the query's own is still the first.
+func TestQueryRangeNoCacheRetryKeepsTheRealError(t *testing.T) {
+	var second int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.ParseForm()
+		if r.Form.Get("nocache") != "" {
+			http.Error(w, `{"status":"error","errorType":"bad_data","error":"unknown parameter nocache"}`, http.StatusBadRequest)
+			return
+		}
+		second++
+		http.Error(w, "no", http.StatusForbidden)
+	}))
+	defer srv.Close()
+	c := New(srv.URL, "test")
+	start := time.Unix(1794424440, 0).Add(23417 * time.Millisecond)
+	_, err := c.QueryRange(context.Background(), "up", start, start.Add(10*time.Minute), time.Minute)
+	var ae *APIError
+	if !errors.As(err, &ae) || ae.Status != http.StatusForbidden {
+		t.Fatalf("error %v, want the 403", err)
+	}
+	if c.noCacheRefused.Load() {
+		t.Error("a refusal remembered on a failed retry")
+	}
+}
+
+// An answer with series but no sample in range isn't an aligned one.
+func TestQueryRangeAlignedNeedsASample(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"status":"success","data":{"resultType":"matrix","result":[{"metric":{"a":"b"},"values":[]}]}}`))
+	}))
+	defer srv.Close()
+	var counts Counts
+	c := New(srv.URL, "test")
+	start := time.Unix(1794424440, 0).Add(23417 * time.Millisecond)
+	if _, err := c.QueryRange(Counting(context.Background(), &counts), "up", start, start.Add(10*time.Minute), time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	if counts.Aligned.Load() != 0 {
+		t.Errorf("counted %d times on a series with no sample", counts.Aligned.Load())
 	}
 }

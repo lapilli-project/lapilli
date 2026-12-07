@@ -943,12 +943,20 @@ func (c *Client) queryRange(ctx context.Context, expr string, start, end time.Ti
 		c.noteAligned(ctx, got, start, step)
 	}
 	var ae *APIError
-	if sent && errors.As(err, &ae) && ae.Status == http.StatusBadRequest && !ae.page {
+	if sent && errors.As(err, &ae) && ae.Status == http.StatusBadRequest {
 		// Whether it was the argument that was refused: the same range
-		// without it is answered.
+		// without it is answered. A proxy's own 400 (a page, not the API's
+		// error) is the argument's too; the second ask tells the two apart.
 		again, err2 := c.queryRangeAs(ctx, expr, start, end, step, false)
 		if err2 != nil {
-			return nil, err
+			var ae2 *APIError
+			if errors.As(err2, &ae2) && ae2.Status == http.StatusBadRequest {
+				// The query's own refusal, with or without the argument.
+				return nil, err
+			}
+			// Failed for another reason (an overload, the deadline): that is
+			// the error, not the first 400.
+			return nil, err2
 		}
 		if c.noCacheRefused.CompareAndSwap(false, true) {
 			if n := countsOf(ctx); n != nil {
@@ -969,14 +977,16 @@ func (c *Client) noteAligned(ctx context.Context, got []Series, start time.Time,
 	if c.loki || step < time.Millisecond || start.UnixMilli()%step.Milliseconds() == 0 {
 		return
 	}
+	seen := false
 	for _, s := range got {
 		for _, x := range s.Samples {
 			if x.T.UnixMilli()%step.Milliseconds() != 0 {
 				return
 			}
+			seen = true
 		}
 	}
-	if len(got) > 0 && c.alignedSaid.CompareAndSwap(false, true) {
+	if seen && c.alignedSaid.CompareAndSwap(false, true) {
 		if n := countsOf(ctx); n != nil {
 			n.Aligned.Add(1)
 		}
