@@ -116,6 +116,9 @@
 #                    also when it adds a rule no expectation holds; with
 #                    PROMTOOL, also when a scenario of a rule that differs
 #                    couldn't be run after the change (scenarios_unrun)
+#   EXPECT_REQUIRED  true, with EXPECT: the job fails when the change adds
+#                    a rule no expectation holds, once the comment says
+#                    which (default false)
 #   FAIL_MISSED      true (or 1), with INCIDENTS or IMPACT: the job fails
 #                    when the change leaves an incident a rule caught
 #                    before it caught by no rule after it, once the comment

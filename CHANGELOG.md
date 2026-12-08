@@ -786,6 +786,18 @@ Before upgrading:
   `golang.org/x/net` 0.62.0 → 0.63.0, `golang.org/x/text` 0.43.0 → 0.44.0
   and `modernc.org/sqlite` 1.62.0 → 1.63.0. govulncheck finds nothing the
   code calls, before or after.
+- What 1.0 keeps ([ROADMAP.md](ROADMAP.md#toward-10)) names the backtest
+  action's inputs and the variables a recipe's header lists, beside the
+  flags, the API and the chart's values: a job's file names them as a
+  command line names a flag. One renamed is still read under its old name
+  until the next major release. `TestActionInputsStable` and
+  `TestRecipeVariablesStable` hold the inputs and the variables there are;
+  none has gone since 0.72.0. Six variables a header named only in its
+  text have an entry of their own, and so are held: `EXPECT_REQUIRED`
+  (`recipes/backtest`), `KAFKA_BROKERS`, `KAFKA_TOPIC` and `KAFKA_GROUP`
+  (`recipes/events/alertmanager.sh`), `SUBTREE` (`recipes/firings/oci.sh`)
+  and `PLAIN_HTTP` (`recipes/trackers`). The recipes' variables are still
+  to be read through before 1.0, as the flags were.
 
 ### Fixed
 
