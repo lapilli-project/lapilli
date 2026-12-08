@@ -91,6 +91,9 @@
 #   COMMENT_NAMES       true to say who wrote a comment posted from Lapilli,
 #                       as the sign-in proxy names them (often an email);
 #                       by default it says "Written in Lapilli:" alone
+#   PLAIN_HTTP          true to take a tracker's address over plain http,
+#                       to any host (default false: https, or this
+#                       machine's; see above)
 
 # shellcheck disable=SC2154 # name is set by the recipe sourcing this
 say() { printf '%s: %s\n' "$name" "$*" >&2; }

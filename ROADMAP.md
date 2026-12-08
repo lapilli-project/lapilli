@@ -48,6 +48,11 @@ What 1.0 keeps, through every 1.x:
   until the next major release, a flag saying on stderr what it is now;
   one taken away goes only in a major release.
 - The chart's values keep their names the same way.
+- So do the inputs of the backtest action (`recipes/backtest/action.yml`,
+  and the Marketplace action, which has the same) and the variables a
+  recipe's header lists: a job's file names them as a command line names a
+  flag. One renamed is still read under its old name until the next major
+  release, the job's log saying what it is now.
 - A ledger a 1.x release wrote opens in every later 1.x, upgraded as it
   opens. What it holds that was recorded (the firings, incidents,
   notifications, notes, comments and what people set) is kept through each
@@ -76,13 +81,15 @@ What comes before it, as it is what everyone starts from:
   its downloads retried and Go's cache kept, and the test that failed it
   on a busy runner decided by locks, not time, done in 0.72; a required
   check on `main` since 2026-11-26.
-- **The names looked at once more.** Every flag, API route, chart value
-  and report field read through as it will be kept; what 0.x left
-  misnamed, or doing two things, renamed or split in the last 0.x minor
-  releases, said in the changelog with what to do; and what takes a
-  renamed flag, route or chart value under its old name: built in 0.72
-  ([Renamed names](docs/upgrading.md#renamed-names)), with the renames so
-  far in it.
+- **The names looked at once more.** Every flag, API route, chart value,
+  report field, action input and recipe variable read through as it will
+  be kept; what 0.x left misnamed, or doing two things, renamed or split
+  in the last 0.x minor releases, said in the changelog with what to do;
+  and what takes a renamed flag, route or chart value under its old name:
+  built in 0.72 ([Renamed names](docs/upgrading.md#renamed-names)), with
+  the renames so far in it. The recipes' variables are still to be read
+  through: `EXPECT_REQUIRED`, the recipe's `--fail-no-expectation` (the
+  action's `fail-no-expectation` sets it), keeps the name the flag left.
   What 0.x renamed with the old name beside the new (a report field, a
   metric, a key) goes in the last 0.x minor release, so 1.0 doesn't carry
   both: `settings.record_by_week` (beside `record_by`), `not_judged` (beside

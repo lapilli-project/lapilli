@@ -1095,9 +1095,12 @@ and when one does:
   before the old one goes; a CSV column the same, the new one at the end;
 - a label of a metric is renamed or taken away only with the metric's
   name, as above;
-- a flag, a route of serve's API or a chart value renamed is still taken
+- a flag, a route of serve's API, a chart value, an input of the backtest
+  action or a variable a recipe's header lists, renamed, is still taken
   under its old name until the next major release
-  ([Renamed names](upgrading.md#renamed-names));
+  ([Renamed names](upgrading.md#renamed-names)): `TestActionInputsStable`
+  and `TestRecipeVariablesStable` hold the inputs and the variables there
+  are;
 - a number defined here changes only with this document, in the same pull
   request.
 

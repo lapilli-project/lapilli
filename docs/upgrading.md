@@ -467,6 +467,11 @@ the value that were new in 0.72.0 and renamed before it came out
 is `notifications.workedOut`, `--depends-count-missed` is
 `--depends-count-catches`) have no old name to take.
 
+An input of the backtest action that is renamed stays an input under its
+old name, as the two in the table do, and is an error given with its new
+one. A variable a recipe's header lists is read under its old name the
+same way; none has been renamed or taken away since 0.72.0.
+
 A name in a query or a body of the API (0.72) is taken under its old name
 until the last 0.x minor release, not through 1.x
 ([What stays the same](numbers.md#what-stays-the-same)): `GET

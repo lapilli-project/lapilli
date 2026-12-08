@@ -35,6 +35,11 @@
 #   MAX_READ            bytes read at a time: of the file, and of what kcat
 #                       gives of a partition (default 16777216, 16 MiB); a
 #                       line longer is passed over, and said
+#   KAFKA_BROKERS, KAFKA_TOPIC
+#                       for kafka: the brokers, as kcat's -b takes them, and
+#                       the topic the recorder writes
+#   KAFKA_GROUP         for kafka: the consumer group to read as a member
+#                       of (optional: see kafka, above)
 #   KAFKA_START         where a partition with no offset kept begins:
 #                       beginning, end, or the default, an hour ago, which is
 #                       as far back as serve takes an event's own time
