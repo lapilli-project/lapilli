@@ -605,7 +605,11 @@ Before upgrading:
   any API but a Loki, is asked as before. What a batch holds a series is no
   more than it was, a request refused as too large is halved as before, and
   the replay's results are the same. `lapilli preflight` and the backtest
-  port count the fewer requests.
+  port count the fewer requests. A Loki that answers such a request with a
+  timeout (HTTP 504, or the minute the backtest port gives a request) is
+  asked that range again 1,440 points at a time, and its ranges after it
+  until the process ends: as many requests as before this release, more
+  than were counted.
 - A day, or a `lapilli verdict` period, of a Grafana's history past what is
   read at once (the changes of every rule Grafana has, those Lapilli replays
   among them, so one noisy rule anywhere could do it) is no longer a gap for
