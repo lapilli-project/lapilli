@@ -1022,6 +1022,15 @@ Before upgrading:
   image's tag, `latest`, as its version, and the operator makes none of a
   version it can't read. The scripts tell it the version the image says it
   is.
+- `test/e2e/loki.sh`, CI's "Loki on real servers", failed in 2 runs of 26
+  with one firing of `LkNone` that only Grafana had. Its Grafana was started
+  a few seconds before the logs, so the rule's first evaluation made
+  Grafana's alert for a query that returned nothing. Logs that began after
+  150s of the rule's five minutes left the rule with no data of its own,
+  which held that alert to the five minutes' end, and a period checked from
+  there had it at its first evaluation, where a replay has none
+  ([docs/design/states.md](docs/design/states.md), section 1). Grafana is
+  started once the logs have begun.
 
 ## [0.75.6] - 2026-12-05
 
