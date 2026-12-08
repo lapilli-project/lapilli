@@ -81,14 +81,18 @@ missed_explain() {
 # a data source query is. Grafana alerts, with the labels datasource_uid and
 # ref_id, when a query of a rule returned nothing at an evaluation. A replay
 # has that firing only where the history it reads returned nothing too, after
-# returning something in the day before (docs/design/states.md, section 1):
-# where the history has data there now, the difference is the server's. Of
-# each rule's only_real_firings with the label datasource_uid, one line. It
+# returning something in the day before (docs/design/states.md, section 1).
+# Where the history has data there now, either the server returned nothing
+# then, or the alert is of an evaluation before the period: made when the
+# query had nothing yet, held since by the rule's own no data, and still
+# there at the first evaluation with data (measured on loki.sh's LkNone,
+# whose Grafana ran before the logs began: states.md, section 1). Of each
+# rule's only_real_firings with the label datasource_uid, one line. It
 # explains the difference and doesn't excuse it: the caller still fails, and
 # this prints nothing when there is no such firing.
 nodata_explain() {
   jq -r '.rules[]? | .rule as $r | (.only_real_firings // [])[] | select((.labels // {}).datasource_uid != null) |
-    "  \($r): Grafana fired NoData for query \(.labels.ref_id // "?") of \(.labels.datasource_uid) at \(.start): its data source returned nothing at that evaluation, which the replay doesn'"'"'t have then (data there now, or none in the day before: docs/design/states.md, section 1); where the history has data there, the server'"'"'s, as a missed evaluation is: run again"' <<<"$1" 2>/dev/null || true
+    "  \($r): Grafana fired NoData for query \(.labels.ref_id // "?") of \(.labels.datasource_uid) at \(.start): its data source returned nothing at that evaluation, or at one before the period whose alert Grafana still held (GRAFANA_ALERTS before the period says since when), which the replay doesn'"'"'t have then (data there now, or none in the day before: docs/design/states.md, section 1)"' <<<"$1" 2>/dev/null || true
 }
 
 # missed_ticks CONTAINER FROM UNTIL: the "Tick dropped" lines Grafana in

@@ -536,24 +536,13 @@ docker run -d --name "$p-prom" --network "$p" -p 127.0.0.1::9090 -v "$work/prome
   "$prom" --config.file=/etc/prometheus/prometheus.yml --web.enable-remote-write-receiver >/dev/null
 docker run -d --name "$p-loki" --network "$p" -p 127.0.0.1::3100 -v "$work/loki.yaml:/etc/loki/loki.yaml:ro" \
   -v "$work/rules:/etc/loki/rules:ro" "$loki" -config.file=/etc/loki/loki.yaml >/dev/null
-docker run -d --name "$p-grafana" --network "$p" -p 127.0.0.1::3000 -e GF_SECURITY_ADMIN_PASSWORD=e2e-admin-pass \
-  -e GF_UNIFIED_ALERTING_STATE_HISTORY_ENABLED=true -e GF_UNIFIED_ALERTING_STATE_HISTORY_BACKEND=prometheus \
-  -e GF_UNIFIED_ALERTING_STATE_HISTORY_PROMETHEUS_TARGET_DATASOURCE_UID=prom \
-  -v "$work/prov:/etc/grafana/provisioning:ro" "$grafana" >/dev/null
 pu=http://$(docker port "$p-prom" 9090/tcp | head -1)
 lu=http://$(docker port "$p-loki" 3100/tcp | head -1)
-gf=http://$(docker port "$p-grafana" 3000/tcp | head -1)
 until_true 120 curl -sf "$pu/-/ready"
 until_true 180 sh -c "curl -sf '$lu/ready' | grep -q ready"
-until_true 120 curl -sf "$gf/api/health"
 # missed: what Loki's ruler and Grafana have missed since they started.
 missed() { printf '%s %s' "$(missed_url "$lu" loki_prometheus_rule_group_iterations_missed_total)" \
   "$(missed_url "$gf" grafana_alerting_schedule_rule_evaluations_missed_total)"; }
-
-# A Viewer's token reads Grafana's rules and asks Loki through its proxy.
-ga=(-u admin:e2e-admin-pass -H 'Content-Type: application/json')
-id=$(curl -sf "${ga[@]}" -X POST "$gf/api/serviceaccounts" -d '{"name":"lapilli","role":"Viewer"}' | jq -r .id)
-curl -sf "${ga[@]}" -X POST "$gf/api/serviceaccounts/$id/tokens" -d '{"name":"viewer"}' | jq -j .key >"$work/viewer"
 
 # The logs: the shop's errors, two a second for 40s of every three minutes;
 # the cart's, one a second for the first minute of every five; the api's
@@ -612,6 +601,31 @@ push() {
 }
 push &
 pusher=$!
+
+# Grafana starts once the logs have begun and Loki answers for them. One
+# started before them evaluated LkNone with nothing from its query A, and
+# made the alert Grafana has for a query that returned nothing
+# (datasource_uid, ref_id), which the replay doesn't have (no history yet,
+# not no data: states.md, section 1). That alert goes at the second
+# evaluation without it, unless the rule has no data of its own, which
+# holds every alert it has (noDataState Alerting). Logs that began after
+# 150s of LkNone's five minutes had points only where $B is NaN, so the
+# rule had no data from its first logs to the five minutes' end, and the
+# alert was there for one evaluation more: the first of a period that
+# began on the next five minutes, where the replay had none (measured: 2
+# runs of 26, both of a period on a multiple of 300s).
+until_true 60 sh -c "curl -sfG '$lu/loki/api/v1/query' --data-urlencode 'query=$info' | jq -e '.data.result | length > 0'"
+docker run -d --name "$p-grafana" --network "$p" -p 127.0.0.1::3000 -e GF_SECURITY_ADMIN_PASSWORD=e2e-admin-pass \
+  -e GF_UNIFIED_ALERTING_STATE_HISTORY_ENABLED=true -e GF_UNIFIED_ALERTING_STATE_HISTORY_BACKEND=prometheus \
+  -e GF_UNIFIED_ALERTING_STATE_HISTORY_PROMETHEUS_TARGET_DATASOURCE_UID=prom \
+  -v "$work/prov:/etc/grafana/provisioning:ro" "$grafana" >/dev/null
+gf=http://$(docker port "$p-grafana" 3000/tcp | head -1)
+until_true 120 curl -sf "$gf/api/health"
+
+# A Viewer's token reads Grafana's rules and asks Loki through its proxy.
+ga=(-u admin:e2e-admin-pass -H 'Content-Type: application/json')
+id=$(curl -sf "${ga[@]}" -X POST "$gf/api/serviceaccounts" -d '{"name":"lapilli","role":"Viewer"}' | jq -r .id)
+curl -sf "${ga[@]}" -X POST "$gf/api/serviceaccounts/$id/tokens" -d '{"name":"viewer"}' | jq -j .key >"$work/viewer"
 
 # Loki's ruler and Grafana start on their own; the check begins two
 # minutes after the ruler's groups have all run, so that the evaluation

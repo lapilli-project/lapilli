@@ -593,6 +593,23 @@ Before upgrading:
 
 ### Changed
 
+- A Loki is asked in requests of up to 10,000 points, and no more than a day of
+  logs, at a step under a minute, where every request held 1,440: a Grafana
+  rule's reduce over a LogQL range query at Grafana's default of one point a
+  second asks a batch of evaluations with its window in one request, where it
+  asked some eight. Over 28 days, a rule evaluated every minute over a ten
+  minute window is 282 requests, from 1,962, and over five minutes 254, from
+  1,934; a query's points every 15 seconds are 58, from 142; the Loki side of
+  a rule reading Prometheus and Loki together at a second is 478, from 1,934.
+  From a step of a minute the requests are as they were, and a Prometheus, or
+  any API but a Loki, is asked as before. What a batch holds a series is no
+  more than it was, a request refused as too large is halved as before, and
+  the replay's results are the same. `lapilli preflight` and the backtest
+  port count the fewer requests. A Loki that answers such a request with a
+  timeout (HTTP 504, or the minute the backtest port gives a request) is
+  asked that range again 1,440 points at a time, and its ranges after it
+  until the process ends: as many requests as before this release, more
+  than were counted.
 - A day, or a `lapilli verdict` period, of a Grafana's history past what is
   read at once (the changes of every rule Grafana has, those Lapilli replays
   among them, so one noisy rule anywhere could do it) is no longer a gap for
@@ -764,8 +781,10 @@ Before upgrading:
   so that a long copy isn't killed by the liveness probe.
 - `github.com/aws/aws-sdk-go-v2` 1.47.8 → 1.48.0 (its `config`,
   `credentials` and `service/sts` with it), `github.com/jackc/pgx/v5`
-  5.12.0 → 5.13.0, `github.com/oracle/oci-go-sdk/v65` 65.129.0 → 65.130.0
-  and `golang.org/x/text` 0.43.0 → 0.44.0. govulncheck finds nothing the
+  5.12.0 → 5.13.0, `github.com/modelcontextprotocol/go-sdk` 1.8.0 → 1.9.0,
+  `github.com/oracle/oci-go-sdk/v65` 65.129.0 → 65.131.0,
+  `golang.org/x/net` 0.62.0 → 0.63.0, `golang.org/x/text` 0.43.0 → 0.44.0
+  and `modernc.org/sqlite` 1.62.0 → 1.63.0. govulncheck finds nothing the
   code calls, before or after.
 
 ### Fixed
@@ -1003,6 +1022,15 @@ Before upgrading:
   image's tag, `latest`, as its version, and the operator makes none of a
   version it can't read. The scripts tell it the version the image says it
   is.
+- `test/e2e/loki.sh`, CI's "Loki on real servers", failed in 2 runs of 26
+  with one firing of `LkNone` that only Grafana had. Its Grafana was started
+  a few seconds before the logs, so the rule's first evaluation made
+  Grafana's alert for a query that returned nothing. Logs that began after
+  150s of the rule's five minutes left the rule with no data of its own,
+  which held that alert to the five minutes' end, and a period checked from
+  there had it at its first evaluation, where a replay has none
+  ([docs/design/states.md](docs/design/states.md), section 1). Grafana is
+  started once the logs have begun.
 
 ## [0.75.6] - 2026-12-05
 

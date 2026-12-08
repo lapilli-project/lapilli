@@ -64,6 +64,14 @@ type Client struct {
 	// alignedSaid is set once an answer to a range off the step's grid had
 	// its points on it (noteAligned).
 	alignedSaid *atomic.Bool
+	// slowSaid is set once a Loki answered a request of more than the old
+	// size (maxPoints steps) with a timeout and the range was asked again
+	// in pieces of it (fetch). From then on every range of this client, and
+	// of the lanes copied from it (they ask the same server), is cut at the
+	// old size from the start, so that each doesn't pay for a timeout
+	// first. It stays set for the client's life: the server's answer to a
+	// big request isn't asked again.
+	slowSaid *atomic.Bool
 }
 
 // Option configures a Client.
@@ -196,7 +204,7 @@ var client = &http.Client{
 // New returns a client for the API under base, such as
 // http://prometheus:9090.
 func New(base, userAgent string, opts ...Option) *Client {
-	c := &Client{base: strings.TrimRight(base, "/"), http: client, agent: userAgent, maxSamples: DefaultMaxSamples, noCacheRefused: new(atomic.Bool), alignedSaid: new(atomic.Bool)}
+	c := &Client{base: strings.TrimRight(base, "/"), http: client, agent: userAgent, maxSamples: DefaultMaxSamples, noCacheRefused: new(atomic.Bool), alignedSaid: new(atomic.Bool), slowSaid: new(atomic.Bool)}
 	for _, o := range opts {
 		o(c)
 	}
@@ -232,7 +240,11 @@ func (c *Client) QueryRange(ctx context.Context, expr string, start, end time.Ti
 	ctx = c.asking(ctx)
 	byKey := map[string]*Series{}
 	t := &tally{keys: map[string]bool{}, maxSamples: c.maxSamples}
-	for _, r := range Pieces(start, end, step, c.loki) {
+	pieces := Pieces(start, end, step, c.loki)
+	if c.loki && c.slowSaid != nil && c.slowSaid.Load() {
+		pieces = cut(start, end, step, lokiOldSteps(start, step))
+	}
+	for _, r := range pieces {
 		from, to := r[0], r[1]
 		part, err := c.fetch(ctx, expr, from, to, step, t)
 		if err != nil {
@@ -256,18 +268,25 @@ func (c *Client) QueryRange(ctx context.Context, expr string, start, end time.Ti
 
 // Pieces are the ranges QueryRange asks the API for, each a request, to
 // cover [start, end] at step: a day at a time (maxPoints), and, of a Loki
-// (loki), as many as keep a request within its 11,000 points when it is
-// asked at a finer step (lokiStep). A count of the requests of a replay is
-// worked out from them.
+// (loki), as many steps as lokiSteps allows: under a minute's step, up to
+// lokiPoints of its points and no more than a day of logs; and, when asked
+// at a finer step (lokiStep), as many as keep a request within Loki's
+// 11,000 points. A count of the requests of a replay is worked out from
+// them: what is asked when nothing times out. A Loki that answers a request
+// of more than maxPoints steps with a timeout is asked that range again in
+// pieces of lokiOldSteps, and every range after it, in more requests than
+// counted (Client.fetch).
 func Pieces(start, end time.Time, step time.Duration, loki bool) [][2]time.Time {
-	chunk := step * maxPoints
+	steps := int64(maxPoints)
 	if loki {
-		// Asked at a finer step (lokiStep), a request stays within Loki's
-		// 11,000 points.
-		if n := int64(lokiPoints * lokiStep(start, step) / step); n >= 1 && n < maxPoints {
-			chunk = step * time.Duration(n)
-		}
+		steps = lokiSteps(start, step)
 	}
+	return cut(start, end, step, steps)
+}
+
+// cut is [start, end] in ranges of steps steps beyond the first point.
+func cut(start, end time.Time, step time.Duration, steps int64) [][2]time.Time {
+	chunk := step * time.Duration(steps)
 	var out [][2]time.Time
 	for from := start; !from.After(end); from = from.Add(chunk + step) {
 		to := from.Add(chunk)
@@ -749,7 +768,19 @@ func retried[T any](ctx context.Context, ask func(context.Context) (T, error)) (
 // answer is too large; each answer counted in t, with those to the rest of
 // the range.
 func (c *Client) fetch(ctx context.Context, expr string, start, end time.Time, step time.Duration, t *tally) ([]Series, error) {
+	if c.bigRange(start, end, step) && c.slowSaid.Load() {
+		// A Loki that has timed out on a big request: not asked one again.
+		return c.fetchOld(ctx, expr, start, end, step, t)
+	}
 	got, err := retried(ctx, func(ctx context.Context) ([]Series, error) { return c.queryRange(ctx, expr, start, end, step) })
+	if c.timedOut(ctx, err) && c.bigRange(start, end, step) {
+		// A request of more steps than Loki answered in time before: its
+		// range is asked again in pieces of the old size, each with its own
+		// retries (c.slowSaid is then set). The request that timed out
+		// counted nothing in t.
+		c.slowSaid.Store(true)
+		return c.fetchOld(ctx, expr, start, end, step, t)
+	}
 	var ae *APIError
 	if errors.As(err, &ae) && ae.tooBig() && end.Sub(start) >= step {
 		// Halved on the range's own grid: a range placed off the step's, as
@@ -772,6 +803,27 @@ func (c *Client) fetch(ctx context.Context, expr string, start, end time.Time, s
 		return nil, err
 	}
 	return got, nil
+}
+
+// bigRange reports a range to a Loki of more steps than a request held
+// before (lokiOldSteps), as a timeout is answered by asking in pieces of
+// that size (slowSaid).
+func (c *Client) bigRange(start, end time.Time, step time.Duration) bool {
+	return c.loki && c.slowSaid != nil && int64(end.Sub(start)/step) > lokiOldSteps(start, step)
+}
+
+// fetchOld asks for a range in pieces of the old size, each as fetch asks
+// for one, and joins them.
+func (c *Client) fetchOld(ctx context.Context, expr string, start, end time.Time, step time.Duration, t *tally) ([]Series, error) {
+	var out []Series
+	for _, r := range cut(start, end, step, lokiOldSteps(start, step)) {
+		part, err := c.fetch(ctx, expr, r[0], r[1], step, t)
+		if err != nil {
+			return nil, err
+		}
+		out = join(out, part)
+	}
+	return out, nil
 }
 
 // Tally counts what the answers to several ranges, read one after
@@ -903,6 +955,59 @@ func lokiStep(start time.Time, step time.Duration) time.Duration {
 		g, off = off, g%off
 	}
 	return time.Duration(g) * time.Millisecond
+}
+
+// lokiSteps is how many steps of a range from start a request to Loki
+// holds beyond its first point: lokiPoints of the points it is asked at
+// (lokiStep), and no more than a day of logs, or maxPoints where that is
+// more, so that from a step of one minute it is the day or 1,440 steps it
+// has been. Where one step alone is more points than that (a range that
+// starts a few milliseconds off the grid of a long step), it is maxPoints,
+// as it has been: Loki refuses the request as too large, and fetch halves
+// it down to what Loki answers.
+func lokiSteps(start time.Time, step time.Duration) int64 {
+	n := int64(lokiPoints * lokiStep(start, step) / step)
+	if n < 1 {
+		return maxPoints
+	}
+	return min(n, max(maxPoints, int64(24*time.Hour/step)))
+}
+
+// lokiOldSteps is how many steps of a range from start a request to Loki
+// held before it was asked for up to lokiPoints: maxPoints, or as many as
+// keep a request within Loki's 11,000 points when it is asked at a finer
+// step (lokiStep).
+func lokiOldSteps(start time.Time, step time.Duration) int64 {
+	if n := int64(lokiPoints * lokiStep(start, step) / step); n >= 1 && n < maxPoints {
+		return n
+	}
+	return maxPoints
+}
+
+// timedOut reports an error of a Loki's answer to a range that says it ran
+// out of time, as a request of more steps than it answers in time does:
+// HTTP 504, or the client's own limit on a request to a Loki (queryTimeout)
+// passed while the caller's ctx wasn't; not a 429, a 500, 502 or 503, a
+// connection dropped, nor the run's own deadline. Only the status is
+// matched: no text of a Loki's or Grafana's proxy's answer is.
+func (c *Client) timedOut(ctx context.Context, err error) bool {
+	var pd *pastDeadline
+	if !c.loki || err == nil || ctx.Err() != nil || errors.As(err, &pd) {
+		return false
+	}
+	var ae *APIError
+	if errors.As(err, &ae) {
+		return ae.Status == http.StatusGatewayTimeout
+	}
+	return c.queryTimeout > 0 && errors.Is(err, context.DeadlineExceeded)
+}
+
+// LokiRequestSteps is how many steps of a range at step, starting on the
+// step's grid, a request to Loki holds beyond its first point: the same
+// Pieces cuts a range by, so that what asks in ranges of that size is asked
+// in one request each.
+func LokiRequestSteps(step time.Duration) int64 {
+	return lokiSteps(time.UnixMilli(0), step)
 }
 
 // lokiOnly keeps of Loki's answer the points at start and every step after
