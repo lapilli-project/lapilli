@@ -11,3 +11,6 @@ site/_data/docs_*.yml
 # What a lapilli serve run in place leaves, its default --ledger.
 lapilli-ledger/
 /cmd/lapilli/lapilli
+
+# What `npm ci` in test/a11y leaves, for the accessibility checks.
+/test/a11y/node_modules/

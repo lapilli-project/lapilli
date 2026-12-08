@@ -141,6 +141,19 @@ history tells it every way. A rule whose query has returned nothing for
 more than a day, a filtering query on a system that has been well that
 long, is replayed as quiet, where Grafana sent NoData all along.
 
+The alert Grafana made in that time, of a query that had nothing yet, is one
+the replay doesn't have, and it can outlast the query's first data: it goes
+as a series that goes does (above), unless the rule has no data of its own
+then, which acts on every alert the rule has, that one among them. Measured
+on `test/e2e/loki.sh`'s `LkNone` (`noDataState` `Alerting`), whose Grafana
+ran a few seconds before the logs began: logs that began after 150s of the
+rule's five minutes had points only where `$B` is NaN, so the rule had no
+data to the five minutes' end and held the alert of its first evaluation
+(`datasource_uid`, `ref_id`), which was still there at the first evaluation
+with data and gone at the second. A period that began on that evaluation
+had one firing the replay didn't (2 runs of 26). The test starts Grafana
+once the logs have begun.
+
 **Errors of a query aren't replayed** (those a condition's own math makes, a repeat of labels or a step past Grafana's memory limit, are: section 6). History can't say when a query failed: a
 Prometheus that was down leaves the same gap as a series that wasn't
 there. Rather than guess, the replay says so:

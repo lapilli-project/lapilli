@@ -659,9 +659,9 @@ source's batch is one range, in requests of 1,440 points for Prometheus
 - Evaluated every 10s over a ten-minute window, both at 1s: a chunk is four
   hours and two batches (1,000 and 440 evaluations); a day is 72 requests to
   Prometheus and, as designed, 18 to Loki, about 93,500 points a series of
-  each. (As built, `prom.Pieces` cuts a Loki range at 1,440 points too unless
-  its step is finer than the client's, so Loki's is 72 as well; see "As
-  built, steps 6 and 7".)
+  each. (As built, `prom.Pieces` cuts a Loki range at 10,000 points at a step
+  under a minute, so Loki's is 18 here, 19 with the stretch before the day;
+  see "As built, steps 6 and 7".)
 - Over a six-hour window, 2s and 1.964s: a chunk is one batch; a day is 78
   requests to Prometheus and 12 to Loki, about 108,000 and 110,000 points a
   series, the window's points asked again each chunk.
@@ -879,13 +879,11 @@ evaluations fall. `LkMixedPairedNaN` fails with today's `sse.apply`.
   before the evaluation as well as its `to` (its start is rounded down), so a
   window past `backtestReach` is refused as a Loki reduce's is.
 - **Requests, for the design's example.** Evaluated every 10s over a
-  ten-minute window, both at 1s, a day is 72 requests to Prometheus and 72 to
+  ten-minute window, both at 1s, a day is 72 requests to Prometheus and 18 to
   Loki, and one more of each for the stretch before the day the alerts are
-  worked out from (a chunk of its own): `Plan` counts the same, request for
-  request (`TestPairedRequestsAreThePlan`). The count for Loki is the one
-  that differs from "What is asked": `prom.Pieces` cuts a Loki range at
-  1,440 points, as it cuts Prometheus's, unless its step is finer than the
-  client's, and not at the 10,000 this design counted. The points held are
+  worked out from (a chunk of its own, 73 and 19): `Plan` counts the same,
+  request for request (`TestPairedRequestsAreThePlan`). `prom.Pieces` cuts a Loki range at 10,000 points at a
+  step under a minute, as this design counted. The points held are
   those of a batch and a window: about 10,600 a series here (a batch's
   10,000 points at the finest step, and the window's 600), at most about
   21,000 for any rule (no window Grafana asks is over 11,000), and each
@@ -1102,7 +1100,8 @@ Two smaller ones go with it:
   is 86,400 points a series, in ranges of `reducePoints`), where it asked
   the query a chunk at a time at each step: more requests and more points.
   `Plan` for one rule over a week is 431 to 508 requests on points (a
-  window of a minute or ten, a step of 10s or 1m) against 9 to 44 on steps,
+  window of a minute or ten, a step of 10s or 1m; a Loki asked at a second
+  takes 65 to 72, a request holding 10,000 points) against 9 to 44 on steps,
   and about ten times the samples; `lapilli serve`'s backtest port admits by
   the requests planned, so a pull request backtest that fit can be refused or
   cut to fewer days (`--grafana-points=false` asks as 0.75 did). A rule just
