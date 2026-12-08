@@ -256,17 +256,15 @@ func (c *Client) QueryRange(ctx context.Context, expr string, start, end time.Ti
 
 // Pieces are the ranges QueryRange asks the API for, each a request, to
 // cover [start, end] at step: a day at a time (maxPoints), and, of a Loki
-// (loki), as many as keep a request within its 11,000 points when it is
-// asked at a finer step (lokiStep). A count of the requests of a replay is
-// worked out from them.
+// (loki), as many steps as lokiSteps allows: under a minute's step, up to
+// lokiPoints of its points and no more than a day of logs; and, when asked
+// at a finer step (lokiStep), as many as keep a request within Loki's
+// 11,000 points. A count of the requests of a replay is worked out from
+// them.
 func Pieces(start, end time.Time, step time.Duration, loki bool) [][2]time.Time {
 	chunk := step * maxPoints
 	if loki {
-		// Asked at a finer step (lokiStep), a request stays within Loki's
-		// 11,000 points.
-		if n := int64(lokiPoints * lokiStep(start, step) / step); n >= 1 && n < maxPoints {
-			chunk = step * time.Duration(n)
-		}
+		chunk = step * time.Duration(lokiSteps(start, step))
 	}
 	var out [][2]time.Time
 	for from := start; !from.After(end); from = from.Add(chunk + step) {
@@ -903,6 +901,30 @@ func lokiStep(start time.Time, step time.Duration) time.Duration {
 		g, off = off, g%off
 	}
 	return time.Duration(g) * time.Millisecond
+}
+
+// lokiSteps is how many steps of a range from start a request to Loki
+// holds beyond its first point: lokiPoints of the points it is asked at
+// (lokiStep), and no more than a day of logs, or maxPoints where that is
+// more, so that from a step of one minute it is the day or 1,440 steps it
+// has been. Where one step alone is more points than that (a range that
+// starts a few milliseconds off the grid of a long step), it is maxPoints,
+// as it has been: Loki refuses the request as too large, and fetch halves
+// it down to what Loki answers.
+func lokiSteps(start time.Time, step time.Duration) int64 {
+	n := int64(lokiPoints * lokiStep(start, step) / step)
+	if n < 1 {
+		return maxPoints
+	}
+	return min(n, max(maxPoints, int64(24*time.Hour/step)))
+}
+
+// LokiRequestSteps is how many steps of a range at step, starting on the
+// step's grid, a request to Loki holds beyond its first point: the same
+// Pieces cuts a range by, so that what asks in ranges of that size is asked
+// in one request each.
+func LokiRequestSteps(step time.Duration) int64 {
+	return lokiSteps(time.UnixMilli(0), step)
 }
 
 // lokiOnly keeps of Loki's answer the points at start and every step after

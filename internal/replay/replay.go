@@ -1394,12 +1394,24 @@ type logBatch struct {
 // logBatches are the ranges logReduce asks for to reduce the evaluations
 // from from to to, lag before them: the evaluations a batch at a time,
 // each batch's points asked for and reduced before the next, so that what
-// is held is a batch's points and a window's, not a day's. The requests
-// of a replay are counted from them (Plan).
+// is held is a batch's points and a window's, not a day's. Under a minute's
+// step a batch is as many evaluations as one request to a Loki holds with
+// its window, where the window leaves room for any, and never more than
+// reducePoints of its points. The requests of a replay are counted from
+// them (Plan).
 func logBatches(a rules.Ask, from, to time.Time, step, lag time.Duration) []logBatch {
 	res, down, up := logGrid(a)
 	every := max(int64(step/res), 1)
 	batch := max(reducePoints/every, 1)
+	if batchesByWindow && res < time.Minute {
+		// A range from lo to hi, both on the grid of res, is at most
+		// (last-first+window)/res + 2 steps, and a request holds
+		// LokiRequestSteps+1 points of them.
+		room := time.Duration(prom.LokiRequestSteps(res)-1)*res - 1 - a.Window
+		if room >= 0 {
+			batch = min(batch, int64(room/step)+1)
+		}
+	}
 	var out []logBatch
 	for first := from; !first.After(to); first = first.Add(time.Duration(batch) * step) {
 		last := first.Add(time.Duration(batch-1) * step)
@@ -1410,6 +1422,11 @@ func logBatches(a rules.Ask, from, to time.Time, step, lag time.Duration) []logB
 	}
 	return out
 }
+
+// batchesByWindow says logBatches sizes a batch to a request (true), not to
+// reducePoints alone; a test sets it false to replay as batches were
+// before.
+var batchesByWindow = true
 
 // reducePoints is how many of a LogQL query's points, beyond a window's,
 // logReduce asks for and holds at once, for each series.

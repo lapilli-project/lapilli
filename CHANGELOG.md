@@ -593,6 +593,19 @@ Before upgrading:
 
 ### Changed
 
+- A Loki is asked in requests of up to 10,000 points, and no more than a day of
+  logs, at a step under a minute, where every request held 1,440: a Grafana
+  rule's reduce over a LogQL range query at Grafana's default of one point a
+  second asks a batch of evaluations with its window in one request, where it
+  asked some eight. Over 28 days, a rule evaluated every minute over a ten
+  minute window is 282 requests, from 1,962, and over five minutes 254, from
+  1,934; a query's points every 15 seconds are 58, from 142; the Loki side of
+  a rule reading Prometheus and Loki together at a second is 478, from 1,934.
+  From a step of a minute the requests are as they were, and a Prometheus, or
+  any API but a Loki, is asked as before. What a batch holds a series is no
+  more than it was, a request refused as too large is halved as before, and
+  the replay's results are the same. `lapilli preflight` and the backtest
+  port count the fewer requests.
 - A day, or a `lapilli verdict` period, of a Grafana's history past what is
   read at once (the changes of every rule Grafana has, those Lapilli replays
   among them, so one noisy rule anywhere could do it) is no longer a gap for

@@ -384,11 +384,11 @@ func TestPairedRequestsAreThePlan(t *testing.T) {
 	// The day's six chunks of two batches, 8 requests of 1,440 points for
 	// the first and 4 for the second, 72 in all; one more for the stretch
 	// before the day the alerts are worked out from (a chunk of its own,
-	// off the grid of the day). prom.Pieces cuts Loki's range at 1,440
-	// points too, as it does at a step of a second: not the 10,000 the
-	// design counts it in.
-	if nProm != 73 || nLoki != 73 {
-		t.Errorf("asked %d requests of Prometheus and %d of Loki, want 73 of each", nProm, nLoki)
+	// off the grid of the day). prom.Pieces cuts a Loki's range at 10,000
+	// points at a step of a second: 2 requests for a batch with its window,
+	// 1 for the second batch's, and 19 in all.
+	if nProm != 73 || nLoki != 19 {
+		t.Errorf("asked %d requests of Prometheus and %d of Loki, want 73 and 19", nProm, nLoki)
 	}
 	if plan.Requests != nProm+nLoki || plan.By[""] != nProm || plan.By["grafana/loki"] != nLoki {
 		t.Errorf("Plan counts %+v, Run sent %d and %d", plan, nProm, nLoki)
