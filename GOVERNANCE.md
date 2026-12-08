@@ -71,10 +71,11 @@ written down in its pull request:
   since the last release, as long as nothing in it asks an operator to act
   on upgrading; there are at most two of those a week, each with everything
   merged since the last. A minor release (`0.Y+1.0`) is kept for what does
-  ask that: a flag or a chart value renamed, removed or given another
-  default, a field of the API or the report given another meaning, or the
-  ledger's schema changed. It gathers everything merged since the last
-  release, and there is at most one every two weeks. A fix for a
+  ask that: a flag, a chart value, an input of the backtest action or a
+  variable of a recipe renamed, removed or given another default, a field
+  of the API or the report given another meaning, or the ledger's schema
+  changed. It gathers everything merged since the last release, and there
+  is at most one every two weeks. A fix for a
   vulnerability, or for what a release broke, doesn't wait: it is a patch
   release as soon as it is ready. A release that changes the ledger's
   schema says so at the top of its changelog entry, since a release from
@@ -87,8 +88,9 @@ written down in its pull request:
   name and meaning across releases (the report's fields, the metrics, the
   CSV's columns), and how one of them is changed when it must be, is listed
   in [docs/numbers.md](docs/numbers.md#what-stays-the-same). A flag, a
-  route of the API or a chart value renamed is still taken under its old
-  name until the next major release
+  route of the API, a chart value, an input of the backtest action or a
+  variable of a recipe renamed is still taken under its old name until the
+  next major release
   ([docs/upgrading.md](docs/upgrading.md#renamed-names)). What 1.0
   keeps, and what comes before it, is in
   [ROADMAP.md](ROADMAP.md#toward-10).

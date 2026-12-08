@@ -6,6 +6,8 @@
 #
 #   COMPARTMENT_ID  the compartment the alarms are in; with SUBTREE=true and
 #                   the tenancy's id, every compartment
+#   SUBTREE         true: every compartment under COMPARTMENT_ID, the
+#                   tenancy's id (default: that compartment alone)
 #   SINCE, UNTIL    the period (ISO 8601). OCI keeps 90 days of history. A
 #                   firing is of the period it was triggered in, and OCI
 #                   writes a transition down a few minutes later: run it
