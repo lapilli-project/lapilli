@@ -80,6 +80,14 @@ func FirstSample(ctx context.Context, h replay.History, sel, window string, lo, 
 		return x, err
 	}
 	x.First = earliest(series)
+	dense := false
+	if !x.First.IsZero() {
+		points := 0
+		for _, se := range series {
+			points += len(se.Samples)
+		}
+		dense = points > int(hi.Sub(x.First)/step)
+	}
 	if w, ok := rules.WindowLength(window); ok && w > 0 {
 		first := x.First
 		to := hi
@@ -94,12 +102,13 @@ func FirstSample(ctx context.Context, h replay.History, sel, window string, lo, 
 				if f := earliest(series); !f.IsZero() && (first.IsZero() || f.Before(first)) {
 					x.First = f
 				}
-			case !prom.Refused(err) && first.IsZero():
-				// Nothing found by the first asking: the look fails, as the
-				// first's would. One that found a start keeps it: what the
-				// second asking could add is an earlier one.
-				return x, err
-			case !prom.Refused(err) && ctx.Err() != nil:
+			case !prom.Refused(err) && (!dense || ctx.Err() != nil):
+				// The look fails, as the first asking's would, to be made
+				// again. A start the count found is kept only when the count
+				// saw the series at every step from it on, dense: what the
+				// second asking could add is an earlier one. One it saw by
+				// chance, a series sampled every 61 minutes, may be late by
+				// days.
 				return x, err
 			}
 		}

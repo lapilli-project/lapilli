@@ -227,3 +227,22 @@ func TestFirstSampleKeepsWhatTheFirstFound(t *testing.T) {
 		t.Errorf("%+v %v", x, err)
 	}
 }
+
+// A start the count saw by chance, of a series sampled every 61 minutes, is
+// not kept when the second asking fails: the look fails, to be made again,
+// where it would stand days late; with the asking made, it is found within
+// the hour it begins.
+func TestFirstSampleDriftingFailedSecondAsking(t *testing.T) {
+	lo := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
+	hi := lo.Add(28 * 24 * time.Hour)
+	begin := lo.Add(6*time.Hour + 12*time.Minute)
+	base := &sparseHistory{from: begin, every: 61 * time.Minute, lookback: 5 * time.Minute}
+	if _, err := FirstSample(context.Background(), failSecond{base, &prom.APIError{Status: 503, Msg: "upstream connect error"}}, "m", "26h", lo, hi, true); err == nil {
+		t.Error("a start seen by chance was kept after a failed second asking")
+	}
+	again := &sparseHistory{from: begin, every: 61 * time.Minute, lookback: 5 * time.Minute}
+	x, err := FirstSample(context.Background(), again, "m", "26h", lo, hi, true)
+	if err != nil || x.First.Before(begin) || x.First.Sub(begin) > time.Hour {
+		t.Errorf("asked again: %+v %v", x, err)
+	}
+}

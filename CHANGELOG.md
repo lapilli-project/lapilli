@@ -1090,7 +1090,7 @@ Before upgrading:
   sees through the lookback and no more, is asked once as before and stays
   with no data; one read through several ranges has the narrowest. A range
   shorter than the count's step (an hour; 61 minutes over the six weeks of a
-  four-week verdict), one inside a subquery, and one in bare seconds are
+  four-week verdict), inside a subquery too, and one in bare seconds are
   not asked again either, and stay not judged. The asking that reads a
   window of every series is refused by a server whose own
   `query.max-samples` it passes (HTTP 422 and the like): that is the
@@ -1098,7 +1098,7 @@ Before upgrading:
   retries, a 401, a refused connection, `--yield-on-429`) is a failed look,
   asked again in the next round in `lapilli serve` and stopping the run with
   the error in `lapilli verdict`, as the first asking's is, except that a
-  selector the count found keeps its start. What comes back is one series
+  selector the count saw at every step from its start on keeps it. What comes back is one series
   of 1,000 points at most, so `--max-samples` holds as it did. What a named
   signal's firings are tied by (`seen`) is counted again the same way when
   the first count found none of a selector (not for a stand-in). A

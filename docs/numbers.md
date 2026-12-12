@@ -196,14 +196,16 @@ the count sees none of it; one read through several ranges has the narrowest;
 and a subquery whose step puts its reads between a series' samples sees
 none. Not asked again, and so not judged, as before: a window shorter than
 the count's step (an hour; 61 minutes over the six weeks a four-week
-`lapilli verdict` reads), a range inside a subquery (`max_over_time(x[10m])[26h:5m]`
-is read through 10 minutes), and one that isn't a duration (Prometheus 3's
+`lapilli verdict` reads), a range of less than the step inside a subquery too
+(`max_over_time(x[10m])[26h:5m]` is read through 10 minutes; one of an hour or
+more is asked with its own range), and one that isn't a duration (Prometheus 3's
 bare seconds, `x[93600]`). A selector too wide for the server to read a
 window of (its own `query.max-samples`) is refused that second asking, and
 has no data found, as before; any other failure of it is a failed look: in
 `lapilli serve` asked again in the next round, in `lapilli verdict` the run
-stops with the error. A selector the count found keeps its start when the
-second asking fails.
+stops with the error. Only a selector the count saw at every step from its
+start on keeps that start when the second asking fails; one it saw by chance
+(a series every 61 minutes) is looked for again.
 The incidents that keep the record are all those given, from before the
 period too. Any other firing is black, with `no_record: true`†: counted,
 in `firings` and `black`, and in its rule's `unjudged`†, but in no
