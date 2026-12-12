@@ -77,7 +77,7 @@ func SeenFrom(ctx context.Context, h replay.History, expr string, labels []strin
 			// lookback, which the expression reads through a range, is
 			// asked by its last sample in the window (FirstSample), the
 			// server's refusal of so much leaving the first answer.
-			if w, ok := rules.PromDuration(windows[sel]); ok && w >= step {
+			if w, ok := rules.WindowLength(windows[sel]); ok && w >= step {
 				more, merr := h.QueryRange(ctx, counted+lastOver(sel, windows[sel])+")", lo, hi, step)
 				switch {
 				case merr == nil:

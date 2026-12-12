@@ -446,7 +446,13 @@ func (s *Server) postIncidentBacktest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !s.mayBacktestIncident(r, o, in) {
-		s.oops(w, r, s.forbiddenTo(r, editor))
+		// A team's editor of another team's incident is told whose it is to
+		// change, not what an editor of every team may.
+		if len(s.editsTeams(r)) > 0 {
+			s.oops(w, r, ledger.ErrNotYourTeam)
+			return
+		}
+		s.oops(w, r, s.forbidden(editor))
 		return
 	}
 	got := &incidentNow{}

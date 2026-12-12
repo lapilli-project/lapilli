@@ -58,8 +58,9 @@ func WindowOf(windows map[string]string, sel ledger.SelectorData) string {
 // minutes, at Prometheus's default) is gone from `count` at most of the
 // times it is asked, and may be at all of them. So a selector the
 // expression reads through a range or a subquery, window ("26h" of
-// `max_over_time(x[26h])`; "" of one read at an instant, which the signal
-// sees through the lookback and no more), is asked again, when the count
+// `max_over_time(x[26h])`, "26h:1h" of a subquery with its step; "" of one
+// read at an instant, which the signal sees through the lookback and no
+// more), is asked again, when the count
 // found nothing or found it after lo, as count(last_over_time(sel[window]))
 // over [lo, first], at the count's step (no more than 1,000 points of one
 // series: --max-samples holds whatever the selector holds), and the earlier
@@ -79,21 +80,26 @@ func FirstSample(ctx context.Context, h replay.History, sel, window string, lo, 
 		return x, err
 	}
 	x.First = earliest(series)
-	if w, ok := rules.PromDuration(window); ok && w > 0 {
+	if w, ok := rules.WindowLength(window); ok && w > 0 {
+		first := x.First
 		to := hi
-		if !x.First.IsZero() {
-			to = x.First
+		if !first.IsZero() {
+			to = first
 		}
-		// A dense series found at lo, or within a step of it, has nothing
-		// earlier to find.
-		if st := countStep(lo, to); to.After(lo.Add(st)) && w >= st {
+		// A dense series found at lo has nothing earlier to find.
+		if st := countStep(lo, to); to.After(lo) && w >= st {
 			series, err := h.QueryRange(ctx, "count("+lastOver(sel, window)+")", lo, to, st)
 			switch {
 			case err == nil:
-				if first := earliest(series); !first.IsZero() && (x.First.IsZero() || first.Before(x.First)) {
-					x.First = first
+				if f := earliest(series); !f.IsZero() && (first.IsZero() || f.Before(first)) {
+					x.First = f
 				}
-			case !prom.Refused(err):
+			case !prom.Refused(err) && first.IsZero():
+				// Nothing found by the first asking: the look fails, as the
+				// first's would. One that found a start keeps it: what the
+				// second asking could add is an earlier one.
+				return x, err
+			case !prom.Refused(err) && ctx.Err() != nil:
 				return x, err
 			}
 		}

@@ -173,3 +173,50 @@ func TestImpactSparseKeptBeforeIsLookedForAgain(t *testing.T) {
 		t.Errorf("a selector found was asked again: %d, was %d", n, before)
 	}
 }
+
+// A sparse series that begins after serve's first look, between two rounds
+// (each looks at the hour since the last), is found in its first hour.
+func TestImpactSparseBeginsBetweenRounds(t *testing.T) {
+	parallel(t)
+	ctx := context.Background()
+	h := &sparse{history: &history{}, begin: now.Add(3*time.Hour + 12*time.Minute)}
+	s := sparseServer(t, h)
+	raw := ""
+	if err := s.look(ctx, &raw); err != nil {
+		t.Fatal(err)
+	}
+	s.jobs(ctx, true)
+	if x := sparseSelector(t, s); !x.First.IsZero() {
+		t.Fatalf("found before it begins: %+v", x)
+	}
+	for k := 1; k <= 8; k++ {
+		runDue(s, k)
+		s.jobs(ctx, true)
+	}
+	x := sparseSelector(t, s)
+	if x.First.IsZero() || x.First.Before(h.begin) || x.First.Sub(h.begin) > time.Hour {
+		t.Errorf("data begins %s, found at %s (asked %d windows)", h.begin, x.First, h.windowAskings())
+	}
+}
+
+// The ledger's mark of how a selector was looked for isn't in the API.
+func TestSettingsAPIHasNoWindowedMark(t *testing.T) {
+	parallel(t)
+	ctx := context.Background()
+	h := &sparse{history: &history{}, begin: now.Add(-60 * time.Hour)}
+	s := sparseServer(t, h)
+	raw := ""
+	if err := s.look(ctx, &raw); err != nil {
+		t.Fatal(err)
+	}
+	s.jobs(ctx, true)
+	runDue(s, 1)
+	s.jobs(ctx, true)
+	if x := sparseSelector(t, s); !x.Windowed {
+		t.Fatalf("the ledger doesn't have the mark: %+v", x)
+	}
+	code, body, _ := get(t, s.Handler(), "/api/v1/settings")
+	if code != 200 || !strings.Contains(body, `"selectors"`) || strings.Contains(body, "windowed") {
+		t.Errorf("%d: %s", code, body)
+	}
+}

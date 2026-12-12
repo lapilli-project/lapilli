@@ -593,7 +593,8 @@ var errLookCut = errors.New("some of the selectors it reads didn't answer")
 // it is matched on (docs/design/signals.md, "The record, signal by
 // signal"), from how far it was read for it to where the runs have got
 // to, each in turn within --timeout (inTurn): each selector of its
-// expression counted by those labels, one request a selector (seenFrom),
+// expression counted by those labels, one request a selector, two for one
+// read through a range with none counted (seenFrom),
 // and kept beside what it returned (ledger.AddSeen), which has the alerts
 // it may tie otherwise worked out again. One that fails passes to the
 // next, the last failure returned.

@@ -405,7 +405,7 @@ labels, `seen` holds the values of:
   `count by (...) (last_over_time(sel[window]))` over the same span
   (`source.SeenFrom`), as where its data begins is: a series sampled less
   often than the lookback is seen by the signal through its window and by
-  no count of the lookback; A selector that only
+  no count of the lookback. A selector that only
   narrows another of the expression is counted through its stand-in
   (`rules.StandIns`: `http_requests_total{code!=""}` for
   `http_requests_total{code=~"5.."}`), as counting the 5xx would see only
@@ -810,8 +810,9 @@ Decided on 2026-11-17, by the maintainer:
 - **`seen` from what a signal reads, not only what it returns** (open
   question 6, found in the review of step 1). For each selector of the
   signal, its series are counted by the signal's `match` labels over the
-  read, one request a selector, the same way and within the same bounds as
-  the search for where its data begins. A selector that only narrows
+  read, one request a selector (two for one read through a range, with none
+  counted), the same way and within the same bounds as the search for where
+  its data begins. A selector that only narrows
   another of the expression is counted through its stand-in. That is
   joined with what the expression returned. A `match` label none of the
   signal's selectors carries is taken to have every value, as past the
@@ -940,8 +941,8 @@ What building the first settled:
   again on its own; where its data begins looked for on its own.
 - **`seen`** as decided (open question 6): what it returned, kept by each
   run; what it reads, looked at after each round's runs from `seen_to`, a
-  request a selector (`source.SeenFrom`, which `lapilli verdict` now reads
-  too), a narrowing selector through the selector its stand-in is made of
+  request a selector, two for one read through a range with none counted
+  (`source.SeenFrom`, which `lapilli verdict` now reads too), a narrowing selector through the selector its stand-in is made of
   when that one is counted itself. What the note left open: a look that
   finds no series at all learns nothing, so a signal with no data ties
   nothing by reading; a selector that fails adds nothing, and the look is

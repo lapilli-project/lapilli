@@ -504,6 +504,8 @@ func dataViewOf(d *ledger.ImpactData) *dataView {
 		if x.For != "" {
 			continue // a stand-in: said of the selector it stands in for
 		}
+		// How the look was made is the ledger's own mark, not the API's.
+		x.Windowed = false
 		sv := selectorView{SelectorData: x}
 		sv.StandIn, sv.Kept = d.StandInOf(x.Sel)
 		v.Selectors = append(v.Selectors, sv)

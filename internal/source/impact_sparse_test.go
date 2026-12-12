@@ -192,3 +192,38 @@ func (h failSecond) QueryRange(ctx context.Context, expr string, lo, hi time.Tim
 	}
 	return h.sparseHistory.QueryRange(ctx, expr, lo, hi, step)
 }
+
+// A look of one run, an hour, from where the last got to: a sparse series that
+// begins within it is found in its first hour, not only by the first look.
+func TestFirstSampleSparseBeginsInALaterLook(t *testing.T) {
+	lo := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
+	begin := lo.Add(30*time.Minute + 12*time.Minute)
+	h := &sparseHistory{from: begin, every: time.Hour, lookback: 5 * time.Minute}
+	x, err := FirstSample(context.Background(), h, "batch_last_success", "26h", lo, lo.Add(time.Hour), false)
+	if err != nil || x.First.IsZero() || x.First.Before(begin) || x.First.Sub(begin) > time.Hour {
+		t.Errorf("%+v %v (asked %q)", x, err, h.asked)
+	}
+}
+
+// The step of a subquery is asked as it is written: what a signal reads at
+// whole hours it reads at whole hours.
+func TestFirstSampleSubqueryStep(t *testing.T) {
+	lo := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
+	h := &sparseHistory{from: lo.Add(12 * time.Minute), every: time.Hour, lookback: 5 * time.Minute}
+	FirstSample(context.Background(), h, "batch_failed offset 1w", "26h:1h", lo, lo.Add(24*time.Hour), true)
+	if len(h.asked) != 2 || h.asked[1] != "count(last_over_time(batch_failed[26h:1h] offset 1w))" {
+		t.Errorf("asked %q", h.asked)
+	}
+}
+
+// A second asking that fails (a proxy's 504) for a series the first found
+// leaves the start the first found.
+func TestFirstSampleKeepsWhatTheFirstFound(t *testing.T) {
+	lo := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
+	begin := lo.Add(52*time.Hour + 12*time.Minute)
+	h := failSecond{&sparseHistory{from: begin, every: time.Minute, lookback: 5 * time.Minute}, &prom.APIError{Status: 504, Msg: "gateway timeout"}}
+	x, err := FirstSample(context.Background(), h, "up", "26h", lo, lo.Add(7*24*time.Hour), true)
+	if err != nil || x.First.IsZero() || x.First.Before(begin) {
+		t.Errorf("%+v %v", x, err)
+	}
+}

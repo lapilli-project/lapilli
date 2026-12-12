@@ -857,6 +857,6 @@ func bytesOf(n uint64) string {
 // second time, by its last sample in it (source.FirstSample): one of the
 // count's step, an hour at least, or more.
 func asksAgain(window string) bool {
-	w, ok := rules.PromDuration(window)
+	w, ok := rules.WindowLength(window)
 	return ok && w >= time.Hour
 }
