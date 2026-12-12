@@ -1557,7 +1557,9 @@ func TestSignalDataLooksTakeTurns(t *testing.T) {
 	h := shopHistory()
 	// No data yet of either: each look answers, and is made again.
 	none := []prom.Series{}
-	h.windows = map[string][]prom.Series{"count(http_requests_total)": none, "count(probe_success)": none}
+	h.windows = map[string][]prom.Series{"count(http_requests_total)": none, "count(probe_success)": none,
+		// The second asking of a selector with none found (source.FirstSample).
+		"count(last_over_time(http_requests_total[3600s]))": none, "count(last_over_time(probe_success[3600s]))": none}
 	s := signalServer(t, h, func(c *Config) { c.Timeout = 300 * time.Millisecond })
 	if k, _ := s.l.SignalKept(ctx, "probe"); k.Data == nil || k.Data.Complete() {
 		t.Fatalf("the probe's data, with none yet: %+v", k.Data)

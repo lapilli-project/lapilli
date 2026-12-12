@@ -16,6 +16,8 @@
 //	crash           killed by a signal
 //	garbage         says what promtool doesn't, exit 0
 //	exit2           exits 2, saying nothing promtool says of a test
+//	nothread        exits 2 saying what Go's runtime says as a thread
+//	                can't be made (no "out of memory" in it)
 //	flood           8 MiB of nothing, then SUCCESS, exit 0
 //	hog             takes 1 GiB of memory, a page at a time, then SUCCESS
 //	wait            waits for a file named release beside the link Install
@@ -138,6 +140,10 @@ func fake() int {
 		return 0
 	case mode == "exit2":
 		fmt.Fprintln(os.Stderr, "promtool: error: something else")
+		return 2
+	case mode == "nothread":
+		fmt.Fprintln(os.Stderr, "runtime: failed to create new OS thread (have 5 already; errno=11)")
+		fmt.Fprintln(os.Stderr, "fatal error: newosproc")
 		return 2
 	case mode == "flood":
 		line := strings.Repeat("x", 1023) + "\n"

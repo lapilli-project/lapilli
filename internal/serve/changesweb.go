@@ -1176,7 +1176,7 @@ func (s *Server) postDrop(w http.ResponseWriter, r *http.Request) {
 		from = s.ownDroppable(r, p) // a team's editor's own (bounds.go)
 	}
 	if len(from) == 0 {
-		s.oops(w, r, s.forbidden(editor))
+		s.oops(w, r, s.forbiddenTo(r, editor))
 		return
 	}
 	if err != nil {

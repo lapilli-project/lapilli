@@ -76,6 +76,11 @@ func (h *history) QueryRange(ctx context.Context, expr string, start, end time.T
 	var out []prom.Series
 	if sel, ok := strings.CutPrefix(expr, "count("); ok && strings.HasSuffix(sel, ")") {
 		sel = strings.TrimSuffix(sel, ")")
+		// The second asking of a selector with no data (source.FirstSample):
+		// the same data, found by the last sample in a window.
+		if in, ok := strings.CutPrefix(sel, "last_over_time("); ok {
+			sel = in[:strings.LastIndex(in, "[")]
+		}
 		h.Lock()
 		starts, named := h.begins[sel]
 		h.Unlock()

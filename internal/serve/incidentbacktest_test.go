@@ -296,6 +296,12 @@ func TestIncidentPageBacktest(t *testing.T) {
 	if body := page(incEditor, "/incidents/INC-1"); strings.Contains(body, "no longer catch it") {
 		t.Error("the answer was kept")
 	}
+	// Another team's editor is told whose it is to change, not what an
+	// editor of every team may; the owning team's editor was let (above).
+	code, body, _ = ui(t, h, http.MethodPost, "/incidents/INC-1/backtest", "se@example.com", "same-origin", url.Values{})
+	if code != http.StatusForbidden || !strings.Contains(body, "the team whose it is") || strings.Contains(body, "editor of every team") {
+		t.Errorf("another team's editor: %d\n%s", code, body)
+	}
 	// Refused: a viewer, another team's editor, no one signed in, another
 	// site, an incident that doesn't exist; and a busy server says so.
 	for name, c := range map[string]struct {

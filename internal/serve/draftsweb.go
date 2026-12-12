@@ -246,7 +246,7 @@ func (s *Server) draftTeamApprover(r *http.Request, rule string) bool {
 // proposer's among them.
 func (s *Server) postDropDraft(w http.ResponseWriter, r *http.Request) {
 	if s.cfg.ReadOnly || s.role(r) < editor && !s.approver(r) {
-		s.oops(w, r, s.forbidden(editor))
+		s.oops(w, r, s.forbiddenTo(r, editor))
 		return
 	}
 	d, err := s.draftForm(r)

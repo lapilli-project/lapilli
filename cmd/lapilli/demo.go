@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -445,7 +446,8 @@ func (s *demoSample) history(loc *time.Location) *demoHistory {
 // demoHistory answers as a Prometheus would that holds the sample's
 // series: an expression the sample has a series of, alone or compared with
 // a number at its end, which keeps the steps where it holds; anything
-// else has no series. It asks nothing anywhere.
+// else has no series; and count((that)), as the check for rules that read
+// no series asks. It asks nothing anywhere.
 type demoHistory struct {
 	loc    *time.Location
 	series map[string][]demoSeries
@@ -460,6 +462,30 @@ func (h *demoHistory) QueryRange(ctx context.Context, expr string, start, end ti
 		return nil, err
 	}
 	what, op, n := strings.TrimSpace(expr), "", 0.0
+	if inner, ok := strings.CutPrefix(what, "count(("); ok && strings.HasSuffix(inner, "))") {
+		// How many series the expression has at each step, as one series
+		// with none where it has none: how the check for rules that read no
+		// series asks.
+		got, err := h.QueryRange(ctx, strings.TrimSuffix(inner, "))"), start, end, step)
+		if err != nil || len(got) == 0 {
+			return nil, err
+		}
+		count := map[time.Time]float64{}
+		var ts []time.Time
+		for _, s := range got {
+			for _, x := range s.Samples {
+				if count[x.T]++; count[x.T] == 1 {
+					ts = append(ts, x.T)
+				}
+			}
+		}
+		slices.SortFunc(ts, func(a, b time.Time) int { return a.Compare(b) })
+		out := prom.Series{}
+		for _, t := range ts {
+			out.Samples = append(out.Samples, prom.Sample{T: t, V: count[t]})
+		}
+		return []prom.Series{out}, nil
+	}
 	if _, ok := h.series[what]; !ok {
 		m := demoCompared.FindStringSubmatch(what)
 		if m == nil {

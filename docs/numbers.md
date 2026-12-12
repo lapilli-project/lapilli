@@ -182,6 +182,30 @@ served none had nothing to match, not nothing to read; and a code label
 that came later (a relabelling, a rename) holds the record back to where
 it came. One read with nothing wider beside it keeps its own start. Not
 a selector an `absent()` or `absent_over_time()` reads, at any depth.
+Where a selector's data begins is looked for by counting its series at an
+hour's steps (coarser over a long span). A series sampled less often than
+the history's lookback (five minutes at Prometheus's default) is gone from
+that count, and a selector the signal reads through a range or a subquery
+(`max_over_time(x[26h])`) with none found, or found after the look's start,
+is asked again for its last sample in that window, as written, with a
+subquery's step (`x[26h:1h]`), so that a daily or hourly series begins at
+the step its first sample falls in. What the signal sees is what is asked:
+a selector read at an instant, or at an instant too anywhere in the
+expression, is seen through the lookback and no more, and has no data while
+the count sees none of it; one read through several ranges has the narrowest;
+and a subquery whose step puts its reads between a series' samples sees
+none. Not asked again, and so not judged, as before: a window shorter than
+the count's step (an hour; 61 minutes over the six weeks a four-week
+`lapilli verdict` reads), a range of less than the step inside a subquery too
+(`max_over_time(x[10m])[26h:5m]` is read through 10 minutes; one of an hour or
+more is asked with its own range), and one that isn't a duration (Prometheus 3's
+bare seconds, `x[93600]`). A selector too wide for the server to read a
+window of (its own `query.max-samples`) is refused that second asking, and
+has no data found, as before; any other failure of it is a failed look: in
+`lapilli serve` asked again in the next round, in `lapilli verdict` the run
+stops with the error. Only a selector the count saw at every step from its
+start on keeps that start when the second asking fails; one it saw by chance
+(a series every 61 minutes) is looked for again.
 The incidents that keep the record are all those given, from before the
 period too. Any other firing is black, with `no_record: true`†: counted,
 in `firings` and `black`, and in its rule's `unjudged`†, but in no

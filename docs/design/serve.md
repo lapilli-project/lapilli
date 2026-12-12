@@ -597,8 +597,15 @@ unnamed one alone for now.
   offset and the @ written after it, as they move where its data is read:
   `count(x offset 1w)`), the first sample of any of its series, as
   `count(selector)` has it at a step of an hour (coarser over a long span:
-  one request a selector, within `--timeout` and `--max-samples`): a
-  series added late moves nothing. An expression that reads no selector
+  up to two requests a selector, within `--timeout` and `--max-samples`; the
+  second only for a selector the expression reads through a range or a
+  subquery (`rules.ReadRanges`), as `count(last_over_time(sel[window]))`
+  over the span before where the first found it, or all of it when it found
+  none, so that a series sampled less often than the lookback is found
+  where it begins, to the step; a selector read at an instant has no
+  second, and keeps no data while only the lookback sees none of it; a
+  stand-in with data leaves the selector it stands in for no second
+  either): a series added late moves nothing. An expression that reads no selector
   (`vector(1)`) has data all along: the record is kept from
   `impact_since`. Across selectors, the latest of those: the record starts no
   earlier than the first whole week after it, as only there did every

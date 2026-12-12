@@ -512,11 +512,12 @@ admin gave on the Roles page. Groups come from `--groups-claim`
 ```
 only an editor can change this
 only an admin can change this
+only an editor of every team, or an admin, can change this
 no one changes anything here: lapilli serve listens beyond this machine with no roles. Give roles behind a sign-in proxy (--user-header with --editors or --admins), or --everyone-admin
 no one changes anything here: lapilli serve signs people in, with no roles. Name who may make changes in --editors or --admins
 ```
 
-The first two: the reader's role doesn't allow the change; the flags give
+The first three: the reader's role doesn't allow the change (the third, to a reader who is only a team's editor, for a change that is no one team's); the flags give
 roles, and admins give editors' on the Roles page. The last two: with no
 roles, everyone is an admin only when serve listens on loopback alone and
 signs no one in; beyond it, as the chart listens, everyone may only look.

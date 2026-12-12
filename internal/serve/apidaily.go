@@ -90,9 +90,7 @@ func (s *Server) apiReal(w http.ResponseWriter, r *http.Request) {
 	}{made}
 	if made != "" {
 		w.Header().Set("Location", "/incidents/"+url.PathEscape(made))
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusCreated)
-		writeJSON(w, out)
+		writeJSONAs(w, http.StatusCreated, out)
 		return
 	}
 	writeJSON(w, out)

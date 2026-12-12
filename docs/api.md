@@ -137,7 +137,7 @@ browser that reaches it:
   the last four whole weeks and this one for `/api/v1/summary`; `weeks=4` for
   `/api/v1/rules`, calendar weeks with the week in progress last.
 - A `POST` that makes something answers 201, with `Location` and what it
-  made; a `PUT` or a `PATCH`, 200 with what was kept; a `DELETE`, 204 and
+  made, as JSON (`Content-Type: application/json`); a `PUT` or a `PATCH`, 200 with what was kept; a `DELETE`, 204 and
   no body. A `PUT` to an id that isn't there gets 404, but an incident's,
   which makes it.
 - A `GET` under `/api/v1` on `--listen` (but `/api/v1/me` and
@@ -169,7 +169,7 @@ notifications port answers its refusals in plain text.
 | 400 | a body, a query or a value that can't be taken, and why; a body past its bound, but those under 413 |
 | 401 | no one signed in; a token missing or wrong |
 | 403 | a role that doesn't allow it; someone no role lets in; `--read-only`; a cross-origin write; another's comment; another team's row |
-| 404 | no such row |
+| 404 | no such row, said by what the route is for: `no such incident`, `task`, `quiet window`, `marked window`, `report`, `team`, `role`, `comment`, `proposal` or `draft` (and `no such task or comment` for a task's comment) |
 | 408 | a notification that came too slowly, or was cut off |
 | 409 | what `--config` declares; an incident that comes from elsewhere; an id taken; a proposal that moved on |
 | 413 | firings past 16 MB; `POST /api/v1/tasks/{id}/comments` or a tracker job's `PATCH /api/v1/tasks/{id}` past 64 KB; a notification past 1 MB or of too many alerts |

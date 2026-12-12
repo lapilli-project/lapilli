@@ -355,8 +355,8 @@ func (s *Server) firstSamples(ctx context.Context, expr string, lo, hi time.Time
 	return source.FirstSamples(ctx, s.h, expr, lo, hi, atStart)
 }
 
-func (s *Server) firstSample(ctx context.Context, sel string, lo, hi time.Time, atStart bool) (ledger.SelectorData, error) {
-	return source.FirstSample(ctx, s.h, sel, lo, hi, atStart)
+func (s *Server) firstSample(ctx context.Context, sel, window string, lo, hi time.Time, atStart bool) (ledger.SelectorData, error) {
+	return source.FirstSample(ctx, s.h, sel, window, lo, hi, atStart)
 }
 
 // CheckImpact is what an impact expression is refused for before anything
@@ -504,6 +504,8 @@ func dataViewOf(d *ledger.ImpactData) *dataView {
 		if x.For != "" {
 			continue // a stand-in: said of the selector it stands in for
 		}
+		// How the look was made is the ledger's own mark, not the API's.
+		x.Windowed = false
 		sv := selectorView{SelectorData: x}
 		sv.StandIn, sv.Kept = d.StandInOf(x.Sel)
 		v.Selectors = append(v.Selectors, sv)
@@ -1064,6 +1066,10 @@ func (s *Server) lookFor(ctx context.Context, name string, d *ledger.ImpactData,
 			return s.l.SetSignalData(ctx, name, *d)
 		}
 	}
+	windows, err := rules.ReadRanges(expr)
+	if err != nil {
+		return err
+	}
 	var failed error
 	for i, x := range d.Selectors {
 		if !x.First.IsZero() || x.For != "" && !d.HasData(x.Of) {
@@ -1072,14 +1078,28 @@ func (s *Server) lookFor(ctx context.Context, name string, d *ledger.ImpactData,
 		if !slices.ContainsFunc(want, func(w ledger.SelectorData) bool { return w.Sel == x.Sel }) {
 			continue // not one expr reads
 		}
+		// From where its last look got to; from the start of the data for
+		// one kept with none found by a lapilli that didn't ask a sparse
+		// series by its last sample in a window (Windowed), once.
+		fresh := x.To.IsZero() || !x.Windowed
 		lo := x.To
-		if lo.IsZero() {
+		if fresh {
 			lo = d.From
 		}
 		if !cursor.After(lo) {
 			continue
 		}
-		got, err := s.firstSample(ctx, x.Sel, lo, cursor, x.To.IsZero())
+		// A selector with a stand-in that has data is looked for as one that
+		// is read at an instant: its start is the stand-in's till it has
+		// one, and a second request each round buys nothing.
+		window := windows[x.Sel]
+		if x.For != "" {
+			window = windows[x.For]
+		}
+		if slices.ContainsFunc(d.Selectors, func(o ledger.SelectorData) bool { return o.For == x.Sel && !o.First.IsZero() }) {
+			window = ""
+		}
+		got, err := s.firstSample(ctx, x.Sel, window, lo, cursor, fresh)
 		if err != nil {
 			failed = err
 			continue

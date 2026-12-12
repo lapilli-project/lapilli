@@ -50,7 +50,13 @@ func TestRunMemoryCap(t *testing.T) {
 		t.Errorf("uncapped, a cap set:\n%s", r.Said)
 	}
 	if r := run(t, p, "hog"); r.State != Unrun || r.Why != "promtool took more memory than it may (512 MiB)" {
-		t.Errorf("past the cap: %+v", r)
+		t.Errorf("past the cap: %+v\nit said:\n%s", r, saidCapped(t, p, "hog"))
+	}
+	if r := run(t, p, "nothread"); r.State != Unrun || r.Why != "promtool took more memory than it may (512 MiB)" {
+		t.Errorf("past the cap, as a thread can't be made: %+v", r)
+	}
+	if r := run(t, Promtool{Path: link}, "nothread"); r.State != Unrun || strings.Contains(r.Why, "memory") {
+		t.Errorf("uncapped, the cap is blamed: %+v", r)
 	}
 	if r := run(t, p, "pass"); r.State != Passed {
 		t.Errorf("under the cap: %+v", r)
@@ -189,4 +195,41 @@ func TestSidesMovedOutOfFormat(t *testing.T) {
 	if r := c.Expectations.Results[0]; r.BeforeState != verdict.ExpectMet || r.AfterState != verdict.ExpectUnknown || !r.Unrun || c.Summary.ScenariosUnrun != 1 {
 		t.Errorf("moved out of Prometheus's format: %+v, %d unrun", r, c.Summary.ScenariosUnrun)
 	}
+}
+
+// saidCapped runs the stand-in in mode as Run does, capped, and gives
+// the head of what it said, so that a runtime that words a failed
+// allocation another way shows its words in the test's failure.
+func saidCapped(t *testing.T, p Promtool, mode string) string {
+	t.Helper()
+	alerts, recs := shop()
+	g, err := Group(alerts, recs)
+	if err != nil {
+		return err.Error()
+	}
+	test, err := Rewrite([]byte(scenariotest.Test(mode)))
+	if err != nil {
+		return err.Error()
+	}
+	dir := t.TempDir()
+	tmp := filepath.Join(dir, "tmp")
+	if err := os.Mkdir(tmp, 0o700); err != nil {
+		return err.Error()
+	}
+	for name, b := range map[string][]byte{rulesName: g, testName: test} {
+		if err := os.WriteFile(filepath.Join(dir, name), b, 0o600); err != nil {
+			return err.Error()
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	cmd, err := p.command(ctx, dir, tmp)
+	if err != nil {
+		return err.Error()
+	}
+	out, err := cmd.CombinedOutput()
+	if len(out) > 4096 {
+		out = out[:4096]
+	}
+	return fmt.Sprintf("%s\n(%v)", out, err)
 }

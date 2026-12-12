@@ -226,11 +226,11 @@ func (p Promtool) Run(ctx context.Context, group, test []byte) Result {
 		return Result{State: Failed, Said: failure(said)}
 	case p.capped() && errors.As(err, &exit) && exit.ExitCode() == capFailed && bytes.HasPrefix(said, []byte("lapilli: ")):
 		return Result{State: Unrun, Why: "promtool couldn't be started"}
-	case p.capped() && errors.As(err, &exit) && (bytes.Contains(said, []byte("out of memory")) || bytes.Contains(said, []byte("cannot allocate memory")) ||
-		bytes.Contains(said, []byte("pthread_create failed"))):
+	case p.capped() && errors.As(err, &exit) && pastTheCap(said):
 		// Go's runtime says so as an allocation past RLIMIT_DATA fails;
 		// built with cgo, as a thread's stack, 8 MiB each, can't be
-		// mapped.
+		// mapped; and as a thread it needs, or a page of its heap, can't
+		// be had at all.
 		return Result{State: Unrun, Why: fmt.Sprintf("promtool took more memory than it may (%d MiB)", p.Memory>>20)}
 	case errors.As(err, &exit) && exit.ExitCode() < 0:
 		return Result{State: Unrun, Why: "promtool crashed"}
@@ -240,6 +240,20 @@ func (p Promtool) Run(ctx context.Context, group, test []byte) Result {
 		return Result{State: Unrun, Why: "promtool couldn't be started"}
 	}
 	return Result{State: Unrun, Why: "promtool's answer isn't one it gives"}
+}
+
+// pastTheCap says whether a program's output is its runtime saying it could
+// not get the memory or the thread it asked for, as it does past RLIMIT_DATA.
+func pastTheCap(said []byte) bool {
+	for _, m := range []string{
+		"out of memory", "cannot allocate memory", "pthread_create failed",
+		"failed to create new OS thread", "cannot map pages in arena address space",
+	} {
+		if bytes.Contains(said, []byte(m)) {
+			return true
+		}
+	}
+	return false
 }
 
 // failure is what promtool said of a failure: the lines after FAILED:, as

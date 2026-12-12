@@ -123,7 +123,8 @@ matched on its own labels, not one that keeps only the labels both have.
 Each signal keeps the record of the firings it could have seen, those of
 the values it has seen over the read, from where the data it reads begins:
 what its selectors' series have had (each counted by its match labels, one
-request a selector, a 5xx selector through the requests with any code),
+request a selector, two for one read through a range with none counted, a
+5xx selector through the requests with any code),
 and what it returned. So a 5xx share that returns something only while
 users are hurt still sees every service it measured, and a probe added
 last Thursday holds back the firings of the services it probes alone; a
