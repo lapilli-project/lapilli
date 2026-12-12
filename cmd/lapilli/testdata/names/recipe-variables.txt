@@ -26,6 +26,14 @@ recipes/backtest/gitlab.sh GITLAB_TOKEN_FILE
 recipes/backtest/gitlab.sh PR
 recipes/backtest/gitlab.sh TARGET
 recipes/backtest/gitlab.sh TARGET_BRANCH
+recipes/backtest/incidents-from.sh INCIDENTS
+recipes/backtest/incidents-from.sh INCIDENTS_ARGS
+recipes/backtest/incidents-from.sh INCIDENTS_ENV
+recipes/backtest/incidents-from.sh INCIDENTS_FROM
+recipes/backtest/incidents-from.sh INCIDENTS_JOB_TOKEN
+recipes/backtest/incidents-from.sh INCIDENTS_SINCE
+recipes/backtest/incidents-from.sh INCIDENTS_TOKEN
+recipes/backtest/incidents-from.sh LAPILLI_SERVE
 recipes/backtest/lib.sh ALERTMANAGER_CONFIG
 recipes/backtest/lib.sh BY_WEEK
 recipes/backtest/lib.sh EXPECT
@@ -36,9 +44,12 @@ recipes/backtest/lib.sh FAIL_ON_EXPECTATIONS
 recipes/backtest/lib.sh FAIL_ON_RECORDING
 recipes/backtest/lib.sh FAIL_ROOM
 recipes/backtest/lib.sh IMPACT
+recipes/backtest/lib.sh IMPACT_FILE
 recipes/backtest/lib.sh IMPACT_FOR
 recipes/backtest/lib.sh INCIDENT
 recipes/backtest/lib.sh INCIDENTS
+recipes/backtest/lib.sh INCIDENTS_EMPTY
+recipes/backtest/lib.sh INCIDENTS_FAILED
 recipes/backtest/lib.sh INTERVALS
 recipes/backtest/lib.sh KEY
 recipes/backtest/lib.sh LAPILLI

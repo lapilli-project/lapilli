@@ -1215,6 +1215,15 @@ func TestBacktestRecipeInstall(t *testing.T) {
 	}
 }
 
+// actionStep is one step of the composite action.
+type actionStep struct {
+	ID    string            `yaml:"id"`
+	If    string            `yaml:"if"`
+	Shell string            `yaml:"shell"`
+	Env   map[string]string `yaml:"env"`
+	Run   string            `yaml:"run"`
+}
+
 // backtestAction is action.yml as it is read.
 type backtestAction struct {
 	Inputs map[string]struct {
@@ -1222,12 +1231,8 @@ type backtestAction struct {
 		Default  string `yaml:"default"`
 	} `yaml:"inputs"`
 	Runs struct {
-		Using string `yaml:"using"`
-		Steps []struct {
-			Shell string            `yaml:"shell"`
-			Env   map[string]string `yaml:"env"`
-			Run   string            `yaml:"run"`
-		} `yaml:"steps"`
+		Using string       `yaml:"using"`
+		Steps []actionStep `yaml:"steps"`
 	} `yaml:"runs"`
 }
 
@@ -1241,7 +1246,10 @@ func readBacktestAction(t *testing.T) backtestAction {
 	if err := yaml.Unmarshal(b, &action); err != nil {
 		t.Fatal(err)
 	}
-	if action.Runs.Using != "composite" || len(action.Runs.Steps) != 1 || action.Runs.Steps[0].Shell != "sh" {
+	// The incidents step, which holds the incident tool's token and nothing
+	// of the pull request's, then the step that backtests.
+	if action.Runs.Using != "composite" || len(action.Runs.Steps) != 2 || action.Runs.Steps[0].ID != "incidents" ||
+		action.Runs.Steps[0].Shell != "sh" || action.Runs.Steps[1].Shell != "sh" {
 		t.Fatalf("runs: %+v", action.Runs)
 	}
 	return action
@@ -1255,49 +1263,95 @@ func readBacktestAction(t *testing.T) backtestAction {
 func runAction(t *testing.T, rr *recipeRun, inputs map[string]string, env ...string) (string, error) {
 	t.Helper()
 	action := readBacktestAction(t)
-	step := action.Runs.Steps[0]
 	temp := t.TempDir()
 	vars := []string{"GITHUB_ACTION_PATH=" + must(filepath.Abs(backtestRecipes)), "RUNNER_TEMP=" + temp, "GITHUB_ACTIONS=true",
 		"GITHUB_API_URL=" + rr.host.url, "GITHUB_REPOSITORY=o/r", "LAPILLI_TEST_AS_CLI=1", "LAPILLI=" + must(os.Executable())}
-	for name, val := range step.Env {
-		switch {
-		case val == "${{ github.event.pull_request.number }}":
-			val = "7"
-		case strings.HasPrefix(val, "${{ inputs.") && strings.HasSuffix(val, " }}"):
-			in := strings.TrimSuffix(strings.TrimPrefix(val, "${{ inputs."), " }}")
-			def, ok := action.Inputs[in]
-			if !ok {
-				t.Fatalf("%s: no input %s", name, in)
-			}
-			val = def.Default
-			if v, ok := inputs[in]; ok {
-				val = v
-			} else if def.Required {
-				t.Fatalf("input %s is required", in)
-			}
-			if val == "${{ github.token }}" {
-				val = "host-token-0123456789"
-			}
-		default:
-			t.Fatalf("%s: %s", name, val)
-		}
-		vars = append(vars, name+"="+val)
-	}
 	for in := range inputs {
 		if _, ok := action.Inputs[in]; !ok {
 			t.Fatalf("no input %s", in)
 		}
 	}
-	cmd := exec.Command("sh", "-c", step.Run)
-	cmd.Dir = rr.repo.dir
-	cmd.Env = append(append(append([]string{}, rr.repo.env...), vars...), env...)
-	rr.host.set(func(*commentHost) {}) // as rr.run orders them
-	out, err := cmd.CombinedOutput()
-	rr.host.set(func(*commentHost) {})
+	input := func(name string) string {
+		def, ok := action.Inputs[name]
+		if !ok {
+			t.Fatalf("no input %s", name)
+		}
+		val := def.Default
+		if v, ok := inputs[name]; ok {
+			val = v
+		} else if def.Required {
+			t.Fatalf("input %s is required", name)
+		}
+		if val == "${{ github.token }}" {
+			val = "host-token-0123456789"
+		}
+		return val
+	}
+	outputs := map[string]string{}
+	var all strings.Builder
+	for _, step := range action.Runs.Steps {
+		if step.If != "" && !stepIf(t, step.If, input) {
+			continue
+		}
+		stepVars := append([]string{}, vars...)
+		outFile := filepath.Join(t.TempDir(), "output")
+		stepVars = append(stepVars, "GITHUB_OUTPUT="+outFile)
+		for name, val := range step.Env {
+			switch {
+			case val == "${{ github.event.pull_request.number }}":
+				val = "7"
+			case strings.HasPrefix(val, "${{ inputs.") && strings.HasSuffix(val, " }}"):
+				val = input(strings.TrimSuffix(strings.TrimPrefix(val, "${{ inputs."), " }}"))
+			case strings.HasPrefix(val, "${{ steps.") && strings.HasSuffix(val, " }}"):
+				val = outputs[strings.TrimSuffix(strings.TrimPrefix(val, "${{ steps."), " }}")]
+			default:
+				t.Fatalf("%s: %s", name, val)
+			}
+			stepVars = append(stepVars, name+"="+val)
+		}
+		cmd := exec.Command("sh", "-c", step.Run)
+		cmd.Dir = rr.repo.dir
+		cmd.Env = append(append(append([]string{}, rr.repo.env...), stepVars...), env...)
+		rr.host.set(func(*commentHost) {}) // as rr.run orders them
+		out, err := cmd.CombinedOutput()
+		rr.host.set(func(*commentHost) {})
+		all.Write(out)
+		// What the step wrote to GITHUB_OUTPUT, as steps.ID.outputs.NAME.
+		if b, rerr := os.ReadFile(outFile); rerr == nil {
+			for _, line := range strings.Split(string(b), "\n") {
+				if k, v, ok := strings.Cut(line, "="); ok {
+					outputs[step.ID+".outputs."+k] = v
+				}
+			}
+		}
+		if err != nil {
+			if left, _ := os.ReadDir(temp); len(left) != 0 {
+				t.Errorf("left in RUNNER_TEMP: %v", left)
+			}
+			return all.String(), err
+		}
+	}
 	if left, _ := os.ReadDir(temp); len(left) != 0 {
 		t.Errorf("left in RUNNER_TEMP: %v", left)
 	}
-	return string(out), err
+	return all.String(), nil
+}
+
+// stepIf evaluates a step's if, which here is inputs.NAME != ” terms
+// joined by ||.
+func stepIf(t *testing.T, cond string, input func(string) string) bool {
+	t.Helper()
+	cond = strings.TrimSuffix(strings.TrimPrefix(strings.TrimSpace(cond), "${{"), "}}")
+	for _, term := range strings.Split(cond, "||") {
+		name, ok := strings.CutSuffix(strings.TrimSpace(term), " != ''")
+		if !ok || !strings.HasPrefix(name, "inputs.") {
+			t.Fatalf("a step's if the test doesn't read: %s", cond)
+		}
+		if input(strings.TrimPrefix(name, "inputs.")) != "" {
+			return true
+		}
+	}
+	return false
 }
 
 // action.yml runs github.sh with its inputs, as GitHub Actions runs a
@@ -1307,9 +1361,10 @@ func runAction(t *testing.T, rr *recipeRun, inputs map[string]string, env ...str
 func TestBacktestAction(t *testing.T) {
 	parallel(t)
 	needRecipeTools(t)
-	step := readBacktestAction(t).Runs.Steps[0]
-	if strings.Contains(step.Run, "${{") {
-		t.Errorf("an expression in the script's text, where an input could write shell: %s", step.Run)
+	for _, step := range readBacktestAction(t).Runs.Steps {
+		if strings.Contains(step.Run, "${{") {
+			t.Errorf("an expression in the script's text, where an input could write shell: %s", step.Run)
+		}
 	}
 	prom := promStandIn(t)
 	repo := newPRRepo(t, map[string]string{"alerts/shop.yaml": shopRules("5m")})

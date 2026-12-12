@@ -63,6 +63,13 @@ And, as wanted:
   long it must last (`--impact-for`, default `5m`); and `MATCH`, the
   labels a firing and an incident must agree on, comma-separated
   (`--match` each). See [Judged by user impact](#judged-by-user-impact).
+- `IMPACT_FILE`, a file of named impact signals in the repository, each
+  with its own expression, `for`, `match` and `lead` (`--impact-file`),
+  read from the commit the pull request goes into as `INCIDENTS` is, never
+  the pull request's own: a file, not a link, of 8 MiB at most. It goes
+  with no `IMPACT` nor `IMPACT_FOR`, which are of the one signal with no
+  name, and not with `LAPILLI_SERVE`. `--impact-file` among the arguments
+  is refused when the file is in the checkout, as `--incidents` is.
 - `TARGET`, the commit the pull request goes into (default `HEAD^1`, the
   merge commit's first parent, as GitHub checks a pull request out); or
   `TARGET_BRANCH`, a branch: the clone's `origin/BRANCH` when the checkout
@@ -425,7 +432,9 @@ the release the action is at), `sha256`, `paths` or `render` and
 `prometheus-url`, `auth`, `google-project`, `aws-region`, `since` (default
 `7d`), `args` (more flags, split at spaces and never expanded by a shell),
 `target`, `key`, `fail-on-error`, `fail-on-recording`, `expect`, `fail-on-expectations`,
-`fail-no-expectation`, `promtool`, `fail-missed`, `status` (which needs the
+`fail-no-expectation`, `promtool`, `fail-missed`, `incidents-from`,
+`incidents-token`, `incidents-env` and `impact-file` ([below](#incidents-from-your-incident-tool)),
+`status` (which needs the
 job's `statuses: write`), `token` (default the job's own) and `login` (the
 account a GitHub App's token comments as, `NAME[bot]`); and, to backtest
 through `lapilli serve`, `serve-url`, `audience` and `serve-wait`
@@ -1080,6 +1089,118 @@ a long backtest, against a Prometheus with a request quota, say, shows how
 it is going every 30 seconds rather than looking hung; none of those lines
 goes in the comment.
 
+#### Incidents from your incident tool
+
+`incidents-from` names one recipe of [recipes/incidents](../incidents),
+`pagerduty`, `incident-io`, `jira`, `github`, `compass`, `grafana-irm`,
+`rootly` or `firehydrant`, and the action runs it, for the days `since`
+says, and gives lapilli what it writes (`--incidents`): no step of your own
+before it.
+
+```yaml
+      - uses: lapilli-project/lapilli/recipes/backtest@COMMIT-OF-THE-vX.Y.Z-TAG # vX.Y.Z
+        with:
+          paths: alerts
+          prometheus-url: ${{ vars.PROMETHEUS_URL }}
+          since: 14d
+          incidents-from: jira
+          incidents-token: ${{ secrets.JIRA_API_TOKEN }}
+          incidents-env: |
+            JIRA_URL=https://example.atlassian.net
+            JIRA_EMAIL=bot@example.com
+            JIRA_JQL=project = OPS AND issuetype = Incident
+```
+
+- **Whose recipe.** The release the `uses` line pins, its own files: never
+  a file of the pull request's checkout, nor one on the runner's `PATH`. The
+  recipe runs in an empty directory, with an empty environment but the job's
+  `PATH`, a `HOME` and `TMPDIR` of its own, the proxy and certificate
+  variables the job has (`HTTPS_PROXY`, `NO_PROXY`, `SSL_CERT_FILE` and the
+  like), and what `incidents-env` gives. Its output is written to a file of
+  mode `0600` in a directory of the job's `RUNNER_TEMP` of mode `0700`, which
+  is gone when the job's step ends. What it says on stderr is in the log
+  after a `| `. A job that is cancelled, its step's shell signalled, stops
+  the recipe and removes the token's file; the recipe's `curl` may go on for
+  up to 30 seconds after.
+- **The period.** For a recipe that reads `SINCE` (`pagerduty`,
+  `incident-io`, `compass`, `grafana-irm`, `rootly`, `firehydrant`), `since`
+  before now, and the two weeks the record reaches back (a firing is judged
+  by an incident in the 14 days before it) and a day more, as a time:
+  `since: 7d` asks for 22 days. incident.io's `SINCE` is a date, as its
+  header says, so it is given the date; the others a time (RFC 3339).
+  `since` is `14d`, `36h`, `1d12h`, `90m` (days, hours, minutes and seconds,
+  whole or decimal). PagerDuty documents six months at most, so a `since`
+  past 165 days is refused, with the days it asked for. `jira` and `github`
+  ask for what their own settings say (`JIRA_JQL`, `LIMIT`): `since` doesn't
+  reach them, so a query that doesn't reach back two weeks before `since`
+  leaves firings not judged. With `incidents-from`, `--since`, `--from`,
+  `--to` and `--incidents` in `args` are refused, in the same step, before
+  the tool is asked: the period is `since`'s and the incidents the recipe's.
+- **When the tool answers nothing.** No incident for the period is said in
+  the step's log and in the comment, and fails nothing: a quiet period is
+  legitimate, but a mistyped label or filter, or a token that sees nothing,
+  looks the same. Whoever can relabel or edit the incidents in the tool
+  changes what judges the pull request, with no review of it.
+- **When it fails.** The failure is said in the log, and the job fails as
+  every refused run does: the next step records it, the comment says that
+  the incidents couldn't be read (never what the recipe wrote), and with
+  `status` the commit status is a failure, never an earlier run's success.
+- **Titles reach the comment.** The comment shows each incident's id and
+  title. An `incidents` file is as public as the repository, but a Jira or
+  PagerDuty isn't: where the pull requests' comments can be read by people
+  who can't read the tool, give `--redact` in `args` (`args: --redact`),
+  which leaves the titles out.
+- **The token.** `incidents-token`, a `secrets.` value (the runner masks
+  one before any script runs; a value that isn't a secret is shown in the
+  step's `env`, which no action can prevent), read-only. It is masked
+  (`::add-mask::`) first, each line, with `%` and line breaks escaped as the
+  runner reads them; written to a file of mode `0600` in a directory
+  of mode `0700` of its own, and given to the recipe as the variable its
+  `*_TOKEN_FILE` names (`PAGERDUTY_TOKEN_FILE` and so on), never in a
+  command line, never said. It is in a step that runs before the one that
+  backtests, so what `RENDER` runs, what lapilli runs and what the pull
+  request holds can't read it from an environment or a file. That isn't
+  the token kept from all code in the job: the runner's own process holds
+  the job's secrets until the job ends, and an earlier step that ran the
+  pull request's code can have left a process behind. Where `RENDER` runs
+  the repository's scripts, give the backtest a job of its own, which
+  has no earlier step. With no token, a pull request from a
+  fork (it gets no secrets) fails with a message, and no recipe is run; what
+  the pull request holds never takes its place. The one recipe that takes
+  none of it is `github`: without `incidents-token`, it uses `token`, the
+  job's own, which reads this repository's issues with the job's
+  `issues: read`; give it a token of its own to read another repository's,
+  or another host's. `gh` is given the token from a file read in its own
+  environment, as `GH_TOKEN` for github.com and `*.ghe.com`, and as
+  `GH_ENTERPRISE_TOKEN` for any other host; the host is `GH_HOST`, else the
+  job's own server (`GITHUB_SERVER_URL`), and the job's own token is refused
+  for another host, in `GH_HOST` or in `GITHUB_REPO` as `HOST/OWNER/REPO`.
+- **The settings.** `incidents-env` is `NAME=value` lines, a name for each
+  setting [the recipe's README](../incidents/README.md) documents, such as
+  `JIRA_URL`, `JIRA_EMAIL`, `JIRA_JQL`, `JIRA_START_FIELD`, `GITHUB_REPO`,
+  `GITHUB_LABEL`, `LIMIT`, `ALERTS`, `ALERT_LABELS`, `MAX_PAGES` and
+  `PLAIN_HTTP`. [variables.txt](../incidents/variables.txt) lists them for
+  each recipe, and a test fails when a script reads a variable it doesn't.
+  Any other name is refused by its name (not its value, which is never
+  said) before a recipe is run: `PATH`, `LD_PRELOAD`, `BASH_ENV`, `HOME`,
+  the token's variable, `SINCE` (it is `since`), and the variables that
+  say where the token is sent (`PAGERDUTY_API`, `JSM_API` and the like,
+  which exist for tests). A name given twice, or a line that is no
+  assignment, is refused. They don't make `incidents-env` harmless:
+  `JIRA_URL`, `GRAFANA_URL`, `GH_HOST` and the host in `GITHUB_REPO` do
+  choose where the token is sent, and `PLAIN_HTTP=true` sends it in the
+  clear. Write them in the workflow, and never build them from anything in
+  the pull request (its title, branch name, body or files).
+- **With `incidents`.** Both are refused: lapilli takes one
+  `--incidents`, and the last it is given would silently be the only one
+  judged by. Give the file, or the tool. With `impact`, as with `incidents`,
+  the expression's windows are incidents too. `serve-url` refuses it, as it
+  does `incidents`: serve judges by its own.
+- **`impact-file`**, a file of named signals in the repository
+  (`--impact-file`), is read from the commit the pull request goes into,
+  as `incidents` is. It goes with `incidents`, `incidents-from` and `match`,
+  and not with `impact` or `impact-for`.
+
 ## Pull requests from forks
 
 The rules in a pull request become queries, sent to your Prometheus with
@@ -1166,6 +1287,22 @@ reasons forks are kept out.
   failed: `, which begins every reason a query gives, `HTTP 403: ...`,
   `dial tcp`, a TLS error), nor a progress line: those are in the job's log
   alone, as the rules that couldn't be replayed are in the report. The path of a link refused is said only in the job's log.
+- The incident tool's token (`incidents-token`) is given to the first
+  step of the action and no other: that step ends before the pull
+  request's files are read or a command of its is run, so what `RENDER`,
+  `RENDER_PREPARE` and `lapilli` run have it in no environment or file the
+  job has left (not from all code in the job: see the token's paragraph
+  above, and give the backtest a job of its own where `RENDER` runs the
+  repository's scripts). The recipe
+  it runs is the release's own, in an empty directory and an empty
+  environment. A file of incidents, or of signals, that changes while the
+  rules are rendered refuses the run: it catches the simple case alone, as
+  code that can rewrite the file can replace lapilli too. It is checked with
+  `render` only, and of a regular file: a pipe (`--incidents <(...)`) or a
+  file that isn't there is read once, by lapilli, as before, and not guarded. A change to the workflow file in a pull request can change
+  what the job is given, including the secret, as it can any job's: keep
+  this for pull requests from people trusted with the repository's secrets,
+  as above.
 - Of the settings, only `RENDER` and `RENDER_PREPARE` are run as shell
   commands. The others are quoted wherever they are used, and those that
   stand for flags reach `lapilli` as their arguments: `IMPACT` as one

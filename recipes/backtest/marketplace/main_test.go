@@ -179,3 +179,23 @@ func TestRequiredKept(t *testing.T) {
 		t.Errorf("inputs: %v", w.Inputs)
 	}
 }
+
+// The inputs of incidents-from, incidents-token, incidents-env and
+// impact-file are in the wrapper, each passed on as the input of the
+// recipe it wraps, the token as an expression no step's text holds.
+func TestGenerateIncidentsInputs(t *testing.T) {
+	t.Parallel()
+	out, err := generate(recipe(t), version, commit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, names, ins := parse(t, out)
+	for _, n := range []string{"incidents-from", "incidents-token", "incidents-env", "impact-file"} {
+		if _, ok := ins[n]; !ok {
+			t.Errorf("the wrapper has no input %s (inputs: %v)", n, names)
+		}
+		if want := n + ": ${{ inputs." + n + " }}"; !strings.Contains(string(out), want) {
+			t.Errorf("the wrapper doesn't pass %s on: want %q", n, want)
+		}
+	}
+}

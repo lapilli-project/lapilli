@@ -59,6 +59,21 @@
 #             fail-missed: true
 #             status: true
 #
+# Judged by the incidents your incident tool keeps (recipes/incidents), with
+# no step of your own: incidents-from names the recipe, incidents-token is
+# its read-only token from a secret, and incidents-env its other settings,
+# those the recipe documents and no others (README.md here). A named-signals
+# file, from the commit the pull request goes into, is impact-file:
+#
+#         - uses: lapilli-project/lapilli/recipes/backtest@COMMIT # vX.Y.Z
+#           with:
+#             paths: alerts
+#             prometheus-url: ${{ vars.PROMETHEUS_URL }}
+#             since: 14d
+#             incidents-from: pagerduty
+#             incidents-token: ${{ secrets.PAGERDUTY_READ_TOKEN }}
+#             impact-file: signals.yaml
+#
 # Or through lapilli serve's backtest port (serve-url), which backtests the
 # rules with its own access to the history, judged by its record: nothing
 # is installed, and the job holds no credential for the metrics, only the
@@ -102,6 +117,18 @@ inputs:
     default: ""
   incidents:
     description: A file of incidents in the repository, read from the commit the pull request goes into, never the pull request's own.
+    default: ""
+  incidents-from:
+    description: "The name of a recipe of recipes/incidents, pagerduty, incident-io, jira, github, compass, grafana-irm, rootly or firehydrant, which the action runs, from its own files (the release the uses line pins, never the pull request's checkout), for the days since says and the two weeks the record reaches back (and a day), to give lapilli its incidents (--incidents); --since, --from, --to and --incidents in args are refused with it. The comment shows incident ids and titles from your tool: args --redact leaves the titles out. It needs incidents-token, and incidents-env for the recipe's other settings. Not with incidents, which names one file, nor serve-url."
+    default: ""
+  incidents-token:
+    description: "The token of the incident tool incidents-from reads, from a secret, read-only. Give a secrets. value. It is written to a file of mode 0600 in a step that runs before the one that backtests, so that the code the backtest runs can't read it from an environment or a file (not from all code in the job: where render runs the repository's scripts, give the backtest a job of its own); masked, never in a command line. A pull request from a fork has none, and fails there. The github recipe, given none, uses token (the job's own, which needs permissions issues read for this repository's issues); give one to read another repository's."
+    default: ""
+  incidents-env:
+    description: "The other settings of the recipe incidents-from names, NAME=value a line, such as JIRA_URL, JIRA_EMAIL and JIRA_JQL for jira, or GITHUB_REPO and GITHUB_LABEL for github (recipes/incidents/README.md says them, recipes/incidents/variables.txt lists which are taken). Any other name is refused, those of the token, SINCE (set from since), the *_API ones and PATH among them. These do choose where the token is sent: JIRA_URL, GRAFANA_URL, GH_HOST and the host of GITHUB_REPO, and PLAIN_HTTP true sends it in the clear. Write them in the workflow, and build them from nothing in the pull request."
+    default: ""
+  impact-file:
+    description: A file of named impact signals in the repository, each with its own PromQL expression, for, match and lead (--impact-file), read from the commit the pull request goes into, never the pull request's own. Not with impact or impact-for.
     default: ""
   impact:
     description: A PromQL expression that returns something while users are hurt, such as a 5xx ratio above 1% (--impact); its windows are incidents too, which the rules that differ are judged by. Given to lapilli as one argument, never split or expanded.
@@ -210,6 +237,53 @@ inputs:
 runs:
   using: composite
   steps:
+    # The incident tool's token is in this step's environment alone, which
+    # ends before any file or command of the pull request's is read or run
+    # here. It keeps the token from environments and files, not from code
+    # that runs in the job (the runner's own process holds the job's secrets
+    # until it ends): where RENDER runs the repository's scripts, give this a
+    # job of its own. A failure is recorded as an output, not exited with,
+    # so that the next step says it in the comment and the status.
+    - id: incidents
+      if: ${{ inputs.incidents-from != '' || inputs.incidents-token != '' || inputs.incidents-env != '' }}
+      shell: sh
+      env:
+        INCIDENTS_FROM: ${{ inputs.incidents-from }}
+        INCIDENTS_TOKEN: ${{ inputs.incidents-token }}
+        INCIDENTS_ENV: ${{ inputs.incidents-env }}
+        INCIDENTS_SINCE: ${{ inputs.since }}
+        INCIDENTS_ARGS: ${{ inputs.args }}
+        INCIDENTS_JOB_TOKEN: ${{ inputs.token }}
+        INCIDENTS: ${{ inputs.incidents }}
+        LAPILLI_SERVE: ${{ inputs.serve-url }}
+      run: |
+        cd "${RUNNER_TEMP:-/tmp}"
+        umask 077
+        dir=$(mktemp -d "${RUNNER_TEMP:-/tmp}/lapilli-incidents.XXXXXX") || {
+          echo "incidents-from: mktemp couldn't make a directory in RUNNER_TEMP" >&2
+          exit 1
+        }
+        trap 'rm -rf "$dir"' EXIT
+        # The recipe's helper in the background, waited for: a signal to this
+        # shell ends it at once, the helper is stopped (the last background
+        # job, which $! names from the moment it is forked), and the token's
+        # directory is gone (the helper's own trap removes its own).
+        trap 'kill -TERM "$!" 2>/dev/null; wait "$!" 2>/dev/null || :; exit 1' INT TERM HUP
+        sh "$GITHUB_ACTION_PATH/incidents-from.sh" "$dir/incidents.yaml" &
+        if wait "$!"; then
+          if [ -f "$dir/incidents.yaml" ]; then
+            printf 'file=%s\n' "$dir/incidents.yaml" >>"$GITHUB_OUTPUT"
+            trap - EXIT
+            if command -v jq >/dev/null 2>&1 && jq -e '(.incidents // []) | length == 0' "$dir/incidents.yaml" >/dev/null 2>&1; then
+              echo "incidents-from: the incident tool gave no incident for the period: no firing is judged by an incident (a quiet period is legitimate; a mistyped label or filter, or a token that sees nothing, looks the same)" >&2
+              printf 'empty=true\n' >>"$GITHUB_OUTPUT"
+            fi
+          fi
+        else
+          # Said in the log above; the comment and the status say it too, in
+          # the next step, without any of what the recipe wrote.
+          printf 'failed=true\n' >>"$GITHUB_OUTPUT"
+        fi
     - shell: sh
       env:
         # Inputs reach the script as variables, never in its text.
@@ -221,6 +295,11 @@ runs:
         RENDER: ${{ inputs.render }}
         RENDER_PREPARE: ${{ inputs.render-prepare }}
         INCIDENTS: ${{ inputs.incidents }}
+        INCIDENTS_FROM: ${{ inputs.incidents-from }}
+        INCIDENTS_FROM_FILE: ${{ steps.incidents.outputs.file }}
+        INCIDENTS_FROM_FAILED: ${{ steps.incidents.outputs.failed }}
+        INCIDENTS_FROM_EMPTY: ${{ steps.incidents.outputs.empty }}
+        IMPACT_FILE: ${{ inputs.impact-file }}
         IMPACT: ${{ inputs.impact }}
         IMPACT_FOR: ${{ inputs.impact-for }}
         MATCH: ${{ inputs.match }}
@@ -257,6 +336,31 @@ runs:
         PR: ${{ github.event.pull_request.number }}
       run: |
         set -eu
+        # What incidents-from wrote, in a directory of its own in RUNNER_TEMP,
+        # gone when this ends.
+        incidents_dir=
+        trap '[ -z "$incidents_dir" ] || rm -rf "$incidents_dir"' EXIT
+        incidents_file=
+        if [ -n "$INCIDENTS_FROM_FILE" ]; then
+          case $INCIDENTS_FROM_FILE in
+            "${RUNNER_TEMP:-/tmp}"/lapilli-incidents.??????/incidents.yaml) ;;
+            *)
+              echo "action.yml: incidents-from wrote its file where it shouldn't have" >&2
+              exit 1
+              ;;
+          esac
+          incidents_dir=${INCIDENTS_FROM_FILE%/*}
+          incidents_file=$INCIDENTS_FROM_FILE
+        elif [ -n "$INCIDENTS_FROM_FAILED" ]; then
+          # The first step couldn't read them: the run is refused, by the
+          # recipe, so that the comment and the status say so.
+          export INCIDENTS_FAILED=1
+        elif [ -n "$INCIDENTS_FROM" ]; then
+          echo "action.yml: incidents-from gave no incidents file" >&2
+          exit 1
+        fi
+        [ -z "$INCIDENTS_FROM_EMPTY" ] || export INCIDENTS_EMPTY=1
+        unset INCIDENTS_FROM INCIDENTS_FROM_FILE INCIDENTS_FROM_FAILED INCIDENTS_FROM_EMPTY
         # The inputs renamed, taken under their old names; given under both is an error.
         google_project_input=google-project
         if [ -n "$LAPILLI_GCP_PROJECT_OLD" ]; then
@@ -333,7 +437,7 @@ runs:
         # step ends; github.sh gives it to curl on stdin.
         umask 077
         GITHUB_TOKEN_FILE=$(mktemp "${RUNNER_TEMP:-/tmp}/lapilli-token.XXXXXX")
-        trap 'rm -f "$GITHUB_TOKEN_FILE"' EXIT
+        trap 'rm -f "$GITHUB_TOKEN_FILE"; [ -z "$incidents_dir" ] || rm -rf "$incidents_dir"' EXIT
         printf '%s' "$LAPILLI_INPUT_TOKEN" >"$GITHUB_TOKEN_FILE"
         unset LAPILLI_INPUT_TOKEN
         export GITHUB_TOKEN_FILE
@@ -343,6 +447,7 @@ runs:
         [ -z "$LAPILLI_GOOGLE_PROJECT" ] || set -- "$@" --google-project "$LAPILLI_GOOGLE_PROJECT"
         [ -z "$LAPILLI_AWS_REGION" ] || set -- "$@" --aws-region "$LAPILLI_AWS_REGION"
         [ -z "$LAPILLI_SINCE" ] || set -- "$@" --since "$LAPILLI_SINCE"
+        [ -z "$incidents_file" ] || set -- "$@" --incidents "$incidents_file"
         # Split at spaces, never expanded: no *, no $.
         set -f
         # shellcheck disable=SC2086

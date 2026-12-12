@@ -253,6 +253,40 @@ Before upgrading:
 
 ### Added
 
+- The backtest action reads incidents from your incident tool, and judges by
+  named signals, in one step ([recipes/backtest](recipes/backtest/README.md#incidents-from-your-incident-tool)).
+  `incidents-from` names one of the recipes of `recipes/incidents`
+  (`pagerduty`, `incident-io`, `jira`, `github`, `compass`, `grafana-irm`,
+  `rootly`, `firehydrant`), which runs from the action's own files, never the
+  pull request's checkout, for the days `since` says, and lapilli is given
+  what it writes (`--incidents`); with `incidents` too it is refused, as
+  lapilli takes one file. `incidents-token` is the tool's token, a `secrets.` value: masked (each
+  line, `%` escaped), written to a file of mode 0600, given to the recipe as
+  its `*_TOKEN_FILE`, in a step of its own that ends before any file or
+  command of the pull request's is read or run, so that no process of the
+  backtest has it in an environment or a file (not from all code in the job:
+  give a backtest whose `render` runs the repository's scripts a job of its
+  own); a cancelled job removes it; a pull request from a fork, which gets no
+  secrets, fails with a message and runs nothing (the `github` recipe,
+  without a token, uses the job's own, for the job's own server alone, with
+  `GH_ENTERPRISE_TOKEN` for a server that isn't github.com or `*.ghe.com`).
+  The recipe is asked for `since` and the two weeks the record reaches back
+  and a day (incident.io as a date, PagerDuty at most six months), and
+  `--since`, `--from`, `--to` and `--incidents` in `args` are refused with
+  it. A failure of that step reaches the comment and the status as a refused
+  run, never an earlier run's success; a tool that answers no incident is
+  said in the log and the comment, and fails nothing. A file of incidents or
+  signals that changes while the rules are rendered refuses the run, which
+  catches the simple case alone. Titles from a private tool reach the
+  comment: `args: --redact` leaves them out. `incidents-env` is the recipe's other settings as `NAME=value`
+  lines, only those `recipes/incidents/variables.txt` lists for it, which a
+  test keeps in step with what each script reads; any other name (`PATH`,
+  `LD_PRELOAD`, a token's variable, a `*_API`) is refused by name, though
+  `JIRA_URL`, `GRAFANA_URL`, `GH_HOST` and `PLAIN_HTTP` do choose where the
+  token is sent, and are to be written in the workflow, never built from the
+  pull request. `impact-file` (`IMPACT_FILE` in the recipes of every CI) gives
+  `--impact-file`, the signals with their own `for`, `match` and `lead`, read
+  from the commit the pull request goes into, as `incidents` is.
 - The weekly digest starts with what to do ([design](docs/design/digest.md)):
   the overview's What to look at, for everyone or the team, the week's
   incidents no alert caught with the rules that nearly caught them and the
