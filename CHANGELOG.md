@@ -801,6 +801,16 @@ Before upgrading:
 
 ### Fixed
 
+- `lapilli demo` said a rule read what had no series at all in the period
+  when its metric was in the sample (0.71.0 to 0.75.6: OrdersQueueBacklog,
+  in the same report as the incident it nearly caught). The demo's in-memory
+  history answered only the expressions the sample holds, and the check for
+  rules that never fired asks `count((expr))`, which it answered with
+  nothing. It now answers it, so only a rule whose selectors the sample
+  lacks is named. Runs against a Prometheus-compatible server, `lapilli
+  serve` and its MCP tools were not affected: the servers answer the count,
+  and serve and MCP make no such claim.
+
 - A group placed within its interval was evaluated at the whole second in
   released versions, where Prometheus's rule manager, and Thanos Ruler's,
   Mimir's and Loki's, which run it, evaluate it at the group's hash modulo

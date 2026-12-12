@@ -59,13 +59,18 @@ func TestDemo(t *testing.T) {
 		"INC-43 Orders stuck     2026-11-14 03:05  25m     ✗ nothing fired",
 		"✗ 1 of 3 incidents had no alert.",
 		"INC-43    OrdersQueueBacklog  9m from +2m  for 15m → 8m  +10m        0 → 1  0 → 0",
-		"3 rules never fired:",
+		"3 rules never fired: CertificateExpiring, OrdersQueueBacklog, PaymentsDown.\n! 1 of them read what had no series at all in the period, so it couldn't have fired: CertificateExpiring (",
 		"\nOn your own: lapilli verdict --rules alert-rules.yaml --prometheus http://prometheus:9090 --incidents incidents.yaml\n",
 		"lapilli impact suggest --prometheus http://prometheus:9090",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("no %q in\n%s", want, out)
 		}
+	}
+	// OrdersQueueBacklog's metric is in the sample, so it is not said to have
+	// no series.
+	if strings.Contains(out, "OrdersQueueBacklog (") {
+		t.Errorf("OrdersQueueBacklog is said to read no series:\n%s", out)
 	}
 	if !strings.HasSuffix(out, demoNext) {
 		t.Errorf("doesn't end with what to run next:\n%s", out)
@@ -270,5 +275,25 @@ func TestDemoWriteFlags(t *testing.T) {
 	}
 	if left, _ := os.ReadDir(d); len(left) != 0 {
 		t.Errorf("a refused flag wrote %d files", len(left))
+	}
+}
+
+// TestDemoHistoryCount: the demo's history answers count((expr)), as the
+// check for rules that read no series asks it: one series with the number
+// of series the sample has at each step, and none where it has none.
+func TestDemoHistoryCount(t *testing.T) {
+	s, err := readDemoSample()
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := s.history(time.UTC)
+	from := demoWeek(time.UTC)
+	got, err := h.QueryRange(context.Background(), `count((sum by (service) (queue_depth{service="orders"})))`, from, from.Add(time.Hour), 10*time.Minute)
+	if err != nil || len(got) != 1 || len(got[0].Samples) != 7 || got[0].Samples[0].V != 1 {
+		t.Errorf("a series of the sample: %v, %v", got, err)
+	}
+	got, err = h.QueryRange(context.Background(), `count((certmanager_certificate_expiration_timestamp_seconds))`, from, from.Add(time.Hour), 10*time.Minute)
+	if err != nil || len(got) != 0 {
+		t.Errorf("a metric the sample lacks: %v, %v", got, err)
 	}
 }
