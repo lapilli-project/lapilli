@@ -881,7 +881,7 @@ func TestKeysRefreshedInBackground(t *testing.T) {
 	if _, err := o.Bearer(ctx, idp.IDToken(good)); err != nil {
 		t.Fatalf("a key held, old: %v", err)
 	}
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(2 * time.Minute)
 	for idp.KeyFetches.Load() < 2 && time.Now().Before(deadline) {
 		time.Sleep(10 * time.Millisecond)
 	}

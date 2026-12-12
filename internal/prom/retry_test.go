@@ -508,26 +508,27 @@ func TestPushBackShared(t *testing.T) {
 	a, b := New(srv.URL, "a", WithLimiter(l)), New(srv.URL, "b", WithLimiter(l))
 	t0 := time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)
 	done := make(chan error)
+	asked := time.Now()
 	go func() {
 		_, err := a.QueryRange(context.Background(), "up", t0, t0.Add(time.Hour), time.Minute)
 		done <- err
 	}()
 	var limit int
 	var until time.Time
-	for wait := time.Now().Add(30 * time.Second); time.Now().Before(wait) && until.IsZero(); time.Sleep(5 * time.Millisecond) {
+	for wait := time.Now().Add(2 * time.Minute); time.Now().Before(wait) && until.IsZero(); time.Sleep(5 * time.Millisecond) {
 		l.mu.Lock()
 		limit, until = l.limit, l.until
 		l.mu.Unlock()
 	}
-	if limit != 1 || time.Until(until) < time.Second {
-		t.Fatalf("limit %d, asked to wait until %s from now, after a 429 to one asked alone: want 1, and about 2s", limit, time.Until(until))
+	if limit != 1 || until.Sub(asked) < time.Second {
+		t.Fatalf("limit %d, asked to wait until %s after a asked, after a 429 to one asked alone: want 1, and about 2s", limit, until.Sub(asked))
 	}
-	start := time.Now()
 	if _, err := b.QueryRange(context.Background(), "up", t0, t0.Add(time.Hour), time.Minute); err != nil {
 		t.Fatal(err)
 	}
-	if took := time.Since(start); took < time.Second {
-		t.Errorf("b asked after %s, within the wait a's answer said", took)
+	// However late b asked, it isn't answered before the wait is over.
+	if early := time.Until(until); early > 0 {
+		t.Errorf("b was answered %s before the wait a's answer said was over", early)
 	}
 	if err := <-done; err != nil || n.Load() != 3 {
 		t.Errorf("%v after %d requests", err, n.Load())
@@ -752,16 +753,25 @@ func TestBestEffortGivesUp(t *testing.T) {
 	was := bestEffortTime
 	bestEffortTime = 100 * time.Millisecond
 	t.Cleanup(func() { bestEffortTime = was })
+	gaveUp := make(chan struct{}, 1)
 	srv, n := answers(t, func(w http.ResponseWriter, r *http.Request) {
 		select {
 		case <-r.Context().Done():
-		case <-time.After(10 * time.Second):
+			gaveUp <- struct{}{}
+		case <-time.After(2 * time.Minute):
 		}
 	})
 	c := New(srv.URL, "test")
 	start := time.Now()
-	if _, err := c.StatusConfig(context.Background()); err == nil || time.Since(start) > 5*time.Second {
-		t.Errorf("%v after %s: want given up after its 30 seconds", err, time.Since(start))
+	_, err := c.StatusConfig(context.Background())
+	if err == nil {
+		t.Fatal("want given up after its 30 seconds")
+	}
+	// Given up: the request it left unanswered was ended by the client.
+	select {
+	case <-gaveUp:
+	case <-time.After(2 * time.Minute):
+		t.Fatalf("%v after %s: the request wasn't given up", err, time.Since(start))
 	}
 	c.limit.mu.Lock()
 	c.limit.until = time.Now().Add(time.Hour)

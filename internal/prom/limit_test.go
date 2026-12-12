@@ -145,15 +145,17 @@ func TestPauseLookedAtAgain(t *testing.T) {
 	for _, in, _ := l.state(); in != 5; _, in, _ = l.state() {
 		time.Sleep(time.Millisecond)
 	}
-	l.done(429, 600*time.Millisecond) // the first, answered 429
-	// Meanwhile, the wait made longer.
+	l.done(429, 3*time.Second) // the first, answered 429
+	// Meanwhile, the wait made longer: seconds of the first left, so that a
+	// runner held up for one still asks within it.
 	time.Sleep(300 * time.Millisecond)
 	l.mu.Lock()
 	l.inFlight++
 	l.mu.Unlock()
-	l.done(429, 900*time.Millisecond)
+	longer := time.Since(start)
+	l.done(429, 4*time.Second)
 	for range 4 {
-		if d := <-went; d < 1150*time.Millisecond {
+		if d := <-went; d < longer+4*time.Second-50*time.Millisecond {
 			t.Errorf("a request went %s after the start, within the wait asked for", d)
 		}
 	}
@@ -478,7 +480,7 @@ func TestCapFair(t *testing.T) {
 	// slow asks for more, and waits: the last place is kept.
 	got := make(chan error, 2)
 	go func() { got <- slow.take(ctx) }()
-	for wait := time.Now().Add(5 * time.Second); time.Now().Before(wait); time.Sleep(time.Millisecond) {
+	for wait := time.Now().Add(2 * time.Minute); time.Now().Before(wait); time.Sleep(time.Millisecond) {
 		if _, _, queued := most.state(); queued == 1 {
 			break
 		}
@@ -491,7 +493,7 @@ func TestCapFair(t *testing.T) {
 	// third waits beside slow; slow gives one back: third has it, holding
 	// none.
 	go func() { got <- third.take(ctx) }()
-	for wait := time.Now().Add(5 * time.Second); time.Now().Before(wait); time.Sleep(time.Millisecond) {
+	for wait := time.Now().Add(2 * time.Minute); time.Now().Before(wait); time.Sleep(time.Millisecond) {
 		if _, _, queued := most.state(); queued == 2 {
 			break
 		}
@@ -533,7 +535,7 @@ func TestCapNotHeldPaused(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go a.take(ctx) // sleeps out the hour, till the test ends
-	for wait := time.Now().Add(5 * time.Second); time.Now().Before(wait); time.Sleep(time.Millisecond) {
+	for wait := time.Now().Add(2 * time.Minute); time.Now().Before(wait); time.Sleep(time.Millisecond) {
 		if _, in, _ := a.state(); in == 1 {
 			break
 		}
@@ -624,7 +626,7 @@ func fakeCap(n int) (*Limiter, func(time.Duration)) {
 // waitQueued waits till n are waiting for a cap's places.
 func waitQueued(t *testing.T, most *Limiter, n int) {
 	t.Helper()
-	for wait := time.Now().Add(5 * time.Second); time.Now().Before(wait); time.Sleep(time.Millisecond) {
+	for wait := time.Now().Add(2 * time.Minute); time.Now().Before(wait); time.Sleep(time.Millisecond) {
 		if _, _, q := most.state(); q == n {
 			return
 		}
@@ -759,7 +761,7 @@ func TestCapWokenAsReserveEnds(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(2 * time.Minute):
 		t.Fatal("not let in when the place kept was let go of")
 	}
 	busy.done(200, 0)

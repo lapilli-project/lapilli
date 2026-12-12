@@ -74,7 +74,7 @@ func TestReplicasConnectOnlyCantHoldTheTurn(t *testing.T) {
 		t.Fatal("a role that may only connect locked the writers' turn")
 	}
 	for i, l := range []*Ledger{a, b} {
-		wctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+		wctx, cancel := context.WithTimeout(ctx, hang)
 		err := l.SetMeta(wctx, "k", "v")
 		cancel()
 		if err != nil {
@@ -108,7 +108,8 @@ func TestReplicasTurnWaitedSaysSo(t *testing.T) {
 	if _, err := tx.Exec(ctx, "SELECT 1 FROM replica_gens WHERE one = 1 FOR UPDATE"); err != nil {
 		t.Fatal(err)
 	}
-	wctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	// turnWithin ends it, not its context, which is minutes long.
+	wctx, cancel := context.WithTimeout(ctx, hang)
 	defer cancel()
 	began := time.Now()
 	err = a.SetMeta(wctx, "k", "2")
@@ -156,7 +157,7 @@ func TestReplicasAWaiterTakesNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer admin.Close(ctx)
-	within(t, 5*time.Second, "the session waits", func() bool {
+	within(t, "the session waits", func() bool {
 		var n int
 		admin.QueryRow(ctx, "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND mode = 'ExclusiveLock'").Scan(&n)
 		return n == 1
@@ -248,7 +249,7 @@ func TestReplicasFenceAtCommit(t *testing.T) {
 	var lctx context.Context
 	select {
 	case lctx = <-got:
-	case <-time.After(10 * time.Second):
+	case <-time.After(hang):
 		t.Fatal("never led")
 	}
 	ld := leaseOf(lctx)
@@ -265,7 +266,7 @@ func TestReplicasFenceAtCommit(t *testing.T) {
 		}
 		// A take that waited for this open write would wait for its own
 		// deadline, and fail: done is what says it didn't.
-		tctx, c := context.WithTimeout(ctx, 30*time.Second)
+		tctx, c := context.WithTimeout(ctx, hang)
 		defer c()
 		if term, _, err := b.rep.take(tctx); err != nil || term == 0 {
 			return fmt.Errorf("the other's take: %d %v", term, err)
@@ -287,7 +288,8 @@ func TestReplicasFenceAtCommit(t *testing.T) {
 // once the lease lapsed, waits for that write to be done, so its term
 // begins after every write of the former leader's that the check let
 // through. Here the commit is held past the lease's end by a trigger of
-// the test's own, run after the check.
+// the test's own, run after the check, which waits for a lock the test
+// holds.
 func TestReplicasTakeWaitsForACommit(t *testing.T) {
 	u := replicaURL(t)
 	ctx := context.Background()
@@ -303,37 +305,66 @@ func TestReplicasTakeWaitsForACommit(t *testing.T) {
 	}
 	defer admin.Close(ctx)
 	for _, q := range []string{
-		"CREATE FUNCTION test_slow() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_sleep(1); RETURN NULL; END $$",
+		"SELECT pg_advisory_lock(hashtext(current_schema()), 1)",
+		"CREATE FUNCTION test_slow() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_advisory_xact_lock(hashtext(current_schema()), 1); RETURN NULL; END $$",
 		// After replica_fenced, by name.
 		"CREATE CONSTRAINT TRIGGER replica_fenced_slow AFTER INSERT ON replica_fence DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION test_slow()",
-		"UPDATE replica_lease SET until = clock_timestamp() + interval '300 milliseconds'",
+		// Long enough for the write to reach its commit.
+		"UPDATE replica_lease SET until = clock_timestamp() + interval '5 seconds'",
 	} {
 		if _, err := admin.Exec(ctx, q); err != nil {
 			t.Fatal(err)
 		}
 	}
-	wrote := make(chan time.Time, 1)
+	wrote := make(chan struct{})
 	go func() {
+		defer close(wrote)
 		err := a.write(context.WithValue(ctx, leaseKey{}, ld), func(t2 *txn) error { return setMeta(t2.ctx, t2, "x.k", "the leader's") })
 		if err != nil {
 			t.Errorf("the leader's write, its lease checked before it lapsed: %v", err)
 		}
-		wrote <- time.Now()
 	}()
-	time.Sleep(600 * time.Millisecond)
-	tctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	var writer int64
+	within(t, "the write waits in its commit", func() bool {
+		err := admin.QueryRow(ctx, `SELECT coalesce(max(pid), 0) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted
+			AND classid = hashtext(current_schema())::oid AND objid = 1`).Scan(&writer)
+		return err == nil && writer != 0
+	})
+	within(t, "the lease lapses", func() bool {
+		var lapsed bool
+		err := admin.QueryRow(ctx, "SELECT until < clock_timestamp() FROM replica_lease").Scan(&lapsed)
+		return err == nil && lapsed
+	})
+	tctx, cancel := context.WithTimeout(ctx, hang)
 	defer cancel()
-	began := time.Now()
-	next, _, err := b.rep.take(tctx)
-	waited := time.Since(began)
-	if err != nil || next == 0 {
-		t.Fatalf("the other's take, the lease lapsed: %d %v", next, err)
+	taken := make(chan error, 1)
+	go func() {
+		next, _, err := b.rep.take(tctx)
+		if err == nil && next == 0 {
+			err = errors.New("no term: the lease isn't taken for lapsed")
+		}
+		taken <- err
+	}()
+	within(t, "the other's take waits for the writer", func() bool {
+		var n int
+		err := admin.QueryRow(ctx, "SELECT count(*) FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))", writer).Scan(&n)
+		return len(taken) > 0 || err == nil && n > 0
+	})
+	if len(taken) > 0 {
+		t.Fatalf("another took the lease while the former leader's write, which the lease's check let through, hadn't committed: %v", <-taken)
+	}
+	if _, err := admin.Exec(ctx, "SELECT pg_advisory_unlock(hashtext(current_schema()), 1)"); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-taken; err != nil {
+		t.Fatalf("the other's take, the lease lapsed: %v", err)
+	}
+	// The take waited for the commit: what it wrote is there.
+	var v string
+	if err := admin.QueryRow(ctx, "SELECT value FROM meta WHERE key = 'x.k'").Scan(&v); err != nil || v != "the leader's" {
+		t.Errorf("the former leader's write, once another took the lease: %q %v", v, err)
 	}
 	<-wrote
-	// The commit holds its row lock some 400 ms more.
-	if waited < 200*time.Millisecond {
-		t.Errorf("another's take waited %v, not for the former leader's write the lease's check let through", waited.Round(time.Millisecond))
-	}
 }
 
 // A writer that connects again to the same server, as one does after a
@@ -470,7 +501,7 @@ func TestReplicasStuckRefreshHoldsNothing(t *testing.T) {
 	go func() { stuck <- a.Refresh(ctx) }()
 	// The refresh waits on the table: a session's lock waits for the one
 	// the holder has.
-	within(t, 30*time.Second, "the refresh waits on the table", func() bool {
+	within(t, "the refresh waits on the table", func() bool {
 		var n int
 		admin.QueryRow(ctx, `SELECT count(*) FROM pg_locks WHERE NOT granted AND relation = to_regclass('replica_signals')`).Scan(&n)
 		return n >= 1
@@ -496,7 +527,7 @@ func TestReplicasStuckRefreshHoldsNothing(t *testing.T) {
 	stillWaiting("another caller's refresh")
 	// A write commits meanwhile, at once: a deadline as a guard, so a write
 	// that waited on the table would fail here, not hang until -timeout.
-	wctx, wcancel := context.WithTimeout(ctx, 30*time.Second)
+	wctx, wcancel := context.WithTimeout(ctx, hang)
 	defer wcancel()
 	if err := a.SetMeta(wctx, "k", "2"); err != nil {
 		t.Fatal(err)
@@ -564,7 +595,8 @@ func TestReplicasSideHasDeadlines(t *testing.T) {
 			if err == nil {
 				t.Errorf("%s, its row locked: no error", name)
 			}
-		case <-time.After(sideWithin + 3*time.Second):
+		// The row stays locked: it returns only by a deadline of its own.
+		case <-time.After(hang):
 			t.Errorf("%s, its row locked, still waits after %v", name, time.Since(began))
 		}
 	}
@@ -612,7 +644,7 @@ func TestReplicasBootstrapSeesTheOthersLedger(t *testing.T) {
 		}
 		opened <- err
 	}()
-	within(t, 10*time.Second, "the replica waits for the lock", func() bool {
+	within(t, "the replica waits for the lock", func() bool {
 		var n int
 		admin.QueryRow(ctx, "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND classid::bigint = $1", int64(writeClass)).Scan(&n)
 		return n == 1
@@ -776,7 +808,7 @@ func TestReplicasStartDuringADump(t *testing.T) {
 	dumping(t, u, append([]string{"schema_version", "meta"}, replicaNames...)...)
 	// The dump holds its locks until the test ends: a start or a write that
 	// waited for them would fail at its context's deadline, not return.
-	sctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	sctx, cancel := context.WithTimeout(ctx, hang)
 	defer cancel()
 	b, err := OpenPostgres(sctx, u, time.UTC)
 	if err != nil {
@@ -830,11 +862,11 @@ func TestReplicasChangedOutsideTheTurn(t *testing.T) {
 		}
 		return n
 	}
-	wctx, wcancel := context.WithTimeout(ctx, 30*time.Second)
+	wctx, wcancel := context.WithTimeout(ctx, hang)
 	defer wcancel()
 	tries := map[int64]bool{}
 	writes := 0
-	within(t, 60*time.Second, "the start waits on the dump in three tries", func() bool {
+	within(t, "the start waits on the dump in three tries", func() bool {
 		try := ddlRetried.Load()
 		if waiting() != 1 {
 			return false
@@ -876,7 +908,7 @@ func TestReplicasChangedOutsideTheTurn(t *testing.T) {
 		if err != nil {
 			t.Fatalf("the start once the dump is done: %v", err)
 		}
-	case <-time.After(10 * time.Second):
+	case <-time.After(hang):
 		t.Fatal("the start still waits once the dump is done")
 	}
 	var v int64
@@ -950,7 +982,7 @@ func TestReplicasMigrationTakesTheTurn(t *testing.T) {
 	}()
 	// It waits for the turn: its session's lock is queued behind the one
 	// the write has (seen in the locks, not given time to be done).
-	within(t, 30*time.Second, "the migration waits for the turn", func() bool {
+	within(t, "the migration waits for the turn", func() bool {
 		var n int
 		// Blocked by the holder's own transaction, no other session's.
 		admin.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))`, holderPID).Scan(&n)
@@ -967,7 +999,7 @@ func TestReplicasMigrationTakesTheTurn(t *testing.T) {
 		if err != nil {
 			t.Fatalf("the migration once the turn is free: %v", err)
 		}
-	case <-time.After(10 * time.Second):
+	case <-time.After(hang):
 		t.Fatal("the migration still waits once the turn is free")
 	}
 	// Again, while a dump holds the table it changes.
@@ -976,7 +1008,7 @@ func TestReplicasMigrationTakesTheTurn(t *testing.T) {
 	migrated := make(chan error, 1)
 	retried, bounded := ddlRetried.Load(), ddlBounded.Load()
 	go func() { migrated <- a.migratePostgres(ctx) }()
-	within(t, 5*time.Second, "the migration waits on the dump", func() bool {
+	within(t, "the migration waits on the dump", func() bool {
 		var n int
 		admin.QueryRow(ctx, `SELECT count(*) FROM pg_locks WHERE NOT granted AND mode = 'AccessExclusiveLock' AND relation = to_regclass('meta')`).Scan(&n)
 		return n == 1
@@ -987,7 +1019,7 @@ func TestReplicasMigrationTakesTheTurn(t *testing.T) {
 	// a write that waited for it longer would fail at turnWithin. Decided
 	// by the count: five writes done, the migration still waiting, and it
 	// has given up a try at least once.
-	wctx, wcancel := context.WithTimeout(ctx, 30*time.Second)
+	wctx, wcancel := context.WithTimeout(ctx, hang)
 	defer wcancel()
 	for i := 0; i < 5 || ddlRetried.Load() == retried; i++ {
 		if i >= 2000 {
@@ -1017,7 +1049,7 @@ func TestReplicasMigrationTakesTheTurn(t *testing.T) {
 		if err != nil {
 			t.Fatalf("the migration once the dump is done: %v", err)
 		}
-	case <-time.After(10 * time.Second):
+	case <-time.After(hang):
 		t.Fatal("the migration still waits once the dump is done")
 	}
 	var v int
@@ -1112,7 +1144,9 @@ func TestReplicasClaimSkipsWhatIsHeld(t *testing.T) {
 	if err := tx.QueryRow(ctx, "SELECT id FROM outbox ORDER BY id LIMIT 1 FOR UPDATE").Scan(&first); err != nil {
 		t.Fatal(err)
 	}
-	cctx, cancel := context.WithTimeout(ctx, time.Second)
+	// A claim that waited for the one held would wait until its context
+	// ended, an error.
+	cctx, cancel := context.WithTimeout(ctx, hang)
 	defer cancel()
 	n, ok, err := a.Claim(cctx, "webhook", time.Now(), 0)
 	if err != nil || !ok || n.ID == first {
@@ -1126,6 +1160,9 @@ func TestReplicasClaimSkipsWhatIsHeld(t *testing.T) {
 func TestReplicasStuckLeaderGivesUp(t *testing.T) {
 	u := replicaURL(t)
 	fastLease(t)
+	// A lease that outlasts the test: another leads only once it is given
+	// up, never because it lapsed.
+	leaseFor = time.Hour
 	for _, how := range []string{"its work", "its writer"} {
 		t.Run(how, func(t *testing.T) {
 			a, b := openReplica(t, u), openReplica(t, u)
@@ -1141,7 +1178,7 @@ func TestReplicasStuckLeaderGivesUp(t *testing.T) {
 				defer close(done)
 				a.Elect(ctx, Elected{Version: "test", Stuck: func() bool { mu.Lock(); defer mu.Unlock(); return stuck }}, ls.lead(0, a))
 			}()
-			within(t, 5*time.Second, "a leads", func() bool { return ls.current() == 0 })
+			within(t, "a leads", func() bool { return ls.current() == 0 })
 			elect(t, b, ls, 1)
 			switch how {
 			case "its work":
@@ -1152,19 +1189,20 @@ func TestReplicasStuckLeaderGivesUp(t *testing.T) {
 				a.heldSince.Store(time.Now().Add(-writeWithin - 2*time.Minute).UnixNano())
 				defer a.heldSince.Store(0)
 			}
-			within(t, renewEvery+3*campaignEvery+time.Second, "another leads", func() bool { return ls.current() == 1 })
+			within(t, "another leads", func() bool { return ls.current() == 1 })
 			ls.apart(t)
 		})
 	}
 }
 
 // A leader whose work is stuck, and doesn't return, gives its lease up at
-// once rather than letting it lapse: another leads within a renewal and a
-// campaign, sooner than the lease would end. It leads again only once its
-// work has returned.
+// once rather than letting it lapse: another leads at a campaign after its
+// next renewal, sooner than the lease would end. It leads again only once
+// its work has returned.
 func TestReplicasStuckLeaderResignsAtOnce(t *testing.T) {
 	u := replicaURL(t)
 	fastLease(t)
+	leaseFor = time.Hour // another leads only once it is given up
 	a, b := openReplica(t, u), openReplica(t, u)
 	var stuck atomic.Bool
 	release := make(chan struct{})
@@ -1181,7 +1219,7 @@ func TestReplicasStuckLeaderResignsAtOnce(t *testing.T) {
 	})
 	select {
 	case <-aLeads:
-	case <-time.After(5 * time.Second):
+	case <-time.After(hang):
 		t.Fatal("a never led")
 	}
 	go b.Elect(ctx, Elected{Version: "test"}, func(lctx context.Context) {
@@ -1196,10 +1234,8 @@ func TestReplicasStuckLeaderResignsAtOnce(t *testing.T) {
 	stuck.Store(true)
 	select {
 	case at := <-bLeads:
-		if took := at.Sub(began); took > renewEvery+3*campaignEvery+300*time.Millisecond {
-			t.Errorf("another led %v after the leader's work was stuck: the lease lapsed, rather than being given up", took)
-		}
-	case <-time.After(5 * time.Second):
+		t.Logf("another led %v after the leader's work was stuck", at.Sub(began).Round(time.Millisecond))
+	case <-time.After(hang):
 		t.Fatal("another never led")
 	}
 }
@@ -1221,7 +1257,7 @@ func TestReplicasSweepAndBoundOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	elect(t, a, &leads{}, 0)
-	within(t, 5*time.Second, "the use once over is swept", func() bool {
+	within(t, "the use once over is swept", func() bool {
 		var n int
 		a.r.QueryRowContext(ctx, "SELECT count(*) FROM replica_once").Scan(&n)
 		return n == 0

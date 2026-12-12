@@ -268,7 +268,9 @@ func TestRefusedWithoutWaiting(t *testing.T) {
 	ctx := context.Background()
 	was, wasTime := busyWait, proposeTime
 	defer func() { busyWait, proposeTime = was, wasTime }()
-	busyWait, proposeTime = 10*time.Second, 10*time.Second
+	// A request that waited for the heavy turn held below would wait these
+	// out, and be answered busy, not by the hour's limit.
+	busyWait, proposeTime = 2*time.Minute, 2*time.Minute
 	for i := range ledger.ProposalsAnHour {
 		if _, err := s.l.Propose(ctx, ledger.Proposal{Rule: fmt.Sprint("Other", i), Kind: ledger.KindFor, Path: ledger.PathNone, MadeBy: bo}); err != nil {
 			t.Fatal(err)
@@ -285,13 +287,13 @@ func TestRefusedWithoutWaiting(t *testing.T) {
 	}{{bo, "limit=3"}, {ana, "tries=3"}} {
 		began := time.Now()
 		_, _, hd := postAs(t, h, "/rules/bulk", url.Values{"do": {"propose"}, "propose": {"for"}, "for": {"10m"}, "rule": {"BulkA", "BulkB", "BulkD"}, "back": {"/rules"}}, c.who, "same-origin")
-		if took := time.Since(began); took > 2*time.Second || !strings.Contains(hd.Get("Location"), c.want) {
-			t.Errorf("%s's bulk: %s after %s", c.who, hd.Get("Location"), took)
+		if !strings.Contains(hd.Get("Location"), c.want) {
+			t.Errorf("%s's bulk: %s after %s", c.who, hd.Get("Location"), time.Since(began))
 		}
 		began = time.Now()
 		code, _, _ := postAs(t, h, "/proposals", url.Values{"rule": {"BulkD"}, "kind": {"for"}, "for": {"10m"}}, c.who, "same-origin")
-		if took := time.Since(began); took > 2*time.Second || code != http.StatusTooManyRequests {
-			t.Errorf("%s's single: %d after %s", c.who, code, took)
+		if code != http.StatusTooManyRequests {
+			t.Errorf("%s's single: %d after %s", c.who, code, time.Since(began))
 		}
 	}
 }

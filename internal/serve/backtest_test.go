@@ -1994,7 +1994,7 @@ func TestBacktestSlowBody(t *testing.T) {
 		if code != 400 {
 			t.Errorf("a body that doesn't come: %d", code)
 		}
-	case <-time.After(30 * time.Second):
+	case <-time.After(2 * time.Minute):
 		pw.CloseWithError(errors.New("given up"))
 		t.Fatal("the server held a body that doesn't come")
 	}
