@@ -79,6 +79,11 @@ func (h signalHistory) QueryRange(_ context.Context, expr string, start, end tim
 	}
 	if sel, ok := strings.CutPrefix(expr, "count("); ok {
 		sel = strings.TrimSuffix(sel, ")")
+		// The second asking of a selector with none found
+		// (source.FirstSample): the same data, by the last sample in a window.
+		if in, ok := strings.CutPrefix(sel, "last_over_time("); ok {
+			sel = in[:strings.LastIndex(in, "[")]
+		}
 		b := h.begins[sel]
 		s := prom.Series{Labels: map[string]string{}}
 		for t := start; !t.After(end); t = t.Add(step) {

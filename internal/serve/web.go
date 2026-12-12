@@ -1386,6 +1386,12 @@ func (s *Server) oops(w http.ResponseWriter, r *http.Request, err error) {
 		// an admin's to read, as in the status banner.
 		text = func(lang string) string { return tr(lang, unreachedText) }
 	}
+	if err == ledger.ErrNotFound {
+		// Said by what the route is for, not "no such incident" of a task.
+		if what := absentKind(r.URL.Path); what != "" {
+			text = func(lang string) string { return tr(lang, what) }
+		}
+	}
 	if errors.Is(err, context.Canceled) {
 		text = func(lang string) string { return tr(lang, stoppedText) }
 	}
@@ -1914,8 +1920,15 @@ func yamlList(vs []string) string {
 
 // The API.
 
-func writeJSON(w http.ResponseWriter, v any) {
+func writeJSON(w http.ResponseWriter, v any) { writeJSONAs(w, http.StatusOK, v) }
+
+// writeJSONAs is writeJSON with a status: the header's type is set before
+// the status is written, as a header set after it is not sent.
+func writeJSONAs(w http.ResponseWriter, code int, v any) {
 	w.Header().Set("Content-Type", "application/json")
+	if code != http.StatusOK {
+		w.WriteHeader(code)
+	}
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")
 	enc.Encode(v)
@@ -2214,11 +2227,12 @@ func (s *Server) apiPutIncident(w http.ResponseWriter, r *http.Request) {
 		s.oops(w, r, err)
 		return
 	}
+	code := http.StatusOK
 	if r.Method == http.MethodPost {
 		w.Header().Set("Location", "/api/v1/incidents/"+url.PathEscape(id))
-		w.WriteHeader(http.StatusCreated)
+		code = http.StatusCreated
 	}
-	writeJSON(w, apiIncident{got.ID, got.Title, got.Start, got.End, got.Labels, got.Alerts, got.Origin, got.State, got.Counts, got.Updated, got.By, got.CaughtBy, got.Unreplayed, nil})
+	writeJSONAs(w, code, apiIncident{got.ID, got.Title, got.Start, got.End, got.Labels, got.Alerts, got.Origin, got.State, got.Counts, got.Updated, got.By, got.CaughtBy, got.Unreplayed, nil})
 }
 
 func (s *Server) apiDeleteIncident(w http.ResponseWriter, r *http.Request) {

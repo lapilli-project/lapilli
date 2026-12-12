@@ -141,11 +141,11 @@ func (s *Server) trackerComment(w http.ResponseWriter, r *http.Request) {
 		s.oops(w, r, err)
 		return
 	}
+	code := http.StatusOK
 	if kept {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusCreated)
+		code = http.StatusCreated
 	}
-	writeJSON(w, map[string]bool{"kept": kept, "as_sent": ledger.AsSent(c.Text, c.Author)})
+	writeJSONAs(w, code, map[string]bool{"kept": kept, "as_sent": ledger.AsSent(c.Text, c.Author)})
 }
 
 // trackerTask is a task as a tracker job is given it: what an issue is made

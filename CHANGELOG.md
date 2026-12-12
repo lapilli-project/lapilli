@@ -786,6 +786,16 @@ Before upgrading:
   `golang.org/x/net` 0.62.0 → 0.63.0, `golang.org/x/text` 0.43.0 → 0.44.0
   and `modernc.org/sqlite` 1.62.0 → 1.63.0. govulncheck finds nothing the
   code calls, before or after.
+- `golang.org/x/net` 0.63.0 → 0.64.0 (`golang.org/x/crypto` 0.59.0 → 0.60.0
+  with it), and `go 1.26.12`, so `go install` needs Go 1.26.12 at least.
+  govulncheck finds GO-2026-7051 and GO-2026-7052 (excessive CPU in IDNA
+  processing) in `golang.org/x/net` before 0.64.0, which lapilli's HTTP
+  clients reach through `http.Transport.RoundTrip`, and advisories of Go's
+  own `net/http` and `mime/multipart` fixed in Go 1.26.12 and 1.27.5. The
+  released binaries have them: v0.75.6 has `golang.org/x/net` 0.62.0 and was
+  built with Go 1.27.4. The URLs those clients ask are the ones an operator
+  configured (`--prometheus`, `--loki`, `--grafana`, a ruler, an OIDC
+  issuer, a cloud's endpoint). govulncheck finds nothing now.
 - What 1.0 keeps ([ROADMAP.md](ROADMAP.md#toward-10)) names the backtest
   action's inputs and the variables a recipe's header lists, beside the
   flags, the API and the chart's values: a job's file names them as a
@@ -800,6 +810,16 @@ Before upgrading:
   to be read through before 1.0, as the flags were.
 
 ### Fixed
+
+- `lapilli demo` said a rule read what had no series at all in the period
+  when its metric was in the sample (0.71.0 to 0.75.6: OrdersQueueBacklog,
+  in the same report as the incident it nearly caught). The demo's in-memory
+  history answered only the expressions the sample holds, and the check for
+  rules that never fired asks `count((expr))`, which it answered with
+  nothing. It now answers it, so only a rule whose selectors the sample
+  lacks is named. Runs against a Prometheus-compatible server, `lapilli
+  serve` and its MCP tools were not affected: the servers answer the count,
+  and serve and MCP make no such claim.
 
 - A group placed within its interval was evaluated at the whole second in
   released versions, where Prometheus's rule manager, and Thanos Ruler's,
@@ -1043,6 +1063,58 @@ Before upgrading:
   there had it at its first evaluation, where a replay has none
   ([docs/design/states.md](docs/design/states.md), section 1). Grafana is
   started once the logs have begun.
+- `POST /api/v1/incidents` answered 201 with `Content-Type: text/plain` in
+  every released version from 0.6.0: the handler wrote the status before it
+  set the JSON type, and a header set after the status isn't sent. The status is now
+  written with the type by one helper (`writeJSONAs`), which every route that
+  answers 201 uses (the other routes that make something already set it
+  first), and a test asks incidents, teams, quiet windows, tasks, comments,
+  goals, marked windows and a tracker's comment for their `Content-Type`.
+- A route under `/api/v1` that found nothing said "no such incident" of a
+  task, a quiet window, a marked window, a report, a team, a role, a
+  comment, a proposal or an expectation draft, in released versions (the
+  pages were fixed in 0.75.0), and so did a form posted to one (deleting a
+  task that was gone). It says "no such task", "no such quiet window" and so
+  on, by what the route is for, in the reader's language on a page
+  ([docs/api.md](docs/api.md)).
+- A reader who is only a team's editor, refused a change that is no one
+  team's (a write to incidents, dropping a proposal or an expectation draft,
+  and so on), was told "only an editor can change this". It says "only an
+  editor of every team, or an admin, can change this" (in `--lang` too).
+- Where an impact signal's data begins wasn't found for a series sampled
+  less often than the history's lookback (five minutes at Prometheus's
+  default), in released versions: from 0.49.0 in `lapilli serve` and, for
+  named signals, from 0.53.0 in `lapilli verdict` (the unnamed `--impact`
+  from 0.53.1). A selector was counted at an hour's steps, and such a
+  series, a daily or hourly metric, is gone from the count at nearly every
+  step, so a signal that reads it through a range (`max_over_time(x[26h])`)
+  had no data, no record and every firing "not judged" however long it had
+  been there, or, where a step happened to see it, a start later than its
+  first sample. A selector the expression reads through a range or a
+  subquery is now asked again, when the count found none or found it after
+  the start of the look, for its last sample in that window as written
+  (`count(last_over_time(x[26h]))`, with a subquery's step, `[26h:1h]`),
+  before where the count found it, and the earlier time is taken, so a
+  series begins in the hour its first sample falls in. A selector read at an
+  instant, or at an instant anywhere in the expression, which the signal
+  sees through the lookback and no more, is asked once as before and stays
+  with no data; one read through several ranges has the narrowest. A range
+  shorter than the count's step (an hour; 61 minutes over the six weeks of a
+  four-week verdict), inside a subquery too, and one in bare seconds are
+  not asked again either, and stay not judged. The asking that reads a
+  window of every series is refused by a server whose own
+  `query.max-samples` it passes (HTTP 422 and the like): that is the
+  selector having no data, as before; any other failure (a 503 after its
+  retries, a 401, a refused connection, `--yield-on-429`) is a failed look,
+  asked again in the next round in `lapilli serve` and stopping the run with
+  the error in `lapilli verdict`, as the first asking's is, except that a
+  selector the count saw at every step from its start on keeps it. What comes back is one series
+  of 1,000 points at most, so `--max-samples` holds as it did. What a named
+  signal's firings are tied by (`seen`) is counted again the same way when
+  the first count found none of a selector (not for a stand-in). A
+  `lapilli serve` already kept with a selector found by none looks for it
+  once more from where the data begins, after the upgrade, without the
+  signal being read again ([docs/numbers.md](docs/numbers.md#no-record)).
 
 ## [0.75.6] - 2026-12-05
 
