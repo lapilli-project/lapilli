@@ -211,7 +211,8 @@ func TestScale(t *testing.T) {
 // runs on: written, each firing its row, its alert's and its stones once,
 // judged over the period once; sent again unchanged, nothing written but
 // the source's own rows, and nothing judged. Postgres counts the
-// statements too: a thousand rows at a time, and none for each firing.
+// statements too: a thousand rows at a time, none for each firing, and,
+// sent again, none for each rule either.
 // How long each took is logged.
 func TestRecordedScale(t *testing.T) {
 	if testing.Short() {
@@ -300,11 +301,11 @@ func TestRecordedScale(t *testing.T) {
 	if most := 4*int64(got.Added) + 16*int64(len(rules)); l.d != postgres && d.rows > most {
 		t.Errorf("written: %d rows, want %d at most", d.rows, most)
 	}
-	// In Postgres, a few statements for each rule made (looked up, its name
-	// checked, made: 4), and the firings, their alerts, stones and
-	// episodes a thousand rows a statement. One for each firing is past
-	// it.
-	if most := 4*int64(len(rules)) + 5*int64(got.Added)/1000 + 50; l.d == postgres && d.statements > most {
+	// In Postgres, a few statements for each rule made (its name checked,
+	// made: 3), and the firings, their alerts, stones and episodes a
+	// thousand rows a statement. One more for each rule, as looking each up
+	// would be, or one for each firing, is past it.
+	if most := 3*int64(len(rules)) + 5*int64(got.Added)/1000 + 50; l.d == postgres && d.statements > most {
 		t.Errorf("written: %d statements, want %d at most: a few for each rule, a thousand rows each", d.statements, most)
 	}
 
@@ -316,12 +317,13 @@ func TestRecordedScale(t *testing.T) {
 		t.Errorf("sent again: judged %v, want nothing judged", spans)
 	}
 	// The source's row, and its spans of copies (copied); nothing of its
-	// firings. In Postgres, each rule looked up once, and a few.
+	// firings. In Postgres, a few statements, the same for any number of
+	// rules: they are read at once.
 	if l.d != postgres && d.rows > 4 {
 		t.Errorf("sent again: %d rows written, want the source's own at most (4)", d.rows)
 	}
-	if most := int64(len(rules)) + 20; l.d == postgres && d.statements > most {
-		t.Errorf("sent again: %d statements, want %d at most: one for each rule, none for each firing", d.statements, most)
+	if most := int64(20); l.d == postgres && d.statements > most {
+		t.Errorf("sent again: %d statements, want %d at most: none for each rule or firing", d.statements, most)
 	}
 }
 

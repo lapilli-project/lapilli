@@ -208,7 +208,8 @@ in `FROM` without a name (which Postgres refuses before 16), and
   alert's last firing before a span. The scale tests' budgets hold on both
   (the times are under "As built"). Across a network each round trip
   costs more: what still goes a row at a time is a notification kept and
-  a recorded rule found. A page's firings, read a span about each alert at
+  a recorded rule made (the source's rules already there are read in one
+  statement). A page's firings, read a span about each alert at
   a time in SQLite, are read 2,000 spans a statement in Postgres, each
   searched for by `firings_rule` (`LATERAL`), their series' labels after by
   id: twelve weeks of 20,000 notifications took 6.6 s on CI's Postgres 15,

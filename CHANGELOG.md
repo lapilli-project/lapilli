@@ -630,6 +630,10 @@ Before upgrading:
 
 ### Changed
 
+- With the ledger in Postgres, writing a source's firings reads its rules in
+  one statement, where it looked each up on its own: a week of 100,000 firings
+  of 300 rules sent again is 11 statements for 310, and written for the first
+  time 1,347 for 1,646.
 - A Loki is asked in requests of up to 10,000 points, and no more than a day of
   logs, at a step under a minute, where every request held 1,440: a Grafana
   rule's reduce over a LogQL range query at Grafana's default of one point a
