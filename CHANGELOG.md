@@ -786,6 +786,16 @@ Before upgrading:
   `golang.org/x/net` 0.62.0 → 0.63.0, `golang.org/x/text` 0.43.0 → 0.44.0
   and `modernc.org/sqlite` 1.62.0 → 1.63.0. govulncheck finds nothing the
   code calls, before or after.
+- `golang.org/x/net` 0.63.0 → 0.64.0 (`golang.org/x/crypto` 0.59.0 → 0.60.0
+  with it), and `go 1.26.12`, so `go install` needs Go 1.26.12 at least.
+  govulncheck finds GO-2026-7051 and GO-2026-7052 (excessive CPU in IDNA
+  processing) in `golang.org/x/net` before 0.64.0, which lapilli's HTTP
+  clients reach through `http.Transport.RoundTrip`, and advisories of Go's
+  own `net/http` and `mime/multipart` fixed in Go 1.26.12 and 1.27.5. The
+  released binaries have them: v0.75.6 has `golang.org/x/net` 0.62.0 and was
+  built with Go 1.27.4. The URLs those clients ask are the ones an operator
+  configured (`--prometheus`, `--loki`, `--grafana`, a ruler, an OIDC
+  issuer, a cloud's endpoint). govulncheck finds nothing now.
 - What 1.0 keeps ([ROADMAP.md](ROADMAP.md#toward-10)) names the backtest
   action's inputs and the variables a recipe's header lists, beside the
   flags, the API and the chart's values: a job's file names them as a
