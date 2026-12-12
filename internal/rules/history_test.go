@@ -360,6 +360,52 @@ func TestHistoryLinks(t *testing.T) {
 	}
 }
 
+// A history behind a link is named in errors as it was given, not as where
+// the link leads: what a run keeps of one is read after the link moved.
+func TestHistoryErrorsNameThePathGiven(t *testing.T) {
+	outside := filepath.Join(t.TempDir(), "rules.yaml")
+	os.WriteFile(outside, []byte(rulesFor("2m")), 0o644)
+	for name, c := range map[string]struct {
+		setup func(t *testing.T, version string)
+		says  string
+	}{
+		"a link to outside the version": {func(t *testing.T, v string) {
+			os.Symlink(outside, filepath.Join(v, "rules.yaml"))
+		}, "rules.yaml: a link to outside its version"},
+		"a link to nothing": {func(t *testing.T, v string) {
+			os.Symlink("gone.yaml", filepath.Join(v, "rules.yaml"))
+		}, "rules.yaml: a link to outside its version"},
+		"a directory that can't be read": {func(t *testing.T, v string) {
+			if os.Geteuid() == 0 {
+				t.Skip("root reads everything")
+			}
+			closed := filepath.Join(v, "closed")
+			os.Mkdir(closed, 0)
+			t.Cleanup(func() { os.Chmod(closed, 0o755) })
+		}, "closed: permission denied"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			target := t.TempDir()
+			v := filepath.Join(target, "20261001T100000Z")
+			mkdirs(t, v, ".")
+			c.setup(t, v)
+			dir := filepath.Join(t.TempDir(), "history")
+			if err := os.Symlink(target, dir); err != nil {
+				t.Fatal(err)
+			}
+			_, err := History(dir)
+			if err == nil || !strings.Contains(err.Error(), c.says) || !strings.Contains(err.Error(), filepath.Join(dir, "20261001T100000Z")) {
+				t.Fatalf("%v", err)
+			}
+			// The target's own name, not the whole path, which a resolved
+			// temporary directory may spell another way.
+			if strings.Contains(err.Error(), filepath.Join(filepath.Base(filepath.Dir(target)), filepath.Base(target))) {
+				t.Errorf("says where the link leads: %v", err)
+			}
+		})
+	}
+}
+
 // A commit dated after now stops the recipe, rather than naming every later
 // version after it. With RENDER, a link anywhere in the commit is refused:
 // RENDER reads what it likes of it, and what a link leads to could end up

@@ -48,7 +48,7 @@ func History(dir string) ([]Then, error) {
 	}
 	root, err := filepath.EvalSymlinks(dir)
 	if err != nil {
-		return nil, err
+		return nil, saidAs(err, dir)
 	}
 	var out []Then
 	for _, e := range entries {
@@ -81,11 +81,14 @@ func History(dir string) ([]Then, error) {
 
 // inside checks that a version directory, and every link in it, leads
 // nowhere outside it: the version to within root, the history; a link in
-// it, to within the version.
+// it, to within the version. Its errors name what is under version as it
+// was given, never where a link on the way leads: an error is kept (a run's
+// in serve's ledger), and once the link moves, what it led to can no longer
+// be told from any other text, to keep it from a reader who may not read it.
 func inside(root, version string) error {
 	at, err := filepath.EvalSymlinks(version)
 	if err != nil {
-		return err
+		return saidAs(err, version)
 	}
 	if !within(root, at) {
 		return fmt.Errorf("%s: a version is a directory in the history, not a link to elsewhere", version)
@@ -93,15 +96,31 @@ func inside(root, version string) error {
 	// The version as it is, not the link to it: WalkDir doesn't walk
 	// through a link, and what is behind one would go unchecked.
 	return filepath.WalkDir(at, func(path string, d fs.DirEntry, err error) error {
-		if err != nil || d.Type()&fs.ModeSymlink == 0 {
-			return err
+		given := version
+		if rel, e := filepath.Rel(at, path); e == nil {
+			given = filepath.Join(version, rel)
+		}
+		if err != nil {
+			return saidAs(err, given)
+		}
+		if d.Type()&fs.ModeSymlink == 0 {
+			return nil
 		}
 		to, err := filepath.EvalSymlinks(path)
 		if err != nil || !within(at, to) {
-			return fmt.Errorf("%s: a link to outside its version: a version holds its rule files", path)
+			return fmt.Errorf("%s: a link to outside its version: a version holds its rule files", given)
 		}
 		return nil
 	})
+}
+
+// saidAs is err, of a file, naming it as path.
+func saidAs(err error, path string) error {
+	var pe *fs.PathError
+	if errors.As(err, &pe) {
+		return &fs.PathError{Op: pe.Op, Path: path, Err: pe.Err}
+	}
+	return err
 }
 
 // within reports whether path is dir or below it.

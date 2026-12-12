@@ -2,6 +2,7 @@ package serve
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"net/http"
@@ -390,6 +391,113 @@ func TestRunsUnreachedAnAdminsToRead(t *testing.T) {
 		c := context.WithValue(ctx, agentErrors{}, s.errorsFor(admin))
 		if _, _, err := tool(c, nil, struct{}{}); err == nil || strings.Contains(err.Error(), "store-db") != want {
 			t.Errorf("an agent for an admin %v: %v", admin, err)
+		}
+	}
+}
+
+// TestDroppedAnAdminsToRead: a connection to the ledger that failed once
+// made names the server's address, or says what the server said: the
+// status banner, the runs, the incidents file's row, a page refused for
+// it and a tool's error say it to an admin alone, as a connection that was
+// never made. What a statement is refused for is said as it was.
+func TestDroppedAnAdminsToRead(t *testing.T) {
+	parallel(t)
+	ctx := context.Background()
+	for name, c := range map[string]struct {
+		why    error
+		hidden bool
+	}{
+		"never made":  {fmt.Errorf("%w: dialing db.example:5432: refused", ledger.ErrConnect), true},
+		"reset":       {fmt.Errorf("%w: read tcp 10.0.0.9:40000->db.example:5432: read: connection reset by peer", ledger.ErrDropped), true},
+		"ended":       {fmt.Errorf("%w: FATAL: db.example is shutting down (SQLSTATE 57P01)", ledger.ErrDropped), true},
+		"a statement": {errors.New("ERROR: the key db.example is taken (SQLSTATE 23505)"), false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := criteriaServer(t, true, nil)
+			why := fmt.Errorf("recording a run: %w", c.why)
+			if err := s.l.AddRun(ctx, ledger.Run{Kind: "hourly", Started: s.now(), Finished: s.now(), From: s.now().Add(-time.Hour), To: s.now(), Error: why.Error()}); err != nil {
+				t.Fatal(err)
+			}
+			s.fail("the ledger", why)
+			s.sources.Lock()
+			s.sources.fileFailed, s.sources.fileErr = s.now().Add(time.Second), why.Error()
+			s.sources.Unlock()
+			h := s.Handler()
+			for _, p := range []string{"/runs", "/api/v1/runs", "/", "/sources", "/settings?tab=status"} {
+				for who, reads := range map[string]bool{"carl@example.com": !c.hidden, "bo@example.com": !c.hidden, "ana@example.com": true} {
+					code, body := askAs(t, h, http.MethodGet, p, nil, who, "same-origin")
+					if code == http.StatusOK && strings.Contains(body, "db.example") != reads {
+						t.Errorf("%s, %s: says the server %v, want %v", who, p, !reads, reads)
+					}
+				}
+			}
+			for who, reads := range map[string]bool{"carl@example.com": !c.hidden, "ana@example.com": true} {
+				w := httptest.NewRecorder()
+				r := httptest.NewRequest(http.MethodGet, "/api/v1/runs", nil)
+				r.Header.Set("X-Forwarded-Email", who)
+				s.oops(w, r, why)
+				if strings.Contains(w.Body.String(), "db.example") != reads {
+					t.Errorf("%s, a request that failed: %s", who, w.Body)
+				}
+			}
+			if got := s.errorsFor(false)(why); strings.Contains(got.Error(), "db.example") == c.hidden {
+				t.Errorf("an agent for a viewer: %v", got)
+			}
+		})
+	}
+}
+
+// TestRunsMovedLinkAnAdminsToRead: a run that failed to read a history
+// behind a link names the path serve was given, never where the link led,
+// so that once it is moved a reader below admin is still told nothing of
+// either.
+func TestRunsMovedLinkAnAdminsToRead(t *testing.T) {
+	parallel(t)
+	ctx := context.Background()
+	root := t.TempDir()
+	before, after := filepath.Join(root, "checkout-before"), filepath.Join(root, "checkout-after")
+	for _, d := range []string{before, after} {
+		if err := os.MkdirAll(filepath.Join(d, "20261001T100000Z"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink("gone.yaml", filepath.Join(before, "20261001T100000Z", "a.yaml")); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(root, "rules.history")
+	if err := os.Symlink(before, link); err != nil {
+		t.Fatal(err)
+	}
+	s := criteriaServer(t, true, nil)
+	s.cfg.RulesHistory = link
+	_, failed := rules.History(link)
+	if failed == nil {
+		t.Fatal("read")
+	}
+	if err := s.l.AddRun(ctx, ledger.Run{Kind: "hourly", Started: s.now(), Finished: s.now(), From: s.now().Add(-time.Hour), To: s.now(), Error: failed.Error()}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(link); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(after, link); err != nil {
+		t.Fatal(err)
+	}
+	h := s.Handler()
+	for _, p := range []string{"/runs", "/api/v1/runs"} {
+		for _, who := range []string{"carl@example.com", "bo@example.com"} {
+			_, body := askAs(t, h, http.MethodGet, p, nil, who, "same-origin")
+			for _, name := range []string{"checkout-before", "rules.history"} {
+				if strings.Contains(body, name) {
+					t.Errorf("%s, %s: says %s", who, p, name)
+				}
+			}
+			if !strings.Contains(body, "a.yaml: a link to outside its version") {
+				t.Errorf("%s, %s: doesn't say what failed", who, p)
+			}
+		}
+		if _, body := askAs(t, h, http.MethodGet, p, nil, "ana@example.com", "same-origin"); !strings.Contains(body, filepath.Join(link, "20261001T100000Z", "a.yaml")) {
+			t.Errorf("%s: an admin doesn't read the path given", p)
 		}
 	}
 }

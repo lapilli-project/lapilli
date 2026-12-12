@@ -1327,7 +1327,8 @@ const (
 )
 
 // unreachedText is why the ledger's database can't be reached, as it is
-// said to anyone but an admin.
+// said to anyone but an admin: that no connection was made, or that one
+// failed once made.
 const unreachedText = "can't reach the ledger's database; an admin sees why"
 
 // stoppedText is what a request is answered when its context ended before
@@ -1335,10 +1336,13 @@ const unreachedText = "can't reach the ledger's database; an admin sees why"
 // away is answered so too, read by no one.
 const stoppedText = "stopped before it was done: try again"
 
-// unreached reports whether a status error is that the ledger's database
-// couldn't be reached (ledger.ErrConnect): told by its text, as the leader
-// shares its status with the other replicas.
-func unreached(err string) bool { return strings.Contains(err, ledger.ErrConnect.Error()) }
+// unreached reports whether an error is that the ledger's database couldn't
+// be reached (ledger.ErrConnect), or that a connection to it failed once
+// made (ledger.ErrDropped): told by its text, as a run keeps its error and
+// the leader shares its status with the other replicas.
+func unreached(err string) bool {
+	return strings.Contains(err, ledger.ErrConnect.Error()) || strings.Contains(err, ledger.ErrDropped.Error())
+}
 
 // oops answers with an error, as a page or as JSON.
 func (s *Server) oops(w http.ResponseWriter, r *http.Request, err error) {
@@ -1381,7 +1385,7 @@ func (s *Server) oops(w http.ResponseWriter, r *http.Request, err error) {
 	if errors.As(err, new(notLetIn)) {
 		text = func(lang string) string { return tr(lang, notLetInText, s.user(r)) }
 	}
-	if errors.Is(err, ledger.ErrConnect) && s.role(r) != admin {
+	if unreached(err.Error()) && s.role(r) != admin {
 		// Where the ledger's database is, and as whom serve connects, are
 		// an admin's to read, as in the status banner.
 		text = func(lang string) string { return tr(lang, unreachedText) }

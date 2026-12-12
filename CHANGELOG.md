@@ -1245,6 +1245,21 @@ Before upgrading:
   pipeline file or the scripts are the pull request's own, it can change them
   too: the fix helps where they are fetched at a tag and the pipeline is held
   elsewhere.
+- **A reader below admin could still be told two things of where serve
+  runs** (affected: 0.57.0 to 0.75.6; Low). A run that failed reading
+  `--rules-history` behind a link (a symlink) named where the link led, and
+  once the link was moved, `/runs`, its API, the overview and MCP said that
+  path to anyone. Such an error now names the path as serve, or
+  `lapilli verdict --rules-history`, was given it, to an admin too. And a
+  connection to a Postgres ledger that failed after it was made (a reset,
+  the server or a pooler ending it) was said as it came, with the server's
+  address or what the server answered, in the status line, run history, the
+  Settings page's sources, a failed request and a tool's error: it is now
+  said as a connection never made is, to an admin alone, who reads "the
+  connection to the ledger's database failed" and why. A connection never
+  made is also kept from a reader below admin in the Settings page's
+  sources, where it wasn't. What a run kept before the upgrade is shown as
+  it was kept.
 
 ## [0.75.6] - 2026-12-05
 
