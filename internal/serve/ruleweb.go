@@ -752,7 +752,7 @@ func (s *Server) marks(ctx context.Context, v *ruleView, vs []version, own map[s
 		if i := slices.IndexFunc(ver.Rules, func(x rules.Rule) bool { return x.Name == v.Name }); i >= 0 {
 			cur = &ver.Rules[i]
 		}
-		if k > 0 && (cur == nil) != (last == nil) || cur != nil && last != nil && cur.Whole() != last.Whole() {
+		if k > 0 && (cur == nil) != (last == nil) || cur != nil && last != nil && cur.Exactly() != last.Exactly() {
 			if i := int(s.l.Day(ver.Since) - first); i >= 0 && i < len(days) && !ver.Since.Before(from) {
 				days[i].Changed = true
 			}

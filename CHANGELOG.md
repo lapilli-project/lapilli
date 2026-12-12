@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.76.0] - 2026-12-12
+
 Backtests that say more of what they found. How much room a catch had: how
 far a rule's `for` or number could move and still catch the incident
 (`--room`), in a pull request's backtest too, failing it on little room when
@@ -250,6 +252,11 @@ Before upgrading:
   the JSON instead, whose fields keep their meaning.
 - A team's overview and digest count the impact windows to decide of the
   incidents the team owns, not all teams'.
+- A job that ran a backtest recipe or the action while a directory of the
+  checkout, an empty or a relative entry was on its `PATH` (0.32.0 to 0.75.6,
+  every host: see Fixed (security) below) may have had its token read by a
+  program of a pull request: replace the token you gave the recipe, and keep
+  `safe-path.sh` beside `lib.sh` and the host's script.
 
 ### Added
 
@@ -263,8 +270,10 @@ Before upgrading:
   lapilli takes one file. `incidents-token` is the tool's token, a `secrets.` value: masked (each
   line, `%` escaped), written to a file of mode 0600, given to the recipe as
   its `*_TOKEN_FILE`, in a step of its own that ends before any file or
-  command of the pull request's is read or run, so that no process of the
-  backtest has it in an environment or a file (not from all code in the job:
+  command of the pull request's is read or run, under `/bin/sh` and with a
+  `PATH` rebuilt first, by builtins, without the checkout's directories (as
+  the recipes' scripts do, in Fixed (security) below), so that no process of
+  the backtest has it in an environment or a file (not from all code in the job:
   give a backtest whose `render` runs the repository's scripts a job of its
   own); a cancelled job removes it; a pull request from a fork, which gets no
   secrets, fails with a message and runs nothing (the `github` recipe,
@@ -1239,6 +1248,110 @@ Before upgrading:
   `lapilli serve` already kept with a selector found by none looks for it
   once more from where the data begins, after the upgrade, without the
   signal being read again ([docs/numbers.md](docs/numbers.md#no-record)).
+
+### Fixed (security)
+
+- **A changed Grafana rule could be taken for the same, and a pull request's
+  backtest skip it** (affected: `lapilli verdict --compare` from 0.4.0,
+  `lapilli serve`'s MCP `compare` from 0.13.0 and its pull request
+  backtest from 0.61.0, through 0.75.6). Whether a Grafana rule
+  changed was decided by a hash of the rule as `fmt` prints it, which prints
+  `true` and `"true"` alike and doesn't quote a string, so a string could
+  swallow the next key: `instant: true` made `instant: "true"`, or
+  `{expr: "E #", instant: true}` made `{expr: "E # instant:true"}`, left the
+  rule the same, though Lapilli's own reading of it and Grafana's changed,
+  and nothing was backtested. A rule is told changed by a hash of how it is
+  written now, each value with its type and each string quoted, in
+  `--compare`, in serve's backtest port and its MCP `compare`, and where
+  serve tells a new version of a rule (its versions, its rule page, the
+  sweep of a changed number). The same was true of a Grafana recording
+  rule (from 0.75.3, which first compared them), whose queries were
+  hashed as `fmt` prints them too, so `instant: true` made `"true"` was
+  "nothing to replay", and of the labels of any rule, whose key writes
+  `name=value` with nothing escaped (from 0.4.0 for an alert rule, 0.32.0
+  for a recording rule): `severity: "page=no"` made `"severity=page": "no"`,
+  or a NUL in a value, was the same rule. Both are told apart now, a
+  recording rule by the same hash of how it is written and any rule by
+  its labels written with escapes, only when a label has a `=` in its name
+  or a NUL in it, so no other rule's key changes. Nothing a ledger keeps
+  changes: a rule's key, its versions' digests and its proposals' hashes
+  are as they were, so no history splits on upgrade; a version of a rule
+  that differs from the one before only by such a change is a new version
+  from now on, where it was not one. What serve keeps of a checked
+  expectation is the key of the rule's version: one on a Grafana rule is
+  judged again once after the upgrade, and a catch whose rule is changed
+  only in how it is written is judged again, as one on any rule changed is.
+- **A chain of math steps that pair nothing was not held to the bound**
+  (affected: 0.1.0 through 0.75.6;
+  `lapilli serve`'s MCP `compare` and its hourly replay of the rules in
+  effect have no cap on a rule's size). The bound on one evaluation's math
+  counted the items joins make; `abs()`, a negation, a threshold and a
+  reduce each copied their whole input without being counted, so a chain of
+  2,000 `abs()` steps over 5,000 series made ten million items against a
+  bound of one million, and was replayed, at 323 MB. Each such step is
+  counted by the items it makes, before it makes them, against the same
+  bound, and the chain is refused with the message the joins give. So was a
+  Grafana classic-conditions step (from 0.26.0): each condition made maps of
+  its queries' series and a number for each, uncounted and once for every
+  condition, so 2,000 conditions over 1,000 series made two million items
+  against a bound of 100,000, and 730 MB in one evaluation. Each query's
+  series are mapped once for the evaluation, and what a condition makes is
+  counted before it is made.
+- **The GitHub, GitLab, Bitbucket, Azure DevOps and Gitea recipes, and the
+  GitHub action's backtest step, ran git, curl, jq and the rest from the
+  job's `PATH` with the job's token in reach** (affected: 0.32.0 to 0.75.6,
+  all five hosts; 0.31.1 and before have none of them). A job that put a
+  directory of the checkout on `PATH`, or had an empty or a relative entry in
+  it, let a pull request's own `jq`, `curl`, `git`, `mktemp`, `sed` or
+  `dirname` run with the token file named, and with the token in the
+  environment where the job kept it there (the action's `LAPILLI_INPUT_TOKEN`,
+  GitLab's `CI_JOB_TOKEN`, a Bitbucket or Gitea `$BACKTEST_TOKEN`), and read
+  it: the token you gave the recipe, with all its scopes (GitLab's `api`,
+  Gitea's and Forgejo's `write:repository` with `STATUS`, which can write to
+  the repository, not only comment), and the rest of the job's environment,
+  whatever else it holds. It needs a step before this one that puts a
+  directory the pull request writes on `PATH` (a `GITHUB_PATH` or a
+  `prependpath` line, a variable `PATH`, a cache restored under the checkout),
+  or a `PATH` with an empty or a relative entry. The scripts now make `PATH`
+  safe first, by builtins (`safe-path.sh`, which a host's script finds beside
+  it and says so when it doesn't): no empty or relative entry, no directory
+  that is, or is under, the checkout by identity (the CI's variable for it;
+  and, where the job is in none, the nearest directory above it with a `.git`
+  that is a directory), so a link, a firmlink or a letter case of it doesn't
+  get past, nor does a link of the checkout that leads out of it. The action's
+  step runs under `/bin/sh -e {0}`, by its path, as a `sh` that `PATH` finds
+  would run the pull request's own. `RENDER` and `RENDER_PREPARE` already ran
+  without the job's tokens in their environment; they run with the `PATH` the
+  job had, as the repository's own commands are meant to, and without
+  `GH_ENTERPRISE_TOKEN` and the incident tool's variables either. To upgrade:
+  keep `safe-path.sh` beside `lib.sh` and the host's script where you keep a
+  copy, run them as `/bin/sh ci/backtest/HOST.sh`, write the commands that
+  make the token's file before the script as `command -p mktemp` and
+  `command -p rm` (the examples do), and where the job needs a tool that is
+  kept in the checkout, install it elsewhere. Where a job had a checkout
+  directory, an empty or a relative entry on `PATH` while it ran a version
+  before this, replace the token you gave the recipe. Where you can't
+  upgrade, give the job a `PATH` of absolute directories outside the checkout
+  before it runs the script, and don't put what a pull request writes on it.
+  Not seen: a program reached by a link kept outside the checkout. Where the
+  pipeline file or the scripts are the pull request's own, it can change them
+  too: the fix helps where they are fetched at a tag and the pipeline is held
+  elsewhere.
+- **A reader below admin could still be told two things of where serve
+  runs** (affected: 0.57.0 to 0.75.6; Low). A run that failed reading
+  `--rules-history` behind a link (a symlink) named where the link led, and
+  once the link was moved, `/runs`, its API, the overview and MCP said that
+  path to anyone. Such an error now names the path as serve, or
+  `lapilli verdict --rules-history`, was given it, to an admin too. And a
+  connection to a Postgres ledger that failed after it was made (a reset,
+  the server or a pooler ending it) was said as it came, with the server's
+  address or what the server answered, in the status line, run history, the
+  Settings page's sources, a failed request and a tool's error: it is now
+  said as a connection never made is, to an admin alone, who reads "the
+  connection to the ledger's database failed" and why. A connection never
+  made is also kept from a reader below admin in the Settings page's
+  sources, where it wasn't. What a run kept before the upgrade is shown as
+  it was kept.
 
 ## [0.75.6] - 2026-12-05
 

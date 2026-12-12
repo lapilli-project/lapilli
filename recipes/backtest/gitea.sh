@@ -34,7 +34,18 @@
 # (ACTIONS_ID_TOKEN_REQUEST_URL). Gitea Actions gives no ID token: a plain
 # token, LAPILLI_SERVE_TOKEN_FILE.
 recipe=gitea.sh
-here=$(dirname "$0")
+# Where this file is, by builtins alone, and PATH made safe before a program
+# runs with the job's token in reach (safe-path.sh): no empty, relative or
+# checkout directory, which a pull request's jq, curl or git could be in.
+# What RENDER and RENDER_PREPARE run is given the PATH the job had
+# (LAPILLI_RENDER_PATH): the repository's own commands are theirs to run.
+case $0 in */*) here=${0%/*} ;; *) here=. ;; esac
+here=$(CDPATH= cd -- "$here" && pwd -P)
+[ -r "$here/safe-path.sh" ] || { echo "$recipe: safe-path.sh is missing beside it: keep it with lib.sh and this script (recipes/backtest/README.md)" >&2; exit 1; }
+[ -n "${LAPILLI_RENDER_PATH+x}" ] || LAPILLI_RENDER_PATH=$PATH
+export LAPILLI_RENDER_PATH
+# shellcheck source=/dev/null
+. "$here/safe-path.sh"
 # Forgejo's ID token is asked of Actions (lib.sh's actions_token). Its
 # runner, act's, reads ::add-mask:: as GitHub's does, but the token isn't
 # masked here (ci_masks isn't github): nothing the recipe runs prints it,

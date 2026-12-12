@@ -92,7 +92,7 @@ func RecordingChanges(was, is []rules.Recording) []RecordingChange {
 		m := map[id][]string{}
 		for _, r := range rs {
 			k := id{r.Record, r.Group}
-			m[k] = append(m[k], r.Key())
+			m[k] = append(m[k], r.Exactly())
 		}
 		for k := range m {
 			slices.Sort(m[k])

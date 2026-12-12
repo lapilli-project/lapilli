@@ -107,6 +107,12 @@ type Rule struct {
 	UID string
 	// Digest, for a Grafana rule, changes when anything in the rule does.
 	Digest string
+	// Exact, for a Grafana rule, is a hash of the rule as it is written,
+	// with each value's type and every string quoted, so that two rules
+	// written differently in any way differ (Digest, which is kept in a
+	// Key, prints values as fmt does and cannot tell true from "true").
+	// Exactly says whether a rule changed; it is not in Key or Whole.
+	Exact string
 	// Fingerprint, for a Grafana rule, changes when what Grafana starts
 	// its alerts afresh on does: not, for one, its annotations.
 	Fingerprint string
@@ -443,6 +449,77 @@ func (r Rule) Whole() string {
 	w := r
 	w.Labels, w.GroupLabels = r.AlertLabels(), nil
 	return w.Key() + fmt.Sprintf(" limit %d", r.Limit)
+}
+
+// Exactly is Whole and, for a Grafana rule, Exact: what tells a rule that
+// changed from the same one. Whole stays what a ledger keeps, so that no
+// history is split by it; this is what decides whether a rule is to be
+// backtested, or is a new version, because it is not the one before.
+func (r Rule) Exactly() string {
+	k := r.Whole() + oddLabels(r.AlertLabels())
+	if r.Exact == "" {
+		return k
+	}
+	return k + "\x00exact " + r.Exact
+}
+
+// oddLabels is "" for labels whose LabelKey cannot be the same as another
+// set's, and otherwise an escaped form of them (sse.PairKey): LabelKey
+// writes name=value and a NUL unescaped, so a NUL, or a "=" in a name, lets
+// two sets of labels pass for one (severity: "page=no" for "severity=page":
+// "no"). Labels with none keep the Key and Exactly they always had.
+func oddLabels(l map[string]string) string {
+	for k, v := range l {
+		if strings.ContainsAny(k, "=\x00") || strings.Contains(v, "\x00") {
+			return "\x00labels " + sse.PairKey(l)
+		}
+	}
+	return ""
+}
+
+// Exactly is Key and, for a Grafana rule, Exact (with escaped labels where
+// they need it), as Rule.Exactly is for a rule: what tells a recording rule
+// that changed from the same one. Nothing keeps it, so it may change.
+func (r Recording) Exactly() string {
+	k := r.Key() + oddLabels(r.Labels)
+	if r.Exact == "" {
+		return k
+	}
+	return k + "\x00exact " + r.Exact
+}
+
+// canonical writes v as bytes that differ for any two values that differ in
+// type or content: a map's keys in order, every string quoted, every other
+// value with its type.
+func canonical(v any, b []byte) []byte {
+	switch x := v.(type) {
+	case nil:
+		return append(b, "null;"...)
+	case string:
+		return strconv.AppendQuote(append(b, 's'), x)
+	case bool:
+		return fmt.Appendf(b, "b%t;", x)
+	case map[string]any:
+		b = fmt.Appendf(b, "m%d{", len(x))
+		for _, k := range slices.Sorted(maps.Keys(x)) {
+			b = canonical(x[k], strconv.AppendQuote(b, k))
+		}
+		return append(b, '}')
+	case map[any]any:
+		m := make(map[string]any, len(x))
+		for k, e := range x {
+			m[fmt.Sprintf("%T:%v", k, k)] = e
+		}
+		return canonical(m, b)
+	case []any:
+		b = fmt.Appendf(b, "l%d[", len(x))
+		for _, e := range x {
+			b = canonical(e, b)
+		}
+		return append(b, ']')
+	default:
+		return fmt.Appendf(b, "%T:%q;", x, fmt.Sprint(x))
+	}
 }
 
 // AlertLabels are the labels a rule's alerts carry: its group's, which its
@@ -1126,6 +1203,11 @@ type Recording struct {
 	// Off is a recording rule turned off: in Azure, not enabled; in
 	// Grafana, paused. It records nothing.
 	Off bool
+	// Exact, for a Grafana rule, is a hash of the rule's queries and what
+	// it records, as they are written, with every value's type and every
+	// string quoted (Expr prints them as fmt does, and cannot tell true
+	// from "true"). Exactly says whether a rule changed; it is not in Key.
+	Exact string
 	// From is the language it is written in, or where it is kept, when
 	// that isn't PromQL in a Prometheus rule group: RecordedLogQL,
 	// RecordedGrafana. It isn't in Key.
@@ -1818,7 +1900,8 @@ func grafana(ctx context.Context, doc map[string]any, rec *[]Recording) ([]Rule,
 					what := fmt.Sprint(map[string]any{"data": written["data"], "record": record})
 					paused, _ := rm["isPaused"].(bool)
 					*rec = append(*rec, Recording{Record: provisioned(record["metric"]), Group: group, Labels: labels(rm["labels"]),
-						Expr: fmt.Sprintf("%x", sha256.Sum256([]byte(what))), Interval: interval, Off: paused, From: RecordedGrafana})
+						Expr: fmt.Sprintf("%x", sha256.Sum256([]byte(what))), Interval: interval, Off: paused, From: RecordedGrafana,
+						Exact: fmt.Sprintf("%x", sha256.Sum256(canonical(map[string]any{"data": written["data"], "record": record}, nil)))})
 				}
 				continue
 			}
@@ -1828,6 +1911,7 @@ func grafana(ctx context.Context, doc map[string]any, rec *[]Recording) ([]Rule,
 				Says: annotated(rm["annotations"], TemplateGrafana), Folder: folder, Receiver: str(ns["receiver"]), Notify: notifySettings(ns),
 				// fmt prints maps in key order, so this is the same for the same rule.
 				Digest: fmt.Sprintf("%x", sha256.Sum256([]byte(fmt.Sprint(written)))),
+				Exact:  fmt.Sprintf("%x", sha256.Sum256(canonical(written, nil))),
 			}
 			if rule.Name == "" {
 				rule.Name = str(rm["uid"])

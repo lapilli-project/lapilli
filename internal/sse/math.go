@@ -426,6 +426,9 @@ func (u unaryOp) eval(refs func(string) (Set, bool), run *Run) (Set, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := run.chargeStep(u, len(in)); err != nil {
+		return nil, err
+	}
 	out := make(Set, len(in))
 	f := func(x float64) float64 { return unary(u.op, x) }
 	for i, it := range in {
@@ -454,6 +457,9 @@ func (c call) Eval(refs func(string) (Set, bool)) (Set, error) { return c.eval(r
 func (c call) eval(refs func(string) (Set, bool), run *Run) (Set, error) {
 	in, err := c.arg.eval(refs, run)
 	if err != nil {
+		return nil, err
+	}
+	if err := run.chargeStep(c, len(in)); err != nil {
 		return nil, err
 	}
 	out := make(Set, len(in))

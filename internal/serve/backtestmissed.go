@@ -170,7 +170,7 @@ type aloneText struct {
 func aloneTextOf(r rules.Rule) aloneText {
 	text, ok := r.Parsed()
 	if !ok {
-		text = r.Whole()
+		text = r.Exactly()
 	}
 	return aloneText{sum: sha256.Sum256([]byte(text)), reach: r.For + r.KeepFiringFor + max(r.Interval, time.Minute)}
 }
@@ -180,7 +180,7 @@ func aloneTextOf(r rules.Rule) aloneText {
 type aloneTexts map[[sha256.Size]byte]aloneText
 
 func (m aloneTexts) of(r rules.Rule) aloneText {
-	k := sha256.Sum256([]byte(fmt.Sprintf("%s\x00%q\x00%t", r.Whole(), r.Cloud, r.Graph != nil)))
+	k := sha256.Sum256([]byte(fmt.Sprintf("%s\x00%q\x00%t", r.Exactly(), r.Cloud, r.Graph != nil)))
 	t, ok := m[k]
 	if !ok {
 		t = aloneTextOf(r)

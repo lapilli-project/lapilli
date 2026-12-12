@@ -1004,7 +1004,7 @@ elif [ -z "${LAPILLI:-}" ]; then
   fi
 fi
 for tool in git curl jq tar; do
-  command -v "$tool" >/dev/null 2>&1 || { say "$tool isn't installed: the recipe needs sh, git, curl, jq and tar"; exit 1; }
+  command -v "$tool" >/dev/null 2>&1 || { say "$tool isn't installed: the recipe needs sh, git, curl, jq and tar (a directory of the checkout, an empty or a relative entry is left out of PATH here, so one kept there isn't found: install it elsewhere)"; exit 1; }
 done
 if [ -n "$serve" ] && ! command -v cmp >/dev/null 2>&1; then
   say "cmp isn't installed: through lapilli serve, the recipe needs it too (diffutils, or busybox's)"
@@ -1059,7 +1059,7 @@ if [ -n "${PROMTOOL:-}" ]; then
     -*) say "PROMTOOL $PROMTOOL: want promtool's path, or its name on PATH"; exit 1 ;;
   esac
   if ! promtool=$(command -v -- "$PROMTOOL" 2>/dev/null) || [ -z "$promtool" ] || [ ! -f "$promtool" ] || [ ! -x "$promtool" ]; then
-    say "PROMTOOL $PROMTOOL: no such program here: install promtool first, or give its path"
+    say "PROMTOOL $PROMTOOL: no such program here (a directory of the checkout, an empty or a relative entry is left out of PATH, so one kept there isn't found): install promtool first, or give its path"
     exit 1
   fi
   case $promtool in /*) ;; *) promtool=$here_now/$promtool ;; esac
@@ -1836,7 +1836,9 @@ expect_tree() {
 # to (a report of the pull request's own made to look like Lapilli's, a
 # summary filled to its 1 MiB, a fence left open before the report); REPO
 # is the clone. It runs what the pull request holds, with the job's
-# rights: a command that looks for those files can still find them.
+# rights: a command that looks for those files can still find them. It runs
+# with the PATH the job had (LAPILLI_RENDER_PATH, as github.sh found it
+# before making its own safe), as the repository's own commands are meant to.
 in_tree() {
   mkdir -p "$tmp/$1-home"
   (cd "$tmp/$1" && env -u GITHUB_TOKEN_FILE -u GITLAB_TOKEN_FILE -u BITBUCKET_TOKEN_FILE -u AZURE_DEVOPS_TOKEN_FILE \
@@ -1844,7 +1846,8 @@ in_tree() {
     -u GITEA_TOKEN_FILE -u LAPILLI_INPUT_TOKEN -u LAPILLI_ID_TOKEN -u LAPILLI_SERVE_TOKEN_FILE -u GITHUB_TOKEN -u GH_TOKEN -u GITEA_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_TOKEN \
     -u ACTIONS_ID_TOKEN_REQUEST_URL -u ACTIONS_RUNTIME_TOKEN -u CI_JOB_TOKEN -u CI_JOB_JWT -u CI_JOB_JWT_V1 -u CI_JOB_JWT_V2 \
     -u CI_REGISTRY_PASSWORD -u CI_DEPLOY_PASSWORD -u CI_REPOSITORY_URL -u CI_DEPENDENCY_PROXY_PASSWORD -u CI_BUILD_TOKEN \
-    -u SYSTEM_ACCESSTOKEN -u BITBUCKET_STEP_OIDC_TOKEN HOME="$tmp/$1-home" REPO="$clone" sh -c "$2")
+    -u SYSTEM_ACCESSTOKEN -u BITBUCKET_STEP_OIDC_TOKEN -u GH_ENTERPRISE_TOKEN -u INCIDENTS_TOKEN -u INCIDENTS_JOB_TOKEN -u INCIDENTS_FROM_FILE \
+    HOME="$tmp/$1-home" PATH="${LAPILLI_RENDER_PATH:-$PATH}" REPO="$clone" sh -c "$2")
 }
 
 # render SIDE WHAT: RENDER_PREPARE, then RENDER, in $tmp/SIDE, what RENDER

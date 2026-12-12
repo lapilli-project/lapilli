@@ -376,6 +376,14 @@ func (p *pairedHolder) reduce(rd *rules.Reduce, g *rules.Graph, at time.Time, ru
 		case isStep && st.Threshold != nil:
 			th := st.Threshold
 			in := series(th.Input)
+			// Each item it makes is counted against the bound, as a
+			// threshold's are at the replay's step; its points also, below.
+			if err := run.Charge(len(in), "threshold "+ref, len(in)); err != nil {
+				if inner == nil {
+					inner = err
+				}
+				return nil
+			}
 			for _, it := range in {
 				if it.Pts == nil {
 					s = append(s, sse.Item{Labels: it.Labels, Key: it.Key, V: th.Value(it.V)})
@@ -408,6 +416,9 @@ func (p *pairedHolder) reduce(rd *rules.Reduce, g *rules.Graph, at time.Time, ru
 	in := series(rd.Input)
 	if inner != nil {
 		return nil, inner
+	}
+	if err := run.Charge(len(in), "reduce of "+rd.Input, len(in)); err != nil {
+		return nil, err
 	}
 	var out sse.Set
 	for _, it := range in {

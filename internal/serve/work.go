@@ -1575,7 +1575,7 @@ func (s *Server) wholeAsLatest(ctx context.Context, latest ledger.Version, docs 
 		var was, is []rules.Rule
 		if was, err = rules.FromDocs(full.Docs); err == nil {
 			if is, err = rules.FromDocs(docs); err == nil {
-				return sumOf(s.matching(was), rules.Rule.Whole) == sumOf(s.matching(is), rules.Rule.Whole)
+				return sumOf(s.matching(was), rules.Rule.Exactly) == sumOf(s.matching(is), rules.Rule.Exactly)
 			}
 		}
 	}

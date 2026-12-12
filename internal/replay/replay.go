@@ -620,7 +620,7 @@ func identity(r rules.Rule, dups map[string]int) string {
 
 func same(a, b rules.Rule) bool {
 	return a.Expr == b.Expr && a.For == b.For && a.KeepFiringFor == b.KeepFiringFor && a.Interval == b.Interval && a.QueryOffset == b.QueryOffset &&
-		a.Digest == b.Digest && a.Unsupported == b.Unsupported
+		a.Digest == b.Digest && a.Exact == b.Exact && a.Unsupported == b.Unsupported
 }
 
 // replayRun replays one run of stints and says why it couldn't, if it
@@ -1805,7 +1805,14 @@ func evaluate(ctx context.Context, h History, r rules.Rule, from, to time.Time, 
 					// evaluator alone. A threshold that isn't the condition
 					// can't have an unloadEvaluator (the rule isn't replayed).
 					unload := st.Threshold.Unload != nil && ref == g.Cond && held != nil
-					for _, it := range eval(st.Threshold.Input) {
+					in := eval(st.Threshold.Input)
+					if err := run.Charge(len(in), "threshold "+ref, len(in)); err != nil {
+						if failed == nil {
+							failed = fmt.Errorf("at %s, %w", at.UTC().Format(time.RFC3339), err)
+						}
+						break
+					}
+					for _, it := range in {
 						// A value of none stays none through either evaluator
 						// (ThresholdCommand.Execute); NaN fails the evaluator, so
 						// it passes inverted.
@@ -1841,8 +1848,16 @@ func evaluate(ctx context.Context, h History, r rules.Rule, from, to time.Time, 
 					}
 				case st.Reduce != nil && st.Reduce.Window == 0:
 					// Grafana passes a number through a reduce, whatever
-					// the reducer: only its mode maps it.
-					for _, it := range eval(st.Reduce.Input) {
+					// the reducer: only its mode maps it. Each item it makes
+					// is counted against the bound, as a reduce's are.
+					in := eval(st.Reduce.Input)
+					if err := run.Charge(len(in), "reduce "+ref, len(in)); err != nil {
+						if failed == nil {
+							failed = fmt.Errorf("at %s, %w", at.UTC().Format(time.RFC3339), err)
+						}
+						break
+					}
+					for _, it := range in {
 						if v, ok := passNumber(st.Reduce.Mode, st.Reduce.Replace, it.V); ok {
 							s = append(s, sse.Item{Labels: it.Labels, Key: it.Key, V: v})
 						}
@@ -1852,7 +1867,14 @@ func evaluate(ctx context.Context, h History, r rules.Rule, from, to time.Time, 
 					if past[ref] == nil {
 						past[ref] = map[string][]point{}
 					}
-					for _, it := range eval(rd.Input) {
+					in := eval(rd.Input)
+					if err := run.Charge(len(in), "reduce "+ref, len(in)); err != nil {
+						if failed == nil {
+							failed = fmt.Errorf("at %s, %w", at.UTC().Format(time.RFC3339), err)
+						}
+						break
+					}
+					for _, it := range in {
 						k := it.Key
 						if k == "" {
 							k = key(it.Labels)
@@ -1870,7 +1892,7 @@ func evaluate(ctx context.Context, h History, r rules.Rule, from, to time.Time, 
 					}
 				case st.Classic != nil:
 					var err error
-					if s, err = classicAt(ctx, h, r, st.Classic, at, eval, firsts); err != nil && failed == nil {
+					if s, err = classicAt(ctx, h, r, st.Classic, at, eval, firsts, run); err != nil && failed == nil {
 						failed = err
 					}
 				default:
@@ -2161,23 +2183,48 @@ func before(ctx context.Context, h History, r rules.Rule, ref string, at time.Ti
 // with no labels, 1 when they hold, 0 when not, none when Grafana would say
 // there was no data; or, for c.Of, the value that condition compares.
 func classicAt(ctx context.Context, h History, r rules.Rule, c *rules.Classic, at time.Time, eval func(string) sse.Set,
-	firsts map[int]*windowFirsts) (sse.Set, error) {
+	firsts map[int]*windowFirsts, run *sse.Run) (sse.Set, error) {
 	var failed error
+	// What each query's series come to by labels, made once for the
+	// evaluation, whatever number of conditions read it.
+	byRef := map[string]map[string]float64{}
 	series := func(i int) []rules.Reduced {
+		if failed != nil {
+			return nil
+		}
 		cd := c.Conds[i]
+		// What a condition makes (a map of each of its queries' series, once
+		// each, and a reduced number for each of its own) is counted against
+		// the evaluation's bound before it is made, as any step's is.
+		charge := func(n int, what string) bool {
+			if err := run.Charge(n, "classic condition "+what, n); err != nil {
+				failed = fmt.Errorf("at %s, %w", at.UTC().Format(time.RFC3339), err)
+				return false
+			}
+			return true
+		}
 		byKey := func(ref string) map[string]float64 {
-			m := map[string]float64{}
-			if ref == "" {
+			if m, ok := byRef[ref]; ok || ref == "" {
 				return m
 			}
-			for _, it := range eval(ref) {
+			in := eval(ref)
+			if !charge(len(in), ref) {
+				return nil
+			}
+			m := make(map[string]float64, len(in))
+			for _, it := range in {
 				m[key(alertLabels(it.Labels))] = it.V
 			}
+			byRef[ref] = m
 			return m
 		}
 		values, oldest, points := byKey(cd.Value), byKey(cd.Oldest), byKey(cd.Points)
+		present := eval(cd.Present)
+		if failed != nil || !charge(len(present), cd.Present) {
+			return nil
+		}
 		var out []rules.Reduced
-		for _, it := range eval(cd.Present) {
+		for _, it := range present {
 			// The condition's own series (what Lapilli asks for of a
 			// reducer, which may drop a name another has) are matched by
 			// labels without the metric's name.

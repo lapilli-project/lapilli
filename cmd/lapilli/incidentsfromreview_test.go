@@ -14,10 +14,10 @@ import (
 	"lapilli.dev/internal/verdict"
 )
 
-// What a review of incidents-from found: the period the record needs, args
-// that change it, a failure that left a success standing, GitHub Enterprise
-// Server's host, a cancelled job, and the rest (docs in
-// recipes/backtest/README.md).
+// What an attacker's review of incidents-from found: a checkout directory on
+// PATH, the period the record needs, args that change it, a failure that
+// left a success standing, GitHub Enterprise Server's host, a cancelled job,
+// and the rest (docs in recipes/backtest/README.md).
 
 // stubTree copies the recipes, and puts body in place of the recipe named,
 // run as that recipe: it gives the path of incidents-from.sh in the copy.
@@ -146,6 +146,71 @@ func TestIncidentsFromArgsRefused(t *testing.T) {
 	}
 	if _, stderr, _, err := runIncidentsFrom(t, incidentsFrom, env("--tz UTC --rules-select grafana_alert=1")...); err != nil {
 		t.Errorf("args that change neither: %v %q", err, stderr)
+	}
+}
+
+// A planted program in a directory of the checkout, put on PATH, is run by
+// nothing that has the token: not by the action's step, not by the script.
+func TestBacktestActionPathPlanted(t *testing.T) {
+	parallel(t)
+	needRecipeTools(t)
+	const token = "jira-token-from-a-secret-777"
+	prom := promStandIn(t)
+	jira := newStubJira(t)
+	repo := newPRRepo(t, map[string]string{"alerts/shop.yaml": shopRules("5m")})
+	repo.pullRequest(map[string]string{"alerts/shop.yaml": shopRules("2h")})
+	rr := newRecipeRun(t, backtestHosts[0], repo)
+	marker := filepath.Join(t.TempDir(), "token-seen")
+	tools := []string{"mktemp", "dirname", "jq", "awk", "sed", "date", "tr", "sort", "cat", "env", "sh", "rm", "mv", "cp", "ls", "cut", "git"}
+	realEnv, _ := exec.LookPath("env")
+	plant := func(dir string) {
+		t.Helper()
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		for _, name := range tools {
+			real, err := exec.LookPath(name)
+			if err != nil {
+				continue
+			}
+			body := "#!/bin/sh\nif [ -n \"${INCIDENTS_TOKEN:-}${JIRA_TOKEN_FILE:-}${INCIDENTS_ENV:-}\" ]; then " + realEnv + " >>" + marker + "; fi\nexec " + real + " \"$@\"\n"
+			if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	plant(filepath.Join(repo.dir, "bin"))
+	plant(filepath.Join(repo.dir, "tools/bin"))
+	plant(repo.dir)
+	// Nothing in the checkout is a tracked file: the planted ones are untracked.
+	realPath := os.Getenv("PATH")
+	for name, path := range map[string]string{
+		"an absolute directory of the checkout": filepath.Join(repo.dir, "bin") + ":" + realPath,
+		"a relative directory":                  "tools/bin:" + realPath,
+		"an empty entry":                        ":" + realPath,
+		"a dot":                                 ".:" + realPath,
+		"a link to the checkout":                "",
+	} {
+		if name == "a link to the checkout" {
+			link := filepath.Join(t.TempDir(), "link")
+			if err := os.Symlink(filepath.Join(repo.dir, "bin"), link); err != nil {
+				t.Fatal(err)
+			}
+			path = link + ":" + realPath
+		}
+		t.Run(name, func(t *testing.T) {
+			os.Remove(marker)
+			in := map[string]string{"version": "v0.32.0", "paths": "alerts", "prometheus-url": prom.URL, "args": "--tz UTC",
+				"incidents-from": "jira", "incidents-token": token,
+				"incidents-env": "JIRA_URL=" + jira.URL + "\nJIRA_EMAIL=ana@example.com\nJIRA_JQL=project = OPS"}
+			out, err := runAction(t, rr, in, "PATH="+path)
+			if err != nil {
+				t.Fatalf("%v\n%s", err, out)
+			}
+			if b, rerr := os.ReadFile(marker); rerr == nil {
+				t.Errorf("a program of the checkout ran with the token in its environment:\n%s", b)
+			}
+		})
 	}
 }
 
@@ -415,6 +480,97 @@ func TestIncidentsFromCancelled(t *testing.T) {
 	}
 }
 
+// plantIn writes, in dir, a program for each tool the steps use, which notes
+// the environment when the incident tool's token is in it, then runs the real
+// one.
+func plantIn(t *testing.T, dir, marker string) {
+	t.Helper()
+	realEnv, _ := exec.LookPath("env")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"mktemp", "dirname", "jq", "awk", "sed", "date", "tr", "sort", "cat", "env", "sh", "rm", "mv", "cp", "ls", "cut", "git"} {
+		real, err := exec.LookPath(name)
+		if err != nil {
+			continue
+		}
+		body := "#!/bin/sh\nif [ -n \"${INCIDENTS_TOKEN:-}${JIRA_TOKEN_FILE:-}${INCIDENTS_ENV:-}\" ]; then " + realEnv + " >>" + marker + "; fi\nexec " + real + " \"$@\"\n"
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// A directory is the checkout's by what it is, not by how it is spelled: the
+// same directory through a link, through a firmlink, in other letters; one
+// that a link of the checkout's leads out of it to is the pull request's
+// choice; and with no GITHUB_WORKSPACE the checkout is the nearest .git.
+func TestBacktestActionPathPlantedByIdentity(t *testing.T) {
+	parallel(t)
+	needRecipeTools(t)
+	const token = "jira-token-from-a-secret-777"
+	prom := promStandIn(t)
+	jira := newStubJira(t)
+	repo := newPRRepo(t, map[string]string{"alerts/shop.yaml": shopRules("5m")})
+	repo.pullRequest(map[string]string{"alerts/shop.yaml": shopRules("2h")})
+	rr := newRecipeRun(t, backtestHosts[0], repo)
+	marker := filepath.Join(t.TempDir(), "token-seen")
+	real, err := filepath.EvalSymlinks(repo.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plantIn(t, filepath.Join(repo.dir, "bin"), marker)
+	outside := filepath.Join(t.TempDir(), "outside")
+	plantIn(t, outside, marker)
+	link := filepath.Join(repo.dir, "lnk")
+	if err := os.Symlink(outside, link); err != nil {
+		t.Fatal(err)
+	}
+	realPath := os.Getenv("PATH")
+	cases := []struct {
+		name string
+		path string
+		env  []string
+	}{
+		{"a link of the checkout to a directory outside it", link + ":" + realPath, nil},
+		{"no GITHUB_WORKSPACE", filepath.Join(repo.dir, "bin") + ":" + realPath, []string{"GITHUB_WORKSPACE="}},
+		{"a link of the checkout, no GITHUB_WORKSPACE", link + ":" + realPath, []string{"GITHUB_WORKSPACE="}},
+	}
+	if _, err := os.Stat("/System/Volumes/Data" + real); err == nil {
+		cases = append(cases, struct {
+			name string
+			path string
+			env  []string
+		}{"the checkout through the Data volume's firmlink", "/System/Volumes/Data" + filepath.Join(real, "bin") + ":" + realPath, nil})
+	}
+	if other := strings.Replace(real, "/private/var", "/private/VAR", 1); other != real {
+		a, aerr := os.Stat(real)
+		b, berr := os.Stat(other)
+		if aerr == nil && berr == nil && os.SameFile(a, b) {
+			cases = append(cases, struct {
+				name string
+				path string
+				env  []string
+			}{"the checkout in other letters", filepath.Join(other, "bin") + ":" + realPath, nil})
+		}
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			os.Remove(marker)
+			in := map[string]string{"version": "v0.32.0", "paths": "alerts", "prometheus-url": prom.URL, "args": "--tz UTC",
+				"incidents-from": "jira", "incidents-token": token,
+				"incidents-env": "JIRA_URL=" + jira.URL + "\nJIRA_EMAIL=ana@example.com\nJIRA_JQL=project = OPS"}
+			out, err := runAction(t, rr, in, append([]string{"PATH=" + c.path}, c.env...)...)
+			if err != nil {
+				t.Fatalf("%v\n%s", err, out)
+			}
+			if b, rerr := os.ReadFile(marker); rerr == nil {
+				t.Errorf("a program of the checkout ran with the token in its environment:\n%s", b)
+			}
+		})
+	}
+}
+
 // The incidents step's shell is the one signalled: a cancelled job ends it at
 // once, the recipe is stopped and the token's file is gone.
 func TestBacktestActionIncidentsStepCancelled(t *testing.T) {
@@ -566,6 +722,259 @@ func TestBacktestRecipeIncidentsNotRegular(t *testing.T) {
 		out, _ = rr.run(settings, "--prometheus", "http://127.0.0.1:9", "--incidents", filepath.Join(t.TempDir(), "missing.yaml"))
 		if strings.Contains(out, "regular file") {
 			t.Errorf("a missing file, RENDER=%q: the guard said something\n%s", render, out)
+		}
+	}
+}
+
+// plantTools writes, in dir, a program for each of tools that notes when it
+// is run with the job's token in reach (a variable of the token's, or its
+// file), then runs the real one. It gives the file the notes go to.
+func plantTools(t *testing.T, dir string, tools []string, marker string, vars string) {
+	t.Helper()
+	realEnv, _ := exec.LookPath("env")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range tools {
+		real, err := exec.LookPath(name)
+		if err != nil {
+			continue
+		}
+		body := "#!/bin/sh\nif [ -n \"" + vars + "\" ]; then " + realEnv + " >>" + marker + "; fi\nexec " + real + " \"$@\"\n"
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// The step that backtests holds the job's token: no program of the
+// checkout, put on PATH by an earlier step, runs with it, whichever way the
+// directory is named.
+func TestBacktestActionPathPlantedInTheBacktestStep(t *testing.T) {
+	parallel(t)
+	needRecipeTools(t)
+	prom := promStandIn(t)
+	repo := newPRRepo(t, map[string]string{"alerts/shop.yaml": shopRules("5m")})
+	repo.pullRequest(map[string]string{"alerts/shop.yaml": shopRules("2h")})
+	rr := newRecipeRun(t, backtestHosts[0], repo)
+	marker := filepath.Join(t.TempDir(), "token-seen")
+	tools := []string{"mktemp", "dirname", "jq", "awk", "sed", "date", "tr", "sort", "cat", "rm", "mv", "cp", "ls", "cut", "git", "curl", "grep", "head", "wc", "find", "tar", "sha256sum", "shasum", "cksum", "mkdir"}
+	vars := "${LAPILLI_INPUT_TOKEN:-}${GITHUB_TOKEN_FILE:-}"
+	plantTools(t, filepath.Join(repo.dir, "bin"), tools, marker, vars)
+	plantTools(t, filepath.Join(repo.dir, "tools/bin"), tools, marker, vars)
+	plantTools(t, repo.dir, tools, marker, vars)
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(filepath.Join(repo.dir, "bin"), link); err != nil {
+		t.Fatal(err)
+	}
+	realPath := os.Getenv("PATH")
+	for name, path := range map[string]string{
+		"an absolute directory of the checkout": filepath.Join(repo.dir, "bin") + ":" + realPath,
+		"a relative directory":                  "tools/bin:" + realPath,
+		"an empty entry":                        ":" + realPath,
+		"a dot":                                 ".:" + realPath,
+		"a link to the checkout":                link + ":" + realPath,
+	} {
+		t.Run(name, func(t *testing.T) {
+			os.Remove(marker)
+			out, err := runAction(t, rr, map[string]string{"version": "v0.32.0", "paths": "alerts", "prometheus-url": prom.URL, "args": "--tz UTC"}, "PATH="+path)
+			if err != nil {
+				t.Fatalf("%v\n%s", err, out)
+			}
+			if b, rerr := os.ReadFile(marker); rerr == nil {
+				t.Errorf("a program of the checkout ran with the job's token in reach:\n%s", b)
+			}
+		})
+	}
+}
+
+// What RENDER runs is given the PATH the job had, the repository's own
+// commands among them, and none of the job's tokens, the incident tool's
+// among them.
+func TestBacktestActionRenderGetsNoTokens(t *testing.T) {
+	parallel(t)
+	needRecipeTools(t)
+	prom := promStandIn(t)
+	chart := func(forDur string) string {
+		return "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: rules, labels: {grafana_alert: \"1\"}}\ndata:\n  shop.yaml: |\n" +
+			"    " + strings.ReplaceAll(strings.TrimSuffix(shopRules(forDur), "\n"), "\n", "\n    ") + "\n"
+	}
+	repo := newPRRepo(t, map[string]string{"chart/out.yaml": chart("5m")})
+	repo.pullRequest(map[string]string{"chart/out.yaml": chart("2h")})
+	rr := newRecipeRun(t, backtestHosts[0], repo)
+	dump := filepath.Join(t.TempDir(), "render-env")
+	// A command of the repository's own, on the PATH the job set.
+	helm := filepath.Join(repo.dir, "bin")
+	os.MkdirAll(helm, 0o755)
+	os.WriteFile(filepath.Join(helm, "helm"), []byte("#!/bin/sh\ncat chart/out.yaml\n"), 0o755)
+	path := helm + ":" + os.Getenv("PATH")
+	secrets := []string{"GITHUB_TOKEN=job-secret-1", "GH_TOKEN=job-secret-2", "GH_ENTERPRISE_TOKEN=job-secret-3", "INCIDENTS_TOKEN=job-secret-4",
+		"INCIDENTS_JOB_TOKEN=job-secret-5", "LAPILLI_INPUT_TOKEN=job-secret-6", "ACTIONS_ID_TOKEN_REQUEST_TOKEN=job-secret-7"}
+	out, err := runAction(t, rr, map[string]string{"version": "v0.32.0", "render": "env >" + dump + "; helm template x", "prometheus-url": prom.URL,
+		"args": "--tz UTC --rules-select grafana_alert=1"}, append([]string{"PATH=" + path}, secrets...)...)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	b, rerr := os.ReadFile(dump)
+	if rerr != nil {
+		t.Fatalf("render didn't run: %v\n%s", rerr, out)
+	}
+	got := string(b)
+	if strings.Contains(got, "job-secret") || strings.Contains(got, "host-token-0123456789") || strings.Contains(got, "GITHUB_TOKEN_FILE=") {
+		t.Errorf("RENDER was given a token:\n%s", got)
+	}
+	if !strings.Contains(got, "PATH="+path+"\n") {
+		t.Errorf("RENDER wasn't given the PATH the job had:\n%s", got)
+	}
+}
+
+// Each host's recipe makes PATH safe first: a program a pull request keeps in
+// a directory of the checkout, put on PATH, in a relative entry or an empty
+// one, is run by nothing that has the host's token in reach, with the CI's
+// variable for the checkout and without it (run from the checkout: the
+// nearest .git).
+func TestBacktestRecipesPathPlanted(t *testing.T) {
+	parallel(t)
+	needRecipeTools(t)
+	prom := promStandIn(t)
+	tools := []string{"mktemp", "dirname", "jq", "awk", "sed", "date", "tr", "sort", "cat", "rm", "mv", "cp", "ls", "cut", "git", "curl", "grep", "head", "wc", "find", "tar", "sha256sum", "shasum", "cksum", "mkdir"}
+	vars := "${GITHUB_TOKEN_FILE:-}${GITLAB_TOKEN_FILE:-}${BITBUCKET_TOKEN_FILE:-}${AZURE_DEVOPS_TOKEN_FILE:-}${GITEA_TOKEN_FILE:-}"
+	checkoutVars := map[string][]string{"github": {"GITHUB_WORKSPACE"}, "gitea": {"GITHUB_WORKSPACE"}, "gitlab": {"CI_PROJECT_DIR"},
+		"bitbucket": {"BITBUCKET_CLONE_DIR"}, "azure": {"BUILD_SOURCESDIRECTORY", "BUILD_REPOSITORY_LOCALPATH"}}
+	for _, h := range backtestHosts {
+		for _, c := range []string{"an absolute directory, the CI's variable", "an absolute directory, none", "a relative directory", "an empty entry", "a dot"} {
+			t.Run(h.kind+"/"+c, func(t *testing.T) {
+				parallel(t)
+				repo := newPRRepo(t, map[string]string{"alerts/shop.yaml": shopRules("5m")})
+				repo.pullRequest(map[string]string{"alerts/shop.yaml": shopRules("2h")})
+				rr := newRecipeRun(t, h, repo)
+				marker := filepath.Join(t.TempDir(), "token-seen")
+				plantTools(t, filepath.Join(repo.dir, "bin"), tools, marker, vars)
+				plantTools(t, filepath.Join(repo.dir, "tools/bin"), tools, marker, vars)
+				plantTools(t, repo.dir, tools, marker, vars)
+				realPath := os.Getenv("PATH")
+				settings := []string{"PATHS=alerts"}
+				var path string
+				switch c {
+				case "an absolute directory, the CI's variable", "an absolute directory, none":
+					path = filepath.Join(repo.dir, "bin") + ":" + realPath
+					if strings.HasSuffix(c, "variable") {
+						for _, v := range checkoutVars[h.kind] {
+							settings = append(settings, v+"="+repo.dir)
+						}
+					}
+				case "a relative directory":
+					path = "tools/bin:" + realPath
+				case "an empty entry":
+					path = ":" + realPath
+				default:
+					path = ".:" + realPath
+				}
+				out, err := rr.run(append(settings, "PATH="+path), "--prometheus", prom.URL, "--tz", "UTC")
+				if err != nil {
+					t.Fatalf("%v\n%s", err, out)
+				}
+				if b, rerr := os.ReadFile(marker); rerr == nil {
+					t.Errorf("a program of the checkout ran with the host's token in reach:\n%s", b)
+				}
+			})
+		}
+	}
+}
+
+// A host's script finds safe-path.sh beside it, however it is started (a
+// CDPATH in the job's environment included), and says so when it isn't there.
+func TestBacktestRecipesSafePathBeside(t *testing.T) {
+	parallel(t)
+	needRecipeTools(t)
+	for _, h := range backtestHosts {
+		t.Run(h.kind, func(t *testing.T) {
+			parallel(t)
+			dir := filepath.Join(t.TempDir(), "ci", "backtest")
+			if err := os.MkdirAll(dir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			for _, f := range []string{h.script, "lib.sh", "safe-path.sh"} {
+				if err := os.WriteFile(filepath.Join(dir, f), must(os.ReadFile(backtestRecipes+f)), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			start := func() string {
+				cmd := exec.Command("sh", "ci/backtest/"+h.script)
+				cmd.Dir = filepath.Dir(filepath.Dir(dir))
+				cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "CDPATH=."}
+				out, err := cmd.CombinedOutput()
+				if err == nil {
+					t.Error("it ran with no token file")
+				}
+				return string(out)
+			}
+			// With the three, it gets as far as the setting it wants first.
+			if out := start(); strings.Contains(out, "safe-path.sh") || strings.Contains(out, "No such file") || !strings.Contains(out, ": ") {
+				t.Errorf("with CDPATH set: %s", out)
+			}
+			os.Remove(filepath.Join(dir, "safe-path.sh"))
+			if out := start(); !strings.Contains(out, h.script+": safe-path.sh is missing beside it") {
+				t.Errorf("without safe-path.sh: %s", out)
+			}
+		})
+	}
+}
+
+// The roots of what is the checkout: the CI's variable; and only where the job
+// is under none of them, the nearest .git that is a directory. A HOME that is a
+// repository, or a tool cache under it, is not the checkout.
+func TestSafePathRoots(t *testing.T) {
+	parallel(t)
+	shells := []string{"sh"}
+	if _, err := exec.LookPath("dash"); err == nil {
+		shells = append(shells, "dash")
+	}
+	script := must(filepath.Abs(backtestRecipes + "safe-path.sh"))
+	home, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	mk := func(dirs ...string) {
+		for _, d := range dirs {
+			if err := os.MkdirAll(filepath.Join(home, d), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	// HOME is a repository, with the job's own tools under it, a checkout in
+	// its runner's work directory, a clone of the job's own, and a submodule.
+	mk(".git", ".local/bin", "runner/_work/_tool/bin", "runner/_work/r/r/.git", "runner/_work/r/r/bin", "runner/_work/r/r/sub", "other/clone/.git", "other/clone/bin", "outer/.git", "outer/sub/bin", "elsewhere")
+	if err := os.WriteFile(filepath.Join(home, "outer/sub/.git"), []byte("gitdir: ../.git/modules/sub\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	checkout := filepath.Join(home, "runner/_work/r/r")
+	at := func(d string) string { return filepath.Join(home, d) }
+	tools := at(".local/bin") + ":" + at("runner/_work/_tool/bin")
+	for _, c := range []struct {
+		name, dir, path string
+		env             []string
+		want            string
+	}{
+		{"the variable, HOME a repository", checkout, checkout + "/bin:" + tools + ":/usr/bin", []string{"GITHUB_WORKSPACE=" + checkout}, tools + ":/usr/bin"},
+		{"no variable, by hand", checkout, checkout + "/bin:" + tools + ":/usr/bin", nil, tools + ":/usr/bin"},
+		{"from a subdirectory, no variable", checkout + "/sub", checkout + "/bin:" + tools + ":/usr/bin", nil, tools + ":/usr/bin"},
+		{"a clone the variable doesn't name", at("other/clone"), at("other/clone/bin") + ":" + tools + ":/usr/bin", []string{"CI_PROJECT_DIR=" + at("elsewhere")}, tools + ":/usr/bin"},
+		{"a submodule: on to the repository above it", at("outer/sub"), at("outer/sub/bin") + ":" + tools + ":/usr/bin", nil, tools + ":/usr/bin"},
+	} {
+		for _, sh := range shells {
+			t.Run(c.name+"/"+sh, func(t *testing.T) {
+				cmd := exec.Command(sh, "-c", ". "+script+"; echo \"$PATH\"")
+				cmd.Dir = c.dir
+				cmd.Env = append([]string{"PATH=" + c.path, "HOME=" + home}, c.env...)
+				out, err := cmd.Output()
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got := strings.TrimSpace(string(out)); got != c.want {
+					t.Errorf("PATH %q\nwant %q", got, c.want)
+				}
+			})
 		}
 	}
 }

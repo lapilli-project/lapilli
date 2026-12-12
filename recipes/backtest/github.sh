@@ -50,7 +50,18 @@
 #   GITHUB_TOKEN_FILE=/run/secrets/github GITHUB_REPO=example/monitoring PR=42 \
 #   LAPILLI_VERSION=v0.33.0 PATHS=alerts ./github.sh --prometheus http://prometheus:9090 --since 14d
 recipe=github.sh
-here=$(dirname "$0")
+# Where this file is, by builtins alone, and PATH made safe before a program
+# runs with the job's token in reach (safe-path.sh): no empty, relative or
+# checkout directory, which a pull request's jq, curl or git could be in.
+# What RENDER and RENDER_PREPARE run is given the PATH the job had
+# (LAPILLI_RENDER_PATH): the repository's own commands are theirs to run.
+case $0 in */*) here=${0%/*} ;; *) here=. ;; esac
+here=$(CDPATH= cd -- "$here" && pwd -P)
+[ -r "$here/safe-path.sh" ] || { echo "$recipe: safe-path.sh is missing beside it: keep it with lib.sh and this script (recipes/backtest/README.md)" >&2; exit 1; }
+[ -n "${LAPILLI_RENDER_PATH+x}" ] || LAPILLI_RENDER_PATH=$PATH
+export LAPILLI_RENDER_PATH
+# shellcheck source=/dev/null
+. "$here/safe-path.sh"
 # The job's ID token is asked of Actions (lib.sh's actions_token), and
 # masked in GitHub Actions' log (::add-mask::).
 ci_tokens=actions

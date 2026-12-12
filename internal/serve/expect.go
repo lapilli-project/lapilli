@@ -411,9 +411,11 @@ func (s *Server) expectRules(ctx context.Context, start time.Time, table map[int
 }
 
 // ruleKey is what tells one version of a rule from another, as its page
-// tells them (rules.Rule.Whole), hashed.
+// tells them (rules.Rule.Whole) and by how a Grafana rule is written
+// (Exactly), hashed. A catch is kept with it (Version): one on a Grafana
+// rule is judged again once when this first reads it, and not again.
 func ruleKey(r rules.Rule) string {
-	h := sha256.Sum256([]byte(r.Whole()))
+	h := sha256.Sum256([]byte(r.Exactly()))
 	return hex.EncodeToString(h[:8])
 }
 

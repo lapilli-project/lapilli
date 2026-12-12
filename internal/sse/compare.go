@@ -210,6 +210,9 @@ func (f forced) eval(refs func(string) (Set, bool), run *Run) (Set, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := run.chargeStep(f, len(in)); err != nil {
+		return nil, err
+	}
 	out := make(Set, len(in))
 	for i, it := range in {
 		v := f.v
@@ -243,6 +246,9 @@ func (d decides) eval(refs func(string) (Set, bool), run *Run) (Set, error) {
 	}
 	no, err := d.no.eval(refs, run)
 	if err != nil {
+		return nil, err
+	}
+	if err := run.chargeStep(d, len(yes)); err != nil {
 		return nil, err
 	}
 	both := make(Set, 0, len(yes))

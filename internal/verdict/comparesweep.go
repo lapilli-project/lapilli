@@ -133,8 +133,9 @@ func sameButTuned(b, a rules.Rule) bool {
 	x.For, y.For = 0, 0
 	// A Grafana rule's digest and fingerprint change with its "for".
 	x.Digest, y.Digest = "", ""
+	x.Exact, y.Exact = "", ""
 	x.Fingerprint, y.Fingerprint = "", ""
-	return x.Whole() == y.Whole() && x.Placed == y.Placed && x.Phase == y.Phase && x.Alert == y.Alert
+	return x.Exactly() == y.Exactly() && x.Placed == y.Placed && x.Phase == y.Phase && x.Alert == y.Alert
 }
 
 // SweepTally counts what --compare --sweep-changed did (Summary.Sweeps):

@@ -50,7 +50,18 @@
 # names the workspace's audience alone isn't sent (lib.sh). Or a plain
 # token, LAPILLI_SERVE_TOKEN_FILE.
 recipe=bitbucket.sh
-here=$(dirname "$0")
+# Where this file is, by builtins alone, and PATH made safe before a program
+# runs with the job's token in reach (safe-path.sh): no empty, relative or
+# checkout directory, which a pull request's jq, curl or git could be in.
+# What RENDER and RENDER_PREPARE run is given the PATH the job had
+# (LAPILLI_RENDER_PATH): the repository's own commands are theirs to run.
+case $0 in */*) here=${0%/*} ;; *) here=. ;; esac
+here=$(CDPATH= cd -- "$here" && pwd -P)
+[ -r "$here/safe-path.sh" ] || { echo "$recipe: safe-path.sh is missing beside it: keep it with lib.sh and this script (recipes/backtest/README.md)" >&2; exit 1; }
+[ -n "${LAPILLI_RENDER_PATH+x}" ] || LAPILLI_RENDER_PATH=$PATH
+export LAPILLI_RENDER_PATH
+# shellcheck source=/dev/null
+. "$here/safe-path.sh"
 : "${BITBUCKET_TOKEN_FILE:?a file holding a repository access token}"
 [ -r "$BITBUCKET_TOKEN_FILE" ] || { echo "bitbucket.sh: BITBUCKET_TOKEN_FILE $BITBUCKET_TOKEN_FILE can't be read" >&2; exit 1; }
 BITBUCKET_REPO=${BITBUCKET_REPO:-${BITBUCKET_REPO_FULL_NAME:-}}

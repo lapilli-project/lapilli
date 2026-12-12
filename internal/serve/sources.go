@@ -106,6 +106,16 @@ func (s *Server) hideAddresses(text string, adminReads bool) string {
 	return strings.NewReplacer(pairs...).Replace(text)
 }
 
+// readErrFor is why a source's read failed, as a reader, an admin or not,
+// is told in language l: what a read kept in the ledger can have failed
+// with is the ledger's database's (unreached), an admin's.
+func (s *Server) readErrFor(text string, adminReads bool, l string) string {
+	if !adminReads && unreached(text) {
+		return tr(l, unreachedText)
+	}
+	return s.hideAddresses(text, adminReads)
+}
+
 // runsFor are runs as they are shown to a reader, an admin or not, in
 // language l: why a run failed, and why a rule couldn't be replayed, can
 // name a file serve was started with (a webhook's that can't be read, the
@@ -494,7 +504,11 @@ func (s *Server) sourcesOf(ctx context.Context, r *http.Request) (*sourcesView, 
 		switch {
 		case seen.FileErr != "" && !seen.FileFailed.Before(seen.FileRead):
 			file.State, file.Err = "failing", seen.FileErr
-			if !adminReads {
+			switch {
+			case adminReads:
+			case unreached(file.Err):
+				file.Err = tr(lang(r), unreachedText)
+			default:
 				file.Err = s.hideAddresses(s.redactPaths(file.Err, lang(r)), false)
 			}
 		case seen.FileRead.IsZero():
@@ -519,7 +533,7 @@ func (s *Server) sourcesOf(ctx context.Context, r *http.Request) (*sourcesView, 
 			return nil, err
 		}
 		for i := range rows {
-			rows[i].Err = s.hideAddresses(rows[i].Err, adminReads)
+			rows[i].Err = s.readErrFor(rows[i].Err, adminReads, lang(r))
 		}
 		v.Rows = append(v.Rows, rows...)
 		if gone != nil {
@@ -544,7 +558,7 @@ func (s *Server) sourcesOf(ctx context.Context, r *http.Request) (*sourcesView, 
 		imp.Data = dataViewOf(dataOf(k, c.key()))
 		switch {
 		case seen.ImpactErr != "" && !seen.ImpactFailed.Before(seen.ImpactRead):
-			imp.State, imp.Err = "failing", s.hideAddresses(seen.ImpactErr, adminReads)
+			imp.State, imp.Err = "failing", s.readErrFor(seen.ImpactErr, adminReads, lang(r))
 		case seen.ImpactRead.IsZero() || seen.ImpactKey != c.key():
 			// Not yet read with the criterion in effect: its last read was
 			// another's.

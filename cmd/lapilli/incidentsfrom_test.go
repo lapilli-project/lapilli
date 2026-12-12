@@ -399,6 +399,38 @@ func TestIncidentsFromRunsAlone(t *testing.T) {
 	}
 }
 
+// A PATH with an empty or a relative directory in it, which is where the
+// process runs, is run without them.
+func TestIncidentsFromPathHasNoRelativeDirectory(t *testing.T) {
+	parallel(t)
+	needRecipeTools(t)
+	root := copyTree(t)
+	os.WriteFile(filepath.Join(root, "recipes/incidents/pagerduty.sh"), []byte(reportingRecipe), 0o755)
+	temp := t.TempDir()
+	file := filepath.Join(temp, "incidents.yaml")
+	cmd := exec.Command("sh", filepath.Join(root, "recipes/backtest/incidents-from.sh"), file)
+	cmd.Dir = t.TempDir()
+	cmd.Env = []string{"PATH=.:" + os.Getenv("PATH") + "::bin:", "RUNNER_TEMP=" + temp, "INCIDENTS_FROM=pagerduty", "INCIDENTS_TOKEN=tok-pd-1234"}
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	b, _ := os.ReadFile(file)
+	var path string
+	for _, l := range strings.Split(string(b), "\n") {
+		if p, ok := strings.CutPrefix(l, "env:PATH="); ok {
+			path = p
+		}
+	}
+	if path == "" {
+		t.Fatalf("no PATH in\n%s", b)
+	}
+	for _, d := range strings.Split(path, ":") {
+		if !strings.HasPrefix(d, "/") {
+			t.Errorf("PATH %q has %q", path, d)
+		}
+	}
+}
+
 // A recipe in the pull request's checkout, or a PATH's, isn't run: the
 // recipe is the action's own file, whatever the directory the step starts in.
 func TestIncidentsFromRunsTheActionsRecipe(t *testing.T) {
@@ -727,7 +759,7 @@ func TestIncidentsFromInputsDocumented(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, n := range []string{"incidents-from", "incidents-token", "incidents-env", "impact-file", "IMPACT_FILE", "--redact"} {
+	for _, n := range []string{"incidents-from", "incidents-token", "incidents-env", "impact-file", "IMPACT_FILE", "--redact", "GITHUB_WORKSPACE"} {
 		if !strings.Contains(string(readme), n) {
 			t.Errorf("recipes/backtest/README.md says nothing of %s", n)
 		}

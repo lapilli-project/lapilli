@@ -262,14 +262,14 @@ func (in Inlining) differing(was, is []Recording) *differing {
 			}
 		}
 		for _, l := range m {
-			sort.SliceStable(l, func(i, j int) bool { return l[i].Key() < l[j].Key() })
+			sort.SliceStable(l, func(i, j int) bool { return l[i].Exactly() < l[j].Exactly() })
 		}
 		d.all[side] = m
 	}
 	keys := func(rs []Recording) []string {
 		var k []string
 		for _, r := range rs {
-			k = append(k, r.Key())
+			k = append(k, r.Exactly())
 		}
 		return k
 	}

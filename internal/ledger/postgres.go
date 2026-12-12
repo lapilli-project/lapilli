@@ -684,14 +684,30 @@ func jsonNUL(s string) string {
 }
 
 func (c *pgConn) Prepare(q string) (driver.Stmt, error) {
-	q, _ = rebind(q)
-	return c.Conn.Prepare(q)
+	return c.PrepareContext(context.Background(), q)
 }
 
 func (c *pgConn) PrepareContext(ctx context.Context, q string) (driver.Stmt, error) {
 	q, _ = rebind(q)
-	return c.Conn.PrepareContext(ctx, q)
+	s, err := c.Conn.PrepareContext(ctx, q)
+	if err != nil {
+		return nil, dropped(err)
+	}
+	if st, ok := s.(*stdlib.Stmt); ok {
+		return connStmt{st}, nil
+	}
+	return s, nil
 }
+
+func (c *pgConn) BeginTx(ctx context.Context, opts driver.TxOptions) (driver.Tx, error) {
+	tx, err := c.Conn.BeginTx(ctx, opts)
+	if err != nil {
+		return nil, dropped(err)
+	}
+	return connTx{tx}, nil
+}
+
+func (c *pgConn) Ping(ctx context.Context) error { return dropped(c.Conn.Ping(ctx)) }
 
 // sent counts the statements the connections send: for tests of how many
 // round trips a read takes.
@@ -706,18 +722,20 @@ func (c *pgConn) ExecContext(ctx context.Context, q string, args []driver.NamedV
 	sent.Add(1)
 	if len(args) == 0 {
 		// A migration, several statements in one: sent as it is.
-		return c.Conn.ExecContext(ctx, q, args)
+		r, err := c.Conn.ExecContext(ctx, q, args)
+		return r, dropped(err)
 	}
 	q, args = bind(q, args)
 	jsonParams(q, args)
-	return c.Conn.ExecContext(ctx, q, args)
+	r, err := c.Conn.ExecContext(ctx, q, args)
+	return r, dropped(err)
 }
 
 func (c *pgConn) QueryContext(ctx context.Context, q string, args []driver.NamedValue) (driver.Rows, error) {
 	sent.Add(1)
 	q, args = bind(q, args)
 	jsonParams(q, args)
-	return c.Conn.QueryContext(ctx, q, args)
+	return rowsOf(c.Conn.QueryContext(ctx, q, args))
 }
 
 // bind is a statement and its arguments as Postgres takes them: those past

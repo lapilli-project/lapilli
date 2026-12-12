@@ -1640,7 +1640,7 @@ func (s *Server) rule(r *http.Request, html bool) (ruleView, error) {
 			switch {
 			case cur == nil && last != nil:
 				v.Changes = append(v.Changes, change{Since: ver.Since, Gone: true})
-			case cur != nil && (last == nil || last.Whole() != cur.Whole()):
+			case cur != nil && (last == nil || last.Exactly() != cur.Exactly()):
 				// As it fires: its labels with its group's, a change to
 				// which is a version.
 				c := describe(*cur, ver.Since)

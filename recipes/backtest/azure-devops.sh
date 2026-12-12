@@ -43,7 +43,18 @@
 # LAPILLI_SERVE_TOKEN_FILE: a job's ID token in Azure Pipelines is for a
 # service connection, made for Microsoft Entra (docs/design/backtests.md).
 recipe=azure-devops.sh
-here=$(dirname "$0")
+# Where this file is, by builtins alone, and PATH made safe before a program
+# runs with the job's token in reach (safe-path.sh): no empty, relative or
+# checkout directory, which a pull request's jq, curl or git could be in.
+# What RENDER and RENDER_PREPARE run is given the PATH the job had
+# (LAPILLI_RENDER_PATH): the repository's own commands are theirs to run.
+case $0 in */*) here=${0%/*} ;; *) here=. ;; esac
+here=$(CDPATH= cd -- "$here" && pwd -P)
+[ -r "$here/safe-path.sh" ] || { echo "$recipe: safe-path.sh is missing beside it: keep it with lib.sh and this script (recipes/backtest/README.md)" >&2; exit 1; }
+[ -n "${LAPILLI_RENDER_PATH+x}" ] || LAPILLI_RENDER_PATH=$PATH
+export LAPILLI_RENDER_PATH
+# shellcheck source=/dev/null
+. "$here/safe-path.sh"
 : "${AZURE_DEVOPS_TOKEN_FILE:?a file holding a token that may comment on the pull request}"
 [ -r "$AZURE_DEVOPS_TOKEN_FILE" ] || { echo "azure-devops.sh: AZURE_DEVOPS_TOKEN_FILE $AZURE_DEVOPS_TOKEN_FILE can't be read" >&2; exit 1; }
 AZURE_DEVOPS_ORG_URL=${AZURE_DEVOPS_ORG_URL:-${SYSTEM_COLLECTIONURI:-}}

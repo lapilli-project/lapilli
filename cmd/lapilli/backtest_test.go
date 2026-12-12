@@ -1249,7 +1249,7 @@ func readBacktestAction(t *testing.T) backtestAction {
 	// The incidents step, which holds the incident tool's token and nothing
 	// of the pull request's, then the step that backtests.
 	if action.Runs.Using != "composite" || len(action.Runs.Steps) != 2 || action.Runs.Steps[0].ID != "incidents" ||
-		action.Runs.Steps[0].Shell != "sh" || action.Runs.Steps[1].Shell != "sh" {
+		action.Runs.Steps[0].Shell != "/bin/sh -e {0}" || action.Runs.Steps[1].Shell != "/bin/sh -e {0}" {
 		t.Fatalf("runs: %+v", action.Runs)
 	}
 	return action
@@ -1265,7 +1265,7 @@ func runAction(t *testing.T, rr *recipeRun, inputs map[string]string, env ...str
 	action := readBacktestAction(t)
 	temp := t.TempDir()
 	vars := []string{"GITHUB_ACTION_PATH=" + must(filepath.Abs(backtestRecipes)), "RUNNER_TEMP=" + temp, "GITHUB_ACTIONS=true",
-		"GITHUB_API_URL=" + rr.host.url, "GITHUB_REPOSITORY=o/r", "LAPILLI_TEST_AS_CLI=1", "LAPILLI=" + must(os.Executable())}
+		"GITHUB_API_URL=" + rr.host.url, "GITHUB_REPOSITORY=o/r", "GITHUB_WORKSPACE=" + rr.repo.dir, "LAPILLI_TEST_AS_CLI=1", "LAPILLI=" + must(os.Executable())}
 	for in := range inputs {
 		if _, ok := action.Inputs[in]; !ok {
 			t.Fatalf("no input %s", in)
@@ -1309,7 +1309,21 @@ func runAction(t *testing.T, rr *recipeRun, inputs map[string]string, env ...str
 			}
 			stepVars = append(stepVars, name+"="+val)
 		}
+		// The step's shell as the runner starts it: a shell given with {0} is
+		// that program, by its path, on the script's file, as the runner does,
+		// so that no program of a PATH is the shell; "sh" is looked up.
 		cmd := exec.Command("sh", "-c", step.Run)
+		if strings.Contains(step.Shell, "{0}") {
+			script := filepath.Join(t.TempDir(), "step.sh")
+			if err := os.WriteFile(script, []byte(step.Run), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			fields := strings.Fields(strings.ReplaceAll(step.Shell, "{0}", script))
+			if !filepath.IsAbs(fields[0]) {
+				t.Fatalf("the step's shell %q is looked up on PATH", step.Shell)
+			}
+			cmd = exec.Command(fields[0], fields[1:]...)
+		}
 		cmd.Dir = rr.repo.dir
 		cmd.Env = append(append(append([]string{}, rr.repo.env...), stepVars...), env...)
 		rr.host.set(func(*commentHost) {}) // as rr.run orders them
@@ -2796,7 +2810,7 @@ func TestBacktestActionVersion(t *testing.T) {
 	tree := t.TempDir()
 	dir := filepath.Join(tree, "recipes", "backtest")
 	os.MkdirAll(dir, 0o755)
-	for _, f := range []string{"action.yml", "lib.sh", "github.sh"} {
+	for _, f := range []string{"action.yml", "lib.sh", "github.sh", "safe-path.sh", "incidents-from.sh"} {
 		os.WriteFile(filepath.Join(dir, f), must(os.ReadFile(backtestRecipes+f)), 0o644)
 	}
 	at := func(gomod, changelog string) {
