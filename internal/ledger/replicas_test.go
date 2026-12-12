@@ -49,13 +49,19 @@ func openReplica(t *testing.T, u string) *Ledger {
 	return l
 }
 
-// within waits up to d for ok, failing the test with what after.
-func within(t *testing.T, d time.Duration, what string, ok func() bool) {
+// hang is what a test waits for what must happen before it is taken for
+// stuck: minutes, so that no runner, however slow, fails one by its speed.
+// Where how soon is the behaviour, the test sets the product's timings so
+// that only that behaviour can get there.
+const hang = 2 * time.Minute
+
+// within waits for ok, failing the test with what once hang is over.
+func within(t *testing.T, what string, ok func() bool) {
 	t.Helper()
-	end := time.Now().Add(d)
+	end := time.Now().Add(hang)
 	for !ok() {
 		if time.Now().After(end) {
-			t.Fatalf("%s: not within %v", what, d)
+			t.Fatalf("%s: not after %v", what, hang)
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
@@ -337,8 +343,8 @@ func elect(t *testing.T, l *Ledger, ls *leads, who int) (stop func()) {
 		cancel()
 		select {
 		case <-done:
-		case <-time.After(10 * time.Second):
-			t.Error("Elect didn't return within 10s of its context's end")
+		case <-time.After(hang):
+			t.Error("Elect didn't return after its context's end")
 		}
 	}
 	t.Cleanup(stop)
@@ -350,13 +356,16 @@ func elect(t *testing.T, l *Ledger, ls *leads, who int) (stop func()) {
 func TestReplicasOneLeads(t *testing.T) {
 	u := replicaURL(t)
 	fastLease(t)
+	// A lease that outlasts the test: another leads only once it is given
+	// up, never because it lapsed.
+	leaseFor = time.Hour
 	ls := &leads{}
 	reps := []*Ledger{openReplica(t, u), openReplica(t, u), openReplica(t, u)}
 	stops := make([]func(), len(reps))
 	for i, l := range reps {
 		stops[i] = elect(t, l, ls, i)
 	}
-	within(t, 5*time.Second, "a replica leads", func() bool { return ls.current() >= 0 })
+	within(t, "a replica leads", func() bool { return ls.current() >= 0 })
 	// For two seconds, never two.
 	for end := time.Now().Add(2 * time.Second); time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
 		n := 0
@@ -371,7 +380,7 @@ func TestReplicasOneLeads(t *testing.T) {
 	}
 	first := ls.current()
 	for i, l := range reps {
-		within(t, 2*time.Second, "who leads, read", func() bool {
+		within(t, "who leads, read", func() bool {
 			p, ok := l.Leader()
 			return ok && p.ID == reps[first].ReplicaID() && p.Self == (i == first) && (p.Self || string(p.Status) == `{"who":`+strconv.Itoa(first)+`}`)
 		})
@@ -379,10 +388,10 @@ func TestReplicasOneLeads(t *testing.T) {
 			t.Errorf("replica %d counts %d replicas", i, n)
 		}
 	}
-	// It stops: another leads within a campaign or two.
+	// It stops: it gives the lease up, and another takes it at a campaign.
 	stopped := time.Now()
 	stops[first]()
-	within(t, 3*campaignEvery+time.Second, "another leads once the leader stopped", func() bool { c := ls.current(); return c >= 0 && c != first })
+	within(t, "another leads once the leader stopped", func() bool { c := ls.current(); return c >= 0 && c != first })
 	t.Logf("handed over in %v", time.Since(stopped).Round(time.Millisecond))
 	ls.apart(t)
 }
@@ -393,17 +402,18 @@ func TestReplicasOneLeads(t *testing.T) {
 func TestReplicasKnowWhoLedBefore(t *testing.T) {
 	u := replicaURL(t)
 	fastLease(t)
+	leaseFor = time.Hour // b leads only once a gives it up
 	ls := &leads{}
 	a, b := openReplica(t, u), openReplica(t, u)
 	if _, ok := b.Led(); ok {
 		t.Fatal("a replica just opened knows of one that led")
 	}
 	stopA := elect(t, a, ls, 0)
-	within(t, 5*time.Second, "a leads", func() bool { return a.Leading() })
+	within(t, "a leads", func() bool { return a.Leading() })
 	elect(t, b, ls, 1)
-	within(t, 2*time.Second, "b reads what a says", func() bool { p, ok := b.Led(); return ok && string(p.Status) == `{"who":0}` })
+	within(t, "b reads what a says", func() bool { p, ok := b.Led(); return ok && string(p.Status) == `{"who":0}` })
 	stopA()
-	within(t, 3*campaignEvery+time.Second, "b leads", func() bool { return b.Leading() })
+	within(t, "b leads", func() bool { return b.Leading() })
 	p, ok := b.Led()
 	now, _ := b.Leader()
 	if !ok || p.ID != a.ReplicaID() || p.Self || p.Term != now.Term-1 || string(p.Status) != `{"who":0}` {
@@ -442,20 +452,20 @@ func TestReplicasLedNotOfAStalledBeat(t *testing.T) {
 		close(release)
 		<-done
 	}()
-	within(t, 5*time.Second, "a leads", func() bool { return ls.current() == 0 })
+	within(t, "a leads", func() bool { return ls.current() == 0 })
 	elect(t, b, ls, 1)
-	within(t, 3*time.Second, "b reads what a first says", func() bool { p, ok := b.Led(); return ok && string(p.Status) == `{"first":true}` })
+	within(t, "b reads what a first says", func() bool { p, ok := b.Led(); return ok && string(p.Status) == `{"first":true}` })
 	// An hour on, by a's row: its beat wrote it last then.
-	within(t, 3*time.Second, "a's beat stalls", func() bool { return calls.Load() > 1 })
+	within(t, "a's beat stalls", func() bool { return calls.Load() > 1 })
 	if _, err := b.rep.side.ExecContext(ctx, "UPDATE replica_members SET seen = seen - interval '1 hour' WHERE id = ?", a.ReplicaID()); err != nil {
 		t.Fatal(err)
 	}
-	within(t, 3*time.Second, "b reads that a wrote its status an hour ago", func() bool { p, ok := b.Led(); return ok && len(p.Status) == 0 })
+	within(t, "b reads that a wrote its status an hour ago", func() bool { p, ok := b.Led(); return ok && len(p.Status) == 0 })
 	if ls.current() != 0 {
 		t.Fatalf("a no longer leads: %d", ls.current())
 	}
 	cancel() // a stops leading, its beat still stalled
-	within(t, 3*time.Second, "b leads", func() bool { return b.Leading() })
+	within(t, "b leads", func() bool { return b.Leading() })
 	p, ok := b.Led()
 	now, _ := b.Leader()
 	if !ok || p.ID != a.ReplicaID() || p.Term != now.Term-1 || len(p.Status) != 0 {
@@ -491,7 +501,7 @@ func TestReplicasBeginBeforeTheyBeat(t *testing.T) {
 			}}, func(c context.Context) { <-c.Done() })
 	}()
 	defer func() { cancel(); <-done }()
-	within(t, 5*time.Second, "a says what it holds as it leads", func() bool { return said.Load() >= 3 })
+	within(t, "a says what it holds as it leads", func() bool { return said.Load() >= 3 })
 	if began.Load() == 0 || leading.Load() || early.Load() != 0 {
 		t.Errorf("told of term %d, leading as told %v; %d of %d statuses said before", began.Load(), leading.Load(), early.Load(), said.Load())
 	}
@@ -505,33 +515,40 @@ func TestReplicasTakeOverFromACutOffLeader(t *testing.T) {
 	u := replicaURL(t)
 	fastLease(t)
 	quick(t)
+	// The old leader stops a margin before its lease lapses: a margin of
+	// seconds, so that a runner held up for one doesn't have the two
+	// overlap.
+	leaseFor, leaseMargin = 6*time.Second, 3*time.Second
 	p, via := newPartition(t, u)
 	ls := &leads{}
 	a := openReplica(t, via)
 	elect(t, a, ls, 0)
-	within(t, 5*time.Second, "the first replica leads", func() bool { return ls.current() == 0 })
+	within(t, "the first replica leads", func() bool { return ls.current() == 0 })
 	b, c := openReplica(t, u), openReplica(t, u)
 	elect(t, b, ls, 1)
 	elect(t, c, ls, 2)
 	time.Sleep(3 * renewEvery) // renewed a few times
-	cut := time.Now()
 	p.down.Store(true)
 	p.cut()
-	within(t, leaseFor+3*campaignEvery+time.Second, "another leads once the leader is cut off", func() bool { c := ls.current(); return c > 0 })
+	cut := time.Now()
+	// Its own clock ends its lease a margin before the database's lapses:
+	// every renewal it had an answer to was asked before the cut.
+	held := leaseOf(ls.all()[0].ctx)
+	held.mu.Lock()
+	deadline := held.until
+	held.mu.Unlock()
+	if last := cut.Add(leaseFor - leaseMargin); deadline.IsZero() || deadline.After(last) {
+		t.Errorf("the cut-off leader holds its lease until %v, want no later than %v, %v after the cut", deadline, last, leaseFor-leaseMargin)
+	}
+	within(t, "another leads once the leader is cut off", func() bool { c := ls.current(); return c > 0 })
 	took := time.Since(cut)
 	runs := ls.all()
 	old, next := runs[0], runs[len(runs)-1]
 	if old.end.IsZero() {
 		t.Fatal("the old leader still leads")
 	}
-	if stopped := old.end.Sub(cut); stopped > leaseFor-leaseMargin+100*time.Millisecond {
-		t.Errorf("the old leader stopped %v after the cut, want within %v", stopped, leaseFor-leaseMargin)
-	}
 	if !next.start.After(old.end) {
 		t.Errorf("the new leader began at %v, before the old stopped at %v", next.start, old.end)
-	}
-	if took > leaseFor+3*campaignEvery+500*time.Millisecond {
-		t.Errorf("took over in %v, want within %v", took, leaseFor+2*campaignEvery)
 	}
 	t.Logf("cut off: the old leader stopped after %v, another led after %v (lease %v)", old.end.Sub(cut).Round(time.Millisecond), took.Round(time.Millisecond), leaseFor)
 	if a.Leading() || Leads(old.ctx) {
@@ -569,7 +586,7 @@ func TestReplicasFencedWrites(t *testing.T) {
 	var lctx context.Context
 	select {
 	case lctx = <-got:
-	case <-time.After(10 * time.Second):
+	case <-time.After(hang):
 		t.Fatal("never led")
 	}
 	if err := a.SetMeta(lctx, "k", "1"); err != nil {

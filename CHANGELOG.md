@@ -630,6 +630,10 @@ Before upgrading:
 
 ### Changed
 
+- With the ledger in Postgres, writing a source's firings reads its rules in
+  one statement, where it looked each up on its own: a week of 100,000 firings
+  of 300 rules sent again is 11 statements for 310, and written for the first
+  time 1,347 for 1,646.
 - A Loki is asked in requests of up to 10,000 points, and no more than a day of
   logs, at a step under a minute, where every request held 1,440: a Grafana
   rule's reduce over a LogQL range query at Grafana's default of one point a
@@ -847,6 +851,14 @@ Before upgrading:
   to be read through before 1.0, as the flags were.
 
 ### Fixed
+
+- What is redacted from a `--markdown` comment and from what `lapilli
+  preflight` prints (the URLs, user names, hosts, tenants and project given)
+  is taken out only where it is a whole word, however often it repeats: a
+  short value, as a tenant `12`, no longer takes the end of a longer number
+  made of it (`1212` came out as `12[--prometheus-tenant]`), nor of a name
+  (`promprom` for a host `prom`). Nothing was shown that should have been
+  hidden. 0.32.0 through 0.75.6 were affected.
 
 - `lapilli demo` said a rule read what had no series at all in the period
   when its metric was in the sample (0.71.0 to 0.75.6: OrdersQueueBacklog,

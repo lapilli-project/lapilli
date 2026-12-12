@@ -59,13 +59,13 @@ var (
 // Queries that must use rules_recorded, the index of recorded rules: its
 // rows are those with a source, so each also asks for a source that isn't
 // empty, for SQLite to see it may.
+
+// qRecordedRules reads all of one source's rules.
+const qRecordedRules = "SELECT id, sent, severity FROM rules WHERE source = ? AND source != ''"
+
+// qRecordedTwin asks whether the source has the name at another severity.
 // In Postgres, rules_recorded holds the md5s of sent and severity, which
 // can be longer than a btree holds (017.sql), and is found by them.
-func qRecordedRule(d dialect) string {
-	return d.pick("SELECT id FROM rules WHERE source = ? AND source != '' AND sent = ? AND severity = ?",
-		"SELECT id FROM rules WHERE source = ?1 AND source != '' AND md5(sent) = md5(?2) AND md5(severity) = md5(?3) AND sent = ?2 AND severity = ?3")
-}
-
 func qRecordedTwin(d dialect) string {
 	return d.pick("SELECT EXISTS (SELECT 1 FROM rules WHERE source = ? AND source != '' AND sent = ? AND severity != ?)",
 		"SELECT EXISTS (SELECT 1 FROM rules WHERE source = ?1 AND source != '' AND md5(sent) = md5(?2) AND sent = ?2 AND severity != ?3)")
@@ -201,7 +201,11 @@ func (l *Ledger) putFirings(ctx context.Context, source string, from, to time.Ti
 			counted       bool
 			source, total int
 		}{}
-		ids := map[recordedKey]int64{}
+		// The source's rules, read at once: one not among them is new.
+		ids, err := recordedRules(t, source)
+		if err != nil {
+			return err
+		}
 		type have struct {
 			id  int64
 			end sql.NullInt64
@@ -266,8 +270,7 @@ func (l *Ledger) putFirings(ctx context.Context, source string, from, to time.Ti
 			w := wants[k]
 			id, ok := ids[w.rule]
 			if !ok {
-				var made bool
-				if id, made, err = l.recordedRule(t, source, w.rule, func() error {
+				if id, err = l.makeRecordedRule(t, source, w.rule, func() error {
 					if !rules.counted {
 						if err := t.QueryRowContext(t.ctx, `SELECT count(*) FILTER (WHERE source = ?), count(*) FROM rules WHERE source != ''`,
 							source).Scan(&rules.source, &rules.total); err != nil {
@@ -285,10 +288,8 @@ func (l *Ledger) putFirings(ctx context.Context, source string, from, to time.Ti
 				}); err != nil {
 					return err
 				}
-				if made {
-					rules.source++
-					rules.total++
-				}
+				rules.source++
+				rules.total++
 				ids[w.rule] = id
 			}
 			sk := seriesKey{id, w.labels}
@@ -567,28 +568,45 @@ func recordable(n int, f firing.Firing, ahead, from, to time.Time) error {
 	return nil
 }
 
-// recordedRule is the id of a source's rule, made if there is none, when
-// room says there is room for one. A new one is named as the source names
+// recordedRules are the ids of a source's rules, by the name and severity
+// it sends them under, which rules_recorded keeps to one rule each.
+func recordedRules(t *txn, source string) (map[recordedKey]int64, error) {
+	rows, err := t.QueryContext(t.ctx, qRecordedRules, source)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	ids := map[recordedKey]int64{}
+	for rows.Next() {
+		var id int64
+		var k recordedKey
+		if err := rows.Scan(&id, &k.sent, &k.severity); err != nil {
+			return nil, err
+		}
+		ids[k] = id
+	}
+	return ids, rows.Err()
+}
+
+// makeRecordedRule makes a source's rule that has none, when room says
+// there is room for one, and gives its id. It is named as the source names
 // it when no other rule has that name; otherwise it is told apart,
 // "checkout-5xx [cloudwatch-prod]".
-func (l *Ledger) recordedRule(t *txn, source string, k recordedKey, room func() error) (id int64, made bool, err error) {
-	err = t.QueryRowContext(t.ctx, qRecordedRule(t.d), source, k.sent, k.severity).Scan(&id)
-	if err == nil || !errors.Is(err, sql.ErrNoRows) {
-		return id, false, err
-	}
+func (l *Ledger) makeRecordedRule(t *txn, source string, k recordedKey, room func() error) (int64, error) {
 	if err := room(); err != nil {
-		return 0, false, err
+		return 0, err
 	}
 	name, err := l.freeName(t, source, k, nil)
 	if err != nil {
-		return 0, false, err
+		return 0, err
 	}
+	var id int64
 	if err := t.QueryRowContext(t.ctx, "INSERT INTO rules (name, severity, source, sent) VALUES (?, ?, ?, ?) RETURNING id",
 		name, k.severity, source, k.sent).Scan(&id); err != nil {
-		return 0, false, err
+		return 0, err
 	}
 	t.rules[name] = id
-	return id, true, nil
+	return id, nil
 }
 
 // freeName is the first name for a source's rule that no rule has, no

@@ -48,25 +48,29 @@ func TestRuleAnswerOfManyKeys(t *testing.T) {
 		name string
 		read func(ctx context.Context, url string) error
 		body string
+		// refused is what says it was refused by what it holds, counted.
+		refused string
 	}{
 		{"ruler", func(ctx context.Context, url string) error {
 			r, err := NewRuler(url+"/prometheus/config/v1/rules", "test")
 			if err != nil {
 				return err
 			}
+			var passed []string
+			r.Warn = func(m string) { passed = append(passed, m) }
 			rs, _, err := r.Read(ctx)
-			if err == nil && len(rs) != 1 {
-				err = fmt.Errorf("%d rules", len(rs))
+			if err == nil {
+				err = fmt.Errorf("%d rules; passed over: %s", len(rs), strings.Join(passed, "; "))
 			}
 			return err
-		}, manyLabels(size, false)},
+		}, manyLabels(size, false), "a group of more than 100000 values"},
 		{"grafana", func(ctx context.Context, url string) error {
 			rs, _, err := Grafana(ctx, url, "", "test", nil)
 			if err == nil && len(rs) != 1 {
 				err = fmt.Errorf("%d rules", len(rs))
 			}
 			return err
-		}, manyLabels(size, true)},
+		}, manyLabels(size, true), "a mapping of more than 10000 keys"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -74,16 +78,17 @@ func TestRuleAnswerOfManyKeys(t *testing.T) {
 				w.Write([]byte(c.body))
 			}))
 			defer ts.Close()
-			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 			defer cancel()
 			start := time.Now()
 			err := c.read(ctx, ts.URL)
-			took := time.Since(start)
 			t.Logf("%s: a %d KiB answer (one rule, %d label keys) read in %s, err=%v",
-				c.name, len(c.body)>>10, strings.Count(c.body, ": v,"), took.Round(time.Millisecond), err)
-			if took > 3*time.Second {
-				t.Errorf("%s: reading a %d KiB answer took %s, past its context's 1s deadline: the time grows with the square of a mapping's keys (x4 for each doubling), so the 64 MB allowed is hours",
-					c.name, len(c.body)>>10, took.Round(time.Millisecond))
+				c.name, len(c.body)>>10, strings.Count(c.body, ": v,"), time.Since(start).Round(time.Millisecond), err)
+			// Refused by its values or keys, counted before they are decoded:
+			// yaml.v3 would decode them in time that grows with their square
+			// (x4 for each doubling), hours for the 64 MB an answer may be.
+			if err == nil || !strings.Contains(err.Error(), c.refused) {
+				t.Errorf("%s: %v, want it refused: %s", c.name, err, c.refused)
 			}
 		})
 	}

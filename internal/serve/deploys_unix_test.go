@@ -33,7 +33,7 @@ func TestDeploysFIFO(t *testing.T) {
 			if err == nil {
 				t.Error("a FIFO taken")
 			}
-		case <-time.After(5 * time.Second):
+		case <-time.After(2 * time.Minute):
 			t.Fatal("reading a FIFO held the read up")
 		}
 	}
