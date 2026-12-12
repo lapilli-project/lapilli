@@ -56,7 +56,7 @@ func TestRunDrains(t *testing.T) {
 		b, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 		return resp.StatusCode, string(b), resp.Close, nil
 	}
-	until(t, 30*time.Second, "serving", func() bool {
+	until(t, "serving", func() bool {
 		c, _, _, err := get(metrics, "/healthz")
 		return err == nil && c == http.StatusOK
 	})
@@ -72,7 +72,7 @@ func TestRunDrains(t *testing.T) {
 		t.Fatal(err)
 	}
 	stop()
-	until(t, 30*time.Second, "not ready once told to stop", func() bool {
+	until(t, "not ready once told to stop", func() bool {
 		c, said, _, err := get(metrics, "/readyz")
 		return err == nil && c == http.StatusServiceUnavailable && strings.Contains(said, "stopping")
 	})
@@ -108,7 +108,7 @@ func TestRunDrains(t *testing.T) {
 		if err != nil {
 			t.Errorf("Run: %v", err)
 		}
-	case <-time.After(30 * time.Second):
+	case <-time.After(2 * time.Minute):
 		t.Fatal("never stopped")
 	}
 	if _, _, _, err := get(ui, "/healthz"); err == nil {
@@ -129,7 +129,7 @@ func TestRunStopsAtOnce(t *testing.T) {
 	ctx, stop := context.WithCancel(context.Background())
 	ran := make(chan error, 1)
 	go func() { ran <- s.Run(ctx) }()
-	until(t, 30*time.Second, "serving", func() bool {
+	until(t, "serving", func() bool {
 		resp, err := http.Get("http://" + s.cfg.Listen + "/healthz")
 		if err == nil {
 			resp.Body.Close()
@@ -142,7 +142,7 @@ func TestRunStopsAtOnce(t *testing.T) {
 		if err != nil {
 			t.Errorf("Run: %v", err)
 		}
-	case <-time.After(30 * time.Second):
+	case <-time.After(2 * time.Minute):
 		t.Fatal("never stopped")
 	}
 	if waited || s.stopping.Load() {

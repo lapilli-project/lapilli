@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -109,11 +110,16 @@ func TestMetricsEscapes(t *testing.T) {
 // answers: the last place is kept for another (prom's fair).
 func TestSlowDataSourceDoesntStarveTheRest(t *testing.T) {
 	parallel(t)
-	const hold = 2 * time.Second
+	// The slow data source holds each answer until the healthy one's has
+	// come: a healthy query that waited for a slow one's place would wait
+	// until its context ended, an error.
+	release := make(chan struct{})
+	var held atomic.Int64
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, "/uid/slow/") {
+			held.Add(1)
 			select {
-			case <-time.After(hold):
+			case <-release:
 			case <-r.Context().Done():
 			}
 		}
@@ -130,7 +136,7 @@ func TestSlowDataSourceDoesntStarveTheRest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	const q = `sum(count_over_time({app="a"}[1m]))`
 	var wg sync.WaitGroup
@@ -143,18 +149,20 @@ func TestSlowDataSourceDoesntStarveTheRest(t *testing.T) {
 			}
 		})
 	}
+	// All the places but the one kept are the slow one's; a moment more
+	// lets one that took that one too arrive.
+	for held.Load() < int64(f.parallel-1) && ctx.Err() == nil {
+		time.Sleep(time.Millisecond)
+	}
 	time.Sleep(100 * time.Millisecond)
 	start := time.Now()
 	if _, err := fast.QueryRange(ctx, q, t0.Add(-time.Hour), t0, time.Minute); err != nil {
-		t.Fatal(err)
+		t.Fatalf("the healthy data source waited for the slow one's places (%d held): %v", held.Load(), err)
 	}
-	took := time.Since(start)
+	t.Logf("a healthy data source's one query, behind %d held: %s", held.Load(), time.Since(start).Round(time.Millisecond))
+	close(release)
 	cancel()
 	wg.Wait()
-	t.Logf("a healthy data source's one query, behind a data source holding each answer %s: %s", hold, took.Round(time.Millisecond))
-	if took > hold/2 {
-		t.Errorf("the healthy data source waited %s for the slow one's places", took.Round(time.Millisecond))
-	}
 }
 
 // hostile is what an error or a warning can carry from a server, a cloud

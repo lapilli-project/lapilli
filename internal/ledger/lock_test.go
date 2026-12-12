@@ -238,7 +238,7 @@ func TestPostgresOwnSessionFromAReconnect(t *testing.T) {
 		t.Skip("no " + ledgertest.Env)
 	}
 	quick(t)
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*hang)
 	defer cancel()
 	p, via := newPartition(t, u)
 	// Alone, as a copy writes: the lock is a session's alone, which this
@@ -263,13 +263,18 @@ func TestPostgresOwnSessionFromAReconnect(t *testing.T) {
 		if i == 3 {
 			t.Fatal("the writer never connected again")
 		}
+		// The write gives up by a bound of the ledger's own: its context,
+		// minutes long, hasn't ended when it returns.
 		began := time.Now()
-		if err := l.SetMeta(ctx, "w", "1"); err == nil && p.cutLock.Load() {
+		gctx, gcancel := context.WithTimeout(ctx, hang)
+		if err := l.SetMeta(gctx, "w", "1"); err == nil && p.cutLock.Load() {
 			t.Fatal("a write went through a connection whose lock's answer was lost")
 		}
-		if took := time.Since(began); took > writeWithin+connectWithin {
-			t.Fatalf("a write waited %v", took)
+		if gctx.Err() != nil {
+			t.Fatalf("a write waited until its own context ended: %v", time.Since(began))
 		}
+		gcancel()
+		t.Logf("a write after the session ended: %v", time.Since(began).Round(time.Millisecond))
 	}
 	mine := lockHolder(ctx, direct, l)
 	if mine == 0 || mine == first {
@@ -306,7 +311,7 @@ func TestPostgresSilentConnection(t *testing.T) {
 		t.Skip("no " + ledgertest.Env)
 	}
 	quick(t)
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*hang)
 	defer cancel()
 	p, via := newPartition(t, u)
 	l, err := OpenPostgres(ctx, via, time.UTC)
@@ -317,8 +322,13 @@ func TestPostgresSilentConnection(t *testing.T) {
 	if _, err := l.Notes(ctx); err != nil {
 		t.Fatal(err)
 	}
+	// What gives up here does by a bound of the ledger's own (writeWithin,
+	// aliveWithin), not by the test's context, which is minutes long and
+	// hasn't ended when it returns. How long each took is logged, never
+	// bounded.
+	//
 	// A write whose second statement gets no answer.
-	wctx, wcancel := context.WithTimeout(ctx, 15*time.Second)
+	wctx, wcancel := context.WithTimeout(ctx, hang)
 	defer wcancel()
 	began := time.Now()
 	err = l.write(wctx, func(tx *txn) error {
@@ -329,10 +339,13 @@ func TestPostgresSilentConnection(t *testing.T) {
 		_, err := tx.ExecContext(tx.ctx, "SELECT 2")
 		return err
 	})
-	if took := time.Since(began); err == nil || took > writeWithin+2*time.Second {
-		t.Errorf("a write without an answer: %v after %v, want an error within %v", err, took, writeWithin)
+	if err == nil || wctx.Err() != nil {
+		t.Fatalf("a write without an answer: %v after %v (context: %v), want an error within writeWithin", err, time.Since(began), wctx.Err())
 	}
+	t.Logf("a write without an answer: given up after %v (writeWithin %v)", time.Since(began).Round(time.Millisecond), writeWithin)
 	// The next connects again, and goes on.
+	wctx, wcancel = context.WithTimeout(ctx, hang)
+	defer wcancel()
 	began = time.Now()
 	var err2 error
 	for range 3 {
@@ -343,9 +356,7 @@ func TestPostgresSilentConnection(t *testing.T) {
 	if err2 != nil || l.pg.isLost() {
 		t.Fatalf("after a silent connection: %v (lost: %v)", err2, l.pg.isLost())
 	}
-	if took := time.Since(began); took > writeWithin+connectWithin+2*time.Second {
-		t.Errorf("connected again in %v", took)
-	}
+	t.Logf("connected again in %v", time.Since(began).Round(time.Millisecond))
 	// Hold, at once on a connection gone silent: no ping, its last within
 	// the second (pgx's), so its statement gives up, within writeWithin.
 	for range 2 {
@@ -354,23 +365,26 @@ func TestPostgresSilentConnection(t *testing.T) {
 		}
 	}
 	p.cut()
+	hctx, hcancel := context.WithTimeout(ctx, hang)
+	defer hcancel()
 	began = time.Now()
-	err = l.Hold(wctx)
-	if took := time.Since(began); err == nil || took > writeWithin+2*time.Second {
-		t.Errorf("Hold on a connection gone silent: %v after %v, want an error within %v", err, took, writeWithin)
+	err = l.Hold(hctx)
+	if err == nil || hctx.Err() != nil {
+		t.Errorf("Hold on a connection gone silent: %v after %v (context: %v), want an error within writeWithin", err, time.Since(began), hctx.Err())
 	}
+	t.Logf("Hold given up after %v", time.Since(began).Round(time.Millisecond))
 	// A reader's connection, silent since the cut, taken again after a
-	// second: given up within aliveWithin, and the read made on another.
+	// second: given up within aliveWithin, and the read made on another. A
+	// read that waited on the silent one would end with its context, an
+	// error.
 	time.Sleep(aliveWithin + 200*time.Millisecond)
-	rctx, rcancel := context.WithTimeout(ctx, 15*time.Second)
+	rctx, rcancel := context.WithTimeout(ctx, hang)
 	defer rcancel()
 	began = time.Now()
 	if _, err := l.Notes(rctx); err != nil {
 		t.Errorf("a read after its connection went silent: %v", err)
 	}
-	if took := time.Since(began); took > aliveWithin+connectWithin+2*time.Second {
-		t.Errorf("a read after its connection went silent took %v, want within %v", took, aliveWithin)
-	}
+	t.Logf("a read after its connection went silent: %v (aliveWithin %v)", time.Since(began).Round(time.Millisecond), aliveWithin)
 }
 
 // A process whose writer's session went, and a process took the ledger

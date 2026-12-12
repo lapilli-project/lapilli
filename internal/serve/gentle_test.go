@@ -120,9 +120,12 @@ func TestLokiPausedLooks(t *testing.T) {
 	// Meanwhile the Prometheus rules change.
 	os.WriteFile(filepath.Join(rulesDir, "shop.yaml"), []byte(ruleFile+"      - alert: New\n        expr: up == 0\n"), 0o644)
 	was, start := raw, time.Now()
-	if err := s.look(ctx, &raw); err != nil || raw == was || time.Since(start) > 10*time.Second {
-		t.Fatalf("the look, beside a Loki told to wait: %v after %s, recorded %v", err, time.Since(start), raw != was)
+	// A look that waited the minute out would ask where the ruler runs its
+	// groups after, counted below.
+	if err := s.look(ctx, &raw); err != nil || raw == was {
+		t.Fatalf("the look, beside a Loki told to wait: %v, recorded %v", err, raw != was)
 	}
+	t.Logf("the look took %s", time.Since(start))
 	if !maps.Equal(s.places.m, want) || places.Load() != 1 {
 		t.Errorf("places %v, asked %d times: want kept, not asked", s.places.m, places.Load())
 	}

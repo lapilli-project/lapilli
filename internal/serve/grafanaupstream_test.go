@@ -73,7 +73,7 @@ func TestHungGrafanaLetsTheWorkLoopGo(t *testing.T) {
 	done := make(chan struct{})
 	start := time.Now()
 	go func() { s.jobs(ctx, true); close(done) }()
-	const bound = 10 * time.Second
+	const bound = 2 * time.Minute // a held loop is held for good
 	select {
 	case <-done:
 		t.Logf("jobs returned after %s; the export was asked %d times", time.Since(start), asked.Load())

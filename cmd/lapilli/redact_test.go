@@ -3,8 +3,13 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"lapilli.dev/internal/verdict"
 )
@@ -89,5 +94,61 @@ func TestVerdictRedact(t *testing.T) {
 	if code := run([]string{"serve", "--redact", "--rules", firings, "--prometheus", "http://p"}, &stdout, &stderr); code != 2 ||
 		!strings.Contains(stderr.String(), "lapilli serve doesn't take --redact") {
 		t.Errorf("serve --redact: exit %d, %s", code, stderr.String())
+	}
+}
+
+// A short value redacted, as a tenant "12", doesn't take the end, the start
+// or the middle of a longer number with it, repeated ones too (1212), and
+// is taken wherever it is a word of its own.
+func TestReplaceNameShortInNumbers(t *testing.T) {
+	for in, want := range map[string]string{
+		"12":                  "[t]",
+		"9912 1299 9129 4125": "9912 1299 9129 4125",
+		"1212 121212 x1212":   "1212 121212 x1212",
+		"912912 12912 12.12":  "912912 12912 12.12",
+		"1212 12,1212, 12":    "1212 [t],1212, [t]",
+		"12 12 (12) 12: 12.":  "[t] [t] ([t]) [t]: [t].",
+		"team=12 /12/1212":    "team=[t] /[t]/1212",
+	} {
+		if got := replaceWord(in, "12", "[t]"); got != want {
+			t.Errorf("%q: %q, want %q", in, got, want)
+		}
+	}
+	// A project that is the first label of a name Google gives under it.
+	for in, want := range map[string]string{
+		"12.appspot.com":     "[p].appspot.com",
+		"1212.appspot.com":   "1212.appspot.com",
+		"a.12.web.app":       "a.12.web.app",
+		"1212 12.web.app 12": "1212 [p].web.app [p]",
+	} {
+		if got := replaceName(in, "12", "[p]", true); got != want {
+			t.Errorf("google %q: %q, want %q", in, got, want)
+		}
+	}
+}
+
+// What lapilli preflight prints, as text and as JSON, hides a short tenant
+// and leaves the longer numbers a server said as they are.
+func TestPreflightRedactsShortTenant(t *testing.T) {
+	alone(t)
+	was := now
+	now = time.Now
+	t.Cleanup(func() { now = was })
+	answer := newFake(t, "Prometheus", func(w http.ResponseWriter, _ *http.Request, _ url.Values) bool {
+		w.WriteHeader(http.StatusForbidden)
+		fmt.Fprint(w, "tenant 12 may not read 9912, 1212, 1299, 9129 or 121212")
+		return true
+	})
+	before := http.DefaultTransport
+	http.DefaultTransport = &routed{next: before, hosts: map[string]http.Handler{"prom.internal.example:9090": answer}}
+	t.Cleanup(func() { http.DefaultTransport = before })
+	rules := write(t, "rules.yaml", "groups:\n  - name: g\n    rules:\n      - alert: Down\n        expr: up == 0\n")
+	for _, more := range [][]string{nil, {"--json"}} {
+		var out bytes.Buffer
+		run(append([]string{"preflight", "--rules", rules, "--prometheus", "http://prom.internal.example:9090", "--prometheus-tenant", "12",
+			"--ledger", t.TempDir(), "--check-content=false", "--check-replay=false"}, more...), &out, io.Discard)
+		if want := "tenant [--prometheus-tenant] may not read 9912, 1212, 1299, 9129 or 121212"; !strings.Contains(strings.Join(strings.Fields(out.String()), " "), want) {
+			t.Errorf("%v: want %q in:\n%s", more, want, out.String())
+		}
 	}
 }

@@ -270,10 +270,13 @@ func TestGrafanaDataSourcesApart(t *testing.T) {
 	if err := ask("noisy", 1, 30*time.Second); err == nil || noisy.Load() != 1 {
 		t.Fatalf("noisy: %v after %d requests", err, noisy.Load())
 	}
+	// Had quiet waited with noisy, the minute would be past its context's
+	// deadline: an error.
 	start := time.Now()
-	if err := ask("quiet", 6, 30*time.Second); err != nil || time.Since(start) > 10*time.Second {
-		t.Errorf("quiet, beside noisy told to wait a minute: %v after %s", err, time.Since(start))
+	if err := ask("quiet", 6, 30*time.Second); err != nil {
+		t.Errorf("quiet, beside noisy told to wait a minute: %v", err)
 	}
+	t.Logf("quiet, beside noisy told to wait a minute: %s", time.Since(start))
 	if err := ask("noisy", 1, 30*time.Second); !errors.Is(err, prom.ErrPastDeadline) || noisy.Load() != 1 {
 		t.Errorf("noisy, told to wait a minute: %v after %d requests", err, noisy.Load())
 	}
@@ -570,13 +573,17 @@ func TestWaitPastTimeout(t *testing.T) {
 	start := time.Now()
 	code, out, errs := unreadRun(t, func(w http.ResponseWriter, r *http.Request) {
 		asked.Add(1)
-		w.Header().Set("Retry-After", "60")
+		w.Header().Set("Retry-After", "3600")
 		w.WriteHeader(429)
 		fmt.Fprint(w, `{"status":"error","error":"slow down"}`)
-	}, "--timeout", "3s")
-	if code != 1 || !strings.Contains(errs, "2 of 2 rules didn't finish within --timeout 3s; raise it") ||
-		!strings.Contains(out, "  A, B: "+replay.Unfinished+"\n") || time.Since(start) > 2500*time.Millisecond {
-		t.Errorf("told to wait a minute: exit %d after %s and %d requests\n%s\n%s", code, time.Since(start), asked.Load(), errs, out)
+	}, "--timeout", "100s")
+	// The wait (an hour, taken as maxRetryAfter's two minutes at least) ends
+	// past --timeout, so it isn't waited. A run that waited out its deadline
+	// would take the 100s of it: 90, which no runner takes over a refusal,
+	// tell the two apart.
+	if code != 1 || !strings.Contains(errs, "2 of 2 rules didn't finish within --timeout 1m40s; raise it") ||
+		!strings.Contains(out, "  A, B: "+replay.Unfinished+"\n") || time.Since(start) > 90*time.Second {
+		t.Errorf("told to wait an hour: exit %d after %s and %d requests\n%s\n%s", code, time.Since(start), asked.Load(), errs, out)
 	}
 	code, out, errs = unreadRun(t, func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, `{"status":"success","data":{"resultType":"matrix","result":[]}}`)

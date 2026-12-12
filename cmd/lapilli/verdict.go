@@ -2956,27 +2956,31 @@ func replaceName(s, old, with string, google bool) string {
 	}
 	alnum := func(r rune) bool { return r == '-' || r == '_' || unicode.IsLetter(r) || unicode.IsDigit(r) }
 	var b strings.Builder
-	for {
-		i := strings.Index(s, old)
+	// s is searched from from, and written up to done: what comes before a
+	// match is read from s whole, never from what is left of it, which would
+	// begin a word where a number or a name only repeats old (1212).
+	done := 0
+	for from := 0; ; {
+		i := strings.Index(s[from:], old)
 		if i < 0 {
-			b.WriteString(s)
+			b.WriteString(s[done:])
 			return b.String()
 		}
+		i += from
+		from = i + len(old)
 		before, _ := utf8.DecodeLastRuneInString(s[:i])
-		rest := s[i+len(old):]
+		rest := s[from:]
 		after, n := utf8.DecodeRuneInString(rest)
 		next, _ := utf8.DecodeRuneInString(rest[n:])
 		under := google && slices.ContainsFunc(googleNames, func(name string) bool {
 			return len(rest) >= len(name) && strings.EqualFold(rest[:len(name)], name)
 		})
 		whole := (i == 0 || !(before == '.' || alnum(before))) && (rest == "" || under || !(alnum(after) || after == '.' && alnum(next)))
-		b.WriteString(s[:i])
 		if whole {
+			b.WriteString(s[done:i])
 			b.WriteString(with)
-		} else {
-			b.WriteString(old)
+			done = from
 		}
-		s = s[i+len(old):]
 	}
 }
 

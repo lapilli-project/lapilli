@@ -90,7 +90,7 @@ func TestHeavyHoldsNoTurn(t *testing.T) {
 	h := s.Handler()
 	wasRender, wasBusy := renderWait, busyWait
 	defer func() { renderWait, busyWait = wasRender, wasBusy }()
-	renderWait, busyWait = 300*time.Millisecond, 5*time.Second
+	renderWait, busyWait = 300*time.Millisecond, 2*time.Minute
 	s.heavy <- struct{}{} // another heavy request's
 	codes := make(chan int, pageRenders+1)
 	for range pageRenders + 1 {
@@ -100,7 +100,7 @@ func TestHeavyHoldsNoTurn(t *testing.T) {
 		}()
 	}
 	for began := time.Now(); heavyWaiting.Load() < pageRenders; time.Sleep(5 * time.Millisecond) {
-		if time.Since(began) > 5*time.Second {
+		if time.Since(began) > 2*time.Minute {
 			t.Fatalf("%d waiting for the heavy turn", heavyWaiting.Load())
 		}
 	}

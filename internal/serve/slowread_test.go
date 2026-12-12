@@ -89,7 +89,7 @@ func TestSlowReaders(t *testing.T) {
 		}
 	}()
 	for began := time.Now(); spills.Load()-before < pageRenders; time.Sleep(10 * time.Millisecond) {
-		if time.Since(began) > 20*time.Second {
+		if time.Since(began) > 2*time.Minute {
 			t.Fatalf("%d of %d spilled", spills.Load()-before, pageRenders)
 		}
 	}

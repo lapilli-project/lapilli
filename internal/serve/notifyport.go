@@ -266,6 +266,10 @@ func notKept(w http.ResponseWriter) {
 	http.Error(w, "stopped before the notification was kept: send it again", http.StatusServiceUnavailable)
 }
 
+// ociTurn is how long an OCI Notifications message waits for its turn at
+// the ledger: OCI gives an endpoint five seconds, TLS included.
+const ociTurn = 2 * time.Second
+
 // NotifyHandler is the notifications port.
 func (s *Server) NotifyHandler() http.Handler {
 	mux := http.NewServeMux()
@@ -275,8 +279,7 @@ func (s *Server) NotifyHandler() http.Handler {
 	mux.HandleFunc("POST /v1/sns", s.takeNotifications("sns", proof{could: s.snsCould, refuse: s.refuseSNS, body: s.snsSigned}, s.parseSNS))
 	mux.HandleFunc("POST /v1/azure", s.takeNotifications("azure", proof{header: s.basicOK, refuse: refuseBasic}, parseAzure))
 	mux.HandleFunc("POST /v1/google", s.takeNotifications("google", proof{header: s.basicOK, refuse: refuseBasic}, parseGoogle))
-	// OCI Notifications gives an endpoint five seconds, TLS included.
-	mux.HandleFunc("POST /v1/oci/{source}", s.takeNotifications("oci", proof{header: s.basicOK, refuse: refuseBasic, turn: 2 * time.Second}, s.parseOCI))
+	mux.HandleFunc("POST /v1/oci/{source}", s.takeNotifications("oci", proof{header: s.basicOK, refuse: refuseBasic, turn: ociTurn}, s.parseOCI))
 	return s.renames(s.routeRenames, mux, headers(mux))
 }
 

@@ -211,7 +211,7 @@ func TestLoadRefusesWhatIsNotAFile(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), "not a regular file") {
 			t.Errorf("%v", err)
 		}
-	case <-time.After(10 * time.Second):
+	case <-time.After(2 * time.Minute):
 		// Free the blocked open, so the test ends.
 		exec.Command("sh", "-c", "exec 3<>"+fifo).Run()
 		t.Fatal("Load of a FIFO hung")

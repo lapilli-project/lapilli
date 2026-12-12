@@ -156,13 +156,13 @@ func TestRecordedFurthest(t *testing.T) {
 	}
 }
 
-// The queries that find a source's rule use the index of recorded rules:
-// with tens of thousands of rules, a scan for each of a write's would make
-// a write's cost grow with the square of them.
+// The queries that find a source's rules use the index of recorded rules:
+// with tens of thousands of rules, a scan for each new one of a write would
+// make a write's cost grow with the square of them.
 func TestRecordedQueriesUseTheIndex(t *testing.T) {
 	l := open(t, time.UTC)
-	for _, q := range []string{qRecordedRule(l.d), qRecordedTwin(l.d)} {
-		if p := plan(t, l, q, "cw", "A", ""); !strings.Contains(p, "rules_recorded") {
+	for q, args := range map[string][]any{qRecordedRules: {"cw"}, qRecordedTwin(l.d): {"cw", "A", ""}} {
+		if p := plan(t, l, q, args...); !strings.Contains(p, "rules_recorded") {
 			t.Errorf("%s\nplan: %s", q, p)
 		}
 	}

@@ -182,5 +182,6 @@ with the recipes' fixtures sent through the port, and a budget: a week of
   firing's row, its alert's and its stones once, its rules' days and weeks
   counted again, and one judging of the period; sent again unchanged, the
   source's own rows and nothing judged. Postgres counts statements: a few
-  for each rule, and a thousand rows a statement. On a laptop the two take
+  for each rule made, a thousand rows a statement, and, sent again, the
+  same few for any number of rules. On a laptop the two take
   2 s and 0.3 s, in SQLite and in Postgres alike.
