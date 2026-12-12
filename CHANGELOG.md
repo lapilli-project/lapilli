@@ -1058,6 +1058,19 @@ Before upgrading:
 - A reader who is only a team's editor, refused a change that is no one
   team's, was told "only an editor can change this". It says "only an editor
   of every team, or an admin, can change this" (in `--lang` too).
+- Where an impact signal's data begins wasn't found for a series sampled
+  less often than the history's lookback (five minutes at Prometheus's
+  default), in released versions from 0.49.0: a selector was counted at an
+  hour's steps, and such a series, a daily or hourly metric, is gone from
+  the count at nearly every step, so a signal on it had no data, no record
+  and every firing "not judged" however long it had been there. A selector
+  with none found is now asked again for its last sample in a window of the
+  step before each time (`last_over_time`), which no sample falls between,
+  and its data begins at the step its first sample falls in. A selector too
+  wide for the server's own `query.max-samples` to read a window of is
+  refused that asking and has no data found, as before, and not an error;
+  what comes back is one series of 1,000 points at most, so `--max-samples`
+  holds as it did ([docs/numbers.md](docs/numbers.md#no-record)).
 
 ## [0.75.6] - 2026-12-05
 

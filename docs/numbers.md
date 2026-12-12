@@ -182,6 +182,15 @@ served none had nothing to match, not nothing to read; and a code label
 that came later (a relabelling, a rename) holds the record back to where
 it came. One read with nothing wider beside it keeps its own start. Not
 a selector an `absent()` or `absent_over_time()` reads, at any depth.
+Where a selector's data begins is looked for by counting its series at an
+hour's steps (coarser over a long span). A selector with none found that
+way, as a series sampled less often than the history's lookback (five
+minutes at Prometheus's default) is, is asked again for its last sample in
+a window of that step before each time, so that a daily or hourly series
+begins at the step its first sample falls in. A selector too wide for the
+server to read a window of (its own `query.max-samples`) is refused that
+second asking, and has no data found, as before; so has a series with no
+sample in the span.
 The incidents that keep the record are all those given, from before the
 period too. Any other firing is black, with `no_record: true`†: counted,
 in `firings` and `black`, and in its rule's `unjudged`†, but in no

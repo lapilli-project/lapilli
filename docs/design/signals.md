@@ -399,7 +399,10 @@ labels, `seen` holds the values of:
   counted by its `match` labels over the span the runs read it
   (`count by (service) (http_requests_total)`), one request a selector, as
   where its data begins is looked for (a step of an hour, or coarser over
-  a long span, within `--max-samples` and the request caps), from where
+  a long span, within `--max-samples` and the request caps; a selector with
+  none found is counted once more as `count(last_over_time(sel[step]))`,
+  which finds a series sampled less often than the lookback, and which a
+  server refusing so wide a read leaves as it was, with no data), from where
   the last look got to, after each round's runs. A selector that only
   narrows another of the expression is counted through its stand-in
   (`rules.StandIns`: `http_requests_total{code!=""}` for
