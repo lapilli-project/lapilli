@@ -562,9 +562,9 @@ jobs:
     # (rule files and APIs, what an agent sends over MCP, Grafana
     # expressions, incidents and firings files, what a ruler or a cloud's
     # alarms API answers, a history API's answers, on-call feeds, a JWKS
-    # and a load balancer's signed header), and test/parsediff's, which
-    # hold Lapilli's readers of PromQL and LogQL against Prometheus's
-    # parser, MetricsQL's and Loki's. A failing input is kept as the run's
+    # and a load balancer's signed header), and test/parsediff's and
+    # test/promqldiff's, which hold Lapilli's readers of PromQL and LogQL
+    # against Prometheus's parser, MetricsQL's and Loki's. A failing input is kept as the run's
     # artifact.
     name: fuzz, part ${{ matrix.part }} of 3
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'

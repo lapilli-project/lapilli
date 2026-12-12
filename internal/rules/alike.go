@@ -42,9 +42,15 @@ func Unalike(expr string) string {
 		brace   // a selector's }
 		bracket // a range's or a subquery's ]
 		paren   // a )
+		number  // a number or a duration
 	)
 	last := other
 	braces := false
+	// lists says, for each open parenthesis, whether it holds the labels of
+	// on, ignoring, group_left or group_right, whose ) is no operand's end;
+	// listNext, that the word just read is one of them.
+	var lists []bool
+	listNext := false
 	for i := 0; i < len(t); {
 		c := t[i]
 		switch {
@@ -85,6 +91,8 @@ func Unalike(expr string) string {
 				return "keep_metric_names, which MetricsQL reads as a modifier"
 			case braces && (word == "or" || word == "and" || word == "unless"):
 				return word + " in a selector's braces, which MetricsQL reads as joining its matchers"
+			case !braces && (word == "anchored" || word == "smoothed") && (last == bracket || last == name || last == brace || last == paren || last == number):
+				return word + ", which Prometheus reads as moving a range's edges to the evaluation's"
 			case !braces && word == "with" && next == '(':
 				return "WITH (...), which MetricsQL reads as templates"
 			case !braces && (word == "default" || word == "if" || word == "ifnot") && next != ')' && next != ',':
@@ -100,9 +108,17 @@ func Unalike(expr string) string {
 				i, last = j, other
 				continue
 			}
+			after := last
+			listNext = word == "on" || word == "ignoring" || word == "group_left" || word == "group_right"
 			last = name
 			if braces || keywords[word] || next == '(' {
 				last = other
+			}
+			if (word == "by" || word == "without" || word == "on" || word == "ignoring") && next != '(' {
+				last = name // a metric named so
+			}
+			if operandWords[word] && (after == name || after == brace || after == bracket || after == paren || after == number) {
+				last = other // an operator or a modifier, not a metric's name
 			}
 			i = j
 		case c >= '0' && c <= '9' || c == '.' && i+1 < len(t) && t[i+1] >= '0' && t[i+1] <= '9':
@@ -126,7 +142,7 @@ func Unalike(expr string) string {
 			case plainDuration.MatchString(n) && i+1 < len(t) && (t[i] == '+' || t[i] == '-') && (t[i+1] >= '0' && t[i+1] <= '9' || t[i+1] == '.'):
 				return "a duration with " + string(t[i]) + " right after it, which MetricsQL reads as one duration"
 			}
-			last = other
+			last = number
 		case c == '{':
 			i, last, braces = i+1, other, true
 		case c == '}':
@@ -138,14 +154,26 @@ func Unalike(expr string) string {
 			i, last = i+1, other
 		case c == ']':
 			i, last = i+1, bracket
+		case c == '(':
+			lists = append(lists, listNext)
+			listNext = false
+			i, last = i+1, other
 		case c == ')':
-			i, last = i+1, paren
+			last = paren
+			if n := len(lists); n > 0 {
+				if lists[n-1] {
+					last = other
+				}
+				lists = lists[:n-1]
+			}
+			i++
 		case c == '@':
 			if last != name && last != brace && last != bracket {
 				return "@ after something other than a selector, a range or a subquery"
 			}
 			i, last = i+1, other
-		case strings.IndexByte("(,+-*/%^=!<>~:", c) >= 0:
+		case strings.IndexByte(",+-*/%^=!<>~:", c) >= 0:
+			listNext = false
 			i, last = i+1, other
 		default:
 			r, _ := utf8.DecodeRuneInString(t[i:])

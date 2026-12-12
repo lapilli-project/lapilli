@@ -365,7 +365,8 @@ var grouping = map[string]bool{"by": true, "without": true, "on": true, "ignorin
 
 // notSelector are the words that aren't a metric's name where one could be.
 var notSelector = map[string]bool{"and": true, "or": true, "unless": true, "bool": true, "offset": true, "by": true, "without": true,
-	"on": true, "ignoring": true, "group_left": true, "group_right": true, "inf": true, "nan": true, "Inf": true, "NaN": true, "atan2": true}
+	"on": true, "ignoring": true, "group_left": true, "group_right": true, "inf": true, "nan": true, "Inf": true, "NaN": true, "atan2": true,
+	"anchored": true, "smoothed": true, "bitand": true, "bitor": true, "bitxor": true}
 
 // selectorJobs are, for each selector in an expression, its matchers on
 // the job label (none for one that names no job); ok is false when the

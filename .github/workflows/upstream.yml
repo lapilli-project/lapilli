@@ -4,7 +4,8 @@ name: upstream
 # CronJob, the whole service), with the newest release of each server in
 # place of the pinned one: Prometheus, Grafana, Loki, Thanos,
 # VictoriaMetrics, vmalert and Alertmanager, as test/e2e's scripts take them from the
-# environment. A failure here is a server that changed how it evaluates or
+# environment; and test/promqldiff, which compares Lapilli's readers of
+# PromQL with the parser of Prometheus's latest release. A failure here is a server that changed how it evaluates or
 # answers, which is a finding for the replay's fidelity (ROADMAP.md,
 # "Replay fidelity"), or a script that leans on the version it pins. It is
 # not a required check, and not part of what must pass on main before a
@@ -112,3 +113,30 @@ jobs:
       - run: "test/e2e/$SCRIPT.sh"
         env:
           SCRIPT: ${{ matrix.script }}
+
+  promqldiff:
+    # Lapilli's readers of PromQL against the parser of Prometheus's latest
+    # release (go get ...@latest, in place of the one test/promqldiff
+    # requires), on the repository's rules, on cases written to be awkward,
+    # and two minutes of fuzzing. A failure is a difference README.md in
+    # test/promqldiff doesn't class: a reader that means something else than
+    # Prometheus does, or a parser that changed.
+    name: promqldiff on the latest Prometheus
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Prometheus's latest release
+        working-directory: test/promqldiff
+        run: go get github.com/prometheus/prometheus@latest
+      - name: The corpus and the cases
+        working-directory: test/promqldiff
+        run: go test -mod=mod ./...
+      - name: Fuzzing
+        working-directory: test/promqldiff
+        run: go test -mod=mod -run '^$' -fuzz '^FuzzCompare$' -fuzztime 2m .

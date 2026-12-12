@@ -1511,7 +1511,11 @@ serve's tenant. A rule refused for what it reads is said to read "a data
 source no rule in effect reads", whatever why, naming nothing of serve's.
 50 that differ at most, a `for` or `keep_firing_for` of 48 hours and
 a group interval of an hour at most; each selector one metric's, by its
-name (`{job="api"}` and `{__name__=~"..."}` are refused); what a rule
+name (`{job="api"}` and `{__name__=~"..."}` are refused, and so is a
+selector named for a word of PromQL that is an operator or a modifier:
+`or`, `and`, `unless`, `by`, `without`, `on`, `ignoring`, `group_left`,
+`group_right`, `bool`, `offset`, `bitand`, `bitor`, `bitxor`, `atan2`,
+`anchored`, `smoothed`, `inf`, `nan`); what a rule
 reads back, its range and offset added to those of every subquery around
 them and its group's `query_offset`, 8 days at most in all (`rate(x[1d] offset 7d)` fits,
 `rate(x[7d] offset 7d)` doesn't); a subquery of 11,000 points at most, its

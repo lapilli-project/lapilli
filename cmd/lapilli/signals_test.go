@@ -20,6 +20,7 @@ import (
 	"lapilli.dev/internal/prom"
 	"lapilli.dev/internal/replay"
 	"lapilli.dev/internal/rules"
+	"lapilli.dev/internal/serve"
 	"lapilli.dev/internal/verdict"
 )
 
@@ -887,6 +888,22 @@ func TestNamedSignalsSeenFails(t *testing.T) {
 	for _, f := range rep.Firings {
 		if f.Rule == "NightPage" && (f.NoRecord || !slices.Equal(f.Signals, []string{"errors", "payments"})) {
 			t.Errorf("with one count failed: no record %v, tied to %v; want judged, by errors", f.NoRecord, f.Signals)
+		}
+	}
+}
+
+// An impact expression with a dotted or non-ASCII name, which Prometheus
+// reads, is taken by the flags of lapilli verdict and lapilli serve (both
+// check a named signal here): not refused as "doesn't read as PromQL".
+func TestSignalFlagsDottedNames(t *testing.T) {
+	parallel(t)
+	for _, expr := range []string{`sum by (service.name) (x) > 0`, `sum by (équipe) (x) > 0`, `rate(http.server.requests[5m]) > 0`} {
+		f := &verdictFlags{step: time.Minute, impactFor: 5 * time.Minute, signals: []impactSignal{{name: "shop", expr: expr, record: true}}}
+		if err := f.signalsRead(); err != nil {
+			t.Errorf("--impact shop=%s: %v", expr, err)
+		}
+		if err := serve.CheckImpact(expr); err != nil {
+			t.Errorf("--impact %s: %v", expr, err)
 		}
 	}
 }

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Fuzzes the fuzz tests (go test -fuzz), each for FUZZTIME (2m when unset):
-# the main module's and test/parsediff's, found by their names (func
+# the main module's, test/parsediff's and test/promqldiff's, found by their names (func
 # FuzzX(f *testing.F)), so a new one is fuzzed with no list here to keep.
 #
 #   test/fuzz.sh                 every one, in name order
@@ -41,12 +41,14 @@ fi
 module() {
   case $1 in
     test/parsediff | test/parsediff/*) echo test/parsediff ;;
+    test/promqldiff | test/promqldiff/*) echo test/promqldiff ;;
     *) echo . ;;
   esac
 }
 
-# gotest MODULE ARGS...: go, in MODULE. test/parsediff takes its module's
-# requirements as it finds them (-mod=mod), as CONTRIBUTING.md runs it.
+# gotest MODULE ARGS...: go, in MODULE. test/parsediff and test/promqldiff
+# take their modules' requirements as they find them (-mod=mod), as
+# CONTRIBUTING.md runs them.
 gotest() {
   local mod=$1
   shift
@@ -72,7 +74,7 @@ pkg() {
 
 # The fuzz tests, a line each: DIR NAME, in order.
 fuzztests() {
-  grep -rlE '^func Fuzz[A-Za-z0-9_]*\(f \*testing\.F\)' --include='*_test.go' cmd internal test/parsediff |
+  grep -rlE '^func Fuzz[A-Za-z0-9_]*\(f \*testing\.F\)' --include='*_test.go' cmd internal test/parsediff test/promqldiff |
     while IFS= read -r f; do
       grep -oE '^func Fuzz[A-Za-z0-9_]*\(f \*testing\.F\)' "$f" | sed -e 's/^func //' -e 's/(.*//' -e "s|^|${f%/*} |"
     done | LC_ALL=C sort -u
@@ -85,7 +87,7 @@ deps() {
   mod=$(module "$1")
   root=$PWD
   gotest "$mod" list -test -deps \
-    -f '{{with .Module}}{{if or (eq .Path "lapilli.dev") (eq .Path "lapilli.dev/test/parsediff")}}{{$.Dir}}{{end}}{{end}}' \
+    -f '{{with .Module}}{{if or (eq .Path "lapilli.dev") (eq .Path "lapilli.dev/test/parsediff") (eq .Path "lapilli.dev/test/promqldiff")}}{{$.Dir}}{{end}}{{end}}' \
     "$(pkg "$1")" | sed "s|^$root/||" | LC_ALL=C sort -u
 }
 
