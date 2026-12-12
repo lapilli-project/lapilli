@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 )
 
 // RecordingRead is an alert rule that reads a recording rule that differs
@@ -443,6 +444,13 @@ func (d *differing) read(r Rule) (names []string, why string, byPattern, listed 
 	scan := func(expr string) bool {
 		_, reads, err := readsOf(expr, universe, d)
 		if err != nil {
+			// What can't be read is not what reads nothing: where it names
+			// a recording rule that differs, it may read one, so it is
+			// listed, as unreadable.
+			if namesOneOf(expr, universe) {
+				unreadable = true
+				return true
+			}
 			return false
 		}
 		for _, x := range reads {
@@ -484,6 +492,15 @@ func (d *differing) read(r Rule) (names []string, why string, byPattern, listed 
 		return names, whyUnreadable, pattern, true
 	}
 	return names, "", false, true
+}
+
+// namesOneOf says a word of expr, as a name is written (letters of any
+// script, digits, _, : and .), is one of names.
+func namesOneOf(expr string, names map[string]bool) bool {
+	words := strings.FieldsFunc(expr, func(r rune) bool {
+		return !(r == '_' || r == ':' || r == '.' || unicode.IsLetter(r) || r >= '0' && r <= '9')
+	})
+	return slices.ContainsFunc(words, func(w string) bool { return names[w] })
 }
 
 func keysOfQueries(m map[string]string) func(yield func(string) bool) {
@@ -1034,7 +1051,7 @@ func readEnd(text string, i int, r *recRead) (int, bool) {
 				}
 				k = skip(k + 6)
 				if k < len(text) && (text[k] == '-' || text[k] == '+') {
-					k++
+					k = skip(k + 1) // offset - 5m is offset -5m
 				}
 				t := k
 				for k < len(text) && isDurationByte(text[k]) {
@@ -1049,10 +1066,14 @@ func readEnd(text string, i int, r *recRead) (int, bool) {
 					first = k
 				}
 				k = skip(k + 1)
+				if k < len(text) && (text[k] == '-' || text[k] == '+') {
+					k = skip(k + 1) // @ - 5 is @ -5
+				}
 				t := k
-				// A number: a sign comes first, or right after an exponent's
-				// e, and nowhere else (r @ 1800-up is a subtraction).
-				for k < len(text) && (isDurationByte(text[k]) || (text[k] == '-' || text[k] == '+') && (k == t || text[k-1] == 'e' || text[k-1] == 'E')) {
+				// A number: a sign comes first (above), or right after an
+				// exponent's e, and nowhere else (r @ 1800-up is a
+				// subtraction).
+				for k < len(text) && (isDurationByte(text[k]) || (text[k] == '-' || text[k] == '+') && k > t && (text[k-1] == 'e' || text[k-1] == 'E')) {
 					k++
 				}
 				if k == t {

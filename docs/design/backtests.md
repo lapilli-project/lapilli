@@ -1305,7 +1305,10 @@ Where step 1 does otherwise than the sections above say, or says more:
   line a backtest, with counts.
 - **Each selector one metric's.** A rule that differs whose selector names
   no metric (`{job="api"}`), or names it by a pattern or a negation
-  (`{__name__=~"..."}`), is refused 400 (`rules.Wide`), and each range
+  (`{__name__=~"..."}`), or names it for an operator or a modifier of
+  PromQL (`or`, `and`, `by`, `offset`, `smoothed`...: no mistake in telling
+  one from a metric's name may read every series), is refused 400
+  (`rules.Wide`), and each range
   query the lane asks carries `timeout=1m`.
 - **The pull request's number** is taken from GitHub's and Forgejo's
   `ref` (`refs/pull/N/merge`, `refs/pull/N/head`); a body's that

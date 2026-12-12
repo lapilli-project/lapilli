@@ -841,6 +841,67 @@ func TestBacktestRequestsRefused(t *testing.T) {
 	}
 }
 
+// A selector with no name is refused, whatever precedes the word that looks
+// like its name: an operator after a number that ends in a dot, or after a
+// metric named for an operator (errors > 1. or {job=~".+"}, and or {...}),
+// which Prometheus reads with no name on the braces.
+func TestBacktestRefusesNamelessSelectorsAfterOperands(t *testing.T) {
+	parallel(t)
+	b := btServer(t, nil, "", nil)
+	for _, expr := range []string{
+		`errors > 1. or {job=~".+"}`,
+		`errors > 1. and {job=~".+"}`,
+		`errors > 1. unless {job=~".+"}`,
+		`errors > 1. bitor {job=~".+"}`,
+		`errors > 1. atan2 {job=~".+"}`,
+		`sum by (a) (errors > 1. or {job=~".+"})`,
+		`and or {job=~".+"}`,
+		`errors > Inf or {job=~".+"}`,
+		`errors > NaN or {job=~".+"}`,
+		`sum(errors) by (job) or {job=~".+"}`,
+		`sum(errors) without (job) unless {job=~".+"}`,
+		`by or {job=~".+"}`,
+		`x > bool and or {job=~".+"}`,
+		`x * on (a) group_left and or {job=~".+"}`,
+		// A metric named for an operator or a modifier is refused whatever
+		// reads it: no mistake in telling the two apart reads every series.
+		`or > 1`,
+		`by > 1`,
+		`without > 1`,
+		`bitand > 5`,
+		`smoothed{a="b"} > 1`,
+		`or or {job=~".+"}`,
+		`bitand or {job=~".+"}`,
+		`smoothed or {job=~".+"}`,
+	} {
+		body := btBody(ruleFile, strings.Replace(changedRules, "errors > 1", "'"+expr+"'", 1), nil)
+		code, m, _ := btAsk(t, b.h, "POST", "/v1/backtests", b.github(nil), body)
+		why, _ := m["error"].(string)
+		if code != 400 || !strings.Contains(why, "names no metric") {
+			t.Errorf("%s: %d %q, want 400 names no metric", expr, code, why)
+		}
+	}
+}
+
+// Rules that end an aggregation with by or without, or compare with Inf or
+// NaN, before and, or and unless, are ordinary rules: asked of the history,
+// not refused for reading a metric named for the operator.
+func TestBacktestTakesOperatorsAfterOperands(t *testing.T) {
+	parallel(t)
+	for _, expr := range []string{
+		`sum(a) by (job) and sum(b) by (job)`,
+		`sum(a) by (job) or vector(0)`,
+		`a > Inf or b`,
+		`sum(a) without (job) unless sum(b) without (job)`,
+	} {
+		b := btServer(t, nil, "", nil)
+		body := btBody(ruleFile, strings.Replace(changedRules, "errors > 1", "'"+expr+"'", 1), nil)
+		if code, m, _ := btAsk(t, b.h, "POST", "/v1/backtests", b.github(nil), body); code != 202 {
+			t.Errorf("%s: %d %v, want 202", expr, code, m)
+		}
+	}
+}
+
 // A comment ends at a \r as at a \n, as Prometheus's lexer ends one, and
 // is read in braces and brackets as anywhere outside a string: a rule
 // whose comment, as these checks read it once, hid a wide selector, an @

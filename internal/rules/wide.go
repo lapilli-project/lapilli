@@ -6,6 +6,16 @@ import (
 	"time"
 )
 
+// wordNames are the words of PromQL that are an operator, a modifier or a
+// keyword, and that a metric may be named for. The backtest port refuses a
+// selector with one for a name, so that a word read as a metric's name in
+// error can never read every series: the rule is asked of no history.
+var wordNames = map[string]bool{
+	"or": true, "and": true, "unless": true, "by": true, "without": true, "on": true, "ignoring": true,
+	"group_left": true, "group_right": true, "bool": true, "offset": true, "bitand": true, "bitor": true,
+	"bitxor": true, "atan2": true, "anchored": true, "smoothed": true, "inf": true, "nan": true,
+}
+
 // Wide is the first series selector of a PromQL expression that reads past
 // one metric: matchers with no metric's name ({job="api"}), or a name
 // matched as a pattern or a negation (__name__=~"api_.+",
@@ -44,7 +54,9 @@ func Wide(expr string) (string, bool) {
 			if op != "=" {
 				return sel, true
 			}
-			if v, ok := unquote(value); !ok || v == "" {
+			if v, ok := unquote(value); !ok || v == "" || wordNames[strings.ToLower(v)] {
+				// No name, or the name of an operator or a modifier: no
+				// mistake of the reading can make an operator a metric.
 				return sel, true
 			}
 			named = true
@@ -140,7 +152,7 @@ func Reach(expr string, most time.Duration, points int) string {
 		}
 		k := space(j + 6)
 		if k < len(expr) && (expr[k] == '-' || expr[k] == '+') {
-			k++
+			k = space(k + 1) // offset - 5m is offset -5m
 		}
 		end := k
 		for end < len(expr) && (isWordByte(expr[end]) || expr[end] == '.') {

@@ -570,7 +570,15 @@ func modifiers(after string) bool {
 	for i := 0; i < len(fs); i++ {
 		switch f := strings.ToLower(fs[i]); {
 		case f == "offset" && i+1 < len(fs):
-			if _, ok := readRange(strings.TrimPrefix(fs[i+1], "-")); !ok {
+			d := fs[i+1]
+			if d == "-" || d == "+" { // offset - 5m is offset -5m
+				if i+2 >= len(fs) {
+					return false
+				}
+				d = fs[i+2]
+				i++
+			}
+			if _, ok := readRange(strings.TrimLeft(d, "+-")); !ok {
 				return false
 			}
 			i++

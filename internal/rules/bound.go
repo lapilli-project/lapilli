@@ -626,6 +626,11 @@ func setOps(expr string) ([]setOp, bool) {
 	}
 	var ops []setOp
 	depth := 0
+	// operand says what came last, but for spaces and comments, was an
+	// operand (a word, a number, a string, a ), ] or }): only after one is
+	// and, or or unless an operator; first, or after an operator, it is a
+	// metric's name, as Prometheus reads it.
+	operand := false
 	for i := 0; i < len(expr); i++ {
 		c := expr[i]
 		switch {
@@ -644,22 +649,28 @@ func setOps(expr string) ([]setOp, bool) {
 				return nil, false
 			}
 			i = j
+			operand = true
 		case c == '(' || c == '[' || c == '{':
 			depth++
+			operand = false
 		case c == ')' || c == ']' || c == '}':
 			if depth--; depth < 0 {
 				return nil, false
 			}
+			operand = true
 		case depth == 0 && isWordByte(c):
 			j := i
 			for j < len(expr) && isWordByte(expr[j]) {
 				j++
 			}
 			word := strings.ToLower(expr[i:j])
-			if word != "and" && word != "or" && word != "unless" {
+			if word != "and" && word != "or" && word != "unless" || !operand {
+				// bool, atan2 and the bitwise operators are no operand.
+				operand = word != "bool" && word != "atan2" && word != "bitand" && word != "bitor" && word != "bitxor"
 				i = j - 1
 				continue
 			}
+			operand = false
 			op := setOp{word, i, j}
 			// A matching modifier belongs to the operator.
 			k := skipSpace(expr, j)
@@ -677,6 +688,8 @@ func setOps(expr string) ([]setOp, bool) {
 			}
 			ops = append(ops, op)
 			i = op.end - 1
+		case c != ' ' && c != '\t' && c != '\n' && c != '\r' && c != '.':
+			operand = false // a . is part of a number, 1. or .5
 		}
 	}
 	return ops, depth == 0
@@ -773,6 +786,11 @@ func compared(expr string) (comparison, bool) {
 			}
 			switch s := expr[i:end]; s {
 			case ">", ">=", "<", "<=", "==", "!=":
+				if end < len(expr) && expr[end] == '/' {
+					// >/ and </ are Prometheus's trim operators, of
+					// histograms: not a comparison with a number.
+					return comparison{}, false
+				}
 				ops = append(ops, op{i, end})
 			default:
 				return comparison{}, false // "=" or "!" alone isn't PromQL here
@@ -784,7 +802,7 @@ func compared(expr string) (comparison, bool) {
 				j++
 			}
 			switch strings.ToLower(expr[i:j]) {
-			case "and", "or", "unless":
+			case "and", "or", "unless", "bitand", "bitor", "bitxor":
 				return comparison{}, false
 			}
 			i = j - 1
@@ -826,6 +844,16 @@ func number(s string) (float64, bool) {
 	}
 	for _, line := range strings.Split(s[end:], "\n") {
 		if c, _, _ := strings.Cut(line, "#"); strings.TrimSpace(c) != "" {
+			return 0, false
+		}
+	}
+	// A leading zero makes Prometheus read an integer as octal (010 is 8,
+	// where a decimal reading says 10): no number to hold to where the two
+	// differ. 00, 05, 007, 08 and 09 are the same either way.
+	if word := strings.ReplaceAll(strings.TrimLeft(s[at:end], "+-"), "_", ""); len(word) > 1 && word[0] == '0' && strings.Trim(word, "0123456789") == "" {
+		oct, err1 := strconv.ParseInt(word, 0, 64)
+		dec, err2 := strconv.ParseFloat(word, 64)
+		if err1 == nil && err2 == nil && float64(oct) != dec {
 			return 0, false
 		}
 	}

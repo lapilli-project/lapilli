@@ -599,16 +599,25 @@ func TestImpactSaveHeavyTurn(t *testing.T) {
 // a range or a subquery over a day is refused.
 func TestImpactChecks(t *testing.T) {
 	parallel(t)
-	long := strings.Repeat("가", maxImpactExpr-10) + " > 1"
+	// Counted in characters, not bytes: the filler is a label's value, as a
+	// name that isn't ASCII, unquoted, is not read.
+	long := `x{a="` + strings.Repeat("가", maxImpactExpr-17) + `"} > 1`
 	for expr, ok := range map[string]bool{
 		long:                           true,
 		long + "1":                     true,
 		long + strings.Repeat("1", 10): false,
-		`rate(x[1d]) > 1`:              true,
-		`rate(x[25h]) > 1`:             false,
-		`max_over_time(x[5m:1m]) > 1`:  true,
-		`max_over_time(x[2d:1h]) > 1`:  false,
-		`max_over_time(x[1h:]) > 1`:    true,
+		// Names as Prometheus's lexer reads them: dots and letters of any
+		// script, in a label list or a metric's name.
+		`sum by (service.name) (x) > 0`:                true,
+		`sum by (équipe) (x) > 0`:                      true,
+		`a / on (service.name) group_left (b) b > 0`:   true,
+		`rate(http.server.requests{code="5"}[5m]) > 1`: true,
+		`éerrors > 1`:                 true,
+		`rate(x[1d]) > 1`:             true,
+		`rate(x[25h]) > 1`:            false,
+		`max_over_time(x[5m:1m]) > 1`: true,
+		`max_over_time(x[2d:1h]) > 1`: false,
+		`max_over_time(x[1h:]) > 1`:   true,
 		// Past a day however it is written, or stepping by less than a
 		// minute.
 		`max_over_time(up[201y]) > 1`:  false,
