@@ -1058,7 +1058,8 @@ Before upgrading:
   set the JSON type, and a header set after the status isn't sent. The status is now
   written with the type by one helper (`writeJSONAs`), which every route that
   answers 201 uses (the other routes that make something already set it
-  first), and a test asks each of them for its `Content-Type`.
+  first), and a test asks incidents, teams, quiet windows, tasks, comments,
+  goals, marked windows and a tracker's comment for their `Content-Type`.
 - A route under `/api/v1` that found nothing said "no such incident" of a
   task, a quiet window, a marked window, a report, a team, a role, a
   comment, a proposal or an expectation draft, in released versions (the
@@ -1067,21 +1068,35 @@ Before upgrading:
   on, by what the route is for, in the reader's language on a page
   ([docs/api.md](docs/api.md)).
 - A reader who is only a team's editor, refused a change that is no one
-  team's, was told "only an editor can change this". It says "only an editor
-  of every team, or an admin, can change this" (in `--lang` too).
+  team's (a write to incidents, dropping a proposal or an expectation draft,
+  and so on), was told "only an editor can change this". It says "only an
+  editor of every team, or an admin, can change this" (in `--lang` too).
 - Where an impact signal's data begins wasn't found for a series sampled
   less often than the history's lookback (five minutes at Prometheus's
-  default), in released versions from 0.49.0: a selector was counted at an
-  hour's steps, and such a series, a daily or hourly metric, is gone from
-  the count at nearly every step, so a signal on it had no data, no record
-  and every firing "not judged" however long it had been there. A selector
-  with none found is now asked again for its last sample in a window of the
-  step before each time (`last_over_time`), which no sample falls between,
-  and its data begins at the step its first sample falls in. A selector too
-  wide for the server's own `query.max-samples` to read a window of is
-  refused that asking and has no data found, as before, and not an error;
-  what comes back is one series of 1,000 points at most, so `--max-samples`
-  holds as it did ([docs/numbers.md](docs/numbers.md#no-record)).
+  default), in released versions: from 0.49.0 in `lapilli serve` and from
+  0.53.0 in `lapilli verdict`, a selector was counted at an hour's steps,
+  and such a series, a daily or hourly metric, is gone from the count at
+  nearly every step, so a signal that reads it through a range
+  (`max_over_time(x[26h])`) had no data, no record and every firing "not
+  judged" however long it had been there, or, where a step happened to see
+  it, a start later than its first sample. A selector the expression reads
+  through a range or a subquery is now asked again, when the count found
+  none or found it after the start of the look, for its last sample in that
+  window (`count(last_over_time(x[26h]))`) before where the first found it,
+  and the earlier time is taken, so a series begins at the step its first
+  sample falls in. A selector read at an instant, which the signal sees
+  through the lookback and no more, is asked once as before, and stays with
+  no data. The asking that reads a window of every series is refused by a
+  server whose own `query.max-samples` it passes (HTTP 422 and the like):
+  that is the selector having no data, as before; any other failure (a 503
+  after its retries, a 401, a refused connection, `--yield-on-429`) is a
+  failed look, asked again in the next round, as the first asking's is. What
+  comes back is one series of 1,000 points at most, so `--max-samples`
+  holds as it did, and what a named signal's firings are tied by (`seen`)
+  is counted the same way. A `lapilli serve` already kept with a selector
+  found by none looks for it once more from where the data begins, after
+  the upgrade, without the signal being read again
+  ([docs/numbers.md](docs/numbers.md#no-record)).
 
 ## [0.75.6] - 2026-12-05
 

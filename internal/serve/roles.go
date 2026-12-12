@@ -280,9 +280,7 @@ func (s *Server) need(at role, h http.HandlerFunc) http.HandlerFunc {
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 		if s.role(r) < at {
-			no := s.forbidden(at)
-			no.team = len(s.editsTeams(r)) > 0
-			s.oops(w, r, no)
+			s.oops(w, r, s.forbiddenTo(r, at))
 			return
 		}
 		r = s.asAdmin(r)
@@ -399,6 +397,14 @@ func (f forbidden) Error() string {
 		return "only an editor of every team, or an admin, can change this"
 	}
 	return "only an editor can change this"
+}
+
+// forbiddenTo is forbidden for a request: a reader who is a team's editor is
+// told what a change of no one team's takes.
+func (s *Server) forbiddenTo(r *http.Request, at role) forbidden {
+	f := s.forbidden(at)
+	f.team = len(s.editsTeams(r)) > 0
+	return f
 }
 
 // forbidden is the refusal of a change that needs a role the reader hasn't.

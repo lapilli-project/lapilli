@@ -446,7 +446,7 @@ func (s *Server) postIncidentBacktest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !s.mayBacktestIncident(r, o, in) {
-		s.oops(w, r, s.forbidden(editor))
+		s.oops(w, r, s.forbiddenTo(r, editor))
 		return
 	}
 	got := &incidentNow{}

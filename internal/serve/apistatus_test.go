@@ -8,7 +8,9 @@ import (
 	"testing"
 )
 
-// apiHdr is api with the headers of the answer.
+// apiHdr is api with the headers of the answer as a client gets them: those
+// sent with the status, not the recorder's live map, which shows one set
+// after it.
 func apiHdr(h http.Handler, method, path, body string, hdr map[string]string) (int, string, http.Header) {
 	r := httptest.NewRequest(method, path, strings.NewReader(body))
 	r.Header.Set("Content-Type", "application/json")
@@ -18,7 +20,7 @@ func apiHdr(h http.Handler, method, path, body string, hdr map[string]string) (i
 	}
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, r)
-	return w.Code, w.Body.String(), w.Header()
+	return w.Code, w.Body.String(), w.Result().Header
 }
 
 // Every route that makes something answers 201 in JSON: the type is set
@@ -38,6 +40,8 @@ func TestAPICreatedIsJSON(t *testing.T) {
 		{"/api/v1/windows", `{"title": "reindex", "start": "2026-11-01T04:00:00Z", "end": "2026-11-01T12:00:00Z"}`},
 		{"/api/v1/tasks", `{"title": "tune Errors", "rule": "Errors"}`},
 		{"/api/v1/comments", `{"on": "rule", "key": "Errors", "body": "pages on every deploy"}`},
+		{"/api/v1/goals", `{"name": "firings-a-week", "measure": "firings", "at_most": 50}`},
+		{"/api/v1/marked", `{"title": "deploy", "kind": "launch", "start": "2026-11-01T04:00:00Z", "end": "2026-11-01T05:00:00Z"}`},
 	} {
 		code, body, hd := apiHdr(h, "POST", c.path, c.body, nil)
 		if code != http.StatusCreated {
@@ -66,9 +70,8 @@ func TestTrackerCommentCreatedIsJSON(t *testing.T) {
 	}
 }
 
-// A thing not there is told by what it was, not as "no such incident"; a
-// reader who edits only a team's rows is told what a change of no team's
-// takes.
+// A thing not there is told by what it was, not as "no such incident"
+// (a team's editor's refusal is TestTeamEditorRefusalWords).
 func TestAPIWordsOfRefusals(t *testing.T) {
 	parallel(t)
 	s, _ := server(t, func(c *Config) { c.UserHeader = "X-Forwarded-Email" })
@@ -161,6 +164,43 @@ func TestFormNotFoundWords(t *testing.T) {
 			if w.Code != http.StatusNotFound || !strings.Contains(body, want) || strings.Contains(body, "no such incident") || strings.Contains(body, "그런 인시던트가 없어요") {
 				t.Errorf("%s (%s): %d, no %q in\n%s", c.path, lang, w.Code, want, body)
 			}
+		}
+	}
+}
+
+// A team's editor refused a change that is no one team's is told what it
+// takes, by the API and by the forms: an editor of every team, or an admin.
+func TestTeamEditorRefusalWords(t *testing.T) {
+	parallel(t)
+	s, pay, _ := rolesServer(t, nil)
+	h := s.Handler()
+	if code, body := callAs(t, h, "POST", "/api/v1/roles", "boss@example.com", "", `{"who": "user:pat@example.com", "team_id": `+itoa(pay)+`}`, ""); code != http.StatusCreated {
+		t.Fatalf("a team's editor: %d %s", code, body)
+	}
+	const team = "only an editor of every team, or an admin, can change this"
+	for _, c := range []struct{ who, method, path, says string }{
+		{"pat@example.com", "POST", "/api/v1/incidents", team},
+		{"pat@example.com", "DELETE", "/api/v1/incidents/INC-1", team},
+		{"pat@example.com", "DELETE", "/api/v1/teams/1", "only an admin can change this"},
+		{"vic@example.com", "POST", "/api/v1/incidents", "only an editor can change this"},
+	} {
+		code, body := callAs(t, h, c.method, c.path, c.who, "", `{"id":"INC-9","title":"x","start":"2026-11-02T06:01:00Z"}`, "")
+		if code != http.StatusForbidden || !strings.Contains(body, c.says) {
+			t.Errorf("%s %s %s: %d %s", c.who, c.method, c.path, code, body)
+		}
+	}
+	for _, p := range []string{"/expectations/drafts/1/drop", "/proposals/1/drop"} {
+		r := httptest.NewRequest("POST", p, strings.NewReader("x=1"))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r.Header.Set("X-Forwarded-Email", "pat@example.com")
+		r.Header.Set("Sec-Fetch-Site", "same-origin")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != http.StatusForbidden && w.Code != http.StatusNotFound {
+			t.Errorf("%s: %d", p, w.Code)
+		}
+		if w.Code == http.StatusForbidden && strings.Contains(w.Body.String(), "only an editor can change this") {
+			t.Errorf("%s: a team's editor told only an editor: %s", p, w.Body)
 		}
 	}
 }
