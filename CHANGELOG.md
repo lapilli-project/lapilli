@@ -848,6 +848,14 @@ Before upgrading:
 
 ### Fixed
 
+- What is redacted from a `--markdown` comment and from what `lapilli
+  preflight` prints (the URLs, user names, hosts, tenants and project given)
+  is taken out only where it is a whole word, however often it repeats: a
+  short value, as a tenant `12`, no longer takes the end of a longer number
+  made of it (`1212` came out as `12[--prometheus-tenant]`), nor of a name
+  (`promprom` for a host `prom`). Nothing was shown that should have been
+  hidden. 0.32.0 through 0.75.6 were affected.
+
 - `lapilli demo` said a rule read what had no series at all in the period
   when its metric was in the sample (0.71.0 to 0.75.6: OrdersQueueBacklog,
   in the same report as the incident it nearly caught). The demo's in-memory
