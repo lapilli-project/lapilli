@@ -98,7 +98,7 @@ func TestAPIWordsOfRefusals(t *testing.T) {
 	}
 }
 
-func TestAPIAbsentKinds(t *testing.T) {
+func TestAbsentKinds(t *testing.T) {
 	parallel(t)
 	for path, want := range map[string]string{
 		"/api/v1/tasks/1":                "no such task",
@@ -111,7 +111,7 @@ func TestAPIAbsentKinds(t *testing.T) {
 		"/api/v1/something/else":         "",
 		"/api/v1/incidents/INC-1/decide": "no such incident",
 	} {
-		if got := apiAbsent(path); got != want {
+		if got := absentKind(path); got != want {
 			t.Errorf("%s: %q, want %q", path, got, want)
 		}
 	}
@@ -132,6 +132,35 @@ func TestForbiddenSaysTheRole(t *testing.T) {
 	} {
 		if got := c.f.Error(); got != c.want {
 			t.Errorf("%+v: %q, want %q", c.f, got, c.want)
+		}
+	}
+}
+
+// A form posted to a thing that isn't there says what it was, in the
+// reader's language, as the API does: not "no such incident".
+func TestFormNotFoundWords(t *testing.T) {
+	parallel(t)
+	s, _ := server(t, func(c *Config) { c.UserHeader = "X-Forwarded-Email" })
+	h := s.Handler()
+	for _, c := range []struct{ path, en, ko string }{
+		{"/tasks/999/delete", "no such task", "그런 작업이 없어요"},
+		{"/windows/999/delete", "no such quiet window", "그런 메인터넌스 윈도우가 없어요"},
+		{"/marked/999/delete", "no such marked window", "그런 이벤트 구간이 없어요"},
+		{"/reports/999/delete", "no such report", "그런 정기 리포트가 없어요"},
+		{"/teams/999/delete", "no such team", "그런 팀이 없어요"},
+	} {
+		for lang, want := range map[string]string{"en": c.en, "ko": c.ko} {
+			r := httptest.NewRequest(http.MethodPost, c.path, strings.NewReader("ack=1"))
+			r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			r.Header.Set("Sec-Fetch-Site", "same-origin")
+			r.Header.Set("X-Forwarded-Email", "bo@example.com")
+			r.Header.Set("Accept-Language", lang)
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, r)
+			body := w.Body.String()
+			if w.Code != http.StatusNotFound || !strings.Contains(body, want) || strings.Contains(body, "no such incident") || strings.Contains(body, "그런 인시던트가 없어요") {
+				t.Errorf("%s (%s): %d, no %q in\n%s", c.path, lang, w.Code, want, body)
+			}
 		}
 	}
 }

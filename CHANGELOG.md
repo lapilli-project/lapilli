@@ -1062,8 +1062,9 @@ Before upgrading:
 - A route under `/api/v1` that found nothing said "no such incident" of a
   task, a quiet window, a marked window, a report, a team, a role, a
   comment, a proposal or an expectation draft, in released versions (the
-  pages were fixed in 0.75.0). It says "no such task", "no such
-  quiet window" and so on, by what the route is for
+  pages were fixed in 0.75.0), and so did a form posted to one (deleting a
+  task that was gone). It says "no such task", "no such quiet window" and so
+  on, by what the route is for, in the reader's language on a page
   ([docs/api.md](docs/api.md)).
 - A reader who is only a team's editor, refused a change that is no one
   team's, was told "only an editor can change this". It says "only an editor

@@ -1386,11 +1386,10 @@ func (s *Server) oops(w http.ResponseWriter, r *http.Request, err error) {
 		// an admin's to read, as in the status banner.
 		text = func(lang string) string { return tr(lang, unreachedText) }
 	}
-	if err == ledger.ErrNotFound && strings.HasPrefix(r.URL.Path, "/api/v1/") {
-		// Said by what the route is for, in English as the API's errors are,
-		// not "no such incident" of a task.
-		if what := apiAbsent(r.URL.Path); what != "" {
-			text = func(string) string { return what }
+	if err == ledger.ErrNotFound {
+		// Said by what the route is for, not "no such incident" of a task.
+		if what := absentKind(r.URL.Path); what != "" {
+			text = func(lang string) string { return tr(lang, what) }
 		}
 	}
 	if errors.Is(err, context.Canceled) {
