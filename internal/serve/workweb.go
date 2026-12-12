@@ -1083,12 +1083,12 @@ func putID(r *http.Request) (int64, error) {
 
 // answer writes what was made or changed: 201 with where it is, for a POST.
 func answer(w http.ResponseWriter, r *http.Request, where string, v any) {
+	code := http.StatusOK
 	if r.Method == http.MethodPost {
 		w.Header().Set("Location", where)
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusCreated)
+		code = http.StatusCreated
 	}
-	writeJSON(w, v)
+	writeJSONAs(w, code, v)
 }
 
 func (s *Server) apiDelete(del func(*http.Request, int64) error) http.HandlerFunc {

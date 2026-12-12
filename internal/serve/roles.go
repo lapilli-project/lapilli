@@ -280,7 +280,9 @@ func (s *Server) need(at role, h http.HandlerFunc) http.HandlerFunc {
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 		if s.role(r) < at {
-			s.oops(w, r, s.forbidden(at))
+			no := s.forbidden(at)
+			no.team = len(s.editsTeams(r)) > 0
+			s.oops(w, r, no)
 			return
 		}
 		r = s.asAdmin(r)
@@ -373,13 +375,16 @@ func (s *Server) approverComments(r *http.Request, on, key string) bool {
 // teams, which it gives.
 func scoped(r *http.Request) ([]int64, bool) { return ledger.TeamsOf(r.Context()) }
 
-// forbidden is a change the reader's role doesn't allow.
 // forbidden is a change the reader's role doesn't allow; closed, one no
 // one may make, as there are no roles and the server listens beyond
 // loopback.
+//
+// team is a reader who is a team's editor, refused a change that is no one
+// team's: it takes an editor of every team, so "an editor" alone would
+// tell them they are none.
 type forbidden struct {
-	need             role
-	closed, signedIn bool
+	need                   role
+	closed, signedIn, team bool
 }
 
 func (f forbidden) Error() string {
@@ -390,6 +395,8 @@ func (f forbidden) Error() string {
 		return "no one changes anything here: lapilli serve listens beyond this machine with no roles. Give roles behind a sign-in proxy (--user-header with --editors or --admins), or --everyone-admin"
 	case f.need == admin:
 		return "only an admin can change this"
+	case f.team:
+		return "only an editor of every team, or an admin, can change this"
 	}
 	return "only an editor can change this"
 }

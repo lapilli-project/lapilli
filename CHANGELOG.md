@@ -1043,6 +1043,21 @@ Before upgrading:
   there had it at its first evaluation, where a replay has none
   ([docs/design/states.md](docs/design/states.md), section 1). Grafana is
   started once the logs have begun.
+- `POST /api/v1/incidents` answered 201 with `Content-Type: text/plain` in
+  every released version from 0.6.0: the handler wrote the status before it
+  set the JSON type, and a header set after the status isn't sent. The status is now
+  written with the type by one helper (`writeJSONAs`), which every route that
+  answers 201 uses (the other routes that make something already set it
+  first), and a test asks each of them for its `Content-Type`.
+- A route under `/api/v1` that found nothing said "no such incident" of a
+  task, a quiet window, a marked window, a report, a team, a role, a
+  comment, a proposal or an expectation draft, in released versions (the
+  pages were fixed in 0.75.0). It says "no such task", "no such
+  quiet window" and so on, by what the route is for
+  ([docs/api.md](docs/api.md)).
+- A reader who is only a team's editor, refused a change that is no one
+  team's, was told "only an editor can change this". It says "only an editor
+  of every team, or an admin, can change this" (in `--lang` too).
 
 ## [0.75.6] - 2026-12-05
 

@@ -115,3 +115,29 @@ type heldAnswer struct {
 func (a *heldAnswer) Header() http.Header         { return a.h }
 func (a *heldAnswer) WriteHeader(code int)        { a.code = code }
 func (a *heldAnswer) Write(b []byte) (int, error) { return a.body.Write(b) }
+
+// apiKinds are what a route under /api/v1 is for, by the first part of its
+// address, to say what isn't there: ledger.ErrNotFound says "no such
+// incident" for every kind.
+var apiKinds = map[string]string{
+	"incidents": "incident", "proposals": "proposal", "changes": "proposal", "tasks": "task",
+	"windows": "quiet window", "marked": "marked window", "reports": "report", "teams": "team",
+	"roles": "role", "comments": "comment",
+}
+
+// apiAbsent is what a route under /api/v1 found nothing of, as "no such
+// KIND", or "" for a route it doesn't know. The drafts of expectations and
+// a task's comment are told apart from the first part alone.
+func apiAbsent(path string) string {
+	parts := strings.Split(strings.TrimPrefix(path, "/api/v1/"), "/")
+	switch {
+	case len(parts) >= 2 && (parts[0] == "expectations" && parts[1] == "drafts" || parts[0] == "changes" && parts[1] == "expectations"):
+		return "no such draft"
+	case len(parts) >= 4 && parts[0] == "tasks" && parts[2] == "comments":
+		return "no such task or comment"
+	}
+	if k, ok := apiKinds[parts[0]]; ok {
+		return "no such " + k
+	}
+	return ""
+}

@@ -1062,6 +1062,7 @@
  "Not allowed": "No permitido",
  "only an approver can approve or undo a change: one named in --approvers, or an admin when it isn't given": "solo un aprobador puede aprobar o deshacer un cambio: uno nombrado en --approvers, o un administrador si no se indica",
  "only an editor can change this": "solo un editor puede cambiar esto",
+ "only an editor of every team, or an admin, can change this": "solo un editor de todos los equipos, o un administrador, puede cambiar esto",
  "only who wrote a comment can change it": "solo quien escribió un comentario puede cambiarlo",
  "open": "abierta",
  "opened": "abierto",
