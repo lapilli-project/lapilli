@@ -29,6 +29,7 @@ go build ./cmd/lapilli   # the lapilli binary
 go test -timeout 20m ./...   # everything: ten minutes or more, most of it serve's; go test's own ten is too short
 test -z "$(gofmt -l .)" && go mod tidy -diff && go vet ./...   # as CI checks them
 (cd test/parsediff && go test -mod=mod ./...)   # the readers of PromQL and LogQL against Prometheus, MetricsQL and Loki
+(cd test/promqldiff && go test -mod=mod ./...)   # what the readers of PromQL read of the repository's rules and of awkward cases, against Prometheus
 test/fuzz.sh             # every fuzz test, two minutes each (FUZZTIME); --list names them, --changed takes paths on stdin
 test/e2e/run.sh          # the Helm chart on a kind cluster; needs Docker, kubectl, helm
 test/e2e/changes.sh      # changes to rules on a real Prometheus, Gitea, Grafana and Mimir; needs Docker, git, curl, jq
@@ -127,10 +128,11 @@ firing fails on any machine.
     weekly, OpenSSF Scorecard
   - on a pull request, the fuzz tests its changes reach, twenty seconds
     each (`test/fuzz.sh --changed`; not a required check); weekly, every
-    fuzz test, `test/parsediff`'s too, for two minutes each
+    fuzz test, `test/parsediff`'s and `test/promqldiff`'s too, for two minutes each
   - weekly, the end-to-end jobs that use real servers, in Docker and on
     kind (the chart's CronJob, the whole service, Kubernetes's default rules), against each server's
-    latest image instead of the pinned one (`upstream.yml`).
+    latest image instead of the pinned one, and `test/promqldiff` against
+    Prometheus's latest release, with two minutes of fuzzing (`upstream.yml`).
     By hand, one script against another image:
     `GRAFANA_IMAGE=grafana/grafana:latest test/e2e/loki.sh`
   - by hand, `measure.yml`: the replay's measurements taken at the images

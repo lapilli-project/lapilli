@@ -287,6 +287,9 @@ Before upgrading:
   pull request. `impact-file` (`IMPACT_FILE` in the recipes of every CI) gives
   `--impact-file`, the signals with their own `for`, `match` and `lead`, read
   from the commit the pull request goes into, as `incidents` is.
+- `test/promqldiff`, a module of its own that compares Lapilli's readers of
+  PromQL with Prometheus's parser on the repository's rules and on awkward
+  cases, with a fuzz test, weekly in `upstream.yml` (not a required check).
 - The weekly digest starts with what to do ([design](docs/design/digest.md)):
   the overview's What to look at, for everyone or the team, the week's
   incidents no alert caught with the rules that nearly caught them and the
@@ -854,6 +857,81 @@ Before upgrading:
   lacks is named. Runs against a Prometheus-compatible server, `lapilli
   serve` and its MCP tools were not affected: the servers answer the count,
   and serve and MCP make no such claim.
+
+- Eight places where Lapilli read PromQL otherwise than Prometheus does,
+  found by `test/promqldiff`:
+  - A condition that compares with an integer written with a leading zero
+    and only octal digits, so that its value differs (`x > 010`, `x > 0_10`,
+    `x > 017`), was held to
+    the number 10 in 0.17.0 and later, where Prometheus reads it as octal, 8,
+    so a near miss, a sweep and a proposed change worked on a number the
+    rule doesn't have. It has no number to hold to, as `0x10` has none;
+    `00`, `05`, `007`, `08` and `09`, which read the same either way, keep
+    theirs.
+  - `0 >/ x` and `0 </ x`, Prometheus's trim operators of histograms, were
+    read as a comparison with 0 in 0.17.0 and later.
+  - `Selectors` read the offset of `x offset - 5m` as `-`, and gave the
+    selector `x offset -`, in 0.49.0 and later, where Prometheus reads it as
+    `-5m`. It reads it as `-5m`. It also read `x offset 5m-y` and `x @ 5-y`
+    as one selector, with the `-y` in the offset, where Prometheus subtracts
+    `y`, `x @ end()offset 1h` and `x @ end( )` as an `@` of text that isn't
+    one, and `offset{a="b"}` and `or{}` (a metric named for `offset`, `and`,
+    `or` or `unless`) as the selector `{a="b"}`, wider than the metric's; a
+    sign is part of an offset's or an `@`'s number only first, or after an
+    exponent's `e`.
+  - A metric name with a dot or a letter that isn't ASCII, unquoted
+    (`Expresión`, `http.server.requests`), which Prometheus reads by default
+    from 3.17 (3.16 behind a feature flag), was split
+    into two selectors by `Selectors` in 0.49.0 and later, by the scoping of a
+    managed Prometheus's rules in 0.5.0 and later (`x.y` as `x` and `.y`),
+    and by the reading of a `rate`'s selector (`content.Ranges`). It is read
+    as one name, as Prometheus's lexer reads it: letters of any script,
+    digits, `_`, `:` and `.`. (A label list such as `sum by (service.name)` was
+    never split.)
+  - `anchored` and `smoothed`, the modifiers of a range that Prometheus 3.7
+    and later reads, and `bitand`, `bitor` and `bitxor`, the operators of
+    3.17, were read as metrics' names by `Selectors` (0.49.0 and later) and
+    the scoping of a managed Prometheus's rules (0.5.0 and later), which
+    wrote a matcher after them. They are read as what they are after an
+    operand (a name, a number, `Inf` or `NaN`, a string, a `)` that ends a
+    call, a parenthesis, a `by (...)` or `without (...)` list or a
+    subquery, a `]` or a `}`; not the `)` of `on (...)`, `ignoring (...)` or
+    `group_left (...)`, which a name follows), and as a
+    metric's name anywhere else, as Prometheus reads them: `smoothed > 5`,
+    `rate(smoothed[5m])` and `sum by (smoothed) (x)` are as before. `or`,
+    `and`, `unless` and `offset` too: where no operand precedes, they are a
+    metric's name (`or{a="b"}`), and after a number that ends in a dot
+    (`errors > 1. or {job=~".+"}`) they are the operator, so the selector
+    with no name that follows is the one the backtest port refuses. The
+    port refuses `anchored` and `smoothed` as modifiers (`rate(x[5m] smoothed)`,
+    `x smoothed`), whatever the history reads, as it does an `offset` after anything but a
+    selector. Whatever the reading, the backtest port also refuses (400, no
+    metric named) a selector whose name is one of those words (`or`, `and`,
+    `unless`, `by`, `without`, `on`, `ignoring`, `group_left`, `group_right`,
+    `bool`, `offset`, `bitand`, `bitor`, `bitxor`, `atan2`, `anchored`,
+    `smoothed`, `inf`, `nan`), so that a word read as a metric's name in
+    error can't read every series: a rule that reads a metric with one of
+    those names is not backtested through `lapilli serve`.
+    `by`, `without`, `on` and `ignoring` with no `(` after them, and `bool`
+    where no comparison precedes it, are read as metrics' names too
+    (`by > 1`), so that the port sees, and refuses, them; a rule's bound
+    (`Rule.Bounds`) read `and +1_0 > (a)`, a metric named `and`, as a
+    comparison of `a` with 10 in 0.18.0 and later; `and`, `or` and `unless`
+    are operators there only after an operand.
+  - `content.Gives`, in 0.22.0 and later, took every quote off a quoted
+    label name of `by`, so `by ("'")` was grouped by no label, and did not
+    read an escape. It reads the name as written, with the escapes of its
+    quotes, as the rest of lapilli reads a string.
+  - `ParsedExpr` read `0x0e` and `0x1E` as numbers in 0.71.0 and later;
+    Prometheus's lexer takes their `e` for an exponent's and refuses them. It
+    refuses them, and `0x1e5` and `0xfe` with them.
+  - `x offset - 5m`, a sign and a space before the duration, was read as an
+    offset of `-` by the reading of a rule's windows of events (0.41.0 and
+    later) and the backtest port's check of how far back a rule reads (0.61.0
+    and later), where Prometheus reads `-5m`; and the writing of recording
+    rules into the alerts that read them (0.75.3 and later) listed an alert
+    with it as unreadable and left it as it was. All three read it as `-5m`
+    now, so the alert is written in.
 
 - A group placed within its interval was evaluated at the whole second in
   released versions, where Prometheus's rule manager, and Thanos Ruler's,

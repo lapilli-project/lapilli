@@ -680,7 +680,10 @@ func pqHex(s string) bool {
 	if len(s) < 3 || s[0] != '0' || s[1] != 'x' && s[1] != 'X' {
 		return false
 	}
-	return strings.Trim(s[2:], "0123456789abcdefABCDEF") == ""
+	// An e or E after the first digit is an exponent's to Prometheus's
+	// lexer, whatever follows it (0x0e, 0x1E are no number to it, 0x1e5 is
+	// 485, 0x1ee is none): not read here, as no history is told to agree.
+	return strings.Trim(s[2:], "0123456789abcdefABCDEF") == "" && !strings.ContainsAny(s[3:], "eE")
 }
 
 // pqDuration is a duration's value, as Prometheus reads one

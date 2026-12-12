@@ -8,13 +8,25 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
 
 // keywords are PromQL words that are never a metric name.
 var keywords = map[string]bool{
-	"and": true, "or": true, "unless": true, "atan2": true, "bool": true, "offset": true,
+	"atan2": true, "bool": true,
 	"by": true, "without": true, "on": true, "ignoring": true, "group_left": true, "group_right": true,
 	"inf": true, "nan": true,
+}
+
+// operandWords are words that are an operator or a modifier after an
+// operand (a name, a number, a string, a ), ] or }) and a metric's name
+// anywhere else, as Prometheus reads them: offset, the set operators, the
+// bitwise operators of 3.17 and the modifiers of a range of 3.7. (atan2 and
+// bool are never a name.)
+var operandWords = map[string]bool{
+	"offset": true, "and": true, "or": true, "unless": true,
+	"bitand": true, "bitor": true, "bitxor": true, "anchored": true, "smoothed": true,
 }
 
 // labelLists are the keywords a list of label names in parentheses follows.
@@ -112,16 +124,38 @@ func selectorModifiers(rest string) string {
 	token := func() string {
 		space()
 		j := 0
-		for j < len(rest) && (rest[j] == '-' || rest[j] == '+' || rest[j] == '.' || rest[j] == '_' || rest[j] == '(' || rest[j] == ')' ||
-			rest[j] >= '0' && rest[j] <= '9' || rest[j] >= 'a' && rest[j] <= 'z' || rest[j] >= 'A' && rest[j] <= 'Z') {
+		// A sign, then the space Prometheus reads between it and what it
+		// signs (offset - 5m is offset -5m): the token is the sign and
+		// what follows it.
+		sign := ""
+		for len(rest) > 0 && (rest[0] == '-' || rest[0] == '+') {
+			sign, rest = sign+rest[:1], rest[1:] // as many as are written: offset --5m
+			space()
+		}
+		// A sign comes first (above) or right after the e of a number's
+		// exponent, and nowhere else: offset 5m-y is a subtraction.
+		number := len(rest) > 0 && (rest[0] >= '0' && rest[0] <= '9' || rest[0] == '.')
+		for j < len(rest) && (rest[j] == '.' || rest[j] == '_' || rest[j] == '(' || rest[j] == ')' ||
+			rest[j] >= '0' && rest[j] <= '9' || rest[j] >= 'a' && rest[j] <= 'z' || rest[j] >= 'A' && rest[j] <= 'Z' ||
+			(rest[j] == '-' || rest[j] == '+') && number && j > 0 && (rest[j-1] == 'e' || rest[j-1] == 'E')) {
 			if rest[j] == ')' && !strings.HasSuffix(rest[:j], "(") {
 				break // the call it is in closes
 			}
 			j++
+			if rest[j-1] == ')' {
+				break // start() or end() is the whole of it: end()offset 1h is two modifiers
+			}
 		}
 		t := rest[:j]
 		rest = rest[j:]
-		return t
+		if strings.HasSuffix(t, "(") && !strings.Contains(t, ")") {
+			// start ( ) or end( ): Prometheus reads space within the
+			// parentheses of a call; the token is the call, closed.
+			if c := strings.IndexByte(rest, ')'); c >= 0 && strings.TrimSpace(rest[:c]) == "" {
+				t, rest = t+")", rest[c+1:]
+			}
+		}
+		return sign + t
 	}
 	space()
 	if strings.HasPrefix(rest, "[") {
@@ -138,6 +172,12 @@ func selectorModifiers(rest string) string {
 		case len(rest) >= 6 && strings.EqualFold(rest[:6], "offset") && (len(rest) == 6 || !isWordByte(rest[6])):
 			rest = rest[6:]
 			out.WriteString(" offset " + token())
+		case wordAt(rest, "smoothed"), wordAt(rest, "anchored"):
+			// A range's modifier, which an offset or an @ may follow.
+			rest = rest[8:]
+			if wordAt(rest, "anchored") {
+				rest = rest[8:]
+			}
 		case strings.HasPrefix(rest, "@"):
 			rest = rest[1:]
 			out.WriteString(" @ " + token())
@@ -145,6 +185,11 @@ func selectorModifiers(rest string) string {
 			return out.String()
 		}
 	}
+}
+
+// wordAt says s starts with the word, in any case, and not a longer one.
+func wordAt(s, word string) bool {
+	return len(s) >= len(word) && strings.EqualFold(s[:len(word)], word) && (len(s) == len(word) || !isWordByte(s[len(word)]))
 }
 
 // Ranges are what is in the brackets of an expression's range selectors and
@@ -213,6 +258,13 @@ func scopeScan(src, matchers string, b *strings.Builder, found *scanned) (int, e
 		}
 		return errors.New("a string doesn't end")
 	}
+	// operand says what was read last, but for spaces, is an operand: a
+	// name, a number, a string, a ), ] or }. After one, a word such as or
+	// or offset is an operator or a modifier; otherwise it is a name.
+	// byList says the last list of labels in parentheses was a by's or a
+	// without's after an aggregation (sum(x) by (a)), which ends what is an
+	// operand: unlike on (a) or group_left (b), it is the end of one.
+	operand, byList := false, false
 	for i < len(expr) {
 		c := expr[i]
 		if listNext && c != '(' && c != ' ' && c != '\t' && c != '\n' && c != '\r' {
@@ -223,6 +275,7 @@ func scopeScan(src, matchers string, b *strings.Builder, found *scanned) (int, e
 			if err := str(); err != nil {
 				return 0, err
 			}
+			operand = true
 		case c == '{':
 			// A selector's matchers: copy them, then add ours.
 			open := i
@@ -261,6 +314,7 @@ func scopeScan(src, matchers string, b *strings.Builder, found *scanned) (int, e
 			w.str(matchers)
 			w.byte('}')
 			i++
+			operand = true
 		case c == '[':
 			// A range or a subquery's window and step.
 			end := strings.IndexByte(expr[i:], ']')
@@ -272,18 +326,22 @@ func scopeScan(src, matchers string, b *strings.Builder, found *scanned) (int, e
 				found.ranges = append(found.ranges, strings.TrimSpace(expr[i+1:i+end]))
 			}
 			i += end + 1
+			operand = true
 		case c == '(':
 			parens = append(parens, listNext)
 			listNext = false
 			w.byte(c)
 			i++
+			operand = false
 		case c == ')':
 			if len(parens) == 0 {
 				return 0, errors.New("a ) wasn't opened")
 			}
+			list := parens[len(parens)-1]
 			parens = parens[:len(parens)-1]
 			w.byte(c)
 			i++
+			operand = !list || byList // on (a) or group_left (b) is no operand; sum(x) by (a) is the end of one
 		case c >= '0' && c <= '9' || c == '.':
 			// A number or a duration: 5, 0.5, 1e-3, 0x1f, 5m, 1h30m.
 			start := i
@@ -300,22 +358,42 @@ func scopeScan(src, matchers string, b *strings.Builder, found *scanned) (int, e
 				w.byte(d)
 				i++
 			}
-		case c == '_' || c == ':' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z':
-			j := i
-			for j < len(expr) && (expr[j] == '_' || expr[j] == ':' || expr[j] >= 'a' && expr[j] <= 'z' ||
-				expr[j] >= 'A' && expr[j] <= 'Z' || expr[j] >= '0' && expr[j] <= '9') {
-				j++
-			}
+			operand = true
+		case nameStartAt(expr, i):
+			// A name as Prometheus's lexer reads it: letters (of any
+			// script), digits, _, : and ., so a name with a dot or a letter
+			// that isn't ASCII is one word.
+			j := nameEndAt(expr, i)
 			word, wordStart := expr[i:j], i
 			w.str(word)
 			i = j
-			lower := strings.ToLower(word)
+			lower := word
+			if isASCII(word) {
+				lower = strings.ToLower(word)
+			} else {
+				lower = "" // a word with a letter that isn't ASCII is never one of PromQL's
+			}
 			after := next()
+			wasOperand := operand
+			operand = true
+			// by, without, on and the like with no ( after them, and bool where
+			// no comparison precedes, are a metric's name (by > 1, bool{}),
+			// except group_left and group_right right after a list.
+			asName := labelLists[lower] && after != '(' && !(strings.HasPrefix(lower, "group_") && !wasOperand && endsWith(expr[:wordStart], ')')) ||
+				lower == "bool" && !followsComparison(expr[:wordStart])
 			switch {
 			case len(parens) > 0 && parens[len(parens)-1]:
 				// a label name in by (...), on (...)
-			case keywords[lower]:
+			case (keywords[lower] && !asName) || operandWords[lower] && wasOperand:
 				listNext = labelLists[lower]
+				// A modifier of a range keeps what it follows an operand,
+				// so an offset may come after it.
+				listWord := labelLists[lower]
+				groupWord := lower == "group_left" || lower == "group_right" // a modifier right after on (...) or ignoring (...), list or none
+				operand = lower == "smoothed" || lower == "anchored" || lower == "inf" || lower == "nan" ||
+					listWord && after != '(' && !(groupWord && !wasOperand && endsWith(expr[:wordStart], ')')) || // a metric named by, on, group_left...
+					lower == "bool" && !followsComparison(expr[:wordStart]) // a metric named bool is no modifier
+				byList = (lower == "by" || lower == "without") && after == '(' && wasOperand
 			case after == '(':
 				// a function or an aggregation
 			case nextWord(expr[i:]) == "by" || nextWord(expr[i:]) == "without":
@@ -333,6 +411,9 @@ func scopeScan(src, matchers string, b *strings.Builder, found *scanned) (int, e
 			}
 		default:
 			w.byte(src[i])
+			if c != ' ' && c != '\t' && c != '\n' && c != '\r' {
+				operand = false
+			}
 			i++
 		}
 	}
@@ -340,6 +421,61 @@ func scopeScan(src, matchers string, b *strings.Builder, found *scanned) (int, e
 		return 0, fmt.Errorf("%d ( not closed", len(parens))
 	}
 	return added, nil
+}
+
+// endsWith says before, but for space at its end, ends with c.
+func endsWith(before string, c byte) bool {
+	t := strings.TrimRight(before, " \t\r\n")
+	return t != "" && t[len(t)-1] == c
+}
+
+// followsComparison says what came before, in expr, ends in a comparison's
+// operator (>, <, ==, !=, >=, <=), the only place bool is a modifier.
+func followsComparison(before string) bool {
+	t := strings.TrimRight(before, " \t\r\n")
+	return t != "" && (t[len(t)-1] == '>' || t[len(t)-1] == '<' || t[len(t)-1] == '=')
+}
+
+// nameStartAt says a name starts at expr[i]: a letter of any script, _ or
+// :, as Prometheus's lexer has it (isNameStart, and the colon of a
+// recording rule's name).
+func nameStartAt(expr string, i int) bool {
+	c := expr[i]
+	if c < utf8.RuneSelf {
+		return c == '_' || c == ':' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
+	}
+	r, _ := utf8.DecodeRuneInString(expr[i:])
+	return unicode.IsLetter(r)
+}
+
+// nameEndAt is where the name that starts at expr[i] ends: letters of any
+// script, digits 0 to 9, _, : and . go on (Prometheus's isNameContinue).
+func nameEndAt(expr string, i int) int {
+	for i < len(expr) {
+		c := expr[i]
+		if c < utf8.RuneSelf {
+			if !(c == '_' || c == ':' || c == '.' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9') {
+				break
+			}
+			i++
+			continue
+		}
+		r, n := utf8.DecodeRuneInString(expr[i:])
+		if !unicode.IsLetter(r) {
+			break
+		}
+		i += n
+	}
+	return i
+}
+
+func isASCII(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= utf8.RuneSelf {
+			return false
+		}
+	}
+	return true
 }
 
 // nextWord is the word s starts with, after spaces, in lower case.

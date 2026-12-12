@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
 
 // What the checks need of an expression is read from its tokens, not a
@@ -52,10 +54,23 @@ func tokens(expr string) []token {
 			}
 			out = append(out, token{'r', expr[i+1 : i+1+j]})
 			i += j + 2
-		case isLetter(c):
+		case isLetter(c) || c >= utf8.RuneSelf && startsLetter(expr[i:]):
+			// A name as Prometheus's lexer reads it: letters of any script,
+			// digits, _, : and ., so http.server.requests is one.
 			j := i
-			for j < len(expr) && (isLetter(expr[j]) || isDigit(expr[j])) {
-				j++
+			for j < len(expr) {
+				if expr[j] < utf8.RuneSelf {
+					if !(isLetter(expr[j]) || isDigit(expr[j]) || expr[j] == '.') {
+						break
+					}
+					j++
+					continue
+				}
+				r, n := utf8.DecodeRuneInString(expr[j:])
+				if !unicode.IsLetter(r) {
+					break
+				}
+				j += n
 			}
 			out = append(out, token{'i', expr[i:j]})
 			i = j
@@ -79,6 +94,11 @@ func tokens(expr string) []token {
 		}
 	}
 	return out
+}
+
+func startsLetter(s string) bool {
+	r, _ := utf8.DecodeRuneInString(s)
+	return unicode.IsLetter(r)
 }
 
 func isLetter(c byte) bool {
@@ -158,7 +178,8 @@ func (e *lexed) unwrap(lo, hi int) (int, int) {
 }
 
 var binaryOps = map[string]bool{"+": true, "-": true, "*": true, "/": true, "%": true, "^": true,
-	"==": true, "!=": true, ">": true, "<": true, ">=": true, "<=": true, "and": true, "or": true, "unless": true, "atan2": true}
+	"==": true, "!=": true, ">": true, "<": true, ">=": true, "<=": true, "and": true, "or": true, "unless": true, "atan2": true,
+	"bitand": true, "bitor": true, "bitxor": true}
 
 var comparisons = map[string]bool{"==": true, "!=": true, ">": true, "<": true, ">=": true, "<=": true}
 
@@ -238,7 +259,11 @@ func Gives(expr string) (labels map[string]bool, ok bool) {
 			case t.kind == 'i':
 				labels[t.text] = true
 			case t.kind == 's':
-				labels[strings.Trim(t.text, "\"'`")] = true
+				name, ok := unquote(t.text)
+				if !ok {
+					return false
+				}
+				labels[name] = true
 			case t.text != ",":
 				return false
 			}
