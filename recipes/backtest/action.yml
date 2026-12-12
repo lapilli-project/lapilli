@@ -246,7 +246,7 @@ runs:
     # so that the next step says it in the comment and the status.
     - id: incidents
       if: ${{ inputs.incidents-from != '' || inputs.incidents-token != '' || inputs.incidents-env != '' }}
-      shell: sh
+      shell: /bin/sh -e {0}
       env:
         INCIDENTS_FROM: ${{ inputs.incidents-from }}
         INCIDENTS_TOKEN: ${{ inputs.incidents-token }}
@@ -257,10 +257,14 @@ runs:
         INCIDENTS: ${{ inputs.incidents }}
         LAPILLI_SERVE: ${{ inputs.serve-url }}
       run: |
-        cd "${RUNNER_TEMP:-/tmp}"
+        # The shell is /bin/sh by its path (shell: above), not one a PATH
+        # finds. Builtins only, until PATH is safe: no program of the
+        # checkout runs with the token in the environment.
+        # shellcheck source=/dev/null
+        . "$GITHUB_ACTION_PATH/safe-path.sh"
         umask 077
         dir=$(mktemp -d "${RUNNER_TEMP:-/tmp}/lapilli-incidents.XXXXXX") || {
-          echo "incidents-from: mktemp couldn't make a directory in RUNNER_TEMP" >&2
+          echo "incidents-from: mktemp couldn't make a directory (a directory of the checkout is left out of PATH here, so a mktemp kept there isn't found)" >&2
           exit 1
         }
         trap 'rm -rf "$dir"' EXIT
@@ -284,7 +288,7 @@ runs:
           # the next step, without any of what the recipe wrote.
           printf 'failed=true\n' >>"$GITHUB_OUTPUT"
         fi
-    - shell: sh
+    - shell: /bin/sh -e {0}
       env:
         # Inputs reach the script as variables, never in its text.
         LAPILLI_INPUT_TOKEN: ${{ inputs.token }}
@@ -336,6 +340,13 @@ runs:
         PR: ${{ github.event.pull_request.number }}
       run: |
         set -eu
+        # Builtins only, until PATH is safe: with the job's token in this
+        # step's environment, no program of the checkout runs. What RENDER
+        # runs gets the PATH the job had.
+        LAPILLI_RENDER_PATH=$PATH
+        export LAPILLI_RENDER_PATH
+        # shellcheck source=/dev/null
+        . "$GITHUB_ACTION_PATH/safe-path.sh"
         # What incidents-from wrote, in a directory of its own in RUNNER_TEMP,
         # gone when this ends.
         incidents_dir=

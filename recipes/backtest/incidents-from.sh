@@ -24,10 +24,12 @@
 #                      --incidents
 #   LAPILLI_SERVE      refused with INCIDENTS_FROM: serve judges by its own
 #
-# The token leaves the environment before any other program runs. The recipe
-# runs in an empty directory, from an empty environment but the job's PATH, a
-# HOME and TMPDIR of its own, the proxy and certificate variables the job has,
-# and what INCIDENTS_ENV gives: nothing else the job set reaches it. The token is written to a file of mode 0600
+# PATH is rebuilt first, with builtins only (safe-path.sh), without a
+# directory of the checkout, and the token leaves the environment before any
+# other program runs. The recipe runs in an empty directory, from an empty
+# environment but that PATH, a HOME and TMPDIR of its own, the proxy and
+# certificate variables the job has, and what INCIDENTS_ENV gives: nothing
+# else the job set reaches it. The token is written to a file of mode 0600
 # in a directory of mode 0700 that is gone when this ends, even when it is
 # ended by a signal, and given to the recipe by the variable variables.txt
 # names; it is never put in a command line or said. It is masked
@@ -49,9 +51,11 @@ die() {
 [ $# -eq 1 ] || die "usage: incidents-from.sh FILE"
 out=$1
 case $out in /*) ;; *) die "FILE is an absolute path" ;; esac
-# Where this file is.
+# Where this file is, by builtins alone: nothing runs before PATH is safe.
 case $0 in */*) here=${0%/*} ;; *) here=. ;; esac
 here=$(CDPATH= cd -- "$here" && pwd -P)
+# shellcheck source=/dev/null
+. "$here/safe-path.sh"
 cd "${RUNNER_TEMP:-/tmp}"
 recipes=$here/../incidents
 table=$recipes/variables.txt

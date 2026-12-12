@@ -356,10 +356,12 @@ They need `sh`, `git`, `curl`, `jq` and `tar`, on Linux or macOS.
 
 ## In each CI
 
-The recipe's two files (`lib.sh` and the host's script) are small: keep a
-copy in the repository, from the tag of the release you install, or fetch
-them at that tag in the job (`ci/backtest/` below). On GitHub, the action
-needs neither. Run the job on pull requests that touch the rules, on a
+The recipe's three files (`lib.sh`, `safe-path.sh` and the host's script) are
+small: keep a copy in the repository, from the tag of the release you
+install, or fetch them at that tag in the job (`ci/backtest/` below), the
+three beside each other: a script that can't find `safe-path.sh` says so
+and stops. Run it as `/bin/sh ci/backtest/HOST.sh`, by the shell's path, not
+a `sh` that `PATH` finds. On GitHub, the action needs none of them. Run the job on pull requests that touch the rules, on a
 runner that can reach your Prometheus.
 
 ### GitHub Actions
@@ -466,7 +468,7 @@ backtest-rules:
     GITLAB_TOKEN_FILE: $BACKTEST_TOKEN
   script:
     - apk add --no-cache git curl jq
-    - sh ci/backtest/gitlab.sh --prometheus "$PROMETHEUS_URL" --since 14d
+    - /bin/sh ci/backtest/gitlab.sh --prometheus "$PROMETHEUS_URL" --since 14d
 ```
 
 In a merge request pipeline the script takes the merge request, its
@@ -505,10 +507,10 @@ pipelines:
             - apk add --no-cache git curl jq
             # BACKTEST_TOKEN: a secured repository variable, a repository
             # access token with the pull requests write scope.
-            - export BITBUCKET_TOKEN_FILE=$(mktemp)
+            - export BITBUCKET_TOKEN_FILE=$(command -p mktemp)
             - printf '%s' "$BACKTEST_TOKEN" > "$BITBUCKET_TOKEN_FILE"
             - export BITBUCKET_USER_UUID='{...}' # the token's account, as its first comment's run says
-            - LAPILLI_VERSION=v0.33.0 PATHS=alerts INCIDENTS=incidents.yaml sh ci/backtest/bitbucket.sh --prometheus "$PROMETHEUS_URL" --since 14d
+            - LAPILLI_VERSION=v0.33.0 PATHS=alerts INCIDENTS=incidents.yaml /bin/sh ci/backtest/bitbucket.sh --prometheus "$PROMETHEUS_URL" --since 14d
 ```
 
 Bitbucket Pipelines clones the pull request's branch alone: the script
@@ -532,11 +534,11 @@ steps:
   - checkout: self
     fetchDepth: 0
   - script: |
-      AZURE_DEVOPS_TOKEN_FILE=$(mktemp)
+      AZURE_DEVOPS_TOKEN_FILE=$(command -p mktemp)
       printf '%s' "$SYSTEM_ACCESSTOKEN" > "$AZURE_DEVOPS_TOKEN_FILE"
       AZURE_DEVOPS_TOKEN_FILE=$AZURE_DEVOPS_TOKEN_FILE LAPILLI_VERSION=v0.33.0 PATHS=alerts INCIDENTS=incidents.yaml \
-        sh ci/backtest/azure-devops.sh --prometheus "$PROMETHEUS_URL" --since 14d
-      rm -f "$AZURE_DEVOPS_TOKEN_FILE"
+        /bin/sh ci/backtest/azure-devops.sh --prometheus "$PROMETHEUS_URL" --since 14d
+      command -p rm -f "$AZURE_DEVOPS_TOKEN_FILE"
     env:
       SYSTEM_ACCESSTOKEN: $(System.AccessToken)
       PROMETHEUS_URL: $(PROMETHEUS_URL)
@@ -568,10 +570,10 @@ jobs:
       - uses: actions/checkout@v4
         with: {fetch-depth: 0, persist-credentials: false}
       - run: |
-          GITEA_TOKEN_FILE=$(mktemp)
+          GITEA_TOKEN_FILE=$(command -p mktemp)
           printf '%s' "$BACKTEST_TOKEN" > "$GITEA_TOKEN_FILE"
           GITEA_TOKEN_FILE=$GITEA_TOKEN_FILE LAPILLI_VERSION=v0.33.0 PATHS=alerts INCIDENTS=incidents.yaml \
-            sh ci/backtest/gitea.sh --prometheus "$PROMETHEUS_URL" --since 14d
+            /bin/sh ci/backtest/gitea.sh --prometheus "$PROMETHEUS_URL" --since 14d
         env:
           # A bot's token: write:issue, read:repository, read:user.
           BACKTEST_TOKEN: ${{ secrets.BACKTEST_TOKEN }}
@@ -840,7 +842,7 @@ By CI:
       GITLAB_TOKEN_FILE: $BACKTEST_TOKEN
     script:
       - apk add --no-cache git curl jq
-      - sh ci/backtest/gitlab.sh --since 14d
+      - /bin/sh ci/backtest/gitlab.sh --since 14d
   ```
 
 - **Bitbucket Pipelines.** The step asks for an ID token with serve's
@@ -861,10 +863,10 @@ By CI:
                 - https://lapilli-ci.example.com
             script:
               - apk add --no-cache git curl jq
-              - export BITBUCKET_TOKEN_FILE=$(mktemp)
+              - export BITBUCKET_TOKEN_FILE=$(command -p mktemp)
               - printf '%s' "$BACKTEST_TOKEN" > "$BITBUCKET_TOKEN_FILE"
               - export BITBUCKET_USER_UUID='{...}'
-              - LAPILLI_SERVE=https://lapilli-ci.example.com LAPILLI_ID_TOKEN=$BITBUCKET_STEP_OIDC_TOKEN PATHS=alerts sh ci/backtest/bitbucket.sh --since 14d
+              - LAPILLI_SERVE=https://lapilli-ci.example.com LAPILLI_ID_TOKEN=$BITBUCKET_STEP_OIDC_TOKEN PATHS=alerts /bin/sh ci/backtest/bitbucket.sh --since 14d
   ```
 
   The trust entry pins the repository's and the workspace's UUIDs, as
@@ -1112,16 +1114,20 @@ before it.
 ```
 
 - **Whose recipe.** The release the `uses` line pins, its own files: never
-  a file of the pull request's checkout, nor one on the runner's `PATH`. The
-  recipe runs in an empty directory, with an empty environment but the job's
-  `PATH`, a `HOME` and `TMPDIR` of its own, the proxy and certificate
-  variables the job has (`HTTPS_PROXY`, `NO_PROXY`, `SSL_CERT_FILE` and the
-  like), and what `incidents-env` gives. Its output is written to a file of
-  mode `0600` in a directory of the job's `RUNNER_TEMP` of mode `0700`, which
-  is gone when the job's step ends. What it says on stderr is in the log
-  after a `| `. A job that is cancelled, its step's shell signalled, stops
-  the recipe and removes the token's file; the recipe's `curl` may go on for
-  up to 30 seconds after.
+  a file of the pull request's checkout, nor one on the runner's `PATH`.
+  The step's shell is `/bin/sh` by its path, not one found on `PATH`, and
+  before anything else the step rebuilds `PATH` with shell builtins alone
+  (`safe-path.sh`, as for the host scripts below), so that a program the pull
+  request adds to a directory an earlier step put on `PATH` isn't what runs
+  `mktemp`, `jq` or `dirname` with the token in the environment. The recipe runs in an empty directory, with an empty
+  environment but that `PATH`, a `HOME` and `TMPDIR` of its own, the
+  proxy and certificate variables the job has
+  (`HTTPS_PROXY`, `NO_PROXY`, `SSL_CERT_FILE` and the like), and what
+  `incidents-env` gives. Its output is written to a file of mode `0600` in
+  a directory of the job's `RUNNER_TEMP` of mode `0700`, which is gone when
+  the job's step ends. What it says on stderr is in the log after a `| `.
+  A job that is cancelled, its step's shell signalled, stops the recipe and
+  removes the token's file.
 - **The period.** For a recipe that reads `SINCE` (`pagerduty`,
   `incident-io`, `compass`, `grafana-irm`, `rootly`, `firehydrant`), `since`
   before now, and the two weeks the record reaches back (a firing is judged
@@ -1298,11 +1304,38 @@ reasons forks are kept out.
   environment. A file of incidents, or of signals, that changes while the
   rules are rendered refuses the run: it catches the simple case alone, as
   code that can rewrite the file can replace lapilli too. It is checked with
-  `render` only, and of a regular file: a pipe (`--incidents <(...)`) or a
-  file that isn't there is read once, by lapilli, as before, and not guarded. A change to the workflow file in a pull request can change
+  `render` only, and of a regular file: with `render`, a file that isn't one
+  (`--incidents <(...)`, a named pipe, a file that isn't there) is refused
+  with a message, as it can't be read twice; with none, it is read as it
+  was, once, by lapilli. A change to the workflow file in a pull request can change
   what the job is given, including the secret, as it can any job's: keep
   this for pull requests from people trusted with the repository's secrets,
   as above.
+- Each host's script (`github.sh`, `gitlab.sh`, `bitbucket.sh`,
+  `azure-devops.sh`, `gitea.sh`) and the action's steps make `PATH` safe
+  before they run a program with a token in reach, with shell builtins alone
+  (`safe-path.sh`): no empty or relative entry, and no directory that is, or
+  is under, the checkout. The checkout is the CI's own variable for it
+  (`GITHUB_WORKSPACE`, `CI_PROJECT_DIR`, `BITBUCKET_CLONE_DIR`,
+  `BUILD_SOURCESDIRECTORY` and `BUILD_REPOSITORY_LOCALPATH`); and only when
+  the job is in none of those (run by hand, or in a clone of its own) the
+  nearest directory above it with a `.git`, going on past one that is a file
+  (a submodule's, a worktree's), so an outer repository such as a `HOME` that
+  is one doesn't take the job's own tools. A directory is in it by identity,
+  as `-ef` says, so a link, a firmlink or another letter case of it is the
+  same, and a link of the checkout that leads out of it is left out too. So a
+  `jq`, `curl` or `git` a pull request adds to a directory an earlier step put
+  on `PATH` doesn't run with the token. What isn't seen: a program reached by
+  a link kept outside the checkout (`~/.local/bin/jq` linking into it), and
+  one in a directory the job keeps outside the checkout for the pull request
+  to write. A tool the job keeps only in the checkout isn't found, which the
+  message says. `RENDER` and `RENDER_PREPARE`, which run the repository's own
+  commands on purpose, get the `PATH` the job had, and none of the job's
+  tokens in their environment. The commands that make the token's file
+  (`mktemp`, `rm`) run before the script: write them `command -p mktemp`, as
+  the examples above do. Where the pipeline file or the scripts are the pull
+  request's own, it can change this too: it helps where the scripts are
+  fetched at a tag and the pipeline is held elsewhere.
 - Of the settings, only `RENDER` and `RENDER_PREPARE` are run as shell
   commands. The others are quoted wherever they are used, and those that
   stand for flags reach `lapilli` as their arguments: `IMPACT` as one
