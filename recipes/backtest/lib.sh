@@ -88,6 +88,19 @@
 #                    rules that differ are judged by. Given to lapilli as
 #                    one argument, as it is: never split at spaces, nor
 #                    expanded
+#   IMPACT_FILE      optional: a file of named impact signals in the
+#                    repository (--impact-file), each with its own PromQL
+#                    expression, "for", match and lead, read from the
+#                    commit the pull request goes into, never the pull
+#                    request's own, as INCIDENTS is. It goes with no IMPACT
+#                    or IMPACT_FOR, which are of the one signal with no name
+#   INCIDENTS_FAILED optional, set by the GitHub action: the incidents its
+#                    first step was to read from an incident tool couldn't
+#                    be read. The run is refused (the job fails, and a
+#                    status, if asked for, says so, never an earlier run's),
+#                    the comment says it, and counts as the incidents given
+#   INCIDENTS_EMPTY  optional, set by the GitHub action: the incident tool
+#                    gave no incident for the period; the comment says so
 #   IMPACT_FOR       optional: how long impact must last in a series to be
 #                    an incident (--impact-for; lapilli's default 5m), a
 #                    second or more, as lapilli reads it: 10m, 1.5h, 1d12h
@@ -292,7 +305,8 @@
 #                    as they are without it. LAPILLI_VERSION, LAPILLI_SHA256,
 #                    LAPILLI and LAPILLI_RELEASES are passed over. Serve
 #                    decides what judges the firings and where the history
-#                    is: INCIDENTS, IMPACT, IMPACT_FOR and MATCH are refused,
+#                    is: INCIDENTS, IMPACT, IMPACT_FILE, IMPACT_FOR and MATCH
+#                    are refused,
 #                    and of the arguments only --since (whole days, 1d to
 #                    14d), --tz and --rules-select are taken
 #   LOKI_PATHS       optional, with PATHS: where a Loki ruler's rule files
@@ -751,7 +765,7 @@ fi
 # doesn't choose. What only serve mode reads is refused without it.
 serve=
 if [ -n "${LAPILLI_SERVE:-}" ]; then
-  for v in "INCIDENTS ${INCIDENTS:-}" "IMPACT ${IMPACT:-}" "IMPACT_FOR ${IMPACT_FOR:-}" "MATCH ${MATCH:-}"; do
+  for v in "INCIDENTS ${INCIDENTS:-}" "IMPACT ${IMPACT:-}" "IMPACT_FILE ${IMPACT_FILE:-}" "IMPACT_FOR ${IMPACT_FOR:-}" "MATCH ${MATCH:-}"; do
     if [ -n "${v#* }" ]; then
       say "${v%% *}: lapilli serve judges the firings by the incidents and impact windows it keeps, by its own settings: leave it out with LAPILLI_SERVE"
       exit 1
@@ -775,6 +789,10 @@ fi
 # take it for the one file a directory holds.
 if [ -n "${INCIDENTS:-}" ] && { ! in_repo "$INCIDENTS" || [ "${INCIDENTS%/}" != "$INCIDENTS" ]; }; then
   say "INCIDENTS $INCIDENTS: want a file in the repository"
+  exit 1
+fi
+if [ -n "${IMPACT_FILE:-}" ] && { ! in_repo "$IMPACT_FILE" || [ "${IMPACT_FILE%/}" != "$IMPACT_FILE" ]; }; then
+  say "IMPACT_FILE $IMPACT_FILE: want a file in the repository"
   exit 1
 fi
 if [ -n "${IMPACT:-}" ] && [ -z "$(printf '%s' "$IMPACT" | tr -d ' \t\n')" ]; then
@@ -804,6 +822,10 @@ seconds() {
 }
 if [ -n "${IMPACT_FOR:-}" ] && ! duration "$IMPACT_FOR"; then
   say "IMPACT_FOR $IMPACT_FOR: want a duration of a second or more, such as 10m, 1.5h or 1d"
+  exit 1
+fi
+if [ -n "${IMPACT_FILE:-}" ] && [ -n "${IMPACT:-}" ]; then
+  say "IMPACT_FILE gives the impact signals, each with its name: leave out IMPACT, the one signal with no name"
   exit 1
 fi
 if [ -n "${IMPACT_FOR:-}" ] && [ -z "${IMPACT:-}" ]; then
@@ -998,6 +1020,21 @@ else
   clone=$(cd "$repo" && pwd -P)
 fi
 here_now=$(pwd -P)
+# guard_add FILE: a file of incidents or impact signals, which what RENDER
+# runs mustn't change: guard_sum is its checksum, taken before the rules are
+# rendered and again after, the same or the run is refused. It catches the
+# simple case: code that can rewrite the file can replace lapilli too. It is
+# taken with RENDER alone, and only of a regular file: what isn't one (a
+# pipe, a process substitution as --incidents <(...), a file that isn't
+# there) is read once, by lapilli, as it was before, and left unguarded.
+guard_files=
+guard_add() { guard_files="$guard_files$1
+"; }
+guard_sum() {
+  printf '%s' "$guard_files" | while IFS= read -r f; do
+    [ -z "$f" ] || [ ! -f "$f" ] || printf '%s %s\n' "$(cksum <"$f" 2>/dev/null || echo unreadable)" "$f"
+  done
+}
 # in_clone PATH: whether PATH, as lapilli opens it from here, is in the
 # clone.
 in_clone() {
@@ -1037,6 +1074,7 @@ serve_days='' serve_tz='' serve_select=''
 # serve, want is the flag the next argument is the value of, and taken
 # says the argument is one serve is sent.
 incidents_given=
+incidents_arg=
 sends=
 want=
 n=$#
@@ -1082,7 +1120,8 @@ while [ "$n" -gt 0 ]; do
     esac
   fi
   case $a in
-    --incidents | --incidents=* | --impact | --impact=*) incidents_given=1 ;;
+    --incidents | --incidents=*) incidents_given=1 incidents_arg=1 ;;
+    --impact | --impact=* | --impact-file | --impact-file=*) incidents_given=1 ;;
     # A report sent elsewhere, whose failure lapilli says as exit 1 too.
     --slack-webhook-file | --slack-webhook-file=*) sends=1 ;;
   esac
@@ -1090,6 +1129,16 @@ while [ "$n" -gt 0 ]; do
     --impact | --impact=*)
       if [ -n "${IMPACT:-}" ]; then
         say "$a: IMPACT says already when users were hurt: give one of them"
+        exit 1
+      fi
+      ;;
+    --impact-file | --impact-file=*)
+      if [ -n "${IMPACT_FILE:-}" ]; then
+        say "$a: IMPACT_FILE gives the impact signals already: give one of them"
+        exit 1
+      fi
+      if [ -n "${IMPACT:-}" ]; then
+        say "$a: IMPACT gives the one signal with no name, which a file of signals doesn't go with: give one of them"
         exit 1
       fi
       ;;
@@ -1122,15 +1171,17 @@ while [ "$n" -gt 0 ]; do
       say "${a%%=*}: the recipe gives lapilli promtool itself: give PROMTOOL"
       exit 1
       ;;
-    --incidents | --on-call | --prometheus-token-file | --bearer-token-file | --grafana-token-file | --ruler-token-file | --loki-token-file | --slack-webhook-file)
+    --incidents | --impact-file | --on-call | --prometheus-token-file | --bearer-token-file | --grafana-token-file | --ruler-token-file | --loki-token-file | --slack-webhook-file)
+      case $a in --incidents | --impact-file) [ "$n" -eq 0 ] || guard_add "$1" ;; esac
       if [ "$n" -gt 0 ] && in_clone "$1"; then
-        say "$a $1: a file in the checkout is the pull request's, which it would be judged by: give it from outside the checkout, or INCIDENTS"
+        say "$a $1: a file in the checkout is the pull request's, which it would be judged by: give it from outside the checkout, or INCIDENTS (IMPACT_FILE for --impact-file)"
         exit 1
       fi
       ;;
-    --incidents=* | --on-call=* | --prometheus-token-file=* | --bearer-token-file=* | --grafana-token-file=* | --ruler-token-file=* | --loki-token-file=* | --slack-webhook-file=*)
+    --incidents=* | --impact-file=* | --on-call=* | --prometheus-token-file=* | --bearer-token-file=* | --grafana-token-file=* | --ruler-token-file=* | --loki-token-file=* | --slack-webhook-file=*)
+      case $a in --incidents=* | --impact-file=*) guard_add "${a#*=}" ;; esac
       if in_clone "${a#*=}"; then
-        say "${a%%=*} ${a#*=}: a file in the checkout is the pull request's, which it would be judged by: give it from outside the checkout, or INCIDENTS"
+        say "${a%%=*} ${a#*=}: a file in the checkout is the pull request's, which it would be judged by: give it from outside the checkout, or INCIDENTS (IMPACT_FILE for --impact-file)"
         exit 1
       fi
       ;;
@@ -1145,13 +1196,13 @@ if [ -n "$want" ]; then
   say "$want: want a value"
   exit 1
 fi
-if [ -n "$match" ] && [ -z "${INCIDENTS:-}${IMPACT:-}$incidents_given" ]; then
+if [ -n "$match" ] && [ -z "${INCIDENTS:-}${IMPACT:-}${IMPACT_FILE:-}${INCIDENTS_FAILED:-}$incidents_given" ]; then
   say "MATCH is what a firing and an incident must agree on: give IMPACT or INCIDENTS too"
   exit 1
 fi
 # Through lapilli serve, serve's incidents and impact windows are the
 # incidents.
-if [ -n "$missed_gate" ] && [ -z "$serve" ] && [ -z "${INCIDENTS:-}${IMPACT:-}$incidents_given" ]; then
+if [ -n "$missed_gate" ] && [ -z "$serve" ] && [ -z "${INCIDENTS:-}${IMPACT:-}${IMPACT_FILE:-}${INCIDENTS_FAILED:-}$incidents_given" ]; then
   say "FAIL_MISSED fails the job when the change leaves an incident caught by no rule: give the incidents, INCIDENTS or IMPACT"
   exit 1
 fi
@@ -1171,13 +1222,13 @@ if [ -n "$incident" ]; then
     say "INCIDENT is of the hours of one incident: it goes with none of ROOM, FAIL_ROOM, SWEEP, BY_WEEK and INTERVALS, which are of weeks"
     exit 1
   fi
-  if [ -z "$serve" ] && [ -z "${INCIDENTS:-}" ]; then
+  if [ -z "$serve" ] && [ -z "${INCIDENTS:-}$incidents_arg${INCIDENTS_FAILED:-}" ]; then
     say "INCIDENT is picked from the incidents written down: give INCIDENTS"
     exit 1
   fi
 fi
 # A sweep judges each number and "for" against what went wrong.
-if [ -n "$sweep" ] && [ -z "$serve" ] && [ -z "${INCIDENTS:-}${IMPACT:-}$incidents_given" ]; then
+if [ -n "$sweep" ] && [ -z "$serve" ] && [ -z "${INCIDENTS:-}${IMPACT:-}${IMPACT_FILE:-}${INCIDENTS_FAILED:-}$incidents_given" ]; then
   say "SWEEP sweeps the numbers around a change and judges them by what went wrong: give the incidents, INCIDENTS or IMPACT"
   exit 1
 fi
@@ -1629,6 +1680,48 @@ incidents() {
   fi
   git -C "$repo" cat-file blob "$target:$INCIDENTS" >"$tmp/incidents.yaml" ||
     { trouble "INCIDENTS $INCIDENTS couldn't be read from the commit the pull request goes into"; return 1; }
+  guard_add "$tmp/incidents.yaml"
+}
+
+# guard_same: what was guarded is as it was before the rules were rendered.
+guard_same() {
+  [ "$(guard_sum)" = "$guard_before" ] || {
+    refused="a file of incidents or impact signals changed while the rules were rendered"
+    trouble "a file of incidents or impact signals changed while the rules were rendered (RENDER): nothing is judged by it"
+    return 1
+  }
+}
+
+# incidents_down: the action's first step couldn't read the incidents from
+# the incident tool (INCIDENTS_FAILED, set by the action, with no text of the
+# recipe's): the run is refused, so that the job fails, and with STATUS the
+# status says so, as it does for any run refused, never an earlier run's.
+incidents_down() {
+  [ -z "${INCIDENTS_FAILED:-}" ] || {
+    refused="the incidents couldn't be read from the incident tool"
+    trouble "the incidents couldn't be read from the incident tool (incidents-from): nothing is judged by what it didn't give; the job's log says why"
+    return 1
+  }
+}
+
+# impact_file: IMPACT_FILE, as the commit the pull request goes into has it,
+# for the same reason INCIDENTS is, into $tmp/impact.yaml: a file, not a
+# link, of 8 MiB at most.
+impact_file() {
+  [ -n "${IMPACT_FILE:-}" ] || return 0
+  mode=$(git -C "$repo" ls-tree "$target" -- "$IMPACT_FILE" | awk '{ print $1 }')
+  case $mode in
+    100644 | 100755) ;;
+    '') trouble "IMPACT_FILE $IMPACT_FILE isn't in the commit the pull request goes into"; return 1 ;;
+    *) trouble "IMPACT_FILE $IMPACT_FILE isn't a file in the commit the pull request goes into"; return 1 ;;
+  esac
+  if [ "$(git -C "$repo" cat-file -s "$target:$IMPACT_FILE")" -gt 8388608 ]; then
+    trouble "IMPACT_FILE $IMPACT_FILE is more than 8 MiB"
+    return 1
+  fi
+  git -C "$repo" cat-file blob "$target:$IMPACT_FILE" >"$tmp/impact.yaml" ||
+    { trouble "IMPACT_FILE $IMPACT_FILE couldn't be read from the commit the pull request goes into"; return 1; }
+  guard_add "$tmp/impact.yaml"
 }
 
 # alertmanager_config: ALERTMANAGER_CONFIG, as each commit has it, into
@@ -1939,6 +2032,9 @@ run_lapilli() {
   fi
   if [ -n "${INCIDENTS:-}" ]; then
     set -- --incidents "$tmp/incidents.yaml" "$@"
+  fi
+  if [ -n "${IMPACT_FILE:-}" ]; then
+    set -- --impact-file "$tmp/impact.yaml" "$@"
   fi
   if [ -f "$tmp/am.head.yml" ]; then
     set -- --alertmanager-config "$tmp/am.head.yml" "$@"
@@ -2831,6 +2927,9 @@ comment() {
     if [ -s "$1" ] && [ -s "$tmp/report.md" ] && [ "${verdict:-0}" -le 1 ]; then
       cat "$1"
     fi
+    if [ -n "${INCIDENTS_EMPTY:-}" ] && [ -s "$1" ] && [ -s "$tmp/report.md" ]; then
+      printf '\n> **No incidents.** The incident tool (incidents-from) gave none for the period and the two weeks before it, so no firing is judged by an incident. A quiet period is legitimate; a mistyped label, filter or a token that sees nothing looks the same.\n'
+    fi
     if [ -n "$problem" ]; then
       printf '\n### Lapilli backtest failed\n\n'
       if [ "$2" -gt 0 ]; then
@@ -2936,9 +3035,9 @@ main() {
   # The base first, then the pull request's: what the pull request runs
   # comes last. Once the commits are found, the status says the backtest
   # runs, until it ends.
-  if commits && status_start && fetch_lapilli && files "$base" "$tmp/base" "the commit it goes into" &&
-    files "$head" "$tmp/head" "the pull request's commit" && incidents && expectations && alertmanager_config; then
-    if [ -z "${RENDER:-}" ] || { render base "the commit it goes into" && render head "the pull request's commit"; }; then
+  if commits && status_start && incidents_down && fetch_lapilli && files "$base" "$tmp/base" "the commit it goes into" &&
+    files "$head" "$tmp/head" "the pull request's commit" && incidents && impact_file && expectations && alertmanager_config; then
+    if [ -z "${RENDER:-}" ] || { guard_before=$(guard_sum) && render base "the commit it goes into" && render head "the pull request's commit" && guard_same; }; then
       backtest "$@"
     fi
   fi

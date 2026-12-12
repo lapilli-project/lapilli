@@ -1,0 +1,90 @@
+# What a recipe here takes, which the backtest action's incidents-from reads
+# to decide what incidents-env and incidents-token may set. A line is a
+# recipe, a kind and a name, spaces apart:
+#
+#   env         a setting incidents-env may give
+#   token-file  the variable that names the token's file; incidents-token
+#               is written to a file of its own and this is set to its path
+#   token-env   the variable that holds the token, for a tool whose own
+#               command reads it from the environment (gh)
+#   since       the recipe reads SINCE, a time (RFC 3339 or ISO 8601),
+#               which the action sets from its own since input
+#   since-date  the same, for a recipe whose header says SINCE is a date, as
+#               2026-10-01: a date is what it is given
+#   max-days    the most days of incidents the recipe documents asking for;
+#               a since that, with what the record reaches back, is longer is
+#               refused
+#   refused     a variable the recipe reads that incidents-env doesn't
+#               take: where the token is sent (the *_API ones, which
+#               exist for tests), the end of the period
+#
+# A test (TestIncidentsFromTable) fails for a variable a script reads that
+# has no line here, so that a recipe given a new variable has to say which
+# of these it is.
+compass env COMPASS_CLOUD_ID
+compass env COMPASS_EMAIL
+compass env COMPASS_QUERY
+compass env MAX_LOGS
+compass env MAX_PAGES
+compass env PLAIN_HTTP
+compass refused COMPASS_API
+compass since SINCE
+compass token-file COMPASS_TOKEN_FILE
+firehydrant env ALERTS
+firehydrant env ALERT_LABELS
+firehydrant env MAX_ALERT_REQUESTS
+firehydrant env MAX_PAGES
+firehydrant env PLAIN_HTTP
+firehydrant refused FIREHYDRANT_API
+firehydrant since SINCE
+firehydrant token-file FIREHYDRANT_TOKEN_FILE
+github env GH_HOST
+github env GITHUB_LABEL
+github env GITHUB_REPO
+github env LIMIT
+github token-env GH_TOKEN
+grafana-irm env GRAFANA_URL
+grafana-irm env MAX_PAGES
+grafana-irm env PLAIN_HTTP
+grafana-irm since SINCE
+grafana-irm token-file GRAFANA_IRM_TOKEN_FILE
+incident-io env ALERTS
+incident-io env ALERT_LABELS
+incident-io env MAX_ALERT_REQUESTS
+incident-io env MAX_PAGES
+incident-io env PLAIN_HTTP
+incident-io refused INCIDENT_IO_API
+incident-io since-date SINCE
+incident-io token-file INCIDENT_IO_TOKEN_FILE
+jira env ALERTS
+jira env ALERT_LABELS
+jira env JIRA_EMAIL
+jira env JIRA_END_FIELD
+jira env JIRA_JQL
+jira env JIRA_LABELS
+jira env JIRA_START_FIELD
+jira env JIRA_URL
+jira env JSM_CLOUD_ID
+jira env MAX_ALERT_REQUESTS
+jira env MAX_PAGES
+jira env PLAIN_HTTP
+jira refused JSM_API
+jira token-file JIRA_TOKEN_FILE
+pagerduty env ALERTS
+pagerduty env ALERT_LABELS
+pagerduty env MAX_ALERT_REQUESTS
+pagerduty env MAX_PAGES
+pagerduty env PLAIN_HTTP
+pagerduty refused PAGERDUTY_API
+pagerduty refused UNTIL
+pagerduty max-days 180
+pagerduty since SINCE
+pagerduty token-file PAGERDUTY_TOKEN_FILE
+rootly env ALERTS
+rootly env ALERT_LABELS
+rootly env MAX_ALERT_REQUESTS
+rootly env MAX_PAGES
+rootly env PLAIN_HTTP
+rootly refused ROOTLY_API
+rootly since SINCE
+rootly token-file ROOTLY_TOKEN_FILE
