@@ -399,11 +399,13 @@ labels, `seen` holds the values of:
   counted by its `match` labels over the span the runs read it
   (`count by (service) (http_requests_total)`), one request a selector, as
   where its data begins is looked for (a step of an hour, or coarser over
-  a long span, within `--max-samples` and the request caps; a selector with
-  none found is counted once more as `count(last_over_time(sel[step]))`,
-  which finds a series sampled less often than the lookback, and which a
-  server refusing so wide a read leaves as it was, with no data), from where
-  the last look got to, after each round's runs. A selector that only
+  a long span, within `--max-samples` and the request caps), from where
+  the last look got to, after each round's runs. A selector read through a
+  range or a subquery, found by none of its series, is counted again as
+  `count by (...) (last_over_time(sel[window]))` over the same span
+  (`source.SeenFrom`), as where its data begins is: a series sampled less
+  often than the lookback is seen by the signal through its window and by
+  no count of the lookback; A selector that only
   narrows another of the expression is counted through its stand-in
   (`rules.StandIns`: `http_requests_total{code!=""}` for
   `http_requests_total{code=~"5.."}`), as counting the 5xx would see only
@@ -677,10 +679,12 @@ As counts and bytes, which the tests hold, not times:
   read fits in `--timeout` alone is read on its turn, which comes round to
   each one missed, and catches up. One left unread is missed for that run.
   After a round's runs, what each reads, by its match labels: one request
-  a selector it counts, none for a signal matched on no label; and where
-  each signal's data begins: one request a selector, 32 a signal at most,
-  until it is found, as v0.49.0 looks for its one's; each look in turn as
-  the reads are.
+  a selector it counts (two for one read through a range with none found
+  by the first), none for a signal matched on no label; and where each
+  signal's data begins: up to two requests a selector (the second for one
+  read through a range or a subquery, before where the first found it or
+  where it found none), 32 a signal at most, until it is found, as v0.49.0
+  looks for its one's; each look in turn as the reads are.
 - **Reading again**: only the signals added or changed, each one query over
   five weeks at most, within `--max-samples`; each counts as one of the
   twelve reads an admin may ask for in an hour.

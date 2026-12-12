@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"lapilli.dev/internal/prom"
 	"lapilli.dev/internal/replay"
 	"lapilli.dev/internal/rules"
 	"lapilli.dev/internal/verdict"
@@ -19,8 +20,9 @@ import (
 
 // SeenFrom is what an expression reads over [lo, hi], of the labels
 // named: each selector it reads (rules.Selectors) counted by those labels,
-// one request a selector, at a step of an hour, or coarser over a long
-// span, as where its data begins is looked for (FirstSample). A selector
+// one request a selector, two for one read through a range with none found
+// by the first (FirstSample asks as much), at a step of an hour, or coarser
+// over a long span, as where its data begins is looked for. A selector
 // that only narrows another the expression reads is counted through its
 // stand-in (rules.StandIns: http_requests_total{code!=""} for
 // http_requests_total{code=~"5.."}), as only counting the 5xx would see
@@ -63,8 +65,28 @@ func SeenFrom(ctx context.Context, h replay.History, expr string, labels []strin
 	step := max(time.Hour, (hi.Sub(lo)/1000).Truncate(time.Minute)+time.Minute)
 	carried, any := map[string]bool{}, false
 	complete = true
+	windows, err := rules.ReadRanges(expr)
+	if err != nil {
+		return nil, false, err
+	}
 	for _, sel := range sels {
-		series, qerr := h.QueryRange(ctx, "count by ("+strings.Join(by, ", ")+") ("+sel+")", lo, hi, step)
+		counted := "count by (" + strings.Join(by, ", ") + ") ("
+		series, qerr := h.QueryRange(ctx, counted+sel+")", lo, hi, step)
+		if qerr == nil && !hasSamples(series) {
+			// None at any time: a series sampled less often than the
+			// lookback, which the expression reads through a range, is
+			// asked by its last sample in the window (FirstSample), the
+			// server's refusal of so much leaving the first answer.
+			if w, ok := rules.PromDuration(windows[sel]); ok && w >= step {
+				more, merr := h.QueryRange(ctx, counted+lastOver(sel, windows[sel])+")", lo, hi, step)
+				switch {
+				case merr == nil:
+					series = more
+				case !prom.Refused(merr):
+					qerr = merr
+				}
+			}
+		}
 		if qerr != nil {
 			complete, err = false, qerr
 			continue
@@ -137,4 +159,14 @@ func seenSelectors(expr string) ([]string, error) {
 		}
 	}
 	return out, nil
+}
+
+// hasSamples reports whether any of series has a sample.
+func hasSamples(series []prom.Series) bool {
+	for _, se := range series {
+		if len(se.Samples) > 0 {
+			return true
+		}
+	}
+	return false
 }

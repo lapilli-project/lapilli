@@ -113,6 +113,11 @@ type SelectorData struct {
 	// To is how far it was looked for, zero before it was: a look that
 	// stopped part of the way goes on from there.
 	To time.Time `json:"to,omitzero"`
+	// Windowed says it was looked for as source.FirstSample looks now, a
+	// selector read through a range asked again by its last sample in a
+	// window: one kept with none found before it is looked for again from
+	// where the data begins.
+	Windowed bool `json:"windowed,omitempty"`
 }
 
 // SelectorsOf are the selectors whose data an impact signal's expression

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // keywords are PromQL words that are never a metric name.
@@ -379,3 +380,83 @@ func (s scoping) scope(expr string) (string, error) {
 	}
 	return out, nil
 }
+
+// ReadRanges is, of each selector Selectors gives, the window it is read
+// through when the expression reads it through one: the range of a range
+// selector (`x[5m]`, `x[1h:5m]`: 5m, 1h), or the window of the innermost
+// subquery it is in (`max_over_time((x > 0)[26h:1m])`: 26h), as written.
+// A selector read at an instant alone has none, and isn't in the map: it
+// is read as an instant vector reads it, through the history's lookback.
+func ReadRanges(expr string) (map[string]string, error) {
+	var x scanned
+	if _, err := scopeScan(expr, "", nil, &x); err != nil {
+		return nil, err
+	}
+	windowOf := func(inner string) (string, bool) {
+		inner = strings.TrimSpace(inner)
+		w, _, _ := strings.Cut(inner, ":")
+		return strings.TrimSpace(w), strings.TrimSpace(w) != ""
+	}
+	out := map[string]string{}
+	// A subquery, as (...)[window:step]: its parentheses, and window.
+	type span struct {
+		open, close int
+		window      string
+	}
+	var spans []span
+	var stack []int
+	var quote byte
+	t := x.text
+	for i := 0; i < len(t); i++ {
+		c := t[i]
+		switch {
+		case quote != 0 && c == '\\' && quote != '`':
+			i++
+		case quote != 0 && c == quote:
+			quote = 0
+		case quote != 0:
+		case c == '"' || c == '\'' || c == '`':
+			quote = c
+		case c == '(':
+			stack = append(stack, i)
+		case c == ')' && len(stack) > 0:
+			open := stack[len(stack)-1]
+			stack = stack[:len(stack)-1]
+			rest := strings.TrimLeft(t[i+1:], " \t\n\r")
+			if strings.HasPrefix(rest, "[") {
+				if end := strings.IndexByte(rest, ']'); end > 0 && strings.Contains(rest[:end], ":") {
+					if w, ok := windowOf(rest[1:end]); ok {
+						spans = append(spans, span{open, i, w})
+					}
+				}
+			}
+		}
+	}
+	// Spans come in the order they close: the innermost first.
+	for i, s := range x.sels {
+		sel := s + selectorModifiers(x.text[x.ends[i]:])
+		if _, done := out[sel]; done {
+			continue
+		}
+		rest := strings.TrimLeft(x.text[x.ends[i]:], " \t\n\r")
+		if strings.HasPrefix(rest, "[") {
+			if end := strings.IndexByte(rest, ']'); end > 0 {
+				if w, ok := windowOf(rest[1:end]); ok {
+					out[sel] = w
+					continue
+				}
+			}
+		}
+		for _, sp := range spans {
+			if x.starts[i] > sp.open && x.ends[i] <= sp.close {
+				out[sel] = sp.window
+				break
+			}
+		}
+	}
+	return out, nil
+}
+
+// PromDuration is a PromQL duration's value, as Prometheus reads one: 5m,
+// 1h30m, 26h; false for anything else.
+func PromDuration(s string) (time.Duration, bool) { return pqDuration(strings.TrimSpace(s)) }

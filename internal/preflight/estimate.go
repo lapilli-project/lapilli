@@ -260,7 +260,8 @@ func (p *run) asides(from, to time.Time, round bool) (impact, guard int) {
 }
 
 // seenLooks are the requests a round's look at what a named signal reads
-// asks: one a selector it counts, none matched on no label.
+// asks: one a selector it counts (two at most for one read through a range),
+// none matched on no label.
 func seenLooks(d ledger.SignalDef, match []string) int {
 	if len(d.MatchOr(match)) == 0 {
 		return 0
@@ -269,12 +270,22 @@ func seenLooks(d ledger.SignalDef, match []string) int {
 	if err != nil {
 		return 0
 	}
-	return len(sels)
+	// Up to two each: one read through a range, found by none of its
+	// series, is counted again by its last sample in the window.
+	n := len(sels)
+	windows, _ := rules.ReadRanges(d.Expr)
+	for _, sel := range sels {
+		if asksAgain(windows[sel]) {
+			n++
+		}
+	}
+	return n
 }
 
 // signalsOnce are the requests a first start asks of named signals once,
 // beside its runs: where the data of each selector, and stand-in, each
-// reads begins (until it is found, a request each, a round at a time).
+// reads begins (until it is found, up to two requests each, a round at a
+// time: the second for a selector read through a range).
 // A read again (a signal added, or its expression or for changed, on a
 // ledger with runs: one query over five weeks at most) and the catch-up
 // of a signal missed (read again from where it was, within a week, as a
@@ -282,8 +293,16 @@ func seenLooks(d ledger.SignalDef, match []string) int {
 func signalsOnce(s serve.Config) int {
 	n := 0
 	for _, d := range s.Signals {
-		if sels, err := ledger.SelectorsOf(d.Expr); err == nil {
-			n += len(sels)
+		sels, err := ledger.SelectorsOf(d.Expr)
+		if err != nil {
+			continue
+		}
+		windows, _ := rules.ReadRanges(d.Expr)
+		for _, sel := range sels {
+			n++
+			if asksAgain(source.WindowOf(windows, sel)) {
+				n++
+			}
 		}
 	}
 	return n
@@ -832,4 +851,12 @@ func bytesOf(n uint64) string {
 		return fmt.Sprintf("%.0f kB", float64(n)/1e3)
 	}
 	return fmt.Sprintf("%d bytes", n)
+}
+
+// asksAgain says a selector read through a window of that size is asked a
+// second time, by its last sample in it (source.FirstSample): one of the
+// count's step, an hour at least, or more.
+func asksAgain(window string) bool {
+	w, ok := rules.PromDuration(window)
+	return ok && w >= time.Hour
 }

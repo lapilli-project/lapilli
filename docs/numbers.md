@@ -183,14 +183,18 @@ that came later (a relabelling, a rename) holds the record back to where
 it came. One read with nothing wider beside it keeps its own start. Not
 a selector an `absent()` or `absent_over_time()` reads, at any depth.
 Where a selector's data begins is looked for by counting its series at an
-hour's steps (coarser over a long span). A selector with none found that
-way, as a series sampled less often than the history's lookback (five
-minutes at Prometheus's default) is, is asked again for its last sample in
-a window of that step before each time, so that a daily or hourly series
-begins at the step its first sample falls in. A selector too wide for the
-server to read a window of (its own `query.max-samples`) is refused that
-second asking, and has no data found, as before; so has a series with no
-sample in the span.
+hour's steps (coarser over a long span). A series sampled less often than
+the history's lookback (five minutes at Prometheus's default) is gone from
+that count, and a selector the signal reads through a range or a subquery
+(`max_over_time(x[26h])`) with none found, or found after the look's start,
+is asked again for its last sample in that window, so that a daily or
+hourly series begins at the step its first sample falls in. A selector read
+at an instant is seen through the lookback and no more, and has no data
+while the count sees none of it, as it has none. A window shorter than the
+step isn't asked. A selector too wide for the server to read a window of
+(its own `query.max-samples`) is refused that second asking, and has no data
+found, as before; any other failure of it is a failed look, asked again in
+the next round.
 The incidents that keep the record are all those given, from before the
 period too. Any other firing is black, with `no_record: true`†: counted,
 in `firings` and `black`, and in its rule's `unjudged`†, but in no
