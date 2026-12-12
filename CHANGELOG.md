@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.76.0] - 2026-12-12
+
 Backtests that say more of what they found. How much room a catch had: how
 far a rule's `for` or number could move and still catch the incident
 (`--room`), in a pull request's backtest too, failing it on little room when
