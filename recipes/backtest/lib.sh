@@ -19,7 +19,10 @@
 # Buildkite, CircleCI, AWS CodeBuild, TeamCity) may say some of the same
 # in variables of its own (runner_defaults, docs/design/runners.md).
 #
-# and may set status_commit, the pull request's head commit as its CI
+# and may set comment_max, the most bytes of a comment it takes (default
+# 65000), and host_edits=no, for a host that edits no comment, whose
+# edit_comment posts a new message instead, or, setting posted_none, none
+# and says why. It may set status_commit, the pull request's head commit as its CI
 # says, and status_link, the job's page, for STATUS; and ci_branch, the
 # branch the pull request goes into as its CI says, ci_head, the pull
 # request's head commit as it says, and ci_merge, the commit its CI says
@@ -3101,17 +3104,21 @@ nothing_changed() {
 
 # compose: the comment, in $tmp/comment.md: the marker; the report, if
 # lapilli wrote one; what went wrong, if anything did, in a fenced block.
-# Under the 65,536 characters GitHub takes, the least of the hosts: a
-# shorter log, or none, beside a long report; and a report too long even
-# so (lapilli's is 64,000 bytes at most, serve's isn't taken on trust) cut
-# to its first lines, within 60,000 bytes with the rest, saying so.
+# Under comment_max, by default 65,000 bytes, within the 65,536 characters
+# GitHub takes: a shorter log, or none, beside a long report; and a report
+# too long even so (lapilli's is 64,000 bytes at most, serve's isn't taken
+# on trust) cut to its first lines, within twelve thirteenths of it (60,000
+# bytes) with the rest, saying so.
 compose() {
+  case ${comment_max:-} in '' | *[!0-9]*) comment_max=65000 ;; esac
   for logged_bytes in 4000 1000 0; do
     comment "$tmp/report.md" "$logged_bytes"
-    [ "$(wc -c <"$tmp/comment.md")" -gt 65000 ] || return 0
+    [ "$(wc -c <"$tmp/comment.md")" -gt "$comment_max" ] || return 0
   done
   comment /dev/null 0
-  room=$((60000 - 200 - $(wc -c <"$tmp/comment.md")))
+  # A thirteenth under the most: 60000 of 65000.
+  cut_to=$((comment_max - comment_max / 13))
+  room=$((cut_to - 200 - $(wc -c <"$tmp/comment.md")))
   # Whole lines, a <details> left open closed: each line is one lapilli
   # writes, or one in place of what serve wrote that it doesn't.
   LC_ALL=C awk -v room="$room" '
@@ -3119,7 +3126,7 @@ compose() {
     /^<details>/ { open = 1 }
     $0 == "</details>" { open = 0 }
     END { if (open) printf "\n</details>\n" }' "$tmp/report.md" >"$tmp/report.cut"
-  printf '\n**Cut short** by the recipe, to keep the comment under 60000 bytes: the rest of the report isn'"'"'t shown.\n' >>"$tmp/report.cut"
+  printf '\n**Cut short** by the recipe, to keep the comment under %s bytes: the rest of the report isn'"'"'t shown.\n' "$cut_to" >>"$tmp/report.cut"
   comment "$tmp/report.cut" 0
 }
 
@@ -3173,7 +3180,11 @@ post() {
   fi
   if [ -n "$id" ]; then
     edit_comment "$id" "$tmp/comment.md" || return 1
-    say "updated comment $id on pull request $PR"
+    if [ "${host_edits:-}" != no ]; then
+      say "updated comment $id on pull request $PR"
+    elif [ -z "${posted_none:-}" ]; then
+      say "posted a new message on pull request $PR"
+    fi
   else
     post_comment "$tmp/comment.md" || return 1
     say "commented on pull request $PR"
