@@ -69,7 +69,9 @@
   `STATUS=true` and `GERRIT_LABEL` a vote on a label of Lapilli's own, -1 or
   +1, which a submit requirement can hold the change to. Checked against a
   stand-in and, in CI (not a required check), against a real Gerrit
-  (`test/e2e/gerrit.sh`).
+  (`test/e2e/gerrit.sh`). Another job's vote on the label is neither taken
+  back nor raised, a change moved since the job's event is refused, and a
+  vote Gerrit refuses fails the job whatever `FAIL_ON_ERROR` says.
 - **Pull request backtests on Bitbucket Data Center**
   (`recipes/backtest/bitbucket-dc.sh`): one comment, edited, and with
   `STATUS` a build status a *Required builds* check can require. Checked
@@ -78,7 +80,10 @@
   account a project or repository token is, whether a missing or
   `INPROGRESS` status blocks, the characters a key may hold, how the marker
   and tables show, and the pull request's link and activity order are not
-  confirmed (the recipes' README says what the recipe does meanwhile).
+  confirmed (the recipes' README says what the recipe does meanwhile). The
+  status is no gate against anyone who can read the repository, who can post
+  one under its key, so a reviewer must read the comment; a status refused
+  fails the job, and a fork's pull request gets no status and no gate.
 - **Approved changes on Bitbucket Data Center and Gerrit**
   (`recipes/changes/bitbucket-dc.sh`, `gerrit.sh`, and the chart's
   `serve.changes.pullRequests.host`): a pull request on Data Center (checked
