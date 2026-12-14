@@ -1,0 +1,35 @@
+# What no public rule set here has: keep_firing_for, a group's own
+# interval, and both with a "for" that falls between two evaluations.
+groups:
+  - name: kept
+    rules:
+      - alert: KeptOnly
+        expr: queue_depth{job="checkout"} > 100
+        keep_firing_for: 5m
+      - alert: KeptAfterFor
+        expr: queue_depth{job="checkout"} > 100
+        for: 3m
+        keep_firing_for: 10m
+      - alert: KeptBetweenEvaluations
+        expr: queue_depth{job="checkout"} > 100
+        for: 90s
+        keep_firing_for: 90s
+  - name: every-two-minutes
+    interval: 2m
+    rules:
+      - alert: SlowFor
+        expr: queue_depth{job="checkout"} > 100
+        for: 3m
+      - alert: SlowKept
+        expr: queue_depth{job="checkout"} > 100
+        for: 3m
+        keep_firing_for: 3m
+  - name: every-five-minutes
+    interval: 5m
+    rules:
+      - alert: SlowestFor
+        expr: queue_depth{job="checkout"} > 100
+        for: 1m
+      - alert: SlowestKept
+        expr: queue_depth{job="checkout"} > 100
+        keep_firing_for: 7m
