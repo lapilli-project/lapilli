@@ -810,6 +810,11 @@ repack() {
   find "$2" -type f -name 'tmp_*' -exec rm -f {} + 2>/dev/null || :
   rm -f "$1/repacking"
 }
+# unlock CLONE: removes the locks a killed git left (refs, packed-refs,
+# index, shallow). No run writes a watch's clone: each has its own.
+unlock() {
+  [ ! -d "$1" ] || find "$1" -type f -name '*.lock' -exec rm -f {} + 2>/dev/null || :
+}
 # stoppable PID MARK: waits for PID; a stop asked meanwhile (the trap's)
 # removes MARK, as what a stop cuts short is no head's fault, and ends PID.
 # Gives PID's status.
@@ -879,6 +884,7 @@ fetch() {
       fi
       rm -f "$e/fetching"
       find "$clone" -type f -name 'tmp_*' -exec rm -f {} + 2>/dev/null || :
+      [ "$rc" = 0 ] || unlock "$clone"
       [ "$rc" != 0 ] || [ "$(($(du -sk "$clone" | cut -f 1) * 1024))" -le "$max_clone" ] || full=1
     fi
     [ -n "$full" ] || break
@@ -1107,6 +1113,7 @@ while [ "$i" -lt "$entries" ]; do
     rm -f "$e/repacking"
   fi
   if [ -f "$e/fetching" ]; then
+    unlock "$e/repo.git"
     read -r number head base <"$e/fetching" || :
     say "repository $(cat "$e/id"): pull request $number at $head: the watch was stopped while fetching it, out of memory or killed: left until a new push, or more room"
     put_state "$(state_file "$e" "$number" "$head" "$base")" big 0 "$max_clone:$max_memory"

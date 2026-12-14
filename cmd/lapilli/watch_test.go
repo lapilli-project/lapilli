@@ -1594,3 +1594,33 @@ func TestWatchFetchKilled(t *testing.T) {
 		})
 	}
 }
+
+// A watch killed while git wrote its refs leaves their locks: they are
+// removed when it starts, and the repository's next head is fetched.
+func TestWatchLocksLeft(t *testing.T) {
+	parallel(t)
+	w := newWatchSetup(t)
+	w.run()
+	clone := filepath.Join(w.dir, "work", "e0", "repo.git")
+	refs, err := filepath.Glob(filepath.Join(clone, "refs", "watch", "base", "*"))
+	if err != nil || len(refs) != 1 {
+		t.Fatalf("the base's ref: %v %v", refs, err)
+	}
+	locks := []string{filepath.Join(clone, "refs", "watch", "head.lock"), refs[0] + ".lock",
+		filepath.Join(clone, "packed-refs.lock"), filepath.Join(clone, "shallow.lock")}
+	for _, l := range locks {
+		os.WriteFile(l, nil, 0o600)
+	}
+	os.WriteFile(filepath.Join(w.dir, "work", "e0", "fetching"), []byte("7 "+w.head+" main\n"), 0o600)
+	next := pushHead(w)
+	out := w.run()
+	got := w.lastStatuses()
+	if posts, _, _ := w.srv.counts(); posts != 2 || len(got) == 0 || got[len(got)-1].sha != next {
+		t.Errorf("serve was sent %d, %v\n%s", posts, got, out)
+	}
+	for _, l := range locks {
+		if _, err := os.Stat(l); err == nil {
+			t.Errorf("%s is left", l)
+		}
+	}
+}

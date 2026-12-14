@@ -278,7 +278,9 @@ memory limit, and the head is fetched again.
 Where the watch is killed while it fetches, the container running out of
 memory among the causes, the head it was fetching is left when the watch
 starts again, as one that doesn't fit, so that it can't stop the watch twice.
-A stop it is asked for (`TERM`) ends the fetch and leaves no such mark. The
+The locks git left in the
+clone are removed with it, so that later fetches can write its refs. A stop
+it is asked for (`TERM`) ends the fetch and leaves no such mark. The
 clone's repacking (`git gc`) is held to the same bounds, on one thread; a
 watch killed while it repacked removes the clone when it starts, and fetches
 it again, and no head is left for it. A head that doesn't fit while a run of
