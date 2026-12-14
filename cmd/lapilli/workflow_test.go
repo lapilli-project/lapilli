@@ -201,7 +201,7 @@ func TestWorkflowReached(t *testing.T) {
 		{[]string{"test/e2e/compat.sh"}, []string{"e2e-compat"}},
 		{[]string{"test/e2e/kubernetes-rules.sh"}, []string{"e2e-kubernetes"}},
 		{[]string{"test/e2e/measure.sh", "test/e2e/measure-feed/main.go"}, nil},
-		{[]string{"test/e2e/missed.sh"}, []string{"e2e-compat", "e2e-kubernetes", "e2e-loki"}},
+		{[]string{"test/e2e/missed.sh"}, []string{"e2e-compat", "e2e-elasticsearch", "e2e-kubernetes", "e2e-loki"}},
 		{[]string{"go.sum"}, all},
 		{[]string{".github/workflows/ci.yml"}, all},
 		{[]string{"test/e2e/reached.sh"}, all},
@@ -213,6 +213,7 @@ func TestWorkflowReached(t *testing.T) {
 		{[]string{"test/e2e/signin-lib.sh"}, []string{"e2e-serve-lb", "e2e-service", "e2e-signin"}},
 		{[]string{"test/a11y/package-lock.json"}, []string{"e2e-service"}},
 		{[]string{"recipes/backtest/gitea.sh", "test/e2e/loki.sh"}, []string{"e2e-backtest", "e2e-loki"}},
+		{[]string{"test/e2e/elasticsearch.sh"}, []string{"e2e-elasticsearch"}},
 		{[]string{"recipes/versions/git.sh"}, []string{"e2e-rendered"}},
 		{[]string{"recipes/changes/lib.sh"}, []string{"e2e-changes"}},
 	} {

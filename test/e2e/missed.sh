@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # Sourced by the end-to-end scripts that set a replay beside what a real
-# server fired over a period (loki.sh, compat.sh, kubernetes-rules.sh,
+# server fired over a period (loki.sh, elasticsearch.sh, compat.sh, kubernetes-rules.sh,
 # measure.sh): how many evaluations each server missed. A server on a host
 # too busy to run its evaluations on time misses some, and a firing it starts
 # an evaluation late is one no replay starts there: the difference is the
