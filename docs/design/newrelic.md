@@ -235,9 +235,11 @@ The window `W` is `aggregationWindow`. `TIMESERIES` answers 366 buckets at
 most ([NRQL
 clauses](https://docs.newrelic.com/docs/nrql/nrql-syntax-clauses-functions/)),
 so a chunk is at most 360 windows, and `SINCE` falls on a multiple of `W`
-since 1970 (`UNTIL` is exclusive). A replay reads a day at a time, as it
-does for PromQL, with the chunks of that day; the windows a day's end
-cuts are read with the next day's. Before the period it reads as far back
+since 1970 (`UNTIL` is exclusive). A replay takes the history a chunk at a
+time and evaluates it as it comes, each signal's evaluation (where its
+threshold duration stands, what it has open) carried from chunk to chunk,
+so that a period's windows are never held at once. Before the period it
+reads as far back
 as the condition can look: its threshold duration, its loss-of-signal
 duration and the two hours a signal's last value is kept, whichever is
 longest, and one window more.
@@ -323,7 +325,8 @@ cloud's own metrics:
   point when `openViolationOnExpiration` is set, closes the signal's open
   incidents then when `closeViolationsOnExpiration` is set (both: close,
   then open), and ends the lost-signal incident when data comes back. A
-  signal must have been seen first: one seen only before the look-back
+  signal lost before the period ends is lost though its data came back in a
+  window not yet evaluated then. A signal must have been seen first: one seen only before the look-back
   can't be lost in the replay. `ignoreOnExpectedTermination` reads a tag
   the history query doesn't see, so it is approximated as not set.
 - **`facet-limit`**, on a rule whose answer reached 5,000 facets: *"it
@@ -467,8 +470,10 @@ ten minutes at the default rate; serve's day of them is 800.
 
 ### Memory
 
-A signal's day is 1,440 windows at one minute, 16 bytes each (the value
-and its points): 23 KB. The windows read are charged to `--max-samples`
+A window is 16 bytes (its start and its value). What is held of a read is
+one chunk, 360 windows a signal at most (29 MB for 5,000 signals), and for
+each signal where its evaluation stands, so a longer period costs no more
+memory but for the incidents it finds. The windows read are charged to `--max-samples`
 as a PromQL day's samples are (default 10,000,000 a rule's day, some 6,900
 signals at one minute); past it the rule isn't replayed, as one whose
 query failed. An answer is decoded from at most 16 MiB, in a stream, with
@@ -548,6 +553,8 @@ and its facets.
 - **A condition's query tries to break out of its clauses** with a comment,
   an unclosed string or a backtick: the lexer reads the whole query or
   refuses it, and the rebuilt query has no comment and every string closed.
+  A word with a letter or digit outside ASCII is refused too (`ſINCE`
+  lower-cases to itself, and New Relic may take it for `SINCE`).
 - **A stand-in host** (a DNS answer, a proxy) can't be reached: the
   allowlist is of names, over https, without redirects.
 
@@ -715,7 +722,8 @@ building began (11 to 13).
     Relic closes them with `closeCause` `CONDITION_MODIFIED`
     ([how alert events are closed](https://docs.newrelic.com/docs/alerts/alert-event-management/how-alert-condition-events-are-closed/)),
     and counting starts afresh: `--rules FILE@TIME` versions whose
-    definition differs. An unchanged condition carries over.
+    definition differs. An unchanged condition carries over, renamed or
+    moved to another policy too: it is told by its ID and priority.
 13. **`EXTRAPOLATE` and `WITH TIMEZONE` stay in the history query**, as the
     condition has them. A query with any other clause this note doesn't
     list isn't replayed, and says which.
@@ -737,6 +745,12 @@ checked before step 1 is called faithful, and written into the docs then:
   or `high`; and the case of `event`: the attribute page lists `Open` and
   `Close`, while `newrelic.sh` asks for `'open'` and `'close'`.
 - `min(timestamp)` giving the first day kept.
+- Whether `STATIC` fill, like `LAST_VALUE`, is limited to two hours (or the
+  threshold duration): the replay limits both.
+- After the time limit closes an incident, whether a signal still breaching
+  needs a whole threshold duration to open again: the replay asks for one.
+- Regex strings, `r'...'`, and how `\'` is read in them and in other
+  strings: the lexer takes a backslash for escaping the next character.
 - `NrAiSignal`'s retention.
 
 ## Sources
