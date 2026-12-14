@@ -211,6 +211,9 @@
   time, so it isn't what New Relic evaluated when points came late. `lapilli
   serve`, sweeps, near misses, `--room` and pull request backtests don't
   take these conditions yet.
+- A condition's signals and incidents are held until its replay ends: at the
+  default `--max-samples` one can still hold on the order of 1 GB of firings,
+  and a lower `--max-samples` bounds it.
 - The recipes and New Relic's replay are checked against the answers each
   tool's documentation shows, not against real accounts.
 - A CloudWatch PromQL alarm and a Google Cloud PromQL policy keep no series
