@@ -485,25 +485,53 @@ func number(v any) (float64, bool) {
 	return f, !math.IsNaN(f) && !math.IsInf(f, 0)
 }
 
-// signals gathers an account's answer, chunk by chunk.
+// signals gathers an account's answer, a chunk at a time: by holds the
+// windows of the chunk being read, given to each and let go before the next
+// is asked. seen are the signals of every chunk, and days how many windows
+// of each day there were.
 type signals struct {
 	by   map[string]*replay.NRQLSignal
+	seen map[string]bool
 	days map[int64]int
 	max  int
 	cut  bool
+	kept time.Time
+	each func(replay.NRQLAnswer) error
 }
 
-// Windows are the windows of c's query that held data, from since, or the
-// window's multiple before it, to until, by signal (replay.NewRelic).
-func (n *NerdGraph) Windows(ctx context.Context, c *nrql.Condition, since, until time.Time) (replay.NRQLAnswer, error) {
+// give gives the chunk read to each, and lets its windows go.
+func (s *signals) give() error {
+	a := replay.NRQLAnswer{Kept: s.kept, FacetsCut: s.cut}
+	for _, k := range slices.Sorted(maps.Keys(s.by)) {
+		sig := s.by[k]
+		slices.SortFunc(sig.Windows, func(a, b nrql.Window) int { return int(a.Start - b.Start) })
+		for i := 1; i < len(sig.Windows); i++ {
+			if sig.Windows[i].Start == sig.Windows[i-1].Start {
+				return errors.New("New Relic answered a window of a signal twice")
+			}
+		}
+		a.Signals = append(a.Signals, *sig)
+	}
+	clear(s.by)
+	s.cut = false
+	return s.each(a)
+}
+
+// Windows gives each the windows of c's query that held data, from since, or
+// the window's multiple before it, to until, by signal, a chunk at a time
+// (replay.NewRelic).
+func (n *NerdGraph) Windows(ctx context.Context, c *nrql.Condition, since, until time.Time, each func(replay.NRQLAnswer) error) error {
 	q := c.Query
 	w := int64(c.Window / time.Second)
 	if w <= 0 {
-		return replay.NRQLAnswer{}, errors.New("a condition without a window")
+		return errors.New("a condition without a window")
 	}
 	from := since.Unix() / w * w
 	to := until.Unix() / w * w
-	var out replay.NRQLAnswer
+	s := &signals{by: map[string]*replay.NRQLSignal{}, seen: map[string]bool{}, days: map[int64]int{}, max: n.MaxSamples, each: each}
+	if s.max <= 0 {
+		s.max = prom.DefaultMaxSamples
+	}
 	// Days New Relic no longer keeps as the query needs them aren't asked.
 	keep := 0
 	if q.Metric() {
@@ -515,19 +543,19 @@ func (n *NerdGraph) Windows(ctx context.Context, c *nrql.Condition, since, until
 	if keep > 0 {
 		if first := n.now().UTC().Truncate(24*time.Hour).AddDate(0, 0, 1-keep); first.Unix() > from {
 			from = (first.Unix() + w - 1) / w * w
-			out.Kept = first
+			s.kept = first
 		}
 	}
 	if from >= to {
-		return out, nil
+		return s.give()
 	}
 	for i := range q.Types {
 		at, err := n.firstKept(ctx, q, i, time.Unix(from, 0).UTC(), time.Unix(to, 0).UTC())
 		if err != nil {
-			return replay.NRQLAnswer{}, err
+			return err
 		}
-		if at.After(out.Kept) {
-			out.Kept = at
+		if at.After(s.kept) {
+			s.kept = at
 		}
 	}
 	size := min(int64(nrChunkWindows), max(86400/w, 1))
@@ -535,27 +563,12 @@ func (n *NerdGraph) Windows(ctx context.Context, c *nrql.Condition, since, until
 		// Raw samples answer a range under an hour.
 		size = min(size, max((59*60)/w, 1))
 	}
-	s := &signals{by: map[string]*replay.NRQLSignal{}, days: map[int64]int{}, max: n.MaxSamples}
-	if s.max <= 0 {
-		s.max = prom.DefaultMaxSamples
-	}
 	for a := from; a < to; a += size * w {
 		if err := n.chunk(ctx, c, s, a, min(a+size*w, to)); err != nil {
-			return replay.NRQLAnswer{}, err
+			return err
 		}
 	}
-	for _, k := range slices.Sorted(maps.Keys(s.by)) {
-		sig := s.by[k]
-		slices.SortFunc(sig.Windows, func(a, b nrql.Window) int { return int(a.Start - b.Start) })
-		for i := 1; i < len(sig.Windows); i++ {
-			if sig.Windows[i].Start == sig.Windows[i-1].Start {
-				return replay.NRQLAnswer{}, errors.New("New Relic answered a window of a signal twice")
-			}
-		}
-		out.Signals = append(out.Signals, *sig)
-	}
-	out.FacetsCut = s.cut
-	return out, nil
+	return nil
 }
 
 // chunk asks [from, to), in halves when the answer is too large.
@@ -582,7 +595,10 @@ func (n *NerdGraph) chunk(ctx context.Context, c *nrql.Condition, s *signals, fr
 		return err
 	}
 	if raw {
-		return s.raw(c, r.Raw, from, to)
+		if err := s.raw(c, r.Raw, from, to); err != nil {
+			return err
+		}
+		return s.give()
 	}
 	facets := map[string]bool{}
 	for _, e := range r.Results {
@@ -593,7 +609,7 @@ func (n *NerdGraph) chunk(ctx context.Context, c *nrql.Condition, s *signals, fr
 		facets[k] = true
 	}
 	s.cut = s.cut || len(c.Query.Facets) > 0 && len(facets) >= nrMaxFacets
-	return nil
+	return s.give()
 }
 
 // raw reads NRDB's own shape of a chunk: a time series, or one a facet.
@@ -716,10 +732,11 @@ func (s *signals) window(c *nrql.Condition, facet any, e map[string]any, value, 
 	}
 	sig := s.by[k]
 	if sig == nil {
-		if len(s.by) >= nrMaxConditions*10 {
+		if !s.seen[k] && len(s.seen) >= nrMaxConditions*10 {
 			return "", &replay.QueryRefused{Why: "it has more signals than a replay holds"}
 		}
-		sig = &replay.NRQLSignal{Labels: facetLabels(c.Query.Facets, values)}
+		s.seen[k] = true
+		sig = &replay.NRQLSignal{Key: k, Labels: facetLabels(c.Query.Facets, values)}
 		s.by[k] = sig
 	}
 	day := int64(begin) / 86400

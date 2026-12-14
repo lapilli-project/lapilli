@@ -78,7 +78,7 @@ func TestNerdGraphWindows(t *testing.T) {
 	for _, raw := range []bool{false, true} {
 		s := &alarmtest.NewRelic{Data: madeHosts(), Raw: raw}
 		n, _, _ := nrClient(t, s)
-		a, err := n.Windows(context.Background(), nrCond(t, "SELECT average(duration) FROM Transaction FACET host"), nrSince.Add(30*time.Second), nrSince.Add(25*time.Hour))
+		a, err := nrWindows(n, nrCond(t, "SELECT average(duration) FROM Transaction FACET host"), nrSince.Add(30*time.Second), nrSince.Add(25*time.Hour))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -109,7 +109,7 @@ func TestNerdGraphBounds(t *testing.T) {
 		if change != nil {
 			change(n)
 		}
-		a, err := n.Windows(context.Background(), c, nrSince, nrSince.Add(6*time.Hour))
+		a, err := nrWindows(n, c, nrSince, nrSince.Add(6*time.Hour))
 		return a, *waits, err
 	}
 	// 429 is waited out, as Retry-After says, else doubling.
@@ -268,7 +268,7 @@ func TestNerdGraphRetention(t *testing.T) {
 		n, _, _ := nrClient(t, s)
 		day := first.Truncate(24 * time.Hour)
 		n.Now = func() time.Time { return day.Add(c.now + 12*time.Hour) }
-		a, err := n.Windows(context.Background(), nrCond(t, "SELECT count(*) FROM "+c.typ), nrSince, nrSince.Add(72*time.Hour))
+		a, err := nrWindows(n, nrCond(t, "SELECT count(*) FROM "+c.typ), nrSince, nrSince.Add(72*time.Hour))
 		want := time.Time{}
 		if c.kept {
 			want = day
@@ -289,7 +289,7 @@ func TestNerdGraphFacetValues(t *testing.T) {
 			sigs = append(sigs, alarmtest.NewRelicSignal{Facet: f, At: at})
 		}
 		n, _, _ := nrClient(t, &alarmtest.NewRelic{Data: map[string][]alarmtest.NewRelicSignal{"Transaction": sigs}})
-		return n.Windows(context.Background(), nrCond(t, "SELECT average(duration) FROM Transaction FACET host"), nrSince, nrSince.Add(time.Hour))
+		return nrWindows(n, nrCond(t, "SELECT average(duration) FROM Transaction FACET host"), nrSince, nrSince.Add(time.Hour))
 	}
 	for _, pair := range [][]any{{nil, ""}, {1, "1"}, {true, "true"}} {
 		a, err := ask(pair...)
@@ -299,5 +299,48 @@ func TestNerdGraphFacetValues(t *testing.T) {
 	}
 	if _, err := ask("a", "a"); err == nil || !strings.Contains(err.Error(), "twice") {
 		t.Errorf("a window twice: %v", err)
+	}
+}
+
+// nrWindows gathers the chunks Windows gives into one answer.
+func nrWindows(n *NerdGraph, c *nrql.Condition, since, until time.Time) (replay.NRQLAnswer, error) {
+	var out replay.NRQLAnswer
+	at := map[string]int{}
+	err := n.Windows(context.Background(), c, since, until, func(a replay.NRQLAnswer) error {
+		out.Kept, out.FacetsCut = a.Kept, out.FacetsCut || a.FacetsCut
+		for _, s := range a.Signals {
+			i, ok := at[s.Key]
+			if !ok {
+				i, at[s.Key] = len(out.Signals), len(out.Signals)
+				out.Signals = append(out.Signals, replay.NRQLSignal{Key: s.Key, Labels: s.Labels})
+			}
+			out.Signals[i].Windows = append(out.Signals[i].Windows, s.Windows...)
+		}
+		return nil
+	})
+	if err != nil {
+		return replay.NRQLAnswer{}, err
+	}
+	slices.SortFunc(out.Signals, func(a, b replay.NRQLSignal) int { return strings.Compare(a.Key, b.Key) })
+	return out, nil
+}
+
+// Three days are given a chunk of 360 windows at a time, so no more than
+// that a signal is held, whatever the period.
+func TestNerdGraphGivesChunks(t *testing.T) {
+	at := madeHosts()["Transaction"][0].At
+	n, _, _ := nrClient(t, &alarmtest.NewRelic{Data: map[string][]alarmtest.NewRelicSignal{"Transaction": {{Facet: "a", At: at}, {Facet: "b", At: at}}}})
+	var chunks, most, all int
+	err := n.Windows(context.Background(), nrCond(t, "SELECT average(duration) FROM Transaction FACET host"), nrSince, nrSince.Add(72*time.Hour),
+		func(a replay.NRQLAnswer) error {
+			held := 0
+			for _, s := range a.Signals {
+				held += len(s.Windows)
+			}
+			chunks, most, all = chunks+1, max(most, held), all+held
+			return nil
+		})
+	if err != nil || chunks != 12 || most != 2*360 || all != 2*3*1440 {
+		t.Errorf("%d chunks, %d windows at most, %d in all: %v", chunks, most, all, err)
 	}
 }

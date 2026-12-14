@@ -24,15 +24,34 @@ type madeNewRelic struct {
 	breach [2]int
 	kept   time.Time
 	err    error
-	mu     sync.Mutex
-	asked  []string
+	// chunk is how many windows are given at a time, 0 for 360.
+	chunk int
+	mu    sync.Mutex
+	asked []string
 }
 
-func (m *madeNewRelic) Windows(_ context.Context, c *nrql.Condition, since, until time.Time) (NRQLAnswer, error) {
+func (m *madeNewRelic) Windows(_ context.Context, c *nrql.Condition, since, until time.Time, each func(NRQLAnswer) error) error {
 	m.mu.Lock()
 	m.asked = append(m.asked, fmt.Sprintf("%g..%g", since.Sub(nr0).Minutes(), until.Sub(nr0).Minutes()))
 	m.mu.Unlock()
-	var ws []nrql.Window
+	if m.err != nil {
+		return m.err
+	}
+	size := m.chunk
+	if size == 0 {
+		size = 360
+	}
+	// One buffer for every chunk, spoilt once each has returned: a replay
+	// that held on to a chunk's windows would read nonsense.
+	buf := make([]nrql.Window, 0, size)
+	give := func() error {
+		err := each(NRQLAnswer{Signals: []NRQLSignal{{Key: "a", Labels: map[string]string{"host": "a"}, Windows: buf}}, Kept: m.kept})
+		for i := range buf {
+			buf[i] = nrql.Window{Start: -1, Value: 1e9}
+		}
+		buf = buf[:0]
+		return err
+	}
 	for at := since; at.Before(until); at = at.Add(c.Window) {
 		if at.Before(m.kept) {
 			continue
@@ -42,9 +61,13 @@ func (m *madeNewRelic) Windows(_ context.Context, c *nrql.Condition, since, unti
 		if i >= m.breach[0] && i < m.breach[1] {
 			v = 10
 		}
-		ws = append(ws, nrql.Window{Start: at.Unix(), Value: v})
+		if buf = append(buf, nrql.Window{Start: at.Unix(), Value: v}); len(buf) == size {
+			if err := give(); err != nil {
+				return err
+			}
+		}
 	}
-	return NRQLAnswer{Signals: []NRQLSignal{{Labels: map[string]string{"host": "a"}, Windows: ws}}, Kept: m.kept}, m.err
+	return give()
 }
 
 func nrRule(t *testing.T, priority, digest string, threshold float64) rules.Rule {
@@ -136,5 +159,19 @@ func TestRunNewRelicRenamed(t *testing.T) {
 		nr0, nr0.Add(time.Hour), time.Minute, 4)
 	if got, want := nrSpans(fs), "critical/a:5-40"; got != want || len(ran) != 1 || ran[0].Name != after.Name || fs[0].Rule != after.Name {
 		t.Errorf("%s, want %s; %+v", got, want, ran)
+	}
+}
+
+// The history is taken a chunk at a time and no chunk is kept: what a
+// replay holds of a signal is where its evaluation stands, whatever the
+// period, and the incidents are those of the whole.
+func TestRunNewRelicByChunks(t *testing.T) {
+	rs := []rules.Rule{nrRule(t, "critical", "d", 5), nrRule(t, "warning", "d", 2)}
+	for _, chunk := range []int{1, 3, 7, 10000} {
+		m := &madeNewRelic{breach: [2]int{-10, 10}, chunk: chunk}
+		_, fs := Run(WithNewRelic(context.Background(), m), nil, []Version{{Rules: rs}}, nr0, nr0.Add(48*time.Hour), time.Minute, 4)
+		if got, want := nrSpans(fs), "critical/a:0-10 warning/a:0-10"; got != want || len(m.asked) != 1 {
+			t.Errorf("chunks of %d: %s, want %s (asked %v)", chunk, got, want, m.asked)
+		}
 	}
 }

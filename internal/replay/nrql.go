@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"slices"
 	"sync"
 	"time"
 
@@ -19,10 +20,12 @@ import (
 
 // NewRelic is the history New Relic's conditions are replayed against.
 type NewRelic interface {
-	// Windows are the windows of c's query, of c.Window, that held data,
-	// from since (or the multiple of the window before it) up to until,
-	// by signal.
-	Windows(ctx context.Context, c *nrql.Condition, since, until time.Time) (NRQLAnswer, error)
+	// Windows gives each the windows of c's query, of c.Window, that held
+	// data, from since (or the multiple of the window before it) up to
+	// until, by signal, a stretch of the period at a time, in time order:
+	// a day of them or less, so that a period's are never held at once. A
+	// signal's Windows are each's only until it returns.
+	Windows(ctx context.Context, c *nrql.Condition, since, until time.Time, each func(NRQLAnswer) error) error
 }
 
 // QueryRefused is a condition New Relic can't be asked whole, however often:
@@ -31,19 +34,22 @@ type QueryRefused struct{ Why string }
 
 func (e *QueryRefused) Error() string { return e.Why }
 
-// NRQLAnswer is what New Relic answered of one condition's query.
+// NRQLAnswer is what New Relic answered of one condition's query over one
+// stretch.
 type NRQLAnswer struct {
 	Signals []NRQLSignal
 	// FacetsCut marks an answer that held as many facets as one holds.
 	FacetsCut bool
 	// Kept, when not zero, is the first day New Relic still keeps the data
-	// the query reads, after since.
+	// the query reads, after since; every stretch says it.
 	Kept time.Time
 }
 
 // NRQLSignal is one signal of a condition: its facet values, as the labels
 // of its firings, and its windows in order.
 type NRQLSignal struct {
+	// Key tells the signal from the others, the same in every stretch.
+	Key     string
 	Labels  map[string]string
 	Windows []nrql.Window
 }
@@ -102,15 +108,108 @@ func readOf(c *nrql.Condition) nrqlRead {
 	return nrqlRead{c.Query.History(time.Unix(0, 0), time.Unix(0, 0), c.Window), c.Window}
 }
 
-// asked is one read, asked once however many rules want it.
-type nrqlAsked struct {
-	once sync.Once
-	a    NRQLAnswer
-	err  error
+// nrqlGroup is one stretch asked once for every stint that reads it.
+type nrqlGroup struct {
+	c            *nrql.Condition
+	since, until time.Time
+	members      []*nrqlStint
+}
+
+// nrqlStint is one stint of a rule's run, and what its replay came to.
+type nrqlStint struct {
+	run     int
+	st      stint
+	carries bool
+	// signals is where each signal's evaluation stands.
+	signals map[string]*nrql.Evaluator
+
+	out      []firing.Firing
+	failed   string // why it couldn't be replayed
+	cut      bool
+	keptFrom string
+}
+
+// replayNRQL replays a group's stints over the history, a stretch at a time.
+func replayNRQL(ctx context.Context, history NewRelic, g *nrqlGroup, from, to time.Time) {
+	labels := map[string]map[string]string{}
+	var kept time.Time
+	cut := false
+	err := history.Windows(ctx, g.c, g.since, g.until, func(a NRQLAnswer) error {
+		kept, cut = a.Kept, cut || a.FacetsCut
+		asks := g.since
+		if kept.After(asks) {
+			asks = kept
+		}
+		for _, sig := range a.Signals {
+			if _, ok := labels[sig.Key]; !ok {
+				labels[sig.Key] = sig.Labels
+			}
+			for _, m := range g.members {
+				e := m.signals[sig.Key]
+				for _, w := range sig.Windows {
+					if !m.carries && w.Start < m.st.lo.Unix() {
+						continue
+					}
+					if e == nil {
+						e = nrql.NewEvaluator(m.st.NRQL, asks, g.until)
+						m.signals[sig.Key] = e
+					}
+					e.Add(w)
+				}
+			}
+		}
+		return nil
+	})
+	for _, m := range g.members {
+		var refused *QueryRefused
+		switch {
+		case err != nil && (ctx.Err() != nil || errors.Is(err, prom.ErrPastDeadline)):
+			m.failed = Unfinished
+		case errors.As(err, &refused) || err != nil && prom.Refused(err):
+			m.failed = rules.QueryFailed + err.Error()
+		case err != nil:
+			m.failed = rules.HistoryUnread + err.Error()
+		}
+		if m.failed != "" {
+			continue
+		}
+		m.cut = cut
+		if kept.After(g.since) && kept.After(from) {
+			m.keptFrom = kept.UTC().Format(time.DateOnly)
+		}
+		st := m.st
+		for _, k := range slices.Sorted(maps.Keys(m.signals)) {
+			ls := maps.Clone(labels[k])
+			if ls == nil {
+				ls = map[string]string{}
+			}
+			maps.Copy(ls, st.AlertLabels())
+			for _, in := range m.signals[k].Done() {
+				// Gone or changed at hi: what it had open closed then
+				// (CONDITION_MODIFIED).
+				if !st.hi.After(to) {
+					if !in.Start.Before(st.hi) {
+						continue
+					}
+					if in.End.IsZero() || in.End.After(st.hi) {
+						in.End = st.hi
+					}
+				}
+				if !in.End.IsZero() && !in.End.After(st.lo) {
+					continue
+				}
+				if in.Start.Before(st.lo) {
+					in.Start = st.lo
+				}
+				m.out = append(m.out, firing.Firing{Labels: maps.Clone(ls), Start: in.Start, End: in.End})
+			}
+		}
+		m.signals = nil
+	}
 }
 
 // runNRQL replays each set of versions of New Relic's conditions over
-// [from, to], a few at a time.
+// [from, to], a few stretches of them at a time.
 func runNRQL(ctx context.Context, sets [][]Version, from, to time.Time, step time.Duration, parallel int) ([][]rules.Rule, [][]firing.Firing) {
 	var runs [][]stint
 	var setOf []int
@@ -131,121 +230,100 @@ func runNRQL(ctx context.Context, sets [][]Version, from, to time.Time, step tim
 			}
 		}
 	}
+	history, _ := ctx.Value(newRelicKey{}).(NewRelic)
 	type at struct {
 		nrqlRead
 		since, until int64
 	}
-	var mu sync.Mutex
-	reads := map[at]*nrqlAsked{}
-	history, _ := ctx.Value(newRelicKey{}).(NewRelic)
-	ask := func(c *nrql.Condition, since, until time.Time) (NRQLAnswer, error) {
-		k := at{readOf(c), since.Unix(), until.Unix()}
-		mu.Lock()
-		r := reads[k]
-		if r == nil {
-			r = &nrqlAsked{}
-			reads[k] = r
-		}
-		mu.Unlock()
-		r.once.Do(func() { r.a, r.err = history.Windows(ctx, c, since, until) })
-		return r.a, r.err
-	}
-
 	ran := make([]rules.Rule, len(runs))
-	results := make([][]firing.Firing, len(runs))
+	stints := make([][]*nrqlStint, len(runs))
+	var groups []*nrqlGroup
+	group := map[at]*nrqlGroup{}
+	// left is how many groups each run still waits for.
+	left := make([]int, len(runs))
 	p := progressOf(ctx)
 	p.add(len(runs))
-	sem := make(chan struct{}, max(parallel, 1))
-	var wg sync.WaitGroup
 	for i, run := range runs {
 		ran[i] = run[len(run)-1].Rule
+		why := ""
+		for _, st := range run {
+			if st.Unsupported != "" {
+				why = st.Unsupported
+				break
+			}
+		}
+		if why == "" && history == nil {
+			why = "it is a New Relic condition, and there is no New Relic to ask (--newrelic)"
+		}
+		if why != "" {
+			ran[i].Unsupported = why
+			p.ran()
+			continue
+		}
+		for j, st := range run {
+			// Only what was in effect before the period carries into it; a
+			// definition that changed starts counting afresh.
+			since := st.lo
+			carries := j == 0 && st.before
+			if carries {
+				since = st.lo.Add(-back[readOf(st.NRQL)])
+			}
+			until := st.hi
+			if until.After(to) {
+				until = to
+			}
+			k := at{readOf(st.NRQL), since.Unix(), until.Unix()}
+			g := group[k]
+			if g == nil {
+				g = &nrqlGroup{c: st.NRQL, since: since, until: until}
+				group[k] = g
+				groups = append(groups, g)
+			}
+			m := &nrqlStint{run: i, st: st, carries: carries, signals: map[string]*nrql.Evaluator{}}
+			g.members = append(g.members, m)
+			stints[i] = append(stints[i], m)
+			left[i]++
+		}
+	}
+
+	var mu sync.Mutex
+	sem := make(chan struct{}, max(parallel, 1))
+	var wg sync.WaitGroup
+	for _, g := range groups {
 		sem <- struct{}{}
 		wg.Go(func() {
-			defer func() { <-sem; p.ran() }()
-			for _, st := range run {
-				if st.Unsupported != "" {
-					ran[i].Unsupported = st.Unsupported
-					return
+			defer func() { <-sem }()
+			replayNRQL(ctx, history, g, from, to)
+			mu.Lock()
+			defer mu.Unlock()
+			for _, m := range g.members {
+				if left[m.run]--; left[m.run] == 0 {
+					p.ran()
 				}
 			}
-			if history == nil {
-				ran[i].Unsupported = "it is a New Relic condition, and there is no New Relic to ask (--newrelic)"
-				return
-			}
-			var out []firing.Firing
-			for j, st := range run {
-				// Only what was in effect before the period carries into
-				// it; a definition that changed starts counting afresh.
-				since := st.lo
-				carries := j == 0 && st.before
-				if carries {
-					since = st.lo.Add(-back[readOf(st.NRQL)])
-				}
-				until := st.hi
-				if until.After(to) {
-					until = to
-				}
-				a, err := ask(st.NRQL, since, until)
-				var refused *QueryRefused
-				switch {
-				case err != nil && (ctx.Err() != nil || errors.Is(err, prom.ErrPastDeadline)):
-					ran[i].Unsupported = Unfinished
-					return
-				case errors.As(err, &refused) || err != nil && prom.Refused(err):
-					ran[i].Unsupported = rules.QueryFailed + err.Error()
-					return
-				case err != nil:
-					ran[i].Unsupported = rules.HistoryUnread + err.Error()
-					return
-				}
-				ran[i].FacetsCut = ran[i].FacetsCut || a.FacetsCut
-				asks := since
-				if a.Kept.After(since) {
-					asks = a.Kept
-					if a.Kept.After(from) {
-						ran[i].KeptFrom = a.Kept.UTC().Format(time.DateOnly)
-					}
-				}
-				for _, sig := range a.Signals {
-					ws := sig.Windows
-					for !carries && len(ws) > 0 && ws[0].Start < st.lo.Unix() {
-						ws = ws[1:]
-					}
-					labels := maps.Clone(sig.Labels)
-					if labels == nil {
-						labels = map[string]string{}
-					}
-					maps.Copy(labels, st.AlertLabels())
-					for _, in := range nrql.Evaluate(st.NRQL, ws, asks, until) {
-						// Gone or changed at hi: what it had open closed
-						// then (CONDITION_MODIFIED).
-						if !st.hi.After(to) {
-							if !in.Start.Before(st.hi) {
-								continue
-							}
-							if in.End.IsZero() || in.End.After(st.hi) {
-								in.End = st.hi
-							}
-						}
-						if !in.End.IsZero() && !in.End.After(st.lo) {
-							continue
-						}
-						if in.Start.Before(st.lo) {
-							in.Start = st.lo
-						}
-						out = append(out, firing.Firing{Rule: ran[i].Name, Labels: maps.Clone(labels), Start: in.Start, End: in.End})
-					}
-				}
-			}
-			results[i] = out
 		})
 	}
 	wg.Wait()
 	outRan := make([][]rules.Rule, len(sets))
 	outFs := make([][]firing.Firing, len(sets))
 	for i := range ran {
+		var fs []firing.Firing
+		for _, m := range stints[i] {
+			if m.failed != "" {
+				ran[i].Unsupported, fs = m.failed, nil
+				break
+			}
+			ran[i].FacetsCut = ran[i].FacetsCut || m.cut
+			if m.keptFrom != "" {
+				ran[i].KeptFrom = m.keptFrom
+			}
+			for _, f := range m.out {
+				f.Rule = ran[i].Name
+				fs = append(fs, f)
+			}
+		}
 		outRan[setOf[i]] = append(outRan[setOf[i]], ran[i])
-		outFs[setOf[i]] = append(outFs[setOf[i]], results[i]...)
+		outFs[setOf[i]] = append(outFs[setOf[i]], fs...)
 	}
 	return outRan, outFs
 }
