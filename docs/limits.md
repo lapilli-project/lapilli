@@ -262,6 +262,14 @@
   A GitLab merge train's pipeline is backtested only on a merge commit of
   the source branch's head, as GitLab's reference says it is: another is
   refused.
+- On other CI runners, pull request backtests are tested end to end on a
+  real Jenkins with the Gitea plugin alone. Buildkite, CircleCI, TeamCity,
+  Google Cloud Build, AWS CodeBuild and Tekton, Jenkins' other branch
+  sources, and Buildkite's and CircleCI's ID tokens are written from their
+  documentation and tested with stand-ins, not on real accounts. Jenkins'
+  own ID tokens, TeamCity's, and the identity tokens of a cloud's or a
+  Kubernetes cluster aren't taken by `lapilli serve`: a plain token there
+  ([docs/design/runners.md](design/runners.md)).
 - A pull request is opened only for a file in the repository that is the
   document Lapilli read. A rule file mounted from a ConfigMap whose manifest
   is what git holds, rules rendered from a chart, and rules read back from a

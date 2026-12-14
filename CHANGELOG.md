@@ -25,9 +25,33 @@ awesome-prometheus-alerts, beside Prometheus's parser and its own ruler.
   `keep_firing_for` are looked back for in the group's evaluations (since
   0.5.0): an alert firing before the period was reported from one or two
   intervals into it.
+- A pull request backtest in a Jenkins multibranch job that gave no target
+  compared Jenkins' merge with its first parent, which there is the pull
+  request's own head: the comment showed what the target branch had changed,
+  not the pull request (since 0.32.0, the first recipes). The recipes read
+  `CHANGE_ID` and `CHANGE_TARGET`, and compare from where the pull request
+  parted from its target. A job's own `TARGET` or `TARGET_BRANCH` still
+  wins.
 
 ### Added
 
+- **Pull request backtests on other CI runners**: the recipes read the
+  variables of Jenkins, Buildkite, CircleCI, AWS CodeBuild and TeamCity
+  (the pull request's number, its target and its head, where the runner
+  says them), and refuse a fork's pull request with a gate or `STATUS`
+  where the runner marks one. Templates for those, Google Cloud Build and
+  Tekton are in `recipes/backtest/ci/`
+  ([On other CI runners](recipes/backtest/README.md#on-other-ci-runners)).
+  Jenkins has an end-to-end test; the others are tested against their
+  documentation, with stand-ins.
+- **Buildkite's and CircleCI's ID tokens through `lapilli serve`**: trust
+  entries of `ci: buildkite` (the organization and the pipeline pinned,
+  builds from a webhook, the UI or the API) and `ci: circleci` (the
+  organization and the project pinned, a job rerun with SSH refused).
+  Both CIs' default audiences are refused. A claim's name may hold a `/`.
+  The recipes don't send a `LAPILLI_ID_TOKEN` whose audience is a UUID
+  alone, CircleCI's default. An entry of Buildkite's or CircleCI's issuer
+  with no `ci:` is now read as theirs, and must pin what theirs does.
 - CI replays the alerting rules of widely used public rule sets (the
   Kubernetes, node-exporter, Prometheus, Alertmanager, etcd, CoreDNS, Loki
   and Mimir mixins and awesome-prometheus-alerts, pinned in `test/rulesets`)

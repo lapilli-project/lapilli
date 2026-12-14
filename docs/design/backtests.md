@@ -245,6 +245,20 @@ question 6, decided). Every other pinned claim is one value.
   each as Bitbucket writes it, lowercase in braces. No claim says the step
   is a pull request's, nor which; the token names the workspace's own
   audience beside the step's ("As built (step 2)").
+- **Buildkite** ([runners.md](runners.md)). One issuer for every
+  organization, `https://agent.buildkite.com`. The job asks with
+  `buildkite-agent oidc request-token --audience`. Pin `organization_id`,
+  `pipeline_id` and `build_source`: `webhook`, `ui` or `api`, never
+  `schedule` nor `trigger_job`. A pipeline is pinned, not a repository.
+  No claim says a pull request. Its default audience,
+  `https://buildkite.com/ORGANIZATION_SLUG`, is refused.
+- **CircleCI** ([runners.md](runners.md)). One issuer for each
+  organization, `https://oidc.circleci.com/org/ORGANIZATION_ID`. The job
+  asks with `circleci run oidc get --claims '{"aud":"..."}'`. Pin
+  `oidc.circleci.com/org-id` and `oidc.circleci.com/project-id`. No claim
+  says an event or a pull request; `oidc.circleci.com/ssh-rerun` other
+  than `false` is refused. Its default audience, the organization's id, a
+  UUID alone, is refused.
 - **Forgejo Actions.** Issuer `URL/api/actions`. The workflow sets
   `enable-openid-connect: true`, and asks with
   `ACTIONS_ID_TOKEN_REQUEST_URL` and an audience. Pin `repository_id` and

@@ -1,7 +1,8 @@
 # Pull request backtests on other CI runners: Jenkins first
 
 Status: accepted (2026-12-14), its open questions decided ("Questions for
-the maintainer" below). Under [GOVERNANCE.md](../../GOVERNANCE.md) this changes
+the maintainer" below); step 1 built ("As built (step 1)" below), steps 2 to
+6 still to do. Under [GOVERNANCE.md](../../GOVERNANCE.md) this changes
 what the backtest recipes take from a CI they didn't know before, and adds
 two kinds of ID token to the ones serve's backtest port takes. So it is
 designed first, as a pull request, and reviewed as an attacker would
@@ -1174,6 +1175,30 @@ What a runner adds:
 - **Step 6.** Each runner's checkout confirmed on a real account, and a
   head taken where it is confirmed. Each changes only a default, with a
   test.
+
+## As built (step 1)
+
+As designed above, but for these:
+
+- **The end-to-end test** creates the multibranch job from a `config.xml`
+  posted to `/createItem`, not from Job DSL, so it installs no `job-dsl`;
+  and it posts with a CSRF crumb and its session's cookie, not an API
+  token. It reads each build by its number. It was not run while it was
+  written (no Docker there): CI's run is its first.
+- **A Jenkins `CHANGE_TARGET` that names a tag** isn't what `target_ref`
+  refuses: a runner's target is looked for as a branch
+  (`refs/remotes/origin/NAME`), so a tag of that name is never taken, and a
+  name that is only a tag fails as a branch that isn't in the clone.
+- **`oidc.circleci.com/ssh-rerun`** is taken only as `false` or absent;
+  CircleCI documents it as a boolean in every token.
+- **Buildkite's default audience**, `https://buildkite.com/ORGANIZATION_SLUG`
+  (its OIDC page), is refused in a trust file, as each CI's default is.
+- **A bare-UUID audience** is refused by `ReadTrust` for CircleCI's issuer
+  alone, so that another CI's entry whose audience is a UUID reads as
+  before. `lib.sh` sends no `LAPILLI_ID_TOKEN` of such an audience,
+  whatever issued it.
+- **`lapilli preflight`** says Buildkite's issuer as it is, and CircleCI's,
+  which names the organization, as the trust file's issuer by number.
 
 ## Questions for the maintainer
 

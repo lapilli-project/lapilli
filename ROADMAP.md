@@ -473,6 +473,21 @@ do:
   parent; another commit is refused. GitHub's merge queue is tested
   against its event as its webhook reference writes it.
 
+The recipes run on other CI runners too: templates for Jenkins, CircleCI,
+Buildkite, TeamCity, Google Cloud Build, AWS CodeBuild and Tekton, the
+runners' own variables read where they say the pull request, and serve
+taking Buildkite's and CircleCI's ID tokens
+([docs/design/runners.md](docs/design/runners.md)). Still to do there:
+
+- Identity tokens as one kind, Kubernetes', Google Cloud's and AWS's
+  together, each identity kept for the backtest alone.
+- Jenkins' ID tokens (the OIDC Provider plugin), once a real Jenkins shows
+  a folder credential's, and TeamCity's, once JetBrains documents them.
+- The recipes as a release asset, so that a job whose pipeline file a pull
+  request can't change runs scripts it can't change either.
+- Each runner's checkout, and Buildkite's and CircleCI's tokens, confirmed
+  on real accounts, with a runner's head taken where it is.
+
 ## Incidents in
 
 `internal/incident`, `internal/serve` (`POST /api/v1/incidents`)
