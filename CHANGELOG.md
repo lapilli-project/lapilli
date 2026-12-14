@@ -4,6 +4,14 @@
 
 ### Added
 
+- A link from a notification to its firing
+  ([docs/firing-links.md](docs/firing-links.md)): `GET /firing` finds it by
+  the alert's labels and start (or a time it was on, or a cloud alarm's
+  source), shows what Lapilli judged, and offers the verdicts there, on a
+  phone too; `GET /api/v1/firing` gives the same as JSON. Opening a link
+  writes nothing. [recipes/links](recipes/links/README.md) has the
+  templates for Alertmanager and Grafana and the lines for CloudWatch,
+  Azure Monitor, Google Cloud and OCI.
 - `lapilli verdict` replays a Grafana rule whose condition reads an
   Elasticsearch or OpenSearch data source, with `--grafana-searches N`
   ([Grafana rules on Elasticsearch and OpenSearch](docs/verdict.md#grafana-rules-on-elasticsearch-and-opensearch)).

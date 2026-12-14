@@ -1038,21 +1038,23 @@ func among(a, b map[string]string) bool {
 		w, ok := b[k]
 		switch {
 		case !ok && k == AlarmID:
-		case !ok:
-			return false
-		case k == "resource" || k == "resource_group":
-			if ASCIILower(w) != ASCIILower(v) {
-				return false
-			}
-		case k == AlarmID:
-			if ASCIILower(AlarmKey(w)) != ASCIILower(AlarmKey(v)) {
-				return false
-			}
-		case w != v:
+		case !ok || !sameValue(k, v, w):
 			return false
 		}
 	}
 	return true
+}
+
+// sameValue reports whether two values of the label k are one, as among
+// compares them.
+func sameValue(k, v, w string) bool {
+	switch k {
+	case "resource", "resource_group":
+		return ASCIILower(w) == ASCIILower(v)
+	case AlarmID:
+		return ASCIILower(AlarmKey(w)) == ASCIILower(AlarmKey(v))
+	}
+	return v == w
 }
 
 // ASCIILower lower-cases the ASCII letters of s and leaves the others, as
