@@ -129,6 +129,9 @@ Where the firings come from (pick one; --firings may go beside any but --alerts)
                                     projects/PROJECT/alertPolicies
                         OCI         https://telemetry.REGION.oraclecloud.com/
                                     20180401/alarms?compartmentId=OCID
+                        New Relic   --newrelic's URL (its NRQL conditions,
+                                    read with --newrelic-key-file's key;
+                                    not yet in lapilli serve)
                       An alarm and a rule of one name are told apart by the
                       source: "HighCPU [cloudwatch-prod]"
   --loki-rules PATH   also replay Loki ruler rule files, or a directory of
@@ -321,8 +324,9 @@ Is the replay right?
   --check-firings FILE
                       what a cloud's own alarms really fired, as
                       recipes/firings writes it, for the PromQL alarms
-                      replayed (CloudWatch, Google Cloud, Azure), which keep
-                      no series: each tied by its alarm_id, or its name
+                      replayed (CloudWatch, Google Cloud, Azure) and New
+                      Relic's conditions, which keep no series: each tied by
+                      its alarm_id, or its name
 
 What went wrong (with --compare, if you have them):
   --incidents FILE    incidents written down, in YAML; see below
@@ -425,6 +429,18 @@ Where the history is (needed for --rules, --alerts and --impact):
                       send this token to --loki
   --loki-tenant ID    the tenant of a Loki with tenants and no gateway to set
                       it, sent as X-Scope-OrgID to --loki
+  --newrelic URL      a New Relic account's NerdGraph,
+                      https://api.newrelic.com/graphql?account=ID (or
+                      api.eu., api.jp.), which its NRQL alert conditions are
+                      replayed against: those of --rules files (NerdGraph's
+                      answer, or a Terraform plan's JSON) and of --alarms.
+                      Only queries are sent. With it, rules in files need no
+                      --prometheus
+  --newrelic-key-file FILE
+                      the user key to ask with, one line; give it a user
+                      whose role only reads
+  --newrelic-requests N
+                      at most N requests a minute (default 600)
 
 When:
   --since DUR         the last DUR (default 7d)

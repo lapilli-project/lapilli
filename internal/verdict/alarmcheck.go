@@ -143,6 +143,42 @@ func AlarmHistory(known []rules.Rule, recorded []firing.Firing) []firing.Firing 
 	return out
 }
 
+// TiedNewRelic is the New Relic rule of known a recorded firing is of: the
+// one of its alarm_id's condition and of its severity's priority. ok is
+// false for a firing of none, or of either priority.
+func TiedNewRelic(known []rules.Rule, f firing.Firing) (rule rules.Rule, ok bool) {
+	id := f.Labels[AlarmIDLabel]
+	if id == "" {
+		return rules.Rule{}, false
+	}
+	priorities := map[string]bool{}
+	for _, r := range known {
+		if c := r.NRQL; c != nil && c.ID == id && prioritized(c.Priority, f.Labels["severity"]) {
+			// Of several versions, the last.
+			rule, ok = r, true
+			priorities[c.Priority] = true
+		}
+	}
+	return rule, ok && len(priorities) == 1
+}
+
+// AsRule is a recorded firing as one of rule's: under its name, without its
+// alarm_id, with its priority's severity.
+func AsRule(rule rules.Rule, f firing.Firing) firing.Firing {
+	g := f
+	g.Rule = rule.Name
+	g.Labels = make(map[string]string, len(f.Labels))
+	for k, v := range f.Labels {
+		if k != AlarmIDLabel {
+			g.Labels[k] = v
+		}
+	}
+	if c := rule.NRQL; c != nil && g.Labels["severity"] != "" {
+		g.Labels["severity"] = c.Priority
+	}
+	return g
+}
+
 // Whole puts together the firings of each rule named in whole into firings
 // of the alarm as a whole, as CloudWatch keeps an alarm's history: one
 // while any of its series fires, with no labels. Other firings are as

@@ -1,0 +1,20 @@
+Lapilli  2026-11-02 00:00 → 2026-11-02 06:00 UTC
+2 firings, 1 incident written down
+
+RULE                                 SEVERITY  FIRED  ○ CAUGHT  ● NOTHING  PRECISION  REFIRED
+checkout errors [severity=critical]  critical  1      1         0          100%       0
+checkout errors [severity=warning]   warning   1      1         0          100%       0
+
+What each rule adds: the incidents it caught, those it caught before any other rule, those no other rule caught:
+RULE                                 INCIDENTS  FIRST  ALONE
+checkout errors [severity=critical]  1          0      0
+checkout errors [severity=warning]   1          1      0
+1 rule couldn't be replayed, so what it would have caught isn't counted here.
+
+Could not replay 1 rule:
+  checkout anomaly: it is an anomaly condition, whose band is New Relic's own model of the signal
+
+2 rules are New Relic conditions, replayed on their data as New Relic keeps it now, by each point's own time: points that came too late for them then, or too early, are counted now, and they opened a window's delay after the window, not when its data came (checkout errors [severity=critical], checkout errors [severity=warning]).
+
+INCIDENT             START             LASTED  CAUGHT BY
+INC-7 Checkout down  2026-11-02 01:00  30m     checkout errors [severity=warning] +3m, checkout errors [severity=critical] +7m
