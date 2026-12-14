@@ -63,7 +63,7 @@ and gets, for each host, 360 one-minute windows with the value and how many
 events it was of. In Lapilli each host is a signal: five breaching windows
 in a row open a critical firing at the fifth window's end plus the delay;
 one breaching window opens a warning firing; five non-breaching windows
-close it, as of the first of them. The report has two rules, `Checkout
+close it, as of the start of the first of them (decision 11). The report has two rules, `Checkout
 p95` with `severity: critical` and with `severity: warning`, each firing
 labelled with its `host`, and judged against the incidents as any
 replayed rule is.
@@ -283,8 +283,9 @@ the words below.
   later point came, and not when it is longer than the loss-of-signal
   duration ([gap filling](https://docs.newrelic.com/docs/apis/nerdgraph/examples/nerdgraph-api-loss-signal-gap-filling/)).
 - **Closing**: once `thresholdDuration` of non-breaching windows in a row
-  passed, with the close "backdated to the start of the recovery period",
-  and the evaluation started afresh from there ([how events
+  passed, with the close "backdated to the start of the recovery period"
+  (never before the incident opened: decision 11), and the evaluation
+  started afresh from there ([how events
   close](https://docs.newrelic.com/docs/alerts/alert-event-management/how-alert-condition-events-are-closed/)).
 - **The time limit**: `violationTimeLimitSeconds` closes an incident still
   open that long after it opened.
@@ -651,7 +652,8 @@ With that measured, sliding windows.
 ## Decisions
 
 The proposal asked ten questions; each was accepted as proposed on
-2026-12-14.
+2026-12-14. Three points it didn't settle were decided the same day, as
+building began (11 to 13).
 
 1. **Flags.** `--newrelic URL` (the history, as `--loki` is for LogQL) with
    `--newrelic-key-file FILE`, conditions read from files beside it, and
@@ -692,6 +694,21 @@ The proposal asked ten questions; each was accepted as proposed on
     marked `retention`, that day found by `min(timestamp)` per type rather
     than by a retention API: which NerdGraph field says a type's retention
     wasn't found in the documentation read.
+11. **An incident's close is backdated, as documented.** It ends at the
+    start of the first window of the recovery period. It opened when its
+    last breaching window was known (the window's end plus the delay),
+    which can be after that start: then it ends where it opened, never
+    before. The clamp is there because opening is timed at a window's end
+    plus the delay and closing is backdated to a window's start, two
+    clocks a delay and a window apart.
+12. **A changed condition ends its open incidents at the change**, as New
+    Relic closes them with `closeCause` `CONDITION_MODIFIED`
+    ([how alert events are closed](https://docs.newrelic.com/docs/alerts/alert-event-management/how-alert-condition-events-are-closed/)),
+    and counting starts afresh: `--rules FILE@TIME` versions whose
+    definition differs. An unchanged condition carries over.
+13. **`EXTRAPOLATE` and `WITH TIMEZONE` stay in the history query**, as the
+    condition has them. A query with any other clause this note doesn't
+    list isn't replayed, and says which.
 
 ## Needs an account
 
