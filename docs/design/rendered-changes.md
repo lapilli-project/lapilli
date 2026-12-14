@@ -204,9 +204,11 @@ timestamp in a value) is refused too, naming the document, never its
 values.
 
 **What is run.** `RENDER` and `RENDER_PREPARE` run in a clone of `BASE` of
-their own, without the recipe's tokens in their environment, as the
-backtest recipe runs them, and nothing Lapilli sends is in the command or
-its environment.
+their own, with an environment of what Helm and Kustomize need (`PATH`, a
+`HOME` of its own, `TMPDIR`, the locale, proxy and CA settings, Helm's
+cache, data and plugin directories) and what `RENDER_ENV` names, so that
+none of the job's tokens or cloud and registry credentials are in it, and
+nothing Lapilli sends is in the command or its environment.
 
 ## Step 2: Kustomize
 
@@ -271,6 +273,8 @@ A review from an attacker's side changed these before the first release:
   one, committed or left by `RENDER_PREPARE`, isn't rendered.
 - `RENDER` runs without git's settings and credential helpers in its
   environment too; it can still read the job's files, which the docs say.
+  The environment is an allow-list: a list of names to take out would miss
+  the next tool's credential.
 - What a render prints goes to the job's log with CI commands made inert,
   and a refusal names a document by its kind and template, not by values the
   render holds.
