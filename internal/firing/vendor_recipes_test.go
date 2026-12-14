@@ -107,7 +107,7 @@ func TestDatadogRecipe(t *testing.T) {
 
 // nrqlQuery is the query newrelic.sh asks NerdGraph, and the millisecond
 // it pages from.
-var nrqlQuery = regexp.MustCompile(`^\{ actor \{ account\(id: 1234567\) \{ nrql\(query: "SELECT \* FROM NrAiIncident WHERE event IN \('open', 'close'\) SINCE ([0-9]+) UNTIL ([0-9]+) ORDER BY timestamp ASC LIMIT 1000"\) \{ results \} \} \} \}$`)
+var nrqlQuery = regexp.MustCompile(`^\{ actor \{ account\(id: 1234567\) \{ nrql\(query: "SELECT \* FROM NrAiIncident WHERE event IN \('open', 'close', 'Open', 'Close'\) SINCE ([0-9]+) UNTIL ([0-9]+) ORDER BY timestamp ASC LIMIT 1000"\) \{ results \} \} \} \}$`)
 
 // nerdGraph stands in for NerdGraph, answering each query with page, the
 // results by the millisecond asked from.
@@ -196,6 +196,28 @@ func TestNewRelicRecipe(t *testing.T) {
 		Firing{Rule: "Checkout errors", Labels: shop, Start: ts("2026-11-04T08:59:59.5Z"), End: ts("2026-11-04T09:20:00Z")},
 		Firing{Rule: "Queue depth", Labels: map[string]string{"alarm_id": "700", "severity": "high", "policy": "Data"},
 			Start: ts("2026-11-07T23:59:59.9Z")})
+}
+
+// TestNewRelicRecipeEventSpellings: event written Open and Close, as
+// NrAiIncident's attribute reference has it, and open and close, are read
+// alike.
+func TestNewRelicRecipeEventSpellings(t *testing.T) {
+	needTools(t)
+	srv := nerdGraph(t, func(string) []any {
+		return []any{
+			map[string]any{"incidentId": "a", "event": "Open", "timestamp": 1793589000000, "conditionName": "c"},
+			map[string]any{"incidentId": "a", "event": "Close", "timestamp": 1793589600000},
+			map[string]any{"incidentId": "b", "event": "open", "timestamp": 1793592600000, "conditionName": "c"},
+			map[string]any{"incidentId": "b", "event": "close", "timestamp": 1793593200000},
+		}
+	})
+	defer srv.Close()
+	keys := keyFiles(t, "NRAK-TEST")
+	got := runRecipe(t, "newrelic.sh", "NEW_RELIC_API="+srv.URL+"/graphql", "NEW_RELIC_API_KEY_FILE="+keys[0],
+		"NEW_RELIC_ACCOUNT_ID=1234567", "SINCE=2026-11-01T00:00:00Z", "UNTIL=2026-11-08T00:00:00Z")
+	wantFirings(t, got,
+		Firing{Rule: "c", Labels: map[string]string{}, Start: ts("2026-11-02T03:10:00Z"), End: ts("2026-11-02T03:20:00Z")},
+		Firing{Rule: "c", Labels: map[string]string{}, Start: ts("2026-11-02T04:10:00Z"), End: ts("2026-11-02T04:20:00Z")})
 }
 
 // TestVendorRecipesFailLoudly: an answer that is refused, or that can't be

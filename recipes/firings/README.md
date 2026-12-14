@@ -155,6 +155,9 @@ start in `[SINCE, UNTIL)`, as `put.sh` sends them.
   `closeTime`; one opened before `SINCE` is left out, though it closed in
   the period. The hour before `SINCE` is read, as an incident's open event
   can be written after it opened. One still on has no end, on both.
+  `NrAiIncident`'s `event` is written `Open` and `Close` in its attribute
+  reference and `open` and `close` elsewhere, so both are asked for and
+  read; this was settled from the documentation only, not a real account.
 - **Which series.** Datadog's events are each of a monitor's group, so each
   group is its own firing; a monitor without groups is one. An event naming
   two groups is taken as a group of its own. Each New Relic incident is its
