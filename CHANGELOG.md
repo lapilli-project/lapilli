@@ -283,10 +283,12 @@
 - **The other recipes that page an API had no bound on the pages together**
   (affected: 0.15.0 through 0.76.1, each recipe from its first release).
   The PagerDuty, Jira, incident.io, FireHydrant, Rootly, Grafana IRM and
-  Compass incident recipes, the four response recipes, and the Azure Monitor,
-  Google Cloud, OCI, Datadog and New Relic firing recipes wrote every page to
-  disk and then read it whole into memory, `MAX_PAGES` pages of up to 16 MiB
-  each. They now stop, writing nothing, past `MAX_BYTES` in all (256 MiB).
+  Compass incident recipes, the four response recipes, the Azure Monitor,
+  Google Cloud, OCI, Datadog and New Relic firing recipes, and the tracker
+  recipes' reading of Lapilli's tasks (from 0.22.0) wrote every page to disk
+  and then read it whole into memory, `MAX_PAGES` pages of up to 16 MiB
+  each. They now stop, writing nothing, past `MAX_BYTES` in all (256 MiB; a
+  tracker recipe's, in each listing of tasks).
 - **A PromQL rule with many narrow ranges took time and memory growing with
   the cube of their number** (affected: 0.70.0 through 0.76.1; `lapilli
   verdict` and `lapilli serve`, saying what firings with no record were). The

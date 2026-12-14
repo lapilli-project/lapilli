@@ -74,6 +74,8 @@
 #                       in Lapilli (default false)
 #   MAX_ISSUES          issues made in one run, at most (default 50)
 #   MAX_PAGES           of 200 tasks, at most (default 20)
+#   MAX_BYTES           of the tasks one listing reads, at most (default
+#                       268435456, 256 MiB)
 #   SYNC_DAYS           a task done or dropped, and not changed for this
 #                       long, isn't checked against its issue any more
 #                       (default 30, at most 3650); Lapilli leaves it out
@@ -215,6 +217,8 @@ max_pages=${MAX_PAGES:-20}
 sync_days=${SYNC_DAYS:-30}
 number MAX_ISSUES "$max_issues"
 number MAX_PAGES "$max_pages"
+max_bytes=${MAX_BYTES:-268435456}
+number MAX_BYTES "$max_bytes"
 number SYNC_DAYS "$sync_days"
 comments=${COMMENTS:-false}
 comment_names=${COMMENT_NAMES:-false}
@@ -438,6 +442,11 @@ lapilli_tasks() {
       exit 1
     fi
     jq -c '.tasks[]' "$work/page" >>"$2"
+    # They are read whole by jq.
+    if [ "$(wc -c <"$2")" -gt "$max_bytes" ]; then
+      say "the tasks are more than $max_bytes bytes in all; stopping (raise MAX_BYTES)"
+      exit 1
+    fi
     next=$(jq -r '.next // empty' "$work/page")
     [ -n "$next" ] || return 0
     number "the next page" "$next"

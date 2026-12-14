@@ -1037,7 +1037,7 @@ func trackerEnv() []string {
 		name, _, _ := strings.Cut(kv, "=")
 		if strings.HasPrefix(name, "LAPILLI_") || strings.HasPrefix(name, "GITHUB_") || strings.HasPrefix(name, "GITLAB_") ||
 			strings.HasPrefix(name, "JIRA_") || strings.HasPrefix(name, "LINEAR_") || strings.HasPrefix(name, "AZURE_") || strings.HasPrefix(name, "SHORTCUT_") || strings.HasPrefix(name, "YOUTRACK_") ||
-			slices.Contains([]string{"CLOSE_ISSUES", "MAX_ISSUES", "MAX_PAGES", "SYNC_DAYS", "COMMENTS", "MAX_COMMENTS"}, name) {
+			slices.Contains([]string{"CLOSE_ISSUES", "MAX_ISSUES", "MAX_PAGES", "MAX_BYTES", "SYNC_DAYS", "COMMENTS", "MAX_COMMENTS"}, name) {
 			continue
 		}
 		out = append(out, kv)
@@ -1623,7 +1623,8 @@ func TestTrackerRecipeSettings(t *testing.T) {
 
 // What Lapilli answers is checked too before it reaches a request: a task's
 // id that isn't a number, a page that doesn't move on, more pages than
-// MAX_PAGES. The tracker isn't asked anything.
+// MAX_PAGES, or more bytes of them than MAX_BYTES. The tracker isn't asked
+// anything.
 func TestTrackerRecipeDistrustsLapilli(t *testing.T) {
 	parallel(t)
 	needTools(t)
@@ -1643,6 +1644,10 @@ func TestTrackerRecipeDistrustsLapilli(t *testing.T) {
 			n, _ := strconv.Atoi(after)
 			return fmt.Sprintf(`{"tasks":[],"next":%d}`, n+1)
 		}, "more than 3 pages"},
+		{func(after string) string {
+			n, _ := strconv.Atoi(after)
+			return fmt.Sprintf(`{"tasks":[{"id":%d,"title":"%s","status":"open"}],"next":%d}`, n+1, strings.Repeat("x", 4000), n+1)
+		}, "the tasks are more than 10000 bytes in all"},
 		{func(string) string { return `{"error":"no"}` }, "isn't a page of tasks"},
 	} {
 		lap := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -1652,7 +1657,7 @@ func TestTrackerRecipeDistrustsLapilli(t *testing.T) {
 			io.WriteString(w, c.page(r.URL.Query().Get("after")))
 		}))
 		cmd := exec.Command("sh", trackerRecipes+"github.sh")
-		cmd.Env = append(trackerEnv(), "LAPILLI_URL="+lap.URL, "LAPILLI_TOKEN_FILE="+tokenFile(t, trTasksTok), "MAX_PAGES=3",
+		cmd.Env = append(trackerEnv(), "LAPILLI_URL="+lap.URL, "LAPILLI_TOKEN_FILE="+tokenFile(t, trTasksTok), "MAX_PAGES=3", "MAX_BYTES=10000",
 			"GITHUB_API="+trk.URL, "GITHUB_REPO=example/alerts", "GITHUB_TOKEN_FILE="+tokenFile(t, "gh-secret"))
 		out, err := cmd.CombinedOutput()
 		lap.Close()

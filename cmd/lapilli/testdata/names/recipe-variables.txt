@@ -341,6 +341,7 @@ recipes/trackers/lib.sh COMMENTS
 recipes/trackers/lib.sh COMMENT_NAMES
 recipes/trackers/lib.sh LAPILLI_TOKEN_FILE
 recipes/trackers/lib.sh LAPILLI_URL
+recipes/trackers/lib.sh MAX_BYTES
 recipes/trackers/lib.sh MAX_COMMENTS
 recipes/trackers/lib.sh MAX_ISSUES
 recipes/trackers/lib.sh MAX_PAGES
