@@ -77,7 +77,8 @@
 #   RENDER_ENV          names of more environment variables RENDER and
 #                       RENDER_PREPARE are given, space-separated, such as
 #                       HELM_REGISTRY_CONFIG KUBECONFIG: what it names, the
-#                       commands can read
+#                       commands can read. A name the recipe's or the CI's tokens are kept
+#                       in (GITHUB_TOKEN, ...) is refused
 #   RENDER_VALUES       the values files RENDER reads, in the order it reads
 #                       them, space-separated: a change is written into one
 #                       of them, and into nothing else; each must be under
@@ -138,7 +139,22 @@ say() { printf '%s: %s\n' "${recipe:-lib.sh}" "$(printf '%s' "$*" | tr '\n\t' ' 
 # What a command of the repository's is given of the job's environment:
 # these, and what RENDER_ENV names, but for what RENDER_NEVER names.
 RENDER_KEEPS="PATH TMPDIR LANG LC_ALL LC_CTYPE TZ HTTP_PROXY HTTPS_PROXY NO_PROXY ALL_PROXY http_proxy https_proxy no_proxy all_proxy SSL_CERT_FILE SSL_CERT_DIR HELM_CACHE_HOME HELM_DATA_HOME HELM_PLUGINS"
+# The names the recipes' and the CIs' tokens are kept in, GitHub Actions'
+# files a step writes to, and, on CodeBuild, the container's credentials,
+# which are the project's role: the backtest's and the changes recipe's
+# RENDER_NEVER.
+RENDER_TOKENS="LAPILLI_TOKEN_FILE GITHUB_TOKEN_FILE GITLAB_TOKEN_FILE BITBUCKET_TOKEN_FILE AZURE_DEVOPS_TOKEN_FILE GITEA_TOKEN_FILE \
+  GITHUB_STEP_SUMMARY GITHUB_OUTPUT GITHUB_ENV GITHUB_PATH GITHUB_STATE \
+  LAPILLI_INPUT_TOKEN LAPILLI_ID_TOKEN LAPILLI_SERVE_TOKEN_FILE GITHUB_TOKEN GH_TOKEN GITEA_TOKEN ACTIONS_ID_TOKEN_REQUEST_TOKEN \
+  ACTIONS_ID_TOKEN_REQUEST_URL ACTIONS_RUNTIME_TOKEN CI_JOB_TOKEN CI_JOB_JWT CI_JOB_JWT_V1 CI_JOB_JWT_V2 \
+  CI_REGISTRY_PASSWORD CI_DEPLOY_PASSWORD CI_REPOSITORY_URL CI_DEPENDENCY_PROXY_PASSWORD CI_BUILD_TOKEN \
+  CIRCLE_OIDC_TOKEN CIRCLE_OIDC_TOKEN_V2 CIRCLE_OIDC_TOKEN_V3 BUILDKITE_AGENT_ACCESS_TOKEN \
+  BUILDKITE_AGENT_JOB_API_SOCKET BUILDKITE_AGENT_JOB_API_TOKEN BUILDKITE_S3_ACCESS_KEY_ID BUILDKITE_S3_SECRET_ACCESS_KEY \
+  TEAMCITY_BUILD_PROPERTIES_FILE \
+  SYSTEM_ACCESSTOKEN BITBUCKET_STEP_OIDC_TOKEN GH_ENTERPRISE_TOKEN INCIDENTS_TOKEN INCIDENTS_JOB_TOKEN INCIDENTS_FROM_FILE"
+[ -z "${CODEBUILD_BUILD_ID:-}" ] || RENDER_TOKENS="$RENDER_TOKENS AWS_CONTAINER_CREDENTIALS_RELATIVE_URI AWS_CONTAINER_CREDENTIALS_FULL_URI AWS_CONTAINER_AUTHORIZATION_TOKEN AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE"
 # render_names: RENDER_ENV holds names, which with_environment evaluates.
+# One RENDER_NEVER holds is said, and with RENDER_NEVER_REFUSED, refused.
 render_names() {
   set -f
   for v in ${RENDER_ENV:-}; do
@@ -146,7 +162,10 @@ render_names() {
       [0-9]* | *[!A-Za-z0-9_]*) say "RENDER_ENV: want the names of environment variables, space-separated"; exit 1 ;;
     esac
     case " ${RENDER_NEVER:-} " in
-      *" $v "*) say "RENDER_ENV: $v is never given to RENDER: it is for the recipe's or the CI's own tokens" ;;
+      *" $v "*)
+        say "RENDER_ENV: $v is never given to RENDER: it is for the recipe's or the CI's own tokens"
+        [ -z "${RENDER_NEVER_REFUSED:-}" ] || exit 1
+        ;;
     esac
   done
   set +f
@@ -290,6 +309,8 @@ if [ "$envs" -gt 0 ]; then
     [ "$count" -gt 0 ] || { say "$files_var: want the files a change may be written to, for each RENDER (environment $i has none)"; exit 1; }
     i=$((i + 1))
   done
+  RENDER_NEVER=$RENDER_TOKENS
+  RENDER_NEVER_REFUSED=true
   render_names
   command lapilli version >/dev/null 2>&1 || { say "RENDER needs lapilli on the PATH, to read and write values files"; exit 1; }
 fi

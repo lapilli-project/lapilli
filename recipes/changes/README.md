@@ -230,7 +230,7 @@ Kustomize, into the patch or resource file the build takes it from
 | --- | --- |
 | `RENDER` | the command that writes the rendered manifests, run by `sh` in a clone of `BASE`, such as `helm template rules charts/alerts -f values/team-a.yaml` |
 | `RENDER_PREPARE` | a command run once before, such as `helm dependency build charts/alerts` |
-| `RENDER_ENV` | names of more environment variables the two commands are given, space-separated |
+| `RENDER_ENV` | names of more environment variables the two commands are given, space-separated; a name the recipe's or the CI's tokens are kept in is refused |
 | `RENDER_VALUES` | the values files `RENDER` reads, in its order, space-separated, each under `RULES_PATHS` |
 | `RENDER_PATCHES` | instead of `RENDER_VALUES`, for Kustomize: the patch and resource files a change may be written to, each under `RULES_PATHS` |
 | `RENDER_1`, `RENDER_VALUES_1` or `RENDER_PATCHES_1`, … | one of each for every environment, instead |

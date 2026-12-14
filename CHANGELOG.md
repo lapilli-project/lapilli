@@ -271,7 +271,8 @@
   Their environment now holds only `PATH`, a `HOME` of its own, `TMPDIR`,
   the locale, proxy and CA settings and Helm's cache, data and plugin
   directories. If a render needs another variable, such as a private
-  chart registry's login, name it in `RENDER_ENV`.
+  chart registry's login, name it in `RENDER_ENV`, which refuses the names
+  the recipe's and the CI's tokens are kept in.
 - **A Grafana math rule comparing many values took memory growing with the
   cube of their number** (affected: 0.70.0 through 0.76.1; `lapilli serve`,
   saying what a week's firings with no record were). Each number was set

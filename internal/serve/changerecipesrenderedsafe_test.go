@@ -113,4 +113,12 @@ func TestRenderedChangeEnvironmentNames(t *testing.T) {
 			t.Errorf("%q: %v\n%s", bad, err, out)
 		}
 	}
+	// The names the recipe's and the CI's tokens are kept in are refused.
+	for _, token := range []string{"LAPILLI_TOKEN_FILE", "GITHUB_TOKEN_FILE", "GITHUB_TOKEN", "CI_JOB_TOKEN", "AWS_CONTAINER_CREDENTIALS_FULL_URI"} {
+		out, err := runChangeRecipe(t, c.env, c.port, c.api, c.bare, "values", "RENDER=true", "RENDER_VALUES=values/team-a.yaml",
+			"CODEBUILD_BUILD_ID=shop:1", "RENDER_ENV=MY_SETTING "+token)
+		if err == nil || !strings.Contains(out, "RENDER_ENV: "+token+" is never given to RENDER") {
+			t.Errorf("%s: %v\n%s", token, err, out)
+		}
+	}
 }
