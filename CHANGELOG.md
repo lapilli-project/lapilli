@@ -246,6 +246,13 @@
   expression** (affected: 0.70.0 through 0.76.1). One with thousands of
   ranges after a `}` that no `{` opens took about a quarter of a second for
   56 KB. It is read in one pass.
+- **`--redact` left New Relic facet expressions, with their literal values,
+  in the report** (affected: 0.76.1). A facet that was not a plain attribute
+  and had no `AS` (`cases(WHERE …)`, `if(…)`, `capture(…)`) named a label by
+  the expression as written, and `--redact` keeps labels' names. Such a
+  label is now `facet_1`, `facet_2`, by its place in `FACET`. A redacted
+  `--json` report of such a condition already shown outside is worth reading
+  again.
 
 ## [0.76.1] - 2026-12-14
 

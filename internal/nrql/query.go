@@ -277,7 +277,7 @@ func (q *Query) readFacets(body []token) error {
 		return fmt.Errorf("its query is faceted by more than %d attributes", MaxFacets)
 	}
 	seen := map[string]bool{}
-	for _, item := range items {
+	for n, item := range items {
 		expr, name, err := alias(item)
 		if err != nil {
 			return err
@@ -285,21 +285,14 @@ func (q *Query) readFacets(body []token) error {
 		if len(expr) == 0 {
 			return errors.New("its query has an empty facet")
 		}
-		switch {
-		case name != "":
-		case len(expr) == 1:
-			name = expr[0].name()
-		default:
-			// An attribute such as tags.`team`, or a function of one, by
-			// what is written.
-			var b strings.Builder
-			for i, t := range expr {
-				if i > 0 && t.space {
-					b.WriteByte(' ')
-				}
-				b.WriteString(t.name())
+		if name == "" {
+			// The name is a label's name in what is reported, which
+			// --redact keeps: an attribute's is one, an expression's
+			// isn't (it may hold a WHERE's literals).
+			name = attribute(expr)
+			if name == "" {
+				name = fmt.Sprintf("facet_%d", n+1)
 			}
-			name = b.String()
 		}
 		name = cut(name, 128)
 		for i := 2; seen[name]; i++ {
@@ -310,6 +303,25 @@ func (q *Query) readFacets(body []token) error {
 	}
 	q.facet = body
 	return nil
+}
+
+// attribute is the name of a facet that is an attribute as written, "host"
+// or tags.`team`; "" for anything else, a function or a string.
+func attribute(expr []token) string {
+	var b strings.Builder
+	for i, t := range expr {
+		switch {
+		case i%2 == 0 && (t.kind == word || t.kind == quoted):
+		case i%2 == 1 && t.kind == punct && (t.s == "." || t.s == ":") && i+1 < len(expr):
+		default:
+			return ""
+		}
+		if i > 0 && t.space {
+			return ""
+		}
+		b.WriteString(t.name())
+	}
+	return b.String()
 }
 
 // History is the query of a condition's history over [since, until), a
