@@ -377,6 +377,54 @@ func TestBacktestServeRecipeIDToken(t *testing.T) {
 	}
 }
 
+// On CircleCI, an ID token whose audience is one UUID and nothing else, as
+// its default (the organization's id) is, isn't sent; one for serve's
+// audience is, and so is one naming a UUID beside another. On another CI a
+// UUID is sent as any audience is.
+func TestBacktestServeRecipeUUIDAudience(t *testing.T) {
+	parallel(t)
+	needRecipeTools(t)
+	repo := newPRRepo(t, map[string]string{"alerts/shop.yaml": shopRules("5m")})
+	repo.pullRequest(map[string]string{"alerts/shop.yaml": shopRules("2h")})
+	const org = "22222222-aaaa-4bbb-8ccc-000000000003"
+	jwt := func(aud any) string {
+		b, _ := json.Marshal(map[string]any{"iss": "https://oidc.circleci.com/org/" + org, "aud": aud})
+		return "eyJhbGciOiJSUzI1NiJ9." + base64.RawURLEncoding.EncodeToString(b) + ".c2lnbmF0dXJl"
+	}
+	srv := newServeStandIn(t)
+	for name, aud := range map[string]any{"a string": org, "a list": []string{org}, "in capitals": strings.ToUpper(org)} {
+		rr := serveRun(t, backtestHosts[0], repo, srv)
+		out, err := rr.run([]string{"PATHS=alerts", "CIRCLECI=true", "LAPILLI_SERVE_TOKEN_FILE=", "LAPILLI_ID_TOKEN=" + jwt(aud)})
+		if err == nil || !strings.Contains(out, "audience is a UUID alone") {
+			t.Errorf("%s: %v\n%s", name, err, out)
+		}
+	}
+	if posts, gets, _ := srv.counts(); posts+gets != 0 {
+		t.Errorf("sent: %d POSTs, %d GETs", posts, gets)
+	}
+	for name, c := range map[string]struct {
+		ci  string
+		aud any
+	}{
+		"serve's, on CircleCI":          {"CIRCLECI=true", "https://lapilli-ci.example.com"},
+		"a UUID beside it, on CircleCI": {"CIRCLECI=true", []string{org, "https://lapilli-ci.example.com"}},
+		"more than a UUID, on CircleCI": {"CIRCLECI=true", "api-" + org},
+		"a UUID, on no CI known":        {"CIRCLECI=", org},
+		"a UUID, on Jenkins":            {"JENKINS_URL=https://jenkins.example.com/", org},
+		"a UUID, CIRCLECI not true":     {"CIRCLECI=false", []string{org}},
+	} {
+		srv.token = jwt(c.aud)
+		srv.answers(nil, []serveAnswer{serveDone(serveMarkdown(changedSummary))})
+		rr := serveRun(t, backtestHosts[0], repo, srv)
+		if out, err := rr.run([]string{"PATHS=alerts", c.ci, "LAPILLI_SERVE_TOKEN_FILE=", "LAPILLI_ID_TOKEN=" + srv.token}); err != nil {
+			t.Errorf("%s: %v\n%s", name, err, out)
+		}
+		if posts, _, _ := srv.counts(); posts != 1 {
+			t.Errorf("%s: %d POSTs", name, posts)
+		}
+	}
+}
+
 // A Bitbucket step's token that names its workspace's audience alone, from
 // a step whose oidc: asks for none of serve's, isn't sent: serve would
 // refuse it, and whatever trusts the workspace's audience takes it. Its

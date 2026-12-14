@@ -5,7 +5,10 @@ report on the pull request, and edit that comment on each push: what fired
 before the change and what fires after, rule by rule, over the period you
 name. [recipes/backtest](../recipes/backtest) has a script for each code host,
 GitHub, GitLab, Bitbucket, Azure DevOps and Gitea (or Forgejo), one
-library under them; and, for GitHub Actions, an action:
+library under them; templates for running one on
+[another CI](../recipes/backtest/README.md#on-other-ci-runners) (Jenkins,
+CircleCI, Buildkite, TeamCity, Google Cloud Build, AWS CodeBuild, Tekton);
+and, for GitHub Actions, an action:
 
 ```yaml
 on:
@@ -630,7 +633,8 @@ would its own, the lines Lapilli writes and no other ([serve.md](serve.md#pull-r
 [design/backtests.md](design/backtests.md)). The job holds no credential
 for the metrics, only a token that says which repository it runs for: the
 CI's own ID token where it has one (GitHub Actions, GitLab CI, Forgejo
-Actions), a plain token elsewhere. In the recipes, it is `LAPILLI_SERVE`,
+Actions, Bitbucket Pipelines, Buildkite, CircleCI), a plain token
+elsewhere. In the recipes, it is `LAPILLI_SERVE`,
 and on GitHub Actions the action's `serve-url` and `audience`, with
 `id-token: write`:
 

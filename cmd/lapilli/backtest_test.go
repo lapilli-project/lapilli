@@ -144,14 +144,15 @@ func withoutCI(env []string) []string {
 		k, _, _ := strings.Cut(kv, "=")
 		ci := false
 		for _, p := range []string{"GITHUB_", "GITEA_", "FORGEJO_", "GITLAB_", "CI_", "BITBUCKET_", "SYSTEM_", "BUILD_", "AZURE_DEVOPS_", "LAPILLI", "RENDER", "MAX_TREE_",
-			"ACTIONS_", "SERVE_"} {
+			"ACTIONS_", "SERVE_",
+			"JENKINS_", "CHANGE_", "CIRCLE", "BUILDKITE", "CODEBUILD_"} {
 			if strings.HasPrefix(k, p) {
 				ci = true
 			}
 		}
 		switch k {
 		case "CI", "TF_BUILD", "PR", "PATHS", "INCIDENTS", "KEY", "REPO", "TARGET", "TARGET_BRANCH", "FAIL_ON_ERROR", "IMPACT", "IMPACT_FOR", "MATCH",
-			"FAIL_MISSED", "BY_WEEK", "INTERVALS", "ROOM", "SWEEP", "FAIL_ROOM", "INCIDENT", "STATUS", "STATUS_SHA", "STATUS_URL", "ALERTMANAGER_CONFIG":
+			"BRANCH_NAME", "TEAMCITY_VERSION", "FAIL_MISSED", "BY_WEEK", "INTERVALS", "ROOM", "SWEEP", "FAIL_ROOM", "INCIDENT", "STATUS", "STATUS_SHA", "STATUS_URL", "ALERTMANAGER_CONFIG":
 			ci = true
 		}
 		if !ci {

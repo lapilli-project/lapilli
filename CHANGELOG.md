@@ -37,6 +37,23 @@
   holds it) or classic conditions joined by `and`, and of LogQL's `rate` and
   `sum_over_time` of an unwrapped label. Such a rule is no longer suggested a
   `for` that long, and `for_outlasts` in the content check names it.
+- **Pull request backtests on other CI runners**: the recipes read the
+  variables of Jenkins, Buildkite, CircleCI, AWS CodeBuild and TeamCity
+  (the pull request's number, its target and its head, where the runner
+  says them), and refuse a fork's pull request with a gate or `STATUS`
+  where the runner marks one. Templates for those, Google Cloud Build and
+  Tekton are in `recipes/backtest/ci/`
+  ([On other CI runners](recipes/backtest/README.md#on-other-ci-runners)).
+  Jenkins has an end-to-end test; the others are tested against their
+  documentation, with stand-ins.
+- **Buildkite's and CircleCI's ID tokens through `lapilli serve`**: trust
+  entries of `ci: buildkite` (the organization and the pipeline pinned,
+  builds from a webhook, the UI or the API; Buildkite's issuer alone) and `ci: circleci` (the
+  organization and the project pinned, and refused unless the token says
+  the job wasn't rerun with SSH).
+  Both CIs' default audiences are refused. A claim's name may hold a `/`.
+  On CircleCI the recipes don't send a `LAPILLI_ID_TOKEN` whose audience
+  is a UUID alone, its default.
 - `lapilli verdict --datadog URL` replays Datadog's metric monitors, read from
   the monitor API's JSON or Terraform's `datadog_monitor` resources, against
   Datadog's metric history: a firing is a group at Warn or Alert until OK, as
@@ -61,10 +78,43 @@
   (`(x > 1 or up) and z > 2`), firings the value held were counted as having
   gone well past the bound beside it, in what a rule's firings with no record
   were (0.70.0).
+- A pull request backtest in a Jenkins multibranch job that gave no target
+  compared Jenkins' merge with its first parent, which there is the pull
+  request's own head: the comment showed what the target branch had changed,
+  not the pull request (since 0.32.0, the first recipes). The recipes read
+  `CHANGE_ID` and `CHANGE_TARGET`, and compare from where the pull request
+  parted from its target. A job's own `TARGET` or `TARGET_BRANCH` still
+  wins.
+
 - The requests `--newrelic` sends to New Relic are counted, in the progress
   lines and in the request counts by API (since 0.76.1; they were counted
   nowhere), and its HTTP 429s are reported in a closing line of their own,
   which names `--newrelic-requests`.
+### Changed
+
+- **A `--backtest-trust` entry with Buildkite's or CircleCI's issuer and no
+  `ci:` that 0.76.1 accepted, and that isn't a whole `ci: buildkite` or
+  `ci: circleci` entry, takes no token.** serve starts, and logs a warning
+  at start naming the entry and what to write instead; `lapilli preflight`
+  says the same as a warning, without failing; and a token of that issuer
+  that no other entry takes is refused, serve's log naming the same fix
+  (the answer is the port's usual 401). Such an entry could take no real
+  token before either: it pins an event claim that, by their documentation,
+  neither CI's tokens hold. Write `ci: buildkite`, pinning
+  `organization_id`, `pipeline_id` and `build_source` (`webhook`, `ui` or
+  `api`), or `ci: circleci`, pinning `oidc.circleci.com/org-id` and
+  `oidc.circleci.com/project-id`; give an audience that isn't the CI's
+  default (`https://buildkite.com/...`, or a UUID alone on CircleCI); and
+  leave out `event_name` and `pipeline_source`. An entry with no `ci:` that
+  pins all its CI's needs is read as theirs. An entry 0.76.1 refused, or one
+  that names `ci:`, stops serve as any entry that isn't whole does.
+- `RENDER` and `RENDER_PREPARE` of a backtest run without more of the
+  runners' credentials: CircleCI's ID tokens; Buildkite's agent token, job
+  API socket and token, and S3 keys; TeamCity's build properties file; and,
+  on CodeBuild alone, the container's credentials (`AWS_CONTAINER_*`), the
+  project's role. A command of the repository's that used one of them needs
+  its own credential. This is defence in depth, not a boundary: what runs
+  as the job's user can read a parent process's environment.
 
 ## [0.76.1] - 2026-12-14
 
