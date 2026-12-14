@@ -1212,6 +1212,11 @@ As designed above, but for these:
   where that isn't a full hash, it is refused. Buildkite's GitHub page says
   the variable is set for builds of GitHub's test merge commits (the
   feature was in private preview when read).
+- **A `ci: buildkite` entry takes Buildkite's issuer alone**,
+  `https://agent.buildkite.com`, as a `ci: circleci` entry takes CircleCI's:
+  the pins of another issuer's tokens would mean what that issuer says.
+- **A status that names the target on runners** stays a later step
+  (question 3): nothing of it was built.
 - **`in_tree`'s `env -u`** also takes out Buildkite's job API socket and
   token (which give the job's whole environment) and S3 keys, TeamCity's
   build properties file, and, on CodeBuild alone, the `AWS_CONTAINER_*`

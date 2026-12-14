@@ -574,6 +574,10 @@ func (t *Trust) check(seen map[string]bool, tokens map[string]string, secretsLat
 		return refuse("ci", "ci: want "+ciNames+", or leave it out for another issuer",
 			fmt.Errorf("ci %q: want %s, or leave it out for another issuer", t.CI, ciNames))
 	}
+	if t.CI == "buildkite" && t.Issuer != buildkiteIssuer {
+		return refuse("issuer", "issuer: a buildkite entry takes Buildkite's, "+buildkiteIssuer,
+			fmt.Errorf("issuer %q: a buildkite entry takes Buildkite's, %s", t.Issuer, buildkiteIssuer))
+	}
 	if t.CI == "circleci" && !circleCIIssuer.MatchString(t.Issuer) {
 		return refuse("issuer", "issuer: a circleci entry takes CircleCI's, https://oidc.circleci.com/org/ORGANIZATION_ID",
 			fmt.Errorf("issuer %q: a circleci entry takes CircleCI's, https://oidc.circleci.com/org/ORGANIZATION_ID", t.Issuer))

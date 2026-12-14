@@ -25,7 +25,7 @@
   documentation, with stand-ins.
 - **Buildkite's and CircleCI's ID tokens through `lapilli serve`**: trust
   entries of `ci: buildkite` (the organization and the pipeline pinned,
-  builds from a webhook, the UI or the API) and `ci: circleci` (the
+  builds from a webhook, the UI or the API; Buildkite's issuer alone) and `ci: circleci` (the
   organization and the project pinned, and refused unless the token says
   the job wasn't rerun with SSH).
   Both CIs' default audiences are refused. A claim's name may hold a `/`.

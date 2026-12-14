@@ -211,6 +211,8 @@ func TestReadTrustRunners(t *testing.T) {
 		"Buildkite's default audience":       {entry(buildkiteIssuer, "", "https://buildkite.com/example", org+pipeline+source), "Buildkite's default"},
 		"CircleCI, no organization":          {cci(project), "pin oidc.circleci.com/org-id"},
 		"CircleCI, no project":               {cci(cOrg), "pin oidc.circleci.com/project-id"},
+		"Buildkite, another issuer":          {entry("https://ci.example.com", "buildkite", btAudience, org+pipeline+source), "takes Buildkite's"},
+		"Buildkite, its issuer with a slash": {entry(buildkiteIssuer+"/", "buildkite", btAudience, org+pipeline+source), "takes Buildkite's"},
 		"CircleCI, another issuer":           {entry("https://ci.example.com", "circleci", btAudience, cOrg+project), "takes CircleCI's"},
 		"CircleCI, a slug issuer":            {entry("https://oidc.circleci.com/org/example", "circleci", btAudience, cOrg+project), "takes CircleCI's"},
 		"CircleCI's default audience":        {entry(cciIssuerURL, "", cciOrg, cOrg+project), "CircleCI's default"},
