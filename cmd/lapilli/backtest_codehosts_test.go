@@ -901,6 +901,29 @@ func TestBacktestRecipeGerritAnothersVote(t *testing.T) {
 	}
 }
 
+// The job's event names the branch the change went into when it was made. A
+// change moved since is refused, never compared against the old branch and
+// voted on in its new one.
+func TestBacktestRecipeGerritMoved(t *testing.T) {
+	parallel(t)
+	needRecipeTools(t)
+	prom := promStandIn(t)
+	h, rr, repo, head := gerritRun(t)
+	settings := []string{"PATHS=alerts", "STATUS=true", "GERRIT_LABEL=" + gerritLabel}
+	args := []string{"--prometheus", prom.URL}
+	if out, err := rr.run(append(settings, "GERRIT_BRANCH=main"), args...); err != nil {
+		t.Fatalf("not moved: %v\n%s", err, out)
+	}
+	repo.git("update-ref", "refs/remotes/origin/stable", "main")
+	h.set(func(h *gerritHost) { h.branch, h.votes, h.posts = "stable", map[string]int{}, 0 })
+	out, err := rr.run(append(settings, "GERRIT_BRANCH=main"), args...)
+	h.set(func(h *gerritHost) {
+		if err == nil || h.votes[head] != -1 || h.posts != 0 || !strings.Contains(out, "goes into stable now, not main") {
+			t.Errorf("moved: %v, %d posted, votes %v\n%s", err, h.posts, h.votes, out)
+		}
+	})
+}
+
 // The patch set is the head: a HEAD that isn't it is refused under a gate;
 // without PATCHSET, one that isn't the current patch set ends the job with
 // no report and no vote; and what isn't Gerrit's answer is a failure.

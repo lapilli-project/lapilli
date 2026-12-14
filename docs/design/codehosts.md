@@ -317,7 +317,8 @@ GERRIT_LABEL       optional: the label voted on with STATUS (below)
 
 With Gerrit Trigger, `PR` defaults to `GERRIT_CHANGE_NUMBER`, `PATCHSET`
 to `GERRIT_PATCHSET_NUMBER`, `GERRIT_PROJECT` is the plugin's
-variable of that name, and the branch defaults to `GERRIT_BRANCH`, all documented on the [plugin's
+variable of that name, and the plugin sets `GERRIT_BRANCH` (as built, only
+checked against the change's branch, below), all documented on the [plugin's
 page](https://plugins.jenkins.io/gerrit-trigger/). `GERRIT_PATCHSET_REVISION`
 and `GERRIT_CHANGE_ID` are **not on the pages read**: the revision is
 asked of Gerrit for the patch set's number instead.
@@ -600,6 +601,11 @@ runners.md's facts matter here:
 [hooks.md](hooks.md) is a run started by a host's event, without a CI.
 Nothing here depends on it; a hook would call these same scripts, with
 the same settings.
+
+**As built, after review: a moved change.** The target is the change's
+`branch` as Gerrit says it, never the event's `GERRIT_BRANCH`; where that is
+set and differs (Move Change, then the stored event run again), the job is
+refused.
 
 **As built, after review: whose vote.** The vote is read again, with its
 `tag` ([ApprovalInfo](https://gerrit-review.googlesource.com/Documentation/rest-api-changes.html#approval-info)),

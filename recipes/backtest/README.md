@@ -671,6 +671,9 @@ command -p rm -f "$GERRIT_TOKEN_FILE"
   revision, and gives `TARGET=refs/remotes/origin/BRANCH`: Zuul's merge of
   the changes ahead in the queue isn't backtested as the change yet.
   Without `PATCHSET`, the checkout must be the change's current patch set.
+- The change is compared with the branch it goes into now, as Gerrit says.
+  Gerrit Trigger's `GERRIT_BRANCH`, when set, must be that one: a change
+  moved since the event fails the job; trigger it again.
 - **The token** is the account's authentication token (its HTTP password,
   on older servers), of a service account in the CI's group with Read on the
   project.
