@@ -397,8 +397,13 @@ nothing, and the replay ignores renotify. *Exact*.
   group was dropped has no end in either. Dynamic retention isn't
   replayed. *Approximated* for monitors whose groups come and go
   **(account)**. A group that isn't firing and has had no point for 24
-  hours is let go of, as it is new again at its next point anyway; a firing
-  one is held to the end of the period.
+  hours is let go of, as it is new again at its next point anyway. A firing
+  one is held firing, until it reports again or the period ends, as the
+  history leaves a run with no `ok` open: after 24 hours of silence it is
+  kept as where its firing began and how far it is held, not a sample an
+  evaluation. The report marks the monitor: Datadog drops the group at 24
+  hours or sooner, and **whether that sends a recovery needs a real
+  account** **(account)**.
 - **Resolved by a person** (the Resolve button): the group goes to OK,
   and if it still alerts it alerts again at the next evaluation ("Monitor
   Status Page (Legacy)"). This is a person's act, so the replay doesn't

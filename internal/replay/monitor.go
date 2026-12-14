@@ -10,8 +10,10 @@ import (
 	"maps"
 	"math"
 	"slices"
+	"sync/atomic"
 	"time"
 
+	"lapilli.dev/internal/firing"
 	"lapilli.dev/internal/prom"
 	"lapilli.dev/internal/rules"
 	"lapilli.dev/internal/sse"
@@ -305,6 +307,50 @@ type monitorRun struct {
 	// let are the firings, or values, of groups let go of (evaluate), by
 	// their key.
 	let map[string]*prom.Series
+	// parked are the groups that went quiet while firing: not evaluated, as
+	// nothing but a point of theirs could change them, and firing until
+	// then. at is the last evaluation worked out; quiet says one was parked.
+	parked map[string]*monitorGroup
+	at     time.Time
+	quiet  bool
+}
+
+// heldSince is the value of a sample that says its group fired at every
+// evaluation from the sample before it to its own; of any other, a firing's
+// sample, it is 1.
+const heldSince = 2
+
+// park takes a firing group that went quiet out of the evaluations: its
+// firing so far is kept as where it began and how far it is held.
+func (mr *monitorRun) park(key string, g *monitorGroup) {
+	// Where the run its last sample ends began.
+	gap := mr.m.Frequency() + mr.m.Frequency()/2
+	i := len(g.out) - 1
+	for i > 0 && (g.out[i].V == heldSince || g.out[i].T.Sub(g.out[i-1].T) <= gap) {
+		i--
+	}
+	if last := g.out[len(g.out)-1].T; len(g.out)-i > 2 {
+		mr.held -= len(g.out) - i - 2
+		g.out = append(slices.Clone(g.out[:i+1]), prom.Sample{T: last, V: heldSince})
+	}
+	if mr.parked == nil {
+		mr.parked = map[string]*monitorGroup{}
+	}
+	mr.parked[key], mr.quiet = g, true
+	delete(mr.groups, key)
+}
+
+// heldTo says, of a parked group, that it fired through the last evaluation
+// worked out.
+func (mr *monitorRun) heldTo(g *monitorGroup) {
+	if last := g.out[len(g.out)-1]; mr.at.After(last.T) {
+		if last.V == heldSince {
+			g.out[len(g.out)-1].T = mr.at
+			return
+		}
+		g.out = append(g.out, prom.Sample{T: mr.at, V: heldSince})
+		mr.held++
+	}
 }
 
 // weight is what a group itself holds, in samples' worth of memory (a
@@ -358,6 +404,14 @@ func (mr *monitorRun) evaluate(e time.Time, emit bool) error {
 			mr.letGo(key, g)
 			continue
 		}
+		// A firing one quiet as long is parked, once what else could end it
+		// or change it without a point has: it isn't resolved (timeout_h),
+		// and No Data, which what a value does after depends on, has come.
+		if g.firing && m.Timeout == 0 && (m.NoData == 0 || g.state == stateNoData) && len(g.out) > 0 &&
+			g.points == nil && g.win.len() == 0 && end.Sub(g.last) >= newGroupAfter {
+			mr.park(key, g)
+			continue
+		}
 		if g.last.IsZero() {
 			continue // nothing of it yet
 		}
@@ -392,6 +446,7 @@ func (mr *monitorRun) evaluate(e time.Time, emit bool) error {
 			return &notReplayed{"it fires at more evaluations, over its groups, than one rule is read with (--max-samples): replay a shorter range (--since), or with a larger --max-samples"}
 		}
 	}
+	mr.at = e
 	return nil
 }
 
@@ -416,7 +471,12 @@ func (mr *monitorRun) letGo(key string, g *monitorGroup) {
 func (mr *monitorRun) series() []prom.Series {
 	all := map[string]*prom.Series{}
 	maps.Copy(all, mr.let)
-	for k, g := range mr.groups {
+	for _, g := range mr.parked {
+		mr.heldTo(g)
+	}
+	groups := maps.Clone(mr.groups)
+	maps.Copy(groups, mr.parked)
+	for k, g := range groups {
 		switch s := all[k]; {
 		case len(g.out) == 0:
 		case s == nil:
@@ -439,6 +499,9 @@ func (mr *monitorRun) within() error {
 	for _, g := range mr.groups {
 		n += g.weight() + len(g.points) - g.next + g.win.len()
 	}
+	for _, g := range mr.parked {
+		n += g.weight()
+	}
 	if n > mr.maxHeld {
 		return &notReplayed{"its metric holds more points, over its groups, than one rule is read with (--max-samples): replay a shorter range (--since), or with a larger --max-samples"}
 	}
@@ -454,6 +517,14 @@ func (mr *monitorRun) add(series []prom.Series) {
 		}
 		k := sse.PairKey(s.Labels)
 		g := mr.groups[k]
+		if g == nil {
+			// Back with points: evaluated again from where the replay is.
+			if g = mr.parked[k]; g != nil {
+				mr.heldTo(g)
+				delete(mr.parked, k)
+				mr.groups[k] = g
+			}
+		}
 		if g == nil {
 			g = &monitorGroup{labels: maps.Clone(s.Labels), win: window{agg: mr.m.Query.TimeAgg}}
 			mr.groups[k] = g
@@ -524,7 +595,54 @@ func monitorCondition(ctx context.Context, h History, r rules.Rule, from, to tim
 			return nil, err
 		}
 	}
+	if mr.quiet && !values {
+		noteVanished(ctx)
+	}
 	return mr.series(), nil
+}
+
+// monitorFirings are a monitor's firings from its series: the evaluations it
+// fired at, at its own frequency, and no "for"; a sample of heldSince holds
+// the firing from the one before it. Firings still on at end have no End.
+func monitorFirings(r rules.Rule, series []prom.Series, end time.Time) []firing.Firing {
+	every := r.GroupEvery()
+	gap := every + every/2
+	var out []firing.Firing
+	for _, s := range MonitorSeries(r, series) {
+		if len(s.Samples) == 0 {
+			continue
+		}
+		start, last := s.Samples[0].T, s.Samples[0].T
+		flush := func(resolved time.Time) {
+			l := maps.Clone(s.Labels)
+			delete(l, "__name__")
+			out = append(out, firing.Firing{Rule: r.Name, Labels: l, Start: start, End: resolved})
+		}
+		for _, x := range s.Samples[1:] {
+			if x.V != heldSince && x.T.Sub(last) > gap {
+				flush(last.Add(every))
+				start = x.T
+			}
+			last = x.T
+		}
+		if r := last.Add(every); end.Sub(last) > gap && !end.Before(r) {
+			flush(r)
+		} else {
+			flush(time.Time{})
+		}
+	}
+	firing.Sort(out)
+	return out
+}
+
+// vanishedKey is where a replay's context keeps whether a monitor's group
+// went quiet while firing.
+type vanishedKey struct{}
+
+func noteVanished(ctx context.Context) {
+	if v, ok := ctx.Value(vanishedKey{}).(*atomic.Bool); ok {
+		v.Store(true)
+	}
 }
 
 // datadogOf is the Datadog a monitor's history is: an asker's own, or the

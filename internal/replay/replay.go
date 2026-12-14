@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"lapilli.dev/internal/firing"
@@ -282,7 +283,9 @@ func RunEach(ctx context.Context, h History, sets [][]Version, from, to time.Tim
 				sem <- struct{}{}
 				each.Go(func() {
 					defer func() { <-sem }()
-					results[i], ran[i].Unsupported, ran[i].Failed, ran[i].Errored, ran[i].OnSteps = replayRun(ctx, askers[i], runs[i], to, step)
+					var vanished atomic.Bool
+					results[i], ran[i].Unsupported, ran[i].Failed, ran[i].Errored, ran[i].OnSteps = replayRun(context.WithValue(ctx, vanishedKey{}, &vanished), askers[i], runs[i], to, step)
+					ran[i].Vanished = vanished.Load()
 					askers[i].done()
 					p.ran()
 				})
@@ -897,9 +900,7 @@ func noteFailed(ctx context.Context, ref string) {
 // rule's labels with the series' own (wide).
 func fire(r rules.Rule, series []prom.Series, step time.Duration, fireAt func(time.Time) time.Time, end time.Time) []firing.Firing {
 	if r.Monitor != nil {
-		// Its series are the evaluations it was firing at, at its own
-		// frequency, and no "for".
-		return firing.FromSeries(r.Name, nil, MonitorSeries(r, series), r.GroupEvery(), firing.For(0), 0, end)
+		return monitorFirings(r, series, end)
 	}
 	keep := r.KeepFiringFor
 	if r.Graph != nil {
@@ -1070,6 +1071,11 @@ func Fired(ctx context.Context, h History, r rules.Rule, from, to time.Time, ste
 	thin, _ := evaluated(r, series, step, every)
 	if !early {
 		seen = fire(r, series, step, firing.For(r.For), to)
+	}
+	if r.Monitor != nil {
+		// What fired from the period's first evaluation may have fired
+		// before it.
+		return seen, slices.DeleteFunc(slices.Clone(seen), func(f firing.Firing) bool { return f.Start.Before(from.Add(every)) }), nil
 	}
 	return seen, fire(r, firing.After(thin, from, every, keepFor), step, firing.For(r.For), to), nil
 }

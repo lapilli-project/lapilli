@@ -139,6 +139,9 @@ type Rule struct {
 	// range queries was worked out on the replay's steps, not on Grafana's
 	// points, when it was (OnStepsBound); "" for never.
 	OnSteps string
+	// Vanished says, of a Datadog monitor replayed, that a group of it
+	// stopped reporting while firing, and is held firing.
+	Vanished bool
 	// Cloud, for an alarm read from a cloud's own list (cloudwatch,
 	// google), says so: such an alarm keeps no series of what it fired, as
 	// Prometheus's ALERTS is, for a replay to be set beside.
@@ -568,6 +571,9 @@ const (
 	// UnseenHostDelay is a Datadog monitor whose new_host_delay is applied
 	// as a delay of new host groups.
 	UnseenHostDelay = "host-delay"
+	// UnseenVanished is a Datadog monitor with a group that stopped
+	// reporting while firing, which the replay holds firing.
+	UnseenVanished = "vanished"
 	// UnseenRecoveries is a Datadog monitor with both a critical and a
 	// warning recovery, whose state between them isn't documented.
 	UnseenRecoveries = "recoveries"
@@ -618,6 +624,9 @@ func (r Rule) Unseen() []string {
 		}
 		if _, rounded := m.Delay(r.Late, r.Points); rounded {
 			out = append(out, UnseenDelay)
+		}
+		if r.Vanished {
+			out = append(out, UnseenVanished)
 		}
 	}
 	return out

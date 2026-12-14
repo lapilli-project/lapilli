@@ -4300,6 +4300,8 @@
   "None stayed more than a fifth past its bound (%s).": "임계값(%s)을 20%% 넘게 넘은 채로 이어진 알림은 없었어요.",
   "A lower threshold or a longer window would hide them: write down whether they mattered, or fix what fires them.": "임계값을 낮추거나 윈도를 늘리면 이 알림들이 가려져요. 중요했는지 기록하거나, 알림을 울리는 원인을 고쳐 주세요.",
   "A higher threshold or a longer window would hide them: write down whether they mattered, or fix what fires them.": "임계값을 높이거나 윈도를 늘리면 이 알림들이 가려져요. 중요했는지 기록하거나, 알림을 울리는 원인을 고쳐 주세요.",
+  "a group stopped reporting while firing, and is held firing to the period's end, or until it reports again: Datadog drops a group without data after 24 hours, or sooner for monitors with many groups, and whether that sends a recovery needs a real account to see": "알림이 울리는 중에 데이터 보고를 멈춘 그룹이 있어, 다시 보고하거나 기간이 끝날 때까지 계속 울리는 것으로 봅니다. Datadog은 데이터가 없는 그룹을 24시간 뒤(그룹이 많은 모니터는 더 일찍) 제거하는데, 그때 복구 알림이 나가는지는 실제 계정으로 확인해야 합니다",
+  "%d Datadog monitors have a group that stopped reporting while firing, held firing until it reports again or the period ends: Datadog drops a group without data after 24 hours, or sooner for monitors with many groups, and whether that sends a recovery needs a real account to see (%s).": "Datadog 모니터 %d개에 알림이 울리는 중에 데이터 보고를 멈춘 그룹이 있어, 다시 보고하거나 기간이 끝날 때까지 계속 울리는 것으로 봅니다. Datadog은 데이터가 없는 그룹을 24시간 뒤(그룹이 많은 모니터는 더 일찍) 제거하는데, 그때 복구 알림이 나가는지는 실제 계정으로 확인해야 합니다(%s).",
  "no labels of its own": "자체 라벨 없음",
  "! %d of %d rule couldn't be replayed, and is left out of what follows:": "! 규칙 %[2]d개 중 %[1]d개를 백테스트하지 못해서, 아래 내용에서 뺐어요:",
  "! %d of %d rules couldn't be replayed, and is left out of what follows:": "! 규칙 %[2]d개 중 %[1]d개를 백테스트하지 못해서, 아래 내용에서 뺐어요:",

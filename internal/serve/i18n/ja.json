@@ -4300,6 +4300,8 @@
   "None stayed more than a fifth past its bound (%s).": "閾値（%s）を 20%% より大きく超えたまま続いた発火はありませんでした。",
   "A lower threshold or a longer window would hide them: write down whether they mattered, or fix what fires them.": "閾値を下げるかウィンドウを長くすると、これらは隠れてしまいます。重要だったかを記録するか、発火の原因を直してください。",
   "A higher threshold or a longer window would hide them: write down whether they mattered, or fix what fires them.": "閾値を上げるかウィンドウを長くすると、これらは隠れてしまいます。重要だったかを記録するか、発火の原因を直してください。",
+  "a group stopped reporting while firing, and is held firing to the period's end, or until it reports again: Datadog drops a group without data after 24 hours, or sooner for monitors with many groups, and whether that sends a recovery needs a real account to see": "発報中にデータを送らなくなったグループがあり、再び送るか期間が終わるまで発報し続けるものとします。Datadog はデータのないグループを24時間後（グループの多いモニターはより早く）に削除しますが、そのとき復旧が通知されるかは実アカウントで確認が必要です",
+  "%d Datadog monitors have a group that stopped reporting while firing, held firing until it reports again or the period ends: Datadog drops a group without data after 24 hours, or sooner for monitors with many groups, and whether that sends a recovery needs a real account to see (%s).": "%d 件の Datadog モニターに発報中にデータを送らなくなったグループがあり、再び送るか期間が終わるまで発報し続けるものとします。Datadog はデータのないグループを24時間後（グループの多いモニターはより早く）に削除しますが、そのとき復旧が通知されるかは実アカウントで確認が必要です（%s）。",
  "no labels of its own": "独自のラベルなし",
  "! %d of %d rule couldn't be replayed, and is left out of what follows:": "! ルール %[2]d 件のうち %[1]d 件をバックテストできなかったため、以下から除きました:",
  "! %d of %d rules couldn't be replayed, and is left out of what follows:": "! ルール %[2]d 件のうち %[1]d 件をバックテストできなかったため、以下から除きました:",

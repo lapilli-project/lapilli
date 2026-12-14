@@ -219,7 +219,9 @@
   as are `new_host_delay` and a value between a warning threshold and its
   recovery coming down from Alert. Downtimes, mutes and a person resolving a
   group aren't replayed, and a group that stops reporting while firing stays
-  firing, though Datadog drops it from the monitor after a day without data
+  firing, and the report says so: Datadog drops it from the monitor after 24
+  hours without data, or sooner for monitors with many groups, and whether
+  that sends a recovery needs a real account
   ([cloud-alarms.md](cloud-alarms.md#datadogs-metric-monitors)).
 - Datadog's other monitors and New Relic's alert conditions aren't read as
   rules at all: they are judged from their history only, as a cloud's alarms

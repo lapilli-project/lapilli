@@ -392,8 +392,8 @@ func TestMonitorGroupsLetGo(t *testing.T) {
 	// A firing one is held: only OK ends a firing.
 	mr = runOver(t, r, 100000, []prom.Series{hostSeries("h", 0, 11, 11, 11, 11, 11, 11, 11, 11)})
 	evaluateMinutes(t, mr, 1, 25*60)
-	if len(mr.groups) != 1 {
-		t.Errorf("%d groups: the firing one is let go of", len(mr.groups))
+	if len(mr.parked) != 1 || len(mr.groups) != 0 || len(mr.series()) != 1 {
+		t.Errorf("%d evaluated, %d parked: the firing one is let go of", len(mr.groups), len(mr.parked))
 	}
 }
 
@@ -409,5 +409,86 @@ func TestMonitorGroupsCounted(t *testing.T) {
 	}
 	if err := runOver(t, r, 100000, series).within(); err != nil {
 		t.Error(err)
+	}
+}
+
+// Groups that vanish while firing are held as one open firing each, not a
+// sample an evaluation: a monitor of many such groups is replayed within
+// --max-samples, its firings as they were.
+func TestMonitorVanishedFiringGroups(t *testing.T) {
+	r := monitor(t, "avg(last_5m):avg:a.b{*} by {host} > 10", map[string]any{"thresholds": th(10), "new_host_delay": 0, "new_group_delay": 0})
+	high := slices.Repeat([]float64{11}, 10)
+	d := &ddPoints{max: 400000, groups: map[string]map[time.Time]float64{}}
+	for i := range 200 {
+		d.groups[fmt.Sprint("h", i)] = byMinute(ddT0, high...)
+	}
+	h := WithDatadog(noHistory{}, d)
+	ran, fs := Run(context.Background(), h, []Version{{Rules: []rules.Rule{r}}}, ddT0, ddT0.Add(5*24*time.Hour), time.Minute, 1)
+	if ran[0].Unsupported != "" || len(fs) != 200 {
+		t.Fatalf("%q, %d firings", ran[0].Unsupported, len(fs))
+	}
+	for _, f := range fs {
+		if !f.Start.Equal(ddT0.Add(time.Minute)) || !f.End.IsZero() {
+			t.Fatalf("%+v", f)
+		}
+	}
+	if !ran[0].Vanished || !slices.Contains(ran[0].Unseen(), rules.UnseenVanished) {
+		t.Error("not marked")
+	}
+
+	// Held: what each gave is where it began and how far it is held.
+	var series []prom.Series
+	for i := range 200 {
+		series = append(series, hostSeries(fmt.Sprint("h", i), 0, high...))
+	}
+	mr := runOver(t, r, 1000000, series)
+	evaluateMinutes(t, mr, 1, 3*24*60)
+	if len(mr.groups) != 0 || len(mr.parked) != 200 || mr.held != 400 {
+		t.Errorf("%d evaluated, %d parked, %d samples held", len(mr.groups), len(mr.parked), mr.held)
+	}
+}
+
+// A vanished group that reports again is the same firing until a value ends
+// it.
+func TestMonitorVanishedGroupBack(t *testing.T) {
+	r := monitor(t, "avg(last_5m):avg:a.b{*} by {host} > 10", map[string]any{"thresholds": th(10), "new_host_delay": 0, "new_group_delay": 0})
+	first := slices.Repeat([]float64{11}, 10)
+	const back = 40 * 60
+	for _, c := range []struct {
+		what string
+		then []float64
+		end  int // the minute it resolves at; 0 for still firing
+	}{
+		{"back under", []float64{1, 1, 1}, back + 1},
+		{"back over", slices.Repeat([]float64{11}, 30), 0},
+		{"back over, then under", append(slices.Repeat([]float64{11}, 10), slices.Repeat([]float64{1}, 10)...), back + 11},
+	} {
+		mr := runOver(t, r, 100000, []prom.Series{hostSeries("h", 0, first...)})
+		evaluateMinutes(t, mr, 1, back-30)
+		mr.add([]prom.Series{hostSeries("h", back, c.then...)})
+		evaluateMinutes(t, mr, back-29, back+30)
+		fs := monitorFirings(r, mr.series(), ddT0.Add((back+30)*time.Minute))
+		var end time.Time
+		if c.end != 0 {
+			end = ddT0.Add(time.Duration(c.end) * time.Minute)
+		}
+		if len(fs) != 1 || !fs[0].Start.Equal(ddT0.Add(time.Minute)) || !fs[0].End.Equal(end) {
+			t.Errorf("%s: %+v, want its end %v", c.what, fs, end)
+		}
+	}
+}
+
+// Of a monitor, what fired from the period's first evaluation isn't known to
+// have started there; what fired later is.
+func TestMonitorFiredKnown(t *testing.T) {
+	r := monitor(t, "avg(last_5m):avg:a.b{*} by {host} > 10", map[string]any{"thresholds": th(10), "new_host_delay": 0, "new_group_delay": 0})
+	high := slices.Repeat([]float64{11}, 90)
+	d := &ddPoints{groups: map[string]map[time.Time]float64{"early": byMinute(ddT0, high...), "late": byMinute(ddT0.Add(2*time.Hour), high[:10]...)}}
+	all, known, err := Fired(context.Background(), WithDatadog(noHistory{}, d), r, ddT0.Add(time.Hour), ddT0.Add(3*time.Hour), time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(all) != 2 || len(known) != 1 || known[0].Labels["host"] != "late" {
+		t.Errorf("all %+v\nknown %+v", all, known)
 	}
 }
