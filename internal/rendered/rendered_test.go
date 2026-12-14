@@ -156,7 +156,7 @@ func TestPlanAndVerifyConfigMap(t *testing.T) {
 		t.Fatalf("check: %+v %v", res, err)
 	}
 	for name, want := range map[string]string{
-		"secret": "Secret team-a/s (alerts/templates/dep.yaml) would change at stringData.token",
+		"secret": "a Secret (alerts/templates/dep.yaml) would change at stringData.token",
 		"same":   "changes nothing",
 		"more":   "renders 3 documents, not 2",
 	} {
@@ -232,5 +232,64 @@ func TestVerifyAnotherRuleOfTheName(t *testing.T) {
 		if (err == nil) != ok || err != nil && !Refused(err) {
 			t.Errorf("%s: %v", name, err)
 		}
+	}
+}
+
+// A string of rules that differs only as text, not as YAML, is refused: the
+// change writes one value, and nothing is rewritten beside it.
+func TestVerifyFormattingOnly(t *testing.T) {
+	const rule = "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: a}\ndata:\n  r.yaml: |\n    groups:\n      - name: shop\n        rules:\n          - alert: Errors\n            expr: errors > 5\n            for: FOR\n"
+	const other = "---\napiVersion: v1\nkind: ConfigMap\nmetadata: {name: b}\ndata:\n  r.yaml: |\n    groups:\n      - name: else\n        rules:\n          - alert: Other\n            expr: up == 0 OTHER\n"
+	render := func(f, o string) string {
+		return strings.Replace(rule, "FOR", f, 1) + strings.Replace(other, "OTHER", o, 1)
+	}
+	rs, err := rules.Parse([]byte(strings.Replace(rule, "FOR", "2m", 1)))
+	if err != nil || len(rs) != 1 {
+		t.Fatal(rs, err)
+	}
+	after := rs[0]
+	after.For = 15 * 60e9
+	out := write(t, map[string]string{"before": render("2m", ""), "after": render("15m", "  # said otherwise")})
+	in := Input{Change: Change{Group: "shop", Name: "Errors", BeforeHash: hashOf(rs[0]), AfterHash: hashOf(after), Field: "for", Value: "15m"},
+		Envs: []Env{{Values: []string{"v.yaml"}, Before: filepath.Join(out, "before"), After: filepath.Join(out, "after")}}}
+	if _, err := Verify(context.Background(), in); err == nil || !Refused(err) {
+		t.Errorf("formatting beside the change: %v", err)
+	}
+}
+
+// A refusal says which document by its kind and template, not by what the
+// render put in its name, which may be anything a template read.
+func TestDescribeSaysNoValues(t *testing.T) {
+	got := describe(document{source: "alerts/templates/a.yaml"}, map[string]any{"kind": "Secretly", "metadata": map[string]any{"name": "s3cr3t", "namespace": "s3cr3t"}})
+	if got != "a Secretly (alerts/templates/a.yaml)" {
+		t.Errorf("described as %q", got)
+	}
+	got = describe(document{source: "s3cr3t token"}, map[string]any{"kind": "s3cr3t token"})
+	if strings.Contains(got, "s3cr3t") {
+		t.Errorf("described as %q", got)
+	}
+}
+
+// A rule held as data is found in the values whatever chart writes it, a
+// subchart's or one the repository doesn't hold: by the one mapping that
+// reads as it renders.
+func TestPlanData(t *testing.T) {
+	const values = "stack:\n  additionalPrometheusRulesMap:\n    shop:\n      groups:\n        - name: shop\n          rules:\n            - alert: Errors\n              expr: errors > 5\n              for: 2m\n"
+	render := "# Source: wrapper/charts/stack/templates/additional.yaml\ngroups:\n  - name: shop\n    rules:\n      - alert: Errors\n        expr: errors > 5\n        for: 2m\n"
+	repo := write(t, map[string]string{"values.yaml": values,
+		// Not what renders: its for differs.
+		"other.yaml": strings.Replace(values, "for: 2m", "for: 9m", 1)})
+	rs, err := rules.Parse([]byte(render))
+	if err != nil || len(rs) != 1 {
+		t.Fatal(rs, err)
+	}
+	after := rs[0]
+	after.For = 15 * 60e9
+	in := Input{Repo: repo, Change: Change{Group: "shop", Name: "Errors", BeforeHash: hashOf(rs[0]), AfterHash: hashOf(after), Field: "for", Value: "15m"},
+		Envs: []Env{{Values: []string{"values.yaml", "other.yaml"}, Before: filepath.Join(write(t, map[string]string{"b": render}), "b")}}}
+	p, err := MakePlan(in)
+	if err != nil || p.File != "values.yaml" || p.Key != "stack.additionalPrometheusRulesMap.shop.groups[0].rules[0].for" || p.Template != "" ||
+		p.Content != strings.Replace(values, "for: 2m", "for: 15m", 1) {
+		t.Errorf("plan: %+v %v", p, err)
 	}
 }

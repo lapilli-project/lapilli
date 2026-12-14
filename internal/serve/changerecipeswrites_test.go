@@ -97,6 +97,21 @@ func repo(t *testing.T, env []string, files map[string]string, executable []stri
 
 // runChangeRecipe runs github.sh against a stand-in Lapilli and GitHub, with more
 // of the environment, and gives what it said, and its error.
+// repoWithLink is repo with a symbolic link at name to target.
+func repoWithLink(t *testing.T, env []string, files map[string]string, name, target string) string {
+	t.Helper()
+	bare := repo(t, env, files, nil, nil)
+	work := filepath.Join(t.TempDir(), "work")
+	gitIn(t, env, filepath.Dir(work), "clone", "--quiet", bare, work)
+	if err := os.Symlink(target, filepath.Join(work, name)); err != nil {
+		t.Skipf("no symbolic links: %v", err)
+	}
+	gitIn(t, env, work, "add", ".")
+	gitIn(t, env, work, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "--quiet", "-m", "link")
+	gitIn(t, env, work, "push", "--quiet", "origin", "main")
+	return bare
+}
+
 func runChangeRecipe(t *testing.T, env []string, lapilli, host, bare, paths string, more ...string) (string, error) {
 	t.Helper()
 	cmd := exec.Command("sh", changeRecipes+"github.sh")

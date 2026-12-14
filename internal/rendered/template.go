@@ -20,6 +20,13 @@ var ref = regexp.MustCompile(`^\{\{-?\s*\$?\.Values((?:\.[A-Za-z_][A-Za-z0-9_]{0
 	`(?:\s*\|\s*default\s+(?:"[^"{}|\\]*"|'[^'{}|\\]*'|-?[0-9.]+))?` +
 	`(?:\s*\|\s*s?quote)?\s*-?\}\}$`)
 
+// dig is ref for a value read with dig, as kube-prometheus-stack reads a
+// rule's customRules: {{ dig "Name" "for" "15m" .Values.customRules }},
+// whose value is customRules.Name.for.
+var dig = regexp.MustCompile(`^\{\{-?\s*dig((?:\s+"[A-Za-z_][A-Za-z0-9_]{0,62}")+)` +
+	`\s+(?:"[^"{}|\\]*"|-?[0-9.]+)\s+\$?\.Values((?:\.[A-Za-z_][A-Za-z0-9_]{0,62})+)` +
+	`(?:\s*\|\s*s?quote)?\s*-?\}\}$`)
+
 // action is a template action on one line, its strings read as strings.
 var action = regexp.MustCompile("\\{\\{(?:\"(?:[^\"\\\\]|\\\\.)*\"|`[^`]*`|[^}\"`]|\\}[^}])*\\}\\}")
 
@@ -145,6 +152,13 @@ func (b block) field(name string) (at int, rest string, err error) {
 // valuesKey is the values key an action names, or "" for one that is
 // anything but a value.
 func valuesKey(a string) string {
+	if m := dig.FindStringSubmatch(a); m != nil {
+		key := strings.TrimPrefix(m[2], ".")
+		for _, k := range strings.Fields(m[1]) {
+			key += "." + strings.Trim(k, `"`)
+		}
+		return key
+	}
 	m := ref.FindStringSubmatch(a)
 	if m == nil {
 		return ""

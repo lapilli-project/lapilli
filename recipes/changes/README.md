@@ -167,7 +167,8 @@ repository.
 ## Rules rendered from a chart or by Kustomize
 
 With `RENDER`, a `for` or a threshold of a rendered rule is written where it
-is set: for a Helm chart, into the values file its template reads; for
+is set: for a Helm chart, into the values file its template reads, or the
+rule's own mapping there when the chart writes it with `toYaml`; for
 Kustomize, into the patch or resource file the build takes it from
 ([Rules rendered from a template](../../docs/changing-rules.md#rules-rendered-from-a-template),
 [the design](../../docs/design/rendered-changes.md)):
@@ -188,8 +189,13 @@ failing `RENDER` tells Lapilli nothing: the run fails, and the next tries
 again.
 
 `RENDER` and `RENDER_PREPARE` are your commands on your repository's
-`BASE`, run without the recipe's token files or a CI job's tokens in their
-environment. What Lapilli sends is never in them: it names a rule, by hashes
+`BASE`. **They run as the job does and can read every file it can, the
+tokens' and git's credentials among them**; the tokens and git's settings are
+only taken out of their environment. Use commands a repository's content
+can't make run a program or read outside it
+([What `RENDER` may be](../../docs/changing-rules.md#rules-rendered-from-a-template)),
+and keep the job's egress to the hosts it needs. A repository holding a
+symbolic link isn't rendered. What Lapilli sends is never in them: it names a rule, by hashes
 of it, and a value that must read as a duration or a number. The file
 written is one you named in `RENDER_VALUES` or `RENDER_PATCHES`, and the pull request is opened
 only when what renders with it differs in that one field of that one rule.

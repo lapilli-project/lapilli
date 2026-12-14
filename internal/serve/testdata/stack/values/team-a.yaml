@@ -1,0 +1,21 @@
+# team-a's rules
+additionalPrometheusRulesMap:
+  checkout:
+    groups:
+      - name: checkout
+        rules:
+          - alert: Refunds
+            expr: refunds > 5
+            for: 2m
+          - alert: Slow
+            expr: |
+              latency > 3
+            for: 5m   # five
+  shop:
+    groups:
+      - name: shop
+        rules:
+          - alert: Errors
+            expr: errors > 5
+            for: 2m
+            labels: {severity: page}

@@ -10,7 +10,12 @@
   the build takes it from, only when what renders with it differs in that
   one field of that one rule (`RENDER_VALUES_ADD`, `RENDER_SHARED`, and
   `RENDER_1`, `RENDER_2` for several environments). `lapilli edit-values`
-  and `lapilli rendered` are what the recipe calls.
+  and `lapilli rendered` are what the recipe calls. Rules a chart holds as
+  data and writes with `toYaml` or reads with `dig`, as
+  kube-prometheus-stack's `additionalPrometheusRulesMap` and `customRules`,
+  are changed too.
+- A rule in a `List` of `PrometheusRule`s (`kubectl get -o yaml`, or a
+  chart's) gets a pull request as one in a single `PrometheusRule` does.
 
 ## [0.76.0] - 2026-12-12
 

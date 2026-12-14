@@ -2,6 +2,7 @@ package rules
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -34,15 +35,21 @@ type WritePlace struct {
 	Key  string
 	Line int
 	Data []byte
+	// Of is the mapping the field is in, as the file has it now.
+	Of any
 }
 
-// MaxWritePlaces is the most places a file is read for.
+// MaxWritePlaces is the most places of a file that are tried, whether or
+// not writing there works: each try reads the whole file again.
 const MaxWritePlaces = 20
+
+var errTooMany = notValues("it writes the field in more than %d places", MaxWritePlaces)
 
 var patchPath = regexp.MustCompile(`/rules/(?:[0-9]+|-)/(for|expr)$`)
 
-// WritePlaces are the places of data that write what s seeks, MaxWritePlaces and one
-// more at most.
+// WritePlaces are the places of data that write what s seeks,
+// MaxWritePlaces at most: a file with more, or with YAML aliases, is
+// refused.
 func WritePlaces(data []byte, s Sought) ([]WritePlace, error) {
 	if len(data) > MaxValuesFile {
 		return nil, notValues("it is more than %d bytes", MaxValuesFile)
@@ -62,19 +69,25 @@ func WritePlaces(data []byte, s Sought) ([]WritePlace, error) {
 	if bytes.Count(data, []byte("\r")) != bytes.Count(data, []byte("\r\n")) || bytes.ContainsAny(data, "\u0085  ") {
 		return nil, notValues("it has line breaks other than LF and CRLF")
 	}
-	return writePlaces(data, s, "", 0)
+	return writePlaces(data, s, "", 0, new(int))
 }
 
-func writePlaces(data []byte, s Sought, group string, depth int) ([]WritePlace, error) {
-	if err := Nodes(data); err != nil {
-		return nil, notValues("it isn't YAML")
+func writePlaces(data []byte, s Sought, group string, depth int, tries *int) ([]WritePlace, error) {
+	// What the file reads as now, once for every try. Aliases are refused:
+	// what they repeat is walked and compared again each time.
+	before, err := DecodeYAML(NoAliases(context.Background()), data)
+	if err != nil {
+		return nil, notValues("it isn't YAML this edits, as one with aliases isn't")
 	}
-	w := placer{s: s, data: data, lines: strings.SplitAfter(string(data), "\n"), depth: depth}
+	w := placer{s: s, before: before, lines: strings.SplitAfter(string(data), "\n"), depth: depth, tries: tries}
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	for i := 0; ; i++ {
 		var doc yaml.Node
 		err := dec.Decode(&doc)
 		if errors.Is(err, io.EOF) {
+			if *w.tries > MaxWritePlaces {
+				return nil, errTooMany
+			}
 			return w.out, nil
 		}
 		if err != nil {
@@ -87,15 +100,16 @@ func writePlaces(data []byte, s Sought, group string, depth int) ([]WritePlace, 
 }
 
 type placer struct {
-	s     Sought
-	data  []byte
-	lines []string
-	depth int // blocks of YAML within one another
-	out   []WritePlace
+	s      Sought
+	before []any
+	lines  []string
+	depth  int  // blocks of YAML within one another
+	tries  *int // places tried, in the file and the blocks within it
+	out    []WritePlace
 }
 
 func (w *placer) walk(n *yaml.Node, path []any, group string, deep int) error {
-	if deep > 100 || len(w.out) > MaxWritePlaces {
+	if deep > 100 || *w.tries > MaxWritePlaces {
 		return nil
 	}
 	field := "for"
@@ -143,7 +157,10 @@ func (w *placer) walk(n *yaml.Node, path []any, group string, deep int) error {
 			!strings.Contains(n.Value, "alert:") && !strings.Contains(n.Value, "op:") {
 			return nil
 		}
-		inner, err := writePlaces([]byte(n.Value), w.s, group, w.depth+1)
+		inner, err := writePlaces([]byte(n.Value), w.s, group, w.depth+1, w.tries)
+		if errors.Is(err, errTooMany) {
+			return err
+		}
 		if err != nil {
 			return nil // text that isn't YAML writes nothing
 		}
@@ -152,7 +169,7 @@ func (w *placer) walk(n *yaml.Node, path []any, group string, deep int) error {
 			if err != nil {
 				continue
 			}
-			w.add(out, path, string(p.Data), pathKey(path)+"."+p.Key, n.Line+p.Line)
+			w.add(out, path, string(p.Data), pathKey(path)+"."+p.Key, n.Line+p.Line, p.Of)
 		}
 	}
 	return nil
@@ -160,7 +177,7 @@ func (w *placer) walk(n *yaml.Node, path []any, group string, deep int) error {
 
 // try writes the new value in place of the scalar at path.
 func (w *placer) try(n *yaml.Node, path []any) {
-	if n.Kind != yaml.ScalarNode || n.Anchor != "" || n.Line-1 >= len(w.lines) {
+	if n.Kind != yaml.ScalarNode || n.Anchor != "" || n.Line-1 >= len(w.lines) || *w.tries > MaxWritePlaces {
 		return
 	}
 	text := w.s.Value
@@ -180,6 +197,9 @@ func (w *placer) try(n *yaml.Node, path []any) {
 		text = r.WithBound(*b, v).Expr
 	}
 	if text == n.Value {
+		return
+	}
+	if *w.tries++; *w.tries > MaxWritePlaces {
 		return
 	}
 	var out []byte
@@ -214,28 +234,36 @@ func (w *placer) try(n *yaml.Node, path []any) {
 	default:
 		return
 	}
-	w.add(out, path, text, pathKey(path), n.Line)
+	w.add(out, path, text, pathKey(path), n.Line, nil)
 }
 
 // add keeps a place whose new file reads as the old with the one string at
 // path changed to text.
-func (w *placer) add(out []byte, path []any, text, key string, line int) {
-	before, err1 := decodeAll(w.data)
-	after, err2 := decodeAll(out)
-	if err1 != nil || err2 != nil || len(before) != len(after) {
+// of is the mapping the field is in when the string at path is a block of
+// YAML holding it, nil when the string is the field itself.
+func (w *placer) add(out []byte, path []any, text, key string, line int, of any) {
+	after, err := decodeAll(out)
+	if err != nil || len(w.before) != len(after) || len(path) < 2 {
 		return
 	}
-	if len(path) < 2 {
-		return
-	}
-	got, ok := lookup(after[path[0].(int)], path[1:])
+	doc := path[0].(int)
+	got, ok := lookup(after[doc], path[1:])
 	if !ok || got != any(text) {
 		return
 	}
-	if !assign(before[path[0].(int)], path[1:], got) || !reflect.DeepEqual(before, after) {
+	was, ok := lookup(w.before[doc], path[1:])
+	if !ok || !assign(w.before[doc], path[1:], got) {
 		return
 	}
-	w.out = append(w.out, WritePlace{Key: key, Line: line, Data: out})
+	same := reflect.DeepEqual(w.before, after)
+	assign(w.before[doc], path[1:], was)
+	if !same {
+		return
+	}
+	if of == nil {
+		of, _ = lookup(w.before[doc], path[1:len(path)-1])
+	}
+	w.out = append(w.out, WritePlace{Key: key, Line: line, Data: out, Of: of})
 }
 
 func lookup(v any, path []any) (any, bool) {

@@ -129,3 +129,18 @@ func FuzzWritePlaces(f *testing.F) {
 		}
 	})
 }
+
+// A file made to be slow is refused: aliases, and more places tried than
+// are written, whether or not writing them works, each decoded once.
+func TestWritePlacesBounded(t *testing.T) {
+	s := Sought{Name: "A", Field: "for", Value: "15m"}
+	alias := "x: &s\n  - alert: A\n    for: 1m\ny: *s\n"
+	if _, err := WritePlaces([]byte(alias), s); err == nil {
+		t.Error("an alias is read")
+	}
+	// In braces a value is not written in place: each try fails.
+	flow := "x:\n" + strings.Repeat("  - {alert: A, for: 1m}\n", 500)
+	if places, err := WritePlaces([]byte(flow), s); err == nil {
+		t.Errorf("500 tries: %d places and no error", len(places))
+	}
+}

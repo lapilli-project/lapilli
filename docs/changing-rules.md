@@ -211,6 +211,16 @@ RENDER_VALUES='values/team-a.yaml'
 RULES_PATHS='values'
 ```
 
+A rule the chart holds as data in its values, and writes out with `toYaml`
+(kube-prometheus-stack's `additionalPrometheusRulesMap` and
+`additionalPrometheusRules`), is changed in the values too: the recipe finds
+the one mapping of `RENDER_VALUES` of that name and group that reads as the
+rule renders, and writes its `for` or number there. A value the template
+reads with `dig` (`customRules` there) is written under the key `dig` reads,
+such as `customRules.KubePodCrashLooping.for`, which most often needs
+`RENDER_VALUES_ADD=true`; this needs the chart's templates in the
+repository, where the data of the first needs none.
+
 It applies where `lapilli serve` read the rule as a document (`--rules` on
 rendered output, or a mounted rule file), for a `for` or a threshold of a
 Prometheus rule. The recipe:
@@ -218,7 +228,8 @@ Prometheus rule. The recipe:
 1. renders `BASE` and finds the rule, as Lapilli read it;
 2. reads the template Helm names (`# Source:`): under `- alert: NAME`, the
    `for`, or the number in `expr`, must be one `{{ .Values.a.b }}`, with
-   `default`, `quote` or `squote` at most;
+   `default`, `quote` or `squote` at most, or one `dig`; with no such line,
+   looks for the rule as data in the values;
 3. writes the value in the last file of `RENDER_VALUES` that sets the key,
    changing nothing else in it (`lapilli edit-values`);
 4. renders again, and goes on only if that one field of that rule changed,
@@ -228,7 +239,8 @@ Prometheus rule. The recipe:
 
 Otherwise the change fails and says why on its page, with the template and
 line: a value written in the template, built by a function or read from a
-subchart; a value another rule reads too; a key no file of `RENDER_VALUES`
+subchart; a rule held as data in two places or in none; a value another rule
+reads too; a key no file of `RENDER_VALUES`
 sets (`RENDER_VALUES_ADD=true` adds it to the last). One chart for several
 environments: `RENDER_1` with `RENDER_VALUES_1`, `RENDER_2` with
 `RENDER_VALUES_2` and on. A value that would change the rule in another
@@ -255,6 +267,20 @@ environment would change without `RENDER_SHARED=true`; give each one that
 reads a named file as `RENDER_1`, `RENDER_2` and on, since only those are
 built. A rule file packed by `configMapGenerator` is a file of the
 repository: its name hash changes with it, so it isn't written this way.
+
+**What `RENDER` may be.** `RENDER` and `RENDER_PREPARE` render what the
+repository holds, and run as the job does: they can read every file the job
+can, its tokens and git's credentials among them, and what they print can end
+up in a pull request. Their environment has no token and none of git's
+settings, which keeps no file from them. So give them only commands that a
+repository's content can't make run a program or read outside it, such as
+`helm template`, `helm dependency build` and `kubectl kustomize`; never add
+`--enable-alpha-plugins`, `--enable-exec`, `--enable-helm`, `--enable-dns`
+or `--load-restrictor LoadRestrictionsNone`. A repository that holds a
+symbolic link, which Helm and Kustomize follow, isn't rendered at all. The
+renders also fetch what the repository names (a remote base, a chart's
+dependency), so give the job a NetworkPolicy, or its CI's equivalent, that
+lets it reach only the hosts it needs.
 
 ## Retiring a rule
 

@@ -262,6 +262,30 @@ Refused, with why on the proposal's page:
   this when `lapilli serve` reads it;
 - anything other than a `for` or a threshold, as with a chart.
 
+## After the review
+
+A review from an attacker's side changed these before the first release:
+
+- A symbolic link in a chart or kustomization is followed by the renderer,
+  to any file the job reads, the push token's among them. A clone that holds
+  one, committed or left by `RENDER_PREPARE`, isn't rendered.
+- `RENDER` runs without git's settings and credential helpers in its
+  environment too; it can still read the job's files, which the docs say.
+- What a render prints goes to the job's log with CI commands made inert,
+  and a refusal names a document by its kind and template, not by values the
+  render holds.
+- The places tried in one file are capped and aliases refused, and a string
+  of rules that differs only as text is refused.
+
+**Rules held as data.** kube-prometheus-stack's `additionalPrometheusRulesMap`
+is written by `toYaml`, so no template line names the rule. Where the
+template writes no `- alert: NAME` (and, where it is there to read, uses
+`toYaml`), the values files are searched for mappings of that name and group
+that read as the rule renders; exactly one is written, and the render with
+it is held to the same one-field check. `customRules` is read with `dig`,
+traced as `.Values` is. A rendered `List` of `PrometheusRule`s is edited in
+its one item, so it takes the git path as a single one does.
+
 ## Decided
 
 The maintainer, 2026-12-14:

@@ -35,17 +35,9 @@ func MakeCandidates(in Input) (Candidates, error) {
 	if err != nil {
 		return out, err
 	}
-	s := rules.Sought{Name: in.Change.Name, Group: in.Change.Group, Field: in.Change.Field, Value: in.Change.Value, Bound: in.Change.Bound}
-	if s.Field == "threshold" {
-		var ok bool
-		for _, b := range matches[0].rule.Bounds() {
-			if b.At == s.Bound {
-				s.Before, ok = b.Value, true
-			}
-		}
-		if !ok {
-			return out, refuse("the rule as built has no number where the proposal changes one")
-		}
+	s, err := sought(in.Change, matches[0])
+	if err != nil {
+		return out, err
 	}
 	var files []string
 	for _, m := range matches {

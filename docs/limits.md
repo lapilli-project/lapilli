@@ -260,5 +260,13 @@
 - With Kustomize (`RENDER_PATCHES`), a place is written only when it alone
   changes what is built; nothing is added (no key, no patch); a rule file
   packed by `configMapGenerator` isn't written through the render, as its
-  name hash changes; and only the environments given are built and
-  compared.
+  name hash changes; and a file with YAML aliases, or with more than 20
+  places that write the field, isn't read.
+- Only the environments the recipe is given (`RENDER`, or `RENDER_1` and on)
+  are rendered and compared. An environment you didn't give that reads the
+  same file changes too, its rule of the same name included, without being
+  seen or listed.
+- A rule held as data in values (`toYaml`) is written only when one mapping
+  reads as it renders, and only if it writes the field itself. `dig` is
+  traced only where the chart's templates are in the repository: not in a
+  chart `RENDER` pulls, or a subchart.

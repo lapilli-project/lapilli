@@ -1,0 +1,17 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ .Release.Name }}-kubernetes-apps
+spec:
+  groups:
+    - name: kubernetes-apps
+      rules:
+{{- if not (.Values.defaultRules.disabled.KubePodCrashLooping | default false) }}
+        - alert: KubePodCrashLooping
+          annotations:
+            description: 'Pod {{`{{`}} $labels.pod {{`}}`}} is waiting.'
+          expr: max_over_time(waiting{namespace=~"{{ .Values.defaultRules.appNamespacesTarget }}"}[5m]) >= 1
+          for: {{ dig "KubePodCrashLooping" "for" "15m" .Values.customRules }}
+          labels:
+            severity: {{ dig "KubePodCrashLooping" "severity" "warning" .Values.customRules }}
+{{- end }}

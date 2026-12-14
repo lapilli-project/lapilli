@@ -193,6 +193,7 @@ func repoFile(repo, rel string, limit int64) ([]byte, error) {
 type match struct {
 	env    Env
 	source string
+	data   []byte // the document it is in
 	rule   rules.Rule
 }
 
@@ -215,7 +216,7 @@ func find(in Input) ([]match, error) {
 			}
 			for _, r := range rs {
 				if r.Name == in.Change.Name && r.Group == in.Change.Group && hashOf(r) == in.Change.BeforeHash {
-					here = append(here, match{env: e, source: d.source, rule: r})
+					here = append(here, match{env: e, source: d.source, data: d.data, rule: r})
 				}
 			}
 		}
@@ -254,8 +255,11 @@ type Plan struct {
 	Key      string `json:"key"`
 	Kind     string `json:"kind"`
 	Value    string `json:"value"`
-	Template string `json:"template"`
+	Template string `json:"template,omitempty"`
 	Line     int    `json:"line"`
+	// Content is the file with the value written, for a rule held as data:
+	// its key goes through lists, which edit-values doesn't.
+	Content string `json:"content,omitempty"`
 	// Added says no values file of an environment that renders the rule
 	// set the key.
 	Added bool `json:"added"`
@@ -267,9 +271,9 @@ func templateFile(repo, source string) (string, error) {
 	chart, file, ok := strings.Cut(source, "/")
 	if !ok || !strings.HasPrefix(file, "templates/") || !filepath.IsLocal(file) || chart == "" {
 		if strings.Contains(source, "/charts/") {
-			return "", refuse("the rule comes from a subchart's template (%.200s), which isn't traced", source)
+			return "", refuse("the rule comes from a subchart's template (%s), which isn't traced", sourceName(source))
 		}
-		return "", refuse("the rule comes from %.200q, which isn't a chart's template", source)
+		return "", refuse("the rule comes from %s, which isn't a chart's template", sourceName(source))
 	}
 	var dirs []string
 	n := 0
@@ -305,7 +309,7 @@ func templateFile(repo, source string) (string, error) {
 		return "", err
 	}
 	if len(dirs) != 1 {
-		return "", refuse("the rule comes from the template %.200s, and %d charts of the repository are named %.100s", source, len(dirs), chart)
+		return "", refuse("the rule comes from the template %s, and %d charts of the repository have its chart's name", sourceName(source), len(dirs))
 	}
 	rel, err := filepath.Rel(repo, filepath.Join(dirs[0], file))
 	if err != nil {
@@ -384,21 +388,41 @@ func MakePlan(in Input) (Plan, error) {
 	}
 	var plan Plan
 	for i, m := range matches {
-		key, template, line, err := trace(in, m)
+		p, err := planOf(in, m)
 		if err != nil {
 			return Plan{}, err
 		}
-		file, added, err := pick(in, m.env, key)
-		if err != nil {
-			return Plan{}, err
-		}
-		p := Plan{File: file, Key: key, Kind: string(in.Change.kind()), Value: in.Change.Value, Template: template, Line: line, Added: added}
 		if i > 0 && (p.File != plan.File || p.Key != plan.Key) {
 			return Plan{}, refuse("the environments that render the rule set it in different places (%s at %s, %s at %s)", plan.File, plan.Key, p.File, p.Key)
 		}
 		plan = p
 	}
 	return plan, nil
+}
+
+// planOf is where one environment's rule is written: the values key its
+// template reads, or else its mapping in the values, when it is held as
+// data.
+func planOf(in Input, m match) (Plan, error) {
+	key, template, line, err := trace(in, m)
+	if err != nil {
+		if !Refused(err) {
+			return Plan{}, err
+		}
+		data, why := asData(in, m)
+		switch {
+		case why != nil:
+			return Plan{}, why
+		case !data:
+			return Plan{}, err
+		}
+		return dataPlan(in, m)
+	}
+	file, added, err := pick(in, m.env, key)
+	if err != nil {
+		return Plan{}, err
+	}
+	return Plan{File: file, Key: key, Kind: string(in.Change.kind()), Value: in.Change.Value, Template: template, Line: line, Added: added}, nil
 }
 
 // pick is the values file the key is written in: the last of the
@@ -599,23 +623,32 @@ func duration(s string) (time.Duration, error) {
 	return time.Duration(n) * units[s[i:]], nil
 }
 
-// describe names a document for a message: its kind, namespace and name,
-// and its template, never what it holds.
+// What a render says that a message may say again: a kind, a path. The
+// render's other values are not said: a template can put anything it reads
+// into them.
+var (
+	kindWord   = regexp.MustCompile(`^[A-Za-z]{1,40}$`)
+	sourcePath = regexp.MustCompile(`^[A-Za-z0-9._/-]{1,200}$`)
+)
+
+// sourceName is the template helm names, when it is one's path.
+func sourceName(s string) string {
+	if sourcePath.MatchString(s) {
+		return s
+	}
+	return "a template"
+}
+
+// describe names a document for a message: its kind and its template.
 func describe(d document, v any) string {
 	out := "a document"
 	if m, ok := v.(map[string]any); ok {
-		kind, _ := m["kind"].(string)
-		meta, _ := m["metadata"].(map[string]any)
-		name, _ := meta["name"].(string)
-		if ns, _ := meta["namespace"].(string); ns != "" {
-			name = ns + "/" + name
-		}
-		if kind != "" {
-			out = strings.TrimSpace(fmt.Sprintf("%.60s %.200s", kind, name))
+		if kind, _ := m["kind"].(string); kindWord.MatchString(kind) {
+			out = "a " + kind
 		}
 	}
 	if d.source != "" {
-		out += fmt.Sprintf(" (%.200s)", d.source)
+		out += " (" + sourceName(d.source) + ")"
 	}
 	return out
 }
@@ -686,7 +719,8 @@ func (w *walker) walk(ctx context.Context, a, b any, path, group string) error {
 		if x == y {
 			return nil
 		}
-		// A rule file held in a string, as a ConfigMap holds one.
+		// A rule file held in a string, as a ConfigMap holds one: it may
+		// differ only where its rule does, not as text alone.
 		p, err1 := rules.DecodeYAML(ctx, []byte(x))
 		q, err2 := rules.DecodeYAML(ctx, []byte(y))
 		if err1 != nil || err2 != nil || len(p) != 1 || len(q) != 1 {
@@ -695,7 +729,14 @@ func (w *walker) walk(ctx context.Context, a, b any, path, group string) error {
 		if m, ok := p[0].(map[string]any); !ok || m["groups"] == nil {
 			return refuse("%.200s", path)
 		}
-		return w.walk(ctx, p[0], q[0], path, "")
+		n := len(w.changed)
+		if err := w.walk(ctx, p[0], q[0], path, ""); err != nil {
+			return err
+		}
+		if len(w.changed) == n {
+			return refuse("%.200s, which is written otherwise", path)
+		}
+		return nil
 	default:
 		if !equal(a, b) {
 			return refuse("%.200s", path)
@@ -744,7 +785,15 @@ func equal(a, b any) bool {
 	return err1 == nil && err2 == nil && bytes.Equal(x, y)
 }
 
+var unsaid = regexp.MustCompile(`[^A-Za-z0-9_./-]`)
+
+// join is a path as a message says it: keys as keys are written, and no
+// long one.
 func join(path, k string) string {
+	if len(k) > 60 {
+		k = k[:60]
+	}
+	k = unsaid.ReplaceAllString(k, "_")
 	if path == "" {
 		return k
 	}

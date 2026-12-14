@@ -82,8 +82,20 @@
 # A document no file in the clone is (rules rendered from a chart, read
 # back from a cluster) gets no edit without RENDER: Lapilli is told it
 # failed, and why, and the proposal's page keeps its diff for a person.
-# RENDER and RENDER_PREPARE run without the recipe's tokens in their
-# environment, and nothing Lapilli sends is in them. Tokens are read from
+# RENDER and RENDER_PREPARE render what the repository holds, and they run
+# as the job does: they can read every file it can, the tokens' and git's
+# credentials among them, and what they print can end up in a pull request.
+# Nothing Lapilli sends is in them, and the tokens and git's settings are
+# taken out of their environment, which keeps no file from them. So give
+# them only commands that a repository's content can't make run a program
+# or read outside the repository, such as helm template, helm dependency
+# build and kubectl kustomize: never --enable-alpha-plugins,
+# --enable-exec, --enable-helm, --enable-dns or --load-restrictor
+# LoadRestrictionsNone. A repository holding a symbolic link, which Helm
+# and Kustomize follow, isn't rendered. They fetch what the repository
+# names, such as a remote base or a chart's dependency: keep the job's
+# egress to the hosts it needs.
+# Tokens are read from
 # files and given to curl on stdin, never on a command line; curl reads no
 # .curlrc. A link Lapilli or the host gives is never fetched: a pull
 # request is asked about by its number, checked, at the API given. Nothing
@@ -98,7 +110,19 @@
 # sequence reaches a terminal or a CI log.
 
 set -eu
-say() { printf '%s: %s\n' "${recipe:-lib.sh}" "$*" >&2; }
+# inert: text as a CI's log can take it: no control character but the tab
+# and the line's end, and Azure's ##vso[ and GitHub's older ##[ made
+# inert. What is said may hold what the repository does.
+inert() { tr -d '\000-\010\013-\037\177' | sed 's/##\([vV][sS][oO]\)\[/##\1(/g; s/##\[/##(/g'; }
+say() { printf '%s: %s\n' "${recipe:-lib.sh}" "$(printf '%s' "$*" | tr '\n\t' '  ' | inert)" >&2; }
+# rendering ARG...: the lapilli command, what it says on stderr said as
+# the rest is: it may name what the repository holds.
+rendering() {
+  rd=0
+  command lapilli "$@" 2>"$tmp/lapilli.log" || rd=$?
+  [ ! -s "$tmp/lapilli.log" ] || say "$(head -c 2000 "$tmp/lapilli.log")"
+  return "$rd"
+}
 # shown FILE: what a server answered, as a JSON string of 300 bytes at
 # most, to be said.
 shown() { head -c 300 "$1" | jq -Rsc . 2>/dev/null || echo '"(unreadable)"'; }
@@ -787,10 +811,18 @@ publish() {
 }
 
 # in_render COMMAND: runs a person's render command in the clone made for
-# it, without the recipe's tokens, or a CI job's, in its environment.
+# it, without the recipe's tokens, a CI job's or git's credentials in its
+# environment, and with no git settings of the job's: what it fetches is
+# what the repository names.
 in_render() {
   mkdir -p "$tmp/render-home"
-  (cd "$tmp/render" && env -u LAPILLI_TOKEN_FILE -u GITHUB_TOKEN_FILE -u GITLAB_TOKEN_FILE -u BITBUCKET_TOKEN_FILE \
+  (cd "$tmp/render" || exit 1
+    for v in $(env | sed -n 's/^\(GIT_CONFIG_[A-Z]*_[0-9][0-9]*\)=.*/\1/p'); do unset "$v"; done
+    unset GIT_CONFIG_COUNT GIT_CONFIG_PARAMETERS GIT_CONFIG GIT_ASKPASS SSH_ASKPASS SSH_AUTH_SOCK SSH_AGENT_PID GIT_SSH \
+      GIT_SSH_COMMAND XDG_CONFIG_HOME
+    GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0
+    export GIT_CONFIG_GLOBAL GIT_CONFIG_NOSYSTEM GIT_TERMINAL_PROMPT
+    env -u LAPILLI_TOKEN_FILE -u GITHUB_TOKEN_FILE -u GITLAB_TOKEN_FILE -u BITBUCKET_TOKEN_FILE \
     -u AZURE_DEVOPS_TOKEN_FILE -u GITEA_TOKEN_FILE -u GITHUB_TOKEN -u GH_TOKEN -u GH_ENTERPRISE_TOKEN -u GITEA_TOKEN \
     -u GITHUB_STEP_SUMMARY -u GITHUB_OUTPUT -u GITHUB_ENV -u GITHUB_PATH -u GITHUB_STATE -u LAPILLI_ID_TOKEN \
     -u ACTIONS_ID_TOKEN_REQUEST_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_URL -u ACTIONS_RUNTIME_TOKEN -u CI_JOB_TOKEN \
@@ -812,15 +844,29 @@ render_all() {
   done
 }
 
+# no_links: whether the clone the renders run in holds no symbolic link,
+# which a render could follow to any file the job can read. Where one is,
+# is said in the job's log alone.
+no_links() {
+  l=$(find "$tmp/render" -type l | head -n 1)
+  [ -n "$l" ] || return 0
+  say "change $id: a symbolic link ${1}: ${l#"$tmp/render/"}"
+  return 2
+}
+
 # prepare_render makes the clone the renders run in and renders BASE, once
-# a run.
+# a run; 2 when a symbolic link keeps it from being rendered.
 prepare_render() {
   [ ! -d "$tmp/before" ] || return 0
   rm -rf "$tmp/render"
   git clone --quiet --branch "$BASE" -- "$work" "$tmp/render" || return 1
-  if [ -n "${RENDER_PREPARE:-}" ] && ! in_render "$RENDER_PREPARE" >"$tmp/render.log" 2>&1; then
-    say "RENDER_PREPARE failed: $(tail -c 2000 "$tmp/render.log" | jq -Rsc .)"
-    return 1
+  no_links "in the repository" || return 2
+  if [ -n "${RENDER_PREPARE:-}" ]; then
+    if ! in_render "$RENDER_PREPARE" >"$tmp/render.log" 2>&1; then
+      say "RENDER_PREPARE failed: $(tail -c 2000 "$tmp/render.log" | jq -Rsc .)"
+      return 1
+    fi
+    no_links "left by RENDER_PREPARE" || return 2
   fi
   if ! render_all "$tmp/before.new"; then
     rm -rf "$tmp/before.new"
@@ -897,7 +943,7 @@ not_writable() {
 # and what renders otherwise in $tmp/check; 1 when there is nothing to push.
 helm_change() {
   rc=0
-  command lapilli rendered plan --input "$tmp/input" >"$tmp/plan" || rc=$?
+  rendering rendered plan --input "$tmp/input" >"$tmp/plan" || rc=$?
   case $rc in
     0) ;;
     3) refused "$tmp/plan"; return 1 ;;
@@ -909,20 +955,32 @@ helm_change() {
     return 1
   fi
   cp "$work/$vfile" "$tmp/values"
+  # A rule held as data in the values: lapilli has written it already.
+  if [ "$(jq -r 'has("content")' "$tmp/plan")" = true ]; then
+    jq -j '.content' "$tmp/plan" >"$tmp/values"
+    helm_checked
+    return
+  fi
   add=
   [ "$(jq -r '.added' "$tmp/plan")" != true ] || add=--add
   rc=0
   # shellcheck disable=SC2086 # --add or nothing
-  command lapilli edit-values --kind "$(jq -r '.kind' "$tmp/plan")" $add "$tmp/values" "$(jq -r '.key' "$tmp/plan")" \
+  rendering edit-values --kind "$(jq -r '.kind' "$tmp/plan")" $add "$tmp/values" "$(jq -r '.key' "$tmp/plan")" \
     "$(jq -r '.value' "$tmp/plan")" >"$tmp/why" || rc=$?
   case $rc in
     0) ;;
     3) refused "$tmp/why"; return 1 ;;
     *) failed=1; return 1 ;;
   esac
+  helm_checked
+}
+
+# helm_checked renders with $tmp/values as $vfile and holds it to what
+# renders without.
+helm_checked() {
   render_with "$vfile" "$tmp/values" || { failed=1; return 1; }
   rc=0
-  command lapilli rendered check --input "$tmp/input" >"$tmp/check" || rc=$?
+  rendering rendered check --input "$tmp/input" >"$tmp/check" || rc=$?
   case $rc in
     0) ;;
     3) refused "$tmp/check"; return 1 ;;
@@ -935,7 +993,7 @@ helm_change() {
 # field is tried, and the one the build takes, alone, is written.
 kustomize_change() {
   rc=0
-  command lapilli rendered places --input "$tmp/input" >"$tmp/places" || rc=$?
+  rendering rendered places --input "$tmp/input" >"$tmp/places" || rc=$?
   case $rc in
     0) ;;
     3) refused "$tmp/places"; return 1 ;;
@@ -954,7 +1012,7 @@ kustomize_change() {
     jq -j ".candidates[$k].content" "$tmp/places" >"$tmp/place"
     render_with "$vfile" "$tmp/place" || { failed=1; return 1; }
     rc=0
-    command lapilli rendered check --input "$tmp/input" >"$tmp/check.one" || rc=$?
+    rendering rendered check --input "$tmp/input" >"$tmp/check.one" || rc=$?
     case $rc in
       0)
         passed=$((passed + 1))
@@ -985,7 +1043,17 @@ kustomize_change() {
 # renders without, and opens its pull request.
 render_change() {
   git -C "$work" checkout --quiet "$BASE"
-  prepare_render || { failed=1; return 0; }
+  rp=0
+  prepare_render || rp=$?
+  case $rp in
+    0) ;;
+    2)
+      printf '%s' "the repository, as RENDER would read it, holds a symbolic link, which could lead to any file the job can read: nothing is rendered (the job's log says where)" >"$tmp/why"
+      refused "$tmp/why"
+      return 0
+      ;;
+    *) failed=1; return 0 ;;
+  esac
   input "$tmp/input" || { failed=1; return 0; }
   if [ -n "$kustomize" ]; then
     kustomize_change || return 0
