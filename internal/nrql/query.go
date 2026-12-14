@@ -305,21 +305,30 @@ func (q *Query) readFacets(body []token) error {
 	return nil
 }
 
-// attribute is the name of a facet that is an attribute as written, "host"
-// or tags.`team`; "" for anything else, a function or a string.
+// attribute is the name of a facet that is an attribute as written, "host",
+// or a tag's key in any quoting (tags.team, tags.`team`, `tags`.`team`); ""
+// for anything else, a function or a string.
 func attribute(expr []token) string {
 	var b strings.Builder
+	name := true // whether a name comes next
 	for i, t := range expr {
-		switch {
-		case i%2 == 0 && (t.kind == word || t.kind == quoted):
-		case i%2 == 1 && t.kind == punct && (t.s == "." || t.s == ":") && i+1 < len(expr):
-		default:
-			return ""
-		}
 		if i > 0 && t.space {
 			return ""
 		}
+		switch {
+		case name && (t.kind == word || t.kind == quoted):
+			// The lexer reads the dot with the word before it, so of
+			// tags.`team` the key comes straight after "tags.".
+			name = t.kind == word && strings.HasSuffix(t.s, ".")
+		case !name && t.kind == punct && (t.s == "." || t.s == ":"):
+			name = true
+		default:
+			return ""
+		}
 		b.WriteString(t.name())
+	}
+	if name {
+		return ""
 	}
 	return b.String()
 }

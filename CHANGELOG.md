@@ -250,7 +250,8 @@
   in the report** (affected: 0.76.1). A facet that was not a plain attribute
   and had no `AS` (`cases(WHERE …)`, `if(…)`, `capture(…)`) named a label by
   the expression as written, and `--redact` keeps labels' names. Such a
-  label is now `facet_1`, `facet_2`, by its place in `FACET`. A redacted
+  label is now `facet_1`, `facet_2`, by its place in `FACET`, so an
+  expression facet's label changes; an attribute's or a tag's doesn't. A redacted
   `--json` report of such a condition already shown outside is worth reading
   again.
 - **A file of New Relic conditions sharing a name took time growing with the
