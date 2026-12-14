@@ -34,7 +34,9 @@ Around `CheckoutGrafanaBusy`'s change
 The grid is a cross, not every pair: the rule's own "for" with each number, the others held, and its own numbers with each "for".
 
 1. `$B > 0.8` as it is: 8 others, from 0.64 to 0.96
-2. `$B < 0.97` as it is: 8 others, from 0.78 to 1.16
+2. `$B < 0.97` as it is: 8 others, from 0.81 to 1.16
+
+Held: `$B < 0.97`, numbers past the range's other end aren't tried.
 
 Each pair is a replay of its own: 23 replays. The whole grid, every number with every "for", is 103 replays.
 

@@ -97,6 +97,83 @@ func Comparisons(e Expr) []Cmp {
 	return out
 }
 
+// A RangeEnd is what a comparison is an end of a range with: the numbers of
+// the other ends, and whether it is the lower one.
+type RangeEnd struct {
+	Others []float64
+	Lower  bool
+}
+
+// RangeEnds are the comparisons of a condition, by their place among
+// Comparisons, that are ends of a range: comparisons of one value, one above
+// and one below, joined by && (inside the range) or || (outside it), the
+// lower number not past the upper.
+func RangeEnds(e Expr) map[int]RangeEnd {
+	type leaf struct {
+		at    int
+		value string
+		above bool
+		n     float64
+	}
+	out, at := map[int]RangeEnd{}, 0
+	// Each run of one of && and || is gathered whole, its comparisons counted
+	// in the order Comparisons has them.
+	var walk func(e Expr)
+	walk = func(e Expr) {
+		if _, _, _, ok := Compared(e); ok {
+			at++
+			return
+		}
+		top, ok := e.(binary)
+		if !ok || top.op != "&&" && top.op != "||" {
+			return
+		}
+		var leaves []leaf
+		var chain func(e Expr)
+		chain = func(e Expr) {
+			if v, op, n, ok := Compared(e); ok {
+				leaves = append(leaves, leaf{at, Format(v), op == ">" || op == ">=", n})
+				at++
+				return
+			}
+			if b, ok := e.(binary); ok && b.op == top.op {
+				chain(b.l)
+				chain(b.r)
+				return
+			}
+			walk(e)
+		}
+		chain(top.l)
+		chain(top.r)
+		byValue := map[string][]leaf{}
+		for _, l := range leaves {
+			byValue[l.value] = append(byValue[l.value], l)
+		}
+		for _, l := range leaves {
+			for _, o := range byValue[l.value] {
+				if o.above == l.above {
+					continue
+				}
+				// Inside a range the lower end is the one the value is
+				// above; outside, the one it is below.
+				lower := l.above == (top.op == "&&")
+				lo, hi := l.n, o.n
+				if !lower {
+					lo, hi = hi, lo
+				}
+				if lo > hi {
+					continue
+				}
+				end := out[l.at]
+				end.Lower, end.Others = lower, append(end.Others, o.n)
+				out[l.at] = end
+			}
+		}
+	}
+	walk(e)
+	return out
+}
+
 // Decided reports whether a condition holds, for each series, only where
 // its comparisons (Comparisons) let it: a comparison; of && one side so at
 // least, as the other only holds it back; of || both, as either holds it.

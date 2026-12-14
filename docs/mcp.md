@@ -138,7 +138,9 @@ numbers has each moved alone (`numbers`, and `moves` on each row). With fewer th
 pairs catch is too few to go by. It picks nothing: an agent proposes a pair
 with `propose`, for a person to approve. One comparison runs at a time, with
 `compare`'s, a sweep is one of the tries an hour as `incident` is, and a
-sweep that runs past `--timeout`, or 90 seconds, is refused.
+sweep that runs past `--timeout`, or 90 seconds, is refused. A Grafana
+rule's sweep takes 50 replays at most, and out of time answers the rows judged
+so far; `left_out` counts the pairs not tried either way.
 
 Nothing an agent asks for changes anything: `compare`, `incident`, `sweep` and
 `test_expectation` replay and keep nothing, and each is a try. So is `propose_expectation`, which replays too. Tries are counted, and so is the time they hold the comparison: an agent whose backtests have held it for 15 minutes in the last hour, counted apart from the person it acts for and from every other agent, waits until they have not. A request refused for what it is given, or because another comparison is running, is not a try. With `--mcp-propose editors`

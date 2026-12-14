@@ -764,13 +764,13 @@ func reportForPullRequest(c *verdict.Comparison) ([]byte, error) {
 			}
 		}
 		for _, x := range sweeps {
-			keep(x, "rule", "from", "to", "check_from", "number_swept", "why_not", "op", "grid", "numbers", "held", "replays", "grid_replays", "rows", "left_out")
+			keep(x, "rule", "from", "to", "check_from", "number_swept", "why_not", "op", "grid", "numbers", "numbers_more", "held", "held_more", "replays", "grid_replays", "rows", "left_out")
 			sw, _ := x.(map[string]any)
 			// What a condition with several numbers compares, and what it
 			// holds, are the rule's own, as its numbers are.
 			nums, _ := sw["numbers"].([]any)
 			for _, y := range nums {
-				keep(y, "of", "op", "value", "bound", "why_not")
+				keep(y, "of", "op", "value", "bound", "place", "why_not")
 			}
 			held, _ := sw["held"].([]any)
 			for _, y := range held {
@@ -778,8 +778,12 @@ func reportForPullRequest(c *verdict.Comparison) ([]byte, error) {
 			}
 			rows, _ := sw["rows"].([]any)
 			for _, y := range rows {
-				keep(y, "number", "moves", "numbers", "for_ns", "now", "before", "on_front", "chosen", "checked", "checked_vs_now")
+				keep(y, "number", "moves", "changed", "for_ns", "now", "before", "on_front", "chosen", "checked", "checked_vs_now")
 				row, _ := y.(map[string]any)
+				changed, _ := row["changed"].([]any)
+				for _, z := range changed {
+					keep(z, "number", "value")
+				}
 				for _, part := range []string{"chosen", "checked"} {
 					keep(row[part], "firings", "black", "no_record", "caught", "delay_ns")
 				}

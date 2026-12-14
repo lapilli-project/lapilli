@@ -413,11 +413,12 @@ backtest takes (to now less `--settle`, or since the runs began; a Grafana
 rule's as a cross of its own `for` with each number and its own numbers with
 each `for`, said so on the tab with the replays it took; a box beside "Sweep
 it" asks for every number with every `for`, and a condition with several
-numbers has each moved alone), each pair judged against the ledger's incidents, the record around them and what people
+numbers has each moved alone; 50 replays at most), each pair judged against the ledger's incidents, the record around them and what people
 said of its firings, with the last 7 days kept apart. One comparison runs at a
 time, as for a proposal's backtest: asking while another runs is told to try
 again in a minute, and a sweep that runs past `--timeout`, or 90 seconds (the
-page has two minutes to answer), is refused. The
+page has two minutes to answer), is refused, or, of a Grafana rule, answers
+the rows judged so far and says how many pairs were left out. The
 answer shows the rows no other beats, the rule as it is first, each with its
 firings, black stones, the incidents about the rule it caught of how many and
 how soon, and whether it holds, is the same or is worse on the last 7 days; and

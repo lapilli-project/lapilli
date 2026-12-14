@@ -79,7 +79,8 @@ retro.
   and the page has two minutes to answer). A rule serve doesn't replay, or
   can't, is said, as on its page. A Grafana rule's page has a box for every
   number with every `for` ([backtestcases.md](backtestcases.md), "Grafana's
-  grid"); MCP's `sweep` takes `grid`.
+  grid"); MCP's `sweep` takes `grid`. Both hold a Grafana rule's sweep to 50
+  replays and answer what was judged when time runs out.
 - The tab shows the rows `SweepReport.Front` gives, the rule as it is
   first, each with its firings, black stones, incidents about the rule
   caught of how many, the median delay, and on the last 7 days whether it

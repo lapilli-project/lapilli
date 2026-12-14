@@ -1,7 +1,9 @@
 package replay
 
 import (
+	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -122,8 +124,8 @@ func withBefore(in verdict.SweepInput, numbers []float64, fors []time.Duration) 
 func grafanaSweep(ctx context.Context, h History, in verdict.SweepInput, step time.Duration) (*verdict.SweepReport, error) {
 	r := in.Rule
 	fors := SweepFors(r, step)
-	nums, held := verdict.SweepNumbers(r)
-	in.Held = held
+	nums, held, more := verdict.SweepNumbers(r)
+	in.Held, in.HeldMore = held, more
 	// The numbers tried for each, its own among them; one list, of the one
 	// number (or of none), for a condition that has one.
 	var lists [][]float64
@@ -229,18 +231,33 @@ func grafanaSweep(ctx context.Context, h History, in verdict.SweepInput, step ti
 			in.Cross, in.GridReplays = false, 0
 		}
 	}
-	if in.MaxPairs > 0 && len(in.Runs) > in.MaxPairs {
+	// What is nearest the rule as it is: the pairs kept where there is room
+	// for only some, and those replayed first where time may run out.
+	rank := func() []int {
 		if nums == nil {
-			in.Runs, in.LeftOut = nearestPairs(in, lists[0], fors, in.Bound != nil)
-		} else {
-			in.Runs, in.LeftOut = nearestSeveral(in, lists, fors)
+			must, steps := pairScore(in, lists[0], in.Bound != nil)
+			return ranked(in, must, steps, nil, fors)
 		}
+		must, steps, unchanged := severalScore(in, lists)
+		return ranked(in, must, steps, unchanged, fors)
+	}
+	if in.MaxPairs > 0 && len(in.Runs) > in.MaxPairs {
+		in.Runs, in.LeftOut = nearest(in, rank())
 	}
 	in.Replays = len(in.Runs)
+	order := make([]int, len(in.Runs))
+	for i := range order {
+		order[i] = i
+	}
+	if in.Partial {
+		order = rank()
+	}
 	bs := r.Bounds()
 	judge := verdict.NewSweepJudge(in)
 	from, to := in.Options.From, in.Options.To
-	for k, run := range in.Runs {
+	asItIs := false
+	for _, k := range order {
+		run := in.Runs[k]
 		rd := r
 		switch {
 		case nums != nil:
@@ -256,10 +273,21 @@ func grafanaSweep(ctx context.Context, h History, in verdict.SweepInput, step ti
 		}
 		rd.For = run.For
 		ran, fs := Run(ctx, h, []Version{{Rules: []rules.Rule{rd}}}, from, to, step, 1)
-		if err := ctx.Err(); err != nil {
+		finished := len(ran) == 1 && ran[0].Unsupported == ""
+		// Out of time: with in.Partial the rows judged so far are the
+		// answer, when the rule as it is, replayed first, is among them.
+		late := errors.Is(ctx.Err(), context.DeadlineExceeded) || len(ran) == 1 && ran[0].Unsupported == Unfinished
+		if in.Partial && late && !finished {
+			if !asItIs {
+				return nil, context.DeadlineExceeded
+			}
+			judge.LeaveOut()
+			break
+		}
+		if err := ctx.Err(); err != nil && !(in.Partial && late) {
 			return nil, err
 		}
-		if len(ran) != 1 || ran[0].Unsupported != "" {
+		if !finished {
 			why := "it wasn't replayed"
 			if len(ran) == 1 {
 				why = ran[0].Unsupported
@@ -267,15 +295,18 @@ func grafanaSweep(ctx context.Context, h History, in verdict.SweepInput, step ti
 			return nil, fmt.Errorf("the rule can't be replayed with a \"for\" of %s: %s", run.For, why)
 		}
 		judge.AddRun(k, fs)
+		asItIs = true
 	}
 	return judge.Report(), nil
 }
 
-// nearestSeveral is nearestPairs for a condition with several numbers, each
-// number's steps counted among its own list.
-func nearestSeveral(in verdict.SweepInput, lists [][]float64, fors []time.Duration) ([]verdict.SweepRun, int) {
+// severalScore is pairScore for a condition with several numbers, each
+// number's steps counted among its own list. unchanged is 0 for a pair that
+// moves a number the change moved, and 1 for another, so that what room there
+// is goes to the changed number first.
+func severalScore(in verdict.SweepInput, lists [][]float64) (must func(verdict.SweepRun) bool, steps, unchanged func(verdict.SweepRun) int) {
 	own := func(i int) float64 { return in.Numbers[i].Value }
-	steps := func(run verdict.SweepRun) int {
+	steps = func(run verdict.SweepRun) int {
 		n := 0
 		for i, v := range run.Numbers {
 			if v != own(i) {
@@ -284,12 +315,42 @@ func nearestSeveral(in verdict.SweepInput, lists [][]float64, fors []time.Durati
 		}
 		return n
 	}
-	must := func(run verdict.SweepRun) bool {
+	must = func(run verdict.SweepRun) bool {
 		now := run.For == in.Rule.For && steps(run) == 0
 		b := in.Before
 		return now || b != nil && run.For == b.For && slices.Equal(run.Numbers, in.BeforeNumbers)
 	}
-	return nearest(in, must, steps, fors)
+	unchanged = func(run verdict.SweepRun) int {
+		for i, v := range run.Numbers {
+			if in.Before != nil && v != own(i) && in.BeforeNumbers[i] != own(i) {
+				return 0
+			}
+		}
+		return 1
+	}
+	return must, steps, unchanged
+}
+
+// pairScore says of a pair whether it is always kept, the rule as it is and
+// in.Before, and how many steps of the number it is from the rule's own among
+// the numbers.
+func pairScore(in verdict.SweepInput, numbers []float64, swept bool) (must func(verdict.SweepRun) bool, steps func(verdict.SweepRun) int) {
+	nowN := 0
+	if swept && in.Bound != nil {
+		nowN = slices.Index(numbers, in.Bound.Value)
+	}
+	must = func(run verdict.SweepRun) bool {
+		own := run.For == in.Rule.For && (!swept || in.Bound == nil || run.Number == in.Bound.Value)
+		before := in.Before != nil && run.For == in.Before.For && (!swept || run.Number == in.Before.Number)
+		return own || before
+	}
+	steps = func(run verdict.SweepRun) int {
+		if !swept {
+			return 0
+		}
+		return abs(slices.Index(numbers, run.Number) - nowN)
+	}
+	return must, steps
 }
 
 // nearestPairs are the in.MaxPairs pairs of in.Runs nearest the rule as it
@@ -298,60 +359,44 @@ func nearestSeveral(in verdict.SweepInput, lists [][]float64, fors []time.Durati
 // is and in.Before always among them; in the order of in.Runs. left is how
 // many it left out. numbers and fors are those tried, in order.
 func nearestPairs(in verdict.SweepInput, numbers []float64, fors []time.Duration, swept bool) (kept []verdict.SweepRun, left int) {
-	nowN := 0
-	if swept && in.Bound != nil {
-		nowN = slices.Index(numbers, in.Bound.Value)
-	}
-	must := func(run verdict.SweepRun) bool {
-		own := run.For == in.Rule.For && (!swept || in.Bound == nil || run.Number == in.Bound.Value)
-		before := in.Before != nil && run.For == in.Before.For && (!swept || run.Number == in.Before.Number)
-		return own || before
-	}
-	steps := func(run verdict.SweepRun) int {
-		if !swept {
-			return 0
-		}
-		return abs(slices.Index(numbers, run.Number) - nowN)
-	}
-	return nearest(in, must, steps, fors)
+	must, steps := pairScore(in, numbers, swept)
+	return nearest(in, ranked(in, must, steps, nil, fors))
 }
 
-// nearest keeps the pairs that must be and, of the rest, those fewest steps
-// of the number and then of the "for" from the rule's.
-func nearest(in verdict.SweepInput, must func(verdict.SweepRun) bool, steps func(verdict.SweepRun) int, fors []time.Duration) (kept []verdict.SweepRun, left int) {
+// ranked are the places of in.Runs, those that must be first and then by the
+// fewest steps of the number, by tie, when given, and by the fewest steps of
+// the "for" from the rule's.
+func ranked(in verdict.SweepInput, must func(verdict.SweepRun) bool, steps, tie func(verdict.SweepRun) int, fors []time.Duration) []int {
 	nowF := slices.Index(fors, in.Rule.For)
-	type scored struct {
-		run          verdict.SweepRun
-		number, step int
-		at           int
-	}
-	var all []scored
+	type scored struct{ first, number, tie, step, at int }
+	all := make([]scored, len(in.Runs))
 	for i, run := range in.Runs {
-		all = append(all, scored{run, steps(run), abs(slices.Index(fors, run.For) - nowF), i})
-	}
-	var rest []scored
-	room := in.MaxPairs
-	pick := map[int]bool{}
-	for _, x := range all {
-		if must(x.run) {
-			pick[x.at] = true
-			room--
-		} else {
-			rest = append(rest, x)
+		x := scored{first: 1, number: steps(run), step: abs(slices.Index(fors, run.For) - nowF), at: i}
+		if must(run) {
+			x.first = 0
 		}
-	}
-	slices.SortStableFunc(rest, func(a, b scored) int {
-		if a.number != b.number {
-			return a.number - b.number
+		if tie != nil {
+			x.tie = tie(run)
 		}
-		return a.step - b.step
+		all[i] = x
+	}
+	slices.SortStableFunc(all, func(a, b scored) int {
+		return cmp.Or(a.first-b.first, a.number-b.number, a.tie-b.tie, a.step-b.step)
 	})
-	for _, x := range rest {
-		if room <= 0 {
-			break
-		}
-		pick[x.at] = true
-		room--
+	out := make([]int, len(all))
+	for i, x := range all {
+		out[i] = x.at
+	}
+	return out
+}
+
+// nearest are the in.MaxPairs first of in.Runs as order ranks them, in the
+// order of in.Runs; left is how many it left out. Those that must be are
+// ranked first, and callers give room for two at least.
+func nearest(in verdict.SweepInput, order []int) (kept []verdict.SweepRun, left int) {
+	pick := map[int]bool{}
+	for _, at := range order[:min(in.MaxPairs, len(order))] {
+		pick[at] = true
 	}
 	for i, run := range in.Runs {
 		if pick[i] {

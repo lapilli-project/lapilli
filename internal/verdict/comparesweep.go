@@ -135,7 +135,7 @@ func tuningSeveral(b, a rules.Rule, same bool) (Tuning, bool) {
 	if len(now) != len(was) {
 		return Tuning{}, false
 	}
-	nums, _ := SweepNumbers(a)
+	nums, _, _ := SweepNumbers(a)
 	t := Tuning{Rule: a, Before: SweepPair{For: b.For}}
 	old, changed := map[int]float64{}, false
 	for i, x := range now {

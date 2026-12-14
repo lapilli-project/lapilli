@@ -10,8 +10,12 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
+	"lapilli.dev/internal/prom"
+	"lapilli.dev/internal/replay"
 	"lapilli.dev/internal/verdict"
 )
 
@@ -65,8 +69,11 @@ func TestSweepGrafanaGrid(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if cross.Grid != "cross" || grid.Grid != "" || cross.GridReplays != grid.Replays || grid.Replays != len(grid.Rows) || len(grid.Rows) <= len(cross.Rows) {
-			t.Errorf("%s: %d rows of the cross (%d replays, the grid %d), %d of the grid (%d)", name, len(cross.Rows), cross.Replays, cross.GridReplays, len(grid.Rows), grid.Replays)
+		// Every pair is held to what a backtest replays, the rest counted; the
+		// cross is within it.
+		if cross.Grid != "cross" || grid.Grid != "" || cross.LeftOut != 0 || cross.Replays != len(cross.Rows) || len(grid.Rows) != backtestRules ||
+			grid.Replays != backtestRules || grid.LeftOut != cross.GridReplays-backtestRules {
+			t.Errorf("%s: %d rows of the cross (%d replays, the grid %d), %d of the grid (%d, %d left out)", name, len(cross.Rows), cross.Replays, cross.GridReplays, len(grid.Rows), grid.Replays, grid.LeftOut)
 		}
 	}
 
@@ -103,6 +110,9 @@ func TestSweepGrafanaGrid(t *testing.T) {
 				if !strings.Contains(body, want) {
 					t.Errorf("no %q in the answer:\n%s", want, body[strings.Index(body, `id="sweep-rows"`):])
 				}
+			}
+			if left := strings.Contains(body, "pairs weren&#39;t tried"); left != (form.Get("grid") != "") {
+				t.Errorf("a grid asked %q said pairs left out %v", form.Get("grid"), left)
 			}
 			if cross := strings.Contains(body, "The grid is a cross"); cross != (form.Get("grid") == "") {
 				t.Errorf("a grid asked %q said a cross %v", form.Get("grid"), cross)
@@ -149,11 +159,45 @@ func TestSweepGrafanaGrid(t *testing.T) {
 	if failed, text := call(t, cs, "sweep", map[string]any{"rule": "GrafanaTwo", "grid": true}, &grid); failed {
 		t.Fatal(text)
 	}
-	if len(cross.Numbers) != 2 || cross.Grid != "cross" || grid.Grid != "" || len(grid.Rows) != cross.GridReplays {
+	if len(cross.Numbers) != 2 || cross.Grid != "cross" || grid.Grid != "" || len(grid.Rows) != backtestRules || grid.LeftOut != cross.GridReplays-backtestRules {
 		t.Errorf("MCP: %+v\n%+v", cross, grid)
 	}
 	if failed, text := call(t, cs, "compare", map[string]any{"rules": grafanaSwept("0.6", "$B > 0.5"), "sweep_grid": true}, &struct{}{}); !failed || !strings.Contains(text, "sweep_grid goes with sweep") {
 		t.Errorf("sweep_grid without sweep: %v %s", failed, text)
+	}
+}
+
+// spentAfter answers as h does until it has answered left times, and then as
+// a history whose next request would end past the deadline.
+type spentAfter struct {
+	replay.History
+	mu   sync.Mutex
+	left int
+}
+
+func (h *spentAfter) QueryRange(ctx context.Context, expr string, start, end time.Time, step time.Duration) ([]prom.Series, error) {
+	h.mu.Lock()
+	h.left--
+	spent := h.left < 0
+	h.mu.Unlock()
+	if spent {
+		return nil, prom.ErrPastDeadline
+	}
+	return h.History.QueryRange(ctx, expr, start, end, step)
+}
+
+// A page's and an agent's sweep of a Grafana rule that runs out of time
+// answers the rows it judged, the rest said as left out.
+func TestSweepGrafanaOutOfTime(t *testing.T) {
+	parallel(t)
+	s := grafanaSweepServer(t)
+	s.h = &spentAfter{History: s.h, left: 40}
+	rep, _, err := s.sweepRule(context.Background(), "GrafanaOne", false, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rep.Rows) == 0 || len(rep.Rows) >= backtestRules || rep.LeftOut == 0 || rep.Replays != len(rep.Rows) {
+		t.Errorf("%d rows, %d left out, %d replays", len(rep.Rows), rep.LeftOut, rep.Replays)
 	}
 }
 

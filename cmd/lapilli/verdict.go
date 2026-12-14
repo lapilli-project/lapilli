@@ -172,7 +172,7 @@ Before a change to the rules:
                       every "for" of a Grafana rule too, where without it the
                       rule's own "for" is tried with each number and its own
                       numbers with each "for": each pair is a replay of its
-                      own, up to 72 for one number, as the report says. A
+                      own, up to 81 for one number, as the report says. A
                       Prometheus or Loki rule's sweep tries every pair already
   --markdown          with --compare, the report as Markdown, to post on a
                       pull request or a merge request: under 64,000

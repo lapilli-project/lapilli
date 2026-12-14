@@ -109,8 +109,13 @@ stand-ins, not against real accounts.
   gone, and it still needs no script.
 - lapilli.dev is redesigned on the same tokens, in its four languages,
   with the report as its centre and the stones as its mark.
-- A sweep of a Grafana threshold with a recovery threshold no longer tries
-  numbers past it.
+- A Grafana rule whose condition has several numbers is swept by its numbers
+  too, which takes more replays than its `for` alone did (up to 41).
+- A sweep of a Grafana range or of a threshold with a recovery threshold no
+  longer tries numbers past the other end or the recovery threshold; the
+  numbers tried are spread over what is left.
+- A Grafana rule's sweep from serve's rule page or MCP takes 50 replays at
+  most, and out of time shows the rows judged so far.
 
 ## [0.76.0] - 2026-12-12
 

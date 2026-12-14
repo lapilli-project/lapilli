@@ -157,7 +157,7 @@ compares more than one number, its values can't be read, its number is on the
 right of `unless`, or its number is 0.
 
 `--sweep-grid` tries every number with every `for` of a Grafana rule too,
-up to 9 numbers and 8 `for`s, 72 replays. The report says how many replays
+up to 9 numbers and 9 `for`s, 81 replays. The report says how many replays
 the sweep took (`replays` in the JSON) and, of a cross, how many the whole
 grid would (`grid_replays`).
 
@@ -167,13 +167,17 @@ conditions. Each number is tried around its own with the others held as they
 are, beside the `for`; numbers are not tried together. The report lists them,
 and each row names the number it moves (`$B > 0.85`, or `avg(A) > 0.85`).
 In the JSON, `numbers` lists them (`of`, `op`, `value`, `bound` as a proposal
-names it, and `why_not` for one that isn't moved), each row has `numbers`,
-the value of each, and `moves`, the one it moved, from 1. The first 4
-numbers of a condition are moved. A part that has no number of its own to
+names it, `place` in the condition, and `why_not` for one that isn't moved),
+and each row has `number`, its value, and `moves`, which in `numbers` it
+moved, from 1; a row that moves more than one, the rule before a change, has
+`changed`. 4 numbers of a condition are moved; of the others, and of the parts
+held, 4 are named and the rest counted (`numbers_more`, `held_more`). A part that has no number of its own to
 move is listed as held, with why (`held`): a comparison with a value worked
 out (`$B > $C`), one under `!` or inside arithmetic, or a ref of an earlier
-step that compares. A range's end isn't tried past its other end, and a
-threshold with a recovery threshold isn't tried past it.
+step that compares. A range's end isn't tried past its other end, whether the
+range is a threshold's, a classic condition's or comparisons of one value
+joined by `&&` or `||`, and a threshold with a recovery threshold isn't tried
+past it; the numbers tried are then spread over what is left.
 
 Each pair of a number and a `for` is judged on its own, against every
 incident: its firings, black stones, firings with no record, the incidents

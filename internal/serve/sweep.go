@@ -24,6 +24,11 @@ import (
 // lapilli verdict --sweep says it.
 const sweepFew = 5
 
+// sweepReplaysMost is the most replays a Grafana rule's sweep asked for on a
+// page or over MCP takes: as many rules as a backtest through the port
+// replays.
+const sweepReplaysMost = backtestRules
+
 // sweepTimeout is what a sweep that ran past --timeout, or tryWithin, is
 // refused with. A sweep holds the one comparison and the heavy turn, and the
 // page that asked has two minutes to answer: it is given what a try is, not
@@ -77,7 +82,14 @@ func (s *Server) sweepRule(ctx context.Context, name string, wait, grid bool) (*
 	o.SomeRules = true
 	rctx, cancel := context.WithTimeout(s.askedFor(ctx), min(s.cfg.Timeout, tryWithin))
 	defer cancel()
-	rep, err := replay.SweepRule(rctx, s.h, verdict.SweepInput{Rule: one[0], Incidents: incs, Options: o, Grid: grid}, s.cfg.Step)
+	in := verdict.SweepInput{Rule: one[0], Incidents: incs, Options: o, Grid: grid}
+	// A Grafana rule's pairs are a replay each: held to as many as a
+	// backtest through the port replays, and, out of time, shown as far as
+	// they got.
+	if one[0].Graph != nil {
+		in.MaxPairs, in.Partial = sweepReplaysMost, true
+	}
+	rep, err := replay.SweepRule(rctx, s.h, in, s.cfg.Step)
 	switch {
 	case err == nil:
 		return rep, one[0], nil
@@ -113,6 +125,9 @@ type sweepView struct {
 	// Replays is how many replays a Grafana rule's pairs took, GridReplays
 	// how many every pair would.
 	Replays, GridReplays int
+	// LeftOut is how many pairs weren't tried, HeldMore and NumbersMore how
+	// many parts and numbers aren't named.
+	LeftOut, HeldMore, NumbersMore int
 	// About is how many incidents are about the rule on the days chosen on;
 	// Few says it is too few to go by.
 	About int
@@ -165,6 +180,7 @@ func sweepViewOf(rep *verdict.SweepReport, r rules.Rule) *sweepView {
 	}
 	v.Few = v.About < sweepFew
 	v.Held, v.Replays, v.GridReplays = rep.Held, rep.Replays, rep.GridReplays
+	v.LeftOut, v.HeldMore, v.NumbersMore = rep.LeftOut, rep.HeldMore, rep.NumbersMore
 	for i, n := range rep.Numbers {
 		x := sweepNumberView{Label: rep.Label(i, n.Value), WhyNot: n.WhyNot}
 		var ns []float64

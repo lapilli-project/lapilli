@@ -946,7 +946,13 @@ const sweepMost = 4
 // the furthest included, and up to four on the other side, as far in the
 // same steps; from the one that holds most to the one that holds least,
 // each once and each a finite number. Nil for a bound whose number is 0.
-func (b Bound) Sweep() []float64 {
+func (b Bound) Sweep() []float64 { return b.SweepWithin(math.Inf(-1), math.Inf(1)) }
+
+// SweepWithin is Sweep of the numbers above lo and below hi, b's own
+// whatever they are: on a side where a limit leaves fewer steps than b's
+// Steps, the picks are spread over those left, so that the numbers next to
+// the limit are tried.
+func (b Bound) SweepWithin(lo, hi float64) []float64 {
 	if b.Value == 0 {
 		return nil
 	}
@@ -954,17 +960,27 @@ func (b Bound) Sweep() []float64 {
 	n := len(steps)
 	at, x := b.grid(b.Value)
 	out := []float64{b.Value}
-	m := min(sweepMost, n)
-	for i := 1; i <= m; i++ {
-		// The i-th of m evenly spread picks of the n steps, the last of
-		// them the furthest; the other side goes as many steps the other
-		// way, from the first round number past b's own.
-		j := (i*n+m-1)/m - 1
-		out = append(out, steps[j])
+	// Each side's numbers j steps from b's own: the side that holds more is
+	// its Steps, and the other goes as many steps the other way, from the
+	// first round number past b's own.
+	more := func(j int) float64 { return steps[j] }
+	less := func(j int) float64 {
 		if b.Lowers() {
-			out = append(out, at(math.Floor(x)+1+float64(j)))
-		} else {
-			out = append(out, at(math.Ceil(x)-1-float64(j)))
+			return at(math.Floor(x) + 1 + float64(j))
+		}
+		return at(math.Ceil(x) - 1 - float64(j))
+	}
+	for _, side := range []func(int) float64{more, less} {
+		var in []float64
+		for j := range n {
+			if v := side(j); v > lo && v < hi {
+				in = append(in, v)
+			}
+		}
+		// The i-th of m evenly spread picks, the last of them the furthest.
+		m := min(sweepMost, len(in))
+		for i := 1; i <= m; i++ {
+			out = append(out, in[(i*len(in)+m-1)/m-1])
 		}
 	}
 	// Past the largest number a float holds the round numbers are infinite or
@@ -1073,6 +1089,24 @@ func (r Rule) BoundOf(b Bound) string {
 	return ""
 }
 
+// Ends are the other ends of the range b, one of a Grafana rule's Bounds, is
+// an end of, and whether b is the lower: a threshold's or a classic
+// condition's range, or, of a math condition, comparisons of one value that
+// && or || join into a range. None when b isn't an end of one.
+func (r Rule) Ends(b Bound) (others []float64, lower bool) {
+	if b.Rest != nil {
+		return []float64{b.Rest.Value}, b.Above() != b.Either
+	}
+	if r.Graph == nil {
+		return nil, false
+	}
+	if st := r.Graph.Steps[r.Graph.Cond]; st.Math != nil {
+		e := sse.RangeEnds(st.Math)[b.At]
+		return e.Others, e.Lower
+	}
+	return nil, false
+}
+
 // Why a part of a Grafana rule's condition isn't a number a sweep moves.
 const (
 	HeldWorkedOut = "it compares with a value worked out, not with a number written there"
@@ -1087,7 +1121,6 @@ type Held struct{ Of, Why string }
 // Held are the parts of a math condition joined by && and || that have no
 // number of their own to move: a comparison with a value worked out, one
 // under ! or inside arithmetic, or a ref of an earlier step that compares.
-// Four at most.
 func (r Rule) Held() []Held {
 	if r.Graph == nil || r.Unsupported != "" {
 		return nil
@@ -1110,5 +1143,5 @@ func (r Rule) Held() []Held {
 		}
 		out = append(out, Held{short(sse.Format(o.Expr)), why})
 	}
-	return out[:min(len(out), 4)]
+	return out
 }

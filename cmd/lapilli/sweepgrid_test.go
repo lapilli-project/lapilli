@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"flag"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -125,6 +126,8 @@ type sweptJSON struct {
 		Bound  int     `json:"bound"`
 		WhyNot string  `json:"why_not"`
 	} `json:"numbers"`
+	NumbersMore int `json:"numbers_more"`
+	HeldMore    int `json:"held_more"`
 	Held []struct {
 		Of  string `json:"of"`
 		Why string `json:"why"`
@@ -132,7 +135,7 @@ type sweptJSON struct {
 	Rows []struct {
 		Number  float64   `json:"number"`
 		Moves   int       `json:"moves"`
-		Numbers []float64 `json:"numbers"`
+		Numbers []float64 `json:"numbers"` // no row has it
 		ForNS   int64     `json:"for_ns"`
 		Now     bool      `json:"now"`
 		Chosen  struct {
@@ -179,7 +182,7 @@ func TestSweepGrafanaPairs(t *testing.T) {
 		for _, r := range cross.Rows {
 			found := false
 			for _, g := range grid.Rows {
-				if g.ForNS == r.ForNS && g.Number == r.Number && slices.Equal(g.Numbers, r.Numbers) {
+				if g.ForNS == r.ForNS && g.Number == r.Number && g.Moves == r.Moves {
 					found = g.Chosen == r.Chosen
 				}
 			}
@@ -196,17 +199,8 @@ func TestSweepGrafanaPairs(t *testing.T) {
 				if r.Now {
 					now++
 				}
-				differ := 0
-				for i, v := range r.Numbers {
-					if v != got.Numbers[i].Value {
-						differ++
-						if r.Moves != i+1 || r.Number != v {
-							t.Errorf("%s: the row moves %d to %v: %+v", c.name, i+1, v, r)
-						}
-					}
-				}
-				if differ > 1 || differ == 0 && r.Moves != 0 {
-					t.Errorf("%s: a row with %d numbers moved: %+v", c.name, differ, r)
+				if r.Numbers != nil || r.Moves < 0 || r.Moves > len(got.Numbers) || (r.Moves == 0) != (r.Number == 0) || r.Moves > 0 && r.Number == got.Numbers[r.Moves-1].Value {
+					t.Errorf("%s: a row moves %d to %v: %+v", c.name, r.Moves, r.Number, r)
 				}
 			}
 			if now != 1 {
@@ -222,20 +216,26 @@ func TestSweepGrafanaPairs(t *testing.T) {
 			t.Fatalf("held: %s", out)
 		}
 		for _, r := range got.Rows {
-			lo, hi := r.Numbers[0], r.Numbers[1]
+			lo, hi := got.Numbers[0].Value, got.Numbers[1].Value
+			switch r.Moves {
+			case 1:
+				lo = r.Number
+			case 2:
+				hi = r.Number
+			}
 			if (got.Numbers[0].Value < got.Numbers[1].Value) != (lo < hi) || lo == hi {
-				t.Errorf("a range's ends passed each other: %v %v", r.Numbers, got.Numbers)
+				t.Errorf("a range's ends passed each other: %+v %v", r, got.Numbers)
 			}
 		}
 	}
 
 	// A recovery threshold is held, and the number doesn't pass it.
 	got, out := sweep(thresholdCond("gt", "0.9", ", unloadEvaluator: {type: lt, params: [0.85]}"))
-	if len(got.Held) != 1 || got.Held[0].Of != "$B lt 0.85" {
+	if len(got.Held) != 1 || got.Held[0].Of != "$B < 0.85" {
 		t.Errorf("held: %s", out)
 	}
 	for _, r := range got.Rows {
-		if r.Number < 0.85 {
+		if r.Number != 0 && r.Number <= 0.85 {
 			t.Errorf("a number past the recovery threshold: %+v", r)
 		}
 	}
@@ -246,7 +246,7 @@ func TestSweepGrafanaPairs(t *testing.T) {
 	for _, n := range got.Numbers {
 		why = append(why, n.WhyNot)
 	}
-	want := []string{"its number is 0", "", "", "", "", "only the first 4 numbers of a condition are swept"}
+	want := []string{"its number is 0", "", "", "", "", "only 4 numbers of a condition are swept"}
 	if !slices.Equal(why, want) {
 		t.Errorf("why not: %q\n%s", why, out)
 	}
@@ -260,6 +260,39 @@ func TestSweepGrafanaPairs(t *testing.T) {
 	}
 	if got, _ = sweep(mathCond("$B > 0 || $B < 0")); got.NumberSwept || got.WhyNot != "none of its numbers can be moved alone" || got.Grid != "" || got.Replays != len(got.Rows) {
 		t.Errorf("no number to move: %+v", got)
+	}
+}
+
+// A condition of many comparisons is told in a few: the numbers moved and a
+// few of the rest, a few of the parts held, and no row has them all.
+func TestSweepGrafanaManyNumbers(t *testing.T) {
+	lapilli := sweepGrafanaRun(t)
+	var parts []string
+	for i := range 20 {
+		parts = append(parts, fmt.Sprintf("$B > 0.%d", 80+i))
+	}
+	for i := range 7 {
+		parts = append(parts, fmt.Sprintf("$B > $B - %d", i+1))
+	}
+	rules := write(t, "rules.yaml", grafanaLoad(mathCond(strings.Join(parts, " || ")), "5m"))
+	code, out, errs := lapilli("--rules", rules, "--sweep", "CheckoutGrafanaBusy", "--json")
+	var got sweptJSON
+	if err := json.Unmarshal([]byte(out), &got); code != 0 || err != nil {
+		t.Fatalf("exit %d %v\n%s", code, err, errs)
+	}
+	if len(got.Numbers) != 8 || got.NumbersMore != 12 || len(got.Held) != 4 || got.HeldMore != 3 || strings.Count(out, `"of": "$B",`) != 8 {
+		t.Errorf("%d numbers and %d more, %d held and %d more", len(got.Numbers), got.NumbersMore, len(got.Held), got.HeldMore)
+	}
+	for _, r := range got.Rows {
+		if r.Numbers != nil || r.Moves > 4 {
+			t.Fatalf("a row: %+v", r)
+		}
+	}
+	_, text, _ := lapilli("--rules", rules, "--sweep", "CheckoutGrafanaBusy")
+	for _, want := range []string{"Held: 3 more parts, not named.", "12 more numbers of the condition aren't swept, and not named."} {
+		if !strings.Contains(text, want) {
+			t.Errorf("no %q in\n%s", want, text)
+		}
 	}
 }
 

@@ -30,8 +30,9 @@ Around CheckoutGrafanaBusy's change
 Rows are chosen on the days before 2026-10-26 00:00; the last 7 days are kept apart, to see whether they hold.
 Numbers tried, each with the others held as they are:
   1. $B > 0.8 as it is: 8 others, from 0.64 to 0.96
-  2. $B < 0.97 as it is: 8 others, from 0.78 to 1.16
+  2. $B < 0.97 as it is: 8 others, from 0.81 to 1.16
 The grid is a cross, not every pair: the rule's own "for" with each number, the others held, and its own numbers with each "for".
+Held: $B < 0.97, numbers past the range's other end aren't tried.
 Each pair is a replay of its own: 23 replays. The whole grid, every number with every "for", is 103 replays.
 number               for   firings  black  no record  caught  delay  last 7: black  caught  vs the change
 $B > 0.84            10m   5        0      0          5 of 5  +10m   1              1 of 1  holds          ← better, holds

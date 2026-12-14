@@ -1050,7 +1050,7 @@ func (x *Redactor) Comparison(c *Comparison) *Comparison {
 			// several numbers is told by its place.
 			out.Sweeps[i].Numbers = slices.Clone(out.Sweeps[i].Numbers)
 			for k := range out.Sweeps[i].Numbers {
-				out.Sweeps[i].Numbers[k].Of = "number " + strconv.Itoa(k+1)
+				out.Sweeps[i].Numbers[k].Of = "number " + strconv.Itoa(out.Sweeps[i].Numbers[k].Place)
 			}
 			out.Sweeps[i].Held = slices.Clone(out.Sweeps[i].Held)
 			for k := range out.Sweeps[i].Held {
