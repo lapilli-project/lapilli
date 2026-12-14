@@ -1199,6 +1199,8 @@ An attacker's review of steps 1 and 2 changed these:
   the clone waits for that run, not for `POLL`.
 - Of a list page the fields the watch reads are kept, not the answer, and a
   round reads `MAX_PAGES` pages at most; past them the list isn't complete.
+  A page past 16 MiB at the smallest size is still skipped, one of the
+  repository's own with it, which the README says among the limits.
 - The one comment says the head last run: the watch keeps it by pull request
   and runs a head other than it again, whatever that head's statuses say (a
   head pushed back). The recipes' comment names its commit in its last line,

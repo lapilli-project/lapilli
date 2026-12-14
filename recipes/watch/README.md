@@ -236,6 +236,13 @@ pages are asked for in halves), forks' among them; past them the list isn't
 complete, which the log says, and the repository's own pull requests not
 read, the least lately updated, are not backtested until one is updated.
 
+One limit is left. Where a few pull requests newer than one of the
+repository's own make its page past 16 MiB even at the smallest size, that
+page is skipped, and the one of your own with it, until they are closed or
+it is updated. `MAX_PAGES` doesn't change this, and neither does `BRANCHES`,
+which filters what was listed, not what is asked: close the pull requests
+whose descriptions are megabytes.
+
 ## A large push
 
 Each fetch is bounded while it runs: what comes in is kept as one pack,

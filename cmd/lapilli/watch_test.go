@@ -1424,3 +1424,24 @@ func TestWatchStateGoneTwice(t *testing.T) {
 	there(true, "missed once after it was listed", w.run())
 	there(false, "missed twice", w.run())
 }
+
+// A limit left, and said where the list is: a few forks' pull requests of
+// megabytes newer than one of the repository's own, past what a page holds
+// at its smallest, leave that page out, and it with it, whatever MAX_PAGES
+// or BRANCHES say.
+func TestWatchSkippedPageLimit(t *testing.T) {
+	parallel(t)
+	w := newWatchSetup(t)
+	w.host.set(func() { w.host.pulls = append(forks(4, 4<<20), w.host.pulls...) })
+	out := w.run("MAX_PAGES=100", "BRANCHES=main")
+	if posts, _, _ := w.srv.counts(); posts != 0 || !strings.Contains(out, "that page is skipped") {
+		t.Errorf("serve was sent %d\n%.3000s", posts, out)
+	}
+	b, err := os.ReadFile("../../recipes/watch/README.md")
+	text := strings.Join(strings.Fields(string(b)), " ")
+	for _, want := range []string{"One limit is left", "neither does `BRANCHES`"} {
+		if err != nil || !strings.Contains(text, want) {
+			t.Errorf("the README doesn't say %q: %v", want, err)
+		}
+	}
+}
