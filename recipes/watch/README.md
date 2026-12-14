@@ -81,10 +81,42 @@ The file is read as the watch starts. Restart it after a change.
 | `ONLY_RULES` | `true` leaves out, with no status, a head that changes nothing under `PATHS`, `LOKI_PATHS`, `EXPECT` or `ALERTMANAGER_CONFIG` | `false` |
 | `ONCE` | one round, then exit; 1 when a list failed | `false` |
 | `STATUS_URL` | the statuses' link | none |
+| `HOOKS_URL` | the doorbell's wakes ([below](#the-doorbell)): `http://` or `https://`, a host and a port, no path, query or credentials | none: nothing is asked |
 | `SERVE_WAIT`, `SERVE_POLL` | as the backtest script's | `30m`, `10` |
 
 A required status and `ONLY_RULES=true` don't go together: a pull request
 left out never gets the status.
+
+## The doorbell
+
+With `HOOKS_URL` set to where `lapilli hooks` answers (the chart gives
+`http://FULLNAME-backtest-wakes.NAMESPACE.svc:8086`), the watch asks
+`HOOKS_URL/wakes` every 2 seconds while it waits between rounds, and lists
+and reconciles the repositories the answer names at once, as a round does for
+each, and then starts what that found. Nothing is sent: no token goes to the
+doorbell, which is why plain `http` inside the cluster is allowed. The rounds
+go on every `POLL`: with the doorbell, set it long (the chart gives 15
+minutes), as a safety net for a delivery that was lost.
+
+What the doorbell answers is untrusted. It is asked with `curl` as the
+watch asks the host (no `.curlrc`, no redirect followed), 5 seconds at most,
+the answer 64 KiB at most, and only a `200` is taken; a failing ask is logged when the state changes, not
+every 2 seconds. Each line is compared byte for byte with the ids the watch
+keeps for its repositories (the `id` of each entry) and with nothing else:
+an id it doesn't watch, a line past 64 bytes, a last line with no line feed
+(it may be an id cut short) and any other line are dropped, counted in a log
+line (`the doorbell's answers held N line(s) ...`), and never evaluated,
+put in a command or a URL, or logged. An entry named is listed once in 10
+seconds at most, counting its last list by a round or a wake; a wake
+within them is kept and taken when they have passed, never dropped, and
+none is taken while the host's rate limit has the watch paused. A
+repository named twice in the file with two `KEY`s wakes both.
+
+For tests alone: `WATCH_WAKE_EVERY` (the seconds between asks, 0 to 2,
+default 2; 0 asks in every pass of the loop, with no wait) and
+`WATCH_WAKE_ASKS` (stop after so many asks, once `ONCE` or `ROUNDS` has
+ended the rounds, as `ROUNDS` stops after so many rounds). The chart's
+`env` refuses both, and `HOOKS_URL`, as it refuses each `WATCH_` name.
 
 ## GitHub
 

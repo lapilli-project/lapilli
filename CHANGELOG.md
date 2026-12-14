@@ -4,6 +4,20 @@
 
 ### Added
 
+- **The watch is woken by a doorbell** (`serve.backtest.hooks`, the watch's
+  `HOOKS_URL`): the watch asks the doorbell's `GET /wakes` every 2 seconds and
+  lists the repositories it names within seconds, each once in 10 seconds at
+  most, a wake within them deferred, not dropped, and none while paused; what
+  the answer holds is untrusted (64 KiB, a `200`, each line compared byte for
+  byte with the ids the watch keeps, the rest dropped and counted). The
+  chart's `serve.backtest.hooks` renders `lapilli hooks` as a Deployment of
+  its own with two ClusterIP Services, an Ingress over TLS and a
+  NetworkPolicy that lets nothing out; with it on, the watch polls every 15
+  minutes unless told otherwise. The chat command (Slack, Mattermost, Teams)
+  is off unless a tool's Secret is named. Documented in
+  [pr-backtests.md](docs/pr-backtests.md#the-doorbell-a-webhook-that-wakes-the-watch)
+  ([design/hooks.md](docs/design/hooks.md)).
+
 - **Alerts still firing, judged or not**: an alert on for `--long-firing`
   or longer (3d by default; 0 for none), on `lapilli verdict` and `lapilli
   serve`, is shown whether its firings are judged or not, a watchdog's (a

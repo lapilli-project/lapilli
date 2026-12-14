@@ -842,6 +842,40 @@ connects to to DNS, serve and `egress.to`. It compares a pull request's head
 with its merge-base on the target branch, not the merge: for a merge's
 backtest, use the CI recipe.
 
+`serve.backtest.hooks` adds the doorbell
+([the doorbell](../../docs/pr-backtests.md#the-doorbell-a-webhook-that-wakes-the-watch)):
+`lapilli hooks`, in Lapilli's own image, as a Deployment of one replica,
+`FULLNAME-backtest-hooks`, that takes the code host's webhook and tells the
+watch which repository to list now, and, with a chat tool's Secret named,
+the chat command. It needs `serve.backtest.watch`, whose `host` and
+`repositories` it takes (the watch's ConfigMap is mounted in both), the
+webhook's Secret (`webhookSecret`) and who may reach it (`from`, the ingress
+controller's pods). It renders two ClusterIP Services,
+`FULLNAME-backtest-hooks` (deliveries, port 8085) and
+`FULLNAME-backtest-wakes` (port 8086, which only the watch's pod reaches),
+an Ingress of the first (`ingress`, over TLS, or `loadBalancerEndsTLS`), and
+a NetworkPolicy of the pod, always: in, the controller's pods to the
+deliveries, the watch's pod to `/wakes` and `serve.networkPolicy.metricsFrom`
+to the metrics; out, nothing, not even DNS. There is no LoadBalancer or
+NodePort for it. The watch is given `HOOKS_URL` and a `POLL` of 900 unless
+`serve.backtest.watch.poll` says otherwise, and with
+`serve.backtest.watch.egress.enabled` its egress reaches the doorbell's
+`/wakes` port.
+
+On a cluster whose network doesn't enforce NetworkPolicy, `/wakes` has no
+other fence (it asks for no token: the watch has none to send, and a token
+shared by two pods would be one more Secret to guard for this): anyone in the
+cluster could delay a wake to the next round, and learn which of the watched
+repositories had a delivery. A delivery names a repository id and nothing
+else the watch believes, so no one who reaches it can make the watch do more
+than list a watched repository, at most once in 10 seconds. The pod holds
+only the webhook's secret (and, for a chat tool, that tool's), each in a
+read-only file read for each request, so a Secret rotated in place is taken
+without a restart. `serve.backtest.hooks.chat` turns a chat tool on by
+naming its Secret (`slack.signingSecret`, `mattermost.tokenSecret`,
+`teams.tokenSecret`) and needs serve's external URL, and `chat.webURL` for
+Gitea and Azure DevOps.
+
 Where it doesn't: serve reached only through an identity-aware proxy, a VPN
 or a private network, with a provider's runners, which can't pass the proxy
 without a credential of the proxy's own (a cloud identity, a long-lived

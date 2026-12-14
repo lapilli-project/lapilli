@@ -486,12 +486,21 @@ pull request can be backtested with no CI job: a watch beside serve lists
 the open pull requests and runs the recipe for each new head, on GitHub,
 Gitea and Forgejo, GitLab, Bitbucket Cloud and Azure DevOps (the chart's
 `serve.backtest.watch`,
-[docs/design/hooks.md](docs/design/hooks.md)). Still to do:
+[docs/design/hooks.md](docs/design/hooks.md)), woken by the code host's
+webhook through a doorbell of its own so that a push is seen within seconds
+(`lapilli hooks`, the chart's `serve.backtest.hooks`), which also answers a
+narrow chat command in Slack, Mattermost and Teams: a pull request's link
+wakes its repository, a rule's name is answered with a link to serve's page.
+Still to do:
 
-- A webhook as the watch's doorbell (`lapilli hooks`), so a push is seen
-  before the next list; GitHub's merge queue (`merge_group`) through it; and,
-  should one entry of serve's port prove too narrow for a watch, a trust
-  entry that pins several repositories (the design's steps 3 to 5).
+- GitHub's merge queue (`merge_group`) through the watch and the doorbell;
+  and, should one entry of serve's port prove too narrow for a watch, a trust
+  entry that pins several repositories (the design's steps 4 and 5).
+
+- The doorbell and the chat command checked against real GitHub, GitLab,
+  Gitea, Forgejo, Bitbucket, Azure DevOps, Slack, Mattermost and Teams
+  accounts: each is written from its documentation and tested with
+  stand-ins ([docs/limits.md](docs/limits.md)).
 
 - A Grafana rule that reads a recording rule a change makes: its graph's
   queries are still replayed against what was recorded. A recording rule in

@@ -879,3 +879,131 @@ One watch is one asker of serve's port: its repositories share the 3
 backtests of an entry that may wait and its `hourly` (30).
 [recipes/watch/README.md](../recipes/watch/README.md) has every setting,
 running it outside the chart, and what it keeps.
+
+### The doorbell: a webhook that wakes the watch
+
+The watch lists at each `POLL` (a minute, five on Bitbucket), so a push is
+seen within that. With `lapilli hooks`, the code host's webhook rings a
+doorbell instead: it says which repository to look at again, and the watch
+lists that repository within seconds, as a round does. **A delivery is
+believed for nothing but the repository's id.** No commit, branch, pull
+request number, title or user it carries is read for what to backtest: the
+watch asks the host with its own token, so a stolen webhook secret can make
+the watch list a watched repository at most once in 10 seconds, and no more.
+A delivery that is lost, or refused, costs time, `POLL`, never a wrong
+status.
+
+`lapilli hooks` is a Deployment of its own, with Lapilli's image, apart from
+the watch's pod and from serve's: it is reached from the internet and holds
+no token of the host's and connects to nothing (its NetworkPolicy has no
+egress). It reads the watch's own `repositories` file for the ids it wakes
+for, so the two can't drift, and answers only the watch's pod, on a port
+that isn't exposed, which ids are waiting (`GET /wakes`, no authentication:
+the NetworkPolicy keeps it to the watch's pod, which on a cluster whose
+network doesn't enforce NetworkPolicy leaves it open to the cluster: someone
+there could delay a wake to the next round and learn which watched
+repositories had a delivery, not more). The watch asks every 2 seconds,
+lists a repository named at most once in 10 seconds however many
+deliveries came (one within 10 seconds of a list waits for the 10 seconds,
+and isn't dropped), and not while the host's rate limit has it paused. With the doorbell
+on, the chart sets `POLL` to 15 minutes unless `serve.backtest.watch.poll`
+says otherwise: a round to catch what a delivery missed.
+
+```yaml
+serve:
+  backtest:
+    watch: {enabled: true, host: github, poll: ""} # as above
+    hooks:
+      enabled: true
+      webhookSecret: {name: lapilli-hooks-webhook, key: secret} # the webhook's secret, 32 bytes to 4 KiB
+      from: # the ingress controller's pods, as NetworkPolicy peers
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: ingress-nginx}}
+      ingress:
+        enabled: true
+        className: nginx
+        hosts: [lapilli-hooks.example.com]
+        tls: [{secretName: lapilli-hooks-tls, hosts: [lapilli-hooks.example.com]}]
+```
+
+The doorbell is reached only through an Ingress with TLS (or a load
+balancer in front that ends it: `ingress.loadBalancerEndsTLS`); its Services
+are ClusterIPs, and the chart offers no LoadBalancer or NodePort for it.
+Its URL is `https://HOST/v1/hooks`. Prometheus reaches its metrics through
+`serve.networkPolicy.metricsFrom`.
+
+Set up the webhook on the host, to send JSON to that URL, with the secret in
+the Secret above. What each host's documentation says (read on 2026-12-15;
+**none of it has been run against a real account**, and what only one could
+confirm is marked):
+
+| Host | Where, and which events | What proves a delivery |
+|---|---|---|
+| GitHub | a GitHub App's webhook (one for every installation) or a repository's: content type `application/json`, event Pull requests | the secret: `X-Hub-Signature-256`. The SHA-1 `X-Hub-Signature` is never taken |
+| GitLab | a project's webhook, or a group's (Premium and Ultimate, the group Owner's): Merge request events | the signing token (`whsec_`, base64; GitLab 19.0 behind a flag, 19.1 generally available): `webhook-signature` over the id, the timestamp and the body, the timestamp within 5 minutes of the doorbell's clock; or the older secret token, `X-Gitlab-Token`, which GitLab advises against for a new webhook |
+| Gitea, Forgejo | a repository's webhook (their organisation and system webhooks weren't read), "Pull Request" and "Pull Request Synchronized". Which event a changed base sends isn't said: to confirm | the secret: `X-Gitea-Signature` and `X-Forgejo-Signature`, whichever are sent, all right. Optionally also the header you set, whole, in `authorizationSecret` (`Authorization`), checked first |
+| Bitbucket Cloud | a repository's webhook, Pull Request: Created and Updated (that a push and a changed destination send "Updated": to confirm) | the secret: `X-Hub-Signature`, `sha256=` only |
+| Azure DevOps | a project's Service hooks, a Web Hooks subscription each for "Pull request created" and "Pull request updated", filtered to the repository, resource details All (Minimal if an account shows it keeps the repository's id: to confirm), over HTTPS | basic authentication, no signature is offered: the Secret holds `USER:PASSWORD` |
+
+A fork's pull request is dropped by the doorbell where the delivery says so
+(GitHub and GitLab; Gitea, Forgejo and Bitbucket to confirm), so that anyone
+who may open one on a public repository can't have the watch list the
+repository every 10 seconds; the watch leaves a fork's out all the same.
+Where a payload has no such field nothing is dropped, and the 10 seconds
+hold. A delivery it can't verify is answered 401 and nothing is kept; one it
+verified is answered 202 whether it was of a kind and a repository taken or
+not (Azure DevOps puts a subscription on probation after another answer).
+
+**A GitHub merge queue's `merge_group` delivery** isn't taken yet: where a
+queue runs, use the CI recipe on `merge_group` ([A merge
+queue](#a-merge-queue)).
+
+### The chat command
+
+With a chat tool's secret given, the doorbell also answers a command typed
+in chat, **at once or not at all**: it posts nothing later and reads nothing
+of serve's or the host's (it can reach neither). It is off for a tool until
+that tool's Secret is named, and it asks serve's external URL
+(`serve.externalURL`, or the ingress host it is worked out from) and, for
+Gitea and Azure DevOps, `chat.webURL`.
+
+Two things can be asked, in any tool, the same way:
+
+- **`backtest LINK`**, a pull request's link under the host's web address:
+  the repository is woken as a delivery wakes it (the watch's 10 seconds
+  hold), and the answer says only that the watch was asked to look at pull
+  request #N's repository again; the answer is the same whether the
+  repository is watched or not. A head already backtested isn't run again:
+  push a commit to ask again.
+- **`rule NAME`**, or just the name: a link to serve's page for that rule,
+  behind serve's own sign-in (the doorbell doesn't know serve's rules: the
+  link is made whether the rule is there or not). A name that isn't letters,
+  digits and `_ . : -` is answered with the link to serve's search page,
+  with nothing of the name in it.
+
+Anything else is answered with a fixed help text. No chat user is mapped to
+serve's roles, and the command never approves or proposes a change, shows
+the ledger, or runs a query: a person does that in serve, signed in.
+
+| Tool | Route | How to set it up | The Secret holds | Who reads the answer |
+|---|---|---|---|---|
+| Slack | `POST /v1/chat/slack` | a slash command of an app of your own, its request URL the route | the app's signing secret (`chat.slack.signingSecret`) | only the user who typed it (`ephemeral`) |
+| Mattermost | `POST /v1/chat/mattermost` | a custom slash command, method POST | the command's token (`chat.mattermost.tokenSecret`) | only the user who typed it (`ephemeral`) |
+| Microsoft Teams | `POST /v1/chat/teams` | an outgoing webhook (public channels only), called by `@`-mentioning it | the webhook's security token, as Teams shows it (`chat.teams.tokenSecret`) | **the whole channel**: an outgoing webhook's answer appears in the same reply chain as the message; it holds nothing the asker didn't write and serve's address, but everyone in the channel reads it (that nothing narrows it: to confirm) |
+
+Slack's app mentions and Teams' bots aren't taken: each answers later,
+through the tool's API, which would need a route out of the pod and a token.
+Answers are bounded: `chat.rate` a second in all (5 by default, 1 to 50) and
+one a second for each chat user, past which a fixed "busy" answer is given.
+
+```yaml
+    hooks:
+      chat:
+        webURL: ""        # gitea and azure-devops: https://git.example.com, https://dev.azure.com/ORG
+        slack: {signingSecret: {name: lapilli-hooks-slack, key: signing-secret}}
+        mattermost: {tokenSecret: {name: lapilli-hooks-mattermost, key: token}}
+        teams: {tokenSecret: {name: lapilli-hooks-teams, key: token}}
+```
+
+Outside the chart, `lapilli hooks -h` has the flags, and
+[recipes/watch/README.md](../recipes/watch/README.md#the-doorbell) says what
+the watch reads (`HOOKS_URL`).
