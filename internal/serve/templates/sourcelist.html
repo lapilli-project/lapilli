@@ -18,6 +18,6 @@ applications. */}}
 <td>{{with .Behind}}{{t "%s behind" (dur .)}}{{else}}–{{end}}{{with .ReadTook}}<br><span class="quiet">{{t "the last read took %s" (dur .)}}</span>{{end}}</td>
 </tr>{{end}}</tbody>
 </table></div>
-{{else}}{{template "empty" (emptyOf "first" "No source is read yet." "lapilli serve lists here each source it is told to read: its rules, Prometheus, the incidents and what jobs copy in.")}}{{end}}
+{{else}}{{template "empty" (emptyIcon (emptyOf "first" "No source is read yet." "lapilli serve lists here each source it is told to read: its rules, Prometheus, the incidents and what jobs copy in.") "sourcelist")}}{{end}}
 <p class="row"><a href="{{$.Link "/settings#incident-sources" "tab" "status"}}">{{t "Incident sources, with what each gave in four weeks"}}</a> <a href="{{$.Link "/runs"}}">{{t "Run history"}}</a></p>
 {{end}}{{template "bottom" .}}{{end}}

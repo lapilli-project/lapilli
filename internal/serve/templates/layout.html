@@ -101,10 +101,10 @@ every group open. */}}
 {{define "navlist"}}<nav class="nav-{{.Kind}}" aria-label="{{if eq .Kind "menu"}}{{t "Menu"}}{{else}}{{t "Pages"}}{{end}}">{{range .P.Nav}}
   {{- if and (eq $.Kind "side") (eq .ID "manage")}}{{$open := false}}{{$bad := 0}}{{range .Items}}{{if eq .Page $.P.Here}}{{$open = true}}{{end}}{{if .Bad}}{{$bad = .Bad}}{{end}}{{end}}
   <details class="nav-fold"{{if $open}} open{{end}}><summary class="nav-group" id="{{$.Kind}}-{{.ID}}">{{t .Name}}{{if $bad}} <span class="count bad" aria-hidden="true">✕</span>{{end}}</summary>
-  <ul aria-labelledby="{{$.Kind}}-{{.ID}}">{{range .Items}}<li><a href="{{.Href}}"{{if eq .Page $.P.Here}} aria-current="{{if $.P.Crumb.Item}}true{{else}}page{{end}}"{{end}}>{{t .Name}}{{if .Count}} <span class="count" aria-hidden="true">{{.Count}}</span><span class="vh">, {{t .CountText .Count}}</span>{{end}}{{if .Bad}} <span class="count bad" aria-hidden="true">✕</span><span class="vh">, {{t "%d failing" .Bad}}</span>{{end}}</a></li>{{end}}</ul></details>
+  <ul aria-labelledby="{{$.Kind}}-{{.ID}}">{{range .Items}}<li><a href="{{.Href}}"{{if eq .Page $.P.Here}} aria-current="{{if $.P.Crumb.Item}}true{{else}}page{{end}}"{{end}}>{{icon .Page}}{{t .Name}}{{if .Count}} <span class="count" aria-hidden="true">{{.Count}}</span><span class="vh">, {{t .CountText .Count}}</span>{{end}}{{if .Bad}} <span class="count bad" aria-hidden="true">✕</span><span class="vh">, {{t "%d failing" .Bad}}</span>{{end}}</a></li>{{end}}</ul></details>
   {{- else}}
   <p class="nav-group" id="{{$.Kind}}-{{.ID}}">{{t .Name}}</p>
-  <ul aria-labelledby="{{$.Kind}}-{{.ID}}">{{range .Items}}<li><a href="{{.Href}}"{{if eq .Page $.P.Here}} aria-current="{{if $.P.Crumb.Item}}true{{else}}page{{end}}"{{end}}>{{t .Name}}{{if .Count}} <span class="count" aria-hidden="true">{{.Count}}</span><span class="vh">, {{t .CountText .Count}}</span>{{end}}{{if .Bad}} <span class="count bad" aria-hidden="true">✕</span><span class="vh">, {{t "%d failing" .Bad}}</span>{{end}}</a></li>{{end}}</ul>{{end}}{{end}}
+  <ul aria-labelledby="{{$.Kind}}-{{.ID}}">{{range .Items}}<li><a href="{{.Href}}"{{if eq .Page $.P.Here}} aria-current="{{if $.P.Crumb.Item}}true{{else}}page{{end}}"{{end}}>{{icon .Page}}{{t .Name}}{{if .Count}} <span class="count" aria-hidden="true">{{.Count}}</span><span class="vh">, {{t .CountText .Count}}</span>{{end}}{{if .Bad}} <span class="count bad" aria-hidden="true">✕</span><span class="vh">, {{t "%d failing" .Bad}}</span>{{end}}</a></li>{{end}}</ul>{{end}}{{end}}
 </nav>{{end}}
 
 {{/* A page's main action, or the button disabled, with why. */}}
@@ -113,7 +113,7 @@ every group open. */}}
 {{/* An empty state: nothing judged yet (first), nothing matching
 (notfound), or nothing left to do (done); all clear (Clear), ok, only where
 nothing stands out on the overview. */}}
-{{define "empty"}}<div class="empty empty-{{.Kind}}{{if .Clear}} empty-clear{{end}}">{{with .Title}}<p class="empty-title">{{if $.Clear}}<span class="status-ok"><span aria-hidden="true">✓</span> {{t .}}</span>{{else}}{{t .}}{{end}}</p>{{end}}{{with .Text}}<p class="quiet">{{tbdi .}}</p>{{end}}{{with .Links}}<p class="row">{{range .}}<a href="{{.Href}}">{{t .Name}}</a>{{end}}</p>{{end}}</div>{{end}}
+{{define "empty"}}<div class="empty empty-{{.Kind}}{{if .Clear}} empty-clear{{end}}">{{with .Icon}}<span class="empty-ic">{{icon .}}</span>{{end}}{{with .Title}}<p class="empty-title">{{if $.Clear}}<span class="status-ok"><span aria-hidden="true">✓</span> {{t .}}</span>{{else}}{{t .}}{{end}}</p>{{end}}{{with .Text}}<p class="quiet">{{tbdi .}}</p>{{end}}{{with .Links}}<p class="row">{{range .}}<a href="{{.Href}}">{{t .Name}}</a>{{end}}</p>{{end}}</div>{{end}}
 
 {{/* Why no record leaves precision unknown, behind a details, under a
 notice that says so in a line (docs/design/ui.md, "What a page says"). */}}

@@ -181,7 +181,7 @@ func (s *Server) searchPage(r *http.Request) (any, error) {
 	case v.Total() == 0 && picked:
 		v.InTeam, v.AllTeams = team.Name, c.Link("/search", "q", st.Q, "team", "")
 	case v.Total() == 0:
-		v.Empty = &emptyView{Kind: "notfound", Title: "Nothing found.",
+		v.Empty = &emptyView{Icon: "search", Kind: "notfound", Title: "Nothing found.",
 			Text:  "No rule, incident or team has that in its name. Try fewer letters, or search the rules with a filter, such as is:noisy.",
 			Links: []emptyLink{{"All rules", c.Link("/rules")}, {"All incidents", c.Link("/incidents")}}}
 	case v.Total() == 1:

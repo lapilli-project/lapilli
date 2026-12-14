@@ -158,9 +158,16 @@
   icons from Lucide. It moves as it is scrolled: a screen of `lapilli serve`
   stays in place while the steps pass it, and each icon draws itself. Nothing
   moves for a visitor who asks for less motion.
+- The web UI says less at once: each page opens with one short line and keeps
+  the rest under How it works, a form to add one stays closed until it is
+  asked for, and the sidebar, the Administration summary and the empty states
+  have Lucide's icons.
 
 ### Fixed
 
+- On a phone, the link back in a deep page's breadcrumb was 18 px tall
+  beside the server's status, under the 24 px a target to press needs (WCAG
+  2.5.8); it is 24.
 - The backtest action's `incidents-from` step, cancelled just as it started its recipe, could leave that recipe running: it now stops it. Since 0.76.0.
 - A scenario whose `promtool` passed its memory cap as Go's garbage
   collector needed memory could be reported as `promtool exited 2, saying

@@ -221,4 +221,6 @@ too.
 ## License
 
 Apache 2.0. The UI's font, Heebo, is under the SIL Open Font License 1.1
-([internal/serve/static/OFL-Heebo.txt](internal/serve/static/OFL-Heebo.txt)).
+([internal/serve/static/OFL-Heebo.txt](internal/serve/static/OFL-Heebo.txt)); its
+icons are Lucide's, under the ISC license
+([internal/serve/static/LICENSE-Lucide.txt](internal/serve/static/LICENSE-Lucide.txt)).

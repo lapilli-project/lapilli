@@ -16,6 +16,8 @@ import (
 // to say.
 type manageCard struct {
 	Href, Name, About string
+	// Icon is the page's icon (icons.go).
+	Icon string
 	// Fact is a text to translate, with At put in when it is set, else N;
 	// One, the text for N of one.
 	Fact, One string
@@ -59,14 +61,14 @@ func (s *Server) managePage(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	teams := manageCard{Href: "/teams", Name: "Teams", About: "Who owns which rules and incidents, and each team's hours.", Fact: "%d teams", One: "1 team", N: len(o.teams)}
-	roles := manageCard{Href: "/roles", Name: "Roles", About: "Who may change what, and a team's own editors."}
-	settings := manageCard{Href: "/settings", Name: "Settings", About: "How firings are judged, whether changes to the rules are paused, and what --config declares."}
-	sources := manageCard{Href: "/sources", Name: "Data sources", About: "Where the rules, the firings and the incidents are read from, and whether each is alive.", Fact: "%d sources", One: "1 source", N: len(items)}
-	runs := manageCard{Href: "/runs", Name: "Run history", About: "Each backtest and what was copied in, and what failed."}
-	reportsCard := manageCard{Href: "/reports", Name: "Scheduled reports", About: "Who gets which report, where, and the weekly digest.", Fact: "%d reports", One: "1 report", N: len(reports)}
-	activity := manageCard{Href: "/activity", Name: "Activity log", About: "Who changed what, and when, through the pages, the API and --config."}
-	cleanup := manageCard{Href: "/orphans", Name: "Cleanup", About: "Notes, tasks, comments and proposals of rules no longer in effect, deleted or renamed: moved to a rule, or deleted."}
+	teams := manageCard{Href: "/teams", Icon: "teams", Name: "Teams", About: "Who owns which rules and incidents.", Fact: "%d teams", One: "1 team", N: len(o.teams)}
+	roles := manageCard{Href: "/roles", Icon: "roles", Name: "Roles", About: "Who may change what."}
+	settings := manageCard{Href: "/settings", Icon: "settings", Name: "Settings", About: "How firings are judged, and what --config declares."}
+	sources := manageCard{Href: "/sources", Icon: "sourcelist", Name: "Data sources", About: "Where rules, firings and incidents are read from.", Fact: "%d sources", One: "1 source", N: len(items)}
+	runs := manageCard{Href: "/runs", Icon: "runs", Name: "Run history", About: "Each backtest and copy-in, and what failed."}
+	reportsCard := manageCard{Href: "/reports", Icon: "reports", Name: "Scheduled reports", About: "Who gets which report, and where.", Fact: "%d reports", One: "1 report", N: len(reports)}
+	activity := manageCard{Href: "/activity", Icon: "activity", Name: "Activity log", About: "Who changed what, and when."}
+	cleanup := manageCard{Href: "/orphans", Icon: "orphans", Name: "Cleanup", About: "What remains of rules no longer in effect."}
 	if s.approversIn().No == "roles" {
 		roles.Warn, roles.Kind = "No one can approve a change yet: name approvers.", "warn"
 	}
