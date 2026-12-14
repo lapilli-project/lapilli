@@ -1189,6 +1189,11 @@ An attacker's review of steps 1 and 2 changed these:
 - The chart's egress policy for the watch stays off by default, as serve's
   own is; what a stolen key reaches without it is said in `values.yaml` and
   the READMEs.
+- A fetch's memory is bounded too (`ulimit -v`, `MAX_FETCH_MEMORY`, where
+  the shell and system take it), and the head being fetched is named in the
+  work directory: one found named at start is left, so that a head that gets
+  the watch killed does so once. A head that doesn't fit while a run reads
+  the clone waits for that run, not for `POLL`.
 - Azure DevOps: only a status of the pull request's current iteration says
   done; an earlier iteration's of the same commit doesn't.
 

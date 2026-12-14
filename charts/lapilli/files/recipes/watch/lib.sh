@@ -85,6 +85,9 @@
 #                            GiB): a fetch is bounded by what is left of it
 #                            while it runs, and a head that doesn't fit is
 #                            left until a new push
+#   MAX_FETCH_MEMORY         a fetch's virtual memory, each process of it, in
+#                            bytes (default 1 GiB), where the shell can bound
+#                            it (ulimit -v)
 #   BRANCHES                 only pull requests into these branches,
 #                            space-separated (default every branch)
 #   DRAFTS                   false: leave draft pull requests out
@@ -202,6 +205,8 @@ retries=${RETRIES:-2}
 number_in RETRIES "$retries" 0 5
 max_clone=${MAX_CLONE_BYTES:-1073741824}
 case $max_clone in '' | *[!0-9]* | ????????????????*) die "MAX_CLONE_BYTES $max_clone: want bytes" ;; esac
+max_memory=${MAX_FETCH_MEMORY:-1073741824}
+case $max_memory in '' | 0* | *[!0-9]* | ????????????????*) die "MAX_FETCH_MEMORY $max_memory: want bytes" ;; esac
 drafts=$(yes_no DRAFTS "${DRAFTS:-true}")
 only_rules=$(yes_no ONLY_RULES "${ONLY_RULES:-false}")
 once=$(yes_no ONCE "${ONCE:-false}")
@@ -284,7 +289,7 @@ while [ "$i" -lt "$entries" ]; do
   # configuration's order or addresses having changed: then it is removed.
   identity="$(clone_url "$i") $(cat "$e/id") $(cat "$e/key")"
   if [ "$identity" != "$(cat "$e/identity" 2>/dev/null)" ]; then
-    rm -rf "$e/state" "$e/repo.git" "$e"/page* "$e/size" "$e/list" "$e/complete" "$e/counts"
+    rm -rf "$e/state" "$e/repo.git" "$e"/page* "$e/size" "$e/fetching" "$e/list" "$e/complete" "$e/counts"
     mkdir -p "$e/state"
     printf '%s\n' "$identity" >"$e/identity"
   fi
@@ -314,6 +319,14 @@ export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0
 block=$(wc -c <"$work/probe" | tr -d ' ')
 rm -f "$work/probe"
 case $block in 512 | 1024) ;; *) die "this shell's ulimit -f bounds no file, so no fetch can be bounded" ;; esac
+# A fetch's memory too, where the shell and the system take ulimit -v (macOS
+# takes none).
+memory_bound=
+if (ulimit -v "$((max_memory / 1024))") >/dev/null 2>&1; then
+  memory_bound=$((max_memory / 1024))
+else
+  say "this shell sets no ulimit -v here: a fetch's memory is bounded by the container's limit alone"
+fi
 
 pause_until=0
 backoff=0
@@ -529,7 +542,9 @@ wanted() {
 
 # The state of each head: $e/state/NUMBER.HEAD/BASE, its slashes as colons,
 # holding KIND TRIES WHEN: run (to start), wait (nothing until WHEN), big
-# (not fetched again while MAX_CLONE_BYTES is WHEN or less) or done; TRIES the runs the watch started for it, WHEN the time a wait ends.
+# (not fetched again while MAX_CLONE_BYTES and MAX_FETCH_MEMORY are WHEN's,
+# CLONE:MEMORY, or less), full (fetched again once no run of its repository
+# is busy) or done; TRIES the runs the watch started for it, WHEN the time a wait ends.
 state_file() { printf '%s/state/%s.%s/%s' "$1" "$2" "$3" "$(printf '%s' "$4" | tr / :)"; }
 put_state() { # FILE KIND TRIES WHEN
   mkdir -p "${1%/*}"
@@ -655,7 +670,13 @@ reconcile() {
     case $kind in
       '') look "$1" "$number" "$head" "$base" "$default" ;;
       wait) [ "$(now)" -lt "$when" ] || look "$1" "$number" "$head" "$base" "$default" ;;
-      big) [ "$max_clone" -le "$when" ] || look "$1" "$number" "$head" "$base" "$default" ;;
+      big)
+        if [ "$max_clone" -gt "${when%:*}" ] || [ "$max_memory" -gt "${when#*:}" ]; then
+          rm -f "$f"
+          look "$1" "$number" "$head" "$base" "$default"
+        fi
+        ;;
+      full) repo_busy "$1" || put_state "$f" run "$tries" 0 ;;
     esac
   done <"$e/list"
   # One branch kept a head, the one in the list now.
@@ -670,6 +691,13 @@ reconcile() {
     [ -d "$o" ] || continue
     grep -qxF "${o##*/}" "$work/open" || rm -rf "$o"
   done
+}
+repo_busy() { # I: whether a run of repository I's is under way
+  for r in $running; do
+    read -r ri _ <"$work/runs/$r/meta"
+    [ "$ri" != "$1" ] || return 0
+  done
+  return 1
 }
 running_has() { # I NUMBER HEAD BASE
   for r in $running; do
@@ -709,10 +737,10 @@ git_in() {
 
 # fetch I NUMBER HEAD BASE SRC: the head and the branch it goes into,
 # fetched into repository I's clone; base_sha is the branch's. Fails with 2
-# when the head doesn't fit in MAX_CLONE_BYTES, and with 1 when it may
-# another time: the fetch failed, the head fetched isn't HEAD (the pull
-# request moved since the list), or the clone's room is held by what a run
-# is reading.
+# when the head doesn't fit in MAX_CLONE_BYTES or MAX_FETCH_MEMORY, with 3
+# when the clone's room is held by what a run is reading, and with 1 when it
+# may another time: the fetch failed, or the head fetched isn't HEAD (the
+# pull request moved since the list).
 #
 # What comes in is bounded while it is written, not after: kept as one pack
 # (fetch.unpackLimit=1), which ulimit -f holds to the room left. A clone no
@@ -724,10 +752,7 @@ fetch() {
   url=$(clone_url "$1")
   safe_url "$url" || { say "repository $rid: the clone's URL isn't https"; return 1; }
   busy=
-  for r in $running; do
-    read -r ri _ <"$work/runs/$r/meta"
-    [ "$ri" != "$1" ] || busy=1
-  done
+  ! repo_busy "$1" || busy=1
   if ! spec=$(head_refspec "$2" "$5"); then
     say "repository $rid: pull request $2: the host names no branch of its head that can be fetched"
     return 1
@@ -755,12 +780,15 @@ fetch() {
       full=
       # The shell's own word on a signal goes where git's errors do.
       if {
-        (ulimit -f "$blocks" && git_in "$clone" -c fetch.unpackLimit=1 -c transfer.unpackLimit=1 fetch --quiet --no-tags \
+        (ulimit -f "$blocks" && { [ -z "$memory_bound" ] || ulimit -v "$memory_bound"; } &&
+          git_in "$clone" -c pack.threads=1 -c core.packedGitWindowSize=32m -c core.packedGitLimit=256m \
+            -c fetch.unpackLimit=1 -c transfer.unpackLimit=1 fetch --quiet --no-tags \
           --no-recurse-submodules "$url" "+$spec:refs/watch/head" "+refs/heads/$4:$bref" >/dev/null)
       } 2>"$work/git.log"; then
         rc=0
       elif [ -n "$(find "$clone" -type f -name 'tmp_*' -size +"$((blocks * block - 1))"c 2>/dev/null)" ] ||
-        grep -q -i -e 'file too large' -e 'size limit exceeded' -e 'died of signal 25' "$work/git.log"; then
+        grep -q -i -e 'file too large' -e 'size limit exceeded' -e 'died of signal 25' \
+          -e 'out of memory' -e 'cannot allocate memory' -e 'died of signal 9' "$work/git.log"; then
         full=1
       fi
       find "$clone" -type f -name 'tmp_*' -exec rm -f {} + 2>/dev/null || :
@@ -768,12 +796,12 @@ fetch() {
     fi
     [ -n "$full" ] || break
     if [ -n "$busy" ]; then
-      say "repository $rid: pull request $2: its clone is past MAX_CLONE_BYTES while a run reads it: at a later round"
-      return 1
+      say "repository $rid: pull request $2: it doesn't fit beside what a run of the repository reads: once no run of it is busy"
+      return 3
     fi
     rm -rf "$clone"
     if [ -z "$old" ]; then
-      say "repository $rid: pull request $2 at $3: fetching it is past MAX_CLONE_BYTES: left until a new push, or more room"
+      say "repository $rid: pull request $2 at $3: fetching it is past MAX_CLONE_BYTES or MAX_FETCH_MEMORY: left until a new push, or more room"
       return 2
     fi
     old=
@@ -828,11 +856,18 @@ start() {
       return 0
     fi
   fi
+  # Named while it is fetched: a watch killed meanwhile, as a container out
+  # of memory is, finds the name when it starts.
+  printf '%s %s %s\n' "$2" "$3" "$4" >"$e/fetching"
   got=0
   fetch "$1" "$2" "$3" "$4" "$6" || got=$?
+  rm -f "$e/fetching"
   if [ "$got" = 2 ]; then
-    # Kept with this head's state, the bytes it didn't fit in.
-    put_state "$f" big "$tries" "$max_clone"
+    # Kept with this head's state, the bounds it didn't fit in.
+    put_state "$f" big "$tries" "$max_clone:$max_memory"
+    return 0
+  elif [ "$got" = 3 ]; then
+    put_state "$f" full "$tries" 0
     return 0
   elif [ "$got" != 0 ]; then
     put_state "$f" wait "$tries" "$(($(now) + poll))"
@@ -970,6 +1005,20 @@ fill() {
     set +f
   done
 }
+
+# A head named as being fetched when the watch starts was being fetched when
+# it was killed: left, as one that doesn't fit.
+i=0
+while [ "$i" -lt "$entries" ]; do
+  e=$work/e$i
+  if [ -f "$e/fetching" ]; then
+    read -r number head base <"$e/fetching" || :
+    say "repository $(cat "$e/id"): pull request $number at $head: the watch was stopped while fetching it, out of memory or killed: left until a new push, or more room"
+    put_state "$(state_file "$e" "$number" "$head" "$base")" big 0 "$max_clone:$max_memory"
+    rm -f "$e/fetching"
+  fi
+  i=$((i + 1))
+done
 
 running=
 next=0

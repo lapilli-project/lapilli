@@ -73,6 +73,7 @@ The file is read as the watch starts. Restart it after a change.
 | `MAX_PULLS` | the repository's own open pull requests taken, the newest updated, 1 to 1000 | `300` |
 | `STALE` | a `pending` older than this is run again, and the time between retries; longer than `SERVE_WAIT` | `45m` |
 | `RETRIES` | runs again of a head that judged nothing, 0 to 5 | `2` |
+| `MAX_FETCH_MEMORY` | a fetch's virtual memory, where `ulimit -v` can bound it ([below](#a-large-push)) | 1 GiB |
 | `MAX_CLONE_BYTES` | what each repository's clone may take; a head that doesn't fit is left until a new push ([below](#a-large-push)) | 1 GiB |
 | `BRANCHES` | only pull requests into these, space-separated | every branch |
 | `DRAFTS` | `false` leaves drafts out | `true` |
@@ -224,6 +225,20 @@ repository's other pull requests go on. That is kept in `WORK_DIR` with the
 head: a restart of the watch's process or container finds it (the chart's
 `emptyDir`), a new pod doesn't and fetches the head once more, within the
 same bound. A new push, or a greater `MAX_CLONE_BYTES`, takes it again.
+
+`ulimit -f` bounds each file alone, and the pack's index (`.idx`, `.rev`) is
+a file of its own, so a fetch's peak is about twice the room left.
+
+A head of very many tiny objects costs memory, not disk: git's index of a
+pack takes some hundred bytes an object. Each process of a fetch is held to
+`MAX_FETCH_MEMORY` of virtual memory with `ulimit -v`, which `dash`, BusyBox
+`ash` and `bash` take on Linux (macOS takes none; the watch says so at its
+start). Set the container's memory limit above it. And whatever stops the
+watch while it fetches, the container running out of memory among them, the
+head it was fetching is left when the watch starts again, as one that
+doesn't fit, so that it can't stop the watch twice. A head that doesn't fit
+while a run of its repository reads the clone is fetched again once none is
+busy.
 
 The bound is each repository's: give the volume (`tmpSizeLimit`) room for
 `MAX_CLONE_BYTES` times the repositories, and as much again for one being

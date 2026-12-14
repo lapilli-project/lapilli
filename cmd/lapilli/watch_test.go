@@ -1135,3 +1135,134 @@ func TestWatchBranchNameUnderAnother(t *testing.T) {
 		t.Errorf("serve was sent %d, statuses %v\n%s", posts, got, out)
 	}
 }
+
+// gitShim puts a git before the real one that notes each fetch, its bound
+// on memory and its refspecs, and, while the file kill is there, kills the
+// process whose id is in pid as the fetch starts.
+func gitShim(t *testing.T, w *watchSetup) (log, kill, pid string) {
+	t.Helper()
+	real, err := exec.LookPath("git")
+	if err != nil {
+		t.Skip("no git")
+	}
+	dir := t.TempDir()
+	log, kill, pid = filepath.Join(dir, "fetches"), filepath.Join(dir, "kill"), filepath.Join(dir, "pid")
+	os.WriteFile(filepath.Join(dir, "git"), []byte("#!/bin/sh\ncase \" $* \" in *' fetch '*)\n  echo \"$(ulimit -v) $*\" >>'"+log+"'\n"+
+		"  if [ -e '"+kill+"' ]; then rm '"+kill+"'; while [ ! -s '"+pid+"' ]; do sleep 0.05; done; kill -9 \"$(cat '"+pid+"')\"; exit 1; fi ;;\n"+
+		"esac\nexec '"+real+"' \"$@\"\n"), 0o700)
+	for i, kv := range w.env {
+		if p, ok := strings.CutPrefix(kv, "PATH="); ok {
+			w.env[i] = "PATH=" + dir + string(os.PathListSeparator) + p
+		}
+	}
+	return log, kill, pid
+}
+
+func fetchesOf(log, ref string) int {
+	b, _ := os.ReadFile(log)
+	return strings.Count(string(b), "+"+ref+":")
+}
+
+// A watch killed while it fetched a head, as a container out of memory is,
+// doesn't fetch that head again when it starts: the others go on.
+func TestWatchKilledWhileFetching(t *testing.T) {
+	parallel(t)
+	w := newWatchSetup(t)
+	log, kill, pidFile := gitShim(t, w)
+	os.WriteFile(kill, nil, 0o600)
+	cmd, wait := w.start("github.sh")
+	os.WriteFile(pidFile, []byte(strconv.Itoa(cmd.Process.Pid)), 0o600)
+	if out, err := wait(); err == nil {
+		t.Fatalf("not killed:\n%s", out)
+	}
+	out := w.run()
+	if posts, _, _ := w.srv.counts(); posts != 0 || fetchesOf(log, "refs/pull/7/head") != 1 || !strings.Contains(out, "stopped while fetching") {
+		t.Errorf("serve was sent %d, fetched %d times\n%s", posts, fetchesOf(log, "refs/pull/7/head"), out)
+	}
+}
+
+// A fetch's memory is bounded where the shell can bound it (ulimit -v).
+func TestWatchFetchMemoryBound(t *testing.T) {
+	parallel(t)
+	if exec.Command(watchShell(), "-c", "ulimit -v 4194304").Run() != nil {
+		t.Skip("this shell sets no ulimit -v here")
+	}
+	w := newWatchSetup(t)
+	log, _, _ := gitShim(t, w)
+	out := w.run("MAX_FETCH_MEMORY=2147483648")
+	b, _ := os.ReadFile(log)
+	if posts, _, _ := w.srv.counts(); posts != 1 || !strings.HasPrefix(string(b), "2097152 ") {
+		t.Errorf("serve was sent %d, the fetch %q\n%s", posts, b, out)
+	}
+}
+
+// A head that doesn't fit while a run reads the clone is not fetched again
+// each round: once no run of its repository is busy, once more.
+func TestWatchBigPushWhileARunReads(t *testing.T) {
+	parallel(t)
+	w := newWatchSetup(t)
+	blob := make([]byte, 3<<20)
+	rand.Read(blob)
+	w.repo.git("checkout", "--quiet", "-B", "big", "main")
+	w.repo.write(map[string]string{"blob": string(blob)})
+	w.repo.git("add", "blob")
+	w.repo.git("commit", "--quiet", "-m", "big")
+	big := w.repo.git("rev-parse", "HEAD")
+	w.git.publish(w.repo, "o/r.git", "big:refs/pull/8/head")
+	// Newest first: 7 is taken first, and its run held by serve.
+	w.host.set(func() {
+		w.host.pulls = append([]watchPull{{number: 8, head: big, base: "main", headRepo: watchRepoID, baseID: watchRepoID}}, w.host.pulls...)
+	})
+	log, _, _ := gitShim(t, w)
+	var mu sync.Mutex
+	release := false
+	inner := w.srv
+	outer := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		held := r.Method == http.MethodGet && !release
+		mu.Unlock()
+		if held {
+			rw.WriteHeader(202)
+			fmt.Fprint(rw, `{"state":"waiting","position":1}`)
+			return
+		}
+		inner.ServeHTTP(rw, r)
+	}))
+	t.Cleanup(outer.Close)
+	inner.answers(nil, []serveAnswer{serveDone(serveMarkdown(changedSummary))})
+	cmd, wait := w.start("github.sh", "ONCE=false", "POLL=0", "WATCH_POLL_MIN=0", "SERVE_POLL=1", "MAX_CLONE_BYTES=2097152", "LAPILLI_SERVE="+outer.URL)
+	lists := func() int {
+		w.host.mu.Lock()
+		defer w.host.mu.Unlock()
+		n := 0
+		for _, r := range w.host.requests {
+			if r == "GET /repos/o/r/pulls" {
+				n++
+			}
+		}
+		return n
+	}
+	for fetchesOf(log, "refs/pull/8/head") == 0 {
+		time.Sleep(10 * time.Millisecond)
+	}
+	for from := lists(); lists() < from+4; {
+		time.Sleep(10 * time.Millisecond)
+	}
+	while := fetchesOf(log, "refs/pull/8/head")
+	mu.Lock()
+	release = true
+	mu.Unlock()
+	said := cmd.Stdout.(*os.File).Name()
+	for {
+		b, _ := os.ReadFile(said)
+		if strings.Contains(string(b), "left until a new push") || fetchesOf(log, "refs/pull/8/head") > 6 {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	cmd.Process.Signal(syscall.SIGTERM)
+	out, err := wait()
+	if err != nil || while != 1 || fetchesOf(log, "refs/pull/8/head") > 3 {
+		t.Errorf("%v: fetched %d times while a run read the clone, %d in all\n%s", err, while, fetchesOf(log, "refs/pull/8/head"), out)
+	}
+}
