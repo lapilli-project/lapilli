@@ -201,6 +201,9 @@ func (r Rule) FiringLabels(group map[string]string) map[string]string {
 		add("severity", "P"+strconv.Itoa(r.Monitor.Priority))
 	}
 	for _, k := range slices.Sorted(maps.Keys(group)) {
+		if k == "alarm_id" {
+			continue // the recipe's own, the monitor's ID
+		}
 		add(k, group[k])
 	}
 	for _, k := range slices.Sorted(maps.Keys(r.Labels)) {
