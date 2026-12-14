@@ -48,7 +48,12 @@
 {{end}}
 {{- with .Status.Doing}}<p class="doing status-info doing-narrow"><span class="sign" aria-hidden="true">↻</span> {{.}}{{if $.Status.Judged}}: {{$.Status.Judged}}%{{else}}…{{end}}</p>{{end}}
 </section>{{end}}
-{{with .Bar}}{{if .Action}}<div class="bar">
+{{end}}
+
+{{/* A page's scope, the team and the period it is looked at for: at the
+right of the title row, after the title in the markup as on the screen. A
+page calls it right after its h1, inside its head. */}}
+{{define "scope"}}{{with .Bar}}{{if .Action}}<div class="bar">
 <div class="ctx" role="group" aria-label="{{t .Label}}">
   {{- if .Team}}<details class="picker"{{if .Weeks}} name="bar-ctx"{{end}}><summary><span class="bar-k">{{t "Team"}}</span> <span class="picked">{{if $.Ctx.Team}}{{$.Ctx.Team}}{{if $.Ctx.Mine}} ({{t "your team"}}){{end}}{{else}}{{t "All teams"}}{{end}}</span></summary>
   <ul>{{range .Teams}}<li><a href="{{.Href}}"{{if .Current}} aria-current="true"{{end}}>{{if .Raw}}{{.Text}}{{if .Mine}} ({{t "your team"}}){{end}}{{else}}{{t .Text}}{{end}}</a></li>{{end}}{{with .TeamsMore}}<li class="more-teams"><details><summary>{{t "%d more teams" (len .)}}</summary><ul>{{range .}}<li><a href="{{.Href}}">{{.Text}}</a></li>{{end}}</ul></details></li>{{end}}</ul></details>{{end}}
@@ -57,8 +62,7 @@
   <ul>{{range .Periods}}<li><a href="{{.Href}}"{{if and .Current (not $.Bar.Week)}} aria-current="true"{{end}}>{{t .Text}}</a></li>{{end}}{{with .Week}}<li><a href="{{$.Bar.WeekHref}}" aria-current="true">{{t "Week of %s" .}} ✕<span class="vh"> {{t "Remove filter:"}} {{t "Week of %s" .}}</span></a></li>{{end}}</ul></details>{{end}}
   {{- if .Weeks}}<span class="bar-k" id="bar-period">{{t "Period"}}</span><ul class="seg" aria-labelledby="bar-period">{{range .Periods}}<li><a href="{{.Href}}"{{if and .Current (not $.Bar.Week)}} aria-current="true"{{end}}>{{t .Text}}</a></li>{{end}}{{with .Week}}<li><a href="{{$.Bar.WeekHref}}" aria-current="true">{{t "Week of %s" .}} <span aria-hidden="true">✕</span><span class="vh"> {{t "Remove filter:"}} {{t "Week of %s" .}}</span></a></li>{{end}}</ul>{{end}}
 </div>
-</div>{{if .WeekIgnored}}<div class="status notice status-warn"><p><span class="sign" aria-hidden="true">⚠&#xFE0E;</span> {{t "That week isn't one of the weeks kept, or it is still in progress: the period is shown instead."}}</p></div>{{end}}{{end}}{{end}}
-{{end}}
+</div>{{if .WeekIgnored}}<div class="status notice status-warn"><p><span class="sign" aria-hidden="true">⚠&#xFE0E;</span> {{t "That week isn't one of the weeks kept, or it is still in progress: the period is shown instead."}}</p></div>{{end}}{{end}}{{end}}{{end}}
 
 {{/* The frame's notices: drawn in full on a wide screen, and, on a narrow
 one, behind the one line that says the worst of them and how many. */}}
@@ -91,9 +95,16 @@ two plain lists. */}}
 
 {{/* The sidebar's pages, in their groups: drawn twice, as the menu a narrow
 screen opens and the sidebar a wide one keeps, and shown one at a time. */}}
+{{/* In the sidebar the last group, Administration, is a disclosure, open
+when the page shown is one of its pages; the menu a narrow screen opens has
+every group open. */}}
 {{define "navlist"}}<nav class="nav-{{.Kind}}" aria-label="{{if eq .Kind "menu"}}{{t "Menu"}}{{else}}{{t "Pages"}}{{end}}">{{range .P.Nav}}
+  {{- if and (eq $.Kind "side") (eq .ID "manage")}}{{$open := false}}{{$bad := 0}}{{range .Items}}{{if eq .Page $.P.Here}}{{$open = true}}{{end}}{{if .Bad}}{{$bad = .Bad}}{{end}}{{end}}
+  <details class="nav-fold"{{if $open}} open{{end}}><summary class="nav-group" id="{{$.Kind}}-{{.ID}}">{{t .Name}}{{if $bad}} <span class="count bad" aria-hidden="true">✕</span>{{end}}</summary>
+  <ul aria-labelledby="{{$.Kind}}-{{.ID}}">{{range .Items}}<li><a href="{{.Href}}"{{if eq .Page $.P.Here}} aria-current="{{if $.P.Crumb.Item}}true{{else}}page{{end}}"{{end}}>{{t .Name}}{{if .Count}} <span class="count" aria-hidden="true">{{.Count}}</span><span class="vh">, {{t .CountText .Count}}</span>{{end}}{{if .Bad}} <span class="count bad" aria-hidden="true">✕</span><span class="vh">, {{t "%d failing" .Bad}}</span>{{end}}</a></li>{{end}}</ul></details>
+  {{- else}}
   <p class="nav-group" id="{{$.Kind}}-{{.ID}}">{{t .Name}}</p>
-  <ul aria-labelledby="{{$.Kind}}-{{.ID}}">{{range .Items}}<li><a href="{{.Href}}"{{if eq .Page $.P.Here}} aria-current="{{if $.P.Crumb.Item}}true{{else}}page{{end}}"{{end}}>{{t .Name}}{{if .Count}} <span class="count" aria-hidden="true">{{.Count}}</span><span class="vh">, {{t .CountText .Count}}</span>{{end}}{{if .Bad}} <span class="count bad" aria-hidden="true">✕</span><span class="vh">, {{t "%d failing" .Bad}}</span>{{end}}</a></li>{{end}}</ul>{{end}}
+  <ul aria-labelledby="{{$.Kind}}-{{.ID}}">{{range .Items}}<li><a href="{{.Href}}"{{if eq .Page $.P.Here}} aria-current="{{if $.P.Crumb.Item}}true{{else}}page{{end}}"{{end}}>{{t .Name}}{{if .Count}} <span class="count" aria-hidden="true">{{.Count}}</span><span class="vh">, {{t .CountText .Count}}</span>{{end}}{{if .Bad}} <span class="count bad" aria-hidden="true">✕</span><span class="vh">, {{t "%d failing" .Bad}}</span>{{end}}</a></li>{{end}}</ul>{{end}}{{end}}
 </nav>{{end}}
 
 {{/* A page's main action, or the button disabled, with why. */}}
