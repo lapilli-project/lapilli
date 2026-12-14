@@ -1137,7 +1137,8 @@ first replayed time; `caught`, `noisy_only` and `missed` keep their
 meaning, and the four add up to the incidents listed. What isn't listed (`near_misses`, `rooms` and `rooms_cut` of a report or a comparison, `sweeps`, `sweeps_more` and `sweeps_cut` of a comparison, `suggestions`, `unrecorded`,
 `unreplayed`, `hours`, `impact_short`, a rule's `unseen`, `no_data`, `for_outlasts`, `grafana_errors`
 and `late`, an incident's `fired_after`, a firing's `after` and
-`held_from`, the report's `late_cut`, and the
+`held_from`, the report's `late_cut`, `long_firings` and `long_firing_ns`
+([design/longfirings.md](design/longfirings.md)), and the
 metrics of `lapilli serve` about itself that aren't below) may change in a
 minor release, said in the changelog.
 

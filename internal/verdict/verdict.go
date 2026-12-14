@@ -696,6 +696,13 @@ type Report struct {
 	// replayed that fired as often as a noisy rule, and what their firings
 	// were: the most firings first.
 	Unrecorded []Unrecorded `json:"unrecorded,omitempty"`
+	// LongFirings are the alerts still on at To that had been on
+	// --long-firing or longer, judged or not (StillFiringOf): the longest
+	// on first. LongFor, set with them, is that --long-firing. Neither is
+	// there when none is still on so long. Not a setting the numbers are
+	// judged by, and not listed in docs/numbers.md's table yet.
+	LongFor     time.Duration `json:"long_firing_ns,omitempty"`
+	LongFirings []LongFiring  `json:"long_firings,omitempty"`
 	// Settings are what judged it, for anyone counting its numbers again
 	// (docs/numbers.md).
 	Settings *Settings `json:"settings,omitempty"`

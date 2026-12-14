@@ -150,6 +150,9 @@ is, and how to judge: as for lapilli verdict (lapilli verdict -h), except:
                       the rule's page links to it
   --lead, --match, --refire, --noisy-firings, --noisy-precision
                       the defaults; the UI can change them
+  --long-firing DUR   an alert still firing after this long is shown on the
+                      rules list, its rule's page, the overview and the
+                      weekly digest, judged or not (default 3d; 0 for none)
   --match-strict      a firing that lacks a --match label the incident has
                       doesn't catch it; changed at a start, every firing is
                       judged again with it
@@ -1637,6 +1640,7 @@ func readServeWith(rn *flagNames, args []string, secretsLater, trustSaid bool) (
 		cfg.Depends.Match = f.dependsMatch
 	}
 	cfg.Options, cfg.Step, cfg.Loc, cfg.Slack = f.opts, f.step, f.loc, f.slackFile
+	cfg.LongFiring = f.longFiring
 	// What people did when a rule fired (docs/design/responses.md): the pages,
 	// the changes read from the history, and the deploys; the Settings page
 	// changes what rules are found noisy by, which this is the start of.

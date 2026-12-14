@@ -426,6 +426,22 @@ type ruleOut struct {
 	LateCut                    bool              `json:"late_cut,omitempty" jsonschema:"more firings came near the ends of incidents than one read looks at: late may be fewer than they are"`
 	// What was done about its firings (docs/design/responses.md).
 	Responses *verdict.RuleResponses `json:"responses,omitempty" jsonschema:"its firings counted by what was done about them: changed (a change on its target followed, not a routine one), routine (only routine changes, which are chance), acknowledged (its page was acknowledged by a person or resolved by one), unanswered (its page was not acknowledged and its alert manager resolved it), none; useful and not_useful, and actionable, useful over both (null when none is known). Not given until pages, changes or deploys are kept"`
+	// Its alerts on for days, judged or not (docs/design/longfirings.md).
+	StillFiring *stillFiringOut `json:"still_firing,omitempty" jsonschema:"its alerts still on at the last run that have been on for --long-firing or longer (3 days by default), judged or not, whatever weeks are shown: how many, and the one on longest. Not given for none"`
+}
+
+// stillFiringOut is a rule's alerts on for days.
+type stillFiringOut struct {
+	Alerts  int                `json:"alerts" jsonschema:"how many of its alerts are on that long or longer"`
+	Longest verdict.LongFiring `json:"longest" jsonschema:"the one on longest: its labels, start, age_ns (to the last run) and at_start, set when it was already on where the ledger begins, so it may have started before and age_ns is the least it has been on"`
+}
+
+// stillFiringOutOf is a rule's alerts on for days, nil for none.
+func stillFiringOutOf(x *stillFiring) *stillFiringOut {
+	if x == nil {
+		return nil
+	}
+	return &stillFiringOut{Alerts: x.Alerts, Longest: x.Longest}
 }
 
 type ruleEpisodesOut struct {
@@ -518,7 +534,7 @@ func ruleOutOf(l ruleLine) ruleOut {
 		Asleep: l.AsleepBlack, OffHours: l.OffHoursBlack, Notifications: notifiedOutOf(l.pagedLine), Pages: pagesOutOf(l.pagesLine), ReplayDiffers: l.Differs,
 		ContentProblems: l.Content.Facts + l.Content.Measured, ContentGuesses: l.Content.Guesses, Episodes: ruleEpisodesOutOf(l), NoisyEpisodes: noisyEpisodesOf(l),
 		Unrelated: l.Unrelated, PrecisionByLapilli: pctShare(l.PrecisionByLapilli), ActionYes: l.ActionYes, ActionNo: l.ActionNo, NotJudged: l.NotJudged, JudgedByNothing: l.NotJudged,
-		Late: l.Late, LateCut: l.LateCut, Responses: l.Responses}
+		Late: l.Late, LateCut: l.LateCut, Responses: l.Responses, StillFiring: stillFiringOutOf(l.StillFiring)}
 }
 
 // pctShare is a share a page shows in percent as a share from 0 to 1, nil

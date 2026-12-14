@@ -506,6 +506,9 @@ Judging:
                       at its own time. Goes with --incidents or --impact
   --refire DUR        a firing this soon after the same alert resolved counts
                       as refired (default 1h)
+  --long-firing DUR   an alert still firing at the end that has been on this
+                      long or longer is listed, judged or not, oldest first
+                      (default 3d; 0 for none)
   --rule REGEX        only rules whose name matches
   --noisy-firings N, --noisy-precision P
                       a rule that fired N times or more (default 10) with
@@ -926,6 +929,9 @@ is, and how to judge: as for lapilli verdict (lapilli verdict -h), except:
                       the rule's page links to it
   --lead, --match, --refire, --noisy-firings, --noisy-precision
                       the defaults; the UI can change them
+  --long-firing DUR   an alert still firing after this long is shown on the
+                      rules list, its rule's page, the overview and the
+                      weekly digest, judged or not (default 3d; 0 for none)
   --match-strict      a firing that lacks a --match label the incident has
                       doesn't catch it; changed at a start, every firing is
                       judged again with it

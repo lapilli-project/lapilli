@@ -244,6 +244,7 @@ var badgeMeans = map[string][3]string{
 	"perf/ok":          {"perf-ok", "○", "Fired over the weeks shown, and isn't noisy."},
 	"perf/silent":      {"perf-silent", "–", "No firing in the weeks shown."},
 	"perf/spare":       {"perf-spare", "⧉", "Another rule caught every incident it caught, as soon, at the same severity or above."},
+	"perf/long":        {"long", "⧗", "An alert of it has stayed on past the time set, judged or not: how long the longest has."},
 	"trust/differs":    {"trust", "≠", "Over the last week checked, its backtest differed from what really fired."},
 	"trust/unreplayed": {"trust", "◌", "Lapilli can't backtest it; its page says why."},
 	"trust/recorded":   {"trust", "⇣", "Copied in from where it fired: what it fired is known, not its condition."},
@@ -256,15 +257,19 @@ var badgeMeans = map[string][3]string{
 }
 
 // legendOf is the badges' legend: the facets' values that have a badge,
-// named as the facets name them.
-func legendOf() []legendGroup {
+// named as the facets name them; still firing only when long, as
+// --long-firing is on.
+func legendOf(long bool) []legendGroup {
 	var out []legendGroup
 	for _, f := range facetsOf {
 		g := legendGroup{Name: f.name}
 		for i, x := range f.values {
+			if f.param == "perf" && x == "long" && !long {
+				continue
+			}
 			if m, ok := badgeMeans[f.param+"/"+x]; ok {
 				class := m[0] + " " + statusClass(f.param, x)
-				if f.param != "perf" {
+				if f.param != "perf" || x == "long" {
 					class += " q"
 				}
 				g.Items = append(g.Items, legendItem{Class: class, Sign: m[1], Label: f.labels[i], Means: m[2]})
@@ -374,7 +379,7 @@ var facetsOf = []struct {
 	// list; the others are in "More filters".
 	instant bool
 }{
-	{"perf", "Performance", perfValues, []string{"Noisy", "Noisy by episodes", "Caught nothing", "No record", "OK", "Didn't fire", "Spare"}, true},
+	{"perf", "Performance", perfValues, []string{"Noisy", "Noisy by episodes", "Caught nothing", "No record", "OK", "Didn't fire", "Spare", "Still firing"}, true},
 	{"severity", "Severity", nil, nil, false},
 	{"trust", "Trust", trustValues, []string{"Differs", "Not backtested", "Recorded only"}, false},
 	{"status", "Disposition", statusValues, []string{"keep", "tune", "retire", "Undecided"}, false},
@@ -402,10 +407,16 @@ func (r ruleRow) values(param string) []string {
 	case "perf":
 		// Noisy by its episodes beside its one judgment by firings: a
 		// facet value of its own, picked with noisy:episodes.
+		out := []string{r.Perf}
 		if r.NoisyEpisodes {
-			return []string{r.Perf, "noisy-episodes"}
+			out = append(out, "noisy-episodes")
 		}
-		return []string{r.Perf}
+		// Still firing after --long-firing, whatever else it did: picked
+		// with perf=long.
+		if r.StillFiring != nil {
+			out = append(out, "long")
+		}
+		return out
 	case "severity":
 		return []string{cmpOr(r.sev, "none")}
 	case "trust":
@@ -430,8 +441,9 @@ func (p picks) in(r ruleRow, param string) bool {
 	want := p[param]
 	if len(want) == 0 {
 		// One that woke people for nothing, a firing begun before the
-		// weeks shown notified again in them, is listed with the rest.
-		return param != "perf" || r.Perf != "silent" || r.Woken+r.WokenUnjudged > 0
+		// weeks shown notified again in them, is listed with the rest; so
+		// is one still firing after --long-firing.
+		return param != "perf" || r.Perf != "silent" || r.Woken+r.WokenUnjudged > 0 || r.StillFiring != nil
 	}
 	return slices.ContainsFunc(r.values(param), func(v string) bool {
 		return slices.ContainsFunc(want, func(w string) bool { return strings.EqualFold(v, w) })
@@ -502,7 +514,7 @@ func (s *Server) rulesList(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	v := rulesList{rulesView: d.rulesView, Legend: legendOf()}
+	v := rulesList{rulesView: d.rulesView, Legend: legendOf(s.cfg.LongFiring > 0)}
 	if week != 0 {
 		v.Week = s.l.Midnight(week).In(s.cfg.Loc).Format("2006-01-02")
 	}
@@ -559,6 +571,19 @@ func (s *Server) rulesList(r *http.Request) (any, error) {
 		row := s.row(l, d, meta, w)
 		row.Woken, row.WokenUnjudged = woke[l.Name], unjudged[l.Name]
 		all = append(all, row)
+	}
+	// An alert on for days, judged or not, marks its rule, which is listed
+	// with the rest though it didn't fire in the weeks shown, or isn't in
+	// effect (docs/design/longfirings.md).
+	still := stillByRule(v.StillFiring)
+	for i := range all {
+		all[i].StillFiring = still[all[i].Name]
+		delete(still, all[i].Name)
+	}
+	for _, name := range slices.Sorted(maps.Keys(still)) {
+		l := s.quietLine(name, d, meta)
+		l.StillFiring = still[name]
+		all = append(all, s.row(l, d, meta, w))
 	}
 	v.Total = len(all)
 
@@ -729,6 +754,9 @@ func (s *Server) rulesList(r *http.Request) (any, error) {
 			})
 		}
 		for i, x := range values {
+			if f.param == "perf" && x == "long" && s.cfg.LongFiring <= 0 {
+				continue // --long-firing 0: nothing is still firing
+			}
 			o := facetOption{Value: x, Count: counts[f.param][strings.ToLower(x)],
 				Checked: slices.ContainsFunc(p[f.param], func(w string) bool { return strings.EqualFold(w, x) })}
 			switch {

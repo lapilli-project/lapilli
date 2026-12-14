@@ -22,7 +22,7 @@ var queryKeys = []string{"team", "severity", "is", "noisy", "status", "has", "la
 // The facets' values: performance (judged), trust (the backtest), the
 // rule's disposition (its note), and what is under way.
 var (
-	perfValues   = []string{"noisy", "noisy-episodes", "nothing", "unrecorded", "ok", "silent", "spare"}
+	perfValues   = []string{"noisy", "noisy-episodes", "nothing", "unrecorded", "ok", "silent", "spare", "long"}
 	trustValues  = []string{"differs", "unreplayed", "recorded"}
 	statusValues = []string{"keep", "tune", "retire", "none"}
 	hasValues    = []string{"proposal", "facts"}

@@ -57,6 +57,10 @@ type saidRules struct {
 	sync.Mutex
 	rules []rules.Rule // --rule kept
 	gen   int64        // counts the reads that found them changed
+	// always are the names of those whose condition reads no series
+	// (alwaysOn), worked out at gen alwaysAt.
+	always   []string
+	alwaysAt int64
 	// scrape is the scrape intervals Prometheus gave, the global and each
 	// job's, asked once a day; a zero global when it gave none.
 	scrape   content.Scrapes

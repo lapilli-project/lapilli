@@ -702,6 +702,7 @@ func (x *Redactor) report(r *Report) *Report {
 		place[in.ID] = i
 	}
 	out.Firings = x.firings(r.Firings)
+	out.LongFirings = x.LongFirings(r.LongFirings)
 	out.Notifications = x.reportNotifications(r.Notifications)
 	if r.Suggestions != nil {
 		out.Suggestions = make([]Suggestion, len(r.Suggestions))
@@ -1168,4 +1169,19 @@ func (x *Redactor) reportNotifications(n *ReportNotifications) *ReportNotificati
 	}
 	slices.SortStableFunc(out.Receivers, func(a, b NotificationReceiver) int { return strings.Compare(a.Name, b.Name) })
 	return &out
+}
+
+// LongFirings are firings still on, each rule aliased, its labels as
+// labels are shown, its start in UTC: in the order they are shown, by
+// what is shown of them.
+func (x *Redactor) LongFirings(ls []LongFiring) []LongFiring {
+	if ls == nil {
+		return nil
+	}
+	out := make([]LongFiring, len(ls))
+	for i, l := range ls {
+		out[i] = LongFiring{Rule: x.alias("rule", l.Rule), Labels: x.labels(l.Labels), Start: utc(l.Start), Age: l.Age, AtStart: l.AtStart}
+	}
+	SortLongFirings(out)
+	return out
 }

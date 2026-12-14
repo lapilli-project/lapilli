@@ -80,7 +80,13 @@ func (s *Server) lookActions(ctx context.Context, l string, in lookIn) (lookOut,
 		ea = append(ea[:expectShownInActions], action{Text: trCount(l, n-expectShownInActions, 0, "1 more expectation broken", "%d more expectations broken", n-expectShownInActions),
 			Detail: tr(l, "in the week so far or the last whole week"), Href: "/rules?expect=broken"})
 	}
-	return lookOut{actions: slices.Concat(goalActions, ea, actions), goals: card}, nil
+	// Then the alerts on for days, judged or not (docs/design/
+	// longfirings.md): nothing else may be saying them.
+	still, _, err := s.stillOf(ctx, in.o, in.team)
+	if err != nil {
+		return lookOut{}, err
+	}
+	return lookOut{actions: slices.Concat(goalActions, ea, s.stillActions(l, still), actions), goals: card}, nil
 }
 
 // missedUndecided are the incidents no alert caught, and how many impact
@@ -396,6 +402,8 @@ func lookKind(a action) string {
 		return "goal"
 	case a.Expect != "":
 		return "expectation"
+	case a.Still:
+		return "long-firing"
 	}
 	return "note"
 }
