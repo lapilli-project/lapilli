@@ -42,7 +42,8 @@ type hostStand struct {
 
 	mu       sync.Mutex
 	pulls    []watchPull
-	gone     string            // a head Bitbucket no longer has
+	requests []string
+	updated  string            // Bitbucket's updated_on of every pull request
 	branches map[string]string // Gitea's and Bitbucket's: each branch's tip
 	statuses []readStatus
 	seen     int // of comments.statuses
@@ -110,7 +111,8 @@ func (h *hostStand) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 			pulls = append(pulls, map[string]any{"id": p.number, "draft": p.draft, "title": "Title $(id)",
 				"source":      map[string]any{"commit": map[string]any{"hash": p.head[:12]}, "branch": map[string]any{"name": src}, "repository": map[string]any{"uuid": from}},
-				"destination": map[string]any{"branch": map[string]any{"name": p.base}, "repository": map[string]any{"uuid": bitbucketRepoID}}})
+				"destination": map[string]any{"branch": map[string]any{"name": p.base}, "repository": map[string]any{"uuid": bitbucketRepoID}},
+				"updated_on":  h.updated})
 		case "azure":
 			v := map[string]any{"pullRequestId": p.number, "isDraft": p.draft, "title": "Title $(id)", "sourceRefName": "refs/heads/pr",
 				"targetRefName": "refs/heads/" + p.base, "lastMergeSourceCommit": map[string]any{"commitId": p.head},
@@ -155,6 +157,7 @@ func (h *hostStand) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return out
 	}
 	azureRepo := "/org/my%20project/_apis/git/repositories/" + azureRepoID
+	h.requests = append(h.requests, r.Method+" "+path)
 	switch {
 	case r.Method == http.MethodGet && kind == "bitbucket" && path == "/repositories/ws/repo":
 		reply(map[string]any{"uuid": bitbucketRepoID, "mainbranch": map[string]any{"name": "main"}})

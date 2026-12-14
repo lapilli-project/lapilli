@@ -1318,3 +1318,41 @@ func TestWatchMaxPages(t *testing.T) {
 		})
 	}
 }
+
+// Bitbucket's full hashes are kept by pull request, short hash and when it
+// was last updated: a round that finds them the same asks for no branch,
+// and one updated, a commit of the same 12 digits pushed over, is asked
+// for afresh.
+func TestWatchBitbucketHashCache(t *testing.T) {
+	parallel(t)
+	k := watchHostKindOf("bitbucket")
+	w, stand := newHostWatch(t, k)
+	branches := func() int {
+		stand.mu.Lock()
+		defer stand.mu.Unlock()
+		n := 0
+		for _, r := range stand.requests {
+			if strings.Contains(r, "/refs/branches/") {
+				n++
+			}
+		}
+		return n
+	}
+	stand.set(func() { stand.updated = "2026-12-01T10:00:00.000000+00:00" })
+	w.runHost(k)
+	first := branches()
+	out := w.runHost(k)
+	if got := branches(); first != 1 || got != 1 {
+		t.Errorf("branches asked %d, then %d in all\n%s", first, got, out)
+	}
+	other := w.head[:12] + strings.Repeat("0", len(w.head)-12)
+	stand.set(func() {
+		stand.branches["pr"] = other
+		stand.updated = "2026-12-01T10:05:00.000000+00:00"
+	})
+	out = w.runHost(k)
+	_, err := os.Stat(filepath.Join(w.dir, "work", "e0", "state", "7."+other))
+	if got := branches(); got != 2 || err != nil {
+		t.Errorf("branches asked %d in all\n%s", got, out)
+	}
+}

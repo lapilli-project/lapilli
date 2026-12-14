@@ -77,14 +77,23 @@ list_url() { printf '%s/repositories/%s/pullrequests?state=OPEN&sort=-updated_on
 # short hash. A fork's is never asked for, and never fetched.
 page_fix() {
   jq -r --arg rid "$rid" '.[] | objects | select(.from == $rid)
-    | [.n, (.head // ""), (.src // "")]
+    | [.n, (.head // ""), (.src // ""), (.upd | if type == "string" and test("\\A[0-9TZ:.+-]{1,40}\\z") then . else "-" end)]
     | select((.[0] | type == "number" and . == floor and . >= 1)
       and (.[1] | type == "string" and test("\\A[0-9a-f]{7,64}\\z"))
       and (.[2] | type == "string" and length <= 255 and test("\\A[^[:space:][:cntrl:]\\\\~^:?*\\[]+\\z") and (test("\\.\\.") | not)))
-    | "\(.[0] | floor)\t\(.[1])\t\(.[2])"' "$1" >"$work/heads" 2>/dev/null ||
+    | "\(.[0] | floor)\t\(.[1])\t\(.[2])\t\(.[3])"' "$1" >"$work/heads" 2>/dev/null ||
     { say "repository $rid: Bitbucket's list of pull requests isn't as its reference has it"; return 1; }
   : >"$work/map"
-  while IFS="$tab" read -r id short src; do
+  [ -f "$e/heads" ] || : >"$e/heads"
+  while IFS="$tab" read -r id short src upd; do
+    # Resolved before, and the pull request not updated since: no request.
+    # A commit of the same 12 digits pushed over updates it.
+    full=
+    [ "$upd" = - ] || full=$(awk -v i="$id" -v s="$short" -v u="$upd" '$1 == i && $2 == s && $3 == u { print $4; exit }' "$e/heads")
+    if [ -n "$full" ]; then
+      printf '%s %s\n' "$id" "$full" >>"$work/map"
+      continue
+    fi
     ref=$(printf '%s' "$src" | jq -sRr 'split("/") | map(@uri) | join("/")')
     request GET "$api/repositories/$name/refs/branches/$ref"
     case $code in
@@ -96,6 +105,9 @@ page_fix() {
     full=$(jq -r --arg s "$short" '.target.hash | strings | select(test("\\A([0-9a-f]{40}|[0-9a-f]{64})\\z") and startswith($s))' "$out" 2>/dev/null) || full=
     [ -n "$full" ] || { say "repository $rid: the branch of pull request $id isn't at the commit the list gives: at a later round"; continue; }
     printf '%s %s\n' "$id" "$full" >>"$work/map"
+    # Kept at once: a round the rate limit stops goes on from here.
+    { awk -v i="$id" '$1 != i' "$e/heads"; printf '%s %s %s %s\n' "$id" "$short" "$upd" "$full"; } >"$e/heads.new" &&
+      mv "$e/heads.new" "$e/heads"
   done <"$work/heads"
   jq --arg rid "$rid" --rawfile m "$work/map" '
     ($m | split("\n") | map(select(length > 0) | split(" ") | {(.[0]): .[1]}) | add // {}) as $full
@@ -111,7 +123,7 @@ list_jq='def at($k): if type == "object" then .[$k] else null end;
   | if type != "object" then null
     else {n: .id, head: (.source | at("commit") | at("hash")), base: (.destination | at("branch") | at("name")), def: null,
       draft: (.draft // false), from: (.source | at("repository") | at("uuid")), into: (.destination | at("repository") | at("uuid")),
-      src: (.source | at("branch") | at("name"))} end'
+      src: (.source | at("branch") | at("name")), upd: .updated_on} end'
 # By page number while Bitbucket says there is a next: its link is never
 # followed.
 list_more() { [ -e "${page_file%.json}.next" ]; }

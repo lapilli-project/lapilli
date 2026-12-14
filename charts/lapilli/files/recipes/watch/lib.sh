@@ -297,7 +297,7 @@ while [ "$i" -lt "$entries" ]; do
   # configuration's order or addresses having changed: then it is removed.
   identity="$(clone_url "$i") $(cat "$e/id") $(cat "$e/key")"
   if [ "$identity" != "$(cat "$e/identity" 2>/dev/null)" ]; then
-    rm -rf "$e/state" "$e/repo.git" "$e"/page* "$e/size" "$e/fetching" "$e/list" "$e/complete" "$e/counts"
+    rm -rf "$e/state" "$e/repo.git" "$e"/page* "$e/size" "$e/heads" "$e/fetching" "$e/list" "$e/complete" "$e/counts"
     mkdir -p "$e/state"
     printf '%s\n' "$identity" >"$e/identity"
   fi
@@ -542,6 +542,11 @@ list() {
   [ "$own" -le "$max_pulls" ] || truncated=1
   awk -F '\t' -v most="$max_pulls" '$6 != "fork" && n < most { a[++n] = $0 } END { for (; n > 0; n--) print a[n] }' "$work/listed" >"$e/list"
   [ -z "$truncated" ] && : >"$e/complete" || rm -f "$e/complete"
+  # What page_fix keeps by pull request goes with the pull request.
+  if [ -f "$e/heads" ] && [ -f "$e/complete" ]; then
+    awk 'NR == FNR { split($0, a, "\t"); open[a[1]] = 1; next } $1 in open' "$work/listed" "$e/heads" >"$e/heads.new" &&
+      mv "$e/heads.new" "$e/heads"
+  fi
   counts="$seen open pull requests; left out: $forks of forks, $bad not as the host's reference has them"
   [ -f "$e/complete" ] || counts="$counts, and those past MAX_PULLS, MAX_PAGES or a skipped page"
   if [ "$counts" != "$(cat "$e/counts" 2>/dev/null)" ]; then

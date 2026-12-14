@@ -143,10 +143,13 @@ without it posts a new one each run. The first run's log says it (`posted as
 default.
 
 The list abbreviates each head to 12 digits, which two commits can share, so
-each round the watch asks for every open pull request's source branch and
-takes its commit, one request a pull request besides the list's. Bitbucket
-allows about 1,000 requests an hour: with many open pull requests, raise
-`POLL` (20 open pull requests at `300s` are 250 an hour).
+the watch takes each head from its source branch. What it resolved it keeps
+by the pull request, its short hash and when it was last updated
+(`updated_on`), and asks for the branch again only when one of these changes:
+a commit of the same 12 digits pushed over updates the pull request. So a
+round costs the list's requests and one for each pull request updated since,
+and the first one a request a pull request. Bitbucket allows about 1,000
+requests an hour; what a round resolved before the limit stopped it is kept.
 
 **The watch never reads a status of Bitbucket's.** A Bitbucket commit status
 names no one who set it, so the watch can't tell its own from another's. What

@@ -1168,8 +1168,11 @@ An attacker's review of steps 1 and 2 changed these:
   fork's, and a head is fetched only when it is the tip of a branch of the
   repository.
 - Bitbucket: the list's 12-digit hashes are no identity, as two commits can
-  share them. No full hash is kept against a short one; each round takes each
-  head from its source branch, which costs a request a pull request a round.
+  share them. A head is taken from its source branch, and kept by the pull
+  request, its short hash and its `updated_on`, so that a branch is asked for
+  again only when the pull request was updated, as a push over it does (not
+  checked against an account). A request a pull request a round would have
+  passed Bitbucket's limit near 84 open pull requests at `POLL` 300s.
 - The list is read newest updated first and backtested oldest first;
   `MAX_PULLS` counts the repository's own pull requests alone; and a page
   past the answer's bound is asked for in smaller pages, then skipped, so
