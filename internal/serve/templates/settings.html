@@ -1,6 +1,7 @@
 {{define "settings"}}{{$title := t "Settings"}}{{template "top" (titled . $title)}}{{$loc := .Loc}}{{$ro := not .Status.Admin}}{{with .View}}{{$tab := .Tab}}
 <h1>{{dated $title}}</h1>
-<p class="lede">{{t "How firings are judged and which incidents they are judged against. A change here judges the ledger again, and is kept with who made it."}} <a href="/settings.yaml">settings.yaml</a> {{t "gives the changes as Helm values, to commit."}}</p>
+<p class="lede">{{t "How firings are judged, and which incidents they are judged against."}}</p>
+<details class="howto"><summary>{{t "How it works"}}</summary><p class="quiet">{{t "A change here judges the ledger again, and is kept with who made it."}} <a href="/settings.yaml">settings.yaml</a> {{t "gives the changes as Helm values, to commit."}}</p></details>
 {{template "saved" $}}{{template "formtop" $}}
 {{if .LinkedOnlyJudging}}<p class="notice status-info" role="status"><span class="sign" aria-hidden="true">↻</span> {{t "Every firing is being judged again with it: until that is done, the pages show what was judged before."}}</p>{{end}}
 <nav class="ruletabs" aria-label="{{t "The parts of Settings"}}"><ul>{{range .Tabs}}<li><a href="{{$.Link "/settings" "tab" .Param}}"{{if .Current}} aria-current="page"{{end}}>{{t .Name}}</a></li>{{end}}</ul></nav>
@@ -89,8 +90,9 @@ line on what it does, and what serve was started with. */}}
 {{else if eq .Key "linked-only"}}<select id="setting-linked-only" name="linked-only" {{$p.View.Back.AttrWith "linked-only" "setting-linked-only-hint"}}><option value="off"{{if ne .Value "on"}} selected{{end}}>{{t "Off: an incident is also caught by any firing at the time whose labels agree"}}</option><option value="on"{{if eq .Value "on"}} selected{{end}}>{{t "On: an incident that lists linked alerts is caught by those alone"}}</option></select>
 {{else if eq .Key "noisy-by"}}<select id="setting-noisy-by" name="noisy-by" {{$p.View.Back.AttrWith "noisy-by" "setting-noisy-by-hint"}}><option value="caught"{{if ne .Value "useful"}} selected{{end}}>{{t "By the incidents its firings caught"}}</option><option value="useful"{{if eq .Value "useful"}} selected{{end}}>{{t "By what was done about its firings"}}</option></select>
 {{else}}<input id="setting-{{.Key}}" name="{{.Key}}" value="{{$p.View.Back.Val .Key .Value}}" size="14" {{$p.View.Back.AttrWith .Key (print "setting-" .Key "-hint")}}>{{end}}
-<p class="field-hint" id="setting-{{.Key}}-hint">{{tbdi .Hint}}</p>{{template "fnote" ($p.View.Back.Note .Key "")}}
-<p class="quiet">{{t "Started with"}}: {{or .CommandLine "–"}}{{if .Changed}}. {{t "changed by %s, %s" .By (at $p.Loc .Updated)}}{{end}}</p>
+<p class="field-hint" id="setting-{{.Key}}-hint">{{with .Hint}}{{tbdi .}} {{end}}<span class="field-started">{{t "Started with"}}: {{or .CommandLine "–"}}</span></p>{{template "fnote" ($p.View.Back.Note .Key "")}}
+{{with .More}}<details class="howto"><summary>{{t "How it works"}}</summary><p class="quiet">{{tbdi .}}</p></details>{{end}}
+{{if .Changed}}<p class="quiet">{{t "changed by %s, %s" .By (at $p.Loc .Updated)}}</p>{{end}}
 {{if and .Changed (not $ro)}}<label class="check"><input type="checkbox" name="reset-{{.Key}}" value="1"> {{t "back to the start"}}</label>{{end}}
 </div>{{end}}{{end}}
 
@@ -160,7 +162,8 @@ and kind, for anyone else, whom why could tell who holds a role. */}}
 change and to try on the last four weeks first; everyone else reads it. */}}
 {{define "criteria"}}{{$p := .P}}{{$loc := .P.Loc}}{{$tab := .P.View.Tab}}{{$edit := and .P.Status.Admin (not .V.NoHistory)}}{{with .V}}
 {{if or (eq $tab "criteria") (eq $tab "signals")}}<h2 id="incident-criteria">{{if .Named}}{{t "Impact signals"}}{{else}}{{t "Incident criteria"}}{{end}}</h2>
-<p>{{tbdi "A firing is judged by whether it caught an incident: one written down in Lapilli, copied in from a tool, read from the incidents file, or a window where the impact signal returned something for at least --impact-for. The impact signal is a PromQL expression that returns something while users are hurt, such as an error-rate SLI or a probe failing: verdicts with no incident written down by hand."}}</p>
+<p class="quiet">{{t "A firing is judged by whether it caught an incident."}}</p>
+<details class="howto"><summary>{{t "How it works"}}</summary><p class="quiet">{{tbdi "A firing is judged by whether it caught an incident: one written down in Lapilli, copied in from a tool, read from the incidents file, or a window where the impact signal returned something for at least --impact-for. The impact signal is a PromQL expression that returns something while users are hurt, such as an error-rate SLI or a probe failing: verdicts with no incident written down by hand."}}</p></details>
 {{if .NoHistory}}<p class="notice status-unknown"><span class="sign" aria-hidden="true">?</span> {{tbdi "Off: the impact signal is read from Prometheus, and lapilli serve was started without --prometheus or --google-project."}}</p>{{end}}
 {{end}}
 {{if eq $tab "signals"}}{{if .Named}}{{template "namedcriteria" (on $p .)}}{{end}}{{end}}
@@ -175,7 +178,7 @@ change and to try on the last four weeks first; everyone else reads it. */}}
 <p id="criteria-help" class="quiet">{{tbdi "Empty, or off, turns the impact signal off. --impact-for is from the step to a day: a series must return something that long for its window to be an incident."}}</p>
 {{if $edit}}<p><button>{{t "Save the incident criteria"}}</button> <button formmethod="get" formaction="/settings#impact-tried" name="impact-try" value="1" class="quiet-button">{{t "Try it on the last four weeks"}}</button></p>
 </form>{{else}}</div><p>{{if .NoHistory}}{{template "off" (offWhy "Save the incident criteria" "criteria-why" "Needs --prometheus")}}{{else}}{{template "off" (offOf $p "Save the incident criteria" "admin" "criteria-why")}}{{end}}</p>{{end}}
-<p class="quiet">{{t "Saving a new one reads it again over the last four weeks, and judges them again; the record is kept by it from then on, and the weeks before keep only the windows the one before found, as incidents. The overview's weekly panels the digest works out, the longer fors it suggests and the rules that fired as often as a noisy one with no record, catch up at the next digest."}}</p>
+<details class="howto"><summary>{{t "How it works"}}</summary><p class="quiet">{{t "Saving a new one reads it again over the last four weeks, and judges them again; the record is kept by it from then on, and the weeks before keep only the windows the one before found, as incidents. The overview's weekly panels the digest works out, the longer fors it suggests and the rules that fired as often as a noisy one with no record, catch up at the next digest."}}</p></details>
 {{if not .Since.IsZero}}<p>{{t "The record is kept by the impact signal from %s." (at $loc .Since)}}</p>{{end}}
 {{if not .Floor.IsZero}}<p class="notice status-warn"><span class="sign" aria-hidden="true">⚠&#xFE0E;</span> {{t "Since %s the runs have read another criterion than the one the record is kept by: the impact signal keeps no record until the criterion in effect is read again." (at $loc .Floor)}}</p>{{end}}
 {{with .Data}}{{if .NoData}}<p class="notice status-warn"><span class="sign" aria-hidden="true">⚠&#xFE0E;</span> {{t "The impact signal keeps no record: a selector it reads has no data yet."}}</p>{{end}}{{template "impactdata" (on $p .)}}{{end}}

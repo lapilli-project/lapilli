@@ -60,8 +60,9 @@ forms to change or delete it. */}}
 
 {{define "teams"}}{{$title := t "Teams"}}{{template "top" (titled . $title)}}{{$ro := not .Status.Admin}}{{with .View}}
 <div class="head"><h1>{{dated $title}}</h1>{{template "scope" $}}</div>
-<p class="lede">{{t "A team owns the rules whose names match its pattern, or whose labels have its values, and the incidents with those values. A rule's own note can name its team instead. The overview, the rules and the tasks can be shown for one team."}}</p>
+<p class="lede">{{t "A team owns the rules and incidents that match its pattern or labels."}}</p>
 <div class="actions">{{template "action" (quiet (mainAction $ "Add a team" (not $ro) "admin" ""))}}</div>
+<details class="howto"><summary>{{t "How it works"}}</summary><p class="quiet">{{t "A team owns the rules whose names match its pattern, or whose labels have its values, and the incidents with those values. A rule's own note can name its team instead. The overview, the rules and the tasks can be shown for one team."}}</p>{{with .Server}}<p class="quiet">{{t "A team's firings that caught nothing are counted asleep and off hours by its own hours, where it has them; by the server's otherwise: %s." .}}</p>{{end}}</details>
 {{template "saved" $}}{{template "formtop" $}}
 {{if and .Edit (not $ro) (not .Edit.Team.Declared)}}
 <section id="edit" aria-labelledby="edit-h"><h2 id="edit-h">{{t "Edit %s" .Edit.Name}}</h2>
@@ -86,10 +87,11 @@ forms to change or delete it. */}}
   <td>{{if not $ro}}{{if .Team.Declared}}{{template "off" (again (quiet (offDeclared "Edit" "declared-why")))}}{{else}}<a class="button quiet" href="{{$.Link "/teams#edit" "edit" .ID}}">{{t "Edit"}}<span class="vh"> <bdi>{{.Name}}</bdi></span></a>{{end}}{{end}}</td>
 </tr>{{else}}<tr><td colspan="7" class="quiet">{{t "No teams yet."}}</td></tr>{{end}}</tbody>
 </table></div>
-{{with .Server}}<p class="quiet">{{t "A team's firings that caught nothing are counted asleep and off hours by its own hours, where it has them; by the server's otherwise: %s." .}}</p>{{end}}
+{{with .Server}}<p class="quiet">{{t "The server's hours, for a team with none: %s." .}}</p>{{end}}
 {{if and (not $ro) (not .Edit)}}
-<h2 id="add">{{t "Add a team"}}</h2>
+<details id="add" class="add"{{if or $.Form.On $.Add (not .Lines)}} open{{end}}><summary>{{t "Add a team"}}</summary>
 {{template "teamform" .Draft}}
+</details>
 {{end}}
 {{if and .Edit (not $ro) (not .Edit.Team.Declared)}}{{template "danger" .Danger}}{{end}}
 {{end}}{{template "bottom" .}}{{end}}
@@ -112,9 +114,9 @@ forms to change or delete it. */}}
 </table></div>
 {{if editsAny $.Status}}
 {{with .Preview}}{{template "windowpreview" (on $ .)}}{{end}}
-<h2 id="add">{{t "Add a quiet window"}}</h2>
+<details id="add" class="add"{{if or $.Form.On $.Add .Preview (not .Lines)}} open{{end}}><summary>{{t "Add a quiet window"}}</summary>
 {{template "windowform" .Draft}}
-
+</details>
 {{end}}
 {{end}}{{template "bottom" .}}{{end}}
 
@@ -158,7 +160,8 @@ first, so that Enter in a field writes nothing. */}}
 </section>{{end}}
 
 {{define "windowrepeats"}}<label>{{t "Repeats"}} <select id="f-every" name="every" {{.Back.Attr "every" true}}><option value="">{{t "once"}}</option>{{range $e := list "day" "week" "month" "cron"}}<option value="{{$e}}"{{if $.Back.Is "every" $e $.Every}} selected{{end}}>{{t (everyText $e)}}</option>{{end}}</select></label>{{template "fnote" (.Back.Note "every" (or (and .Event (t "An event that repeats starts and ends as its first repeat; each repeat is shorter than the time between two.")) (t "A window that repeats starts and ends as its first repeat; each repeat is shorter than the time between two.")))}}
-  <label>{{t "Which days"}} <input id="f-on" name="on" maxlength="100" value="{{.Back.Val "on" .On}}" {{.Back.Attr "on" true}}></label>{{template "fnote" (.Back.Note "on" (t "Every month: a day from 1 to 28, last, or a weekday of the month such as first sat. By a cron expression: five fields, such as 0 2 * * 6, hourly at most."))}}{{end}}
+  <label>{{t "Which days"}} <input id="f-on" name="on" maxlength="100" value="{{.Back.Val "on" .On}}" {{.Back.Attr "on" true}}></label>{{template "fnote" (.Back.Note "on" (t "Every month: a day from 1 to 28, last, or a weekday such as first sat."))}}
+  <details class="howto"><summary>{{t "How to write it"}}</summary><p class="quiet">{{t "Every month: a day from 1 to 28, last, or a weekday of the month such as first sat. By a cron expression: five fields, such as 0 2 * * 6, hourly at most."}}</p></details>{{end}}
 
 {{define "windowteams"}}<label>{{if .Event}}{{t "Team (a team's event marks only the firings of its rules)"}}{{else}}{{t "Team (a team's window excuses only the firings of its rules)"}}{{end}} <select id="f-team" name="team" {{.Back.Attr "team" false}}>{{if lt .Team 0}}<option value="{{.Team}}" selected>{{if .Event}}{{t "its team was removed: it marks nothing"}}{{else}}{{t "its team was removed: it excuses nothing"}}{{end}}</option>{{end}}{{if .Pick.Everyone}}<option value="0">{{t "everyone's"}}</option>{{end}}{{range .Pick.Teams}}<option value="{{.ID}}"{{if eq .ID $.Team}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>{{template "fnote" (.Back.Note "team" "")}}{{end}}
 
@@ -228,8 +231,9 @@ first, so that Enter in a field writes nothing. */}}
 {{if .Total}}{{$of := ""}}{{if and (not .Pick.Chips) (eq (len .Lines) .Total)}}{{if eq .Total 1}}{{$of = t "1 task"}}{{else}}{{$of = t "%d tasks" .Total}}{{end}}{{else if eq .Total 1}}{{$of = t "%d of 1 task" (len .Lines)}}{{else}}{{$of = t "%d of %d tasks" (len .Lines) .Total}}{{end}}{{template "filterrow" (frow $ .Pick.Chips $of .Pick.Clear false)}}{{template "instantfacets" .Pick.Facets}}{{with .Links}}{{if .CanMine}}<div class="instant"><span class="bar-k" id="inst-mine">{{t "Assignee"}}</span><ul class="seg facet-seg" aria-labelledby="inst-mine"><li><a href="{{.AllHref}}"{{if not .Mine}} aria-current="true"{{end}}>{{t "anyone"}}</a></li><li><a href="{{.MineHref}}"{{if .Mine}} aria-current="true"{{end}}>{{t "Mine"}}</a></li></ul></div>{{end}}
 <div class="instant"><span class="bar-k" id="inst-order">{{t "Order"}}</span><ul class="seg facet-seg" aria-labelledby="inst-order"><li><a href="{{.NewHref}}"{{if not .Due}} aria-current="true"{{end}}>{{t "latest change"}}</a></li><li><a href="{{.DueHref}}"{{if .Due}} aria-current="true"{{end}}>{{t "due date"}}</a></li></ul></div>{{end}}{{template "pickmore" .Pick}}{{end}}{{template "tasklist" (on $ .Lines)}}
 {{if editsAny $.Status}}
-<h2 id="add">{{t "Add a task"}}</h2>
+<details id="add" class="add"{{if or $.Form.On $.Add (not .Total)}} open{{end}}><summary>{{t "Add a task"}}</summary>
 {{template "taskform" .Form}}
+</details>
 {{end}}
 {{end}}{{template "bottom" .}}{{end}}
 
@@ -270,7 +274,9 @@ first, so that Enter in a field writes nothing. */}}
 
 {{define "roles"}}{{$title := t "Roles"}}{{template "top" (titled . $title)}}{{$loc := .Loc}}{{with .View}}
 <h1>{{dated $title}}</h1>
-<p class="lede">{{t "Who may change what. The flags name the admins, the editors and the approvers, and the UI can't take a role they give. An admin can also give an editor's role here, of every team or of one: a team's editors change that team's tasks, quiet windows, reports and notes on its rules, and comment on what is its. The UI never makes an admin or an approver."}}</p>
+<p class="lede">{{t "Who may change what: the admins, the editors and the approvers."}}</p>
+<details class="howto"><summary>{{t "How it works"}}</summary><p class="quiet">{{t "Who may change what. The flags name the admins, the editors and the approvers, and the UI can't take a role they give. An admin can also give an editor's role here, of every team or of one: a team's editors change that team's tasks, quiet windows, reports and notes on its rules, and comment on what is its. The UI never makes an admin or an approver."}}</p>
+<p class="quiet">{{tbdi "An approver is named in --approvers, as people, group:NAME or *@DOMAIN (in the chart, changes.approvers); without it, the admins approve. Admins are named in --admins (roles.admins). A role named in the UI is an editor's, never an approver's: a change to who approves is a change to serve's flags or the chart's values, then serve starts again."}}</p></details>
 {{template "saved" $}}{{template "formtop" $}}
 <h2>{{t "Given by the flags"}}</h2>
 <div class="scroll"><table>
@@ -278,7 +284,7 @@ first, so that Enter in a field writes nothing. */}}
 <tr><th scope="row">{{t "editor"}}</th><td>{{or (join .Editors ", ") "–"}}</td></tr>
 <tr><th scope="row">{{t "approver"}}</th><td>{{template "approvers" .Approvers}}</td></tr></tbody>
 </table></div>
-<p class="quiet">{{tbdi "An approver is named in --approvers, as people, group:NAME or *@DOMAIN (in the chart, changes.approvers); without it, the admins approve. Admins are named in --admins (roles.admins). A role named in the UI is an editor's, never an approver's: a change to who approves is a change to serve's flags or the chart's values, then serve starts again."}} <a href="https://github.com/lapilli-project/lapilli/blob/main/docs/serve.md#who-may-change-what" rel="noopener noreferrer">{{t "Who may change what, in the docs"}}</a></p>
+<p class="quiet"><a href="https://github.com/lapilli-project/lapilli/blob/main/docs/serve.md#who-may-change-what" rel="noopener noreferrer">{{t "Who may change what, in the docs"}}</a></p>
 <h2>{{t "Given here"}}</h2>
 {{if .Declared}}<p{{if .Kept}} id="declared-why" class="why"{{else}} class="quiet"{{end}}>{{t "Declared in config — change it in values"}}</p>{{end}}
 <div class="scroll"><table>

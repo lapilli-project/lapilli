@@ -1,6 +1,7 @@
 {{define "rules"}}{{$title := t "Rules"}}{{template "top" (titled . $title)}}{{with .View}}
 <div class="head"><h1>{{dated $title}}</h1>{{template "scope" $}}</div>
-<p class="lede">{{t "Find the rules that fire for nothing, and decide what to do with each."}}{{with .SpanFrom}} <span class="period">{{span $.View.Weeks .}}</span>{{end}}</p>
+<p class="lede">{{t "Find the rules that fire for nothing, and decide what to do with each."}}</p>{{with .SpanFrom}}
+<p class="period">{{span $.View.Weeks .}}</p>{{end}}
 {{if and .Empty (eq .Empty.Kind "first")}}{{template "ruleshow"}}{{end}}
 {{if and .Empty (eq .Empty.Kind "first")}}{{template "empty" .Empty}}{{else}}
 <div class="rules-main">

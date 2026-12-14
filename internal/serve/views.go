@@ -2992,6 +2992,8 @@ func dateDay(date string) (int64, error) {
 type settingView struct {
 	Key, Flag   string
 	Label, Hint string // what the setting is called, and one line on it
+	// More is the rest of what it says, behind "How it works".
+	More        string
 	CommandLine string
 	Changed     bool
 	Value       string // in effect
@@ -3135,7 +3137,7 @@ func (s *Server) settingsView(ctx context.Context) (settingsView, error) {
 	}
 	for _, st := range settable {
 		x := settingView{Key: st.key, Flag: st.flag, CommandLine: show(s.cfg.Options, st.key), Value: show(o, st.key),
-			Label: settingTexts[st.key][0], Hint: settingTexts[st.key][1]}
+			Label: settingTexts[st.key][0], Hint: settingTexts[st.key][1], More: settingTexts[st.key][2]}
 		if c, ok := set[st.key]; ok {
 			x.Changed, x.By, x.Updated = true, c.By, c.Updated
 		}
@@ -3608,6 +3610,7 @@ func breakable(name string) template.HTML {
 
 var funcs = template.FuncMap{
 	"static":    static,
+	"icon":      icon,
 	"breakable": breakable,
 	"t":         func(msg string, args ...any) string { return tr("en", msg, args...) }, // each language's own, in pagesIn
 	"tbdi":      func(msg string, args ...any) template.HTML { return trBDI("en", msg, args...) },
@@ -3941,6 +3944,11 @@ var funcs = template.FuncMap{
 	"emptyOf": func(kind, title, text string) emptyView {
 		return emptyView{Kind: kind, Title: title, Text: text}
 	},
+	// emptyIcon is an empty state with a page's icon.
+	"emptyIcon": func(e emptyView, icon string) emptyView {
+		e.Icon = icon
+		return e
+	},
 	// on is what a template given a part of a page draws, with the page it
 	// is on, for its links.
 	"on": func(p page, v any) struct {
@@ -3980,12 +3988,12 @@ func notJudgedEntry(o verdict.Options, rule string) int { return o.Signals.Entry
 
 // settingTexts are what each setting the UI changes is called, and a line
 // on what it does, as the Settings page says them (texts to translate).
-var settingTexts = map[string][2]string{
-	"lead":            {"Lead time before an incident", "How long before an incident starts a firing still catches it, such as 15m."},
-	"match":           {"Labels a firing and an incident must agree on", "Comma-separated label names, such as service; none for no labels."},
-	"refire":          {"Refire window", "How soon after resolving a firing counts as refired, such as 1h."},
-	"linked-only":     {"Alerts an incident lists", "Whether an incident that lists the alerts its tool linked to it is caught by those alone. Changing it judges every firing again, once."},
-	"noisy-firings":   {"Firings before a rule can be noisy", "A rule is noisy when it fired this many times or more and under the share below caught anything."},
-	"noisy-precision": {"Share that must catch something", "A rule is noisy when under this share of its firings caught anything, such as 20%."},
-	"noisy-by":        {"What a rule is found noisy by", "Caught: the share of firings that caught an incident. Useful: the share that were useful, an incident caught or a change made to what the alert is about, not a page no one answered. Try it on the last week first: it can name other rules noisy."},
+var settingTexts = map[string][3]string{
+	"lead":            {"Lead time before an incident", "How early a firing still catches an incident, such as 15m.", "How long before an incident starts a firing still catches it, such as 15m."},
+	"match":           {"Labels a firing and an incident must agree on", "Comma-separated label names, such as service; none for no labels.", ""},
+	"refire":          {"Refire window", "How soon after resolving a firing counts as refired, such as 1h.", ""},
+	"linked-only":     {"Alerts an incident lists", "", "Whether an incident that lists the alerts its tool linked to it is caught by those alone. Changing it judges every firing again, once."},
+	"noisy-firings":   {"Firings before a rule can be noisy", "The fewest firings for a rule to be noisy.", "A rule is noisy when it fired this many times or more and under the share below caught anything."},
+	"noisy-precision": {"Share that must catch something", "A rule is noisy when under this share of its firings caught anything, such as 20%.", ""},
+	"noisy-by":        {"What a rule is found noisy by", "By the incidents its firings caught, or by what was done about them.", "Caught: the share of firings that caught an incident. Useful: the share that were useful, an incident caught or a change made to what the alert is about, not a page no one answered. Try it on the last week first: it can name other rules noisy."},
 }

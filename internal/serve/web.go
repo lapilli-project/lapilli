@@ -1056,6 +1056,9 @@ type page struct {
 	SavedHref string
 	SavedRow  int64
 	Form      formBack
+	// Add says a form to add one is asked for open: add=1, or a form the
+	// link that came here filled in.
+	Add bool
 }
 
 // Link is a page's URL with the page context; see pageCtx.Link.
@@ -1132,6 +1135,11 @@ func (s *Server) page(r *http.Request, name string, v any) page {
 		p.Saved, p.SavedHref, p.SavedRow = s.savedAbout(r.Context(), l, r.URL.Query())
 	}
 	p.Form = formBackIn(r.Context())
+	// A form to add one is open when it is asked for (add=1) or has been
+	// filled in by the link that came here: a task for a rule, a quiet
+	// window for one.
+	q := r.URL.Query()
+	p.Add = q.Get("add") == "1" || name == "tasks" && q.Get("title") != "" || name == "windows" && q.Get("for_rule") != ""
 	p.Here, p.HereName = navPage(name)
 	p.Nav, p.Crumb, p.Bar = s.nav(r, p), crumbsOf[name], barOf(name, r, p.Ctx)
 	s.weekBar(&p.Bar, name, r, p.Ctx)

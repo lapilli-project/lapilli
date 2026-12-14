@@ -331,7 +331,8 @@ lands here, and is shown the way to it. */}}
 
 <section class="card" id="caught">
 <h2>{{t "Incidents it caught"}}</h2>
-{{if and .Incidents (not .SomeRules)}}<p>{{t "It caught %d incidents: %d before any other rule, %d that no other rule caught (a noisy rule's catch doesn't count beside another's)." .Incidents .First .Alone}}</p>{{end}}
+{{if and .Incidents (not .SomeRules)}}<p>{{t "It caught %d incidents: %d before any other rule, %d that no other rule caught." .Incidents .First .Alone}}</p>
+<p class="quiet">{{t "A noisy rule's catch doesn't count beside another's."}}</p>{{end}}
 {{if .Spare}}<p class="hint">{{t "Another rule caught every one of them as soon, at the same severity or above: taken away, none would have been missed or caught later."}}</p>{{end}}
 {{if .Caught}}{{if .CaughtBy}}<div class="scroll"><table>
 <thead><tr><th scope="col">{{t "Incident"}}</th><th scope="col">{{t "Start"}}</th><th scope="col">{{t "First caught by"}}</th></tr></thead>
@@ -346,7 +347,8 @@ lands here, and is shown the way to it. */}}
 
 {{with .Says}}<section class="card says" id="says">
 <h2>{{t "Its alert text"}}</h2>
-<p class="quiet">{{t "As the rules read last have it, when it fires. It was written by whoever writes the rules: shown as it is, never run or followed."}}</p>
+<p class="quiet">{{t "As the rules read last have it, when it fires."}}</p>
+<p class="quiet">{{t "It was written by whoever writes the rules: shown as it is, never run or followed."}}</p>
 {{if or .Summary .Description .Runbook}}<dl>
 {{with .Summary}}<dt>{{tin "rule field" "Summary"}}</dt><dd><code>{{.}}</code></dd>{{end}}
 {{with .Description}}<dt>{{t "Description"}}</dt><dd><pre>{{.}}</pre></dd>{{end}}

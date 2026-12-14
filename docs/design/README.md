@@ -93,6 +93,7 @@ here.
 - [ui-renewal.md](ui-renewal.md): a designed look for the web UI and
   lapilli.dev (proposed)
 - [site-scenes.md](site-scenes.md): lapilli.dev in scenes, with icons, the product's screens and motion on scroll
+- [serve-fewer-words.md](serve-fewer-words.md): the web UI in fewer words, with icons
 - [noc.md](noc.md): what an operations team asks of its alerts
 - [reports.md](reports.md): reports people schedule themselves
 - [digest.md](digest.md): the digest: what to do first, and its sections

@@ -1,10 +1,11 @@
 {{define "goals"}}{{$title := t "Goals"}}{{template "top" (titled . $title)}}{{$loc := .Loc}}{{with .View}}{{$may := .May}}{{$none := ""}}{{if and (not .May) (editsAny $.Status)}}{{$may = true}}{{$none = "No team yet: an editor makes a team's goal"}}{{end}}
 <div class="head"><h1>{{dated $title}}</h1>{{template "scope" $}}</div>
 <p class="lede">{{t "Whether your alerting met the goals you set, week by week."}}</p>
-<div class="actions">{{template "action" (quiet (mainAction $ "Add a goal" $may "team" $none))}}</div>
-<details class="howto"><summary>{{t "How it works"}}</summary><p class="quiet">{{tbdi "Each whole week is met, not met or not known, as its numbers read now, and the week under way as it stands. Goals are made here, or declared in --config, under goals:: a goal declared there is changed there alone."}}</p></details>
+{{if not (and .Empty .May)}}<div class="actions">{{template "action" (quiet (mainAction $ "Add a goal" $may "team" $none))}}</div>{{end}}
+<details class="howto"><summary>{{t "How it works"}}</summary><p class="quiet">{{t "A goal is a bound on one of the weekly numbers, for everyone, for a team or for each team."}}</p><p class="quiet">{{tbdi "Each whole week is met, not met or not known, as its numbers read now, and the week under way as it stands. Goals are made here, or declared in --config, under goals:: a goal declared there is changed there alone."}}</p></details>
 {{template "saved" $}}{{template "formtop" $}}
-{{if .Empty}}<div class="empty empty-first"><p class="empty-title">{{t "No goals yet"}}</p><p class="quiet">{{tbdi "A goal is a bound on one of the weekly numbers, for everyone, for a team or for each team. Make one with Add a goal, or declare goals in --config (serve.config in the Helm chart's values), under goals:, for example:"}}</p>
+{{if .Empty}}<div class="empty empty-first"><span class="empty-ic">{{icon "goals"}}</span><p class="empty-title">{{t "No goals yet"}}</p><p class="quiet">{{tbdi "A goal is a bound on one of the weekly numbers: make one with Add a goal."}}</p>
+<details class="howto"><summary>{{tbdi "Declare it in --config"}}</summary><p class="quiet">{{tbdi "Declare goals in --config (serve.config in the Helm chart's values), under goals:, for example:"}}</p>
 <pre class="example"><code>goals:
   - name: critical-caught
     measure: critical.share_caught
@@ -12,15 +13,16 @@
   - name: none-missed
     measure: incidents.missed
     at_most: 0</code></pre>
-<p class="row"><a href="{{.Doc}}">{{t "Every number a goal can be held to"}}</a></p></div>
-{{else if .NoneFor}}{{template "empty" (emptyOf "notfound" "No goal is of this team, or of everyone" "A team's goals are those made or declared for it, and those for each team (team set to *).")}}
+<p class="row"><a href="{{.Doc}}">{{t "Every number a goal can be held to"}}</a></p></details></div>
+{{else if .NoneFor}}{{template "empty" (emptyIcon (emptyOf "notfound" "No goal is of this team, or of everyone" "A team's goals are those made or declared for it, and those for each team (team set to *).") "goals")}}
 {{else}}
 {{template "goaltables" (on $ .)}}
 {{end}}
 {{if .May}}
-<h2 id="add">{{t "Add a goal"}}</h2>
+<details id="add" class="add"{{if or $.Form.On $.Add .Empty}} open{{end}}><summary>{{t "Add a goal"}}</summary>
 {{template "goalform" .Add}}
 <p class="quiet">{{tbdi "The UI keeps %d goals at most, and a team's editors make %d of a team's. A goal declared in --config isn't counted." .Add.Most .Add.MostTeam}}</p>
+</details>
 {{end}}
 {{end}}{{template "bottom" .}}{{end}}
 
@@ -43,7 +45,7 @@ and a goal's own. */}}
 </table></div>{{end}}
 {{with .More}}<p class="quiet">{{t "And %d more teams' rows of goals of each team: pick a team to see its own." .}}</p>{{end}}{{if .Periods}}
 <h2 id="goal-periods">{{t "Occurrence by occurrence"}}</h2>
-<p class="quiet">{{t "A goal over a period is checked for each occurrence of its kind of marked window that ended in the weeks above, and for the one on now, as it stands: the firings marked with the kind on the days it covers, and the incidents during it, as the Marked windows page counts them. A goal of no worse than before sets it beside the four whole weeks before the occurrence's first week, outside the kind."}} <a href="{{$.P.Link "/marked"}}">{{t "Marked windows"}}</a></p>
+<details class="howto"><summary>{{t "How it works"}}</summary><p class="quiet">{{t "A goal over a period is checked for each occurrence of its kind of marked window that ended in the weeks above, and for the one on now, as it stands: the firings marked with the kind on the days it covers, and the incidents during it, as the Marked windows page counts them. A goal of no worse than before sets it beside the four whole weeks before the occurrence's first week, outside the kind."}} <a href="{{$.P.Link "/marked"}}">{{t "Marked windows"}}</a></p></details>
 <div class="scroll" tabindex="0" role="region" aria-labelledby="goal-periods"><table class="goals">
 <thead><tr><th scope="col">{{t "Goal"}}</th><th scope="col">{{t "Team"}}</th><th scope="col">{{t "Target"}}</th><th scope="col">{{t "Last ended"}}</th>{{if .Slots}}<th scope="col" colspan="{{.Slots}}">{{t "Occurrences, the earliest first"}}</th>{{end}}<th scope="col">{{t "Task"}}</th></tr></thead>
 <tbody>{{range .Periods}}<tr{{with .ID}} id="{{.}}"{{end}}>
@@ -69,11 +71,12 @@ came back. The names are the file's. */}}
   <label>{{t "Bound"}} <select id="f-bound" name="bound" {{$b.Attr "bound" false}}><option value="at_least"{{if $b.Is "bound" "at_least" $.Bound}} selected{{end}}>{{t "at least"}} (at_least)</option><option value="at_most"{{if $b.Is "bound" "at_most" $.Bound}} selected{{end}}>{{t "at most"}} (at_most)</option><option value="no_worse_than"{{if $b.Is "bound" "no_worse_than" $.Bound}} selected{{end}}>{{t "no worse than before"}} (no_worse_than)</option></select></label>{{template "fnote" ($b.Note "bound" (t "No worse than before holds over a marked window's occurrence, beside the four whole weeks before it: choose a kind below."))}}
   <label>{{t "Number"}} <input id="f-value" name="value" inputmode="decimal" maxlength="40" value="{{$b.Val "value" .Value}}" {{$b.Attr "value" true}}></label>{{template "fnote" ($b.Note "value" (t "For example: %s" "0.8"))}}
   <label>{{t "Slack (by)"}} <input id="f-by" name="by" inputmode="decimal" maxlength="40" value="{{$b.Val "by" .By}}" {{$b.Attr "by" true}}></label>{{template "fnote" ($b.Note "by" (t "Only with no worse than before: how much worse still counts as no worse, such as 0.05."))}}
-  <label>{{t "Counted as critical"}} <input id="f-critical" name="critical" maxlength="2000" value="{{$b.Val "critical" .Critical}}" {{$b.Attr "critical" true}}></label>{{template "fnote" ($b.Note "critical" (t "Only with critical.firings and critical.share_caught: the severities counted as critical, separated by commas, such as critical, page. Left empty, critical. The goals count four different lists at most."))}}
+  <label>{{t "Counted as critical"}} <input id="f-critical" name="critical" maxlength="2000" value="{{$b.Val "critical" .Critical}}" {{$b.Attr "critical" true}}></label>{{template "fnote" ($b.Note "critical" (t "Only with critical.firings and critical.share_caught: the severities counted, such as critical, page."))}}
   <label>{{t "Checked for each"}} <select id="f-each" name="each" {{$b.Attr "each" false}}><option value="week"{{if $b.Is "each" "week" $.Each}} selected{{end}}>{{t "week"}}</option>{{range .Kinds}}<option value="{{.}}"{{if $b.Is "each" . $.Each}} selected{{end}}>{{.}}</option>{{end}}</select></label>{{template "fnote" ($b.Note "each" "")}}
   <label><input type="checkbox" id="f-stones" name="stones" value="lapilli"{{if $b.Checked "stones" "lapilli" .Stones}} checked{{end}} {{$b.Attr "stones" false}}> {{t "Judged by Lapilli's stones alone, leaving out people's verdicts and the incidents written down as real (precision only)"}}</label>{{template "fnote" ($b.Note "stones" "")}}
   <p class="row"><button>{{if .Edit}}{{t "Save"}}{{else}}{{t "Add it"}}{{end}}</button></p>
-</form>{{end}}
+</form>
+<details class="howto"><summary>{{t "How it works"}}</summary><p class="quiet">{{t "Only with critical.firings and critical.share_caught: the severities counted as critical, separated by commas, such as critical, page. Left empty, critical. The goals count four different lists at most."}}</p></details>{{end}}
 
 {{define "goalone"}}{{template "top" (titled . .View.Name)}}{{$loc := .Loc}}{{with .View}}
 <div class="head"><h1><code>{{.Name}}</code></h1>

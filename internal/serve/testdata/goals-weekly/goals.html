@@ -4,8 +4,8 @@
 </div>
 </div></div>
 <p class="lede">Whether your alerting met the goals you set, week by week.</p>
-<div class="actions"><a class="button quiet" href="#add">Add a goal</a></div>
-<details class="howto"><summary>How it works</summary><p class="quiet">Each whole week is met, not met or not known, as its numbers read now, and the week under way as it stands. Goals are made here, or declared in <code>--config</code>, under goals:: a goal declared there is changed there alone.</p></details>
+<div class="actions"><a class="button quiet" href="/goals?add=1#add">Add a goal</a></div>
+<details class="howto"><summary>How it works</summary><p class="quiet">A goal is a bound on one of the weekly numbers, for everyone, for a team or for each team.</p><p class="quiet">Each whole week is met, not met or not known, as its numbers read now, and the week under way as it stands. Goals are made here, or declared in <code>--config</code>, under goals:: a goal declared there is changed there alone.</p></details>
 
 
 
@@ -69,7 +69,7 @@
 
 
 
-<h2 id="add">Add a goal</h2>
+<details id="add" class="add"><summary>Add a goal</summary>
 <form method="post" action="/goals" class="grid">
   
   <label><span class="lab">Name<span class="req"> (required)</span></span> <input id="f-name" name="name" required maxlength="64" pattern="[a-z0-9][a-z0-9_\-]*" value="" aria-describedby="hint-name"></label><p class="field-note"><small class="hint-text" id="hint-name">For example: critical-caught</small></p>
@@ -78,11 +78,13 @@
   <label>Bound <select id="f-bound" name="bound" ><option value="at_least" selected>at least (at_least)</option><option value="at_most">at most (at_most)</option><option value="no_worse_than">no worse than before (no_worse_than)</option></select></label><p class="field-note"><small class="hint-text" id="hint-bound">No worse than before holds over a marked window&#39;s occurrence, beside the four whole weeks before it: choose a kind below.</small></p>
   <label>Number <input id="f-value" name="value" inputmode="decimal" maxlength="40" value="" aria-describedby="hint-value"></label><p class="field-note"><small class="hint-text" id="hint-value">For example: 0.8</small></p>
   <label>Slack (by) <input id="f-by" name="by" inputmode="decimal" maxlength="40" value="" aria-describedby="hint-by"></label><p class="field-note"><small class="hint-text" id="hint-by">Only with no worse than before: how much worse still counts as no worse, such as 0.05.</small></p>
-  <label>Counted as critical <input id="f-critical" name="critical" maxlength="2000" value="" aria-describedby="hint-critical"></label><p class="field-note"><small class="hint-text" id="hint-critical">Only with critical.firings and critical.share_caught: the severities counted as critical, separated by commas, such as critical, page. Left empty, critical. The goals count four different lists at most.</small></p>
+  <label>Counted as critical <input id="f-critical" name="critical" maxlength="2000" value="" aria-describedby="hint-critical"></label><p class="field-note"><small class="hint-text" id="hint-critical">Only with critical.firings and critical.share_caught: the severities counted, such as critical, page.</small></p>
   <label>Checked for each <select id="f-each" name="each" ><option value="week" selected>week</option></select></label>
   <label><input type="checkbox" id="f-stones" name="stones" value="lapilli" > Judged by Lapilli&#39;s stones alone, leaving out people&#39;s verdicts and the incidents written down as real (precision only)</label>
   <p class="row"><button>Add it</button></p>
 </form>
+<details class="howto"><summary>How it works</summary><p class="quiet">Only with critical.firings and critical.share_caught: the severities counted as critical, separated by commas, such as critical, page. Left empty, critical. The goals count four different lists at most.</p></details>
 <p class="quiet">The UI keeps 50 goals at most, and a team&#39;s editors make 10 of a team&#39;s. A goal declared in <code>--config</code> isn&#39;t counted.</p>
+</details>
 
 

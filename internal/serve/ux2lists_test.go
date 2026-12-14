@@ -257,7 +257,7 @@ func TestManageHasSources(t *testing.T) {
 		t.Fatalf("/manage: %d", code)
 	}
 	var hrefs, side []string
-	for _, m := range regexp.MustCompile(`<li class="card">\s*<h2><a href="([^"]+)">`).FindAllStringSubmatch(body, -1) {
+	for _, m := range regexp.MustCompile(`<li class="card">\s*<h2 class="card-ic"><svg[^>]*>.*?</svg><a href="([^"]+)">`).FindAllStringSubmatch(body, -1) {
 		hrefs = append(hrefs, m[1])
 	}
 	for _, g := range navLayout {

@@ -18,7 +18,7 @@
 
 {{define "proposals"}}{{$title := t "Proposals"}}{{template "top" (titled . $title)}}{{$loc := .Loc}}{{with .View}}
 <div class="head"><h1>{{dated $title}}</h1>{{template "scope" $}}</div>
-<p class="lede">{{t "Check each proposed change to a rule against its backtest, and approve it here: nothing changes until a person does."}}</p>
+<p class="lede">{{t "Check each proposed change against its backtest, then approve it here."}}</p>
 {{if .Total}}{{$of := ""}}{{if and (not .Pick.Chips) (eq .Shown .Total)}}{{if eq .Total 1}}{{$of = t "1 proposal"}}{{else}}{{$of = t "%d proposals" .Total}}{{end}}{{else if eq .Total 1}}{{$of = t "%d of 1 proposal" .Shown}}{{else}}{{$of = t "%d of %d proposals" .Shown .Total}}{{end}}{{template "filterrow" (frow $ .Pick.Chips $of .Pick.Clear false)}}{{template "instantfacets" .Pick.Facets}}{{template "pickmore" .Pick}}{{end}}
 <details class="how"><summary>{{t "How it works"}}</summary><p>{{t "Changes to the rules Lapilli or a person proposed, each with its backtest. Nothing is changed until a person approves it here: then it is checked again, and opened as a pull request where the rule is kept, or applied through Grafana's, a ruler's or a cloud's API, with what it replaces kept for undo."}}</p></details>
 {{template "changesoff" .}}
@@ -256,7 +256,8 @@ tied to it; the button alone when one before it, by the same id, said why
 counted, and a chip for each filter in effect. */}}
 {{define "newrule"}}{{$title := t "A new rule"}}{{template "top" (titled . $title)}}{{with .View}}
 <h1>{{dated $title}}</h1>
-<p class="lede">{{t "Propose a rule to add, held to what it is to do before anyone approves it: Lapilli writes it where it goes, backtests it over the twelve weeks with nothing beside it, and checks each expectation. No one approves it while one is broken; once it is added, what it is held to goes where an accepted draft goes."}}</p>
+<p class="lede">{{t "Propose a rule to add, held to what it is to do before anyone approves it."}}</p>
+<details class="howto"><summary>{{t "How it works"}}</summary><p class="quiet">{{t "Propose a rule to add, held to what it is to do before anyone approves it: Lapilli writes it where it goes, backtests it over the twelve weeks with nothing beside it, and checks each expectation. No one approves it while one is broken; once it is added, what it is held to goes where an accepted draft goes."}}</p></details>
 {{template "formtop" $}}
 {{template "changesoff" .}}
 {{with .Off}}<p class="notice status-unknown"><span class="sign" aria-hidden="true">?</span> {{t .}}</p>{{else}}{{$b := .Back}}

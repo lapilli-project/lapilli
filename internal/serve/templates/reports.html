@@ -2,7 +2,7 @@
 <div class="head"><h1>{{dated $title}}</h1>{{template "scope" $}}</div>
 <p class="lede">{{t "Reports Lapilli sends on a schedule, each once for each span."}}</p>
 <div class="actions">{{template "action" (quiet (mainAction $ "Add a report" $may "team" $none))}}</div>
-<details class="howto"><summary>{{t "How it works"}}</summary><p class="quiet">{{t "Each report is sent once for each span, through the outbox, when the ledger has the span. Admins make and change them; everyone sees them and a preview."}} {{t "A team's editors make their team's, to its own destination."}}</p></details>
+<details class="howto"><summary>{{t "How it works"}}</summary><p class="quiet">{{t "Each report is sent once for each span, through the outbox, when the ledger has the span. Admins make and change them; everyone sees them and a preview."}} {{t "A team's editors make their team's, to its own destination."}}</p>{{if not .Dests}}<p class="quiet">{{tbdi "lapilli serve names the destinations, with --report-dest, --slack-webhook-file, --notify-webhook-file or --team-digest. A URL is never typed here."}}</p>{{end}}</details>
 {{template "saved" $}}{{template "formtop" $}}
 {{if .Declared}}<p{{if .MayEditDeclared}} id="declared-why" class="why"{{else}} class="quiet"{{end}}>{{t "Declared in config — change it in values"}}</p>{{end}}
 <div class="scroll"><table class="reports"><caption class="vh">{{t "Reports"}}</caption>
@@ -19,11 +19,12 @@
 </tr>{{else}}<tr><td colspan="8" class="quiet">{{t "No reports yet."}}</td></tr>{{end}}</tbody>
 </table></div>
 {{if not $ro}}
-{{if not .Dests}}<p>{{tbdi "There is nowhere to send a report: lapilli serve names the destinations, with --report-dest, --slack-webhook-file, --notify-webhook-file or --team-digest. A URL is never typed here."}} <a href="https://github.com/lapilli-project/lapilli/blob/main/docs/serve.md#reports-on-a-schedule" rel="noopener noreferrer">{{t "Reports on a schedule, in the docs"}}</a></p>
+{{if not .Dests}}<p class="notice status-unknown"><span class="sign" aria-hidden="true">?</span> {{tbdi "Nowhere to send a report yet: --report-dest names one"}}</p>
+<p class="row"><a href="https://github.com/lapilli-project/lapilli/blob/main/docs/serve.md#reports-on-a-schedule" rel="noopener noreferrer">{{t "Reports on a schedule, in the docs"}}</a></p>
 {{else}}
-<h2 id="add">{{t "Add a report"}}</h2>
+<details id="add" class="add"{{if or $.Form.On $.Add (not .Lines)}} open{{end}}><summary>{{t "Add a report"}}</summary>
 {{template "reportform" .Form}}
-<p class="quiet">{{t "At most %d reports." .Most}}</p>
+<p class="quiet">{{t "At most %d reports." .Most}}</p></details>
 {{end}}
 {{end}}
 {{end}}{{template "bottom" .}}{{end}}

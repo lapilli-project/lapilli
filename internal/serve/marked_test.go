@@ -206,7 +206,7 @@ func TestMarkedPages(t *testing.T) {
 	if !strings.Contains(body, `<span class="quiet"><bdi>payments</bdi></span>`) {
 		t.Error("/marked: a team's name not in <bdi>")
 	}
-	if !regexp.MustCompile(`href="/windows">Quiet windows</a></li>\s*<li><a href="/marked"`).MatchString(body) {
+	if !regexp.MustCompile(`(?s)href="/windows">(?:<svg[^>]*>.*?</svg>)?Quiet windows</a></li>\s*<li><a href="/marked"`).MatchString(body) {
 		t.Error("Marked windows isn't under Improve, after Quiet windows")
 	}
 	for _, p := range []string{"/marked/1", "/marked/2", "/marked/3", "/marked?team=payments", "/firings?day=2026-11-02&kind=sale"} {

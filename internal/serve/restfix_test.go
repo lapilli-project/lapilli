@@ -16,7 +16,7 @@ func TestManageSettingsCardLinksItsWarnings(t *testing.T) {
 	s, _ := configServer(t, cfg, nil)
 	_, body := callAs(t, s.Handler(), "GET", "/manage", "boss@example.com", "", "", "")
 	if !strings.Contains(body, `<a href="/settings?tab=status#config">Some of what the config file declares can&#39;t be kept.</a>`) ||
-		!strings.Contains(body, `<h2><a href="/settings">Settings</a></h2>`) {
+		!strings.Contains(body, `<a href="/settings">Settings</a></h2>`) {
 		t.Errorf("a config problem isn't linked to the Status tab:\n%s", between(body, "<main", "</main>"))
 	}
 
