@@ -732,6 +732,9 @@ fetch() {
     say "repository $rid: pull request $2: the host names no branch of its head that can be fetched"
     return 1
   fi
+  # A ref of each target branch's, named by its hash, so that no branch's
+  # name stands in another's way (x, then x/y).
+  bref=refs/watch/base/$(printf '%s' "$4" | git hash-object --stdin)
   old=
   [ ! -d "$clone" ] || old=1
   if [ -z "$busy" ] && [ -n "$old" ]; then
@@ -743,7 +746,8 @@ fetch() {
     fi
   fi
   while :; do
-    [ -d "$clone" ] || { git init --quiet --bare --template= "$clone" && git -C "$clone" remote add origin "$url"; } || return 1
+    # Fetched by its URL, with no remote whose tracking refs git would keep.
+    [ -d "$clone" ] || git init --quiet --bare --template= "$clone" || return 1
     blocks=$(((max_clone - $(du -sk "$clone" | cut -f 1) * 1024) / block))
     rc=1
     full=1
@@ -752,7 +756,7 @@ fetch() {
       # The shell's own word on a signal goes where git's errors do.
       if {
         (ulimit -f "$blocks" && git_in "$clone" -c fetch.unpackLimit=1 -c transfer.unpackLimit=1 fetch --quiet --no-tags \
-          --no-recurse-submodules origin "+$spec:refs/watch/head" "+refs/heads/$4:refs/remotes/origin/$4" >/dev/null)
+          --no-recurse-submodules "$url" "+$spec:refs/watch/head" "+refs/heads/$4:$bref" >/dev/null)
       } 2>"$work/git.log"; then
         rc=0
       elif [ -n "$(find "$clone" -type f -name 'tmp_*' -size +"$((blocks * block - 1))"c 2>/dev/null)" ] ||
@@ -782,7 +786,7 @@ fetch() {
     say "repository $rid: pull request $2 moved since the list: at the next round"
     return 1
   fi
-  base_sha=$(git -C "$clone" rev-parse --verify -q "refs/remotes/origin/$4^{commit}") || return 1
+  base_sha=$(git -C "$clone" rev-parse --verify -q "$bref^{commit}") || return 1
 }
 
 # changes_rules DIR HEAD BASE I: whether the pull request changes a file of

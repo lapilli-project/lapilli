@@ -1112,3 +1112,26 @@ func TestWatchFailOnErrorDefault(t *testing.T) {
 		})
 	}
 }
+
+// A target branch deleted and another made under its name, x then x/y,
+// doesn't stand in the fetch's way.
+func TestWatchBranchNameUnderAnother(t *testing.T) {
+	parallel(t)
+	w := newWatchSetup(t)
+	w.repo.git("branch", "x", "main")
+	w.git.publish(w.repo, "o/r.git", "x")
+	w.host.set(func() { w.host.pulls[0].base = "x" })
+	w.run()
+	bare := filepath.Join(w.git.dir, "o/r.git")
+	w.repo.git("-C", bare, "branch", "-D", "x")
+	w.repo.git("branch", "-D", "x")
+	w.repo.git("branch", "x/y", "main")
+	w.git.publish(w.repo, "o/r.git", "x/y")
+	w.host.set(func() { w.host.pulls[0].base = "x/y" })
+	w.srv.answers(nil, serveWaitsRunsDone(serveMarkdown(changedSummary)))
+	out := w.run()
+	got := w.lastStatuses()
+	if posts, _, _ := w.srv.counts(); posts != 1 || len(got) != 4 || got[3].context != "lapilli/backtest (into x/y)" {
+		t.Errorf("serve was sent %d, statuses %v\n%s", posts, got, out)
+	}
+}

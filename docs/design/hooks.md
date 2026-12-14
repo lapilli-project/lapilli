@@ -1184,6 +1184,8 @@ An attacker's review of steps 1 and 2 changed these:
 - `FAIL_ON_ERROR` is true for the watch unless a repository says false: the
   repositories share one entry of serve's port, and without it one that
   used the entry up would leave the others' statuses passing unjudged.
+- The clone keeps each target branch under a ref named by its hash, so that
+  a branch `x` once fetched doesn't stand in the way of `x/y`.
 
 ## Questions for the maintainer
 
