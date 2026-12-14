@@ -5,6 +5,7 @@
 package prom
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -461,7 +462,7 @@ func shownURL(raw string) string {
 
 // sent is what req carried to sign in: its Authorization header, and each
 // part of it (a token, a signature, a credential), an AWS session token,
-// and a password in its URL, which net/http sends as Basic; the longest
+// Datadog's API and application keys, and a password in its URL, which net/http sends as Basic; the longest
 // first, so that none is left in part.
 func sent(req *http.Request) []string {
 	if req == nil {
@@ -479,7 +480,7 @@ func sent(req *http.Request) []string {
 			add(base64.StdEncoding.EncodeToString([]byte(u.Username() + ":" + pw)))
 		}
 	}
-	for _, h := range []string{"Authorization", "X-Amz-Security-Token"} {
+	for _, h := range []string{"Authorization", "X-Amz-Security-Token", "DD-API-KEY", "DD-APPLICATION-KEY"} {
 		v := req.Header.Get(h)
 		if v == "" {
 			continue
@@ -1152,7 +1153,7 @@ func (c *Client) queryRangeAs(ctx context.Context, expr string, start, end time.
 	var a *answer
 	var bad error
 	h := &head{}
-	resp, err := c.send(ctx, req, true, func(body io.Reader) error {
+	resp, err := c.send(ctx, req, true, func(_ int, body io.Reader) error {
 		h.r = io.LimitReader(body, maxBody+1)
 		a, bad = readAnswer(h, start, end, ask)
 		if bad != nil && !errors.Is(bad, errNotJSON) {
@@ -1289,7 +1290,7 @@ func ParseTime(s string) (time.Time, error) {
 // of a read lapilli does without when it fails (bestEffort).
 func (c *Client) do(ctx context.Context, req *http.Request, heed bool, limit int64) ([]byte, *http.Response, error) {
 	var body []byte
-	resp, err := c.send(ctx, req, heed, func(r io.Reader) error {
+	resp, err := c.send(ctx, req, heed, func(_ int, r io.Reader) error {
 		var err error
 		body, err = io.ReadAll(io.LimitReader(r, limit+1))
 		if err == nil && int64(len(body)) > limit {
@@ -1315,7 +1316,7 @@ func (e errTooLarge) Error() string {
 
 // send is do, the answer's body given to read, while the request holds its
 // turn: what read fails with is the request's error.
-func (c *Client) send(ctx context.Context, req *http.Request, heed bool, read func(io.Reader) error) (*http.Response, error) {
+func (c *Client) send(ctx context.Context, req *http.Request, heed bool, read func(status int, body io.Reader) error) (*http.Response, error) {
 	// Within a run that yields to the API (Yielding), the wait for a turn
 	// ends once it is yielded to; a catch-up's rate (Pacing) comes first.
 	turn, gotTurn, err := yieldOf(ctx).turn(ctx, c.kind())
@@ -1396,7 +1397,7 @@ func (c *Client) send(ctx context.Context, req *http.Request, heed bool, read fu
 		}
 		return nil, &Yielded{API: c.kind()}
 	}
-	err = read(resp.Body)
+	err = read(resp.StatusCode, resp.Body)
 	if err != nil && dropped(err) {
 		status = http.StatusServiceUnavailable
 	}
@@ -1429,21 +1430,69 @@ func (c *Client) getOnce(ctx context.Context, path string, heed bool, limit int6
 		return nil, err
 	}
 	if resp.StatusCode/100 != 2 {
-		text := strings.TrimSpace(string(body))
-		said := clip(serverText(text, req), 200)
-		if s, ok := pageSaid(text, false, req); ok {
-			// An HTML page, as a managed service's frontend answers a path
-			// it doesn't serve: said by its title, not its markup. A title
-			// that says the answer was too large says so, as the start of
-			// the page always did.
-			e := apiError(req, resp, s)
-			e.big = tooBigText(said)
-			return nil, e
-		}
-		return nil, apiError(req, resp, said)
+		return nil, saidNot(req, resp, body)
 	}
 	return body, nil
 }
+
+// saidNot is the answer resp to req, of a status that isn't 2xx, whose body
+// is body, as an APIError.
+func saidNot(req *http.Request, resp *http.Response, body []byte) *APIError {
+	text := strings.TrimSpace(string(body))
+	said := clip(serverText(text, req), 200)
+	if s, ok := pageSaid(text, false, req); ok {
+		// An HTML page, as a managed service's frontend answers a path
+		// it doesn't serve: said by its title, not its markup. A title
+		// that says the answer was too large says so, as the start of
+		// the page always did.
+		e := apiError(req, resp, s)
+		e.big = tooBigText(said)
+		return e
+	}
+	return apiError(req, resp, said)
+}
+
+// PostJSON sends body, JSON, to path under the client's base, as Get asks:
+// in its turn, asked again as retried says, each time in its turn again. The
+// answer of a status of 2xx is read by read as it comes, limit bytes of it
+// at most (more is ErrTooLarge); any other status is an APIError. read may
+// be called again, for a request sent again, and starts afresh then. For an
+// API whose queries go in a body (Datadog's).
+func (c *Client) PostJSON(ctx context.Context, path string, body []byte, limit int64, read func(io.Reader) error) error {
+	ctx = c.asking(ctx)
+	_, err := retried(ctx, func(ctx context.Context) (struct{}, error) {
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.base+path, bytes.NewReader(body))
+		if err != nil {
+			return struct{}{}, err
+		}
+		req.Header.Set("Content-Type", "application/json")
+		var refused []byte
+		resp, err := c.send(ctx, req, true, func(status int, r io.Reader) error {
+			if status/100 != 2 {
+				b, err := io.ReadAll(io.LimitReader(r, maxRefusal))
+				refused = b
+				return err
+			}
+			l := &io.LimitedReader{R: r, N: limit + 1}
+			if err := read(l); l.N <= 0 {
+				return errTooLarge{limit}
+			} else {
+				return err
+			}
+		})
+		switch {
+		case err != nil:
+			return struct{}{}, err
+		case resp.StatusCode/100 != 2:
+			return struct{}{}, saidNot(req, resp, refused)
+		}
+		return struct{}{}, nil
+	})
+	return err
+}
+
+// maxRefusal is how much of the answer refusing a POST is read, to say why.
+const maxRefusal = 64 << 10
 
 // bestEffortTime is how long a read lapilli does without when it fails is
 // waited for; replaced in tests.

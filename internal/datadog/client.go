@@ -1,0 +1,598 @@
+package datadog
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"maps"
+	"math"
+	"net/http"
+	"net/url"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"lapilli.dev/internal/egress"
+	"lapilli.dev/internal/prom"
+	"lapilli.dev/internal/rules"
+	"lapilli.dev/internal/sse"
+)
+
+// What Datadog answers is outside input, held to what an answer of a
+// Prometheus is (internal/prom/answer.go): its bytes once decompressed, its
+// series, samples and labels. Replaced in tests.
+var (
+	maxBody    int64 = 256 << 20
+	maxSeries        = 50000
+	maxSamples       = 5000000
+	maxLabels        = 128 << 20
+)
+
+const (
+	// pointsAsk is how many intervals one request covers at most: under the
+	// 1,500 points a series Datadog's rollup documents.
+	pointsAsk = 1440
+	// floor is the shortest range an answer too large or too coarse is
+	// asked for again.
+	floor = time.Hour
+	// retention is how long Datadog keeps metrics ("Data Retention
+	// Periods"): 15 months.
+	retentionMonths = 15
+	// maxResetWait is the longest a rate limit's reset is waited for.
+	maxResetWait = time.Hour
+)
+
+// Options make a Client.
+type Options struct {
+	// Base is what Site gives.
+	Base      string
+	UserAgent string
+	Keys      Keys
+	// PerHour is how many requests an hour at most (--datadog-max-rate).
+	PerHour    float64
+	MaxSamples int
+	// Transport, in tests, stands in for Datadog. Nil is the network.
+	Transport http.RoundTripper
+	// Now is the clock the retention is judged by; nil for time.Now.
+	Now func() time.Time
+}
+
+// Client asks Datadog for a monitor's history: a replay.Datadog.
+type Client struct {
+	api     *prom.Client
+	max     int
+	now     func() time.Time
+	perHour float64
+
+	mu sync.Mutex
+	// notBefore is when the rate limit's headers say the next request may
+	// go.
+	notBefore time.Time
+	types     map[string]*metricType
+}
+
+type metricType struct {
+	once sync.Once
+	typ  string
+	err  error
+}
+
+// New is a client of the site in o. Its key files are read once, to fail
+// before anything is asked.
+func New(o Options) (*Client, error) {
+	if err := o.Keys.check(); err != nil {
+		return nil, err
+	}
+	c := &Client{max: o.MaxSamples, now: o.Now, perHour: o.PerHour, types: map[string]*metricType{}}
+	if c.max <= 0 {
+		c.max = prom.DefaultMaxSamples
+	}
+	if c.now == nil {
+		c.now = time.Now
+	}
+	transport := o.Transport
+	if transport == nil {
+		transport = egress.Wrap(nil)
+	}
+	h := &http.Client{
+		Transport: &limits{c, transport},
+		Timeout:   5 * time.Minute,
+		// Keys go to the host given and nowhere else.
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+	c.api = prom.New(o.Base, o.UserAgent, prom.WithHTTPClient(h), prom.WithSigner(o.Keys.sign), prom.WithLimiter(prom.NewLimiter(o.PerHour/3600)))
+	return c, nil
+}
+
+// MaxSamples is the most samples one rule's read may hold.
+func (c *Client) MaxSamples() int { return c.max }
+
+// limits reads Datadog's rate limit headers off each answer.
+type limits struct {
+	c    *Client
+	base http.RoundTripper
+}
+
+func (l *limits) RoundTrip(req *http.Request) (*http.Response, error) {
+	resp, err := l.base.RoundTrip(req)
+	if err != nil {
+		return resp, err
+	}
+	reset, ok := seconds(resp.Header.Get("X-RateLimit-Reset"))
+	if !ok {
+		return resp, nil
+	}
+	if resp.StatusCode == http.StatusTooManyRequests && resp.Header.Get("Retry-After") == "" {
+		resp.Header.Set("Retry-After", strconv.Itoa(int(reset/time.Second)))
+	}
+	if left, err := strconv.Atoi(resp.Header.Get("X-RateLimit-Remaining")); err == nil && left >= 0 {
+		wait := reset // none left
+		if left > 0 {
+			wait = reset / time.Duration(left)
+		}
+		// Only slower than the rate asked already.
+		if wait > time.Duration(float64(time.Hour)/max(l.c.perHour, 1)) {
+			l.c.mu.Lock()
+			if t := l.c.now().Add(wait); t.After(l.c.notBefore) {
+				l.c.notBefore = t
+			}
+			l.c.mu.Unlock()
+		}
+	}
+	return resp, nil
+}
+
+// seconds is a header of whole seconds, capped.
+func seconds(v string) (time.Duration, bool) {
+	n, err := strconv.ParseUint(v, 10, 32)
+	if err != nil {
+		return 0, false
+	}
+	return min(time.Duration(n)*time.Second, maxResetWait), true
+}
+
+// wait holds a request until the rate limit's headers let it go.
+func (c *Client) wait(ctx context.Context) error {
+	c.mu.Lock()
+	d := c.notBefore.Sub(c.now())
+	c.mu.Unlock()
+	if d <= 0 {
+		return ctx.Err()
+	}
+	if dl, ok := ctx.Deadline(); ok && time.Until(dl) < d {
+		return fmt.Errorf("Datadog's rate limit resets after the deadline: %w", prom.ErrPastDeadline)
+	}
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-t.C:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// MetricType is the type Datadog's metadata gives a metric (gauge, rate,
+// count, ...), asked once for each.
+func (c *Client) MetricType(ctx context.Context, metric string) (string, error) {
+	// A metric's name is part of the path: none that would leave it.
+	if metric == "" || metric == "." || metric == ".." {
+		return "", fmt.Errorf("no metric is named %q", metric)
+	}
+	c.mu.Lock()
+	t := c.types[metric]
+	if t == nil {
+		t = &metricType{}
+		c.types[metric] = t
+	}
+	c.mu.Unlock()
+	t.once.Do(func() {
+		if t.err = c.wait(ctx); t.err != nil {
+			return
+		}
+		b, err := c.api.Get(ctx, "/api/v1/metrics/"+url.PathEscape(metric), 64<<10)
+		if err != nil {
+			t.err = fmt.Errorf("the type of metric %s: %w", metric, err)
+			return
+		}
+		var meta struct {
+			Type *string `json:"type"`
+		}
+		if err := json.Unmarshal(b, &meta); err != nil {
+			t.err = fmt.Errorf("the type of metric %s: an answer that isn't its metadata", metric)
+			return
+		}
+		if meta.Type != nil {
+			t.typ = *meta.Type
+		}
+	})
+	return t.typ, t.err
+}
+
+// QueryRange is the points of expr, a monitor's inner query, at every step
+// from start up to, not including, end, each at its interval's start: a
+// series a group, labelled by its tags.
+func (c *Client) QueryRange(ctx context.Context, expr string, start, end time.Time, step time.Duration) ([]prom.Series, error) {
+	if step < time.Second || step%time.Second != 0 {
+		return nil, fmt.Errorf("an interval of %s isn't whole seconds", step)
+	}
+	if start.Before(c.now().AddDate(0, -retentionMonths, 0)) {
+		return nil, fmt.Errorf("Datadog keeps metrics for %d months, and the period's first window, with the day read before it, starts earlier (%s): replay a later period (--since)",
+			retentionMonths, start.UTC().Format(time.RFC3339))
+	}
+	tally := prom.NewTally(c.max)
+	out := map[string]*prom.Series{}
+	for a := start; a.Before(end); a = a.Add(pointsAsk * step) {
+		b := a.Add(pointsAsk * step)
+		if b.After(end) {
+			b = end
+		}
+		if err := c.ask(ctx, expr, a, b, step, tally, out); err != nil {
+			return nil, err
+		}
+	}
+	series := make([]prom.Series, 0, len(out))
+	for _, k := range slices.Sorted(maps.Keys(out)) {
+		series = append(series, *out[k])
+	}
+	return series, nil
+}
+
+// tooLarge is an answer past the bounds on one; coarse one at a longer
+// interval than was asked: each asked again for half the range.
+type tooLarge struct{ why string }
+
+func (e *tooLarge) Error() string { return "Datadog's answer is too large: " + e.why }
+
+type coarse struct{ got, asked time.Duration }
+
+func (e *coarse) Error() string {
+	return fmt.Sprintf("Datadog answered at %s where %s was asked", short(e.got), short(e.asked))
+}
+
+func short(d time.Duration) string {
+	s := d.String()
+	if strings.HasSuffix(s, "m0s") {
+		s = s[:len(s)-2]
+	}
+	if strings.HasSuffix(s, "h0m") {
+		s = s[:len(s)-2]
+	}
+	return s
+}
+
+// ask asks for [a, b), adding its series to out; an answer too large, or
+// coarser than asked, is asked again for half the range, down to an hour.
+func (c *Client) ask(ctx context.Context, expr string, a, b time.Time, step time.Duration, tally *prom.Tally, out map[string]*prom.Series) error {
+	got, err := c.askOnce(ctx, expr, a, b, step)
+	var big *tooLarge
+	var long *coarse
+	if errors.As(err, &big) || errors.As(err, &long) || errors.Is(err, prom.ErrTooLarge) {
+		if half := b.Sub(a) / 2 / step * step; b.Sub(a) > floor && half > 0 {
+			if err := c.ask(ctx, expr, a, a.Add(half), step, tally, out); err != nil {
+				return err
+			}
+			return c.ask(ctx, expr, a.Add(half), b, step, tally, out)
+		}
+	}
+	if err != nil {
+		return err
+	}
+	if err := tally.Add(got); err != nil {
+		return err
+	}
+	for _, s := range got {
+		k := sse.PairKey(s.Labels)
+		if out[k] == nil {
+			out[k] = &prom.Series{Labels: s.Labels}
+		}
+		out[k].Samples = append(out[k].Samples, s.Samples...)
+	}
+	return nil
+}
+
+// askOnce asks for [a, b) once.
+func (c *Client) askOnce(ctx context.Context, expr string, a, b time.Time, step time.Duration) ([]prom.Series, error) {
+	body, err := json.Marshal(map[string]any{"data": map[string]any{
+		"type": "timeseries_request",
+		"attributes": map[string]any{
+			"from":     a.UnixMilli(),
+			"to":       b.UnixMilli(),
+			"interval": step.Milliseconds(),
+			"queries":  []any{map[string]any{"data_source": "metrics", "name": "a", "query": expr}},
+		},
+	}})
+	if err != nil {
+		return nil, err
+	}
+	if err := c.wait(ctx); err != nil {
+		return nil, err
+	}
+	var ans *answer
+	intervals := int(b.Sub(a)/step) + 1
+	if err := c.api.PostJSON(ctx, "/api/v2/query/timeseries", body, maxBody, func(r io.Reader) error {
+		var err error
+		ans, err = readAnswer(r, intervals)
+		return err
+	}); err != nil {
+		return nil, err
+	}
+	return ans.over(a, b, step)
+}
+
+// answer is what is read of a timeseries response.
+type answer struct {
+	series []seriesHead
+	times  []int64
+	values [][]float64
+	errors string
+}
+
+type seriesHead struct {
+	GroupTags  []string `json:"group_tags"`
+	QueryIndex int      `json:"query_index"`
+}
+
+var errForm = errors.New("Datadog's answer isn't a timeseries response")
+
+// readAnswer reads a timeseries response as it streams in, holding its
+// series, times and values to the bounds. A null value is NaN: an interval
+// with no point.
+func readAnswer(r io.Reader, intervals int) (*answer, error) {
+	dec := json.NewDecoder(r)
+	dec.UseNumber()
+	a := &answer{}
+	samples := 0
+	// object reads an object, giving each key to read.
+	object := func(read func(key string) error) error {
+		if t, err := dec.Token(); err != nil || t != json.Delim('{') {
+			return orForm(err)
+		}
+		for dec.More() {
+			k, err := dec.Token()
+			if err != nil {
+				return err
+			}
+			key, _ := k.(string)
+			if err := read(key); err != nil {
+				return err
+			}
+		}
+		_, err := dec.Token()
+		return err
+	}
+	// array reads an array, or a null, each element read by one.
+	array := func(one func() error) error {
+		t, err := dec.Token()
+		switch {
+		case err != nil:
+			return err
+		case t == nil:
+			return nil
+		case t != json.Delim('['):
+			return errForm
+		}
+		for dec.More() {
+			if err := one(); err != nil {
+				return err
+			}
+		}
+		_, err = dec.Token()
+		return err
+	}
+	skip := func() error {
+		var v json.RawMessage
+		return dec.Decode(&v)
+	}
+	err := object(func(key string) error {
+		switch key {
+		case "errors":
+			var v json.RawMessage
+			if err := dec.Decode(&v); err != nil {
+				return err
+			}
+			if s := strings.TrimSpace(string(v)); s != "null" && s != `""` && s != "[]" {
+				a.errors = s
+			}
+			return nil
+		case "data":
+			return object(func(key string) error {
+				if key != "attributes" {
+					return skip()
+				}
+				return object(func(key string) error {
+					switch key {
+					case "series":
+						return array(func() error {
+							if len(a.series) >= maxSeries {
+								return &tooLarge{fmt.Sprintf("more than %d series", maxSeries)}
+							}
+							var h seriesHead
+							if err := dec.Decode(&h); err != nil {
+								return errForm
+							}
+							a.series = append(a.series, h)
+							return nil
+						})
+					case "times":
+						return array(func() error {
+							if len(a.times) > intervals {
+								return errForm
+							}
+							t, err := dec.Token()
+							n, ok := t.(json.Number)
+							if err != nil || !ok {
+								return orForm(err)
+							}
+							ms, err := strconv.ParseInt(n.String(), 10, 64)
+							if err != nil {
+								return errForm
+							}
+							a.times = append(a.times, ms)
+							return nil
+						})
+					case "values":
+						return array(func() error {
+							if len(a.values) >= maxSeries {
+								return &tooLarge{fmt.Sprintf("more than %d series", maxSeries)}
+							}
+							var vs []float64
+							err := array(func() error {
+								if len(vs) > intervals {
+									return errForm
+								}
+								if samples++; samples > maxSamples {
+									return &tooLarge{fmt.Sprintf("more than %d values", maxSamples)}
+								}
+								t, err := dec.Token()
+								if err != nil {
+									return err
+								}
+								switch n := t.(type) {
+								case nil:
+									vs = append(vs, math.NaN())
+								case json.Number:
+									f, err := n.Float64()
+									if err != nil {
+										return errForm
+									}
+									vs = append(vs, f)
+								default:
+									return errForm // a value that isn't a number or null
+								}
+								return nil
+							})
+							a.values = append(a.values, vs)
+							return err
+						})
+					}
+					return skip()
+				})
+			})
+		}
+		return skip()
+	})
+	if err != nil {
+		return nil, err
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return nil, errForm
+	}
+	return a, nil
+}
+
+func orForm(err error) error {
+	if err != nil {
+		return err
+	}
+	return errForm
+}
+
+// over are the answer's series over [from, to), asked every step.
+func (a *answer) over(from, to time.Time, step time.Duration) ([]prom.Series, error) {
+	if a.errors != "" {
+		return nil, fmt.Errorf("Datadog answered an error: %s", prom.ServerText(clip(a.errors, 300), nil))
+	}
+	if len(a.values) != len(a.series) {
+		return nil, errForm
+	}
+	// The times are on the interval asked: each a whole number of it after
+	// the one before (one with no point in any group may be left out), and
+	// two at least one apart. A coarser answer is none of these.
+	ms := step.Milliseconds()
+	least := int64(0)
+	for i := 1; i < len(a.times); i++ {
+		d := a.times[i] - a.times[i-1]
+		if d <= 0 {
+			return nil, errForm
+		}
+		if d%ms != 0 {
+			return nil, &coarse{time.Duration(d) * time.Millisecond, step}
+		}
+		if least == 0 || d < least {
+			least = d
+		}
+	}
+	if least > ms {
+		return nil, &coarse{time.Duration(least) * time.Millisecond, step}
+	}
+	labels := 0
+	var out []prom.Series
+	for i, h := range a.series {
+		if h.QueryIndex != 0 {
+			return nil, errForm
+		}
+		l, err := groupLabels(h.GroupTags)
+		if err != nil {
+			return nil, err
+		}
+		for k, v := range l {
+			labels += len(k) + len(v) + 96
+		}
+		if labels += 64; labels > maxLabels {
+			return nil, &tooLarge{fmt.Sprintf("more than %d MiB of labels", maxLabels>>20)}
+		}
+		vs := a.values[i]
+		if len(vs) != len(a.times) {
+			return nil, errForm
+		}
+		var samples []prom.Sample
+		for j, v := range vs {
+			t := time.UnixMilli(a.times[j]).UTC()
+			if math.IsNaN(v) || t.Before(from) || !t.Before(to) {
+				continue
+			}
+			samples = append(samples, prom.Sample{T: t, V: v})
+		}
+		if len(samples) > 0 {
+			out = append(out, prom.Series{Labels: l, Samples: samples})
+		}
+	}
+	return out, nil
+}
+
+func clip(s string, n int) string {
+	if len(s) > n {
+		return strings.ToValidUTF8(s[:n], "") + "..."
+	}
+	return s
+}
+
+// groupLabels are a series' labels from its group's tags, key:value each,
+// held as serve holds a firing's: 32 at most, a name of 128 bytes, a value
+// of 256, 4 KB in all, none with a character that doesn't show; past them,
+// the read fails. A tag with no value (N/A) is no label, and a name of two
+// values none's.
+func groupLabels(tags []string) (map[string]string, error) {
+	l := map[string]string{}
+	twice := map[string]bool{}
+	size := 0
+	for _, t := range tags {
+		k, v, ok := strings.Cut(t, ":")
+		if !ok || k == "" || v == "" {
+			continue
+		}
+		if was, ok := l[k]; ok {
+			if was != v {
+				twice[k] = true
+			}
+			continue
+		}
+		if !utf8.ValidString(t) || strings.IndexFunc(t, func(r rune) bool {
+			return unicode.In(r, unicode.Cc, unicode.Cf, unicode.Zl, unicode.Zp) || rules.Turns(r)
+		}) >= 0 || !rules.MonitorLabel(l, &size, k, v) {
+			return nil, errors.New("Datadog's answer has a group whose tags are more than a firing's labels may be (32, a name of 128 bytes, a value of 256, 4 KB in all, each showing)")
+		}
+		l[k] = v
+	}
+	for k := range twice {
+		delete(l, k)
+	}
+	return l, nil
+}

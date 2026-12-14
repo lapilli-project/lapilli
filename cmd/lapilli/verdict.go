@@ -404,6 +404,22 @@ Where the history is (needed for --rules, --alerts and --impact):
                       gateway to set it, sent as X-Scope-OrgID to
                       --prometheus alone, in place of --ruler-tenant: for a
                       history whose tenant isn't the ruler's
+  --datadog URL       replay Datadog's metric monitors among --rules, given as
+                      Datadog's monitor API answers them or as Terraform's
+                      JSON, against Datadog's metric history: URL is one of
+                      Datadog's sites, such as https://api.datadoghq.com or
+                      https://api.datadoghq.eu
+  --datadog-api-key-file FILE, --datadog-app-key-file FILE
+                      the API key and the application key (metrics_read,
+                      timeseries_query) Datadog is asked with
+  --datadog-token-file FILE
+                      an access token instead of the two keys
+  --datadog-max-rate N
+                      ask Datadog N requests an hour at most (default 600):
+                      the run says before it starts how many it makes
+  --datadog-step DUR  ask a monitor's metric at 10s, 15s, 20s, 30s or 60s,
+                      finer than the minute a window under a day is read at
+                      (ten minutes at a day or over)
   --loki URL          a Loki's API, which rules written in LogQL are replayed
                       against: --loki-rules, --loki-loaded-rules, and
                       Grafana's rules on Loki read from files. Grafana's
@@ -773,6 +789,8 @@ type verdictFlags struct {
 	promTenant                  string
 	// alarms are each --alarms, its source and its URL.
 	alarms []alarmsFlag
+	// dd are --datadog and its flags.
+	dd datadogFlags
 
 	compare     []string
 	changedOnly bool
@@ -1269,6 +1287,8 @@ func readFlagsAs(rn *flagNames, args []string, serve func(name, val string) (boo
 			_, err = f.impactFlag(name, val)
 		case "--depends", "--depends-labels", "--depends-match", "--depends-depth", "--depends-direction", "--depends-step":
 			err = f.dependsFlag(name, val)
+		case "--datadog", "--datadog-api-key-file", "--datadog-app-key-file", "--datadog-token-file", "--datadog-max-rate", "--datadog-step":
+			err = f.datadogFlag(name, val)
 		case "--prometheus":
 			f.promURL = val
 		case "--google-project":
@@ -1547,6 +1567,9 @@ func checkFlags(f *verdictFlags, serve func(name, val string) (bool, error)) (*v
 	needsHistory := len(f.rules) > 0 || following || f.loadedRules || f.grafana != "" || f.ruler != "" || len(f.alarms) > 0 || f.alerts || f.anyImpact() || f.depends != "" ||
 		f.checkReplay && f.checkReplaySet
 	rulesToo := sources > 0 || len(f.alarms) > 0 || lokiToo
+	if err := f.validDatadog(serve != nil); err != nil {
+		return nil, err
+	}
 	if err := validLoki(f, serve != nil); err != nil {
 		return nil, err
 	}
@@ -1724,7 +1747,7 @@ func checkFlags(f *verdictFlags, serve func(name, val string) (bool, error)) (*v
 		return nil, validHistory(f)
 	case f.rollouts && f.promURL == "" && f.gcpProj == "":
 		return nil, errors.New("--rollouts reads kube-state-metrics from the history: add " + historyAt)
-	case needsHistory && f.promURL == "" && f.gcpProj == "":
+	case needsHistory && f.promURL == "" && f.gcpProj == "" && f.readsOtherHistory():
 		return nil, errors.New("replays, --alerts, --impact and --check-replay read history: add " + historyAt)
 	case f.from.IsZero() != f.to.IsZero():
 		return nil, errors.New("--from and --to go together")
@@ -2205,7 +2228,7 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 			}
 			f.askScrapes(ctx, h, stderr, versions, was, same, before, after)
 		}
-		h = f.withLogs(h, stderr)
+		h = f.withDatadog(f.withLogs(h, stderr))
 	}
 	if readsAPI(f) {
 		kept, err := readRules(ctx, f, h, stderr)
@@ -2227,6 +2250,11 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 			sets = append(sets, v.Rules)
 		}
 		f.widenIncidentPeriod(now().Truncate(f.step), incidentPad(f.step, sets...))
+	}
+	if len(f.compare) > 0 {
+		f.sayDatadog(stderr, h, []replay.Version{{Rules: same}}, []replay.Version{{Rules: before}}, []replay.Version{{Rules: after}})
+	} else {
+		f.sayDatadog(stderr, h, versions)
 	}
 
 	// With rules to replay, --firings is firings recorded elsewhere, to be
@@ -2988,7 +3016,7 @@ func replaceName(s, old, with string, google bool) string {
 // the scrape intervals and types Grafana's data sources say they have, and
 // where a Loki's ruler runs its groups.
 func (f *verdictFlags) replaying() rules.Replaying {
-	p := rules.Replaying{Late: f.late, Scrape: f.scrapeInterval, DataSources: f.dataSources, Kinds: f.kinds, Places: f.places,
+	p := rules.Replaying{Points: f.dd.step, Late: f.late, Scrape: f.scrapeInterval, DataSources: f.dataSources, Kinds: f.kinds, Places: f.places,
 		NoLoki: f.loki == "", NoGrafanaLoki: f.loki == "" && f.grafana == "", OneLoki: f.loki != "" && f.grafana == "", NoGrafanaPoints: f.noGrafanaPoints}
 	if f.scrapes != nil {
 		p.ScrapeOf = f.scrapes.Shortest
@@ -3428,7 +3456,7 @@ func loadVersions(f *verdictFlags) ([]replay.Version, error) {
 // keeps, whose names match --rule, or all of them; what it passed over is
 // added to f.picked.
 func loadRules(f *verdictFlags, path string) ([]rules.Rule, error) {
-	pick := rules.Picking{Select: f.rulesSelect}
+	pick := rules.Picking{Select: f.rulesSelect, Monitors: f.dd.base != ""}
 	if len(f.compare) > 0 {
 		// Set beside each other, what each set records is compared too.
 		pick.Recordings = &f.recorded

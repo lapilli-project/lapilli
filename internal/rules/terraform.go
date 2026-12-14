@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 
 	"go.yaml.in/yaml/v3"
@@ -15,6 +16,10 @@ import (
 // terraformType is the Terraform resource a Grafana rule group is managed
 // as, in the Grafana provider.
 const terraformType = "grafana_rule_group"
+
+// monitorType is the resource a Datadog monitor is managed as, in the
+// Datadog provider.
+const monitorType = "datadog_monitor"
 
 // terraformDepth is how many modules deep a module tree is read: Terraform
 // writes none near it.
@@ -42,9 +47,11 @@ func isTerraform(doc map[string]any) bool {
 // the same document holding only what is read of it: the format_version
 // and, under planned_values and values, a root_module whose resources are
 // the managed grafana_rule_group ones (each as its address, mode, type,
-// name, index and values) and whose child modules, each with its address,
-// are kept the same way. Terraform writes every resource's values, the
-// sensitive ones among them, which nothing else of the plan is kept for.
+// name, index and values) and the datadog_monitor ones, and whose child
+// modules, each with its address, are kept the same way. Of a plan's
+// resource_changes, only what a datadog_monitor leaves unknown until it is
+// applied (after_unknown) is kept. Terraform writes every resource's values,
+// the sensitive ones among them, which nothing else of the plan is kept for.
 func TerraformRulesOnly(doc []byte) ([]byte, error) {
 	dec := json.NewDecoder(bytes.NewReader(doc))
 	dec.UseNumber()
@@ -68,6 +75,19 @@ func TerraformRulesOnly(doc []byte) ([]byte, error) {
 		}
 		out[k] = map[string]any{"root_module": kept}
 	}
+	var changes []any
+	for _, c := range list(top["resource_changes"]) {
+		cm, _ := c.(map[string]any)
+		if str(cm["type"]) != monitorType {
+			continue
+		}
+		change, _ := cm["change"].(map[string]any)
+		changes = append(changes, map[string]any{"address": cm["address"], "type": cm["type"],
+			"change": map[string]any{"after_unknown": change["after_unknown"]}})
+	}
+	if changes != nil {
+		out["resource_changes"] = changes
+	}
 	return json.Marshal(out)
 }
 
@@ -76,7 +96,7 @@ func terraformKeep(m map[string]any, depth int) (map[string]any, error) {
 	res := []any{}
 	for _, r := range list(m["resources"]) {
 		rm, _ := r.(map[string]any)
-		if str(rm["mode"]) != "managed" || str(rm["type"]) != terraformType {
+		if t := str(rm["type"]); str(rm["mode"]) != "managed" || t != terraformType && t != monitorType {
 			continue
 		}
 		k := map[string]any{"values": rm["values"]}
@@ -112,8 +132,9 @@ func terraformKeep(m map[string]any, depth int) (map[string]any, error) {
 
 // terraformRules reads the grafana_rule_group resources of Terraform's JSON
 // (a saved plan's, or a state's), each as the Grafana alerting provisioning
-// file it would write, so that its rules are read as a Grafana file's are.
-// Where they came from is each rule's Address.
+// file it would write, so that its rules are read as a Grafana file's are,
+// and, where ctx asks (WithMonitors), the datadog_monitor ones, each as the
+// monitor the API would answer. Where they came from is each rule's Address.
 //
 // A plan has the values the resources will have (planned_values): a
 // resource the plan destroys isn't among them, and so isn't read, which
@@ -128,10 +149,25 @@ func terraformRules(ctx context.Context, doc map[string]any, rec *[]Recording) (
 	root, _ := top["root_module"].(map[string]any)
 	var out []Rule
 	found := false
+	monitors := readsMonitors(ctx)
+	var unknown map[string][]string
+	if monitors {
+		unknown = unknownValues(doc)
+	}
 	var walk func(m map[string]any, depth int) error
 	walk = func(m map[string]any, depth int) error {
 		for _, r := range list(m["resources"]) {
 			rm, _ := r.(map[string]any)
+			if monitors && str(rm["mode"]) == "managed" && str(rm["type"]) == monitorType {
+				addr := str(rm["address"])
+				if addr == "" {
+					addr = monitorType + "." + str(rm["name"])
+				}
+				values, _ := rm["values"].(map[string]any)
+				found = true
+				out = append(out, terraformMonitor(addr, values, unknown[addr]))
+				continue
+			}
 			if str(rm["mode"]) != "managed" || str(rm["type"]) != terraformType {
 				continue
 			}
@@ -189,6 +225,80 @@ func terraformRules(ctx context.Context, doc map[string]any, rec *[]Recording) (
 		return nil, true, err
 	}
 	return out, found, nil
+}
+
+// replayKeys are the datadog_monitor attributes a replay reads, which a
+// plan that doesn't know one refuses.
+var replayKeys = []string{"type", "query", "draft_status", "monitor_thresholds", "evaluation_delay", "new_group_delay", "new_host_delay",
+	"no_data_timeframe", "notify_no_data", "require_full_window", "timeout_h", "notify_by", "scheduling_options", "variables"}
+
+// unknownValues are, of each datadog_monitor a plan changes, by address,
+// the attributes a replay reads that are unknown until it is applied.
+func unknownValues(doc map[string]any) map[string][]string {
+	out := map[string][]string{}
+	for _, c := range list(doc["resource_changes"]) {
+		cm, _ := c.(map[string]any)
+		if str(cm["type"]) != monitorType {
+			continue
+		}
+		change, _ := cm["change"].(map[string]any)
+		after, _ := change["after_unknown"].(map[string]any)
+		for _, k := range replayKeys {
+			if anyTrue(after[k], 0) {
+				out[str(cm["address"])] = append(out[str(cm["address"])], k)
+			}
+		}
+	}
+	return out
+}
+
+// anyTrue reports whether v is true or holds true somewhere, as
+// after_unknown marks an unknown value.
+func anyTrue(v any, depth int) bool {
+	if depth > terraformDepth {
+		return true
+	}
+	switch x := v.(type) {
+	case bool:
+		return x
+	case []any:
+		return slices.ContainsFunc(x, func(e any) bool { return anyTrue(e, depth+1) })
+	case map[string]any:
+		for _, e := range x {
+			if anyTrue(e, depth+1) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// terraformMonitor is a datadog_monitor's values as a rule, as the monitor
+// the API would answer for them.
+func terraformMonitor(addr string, v map[string]any, unknown []string) Rule {
+	options := map[string]any{"thresholds": first(v["monitor_thresholds"]), "scheduling_options": first(v["scheduling_options"])}
+	for _, k := range []string{"evaluation_delay", "new_host_delay", "no_data_timeframe", "notify_no_data", "require_full_window",
+		"timeout_h", "notify_by", "variables"} {
+		options[k] = v[k]
+	}
+	// The provider's new_group_delay overrides new_host_delay only when it
+	// isn't 0, and a state writes 0 for one not set.
+	if n, ok := monitorInt(v["new_group_delay"]); ok && n != 0 {
+		options["new_group_delay"] = v["new_group_delay"]
+	}
+	doc := map[string]any{"options": options}
+	for _, k := range []string{"id", "name", "type", "query", "message", "priority", "tags", "draft_status"} {
+		doc[k] = v[k]
+	}
+	r := monitorRule(doc, addr, unknown)
+	if v["require_full_window"] == nil && !slices.Contains(unknown, "require_full_window") {
+		missing := "Terraform's JSON doesn't give require_full_window, whose default differs between the API (false) and the provider (true)"
+		if r.Unsupported != "" {
+			missing = r.Unsupported + "; " + missing
+		}
+		r.Unsupported = missing
+	}
+	return r
 }
 
 // escaped is s as a Grafana provisioning file writes it where the file's

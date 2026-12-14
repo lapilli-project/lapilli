@@ -221,6 +221,9 @@ func TextIn(w io.Writer, r *Report, loc *time.Location, say Say) error {
 			return err
 		}
 	}
+	if slices.ContainsFunc(r.Rules, func(rr RuleResult) bool { return rr.Noisy && slices.Contains(rr.Unseen, rules.UnseenPoints) }) {
+		fmt.Fprintf(w, "\n%s\n", say("A noisy Datadog monitor has no \"for\" to lengthen: its window is the closest setting, and no window is suggested."))
+	}
 	if err := outOfHours(w, say, r); err != nil {
 		return err
 	}
@@ -1363,6 +1366,14 @@ func UnseenText(code string) string {
 		return "a query outside its condition failed when it was replayed: whether that returned anything, which Grafana's no data hangs on, isn't known"
 	case rules.UnseenLimit:
 		return "its group has a limit, which the replay doesn't hold it to: past as many alerts at once, Prometheus drops them all"
+	case rules.UnseenPoints:
+		return "a Datadog monitor, replayed on its metric at the interval the replay asks, with the window's aggregate over those intervals; Datadog doesn't document the points its own evaluation reads"
+	case rules.UnseenHostDelay:
+		return "its new host delay is replayed as its new group delay: which hosts were new to Datadog isn't in a metric's history"
+	case rules.UnseenRecoveries:
+		return "it has both a critical and a warning recovery threshold: what a value between the warning threshold and its recovery does, coming down from Alert, isn't documented, and the replay holds it in Warn"
+	case rules.UnseenDelay:
+		return "its evaluation delay doesn't fall on the steps asked: it is replayed rounded down to 10 seconds"
 	}
 	return code
 }
@@ -1395,6 +1406,14 @@ func unseen(w io.Writer, say Say, rs []RuleResult) {
 			line = say("%d Grafana rules had a query outside their condition fail when replayed: whether it returned anything, which Grafana's no data hangs on, isn't known (%s).", len(names), list)
 		case rules.UnseenLimit:
 			line = say("%d rules are in a group with a limit, which the replay doesn't hold them to: past as many alerts at once, Prometheus drops them all (%s).", len(names), list)
+		case rules.UnseenPoints:
+			line = say("%d Datadog monitors are replayed on their metrics at the interval the replay asks, with the window's aggregate over those intervals: Datadog doesn't document the points its own evaluation reads (%s).", len(names), list)
+		case rules.UnseenHostDelay:
+			line = say("%d Datadog monitors have a new host delay, replayed as a new group delay: which hosts were new to Datadog isn't in a metric's history (%s).", len(names), list)
+		case rules.UnseenRecoveries:
+			line = say("%d Datadog monitors have both recovery thresholds: a value between the warning threshold and its recovery, coming down from Alert, is held in Warn, which Datadog doesn't document (%s).", len(names), list)
+		case rules.UnseenDelay:
+			line = say("%d Datadog monitors have an evaluation delay that doesn't fall on the steps asked, replayed rounded down to 10 seconds (%s).", len(names), list)
 		default:
 			line = say("%d rules replayed in part, %s (%s).", len(names), Clean(code), list)
 		}

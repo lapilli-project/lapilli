@@ -95,7 +95,15 @@ func (r Rule) Bounds() []Bound {
 		return nil
 	}
 	var out []Bound
-	if r.Graph == nil {
+	if m := r.Monitor; m != nil {
+		// The threshold a firing starts at: critical alone, when there is a
+		// warning, changes no firing.
+		v, _ := m.Start()
+		switch m.Query.Op {
+		case ">", ">=", "<", "<=":
+			out = append(out, Bound{Op: m.Query.Op, Value: v, Values: true})
+		}
+	} else if r.Graph == nil {
 		cs := comparisons(r.Expr)
 		for i, c := range cs {
 			b := Bound{Op: c.op, Value: c.n, At: i, Unless: c.unless, Values: c.values}
@@ -157,6 +165,9 @@ func (r Rule) BoundsDecide() bool {
 	if len(bs) == 0 {
 		return false
 	}
+	if r.Monitor != nil {
+		return true
+	}
 	if r.Graph == nil {
 		// Of LogQL, a comment Loki reads that PromQL doesn't (// and /* */)
 		// can hide what reads as a bound here: nothing is said of it.
@@ -198,6 +209,12 @@ func (r Rule) BoundsDecide() bool {
 // that (x) > 1 and x < 5 compare one value; of a Grafana rule, Of, which
 // is written out afresh. "" for a bound not of the rule's.
 func (r Rule) Compares(b Bound) string {
+	if m := r.Monitor; m != nil {
+		if _, warning := m.Start(); warning {
+			return "warning"
+		}
+		return "critical"
+	}
 	if r.Graph != nil {
 		return b.Of
 	}
@@ -321,6 +338,8 @@ func (r Rule) ValueOf(b Bound) (Rule, bool) {
 		return Rule{}, false
 	}
 	if r.Graph == nil {
+		// A monitor's too: its values are asked of the history whatever its
+		// number.
 		return r.WithBound(b, b.Furthest()), true
 	}
 	value := r
@@ -379,6 +398,9 @@ func (r Rule) WithBound(b Bound, v float64) Rule {
 	}
 	n := strconv.FormatFloat(v, 'g', -1, 64)
 	out := r
+	if r.Monitor != nil {
+		return r.withMonitorStart(v)
+	}
 	if r.Graph == nil {
 		c := comparisons(r.Expr)[b.At]
 		// A number written up against a word, as in and+5, stays apart from

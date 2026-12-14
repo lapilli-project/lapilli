@@ -54,7 +54,10 @@ func WithLogs(h History, logs Logs) History {
 // WithLogs puts beside it: the Prometheus-compatible API itself, to ask
 // for what only it has (its rules, its configuration).
 func Base(h History) History {
-	if w, ok := h.(*withLogs); ok {
+	switch w := h.(type) {
+	case *withDatadog:
+		return Base(w.History)
+	case *withLogs:
 		return w.History
 	}
 	return h
@@ -64,6 +67,9 @@ func Base(h History) History {
 // its own, pull request backtests', asks its Lokis through, each by a
 // Limiter of the lane's.
 func LogsOf(h History) Logs {
+	if w, ok := h.(*withDatadog); ok {
+		h = w.History
+	}
 	if w, ok := h.(*withLogs); ok {
 		return w.logs
 	}
@@ -82,12 +88,23 @@ func pairedRefs(r rules.Rule) []string {
 // historyFor is the history r is replayed against: h for PromQL; for LogQL,
 // the Loki WithLogs gives for it. An asker already asks its rule's.
 func historyFor(h History, r rules.Rule) (History, error) {
+	if r.Monitor != nil {
+		if _, ok := h.(*asker); ok {
+			return h, nil
+		}
+		if dd, ok := datadogOf(h); ok {
+			return dd, nil
+		}
+		return nil, errNoDatadog
+	}
 	if r.Logs == "" {
 		return Base(h), nil
 	}
 	switch x := h.(type) {
 	case *asker:
 		return h, nil
+	case *withDatadog:
+		return historyFor(x.History, r)
 	case *withLogs:
 		return x.logs(r)
 	}
@@ -175,6 +192,9 @@ func RunEach(ctx context.Context, h History, sets [][]Version, from, to time.Tim
 			target = sh.h
 		}
 		src := 0
+		if ran[i].Monitor != nil && ran[i].Unsupported == "" {
+			src = sh.srcOf("datadog", target)
+		}
 		if ran[i].Logs != "" && target != nil {
 			name := "loki\x00" + ran[i].Logs
 			if ran[i].Graph != nil {
@@ -299,7 +319,8 @@ func RunEach(ctx context.Context, h History, sets [][]Version, from, to time.Tim
 // place of its own, asking for its history once.
 func WithFor(ctx context.Context, h History, r rules.Rule, fors []time.Duration, from, to time.Time, step time.Duration) (map[time.Duration][]firing.Firing, error) {
 	ctx = withOnSteps(ctx)
-	if len(fors) == 0 || r.Unsupported != "" {
+	// A Datadog monitor has no "for": its window is in its query.
+	if len(fors) == 0 || r.Unsupported != "" || r.Monitor != nil {
 		return nil, nil
 	}
 	out := map[time.Duration][]firing.Firing{}
@@ -391,6 +412,9 @@ func Held(ctx context.Context, h History, r rules.Rule, from, to time.Time, step
 // Every is how often a replay at step evaluates a rule: as often as its
 // group is when that is a whole number of steps, otherwise every step.
 func Every(r rules.Rule, step time.Duration) time.Duration {
+	if r.Monitor != nil {
+		return r.GroupEvery() // as Datadog evaluates it, whatever the step
+	}
 	if iv := r.GroupEvery(); iv > step && iv%step == 0 {
 		return iv
 	}
@@ -610,6 +634,9 @@ func lineUp(versions []Version, one rules.OnePlace, from, to time.Time, step tim
 // identity is what a reload carries alerts over by: a Grafana rule's uid;
 // otherwise the group, name and labels, with duplicates matched in order.
 func identity(r rules.Rule, dups map[string]int) string {
+	if r.Monitor != nil {
+		return r.Identity()
+	}
 	if r.UID != "" {
 		return "uid\x00" + r.UID
 	}
@@ -635,7 +662,10 @@ func replayRun(ctx context.Context, h History, run []stint, to time.Time, step t
 		}
 		lo, hi := st.span(step)
 		series, err := condition(ctx, h, st.Rule, lo, hi, step, false, st.warm(j))
+		var not *notReplayed
 		switch {
+		case errors.As(err, &not):
+			return nil, not.why, nil, nil, ""
 		case err != nil && (ctx.Err() != nil || errors.Is(err, prom.ErrPastDeadline)):
 			return nil, Unfinished, nil, nil, ""
 		case err != nil && prom.Refused(err):
@@ -841,6 +871,11 @@ func noteFailed(ctx context.Context, ref string) {
 // out: they fire as they are. Each series' firings carry a copy of the
 // rule's labels with the series' own (wide).
 func fire(r rules.Rule, series []prom.Series, step time.Duration, fireAt func(time.Time) time.Time, end time.Time) []firing.Firing {
+	if r.Monitor != nil {
+		// Its series are the evaluations it was firing at, at its own
+		// frequency, and no "for".
+		return firing.FromSeries(r.Name, nil, MonitorSeries(r, series), r.GroupEvery(), firing.For(0), 0, end)
+	}
 	keep := r.KeepFiringFor
 	if r.Graph != nil {
 		fireAt, keep = firing.For(0), 0
@@ -865,6 +900,9 @@ func fire(r rules.Rule, series []prom.Series, step time.Duration, fireAt func(ti
 // evaluated keeps of each series the steps a rule evaluated every every is
 // evaluated at, and says where on the grid those fall.
 func evaluated(r rules.Rule, series []prom.Series, step, every time.Duration) ([]prom.Series, int64) {
+	if r.Monitor != nil {
+		return series, 0 // at its evaluations already
+	}
 	if every <= step || len(series) == 0 || len(series[0].Samples) == 0 {
 		return series, 0
 	}
@@ -1146,6 +1184,9 @@ type askedRange struct {
 // client may split them (prom.Pieces), which Plan counts.
 func ranges(r rules.Rule, from, to time.Time, step time.Duration, warm bool) []askedRange {
 	var out []askedRange
+	if r.Monitor != nil {
+		return monitorRanges(r, from, to)
+	}
 	if r.Graph == nil {
 		for _, c := range chunks(from, to, step) {
 			if a, b, ok := evaluations(r, c, step, to); ok {
@@ -1460,6 +1501,13 @@ func Condition(ctx context.Context, h History, r rules.Rule, from, to time.Time,
 // states. Without warm, a Grafana rule's alerts start afresh at from, as
 // Grafana starts them when the rule changes.
 func condition(ctx context.Context, h History, r rules.Rule, from, to time.Time, step time.Duration, values, warm bool) ([]prom.Series, error) {
+	if r.Monitor != nil {
+		series, err := monitorCondition(ctx, h, r, from, to, values, warm)
+		if values {
+			series = MonitorSeries(r, series)
+		}
+		return series, err
+	}
 	if !onePoints(r.Graph) {
 		return evaluate(ctx, h, r, from, to, step, values, warm)
 	}

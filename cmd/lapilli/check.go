@@ -49,12 +49,15 @@ func runCheck(ctx context.Context, f *verdictFlags, versions []replay.Version, s
 		fmt.Fprintf(stderr, "lapilli verdict: %s\n", verdict.Clean(err.Error()))
 		return 1
 	}
-	h, err := newHistory(ctx, f)
-	if err != nil {
-		return fail(err)
+	var h history
+	var err error
+	if f.promURL != "" || f.gcpProj != "" || f.dd.client == nil {
+		if h, err = newHistory(ctx, f); err != nil {
+			return fail(err)
+		}
+		f.askScrapes(ctx, h, stderr, versions)
 	}
-	f.askScrapes(ctx, h, stderr, versions)
-	h = f.withLogs(h, stderr)
+	h = f.withDatadog(f.withLogs(h, stderr))
 	if readsAPI(f) {
 		rs, err := readRules(ctx, f, h, stderr)
 		if err != nil {
@@ -144,6 +147,7 @@ func runCheck(ctx context.Context, f *verdictFlags, versions []replay.Version, s
 	if f.ruleRE != nil {
 		real = slices.DeleteFunc(real, func(x firing.Firing) bool { return !f.ruleRE.MatchString(x.Rule) })
 	}
+	f.sayDatadog(stderr, h, versions)
 	known, fs := replay.Run(ctx, h, versions, f.opts.From, f.opts.To, f.step, f.parallel)
 	if hr.where != "" {
 		known, fs = hr.apply(known, fs)

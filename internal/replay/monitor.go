@@ -1,0 +1,490 @@
+package replay
+
+// Datadog's metric monitors, evaluated on their metric's points as
+// Datadog documents it (docs/design/datadog.md): a window aggregated at
+// each evaluation, a state per group, no "for".
+
+import (
+	"context"
+	"errors"
+	"maps"
+	"math"
+	"slices"
+	"time"
+
+	"lapilli.dev/internal/prom"
+	"lapilli.dev/internal/rules"
+	"lapilli.dev/internal/sse"
+)
+
+// Datadog is the history Datadog's monitors are replayed against. Its
+// QueryRange gives the points of expr, a monitor's inner query, at every
+// step from start up to, not including, end, each at its interval's start:
+// series labelled by their group's tags.
+type Datadog interface {
+	History
+	// MetricType is the type Datadog's metadata gives a metric.
+	MetricType(ctx context.Context, metric string) (string, error)
+	MaxSamples() int
+}
+
+// withDatadog is a history with Datadog beside it.
+type withDatadog struct {
+	History
+	dd Datadog
+}
+
+// WithDatadog is h, the history of the rules written in PromQL and LogQL,
+// with Datadog beside it, for its monitors. Without it, a monitor fails.
+func WithDatadog(h History, dd Datadog) History {
+	if dd == nil {
+		return h
+	}
+	return &withDatadog{h, dd}
+}
+
+var errNoDatadog = errors.New("it is a Datadog monitor, and there is no Datadog to ask (--datadog)")
+
+// notReplayed is a rule the history says can't be replayed, for a reason
+// of the rule's own.
+type notReplayed struct{ why string }
+
+func (e *notReplayed) Error() string { return e.why }
+
+// NewGroupAfter is how long a group must have had no point to be new
+// again, as Datadog's new_group_delay counts.
+const newGroupAfter = 24 * time.Hour
+
+// monitorLookback is how much of the metric is read before the first
+// evaluation: whole days covering the window and a day, which tells a new
+// group from one seen.
+func monitorLookback(m *rules.Monitor, delay time.Duration) time.Duration {
+	const day = 24 * time.Hour
+	need := max(m.Query.Window, newGroupAfter) + delay
+	return (need + day - 1) / day * day
+}
+
+// monitorEvals are the first and last evaluations in [from, to], on the
+// monitor's frequency from the Unix epoch.
+func monitorEvals(m *rules.Monitor, from, to time.Time) (first, last time.Time) {
+	f := m.Frequency()
+	first = from.Truncate(f)
+	if first.Before(from) {
+		first = first.Add(f)
+	}
+	return first, to.Truncate(f)
+}
+
+// monitorPieces are the ranges of a monitor's metric a replay of the
+// evaluations in [from, to] asks for, each at most a chunk of points, from
+// lookback before from: monitors of one period and interval ask for the
+// same ones.
+func monitorPieces(r rules.Rule, from, to time.Time) (every time.Duration, pieces [][2]time.Time) {
+	m := r.Monitor
+	every = m.Points(r.Late, r.Points)
+	delay, _ := m.Delay(r.Late, r.Points)
+	_, last := monitorEvals(m, from, to)
+	lo := from.Add(-monitorLookback(m, delay)).Truncate(every)
+	hi := last.Add(-delay)
+	for a := lo; a.Before(hi); a = a.Add(chunk * every) {
+		b := a.Add(chunk * every)
+		if b.After(hi) {
+			b = hi.Truncate(every)
+		}
+		if a.Before(b) {
+			pieces = append(pieces, [2]time.Time{a, b})
+		}
+	}
+	return every, pieces
+}
+
+// monitorRanges are what a replay of r's evaluations in [from, to] asks.
+func monitorRanges(r rules.Rule, from, to time.Time) []askedRange {
+	every, pieces := monitorPieces(r, from, to)
+	expr := r.Monitor.Query.Inner(every)
+	out := make([]askedRange, len(pieces))
+	for i, p := range pieces {
+		out[i] = askedRange{expr: expr, start: p[0], end: p[1], step: every}
+	}
+	return out
+}
+
+// The states of a monitor's group.
+type monitorState uint8
+
+const (
+	stateOK monitorState = iota
+	stateWarn
+	stateAlert
+	stateNoData
+)
+
+// monitorGroup is a group as a replay follows it.
+type monitorGroup struct {
+	labels map[string]string
+	// points are those read and not yet past every window, in time order:
+	// those before next are in the window or before it, the rest after.
+	points []prom.Sample
+	next   int
+	win    window
+	// last is the newest point fed, and since when the group has been new:
+	// its first after newGroupAfter without one.
+	last, since time.Time
+	state       monitorState
+	firing      bool
+	// resolved says timeout_h resolved it: evaluated afresh at its next
+	// point.
+	resolved bool
+	out      []prom.Sample
+}
+
+// window holds the points of the last window, aggregated as they come and
+// go: a sum, and the points a minimum or maximum may yet be.
+type window struct {
+	agg   string
+	vals  []prom.Sample
+	head  int
+	sum   float64
+	moved int
+	best  []prom.Sample
+}
+
+func (w *window) add(p prom.Sample) {
+	w.vals = append(w.vals, p)
+	w.sum += p.V
+	w.moved++
+	if w.agg == "min" || w.agg == "max" {
+		for len(w.best) > 0 && !w.beats(w.best[len(w.best)-1].V, p.V) {
+			w.best = w.best[:len(w.best)-1]
+		}
+		w.best = append(w.best, p)
+	}
+}
+
+// beats reports whether a stays the minimum or maximum beside a later b.
+func (w *window) beats(a, b float64) bool {
+	if w.agg == "max" {
+		return a > b
+	}
+	return a < b
+}
+
+// drop takes out the points before from.
+func (w *window) drop(from time.Time) {
+	for w.head < len(w.vals) && w.vals[w.head].T.Before(from) {
+		w.sum -= w.vals[w.head].V
+		w.moved++
+		w.head++
+	}
+	for len(w.best) > 0 && w.best[0].T.Before(from) {
+		w.best = w.best[1:]
+	}
+	if w.head > len(w.vals)/2 && w.head > 64 {
+		w.vals = append(w.vals[:0:0], w.vals[w.head:]...)
+		w.head = 0
+	}
+	// A running sum drifts: added again from its points now and then.
+	if w.moved > 4*len(w.vals)+1024 {
+		w.sum, w.moved = 0, 0
+		for _, p := range w.vals[w.head:] {
+			w.sum += p.V
+		}
+	}
+}
+
+func (w *window) len() int { return len(w.vals) - w.head }
+
+func (w *window) value() float64 {
+	switch w.agg {
+	case "sum":
+		return w.sum
+	case "avg":
+		return w.sum / float64(w.len())
+	}
+	return w.best[0].V
+}
+
+// full reports whether the window from from to to, in buckets, is full:
+// its first bucket with a point and no more than three without one.
+func (w *window) full(from, to time.Time, bucket, every time.Duration) bool {
+	if w.len() == int(to.Sub(from)/every) {
+		return true // a point at every interval
+	}
+	n := int(to.Sub(from) / bucket)
+	filled, last := 0, -1
+	first := false
+	for _, p := range w.vals[w.head:] {
+		i := int(p.T.Sub(from) / bucket)
+		if i == 0 {
+			first = true
+		}
+		if i != last && i < n {
+			filled, last = filled+1, i
+		}
+	}
+	return first && n-filled <= 3
+}
+
+// compare is a monitor's comparison of v with a threshold.
+func compareMonitor(op string, v, t float64) bool {
+	switch op {
+	case ">":
+		return v > t
+	case ">=":
+		return v >= t
+	case "<":
+		return v < t
+	case "<=":
+		return v <= t
+	case "==":
+		return v == t
+	case "!=":
+		return v != t
+	}
+	return false
+}
+
+// recovered reports whether v recovers from a threshold: past its recovery
+// threshold, when it has one; otherwise once the condition no longer
+// holds.
+func recovered(op string, v, t float64, recovery *float64) bool {
+	if recovery == nil {
+		return !compareMonitor(op, v, t)
+	}
+	switch op {
+	case ">":
+		return v <= *recovery
+	case ">=":
+		return v < *recovery
+	case "<":
+		return v >= *recovery
+	case "<=":
+		return v > *recovery
+	}
+	return !compareMonitor(op, v, t)
+}
+
+// next is a group's state after an evaluation whose window came to v.
+func nextState(m *rules.Monitor, s monitorState, v float64) monitorState {
+	op := m.Query.Op
+	critical := compareMonitor(op, v, m.Critical)
+	warning := m.Warning != nil && compareMonitor(op, v, *m.Warning)
+	switch {
+	case critical:
+		return stateAlert
+	case s == stateAlert:
+		switch {
+		case !recovered(op, v, m.Critical, m.CriticalRecovery):
+			return stateAlert
+		case warning:
+			return stateWarn
+		case m.Warning != nil && m.WarningRecovery != nil && !recovered(op, v, *m.Warning, m.WarningRecovery):
+			// Between the warning threshold and its recovery, coming down
+			// from Alert: not documented, held in Warn.
+			return stateWarn
+		}
+		return stateOK
+	case s == stateWarn:
+		if m.Warning == nil || recovered(op, v, *m.Warning, m.WarningRecovery) {
+			return stateOK
+		}
+		return stateWarn
+	case warning:
+		return stateWarn
+	}
+	return stateOK
+}
+
+// monitorRun is a replay of a monitor's evaluations.
+type monitorRun struct {
+	m             *rules.Monitor
+	every, delay  time.Duration
+	values        bool
+	groups        map[string]*monitorGroup
+	held, maxHeld int
+}
+
+// evaluate works out, of each group, the evaluation at e.
+func (mr *monitorRun) evaluate(e time.Time, emit bool) error {
+	m := mr.m
+	end := e.Add(-mr.delay)
+	start := end.Add(-m.Query.Window)
+	delay := m.NewGroupDelay
+	if m.HostDelayed() {
+		delay = max(delay, m.HostDelay)
+	}
+	for _, g := range mr.groups {
+		for g.next < len(g.points) && g.points[g.next].T.Before(end) {
+			p := g.points[g.next]
+			if g.last.IsZero() || p.T.Sub(g.last) >= newGroupAfter {
+				g.since = p.T
+			}
+			g.last, g.resolved = p.T, false
+			g.win.add(p)
+			g.next++
+		}
+		g.win.drop(start)
+		if g.next > len(g.points)/2 && g.next > 64 {
+			g.points = append(g.points[:0:0], g.points[g.next:]...)
+			g.next = 0
+		}
+		if g.last.IsZero() {
+			continue // nothing of it yet
+		}
+		// Since the data stopped: from the end of the newest interval.
+		silent := end.Sub(g.last.Add(mr.every))
+		if !mr.values {
+			if m.Timeout > 0 && silent >= m.Timeout && g.firing {
+				g.state, g.firing, g.resolved = stateOK, false, true
+			}
+			if m.NoData > 0 && silent >= m.NoData && g.win.len() == 0 {
+				g.state = stateNoData // a firing stays until OK
+			}
+		}
+		full := !m.RequireFullWindow || g.win.full(start, end, m.Bucket(), mr.every)
+		if g.win.len() > 0 && full && !g.resolved && !(delay > 0 && end.Sub(g.since) < delay) {
+			v := g.win.value()
+			if mr.values {
+				if emit && !math.IsNaN(v) && !math.IsInf(v, 0) {
+					g.out = append(g.out, prom.Sample{T: e, V: v})
+					mr.held++
+				}
+			} else {
+				s := nextState(m, g.state, v)
+				g.state, g.firing = s, s != stateOK
+			}
+		}
+		if emit && !mr.values && g.firing {
+			g.out = append(g.out, prom.Sample{T: e, V: 1})
+			mr.held++
+		}
+		if mr.held > mr.maxHeld {
+			return &notReplayed{"it fires at more evaluations, over its groups, than one rule is read with (--max-samples): replay a shorter range (--since), or with a larger --max-samples"}
+		}
+	}
+	return nil
+}
+
+// within refuses what a rule's groups hold past --max-samples.
+func (mr *monitorRun) within() error {
+	n := mr.held
+	for _, g := range mr.groups {
+		n += len(g.points) - g.next + g.win.len()
+	}
+	if n > mr.maxHeld {
+		return &notReplayed{"its metric holds more points, over its groups, than one rule is read with (--max-samples): replay a shorter range (--since), or with a larger --max-samples"}
+	}
+	return nil
+}
+
+// add keeps a piece's series with their groups: those without a value for
+// every key the query groups by are no group of the monitor's.
+func (mr *monitorRun) add(series []prom.Series) {
+	for _, s := range series {
+		if slices.ContainsFunc(mr.m.Query.By, func(k string) bool { return s.Labels[k] == "" }) {
+			continue
+		}
+		k := sse.PairKey(s.Labels)
+		g := mr.groups[k]
+		if g == nil {
+			g = &monitorGroup{labels: maps.Clone(s.Labels), win: window{agg: mr.m.Query.TimeAgg}}
+			mr.groups[k] = g
+		}
+		g.points = append(g.points, s.Samples...)
+	}
+}
+
+// monitorCondition is, of a monitor, the evaluations in [from, to] at which
+// each group was firing (Warn or Alert, until OK); with values, the
+// window's aggregate at each. With warm, its state is carried in from the
+// metric read before from; without, it starts afresh at from.
+func monitorCondition(ctx context.Context, h History, r rules.Rule, from, to time.Time, values, warm bool) ([]prom.Series, error) {
+	target, err := historyFor(h, r)
+	if err != nil {
+		return nil, err
+	}
+	dd, ok := datadogOf(target)
+	if !ok {
+		return nil, errNoDatadog
+	}
+	m := r.Monitor
+	kind, err := dd.MetricType(ctx, m.Query.Metric)
+	if err != nil {
+		return nil, err
+	}
+	if kind == "count" {
+		return nil, &notReplayed{"its metric " + m.Query.Metric + " is a count, whose empty windows Datadog may read as zero: not replayed"}
+	}
+	every, pieces := monitorPieces(r, from, to)
+	delay, _ := m.Delay(r.Late, r.Points)
+	first, last := monitorEvals(m, from, to)
+	mr := &monitorRun{m: m, every: every, delay: delay, values: values,
+		groups: map[string]*monitorGroup{}, maxHeld: dd.MaxSamples()}
+	if mr.maxHeld <= 0 {
+		mr.maxHeld = prom.DefaultMaxSamples
+	}
+	e := first
+	if warm && len(pieces) > 0 {
+		// The state at the period's start, from what was read before it.
+		e, _ = monitorEvals(m, pieces[0][0].Add(delay+m.Query.Window), from)
+		if e.After(first) {
+			e = first
+		}
+	}
+	expr := m.Query.Inner(every)
+	for _, p := range pieces {
+		series, err := target.QueryRange(ctx, expr, p[0], p[1], every)
+		if err != nil {
+			return nil, err
+		}
+		mr.add(series)
+		if err := mr.within(); err != nil {
+			return nil, err
+		}
+		// The evaluations whose windows end within what has been read.
+		for ; !e.After(last) && !e.Add(-delay).After(p[1]); e = e.Add(m.Frequency()) {
+			if err := mr.evaluate(e, !e.Before(first)); err != nil {
+				return nil, err
+			}
+		}
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+	}
+	for ; !e.After(last); e = e.Add(m.Frequency()) {
+		if err := mr.evaluate(e, !e.Before(first)); err != nil {
+			return nil, err
+		}
+	}
+	var out []prom.Series
+	for _, k := range slices.Sorted(maps.Keys(mr.groups)) {
+		if g := mr.groups[k]; len(g.out) > 0 {
+			out = append(out, prom.Series{Labels: g.labels, Samples: g.out})
+		}
+	}
+	return out, nil
+}
+
+// datadogOf is the Datadog a monitor's history is: an asker's own, or the
+// one WithDatadog put beside the others.
+func datadogOf(h History) (Datadog, bool) {
+	switch x := h.(type) {
+	case *asker:
+		return datadogOf(x.h)
+	case *withDatadog:
+		return x.dd, true
+	}
+	dd, ok := h.(Datadog)
+	return dd, ok
+}
+
+// MonitorSeries are a monitor's series with the labels its firings carry:
+// the priority's severity, the group's tags, then the monitor's where the
+// group's don't say, as datadog.jq orders them.
+func MonitorSeries(r rules.Rule, series []prom.Series) []prom.Series {
+	out := make([]prom.Series, len(series))
+	for i, s := range series {
+		out[i] = prom.Series{Labels: r.FiringLabels(s.Labels), Samples: s.Samples}
+	}
+	return out
+}
