@@ -151,9 +151,35 @@ type window struct {
 	sum   float64
 	moved int
 	best  []prom.Sample
+	// bucket is what a full window is counted in (require_full_window);
+	// counts are of the buckets with a point, kept as points come and go,
+	// one for each place in a bucket a window has started at: ten at most,
+	// as evaluations are whole minutes apart. scanned is the points read to
+	// begin them.
+	bucket  time.Duration
+	counts  []bucketCount
+	scanned int
+}
+
+// bucketCount is how many buckets have a point, of buckets that start phase
+// nanoseconds after a whole one.
+type bucketCount struct {
+	phase int64
+	n     int
+}
+
+// at is the bucket of t, of buckets that start at phase.
+func (w *window) at(t time.Time, phase int64) int64 {
+	return (t.UnixNano() - phase) / int64(w.bucket)
 }
 
 func (w *window) add(p prom.Sample) {
+	for i := range w.counts {
+		c := &w.counts[i]
+		if w.len() == 0 || w.at(w.vals[len(w.vals)-1].T, c.phase) != w.at(p.T, c.phase) {
+			c.n++
+		}
+	}
 	w.vals = append(w.vals, p)
 	w.sum += p.V
 	w.moved++
@@ -177,6 +203,13 @@ func (w *window) beats(a, b float64) bool {
 func (w *window) drop(from time.Time) {
 	for w.head < len(w.vals) && w.vals[w.head].T.Before(from) {
 		w.sum -= w.vals[w.head].V
+		for i := range w.counts {
+			// The last point of its bucket to go.
+			c := &w.counts[i]
+			if w.head+1 == len(w.vals) || w.at(w.vals[w.head+1].T, c.phase) != w.at(w.vals[w.head].T, c.phase) {
+				c.n--
+			}
+		}
 		w.moved++
 		w.head++
 	}
@@ -213,25 +246,38 @@ func (w *window) value() (float64, bool) {
 	return w.best[0].V, true
 }
 
-// full reports whether the window from from to to, in buckets, is full:
-// its first bucket with a point and no more than three without one.
-func (w *window) full(from, to time.Time, bucket, every time.Duration) bool {
+// full reports whether the window from from to to, which holds the points
+// of that time and no other, is full: its first bucket with a point and no
+// more than three without one.
+func (w *window) full(from, to time.Time, every time.Duration) bool {
 	if w.len() == int(to.Sub(from)/every) {
 		return true // a point at every interval
 	}
-	n := int(to.Sub(from) / bucket)
-	filled, last := 0, -1
-	first := false
-	for _, p := range w.vals[w.head:] {
-		i := int(p.T.Sub(from) / bucket)
-		if i == 0 {
-			first = true
-		}
-		if i != last && i < n {
-			filled, last = filled+1, i
+	if w.len() == 0 {
+		return false
+	}
+	phase := from.UnixNano() % int64(w.bucket)
+	n := int(to.Sub(from) / w.bucket)
+	return w.at(w.vals[w.head].T, phase) == w.at(from, phase) && n-w.filled(phase) <= 3
+}
+
+// filled is how many buckets starting at phase have a point, counted from the
+// points the first time and kept from then on.
+func (w *window) filled(phase int64) int {
+	for _, c := range w.counts {
+		if c.phase == phase {
+			return c.n
 		}
 	}
-	return first && n-filled <= 3
+	c := bucketCount{phase: phase}
+	for i := w.head; i < len(w.vals); i++ {
+		if i == w.head || w.at(w.vals[i-1].T, phase) != w.at(w.vals[i].T, phase) {
+			c.n++
+		}
+	}
+	w.scanned += w.len()
+	w.counts = append(w.counts, c)
+	return c.n
 }
 
 // compare is a monitor's comparison of v with a threshold.
@@ -393,7 +439,7 @@ func (mr *monitorRun) evaluate(e time.Time, emit bool) error {
 		// An empty window holds nothing, and points all fed nothing: freed,
 		// so that a group gone quiet costs no more than its labels.
 		if g.win.len() == 0 {
-			g.win = window{agg: g.win.agg}
+			g.win = window{agg: g.win.agg, bucket: g.win.bucket}
 		}
 		switch {
 		case g.next == len(g.points):
@@ -432,7 +478,7 @@ func (mr *monitorRun) evaluate(e time.Time, emit bool) error {
 				g.state = stateNoData // a firing stays until OK
 			}
 		}
-		full := !m.RequireFullWindow || g.win.full(start, end, m.Bucket(), mr.every)
+		full := !m.RequireFullWindow || g.win.full(start, end, mr.every)
 		v, some := g.win.value()
 		if some && full && !g.resolved && !(delay > 0 && end.Sub(g.since) < delay) {
 			if mr.values {
@@ -535,7 +581,7 @@ func (mr *monitorRun) add(series []prom.Series) error {
 			}
 		}
 		if g == nil {
-			g = &monitorGroup{labels: maps.Clone(s.Labels), win: window{agg: mr.m.Query.TimeAgg}}
+			g = &monitorGroup{labels: maps.Clone(s.Labels), win: window{agg: mr.m.Query.TimeAgg, bucket: mr.m.Bucket()}}
 			mr.groups[k] = g
 		}
 		for _, p := range s.Samples {
