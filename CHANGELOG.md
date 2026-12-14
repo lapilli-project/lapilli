@@ -71,6 +71,21 @@ stand-ins, not against real accounts.
   serve`, sweeps, near misses, `--room` or pull request backtests, and not
   checked against a real account ([design](docs/design/newrelic.md)).
 
+### Changed
+
+- The web UI has a designed look (`docs/design/ui-renewal.md`): one type
+  scale and two breakpoints; each page's title first, then the team and
+  period it covers, then its main action, with how it works in a closed
+  disclosure; the overview's and a rule's numbers in one card, lined up
+  across a row, the whole card a link; a proposal's approval first, beside
+  the change on a wide screen, and dropping it in a closed disclosure;
+  Administration folded in the sidebar, open on its own pages; on a phone,
+  cards made for a phone. Pages move into each other where the browser
+  can and the reader hasn't asked for less motion. Nothing a page says has
+  gone, and it still needs no script.
+- lapilli.dev is redesigned on the same tokens, in its four languages,
+  with the report as its centre and the stones as its mark.
+
 ## [0.76.0] - 2026-12-12
 
 Backtests that say more of what they found. How much room a catch had: how
