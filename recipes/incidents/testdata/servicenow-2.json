@@ -1,0 +1,112 @@
+{
+ "result": [
+  {
+   "sys_id": {
+    "display_value": "a0000000000000000000000000000004",
+    "value": "a0000000000000000000000000000004"
+   },
+   "number": {
+    "display_value": "INC0010004",
+    "value": "INC0010004"
+   },
+   "short_description": {
+    "display_value": "Search down",
+    "value": "Search down"
+   },
+   "state": {
+    "display_value": "In Progress",
+    "value": "2"
+   },
+   "opened_at": {
+    "display_value": "shown 2026-10-30 23:59:59",
+    "value": "2026-10-30 23:59:59"
+   },
+   "resolved_at": {
+    "display_value": "",
+    "value": ""
+   },
+   "closed_at": {
+    "display_value": "",
+    "value": ""
+   },
+   "business_service": {
+    "display_value": "search",
+    "value": "c1f2e3d4c5b6a7988796a5b4c3d2e1f0"
+   },
+   "cmdb_ci": {
+    "display_value": "",
+    "value": ""
+   },
+   "assignment_group": {
+    "display_value": "team-a",
+    "value": "c1f2e3d4c5b6a7988796a5b4c3d2e1f0"
+   },
+   "priority": {
+    "display_value": "1 - Critical",
+    "value": "1"
+   },
+   "u_outage_start": {
+    "display_value": "shown 2026-10-30 22:00:00",
+    "value": "2026-10-30 22:00:00"
+   },
+   "u_outage_day": {
+    "display_value": "",
+    "value": ""
+   }
+  },
+  {
+   "sys_id": {
+    "display_value": "a0000000000000000000000000000005",
+    "value": "a0000000000000000000000000000005"
+   },
+   "number": {
+    "display_value": "INC0009999",
+    "value": "INC0009999"
+   },
+   "short_description": {
+    "display_value": "Older",
+    "value": "Older"
+   },
+   "state": {
+    "display_value": "Closed",
+    "value": "7"
+   },
+   "opened_at": {
+    "display_value": "shown 2026-09-30 23:00:00",
+    "value": "2026-09-30 23:00:00"
+   },
+   "resolved_at": {
+    "display_value": "shown 2026-09-30 23:30:00",
+    "value": "2026-09-30 23:30:00"
+   },
+   "closed_at": {
+    "display_value": "",
+    "value": ""
+   },
+   "business_service": {
+    "display_value": "checkout",
+    "value": "c1f2e3d4c5b6a7988796a5b4c3d2e1f0"
+   },
+   "cmdb_ci": {
+    "display_value": "",
+    "value": ""
+   },
+   "assignment_group": {
+    "display_value": "team-a",
+    "value": "c1f2e3d4c5b6a7988796a5b4c3d2e1f0"
+   },
+   "priority": {
+    "display_value": "1 - Critical",
+    "value": "1"
+   },
+   "u_outage_start": {
+    "display_value": "",
+    "value": ""
+   },
+   "u_outage_day": {
+    "display_value": "",
+    "value": ""
+   }
+  }
+ ]
+}

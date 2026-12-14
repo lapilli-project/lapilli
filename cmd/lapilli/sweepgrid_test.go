@@ -309,3 +309,25 @@ func TestCompareSweepGridGrafana(t *testing.T) {
 		t.Errorf("a number to 0: exit %d\n%s\n%s", code, out, errs)
 	}
 }
+
+// A New Relic condition's numbers aren't tried: --sweep refuses it with the
+// grid as without, and --sweep-changed leaves it out either way.
+func TestSweepGridNewRelic(t *testing.T) {
+	alone(t)
+	_, _, key := nrStand(t)
+	incidents := write(t, "incidents.yaml", nrIncidents)
+	before, after := nrPlan(t, 5), nrPlan(t, 20)
+	for _, grid := range [][]string{nil, {"--sweep-grid"}} {
+		var out, errs strings.Builder
+		code := run(append(nrPeriod(key, "--rules", before, "--sweep", "checkout errors [severity=critical]", "--incidents", incidents), grid...), &out, &errs)
+		if code == 0 || out.Len() != 0 || !strings.Contains(errs.String(), "a New Relic condition's numbers aren't tried yet") {
+			t.Errorf("--sweep %v: exit %d\n%s\n%s", grid, code, out.String(), errs.String())
+		}
+		out.Reset()
+		errs.Reset()
+		code = run(append(nrPeriod(key, "--rules", after, "--compare", before, "--sweep-changed", "--incidents", incidents), grid...), &out, &errs)
+		if code != 0 || strings.Contains(out.String(), "Numbers tried") || strings.Contains(out.String(), "Around ") || !strings.Contains(out.String(), "nothing to sweep") {
+			t.Errorf("--sweep-changed %v: exit %d\n%s\n%s", grid, code, out.String(), errs.String())
+		}
+	}
+}

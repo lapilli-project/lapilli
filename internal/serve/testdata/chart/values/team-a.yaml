@@ -1,0 +1,5 @@
+# team-a's thresholds
+alerts:
+  shop:
+    errors: 5   # per second
+    for: 2m

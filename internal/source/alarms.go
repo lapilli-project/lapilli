@@ -61,9 +61,16 @@ var (
 
 // AlarmsKind says which cloud an --alarms URL is: CloudWatch in a region,
 // Azure Resource Manager (a subscription, or a resource group in one), a
-// Google Cloud project's alerting policies, or OCI Monitoring's alarms in
-// a compartment.
+// Google Cloud project's alerting policies, OCI Monitoring's alarms in a
+// compartment, or a New Relic account's NRQL conditions.
 func AlarmsKind(raw string) (string, error) {
+	// New Relic's is NerdGraph's, with the account in its query.
+	if u, err := url.Parse(raw); err == nil && slices.Contains(NewRelicHosts, strings.ToLower(u.Hostname())) {
+		if _, err := NewRelicAccount(raw); err != nil {
+			return "", fmt.Errorf("--alarms %s: %w", raw, err)
+		}
+		return AlarmsNewRelic, nil
+	}
 	u, err := url.Parse(raw)
 	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.Fragment != "" || u.Port() != "" {
 		return "", fmt.Errorf("--alarms %s: want a cloud's API over https, such as https://monitoring.eu-west-1.amazonaws.com", raw)
@@ -129,6 +136,8 @@ type Alarms struct {
 	Agent  string
 	// Reads are the credentials the alarms are read with.
 	Reads Creds
+	// NerdGraph, for New Relic's conditions, is what they are read with.
+	NerdGraph *NerdGraph
 	// Transport carries the requests; nil for the default.
 	Transport http.RoundTripper
 	// Now is the time, for when OCI's alarms are all got again; nil for
@@ -163,7 +172,7 @@ func NewAlarms(source, raw, agent string) (*Alarms, error) {
 	if err != nil {
 		return nil, err
 	}
-	if kind != AlarmsOCI {
+	if kind != AlarmsOCI && kind != AlarmsNewRelic {
 		raw = strings.TrimRight(raw, "/")
 	}
 	return &Alarms{Source: source, URL: raw, Kind: kind, Agent: agent}, nil
@@ -250,6 +259,8 @@ func (a *Alarms) Read(ctx context.Context) ([]rules.Rule, []rules.Doc, error) {
 		docs, err = a.readGoogle(ctx)
 	case AlarmsOCI:
 		docs, err = a.readOCI(ctx)
+	case AlarmsNewRelic:
+		docs, passed, err = a.readNewRelic(ctx)
 	default:
 		err = fmt.Errorf("alarms of kind %q", a.Kind)
 	}
@@ -263,7 +274,11 @@ func (a *Alarms) Read(ctx context.Context) ([]rules.Rule, []rules.Doc, error) {
 	kept := docs[:0]
 	for _, d := range docs {
 		// A cloud writes JSON, which holds no YAML alias.
-		x, err := rules.FromDocsContext(rules.NoAliases(ctx), []rules.Doc{d})
+		parse := rules.NoAliases(ctx)
+		if a.NerdGraph != nil {
+			parse = rules.WithNewRelic(parse, a.NerdGraph.Account)
+		}
+		x, err := rules.FromDocsContext(parse, []rules.Doc{d})
 		if err != nil {
 			passed = append(passed, fmt.Sprintf("--alarms %s: %s can't be read, and is passed over: %s", a.Source, d.Source, clipErr(err)))
 			continue
@@ -271,6 +286,9 @@ func (a *Alarms) Read(ctx context.Context) ([]rules.Rule, []rules.Doc, error) {
 		rs = append(rs, x...)
 		kept = append(kept, d)
 	}
+	// Each condition is a document of its own: those of one name are told
+	// apart once all are read.
+	rules.TellConditionsApart(rs)
 	a.mu.Lock()
 	a.docs, a.read = kept, a.now()
 	now := map[string]bool{}

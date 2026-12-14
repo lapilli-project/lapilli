@@ -1098,7 +1098,7 @@ goes in the comment.
 
 `incidents-from` names one recipe of [recipes/incidents](../incidents),
 `pagerduty`, `incident-io`, `jira`, `github`, `compass`, `grafana-irm`,
-`rootly` or `firehydrant`, and the action runs it, for the days `since`
+`rootly`, `firehydrant`, `servicenow` or `statuspage`, and the action runs it, for the days `since`
 says, and gives lapilli what it writes (`--incidents`): no step of your own
 before it.
 
@@ -1132,7 +1132,8 @@ before it.
   A job that is cancelled, its step's shell signalled, stops the recipe and
   removes the token's file.
 - **The period.** For a recipe that reads `SINCE` (`pagerduty`,
-  `incident-io`, `compass`, `grafana-irm`, `rootly`, `firehydrant`), `since`
+  `incident-io`, `compass`, `grafana-irm`, `rootly`, `firehydrant`,
+  `servicenow`, `statuspage`), `since`
   before now, and the two weeks the record reaches back (a firing is judged
   by an incident in the 14 days before it) and a day more, as a time:
   `since: 7d` asks for 22 days. incident.io's `SINCE` is a date, as its
@@ -1175,8 +1176,13 @@ before it.
   the repository's scripts, give the backtest a job of its own, which
   has no earlier step. With no token, a pull request from a
   fork (it gets no secrets) fails with a message, and no recipe is run; what
-  the pull request holds never takes its place. The one recipe that takes
-  none of it is `github`: without `incidents-token`, it uses `token`, the
+  the pull request holds never takes its place. For `servicenow` with
+  `SERVICENOW_USER` in `incidents-env`, the token is that user's password
+  (without it, an OAuth access token). `statuspage` with
+  `STATUSPAGE_PUBLIC_URL` takes none, and `incidents-token` is refused then;
+  the public API gives the 50 most recent incidents only, and the recipe fails when they
+  don't reach back over the period. The one recipe that stands in for a
+  missing token is `github`: without `incidents-token`, it uses `token`, the
   job's own, which reads this repository's issues with the job's
   `issues: read`; give it a token of its own to read another repository's,
   or another host's. `gh` is given the token from a file read in its own
@@ -1196,8 +1202,8 @@ before it.
   say where the token is sent (`PAGERDUTY_API`, `JSM_API` and the like,
   which exist for tests). A name given twice, or a line that is no
   assignment, is refused. They don't make `incidents-env` harmless:
-  `JIRA_URL`, `GRAFANA_URL`, `GH_HOST` and the host in `GITHUB_REPO` do
-  choose where the token is sent, and `PLAIN_HTTP=true` sends it in the
+  `JIRA_URL`, `GRAFANA_URL`, `SERVICENOW_URL`, `GH_HOST` and the host in
+  `GITHUB_REPO` do choose where the token is sent, and `PLAIN_HTTP=true` sends it in the
   clear. Write them in the workflow, and never build them from anything in
   the pull request (its title, branch name, body or files).
 - **With `incidents`.** Both are refused: lapilli takes one

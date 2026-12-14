@@ -142,6 +142,7 @@ func Run(ctx context.Context, h History, versions []Version, from, to time.Time,
 // another.
 func RunEach(ctx context.Context, h History, sets [][]Version, from, to time.Time, step time.Duration, parallel int) ([][]rules.Rule, [][]firing.Firing) {
 	ctx = withOnSteps(ctx)
+	sets, newRelic := splitNRQL(sets)
 	var runs [][]stint
 	var setOf []int
 	one := onePlace(sets)
@@ -289,6 +290,13 @@ func RunEach(ctx context.Context, h History, sets [][]Version, from, to time.Tim
 		outRan[setOf[i]] = append(outRan[setOf[i]], ran[i])
 		outFs[setOf[i]] = append(outFs[setOf[i]], results[i]...)
 	}
+	if newRelic != nil {
+		theirs, fired := runNRQL(ctx, newRelic, from, to, step, parallel)
+		for i := range theirs {
+			outRan[i] = append(outRan[i], theirs[i]...)
+			outFs[i] = append(outFs[i], fired[i]...)
+		}
+	}
 	for _, fs := range outFs {
 		firing.Sort(fs)
 	}
@@ -299,7 +307,7 @@ func RunEach(ctx context.Context, h History, sets [][]Version, from, to time.Tim
 // place of its own, asking for its history once.
 func WithFor(ctx context.Context, h History, r rules.Rule, fors []time.Duration, from, to time.Time, step time.Duration) (map[time.Duration][]firing.Firing, error) {
 	ctx = withOnSteps(ctx)
-	if len(fors) == 0 || r.Unsupported != "" {
+	if len(fors) == 0 || r.Unsupported != "" || r.NRQL != nil {
 		return nil, nil
 	}
 	out := map[time.Duration][]firing.Firing{}
@@ -319,42 +327,57 @@ func WithFor(ctx context.Context, h History, r rules.Rule, fors []time.Duration,
 		}
 		return out, nil
 	}
-	st, early := asRun(r, from, to, step, slices.Max(fors))
-	start := from.Add(-slices.Max(fors))
-	if early {
-		start, _ = st.span(step)
-	}
-	series, err := Condition(ctx, h, r, start, to, step)
+	looks := looksBack(r, fors, from, to, step)
+	series, err := Condition(ctx, h, r, earliest(looks), to, step)
 	if err != nil {
 		return nil, err
 	}
 	if err := wide(h, r, series); err != nil {
 		return nil, err
 	}
-	for _, d := range fors {
-		if early {
-			// As Run does: from the last evaluation before the period.
-			floor := st.floor(step)
-			at := func(pending time.Time) time.Time {
-				if t := pending.Add(d); t.After(floor) {
-					return t
-				}
-				return floor
-			}
-			out[d] = st.trim(fire(r, series, step, at, to), step)
-			continue
-		}
-		// As a replay does, an alert pending since before the period fires
-		// at its start at the earliest.
-		fireAt := func(pending time.Time) time.Time {
-			if t := pending.Add(d); t.After(from) {
-				return t
-			}
-			return from
-		}
-		out[d] = fire(r, series, step, fireAt, to)
+	for _, l := range looks {
+		out[l.d] = l.fire(r, series, step, to)
 	}
 	return out, nil
+}
+
+// A look is how a replay of one rule over a period with one "for" looks
+// back and fires, as Run does it.
+type look struct {
+	d  time.Duration
+	st stint
+	lo time.Time
+}
+
+func looksBack(r rules.Rule, fors []time.Duration, from, to time.Time, step time.Duration) []look {
+	looks := make([]look, len(fors))
+	for i, d := range fors {
+		st := asRun(r, from, to, step, d)
+		lo, _ := st.span(step)
+		looks[i] = look{d: d, st: st, lo: lo}
+	}
+	return looks
+}
+
+// earliest is where the furthest of the looks starts: the history is asked
+// once, from there. Each looks back by whole steps, so all are evaluated at
+// the same ones.
+func earliest(looks []look) time.Time {
+	return slices.MinFunc(looks, func(a, b look) int { return a.lo.Compare(b.lo) }).lo
+}
+
+// fire is the rule's firings with the look's "for", from the samples its own
+// look-back reaches. r is the rule with the look's number, if any.
+func (l look) fire(r rules.Rule, series []prom.Series, step time.Duration, to time.Time) []firing.Firing {
+	// A placed group's evaluations are that much later than the steps.
+	cut := l.lo
+	if off, ok := placed(r, step); ok {
+		cut = cut.Add(off)
+	}
+	r.For = l.d
+	st := l.st
+	st.Rule = r
+	return st.trim(fire(r, since(series, cut), step, fireAt([]stint{st}, step), to))
 }
 
 // Held is when a rule's condition held over [from, to]: each stretch a label
@@ -363,15 +386,12 @@ func WithFor(ctx context.Context, h History, r rules.Rule, fors []time.Duration,
 // at to ends there.
 func Held(ctx context.Context, h History, r rules.Rule, from, to time.Time, step time.Duration) ([]firing.Firing, error) {
 	ctx = withOnSteps(ctx)
-	if r.Unsupported != "" {
+	if r.Unsupported != "" || r.NRQL != nil {
 		return nil, nil
 	}
 	r.For, r.KeepFiringFor = 0, 0
-	st, early := asRun(r, from, to, step, 0)
-	start := from
-	if early {
-		start, _ = st.span(step)
-	}
+	st := asRun(r, from, to, step, 0)
+	start, _ := st.span(step)
 	series, err := Condition(ctx, h, r, start, to, step)
 	if err != nil {
 		return nil, err
@@ -385,7 +405,7 @@ func Held(ctx context.Context, h History, r rules.Rule, from, to time.Time, step
 			fs[i].End = to
 		}
 	}
-	return st.trim(fs, step), nil
+	return st.trim(fs), nil
 }
 
 // Every is how often a replay at step evaluates a rule: as often as its
@@ -454,18 +474,43 @@ func (st stint) warm(j int) bool { return j > 0 || st.before }
 func (st stint) span(step time.Duration) (time.Time, time.Time) {
 	lo := st.lo
 	if st.before {
-		if _, ok := st.early(step); ok {
-			lo = lo.Add(-st.back(step))
-			if st.For+st.KeepFiringFor > 0 {
-				// One evaluation more, so the alert pending, or held on,
-				// for as long as it takes to be firing at that evaluation
-				// has a sample at or before where that began.
-				lo = lo.Add(-st.GroupEvery())
-			}
+		// every is what "for" and keep_firing_for are waited out in: the
+		// group's evaluations.
+		every := step
+		if st.Graph == nil {
+			every = Every(st.Rule, step)
 		}
-		lo = lo.Add(-st.For - st.KeepFiringFor)
+		_, early := st.early(step)
+		if early {
+			lo = lo.Add(-st.back(step))
+			every = step
+		}
+		lo = lo.Add(-wholeSteps(st.For, every) - wholeSteps(st.KeepFiringFor, every))
+		switch waits := st.For+st.KeepFiringFor > 0; {
+		case waits && early:
+			// One evaluation more, so the alert pending, or held on, for
+			// as long as it takes to be firing at that evaluation has a
+			// sample at or before where that began.
+			lo = lo.Add(-st.GroupEvery())
+		case waits && every > step:
+			// The period may start between two evaluations: what fires
+			// at its start was decided at the one before, so it is waited
+			// out back from there.
+			since := time.Duration(st.lo.UnixNano() % int64(every))
+			lo = lo.Add(-(since - since%step))
+		}
 	}
 	return lo, st.hi.Add(-step)
+}
+
+// wholeSteps is d rounded up to whole steps. A replay looks back by whole
+// steps alone: a start between two would move every evaluation after it off
+// the steps' grid, and a placed group's off its place.
+func wholeSteps(d, step time.Duration) time.Duration {
+	if r := d % step; r > 0 {
+		d += step - r
+	}
+	return d
 }
 
 // gap is how long after lo the placed rule's first evaluation in the
@@ -502,12 +547,14 @@ func (st stint) back(step time.Duration) time.Duration {
 	return (st.GroupEvery() - st.gap(step) + step - 1) / step * step
 }
 
-// trim settles the firings of a stint replayed from the last evaluation
-// before the period (early): one there that is on when the period starts is
-// reported from its start, as one that held on into it is; one that ended
-// before it isn't reported. Any other stint's are as they are.
-func (st stint) trim(fs []firing.Firing, step time.Duration) []firing.Firing {
-	if _, ok := st.early(step); !ok {
+// trim settles the firings of a run whose first stint was in effect before
+// the period, and so replayed from before it: one on when the period starts
+// is reported from its start, one that resolved by then isn't reported.
+// Whether it had fired, and keep_firing_for holds it, was worked out at the
+// evaluations themselves, before the period's too. Any other run's firings
+// are as they are, and a Grafana rule's, whose states are worked out apart.
+func (st stint) trim(fs []firing.Firing) []firing.Firing {
+	if !st.before || st.Graph != nil {
 		return fs
 	}
 	fs = slices.DeleteFunc(fs, func(f firing.Firing) bool { return !f.End.IsZero() && !f.End.After(st.lo) })
@@ -521,29 +568,13 @@ func (st stint) trim(fs []firing.Firing, step time.Duration) []firing.Firing {
 
 // asRun is the stint a replay of one rule over [from, to] is, with the
 // "for" and keep_firing_for to look back by, set as Run sets them for a
-// rule in effect before the period: its replay starts where Run's does
-// (early), and ok says whether that is before from at all (a placed group
-// whose first evaluation isn't on from). Every replay of a placed group,
-// a longer "for" tried, a shorter one, a number, a window of a near miss,
-// is made from there, or what Run reports at the period's start is a
-// firing the others never see.
-func asRun(r rules.Rule, from, to time.Time, step time.Duration, forLook time.Duration) (st stint, ok bool) {
+// rule in effect before the period: every replay of it, a longer "for"
+// tried, a shorter one, a number, a window of a near miss, is made from
+// where Run's starts, or what Run reports at the period's start is a firing
+// the others never see.
+func asRun(r rules.Rule, from, to time.Time, step time.Duration, forLook time.Duration) stint {
 	r.For = forLook
-	st = stint{Rule: r, lo: from, hi: to.Add(step), before: true}
-	_, ok = st.early(step)
-	return st, ok
-}
-
-// floor is the earliest a firing of the stint starts: its first step, or,
-// where it is replayed from before the period (early), where that starts,
-// so that an alert that fired before the evaluation it carries on at isn't
-// started later than the samples that held it.
-func (st stint) floor(step time.Duration) time.Time {
-	if _, ok := st.early(step); ok {
-		lo, _ := st.span(step)
-		return lo
-	}
-	return st.lo
+	return stint{Rule: r, lo: from, hi: to.Add(step), before: true}
 }
 
 // onePlace is what the versions of every set are asked at, together: the
@@ -597,6 +628,10 @@ func lineUp(versions []Version, one rules.OnePlace, from, to time.Time, step tim
 				j = len(runs) - 1
 			case same(runs[j][len(runs[j])-1].Rule, r):
 				runs[j][len(runs[j])-1].hi = hi
+				if r.NRQL != nil {
+					// Renamed: it is told by its name now.
+					runs[j][len(runs[j])-1].Rule = r
+				}
 			default:
 				runs[j] = append(runs[j], stint{Rule: r, lo: lo, hi: hi})
 			}
@@ -607,11 +642,15 @@ func lineUp(versions []Version, one rules.OnePlace, from, to time.Time, step tim
 	return runs
 }
 
-// identity is what a reload carries alerts over by: a Grafana rule's uid;
-// otherwise the group, name and labels, with duplicates matched in order.
+// identity is what a reload carries alerts over by: a Grafana rule's uid; a
+// New Relic condition's ID and priority, when the ID is known; otherwise the group, name and labels, with duplicates matched in order.
 func identity(r rules.Rule, dups map[string]int) string {
 	if r.UID != "" {
 		return "uid\x00" + r.UID
+	}
+	// Not as Rule.UID, which is a Grafana rule's and read as one.
+	if c := r.NRQL; c != nil && c.ID != "" {
+		return "nrql\x00" + c.ID + "\x00" + c.Priority
 	}
 	k := r.Group + "\x00" + r.Name + "\x00" + key(r.AlertLabels())
 	dups[k]++
@@ -651,7 +690,7 @@ func replayRun(ctx context.Context, h History, run []stint, to time.Time, step t
 		return nil, err.Error(), nil, nil, ""
 	}
 	fs := fire(last.Rule, series, step, fireAt(run, step), to)
-	fs = run[0].trim(fs, step)
+	fs = run[0].trim(fs)
 	if !last.hi.After(to) {
 		// Taken away or started afresh: its alerts resolved then, whatever
 		// keep_firing_for would have held.
@@ -968,14 +1007,15 @@ func NoData(ctx context.Context, h History, r rules.Rule, from, to time.Time, st
 // have no End.
 func Fired(ctx context.Context, h History, r rules.Rule, from, to time.Time, step time.Duration) (all, known []firing.Firing, err error) {
 	ctx = withOnSteps(ctx)
-	if r.Unsupported != "" {
+	if r.Unsupported != "" || r.NRQL != nil {
 		return nil, nil, nil
 	}
 	keepFor := r.KeepFiringFor
 	if r.Graph != nil {
 		keepFor = 0
 	}
-	st, early := asRun(r, from, to, step, r.For)
+	st := asRun(r, from, to, step, r.For)
+	_, early := st.early(step)
 	start := from
 	if early {
 		start, _ = st.span(step)
@@ -992,14 +1032,7 @@ func Fired(ctx context.Context, h History, r rules.Rule, from, to time.Time, ste
 	if early {
 		// All of its firings, as Run has them; what is known to have
 		// started when it did is of the period alone, below.
-		floor := st.floor(step)
-		at := func(pending time.Time) time.Time {
-			if t := pending.Add(r.For); t.After(floor) {
-				return t
-			}
-			return floor
-		}
-		seen = st.trim(fire(r, series, step, at, to), step)
+		seen = st.trim(fire(r, series, step, firing.For(r.For), to))
 		var inPeriod []prom.Series
 		for _, s := range series {
 			// A series that held only before the period is no series of it:
@@ -1049,10 +1082,14 @@ func wide(h History, r rules.Rule, series []prom.Series) error {
 	return nil
 }
 
-// fireAt is when a label set pending since a time fires: once it has been
-// pending for the "for" of the stint in effect, and not before that stint
-// took over.
+// fireAt is when a label set pending since a time fires: at the first
+// evaluation at which it has been pending for the "for" of the stint in
+// effect then, and not before that stint took over. An alert pending before
+// the period may fire before it: trim reports it from the period's start.
 func fireAt(run []stint, step time.Duration) func(time.Time) time.Time {
+	// The evaluations are those of the rule as it is last (fire), and a
+	// time pending is one of them.
+	every := Every(run[len(run)-1].Rule, step)
 	return func(pending time.Time) time.Time {
 		i := 0
 		for i+1 < len(run) && !pending.Before(run[i+1].lo) {
@@ -1060,9 +1097,10 @@ func fireAt(run []stint, step time.Duration) func(time.Time) time.Time {
 		}
 		for ; ; i++ {
 			t := pending.Add(run[i].For)
-			if f := run[i].floor(step); t.Before(f) {
-				t = f
+			if i > 0 && t.Before(run[i].lo) {
+				t = run[i].lo
 			}
+			t = pending.Add(wholeSteps(t.Sub(pending), every))
 			if i+1 == len(run) || t.Before(run[i].hi) {
 				return t
 			}
@@ -1460,6 +1498,9 @@ func Condition(ctx context.Context, h History, r rules.Rule, from, to time.Time,
 // states. Without warm, a Grafana rule's alerts start afresh at from, as
 // Grafana starts them when the rule changes.
 func condition(ctx context.Context, h History, r rules.Rule, from, to time.Time, step time.Duration, values, warm bool) ([]prom.Series, error) {
+	if r.NRQL != nil {
+		return nil, errNRQL
+	}
 	if !onePoints(r.Graph) {
 		return evaluate(ctx, h, r, from, to, step, values, warm)
 	}

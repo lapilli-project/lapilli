@@ -191,6 +191,8 @@ func (r *Ruler) Call(ctx context.Context, method, target string, body []byte, co
 type endpoint struct {
 	base, what, flag, agent string
 	transport               http.RoundTripper
+	// timeout is how long a request may take, 0 for rulerTimeout.
+	timeout time.Duration
 }
 
 // call asks the endpoint, with header and the credentials c, and gives the
@@ -226,7 +228,11 @@ func (e endpoint) call(ctx context.Context, method, target string, body []byte, 
 			return 0, nil, nil, err
 		}
 	}
-	client := &http.Client{Timeout: rulerTimeout, Transport: egress.Wrap(e.transport),
+	timeout := e.timeout
+	if timeout == 0 {
+		timeout = rulerTimeout
+	}
+	client := &http.Client{Timeout: timeout, Transport: egress.Wrap(e.transport),
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	resp, err := client.Do(req)
 	if err != nil {
@@ -238,7 +244,7 @@ func (e endpoint) call(ctx context.Context, method, target string, body []byte, 
 		return 0, nil, nil, fmt.Errorf("%s: %w", e.what, err)
 	}
 	if int64(len(out)) > limit {
-		return 0, nil, nil, fmt.Errorf("%s answered %s %s with more than %d MB", e.what, method, clipURL(target), limit>>20)
+		return 0, nil, nil, &tooLarge{fmt.Sprintf("%s answered %s %s with more than %d MB", e.what, method, clipURL(target), limit>>20)}
 	}
 	if resp.StatusCode/100 == 3 {
 		return resp.StatusCode, nil, nil, fmt.Errorf("%s answered %s %s with a redirect, which isn't followed", e.what, method, clipURL(target))
@@ -252,6 +258,11 @@ func (e endpoint) call(ctx context.Context, method, target string, body []byte, 
 	}
 	return resp.StatusCode, resp.Header, out, nil
 }
+
+// tooLarge is an answer past what is read of it.
+type tooLarge struct{ msg string }
+
+func (e *tooLarge) Error() string { return e.msg }
 
 func clipURL(s string) string {
 	if len(s) > 200 {

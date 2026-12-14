@@ -127,16 +127,15 @@ both at once, over the period, and to know whether what looks best holds.
   report says why the number isn't: it compares more than one number, its
   values can't be read, it is on the right of `unless`, a Grafana rule,
   its number is 0.
-- One question to the history for the `for`s that look back onto the same
-  steps: the rule asked with its loosest number, so the history returns
+- One question to the history for every `for`: the rule asked with its loosest number, so the history returns
   every value any number swept would hold for, as `replay.Values` asks;
   each number keeps the samples it holds for (`Bound.Whole`). A replay
   looks back from the period's start by its `for` and `keep_firing_for`
   (and a placed group's interval), so a pair keeps the samples from its
   own look-back on, and fires them as `replay.Run` does (`fire`, `fireAt`,
-  `stint.trim`). When every look-back is a whole number of steps that is
-  one question, and one more for each other grid (a rule's own `for` or
-  `keep_firing_for` of 30s at a 1m step). A pair is judged as it is fired
+  `stint.trim`). Every look-back is a whole number of steps (a `for` or
+  `keep_firing_for` between two rounded up), so all are on one grid and one
+  question answers them ([states.md](states.md), section 13). A pair is judged as it is fired
   and its firings let go of (`replay.Sweep`'s callback,
   `verdict.SweepJudge`), so one pair's are held at once. A Grafana rule's
   `for`s are each replayed on their own (`replay.WithFor`).

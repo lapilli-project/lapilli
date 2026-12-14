@@ -2,8 +2,87 @@
 
 ## [Unreleased]
 
+The replay is checked on the rules people run: the monitoring mixins and
+awesome-prometheus-alerts, beside Prometheus's parser and its own ruler.
+
+### Fixed
+
+- A `for` or `keep_firing_for` that isn't a whole number of evaluation
+  intervals (`for: 30s` or `90s` where rules are evaluated every minute) is
+  replayed as Prometheus evaluates it (`for` since 0.1.0; `keep_firing_for`
+  since 0.15.0):
+  - a firing starts at the first evaluation at or past its `for`, not `for`
+    after its condition began to hold, between two evaluations;
+  - the history is asked from a whole number of steps before the period, so
+    the rule's evaluations stay on the steps: they fell between them (half a
+    minute off, for a `for` of 30s), and a firing could start or end there.
+
+- An alert that fired before the period and that `keep_firing_for` alone
+  holds when it starts is replayed as firing from its start (since 0.5.0;
+  it was left out). In `lapilli serve`, an alert recorded as still on that
+  only `keep_firing_for` held where a replay started was ended there.
+- In a group evaluated less often than the replay steps, a `for` and
+  `keep_firing_for` are looked back for in the group's evaluations (since
+  0.5.0): an alert firing before the period was reported from one or two
+  intervals into it.
+
+- `recipes/firings/newrelic.sh` asks for and reads `NrAiIncident`'s `event`
+  in either case (`open`/`Open`, `close`/`Close`), as New Relic's
+  documentation writes both. Settled from the documentation, not an account.
+
 ### Added
 
+- A rule rendered from a Helm chart or by Kustomize can be changed by pull
+  request: give the changes recipe `RENDER` with `RENDER_VALUES` (a chart)
+  or `RENDER_PATCHES` (Kustomize), and a new `for` or threshold is written
+  into the values file the rule's template reads, or the patch or resource
+  the build takes it from, only when what renders with it differs in that
+  one field of that one rule (`RENDER_VALUES_ADD`, `RENDER_SHARED`, and
+  `RENDER_1`, `RENDER_2` for several environments). `lapilli edit-values`
+  and `lapilli rendered` are what the recipe calls. Rules a chart holds as
+  data and writes with `toYaml` or reads with `dig`, as
+  kube-prometheus-stack's `additionalPrometheusRulesMap` and `customRules`,
+  are changed too.
+- A rule in a `List` of `PrometheusRule`s (`kubectl get -o yaml`, or a
+  chart's) gets a pull request as one in a single `PrometheusRule` does.
+- CI replays the alerting rules of widely used public rule sets (the
+  Kubernetes, node-exporter, Prometheus, Alertmanager, etcd, CoreDNS, Loki
+  and Mimir mixins and awesome-prometheus-alerts, pinned in `test/rulesets`)
+  over series made to fire them, and holds each to what `promtool test rules`
+  fires over the same series (`test/replaydiff`). Their expressions are held
+  to Prometheus's parser and their files to the rule reader on each pull
+  request too.
+- **Incidents from ServiceNow** (`recipes/incidents/servicenow.sh`): the
+  Table API's incidents, opened since `SINCE` and narrowed by
+  `SERVICENOW_QUERY`, with basic authentication or an OAuth access token,
+  ids that carry the instance (`SNOW-acme-INC0010001`),
+  their times read in UTC, the business service or configuration item as the
+  label `service`, and `SERVICENOW_START_FIELD`, `SERVICENOW_END_FIELD` and
+  `SERVICENOW_LABELS` for fields of your own. It writes no alerts.
+- **Incidents from a status page** (`recipes/incidents/statuspage.sh`):
+  Atlassian Statuspage's manage API, or a status page's public API, which
+  needs no key and gives the 50 most recent incidents. Affected components
+  are the label `service`, and the impact the label `impact`; scheduled
+  maintenances are left out.
+- The backtest action's `incidents-from` runs both (`servicenow`,
+  `statuspage`): `incidents-token` is ServiceNow's password when
+  `SERVICENOW_USER` is given, and isn't taken for a public status page.
+- The chart's `serve.jobsAPI.copy` jobs take a password from a Secret
+  (`tokenFiles.SERVICENOW_PASSWORD_FILE`), and `env` refuses every name that
+  ends in `_FILE`, not only `_TOKEN_FILE`.
+
+Both recipes were written from the tools' documentation and tested against
+stand-ins, not against real accounts.
+
+- `lapilli verdict` replays New Relic's static NRQL alert conditions against
+  New Relic's own data, with `--newrelic URL` and `--newrelic-key-file FILE`
+  (and `--newrelic-requests N`): conditions read from the account
+  (`--alarms`), from NerdGraph's answer or from a Terraform plan's
+  `newrelic_nrql_alert_condition`, set beside another version with
+  `--compare`, and their history tied by condition ID. Only queries are sent.
+  Conditions that can't be replayed are listed with why. Not yet in `lapilli
+  serve`, sweeps, near misses, `--room` or pull request backtests, and not
+  checked against a real account ([design](docs/design/newrelic.md)).
 - A Grafana rule can be swept over the whole grid of numbers and `for`s, as
   other rules are: `--sweep-grid` with `--sweep` or `--sweep-changed`,
   `sweep_grid` in a pull request backtest through serve and in MCP's
@@ -18,6 +97,18 @@
 
 ### Changed
 
+- The web UI has a designed look (`docs/design/ui-renewal.md`): one type
+  scale and two breakpoints; each page's title first, then the team and
+  period it covers, then its main action, with how it works in a closed
+  disclosure; the overview's and a rule's numbers in one card, lined up
+  across a row, the whole card a link; a proposal's approval first, beside
+  the change on a wide screen, and dropping it in a closed disclosure;
+  Administration folded in the sidebar, open on its own pages; on a phone,
+  cards made for a phone. Pages move into each other where the browser
+  can and the reader hasn't asked for less motion. Nothing a page says has
+  gone, and it still needs no script.
+- lapilli.dev is redesigned on the same tokens, in its four languages,
+  with the report as its centre and the stones as its mark.
 - A sweep of a Grafana threshold with a recovery threshold no longer tries
   numbers past it.
 

@@ -14,6 +14,8 @@ form `--incidents` takes:
 | `grafana-irm.sh` | Grafana IRM | `GRAFANA_URL`, `GRAFANA_IRM_TOKEN_FILE`; `SINCE` |
 | `rootly.sh` | Rootly | `ROOTLY_TOKEN_FILE`; `SINCE` |
 | `firehydrant.sh` | FireHydrant | `FIREHYDRANT_TOKEN_FILE`; `SINCE` |
+| `servicenow.sh` | ServiceNow | `SERVICENOW_URL`, and `SERVICENOW_USER` with `SERVICENOW_PASSWORD_FILE`, or `SERVICENOW_TOKEN_FILE`; `SINCE`, `SERVICENOW_QUERY`, `SERVICENOW_START_FIELD`, `SERVICENOW_END_FIELD`, `SERVICENOW_LABELS` |
+| `statuspage.sh` | Atlassian Statuspage, and its public status pages | `STATUSPAGE_PAGE_ID` with `STATUSPAGE_TOKEN_FILE`, or `STATUSPAGE_PUBLIC_URL`; `SINCE` |
 
 They need `sh`, `curl` and `jq`. Tokens are read from files and passed to `curl`
 on stdin, so `ps` doesn't show them. Give them read-only access. A token file
@@ -23,8 +25,10 @@ characters a Bearer token is written in (letters, digits and `- . _ ~ + / =`);
 Jira's and Compass's, which Atlassian says nothing of and which go base64'd
 with the email, with no space. Spaces, tabs and a carriage return after the
 token, as an editor may leave them, are dropped; inside it they are refused,
-as is a second line. The address a token goes to (`JIRA_URL`, `JSM_API`,
-`GRAFANA_URL`, or the API a script asks, which `PAGERDUTY_API` and the like
+as is a second line. ServiceNow's password is one line of anything but a
+control character, spaces inside it kept; its token and Statuspage's key are
+a Bearer token's characters. The address a token goes to (`JIRA_URL`, `JSM_API`,
+`GRAFANA_URL`, `SERVICENOW_URL`, or the API a script asks, which `PAGERDUTY_API` and the like
 change) is `https://`, or this machine's over `http://` for tests
 (`127.0.0.1`, `[::1]` or `localhost`, with a port or not), and `curl` speaks
 no other scheme; the scheme may be in capitals. With `PLAIN_HTTP=true`
@@ -59,8 +63,9 @@ the `.jq` file beside it, for you to change:
 - **Who counts.** PagerDuty's low-urgency incidents, and incident.io's tests,
   tutorials, and those in triage, declined, merged or canceled, are left out;
   so are Grafana IRM's drills, Rootly's tests, examples, scheduled
-  maintenance and incidents in triage or cancelled, and FireHydrant's
-  archived incidents. Compass's alerts of priority P1 and P2 count.
+  maintenance and incidents in triage or cancelled, FireHydrant's
+  archived incidents, ServiceNow's canceled ones and a status page's
+  scheduled maintenances. Compass's alerts of priority P1 and P2 count.
 - **When it started.** PagerDuty's times are when the incident was opened,
   which can be later than when it began, and so are Jira's unless
   `JIRA_START_FIELD` names the field yours keep it in (below).
@@ -68,14 +73,17 @@ the `.jq` file beside it, for you to change:
   Grafana IRM's incident start, Rootly's `started_at` and FireHydrant's
   `started_at`. An incident ends when Grafana IRM's incident end says, or it
   was closed; at Rootly's resolved, mitigated or closed; at FireHydrant's
-  resolved milestone, or else its mitigated one.
+  resolved milestone, or else its mitigated one. ServiceNow's are its
+  `opened_at` and `resolved_at` or `closed_at`, or the fields you name; a
+  status page's `started_at` (or `created_at`) and `resolved_at`.
 - **Where.** A service becomes the label `service`, for `--match service`:
   PagerDuty's service, Jira's components or the fields `JIRA_LABELS`
   names, incident.io's custom field `Affected services`, GitHub's labels
   like `service:checkout`, Grafana IRM's labels whose key is `service`,
   Rootly's and FireHydrant's services, and the `service` an alert in Compass
-  carries among its extra properties, as Alertmanager sends its labels.
-  Rename them to what your alerts' labels say.
+  carries among its extra properties, as Alertmanager sends its labels,
+  ServiceNow's business service (or configuration item) and a status page's
+  affected components. Rename them to what your alerts' labels say.
 
 ### Jira's fields
 
@@ -176,6 +184,106 @@ page of alerts it gave before, stops the script with nothing written; a
 says, two minutes at most, five times a request and ten minutes a run,
 Jira's search's as these APIs'. `ALERTS=no` reads none.
 
+### ServiceNow
+
+`servicenow.sh` asks the Table API,
+[`GET /api/now/table/incident`](https://www.servicenow.com/docs/r/zurich/api-reference/rest-apis/c_TableAPI.html),
+100 a page by `sysparm_offset`, ordered by when they were opened, for each
+field's value and display value (`sysparm_display_value=all`). There is a
+next page while the answer's `Link` header names one (or, without the
+header, while `X-Total-Count` or a full page says there is); the address in
+it is never asked, so the password or token goes to `SERVICENOW_URL` alone.
+Sign in with `SERVICENOW_USER` and `SERVICENOW_PASSWORD_FILE` (basic
+authentication), or give an OAuth access token in `SERVICENOW_TOKEN_FILE`,
+sent as `Authorization: Bearer`; the script gets no token of its own, so one
+that expires has to be renewed by whatever writes the file. Give the
+account read access to incidents alone.
+
+- **What it asks for.** `SERVICENOW_QUERY` is an encoded query, added to the
+  script's own, such as `priority=1`, or `major_incident_state=accepted`
+  where major incident management is in use. Filter the incident list in the
+  instance and copy the query from it. ServiceNow ignores a part of a query
+  it can't read, and gives what the rest finds, unless the instance's
+  `glide.invalid_query.returns_no_rows` says otherwise: a field spelled
+  wrong widens the search rather than failing it. It only narrows: a query
+  with `^NQ` or `ORDERBY`, or one that starts with `OR` or `^`, is refused,
+  since it would step outside `SINCE` or change the order the pages are read
+  in.
+- **Times** are read from each field's value, which ServiceNow keeps in UTC
+  as `2026-11-05 10:30:00`, never from its display value, which is in the
+  account's time zone. A date in a query is read in that time zone, so the
+  query asks from a day before `SINCE`, and the script keeps the incidents
+  opened at `SINCE` or after. A date field's value, a day and no time, is
+  never taken for a time.
+- **Fields of your own.** `SERVICENOW_START_FIELD` (`opened_at`) and
+  `SERVICENOW_END_FIELD` (`resolved_at,closed_at`) name columns, such as
+  `u_outage_start`; several, comma-separated, are tried in turn, and the
+  first holding anything is the one: if that isn't a time, the incident is
+  skipped (a start) or kept with no end.
+- **Labels.** `service` is the business service's name, or else the
+  configuration item's. `SERVICENOW_LABELS` adds more, such as
+  `team=assignment_group,priority=priority` (31 at most); one naming
+  `service` takes the default's place. A field that no incident has is said
+  on stderr, as one spelled wrong.
+
+The ids are `SNOW-`, the instance and the incident's number, such as
+`SNOW-acme-INC0010001`, since two instances number their incidents alike.
+The instance is the first label of a name under `service-now.com`, and else
+the whole host of `SERVICENOW_URL` (cut, with a checksum, past 26
+characters), so reaching an instance by another name gives its incidents new
+ids. Where the number won't do (it is over what an id's 64 characters leave),
+the `sys_id` takes its place. A password is what its file holds but for the
+line's end, spaces included.
+
+An incident of state 8,
+Canceled as the base system numbers it, is left out. When the search counted
+incidents and gave the account none, nothing is written and the script
+fails, since the account can't read them; when it gave fewer than it
+counted, that is said. Everything else left out is said on stderr as a
+count, never with what an incident holds.
+
+**It writes no alerts.** An Event Management alert can carry a reference to
+its incident, but the documentation read for this names no field of an alert
+that holds the Prometheus rule's name and labels: what the alert's
+additional information holds is the event sender's and the connector's, and
+[the Prometheus connector's page](https://www.servicenow.com/docs/r/zurich/it-operations-management/event-management/prometheus-events-integration.html)
+doesn't say. So ServiceNow's incidents are judged by time and labels,
+`--linked-only` or not.
+
+### Status pages
+
+`statuspage.sh` reads an Atlassian Statuspage in one of two ways.
+
+- **The manage API**,
+  [`GET /v1/pages/{page_id}/incidents`](https://developer.statuspage.io/#operation/getPagesPageIdIncidents),
+  with the API key in `STATUSPAGE_TOKEN_FILE` (`Authorization: OAuth`), 100 a
+  page, every page: it has no way to ask for incidents since a time, so
+  `SINCE` is applied to what it gives. A key is allowed a request a second,
+  so the pages are asked a second apart, and a 420 or 429 is waited out. Its
+  reference doesn't say what the first page's number is: the first is asked
+  with no `page`, then 1, 2 and on, and an incident given twice counts once.
+  Only an empty page ends them, since the API may give fewer than asked for.
+- **The public API**, `GET /api/v2/incidents.json`, which needs no key: give
+  the page's address in `STATUSPAGE_PUBLIC_URL`. It gives **the 50 most
+  recent incidents and no more**, with no pages, and every one still open,
+  however old. So with `SINCE`, when the list holds 50 or more and no
+  resolved (or postmortem) one in it was created at or before `SINCE`, nothing
+  is written and the script fails, since a period with incidents missing would
+  be judged as one without them; without `SINCE`, it writes what the list
+  holds and says so. A page that changes address answers a redirect, which
+  isn't followed: give the address it leads to.
+
+The label `service` is the names of the components the incident affected, a
+value each (`service: [checkout, api]`), so `--match service` takes any of
+them; rename them to what your alerts' labels say. The label `impact` is the
+incident's: `none`, `minor`, `major` or `critical`. Scheduled maintenances
+are not incidents, and are left out, counted on stderr. An incident starts
+at `started_at`, or else `created_at`, and ends at `resolved_at`; its id is
+`STATUSPAGE-`, the page's id and the incident's, the same through either API.
+A status page often has only what was worth
+telling customers: incidents it doesn't carry make the rules that caught
+them look noisy. It writes no alerts.
+
 ### Compass, and Opsgenie's users
 
 Opsgenie's support ends on 5 April 2027. Its incidents, with their linked
@@ -230,8 +338,14 @@ comes from. Both are read, the prefix taken off, so an alert with
 pages but no way to ask for the next: it is asked for with `page`, as the
 incidents' are.
 
+`servicenow.sh` and `statuspage.sh` were written from the documentation
+linked above, read on 2026-12-14, and neither was run against a real
+ServiceNow instance or a real Statuspage account; the public API's answers
+were looked at on a public status page.
+
 These are tested against each API's published schema with a server standing in
-for it (`internal/serve/recipes_test.go`), not against real accounts. If one
+for it (`internal/serve/recipes_test.go`,
+`incidents_status_recipes_test.go`), not against real accounts. If one
 doesn't work with yours, please say so. A `SINCE` that isn't a date or an RFC
 3339 time is refused before anything is asked of the tool.
 

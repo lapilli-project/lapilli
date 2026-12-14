@@ -1,0 +1,27 @@
+SELECT percentile(duration, 95) FROM Transaction WHERE appName = 'checkout' FACET host
+  SELECT percentile(duration, 95) AS 'lapilli_value', count(*) AS 'lapilli_points' FROM Transaction WHERE appName = 'checkout' FACET host SINCE 1765670400000 UNTIL 1765692000000 TIMESERIES 1 minute LIMIT MAX
+  facets: host
+FROM Transaction SELECT count(*) WHERE error IS TRUE
+  SELECT count(*) AS 'lapilli_value', count(*) AS 'lapilli_points' FROM Transaction WHERE error IS TRUE SINCE 1765670400000 UNTIL 1765692000000 TIMESERIES 30 seconds LIMIT MAX
+  facets: 
+SELECT average(cpuPercent) AS 'cpu' FROM SystemSample FACET hostname, `tags.team` AS 'team'
+  SELECT average(cpuPercent) AS 'lapilli_value', count(*) AS 'lapilli_points' FROM SystemSample FACET hostname, `tags.team` AS 'team' SINCE 1765670400000 UNTIL 1765692000000 TIMESERIES 5 minutes LIMIT MAX
+  facets: hostname|team
+SELECT percentage(count(*), WHERE httpResponseCode LIKE '5%') FROM Transaction WHERE appName = 'checkout' -- the 5xx share
+  SELECT percentage(count(*), WHERE httpResponseCode LIKE '5%') AS 'lapilli_value', count(*) AS 'lapilli_points' FROM Transaction WHERE appName = 'checkout' SINCE 1765670400000 UNTIL 1765692000000 TIMESERIES 90 seconds LIMIT MAX
+  facets: 
+SELECT filter(count(*), WHERE name = 'it\'s') FROM PageView /* and */ WHERE a = 1 WHERE b = 2 OR c = 3
+  SELECT filter(count(*), WHERE name = 'it\'s') AS 'lapilli_value', count(*) AS 'lapilli_points' FROM PageView WHERE (a = 1) AND (b = 2 OR c = 3) SINCE 1765670400000 UNTIL 1765692000000 TIMESERIES 1 minute LIMIT MAX
+  facets: 
+SELECT rate(count(*), 1 minute) FROM Log WHERE message RLIKE r'time.?out' EXTRAPOLATE
+  SELECT rate(count(*), 1 minute) AS 'lapilli_value', count(*) AS 'lapilli_points' FROM Log WHERE message RLIKE r'time.?out' SINCE 1765670400000 UNTIL 1765692000000 TIMESERIES 30 seconds LIMIT MAX EXTRAPOLATE
+  facets: 
+SELECT average(queue.depth) FROM Metric FACET queue WITH TIMEZONE 'Asia/Seoul'
+  SELECT average(queue.depth) AS 'lapilli_value', count(*) AS 'lapilli_points' FROM Metric FACET queue SINCE 1765670400000 UNTIL 1765692000000 TIMESERIES 5 minutes LIMIT MAX WITH TIMEZONE 'Asia/Seoul' RAW
+  facets: queue
+SELECT uniqueCount(session) FROM PageView FACET cases(WHERE duration > 1 AS 'slow', WHERE duration <= 1 AS 'fast')
+  SELECT uniqueCount(session) AS 'lapilli_value', count(*) AS 'lapilli_points' FROM PageView FACET cases(WHERE duration > 1 AS 'slow', WHERE duration <= 1 AS 'fast') SINCE 1765670400000 UNTIL 1765692000000 TIMESERIES 90 seconds LIMIT MAX
+  facets: cases(WHERE duration > 1 AS 'slow', WHERE duration <= 1 AS 'fast')
+select latest(value) from Custom_Event, OtherEvent where value>=0.5 facet tags.team
+  SELECT latest(value) AS 'lapilli_value', count(*) AS 'lapilli_points' FROM Custom_Event, OtherEvent WHERE value>=0.5 FACET tags.team SINCE 1765670400000 UNTIL 1765692000000 TIMESERIES 1 minute LIMIT MAX
+  facets: tags.team

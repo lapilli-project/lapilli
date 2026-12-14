@@ -42,6 +42,7 @@
 #
 # Given null (jq -n), it checks the settings and gives the fields to ask for.
 include "alerts";
+include "bounds";
 def stop($msg): "jira.sh: \($msg)\n" | halt_error(1);
 def strip: sub("\\A\\s+"; "") | sub("\\s+\\z"; "");
 def uniq: reduce .[] as $v ({seen: {}, out: []}; if .seen[$v] then . else .seen[$v] = true | .out += [$v] end) | .out;
@@ -58,14 +59,6 @@ def mapping:
     | .field |= field("JIRA_LABELS"))
     | if (map(.label) | uniq | length) > 32 then stop("JIRA_LABELS names 32 labels at most, as many as an incident has") else . end
   end;
-def epoch:
-  capture("\\A(?<d>[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2})(?:\\.[0-9]+)?(?<z>Z|[+-][0-9]{2}:[0-9]{2})\\z")
-  | (.d + "Z" | fromdateiso8601) - (if .z == "Z" then 0 else ((.z[1:3] | tonumber) * 3600 + (.z[4:6] | tonumber) * 60) * (if .z[0:1] == "-" then -1 else 1 end) end);
-# A day, or a time to the second, that comes back the same from seconds since
-# 1970: so not 2026-02-30, nor 24:00 or :60.
-def real: (if length == 10 then . + "T00:00:00Z" else . + "Z" end) as $u
-  | [try ($u | fromdateiso8601 | todateiso8601) catch empty] == [$u];
-def zone: sub("(?<h>[+-][0-9]{2}):?(?<m>[0-9]{2})\\z"; "\(.h):\(.m)");
 # What a field holds: {time}, RFC 3339; {date, exact}, a day and no time
 # that can be read, exact when the day is all there is; {other}, something
 # else; or {} for nothing.
@@ -99,21 +92,8 @@ def text:
   if type == "object" then .value // .name // .displayName else . end
   | select(type == "string" or type == "number") | tostring | select(. != "");
 def texts: if type == "array" then .[] | text else text end;
-# Bytes as serve keeps labels: Go writes U+2028 and U+2029 as \u2028, \u2029.
-def size: tojson | utf8bytelength + 3 * ([match("[\u2028\u2029]"; "g")] | length);
 def labelled($f; $labels):
-  [$labels[] as $m | $f[$m.field] | texts | {label: $m.label, value: .}]
-  | reduce .[] as $p ({labels: {}, seen: {}, long: 0, many: 0, big: 0};
-      if .seen[$p.label][$p.value] then .
-      else .seen[$p.label][$p.value] = true
-        | if ($p.value | utf8bytelength) > 256 then .long += 1
-          elif (.labels[$p.label] | length) >= 64 then .many += 1
-          elif (.labels | .[$p.label] += [$p.value] | size) > 4096 then .big += 1
-          else .labels[$p.label] += [$p.value] end
-      end)
-  | {labels, cut: ([if .long > 0 then "\(.long) over 256 bytes" else empty end,
-      if .many > 0 then "\(.many) past 64 a label" else empty end,
-      if .big > 0 then "\(.big) past 4 KB in all" else empty end] | join(", "))};
+  [$labels[] as $m | $f[$m.field] | texts | {label: $m.label, value: .}] | bounded;
 
 def alert:
   (if type == "object" then .extraProperties else null end) as $p
