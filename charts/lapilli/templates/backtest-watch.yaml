@@ -7,7 +7,7 @@
 {{- if not $b.enabled }}
 {{- fail "serve.backtest.watch needs serve.backtest.enabled: it backtests through serve's backtest port" }}
 {{- end }}
-{{- $hosts := dict "github" "GITHUB" "gitea" "GITEA" "gitlab" "GITLAB" "azure-devops" "AZURE_DEVOPS" }}
+{{- $hosts := dict "github" "GITHUB" "gitea" "GITEA" "gitlab" "GITLAB" "azure-devops" "AZURE_DEVOPS" "bitbucket" "BITBUCKET" }}
 {{- if not (hasKey $hosts $w.host) }}
 {{- fail (printf "serve.backtest.watch.host: %q is not one of %s" (toString $w.host) (keys $hosts | sortAlpha | join ", ")) }}
 {{- end }}
@@ -20,7 +20,8 @@
 {{- if not $w.repositories }}
 {{- fail "serve.backtest.watch.repositories: name the repositories watched, each with its id and where its rules are (recipes/watch/README.md)" }}
 {{- end }}
-{{- /* GitLab's and Azure DevOps' watches ask the host whose the token is. */ -}}
+{{- /* GitLab's and Azure DevOps' watches ask the host whose the token is,
+and Bitbucket's reads no status. */ -}}
 {{- $named := has $w.host (list "github" "gitea") }}
 {{- if and $named (not $w.login) }}
 {{- fail "serve.backtest.watch.login: the account the token is, such as my-app[bot]: a status another account set counts for nothing" }}

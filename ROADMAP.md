@@ -458,7 +458,7 @@ proposal's backtest keeps its weeks
 ([docs/design/servequestions.md](docs/design/servequestions.md)). And a
 pull request can be backtested with no CI job: a watch beside serve lists
 the open pull requests and runs the recipe for each new head, on GitHub,
-Gitea and Forgejo, GitLab and Azure DevOps (the chart's
+Gitea and Forgejo, GitLab, Bitbucket Cloud and Azure DevOps (the chart's
 `serve.backtest.watch`,
 [docs/design/hooks.md](docs/design/hooks.md)). Still to do:
 

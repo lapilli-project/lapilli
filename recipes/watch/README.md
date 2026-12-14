@@ -68,7 +68,7 @@ The file is read as the watch starts. Restart it after a change.
 | `LAPILLI_SERVE_TOKEN_FILE` | the watch's own plain token | required |
 | `WATCH_CONFIG` | the repositories | required |
 | `WORK_DIR` | clones, and what was started | a temporary directory |
-| `POLL` | between lists, 30s to 1h | `60s` |
+| `POLL` | between lists, 30s to 1h | `60s`; `300s` on Bitbucket |
 | `PARALLEL` | runs at once, 1 to 3 | `2` |
 | `MAX_PULLS` | open pull requests listed a repository, 1 to 1000 | `300` |
 | `STALE` | a `pending` older than this is run again, and the time between retries; longer than `SERVE_WAIT` | `45m` |
@@ -122,6 +122,32 @@ token needs Premium or Ultimate). `repository` is the project's path,
 The watch runs the script as a merge request pipeline's job would, never a
 merged results or a merge train's: for those, use the CI recipe.
 
+## Bitbucket Cloud
+
+`BITBUCKET_TOKEN_FILE`, a repository or workspace access token that may
+read the repository and write pull requests, and `BITBUCKET_USER_UUID`, its
+account as `{UUID}`: the backtest script finds its comment by it, and
+without it posts a new one each run. The first run's log says it (`posted as
+{...}`). `repository` is `WORKSPACE/REPO`, and `id` its UUID in braces
+(`GET /2.0/repositories/WORKSPACE/REPO`, `uuid`). `POLL` is `300` by
+default. The list's commits are abbreviated, so each is asked for whole,
+once.
+
+**The watch never reads a status of Bitbucket's.** A Bitbucket commit status
+names no one who set it, so the watch can't tell its own from another's. What
+became of a head is what the watch's own run of it said, kept in `WORK_DIR`:
+
+- When that record is lost, every open head is backtested once more, and
+  the same comment edited, within the bounds serve sets the watch's entry.
+  A `WORK_DIR` that isn't given is lost at each restart. The chart keeps the
+  record on the pod's `emptyDir`: a container restarted in the pod keeps it,
+  a new pod (an upgrade, an eviction) doesn't.
+- `ONCE=true` needs a `WORK_DIR` that lasts from one run to the next, or
+  each run backtests every open head.
+- As with the CI recipe, anyone with write access can set a status of the
+  key `lapilli-backtest` on a head. The watch's run of that head sets its
+  own status over it.
+
 ## Azure DevOps
 
 `AZURE_DEVOPS_ORG_URL` (`https://dev.azure.com/ORGANIZATION`) and
@@ -168,8 +194,10 @@ number, and each line of the run's own output prefixed with them.
 
 Each host's answers are the documented ones, served by a stand-in in the
 tests; Gitea's is also run against a real Gitea in CI. None has been run
-against a real account of GitHub, GitLab or Azure DevOps. To be confirmed
+against a real account of GitHub, GitLab, Bitbucket or Azure DevOps. To be confirmed
 there: whether a GitHub App's status names its bot as `creator`, and whether
 a ruleset's "expected app" counts a commit status; how GitLab lists a status
 it set again in place; that Azure DevOps lets a personal access token of
-those scopes fetch, and names `forkSource` on a fork's pull request.
+those scopes fetch, and names `forkSource` on a fork's pull request; that a
+Bitbucket access token fetches as `x-token-auth`, and the list names a
+draft as `draft`.

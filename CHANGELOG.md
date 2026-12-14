@@ -32,7 +32,7 @@ And pull requests can be backtested with no CI job.
 - A pull request watch ([recipes/watch](recipes/watch), the chart's
   `serve.backtest.watch`): pull request backtests with no CI job. It runs
   beside `lapilli serve`, lists the open pull requests of the repositories
-  it is given, on GitHub, Gitea and Forgejo, GitLab and Azure DevOps, and runs the backtest recipe, unchanged, for each
+  it is given, on GitHub, Gitea and Forgejo, GitLab, Bitbucket Cloud and Azure DevOps, and runs the backtest recipe, unchanged, for each
   new head, through serve's backtest port; a token's file, or on GitHub an
   App's key. A fork's pull request is never backtested, nothing a commit holds is
   run, and the comparison is the head against its merge-base, not the merge.

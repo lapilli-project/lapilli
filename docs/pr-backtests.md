@@ -771,7 +771,7 @@ repositories it is given, and runs the recipe's own script for each head it
 hasn't backtested, through serve's backtest port (above). The comment and
 the commit status are the ones a CI job writes. No file is added to the
 repositories, and no runner is needed. It watches repositories on GitHub,
-Gitea and Forgejo, GitLab, and Azure DevOps.
+Gitea and Forgejo, GitLab, Bitbucket Cloud, and Azure DevOps.
 
 **It backtests what the pull request itself changes, not the merge.** The
 watch compares the pull request's head with the rules of the last commit it
@@ -837,8 +837,17 @@ trust:
     token_file: /var/run/lapilli/backtest/tokens/lapilli-watch-serve/token
 ```
 
-For another host, set `host` to `gitea` (and `env.GITEA_API`), `gitlab`
-or `azure-devops` (and `env.AZURE_DEVOPS_ORG_URL`), give its token in
+**On Bitbucket**, a commit status names no one who set it, so the watch
+never takes one as its own: it keeps its own record of what it backtested,
+and after that record is lost every open head is backtested once more,
+editing the same comment, within serve's bounds on the watch's entry. The
+chart's record lasts as long as the pod (its `emptyDir`); `ONCE=true` needs
+a `WORK_DIR` that lasts. Anyone with write access can set a status of the
+`lapilli-backtest` key on a head, as with the CI recipe; the watch's run of
+that head sets its own status over it.
+
+For another host, set `host` to `gitea` (and `env.GITEA_API`), `gitlab`,
+`bitbucket` (and `env.BITBUCKET_USER_UUID`) or `azure-devops` (and `env.AZURE_DEVOPS_ORG_URL`), give its token in
 `tokenSecret`, and name the repositories as
 [the watch's README](../recipes/watch/README.md) says for that host. A
 GitHub App alone mints short-lived tokens: each other host's token is a

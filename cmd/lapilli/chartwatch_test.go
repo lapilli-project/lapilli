@@ -101,6 +101,7 @@ func TestChartWatch(t *testing.T) {
 		"gitea":        {[]string{"--set", "serve.backtest.watch.env.GITEA_API=https://git.example.com/api/v1"}, map[string]bool{"GITEA_TOKEN_FILE": true, "GITEA_LOGIN": true}},
 		"gitlab":       {nil, map[string]bool{"GITLAB_TOKEN_FILE": true, "GITLAB_LOGIN": false}},
 		"azure-devops": {[]string{"--set", "serve.backtest.watch.env.AZURE_DEVOPS_ORG_URL=https://dev.azure.com/example"}, map[string]bool{"AZURE_DEVOPS_TOKEN_FILE": true, "AZURE_DEVOPS_LOGIN": false}},
+		"bitbucket":    {nil, map[string]bool{"BITBUCKET_TOKEN_FILE": true, "BITBUCKET_LOGIN": false}},
 	} {
 		m, _ := render(t, slices.Concat(serveValues, watchValues, []string{"--set", "serve.backtest.watch.host=" + host, "--set", "serve.backtest.watch.tokenSecret.name=watch-token"}, c.set)...)
 		all, _ := json.Marshal(m["Deployment/ops-lapilli-backtest-watch"])

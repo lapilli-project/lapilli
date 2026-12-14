@@ -1,6 +1,6 @@
 # Backtests no CI job starts: a pull request watched, a webhook that wakes the watch, and a chat command weighed
 
-Status: accepted (2026-12-14). Under [GOVERNANCE.md](../../GOVERNANCE.md) this adds a
+Status: accepted (2026-12-14); steps 1 and 2 built, steps 3 to 5 still to do. Under [GOVERNANCE.md](../../GOVERNANCE.md) this adds a
 recipe that holds a code host's credentials beside `lapilli serve` and
 acts on every pull request of the repositories it is given, and, in a
 later step, a command with a port that takes input from outside (a code
@@ -1145,6 +1145,20 @@ As above, but for these:
   clone's (`objects/info/alternates`), so that two runs of one repository
   don't share `HEAD` or the target's ref.
 - The host's functions are named in `recipes/watch/lib.sh`'s header.
+
+And in step 2:
+
+- Bitbucket's commit statuses name no one who set them (its published schema,
+  `commitstatus`), so "a status set by the recipe's own account" can't be
+  told there. Decided on 2026-12-14: the watch never takes a Bitbucket status
+  as done. Its own record in the work directory says what became of a head,
+  from what its own run of the script said; with that record lost, every
+  open head is backtested once more, the same comment edited, within serve's
+  bounds on the watch's entry.
+- Azure DevOps names a pull request's status the same whatever branch it goes
+  into, so a target changed while the watch was down is taken as done.
+- A work directory's entry is removed when the repository it was kept for, or
+  its address, is no longer the configuration's in that place.
 
 ## Questions for the maintainer
 

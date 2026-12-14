@@ -36,6 +36,15 @@
 #                     the assignments and the host's own variables, for the
 #                     pull request $number, $head, $base, $default
 #
+# and may define:
+#
+#   page_fix IN OUT   writes page IN of the list to OUT with what the list
+#                     leaves out filled in; fails when the host does
+#   own_record=1      the host's statuses don't say who set them, so none is
+#                     read: head_statuses isn't needed, and what became of a
+#                     head is what the watch's own run of it said
+#   poll_default      POLL's default, when not 60
+#
 # The loop: every POLL seconds, each repository's open pull requests are
 # listed, and each head it hasn't backtested runs the host's backtest
 # script, unchanged, through lapilli serve's backtest port (LAPILLI_SERVE),
@@ -55,7 +64,7 @@
 #                            (default a directory of its own, removed at the
 #                            end)
 #   POLL                     seconds (or 5m) between lists, 30 to 3600
-#                            (default 60)
+#                            (default 60; 300 on Bitbucket)
 #   PARALLEL                 runs at once, 1 to 3 (default 2)
 #   MAX_PULLS                open pull requests listed a repository a round,
 #                            1 to 1000 (default 300)
@@ -170,7 +179,7 @@ yes_no() { # NAME VALUE: 1 or nothing
 }
 poll_min=${WATCH_POLL_MIN:-30}
 number_in WATCH_POLL_MIN "$poll_min" 0 30
-poll=$(seconds "${POLL:-60}") || die "POLL ${POLL:-}: want seconds, or such as 5m"
+poll=$(seconds "${POLL:-${poll_default:-60}}") || die "POLL ${POLL:-}: want seconds, or such as 5m"
 number_in POLL "$poll" "$poll_min" 3600
 parallel=${PARALLEL:-2}
 number_in PARALLEL "$parallel" 1 3
@@ -261,6 +270,14 @@ while [ "$i" -lt "$entries" ]; do
   case ${key:-default} in *[!A-Za-z0-9._-]*) die "WATCH_CONFIG: repository $((i + 1)): KEY: want letters, digits, dots, dashes and underscores" ;; esac
   printf '%s\n' "${key:-default}" >"$e/key"
   entry_check "$i" || die "WATCH_CONFIG: repository $((i + 1)): repository or id isn't written as $recipe's host writes one (recipes/watch/README.md)"
+  # What a kept work directory holds here may be another repository's, the
+  # configuration's order or addresses having changed: then it is removed.
+  identity="$(clone_url "$i") $(cat "$e/id") $(cat "$e/key")"
+  if [ "$identity" != "$(cat "$e/identity" 2>/dev/null)" ]; then
+    rm -rf "$e/state" "$e/repo.git" "$e/hashes" "$e"/page* "$e/list" "$e/complete" "$e/counts"
+    mkdir -p "$e/state"
+    printf '%s\n' "$identity" >"$e/identity"
+  fi
   # The settings the backtest script reads, a line each.
   : >"$e/env"
   for k in $config_flags $config_strings; do
@@ -385,6 +402,11 @@ list() {
         return 1
         ;;
     esac
+    listed=$e/page$page.json
+    if command -v page_fix >/dev/null 2>&1; then
+      page_fix "$listed" "$work/page" || return 1
+      listed=$work/page
+    fi
     # A branch's name as a status's name can hold it and a fetch's refspec
     # take it; a head as git writes it.
     if ! jq -r --arg rid "$rid" --arg def "$repo_default" "
@@ -401,7 +423,7 @@ list() {
             (if (.from | id) and (.from | tostring) == \$rid then \"-\" else \"fork\" end),
             (.src | if type == \"string\" and length <= 255 and test(\"\\\\A[^[:space:][:cntrl:]\\\\\\\\~^:?*\\\\[]+\\\\z\") and (test(\"\\\\.\\\\.\") | not) then . else \"-\" end)] | join(\"\\t\")
           else \"bad\" end
-        end)" "$e/page$page.json" >"$work/items" 2>/dev/null; then
+        end)" "$listed" >"$work/items" 2>/dev/null; then
       say "repository $rid: the host's list of pull requests isn't as its reference has it"
       return 1
     fi
@@ -472,6 +494,18 @@ look() {
   if [ -n "$status_unnamed" ]; then
     say "repository $rid: pull request $2 at $3: no status can be named for the branch it goes into: not backtested"
     put_state "$f" done 0 0
+    return 0
+  fi
+  if [ -n "${own_record:-}" ]; then
+    # No status of the host's is read: the watch's record alone.
+    if [ "$tries" -gt "$retries" ]; then
+      say "repository $rid: pull request $2 at $3: $tries runs judged nothing: left until a new push"
+      put_state "$f" done "$tries" 0
+    elif [ "$(now)" -ge "$when" ]; then
+      put_state "$f" run "$tries" 0
+    else
+      put_state "$f" wait "$tries" "$when"
+    fi
     return 0
   fi
   watch_token || return 0
@@ -706,6 +740,10 @@ start() {
   {
     while IFS= read -r line || [ -n "$line" ]; do
       printf '[%s#%s] %s\n' "$rid" "$2" "$line" | inert >&2
+      case $line in
+        "$script: set the commit status "*": pending, "*) ;;
+        "$script: set the commit status "*) printf '%s\n' "${line#*: *: }" >"$d/outcome" ;;
+      esac
     done <"$d/log"
     : >"$d/done"
   } &
@@ -736,6 +774,15 @@ exec_script() {
   exec env -i "$@" "${WATCH_SH:-/bin/sh}" "$backtest_sh" ${a_since:+--since "$a_since"} ${a_tz:+--tz "$a_tz"} ${a_select:+--rules-select "$a_select"}
 }
 
+# judged_by FILE: whether the run whose last word on its status FILE holds,
+# STATE, DESCRIPTION, judged.
+judged_by() {
+  said=
+  [ ! -f "$1" ] || IFS= read -r said <"$1" || :
+  case ${said#*, } in 'as the job ended before the backtest did'*) return 1 ;; esac
+  status_judged "${said%%,*}" "${said#*, }"
+}
+
 # reap: each run that ended: its status read back, and a line of how.
 reap() {
   left_running=
@@ -758,7 +805,11 @@ reap() {
       # Its status says whether it judged; one that left none waits STALE
       # before another run.
       put_state "$f" wait "$rtries" "$(($(now) + stale))"
-      paused || look "$ri" "$rn" "$rh" "$rb" "$rdef"
+      if [ -n "${own_record:-}" ] && judged_by "$d/outcome"; then
+        put_state "$f" done "$rtries" 0
+      else
+        paused || look "$ri" "$rn" "$rh" "$rb" "$rdef"
+      fi
     fi
     rm -rf "$d"
   done

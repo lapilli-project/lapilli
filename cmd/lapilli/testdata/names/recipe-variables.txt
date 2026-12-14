@@ -343,6 +343,10 @@ recipes/versions/git.sh SINCE
 recipes/versions/git.sh UNRENDERED
 recipes/watch/azure-devops.sh AZURE_DEVOPS_ORG_URL
 recipes/watch/azure-devops.sh AZURE_DEVOPS_TOKEN_FILE
+recipes/watch/bitbucket.sh BITBUCKET_API
+recipes/watch/bitbucket.sh BITBUCKET_TOKEN_FILE
+recipes/watch/bitbucket.sh BITBUCKET_URL
+recipes/watch/bitbucket.sh BITBUCKET_USER_UUID
 recipes/watch/gitea.sh GITEA_API
 recipes/watch/gitea.sh GITEA_LOGIN
 recipes/watch/gitea.sh GITEA_TOKEN_FILE

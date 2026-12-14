@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -19,7 +20,10 @@ import (
 // recipes' stand-in (commentHost), which takes the comments and statuses
 // the host's script posts.
 
-const azureRepoID = "0a0a0a0a-0000-4000-8000-000000001234"
+const (
+	azureRepoID     = "0a0a0a0a-0000-4000-8000-000000001234"
+	bitbucketRepoID = "{0c0c0c0c-0000-4000-8000-000000001234}"
+)
 
 // readStatus is a status the stand-in gives back: one posted, with who
 // set it and when, or one a test put there.
@@ -38,6 +42,7 @@ type hostStand struct {
 
 	mu       sync.Mutex
 	pulls    []watchPull
+	gone     string // a head Bitbucket no longer has
 	statuses []readStatus
 	seen     int // of comments.statuses
 }
@@ -93,6 +98,14 @@ func (h *hostStand) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		case "gitlab":
 			pulls = append(pulls, map[string]any{"iid": p.number, "draft": p.draft, "title": "Title $(id)", "sha": p.head, "target_branch": p.base,
 				"source_branch": "branch-name", "source_project_id": p.headRepo, "target_project_id": p.baseID})
+		case "bitbucket":
+			from := bitbucketRepoID
+			if p.headRepo != p.baseID {
+				from = "{0d0d0d0d-0000-4000-8000-000000000099}"
+			}
+			pulls = append(pulls, map[string]any{"id": p.number, "draft": p.draft, "title": "Title $(id)",
+				"source":      map[string]any{"commit": map[string]any{"hash": p.head[:12]}, "branch": map[string]any{"name": "pr"}, "repository": map[string]any{"uuid": from}},
+				"destination": map[string]any{"branch": map[string]any{"name": p.base}, "repository": map[string]any{"uuid": bitbucketRepoID}}})
 		case "azure":
 			v := map[string]any{"pullRequestId": p.number, "isDraft": p.draft, "title": "Title $(id)", "sourceRefName": "refs/heads/pr",
 				"targetRefName": "refs/heads/" + p.base, "lastMergeSourceCommit": map[string]any{"commitId": p.head},
@@ -135,6 +148,25 @@ func (h *hostStand) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	azureRepo := "/org/my%20project/_apis/git/repositories/" + azureRepoID
 	switch {
+	case r.Method == http.MethodGet && kind == "bitbucket" && path == "/repositories/ws/repo":
+		reply(map[string]any{"uuid": bitbucketRepoID, "mainbranch": map[string]any{"name": "main"}})
+	case r.Method == http.MethodGet && kind == "bitbucket" && path == "/repositories/ws/repo/pullrequests":
+		if q.Get("state") != "OPEN" || q.Get("page") != "1" {
+			h.t.Errorf("bitbucket: the pulls listed as %s", r.URL)
+		}
+		reply(map[string]any{"values": pulls})
+	case r.Method == http.MethodGet && kind == "bitbucket" && strings.HasPrefix(path, "/repositories/ws/repo/commit/"):
+		short := strings.TrimPrefix(path, "/repositories/ws/repo/commit/")
+		for _, p := range h.pulls {
+			if len(short) == 12 && strings.HasPrefix(p.head, short) && p.head != h.gone {
+				reply(map[string]any{"hash": p.head})
+				return
+			}
+		}
+		if !strings.HasPrefix(h.gone, short) {
+			h.t.Errorf("bitbucket: the commit %s asked", short)
+		}
+		http.NotFound(w, r)
 	case r.Method == http.MethodGet && kind == "gitea" && path == "/repos/o/r/pulls":
 		if q.Get("state") != "open" || q.Get("page") == "" {
 			h.t.Errorf("gitea: the pulls listed as %s", r.URL)
@@ -206,6 +238,13 @@ var watchHostKinds = []watchHostKind{
 			return []string{"CI_MERGE_REQUEST_IID=7", "CI_MERGE_REQUEST_SOURCE_BRANCH_SHA=" + head, "CI_COMMIT_SHA=" + head,
 				"CI_MERGE_REQUEST_TARGET_BRANCH_NAME=main", "CI_DEFAULT_BRANCH=main"}
 		}},
+	{"bitbucket", "bitbucket.sh", "x-token-auth", `{"repositories":[{"repository":"ws/repo","id":"` + bitbucketRepoID + `","PATHS":"alerts","SINCE":"14d"}]}`,
+		"ws/repo.git", "refs/heads/pr",
+		func(api, git, tok string) []string {
+			return []string{"BITBUCKET_API=" + api, "BITBUCKET_URL=" + git, "BITBUCKET_TOKEN_FILE=" + tok, "BITBUCKET_USER_UUID=" + hostMe["bitbucket"]}
+		}, func(head string) []string {
+			return []string{"BITBUCKET_PR_DESTINATION_BRANCH=main", "BITBUCKET_COMMIT=" + head}
+		}},
 	{"azure", "azure-devops.sh", "lapilli", `{"repositories":[{"project":"my project","repository":"rules","id":"` + azureRepoID + `","PATHS":"alerts","SINCE":"14d"}]}`,
 		"org/my project/_git/rules", "refs/heads/pr",
 		func(api, git, tok string) []string {
@@ -219,7 +258,7 @@ func newHostWatch(t *testing.T, k watchHostKind) (*watchSetup, *hostStand) {
 	t.Helper()
 	w := newWatchSetup(t)
 	w.git = newGitHost(t, k.gitUser)
-	if k.kind == "azure" {
+	if k.kind == "azure" || k.kind == "bitbucket" {
 		w.git.publish(w.repo, k.repo, "main", "pr")
 	} else {
 		w.git.publish(w.repo, k.repo, "main", "pr:"+k.headRef)
@@ -311,11 +350,21 @@ func TestWatchHosts(t *testing.T) {
 			if strings.Contains(out, "Title") || strings.Contains(out, "branch-name") {
 				t.Errorf("a title or a branch's name in the log: %s", out)
 			}
-			// Again, with the record lost: the host's status says done.
+			// Again, the record kept: nothing more.
 			out = w.runHost(k)
+			if posts, _, _ := w.srv.counts(); posts != 1 || len(stand.all()) != 2 {
+				t.Errorf("serve was sent %d, statuses %d\n%s", posts, len(stand.all()), out)
+			}
+			// With the record lost, the host's status says done; Bitbucket's
+			// names no one, so the head is backtested once more, and the
+			// comment edited.
 			os.RemoveAll(filepath.Join(w.dir, "work"))
 			out += w.runHost(k)
-			if posts, _, _ := w.srv.counts(); posts != 1 || len(stand.all()) != 2 {
+			want := 1
+			if k.kind == "bitbucket" {
+				want = 2
+			}
+			if posts, _, _ := w.srv.counts(); posts != want || len(stand.all()) != 2*want || len(stand.comments.mine()) != 1 {
 				t.Errorf("serve was sent %d, statuses %d\n%s", posts, len(stand.all()), out)
 			}
 		})
@@ -348,6 +397,9 @@ func TestWatchHostsAfterARestart(t *testing.T) {
 	old := time.Now().Add(-2 * time.Hour)
 	died := "the job ended before the backtest did: its log says why"
 	for _, k := range watchHostKinds {
+		if k.kind == "bitbucket" {
+			continue // no status is read: TestWatchBitbucketRecord
+		}
 		words := map[string]string{"success": "success", "failure": "failure", "pending": "pending"}
 		switch k.kind {
 		case "gitlab":
@@ -391,7 +443,9 @@ func TestWatchHostsFields(t *testing.T) {
 	parallel(t)
 	head := strings.Repeat("a", 40)
 	raw := map[string]string{
-		"gitea":  `{"number":%N,"draft":false,"head":{"sha":%H,"repo_id":1234},"base":{"ref":%B,"repo_id":1234,"repo":{"default_branch":"main"}}}`,
+		"gitea": `{"number":%N,"draft":false,"head":{"sha":%H,"repo_id":1234},"base":{"ref":%B,"repo_id":1234,"repo":{"default_branch":"main"}}}`,
+		"bitbucket": `{"id":%N,"draft":false,"source":{"commit":{"hash":%H},"branch":{"name":"pr"},"repository":{"uuid":"` + bitbucketRepoID +
+			`"}},"destination":{"branch":{"name":%B},"repository":{"uuid":"` + bitbucketRepoID + `"}}}`,
 		"gitlab": `{"iid":%N,"draft":false,"sha":%H,"target_branch":%B,"source_project_id":1234,"target_project_id":1234}`,
 		"azure":  `{"pullRequestId":%N,"isDraft":false,"lastMergeSourceCommit":{"commitId":%H},"targetRefName":%B,"sourceRefName":"refs/heads/pr","repository":{"id":"` + azureRepoID + `"}}`,
 	}
@@ -401,9 +455,14 @@ func TestWatchHostsFields(t *testing.T) {
 			base = `"refs/heads/main"`
 		}
 		bad := strings.Replace(base, "main", "main;id", 1)
+		// Bitbucket's commits are abbreviated, 7 at least.
+		short := head[:39]
+		if k.kind == "bitbucket" {
+			short = head[:6]
+		}
 		for name, f := range map[string][3]string{
 			"a number with letters": {`"7;id"`, strconv.Quote(head), base},
-			"a head of 39":          {"7", strconv.Quote(head[:39]), base},
+			"a head too short":      {"7", strconv.Quote(short), base},
 			"a branch with ;":       {"7", strconv.Quote(head), bad},
 		} {
 			t.Run(k.kind+" "+name, func(t *testing.T) {
@@ -419,5 +478,96 @@ func TestWatchHostsFields(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// On Bitbucket, whose statuses name no one, a status of the watch's name
+// already on a head, set by anyone, doesn't stop its backtest; and a run
+// that judged nothing is run again, RETRIES times, by the watch's own
+// record of what its run said.
+func TestWatchBitbucketRecord(t *testing.T) {
+	parallel(t)
+	var k watchHostKind
+	for _, x := range watchHostKinds {
+		if x.kind == "bitbucket" {
+			k = x
+		}
+	}
+	for name, creator := range map[string]string{"the token's account": hostMe["bitbucket"], "another": "{0e0e0e0e-0000-4000-8000-000000000007}"} {
+		t.Run("a success by "+name, func(t *testing.T) {
+			parallel(t)
+			w, stand := newHostWatch(t, k)
+			stand.set(func() {
+				stand.statuses = append(stand.statuses, readStatus{hostStatus{SHA: w.head, State: "SUCCESSFUL", Context: "lapilli/backtest", Text: "backtested"}, creator, time.Now()})
+			})
+			out := w.runHost(k)
+			last := stand.all()
+			if posts, _, _ := w.srv.counts(); posts != 1 || last[len(last)-1].State != "SUCCESSFUL" || len(last) != 3 {
+				t.Errorf("serve was sent %d, statuses %v\n%s", posts, last, out)
+			}
+		})
+	}
+	t.Run("a run that judged nothing", func(t *testing.T) {
+		parallel(t)
+		w, stand := newHostWatch(t, k)
+		// Serve refuses each: "the backtest failed", which judged nothing.
+		w.srv.answers([]serveAnswer{{400, nil, `{"error":"no"}`}}, nil)
+		cmd, wait := w.start(k.script, "ONCE=false", "POLL=0", "WATCH_POLL_MIN=0", "SERVE_WAIT=2s", "STALE=3s", "RETRIES=1")
+		log := cmd.Stdout.(*os.File).Name()
+		for {
+			b, _ := os.ReadFile(log)
+			if strings.Contains(string(b), "judged nothing") || strings.Count(string(b), ": backtesting") > 2 {
+				break
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		cmd.Process.Signal(syscall.SIGTERM)
+		out, err := wait()
+		if posts, _, _ := w.srv.counts(); err != nil || posts != 2 || !strings.Contains(out, "2 runs judged nothing") {
+			t.Errorf("%v: serve was sent %d, statuses %v\n%s", err, posts, stand.all(), out)
+		}
+	})
+}
+
+// A pull request whose commit Bitbucket no longer has is left out, and the
+// others are backtested all the same.
+func TestWatchBitbucketCommitGone(t *testing.T) {
+	parallel(t)
+	var k watchHostKind
+	for _, x := range watchHostKinds {
+		if x.kind == "bitbucket" {
+			k = x
+		}
+	}
+	w, stand := newHostWatch(t, k)
+	stand.set(func() {
+		gone := stand.pulls[0]
+		gone.number, gone.head = 8, strings.Repeat("ab", 20)
+		stand.gone = gone.head
+		stand.pulls = append([]watchPull{gone}, stand.pulls...)
+	})
+	out := w.runHost(k)
+	if posts, _, _ := w.srv.counts(); posts != 1 || !strings.Contains(out, "has no commit abababababab") {
+		t.Errorf("serve was sent %d, statuses %v\n%s", posts, stand.all(), out)
+	}
+}
+
+// A kept work directory whose entry is now of another address is not used:
+// the clone is made again.
+func TestWatchKeptWorkOfAnother(t *testing.T) {
+	parallel(t)
+	w := newWatchSetup(t)
+	w.run()
+	other := newGitHost(t, "x-access-token")
+	w.repo.git("checkout", "--quiet", "pr")
+	w.repo.write(map[string]string{"alerts/shop.yaml": shopRules("3h")})
+	w.repo.git("commit", "--quiet", "-am", "more")
+	head := w.repo.git("rev-parse", "HEAD")
+	other.publish(w.repo, "o/r.git", "main", "pr:refs/pull/7/head")
+	w.host.set(func() { w.host.pulls[0].head = head })
+	w.srv.answers(nil, serveWaitsRunsDone(serveMarkdown(changedSummary)))
+	out := w.run("GITHUB_URL=" + other.url)
+	if posts, _, _ := w.srv.counts(); posts != 1 || other.count() == 0 {
+		t.Errorf("serve was sent %d, the new address asked %d times\n%s", posts, other.count(), out)
 	}
 }

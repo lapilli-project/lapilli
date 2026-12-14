@@ -998,7 +998,7 @@ serve:
     # its PromQL. Off unless enabled.
     watch:
       enabled: false
-      host: github      # the code host: github, gitea (and Forgejo), gitlab or azure-devops
+      host: github      # the code host: github, gitea (and Forgejo), gitlab, bitbucket or azure-devops
       image: ""         # required: an image with sh, git, curl, jq and openssl
       url: ""           # LAPILLI_SERVE; FULLNAME-backtest's Service when empty
       # The repositories watched, each with its id and the settings of the
@@ -1027,10 +1027,12 @@ serve:
       parallel: ""      # runs at once: 2 when empty, 1 to 3
       # The recipe's other settings, such as BRANCHES; gitea needs
       # GITEA_API, azure-devops AZURE_DEVOPS_ORG_URL, and a server of one's
-      # own GITHUB_API or GITLAB_API.
+      # own GITHUB_API or GITLAB_API; bitbucket takes BITBUCKET_USER_UUID.
       env: {}
       resources: {}
-      tmpSizeLimit: 2Gi # the clones and the runs' files
+      # The clones, the runs' files and the watch's record, kept as long as
+      # the pod: on bitbucket, a new pod backtests every open head once more.
+      tmpSizeLimit: 2Gi
       # A NetworkPolicy lets nothing in. enabled keeps what it connects to
       # to DNS, serve's backtest port and to (the code host's addresses).
       egress:
