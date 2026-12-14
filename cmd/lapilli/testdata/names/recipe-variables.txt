@@ -341,6 +341,12 @@ recipes/versions/git.sh RENDER_PREPARE
 recipes/versions/git.sh REPO
 recipes/versions/git.sh SINCE
 recipes/versions/git.sh UNRENDERED
+recipes/watch/azure-devops.sh AZURE_DEVOPS_ORG_URL
+recipes/watch/azure-devops.sh AZURE_DEVOPS_TOKEN_FILE
+recipes/watch/gitea.sh GITEA_API
+recipes/watch/gitea.sh GITEA_LOGIN
+recipes/watch/gitea.sh GITEA_TOKEN_FILE
+recipes/watch/gitea.sh GITEA_URL
 recipes/watch/github.sh GITHUB_API
 recipes/watch/github.sh GITHUB_APP_CLIENT_ID
 recipes/watch/github.sh GITHUB_APP_INSTALLATION_ID
@@ -348,6 +354,9 @@ recipes/watch/github.sh GITHUB_APP_KEY_FILE
 recipes/watch/github.sh GITHUB_LOGIN
 recipes/watch/github.sh GITHUB_TOKEN_FILE
 recipes/watch/github.sh GITHUB_URL
+recipes/watch/gitlab.sh GITLAB_API
+recipes/watch/gitlab.sh GITLAB_TOKEN_FILE
+recipes/watch/gitlab.sh GITLAB_URL
 recipes/watch/lib.sh BRANCHES
 recipes/watch/lib.sh DRAFTS
 recipes/watch/lib.sh LAPILLI_SERVE

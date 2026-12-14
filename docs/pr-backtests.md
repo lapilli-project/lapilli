@@ -770,7 +770,8 @@ starts: it runs beside `lapilli serve`, lists the open pull requests of the
 repositories it is given, and runs the recipe's own script for each head it
 hasn't backtested, through serve's backtest port (above). The comment and
 the commit status are the ones a CI job writes. No file is added to the
-repositories, and no runner is needed. It watches repositories on GitHub.
+repositories, and no runner is needed. It watches repositories on GitHub,
+Gitea and Forgejo, GitLab, and Azure DevOps.
 
 **It backtests what the pull request itself changes, not the merge.** The
 watch compares the pull request's head with the rules of the last commit it
@@ -835,6 +836,13 @@ trust:
   - name: watch
     token_file: /var/run/lapilli/backtest/tokens/lapilli-watch-serve/token
 ```
+
+For another host, set `host` to `gitea` (and `env.GITEA_API`), `gitlab`
+or `azure-devops` (and `env.AZURE_DEVOPS_ORG_URL`), give its token in
+`tokenSecret`, and name the repositories as
+[the watch's README](../recipes/watch/README.md) says for that host. A
+GitHub App alone mints short-lived tokens: each other host's token is a
+long-lived secret, rotated by whoever made it.
 
 One watch is one asker of serve's port: its repositories share the 3
 backtests of an entry that may wait and its `hourly` (30).

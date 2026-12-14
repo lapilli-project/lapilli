@@ -262,7 +262,7 @@
   A GitLab merge train's pipeline is backtested only on a merge commit of
   the source branch's head, as GitLab's reference says it is: another is
   refused.
-- The pull request watch ([recipes/watch](../recipes/watch), GitHub)
+- The pull request watch ([recipes/watch](../recipes/watch))
   compares a pull request's head with its merge-base on the branch it goes
   into, never the host's merge: what the branch changed since isn't in the
   comparison, and a push to it starts no new backtest. It never backtests a

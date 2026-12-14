@@ -92,6 +92,33 @@ func TestChartWatch(t *testing.T) {
 		t.Errorf("serve's policy: %s", serve)
 	}
 
+	// Each other host: its token's variable, its recipes, and the account
+	// named where the host is told it.
+	for host, c := range map[string]struct {
+		set  []string
+		want map[string]bool
+	}{
+		"gitea":        {[]string{"--set", "serve.backtest.watch.env.GITEA_API=https://git.example.com/api/v1"}, map[string]bool{"GITEA_TOKEN_FILE": true, "GITEA_LOGIN": true}},
+		"gitlab":       {nil, map[string]bool{"GITLAB_TOKEN_FILE": true, "GITLAB_LOGIN": false}},
+		"azure-devops": {[]string{"--set", "serve.backtest.watch.env.AZURE_DEVOPS_ORG_URL=https://dev.azure.com/example"}, map[string]bool{"AZURE_DEVOPS_TOKEN_FILE": true, "AZURE_DEVOPS_LOGIN": false}},
+	} {
+		m, _ := render(t, slices.Concat(serveValues, watchValues, []string{"--set", "serve.backtest.watch.host=" + host, "--set", "serve.backtest.watch.tokenSecret.name=watch-token"}, c.set)...)
+		all, _ := json.Marshal(m["Deployment/ops-lapilli-backtest-watch"])
+		for name, want := range c.want {
+			if strings.Contains(string(all), `"`+name+`"`) != want {
+				t.Errorf("%s: %s: %s", host, name, all)
+			}
+		}
+		if !strings.Contains(string(all), "/recipes/watch/"+host+".sh") || strings.Contains(string(all), "GITHUB") {
+			t.Errorf("%s: %s", host, all)
+		}
+		for _, name := range []string{"ops-lapilli-recipes-watch", "ops-lapilli-recipes-backtest"} {
+			if d, _ := dig(m["ConfigMap/"+name], "data").(map[string]any); d[host+".sh"] == nil || d["github.sh"] != nil {
+				t.Errorf("%s: %s holds %d", host, name, len(d))
+			}
+		}
+	}
+
 	// A token in place of the App, and egress kept.
 	m, _ = render(t, slices.Concat(serveValues, watchValues, []string{"--set", "serve.backtest.watch.tokenSecret.name=watch-token",
 		"--set", "serve.backtest.watch.egress.enabled=true", "--set", "serve.backtest.watch.egress.to[0].to[0].ipBlock.cidr=192.0.2.0/24"})...)
@@ -126,6 +153,8 @@ func TestChartWatchRefused(t *testing.T) {
 		"a key with a slash":  {set("--set", "serve.backtest.watch.keySecret.key=a/b"), "a Secret's key"},
 		"RENDER in env":       {set("--set", "serve.backtest.watch.env.RENDER=x"), "not taken by the watch"},
 		"a token file in env": {set("--set", "serve.backtest.watch.env.GITHUB_TOKEN_FILE=x"), "set by the chart"},
+		"no Gitea API":        {slices.Concat(serveValues, watchValues, []string{"--set", "serve.backtest.watch.host=gitea", "--set", "serve.backtest.watch.tokenSecret.name=t"}), "GITEA_API is required"},
+		"an App on GitLab":    {set("--set", "serve.backtest.watch.host=gitlab"), "keySecret is a GitHub App's"},
 		"egress to nowhere":   {set("--set", "serve.backtest.watch.egress.enabled=true"), "egress.to"},
 	} {
 		if out, err := helmTemplate(t, c.args...); err == nil || !strings.Contains(out, c.say) {

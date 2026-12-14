@@ -102,6 +102,44 @@ finds its comment and reads its statuses by it, and a status another account
 set counts for nothing. `GITHUB_API` (`https://HOST/api/v3`) and
 `GITHUB_URL` are for GitHub Enterprise Server.
 
+## Gitea and Forgejo
+
+`GITEA_API` (`https://HOST/api/v1`), `GITEA_TOKEN_FILE` and `GITEA_LOGIN`,
+the account's name. The token is a bot account's, with `write:issue`,
+`write:repository` and `read:user`, the account able to write to each
+repository, as a commit status needs; the watch pushes nothing. `repository`
+is `OWNER/REPO`. `GITEA_URL` is where git fetches from, when it isn't the
+API's address. The status of a pull request into a branch other than the
+default is `lapilli/backtest (into BRANCH)`, as in Actions.
+
+## GitLab
+
+`GITLAB_TOKEN_FILE`, a group or project access token with the scopes `api`
+and `read_repository` and the Developer role (on GitLab.com a project access
+token needs Premium or Ultimate). `repository` is the project's path,
+`group/project`, and `id` its numeric id. `GITLAB_API` (default
+`https://gitlab.com/api/v4`) and `GITLAB_URL` are for a GitLab of your own.
+The watch runs the script as a merge request pipeline's job would, never a
+merged results or a merge train's: for those, use the CI recipe.
+
+## Azure DevOps
+
+`AZURE_DEVOPS_ORG_URL` (`https://dev.azure.com/ORGANIZATION`) and
+`AZURE_DEVOPS_TOKEN_FILE`, a personal access token with Code (read), Code
+(status) and Contribute to pull requests. Each repository is named by
+`project`, `repository` and `id`, its GUID:
+
+```json
+{"repositories": [{"project": "Monitoring", "repository": "rules",
+  "id": "0a0a0a0a-0000-4000-8000-000000000000", "PATHS": "alerts"}]}
+```
+
+The head is the pull request's `lastMergeSourceCommit`, fetched from its
+source branch. Azure DevOps keeps a status on the pull request, named the
+same whatever branch it goes into: a pull request whose target is changed is
+backtested again while the watch runs, but one changed while it was down is
+taken as done.
+
 ## What it does with a pull request
 
 - Reads of it the number, the head commit, the branch it goes into, the
@@ -128,7 +166,10 @@ number, and each line of the run's own output prefixed with them.
 
 ## Not checked
 
-GitHub's answers are the documented ones, served by a stand-in in the tests.
-The watch hasn't been run against a real GitHub App: whether an App's status
-names its bot as `creator`, and whether a ruleset's "expected app" counts a
-commit status, are to be confirmed there.
+Each host's answers are the documented ones, served by a stand-in in the
+tests; Gitea's is also run against a real Gitea in CI. None has been run
+against a real account of GitHub, GitLab or Azure DevOps. To be confirmed
+there: whether a GitHub App's status names its bot as `creator`, and whether
+a ruleset's "expected app" counts a commit status; how GitLab lists a status
+it set again in place; that Azure DevOps lets a personal access token of
+those scopes fetch, and names `forkSource` on a fork's pull request.

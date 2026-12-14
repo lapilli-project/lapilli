@@ -457,8 +457,9 @@ backtested through serve takes both (`by_week`, `intervals`), as a
 proposal's backtest keeps its weeks
 ([docs/design/servequestions.md](docs/design/servequestions.md)). And a
 pull request can be backtested with no CI job: a watch beside serve lists
-the open pull requests and runs the recipe for each new head, on GitHub (the
-chart's `serve.backtest.watch`,
+the open pull requests and runs the recipe for each new head, on GitHub,
+Gitea and Forgejo, GitLab and Azure DevOps (the chart's
+`serve.backtest.watch`,
 [docs/design/hooks.md](docs/design/hooks.md)). Still to do:
 
 - A webhook as the watch's doorbell (`lapilli hooks`), so a push is seen

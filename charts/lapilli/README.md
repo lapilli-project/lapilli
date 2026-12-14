@@ -824,11 +824,12 @@ which `serve.backtest.service` and `serve.backtest.ingress` serve as
 ([Without a CI job](../../docs/pr-backtests.md#without-a-ci-job)): a
 Deployment of one replica, `FULLNAME-backtest-watch`, that lists the open
 pull requests of `serve.backtest.watch.repositories` and runs the recipe's
-script for each new head through this port. It needs an image with `sh`,
-`git`, `curl`, `jq` and `openssl`, a GitHub App's key (`keySecret`, with
-`clientId` and `installationId`) or a token (`tokenSecret`), its account
-(`login`), and a token of `serve.backtest.tokens` for itself
-(`serveTokenSecret`). Nothing connects to it, and `serve.backtest.from`
+script for each new head through this port, on GitHub or, with `host`,
+`gitea` (Gitea and Forgejo), `gitlab` or `azure-devops`. It needs an image
+with `sh`, `git`, `curl`, `jq` and `openssl`, a token (`tokenSecret`) or on
+GitHub an App's key (`keySecret`, with `clientId` and `installationId`), on
+GitHub and Gitea its account (`login`), and a token of
+`serve.backtest.tokens` for itself (`serveTokenSecret`). Nothing connects to it, and `serve.backtest.from`
 needn't name it. `serve.backtest.watch.egress.enabled` keeps what it
 connects to to DNS, serve and `egress.to`. It compares a pull request's head
 with its merge-base on the target branch, not the merge: for a merge's
