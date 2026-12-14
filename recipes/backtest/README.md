@@ -998,12 +998,11 @@ a `HOME` of its own, the base's first, and of the job's environment only
 `PATH`, `TMPDIR`, the locale (`LANG`, `LC_ALL`, `LC_CTYPE`, `TZ`), the
 proxy and CA settings (`HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY`,
 `ALL_PROXY`, `SSL_CERT_FILE`, `SSL_CERT_DIR`) and Helm's own directories
-and files (`HELM_CONFIG_HOME`, `HELM_CACHE_HOME`, `HELM_DATA_HOME`,
-`HELM_PLUGINS`, `HELM_REPOSITORY_CONFIG`, `HELM_REPOSITORY_CACHE`,
-`HELM_REGISTRY_CONFIG`; where the job sets `XDG_CONFIG_HOME`,
+(`HELM_CONFIG_HOME`, `HELM_CACHE_HOME`, `HELM_DATA_HOME`, `HELM_PLUGINS`,
+`HELM_REPOSITORY_CACHE`; where the job sets `XDG_CONFIG_HOME`,
 `XDG_CACHE_HOME` or `XDG_DATA_HOME` instead, the `helm` directory in each).
 So what an earlier step's `helm repo add` or `helm registry login` kept
-there is still found, and a render that runs code can read it. Kept under
+there, where Helm keeps it by default, is still found, and a render that runs code can read it. Kept under
 the job's `HOME` alone (no `XDG_CONFIG_HOME`), it isn't, as each commit's
 run has a `HOME` of its own: add the repository in `render-prepare`, or name
 `HELM_CONFIG_HOME` in the job's `env:`.
@@ -1021,6 +1020,13 @@ passes itself, Kustomize's plugin home or a version manager's directory:
         env:
           RENDER_ENV: CHART_USER CHART_PASSWORD
 ```
+
+`HELM_REGISTRY_CONFIG` and `HELM_REPOSITORY_CONFIG` are not given either,
+whatever they name: a job may point one at a file holding every login it has,
+such as Docker's `config.json`. To share a login or a repository list kept in
+such a file on purpose, name the variable (`RENDER_ENV: HELM_REGISTRY_CONFIG`);
+the pull request's render can then read every login in the file. Safer is a
+file that holds the chart registry's login alone.
 
 The command can read what is named, so name only what the render needs.
 The recipe's and the CI's own tokens (`GITHUB_TOKEN_FILE` and the other

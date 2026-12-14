@@ -76,7 +76,9 @@
 #                       helm dependency build charts/alerts
 #   RENDER_ENV          names of more environment variables RENDER and
 #                       RENDER_PREPARE are given, space-separated, such as
-#                       DOCKER_CONFIG KUBECONFIG: what it names, the
+#                       DOCKER_CONFIG KUBECONFIG (or HELM_REGISTRY_CONFIG,
+#                       to share a registry login kept elsewhere than in
+#                       helm's config directory): what it names, the
 #                       commands can read. A name the recipe's or the CI's tokens are kept
 #                       in (GITHUB_TOKEN, ...) is refused
 #   RENDER_VALUES       the values files RENDER reads, in the order it reads
@@ -137,8 +139,11 @@ say() { printf '%s: %s\n' "${recipe:-lib.sh}" "$(printf '%s' "$*" | tr '\n\t' ' 
 # >>> the render environment: the same in recipes/backtest/lib.sh,
 # recipes/changes/lib.sh and recipes/versions/git.sh, which a test holds equal.
 # What a command of the repository's is given of the job's environment:
-# these, and what RENDER_ENV names, but for what RENDER_NEVER names.
-RENDER_KEEPS="PATH TMPDIR LANG LC_ALL LC_CTYPE TZ HTTP_PROXY HTTPS_PROXY NO_PROXY ALL_PROXY http_proxy https_proxy no_proxy all_proxy SSL_CERT_FILE SSL_CERT_DIR HELM_CACHE_HOME HELM_DATA_HOME HELM_PLUGINS HELM_CONFIG_HOME HELM_REPOSITORY_CONFIG HELM_REPOSITORY_CACHE HELM_REGISTRY_CONFIG"
+# these, and what RENDER_ENV names, but for what RENDER_NEVER names. Not
+# HELM_REGISTRY_CONFIG or HELM_REPOSITORY_CONFIG: a job may point one at a
+# file of every login it has, such as Docker's; helm's own, in its config
+# directory, are found without them.
+RENDER_KEEPS="PATH TMPDIR LANG LC_ALL LC_CTYPE TZ HTTP_PROXY HTTPS_PROXY NO_PROXY ALL_PROXY http_proxy https_proxy no_proxy all_proxy SSL_CERT_FILE SSL_CERT_DIR HELM_CACHE_HOME HELM_DATA_HOME HELM_PLUGINS HELM_CONFIG_HOME HELM_REPOSITORY_CACHE"
 # The names the recipes' and the CIs' tokens are kept in, GitHub Actions'
 # files a step writes to, and, on CodeBuild, the container's credentials,
 # which are the project's role: in each of the three recipes'

@@ -206,7 +206,7 @@ values.
 **What is run.** `RENDER` and `RENDER_PREPARE` run in a clone of `BASE` of
 their own, with an environment of what Helm and Kustomize need (`PATH`, a
 `HOME` of its own, `TMPDIR`, the locale, proxy and CA settings, Helm's
-own directories and files) and what `RENDER_ENV` names, so that
+own directories) and what `RENDER_ENV` names, so that
 none of the job's tokens or cloud and registry credentials are in it, and
 nothing Lapilli sends is in the command or its environment.
 

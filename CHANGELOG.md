@@ -269,8 +269,8 @@
   kept the rest: `DOCKER_CONFIG`, `KUBECONFIG`,
   `AWS_*`, `GOOGLE_APPLICATION_CREDENTIALS` and whatever else the job held.
   Their environment now holds only `PATH`, a `HOME` of its own, `TMPDIR`,
-  the locale, proxy and CA settings and Helm's own directories and files
-  (what `helm repo add` and `helm registry login` kept). If a render needs another variable, such as a private
+  the locale, proxy and CA settings and Helm's own directories (what
+  `helm repo add` and `helm registry login` kept there). If a render needs another variable, such as a private
   chart registry's login, name it in `RENDER_ENV`, which refuses the names
   the recipe's and the CI's tokens are kept in. They reached only a render
   that runs code the repository holds (a script, a plugin), so this is defence
@@ -312,8 +312,8 @@
   `TOKEN_FILE`) taken out of their environment and kept the rest: `DOCKER_CONFIG`, `KUBECONFIG`, `AWS_*`,
   `GOOGLE_APPLICATION_CREDENTIALS` and whatever else the job held. They are
   now given only `PATH`, a `HOME` of their own, `TMPDIR`, the locale, proxy
-  and CA settings and Helm's own directories and files (what `helm repo add`
-  and `helm registry login` kept), as the changes recipe's are. **A render that needs another variable now has to
+  and CA settings and Helm's own directories (what `helm repo add` and
+  `helm registry login` kept there), as the changes recipe's are. **A render that needs another variable now has to
   name it in `RENDER_ENV`**, such as a private chart registry's login; the
   recipe's and the CI's tokens are not given even so. The chart's rules
   history sets no other variable for its render, so it needs none. They

@@ -95,10 +95,10 @@ func TestRenderedChangeEnvironment(t *testing.T) {
 	c := newRendered(t, chartFiles(t), "values/team-a.yaml")
 	id := c.propose(forForm("15m"))
 	const unset = `test -z "${DOCKER_CONFIG:-}${KUBECONFIG:-}${HELM_KUBETOKEN:-}${AWS_SECRET_ACCESS_KEY:-}${GOOGLE_APPLICATION_CREDENTIALS:-}${SOME_PASSWORD:-}" || { env >&2; exit 9; }; `
-	const set = `test "$HTTPS_PROXY" = http://proxy.example:3128 && test "$HELM_PLUGINS" = /plugins && test "$HELM_REGISTRY_CONFIG" = /registry.json && test "$HELM_CONFIG_HOME" = /xdg/helm && test -z "${XDG_CONFIG_HOME:-}" && test "$MY_SETTING" = 'two words; $(x) *' && test "$HOME" != /job-home || { env >&2; exit 8; }; `
+	const set = `test "$HTTPS_PROXY" = http://proxy.example:3128 && test "$HELM_PLUGINS" = /plugins && test -z "${HELM_REGISTRY_CONFIG:-}${HELM_REPOSITORY_CONFIG:-}" && test "$HELM_CONFIG_HOME" = /xdg/helm && test -z "${XDG_CONFIG_HOME:-}" && test "$MY_SETTING" = 'two words; $(x) *' && test "$HOME" != /job-home || { env >&2; exit 8; }; `
 	c.run("RENDER="+unset+set+"helm template rules charts/alerts -f values/team-a.yaml", "RENDER_VALUES=values/team-a.yaml",
 		"DOCKER_CONFIG=/d", "KUBECONFIG=/k", "HELM_KUBETOKEN=t", "AWS_SECRET_ACCESS_KEY=s",
-		"GOOGLE_APPLICATION_CREDENTIALS=/g", "SOME_PASSWORD=p", "HTTPS_PROXY=http://proxy.example:3128", "HELM_PLUGINS=/plugins", "HELM_REGISTRY_CONFIG=/registry.json", "XDG_CONFIG_HOME=/xdg", "HELM_CONFIG_HOME=",
+		"GOOGLE_APPLICATION_CREDENTIALS=/g", "SOME_PASSWORD=p", "HTTPS_PROXY=http://proxy.example:3128", "HELM_PLUGINS=/plugins", "HELM_REGISTRY_CONFIG=/docker/config.json", "HELM_REPOSITORY_CONFIG=/repos.yaml", "XDG_CONFIG_HOME=/xdg", "HELM_CONFIG_HOME=",
 		"RENDER_ENV=MY_SETTING NOT_SET", "MY_SETTING=two words; $(x) *")
 	c.written(id, "values/team-a.yaml\n-    for: 2m\n+    for: 15m", "alerts.shop.for")
 }
