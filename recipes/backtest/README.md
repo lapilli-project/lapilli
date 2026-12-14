@@ -743,10 +743,12 @@ with the Pull Requests build feature.
 
 **What it takes**: the password parameter `env.BACKTEST_TOKEN`.
 
-**What the job gives**: the step passes
-`%teamcity.pullRequest.number%` and `%teamcity.pullRequest.target.branch%`
-as `PR` and `TARGET_BRANCH`. These are parameters, not environment
-variables, so a script step of your own has to pass them too.
+**What the job gives**: the parameters `env.PR` and `env.TARGET_BRANCH`,
+set to `%teamcity.pullRequest.number%` and
+`%teamcity.pullRequest.target.branch%`. TeamCity's own are not environment
+variables, so a build of your own has to set these too. Keep them as
+`env.` parameters: TeamCity writes a `%parameter%` in a script's text into
+the script, and a branch's name can hold `$(...)`.
 
 **Forks.** Set the build feature's "By authors" filter. **On Azure DevOps**
 TeamCity builds Azure's merge, and a status set on it is never shown: leave

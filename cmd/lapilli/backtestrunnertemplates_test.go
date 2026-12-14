@@ -249,9 +249,23 @@ func TestBacktestRunnerTemplates(t *testing.T) {
 		if m == nil {
 			t.Fatal("no scriptContent")
 		}
-		s := fill(t, m[1], "${'$'}", "$", "%teamcity.pullRequest.number%", "7", "%teamcity.pullRequest.target.branch%", "main",
-			"example/monitoring", "o/r", "https://prometheus.example.com", prom.URL)
-		return s, []string{token, "TEAMCITY_VERSION=2026.11"}
+		// TeamCity writes a parameter's value into the script's text where
+		// %name% stands, so what a pull request names (its target) reaches
+		// the script as a variable alone, from an env. parameter.
+		if strings.Contains(m[1], "%teamcity.pullRequest.") {
+			t.Errorf("a parameter written into the script:\n%s", m[1])
+		}
+		env := []string{token, "TEAMCITY_VERSION=2026.11"}
+		for name, p := range map[string]struct{ ref, value string }{
+			"PR":            {"%teamcity.pullRequest.number%", "7"},
+			"TARGET_BRANCH": {"%teamcity.pullRequest.target.branch%", "main"},
+		} {
+			if !strings.Contains(kts, `param("env.`+name+`", "`+p.ref+`")`) {
+				t.Errorf("no env.%s parameter of %s", name, p.ref)
+			}
+			env = append(env, name+"="+p.value)
+		}
+		return fill(t, m[1], "${'$'}", "$", "example/monitoring", "o/r", "https://prometheus.example.com", prom.URL), env
 	}
 
 	repo := runnerRepo(t)

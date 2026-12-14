@@ -513,8 +513,10 @@ the pull request can change the build.
 used to determine if the build runs within TeamCity"): `ci_merges=1`
 alone. Nothing else is an environment variable.
 
-The Kotlin DSL step passes `%teamcity.pullRequest.number%` and
-`%teamcity.pullRequest.target.branch%` as `PR` and `TARGET_BRANCH`.
+The Kotlin DSL build passes `%teamcity.pullRequest.number%` and
+`%teamcity.pullRequest.target.branch%` as the parameters `env.PR` and
+`env.TARGET_BRANCH`, never in the script's text, where TeamCity would
+write a branch's name into the shell.
 For a job that turns `STATUS` on, the template shows `%build.vcs.number%`
 as `STATUS_SHA`, commented out: `lib.sh` refuses `STATUS_SHA` without
 `STATUS`. Under Azure DevOps' merge ref, HEAD is a merge and that revision
