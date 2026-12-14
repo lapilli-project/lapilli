@@ -211,21 +211,35 @@ func (r Rule) BoundsDecide() bool {
 // whole of it, comments and spaces around it, its spaces one, uncut, so
 // that (x) > 1 and x < 5 compare one value; of a Grafana rule, Of, which
 // is written out afresh. "" for a bound not of the rule's.
-func (r Rule) Compares(b Bound) string {
+func (r Rule) Compares(b Bound) string { return r.ComparesAll([]Bound{b})[0] }
+
+// ComparesAll is Compares for each of bs, reading a PromQL expression once
+// for all of them.
+func (r Rule) ComparesAll(bs []Bound) []string {
+	out := make([]string, len(bs))
 	if m := r.Monitor; m != nil {
+		of := "critical"
 		if _, warning := m.Start(); warning {
-			return "warning"
+			of = "warning"
 		}
-		return "critical"
+		for i := range out {
+			out[i] = of
+		}
+		return out
 	}
 	if r.Graph != nil {
-		return b.Of
+		for i, b := range bs {
+			out[i] = b.Of
+		}
+		return out
 	}
 	cs := comparisons(r.Expr)
-	if b.At < 0 || b.At >= len(cs) {
-		return ""
+	for i, b := range bs {
+		if b.At >= 0 && b.At < len(cs) {
+			out[i] = strings.Join(strings.Fields(unwrap(cs[b.At].value)), " ")
+		}
 	}
-	return strings.Join(strings.Fields(unwrap(cs[b.At].value)), " ")
+	return out
 }
 
 // ByBounds is the rule as it holds by its Bounds alone, for a replay with

@@ -287,6 +287,12 @@
   Google Cloud, OCI, Datadog and New Relic firing recipes wrote every page to
   disk and then read it whole into memory, `MAX_PAGES` pages of up to 16 MiB
   each. They now stop, writing nothing, past `MAX_BYTES` in all (256 MiB).
+- **A PromQL rule with many narrow ranges took time and memory growing with
+  the cube of their number** (affected: 0.70.0 through 0.76.1; `lapilli
+  verdict` and `lapilli serve`, saying what firings with no record were). The
+  expression was read again for every pair of its bounds: 400 ranges, 9 KB,
+  took more than a minute and a half and made about 100 GB of garbage. It is
+  read once, at about 2 MB.
 
 ## [0.76.1] - 2026-12-14
 
