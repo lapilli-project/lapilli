@@ -2,6 +2,51 @@
 
 ## [Unreleased]
 
+### Added
+
+- `lapilli verdict` replays a Grafana rule whose condition reads an
+  Elasticsearch or OpenSearch data source, with `--grafana-searches N`
+  ([Grafana rules on Elasticsearch and OpenSearch](docs/verdict.md#grafana-rules-on-elasticsearch-and-opensearch)).
+  Each evaluation is asked of Grafana's query API (`POST /api/ds/query`,
+  with the Viewer's token `--grafana` is read with) over its own window, as
+  Grafana's alert path asks it, `N` evaluations at most in a run, and
+  `--grafana-searches-per-rule` (11,520, eight days of a rule evaluated every
+  minute: the default week and a day of look-back) for one rule; what is asked
+  again or to check a batch counts in the run's `N`. Only a data source Grafana itself says is one
+  of the two is searched. Off by default: nothing
+  changes without it. A rule it leaves out, or whose search fails, is judged
+  from Grafana's alert state history, with why. A searched rule is marked
+  "replayed in part": the replay reads what the index holds now. Metric
+  queries over a query string are replayed; ES|QL, raw DSL, logs and
+  documents, and more than one visible metric are not. `lapilli preflight`
+  with the flag says what would be searched and what it costs, whether the
+  token may query the data sources, and with `--queries` asks each rule's
+  search once. `lapilli serve` and `--compare` don't search yet
+  ([design](docs/design/grafanadatasources.md)).
+- What a rule's firings were with no record is said of more conditions: a
+  comparison under PromQL arithmetic (`(x > 1) * 100`), under `!` or scaled in
+  Grafana math (`!($A > 1)`, `($A > 1) * 100`), and beside a value under `or`
+  (`rate(x[5m]) > 0.1 or vector(0)`), where the line names the bounds the value
+  can stand in for, which the other firings needn't have come close to
+  (`beside` and `beside_of` in the JSON; `beside` over MCP).
+- Near misses by value, and the numbers proposals and sweeps read, include
+  a comparison under `!` or scaled in Grafana math, and one in brackets under
+  PromQL arithmetic.
+- A `for` one event can't outlast is said of a Grafana rule reading its count
+  through a range query (`query_ns` beside `window_ns`, the longest one event
+  holds it) or classic conditions joined by `and`, and of LogQL's `rate` and
+  `sum_over_time` of an unwrapped label. Such a rule is no longer suggested a
+  `for` that long, and `for_outlasts` in the content check names it.
+
+### Fixed
+
+- A Grafana math rule's firing on NaN was counted as having gone well past
+  its bound, in what a rule's firings with no record were (0.76.0).
+- Of a PromQL condition with a value under `or` inside an `and`
+  (`(x > 1 or up) and z > 2`), firings the value held were counted as having
+  gone well past the bound beside it, in what a rule's firings with no record
+  were (0.70.0).
+
 ## [0.76.1] - 2026-12-14
 
 The replay is checked on the rules people run: the monitoring mixins and
@@ -91,25 +136,6 @@ stand-ins, not against real accounts.
   Conditions that can't be replayed are listed with why. Not yet in `lapilli
   serve`, sweeps, near misses, `--room` or pull request backtests, and not
   checked against a real account ([design](docs/design/newrelic.md)).
-- `lapilli verdict` replays a Grafana rule whose condition reads an
-  Elasticsearch or OpenSearch data source, with `--grafana-searches N`
-  ([Grafana rules on Elasticsearch and OpenSearch](docs/verdict.md#grafana-rules-on-elasticsearch-and-opensearch)).
-  Each evaluation is asked of Grafana's query API (`POST /api/ds/query`,
-  with the Viewer's token `--grafana` is read with) over its own window, as
-  Grafana's alert path asks it, `N` evaluations at most in a run, and
-  `--grafana-searches-per-rule` (11,520, eight days of a rule evaluated every
-  minute: the default week and a day of look-back) for one rule; what is asked
-  again or to check a batch counts in the run's `N`. Only a data source Grafana itself says is one
-  of the two is searched. Off by default: nothing
-  changes without it. A rule it leaves out, or whose search fails, is judged
-  from Grafana's alert state history, with why. A searched rule is marked
-  "replayed in part": the replay reads what the index holds now. Metric
-  queries over a query string are replayed; ES|QL, raw DSL, logs and
-  documents, and more than one visible metric are not. `lapilli preflight`
-  with the flag says what would be searched and what it costs, whether the
-  token may query the data sources, and with `--queries` asks each rule's
-  search once. `lapilli serve` and `--compare` don't search yet
-  ([design](docs/design/grafanadatasources.md)).
 
 ### Changed
 

@@ -769,6 +769,9 @@ func (x *Redactor) report(r *Report) *Report {
 				return cmp.Or(cmp.Compare(b.Firings, a.Firings), strings.Compare(labelsText(a.Labels), labelsText(b.Labels)))
 			})
 			u.Top = top
+			if u.BesideOf != "" {
+				u.BesideOf = Redacted // an expression: metrics' and labels' names
+			}
 			out.Unrecorded[i] = u
 		}
 		slices.SortStableFunc(out.Unrecorded, func(a, b Unrecorded) int {
