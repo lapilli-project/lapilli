@@ -482,10 +482,14 @@ infrastructure processes 8 / 98; custom events, logs, network flows 30 /
 120; infrastructure integrations 395 / 485; synthetics 395; raw dimensional
 metrics 30 ([manage data
 retention](https://docs.newrelic.com/docs/data-apis/manage-data/manage-data-retention/)).
-An account can change them. A PromQL replay can't tell a server's
-retention from a quiet metric; here the first day kept is asked, and a
-rule that reads a type is replayed from that day on, and says so
-(`retention`, under "Approximated" above).
+An account can change them. The day of a type's first event is asked, and
+taken for the first day kept only when it is the day one of the type's
+documented retentions predicts: a type first written later, a custom event a
+release added, has lost nothing, and its rule is replayed from the period's
+start and says nothing. A rule whose type is at that edge is replayed from
+that day on, and says so (`retention`, under "Approximated" above). So a
+retention an account changed isn't seen, and its missing days read as quiet
+ones, as a PromQL replay reads a server's.
 
 ## Security
 

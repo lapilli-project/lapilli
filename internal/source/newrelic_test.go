@@ -237,3 +237,67 @@ func TestAlarmsNewRelic(t *testing.T) {
 		t.Errorf("%v %+v", err, again)
 	}
 }
+
+// A type's first event is taken for the edge of what New Relic keeps only
+// on the day a documented retention predicts: a type first written later (a
+// custom event a release added) has lost nothing.
+func TestNerdGraphRetention(t *testing.T) {
+	first := nrSince.Add(48*time.Hour + time.Hour)
+	for name, c := range map[string]struct {
+		typ  string
+		now  time.Duration // after first's day
+		kept bool
+	}{
+		"a new custom type":           {"ReleaseEvent", 5 * 24 * time.Hour, false},
+		"a custom type at 30 days":    {"ReleaseEvent", 30 * 24 * time.Hour, true},
+		"and a day short of them":     {"ReleaseEvent", 29 * 24 * time.Hour, true},
+		"a custom type at 120":        {"ReleaseEvent", 120 * 24 * time.Hour, true},
+		"Transaction at 8":            {"Transaction", 8 * 24 * time.Hour, true},
+		"Transaction, new in the app": {"Transaction", 4 * 24 * time.Hour, false},
+		"Transaction at 30":           {"Transaction", 30 * 24 * time.Hour, false},
+		"Log at 30":                   {"Log", 30 * 24 * time.Hour, true},
+		"synthetics at 395":           {"SyntheticCheck", 395 * 24 * time.Hour, true},
+		"an integration at 30":        {"K8sPodSample", 30 * 24 * time.Hour, false},
+	} {
+		s := &alarmtest.NewRelic{Data: map[string][]alarmtest.NewRelicSignal{c.typ: {{At: func(at time.Time) (any, int) {
+			if at.Before(first) {
+				return 0, 0
+			}
+			return 1, 1
+		}}}}, First: map[string]time.Time{c.typ: first}}
+		n, _, _ := nrClient(t, s)
+		day := first.Truncate(24 * time.Hour)
+		n.Now = func() time.Time { return day.Add(c.now + 12*time.Hour) }
+		a, err := n.Windows(context.Background(), nrCond(t, "SELECT count(*) FROM "+c.typ), nrSince, nrSince.Add(72*time.Hour))
+		want := time.Time{}
+		if c.kept {
+			want = day
+		}
+		if err != nil || !a.Kept.Equal(want) {
+			t.Errorf("%s: kept %s (%v), want %s", name, a.Kept, err, want)
+		}
+	}
+}
+
+// Facet values of different JSON types are different signals, and a signal
+// with a window twice isn't read.
+func TestNerdGraphFacetValues(t *testing.T) {
+	at := madeHosts()["Transaction"][0].At
+	ask := func(facets ...any) (replay.NRQLAnswer, error) {
+		var sigs []alarmtest.NewRelicSignal
+		for _, f := range facets {
+			sigs = append(sigs, alarmtest.NewRelicSignal{Facet: f, At: at})
+		}
+		n, _, _ := nrClient(t, &alarmtest.NewRelic{Data: map[string][]alarmtest.NewRelicSignal{"Transaction": sigs}})
+		return n.Windows(context.Background(), nrCond(t, "SELECT average(duration) FROM Transaction FACET host"), nrSince, nrSince.Add(time.Hour))
+	}
+	for _, pair := range [][]any{{nil, ""}, {1, "1"}, {true, "true"}} {
+		a, err := ask(pair...)
+		if err != nil || len(a.Signals) != 2 || len(a.Signals[0].Windows) != 60 || len(a.Signals[1].Windows) != 60 {
+			t.Errorf("%v: %d signals, %v", pair, len(a.Signals), err)
+		}
+	}
+	if _, err := ask("a", "a"); err == nil || !strings.Contains(err.Error(), "twice") {
+		t.Errorf("a window twice: %v", err)
+	}
+}

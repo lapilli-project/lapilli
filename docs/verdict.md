@@ -524,7 +524,8 @@ each condition's replay beside what it really fired.
 A replay says where it can't be exact: New Relic's data is read as it is
 kept now, by each point's own time, so `--late` doesn't apply; loss of
 signal is timed by the data, not by when it arrived; an answer holds 5,000
-facets at most; and days New Relic no longer keeps aren't replayed. None of
+facets at most; and days past a documented retention aren't replayed (a
+retention the account changed isn't seen: its missing days read as quiet). None of
 it has been checked against a real account: the
 [design](design/newrelic.md#needs-an-account) lists what one would settle.
 

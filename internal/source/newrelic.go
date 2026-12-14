@@ -398,6 +398,29 @@ func (n *NerdGraph) query(ctx context.Context, q string, raw bool) (nrResult, er
 	return *a.Actor.Account.NRQL, nil
 }
 
+// The event types New Relic documents a retention of, other than the 30 days
+// it keeps custom events, logs and network flows (120 with Data Plus).
+var (
+	// APM, browser, distributed tracing, Lambda and process data.
+	nrShortTypes = []string{"Transaction", "TransactionError", "TransactionTrace", "ErrorTrace", "SqlTrace", "PageView", "PageViewTiming",
+		"PageAction", "BrowserInteraction", "AjaxRequest", "JavaScriptError", "Span", "AwsLambdaInvocation", "AwsLambdaInvocationError", "ProcessSample"}
+)
+
+// retained are the days New Relic documents it keeps a type's data, without
+// Data Plus and with it.
+func retained(typ string) []int {
+	switch {
+	case slices.Contains(nrShortTypes, typ):
+		return []int{8, 98}
+	case strings.HasPrefix(typ, "Synthetic"):
+		return []int{395}
+	case strings.HasSuffix(typ, "Sample"):
+		// Infrastructure integrations.
+		return []int{395, 485}
+	}
+	return []int{30, 120}
+}
+
 // keptAsk is one question of where a type's data begins, asked once.
 type keptAsk struct {
 	once sync.Once
@@ -406,8 +429,9 @@ type keptAsk struct {
 }
 
 // firstKept is the start of the first day, between since and until, that
-// New Relic has any of typ's data of; zero when that is since's day, or it
-// has none.
+// New Relic still keeps the i-th type's data from; zero when it keeps it
+// from since's day. A first event is that edge only on the day a documented
+// retention predicts: a type first written later has lost nothing.
 func (n *NerdGraph) firstKept(ctx context.Context, q *nrql.Query, i int, since, until time.Time) (time.Time, error) {
 	key := fmt.Sprintf("%s %d %d", q.Types[i], since.Unix()/3600, until.Unix()/3600)
 	n.mu.Lock()
@@ -433,7 +457,11 @@ func (n *NerdGraph) firstKept(ctx context.Context, q *nrql.Query, i int, since, 
 		if !ok || ms < float64(since.UnixMilli()) || ms >= float64(until.UnixMilli()) {
 			return
 		}
-		if day := time.UnixMilli(int64(ms)).UTC().Truncate(24 * time.Hour); day.After(since) {
+		day := time.UnixMilli(int64(ms)).UTC().Truncate(24 * time.Hour)
+		// The oldest day kept may be a part of a day, or the first whole
+		// one.
+		age := int(n.now().UTC().Truncate(24*time.Hour).Sub(day) / (24 * time.Hour))
+		if day.After(since) && slices.ContainsFunc(retained(q.Types[i]), func(d int) bool { return age == d || age == d-1 }) {
 			k.at = day
 		}
 	})
@@ -519,6 +547,11 @@ func (n *NerdGraph) Windows(ctx context.Context, c *nrql.Condition, since, until
 	for _, k := range slices.Sorted(maps.Keys(s.by)) {
 		sig := s.by[k]
 		slices.SortFunc(sig.Windows, func(a, b nrql.Window) int { return int(a.Start - b.Start) })
+		for i := 1; i < len(sig.Windows); i++ {
+			if sig.Windows[i].Start == sig.Windows[i-1].Start {
+				return replay.NRQLAnswer{}, errors.New("New Relic answered a window of a signal twice")
+			}
+		}
 		out.Signals = append(out.Signals, *sig)
 	}
 	out.FacetsCut = s.cut
@@ -625,6 +658,9 @@ func (s *signals) window(c *nrql.Condition, facet any, e map[string]any, value, 
 		return "", errors.New("New Relic answered a bucket that isn't a window of what was asked")
 	}
 	var values []string
+	// A signal is told by its facet's values as JSON has them: 1 isn't "1",
+	// nor null "".
+	var typed []any
 	if len(c.Query.Facets) > 0 {
 		list, many := facet.([]any)
 		if !many {
@@ -633,6 +669,7 @@ func (s *signals) window(c *nrql.Condition, facet any, e map[string]any, value, 
 		if len(list) != len(c.Query.Facets) {
 			return "", errors.New("New Relic answered a facet of another shape than the query's")
 		}
+		typed = list
 		for _, v := range list {
 			switch x := v.(type) {
 			case string:
@@ -646,7 +683,7 @@ func (s *signals) window(c *nrql.Condition, facet any, e map[string]any, value, 
 			}
 		}
 	}
-	kb, err := json.Marshal(values)
+	kb, err := json.Marshal(typed)
 	if err != nil {
 		return "", err
 	}
