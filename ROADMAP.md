@@ -644,11 +644,12 @@ each:
    rule files too (0.72). Not offered where the design says why: Azure's
    rule groups and alert rules, OCI's alarms, a new Grafana group, a new
    rule file.
-5. A rule rendered from a template: a `for` or a threshold written into the
-   values a Helm chart reads, by the git path's recipes (`RENDER`)
+5. A rendered rule: a `for` or a threshold written into the values a Helm
+   chart reads, or into the patch or resource Kustomize takes it from, by
+   the git path's recipes (`RENDER`)
    ([docs/design/rendered-changes.md](docs/design/rendered-changes.md)):
-   built. Still to do: Kustomize, template text, rules generated from SLO
-   specs.
+   built. Still to do: template text, adding a field Kustomize's files don't
+   write, rules generated from SLO specs.
 
 ## Not planned
 

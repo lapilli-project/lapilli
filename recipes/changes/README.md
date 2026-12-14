@@ -164,10 +164,11 @@ are written. The same goes for a rule file mounted from a ConfigMap whose
 manifest is what is in git: the file Lapilli read isn't a file in the
 repository.
 
-## Rules rendered from a chart
+## Rules rendered from a chart or by Kustomize
 
-With `RENDER`, a `for` or a threshold of a rule rendered from a Helm chart is
-written into the values file its template reads
+With `RENDER`, a `for` or a threshold of a rendered rule is written where it
+is set: for a Helm chart, into the values file its template reads; for
+Kustomize, into the patch or resource file the build takes it from
 ([Rules rendered from a template](../../docs/changing-rules.md#rules-rendered-from-a-template),
 [the design](../../docs/design/rendered-changes.md)):
 
@@ -176,11 +177,13 @@ written into the values file its template reads
 | `RENDER` | the command that writes the rendered manifests, run by `sh` in a clone of `BASE`, such as `helm template rules charts/alerts -f values/team-a.yaml` |
 | `RENDER_PREPARE` | a command run once before, such as `helm dependency build charts/alerts` |
 | `RENDER_VALUES` | the values files `RENDER` reads, in its order, space-separated, each under `RULES_PATHS` |
-| `RENDER_1`, `RENDER_VALUES_1`, … | one of each for every environment, instead |
+| `RENDER_PATCHES` | instead of `RENDER_VALUES`, for Kustomize: the patch and resource files a change may be written to, each under `RULES_PATHS` |
+| `RENDER_1`, `RENDER_VALUES_1` or `RENDER_PATCHES_1`, … | one of each for every environment, instead |
 | `RENDER_VALUES_ADD` | `true` to add a key no values file sets (default `false`) |
 | `RENDER_SHARED` | `true` to write a value that changes other environments too (default `false`) |
 
-The image needs `lapilli` and `helm` beside `sh`, `git`, `curl` and `jq`. A
+The image needs `lapilli`, and `helm` or `kubectl` (or `kustomize`), beside
+`sh`, `git`, `curl` and `jq`. A
 failing `RENDER` tells Lapilli nothing: the run fails, and the next tries
 again.
 
@@ -188,7 +191,7 @@ again.
 `BASE`, run without the recipe's token files or a CI job's tokens in their
 environment. What Lapilli sends is never in them: it names a rule, by hashes
 of it, and a value that must read as a duration or a number. The file
-written is one you named in `RENDER_VALUES`, and the pull request is opened
+written is one you named in `RENDER_VALUES` or `RENDER_PATCHES`, and the pull request is opened
 only when what renders with it differs in that one field of that one rule.
 
 ## Safety

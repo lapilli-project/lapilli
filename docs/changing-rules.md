@@ -237,6 +237,25 @@ the pull request then lists them. The recipe needs `lapilli` and `helm` in
 its image. An undo of such a change, a rule turned off, deleted or added,
 and what an alert says are still for a person.
 
+**Kustomize** says nothing of where a line it builds came from, so give the
+files a change may be written to instead of values files:
+
+```sh
+RENDER='kubectl kustomize overlays/prod'
+RENDER_PATCHES='base/rules.yaml overlays/prod/alerts-patch.yaml'
+RULES_PATHS='base overlays'
+```
+
+The recipe tries each place in them that writes the rule's `for` or number (a
+resource, a strategic merge patch, a JSON 6902 patch's `value`, one written
+inside `kustomization.yaml`), builds with it, and writes the one that changes
+that field alone. It fails when none does (the field is set in a file not
+named, or nowhere: nothing is added), when two do, and when another
+environment would change without `RENDER_SHARED=true`; give each one that
+reads a named file as `RENDER_1`, `RENDER_2` and on, since only those are
+built. A rule file packed by `configMapGenerator` is a file of the
+repository: its name hash changes with it, so it isn't written this way.
+
 ## Retiring a rule
 
 Retiring a Grafana rule, an Azure one or a cloud's PromQL alarm turns it

@@ -208,3 +208,29 @@ func TestInputRefused(t *testing.T) {
 		}
 	}
 }
+
+// Where the proposal was made, only its rule changes: not another of the
+// same name and group, alone or beside it.
+func TestVerifyAnotherRuleOfTheName(t *testing.T) {
+	render := func(page, ticket string) string {
+		return "# Source: alerts/templates/r.yaml\ngroups:\n  - name: shop\n    rules:\n" +
+			"      - alert: Errors\n        expr: errors > 5\n        for: " + page + "\n        labels: {severity: page}\n" +
+			"      - alert: Errors\n        expr: errors > 1\n        for: " + ticket + "\n        labels: {severity: ticket}\n"
+	}
+	rs, err := rules.Parse([]byte(render("2m", "2m")))
+	if err != nil || len(rs) != 2 {
+		t.Fatal(rs, err)
+	}
+	after := rs[0]
+	after.For = 15 * 60e9
+	out := write(t, map[string]string{"before": render("2m", "2m"), "it": render("15m", "2m"), "other": render("2m", "15m"), "both": render("15m", "15m")})
+	in := Input{Change: Change{Group: "shop", Name: "Errors", BeforeHash: hashOf(rs[0]), AfterHash: hashOf(after), Field: "for", Value: "15m"},
+		Envs: []Env{{Values: []string{"v.yaml"}, Before: filepath.Join(out, "before")}}}
+	for name, ok := range map[string]bool{"it": true, "other": false, "both": false} {
+		in.Envs[0].After = filepath.Join(out, name)
+		_, err := Verify(context.Background(), in)
+		if (err == nil) != ok || err != nil && !Refused(err) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}

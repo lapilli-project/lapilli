@@ -66,8 +66,12 @@
 #                       them, space-separated: a change is written into one
 #                       of them, and into nothing else; each must be under
 #                       RULES_PATHS
-#   RENDER_1, RENDER_VALUES_1
-#                       instead of RENDER and RENDER_VALUES, one of each for
+#   RENDER_PATCHES      instead of RENDER_VALUES, for Kustomize: RENDER is
+#                       then such as kubectl kustomize overlays/prod, and
+#                       these are the patch and resource files a change may
+#                       be written to, each under RULES_PATHS
+#   RENDER_1, RENDER_VALUES_1, RENDER_PATCHES_1
+#                       instead of RENDER and its files, one of each for
 #                       every environment, _1, _2 and on
 #   RENDER_VALUES_ADD   true to add a key no values file sets, to the last
 #                       of RENDER_VALUES (default false)
@@ -172,11 +176,21 @@ else
   done
 fi
 # render_of N, values_of N: the Nth environment's command and values files.
+kustomize=
+files_var=RENDER_VALUES
+if [ -n "${RENDER_PATCHES:-}${RENDER_PATCHES_1:-}" ]; then
+  if [ -n "${RENDER_VALUES:-}${RENDER_VALUES_1:-}" ]; then
+    say "give RENDER_VALUES, for a chart, or RENDER_PATCHES, for Kustomize, not both"
+    exit 1
+  fi
+  kustomize=1
+  files_var=RENDER_PATCHES
+fi
 render_of() {
   if [ -n "${RENDER:-}" ]; then printf '%s' "$RENDER"; else eval "printf '%s' \"\${RENDER_$1}\""; fi
 }
 values_of() {
-  if [ -n "${RENDER:-}" ]; then printf '%s' "${RENDER_VALUES:-}"; else eval "printf '%s' \"\${RENDER_VALUES_$1:-}\""; fi
+  if [ -n "${RENDER:-}" ]; then eval "printf '%s' \"\${$files_var:-}\""; else eval "printf '%s' \"\${${files_var}_$1:-}\""; fi
 }
 for flag in "RENDER_VALUES_ADD=${RENDER_VALUES_ADD:-false}" "RENDER_SHARED=${RENDER_SHARED:-false}"; do
   case ${flag#*=} in
@@ -192,12 +206,12 @@ if [ "$envs" -gt 0 ]; then
     count=0
     for v in $files; do
       case /$v/ in
-        //* | */../* | */./* | /-*) say "RENDER_VALUES $v: want a values file in the repository, such as values/team-a.yaml"; exit 1 ;;
+        //* | */../* | */./* | /-*) say "$files_var $v: want a file in the repository, such as values/team-a.yaml"; exit 1 ;;
       esac
       count=$((count + 1))
     done
     set +f
-    [ "$count" -gt 0 ] || { say "RENDER_VALUES: want the values files each RENDER reads (environment $i has none)"; exit 1; }
+    [ "$count" -gt 0 ] || { say "$files_var: want the files a change may be written to, for each RENDER (environment $i has none)"; exit 1; }
     i=$((i + 1))
   done
   command lapilli version >/dev/null 2>&1 || { say "RENDER needs lapilli on the PATH, to read and write values files"; exit 1; }
@@ -838,7 +852,7 @@ input() {
 }
 
 # values_file PATH: whether PATH, which lapilli picked, is one of
-# RENDER_VALUES, tracked, under RULES_PATHS and a file a change may be
+# RENDER_VALUES or RENDER_PATCHES, tracked, under RULES_PATHS and a file a change may be
 # written to.
 values_file() {
   vf_named=
@@ -859,25 +873,40 @@ values_file() {
   in_rules "$1" && writable "$1" "${vf_line%% *}" && [ -f "$work/$1" ] && [ ! -L "$work/$1" ]
 }
 
-# render_change writes a for or a threshold of a rule rendered from a
-# template into the values file it is read from, holds what renders with it
-# to what renders without, and opens its pull request.
-render_change() {
-  git -C "$work" checkout --quiet "$BASE"
-  prepare_render || { failed=1; return 0; }
-  input "$tmp/input" || { failed=1; return 0; }
+# render_with FILE NEW: what each environment renders with NEW as FILE,
+# into $tmp/after; FILE is put back.
+render_with() {
+  rm -rf "$tmp/after"
+  rm -f "$tmp/render/$1"
+  cp "$2" "$tmp/render/$1"
+  rw=0
+  render_all "$tmp/after" || rw=1
+  rm -f "$tmp/render/$1"
+  cp "$work/$1" "$tmp/render/$1"
+  return "$rw"
+}
+
+# not_writable FILE: says why FILE, which lapilli picked, isn't written to.
+not_writable() {
+  printf '%s is not a file a change is written to: one of %s, tracked, under RULES_PATHS, named *.yml or *.yaml, not executable, and not what a CI system runs' "$1" "$files_var" >"$tmp/why"
+  refused "$tmp/why"
+}
+
+# helm_change writes the value into the values file the rule's template
+# reads it from, leaving the file in $tmp/values, where it is in $tmp/plan
+# and what renders otherwise in $tmp/check; 1 when there is nothing to push.
+helm_change() {
   rc=0
   command lapilli rendered plan --input "$tmp/input" >"$tmp/plan" || rc=$?
   case $rc in
     0) ;;
-    3) refused "$tmp/plan"; return 0 ;;
-    *) failed=1; return 0 ;;
+    3) refused "$tmp/plan"; return 1 ;;
+    *) failed=1; return 1 ;;
   esac
   vfile=$(jq -r '.file' "$tmp/plan")
   if ! values_file "$vfile"; then
-    printf '%s is not a values file a change is written to: one of RENDER_VALUES, tracked, under RULES_PATHS, named *.yml or *.yaml, not executable, and not what a CI system runs' "$vfile" >"$tmp/why"
-    refused "$tmp/why"
-    return 0
+    not_writable "$vfile"
+    return 1
   fi
   cp "$work/$vfile" "$tmp/values"
   add=
@@ -888,33 +917,90 @@ render_change() {
     "$(jq -r '.value' "$tmp/plan")" >"$tmp/why" || rc=$?
   case $rc in
     0) ;;
-    3) refused "$tmp/why"; return 0 ;;
-    *) failed=1; return 0 ;;
+    3) refused "$tmp/why"; return 1 ;;
+    *) failed=1; return 1 ;;
   esac
-  # Rendered with the value in place, and put back as it was.
-  rm -rf "$tmp/after"
-  rm -f "$tmp/render/$vfile"
-  cp "$tmp/values" "$tmp/render/$vfile"
-  rc=0
-  render_all "$tmp/after" || rc=1
-  rm -f "$tmp/render/$vfile"
-  cp "$work/$vfile" "$tmp/render/$vfile"
-  [ "$rc" = 0 ] || { failed=1; return 0; }
+  render_with "$vfile" "$tmp/values" || { failed=1; return 1; }
   rc=0
   command lapilli rendered check --input "$tmp/input" >"$tmp/check" || rc=$?
   case $rc in
     0) ;;
-    3) refused "$tmp/check"; return 0 ;;
-    *) failed=1; return 0 ;;
+    3) refused "$tmp/check"; return 1 ;;
+    *) failed=1; return 1 ;;
   esac
+}
+
+# kustomize_change is helm_change for Kustomize, which doesn't say where a
+# line it builds came from: each place of RENDER_PATCHES that writes the
+# field is tried, and the one the build takes, alone, is written.
+kustomize_change() {
+  rc=0
+  command lapilli rendered places --input "$tmp/input" >"$tmp/places" || rc=$?
+  case $rc in
+    0) ;;
+    3) refused "$tmp/places"; return 1 ;;
+    *) failed=1; return 1 ;;
+  esac
+  places=$(jq '.candidates | length' "$tmp/places")
+  k=0
+  passed=0
+  : >"$tmp/why"
+  while [ "$k" -lt "$places" ]; do
+    vfile=$(jq -r ".candidates[$k].file" "$tmp/places")
+    if ! values_file "$vfile"; then
+      not_writable "$vfile"
+      return 1
+    fi
+    jq -j ".candidates[$k].content" "$tmp/places" >"$tmp/place"
+    render_with "$vfile" "$tmp/place" || { failed=1; return 1; }
+    rc=0
+    command lapilli rendered check --input "$tmp/input" >"$tmp/check.one" || rc=$?
+    case $rc in
+      0)
+        passed=$((passed + 1))
+        cp "$tmp/place" "$tmp/values"
+        cp "$tmp/check.one" "$tmp/check"
+        jq -c ".candidates[$k] | {file, key, line}" "$tmp/places" >"$tmp/plan"
+        ;;
+      # Why none passes: what a place would break says more than one that
+      # changes nothing.
+      3) if [ ! -s "$tmp/why" ] || grep -q 'changes nothing' "$tmp/why"; then cp "$tmp/check.one" "$tmp/why"; fi ;;
+      *) failed=1; return 1 ;;
+    esac
+    k=$((k + 1))
+  done
+  case $passed in
+    1) vfile=$(jq -r '.file' "$tmp/plan") ;;
+    0) refused "$tmp/why"; return 1 ;;
+    *)
+      printf '%s places of RENDER_PATCHES each set the value alone, so which to write is not known' "$passed" >"$tmp/why"
+      refused "$tmp/why"
+      return 1
+      ;;
+  esac
+}
+
+# render_change writes a for or a threshold of a rule rendered from a
+# template into the file it is read from, holds what renders with it to what
+# renders without, and opens its pull request.
+render_change() {
+  git -C "$work" checkout --quiet "$BASE"
+  prepare_render || { failed=1; return 0; }
+  input "$tmp/input" || { failed=1; return 0; }
+  if [ -n "$kustomize" ]; then
+    kustomize_change || return 0
+  else
+    helm_change || return 0
+  fi
   written=$(jq -c --slurpfile check "$tmp/check" \
     '{file, key, template, line, added, shared: [$check[0].changed[] | select(.other) | .env] | unique}' "$tmp/plan")
   # The description says where it was written and what renders otherwise;
   # the commit's message too, but for the diff.
   jq --slurpfile w "$tmp/plan" --slurpfile check "$tmp/check" '
     def code: "`" + gsub("`"; "") + "`";
-    .said = (.body + "\n\nWritten to " + ($w[0].file | code) + ", at " + ($w[0].key | code) + ", which " +
-      ($w[0].template | code) + " reads at line " + ($w[0].line | tostring) + "." +
+    .said = (.body + "\n\nWritten to " + ($w[0].file | code) + ", at " + ($w[0].key | code) +
+      (if $w[0].template then ", which " + ($w[0].template | code) + " reads at line " else ", line " end) +
+      ($w[0].line | tostring) + "." +
       (if $w[0].added then " No values file set the key before: it is added." else "" end) +
       ([$check[0].changed[] | select(.other) | .env] | unique | if length > 0 then
         " It changes the rule in other environments too: " + join(", ") + "." else "" end)) |

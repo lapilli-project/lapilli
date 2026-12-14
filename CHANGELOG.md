@@ -3,13 +3,14 @@
 ## [Unreleased]
 
 ### Added
-- A rule rendered from a Helm chart can be changed by pull request: give the
-  changes recipe `RENDER` and `RENDER_VALUES`, and a new `for` or threshold
-  is written into the values file the rule's template reads, only when what
-  renders with it differs in that one field of that one rule
-  (`RENDER_VALUES_ADD`, `RENDER_SHARED` and `RENDER_1`, `RENDER_2` for
-  several environments). `lapilli edit-values` and `lapilli rendered` are
-  what the recipe calls.
+- A rule rendered from a Helm chart or by Kustomize can be changed by pull
+  request: give the changes recipe `RENDER` with `RENDER_VALUES` (a chart)
+  or `RENDER_PATCHES` (Kustomize), and a new `for` or threshold is written
+  into the values file the rule's template reads, or the patch or resource
+  the build takes it from, only when what renders with it differs in that
+  one field of that one rule (`RENDER_VALUES_ADD`, `RENDER_SHARED`, and
+  `RENDER_1`, `RENDER_2` for several environments). `lapilli edit-values`
+  and `lapilli rendered` are what the recipe calls.
 
 ## [0.76.0] - 2026-12-12
 

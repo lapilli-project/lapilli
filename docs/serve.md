@@ -1735,7 +1735,7 @@ USER 65532:65532
 
 For rules rendered from a chart (the changes recipe's `RENDER`,
 [Changing rules](changing-rules.md#rules-rendered-from-a-template)), the image
-needs `lapilli` and `helm` too.
+needs `lapilli`, and `helm` or `kubectl`, too.
 
 ## Who is told what
 

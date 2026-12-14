@@ -49,7 +49,9 @@ func renderedOf(p ledger.Proposal) *renderedChange {
 	return c
 }
 
-// writtenInto is where a recipe says it wrote a rendered rule's value.
+// writtenInto is where a recipe says it wrote a rendered rule's value: of a
+// chart, the values key and the template that reads it; of Kustomize's
+// files, the place in one (spec.groups[0].rules[1].for).
 type writtenInto struct {
 	File     string `json:"file"`
 	Key      string `json:"key"`
@@ -63,6 +65,8 @@ type writtenInto struct {
 
 var envName = regexp.MustCompile(`^[0-9]{0,3}$`)
 
+var writtenKey = regexp.MustCompile(`^[A-Za-z0-9_.\[\]-]{1,500}$`)
+
 // repoPath reports whether s is a path inside a repository, of printable
 // text.
 func repoPath(s string) bool {
@@ -73,10 +77,9 @@ func repoPath(s string) bool {
 
 // check refuses what a recipe can't have written.
 func (w writtenInto) check() error {
-	_, err := rules.ValuePath(w.Key)
 	switch {
-	case !repoPath(w.File) || err != nil || len(w.Key) > 500:
-		return bad("written says the file, as a path of the repository, and the values key, such as alerts.checkout.for")
+	case !repoPath(w.File) || !writtenKey.MatchString(w.Key):
+		return bad("written says the file, as a path of the repository, and the key or place in it, such as alerts.checkout.for")
 	case w.Template != "" && !repoPath(w.Template) || w.Line < 0 || w.Line > 10_000_000:
 		return bad("written's template is a path of the repository, its line a number")
 	case len(w.Shared) > 20:

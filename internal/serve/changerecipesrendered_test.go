@@ -43,10 +43,13 @@ type buildFailed struct {
 func (e *buildFailed) Error() string { return e.err.Error() + ": " + e.out }
 
 // chartFiles are testdata/chart's, as a repository holds them.
-func chartFiles(t *testing.T) map[string]string {
+func chartFiles(t *testing.T) map[string]string { return testFiles(t, "testdata/chart") }
+
+// testFiles are a directory's, as a repository holds them.
+func testFiles(t *testing.T, dir string) map[string]string {
 	t.Helper()
 	files := map[string]string{}
-	root := os.DirFS("testdata/chart")
+	root := os.DirFS(dir)
 	err := fs.WalkDir(root, ".", func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err
@@ -96,20 +99,31 @@ type renderedCase struct {
 	file  string // the rules file serve reads
 }
 
-// newRendered serves what files' chart renders with serveValues.
-func newRendered(t *testing.T, files map[string]string, serveValues ...string) *renderedCase {
+// renderTools skips a test without the tools it renders with.
+func renderTools(t *testing.T, renderer string) {
 	t.Helper()
 	needTools(t)
-	for _, tool := range []string{"git", "helm"} {
+	for _, tool := range []string{"git", renderer} {
 		if _, err := exec.LookPath(tool); err != nil {
 			t.Skipf("no %s", tool)
 		}
 	}
+}
+
+// newRendered serves what files' chart renders with serveValues.
+func newRendered(t *testing.T, files map[string]string, serveValues ...string) *renderedCase {
+	t.Helper()
+	renderTools(t, "helm")
+	return newRenderedFrom(t, files, helmTemplate(t, files, serveValues...))
+}
+
+// newRenderedFrom serves out, what a repository of files renders.
+func newRenderedFrom(t *testing.T, files map[string]string, out string) *renderedCase {
+	t.Helper()
 	bin, err := lapilliBin()
 	if err != nil {
 		t.Fatal(err)
 	}
-	out := helmTemplate(t, files, serveValues...)
 	var path string
 	s, dir := changesServer(t, func(c *Config) {
 		path = filepath.Join(c.RulesPath, "shop.yaml")
@@ -284,12 +298,12 @@ func TestRenderedChangeRefused(t *testing.T) {
 			"its for is not one {{ .Values.… }}"},
 		{"a file not under RULES_PATHS", func(f map[string]string) { f["other/team-a.yaml"] = f["values/team-a.yaml"] },
 			[]string{"RENDER=helm template rules charts/alerts -f other/team-a.yaml", "RENDER_VALUES=other/team-a.yaml"},
-			"other/team-a.yaml is not a values file a change is written to"},
+			"other/team-a.yaml is not a file a change is written to"},
 		{"a file RENDER doesn't read", func(f map[string]string) { f["values/unused.yaml"] = f["values/team-a.yaml"] },
 			[]string{renderTeamA, "RENDER_VALUES=values/unused.yaml"}, "changes nothing that RENDER renders"},
 		{"a values file not named as one", func(f map[string]string) { f["values/team-a.sh"] = f["values/team-a.yaml"] },
 			[]string{"RENDER=helm template rules charts/alerts -f values/team-a.sh", "RENDER_VALUES=values/team-a.sh"},
-			"values/team-a.sh is not a values file"},
+			"values/team-a.sh is not a file a change is written to"},
 		{"the key read by another rule too", template("          labels: {severity: page}", "          labels: {severity: page}\n        - alert: Slow\n          expr: slow > 1\n          for: {{ .Values.alerts.shop.for }}"), one,
 			"at spec.groups[0].rules[1].for"},
 		{"two environments alike", nil,

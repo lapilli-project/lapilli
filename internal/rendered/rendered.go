@@ -518,10 +518,12 @@ func compare(ctx context.Context, c Change, e Env, made bool) ([]string, error) 
 		if err1 != nil || err2 != nil || len(was) != len(is) {
 			return nil, refuse("with the value written, the rules of %s don't read", describe(before[i], a[0]))
 		}
+		differ := 0
 		for j := range was {
 			if was[j].Key() == is[j].Key() {
 				continue
 			}
+			differ++
 			r := was[j]
 			if r.Name != c.Name || r.Group != c.Group {
 				return nil, refuse("with the value written, the rule %q of group %q would change too", r.Name, r.Group)
@@ -533,9 +535,15 @@ func compare(ctx context.Context, c Change, e Env, made bool) ([]string, error) 
 			if want.Key() != is[j].Key() {
 				return nil, refuse("RENDER%s renders the value as %s, not as Lapilli wrote it", label(e), shown(is[j], c))
 			}
-			if made && hashOf(r) == c.BeforeHash && hashOf(is[j]) != c.AfterHash {
-				return nil, refuse("the rule rendered with the value written is not the rule Lapilli wrote")
+			// Where the proposal was made, the one rule it was made for
+			// changes, to what Lapilli wrote: not another of its name.
+			if made && (hashOf(r) != c.BeforeHash || hashOf(is[j]) != c.AfterHash) {
+				return nil, refuse("with the value written, another rule %q of group %q would change, or this one into something Lapilli didn't write", r.Name, r.Group)
 			}
+		}
+		// Each difference found is one of a rule Lapilli reads.
+		if differ != len(w.changed) {
+			return nil, refuse("with the value written, %s differs where no rule is read", describe(before[i], a[0]))
 		}
 		diffs = append(diffs, w.changed...)
 	}

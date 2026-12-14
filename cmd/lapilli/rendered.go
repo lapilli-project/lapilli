@@ -40,12 +40,15 @@ document, or a key it doesn't set without --add.
 `
 
 const renderedUsage = `lapilli rendered finds where a rendered rule's for or threshold is set in
-the values its template reads, and holds a render with that value written to
-the one without. The changes recipes call it (docs/changing-rules.md); the
+the values its template reads, or where Kustomize's files may set it, and
+holds a render with that value written to the one without. The changes recipes call it (docs/changing-rules.md); the
 input is a file they write.
 
 Usage:
-  lapilli rendered plan --input FILE    which file and key to write
+  lapilli rendered plan --input FILE    for Helm: which file and key to write
+  lapilli rendered places --input FILE  for Kustomize: the files with the
+                                        value written in each place that
+                                        could set it, to be built and checked
   lapilli rendered check --input FILE   that only that value changed
 
 It prints JSON. It exits 3, and says why, when the change is for a person.
@@ -142,10 +145,10 @@ func runRendered(args []string, stdout, stderr io.Writer) int {
 	cmd := args[0]
 	var file string
 	switch {
-	case (cmd == "plan" || cmd == "check") && len(args) == 3 && args[1] == "--input":
+	case (cmd == "plan" || cmd == "places" || cmd == "check") && len(args) == 3 && args[1] == "--input":
 		file = args[2]
 	default:
-		fmt.Fprintf(stderr, "lapilli rendered: want plan or check, and --input FILE\nRun \"lapilli rendered -h\" for the options.\n")
+		fmt.Fprintf(stderr, "lapilli rendered: want plan, places or check, and --input FILE\nRun \"lapilli rendered -h\" for the options.\n")
 		return 2
 	}
 	fail := func(err error) int {
@@ -165,9 +168,12 @@ func runRendered(args []string, stdout, stderr io.Writer) int {
 		return fail(fmt.Errorf("--input: %w", err))
 	}
 	var out any
-	if cmd == "plan" {
+	switch cmd {
+	case "plan":
 		out, err = renders.MakePlan(in)
-	} else {
+	case "places":
+		out, err = renders.MakeCandidates(in)
+	default:
 		out, err = renders.Verify(context.Background(), in)
 	}
 	if err != nil {

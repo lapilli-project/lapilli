@@ -257,3 +257,8 @@
   templates, no `index`), and only for a rule `lapilli serve` read as a
   document: one read with `--loaded-rules` is for a person, and an undo of
   such a change is too.
+- With Kustomize (`RENDER_PATCHES`), a place is written only when it alone
+  changes what is built; nothing is added (no key, no patch); a rule file
+  packed by `configMapGenerator` isn't written through the render, as its
+  name hash changes; and only the environments given are built and
+  compared.
