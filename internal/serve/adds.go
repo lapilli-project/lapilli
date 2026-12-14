@@ -684,7 +684,8 @@ func addedTemplates(a rules.Added, path string) error {
 func ciPath(rel string) bool {
 	p := "/" + strings.ToLower(filepath.ToSlash(rel))
 	for _, dir := range []string{".github", ".gitea", ".forgejo", ".gitlab", ".azuredevops", ".azure-pipelines", ".circleci", ".buildkite",
-		".woodpecker", ".tekton", ".drone", ".travis", ".semaphore", ".harness", ".teamcity", ".devcontainer", ".husky", ".githooks", ".git"} {
+		".woodpecker", ".tekton", ".drone", ".travis", ".semaphore", ".harness", ".teamcity", ".devcontainer", ".husky", ".githooks", ".git",
+		"zuul.d", ".zuul.d", "bamboo-specs"} {
 		if strings.Contains(p+"/", "/"+dir+"/") {
 			return true
 		}
@@ -693,7 +694,7 @@ func ciPath(rel string) bool {
 	for _, x := range []string{"gitlab-ci.yml", "gitlab-ci.yaml", "bitbucket-pipelines.yml", ".drone.yml", ".drone.yaml", ".woodpecker.yml",
 		".woodpecker.yaml", ".travis.yml", "appveyor.yml", ".appveyor.yml", ".cirrus.yml", "codemagic.yaml", "bitrise.yml", "codefresh.yml",
 		"wercker.yml", ".pre-commit-config.yaml", ".pre-commit-hooks.yaml", "package.json", "renovate.json", "taskfile.yml", "taskfile.yaml",
-		"skaffold.yaml", ".goreleaser.yml", ".goreleaser.yaml"} {
+		"skaffold.yaml", ".goreleaser.yml", ".goreleaser.yaml", "zuul.yaml", ".zuul.yaml"} {
 		if base == x || (strings.HasPrefix(x, "gitlab-ci") && strings.HasSuffix(base, x)) {
 			return true
 		}

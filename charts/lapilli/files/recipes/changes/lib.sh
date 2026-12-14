@@ -160,6 +160,7 @@ ci() {
       */.github | */.gitea | */.forgejo | */.gitlab | */.azuredevops | */.azure-pipelines | */.circleci | */.buildkite | \
       */.woodpecker | */.tekton | */.drone | */.travis | */.semaphore | */.harness | */.teamcity | */.devcontainer | \
       */.husky | */.githooks | */.git | \
+      */zuul.d/* | */.zuul.d/* | */bamboo-specs/* | */zuul.d | */.zuul.d | */bamboo-specs | */zuul.yaml | */.zuul.yaml | \
       *gitlab-ci.yml | *gitlab-ci.yaml | */azure-pipelines*.yml | */azure-pipelines*.yaml | */bitbucket-pipelines.yml | \
       */jenkinsfile* | */.drone.yml | */.drone.yaml | */.woodpecker.yml | */.woodpecker.yaml | */.travis.yml | \
       */cloudbuild*.yaml | */cloudbuild*.yml | */cloudbuild*.json | */buildspec*.yml | */buildspec*.yaml | \
