@@ -84,7 +84,11 @@ impact-1 user impact (--impact)  2026-11-01 21:27  24m     ✗ nothing fired
 > ([Check the replay](docs/check-replay.md)).
 > `e2e-kubernetes` ([test/e2e/kubernetes-rules.sh](test/e2e/kubernetes-rules.sh))
 > does the same on a real rule set: kube-prometheus-stack's default alert
-> rules, as shipped, on a kind cluster with failures made on purpose.
+> rules, as shipped, on a kind cluster with failures made on purpose. On
+> each pull request the alerting rules of the public rule sets people run,
+> the monitoring mixins and awesome-prometheus-alerts, are replayed over
+> series made to fire them and held to what `promtool test rules` fires over
+> the same series ([test/replaydiff](test/replaydiff/README.md)).
 
 ## Try it
 

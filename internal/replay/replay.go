@@ -320,7 +320,7 @@ func WithFor(ctx context.Context, h History, r rules.Rule, fors []time.Duration,
 		return out, nil
 	}
 	st, early := asRun(r, from, to, step, slices.Max(fors))
-	start := from.Add(-slices.Max(fors))
+	start := from.Add(-wholeSteps(slices.Max(fors), step))
 	if early {
 		start, _ = st.span(step)
 	}
@@ -463,9 +463,19 @@ func (st stint) span(step time.Duration) (time.Time, time.Time) {
 				lo = lo.Add(-st.GroupEvery())
 			}
 		}
-		lo = lo.Add(-st.For - st.KeepFiringFor)
+		lo = lo.Add(-wholeSteps(st.For, step) - wholeSteps(st.KeepFiringFor, step))
 	}
 	return lo, st.hi.Add(-step)
+}
+
+// wholeSteps is d rounded up to whole steps. A replay looks back by whole
+// steps alone: a start between two would move every evaluation after it off
+// the steps' grid, and a placed group's off its place.
+func wholeSteps(d, step time.Duration) time.Duration {
+	if r := d % step; r > 0 {
+		d += step - r
+	}
+	return d
 }
 
 // gap is how long after lo the placed rule's first evaluation in the

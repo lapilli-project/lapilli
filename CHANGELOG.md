@@ -2,6 +2,31 @@
 
 ## [Unreleased]
 
+The replay is checked on the rules people run: the monitoring mixins and
+awesome-prometheus-alerts, beside Prometheus's parser and its own ruler.
+
+### Fixed
+
+- A `for` or `keep_firing_for` that isn't a whole number of evaluation
+  intervals (`for: 30s` or `90s` where rules are evaluated every minute) is
+  replayed as Prometheus evaluates it (`for` since 0.1.0; `keep_firing_for`
+  since 0.15.0):
+  - a firing starts at the first evaluation at or past its `for`, not `for`
+    after its condition began to hold, between two evaluations;
+  - the history is asked from a whole number of steps before the period, so
+    the rule's evaluations stay on the steps: they fell between them (half a
+    minute off, for a `for` of 30s), and a firing could start or end there.
+
+### Added
+
+- CI replays the alerting rules of widely used public rule sets (the
+  Kubernetes, node-exporter, Prometheus, Alertmanager, etcd, CoreDNS, Loki
+  and Mimir mixins and awesome-prometheus-alerts, pinned in `test/rulesets`)
+  over series made to fire them, and holds each to what `promtool test rules`
+  fires over the same series (`test/replaydiff`). Their expressions are held
+  to Prometheus's parser and their files to the rule reader on each pull
+  request too.
+
 ## [0.76.0] - 2026-12-12
 
 Backtests that say more of what they found. How much room a catch had: how

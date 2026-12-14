@@ -2171,3 +2171,25 @@ with Loki 3.7.11 the same way. The `grafana-*` ones of Prometheus are as they
 were and pass unchanged: Grafana's rules don't move. Each Loki recording has
 the edge group, whose answers are the ruler's, at its place.
 
+
+## 13. A `for` between two evaluations
+
+Prometheus evaluates a group at its own times and nothing else: an alert
+pending since one evaluation fires at the first evaluation at or past its
+`for`, and one whose condition stopped resolves at the first evaluation at or
+past its `keep_firing_for`. A `for` of 30s in a group evaluated every minute
+is a minute's wait; 90s is two.
+
+Until this, the replay took both as times. It asked the history from the
+period's start less the `for` and `keep_firing_for` exactly, so where they
+weren't a whole number of steps every evaluation of the rule fell between the
+steps (with `for: 30s` at a 1m step, at each half minute), and it started a
+firing `for` after the first sample, an evaluation or not. Now the replay
+looks back by whole steps, each rounded up, and a firing starts at the first
+evaluation at or past its `for` (`firing.FromSeries`), as `keep_firing_for`
+already ended it. The replay had done so since 0.1.0 (`keep_firing_for`
+since 0.15.0, which added it to the look-back); found by replaying public rule sets beside
+`promtool test rules` over the same series (`test/replaydiff`), where
+awesome-prometheus-alerts' `PostgresqlReplicationLag`, `for: 30s`, was
+alerted otherwise than by Prometheus's ruler. A group placed within its
+interval (section 5) keeps its place.

@@ -12,9 +12,9 @@ again after a commit there is moved.
   and by Prometheus's parser, and compared.
 - `internal/rules` (`TestRuleSetsRead`): every file read by the rule reader,
   and every group's and rule's fields kept.
-- `cmd/lapilli` (`TestRuleSetsReplay`): each alerting rule fired and
-  resolved by `promtool test rules` over made-up series, and replayed over
-  the same series. See [docs/check-replay.md](../../docs/check-replay.md).
+- [`test/replaydiff`](../replaydiff/README.md): each alerting rule replayed
+  over made-up series, and held to what `promtool test rules` fires over the
+  same series. See [docs/check-replay.md](../../docs/check-replay.md).
 
 ## Whose they are
 

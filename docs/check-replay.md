@@ -88,6 +88,20 @@ with `GRAFANA_ALERTS`, starting and ending at the same evaluation
 `--grafana` holds that can't be replayed at all
 ([docs/verdict.md](verdict.md)).
 
+## Public rule sets
+
+The replay is checked in CI, on each pull request, on the rules people run:
+the monitoring mixins of Kubernetes, node-exporter, Prometheus,
+Alertmanager, etcd, CoreDNS, Loki and Mimir, and
+awesome-prometheus-alerts ([test/rulesets](../test/rulesets/README.md), at
+pinned commits). Every expression of theirs is read as Prometheus's parser
+reads it, every file read with each rule's fields, and each alerting rule,
+over series made to fire and resolve it, replayed and held to what
+Prometheus's own ruler fires over the same series (`promtool test rules`),
+alike at every evaluation ([test/replaydiff](../test/replaydiff/README.md)).
+It needs no server, so it says nothing of how a store answers; the checks
+above do.
+
 ## When nothing could be checked
 
 When the series hold nothing for the period, or no rule could be replayed, it
