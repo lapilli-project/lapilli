@@ -34,6 +34,7 @@ test/fuzz.sh             # every fuzz test, two minutes each (FUZZTIME); --list 
 test/e2e/run.sh          # the Helm chart on a kind cluster; needs Docker, kubectl, helm
 test/e2e/changes.sh      # changes to rules on a real Prometheus, Gitea, Grafana and Mimir; needs Docker, git, curl, jq
 test/e2e/loki.sh         # rules in LogQL replayed against a real Loki and Grafana; needs Docker, jq
+test/e2e/elasticsearch.sh # Grafana's rules on a real Elasticsearch and OpenSearch, searched through Grafana; needs Docker, jq
 test/e2e/signin.sh       # lapilli's own sign-in against a real Dex; needs Docker, curl
 test/e2e/postgres.sh     # serve on a real Postgres: a restart, a second serve that follows, a copy in and out; needs Docker, curl, jq, python3
 test/e2e/replicas.sh     # three serves on one Postgres ledger on kind, the leader killed; needs Docker, kubectl, helm, jq
