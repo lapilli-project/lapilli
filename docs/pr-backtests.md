@@ -47,10 +47,16 @@ expression says users were hurt (`impact`, `match: service`); runs `lapilli verd
 --compare --changed-only --markdown`; and posts one comment, found again by
 a hidden first line. When nothing that decides when a rule fires changed
 and there is no comment yet, it posts none. When something fails, the comment says
-what, and the job succeeds unless it is asked to fail. The recipes' README
+what, and the job succeeds unless it is asked to fail. The comment ends with
+the commit it is of (``Commit `0123456789ab`.``): one that names another than
+the pull request's head was not written over, its gates and figures another
+head's. The recipes' README
 has each CI's job, and what to keep from pull requests from forks: their
 rules become queries sent with your credentials, and a render command runs
 what they hold.
+
+With `lapilli serve`, a pull request can be backtested with no CI job at all
+([Without a CI job](#without-a-ci-job)).
 
 ## The report
 
@@ -774,3 +780,102 @@ against the incidents and impact windows serve keeps, firings by its days
 (or weeks, with `--record-by-week`) and settings. The recipes' README has each CI's token, what is sent, and
 what is refused ([Through lapilli
 serve](../recipes/backtest/README.md#through-lapilli-serve)).
+
+## Without a CI job
+
+[recipes/watch](../recipes/watch) backtests pull requests that no CI job
+starts: it runs beside `lapilli serve`, lists the open pull requests of the
+repositories it is given, and runs the recipe's own script for each head it
+hasn't backtested, through serve's backtest port (above). The comment and
+the commit status are the ones a CI job writes. No file is added to the
+repositories, and no runner is needed. It watches repositories on GitHub,
+Gitea and Forgejo, GitLab, Bitbucket Cloud, and Azure DevOps.
+
+**It backtests what the pull request itself changes, not the merge.** The
+watch compares the pull request's head with the rules of the last commit it
+shares with the branch it goes into (`git merge-base`). It never takes the
+host's merge commit. So what the target branch changed since the pull
+request left it isn't in the comparison, such as an expectation's budget,
+and a push to the target starts no new backtest. A CI job that checks out
+the merge (GitHub's default for `pull_request`, and the action above)
+backtests the merge with the target as it then is. **To have a merge's
+backtest, use the CI recipe.** Where a merge queue runs, use the CI recipe
+on `merge_group` ([A merge queue](#a-merge-queue)), and don't require the
+watch's status on that branch: the watch sets none on a merge group.
+
+It also differs from a CI job in these:
+
+- **Forks' pull requests are never backtested**, and get no comment and no
+  status.
+- **Nothing a commit holds is run.** `RENDER`, `RENDER_PREPARE` and
+  `PROMTOOL` are refused: rules rendered from a chart or Terraform keep the
+  CI recipe.
+- **Its settings are its own**, a file it is given (the chart's
+  `repositories`), which a pull request can't change.
+- **A head is asked again by pushing a commit.** There is no job to run
+  again.
+
+Have the watch or a CI job set `lapilli/backtest` on a repository, not both:
+the later would stand. A `KEY` of its own keeps the two apart. A branch rule
+that requires the status should require it from the watch's GitHub App, as
+anyone who may push can set a status of any name.
+
+To set it up, with the chart:
+
+1. Turn serve's backtest port on (`serve.backtest`), with a plain token of
+   the watch's own: a `token_file` entry of the trust file, its Secret in
+   `serve.backtest.tokens`.
+2. Make a GitHub App with Contents (read), Pull requests (write) and Commit
+   statuses (write), no webhook, and install it on the repositories
+   watched. Put its private key in a Secret.
+3. Turn the watch on:
+
+```yaml
+serve:
+  backtest:
+    enabled: true
+    trust: {configMap: {name: lapilli-backtest-trust}}
+    tokens: [{secretName: lapilli-watch-serve, key: token}]
+    watch:
+      enabled: true
+      image: registry.example.com/tools/recipes:1.0 # sh, git, curl, jq, openssl
+      clientId: Iv23liEXAMPLE
+      installationId: "12345678"
+      keySecret: {name: lapilli-watch-app}
+      login: "lapilli-watch[bot]" # the App's account: SLUG[bot]
+      serveTokenSecret: {name: lapilli-watch-serve}
+      repositories:
+        - {repository: example/monitoring, id: 123456789, PATHS: alerts, FAIL_MISSED: true}
+```
+
+```yaml
+# trust.yaml, the ConfigMap's
+trust:
+  - name: watch
+    token_file: /var/run/lapilli/backtest/tokens/lapilli-watch-serve/token
+```
+
+**On Bitbucket**, a commit status names no one who set it, so the watch
+never takes one as its own: it keeps its own record of what it backtested,
+and after that record is lost every open head is backtested once more,
+editing the same comment, within serve's bounds on the watch's entry. The
+chart's record lasts as long as the pod (its `emptyDir`); `ONCE=true` needs
+a `WORK_DIR` that lasts. Anyone with write access can set a status of the
+`lapilli-backtest` key on a head, as with the CI recipe; the watch's run of
+that head sets its own status over it.
+
+For another host, set `host` to `gitea` (and `env.GITEA_API`), `gitlab`,
+`bitbucket` (and `env.BITBUCKET_USER_UUID`) or `azure-devops` (and `env.AZURE_DEVOPS_ORG_URL`), give its token in
+`tokenSecret`, and name the repositories as
+[the watch's README](../recipes/watch/README.md) says for that host. A
+GitHub App alone mints short-lived tokens: each other host's token is a
+long-lived secret, rotated by whoever made it.
+
+Where you require the watch's status, note that `FAIL_ON_ERROR` is `true`
+for the watch unless a repository says `false`, so that a backtest that
+failed doesn't pass it.
+
+One watch is one asker of serve's port: its repositories share the 3
+backtests of an entry that may wait and its `hourly` (30).
+[recipes/watch/README.md](../recipes/watch/README.md) has every setting,
+running it outside the chart, and what it keeps.

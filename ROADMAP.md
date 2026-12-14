@@ -432,7 +432,7 @@ documented for Amazon Managed Service for Prometheus, and not for the others
 
 ## Pull request backtests
 
-`internal/verdict` (`--markdown`), `recipes/backtest`
+`internal/verdict` (`--markdown`), `recipes/backtest`, `recipes/watch`
 
 A pull request that changes alert rules gets its backtest as a comment, on
 GitHub, GitLab, Bitbucket (Cloud and Data Center), Azure DevOps, Gitea and
@@ -481,8 +481,17 @@ serve` sets beside it how the changes it measured came out, and
 ([docs/design/howsure.md](docs/design/howsure.md)), and a pull request
 backtested through serve takes both (`by_week`, `intervals`), as a
 proposal's backtest keeps its weeks
-([docs/design/servequestions.md](docs/design/servequestions.md)). Still to
-do:
+([docs/design/servequestions.md](docs/design/servequestions.md)). And a
+pull request can be backtested with no CI job: a watch beside serve lists
+the open pull requests and runs the recipe for each new head, on GitHub,
+Gitea and Forgejo, GitLab, Bitbucket Cloud and Azure DevOps (the chart's
+`serve.backtest.watch`,
+[docs/design/hooks.md](docs/design/hooks.md)). Still to do:
+
+- A webhook as the watch's doorbell (`lapilli hooks`), so a push is seen
+  before the next list; GitHub's merge queue (`merge_group`) through it; and,
+  should one entry of serve's port prove too narrow for a watch, a trust
+  entry that pins several repositories (the design's steps 3 to 5).
 
 - A Grafana rule that reads a recording rule a change makes: its graph's
   queries are still replayed against what was recorded. A recording rule in

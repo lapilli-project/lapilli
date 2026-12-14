@@ -135,6 +135,20 @@
   around its own, the others held, beside the `for`; each row says which
   number it moves, and a part with no number of its own to move is said as
   held. Before, only its `for` was swept.
+- A pull request watch ([recipes/watch](recipes/watch), the chart's
+  `serve.backtest.watch`): pull request backtests with no CI job. It runs
+  beside `lapilli serve`, lists the open pull requests of the repositories
+  it is given, on GitHub, Gitea and Forgejo, GitLab, Bitbucket Cloud and
+  Azure DevOps, and runs the backtest recipe, unchanged, for each new head,
+  through serve's backtest port; a token's file, or on GitHub an App's key.
+  A fork's pull request is never backtested (nor a Gitea or Forgejo AGit
+  one), `FAIL_ON_ERROR` is true unless a repository says false, nothing a
+  commit holds is run, and the comparison is the head against its
+  merge-base, not the merge. The status's name and words are kept in
+  `recipes/backtest/status-words.sh` too, for the watch; a repository's
+  copy of the recipe still needs only its three files.
+- The backtest recipes' comment names the commit it is of, in its last line,
+  so that a comment left from another head shows.
 
 
 ### Changed

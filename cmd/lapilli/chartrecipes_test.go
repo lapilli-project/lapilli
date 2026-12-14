@@ -34,9 +34,14 @@ func TestChartRecipesAreTheRepositorys(t *testing.T) {
 		return got
 	}
 	const fix = "run charts/sync-recipes.sh and commit what it changes"
-	for _, kind := range []string{"incidents", "changes", "responses"} {
+	for _, kind := range []string{"incidents", "changes", "responses", "backtest", "watch"} {
 		want := list(filepath.Join("..", "..", "recipes", kind))
 		got := list(filepath.Join("..", "..", "charts", "lapilli", "files", "recipes", kind))
+		if kind == "backtest" {
+			// A GitHub job's alone, not copied.
+			delete(want, "action.yml")
+			delete(want, "incidents-from.sh")
+		}
 		if len(want) == 0 {
 			t.Fatalf("recipes/%s holds nothing", kind)
 		}
@@ -52,7 +57,7 @@ func TestChartRecipesAreTheRepositorys(t *testing.T) {
 				t.Errorf("charts/lapilli/files/recipes/%s/%s is not in recipes/%s: %s", kind, name, kind, fix)
 			}
 		}
-		core := map[string]string{"incidents": "put.sh", "changes": "lib.sh", "responses": "put.sh"}[kind]
+		core := map[string]string{"incidents": "put.sh", "changes": "lib.sh", "responses": "put.sh", "backtest": "status-words.sh", "watch": "lib.sh"}[kind]
 		if _, ok := got[core]; !ok {
 			t.Errorf("charts/lapilli/files/recipes/%s has no %s", kind, core)
 		}

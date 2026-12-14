@@ -301,7 +301,7 @@ func TestBacktestServeRecipe(t *testing.T) {
 					body["pull_request"], body["commit"])
 			}
 			// The comment is serve's Markdown, under the marker.
-			if got := rr.body(); got != "[//]: # (lapilli-backtest default)\n"+markdown {
+			if got := rr.body(); got != "[//]: # (lapilli-backtest default)\n"+markdown+ofCommit(head) {
 				t.Errorf("the comment:\n%s", got)
 			}
 			// Where it is when that changes (and every 30 seconds).
@@ -1624,7 +1624,7 @@ func TestBacktestServeRecipeReportAsWritten(t *testing.T) {
 			if err != nil {
 				t.Fatalf("%v\n%s", err, out)
 			}
-			if got := rr.body(); got != "[//]: # (lapilli-backtest default)\n"+md {
+			if got := rr.body(); got != "[//]: # (lapilli-backtest default)\n"+md+ofCommit(repo.git("rev-parse", "HEAD")) {
 				t.Errorf("the comment isn't serve's report as it wrote it:\n%s", got)
 			}
 			if strings.Contains(out, "lapilli doesn't write") {
@@ -1901,3 +1901,6 @@ func TestBacktestServeRecipeRetryAfterZero(t *testing.T) {
 	}
 	failure(t, rr.body(), "lapilli serve had no room for the backtest within SERVE_WAIT (2s)")
 }
+
+// ofCommit is the recipe's last line of a comment: the commit it is of.
+func ofCommit(head string) string { return "\nCommit `" + head[:12] + "`.\n" }

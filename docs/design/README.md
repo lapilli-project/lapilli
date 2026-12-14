@@ -79,6 +79,8 @@ here.
   serve (proposed)
 - [codehosts.md](codehosts.md): backtests and changes on Bitbucket Data
   Center and Gerrit (proposed)
+- [hooks.md](hooks.md): pull request backtests no CI job starts, and a
+  chat command weighed (proposed)
 - [expectations.md](expectations.md): what a rule was tested to do, kept
   and held to
 - [goals.md](goals.md): what an operations team holds its alerting to

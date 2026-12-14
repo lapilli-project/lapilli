@@ -745,6 +745,68 @@ case ${STATUS:-false} in
   false | 0 | '') status_on= ;;
   *) say "STATUS $STATUS: want true or false"; exit 1 ;;
 esac
+# The status's name and the words for a run that judged nothing. The watch
+# (recipes/watch) reads the same words from status-words.sh, which holds
+# this block too (TestStatusWordsInLib keeps the two the same), so that a
+# repository's copy of the recipe needs no fourth file.
+# status-words:start
+# The description of a job that ended before it could say how the backtest
+# went (status_died in lib.sh): a signal, a failed command.
+status_died_text="the job ended before the backtest did: its log says why"
+# What the description of a backtest that failed starts with (serve refused
+# it or couldn't end it, the history out of reach); without FAIL_ON_ERROR it
+# is a success that judged nothing.
+status_failed="the backtest failed"
+# What a gate that couldn't judge says, after what it would have judged: a
+# run that judged nothing of it.
+status_unjudged="couldn't be judged"
+# What lib.sh's gates say when what they would judge isn't known: a rule
+# that differs not replayed, a scenario not run, an incident that can't be
+# told caught or missed. Each is near a description's start, which a status
+# cuts at 140 characters.
+status_unreplayed="couldn't be replayed"
+status_unrun="couldn't be run"
+status_untold="can't be told caught or missed"
+# A verdict whose comment couldn't be posted: nothing on the pull request
+# says it.
+status_unposted="the comment couldn't be posted"
+
+# status_judged STATE DESCRIPTION: whether a status of this recipe's, its
+# state success or failure, says a verdict, rather than that the run judged
+# nothing.
+status_judged() {
+  case $1 in success | failure) ;; *) return 1 ;; esac
+  case $2 in
+    "$status_died_text" | "$status_failed"* | *"$status_unjudged: the comment says why" | "$status_unposted") return 1 ;;
+    *"$status_unreplayed"* | *"$status_unrun"* | *"$status_untold"*) return 1 ;;
+  esac
+}
+
+# status_name KEY DEFAULT INTO: status_context, the status's name, for the
+# job's KEY and, where the CI says the repository's default branch and the
+# one the pull request goes into (DEFAULT and INTO) and they differ, that
+# branch: lapilli/backtest (into BRANCH). Where a name can't hold it
+# (letters, digits and . _ / -, 200 at most), status_unnamed says why, and
+# no status is set.
+status_name() {
+  status_context=lapilli/backtest
+  [ "$1" = default ] || status_context=lapilli/backtest/$1
+  if [ -z "$2" ] || [ -z "$3" ] || [ "$3" = "$2" ]; then
+    return 0
+  fi
+  status_unheld="the branch the pull request goes into isn't the repository's default, and a status's name can't hold it (letters, digits and . _ / -, 200 at most): no status set, as one of the default's name would stand for the default's pull requests"
+  case $3 in
+    -* | *[!A-Za-z0-9._/-]*) status_unnamed=$status_unheld ;;
+    *)
+      if [ "${#3}" -le 200 ]; then
+        status_context="$status_context (into $3)"
+      else
+        status_unnamed=$status_unheld
+      fi
+      ;;
+  esac
+}
+# status-words:end
 # What the host is asked before the settings below are read (host_first).
 ! command -v host_first >/dev/null 2>&1 || host_first
 # The status's name: one a job, as the comment's KEY is. A status is a
@@ -762,8 +824,6 @@ esac
 # be. A TARGET, or none, names no branch, and leaves the status unset: one
 # of the default's name, of a backtest against whatever TARGET is, would
 # stand for the default's pull requests. status_unnamed says why.
-status_context=lapilli/backtest
-[ "$KEY" = default ] || status_context=lapilli/backtest/$KEY
 status_unnamed=
 if [ -n "${ci_default:-}" ] && [ -z "${ci_into:-}" ]; then
   if [ -n "${TARGET_BRANCH:-}" ]; then
@@ -772,19 +832,7 @@ if [ -n "${ci_default:-}" ] && [ -z "${ci_into:-}" ]; then
     status_unnamed="the CI says no branch the pull request goes into, and TARGET_BRANCH names none: no status set, as one of the default's name, of a backtest against whatever TARGET is, would stand for the default's pull requests. Give TARGET_BRANCH, the branch it goes into"
   fi
 fi
-if [ -n "${ci_default:-}" ] && [ -n "${ci_into:-}" ] && [ "$ci_into" != "$ci_default" ]; then
-  unnamed="the branch the pull request goes into isn't the repository's default, and a status's name can't hold it (letters, digits and . _ / -, 200 at most): no status set, as one of the default's name would stand for the default's pull requests"
-  case $ci_into in
-    -* | *[!A-Za-z0-9._/-]*) status_unnamed=$unnamed ;;
-    *)
-      if [ "${#ci_into}" -le 200 ]; then
-        status_context="$status_context (into $ci_into)"
-      else
-        status_unnamed=$unnamed
-      fi
-      ;;
-  esac
-fi
+status_name "$KEY" "${ci_default:-}" "${ci_into:-}"
 status_url=
 status_refused=
 if [ -n "$status_on" ]; then
@@ -3188,6 +3236,11 @@ comment() {
       fi
       printf '\nThe rest is in the job'"'"'s log.\n'
     fi
+    # The commit this is of, so that a comment left from another head shows.
+    of=${ci_head:-${head:-}}
+    if full_hash "$of"; then
+      printf '\nCommit `%.12s`.\n' "$of"
+    fi
   } >"$tmp/comment.md"
 }
 
@@ -3313,23 +3366,23 @@ main() {
     for m in "$unmet" "$lost"; do [ -z "$m" ] || say "$m"; done
     if [ -n "$strict$unmet$lost" ]; then
       rc=1 why=${unmet:-$lost}
-      [ -n "$why" ] || why="the comment couldn't be posted"
+      [ -n "$why" ] || why=$status_unposted
     fi
   fi
   if [ -z "$rc" ] && [ -n "$problem" ] && [ -n "$strict" ]; then
-    rc=1 why="the backtest failed: the comment says why"
+    rc=1 why="$status_failed: the comment says why"
   fi
   if [ -z "$rc" ] && [ -n "$gate" ] && [ -z "$judged" ]; then
     say "the expectations couldn't be judged (FAIL_ON_EXPECTATIONS or EXPECT_REQUIRED)"
-    rc=1 why="the expectations couldn't be judged: the comment says why"
+    rc=1 why="the expectations $status_unjudged: the comment says why"
   fi
   if [ -z "$rc" ] && [ -n "$missed_gate" ] && [ -z "$missed_judged" ]; then
     say "the incidents the change leaves caught by no rule couldn't be judged (FAIL_MISSED)"
-    rc=1 why="the incidents the change leaves caught by no rule couldn't be judged: the comment says why"
+    rc=1 why="the incidents the change leaves caught by no rule $status_unjudged: the comment says why"
   fi
   if [ -z "$rc" ] && [ -n "$room_gate" ] && [ -z "$room_judged" ]; then
     say "the catches the change leaves with little room now couldn't be judged (FAIL_ROOM)"
-    rc=1 why="the catches the change leaves with little room now couldn't be judged: the comment says why"
+    rc=1 why="the catches the change leaves with little room now $status_unjudged: the comment says why"
   fi
   if [ -z "$rc" ] && [ -n "$unmet$lost" ]; then
     for m in "$unmet" "$lost"; do [ -z "$m" ] || say "$m"; done
@@ -3338,7 +3391,7 @@ main() {
   if [ -z "$rc" ]; then
     rc=0
     if [ -n "$problem" ]; then
-      why="the backtest failed, which fails no job without FAIL_ON_ERROR: the comment says why"
+      why="$status_failed, which fails no job without FAIL_ON_ERROR: the comment says why"
     elif nothing_changed; then
       why="nothing that decides when a rule fires changed"
     else
@@ -3432,7 +3485,7 @@ status_start() {
 # failure, saying so. A job killed outright leaves it pending.
 status_died() {
   status_left=
-  if post_status failure "the job ended before the backtest did: its log says why"; then
+  if post_status failure "$status_died_text"; then
     say "set the commit status $status_context on $status_sha: failure, as the job ended before the backtest did"
   else
     say "the commit status $status_context on $status_sha stays pending: the job ended before the backtest did"

@@ -967,7 +967,7 @@ func TestBacktestRecipesSafePathBeside(t *testing.T) {
 			if err := os.MkdirAll(dir, 0o755); err != nil {
 				t.Fatal(err)
 			}
-			for _, f := range []string{h.script, "lib.sh", "safe-path.sh"} {
+			for _, f := range []string{h.script, "lib.sh", "safe-path.sh", "status-words.sh"} {
 				if err := os.WriteFile(filepath.Join(dir, f), must(os.ReadFile(backtestRecipes+f)), 0o644); err != nil {
 					t.Fatal(err)
 				}

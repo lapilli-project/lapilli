@@ -190,6 +190,13 @@ values, not the new chart's): every template reads them through this. */}}
 {{- include "lapilli.fill" (dict "in" $s.backtest "key" "trust" "with" (dict)) -}}
 {{- include "lapilli.fill" (dict "in" $s.backtest.trust "key" "configMap" "with" (dict "name" "" "key" "trust.yaml")) -}}
 {{- include "lapilli.fill" (dict "in" $s.backtest "key" "service" "with" (dict "type" "ClusterIP" "port" 8084 "annotations" (dict) "loadBalancerClass" "" "loadBalancerSourceRanges" (list) "externalTrafficPolicy" "" "nodePort" nil "loadBalancerEndsTLS" false)) -}}
+{{- include "lapilli.fill" (dict "in" $s.backtest "key" "watch" "with" (dict "enabled" false "host" "github" "image" "" "url" "" "repositories" (list) "login" "" "clientId" "" "installationId" "" "poll" "" "parallel" "" "env" (dict) "resources" (dict) "tmpSizeLimit" "2Gi")) -}}
+{{- include "lapilli.fill" (dict "in" $s.backtest.watch "key" "serveTokenSecret" "with" (dict "name" "" "key" "token")) -}}
+{{- include "lapilli.fill" (dict "in" $s.backtest.watch "key" "keySecret" "with" (dict "name" "" "key" "private-key.pem")) -}}
+{{- include "lapilli.fill" (dict "in" $s.backtest.watch "key" "tokenSecret" "with" (dict "name" "" "key" "token")) -}}
+{{- include "lapilli.fill" (dict "in" $s.backtest.watch "key" "egress" "with" (dict "enabled" false "dns" true "to" (list))) -}}
+{{- include "lapilli.bool" (dict "in" $s.backtest.watch "key" "enabled" "name" "serve.backtest.watch.enabled") -}}
+{{- include "lapilli.bool" (dict "in" $s.backtest.watch.egress "key" "enabled" "name" "serve.backtest.watch.egress.enabled") -}}
 {{- include "lapilli.fill" (dict "in" $s.backtest "key" "ingress" "with" (dict "enabled" false "className" "" "annotations" (dict) "hosts" (list) "tls" (list) "loadBalancerEndsTLS" false)) -}}
 {{- end -}}
 
@@ -784,7 +791,8 @@ that may write there backtest too, and the reverse. */}}
 {{- if and $b.ingress.enabled (not $b.ingress.tls) (not $b.ingress.loadBalancerEndsTLS) }}
 {{- fail "serve.backtest.ingress: the backtest port is exposed outside the cluster only with TLS: give serve.backtest.ingress.tls, or, for TLS ended at the load balancer in front with a certificate of its own (an ALB's certificate-arn, a GKE managed certificate), say so with serve.backtest.ingress.loadBalancerEndsTLS" }}
 {{- end }}
-{{- if and $s.networkPolicy.enabled (not $b.from) }}
+{{- /* The chart's own watch is let in by a rule of its own. */ -}}
+{{- if and $s.networkPolicy.enabled (not $b.from) (not $b.watch.enabled) }}
 {{- fail "serve.backtest.from: name who may reach the port that takes pull request backtests: the runners in the cluster, the ingress controller's pods, or the load balancer's addresses (ipBlock); with serve.networkPolicy, no one else can" }}
 {{- end }}
 {{- end }}

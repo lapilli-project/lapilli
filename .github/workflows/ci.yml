@@ -326,8 +326,9 @@ jobs:
   e2e-backtest:
     # Pull request backtests against a real Gitea and Prometheus in Docker:
     # recipes/backtest/gitea.sh comments, edits, and says nothing when no
-    # rule changed; Gitea renders what a rule's name holds as text. Not a
-    # required check: it pulls images.
+    # rule changed; Gitea renders what a rule's name holds as text; and
+    # recipes/watch/gitea.sh, with no job, does the same through serve. Not
+    # a required check: it pulls images.
     name: pull request backtests on real servers
     needs: changes
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.outputs.e2e-backtest == 'true') }}

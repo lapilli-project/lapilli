@@ -855,6 +855,10 @@ func (rr *recipeRun) body() string {
 	return mine[len(mine)-1].Body
 }
 
+// afterFailure is what follows a failure's block: where the rest is, and the
+// commit the comment is of.
+var afterFailure = regexp.MustCompile("^\nThe rest is in the job's log\\.\n(\nCommit `[0-9a-f]{12}`\\.\n)?$")
+
 // failure checks a comment says the backtest failed, and why, all of it in
 // a fenced block nothing in it can end, and nothing of the pull request's
 // outside it: it gives what is in the block.
@@ -865,7 +869,7 @@ func failure(t *testing.T, body, why string) string {
 		t.Fatalf("no failure in:\n%s", body)
 	}
 	block, tail, ok := strings.Cut(block, "\n```\n")
-	if !ok || tail != "\nThe rest is in the job's log.\n" || strings.ContainsAny(block, "`‮\x1b") {
+	if !ok || !afterFailure.MatchString(tail) || strings.ContainsAny(block, "`‮\x1b") {
 		t.Errorf("the block:\n%q\nafter it: %q", block, tail)
 	}
 	if first, _, _ := strings.Cut(block, "\n"); first != why+"." {
@@ -2811,7 +2815,7 @@ func TestBacktestActionVersion(t *testing.T) {
 	tree := t.TempDir()
 	dir := filepath.Join(tree, "recipes", "backtest")
 	os.MkdirAll(dir, 0o755)
-	for _, f := range []string{"action.yml", "lib.sh", "github.sh", "safe-path.sh", "incidents-from.sh"} {
+	for _, f := range []string{"action.yml", "lib.sh", "github.sh", "safe-path.sh", "status-words.sh", "incidents-from.sh"} {
 		os.WriteFile(filepath.Join(dir, f), must(os.ReadFile(backtestRecipes+f)), 0o644)
 	}
 	at := func(gomod, changelog string) {

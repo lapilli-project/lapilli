@@ -98,7 +98,7 @@ while IFS= read -r f || [ -n "$f" ]; do
     recipes/changes/gerrit.sh) to e2e-gerrit ;;
     recipes/changes/lib.sh) to e2e-changes e2e-gerrit ;;
     test/e2e/changes.sh | recipes/changes/*) to e2e-changes ;;
-    test/e2e/backtest.sh) to e2e-backtest ;;
+    test/e2e/backtest.sh | recipes/watch/*) to e2e-backtest ;;
     test/e2e/gerrit.sh | recipes/backtest/gerrit.sh) to e2e-gerrit ;;
     # the Gitea and Prometheus both backtest tests run against, and the recipes
     test/e2e/backtest-lib.sh) to e2e-backtest e2e-backtest-jenkins ;;
