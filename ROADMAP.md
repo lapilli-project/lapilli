@@ -320,10 +320,10 @@ own, for a retro (`--incident`) (0.75.4,
 `lapilli serve` too, on a rule's page and an incident's, and over MCP
 ([docs/design/servequestions.md](docs/design/servequestions.md)). A Grafana
 rule's number is swept as a cross: its own `for` with each number around its
-own, and its own number with each `for`, each pair a replay of its own.
-
-- A Grafana rule swept over the whole grid, as other rules are, and a Grafana
-  condition with more than one number, which sweeps its `for` alone.
+own, and its own numbers with each `for`, each pair a replay of its own, or
+over the whole grid when asked (`--sweep-grid`, the replays counted in the
+report). A Grafana condition with more than one number has each swept around
+its own, the others held, the report naming which each row moves.
 - What a rule's firings were with no record is said of one bound, a
   range, and comparisons joined by `and`, `or` and `unless` (0.70), under
   PromQL arithmetic, under `!` or scaled in Grafana math, and beside a value

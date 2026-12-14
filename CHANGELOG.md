@@ -64,6 +64,27 @@
   plain query form only, and no count metric. Checked against Datadog's
   documentation, not a real account. Without `--datadog`, monitors aren't read,
   as before ([docs/cloud-alarms.md](docs/cloud-alarms.md#datadogs-metric-monitors)).
+- A Grafana rule can be swept over the whole grid of numbers and `for`s, as
+  other rules are: `--sweep-grid` with `--sweep` or `--sweep-changed`,
+  `sweep_grid` in a pull request backtest through serve and in MCP's
+  `compare`, `grid` in MCP's `sweep`, a box on a rule's page and
+  `SWEEP=grid` in the recipes. Without it the cross stays, and the report now
+  says how many replays it took and the grid would.
+- A Grafana condition with more than one number (a range, math joining
+  comparisons with `&&` or `||`, classic conditions) has each number swept
+  around its own, the others held, beside the `for`; each row says which
+  number it moves, and a part with no number of its own to move is said as
+  held. Before, only its `for` was swept.
+
+### Changed
+
+- A Grafana rule whose condition has several numbers is swept by its numbers
+  too, which takes more replays than its `for` alone did (up to 41).
+- A sweep of a Grafana range or of a threshold with a recovery threshold no
+  longer tries numbers past the other end or the recovery threshold; the
+  numbers tried are spread over what is left.
+- A Grafana rule's sweep from serve's rule page or MCP takes 50 replays at
+  most, and out of time shows the rows judged so far.
 
 ### Fixed
 

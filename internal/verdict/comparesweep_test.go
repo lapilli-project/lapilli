@@ -103,14 +103,18 @@ func TestTuningKinds(t *testing.T) {
 			t.Errorf("%s: %+v", name, tuned)
 		}
 	}
-	// Not one that changes its operator, what it compares, or has no one
-	// number to sweep.
 	two := func(a, b string) rules.Rule {
 		return grafanaRule(t, "G", `{type: math, expression: '$A > `+a+` && $A < `+b+`'}`, "5m")
 	}
+	// One of a condition's two numbers, the other as it was: the numbers
+	// before are both.
+	moved, _ := Tunings([]rules.Rule{two("1", "9")}, []rules.Rule{two("2", "9")})
+	if len(moved) != 1 || !slices.Equal(moved[0].BeforeNumbers, []float64{1, 9}) || moved[0].Before.For != five {
+		t.Errorf("one of two numbers: %+v", moved)
+	}
+	// Not one that changes its operator or what it compares.
 	for name, c := range map[string]struct{ gone, came rules.Rule }{
 		"operator":          {thr("0.9", "5m"), grafanaRule(t, "G", `{type: threshold, expression: A, conditions: [{evaluator: {type: lt, params: [0.95]}}]}`, "5m")},
-		"another number":    {two("1", "9"), two("2", "9")},
 		"math to threshold": {thr("0.9", "5m"), grafanaRule(t, "G", `{type: math, expression: '$A > 0.95'}`, "5m")},
 		"labels": {thr("0.9", "5m"), func() rules.Rule {
 			r := thr("0.95", "5m")
@@ -144,9 +148,9 @@ func TestSweepBeforeRow(t *testing.T) {
 	o := opts()
 	o.To = t0.Add(21 * 24 * time.Hour)
 	runs := []SweepRun{
-		{0.8, f, sweptFirings(2*time.Minute, 1, 2, 3, 8, 9, 16, 17)},
-		{0.9, f, sweptFirings(5*time.Minute, 1, 2, 8, 16)},
-		{0.95, f, sweptFirings(9*time.Minute, 1, 17)},
+		{0.8, nil, f, sweptFirings(2*time.Minute, 1, 2, 3, 8, 9, 16, 17)},
+		{0.9, nil, f, sweptFirings(5*time.Minute, 1, 2, 8, 16)},
+		{0.95, nil, f, sweptFirings(9*time.Minute, 1, 17)},
 	}
 	rep := Sweep(SweepInput{Rule: r, Bound: &b, Runs: runs, Incidents: sweepIncidents(), Options: o, Before: &SweepPair{Number: 0.95, For: f}})
 	was, now := rowOf(rep, 0.95, f), rowOf(rep, 0.9, f)
@@ -190,9 +194,9 @@ func sweptComparison() *Comparison {
 	o := opts()
 	o.To = t0.Add(21 * 24 * time.Hour)
 	rep := Sweep(SweepInput{Rule: r, Bound: &b, Incidents: sweepIncidents(), Options: o, Before: &SweepPair{Number: 0.9, For: f}, Runs: []SweepRun{
-		{0.8, f, sweptFirings(2*time.Minute, 1, 2, 3, 8, 9, 16, 17)},
-		{0.84, f, sweptFirings(3*time.Minute, 1, 2, 3, 4, 16)},
-		{0.9, f, sweptFirings(5*time.Minute, 1, 2, 8, 16)},
+		{0.8, nil, f, sweptFirings(2*time.Minute, 1, 2, 3, 8, 9, 16, 17)},
+		{0.84, nil, f, sweptFirings(3*time.Minute, 1, 2, 3, 4, 16)},
+		{0.9, nil, f, sweptFirings(5*time.Minute, 1, 2, 8, 16)},
 	}})
 	c := &Comparison{From: t0, To: o.To, Rules: []RuleChange{{Rule: "HighErrorRate", Before: &RuleResult{Rule: "HighErrorRate"}, After: &RuleResult{Rule: "HighErrorRate"}}}, Incidents: []IncidentChange{},
 		Before: &Report{From: t0, To: o.To}, After: &Report{From: t0, To: o.To}}
