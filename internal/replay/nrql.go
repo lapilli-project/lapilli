@@ -1,10 +1,13 @@
 package replay
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -26,6 +29,9 @@ type NewRelic interface {
 	// a day of them or less, so that a period's are never held at once. A
 	// signal's Windows are each's only until it returns.
 	Windows(ctx context.Context, c *nrql.Condition, since, until time.Time, each func(NRQLAnswer) error) error
+	// Bound is the most signals and incidents one rule's replay holds
+	// (--max-samples).
+	Bound() int
 }
 
 // QueryRefused is a condition New Relic can't be asked whole, however often:
@@ -48,7 +54,8 @@ type NRQLAnswer struct {
 // NRQLSignal is one signal of a condition: its facet values, as the labels
 // of its firings, and its windows in order.
 type NRQLSignal struct {
-	// Key tells the signal from the others, the same in every stretch.
+	// Key tells the signal from the others, the same in every stretch: a
+	// hash of its facet values, so that they are held once, in Labels.
 	Key     string
 	Labels  map[string]string
 	Windows []nrql.Window
@@ -120,8 +127,10 @@ type nrqlStint struct {
 	run     int
 	st      stint
 	carries bool
-	// signals is where each signal's evaluation stands.
+	// signals is where each signal's evaluation stands; held counts them
+	// and their incidents, what is kept until the period ends.
 	signals map[string]*nrql.Evaluator
+	held    int
 
 	out      []firing.Firing
 	failed   string // why it couldn't be replayed
@@ -129,8 +138,24 @@ type nrqlStint struct {
 	keptFrom string
 }
 
+// errAllPast stops a read whose every stint is past the bound.
+var errAllPast = errors.New("past the bound")
+
+// hold counts n more of what a stint keeps, and past bound fails it, as a
+// PromQL query past --max-samples does, letting go what it kept.
+func (m *nrqlStint) hold(n, bound int) {
+	if m.held += n; m.held > bound && m.failed == "" {
+		m.failed, m.signals, m.out = pastSamples(bound), nil, nil
+	}
+}
+
+func pastSamples(bound int) string {
+	return fmt.Sprintf("%sits signals and incidents are more than %d (--max-samples)", rules.QueryFailed, bound)
+}
+
 // replayNRQL replays a group's stints over the history, a stretch at a time.
 func replayNRQL(ctx context.Context, history NewRelic, g *nrqlGroup, from, to time.Time) {
+	bound := history.Bound()
 	labels := map[string]map[string]string{}
 	var kept time.Time
 	cut := false
@@ -141,28 +166,40 @@ func replayNRQL(ctx context.Context, history NewRelic, g *nrqlGroup, from, to ti
 			asks = kept
 		}
 		for _, sig := range a.Signals {
-			if _, ok := labels[sig.Key]; !ok {
-				labels[sig.Key] = sig.Labels
-			}
 			for _, m := range g.members {
+				if m.failed != "" {
+					continue
+				}
 				e := m.signals[sig.Key]
 				for _, w := range sig.Windows {
 					if !m.carries && w.Start < m.st.lo.Unix() {
 						continue
 					}
 					if e == nil {
+						if _, ok := labels[sig.Key]; !ok {
+							labels[sig.Key] = sig.Labels
+						}
 						e = nrql.NewEvaluator(m.st.NRQL, asks, g.until)
 						m.signals[sig.Key] = e
+						m.hold(1, bound)
 					}
+					closed := e.Closed()
 					e.Add(w)
+					if m.hold(e.Closed()-closed, bound); m.failed != "" {
+						break
+					}
 				}
 			}
+		}
+		if !slices.ContainsFunc(g.members, func(m *nrqlStint) bool { return m.failed == "" }) {
+			return errAllPast
 		}
 		return nil
 	})
 	for _, m := range g.members {
 		var refused *QueryRefused
 		switch {
+		case m.failed != "":
 		case err != nil && (ctx.Err() != nil || errors.Is(err, prom.ErrPastDeadline)):
 			m.failed = Unfinished
 		case errors.As(err, &refused) || err != nil && prom.Refused(err):
@@ -171,6 +208,7 @@ func replayNRQL(ctx context.Context, history NewRelic, g *nrqlGroup, from, to ti
 			m.failed = rules.HistoryUnread + err.Error()
 		}
 		if m.failed != "" {
+			m.signals = nil
 			continue
 		}
 		m.cut = cut
@@ -178,13 +216,33 @@ func replayNRQL(ctx context.Context, history NewRelic, g *nrqlGroup, from, to ti
 			m.keptFrom = kept.UTC().Format(time.DateOnly)
 		}
 		st := m.st
-		for _, k := range slices.Sorted(maps.Keys(m.signals)) {
+		// In the order of their labels, which the keys' hashes aren't.
+		order := map[string]string{}
+		for k := range m.signals {
+			order[k] = key(labels[k])
+		}
+		keys := slices.SortedFunc(maps.Keys(m.signals), func(a, b string) int {
+			return cmp.Or(strings.Compare(order[a], order[b]), strings.Compare(a, b))
+		})
+		for _, k := range keys {
+			e := m.signals[k]
+			if e == nil {
+				break // past the bound, and let go
+			}
+			closed := e.Closed()
+			incidents := e.Done()
+			delete(m.signals, k)
+			if m.hold(len(incidents)-closed, bound); m.failed != "" {
+				break
+			}
+			// One set of labels for all of a signal's firings, as
+			// firing.FromSeries gives a series'.
 			ls := maps.Clone(labels[k])
 			if ls == nil {
 				ls = map[string]string{}
 			}
 			maps.Copy(ls, st.AlertLabels())
-			for _, in := range m.signals[k].Done() {
+			for _, in := range incidents {
 				// Gone or changed at hi: what it had open closed then
 				// (CONDITION_MODIFIED).
 				if !st.hi.After(to) {
@@ -201,7 +259,7 @@ func replayNRQL(ctx context.Context, history NewRelic, g *nrqlGroup, from, to ti
 				if in.Start.Before(st.lo) {
 					in.Start = st.lo
 				}
-				m.out = append(m.out, firing.Firing{Labels: maps.Clone(ls), Start: in.Start, End: in.End})
+				m.out = append(m.out, firing.Firing{Labels: ls, Start: in.Start, End: in.End})
 			}
 		}
 		m.signals = nil
@@ -308,9 +366,15 @@ func runNRQL(ctx context.Context, sets [][]Version, from, to time.Time, step tim
 	outFs := make([][]firing.Firing, len(sets))
 	for i := range ran {
 		var fs []firing.Firing
+		held := 0
 		for _, m := range stints[i] {
 			if m.failed != "" {
 				ran[i].Unsupported, fs = m.failed, nil
+				break
+			}
+			// A rule's versions are one rule's replay, and share its bound.
+			if held += m.held; held > history.Bound() {
+				ran[i].Unsupported, fs = pastSamples(history.Bound()), nil
 				break
 			}
 			ran[i].FacetsCut = ran[i].FacetsCut || m.cut

@@ -517,6 +517,15 @@ func (s *signals) give() error {
 	return s.each(a)
 }
 
+// Bound is the most signals and incidents a rule's replay holds
+// (replay.NewRelic): --max-samples.
+func (n *NerdGraph) Bound() int {
+	if n.MaxSamples > 0 {
+		return n.MaxSamples
+	}
+	return prom.DefaultMaxSamples
+}
+
 // Windows gives each the windows of c's query that held data, from since, or
 // the window's multiple before it, to until, by signal, a chunk at a time
 // (replay.NewRelic).
@@ -528,10 +537,7 @@ func (n *NerdGraph) Windows(ctx context.Context, c *nrql.Condition, since, until
 	}
 	from := since.Unix() / w * w
 	to := until.Unix() / w * w
-	s := &signals{by: map[string]*replay.NRQLSignal{}, seen: map[string]bool{}, days: map[int64]int{}, max: n.MaxSamples, each: each}
-	if s.max <= 0 {
-		s.max = prom.DefaultMaxSamples
-	}
+	s := &signals{by: map[string]*replay.NRQLSignal{}, seen: map[string]bool{}, days: map[int64]int{}, max: n.Bound(), each: each}
 	// Days New Relic no longer keeps as the query needs them aren't asked.
 	keep := 0
 	if q.Metric() {
@@ -675,8 +681,10 @@ func (s *signals) window(c *nrql.Condition, facet any, e map[string]any, value, 
 	}
 	var values []string
 	// A signal is told by its facet's values as JSON has them: 1 isn't "1",
-	// nor null "".
+	// nor null "". kinds are the types of those that aren't strings, which
+	// its labels say.
 	var typed []any
+	var kinds []string
 	if len(c.Query.Facets) > 0 {
 		list, many := facet.([]any)
 		if !many {
@@ -687,23 +695,28 @@ func (s *signals) window(c *nrql.Condition, facet any, e map[string]any, value, 
 		}
 		typed = list
 		for _, v := range list {
+			value, kind := "", ""
 			switch x := v.(type) {
 			case string:
-				values = append(values, x)
-			case json.Number, bool:
-				values = append(values, fmt.Sprint(x))
+				value = x
+			case json.Number:
+				value, kind = x.String(), "number"
+			case bool:
+				value, kind = strconv.FormatBool(x), "boolean"
 			case nil:
-				values = append(values, "")
+				kind = "null"
 			default:
 				return "", errors.New("New Relic answered a facet that isn't a value")
 			}
+			values, kinds = append(values, value), append(kinds, kind)
 		}
 	}
 	kb, err := json.Marshal(typed)
 	if err != nil {
 		return "", err
 	}
-	k := string(kb)
+	sum := sha256.Sum256(kb)
+	k := string(sum[:])
 	p, _ := number(points)
 	if points != nil {
 		if _, ok := number(points); !ok {
@@ -736,7 +749,7 @@ func (s *signals) window(c *nrql.Condition, facet any, e map[string]any, value, 
 			return "", &replay.QueryRefused{Why: "it has more signals than a replay holds"}
 		}
 		s.seen[k] = true
-		sig = &replay.NRQLSignal{Key: k, Labels: facetLabels(c.Query.Facets, values)}
+		sig = &replay.NRQLSignal{Key: k, Labels: facetLabels(c.Query.Facets, values, kinds)}
 		s.by[k] = sig
 	}
 	day := int64(begin) / 86400
@@ -750,8 +763,11 @@ func (s *signals) window(c *nrql.Condition, facet any, e map[string]any, value, 
 // facetLabels are a signal's facet values as labels, bounded as serve takes
 // them: 32 of them, 128 bytes a name, 256 a value, 4 KB in all. A value cut,
 // or with what doesn't show taken out, ends in a hash of the whole, so two
-// signals don't show as one.
-func facetLabels(names, values []string) map[string]string {
+// signals don't show as one. A value that isn't a string (a number, a
+// boolean, null) says its type in a second label, NAME.nrql_type, so that it
+// and the string written alike don't either, and the value itself is left to
+// match an incident's labels by.
+func facetLabels(names, values, kinds []string) map[string]string {
 	clean := func(s string) string {
 		return strings.Map(func(r rune) rune {
 			if unicode.In(r, unicode.Cc, unicode.Cf, unicode.Zl, unicode.Zp) {
@@ -767,7 +783,15 @@ func facetLabels(names, values []string) map[string]string {
 			break
 		}
 		name, v := clean(name), clean(values[i])
-		if name == "" || len(name) > 128 || strings.HasPrefix(name, "__") || values[i] == "" {
+		if name == "" || len(name) > 128 || strings.HasPrefix(name, "__") {
+			continue
+		}
+		if i < len(kinds) && kinds[i] != "" {
+			typed := strings.ToValidUTF8(name[:min(len(name), 118)], "") + ".nrql_type"
+			out[typed] = kinds[i]
+			all += len(typed) + len(kinds[i]) + 6
+		}
+		if values[i] == "" {
 			continue
 		}
 		if v != values[i] || len(v) > 256 {

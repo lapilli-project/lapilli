@@ -26,8 +26,13 @@ type madeNewRelic struct {
 	err    error
 	// chunk is how many windows are given at a time, 0 for 360.
 	chunk int
-	mu    sync.Mutex
-	asked []string
+	// hosts are how many signals there are, 0 for one; flap makes each
+	// breach every other window; bound is Bound's answer, 0 for no limit;
+	// given counts the chunks given.
+	hosts, bound, given int
+	flap                bool
+	mu                  sync.Mutex
+	asked               []string
 }
 
 func (m *madeNewRelic) Windows(_ context.Context, c *nrql.Condition, since, until time.Time, each func(NRQLAnswer) error) error {
@@ -45,7 +50,15 @@ func (m *madeNewRelic) Windows(_ context.Context, c *nrql.Condition, since, unti
 	// that held on to a chunk's windows would read nonsense.
 	buf := make([]nrql.Window, 0, size)
 	give := func() error {
-		err := each(NRQLAnswer{Signals: []NRQLSignal{{Key: "a", Labels: map[string]string{"host": "a"}, Windows: buf}}, Kept: m.kept})
+		a := NRQLAnswer{Kept: m.kept, Signals: []NRQLSignal{{Key: "a", Labels: map[string]string{"host": "a"}, Windows: buf}}}
+		for i := 1; i < m.hosts; i++ {
+			h := fmt.Sprintf("a%d", i)
+			a.Signals = append(a.Signals, NRQLSignal{Key: h, Labels: map[string]string{"host": h}, Windows: buf})
+		}
+		m.mu.Lock()
+		m.given++
+		m.mu.Unlock()
+		err := each(a)
 		for i := range buf {
 			buf[i] = nrql.Window{Start: -1, Value: 1e9}
 		}
@@ -58,7 +71,7 @@ func (m *madeNewRelic) Windows(_ context.Context, c *nrql.Condition, since, unti
 		}
 		i := int(at.Sub(nr0).Minutes())
 		v := 1.0
-		if i >= m.breach[0] && i < m.breach[1] {
+		if i >= m.breach[0] && i < m.breach[1] && (!m.flap || i%2 == 0) {
 			v = 10
 		}
 		if buf = append(buf, nrql.Window{Start: at.Unix(), Value: v}); len(buf) == size {
@@ -68,6 +81,13 @@ func (m *madeNewRelic) Windows(_ context.Context, c *nrql.Condition, since, unti
 		}
 	}
 	return give()
+}
+
+func (m *madeNewRelic) Bound() int {
+	if m.bound == 0 {
+		return 1 << 30
+	}
+	return m.bound
 }
 
 func nrRule(t *testing.T, priority, digest string, threshold float64) rules.Rule {
@@ -173,5 +193,44 @@ func TestRunNewRelicByChunks(t *testing.T) {
 		if got, want := nrSpans(fs), "critical/a:0-10 warning/a:0-10"; got != want || len(m.asked) != 1 {
 			t.Errorf("chunks of %d: %s, want %s (asked %v)", chunk, got, want, m.asked)
 		}
+	}
+}
+
+// A rule's signals and incidents, which a replay holds until the period
+// ends, are held to --max-samples: past it the rule is left out, and the
+// history isn't read further.
+func TestRunNewRelicBound(t *testing.T) {
+	once := nrRule(t, "critical", "d", 5)
+	once.NRQL.Term.AtLeastOnce, once.NRQL.Term.Duration = true, time.Minute
+	run := func(m *madeNewRelic, rs ...rules.Rule) ([]rules.Rule, []firing.Firing) {
+		return Run(WithNewRelic(context.Background(), m), nil, []Version{{Rules: rs}}, nr0, nr0.Add(time.Hour), time.Minute, 4)
+	}
+	// Three signals and one incident each: six.
+	m := &madeNewRelic{breach: [2]int{0, 10}, hosts: 3, bound: 6}
+	if ran, fs := run(m, nrRule(t, "critical", "d", 5)); ran[0].Unsupported != "" || len(fs) != 3 {
+		t.Errorf("at the bound: %q %d", ran[0].Unsupported, len(fs))
+	}
+	for name, m := range map[string]*madeNewRelic{
+		"signals":   {breach: [2]int{0, 10}, hosts: 3, bound: 2},
+		"incidents": {breach: [2]int{0, 60}, flap: true, bound: 20},
+		"one open":  {breach: [2]int{0, 10}, hosts: 3, bound: 5},
+	} {
+		m.chunk = 5
+		ran, fs := run(m, once)
+		if len(fs) != 0 || !strings.HasPrefix(ran[0].Unsupported, rules.QueryFailed) || !strings.Contains(ran[0].Unsupported, "--max-samples") {
+			t.Errorf("%s: %q %d", name, ran[0].Unsupported, len(fs))
+		}
+		// Stopped where the bound is passed, of the 37 chunks: at the first
+		// for the signals, and in the look-back's 25 and some of the
+		// flapping for the incidents.
+		if most := map[string]int{"signals": 1, "incidents": 34}[name]; most > 0 && m.given > most {
+			t.Errorf("%s: %d chunks read past the bound", name, m.given)
+		}
+	}
+	// A term past it doesn't take the other that shares the read with it.
+	m = &madeNewRelic{breach: [2]int{0, 60}, flap: true, bound: 10}
+	ran, fs := run(m, once, nrRule(t, "warning", "d", 2))
+	if ran[0].Unsupported == "" || ran[1].Unsupported != "" || nrSpans(fs) != "" || len(m.asked) != 1 {
+		t.Errorf("%q %q %s %v", ran[0].Unsupported, ran[1].Unsupported, nrSpans(fs), m.asked)
 	}
 }

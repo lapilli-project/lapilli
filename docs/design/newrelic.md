@@ -168,7 +168,10 @@ attribute's name as NRQL gives it (`host`, `appName`, `tags.team`), bounded
 as serve bounds labels (32 a firing, 256 bytes a value, 4 KB in all).
 The evaluator keeps signals apart by their whole facet values; a label
 value past 256 bytes is cut short and ends in `…` and a short hash of the
-whole, so that two signals don't show as one.
+whole, so that two signals don't show as one. A facet value that isn't a
+string (a number, a boolean, null) says so in a second label,
+`NAME.nrql_type`: `1` and `"1"`, or `null` and `""`, are two signals and are
+told apart by it, and the value stays as it is for `--match`.
 
 ### The query asked
 
@@ -472,11 +475,13 @@ ten minutes at the default rate; serve's day of them is 800.
 
 A window is 16 bytes (its start and its value). What is held of a read is
 one chunk, 360 windows a signal at most (29 MB for 5,000 signals), and for
-each signal where its evaluation stands, so a longer period costs no more
-memory but for the incidents it finds. The windows read are charged to `--max-samples`
-as a PromQL day's samples are (default 10,000,000 a rule's day, some 6,900
-signals at one minute); past it the rule isn't replayed, as one whose
-query failed. An answer is decoded from at most 16 MiB, in a stream, with
+each signal where its evaluation stands, told by a 32-byte hash of its facet
+values (which are held once, as its labels), and its incidents. Those two
+grow with the facets and the period, so each signal and each incident of a
+rule is charged to `--max-samples` (default 10,000,000): past it the rule
+isn't replayed, as one whose query failed, and its history is read no
+further. The windows of one day are held to the same number as they are read
+(some 6,900 signals at one minute). An answer is decoded from at most 16 MiB, in a stream, with
 JSON depth bounded, before any of it is kept.
 
 ### How far back

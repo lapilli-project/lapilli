@@ -3,6 +3,8 @@ package source
 import (
 	"context"
 	"errors"
+	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -295,7 +297,30 @@ func TestNerdGraphFacetValues(t *testing.T) {
 		a, err := ask(pair...)
 		if err != nil || len(a.Signals) != 2 || len(a.Signals[0].Windows) != 60 || len(a.Signals[1].Windows) != 60 {
 			t.Errorf("%v: %d signals, %v", pair, len(a.Signals), err)
+		} else if maps.Equal(a.Signals[0].Labels, a.Signals[1].Labels) {
+			t.Errorf("%v: one set of labels for both, %v", pair, a.Signals[0].Labels)
 		}
+	}
+	// A value that isn't a string keeps the value it matches incidents by,
+	// and says its type beside it; a string says nothing more.
+	for _, c := range []struct {
+		facet any
+		want  map[string]string
+	}{
+		{500, map[string]string{"host": "500", "host.nrql_type": "number"}},
+		{false, map[string]string{"host": "false", "host.nrql_type": "boolean"}},
+		{nil, map[string]string{"host.nrql_type": "null"}},
+		{"500", map[string]string{"host": "500"}},
+		{"", map[string]string{}},
+	} {
+		if a, err := ask(c.facet); err != nil || len(a.Signals) != 1 || !maps.Equal(a.Signals[0].Labels, c.want) {
+			t.Errorf("%v: %v %v", c.facet, a.Signals, err)
+		}
+	}
+	// A signal is told by a hash, whatever its values' length: they are
+	// held once, in its labels.
+	if a, err := ask(strings.Repeat("u", 100_000)); err != nil || len(a.Signals) != 1 || len(a.Signals[0].Key) != 32 {
+		t.Errorf("a long value: %v", err)
 	}
 	if _, err := ask("a", "a"); err == nil || !strings.Contains(err.Error(), "twice") {
 		t.Errorf("a window twice: %v", err)
@@ -321,7 +346,7 @@ func nrWindows(n *NerdGraph, c *nrql.Condition, since, until time.Time) (replay.
 	if err != nil {
 		return replay.NRQLAnswer{}, err
 	}
-	slices.SortFunc(out.Signals, func(a, b replay.NRQLSignal) int { return strings.Compare(a.Key, b.Key) })
+	slices.SortFunc(out.Signals, func(a, b replay.NRQLSignal) int { return strings.Compare(fmt.Sprint(a.Labels), fmt.Sprint(b.Labels)) })
 	return out, nil
 }
 

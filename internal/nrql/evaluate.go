@@ -113,6 +113,9 @@ func (e *Evaluator) Add(x Window) {
 	e.seen++
 }
 
+// Closed is how many incidents have closed so far.
+func (e *Evaluator) Closed() int { return len(e.out) }
+
 // Done are the signal's incidents, those open at to with no End.
 func (e *Evaluator) Done() []Incident {
 	c := e.c
