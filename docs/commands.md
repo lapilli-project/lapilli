@@ -37,6 +37,10 @@ Usage:
                                      which --impact queries the history
                                      has the metrics of: reads, chooses
                                      nothing
+  lapilli hooks --host HOST --repositories FILE --secret-file FILE
+                                     the doorbell of the watch: checks a
+                                     code host's webhook and wakes it; a
+                                     chat command, off unless enabled
   lapilli edit-values FILE KEY VALUE set one key of a values file in place,
                                      as the changes recipes do
   lapilli rendered plan|check --input FILE
@@ -45,8 +49,8 @@ Usage:
   lapilli version
 
 Run "lapilli verdict -h", "lapilli serve -h", "lapilli preflight -h",
-"lapilli ledger -h", "lapilli impact -h" or "lapilli demo -h" for the
-options.
+"lapilli ledger -h", "lapilli impact -h", "lapilli hooks -h" or
+"lapilli demo -h" for the options.
 ```
 
 ## `lapilli verdict`
@@ -1783,6 +1787,77 @@ why: a query the history refused as written, that stack alone; a history
 not reached, not let in or turned away, or the timeout, every stack from
 it on, unasked. It exits 0 when every stack was asked, 1 when one wasn't,
 and 2 when the flags are wrong.
+```
+
+## `lapilli hooks`
+
+What it's for: [Without a CI job](pr-backtests.md#without-a-ci-job).
+
+```text
+lapilli hooks is the doorbell of the watch (recipes/watch): it checks a code
+host's webhook and tells the watch which repository to look at again, so that
+a pull request is backtested within seconds of a push and not at the next
+round. It holds the webhook's secret and nothing else: no token, no key,
+nothing of serve's. It connects to nothing (run it with no route out), and it
+believes nothing of a delivery but the repository's id: what is backtested is
+what the host says when the watch looks (docs/design/hooks.md).
+
+Usage:
+  lapilli hooks --host HOST --repositories FILE --secret-file FILE [options]
+
+  --host HOST         the watch's host, as serve.backtest.watch.host names
+                      it: github, gitlab, gitea (Gitea and Forgejo),
+                      bitbucket or azure-devops. One host a doorbell
+  --repositories FILE the watch's own file of repositories (64 KiB, 1 to
+                      100 entries); it reads their id, repository, project
+                      and QUEUES, and the watch checks the rest. SIGHUP reads
+                      it again; a file that fails its checks leaves the last
+  --secret-file FILE  what proves a delivery, 32 bytes to 4 KiB, one line
+                      break at its end taken off, read for each request so
+                      that a rotated secret is taken at once. GitHub's,
+                      Gitea's and Bitbucket's: the webhook's secret. GitLab's:
+                      the signing token (whsec_ and base64) or the older
+                      secret token. Azure DevOps': USER:PASSWORD, the
+                      subscription's basic authentication
+  --authorization-file FILE
+                      gitea alone: the webhook's Authorization header, whole,
+                      checked before the body is read
+  --listen ADDR       deliveries, POST /v1/hooks, and the chat command's
+                      POST /v1/chat/TOOL (default :8085)
+  --wakes-listen ADDR GET /wakes, which only the watch may reach (default
+                      127.0.0.1:8086; the chart gives :8086 behind a
+                      NetworkPolicy)
+  --metrics-listen ADDR
+                      /healthz, /readyz and /metrics here, alone (default
+                      none)
+
+The chat command (off unless a tool's secret file is given): a pull request's
+link, "backtest LINK", asks the watch to look at its repository again, and a
+rule's name, "rule NAME", is answered with a link to serve's page for it. It
+answers at once or not at all, to the one who asked, and reads nothing of
+serve's or the host's:
+  --slack-signing-secret-file FILE
+                      a Slack app's slash command: POST /v1/chat/slack
+  --mattermost-token-file FILE
+                      a Mattermost custom slash command: POST /v1/chat/mattermost
+  --teams-token-file FILE
+                      a Microsoft Teams outgoing webhook's security token, as
+                      Teams shows it (base64): POST /v1/chat/teams
+  --external-url URL  serve's, as lapilli serve --external-url takes it:
+                      https, a host, no path. Needed with a chat tool
+  --web-url URL       where a pull request's link points: https://github.com,
+                      https://gitlab.com or https://bitbucket.org by host;
+                      needed with a chat tool for gitea and azure-devops
+                      (https://dev.azure.com/ORG)
+  --chat-rate N       answers a second in all, 1 to 50 (default 5); a user
+                      is answered once a second
+
+A secret is read from its file, never from a flag or the environment, and is
+never in a log, an error or an answer. It logs to stderr, and /metrics counts
+lapilli_hooks_deliveries_total{result}, lapilli_hooks_wakes_waiting,
+lapilli_hooks_wakes_asked_total, lapilli_hooks_chat_answers_total{tool,answer}
+and lapilli_hooks_chat_refused_total{tool}. SIGINT and SIGTERM stop it: what
+is under way gets 5 seconds.
 ```
 
 ## `lapilli demo`

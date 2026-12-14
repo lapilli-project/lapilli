@@ -4,6 +4,20 @@
 
 ### Added
 
+- **`lapilli hooks`, the doorbell of the watch**
+  ([design/hooks.md](docs/design/hooks.md)): checks a code host's webhook
+  (GitHub, GitLab, Gitea and Forgejo, Bitbucket Cloud, Azure DevOps) and
+  answers `GET /wakes` with the repositories the watch is to look at again.
+  It holds the webhook's secret alone, read for each request, and connects
+  to nothing; only the repository's id is read of a delivery, and a fork's
+  pull request is dropped. GitHub's `merge_group` (`checks_requested`) is
+  taken as a wake for a repository with `QUEUES`. Off unless a chat tool's
+  secret file is given, it also answers a Slack slash command, a Mattermost
+  custom slash command and a Microsoft Teams outgoing webhook: `backtest
+  LINK` wakes the watch for that pull request's repository and `rule NAME`
+  is answered with a link to serve's page, at once, to the one who asked.
+  The chart and the watch's side follow. No ledger schema.
+
 - **Alerts still firing, judged or not**: an alert on for `--long-firing`
   or longer (3d by default; 0 for none), on `lapilli verdict` and `lapilli
   serve`, is shown whether its firings are judged or not, a watchdog's (a

@@ -52,6 +52,7 @@ A flag that is on or off, such as ` + "`--json`" + `, is on by itself, and takes
 		{"lapilli preflight", "[Before it is deployed](serve.md#before-it-is-deployed)", preflightUsage},
 		{"lapilli ledger", "[The ledger in Postgres](serve.md#the-ledger-in-postgres)", ledgerUsage},
 		{"lapilli impact", "[Incidents nobody wrote down](impact.md#which-of-them-your-history-has)", impactUsage},
+		{"lapilli hooks", "[Without a CI job](pr-backtests.md#without-a-ci-job)", hooksUsage},
 		{"lapilli demo", "[Getting started](getting-started.md#see-it-first-on-sample-data)", demoUsage},
 		{"lapilli edit-values", "[Rules rendered from a template](changing-rules.md#rules-rendered-from-a-template)", editValuesUsage},
 		{"lapilli rendered", "[Rules rendered from a template](changing-rules.md#rules-rendered-from-a-template)", renderedUsage},
