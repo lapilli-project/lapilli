@@ -264,9 +264,23 @@ func TestServeGrafanaJudgedFlipping(t *testing.T) {
 		seen.Add(1)
 		return ledger.Recordable(f)
 	}
+	// A day's copy has no time to end it, so that thousands of firings are
+	// read however slow the machine is: what bounds it is --timeout, which
+	// the test is asked for and doesn't count down.
+	var days atomic.Int64
+	s.dayWithin = func(ctx context.Context, d time.Duration) (context.Context, context.CancelFunc) {
+		if d != s.cfg.Timeout {
+			t.Errorf("a day's copy bounded by %s, not --timeout", d)
+		}
+		days.Add(1)
+		return context.WithCancel(ctx)
+	}
 	s.jobs(ctx, true)
 	if s.status.errWhat != "" {
 		t.Fatalf("a round failed: %s: %s", s.status.errWhat, s.status.err)
+	}
+	if days.Load() == 0 {
+		t.Error("no day's copy took its bound from the test")
 	}
 	if n, k := seen.Load(), keyed.Load(); n == 0 || k != 0 {
 		t.Errorf("%d firings looked at, %d of them made into keys", n, k)

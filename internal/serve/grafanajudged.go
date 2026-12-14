@@ -309,7 +309,11 @@ func (s *Server) sourceTheirs(ctx context.Context) (bool, error) {
 // again out once more. A day none of the rules is judged for is of no
 // use, and left a gap.
 func (s *Server) copyDay(ctx context.Context, where string, rs, all []rules.Rule, twice map[string]bool, a, b time.Time, first bool, o verdict.Options) error {
-	ctx, cancel := context.WithTimeout(ctx, s.cfg.Timeout)
+	bound := s.dayWithin
+	if bound == nil {
+		bound = context.WithTimeout
+	}
+	ctx, cancel := bound(ctx, s.cfg.Timeout)
 	defer cancel()
 	// The periods each rule was left out of the copies before.
 	out, err := s.l.LeftOut(ctx, ledger.GrafanaSource)

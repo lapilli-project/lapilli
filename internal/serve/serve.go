@@ -553,6 +553,10 @@ type Server struct {
 	// turns are how each named signal's asks went, that each round shares
 	// --timeout by (inTurn).
 	turns turns
+	// dayWithin bounds the copy of a day of Grafana's history by --timeout
+	// (copyDay), context.WithTimeout but in a test of what is copied, which
+	// the machine's speed mustn't decide.
+	dayWithin func(context.Context, time.Duration) (context.Context, context.CancelFunc)
 	// outlasts are the proposals' for_outlasts, worked out as they are
 	// read (outlastsNow), and parsing the versions of the rules older
 	// proposals were made against.
