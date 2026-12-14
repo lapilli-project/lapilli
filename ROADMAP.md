@@ -225,7 +225,12 @@ backtest port counts. Still to do:
   changed as every other rule is: those read from its API through it, as
   Mimir's are, and the chart takes Loki's values, since 0.70
   ([docs/design/rulers.md](docs/design/rulers.md)), and those of its rule
-  files by the git path, a new rule to either, since 0.72. SQL and the other data sources stay out: a
+  files by the git path, a new rule to either, since 0.72. Grafana's rules on
+  Elasticsearch and OpenSearch are replayed by `lapilli verdict`, searched
+  through Grafana, with `--grafana-searches`
+  ([docs/design/grafanadatasources.md](docs/design/grafanadatasources.md));
+  still to do: `lapilli serve` and backtests of them, and a sampled check of
+  the replay against Grafana's own evaluation. SQL and the other data sources stay out: a
   database keeps no history of what a query returned (the design says why).
   Their rules, read with `--grafana`, are judged from Grafana's own alert
   state history instead, with no backtest
@@ -320,16 +325,19 @@ over the whole grid when asked (`--sweep-grid`, the replays counted in the
 report). A Grafana condition with more than one number has each swept around
 its own, the others held, the report naming which each row moves.
 - What a rule's firings were with no record is said of one bound, a
-  range, and comparisons joined by `and`, `or` and `unless` where they
-  decide the condition (0.70); a value beside them under `or`, or a
-  comparison under `!` or inside arithmetic, is still left unsaid.
+  range, and comparisons joined by `and`, `or` and `unless` (0.70), under
+  PromQL arithmetic, under `!` or scaled in Grafana math, and beside a value
+  under `or`: built
+  ([docs/design/serve.md](docs/design/serve.md), "With no record: which
+  conditions"). A comparison inside a function or an aggregation is still
+  left unsaid.
 - A `for` one event can't outlast is known of PromQL's counts of events
-  (`increase`, `changes`, `resets`, `rate` of a counter), in a Prometheus
-  rule or a Grafana rule's one instant query, compared as it is or reduced
-  by `last`, `max`, `min` or `mean`, and of LogQL's `count_over_time`,
-  `rate`, `bytes_over_time` and `bytes_rate` (0.70). Grafana's classic
-  conditions, a Grafana rule's range queries, and LogQL's `unwrap` are
-  still left unsaid.
+  (`increase`, `changes`, `resets`, `rate` of a counter) and of LogQL's
+  `count_over_time`, `rate`, `bytes_over_time` and `bytes_rate` (0.70), and of
+  Grafana's range queries and classic conditions joined by `and`, and LogQL's
+  `rate` and `sum_over_time` of an unwrapped label: built. Classic conditions
+  joined by `or`, and a level read from unwrapped values (`max_over_time`),
+  are left unsaid.
 - lapilli serve judges a firing by its day's record (0.72; `--record-by-week`
   keeps the week); lapilli verdict by the record at the firing's own time.
   They differ where an incident starts later in the firing's day, on
@@ -340,8 +348,9 @@ its own, the others held, the report naming which each row moves.
   ([docs/design/samejudging.md](docs/design/samejudging.md)).
 
 - Near misses by value for a Grafana math expression joining comparisons
-  with `&&` or `||`, and for classic conditions, are built (0.25). A
-  comparison under `!`, or inside arithmetic, is still read only as a whole.
+  with `&&` or `||`, and for classic conditions, are built (0.25); so is a
+  comparison under `!`, scaled, or in brackets under PromQL arithmetic. A
+  comparison inside a function is still read only as a whole.
 - Shifts read from where on-call schedules are kept: built (0.27)
   (`--on-call`, iCalendar feeds); monthly and yearly repeats, a feed's own
   `VTIMEZONE` and Windows zone names (0.70); `RDATE`'s dates, days and

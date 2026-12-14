@@ -679,6 +679,24 @@ Output:
                       Grafana 13.1 and later; 0 for none, as 13.0 and before,
                       or a server set so): a step past it is Grafana's Error,
                       and the rule's execErrState says what that does
+  --grafana-searches N
+                      replay Grafana's rules on Elasticsearch and OpenSearch
+                      data sources by searching them through Grafana's query
+                      API (POST /api/ds/query, with --grafana-token-file's
+                      token, which a Viewer's may), asking at most N
+                      evaluations in all in a run, each a search of the data
+                      source. Off (0) by default: such a rule is judged from
+                      Grafana's alert state history. The rules are taken
+                      with the fewest evaluations first, then by name; one
+                      left out, or whose search fails or answers past a
+                      bound, is judged from that history, with why. It reads
+                      what the index holds now. --grafana must be https, or a
+                      loopback address. Not with --compare
+  --grafana-searches-per-rule N
+                      with --grafana-searches, leave out a rule that would ask
+                      more than N evaluations (default 11520, eight days of a
+                      rule evaluated every minute: the default week and a day
+                      of look-back), whole, never in part
   --grafana-points=false
                       work a Grafana reduce over math or a threshold of one
                       kind's range queries (Prometheus alone, or one Loki
@@ -951,9 +969,16 @@ type verdictFlags struct {
 	grafanaMathLimit int64
 	// noGrafanaPoints is --grafana-points=false: a Grafana reduce over one
 	// kind's range queries is worked out on the replay's steps.
-	noGrafanaPoints         bool
-	noProgress, progressSet bool
-	failUnreplayed          bool
+	noGrafanaPoints bool
+	// grafanaSearches is --grafana-searches, the evaluations asked through
+	// Grafana's query API in a run (0, none); grafanaSearchesPerRule
+	// --grafana-searches-per-rule, and searchesPerRuleSet whether it was
+	// given. searchInfo is what Grafana says of the data sources searched.
+	grafanaSearches, grafanaSearchesPerRule int
+	searchesPerRuleSet                      bool
+	searchInfo                              source.SearchInfo
+	noProgress, progressSet                 bool
+	failUnreplayed                          bool
 	// noFailNothingReplayed is --fail-nothing-replayed=false, and
 	// failNothingSet whether the flag was given.
 	noFailNothingReplayed, failNothingSet bool
@@ -1034,6 +1059,8 @@ func readFlagsAs(rn *flagNames, args []string, serve func(name, val string) (boo
 		parallel: 8,
 		// As serve's: a quarter of the chart's memory limit.
 		promtoolMemory: defaultPromtoolMemory,
+
+		grafanaSearchesPerRule: defaultSearchesPerRule,
 	}
 	// The flags that are on or off, each read by onOff: on by itself, as
 	// =true or =false says, and refused with anything else.
@@ -1462,6 +1489,17 @@ func readFlagsAs(rn *flagNames, args []string, serve func(name, val string) (boo
 			if err != nil || f.maxSamples < 1000 || f.maxSamples > 1000000000 {
 				return nil, fmt.Errorf("--max-samples %s: want a number of samples from 1000 to 1000000000, like 40000000", val)
 			}
+		case "--grafana-searches":
+			f.grafanaSearches, err = strconv.Atoi(val)
+			if err != nil || f.grafanaSearches < 0 || f.grafanaSearches > 100_000_000 {
+				return nil, fmt.Errorf("--grafana-searches %s: want a number of evaluations up to 100000000, like 20000, or 0 for none", val)
+			}
+		case "--grafana-searches-per-rule":
+			f.grafanaSearchesPerRule, err = strconv.Atoi(val)
+			f.searchesPerRuleSet = true
+			if err != nil || f.grafanaSearchesPerRule < 1 || f.grafanaSearchesPerRule > 100_000_000 {
+				return nil, fmt.Errorf("--grafana-searches-per-rule %s: want a number of evaluations from 1 to 100000000, like 11520", val)
+			}
 		case "--grafana-math-limit":
 			var n int64
 			n, err = strconv.ParseInt(val, 10, 64)
@@ -1602,6 +1640,17 @@ func checkFlags(f *verdictFlags, serve func(name, val string) (bool, error)) (*v
 	rulesToo := sources > 0 || len(f.alarms) > 0 || lokiToo
 	if err := validLoki(f, serve != nil); err != nil {
 		return nil, err
+	}
+	switch {
+	case f.searchesPerRuleSet && f.grafanaSearches == 0:
+		return nil, errors.New("--grafana-searches-per-rule caps the searches of one rule: it goes with --grafana-searches")
+	case f.grafanaSearches == 0:
+	case f.grafana == "":
+		return nil, errors.New("--grafana-searches replays the rules --grafana reads by searching their data sources: it goes with --grafana")
+	case !source.SafeForSearches(f.grafana):
+		return nil, errors.New("--grafana-searches sends queries with the token: --grafana must be https, or a loopback address")
+	case len(f.compare) > 0:
+		return nil, errors.New("--grafana-searches doesn't go with --compare yet: rules on Elasticsearch and OpenSearch aren't backtested")
 	}
 	if err := validNewRelic(f, serve != nil); err != nil {
 		return nil, err
@@ -2047,6 +2096,7 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 	defer cancel()
 	ctx, finish := f.watch(ctx, stderr)
 	defer finish()
+	ctx = f.withSearches(ctx, stderr)
 
 	f.opts.From, f.opts.To = f.from, f.to
 	if f.from.IsZero() {
@@ -3066,7 +3116,8 @@ func replaceName(s, old, with string, google bool) string {
 // where a Loki's ruler runs its groups.
 func (f *verdictFlags) replaying() rules.Replaying {
 	p := rules.Replaying{Late: f.late, Scrape: f.scrapeInterval, DataSources: f.dataSources, Kinds: f.kinds, Places: f.places,
-		NoLoki: f.loki == "", NoGrafanaLoki: f.loki == "" && f.grafana == "", OneLoki: f.loki != "" && f.grafana == "", NoGrafanaPoints: f.noGrafanaPoints}
+		NoLoki: f.loki == "", NoGrafanaLoki: f.loki == "" && f.grafana == "", OneLoki: f.loki != "" && f.grafana == "", NoGrafanaPoints: f.noGrafanaPoints,
+		Searches: f.grafanaSearches > 0 && f.grafana != "", SearchBatches: f.searchInfo.Batches}
 	if f.scrapes != nil {
 		p.ScrapeOf = f.scrapes.Shortest
 	}
@@ -3232,8 +3283,12 @@ func readRules(ctx context.Context, f *verdictFlags, h history, stderr io.Writer
 	}
 	if f.grafana != "" {
 		f.dataSources, f.kinds = grafanaDataSources(ctx, f, kept, stderr)
+		if f.grafanaSearches > 0 {
+			f.readSearchInfo(ctx, stderr)
+		}
 	}
 	f.replaying().Apply(kept)
+	f.noteSearchedBy(kept, stderr)
 	return kept, nil
 }
 

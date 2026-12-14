@@ -81,3 +81,32 @@ func TestSweepValuesLimits(t *testing.T) {
 		}
 	}
 }
+
+// A comparison under ! or a scaling is a number of its own, turned round
+// under !, after the plain ones: each bound keeps its own name, value and
+// range at its place.
+func TestSweepNumbersUnderNot(t *testing.T) {
+	r := grafanaRule(t, "G", `{type: math, expression: '!($A > 3) || $A > 0.9 && $A < 0.99'}`, "5m")
+	nums, held, _ := SweepNumbers(r)
+	var got []string
+	for _, n := range nums {
+		got = append(got, n.Of+" "+n.Op+" "+Number(n.Value))
+	}
+	if want := []string{"$A > 0.9", "$A < 0.99", "$A <= 3"}; !slices.Equal(got, want) || len(held) != 0 {
+		t.Fatalf("numbers %q, held %q", got, held)
+	}
+	v, _ := swept(r)
+	if slices.ContainsFunc(v[0], func(x float64) bool { return x >= 0.99 }) || slices.ContainsFunc(v[1], func(x float64) bool { return x <= 0.9 }) || !slices.Equal(v[2], r.Bounds()[2].Sweep()) {
+		t.Errorf("the plain range, and the number under !: %v", v)
+	}
+	// Moving the third moves the comparison under !.
+	moved := r.WithNumbers(map[int]float64{r.Bounds()[2].At: 4})
+	if b := moved.Bounds()[2]; b.Op != "<=" || b.Value != 4 || moved.Bounds()[0].Value != 0.9 {
+		t.Errorf("moved: %+v", moved.Bounds())
+	}
+	// A condition that is one comparison under ! is named by what it compares.
+	not := grafanaRule(t, "G", `{type: math, expression: '!($A > 3)'}`, "5m")
+	if b := not.Bounds()[0]; not.BoundOf(b) != "$A" || b.Op != "<=" {
+		t.Errorf("one comparison under !: %q %+v", not.BoundOf(b), b)
+	}
+}

@@ -10,9 +10,18 @@
   is made where the HCL is
   ([verdict.md](verdict.md#rules-kept-in-terraform)).
 
-- Queries to data sources that are neither PromQL nor LogQL (SQL,
-  Elasticsearch, InfluxDB, a cloud's own logs) can't be replayed. Read with
-  `--grafana`, such a rule is judged from what Grafana's own alert state
+- Queries to data sources that are neither PromQL nor LogQL (SQL, InfluxDB,
+  a cloud's own logs) can't be replayed, but for Grafana's rules on
+  Elasticsearch and OpenSearch, which `lapilli verdict` replays with
+  `--grafana-searches`
+  ([verdict.md](verdict.md#grafana-rules-on-elasticsearch-and-opensearch)):
+  not ES|QL, raw DSL, logs or document queries, nor more than one visible
+  metric, nor a rule that reads PromQL or LogQL beside them, nor in
+  `lapilli serve` or `--compare` yet. A Grafana that ignores each query's
+  own range in a batch is told by its answers differing from one evaluation
+  asked alone; data alike in every window can't show it, and gives the same
+  answer either way. Read with `--grafana`, a rule that
+  isn't replayed is judged from what Grafana's own alert state
   history says it fired, with no longer `for`, near misses, room or backtests,
   its labels as the history keeps them; read from files, or where the
   history can't be read or doesn't tell it apart, it is listed with the
@@ -26,6 +35,21 @@
   ruler's group runs a fraction of a
   second past a second, which the replay evaluates on: a log line written in
   that fraction is counted an evaluation later.
+- What a rule's condition doesn't settle is left unsaid rather than guessed
+  ([how-it-judges.md](how-it-judges.md)). A comparison inside a function or
+  an aggregation (`sum((x > 1))`, `abs(x > 1)`) is read only as part of a
+  value, as a function can make one series of several; and, in Grafana math,
+  one that is added to, divided into or multiplied by another value
+  (`($A > 1) + 1`, `($A > 1) * $B`), which no longer holds where the
+  comparison does, or scaled twice (`(($A > 1) * 2) * 3`), as two numbers can
+  come to 0 where one can't. Of a value beside bounds under `or` with `on` or
+  `ignoring`, nothing is said of the firings, as taking it out could let
+  through labels the rule never had. A `for` is not said to be one that one
+  event can't outlast through a `max_over_time` or `avg_over_time` of
+  unwrapped values, or classic conditions joined by `or`, or through a classic
+  condition whose reducer counts points or takes a difference, or whose query
+  is an instant and a range query at once: what such a condition reads then
+  isn't known.
 - A rule whose `for` got longer between two versions (`--rules FILE@TIME`,
   rules from git) keeps a firing alert firing: Prometheus 3.17 puts it back
   to pending when it loads the longer `for`, until it has been active that
@@ -163,8 +187,9 @@
   297 with `--sweep-grid`, at most; through serve's rule page and MCP's
   `sweep`, 50, the nearest the rule as it is, and out of time the rows judged
   so far, the rest said as left out). A part with no number of its
-  own (`$B > $C`, one under `!` or in arithmetic, a ref of an earlier step) is
-  held, said. A Prometheus or Loki condition with more than one number sweeps
+  own (`$B > $C`, one in arithmetic other than a scaling, a ref of an earlier
+  step) is held, said. Two comparisons written under `!` or a scaling aren't
+  read as a range, so a sweep can take one past the other. A Prometheus or Loki condition with more than one number sweeps
   its `for` alone.
 - Replays see the history as it is now. `--late DUR` replays as if metrics
   arrived DUR after their time, but a delay that varies can't be read from

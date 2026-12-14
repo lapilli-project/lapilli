@@ -325,12 +325,16 @@ Status: built.
   naming each. `--redact` names each by its place (`number 2`), as what it
   compares can name metrics.
 - **What isn't moved alone, said.** A comparison with a value worked out
-  (`$B > $C`, `$A > 2 * 5`), one under `!` or inside arithmetic, and a ref of
-  an earlier step that compares are held, each listed with why. A number 0
+  (`$B > $C`, `$A > 2 * 5`), one inside arithmetic other than a scaling, and
+  a ref of an earlier step that compares are held, each listed with why. A number 0
   has no round numbers around it. A range's end isn't tried past its other
   end: Grafana takes a classic condition's two either way round, so past it
   is another range, not a stricter one. Comparisons of one value that `&&`
   or `||` join into a range (`$B > 0.9 && $B < 0.99`) are ends of one too.
+  Only comparisons reached by `&&` and `||` alone are: under `!` or a
+  scaling the condition doesn't write how the two are joined (`!($B > 0.9 &&
+  $B < 0.99)` is outside the range), so no range is read there, and each
+  number is swept as any other, which can take one past the other.
   Where a limit leaves fewer steps than a sweep takes, the picks are spread
   over those left. A recovery threshold
   (`unloadEvaluator`) is held, and the alert's number isn't tried past it,
