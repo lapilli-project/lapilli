@@ -2,7 +2,9 @@ package rules
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"maps"
@@ -191,5 +193,41 @@ func TestRuleSetsRead(t *testing.T) {
 	t.Logf("%d files, %d alert rules, %d recording rules", files, alerts, recorded)
 	if alerts < 1000 {
 		t.Fatalf("%d alert rules: the rule sets are not where the test looks", alerts)
+	}
+}
+
+// TestRuleSetsAsListed: the files of the public rule sets are those
+// sources.txt names, each as its checksum has it: none edited by hand, none
+// added unlisted.
+func TestRuleSetsAsListed(t *testing.T) {
+	list, err := os.ReadFile(filepath.Join(ruleSets, "..", "sources.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	listed := map[string]string{}
+	for line := range strings.Lines(string(list)) {
+		if f := strings.Fields(line); len(f) == 6 && !strings.HasPrefix(f[0], "#") {
+			listed[filepath.Join(ruleSets, f[0], filepath.FromSlash(f[4]))] = f[5]
+		}
+	}
+	err = filepath.WalkDir(ruleSets, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		b, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		if sum := fmt.Sprintf("%x", sha256.Sum256(b)); listed[path] != sum {
+			t.Errorf("%s: SHA-256 %s, sources.txt has %q", path, sum, listed[path])
+		}
+		delete(listed, path)
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for path := range listed {
+		t.Errorf("%s: listed in sources.txt and not there", path)
 	}
 }
