@@ -17,7 +17,7 @@
 </table></div>{{else}}<p class="quiet">{{t "None."}}</p>{{end}}{{end}}
 
 {{define "proposals"}}{{$title := t "Proposals"}}{{template "top" (titled . $title)}}{{$loc := .Loc}}{{with .View}}
-<div class="head"><h1>{{dated $title}}</h1></div>
+<div class="head"><h1>{{dated $title}}</h1>{{template "scope" $}}</div>
 <p class="lede">{{t "Check each proposed change to a rule against its backtest, and approve it here: nothing changes until a person does."}}</p>
 {{if .Total}}{{$of := ""}}{{if and (not .Pick.Chips) (eq .Shown .Total)}}{{if eq .Total 1}}{{$of = t "1 proposal"}}{{else}}{{$of = t "%d proposals" .Total}}{{end}}{{else if eq .Total 1}}{{$of = t "%d of 1 proposal" .Shown}}{{else}}{{$of = t "%d of %d proposals" .Shown .Total}}{{end}}{{template "filterrow" (frow $ .Pick.Chips $of .Pick.Clear false)}}{{template "instantfacets" .Pick.Facets}}{{template "pickmore" .Pick}}{{end}}
 <details class="how"><summary>{{t "How it works"}}</summary><p>{{t "Changes to the rules Lapilli or a person proposed, each with its backtest. Nothing is changed until a person approves it here: then it is checked again, and opened as a pull request where the rule is kept, or applied through Grafana's, a ruler's or a cloud's API, with what it replaces kept for undo."}}</p></details>
@@ -60,6 +60,22 @@
 {{with .Evidence.Written}}<p class="quiet">{{tbdi "Written to %s, at %s." (shown .File) (shown .Key)}}{{if .Template}} {{tbdi "The template that reads it: %s, line %d." (shown .Template) .Line}}{{end}}{{if .Added}} {{t "No values file set the key before."}}{{end}}{{if .Shared}} {{t "It changes the rule in other environments that read the file too."}}{{end}}</p>{{end}}
 {{with .Evidence.Reason}}<details open><summary>{{t "What whoever proposed it said"}}</summary><div class="comment-body">{{.}}</div></details>{{end}}
 {{template "formtop" $}}
+
+<div class="pcols">
+<div class="decision">
+<section class="card" id="approval">
+<h2>{{t "Approval"}}</h2>
+<p>{{if eq .Need 1}}{{t "%d of 1 approval" .Counted}}{{else}}{{t "%d of %d approvals" .Counted .Need}}{{end}}{{if eq .Kind "undo"}} <span class="quiet">{{t "An undo is approved by the approver who asks for it."}}</span>{{end}}</p>
+{{if or .Approvals .Policy}}<ul class="plain">{{range .Approvals}}<li>{{who .By}}, {{at $loc .At}}</li>{{end}}{{if .Policy}}<li>{{t "Approved by Lapilli, by policy"}}, {{at $loc .PolicyAt}}</li>{{end}}</ul>{{end}}
+{{with .MayApprove}}{{template "mayapprove" .}}{{end}}
+{{if .CanApprove}}<form method="post" action="/proposals/{{.ID}}/approve"><input type="hidden" name="key" value="{{.Approve}}">
+  <p><label><input type="checkbox" name="read" value="1" required> {{t .Read}}</label></p>
+  <button>{{if eq .Need 2}}{{t "Approve (%d of %d)" .Next .Need}}{{else}}{{t "Approve"}}{{end}}</button>
+</form>{{else}}{{with .ApproveOff}}<p>{{template "off" .}}</p>{{end}}{{end}}
+<div class="row">{{with .Task}}<a href="{{$.Link (printf "/tasks/%d" .ID)}}">{{t "Task #%d" .ID}}</a>{{else}}{{if or (not $ro) $v.CanTask}}<form method="post" action="/proposals/{{$v.ID}}/task"><button class="quiet-button">{{t "Make it a task"}}</button></form>{{else}}{{with $v.TaskOff}}{{template "off" .}}{{end}}{{end}}{{end}}</div>
+</section>
+{{if .CanDrop}}{{with .Danger}}<section class="danger-zone" id="danger" aria-labelledby="danger-h"><details class="drop"{{if .Back.Failed}} open{{end}}><summary><h2 id="danger-h">{{t .Title}}</h2></summary>{{template "dangerform" .}}</details></section>{{end}}{{else}}{{with .DropOff}}<section class="danger-zone" id="danger" aria-labelledby="danger-h"><h2 id="danger-h">{{t "Drop this proposal"}}</h2><p>{{template "off" .}}</p></section>{{end}}{{end}}
+</div>
 
 <section class="card" id="change">
 <h2>{{t "The change"}}</h2>
@@ -146,17 +162,6 @@
 {{if and (not .Backtest) (not .Evidence.Record) (ne .Kind "says")}}<p class="quiet">{{t "None was kept with it."}}</p>{{end}}
 </section>
 
-<section class="card" id="approval">
-<h2>{{t "Approval"}}</h2>
-<p>{{if eq .Need 1}}{{t "%d of 1 approval" .Counted}}{{else}}{{t "%d of %d approvals" .Counted .Need}}{{end}}{{if eq .Kind "undo"}} <span class="quiet">{{t "An undo is approved by the approver who asks for it."}}</span>{{end}}</p>
-{{if or .Approvals .Policy}}<ul class="plain">{{range .Approvals}}<li>{{who .By}}, {{at $loc .At}}</li>{{end}}{{if .Policy}}<li>{{t "Approved by Lapilli, by policy"}}, {{at $loc .PolicyAt}}</li>{{end}}</ul>{{end}}
-{{with .MayApprove}}{{template "mayapprove" .}}{{end}}
-{{if .CanApprove}}<form method="post" action="/proposals/{{.ID}}/approve"><input type="hidden" name="key" value="{{.Approve}}">
-  <p><label><input type="checkbox" name="read" value="1" required> {{t .Read}}</label></p>
-  <button>{{if eq .Need 2}}{{t "Approve (%d of %d)" .Next .Need}}{{else}}{{t "Approve"}}{{end}}</button>
-</form>{{else}}{{with .ApproveOff}}<p>{{template "off" .}}</p>{{end}}{{end}}
-<div class="row">{{with .Task}}<a href="{{$.Link (printf "/tasks/%d" .ID)}}">{{t "Task #%d" .ID}}</a>{{else}}{{if or (not $ro) $v.CanTask}}<form method="post" action="/proposals/{{$v.ID}}/task"><button class="quiet-button">{{t "Make it a task"}}</button></form>{{else}}{{with $v.TaskOff}}{{template "off" .}}{{end}}{{end}}{{end}}</div>
-</section>
 
 <section class="card" id="history">
 <h2>{{t "History"}}</h2>
@@ -182,7 +187,7 @@
 {{else}}{{with .UndoOff}}<h3>{{t "Undo it"}}</h3><p>{{template "off" .}}</p>{{end}}{{end}}
 </section>
 {{template "comments" .Comments}}
-{{if .CanDrop}}{{template "danger" .Danger}}{{else}}{{with .DropOff}}<section class="danger-zone" id="danger" aria-labelledby="danger-h"><h2 id="danger-h">{{t "Drop this proposal"}}</h2><p>{{template "off" .}}</p></section>{{end}}{{end}}
+</div>
 {{end}}{{template "bottom" .}}{{end}}
 
 {{define "ruleproposals"}}{{$ro := .Status.ReadOnly}}{{with .View}}
