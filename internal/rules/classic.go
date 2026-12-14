@@ -74,6 +74,12 @@ type Ask struct {
 	// percent_diff_abs, count_non_null; ClassicReduce), or ClassicPresent,
 	// which says a series has a point in the window.
 	Classic bool
+	// Searched is a reduce of the points one search of a query on
+	// Elasticsearch or OpenSearch answered for an evaluation's own window,
+	// worked out by the replay: Of is that query's refId, in
+	// Graph.Searched, and Fn, Mode, Replace and Classic as for Logs.
+	Searched bool
+	Of       string
 }
 
 // ClassicPresent is the Fn of a classic condition's Ask that says, of each
@@ -593,6 +599,22 @@ func classic(ref string, m map[string]any, queries map[string]dataQuery, g *Grap
 			return nil, fmt.Errorf("classic condition operator %q", cd.Op)
 		}
 		cd.Expr, cd.Window, cd.Res = q.expr, q.window, q.res
+		if _, ok := g.Searched[cd.Query]; ok {
+			sk := func(kind string, a Ask) string {
+				k := ref + "\x00" + strconv.Itoa(i) + "\x00" + kind
+				a.Window, a.Searched, a.Classic, a.Of = q.window, true, true, cd.Query
+				g.Asks[k] = a
+				return k
+			}
+			cd.Reduced = true
+			cd.Value = sk("value", Ask{Fn: cd.Reducer})
+			cd.Present = sk("present", Ask{Fn: ClassicPresent})
+			if cd.Reducer == "count" {
+				cd.Present = cd.Value
+			}
+			c.Conds = append(c.Conds, cd)
+			continue
+		}
 		ask := func(kind string, a Ask) string {
 			k := ref + "\x00" + strconv.Itoa(i) + "\x00" + kind
 			a.Expr, a.Window, a.Res = q.expr, q.window, q.res

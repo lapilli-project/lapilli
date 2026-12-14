@@ -234,6 +234,8 @@ func RunEach(ctx context.Context, h History, sets [][]Version, from, to time.Tim
 		asks[i] = strconv.Itoa(src) + "\x00" + strings.Join(slices.Sorted(maps.Keys(exprs)), "\x00")
 		weight[asks[i]] = max(weight[asks[i]], weighed)
 	}
+	// Searched rules past a cap are left out before anything is searched.
+	reserved := admit(ctx, runs, ran, step)
 	// Rules that ask for the same queries go together, so they ask at about
 	// the same time and an answer isn't held long; those that ask the most
 	// go first, so they don't finish last.
@@ -261,7 +263,11 @@ func RunEach(ctx context.Context, h History, sets [][]Version, from, to time.Tim
 				sem <- struct{}{}
 				each.Go(func() {
 					defer func() { <-sem }()
-					results[i], ran[i].Unsupported, ran[i].Failed, ran[i].Errored, ran[i].OnSteps = replayRun(ctx, askers[i], runs[i], to, step)
+					ctx := ctx
+					if res := reserved[i]; res != nil {
+						ctx = context.WithValue(ctx, searchRuleKey{}, res)
+					}
+					results[i], ran[i].Unsupported, ran[i].Failed, ran[i].Errored, ran[i].OnSteps, ran[i].SearchedBare = replayRun(ctx, askers[i], runs[i], to, step)
 					askers[i].done()
 					p.ran()
 				})
@@ -664,30 +670,33 @@ func same(a, b rules.Rule) bool {
 
 // replayRun replays one run of stints and says why it couldn't, if it
 // couldn't; and which of its queries outside its condition failed.
-func replayRun(ctx context.Context, h History, run []stint, to time.Time, step time.Duration) ([]firing.Firing, string, []string, *rules.Errored, string) {
+func replayRun(ctx context.Context, h History, run []stint, to time.Time, step time.Duration) ([]firing.Firing, string, []string, *rules.Errored, string, bool) {
 	merged := map[string]*prom.Series{}
 	failed := &failedRefs{refs: map[string]bool{}}
 	ctx = context.WithValue(ctx, failedKey{}, failed)
 	for j, st := range run {
 		if st.Unsupported != "" {
-			return nil, st.Unsupported, nil, nil, ""
+			return nil, st.Unsupported, nil, nil, "", false
 		}
 		lo, hi := st.span(step)
 		series, err := condition(ctx, h, st.Rule, lo, hi, step, false, st.warm(j))
+		var left *searchLeft
 		switch {
 		case err != nil && (ctx.Err() != nil || errors.Is(err, prom.ErrPastDeadline)):
-			return nil, Unfinished, nil, nil, ""
+			return nil, Unfinished, nil, nil, "", false
+		case errors.As(err, &left):
+			return nil, rules.SearchLeftOut + left.why, nil, nil, "", false
 		case err != nil && prom.Refused(err):
-			return nil, rules.QueryFailed + err.Error(), nil, nil, ""
+			return nil, rules.QueryFailed + err.Error(), nil, nil, "", false
 		case err != nil:
-			return nil, rules.HistoryUnread + err.Error(), nil, nil, ""
+			return nil, rules.HistoryUnread + err.Error(), nil, nil, "", false
 		}
 		mergeSeries(merged, series)
 	}
 	series := mergedSeries(merged)
 	last := run[len(run)-1]
 	if err := wide(h, last.Rule, series); err != nil {
-		return nil, err.Error(), nil, nil, ""
+		return nil, err.Error(), nil, nil, "", false
 	}
 	fs := fire(last.Rule, series, step, fireAt(run, step), to)
 	fs = run[0].trim(fs)
@@ -701,7 +710,7 @@ func replayRun(ctx context.Context, h History, run []stint, to time.Time, step t
 			}
 		}
 	}
-	return fs, "", failed.sorted(), failed.errored(), failed.onSteps()
+	return fs, "", failed.sorted(), failed.errored(), failed.onSteps(), failed.searchedBare()
 }
 
 // mergeSeries adds series to merged, by their labels without the metric's
@@ -750,6 +759,9 @@ type failedRefs struct {
 	// steps is why a reduce of one kind's range queries was worked out on
 	// the replay's steps and not on Grafana's points, when it was.
 	steps string
+	// bare is that a searched rule fired on a window with no documents
+	// before its query was seen to hold any.
+	bare bool
 }
 
 // absorb adds what g gathered to f: another collector's, of one try at a
@@ -773,6 +785,7 @@ func (f *failedRefs) absorb(g *failedRefs) {
 	if f.steps == "" {
 		f.steps = g.steps
 	}
+	f.bare = f.bare || g.bare
 }
 
 // onSteps is why a reduce was worked out on the replay's steps; "" for
@@ -781,6 +794,23 @@ func (f *failedRefs) onSteps() string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.steps
+}
+
+// searchedBare is whether a searched rule fired on a window with no
+// documents before its query was seen to hold any.
+func (f *failedRefs) searchedBare() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.bare
+}
+
+// noteBare tells the replay's context that.
+func noteBare(ctx context.Context) {
+	if f, ok := ctx.Value(failedKey{}).(*failedRefs); ok {
+		f.mu.Lock()
+		f.bare = true
+		f.mu.Unlock()
+	}
 }
 
 // noteOnSteps tells the replay's context that a rule's reduces of one
@@ -1197,6 +1227,9 @@ func ranges(r rules.Rule, from, to time.Time, step time.Duration, warm bool) []a
 	start := grafanaStart(r, from, step, warm)
 	done := map[string]bool{}
 	for _, ref := range asked(r.Graph, false) {
+		if r.Graph.Asks[ref].Searched {
+			continue // Plan counts these apart (searchPlan)
+		}
 		lag := max(r.Graph.Shift[ref], r.Late)
 		if a := r.Graph.Asks[ref]; a.Logs {
 			// By evaluation chunk, each a batch at a time, as Condition
@@ -1710,11 +1743,14 @@ func evaluate(ctx context.Context, h History, r rules.Rule, from, to time.Time, 
 	// from it find those Grafana would have had.
 	start := grafanaStart(r, from, step, warm && !values).Add(warmup(g, step))
 	on := evalGrid(r, from, step, warm && !values)
+	byQuery := searchAsks(g, values)
+	// Whether each searched query's answer held a document, by evaluation.
+	docs := map[string]map[int64]bool{}
 	var held *grafanaStates
 	var known *dataSeen
 	if !values {
 		held = newStates(r, every)
-		known = &dataSeen{probed: map[string]bool{}, seen: map[string]bool{}}
+		known = &dataSeen{probed: map[string]bool{}, seen: map[string]bool{}, docs: docs}
 	}
 	firsts := map[int]*windowFirsts{}
 	var failed error
@@ -1739,6 +1775,9 @@ func evaluate(ctx context.Context, h History, r rules.Rule, from, to time.Time, 
 			}
 		}
 		for i, ref := range refs {
+			if g.Asks[ref].Searched {
+				continue // searched below, evaluation by evaluation
+			}
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
@@ -1808,6 +1847,19 @@ func evaluate(ctx context.Context, h History, r rules.Rule, from, to time.Time, 
 				}
 			}
 			data[ref] = byT
+		}
+		if len(byQuery) > 0 {
+			var times []time.Time
+			for at := c[0]; !at.After(c[1]); at = at.Add(step) {
+				if !at.Before(start) && (at.UnixNano()-phase)%int64(every) == 0 {
+					times = append(times, at)
+				}
+			}
+			if len(times) > 0 {
+				if err := searchInto(ctx, r, byQuery, times, data, docs); err != nil {
+					return nil, err
+				}
+			}
 		}
 		for at := c[0]; !at.After(c[1]); at = at.Add(step) {
 			// A backtest that has timed out stops here, not at the end of
@@ -2007,6 +2059,15 @@ func evaluate(ctx context.Context, h History, r rules.Rule, from, to time.Time, 
 			if err != nil {
 				return nil, err
 			}
+			if !at.Before(from) && len(byQuery) > 0 {
+				bare, err := known.bare(ctx, r, cond, at)
+				if err != nil {
+					return nil, err
+				}
+				if bare {
+					noteBare(ctx)
+				}
+			}
 			// A result with no value (none: a reduce in dropNN mode that left
 			// a series nothing, math over one, null()) is a NoData result of
 			// that series alone beside the others' states
@@ -2047,6 +2108,53 @@ func evaluate(ctx context.Context, h History, r rules.Rule, from, to time.Time, 
 // day before the first that returned nothing.
 type dataSeen struct {
 	seen, probed map[string]bool
+	// docs is, of a searched query, whether its answer at each evaluation
+	// held a document.
+	docs map[string]map[int64]bool
+}
+
+// searchedSeen reports whether the searched query ref has been seen to hold
+// a document: at at or before it in this replay, or, asked once, in the day
+// before at.
+func (k *dataSeen) searchedSeen(ctx context.Context, r rules.Rule, ref string, at time.Time) (bool, error) {
+	if !k.seen[ref] && k.docs[ref][at.Unix()] {
+		k.seen[ref] = true
+	}
+	if !k.seen[ref] && !k.probed[ref] {
+		k.probed[ref] = true
+		s := searchesOf(ctx)
+		if s == nil {
+			return false, &searchLeft{"there is no Grafana to search"}
+		}
+		seen, err := s.searchProbe(ctx, r.Graph.Searched[ref], r.Late, at)
+		if err != nil {
+			return false, err
+		}
+		k.seen[ref] = seen
+	}
+	return k.seen[ref], nil
+}
+
+// bare reports whether the condition holds at at while a searched query's
+// window held no document and the query was never seen to hold one: it may
+// be no data, or no history.
+func (k *dataSeen) bare(ctx context.Context, r rules.Rule, cond sse.Set, at time.Time) (bool, error) {
+	if !slices.ContainsFunc(cond, func(it sse.Item) bool { return it.V != 0 && !math.IsNaN(it.V) }) {
+		return false, nil
+	}
+	for _, ref := range slices.Sorted(maps.Keys(k.docs)) {
+		if _, asked := k.docs[ref][at.Unix()]; !asked {
+			continue
+		}
+		seen, err := k.searchedSeen(ctx, r, ref, at)
+		if err != nil {
+			return false, err
+		}
+		if !seen && !k.docs[ref][at.Unix()] {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // noData is, when a data source query of r returned nothing at at, the
@@ -2074,6 +2182,26 @@ func (k *dataSeen) noData(ctx context.Context, historyOf func(string) History, r
 		}
 		// A paired source returned something when one of its series has a
 		// point in its window; any other, when it has a value at the step.
+		if a := g.Asks[d.Present]; a.Searched {
+			// A search of zeros is a series that doesn't say the index
+			// held anything.
+			if k.docs[a.Of][t] {
+				k.seen[a.Of] = true
+			}
+			if len(data[d.Present][t]) > 0 {
+				continue
+			}
+			seen, err := k.searchedSeen(ctx, r, a.Of, at)
+			if err != nil {
+				return nil, false, err
+			}
+			if !seen {
+				unknown = true
+				continue
+			}
+			byUID[d.UID] = append(byUID[d.UID], ref)
+			continue
+		}
 		if paired.is(d.Present) && paired.has(d.Present, at) || !paired.is(d.Present) && len(data[d.Present][t]) > 0 {
 			k.seen[ref] = true
 			continue

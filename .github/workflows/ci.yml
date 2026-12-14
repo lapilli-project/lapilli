@@ -150,6 +150,7 @@ jobs:
       e2e-backtest: ${{ steps.reached.outputs.e2e-backtest }}
       e2e-backtest-jenkins: ${{ steps.reached.outputs.e2e-backtest-jenkins }}
       e2e-loki: ${{ steps.reached.outputs.e2e-loki }}
+      e2e-elasticsearch: ${{ steps.reached.outputs.e2e-elasticsearch }}
       e2e-rendered: ${{ steps.reached.outputs.e2e-rendered }}
       e2e-dashboard: ${{ steps.reached.outputs.e2e-dashboard }}
       e2e-ratelimit: ${{ steps.reached.outputs.e2e-ratelimit }}
@@ -377,6 +378,25 @@ jobs:
         with:
           go-version-file: go.mod
       - run: test/e2e/loki.sh
+
+  e2e-elasticsearch:
+    # Grafana's rules on a real Elasticsearch and OpenSearch, replayed by
+    # searching them through a real Grafana, and set beside what it fired.
+    # Not a required check: it pulls images and plugins, and documents must
+    # go in for some minutes first.
+    name: Elasticsearch and OpenSearch on real servers
+    needs: changes
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.outputs.e2e-elasticsearch == 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: test/e2e/elasticsearch.sh
 
   e2e-rendered:
     # Rules a chart renders, kept in a real Gitea, replayed against a real
