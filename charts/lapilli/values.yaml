@@ -1184,7 +1184,10 @@ serve:
       # RULES_PATHS are required, then the host's repository (GITHUB_REPO,
       # GITLAB_PROJECT, ...), API and login, BASE, EXPECT_FILE, and for
       # rendered rules RENDER with RENDER_VALUES or RENDER_PATCHES (image then
-      # has lapilli, and helm or kubectl, too). The tokens' files, LAPILLI_URL
+      # has lapilli, and helm or kubectl, too). host is github, gitlab,
+      # bitbucket, bitbucket-dc, gitea, azure-devops or gerrit; Data Center's
+      # settings are BITBUCKET_DC_*, Gerrit's GERRIT_* and GIT_EMAIL. The
+      # tokens' files, LAPILLI_URL
       # and git's own settings are the chart's.
       env: {}
       # A Secret holding the host's token, which opens the pull requests.

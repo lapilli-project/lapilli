@@ -217,8 +217,12 @@ func TestWorkflowReached(t *testing.T) {
 		{[]string{"test/e2e/backtest.sh"}, []string{"e2e-backtest"}},
 		{[]string{"test/e2e/backtest-jenkins.sh", "test/e2e/jenkins/plugins.txt"}, []string{"e2e-backtest-jenkins"}},
 		{[]string{"test/e2e/elasticsearch.sh"}, []string{"e2e-elasticsearch"}},
+		{[]string{"recipes/backtest/lib.sh"}, []string{"e2e-backtest", "e2e-backtest-jenkins", "e2e-gerrit"}},
+		{[]string{"recipes/backtest/gerrit.sh"}, []string{"e2e-gerrit"}},
+		{[]string{"test/e2e/gerrit.sh"}, []string{"e2e-gerrit"}},
 		{[]string{"recipes/versions/git.sh"}, []string{"e2e-rendered"}},
-		{[]string{"recipes/changes/lib.sh"}, []string{"e2e-changes"}},
+		{[]string{"recipes/changes/lib.sh"}, []string{"e2e-changes", "e2e-gerrit"}},
+		{[]string{"recipes/changes/gerrit.sh"}, []string{"e2e-gerrit"}},
 	} {
 		got, _ := reached(t, c.changed...)
 		slices.Sort(got)

@@ -37,7 +37,7 @@
 # shellcheck disable=SC2086 # a list of jobs, split into its ids
 set -euo pipefail
 
-lapilli="e2e e2e-replicas e2e-serve-lb e2e-service e2e-postgres e2e-signin e2e-changes e2e-backtest e2e-backtest-jenkins e2e-loki e2e-elasticsearch e2e-rendered e2e-dashboard e2e-ratelimit"
+lapilli="e2e e2e-replicas e2e-serve-lb e2e-service e2e-postgres e2e-signin e2e-changes e2e-backtest e2e-backtest-jenkins e2e-gerrit e2e-loki e2e-elasticsearch e2e-rendered e2e-dashboard e2e-ratelimit"
 e2es="$lapilli e2e-compat e2e-kubernetes e2e-rollouts e2e-routing"
 jobs="$e2es replaydiff"
 chart="e2e e2e-replicas e2e-serve-lb e2e-service e2e-rendered e2e-dashboard"
@@ -95,10 +95,15 @@ while IFS= read -r f || [ -n "$f" ]; do
     test/e2e/service.sh | test/e2e/service.yaml | test/e2e/browse.mjs | test/a11y/*) to e2e-service ;;
     test/e2e/postgres.sh) to e2e-postgres ;;
     test/e2e/signin.sh) to e2e-signin ;;
+    recipes/changes/gerrit.sh) to e2e-gerrit ;;
+    recipes/changes/lib.sh) to e2e-changes e2e-gerrit ;;
     test/e2e/changes.sh | recipes/changes/*) to e2e-changes ;;
     test/e2e/backtest.sh) to e2e-backtest ;;
+    test/e2e/gerrit.sh | recipes/backtest/gerrit.sh) to e2e-gerrit ;;
     # the Gitea and Prometheus both backtest tests run against, and the recipes
-    test/e2e/backtest-lib.sh | recipes/backtest/*) to e2e-backtest e2e-backtest-jenkins ;;
+    test/e2e/backtest-lib.sh) to e2e-backtest e2e-backtest-jenkins ;;
+    recipes/backtest/lib.sh | recipes/backtest/safe-path.sh) to e2e-backtest e2e-backtest-jenkins e2e-gerrit ;;
+    recipes/backtest/*) to e2e-backtest e2e-backtest-jenkins ;;
     test/e2e/backtest-jenkins.sh | test/e2e/jenkins/*) to e2e-backtest-jenkins ;;
     test/e2e/loki.sh) to e2e-loki ;;
     test/e2e/elasticsearch.sh) to e2e-elasticsearch ;;

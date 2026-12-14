@@ -19,7 +19,15 @@
 # Buildkite, CircleCI, AWS CodeBuild, TeamCity) may say some of the same
 # in variables of its own (runner_defaults, docs/design/runners.md).
 #
-# and may set status_commit, the pull request's head commit as its CI
+# and may define host_first, run once the helpers are there and PR,
+# host_api, KEY and STATUS are read, before the other settings are, to ask
+# the host what they default to (host_patient asks it, waiting out a 429);
+# and may set comment_max, the most bytes of a comment it takes (default
+# 65000), and host_edits=no, for a host that edits no comment, whose
+# edit_comment posts a new message instead, or, setting posted_none, none
+# and says why; and status_required=yes, for a host whose status or vote
+# anyone else's can stand in the way of, so that a pending or final one
+# refused fails the job whatever FAIL_ON_ERROR says. It may set status_commit, the pull request's head commit as its CI
 # says, and status_link, the job's page, for STATUS; and ci_branch, the
 # branch the pull request goes into as its CI says, ci_head, the pull
 # request's head commit as it says, and ci_merge, the commit its CI says
@@ -515,6 +523,25 @@ host() {
   fi
 }
 
+# host_patient METHOD URL [FILE]: host, which on a 429 (too many requests)
+# waits the seconds Retry-After gives, 2 where it gives none, 30 at most,
+# and asks once more.
+host_patient() {
+  patient=$(host "$@")
+  if [ "$patient" = 429 ]; then
+    after=$(awk 'tolower($1) == "retry-after:" { v = $2 } END { sub(/\r$/, "", v); print v }' "$tmp/headers")
+    case $after in
+      '' | *[!0-9]*) after=2 ;;
+      ???*) after=30 ;;
+    esac
+    [ "$after" -le 30 ] || after=30
+    say "the host answered 429, too many requests: asked again in ${after}s"
+    sleep "$after"
+    patient=$(host "$@")
+  fi
+  echo "$patient"
+}
+
 # ask_host METHOD URL [FILE]: the answer on stdout, its headers in
 # $tmp/headers.
 ask_host() {
@@ -718,6 +745,8 @@ case ${STATUS:-false} in
   false | 0 | '') status_on= ;;
   *) say "STATUS $STATUS: want true or false"; exit 1 ;;
 esac
+# What the host is asked before the settings below are read (host_first).
+! command -v host_first >/dev/null 2>&1 || host_first
 # The status's name: one a job, as the comment's KEY is. A status is a
 # commit's, of that name, not a pull request's: the same head opened again
 # as a pull request into a branch its author chose would set the status a
@@ -757,6 +786,7 @@ if [ -n "${ci_default:-}" ] && [ -n "${ci_into:-}" ] && [ "$ci_into" != "$ci_def
   esac
 fi
 status_url=
+status_refused=
 if [ -n "$status_on" ]; then
   if [ -n "${STATUS_SHA:-}" ] && ! full_hash "$STATUS_SHA"; then
     say "STATUS_SHA $STATUS_SHA: want the commit's full hash, in lowercase hex"
@@ -2045,7 +2075,7 @@ in_tree() {
       AWS_CONTAINER_AUTHORIZATION_TOKEN AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE
     env -u GITHUB_TOKEN_FILE -u GITLAB_TOKEN_FILE -u BITBUCKET_TOKEN_FILE -u AZURE_DEVOPS_TOKEN_FILE \
     -u GITHUB_STEP_SUMMARY -u GITHUB_OUTPUT -u GITHUB_ENV -u GITHUB_PATH -u GITHUB_STATE \
-    -u GITEA_TOKEN_FILE -u LAPILLI_INPUT_TOKEN -u LAPILLI_ID_TOKEN -u LAPILLI_SERVE_TOKEN_FILE -u GITHUB_TOKEN -u GH_TOKEN -u GITEA_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_TOKEN \
+    -u GITEA_TOKEN_FILE -u BITBUCKET_DC_TOKEN_FILE -u GERRIT_TOKEN_FILE -u LAPILLI_INPUT_TOKEN -u LAPILLI_ID_TOKEN -u LAPILLI_SERVE_TOKEN_FILE -u GITHUB_TOKEN -u GH_TOKEN -u GITEA_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_TOKEN \
     -u ACTIONS_ID_TOKEN_REQUEST_URL -u ACTIONS_RUNTIME_TOKEN -u CI_JOB_TOKEN -u CI_JOB_JWT -u CI_JOB_JWT_V1 -u CI_JOB_JWT_V2 \
     -u CI_REGISTRY_PASSWORD -u CI_DEPLOY_PASSWORD -u CI_REPOSITORY_URL -u CI_DEPENDENCY_PROXY_PASSWORD -u CI_BUILD_TOKEN \
     -u CIRCLE_OIDC_TOKEN -u CIRCLE_OIDC_TOKEN_V2 -u CIRCLE_OIDC_TOKEN_V3 -u BUILDKITE_AGENT_ACCESS_TOKEN \
@@ -3112,17 +3142,21 @@ nothing_changed() {
 
 # compose: the comment, in $tmp/comment.md: the marker; the report, if
 # lapilli wrote one; what went wrong, if anything did, in a fenced block.
-# Under the 65,536 characters GitHub takes, the least of the hosts: a
-# shorter log, or none, beside a long report; and a report too long even
-# so (lapilli's is 64,000 bytes at most, serve's isn't taken on trust) cut
-# to its first lines, within 60,000 bytes with the rest, saying so.
+# Under comment_max, by default 65,000 bytes, within the 65,536 characters
+# GitHub takes: a shorter log, or none, beside a long report; and a report
+# too long even so (lapilli's is 64,000 bytes at most, serve's isn't taken
+# on trust) cut to its first lines, within twelve thirteenths of it (60,000
+# bytes) with the rest, saying so.
 compose() {
+  case ${comment_max:-} in '' | *[!0-9]*) comment_max=65000 ;; esac
   for logged_bytes in 4000 1000 0; do
     comment "$tmp/report.md" "$logged_bytes"
-    [ "$(wc -c <"$tmp/comment.md")" -gt 65000 ] || return 0
+    [ "$(wc -c <"$tmp/comment.md")" -gt "$comment_max" ] || return 0
   done
   comment /dev/null 0
-  room=$((60000 - 200 - $(wc -c <"$tmp/comment.md")))
+  # A thirteenth under the most: 60000 of 65000.
+  cut_to=$((comment_max - comment_max / 13))
+  room=$((cut_to - 200 - $(wc -c <"$tmp/comment.md")))
   # Whole lines, a <details> left open closed: each line is one lapilli
   # writes, or one in place of what serve wrote that it doesn't.
   LC_ALL=C awk -v room="$room" '
@@ -3130,7 +3164,7 @@ compose() {
     /^<details>/ { open = 1 }
     $0 == "</details>" { open = 0 }
     END { if (open) printf "\n</details>\n" }' "$tmp/report.md" >"$tmp/report.cut"
-  printf '\n**Cut short** by the recipe, to keep the comment under 60000 bytes: the rest of the report isn'"'"'t shown.\n' >>"$tmp/report.cut"
+  printf '\n**Cut short** by the recipe, to keep the comment under %s bytes: the rest of the report isn'"'"'t shown.\n' "$cut_to" >>"$tmp/report.cut"
   comment "$tmp/report.cut" 0
 }
 
@@ -3184,7 +3218,11 @@ post() {
   fi
   if [ -n "$id" ]; then
     edit_comment "$id" "$tmp/comment.md" || return 1
-    say "updated comment $id on pull request $PR"
+    if [ "${host_edits:-}" != no ]; then
+      say "updated comment $id on pull request $PR"
+    elif [ -z "${posted_none:-}" ]; then
+      say "posted a new message on pull request $PR"
+    fi
   else
     post_comment "$tmp/comment.md" || return 1
     say "commented on pull request $PR"
@@ -3307,7 +3345,12 @@ main() {
       why="backtested: $(summary changed) changed, $(summary added) added, $(summary removed) taken away"
     fi
   fi
-  if ! status "$rc" "$why" && [ -n "$strict" ]; then
+  # A host whose status is the gate (status_required): the pending one
+  # refused, the end is no success.
+  if [ "$rc" = 0 ] && [ -n "${status_required:-}" ] && [ -n "$status_refused" ]; then
+    rc=1 why="the pending status was refused: the job's log says why"
+  fi
+  if ! status "$rc" "$why" && [ -n "$strict${status_required:-}" ]; then
     rc=1
   fi
   exit "$rc"
@@ -3379,6 +3422,7 @@ status_start() {
   if post_status pending "the backtest is running"; then
     say "set the commit status $status_context on $status_sha: pending, until the backtest ends"
   else
+    status_refused=1
     say "the commit status $status_context couldn't be set pending on $status_sha: the job's end sets it all the same"
   fi
 }

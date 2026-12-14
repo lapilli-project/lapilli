@@ -638,7 +638,9 @@ func TestAddWhatItSays(t *testing.T) {
 		}
 	}
 	for p, want := range map[string]bool{"alerts/shop.yaml": false, "alerts/.github/x.yaml": true, "cloudbuild.yaml": true, "a/.gitlab-ci.yml": true,
-		"Jenkinsfile.yaml": true, "x/package.json": true, "run.sh": true, "rules/shop.rules": false} {
+		"Jenkinsfile.yaml": true, "x/package.json": true, "run.sh": true, "rules/shop.rules": false,
+		"zuul.yaml": true, "a/.Zuul.yaml": true, "zuul.d/jobs.yaml": true, "x/.zuul.d/a.yaml": true, "bamboo-specs/bamboo.yml": true,
+		"alerts/zuul.rules": false} {
 		if ciPath(p) != want {
 			t.Errorf("%s: %v", p, !want)
 		}
