@@ -277,6 +277,9 @@
   further in a copy of the whole expression: one at the 8,192-byte bound of
   a math expression, comparing 1,365 values, made about 10 GB of garbage for
   one such rule. They are set in one pass, at about 4 MB.
+- **A Grafana classic-conditions step with many conditions took time growing
+  with the square of their number** (affected: 0.26.0 through 0.76.1). Each
+  query a condition reads was looked for among all found before it.
 
 ## [0.76.1] - 2026-12-14
 
