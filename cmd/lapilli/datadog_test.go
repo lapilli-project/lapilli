@@ -25,6 +25,8 @@ type ddStand struct {
 	from, until time.Time // high
 	posts, gets int
 	hosts       []string
+	// high is the value from from to until; 9 when 0.
+	high float64
 }
 
 func (d *ddStand) RoundTrip(r *http.Request) (*http.Response, error) {
@@ -53,7 +55,9 @@ func (d *ddStand) RoundTrip(r *http.Request) (*http.Response, error) {
 	for t := a.From; t < a.To; t += a.Interval {
 		v := 1.0
 		if at := time.UnixMilli(t); !at.Before(d.from) && at.Before(d.until) {
-			v = 9
+			if v = d.high; v == 0 {
+				v = 9
+			}
 		}
 		times, values = append(times, t), append(values, v)
 	}
@@ -127,6 +131,22 @@ func TestDatadogVerdict(t *testing.T) {
 	code, out, errs = ddRun(t, d, append(ddKeys(t), "--rules", rules, "--compare", changed, "--incidents", inc)...)
 	if code != 0 || !strings.Contains(out, "Checkout latency") || strings.Contains(out, "Nothing that decides") || d.posts != 2 {
 		t.Errorf("exit %d, %d posts\n%s%s", code, d.posts, out, errs)
+	}
+}
+
+// A monitor an incident came close to is a near miss, and a change to its
+// threshold is swept beside the comparison.
+func TestDatadogNearAndSweepChanged(t *testing.T) {
+	rules := write(t, "monitors.json", ddMonitors)
+	inc := write(t, "incidents.yaml", "incidents:\n  - {id: INC-1, title: Slow, start: \"2026-11-01T02:10:00Z\", end: \"2026-11-01T02:50:00Z\"}\n")
+	code, out, errs := ddRun(t, &ddStand{high: 4.5}, append(ddKeys(t), "--rules", rules, "--incidents", inc)...)
+	if code != 0 || !strings.Contains(out, "4.5") || !strings.Contains(out, "Checkout latency") {
+		t.Errorf("near miss: exit %d\n%s%s", code, out, errs)
+	}
+	changed := write(t, "changed.json", strings.ReplaceAll(strings.ReplaceAll(ddMonitors, "> 5", "> 10"), `"critical": 5`, `"critical": 10`))
+	code, out, errs = ddRun(t, &ddStand{}, append(ddKeys(t), "--rules", rules, "--compare", changed, "--incidents", inc, "--sweep-changed")...)
+	if code != 0 || !strings.Contains(out, "Checkout latency") || !strings.Contains(out, "← the change") || !strings.Contains(out, "← before the change") {
+		t.Errorf("sweep changed: exit %d\n%s%s", code, out, errs)
 	}
 }
 
