@@ -90,7 +90,8 @@ with `GRAFANA_ALERTS`, starting and ending at the same evaluation
 
 ## Public rule sets
 
-The replay is checked in CI, on each pull request, on the rules people run:
+The replay is checked in CI, on each pull request that changes it, on the
+rules people run:
 the monitoring mixins of Kubernetes, node-exporter, Prometheus,
 Alertmanager, etcd, CoreDNS, Loki and Mimir, and
 awesome-prometheus-alerts ([test/rulesets](../test/rulesets/README.md), at

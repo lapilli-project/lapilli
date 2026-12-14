@@ -1,13 +1,17 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"go.yaml.in/yaml/v3"
 )
@@ -27,10 +31,14 @@ type ciWorkflow struct {
 				OS []string `yaml:"os"`
 			} `yaml:"matrix"`
 		} `yaml:"strategy"`
-		Steps []struct {
-			Run string `yaml:"run"`
-		} `yaml:"steps"`
+		Steps   []ciStep          `yaml:"steps"`
+		Timeout int               `yaml:"timeout-minutes"`
+		Env     map[string]string `yaml:"env"`
 	} `yaml:"jobs"`
+}
+
+type ciStep struct {
+	Run string `yaml:"run"`
 }
 
 func readCI(t *testing.T) ciWorkflow {
@@ -71,8 +79,8 @@ func reached(t *testing.T, changed ...string) (reach, all []string) {
 
 // On main, on the schedule and when asked, every job of CI runs, but the
 // fuzzing (fuzz weekly and when asked, fuzz-changes on a pull request); on a
-// pull request, an end-to-end job runs when the changes reach it
-// (test/e2e/reached.sh), and the run is cancelled by the pull request's
+// pull request, an end-to-end job, and replaydiff, runs when the changes
+// reach it (test/e2e/reached.sh), and the run is cancelled by the pull request's
 // next push, no other run by anything. The checks the branch ruleset
 // requires run on every pull request, by their names.
 func TestWorkflowMainRunsEverything(t *testing.T) {
@@ -102,11 +110,8 @@ func TestWorkflowMainRunsEverything(t *testing.T) {
 	slices.Sort(all)
 	var e2e, filtered []string
 	for id, j := range w.Jobs {
-		for _, s := range j.Steps {
-			if strings.HasPrefix(s.Run, "test/e2e/") {
-				e2e = append(e2e, id)
-				break
-			}
+		if id == "replaydiff" || slices.ContainsFunc(j.Steps, func(s ciStep) bool { return strings.HasPrefix(s.Run, "test/e2e/") }) {
+			e2e = append(e2e, id)
 		}
 		switch {
 		case j.If == "":
@@ -146,9 +151,12 @@ func TestWorkflowReached(t *testing.T) {
 	_, all := reached(t)
 	slices.Sort(all)
 	lapilli := slices.DeleteFunc(slices.Clone(all), func(j string) bool {
-		return j == "e2e-compat" || j == "e2e-kubernetes" || j == "e2e-rollouts" || j == "e2e-routing"
+		return j == "e2e-compat" || j == "e2e-kubernetes" || j == "e2e-rollouts" || j == "e2e-routing" || j == "replaydiff"
 	})
-	checks := slices.DeleteFunc(slices.Clone(all), func(j string) bool { return j == "e2e-compat" })
+	// Every end-to-end job, without replaydiff.
+	e2es := slices.DeleteFunc(slices.Clone(all), func(j string) bool { return j == "replaydiff" })
+	checks := slices.DeleteFunc(slices.Clone(e2es), func(j string) bool { return j == "e2e-compat" })
+	fires := slices.DeleteFunc(slices.Clone(all), func(j string) bool { return j == "e2e-compat" })
 	replays := slices.DeleteFunc(slices.Clone(all), func(j string) bool { return j == "e2e-rollouts" })
 	reads := append(slices.Clone(lapilli), "e2e-rollouts")
 	slices.Sort(reads)
@@ -166,10 +174,14 @@ func TestWorkflowReached(t *testing.T) {
 		{[]string{"internal/replay/replay_test.go", "internal/source/testdata/a.json"}, nil},
 		{[]string{"internal/serve/web.go"}, lapilli},
 		{[]string{"internal/serve/templates/rules.html"}, lapilli},
-		{[]string{"cmd/lapilli/verdict.go", "cmd/lapilli/check.go", "internal/verdict/check.go", "internal/firing/firing.go"}, checks},
+		{[]string{"cmd/lapilli/verdict.go", "cmd/lapilli/check.go", "internal/verdict/check.go"}, checks},
+		{[]string{"internal/firing/firing.go"}, fires},
 		{[]string{"cmd/lapilli/serve.go"}, lapilli},
 		{[]string{"internal/replay/replay.go", "internal/rules/rules.go"}, replays},
 		{[]string{"internal/prom/prom.go", "internal/source/source.go"}, all},
+		{[]string{"internal/source/source.go"}, e2es},
+		{[]string{"test/replaydiff/generate.go", "test/replaydiff/replay_test.go", "test/replaydiff/rules/made-up.yml", "test/replaydiff/go.mod", "test/rulesets/sources.txt"}, []string{"replaydiff"}},
+		{[]string{"test/replaydiff/README.md", "test/rulesets/README.md"}, nil},
 		{[]string{"internal/response/rollouts.go", "cmd/lapilli/responses.go"}, reads},
 		{[]string{"test/e2e/rollouts.sh"}, []string{"e2e-rollouts"}},
 		{[]string{"internal/routing/run.go", "internal/content/routing.go", "cmd/lapilli/notifications.go"}, routes},
@@ -198,5 +210,47 @@ func TestWorkflowReached(t *testing.T) {
 		if !reflect.DeepEqual(got, c.want) && (len(got) > 0 || len(c.want) > 0) {
 			t.Errorf("%v reaches %v, want %v", c.changed, got, c.want)
 		}
+	}
+}
+
+// The replaydiff job runs promtool of the Prometheus release whose library
+// test/replaydiff requires, 3.X.Y as v0.3XX.Y, and has longer than its
+// test steps may take.
+func TestWorkflowReplaydiff(t *testing.T) {
+	parallel(t)
+	j, ok := readCI(t).Jobs["replaydiff"]
+	if !ok {
+		t.Fatal("no replaydiff job")
+	}
+	mod, err := os.ReadFile(filepath.Join("..", "..", "test", "replaydiff", "go.mod"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := regexp.MustCompile(`(?m)^\s*(?:require )?github\.com/prometheus/prometheus v0\.3(\d\d)\.(\d+)$`).FindSubmatch(mod)
+	if m == nil {
+		t.Fatal("test/replaydiff/go.mod: no release of github.com/prometheus/prometheus required")
+	}
+	minor, err := strconv.Atoi(string(m[1]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := j.Env["PROMETHEUS_VERSION"], fmt.Sprintf("3.%d.%s", minor, m[2]); got != want {
+		t.Errorf("ci.yml runs promtool %s, test/replaydiff requires the library of %s", got, want)
+	}
+	var steps time.Duration
+	for _, s := range j.Steps {
+		if m := regexp.MustCompile(`go test .*-timeout (\S+)`).FindStringSubmatch(s.Run); m != nil {
+			d, err := time.ParseDuration(m[1])
+			if err != nil {
+				t.Fatal(err)
+			}
+			steps += d
+		}
+	}
+	if steps == 0 || time.Duration(j.Timeout)*time.Minute <= steps {
+		t.Errorf("the job times out after %dm, its test steps after %s", j.Timeout, steps)
+	}
+	if strings.Contains(j.Env["GOFLAGS"], "-mod=mod") {
+		t.Error("-mod=mod would change go.mod without saying so")
 	}
 }

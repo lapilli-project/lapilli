@@ -158,7 +158,7 @@ monitoring mixins and awesome-prometheus-alerts, pinned in `test/rulesets`:
 their expressions against Prometheus's parser, their files through the rule
 reader, and their alerting rules replayed over made-up series beside what
 `promtool test rules` fires over the same (`test/replaydiff`, on each pull
-request), which found a `for` between two evaluations replayed otherwise than
+request that changes the replay, and weekly with Prometheus's latest release), which found a `for` between two evaluations replayed otherwise than
 Prometheus evaluates it ([docs/design/states.md](docs/design/states.md), 13). What stays on the replay's steps, not refused:
 a step under a second and an offset Grafana fails the query on, for one kind
 (a reduce in `dropNN` mode is on points too); and a rule past a bound, on one evaluation's math
