@@ -66,19 +66,8 @@ func Sweep(ctx context.Context, h History, r rules.Rule, b *rules.Bound, numbers
 	}
 	// Each "for" is replayed as Run replays it: from where its own look-back
 	// ends.
-	type look struct {
-		d  time.Duration
-		st stint
-		lo time.Time
-	}
-	looks := make([]look, len(fors))
-	for i, d := range fors {
-		st, _ := asRun(r, from, to, step, d)
-		lo, _ := st.span(step)
-		looks[i] = look{d: d, st: st, lo: lo}
-	}
-	start := slices.MinFunc(looks, func(a, b look) int { return a.lo.Compare(b.lo) }).lo
-	series, err := Condition(ctx, h, ask, start, to, step)
+	looks := looksBack(r, fors, from, to, step)
+	series, err := Condition(ctx, h, ask, earliest(looks), to, step)
 	if err != nil {
 		return err
 	}
@@ -100,19 +89,7 @@ func Sweep(ctx context.Context, h History, r rules.Rule, b *rules.Bound, numbers
 			held = holding(series, *b, n)
 		}
 		for _, l := range looks {
-			// What Run asks for: from this "for"'s own look-back, a
-			// placed group's evaluations that much later.
-			cut := l.lo
-			if off, ok := placed(rn, step); ok {
-				cut = cut.Add(off)
-			}
-			rd := rn
-			rd.For = l.d
-			st := l.st
-			st.Rule = rd
-			run := []stint{st}
-			fs := fire(rd, since(held, cut), step, fireAt(run, step), to)
-			yield(SweepKey{n, l.d}, st.trim(fs, step))
+			yield(SweepKey{n, l.d}, l.fire(rn, held, step, to))
 		}
 	}
 	return nil

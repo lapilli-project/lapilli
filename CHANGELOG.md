@@ -17,6 +17,15 @@ awesome-prometheus-alerts, beside Prometheus's parser and its own ruler.
     the rule's evaluations stay on the steps: they fell between them (half a
     minute off, for a `for` of 30s), and a firing could start or end there.
 
+- An alert that fired before the period and that `keep_firing_for` alone
+  holds when it starts is replayed as firing from its start (since 0.5.0;
+  it was left out). In `lapilli serve`, an alert recorded as still on that
+  only `keep_firing_for` held where a replay started was ended there.
+- In a group evaluated less often than the replay steps, a `for` and
+  `keep_firing_for` are looked back for in the group's evaluations (since
+  0.5.0): an alert firing before the period was reported from one or two
+  intervals into it.
+
 ### Added
 
 - CI replays the alerting rules of widely used public rule sets (the

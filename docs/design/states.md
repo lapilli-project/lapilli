@@ -2193,3 +2193,16 @@ since 0.15.0, which added it to the look-back); found by replaying public rule s
 awesome-prometheus-alerts' `PostgresqlReplicationLag`, `for: 30s`, was
 alerted otherwise than by Prometheus's ruler. A group placed within its
 interval (section 5) keeps its place.
+
+The look-back before the period is of evaluations too: a `for` and a
+`keep_firing_for` are each rounded up to the group's interval where that is
+longer than the step, and where the period starts between two evaluations,
+the look-back starts from the one before it (before: rounded to steps, so an
+alert firing before the period was seen from intervals into it). And the
+period's start doesn't decide whether an alert had fired: a `for` met, and a
+`keep_firing_for` held, are worked out at the evaluations themselves, those
+before the period's too, and only the start reported is moved to the
+period's (`trim`). Before, a firing couldn't start before the period, so one
+whose condition had already stopped, held by `keep_firing_for`, never
+started at all. Across versions of a rule, the `for` that counts is that of
+the version in effect at the evaluation the alert would fire at.
