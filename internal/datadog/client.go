@@ -100,12 +100,10 @@ func New(o Options) (*Client, error) {
 	if c.now == nil {
 		c.now = time.Now
 	}
-	transport := o.Transport
-	if transport == nil {
-		transport = egress.Wrap(nil)
-	}
 	h := &http.Client{
-		Transport: &limits{c, transport},
+		// Wrapped outermost, so that a guard set for the process sees each
+		// request first.
+		Transport: egress.Wrap(&limits{c, o.Transport}),
 		Timeout:   5 * time.Minute,
 		// Keys go to the host given and nowhere else.
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
@@ -124,7 +122,11 @@ type limits struct {
 }
 
 func (l *limits) RoundTrip(req *http.Request) (*http.Response, error) {
-	resp, err := l.base.RoundTrip(req)
+	base := l.base
+	if base == nil {
+		base = http.DefaultTransport
+	}
+	resp, err := base.RoundTrip(req)
 	if err != nil {
 		return resp, err
 	}
