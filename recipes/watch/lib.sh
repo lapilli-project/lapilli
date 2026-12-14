@@ -278,7 +278,7 @@ while [ "$i" -lt "$entries" ]; do
   # configuration's order or addresses having changed: then it is removed.
   identity="$(clone_url "$i") $(cat "$e/id") $(cat "$e/key")"
   if [ "$identity" != "$(cat "$e/identity" 2>/dev/null)" ]; then
-    rm -rf "$e/state" "$e/repo.git" "$e/hashes" "$e"/page* "$e/list" "$e/complete" "$e/counts"
+    rm -rf "$e/state" "$e/repo.git" "$e"/page* "$e/list" "$e/complete" "$e/counts"
     mkdir -p "$e/state"
     printf '%s\n' "$identity" >"$e/identity"
   fi

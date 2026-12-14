@@ -1169,6 +1169,9 @@ An attacker's review of steps 1 and 2 changed these:
   names the repository itself as its head's. Such a one is left out as a
   fork's, and a head is fetched only when it is the tip of a branch of the
   repository.
+- Bitbucket: the list's 12-digit hashes are no identity, as two commits can
+  share them. No full hash is kept against a short one; each round takes each
+  head from its source branch, which costs a request a pull request a round.
 
 ## Questions for the maintainer
 

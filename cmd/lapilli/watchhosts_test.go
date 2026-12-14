@@ -109,7 +109,7 @@ func (h *hostStand) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				from = "{0d0d0d0d-0000-4000-8000-000000000099}"
 			}
 			pulls = append(pulls, map[string]any{"id": p.number, "draft": p.draft, "title": "Title $(id)",
-				"source":      map[string]any{"commit": map[string]any{"hash": p.head[:12]}, "branch": map[string]any{"name": "pr"}, "repository": map[string]any{"uuid": from}},
+				"source":      map[string]any{"commit": map[string]any{"hash": p.head[:12]}, "branch": map[string]any{"name": src}, "repository": map[string]any{"uuid": from}},
 				"destination": map[string]any{"branch": map[string]any{"name": p.base}, "repository": map[string]any{"uuid": bitbucketRepoID}}})
 		case "azure":
 			v := map[string]any{"pullRequestId": p.number, "isDraft": p.draft, "title": "Title $(id)", "sourceRefName": "refs/heads/pr",
@@ -160,18 +160,14 @@ func (h *hostStand) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			h.t.Errorf("bitbucket: the pulls listed as %s", r.URL)
 		}
 		reply(map[string]any{"values": pulls})
-	case r.Method == http.MethodGet && kind == "bitbucket" && strings.HasPrefix(path, "/repositories/ws/repo/commit/"):
-		short := strings.TrimPrefix(path, "/repositories/ws/repo/commit/")
-		for _, p := range h.pulls {
-			if len(short) == 12 && strings.HasPrefix(p.head, short) && p.head != h.gone {
-				reply(map[string]any{"hash": p.head})
-				return
-			}
+	case r.Method == http.MethodGet && kind == "bitbucket" && strings.HasPrefix(path, "/repositories/ws/repo/refs/branches/"):
+		name := strings.TrimPrefix(path, "/repositories/ws/repo/refs/branches/")
+		tip, ok := h.branches[name]
+		if !ok {
+			http.NotFound(w, r)
+			return
 		}
-		if !strings.HasPrefix(h.gone, short) {
-			h.t.Errorf("bitbucket: the commit %s asked", short)
-		}
-		http.NotFound(w, r)
+		reply(map[string]any{"name": name, "target": map[string]any{"hash": tip}})
 	case r.Method == http.MethodGet && kind == "gitea" && strings.HasPrefix(path, "/repos/o/r/branches/"):
 		name := strings.TrimPrefix(path, "/repos/o/r/branches/")
 		tip, ok := h.branches[name]
@@ -542,26 +538,39 @@ func TestWatchBitbucketRecord(t *testing.T) {
 	})
 }
 
-// A pull request whose commit Bitbucket no longer has is left out, and the
-// others are backtested all the same.
-func TestWatchBitbucketCommitGone(t *testing.T) {
+// A pull request whose source branch is gone is left out, and the others
+// are backtested all the same.
+func TestWatchBitbucketBranchGone(t *testing.T) {
 	parallel(t)
-	var k watchHostKind
-	for _, x := range watchHostKinds {
-		if x.kind == "bitbucket" {
-			k = x
-		}
-	}
-	w, stand := newHostWatch(t, k)
+	w, stand := newHostWatch(t, watchHostKindOf("bitbucket"))
 	stand.set(func() {
 		gone := stand.pulls[0]
-		gone.number, gone.head = 8, strings.Repeat("ab", 20)
-		stand.gone = gone.head
+		gone.number, gone.head, gone.src = 8, strings.Repeat("ab", 20), "gone"
 		stand.pulls = append([]watchPull{gone}, stand.pulls...)
 	})
-	out := w.runHost(k)
-	if posts, _, _ := w.srv.counts(); posts != 1 || !strings.Contains(out, "has no commit abababababab") {
+	out := w.runHost(watchHostKindOf("bitbucket"))
+	if posts, _, _ := w.srv.counts(); posts != 1 || !strings.Contains(out, "no branch of pull request 8") {
 		t.Errorf("serve was sent %d, statuses %v\n%s", posts, stand.all(), out)
+	}
+}
+
+// Bitbucket's list abbreviates a head to 12 digits, which two commits can
+// share: a head is what its source branch is at each round, never what the
+// same digits were once, so one force-pushed over a head that is done is
+// taken as new.
+func TestWatchBitbucketSameShortHash(t *testing.T) {
+	parallel(t)
+	w, stand := newHostWatch(t, watchHostKindOf("bitbucket"))
+	w.runHost(watchHostKindOf("bitbucket"))
+	other := w.head[:12] + strings.Repeat("0", 28)
+	stand.set(func() {
+		stand.pulls[0].head = other
+		stand.branches["pr"] = other
+	})
+	before := w.git.count()
+	out := w.runHost(watchHostKindOf("bitbucket"))
+	if w.git.count() == before || !strings.Contains(out, "moved since the list") {
+		t.Errorf("git %d more: the new head taken for the old\n%s", w.git.count()-before, out)
 	}
 }
 

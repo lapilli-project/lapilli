@@ -138,8 +138,13 @@ account as `{UUID}`: the backtest script finds its comment by it, and
 without it posts a new one each run. The first run's log says it (`posted as
 {...}`). `repository` is `WORKSPACE/REPO`, and `id` its UUID in braces
 (`GET /2.0/repositories/WORKSPACE/REPO`, `uuid`). `POLL` is `300` by
-default. The list's commits are abbreviated, so each is asked for whole,
-once.
+default.
+
+The list abbreviates each head to 12 digits, which two commits can share, so
+each round the watch asks for every open pull request's source branch and
+takes its commit, one request a pull request besides the list's. Bitbucket
+allows about 1,000 requests an hour: with many open pull requests, raise
+`POLL` (20 open pull requests at `300s` are 250 an hour).
 
 **The watch never reads a status of Bitbucket's.** A Bitbucket commit status
 names no one who set it, so the watch can't tell its own from another's. What

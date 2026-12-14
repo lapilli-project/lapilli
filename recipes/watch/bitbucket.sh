@@ -69,37 +69,40 @@ host_repo() {
 }
 
 list_url() { printf '%s/repositories/%s/pullrequests?state=OPEN&sort=updated_on&pagelen=50&page=%s' "$api" "$name" "$1"; }
-# The list's commits are abbreviated: each of a pull request's from the
-# repository itself is asked for whole, once. A fork's is never asked for,
-# and never fetched.
+# The list's commits are abbreviated to 12 digits, which two commits can
+# share: each head is asked for whole each round, from the source branch of
+# each pull request of the repository itself, and none is remembered by its
+# short hash. A fork's is never asked for, and never fetched.
 page_fix() {
-  mkdir -p "$e/hashes"
-  : >"$work/map"
-  for short in $(jq -r --arg rid "$rid" '.values[]? | objects
+  jq -r --arg rid "$rid" '.values[]? | objects
     | select((.source.repository | if type == "object" then .uuid else null end) == $rid)
-    | .source.commit.hash? | strings | select(test("\\A[0-9a-f]{7,39}\\z"))' "$1" 2>/dev/null | sort -u); do
-    full=$(cat "$e/hashes/$short" 2>/dev/null) || full=
-    if [ -z "$full" ]; then
-      request GET "$api/repositories/$name/commit/$short"
-      case $code in
-      2??) ;;
-      # One pull request's commit gone leaves that one out, not the list.
-      404) say "repository $rid: Bitbucket has no commit $short: its pull request is left out"; continue ;;
-      *) say "repository $rid: Bitbucket didn't give the commit $short ($code): $(shown "$out")"; return 1 ;;
-      esac
-      full=$(jq -r --arg s "$short" '.hash | strings | select(test("\\A([0-9a-f]{40}|[0-9a-f]{64})\\z") and startswith($s))' "$out" 2>/dev/null) || full=
-      [ -n "$full" ] || { say "repository $rid: Bitbucket didn't give the commit $short whole"; return 1; }
-      printf '%s\n' "$full" >"$e/hashes/$short"
-    fi
-    printf '%s %s\n' "$short" "$full" >>"$work/map"
-  done
+    | [.id, (.source.commit.hash? // ""), (.source.branch.name? // "")]
+    | select((.[0] | type == "number" and . == floor and . >= 1)
+      and (.[1] | type == "string" and test("\\A[0-9a-f]{7,64}\\z"))
+      and (.[2] | type == "string" and length <= 255 and test("\\A[^[:space:][:cntrl:]\\\\~^:?*\\[]+\\z") and (test("\\.\\.") | not)))
+    | "\(.[0] | floor)\t\(.[1])\t\(.[2])"' "$1" >"$work/heads" 2>/dev/null ||
+    { say "repository $rid: Bitbucket's list of pull requests isn't as its reference has it"; return 1; }
+  : >"$work/map"
+  while IFS="$tab" read -r id short src; do
+    ref=$(printf '%s' "$src" | jq -sRr 'split("/") | map(@uri) | join("/")')
+    request GET "$api/repositories/$name/refs/branches/$ref"
+    case $code in
+    2??) ;;
+    # One branch gone leaves its pull request out, not the list.
+    404) say "repository $rid: Bitbucket has no branch of pull request $id: it is left out"; continue ;;
+    *) say "repository $rid: Bitbucket didn't give the branch of pull request $id ($code): $(shown "$out")"; return 1 ;;
+    esac
+    full=$(jq -r --arg s "$short" '.target.hash | strings | select(test("\\A([0-9a-f]{40}|[0-9a-f]{64})\\z") and startswith($s))' "$out" 2>/dev/null) || full=
+    [ -n "$full" ] || { say "repository $rid: the branch of pull request $id isn't at the commit the list gives: at a later round"; continue; }
+    printf '%s %s\n' "$id" "$full" >>"$work/map"
+  done <"$work/heads"
   jq --arg rid "$rid" --rawfile m "$work/map" '
     ($m | split("\n") | map(select(length > 0) | split(" ") | {(.[0]): .[1]}) | add // {}) as $full
     | if type == "object" and (.values | type) == "array" then .values |= map(
         if type != "object" or (.source | type) != "object" then .
         elif (.source.repository | if type == "object" then .uuid else null end) != $rid then .source.commit = {hash: ("0" * 40)}
-        elif (.source.commit | type) == "object" and (.source.commit.hash | type) == "string" then .source.commit.hash |= ($full[.] // .)
-        else . end)
+        else (.id | tostring) as $i | if $full[$i] != null then .source.commit = {hash: $full[$i]} else . end
+        end)
       else . end' "$1" >"$2" 2>/dev/null ||
     { say "repository $rid: Bitbucket's list of pull requests isn't as its reference has it"; return 1; }
 }
