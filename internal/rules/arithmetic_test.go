@@ -75,12 +75,18 @@ func TestByBounds(t *testing.T) {
 		{"(x > 1) * 100", "(x > 1) * 100", false, true},
 		{"x > 1 or on(job) y > 2", "x > 1 or on(job) y > 2", false, true},
 		{"x > 1 or on(job) up", "", false, false},
+		// A value under or nested under and is taken out too: the and's
+		// other side decides the condition, and says nothing of x.
+		{"(x > 1 or up) and z > 2", "(x > 1 or" + none + ") and z > 2", true, true},
+		{"z > 2 and (x > 1 or up)", "z > 2 and (x > 1 or" + none + ")", true, true},
+		{"(x > 1 or on(job) up) and z > 2", "", false, false},
 		{"(x > 1 or up) or on(job) y > 2", "", false, false},
 		{"up or vector(0)", "", false, false},
 		{"up unless x > 1", "", false, false},
 		{"sum(x > 1) or vector(0)", "", false, false},
 	} {
-		out, beside, ok := Rule{Name: "R", Expr: c.expr}.ByBounds()
+		out, stood, ok := Rule{Name: "R", Expr: c.expr}.ByBounds()
+		beside := len(stood) > 0
 		if ok != c.ok || ok && (out.Expr != c.want || beside != c.beside) {
 			t.Errorf("%s: %q %v %v, want %q %v %v", c.expr, out.Expr, beside, ok, c.want, c.beside, c.ok)
 		}
@@ -110,7 +116,8 @@ func TestByBounds(t *testing.T) {
 		{"($A > 1) - 1", "", false, false, nil},
 	} {
 		r := graph(c.math)
-		out, beside, ok := r.ByBounds()
+		out, stood, ok := r.ByBounds()
+		beside := len(stood) > 0
 		if ok != c.ok || beside != c.beside {
 			t.Errorf("math %s: %v %v, want %v %v", c.math, beside, ok, c.beside, c.ok)
 			continue
@@ -129,6 +136,26 @@ func TestByBounds(t *testing.T) {
 			t.Errorf("math %s: bounds %q, want %q", c.math, bounds, c.bounds)
 		}
 	}
+	// A value stands in for the bounds beside it, not for those the
+	// condition needs whatever it is.
+	for _, c := range []struct {
+		r     Rule
+		stood []int
+	}{
+		{Rule{Expr: "x > 1 or up"}, []int{0}},
+		{Rule{Expr: "(x > 1 or up) and z > 2"}, []int{0}},
+		{Rule{Expr: "((x > 1 and y > 1) or up) and z > 2"}, []int{0, 1}},
+		{Rule{Expr: "((x > 1 or up) or w > 3) and z > 2"}, []int{0, 1}},
+		{Rule{Expr: "((x > 1 or up) and z > 2) or w > 3"}, []int{0}},
+		{Rule{Expr: "(x > 1 or up) * (z > 2)"}, []int{0}},
+		{graph("($A > 1 || $B) && $C > 2"), []int{0}},
+		{graph("!(($A > 1 && $B) && $C > 2)"), []int{0, 1}},
+	} {
+		if _, stood, ok := c.r.ByBounds(); !ok || !reflect.DeepEqual(stood, c.stood) {
+			t.Errorf("%s%v: %v %v, want %v", c.r.Expr, c.r.Graph != nil, stood, ok, c.stood)
+		}
+	}
+
 	// A bound under ! set further moves the number it writes.
 	r := graph("!($A > 1)")
 	out := r.WithBound(r.Bounds()[0], 0.8)

@@ -2,6 +2,7 @@ package sse
 
 import (
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -146,19 +147,45 @@ func inside(e Expr) (child Expr, s step, ok bool) {
 	case binary:
 		switch x.op {
 		case "*":
-			if scales(x.r) {
+			if scales(x.r) && !scaled(x.l) {
 				return x.l, left, true
 			}
-			if scales(x.l) {
+			if scales(x.l) && !scaled(x.r) {
 				return x.r, right, true
 			}
 		case "/":
-			if scales(x.r) {
+			if scales(x.r) && !scaled(x.l) {
 				return x.l, left, true
 			}
 		}
 	}
 	return nil, 0, false
+}
+
+// scaled reports whether a node is already a scaling, under -x and abs(x)
+// or not. A scaling of one isn't walked through: two can come to 0 where
+// what they scale isn't (1e-200 twice is under the smallest float).
+func scaled(e Expr) bool {
+	for {
+		switch x := e.(type) {
+		case onNumbers:
+			e = x.e
+		case unaryOp:
+			if x.op != "-" {
+				return false
+			}
+			e = x.e
+		case call:
+			if x.name != "abs" {
+				return false
+			}
+			e = x.arg
+		case binary:
+			return x.op == "*" && (scales(x.l) || scales(x.r)) || x.op == "/" && scales(x.r)
+		default:
+			return false
+		}
+	}
 }
 
 // scales is a number, or its negation, finite and not zero.
@@ -217,22 +244,37 @@ func leaves(e Expr) []leaf {
 // comparison, under || or alone, decides it whatever the numbers, and so
 // does any other operator.
 func Decided(e Expr) bool {
-	_, beside, ok := narrowed(e, false)
-	return ok && !beside
+	_, stood, ok := Narrowed(e)
+	return ok && len(stood) == 0
 }
 
 // Narrowed is the condition as it holds by its comparisons alone, for a
 // replay to tell which firings held by them: a value beside them under ||
-// (under !, under &&) is made never to hold (beside is true then), each
-// comparison holds only where its value is a number (of NaN a comparison
-// gives NaN, which Grafana fires on), ! is pushed down to the comparisons,
-// and a scaling is left out. It holds nowhere the condition
-// doesn't. ok is false when no comparison of it holds it.
-func Narrowed(e Expr) (out Expr, beside, ok bool) {
-	return narrowed(e, false)
+// (under !, under &&) is made never to hold, each comparison holds only
+// where its value is a number (of NaN a comparison gives NaN, which Grafana
+// fires on), ! is pushed down to the comparisons, and a scaling is left out.
+// It holds nowhere the condition doesn't. stood are the comparisons, by
+// their place in Comparisons, a value made never to hold can stand in for:
+// those under an || one side of which holds with no comparison holding. ok
+// is false when no comparison of it holds it.
+func Narrowed(e Expr) (out Expr, stood []int, ok bool) {
+	var sides [][]step
+	out, _, ok = narrowed(e, false, nil, &sides)
+	if ok {
+		for i, l := range leaves(e) {
+			if slices.ContainsFunc(sides, func(p []step) bool { return len(l.path) >= len(p) && slices.Equal(l.path[:len(p)], p) }) {
+				stood = append(stood, i)
+			}
+		}
+	}
+	return out, stood, ok
 }
 
-func narrowed(e Expr, neg bool) (Expr, bool, bool) {
+// narrowed is Narrowed of the node at path, under an odd number of ! when
+// neg: free is that it can hold with no comparison holding, and sides gets
+// the paths of those a value stands in for.
+func narrowed(e Expr, neg bool, path []step, sides *[][]step) (out Expr, free, ok bool) {
+	down := func(s step) []step { return append(path[:len(path):len(path)], s) }
 	// never is a value made never to hold, keeping its series and its none.
 	never := func() Expr { return binary{op: "&&", l: number(0), r: e} }
 	// as is a value as it holds, not decided by a comparison.
@@ -253,12 +295,22 @@ func narrowed(e Expr, neg bool) (Expr, bool, bool) {
 		if neg {
 			op = map[string]string{"&&": "||", "||": "&&"}[op]
 		}
-		l, lb, lok := narrowed(b.l, neg)
-		r, rb, rok := narrowed(b.r, neg)
+		l, lf, lok := narrowed(b.l, neg, down(left), sides)
+		r, rf, rok := narrowed(b.r, neg, down(right), sides)
 		if !lok && !rok {
-			return never(), false, false
+			return never(), true, false
 		}
-		beside := lb || rb
+		free := lf && rf
+		if op == "||" {
+			if free = lf || rf; free {
+				if lok {
+					*sides = append(*sides, down(left))
+				}
+				if rok {
+					*sides = append(*sides, down(right))
+				}
+			}
+		}
 		for _, side := range []struct {
 			to *Expr
 			ok bool
@@ -272,28 +324,27 @@ func narrowed(e Expr, neg bool) (Expr, bool, bool) {
 				v = unaryOp{op: "!", e: v}
 			}
 			if op == "||" {
-				beside = true
 				v = binary{op: "&&", l: number(0), r: v}
 			}
 			*side.to = v
 		}
-		return binary{op: op, l: l, r: r}, beside, true
+		return binary{op: op, l: l, r: r}, free, true
 	}
 	if u, ok := e.(unaryOp); ok && u.op == "!" {
-		out, beside, ok := narrowed(u.e, !neg)
+		out, free, ok := narrowed(u.e, !neg, down(only), sides)
 		if !ok {
-			return as(), false, false
+			return as(), true, false
 		}
-		return out, beside, true
+		return out, free, true
 	}
-	if c, _, ok := inside(e); ok {
-		out, beside, ok := narrowed(c, neg)
+	if c, s, ok := inside(e); ok {
+		out, free, ok := narrowed(c, neg, down(s), sides)
 		if !ok {
-			return as(), false, false
+			return as(), true, false
 		}
-		return out, beside, true
+		return out, free, true
 	}
-	return as(), false, false
+	return as(), true, false
 }
 
 // Whole reports whether a condition is one comparison, under ! or scaled or

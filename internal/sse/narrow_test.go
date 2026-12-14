@@ -30,7 +30,8 @@ func TestNarrowedHoldsWithin(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		n, beside, ok := Narrowed(e)
+		n, stood, ok := Narrowed(e)
+		beside := len(stood) > 0
 		if !ok {
 			t.Fatalf("%s: nothing", s)
 		}
@@ -52,5 +53,28 @@ func TestNarrowedHoldsWithin(t *testing.T) {
 	n, _, _ := Narrowed(e)
 	if !fires(e, math.NaN(), 0) || fires(n, math.NaN(), 0) {
 		t.Error("NaN")
+	}
+}
+
+// A scaling of a scaling can come to 0 where the comparison holds
+// (1e-200 twice is under the smallest float), so the comparison beneath
+// isn't read.
+func TestNarrowedScaledTwice(t *testing.T) {
+	for _, s := range []string{
+		"(($A > 1) * 1e-200) * 1e-200",
+		"-(($A > 1) / 1e200) / 1e200",
+		"abs(($A > 1) * 1e-200) * 1e-200",
+		"1e-200 * -(1e-200 * ($A > 1))",
+	} {
+		e, err := ParseMath(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n, _, ok := Narrowed(e); ok {
+			t.Errorf("%s: narrowed to %s", s, Format(n))
+		}
+		if Decided(e) || len(Comparisons(e)) != 0 {
+			t.Errorf("%s: decided %v, %v", s, Decided(e), Comparisons(e))
+		}
 	}
 }

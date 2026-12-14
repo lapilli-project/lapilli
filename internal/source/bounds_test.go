@@ -46,6 +46,9 @@ func (l levels) QueryRange(ctx context.Context, expr string, start, end time.Tim
 // or binds least, and and unless from the left; (x) * 100 holds as x does,
 // and vector(0) of every pod.
 func holds(expr string, v [2]float64) bool {
+	if i := strings.LastIndex(expr, ") and "); i > 0 && strings.HasPrefix(expr, "(") {
+		return holds(expr[1:i], v) && holds(expr[i+len(") and "):], v)
+	}
 	if in, ok := strings.CutSuffix(expr, ") * 100"); ok {
 		expr = strings.TrimPrefix(in, "(")
 	}
@@ -120,6 +123,7 @@ func TestUnrecordedBounds(t *testing.T) {
 		{"and with what isn't compared", "up == 1 and level > 1", levels{"a": {3, 0}, "b": {1.1, 0}}, 36, "> 1"},
 		{"or beside a value", "level > 1 or up == 1", levels{"a": {3, 20}, "b": {1.1, 20}}, 36, "> 1"},
 		{"or beside vector(0)", "level > 1 or vector(0)", levels{"a": {3, 0}, "b": {1.1, 0}}, 36, "> 1"},
+		{"or beside a value, under and", "(level > 1 or up == 1) and load > 10", levels{"a": {3, 20}, "b": {1.1, 20}}, 36, "level > 1, load > 10"},
 		{"under arithmetic", "(level > 1) * 100", levels{"a": {3, 0}, "b": {1.1, 0}}, 36, "> 1"},
 	} {
 		u := levelsWeek(t, c.l, c.expr)
@@ -127,10 +131,11 @@ func TestUnrecordedBounds(t *testing.T) {
 			t.Errorf("%s: %+v", c.name, u)
 			continue
 		}
-		if u.Beside != strings.HasPrefix(c.name, "or beside") {
+		if u.Beside != strings.HasPrefix(c.name, "or beside") || u.Beside != (u.BesideOf != "") {
 			t.Errorf("%s: beside %v", c.name, u.Beside)
 		}
-		if strings.Contains(u.Text(), "the others needn't have come close") != (u.Beside && c.clear < u.Firings) {
+		// The line names what the value stands in for, and no other bound.
+		if strings.Contains(u.Text(), "A value under or can stand in for level > 1: the other firings needn't have come close.") != (u.Beside && c.clear < u.Firings) {
 			t.Errorf("%s: %q", c.name, u.Text())
 		}
 		if strings.Contains(c.bound, ",") != (u.Bounds > 1) {

@@ -4301,8 +4301,8 @@
  "Firings: %d; %d caught something, %d caught nothing, %d not judged; precision %s. The span before: %d; %d, %d, %d; %s.": "発火 %d 件: 検知あり %d 件、検知なし %d 件、判定なし %d 件、適合率 %s。前の期間: %d 件、検知あり %d 件、検知なし %d 件、判定なし %d 件、%s。",
  "%s (1 firing, %d caught nothing, %d not judged)": "%s（発火 1 件、検知なし %d 件、判定なし %d 件）",
  "%s (%d firings, %d caught nothing, %d not judged)": "%s（発火 %d 件、検知なし %d 件、判定なし %d 件）",
-  "Its condition can hold without them, by a value beside them under or: the others needn't have come close.": "or の横にある値だけでも条件は成り立つため、残りは境界に近づいていないかもしれません。",
-  "Its for (%s) is as long as the %s one event can hold its condition, read through a %s range query, or longer: one event alone can never fire it; only events that keep coming for %s will.": "for（%s）が、イベント 1 回で条件が保たれる時間（%s、%s の範囲クエリで読み取り）と同じか、それより長いです。イベント 1 回だけでは決して発火せず、%s のあいだイベントが続いたときだけ発火します。",
-  "As proposed, its for (%s) is as long as the %s one event can hold its condition, read through a %s range query, or longer: one event alone could never fire it; only events that keep coming for %s would.": "提案どおりだと、for（%s）が、イベント 1 回で条件が保たれる時間（%s、%s の範囲クエリで読み取り）と同じか、それより長くなります。イベント 1 回だけでは決して発火せず、%s のあいだイベントが続いたときだけ発火するようになります。",
-  "One event can hold its condition for %s, read through a %s range query: with a \"for\" that long or longer, one event alone can never fire it.": "イベント 1 回で、このルールの条件は %s のあいだ保たれることがあります（%s の範囲クエリで読み取り）。\"for\" をそれと同じか、それより長くすると、イベント 1 回だけでは決して発火しません。"
+ "A value under or can stand in for %s: the other firings needn't have come close.": "or でつながった別の値が %s の代わりに条件を成り立たせることがあるため、残りの発火はしきい値に近づいていないかもしれません。",
+ "Its for (%s) is as long as the %s one event can hold its condition, read through a %s range query, or longer: one event alone can never fire it; only events that keep coming for %s will.": "for（%s）が、イベント 1 回で条件が保たれる時間（%s、%s の範囲クエリで読み取り）と同じか、それより長いです。イベント 1 回だけでは決して発火せず、%s のあいだイベントが続いたときだけ発火します。",
+ "As proposed, its for (%s) is as long as the %s one event can hold its condition, read through a %s range query, or longer: one event alone could never fire it; only events that keep coming for %s would.": "提案どおりだと、for（%s）が、イベント 1 回で条件が保たれる時間（%s、%s の範囲クエリで読み取り）と同じか、それより長くなります。イベント 1 回だけでは決して発火せず、%s のあいだイベントが続いたときだけ発火するようになります。",
+ "One event can hold its condition for %s, read through a %s range query: with a \"for\" that long or longer, one event alone can never fire it.": "イベント 1 回で、このルールの条件は %s のあいだ保たれることがあります（%s の範囲クエリで読み取り）。\"for\" をそれと同じか、それより長くすると、イベント 1 回だけでは決して発火しません。"
 }

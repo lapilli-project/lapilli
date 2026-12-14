@@ -255,9 +255,11 @@ edge: one bound, a range (`x > 1 and x < 5`), or comparisons joined by
 arithmetic too (`(x > 1) * 100`), in Grafana math under `!` or scaled
 (`!($A > 1)` is `$A <= 1`; `($A > 1) * 100`), not a bound of nothing, nor a
 range narrower than two fifths of its ends. Where a value beside them under
-`or` holds the condition without them (`rate(x[5m]) > 0.1 or vector(0)`), it
-is left out of that replay, so only the firings whose values went past are
-counted, and the line says the others needn't have come close. In Grafana
+`or` holds the condition, or a part of it, without them (`rate(x[5m]) > 0.1
+or vector(0)`, `(x > 1 or up) and z > 2`), it is left out of that replay, so
+only the firings whose values went past are counted, and the line names the
+bounds the value can stand in for, which the others needn't have come close
+to. In Grafana
 math a firing on NaN, which Grafana fires on, went past no bound
 (docs/design/serve.md, "With no record: which conditions"); and the alerts
 that fired most. Those happened; whether they mattered is for a

@@ -41,10 +41,11 @@ type Unrecorded struct {
 	Clear  *int   `json:"clear,omitempty"`
 	Bound  string `json:"bound,omitempty"`
 	Bounds int    `json:"bounds,omitempty"`
-	// Beside says the condition can hold without the bounds, by a value
-	// beside them under or: the firings not among Clear needn't have come
-	// close to any.
-	Beside bool `json:"beside,omitempty"`
+	// Beside is that a value under or can hold the condition, or a part of
+	// it, without the bounds BesideOf names, as compared: what didn't go
+	// well past needn't have come close to them.
+	Beside   bool   `json:"beside,omitempty"`
+	BesideOf string `json:"beside_of,omitempty"`
 	// TooMany says Clear is nil for there were more firings than are read
 	// to tell.
 	TooMany bool `json:"too_many,omitempty"`
@@ -195,8 +196,8 @@ func (u Unrecorded) textIn(say Say, labels bool) string {
 	default:
 		add(say("None stayed more than a fifth past its bound (%s) for all of its for.", Clean(u.Bound)))
 	}
-	if u.Beside && u.Clear != nil && *u.Clear < u.Firings {
-		add(say("Its condition can hold without them, by a value beside them under or: the others needn't have come close."))
+	if u.BesideOf != "" && u.Clear != nil && *u.Clear < u.Firings {
+		add(say("A value under or can stand in for %s: the other firings needn't have come close.", Clean(u.BesideOf)))
 	}
 	if u.DuringDeploys != nil && *u.DuringDeploys > 0 {
 		add(say("%d came during a deploy.", *u.DuringDeploys))

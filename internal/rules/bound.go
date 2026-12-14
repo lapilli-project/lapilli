@@ -213,39 +213,52 @@ func (r Rule) Compares(b Bound) string {
 
 // ByBounds is the rule as it holds by its Bounds alone, for a replay with
 // each set further to tell which of its firings held by them: a value that
-// would hold it whatever the numbers, beside them under or, is taken out
-// (beside is true then), and a Grafana math comparison holds only for a
-// number (sse.Narrowed). It holds for no alert the rule doesn't. ok is false
-// when no bound holds the rule, or that can't be told.
-func (r Rule) ByBounds() (out Rule, beside, ok bool) {
-	if r.BoundsDecide() && (r.Graph == nil || r.Graph.Steps[r.Graph.Cond].Math == nil) {
-		return r, false, true
+// would hold it, or a part of it, whatever the numbers there, beside them
+// under or, is taken out, and a Grafana math comparison holds only for a
+// number (sse.Narrowed). It holds for no alert the rule doesn't. stood are
+// the bounds (Bound.At) such a value can stand in for. ok is false when no
+// bound holds the rule, or that can't be told.
+func (r Rule) ByBounds() (out Rule, stood []int, ok bool) {
+	if r.Graph != nil && r.BoundsDecide() && r.Graph.Steps[r.Graph.Cond].Math == nil {
+		return r, nil, true
 	}
 	bs := r.Bounds()
 	if len(bs) == 0 {
-		return r, false, false
+		return r, nil, false
 	}
 	out = r
 	if r.Graph == nil {
-		if r.Logs != "" && !plainLogQL(r.Expr) || len(r.Expr) > maxExpr || len(comparisons(r.Expr)) != len(bs) {
-			return r, false, false
+		cs := comparisons(r.Expr)
+		if r.Logs != "" && !plainLogQL(r.Expr) || len(r.Expr) > maxExpr || len(cs) != len(bs) {
+			return r, nil, false
 		}
-		out.Expr, beside, ok = narrowed(r.Expr, 0)
-		return out, beside, ok
+		n := narrowing{}
+		expr, _, ok := n.narrowed(r.Expr, 0, 0)
+		if !ok || n.refused {
+			return r, nil, false
+		}
+		out.Expr = expr
+		for _, b := range bs {
+			at := cs[b.At].at
+			if slices.ContainsFunc(n.stood, func(s [2]int) bool { return s[0] <= at && at < s[1] }) {
+				stood = append(stood, b.At)
+			}
+		}
+		return out, stood, true
 	}
 	st, has := r.Graph.Steps[r.Graph.Cond]
 	if !has || st.Math == nil || len(sse.Comparisons(st.Math)) != len(bs) {
-		return r, false, false
+		return r, nil, false
 	}
-	e, beside, ok := sse.Narrowed(st.Math)
+	e, stood, ok := sse.Narrowed(st.Math)
 	if !ok {
-		return r, false, false
+		return r, nil, false
 	}
 	g := *r.Graph
 	g.Steps = maps.Clone(g.Steps)
 	g.Steps[g.Cond] = Step{Math: e}
 	out.Graph = &g
-	return out, beside, true
+	return out, stood, true
 }
 
 // decides is BoundsDecide of a PromQL expression, as operands reads it.

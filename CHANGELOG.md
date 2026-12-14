@@ -6,8 +6,9 @@ Added:
 - What a rule's firings were with no record is said of more conditions: a
   comparison under PromQL arithmetic (`(x > 1) * 100`), under `!` or scaled in
   Grafana math (`!($A > 1)`, `($A > 1) * 100`), and beside a value under `or`
-  (`rate(x[5m]) > 0.1 or vector(0)`), where the line says the other firings
-  needn't have come close (`beside` in the JSON).
+  (`rate(x[5m]) > 0.1 or vector(0)`), where the line names the bounds the value
+  can stand in for, which the other firings needn't have come close to
+  (`beside` and `beside_of` in the JSON; `beside` over MCP).
 - Near misses by value, and the numbers proposals and sweeps read, include
   a comparison under `!` or scaled in Grafana math, and one in brackets under
   PromQL arithmetic.
@@ -19,7 +20,11 @@ Added:
 
 Fixed:
 - A Grafana math rule's firing on NaN was counted as having gone well past
-  its bound, in what a rule's firings with no record were.
+  its bound, in what a rule's firings with no record were (0.76.0).
+- Of a PromQL condition with a value under `or` inside an `and`
+  (`(x > 1 or up) and z > 2`), firings the value held were counted as having
+  gone well past the bound beside it, in what a rule's firings with no record
+  were (0.70.0).
 
 ## [0.76.0] - 2026-12-12
 

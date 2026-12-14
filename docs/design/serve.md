@@ -379,18 +379,21 @@ edge. Said of:
 - in Grafana math, `&&` (either side) and `||`; under `!`, as what it holds by
   (`!($A > 1)` is `$A <= 1`, `!(a && b)` is `!a || !b`): a comparison gives
   none or NaN both ways, so the swap is exact; and scaled by a number that is
-  finite and not zero, `-x` and `abs(x)`, which are 0 where x is;
+  finite and not zero (once: of a scaling of a scaling, which can come to 0
+  where x isn't, nothing is read), `-x` and `abs(x)`, which are 0 where x is;
 - classic conditions every one of which compares above or below a number, or
   within or outside a range.
 
 **A value beside them under `or`** (`errors > 5 or up == 0`, `rate(x[5m]) >
-0.1 or vector(0)`, `$A > 5 || $B`) holds the condition whatever the numbers.
-The replay with the bounds further takes it out: PromQL's operand is written
+0.1 or vector(0)`, `$A > 5 || $B`) holds the condition whatever the numbers,
+or, under `and`, a part of it (`(x > 1 or up) and z > 2`: `up` stands in for
+`x > 1`, not for `z > 2`). The replay with the bounds further takes it out: PromQL's operand is written
 as `(vector(0) > vector(1))`, which returns nothing, and Grafana's as `0 &&
 $B`, which is 0 and keeps the pairing the condition had. What is left holds
 for no label set the rule didn't, so a firing it overlaps did have values well
-past; one it doesn't overlap may have been the value's, which the line says
-(`beside` in the JSON). Under `or` with `on` or `ignoring` the right side's
+past; one it doesn't overlap may have been the value's, which the line says,
+naming the bounds the value can stand in for (`beside` and `beside_of` in the
+JSON, over MCP `beside`). Under `or` with `on` or `ignoring` the right side's
 series that the value's matching kept out would come through, so nothing is
 said then; nor where no comparison holds the condition at all.
 

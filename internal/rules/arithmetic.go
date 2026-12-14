@@ -138,34 +138,46 @@ func skipMatching(expr string, at int) int {
 // value that would hold a condition whatever its numbers.
 const nothing = "(vector(0) > vector(1))"
 
-// narrowed is a PromQL expression as it holds by its comparisons alone: each
-// value under or that would hold it written as nothing (beside is true
-// then), so that it returns no label set the expression doesn't. ok is false
-// when no comparison holds it: a value alone, unless with nothing compared
-// on its left; and when a value would be taken out under an or with on or
-// ignoring, which can then let through a label set the expression doesn't
-// have.
-func narrowed(expr string, depth int) (out string, beside, ok bool) {
+// A narrowing is what narrowed finds beside what it writes.
+type narrowing struct {
+	// stood are where, in the whole expression, the comparisons are that a
+	// value taken out can stand in for.
+	stood [][2]int
+	// refused is that a value would be taken out under an or with on or
+	// ignoring, wherever it is: nothing can be said of the whole then.
+	refused bool
+}
+
+// narrowed is a PromQL expression, at off in the whole, as it holds by its
+// comparisons alone: each value under or that would hold it written as
+// nothing, so that it returns no label set the expression doesn't. free is
+// that it can hold with no comparison holding. ok is false when no
+// comparison holds it: a value alone, or unless with nothing compared on its
+// left. A value taken out under an or with on or ignoring can let through a
+// label set the expression doesn't have: that is refused.
+func (n *narrowing) narrowed(expr string, off, depth int) (out string, free, ok bool) {
 	lo, hi, fine := trimmed(expr)
 	if !fine || lo >= hi || depth > maxDepth {
-		return expr, false, false
+		return expr, true, false
 	}
 	// part is narrowed of the text from a to b.
-	part := func(a, b int) (string, bool, bool) { return narrowed(expr[a:b], depth+1) }
+	part := func(a, b int) (string, bool, bool) { return n.narrowed(expr[a:b], off+a, depth+1) }
 	if expr[lo] == '(' && closing(expr, lo) == hi-1 {
-		in, beside, ok := part(lo+1, hi-1)
-		return expr[:lo+1] + in + expr[hi-1:], beside, ok
+		in, free, ok := part(lo+1, hi-1)
+		return expr[:lo+1] + in + expr[hi-1:], free, ok
 	}
 	ops, fine := setOps(expr)
 	if !fine {
-		return expr, false, false
+		return expr, true, false
 	}
 	// Each operand, and what it is written as.
 	var b strings.Builder
 	at := 0
+	changed := false
 	write := func(from, to int, text string) {
 		b.WriteString(expr[at:from])
 		b.WriteString(text)
+		changed = changed || text != expr[from:to]
 		at = to
 	}
 	done := func() string { return b.String() + expr[at:] }
@@ -173,14 +185,15 @@ func narrowed(expr string, depth int) (out string, beside, ok bool) {
 		if _, ok := compared(expr); ok {
 			return expr, false, true
 		}
+		free = true
 		for _, g := range groups(expr) {
 			// A value under arithmetic holds back only, as under and.
-			if in, was, held := part(g.lo, g.hi); held {
+			if in, f, held := part(g.lo, g.hi); held {
 				write(g.lo, g.hi, in)
-				beside, ok = beside || was, true
+				free, ok = free && f, true
 			}
 		}
-		return done(), beside, ok
+		return done(), free, ok
 	}
 	spans := [][2]int{{0, ops[0].at}}
 	for i, o := range ops {
@@ -192,12 +205,12 @@ func narrowed(expr string, depth int) (out string, beside, ok bool) {
 	}
 	for _, s := range spans {
 		if lo, hi, _ := trimmed(expr[s[0]:s[1]]); lo >= hi {
-			return expr, false, false
+			return expr, true, false
 		}
 	}
 	if slices.ContainsFunc(ops, func(o setOp) bool { return o.word == "or" }) {
 		start, matched := 0, false
-		var sides [][2]int
+		var sides, compares [][2]int
 		for _, o := range ops {
 			if o.word == "or" {
 				sides = append(sides, [2]int{start, o.at})
@@ -206,26 +219,30 @@ func narrowed(expr string, depth int) (out string, beside, ok bool) {
 			}
 		}
 		for _, s := range append(sides, [2]int{start, len(expr)}) {
-			in, was, held := part(s[0], s[1])
-			if !held {
-				in, was = " "+nothing+" ", true
+			in, f, held := part(s[0], s[1])
+			if held {
+				compares = append(compares, [2]int{off + s[0], off + s[1]})
+			} else {
+				in, f = " "+nothing+" ", true
 			}
 			write(s[0], s[1], in)
-			beside, ok = beside || was, ok || held
+			free, ok = free || f, ok || held
 		}
-		if beside && matched {
-			return expr, false, false
+		if free {
+			n.stood = append(n.stood, compares...)
 		}
-		return done(), beside, ok
+		n.refused = n.refused || ok && matched && changed
+		return done(), free, ok
 	}
+	free = true
 	for i, s := range spans {
 		if i > 0 && ops[i-1].word == "unless" {
 			continue // what holds it back, as it is
 		}
-		if in, was, held := part(s[0], s[1]); held {
+		if in, f, held := part(s[0], s[1]); held {
 			write(s[0], s[1], in)
-			beside, ok = beside || was, true
+			free, ok = free && f, true
 		}
 	}
-	return done(), beside, ok
+	return done(), free, ok
 }

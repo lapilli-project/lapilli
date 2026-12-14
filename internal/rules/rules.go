@@ -2116,6 +2116,8 @@ type read struct {
 	window    time.Duration
 	// res is how far apart a range query's points are, of a data query.
 	res time.Duration
+	// both is a data query that is an instant and a range query at once.
+	both bool
 }
 
 // dataSources are the data sources a Grafana rule's condition reads, as
@@ -2782,7 +2784,7 @@ func grafanaGraph(rm map[string]any, ds DataSources, kinds map[string]string) (*
 		g.Queries[ref] = q.expr
 		g.Shift[ref] = q.to
 		g.Data[ref] = Source{Present: ref, UID: str(dm["datasourceUid"])}
-		g.reads[ref] = read{query: ref, window: q.window, res: q.res}
+		g.reads[ref] = read{query: ref, window: q.window, res: q.res, both: truthy(model["instant"]) && truthy(model["range"])}
 		// Prometheus answers a range at every step a sample is within its
 		// lookback of, so Grafana's frame has a point every step, however
 		// seldom the series was scraped, and estimateBinaryMemory counts

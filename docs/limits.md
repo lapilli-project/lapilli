@@ -32,11 +32,15 @@
   value, as a function can make one series of several; and, in Grafana math,
   one that is added to, divided into or multiplied by another value
   (`($A > 1) + 1`, `($A > 1) * $B`), which no longer holds where the
-  comparison does. Of a value beside bounds under `or` with `on` or
+  comparison does, or scaled twice (`(($A > 1) * 2) * 3`), as two numbers can
+  come to 0 where one can't. Of a value beside bounds under `or` with `on` or
   `ignoring`, nothing is said of the firings, as taking it out could let
   through labels the rule never had. A `for` is not said to be one that one
   event can't outlast through a `max_over_time` or `avg_over_time` of
-  unwrapped values, or classic conditions joined by `or`.
+  unwrapped values, or classic conditions joined by `or`, or through a classic
+  condition whose reducer counts points or takes a difference, or whose query
+  is an instant and a range query at once: what such a condition reads then
+  isn't known.
 
 - Query errors aren't replayed: history can't say when a query failed.
   `--check-replay` says how many of Grafana's error alerts it left out of

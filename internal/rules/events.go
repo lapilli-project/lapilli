@@ -194,7 +194,9 @@ func (g *Graph) queryHold(q read, op string, n float64, amounts bool) (Hold, boo
 // classicHold is eventHold of classic conditions, joined by and: of those
 // that count events, the longest. A condition's reducer is passed over for
 // an instant query; over a range query's points it keeps what one event does
-// (keeps) for avg, min, max, sum, median and last.
+// (keeps) for avg, min, max, sum, median and last. Nothing is taken from a
+// condition whose reducer counts points or takes a difference, or whose
+// query is instant and range at once, as what it reads then isn't known.
 func (g *Graph) classicHold(c *Classic, amounts bool) (Hold, bool) {
 	var out Hold
 	for i, cd := range c.Conds {
@@ -208,7 +210,8 @@ func (g *Graph) classicHold(c *Classic, amounts bool) (Hold, bool) {
 		if !ok || rd.query != cd.Query {
 			return Hold{}, false
 		}
-		if rd.window > 0 && !keeps(classicReduces[cd.Reducer], rd.window) {
+		fn := classicReduces[cd.Reducer]
+		if rd.both || fn == "" || rd.window > 0 && !keeps(fn, rd.window) {
 			continue
 		}
 		if h, ok := g.queryHold(rd, graphOps[cd.Type], cd.Params[0], amounts); ok && h.Longest > out.Longest {
