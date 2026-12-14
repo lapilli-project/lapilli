@@ -20,4 +20,15 @@ steps:
       export TARGET_BRANCH="$$BUILDKITE_PULL_REQUEST_BASE_BRANCH"
       # Under the merge refspec, a commit status needs the head:
       # export STATUS=true STATUS_SHA="$$BUILDKITE_PULL_REQUEST_HEAD_COMMIT"
-      /bin/sh ci/backtest/github.sh --prometheus "$$PROMETHEUS_URL" --since 14d
+      # Through lapilli serve in place of Prometheus, with an ID token of the
+      # job's (a trust entry of ci: buildkite): give LAPILLI_SERVE, its
+      # backtest port's URL, in env above.
+      if [ -n "$${LAPILLI_SERVE:-}" ]; then
+        LAPILLI_ID_TOKEN=$$(buildkite-agent oidc request-token --audience "$$LAPILLI_SERVE")
+        export LAPILLI_ID_TOKEN
+        # Serve judges by its own record.
+        unset INCIDENTS
+        /bin/sh ci/backtest/github.sh --since 14d
+      else
+        /bin/sh ci/backtest/github.sh --prometheus "$$PROMETHEUS_URL" --since 14d
+      fi

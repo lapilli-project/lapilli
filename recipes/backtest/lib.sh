@@ -477,15 +477,19 @@ token_ok() {
 
 # id_token_audience reads an ID token on stdin, its payload decoded and
 # not verified, and writes bitbucket-default when its aud names Bitbucket's
-# workspace audiences alone (ari:cloud:bitbucket:...), ok when it names
-# another, unknown when it can't be read: serve decides the rest.
+# workspace audiences alone (ari:cloud:bitbucket:...), bare-uuid when it is
+# one UUID and nothing else (CircleCI's default, the organization's id), ok
+# when it names another, unknown when it can't be read: serve decides the
+# rest.
 id_token_audience() {
   jq -Rr 'def b64url: gsub("-"; "+") | gsub("_"; "/") | . + ("=" * ((4 - (length % 4)) % 4));
     (split(".") | if length == 3 then .[1] else "" end) as $p
     | (try ($p | b64url | @base64d | fromjson) catch null) as $c
     | if ($c | type) != "object" then "unknown"
       else ($c.aud | if type == "string" then [.] elif type == "array" then map(strings) else [] end) as $aud
-        | if ($aud | length) > 0 and ($aud | all(ascii_downcase | startswith("ari:cloud:bitbucket:"))) then "bitbucket-default" else "ok" end
+        | if ($aud | length) > 0 and ($aud | all(ascii_downcase | startswith("ari:cloud:bitbucket:"))) then "bitbucket-default"
+          elif ($aud | length) == 1 and ($aud[0] | ascii_downcase | test("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")) then "bare-uuid"
+          else "ok" end
       end' 2>/dev/null || echo unknown
 }
 
@@ -1069,10 +1073,15 @@ if [ -n "${LAPILLI_SERVE:-}" ]; then
     # (a step whose oidc: names none of serve's) is refused by serve, and
     # taken by whatever trusts the workspace's audience: it isn't sent.
     # Its payload is read, not verified, for its aud alone; on stdin.
-    if [ "$(printf '%s' "$serve_token" | id_token_audience)" = bitbucket-default ]; then
-      say "LAPILLI_ID_TOKEN names Bitbucket's workspace audience alone (ari:cloud:bitbucket:...), which lapilli serve refuses and other services that trust the workspace take: give the step oidc: audiences: with serve's audience, its port's URL"
-      exit 1
-    fi
+    # CircleCI's default audience, the organization's id, likewise.
+    case $(printf '%s' "$serve_token" | id_token_audience) in
+      bitbucket-default)
+        say "LAPILLI_ID_TOKEN names Bitbucket's workspace audience alone (ari:cloud:bitbucket:...), which lapilli serve refuses and other services that trust the workspace take: give the step oidc: audiences: with serve's audience, its port's URL"
+        exit 1 ;;
+      bare-uuid)
+        say "LAPILLI_ID_TOKEN's audience is a UUID alone, as CircleCI's default (the organization's id) is, which other services take a token for: ask for serve's audience, its port's URL"
+        exit 1 ;;
+    esac
   fi
   # Bitbucket's step token, which the job gives as LAPILLI_ID_TOKEN, is
   # in the step's environment too: nothing the recipe runs here needs it.

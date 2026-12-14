@@ -931,3 +931,42 @@ func TestLaneDaysAsServe(t *testing.T) {
 		t.Errorf("%v %+v, want %d days", err, ts, laneDays)
 	}
 }
+
+// A Buildkite entry and a CircleCI one are read as serve reads them and said
+// by their claims' names; CircleCI's issuer, which names the organization,
+// is the trust file's issuer N, its claims' names left as they are, and no id
+// pinned is said.
+func TestBacktestTrustRunners(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "trust.yaml")
+	os.WriteFile(file, []byte(`trust:
+  - name: monitoring-buildkite
+    issuer: https://agent.buildkite.com
+    audience: https://lapilli-ci.example.com
+    claims:
+      organization_id: 11111111-aaaa-4bbb-8ccc-987650031000
+      pipeline_id: 11111111-aaaa-4bbb-8ccc-987650032000
+      build_source: webhook
+  - name: monitoring-circleci
+    issuer: https://oidc.circleci.com/org/22222222-aaaa-4bbb-8ccc-987650033000
+    audience: https://lapilli-ci.example.com
+    claims:
+      oidc.circleci.com/org-id: 22222222-aaaa-4bbb-8ccc-987650033000
+      oidc.circleci.com/project-id: 22222222-aaaa-4bbb-8ccc-987650034000
+`), 0o600)
+	ts, err := serve.ReadTrust(file, nil, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := backtestConfig(ts...)
+	c.TrustFile = file
+	c.Offline = true
+	rep := Run(context.Background(), c)
+	b, _ := json.Marshal(rep)
+	it := reportItem(rep, "backtest.trust")
+	if it.State != OK ||
+		!strings.Contains(it.What, "monitoring-buildkite: buildkite, pins build_source, organization_id and pipeline_id") ||
+		!strings.Contains(it.What, "monitoring-circleci: circleci, pins oidc.circleci.com/org-id and oidc.circleci.com/project-id") ||
+		strings.Contains(string(b), "98765003") {
+		t.Errorf("%s", b)
+	}
+}

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -67,8 +68,20 @@ func templateRun(t *testing.T, repo *prRepo, script string, env ...string) (*rec
 	}
 	bin := t.TempDir()
 	for name, body := range map[string]string{
-		"apk":             "#!/bin/sh\nexit 0\n",
-		"buildkite-agent": "#!/bin/sh\n[ \"$*\" = 'secret get BACKTEST_TOKEN' ] || exit 2\necho host-token-0123456789\n",
+		"apk": "#!/bin/sh\nexit 0\n",
+		// The secret, and an ID token: what each was asked is kept.
+		"buildkite-agent": `#!/bin/sh
+case "$*" in
+  'secret get BACKTEST_TOKEN') echo host-token-0123456789 ;;
+  'oidc request-token --audience '*) printf '%s\n' "$*" >>"$STANDIN_ASKED"; echo "$STANDIN_ID_TOKEN" ;;
+  *) exit 2 ;;
+esac
+`,
+		"circleci": `#!/bin/sh
+[ "$1 $2 $3 $4" = 'run oidc get --claims' ] || exit 2
+printf '%s\n' "$*" >>"$STANDIN_ASKED"
+echo "$STANDIN_ID_TOKEN"
+`,
 	} {
 		if err := os.WriteFile(filepath.Join(bin, name), []byte(body), 0o755); err != nil {
 			t.Fatal(err)
@@ -275,6 +288,39 @@ func TestBacktestRunnerTemplates(t *testing.T) {
 			s, n := rr.host.lastStatus()
 			if c.status && (s.SHA != head || s.State != "success") || !c.status && n != 0 {
 				t.Errorf("%d statuses, the last %+v\n%s", n, s, out)
+			}
+		})
+	}
+
+	// Through lapilli serve, with the ID token each asks its runner's CLI
+	// for, of serve's audience.
+	for _, c := range []struct {
+		name   string
+		script func(t *testing.T) (string, []string)
+		asked  string
+	}{
+		{"circleci", circle("7", "CIRCLE_SHA1="+head, "CIRCLE_PULL_REQUEST=https://github.com/o/r/pull/7"), `run oidc get --claims {"aud":"%s"}`},
+		{"buildkite", buildkite(bk...), "oidc request-token --audience %s"},
+	} {
+		t.Run(c.name+", through serve", func(t *testing.T) {
+			srv := newServeStandIn(t)
+			srv.token = "eyJhbGciOiJSUzI1NiJ9.eyJhdWQiOiJodHRwczovL2xhcGlsbGktY2kuZXhhbXBsZS5jb20ifQ.c2lnbmF0dXJl"
+			srv.answers(nil, []serveAnswer{serveDone(serveMarkdown(changedSummary))})
+			asked := filepath.Join(t.TempDir(), "asked")
+			script, env := c.script(t)
+			rr, out, err := templateRun(t, repo, script, append(env, "LAPILLI_SERVE="+srv.url, "SERVE_POLL=0",
+				"STANDIN_ID_TOKEN="+srv.token, "STANDIN_ASKED="+asked)...)
+			if err != nil {
+				t.Fatalf("%v\n%s", err, out)
+			}
+			if b, _ := os.ReadFile(asked); string(b) != fmt.Sprintf(c.asked, srv.url)+"\n" {
+				t.Errorf("asked for %q", b)
+			}
+			if strings.Contains(out, srv.token) || strings.Contains(out, "host-token") {
+				t.Errorf("a token is in the log:\n%s", out)
+			}
+			if posts, _, _ := srv.counts(); posts != 1 || len(rr.host.mine()) != 1 {
+				t.Errorf("%d POSTs, %d comments\n%s", posts, len(rr.host.mine()), out)
 			}
 		})
 	}

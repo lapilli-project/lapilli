@@ -35,7 +35,18 @@ jobs:
             export GITHUB_TOKEN_FILE
             # For a commit status of its own, with the job given STATUS:
             # export STATUS=true STATUS_SHA='<< pipeline.event.github.pull_request.head.sha >>'
-            /bin/sh ci/backtest/github.sh --prometheus "$PROMETHEUS_URL" --since 14d
+            # Through lapilli serve in place of Prometheus, with an ID token
+            # of the job's (a trust entry of ci: circleci): give LAPILLI_SERVE,
+            # its backtest port's URL, in environment above.
+            if [ -n "${LAPILLI_SERVE:-}" ]; then
+              LAPILLI_ID_TOKEN=$(circleci run oidc get --claims "$(jq -nc --arg aud "$LAPILLI_SERVE" '{aud: $aud}')")
+              export LAPILLI_ID_TOKEN
+              # Serve judges by its own record.
+              unset INCIDENTS
+              /bin/sh ci/backtest/github.sh --since 14d
+            else
+              /bin/sh ci/backtest/github.sh --prometheus "$PROMETHEUS_URL" --since 14d
+            fi
 workflows:
   backtest:
     jobs:
