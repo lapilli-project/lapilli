@@ -89,7 +89,15 @@
 #                    arguments to keep only labelled objects
 #   RENDER_PREPARE   optional: a command run in each commit's files before
 #                    RENDER, for what they lack, such as a chart's
-#                    dependencies. Both run with REPO the clone's full path
+#                    dependencies. Both run with REPO the clone's full path,
+#                    a HOME of each commit's own and, of the job's
+#                    environment, PATH, TMPDIR, the locale, proxy and CA
+#                    settings and Helm's cache, data and plugin directories
+#                    alone
+#   RENDER_ENV       names of more environment variables RENDER and
+#                    RENDER_PREPARE are given, space-separated, such as a
+#                    private chart registry's login; never the recipe's or
+#                    the CI's tokens
 #   INCIDENTS        optional: a file of incidents in the repository, read
 #                    from the commit the pull request goes into, never the
 #                    pull request's own: --incidents. A file in the checkout
@@ -391,9 +399,9 @@
 # its report: its summary line as serve wrote it, or no report, and of the
 # rest only lines lapilli writes, any other left out (report_of_serve).
 # RENDER and RENDER_PREPARE run what the pull request holds, with the
-# job's rights: they run without the variables CIs keep tokens in, nor
-# GitHub Actions' files a step writes to (GITHUB_STEP_SUMMARY, ...), and with a
-# HOME of their own for each commit, the base first, but can read whatever
+# job's rights: of its environment they are given only what RENDER's line
+# above says and what RENDER_ENV names, and a HOME of their own for each
+# commit, the base first, but can read whatever
 # the job can, the token's file included, and on Linux the environment the
 # job's processes started with (/proc/PID/environ). Run this only for pull requests
 # from people trusted with what the job can reach (the README says how,
@@ -406,6 +414,52 @@ set -eu
 # inert.
 inert() { tr -d '\000-\010\013-\037\177' | sed 's/##\([vV][sS][oO]\)\[/##\1(/g; s/##\[/##(/g'; }
 say() { printf '%s: %s\n' "${recipe:-lib.sh}" "$(printf '%s' "$*" | tr '\n\t' '  ' | inert)" >&2; }
+# >>> the render environment: the same in recipes/backtest/lib.sh and
+# recipes/changes/lib.sh, which a test holds equal.
+# What a command of the repository's is given of the job's environment:
+# these, and what RENDER_ENV names, but for what RENDER_NEVER names.
+RENDER_KEEPS="PATH TMPDIR LANG LC_ALL LC_CTYPE TZ HTTP_PROXY HTTPS_PROXY NO_PROXY ALL_PROXY http_proxy https_proxy no_proxy all_proxy SSL_CERT_FILE SSL_CERT_DIR HELM_CACHE_HOME HELM_DATA_HOME HELM_PLUGINS"
+# render_names: RENDER_ENV holds names, which with_environment evaluates.
+render_names() {
+  set -f
+  for v in ${RENDER_ENV:-}; do
+    case $v in
+      [0-9]* | *[!A-Za-z0-9_]*) say "RENDER_ENV: want the names of environment variables, space-separated"; exit 1 ;;
+    esac
+    case " ${RENDER_NEVER:-} " in
+      *" $v "*) say "RENDER_ENV: $v is never given to RENDER: it is for the recipe's or the CI's own tokens" ;;
+    esac
+  done
+  set +f
+}
+# with_environment COMMAND ASSIGNMENT...: sh -c COMMAND, with those of the
+# job's variables and the ASSIGNMENTs, which win. Called in a subshell.
+with_environment() {
+  command_line=$1
+  shift
+  set -f
+  for v in $RENDER_KEEPS ${RENDER_ENV:-}; do
+    case " ${RENDER_NEVER:-} " in
+      *" $v "*) continue ;;
+    esac
+    eval "[ -z \"\${$v+x}\" ] || set -- \"$v=\$$v\" \"\$@\""
+  done
+  env -i "$@" sh -c "$command_line"
+}
+# <<< the render environment
+# What RENDER is never given, though RENDER_ENV names it: the tokens of
+# the recipe and of the CIs, GitHub Actions' files a step writes to, and, on
+# CodeBuild, the container's credentials, which are the project's role.
+RENDER_NEVER="GITHUB_TOKEN_FILE GITLAB_TOKEN_FILE BITBUCKET_TOKEN_FILE AZURE_DEVOPS_TOKEN_FILE GITEA_TOKEN_FILE \
+  GITHUB_STEP_SUMMARY GITHUB_OUTPUT GITHUB_ENV GITHUB_PATH GITHUB_STATE \
+  LAPILLI_INPUT_TOKEN LAPILLI_ID_TOKEN LAPILLI_SERVE_TOKEN_FILE GITHUB_TOKEN GH_TOKEN GITEA_TOKEN ACTIONS_ID_TOKEN_REQUEST_TOKEN \
+  ACTIONS_ID_TOKEN_REQUEST_URL ACTIONS_RUNTIME_TOKEN CI_JOB_TOKEN CI_JOB_JWT CI_JOB_JWT_V1 CI_JOB_JWT_V2 \
+  CI_REGISTRY_PASSWORD CI_DEPLOY_PASSWORD CI_REPOSITORY_URL CI_DEPENDENCY_PROXY_PASSWORD CI_BUILD_TOKEN \
+  CIRCLE_OIDC_TOKEN CIRCLE_OIDC_TOKEN_V2 CIRCLE_OIDC_TOKEN_V3 BUILDKITE_AGENT_ACCESS_TOKEN \
+  BUILDKITE_AGENT_JOB_API_SOCKET BUILDKITE_AGENT_JOB_API_TOKEN BUILDKITE_S3_ACCESS_KEY_ID BUILDKITE_S3_SECRET_ACCESS_KEY \
+  TEAMCITY_BUILD_PROPERTIES_FILE \
+  SYSTEM_ACCESSTOKEN BITBUCKET_STEP_OIDC_TOKEN GH_ENTERPRISE_TOKEN INCIDENTS_TOKEN INCIDENTS_JOB_TOKEN INCIDENTS_FROM_FILE"
+[ -z "${CODEBUILD_BUILD_ID:-}" ] || RENDER_NEVER="$RENDER_NEVER AWS_CONTAINER_CREDENTIALS_RELATIVE_URI AWS_CONTAINER_CREDENTIALS_FULL_URI AWS_CONTAINER_AUTHORIZATION_TOKEN AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE"
 # logged FILE: FILE in the job's log, each line after a "| ": GitHub's and
 # Gitea's ::commands are read only at a line's start.
 logged() { inert <"$1" | sed 's/^/  | /' >&2; }
@@ -974,6 +1028,7 @@ tree_bytes=${MAX_TREE_BYTES:-268435456}
 for n in "MAX_TREE_FILES $tree_files" "MAX_TREE_BYTES $tree_bytes"; do
   case ${n#* } in *[!0-9]* | '') say "$n: want a number"; exit 1 ;; esac
 done
+[ -z "${RENDER:-}" ] || render_names
 if [ -n "${RENDER:-}" ] && [ -n "${PATHS:-}" ]; then
   say "RENDER renders all of each commit: leave out PATHS"
   exit 1
@@ -2103,34 +2158,21 @@ expect_tree() {
 }
 
 # in_tree SIDE COMMAND: RENDER or RENDER_PREPARE, in a commit's files, with
-# a HOME of that commit's own (what Helm caches there is fetched once a
-# commit), without the variables CIs keep tokens in, nor GitHub Actions'
-# files a step writes its summary, outputs, environment, PATH and state
-# to (a report of the pull request's own made to look like Lapilli's, a
-# summary filled to its 1 MiB, a fence left open before the report); REPO
-# is the clone. It runs what the pull request holds, with the job's
-# rights: a command that looks for those files can still find them, and one
-# that reads a parent process's environment finds what is taken out here, so
-# that is defence in depth and no boundary. It runs
-# with the PATH the job had (LAPILLI_RENDER_PATH, as github.sh found it
-# before making its own safe), as the repository's own commands are meant to.
+# the render environment, a HOME of that commit's own (what Helm caches
+# there is fetched once a commit) and REPO, the clone: none of the job's
+# tokens or cloud and registry credentials, nor GitHub Actions' files a step
+# writes its summary, outputs, environment, PATH and state to (a report of
+# the pull request's own made to look like Lapilli's, a summary filled to its
+# 1 MiB, a fence left open before the report). It runs what the pull request
+# holds, with the job's rights: a command can still find the job's files, and
+# read a parent process's environment, so this is defence in depth and no
+# boundary. It runs with the PATH the job had (LAPILLI_RENDER_PATH, as
+# github.sh found it before making its own safe), as the repository's own
+# commands are meant to.
 in_tree() {
   mkdir -p "$tmp/$1-home"
   (cd "$tmp/$1" || exit 1
-    # CodeBuild's role, through the container's credentials; elsewhere a
-    # job's RENDER may use the job's own.
-    [ -z "${CODEBUILD_BUILD_ID:-}" ] || unset AWS_CONTAINER_CREDENTIALS_RELATIVE_URI AWS_CONTAINER_CREDENTIALS_FULL_URI \
-      AWS_CONTAINER_AUTHORIZATION_TOKEN AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE
-    env -u GITHUB_TOKEN_FILE -u GITLAB_TOKEN_FILE -u BITBUCKET_TOKEN_FILE -u AZURE_DEVOPS_TOKEN_FILE \
-    -u GITHUB_STEP_SUMMARY -u GITHUB_OUTPUT -u GITHUB_ENV -u GITHUB_PATH -u GITHUB_STATE \
-    -u GITEA_TOKEN_FILE -u BITBUCKET_DC_TOKEN_FILE -u GERRIT_TOKEN_FILE -u LAPILLI_INPUT_TOKEN -u LAPILLI_ID_TOKEN -u LAPILLI_SERVE_TOKEN_FILE -u GITHUB_TOKEN -u GH_TOKEN -u GITEA_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_TOKEN \
-    -u ACTIONS_ID_TOKEN_REQUEST_URL -u ACTIONS_RUNTIME_TOKEN -u CI_JOB_TOKEN -u CI_JOB_JWT -u CI_JOB_JWT_V1 -u CI_JOB_JWT_V2 \
-    -u CI_REGISTRY_PASSWORD -u CI_DEPLOY_PASSWORD -u CI_REPOSITORY_URL -u CI_DEPENDENCY_PROXY_PASSWORD -u CI_BUILD_TOKEN \
-    -u CIRCLE_OIDC_TOKEN -u CIRCLE_OIDC_TOKEN_V2 -u CIRCLE_OIDC_TOKEN_V3 -u BUILDKITE_AGENT_ACCESS_TOKEN \
-    -u BUILDKITE_AGENT_JOB_API_SOCKET -u BUILDKITE_AGENT_JOB_API_TOKEN -u BUILDKITE_S3_ACCESS_KEY_ID -u BUILDKITE_S3_SECRET_ACCESS_KEY \
-    -u TEAMCITY_BUILD_PROPERTIES_FILE \
-    -u SYSTEM_ACCESSTOKEN -u BITBUCKET_STEP_OIDC_TOKEN -u GH_ENTERPRISE_TOKEN -u INCIDENTS_TOKEN -u INCIDENTS_JOB_TOKEN -u INCIDENTS_FROM_FILE \
-    HOME="$tmp/$1-home" PATH="${LAPILLI_RENDER_PATH:-$PATH}" REPO="$clone" sh -c "$2")
+    with_environment "$2" HOME="$tmp/$1-home" PATH="${LAPILLI_RENDER_PATH:-$PATH}" REPO="$clone" GIT_TERMINAL_PROMPT=0)
 }
 
 # render SIDE WHAT: RENDER_PREPARE, then RENDER, in $tmp/SIDE, what RENDER

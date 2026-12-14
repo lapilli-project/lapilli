@@ -84,6 +84,7 @@ recipes/backtest/lib.sh PATHS
 recipes/backtest/lib.sh PR
 recipes/backtest/lib.sh PROMTOOL
 recipes/backtest/lib.sh RENDER
+recipes/backtest/lib.sh RENDER_ENV
 recipes/backtest/lib.sh RENDER_PREPARE
 recipes/backtest/lib.sh REPO
 recipes/backtest/lib.sh ROOM

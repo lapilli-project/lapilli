@@ -994,30 +994,36 @@ helm template monitoring charts/monitoring`.
 
 `RENDER` and `RENDER_PREPARE` run what the pull request holds (a chart's
 templates, a Kustomize plugin) with the job's rights. Each commit's run has
-a `HOME` of its own, the base's first, and runs without the variables CIs
-keep tokens in (`GITHUB_TOKEN_FILE` and the other scripts' token files,
-`LAPILLI_ID_TOKEN`, `LAPILLI_SERVE_TOKEN_FILE`,
-`GITHUB_TOKEN`, `ACTIONS_ID_TOKEN_REQUEST_TOKEN`, `CI_JOB_TOKEN`,
-`CI_REPOSITORY_URL`, `CI_DEPENDENCY_PROXY_PASSWORD`, `SYSTEM_ACCESSTOKEN`,
-`BITBUCKET_STEP_OIDC_TOKEN`, CircleCI's ID tokens, Buildkite's agent and
-job API tokens and its S3 keys, TeamCity's build properties file, and on
-CodeBuild the container's credentials, the project's role, and the like),
-so a chart doesn't take one by chance. This is defence in depth, not a
-boundary: what runs as the job's user can read a parent process's
-environment, and so what the job was given. Keep a fork out, and give the
-job no more than it needs. `RENDER` runs without it; nor GitHub Actions' files a step writes its summary, outputs,
-environment, `PATH` and state to (`GITHUB_STEP_SUMMARY`, `GITHUB_OUTPUT`,
-`GITHUB_ENV`, `GITHUB_PATH`, `GITHUB_STATE`), so that a report of the
-pull request's own doesn't stand beside the backtest's in the run's
-summary by chance. That isn't a wall. What runs is the job's own user: it can read
-any file the job can, the token's file among them; on Linux, the
-environment every process of the job started with, the recipe's and the
-CI's runner's included, under `/proc/PID/environ`, whatever was unset
-since; a variable a CI names as you choose (GitLab's `id_tokens`, a
-secret you export) that the list above can't know; and it can change what
-the job does next. Helm's `template` runs no code of the chart's; a
-Kustomize plugin, or a `RENDER` that runs the repository's scripts, does.
-That is one reason forks are kept out.
+a `HOME` of its own, the base's first, and of the job's environment only
+`PATH`, `TMPDIR`, the locale (`LANG`, `LC_ALL`, `LC_CTYPE`, `TZ`), the
+proxy and CA settings (`HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY`,
+`ALL_PROXY`, `SSL_CERT_FILE`, `SSL_CERT_DIR`) and Helm's cache, data and
+plugin directories (`HELM_CACHE_HOME`, `HELM_DATA_HOME`, `HELM_PLUGINS`):
+not the job's registry or cloud credentials (`DOCKER_CONFIG`, `KUBECONFIG`,
+`AWS_*`, `GOOGLE_APPLICATION_CREDENTIALS`), nor any other variable. A
+command that needs one, such as a private chart registry's login or a
+version manager's directory, names it in `RENDER_ENV`, space-separated, in
+the step's or job's `env:`:
+
+```yaml
+        env:
+          RENDER_ENV: CHART_USER CHART_PASSWORD
+```
+
+The command can read what is named, so name only what the render needs.
+The recipe's and the CI's own tokens (`GITHUB_TOKEN_FILE` and the other
+scripts' token files, `LAPILLI_ID_TOKEN`, `GITHUB_TOKEN`, `CI_JOB_TOKEN`,
+`SYSTEM_ACCESSTOKEN` and the like, CircleCI's ID tokens, Buildkite's agent
+and job API tokens and its S3 keys, TeamCity's build properties file, GitHub
+Actions' files a step writes to, and on CodeBuild the container's
+credentials, the project's role) are never given, though `RENDER_ENV` names
+them. This is defence in depth, not a boundary. What runs is the job's own
+user: it can read any file the job can, the token's file among them; on
+Linux, the environment every process of the job started with, the recipe's
+and the CI's runner's included, under `/proc/PID/environ`; and it can
+change what the job does next. Helm's `template` runs no code of the
+chart's; a Kustomize plugin, or a `RENDER` that runs the repository's
+scripts, does. That is one reason forks are kept out.
 
 ## Rules rendered from Terraform
 
@@ -1743,9 +1749,9 @@ reasons forks are kept out.
   one in a directory the job keeps outside the checkout for the pull request
   to write. A tool the job keeps only in the checkout isn't found, which the
   message says. `RENDER` and `RENDER_PREPARE`, which run the repository's own
-  commands on purpose, get the `PATH` the job had, and none of the job's
-  tokens in their environment (which they can still find in a parent
-  process's). The commands that make the token's file
+  commands on purpose, get the `PATH` the job had, and of the rest of its
+  environment only what [Rules rendered from a chart](#rules-rendered-from-a-chart)
+  says (they can still find the rest in a parent process's). The commands that make the token's file
   (`mktemp`, `rm`) run before the script: write them `command -p mktemp`, as
   the examples above do. Where the pipeline file or the scripts are the pull
   request's own, it can change this too: it helps where the scripts are

@@ -293,6 +293,17 @@
   expression was read again for every pair of its bounds: 400 ranges, 9 KB,
   took more than a minute and a half and made about 100 GB of garbage. It is
   read once, at about 2 MB.
+- **The backtest recipe's `RENDER` was given the job's registry and cloud
+  credentials** (affected: 0.32.0 through 0.76.1). `RENDER` and
+  `RENDER_PREPARE`, which run what the pull request holds, had the
+  variables CIs keep tokens in taken out of their environment and kept the
+  rest: `DOCKER_CONFIG`, `HELM_REGISTRY_CONFIG`, `KUBECONFIG`, `AWS_*`,
+  `GOOGLE_APPLICATION_CREDENTIALS` and whatever else the job held. They are
+  now given only `PATH`, a `HOME` of their own, `TMPDIR`, the locale, proxy
+  and CA settings and Helm's cache, data and plugin directories, as the
+  changes recipe's is. **A render that needs another variable now has to
+  name it in `RENDER_ENV`**, such as a private chart registry's login; the
+  recipe's and the CI's tokens are not given even so.
 
 ## [0.76.1] - 2026-12-14
 

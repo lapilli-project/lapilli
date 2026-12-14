@@ -110,7 +110,7 @@ inputs:
     description: With serve-url and paths, where a Loki ruler's rule files are, files or directories in the repository, space-separated, none of paths; sent as a Loki ruler's, which serve backtests where its own rules hold one.
     default: ""
   render:
-    description: A command that writes the rules on its stdout, run in each commit's files, such as "helm template monitoring charts/monitoring". Or paths.
+    description: A command that writes the rules on its stdout, run in each commit's files, such as "helm template monitoring charts/monitoring". Or paths. Of the job's variables it is given PATH, locale, proxy, CA and Helm directory settings alone, and those RENDER_ENV (in env:) names.
     default: ""
   render-prepare:
     description: A command run in each commit's files before render, such as "helm dependency build charts/monitoring".

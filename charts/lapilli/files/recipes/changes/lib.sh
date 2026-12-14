@@ -133,6 +133,39 @@ set -eu
 # inert. What is said may hold what the repository does.
 inert() { tr -d '\000-\010\013-\037\177' | sed 's/##\([vV][sS][oO]\)\[/##\1(/g; s/##\[/##(/g'; }
 say() { printf '%s: %s\n' "${recipe:-lib.sh}" "$(printf '%s' "$*" | tr '\n\t' '  ' | inert)" >&2; }
+# >>> the render environment: the same in recipes/backtest/lib.sh and
+# recipes/changes/lib.sh, which a test holds equal.
+# What a command of the repository's is given of the job's environment:
+# these, and what RENDER_ENV names, but for what RENDER_NEVER names.
+RENDER_KEEPS="PATH TMPDIR LANG LC_ALL LC_CTYPE TZ HTTP_PROXY HTTPS_PROXY NO_PROXY ALL_PROXY http_proxy https_proxy no_proxy all_proxy SSL_CERT_FILE SSL_CERT_DIR HELM_CACHE_HOME HELM_DATA_HOME HELM_PLUGINS"
+# render_names: RENDER_ENV holds names, which with_environment evaluates.
+render_names() {
+  set -f
+  for v in ${RENDER_ENV:-}; do
+    case $v in
+      [0-9]* | *[!A-Za-z0-9_]*) say "RENDER_ENV: want the names of environment variables, space-separated"; exit 1 ;;
+    esac
+    case " ${RENDER_NEVER:-} " in
+      *" $v "*) say "RENDER_ENV: $v is never given to RENDER: it is for the recipe's or the CI's own tokens" ;;
+    esac
+  done
+  set +f
+}
+# with_environment COMMAND ASSIGNMENT...: sh -c COMMAND, with those of the
+# job's variables and the ASSIGNMENTs, which win. Called in a subshell.
+with_environment() {
+  command_line=$1
+  shift
+  set -f
+  for v in $RENDER_KEEPS ${RENDER_ENV:-}; do
+    case " ${RENDER_NEVER:-} " in
+      *" $v "*) continue ;;
+    esac
+    eval "[ -z \"\${$v+x}\" ] || set -- \"$v=\$$v\" \"\$@\""
+  done
+  env -i "$@" sh -c "$command_line"
+}
+# <<< the render environment
 # rendering ARG...: the lapilli command, what it says on stderr said as
 # the rest is: it may name what the repository holds.
 rendering() {
@@ -257,14 +290,7 @@ if [ "$envs" -gt 0 ]; then
     [ "$count" -gt 0 ] || { say "$files_var: want the files a change may be written to, for each RENDER (environment $i has none)"; exit 1; }
     i=$((i + 1))
   done
-  # Names, which in_render evaluates.
-  set -f
-  for v in ${RENDER_ENV:-}; do
-    case $v in
-      [0-9]* | *[!A-Za-z0-9_]*) say "RENDER_ENV: want the names of environment variables, space-separated"; exit 1 ;;
-    esac
-  done
-  set +f
+  render_names
   command lapilli version >/dev/null 2>&1 || { say "RENDER needs lapilli on the PATH, to read and write values files"; exit 1; }
 fi
 
@@ -878,20 +904,13 @@ publish() {
 }
 
 # in_render COMMAND: runs a person's render command in the clone made for
-# it, with an environment of RENDER_KEEPS and RENDER_ENV alone, HOME of its
-# own and no git settings of the job's: no token or credential of the job's
-# is in it, and what it fetches is what the repository names.
-RENDER_KEEPS="PATH TMPDIR LANG LC_ALL LC_CTYPE TZ HTTP_PROXY HTTPS_PROXY NO_PROXY ALL_PROXY http_proxy https_proxy no_proxy all_proxy SSL_CERT_FILE SSL_CERT_DIR HELM_CACHE_HOME HELM_DATA_HOME HELM_PLUGINS"
+# it, with the render environment, a HOME of its own and no git settings of
+# the job's: no token or credential of the job's is in it, and what it
+# fetches is what the repository names.
 in_render() {
   mkdir -p "$tmp/render-home"
   (cd "$tmp/render" || exit 1
-    command_line=$1
-    set -f
-    set -- HOME="$tmp/render-home" REPO="$tmp/render" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0
-    for v in $RENDER_KEEPS ${RENDER_ENV:-}; do
-      eval "[ -z \"\${$v+x}\" ] || set -- \"\$@\" \"$v=\$$v\""
-    done
-    env -i "$@" sh -c "$command_line")
+    with_environment "$1" HOME="$tmp/render-home" REPO="$tmp/render" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0)
 }
 
 # render_all DIR: what each environment renders now, into DIR/N.
