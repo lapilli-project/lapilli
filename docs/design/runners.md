@@ -1,6 +1,7 @@
 # Pull request backtests on other CI runners: Jenkins first
 
-Status: proposed. Under [GOVERNANCE.md](../../GOVERNANCE.md) this changes
+Status: accepted (2026-12-14), its open questions decided ("Questions for
+the maintainer" below). Under [GOVERNANCE.md](../../GOVERNANCE.md) this changes
 what the backtest recipes take from a CI they didn't know before, and adds
 two kinds of ID token to the ones serve's backtest port takes. So it is
 designed first, as a pull request, and reviewed as an attacker would
@@ -1161,21 +1162,25 @@ What a runner adds:
 
 ## Questions for the maintainer
 
+All eight decided on 2026-12-14, by the maintainer, as proposed.
+
 1. **Find runners by their own variables, or only when the job names
    one?** Proposed: find them, as each host script finds its own CI. A
    Jenkins job that gives no target today compares the merge against its
    own head; the layer fixes it without asking. That is a change for
    those jobs, from a wrong report to a right one, said under Fixed. A
-   job's own `TARGET` or `TARGET_BRANCH` still wins.
+   job's own `TARGET` or `TARGET_BRANCH` still wins. **Decided: find them, and the Jenkins default is
+   listed under Fixed.**
 2. **Which Jenkins strategy should the template recommend?** Proposed:
    the merge strategy. Its checkout fetches the target, and its report is
    what merging does. The gate is Jenkins' own build status, and
-   `STATUS` is left to a job that can give `STATUS_SHA`.
+   `STATUS` is left to a job that can give `STATUS_SHA`. **Decided: the merge strategy, gating on Jenkins'
+   own build status.**
 3. **Should a status on a runner name the target?** On a runner,
    `lib.sh` knows the target (`ci_into`) but not the repository's default
    branch (`ci_default`), so `lapilli/backtest (into BRANCH)` is never
    used. Proposed: not in step 1. The templates don't set `STATUS`. A
-   `DEFAULT_BRANCH` setting can come later if someone asks.
+   `DEFAULT_BRANCH` setting can come later if someone asks. **Decided: not in step 1.**
 4. **Identity tokens (Kubernetes, Google, AWS): one kind later, or
    never?** Proposed: one kind in step 2, Kubernetes first, since every
    cluster has it, with Google's and AWS's in the same change so no cloud
@@ -1184,23 +1189,24 @@ What a runner adds:
    - The README says the identity must be the backtest job's alone.
    - `check` refuses one whose `sub` is a Kubernetes namespace's default
      service account.
+   - **Decided: one kind in a later step, all three clouds together.**
 5. **`/` in a claim's name: for every entry, or for `ci: circleci`
    alone?** Proposed: every entry. A claim's name is a JSON key compared
-   exactly, and `/` can't change how it is read.
+   exactly, and `/` can't change how it is read. **Decided: every entry.**
 6. **The recipes as a release asset?** Proposed: yes, in a later step.
    A `recipes` archive goes in `SHA256SUMS` and the Sigstore bundle, so
    that a template whose pipeline file the pull request can't change
    runs recipes the pull request can't change either. Step 1 keeps
-   `ci/backtest/` copies, as every CI does today.
+   `ci/backtest/` copies, as every CI does today. **Decided: a release asset in a later step.**
 7. **Buildkite's events.** Proposed: `webhook`, `ui` and `api`, since
    each is a person's or the host's request. Never `schedule`, which no
    one asked for, and never `trigger_job`, which any pipeline of the
-   organization can start.
+   organization can start. **Decided: `webhook`, `ui` and `api` alone.**
 8. **Gitea's Jenkins plugin in the end-to-end test, not GitHub's?**
    Proposed: yes. The real server is already in CI. In source, GitHub
    Branch Source merges with the same extension; only the base hash
    differs (`getBaseHash` against the target branch's hash). Unit tests
-   cover GitHub Branch Source by its variables.
+   cover GitHub Branch Source by its variables. **Decided: Gitea's.**
 
 ## Fidelity
 
