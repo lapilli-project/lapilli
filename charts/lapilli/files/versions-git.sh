@@ -111,7 +111,7 @@ say() { printf 'git.sh: %s\n' "$*" >&2; }
 RENDER_KEEPS="PATH TMPDIR LANG LC_ALL LC_CTYPE TZ HTTP_PROXY HTTPS_PROXY NO_PROXY ALL_PROXY http_proxy https_proxy no_proxy all_proxy SSL_CERT_FILE SSL_CERT_DIR HELM_CACHE_HOME HELM_DATA_HOME HELM_PLUGINS HELM_CONFIG_HOME HELM_REPOSITORY_CONFIG HELM_REPOSITORY_CACHE HELM_REGISTRY_CONFIG"
 # The names the recipes' and the CIs' tokens are kept in, GitHub Actions'
 # files a step writes to, and, on CodeBuild, the container's credentials,
-# which are the project's role: the backtest's and the changes recipe's
+# which are the project's role: in each of the three recipes'
 # RENDER_NEVER.
 RENDER_TOKENS="LAPILLI_TOKEN_FILE GITHUB_TOKEN_FILE GITLAB_TOKEN_FILE BITBUCKET_TOKEN_FILE AZURE_DEVOPS_TOKEN_FILE GITEA_TOKEN_FILE \
   GITHUB_STEP_SUMMARY GITHUB_OUTPUT GITHUB_ENV GITHUB_PATH GITHUB_STATE \
@@ -163,8 +163,8 @@ with_environment() {
 }
 # <<< the render environment
 # What RENDER is never given, though RENDER_ENV names it: the file of the
-# token the clone was made with.
-RENDER_NEVER="TOKEN_FILE"
+# token the clone was made with, and the recipes' and the CIs' tokens.
+RENDER_NEVER="$RENDER_TOKENS TOKEN_FILE"
 # git as the clone has it, nothing more.
 export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_ATTR_NOSYSTEM=1
 repo=${REPO:-.}
