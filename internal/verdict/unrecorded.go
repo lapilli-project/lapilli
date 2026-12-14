@@ -49,6 +49,11 @@ type Unrecorded struct {
 	// TooMany says Clear is nil for there were more firings than are read
 	// to tell.
 	TooMany bool `json:"too_many,omitempty"`
+	// Monitor says it is a Datadog monitor, which has no "for": what would
+	// hide its firings is a threshold further out, or a longer window.
+	// Below says it fires under its threshold.
+	Monitor bool `json:"monitor,omitempty"`
+	Below   bool `json:"below,omitempty"`
 	// Alerts is how many alerts (label sets) fired; Top, those that fired
 	// most, TopShown at most, each by the labels that tell them apart.
 	Alerts int          `json:"alerts"`
@@ -193,6 +198,8 @@ func (u Unrecorded) textIn(say Say, labels bool) string {
 		add(say("All %d went well past its bound (%s), not a flicker at its edge: these happened.", *u.Clear, Clean(u.Bound)))
 	case *u.Clear > 0:
 		add(say("%d of them went well past its bound (%s), not a flicker at its edge: these happened.", *u.Clear, Clean(u.Bound)))
+	case u.Monitor:
+		add(say("None stayed more than a fifth past its bound (%s).", Clean(u.Bound)))
 	default:
 		add(say("None stayed more than a fifth past its bound (%s) for all of its for.", Clean(u.Bound)))
 	}
@@ -218,9 +225,14 @@ func (u Unrecorded) textIn(say Say, labels bool) string {
 			add(say("Most came from: %s.", strings.Join(alerts, ", ")))
 		}
 	}
-	if u.Happened() {
+	switch {
+	case u.Monitor && u.Happened() && u.Below:
+		add(say("A lower threshold or a longer window would hide them: write down whether they mattered, or fix what fires them."))
+	case u.Monitor && u.Happened():
+		add(say("A higher threshold or a longer window would hide them: write down whether they mattered, or fix what fires them."))
+	case u.Happened():
 		add(say(`A longer "for" would hide them: write down whether they mattered, or fix what fires them.`))
-	} else {
+	default:
 		add(say("Write down whether they mattered, or fix what fires them."))
 	}
 	return strings.Join(parts, " ")

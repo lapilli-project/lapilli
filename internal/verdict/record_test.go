@@ -360,3 +360,20 @@ func TestRecordEdgesAndKey(t *testing.T) {
 		t.Error("keys after the two weeks")
 	}
 }
+
+// A monitor has no "for": what is said of its unrecorded firings doesn't
+// name one.
+func TestUnrecordedMonitorText(t *testing.T) {
+	zero, twelve := 0, 12
+	u := Unrecorded{Rule: "R", Firings: 12, Clear: &twelve, Bound: "> 5", Monitor: true}
+	for below, want := range map[bool]string{false: "A higher threshold or a longer window would hide them", true: "A lower threshold or a longer window would hide them"} {
+		u.Below = below
+		if got := u.Text(); !strings.Contains(got, want) || strings.Contains(got, `"for"`) {
+			t.Errorf("below %v: %q", below, got)
+		}
+	}
+	u.Clear = &zero
+	if got := u.Text(); !strings.Contains(got, "None stayed more than a fifth past its bound (> 5).") || strings.Contains(got, "its for") {
+		t.Errorf("%q", got)
+	}
+}

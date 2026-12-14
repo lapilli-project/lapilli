@@ -79,6 +79,9 @@ func Unrecorded(ctx context.Context, h replay.History, versions []replay.Version
 			return out, err
 		}
 		u.Alerts, u.Top = all, verdict.TopAlerts(top)
+		if m := monitorOf(versions, rr.Rule); m != nil {
+			u.Monitor, u.Below = true, strings.HasPrefix(m.Query.Op, "<")
+		}
 		switch counts := countsEvents(versions, rr.Rule); {
 		case counts:
 			if firesOnNoData(versions, rr.Rule) {
@@ -268,6 +271,19 @@ func boundsText(bs []rules.Bound) string {
 		parts[i] = at
 	}
 	return strings.Join(parts, ", ")
+}
+
+// monitorOf is the Datadog monitor rule is, as the last version with it has
+// it; nil for a rule that is none.
+func monitorOf(versions []replay.Version, rule string) *rules.Monitor {
+	for _, ver := range slices.Backward(versions) {
+		for _, r := range ver.Rules {
+			if r.Name == rule {
+				return r.Monitor
+			}
+		}
+	}
+	return nil
 }
 
 // cleared is what clearOf finds: n of the firings went well past bound, the

@@ -400,9 +400,45 @@ func Split(was, is []rules.Rule) (same, before, after []rules.Rule) {
 // the name made first is kept, and the rule whose own name it was named
 // apart from it.
 func TellApart(sets ...[]rules.Rule) {
+	tellMonitorsApart(sets)
 	for pass := 0; pass < 8; pass++ {
 		if !tellApart(sets, pass > 0) {
 			return
+		}
+	}
+}
+
+// tellMonitorsApart names the monitors that share a name in a set by their
+// IDs, "name [monitor 123]": Datadog lets two share one, and their history
+// is tied by ID, so it follows. The name stays in Alert.
+func tellMonitorsApart(sets [][]rules.Rule) {
+	shared := map[string]bool{}
+	for _, rs := range sets {
+		first := map[string]string{}
+		for _, r := range rs {
+			if r.Monitor == nil {
+				continue
+			}
+			if id, ok := first[r.Name]; ok && id != r.Identity() {
+				shared[r.Name] = true
+			} else if !ok {
+				first[r.Name] = r.Identity()
+			}
+		}
+	}
+	for _, rs := range sets {
+		for i := range rs {
+			r := &rs[i]
+			if r.Monitor == nil || !shared[r.Name] {
+				continue
+			}
+			which := r.Address
+			if r.Monitor.ID != 0 {
+				which = "monitor " + strconv.FormatInt(r.Monitor.ID, 10)
+			}
+			if which != "" {
+				r.Alert, r.Name = r.Name, r.Name+" ["+which+"]"
+			}
 		}
 	}
 }
@@ -568,6 +604,10 @@ func Suggest(ctx context.Context, h replay.History, rs []rules.Rule, rep *verdic
 		}
 		i := slices.IndexFunc(rs, func(r rules.Rule) bool { return r.Name == rr.Rule })
 		if i < 0 || slices.ContainsFunc(rs[i+1:], func(r rules.Rule) bool { return r.Name == rr.Rule }) {
+			continue
+		}
+		// A Datadog monitor has no "for" to lengthen.
+		if rs[i].Monitor != nil {
 			continue
 		}
 		var fors []time.Duration

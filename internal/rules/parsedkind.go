@@ -11,6 +11,10 @@ import "strconv"
 // Grafana rule by its graph, never here.
 func (r Rule) parsedKind() (expr, kind string, ok bool) {
 	switch {
+	case r.Monitor != nil:
+		// Never a PromQL rule's: its query is Datadog's own, and Digest, in
+		// its Key, holds all of it.
+		return r.Monitor.Query.Metric, " datadog", r.Unsupported == ""
 	case r.Logs != "":
 		expr, ok = parsedLogQL(r.Expr)
 		return expr, " logql " + strconv.Quote(r.Logs), ok

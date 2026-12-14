@@ -3,6 +3,7 @@ package verdict
 import (
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"lapilli.dev/internal/firing"
@@ -36,7 +37,7 @@ func AlarmKey(id string) string {
 // ReplayedAlarm reports whether a rule is a cloud's or a monitoring tool's
 // own alarm that Lapilli replays: its history can be set beside the replay.
 func ReplayedAlarm(r rules.Rule) bool {
-	return r.Cloud != "" && (r.Expr != "" || r.NRQL != nil) && r.Unsupported == ""
+	return r.Cloud != "" && (r.Expr != "" || r.Monitor != nil || r.NRQL != nil) && r.Unsupported == ""
 }
 
 // prioritized reports whether a recorded firing's severity is that of a New
@@ -72,7 +73,12 @@ func AlarmHistory(known []rules.Rule, recorded []firing.Firing) []firing.Firing 
 			continue
 		}
 		a := alarm{name: r.Name, azure: r.Cloud == "azure"}
-		if r.Namespace != "" {
+		switch {
+		case r.Monitor != nil && r.Monitor.ID != 0:
+			// A monitor's ID is in the recipe's firings wherever the
+			// monitor was read from.
+			a.id = AlarmKey(strconv.FormatInt(r.Monitor.ID, 10))
+		case r.Namespace != "":
 			a.id = AlarmKey(r.Source)
 		}
 		i := len(alarms)

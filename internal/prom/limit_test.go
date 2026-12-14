@@ -416,6 +416,7 @@ func TestLimiterNeverPastLimit(t *testing.T) {
 // halving kept, and every place given back. One holding places doesn't
 // take the last while another holds none: it is kept for that one.
 func TestCapShared(t *testing.T) {
+	ownWakes(t)
 	most := NewCap(3)
 	a, b := NewLimiter(0).Within(most), NewLimiter(0).Within(most)
 	for range 2 {
@@ -469,6 +470,7 @@ func TestCapShared(t *testing.T) {
 // slow one) doesn't keep another out: the last place is the other's, and a
 // place given back goes to whichever waits holding fewest.
 func TestCapFair(t *testing.T) {
+	ownWakes(t)
 	most := NewCap(4)
 	slow, fast, third := NewLimiter(0).Within(most), NewLimiter(0).Within(most), NewLimiter(0).Within(most)
 	ctx := context.Background()
@@ -527,6 +529,7 @@ func TestCapFair(t *testing.T) {
 // TestCapNotHeldPaused: a request held by its own Limiter's wait, which the
 // API asked for, holds no place in the cap: another data source's asks.
 func TestCapNotHeldPaused(t *testing.T) {
+	ownWakes(t)
 	most := NewCap(1)
 	a, b := NewLimiter(0).Within(most), NewLimiter(0).Within(most)
 	a.mu.Lock()
@@ -614,6 +617,42 @@ func TestPeakLately(t *testing.T) {
 	}
 }
 
+// ownWakes keeps the timers a cap sets (wakeAt) within the test: at its end
+// those not yet run are stopped, and those running waited for. One left to
+// run reads the package's clock while a later test sets it (fakeTime).
+func ownWakes(t *testing.T) {
+	t.Helper()
+	var mu sync.Mutex
+	var running sync.WaitGroup
+	var timers []*time.Timer
+	ended := false
+	was := afterFunc
+	afterFunc = func(d time.Duration, f func()) {
+		mu.Lock()
+		defer mu.Unlock()
+		if ended {
+			return
+		}
+		running.Add(1)
+		timers = append(timers, time.AfterFunc(d, func() {
+			defer running.Done()
+			f()
+		}))
+	}
+	t.Cleanup(func() {
+		mu.Lock()
+		ended = true
+		for _, x := range timers {
+			if x.Stop() {
+				running.Done()
+			}
+		}
+		mu.Unlock()
+		running.Wait()
+		afterFunc = was
+	})
+}
+
 // fakeCap is a cap of n whose clock the test moves.
 func fakeCap(n int) (*Limiter, func(time.Duration)) {
 	var mu sync.Mutex
@@ -699,6 +738,7 @@ func TestCapFewestFirst(t *testing.T) {
 // TestCapGivenBackAfterGivingUp: a request let in just as its context
 // ends gives its place back.
 func TestCapGivenBackAfterGivingUp(t *testing.T) {
+	ownWakes(t)
 	most := NewCap(1)
 	a, b := NewLimiter(0).Within(most), NewLimiter(0).Within(most)
 	if err := a.take(context.Background()); err != nil {

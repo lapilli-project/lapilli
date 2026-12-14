@@ -247,6 +247,8 @@ type Picking struct {
 	// kept, in Prometheus's form wherever they are, each with the file it
 	// came from: what a comparison of two sets of rules says apart.
 	Recordings *[]Recording
+	// Monitors reads Datadog's monitors too (WithMonitors).
+	Monitors bool
 	// NewRelic, when not 0, is the New Relic account of the run, whose
 	// conditions are read (WithNewRelic).
 	NewRelic int64
@@ -288,7 +290,11 @@ var ErrNoneSelected = errors.New("no document of rules has the labels asked for"
 // wherever it is, never passed over, as Prometheus would load it.
 func ReadPicked(path string, p Picking) ([]Rule, []Doc, Picked, error) {
 	var picked Picked
-	in := reading{pick: WithNewRelic(OneInput(Together(context.Background())), p.NewRelic), parse: WithNewRelic(OneInput(Together(context.Background())), p.NewRelic)}
+	ctx := context.Background()
+	if p.Monitors {
+		ctx = WithMonitors(ctx)
+	}
+	in := reading{pick: WithNewRelic(OneInput(Together(ctx)), p.NewRelic), parse: WithNewRelic(OneInput(Together(ctx)), p.NewRelic)}
 	fi, err := os.Stat(path)
 	if err != nil {
 		return nil, nil, picked, err

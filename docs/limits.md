@@ -3,7 +3,8 @@
 ## Replaying and judging
 
 - Terraform is read as the JSON `terraform show -json` writes of a plan or
-  a state, never as HCL, and only its `grafana_rule_group` resources: not
+  a state, never as HCL, and only its `grafana_rule_group` resources and,
+  with `--datadog`, its `datadog_monitor` resources: not
   other resources (contact points, notification policies, folders), nor a
   rule group a plan destroys, nor a value Terraform can't know before it
   applies. A rule read from it can't be changed by a proposal: the change
@@ -238,9 +239,19 @@
   PromQL condition, Azure's Prometheus rule groups). The rest are judged from
   their history, with `--firings` or copied into `lapilli serve`, and have
   no change reviews, longer `for`s, near misses or room.
-- Datadog's monitors aren't read as rules at all, in whatever language they
-  are written: they are judged from their history only, as a cloud's alarms
-  that aren't PromQL are, written by `recipes/firings/datadog.sh`.
+- Datadog's metric monitors are replayed by `lapilli verdict --datadog`
+  alone, from files: not by `lapilli serve`, a pull request's recipe or MCP,
+  with no window proposals and no writes to Datadog. Only the plain query
+  form is replayed, and no count metric. **The replay is checked against
+  Datadog's documentation only, not against a real account**: what points an
+  evaluation reads isn't documented, so `avg` over a window is approximated,
+  as are `new_host_delay` and a value between a warning threshold and its
+  recovery coming down from Alert. Downtimes, mutes and a person resolving a
+  group aren't replayed, and a group that stops reporting while firing stays
+  firing, and the report says so: Datadog drops it from the monitor after 24
+  hours without data, or sooner for monitors with many groups, and whether
+  that sends a recovery needs a real account
+  ([cloud-alarms.md](cloud-alarms.md#datadogs-metric-monitors)).
 - New Relic's static NRQL conditions are replayed by `lapilli verdict`
   ([verdict.md](verdict.md#new-relics-nrql-conditions)); anomaly and outlier
   conditions, predictive thresholds, sliding windows, the queries that can't
@@ -253,6 +264,9 @@
 - A condition's signals and incidents are held until its replay ends: at the
   default `--max-samples` one can still hold on the order of 1 GB of firings,
   and a lower `--max-samples` bounds it.
+- Datadog's other monitors aren't read as rules at all: they are judged from
+  their history only, as a cloud's alarms that aren't PromQL are, written by
+  `recipes/firings/datadog.sh`.
 - The recipes and New Relic's replay are checked against the answers each
   tool's documentation shows, not against real accounts.
 - A CloudWatch PromQL alarm and a Google Cloud PromQL policy keep no series
