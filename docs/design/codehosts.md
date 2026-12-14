@@ -1,6 +1,6 @@
 # Backtests and changes on Bitbucket Data Center and Gerrit
 
-Status: proposed. Pull request backtests (`recipes/backtest`) and the
+Status: accepted (2026-12-14). Pull request backtests (`recipes/backtest`) and the
 pull requests that approved changes open (`recipes/changes`), on two more
 code hosts: Bitbucket Data Center (once Bitbucket Server) and Gerrit.
 Each host's own part is here: its comment, its gate, the commits it says,
@@ -8,7 +8,8 @@ its token, and how a change is opened on it. How a Jenkins job or another
 CI finds the pull request it runs for is [runners.md](runners.md)'s; how
 a host's events start a run without a CI is [hooks.md](hooks.md)'s. Under
 [GOVERNANCE.md](../../GOVERNANCE.md) a new host is designed first. Its
-questions are at the end, each with a proposed answer.
+questions are at the end, each with a proposed answer and what was
+decided.
 
 Every statement here about Bitbucket Data Center, Gerrit, Jenkins, Bamboo
 or Zuul is from the public documentation listed under *Sources*, read on
@@ -946,44 +947,65 @@ tokens come to pin a repository; and what [runners.md](runners.md) and
 
 ## Questions for the maintainer
 
+All nine were decided on 2026-12-14, by the maintainer, as proposed: the
+note is accepted as written.
+
 1. **Gerrit's gate: a label of Lapilli's own, or Verified?** Proposed: its
    own (`GERRIT_LABEL`, no default), which a project's owner defines with
    a submit requirement; Verified's MAX is met by any CI's +1, and a
    label per `KEY` keeps keys apart. Where a runner's Verified vote is the
    gate already, no label is needed: the job's exit is the gate.
+   **Decided on 2026-12-14, by the maintainer: Lapilli's own label, not
+   Verified.**
 2. **Gerrit's comment: a new message per patch set, and on a re-run only
    when the report differs?** Proposed: yes. Gerrit hides a tagged
    message on an older patch set, which is the closest thing to editing;
    deleting messages takes Administrate Server, never a CI's.
+   **Decided on 2026-12-14, by the maintainer: yes: a new message per
+   patch set, and on a re-run only when the report differs.**
 3. **Ship Bitbucket Data Center checked only against a stand-in?**
    Proposed: yes, saying so in the README, `docs/limits.md` and the
    CHANGELOG, with the six things a real server must confirm, and asking a
    user with a server to run the recipe once and say; a licence in this
    project's CI, no.
+   **Decided on 2026-12-14, by the maintainer: yes, checked against a
+   stand-in only, saying so.**
 4. **A Gerrit e2e whose account is made by the web UI's own requests,
    which the documentation doesn't describe?** Proposed: yes, pinned by
    digest, not a required check, the undocumented part marked in the
    script; a Gerrit that changes it breaks only that job.
+   **Decided on 2026-12-14, by the maintainer: yes: pinned by digest,
+   not a required check, the undocumented requests marked.**
 5. **Bitbucket's least permission: read, or write?** Proposed: the README
    says repository read, as the API's description asks, and write where a
    server refuses read, until someone with a server says which.
+   **Decided on 2026-12-14, by the maintainer: repository read, and
+   write where a server refuses it, until a server says.**
 6. **Gerrit changes: push to `refs/for/BASE`, or the REST API's Create
    Change?** Proposed: the push, with a Change-Id made from the proposal,
    looked for by its triplet before any push. It is how every host's
    change is written (git, with the credentials the CI gives), and Create
    Change's patch takes a diff whose applying isn't documented further.
+   **Decided on 2026-12-14, by the maintainer: the push to
+   `refs/for/BASE`.**
 7. **A pull request that moved on (Bitbucket, the head from the API only):
    end without a status?** Proposed: yes: no report, no status, the job
    failed, as the newer commit's own run reports. `BITBUCKET_DC_HEAD`,
    from what started the job, is the fix where a runner gives it.
+   **Decided on 2026-12-14, by the maintainer: yes: no report, no
+   status, the job failed.**
 8. **Zuul in step 1: only with the patch set checked out and
    `TARGET=refs/remotes/origin/BRANCH`?** Proposed: yes; the speculative
    merge as HEAD later, once a real Zuul shows what it checked out.
+   **Decided on 2026-12-14, by the maintainer: yes: only with the patch
+   set checked out, in step 1.**
 9. **Host names in the chart: `bitbucket-dc` and `gerrit`, variables
    `BITBUCKET_DC_*` and `GERRIT_*`?** Proposed: yes. Gerrit Trigger's own
    variables also start with `GERRIT_`; the recipe's are named apart from
    them (`GERRIT_URL`, `GERRIT_USER`, `GERRIT_TOKEN_FILE`, `GERRIT_LABEL`),
    none of which the plugin's page lists.
+   **Decided on 2026-12-14, by the maintainer: yes: `bitbucket-dc` and
+   `gerrit`, `BITBUCKET_DC_*` and `GERRIT_*`.**
 
 ## Sources
 
