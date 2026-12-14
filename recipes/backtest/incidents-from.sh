@@ -276,7 +276,7 @@ if [ -n "$since_kind$since_date" ] && [ -n "$since_input" ]; then
 fi
 
 work=$(mktemp -d "${RUNNER_TEMP:-/tmp}/lapilli-incidents-from.XXXXXX")
-rpid=
+running=
 # The recipe is stopped, what it said shown, and the token's directory gone,
 # however this ends: a cancelled job included.
 show_err() {
@@ -288,7 +288,11 @@ show_err() {
 finish() {
   # A second signal during the clean-up mustn't cut it short.
   trap "" INT TERM HUP
-  [ -z "$rpid" ] || kill "$rpid" 2>/dev/null || :
+  # $!, the shell's own note of the recipe: a signal can end this before the
+  # next line of the script has run.
+  # (+u: it is unset when the signal is before the recipe was started.)
+  set +u
+  [ -z "$running" ] || [ -z "$!" ] || kill "$!" 2>/dev/null || :
   show_err
   rm -rf "$work"
 }
@@ -316,6 +320,7 @@ job_token=
 cd "$work/cwd"
 # In the background, waited for, so that a signal ends this at once and the
 # trap stops the recipe and removes the token.
+running=1
 # shellcheck disable=SC2016 # the script is the child's, expanded there
 env -i "$@" sh -c '
   if [ -n "${LAPILLI_TOKEN_SRC:-}" ]; then
@@ -327,7 +332,7 @@ env -i "$@" sh -c '
 rpid=$!
 rc=0
 wait "$rpid" || rc=$?
-rpid=
+running=
 # What the recipe said, after a "| ": no line of it starts a workflow command.
 show_err
 if [ "$rc" -ne 0 ]; then

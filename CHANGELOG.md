@@ -7,6 +7,7 @@ awesome-prometheus-alerts, beside Prometheus's parser and its own ruler.
 
 ### Fixed
 
+- The backtest action's `incidents-from` step, cancelled just as it started its recipe, could leave that recipe running: it now stops it. Since 0.76.0.
 - A scenario whose `promtool` passed its memory cap as Go's garbage
   collector needed memory could be reported as `promtool exited 2, saying
   what it doesn't say of a test` rather than as more memory than it may
