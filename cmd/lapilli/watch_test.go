@@ -1548,3 +1548,27 @@ func TestWatchStoppedWhileFetching(t *testing.T) {
 		t.Errorf("%v: serve was sent %d\n%s\n%s", err, posts, stopped, out)
 	}
 }
+
+// A Bitbucket head resolved is resolved again after STALE, whatever the pull
+// request's updated_on says.
+func TestWatchBitbucketHashAges(t *testing.T) {
+	parallel(t)
+	k := watchHostKindOf("bitbucket")
+	w, stand := newHostWatch(t, k)
+	stand.set(func() { stand.updated = "2026-12-01T10:00:00.000000+00:00" })
+	w.runHost(k)
+	// What was resolved, made old.
+	heads := filepath.Join(w.dir, "work", "e0", "heads")
+	b, err := os.ReadFile(heads)
+	f := strings.Fields(string(b))
+	if err != nil || len(f) < 4 {
+		t.Fatalf("%v: %q", err, b)
+	}
+	os.WriteFile(heads, []byte(strings.Join(f[:4], " ")+" 1\n"), 0o600)
+	other := w.head[:12] + strings.Repeat("0", len(w.head)-12)
+	stand.set(func() { stand.branches["pr"] = other })
+	out := w.runHost(k)
+	if _, err := os.Stat(filepath.Join(w.dir, "work", "e0", "state", "7."+other)); err != nil {
+		t.Errorf("%v\n%s", err, out)
+	}
+}

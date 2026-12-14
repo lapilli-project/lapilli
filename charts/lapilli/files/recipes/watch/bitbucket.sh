@@ -86,10 +86,12 @@ page_fix() {
   : >"$work/map"
   [ -f "$e/heads" ] || : >"$e/heads"
   while IFS="$tab" read -r id short src upd; do
-    # Resolved before, and the pull request not updated since: no request.
-    # A commit of the same 12 digits pushed over updates it.
+    # Resolved within STALE, and the pull request not updated since: no
+    # request. A commit of the same 12 digits pushed over updates it; were
+    # it not to, the head is another for STALE at most.
     full=
-    [ "$upd" = - ] || full=$(awk -v i="$id" -v s="$short" -v u="$upd" '$1 == i && $2 == s && $3 == u { print $4; exit }' "$e/heads")
+    [ "$upd" = - ] || full=$(awk -v i="$id" -v s="$short" -v u="$upd" -v since="$(($(now) - stale))" \
+      '$1 == i && $2 == s && $3 == u && $5 > since + 0 { print $4; exit }' "$e/heads")
     if [ -n "$full" ]; then
       printf '%s %s\n' "$id" "$full" >>"$work/map"
       continue
@@ -106,7 +108,7 @@ page_fix() {
     [ -n "$full" ] || { say "repository $rid: the branch of pull request $id isn't at the commit the list gives: at a later round"; continue; }
     printf '%s %s\n' "$id" "$full" >>"$work/map"
     # Kept at once: a round the rate limit stops goes on from here.
-    { awk -v i="$id" '$1 != i' "$e/heads"; printf '%s %s %s %s\n' "$id" "$short" "$upd" "$full"; } >"$e/heads.new" &&
+    { awk -v i="$id" '$1 != i' "$e/heads"; printf '%s %s %s %s %s\n' "$id" "$short" "$upd" "$full" "$(now)"; } >"$e/heads.new" &&
       mv "$e/heads.new" "$e/heads"
   done <"$work/heads"
   jq --arg rid "$rid" --rawfile m "$work/map" '

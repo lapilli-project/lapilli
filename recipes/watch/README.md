@@ -145,9 +145,11 @@ default.
 The list abbreviates each head to 12 digits, which two commits can share, so
 the watch takes each head from its source branch. What it resolved it keeps
 by the pull request, its short hash and when it was last updated
-(`updated_on`), and asks for the branch again only when one of these changes:
-a commit of the same 12 digits pushed over updates the pull request. So a
-round costs the list's requests and one for each pull request updated since,
+(`updated_on`), and asks for the branch again when one of these changes, a
+commit of the same 12 digits pushed over updating the pull request, and every
+`STALE` all the same, so that a head can't stay another's for longer. So a
+round costs the list's requests and one for each pull request updated since
+or resolved `STALE` ago,
 and the first one a request a pull request. Bitbucket allows about 1,000
 requests an hour; what a round resolved before the limit stopped it is kept.
 
