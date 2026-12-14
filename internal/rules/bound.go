@@ -83,10 +83,12 @@ func (b Bound) Lowers() bool { return b.Above() != b.Unless }
 //   - in a Prometheus rule's expression, a comparison of an expression with
 //     a number, without bool, outside brackets; of a set operation (and, or,
 //     unless), each operand's, and so on down, whole operands in brackets
-//     too;
+//     too; and of an operand in brackets under arithmetic ((a > 1) * 100),
+//     which returns series only where those inside let it;
 //   - a Grafana rule decided by a threshold: its one number, or a range's
 //     two; or by a math expression that compares an expression with a
-//     number.
+//     number, under ! (as what it holds by) or scaled or not
+//     (sse.Comparisons).
 //
 // A number past what a float holds to the full is none: there is no share
 // of it to come within.
@@ -118,7 +120,7 @@ func (r Rule) Bounds() []Bound {
 		case st.Math != nil:
 			// A comparison that is the whole condition is one of its own;
 			// any other is named by what it compares.
-			_, _, _, whole := sse.Compared(st.Math)
+			whole := sse.Whole(st.Math)
 			for i, c := range sse.Comparisons(st.Math) {
 				b := Bound{Op: c.Op, Value: c.N, At: i, Values: true}
 				if !whole {
@@ -141,8 +143,9 @@ func (r Rule) Bounds() []Bound {
 //
 //   - in PromQL, a comparison with a number; of and, one side so at least,
 //     as the other only holds it back; of unless, its left; of or, both, as
-//     either fires it alone; in brackets, as without. Another value under
-//     or, or alone, decides it whatever the numbers;
+//     either fires it alone; of arithmetic, an operand in brackets so, as
+//     the result has no series it hasn't; in brackets, as without. Another
+//     value under or, or alone, decides it whatever the numbers;
 //   - in Grafana, a threshold, of one number or a range; a math expression
 //     as sse.Decided reads it; classic conditions of which every one
 //     compares above or below a number or within or outside a range.
@@ -208,6 +211,43 @@ func (r Rule) Compares(b Bound) string {
 	return strings.Join(strings.Fields(unwrap(cs[b.At].value)), " ")
 }
 
+// ByBounds is the rule as it holds by its Bounds alone, for a replay with
+// each set further to tell which of its firings held by them: a value that
+// would hold it whatever the numbers, beside them under or, is taken out
+// (beside is true then), and a Grafana math comparison holds only for a
+// number (sse.Narrowed). It holds for no alert the rule doesn't. ok is false
+// when no bound holds the rule, or that can't be told.
+func (r Rule) ByBounds() (out Rule, beside, ok bool) {
+	if r.BoundsDecide() && (r.Graph == nil || r.Graph.Steps[r.Graph.Cond].Math == nil) {
+		return r, false, true
+	}
+	bs := r.Bounds()
+	if len(bs) == 0 {
+		return r, false, false
+	}
+	out = r
+	if r.Graph == nil {
+		if r.Logs != "" && !plainLogQL(r.Expr) || len(r.Expr) > maxExpr || len(comparisons(r.Expr)) != len(bs) {
+			return r, false, false
+		}
+		out.Expr, beside, ok = narrowed(r.Expr, 0)
+		return out, beside, ok
+	}
+	st, has := r.Graph.Steps[r.Graph.Cond]
+	if !has || st.Math == nil || len(sse.Comparisons(st.Math)) != len(bs) {
+		return r, false, false
+	}
+	e, beside, ok := sse.Narrowed(st.Math)
+	if !ok {
+		return r, false, false
+	}
+	g := *r.Graph
+	g.Steps = maps.Clone(g.Steps)
+	g.Steps[g.Cond] = Step{Math: e}
+	out.Graph = &g
+	return out, beside, true
+}
+
 // decides is BoundsDecide of a PromQL expression, as operands reads it.
 func decides(expr string, depth int) bool {
 	lo, hi, ok := trimmed(expr)
@@ -223,8 +263,10 @@ func decides(expr string, depth int) bool {
 		return false
 	}
 	if len(ops) == 0 {
-		_, ok := compared(expr)
-		return ok
+		if _, ok := compared(expr); ok {
+			return true
+		}
+		return slices.ContainsFunc(groups(expr), func(g group) bool { return decides(expr[g.lo:g.hi], depth+1) })
 	}
 	// or binds least: each of its operands decides it.
 	if slices.ContainsFunc(ops, func(o setOp) bool { return o.word == "or" }) {
@@ -483,27 +525,30 @@ func ReadExpr(expr string) error {
 
 // comparisons are a PromQL expression's comparisons with a number: its
 // own, when it is one, or else each operand's of a set operation, and so on
-// down, so far. A comparison in brackets otherwise is part of a value.
+// down, so far; and those of an operand in brackets under arithmetic, after
+// all the others, which keep the places they had before these were read. A
+// comparison in brackets otherwise is part of a value.
 func comparisons(expr string) []comparison {
 	if len(expr) > maxExpr {
 		return nil
 	}
-	var out []comparison
-	operands(expr, 0, 0, false, true, false, &out)
-	return out
+	var out, inside []comparison
+	operands(expr, 0, 0, false, true, false, &out, &inside)
+	return append(out, inside...)
 }
 
 // operands adds the comparisons of expr, which starts at off in the whole
-// expression; unless says it is on the right of unless, values that the
-// whole returns its values, and part that it is an operand.
-func operands(expr string, off, depth int, unless, values, part bool, out *[]comparison) {
+// expression, to out, and those under arithmetic to inside; unless says it
+// is on the right of unless, values that the whole returns its values, and
+// part that it is an operand.
+func operands(expr string, off, depth int, unless, values, part bool, out, inside *[]comparison) {
 	lo, hi, ok := trimmed(expr)
 	if !ok || lo >= hi || depth > maxDepth {
 		return
 	}
 	depth++
 	if expr[lo] == '(' && closing(expr, lo) == hi-1 {
-		operands(expr[lo+1:hi-1], off+lo+1, depth, unless, values, part, out)
+		operands(expr[lo+1:hi-1], off+lo+1, depth, unless, values, part, out, inside)
 		return
 	}
 	ops, ok := setOps(expr)
@@ -514,6 +559,11 @@ func operands(expr string, off, depth int, unless, values, part bool, out *[]com
 		if c, ok := compared(expr); ok {
 			c.at, c.end, c.unless, c.values, c.part = c.at+off, c.end+off, unless, values, part
 			*out = append(*out, c)
+			return
+		}
+		for _, g := range groups(expr) {
+			// What the arithmetic returns aren't the values compared.
+			operands(expr[g.lo:g.hi], off+g.lo, depth, unless, false, true, inside, inside)
 		}
 		return
 	}
@@ -522,20 +572,20 @@ func operands(expr string, off, depth int, unless, values, part bool, out *[]com
 		start := 0
 		for _, o := range ops {
 			if o.word == "or" {
-				operands(expr[start:o.at], off+start, depth, unless, false, true, out)
+				operands(expr[start:o.at], off+start, depth, unless, false, true, out, inside)
 				start = o.end
 			}
 		}
-		operands(expr[start:], off+start, depth, unless, false, true, out)
+		operands(expr[start:], off+start, depth, unless, false, true, out, inside)
 		return
 	}
 	// and and unless return the values of their left.
 	start, against := 0, unless
 	for i, o := range ops {
-		operands(expr[start:o.at], off+start, depth, against, values && i == 0, true, out)
+		operands(expr[start:o.at], off+start, depth, against, values && i == 0, true, out, inside)
 		start, against = o.end, unless != (o.word == "unless")
 	}
-	operands(expr[start:], off+start, depth, against, false, true, out)
+	operands(expr[start:], off+start, depth, against, false, true, out, inside)
 }
 
 // exprRead, when set, is told how many bytes of an expression each walk

@@ -43,8 +43,15 @@ func (l levels) QueryRange(ctx context.Context, expr string, start, end time.Tim
 }
 
 // holds reports whether expr holds of a pod at level v[0] and load v[1]:
-// or binds least, and and unless from the left.
+// or binds least, and and unless from the left; (x) * 100 holds as x does,
+// and vector(0) of every pod.
 func holds(expr string, v [2]float64) bool {
+	if in, ok := strings.CutSuffix(expr, ") * 100"); ok {
+		expr = strings.TrimPrefix(in, "(")
+	}
+	if strings.HasSuffix(expr, " or vector(0)") {
+		return true
+	}
 	for _, part := range strings.Split(expr, " or ") {
 		words := strings.Fields(part)
 		ok := leaf(words[:3], v)
@@ -111,11 +118,20 @@ func TestUnrecordedBounds(t *testing.T) {
 		{"or, either side well past", "level > 2 or load > 10", levels{"a": {3, 0}, "b": {2.1, 0}, "c": {0, 20}}, 72, "level > 2, load > 10"},
 		{"unless, its right held further", "level > 1 unless load > 10", levels{"a": {3, 0}, "b": {3, 9}}, 36, "level > 1, unless load > 10"},
 		{"and with what isn't compared", "up == 1 and level > 1", levels{"a": {3, 0}, "b": {1.1, 0}}, 36, "> 1"},
+		{"or beside a value", "level > 1 or up == 1", levels{"a": {3, 20}, "b": {1.1, 20}}, 36, "> 1"},
+		{"or beside vector(0)", "level > 1 or vector(0)", levels{"a": {3, 0}, "b": {1.1, 0}}, 36, "> 1"},
+		{"under arithmetic", "(level > 1) * 100", levels{"a": {3, 0}, "b": {1.1, 0}}, 36, "> 1"},
 	} {
 		u := levelsWeek(t, c.l, c.expr)
 		if u.Events || u.Clear == nil || *u.Clear != c.clear || u.Bound != c.bound || u.Firings != 36*len(c.l) {
 			t.Errorf("%s: %+v", c.name, u)
 			continue
+		}
+		if u.Beside != strings.HasPrefix(c.name, "or beside") {
+			t.Errorf("%s: beside %v", c.name, u.Beside)
+		}
+		if strings.Contains(u.Text(), "the others needn't have come close") != (u.Beside && c.clear < u.Firings) {
+			t.Errorf("%s: %q", c.name, u.Text())
 		}
 		if strings.Contains(c.bound, ",") != (u.Bounds > 1) {
 			t.Errorf("%s: %d bounds", c.name, u.Bounds)
@@ -125,12 +141,13 @@ func TestUnrecordedBounds(t *testing.T) {
 		}
 	}
 
-	// Left unsaid, as it can't be said soundly: or beside a value no number
-	// decides, unless with nothing compared on its left, a range narrower
+	// Left unsaid, as it can't be said soundly: no number holding it, or
+	// matching on some labels beside a value, unless with nothing compared on its left, a range narrower
 	// than two fifths of its ends, which set further hold nowhere, and a
 	// bound of nothing.
 	for _, c := range []struct{ name, expr string }{
-		{"or beside up", "level > 1 or up == 1"},
+		{"values alone", "up == 1 or vector(0)"},
+		{"or with on beside a value", "level > 1 or on(pod) up == 1"},
 		{"unless of up", "up == 1 unless level > 5"},
 		{"a narrow range", "level > 1 and level < 1.2"},
 		{"a bound of nothing", "level > 0 and load > 10"},
@@ -172,7 +189,7 @@ func TestDecidingFinite(t *testing.T) {
 		{"x > 1 and y < 1.1", true},
 		{"x > 1 and x < 5", true},
 	} {
-		if _, ok := deciding(rules.Rule{Name: "R", Expr: c.expr}); ok != c.ok {
+		if _, _, _, ok := deciding(rules.Rule{Name: "R", Expr: c.expr}); ok != c.ok {
 			t.Errorf("%s: %v, want %v", c.expr, ok, c.ok)
 		}
 	}
