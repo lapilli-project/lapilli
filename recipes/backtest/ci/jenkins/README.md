@@ -2,7 +2,7 @@
 
 `Jenkinsfile` backtests a pull request's alert rules in a multibranch
 pipeline or an organization folder. Keep `lib.sh`, `safe-path.sh` and the
-host's script in `ci/backtest/`, from a release after v0.76.0 (earlier ones
+host's script in `ci/backtest/`, from v0.76.2 or later (earlier releases
 don't read Jenkins' variables).
 
 It expects, in the branch source:

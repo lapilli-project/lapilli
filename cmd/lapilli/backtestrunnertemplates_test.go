@@ -6,6 +6,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -364,5 +366,86 @@ func TestBacktestRunnerTemplatesHold(t *testing.T) {
 	}
 	if !strings.Contains(template(t, "teamcity/settings.kts"), `password("env.BACKTEST_TOKEN"`) {
 		t.Error("TeamCity's token isn't a password parameter")
+	}
+}
+
+// Every runner's template installs one release, and not one from before
+// the runner layer: an older one's scripts don't read the runner's
+// variables. The release is the one CHANGELOG.md lists the layer under;
+// until it is released, any newer than the last.
+func TestBacktestRunnerTemplatesVersion(t *testing.T) {
+	// The setting as each file writes it: with = or : , or as a Tekton
+	// env's name and value.
+	pin := regexp.MustCompile(`LAPILLI_VERSION(?: ?[:=] ?|\n\s*value: )['"]?v([0-9]+\.[0-9]+\.[0-9]+)`)
+	dirs, err := os.ReadDir(runnerTemplates)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var version string
+	for _, d := range dirs {
+		files, err := os.ReadDir(runnerTemplates + d.Name())
+		if err != nil {
+			t.Fatal(err)
+		}
+		pins := 0
+		for _, f := range files {
+			if f.Name() == "README.md" {
+				continue
+			}
+			for _, m := range pin.FindAllStringSubmatch(template(t, d.Name()+"/"+f.Name()), -1) {
+				pins++
+				if version == "" {
+					version = m[1]
+				}
+				if m[1] != version {
+					t.Errorf("%s/%s pins v%s, another template v%s", d.Name(), f.Name(), m[1], version)
+				}
+			}
+		}
+		if pins == 0 {
+			t.Errorf("%s: no template pins LAPILLI_VERSION", d.Name())
+		}
+	}
+
+	b, err := os.ReadFile("../../CHANGELOG.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const entry = "Pull request backtests on other CI runners"
+	heading := regexp.MustCompile(`(?m)^## \[([^\]]+)\]`)
+	before, _, found := strings.Cut(string(b), entry)
+	if !found {
+		t.Fatalf("CHANGELOG.md has no %q", entry)
+	}
+	headings := heading.FindAllStringSubmatch(before, -1)
+	if len(headings) == 0 {
+		t.Fatalf("CHANGELOG.md: %q is under no heading", entry)
+	}
+	release, unreleased := headings[len(headings)-1][1], false
+	if release == "Unreleased" {
+		unreleased = true
+		for _, h := range heading.FindAllStringSubmatch(string(b), -1) {
+			if h[1] != "Unreleased" {
+				release = h[1]
+				break
+			}
+		}
+	}
+	number := func(v string) []int {
+		var n []int
+		for _, part := range strings.Split(v, ".") {
+			i, err := strconv.Atoi(part)
+			if err != nil {
+				t.Fatalf("not a version: %q", v)
+			}
+			n = append(n, i)
+		}
+		return n
+	}
+	switch c := slices.Compare(number(version), number(release)); {
+	case unreleased && c <= 0:
+		t.Errorf("the templates pin v%s: the runner layer isn't released yet, and the last release is v%s", version, release)
+	case c < 0:
+		t.Errorf("the templates pin v%s: the runner layer came in v%s", version, release)
 	}
 }

@@ -598,7 +598,7 @@ the templates name them.
 
 On Jenkins, Buildkite, CircleCI, CodeBuild and TeamCity, `lib.sh` reads the
 runner's own variables and says what it took, on one line of the job's log.
-This is new since v0.76.0: keep scripts from a later release. It fills only
+This is new in v0.76.2: keep scripts from v0.76.2 or later. It fills only
 what the job hasn't given, so your `PR`, `TARGET_BRANCH` and `TARGET` win,
 and it does nothing inside a host's own CI.
 
@@ -651,7 +651,7 @@ pull request's head, the other way round from GitHub's. Comparing that
 merge with `HEAD^1`, as a job with no target would, compares it with the
 pull request's own commit: the comment then shows what *main* changed, not
 the pull request. Where the target is known, `HEAD^1` is never taken. The template also passes `TARGET_BRANCH="$CHANGE_TARGET"`, which
-covers scripts of v0.76.0 and before, and stops a run whose target is
+covers scripts older than v0.76.2, and stops a run whose target is
 named in a way the scripts can't use.
 
 **Settings to keep**, in the branch source:

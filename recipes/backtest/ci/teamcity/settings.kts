@@ -31,7 +31,7 @@ object Backtest : BuildType({
                 set -eu
                 export PR="%teamcity.pullRequest.number%"
                 export TARGET_BRANCH="%teamcity.pullRequest.target.branch%"
-                export LAPILLI_VERSION=v0.76.0 PATHS=alerts INCIDENTS=incidents.yaml GITHUB_REPO=example/monitoring
+                export LAPILLI_VERSION=v0.76.2 PATHS=alerts INCIDENTS=incidents.yaml GITHUB_REPO=example/monitoring
                 umask 077
                 GITHUB_TOKEN_FILE=${'$'}(command -p mktemp)
                 printf '%s' "${'$'}BACKTEST_TOKEN" > "${'$'}GITHUB_TOKEN_FILE"

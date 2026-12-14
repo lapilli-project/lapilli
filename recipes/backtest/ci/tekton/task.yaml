@@ -54,7 +54,7 @@ spec:
         - name: GITHUB_TOKEN_FILE
           value: /var/run/backtest/token
         - name: LAPILLI_VERSION
-          value: v0.76.0
+          value: v0.76.2
         - name: PATHS
           value: alerts
         - name: INCIDENTS

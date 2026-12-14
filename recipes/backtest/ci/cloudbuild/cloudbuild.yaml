@@ -7,7 +7,7 @@ steps:
     name: alpine:3.20
     entrypoint: sh
     env:
-      - LAPILLI_VERSION=v0.76.0
+      - LAPILLI_VERSION=v0.76.2
       - PATHS=alerts
       - INCIDENTS=incidents.yaml
       - GITHUB_REPO=example/monitoring

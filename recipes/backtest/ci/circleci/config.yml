@@ -10,7 +10,7 @@ jobs:
       - run:
           name: Backtest the alert rules
           environment:
-            LAPILLI_VERSION: v0.76.0
+            LAPILLI_VERSION: v0.76.2
             PATHS: alerts
             INCIDENTS: incidents.yaml
             GITHUB_REPO: example/monitoring

@@ -7,7 +7,7 @@ steps:
     # backtest and no status.
     if: build.pull_request.id != null && build.pull_request.repository.fork != true
     env:
-      LAPILLI_VERSION: v0.76.0
+      LAPILLI_VERSION: v0.76.2
       PATHS: alerts
       INCIDENTS: incidents.yaml
       GITHUB_REPO: example/monitoring

@@ -751,7 +751,7 @@ The Jenkins template, shortened:
 pipeline {
   agent any
   environment {
-    LAPILLI_VERSION = 'v0.76.0'
+    LAPILLI_VERSION = 'v0.76.2'
     PATHS = 'alerts'
     INCIDENTS = 'incidents.yaml'
     GITEA_API = 'https://git.example.com/api/v1'
