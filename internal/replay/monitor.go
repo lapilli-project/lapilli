@@ -129,6 +129,8 @@ type monitorGroup struct {
 	points []prom.Sample
 	next   int
 	win    window
+	// read is the time of the newest point read: the next is after it.
+	read time.Time
 	// last is the newest point fed, and since when the group has been new:
 	// its first after newGroupAfter without one.
 	last, since time.Time
@@ -196,14 +198,19 @@ func (w *window) drop(from time.Time) {
 
 func (w *window) len() int { return len(w.vals) - w.head }
 
-func (w *window) value() float64 {
-	switch w.agg {
-	case "sum":
-		return w.sum
-	case "avg":
-		return w.sum / float64(w.len())
+// value is the window's aggregate; false when it has none.
+func (w *window) value() (float64, bool) {
+	switch {
+	case w.len() == 0:
+		return 0, false
+	case w.agg == "sum":
+		return w.sum, true
+	case w.agg == "avg":
+		return w.sum / float64(w.len()), true
+	case len(w.best) == 0:
+		return 0, false
 	}
-	return w.best[0].V
+	return w.best[0].V, true
 }
 
 // full reports whether the window from from to to, in buckets, is full:
@@ -426,8 +433,8 @@ func (mr *monitorRun) evaluate(e time.Time, emit bool) error {
 			}
 		}
 		full := !m.RequireFullWindow || g.win.full(start, end, m.Bucket(), mr.every)
-		if g.win.len() > 0 && full && !g.resolved && !(delay > 0 && end.Sub(g.since) < delay) {
-			v := g.win.value()
+		v, some := g.win.value()
+		if some && full && !g.resolved && !(delay > 0 && end.Sub(g.since) < delay) {
 			if mr.values {
 				if emit && !math.IsNaN(v) && !math.IsInf(v, 0) {
 					g.out = append(g.out, prom.Sample{T: e, V: v})
@@ -509,8 +516,10 @@ func (mr *monitorRun) within() error {
 }
 
 // add keeps a piece's series with their groups: those without a value for
-// every key the query groups by are no group of the monitor's.
-func (mr *monitorRun) add(series []prom.Series) {
+// every key the query groups by are no group of the monitor's. A group's
+// points come in time order, as its windows are read: any that don't are
+// refused.
+func (mr *monitorRun) add(series []prom.Series) error {
 	for _, s := range series {
 		if slices.ContainsFunc(mr.m.Query.By, func(k string) bool { return s.Labels[k] == "" }) {
 			continue
@@ -529,8 +538,15 @@ func (mr *monitorRun) add(series []prom.Series) {
 			g = &monitorGroup{labels: maps.Clone(s.Labels), win: window{agg: mr.m.Query.TimeAgg}}
 			mr.groups[k] = g
 		}
+		for _, p := range s.Samples {
+			if !p.T.After(g.read) {
+				return &notReplayed{"its metric's points for one group don't come in time order"}
+			}
+			g.read = p.T
+		}
 		g.points = append(g.points, s.Samples...)
 	}
+	return nil
 }
 
 // monitorCondition is, of a monitor, the evaluations in [from, to] at which
@@ -576,7 +592,9 @@ func monitorCondition(ctx context.Context, h History, r rules.Rule, from, to tim
 		if err != nil {
 			return nil, err
 		}
-		mr.add(series)
+		if err := mr.add(series); err != nil {
+			return nil, err
+		}
 		if err := mr.within(); err != nil {
 			return nil, err
 		}

@@ -242,7 +242,8 @@
 - Datadog's metric monitors are replayed by `lapilli verdict --datadog`
   alone, from files: not by `lapilli serve`, a pull request's recipe or MCP,
   with no window proposals and no writes to Datadog. Only the plain query
-  form is replayed, and no count metric. **The replay is checked against
+  form is replayed, and no count metric. An answer with two series whose
+  tags come to the same labels fails the rule, as they can't be told apart. **The replay is checked against
   Datadog's documentation only, not against a real account**: what points an
   evaluation reads isn't documented, so `avg` over a window is approximated,
   as are `new_host_delay` and a value between a warning threshold and its

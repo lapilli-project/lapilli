@@ -47,6 +47,8 @@
   plain query form only, and no count metric. Checked against Datadog's
   documentation, not a real account. Without `--datadog`, monitors aren't read,
   as before ([docs/cloud-alarms.md](docs/cloud-alarms.md#datadogs-metric-monitors)).
+  An answer with two series whose tags come to the same labels, which can't be
+  told apart, fails the rule.
 
 ### Fixed
 

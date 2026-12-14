@@ -340,7 +340,9 @@ func TestAsideLokiBesideDatadog(t *testing.T) {
 func runOver(t *testing.T, r rules.Rule, max int, series []prom.Series) *monitorRun {
 	t.Helper()
 	mr := &monitorRun{m: r.Monitor, every: time.Minute, groups: map[string]*monitorGroup{}, maxHeld: max}
-	mr.add(series)
+	if err := mr.add(series); err != nil {
+		t.Fatal(err)
+	}
 	return mr
 }
 
@@ -382,7 +384,9 @@ func TestMonitorGroupsLetGo(t *testing.T) {
 	if len(mr.groups) != 0 || fired == 0 {
 		t.Errorf("%d groups held after 24 hours without a point, %d evaluations firing", len(mr.groups), fired)
 	}
-	mr.add([]prom.Series{hostSeries("h", 30*60, 12, 12, 12, 12, 12, 12, 12, 12)})
+	if err := mr.add([]prom.Series{hostSeries("h", 30*60, 12, 12, 12, 12, 12, 12, 12, 12)}); err != nil {
+		t.Fatal(err)
+	}
 	evaluateMinutes(t, mr, 30*60+1, 30*60+8)
 	got := mr.series()
 	if len(got) != 1 || len(got[0].Samples) != mr.held || mr.held <= fired {
@@ -465,7 +469,9 @@ func TestMonitorVanishedGroupBack(t *testing.T) {
 	} {
 		mr := runOver(t, r, 100000, []prom.Series{hostSeries("h", 0, first...)})
 		evaluateMinutes(t, mr, 1, back-30)
-		mr.add([]prom.Series{hostSeries("h", back, c.then...)})
+		if err := mr.add([]prom.Series{hostSeries("h", back, c.then...)}); err != nil {
+			t.Fatal(err)
+		}
 		evaluateMinutes(t, mr, back-29, back+30)
 		fs := monitorFirings(r, mr.series(), ddT0.Add((back+30)*time.Minute))
 		var end time.Time
