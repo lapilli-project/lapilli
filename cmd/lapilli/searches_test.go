@@ -1,0 +1,256 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+const searchedRules = `apiVersion: 1
+groups:
+  - orgId: 1
+    name: shop
+    folder: Ops
+    interval: 1m
+    rules:
+      - uid: errlog
+        title: Errors logged
+        condition: C
+        for: 0s
+        data:
+          - {refId: A, datasourceUid: es, relativeTimeRange: {from: 300, to: 0}, model: {refId: A, query: "status:500", timeField: "@timestamp", metrics: [{id: "1", type: count}], bucketAggs: [{id: "2", type: date_histogram, settings: {interval: 1m}}]}}
+          - {refId: B, datasourceUid: __expr__, model: {refId: B, type: reduce, expression: A, reducer: sum}}
+          - {refId: C, datasourceUid: __expr__, model: {refId: C, type: threshold, expression: B, conditions: [{evaluator: {type: gt, params: [5]}}]}}
+`
+
+// searchGrafana stands in for a Grafana 13.3 with an Elasticsearch data
+// source: ten errors in the windows ending from t0−30m to t0−20m, one else.
+// fail answers every search with an error that quotes its query.
+type searchGrafana struct {
+	mu       sync.Mutex
+	searches int
+	others   []string
+	fail     bool
+	scopes   string
+}
+
+func (g *searchGrafana) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	g.mu.Lock()
+	g.others = append(g.others, r.Method+" "+r.URL.Path)
+	g.mu.Unlock()
+	switch r.URL.Path {
+	case "/api/v1/provisioning/alert-rules/export":
+		io.WriteString(w, searchedRules)
+	case "/api/datasources/uid/es":
+		io.WriteString(w, `{"uid": "es", "type": "elasticsearch", "jsonData": {}}`)
+	case "/api/frontend/settings":
+		io.WriteString(w, `{"buildInfo":{"version":"13.3.0"},"unifiedAlerting":{"alertStateHistoryBackend":"annotations"},"datasources":{"logs":{"uid":"es","type":"elasticsearch","meta":{"info":{"version":"12.9.7"}}}}}`)
+	case "/api/annotations":
+		// A change long before, so the history reaches back past the
+		// period.
+		fmt.Fprintf(w, `[{"id": 1, "alertName": "Old", "prevState": "Normal", "newState": "Pending", "time": %d, "tags": ["alertname:Old", "grafana_folder:Ops"]}]`, t0.Add(-9*24*time.Hour).UnixMilli())
+	case "/api/v1/provisioning/alert-rules":
+		io.WriteString(w, `[{"id": 1, "uid": "errlog", "title": "Errors logged"}]`)
+	case "/api/access-control/user/permissions":
+		io.WriteString(w, `{"datasources:query":[`+g.scopes+`]}`)
+	case "/api/ds/query":
+		g.search(w, r)
+	default:
+		http.NotFound(w, r)
+	}
+}
+
+func (g *searchGrafana) search(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Queries []struct {
+			RefID     string
+			Query     string
+			TimeRange *struct{ From, To string }
+		}
+		From, To string
+	}
+	b, _ := io.ReadAll(r.Body)
+	if r.Method != http.MethodPost || json.Unmarshal(b, &body) != nil || r.Header.Get("Authorization") != "Bearer glsa_viewer" {
+		http.Error(w, "no", http.StatusBadRequest)
+		return
+	}
+	g.mu.Lock()
+	g.searches += len(body.Queries)
+	fail := g.fail
+	g.mu.Unlock()
+	var out []string
+	for _, q := range body.Queries {
+		to := body.To
+		if q.TimeRange != nil {
+			to = q.TimeRange.To
+		}
+		at, _ := strconv.ParseInt(to, 10, 64)
+		if fail {
+			w.WriteHeader(http.StatusBadRequest)
+			fmt.Fprintf(w, `{"results":{%q:{"status":400,"error":"cannot parse %s"}}}`, q.RefID, q.Query)
+			return
+		}
+		v := 1
+		if d := time.UnixMilli(at).Sub(t0); d >= -30*time.Minute && d < -20*time.Minute {
+			v = 10
+		}
+		out = append(out, fmt.Sprintf(`%q:{"status":200,"frames":[{"schema":{"fields":[{"name":"time","type":"time"},{"name":"Value","type":"number"}]},"data":{"values":[[%d],[%d]]}}]}`, q.RefID, at, v))
+	}
+	fmt.Fprintf(w, `{"results":{%s}}`, strings.Join(out, ","))
+}
+
+func (g *searchGrafana) asked(what string) bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return slices.Contains(g.others, what)
+}
+
+type searchReport struct {
+	Rules []struct {
+		Rule, Source, Unsupported string
+		SearchedBy                string   `json:"searched_by"`
+		Unseen                    []string `json:"unseen"`
+		Firings                   int
+		Replayed                  bool
+	} `json:"rules"`
+}
+
+// --grafana-searches replays the rules on Elasticsearch by searching them
+// through Grafana, and marks them so; without it nothing changes: no search
+// is asked, and the report is the one there was.
+func TestVerdictGrafanaSearches(t *testing.T) {
+	alone(t)
+	newHistory = func(context.Context, *verdictFlags) (history, error) { return errorsHistory{}, nil }
+	now = func() time.Time { return t0 }
+	g := &searchGrafana{}
+	srv := httptest.NewServer(g)
+	defer srv.Close()
+	token := write(t, "token", "glsa_viewer\n")
+	incidents := write(t, "incidents.yaml", "incidents:\n  - {id: INC-1, title: Errors, start: 2026-11-01T23:30:00Z, end: 2026-11-01T23:40:00Z}\n")
+	args := []string{"verdict", "--incidents", incidents, "--grafana", srv.URL, "--grafana-token-file", token, "--prometheus", "http://p", "--tz", "UTC", "--since", "2h"}
+	verdictOf := func(more ...string) (searchReport, string, string) {
+		t.Helper()
+		var stdout, stderr bytes.Buffer
+		if code := run(append(slices.Clone(args), more...), &stdout, &stderr); code != 0 {
+			t.Fatalf("exit %d: %s", code, stderr.String())
+		}
+		var rep searchReport
+		if slices.Contains(more, "--json") {
+			if err := json.Unmarshal(stdout.Bytes(), &rep); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return rep, stdout.String(), stderr.String()
+	}
+
+	rep, plain, _ := verdictOf("--json")
+	if _, zero, _ := verdictOf("--json", "--grafana-searches", "0"); zero != plain {
+		t.Errorf("--grafana-searches 0 changes the report:\n%s\n%s", plain, zero)
+	}
+	if g.searches != 0 || g.asked("POST /api/ds/query") {
+		t.Fatal("searched without --grafana-searches")
+	}
+	if len(rep.Rules) != 1 || rep.Rules[0].Replayed || rep.Rules[0].SearchedBy != "" {
+		t.Errorf("off: %+v", rep.Rules)
+	}
+
+	rep, _, said := verdictOf("--json", "--grafana-searches", "1000")
+	if r := rep.Rules[0]; !r.Replayed || r.Unsupported != "" || r.Firings != 1 || r.SearchedBy != "Elasticsearch plugin 12.9.7" || !slices.Contains(r.Unseen, "search") {
+		t.Errorf("on: %+v", r)
+	}
+	if g.searches == 0 || !strings.Contains(said, "searched through Grafana 13.3.0") {
+		t.Errorf("%d searches, said %s", g.searches, said)
+	}
+	_, text, _ := verdictOf("--grafana-searches", "1000")
+	for _, want := range []string{"search Elasticsearch or OpenSearch", "Searched through Grafana's query API: Errors logged"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("no %q in:\n%s", want, text)
+		}
+	}
+
+	// A rule the cap leaves out, or whose search fails, is judged from
+	// Grafana's alert state history, with why.
+	rep, _, _ = verdictOf("--json", "--grafana-searches", "1000", "--grafana-searches-per-rule", "5")
+	if r := rep.Rules[0]; r.Replayed || r.Source != "grafana" || !strings.Contains(r.Unsupported, "past --grafana-searches-per-rule 5") {
+		t.Errorf("capped: %+v", r)
+	}
+	g.fail = true
+	rep, _, _ = verdictOf("--json", "--grafana-searches", "1000")
+	if r := rep.Rules[0]; r.Replayed || r.Source != "grafana" || !strings.Contains(r.Unsupported, "cannot parse status:500") {
+		t.Errorf("failed: %+v", r)
+	}
+	_, redacted, _ := verdictOf("--json", "--grafana-searches", "1000", "--redact")
+	if strings.Contains(redacted, "status:500") {
+		t.Errorf("the query is in a redacted report:\n%s", redacted)
+	}
+}
+
+func TestSearchFlags(t *testing.T) {
+	parallel(t)
+	for _, tc := range []struct{ args, want string }{
+		{"--prometheus http://p --rules r.yaml --grafana-searches 10", "goes with --grafana"},
+		{"--grafana http://grafana.example.com --grafana-searches 10", "https, or a loopback"},
+		{"--grafana https://g.example.com --grafana-searches-per-rule 10", "goes with --grafana-searches"},
+		{"--grafana https://g.example.com --grafana-searches -1", "want a number of evaluations"},
+		{"--grafana https://g.example.com --grafana-searches 10 --grafana-searches-per-rule 0", "want a number of evaluations"},
+		{"--grafana https://g.example.com --compare a --compare b --grafana-searches 10", "--compare"},
+	} {
+		if _, err := parseVerdictFlags(strings.Fields(tc.args)); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: %v, want %q", tc.args, err, tc.want)
+		}
+	}
+	var errOut bytes.Buffer
+	if code := run([]string{"serve", "--grafana", "https://g.example.com", "--prometheus", "http://p", "--grafana-searches", "10"}, io.Discard, &errOut); code != 2 || !strings.Contains(errOut.String(), "serve doesn't take --grafana-searches") {
+		t.Errorf("serve: %d %s", code, errOut.String())
+	}
+}
+
+// lapilli preflight says what verdict would search and asks each search
+// once, sending only what is on its list; without the flag it says and asks
+// nothing of it.
+func TestPreflightGrafanaSearches(t *testing.T) {
+	alone(t)
+	newHistory = func(context.Context, *verdictFlags) (history, error) { return errorsHistory{}, nil }
+	g := &searchGrafana{scopes: `"datasources:uid:es"`}
+	srv := httptest.NewServer(g)
+	defer srv.Close()
+	token := write(t, "token", "glsa_viewer\n")
+	args := []string{"--grafana", srv.URL, "--grafana-token-file", token, "--prometheus", srv.URL + "/prom", "--queries"}
+	rep, _, out := pfReport(t, args...)
+	if strings.Contains(out, "searches") && strings.Contains(out, "with --grafana-searches") || g.searches != 0 || g.asked("GET /api/access-control/user/permissions") {
+		t.Errorf("without the flag: %d searches\n%s", g.searches, out)
+	}
+	rep, _, out = pfReport(t, append(slices.Clone(args), "--grafana-searches", "100000", "--grafana-searches-per-rule", "100000")...)
+	items := pfItems(rep)
+	if why, _ := items["rules.replayable"]["why"].(string); !strings.Contains(why, "lapilli verdict searches 1 rule on Elasticsearch and OpenSearch") || !strings.Contains(why, "Errors logged (") {
+		t.Errorf("replayable: %v", items["rules.replayable"])
+	}
+	if it := items["queries.grafana"]; it["state"] != "ok" {
+		t.Errorf("queries: %v", it)
+	}
+	if it := items["history.grafana"]; it["state"] != "ok" {
+		t.Errorf("permissions: %v", it)
+	}
+	if asked := rep["asked"].(map[string]any); asked["refused"] != nil && asked["refused"] != 0.0 {
+		t.Errorf("refused: %v\n%s", asked, out)
+	}
+	if g.searches != 1 {
+		t.Errorf("%d searches", g.searches)
+	}
+
+	g.scopes = `"datasources:uid:other"`
+	rep, code, _ := pfReport(t, append(slices.Clone(args), "--grafana-searches", "100000")...)
+	if it := pfItems(rep)["history.grafana"]; code != 1 || it["state"] != "problem" || !strings.Contains(it["why"].(string), "no datasources:query on es") {
+		t.Errorf("denied: %d %v", code, it)
+	}
+}

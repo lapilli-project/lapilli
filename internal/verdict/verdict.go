@@ -891,7 +891,7 @@ func Judge(known []rules.Rule, fs []firing.Firing, incs []incident.Incident, o O
 			}
 			r.GrafanaErrors.Count += k.Errored.Count
 		}
-		if k.SearchedBy != "" {
+		if k.SearchedBy != "" && r.Replayed {
 			r.SearchedBy = k.SearchedBy
 		}
 		if k.OnSteps != "" {
