@@ -1,6 +1,7 @@
 {{define "rule"}}{{$ptitle := .View.Name}}{{range .View.Tabs}}{{if and .Current (ne .ID "overview")}}{{$ptitle = print (tin "rule tab" .Name) " · " $ptitle}}{{end}}{{end}}{{template "top" (crumbed . $ptitle .View.Name)}}{{$loc := .Loc}}{{with .View}}{{$v := .}}
 <div class="rule-head">
 <div class="rule-name"><h1><bdi>{{wbr .Name}}</bdi></h1> {{template "badges" (on $ .Row)}} <span class="quiet">{{t "noisy at %d firings or more with under %s caught" .Row.NoisyFirings .Row.NoisyShare}}</span></div>
+{{template "scope" $}}
 {{$acts := ruleActions $ .}}<p class="rule-actions">{{range $acts}}{{if .Href}}<a class="button{{if .Quiet}} quiet{{end}}" href="{{.Href}}">{{t .Label}}</a> {{else}}{{template "off" .}} {{end}}{{end}}</p>
 </div>
 {{with .OpenTasks}}<p class="rule-tasks quiet">{{t "Open tasks:"}} {{range .}}<a class="pill open {{status "task" "open"}}" href="{{$.Link (printf "/tasks/%d" .ID)}}">{{t "task #%d" .ID}}</a> <bdi>{{.Title}}</bdi> {{end}}</p>{{end}}
@@ -35,13 +36,15 @@
 {{- if .PrecisionUnder}}<dd class="status-warn"><span aria-hidden="true">⚠&#xFE0E;</span> {{t "under the noisy line, %s" $v.NoisyShare}}</dd>{{end}}
 {{- if $v.WhiteDepends}}<dd>{{tbdi "%d of them caught something only by the service graph (--depends): no labels or link did" $v.WhiteDepends}}</dd>{{end}}
 {{- if $v.PrecisionByLapilli}}<dd>{{if and $v.Unrelated $v.Real}}{{t "%s as Lapilli judged it: people said %d firings were unrelated, and This was real made %d caught something" $v.PrecisionByLapilli $v.Unrelated $v.Real}}{{else if $v.Unrelated}}{{t "%s as Lapilli judged it: people said %d firings were unrelated" $v.PrecisionByLapilli $v.Unrelated}}{{else}}{{t "%s as Lapilli judged it: This was real made %d caught something" $v.PrecisionByLapilli $v.Real}}{{end}}</dd>{{end}}
-{{- if or $v.ActionYes $v.ActionNo}}<dd>{{t "Needed action: %d yes, %d no" $v.ActionYes $v.ActionNo}}</dd>{{end}}</div>
+{{- if or $v.ActionYes $v.ActionNo}}<dd>{{t "Needed action: %d yes, %d no" $v.ActionYes $v.ActionNo}}</dd>{{end}}
+{{- if and $v.Firings $v.EpisodesCounted}}<dd class="second"><span class="k">{{t "Precision by episodes"}}</span> <b>{{$v.EpisodesPrecision}}</b></dd>{{end}}</div>
 {{if $v.Responding}}<div><dt><details class="def"><summary>{{t "Actionable"}} <span class="q" aria-hidden="true">?</span></summary><p>{{t "Firings that were useful, of those known to be useful or not: an incident caught or a change made to what the alert is about, and not a page nobody answered."}}</p></details></dt>
 <dd class="big">{{actionable $v.Responses}}</dd>
 {{with $v.Responses}}<dd>{{if or .Useful .NotUseful}}{{t "%d useful, %d not useful" .Useful .NotUseful}}{{else}}{{t "not known"}}{{end}}</dd>
 <dd>{{t "%d changed, %d acknowledged, %d unanswered, %d routine, %d none" .Changed .Acknowledged .Unanswered .Routine .None}}</dd>{{else}}<dd>{{t "not known"}}</dd>{{end}}</div>{{end}}<div><dt><details class="def"><summary>{{t "Firings"}} <span class="q" aria-hidden="true">?</span></summary><p>{{t "The times it fired and was judged; those a quiet window excused are counted apart."}}</p></details></dt>
 <dd class="big">{{n .Firings}}{{template "delta" .FiringsBy}}</dd>
-<dd>{{if and .Unjudged $v.NotJudged}}{{t "%d caught nothing, %d judged by nothing, %d excused" .Nothing .Unjudged .Excused}}{{else if .Unjudged}}{{t "%d caught nothing, %d not judged, %d excused" .Nothing .Unjudged .Excused}}{{else}}{{t "%d caught nothing, %d excused" .Black .Excused}}{{end}}</dd></div>
+<dd>{{if and .Unjudged $v.NotJudged}}{{t "%d caught nothing, %d judged by nothing, %d excused" .Nothing .Unjudged .Excused}}{{else if .Unjudged}}{{t "%d caught nothing, %d not judged, %d excused" .Nothing .Unjudged .Excused}}{{else}}{{t "%d caught nothing, %d excused" .Black .Excused}}{{end}}</dd>
+{{- if and $v.Firings $v.EpisodesCounted}}<dd class="second"><details class="def"><summary>{{t "Episodes"}} <span class="q" aria-hidden="true">?</span></summary><p>{{t "Each one problem: its alerts of the same labels overlapping or re-firing within a day."}}</p></details> <b>{{$v.Episodes}}</b>, <span class="k">{{t "Episodes that caught something"}}</span> <b>{{$v.EpisodesWhite}}</b></dd>{{end}}</div>
 <div><dt><details class="def"><summary>{{t "Incidents caught"}} <span class="q" aria-hidden="true">?</span></summary><p>{{t "Incidents it fired for, as they began; nearly caught, those it would have caught with a for or a threshold a little different."}}</p></details></dt>
 <dd class="big">{{n .Incidents}}{{template "delta" .IncidentsBy}}</dd>
 <dd>{{t "%d nearly caught" .Near}}{{with $v.NearBy}}:{{range $i, $x := .}}{{if $i}};{{end}} <a href="{{$.Incident .Incident}}"><bdi>{{.Incident}}</bdi></a>, {{if .For}}{{t "with for %s" .For}}{{else}}{{t "with %s" .By}}{{end}}{{end}}{{end}}</dd>
@@ -57,11 +60,7 @@
 <dd class="big">{{n .Backtest}}{{template "delta" .BacktestBy}}</dd>
 <dd>{{if .Either}}{{t "alike with what really fired, of %d" .Either}}{{else}}{{t "not set beside what really fired"}}{{end}}</dd></div>
 </dl>{{end}}
-{{if .Firings}}{{if .EpisodesCounted}}<dl class="stat-grid episodes">
-<div><dt><details class="def"><summary>{{t "Episodes"}} <span class="q" aria-hidden="true">?</span></summary><p>{{t "Each one problem: its alerts of the same labels overlapping or re-firing within a day."}}</p></details></dt><dd>{{.Episodes}}</dd></div>
-<div><dt>{{t "Episodes that caught something"}}</dt><dd>{{.EpisodesWhite}}</dd></div>
-<div><dt>{{t "Precision by episodes"}}</dt><dd>{{.EpisodesPrecision}}</dd></div>
-</dl>{{if .NoisyApart}}<p class="quiet">{{if .Noisy}}{{t "Noisy by firings, not by episodes: %d firings in %d episodes." .Firings .Episodes}}{{else}}{{t "Noisy by episodes, not by firings: %d firings in %d episodes." .Firings .Episodes}}{{end}}</p>{{end}}{{else}}<p class="episodes quiet">{{t "Its episodes aren't counted yet: the ledger counts them a week at a time, the newest first."}}</p>{{end}}{{end}}{{with .Late}}
+{{if .Firings}}{{if .EpisodesCounted}}{{if .NoisyApart}}<p class="quiet">{{if .Noisy}}{{t "Noisy by firings, not by episodes: %d firings in %d episodes." .Firings .Episodes}}{{else}}{{t "Noisy by episodes, not by firings: %d firings in %d episodes." .Firings .Episodes}}{{end}}</p>{{end}}{{else}}<p class="episodes quiet">{{t "Its episodes aren't counted yet: the ledger counts them a week at a time, the newest first."}}</p>{{end}}{{end}}{{with .Late}}
 <p class="late">{{t "%d of the firings that caught nothing came after an incident they agree with was over: its condition held in it, but its for and how late its metrics arrive ran past its end. An alert too late caught nothing all the same." .}}</p>{{end}}{{if .LateCut}}
 <p class="quiet">{{t "More firings came near the ends of incidents than one read looks at: past them, a firing that came after an incident isn't named, so an incident may read as nothing fired."}}</p>{{end}}
 

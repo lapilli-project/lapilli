@@ -1,11 +1,11 @@
 {{define "overview"}}{{$title := t "Nothing judged yet"}}{{$ptitle := $title}}{{if not .View.Empty}}{{$title = t "Week of %s" (day .Loc .View.From)}}{{$ptitle = print (t "Overview") " · " $title}}{{end}}{{template "top" (titled . $ptitle)}}{{$loc := .Loc}}{{with .View}}{{$d := .}}
 {{if .Empty}}
-<h1>{{dated $title}}</h1>
+<div class="head"><h1>{{dated $title}}</h1>{{template "scope" $}}</div>
 {{template "setup" (on $ .SetUp)}}
 {{template "empty" (emptyOf "first" "" "The first run backtests the rules over the weeks before it started; this page fills in when it has. It can take a few minutes for a busy set of rules.")}}
 {{with .Run}}{{if eq .Kind "held"}}<p class="status-warn"><span aria-hidden="true">⚠&#xFE0E;</span> {{t "The first run waits: %s." .Error}}</p>{{else if and $.View.ReplayFailed (ge $.View.ReplayFailed $.View.ReplayOf)}}<p class="status-bad">{{template "replaynone" (on $ $.View)}}</p>{{else if .Error}}<p class="status-bad"><span aria-hidden="true">✕</span> {{t "Last run %s, failed: %s." (at $loc .Finished) .Error}} <a href="{{$.Link "/runs"}}">{{t "Run history"}}</a></p>{{end}}{{end}}
 {{else}}
-<h1>{{dated $title}}</h1>
+<div class="head"><h1>{{dated $title}}</h1>{{template "scope" $}}</div>
 {{template "saved" $}}
 {{template "setup" (on $ .SetUp)}}
 <p class="lede">{{t "Compared with the week before. Trends below cover 12 weeks."}}</p>
@@ -64,7 +64,7 @@
 
 <h2 id="trend">{{t "Trend, 12 weeks"}}</h2>
 <p class="tabs marks">{{t "Marked on the charts"}}:{{if .Marks.HasDeploys}} <a href="{{$.Link "/" "marks" .Marks.DeploysTo}}">{{if .Marks.Deploys}}{{t "Hide deploys"}}{{else}}{{t "Show deploys"}}{{end}}</a>{{end}} <a href="{{$.Link "/" "marks" .Marks.WindowsTo}}">{{if .Marks.Windows}}{{t "Hide quiet windows"}}{{else}}{{t "Show quiet windows"}}{{end}}</a></p>
-<div class="cards">
+<div class="multiples">
 <figure class="card">
   <figcaption><h2>{{t "Firings by week"}}</h2>
     <ul class="legend"><li><span class="key caught"></span>{{t "caught something"}}</li><li><span class="key nothing"></span>{{t "caught nothing"}}</li>{{if .Stones.Unjudged}}<li><span class="key unjudged"></span>{{t (notJudgedKey .ByNothing)}}</li>{{end}}{{template "marklegend" .Stones}}{{template "partiallegend" .Stones}}</ul></figcaption>
@@ -124,12 +124,12 @@
 </table></div>
 </details>
 
-<div class="cards">
+<div class="cards linkcards">
 <section class="card">
   <h2>{{t "Open tasks"}}</h2>
   {{if .Tasks}}<ul class="plain">{{range .Tasks}}<li><a href="{{$.Link (printf "/tasks/%d" .ID)}}">#{{.ID}} {{.Title}}</a> <span class="pill {{.Status}} {{status "task" .Status}}">{{t .Status}}</span><br>
     <span class="quiet">{{with .Assignee}}{{.}} · {{end}}{{with .Team}}{{.}} · {{end}}{{if .DueText}}{{if .Overdue}}<span class="status-bad">{{t "due %s, overdue" .DueText}}</span>{{else}}{{t "due %s" .DueText}}{{end}}{{else}}{{t "no due date"}}{{end}}</span></li>{{end}}</ul>
-  <p><a href="{{$.Link "/tasks"}}">{{t "All tasks"}}</a></p>
+  <p><a class="more" href="{{$.Link "/tasks"}}">{{t "All tasks"}}</a></p>
   {{else}}<p class="quiet">{{t "None open."}}</p>{{end}}
 </section>
 
@@ -139,14 +139,14 @@
   <p><strong class="{{if .PMissed}}status-bad{{else if eq .PMet .POf}}status-ok{{else}}status-unknown{{end}}">{{t "%d of %d occurrences met" .PMet .POf}}</strong>{{if .PUnknown}}, {{t "%d not known" .PUnknown}}{{end}} · {{t "of the goals over a period, those that ended since %s" (day $loc .Week)}}</p>{{else if .PeriodsOnly}}
   <p>{{t "No occurrence of a goal over a period ended since %s." (day $loc .Week)}}</p>{{end}}
   {{with .Missed}}<ul class="plain">{{range .}}<li><span class="status-bad"><span aria-hidden="true">✕</span> {{.}}</span></li>{{end}}</ul>{{end}}
-  <p><a href="{{$.Link "/goals"}}">{{t "All goals, week by week"}}</a></p>
+  <p><a class="more" href="{{$.Link "/goals"}}">{{t "All goals, week by week"}}</a></p>
 </section>{{end}}
 
 <section class="card">
   <h2>{{t "Outcomes"}}</h2>
   {{if .OutcomesAll}}<p class="quiet">{{t "For all teams."}}</p>{{end}}
   <ul class="plain">{{range .Outcomes}}<li>{{if .Warn}}<span class="status-warn"><span aria-hidden="true">⚠&#xFE0E;</span> {{.Text}}</span>{{else}}{{.Text}}{{end}}</li>{{end}}</ul>
-  <p><a href="{{$.Link "/outcomes"}}">{{t "What the changes did, and whether the record is kept up"}}</a></p>
+  <p><a class="more" href="{{$.Link "/outcomes"}}">{{t "What the changes did, and whether the record is kept up"}}</a></p>
 </section>
 </div>
 {{end}}
@@ -170,9 +170,10 @@ neither, as no record leaves it, in neither. */}}
   <div class="tile-label">{{$t.Label}}</div>
   <div class="tile-value">{{$t.Value}}</div>
   <div class="tile-of">{{or $t.Of " "}}</div>
-  {{template "tiledelta" $t}}{{if $t.Basis}}<div class="tile-basis{{if $t.BasisNone}} status-unknown{{end}}">{{if $t.BasisNone}}<span aria-hidden="true">?</span> {{end}}<a href="{{.P.Link $t.BasisHref}}">{{$t.Basis}}</a></div>{{end}}
-  {{if $t.Under}}<div class="tile-under status-warn"><span aria-hidden="true">⚠&#xFE0E;</span> {{$t.Under}}</div>{{end}}
+  {{template "tiledelta" $t}}
   {{if $t.Spark}}<svg class="tile-spark" viewBox="0 0 96 24" preserveAspectRatio="none" role="img" aria-label="{{t "%s, eleven weeks: %s" $t.Label $t.Values}}"><path d="{{$t.Spark}}"/>{{if $t.Has}}<circle cx="{{$t.DotX}}" cy="{{$t.DotY}}" r="3"/>{{end}}</svg>{{end}}
+  {{if $t.Basis}}<div class="tile-basis{{if $t.BasisNone}} status-unknown{{end}}">{{if $t.BasisNone}}<span aria-hidden="true">?</span> {{end}}<a href="{{.P.Link $t.BasisHref}}">{{$t.Basis}}</a></div>{{end}}
+  {{if $t.Under}}<div class="tile-under status-warn"><span aria-hidden="true">⚠&#xFE0E;</span> {{$t.Under}}</div>{{end}}
   {{if $t.Href}}<a class="tile-more" href="{{.P.Link $t.Href}}">{{t $t.More}}<span class="vh">: {{$t.Label}}</span></a>{{end}}
 </div>{{end}}
 

@@ -40,7 +40,7 @@ func TestBacktestThatCantTell(t *testing.T) {
 		}
 		i := strings.Index(body, `id="backtest"`)
 		j := strings.Index(body, `id="approval"`)
-		return body[i:j] + body[j:j+strings.Index(body[j:], "</section>")]
+		return body[i:strings.Index(body, `id="history"`)] + body[j:j+strings.Index(body[j:], "</section>")]
 	}
 	const table = `<table class="backtest">`
 	// Neither fired, over twelve weeks.

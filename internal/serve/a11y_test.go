@@ -558,7 +558,7 @@ var (
 // docs/design/access.md says: a focus ring for everything, of the accent
 // colour TestContrast holds at 3:1; a skip link hidden until it has the
 // focus, then shown; tabs not chosen underlined, as links are; and no
-// motion, so nothing for prefers-reduced-motion to stop.
+// motion outside prefers-reduced-motion: no-preference.
 func TestCSSAccessible(t *testing.T) {
 	parallel(t)
 	b, err := files.ReadFile("static/lapilli.css")
@@ -588,8 +588,29 @@ func TestCSSAccessible(t *testing.T) {
 		strings.Contains(rule("a"), "text-decoration: none") {
 		t.Errorf("tabs not chosen aren't underlined: %q", tabs)
 	}
-	if regexp.MustCompile(`(?m)^\s*(transition|animation)`).MatchString(css) || strings.Contains(css, "transition:") || strings.Contains(css, "animation:") {
-		t.Error("the stylesheet moves things; prefers-reduced-motion should stop it")
+	// Motion is allowed, but only where the reader hasn't asked for less: every
+	// transition and animation is inside a prefers-reduced-motion:
+	// no-preference block, so that reduced motion stops all of it.
+	const calm = "@media (prefers-reduced-motion: no-preference) {"
+	rest := css
+	for i := strings.Index(rest, calm); i >= 0; i = strings.Index(rest, calm) {
+		depth, j := 1, i+len(calm)
+		for ; j < len(rest) && depth > 0; j++ {
+			switch rest[j] {
+			case '{':
+				depth++
+			case '}':
+				depth--
+			}
+		}
+		rest = rest[:i] + rest[j:]
+	}
+	if regexp.MustCompile(`(?m)^\s*(transition|animation)`).MatchString(rest) || strings.Contains(rest, "transition:") || strings.Contains(rest, "animation:") ||
+		strings.Contains(rest, "animation-") || strings.Contains(rest, "@view-transition") {
+		t.Error("the stylesheet moves things outside prefers-reduced-motion: no-preference")
+	}
+	if !strings.Contains(css, calm) {
+		t.Error("no motion block")
 	}
 }
 
@@ -876,8 +897,8 @@ func TestContrast(t *testing.T) {
 	}
 	light, dark := cssTokens(string(b))
 	texts := map[string][]string{
-		"ink":       {"bg", "card", "panel", "accent-soft", "accent-wash"},
-		"dim":       {"bg", "card", "panel", "accent-soft"},
+		"ink":       {"bg", "card", "panel", "accent-soft", "accent-wash", "bg-nav"},
+		"dim":       {"bg", "card", "panel", "accent-soft", "bg-nav"},
 		"accent":    {"bg", "card", "panel", "accent-soft"},
 		"viz-muted": {"card"},
 		"on-accent": {"accent"},

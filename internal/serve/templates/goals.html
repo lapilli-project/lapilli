@@ -1,6 +1,7 @@
 {{define "goals"}}{{$title := t "Goals"}}{{template "top" (titled . $title)}}{{$loc := .Loc}}{{with .View}}{{$may := .May}}{{$none := ""}}{{if and (not .May) (editsAny $.Status)}}{{$may = true}}{{$none = "No team yet: an editor makes a team's goal"}}{{end}}
-<div class="head"><h1>{{dated $title}}</h1>{{template "action" (quiet (mainAction $ "Add a goal" $may "team" $none))}}</div>
+<div class="head"><h1>{{dated $title}}</h1>{{template "scope" $}}</div>
 <p class="lede">{{t "Whether your alerting met the goals you set, week by week."}}</p>
+<div class="actions">{{template "action" (quiet (mainAction $ "Add a goal" $may "team" $none))}}</div>
 <details class="howto"><summary>{{t "How it works"}}</summary><p class="quiet">{{tbdi "Each whole week is met, not met or not known, as its numbers read now, and the week under way as it stands. Goals are made here, or declared in --config, under goals:: a goal declared there is changed there alone."}}</p></details>
 {{template "saved" $}}{{template "formtop" $}}
 {{if .Empty}}<div class="empty empty-first"><p class="empty-title">{{t "No goals yet"}}</p><p class="quiet">{{tbdi "A goal is a bound on one of the weekly numbers, for everyone, for a team or for each team. Make one with Add a goal, or declare goals in --config (serve.config in the Helm chart's values), under goals:, for example:"}}</p>
