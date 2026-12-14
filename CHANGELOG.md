@@ -233,6 +233,16 @@
   in three of them, each one of every three in name order: half of serve's
   had come to 23 to 26 minutes, at go test's limit of 25.
 
+### Fixed (security)
+
+- **`--redact` left in the expressions of a rule with several bounds**
+  (affected: 0.70.0 through 0.76.1). What a rule's firings were with no
+  record names the bound they were compared with; where a rule has several,
+  it gave the expressions compared, with the metrics' and labels' names and
+  values in them. Such a bound is now `[redacted]`; a comparison and a
+  number alone is kept. A redacted report already shown outside is worth
+  reading again.
+
 ## [0.76.1] - 2026-12-14
 
 The replay is checked on the rules people run: the monitoring mixins and

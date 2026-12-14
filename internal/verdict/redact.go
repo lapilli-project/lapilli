@@ -762,6 +762,12 @@ func (x *Redactor) report(r *Report) *Report {
 		for i, u := range r.Unrecorded {
 			u.Rule = x.alias("rule", u.Rule)
 			u.Team, u.Scope = x.alias("team", u.Team), x.alias("team", u.Scope)
+			// A bound alone is a comparison and a number ("> 0.5"); several
+			// are the expressions compared ("errors > 5, unless requests <
+			// 10"): metrics' and labels' names.
+			if !boundIsNumber(u.Bound) {
+				u.Bound = Redacted
+			}
 			top := make([]AlertCount, len(u.Top))
 			for j, a := range u.Top {
 				top[j] = AlertCount{Labels: x.labels(a.Labels), Firings: a.Firings, Team: x.alias("team", a.Team)}
@@ -1198,4 +1204,20 @@ func (x *Redactor) LongFirings(ls []LongFiring) []LongFiring {
 	}
 	SortLongFirings(out)
 	return out
+}
+
+// boundIsNumber says whether a bound, as Unrecorded gives it, is a
+// comparison and a number alone, which names nothing: "> 0.5", "<= -3",
+// "!= 1e3". Anything else, or nothing, is not.
+func boundIsNumber(b string) bool {
+	op := strings.TrimLeft(b, "<>=!")
+	if op == b || len(b)-len(op) > 2 {
+		return false
+	}
+	num := strings.TrimSpace(op)
+	if num == "" || num != strings.TrimLeft(op, " ") {
+		return false
+	}
+	_, err := strconv.ParseFloat(num, 64)
+	return err == nil && !strings.ContainsAny(num, "xXpP_")
 }
