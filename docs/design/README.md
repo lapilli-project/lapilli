@@ -17,6 +17,8 @@ here.
   `match` and start
 - [suggest.md](suggest.md): `lapilli impact suggest`
 - [links.md](links.md): incidents judged by the alerts their tool linked
+- [firinglinks.md](firinglinks.md): a link in each notification to its
+  firing, where whoever got the alert says whether it needed action
 - [responses.md](responses.md): what people did when a rule fired (pages
   acknowledged or not, changes on its target), and rules found noisy by it
 - [dependencies.md](dependencies.md): an alert on a dependency catches
