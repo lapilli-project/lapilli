@@ -1,6 +1,6 @@
 # `lapilli serve`: a ledger of verdicts
 
-Status: built, for v0.6.0. This is how it works and why, and the rules that
+Status: built, for v0.6.0, and kept as it grows. This is how it works and why, and the rules that
 keep it fast as more is added.
 
 ## Why
@@ -356,40 +356,89 @@ text and MCP, a line on the Incidents page, an incident's own and a rule's,
 and `late_cut` in a report's missed incidents; and logs it. The pages keep what they read
 by the ledger's generation and their span, as the credit is kept.
 
-**With no record: which conditions** (0.70). How many of a rule's firings
-went well past its bounds is said where it can be said soundly: where its
-condition holds only where its comparisons with numbers let it
-(`rules.Rule.BoundsDecide`), so that the rule with every bound a fifth
-further the way the condition holds less fires for no alert the rule
-doesn't, and fires only where each comparison that decided it held that much
-further. A firing it overlaps happened, not a flicker at an edge. Said of:
+**With no record: which conditions** (0.70; more read since). How many of a
+rule's firings went well past its bounds is said where it can be said
+soundly: the rule as it holds by its comparisons alone (`rules.Rule.ByBounds`),
+with every bound a fifth further the way the condition holds less, fires for
+no alert the rule doesn't, and fires only where each comparison that decided
+it held that much further. A firing it overlaps happened, not a flicker at an
+edge. Said of:
 
 - one bound alone, as since 0.41;
 - a range, on one value (`x > 1 and x < 5`) or a Grafana threshold's
   (`within_range`, `outside_range`): both ends set further, inside for
   one, outside for the other;
 - comparisons joined by `and`, where either side decides it (the other
-  only holds it back: `up == 1 and errors > 5` too); by `or`, where both
-  sides do, as either fires it alone; by `unless`, where its left does,
-  and a comparison on its right is set the other way, to hold more, so it
-  keeps the rule quiet more; in brackets as without; a Grafana math
-  expression of comparisons joined by `&&` (either side) and `||` (both);
-  classic conditions every one of which compares above or below a number,
-  or within or outside a range.
+  only holds it back: `up == 1 and errors > 5` too); by `or`; by `unless`,
+  where its left does, and a comparison on its right is set the other way, to
+  hold more, so it keeps the rule quiet more; in brackets as without;
+- in PromQL, an operand in brackets under arithmetic (`+ - * / % ^ atan2`, a
+  sign, `on`/`ignoring`/`group_left` after an operator): arithmetic returns a
+  series only where each vector under it has one, so it holds the rest back
+  as `and` does (`(x > 1) * 100`; also `100 * (x > 1) / total`);
+- in Grafana math, `&&` (either side) and `||`; under `!`, as what it holds by
+  (`!($A > 1)` is `$A <= 1`, `!(a && b)` is `!a || !b`): a comparison gives
+  none or NaN both ways, so the swap is exact; and scaled by a number that is
+  finite and not zero (once: of a scaling of a scaling, which can come to 0
+  where x isn't, nothing is read), `-x` and `abs(x)`, which are 0 where x is;
+- classic conditions every one of which compares above or below a number, or
+  within or outside a range.
 
-Left unsaid, as it can't be said soundly: a value beside them under `or`,
-or alone (`errors > 5 or up == 0`: a firing of `up == 0` went past no
-bound); a comparison under `!` or inside arithmetic, which decides it the
-other way round or not alone; `unless` with nothing compared on its left; a
-bound of nothing, which no share of is past, or one a fifth past which is no
-number a float holds (`1.7e308`), which set past would be no bound and the
-rule another; a range on one value narrower
-than two fifths of its ends, which set further holds nowhere (none could go
-well past both, which says nothing of it); classic conditions with one that
-compares no number (`eq`, `ne`, `no_value`); a rule whose bounds changed
-over the week. Of one bound the line says "its bound (> 0.5)"; of several,
-"the bounds that decided them (errors > 5, unless requests < 10)", each
-with what it compares, `bounds` in the JSON saying how many.
+**A value beside them under `or`** (`errors > 5 or up == 0`, `rate(x[5m]) >
+0.1 or vector(0)`, `$A > 5 || $B`) holds the condition whatever the numbers,
+or, under `and`, a part of it (`(x > 1 or up) and z > 2`: `up` stands in for
+`x > 1`, not for `z > 2`). The replay with the bounds further takes it out: PromQL's operand is written
+as `(vector(0) > vector(1))`, which returns nothing, and Grafana's as `0 &&
+$B`, which is 0 and keeps the pairing the condition had. What is left holds
+for no label set the rule didn't, so a firing it overlaps did have values well
+past; one it doesn't overlap may have been the value's, which the line says,
+naming the bounds the value can stand in for (`beside` and `beside_of` in the
+JSON, over MCP `beside`). Under `or` with `on` or `ignoring` the right side's
+series that the value's matching kept out would come through, so nothing is
+said then; nor where no comparison holds the condition at all.
+
+**NaN in Grafana math.** A comparison of NaN is NaN, and Grafana fires on any
+number but 0. Such a firing went past no bound, so in that replay each
+comparison holds only for a number (`sse.Narrowed`). Thresholds, classic
+conditions and PromQL already fail NaN.
+
+Left unsaid, as it can't be said soundly: a value alone; a comparison inside a
+function or an aggregation (`sum((x > 1))`, `abs(x > 1)`): what comes out of
+a function is its own series and values, not the comparison's; in Grafana
+math one added to or multiplied by another value, or `100 / (x > 1)`, which
+holds where the comparison doesn't; `unless` with nothing compared on its
+left; a bound of nothing, which no share of is past, or one a fifth past which
+is no number a float holds (`1.7e308`), which set past would be no bound and
+the rule another; a range on one value narrower than two fifths of its ends,
+which set further holds nowhere (none could go well past both, which says
+nothing of it); classic conditions with one that compares no number (`eq`,
+`ne`, `no_value`); a rule whose bounds changed over the week. Of one bound the
+line says "its bound (> 0.5)"; of several, "the bounds that decided them
+(errors > 5, unless requests < 10)", each with what it compares, `bounds` in
+the JSON saying how many.
+
+The comparisons under `!` or arithmetic are counted after all the others
+(`Rule.Bounds`), so that a proposal kept by its number's place still names the
+number it did. Near misses by value read them as they read the others: a
+Grafana one by the value it compares (`sse.Decides`), a PromQL one under
+arithmetic by replaying with nearer numbers, as what the rule returns isn't
+what it compares.
+
+**One event's `for`** (0.70; more read since). `for_outlasts` says a `for`
+one event alone can never outlast: the longest one event, or one line, holds
+the condition. An instant query's is the range counted. A Grafana range
+query's points are each the count at their time, and the reduce reads the
+points of the window queried, so one event holds it for the range counted and
+the window queried, and a step, as Grafana starts its range on one
+(`window_ns` is that, `query_ns` the window queried). Reducers that pass a
+comparison only when a point shows an event keep it: `last`, `max`, `min`,
+`mean`, `median`, `sum`; `count` and the difference reducers don't, and one
+that puts a number in place of NaN can fire on none. Classic conditions joined
+by `and` take the longest of those that count, as PromQL's `and` does. LogQL's
+`rate` and `sum_over_time` of an unwrapped label, above a number no line
+needn't pass, hold for the range after one line whatever its value; whether
+one line passes isn't known, so the firings aren't called events, only the
+`for` is said.
 
 **Firings on what a team owns.** The digest also counts each rule's
 firings in the week by the team whose labels they have (the teams'

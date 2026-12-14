@@ -1,6 +1,7 @@
 package source
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"maps"
@@ -104,13 +105,14 @@ func Unrecorded(ctx context.Context, h replay.History, versions []replay.Version
 				u.TooMany = true
 				break // more than is read: how many went past isn't told
 			}
-			n, bound, several, err := clearOf(ctx, h, versions, rr.Rule, fs, rep.From, rep.To, step)
+			c, err := clearOf(ctx, h, versions, rr.Rule, fs, rep.From, rep.To, step)
 			if err != nil {
 				failed = err
-			} else if bound != "" {
-				u.Clear, u.Bound = &n, bound
-				if several > 1 {
-					u.Bounds = several
+			} else if c.bound != "" {
+				u.Clear, u.Bound = &c.n, c.bound
+				u.Beside, u.BesideOf = c.stood != "", c.stood
+				if c.several > 1 {
+					u.Bounds = c.several
 				}
 			}
 		}
@@ -195,27 +197,33 @@ func (js Judged) Alerts(_ context.Context, rule string, most int) ([]verdict.Ale
 }
 
 // deciding are the bounds that decide a rule's condition, each set past
-// itself (past) to tell which of its firings went well past them: every
-// number its condition compares a value with, where the condition holds
-// only where they let it (rules.Rule.BoundsDecide): one bound alone, a
-// range (x > 1 and x < 5, a Grafana range), comparisons joined by and, or
-// and unless, a Grafana math expression of them joined by && and ||, or
-// classic conditions. None of them nothing, which no share of is past; a
-// range on one value, set past at both ends, holding somewhere still. ok
-// is false for any other: a comparison under or beside a value that isn't
-// one, a set operation's operand that is no comparison alone, a range
-// narrower than two fifths of its ends. What its firings were is then left
-// unsaid.
-func deciding(r rules.Rule) ([]rules.Bound, bool) {
-	if !r.BoundsDecide() {
-		return nil, false
+// itself (past) to tell which of its firings went well past them, and the
+// rule as it holds by them alone (rules.Rule.ByBounds): every number its
+// condition compares a value with that holds it: one bound alone, a range
+// (x > 1 and x < 5, a Grafana range), comparisons joined by and, or and
+// unless, in PromQL under arithmetic, a Grafana math expression of them
+// joined by && and ||, under ! or scaled, or classic conditions. A value
+// beside them under or, which holds the condition, or a part of it, without
+// them, is taken out of the rule (stood are the bounds it can stand in for,
+// as compared). None of the numbers nothing, which
+// no share of is past; a range on one value, set past at both ends, holding
+// somewhere still. ok is false for any other: no comparison holding it, a
+// set operation's operand that is no comparison alone, a range narrower than
+// two fifths of its ends. What its firings were is then left unsaid.
+func deciding(r rules.Rule) (only rules.Rule, bs []rules.Bound, stood string, ok bool) {
+	only, at, ok := r.ByBounds()
+	if !ok {
+		return r, nil, "", false
 	}
-	bs := r.Bounds()
+	bs = only.Bounds()
+	if len(bs) == 0 {
+		return r, nil, "", false
+	}
 	for _, b := range bs {
 		// A bound past which no number is a float, as 1.7e308 a fifth
 		// further: set past, it would be no bound, and the rule another.
 		if p := past(b); b.Value == 0 || b.Rest != nil && b.Rest.Value == 0 || math.IsInf(p, 0) || math.IsNaN(p) {
-			return nil, false
+			return r, nil, "", false
 		}
 	}
 	// Of a range on one value, its ends set past each other hold nowhere:
@@ -223,12 +231,18 @@ func deciding(r rules.Rule) ([]rules.Bound, bool) {
 	// One value however it is written: (x) is x (rules.Rule.Compares).
 	for _, lo := range bs {
 		for _, hi := range bs {
-			if lo.Unless == hi.Unless && lo.Above() && !hi.Above() && lo.Value < hi.Value && past(lo) >= past(hi) && r.Compares(lo) == r.Compares(hi) {
-				return nil, false
+			if lo.Unless == hi.Unless && lo.Above() && !hi.Above() && lo.Value < hi.Value && past(lo) >= past(hi) && only.Compares(lo) == only.Compares(hi) {
+				return r, nil, "", false
 			}
 		}
 	}
-	return bs, true
+	var by []string
+	for _, b := range r.Bounds() {
+		if slices.Contains(at, b.At) {
+			by = append(by, strings.TrimSpace(b.Of+" "+b.Op+" "+verdict.Number(b.Value)))
+		}
+	}
+	return only, bs, strings.Join(by, ", "), true
 }
 
 // past is the number rules.NearBy past a bound, the way the condition holds
@@ -272,14 +286,23 @@ func monitorOf(versions []replay.Version, rule string) *rules.Monitor {
 	return nil
 }
 
+// cleared is what clearOf finds: n of the firings went well past bound, the
+// bounds as compared, several how many they are; stood are those of them a
+// value under or can stand in for. bound is "" when nothing can be said.
+type cleared struct {
+	n       int
+	bound   string
+	several int
+	stood   string
+}
+
 // clearOf is how many of a rule's firings fs went well past the bounds
-// that decide it over [from, to]: those a replay of it with each bound
-// rules.NearBy further (past) fires within, alike in their labels, as the
-// ledger keeps them. bound is the bounds as compared, and several how many
-// they are; bound is "" when the rule has none that decide it in every
-// version it is in, the same in each, and then n is nothing.
+// that decide it over [from, to]: those a replay of it, as it holds by them
+// alone, with each bound rules.NearBy further (past), fires within, alike in
+// their labels, as the ledger keeps them. Nothing is said when the rule has
+// none that decide it in every version it is in, the same in each.
 func clearOf(ctx context.Context, h replay.History, versions []replay.Version, rule string, fs []firing.Firing, from, to time.Time,
-	step time.Duration) (n int, bound string, several int, err error) {
+	step time.Duration) (c cleared, err error) {
 	vs := make([]replay.Version, len(versions))
 	for i, ver := range versions {
 		vs[i].From = ver.From
@@ -293,32 +316,31 @@ func clearOf(ctx context.Context, h replay.History, versions []replay.Version, r
 			continue
 		}
 		if len(rs) > 1 {
-			return 0, "", 0, nil
+			return cleared{}, nil
 		}
-		bs, ok := deciding(rs[0])
+		further, bs, stood, ok := deciding(rs[0])
 		if !ok {
-			return 0, "", 0, nil
+			return cleared{}, nil
 		}
 		at := boundsText(bs)
-		if bound != "" && bound != at {
-			return 0, "", 0, nil // its bounds changed: well past which?
+		if c.bound != "" && c.bound != at {
+			return cleared{}, nil // its bounds changed: well past which?
 		}
-		bound, several = at, len(bs)
-		further := rs[0]
+		c.bound, c.several, c.stood = at, len(bs), cmp.Or(c.stood, stood)
 		for _, b := range bs {
 			further = further.WithBound(b, past(b))
 		}
 		vs[i].Rules = []rules.Rule{further}
 	}
-	if bound == "" {
-		return 0, "", 0, nil
+	if c.bound == "" {
+		return cleared{}, nil
 	}
 	ran, clear := replay.Run(ctx, h, vs, from, to, step, 1)
 	if i := slices.IndexFunc(ran, func(r rules.Rule) bool { return r.Unsupported != "" }); i >= 0 {
 		if u := ran[i].Unsupported; rules.Unanswered(u) {
-			return 0, "", 0, errors.New(u)
+			return cleared{}, errors.New(u)
 		}
-		return 0, "", 0, nil
+		return cleared{}, nil
 	}
 	byKey := map[string][]firing.Firing{}
 	for _, c := range clear {
@@ -330,10 +352,10 @@ func clearOf(ctx context.Context, h replay.History, versions []replay.Version, r
 			continue // fired on no data, at no value
 		}
 		if slices.ContainsFunc(byKey[labelKey(verdict.KeptLabels(f.Labels))], func(c firing.Firing) bool { return overlap(f, c, to) }) {
-			n++
+			c.n++
 		}
 	}
-	return n, bound, several, nil
+	return c, nil
 }
 
 // overlap reports whether two firings were on at once, one still on at to

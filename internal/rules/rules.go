@@ -2240,6 +2240,10 @@ type Graph struct {
 type read struct {
 	query, fn string
 	window    time.Duration
+	// res is how far apart a range query's points are, of a data query.
+	res time.Duration
+	// both is a data query that is an instant and a range query at once.
+	both bool
 }
 
 // dataSources are the data sources a Grafana rule's condition reads, as
@@ -2889,7 +2893,7 @@ func grafanaGraph(rm map[string]any, ds DataSources, kinds map[string]string, se
 				g.Queries[ref] = q.expr
 				g.Shift[ref] = q.to
 				g.Data[ref] = Source{Present: ref, UID: uid}
-				g.reads[ref] = read{query: ref, window: q.window}
+				g.reads[ref] = read{query: ref, window: q.window, res: q.res}
 				if g.Together || uid != g.Logs {
 					g.aside(ref, uid)
 				}
@@ -2949,7 +2953,7 @@ func grafanaGraph(rm map[string]any, ds DataSources, kinds map[string]string, se
 		g.Queries[ref] = q.expr
 		g.Shift[ref] = q.to
 		g.Data[ref] = Source{Present: ref, UID: str(dm["datasourceUid"])}
-		g.reads[ref] = read{query: ref, window: q.window}
+		g.reads[ref] = read{query: ref, window: q.window, res: q.res, both: truthy(model["instant"]) && truthy(model["range"])}
 		// Prometheus answers a range at every step a sample is within its
 		// lookback of, so Grafana's frame has a point every step, however
 		// seldom the series was scraped, and estimateBinaryMemory counts
@@ -3013,6 +3017,9 @@ func grafanaGraph(rm map[string]any, ds DataSources, kinds map[string]string, se
 				g.Shift[ref] = q.to
 				g.asideLike(ref, in)
 				present(in, ref)
+				if ask.Mode != "replaceNN" {
+					g.reads[ref] = read{query: in, fn: str(m["reducer"]), window: q.window}
+				}
 				continue
 			}
 			// One that puts a number in place of NaN can fire on none.
