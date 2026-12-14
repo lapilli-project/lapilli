@@ -1,6 +1,6 @@
 # Replaying Datadog's metric monitors
 
-Status: proposed. Datadog's metric monitors read as rules and replayed
+Status: accepted (2026-12-14). Datadog's metric monitors read as rules and replayed
 against Datadog's own metric history, as PromQL rules are replayed against
 a Prometheus-compatible API and a cloud's PromQL alarms against that
 cloud's. It adds a kind of rule, a history the replay reads and a state
@@ -8,7 +8,7 @@ machine of Datadog's, and it changes how those monitors are judged (from
 what they fired to what a replay says they would fire). Under
 [GOVERNANCE.md](../../GOVERNANCE.md) it is therefore designed first. With
 one maintainer it may be merged before its week is out, and this note will
-say so. Its open questions are at the end.
+say so. Its questions are at the end, answered.
 
 What it says of Datadog was read on 2026-12-14 in Datadog's public
 documentation and the Terraform provider's `datadog_monitor` page
@@ -864,16 +864,18 @@ As "Changing monitors" above.
 
 ## Questions for the maintainer
 
+All answered on 2026-12-14: every proposed answer was accepted as written.
+
 1. **A firing is Warn or Alert until OK**, as `datadog.jq` counts it, so
    a replay and its history agree. The swept threshold is the one a firing
-   starts at (`warning` when set). *Proposed: yes.* Counting Alert only
+   starts at (`warning` when set). *Decided: yes.* Counting Alert only
    would need the same option in the recipe (`error` events only) and the
    replay. It is a later option, off by default.
 2. **The interval**: 60 seconds under a 24-hour window and 10 minutes at
    or over it, with the rollup's aggregator matching the monitor's, and
-   `--datadog-step` for finer. *Proposed: yes.* Finer costs requests
+   `--datadog-step` for finer. *Decided: yes.* Finer costs requests
    without being any more documented.
-3. **Released checked against documentation only?** *Proposed: yes.* Say
+3. **Released checked against documentation only?** *Decided: yes.* Say
    so in docs/limits.md and ROADMAP's "Clouds, checked for real", as the
    Datadog recipe is today. Before step 2 goes into serve, run
    `--check-replay` on a real account and write in this note what it
@@ -881,23 +883,23 @@ As "Changing monitors" above.
 4. **Count metrics**: step 1 asks each metric's type
    (`GET /api/v1/metrics/{metric_name}`, `metrics_read`) and refuses
    `count`, because an empty window's meaning isn't settled for them.
-   *Proposed: yes.* The other choice, trusting `.as_count()` alone, would
+   *Decided: yes.* The other choice, trusting `.as_count()` alone, would
    replay a count metric queried without it as a gauge, which may end its
    alerts where Datadog doesn't.
 5. **`new_host_delay`** applied as a group delay to `host` groups, marked
    approximated, rather than refusing every monitor that carries the
-   deprecated default. *Proposed: approximate.*
+   deprecated default. *Decided: approximate.*
 6. **Window proposals** only for `min` above and `max` below, and only in
-   step 2. *Proposed: yes.*
+   step 2. *Decided: yes.*
 7. **Writes**: none until the replay is checked on a real account. Then
    thresholds only, through `--changes-in`, never the window, never mute,
-   never delete. *Proposed: yes.*
+   never delete. *Decided: yes.*
 8. **The site list**: the nine Datadog lists today, UK1 and US2-FED
    included. Hold `datadog.sh` to the same list in step 2 (it takes any
-   site of the right shape now). *Proposed: yes*, keeping `DATADOG_API`
-   for a loopback test as now.
+   site of the right shape now). *Decided: yes*, keeping `DATADOG_API`
+   for a loopback test as now. Step 1 leaves the recipe as it is.
 9. **`--datadog-max-rate` 600 an hour** by default, under half the only
-   documented figure (1,600, from 2021). *Proposed: yes*, with the run's
+   documented figure (1,600, from 2021). *Decided: yes*, with the run's
    request count and time said before it starts.
 
 ## Sources
