@@ -866,9 +866,13 @@ fetch() {
         git_exec=exec && git_in "$clone" -c pack.threads=1 -c core.packedGitWindowSize=32m -c core.packedGitLimit=256m \
             -c fetch.unpackLimit=1 -c transfer.unpackLimit=1 fetch --quiet --no-tags \
           --no-recurse-submodules "$url" "+$spec:refs/watch/head" "+refs/heads/$4:$bref" >/dev/null) 2>"$work/git.log" &
-      if stoppable "$!" "$e/fetching"; then
+      ended=0
+      stoppable "$!" "$e/fetching" || ended=$?
+      if [ "$ended" = 0 ]; then
         rc=0
-      elif [ -n "$(find "$clone" -type f -name 'tmp_*' -size +"$((blocks * block - 1))"c 2>/dev/null)" ] ||
+      # git itself killed: by SIGKILL (137), the system's out of memory, or
+      # by SIGXFSZ (153), the file's bound.
+      elif [ "$ended" = 137 ] || [ "$ended" = 153 ] || [ -n "$(find "$clone" -type f -name 'tmp_*' -size +"$((blocks * block - 1))"c 2>/dev/null)" ] ||
         grep -q -i -e 'file too large' -e 'size limit exceeded' -e 'died of signal 25' \
           -e 'out of memory' -e 'cannot allocate memory' -e 'died of signal 9' "$work/git.log"; then
         full=1

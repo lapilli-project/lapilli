@@ -1141,7 +1141,8 @@ func TestWatchBranchNameUnderAnother(t *testing.T) {
 // bounds on memory and on a file, and its arguments, and, while the file
 // kill (a fetch) or kill-gc is there, kills the process whose id is in pid as
 // it starts; while kill-stop is, a fetch stops it as a pod is stopped: TERM,
-// and KILL once its grace is past.
+// and KILL once its grace is past; while kill-self holds a signal's name, a
+// fetch dies of it, as git does that the system or a file's bound kills.
 func gitShim(t *testing.T, w *watchSetup) (log, kill, pid string) {
 	t.Helper()
 	real, err := exec.LookPath("git")
@@ -1155,6 +1156,7 @@ func gitShim(t *testing.T, w *watchSetup) (log, kill, pid string) {
 	}
 	note := "printf '%s\\n' \"$(ulimit -v) $(ulimit -f) $*\" >>'" + log + "'"
 	os.WriteFile(filepath.Join(dir, "git"), []byte("#!/bin/sh\ncase \" $* \" in\n*' fetch '*) "+note+"; "+die(kill)+"; "+
+		"[ ! -e '"+kill+"-self' ] || kill -\"$(cat '"+kill+"-self')\" $$; "+
 		"if [ -e '"+kill+"-stop' ]; then rm '"+kill+"-stop'; while [ ! -s '"+pid+"' ]; do sleep 0.05; done; p=\"$(cat '"+pid+"')\"; kill -TERM \"$p\"; sleep 10; kill -9 \"$p\"; exit 1; fi ;;\n"+
 		"*' gc '*) "+note+"; "+die(kill+"-gc")+" ;;\nesac\nexec '"+real+"' \"$@\"\n"), 0o700)
 	for i, kv := range w.env {
@@ -1570,5 +1572,25 @@ func TestWatchBitbucketHashAges(t *testing.T) {
 	out := w.runHost(k)
 	if _, err := os.Stat(filepath.Join(w.dir, "work", "e0", "state", "7."+other)); err != nil {
 		t.Errorf("%v\n%s", err, out)
+	}
+}
+
+// A fetch the system kills, out of memory, or a file's bound stops, is one
+// that doesn't fit: the head is left, not fetched again each round.
+func TestWatchFetchKilled(t *testing.T) {
+	parallel(t)
+	for _, signal := range []string{"KILL", "XFSZ"} {
+		t.Run(signal, func(t *testing.T) {
+			parallel(t)
+			w := newWatchSetup(t)
+			log, kill, _ := gitShim(t, w)
+			os.WriteFile(kill+"-self", []byte(signal), 0o600)
+			out := w.run()
+			os.Remove(kill + "-self")
+			again := w.run()
+			if posts, _, _ := w.srv.counts(); posts != 0 || fetchesOf(log, "refs/pull/7/head") != 1 || !strings.Contains(out, "past MAX_CLONE_BYTES or MAX_FETCH_MEMORY") {
+				t.Errorf("serve was sent %d, fetched %d times\n%s\n%s", posts, fetchesOf(log, "refs/pull/7/head"), out, again)
+			}
+		})
 	}
 }

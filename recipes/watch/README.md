@@ -249,7 +249,8 @@ whose descriptions are megabytes.
 
 Each fetch is bounded while it runs: what comes in is kept as one pack,
 which `ulimit -f` holds to what is left of `MAX_CLONE_BYTES`, so git is
-stopped before the disk is filled. A head that doesn't fit, after the clone
+stopped before the disk is filled. A git that the system kills meanwhile,
+out of memory, is taken the same way. A head that doesn't fit, after the clone
 was pruned and fetched afresh, is left, that head alone, and the
 repository's other pull requests go on. That is kept in `WORK_DIR` with the
 head: a restart of the watch's process or container finds it (the chart's
