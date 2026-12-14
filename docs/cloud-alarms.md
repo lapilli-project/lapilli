@@ -97,11 +97,16 @@ The URL is one of Datadog's sites (`datadoghq.com`, `us3.`, `us5.`,
 each as `https://api.SITE`); keys are sent nowhere else, and read from files
 only. The application key needs `metrics_read` and `timeseries_query`.
 Datadog keeps metrics 15 months. A run says before it asks anything how many
-requests its replays make; the steps after them, such as near misses and
-`--room`, ask more (`--extras-timeout 0` skips them). At the default `--datadog-max-rate` of 600 an hour, 50
+requests its replays make, their metrics' types included; the steps after them,
+such as near misses, what fired with no record and `--room`, replay the period
+again and ask as many again or more (`--extras-timeout 0` skips them, where the
+run takes it). A rate limit of Datadog's that would hold a request more than
+five minutes fails that rule, saying so. At the default `--datadog-max-rate` of 600 an hour, 50
 monitors of different queries over 28 days are some 1,450 requests, about two
 and a half hours, so give `--timeout` that much; monitors of one query share
-their requests.
+their requests. `--max-samples` counts a monitor's groups as well as their
+points. `lapilli serve` takes no `--datadog` yet, so `--yield-on-429`, its
+flag, has nothing of Datadog's to yield to.
 
 What is replayed is the plain form
 `time_aggr(last_N):space_aggr:metric{tags} [by {keys}] operator number`, with

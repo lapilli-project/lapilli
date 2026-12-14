@@ -96,7 +96,7 @@ Three places, each giving the same `rules.Monitor`:
    fields are (`Definition` in internal/source/alarms.go). This is step 1.
 2. **Terraform's JSON**, `terraform show -json` of a plan or of state, as
    Grafana's `grafana_rule_group` is read today (internal/rules/terraform.go:
-   `isTerraform`, `TerraformRulesOnly`, `terraformRules`). A
+   `isTerraform`, `terraformRules`). A
    `datadog_monitor` resource gives `name`, `type`, `query`, `message`,
    `priority` (a string), `tags`, `monitor_thresholds` (a block whose
    values are strings that "must be a number"), `evaluation_delay`,
@@ -357,6 +357,12 @@ through No Data to OK as one firing. The replay ends it the same way, at
 OK. *Exact*, as far as the events go: whether a No Data event closes
 anything in Datadog's own history isn't documented **(account)**.
 
+A group that went to No Data from Alert keeps no memory of it: at its next
+points, a value between the critical threshold and the critical recovery
+takes it to OK (or Warn, past the warning threshold), not back to Alert, so
+the firing ends there. What Datadog's evaluation does isn't documented
+**(account)**.
+
 ### Simple alert and multi alert
 
 A query with `by {...}` is multi alert, one group for each set of the
@@ -390,7 +396,9 @@ nothing, and the replay ignores renotify. *Exact*.
   replay ends a firing only at OK, as `datadog.jq` does, so one whose
   group was dropped has no end in either. Dynamic retention isn't
   replayed. *Approximated* for monitors whose groups come and go
-  **(account)**.
+  **(account)**. A group that isn't firing and has had no point for 24
+  hours is let go of, as it is new again at its next point anyway; a firing
+  one is held to the end of the period.
 - **Resolved by a person** (the Resolve button): the group goes to OK,
   and if it still alerts it alerts again at the next evaluation ("Monitor
   Status Page (Legacy)"). This is a person's act, so the replay doesn't
@@ -807,6 +815,14 @@ Where the code differs from the above, or adds to it:
   (near misses, `--room`) ask Datadog again, past it.
 - `--room` looks at a monitor's threshold only, never a longer `for`.
 - `--check-content` doesn't go with `--datadog`.
+- `--max-samples` counts a monitor's groups, each by its labels' size, beside
+  their points and the evaluations they fire at.
+- A rate limit reset past the five minutes a request waits gives the request
+  up, and the rule isn't replayed.
+- Datadog's requests are counted as an API of their own (`datadog`), not as
+  Prometheus's. `--yield-on-429` is serve's, which takes no `--datadog`.
+- Unrecorded firings of a monitor are told of its threshold and window, never
+  of a "for".
 
 ## Steps
 
@@ -823,9 +839,8 @@ tests).
    (`parseMonitorQuery`), the API's monitor documents (`isMonitors`, a case
    in `parseDocRec`) and `monitorRule`, which sets `Name`, `Cloud`,
    `Monitor`, `Labels`, `Says`, `Digest` and `Unsupported`.
-2. **internal/rules/terraform.go**: `TerraformRulesOnly` keeps
-   `datadog_monitor` too, and `terraformRules` turns one into the API's
-   monitor document, setting `Address`.
+2. **internal/rules/terraform.go**: `terraformRules` turns a
+   `datadog_monitor` into the API's monitor document, setting `Address`.
 3. **internal/rules**: `Rule.Monitor`, and cases for a monitor in
    `parsedKind`, `Parsed`, `GroupEvery` (the evaluation frequency),
    `Unseen` (`UnseenPoints`), `Bounds`, `BoundsDecide`, `Compares`,
@@ -868,7 +883,10 @@ No schema change and no UI string: step 1 is the CLI's.
 `Alarms.Docs`, one document per monitor, `--alarms-every`); serve's ties
 by ID for monitors it doesn't replay (`ledger.TieKey`); the chart's
 values; preflight's allowlist; pull request backtests (the backtest
-recipe's `rule_groups_only` keeping `datadog_monitor`, and the action's
+recipe's `rule_groups_only` and `TerraformRulesOnly`, which serve keeps a
+plan through, keeping of a `datadog_monitor` only what is read of it (step 1
+keeps none: serve replays no monitor, and a monitor's values hold its
+message), and the action's
 inputs); window proposals for
 `min` above and `max` below; MCP. New UI strings get en, ko, ja and es
 entries. A schema change, if the ledger needs one, takes the next number.

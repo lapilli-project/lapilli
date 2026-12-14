@@ -207,8 +207,9 @@
   Datadog's documentation only, not against a real account**: what points an
   evaluation reads isn't documented, so `avg` over a window is approximated,
   as are `new_host_delay` and a value between a warning threshold and its
-  recovery coming down from Alert. Downtimes, mutes, a person resolving a
-  group, and groups Datadog drops after a day without data aren't replayed
+  recovery coming down from Alert. Downtimes, mutes and a person resolving a
+  group aren't replayed, and a group that stops reporting while firing stays
+  firing, though Datadog drops it from the monitor after a day without data
   ([cloud-alarms.md](cloud-alarms.md#datadogs-metric-monitors)).
 - Datadog's other monitors and New Relic's alert conditions aren't read as
   rules at all: they are judged from their history only, as a cloud's alarms

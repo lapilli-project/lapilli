@@ -27,6 +27,8 @@ type ddStand struct {
 	hosts       []string
 	// high is the value from from to until; 9 when 0.
 	high float64
+	// refuse is how many queries are answered HTTP 429 first.
+	refuse int
 }
 
 func (d *ddStand) RoundTrip(r *http.Request) (*http.Response, error) {
@@ -40,6 +42,10 @@ func (d *ddStand) RoundTrip(r *http.Request) (*http.Response, error) {
 	if r.Method == http.MethodGet {
 		d.gets++
 		return answer(map[string]any{"type": "gauge"})
+	}
+	if d.refuse > 0 {
+		d.refuse--
+		return &http.Response{StatusCode: 429, Header: http.Header{"Retry-After": {"1"}}, Body: io.NopCloser(strings.NewReader("{}"))}, nil
 	}
 	d.posts++
 	var body struct {
@@ -169,6 +175,53 @@ func TestDatadogRoom(t *testing.T) {
 	if len(rep.Rooms) != 1 || rep.Rooms[0].ByFor != nil || len(rep.Rooms[0].ByNumber) != 1 ||
 		rep.Rooms[0].ByNumber[0].Bound != 5 || rep.Rooms[0].ByNumber[0].Most <= 5 {
 		t.Errorf("%s", out)
+	}
+}
+
+// What is said before a run counts the types asked too, and names only what
+// the run takes to ask less.
+func TestDatadogSaid(t *testing.T) {
+	rules := write(t, "monitors.json", ddMonitors)
+	inc := write(t, "incidents.yaml", "incidents:\n  - {id: INC-1, title: Slow, start: \"2026-11-01T02:10:00Z\", end: \"2026-11-01T02:50:00Z\"}\n")
+	changed := write(t, "changed.json", strings.ReplaceAll(strings.ReplaceAll(ddMonitors, "> 5", "> 6"), `"critical": 5`, `"critical": 6`))
+	base := []string{"--rules", rules, "--incidents", inc}
+	for _, c := range []struct {
+		args      []string
+		has, hasn string
+	}{
+		{nil, "--extras-timeout 0 skips them", "--sweep-changed"},
+		{[]string{"--room"}, "ask as many again or more", "--extras-timeout"},
+		{[]string{"--compare", changed}, "their metrics' types 1 times", "--extras-timeout"},
+		{[]string{"--compare", changed, "--room"}, "ask as many again or more", "--extras-timeout"},
+		{[]string{"--extras-timeout", "0"}, "their metrics' types 1 times", "as many again"},
+	} {
+		_, _, errs := ddRun(t, &ddStand{}, append(append(ddKeys(t), base...), c.args...)...)
+		if !strings.Contains(errs, c.has) || strings.Contains(errs, c.hasn) {
+			t.Errorf("%v: want %q and not %q in\n%s", c.args, c.has, c.hasn, errs)
+		}
+	}
+}
+
+// Datadog's 429s are said as Datadog's, not as the history's.
+func TestDatadogTooMany(t *testing.T) {
+	rules := write(t, "monitors.json", ddMonitors)
+	inc := write(t, "incidents.yaml", "incidents:\n  - {id: INC-1, title: Slow, start: \"2026-11-01T02:10:00Z\", end: \"2026-11-01T02:50:00Z\"}\n")
+	code, _, errs := ddRun(t, &ddStand{refuse: 1}, append(ddKeys(t), "--rules", rules, "--incidents", inc)...)
+	if code != 0 || !strings.Contains(errs, "Datadog answered 1 requests with HTTP 429") || !strings.Contains(errs, "--datadog-max-rate keeps") || strings.Contains(errs, "the history answered") {
+		t.Errorf("exit %d\n%s", code, errs)
+	}
+}
+
+// A monitor's firings with no record are told as a monitor's.
+func TestDatadogUnrecorded(t *testing.T) {
+	rules := write(t, "monitors.json", ddMonitors)
+	inc := write(t, "incidents.yaml", "incidents:\n  - {id: INC-1, title: Other, start: \"2026-11-01T20:00:00Z\", end: \"2026-11-01T21:00:00Z\"}\n")
+	_, out, errs := ddRun(t, &ddStand{}, append(ddKeys(t), "--rules", rules, "--incidents", inc, "--noisy-firings", "1", "--json")...)
+	var rep struct {
+		Unrecorded []struct{ Monitor bool } `json:"unrecorded"`
+	}
+	if err := json.Unmarshal([]byte(out), &rep); err != nil || len(rep.Unrecorded) != 1 || !rep.Unrecorded[0].Monitor {
+		t.Errorf("%v\n%s%s", err, out, errs)
 	}
 }
 

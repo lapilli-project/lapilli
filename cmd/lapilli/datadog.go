@@ -114,7 +114,8 @@ func (f *verdictFlags) withDatadog(h history) history {
 }
 
 // sayDatadog says, before anything is asked, how many requests replaying the
-// monitors of sets makes of Datadog, and how long they take at its rate.
+// monitors of sets makes of Datadog, how long they take at its rate, and
+// that the steps after the replays ask more.
 func (f *verdictFlags) sayDatadog(w io.Writer, h history, sets ...[]replay.Version) {
 	if f.dd.client == nil {
 		return
@@ -123,10 +124,39 @@ func (f *verdictFlags) sayDatadog(w io.Writer, h history, sets ...[]replay.Versi
 	if n == 0 {
 		return
 	}
-	took := time.Duration(float64(n) / f.dd.perHour * float64(time.Hour))
+	// A metric's type is asked once, whatever monitors read it.
+	metrics := map[string]bool{}
+	for _, versions := range sets {
+		for _, v := range versions {
+			for _, r := range v.Rules {
+				if r.Monitor != nil && r.Unsupported == "" {
+					metrics[r.Monitor.Query.Metric] = true
+				}
+			}
+		}
+	}
+	took := time.Duration(float64(n+len(metrics)) / f.dd.perHour * float64(time.Hour))
 	about := "under a minute"
 	if took >= time.Minute {
 		about = "about " + strconv.Itoa(int((took+time.Minute-1)/time.Minute)) + " minutes"
 	}
-	fmt.Fprintf(w, "lapilli verdict: replaying the monitors asks Datadog for their metrics %d times, and once for each metric's type: %s at --datadog-max-rate %g an hour. Steps after the replays, such as near misses and --room, ask more (--extras-timeout 0 skips them). --timeout has to leave all that.\n", n, about, f.dd.perHour)
+	// What asks more, as this run has it: --compare and --room don't take
+	// --extras-timeout 0.
+	more := ""
+	switch {
+	case len(f.compare) > 0:
+		if f.room || f.sweepChanged {
+			more = " --room and --sweep-changed then ask as many again or more."
+		}
+	case f.sweep != "" || f.metrics || f.csv || f.extrasSet && f.extras == 0:
+	default:
+		more = " The steps after the replays (near misses, what fired with no record, --room) may then ask as many again or more"
+		if f.room {
+			more += "."
+		} else {
+			more += "; --extras-timeout 0 skips them."
+		}
+	}
+	fmt.Fprintf(w, "lapilli verdict: replaying the monitors asks Datadog for their metrics %d times, and for their metrics' types %d times: %s at --datadog-max-rate %g an hour.%s --timeout has to leave all that.\n",
+		n, len(metrics), about, f.dd.perHour, more)
 }
