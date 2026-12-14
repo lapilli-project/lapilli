@@ -4301,8 +4301,14 @@
  "Firings: %d; %d caught something, %d caught nothing, %d not judged; precision %s. The span before: %d; %d, %d, %d; %s.": "알림 %d건: 정탐 %d건, 오탐 %d건, 판정 안 됨 %d건, 정탐률 %s. 직전 기간: %d건, 정탐 %d건, 오탐 %d건, 판정 안 됨 %d건, %s.",
  "%s (1 firing, %d caught nothing, %d not judged)": "%s (알림 1건, 오탐 %d건, 판정 안 됨 %d건)",
  "%s (%d firings, %d caught nothing, %d not judged)": "%s (알림 %d건, 오탐 %d건, 판정 안 됨 %d건)",
- "Written to %s, at %s.": "%s 파일의 %s에 썼습니다.",
+ "Written to %s, at %s.": "%s 파일의 %s에 썼어요.",
  "The template that reads it: %s, line %d.": "이 값을 읽는 템플릿: %s, %d번째 줄.",
- "No values file set the key before.": "이전에는 어느 values 파일에도 없던 키입니다.",
- "It changes the rule in other environments that read the file too.": "같은 파일을 읽는 다른 환경의 규칙도 바뀝니다."
+ "No values file set the key before.": "이전에는 어느 values 파일에도 없던 키예요.",
+ "It changes the rule in other environments that read the file too.": "같은 파일을 읽는 다른 환경의 규칙도 바뀌어요.",
+  "written says the file, as a path of the repository, and the key or place in it, such as alerts.checkout.for": "written에는 저장소 안의 파일 경로와 그 안의 키나 위치(예: alerts.checkout.for)를 적어요",
+  "written's template is a path of the repository, its line a number": "written의 template은 저장소 안의 경로이고, line은 숫자예요",
+  "written's shared names 20 environments at most": "written의 shared에는 환경을 20개까지 적을 수 있어요",
+  "written's shared names environments by their number": "written의 shared에는 환경을 번호로 적어요",
+  "written is said of a for or a threshold of a rule rendered from a template": "written은 템플릿으로 렌더링한 규칙의 for나 임계값에만 적어요",
+  "written is said with opened": "written은 opened와 함께 적어요"
 }

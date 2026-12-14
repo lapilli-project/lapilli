@@ -4304,5 +4304,11 @@
  "Written to %s, at %s.": "Escrito en %s, en %s.",
  "The template that reads it: %s, line %d.": "La plantilla que lo lee: %s, línea %d.",
  "No values file set the key before.": "Ningún archivo de valores definía antes la clave.",
- "It changes the rule in other environments that read the file too.": "También cambia la regla en otros entornos que leen el archivo."
+ "It changes the rule in other environments that read the file too.": "También cambia la regla en otros entornos que leen el archivo.",
+  "written says the file, as a path of the repository, and the key or place in it, such as alerts.checkout.for": "written indica el archivo, como ruta del repositorio, y la clave o el lugar dentro de él, como alerts.checkout.for",
+  "written's template is a path of the repository, its line a number": "en written, template es una ruta del repositorio y line es un número",
+  "written's shared names 20 environments at most": "en written, shared nombra 20 entornos como máximo",
+  "written's shared names environments by their number": "en written, shared nombra los entornos por su número",
+  "written is said of a for or a threshold of a rule rendered from a template": "written solo se indica para un for o un umbral de una regla generada desde una plantilla",
+  "written is said with opened": "written se indica junto con opened"
 }
