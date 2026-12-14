@@ -105,6 +105,19 @@ func tuning(b, a rules.Rule) (Tuning, bool) {
 		}
 		return Tuning{Rule: a, Before: SweepPair{Number: bb.Value, For: b.For}}, true
 	}
+	if a.Monitor != nil || b.Monitor != nil {
+		// A monitor has no "for": it is tuned when its one number is, the
+		// rest of it the same.
+		if a.Monitor == nil || b.Monitor == nil {
+			return Tuning{}, false
+		}
+		ba, _, oka := SweepBound(a)
+		bb, _, okb := SweepBound(b)
+		if !oka || !okb || ba.Op != bb.Op || ba.Value == bb.Value || a.WithBound(ba, 1).Digest != b.WithBound(bb, 1).Digest {
+			return Tuning{}, false
+		}
+		return Tuning{Rule: a, Before: SweepPair{Number: bb.Value}}, true
+	}
 	if a.Expr == b.Expr {
 		if a.For == b.For {
 			return Tuning{}, false

@@ -49,17 +49,17 @@ func runCheck(ctx context.Context, f *verdictFlags, versions []replay.Version, s
 		fmt.Fprintf(stderr, "lapilli verdict: %s\n", verdict.Clean(err.Error()))
 		return 1
 	}
-	// New Relic's conditions, set beside --check-firings, need no
-	// Prometheus.
+	// New Relic's conditions, set beside --check-firings, and Datadog's
+	// monitors need no Prometheus.
 	var h history = noPrometheus{}
 	var err error
-	if f.newrelic == "" || f.promURL != "" || f.gcpProj != "" {
+	if f.promURL != "" || f.gcpProj != "" || f.dd.client == nil && f.newrelic == "" {
 		if h, err = newHistory(ctx, f); err != nil {
 			return fail(err)
 		}
 		f.askScrapes(ctx, h, stderr, versions)
 	}
-	h = f.withLogs(h, stderr)
+	h = f.withDatadog(f.withLogs(h, stderr))
 	if readsAPI(f) {
 		rs, err := readRules(ctx, f, h, stderr)
 		if err != nil {
@@ -149,6 +149,7 @@ func runCheck(ctx context.Context, f *verdictFlags, versions []replay.Version, s
 	if f.ruleRE != nil {
 		real = slices.DeleteFunc(real, func(x firing.Firing) bool { return !f.ruleRE.MatchString(x.Rule) })
 	}
+	f.sayDatadog(stderr, h, versions)
 	known, fs := replay.Run(ctx, h, versions, f.opts.From, f.opts.To, f.step, f.parallel)
 	if hr.where != "" {
 		known, fs = hr.apply(known, fs)

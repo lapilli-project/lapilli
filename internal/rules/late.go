@@ -74,6 +74,9 @@ type Replaying struct {
 	// reads were scraped, as Prometheus's configuration says; 0 when not
 	// known. Nil when the configuration isn't known.
 	ScrapeOf func(expr string) time.Duration
+	// Points is --datadog-step: the interval a Datadog monitor's metric is
+	// asked at, when finer than the replay's own.
+	Points time.Duration
 	// Kinds are the types Grafana says its data sources are, by uid: a
 	// Grafana rule whose condition reads a Loki one is LogQL
 	// (docs/design/loki.md).
@@ -187,6 +190,9 @@ type Place struct{ Namespace, Group string }
 func (p Replaying) Apply(rs []Rule) {
 	for i := range rs {
 		rs[i].Late, rs[i].Scrape = p.Late.Of(rs[i]), p.Scrape
+		if rs[i].Monitor != nil {
+			rs[i].Points = p.Points
+		}
 		if rs[i].unread != nil && len(p.Kinds) > 0 {
 			// Read again, with what Grafana says its data sources are.
 			if g, err := buildGraph(rs[i].unread, p.DataSources, p.Kinds, p.search()); err != nil {

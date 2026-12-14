@@ -105,6 +105,9 @@ func PlanEach(h History, sets [][]Version, from, to time.Time, step time.Duratio
 			continue
 		}
 		name := ""
+		if last.Monitor != nil {
+			name = "datadog"
+		}
 		if last.Logs != "" {
 			name = rules.LokiRuler
 			if last.Graph != nil {

@@ -431,6 +431,22 @@ Where the history is (needed for --rules, --alerts and --impact):
                       gateway to set it, sent as X-Scope-OrgID to
                       --prometheus alone, in place of --ruler-tenant: for a
                       history whose tenant isn't the ruler's
+  --datadog URL       replay Datadog's metric monitors among --rules, given as
+                      Datadog's monitor API answers them or as Terraform's
+                      JSON, against Datadog's metric history: URL is one of
+                      Datadog's sites, such as https://api.datadoghq.com or
+                      https://api.datadoghq.eu
+  --datadog-api-key-file FILE, --datadog-app-key-file FILE
+                      the API key and the application key (metrics_read,
+                      timeseries_query) Datadog is asked with
+  --datadog-token-file FILE
+                      an access token instead of the two keys
+  --datadog-max-rate N
+                      ask Datadog N requests an hour at most (default 600):
+                      the run says before it starts how many it makes
+  --datadog-step DUR  ask a monitor's metric at 10s, 15s, 20s, 30s or 60s,
+                      finer than the minute a window under a day is read at
+                      (ten minutes at a day or over)
   --loki URL          a Loki's API, which rules written in LogQL are replayed
                       against: --loki-rules, --loki-loaded-rules, and
                       Grafana's rules on Loki read from files. Grafana's

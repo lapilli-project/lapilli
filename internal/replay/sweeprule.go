@@ -20,6 +20,10 @@ var sweepFors = []time.Duration{0, time.Minute, 2 * time.Minute, 5 * time.Minute
 // SweepFors are the "for"s a sweep of r tries at step: its own and those of
 // a fixed list that are a whole number of its evaluations, shortest first.
 func SweepFors(r rules.Rule, step time.Duration) []time.Duration {
+	if r.Monitor != nil {
+		// A Datadog monitor has no "for": only its number is swept.
+		return []time.Duration{0}
+	}
 	every := Every(r, step)
 	out := []time.Duration{r.For}
 	for _, d := range sweepFors {
@@ -81,13 +85,42 @@ func SweepRule(ctx context.Context, h History, in verdict.SweepInput, step time.
 	// Each pair is judged as it is fired, and its firings let go of: a sweep
 	// holds one pair's at once, and not the 81 that a wide rule's would be.
 	judge := verdict.NewSweepJudge(in)
-	err := Sweep(ctx, h, r, bound, numbers, fors, in.Options.From, in.Options.To, step, func(k SweepKey, fs []firing.Firing) {
-		if keep == nil || keep[k] {
-			judge.Add(k.Number, k.For, fs)
+	from, to := in.Options.From, in.Options.To
+	if r.Monitor != nil {
+		// A monitor's number decides what recovers it too, so each is a
+		// replay of the rule with it. They are run together: each reads the
+		// same metric, asked of Datadog once.
+		var sets [][]Version
+		for _, run := range in.Runs {
+			rd := r
+			if bound != nil {
+				rd = rd.WithBound(*bound, run.Number)
+			}
+			sets = append(sets, []Version{{Rules: []rules.Rule{rd}}})
 		}
-	})
-	if err != nil {
-		return nil, err
+		ran, fired := RunEach(ctx, h, sets, from, to, step, 1)
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		for i, run := range in.Runs {
+			if len(ran[i]) != 1 || ran[i][0].Unsupported != "" {
+				why := "it wasn't replayed"
+				if len(ran[i]) == 1 {
+					why = ran[i][0].Unsupported
+				}
+				return nil, fmt.Errorf("the monitor can't be replayed at %g: %s", run.Number, why)
+			}
+			judge.Add(run.Number, run.For, fired[i])
+		}
+	} else {
+		err := Sweep(ctx, h, r, bound, numbers, fors, from, to, step, func(k SweepKey, fs []firing.Firing) {
+			if keep == nil || keep[k] {
+				judge.Add(k.Number, k.For, fs)
+			}
+		})
+		if err != nil {
+			return nil, err
+		}
 	}
 	return judge.Report(), nil
 }
