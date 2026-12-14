@@ -150,6 +150,28 @@ func TestDatadogNearAndSweepChanged(t *testing.T) {
 	}
 }
 
+// A monitor's room is its threshold's alone: it has no "for" to lengthen.
+func TestDatadogRoom(t *testing.T) {
+	rules := write(t, "monitors.json", ddMonitors)
+	inc := write(t, "incidents.yaml", "incidents:\n  - {id: INC-1, title: Slow, start: \"2026-11-01T02:10:00Z\", end: \"2026-11-01T02:50:00Z\"}\n")
+	code, out, errs := ddRun(t, &ddStand{}, append(ddKeys(t), "--rules", rules, "--incidents", inc, "--room", "--json")...)
+	var rep struct {
+		Rooms []struct {
+			ByFor    any `json:"by_for"`
+			ByNumber []struct {
+				Bound, Most float64
+			} `json:"by_number"`
+		} `json:"rooms"`
+	}
+	if err := json.Unmarshal([]byte(out), &rep); code != 0 || err != nil {
+		t.Fatalf("exit %d %v\n%s%s", code, err, out, errs)
+	}
+	if len(rep.Rooms) != 1 || rep.Rooms[0].ByFor != nil || len(rep.Rooms[0].ByNumber) != 1 ||
+		rep.Rooms[0].ByNumber[0].Bound != 5 || rep.Rooms[0].ByNumber[0].Most <= 5 {
+		t.Errorf("%s", out)
+	}
+}
+
 // Without --datadog nothing is asked of Datadog and monitors aren't read, as
 // before Lapilli read them.
 func TestNoDatadogAsBefore(t *testing.T) {

@@ -128,5 +128,5 @@ func (f *verdictFlags) sayDatadog(w io.Writer, h history, sets ...[]replay.Versi
 	if took >= time.Minute {
 		about = "about " + strconv.Itoa(int((took+time.Minute-1)/time.Minute)) + " minutes"
 	}
-	fmt.Fprintf(w, "lapilli verdict: replaying the monitors asks Datadog for their metrics %d times, and once for each metric's type: %s at --datadog-max-rate %g an hour. --timeout has to leave that.\n", n, about, f.dd.perHour)
+	fmt.Fprintf(w, "lapilli verdict: replaying the monitors asks Datadog for their metrics %d times, and once for each metric's type: %s at --datadog-max-rate %g an hour. Steps after the replays, such as near misses and --room, ask more (--extras-timeout 0 skips them). --timeout has to leave all that.\n", n, about, f.dd.perHour)
 }

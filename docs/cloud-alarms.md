@@ -97,7 +97,8 @@ The URL is one of Datadog's sites (`datadoghq.com`, `us3.`, `us5.`,
 each as `https://api.SITE`); keys are sent nowhere else, and read from files
 only. The application key needs `metrics_read` and `timeseries_query`.
 Datadog keeps metrics 15 months. A run says before it asks anything how many
-requests it makes: at the default `--datadog-max-rate` of 600 an hour, 50
+requests its replays make; the steps after them, such as near misses and
+`--room`, ask more (`--extras-timeout 0` skips them). At the default `--datadog-max-rate` of 600 an hour, 50
 monitors of different queries over 28 days are some 1,450 requests, about two
 and a half hours, so give `--timeout` that much; monitors of one query share
 their requests.
@@ -112,8 +113,9 @@ with why, not replayed.
 A firing is a group at Warn or Alert until OK, as `datadog.sh` counts it, so
 `--check-replay --check-firings` sets the two beside each other, tied by the
 monitor's ID. `--sweep` and near misses try the threshold a firing starts at
-(`warning` when there is one), `--compare` backtests an edit, and there are no
-longer `for`s: a monitor has none.
+(`warning` when there is one), `--room` says how far that threshold could move
+and still catch, `--compare` backtests an edit, and there are no longer `for`s:
+a monitor has none.
 
 **This is checked against Datadog's documentation only, not a real account.**
 The report says, of the monitors replayed, what is approximated: the points a

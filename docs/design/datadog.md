@@ -803,6 +803,10 @@ Where the code differs from the above, or adds to it:
   four states come out the same. Which Datadog's evaluation does is for a real
   account.
 - A group's tags named `alarm_id` are dropped, as `datadog.jq` drops them.
+- The request count said before a run is the replays'. The steps after them
+  (near misses, `--room`) ask Datadog again, past it.
+- `--room` looks at a monitor's threshold only, never a longer `for`.
+- `--check-content` doesn't go with `--datadog`.
 
 ## Steps
 

@@ -10,7 +10,7 @@
   `datadog.sh` counts it, so `--check-replay --check-firings` sets them side by
   side, and sweeps, near misses and `--compare` work on their thresholds. Keys
   are read from files and sent only to one of Datadog's sites; requests go at
-  `--datadog-max-rate` (600 an hour), their number said before the run. The
+  `--datadog-max-rate` (600 an hour), the replays' number said before the run. The
   plain query form only, and no count metric. Checked against Datadog's
   documentation, not a real account. Without `--datadog`, monitors aren't read,
   as before ([docs/cloud-alarms.md](docs/cloud-alarms.md#datadogs-metric-monitors)).

@@ -297,124 +297,127 @@ func RoomsOf(ctx context.Context, h replay.History, versions []replay.Version, r
 				// a firing kept on through a dip is seen to start then.
 				margin := wait + 2*every + min(j.rule.KeepFiringFor, 24*time.Hour)
 				for _, w := range windows(j.incs, margin, step, o) {
-					if !ask() {
-						break
-					}
-					held, err := replay.Held(ctx, h, j.rule, w.from, w.to, step)
-					if err != nil {
-						fail(err)
-						break
-					}
-					// Replayed with each "for" tried, once for all the incidents, a few
-					// held at a time.
-					var fired replays
 					stop := false
-					for _, in := range w.incs {
-						// Each stretch's longest "for", the longest first, is checked by
-						// replaying the rule with it: four at most, then the way back
-						// from the longest, halved, to the rule's own.
-						// With a cap, a "for" past it isn't asked of the history.
-						capped := ro.MaxFor > 0 && min(verdict.NextFor(j.rule.For), verdict.RoomLongest) > ro.MaxFor
-						var guesses []verdict.ForGuess
-						if !capped {
-							guesses = verdict.RoomOfFor(in, held, w.from, every, verdict.RoomLongest, o)
+					// A Datadog monitor has no "for": its room is its number's alone.
+					if j.rule.Monitor == nil {
+						if !ask() {
+							break
 						}
-						replayed := func(d time.Duration) (fs []firing.Firing, ok bool) {
-							if fs, seen := fired.get(d); seen {
+						held, err := replay.Held(ctx, h, j.rule, w.from, w.to, step)
+						if err != nil {
+							fail(err)
+							break
+						}
+						// Replayed with each "for" tried, once for all the incidents, a few
+						// held at a time.
+						var fired replays
+						for _, in := range w.incs {
+							// Each stretch's longest "for", the longest first, is checked by
+							// replaying the rule with it: four at most, then the way back
+							// from the longest, halved, to the rule's own.
+							// With a cap, a "for" past it isn't asked of the history.
+							capped := ro.MaxFor > 0 && min(verdict.NextFor(j.rule.For), verdict.RoomLongest) > ro.MaxFor
+							var guesses []verdict.ForGuess
+							if !capped {
+								guesses = verdict.RoomOfFor(in, held, w.from, every, verdict.RoomLongest, o)
+							}
+							replayed := func(d time.Duration) (fs []firing.Firing, ok bool) {
+								if fs, seen := fired.get(d); seen {
+									return fs, true
+								}
+								if !ask() {
+									stop = true
+									return nil, false
+								}
+								r := j.rule
+								r.For = d
+								var err error
+								if _, fs, err = replay.Fired(ctx, h, r, w.from, w.to, step); err != nil {
+									fail(err)
+									stop = true
+									return nil, false
+								}
+								fired.put(d, fs)
 								return fs, true
 							}
-							if !ask() {
-								stop = true
-								return nil, false
-							}
-							r := j.rule
-							r.For = d
-							var err error
-							if _, fs, err = replay.Fired(ctx, h, r, w.from, w.to, step); err != nil {
-								fail(err)
-								stop = true
-								return nil, false
-							}
-							fired.put(d, fs)
-							return fs, true
-						}
-						var best *verdict.ForGuess
-						var caught map[string]string
-						try := guesses[:0:0]
-						for _, g := range guesses {
-							if g.Longest > j.rule.For {
-								try = append(try, g)
-							}
-						}
-						for i := 0; best == nil && i < min(len(try), 4) && !stop; i++ {
-							if fs, ok := replayed(try[i].Longest); ok {
-								if c, yes := verdict.FirstCatch(in, fs, o); yes {
-									best, caught = &try[i], c.Labels
+							var best *verdict.ForGuess
+							var caught map[string]string
+							try := guesses[:0:0]
+							for _, g := range guesses {
+								if g.Longest > j.rule.For {
+									try = append(try, g)
 								}
 							}
-						}
-						if best == nil && len(try) > 0 && !stop {
-							d := try[0].Longest
-							for i := 0; best == nil && i < 3 && !stop; i++ {
-								if d = verdict.ForBack(j.rule.For, d, every); d <= j.rule.For {
-									break
-								}
-								if fs, ok := replayed(d); ok {
+							for i := 0; best == nil && i < min(len(try), 4) && !stop; i++ {
+								if fs, ok := replayed(try[i].Longest); ok {
 									if c, yes := verdict.FirstCatch(in, fs, o); yes {
-										g := try[0]
-										g.Longest = d
-										best, caught = &g, c.Labels
+										best, caught = &try[i], c.Labels
 									}
 								}
 							}
+							if best == nil && len(try) > 0 && !stop {
+								d := try[0].Longest
+								for i := 0; best == nil && i < 3 && !stop; i++ {
+									if d = verdict.ForBack(j.rule.For, d, every); d <= j.rule.For {
+										break
+									}
+									if fs, ok := replayed(d); ok {
+										if c, yes := verdict.FirstCatch(in, fs, o); yes {
+											g := try[0]
+											g.Longest = d
+											best, caught = &g, c.Labels
+										}
+									}
+								}
+							}
+							if stop {
+								break
+							}
+							f := verdict.RoomFor{Longest: j.rule.For}
+							if best != nil {
+								f = best.RoomFor
+							} else if fs, ok := replayed(j.rule.For); ok {
+								// The rule's own "for": the catch it is known by.
+								if c, yes := verdict.FirstCatch(in, fs, o); yes {
+									caught = c.Labels
+									// Of the stretch it fired at the end of the wait.
+									for _, h := range held {
+										if h.Start.Equal(c.Start.Add(-wait)) {
+											f.Held, f.From = h.End.Sub(h.Start), h.Start.Sub(in.Start)
+										}
+									}
+								}
+							}
+							// Room isn't monotonic: the "for" one step longer, in whole
+							// evaluations, is replayed too, and may miss what a longer one
+							// catches.
+							if capped {
+								// Not tried: the rule's own is all that was looked at, and
+								// nothing is known of a longer one.
+								f = verdict.RoomFor{Longest: j.rule.For, Capped: true}
+							} else {
+								f.Next = (min(verdict.NextFor(j.rule.For), verdict.RoomLongest) + every - 1) / every * every
+								if fs, ok := replayed(f.Next); ok {
+									_, f.NextCaught = verdict.FirstCatch(in, fs, o)
+								}
+							}
+							if stop {
+								break
+							}
+							// It caught with that: the room is at least that long.
+							if f.NextCaught {
+								f.Longest = max(f.Longest, f.Next)
+							}
+							room(in, j.rule, func(rm *verdict.Room) {
+								rm.ByFor = &f
+								if rm.Labels == nil {
+									rm.Labels = caught
+								}
+							})
 						}
 						if stop {
 							break
 						}
-						f := verdict.RoomFor{Longest: j.rule.For}
-						if best != nil {
-							f = best.RoomFor
-						} else if fs, ok := replayed(j.rule.For); ok {
-							// The rule's own "for": the catch it is known by.
-							if c, yes := verdict.FirstCatch(in, fs, o); yes {
-								caught = c.Labels
-								// Of the stretch it fired at the end of the wait.
-								for _, h := range held {
-									if h.Start.Equal(c.Start.Add(-wait)) {
-										f.Held, f.From = h.End.Sub(h.Start), h.Start.Sub(in.Start)
-									}
-								}
-							}
-						}
-						// Room isn't monotonic: the "for" one step longer, in whole
-						// evaluations, is replayed too, and may miss what a longer one
-						// catches.
-						if capped {
-							// Not tried: the rule's own is all that was looked at, and
-							// nothing is known of a longer one.
-							f = verdict.RoomFor{Longest: j.rule.For, Capped: true}
-						} else {
-							f.Next = (min(verdict.NextFor(j.rule.For), verdict.RoomLongest) + every - 1) / every * every
-							if fs, ok := replayed(f.Next); ok {
-								_, f.NextCaught = verdict.FirstCatch(in, fs, o)
-							}
-						}
-						if stop {
-							break
-						}
-						// It caught with that: the room is at least that long.
-						if f.NextCaught {
-							f.Longest = max(f.Longest, f.Next)
-						}
-						room(in, j.rule, func(rm *verdict.Room) {
-							rm.ByFor = &f
-							if rm.Labels == nil {
-								rm.Labels = caught
-							}
-						})
-					}
-					if stop {
-						break
 					}
 					read, replayed := roomNumbersOf(j.rule)
 					for _, b := range read {
