@@ -218,7 +218,12 @@ sync_days=${SYNC_DAYS:-30}
 number MAX_ISSUES "$max_issues"
 number MAX_PAGES "$max_pages"
 max_bytes=${MAX_BYTES:-268435456}
-number MAX_BYTES "$max_bytes"
+case $max_bytes in
+  0* | *[!0-9]* | ???????????????????*)
+    say "MAX_BYTES is a number of bytes, from 1, of at most 18 digits, not $(printf '%s' "$max_bytes" | jq -Rc .)"
+    exit 1
+    ;;
+esac
 number SYNC_DAYS "$sync_days"
 comments=${COMMENTS:-false}
 comment_names=${COMMENT_NAMES:-false}

@@ -127,7 +127,7 @@ esac
 # The pages together are read whole by jq at the end.
 max_bytes=${MAX_BYTES:-268435456}
 case $max_bytes in
-  '' | *[!0-9]*) die "MAX_BYTES is a number of bytes, not $max_bytes" ;;
+  '' | *[!0-9]* | 0* | ???????????????????*) die "MAX_BYTES is a number of bytes, from 1, of at most 18 digits, not $max_bytes" ;;
 esac
 # SINCE checked before it reaches the query: as seconds since 1970.
 since=

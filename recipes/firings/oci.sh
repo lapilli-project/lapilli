@@ -43,8 +43,8 @@ esac
 # in all.
 max_bytes=${MAX_BYTES:-268435456}
 case $max_bytes in
-  '' | *[!0-9]*)
-    printf 'oci.sh: MAX_BYTES is a number of bytes, not %s\n' "$max_bytes" >&2
+  '' | *[!0-9]* | 0* | ???????????????????*)
+    printf 'oci.sh: MAX_BYTES is a number of bytes, from 1, of at most 18 digits, not %s\n' "$max_bytes" >&2
     exit 1
     ;;
 esac
