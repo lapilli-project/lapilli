@@ -51,7 +51,15 @@ type Rule struct {
 	Expr string
 	// Graph, for a Grafana rule, is its queries and expressions.
 	Graph *Graph
-	For   time.Duration
+	// Monitor, for a Datadog metric monitor, is what it says; its Cloud is
+	// CloudDatadog and its Expr is empty. Only read where a context asks
+	// (WithMonitors).
+	Monitor *Monitor
+	// Points, for a Datadog monitor, is the interval --datadog-step asks
+	// its metric at; 0 by its window. How the rule is replayed, not part of
+	// the rule.
+	Points time.Duration
+	For    time.Duration
 	// KeepFiringFor keeps an alert firing that long after its condition
 	// stops holding.
 	KeepFiringFor time.Duration
@@ -133,6 +141,9 @@ type Rule struct {
 	// range queries was worked out on the replay's steps, not on Grafana's
 	// points, when it was (OnStepsBound); "" for never.
 	OnSteps string
+	// Vanished says, of a Datadog monitor replayed, that a group of it
+	// stopped reporting while firing, and is held firing.
+	Vanished bool
 	// SearchedBare, of a rule replayed by searching, says it fired on a
 	// window with no documents before its query was seen to hold any.
 	SearchedBare bool
@@ -205,6 +216,9 @@ type Rule struct {
 // Interval, or, where the file gives none, what the rules API said when the
 // group was placed (Placed). Zero when neither.
 func (r Rule) GroupEvery() time.Duration {
+	if r.Monitor != nil {
+		return r.Monitor.Frequency()
+	}
 	if r.Interval > 0 {
 		return r.Interval
 	}
@@ -569,6 +583,21 @@ const (
 	// replay doesn't hold it to: past as many alerts at once, Prometheus
 	// drops them all.
 	UnseenLimit = "limit"
+	// UnseenPoints is a Datadog monitor, replayed on the points the replay
+	// asks, which Datadog doesn't document its own evaluation reading.
+	UnseenPoints = "points"
+	// UnseenHostDelay is a Datadog monitor whose new_host_delay is applied
+	// as a delay of new host groups.
+	UnseenHostDelay = "host-delay"
+	// UnseenVanished is a Datadog monitor with a group that stopped
+	// reporting while firing, which the replay holds firing.
+	UnseenVanished = "vanished"
+	// UnseenRecoveries is a Datadog monitor with both a critical and a
+	// warning recovery, whose state between them isn't documented.
+	UnseenRecoveries = "recoveries"
+	// UnseenDelay is a Datadog monitor whose evaluation delay is rounded to
+	// the points the replay asks.
+	UnseenDelay = "delay-rounded"
 	// UnseenSearch is a Grafana rule replayed by searching Elasticsearch or
 	// OpenSearch: what the index holds now is read, not what it held when
 	// Grafana asked.
@@ -641,6 +670,21 @@ func (r Rule) Unseen() []string {
 			out = append(out, UnseenSearchBare)
 		}
 	}
+	if m := r.Monitor; m != nil && r.Unsupported == "" {
+		out = append(out, UnseenPoints)
+		if m.HostDelayed() {
+			out = append(out, UnseenHostDelay)
+		}
+		if m.CriticalRecovery != nil && m.WarningRecovery != nil {
+			out = append(out, UnseenRecoveries)
+		}
+		if _, rounded := m.Delay(r.Late, r.Points); rounded {
+			out = append(out, UnseenDelay)
+		}
+		if r.Vanished {
+			out = append(out, UnseenVanished)
+		}
+	}
 	return out
 }
 
@@ -691,7 +735,13 @@ func gcd(a, b time.Duration) time.Duration {
 // Lag is how long before an evaluation a Prometheus rule's query reads the
 // history: its query_offset, or how late its metrics arrive, whichever is
 // longer.
-func (r Rule) Lag() time.Duration { return max(r.QueryOffset, r.Late) }
+func (r Rule) Lag() time.Duration {
+	if r.Monitor != nil {
+		d, _ := r.Monitor.Delay(r.Late, r.Points)
+		return d
+	}
+	return max(r.QueryOffset, r.Late)
+}
 
 // Slowest is how long, at the most, before an evaluation the history a
 // rule's condition reads ends: its Lag, or a Grafana query's own time
@@ -898,6 +948,9 @@ func parseContext(ctx context.Context, b []byte, rec *[]Recording) ([]Rule, erro
 	}
 	if !found {
 		return nil, errNoRules
+	}
+	if err := monitorsWithin(out); err != nil {
+		return nil, err
 	}
 	return shownRules(out), nil
 }
@@ -1140,9 +1193,13 @@ func parseDocRec(ctx context.Context, doc map[string]any, rec *[]Recording) ([]R
 		return rs, true, nil
 	case isTerraform(doc):
 		// terraform show -json, of a plan or a state: the rule groups the
-		// Grafana provider manages, and, with a New Relic, its NRQL
-		// conditions.
+		// Grafana provider manages, with a New Relic its NRQL conditions,
+		// and, where asked (WithMonitors), the monitors the Datadog
+		// provider does.
 		return terraformRules(ctx, doc, rec)
+	case readsMonitors(ctx) && isMonitor(doc):
+		// A monitor, as GET /api/v1/monitor lists or answers it.
+		return []Rule{monitorRule(doc, "", nil)}, true, nil
 	case doc["apiVersion"] != nil && hasGrafanaRules(doc):
 		rs, err := grafana(ctx, doc, rec)
 		return rs, true, err
@@ -2183,6 +2240,10 @@ type Graph struct {
 type read struct {
 	query, fn string
 	window    time.Duration
+	// res is how far apart a range query's points are, of a data query.
+	res time.Duration
+	// both is a data query that is an instant and a range query at once.
+	both bool
 }
 
 // dataSources are the data sources a Grafana rule's condition reads, as
@@ -2832,7 +2893,7 @@ func grafanaGraph(rm map[string]any, ds DataSources, kinds map[string]string, se
 				g.Queries[ref] = q.expr
 				g.Shift[ref] = q.to
 				g.Data[ref] = Source{Present: ref, UID: uid}
-				g.reads[ref] = read{query: ref, window: q.window}
+				g.reads[ref] = read{query: ref, window: q.window, res: q.res}
 				if g.Together || uid != g.Logs {
 					g.aside(ref, uid)
 				}
@@ -2892,7 +2953,7 @@ func grafanaGraph(rm map[string]any, ds DataSources, kinds map[string]string, se
 		g.Queries[ref] = q.expr
 		g.Shift[ref] = q.to
 		g.Data[ref] = Source{Present: ref, UID: str(dm["datasourceUid"])}
-		g.reads[ref] = read{query: ref, window: q.window}
+		g.reads[ref] = read{query: ref, window: q.window, res: q.res, both: truthy(model["instant"]) && truthy(model["range"])}
 		// Prometheus answers a range at every step a sample is within its
 		// lookback of, so Grafana's frame has a point every step, however
 		// seldom the series was scraped, and estimateBinaryMemory counts
@@ -2956,6 +3017,9 @@ func grafanaGraph(rm map[string]any, ds DataSources, kinds map[string]string, se
 				g.Shift[ref] = q.to
 				g.asideLike(ref, in)
 				present(in, ref)
+				if ask.Mode != "replaceNN" {
+					g.reads[ref] = read{query: in, fn: str(m["reducer"]), window: q.window}
+				}
 				continue
 			}
 			// One that puts a number in place of NaN can fire on none.

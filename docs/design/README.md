@@ -61,6 +61,8 @@ here.
   alarm's history, trackers' comments
 - [recorded.md](recorded.md): firings recorded elsewhere, in the ledger
 - [notifications.md](notifications.md): notifications as they were sent
+- [datadog.md](datadog.md): Datadog's metric monitors, read as rules and
+  replayed against Datadog's metric history (proposed)
 
 ## Changing rules, and checking a change
 

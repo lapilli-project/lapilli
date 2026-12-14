@@ -9,17 +9,18 @@ import (
 )
 
 // APIs are the kinds of history API a request is counted under (Counts.Of):
-// a Prometheus-compatible API, a Loki, and a Grafana's data source proxy,
-// which Grafana's rules on Loki are asked through. They are fixed, so a
-// label of them is never a URL, a host, a tenant or a data source's name.
-var APIs = []string{"prometheus", "loki", "grafana"}
+// a Prometheus-compatible API, a Loki, a Grafana's data source proxy,
+// which Grafana's rules on Loki are asked through, Datadog, and New Relic's
+// NerdGraph. They are fixed, so a label of them is never a URL, a host, a
+// tenant or a data source's name.
+var APIs = []string{"prometheus", "loki", "grafana", "datadog", "newrelic"}
 
 // Answers are the classes of answer a request is counted under: the
 // hundreds of its HTTP status, or none, for a request that had no answer
 // (not reached, a connection refused or dropped, its time up).
 var Answers = []string{"2xx", "3xx", "4xx", "5xx", "none"}
 
-const nAPIs, nAnswers = 3, 5
+const nAPIs, nAnswers = 5, 5
 
 // apiCounts are what one kind of API was asked, kept in Counts.
 type apiCounts struct {
@@ -128,6 +129,42 @@ func countAnswer(ctx context.Context, api string, resp *http.Response) {
 	if resp != nil && resp.StatusCode == http.StatusTooManyRequests {
 		a.tooMany.Add(1)
 	}
+}
+
+// CountSent counts, in ctx's Counts, a request sent to api, one of APIs, by
+// a client that isn't a Client (New Relic's NerdGraph): the status of its
+// answer, 0 for none.
+func CountSent(ctx context.Context, api string, status int) {
+	n := countsOf(ctx)
+	if n == nil {
+		return
+	}
+	n.Requests.Add(1)
+	var resp *http.Response
+	if status != 0 {
+		resp = &http.Response{StatusCode: status}
+	}
+	countAnswer(ctx, api, resp)
+	if status == http.StatusTooManyRequests {
+		n.TooMany.Add(1)
+	}
+}
+
+// CountAgain counts, of such a client, a request of api's that is asked
+// again after waiting d, as its answer said to.
+func CountAgain(ctx context.Context, api string, d time.Duration) {
+	if n := countsOf(ctx); n != nil {
+		n.Retries.Add(1)
+	}
+	ctx = context.WithValue(ctx, apiKey{}, api)
+	countRetry(ctx)
+	countWait(ctx, d, false)
+}
+
+// CountPaced counts, of such a client, a wait of d for a request of api's
+// turn by a rate.
+func CountPaced(ctx context.Context, api string, d time.Duration) {
+	countWait(context.WithValue(ctx, apiKey{}, api), d, true)
 }
 
 // countRetry counts a request of ctx's API asked again.

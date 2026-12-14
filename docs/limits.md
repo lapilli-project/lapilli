@@ -3,7 +3,8 @@
 ## Replaying and judging
 
 - Terraform is read as the JSON `terraform show -json` writes of a plan or
-  a state, never as HCL, and only its `grafana_rule_group` resources: not
+  a state, never as HCL, and only its `grafana_rule_group` resources and,
+  with `--datadog`, its `datadog_monitor` resources: not
   other resources (contact points, notification policies, folders), nor a
   rule group a plan destroys, nor a value Terraform can't know before it
   applies. A rule read from it can't be changed by a proposal: the change
@@ -35,6 +36,21 @@
   ruler's group runs a fraction of a
   second past a second, which the replay evaluates on: a log line written in
   that fraction is counted an evaluation later.
+- What a rule's condition doesn't settle is left unsaid rather than guessed
+  ([how-it-judges.md](how-it-judges.md)). A comparison inside a function or
+  an aggregation (`sum((x > 1))`, `abs(x > 1)`) is read only as part of a
+  value, as a function can make one series of several; and, in Grafana math,
+  one that is added to, divided into or multiplied by another value
+  (`($A > 1) + 1`, `($A > 1) * $B`), which no longer holds where the
+  comparison does, or scaled twice (`(($A > 1) * 2) * 3`), as two numbers can
+  come to 0 where one can't. Of a value beside bounds under `or` with `on` or
+  `ignoring`, nothing is said of the firings, as taking it out could let
+  through labels the rule never had. A `for` is not said to be one that one
+  event can't outlast through a `max_over_time` or `avg_over_time` of
+  unwrapped values, or classic conditions joined by `or`, or through a classic
+  condition whose reducer counts points or takes a difference, or whose query
+  is an instant and a range query at once: what such a condition reads then
+  isn't known.
 - A rule whose `for` got longer between two versions (`--rules FILE@TIME`,
   rules from git) keeps a firing alert firing: Prometheus 3.17 puts it back
   to pending when it loads the longer `for`, until it has been active that
@@ -223,9 +239,19 @@
   PromQL condition, Azure's Prometheus rule groups). The rest are judged from
   their history, with `--firings` or copied into `lapilli serve`, and have
   no change reviews, longer `for`s, near misses or room.
-- Datadog's monitors aren't read as rules at all, in whatever language they
-  are written: they are judged from their history only, as a cloud's alarms
-  that aren't PromQL are, written by `recipes/firings/datadog.sh`.
+- Datadog's metric monitors are replayed by `lapilli verdict --datadog`
+  alone, from files: not by `lapilli serve`, a pull request's recipe or MCP,
+  with no window proposals and no writes to Datadog. Only the plain query
+  form is replayed, and no count metric. **The replay is checked against
+  Datadog's documentation only, not against a real account**: what points an
+  evaluation reads isn't documented, so `avg` over a window is approximated,
+  as are `new_host_delay` and a value between a warning threshold and its
+  recovery coming down from Alert. Downtimes, mutes and a person resolving a
+  group aren't replayed, and a group that stops reporting while firing stays
+  firing, and the report says so: Datadog drops it from the monitor after 24
+  hours without data, or sooner for monitors with many groups, and whether
+  that sends a recovery needs a real account
+  ([cloud-alarms.md](cloud-alarms.md#datadogs-metric-monitors)).
 - New Relic's static NRQL conditions are replayed by `lapilli verdict`
   ([verdict.md](verdict.md#new-relics-nrql-conditions)); anomaly and outlier
   conditions, predictive thresholds, sliding windows, the queries that can't
@@ -238,6 +264,9 @@
 - A condition's signals and incidents are held until its replay ends: at the
   default `--max-samples` one can still hold on the order of 1 GB of firings,
   and a lower `--max-samples` bounds it.
+- Datadog's other monitors aren't read as rules at all: they are judged from
+  their history only, as a cloud's alarms that aren't PromQL are, written by
+  `recipes/firings/datadog.sh`.
 - The recipes and New Relic's replay are checked against the answers each
   tool's documentation shows, not against real accounts.
 - A CloudWatch PromQL alarm and a Google Cloud PromQL policy keep no series
