@@ -3,6 +3,7 @@ package serve
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -13,12 +14,16 @@ import (
 	"testing"
 	"time"
 
+	"lapilli.dev/internal/firing"
+	"lapilli.dev/internal/ledger"
 	"lapilli.dev/internal/prom"
 	"lapilli.dev/internal/verdict"
 )
 
 // stuckRules are the shop's rule, a batch job's alert on the whole time
-// (always), and a watchdog's, whose condition reads no series.
+// (always), a watchdog's, whose condition reads no series, and one that
+// reads a series and is on the whole time too, labelled severity="none",
+// as kube-prometheus's InfoInhibitor.
 const stuckRules = ruleFile + `  - name: batch
     rules:
       - alert: Stuck
@@ -26,6 +31,9 @@ const stuckRules = ruleFile + `  - name: batch
         labels: {severity: ticket}
       - alert: Watchdog
         expr: vector(1)
+      - alert: Inhibitor
+        expr: always
+        labels: {severity: none}
 `
 
 // stuckHistory is history, with a watchdog's vector(1) on the whole time.
@@ -100,6 +108,20 @@ func TestStillFiringShown(t *testing.T) {
 	if got := rowNames(rulesFor(t, s, "weeks=4&perf=long").Rows); !slices.Equal(got, []string{"Stuck"}) {
 		t.Errorf("perf=long lists %v", got)
 	}
+	// "Didn't fire" counts and picks the rules its badge is on, which
+	// Stuck's isn't.
+	badged := 0
+	for _, r := range slices.Concat(v.Rows, v.Quiet) {
+		if r.Perf == "silent" && r.StillFiring == nil {
+			badged++
+		}
+	}
+	if got := facetCount(v, "perf", "silent"); got != badged || badged == 0 {
+		t.Errorf(`"Didn't fire" counts %d, its badge is on %d`, got, badged)
+	}
+	if got := rowNames(rulesFor(t, s, "weeks=1&perf=silent").Rows); slices.Contains(got, "Stuck") {
+		t.Errorf("perf=silent lists Stuck: %v", got)
+	}
 	_, body, _ := get(t, h, "/rules?weeks=1")
 	age := verdict.Age(x.Longest.Age)
 	for _, want := range []string{`href="/rules/Stuck?weeks=1#still-firing"`, "Firing " + age + " or more", `{service=&#34;search&#34;}`, "on since ", " or before",
@@ -124,8 +146,10 @@ func TestStillFiringShown(t *testing.T) {
 			t.Errorf("Stuck's page lacks %q", want)
 		}
 	}
-	if _, body, _ = get(t, h, "/rules/Watchdog"); strings.Contains(body, `id="still-firing"`) {
-		t.Error("the watchdog's page says it is still firing")
+	for _, name := range []string{"Watchdog", "Inhibitor"} {
+		if _, body, _ = get(t, h, "/rules/"+name); strings.Contains(body, `id="still-firing"`) || !strings.Contains(body, name) {
+			t.Errorf("%s's page says it is still firing", name)
+		}
 	}
 
 	// The API: the bar, every alert still on, and the rule's line.
@@ -151,6 +175,22 @@ func TestStillFiringShown(t *testing.T) {
 	for _, l := range api.Lines {
 		if (l.StillFiring != nil) != (l.Name == "Stuck") || l.StillFiring != nil && l.StillFiring.Alerts != 1 {
 			t.Errorf("API line %s: %+v", l.Name, l.StillFiring)
+		}
+	}
+	// The MCP rules tool over the week, which Stuck's alert began before:
+	// still_firing beside the rules says it, as the API's does.
+	for _, weeks := range []int{1, 4} {
+		_, mo, err := s.toolRules(ctx, nil, rulesIn{Weeks: weeks})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if mo.LongFiring != 72*time.Hour || mo.StillTotal != 1 || len(mo.StillFiring) != 1 || mo.StillFiring[0].Rule != "Stuck" || !mo.StillFiring[0].AtStart {
+			t.Errorf("MCP rules, %d weeks: %+v of %d", weeks, mo.StillFiring, mo.StillTotal)
+		}
+		for _, r := range mo.Rules {
+			if (r.StillFiring != nil) != (r.Name == "Stuck") {
+				t.Errorf("MCP rules, %d weeks: %s %+v", weeks, r.Name, r.StillFiring)
+			}
 		}
 	}
 
@@ -198,6 +238,14 @@ func TestStillFiringShown(t *testing.T) {
 	}
 	if _, body, _ := get(t, off.Handler(), "/rules?weeks=1"); strings.Contains(body, "perf=long") || strings.Contains(body, "Still firing") {
 		t.Error("--long-firing 0: the list offers Still firing, or its legend says it")
+	}
+	// perf=long is then a value the filter doesn't know: left out, every
+	// rule listed, no chip, as for any other.
+	if v, all := rulesFor(t, off, "weeks=4&perf=long"), rulesFor(t, off, "weeks=4"); v.Shown != all.Shown || v.Shown == 0 || len(v.Chips) != 0 {
+		t.Errorf("--long-firing 0, perf=long: %d rows of %d, chips %+v", v.Shown, all.Shown, v.Chips)
+	}
+	if _, mo, err := off.toolRules(ctx, nil, rulesIn{Weeks: 4}); err != nil || mo.StillFiring != nil || mo.LongFiring != 0 {
+		t.Errorf("--long-firing 0: MCP rules %+v, %v", mo.StillFiring, err)
 	}
 	if code, _, _ := get(t, h, "/rules?perf=long"); code != http.StatusOK {
 		t.Errorf("perf=long: %d", code)
@@ -249,4 +297,93 @@ func TestStillFiringInEachLanguage(t *testing.T) {
 		t.Errorf("%s has no translation for %q", lang, msg)
 	}
 	missing.Unlock()
+}
+
+// facetCount is how many rules an option of a facet of the list says
+// picking it would show.
+func facetCount(v rulesList, param, value string) int {
+	for _, f := range v.Facets {
+		for _, o := range f.Options {
+			if f.Param == param && o.Value == value {
+				return o.Count
+			}
+		}
+	}
+	return -1
+}
+
+// A team's alerts still on are read of its rules before the cap, not
+// picked from what the cap left: with another team's 600 on longer, the
+// team's own five are on its rules list, the API, its What to look at and
+// its digest, counted alone; everyone's are the cap's 500 of 605, a
+// watchdog copied in with severity="none" left out.
+func TestStillFiringOfATeam(t *testing.T) {
+	parallel(t)
+	ctx := context.Background()
+	s, _ := server(t, func(c *Config) { c.LongFiring = 72 * time.Hour })
+	day := 24 * time.Hour
+	from, to := now.Add(-10*day), now.Add(-time.Hour)
+	var fs []firing.Firing
+	for i := range 600 {
+		fs = append(fs, firing.Firing{Rule: "PodDown", Labels: map[string]string{"service": "app", "pod": fmt.Sprintf("app-%03d", i)}, Start: from.Add(time.Hour)})
+	}
+	for i := range 5 {
+		fs = append(fs, firing.Firing{Rule: "QueueStuck", Labels: map[string]string{"service": "queue", "queue": fmt.Sprintf("q%d", i)}, Start: from.Add(2 * day)})
+	}
+	if err := s.l.Record(ctx, ledger.Found{From: from, To: to, Firings: fs, Run: ledger.Run{Kind: "backfill", Started: to, Finished: to, From: from, To: to}}, s.cfg.Options); err != nil {
+		t.Fatal(err)
+	}
+	// A watchdog copied in from where it fired, no rule read for it: meant
+	// to be on, as every alert of it is labelled severity="none".
+	if _, err := s.l.PutFirings(ctx, "alerts", from, from.Add(day), []firing.Firing{{Rule: "Watchdog", Labels: map[string]string{"severity": "none"}, Start: from}},
+		ledger.FiringsCopier, s.cfg.Options); err != nil {
+		t.Fatal(err)
+	}
+	for _, team := range []ledger.Team{{Name: "apps", Rules: "^PodDown$"}, {Name: "queues", Rules: "^QueueStuck$"}} {
+		if _, err := s.l.PutTeam(ctx, team, "ana"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	queues := teamOf(t, s, "queues")
+
+	v := rulesFor(t, s, "team=queues")
+	if v.StillFiringOf != 5 || len(v.StillFiring) != 5 || slices.ContainsFunc(v.StillFiring, func(l verdict.LongFiring) bool { return l.Rule != "QueueStuck" }) {
+		t.Errorf("queues' list: %d of %d", len(v.StillFiring), v.StillFiringOf)
+	}
+	if i := slices.IndexFunc(v.Rows, func(r ruleRow) bool { return r.Name == "QueueStuck" }); i < 0 || v.Rows[i].StillFiring == nil || v.Rows[i].StillFiring.Alerts != 5 {
+		t.Errorf("queues' row: %v", rowNames(v.Rows))
+	}
+	_, body, _ := get(t, s.Handler(), "/api/v1/rules?team=queues")
+	var api struct {
+		StillFiring   []verdict.LongFiring
+		StillFiringOf int
+	}
+	if err := json.Unmarshal([]byte(body), &api); err != nil {
+		t.Fatal(err)
+	}
+	if api.StillFiringOf != 5 || len(api.StillFiring) != 5 || api.StillFiring[0].Rule != "QueueStuck" {
+		t.Errorf("queues' API: %d of %d", len(api.StillFiring), api.StillFiringOf)
+	}
+	items, _, err := s.lookItems(ctx, "en", &queues, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(items, func(it lookItem) bool {
+		return slices.ContainsFunc(it.Lines, func(a action) bool { return a.Still && a.Rule == "QueueStuck" })
+	}) {
+		t.Errorf("queues' What to look at: %+v", items)
+	}
+	text, err := s.digestText(ctx, &verdict.Report{From: from, To: to}, nil, from, to, &queues)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(text, `QueueStuck {queue="q0", service="queue"} since `) || strings.Contains(text, "PodDown") {
+		t.Errorf("queues' digest:\n%s", text)
+	}
+
+	// Everyone's: the cap's, and how many there are.
+	if v := rulesFor(t, s, ""); v.StillFiringOf != 605 || len(v.StillFiring) != stillCap || v.StillFiring[0].Rule != "PodDown" ||
+		slices.ContainsFunc(v.Rows, func(r ruleRow) bool { return r.Name == "Watchdog" && r.StillFiring != nil }) {
+		t.Errorf("everyone's: %d of %d", len(v.StillFiring), v.StillFiringOf)
+	}
 }

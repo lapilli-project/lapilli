@@ -3,8 +3,8 @@ package ledger
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"slices"
-	"strings"
 	"time"
 
 	"lapilli.dev/internal/verdict"
@@ -50,14 +50,17 @@ type StillOn struct {
 }
 
 // StillQuery asks for the alerts still on: those of Rule alone, or of
-// every rule but those Skip names; on Longer or more by At, the ledger's
+// every rule but those Skip names; with OnlyRules, of the rules Rules names
+// alone (a team's: none for none); on Longer or more by At, the ledger's
 // cursor; Limit of them at most.
 type StillQuery struct {
-	Rule   string
-	Skip   []string
-	At     time.Time
-	Longer time.Duration
-	Limit  int
+	Rule      string
+	Skip      []string
+	OnlyRules bool
+	Rules     []string
+	At        time.Time
+	Longer    time.Duration
+	Limit     int
 }
 
 // StillFiring are the firings with no end that started Longer or more
@@ -65,29 +68,20 @@ type StillQuery struct {
 // all. Age is to At. One that started at or before the ledger's first
 // replayed time was already on where the ledger begins (AtStart): it may
 // have fired before. An open firing is read by the index on open firings
-// alone: no firing that ended is looked at.
+// alone: no firing that ended is looked at. The rules picked are picked in
+// both statements, so that a limit is of their alerts and the count too.
 func (l *Ledger) StillFiring(ctx context.Context, q StillQuery) ([]StillOn, int, error) {
 	if q.Limit <= 0 || q.At.IsZero() {
+		return nil, 0, nil
+	}
+	if q.OnlyRules && len(q.Rules) == 0 {
 		return nil, 0, nil
 	}
 	from, err := l.ReplayedFrom(ctx)
 	if err != nil {
 		return nil, 0, err
 	}
-	where := "f.end_at IS NULL AND f.start_at <= ?"
-	args := []any{q.At.Add(-q.Longer).Unix()}
-	switch {
-	case q.Rule != "":
-		where += " AND r.name = ?"
-		args = append(args, q.Rule)
-	case len(q.Skip) > 0:
-		marks := make([]string, len(q.Skip))
-		for i, name := range q.Skip {
-			marks[i] = "?"
-			args = append(args, name)
-		}
-		where += " AND r.name NOT IN (" + strings.Join(marks, ", ") + ")"
-	}
+	where, args := stillWhere(l.d, q)
 	rows, err := l.r.QueryContext(ctx, `SELECT f.id, r.name, s.id, s.labels, f.start_at
 		FROM firings f JOIN series s ON s.id = f.series_id JOIN rules r ON r.id = f.rule_id
 		WHERE `+where+` ORDER BY f.start_at, f.id LIMIT ?`, append(slices.Clone(args), q.Limit)...)
@@ -119,6 +113,36 @@ func (l *Ledger) StillFiring(ctx context.Context, q StillQuery) ([]StillOn, int,
 		if err := l.r.QueryRowContext(ctx, `SELECT count(*) FROM firings f JOIN rules r ON r.id = f.rule_id WHERE `+where, args...).Scan(&total); err != nil {
 			return nil, 0, err
 		}
+		// The count is a second statement: an alert that ended between
+		// the two is not to make it fewer than those read ("and -1 more").
+		total = max(total, len(out))
 	}
 	return out, total, nil
+}
+
+// stillWhere picks, of firings f joined to rules r, those a StillQuery asks
+// for, with its arguments. They are read by the index on open firings: the
+// rules picked are a condition beside it (+f.rule_id), not a way into the
+// index of each rule's firings, which would read every firing of theirs
+// that ended too, a team's thousand rules' twelve weeks. The names go as
+// one JSON list, one parameter however many there are (Postgres takes
+// 65,535 parameters at most), as byRuleSet's.
+func stillWhere(d dialect, q StillQuery) (string, []any) {
+	where := "f.end_at IS NULL AND f.start_at <= ?"
+	args := []any{q.At.Add(-q.Longer).Unix()}
+	if q.Rule != "" {
+		where += " AND +f.rule_id IN (SELECT id FROM rules WHERE name = ?)"
+		args = append(args, q.Rule)
+	}
+	if len(q.Skip) > 0 {
+		b, _ := json.Marshal(q.Skip)
+		where += " AND r.name NOT IN (" + d.texts("?") + ")"
+		args = append(args, string(b))
+	}
+	if q.OnlyRules {
+		b, _ := json.Marshal(q.Rules)
+		where += " AND +f.rule_id IN (SELECT id FROM rules WHERE name IN (" + d.texts("?") + "))"
+		args = append(args, string(b))
+	}
+	return where, args
 }

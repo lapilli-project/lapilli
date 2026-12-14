@@ -49,7 +49,13 @@ Performance filter's "Still firing", nor its badge in the legend.
 - **A watchdog is left out.** A rule whose condition reads no series
   (`vector(1)`, `time() > 0`: `rules.Selectors` finds none) is meant to
   fire all the time; listing it would put a "Firing 400d" on every
-  deployment that runs one. Any other rule that is meant to stay on is
+  deployment that runs one. So is a rule labelled `severity="none"`,
+  whatever it reads: kube-prometheus's convention for what is meant to be
+  on, its Watchdog and its InfoInhibitor, which reads `ALERTS` and so a
+  series. With no rule read, as `lapilli verdict --firings` alone, an alert
+  labelled so is left out by its own label; in `lapilli serve`, a rule
+  recorded from a source, which has no rule read, when every alert of it is
+  (the labels its alerts share). Any other rule that is meant to stay on is
   listed: it says something true, and a rule that should be quiet for good
   is one to retire.
 
@@ -86,10 +92,18 @@ several on is listed once per alert, the longest first.
   ends it, as before; a rule taken out of the files has its alerts ended by
   the next run; a run that couldn't replay a rule keeps its alerts as they
   were, still on, as it does now; a recorded alert ends when its source
-  says so. Pruning (`--keep`, 400 days by default)
-  takes firings by their start: an alert on for longer than that is taken
-  with them, and the next run finds it as a new one, from that run's
-  start: its age starts again.
+  says so. Pruning (`--keep`, 400 days by default) takes firings by their
+  start, but not a replayed alert still on: the next run continues it from
+  its start, as it does any, so its age doesn't start again. There are no
+  more of those than alerts on, as a run ends each it no longer finds on.
+  A recorded alert still on goes with the rest: only its source ends it,
+  and a source that stopped writing, or that wrote one with no end into a
+  period long past, would leave it on, and the ledger growing, for good;
+  the recipes leave out an alarm already on where their period starts, so
+  it isn't sent again from a later start. The record still begins where
+  the prune left it (`Bounds`): the weeks before are not counted for the
+  one firing kept. Past the prune, the runs that saw the kept alert start
+  are gone with the rest, and its age is said with "or more".
 - **Judged or not, excused or not.** A firing white, black, not judged,
   judged by nothing, or excused by a quiet window is listed alike: a quiet
   window says its firings catch nothing and count as nothing; an alert on
@@ -127,10 +141,12 @@ Still firing after 3d, whether judged or not:
   alert on longest, since when, and how many more. A warn badge in the
   legend, with what it means. The Performance filter has "Still firing"
   (`perf=long`), beside "Noisy by episodes": a value a rule has besides its
-  own performance. A rule with an alert still on is listed with the rest,
-  not among those that didn't fire, though no firing of it started in the
-  weeks shown, or it isn't in effect; its "Didn't fire" badge is left out
-  beside "Firing 22d", which says more.
+  own performance; with `--long-firing 0` it is a value the filter doesn't
+  know, left out as any such is, and every rule is listed. A rule with an
+  alert still on is listed with the rest, not among those that didn't
+  fire, though no firing of it started in the weeks shown, or it isn't in
+  effect; its "Didn't fire" badge is left out beside "Firing 22d", which
+  says more, and "Didn't fire" neither counts nor picks it.
 - **The rule's page.** "Still firing" on its overview tab: every alert of
   it still on, of any age, twenty at most and how many more, each with
   since when, for how long and its own labels, those past the bar marked.
@@ -139,8 +155,12 @@ Still firing after 3d, whether judged or not:
   alert on past it of the team's rules, the longest first, 500 at most,
   in the shape of `long_firings`; `StillFiringOf`, how many there are; on
   each line, `StillFiring`: `Alerts`, how many of its alerts, and
-  `Longest`. The MCP `rules` and `rule` tools have `still_firing` on a
-  rule, the same.
+  `Longest`. The lines are the rules that fired in the weeks asked for, so
+  a rule whose alert began before them, the usual case, has no line, and
+  its alerts are in the top-level `StillFiring` alone. The MCP `rule` tool
+  has `still_firing` on the rule, the same; the `rules` tool has it on each
+  rule it lists, and beside them `still_firing`, the top-level list, a
+  hundred at most, with `still_firing_total` and `long_firing_ns`.
 - **What to look at.** On the overview, after the goals and the
   expectations broken, three rules still firing, the longest on first, each
   with its labels, since when, for how long, and "see why it is still on:
@@ -149,12 +169,18 @@ Still firing after 3d, whether judged or not:
   phase.
 - **The weekly digest.** The report's section, as `lapilli verdict` says
   it, of the team's rules for a team's digest; not again among its What to
-  look at lines (the lines say each thing once), nor in its numbers.
+  look at lines (the lines say each thing once), nor in its numbers. The
+  lines its own sections say are left out before its list is cut to the
+  overview's eight, so they take no place of a rule to tune or retire.
 
 No new read per firing: the firings' partial index on those with no end
 (`firings_open`, schema 002) gives the alerts on past the bar in one
-statement, and a count past a limit in one more. The rules list, the API,
-the overview and the digest read 500 at most; a rule's page, twenty.
+statement, and a count past a limit in one more. A team's rules are picked
+in both, beside the index, as one JSON list: before the limit, so that
+another team's alerts on longer take no place of its own, and not through
+the index of each rule's firings, which would read those that ended too.
+The rules list, the API, the overview and the digest read 500 at most; a
+rule's page, twenty.
 
 ## Not done
 
@@ -186,8 +212,10 @@ Decided as proposed, by the author, before it was built.
    `--refire`.
 5. *An alert on where the history begins?* Said "or before" and "or
    more" (`at_start`), never given a start nobody saw.
-6. *Watchdogs?* Left out when their condition reads no series. Other rules
-   meant to stay on are listed; a way to say so is left for later.
+6. *Watchdogs?* Left out when their condition reads no series, or they
+   are labelled `severity="none"` (with no rule read, their alerts by
+   their own label). Other rules meant to stay on are listed; a way to say
+   so is left for later.
 7. *Firings a quiet window excused?* Listed: the window excuses stones,
    and the alert is on all the same.
 8. *A schema change?* None. The partial index on open firings answers it.
@@ -201,21 +229,36 @@ Decided as proposed, by the author, before it was built.
 
 - `internal/verdict`: which firings are still on at the end and long
   enough, judged or not, one ended after the period's end, one already on
-  at its start, a watchdog skipped and `--long-firing 0`
-  (`TestStillFiringOf`); the ages as said (`TestAge`); conditions that read
-  no series (`TestAlwaysOn`); the text's section after the rules that never
-  fired, ten named and how many more, and `--json` (`TestTextStillFiring`);
-  redaction, by the canary of every field (`TestRedactEveryField`).
+  at its start, a watchdog skipped, one recorded with `severity="none"`
+  and `--long-firing 0` (`TestStillFiringOf`); the ages as said
+  (`TestAge`); conditions that read no series (`TestAlwaysOn`); rules and
+  alerts labelled `severity="none"` (`TestAlwaysOnBySeverity`); the text's
+  section after the rules that never fired, ten named and how many more,
+  and `--json` (`TestTextStillFiring`); redaction, by the canary of every
+  field (`TestRedactEveryField`).
 - `internal/ledger`: open firings past the bar to the cursor, the longest
-  first, `at_start` at the first replayed time, one rule, rules skipped, a
-  limit and the count past it (`TestStillFiring`).
+  first, `at_start` at the first replayed time, one rule, rules skipped,
+  some rules picked before a limit, and the count past it
+  (`TestStillFiring`); read through `firings_open` whichever rules are
+  picked, in either database (`TestStillFiringIndexed`); a prune that keeps
+  a replayed alert still on and people's verdict of it, so that the next
+  run continues it, drops a recorded one, and leaves the record beginning
+  where it pruned (`TestPruneKeepsAlertsOn`).
 - `internal/serve`, on a backfill with an alert on throughout and a
-  watchdog, at the tests' fixed time: the rules list's row, badge, hint and
-  `perf=long`, the rule's page, the API, the overview's What to look at and
-  the digest's section and list, and nothing with `--long-firing 0`
-  (`TestStillFiringShown`); each language, and the accessibility check
-  (`TestStillFiringInEachLanguage`).
+  watchdog, at the tests' fixed time: the rules list's row, badge, hint,
+  `perf=long` and "Didn't fire"'s count, the rule's page, the API, the MCP
+  `rules` tool over a week the alert began before, the overview's What to
+  look at and the digest's section and list, and nothing with
+  `--long-firing 0`, `perf=long` then left out (`TestStillFiringShown`);
+  a team's five alerts beside another team's 600 on longer, on its list,
+  the API, What to look at and its digest (`TestStillFiringOfATeam`); the
+  digest's list cut after the lines its sections say are left out
+  (`TestDigestLookCutKeepsItsLines`); seven hundred alerts on, past the
+  cap, read by the rules list, a team's, the overview and a rule's page
+  within the statements of `TestRulesListScale`; each language, and the
+  accessibility check (`TestStillFiringInEachLanguage`).
 - `cmd/lapilli`: the section and `--json` from firings recorded elsewhere,
+  a watchdog and an InfoInhibitor labelled `severity="none"` left out,
   `--long-firing 36h`, `0`, and a value that isn't a duration
   (`TestVerdictLongFirings`); the help, in
   [commands.md](../commands.md).

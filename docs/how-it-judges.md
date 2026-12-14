@@ -546,7 +546,10 @@ when and for how long (`PipelineLag {pipeline="orders"} since 2026-10-27
 and "or more" (`BatchFailed {job="export"} since 2026-10-25 00:00 or
 before, 7d or more`), as the history read can't say when it began. A rule whose condition
 reads no series, as a watchdog's `vector(1)`, is meant to fire all the
-time, and is left out ([design/longfirings.md](design/longfirings.md)).
+time, and is left out; so is one labelled `severity="none"`, as
+kube-prometheus labels its Watchdog and its InfoInhibitor, and, of firings
+recorded elsewhere with no rule read, an alert labelled so
+([design/longfirings.md](design/longfirings.md)).
 
 **The steps after the replays**, a longer `for` for the noisy rules, near
 misses, room in a catch (with `--room`), what fired with no record, and whether the rules that never fired

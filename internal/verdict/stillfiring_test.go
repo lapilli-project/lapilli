@@ -15,8 +15,8 @@ import (
 
 // The firings still on at the end of a period that had been on long
 // enough: judged or not, the longest on first; one on from the period's
-// start said so; those ended by its end, too young, of a rule skipped, or
-// with --long-firing 0 left out.
+// start said so; those ended by its end, too young, of a rule meant to be
+// on, or with --long-firing 0 left out.
 func TestStillFiringOf(t *testing.T) {
 	from := t0
 	to := t0.Add(7 * 24 * time.Hour)
@@ -28,10 +28,12 @@ func TestStillFiringOf(t *testing.T) {
 		{Rule: "Lag", Labels: map[string]string{"pipeline": "b"}, Start: from.Add(day), End: from.Add(5 * day)}, // over
 		{Rule: "Lag", Labels: map[string]string{"pipeline": "c"}, Start: to.Add(-day)},                          // on a day
 		{Rule: "Watchdog", Start: from.Add(-30 * time.Minute)},
+		// Recorded with no rule read: meant to be on by their label.
+		{Rule: "InfoInhibitor", Labels: map[string]string{"namespace": "kube-system", "severity": "none"}, Start: from.Add(-30 * time.Minute)},
 	}
 	rep := Judge(nil, fs, []incident.Incident{{ID: "INC-1", Start: from.Add(3 * day), End: from.Add(3*day + time.Hour), Labels: incident.Labels{"service": {"none"}}}},
 		Options{From: from, To: to, Lead: 15 * time.Minute, RefireWithin: time.Hour, Match: []string{"service"}})
-	got := StillFiringOf(rep.Firings, from, to, 72*time.Hour, map[string]bool{"Watchdog": true})
+	got := StillFiringOf(rep.Firings, from, to, 72*time.Hour, AlwaysOnOf([]rules.Rule{{Name: "Watchdog", Expr: "vector(1)"}}))
 	var lines []string
 	for _, l := range got {
 		lines = append(lines, fmt.Sprintf("%s %v %s %v", l.Rule, l.Labels, Age(l.Age), l.AtStart))
@@ -43,6 +45,9 @@ func TestStillFiringOf(t *testing.T) {
 	}
 	if strings.Join(lines, "\n") != strings.Join(want, "\n") {
 		t.Errorf("still firing:\n%s\nwant\n%s", strings.Join(lines, "\n"), strings.Join(want, "\n"))
+	}
+	if got := StillFiringOf(rep.Firings, from, to, 72*time.Hour, nil); len(got) != 5 {
+		t.Errorf("none skipped: %d", len(got))
 	}
 	if got := StillFiringOf(rep.Firings, from, to, 0, nil); got != nil {
 		t.Errorf("--long-firing 0 lists %v", got)
@@ -90,6 +95,46 @@ func TestAlwaysOn(t *testing.T) {
 	names := AlwaysOnNames([]rules.Rule{{Name: "Watchdog", Expr: "vector(1)"}, {Name: "Down", Expr: "up == 0"}})
 	if len(names) != 1 || !names["Watchdog"] {
 		t.Errorf("AlwaysOnNames = %v", names)
+	}
+}
+
+// A rule labelled severity="none", by its own labels or its group's, is
+// meant to be on whatever it reads, as kube-prometheus's InfoInhibitor
+// reads ALERTS; and, of no rule read, an alert labelled so.
+func TestAlwaysOnBySeverity(t *testing.T) {
+	none := map[string]string{"severity": "none"}
+	inhibitor := `ALERTS{severity="info"} == 1 unless on (namespace) ALERTS{alertname!="InfoInhibitor", severity=~"warning|critical", alertstate="firing"} == 1`
+	for _, r := range []rules.Rule{
+		{Name: "InfoInhibitor", Expr: inhibitor, Labels: none},
+		{Name: "Grouped", Expr: "up == 0", GroupLabels: none},
+		{Name: "G", Graph: &rules.Graph{}, Labels: none},
+	} {
+		if !AlwaysOn(r) {
+			t.Errorf("%s isn't always on", r.Name)
+		}
+	}
+	for _, r := range []rules.Rule{
+		{Name: "Info", Expr: "up == 0", Labels: map[string]string{"severity": "info"}},
+		{Name: "Own", Expr: "up == 0", GroupLabels: none, Labels: map[string]string{"severity": "page"}}, // its own over its group's
+	} {
+		if AlwaysOn(r) {
+			t.Errorf("%s is always on", r.Name)
+		}
+	}
+	always := AlwaysOnOf([]rules.Rule{{Name: "Down", Expr: "up == 0", Labels: map[string]string{"severity": "page"}}})
+	for _, c := range []struct {
+		rule   string
+		labels map[string]string
+		want   bool
+	}{
+		{"Watchdog", none, true},                                   // recorded, no rule read
+		{"Watchdog", map[string]string{"severity": "page"}, false}, // nor labelled so
+		{"Down", none, false},                                      // its rule read says otherwise
+		{"Other", map[string]string{"severity": "None"}, false},    // the label as written
+	} {
+		if got := always(c.rule, c.labels); got != c.want {
+			t.Errorf("%s %v: always on %v, want %v", c.rule, c.labels, got, c.want)
+		}
 	}
 }
 

@@ -6,16 +6,18 @@
 
 - **Alerts still firing, judged or not**: an alert on for `--long-firing`
   or longer (3d by default; 0 for none), on `lapilli verdict` and `lapilli
-  serve`, is shown whether its firings are judged or not, a watchdog's
-  left out. `lapilli verdict` says them after the rules that never fired
-  ("Still firing after 3d, whether judged or not:", each with its labels,
-  since when and for how long), and `--json` has `long_firings`. In
-  `lapilli serve`, as of the last run: a "⧗ Firing 22d" badge on the rules
-  list and the Performance filter's "Still firing" (`perf=long`), every
-  alert of a rule still on on its page, `StillFiring` in
-  `/api/v1/rules` and `still_firing` in the MCP tools, three rules in the
-  overview's What to look at, and a section of the weekly digest. No schema
-  change ([design/longfirings.md](docs/design/longfirings.md)).
+  serve`, is shown whether its firings are judged or not, a watchdog's (a
+  condition that reads no series, or `severity="none"`) left out. `lapilli
+  verdict` says them after the rules that never fired ("Still firing after
+  3d, whether judged or not:", each with its labels, since when and for how
+  long), and `--json` has `long_firings`. In `lapilli serve`, as of the last
+  run: a "⧗ Firing 22d" badge on the rules list and the Performance filter's
+  "Still firing" (`perf=long`), a rule's alerts still on on its page,
+  `StillFiring` in `/api/v1/rules` and `still_firing` in the MCP tools,
+  three rules in the overview's What to look at, and a section of the
+  weekly digest; `--keep` no longer prunes a replayed alert still on, so its
+  age goes on. No schema change
+  ([design/longfirings.md](docs/design/longfirings.md)).
 
 ## [0.76.1] - 2026-12-14
 

@@ -152,7 +152,10 @@ is, and how to judge: as for lapilli verdict (lapilli verdict -h), except:
                       the defaults; the UI can change them
   --long-firing DUR   an alert still firing after this long is shown on the
                       rules list, its rule's page, the overview and the
-                      weekly digest, judged or not (default 3d; 0 for none)
+                      weekly digest, judged or not (default 3d; 0 for none);
+                      not a watchdog's: a rule whose condition reads no
+                      series or that is labelled severity="none", or a rule
+                      recorded from a source every alert of which is
   --match-strict      a firing that lacks a --match label the incident has
                       doesn't catch it; changed at a start, every firing is
                       judged again with it

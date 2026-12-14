@@ -43,26 +43,57 @@ type stillRow struct {
 	Long bool
 }
 
-// alwaysOn are the rules read last whose condition reads no series, as a
-// watchdog's (verdict.AlwaysOn): meant to fire all the time, never called
-// still firing. Worked out once each time the rules read change.
-func (s *Server) alwaysOn() []string {
+// alwaysOn are the rules meant to fire all the time, as a watchdog,
+// never called still firing (verdict.AlwaysOn): of the rules read last,
+// those whose condition reads no series or that are labelled
+// severity="none", worked out once each time the rules read change; and
+// of the rules recorded from a source that no rule read names, those every
+// alert of which is labelled so, as their shared labels say.
+func (s *Server) alwaysOn(ctx context.Context) ([]string, error) {
 	s.saidRules.Lock()
-	defer s.saidRules.Unlock()
 	if s.saidRules.alwaysAt != s.saidRules.gen || s.saidRules.always == nil {
 		s.saidRules.always = slices.Sorted(maps.Keys(verdict.AlwaysOnNames(s.saidRules.rules)))
 		if s.saidRules.always == nil {
 			s.saidRules.always = []string{}
 		}
+		s.saidRules.named = map[string]bool{}
+		for _, r := range s.saidRules.rules {
+			s.saidRules.named[r.Name] = true
+		}
 		s.saidRules.alwaysAt = s.saidRules.gen
 	}
-	return s.saidRules.always
+	always, named := s.saidRules.always, s.saidRules.named
+	s.saidRules.Unlock()
+	shared, err := s.l.SharedLabels(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var recorded []string
+	for name, labels := range shared {
+		if !named[name] && verdict.AlwaysOnLabels(labels) {
+			recorded = append(recorded, name)
+		}
+	}
+	if len(recorded) == 0 {
+		return always, nil
+	}
+	slices.Sort(recorded)
+	return slices.Concat(always, recorded), nil
+}
+
+// isAlwaysOn reports whether a rule is meant to fire all the time
+// (alwaysOn).
+func (s *Server) isAlwaysOn(ctx context.Context, name string) (bool, error) {
+	always, err := s.alwaysOn(ctx)
+	return slices.Contains(always, name), err
 }
 
 // stillOf are the alerts on --long-firing or longer at the ledger's last
 // run, judged or not, but a watchdog's: of the team's rules when one is
-// picked, the longest on first, stillCap at most; and how many there are,
-// those of other teams left out of what was read. None with --long-firing 0.
+// picked, the longest on first, stillCap at most; and how many there are.
+// The team's rules are picked by the ledger, before the cap and in the
+// count, so that other teams' alerts take no place of its own. None with
+// --long-firing 0.
 func (s *Server) stillOf(ctx context.Context, o *owners, team *ledger.Team) ([]verdict.LongFiring, int, error) {
 	if s.cfg.LongFiring <= 0 {
 		return nil, 0, nil
@@ -71,16 +102,20 @@ func (s *Server) stillOf(ctx context.Context, o *owners, team *ledger.Team) ([]v
 	if err != nil {
 		return nil, 0, err
 	}
-	got, total, err := s.l.StillFiring(ctx, ledger.StillQuery{Skip: s.alwaysOn(), At: at, Longer: s.cfg.LongFiring, Limit: stillCap})
+	skip, err := s.alwaysOn(ctx)
+	if err != nil {
+		return nil, 0, err
+	}
+	q := ledger.StillQuery{Skip: skip, At: at, Longer: s.cfg.LongFiring, Limit: stillCap}
+	if team != nil {
+		q.OnlyRules, q.Rules = true, o.rulesOf(team.Name)
+	}
+	got, total, err := s.l.StillFiring(ctx, q)
 	if err != nil {
 		return nil, 0, err
 	}
 	var out []verdict.LongFiring
 	for _, x := range got {
-		if team != nil && o.rule[x.Rule] != team.ID {
-			total--
-			continue
-		}
 		out = append(out, x.LongFiring)
 	}
 	return out, total, nil
@@ -104,8 +139,11 @@ func stillByRule(ls []verdict.LongFiring) map[string]*stillFiring {
 // the longest on first: stillOnPage of them, and how many there are. None
 // for a watchdog's, or with --long-firing 0.
 func (s *Server) stillOfRule(ctx context.Context, name string) ([]stillRow, int, error) {
-	if s.cfg.LongFiring <= 0 || slices.Contains(s.alwaysOn(), name) {
+	if s.cfg.LongFiring <= 0 {
 		return nil, 0, nil
+	}
+	if always, err := s.isAlwaysOn(ctx, name); err != nil || always {
+		return nil, 0, err
 	}
 	at, err := s.l.Cursor(ctx)
 	if err != nil {
@@ -173,8 +211,11 @@ func (v ruleView) StillMore() int { return v.StillOf - len(v.Still) }
 // longer and the one on longest; nil for none, a watchdog's, or with
 // --long-firing 0.
 func (s *Server) stillOfOne(ctx context.Context, name string) (*stillFiring, error) {
-	if s.cfg.LongFiring <= 0 || slices.Contains(s.alwaysOn(), name) {
+	if s.cfg.LongFiring <= 0 {
 		return nil, nil
+	}
+	if always, err := s.isAlwaysOn(ctx, name); err != nil || always {
+		return nil, err
 	}
 	at, err := s.l.Cursor(ctx)
 	if err != nil {

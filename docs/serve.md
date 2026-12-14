@@ -383,13 +383,16 @@ otherwise, however long its alert stays on. The rules list marks its rule
 "⧗ Firing 22d", with the labels of the alert on longest and since when
 under its name, and lists it though no firing of it started in the weeks
 shown; the Performance filter's "Still firing" (`perf=long`) picks them.
-The rule's page lists every alert of it still on, of any age, those past
-`--long-firing` marked; the overview's What to look at names three such
-rules and how many more; the weekly digest says them in a section of its
-own, as `lapilli verdict` does. How long is measured to the last run, from
-the alert's latest start: one already on where the ledger begins says "or
-before" and "or more". A rule whose condition reads no series, as a
-watchdog's, is left out ([design/longfirings.md](design/longfirings.md)).
+The rule's page lists its alerts still on, of any age, the longest on
+first, twenty at most and how many more, those past `--long-firing`
+marked; the overview's What to look at names three such rules and how many
+more; the weekly digest says them in a section of its own, as `lapilli
+verdict` does. How long is measured to the last run, from the alert's
+latest start: one already on where the ledger begins says "or before" and
+"or more". `--keep` doesn't prune a replayed alert still on, so its age
+goes on. A rule whose condition reads no series, as a watchdog's, or that
+is labelled `severity="none"`, is left out
+([design/longfirings.md](design/longfirings.md)).
 
 ## Rules and proposals
 

@@ -10,8 +10,8 @@ import (
 
 // lapilli verdict says the alerts still on at --to that have been on for
 // --long-firing or longer (3d by default), judged or not, after the rules
-// that never fired; --json has them; --long-firing 0 says none, and a
-// value that isn't a duration is refused.
+// that never fired, but those labelled severity="none"; --json has them;
+// --long-firing 0 says none, and a value that isn't a duration is refused.
 func TestVerdictLongFirings(t *testing.T) {
 	alone(t)
 	now = func() time.Time { return time.Date(2026, 11, 2, 0, 0, 0, 0, time.UTC) }
@@ -25,6 +25,10 @@ func TestVerdictLongFirings(t *testing.T) {
 		// On four days, and over before the end.
 		`{"rule":"Lag","labels":{"pipeline":"orders","severity":"ticket"},"start":"2026-10-26T00:00:00Z","end":"2026-10-30T00:00:00Z"}`,
 		`{"rule":"CheckoutErrors","labels":{"service":"checkout","severity":"page"},"start":"2026-10-28T10:02:00Z","end":"2026-10-28T10:20:00Z"}`,
+		// Meant to be on all the time, as their severity says: with no
+		// rule read, by it alone.
+		`{"rule":"Watchdog","labels":{"severity":"none"},"start":"2026-09-01T00:00:00Z"}`,
+		`{"rule":"InfoInhibitor","labels":{"namespace":"monitoring","severity":"none"},"start":"2026-10-01T00:00:00Z"}`,
 	}, "\n")+"\n")
 	verdictOf := func(extra ...string) (string, string, int) {
 		args := append([]string{"verdict", "--firings", firings, "--incidents", incidents, "--from", "2026-10-25T00:00:00Z", "--to", "2026-11-01T00:00:00Z",
@@ -39,7 +43,8 @@ func TestVerdictLongFirings(t *testing.T) {
 		t.Fatalf("exit %d: %s", code, errs)
 	}
 	want := "\nStill firing after 3d, whether judged or not:\n  BatchFailed {job=\"export\"} since 2026-10-11 02:00 or before, 20d or more\n"
-	if !strings.Contains(out, want) || strings.Contains(out, "import") || strings.Contains(out, "orders") {
+	if _, still, _ := strings.Cut(out, "Still firing after"); !strings.Contains(out, want) || strings.Contains(still, "import") || strings.Contains(still, "orders") ||
+		strings.Contains(still, "Watchdog") || strings.Contains(still, "InfoInhibitor") {
 		t.Errorf("text lacks\n%s\nor says more:\n%s", want, out)
 	}
 

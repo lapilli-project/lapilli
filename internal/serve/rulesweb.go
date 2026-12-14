@@ -412,8 +412,13 @@ func (r ruleRow) values(param string) []string {
 			out = append(out, "noisy-episodes")
 		}
 		// Still firing after --long-firing, whatever else it did: picked
-		// with perf=long.
+		// with perf=long. One that didn't fire in the weeks shown is that
+		// alone, as its badges say: its "Didn't fire" is left out beside
+		// "Firing 22d", and so it isn't counted or picked as one.
 		if r.StillFiring != nil {
+			if r.Perf == "silent" {
+				out = out[:0]
+			}
 			out = append(out, "long")
 		}
 		return out
@@ -609,6 +614,11 @@ func (s *Server) rulesList(r *http.Request) (any, error) {
 				continue
 			case f.values != nil:
 				if x = strings.ToLower(x); !slices.Contains(f.values, x) {
+					continue
+				}
+				// With --long-firing 0 nothing is still firing, and the
+				// filter isn't offered: as a value it doesn't know.
+				if f.param == "perf" && x == "long" && s.cfg.LongFiring <= 0 {
 					continue
 				}
 			case !slices.Contains(spell[strings.ToLower(x)], x) && len(spell[strings.ToLower(x)]) == 1:

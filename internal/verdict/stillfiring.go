@@ -42,18 +42,27 @@ const DefaultLongFiring = 72 * time.Hour
 // pages, have every one.
 const LongFiringsNamed = 10
 
-// AlwaysOn reports whether a rule's condition reads no series, as a
-// watchdog's vector(1): it is meant to fire all the time, and its alert
-// being on for days says nothing. A Grafana rule, a cloud's alarm, a New
-// Relic condition and an expression that doesn't read as PromQL read
-// something, as far as this can tell.
+// AlwaysOn reports whether a rule is meant to fire all the time, as a
+// watchdog is, so that its alert being on for days says nothing: it is
+// labelled severity="none" (AlwaysOnLabels), or its condition reads no
+// series, as vector(1). A Grafana rule, a cloud's alarm, a New Relic
+// condition and an expression that doesn't read as PromQL read something,
+// as far as this can tell, and are always on by their label alone.
 func AlwaysOn(r rules.Rule) bool {
+	if AlwaysOnLabels(r.AlertLabels()) {
+		return true
+	}
 	if r.Graph != nil || r.NRQL != nil || r.Cloud != "" || strings.TrimSpace(r.Expr) == "" {
 		return false
 	}
 	sels, err := rules.Selectors(r.Expr)
 	return err == nil && len(sels) == 0
 }
+
+// AlwaysOnLabels reports whether an alert's labels say it is meant to be
+// on all the time: severity="none", as kube-prometheus labels its Watchdog
+// and its InfoInhibitor, the second of which reads ALERTS and so a series.
+func AlwaysOnLabels(labels map[string]string) bool { return labels["severity"] == "none" }
 
 // AlwaysOnNames are the names of the rules of rs that are AlwaysOn.
 func AlwaysOnNames(rs []rules.Rule) map[string]bool {
@@ -66,18 +75,36 @@ func AlwaysOnNames(rs []rules.Rule) map[string]bool {
 	return out
 }
 
+// AlwaysOnOf tells, by the rules read, whether an alert is meant to be on
+// all the time: of a rule among rs, when the rule is AlwaysOn; of one that
+// isn't, as firings recorded elsewhere with no rules read, when its own
+// labels are AlwaysOnLabels.
+func AlwaysOnOf(rs []rules.Rule) func(rule string, labels map[string]string) bool {
+	read := map[string]bool{}
+	for _, r := range rs {
+		read[r.Name] = true
+	}
+	always := AlwaysOnNames(rs)
+	return func(rule string, labels map[string]string) bool {
+		if read[rule] {
+			return always[rule]
+		}
+		return AlwaysOnLabels(labels)
+	}
+}
+
 // StillFiringOf are, of fs, those still on at to (no end, or one after
-// it) that had been on for longer or more by then, but those of the rules
-// skip names: the longest on first. A firing that started at or before
-// from was already on where the history read began (AtStart). longer 0
-// is none.
-func StillFiringOf(fs []Judged, from, to time.Time, longer time.Duration, skip map[string]bool) []LongFiring {
+// it) that had been on for longer or more by then, but those skip says
+// are meant to be on (AlwaysOnOf; nil skips none): the longest on first. A
+// firing that started at or before from was already on where the history
+// read began (AtStart). longer 0 is none.
+func StillFiringOf(fs []Judged, from, to time.Time, longer time.Duration, skip func(rule string, labels map[string]string) bool) []LongFiring {
 	if longer <= 0 {
 		return nil
 	}
 	var out []LongFiring
 	for _, f := range fs {
-		if skip[f.Rule] || f.Start.After(to) || !f.End.IsZero() && !f.End.After(to) {
+		if f.Start.After(to) || !f.End.IsZero() && !f.End.After(to) || skip != nil && skip(f.Rule, f.Labels) {
 			continue
 		}
 		if age := to.Sub(f.Start); age >= longer {

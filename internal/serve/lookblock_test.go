@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"fmt"
 	"html"
 	"slices"
 	"strings"
@@ -132,7 +133,7 @@ func TestDigestLooksFirst(t *testing.T) {
 		t.Errorf("the overdue task isn't first:\n%s", all)
 	}
 	// The overview's items, each in the block, and the page lists them.
-	items, undecided, err := s.lookItems(ctx, "en", nil)
+	items, undecided, err := s.lookItems(ctx, "en", nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -214,7 +215,7 @@ func TestDigestLookForATeam(t *testing.T) {
 		t.Errorf("an incident of no team in shop's:\n%s", all)
 	}
 	// What lists carries the team.
-	items, undecided, err := s.lookItems(context.Background(), "en", &shop)
+	items, undecided, err := s.lookItems(context.Background(), "en", &shop, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -418,4 +419,33 @@ func TestDigestLookKorean(t *testing.T) {
 		t.Errorf("no translation: %q", strings.ReplaceAll(k, "\x00", " "))
 	}
 	missing.Unlock()
+}
+
+// The digest's list leaves out what its own lines say before it is cut to
+// what the overview shows, not after: the rules still firing, which come
+// before the rest, take no place of a rule to tune. The overview's cut is
+// as it was, the rules still firing first.
+func TestDigestLookCutKeepsItsLines(t *testing.T) {
+	parallel(t)
+	var as []action
+	for i := range stillShownInActions + 1 {
+		as = append(as, action{Text: fmt.Sprintf("Still firing: Stuck%d", i), Rule: fmt.Sprintf("Stuck%d", i), About: "still", Still: true})
+	}
+	as = append(as, action{Text: "Incidents no alert caught", About: "missed"})
+	for i := range actionsShown + 2 {
+		as = append(as, action{Text: fmt.Sprintf("Tune Noisy%02d", i), Rule: fmt.Sprintf("Noisy%02d", i), Kind: "tune"})
+	}
+	var said []string
+	for _, it := range lookCut(as, true) {
+		for _, a := range it.Lines {
+			said = append(said, a.Rule)
+		}
+	}
+	if want := []string{"Noisy00", "Noisy01", "Noisy02", "Noisy03", "Noisy04", "Noisy05", "Noisy06", "Noisy07"}; !slices.Equal(said, want) {
+		t.Errorf("the digest's list: %v, want %v", said, want)
+	}
+	page := lookCut(as, false)
+	if len(page) != actionsShown || page[0].Lines[0].Rule != "Stuck0" || page[len(page)-1].Lines[0].Rule != "Noisy02" {
+		t.Errorf("the overview's: %+v", page)
+	}
 }
