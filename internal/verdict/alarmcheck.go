@@ -13,7 +13,8 @@ import (
 // ALERTS is. The history the recipes in recipes/firings copy of them can
 // stand in, alarm by alarm, for the ones Lapilli replays: CloudWatch PromQL
 // alarms, Google Cloud policies with a PromQL condition, Azure's PromQL
-// metric alerts (docs/design/inputs.md).
+// metric alerts (docs/design/inputs.md), and New Relic's NRQL conditions
+// (docs/design/newrelic.md).
 
 // AlarmIDLabel is the label a recipe gives each firing with its alarm's own
 // ID.
@@ -32,10 +33,19 @@ func AlarmKey(id string) string {
 	return id
 }
 
-// ReplayedAlarm reports whether a rule is a cloud's own alarm that Lapilli
-// replays: its history can be set beside the replay.
+// ReplayedAlarm reports whether a rule is a cloud's or a monitoring tool's
+// own alarm that Lapilli replays: its history can be set beside the replay.
 func ReplayedAlarm(r rules.Rule) bool {
-	return r.Cloud != "" && r.Expr != "" && r.Unsupported == ""
+	return r.Cloud != "" && (r.Expr != "" || r.NRQL != nil) && r.Unsupported == ""
+}
+
+// prioritized reports whether a recorded firing's severity is that of a New
+// Relic rule's priority. NrAiIncident's priority of a warning is written as
+// warning in one place and high in another, so either is the warning's; a
+// firing without one is either's.
+func prioritized(priority, severity string) bool {
+	return priority == "" || severity == "" || strings.EqualFold(severity, priority) ||
+		priority == "warning" && strings.EqualFold(severity, "high")
 }
 
 // AlarmHistory ties the firings a recipe recorded of a cloud's alarms to the
@@ -43,13 +53,17 @@ func ReplayedAlarm(r rules.Rule) bool {
 // rule, without its alarm_id: by that ID where the firing has one and the
 // alarm's is known (read with --alarms, whose rules carry it as their
 // Source), and otherwise by the name the recipe gives the alarm (a Google
-// policy's display name, every other cloud's alarm's own). A firing that
-// ties to none, or to more than one, is left out.
+// policy's display name, every other cloud's alarm's own). A New Relic
+// condition's ID is known from a file too, and its two priorities share it,
+// so its firings are tied by ID and severity, and take the rule's severity.
+// A firing that ties to none, or to more than one, is left out.
 func AlarmHistory(known []rules.Rule, recorded []firing.Firing) []firing.Firing {
 	type alarm struct {
 		name  string
 		id    string
 		azure bool
+		// priority is a New Relic rule's, "" for every other.
+		priority string
 	}
 	var alarms []alarm
 	byName := map[string][]int{}
@@ -66,6 +80,10 @@ func AlarmHistory(known []rules.Rule, recorded []firing.Firing) []firing.Firing 
 		names := []string{r.Name}
 		if r.Cloud == "google" && r.Group != "" && r.Group != r.Name {
 			names = append(names, r.Group) // the policy's display name
+		}
+		if c := r.NRQL; c != nil {
+			alarms[i].id, alarms[i].priority = c.ID, c.Priority
+			names = append(names, r.AlertName()) // the name its incidents have
 		}
 		for _, n := range names {
 			if !slices.Contains(byName[n], i) {
@@ -93,17 +111,18 @@ func AlarmHistory(known []rules.Rule, recorded []firing.Firing) []firing.Firing 
 	var out []firing.Firing
 	for _, f := range recorded {
 		match := -1
+		of := func(a alarm) bool { return prioritized(a.priority, f.Labels["severity"]) }
 		if id := f.Labels[AlarmIDLabel]; id != "" {
 			k := AlarmKey(id)
-			byID := func(a alarm) bool { return a.id != "" && (a.id == k || a.azure && strings.EqualFold(a.id, k)) }
+			byID := func(a alarm) bool { return a.id != "" && (a.id == k || a.azure && strings.EqualFold(a.id, k)) && of(a) }
 			if match = unique(all, byID); match < 0 && !slices.ContainsFunc(alarms, byID) {
 				// No alarm known by its ID: by name, among those whose ID
 				// isn't known, so an alarm's history isn't taken for
 				// another's of the same name.
-				match = unique(byName[f.Rule], func(a alarm) bool { return a.id == "" })
+				match = unique(byName[f.Rule], func(a alarm) bool { return a.id == "" && of(a) })
 			}
 		} else {
-			match = unique(byName[f.Rule], func(alarm) bool { return true })
+			match = unique(byName[f.Rule], of)
 		}
 		if match < 0 {
 			continue
@@ -115,6 +134,9 @@ func AlarmHistory(known []rules.Rule, recorded []firing.Firing) []firing.Firing 
 			if k != AlarmIDLabel {
 				g.Labels[k] = v
 			}
+		}
+		if p := alarms[match].priority; p != "" && g.Labels["severity"] != "" {
+			g.Labels["severity"] = p
 		}
 		out = append(out, g)
 	}
