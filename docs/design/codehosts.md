@@ -651,6 +651,14 @@ works, and the README says it. The flow, beside `lib.sh`'s:
    and **doesn't say** Gerrit checks how one was made
    ([commit-msg](https://gerrit-review.googlesource.com/Documentation/cmd-hook-commit-msg.html)):
    **to confirm** in the e2e.
+
+   **As built, after review**: the hash is of the account's token and the
+   branch's name (`TOKEN\nBRANCH`, the token on git's stdin). The branch's
+   name is on every change of Lapilli's, the ledger in it 6 bytes a search
+   can find, so a `Change-Id` made from it alone could be taken by a change
+   someone uploads ahead of the run, abandoned or restored under the
+   proposal's title. A rotated token gives another `Change-Id`, which matters
+   only to a run that pushed and stopped before telling Lapilli.
 2. **Looked for before any push**: `GET /a/changes/PROJECT~BRANCH~CHANGEID`,
    a form the changes API takes as a change's id, though it "may result in
    both false-positives and false-negatives" (it recommends
@@ -661,12 +669,14 @@ works, and the README says it. The flow, beside `lib.sh`'s:
      run that stopped after the push. With another tree, a person pushed a
      patch set to it: never pushed over; Lapilli is told it failed, as a
      branch holding another change is.
-   - `NEW` and someone else's: never pushed to; Lapilli is told it failed.
-     (Someone who knows a proposal's id can make that happen first: the
-     change then isn't opened, and the proposal's page says why. A
-     nuisance, not a write.)
-   - `MERGED` or `ABANDONED`: never pushed to; Lapilli is told it opened,
-     with its link, and the next run reads its state, as for any change.
+   - Someone else's, in any state: never pushed to and never taken as the
+     proposal's; Lapilli is told it failed. (As first written, a `MERGED` or
+     `ABANDONED` one was told as opened before its owner was read: the
+     review found that a change uploaded ahead and abandoned would then be
+     recorded as the proposal's, and dropped as if a person declined it.)
+   - `MERGED` or `ABANDONED`, the account's own: never pushed to; Lapilli is
+     told it opened, with its link, and the next run reads its state, as for
+     any change.
    A push happens only while Lapilli hasn't been told the change opened:
    once told, later runs read its state by number alone (`pr_state`). So a
    lookup that misses can only follow a run that pushed and stopped before
@@ -852,7 +862,7 @@ so the shared tables change by a row:
   flow differs: a local bare repository takes the push to `refs/for/main`
   as a ref, and the stand-in's REST reads the Change-Id from it. Cases: the
   same Change-Id on every run; never a second push; a change of another
-  owner, or with another tree, failed; `BASE=refs/meta/config` refused.
+  owner, open or closed, or with another tree, failed; `BASE=refs/meta/config` refused.
 - `internal/serve`'s `ciPath` and `lib.sh`'s `ci()`: the new paths, in the
   tables that test them.
 - `cmd/lapilli/chartrecipes_test.go`: the copies the same; the two hosts.

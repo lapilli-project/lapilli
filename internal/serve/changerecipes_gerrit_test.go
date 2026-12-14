@@ -155,11 +155,12 @@ func (g *gerritSetup) refs(t *testing.T) string {
 	return strings.TrimSpace(gitIn(t, g.env, g.bare, "for-each-ref", "--format=%(refname)", "refs/for", "refs/heads/lapilli"))
 }
 
-// changeIDOf is the Change-Id a branch of Lapilli's has.
+// changeIDOf is the Change-Id a branch of Lapilli's has: the account's token
+// and the branch's name hashed, which only who holds the token can make.
 func changeIDOf(t *testing.T, g *gerritSetup, branch string) string {
 	t.Helper()
 	cmd := exec.Command("git", "hash-object", "--stdin")
-	cmd.Env, cmd.Stdin = g.env, strings.NewReader(branch)
+	cmd.Env, cmd.Stdin = g.env, strings.NewReader("host-token-0123456789\n"+branch)
 	out, err := cmd.Output()
 	if err != nil {
 		t.Fatal(err)
@@ -264,9 +265,11 @@ func TestChangeRecipeGerritAgain(t *testing.T) {
 	}
 }
 
-// A change with the proposal's Change-Id that another account owns, or that
-// holds something else, is never pushed to, and Lapilli is told it failed;
-// one merged already is never pushed to, and is told as opened.
+// A change with the proposal's Change-Id that another account owns, open,
+// merged or abandoned, or an open one of the account's that holds something
+// else, is never pushed to, and Lapilli is told it failed; one of the
+// account's own merged or abandoned is never pushed to, and is told as
+// opened.
 func TestChangeRecipeGerritNeverPushesOver(t *testing.T) {
 	parallel(t)
 	for _, c := range []struct {
@@ -277,7 +280,9 @@ func TestChangeRecipeGerritNeverPushesOver(t *testing.T) {
 		{name: "another's", owner: 7, want: ledger.StateFailed, reason: "belongs to another account"},
 		{name: "another tree", want: ledger.StateFailed, reason: "holds another change already"},
 		{name: "merged", status: "MERGED", want: ledger.StateOpened},
-		{name: "abandoned", status: "ABANDONED", owner: 7, want: ledger.StateOpened},
+		{name: "abandoned", status: "ABANDONED", want: ledger.StateOpened},
+		{name: "another's merged", status: "MERGED", owner: 7, want: ledger.StateFailed, reason: "belongs to another account"},
+		{name: "another's abandoned", status: "ABANDONED", owner: 7, want: ledger.StateFailed, reason: "belongs to another account"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			s, id := approvedChange(t)
@@ -295,6 +300,28 @@ func TestChangeRecipeGerritNeverPushesOver(t *testing.T) {
 				t.Errorf("pushed: %q", got)
 			}
 		})
+	}
+}
+
+// The Change-Id can't be made from what a change shows: it is not the hash
+// of the branch's name alone, whose parts every change of Lapilli's says.
+func TestChangeRecipeGerritChangeIDNeedsTheToken(t *testing.T) {
+	parallel(t)
+	s, id := approvedChange(t)
+	g := newGerritSetup(t, s, map[string]string{"alerts/shop.yaml": ruleFile})
+	if out, err := g.run(t); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	branch := "lapilli/" + s.ledgerID + "/proposal-" + itoa(id)
+	cmd := exec.Command("git", "hash-object", "--stdin")
+	cmd.Env, cmd.Stdin = g.env, strings.NewReader(branch)
+	public, err := cmd.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := gitIn(t, g.env, g.bare, "log", "-1", "--format=%B", "refs/for/main", "--")
+	if strings.Contains(body, "I"+string(public[:40])) || !strings.Contains(body, "Change-Id: "+changeIDOf(t, g, branch)) {
+		t.Errorf("the commit's Change-Id:\n%s", body)
 	}
 }
 

@@ -13,11 +13,13 @@
 # them. BASE is a branch's name, never a ref.
 #
 # A change is a push to refs/for/BASE, never a branch: its Change-Id is made
-# from the proposal's own name, and is looked for before anything is pushed.
-# A change found open is taken only when the account owns it and it holds
-# this very change: one holding another, as after a person's patch set, or
-# owned by someone else, is never pushed to, and Lapilli is told it failed.
-# One merged or abandoned is never pushed to. No push option is set.
+# from the account's token and the proposal's own name, so that no one else
+# can make it ahead of the run, and is looked for before anything is pushed.
+# A change found is taken only when the account owns it, open, merged or
+# abandoned: one owned by someone else is a failure, never a link. An open
+# one must hold this very change: one holding another, as after a person's
+# patch set, is never pushed to, and Lapilli is told it failed. One merged or
+# abandoned is never pushed to. No push option is set.
 #
 # The account needs Read, and Push on refs/for/refs/heads/BASE; never Forge
 # Committer.
@@ -66,9 +68,12 @@ gerrit() {
   echo "$got"
 }
 
-# The Change-Id: the same on every run for the same branch of Lapilli's.
+# The Change-Id: the same on every run for the same branch of Lapilli's and
+# the same token. The branch's name alone is on every change of Lapilli's, so
+# one made from it could be taken by anyone's change ahead of the run. The
+# token goes to git on stdin, never in argv.
 change_id() {
-  printf 'I%s' "$(printf '%s' "$1" | git hash-object --stdin | cut -c1-40)"
+  printf 'I%s' "$(printf '%s\n%s' "$(cat "$GERRIT_TOKEN_FILE")" "$1" | git hash-object --stdin | cut -c1-40)"
 }
 
 change_footer() {
@@ -98,9 +103,9 @@ take_change() {
   number=$(jq -r '._number // empty | numbers' "$tmp/change") || return 1
   case $number in '' | *[!0-9]*) say "Gerrit gave a change with no number"; return 1 ;; esac
   link=$base_url/c/$GERRIT_PROJECT/+/$number
-  case $(jq -r '.status // ""' "$tmp/change") in
-    MERGED | ABANDONED) printf '%s\n' "$link"; return 0 ;;
-    NEW) ;;
+  state=$(jq -r '.status // ""' "$tmp/change") || return 1
+  case $state in
+    NEW | MERGED | ABANDONED) ;;
     *) say "Gerrit didn't say change $number's status"; return 1 ;;
   esac
   got=$(gerrit accounts/self)
@@ -108,9 +113,10 @@ take_change() {
   self=$(jq -r '._account_id // empty | numbers' "$out") || return 1
   [ -n "$self" ] || { say "Gerrit didn't say who the token is"; return 1; }
   if [ "$(jq -r '.owner._account_id // empty | numbers' "$tmp/change")" != "$self" ]; then
-    printf 'change %s has the Change-Id of this proposal and belongs to another account: it is never pushed to. Abandon it, then propose the change again' "$number"
+    printf "change %s has the Change-Id of this proposal and belongs to another account: it is neither pushed to nor taken as this proposal's. Propose the change again" "$number"
     return 3
   fi
+  case $state in MERGED | ABANDONED) printf '%s\n' "$link"; return 0 ;; esac
   ref=$(jq -r '.revisions[.current_revision // ""].ref // ""' "$tmp/change") || return 1
   case $ref in
     refs/changes/*[!0-9/]*) ref= ;;
