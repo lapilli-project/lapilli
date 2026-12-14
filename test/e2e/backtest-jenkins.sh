@@ -5,7 +5,9 @@
 # Jenkins' merge with the pull request's head for its first parent. The
 # comment on Gitea is of the pull request's change alone: a rule main
 # changed since the branch parted isn't in it. A second push edits the
-# comment; a fork's pull request is skipped, with no comment. Jenkins runs
+# comment; a second job, the template without TARGET_BRANCH, compares the
+# same commits with what the recipe takes from Jenkins' variables; a fork's
+# pull request is skipped, with no comment. Jenkins runs
 # unsecured on loopback, on the host's network, for the length of this job.
 #
 # Needs Docker on Linux (host networking), Go, git, curl and jq. Leaves
@@ -66,6 +68,15 @@ sed -e "s#https://git.example.com/api/v1#$gt/api/v1#" -e "s#example/monitoring#r
 for want in "$gt/api/v1" reviewer/monitoring "$pu" '--since 10m'; do
   grep -qF -- "$want" "$work/seed/Jenkinsfile" || { echo "FAILED: the Jenkinsfile's example values weren't replaced: $want"; exit 1; }
 done
+# The same without the target the template gives, for the second job: the
+# recipe takes CHANGE_TARGET itself. Its comment has a KEY of its own, and
+# it prints the parents of the merge it builds.
+sed -e 's#TARGET_BRANCH="\$CHANGE_TARGET" /bin/sh#git log -1 --format="merged: %P" \&\& KEY=own /bin/sh#' \
+  "$work/seed/Jenkinsfile" >"$work/seed/Jenkinsfile.own"
+if ! grep -qF 'KEY=own /bin/sh ci/backtest/gitea.sh' "$work/seed/Jenkinsfile.own" || grep -q 'TARGET_BRANCH=' "$work/seed/Jenkinsfile.own"; then
+  echo "FAILED: the second job's Jenkinsfile still gives the target"
+  exit 1
+fi
 git -C "$work/seed" init -q
 git -C "$work/seed" add -A
 git -C "$work/seed" commit -qm rules
@@ -123,15 +134,16 @@ jpost() {
 jpost "/createItem?name=monitoring" -H 'Content-Type: application/xml' --data-binary @test/e2e/jenkins/job.xml >/dev/null
 # scan: the multibranch job looks for pull requests and new commits.
 scan() { jpost /job/monitoring/build >/dev/null; }
-# build PR NUMBER: waits for the pull request's build NUMBER to end, and
-# writes its result; its log goes to $work/console.
+# build PR NUMBER [JOB]: waits for the pull request's build NUMBER of JOB
+# (monitoring) to end, and writes its result; its log goes to $work/console.
 build() {
-  local job=$jenkins/job/monitoring/job/PR-$1/$2
+  local top=${3:-monitoring}
+  local job=$jenkins/job/$top/job/PR-$1/$2
   # shellcheck disable=SC2329 # run by tries
   finished() { curl -sf "$job/api/json" | jq -e '.building == false and .result != null'; }
   if ! tries 150 finished; then
-    echo "FAILED: build $2 of PR-$1 didn't end" >&2
-    curl -s "$jenkins/job/monitoring/indexing/consoleText" >&2 || true
+    echo "FAILED: build $2 of PR-$1 of $top didn't end" >&2
+    curl -s "$jenkins/job/$top/indexing/consoleText" >&2 || true
     return 1
   fi
   curl -sf "$job/consoleText" >"$work/console"
@@ -142,7 +154,12 @@ scan
 result=$(build "$n" 1)
 check "the build of the pull request succeeds" "$result" '^SUCCESS$'
 log=$(cat "$work/console")
-check "Jenkins said what it took" "$log" "Jenkins: pull request $n into main, compared from where they parted"
+# The template gives the target (TARGET_BRANCH), and the recipe says so;
+# the commits are Jenkins' merge and main as it is now.
+check "Jenkins said what it took" "$log" "^gitea\.sh: Jenkins: pull request $n, the target as the job gives it$"
+main=$(git -C "$work/seed" rev-parse main)
+compared="^gitea\.sh: the rules of [0-9a-f]{40}, beside those of $main$"
+check "the merge beside main" "$log" "$compared"
 c=$(comments "$n")
 check "one comment, the bot's" "$(jq -r '[.[] | .user.login] | join(",")' <<<"$c")" '^lapilli-bot$'
 body=$(jq -r '.[0].body' <<<"$c")
@@ -162,6 +179,21 @@ c=$(comments "$n")
 check "still one comment" "$(jq -r 'length' <<<"$c")" '^1$'
 check "the same one" "$(jq -r '.[0].id' <<<"$c")" "^$id$"
 check "edited: the rule fires as it did" "$(jq -r '.[0].body' <<<"$c")" '1 changed rules fire as they did'
+
+# The second job, on the same head and main: with no TARGET_BRANCH the
+# recipe takes Jenkins' CHANGE_TARGET and compares from where they parted.
+head=$(git -C "$work/seed" rev-parse slower)
+sed 's#<scriptPath>Jenkinsfile</scriptPath>#<scriptPath>Jenkinsfile.own</scriptPath>#' test/e2e/jenkins/job.xml >"$work/own.xml"
+grep -qF '<scriptPath>Jenkinsfile.own</scriptPath>' "$work/own.xml"
+jpost "/createItem?name=own" -H 'Content-Type: application/xml' --data-binary "@$work/own.xml" >/dev/null
+jpost /job/own/build >/dev/null
+check "the second job's build succeeds" "$(build "$n" 1 own)" '^SUCCESS$'
+log=$(cat "$work/console")
+check "the target taken from Jenkins" "$log" "^gitea\.sh: Jenkins: pull request $n into main, compared from where they parted$"
+check "the merge of the same head and main" "$log" "^merged: $head $main$"
+check "the merge beside main, again" "$log" "$compared"
+check "the same finding in its own comment" "$(comments "$n" | jq -r '.[] | select(.body | startswith("[//]: # (lapilli-backtest own)")) | .body')" \
+  '1 changed rules fire as they did'
 
 # A fork's pull request: skipped, with no comment.
 forker=$(cat "$work/secrets/forker")

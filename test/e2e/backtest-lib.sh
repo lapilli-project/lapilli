@@ -18,7 +18,16 @@ fi
 
 fail=0
 check() { # what, got, want (an extended regexp)
-  if grep -qE -- "$3" <<<"$2"; then echo "ok: $1"; else echo "FAILED: $1: got $2, want $3"; fail=1; fi
+  if grep -qE -- "$3" <<<"$2"; then
+    echo "ok: $1"
+    return
+  fi
+  # Of a job's log, what a check reads are the recipe's lines and the
+  # job's "merged:": those alone, where there are any.
+  local got
+  got=$(grep -E '^(gitea|github|gitlab)\.sh: |^merged: ' <<<"$2" || true)
+  printf 'FAILED: %s: want %s, got:\n%s\n' "$1" "$3" "${got:-$2}"
+  fail=1
 }
 until_true() { # seconds, command...: run it until it succeeds
   local end=$(($(date +%s) + $1))
