@@ -214,11 +214,23 @@
   PromQL condition, Azure's Prometheus rule groups). The rest are judged from
   their history, with `--firings` or copied into `lapilli serve`, and have
   no change reviews, longer `for`s, near misses or room.
-- Datadog's monitors and New Relic's alert conditions aren't read as rules
-  at all, in whatever language they are written: they are judged from their
-  history only, as a cloud's alarms that aren't PromQL are, written by
-  `recipes/firings/datadog.sh` and `newrelic.sh`. Both are checked against
-  the answers each tool's documentation shows, not against real accounts.
+- Datadog's monitors aren't read as rules at all, in whatever language they
+  are written: they are judged from their history only, as a cloud's alarms
+  that aren't PromQL are, written by `recipes/firings/datadog.sh`.
+- New Relic's static NRQL conditions are replayed by `lapilli verdict`
+  ([verdict.md](verdict.md#new-relics-nrql-conditions)); anomaly and outlier
+  conditions, predictive thresholds, sliding windows, the queries that can't
+  be asked over the past and another account's data are listed, with why,
+  and judged from their history, written by `recipes/firings/newrelic.sh`.
+  A replay reads the data as New Relic keeps it now, by each point's own
+  time, so it isn't what New Relic evaluated when points came late. `lapilli
+  serve`, sweeps, near misses, `--room` and pull request backtests don't
+  take these conditions yet.
+- A condition's signals and incidents are held until its replay ends: at the
+  default `--max-samples` one can still hold on the order of 1 GB of firings,
+  and a lower `--max-samples` bounds it.
+- The recipes and New Relic's replay are checked against the answers each
+  tool's documentation shows, not against real accounts.
 - A CloudWatch PromQL alarm and a Google Cloud PromQL policy keep no series
   of what they fired: their replay is checked against their history only
   where it is copied in (or given with `--check-firings`), and CloudWatch's

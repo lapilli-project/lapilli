@@ -26,6 +26,10 @@ awesome-prometheus-alerts, beside Prometheus's parser and its own ruler.
   0.5.0): an alert firing before the period was reported from one or two
   intervals into it.
 
+- `recipes/firings/newrelic.sh` asks for and reads `NrAiIncident`'s `event`
+  in either case (`open`/`Open`, `close`/`Close`), as New Relic's
+  documentation writes both. Settled from the documentation, not an account.
+
 ### Added
 
 - CI replays the alerting rules of widely used public rule sets (the
@@ -56,6 +60,16 @@ awesome-prometheus-alerts, beside Prometheus's parser and its own ruler.
 
 Both recipes were written from the tools' documentation and tested against
 stand-ins, not against real accounts.
+
+- `lapilli verdict` replays New Relic's static NRQL alert conditions against
+  New Relic's own data, with `--newrelic URL` and `--newrelic-key-file FILE`
+  (and `--newrelic-requests N`): conditions read from the account
+  (`--alarms`), from NerdGraph's answer or from a Terraform plan's
+  `newrelic_nrql_alert_condition`, set beside another version with
+  `--compare`, and their history tied by condition ID. Only queries are sent.
+  Conditions that can't be replayed are listed with why. Not yet in `lapilli
+  serve`, sweeps, near misses, `--room` or pull request backtests, and not
+  checked against a real account ([design](docs/design/newrelic.md)).
 
 ## [0.76.0] - 2026-12-12
 

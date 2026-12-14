@@ -41,6 +41,8 @@ here.
   fired, from Grafana's own history
 - [grafanajudged.md](grafanajudged.md): Grafana's rules that can't be
   replayed, judged from that history
+- [newrelic.md](newrelic.md): New Relic's NRQL alert conditions, replayed
+  against New Relic's own data
 - [history.md](history.md): rule versions from before the ledger began
 - [quota.md](quota.md): sharing the history with the alerts that read it
 - [content.md](content.md): what an alert says, checked
