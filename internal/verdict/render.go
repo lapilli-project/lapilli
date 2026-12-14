@@ -221,6 +221,9 @@ func TextIn(w io.Writer, r *Report, loc *time.Location, say Say) error {
 			return err
 		}
 	}
+	if slices.ContainsFunc(r.Rules, func(rr RuleResult) bool { return rr.Noisy && slices.Contains(rr.Unseen, rules.UnseenPoints) }) {
+		fmt.Fprintf(w, "\n%s\n", say("A noisy Datadog monitor has no \"for\" to lengthen: its window is the closest setting, and no window is suggested."))
+	}
 	if err := outOfHours(w, say, r); err != nil {
 		return err
 	}
@@ -1354,7 +1357,16 @@ func LabelValue(s string) string { return escape(s) }
 // UnseenText says, for a person, what Unseen's code means a replay can't
 // see.
 func UnseenText(code string) string {
+	if day, ok := strings.CutPrefix(code, rules.UnseenRetention+":"); ok {
+		return "New Relic no longer keeps the data it reads from before " + day + ": it is replayed from then"
+	}
 	switch code {
+	case rules.UnseenArrival:
+		return "it is a New Relic condition, replayed on its data as New Relic keeps it now, by each point's own time: points that came too late for it then, or too early, are counted now, and it opened a window's delay after the window, not when its data came"
+	case rules.UnseenSignalLoss:
+		return "it opens or closes on loss of signal, which New Relic times by when data arrives, and the replay by the data's own time"
+	case rules.UnseenFacets:
+		return "it has more facets than one answer of New Relic's holds (5,000): those past it aren't replayed"
 	case rules.UnseenLate:
 		return "it reads a cloud's own metrics, which often arrive minutes after their time: without --late, the replay reads them as filled in since"
 	case rules.UnseenOther:
@@ -1363,6 +1375,20 @@ func UnseenText(code string) string {
 		return "a query outside its condition failed when it was replayed: whether that returned anything, which Grafana's no data hangs on, isn't known"
 	case rules.UnseenLimit:
 		return "its group has a limit, which the replay doesn't hold it to: past as many alerts at once, Prometheus drops them all"
+	case rules.UnseenPoints:
+		return "a Datadog monitor, replayed on its metric at the interval the replay asks, with the window's aggregate over those intervals; Datadog doesn't document the points its own evaluation reads"
+	case rules.UnseenHostDelay:
+		return "its new host delay is replayed as its new group delay: which hosts were new to Datadog isn't in a metric's history"
+	case rules.UnseenRecoveries:
+		return "it has both a critical and a warning recovery threshold: what a value between the warning threshold and its recovery does, coming down from Alert, isn't documented, and the replay holds it in Warn"
+	case rules.UnseenVanished:
+		return "a group stopped reporting while firing, and is held firing to the period's end, or until it reports again: Datadog drops a group without data after 24 hours, or sooner for monitors with many groups, and whether that sends a recovery needs a real account to see"
+	case rules.UnseenDelay:
+		return "its evaluation delay doesn't fall on the steps asked: it is replayed rounded down to 10 seconds"
+	case rules.UnseenSearch:
+		return "it searches Elasticsearch or OpenSearch through Grafana: the replay reads what the index holds now, not what it held when Grafana asked"
+	case rules.UnseenSearchBare:
+		return "it fired on a window with no documents before its query was seen to hold any: no data or no history"
 	}
 	return code
 }
@@ -1395,10 +1421,47 @@ func unseen(w io.Writer, say Say, rs []RuleResult) {
 			line = say("%d Grafana rules had a query outside their condition fail when replayed: whether it returned anything, which Grafana's no data hangs on, isn't known (%s).", len(names), list)
 		case rules.UnseenLimit:
 			line = say("%d rules are in a group with a limit, which the replay doesn't hold them to: past as many alerts at once, Prometheus drops them all (%s).", len(names), list)
+		case rules.UnseenPoints:
+			line = say("%d Datadog monitors are replayed on their metrics at the interval the replay asks, with the window's aggregate over those intervals: Datadog doesn't document the points its own evaluation reads (%s).", len(names), list)
+		case rules.UnseenHostDelay:
+			line = say("%d Datadog monitors have a new host delay, replayed as a new group delay: which hosts were new to Datadog isn't in a metric's history (%s).", len(names), list)
+		case rules.UnseenRecoveries:
+			line = say("%d Datadog monitors have both recovery thresholds: a value between the warning threshold and its recovery, coming down from Alert, is held in Warn, which Datadog doesn't document (%s).", len(names), list)
+		case rules.UnseenVanished:
+			line = say("%d Datadog monitors have a group that stopped reporting while firing, held firing until it reports again or the period ends: Datadog drops a group without data after 24 hours, or sooner for monitors with many groups, and whether that sends a recovery needs a real account to see (%s).", len(names), list)
+		case rules.UnseenDelay:
+			line = say("%d Datadog monitors have an evaluation delay that doesn't fall on the steps asked, replayed rounded down to 10 seconds (%s).", len(names), list)
+		case rules.UnseenSearch:
+			line = say("%d Grafana rules search Elasticsearch or OpenSearch: the replay reads what the index holds now, not what it held when Grafana asked (%s).", len(names), list)
+		case rules.UnseenSearchBare:
+			line = say("%d Grafana rules fired on a window with no documents before their query was seen to hold any, which may be no data or no history (%s).", len(names), list)
+		case rules.UnseenArrival:
+			line = say("%d rules are New Relic conditions, replayed on their data as New Relic keeps it now, by each point's own time: points that came too late for them then, or too early, are counted now, and they opened a window's delay after the window, not when its data came (%s).", len(names), list)
+		case rules.UnseenSignalLoss:
+			line = say("%d rules open or close on loss of signal, which New Relic times by when data arrives, and the replay by the data's own time (%s).", len(names), list)
+		case rules.UnseenFacets:
+			line = say("%d rules have more facets than one answer of New Relic's holds (5,000): those past it aren't replayed (%s).", len(names), list)
 		default:
+			if day, ok := strings.CutPrefix(code, rules.UnseenRetention+":"); ok {
+				line = say("%d rules read data New Relic no longer keeps from before %s: they are replayed from then (%s).", len(names), Clean(day), list)
+				break
+			}
 			line = say("%d rules replayed in part, %s (%s).", len(names), Clean(code), list)
 		}
 		fmt.Fprintln(w, "\n"+line)
+	}
+	var searched []string
+	for _, rr := range rs {
+		if rr.SearchedBy != "" && rr.Unsupported == "" {
+			searched = append(searched, fmt.Sprintf("%s (%s)", Clean(rr.Rule), Clean(rr.SearchedBy)))
+		}
+	}
+	if len(searched) > 0 {
+		list := strings.Join(searched[:min(len(searched), 5)], ", ")
+		if len(searched) > 5 {
+			list = say("%s and %d more", list, len(searched)-5)
+		}
+		fmt.Fprintln(w, "\n"+say("Searched through Grafana's query API: %s.", list))
 	}
 }
 

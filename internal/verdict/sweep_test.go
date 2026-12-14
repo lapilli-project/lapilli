@@ -57,10 +57,10 @@ func rowOf(r *SweepReport, n float64, d time.Duration) SweepRow {
 func TestSweepFrontAndHeldBack(t *testing.T) {
 	f := 5 * time.Minute
 	rep := sweepOf([]SweepRun{
-		{0.8, f, sweptFirings(2*time.Minute, 1, 2, 3, 8, 9, 16, 17)},
-		{0.9, f, sweptFirings(5*time.Minute, 1, 2, 8, 16)},
-		{0.95, f, sweptFirings(9*time.Minute, 1, 17)},
-		{0.7, f, sweptFirings(6*time.Minute, 1, 2, 8, 9, 10, 16)},
+		{0.8, nil, f, sweptFirings(2*time.Minute, 1, 2, 3, 8, 9, 16, 17)},
+		{0.9, nil, f, sweptFirings(5*time.Minute, 1, 2, 8, 16)},
+		{0.95, nil, f, sweptFirings(9*time.Minute, 1, 17)},
+		{0.7, nil, f, sweptFirings(6*time.Minute, 1, 2, 8, 9, 10, 16)},
 	}, sweepIncidents(), 21)
 	if rep.CheckFrom != day(14, 0) || !rep.NumberSwept || rep.Op != ">" {
 		t.Fatalf("%+v", rep)
@@ -95,8 +95,8 @@ func TestSweepFrontAndHeldBack(t *testing.T) {
 func TestSweepHoldsOnTheLastDays(t *testing.T) {
 	f := 5 * time.Minute
 	rep := sweepOf([]SweepRun{
-		{0.9, f, sweptFirings(5*time.Minute, 1, 8, 9)},
-		{0.8, f, sweptFirings(2*time.Minute, 1, 8, 16)},
+		{0.9, nil, f, sweptFirings(5*time.Minute, 1, 8, 9)},
+		{0.8, nil, f, sweptFirings(2*time.Minute, 1, 8, 16)},
 	}, sweepIncidents(), 21)
 	// 0.8 catches the incident of the last days, which the rule as it is
 	// doesn't, with no black stone there.
@@ -107,7 +107,7 @@ func TestSweepHoldsOnTheLastDays(t *testing.T) {
 
 func TestSweepShortPeriodHoldsNothingBack(t *testing.T) {
 	f := 5 * time.Minute
-	rep := sweepOf([]SweepRun{{0.9, f, sweptFirings(5*time.Minute, 1, 8)}}, sweepIncidents(), 13)
+	rep := sweepOf([]SweepRun{{0.9, nil, f, sweptFirings(5*time.Minute, 1, 8)}}, sweepIncidents(), 13)
 	if !rep.CheckFrom.IsZero() {
 		t.Errorf("check from %v", rep.CheckFrom)
 	}
@@ -130,7 +130,7 @@ func TestSweepShortPeriodHoldsNothingBack(t *testing.T) {
 
 func TestSweepFewIncidents(t *testing.T) {
 	f := 5 * time.Minute
-	rep := sweepOf([]SweepRun{{0.9, f, sweptFirings(5*time.Minute, 1)}}, sweepIncidents()[:3], 21)
+	rep := sweepOf([]SweepRun{{0.9, nil, f, sweptFirings(5*time.Minute, 1)}}, sweepIncidents()[:3], 21)
 	var text bytes.Buffer
 	if err := SweepText(&text, rep, time.UTC); err != nil {
 		t.Fatal(err)
@@ -195,7 +195,7 @@ func TestSweepTextAtMostTwelve(t *testing.T) {
 
 func TestSweepJSONShape(t *testing.T) {
 	f := 5 * time.Minute
-	rep := sweepOf([]SweepRun{{0.9, f, sweptFirings(5*time.Minute, 1, 16)}}, sweepIncidents(), 21)
+	rep := sweepOf([]SweepRun{{0.9, nil, f, sweptFirings(5*time.Minute, 1, 16)}}, sweepIncidents(), 21)
 	b, err := json.Marshal(rep)
 	if err != nil {
 		t.Fatal(err)
@@ -248,9 +248,9 @@ func TestSweepIncidentsAboutTheRuleAreTheSameForEveryRow(t *testing.T) {
 		o.To = t0.Add(21 * 24 * time.Hour)
 		o.MatchStrict = strict
 		rep := Sweep(SweepInput{Rule: r, Bound: &b, Incidents: withOthers(6), Options: o, Runs: []SweepRun{
-			{0.8, f, sweptFirings(2*time.Minute, 1, 2, 3, 4)},
-			{0.9, f, sweptFirings(5*time.Minute, 1)},
-			{0.95, f, nil},
+			{0.8, nil, f, sweptFirings(2*time.Minute, 1, 2, 3, 4)},
+			{0.9, nil, f, sweptFirings(5*time.Minute, 1)},
+			{0.95, nil, f, nil},
 		}})
 		for _, row := range rep.Rows {
 			// The five of checkout in the days chosen on, and the one in the
@@ -269,7 +269,7 @@ func TestSweepIncidentsAboutTheRuleAreTheSameForEveryRow(t *testing.T) {
 // by every incident there is.
 func TestSweepFewIncidentsAboutTheRuleAmongMany(t *testing.T) {
 	f := 5 * time.Minute
-	rep := sweepOf([]SweepRun{{0.9, f, sweptFirings(5*time.Minute, 1)}}, withOthers(3), 21)
+	rep := sweepOf([]SweepRun{{0.9, nil, f, sweptFirings(5*time.Minute, 1)}}, withOthers(3), 21)
 	if got := rep.Rows[0].Chosen.About; got != 3 {
 		t.Fatalf("about %d, want 3", got)
 	}
@@ -290,7 +290,7 @@ func TestSweepIncidentsAboutARuleThatNeverFired(t *testing.T) {
 	b := r.Bounds()[0]
 	o := opts()
 	o.To = t0.Add(21 * 24 * time.Hour)
-	rep := Sweep(SweepInput{Rule: r, Bound: &b, Incidents: withOthers(6), Options: o, Runs: []SweepRun{{0.9, f, nil}}})
+	rep := Sweep(SweepInput{Rule: r, Bound: &b, Incidents: withOthers(6), Options: o, Runs: []SweepRun{{0.9, nil, f, nil}}})
 	if got := rep.Rows[0].Chosen.About; got != 10 {
 		t.Errorf("about %d, want the 10 of payments", got)
 	}
@@ -352,8 +352,8 @@ func TestSweepIncidentLinkedToTheRuleIsAboutIt(t *testing.T) {
 	const chosenAbout = 5 + 1
 	// The pairs fired on checkout alone.
 	rep := Sweep(SweepInput{Rule: r, Bound: &b, Incidents: incs, Options: o, Runs: []SweepRun{
-		{0.8, f, sweptFirings(2*time.Minute, 1, 2)},
-		{0.9, f, sweptFirings(5*time.Minute, 1)},
+		{0.8, nil, f, sweptFirings(2*time.Minute, 1, 2)},
+		{0.9, nil, f, sweptFirings(5*time.Minute, 1)},
 	}})
 	for _, row := range rep.Rows {
 		if got := row.Chosen.About; got != chosenAbout {
@@ -362,7 +362,7 @@ func TestSweepIncidentLinkedToTheRuleIsAboutIt(t *testing.T) {
 	}
 	// Nothing fired in any pair: the rule's own labels, and the link, the
 	// same incidents.
-	none := Sweep(SweepInput{Rule: r, Bound: &b, Incidents: incs, Options: o, Runs: []SweepRun{{0.9, f, nil}}})
+	none := Sweep(SweepInput{Rule: r, Bound: &b, Incidents: incs, Options: o, Runs: []SweepRun{{0.9, nil, f, nil}}})
 	if got := none.Rows[0].Chosen.About; got != chosenAbout {
 		t.Errorf("nothing fired: about %d incidents, want %d", got, chosenAbout)
 	}
@@ -401,7 +401,7 @@ func TestSweepGridSaid(t *testing.T) {
 	o := opts()
 	o.To = t0.Add(21 * 24 * time.Hour)
 	for _, cross := range []bool{true, false} {
-		rep := Sweep(SweepInput{Rule: r, Bound: &b, Cross: cross, Incidents: withOthers(6), Options: o, Runs: []SweepRun{{0.9, f, nil}, {0.8, f, nil}, {0.9, 10 * time.Minute, nil}}})
+		rep := Sweep(SweepInput{Rule: r, Bound: &b, Cross: cross, Incidents: withOthers(6), Options: o, Runs: []SweepRun{{0.9, nil, f, nil}, {0.8, nil, f, nil}, {0.9, nil, 10 * time.Minute, nil}}})
 		var text, js bytes.Buffer
 		if err := SweepText(&text, rep, time.UTC); err != nil {
 			t.Fatal(err)

@@ -2,7 +2,9 @@
 # The commit status a backtest sets, in words both lib.sh, which writes it,
 # and the pull request watch (recipes/watch), which reads it back, take from
 # here: its name, and the descriptions of a run that judged nothing, which
-# the watch runs again. No setting is read here.
+# the watch runs again. No setting is read here. lib.sh holds the same
+# lines, between its status-words markers, so that a repository's copy of
+# the recipe needs no fourth file: change both (TestStatusWordsInLib).
 
 # The description of a job that ended before it could say how the backtest
 # went (status_died in lib.sh): a signal, a failed command.

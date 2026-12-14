@@ -486,7 +486,7 @@ func TestSidebar(t *testing.T) {
 		var groups, crumbs, items []string
 		var current []string
 		for _, n := range allNodes(doc) {
-			if n.DataAtom == atom.A && nodeAttr(n.Parent.Parent.Parent, "class") == "nav-side" {
+			if n.DataAtom == atom.A && inNavSide(n) {
 				items = append(items, nodeAttr(n, "href"))
 			}
 			switch {
@@ -494,7 +494,7 @@ func TestSidebar(t *testing.T) {
 				groups = append(groups, nodeText(n))
 			case n.DataAtom == atom.Li && nodeWithin(n, atom.Ol):
 				crumbs = append(crumbs, nodeText(n))
-			case n.DataAtom == atom.A && nodeAttr(n, "aria-current") != "" && nodeAttr(n.Parent.Parent.Parent, "class") == "nav-side":
+			case n.DataAtom == atom.A && nodeAttr(n, "aria-current") != "" && inNavSide(n):
 				current = append(current, nodeText(n)+" "+nodeAttr(n, "aria-current"))
 			}
 		}
@@ -584,7 +584,7 @@ func checkPageName(t *testing.T, h http.Handler, code, page, href, english strin
 	var side, crumb, title, h1 string
 	for _, x := range allNodes(doc) {
 		switch {
-		case x.DataAtom == atom.A && nodeAttr(x, "aria-current") == "page" && nodeAttr(x.Parent.Parent.Parent, "class") == "nav-side":
+		case x.DataAtom == atom.A && nodeAttr(x, "aria-current") == "page" && inNavSide(x):
 			// Its name, without the count beside it.
 			side = strings.TrimSpace(x.FirstChild.Data)
 		case x.DataAtom == atom.Span && nodeAttr(x, "aria-current") == "page" && nodeWithin(x, atom.Ol):
@@ -782,4 +782,15 @@ func TestBarKeepsALongQueryOnce(t *testing.T) {
 	if !strings.Contains(body, `<li><a href="/rules?team=payments&amp;weeks=1&amp;zz=1">This week</a></li>`) {
 		t.Error("a short query isn't kept in the bar's choices")
 	}
+}
+
+// inNavSide is whether n is in the sidebar's nav, as a page's link is,
+// directly or inside the disclosure that holds Administration's pages.
+func inNavSide(n *html.Node) bool {
+	for p := n.Parent; p != nil; p = p.Parent {
+		if p.DataAtom == atom.Nav && nodeAttr(p, "class") == "nav-side" {
+			return true
+		}
+	}
+	return false
 }

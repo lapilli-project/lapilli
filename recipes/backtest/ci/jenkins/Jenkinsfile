@@ -1,0 +1,32 @@
+// Backtests the alert rules a pull request changes, in a multibranch
+// pipeline (GitHub, Gitea, GitLab or Bitbucket branch source):
+// recipes/backtest/ci/jenkins/README.md.
+//
+// The example is Gitea's (or Forgejo's). For GitHub: GITHUB_REPO =
+// 'example/monitoring' in place of GITEA_API and GITEA_REPO, a variable
+// GITHUB_TOKEN_FILE, and ci/backtest/github.sh.
+pipeline {
+  agent any
+  environment {
+    LAPILLI_VERSION = 'v0.76.2'
+    PATHS = 'alerts'
+    INCIDENTS = 'incidents.yaml'
+    GITEA_API = 'https://git.example.com/api/v1'
+    GITEA_REPO = 'example/monitoring'
+    PROMETHEUS_URL = 'https://prometheus.example.com'
+  }
+  stages {
+    stage('Backtest the alert rules') {
+      // A fork's pull request gets no backtest and no status. A pull
+      // request can change this file where Jenkins trusts its author:
+      // what keeps a fork out is the branch source's trust setting.
+      when { allOf { changeRequest(); expression { !env.CHANGE_FORK } } }
+      steps {
+        withCredentials([file(credentialsId: 'backtest-token', variable: 'GITEA_TOKEN_FILE')]) {
+          // Single-quoted: Groovy puts no secret in the command.
+          sh 'TARGET_BRANCH="$CHANGE_TARGET" /bin/sh ci/backtest/gitea.sh --prometheus "$PROMETHEUS_URL" --since 14d'
+        }
+      }
+    }
+  }
+}

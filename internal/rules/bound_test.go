@@ -27,7 +27,7 @@ func TestBound(t *testing.T) {
 		{"x > -3", "x", ">", -3, true, "x > 0.5"},
 		{"orders_total > 10", "orders_total", ">", 10, true, "orders_total > 0.5"},
 		{"(errors > 0.9)", "errors", ">", 0.9, true, "(errors > 0.5)"},                     // a whole in brackets
-		{"(errors > 0.9) * 2", "", "", 0, false, ""},                                       // part of a value
+		{"(errors > 0.9) * 2", "errors", ">", 0.9, true, "(errors > 0.5) * 2"},             // arithmetic over a filter
 		{"errors > bool 0.9", "", "", 0, false, ""},                                        // returns every series
 		{"errors > 0.9 and on() up", "errors", ">", 0.9, true, "errors > 0.5 and on() up"}, // a set operation
 		{"errors > 0.9 unless maintenance", "errors", ">", 0.9, true, "errors > 0.5 unless maintenance"},
@@ -390,7 +390,7 @@ func TestBoundsDecide(t *testing.T) {
 		{"errors > bool 5", false},
 		{"errors > 5 or 1 < # c\n bool up", false}, // a value, its bool behind a comment
 		{"errors > 5 or 1 < # c\n up", true},
-		{"(errors > 5) * 2", false},
+		{"(errors > 5) * 2", true},
 		{"errors > 1e-310 and x > 1", false}, // a number a float doesn't hold to the full, not among Bounds
 		{"errors > 5 and", false},
 		{"and errors > 5", false},
@@ -436,7 +436,7 @@ func TestBoundsDecide(t *testing.T) {
 		{"$A > 5 || $B < 3", true},
 		{"$A > 5 && $B", true},
 		{"$A > 5 || $B", false},
-		{"!($A > 5)", false},
+		{"!($A > 5)", true},
 		{"($A > 5) * 2 > 1", true},
 		{"$A", false},
 	} {

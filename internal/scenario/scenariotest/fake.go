@@ -18,6 +18,8 @@
 //	exit2           exits 2, saying nothing promtool says of a test
 //	nothread        exits 2 saying what Go's runtime says as a thread
 //	                can't be made (no "out of memory" in it)
+//	gcfault         exits 2 as Go's runtime faults in its GC past the
+//	                memory cap, saying nothing of memory
 //	flood           8 MiB of nothing, then SUCCESS, exit 0
 //	hog             takes 1 GiB of memory, a page at a time, then SUCCESS
 //	wait            waits for a file named release beside the link Install
@@ -144,6 +146,11 @@ func fake() int {
 	case mode == "nothread":
 		fmt.Fprintln(os.Stderr, "runtime: failed to create new OS thread (have 5 already; errno=11)")
 		fmt.Fprintln(os.Stderr, "fatal error: newosproc")
+		return 2
+	case mode == "gcfault":
+		fmt.Fprint(os.Stderr, "SIGSEGV: segmentation violation\nPC=0x4358fd m=4 sigcode=1 addr=0x0\n\n"+
+			"goroutine 0 gp=0xc000102000 m=4 mp=0xc000100008 [idle]:\n"+
+			"runtime.(*spanQueue).tryDrain(0x0?, 0x0?, 0x0?)\n\t/usr/local/go/src/runtime/mgcmark_greenteagc.go:520 +0x5d\n")
 		return 2
 	case mode == "flood":
 		line := strings.Repeat("x", 1023) + "\n"

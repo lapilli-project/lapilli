@@ -122,6 +122,24 @@ func editIn(doc *yaml.Node, lines []string, e Edit) ([]byte, bool, error) {
 		return nil, false, nil
 	}
 	root := doc.Content[0]
+	// A List (kubectl get -o yaml, or a chart's): the one item that holds
+	// the rule.
+	if k, items := value(root, "kind"), value(root, "items"); k != nil && items != nil && strings.HasSuffix(k.Value, "List") && items.Kind == yaml.SequenceNode {
+		var out []byte
+		for _, it := range items.Content {
+			edited, ok, err := editIn(&yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{it}}, lines, e)
+			switch {
+			case err != nil:
+				return nil, ok, err
+			case !ok:
+			case out != nil:
+				return nil, true, ErrNotEditable
+			default:
+				out = edited
+			}
+		}
+		return out, out != nil, nil
+	}
 	// A ConfigMap: each value of data that holds the rule, as a block of
 	// its own.
 	if value(root, "kind") != nil && value(root, "kind").Value == "ConfigMap" {
@@ -647,6 +665,23 @@ func change(doc *any, after any, e Edit) (int, error) {
 	}
 	if strings.EqualFold(str(m["type"]), azureRuleGroup) {
 		return azureChange(m, e)
+	}
+	if isList(m) {
+		items, _ := m["items"].([]any)
+		am, _ := after.(map[string]any)
+		other, _ := am["items"].([]any)
+		if len(other) != len(items) {
+			return 0, ErrNotEditable
+		}
+		n := 0
+		for i := range items {
+			done, err := change(&items[i], other[i], e)
+			if err != nil {
+				return 0, err
+			}
+			n += done
+		}
+		return n, nil
 	}
 	if m["kind"] == "ConfigMap" {
 		data, _ := m["data"].(map[string]any)

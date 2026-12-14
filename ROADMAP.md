@@ -225,7 +225,12 @@ backtest port counts. Still to do:
   changed as every other rule is: those read from its API through it, as
   Mimir's are, and the chart takes Loki's values, since 0.70
   ([docs/design/rulers.md](docs/design/rulers.md)), and those of its rule
-  files by the git path, a new rule to either, since 0.72. SQL and the other data sources stay out: a
+  files by the git path, a new rule to either, since 0.72. Grafana's rules on
+  Elasticsearch and OpenSearch are replayed by `lapilli verdict`, searched
+  through Grafana, with `--grafana-searches`
+  ([docs/design/grafanadatasources.md](docs/design/grafanadatasources.md));
+  still to do: `lapilli serve` and backtests of them, and a sampled check of
+  the replay against Grafana's own evaluation. SQL and the other data sources stay out: a
   database keeps no history of what a query returned (the design says why).
   Their rules, read with `--grafana`, are judged from Grafana's own alert
   state history instead, with no backtest
@@ -315,21 +320,24 @@ own, for a retro (`--incident`) (0.75.4,
 `lapilli serve` too, on a rule's page and an incident's, and over MCP
 ([docs/design/servequestions.md](docs/design/servequestions.md)). A Grafana
 rule's number is swept as a cross: its own `for` with each number around its
-own, and its own number with each `for`, each pair a replay of its own.
-
-- A Grafana rule swept over the whole grid, as other rules are, and a Grafana
-  condition with more than one number, which sweeps its `for` alone.
+own, and its own numbers with each `for`, each pair a replay of its own, or
+over the whole grid when asked (`--sweep-grid`, the replays counted in the
+report). A Grafana condition with more than one number has each swept around
+its own, the others held, the report naming which each row moves.
 - What a rule's firings were with no record is said of one bound, a
-  range, and comparisons joined by `and`, `or` and `unless` where they
-  decide the condition (0.70); a value beside them under `or`, or a
-  comparison under `!` or inside arithmetic, is still left unsaid.
+  range, and comparisons joined by `and`, `or` and `unless` (0.70), under
+  PromQL arithmetic, under `!` or scaled in Grafana math, and beside a value
+  under `or`: built
+  ([docs/design/serve.md](docs/design/serve.md), "With no record: which
+  conditions"). A comparison inside a function or an aggregation is still
+  left unsaid.
 - A `for` one event can't outlast is known of PromQL's counts of events
-  (`increase`, `changes`, `resets`, `rate` of a counter), in a Prometheus
-  rule or a Grafana rule's one instant query, compared as it is or reduced
-  by `last`, `max`, `min` or `mean`, and of LogQL's `count_over_time`,
-  `rate`, `bytes_over_time` and `bytes_rate` (0.70). Grafana's classic
-  conditions, a Grafana rule's range queries, and LogQL's `unwrap` are
-  still left unsaid.
+  (`increase`, `changes`, `resets`, `rate` of a counter) and of LogQL's
+  `count_over_time`, `rate`, `bytes_over_time` and `bytes_rate` (0.70), and of
+  Grafana's range queries and classic conditions joined by `and`, and LogQL's
+  `rate` and `sum_over_time` of an unwrapped label: built. Classic conditions
+  joined by `or`, and a level read from unwrapped values (`max_over_time`),
+  are left unsaid.
 - lapilli serve judges a firing by its day's record (0.72; `--record-by-week`
   keeps the week); lapilli verdict by the record at the firing's own time.
   They differ where an incident starts later in the firing's day, on
@@ -340,8 +348,9 @@ own, and its own number with each `for`, each pair a replay of its own.
   ([docs/design/samejudging.md](docs/design/samejudging.md)).
 
 - Near misses by value for a Grafana math expression joining comparisons
-  with `&&` or `||`, and for classic conditions, are built (0.25). A
-  comparison under `!`, or inside arithmetic, is still read only as a whole.
+  with `&&` or `||`, and for classic conditions, are built (0.25); so is a
+  comparison under `!`, scaled, or in brackets under PromQL arithmetic. A
+  comparison inside a function is still read only as a whole.
 - Shifts read from where on-call schedules are kept: built (0.27)
   (`--on-call`, iCalendar feeds); monthly and yearly repeats, a feed's own
   `VTIMEZONE` and Windows zone names (0.70); `RDATE`'s dates, days and
@@ -357,16 +366,29 @@ own, and its own number with each `for`, each pair a replay of its own.
   condition, Azure's Prometheus rule groups), and the others' history is
   judged through [recipes/firings](recipes/firings), one script a cloud;
   Datadog's monitors and New Relic's alert conditions the same way since
-  0.67, from their events, neither read nor replayed.
+  0.67, from their events. Datadog's metric monitors of the plain query form
+  are also read from files and replayed by `lapilli verdict --datadog`
+  ([docs/design/datadog.md](docs/design/datadog.md), step 1), and New Relic's
+  static NRQL conditions by `lapilli verdict` against New Relic's own data
+  ([docs/design/newrelic.md](docs/design/newrelic.md), step 1).
   `lapilli serve` keeps that history, copied in a source at a time, past
   what the cloud keeps ([docs/design/recorded.md](docs/design/recorded.md)),
   and checks a PromQL alarm's replay against it (0.27), the history copied
   in standing in for `ALERTS`, CloudWatch's replay put together as the
   alarm as a whole. Still to do, every cloud alike (see
   [GOVERNANCE.md](GOVERNANCE.md)):
+  - Datadog's monitors past step 1, after a real account's `--check-replay`:
+    `lapilli serve`, `--alarms` of kind datadog, the chart, pull request
+    backtests and MCP, window proposals, and holding `datadog.sh` to the same
+    list of sites.
   - Per-series history: CloudWatch keeps a contributor's moves for an alarm
     on several series (`AlarmContributorStateUpdate`), in a form its
     documentation doesn't show; OCI keeps only the alarm's.
+- New Relic, after step 1 ([docs/design/newrelic.md](docs/design/newrelic.md)):
+  `lapilli serve`, pull request backtests, `preflight`, sweeps, near misses
+  and `--room`; then `NrAiSignal` as the replay's check, and sliding windows.
+  Datadog's metric monitors replayed against its query API are a line of
+  their own.
 - Rule versions from git history are built (0.21): `--rules-history DIR`,
   written by [recipes/versions](recipes/versions) with `RENDER` for rules
   rendered from a chart, and the chart's `serve.rulesHistory`
@@ -396,8 +418,11 @@ Service for Prometheus.
   clouds' documented answers with stand-ins for the CLIs; none of them yet
   against a real account. Two things the documentation doesn't show are
   guessed both ways: the key of the Azure CLI's skip token, and how the OCI
-  CLI pages alarm history. Datadog's and New Relic's recipes, too, are
-  tested against their documentation's answers, not real accounts.
+  CLI pages alarm history. Datadog's and New Relic's recipes, and New
+  Relic's replay, too, are tested against their documentation's answers, not
+  real accounts.
+- The replay of Datadog's metric monitors (`lapilli verdict --datadog`) is
+  checked against Datadog's documentation only: no account has been read.
 
 A contributor with an account could run `lapilli verdict --check-replay`
 there, report what differs, and keep a check that does it. It also needs
@@ -482,6 +507,21 @@ Gitea and Forgejo, GitLab, Bitbucket Cloud and Azure DevOps (the chart's
   parent; another commit is refused. GitHub's merge queue is tested
   against its event as its webhook reference writes it.
 
+The recipes run on other CI runners too: templates for Jenkins, CircleCI,
+Buildkite, TeamCity, Google Cloud Build, AWS CodeBuild and Tekton, the
+runners' own variables read where they say the pull request, and serve
+taking Buildkite's and CircleCI's ID tokens
+([docs/design/runners.md](docs/design/runners.md)). Still to do there:
+
+- Identity tokens as one kind, Kubernetes', Google Cloud's and AWS's
+  together, each identity kept for the backtest alone.
+- Jenkins' ID tokens (the OIDC Provider plugin), once a real Jenkins shows
+  a folder credential's, and TeamCity's, once JetBrains documents them.
+- The recipes as a release asset, so that a job whose pipeline file a pull
+  request can't change runs scripts it can't change either.
+- Each runner's checkout, and Buildkite's and CircleCI's tokens, confirmed
+  on real accounts, with a runner's head taken where it is.
+
 ## Incidents in
 
 `internal/incident`, `internal/serve` (`POST /api/v1/incidents`)
@@ -528,6 +568,11 @@ tool is built in and none is favoured.
   machine's help and want a native speaker's review. Each language is one
   JSON file, `internal/serve/i18n/LANG.json`, and a test fails until every
   text has a translation: more are welcome.
+- A link from a notification to its firing, where whoever got it answers
+  ([docs/design/firinglinks.md](docs/design/firinglinks.md), step 1).
+  Still to do: answers kept until the firing is recorded (step 2); a
+  fingerprint in place of labels, if links' length is
+  shown to matter; keeping the recipes checked against real accounts.
 - Tasks kept in step with a tracker (0.22): a tasks token on the incidents
   port, and `recipes/trackers` for GitHub, GitLab, Jira and Linear
   ([docs/design/trackers.md](docs/design/trackers.md)); Azure Boards and
@@ -664,6 +709,12 @@ each:
    rule files too (0.72). Not offered where the design says why: Azure's
    rule groups and alert rules, OCI's alarms, a new Grafana group, a new
    rule file.
+5. A rendered rule: a `for` or a threshold written into the values a Helm
+   chart reads, or into the patch or resource Kustomize takes it from, by
+   the git path's recipes (`RENDER`)
+   ([docs/design/rendered-changes.md](docs/design/rendered-changes.md)):
+   built. Still to do: template text, adding a field Kustomize's files don't
+   write, rules generated from SLO specs.
 
 ## Not planned
 

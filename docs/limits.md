@@ -3,16 +3,26 @@
 ## Replaying and judging
 
 - Terraform is read as the JSON `terraform show -json` writes of a plan or
-  a state, never as HCL, and only its `grafana_rule_group` resources: not
+  a state, never as HCL, and only its `grafana_rule_group` resources and,
+  with `--datadog`, its `datadog_monitor` resources: not
   other resources (contact points, notification policies, folders), nor a
   rule group a plan destroys, nor a value Terraform can't know before it
   applies. A rule read from it can't be changed by a proposal: the change
   is made where the HCL is
   ([verdict.md](verdict.md#rules-kept-in-terraform)).
 
-- Queries to data sources that are neither PromQL nor LogQL (SQL,
-  Elasticsearch, InfluxDB, a cloud's own logs) can't be replayed. Read with
-  `--grafana`, such a rule is judged from what Grafana's own alert state
+- Queries to data sources that are neither PromQL nor LogQL (SQL, InfluxDB,
+  a cloud's own logs) can't be replayed, but for Grafana's rules on
+  Elasticsearch and OpenSearch, which `lapilli verdict` replays with
+  `--grafana-searches`
+  ([verdict.md](verdict.md#grafana-rules-on-elasticsearch-and-opensearch)):
+  not ES|QL, raw DSL, logs or document queries, nor more than one visible
+  metric, nor a rule that reads PromQL or LogQL beside them, nor in
+  `lapilli serve` or `--compare` yet. A Grafana that ignores each query's
+  own range in a batch is told by its answers differing from one evaluation
+  asked alone; data alike in every window can't show it, and gives the same
+  answer either way. Read with `--grafana`, a rule that
+  isn't replayed is judged from what Grafana's own alert state
   history says it fired, with no longer `for`, near misses, room or backtests,
   its labels as the history keeps them; read from files, or where the
   history can't be read or doesn't tell it apart, it is listed with the
@@ -26,6 +36,21 @@
   ruler's group runs a fraction of a
   second past a second, which the replay evaluates on: a log line written in
   that fraction is counted an evaluation later.
+- What a rule's condition doesn't settle is left unsaid rather than guessed
+  ([how-it-judges.md](how-it-judges.md)). A comparison inside a function or
+  an aggregation (`sum((x > 1))`, `abs(x > 1)`) is read only as part of a
+  value, as a function can make one series of several; and, in Grafana math,
+  one that is added to, divided into or multiplied by another value
+  (`($A > 1) + 1`, `($A > 1) * $B`), which no longer holds where the
+  comparison does, or scaled twice (`(($A > 1) * 2) * 3`), as two numbers can
+  come to 0 where one can't. Of a value beside bounds under `or` with `on` or
+  `ignoring`, nothing is said of the firings, as taking it out could let
+  through labels the rule never had. A `for` is not said to be one that one
+  event can't outlast through a `max_over_time` or `avg_over_time` of
+  unwrapped values, or classic conditions joined by `or`, or through a classic
+  condition whose reducer counts points or takes a difference, or whose query
+  is an instant and a range query at once: what such a condition reads then
+  isn't known.
 - A rule whose `for` got longer between two versions (`--rules FILE@TIME`,
   rules from git) keeps a firing alert firing: Prometheus 3.17 puts it back
   to pending when it loads the longer `for`, until it has been active that
@@ -154,9 +179,19 @@
 - `--sweep` tries other numbers only for a rule whose condition compares a
   value with one number, not 0. A Grafana rule's is tried as a cross, not
   the grid, as its `for` is in its states and each pair is a replay of its
-  own: its own `for` with each number, and its own number with each `for`,
-  at most 9 numbers and 8 `for`s, each a question to the history of its own.
-  A Grafana range's two numbers aren't swept: its `for` alone is.
+  own: its own `for` with each number, and its own numbers with each `for`,
+  at most 9 numbers and 9 `for`s (17 replays), each a question to the history
+  of its own; `--sweep-grid` tries every number with every `for`, up to 81
+  (`--sweep-changed` adds the number and the `for` before the change).
+- A Grafana condition with several numbers has each moved alone, the others
+  held: they are never moved together, and only 4 are moved (41 replays, or
+  297 with `--sweep-grid`, at most; through serve's rule page and MCP's
+  `sweep`, 50, the nearest the rule as it is, and out of time the rows judged
+  so far, the rest said as left out). A part with no number of its
+  own (`$B > $C`, one in arithmetic other than a scaling, a ref of an earlier
+  step) is held, said. Two comparisons written under `!` or a scaling aren't
+  read as a range, so a sweep can take one past the other. A Prometheus or Loki condition with more than one number sweeps
+  its `for` alone.
 - Replays see the history as it is now. `--late DUR` replays as if metrics
   arrived DUR after their time, but a delay that varies can't be read from
   history: a rule that resolved and fired again while the latest points
@@ -207,6 +242,14 @@
   alerts a notification says were muted by a hash alone, so only their own
   mute events say which.
 
+- A notification's link ([firing-links.md](firing-links.md)) finds a
+  firing by the alert's labels and start. One Lapilli's replay doesn't
+  have, or starts more than two evaluations away, isn't found, and one not
+  replayed yet isn't found until the next run; answers given before then
+  aren't kept. A link sets 1,000 of a rule's firings beside its labels at
+  most, and lists none past that. A cloud's fixed link doesn't say which of
+  an alarm's firings it is about.
+
 ## Cloud alarms and other tools
 
 - Alarms kept in a cloud's own monitoring are replayed only where they are
@@ -214,11 +257,36 @@
   PromQL condition, Azure's Prometheus rule groups). The rest are judged from
   their history, with `--firings` or copied into `lapilli serve`, and have
   no change reviews, longer `for`s, near misses or room.
-- Datadog's monitors and New Relic's alert conditions aren't read as rules
-  at all, in whatever language they are written: they are judged from their
-  history only, as a cloud's alarms that aren't PromQL are, written by
-  `recipes/firings/datadog.sh` and `newrelic.sh`. Both are checked against
-  the answers each tool's documentation shows, not against real accounts.
+- Datadog's metric monitors are replayed by `lapilli verdict --datadog`
+  alone, from files: not by `lapilli serve`, a pull request's recipe or MCP,
+  with no window proposals and no writes to Datadog. Only the plain query
+  form is replayed, and no count metric. **The replay is checked against
+  Datadog's documentation only, not against a real account**: what points an
+  evaluation reads isn't documented, so `avg` over a window is approximated,
+  as are `new_host_delay` and a value between a warning threshold and its
+  recovery coming down from Alert. Downtimes, mutes and a person resolving a
+  group aren't replayed, and a group that stops reporting while firing stays
+  firing, and the report says so: Datadog drops it from the monitor after 24
+  hours without data, or sooner for monitors with many groups, and whether
+  that sends a recovery needs a real account
+  ([cloud-alarms.md](cloud-alarms.md#datadogs-metric-monitors)).
+- New Relic's static NRQL conditions are replayed by `lapilli verdict`
+  ([verdict.md](verdict.md#new-relics-nrql-conditions)); anomaly and outlier
+  conditions, predictive thresholds, sliding windows, the queries that can't
+  be asked over the past and another account's data are listed, with why,
+  and judged from their history, written by `recipes/firings/newrelic.sh`.
+  A replay reads the data as New Relic keeps it now, by each point's own
+  time, so it isn't what New Relic evaluated when points came late. `lapilli
+  serve`, sweeps, near misses, `--room` and pull request backtests don't
+  take these conditions yet.
+- A condition's signals and incidents are held until its replay ends: at the
+  default `--max-samples` one can still hold on the order of 1 GB of firings,
+  and a lower `--max-samples` bounds it.
+- Datadog's other monitors aren't read as rules at all: they are judged from
+  their history only, as a cloud's alarms that aren't PromQL are, written by
+  `recipes/firings/datadog.sh`.
+- The recipes and New Relic's replay are checked against the answers each
+  tool's documentation shows, not against real accounts.
 - A CloudWatch PromQL alarm and a Google Cloud PromQL policy keep no series
   of what they fired: their replay is checked against their history only
   where it is copied in (or given with `--check-firings`), and CloudWatch's
@@ -268,7 +336,34 @@
   comparison, and a push to it starts no new backtest. It never backtests a
   fork's pull request, renders no rules, sets no status on a merge queue's
   group, and hasn't been run against a real account.
+- On other CI runners, pull request backtests are tested end to end on a
+  real Jenkins with the Gitea plugin alone. Buildkite, CircleCI, TeamCity,
+  Google Cloud Build, AWS CodeBuild and Tekton, Jenkins' other branch
+  sources, and Buildkite's and CircleCI's ID tokens are written from their
+  documentation and tested with stand-ins, not on real accounts. Jenkins'
+  own ID tokens, TeamCity's, and the identity tokens of a cloud's or a
+  Kubernetes cluster aren't taken by `lapilli serve`: a plain token there
+  ([docs/design/runners.md](design/runners.md)).
 - A pull request is opened only for a file in the repository that is the
   document Lapilli read. A rule file mounted from a ConfigMap whose manifest
-  is what git holds, rules rendered from a chart, and rules read back from a
-  cluster get a diff for a person instead.
+  is what git holds, rules rendered from a chart without the recipe's
+  `RENDER`, and rules read back from a cluster get a diff for a person
+  instead.
+- With `RENDER`, a `for` or a threshold alone is written for a rendered rule,
+  where its template reads it as one values key (no functions, no subchart
+  templates, no `index`), and only for a rule `lapilli serve` read as a
+  document: one read with `--loaded-rules` is for a person, and an undo of
+  such a change is too.
+- With Kustomize (`RENDER_PATCHES`), a place is written only when it alone
+  changes what is built; nothing is added (no key, no patch); a rule file
+  packed by `configMapGenerator` isn't written through the render, as its
+  name hash changes; and a file with YAML aliases, or with more than 20
+  places that write the field, isn't read.
+- Only the environments the recipe is given (`RENDER`, or `RENDER_1` and on)
+  are rendered and compared. An environment you didn't give that reads the
+  same file changes too, its rule of the same name included, without being
+  seen or listed.
+- A rule held as data in values (`toYaml`) is written only when one mapping
+  reads as it renders, and only if it writes the field itself. `dig` is
+  traced only where the chart's templates are in the repository: not in a
+  chart `RENDER` pulls, or a subchart.

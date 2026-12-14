@@ -1,0 +1,19 @@
+Lapilli sweep  CheckoutGrafanaBusy  2026-10-12 00:00 → 2026-11-02 00:00 UTC
+Numbers tried, each with the others held as they are:
+  1. $B > 0.9 as it is: 8 others, from 0.72 to 0.98
+  2. $B < 0.99 as it is: 8 others, from 0.91 to 1.18
+The grid is a cross, not every pair: the rule's own "for" with each number, the others held, and its own numbers with each "for".
+Held: $B > $B - 1, it compares with a value worked out, not with a number written there.
+Held: $B > 0.9, numbers past the range's other end aren't tried.
+Held: $B < 0.99, numbers past the range's other end aren't tried.
+Each pair is a replay of its own: 22 replays. The whole grid, every number with every "for", is 102 replays. --sweep-grid asks for it.
+Rows are chosen on the days before 2026-10-26 00:00; the last 7 days are kept apart, to see whether they hold.
+
+number     for   firings  black  no record  caught  delay  last 7: black  caught  vs now
+$B > 0.72  5m    7        2      0          5 of 5  +5m    2              1 of 1  worse
+$B > 0.76  5m    7        2      0          5 of 5  +5m    2              1 of 1  worse
+$B > 0.81  5m    7        2      0          5 of 5  +5m    2              1 of 1  worse
+–          none  3        0      0          3 of 5  +0s    1              1 of 1  same
+–          5m    3        0      0          3 of 5  +5m    1              1 of 1  same    ← the rule as it is
+
+It picks nothing. A row better on the days before that holds on the last 7 is one to try in a pull request, backtested with --compare.

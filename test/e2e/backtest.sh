@@ -27,13 +27,6 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 repo=$PWD
 
-prom=${PROMETHEUS_IMAGE:-prom/prometheus:v3.5.0@sha256:63805ebb8d2b3920190daf1cb14a60871b16fd38bed42b857a3182bc621f4996}
-gitea=gitea/gitea:28.3.0-rootless@sha256:40c5a68a0463c0940e1ae32626c8300dd0572f3558e390073ad8379ca67c0e1d
-# Which images this run was given (an override is pulled, and its digest said).
-if [ -n "${PROMETHEUS_IMAGE:-}" ]; then
-  docker pull -q "$PROMETHEUS_IMAGE" >/dev/null 2>&1 || true
-  echo "PROMETHEUS_IMAGE=$PROMETHEUS_IMAGE ($(docker image inspect --format '{{index .RepoDigests 0}}' "$PROMETHEUS_IMAGE" 2>/dev/null || true))"
-fi
 p=lapilli-e2e-bt
 
 work=$(mktemp -d)
@@ -50,77 +43,12 @@ cleanup() {
 trap cleanup EXIT
 trap 'echo "stopped at line $LINENO: $BASH_COMMAND" >&2' ERR
 
-fail=0
-check() { # what, got, want (an extended regexp)
-  if grep -qE -- "$3" <<<"$2"; then echo "ok: $1"; else echo "FAILED: $1: got $2, want $3"; fail=1; fi
-}
-until_true() { # seconds, command...: run it until it succeeds
-  local end=$(($(date +%s) + $1))
-  shift
-  until "$@" >/dev/null 2>&1; do
-    [ "$(date +%s)" -lt "$end" ] || return 1
-    sleep 2
-  done
-}
+# shellcheck source=backtest-lib.sh
+. test/e2e/backtest-lib.sh
 
 go build -o "$work/lapilli" ./cmd/lapilli
-mkdir -p "$work/secrets" "$work/prom"
-# A fetch that needs credentials fails, rather than asks for them.
-export GIT_CONFIG_GLOBAL=$work/gitconfig GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0
-printf '[user]\n\tname = Reviewer\n\temail = rev@example.com\n[init]\n\tdefaultBranch = main\n[commit]\n\tgpgsign = false\n' >"$GIT_CONFIG_GLOBAL"
-
-docker network create "$p" >/dev/null
-docker run -d --name "$p-gitea" --network "$p" -p 127.0.0.1::3000 \
-  -e GITEA__security__INSTALL_LOCK=true -e GITEA__database__DB_TYPE=sqlite3 \
-  -e GITEA__service__DISABLE_REGISTRATION=true "$gitea" >/dev/null
-# Prometheus scrapes itself every 2s: a minute of history is enough.
-printf 'global: {scrape_interval: 2s}\nscrape_configs:\n  - job_name: prometheus\n    static_configs: [{targets: ["localhost:9090"]}]\n' >"$work/prom/prometheus.yml"
-docker run -d --name "$p-prom" --network "$p" -p 127.0.0.1::9090 \
-  -v "$work/prom/prometheus.yml:/etc/prometheus/prometheus.yml:ro" "$prom" --config.file=/etc/prometheus/prometheus.yml >/dev/null
-gt=http://$(docker port "$p-gitea" 3000/tcp | head -1)
-pu=http://$(docker port "$p-prom" 9090/tcp | head -1)
-until_true 120 curl -sf "$gt/api/v1/version"
-until_true 60 curl -sf "$pu/-/ready"
-started=$(date +%s)
-
-# The repository is a reviewer's; a bot comments on its pull requests, and
-# its token (write:issue, read:user) is the recipe's.
-for u in reviewer lapilli-bot victim; do
-  docker exec "$p-gitea" gitea admin user create --username "$u" --password "e2e-$u-pass-123" \
-    --email "$u@example.com" --must-change-password=false >/dev/null
-done
-docker exec "$p-gitea" gitea admin user generate-access-token --username reviewer --token-name r \
-  --scopes write:repository,write:issue,write:user --raw | tail -1 >"$work/secrets/rev"
-docker exec "$p-gitea" gitea admin user generate-access-token --username lapilli-bot --token-name b \
-  --scopes write:issue,read:repository,read:user --raw | tail -1 >"$work/secrets/bot"
-docker exec "$p-gitea" gitea admin user generate-access-token --username victim --token-name v \
-  --scopes read:notification,read:user --raw | tail -1 >"$work/secrets/victim"
-rev=$(cat "$work/secrets/rev")
-gapi() { curl -sf -H "Authorization: token $rev" -H 'Content-Type: application/json' "$@"; }
-gapi -X POST "$gt/api/v1/user/repos" -d '{"name":"monitoring","default_branch":"main","private":true}' >/dev/null
-gapi -X PUT "$gt/api/v1/repos/reviewer/monitoring/collaborators/lapilli-bot" -d '{"permission":"read"}' >/dev/null
-gapi -X PUT "$gt/api/v1/repos/reviewer/monitoring/collaborators/victim" -d '{"permission":"read"}' >/dev/null
-gapi -X POST "$gt/api/v1/repos/reviewer/monitoring/issues" -d '{"title":"An issue a path could reference"}' >/dev/null
-
-rules() { # for, and more rules
-  cat <<EOF
-groups:
-  - name: shop
-    rules:
-      # Fires all the time here: a scrape always takes some time.
-      - alert: ScrapeSlow
-        expr: scrape_duration_seconds{job="prometheus"} > 0.000001
-        for: $1
-        labels:
-          severity: page
-      - alert: TargetDown
-        expr: up == 0
-        for: 5m
-        labels:
-          severity: page
-$2
-EOF
-}
+servers
+accounts
 mkdir -p "$work/seed/alerts"
 rules 20s "" >"$work/seed/alerts/shop.yaml"
 printf 'rules\n' >"$work/seed/README.md"
@@ -155,7 +83,6 @@ backtest() {
     LAPILLI="$work/lapilli" PATHS=alerts TARGET_BRANCH=main "$@" \
     sh "$repo/recipes/backtest/gitea.sh" --prometheus "$pu" --since "$(($(date +%s) - started + 5))s" --step 5s --tz UTC)
 }
-comments() { gapi "$gt/api/v1/repos/reviewer/monitoring/issues/$1/comments"; }
 
 # A minute of history, for ScrapeSlow's 20s to fire in.
 sleep 60

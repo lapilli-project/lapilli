@@ -107,7 +107,7 @@ func TestDatadogRecipe(t *testing.T) {
 
 // nrqlQuery is the query newrelic.sh asks NerdGraph, and the millisecond
 // it pages from.
-var nrqlQuery = regexp.MustCompile(`^\{ actor \{ account\(id: 1234567\) \{ nrql\(query: "SELECT \* FROM NrAiIncident WHERE event IN \('open', 'close'\) SINCE ([0-9]+) UNTIL ([0-9]+) ORDER BY timestamp ASC LIMIT 1000"\) \{ results \} \} \} \}$`)
+var nrqlQuery = regexp.MustCompile(`^\{ actor \{ account\(id: 1234567\) \{ nrql\(query: "SELECT \* FROM NrAiIncident WHERE event IN \('open', 'close', 'Open', 'Close'\) SINCE ([0-9]+) UNTIL ([0-9]+) ORDER BY timestamp ASC LIMIT 1000"\) \{ results \} \} \} \}$`)
 
 // nerdGraph stands in for NerdGraph, answering each query with page, the
 // results by the millisecond asked from.
@@ -198,6 +198,28 @@ func TestNewRelicRecipe(t *testing.T) {
 			Start: ts("2026-11-07T23:59:59.9Z")})
 }
 
+// TestNewRelicRecipeEventSpellings: event written Open and Close, as
+// NrAiIncident's attribute reference has it, and open and close, are read
+// alike.
+func TestNewRelicRecipeEventSpellings(t *testing.T) {
+	needTools(t)
+	srv := nerdGraph(t, func(string) []any {
+		return []any{
+			map[string]any{"incidentId": "a", "event": "Open", "timestamp": 1793589000000, "conditionName": "c"},
+			map[string]any{"incidentId": "a", "event": "Close", "timestamp": 1793589600000},
+			map[string]any{"incidentId": "b", "event": "open", "timestamp": 1793592600000, "conditionName": "c"},
+			map[string]any{"incidentId": "b", "event": "close", "timestamp": 1793593200000},
+		}
+	})
+	defer srv.Close()
+	keys := keyFiles(t, "NRAK-TEST")
+	got := runRecipe(t, "newrelic.sh", "NEW_RELIC_API="+srv.URL+"/graphql", "NEW_RELIC_API_KEY_FILE="+keys[0],
+		"NEW_RELIC_ACCOUNT_ID=1234567", "SINCE=2026-11-01T00:00:00Z", "UNTIL=2026-11-08T00:00:00Z")
+	wantFirings(t, got,
+		Firing{Rule: "c", Labels: map[string]string{}, Start: ts("2026-11-02T03:10:00Z"), End: ts("2026-11-02T03:20:00Z")},
+		Firing{Rule: "c", Labels: map[string]string{}, Start: ts("2026-11-02T04:10:00Z"), End: ts("2026-11-02T04:20:00Z")})
+}
+
 // TestVendorRecipesFailLoudly: an answer that is refused, or that can't be
 // read, or might hold part of the history only, stops a recipe with
 // nothing written, and what it says on stderr holds no key.
@@ -250,6 +272,7 @@ func TestVendorRecipesFailLoudly(t *testing.T) {
 		{"one millisecond", "newrelic.sh", 200, full(1793487600000), nr, "more than 1000 events in one millisecond"},
 		{"pages", "newrelic.sh", 200, full(1793589000000), append([]string{"MAX_PAGES=1"}, nr...), "more than 1 pages"},
 		{"seconds", "newrelic.sh", 200, nrql(row(1793589000)), nr, "no time in milliseconds"},
+		{"an event that isn't a word", "newrelic.sh", 200, nrql(map[string]any{"incidentId": "a", "event": 5, "timestamp": 1793589000000}), nr, "an event that isn't NrAiIncident's"},
 		{"escapes", "newrelic.sh", 200, nrql(map[string]any{"incidentId": "\u001b]0;owned\u0007", "event": "open", "timestamp": 1793589000000,
 			"openTime": "soon", "conditionName": "c"}), nr, `incident "\u001b]0;owned\u0007": its openTime is no time`},
 	} {

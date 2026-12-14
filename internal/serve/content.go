@@ -661,8 +661,8 @@ func (s *Server) checkContent(ctx context.Context, rs []rules.Rule, scrape conte
 		// and only of one found so.
 		var outlasts *verdict.Outlast
 		if slices.ContainsFunc(fs[i], func(f content.Finding) bool { return f.Check == content.ForOutlasts }) {
-			if w, ok := r.ForOutlasts(); ok {
-				outlasts = &verdict.Outlast{For: r.For, Window: w}
+			if h, ok := r.ForOutlasts(); ok {
+				outlasts = &verdict.Outlast{For: r.For, Window: h.Longest, Query: h.Queried}
 			}
 		}
 		for _, f := range fs[i] {

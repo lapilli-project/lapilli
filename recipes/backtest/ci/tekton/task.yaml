@@ -1,0 +1,71 @@
+# Backtests the alert rules a pull request on GitHub changes, as a Tekton
+# Task: recipes/backtest/ci/tekton/README.md. Tekton knows no pull request:
+# Pipelines-as-Code or a TriggerBinding gives the params. They reach the
+# script as environment variables, never written into it.
+apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: lapilli-backtest
+spec:
+  params:
+    - name: pr
+      type: string
+    - name: target-branch
+      type: string
+    - name: head
+      type: string
+      default: ""
+    - name: status
+      type: string
+      default: "false"
+    - name: repository
+      type: string
+      description: the GitHub repository, such as example/monitoring
+    - name: prometheus-url
+      type: string
+  workspaces:
+    - name: source
+      description: the clone of the pull request, with all of its history
+  volumes:
+    - name: token
+      secret:
+        secretName: backtest-token
+  steps:
+    - name: backtest
+      image: alpine:3.20
+      workingDir: $(workspaces.source.path)
+      volumeMounts:
+        - name: token
+          mountPath: /var/run/backtest
+          readOnly: true
+      env:
+        - name: PR
+          value: $(params.pr)
+        - name: TARGET_BRANCH
+          value: $(params.target-branch)
+        - name: HEAD_COMMIT
+          value: $(params.head)
+        - name: STATUS_ASKED
+          value: $(params.status)
+        - name: GITHUB_REPO
+          value: $(params.repository)
+        - name: PROMETHEUS_URL
+          value: $(params.prometheus-url)
+        - name: GITHUB_TOKEN_FILE
+          value: /var/run/backtest/token
+        - name: LAPILLI_VERSION
+          value: v0.76.2
+        - name: PATHS
+          value: alerts
+        - name: INCIDENTS
+          value: incidents.yaml
+      script: |
+        #!/bin/sh
+        set -eu
+        apk add --no-cache git curl jq >/dev/null
+        # The clone's task runs as another user than this step.
+        git config --global --add safe.directory "$PWD"
+        if [ "$STATUS_ASKED" = true ]; then
+          export STATUS=true STATUS_SHA="$HEAD_COMMIT"
+        fi
+        /bin/sh ci/backtest/github.sh --prometheus "$PROMETHEUS_URL" --since 14d

@@ -83,10 +83,12 @@ func (b Bound) Lowers() bool { return b.Above() != b.Unless }
 //   - in a Prometheus rule's expression, a comparison of an expression with
 //     a number, without bool, outside brackets; of a set operation (and, or,
 //     unless), each operand's, and so on down, whole operands in brackets
-//     too;
+//     too; and of an operand in brackets under arithmetic ((a > 1) * 100),
+//     which returns series only where those inside let it;
 //   - a Grafana rule decided by a threshold: its one number, or a range's
 //     two; or by a math expression that compares an expression with a
-//     number.
+//     number, under ! (as what it holds by) or scaled or not
+//     (sse.Comparisons).
 //
 // A number past what a float holds to the full is none: there is no share
 // of it to come within.
@@ -95,7 +97,15 @@ func (r Rule) Bounds() []Bound {
 		return nil
 	}
 	var out []Bound
-	if r.Graph == nil {
+	if m := r.Monitor; m != nil {
+		// The threshold a firing starts at: critical alone, when there is a
+		// warning, changes no firing.
+		v, _ := m.Start()
+		switch m.Query.Op {
+		case ">", ">=", "<", "<=":
+			out = append(out, Bound{Op: m.Query.Op, Value: v, Values: true})
+		}
+	} else if r.Graph == nil {
 		cs := comparisons(r.Expr)
 		for i, c := range cs {
 			b := Bound{Op: c.op, Value: c.n, At: i, Unless: c.unless, Values: c.values}
@@ -118,7 +128,7 @@ func (r Rule) Bounds() []Bound {
 		case st.Math != nil:
 			// A comparison that is the whole condition is one of its own;
 			// any other is named by what it compares.
-			_, _, _, whole := sse.Compared(st.Math)
+			whole := sse.Whole(st.Math)
 			for i, c := range sse.Comparisons(st.Math) {
 				b := Bound{Op: c.Op, Value: c.N, At: i, Values: true}
 				if !whole {
@@ -141,8 +151,9 @@ func (r Rule) Bounds() []Bound {
 //
 //   - in PromQL, a comparison with a number; of and, one side so at least,
 //     as the other only holds it back; of unless, its left; of or, both, as
-//     either fires it alone; in brackets, as without. Another value under
-//     or, or alone, decides it whatever the numbers;
+//     either fires it alone; of arithmetic, an operand in brackets so, as
+//     the result has no series it hasn't; in brackets, as without. Another
+//     value under or, or alone, decides it whatever the numbers;
 //   - in Grafana, a threshold, of one number or a range; a math expression
 //     as sse.Decided reads it; classic conditions of which every one
 //     compares above or below a number or within or outside a range.
@@ -156,6 +167,9 @@ func (r Rule) BoundsDecide() bool {
 	bs := r.Bounds()
 	if len(bs) == 0 {
 		return false
+	}
+	if r.Monitor != nil {
+		return true
 	}
 	if r.Graph == nil {
 		// Of LogQL, a comment Loki reads that PromQL doesn't (// and /* */)
@@ -198,6 +212,12 @@ func (r Rule) BoundsDecide() bool {
 // that (x) > 1 and x < 5 compare one value; of a Grafana rule, Of, which
 // is written out afresh. "" for a bound not of the rule's.
 func (r Rule) Compares(b Bound) string {
+	if m := r.Monitor; m != nil {
+		if _, warning := m.Start(); warning {
+			return "warning"
+		}
+		return "critical"
+	}
 	if r.Graph != nil {
 		return b.Of
 	}
@@ -206,6 +226,56 @@ func (r Rule) Compares(b Bound) string {
 		return ""
 	}
 	return strings.Join(strings.Fields(unwrap(cs[b.At].value)), " ")
+}
+
+// ByBounds is the rule as it holds by its Bounds alone, for a replay with
+// each set further to tell which of its firings held by them: a value that
+// would hold it, or a part of it, whatever the numbers there, beside them
+// under or, is taken out, and a Grafana math comparison holds only for a
+// number (sse.Narrowed). It holds for no alert the rule doesn't. stood are
+// the bounds (Bound.At) such a value can stand in for. ok is false when no
+// bound holds the rule, or that can't be told.
+func (r Rule) ByBounds() (out Rule, stood []int, ok bool) {
+	if r.Graph != nil && r.BoundsDecide() && r.Graph.Steps[r.Graph.Cond].Math == nil {
+		return r, nil, true
+	}
+	bs := r.Bounds()
+	if len(bs) == 0 {
+		return r, nil, false
+	}
+	out = r
+	if r.Graph == nil {
+		cs := comparisons(r.Expr)
+		if r.Logs != "" && !plainLogQL(r.Expr) || len(r.Expr) > maxExpr || len(cs) != len(bs) {
+			return r, nil, false
+		}
+		n := narrowing{}
+		expr, _, ok := n.narrowed(r.Expr, 0, 0)
+		if !ok || n.refused {
+			return r, nil, false
+		}
+		out.Expr = expr
+		for _, b := range bs {
+			at := cs[b.At].at
+			if slices.ContainsFunc(n.stood, func(s [2]int) bool { return s[0] <= at && at < s[1] }) {
+				stood = append(stood, b.At)
+			}
+		}
+		return out, stood, true
+	}
+	st, has := r.Graph.Steps[r.Graph.Cond]
+	if !has || st.Math == nil || len(sse.Comparisons(st.Math)) != len(bs) {
+		return r, nil, false
+	}
+	e, stood, ok := sse.Narrowed(st.Math)
+	if !ok {
+		return r, nil, false
+	}
+	g := *r.Graph
+	g.Steps = maps.Clone(g.Steps)
+	g.Steps[g.Cond] = Step{Math: e}
+	out.Graph = &g
+	return out, stood, true
 }
 
 // decides is BoundsDecide of a PromQL expression, as operands reads it.
@@ -223,8 +293,10 @@ func decides(expr string, depth int) bool {
 		return false
 	}
 	if len(ops) == 0 {
-		_, ok := compared(expr)
-		return ok
+		if _, ok := compared(expr); ok {
+			return true
+		}
+		return slices.ContainsFunc(groups(expr), func(g group) bool { return decides(expr[g.lo:g.hi], depth+1) })
 	}
 	// or binds least: each of its operands decides it.
 	if slices.ContainsFunc(ops, func(o setOp) bool { return o.word == "or" }) {
@@ -321,6 +393,8 @@ func (r Rule) ValueOf(b Bound) (Rule, bool) {
 		return Rule{}, false
 	}
 	if r.Graph == nil {
+		// A monitor's too: its values are asked of the history whatever its
+		// number.
 		return r.WithBound(b, b.Furthest()), true
 	}
 	value := r
@@ -379,6 +453,9 @@ func (r Rule) WithBound(b Bound, v float64) Rule {
 	}
 	n := strconv.FormatFloat(v, 'g', -1, 64)
 	out := r
+	if r.Monitor != nil {
+		return r.withMonitorStart(v)
+	}
 	if r.Graph == nil {
 		c := comparisons(r.Expr)[b.At]
 		// A number written up against a word, as in and+5, stays apart from
@@ -394,27 +471,7 @@ func (r Rule) WithBound(b Bound, v float64) Rule {
 	}
 	g := *r.Graph
 	g.Steps = maps.Clone(r.Graph.Steps)
-	st := g.Steps[g.Cond]
-	switch {
-	case st.Threshold != nil:
-		t := *st.Threshold
-		if b.At == 1 {
-			t.B = v
-		} else {
-			t.A = v
-		}
-		st.Threshold = &t
-	case st.Classic != nil:
-		cond, i, _ := st.Classic.param(b.At)
-		c := *st.Classic
-		c.Conds = slices.Clone(c.Conds)
-		c.Conds[cond].Params = slices.Clone(c.Conds[cond].Params)
-		c.Conds[cond].Params[i] = v
-		st.Classic = &c
-	default:
-		st.Math = sse.SetNumber(st.Math, b.At, v)
-	}
-	g.Steps[g.Cond] = st
+	g.Steps[g.Cond] = numberSet(g.Steps[g.Cond], b.At, v)
 	out.Graph = &g
 	// Grafana starts a rule's alerts afresh when it changes; a version with
 	// the new number is another rule.
@@ -483,27 +540,30 @@ func ReadExpr(expr string) error {
 
 // comparisons are a PromQL expression's comparisons with a number: its
 // own, when it is one, or else each operand's of a set operation, and so on
-// down, so far. A comparison in brackets otherwise is part of a value.
+// down, so far; and those of an operand in brackets under arithmetic, after
+// all the others, which keep the places they had before these were read. A
+// comparison in brackets otherwise is part of a value.
 func comparisons(expr string) []comparison {
 	if len(expr) > maxExpr {
 		return nil
 	}
-	var out []comparison
-	operands(expr, 0, 0, false, true, false, &out)
-	return out
+	var out, inside []comparison
+	operands(expr, 0, 0, false, true, false, &out, &inside)
+	return append(out, inside...)
 }
 
 // operands adds the comparisons of expr, which starts at off in the whole
-// expression; unless says it is on the right of unless, values that the
-// whole returns its values, and part that it is an operand.
-func operands(expr string, off, depth int, unless, values, part bool, out *[]comparison) {
+// expression, to out, and those under arithmetic to inside; unless says it
+// is on the right of unless, values that the whole returns its values, and
+// part that it is an operand.
+func operands(expr string, off, depth int, unless, values, part bool, out, inside *[]comparison) {
 	lo, hi, ok := trimmed(expr)
 	if !ok || lo >= hi || depth > maxDepth {
 		return
 	}
 	depth++
 	if expr[lo] == '(' && closing(expr, lo) == hi-1 {
-		operands(expr[lo+1:hi-1], off+lo+1, depth, unless, values, part, out)
+		operands(expr[lo+1:hi-1], off+lo+1, depth, unless, values, part, out, inside)
 		return
 	}
 	ops, ok := setOps(expr)
@@ -514,6 +574,11 @@ func operands(expr string, off, depth int, unless, values, part bool, out *[]com
 		if c, ok := compared(expr); ok {
 			c.at, c.end, c.unless, c.values, c.part = c.at+off, c.end+off, unless, values, part
 			*out = append(*out, c)
+			return
+		}
+		for _, g := range groups(expr) {
+			// What the arithmetic returns aren't the values compared.
+			operands(expr[g.lo:g.hi], off+g.lo, depth, unless, false, true, inside, inside)
 		}
 		return
 	}
@@ -522,20 +587,20 @@ func operands(expr string, off, depth int, unless, values, part bool, out *[]com
 		start := 0
 		for _, o := range ops {
 			if o.word == "or" {
-				operands(expr[start:o.at], off+start, depth, unless, false, true, out)
+				operands(expr[start:o.at], off+start, depth, unless, false, true, out, inside)
 				start = o.end
 			}
 		}
-		operands(expr[start:], off+start, depth, unless, false, true, out)
+		operands(expr[start:], off+start, depth, unless, false, true, out, inside)
 		return
 	}
 	// and and unless return the values of their left.
 	start, against := 0, unless
 	for i, o := range ops {
-		operands(expr[start:o.at], off+start, depth, against, values && i == 0, true, out)
+		operands(expr[start:o.at], off+start, depth, against, values && i == 0, true, out, inside)
 		start, against = o.end, unless != (o.word == "unless")
 	}
-	operands(expr[start:], off+start, depth, against, false, true, out)
+	operands(expr[start:], off+start, depth, against, false, true, out, inside)
 }
 
 // exprRead, when set, is told how many bytes of an expression each walk
@@ -966,7 +1031,13 @@ const sweepMost = 4
 // the furthest included, and up to four on the other side, as far in the
 // same steps; from the one that holds most to the one that holds least,
 // each once and each a finite number. Nil for a bound whose number is 0.
-func (b Bound) Sweep() []float64 {
+func (b Bound) Sweep() []float64 { return b.SweepWithin(math.Inf(-1), math.Inf(1)) }
+
+// SweepWithin is Sweep of the numbers above lo and below hi, b's own
+// whatever they are: on a side where a limit leaves fewer steps than b's
+// Steps, the picks are spread over those left, so that the numbers next to
+// the limit are tried.
+func (b Bound) SweepWithin(lo, hi float64) []float64 {
 	if b.Value == 0 {
 		return nil
 	}
@@ -974,17 +1045,27 @@ func (b Bound) Sweep() []float64 {
 	n := len(steps)
 	at, x := b.grid(b.Value)
 	out := []float64{b.Value}
-	m := min(sweepMost, n)
-	for i := 1; i <= m; i++ {
-		// The i-th of m evenly spread picks of the n steps, the last of
-		// them the furthest; the other side goes as many steps the other
-		// way, from the first round number past b's own.
-		j := (i*n+m-1)/m - 1
-		out = append(out, steps[j])
+	// Each side's numbers j steps from b's own: the side that holds more is
+	// its Steps, and the other goes as many steps the other way, from the
+	// first round number past b's own.
+	more := func(j int) float64 { return steps[j] }
+	less := func(j int) float64 {
 		if b.Lowers() {
-			out = append(out, at(math.Floor(x)+1+float64(j)))
-		} else {
-			out = append(out, at(math.Ceil(x)-1-float64(j)))
+			return at(math.Floor(x) + 1 + float64(j))
+		}
+		return at(math.Ceil(x) - 1 - float64(j))
+	}
+	for _, side := range []func(int) float64{more, less} {
+		var in []float64
+		for j := range n {
+			if v := side(j); v > lo && v < hi {
+				in = append(in, v)
+			}
+		}
+		// The i-th of m evenly spread picks, the last of them the furthest.
+		m := min(sweepMost, len(in))
+		for i := 1; i <= m; i++ {
+			out = append(out, in[(i*len(in)+m-1)/m-1])
 		}
 	}
 	// Past the largest number a float holds the round numbers are infinite or
@@ -1022,4 +1103,131 @@ func (b Bound) grid(v float64) (at func(k float64) float64, x float64) {
 func wholeComparison(e sse.Expr) bool {
 	_, _, _, ok := sse.Compared(e)
 	return ok
+}
+
+// numberSet is a Grafana condition's step with its number at set to v.
+func numberSet(st Step, at int, v float64) Step {
+	switch {
+	case st.Threshold != nil:
+		t := *st.Threshold
+		if at == 1 {
+			t.B = v
+		} else {
+			t.A = v
+		}
+		st.Threshold = &t
+	case st.Classic != nil:
+		cond, i, ok := st.Classic.param(at)
+		if !ok {
+			return st
+		}
+		c := *st.Classic
+		c.Conds = slices.Clone(c.Conds)
+		c.Conds[cond].Params = slices.Clone(c.Conds[cond].Params)
+		c.Conds[cond].Params[i] = v
+		st.Classic = &c
+	default:
+		st.Math = sse.SetNumber(st.Math, at, v)
+	}
+	return st
+}
+
+// WithNumbers is a Grafana rule with several of its condition's numbers set
+// at once, by their At: one at a time, a classic condition's range would
+// change which end is which on the way. The rule itself when it isn't one
+// with a condition; its identity (Digest) is left as it is, as the rule it
+// gives is only set beside another (SameGraph).
+func (r Rule) WithNumbers(values map[int]float64) Rule {
+	if r.Graph == nil {
+		return r
+	}
+	st, ok := r.Graph.Steps[r.Graph.Cond]
+	if !ok {
+		return r
+	}
+	for _, at := range slices.Sorted(maps.Keys(values)) {
+		st = numberSet(st, at, values[at])
+	}
+	g := *r.Graph
+	g.Steps = maps.Clone(g.Steps)
+	g.Steps[g.Cond] = st
+	r.Graph = &g
+	return r
+}
+
+// BoundOf is what a Grafana rule's bound b compares, as a person reads it: a
+// threshold's input ($B), a math expression's side (abs($A)), a classic
+// condition's reducer and query (avg(A)).
+func (r Rule) BoundOf(b Bound) string {
+	if b.Of != "" || r.Graph == nil {
+		return b.Of
+	}
+	st := r.Graph.Steps[r.Graph.Cond]
+	switch {
+	case st.Threshold != nil:
+		return "$" + short(st.Threshold.Input)
+	case st.Math != nil:
+		if cs := sse.Comparisons(st.Math); b.At >= 0 && b.At < len(cs) {
+			return short(sse.Format(cs[b.At].Value))
+		}
+	}
+	return ""
+}
+
+// Ends are the other ends of the range b, one of a Grafana rule's Bounds, is
+// an end of, and whether b is the lower: a threshold's or a classic
+// condition's range, or, of a math condition, comparisons of one value that
+// && or || join into a range. None when b isn't an end of one.
+func (r Rule) Ends(b Bound) (others []float64, lower bool) {
+	if b.Rest != nil {
+		return []float64{b.Rest.Value}, b.Above() != b.Either
+	}
+	if r.Graph == nil {
+		return nil, false
+	}
+	if st := r.Graph.Steps[r.Graph.Cond]; st.Math != nil {
+		e := sse.RangeEnds(st.Math)[b.At]
+		return e.Others, e.Lower
+	}
+	return nil, false
+}
+
+// Why a part of a Grafana rule's condition isn't a number a sweep moves.
+const (
+	HeldWorkedOut = "it compares with a value worked out, not with a number written there"
+	HeldEarlier   = "its numbers are in an earlier step, which the condition reads"
+	HeldInside    = "it is inside arithmetic, where its number can't be moved alone"
+)
+
+// A Held is a part of a Grafana rule's math condition with no number a sweep
+// can move alone, and why.
+type Held struct{ Of, Why string }
+
+// Held are the parts of a math condition joined by && and || that have no
+// number of their own to move: a comparison with a value worked out, one
+// inside arithmetic Comparisons doesn't read through, or a ref of an earlier
+// step that compares.
+func (r Rule) Held() []Held {
+	if r.Graph == nil || r.Unsupported != "" {
+		return nil
+	}
+	st, ok := r.Graph.Steps[r.Graph.Cond]
+	if !ok || st.Math == nil {
+		return nil
+	}
+	var out []Held
+	other, refs := sse.Unmoved(st.Math)
+	for _, ref := range refs {
+		if s, ok := r.Graph.Steps[ref]; ok && (s.Threshold != nil || s.Classic != nil || s.Math != nil && sse.Compares(s.Math)) {
+			out = append(out, Held{"$" + short(ref), HeldEarlier})
+		}
+	}
+	for _, o := range other {
+		why := HeldWorkedOut
+		if o.Inside {
+			why = HeldInside
+		}
+		out = append(out, Held{short(sse.Format(o.Expr)), why})
+	}
+	return out
 }

@@ -60,9 +60,13 @@ fired, and retiring it isn't proposed.
 
 ## Other monitoring tools
 
-Datadog's monitors and New Relic's alert conditions aren't read as rules,
-so they are neither replayed nor listed; what they fired is judged the same
-way, from two more scripts in [recipes/firings](../recipes/firings):
+Datadog's metric monitors can be replayed
+([below](#datadogs-metric-monitors)), and so can New Relic's static NRQL
+conditions, by `lapilli verdict`, the rest of its conditions listed
+([verdict.md](verdict.md#new-relics-nrql-conditions)). Datadog's other
+monitors aren't read as rules, so they are neither replayed nor listed. What
+any of them fired is judged the same way, from two more scripts in
+[recipes/firings](../recipes/firings):
 
 | Tool | Script | Its history |
 |---|---|---|
@@ -76,3 +80,57 @@ condition's ID as `alarm_id`. Both read their keys from files and are
 copied into `lapilli serve` by `put.sh`, as the clouds' are. They are
 checked against the answers each tool's documentation shows, not against
 real accounts; the scripts' README says what that leaves unknown.
+
+## Datadog's metric monitors
+
+`lapilli verdict --datadog URL` reads the metric monitors among `--rules`,
+given as Datadog's monitor API answers them (one monitor, or the list) or as
+the `datadog_monitor` resources of Terraform's JSON, and replays them against
+Datadog's metric history. Without `--datadog` they aren't read, and nothing is
+asked of Datadog.
+
+```sh
+lapilli verdict --datadog https://api.datadoghq.com \
+  --datadog-api-key-file dd-api-key --datadog-app-key-file dd-app-key \
+  --rules monitors.json --incidents incidents.yaml --since 28d
+```
+
+The URL is one of Datadog's sites (`datadoghq.com`, `us3.`, `us5.`,
+`datadoghq.eu`, `ap1.`, `ap2.`, `uk1.`, `ddog-gov.com`, `us2.ddog-gov.com`,
+each as `https://api.SITE`); keys are sent nowhere else, and read from files
+only. The application key needs `metrics_read` and `timeseries_query`.
+Datadog keeps metrics 15 months. A run says before it asks anything how many
+requests its replays make, their metrics' types included; the steps after them,
+such as near misses, what fired with no record and `--room`, replay the period
+again and ask as many again or more (`--extras-timeout 0` skips them, where the
+run takes it). A rate limit of Datadog's that would hold a request more than
+five minutes fails that rule, saying so. At the default `--datadog-max-rate` of 600 an hour, 50
+monitors of different queries over 28 days are some 1,450 requests, about two
+and a half hours, so give `--timeout` that much; monitors of one query share
+their requests. `--max-samples` counts a monitor's groups as well as their
+points. `lapilli serve` takes no `--datadog` yet, so `--yield-on-429`, its
+flag, has nothing of Datadog's to yield to.
+
+What is replayed is the plain form
+`time_aggr(last_N):space_aggr:metric{tags} [by {keys}] operator number`, with
+`avg`, `sum`, `min` or `max`. Arithmetic, formulas, `change`, anomaly,
+outlier and forecast monitors, percentiles, `.rollup()`, `.as_count()` and
+`.as_rate()`, count metrics, composite and SLO monitors and drafts are listed
+with why, not replayed.
+
+A firing is a group at Warn or Alert until OK, as `datadog.sh` counts it, so
+`--check-replay --check-firings` sets the two beside each other, tied by the
+monitor's ID. `--sweep` and near misses try the threshold a firing starts at
+(`warning` when there is one), `--room` says how far that threshold could move
+and still catch, `--compare` backtests an edit, and there are no longer `for`s:
+a monitor has none. So a sweep is the threshold alone, and `--sweep-grid` adds nothing to
+it: every number is already tried. `lapilli serve` doesn't read monitors, so
+its rule page and MCP don't sweep them.
+
+**This is checked against Datadog's documentation only, not a real account.**
+The report says, of the monitors replayed, what is approximated: the points a
+window holds (Datadog doesn't document what its evaluation reads, and its
+examples count both ends of a window where a replay counts its intervals), the
+`avg` of them, `new_host_delay`, recovery between two recovery thresholds.
+`--check-replay` against your own monitors' events is how to learn how far
+that goes for them. [docs/design/datadog.md](design/datadog.md) has the rest.

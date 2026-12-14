@@ -29,9 +29,11 @@ type turns struct {
 	due   map[string]int64
 	round map[string]int64
 	// clock is the time a round's shares are counted by, time.Now but in
-	// tests, which count them without the machine's speed in them: the
-	// contexts the asks have still end by the real time.
+	// tests, which count them without the machine's speed in them.
 	clock func() time.Time
+	// within bounds an ask by its share, context.WithTimeout but in tests,
+	// which end a hung ask when they say so, not by the real time.
+	within func(context.Context, time.Duration) (context.Context, context.CancelFunc)
 }
 
 // now is the clock the shares, and the time each piece of a read took, are
@@ -144,6 +146,10 @@ func (s *Server) inTurn(parent context.Context, kind string, asks []turnAsk, sto
 	tu.Unlock()
 
 	clock := tu.now()
+	within := tu.within
+	if within == nil {
+		within = context.WithTimeout
+	}
 	until := func(t time.Time) time.Duration { return t.Sub(clock()) }
 	deadline := clock().Add(s.cfg.Timeout)
 	stopped := false
@@ -162,7 +168,7 @@ func (s *Server) inTurn(parent context.Context, kind string, asks []turnAsk, sto
 			// took before: what hung may answer now.
 			errs[i] = errNoTurn
 		default:
-			ctx, cancel := context.WithTimeout(parent, share)
+			ctx, cancel := within(parent, share)
 			start := clock()
 			a.took = 0
 			errs[i] = a.ask(ctx)

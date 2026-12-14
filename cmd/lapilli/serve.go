@@ -1606,6 +1606,9 @@ func readServeWith(rn *flagNames, args []string, secretsLater, trustSaid bool) (
 	if !timeoutSet {
 		f.timeout = 50 * time.Minute
 	}
+	if f.grafanaSearches > 0 && !trustSaid {
+		return serveSetup{}, errors.New("lapilli serve doesn't take --grafana-searches yet")
+	}
 	cfg.RulesPath = ""
 	if len(f.rules) == 1 {
 		cfg.RulesPath = f.rules[0].path

@@ -267,6 +267,9 @@ type RuleResult struct {
 	Unsupported string `json:"unsupported,omitempty"`
 	// Unseen is what its replay can't see, as rules.Rule.Unseen says.
 	Unseen []string `json:"unseen,omitempty"`
+	// SearchedBy is, of a rule replayed by searching Elasticsearch or
+	// OpenSearch through Grafana, the data source's plugin and version.
+	SearchedBy string `json:"searched_by,omitempty"`
 	// NoData is, of a rule that never fired, the values its condition
 	// compares that had no series at all in the period, so it couldn't
 	// have fired. It is set only when looked for, a step after the replays
@@ -888,13 +891,16 @@ func Judge(known []rules.Rule, fs []firing.Firing, incs []incident.Incident, o O
 			}
 			r.GrafanaErrors.Count += k.Errored.Count
 		}
+		if k.SearchedBy != "" && r.Replayed {
+			r.SearchedBy = k.SearchedBy
+		}
 		if k.OnSteps != "" {
 			r.OnSteps = k.OnSteps
 		}
 		// Of a rule as it was at several times, as the last given is.
 		r.Outlasts = nil
-		if w, ok := k.ForOutlasts(); ok {
-			r.Outlasts = &Outlast{For: k.For, Window: w}
+		if h, ok := k.ForOutlasts(); ok {
+			r.Outlasts = &Outlast{For: k.For, Window: h.Longest, Query: h.Queried}
 		}
 		addSeverity(k.Name, k.AlertLabels()["severity"])
 	}

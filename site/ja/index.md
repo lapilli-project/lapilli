@@ -7,12 +7,16 @@ title: そのアラート、人を呼ぶ価値はありますか？
 description: "Lapilli は、すべての発火を実際に起きた問題と照らし合わせて判定します。インシデントを検知していれば白い石、何も問題がなければ黒い石です。lapilli verdict で一度だけ、または lapilli serve で毎時実行できます。"
 ---
 
+<section class="sec hero" markdown="1">
+
 <p class="tags"><span class="tag">Apache-2.0 · オープンソース</span>{% if site.version %}
 <a href="{{ site.repo }}/releases/tag/{{ site.version }}">Lapilli {{ site.version }} をリリースしました：新しくなった点</a>{% endif %}</p>
 
 # そのアラート、人を呼ぶ価値はありますか？
 
-<p class="lede">Lapilli は、すべての発火を実際に起きた問題と照らし合わせて判定します。アラートがインシデントを検知していれば白い石、何も問題がなければ黒い石です。ルールの石を数えれば、そのルールが残しておく価値のあるものかが分かります。石が一つもないインシデントは、アラートが見逃したものです。</p>
+<div class="strip" aria-hidden="true"><span class="stone b" style="--i:0"></span><span class="stone b" style="--i:1"></span><span class="stone b" style="--i:2"></span><span class="stone w" style="--i:3"></span><span class="stone b" style="--i:4"></span><span class="stone b" style="--i:5"></span><span class="stone b" style="--i:6"></span><span class="stone b" style="--i:7"></span><span class="stone b" style="--i:8"></span><span class="stone w" style="--i:9"></span><span class="stone b" style="--i:10"></span><span class="stone b" style="--i:11"></span></div>
+
+<p class="lede">Lapilli は、すべての発火を実際に起きた問題と照らして判定します。インシデントを検知したら白い石、何も問題がなければ黒い石です。</p>
 
 <div class="cta">
   <a class="primary" href="{{ '/ja/docs/getting-started/' | relative_url }}">はじめる <span aria-hidden="true">→</span></a>
@@ -25,67 +29,78 @@ go install lapilli.dev/cmd/lapilli@latest
 lapilli demo
 ```
 
-<p class="hint"><code>lapilli demo</code> は、小さなショップの架空の
-1 週間分のアラートを、何も接続せずに判定します。<a href="#install">バイナリ、コンテナイメージ、Helm チャート</a>からも始められます。</p>
+<p class="hint"><code>lapilli demo</code> は、架空のアラート 1 週間分を判定します。<a href="#install">バイナリ、イメージ、チャート</a>からも。</p>
 
 <div class="shot">
+<div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="{{ '/serve-dashboard-dark.png' | relative_url }}">
   <img alt="lapilli serve の概要画面。サイドバーにページが並んでいます。先週の適合率、発火、見逃したインシデント、検知までの時間（なし）、ノイズルール、睡眠時間中に何も検知しなかった発火の通知、再発火、デプロイ中の発火があり、それぞれに週ごとの推移を示す線が付き、ほとんどは前週と並べて表示されています。その下は「まず確認すること」で、ノイズを減らすべきルールや確認すべきルールが、それぞれタスクにするボタン付きで並んでいます" src="{{ '/serve-dashboard.png' | relative_url }}" width="1240" height="980">
 </picture>
 </div>
 
+</section>
+
+<section class="sec proof" id="proof" markdown="1">
+
 <ul class="facts">
-  <li><b>読み取り</b> Prometheus とその API に対応したもの、Grafana、Loki、クラウド独自のアラーム</li>
-  <li><b>実行</b> <code>lapilli verdict</code> で一度だけ、<code>lapilli serve</code> で毎時</li>
-  <li><b>保存</b> SQLite ファイル 1 つ、または複数のレプリカで共有する Postgres データベース</li>
-  <li><b>変更</b> 人が承認したものだけ。既定では読み取りのみ</li>
+  <li>{% include icons/chart-line.svg %}<b>読み取り</b> Prometheus 互換 API、Grafana、Loki、クラウドのアラーム</li>
+  <li>{% include icons/terminal.svg %}<b>実行</b> <code>lapilli verdict</code> は一度、<code>lapilli serve</code> は毎時</li>
+  <li>{% include icons/hard-drive.svg %}<b>保存</b> SQLite ファイル 1 つ、または共有の Postgres</li>
+  <li>{% include icons/user-check.svg %}<b>変更</b> 人が承認したものだけ</li>
 </ul>
 
-使うのは、すでに手元にあるものだけです。ルール、Prometheus
-の履歴、そしてどんな形であれ残しているインシデントの記録です。記録はまばらでも構いません。既定では読み取るだけで、変更するのは人が承認したものだけです。
+<div class="nums"><p class="label">本番環境の Grafana 1 つで確かめました</p>
+<div class="pair"><p class="num"><b>71</b> <span>個のアラートルールをすべてバックテスト</span></p>
+<p class="num"><b>177</b> <span>最もノイズの多いルールの発火数。チームが手で数えた数と一致</span></p></div></div>
 
-まだ初期段階で、メンテナーは 1 人、さらに加わってもらう余地があります。本番環境の Grafana
-1 つで確かめたところ、71 個のアラートルールはすべてバックテストでき、当時のルールで
-4 週間をバックテストすると、最もノイズの多いルールの発火は 177
-回でした。そのチームが手作業で数えた通知の数と同じです。
+</section>
+
+<section class="sec" markdown="1">
+
+<p class="kicker">{% include icons/circle-question-mark.svg %}三つの問い</p>
 
 ## アラートが鳴りました。その次は？ {#the-alert-fired-then-what}
 
-アラートが教えてくれるのは、何かがしきい値を超えたことだけです。人を呼び出したのが正しかったかどうかは教えてくれません。残るのは三つの問いです。
+アラートが教えるのはしきい値を超えたことだけで、人を呼んだのが正しかったかは分かりません。
 
-<div class="grid">
-  <div><h3>本当に問題はあったのか？</h3><p>午前三時に呼び出されたのに、直すものは何もありませんでした。一度きりなのか、このルールはいつもそうなのか。Lapilli はルールごとに、インシデントを検知した発火（白い石）と何も起きていなかった発火（黒い石）を数えます。</p></div>
-  <div><h3>そのインシデントを検知したアラートはあったのか？</h3><p>アラートより先に顧客がインシデントに気づきました。Lapilli は、どのルールも検知しなかったインシデントと、もう少しで検知できたルールを示します。条件は成立したものの <code>for</code> に届かなかった、あるいはしきい値のすぐ下で止まったルールです。</p></div>
-  <div><h3>この変更で何が変わるのか？</h3><p><code>for</code> を延ばす、しきい値を変える、ルールを廃止する。推測でマージし、結果は次のインシデントで初めて分かります。Lapilli は、マージする前に過去数週間に対してその変更をバックテストします。</p></div>
+<div class="grid q">
+  <div><i class="stone b" aria-hidden="true"></i><h3>本当に問題はあったのか？</h3><p>Lapilli はルールごとに、インシデントを検知した発火と、しなかった発火を数えます。</p></div>
+  <div><i class="stone w" aria-hidden="true"></i><h3>そのインシデントを検知したアラートはあったのか？</h3><p>どのルールも検知しなかったインシデントと、あと少しで検知できたルールを示します。</p></div>
+  <div><i class="stone h" aria-hidden="true"></i><h3>この変更で何が変わるのか？</h3><p><code>for</code> の延長や新しいしきい値を、マージ前に過去数週間でバックテストします。</p></div>
 </div>
+
+</section>
+
+<section class="sec hinge" markdown="1">
+
+<p class="kicker">{% include icons/terminal.svg %}レポート</p>
 
 ## 一度だけ：`lapilli verdict` {#once-lapilli-verdict}
 
-1 週間、1 か月、あるいはこれからマージする変更をバックテストすると、石の数、睡眠中に無駄に人を起こした発火、ノイズルールとそれを静かにする長めの
-`for`、どのアラートも検知しなかったインシデント、そしてあと少しで検知できたルールが分かります。
+1 週間、1 か月、変更 1 つをバックテストすると、このレポートが得られます。
 
-```
-$ lapilli verdict --rules alert-rules.yaml --prometheus http://prometheus:9090 \
-    --incidents incidents.yaml --impact 'sum(rate(http_5xx[5m])) / sum(rate(http_total[5m])) > 0.01'
-Lapilli  2026-10-26 00:00 → 2026-11-02 00:00 Asia/Seoul (+09:00)
-148 firings, 3 incidents written down, 1 more found by --impact
-
-RULE                SEVERITY  FIRED  ○ CAUGHT  ● NOTHING  PRECISION  REFIRED
-ExportJob5xx        critical  118    0         118        0%         41
-CheckoutLatencyP99  warning   14     2         12         14%        3
-ReadReplicaLag      warning   9      1         8          11%        0
-NodeNotReady        critical  4      0         4          0%         0
-DBPrimaryCPU        critical  3      2         1          67%        0
-
-Noisy rules that a longer "for" would quiet, still catching every incident they caught:
+<figure class="report">
+<div class="titlebar">lapilli verdict</div>
+<pre><code><span class="ln" style="--i:0">$ lapilli verdict --rules alert-rules.yaml --prometheus http://prometheus:9090 \
+</span><span class="ln" style="--i:1">    --incidents incidents.yaml --impact 'sum(rate(http_5xx[5m])) / sum(rate(http_total[5m])) &gt; 0.01'
+</span><span class="ln" style="--i:2">Lapilli  2026-10-26 00:00 → 2026-11-02 00:00 Asia/Seoul (+09:00)
+</span><span class="ln" style="--i:3">148 firings, 3 incidents written down, 1 more found by --impact
+</span><span class="ln" style="--i:4">
+</span><span class="ln" style="--i:5">RULE                SEVERITY  FIRED  <span class="st w">○</span> CAUGHT  <span class="st b">●</span> NOTHING  PRECISION  REFIRED
+</span><span class="ln" style="--i:6"><span class="hot">ExportJob5xx        critical  118    0         118        0%         41</span></span><span class="ln" style="--i:7">CheckoutLatencyP99  warning   14     2         12         14%        3
+</span><span class="ln" style="--i:8">ReadReplicaLag      warning   9      1         8          11%        0
+</span><span class="ln" style="--i:9">NodeNotReady        critical  4      0         4          0%         0
+</span><span class="ln" style="--i:10">DBPrimaryCPU        critical  3      2         1          67%        0</span></code></pre>
+<details class="whole"><summary>レポート全体</summary>
+<pre><code>Noisy rules that a longer "for" would quiet, still catching every incident they caught:
 RULE                FOR       FIRED     INCIDENTS  CAUGHT LATER BY
 ExportJob5xx        5m → 15m  118 → 31  0          –
 CheckoutLatencyP99  5m → 10m  14 → 6    1          up to 4m
 
 Out of hours, in Asia/Seoul (at work mon-fri 08:00-18:00, asleep 22:00-08:00):
 of the firings that caught nothing, 57 came while people slept, and 37 more off hours.
-RULE                SEVERITY  ● ASLEEP  ● OFF HOURS  ● AT WORK
+RULE                SEVERITY  <span class="st b">●</span> ASLEEP  <span class="st b">●</span> OFF HOURS  <span class="st b">●</span> AT WORK
 ExportJob5xx        critical  52        31           35
 NodeNotReady        critical  3         0            1
 ReadReplicaLag      warning   2         1            5
@@ -113,147 +128,200 @@ impact-1 user impact (--impact)  2026-11-01 21:27  24m     ✗ nothing fired
   of them). Impact shorter than that they can't be sure to catch. --impact-for 6m counts only what they can.
 
 Rules that nearly caught them: their condition held, but not for their "for", or fired too late; or their value came within a fifth of their threshold.
-INCIDENT  RULE             HELD          CHANGE         WOULD FIRE  FIRED  ● NOTHING
+INCIDENT  RULE             HELD          CHANGE         WOULD FIRE  FIRED  <span class="st b">●</span> NOTHING
 INC-43    BatchQueueDepth  20m from -5m  for 30m → 19m  +14m        0 → 3  0 → 2
-impact-1  CheckoutLatency  reached 0.86  > 0.9 → 0.85   +6m         0 → 2  0 → 1
-```
+impact-1  CheckoutLatency  reached 0.86  &gt; 0.9 → 0.85   +6m         0 → 2  0 → 1</code></pre>
+</details>
+<figcaption>小さなショップのアラート 1 週間分です。<code>lapilli demo</code> を実行すると、手元のマシンでこのようなレポートが作られます。</figcaption>
+</figure>
 
-`--compare` は、現在のルールと提案されたルールを同じ期間でバックテストし、ルールごとの石とインシデントごとの検知を変更前 →
-変更後で示します。インシデントがなければ、各ルールがどれだけ発火するかを示します。`--expect`
-は、変更されるルールに期待される水準を守らせます。1 週間に何回まで発火してよいか、睡眠時間中には何回までか、そして検知し続けなければならないインシデントです。ルールを変更するプルリクエストで、CI
-として実行してください。GitHub、GitLab、Bitbucket、Azure DevOps、Gitea 向けのスクリプトと GitHub Actions
-向けのアクションが、レポートを Markdown でプルリクエストにコメントし、その 1 件のコメントを最新に保ちます。レポートは JSON
-や Prometheus メトリクスとしても出力でき、Slack や Pushgateway にも送れます。
+<div class="trio">
+  <div>{% include icons/git-compare.svg %}<h3><code>--compare</code> と <code>--expect</code></h3><p>提案したルールを現在のルールと並べ、期待水準を守らせます。</p><p class="go"><a href="{{ '/docs/compare/' | relative_url }}">ルールの比較（英語）</a></p></div>
+  <div>{% include icons/rewind.svg %}<h3><code>--check-replay</code></h3><p>バックテストを実際の発火と並べます。</p><p class="go"><a href="{{ '/docs/check-replay/' | relative_url }}">バックテストの確認（英語）</a></p></div>
+  <div>{% include icons/eye-off.svg %}<h3><code>--check-content</code> と <code>--redact</code></h3><p>アラートの内容を確認し、外に見せるレポートの名前を別名にします。</p><p class="go"><a href="{{ '/docs/check-content/' | relative_url }}">内容の確認（英語）</a> · <a href="{{ '/docs/redact/' | relative_url }}">名前の秘匿（英語）</a></p></div>
+</div>
 
-`--check-replay` は、Prometheus、Grafana
-自身のアラート状態履歴、またはクラウドのアラームが記録した実際の発火と、バックテストの結果をルールごとに並べます。判定を信じる前に、自分のルールでバックテストを確かめられます。`--check-content`
-は各アラートが発火したときに伝える内容を確認し、`--redact` は外部に見せるレポートのために、すべての名前を別名に置き換えます。
+</section>
+
+<section class="sec band" markdown="1">
+
+<p class="kicker">{% include icons/database.svg %}台帳</p>
 
 ## 毎時：`lapilli serve` {#every-hour-lapilli-serve}
 
-`lapilli serve` は台帳を持ちます。すべての発火、インシデント、ルールのバージョンを記録し、毎時、その時点のルールでバックテストします。石は Web UI
-に表示され、チームはそこで対応します。デプロイする前に `lapilli preflight`
-に同じフラグを渡すと、何に直面するかを示します。バックテストできるルール、履歴とそこへのサインイン、台帳、そして実行にかかるリクエスト数とメモリです。読み取るだけで、何も書き込みません。
+すべての発火、インシデント、ルールのバージョンを台帳に持ち、毎時バックテストします。
 
 <div class="tour">
-<figure>
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="{{ '/serve-rules-dark.png' | relative_url }}">
-  <img alt="lapilli serve のルール一覧。直近 4 週間のノイズルールで絞り込んであり、ルールごとにバッジ、ラベル、チーム、数値が表示されています" src="{{ '/serve-rules.png' | relative_url }}" class="end" width="1240" height="1600" loading="lazy">
-</picture>
-<figcaption><h3>コストの高いルールを見つける</h3><p>ノイズルールで絞り込んだルール一覧です。ルールごとに石の数、静かにするための <code>for</code> の提案、人が眠っている間に鳴った発火が並びます。</p><p class="go"><a href="{{ '/docs/serve/#rules-and-proposals' | relative_url }}">ルール一覧のドキュメント（英語）</a></p></figcaption>
-</figure>
-<figure>
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="{{ '/serve-rule-dark.png' | relative_url }}">
-  <img alt="lapilli serve のノイズルールのページ。バッジと操作、直前の 4 週間と並んだ五つの数値、直近 84 日を表すマスの帯があります" src="{{ '/serve-rule.png' | relative_url }}" width="1240" height="980" loading="lazy">
-</picture>
-<figcaption><h3>一つのルールを週ごとに読む</h3><p>ルールのページです。適合率と発火数を直前の期間と並べ、直近 84 日を 1 日 1 マスで、ルールの各バージョンと最初にすべきことを示します。変更はバックテストとともに提案され、人が承認します。</p><p class="go"><a href="{{ '/docs/changing-rules/' | relative_url }}">ルール変更のドキュメント（英語）</a></p></figcaption>
-</figure>
+<ol class="steps">
+<li class="step"><h3>コストの高いルールを見つける</h3><p>ノイズルールと、静かにする <code>for</code> の提案。</p><p class="go"><a href="{{ '/docs/serve/#rules-and-proposals' | relative_url }}">ルール一覧（英語）</a></p>
+<figure class="here"><picture><source media="(prefers-color-scheme: dark)" srcset="{{ '/serve-rules-dark.png' | relative_url }}"><img alt="lapilli serve のルール一覧。直近 4 週間のノイズルールで絞り込んであり、ルールごとにバッジ、ラベル、チーム、数値が表示されています" src="{{ '/serve-rules.png' | relative_url }}" width="1240" height="1600" loading="lazy"></picture></figure></li>
+<li class="step"><h3>一つのルールを週ごとに読む</h3><p>前の週と並んだ数値と、84 日分のマス。</p><p class="go"><a href="{{ '/docs/serve/#rules-and-proposals' | relative_url }}">ルールのページ（英語）</a></p>
+<figure class="here"><picture><source media="(prefers-color-scheme: dark)" srcset="{{ '/serve-rule-dark.png' | relative_url }}"><img alt="lapilli serve のノイズルールのページ。バッジと操作、直前の 4 週間と並んだ五つの数値、直近 84 日を表すマスの帯があります" src="{{ '/serve-rule.png' | relative_url }}" width="1240" height="980" loading="lazy"></picture></figure></li>
+<li class="step"><h3>バックテストとともに変更を承認</h3><p>人がバックテストを見て承認します。</p><p class="go"><a href="{{ '/docs/changing-rules/' | relative_url }}">ルール変更（英語）</a></p>
+<figure class="here"><picture><source media="(prefers-color-scheme: dark)" srcset="{{ '/serve-proposal-dark.png' | relative_url }}"><img alt="lapilli serve の変更提案。for を 5m から 15m にする変更と、現在と提案後を並べたバックテストがあり、発火は 343 件から 226 件に減ります" src="{{ '/serve-proposal.png' | relative_url }}" width="624" height="794" loading="lazy"></picture></figure></li>
+</ol>
+<div class="stage">
+<figure class="frame"><picture><source media="(prefers-color-scheme: dark)" srcset="{{ '/serve-rules-dark.png' | relative_url }}"><img alt="lapilli serve のルール一覧。直近 4 週間のノイズルールで絞り込んであり、ルールごとにバッジ、ラベル、チーム、数値が表示されています" src="{{ '/serve-rules.png' | relative_url }}" width="1240" height="1600" loading="lazy"></picture></figure>
+<figure class="frame"><picture><source media="(prefers-color-scheme: dark)" srcset="{{ '/serve-rule-dark.png' | relative_url }}"><img alt="lapilli serve のノイズルールのページ。バッジと操作、直前の 4 週間と並んだ五つの数値、直近 84 日を表すマスの帯があります" src="{{ '/serve-rule.png' | relative_url }}" width="1240" height="980" loading="lazy"></picture></figure>
+<figure class="frame"><picture><source media="(prefers-color-scheme: dark)" srcset="{{ '/serve-proposal-dark.png' | relative_url }}"><img alt="lapilli serve の変更提案。for を 5m から 15m にする変更と、現在と提案後を並べたバックテストがあり、発火は 343 件から 226 件に減ります" src="{{ '/serve-proposal.png' | relative_url }}" width="624" height="794" loading="lazy"></picture></figure>
+</div>
 </div>
 
-<div class="grid">
-  <div><h3>ダッシュボード</h3><p>先週の適合率、発火、見逃したインシデント、ノイズルール、睡眠中に無駄に人を起こした発火を前週と並べて表示します。12 週間の週別推移、ルール別・週別のノイズの所在、まず確認すべきことも示します。</p></div>
-  <div><h3>すべての変更をバックテスト</h3><p>ルールの新しいバージョンは、その直前の 1 週間でバックテストされます。その変更が何をもたらしたはずかが分かります。</p></div>
-  <div><h3>インシデントの記録</h3><p>インシデントを記録するか、黒い石が実際の問題だったと指定すると、Prometheus に問い合わせることなく、台帳全体がすぐに判定し直されます。</p></div>
-  <div><h3>メンテナンスウィンドウ</h3><p>デプロイ、メンテナンス、夜間バッチなど。ウィンドウ内で何も検知しなかった発火は免除されます。1 回だけ、または毎日・毎週の繰り返しで設定できます。</p></div>
-  <div><h3>イベント期間</h3><p>セール、ローンチ、キャンペーンなど。ファイル、UI、PromQL 式で名前を付けます。何も免除せず、すべての数を期間の内と外に分けて読み、各期間中の適合率を直前 4 週間と並べて示します。</p></div>
-  <div><h3>目標</h3><p>チームがアラートに求める基準です。適合率、見逃したインシデント、critical の発火、再発火の上限や下限を、週ごとまたはセールごとに設定します。未達の目標は通知され、ボタン一つでタスクになります。</p></div>
-  <div><h3>ユーザー影響の指標</h3><p>エラー率やレイテンシなど、ユーザーが影響を受けていることを示す指標に名前を付けると、その条件が成り立つ区間もインシデントになります。各週の発火は、それに紐付いた指標で判定されます。</p></div>
-  <div><h3>チーム・タスク・コメント</h3><p>ルールとインシデントはチームが所有します。おすすめの対応はボタン一つでタスクになり、担当者、期限、トラッカーへのリンクを付けられます。</p></div>
-  <div><h3>インシデントを記録元から</h3><p>スクリプトが PagerDuty、incident.io、Jira、GitHub の Issue からインシデントをコピーし、トークン付きでインシデントだけを受け付ける専用のポートに送ります。同じ内容をもう一度送っても何も起きません。</p></div>
-  <div><h3>クラウドのアラームを保存</h3><p>スクリプトが CloudWatch、Azure Monitor、Cloud Monitoring、OCI のアラーム履歴を読み取り、専用のトークンでコピーするので、台帳にはクラウドよりも長く記録が残ります。独自のルールがなくても、lapilli serve はそれだけで動きます。アラーム自体もクラウドの API から読み取るため、アラームとその履歴は 1 つのルールとして扱われます。</p></div>
-  <div><h3>発火だけでなく通知も</h3><p>Alertmanager、Grafana、SNS、Azure Monitor、Cloud Monitoring が実際に送った通知を、専用のポートで受け取ります。ルールごとの通知、繰り返し、睡眠時間中の通知を、発火と並べて示します。</p></div>
-  <div><h3>通知とダイジェスト</h3><p>起きたことは、変更と同時に書き込まれる送信キューを通じて、JSON で Webhook に、また Slack に送られます。週次ダイジェストも同様で、チームごとに専用のダイジェストを持てます。</p></div>
-  <div><h3>Git で宣言</h3><p>チーム、メンテナンスウィンドウとイベント期間、目標、レポート、権限を 1 つのファイルで宣言します。ファイルが変われば、再起動なしでそのとおりに保たれます。宣言されたものは UI では読み取り専用です。</p></div>
-  <div><h3>権限</h3><p>閲覧者、編集者、管理者。Lapilli 自身が任意の OpenID Connect プロバイダーでサインインさせるか、前段に置いたサインイン（クラウドの identity-aware proxy、ロードバランサーのもの、oauth2-proxy）を使います。</p></div>
-  <div><h3>変更の効果</h3><p>ルールの変更ごとに、その予測と実際の結果を並べます。インシデントの記録がまだ届いているか、Lapilli が使われているかも示します。台帳から計算し、どこにも送りません。</p></div>
-  <div><h3>承認された変更</h3><p>長めの for、より近いしきい値、代替可能なルールの廃止、人が書いたランブックのリンク。それぞれがバックテスト付きで提案され、そのページで人が承認し、もう一度確認されてから反映されます。リポジトリの認証情報を持つスクリプトが GitHub、GitLab、Bitbucket、Gitea、Azure DevOps にプルリクエストとして開くか、変更が許可されている場所では Grafana の API、Mimir・Cortex・Amazon・Azure の ruler の API、またはクラウド独自のアラーム（CloudWatch、Azure Monitor、Cloud Monitoring、OCI）の API を通じて適用します。有効にするまではオフです。停止スイッチと上限があり、発火中のものは決してオフにしません。</p></div>
-  <div><h3>MCP 経由のエージェント</h3><p>エージェントはページに表示される内容を問い合わせ、自分が提案するルール変更を誰かが行う前にバックテストし、許可されていれば、人が承認するための変更提案として保存できます。提案を承認したり適用したりすることはありません。</p></div>
-  <div><h3>英語・スペイン語・日本語・韓国語</h3><p>言語ごとに翻訳ファイルが 1 つあり、翻訳のないテキストがあるとテストが失敗します。</p></div>
+<div class="groups">
+  <div class="group see"><h3>見る</h3>
+  <ul>
+    <li>{% include icons/layout-dashboard.svg %}<p><strong><a href="{{ '/docs/serve/#the-web-ui' | relative_url }}">ダッシュボード</a></strong> <span>前週と並べて</span></p></li>
+    <li>{% include icons/file-clock.svg %}<p><strong><a href="{{ '/docs/how-it-judges/#rules-that-changed' | relative_url }}">すべての変更をバックテスト</a></strong> <span>新バージョンを先週分で</span></p></li>
+    <li>{% include icons/calendar-range.svg %}<p><strong><a href="{{ '/docs/serve/#marked-windows' | relative_url }}">イベント期間</a></strong> <span>セールや公開</span></p></li>
+    <li>{% include icons/target.svg %}<p><strong><a href="{{ '/docs/serve/#whether-lapilli-earns-its-keep' | relative_url }}">変更の効果</a></strong> <span>予測と実績</span></p></li>
+  </ul>
+  <p class="go"><a href="{{ '/docs/serve/#the-web-ui' | relative_url }}">Web UI（英語）</a></p></div>
+  <div class="group record"><h3>記録する</h3>
+  <ul>
+    <li>{% include icons/file-pen-line.svg %}<p><strong><a href="{{ '/docs/incidents/' | relative_url }}">インシデントの記録</a></strong> <span>追加すると再判定</span></p></li>
+    <li>{% include icons/inbox.svg %}<p><strong><a href="{{ '/docs/incidents/' | relative_url }}">ツールのインシデント</a></strong> <span>PagerDuty、Jira、GitHub</span></p></li>
+    <li>{% include icons/cloud.svg %}<p><strong><a href="{{ '/docs/cloud-alarms/' | relative_url }}">クラウドのアラームを保存</a></strong> <span>より長く</span></p></li>
+    <li>{% include icons/bell-ring.svg %}<p><strong><a href="{{ '/docs/notifications/' | relative_url }}">通知も記録</a></strong> <span>再通知も</span></p></li>
+    <li>{% include icons/activity.svg %}<p><strong><a href="{{ '/docs/impact/' | relative_url }}">ユーザー影響の指標</a></strong> <span>影響区間もインシデント</span></p></li>
+  </ul>
+  <p class="go"><a href="{{ '/docs/incidents/' | relative_url }}">インシデント（英語）</a></p></div>
+  <div class="group act"><h3>動かす</h3>
+  <ul>
+    <li>{% include icons/moon.svg %}<p><strong><a href="{{ '/docs/serve/#teams-quiet-windows-and-tasks' | relative_url }}">メンテナンスウィンドウ</a></strong> <span>デプロイ・バッチは除外</span></p></li>
+    <li>{% include icons/flag.svg %}<p><strong><a href="{{ '/docs/serve/#measures-and-goals' | relative_url }}">目標</a></strong> <span>チームごとの上限</span></p></li>
+    <li>{% include icons/users.svg %}<p><strong><a href="{{ '/docs/serve/#teams-quiet-windows-and-tasks' | relative_url }}">チーム・タスク・コメント</a></strong> <span>期限、トラッカーへのリンク</span></p></li>
+    <li>{% include icons/send.svg %}<p><strong><a href="{{ '/docs/serve/#notices-to-a-webhook-and-slack' | relative_url }}">通知とダイジェスト</a></strong> <span>Webhook、Slack、週次</span></p></li>
+    <li>{% include icons/git-pull-request.svg %}<p><strong><a href="{{ '/docs/changing-rules/' | relative_url }}">承認された変更</a></strong> <span>バックテスト付きで PR に</span></p></li>
+  </ul>
+  <p class="go"><a href="{{ '/docs/changing-rules/' | relative_url }}">ルール変更（英語）</a></p></div>
+  <div class="group run"><h3>運用する</h3>
+  <ul>
+    <li>{% include icons/file-code.svg %}<p><strong><a href="{{ '/docs/serve/#the-web-ui' | relative_url }}">Git で宣言</a></strong> <span>1 ファイル、再起動なし</span></p></li>
+    <li>{% include icons/key-round.svg %}<p><strong><a href="{{ '/docs/serve/#who-may-change-what' | relative_url }}">権限</a></strong> <span>閲覧者、編集者、管理者</span></p></li>
+    <li>{% include icons/bot.svg %}<p><strong><a href="{{ '/docs/mcp/' | relative_url }}">MCP 経由のエージェント</a></strong> <span>提案まで。承認はしない</span></p></li>
+    <li>{% include icons/languages.svg %}<p><strong><a href="{{ '/docs/serve/#accessibility-and-languages' | relative_url }}">四つの言語</a></strong> <span>英語、スペイン語、日本語、韓国語</span></p></li>
+  </ul>
+  <p class="go"><a href="{{ '/docs/serve/#signing-people-in' | relative_url }}">サインイン（英語）</a></p></div>
 </div>
 
-台帳は SQLite ファイル 1 つか、複数のレプリカが共有し、そのうち 1 つがリーダーを務める Postgres
-データベースです。テストは、12 週間・20 万件の発火に対する毎時の実行を 2 秒以内に、各ページを
-ルールごとに数件のクエリ（発火ごとに 1 件ではなく）に抑えています。`/metrics` は石を Prometheus に渡し、Helm
-チャートにはそれを表示する Grafana ダッシュボードが含まれます。UI はスクリプトを一切実行しません。
+<ul class="pills">
+  <li><a href="{{ '/docs/serve/#what-the-ledger-keeps' | relative_url }}">{% include icons/database.svg %}SQLite ファイル 1 つ、または共有の Postgres</a></li>
+  <li><a href="{{ '/docs/metrics/' | relative_url }}">{% include icons/chart-line.svg %}/metrics、Grafana ダッシュボード</a></li>
+  <li><a href="{{ '/docs/serve/#accessibility-and-languages' | relative_url }}">{% include icons/shield-check.svg %}UI にスクリプトなし</a></li>
+</ul>
+
+</section>
+
+<section class="sec band" markdown="1">
+
+<p class="kicker">{% include icons/scale.svg %}四つの基準</p>
 
 ## 判定のしくみ {#how-it-judges}
 
-- **発火**は、アラートルールを履歴に対してバックテストして得ます。ルールとして使えるのは、Prometheus
-  のルールファイル、`PrometheusRule`、Grafana アラートのプロビジョニング、クラウドのマネージドルールグループ、PromQL
-  で書かれたクラウドのアラーム（CloudWatch PromQL アラーム、Google Cloud のアラートポリシー）、またはそれらを収めた ConfigMap
-  で、それぞれのバージョンを有効だった期間に使います。LogQL で書かれた Loki ruler のルールも使えます。Prometheus や Grafana
-  が読み込んでいるルールも使えます。発火は `ALERTS` 系列や、クラウドのアラーム履歴のようにファイルやジョブで取り込んだものからも得られます。Grafana
-  のルールは Grafana と同じ方法で評価します。
-- **インシデント**は、YAML ファイル、UI と API、スクリプト経由の PagerDuty・incident.io・Jira・GitHub の
-  Issue、そしてユーザー影響の指標が成り立つ区間（`--impact`）から得ます。インシデントの記録がまばらでも機能します。
-- **発火がインシデントを検知した**とみなすのは、インシデントの少し前か最中に発火が始まり、指定したラベルが一致したときです。それより前から発火していたものは何も検知していません。どのみち鳴っていたからです。
-- **記録がなければ判定しません**。何も検知しなかった発火を判定するのは、その前後に何かが記録されているときだけです。つまり、発火前の
-  2 週間以内のインシデントか、その時間帯に読み取った影響指標です。それ以外の場合は判定せずに件数だけを数え、レポートにもそう示します。
+<figure class="judge">
+{% include judge.svg %}
+<ul class="legend">
+  <li><i class="sw" aria-hidden="true"></i>網掛けの帯：インシデント</li>
+  <li><i class="stone w" aria-hidden="true"></i>白：検知</li>
+  <li><i class="stone b" aria-hidden="true"></i>黒：問題なし</li>
+  <li><i class="stone r" aria-hidden="true"></i>輪：すでに発火中</li>
+</ul>
+<figcaption>発火がインシデントの少し前か最中に始まれば検知です。</figcaption>
+</figure>
 
-ノイズルール、何を変えるべきか、ニアミスなど、ほかの点は[判定のしくみ（英語）]({{ '/docs/how-it-judges/' | relative_url }})にあります。
+<ul class="lines two">
+  <li>{% include icons/bell-ring.svg %}<p><b>発火</b>は、ルールを履歴でバックテストして、または取り込んだ記録から得ます。</p></li>
+  <li>{% include icons/siren.svg %}<p><b>インシデント</b>は、ファイル、UI、API、管理ツール、影響の指標から得ます。</p></li>
+  <li>{% include icons/target.svg %}<p><b>検知：</b>インシデントの少し前か最中に始まり、ラベルが一致します。</p></li>
+  <li>{% include icons/circle-question-mark.svg %}<p><b>記録がなければ判定しません。</b>何も検知せず周辺に記録もない発火は、数えるだけです。</p></li>
+</ul>
+
+<p class="go more"><a href="{{ '/docs/how-it-judges/' | relative_url }}">判定のしくみの全文（英語）</a></p>
+
+</section>
+
+<section class="sec band" markdown="1">
+
+<p class="kicker">{% include icons/cloud.svg %}対応</p>
 
 ## アラートのある場所で動きます {#works-where-your-alerts-are}
 
-Prometheus 互換の API ならどれでも使えます。Prometheus、Thanos、Mimir、VictoriaMetrics、AWS・Azure・Google Cloud
-のマネージド Prometheus、または CloudWatch の PromQL API に、マシンや Pod がすでに持っている認証情報で接続します。ログに対するルールは Loki
-に対してバックテストします（[ログに対するルール（英語）]({{ '/docs/loki/' | relative_url }})）。Oracle Cloud にはマネージド Prometheus
-がないため、OKE ではそこで自分で運用している Prometheus を使ってください。クラウド独自の形式のアラーム（CloudWatch、Azure Monitor、Cloud Monitoring、OCI
-Monitoring）は、クラウドごとの小さなスクリプトを使って履歴から判定します。`lapilli serve`
-は、その履歴をクラウドの保存期間を超えて保持します。連携は汎用的で、特定のトラッカーではなく Webhook を使います。
+Prometheus 互換の API ならどれでも。ログは Loki、クラウド独自のアラームも。
+
+<div class="rows">
+<ul class="chips"><li>Prometheus</li><li>Thanos</li><li>Mimir</li><li>VictoriaMetrics</li><li>Loki</li><li>Grafana</li></ul>
+<ul class="chips"><li>CloudWatch</li><li>Azure Monitor</li><li>Cloud Monitoring</li><li>OCI Monitoring</li><li>Datadog</li><li>New Relic</li></ul>
+</div>
+
+<p class="go more"><a href="{{ '/docs/verdict/#any-prometheus-compatible-api' | relative_url }}">Prometheus 互換 API（英語）</a> · <a href="{{ '/docs/loki/' | relative_url }}">ログのルール（英語）</a> · <a href="{{ '/docs/cloud-alarms/' | relative_url }}">クラウドのアラーム（英語）</a></p>
+
+</section>
+
+<section class="sec band" markdown="1">
+
+<p class="kicker">{% include icons/git-merge.svg %}手元の環境</p>
 
 ## 今あるものから始める {#start-from-what-you-have}
 
-先に移したり書き直したりするものはありません。以下はどれも、リポジトリの <a href="{{ site.repo }}/tree/main/recipes">recipes</a> にあるスクリプトか、いくつかのフラグです。
+先に移すものはありません。<a href="{{ site.repo }}/tree/main/recipes">recipes</a> のスクリプトかフラグです。
 
-<div class="grid">
-  <div><h3>リポジトリにあるルール</h3><p>アラートルールを変更するプルリクエストに、バックテストの結果がコメントとして付き、マージを止められるステータスも付きます。GitHub、GitLab、Bitbucket、Azure DevOps、Gitea に対応しています。</p><p class="go"><a href="{{ '/docs/pr-backtests/' | relative_url }}">Pull request backtests（英語）</a> · <a href="{{ site.repo }}/tree/main/recipes/backtest"><code>recipes/backtest</code></a></p></div>
-  <div><h3>ツールにあるインシデント</h3><p>PagerDuty、incident.io、FireHydrant、Rootly、Grafana IRM、Compass、Jira、GitHub Issues から、スクリプトがインシデントを取り込みます。ツールが各インシデントに関連付けたアラートも一緒です。</p><p class="go"><a href="{{ '/docs/incidents/' | relative_url }}">Incidents kept elsewhere（英語）</a> · <a href="{{ site.repo }}/tree/main/recipes/incidents"><code>recipes/incidents</code></a></p></div>
-  <div><h3>クラウドのアラーム履歴</h3><p>CloudWatch、Azure Monitor、Cloud Monitoring、OCI のアラーム、Datadog のモニター、New Relic のアラート条件を、実際に発火した履歴から判定します。</p><p class="go"><a href="{{ '/docs/cloud-alarms/' | relative_url }}">A cloud's own alarms（英語）</a> · <a href="{{ site.repo }}/tree/main/recipes/firings"><code>recipes/firings</code></a></p></div>
-  <div><h3>当時のルール</h3><p>git、Argo CD、Flux からルールの過去のバージョンを取り込み、各週をその時点のルールでバックテストします。</p><p class="go"><a href="{{ '/docs/how-it-judges/#rules-that-changed' | relative_url }}">Rules that changed（英語）</a> · <a href="{{ site.repo }}/tree/main/recipes/versions"><code>recipes/versions</code></a></p></div>
-  <div><h3>プルリクエストになる変更</h3><p>承認された変更は、ルールが置かれているリポジトリにプルリクエストとして開かれます。</p><p class="go"><a href="{{ '/docs/changing-rules/#carrying-out-a-change' | relative_url }}">Changing rules（英語）</a> · <a href="{{ site.repo }}/tree/main/recipes/changes"><code>recipes/changes</code></a></p></div>
-  <div><h3>トラッカーのタスク</h3><p>Jira、Linear、GitHub、GitLab、Azure Boards、Shortcut、YouTrack の課題を、Lapilli のタスクと同期します。</p><p class="go"><a href="{{ '/docs/serve/#tasks-kept-in-step-with-a-tracker' | relative_url }}">Tasks kept in step with a tracker（英語）</a> · <a href="{{ site.repo }}/tree/main/recipes/trackers"><code>recipes/trackers</code></a></p></div>
+<div class="grid tiles">
+  <div>{% include icons/git-pull-request.svg %}<h3>リポジトリにあるルール</h3><p>ルールを変更するプルリクエストにバックテストがコメントで付きます。</p><p class="go"><a href="{{ '/docs/pr-backtests/' | relative_url }}">バックテスト（英語）</a> · <a href="{{ site.repo }}/tree/main/recipes/backtest"><code>recipes/backtest</code></a></p></div>
+  <div>{% include icons/siren.svg %}<h3>ツールにあるインシデント</h3><p>PagerDuty、Jira、GitHub などから取り込みます。</p><p class="go"><a href="{{ '/docs/incidents/' | relative_url }}">インシデント（英語）</a> · <a href="{{ site.repo }}/tree/main/recipes/incidents"><code>recipes/incidents</code></a></p></div>
+  <div>{% include icons/cloud.svg %}<h3>クラウドのアラーム履歴</h3><p>CloudWatch、Azure Monitor、Cloud Monitoring、OCI、Datadog、New Relic。</p><p class="go"><a href="{{ '/docs/cloud-alarms/' | relative_url }}">クラウドのアラーム（英語）</a> · <a href="{{ site.repo }}/tree/main/recipes/firings"><code>recipes/firings</code></a></p></div>
+  <div>{% include icons/file-clock.svg %}<h3>当時のルール</h3><p>git、Argo CD、Flux から取り込みます。</p><p class="go"><a href="{{ '/docs/how-it-judges/#rules-that-changed' | relative_url }}">ルールの版（英語）</a> · <a href="{{ site.repo }}/tree/main/recipes/versions"><code>recipes/versions</code></a></p></div>
+  <div>{% include icons/git-merge.svg %}<h3>プルリクエストになる変更</h3><p>承認された変更は、ルールのある場所に開かれます。</p><p class="go"><a href="{{ '/docs/changing-rules/#carrying-out-a-change' | relative_url }}">ルール変更（英語）</a> · <a href="{{ site.repo }}/tree/main/recipes/changes"><code>recipes/changes</code></a></p></div>
+  <div>{% include icons/list-checks.svg %}<h3>トラッカーのタスク</h3><p>Jira、Linear、GitHub、GitLab など。</p><p class="go"><a href="{{ '/docs/serve/#tasks-kept-in-step-with-a-tracker' | relative_url }}">トラッカー（英語）</a> · <a href="{{ site.repo }}/tree/main/recipes/trackers"><code>recipes/trackers</code></a></p></div>
 </div>
+
+</section>
+
+<section class="sec" markdown="1">
+
+<p class="kicker">{% include icons/shield-check.svg %}信頼</p>
 
 ## 信頼して使えるように {#built-to-be-trusted}
 
-- **人が承認したものだけを変更します**。初期状態では読み取るだけです。有効にすると、自ら提案したルール変更を実施します。いずれも UI
-  で人が承認した後に、ルールが置かれている場所へのプルリクエストとして、あるいは Grafana・ruler・クラウドの API
-  を通じて、置き換える内容を元に戻せるよう保存したうえで適用します。アラートをサイレンスすることも、発火中のアラートをオフにすることもありません。エージェントにできるのは提案だけです。
-- **シークレットは外に出しません**。トークンや Webhook の URL はファイルから読み込み、画面に表示することはありません。指示されていない場所には何も送りません。
-- **検証済みのリリース**。リリースは公開前に govulncheck で検査し、最新のリリースは毎日あらためて検査します。リリースは公開後に変更できず（v0.14.0
-  から）、ビルドの来歴（provenance）が付いています。`gh attestation
-  verify` は各バイナリ、チャート、イメージで使えます。v0.28.0 以降の各リリースに残している Sigstore
-  バンドルを使えば、バイナリとチャートはオフラインでも検証できます（[リリースの検証](https://github.com/lapilli-project/lapilli/blob/main/SECURITY.md#checking-a-release)）。
-- **すべて公開の場で**。脆弱性の報告は GitHub の非公開セキュリティアドバイザリで受け付け、コードは CodeQL と OpenSSF Scorecard
-  でスキャンしています。
-- **オンコールの誰もが使えるように**。`lapilli serve` のページは WCAG 2.2 AA
-  を目標にしています。スクリーンリーダー、キーボードのみの操作、200%
-  ズーム、スマートフォンでの利用を想定し、CI
-  ではすべての言語でページの構造とコントラストを検証しています。適合を主張するものではなく、あくまで目標です（[アクセシビリティ](https://github.com/lapilli-project/lapilli/blob/main/ACCESSIBILITY.md)）。
+<ul class="lines two">
+  <li>{% include icons/user-check.svg %}<p><b>承認が先。</b> 人が承認したものだけを変更し、既定では読み取りのみ。 <a href="{{ '/docs/changing-rules/#carrying-out-a-change' | relative_url }}">ルール変更（英語）</a></p></li>
+  <li>{% include icons/lock-keyhole.svg %}<p><b>シークレットは外に出しません。</b> ファイルから読み、表示しません。 <a href="{{ '/docs/faq/#does-it-send-data-anywhere' | relative_url }}">FAQ（英語）</a></p></li>
+  <li>{% include icons/badge-check.svg %}<p><b>検証済みのリリース。</b> govulncheck、変更不可、検証できるビルド来歴。 <a href="https://github.com/lapilli-project/lapilli/blob/main/SECURITY.md#checking-a-release">リリースの検証（英語）</a></p></li>
+  <li>{% include icons/eye.svg %}<p><b>すべて公開の場で。</b> 非公開セキュリティアドバイザリ、CodeQL、OpenSSF Scorecard。</p></li>
+  <li>{% include icons/circle-person-arms-spread.svg %}<p><b>オンコールの誰もが使えるように。</b> WCAG 2.2 AA は目標で、CI で確認します。 <a href="https://github.com/lapilli-project/lapilli/blob/main/ACCESSIBILITY.md">アクセシビリティ（英語）</a></p></li>
+</ul>
+
+</section>
+
+<section class="sec" markdown="1">
+
+<p class="kicker">{% include icons/users.svg %}参加</p>
 
 ## 開発に参加する {#help-build-it}
 
-Lapilli のメンテナーは現在 1
-人で、複数の組織からメンテナーを増やしたいと考えています。残っている問いは、どれも取り組みがいのあるものです。バックテストは実際の発火をどこまで忠実に再現できるのか。まばらなインシデント記録から公平な判定を下すには何が必要か。いくつかの領域では、今のメンテナーが持っていないものが必要です。マネージド
-Prometheus のある AWS か Azure のアカウント、実運用されている Loki のアラート、インシデント管理ツールです。
+Lapilli のメンテナーは 1 人で、複数の組織から増やしたいと考えています。AWS や Azure のアカウント、Loki、インシデント管理ツールが要る領域が空いています。
 
-- [ロードマップ](https://github.com/lapilli-project/lapilli/blob/main/ROADMAP.md)：まだできないことを領域ごとに、それぞれがコードのどこにあるかとあわせて
-- [初めての Issue](https://github.com/lapilli-project/lapilli/labels/good%20first%20issue)：変更する場所と完了の条件が書かれた小さな変更、そしてアカウントやツールが必要なものを集めた
-  [help wanted](https://github.com/lapilli-project/lapilli/labels/help%20wanted)
-- [メンテナー](https://github.com/lapilli-project/lapilli/blob/main/MAINTAINERS.md)：ある領域への貢献が、その領域のメンテナンスにどうつながるか
-- [ガバナンス](https://github.com/lapilli-project/lapilli/blob/main/GOVERNANCE.md)：原則と、意思決定の進め方
-- [貢献ガイド](https://github.com/lapilli-project/lapilli/blob/main/CONTRIBUTING.md)：ビルド、テスト、変更の送り方
-- [Discussions](https://github.com/lapilli-project/lapilli/discussions)：質問、アイデア、そして Lapilli があなたのアラートで見つけたこと
+<ul class="cards">
+  <li>{% include icons/map.svg %}<a href="https://github.com/lapilli-project/lapilli/blob/main/ROADMAP.md">ロードマップ</a><span>まだできないこと</span></li>
+  <li>{% include icons/sprout.svg %}<a href="https://github.com/lapilli-project/lapilli/labels/good%20first%20issue">初めての Issue</a><span>小さな変更、<a class="second" href="https://github.com/lapilli-project/lapilli/labels/help%20wanted">help wanted</a></span></li>
+  <li>{% include icons/users.svg %}<a href="https://github.com/lapilli-project/lapilli/blob/main/MAINTAINERS.md">メンテナー</a><span>貢献からメンテナンスへ</span></li>
+  <li>{% include icons/scale.svg %}<a href="https://github.com/lapilli-project/lapilli/blob/main/GOVERNANCE.md">ガバナンス</a><span>原則と意思決定</span></li>
+  <li>{% include icons/code.svg %}<a href="https://github.com/lapilli-project/lapilli/blob/main/CONTRIBUTING.md">貢献ガイド</a><span>ビルド、テスト、変更の送り方</span></li>
+  <li>{% include icons/messages-square.svg %}<a href="https://github.com/lapilli-project/lapilli/discussions">Discussions</a><span>質問、アイデア、あなたのアラート</span></li>
+</ul>
 
-いちばん役に立つ報告は、実際の発火とは異なるバックテスト結果になるルールです。
+<p class="callout">いちばん役に立つ報告は、実際の発火とは異なるバックテスト結果になるルールです。</p>
+
+</section>
+
+<section class="sec" markdown="1">
+
+<p class="kicker">{% include icons/download.svg %}試す</p>
 
 ## インストール {#install}
 
 <div class="ways">
 <div markdown="1">
-### Go
+<h3>{% include icons/terminal.svg %}Go</h3>
 
 ```sh
 go install lapilli.dev/cmd/lapilli@latest
@@ -261,10 +329,9 @@ lapilli demo
 ```
 </div>
 <div markdown="1">
-### バイナリ
+<h3>{% include icons/download.svg %}バイナリ</h3>
 
-Linux と macOS の amd64 または arm64
-向けに、[リリース]({{ site.repo }}/releases{% if site.version %}/tag/{{ site.version }}{% endif %})から入手できます：
+Linux と macOS 向け、[リリース]({{ site.repo }}/releases{% if site.version %}/tag/{{ site.version }}{% endif %})から：
 
 ```sh
 os=$(uname -s | tr '[:upper:]' '[:lower:]'); arch=$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')
@@ -273,16 +340,16 @@ os=$(uname -s | tr '[:upper:]' '[:lower:]'); arch=$(uname -m | sed 's/x86_64/amd
 ```
 </div>
 <div markdown="1">
-### コンテナイメージ
+<h3>{% include icons/container.svg %}コンテナイメージ</h3>
 
 ```sh
 docker run --rm ghcr.io/lapilli-project/lapilli{% if site.version %}:{{ site.version }}{% endif %} demo
 ```
 </div>
 <div markdown="1">
-### Helm チャート
+<h3>{% include icons/ship-wheel.svg %}Helm チャート</h3>
 
-週に 1 回 CronJob として、または `mode=serve` で毎時実行します：
+週に一度の CronJob、または `mode=serve` で毎時：
 
 ```sh
 helm install lapilli oci://ghcr.io/lapilli-project/charts/lapilli -n monitoring \
@@ -292,10 +359,19 @@ helm install lapilli oci://ghcr.io/lapilli-project/charts/lapilli -n monitoring 
 </div>
 </div>
 
-各リリースは公開前に検査され、公開後は変更できません。ダウンロードしたものは[リリースの検証]({{ site.repo }}/blob/main/SECURITY.md#checking-a-release)の手順で確かめられます。ここから自分のアラートで
-1 つ目のレポートを出すまでは、[はじめに]({{ '/ja/docs/getting-started/' | relative_url }})で説明しています。
+リリースは公開前に検査されます（[リリースの検証（英語）]({{ site.repo }}/blob/main/SECURITY.md#checking-a-release)）。[はじめに]({{ '/ja/docs/getting-started/' | relative_url }})から最初のレポートへ。
+
+</section>
+
+<section class="sec close" markdown="1">
+
+<p class="kicker">なぜ石か</p>
 
 ## 名前の由来 {#the-name}
+
+<div class="amph">{% include icons/amphora.svg %}</div>
+
+<div class="ovid" markdown="1">
 
 > *mos erat antiquus niveis atrisque lapillis,*<br>
 > *his damnare reos, illis absolvere culpa*
@@ -306,3 +382,9 @@ helm install lapilli oci://ghcr.io/lapilli-project/charts/lapilli -n monitoring 
 
 *Lapilli* とは小さな石のことです。発火は一つひとつが
 1 票です。週に一度、壺を空けて石を数えます。
+
+</div>
+
+<div class="strip again" aria-hidden="true"><span class="stone b" style="--i:0"></span><span class="stone b" style="--i:1"></span><span class="stone b" style="--i:2"></span><span class="stone w" style="--i:3"></span><span class="stone b" style="--i:4"></span><span class="stone b" style="--i:5"></span><span class="stone b" style="--i:6"></span><span class="stone b" style="--i:7"></span><span class="stone b" style="--i:8"></span><span class="stone w" style="--i:9"></span><span class="stone b" style="--i:10"></span><span class="stone b" style="--i:11"></span></div>
+
+</section>

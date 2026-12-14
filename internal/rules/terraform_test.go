@@ -225,3 +225,16 @@ func FuzzTerraform(f *testing.F) {
 		_, _ = parseContext(context.Background(), b, &rec)
 	})
 }
+
+// TerraformRulesOnly is what lapilli serve keeps of a plan, and serve
+// replays no monitor yet: none of a monitor's values is kept.
+func TestTerraformRulesOnlyDropsMonitors(t *testing.T) {
+	doc := `{"format_version": "1.0", "values": {"root_module": {"resources": [
+	 {"address": "datadog_monitor.cpu", "mode": "managed", "type": "datadog_monitor", "name": "cpu",
+	  "values": {"name": "cpu", "message": "s3cr3t", "query": "avg(last_5m):avg:a{*} > 1"}}]}},
+	 "resource_changes": [{"address": "datadog_monitor.cpu", "type": "datadog_monitor", "change": {"after_unknown": {"query": true}}}]}`
+	kept, err := TerraformRulesOnly([]byte(doc))
+	if err != nil || strings.Contains(string(kept), "s3cr3t") || strings.Contains(string(kept), "datadog_monitor") {
+		t.Errorf("%v: %s", err, kept)
+	}
+}

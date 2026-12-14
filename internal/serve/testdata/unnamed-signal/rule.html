@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Errors · Lapilli</title>
-<link rel="icon" href="/static/mark-32.png?v=b84fb31fecf4" sizes="32x32" type="image/png">
-<link rel="icon" href="/static/mark-16.png?v=b84fb31fecf4" sizes="16x16" type="image/png">
-<link rel="stylesheet" href="/static/lapilli.css?v=b84fb31fecf4">
+<link rel="icon" href="/static/mark-32.png?v=c6dd342e904f" sizes="32x32" type="image/png">
+<link rel="icon" href="/static/mark-16.png?v=c6dd342e904f" sizes="16x16" type="image/png">
+<link rel="stylesheet" href="/static/lapilli.css?v=c6dd342e904f">
 </head>
 <body>
 <a class="skip" href="#main">Skip to the page</a>
 <header class="side">
-  <a class="brand" href="/"><img src="/static/mark-48.png?v=b84fb31fecf4" alt="" width="24" height="24"><span class="brand-word">Lapilli</span></a>
+  <a class="brand" href="/"><img src="/static/mark-48.png?v=c6dd342e904f" alt="" width="24" height="24"><span class="brand-word">Lapilli</span></a>
   <details class="menu"><summary>Menu<span class="menu-here"><span aria-hidden="true"> · </span><span class="vh">: </span>Rules</span></summary>
   <div class="menu-panel">
   <nav class="nav-menu" aria-label="Menu">
@@ -37,8 +37,8 @@
   <ul aria-labelledby="side-see"><li><a href="/">Overview</a></li><li><a href="/goals">Goals</a></li><li><a href="/rules" aria-current="true">Rules</a></li><li><a href="/incidents">Incidents</a></li><li><a href="/firings">Alert history</a></li></ul>
   <p class="nav-group" id="side-fix">Improve</p>
   <ul aria-labelledby="side-fix"><li><a href="/tasks">Tasks <span class="count" aria-hidden="true">1</span><span class="vh">, 1 open</span></a></li><li><a href="/proposals">Proposals</a></li><li><a href="/outcomes">Outcomes</a></li><li><a href="/windows">Quiet windows</a></li><li><a href="/marked">Marked windows</a></li></ul>
-  <p class="nav-group" id="side-manage">Administration</p>
-  <ul aria-labelledby="side-manage"><li><a href="/manage">Summary</a></li><li><a href="/teams">Teams</a></li><li><a href="/sources">Data sources</a></li><li><a href="/runs">Run history</a></li><li><a href="/reports">Scheduled reports</a></li><li><a href="/activity">Activity log</a></li><li><a href="/settings">Settings</a></li><li><a href="/orphans">Cleanup</a></li></ul>
+  <details class="nav-fold"><summary class="nav-group" id="side-manage">Administration</summary>
+  <ul aria-labelledby="side-manage"><li><a href="/manage">Summary</a></li><li><a href="/teams">Teams</a></li><li><a href="/sources">Data sources</a></li><li><a href="/runs">Run history</a></li><li><a href="/reports">Scheduled reports</a></li><li><a href="/activity">Activity log</a></li><li><a href="/settings">Settings</a></li><li><a href="/orphans">Cleanup</a></li></ul></details>
 </nav>
 </header>
 <div class="page">
@@ -60,13 +60,13 @@
 <section class="statuses" aria-label="Status">
 <p class="doing status-info doing-narrow"><span class="sign" aria-hidden="true">↻</span> Finding near misses of incidents written down since…</p>
 </section>
+
+<div class="rule-head">
+<div class="rule-name"><h1><bdi>Errors</bdi></h1> <span class="badges"><span class="badge perf-unrecorded status-unknown" title="noisy at 10 firings or more with under 20% caught"><span aria-hidden="true">?</span> No record</span></span> <span class="quiet">noisy at 10 firings or more with under 20% caught</span></div>
 <div class="bar">
 <div class="ctx" role="group" aria-label="Period"><span class="bar-k" id="bar-period">Period</span><ul class="seg" aria-labelledby="bar-period"><li><a href="/rules/Errors?weeks=1">This week</a></li><li><a href="/rules/Errors?weeks=4">4 weeks</a></li><li><a href="/rules/Errors?weeks=12" aria-current="true">12 weeks</a></li></ul>
 </div>
 </div>
-
-<div class="rule-head">
-<div class="rule-name"><h1><bdi>Errors</bdi></h1> <span class="badges"><span class="badge perf-unrecorded status-unknown" title="noisy at 10 firings or more with under 20% caught"><span aria-hidden="true">?</span> No record</span></span> <span class="quiet">noisy at 10 firings or more with under 20% caught</span></div>
 <p class="rule-actions"><span class="action-off"><button type="button" disabled aria-describedby="rule-why-1">Propose a change</button></span> <span class="action-off"><button class="quiet-button" type="button" disabled aria-describedby="rule-why-1">Add a task</button></span> <span class="action-off"><button class="quiet-button" type="button" disabled aria-describedby="rule-why-1">Edit the note</button></span> <span class="action-off"><button class="quiet-button" type="button" disabled aria-describedby="rule-why-1">Add a quiet window for this rule</button> <span id="rule-why-1" class="why">Editors only</span></span> </p>
 </div>
 
@@ -81,10 +81,10 @@
 <dl class="panel">
 <div><dt><details class="def"><summary>Precision <span class="q" aria-hidden="true">?</span></summary><p>Firings that caught an incident, of all its firings.</p></details></dt>
 <dd class="big">14%</dd>
-<dd>1 of 21 caught something</dd><dd class="status-warn"><span aria-hidden="true">⚠&#xFE0E;</span> under the noisy line, 20%</dd></div>
+<dd>1 of 21 caught something</dd><dd class="status-warn"><span aria-hidden="true">⚠&#xFE0E;</span> under the noisy line, 20%</dd><dd class="second"><span class="k">Precision by episodes</span> <b>50%</b></dd></div>
 <div><dt><details class="def"><summary>Firings <span class="q" aria-hidden="true">?</span></summary><p>The times it fired and was judged; those a quiet window excused are counted apart.</p></details></dt>
 <dd class="big">21</dd>
-<dd>6 caught nothing, 14 not judged, 0 excused</dd></div>
+<dd>6 caught nothing, 14 not judged, 0 excused</dd><dd class="second"><details class="def"><summary>Episodes <span class="q" aria-hidden="true">?</span></summary><p>Each one problem: its alerts of the same labels overlapping or re-firing within a day.</p></details> <b>3</b>, <span class="k">Episodes that caught something</span> <b>1</b></dd></div>
 <div><dt><details class="def"><summary>Incidents caught <span class="q" aria-hidden="true">?</span></summary><p>Incidents it fired for, as they began; nearly caught, those it would have caught with a for or a threshold a little different.</p></details></dt>
 <dd class="big">1</dd>
 <dd>0 nearly caught</dd></div>
@@ -95,11 +95,7 @@
 <dd class="big">–</dd>
 <dd>not set beside what really fired</dd></div>
 </dl>
-<dl class="stat-grid episodes">
-<div><dt><details class="def"><summary>Episodes <span class="q" aria-hidden="true">?</span></summary><p>Each one problem: its alerts of the same labels overlapping or re-firing within a day.</p></details></dt><dd>3</dd></div>
-<div><dt>Episodes that caught something</dt><dd>1</dd></div>
-<div><dt>Precision by episodes</dt><dd>50%</dd></div>
-</dl>
+
 
 <figure class="strip">
 <figcaption>The last 84 days</figcaption>

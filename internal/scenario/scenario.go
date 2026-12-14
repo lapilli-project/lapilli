@@ -30,6 +30,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -226,11 +227,11 @@ func (p Promtool) Run(ctx context.Context, group, test []byte) Result {
 		return Result{State: Failed, Said: failure(said)}
 	case p.capped() && errors.As(err, &exit) && exit.ExitCode() == capFailed && bytes.HasPrefix(said, []byte("lapilli: ")):
 		return Result{State: Unrun, Why: "promtool couldn't be started"}
-	case p.capped() && errors.As(err, &exit) && pastTheCap(said):
+	case p.capped() && errors.As(err, &exit) && (pastTheCap(said) || exit.ExitCode() == 2 && runtimeFault.Match(said)):
 		// Go's runtime says so as an allocation past RLIMIT_DATA fails;
 		// built with cgo, as a thread's stack, 8 MiB each, can't be
 		// mapped; and as a thread it needs, or a page of its heap, can't
-		// be had at all.
+		// be had at all. It doesn't always say so (runtimeFault).
 		return Result{State: Unrun, Why: fmt.Sprintf("promtool took more memory than it may (%d MiB)", p.Memory>>20)}
 	case errors.As(err, &exit) && exit.ExitCode() < 0:
 		return Result{State: Unrun, Why: "promtool crashed"}
@@ -241,6 +242,13 @@ func (p Promtool) Run(ctx context.Context, group, test []byte) Result {
 	}
 	return Result{State: Unrun, Why: "promtool's answer isn't one it gives"}
 }
+
+// runtimeFault is how Go's runtime dies, capped, when it doesn't check an
+// allocation RLIMIT_DATA refused: the green tea GC's queue of spans (Go
+// 1.26's mgcmark_greenteagc.go) keeps the nil it was given, and faults at
+// address 0 with no word of memory. Only that shape is read so: a fault at
+// 0 whose first goroutine is in the runtime's own code.
+var runtimeFault = regexp.MustCompile(`(?m)^SIGSEGV: segmentation violation\nPC=0x[0-9a-f]+ m=[0-9]+ sigcode=[0-9]+ addr=0x0\n\ngoroutine [0-9]+ [^\n]*\]:\nruntime\.`)
 
 // pastTheCap says whether a program's output is its runtime saying it could
 // not get the memory or the thread it asked for, as it does past RLIMIT_DATA.

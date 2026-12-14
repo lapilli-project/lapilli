@@ -1,0 +1,31 @@
+# Backtests the alert rules a pull request on GitHub changes, on AWS
+# CodeBuild, from a pull request webhook:
+# recipes/backtest/ci/codebuild/README.md. Set the project's pull request
+# build policy first, so that a fork's pull request needs an approval:
+# this file and the scripts it runs come from the checkout.
+version: 0.2
+env:
+  variables:
+    LAPILLI_VERSION: v0.76.2
+    PATHS: alerts
+    INCIDENTS: incidents.yaml
+    GITHUB_REPO: example/monitoring
+    PROMETHEUS_URL: https://prometheus.example.com
+  secrets-manager:
+    BACKTEST_TOKEN: backtest/github-token
+  git-credential-helper: yes
+phases:
+  build:
+    commands:
+      - |
+        case ${CODEBUILD_WEBHOOK_TRIGGER:-} in
+          pr/*) ;;
+          *) echo "not a pull request's build"; exit 0 ;;
+        esac
+        umask 077
+        GITHUB_TOKEN_FILE=$(command -p mktemp)
+        printf '%s' "$BACKTEST_TOKEN" > "$GITHUB_TOKEN_FILE"
+        unset BACKTEST_TOKEN
+        export GITHUB_TOKEN_FILE
+        export TARGET_BRANCH="${CODEBUILD_WEBHOOK_BASE_REF#refs/heads/}"
+        /bin/sh ci/backtest/github.sh --prometheus "$PROMETHEUS_URL" --since 14d

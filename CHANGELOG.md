@@ -2,9 +2,185 @@
 
 ## [Unreleased]
 
+### Added
+
+- A link from a notification to its firing
+  ([docs/firing-links.md](docs/firing-links.md)): `GET /firing` finds it by
+  the alert's labels and start (or a time it was on, or a cloud alarm's
+  source), shows what Lapilli judged, and offers the verdicts there, on a
+  phone too; `GET /api/v1/firing` gives the same as JSON. Opening a link
+  writes nothing. [recipes/links](recipes/links/README.md) has the
+  templates for Alertmanager and Grafana and the lines for CloudWatch,
+  Azure Monitor, Google Cloud and OCI.
+- `lapilli verdict` replays a Grafana rule whose condition reads an
+  Elasticsearch or OpenSearch data source, with `--grafana-searches N`
+  ([Grafana rules on Elasticsearch and OpenSearch](docs/verdict.md#grafana-rules-on-elasticsearch-and-opensearch)).
+  Each evaluation is asked of Grafana's query API (`POST /api/ds/query`,
+  with the Viewer's token `--grafana` is read with) over its own window, as
+  Grafana's alert path asks it, `N` evaluations at most in a run, and
+  `--grafana-searches-per-rule` (11,520, eight days of a rule evaluated every
+  minute: the default week and a day of look-back) for one rule; what is asked
+  again or to check a batch counts in the run's `N`. Only a data source Grafana itself says is one
+  of the two is searched. Off by default: nothing
+  changes without it. A rule it leaves out, or whose search fails, is judged
+  from Grafana's alert state history, with why. A searched rule is marked
+  "replayed in part": the replay reads what the index holds now. Metric
+  queries over a query string are replayed; ES|QL, raw DSL, logs and
+  documents, and more than one visible metric are not. `lapilli preflight`
+  with the flag says what would be searched and what it costs, whether the
+  token may query the data sources, and with `--queries` asks each rule's
+  search once. `lapilli serve` and `--compare` don't search yet
+  ([design](docs/design/grafanadatasources.md)).
+- What a rule's firings were with no record is said of more conditions: a
+  comparison under PromQL arithmetic (`(x > 1) * 100`), under `!` or scaled in
+  Grafana math (`!($A > 1)`, `($A > 1) * 100`), and beside a value under `or`
+  (`rate(x[5m]) > 0.1 or vector(0)`), where the line names the bounds the value
+  can stand in for, which the other firings needn't have come close to
+  (`beside` and `beside_of` in the JSON; `beside` over MCP).
+- Near misses by value, and the numbers proposals and sweeps read, include
+  a comparison under `!` or scaled in Grafana math, and one in brackets under
+  PromQL arithmetic.
+- A `for` one event can't outlast is said of a Grafana rule reading its count
+  through a range query (`query_ns` beside `window_ns`, the longest one event
+  holds it) or classic conditions joined by `and`, and of LogQL's `rate` and
+  `sum_over_time` of an unwrapped label. Such a rule is no longer suggested a
+  `for` that long, and `for_outlasts` in the content check names it.
+- **Pull request backtests on other CI runners**: the recipes read the
+  variables of Jenkins, Buildkite, CircleCI, AWS CodeBuild and TeamCity
+  (the pull request's number, its target and its head, where the runner
+  says them), and refuse a fork's pull request with a gate or `STATUS`
+  where the runner marks one. Templates for those, Google Cloud Build and
+  Tekton are in `recipes/backtest/ci/`
+  ([On other CI runners](recipes/backtest/README.md#on-other-ci-runners)).
+  Jenkins has an end-to-end test; the others are tested against their
+  documentation, with stand-ins.
+- **Buildkite's and CircleCI's ID tokens through `lapilli serve`**: trust
+  entries of `ci: buildkite` (the organization and the pipeline pinned,
+  builds from a webhook, the UI or the API; Buildkite's issuer alone) and `ci: circleci` (the
+  organization and the project pinned, and refused unless the token says
+  the job wasn't rerun with SSH).
+  Both CIs' default audiences are refused. A claim's name may hold a `/`.
+  On CircleCI the recipes don't send a `LAPILLI_ID_TOKEN` whose audience
+  is a UUID alone, its default.
+- `lapilli verdict --datadog URL` replays Datadog's metric monitors, read from
+  the monitor API's JSON or Terraform's `datadog_monitor` resources, against
+  Datadog's metric history: a firing is a group at Warn or Alert until OK, as
+  `datadog.sh` counts it, so `--check-replay --check-firings` sets them side by
+  side, and sweeps, near misses and `--compare` work on their thresholds. Keys
+  are read from files and sent only to one of Datadog's sites; requests go at
+  `--datadog-max-rate` (600 an hour), the replays' number said before the run. The
+  plain query form only, and no count metric. Checked against Datadog's
+  documentation, not a real account. Without `--datadog`, monitors aren't read,
+  as before ([docs/cloud-alarms.md](docs/cloud-alarms.md#datadogs-metric-monitors)).
+- A Grafana rule can be swept over the whole grid of numbers and `for`s, as
+  other rules are: `--sweep-grid` with `--sweep` or `--sweep-changed`,
+  `sweep_grid` in a pull request backtest through serve and in MCP's
+  `compare`, `grid` in MCP's `sweep`, a box on a rule's page and
+  `SWEEP=grid` in the recipes. Without it the cross stays, and the report now
+  says how many replays it took and the grid would.
+- A Grafana condition with more than one number (a range, math joining
+  comparisons with `&&` or `||`, classic conditions) has each number swept
+  around its own, the others held, beside the `for`; each row says which
+  number it moves, and a part with no number of its own to move is said as
+  held. Before, only its `for` was swept.
+- A pull request watch ([recipes/watch](recipes/watch), the chart's
+  `serve.backtest.watch`): pull request backtests with no CI job. It runs
+  beside `lapilli serve`, lists the open pull requests of the repositories
+  it is given, on GitHub, Gitea and Forgejo, GitLab, Bitbucket Cloud and
+  Azure DevOps, and runs the backtest recipe, unchanged, for each new head,
+  through serve's backtest port; a token's file, or on GitHub an App's key.
+  A fork's pull request is never backtested (nor a Gitea or Forgejo AGit
+  one), `FAIL_ON_ERROR` is true unless a repository says false, nothing a
+  commit holds is run, and the comparison is the head against its
+  merge-base, not the merge. The status's name and words are kept in
+  `recipes/backtest/status-words.sh` too, for the watch; a repository's
+  copy of the recipe still needs only its three files.
+- The backtest recipes' comment names the commit it is of, in its last line,
+  so that a comment left from another head shows.
+
+### Changed
+
+- A Grafana rule whose condition has several numbers is swept by its numbers
+  too, which takes more replays than its `for` alone did (up to 41).
+- A sweep of a Grafana range or of a threshold with a recovery threshold no
+  longer tries numbers past the other end or the recovery threshold; the
+  numbers tried are spread over what is left.
+- A Grafana rule's sweep from serve's rule page or MCP takes 50 replays at
+  most, and out of time shows the rows judged so far.
+
+### Changed
+
+- lapilli.dev's front page says one thing a part, in a third of the words: the
+  product's own screens, a diagram of how a firing catches an incident, and
+  icons from Lucide. It moves as it is scrolled: a screen of `lapilli serve`
+  stays in place while the steps pass it, and each icon draws itself. Nothing
+  moves for a visitor who asks for less motion.
+
+### Fixed
+
+- The backtest action's `incidents-from` step, cancelled just as it started its recipe, could leave that recipe running: it now stops it. Since 0.76.0.
+- A scenario whose `promtool` passed its memory cap as Go's garbage
+  collector needed memory could be reported as `promtool exited 2, saying
+  what it doesn't say of a test` rather than as more memory than it may
+  take: Go's runtime faults there without saying so (since 0.65.0; Linux).
+- A Grafana math rule's firing on NaN was counted as having gone well past
+  its bound, in what a rule's firings with no record were (0.76.0).
+- Of a PromQL condition with a value under `or` inside an `and`
+  (`(x > 1 or up) and z > 2`), firings the value held were counted as having
+  gone well past the bound beside it, in what a rule's firings with no record
+  were (0.70.0).
+- A pull request backtest in a Jenkins multibranch job that gave no target
+  compared Jenkins' merge with its first parent, which there is the pull
+  request's own head: the comment showed what the target branch had changed,
+  not the pull request (since 0.32.0, the first recipes). The recipes read
+  `CHANGE_ID` and `CHANGE_TARGET`, and compare from where the pull request
+  parted from its target. A job's own `TARGET` or `TARGET_BRANCH` still
+  wins.
+
+- The requests `--newrelic` sends to New Relic are counted, in the progress
+  lines and in the request counts by API (since 0.76.1; they were counted
+  nowhere), and its HTTP 429s are reported in a closing line of their own,
+  which names `--newrelic-requests`.
+
+### Changed
+
+- **A `--backtest-trust` entry with Buildkite's or CircleCI's issuer and no
+  `ci:` that 0.76.1 accepted, and that isn't a whole `ci: buildkite` or
+  `ci: circleci` entry, takes no token.** serve starts, and logs a warning
+  at start naming the entry and what to write instead; `lapilli preflight`
+  says the same as a warning, without failing; and a token of that issuer
+  that no other entry takes is refused, serve's log naming the same fix
+  (the answer is the port's usual 401). Such an entry could take no real
+  token before either: it pins an event claim that, by their documentation,
+  neither CI's tokens hold. Write `ci: buildkite`, pinning
+  `organization_id`, `pipeline_id` and `build_source` (`webhook`, `ui` or
+  `api`), or `ci: circleci`, pinning `oidc.circleci.com/org-id` and
+  `oidc.circleci.com/project-id`; give an audience that isn't the CI's
+  default (`https://buildkite.com/...`, or a UUID alone on CircleCI); and
+  leave out `event_name` and `pipeline_source`. An entry with no `ci:` that
+  pins all its CI's needs is read as theirs. An entry 0.76.1 refused, or one
+  that names `ci:`, stops serve as any entry that isn't whole does.
+- `RENDER` and `RENDER_PREPARE` of a backtest run without more of the
+  runners' credentials: CircleCI's ID tokens; Buildkite's agent token, job
+  API socket and token, and S3 keys; TeamCity's build properties file; and,
+  on CodeBuild alone, the container's credentials (`AWS_CONTAINER_*`), the
+  project's role. A command of the repository's that used one of them needs
+  its own credential. This is defence in depth, not a boundary: what runs
+  as the job's user can read a parent process's environment.
+- CI: the tests on Postgres run in four shards each (`test/shard.sh`), serve's
+  in three of them, each one of every three in name order: half of serve's
+  had come to 23 to 26 minutes, at go test's limit of 25.
+
+## [0.76.1] - 2026-12-14
+
 The replay is checked on the rules people run: the monitoring mixins and
-awesome-prometheus-alerts, beside Prometheus's parser and its own ruler.
-And pull requests can be backtested with no CI job.
+awesome-prometheus-alerts, beside Prometheus's parser and its own ruler,
+and a `for` or `keep_firing_for` between two evaluations is replayed as
+Prometheus evaluates it. New Relic's NRQL alert conditions replayed against
+New Relic's own data (`--newrelic`). Incidents from ServiceNow and from a
+status page. A rule rendered from a Helm chart or by Kustomize changed by
+pull request in what it is rendered from. The web UI and lapilli.dev with
+a designed look.
 
 ### Fixed
 
@@ -27,21 +203,25 @@ And pull requests can be backtested with no CI job.
   0.5.0): an alert firing before the period was reported from one or two
   intervals into it.
 
+- `recipes/firings/newrelic.sh` asks for and reads `NrAiIncident`'s `event`
+  in either case (`open`/`Open`, `close`/`Close`), as New Relic's
+  documentation writes both. Settled from the documentation, not an account.
+
 ### Added
 
-- The backtest recipes' comment names the commit it is of, in its last line,
-  so that a comment left from another head shows.
-- A pull request watch ([recipes/watch](recipes/watch), the chart's
-  `serve.backtest.watch`): pull request backtests with no CI job. It runs
-  beside `lapilli serve`, lists the open pull requests of the repositories
-  it is given, on GitHub, Gitea and Forgejo, GitLab, Bitbucket Cloud and Azure DevOps, and runs the backtest recipe, unchanged, for each
-  new head, through serve's backtest port; a token's file, or on GitHub an
-  App's key. A fork's pull request is never backtested (nor a Gitea or Forgejo
-  AGit one), `FAIL_ON_ERROR` is true unless a repository says false, nothing
-  a commit holds is run, and the comparison is the head against its merge-base, not the merge.
-  `recipes/backtest` now keeps the status's name in `status-words.sh`, which
-  belongs beside `lib.sh` where the recipe's files are copied into a
-  repository.
+- A rule rendered from a Helm chart or by Kustomize can be changed by pull
+  request: give the changes recipe `RENDER` with `RENDER_VALUES` (a chart)
+  or `RENDER_PATCHES` (Kustomize), and a new `for` or threshold is written
+  into the values file the rule's template reads, or the patch or resource
+  the build takes it from, only when what renders with it differs in that
+  one field of that one rule (`RENDER_VALUES_ADD`, `RENDER_SHARED`, and
+  `RENDER_1`, `RENDER_2` for several environments). `lapilli edit-values`
+  and `lapilli rendered` are what the recipe calls. Rules a chart holds as
+  data and writes with `toYaml` or reads with `dig`, as
+  kube-prometheus-stack's `additionalPrometheusRulesMap` and `customRules`,
+  are changed too.
+- A rule in a `List` of `PrometheusRule`s (`kubectl get -o yaml`, or a
+  chart's) gets a pull request as one in a single `PrometheusRule` does.
 - CI replays the alerting rules of widely used public rule sets (the
   Kubernetes, node-exporter, Prometheus, Alertmanager, etcd, CoreDNS, Loki
   and Mimir mixins and awesome-prometheus-alerts, pinned in `test/rulesets`)
@@ -70,6 +250,31 @@ And pull requests can be backtested with no CI job.
 
 Both recipes were written from the tools' documentation and tested against
 stand-ins, not against real accounts.
+
+- `lapilli verdict` replays New Relic's static NRQL alert conditions against
+  New Relic's own data, with `--newrelic URL` and `--newrelic-key-file FILE`
+  (and `--newrelic-requests N`): conditions read from the account
+  (`--alarms`), from NerdGraph's answer or from a Terraform plan's
+  `newrelic_nrql_alert_condition`, set beside another version with
+  `--compare`, and their history tied by condition ID. Only queries are sent.
+  Conditions that can't be replayed are listed with why. Not yet in `lapilli
+  serve`, sweeps, near misses, `--room` or pull request backtests, and not
+  checked against a real account ([design](docs/design/newrelic.md)).
+
+### Changed
+
+- The web UI has a designed look (`docs/design/ui-renewal.md`): one type
+  scale and two breakpoints; each page's title first, then the team and
+  period it covers, then its main action, with how it works in a closed
+  disclosure; the overview's and a rule's numbers in one card, lined up
+  across a row, the whole card a link; a proposal's approval first, beside
+  the change on a wide screen, and dropping it in a closed disclosure;
+  Administration folded in the sidebar, open on its own pages; on a phone,
+  cards made for a phone. Pages move into each other where the browser
+  can and the reader hasn't asked for less motion. Nothing a page says has
+  gone, and it still needs no script.
+- lapilli.dev is redesigned on the same tokens, in its four languages,
+  with the report as its centre and the stones as its mark.
 
 ## [0.76.0] - 2026-12-12
 

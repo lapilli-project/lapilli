@@ -37,8 +37,16 @@ func TestComparisons(t *testing.T) {
 		"$A > 0.9":                       {"$A > 0.9"},
 		"$A > 0.9 && $B < 10":            {"$A > 0.9", "$B < 10"},
 		"($A > 1 || 2 <= $B) && $C >= 3": {"$A > 1", "$B >= 2", "$C >= 3"},
-		"!($A > 1) && $B < 2":            {"$B < 2"}, // under ! it decides the other way
-		"($A > 1) * $B":                  nil,        // inside arithmetic, not alone
+		"!($A > 1) && $B < 2":            {"$B < 2", "$A <= 1"}, // under !, what it holds by, after the plain ones
+		"$A > 1 && !($B < 2)":            {"$A > 1", "$B >= 2"},
+		"!(!($A >= 1))":                  {"$A >= 1"},
+		"!($A > 1 || $B <= 2)":           {"$A <= 1", "$B > 2"},
+		"($A > 1) * 100":                 {"$A > 1"},
+		"abs(-($A < 1)) / (-2)":          {"$A < 1"},
+		"($A > 1) * $B":                  nil, // times a value: not alone
+		"($A > 1) * 0":                   nil, // never
+		"100 / ($A > 1)":                 nil, // holds where it doesn't
+		"($A > 1) - 1":                   nil,
 		"$A > $B && $C > 1":              {"$C > 1"},
 		"$A == 1 && $B > 1":              {"$B > 1"},
 	} {

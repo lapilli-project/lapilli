@@ -10,6 +10,7 @@ import (
 	"maps"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -168,6 +169,9 @@ func reason(s string) string {
 	switch {
 	case s == "", s == rules.Unfinished, s == rules.Disabled, s == RecordedReason:
 		return s
+	case strings.HasPrefix(s, rules.SearchLeftOut):
+		// Why can quote what Grafana said of the rule's query.
+		return rules.SearchLeftOut + Redacted
 	case strings.HasPrefix(s, rules.HistoryUnread):
 		return rules.HistoryUnread + Redacted
 	case strings.HasPrefix(s, rules.QueryFailed):
@@ -506,6 +510,7 @@ func (x *Redactor) ruleResult(rr RuleResult) RuleResult {
 	rr.Team = x.alias("team", rr.Team)
 	rr.Source = x.alias("source", rr.Source)
 	rr.Unsupported = reason(rr.Unsupported)
+	rr.SearchedBy = ""
 	rr.Unseen = slices.Clone(rr.Unseen)
 	if rr.GrafanaErrors != nil {
 		// Its why has labels' values.
@@ -765,6 +770,9 @@ func (x *Redactor) report(r *Report) *Report {
 				return cmp.Or(cmp.Compare(b.Firings, a.Firings), strings.Compare(labelsText(a.Labels), labelsText(b.Labels)))
 			})
 			u.Top = top
+			if u.BesideOf != "" {
+				u.BesideOf = Redacted // an expression: metrics' and labels' names
+			}
 			out.Unrecorded[i] = u
 		}
 		slices.SortStableFunc(out.Unrecorded, func(a, b Unrecorded) int {
@@ -1045,6 +1053,16 @@ func (x *Redactor) Comparison(c *Comparison) *Comparison {
 			out.Sweeps[i].Rule = x.alias("rule", out.Sweeps[i].Rule)
 			out.Sweeps[i].From, out.Sweeps[i].To = utc(out.Sweeps[i].From), utc(out.Sweeps[i].To)
 			out.Sweeps[i].CheckFrom = utc(out.Sweeps[i].CheckFrom)
+			// What a condition compares can name metrics and labels: each of
+			// several numbers is told by its place.
+			out.Sweeps[i].Numbers = slices.Clone(out.Sweeps[i].Numbers)
+			for k := range out.Sweeps[i].Numbers {
+				out.Sweeps[i].Numbers[k].Of = "number " + strconv.Itoa(out.Sweeps[i].Numbers[k].Place)
+			}
+			out.Sweeps[i].Held = slices.Clone(out.Sweeps[i].Held)
+			for k := range out.Sweeps[i].Held {
+				out.Sweeps[i].Held[k].Of = Redacted
+			}
 		}
 		slices.SortStableFunc(out.Sweeps, func(a, b SweepReport) int { return strings.Compare(a.Rule, b.Rule) })
 	}

@@ -411,8 +411,8 @@ func TestProposalPageActionsAndComments(t *testing.T) {
 	if !strings.Contains(approval, "Make it a task") {
 		t.Errorf("the task isn't made in the approval:\n%s", approval)
 	}
-	if strings.Contains(page[:strings.Index(page, `id="change"`)], "Drop it") {
-		t.Errorf("Drop it is still above the change:\n%s", page)
+	if strings.Contains(approval, "Drop it") {
+		t.Errorf("Drop it is in the approval, not apart from it:\n%s", approval)
 	}
 	zone := page[strings.Index(page, `class="danger-zone"`):]
 	if !strings.Contains(zone, `name="reason"`) || !strings.Contains(zone, `<button class="danger">Drop it</button>`) {

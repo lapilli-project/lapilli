@@ -1,12 +1,18 @@
 {{define "rules"}}{{$title := t "Rules"}}{{template "top" (titled . $title)}}{{with .View}}
-<div class="head"><h1>{{dated $title}}</h1></div>
+<div class="head"><h1>{{dated $title}}</h1>{{template "scope" $}}</div>
 <p class="lede">{{t "Find the rules that fire for nothing, and decide what to do with each."}}{{with .SpanFrom}} <span class="period">{{span $.View.Weeks .}}</span>{{end}}</p>
-<details class="howto"><summary>{{t "How it works"}}</summary><p class="quiet">{{t "Each firing is judged by the incidents written down around it: ○ caught something, ● caught nothing. Precision is the share of the judged firings that caught something. The rules that caught nothing most come first, unless a column is chosen; the 12-week bars share one scale."}}</p></details>
+{{if and .Empty (eq .Empty.Kind "first")}}{{template "ruleshow"}}{{end}}
 {{if and .Empty (eq .Empty.Kind "first")}}{{template "empty" .Empty}}{{else}}
 <div class="rules-main">
-{{$of := ""}}{{if and (not .Chips) (eq .Shown .Total) (not .Quiet)}}{{if eq .Total 1}}{{$of = t "1 rule"}}{{else}}{{$of = t "%d rules" .Total}}{{end}}{{else if eq .Total 1}}{{$of = t "%d of 1 rule" .Shown}}{{else if .Quiet}}{{$of = t "%d that fired, of %d rules" .Shown .Total}}{{else}}{{$of = t "%d of %d rules" .Shown .Total}}{{end}}{{template "filterrow" (frow $ .Chips $of .Clear false)}}
-{{template "instantfacets" .Facets}}
-<details class="more-filters"><summary>{{t "More filters"}}</summary>{{template "facets" $}}</details>
+{{$of := ""}}{{if and (not .Chips) (eq .Shown .Total) (not .Quiet)}}{{if eq .Total 1}}{{$of = t "1 rule"}}{{else}}{{$of = t "%d rules" .Total}}{{end}}{{else if eq .Total 1}}{{$of = t "%d of 1 rule" .Shown}}{{else if .Quiet}}{{$of = t "%d that fired, of %d rules" .Shown .Total}}{{else}}{{$of = t "%d of %d rules" .Shown .Total}}{{end}}<div class="toolbar">{{template "filterrow" (frow $ .Chips $of .Clear false)}}
+{{template "instantfacets" .Facets}}</div>
+<div class="pills">{{template "ruleshow"}}<details class="more-filters"><summary>{{t "More filters"}}</summary>{{template "facets" $}}</details>
+<details class="badge-legend"><summary>{{t "What the badges mean"}}</summary>
+<p class="quiet">{{t "Noisy is %d or more firings in the period, under %s of them caught something, however long the period is." .NoisyBar .NoisyBarShare}}</p>
+<p class="quiet">{{t "12 weeks"}}: {{t "one scale: %d a week at most" .SparkMost}}</p>
+{{range .Legend}}<p class="axis">{{t .Name}}</p>
+<dl>{{range .Items}}<div><dt><span class="badge {{.Class}}"><span aria-hidden="true">{{.Sign}}</span> {{t .Label}}</span></dt><dd>{{t .Means}}</dd></div>{{end}}</dl>{{end}}
+</details></div>
 {{with .Empty}}{{template "empty" .}}{{end}}
 {{with .Teamless}}{{template "teamless" (on $ .)}}{{end}}
 {{if .TooLong}}<p class="notice status-bad"><span class="sign" aria-hidden="true">✕</span> {{t "The search is too long: 500 characters at most."}}</p>{{end}}
@@ -15,21 +21,16 @@
 {{if .NoRecord}}<div class="notice status-unknown"><p><span class="sign" aria-hidden="true">?</span> {{if .Week}}{{t "No incident written down for the week of %s or the two weeks before: precision isn't known, and no rule is called noisy." .Week}}{{else}}{{t "No incident written down for these weeks or the two weeks before: precision isn't known, and no rule is called noisy."}}{{end}} <a href="{{if $.Status.ReadOnly}}{{$.Link "/incidents"}}{{else}}{{$.Link "/incidents#add" "add" 1}}{{end}}">{{t "Write incidents down"}}</a></p>{{template "norecordwhy"}}</div>
 {{else if or .Unkept .PartUnjudged}}<div class="notice status-unknown"><p><span class="sign" aria-hidden="true">?</span> {{if .Unkept}}{{t "%d of the %d weeks shown had no incident written down for them or the two weeks before: their firings are counted, not judged." .Unkept .Weeks}}{{end}}{{if .PartUnjudged}}{{if .Unkept}} {{end}}{{t "%d of the %d firings of the weeks shown came with no incident written down on their day or in the two weeks before it: they are counted, not judged." .PartUnjudged .PartOf}}{{end}} <a href="{{if $.Status.ReadOnly}}{{$.Link "/incidents"}}{{else}}{{$.Link "/incidents#add" "add" 1}}{{end}}">{{t "Write incidents down"}}</a></p>{{template "norecordwhy"}}</div>{{end}}
 {{if .TeamNoRules}}<p class="notice status-unknown"><span class="sign" aria-hidden="true">?</span> {{t "This team owns no rule yet, so there is nothing to count: a rule is a team's by its labels."}} <a href="{{$.Link "/teams"}}">{{t "Teams"}}</a></p>{{end}}
-<details class="badge-legend"><summary>{{t "What the badges mean"}}</summary>
-<p class="quiet">{{t "Noisy is %d or more firings in the period, under %s of them caught something, however long the period is." .NoisyBar .NoisyBarShare}}</p>
-{{range .Legend}}<p class="axis">{{t .Name}}</p>
-<dl>{{range .Items}}<div><dt><span class="badge {{.Class}}"><span aria-hidden="true">{{.Sign}}</span> {{t .Label}}</span></dt><dd>{{t .Means}}</dd></div>{{end}}</dl>{{end}}
-</details>
 {{with .Bulk.Result}}{{template "bulkresult" (on $ .)}}{{end}}
 {{if .Rows}}<form method="post" action="/rules/bulk" class="bulk">{{$b := .Bulk}}<input type="hidden" name="back" value="{{$b.Back}}">{{template "noenter"}}
 {{if $b.May}}<p class="quiet bulk-hint">{{t "Pick rules to act on several at once."}}</p>{{end}}
 {{if not $b.May}}{{with offOf $ "Make a task for each" "editor" "bulk-why"}}<p class="quiet bulk-off">{{t "Acting on several rules at once"}} — {{if .WhyOf}}{{tbdi .Why .WhyOf}}{{else}}{{tbdi .Why}}{{end}}</p>{{end}}{{end}}
 <div class="scroll"><table class="rules-table"><caption class="vh">{{t "Rules"}}</caption>
-<thead><tr>{{if $b.May}}<th scope="col" class="pick"><span class="vh">{{t "Pick"}}</span></th>{{end}}{{template "sorth" (sortcol .Heads "name" "Rule" "rule")}}{{template "sorth" (sortcol .Heads "fired" "Fired" "n")}}{{template "sorth" (sortcol .Heads "precision" "Precision" "n")}}{{template "sorth" (sortcol .Heads "caught" "○ Caught" "n nw")}}{{template "sorth" (sortcol .Heads "nothing" "● Nothing" "n nw")}}{{if .Sum.Unjudged}}<th scope="col" class="n">{{t "? Not judged"}}</th>{{end}}{{template "sorth" (sortcol .Heads "episodes" "Episodes" "n")}}{{if .Responding}}{{template "sorth" (sortcol .Heads "actionable" "Actionable" "n")}}{{end}}{{template "sorth" (sortcol .Heads "refired" "Refired" "n")}}{{if .Deploys}}{{template "sorth" (sortcol .Heads "deploys" "During deploys" "n")}}{{end}}{{template "sorth" (sortcol .Heads "incidents" "Incidents" "n")}}<th scope="col" class="wk12">{{t "12 weeks"}}<small>{{t "one scale: %d a week at most" .SparkMost}}</small></th><th scope="col">{{t "Team"}}</th>{{if $.View.SevCol}}<th scope="col">{{t "Severity"}}</th>{{end}}</tr></thead>
+<thead><tr>{{if $b.May}}<th scope="col" class="pick"><span class="vh">{{t "Pick"}}</span></th>{{end}}{{template "sorth" (sortcol .Heads "name" "Rule" "rule")}}{{template "sorth" (sortcol .Heads "fired" "Fired" "n")}}{{template "sorth" (sortcol .Heads "precision" "Precision" "n")}}{{template "sorth" (sortcol .Heads "caught" "○ Caught" "n nw")}}{{template "sorth" (sortcol .Heads "nothing" "● Nothing" "n nw")}}{{if .Sum.Unjudged}}<th scope="col" class="n">{{t "? Not judged"}}</th>{{end}}{{template "sorth" (sortcol .Heads "episodes" "Episodes" "n")}}{{if .Responding}}{{template "sorth" (sortcol .Heads "actionable" "Actionable" "n")}}{{end}}{{template "sorth" (sortcol .Heads "refired" "Refired" "n")}}{{if .Deploys}}{{template "sorth" (sortcol .Heads "deploys" "During deploys" "n")}}{{end}}{{template "sorth" (sortcol .Heads "incidents" "Incidents" "n")}}<th scope="col" class="wk12">{{t "12 weeks"}}</th><th scope="col">{{t "Team"}}</th>{{if $.View.SevCol}}<th scope="col">{{t "Severity"}}</th>{{end}}</tr></thead>
 <tbody>{{range .Rows}}{{$notes := .Notes}}
 <tr class="{{if .Noisy}}noisy{{end}}">
   {{if $b.May}}<td class="pick"><input type="checkbox" name="rule" value="{{.Name}}" aria-label="{{.Name}}"><a class="pick-skip" href="#bulk-bar">{{t "Go to the actions for the picked"}}</a></td>{{end}}
-  <th scope="row" class="rule id"><a href="{{$.Rule .Name}}"><bdi>{{wbr .Name}}</bdi></a> {{template "badges" (on $ .)}}{{with .Suggestion}}<p class="row-hint"><span aria-hidden="true">→ </span>{{.}}</p>{{end}}{{if or $notes .Chips}}<details class="row-more"><summary>{{if eq $notes 1}}{{t "1 detail"}}{{else if $notes}}{{t "%d details" $notes}}{{else}}{{t "Labels"}}{{end}}</summary>{{if .Chips}}{{template "rulechips" .}}{{end}}{{if $notes}}{{template "rulenotes" .}}{{end}}</details>{{end}}</th>
+  <th scope="row" class="rule id"><a href="{{$.Rule .Name}}"><bdi>{{wbr .Name}}</bdi></a> {{template "badges" (on $ .)}}{{with .Suggestion}}<p class="row-hint" title="{{.}}"><span aria-hidden="true">→ </span>{{.}}</p>{{end}}{{if or $notes .Chips}}<details class="row-more"><summary>{{if eq $notes 1}}{{t "1 detail"}}{{else if $notes}}{{t "%d details" $notes}}{{else}}{{t "Labels"}}{{end}}</summary>{{if .Chips}}{{template "rulechips" .}}{{end}}{{if $notes}}{{template "rulenotes" .}}{{end}}</details>{{end}}</th>
   <td class="n">{{n .Firings}}</td><td class="n">{{n .Precision}}</td><td class="n">{{n .White}}</td><td class="n">{{n .Nothing}}</td>{{if $.View.Sum.Unjudged}}<td class="n">{{n .Unjudged}}</td>{{end}}<td class="n">{{if or .EpisodesCounted (not .Firings)}}{{.Episodes}}{{else}}–{{end}}</td>{{if $.View.Responding}}<td class="n">{{actionable .Responses}}</td>{{end}}<td class="n">{{n .Refired}}</td>{{if $.View.Deploys}}<td class="n">{{n .Deploys}}</td>{{end}}<td class="n">{{n .Incidents}}</td>
   <td class="wk12">{{template "spark" .Spark}}</td>
   <td class="name team">{{with .Team}}<bdi>{{wbr .}}</bdi>{{else}}–{{end}}</td>
@@ -139,3 +140,6 @@ its name; the sign is for the eye alone. */}}
 {{- if $r.Proposed}} <a class="badge q prog {{status "has" "proposal"}}" href="{{$.P.RuleAt $r.Name "#proposals" "tab" "proposals"}}"><span aria-hidden="true">✎</span> {{t "Proposed"}}</a>{{end}}
 {{- with $r.Checks}} <a class="badge q check {{status "has" "facts"}}" href="{{$.P.RuleAt $r.Name "#checks"}}"><span aria-hidden="true">⚠&#xFE0E;</span> {{t "%d to check" .}}</a>{{end}}
 {{- if and $r.Expect (eq (index $r.Expect 0) "broken")}} <a class="badge q expect {{status "expect" "broken"}}" href="{{$.P.RuleAt $r.Name "#expectations" "tab" "expectations"}}"><span aria-hidden="true">✕</span> {{t "Expectation broken"}}</a>{{end}}</span>{{end}}
+
+{{/* How the list is read, one of the page's explanations: a small pill, closed. */}}
+{{define "ruleshow"}}<details class="howto"><summary>{{t "How it works"}}</summary><p class="quiet">{{t "Each firing is judged by the incidents written down around it: ○ caught something, ● caught nothing. Precision is the share of the judged firings that caught something. The rules that caught nothing most come first, unless a column is chosen; the 12-week bars share one scale."}}</p></details>{{end}}

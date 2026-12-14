@@ -37,7 +37,7 @@
 # shellcheck disable=SC2086 # a list of jobs, split into its ids
 set -euo pipefail
 
-lapilli="e2e e2e-replicas e2e-serve-lb e2e-service e2e-postgres e2e-signin e2e-changes e2e-backtest e2e-loki e2e-rendered e2e-dashboard e2e-ratelimit"
+lapilli="e2e e2e-replicas e2e-serve-lb e2e-service e2e-postgres e2e-signin e2e-changes e2e-backtest e2e-backtest-jenkins e2e-loki e2e-elasticsearch e2e-rendered e2e-dashboard e2e-ratelimit"
 e2es="$lapilli e2e-compat e2e-kubernetes e2e-rollouts e2e-routing"
 jobs="$e2es replaydiff"
 chart="e2e e2e-replicas e2e-serve-lb e2e-service e2e-rendered e2e-dashboard"
@@ -78,6 +78,9 @@ while IFS= read -r f || [ -n "$f" ]; do
     internal/scenario/*) to $lapilli replaydiff ;;
     # the rest of what replaydiff builds
     internal/incident/* | internal/graph/* | internal/sse/* | internal/egress/*) to $lapilli replaydiff ;;
+    # a notification's link to its firing, which e2e-routing opens too
+    internal/serve/firinglink.go | internal/ledger/firinglink.go) to $lapilli e2e-routing ;;
+    recipes/links/*.tmpl) to e2e-routing e2e-service ;;
     cmd/* | internal/*) to $lapilli ;;
     charts/*) to $chart ;;
     Dockerfile | .dockerignore) to $image ;;
@@ -93,8 +96,12 @@ while IFS= read -r f || [ -n "$f" ]; do
     test/e2e/postgres.sh) to e2e-postgres ;;
     test/e2e/signin.sh) to e2e-signin ;;
     test/e2e/changes.sh | recipes/changes/*) to e2e-changes ;;
-    test/e2e/backtest.sh | recipes/backtest/* | recipes/watch/*) to e2e-backtest ;;
+    test/e2e/backtest.sh | recipes/watch/*) to e2e-backtest ;;
+    # the Gitea and Prometheus both backtest tests run against, and the recipes
+    test/e2e/backtest-lib.sh | recipes/backtest/*) to e2e-backtest e2e-backtest-jenkins ;;
+    test/e2e/backtest-jenkins.sh | test/e2e/jenkins/*) to e2e-backtest-jenkins ;;
     test/e2e/loki.sh) to e2e-loki ;;
+    test/e2e/elasticsearch.sh) to e2e-elasticsearch ;;
     # the chart's git.sh, checked to be recipes/versions/git.sh
     test/e2e/rendered.sh | recipes/versions/*) to e2e-rendered ;;
     test/e2e/dashboard.sh) to e2e-dashboard ;;
@@ -102,7 +109,7 @@ while IFS= read -r f || [ -n "$f" ]; do
     test/e2e/compat.sh) to e2e-compat ;;
     test/e2e/kubernetes-rules.sh) to e2e-kubernetes ;;
     # the missed evaluations counted by the scripts that read a real server's period (and measure.sh, by hand)
-    test/e2e/missed.sh) to e2e-loki e2e-compat e2e-kubernetes ;;
+    test/e2e/missed.sh) to e2e-loki e2e-elasticsearch e2e-compat e2e-kubernetes ;;
     # the replay's measurements, taken by hand (.github/workflows/measure.yml)
     test/e2e/measure.sh | test/e2e/measure-feed/*) ;;
     test/e2e/rollouts.sh) to e2e-rollouts ;;

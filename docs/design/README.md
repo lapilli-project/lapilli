@@ -17,6 +17,8 @@ here.
   `match` and start
 - [suggest.md](suggest.md): `lapilli impact suggest`
 - [links.md](links.md): incidents judged by the alerts their tool linked
+- [firinglinks.md](firinglinks.md): a link in each notification to its
+  firing, where whoever got the alert says whether it needed action
 - [responses.md](responses.md): what people did when a rule fired (pages
   acknowledged or not, changes on its target), and rules found noisy by it
 - [dependencies.md](dependencies.md): an alert on a dependency catches
@@ -41,6 +43,10 @@ here.
   fired, from Grafana's own history
 - [grafanajudged.md](grafanajudged.md): Grafana's rules that can't be
   replayed, judged from that history
+- [grafanadatasources.md](grafanadatasources.md): Grafana's rules on
+  Elasticsearch and OpenSearch, replayed through Grafana's query API
+- [newrelic.md](newrelic.md): New Relic's NRQL alert conditions, replayed
+  against New Relic's own data
 - [history.md](history.md): rule versions from before the ledger began
 - [quota.md](quota.md): sharing the history with the alerts that read it
 - [content.md](content.md): what an alert says, checked
@@ -55,6 +61,8 @@ here.
   alarm's history, trackers' comments
 - [recorded.md](recorded.md): firings recorded elsewhere, in the ledger
 - [notifications.md](notifications.md): notifications as they were sent
+- [datadog.md](datadog.md): Datadog's metric monitors, read as rules and
+  replayed against Datadog's metric history (proposed)
 
 ## Changing rules, and checking a change
 
@@ -64,6 +72,9 @@ here.
 - [rulers.md](rulers.md): a managed Prometheus ruler's rules
 - [alarms.md](alarms.md): a cloud's own alarms
 - [backtests.md](backtests.md): pull request backtests through serve
+- [runners.md](runners.md): pull request backtests on CI runners that
+  aren't the code host's own, Jenkins first, and their ID tokens through
+  serve (proposed)
 - [hooks.md](hooks.md): pull request backtests no CI job starts, and a
   chat command weighed (proposed)
 - [expectations.md](expectations.md): what a rule was tested to do, kept
@@ -75,6 +86,9 @@ here.
 - [serve.md](serve.md): a ledger of verdicts
 - [work.md](work.md): what people keep in the ledger
 - [ui.md](ui.md): the web UI
+- [ui-renewal.md](ui-renewal.md): a designed look for the web UI and
+  lapilli.dev (proposed)
+- [site-scenes.md](site-scenes.md): lapilli.dev in scenes, with icons, the product's screens and motion on scroll
 - [noc.md](noc.md): what an operations team asks of its alerts
 - [reports.md](reports.md): reports people schedule themselves
 - [digest.md](digest.md): the digest: what to do first, and its sections

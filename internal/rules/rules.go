@@ -4,7 +4,8 @@
 //
 // It reads Prometheus rule files, PrometheusRule resources, Grafana alerting
 // provisioning files, each cloud's managed Prometheus rule groups, Google
-// Cloud Monitoring alerting policies, and ConfigMaps that hold any of them.
+// Cloud Monitoring alerting policies, New Relic's NRQL conditions (with
+// WithNewRelic), and ConfigMaps that hold any of them.
 package rules
 
 import (
@@ -28,6 +29,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"lapilli.dev/internal/nrql"
 	"lapilli.dev/internal/sse"
 )
 
@@ -49,7 +51,15 @@ type Rule struct {
 	Expr string
 	// Graph, for a Grafana rule, is its queries and expressions.
 	Graph *Graph
-	For   time.Duration
+	// Monitor, for a Datadog metric monitor, is what it says; its Cloud is
+	// CloudDatadog and its Expr is empty. Only read where a context asks
+	// (WithMonitors).
+	Monitor *Monitor
+	// Points, for a Datadog monitor, is the interval --datadog-step asks
+	// its metric at; 0 by its window. How the rule is replayed, not part of
+	// the rule.
+	Points time.Duration
+	For    time.Duration
 	// KeepFiringFor keeps an alert firing that long after its condition
 	// stops holding.
 	KeepFiringFor time.Duration
@@ -131,10 +141,29 @@ type Rule struct {
 	// range queries was worked out on the replay's steps, not on Grafana's
 	// points, when it was (OnStepsBound); "" for never.
 	OnSteps string
-	// Cloud, for an alarm read from a cloud's own list (cloudwatch,
-	// google), says so: such an alarm keeps no series of what it fired, as
-	// Prometheus's ALERTS is, for a replay to be set beside.
+	// Vanished says, of a Datadog monitor replayed, that a group of it
+	// stopped reporting while firing, and is held firing.
+	Vanished bool
+	// SearchedBare, of a rule replayed by searching, says it fired on a
+	// window with no documents before its query was seen to hold any.
+	SearchedBare bool
+	// SearchedBy, of a rule replayed by searching, is the data source's
+	// plugin and its version, as Grafana said.
+	SearchedBy string
+	// Cloud, for an alarm read from a cloud's or a monitoring tool's own
+	// list (cloudwatch, google, newrelic), says so: such an alarm keeps no
+	// series of what it fired, as Prometheus's ALERTS is, for a replay to
+	// be set beside.
 	Cloud string
+	// NRQL, for a New Relic condition, is one priority of it; Expr is "",
+	// so that nothing reading PromQL reads it (docs/design/newrelic.md).
+	NRQL *nrql.Condition
+	// KeptFrom, of a New Relic rule replayed, is the first day New Relic
+	// still keeps the data it reads, when that is after the period starts
+	// (2026-12-07); FacetsCut, that an answer held as many facets as one
+	// holds. Both are said by Unseen.
+	KeptFrom  string
+	FacetsCut bool
 	// Says is what the rule says when it fires, as its source has it. It
 	// doesn't decide when it fires: Key leaves it out.
 	Says Says
@@ -187,6 +216,9 @@ type Rule struct {
 // Interval, or, where the file gives none, what the rules API said when the
 // group was placed (Placed). Zero when neither.
 func (r Rule) GroupEvery() time.Duration {
+	if r.Monitor != nil {
+		return r.Monitor.Frequency()
+	}
 	if r.Interval > 0 {
 		return r.Interval
 	}
@@ -551,6 +583,41 @@ const (
 	// replay doesn't hold it to: past as many alerts at once, Prometheus
 	// drops them all.
 	UnseenLimit = "limit"
+	// UnseenPoints is a Datadog monitor, replayed on the points the replay
+	// asks, which Datadog doesn't document its own evaluation reading.
+	UnseenPoints = "points"
+	// UnseenHostDelay is a Datadog monitor whose new_host_delay is applied
+	// as a delay of new host groups.
+	UnseenHostDelay = "host-delay"
+	// UnseenVanished is a Datadog monitor with a group that stopped
+	// reporting while firing, which the replay holds firing.
+	UnseenVanished = "vanished"
+	// UnseenRecoveries is a Datadog monitor with both a critical and a
+	// warning recovery, whose state between them isn't documented.
+	UnseenRecoveries = "recoveries"
+	// UnseenDelay is a Datadog monitor whose evaluation delay is rounded to
+	// the points the replay asks.
+	UnseenDelay = "delay-rounded"
+	// UnseenSearch is a Grafana rule replayed by searching Elasticsearch or
+	// OpenSearch: what the index holds now is read, not what it held when
+	// Grafana asked.
+	UnseenSearch = "search"
+	// UnseenSearchBare is such a rule that fired on a window with no
+	// documents before its query was seen to hold any: no data or no
+	// history can't be told apart.
+	UnseenSearchBare = "search-no-history"
+	// UnseenArrival is every New Relic condition: replayed by each point's
+	// own time, on what New Relic keeps now.
+	UnseenArrival = "arrival"
+	// UnseenSignalLoss is a New Relic condition that opens or closes on
+	// loss of signal, which New Relic times by when data arrives.
+	UnseenSignalLoss = "signal-loss"
+	// UnseenFacets is a New Relic condition with more facets than one
+	// answer holds (FacetsCut).
+	UnseenFacets = "facet-limit"
+	// UnseenRetention, followed by ":" and a day, is a New Relic condition
+	// whose data New Relic no longer keeps from before that day (KeptFrom).
+	UnseenRetention = "retention"
 )
 
 // OnStepsBound is why a rule's reduces of one kind's range queries were
@@ -573,8 +640,20 @@ type Errored struct {
 // nothing: the check of the replay counts them where they happened.
 func (r Rule) Unseen() []string {
 	var out []string
-	if r.Cloud != "" && r.Late == 0 && r.Unsupported == "" {
+	if r.Cloud != "" && r.NRQL == nil && r.Late == 0 && r.Unsupported == "" {
 		out = append(out, UnseenLate)
+	}
+	if c := r.NRQL; c != nil && r.Unsupported == "" {
+		out = append(out, UnseenArrival)
+		if c.Expiration > 0 && (c.OpenOnExpiration || c.CloseOnExpiration) {
+			out = append(out, UnseenSignalLoss)
+		}
+		if r.FacetsCut {
+			out = append(out, UnseenFacets)
+		}
+		if r.KeptFrom != "" {
+			out = append(out, UnseenRetention+":"+r.KeptFrom)
+		}
 	}
 	if r.Graph != nil && len(r.Graph.Other) > 0 && r.Unsupported == "" {
 		out = append(out, UnseenOther)
@@ -584,6 +663,27 @@ func (r Rule) Unseen() []string {
 	}
 	if r.Limit > 0 && r.Unsupported == "" {
 		out = append(out, UnseenLimit)
+	}
+	if r.Graph != nil && len(r.Graph.Searched) > 0 && r.Unsupported == "" {
+		out = append(out, UnseenSearch)
+		if r.SearchedBare {
+			out = append(out, UnseenSearchBare)
+		}
+	}
+	if m := r.Monitor; m != nil && r.Unsupported == "" {
+		out = append(out, UnseenPoints)
+		if m.HostDelayed() {
+			out = append(out, UnseenHostDelay)
+		}
+		if m.CriticalRecovery != nil && m.WarningRecovery != nil {
+			out = append(out, UnseenRecoveries)
+		}
+		if _, rounded := m.Delay(r.Late, r.Points); rounded {
+			out = append(out, UnseenDelay)
+		}
+		if r.Vanished {
+			out = append(out, UnseenVanished)
+		}
 	}
 	return out
 }
@@ -635,7 +735,13 @@ func gcd(a, b time.Duration) time.Duration {
 // Lag is how long before an evaluation a Prometheus rule's query reads the
 // history: its query_offset, or how late its metrics arrive, whichever is
 // longer.
-func (r Rule) Lag() time.Duration { return max(r.QueryOffset, r.Late) }
+func (r Rule) Lag() time.Duration {
+	if r.Monitor != nil {
+		d, _ := r.Monitor.Delay(r.Late, r.Points)
+		return d
+	}
+	return max(r.QueryOffset, r.Late)
+}
 
 // Slowest is how long, at the most, before an evaluation the history a
 // rule's condition reads ends: its Lag, or a Grafana query's own time
@@ -842,6 +948,9 @@ func parseContext(ctx context.Context, b []byte, rec *[]Recording) ([]Rule, erro
 	}
 	if !found {
 		return nil, errNoRules
+	}
+	if err := monitorsWithin(out); err != nil {
+		return nil, err
 	}
 	return shownRules(out), nil
 }
@@ -1059,6 +1168,11 @@ func parseDocRec(ctx context.Context, doc map[string]any, rec *[]Recording) ([]R
 		// aws cloudwatch describe-alarms
 		rs, err := cloudWatch(doc)
 		return rs, true, err
+	case isNewRelicAnswer(ctx, doc):
+		account, _ := newRelicOf(ctx)
+		search, _ := newRelicSearch(doc)
+		rs, err := newRelicConditions(doc, search, account)
+		return rs, true, err
 	case doc["ruleGroupsNamespace"] != nil:
 		// Amazon Managed Service for Prometheus: the rule file a rule
 		// groups namespace holds, base64 in the AWS CLI's answer.
@@ -1079,8 +1193,13 @@ func parseDocRec(ctx context.Context, doc map[string]any, rec *[]Recording) ([]R
 		return rs, true, nil
 	case isTerraform(doc):
 		// terraform show -json, of a plan or a state: the rule groups the
-		// Grafana provider manages.
+		// Grafana provider manages, with a New Relic its NRQL conditions,
+		// and, where asked (WithMonitors), the monitors the Datadog
+		// provider does.
 		return terraformRules(ctx, doc, rec)
+	case readsMonitors(ctx) && isMonitor(doc):
+		// A monitor, as GET /api/v1/monitor lists or answers it.
+		return []Rule{monitorRule(doc, "", nil)}, true, nil
 	case doc["apiVersion"] != nil && hasGrafanaRules(doc):
 		rs, err := grafana(ctx, doc, rec)
 		return rs, true, err
@@ -1925,7 +2044,7 @@ func grafana(ctx context.Context, doc map[string]any, rec *[]Recording) ([]Rule,
 			}
 			if paused, _ := rm["isPaused"].(bool); paused {
 				rule.Unsupported = Paused
-			} else if rule.Graph, err = buildGraph(rm, nil, nil); err != nil {
+			} else if rule.Graph, err = buildGraph(rm, nil, nil, nil); err != nil {
 				rule.Unsupported, rule.unread = err.Error(), rm
 			} else {
 				rule.Logs = rule.Graph.Logs
@@ -2091,6 +2210,13 @@ type Graph struct {
 	// asked of their Loki, in Aside, as a query beside the condition is
 	// (docs/design/loki.md).
 	Together bool
+	// Searched are the rule's queries on a data source that is searched
+	// (Elasticsearch, OpenSearch), by refId, asked through Grafana's query
+	// API: read only with Replaying.Searches
+	// (docs/design/grafanadatasources.md).
+	Searched map[string]Search
+	// search is how those were read; nil when they weren't.
+	search *searchOptions
 	// Lokis are the Loki data sources the condition reads, by uid and
 	// sorted, when it reads more than one: Logs, or none for Together, is
 	// the history of the rule; the queries of each of the others are Aside
@@ -2114,6 +2240,10 @@ type Graph struct {
 type read struct {
 	query, fn string
 	window    time.Duration
+	// res is how far apart a range query's points are, of a data query.
+	res time.Duration
+	// both is a data query that is an instant and a range query at once.
+	both bool
 }
 
 // dataSources are the data sources a Grafana rule's condition reads, as
@@ -2206,6 +2336,9 @@ type Source struct {
 // Expr is the PromQL the replay asks for a ref of Queries or Asks, for
 // history scraped every scrape (0 when not known).
 func (g *Graph) Expr(ref string, scrape time.Duration) (string, bool) {
+	if a, ok := g.Asks[ref]; ok && a.Searched {
+		return "", true // searched, not asked as an expression
+	}
 	if a, ok := g.Asks[ref]; ok && a.Logs {
 		return a.Expr, true
 	}
@@ -2449,8 +2582,8 @@ var thresholdTypes = map[string]int{ // how many values each takes
 // buildGraph is a Grafana rule's graph and states, its queries' macros put
 // in with these data sources' own scrape intervals: Grafana's 15s for
 // one not among them.
-func buildGraph(rm map[string]any, ds DataSources, kinds map[string]string) (*Graph, error) {
-	g, err := grafanaGraph(rm, ds, kinds)
+func buildGraph(rm map[string]any, ds DataSources, kinds map[string]string, search *searchOptions) (*Graph, error) {
+	g, err := grafanaGraph(rm, ds, kinds, search)
 	if err != nil {
 		return nil, err
 	}
@@ -2510,7 +2643,7 @@ func (g *Graph) withSources(ds DataSources, fallback time.Duration, kinds map[st
 	if !changed {
 		return g, nil
 	}
-	return buildGraph(g.src, at, use)
+	return buildGraph(g.src, at, use, g.search)
 }
 
 // UIDs are the data sources the rule's queries name, by uid.
@@ -2576,6 +2709,11 @@ var promKinds = []string{"prometheus", "grafana-amazonprometheus-datasource", "g
 // KindLoki is the type of a Grafana data source that is Loki.
 const KindLoki = "loki"
 
+// The uids that name Grafana's own engines, not a data source: its
+// expressions (by name and by the number they had), its machine learning,
+// and its built-in data source.
+var notDataSources = []string{"__expr__", "-100", "__ml__", "grafana"}
+
 // kindOf is the type of the data source a query reads: as Grafana said,
 // or else as the query's model says, as Grafana's editor writes it; ""
 // when neither says.
@@ -2592,7 +2730,7 @@ func kindOf(dm map[string]any, kinds map[string]string) string {
 	return ""
 }
 
-func grafanaGraph(rm map[string]any, ds DataSources, kinds map[string]string) (*Graph, error) {
+func grafanaGraph(rm map[string]any, ds DataSources, kinds map[string]string, search *searchOptions) (*Graph, error) {
 	queries := map[string]dataQuery{}
 	exprs := map[string]map[string]any{}
 	g := &Graph{Queries: map[string]string{}, Steps: map[string]Step{}, Cond: str(rm["condition"]),
@@ -2601,6 +2739,9 @@ func grafanaGraph(rm map[string]any, ds DataSources, kinds map[string]string) (*
 	// What the data sources the condition reads are: PromQL, and at most one
 	// Loki.
 	var loki, prom []string
+	// The data sources the condition reads that are searched, with their
+	// types.
+	searched := map[string]string{}
 	for _, d := range list(rm["data"]) {
 		dm, _ := d.(map[string]any)
 		uid := str(dm["datasourceUid"])
@@ -2623,9 +2764,29 @@ func grafanaGraph(rm map[string]any, ds DataSources, kinds map[string]string) (*
 			if !slices.Contains(prom, uid) {
 				prom = append(prom, uid)
 			}
+		case search != nil && SearchKind(k):
+			if !ValidUID(uid) {
+				return nil, fmt.Errorf("its condition reads a %s data source whose uid Lapilli can't ask: only letters, digits, - and _", SearchName(k))
+			}
+			// The request is sent to the data source of this uid,
+			// whatever type the rule says it is: only Grafana's word for
+			// it counts, and never for Grafana's own engines.
+			if slices.Contains(notDataSources, uid) {
+				return nil, fmt.Errorf("its condition reads %s, which is Grafana's own and no data source: it isn't searched", uid)
+			}
+			if kinds[uid] == "" {
+				return nil, fmt.Errorf("its condition reads a data source the rule says is %s and Grafana didn't list: it isn't searched", SearchName(k))
+			}
+			searched[uid] = k
 		default:
 			return nil, fmt.Errorf("its condition reads a %s data source: only PromQL and LogQL are replayed", k)
 		}
+	}
+	if len(searched) > 0 && len(loki)+len(prom) > 0 {
+		return nil, fmt.Errorf("its condition reads Elasticsearch or OpenSearch and PromQL or LogQL together, which isn't replayed yet")
+	}
+	if len(searched) > 0 {
+		g.search, g.Searched = search, map[string]Search{}
 	}
 	// A Loki condition with a PromQL query beside it (one it doesn't read,
 	// whose nothing is Grafana's no data) is a rule on Prometheus too; a
@@ -2679,7 +2840,7 @@ func grafanaGraph(rm map[string]any, ds DataSources, kinds map[string]string) (*
 		}
 		uid := str(dm["datasourceUid"])
 		if !replayed[uid] {
-			if kindOf(dm, kinds) == KindLoki && g.asideLoki(ref, uid, dm, model) {
+			if len(searched) == 0 && kindOf(dm, kinds) == KindLoki && g.asideLoki(ref, uid, dm, model) {
 				if g.kinds == nil {
 					g.kinds = map[string]string{}
 				}
@@ -2690,6 +2851,18 @@ func grafanaGraph(rm map[string]any, ds DataSources, kinds map[string]string) (*
 				g.Other = map[string]string{}
 			}
 			g.Other[ref] = uid
+			continue
+		}
+		if kind, ok := searched[uid]; ok {
+			sq, err := searchQuery(ref, kind, uid, dm, model)
+			if err != nil {
+				return nil, err
+			}
+			sq.Batched = kind == KindElasticsearch && search.batched
+			g.Searched[ref] = sq
+			// Its window is in the search itself: nothing is shifted.
+			queries[ref] = dataQuery{window: sq.From - sq.To}
+			g.Data[ref] = Source{Present: ref, UID: uid}
 			continue
 		}
 		q := dataQuery{expr: strings.TrimSpace(str(model["expr"]))}
@@ -2720,7 +2893,7 @@ func grafanaGraph(rm map[string]any, ds DataSources, kinds map[string]string) (*
 				g.Queries[ref] = q.expr
 				g.Shift[ref] = q.to
 				g.Data[ref] = Source{Present: ref, UID: uid}
-				g.reads[ref] = read{query: ref, window: q.window}
+				g.reads[ref] = read{query: ref, window: q.window, res: q.res}
 				if g.Together || uid != g.Logs {
 					g.aside(ref, uid)
 				}
@@ -2780,7 +2953,7 @@ func grafanaGraph(rm map[string]any, ds DataSources, kinds map[string]string) (*
 		g.Queries[ref] = q.expr
 		g.Shift[ref] = q.to
 		g.Data[ref] = Source{Present: ref, UID: str(dm["datasourceUid"])}
-		g.reads[ref] = read{query: ref, window: q.window}
+		g.reads[ref] = read{query: ref, window: q.window, res: q.res, both: truthy(model["instant"]) && truthy(model["range"])}
 		// Prometheus answers a range at every step a sample is within its
 		// lookback of, so Grafana's frame has a point every step, however
 		// seldom the series was scraped, and estimateBinaryMemory counts
@@ -2820,6 +2993,16 @@ func grafanaGraph(rm map[string]any, ds DataSources, kinds map[string]string) (*
 				g.Steps[ref] = Step{Reduce: rd}
 				continue
 			}
+			if _, ok := g.Searched[in]; ok {
+				// The replay reduces each evaluation's own answer.
+				ask := Ask{Fn: str(m["reducer"]), Searched: true, Of: in, Window: q.window, Mode: str(set["mode"])}
+				if ask.Mode == "replaceNN" {
+					ask.Replace, _ = jsonNumber(set["replaceWithValue"])
+				}
+				g.Asks[ref] = ask
+				present(in, ref)
+				continue
+			}
 			if q.window > 0 && g.LokiOf(in) && q.res < LokiLeastStep {
 				return nil, fmt.Errorf("query %s asks Loki for a point every %s: a replay asks no finer than every %s (86,400 points a series a day), so it isn't replayed", in, q.res, LokiLeastStep)
 			}
@@ -2834,6 +3017,9 @@ func grafanaGraph(rm map[string]any, ds DataSources, kinds map[string]string) (*
 				g.Shift[ref] = q.to
 				g.asideLike(ref, in)
 				present(in, ref)
+				if ask.Mode != "replaceNN" {
+					g.reads[ref] = read{query: in, fn: str(m["reducer"]), window: q.window}
+				}
 				continue
 			}
 			// One that puts a number in place of NaN can fire on none.
@@ -2917,6 +3103,9 @@ func grafanaGraph(rm map[string]any, ds DataSources, kinds map[string]string) (*
 		default:
 			return nil, fmt.Errorf("%s expressions", typ)
 		}
+	}
+	if err := g.searchReads(); err != nil {
+		return nil, err
 	}
 	known := func(ref string) bool {
 		_, q := g.Expr(ref, 0)
@@ -3321,6 +3510,9 @@ func (g *Graph) AsOther() *Graph {
 	c.Aside = nil
 	return &c
 }
+
+// Duration is d as Lapilli writes it into a rule: 2h, 15m or 90s.
+func Duration(d time.Duration) string { return promDuration(d) }
 
 func promDuration(d time.Duration) string {
 	if d%time.Hour == 0 {

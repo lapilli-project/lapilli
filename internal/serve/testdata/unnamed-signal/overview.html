@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Overview · Week of 2026-10-26 · Lapilli</title>
-<link rel="icon" href="/static/mark-32.png?v=b84fb31fecf4" sizes="32x32" type="image/png">
-<link rel="icon" href="/static/mark-16.png?v=b84fb31fecf4" sizes="16x16" type="image/png">
-<link rel="stylesheet" href="/static/lapilli.css?v=b84fb31fecf4">
+<link rel="icon" href="/static/mark-32.png?v=c6dd342e904f" sizes="32x32" type="image/png">
+<link rel="icon" href="/static/mark-16.png?v=c6dd342e904f" sizes="16x16" type="image/png">
+<link rel="stylesheet" href="/static/lapilli.css?v=c6dd342e904f">
 </head>
 <body>
 <a class="skip" href="#main">Skip to the page</a>
 <header class="side">
-  <a class="brand" href="/"><img src="/static/mark-48.png?v=b84fb31fecf4" alt="" width="24" height="24"><span class="brand-word">Lapilli</span></a>
+  <a class="brand" href="/"><img src="/static/mark-48.png?v=c6dd342e904f" alt="" width="24" height="24"><span class="brand-word">Lapilli</span></a>
   <details class="menu"><summary>Menu<span class="menu-here"><span aria-hidden="true"> · </span><span class="vh">: </span>Overview</span></summary>
   <div class="menu-panel">
   <nav class="nav-menu" aria-label="Menu">
@@ -37,8 +37,8 @@
   <ul aria-labelledby="side-see"><li><a href="/" aria-current="page">Overview</a></li><li><a href="/goals">Goals</a></li><li><a href="/rules">Rules</a></li><li><a href="/incidents">Incidents</a></li><li><a href="/firings">Alert history</a></li></ul>
   <p class="nav-group" id="side-fix">Improve</p>
   <ul aria-labelledby="side-fix"><li><a href="/tasks">Tasks <span class="count" aria-hidden="true">1</span><span class="vh">, 1 open</span></a></li><li><a href="/proposals">Proposals</a></li><li><a href="/outcomes">Outcomes</a></li><li><a href="/windows">Quiet windows</a></li><li><a href="/marked">Marked windows</a></li></ul>
-  <p class="nav-group" id="side-manage">Administration</p>
-  <ul aria-labelledby="side-manage"><li><a href="/manage">Summary</a></li><li><a href="/teams">Teams</a></li><li><a href="/sources">Data sources</a></li><li><a href="/runs">Run history</a></li><li><a href="/reports">Scheduled reports</a></li><li><a href="/activity">Activity log</a></li><li><a href="/settings">Settings</a></li><li><a href="/orphans">Cleanup</a></li></ul>
+  <details class="nav-fold"><summary class="nav-group" id="side-manage">Administration</summary>
+  <ul aria-labelledby="side-manage"><li><a href="/manage">Summary</a></li><li><a href="/teams">Teams</a></li><li><a href="/sources">Data sources</a></li><li><a href="/runs">Run history</a></li><li><a href="/reports">Scheduled reports</a></li><li><a href="/activity">Activity log</a></li><li><a href="/settings">Settings</a></li><li><a href="/orphans">Cleanup</a></li></ul></details>
 </nav>
 </header>
 <div class="page">
@@ -62,8 +62,7 @@
 </section>
 
 
-
-<h1>Week of <span class="date">2026-10-26</span></h1>
+<div class="head"><h1>Week of <span class="date">2026-10-26</span></h1></div>
 
 <section class="card setup" aria-labelledby="setup-h">
   <h2 id="setup-h">Set up</h2>
@@ -94,20 +93,23 @@
   <div class="tile-delta"> </div>
   
   
+  
   <a class="tile-more" href="/rules?week=2026-10-26">The rules that week<span class="vh">: Precision</span></a>
 </div><div class="tile">
   <div class="tile-label">Incidents missed</div>
   <div class="tile-value">0</div>
   <div class="tile-of">of 0</div>
   <div class="tile-delta"> </div>
-  
   <svg class="tile-spark" viewBox="0 0 96 24" preserveAspectRatio="none" role="img" aria-label="Incidents missed, eleven weeks: –, –, –, –, –, –, –, –, –, –, 0"><path d="M94.0 22.0"/><circle cx="94" cy="22" r="3"/></svg>
+  
+  
   <a class="tile-more" href="/incidents?state=missed&amp;week=2026-10-26">The incidents missed<span class="vh">: Incidents missed</span></a>
 </div><div class="tile">
   <div class="tile-label">Noisy rules</div>
   <div class="tile-value">–</div>
   <div class="tile-of">not known: no record</div>
   <div class="tile-delta"> </div>
+  
   
   
   <a class="tile-more" href="/rules?perf=noisy&amp;week=2026-10-26">The noisy rules<span class="vh">: Noisy rules</span></a>
@@ -118,6 +120,7 @@
   <div class="tile-delta"> </div>
   
   
+  
   <a class="tile-more" href="/incidents?state=caught&amp;week=2026-10-26">The incidents caught<span class="vh">: Time to catch</span></a>
 </div></div>
 <div class="tier tier-rest"><div class="tile">
@@ -125,16 +128,18 @@
   <div class="tile-value">14</div>
   <div class="tile-of"> </div>
   <div class="tile-delta"> </div>
-  
   <svg class="tile-spark" viewBox="0 0 96 24" preserveAspectRatio="none" role="img" aria-label="Firings, eleven weeks: –, –, –, –, –, –, –, –, –, –, 14"><path d="M94.0 2.0"/><circle cx="94" cy="2" r="3"/></svg>
+  
+  
   <a class="tile-more" href="/rules?week=2026-10-26">The rules that week<span class="vh">: Firings</span></a>
 </div><div class="tile">
   <div class="tile-label">Refired</div>
   <div class="tile-value">13</div>
   <div class="tile-of"> </div>
   <div class="tile-delta"> </div>
-  
   <svg class="tile-spark" viewBox="0 0 96 24" preserveAspectRatio="none" role="img" aria-label="Refired, eleven weeks: –, –, –, –, –, –, –, –, –, –, 13"><path d="M94.0 2.0"/><circle cx="94" cy="2" r="3"/></svg>
+  
+  
   <a class="tile-more" href="/rules?sort=refired&amp;week=2026-10-26">The rules, the most re-fired first<span class="vh">: Refired</span></a>
 </div></div>
 </section>
@@ -178,7 +183,7 @@
 
 <h2 id="trend">Trend, 12 weeks</h2>
 <p class="tabs marks">Marked on the charts: <a href="/?marks=deploys">Hide quiet windows</a></p>
-<div class="cards">
+<div class="multiples">
 <figure class="card">
   <figcaption><h2>Firings by week</h2>
     <ul class="legend"><li><span class="key caught"></span>caught something</li><li><span class="key nothing"></span>caught nothing</li><li><span class="key unjudged"></span>not judged: no record</li><li><span class="key partial"></span>so far, 2 of 7 days</li></ul></figcaption>
@@ -308,12 +313,12 @@
 </table></div>
 </details>
 
-<div class="cards">
+<div class="cards linkcards">
 <section class="card">
   <h2>Open tasks</h2>
   <ul class="plain"><li><a href="/tasks/1">#1 Look at the search window</a> <span class="pill open status-info">open</span><br>
     <span class="quiet">no due date</span></li></ul>
-  <p><a href="/tasks">All tasks</a></p>
+  <p><a class="more" href="/tasks">All tasks</a></p>
   
 </section>
 
@@ -323,7 +328,7 @@
   <h2>Outcomes</h2>
   
   <ul class="plain"><li>0 of 1 suggestion acted on</li><li>0 edits in four weeks</li></ul>
-  <p><a href="/outcomes">What the changes did, and whether the record is kept up</a></p>
+  <p><a class="more" href="/outcomes">What the changes did, and whether the record is kept up</a></p>
 </section>
 </div>
 

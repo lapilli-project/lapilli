@@ -1,0 +1,12 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ .Release.Name }}-shop
+spec:
+  groups:
+    - name: shop
+      rules:
+        - alert: Errors
+          expr: errors > {{ .Values.alerts.shop.errors }}
+          for: {{ .Values.alerts.shop.for | default "1m" }}
+          labels: {severity: page}

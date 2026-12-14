@@ -950,8 +950,11 @@ designed further.
   `gitlab.sh`, `gitea.sh`, `bitbucket.sh`, `azure-devops.sh` (step 2);
   `README.md`. One script a host, as `recipes/changes` has.
 - **`recipes/backtest/`**: `status-words.sh` (new), the status's name and
-  the descriptions of a run that judged nothing, sourced by `lib.sh` and
-  the watch; nothing else of it changes.
+  the descriptions of a run that judged nothing, which the watch sources;
+  `lib.sh` holds the same lines between markers rather than sourcing the
+  file (as built: a repository's copy of the recipe, and the runners'
+  templates, keep their three files; `TestStatusWordsInLib` keeps the two
+  the same); nothing else of it changes.
 - **`lapilli serve`**: nothing. The port (`BacktestHandler`, `postBacktest`,
   `who`, `plainTokens`), the lane (`backtestlane.go`) and the ledger's
   `backtests` table take the watch as one more plain token.

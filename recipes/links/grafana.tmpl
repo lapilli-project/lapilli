@@ -1,0 +1,27 @@
+{{/*
+A link from each notification to its firing in Lapilli, where whoever got
+the alert says whether it needed action (docs/firing-links.md). Paste this
+as a notification template (Alerting, Contact points, Notification
+templates), set lapilli.url below, then end a Slack contact point's text
+with {{ template "lapilli.slack" . }}, or an email's message with
+{{ template "lapilli.text" . }}. Grafana documents no link setting for
+PagerDuty, so there is none for it.
+*/}}
+
+{{/* Where people reach Lapilli: lapilli serve's --external-url. */}}
+{{ define "lapilli.url" }}https://lapilli.example.com{{ end }}
+
+{{/* One alert's firing: when it started, and every label it carries. */}}
+{{ define "lapilli.link" }}{{ template "lapilli.url" }}/firing?start={{ .StartsAt.Unix }}{{ range .Labels.SortedPairs }}&l.{{ .Name | urlquery }}={{ .Value | urlquery }}{{ end }}{{ end }}
+
+{{/* A link for each firing alert of a notification: Slack's <URL|text>,
+whose text mustn't hold what would end it. */}}
+{{ define "lapilli.slack" }}{{ range .Alerts }}{{ if eq .Status "firing" }}
+<{{ template "lapilli.link" . }}|Needed action? {{ reReplaceAll "[<>|]" "" .Labels.alertname }}>{{ end }}{{ end }}{{ end }}
+
+{{/* The same as plain lines, for an email's text. */}}
+{{ define "lapilli.text" }}{{ range .Alerts }}{{ if eq .Status "firing" }}
+Needed action? {{ .Labels.alertname }}: {{ template "lapilli.link" . }}{{ end }}{{ end }}{{ end }}
+
+{{/* The group, for a receiver that takes one link: the firings on when its first alert started. */}}
+{{ define "lapilli.group" }}{{ template "lapilli.url" }}/firing?at={{ (index .Alerts 0).StartsAt.Unix }}{{ range .CommonLabels.SortedPairs }}&l.{{ .Name | urlquery }}={{ .Value | urlquery }}{{ end }}{{ end }}

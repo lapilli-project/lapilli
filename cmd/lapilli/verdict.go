@@ -117,6 +117,9 @@ Where the firings come from (pick one; --firings may go beside any but --alerts)
                                     projects/PROJECT/alertPolicies
                         OCI         https://telemetry.REGION.oraclecloud.com/
                                     20180401/alarms?compartmentId=OCID
+                        New Relic   --newrelic's URL (its NRQL conditions,
+                                    read with --newrelic-key-file's key;
+                                    not yet in lapilli serve)
                       An alarm and a rule of one name are told apart by the
                       source: "HighCPU [cloudwatch-prod]"
   --loki-rules PATH   also replay Loki ruler rule files, or a directory of
@@ -165,6 +168,12 @@ Before a change to the rules:
                       others are counted. It picks nothing. Needs
                       --incidents or --impact; within --timeout. Not with
                       --sweep, --incident, --metrics or --csv
+  --sweep-grid        with --sweep or --sweep-changed, try every number with
+                      every "for" of a Grafana rule too, where without it the
+                      rule's own "for" is tried with each number and its own
+                      numbers with each "for": each pair is a replay of its
+                      own, up to 81 for one number, as the report says. A
+                      Prometheus or Loki rule's sweep tries every pair already
   --markdown          with --compare, the report as Markdown, to post on a
                       pull request or a merge request: under 64,000
                       characters, and what comes from the rules written so
@@ -309,8 +318,9 @@ Is the replay right?
   --check-firings FILE
                       what a cloud's own alarms really fired, as
                       recipes/firings writes it, for the PromQL alarms
-                      replayed (CloudWatch, Google Cloud, Azure), which keep
-                      no series: each tied by its alarm_id, or its name
+                      replayed (CloudWatch, Google Cloud, Azure) and New
+                      Relic's conditions, which keep no series: each tied by
+                      its alarm_id, or its name
 
 What went wrong (with --compare, if you have them):
   --incidents FILE    incidents written down, in YAML; see below
@@ -404,6 +414,22 @@ Where the history is (needed for --rules, --alerts and --impact):
                       gateway to set it, sent as X-Scope-OrgID to
                       --prometheus alone, in place of --ruler-tenant: for a
                       history whose tenant isn't the ruler's
+  --datadog URL       replay Datadog's metric monitors among --rules, given as
+                      Datadog's monitor API answers them or as Terraform's
+                      JSON, against Datadog's metric history: URL is one of
+                      Datadog's sites, such as https://api.datadoghq.com or
+                      https://api.datadoghq.eu
+  --datadog-api-key-file FILE, --datadog-app-key-file FILE
+                      the API key and the application key (metrics_read,
+                      timeseries_query) Datadog is asked with
+  --datadog-token-file FILE
+                      an access token instead of the two keys
+  --datadog-max-rate N
+                      ask Datadog N requests an hour at most (default 600):
+                      the run says before it starts how many it makes
+  --datadog-step DUR  ask a monitor's metric at 10s, 15s, 20s, 30s or 60s,
+                      finer than the minute a window under a day is read at
+                      (ten minutes at a day or over)
   --loki URL          a Loki's API, which rules written in LogQL are replayed
                       against: --loki-rules, --loki-loaded-rules, and
                       Grafana's rules on Loki read from files. Grafana's
@@ -413,6 +439,18 @@ Where the history is (needed for --rules, --alerts and --impact):
                       send this token to --loki
   --loki-tenant ID    the tenant of a Loki with tenants and no gateway to set
                       it, sent as X-Scope-OrgID to --loki
+  --newrelic URL      a New Relic account's NerdGraph,
+                      https://api.newrelic.com/graphql?account=ID (or
+                      api.eu., api.jp.), which its NRQL alert conditions are
+                      replayed against: those of --rules files (NerdGraph's
+                      answer, or a Terraform plan's JSON) and of --alarms.
+                      Only queries are sent. With it, rules in files need no
+                      --prometheus
+  --newrelic-key-file FILE
+                      the user key to ask with, one line; give it a user
+                      whose role only reads
+  --newrelic-requests N
+                      at most N requests a minute (default 600)
 
 When:
   --since DUR         the last DUR (default 7d)
@@ -435,7 +473,9 @@ Which number, which "for":
                       number its condition compares a value with it
                       tries round numbers either side of its own (a
                       Grafana rule's as a cross: its own "for" with each
-                      number, and its own number with each "for"); else
+                      number, and its own number with each "for", unless
+                      --sweep-grid; a Grafana condition with several
+                      numbers has each moved alone, the others held); else
                       only the "for", and says why. With
                       14 days or more, the last 7 are kept apart to see
                       whether what looks best holds. It picks nothing; a
@@ -655,6 +695,24 @@ Output:
                       Grafana 13.1 and later; 0 for none, as 13.0 and before,
                       or a server set so): a step past it is Grafana's Error,
                       and the rule's execErrState says what that does
+  --grafana-searches N
+                      replay Grafana's rules on Elasticsearch and OpenSearch
+                      data sources by searching them through Grafana's query
+                      API (POST /api/ds/query, with --grafana-token-file's
+                      token, which a Viewer's may), asking at most N
+                      evaluations in all in a run, each a search of the data
+                      source. Off (0) by default: such a rule is judged from
+                      Grafana's alert state history. The rules are taken
+                      with the fewest evaluations first, then by name; one
+                      left out, or whose search fails or answers past a
+                      bound, is judged from that history, with why. It reads
+                      what the index holds now. --grafana must be https, or a
+                      loopback address. Not with --compare
+  --grafana-searches-per-rule N
+                      with --grafana-searches, leave out a rule that would ask
+                      more than N evaluations (default 11520, eight days of a
+                      rule evaluated every minute: the default week and a day
+                      of look-back), whole, never in part
   --grafana-points=false
                       work a Grafana reduce over math or a threshold of one
                       kind's range queries (Prometheus alone, or one Loki
@@ -773,6 +831,13 @@ type verdictFlags struct {
 	promTenant                  string
 	// alarms are each --alarms, its source and its URL.
 	alarms []alarmsFlag
+	// dd are --datadog and its flags.
+	dd datadogFlags
+	// newrelic is --newrelic, with its key's file; newrelicPerMinute
+	// --newrelic-requests, 0 for its default. nerdGraph is its client.
+	newrelic, newrelicKey string
+	newrelicPerMinute     int
+	nerdGraph             *source.NerdGraph
 
 	compare     []string
 	changedOnly bool
@@ -780,6 +845,8 @@ type verdictFlags struct {
 	byWeek bool
 	// sweepChanged is --sweep-changed.
 	sweepChanged bool
+	// sweepGrid is --sweep-grid.
+	sweepGrid bool
 	// recordBy is --record-by: "day" or "week", "" for a firing's own time.
 	recordBy string
 	// intervals is --intervals: each precision shown with the range it
@@ -920,9 +987,16 @@ type verdictFlags struct {
 	grafanaMathLimit int64
 	// noGrafanaPoints is --grafana-points=false: a Grafana reduce over one
 	// kind's range queries is worked out on the replay's steps.
-	noGrafanaPoints         bool
-	noProgress, progressSet bool
-	failUnreplayed          bool
+	noGrafanaPoints bool
+	// grafanaSearches is --grafana-searches, the evaluations asked through
+	// Grafana's query API in a run (0, none); grafanaSearchesPerRule
+	// --grafana-searches-per-rule, and searchesPerRuleSet whether it was
+	// given. searchInfo is what Grafana says of the data sources searched.
+	grafanaSearches, grafanaSearchesPerRule int
+	searchesPerRuleSet                      bool
+	searchInfo                              source.SearchInfo
+	noProgress, progressSet                 bool
+	failUnreplayed                          bool
 	// noFailNothingReplayed is --fail-nothing-replayed=false, and
 	// failNothingSet whether the flag was given.
 	noFailNothingReplayed, failNothingSet bool
@@ -1003,12 +1077,14 @@ func readFlagsAs(rn *flagNames, args []string, serve func(name, val string) (boo
 		parallel: 8,
 		// As serve's: a quarter of the chart's memory limit.
 		promtoolMemory: defaultPromtoolMemory,
+
+		grafanaSearchesPerRule: defaultSearchesPerRule,
 	}
 	// The flags that are on or off, each read by onOff: on by itself, as
 	// =true or =false says, and refused with anything else.
 	onOffs := map[string]*bool{
 		"--alerts": &f.alerts, "--json": &f.json, "--csv": &f.csv, "--markdown": &f.markdown, "--metrics": &f.metrics,
-		"--changed-only": &f.changedOnly, "--by-week": &f.byWeek, "--sweep-changed": &f.sweepChanged, "--intervals": &f.intervals, "--fail-expectations": &f.failExpect, "--fail-no-expectation": &f.expectRequired,
+		"--changed-only": &f.changedOnly, "--by-week": &f.byWeek, "--sweep-changed": &f.sweepChanged, "--sweep-grid": &f.sweepGrid, "--intervals": &f.intervals, "--fail-expectations": &f.failExpect, "--fail-no-expectation": &f.expectRequired,
 		"--fail-missed": &f.failMissed, "--depends-count-catches": &f.dependsCountMissed, "--loaded-rules": &f.loadedRules, "--loki-loaded-rules": &f.lokiLoaded,
 		"--room": &f.room, "--fail-little-room": &f.failRoom, "--fail-unreplayed": &f.failUnreplayed, "--linked-only": &f.opts.LinkedOnly, "--match-strict": &f.opts.MatchStrict,
 	}
@@ -1220,6 +1296,19 @@ func readFlagsAs(rn *flagNames, args []string, serve func(name, val string) (boo
 				return nil, fmt.Errorf("--loki %s: want Loki's URL, like http://loki:3100", val)
 			}
 			f.loki = strings.TrimRight(val, "/")
+		case "--newrelic":
+			if _, err := source.NewRelicAccount(val); err != nil {
+				return nil, fmt.Errorf("--newrelic %s: %w", val, err)
+			}
+			f.newrelic = val
+		case "--newrelic-key-file":
+			f.newrelicKey = val
+		case "--newrelic-requests":
+			n, err := newRelicRequests(val)
+			if err != nil {
+				return nil, err
+			}
+			f.newrelicPerMinute = n
 		case "--loki-token-file":
 			f.lokiTk = val
 		case "--loki-tenant":
@@ -1269,6 +1358,8 @@ func readFlagsAs(rn *flagNames, args []string, serve func(name, val string) (boo
 			_, err = f.impactFlag(name, val)
 		case "--depends", "--depends-labels", "--depends-match", "--depends-depth", "--depends-direction", "--depends-step":
 			err = f.dependsFlag(name, val)
+		case "--datadog", "--datadog-api-key-file", "--datadog-app-key-file", "--datadog-token-file", "--datadog-max-rate", "--datadog-step":
+			err = f.datadogFlag(name, val)
 		case "--prometheus":
 			f.promURL = val
 		case "--google-project":
@@ -1418,6 +1509,17 @@ func readFlagsAs(rn *flagNames, args []string, serve func(name, val string) (boo
 			if err != nil || f.maxSamples < 1000 || f.maxSamples > 1000000000 {
 				return nil, fmt.Errorf("--max-samples %s: want a number of samples from 1000 to 1000000000, like 40000000", val)
 			}
+		case "--grafana-searches":
+			f.grafanaSearches, err = strconv.Atoi(val)
+			if err != nil || f.grafanaSearches < 0 || f.grafanaSearches > 100_000_000 {
+				return nil, fmt.Errorf("--grafana-searches %s: want a number of evaluations up to 100000000, like 20000, or 0 for none", val)
+			}
+		case "--grafana-searches-per-rule":
+			f.grafanaSearchesPerRule, err = strconv.Atoi(val)
+			f.searchesPerRuleSet = true
+			if err != nil || f.grafanaSearchesPerRule < 1 || f.grafanaSearchesPerRule > 100_000_000 {
+				return nil, fmt.Errorf("--grafana-searches-per-rule %s: want a number of evaluations from 1 to 100000000, like 11520", val)
+			}
 		case "--grafana-math-limit":
 			var n int64
 			n, err = strconv.ParseInt(val, 10, 64)
@@ -1544,10 +1646,36 @@ func checkFlags(f *verdictFlags, serve func(name, val string) (bool, error)) (*v
 			given = append(given, src.flag)
 		}
 	}
-	needsHistory := len(f.rules) > 0 || following || f.loadedRules || f.grafana != "" || f.ruler != "" || len(f.alarms) > 0 || f.alerts || f.anyImpact() || f.depends != "" ||
-		f.checkReplay && f.checkReplaySet
+	// New Relic's conditions are asked of New Relic: a run of rules in
+	// files and its alarms needs no --prometheus for them. A rule written
+	// in PromQL beside them is listed, with why, without one.
+	nrAlarms := 0
+	for _, a := range f.alarms {
+		if k, _ := source.AlarmsKind(a.url); k == source.AlarmsNewRelic {
+			nrAlarms++
+		}
+	}
+	needsHistory := f.loadedRules || f.grafana != "" || f.ruler != "" || len(f.alarms) > nrAlarms || f.alerts || f.anyImpact() || f.depends != "" ||
+		f.newrelic == "" && (len(f.rules) > 0 || following || f.checkReplay && f.checkReplaySet)
 	rulesToo := sources > 0 || len(f.alarms) > 0 || lokiToo
+	if err := f.validDatadog(serve != nil); err != nil {
+		return nil, err
+	}
 	if err := validLoki(f, serve != nil); err != nil {
+		return nil, err
+	}
+	switch {
+	case f.searchesPerRuleSet && f.grafanaSearches == 0:
+		return nil, errors.New("--grafana-searches-per-rule caps the searches of one rule: it goes with --grafana-searches")
+	case f.grafanaSearches == 0:
+	case f.grafana == "":
+		return nil, errors.New("--grafana-searches replays the rules --grafana reads by searching their data sources: it goes with --grafana")
+	case !source.SafeForSearches(f.grafana):
+		return nil, errors.New("--grafana-searches sends queries with the token: --grafana must be https, or a loopback address")
+	case len(f.compare) > 0:
+		return nil, errors.New("--grafana-searches doesn't go with --compare yet: rules on Elasticsearch and OpenSearch aren't backtested")
+	}
+	if err := validNewRelic(f, serve != nil); err != nil {
 		return nil, err
 	}
 	if f.grafanaHistorySet && f.grafana == "" {
@@ -1570,7 +1698,7 @@ func checkFlags(f *verdictFlags, serve func(name, val string) (bool, error)) (*v
 		for _, no := range []struct {
 			on   bool
 			flag string
-		}{{f.firings != "", "--firings"}, {f.firingsPrefix != "", "--firings-prefix"}, {len(f.compare) > 0, "--compare"}, {f.changedOnly, "--changed-only"}, {f.byWeek, "--by-week"}, {f.sweepChanged, "--sweep-changed"}, {f.intervals, "--intervals: a proposal's page in serve says it where a backtest rests on few firings"},
+		}{{f.firings != "", "--firings"}, {f.firingsPrefix != "", "--firings-prefix"}, {len(f.compare) > 0, "--compare"}, {f.changedOnly, "--changed-only"}, {f.byWeek, "--by-week"}, {f.sweepChanged, "--sweep-changed"}, {f.sweepGrid, "--sweep-grid"}, {f.intervals, "--intervals: a proposal's page in serve says it where a backtest rests on few firings"},
 			{f.expect != "" || f.expectBefore != "" || f.failExpect || f.expectRequired || f.failMissed, "--expect, --expect-before, --fail-expectations, --fail-no-expectation or --fail-missed: they hold a change to the rules, which --compare backtests"},
 			{f.dependsCountMissed, "--depends-count-catches: it goes with --fail-missed, which --compare backtests"},
 			{f.incident != "", "--incident"}, {f.recordBy != "", "--record-by: serve has --record-by-week"},
@@ -1698,6 +1826,8 @@ func checkFlags(f *verdictFlags, serve func(name, val string) (bool, error)) (*v
 		return nil, errors.New("--by-week cuts --compare's report by week: it goes with --compare")
 	case f.sweepChanged && len(f.compare) == 0:
 		return nil, errors.New("--sweep-changed sweeps the numbers around the rules a change tunes: it goes with --compare")
+	case f.sweepGrid && f.sweep == "" && !f.sweepChanged:
+		return nil, errors.New("--sweep-grid tries every number with every \"for\" where a sweep would try a cross: it goes with --sweep or --sweep-changed")
 	case f.sweepChanged && f.incidents == "" && !f.anyImpact():
 		return nil, errors.New("--sweep-changed judges what each number and \"for\" would have done against what went wrong: give the incidents, --incidents FILE or --impact PROMQL")
 	case f.failRoom && (len(f.compare) == 0 || !f.room):
@@ -1724,7 +1854,7 @@ func checkFlags(f *verdictFlags, serve func(name, val string) (bool, error)) (*v
 		return nil, validHistory(f)
 	case f.rollouts && f.promURL == "" && f.gcpProj == "":
 		return nil, errors.New("--rollouts reads kube-state-metrics from the history: add " + historyAt)
-	case needsHistory && f.promURL == "" && f.gcpProj == "":
+	case needsHistory && f.promURL == "" && f.gcpProj == "" && f.readsOtherHistory():
 		return nil, errors.New("replays, --alerts, --impact and --check-replay read history: add " + historyAt)
 	case f.from.IsZero() != f.to.IsZero():
 		return nil, errors.New("--from and --to go together")
@@ -1989,6 +2119,7 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 	defer cancel()
 	ctx, finish := f.watch(ctx, stderr)
 	defer finish()
+	ctx = f.withSearches(ctx, stderr)
 
 	f.opts.From, f.opts.To = f.from, f.to
 	if f.from.IsZero() {
@@ -2007,6 +2138,9 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 		incsRead = true
 	}
 
+	if ctx, err = f.withNewRelic(ctx); err != nil {
+		return fail(err)
+	}
 	versions, err := loadVersions(f)
 	if err != nil {
 		return fail(err)
@@ -2205,7 +2339,11 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 			}
 			f.askScrapes(ctx, h, stderr, versions, was, same, before, after)
 		}
-		h = f.withLogs(h, stderr)
+		if h == nil && f.newrelic != "" {
+			// A rule in PromQL is listed, with why.
+			h = noPrometheus{}
+		}
+		h = f.withDatadog(f.withLogs(h, stderr))
 	}
 	if readsAPI(f) {
 		kept, err := readRules(ctx, f, h, stderr)
@@ -2218,6 +2356,13 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 		}
 	}
 	warnHistories(stderr, versions)
+	everySet := [][]rules.Rule{was}
+	for _, v := range versions {
+		everySet = append(everySet, v.Rules)
+	}
+	if err := f.lateForNewRelic(everySet...); err != nil {
+		return fail(err)
+	}
 	f.placeFromAPI(ctx, h, stderr, versions, was, same, before, after)
 	// With the rules known, the incident's period goes on as long as the
 	// slowest of them may take to fire.
@@ -2228,12 +2373,17 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 		}
 		f.widenIncidentPeriod(now().Truncate(f.step), incidentPad(f.step, sets...))
 	}
+	if len(f.compare) > 0 {
+		f.sayDatadog(stderr, h, []replay.Version{{Rules: same}}, []replay.Version{{Rules: before}}, []replay.Version{{Rules: after}})
+	} else {
+		f.sayDatadog(stderr, h, versions)
+	}
 
 	// With rules to replay, --firings is firings recorded elsewhere, to be
 	// judged with theirs: read now, as a name both have is refused before
 	// any replay is run.
 	var recorded []firing.Firing
-	var recordedNames map[string]bool
+	recordedNames := map[string]bool{}
 	if f.firings != "" && f.replaysRules() {
 		var clash []string
 		if recorded, recordedNames, clash, err = f.recordedFirings(versions); err != nil {
@@ -2371,6 +2521,11 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 		}
 	case len(versions) > 0:
 		known, fs = replay.Run(ctx, h, versions, f.opts.From, f.opts.To, f.step, f.parallel)
+		var judged []string
+		recorded, judged = settleNewRelic(known, recorded)
+		for _, name := range judged {
+			recordedNames[name] = true
+		}
 		// The rules a Grafana holds that can't be replayed, judged from
 		// its own history of what they fired.
 		var more []firing.Firing
@@ -2417,7 +2572,7 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 		// differ, before and after, within --timeout.
 		cmp.FailLittleRoom = f.failRoom
 		if f.room {
-			done, err := source.CompareRooms(ctx, h, []replay.Version{{Rules: before}}, []replay.Version{{Rules: after}}, cmp, sideOpts[0], sideOpts[1], f.step, f.parallel)
+			done, err := source.CompareRooms(ctx, h, []replay.Version{{Rules: promQLRules(before)}}, []replay.Version{{Rules: promQLRules(after)}}, cmp, sideOpts[0], sideOpts[1], f.step, f.parallel)
 			if err != nil && ctx.Err() == nil {
 				fmt.Fprintf(stderr, "lapilli verdict: looking at room in the catches: %s\n", verdict.Clean(err.Error()))
 			} else if !done && ctx.Err() != nil {
@@ -2426,7 +2581,7 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 		}
 		// The numbers around the rules the change tunes, within --timeout.
 		if f.sweepChanged {
-			done, err := source.CompareSweeps(ctx, h, before, after, cmp, sideOpts[1], f.step, 0)
+			done, err := source.CompareSweeps(ctx, h, promQLRules(before), promQLRules(after), cmp, sideOpts[1], f.step, 0, f.sweepGrid)
 			if err != nil && ctx.Err() == nil {
 				fmt.Fprintf(stderr, "lapilli verdict: sweeping the numbers around the change: %s\n", verdict.Clean(err.Error()))
 			} else if !done && ctx.Err() != nil {
@@ -2515,14 +2670,14 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 		// are skipped: of an incident's hours, they say nothing.
 		if len(versions) == 1 && !brief && f.incident == "" {
 			var done bool
-			rep.Suggestions, done = source.Suggest(ectx, h, versions[0].Rules, rep, incs, f.opts, f.step, f.parallel, nil)
+			rep.Suggestions, done = source.Suggest(ectx, h, promQLRules(versions[0].Rules), rep, incs, f.opts, f.step, f.parallel, nil)
 			cut = cut || !done && ectx.Err() != nil
 		}
 		// Each incident nothing caught, against the rules as they stood then.
 		if !brief {
 			var done bool
 			var err error
-			rep.NearMisses, done, err = source.NearMisses(ectx, h, versions, rep, incs, f.opts, f.step, f.parallel, nil)
+			rep.NearMisses, done, err = source.NearMisses(ectx, h, promQL(versions), rep, incs, f.opts, f.step, f.parallel, nil)
 			rep.NearMissesCut = !done
 			cut = cut || !done && ectx.Err() != nil
 			if err != nil && ectx.Err() == nil {
@@ -2533,7 +2688,7 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 		if !brief && f.room {
 			var done bool
 			var err error
-			rep.Rooms, done, err = source.Rooms(ectx, h, versions, rep, f.opts, f.step, f.parallel)
+			rep.Rooms, done, err = source.Rooms(ectx, h, promQL(versions), rep, f.opts, f.step, f.parallel)
 			rep.RoomsCut = !done
 			cut = cut || !done && ectx.Err() != nil
 			if err != nil && ectx.Err() == nil {
@@ -2544,7 +2699,7 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 		// how many went well past their bound, and from which alerts.
 		if !brief && f.incident == "" && rep.Unjudged > 0 && len(versions) > 0 {
 			var err error
-			rep.Unrecorded, err = source.Unrecorded(ectx, h, versions, rep, source.Judged(rep.Firings), f.step)
+			rep.Unrecorded, err = source.Unrecorded(ectx, h, promQL(versions), rep, source.Judged(rep.Firings), f.step)
 			cut = cut || err != nil && ectx.Err() != nil
 			if err != nil && ectx.Err() == nil {
 				fmt.Fprintf(stderr, "lapilli verdict: looking at the firings with no record to judge them by: %s\n", verdict.Clean(err.Error()))
@@ -2552,7 +2707,7 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 		}
 		// Of the rules that never fired, those that read no series at all.
 		if !brief && f.incident == "" && !f.noCheckNoData && len(versions) > 0 {
-			err := source.NoData(ectx, h, versions, rep, rep.From, rep.To, f.step)
+			err := source.NoData(ectx, h, promQL(versions), rep, rep.From, rep.To, f.step)
 			cut = cut || err != nil && ectx.Err() != nil
 			if err != nil && ectx.Err() == nil {
 				fmt.Fprintf(stderr, "lapilli verdict: looking at the rules that never fired: %s\n", verdict.Clean(err.Error()))
@@ -2818,7 +2973,7 @@ func (f *verdictFlags) scrubber(more ...[2]string) func(string) string {
 	}
 	var hide []hid
 	given := [][2]string{{"--prometheus", f.promURL}, {"--loki", f.loki}, {"--grafana", f.grafana},
-		{"--ruler", f.ruler}, {"--google-project", f.gcpProj}, {"--ruler-tenant", f.rulerTenant}, {"--prometheus-tenant", f.promTenant}, {"--loki-tenant", f.lokiTenant}}
+		{"--ruler", f.ruler}, {"--newrelic", f.newrelic}, {"--google-project", f.gcpProj}, {"--ruler-tenant", f.rulerTenant}, {"--prometheus-tenant", f.promTenant}, {"--loki-tenant", f.lokiTenant}}
 	for _, w := range append(given, more...) {
 		flag, val := w[0], w[1]
 		if val == "" {
@@ -2988,8 +3143,9 @@ func replaceName(s, old, with string, google bool) string {
 // the scrape intervals and types Grafana's data sources say they have, and
 // where a Loki's ruler runs its groups.
 func (f *verdictFlags) replaying() rules.Replaying {
-	p := rules.Replaying{Late: f.late, Scrape: f.scrapeInterval, DataSources: f.dataSources, Kinds: f.kinds, Places: f.places,
-		NoLoki: f.loki == "", NoGrafanaLoki: f.loki == "" && f.grafana == "", OneLoki: f.loki != "" && f.grafana == "", NoGrafanaPoints: f.noGrafanaPoints}
+	p := rules.Replaying{Points: f.dd.step, Late: f.late, Scrape: f.scrapeInterval, DataSources: f.dataSources, Kinds: f.kinds, Places: f.places,
+		NoLoki: f.loki == "", NoGrafanaLoki: f.loki == "" && f.grafana == "", OneLoki: f.loki != "" && f.grafana == "", NoGrafanaPoints: f.noGrafanaPoints,
+		Searches: f.grafanaSearches > 0 && f.grafana != "", SearchBatches: f.searchInfo.Batches}
 	if f.scrapes != nil {
 		p.ScrapeOf = f.scrapes.Shortest
 	}
@@ -3115,7 +3271,7 @@ func readRules(ctx context.Context, f *verdictFlags, h history, stderr io.Writer
 		if err != nil {
 			return nil, err
 		}
-		a.Warn = warnLine(stderr)
+		a.Warn, a.NerdGraph = warnLine(stderr), f.nerdGraph
 		more, _, err := a.Read(ctx)
 		if err != nil {
 			return nil, err
@@ -3155,8 +3311,12 @@ func readRules(ctx context.Context, f *verdictFlags, h history, stderr io.Writer
 	}
 	if f.grafana != "" {
 		f.dataSources, f.kinds = grafanaDataSources(ctx, f, kept, stderr)
+		if f.grafanaSearches > 0 {
+			f.readSearchInfo(ctx, stderr)
+		}
 	}
 	f.replaying().Apply(kept)
+	f.noteSearchedBy(kept, stderr)
 	return kept, nil
 }
 
@@ -3328,6 +3488,11 @@ var newAlarms = func(ctx context.Context, at alarmsFlag) (*source.Alarms, error)
 	if err != nil {
 		return nil, err
 	}
+	// New Relic's are read with --newrelic's key, not a cloud's
+	// credentials.
+	if a.Kind == source.AlarmsNewRelic {
+		return a, nil
+	}
 	kind := map[string]string{source.AlarmsAWS: "aws", source.AlarmsAzure: "azure", source.AlarmsGoogle: "google", source.AlarmsOCI: "oci"}[a.Kind]
 	if a.Reads.Sign, err = cloud.Request(ctx, kind, a.URL, ""); err != nil {
 		return nil, fmt.Errorf("--alarms %s: %w", a.Source, err)
@@ -3428,7 +3593,10 @@ func loadVersions(f *verdictFlags) ([]replay.Version, error) {
 // keeps, whose names match --rule, or all of them; what it passed over is
 // added to f.picked.
 func loadRules(f *verdictFlags, path string) ([]rules.Rule, error) {
-	pick := rules.Picking{Select: f.rulesSelect}
+	pick := rules.Picking{Select: f.rulesSelect, Monitors: f.dd.base != ""}
+	if f.newrelic != "" {
+		pick.NewRelic, _ = source.NewRelicAccount(f.newrelic)
+	}
 	if len(f.compare) > 0 {
 		// Set beside each other, what each set records is compared too.
 		pick.Recordings = &f.recorded

@@ -24,10 +24,11 @@ import (
 // pairs, when above 0, is how many pairs of numbers and "for"s are tried at
 // most, all the rules together: it is shared among the rules swept, which
 // are fewer when it is under two for each, and each keeps the pairs nearest
-// its change. done is false when ctx ran out, or a sweep failed, before
+// its change. grid asks for every number with every "for" where a Grafana
+// rule's sweep would try a cross (replay.SweepRule). done is false when ctx ran out, or a sweep failed, before
 // every rule was swept; err says why when it failed.
 func CompareSweeps(ctx context.Context, h replay.History, gone, came []rules.Rule, c *verdict.Comparison,
-	o verdict.Options, step time.Duration, pairs int) (done bool, err error) {
+	o verdict.Options, step time.Duration, pairs int, grid bool) (done bool, err error) {
 	if c.After == nil {
 		c.SetSweeps(nil, 0, false)
 		return true, nil
@@ -56,7 +57,7 @@ func CompareSweeps(ctx context.Context, h replay.History, gone, came []rules.Rul
 	var reps []*verdict.SweepReport
 	for _, t := range tuned {
 		before := t.Before
-		in := verdict.SweepInput{Rule: t.Rule, Incidents: incs, Options: o, Before: &before, MaxPairs: per}
+		in := verdict.SweepInput{Rule: t.Rule, Incidents: incs, Options: o, Before: &before, BeforeNumbers: t.BeforeNumbers, MaxPairs: per, Grid: grid}
 		rep, err := replay.SweepRule(ctx, h, in, step)
 		if err != nil {
 			c.SetSweeps(reps, more+len(tuned)-len(reps), true)

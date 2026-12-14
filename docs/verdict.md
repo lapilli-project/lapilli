@@ -153,8 +153,34 @@ threshold's, a classic condition's or a math expression's single number
 and its own number with each `for`, each pair a replay of its own, within
 `--timeout`; the report says the grid is a cross (`"grid": "cross"` in the
 JSON). For any other rule only the `for` is tried, and the report says why: it
-compares more than one number (a Grafana range's two, too), its values can't be
-read, its number is on the right of `unless`, or its number is 0.
+compares more than one number, its values can't be read, its number is on the
+right of `unless`, or its number is 0.
+
+`--sweep-grid` tries every number with every `for` of a Grafana rule too,
+up to 9 numbers and 9 `for`s, 81 replays. The report says how many replays
+the sweep took (`replays` in the JSON) and, of a cross, how many the whole
+grid would (`grid_replays`).
+
+A Grafana condition with more than one number is swept too: a threshold's
+range, a math expression joining comparisons with `&&` or `||`, or classic
+conditions. Each number is tried around its own with the others held as they
+are, beside the `for`; numbers are not tried together. The report lists them,
+and each row names the number it moves (`$B > 0.85`, or `avg(A) > 0.85`).
+In the JSON, `numbers` lists them (`of`, `op`, `value`, `bound` as a proposal
+names it, `place` in the condition, and `why_not` for one that isn't moved),
+and each row has `number`, its value, and `moves`, which in `numbers` it
+moved, from 1; a row that moves more than one, the rule before a change, has
+`changed`. 4 numbers of a condition are moved; of the others, and of the parts
+held, 4 are named and the rest counted (`numbers_more`, `held_more`). A part that has no number of its own to
+move is listed as held, with why (`held`): a comparison with a value worked
+out (`$B > $C`), one inside arithmetic other than a scaling, or a ref of an
+earlier step that compares. A comparison under `!` or scaled (`($B > 1) *
+100`) is a number like any other, listed after the plain ones, `!` turning its
+comparison round. A range's end isn't tried past its other end, whether the
+range is a threshold's, a classic condition's or comparisons of one value
+joined by `&&` or `||` alone (not one written under `!` or a scaling), and a
+threshold with a recovery threshold isn't tried
+past it; the numbers tried are then spread over what is left.
 
 Each pair of a number and a `for` is judged on its own, against every
 incident: its firings, black stones, firings with no record, the incidents
@@ -357,10 +383,59 @@ show, and without the token, the signature or the password lapilli sent,
 should the API echo it back; `lapilli serve` keeps a reason without how often
 its request was asked.
 
+## Grafana rules on Elasticsearch and OpenSearch
+
+With `--grafana-searches N`, a rule `--grafana` reads whose condition is on
+an Elasticsearch or OpenSearch data source is replayed: each of its
+evaluations is asked of Grafana's query API (`POST /api/ds/query`) over the
+evaluation's own window, with the rule's stored query and what Grafana's
+alert path adds to it, and the answer is reduced as Grafana reduces it. It
+reads only, with the token `--grafana-token-file` holds (a Viewer's may
+query); `--grafana` must be https, or a loopback address. It is off by
+default, as each evaluation is a search of your cluster.
+
+```bash
+lapilli verdict --grafana https://grafana.example.com --grafana-token-file token \
+  --grafana-searches 20000 --incidents incidents.yaml
+```
+
+- `N` is the most evaluations a run asks, and
+  `--grafana-searches-per-rule` (11,520, eight days of a rule evaluated every
+  minute: the default week and a day of look-back) the most of one rule. Rules are taken with the fewest first, then
+  by name; one past a cap is left out whole. On Elasticsearch behind
+  Grafana 12.2 or later, several evaluations go in one request.
+  `lapilli preflight --grafana-searches N` says what each rule would cost
+  over `--since`.
+- What is asked beyond the rules' evaluations counts too. A data source's
+  batched answers are checked against one evaluation asked alone, until one
+  shows each had its own window; a batch that fails is asked again in halves;
+  and where a rule would fire on a window with no document, the day before is
+  searched, within what `--grafana-searches-per-rule` leaves that rule. A
+  data source whose batch answers otherwise than alone is asked one
+  evaluation a request.
+- A data source is searched only when Grafana says it is Elasticsearch or
+  OpenSearch, by its data source API and its frontend settings: never for
+  what the rule's model says. A query's model may be 64 KiB at most.
+- A rule left out, or whose search fails or answers past a bound, is judged
+  from [Grafana's alert state history](#grafana-rules-judged-from-their-history),
+  with why.
+- A searched rule is marked "replayed in part": the replay reads what the
+  index holds now, not what it held when Grafana asked. Documents indexed
+  late or deleted since move it. Check against what fired first, with
+  [`--check-replay`](check-replay.md).
+- A window with no document before the query was seen to hold any can't be
+  told from no history, and the report says so where a firing rests on it.
+- Replayed: metric queries over a query string (Lucene), with the bucket
+  aggregations and reducers Grafana takes. Not: ES|QL, raw DSL (Code mode),
+  logs, raw data and raw documents, more than one visible metric, or a rule
+  that reads PromQL or LogQL beside them. Each is listed with why.
+- `lapilli serve` and `--compare` don't search yet (step 2 of
+  [the design](design/grafanadatasources.md)).
+
 ## Grafana rules judged from their history
 
 A rule `--grafana` holds that can't be replayed, its condition on MySQL,
-Elasticsearch, InfluxDB, a cloud's monitoring or TestData, is judged from
+Elasticsearch or OpenSearch (without `--grafana-searches`), InfluxDB, a cloud's monitoring or TestData, is judged from
 what Grafana's own alert state history says it fired, read as
 [`--check-replay`](check-replay.md) reads it: in annotations, Grafana's
 default from 12.4 on, or in Loki, from a day before the period, with the
@@ -484,6 +559,57 @@ isn't in it. A value Terraform can't know before it applies, such as a
 is empty. `lapilli preflight` counts such rules as Grafana, from Terraform.
 A pull request's backtest can render it: see
 [recipes/backtest](../recipes/backtest/README.md#rules-rendered-from-terraform).
+
+## New Relic's NRQL conditions
+
+`lapilli verdict` replays an account's static NRQL alert conditions against
+New Relic's own data ([design](design/newrelic.md)). It only reads: give the
+user key a user whose role reads alerts and data.
+
+```sh
+lapilli verdict --newrelic 'https://api.newrelic.com/graphql?account=1234567' \
+  --newrelic-key-file newrelic.key \
+  --alarms 'newrelic=https://api.newrelic.com/graphql?account=1234567' \
+  --incidents incidents.yaml
+```
+
+The account's NerdGraph is at `api.newrelic.com`, `api.eu.newrelic.com` or
+`api.jp.newrelic.com`, and nowhere else is the key sent. Conditions are read
+with `--alarms`, or from files with `--rules` and `--compare`: NerdGraph's
+answer to `nrqlConditionsSearch`, or a Terraform plan's JSON
+(`newrelic_nrql_alert_condition`, beside `grafana_rule_group`, as under
+"Rules kept in Terraform"). Without `--newrelic` neither is read. Rules
+written in PromQL in the same run need `--prometheus` as ever.
+
+Each condition is one rule for each of its terms, told apart by `severity`
+(`critical`, `warning`), and each firing is labelled with its facet values;
+a value that isn't a string (a number, a boolean, null) has its type beside
+it, in `NAME.nrql_type`. A condition whose signals and incidents together
+pass `--max-samples` isn't replayed, and says so.
+A facet that holds something private (an email address) becomes a label in
+the report, as New Relic's own incidents carry it; `--redact` gives labels
+aliases in a report shown outside.
+
+What isn't replayed is listed with why, and judged from its history: anomaly
+and outlier conditions, predictive thresholds, sliding windows, a query with
+`SINCE`, `TIMESERIES`, a subquery and the like, a timeslice metric, another
+account's data. `--firings`, written by `recipes/firings/newrelic.sh`, is
+tied to the conditions by their ID: an incident of a condition replayed is
+left out, the replay standing for it, and one of a condition not replayed is
+judged as that condition's rule. `--check-replay --check-firings FILE` sets
+each condition's replay beside what it really fired.
+
+A replay says where it can't be exact: New Relic's data is read as it is
+kept now, by each point's own time, so `--late` doesn't apply; loss of
+signal is timed by the data, not by when it arrived; an answer holds 5,000
+facets at most; and days past a documented retention aren't replayed (a
+retention the account changed isn't seen: its missing days read as quiet). None of
+it has been checked against a real account: the
+[design](design/newrelic.md#needs-an-account) lists what one would settle.
+
+A condition costs some `86400 / window / 360` requests a day of the period,
+whatever its facets, 4 for a one-minute window, at most `--newrelic-requests`
+a minute (600).
 
 ## Any Prometheus-compatible API
 

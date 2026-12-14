@@ -35,6 +35,7 @@ test/fuzz.sh             # every fuzz test, two minutes each (FUZZTIME); --list 
 test/e2e/run.sh          # the Helm chart on a kind cluster; needs Docker, kubectl, helm
 test/e2e/changes.sh      # changes to rules on a real Prometheus, Gitea, Grafana and Mimir; needs Docker, git, curl, jq
 test/e2e/loki.sh         # rules in LogQL replayed against a real Loki and Grafana; needs Docker, jq
+test/e2e/elasticsearch.sh # Grafana's rules on a real Elasticsearch and OpenSearch, searched through Grafana; needs Docker, jq
 test/e2e/signin.sh       # lapilli's own sign-in against a real Dex; needs Docker, curl
 test/e2e/postgres.sh     # serve on a real Postgres: a restart, a second serve that follows, a copy in and out; needs Docker, curl, jq, python3
 test/e2e/replicas.sh     # three serves on one Postgres ledger on kind, the leader killed; needs Docker, kubectl, helm, jq
@@ -62,10 +63,11 @@ LAPILLI_TEST_POSTGRES='postgres://postgres:pw@127.0.0.1:55432/postgres?sslmode=d
   go test ./internal/ledger ./internal/serve ./cmd/lapilli
 ```
 
-CI runs them in three shards on each of Postgres 15 and 18, as
-`test/shard.sh 1`, `2` and `3` do: the first the ledger's and the
-command's, the second every other of serve's tests, the third the rest of
-serve's. Each checks first that every test is in one shard, and one only.
+CI runs them in four shards on each of Postgres 15 and 18, as
+`test/shard.sh 1` to `4` do: the first the ledger's and the command's, the
+other three serve's tests, each one of every three in name order. Each
+serve shard checks first that its pattern lists exactly its tests, so
+every test is in one shard, and one only.
 
 A statement that Postgres takes otherwise than SQLite is given for both
 (`internal/ledger/dialect.go`); `TestDialectSeam` says where one isn't. A

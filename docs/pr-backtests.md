@@ -5,7 +5,10 @@ report on the pull request, and edit that comment on each push: what fired
 before the change and what fires after, rule by rule, over the period you
 name. [recipes/backtest](../recipes/backtest) has a script for each code host,
 GitHub, GitLab, Bitbucket, Azure DevOps and Gitea (or Forgejo), one
-library under them; and, for GitHub Actions, an action:
+library under them; templates for running one on
+[another CI](../recipes/backtest/README.md#on-other-ci-runners) (Jenkins,
+CircleCI, Buildkite, TeamCity, Google Cloud Build, AWS CodeBuild, Tekton);
+and, for GitHub Actions, an action:
 
 ```yaml
 on:
@@ -312,7 +315,8 @@ without them:
   The comment and the report say nothing of other incidents in its hours, nor
   where they end. The request's `incident`; a serve that
   doesn't know it is not asked again without it.
-- `SWEEP=true` (the action's `sweep`): the comment also has "Around the
+- `SWEEP=true` (the action's `sweep`; `grid` for every number with every
+  `for` of a Grafana rule): the comment also has "Around the
   changed rules": for each rule the change tunes (it moves its number, its
   `for` or both and nothing else of its condition), three at most, a folded
   table of other round numbers and `for`s with the rule before and the change
@@ -636,7 +640,8 @@ would its own, the lines Lapilli writes and no other ([serve.md](serve.md#pull-r
 [design/backtests.md](design/backtests.md)). The job holds no credential
 for the metrics, only a token that says which repository it runs for: the
 CI's own ID token where it has one (GitHub Actions, GitLab CI, Forgejo
-Actions), a plain token elsewhere. In the recipes, it is `LAPILLI_SERVE`,
+Actions, Bitbucket Pipelines, Buildkite, CircleCI), a plain token
+elsewhere. In the recipes, it is `LAPILLI_SERVE`,
 and on GitHub Actions the action's `serve-url` and `audience`, with
 `id-token: write`:
 

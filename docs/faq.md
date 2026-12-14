@@ -120,8 +120,10 @@ Prometheus fired (`--alerts`) and firings recorded elsewhere (`--firings`)
 are judged as they are ([How it judges](how-it-judges.md)).
 
 Queries are replayed in PromQL, against any Prometheus-compatible API, and
-in LogQL, against Loki ([Rules on logs: Loki](loki.md)); SQL,
-Elasticsearch, InfluxDB and a cloud's own logs aren't
+in LogQL, against Loki ([Rules on logs: Loki](loki.md)). Grafana's rules on
+Elasticsearch and OpenSearch are replayed with `--grafana-searches`
+([how](verdict.md#grafana-rules-on-elasticsearch-and-opensearch)); SQL,
+InfluxDB and a cloud's own logs aren't
 ([What it doesn't do yet](limits.md)). AWS, Azure and Google Cloud's
 managed Prometheus are read with `--auth`; Oracle Cloud has none, so on OKE
 give the Prometheus you run. The four clouds' own alarms are read with
