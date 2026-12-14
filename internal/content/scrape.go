@@ -400,6 +400,7 @@ func selectorJobs(expr string) (out [][]Matcher, ok bool) {
 		case t.text == "{":
 			end := j + 1
 			for end < len(ts) && ts[end].text != "}" {
+				step()
 				end++
 			}
 			if end == len(ts) {

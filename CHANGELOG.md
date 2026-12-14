@@ -242,6 +242,10 @@
   values in them. Such a bound is now `[redacted]`; a comparison and a
   number alone is kept. A redacted report already shown outside is worth
   reading again.
+- **The content check's time grew with the square of a malformed
+  expression** (affected: 0.70.0 through 0.76.1). One with thousands of
+  ranges after a `}` that no `{` opens took about a quarter of a second for
+  56 KB. It is read in one pass.
 
 ## [0.76.1] - 2026-12-14
 
