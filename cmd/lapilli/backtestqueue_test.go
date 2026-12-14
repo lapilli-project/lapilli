@@ -271,7 +271,9 @@ func TestBacktestRecipeStepSummary(t *testing.T) {
 	fake := filepath.Join(t.TempDir(), "lapilli")
 	report := verdict.SummaryLine + `{"nothing_changed":false,"changed":1,"unreplayed":0})` + "\n### Lapilli backtest, a report of a known size\n"
 	os.WriteFile(fake, []byte("#!/bin/sh\nprintf '%s' '"+report+"'\n"), 0o755)
-	room := 1<<20 - len("\n\n"+report)
+	// The comment is the report and the commit it is of.
+	of := "\nCommit `" + second[:12] + "`.\n"
+	room := 1<<20 - len("\n\n"+report+of)
 	for _, c := range []struct {
 		had   int
 		added bool
@@ -283,7 +285,7 @@ func TestBacktestRecipeStepSummary(t *testing.T) {
 		out, err := rr.run([]string{"PATHS=alerts", "PR=", "LAPILLI=" + fake, "GITHUB_STEP_SUMMARY=" + summary}, args...)
 		want := before
 		if c.added {
-			want += "\n\n" + report
+			want += "\n\n" + report + of
 		}
 		if err != nil || read(summary) != want || strings.Contains(out, added) != c.added ||
 			!c.added && !strings.Contains(out, fmt.Sprintf("with the %d bytes the step wrote there, it would pass the 1 MiB GitHub takes of one", c.had)) {
@@ -514,7 +516,7 @@ func TestBacktestServeRecipeMergeGroup(t *testing.T) {
 	if err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	if b, _ := os.ReadFile(summary); string(b) != markdown {
+	if b, _ := os.ReadFile(summary); string(b) != markdown+ofCommit(second) {
 		t.Errorf("the step's summary isn't serve's report:\n%q\n%q", b, markdown)
 	}
 	body := srv.sent()

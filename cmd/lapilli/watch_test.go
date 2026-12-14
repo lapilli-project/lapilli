@@ -1356,3 +1356,45 @@ func TestWatchBitbucketHashCache(t *testing.T) {
 		t.Errorf("branches asked %d in all\n%s", got, out)
 	}
 }
+
+// A head pushed back to one already done is run again: the one comment says
+// the head in between, not the one there now. And the comment names the
+// commit it describes.
+func TestWatchPushedBack(t *testing.T) {
+	parallel(t)
+	for name, c := range map[string]struct {
+		env   []string
+		forks int
+	}{
+		"the whole list":   {nil, 0},
+		"a list cut short": {[]string{"MAX_PAGES=1"}, 100},
+	} {
+		t.Run(name, func(t *testing.T) {
+			parallel(t)
+			w := newWatchSetup(t)
+			w.repo.git("checkout", "--quiet", "-B", "second", "pr")
+			w.repo.write(map[string]string{"alerts/shop.yaml": shopRules("3h")})
+			w.repo.git("commit", "--quiet", "-am", "second")
+			second := w.repo.git("rev-parse", "HEAD")
+			w.host.set(func() { w.host.pulls = append(w.host.pulls, forks(c.forks, 0)...) })
+			says := func(head, out string) {
+				t.Helper()
+				b := w.body(7)
+				if len(b) != 1 || !strings.Contains(b[0].Body, "Commit `"+head[:12]+"`") {
+					t.Errorf("want the comment of %s: %v\n%.3000s", head[:12], b, out)
+				}
+			}
+			push := func(head string) string {
+				w.git.publish(w.repo, "o/r.git", head+":refs/pull/7/head")
+				w.host.set(func() { w.host.pulls[0].head = head })
+				return w.run(c.env...)
+			}
+			says(w.head, w.run(c.env...))
+			says(second, push(second))
+			says(w.head, push(w.head))
+			if posts, _, _ := w.srv.counts(); posts != 3 {
+				t.Errorf("serve was sent %d", posts)
+			}
+		})
+	}
+}

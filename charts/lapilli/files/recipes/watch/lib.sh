@@ -297,7 +297,7 @@ while [ "$i" -lt "$entries" ]; do
   # configuration's order or addresses having changed: then it is removed.
   identity="$(clone_url "$i") $(cat "$e/id") $(cat "$e/key")"
   if [ "$identity" != "$(cat "$e/identity" 2>/dev/null)" ]; then
-    rm -rf "$e/state" "$e/repo.git" "$e"/page* "$e/size" "$e/heads" "$e/fetching" "$e/list" "$e/complete" "$e/counts"
+    rm -rf "$e/state" "$e/repo.git" "$e"/page* "$e/size" "$e/heads" "$e/last" "$e/fetching" "$e/list" "$e/complete" "$e/counts"
     mkdir -p "$e/state"
     printf '%s\n' "$identity" >"$e/identity"
   fi
@@ -599,8 +599,12 @@ look() {
     put_state "$f" done 0 0
     return 0
   fi
-  if [ -n "${own_record:-}" ]; then
-    # No status of the host's is read: the watch's record alone.
+  ran=
+  [ ! -f "$e/last/$2" ] || read -r ran <"$e/last/$2"
+  if [ -n "${own_record:-}" ] || { [ -n "$ran" ] && [ "$ran" != "$3" ]; }; then
+    # No status of the host's is read, or one says nothing: another head
+    # was run since this one (pushed back to it), and the one comment says
+    # that one. The watch's record alone.
     if [ "$tries" -gt "$retries" ]; then
       say "repository $rid: pull request $2 at $3: $tries runs judged nothing: left until a new push"
       put_state "$f" done "$tries" 0
@@ -706,9 +710,9 @@ reconcile() {
       full) repo_busy "$1" || put_state "$f" run "$tries" 0 ;;
     esac
   done <"$e/list"
-  # One branch kept a head, the one in the list now.
+  # One state kept a pull request listed: its head's and branch's now.
   while IFS="$tab" read -r number head base _; do
-    for o in "$e/state/$number.$head"/*; do
+    for o in "$e/state/$number".*/*; do
       [ -f "$o" ] || continue
       [ "$o" = "$(state_file "$e" "$number" "$head" "$base")" ] || rm -f "$o"
     done
@@ -717,6 +721,10 @@ reconcile() {
   for o in "$e/state"/*; do
     [ -d "$o" ] || continue
     grep -qxF "${o##*/}" "$work/open" || rm -rf "$o"
+  done
+  for o in "$e/last"/*; do
+    [ -f "$o" ] || continue
+    awk -v n="${o##*/}" -F . '$1 == n { found = 1 } END { exit !found }' "$work/open" || rm -f "$o"
   done
 }
 repo_busy() { # I: whether a run of repository I's is under way
@@ -917,6 +925,9 @@ start() {
   name=$(cat "$e/name")
   entry=$1
   put_state "$f" run "$((tries + 1))" 0
+  # The head last run, whose report the comment is to hold.
+  mkdir -p "$e/last"
+  printf '%s\n' "$3" >"$e/last/$2"
   printf '%s %s %s %s %s %s\n' "$1" "$2" "$3" "$4" "$5" "$((tries + 1))" >"$d/meta"
   mkfifo "$d/log"
   # The run's lines, each with its repository and number; done once every

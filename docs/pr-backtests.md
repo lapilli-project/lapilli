@@ -44,7 +44,10 @@ expression says users were hurt (`impact`, `match: service`); runs `lapilli verd
 --compare --changed-only --markdown`; and posts one comment, found again by
 a hidden first line. When nothing that decides when a rule fires changed
 and there is no comment yet, it posts none. When something fails, the comment says
-what, and the job succeeds unless it is asked to fail. The recipes' README
+what, and the job succeeds unless it is asked to fail. The comment ends with
+the commit it is of (``Commit `0123456789ab`.``): one that names another than
+the pull request's head was not written over, its gates and figures another
+head's. The recipes' README
 has each CI's job, and what to keep from pull requests from forks: their
 rules become queries sent with your credentials, and a render command runs
 what they hold.

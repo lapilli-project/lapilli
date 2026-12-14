@@ -29,6 +29,8 @@ And pull requests can be backtested with no CI job.
 
 ### Added
 
+- The backtest recipes' comment names the commit it is of, in its last line,
+  so that a comment left from another head shows.
 - A pull request watch ([recipes/watch](recipes/watch), the chart's
   `serve.backtest.watch`): pull request backtests with no CI job. It runs
   beside `lapilli serve`, lists the open pull requests of the repositories

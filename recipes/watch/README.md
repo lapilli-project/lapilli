@@ -208,6 +208,14 @@ repositories (30 backtests an hour): someone who can push to one of them can
 use it up, and the others' backtests fail until the hour passes. With
 `FAIL_ON_ERROR: false` they would be a success instead.
 
+## A head pushed back
+
+The comment is one, written over by each run, so the watch keeps the head it
+last ran for each open pull request and runs another again, one backtested
+before included: a head pushed back to an earlier one gets its report anew.
+The record is in `WORK_DIR`; where it is lost, the comment's last line names
+the commit it is of.
+
 ## The list
 
 Each round reads a repository's open pull requests, the newest updated

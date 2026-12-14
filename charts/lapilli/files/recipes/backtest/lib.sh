@@ -2933,6 +2933,11 @@ comment() {
       fi
       printf '\nThe rest is in the job'"'"'s log.\n'
     fi
+    # The commit this is of, so that a comment left from another head shows.
+    of=${ci_head:-${head:-}}
+    if full_hash "$of"; then
+      printf '\nCommit `%.12s`.\n' "$of"
+    fi
   } >"$tmp/comment.md"
 }
 
