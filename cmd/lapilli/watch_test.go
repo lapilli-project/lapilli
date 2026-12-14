@@ -319,8 +319,6 @@ type watchSetup struct {
 	head, dir  string
 	configFile string
 	env        []string
-	// wrap, when set, is put around the serve stand-in.
-	wrap func(http.Handler) http.Handler
 }
 
 func watchShell() string {
