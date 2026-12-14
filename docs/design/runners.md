@@ -577,7 +577,8 @@ documents `PullRequestBuildPolicy.requiresCommentApproval` (`DISABLED`,
 is on by default for newly created projects. The README asks for
 `FORK_PULL_REQUESTS` or `ALL_PULL_REQUESTS`, approved by `GITHUB_ADMIN`,
 `GITHUB_MAINTAIN` or `GITHUB_WRITE`. An `ACTOR_ACCOUNT_ID` webhook filter is
-a regular expression, so one that is used is anchored, `^(id1|id2)$`.
+a regular expression; that one in use be anchored, `^(id1|id2)$`, is this
+project's advice, not something AWS's pages say.
 
 **Who sets them.** CodeBuild, from the webhook. The buildspec is the
 source's own, unless it is kept in the project; keeping it there doesn't
@@ -1212,6 +1213,13 @@ As designed above, but for these:
   where that isn't a full hash, it is refused. Buildkite's GitHub page says
   the variable is set for builds of GitHub's test merge commits (the
   feature was in private preview when read).
+- **An entry of Buildkite's or CircleCI's issuer with no `ci:` that 0.76.1
+  accepted** and that isn't whole as theirs doesn't stop serve: a patch
+  release asks no operator to act, and such an entry could take no real
+  token (it pins an event claim their tokens don't hold). It takes none;
+  serve warns at start and in the log of each refusal, and `lapilli
+  preflight` says it on `backtest.trust`, which stays `ok`. The port's 401
+  says nothing, as for every refusal.
 - **A `ci: buildkite` entry takes Buildkite's issuer alone**,
   `https://agent.buildkite.com`, as a `ci: circleci` entry takes CircleCI's:
   the pins of another issuer's tokens would mean what that issuer says.

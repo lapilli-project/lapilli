@@ -970,3 +970,34 @@ func TestBacktestTrustRunners(t *testing.T) {
 		t.Errorf("%s", b)
 	}
 }
+
+// An old entry of Buildkite's issuer with no ci: that takes no token is
+// said as serve warns of it at start: the check passes, as serve starts,
+// naming the entry and what to write, nothing of what it pins.
+func TestBacktestTrustUnusable(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "trust.yaml")
+	os.WriteFile(file, []byte(`trust:
+  - name: old-buildkite
+    issuer: https://agent.buildkite.com
+    audience: https://lapilli-ci.example.com
+    claims:
+      sub: organization:example:pipeline:98765003
+      event_name: push
+`), 0o600)
+	ts, err := serve.ReadTrust(file, nil, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := backtestConfig(ts...)
+	c.TrustFile = file
+	c.Offline = true
+	rep := Run(context.Background(), c)
+	it := reportItem(rep, "backtest.trust")
+	b, _ := json.Marshal(it)
+	if it.State != OK || !strings.Contains(it.What, "old-buildkite: takes no token") ||
+		!strings.Contains(it.Why, "warning: old-buildkite has Buildkite's issuer and no ci:") ||
+		!strings.Contains(it.Fix, "write ci: buildkite, pinning organization_id, pipeline_id and build_source") ||
+		strings.Contains(string(b), "98765003") {
+		t.Errorf("%s", b)
+	}
+}

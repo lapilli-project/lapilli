@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -159,27 +160,45 @@ func TestBacktestRunnerTokensRefused(t *testing.T) {
 	}
 }
 
-// An SSH rerun's refusal is said as one in the log.
+// An SSH rerun's refusal says in the log whether the claim is true or
+// missing, and for a missing one where the docs say it is unconfirmed.
 func TestBacktestRunnerSSHRerunSaid(t *testing.T) {
 	parallel(t)
-	b, _, cci := runnerServer(t)
-	token := runnerToken(cci, idptest.CircleCI(cciOrg, cciProject), map[string]any{"oidc.circleci.com/ssh-rerun": true})
-	btPostCounting(t, b, token, btBody(ruleFile, changedRules, nil))
-	if !strings.Contains(b.log.String(), "rerun with SSH") {
-		t.Error(b.log.String())
+	for name, c := range map[string]struct {
+		set  any
+		says []string
+	}{
+		"true":    {true, []string{"oidc.circleci.com/ssh-rerun claim is true", "rerun with SSH"}},
+		"missing": {nil, []string{"no oidc.circleci.com/ssh-rerun claim", "not confirmed on a real job", "recipes/backtest/README.md"}},
+	} {
+		b, _, cci := runnerServer(t)
+		claims := idptest.CircleCI(cciOrg, cciProject)
+		if c.set == nil {
+			delete(claims, "oidc.circleci.com/ssh-rerun")
+		} else {
+			claims["oidc.circleci.com/ssh-rerun"] = c.set
+		}
+		btPostCounting(t, b, runnerToken(cci, claims, nil), btBody(ruleFile, changedRules, nil))
+		for _, want := range c.says {
+			if !strings.Contains(b.log.String(), want) {
+				t.Errorf("%s: the log doesn't say %q:\n%s", name, want, b.log.String())
+			}
+		}
 	}
 }
 
-// ssh-rerun is taken only as false or absent.
 func TestSSHRerun(t *testing.T) {
 	parallel(t)
-	for value, want := range map[string]bool{"": true, "false": false, " false ": false, "true": true, `"false"`: true, "null": true, "0": true} {
+	for value, want := range map[string]string{
+		"false": "", " false ": "", "": "no oidc.circleci.com/ssh-rerun claim", "true": "claim is true",
+		`"false"`: "claim isn't false", "null": "claim isn't false", "0": "claim isn't false",
+	} {
 		claims := map[string]json.RawMessage{}
 		if value != "" {
 			claims["oidc.circleci.com/ssh-rerun"] = json.RawMessage(value)
 		}
-		if got := sshRerun(claims); got != want {
-			t.Errorf("%q: %v", value, got)
+		if got := sshRerun(claims); (got == "") != (want == "") || !strings.Contains(got, want) {
+			t.Errorf("%q: %q", value, got)
 		}
 	}
 }
@@ -248,61 +267,110 @@ func TestReadTrustRunners(t *testing.T) {
 }
 
 // An entry written for another issuer's path, before Buildkite and CircleCI
-// were known (sub and the event pinned, no ci:), is read as theirs now.
-// Without what theirs pins, or with their default audience, serve doesn't
-// start. With it, the entry is read; a pin of the event left in it takes no
-// token, since neither CI's holds one, and without that pin a token is
-// taken. CHANGELOG.md says each of these under Changed.
+// were known (sub and the event pinned, no ci:), is one 0.76.1 accepted and
+// that could take no token of theirs. Where it isn't a whole entry of
+// theirs, serve starts all the same: it warns at start, naming the entry
+// and what to write, and takes no token with it. One 0.76.1 refused is
+// refused as before. CHANGELOG.md says this under Changed.
 func TestBacktestRunnerGenericEntries(t *testing.T) {
 	parallel(t)
-	entry := func(issuer, audience string, claims ...string) string {
-		return "  - name: generic\n    issuer: " + issuer + "\n    audience: " + audience +
+	entry := func(name, issuer, audience string, claims ...string) string {
+		return "  - name: " + name + "\n    issuer: " + issuer + "\n    audience: " + audience +
 			"\n    claims:\n      " + strings.Join(claims, "\n      ") + "\n"
 	}
+	with := func(a []string, b ...string) []string { return append(slices.Clone(a), b...) }
 	bkSub, _ := idptest.Buildkite(bkOrg, bkPipeline)["sub"].(string)
 	cciSub, _ := idptest.CircleCI(cciOrg, cciProject)["sub"].(string)
 	bk := []string{`sub: "` + bkSub + `"`, "event_name: push"}
 	cci := []string{`sub: "` + cciSub + `"`, "pipeline_source: push"}
 	bkPins := []string{"organization_id: " + bkOrg, "pipeline_id: " + bkPipeline, "build_source: webhook"}
 	cciPins := []string{"oidc.circleci.com/org-id: " + cciOrg, "oidc.circleci.com/project-id: " + cciProject}
+	const bkDefault = "https://buildkite.com/example"
 
 	f := filepath.Join(t.TempDir(), "trust.yaml")
-	for name, c := range map[string]struct{ entry, says string }{
-		"Buildkite, sub and the event": {entry(buildkiteIssuer, btAudience, bk...), "pin pipeline_id"},
-		"Buildkite, no organization":   {entry(buildkiteIssuer, btAudience, append(bk, bkPins[1], bkPins[2])...), "pin organization_id"},
-		"Buildkite, no build_source":   {entry(buildkiteIssuer, btAudience, append(bk, bkPins[0], bkPins[1])...), "pin build_source"},
-		"Buildkite, its default audience": {entry(buildkiteIssuer, "https://buildkite.com/example", append(bk, bkPins...)...),
-			"Buildkite's default"},
-		"CircleCI, sub and the event":    {entry(cciIssuerURL, btAudience, cci...), "pin oidc.circleci.com/project-id"},
-		"CircleCI, its default audience": {entry(cciIssuerURL, cciOrg, append(cci, cciPins...)...), "CircleCI's default"},
+	read := func(entry string) ([]Trust, error) {
+		os.WriteFile(f, []byte("trust:\n"+entry), 0o600)
+		return ReadTrust(f, nil, true)
+	}
+	// Accepted by 0.76.1: read, and marked as taking no token.
+	for name, c := range map[string]struct{ entry, write string }{
+		"Buildkite, sub and the event":    {entry("old", buildkiteIssuer, btAudience, bk...), "ci: buildkite"},
+		"Buildkite, no organization":      {entry("old", buildkiteIssuer, btAudience, with(bk, bkPins[1], bkPins[2])...), "ci: buildkite"},
+		"Buildkite, a scheduled build":    {entry("old", buildkiteIssuer, btAudience, with(bk, bkPins[0], bkPins[1], "build_source: schedule")...), "ci: buildkite"},
+		"Buildkite, its default audience": {entry("old", buildkiteIssuer, bkDefault, bk...), "ci: buildkite"},
+		"CircleCI, sub and the event":     {entry("old", cciIssuerURL, btAudience, cci...), "ci: circleci"},
+		"CircleCI, its default audience":  {entry("old", cciIssuerURL, cciOrg, cci...), "ci: circleci"},
 	} {
-		os.WriteFile(f, []byte("trust:\n"+c.entry), 0o600)
-		if _, err := ReadTrust(f, nil, true); err == nil || !strings.Contains(err.Error(), c.says) {
+		trust, err := read(c.entry)
+		if err != nil || len(trust) != 1 || !strings.Contains(trust[0].Unusable, c.write) {
+			t.Errorf("%s: %v %+v", name, err, trust)
+		}
+	}
+	// Refused by 0.76.1 too, or written with ci:: serve doesn't start.
+	for name, c := range map[string]struct{ entry, says string }{
+		"no sub":                       {entry("new", buildkiteIssuer, btAudience, "event_name: push"), "pin pipeline_id"},
+		"no event":                     {entry("new", buildkiteIssuer, btAudience, bk[0]), "pin pipeline_id"},
+		"a pull request target":        {entry("new", buildkiteIssuer, btAudience, bk[0], "event_name: pull_request_target"), "want pull_request or push"},
+		"a list":                       {entry("new", buildkiteIssuer, btAudience, `sub: ["a", "b"]`, bk[1]), "is a list"},
+		"CircleCI, claims of a slash":  {entry("new", cciIssuerURL, cciOrg, with(cci, cciPins...)...), "CircleCI's default"},
+		"Buildkite, ci: and no pins":   {entry("new", buildkiteIssuer, btAudience, bk...) + "    ci: buildkite\n", "pin pipeline_id"},
+		"CircleCI, ci: and no pins":    {entry("new", cciIssuerURL, btAudience, cci...) + "    ci: circleci\n", "pin oidc.circleci.com/project-id"},
+		"another issuer's audience":    {entry("new", buildkiteIssuer, "sts.amazonaws.com", bk...), "AWS STS"},
+		"a UUID on CircleCI, new pins": {entry("new", cciIssuerURL, cciOrg, cciPins...), "CircleCI's default"},
+	} {
+		if _, err := read(c.entry); err == nil || !strings.Contains(err.Error(), c.says) {
 			t.Errorf("%s: %v, want it to say %q", name, err, c.says)
 		}
 	}
 
 	clock := func() time.Time { return now }
-	for name, c := range map[string]struct {
-		issuer, path string
-		claims       []string
-		token        map[string]any
-		taken        bool
-	}{
-		"Buildkite, the event still pinned": {buildkiteIssuer, "", append(bk, bkPins...), idptest.Buildkite(bkOrg, bkPipeline), false},
-		"Buildkite, sub kept":               {buildkiteIssuer, "", append(bk[:1:1], bkPins...), idptest.Buildkite(bkOrg, bkPipeline), true},
-		"CircleCI, the event still pinned":  {cciIssuerURL, "/org/" + cciOrg, append(cci, cciPins...), idptest.CircleCI(cciOrg, cciProject), false},
-		"CircleCI, sub kept":                {cciIssuerURL, "/org/" + cciOrg, append(cci[:1:1], cciPins...), idptest.CircleCI(cciOrg, cciProject), true},
-	} {
-		ci := idptest.NewCI(t, c.path, clock)
-		ci.Issuer = c.issuer
-		u, err := url.Parse(c.issuer)
+	server := func(issuer, path, entries string) (*btSet, *idptest.CI) {
+		ci := idptest.NewCI(t, path, clock)
+		ci.Issuer = issuer
+		u, err := url.Parse(issuer)
 		if err != nil {
 			t.Fatal(err)
 		}
-		b := btServer(t, nil, entry(c.issuer, btAudience, c.claims...), func(cfg *Config) {
-			cfg.BacktestTransport = hosted{u.Host: ci}
-		})
+		return btServer(t, nil, entries, func(cfg *Config) { cfg.BacktestTransport = hosted{u.Host: ci} }), ci
+	}
+	for name, c := range map[string]struct {
+		issuer, path, write string
+		claims              []string
+		token               map[string]any
+	}{
+		"Buildkite": {buildkiteIssuer, "", "write ci: buildkite, pinning organization_id, pipeline_id and build_source", bk, idptest.Buildkite(bkOrg, bkPipeline)},
+		"CircleCI":  {cciIssuerURL, "/org/" + cciOrg, "write ci: circleci, pinning oidc.circleci.com/org-id and oidc.circleci.com/project-id", cci, idptest.CircleCI(cciOrg, cciProject)},
+	} {
+		b, ci := server(c.issuer, c.path, entry("old", c.issuer, btAudience, c.claims...))
+		const warned = `msg="backtest port: a --backtest-trust entry takes no token" trust=old`
+		const refused = `msg="backtest port: a token refused" trust=old`
+		if log := b.log.String(); strings.Count(log, warned) != 1 || strings.Contains(log, refused) || !strings.Contains(log, c.write) {
+			t.Errorf("%s, at start:\n%s", name, log)
+		}
+		// A token that holds every claim the entry pins is refused too.
+		token := runnerToken(ci, c.token, map[string]any{"event_name": "push", "pipeline_source": "push"})
+		if code, _, read := btPostCounting(t, b, token, btBody(ruleFile, changedRules, nil)); code != http.StatusUnauthorized || read != 0 {
+			t.Errorf("%s: %d, %d bytes read", name, code, read)
+		}
+		if log := b.log.String(); strings.Count(log, warned) != 1 || strings.Count(log, refused) != 1 || strings.Count(log, c.write) != 2 {
+			t.Errorf("%s, a token:\n%s", name, log)
+		}
+	}
+
+	// Beside it, a whole entry of the same issuer takes its tokens; and a
+	// generic entry that pins all its CI's needs is read as theirs, where a
+	// pin of the event left in it takes no token.
+	for name, c := range map[string]struct {
+		issuer, path, entries string
+		token                 map[string]any
+		taken                 bool
+	}{
+		"beside a whole one":     {buildkiteIssuer, "", entry("old", buildkiteIssuer, btAudience, bk...) + entry("new", buildkiteIssuer, btAudience, bkPins...), idptest.Buildkite(bkOrg, bkPipeline), true},
+		"the event still pinned": {buildkiteIssuer, "", entry("old", buildkiteIssuer, btAudience, with(bk, bkPins...)...), idptest.Buildkite(bkOrg, bkPipeline), false},
+		"sub kept, Buildkite":    {buildkiteIssuer, "", entry("old", buildkiteIssuer, btAudience, with(bk[:1], bkPins...)...), idptest.Buildkite(bkOrg, bkPipeline), true},
+		"sub kept, CircleCI":     {cciIssuerURL, "/org/" + cciOrg, entry("old", cciIssuerURL, btAudience, with(cci[:1], cciPins...)...), idptest.CircleCI(cciOrg, cciProject), true},
+	} {
+		b, ci := server(c.issuer, c.path, c.entries)
 		token := runnerToken(ci, c.token, nil)
 		if !c.taken {
 			if code, _, read := btPostCounting(t, b, token, btBody(ruleFile, changedRules, nil)); code != http.StatusUnauthorized || read != 0 {

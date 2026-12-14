@@ -35,19 +35,21 @@
 ### Changed
 
 - **A `--backtest-trust` entry with Buildkite's or CircleCI's issuer and no
-  `ci:` is now read as `ci: buildkite` or `ci: circleci`**, not as another
-  issuer's. Check such an entry before upgrading, or serve doesn't start:
-  - Buildkite's pins `organization_id`, `pipeline_id` and `build_source`
-    (`webhook`, `ui` or `api`);
-  - CircleCI's pins `oidc.circleci.com/org-id` and
-    `oidc.circleci.com/project-id`, names that couldn't be written before;
-  - only `pipeline_id` or `oidc.circleci.com/project-id` may be a list;
-  - the audience isn't the CI's default (`https://buildkite.com/...`, or a
-    UUID alone on CircleCI).
-
-  `sub` may stay or go. Remove a pin of `event_name` or `pipeline_source`:
-  by their documentation neither CI's tokens hold one, so an entry that
-  pins it takes no token, now as before.
+  `ci:` that 0.76.1 accepted, and that isn't a whole `ci: buildkite` or
+  `ci: circleci` entry, takes no token.** serve starts, and logs a warning
+  at start naming the entry and what to write instead; `lapilli preflight`
+  says the same as a warning, without failing; and a token of that issuer
+  that no other entry takes is refused, serve's log naming the same fix
+  (the answer is the port's usual 401). Such an entry could take no real
+  token before either: it pins an event claim that, by their documentation,
+  neither CI's tokens hold. Write `ci: buildkite`, pinning
+  `organization_id`, `pipeline_id` and `build_source` (`webhook`, `ui` or
+  `api`), or `ci: circleci`, pinning `oidc.circleci.com/org-id` and
+  `oidc.circleci.com/project-id`; give an audience that isn't the CI's
+  default (`https://buildkite.com/...`, or a UUID alone on CircleCI); and
+  leave out `event_name` and `pipeline_source`. An entry with no `ci:` that
+  pins all its CI's needs is read as theirs. An entry 0.76.1 refused, or one
+  that names `ci:`, stops serve as any entry that isn't whole does.
 - `RENDER` and `RENDER_PREPARE` of a backtest run without more of the
   runners' credentials: CircleCI's ID tokens; Buildkite's agent token, job
   API socket and token, and S3 keys; TeamCity's build properties file; and,

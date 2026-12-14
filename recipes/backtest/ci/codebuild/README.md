@@ -14,6 +14,7 @@ policy
 `approverRoles` `GITHUB_ADMIN`, `GITHUB_MAINTAIN`, `GITHUB_WRITE`. Then a
 fork's pull request gets no backtest and no status until one of those
 approves it; read what it changes first. A buildspec kept in the project
-doesn't help: the scripts come from the checkout. An `ACTOR_ACCOUNT_ID`
-webhook filter, if used, must be anchored: `^(1111|2222)$`. See
+doesn't help: the scripts come from the checkout. If you also filter on
+`ACTOR_ACCOUNT_ID`, our advice (not AWS's) is to anchor the expression,
+`^(1111|2222)$`. See
 [On other CI runners](../../README.md#aws-codebuild).

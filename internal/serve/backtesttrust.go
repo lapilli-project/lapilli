@@ -40,6 +40,32 @@ type Trust struct {
 	// their ids: off by default, as a title written in a tracker is then
 	// read by whoever reads the pull request.
 	IncidentTitles bool `yaml:"incident_titles"`
+	// Unusable, when set, is what to write in the entry's place: it takes
+	// no token (unusable). Never read from the file.
+	Unusable string `yaml:"-"`
+}
+
+// UnusableWhy says why an entry takes no token and what to write, by the
+// entry's name where name is given ("this entry" without); "" for one that
+// takes its tokens.
+func (t Trust) UnusableWhy(name string) string {
+	if t.Unusable == "" {
+		return ""
+	}
+	if name == "" {
+		name = "this entry"
+	}
+	return name + " has " + runnerName[ciOf(t.Issuer)] + "'s issuer and no ci:, and takes no token: " + t.Unusable
+}
+
+// runnerName is a runner whose issuer serve knows, by its ci:.
+var runnerName = map[string]string{"buildkite": "Buildkite", "circleci": "CircleCI"}
+
+// unusable is what to write in place of an entry of Buildkite's or
+// CircleCI's issuer with no ci: that 0.76.1 read as another issuer's.
+var unusable = map[string]string{
+	"buildkite": "write ci: buildkite, pinning organization_id, pipeline_id and build_source (webhook, ui or api), with an audience that isn't Buildkite's default and no pin of event_name or pipeline_source",
+	"circleci":  "write ci: circleci, pinning oidc.circleci.com/org-id and oidc.circleci.com/project-id, with an audience that isn't CircleCI's default (a UUID alone) and no pin of event_name or pipeline_source",
 }
 
 // Pin is a claim's value an entry pins: one, or, for the claim that names
@@ -553,6 +579,25 @@ func (t *Trust) check(seen map[string]bool, tokens map[string]string, secretsLat
 		tokens[tk] = "token_file " + t.Name
 		return nil
 	}
+	written := *t
+	err := t.checkIssued(false)
+	// Before Buildkite and CircleCI were known, an entry of their issuer
+	// with no ci: was another issuer's, pinned by sub and the event, which
+	// no token of theirs holds. One that was accepted so, and isn't a whole
+	// entry of theirs, takes no token and is said at start: an upgrade
+	// within a patch release doesn't stop serve over it.
+	if ci := ciOf(written.Issuer); err != nil && written.CI == "" && runnerName[ci] != "" && written.checkIssued(true) == nil {
+		t.Unusable = unusable[ci]
+		return nil
+	}
+	return err
+}
+
+// checkIssued holds an entry of an issuer's ID tokens to what one must be.
+// As 0.76.1 did (before), the issuer is none it knew as Buildkite's or
+// CircleCI's: no ci: of theirs, no audience of theirs refused, no / in a
+// claim's name.
+func (t *Trust) checkIssued(before bool) error {
 	if err := issuerURL(t.Issuer); err != nil {
 		return refuse("issuer", "issuer: "+issuerWhy(t.Issuer), fmt.Errorf("issuer: %w", err))
 	}
@@ -564,12 +609,18 @@ func (t *Trust) check(seen map[string]bool, tokens map[string]string, secretsLat
 	if t.Audience == "" {
 		return refuseAs("audience", "audience is required: the backtest port's URL, such as https://lapilli-ci.example.com, and never a CI's default")
 	}
-	if why := defaultAudience(t.Audience, t.Issuer); why != "" {
+	of := t.Issuer
+	if before {
+		of = ""
+	}
+	if why := defaultAudience(t.Audience, of); why != "" {
 		return refuse("audience", "audience is "+why+": give one made for this port alone, such as its URL",
 			fmt.Errorf("audience %q is %s: give one made for this port alone, such as its URL", t.Audience, why))
 	}
 	if t.CI == "" {
-		t.CI = ciOf(t.Issuer)
+		if !before {
+			t.CI = ciOf(t.Issuer)
+		}
 	} else if _, ok := knownCIs[t.CI]; !ok {
 		return refuse("ci", "ci: want "+ciNames+", or leave it out for another issuer",
 			fmt.Errorf("ci %q: want %s, or leave it out for another issuer", t.CI, ciNames))
@@ -588,7 +639,7 @@ func (t *Trust) check(seen map[string]bool, tokens map[string]string, secretsLat
 	for _, name := range slices.Sorted(maps.Keys(t.Claims)) {
 		p := t.Claims[name]
 		switch {
-		case !claimName.MatchString(name):
+		case !claimName.MatchString(name) || before && strings.Contains(name, "/"):
 			return refuseClaim(name, "a claim's name that isn't one: a letter or _, then letters, digits and _ . : / -, 128 at most",
 				fmt.Errorf("claims: %q isn't a claim's name", name))
 		case slices.Contains(checkedClaims, name):

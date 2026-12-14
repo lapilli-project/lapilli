@@ -705,6 +705,10 @@ there. Keep "Pass secrets to builds from forked pull requests" off.
 ([Through lapilli serve](#through-lapilli-serve); the trust entry is
 `ci: circleci`). A job rerun with SSH is refused: someone has a shell in it.
 So is a token that doesn't say `oidc.circleci.com/ssh-rerun` is `false`.
+CircleCI documents that claim on its tokens; whether a token that
+`circleci run oidc get` asks for carries it is not confirmed on a real job.
+If yours doesn't, every backtest of the job is refused, and serve's log
+says the claim is missing.
 On CircleCI the scripts don't send a `LAPILLI_ID_TOKEN` whose audience is
 a UUID alone, as CircleCI's default (the organization's id) is. On another
 CI such a token is sent, and serve's trust file decides.
@@ -789,9 +793,9 @@ one. A fork's pull request then gets no backtest and no status until one of
 those approves it, and an approved one runs its own scripts with the token:
 read them first. A buildspec kept in the project doesn't help, since the
 scripts still come from the checkout. A webhook filter on
-`ACTOR_ACCOUNT_ID`, if you use one too, is a regular expression: anchor it,
-`^(1111|2222)$`, or it also matches an account whose id only holds one of
-yours.
+`ACTOR_ACCOUNT_ID`, if you use one too, is a regular expression. Our advice
+(AWS's pages don't say it) is to anchor it, `^(1111|2222)$`, so that it
+can't match an account whose id only holds one of yours.
 
 ### Tekton
 

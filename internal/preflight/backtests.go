@@ -128,8 +128,15 @@ func (p *run) backtestTrust() {
 			Fix: "serve stops at start with these flags"})
 		return
 	}
-	var each, unread []string
+	var each, unread, unusable, write []string
 	for _, t := range s.Trust {
+		if why := t.UnusableWhy(t.Name); why != "" {
+			each = append(each, t.Name+": takes no token")
+			// The entry and why it takes none, then what to write.
+			unusable = append(unusable, strings.TrimSuffix(why, ": "+t.Unusable))
+			write = append(write, t.Name+": "+t.Unusable)
+			continue
+		}
 		if t.TokenFile != "" {
 			if p.c.Offline {
 				each = append(each, t.Name+": a plain token, its file not read")
@@ -158,6 +165,11 @@ func (p *run) backtestTrust() {
 		it.State = Unknown
 		it.Why = "--offline: the plain tokens' files (" + strings.Join(unread, ", ") + ") are where serve runs; " +
 			"serve stops at start unless each holds a token of 32 characters at least, which no other token file holds"
+	}
+	// serve starts, and warns: said here without failing the check.
+	if len(unusable) > 0 {
+		it.Why = strings.TrimPrefix(it.Why+"; warning: "+strings.Join(unusable, "; "), "; ")
+		it.Fix = strings.Join(write, "; ")
 	}
 	p.add(it)
 }
