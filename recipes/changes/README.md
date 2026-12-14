@@ -230,6 +230,7 @@ Kustomize, into the patch or resource file the build takes it from
 | --- | --- |
 | `RENDER` | the command that writes the rendered manifests, run by `sh` in a clone of `BASE`, such as `helm template rules charts/alerts -f values/team-a.yaml` |
 | `RENDER_PREPARE` | a command run once before, such as `helm dependency build charts/alerts` |
+| `RENDER_ENV` | names of more environment variables the two commands are given, space-separated |
 | `RENDER_VALUES` | the values files `RENDER` reads, in its order, space-separated, each under `RULES_PATHS` |
 | `RENDER_PATCHES` | instead of `RENDER_VALUES`, for Kustomize: the patch and resource files a change may be written to, each under `RULES_PATHS` |
 | `RENDER_1`, `RENDER_VALUES_1` or `RENDER_PATCHES_1`, … | one of each for every environment, instead |
@@ -243,8 +244,12 @@ again.
 
 `RENDER` and `RENDER_PREPARE` are your commands on your repository's
 `BASE`. **They run as the job does and can read every file it can, the
-tokens' and git's credentials among them**; the tokens and git's settings are
-only taken out of their environment. Use commands a repository's content
+tokens' and git's credentials among them**. Their environment holds only
+`PATH`, a `HOME` of its own, `TMPDIR`, the locale (`LANG`, `LC_ALL`,
+`LC_CTYPE`, `TZ`), proxy and CA settings (`HTTPS_PROXY`, `SSL_CERT_FILE` and
+the like), `HELM_CACHE_HOME`, `HELM_DATA_HOME`, `HELM_PLUGINS`, `REPO`, git
+settings that read no file of the job's, and what `RENDER_ENV` names (a
+registry's login for a private chart, say: `HELM_REGISTRY_CONFIG`). Use commands a repository's content
 can't make run a program or read outside it
 ([What `RENDER` may be](../../docs/changing-rules.md#rules-rendered-from-a-template)),
 and keep the job's egress to the hosts it needs. A repository holding a

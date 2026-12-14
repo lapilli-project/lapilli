@@ -74,6 +74,10 @@
 #                       the PATH
 #   RENDER_PREPARE      a command run once before, such as
 #                       helm dependency build charts/alerts
+#   RENDER_ENV          names of more environment variables RENDER and
+#                       RENDER_PREPARE are given, space-separated, such as
+#                       HELM_REGISTRY_CONFIG KUBECONFIG: what it names, the
+#                       commands can read
 #   RENDER_VALUES       the values files RENDER reads, in the order it reads
 #                       them, space-separated: a change is written into one
 #                       of them, and into nothing else; each must be under
@@ -97,8 +101,10 @@
 # RENDER and RENDER_PREPARE render what the repository holds, and they run
 # as the job does: they can read every file it can, the tokens' and git's
 # credentials among them, and what they print can end up in a pull request.
-# Nothing Lapilli sends is in them, and the tokens and git's settings are
-# taken out of their environment, which keeps no file from them. So give
+# Nothing Lapilli sends is in them, and their environment holds only PATH, a
+# HOME of its own, TMPDIR, the locale, proxy and CA settings, Helm's cache,
+# data and plugin directories and what RENDER_ENV names, none of the job's
+# tokens or credentials, which keeps no file from them. So give
 # them only commands that a repository's content can't make run a program
 # or read outside the repository, such as helm template, helm dependency
 # build and kubectl kustomize: never --enable-alpha-plugins,
@@ -251,6 +257,14 @@ if [ "$envs" -gt 0 ]; then
     [ "$count" -gt 0 ] || { say "$files_var: want the files a change may be written to, for each RENDER (environment $i has none)"; exit 1; }
     i=$((i + 1))
   done
+  # Names, which in_render evaluates.
+  set -f
+  for v in ${RENDER_ENV:-}; do
+    case $v in
+      [0-9]* | *[!A-Za-z0-9_]*) say "RENDER_ENV: want the names of environment variables, space-separated"; exit 1 ;;
+    esac
+  done
+  set +f
   command lapilli version >/dev/null 2>&1 || { say "RENDER needs lapilli on the PATH, to read and write values files"; exit 1; }
 fi
 
@@ -864,24 +878,20 @@ publish() {
 }
 
 # in_render COMMAND: runs a person's render command in the clone made for
-# it, without the recipe's tokens, a CI job's or git's credentials in its
-# environment, and with no git settings of the job's: what it fetches is
-# what the repository names.
+# it, with an environment of RENDER_KEEPS and RENDER_ENV alone, HOME of its
+# own and no git settings of the job's: no token or credential of the job's
+# is in it, and what it fetches is what the repository names.
+RENDER_KEEPS="PATH TMPDIR LANG LC_ALL LC_CTYPE TZ HTTP_PROXY HTTPS_PROXY NO_PROXY ALL_PROXY http_proxy https_proxy no_proxy all_proxy SSL_CERT_FILE SSL_CERT_DIR HELM_CACHE_HOME HELM_DATA_HOME HELM_PLUGINS"
 in_render() {
   mkdir -p "$tmp/render-home"
   (cd "$tmp/render" || exit 1
-    for v in $(env | sed -n 's/^\(GIT_CONFIG_[A-Z]*_[0-9][0-9]*\)=.*/\1/p'); do unset "$v"; done
-    unset GIT_CONFIG_COUNT GIT_CONFIG_PARAMETERS GIT_CONFIG GIT_ASKPASS SSH_ASKPASS SSH_AUTH_SOCK SSH_AGENT_PID GIT_SSH \
-      GIT_SSH_COMMAND XDG_CONFIG_HOME
-    GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0
-    export GIT_CONFIG_GLOBAL GIT_CONFIG_NOSYSTEM GIT_TERMINAL_PROMPT
-    env -u LAPILLI_TOKEN_FILE -u GITHUB_TOKEN_FILE -u GITLAB_TOKEN_FILE -u BITBUCKET_TOKEN_FILE \
-    -u AZURE_DEVOPS_TOKEN_FILE -u GITEA_TOKEN_FILE -u BITBUCKET_DC_TOKEN_FILE -u GERRIT_TOKEN_FILE -u GITHUB_TOKEN -u GH_TOKEN -u GH_ENTERPRISE_TOKEN -u GITEA_TOKEN \
-    -u GITHUB_STEP_SUMMARY -u GITHUB_OUTPUT -u GITHUB_ENV -u GITHUB_PATH -u GITHUB_STATE -u LAPILLI_ID_TOKEN \
-    -u ACTIONS_ID_TOKEN_REQUEST_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_URL -u ACTIONS_RUNTIME_TOKEN -u CI_JOB_TOKEN \
-    -u CI_JOB_JWT -u CI_JOB_JWT_V1 -u CI_JOB_JWT_V2 -u CI_REGISTRY_PASSWORD -u CI_DEPLOY_PASSWORD \
-    -u CI_REPOSITORY_URL -u CI_DEPENDENCY_PROXY_PASSWORD -u CI_BUILD_TOKEN -u SYSTEM_ACCESSTOKEN \
-    -u BITBUCKET_STEP_OIDC_TOKEN HOME="$tmp/render-home" REPO="$tmp/render" sh -c "$1")
+    command_line=$1
+    set -f
+    set -- HOME="$tmp/render-home" REPO="$tmp/render" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0
+    for v in $RENDER_KEEPS ${RENDER_ENV:-}; do
+      eval "[ -z \"\${$v+x}\" ] || set -- \"\$@\" \"$v=\$$v\""
+    done
+    env -i "$@" sh -c "$command_line")
 }
 
 # render_all DIR: what each environment renders now, into DIR/N.

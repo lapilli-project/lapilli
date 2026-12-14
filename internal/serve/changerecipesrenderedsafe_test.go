@@ -87,3 +87,30 @@ func TestRenderedChangeNoGitCredentials(t *testing.T) {
 		"GIT_CONFIG_PARAMETERS='core.abbrev=12'", "GIT_ASKPASS=/bin/false", "SSH_ASKPASS=/bin/false", "SSH_AUTH_SOCK=/nowhere", "GIT_SSH_COMMAND=false")
 	c.written(id, "values/team-a.yaml\n-    for: 2m\n+    for: 15m", "alerts.shop.for")
 }
+
+// A render's environment is what helm and kustomize need and what RENDER_ENV
+// names: none of the job's other variables, whatever credential they hold.
+func TestRenderedChangeEnvironment(t *testing.T) {
+	parallel(t)
+	c := newRendered(t, chartFiles(t), "values/team-a.yaml")
+	id := c.propose(forForm("15m"))
+	const unset = `test -z "${DOCKER_CONFIG:-}${KUBECONFIG:-}${HELM_REGISTRY_CONFIG:-}${HELM_KUBETOKEN:-}${AWS_SECRET_ACCESS_KEY:-}${GOOGLE_APPLICATION_CREDENTIALS:-}${SOME_PASSWORD:-}" || { env >&2; exit 9; }; `
+	const set = `test "$HTTPS_PROXY" = http://proxy.example:3128 && test "$HELM_PLUGINS" = /plugins && test "$MY_SETTING" = 'two words; $(x) *' && test "$HOME" != /job-home || { env >&2; exit 8; }; `
+	c.run("RENDER="+unset+set+"helm template rules charts/alerts -f values/team-a.yaml", "RENDER_VALUES=values/team-a.yaml",
+		"DOCKER_CONFIG=/d", "KUBECONFIG=/k", "HELM_REGISTRY_CONFIG=/r", "HELM_KUBETOKEN=t", "AWS_SECRET_ACCESS_KEY=s",
+		"GOOGLE_APPLICATION_CREDENTIALS=/g", "SOME_PASSWORD=p", "HTTPS_PROXY=http://proxy.example:3128", "HELM_PLUGINS=/plugins",
+		"RENDER_ENV=MY_SETTING NOT_SET", "MY_SETTING=two words; $(x) *")
+	c.written(id, "values/team-a.yaml\n-    for: 2m\n+    for: 15m", "alerts.shop.for")
+}
+
+// RENDER_ENV is names, which the recipe evaluates.
+func TestRenderedChangeEnvironmentNames(t *testing.T) {
+	parallel(t)
+	c := newRendered(t, chartFiles(t), "values/team-a.yaml")
+	for _, bad := range []string{"A=b", "x;echo", "1A", "$(id)"} {
+		out, err := runChangeRecipe(t, c.env, c.port, c.api, c.bare, "values", "RENDER=true", "RENDER_VALUES=values/team-a.yaml", "RENDER_ENV="+bad)
+		if err == nil || !strings.Contains(out, "RENDER_ENV: want the names") {
+			t.Errorf("%q: %v\n%s", bad, err, out)
+		}
+	}
+}

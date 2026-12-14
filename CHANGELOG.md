@@ -262,6 +262,15 @@
   `MAX_PAGES` full pages of 16 MiB each had them all written to disk and
   then read whole into memory. They now stop, writing nothing, past
   `MAX_BYTES` in all (256 MiB).
+- **The changes recipe's `RENDER` was given the job's registry and cloud
+  credentials** (affected: 0.76.1). `RENDER` and `RENDER_PREPARE` had the
+  recipe's tokens and git's settings taken out of their environment and
+  kept the rest: `DOCKER_CONFIG`, `HELM_REGISTRY_CONFIG`, `KUBECONFIG`,
+  `AWS_*`, `GOOGLE_APPLICATION_CREDENTIALS` and whatever else the job held.
+  Their environment now holds only `PATH`, a `HOME` of its own, `TMPDIR`,
+  the locale, proxy and CA settings and Helm's cache, data and plugin
+  directories. If a render needs another variable, such as a private
+  chart registry's login, name it in `RENDER_ENV`.
 
 ## [0.76.1] - 2026-12-14
 
