@@ -26,6 +26,18 @@
   ruler's group runs a fraction of a
   second past a second, which the replay evaluates on: a log line written in
   that fraction is counted an evaluation later.
+- What a rule's condition doesn't settle is left unsaid rather than guessed
+  ([how-it-judges.md](how-it-judges.md)). A comparison inside a function or
+  an aggregation (`sum((x > 1))`, `abs(x > 1)`) is read only as part of a
+  value, as a function can make one series of several; and, in Grafana math,
+  one that is added to, divided into or multiplied by another value
+  (`($A > 1) + 1`, `($A > 1) * $B`), which no longer holds where the
+  comparison does. Of a value beside bounds under `or` with `on` or
+  `ignoring`, nothing is said of the firings, as taking it out could let
+  through labels the rule never had. A `for` is not said to be one that one
+  event can't outlast through a `max_over_time` or `avg_over_time` of
+  unwrapped values, or classic conditions joined by `or`.
+
 - Query errors aren't replayed: history can't say when a query failed.
   `--check-replay` says how many of Grafana's error alerts it left out of
   what really fired. The errors history does show are: a Grafana rule's

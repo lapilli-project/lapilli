@@ -50,138 +50,216 @@ const (
 	eventMaxDepth = 8
 )
 
-// EventWindow is, for a Prometheus rule whose condition counts events, the
-// range it counts them over, which one event holds it for at most: its
+// A Hold is how long one event, or one line, can hold a rule's condition at
+// most: Longest. Counted is the range it is counted over, which is Longest
+// but for a Grafana rule reading it through a range query, of Queried, whose
+// points one event holds for as long again (and a step, as Grafana starts
+// its range on one).
+type Hold struct {
+	Longest, Counted, Queried time.Duration
+}
+
+// EventWindow is, for a rule whose condition counts events, the longest one
+// event holds it: of a Prometheus rule, the range it counts them over: its
 // value is increase, changes, resets or rate of a counter's range, or of a
 // subquery of one, summed or maxed by some labels or not, times or over
 // numbers or not, compared with a number that no event doesn't pass and one
 // event does: increase(x[30m]) > 0.5, rate(x[10m]) * 300 > 0. A counter of
 // seconds or bytes, or a histogram's sum, is no count of events. Of a
 // condition of comparisons joined by and, each that counts events, the
-// longest range. Of a Grafana rule, as Graph.eventWindow reads it. ok is
-// false for any other rule, and when what its condition is can't be told:
-// nothing is said then.
+// longest range. Of a Grafana rule, as Graph.eventHold reads it. ok is false
+// for any other rule, and when what its condition is can't be told: nothing
+// is said then. Every firing of such a rule is an event it counted.
 //
 // Of a Loki ruler's rule, written in LogQL, the same of count_over_time,
 // rate, bytes_over_time or bytes_rate of a stream's lines over a range
 // (logEventValue), its pipeline counting lines, not a label's values
 // (unwrap): count_over_time({app="shop"} |= "error" [5m]) > 0.
 func (r Rule) EventWindow() (time.Duration, bool) {
+	h, ok := r.holding(false)
+	return h.Longest, ok
+}
+
+// OneEventHolds is EventWindow, and of a rule in LogQL whose value adds up a
+// label's values over a range (rate or sum_over_time of a pipeline with
+// unwrap, amountValue) and is compared above a number that no line doesn't
+// pass, that range: one line holds it no longer, whatever its value is. Its
+// firings aren't events counted.
+func (r Rule) OneEventHolds() (Hold, bool) { return r.holding(true) }
+
+func (r Rule) holding(amounts bool) (Hold, bool) {
 	if r.Unsupported != "" {
-		return 0, false
+		return Hold{}, false
 	}
 	if r.Graph != nil {
-		return r.Graph.eventWindow()
+		return r.Graph.eventHold(amounts)
 	}
-	if len(r.Expr) > eventMaxExpr {
-		return 0, false
-	}
-	value := eventValue
-	if r.Logs != "" {
-		if !plainLogQL(r.Expr) {
-			return 0, false
-		}
-		value = logEventValue
+	if len(r.Expr) > eventMaxExpr || r.Logs != "" && !plainLogQL(r.Expr) {
+		return Hold{}, false
 	}
 	parts, ok := andParts(r.Expr, 0)
 	if !ok {
-		return 0, false
+		return Hold{}, false
 	}
-	var out time.Duration
+	var out Hold
 	for _, p := range parts {
 		c, ok := compared(unwrap(p))
 		if !ok {
 			continue
 		}
-		w, one, ok := value(c.value, 0)
-		if !ok || passes(c.op, 0, c.n) || !passes(c.op, one, c.n) {
-			continue
+		if w, ok := counts(c.value, c.op, c.n, r.Logs != "", amounts); ok && w > out.Longest {
+			out = Hold{Longest: w, Counted: w}
 		}
-		out = max(out, w)
 	}
-	return out, out > 0
+	return out, out.Longest > 0
 }
 
-// eventWindow is EventWindow of a Grafana rule whose condition compares the
-// value of its one PromQL data query with a number, as a Prometheus rule's
-// does: a threshold of one number (gt or gte), or a math expression that is
-// one comparison of a ref with a number, of that query's value as it is
-// (an instant query's) or through reduces that leave it so (keeps). The
-// query's PromQL is read as a Prometheus rule's value is; a Loki query's
-// LogQL as a Loki ruler's rule's (logEventValue), of an instant query
-// alike. ok is false for any other: a range query, whose points one event
-// can hold for as long again as its range (a pod's series that went on
-// being returned after the pod was gone), a classic condition, any other
-// math, a reduce that changes the value or puts a number in place of NaN,
-// two data queries; and for a rule that fires on no data (noDataState
-// Alerting, or KeepLast), whose firings needn't be events.
-func (g *Graph) eventWindow() (time.Duration, bool) {
-	if len(g.Data) != 1 || len(g.Other) != 0 || g.NoData == StateAlerting || g.NoData == StateKeepLast {
+// counts is, of a value compared with n by op, in PromQL or LogQL (logs),
+// the range one event holds the comparison for at most: ok is false when the
+// value doesn't count events, or, with amounts, add up a label's values, or
+// no event passes the comparison, or none needs to.
+func counts(value, op string, n float64, logs, amounts bool) (time.Duration, bool) {
+	of := eventValue
+	if logs {
+		of = logEventValue
+	}
+	if w, one, ok := of(value, 0); ok {
+		return w, !passes(op, 0, n) && passes(op, one, n)
+	}
+	if !logs || !amounts || (op != ">" && op != ">=") || passes(op, 0, n) {
 		return 0, false
+	}
+	return amountValue(value, 0)
+}
+
+// eventHold is holding of a Grafana rule: its condition a threshold of one
+// number (gt or gte), a math expression that is one comparison of a ref with
+// a number, or classic conditions joined by and, of the value of its one
+// data query, PromQL or LogQL, as it is or through reduces that keep what
+// one event does (keeps). Of an instant query, the query's value as a
+// Prometheus or Loki rule's; of a range query, reduced by last, max, min,
+// mean, sum or median, whose points hold an event for as long again as the
+// range queried. ok is false for any other: a classic reducer that counts
+// points or takes a difference, any other math, a reduce that puts a number
+// in place of NaN, two data queries; and for a rule that fires on no data
+// (noDataState Alerting, or KeepLast), whose firings needn't be events.
+func (g *Graph) eventHold(amounts bool) (Hold, bool) {
+	if len(g.Data) != 1 || len(g.Other) != 0 || g.NoData == StateAlerting || g.NoData == StateKeepLast {
+		return Hold{}, false
 	}
 	var in, op string
 	var n float64
 	switch st := g.Steps[g.Cond]; {
 	case st.Threshold != nil:
 		if st.Threshold.Unload != nil {
-			return 0, false // a firing it holds past its number isn't one event
+			return Hold{}, false // a firing it holds past its number isn't one event
 		}
 		in, op, n = st.Threshold.Input, graphOps[st.Threshold.Type], st.Threshold.A
 	case st.Math != nil:
 		value, o, x, ok := sse.Compared(st.Math)
 		ref, isRef := sse.Ref(value)
 		if !ok || !isRef {
-			return 0, false
+			return Hold{}, false
 		}
 		in, op, n = ref, o, x
+	case st.Classic != nil:
+		return g.classicHold(st.Classic, amounts)
 	}
-	expr, ref, ok := g.eventQuery(in, 0)
-	if !ok || op == "" || len(expr) > eventMaxExpr {
-		return 0, false
+	q, ok := g.eventQuery(in, 0)
+	if !ok || op == "" {
+		return Hold{}, false
 	}
-	value := eventValue
-	if g.LokiOf(ref) {
-		if !plainLogQL(expr) {
-			return 0, false
-		}
-		value = logEventValue
-	}
-	w, one, ok := value(expr, 0)
-	if !ok || passes(op, 0, n) || !passes(op, one, n) {
-		return 0, false
-	}
-	return w, true
+	return g.queryHold(q, op, n, amounts)
 }
+
+// queryHold is how long one event holds a comparison with n of a data query
+// read as q says.
+func (g *Graph) queryHold(q read, op string, n float64, amounts bool) (Hold, bool) {
+	expr := g.Queries[q.query]
+	logs := g.LokiOf(q.query)
+	if len(expr) > eventMaxExpr || logs && !plainLogQL(expr) {
+		return Hold{}, false
+	}
+	w, ok := counts(expr, op, n, logs, amounts)
+	if !ok {
+		return Hold{}, false
+	}
+	h := Hold{Longest: w, Counted: w}
+	if q.window > 0 {
+		h.Longest, h.Queried = w+q.window+q.res, q.window
+	}
+	return h, true
+}
+
+// classicHold is eventHold of classic conditions, joined by and: of those
+// that count events, the longest. A condition's reducer is passed over for
+// an instant query; over a range query's points it keeps what one event does
+// (keeps) for avg, min, max, sum, median and last.
+func (g *Graph) classicHold(c *Classic, amounts bool) (Hold, bool) {
+	var out Hold
+	for i, cd := range c.Conds {
+		if i > 0 && cd.Op != "and" {
+			return Hold{}, false
+		}
+		if len(cd.Params) == 0 {
+			continue
+		}
+		rd, ok := g.reads[cd.Query]
+		if !ok || rd.query != cd.Query {
+			return Hold{}, false
+		}
+		if rd.window > 0 && !keeps(classicReduces[cd.Reducer], rd.window) {
+			continue
+		}
+		if h, ok := g.queryHold(rd, graphOps[cd.Type], cd.Params[0], amounts); ok && h.Longest > out.Longest {
+			out = h
+		}
+	}
+	return out, out.Longest > 0
+}
+
+// classicReduces names a classic condition's reducer as a reduce
+// expression's is; "" for one that counts points or takes a difference.
+var classicReduces = map[string]string{"avg": "mean", "min": "min", "max": "max", "sum": "sum", "median": "median", "last": "last"}
 
 // graphOps are the thresholds of one number above which events are.
 var graphOps = map[string]string{"gt": ">", "gte": ">="}
 
-// eventQuery is the PromQL of the instant data query a ref of a Grafana rule
-// reads, as it is or through reduces that leave its value so (keeps). ok is
-// false for any other ref.
-func (g *Graph) eventQuery(ref string, depth int) (expr, query string, ok bool) {
+// eventQuery is the data query a ref of a Grafana rule reads, as it is or
+// through reduces that keep what one event does (keeps). ok is false for any
+// other ref.
+func (g *Graph) eventQuery(ref string, depth int) (read, bool) {
 	if depth > eventMaxDepth {
-		return "", "", false
+		return read{}, false
 	}
-	if st, isStep := g.Steps[ref]; isStep {
+	rd, isRead := g.reads[ref]
+	if st, isStep := g.Steps[ref]; isStep && !(isRead && rd.window > 0) {
 		if r := st.Reduce; r == nil || r.Mode == "replaceNN" || !keeps(r.Fn, r.Window) {
-			return "", "", false
+			return read{}, false
 		}
 		return g.eventQuery(st.Reduce.Input, depth+1)
 	}
-	rd, isRead := g.reads[ref]
 	if _, isData := g.Data[rd.query]; !isRead || !isData || !keeps(rd.fn, rd.window) {
-		return "", "", false
+		return read{}, false
 	}
-	expr, ok = g.Queries[rd.query]
-	return expr, rd.query, ok
+	if data, ok := g.reads[rd.query]; ok {
+		rd.res = data.res
+	}
+	return rd, true
 }
 
-// keeps reports whether a reduce leaves the value it reduces as it is: of
-// an instant query's one value, last, max, min, mean or median, or the value as it
-// is (fn ""). Nothing of a range query's.
+// keeps reports whether a reduce keeps what one event does in the value it
+// reduces: of an instant query's one value, last, max, min, mean or median,
+// or the value as it is (fn ""); of a range query's points, those and sum,
+// each of which passes a comparison only when a point shows an event.
 func keeps(fn string, window time.Duration) bool {
-	return window == 0 && (fn == "" || fn == "last" || fn == "max" || fn == "min" || fn == "mean" || fn == "median")
+	switch fn {
+	case "last", "max", "min", "mean", "median":
+		return true
+	case "sum":
+		return window > 0
+	}
+	return fn == "" && window == 0
 }
 
 // passes reports whether v meets a comparison with n.
@@ -195,12 +273,12 @@ func passes(op string, v, n float64) bool {
 	return false
 }
 
-// ForOutlasts is, for a rule whose condition counts events (EventWindow),
-// the range it counts them over, when its "for" is as long or longer: one
-// event alone can never fire it. ok is false otherwise.
-func (r Rule) ForOutlasts() (time.Duration, bool) {
-	w, ok := r.EventWindow()
-	return w, ok && r.For >= w
+// ForOutlasts is, for a rule one event alone holds no longer than a while
+// (OneEventHolds), that while, when its "for" is as long or longer: one event
+// alone can never fire it. ok is false otherwise.
+func (r Rule) ForOutlasts() (Hold, bool) {
+	h, ok := r.OneEventHolds()
+	return h, ok && r.For >= h.Longest
 }
 
 // andParts are the parts of a condition each of which must hold for it to:
@@ -336,13 +414,53 @@ func logEventValue(value string, depth int) (w time.Duration, one float64, ok bo
 	return 0, 0, false
 }
 
+// amountValue is, of a LogQL value that adds up a label's values over a
+// range, that range: rate or sum_over_time of a pipeline with unwrap, summed
+// or maxed or not, times or over numbers or not. One line adds to it for
+// that range at most. Every other function of unwrapped values (avg, min,
+// max, quantile, first, last) reads a level, as PromQL's max_over_time of a
+// gauge does, which isn't said either.
+func amountValue(value string, depth int) (time.Duration, bool) {
+	value = unwrap(value)
+	if depth > eventMaxDepth || value == "" {
+		return 0, false
+	}
+	term, _, ok := scaled(value)
+	if !ok {
+		return 0, false
+	}
+	if term != value {
+		return amountValue(term, depth+1)
+	}
+	name, rest := leadingWord(value)
+	switch {
+	case eventAggs[strings.ToLower(name)]:
+		inner, after, ok := call(skipGrouping(rest))
+		if !ok || !blank(skipGrouping(after)) {
+			return 0, false
+		}
+		return amountValue(inner, depth+1)
+	case name == "rate" || name == "sum_over_time":
+		arg, after, ok := call(rest)
+		if !ok || !blank(after) {
+			return 0, false
+		}
+		return logRange(arg, true)
+	}
+	return 0, false
+}
+
 // logRangeOf is the range a LogQL range function counts lines over: a
 // stream selector, its pipeline or none, then the range, with an offset
 // after it or not: {app="shop"} |= "error" | json [5m], {app="shop"} !=
 // "debug" [5m]. ok is false for
 // any other: a range before the pipeline, a pipeline that unwraps a label,
 // whose values, not lines, are then taken, or no stream selector.
-func logRangeOf(arg string) (time.Duration, bool) {
+func logRangeOf(arg string) (time.Duration, bool) { return logRange(arg, false) }
+
+// logRange is logRangeOf, or, with unwrapped, the range of a pipeline that
+// unwraps a label.
+func logRange(arg string, unwrapped bool) (time.Duration, bool) {
 	open, shut := -1, -1
 	ok := walk(arg, func(i, depth int) {
 		if depth != 0 {
@@ -369,10 +487,9 @@ func logRangeOf(arg string) (time.Duration, bool) {
 	if end < 0 {
 		return 0, false
 	}
-	if pipe := stream[end+1:]; !blank(pipe) {
-		if at := skipSpace(pipe, 0); !pipeStart(pipe[at:]) || hasLogWord(pipe, "unwrap") {
-			return 0, false
-		}
+	pipe := stream[end+1:]
+	if !blank(pipe) && !pipeStart(pipe[skipSpace(pipe, 0):]) || hasLogWord(pipe, "unwrap") != unwrapped {
+		return 0, false
 	}
 	d, ok := readRange(strings.Join(strings.Fields(arg[open+1:shut]), ""))
 	return d, ok && d > 0

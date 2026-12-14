@@ -880,8 +880,8 @@ func (s *Server) propose(ctx context.Context, q ask, by string, agent bool, wait
 			return 0, bad("it isn't backtested (%s): no backtest could check a change to it", r.Unsupported)
 		}
 		want.For, e.For, ev.For = q.For, &q.For, q.For
-		if w, ok := want.ForOutlasts(); ok {
-			ev.Outlasts = &verdict.Outlast{For: q.For, Window: w}
+		if h, ok := want.ForOutlasts(); ok {
+			ev.Outlasts = &verdict.Outlast{For: q.For, Window: h.Longest, Query: h.Queried}
 		}
 	case ledger.KindThreshold:
 		if math.IsNaN(q.Value) || math.IsInf(q.Value, 0) {

@@ -90,7 +90,7 @@
 
 <section class="card" id="backtest">
 <h2 id="backtest-h">{{t "Backtest"}}</h2>
-{{with .Outlasts}}<p class="notice status-warn"><span class="sign" aria-hidden="true">⚠&#xFE0E;</span> {{t "As proposed, its for (%s) is as long as the %s its condition counts over, or longer: one event alone could never fire it; only events that keep coming for %s would." (dur .For) (dur .Window) (dur .For)}}</p>{{end}}
+{{with .Outlasts}}<p class="notice status-warn"><span class="sign" aria-hidden="true">⚠&#xFE0E;</span> {{if .Query}}{{t "As proposed, its for (%s) is as long as the %s one event can hold its condition, read through a %s range query, or longer: one event alone could never fire it; only events that keep coming for %s would." (dur .For) (dur .Window) (dur .Query) (dur .For)}}{{else}}{{t "As proposed, its for (%s) is as long as the %s its condition counts over, or longer: one event alone could never fire it; only events that keep coming for %s would." (dur .For) (dur .Window) (dur .For)}}{{end}}</p>{{end}}
 {{with .Backtest}}{{if .Worse}}<p class="notice status-bad"><span class="sign" aria-hidden="true">✕</span> {{if .Undoes}}{{if eq (len .Lost) 1}}{{t "Undone, it misses 1 incident it catches with #%d:" .Undoes}}{{else}}{{t "Undone, it misses %d incidents it catches with #%d:" (len .Lost) .Undoes}}{{end}}{{else if eq (len .Lost) 1}}{{t "As proposed, it misses 1 incident it catches now:"}}{{else}}{{t "As proposed, it misses %d incidents it catches now:" (len .Lost)}}{{end}}{{range $i, $x := .Lost}}{{if $i}},{{end}} <a href="{{$.Incident $x}}"><bdi>{{$x}}</bdi></a>{{end}}.</p>{{end}}
 {{if .Undoes}}<p class="quiet">{{t "The backtest of #%d, run from %s to %s when it was proposed, read the other way: with it, and as the rule was before it." .Undoes (day $loc .From) (day $loc .To)}}</p>
 {{else}}<p class="quiet">{{t "Backtested from %s to %s, as the rule is now and as proposed." (day $loc .From) (day $loc .To)}}</p>{{end}}
@@ -201,7 +201,7 @@ reader who may propose nothing is told so, as before, with the link. */}}
   <input type="hidden" name="rule" value="{{.Name}}"><input type="hidden" name="kind" value="for">{{if .ForIncident}}<input type="hidden" name="from" value="near miss"><input type="hidden" name="incident" value="{{.ForIncident}}">{{else}}{{with .SuggestedFor}}<input type="hidden" name="from" value="suggestion">{{end}}{{end}}
   <label>{{t "A new \"for\""}} <input name="for" required maxlength="20" value="{{or .ForPrefill .SuggestedFor}}" aria-describedby="for-eg{{if .EventWindow}} for-window{{end}}"{{if $open}} disabled{{end}}></label>
   <p class="field-note"><small class="hint-text" id="for-eg">{{t "For example: %s" "15m"}}</small></p>
-  {{with .EventWindow}}<p class="quiet" id="for-window">{{t "Its condition counts events over %s: with a \"for\" that long or longer, one event alone can never fire it." .}}</p>{{end}}
+  {{if .EventWindow}}<p class="quiet" id="for-window">{{if .EventQuery}}{{t "One event can hold its condition for %s, read through a %s range query: with a \"for\" that long or longer, one event alone can never fire it." .EventWindow .EventQuery}}{{else}}{{t "Its condition counts events over %s: with a \"for\" that long or longer, one event alone can never fire it." .EventWindow}}{{end}}</p>{{end}}
   {{if $open}}{{template "off" (again (offWhy "Propose it, with its backtest" "propose-open" $why))}}{{else}}<button>{{t "Propose it, with its backtest"}}</button>{{end}}
 </form>
 {{range .Thresholds}}<form method="post" action="/proposals" class="grid">

@@ -1642,10 +1642,11 @@ type ruleChanges struct {
 	Proposals []proposalLine
 	// SuggestedFor is the digest's suggested for, when there is one.
 	SuggestedFor string
-	// EventWindow is, of a rule whose condition counts events, the range
-	// it counts them over: a for that long or longer, one event can never
-	// fire it (rules.Rule.EventWindow).
-	EventWindow string
+	// EventWindow is, of a rule one event alone holds no longer than a
+	// while, that while: a "for" that long or longer one event alone can't
+	// fire it (rules.Rule.OneEventHolds). EventQuery is, of a Grafana rule
+	// that reads its count through a range query, the range queried.
+	EventWindow, EventQuery string
 	// Thresholds are the numbers its condition compares with, and a near
 	// miss's when one was found.
 	Thresholds []thresholdForm
@@ -1744,8 +1745,11 @@ func (s *Server) ruleChangesOf(r *http.Request, v *ruleView) error {
 		}
 		return err
 	}
-	if w, ok := f.rule.EventWindow(); ok {
-		v.EventWindow = verdict.Duration(w)
+	if h, ok := f.rule.OneEventHolds(); ok {
+		v.EventWindow = verdict.Duration(h.Longest)
+		if h.Queried > 0 {
+			v.EventQuery = verdict.Duration(h.Queried)
+		}
 	}
 	v.RetireKind = ledger.KindDelete
 	if s.offable(f) && !isOff(f.rule) {

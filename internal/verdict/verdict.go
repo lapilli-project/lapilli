@@ -893,8 +893,8 @@ func Judge(known []rules.Rule, fs []firing.Firing, incs []incident.Incident, o O
 		}
 		// Of a rule as it was at several times, as the last given is.
 		r.Outlasts = nil
-		if w, ok := k.ForOutlasts(); ok {
-			r.Outlasts = &Outlast{For: k.For, Window: w}
+		if h, ok := k.ForOutlasts(); ok {
+			r.Outlasts = &Outlast{For: k.For, Window: h.Longest, Query: h.Queried}
 		}
 		addSeverity(k.Name, k.AlertLabels()["severity"])
 	}

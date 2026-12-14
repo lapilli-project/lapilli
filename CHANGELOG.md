@@ -2,6 +2,25 @@
 
 ## [Unreleased]
 
+Added:
+- What a rule's firings were with no record is said of more conditions: a
+  comparison under PromQL arithmetic (`(x > 1) * 100`), under `!` or scaled in
+  Grafana math (`!($A > 1)`, `($A > 1) * 100`), and beside a value under `or`
+  (`rate(x[5m]) > 0.1 or vector(0)`), where the line says the other firings
+  needn't have come close (`beside` in the JSON).
+- Near misses by value, and the numbers proposals and sweeps read, include
+  a comparison under `!` or scaled in Grafana math, and one in brackets under
+  PromQL arithmetic.
+- A `for` one event can't outlast is said of a Grafana rule reading its count
+  through a range query (`query_ns` beside `window_ns`, the longest one event
+  holds it) or classic conditions joined by `and`, and of LogQL's `rate` and
+  `sum_over_time` of an unwrapped label. Such a rule is no longer suggested a
+  `for` that long, and `for_outlasts` in the content check names it.
+
+Fixed:
+- A Grafana math rule's firing on NaN was counted as having gone well past
+  its bound, in what a rule's firings with no record were.
+
 ## [0.76.0] - 2026-12-12
 
 Backtests that say more of what they found. How much room a catch had: how

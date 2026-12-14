@@ -4300,5 +4300,9 @@
  "? NOT JUDGED": "? 판정 안 됨",
  "Firings: %d; %d caught something, %d caught nothing, %d not judged; precision %s. The span before: %d; %d, %d, %d; %s.": "알림 %d건: 정탐 %d건, 오탐 %d건, 판정 안 됨 %d건, 정탐률 %s. 직전 기간: %d건, 정탐 %d건, 오탐 %d건, 판정 안 됨 %d건, %s.",
  "%s (1 firing, %d caught nothing, %d not judged)": "%s (알림 1건, 오탐 %d건, 판정 안 됨 %d건)",
- "%s (%d firings, %d caught nothing, %d not judged)": "%s (알림 %d건, 오탐 %d건, 판정 안 됨 %d건)"
+ "%s (%d firings, %d caught nothing, %d not judged)": "%s (알림 %d건, 오탐 %d건, 판정 안 됨 %d건)",
+  "Its condition can hold without them, by a value beside them under or: the others needn't have come close.": "or 옆에 있는 값만으로도 조건이 성립할 수 있어요. 나머지는 경계에 가까이 가지 않았을 수도 있어요.",
+  "Its for (%s) is as long as the %s one event can hold its condition, read through a %s range query, or longer: one event alone can never fire it; only events that keep coming for %s will.": "for(%s)가 이벤트 하나로 조건이 유지될 수 있는 시간(%s, %s 범위 쿼리로 읽음)과 같거나 더 길어요. 이벤트 하나로는 절대 울리지 않고, %s 동안 이벤트가 계속 이어질 때만 울려요.",
+  "As proposed, its for (%s) is as long as the %s one event can hold its condition, read through a %s range query, or longer: one event alone could never fire it; only events that keep coming for %s would.": "제안대로라면 for(%s)가 이벤트 하나로 조건이 유지될 수 있는 시간(%s, %s 범위 쿼리로 읽음)과 같거나 더 길어져요. 이벤트 하나로는 절대 울리지 않고, %s 동안 이벤트가 계속 이어질 때만 울리게 돼요.",
+  "One event can hold its condition for %s, read through a %s range query: with a \"for\" that long or longer, one event alone can never fire it.": "이벤트 하나로 이 규칙의 조건이 %s 동안 유지될 수 있어요(%s 범위 쿼리로 읽음). \"for\"를 그만큼 또는 더 길게 하면 이벤트 하나로는 절대 울리지 않아요."
 }

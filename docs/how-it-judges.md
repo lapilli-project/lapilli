@@ -251,10 +251,16 @@ counted, a count that went up; of another whose bounds decide it, how many
 had the values its condition compares go well past the bounds that decided
 them (by more than a fifth of each, for its `for`), not a flicker at an
 edge: one bound, a range (`x > 1 and x < 5`), or comparisons joined by
-`and`, `or` and `unless` (or, in Grafana, `&&` and `||`), not a value
-beside them under `or`, a bound of nothing, nor a range narrower than two
-fifths of its ends (docs/design/serve.md, "With no record: which
-conditions"); and the alerts that fired most. Those happened; whether they mattered is for a
+`and`, `or` and `unless` (or, in Grafana, `&&` and `||`), in PromQL under
+arithmetic too (`(x > 1) * 100`), in Grafana math under `!` or scaled
+(`!($A > 1)` is `$A <= 1`; `($A > 1) * 100`), not a bound of nothing, nor a
+range narrower than two fifths of its ends. Where a value beside them under
+`or` holds the condition without them (`rate(x[5m]) > 0.1 or vector(0)`), it
+is left out of that replay, so only the firings whose values went past are
+counted, and the line says the others needn't have come close. In Grafana
+math a firing on NaN, which Grafana fires on, went past no bound
+(docs/design/serve.md, "With no record: which conditions"); and the alerts
+that fired most. Those happened; whether they mattered is for a
 person to write down (`"unrecorded"` in `--json`). lapilli serve judges a
 firing by its day instead (in `--tz`): a day whose record is kept, an
 incident on in it or in the two weeks before it, or `--impact` read over
@@ -281,21 +287,32 @@ and one event does (`increase(x[30m]) > 0.5`, `rate(x[10m]) * 300 > 0`).
 `delta` is a gauge's; `idelta` and `irate` hold for about a scrape after an
 event; and a counter of seconds or bytes, or a histogram's `_sum`, counts an
 amount, not events: none of these is one. A Grafana rule is one when its
-condition is a threshold of one number (`gt`, `gte`), or a math expression
-that is one comparison of a ref with a number, of its one PromQL instant
-query's value, as it is or through reduces that leave it so (`last`,
-`max`, `min` or `mean` of its one value), its PromQL read as above; not a
-range query, whose points one event can hold for as long again as its
-range, nor one that fires on no data (`noDataState` `Alerting` or
-`KeepLast`), and a firing on no data is no event. A rule written in LogQL
-(a Loki ruler's, or a Grafana rule's one instant Loki query, read as
-above) is one when its value is `count_over_time`, `rate`,
+condition is a threshold of one number (`gt`, `gte`), a math expression
+that is one comparison of a ref with a number, or classic conditions joined
+by `and`, of its one data query's value, as it is or through reduces that
+keep what one event does (`last`, `max`, `min`, `mean` or `median`), its
+PromQL read as above. An instant query's event is held for the range counted,
+a classic condition's reducer passed over. A range query's points one event
+holds for as long again as the range queried (and a step, as Grafana starts
+its range on one): `increase(x[1h])` asked over 30 minutes at a 1m step and
+reduced by `last` holds one event for 1h31m at most, and only a `for` that
+long is said to be one it can't outlast; `sum` too, and not `count` or a
+difference, which aren't of an event. Not a rule that fires on no data
+(`noDataState` `Alerting` or `KeepLast`), and a firing on no data is no
+event. A rule written in LogQL
+(a Loki ruler's, or a Grafana rule's one Loki query, read as above) is one when its value is `count_over_time`, `rate`,
 `bytes_over_time` or `bytes_rate` of a stream's lines over a range, the
 range after the pipeline, summed or maxed or not, times or over numbers or
 not, compared with a number no line passes and one does: each line is an
 event, and a line of `bytes_over_time` one byte at least
 (`count_over_time({app="shop"} |= "error" [5m]) > 0`). A pipeline that
-unwraps a label counts its values, not lines: no event. After one restart, `increase(restarts[30m]) > 0.5` holds for
+unwraps a label counts its values, not lines, so its firings aren't events;
+but where it adds them up (`rate`, `sum_over_time`), compared above a number
+that no line doesn't pass (`sum(rate({app="x"} | unwrap latency [5m])) > 2`),
+one line holds it for the range at most, whatever its value: a `for` as long
+is one it can't outlast. A `max_over_time` or `avg_over_time` of unwrapped
+values reads a level, as PromQL's `max_over_time` of a gauge does, and isn't
+said. After one restart, `increase(restarts[30m]) > 0.5` holds for
 30 minutes at most: with `for: 1h`, one restart can never fire it, only
 restarts that keep coming for an hour. The report says so of a rule whose
 `for` is that long already: "Its for (1h) is as long as the 30m its
@@ -505,13 +522,17 @@ caught it is given (`> 0.9 → 0.87`, in steps of a tenth of the number's
 leading figure), with when the rule would then have fired. A condition with
 several numbers, a Grafana range (`within_range`, `outside_range`) or PromQL
 joining comparisons with `and`, `or` or `unless`, has each looked at, the
-others as they are. The first comparison of an `and` or `unless` returns its
+others as they are, and so has a comparison in brackets under PromQL
+arithmetic (`(errors > 0.9) * 100`), by replaying the rule with nearer
+numbers. The first comparison of an `and` or `unless` returns its
 own values where the rest holds, so they are read as one comparison's are; for
 any other, the rule is replayed with nearer round numbers, the furthest within
 a fifth first and, when the rule fires during the incident with that, halving
 the way back to the nearest that does (`rate(requests[5m]) > 10 → 8`). A
 Grafana math expression joining comparisons with `&&` or `||` has each
-looked at, read where the rest lets it decide (`$A > 0.9 → 0.87`), and so
+looked at, read where the rest lets it decide (`$A > 0.9 → 0.87`), under
+`!` as what it holds by (`!($A > 0.9)` is `$A <= 0.9`) or scaled
+(`($A > 0.9) * 100`), and so
 has each number of classic conditions, by the value its reducer gives
 (`avg(A) > 5 → 4.5`); a classic range is replayed with nearer numbers. A comparison on the right of `unless`
 kept the rule quiet, and its number moves the other way (`unless requests <
