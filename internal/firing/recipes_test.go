@@ -137,6 +137,25 @@ esac`)
 	calledWith(t, calls, "--no-paginate", "--next-token=h2", "--next-token=a2")
 }
 
+// A page token given before would be followed for ever.
+func TestCloudWatchRecipeTokenCycle(t *testing.T) {
+	needTools(t)
+	path, calls := fakeCLI(t, "aws", `case "$*" in
+  *--next-token=a*) printf '{"NextToken":"b"}' ;;
+  *) printf '{"NextToken":"a"}' ;;
+esac`)
+	cmd := exec.Command("sh", recipes+"cloudwatch.sh")
+	// MAX_BYTES ends the run where the token cycle isn't seen.
+	cmd.Env = append(os.Environ(), "PATH="+path, "SINCE=2026-11-01T00:00:00Z", "UNTIL=2026-11-08T00:00:00Z", "MAX_BYTES=4096")
+	var said strings.Builder
+	cmd.Stderr = &said
+	out, err := cmd.Output()
+	b, _ := os.ReadFile(calls)
+	if n := strings.Count(string(b), "\n"); err == nil || len(out) > 0 || n != 3 || !strings.Contains(said.String(), "a page token given before") {
+		t.Errorf("%v after %d calls, wrote %q: %s", err, n, out, said.String())
+	}
+}
+
 func TestAzureMonitorRecipe(t *testing.T) {
 	needTools(t)
 	path, calls := fakeCLI(t, "az", `case "$*" in

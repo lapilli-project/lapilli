@@ -34,7 +34,8 @@ esac
 history=$(mktemp)
 alarms=$(mktemp)
 page=$(mktemp)
-trap 'rm -f "$history" "$alarms" "$page"' EXIT
+seen=$(mktemp)
+trap 'rm -f "$history" "$alarms" "$page" "$seen"' EXIT
 trap 'exit 1' INT TERM HUP
 # every FILE ARGUMENT...: aws cloudwatch ARGUMENTs, a page of CloudWatch's a
 # call, each answer one after another in FILE. Left to itself the CLI would
@@ -45,6 +46,7 @@ every() {
   into=$1
   shift
   next=
+  : >"$seen"
   while :; do
     # To a file first: in a pipe, an aws that failed would go unnoticed.
     aws cloudwatch "$@" --max-records 100 --no-paginate ${next:+"--next-token=$next"} --output json >"$page"
@@ -53,13 +55,15 @@ every() {
       printf 'cloudwatch.sh: more than %s bytes read in all; stopping, writing nothing (read a shorter period, or raise MAX_BYTES)\n' "$max_bytes" >&2
       exit 1
     fi
-    last=$next
     next=$(jq -r '.NextToken // empty' "$page")
     [ -n "$next" ] || break
-    if [ "$next" = "$last" ]; then
-      printf 'cloudwatch.sh: the same page again; stopping, writing nothing\n' >&2
+    # As JSON, on one line whatever it holds.
+    mark=$(jq -c '.NextToken' "$page")
+    if grep -Fxq -e "$mark" "$seen"; then
+      printf 'cloudwatch.sh: a page token given before; stopping, writing nothing\n' >&2
       exit 1
     fi
+    printf '%s\n' "$mark" >>"$seen"
   done
 }
 every "$history" describe-alarm-history --history-item-type StateUpdate --alarm-types MetricAlarm CompositeAlarm \
