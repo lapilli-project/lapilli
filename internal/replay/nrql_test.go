@@ -124,3 +124,17 @@ func TestRunNewRelicFails(t *testing.T) {
 		t.Errorf("planned %+v", p)
 	}
 }
+
+// A condition renamed, or moved to another policy, is the same condition by
+// its ID: what it had open stays open, under its name now.
+func TestRunNewRelicRenamed(t *testing.T) {
+	ctx := WithNewRelic(context.Background(), &madeNewRelic{breach: [2]int{0, 40}})
+	before := nrRule(t, "critical", "d", 5)
+	after := nrRule(t, "critical", "d", 5)
+	after.Name, after.Group = "errors [policy 901]", "901"
+	ran, fs := Run(ctx, nil, []Version{{Rules: []rules.Rule{before}}, {From: nr0.Add(20 * time.Minute), Rules: []rules.Rule{after}}},
+		nr0, nr0.Add(time.Hour), time.Minute, 4)
+	if got, want := nrSpans(fs), "critical/a:5-40"; got != want || len(ran) != 1 || ran[0].Name != after.Name || fs[0].Rule != after.Name {
+		t.Errorf("%s, want %s; %+v", got, want, ran)
+	}
+}

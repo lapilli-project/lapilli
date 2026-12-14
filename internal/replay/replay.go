@@ -605,6 +605,10 @@ func lineUp(versions []Version, one rules.OnePlace, from, to time.Time, step tim
 				j = len(runs) - 1
 			case same(runs[j][len(runs[j])-1].Rule, r):
 				runs[j][len(runs[j])-1].hi = hi
+				if r.NRQL != nil {
+					// Renamed: it is told by its name now.
+					runs[j][len(runs[j])-1].Rule = r
+				}
 			default:
 				runs[j] = append(runs[j], stint{Rule: r, lo: lo, hi: hi})
 			}
@@ -615,11 +619,15 @@ func lineUp(versions []Version, one rules.OnePlace, from, to time.Time, step tim
 	return runs
 }
 
-// identity is what a reload carries alerts over by: a Grafana rule's uid;
-// otherwise the group, name and labels, with duplicates matched in order.
+// identity is what a reload carries alerts over by: a Grafana rule's uid; a
+// New Relic condition's ID and priority, when the ID is known; otherwise the group, name and labels, with duplicates matched in order.
 func identity(r rules.Rule, dups map[string]int) string {
 	if r.UID != "" {
 		return "uid\x00" + r.UID
+	}
+	// Not as Rule.UID, which is a Grafana rule's and read as one.
+	if c := r.NRQL; c != nil && c.ID != "" {
+		return "nrql\x00" + c.ID + "\x00" + c.Priority
 	}
 	k := r.Group + "\x00" + r.Name + "\x00" + key(r.AlertLabels())
 	dups[k]++
