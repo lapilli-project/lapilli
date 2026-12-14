@@ -47,11 +47,11 @@ func isTerraform(doc map[string]any) bool {
 // the same document holding only what is read of it: the format_version
 // and, under planned_values and values, a root_module whose resources are
 // the managed grafana_rule_group ones (each as its address, mode, type,
-// name, index and values) and the datadog_monitor ones, and whose child
-// modules, each with its address, are kept the same way. Of a plan's
-// resource_changes, only what a datadog_monitor leaves unknown until it is
-// applied (after_unknown) is kept. Terraform writes every resource's values,
-// the sensitive ones among them, which nothing else of the plan is kept for.
+// name, index and values) and whose child modules, each with its address,
+// are kept the same way. Terraform writes every resource's values, the
+// sensitive ones among them, which nothing else of the plan is kept for.
+// datadog_monitor resources aren't kept: it is for lapilli serve, which
+// doesn't replay monitors yet.
 func TerraformRulesOnly(doc []byte) ([]byte, error) {
 	dec := json.NewDecoder(bytes.NewReader(doc))
 	dec.UseNumber()
@@ -75,19 +75,6 @@ func TerraformRulesOnly(doc []byte) ([]byte, error) {
 		}
 		out[k] = map[string]any{"root_module": kept}
 	}
-	var changes []any
-	for _, c := range list(top["resource_changes"]) {
-		cm, _ := c.(map[string]any)
-		if str(cm["type"]) != monitorType {
-			continue
-		}
-		change, _ := cm["change"].(map[string]any)
-		changes = append(changes, map[string]any{"address": cm["address"], "type": cm["type"],
-			"change": map[string]any{"after_unknown": change["after_unknown"]}})
-	}
-	if changes != nil {
-		out["resource_changes"] = changes
-	}
 	return json.Marshal(out)
 }
 
@@ -96,7 +83,7 @@ func terraformKeep(m map[string]any, depth int) (map[string]any, error) {
 	res := []any{}
 	for _, r := range list(m["resources"]) {
 		rm, _ := r.(map[string]any)
-		if t := str(rm["type"]); str(rm["mode"]) != "managed" || t != terraformType && t != monitorType {
+		if str(rm["mode"]) != "managed" || str(rm["type"]) != terraformType {
 			continue
 		}
 		k := map[string]any{"values": rm["values"]}
