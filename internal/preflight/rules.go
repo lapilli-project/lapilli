@@ -33,6 +33,10 @@ type read struct {
 	dataSources map[string]string
 	kinds       map[string]string
 	unread      int // data sources past the twenty read
+	// searchPlans and searchRefused are the rules on Elasticsearch and
+	// OpenSearch, with --grafana-searches (searches.go).
+	searchPlans   []replay.SearchPlan
+	searchRefused []rules.Rule
 }
 
 // agent is what the preflight's requests say they come from.
@@ -170,8 +174,20 @@ func (p *run) rules(ctx context.Context) *read {
 	if s.Grafana != "" && !p.c.Offline {
 		p.dataSources(ctx, rd, rs)
 	}
-	rules.Replaying{Late: s.Late, Scrape: s.ScrapeInterval, DataSources: p.ds, Kinds: rd.kinds, Places: places,
-		NoLoki: s.Loki == "", NoGrafanaLoki: s.Loki == "" && s.Grafana == "", OneLoki: s.Loki != "" && s.Grafana == "", NoGrafanaPoints: s.NoGrafanaPoints}.Apply(rs)
+	replaying := rules.Replaying{Late: s.Late, Scrape: s.ScrapeInterval, DataSources: p.ds, Kinds: rd.kinds, Places: places,
+		NoLoki: s.Loki == "", NoGrafanaLoki: s.Loki == "" && s.Grafana == "", OneLoki: s.Loki != "" && s.Grafana == "", NoGrafanaPoints: s.NoGrafanaPoints}
+	// Searched in a copy: serve replays none of them, so what the rest of
+	// the report says of them is as without the flag.
+	var copies []rules.Rule
+	if p.c.Searches > 0 && s.Grafana != "" {
+		copies = slices.Clone(rs)
+	}
+	replaying.Apply(rs)
+	if copies != nil {
+		replaying.Searches = true
+		replaying.Apply(copies)
+		rd.searchPlans, rd.searchRefused = p.searchPlans(copies, rd.kinds)
+	}
 	rd.all = rs
 
 	where := strings.Join(from, ", ")
@@ -192,6 +208,11 @@ func (p *run) rules(ctx context.Context) *read {
 		p.add(it)
 	}
 	p.replayable(rs, picked)
+	for i := range p.r.Items {
+		if p.r.Items[i].ID == "rules.replayable" {
+			p.searched(&p.r.Items[i], rd)
+		}
+	}
 	p.rulesHistory()
 	return rd
 }

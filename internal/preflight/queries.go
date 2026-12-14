@@ -14,6 +14,7 @@ import (
 
 	"lapilli.dev/internal/prom"
 	"lapilli.dev/internal/replay"
+	"lapilli.dev/internal/rules"
 	"lapilli.dev/internal/source"
 )
 
@@ -49,6 +50,10 @@ type queryGroup struct {
 
 type queryAsk struct {
 	expr, uid string
+	// search, when set, is a search of Elasticsearch or OpenSearch over
+	// window, asked in place of expr.
+	search *rules.Search
+	window replay.SearchWindow
 	// rules are the rules that ask it, in the order read.
 	rules []string
 }
@@ -58,6 +63,24 @@ func (g *queryGroup) add(rule, expr, uid string) {
 	a := g.asks[k]
 	if a == nil {
 		a = &queryAsk{expr: expr, uid: uid}
+		g.asks[k] = a
+		g.order = append(g.order, k)
+	}
+	if !slices.Contains(a.rules, rule) {
+		a.rules = append(a.rules, rule)
+	}
+}
+
+// addSearch adds a search, one for the rules whose request is the same.
+func (g *queryGroup) addSearch(rule string, q rules.Search, w replay.SearchWindow) {
+	req, err := source.NewSearchRequest(q, []replay.SearchWindow{w})
+	if err != nil {
+		return
+	}
+	k := q.UID + "\x00search\x00" + string(req.Body)
+	a := g.asks[k]
+	if a == nil {
+		a = &queryAsk{uid: q.UID, search: &q, window: w}
 		g.asks[k] = a
 		g.order = append(g.order, k)
 	}
@@ -101,6 +124,10 @@ func (p *run) queryGroups(rd *read) (hist, loki, graf *queryGroup, noLoki, noHis
 			}
 		}
 	}
+	if len(rd.searchPlans) > 0 {
+		graf.what = "Grafana's Loki, Elasticsearch and OpenSearch data sources"
+		p.searchAsks(rd, graf)
+	}
 	return hist, loki, graf, noLoki, noHistory
 }
 
@@ -109,7 +136,7 @@ func (p *run) queries(ctx context.Context, rd *read) {
 	if !p.c.Queries {
 		return
 	}
-	if rd == nil || len(replayable(rd.all)) == 0 {
+	if rd == nil || len(replayable(rd.all)) == 0 && len(rd.searchPlans) == 0 {
 		p.add(Item{ID: "queries.history", State: Unknown, What: "no rule's expression asked: there are no rules to replay"})
 		return
 	}
@@ -151,7 +178,13 @@ func (p *run) ask(ctx context.Context, g *queryGroup) {
 	// Allowed one by one, as exactly what is sent: the allowlist holds the
 	// preflight to these expressions and no others.
 	for _, k := range g.order {
-		p.allowQuery(g, g.asks[k])
+		if a := g.asks[k]; a.search != nil {
+			// One that can't be built is refused by the allowlist, and said
+			// as a failure.
+			_ = p.allowSearch(a)
+		} else {
+			p.allowQuery(g, a)
+		}
 	}
 	workers := max(1, s.Parallel)
 	next := make(chan int)
@@ -250,7 +283,12 @@ func (p *run) asker(ctx context.Context, g *queryGroup) (func(context.Context, *
 	pace, most := prom.NewPace(p.c.MaxRate), prom.NewCap(s.Parallel)
 	var mu sync.Mutex
 	hs := map[string]replay.History{}
+	searcher := &source.GrafanaSearch{Base: s.Grafana, TokenFile: s.GrafanaToken, Agent: p.agent(), MaxSamples: p.c.MaxSamples,
+		Limit: func(string) *prom.Limiter { return prom.NewLimiterPaced(pace).Within(most) }}
 	return func(ctx context.Context, a *queryAsk, t time.Time) ([]prom.Series, error) {
+		if a.search != nil {
+			return nil, searcher.Search(ctx, *a.search, []replay.SearchWindow{a.window}, func(int, replay.SearchAnswer) error { return nil })
+		}
 		mu.Lock()
 		h := hs[a.uid]
 		if h == nil {
