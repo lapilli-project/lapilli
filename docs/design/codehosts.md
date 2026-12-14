@@ -165,7 +165,9 @@ With `STATUS=true`, a build status on the commit:
 
 - `key`: the status's name, `lapilli/backtest` or `lapilli/backtest/KEY`
   with `(into BRANCH)` added as `lib.sh` names it, `/` turned to `-` as
-  `bitbucket.sh` does (`lapilli-backtest`). At most 255 characters; which
+  `bitbucket.sh` does (`lapilli-backtest`); as built, after review, the
+  branch's `/` to `:`, which git refuses in a branch's name, so that
+  `release/1.x` and `release-1.x` don't share a key. At most 255 characters; which
   characters a key may hold is **not documented**.
 - `state`: `INPROGRESS`, `SUCCESSFUL` or `FAILED`, for `lib.sh`'s pending,
   success and failure. The other states are `CANCELLED` and `UNKNOWN`, the

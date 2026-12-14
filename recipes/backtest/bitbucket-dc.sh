@@ -43,7 +43,8 @@
 # With STATUS=true (see lib.sh), a build status on the commit (POST
 # .../commits/SHA/builds), INPROGRESS, SUCCESSFUL or FAILED, its key
 # lapilli-backtest (with KEY, lapilli-backtest-KEY; into a branch other
-# than the default, "lapilli-backtest (into BRANCH)") and its parent the
+# than the default, "lapilli-backtest (into BRANCH)", the branch's / written
+# :) and its parent the
 # same, which the required builds merge check asks for; linking to
 # STATUS_URL, or else the pull request's page. A repository admin lists the
 # key in that check: the recipe never sets it.
@@ -68,8 +69,8 @@
 #   - whether INPROGRESS, or no status at all, stops a merge under the
 #     required builds check: the recipe leaves INPROGRESS or sets FAILED on
 #     a job that doesn't end well, never SUCCESSFUL;
-#   - the characters a build status key may hold (the spaces and
-#     parentheses of "(into BRANCH)"): a status the server refuses is said
+#   - the characters a build status key may hold (the spaces, parentheses
+#     and : of "(into BRANCH)"): a status the server refuses is said
 #     in the job's log;
 #   - whether the marker line is hidden, and how the report's tables show:
 #     the marker is found either way;
@@ -276,7 +277,10 @@ post_status() {
     pending) st=INPROGRESS ;;
     *) st=FAILED ;;
   esac
-  key=$(printf '%s' "$status_context" | tr / -)
+  # The name's slashes turned to -, and the branch's, in (into BRANCH), to :,
+  # which no branch's name has: release/1.x and release-1.x are two keys.
+  name=${status_context%% (into *}
+  key=$(printf '%s' "$name" | tr / -)$(printf '%s' "${status_context#"$name"}" | tr / :)
   [ "${#key}" -le 255 ] || { say "the status's key, $key, is longer than the 255 characters Bitbucket takes: none set"; return 1; }
   url=${status_url:-$base_url/projects/$BITBUCKET_DC_PROJECT/repos/$BITBUCKET_DC_REPO/pull-requests/$PR}
   [ "${#url}" -le 450 ] || { say "the status's link is longer than the 450 characters Bitbucket takes: none set"; return 1; }

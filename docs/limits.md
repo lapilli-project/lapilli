@@ -313,7 +313,7 @@
   project or repository token comments as (`BITBUCKET_DC_USER_ID`, from the
   first comment); whether `INPROGRESS`, or no status, stops a merge under the
   required builds check (never `SUCCESSFUL` unless the job ends well); the
-  characters a build status key may hold, the spaces and parentheses of
+  characters a build status key may hold, the spaces, parentheses and `:` of
   `(into BRANCH)` (a refusal is said in the log); whether the marker line is
   hidden and how the tables show (the marker is found either way); the pull
   request page's link and the activities' order (the highest comment id is

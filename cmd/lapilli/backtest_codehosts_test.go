@@ -391,6 +391,20 @@ func TestBacktestRecipeBitbucketDCStatus(t *testing.T) {
 	if st, _ := h.lastStatus(); st.Key != "lapilli-backtest-staging (into release)" || st.Name != "lapilli/backtest/staging (into release)" {
 		t.Errorf("into release: %+v", st)
 	}
+	// stable/1.x and stable-1.x are two branches, and two keys.
+	for into, key := range map[string]string{
+		"stable/1.x": "lapilli-backtest-staging (into stable:1.x)",
+		"stable-1.x": "lapilli-backtest-staging (into stable-1.x)",
+	} {
+		repo.git("update-ref", "refs/remotes/origin/"+into, "main")
+		h.set(func(h *dcHost) { h.into = into })
+		if out, err := rr.run(append(settings, "KEY=staging"), args...); err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+		if st, _ := h.lastStatus(); st.Key != key || st.Parent != key || st.Name != "lapilli/backtest/staging (into "+into+")" {
+			t.Errorf("into %s: %+v", into, st)
+		}
+	}
 	h.set(func(h *dcHost) { h.into = "main" })
 	// Ended by a signal while it runs: FAILED, never left as a pass.
 	rr.started = func(p *os.Process) {

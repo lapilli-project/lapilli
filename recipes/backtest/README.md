@@ -625,7 +625,9 @@ command -p rm -f "$BITBUCKET_DC_TOKEN_FILE"
 - **The status** (`STATUS=true`) is a build status on the commit,
   `INPROGRESS`, then `SUCCESSFUL` or `FAILED`, with the key
   `lapilli-backtest` (with `KEY`, `lapilli-backtest-KEY`; into a branch
-  other than the default, `lapilli-backtest (into BRANCH)`). To stop a
+  other than the default, `lapilli-backtest (into BRANCH)`, the branch's
+  `/` written `:`, so that `release/1.x` is `release:1.x` and apart from
+  `release-1.x`). To stop a
   merge, a repository admin lists that key in the *Required builds* merge
   check: the recipe sets no check.
 - **That check is no boundary against anyone who can read the repository**,
@@ -716,7 +718,7 @@ documentation alone:
 | whether a token with repository read may comment and set statuses | asks as the token allows; a refusal is said in the job's log (give write then) |
 | which account a project or repository token comments as | asks none: takes `BITBUCKET_DC_USER_ID` from the first comment |
 | whether `INPROGRESS`, or no status at all, stops a merge under *Required builds* | leaves `INPROGRESS`, or sets `FAILED` on a job that doesn't end well, never `SUCCESSFUL` |
-| the characters a build status key may hold (the spaces and parentheses of `(into BRANCH)`) | a status the server refuses is said in the job's log |
+| the characters a build status key may hold (the spaces, parentheses and `:` of `(into BRANCH)`) | a status the server refuses is said in the job's log |
 | whether the marker line is hidden, and how the report's tables show | finds its comment by that line either way |
 | the pull request page's link, and whether activities come newest first | a wrong link leads nowhere and the status is set all the same; the comment with the highest id is taken whatever the order |
 
