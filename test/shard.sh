@@ -1,16 +1,17 @@
 #!/usr/bin/env bash
-# The ledger's, serve's and the command's tests in three shards, as CI runs
+# The ledger's, serve's and the command's tests in four shards, as CI runs
 # them on Postgres (.github/workflows/ci.yml, postgres), where serve's alone
-# take some twenty minutes in one job, and the ledger's and the command's
-# with half of serve's came to the go test limit.
+# take some twenty minutes in one job, the ledger's and the command's with
+# half of serve's came to the go test limit, and half of serve's alone came
+# to it in December 2026.
 #
-# Shard 1 runs the ledger's and the command's. Shard 2 runs every second of
-# serve's tests, in name order; shard 3 runs the rest of serve's, skipping
-# what shard 2 runs. Before running, the shard checks that the pattern shard
-# 2 runs by lists exactly its tests among serve's: so every test runs in one
-# shard, and one only.
+# Shard 1 runs the ledger's and the command's. Shards 2, 3 and 4 run serve's
+# tests, in name order, each one of every three: the first, second and third
+# of each three. Before running, the shard checks that the pattern it runs
+# by lists exactly its tests among serve's: so every test runs in one shard,
+# and one only.
 #
-#   test/shard.sh 1|2|3 [go test flags]
+#   test/shard.sh 1|2|3|4 [go test flags]
 #
 # With LAPILLI_TEST_POSTGRES naming a server, the ledgers are kept there
 # (CONTRIBUTING.md); without, in SQLite.
@@ -19,9 +20,9 @@ cd "$(dirname "$0")/.."
 
 shard=${1:-}
 case $shard in
-  1 | 2 | 3) shift ;;
+  1 | 2 | 3 | 4) shift ;;
   *)
-    echo "usage: test/shard.sh 1|2|3 [go test flags]" >&2
+    echo "usage: test/shard.sh 1|2|3|4 [go test flags]" >&2
     exit 2
     ;;
 esac
@@ -35,23 +36,24 @@ names() {
   go test -list "$pattern" "$@" | { grep -E '^(Test|Example|Fuzz)' || true; } | LC_ALL=C sort -u
 }
 
+if [ "$shard" = 1 ]; then
+  echo "shard 1 runs the ledger's and the command's"
+  exec go test "$@" ./internal/ledger ./cmd/lapilli
+fi
+
 serve=$(names . ./internal/serve)
-two=$(printf '%s\n' "$serve" | awk 'NF && NR % 2 == 0')
-re="^($(printf '%s\n' "$two" | paste -sd '|' -))\$"
+# Shard 2 the first of each three of serve's tests, 3 the second, 4 the third.
+mine=$(printf '%s\n' "$serve" | awk -v k=$((shard - 2)) 'NF && (NR - 1) % 3 == k')
+re="^($(printf '%s\n' "$mine" | paste -sd '|' -))\$"
 
 listed=$(names "$re" ./internal/serve)
-if [ "$listed" != "$two" ]; then
-  echo "FAILED: shard 2's pattern lists other tests of serve's than shard 2's:" >&2
-  diff <(printf '%s\n' "$two") <(printf '%s\n' "$listed") >&2 || true
+if [ "$listed" != "$mine" ]; then
+  echo "FAILED: shard $shard's pattern lists other tests of serve's than shard $shard's:" >&2
+  diff <(printf '%s\n' "$mine") <(printf '%s\n' "$listed") >&2 || true
   exit 1
 fi
 
 total=$(printf '%s\n' "$serve" | grep -c . || true)
-n2=$(printf '%s\n' "$two" | grep -c . || true)
-echo "serve's $total tests: shard 2 runs $n2, shard 3 runs $((total - n2)); shard 1 runs the ledger's and the command's"
-
-case $shard in
-  1) exec go test "$@" ./internal/ledger ./cmd/lapilli ;;
-  2) exec go test -run "$re" "$@" ./internal/serve ;;
-  3) exec go test -skip "$re" "$@" ./internal/serve ;;
-esac
+n=$(printf '%s\n' "$mine" | grep -c . || true)
+echo "serve's $total tests: shard $shard runs $n"
+exec go test -run "$re" "$@" ./internal/serve

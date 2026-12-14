@@ -90,6 +90,7 @@
   lines and in the request counts by API (since 0.76.1; they were counted
   nowhere), and its HTTP 429s are reported in a closing line of their own,
   which names `--newrelic-requests`.
+
 ### Changed
 
 - **A `--backtest-trust` entry with Buildkite's or CircleCI's issuer and no
@@ -115,6 +116,9 @@
   project's role. A command of the repository's that used one of them needs
   its own credential. This is defence in depth, not a boundary: what runs
   as the job's user can read a parent process's environment.
+- CI: the tests on Postgres run in four shards each (`test/shard.sh`), serve's
+  in three of them, each one of every three in name order: half of serve's
+  had come to 23 to 26 minutes, at go test's limit of 25.
 
 ## [0.76.1] - 2026-12-14
 
