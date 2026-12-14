@@ -15,6 +15,10 @@
 #                        them, and TEXT its description, on the commit
 #                        $status_sha, linking to $status_url if not empty
 #
+# Where none of them does, a runner that isn't the host's own CI (Jenkins,
+# Buildkite, CircleCI, AWS CodeBuild, TeamCity) may say some of the same
+# in variables of its own (runner_defaults, docs/design/runners.md).
+#
 # and may set status_commit, the pull request's head commit as its CI
 # says, and status_link, the job's page, for STATUS; and ci_branch, the
 # branch the pull request goes into as its CI says, ci_head, the pull
@@ -517,7 +521,173 @@ ask_host() {
   fi
 }
 
+# full_hash HASH: whether HASH is a commit's full hash, SHA-1's or
+# SHA-256's, in lowercase hex.
+full_hash() {
+  case $1 in '' | *[!0-9a-f]*) return 1 ;; esac
+  [ "${#1}" -eq 40 ] || [ "${#1}" -eq 64 ]
+}
+
+# repo_id URL: URL's host and path, the host in lowercase, so that the
+# forms one repository is written in read as one: git@host:path,
+# ssh://git@host:22/path, git://host/path and https://host/path.git. No
+# scheme, user, ssh port, trailing / or .git; the path as written, its
+# case too. It fails on what it can't read, and writes no user nor
+# password a URL holds: what it writes can be said in the log.
+repo_id() {
+  id=$1
+  case $id in '' | *[!A-Za-z0-9._~%+@:/-]*) return 1 ;; esac
+  case $id in
+    ssh://* | git+ssh://*)
+      id=${id#*://}
+      at=${id%%/*}
+      at=${at##*@}
+      case $at in
+        *:*[!0-9]* | *:) return 1 ;;
+        *:*) at=${at%:*} ;;
+      esac
+      case $id in */*) id=$at/${id#*/} ;; *) return 1 ;; esac
+      ;;
+    https://* | http://* | git://*)
+      id=${id#*://}
+      at=${id%%/*}
+      case $id in */*) id=${at##*@}/${id#*/} ;; *) return 1 ;; esac
+      ;;
+    *://*) return 1 ;;
+    *:*)
+      at=${id%%:*}
+      case $at in */*) return 1 ;; esac
+      id=${at##*@}/${id#*:}
+      ;;
+    *) return 1 ;;
+  esac
+  at=${id%%/*}
+  path=${id#*/}
+  while :; do
+    case $path in
+      /*) path=${path#/} ;;
+      */) path=${path%/} ;;
+      *.git) path=${path%.git} ;;
+      *) break ;;
+    esac
+  done
+  # A password with a / in it, not escaped, would leave some of it here:
+  # a host is a name and a port's number alone, and a path holds no @.
+  case $path in '' | *@*) return 1 ;; esac
+  case $at in
+    '' | *[!A-Za-z0-9._:-]* | :* | *:*[!0-9]* | *:) return 1 ;;
+  esac
+  printf '%s/%s' "$(printf '%s' "$at" | tr 'ABCDEFGHIJKLMNOPQRSTUVWXYZ' 'abcdefghijklmnopqrstuvwxyz')" "$path"
+}
+
+# runner_defaults: what a CI runner that isn't the code host's own says of
+# the pull request, in its own variables (docs/design/runners.md): Jenkins'
+# multibranch pipelines, Buildkite, CircleCI, AWS CodeBuild or TeamCity.
+# It fills only what is empty: PR, and the contract's ci_merges, ci_branch,
+# ci_into, ci_head and status_commit; never TARGET, TARGET_BRANCH nor
+# ci_base, so what the job gives stays the job's. Where a host's script
+# said any of the contract inside its own CI, that CI's word stands, and
+# nothing is read here. Each value is checked and never evaluated: one that
+# isn't what it should be is left out, and said.
+runner_defaults() {
+  [ -z "${ci_head:-}${ci_merge:-}${ci_base:-}${ci_branch:-}${ci_merges:-}${ci_queue:-}" ] || return 0
+  run_pr='' run_branch='' run_head='' run_fork='' run_no_head=''
+  if [ -n "${JENKINS_URL:-}" ] && [ -n "${CHANGE_ID:-}" ]; then
+    runner=Jenkins run_pr=$CHANGE_ID run_branch=${CHANGE_TARGET:-}
+    run_no_head="Jenkins doesn't say the pull request's head commit: give STATUS_SHA, or gate on the build's own status"
+    [ -z "${CHANGE_FORK:-}" ] || run_fork="CHANGE_FORK is set"
+    [ -n "$run_branch" ] || say "Jenkins names no branch the pull request goes into (CHANGE_TARGET): give TARGET_BRANCH"
+  elif [ "${BUILDKITE:-}" = true ] && case ${BUILDKITE_PULL_REQUEST:-} in '' | *[!0-9]*) false ;; esac; then
+    runner=Buildkite run_pr=$BUILDKITE_PULL_REQUEST run_branch=${BUILDKITE_PULL_REQUEST_BASE_BRANCH:-}
+    if [ "${BUILDKITE_PULL_REQUEST_USING_MERGE_REFSPEC:-}" = true ]; then
+      run_no_head="Buildkite checked out a merge (its merge refspec) and HEAD isn't the pull request's head: give STATUS_SHA, BUILDKITE_PULL_REQUEST_HEAD_COMMIT"
+    else
+      run_head=${BUILDKITE_COMMIT:-}
+    fi
+    # Two URLs of one repository are written differently (git:// for the
+    # pull request, git@ for the pipeline), so they are compared as host
+    # and path.
+    if ! pipeline_repo=$(repo_id "${BUILDKITE_REPO:-}") || ! pr_repo=$(repo_id "${BUILDKITE_PULL_REQUEST_REPO:-}"); then
+      run_fork="BUILDKITE_REPO and BUILDKITE_PULL_REQUEST_REPO can't both be read as a repository's URL"
+    elif [ "$pipeline_repo" != "$pr_repo" ]; then
+      run_fork="BUILDKITE_PULL_REQUEST_REPO, $pr_repo, isn't the pipeline's repository, BUILDKITE_REPO, $pipeline_repo"
+    fi
+  elif [ "${CIRCLECI:-}" = true ]; then
+    # CIRCLE_PULL_REQUEST is one of several, chosen at random: the pull
+    # request and its target are the job's.
+    runner=CircleCI run_head=${CIRCLE_SHA1:-}
+    [ -z "${CIRCLE_PR_NUMBER:-}" ] || run_fork="CIRCLE_PR_NUMBER is set"
+  elif [ -n "${CODEBUILD_BUILD_ID:-}" ] && case ${CODEBUILD_WEBHOOK_TRIGGER:-} in pr/*[!0-9]* | pr/) false ;; pr/*) ;; *) false ;; esac; then
+    runner=CodeBuild run_pr=${CODEBUILD_WEBHOOK_TRIGGER#pr/}
+    case ${CODEBUILD_WEBHOOK_BASE_REF:-} in
+      refs/heads/?*) run_branch=${CODEBUILD_WEBHOOK_BASE_REF#refs/heads/} ;;
+      *) say "CodeBuild's CODEBUILD_WEBHOOK_BASE_REF isn't a branch (refs/heads/NAME): give TARGET_BRANCH" ;;
+    esac
+  elif [ -n "${TEAMCITY_VERSION:-}" ]; then
+    runner=TeamCity
+  else
+    return 0
+  fi
+  # A gate, or a status: what a fork's pull request is refused with. Any
+  # value but none, false or 0 is taken as on: a wrong one fails later.
+  run_gated=
+  for v in "${STATUS:-}" "${FAIL_ON_ERROR:-}" "${FAIL_ON_EXPECTATIONS:-}" "${EXPECT_REQUIRED:-}" "${FAIL_MISSED:-}" "${FAIL_ROOM:-}"; do
+    case $v in '' | false | 0) ;; *) run_gated=1 ;; esac
+  done
+  if [ -n "$run_fork" ]; then
+    if [ -n "$run_gated" ]; then
+      say "$runner: a fork's pull request ($run_fork): it isn't backtested with a gate or STATUS, with the job's credentials: skip forks in the job"
+      exit 1
+    fi
+    say "$runner: a fork's pull request ($run_fork): its job can change what runs here, with the job's credentials: skip forks in the job"
+  fi
+  case ${STATUS:-} in
+    true | 1)
+      if [ -n "$run_no_head" ] && [ -z "${STATUS_SHA:-}" ]; then
+        say "STATUS: $run_no_head"
+        exit 1
+      fi
+      ;;
+  esac
+  ci_merges=1
+  if [ -z "${PR:-}" ] && [ -n "$run_pr" ]; then
+    case $run_pr in
+      *[!0-9]* | 0*) say "$runner names a pull request that isn't a number: give PR" ;;
+      *) PR=$run_pr ;;
+    esac
+  fi
+  if [ -n "$run_branch" ]; then
+    case $run_branch in
+      -* | *[!A-Za-z0-9._/-]*) run_branch= ;;
+    esac
+    if [ -n "$run_branch" ] && [ "${#run_branch}" -le 255 ]; then
+      ci_branch=$run_branch
+      ci_into=${ci_into:-$run_branch}
+    else
+      say "$runner names a branch the pull request goes into that isn't taken (letters, digits and . _ / -, 255 at most): give TARGET_BRANCH"
+    fi
+  fi
+  if [ -n "$run_head" ]; then
+    if full_hash "$run_head"; then
+      ci_head=$run_head
+      status_commit=${status_commit:-$run_head}
+    else
+      say "$runner names a head commit that isn't a full hash: it isn't taken"
+    fi
+  fi
+  took=
+  [ -z "${PR:-}" ] || took="pull request $PR"
+  if [ -n "${TARGET_BRANCH:-}" ] || [ "${TARGET:-HEAD^1}" != HEAD^1 ]; then
+    took="${took:+$took, }the target as the job gives it"
+  elif [ -n "${ci_branch:-}" ]; then
+    took="${took:+$took }into $ci_branch, compared from where they parted"
+  fi
+  [ -z "${ci_head:-}" ] || took="${took:+$took, }its head $ci_head"
+  [ -z "$took" ] || say "$runner: $took"
+}
+
 # The settings, checked before anything runs.
+runner_defaults
 case ${PR:-} in
   '' | *[!0-9]* | 0*) say "PR ${PR:-}: want the pull request's number"; exit 1 ;;
 esac
@@ -538,12 +708,6 @@ case ${STATUS:-false} in
   false | 0 | '') status_on= ;;
   *) say "STATUS $STATUS: want true or false"; exit 1 ;;
 esac
-# full_hash HASH: whether HASH is a commit's full hash, SHA-1's or
-# SHA-256's, in lowercase hex.
-full_hash() {
-  case $1 in '' | *[!0-9a-f]*) return 1 ;; esac
-  [ "${#1}" -eq 40 ] || [ "${#1}" -eq 64 ]
-}
 # The status's name: one a job, as the comment's KEY is. A status is a
 # commit's, of that name, not a pull request's: the same head opened again
 # as a pull request into a branch its author chose would set the status a
@@ -1846,6 +2010,7 @@ in_tree() {
     -u GITEA_TOKEN_FILE -u LAPILLI_INPUT_TOKEN -u LAPILLI_ID_TOKEN -u LAPILLI_SERVE_TOKEN_FILE -u GITHUB_TOKEN -u GH_TOKEN -u GITEA_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_TOKEN \
     -u ACTIONS_ID_TOKEN_REQUEST_URL -u ACTIONS_RUNTIME_TOKEN -u CI_JOB_TOKEN -u CI_JOB_JWT -u CI_JOB_JWT_V1 -u CI_JOB_JWT_V2 \
     -u CI_REGISTRY_PASSWORD -u CI_DEPLOY_PASSWORD -u CI_REPOSITORY_URL -u CI_DEPENDENCY_PROXY_PASSWORD -u CI_BUILD_TOKEN \
+    -u CIRCLE_OIDC_TOKEN -u CIRCLE_OIDC_TOKEN_V2 -u CIRCLE_OIDC_TOKEN_V3 -u BUILDKITE_AGENT_ACCESS_TOKEN \
     -u SYSTEM_ACCESSTOKEN -u BITBUCKET_STEP_OIDC_TOKEN -u GH_ENTERPRISE_TOKEN -u INCIDENTS_TOKEN -u INCIDENTS_JOB_TOKEN -u INCIDENTS_FROM_FILE \
     HOME="$tmp/$1-home" PATH="${LAPILLI_RENDER_PATH:-$PATH}" REPO="$clone" sh -c "$2")
 }

@@ -654,7 +654,15 @@ CircleCI, CodeBuild, TeamCity. It then:
 - **Refuses** with a gate or `STATUS`:
   - `CHANGE_FORK` on Jenkins;
   - `BUILDKITE_PULL_REQUEST_REPO` other than `BUILDKITE_REPO` on
-    Buildkite;
+    Buildkite, or either unreadable. The two write one repository
+    differently: Buildkite's environment-variables page, read on
+    2026-12-14, shows `git://github.com/acme-inc/my-project.git` for the
+    pull request's and `git@github.com:acme-inc/my-project.git` for the
+    pipeline's. So they are compared as host and path, with the scheme,
+    user, ssh port, trailing `/` and `.git` dropped and the host alone
+    lowercased: a path that differs only in case is refused. A refusal
+    names the two as compared, never as given, so a password in a URL
+    doesn't reach the log;
   - a forked CircleCI build (`CIRCLE_PR_NUMBER` set).
 
   A fork's pull request is never backtested with the job's credentials.
@@ -705,7 +713,11 @@ Every template:
   `/bin/sh`'s path.
 - **Skips forks first**, by the runner's own mark:
   - Jenkins: `when { allOf { changeRequest(); expression { !env.CHANGE_FORK } } }`;
-  - Buildkite: the pull request's repository is the pipeline's;
+  - Buildkite: the step's condition, `build.pull_request.id != null &&
+    build.pull_request.repository.fork != true`, Buildkite's own flag (its
+    conditionals page, read on 2026-12-14). Not the two URLs compared as
+    text, which differ for one repository: that would skip every pull
+    request and leave the step green;
   - CircleCI: `CIRCLE_PR_NUMBER` empty.
 
   The README says what really keeps forks out: the runner's own setting,
@@ -1054,7 +1066,10 @@ What a runner adds:
     from `origin`.
   - **Forks**: `CHANGE_FORK` with a gate is refused. So is a Buildkite
     pull request repository that differs from the pipeline's, and a
-    CircleCI `CIRCLE_PR_NUMBER`.
+    CircleCI `CIRCLE_PR_NUMBER`. The forms of one Buildkite repository
+    (`git@`, `ssh://` with a port, `git://`, `https://`, `https://` with a
+    user and a token) read as one; a fork's other owner, a path in other
+    case and an unreadable value are refused.
   - **Bad values**: a `CHANGE_ID` of `07`, a `CHANGE_TARGET` with a
     space, a `CHANGE_TARGET` that names a tag, a `BUILDKITE_COMMIT` of
     `HEAD`, a `CODEBUILD_WEBHOOK_BASE_REF` of `refs/tags/x`.
