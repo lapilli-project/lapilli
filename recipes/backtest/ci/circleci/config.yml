@@ -1,0 +1,43 @@
+# Backtests the alert rules a pull request on GitHub changes, on CircleCI:
+# recipes/backtest/ci/circleci/README.md. Goes at .circleci/config.yml.
+version: 2.1
+jobs:
+  backtest:
+    docker:
+      - image: cimg/base:current
+    steps:
+      - checkout
+      - run:
+          name: Backtest the alert rules
+          environment:
+            LAPILLI_VERSION: v0.76.0
+            PATHS: alerts
+            INCIDENTS: incidents.yaml
+            GITHUB_REPO: example/monitoring
+            PROMETHEUS_URL: https://prometheus.example.com
+            # A GitHub App pipeline's pull request events alone have these.
+            PR: << pipeline.event.github.pull_request.number >>
+            TARGET_BRANCH: << pipeline.event.github.pull_request.base.ref >>
+          command: |
+            if [ -n "${CIRCLE_PR_NUMBER:-}" ]; then
+              echo "a fork's pull request: not backtested"
+              exit 0
+            fi
+            if [ -z "${PR:-}" ] && [ -z "${CIRCLE_PULL_REQUEST:-}" ]; then
+              echo "not a pull request's build"
+              exit 0
+            fi
+            umask 077
+            GITHUB_TOKEN_FILE=$(command -p mktemp)
+            # BACKTEST_TOKEN: the context's variable.
+            printf '%s' "$BACKTEST_TOKEN" > "$GITHUB_TOKEN_FILE"
+            unset BACKTEST_TOKEN
+            export GITHUB_TOKEN_FILE
+            # For a commit status of its own, with the job given STATUS:
+            # export STATUS=true STATUS_SHA='<< pipeline.event.github.pull_request.head.sha >>'
+            /bin/sh ci/backtest/github.sh --prometheus "$PROMETHEUS_URL" --since 14d
+workflows:
+  backtest:
+    jobs:
+      - backtest:
+          context: backtest

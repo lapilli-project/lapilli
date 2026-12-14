@@ -1,0 +1,23 @@
+# Backtests the alert rules a pull request on GitHub changes, on Buildkite:
+# recipes/backtest/ci/buildkite/README.md. Goes at .buildkite/pipeline.yml.
+# Buildkite reads $VARIABLE as it uploads the file: $$ is the job's own.
+steps:
+  - label: "Backtest the alert rules"
+    # Buildkite's own flag of a fork: a fork's pull request gets no
+    # backtest and no status.
+    if: build.pull_request.id != null && build.pull_request.repository.fork != true
+    env:
+      LAPILLI_VERSION: v0.76.0
+      PATHS: alerts
+      INCIDENTS: incidents.yaml
+      GITHUB_REPO: example/monitoring
+      PROMETHEUS_URL: https://prometheus.example.com
+    command: |
+      umask 077
+      GITHUB_TOKEN_FILE=$$(command -p mktemp)
+      buildkite-agent secret get BACKTEST_TOKEN > "$$GITHUB_TOKEN_FILE"
+      export GITHUB_TOKEN_FILE
+      export TARGET_BRANCH="$$BUILDKITE_PULL_REQUEST_BASE_BRANCH"
+      # Under the merge refspec, a commit status needs the head:
+      # export STATUS=true STATUS_SHA="$$BUILDKITE_PULL_REQUEST_HEAD_COMMIT"
+      /bin/sh ci/backtest/github.sh --prometheus "$$PROMETHEUS_URL" --since 14d

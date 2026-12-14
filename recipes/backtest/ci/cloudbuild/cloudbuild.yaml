@@ -1,0 +1,36 @@
+# Backtests the alert rules a pull request on GitHub changes, on Google
+# Cloud Build, from a pull request trigger:
+# recipes/backtest/ci/cloudbuild/README.md. Cloud Build reads $VARIABLE as
+# a substitution: $$ is the step's own.
+steps:
+  - id: backtest
+    name: alpine:3.20
+    entrypoint: sh
+    env:
+      - LAPILLI_VERSION=v0.76.0
+      - PATHS=alerts
+      - INCIDENTS=incidents.yaml
+      - GITHUB_REPO=example/monitoring
+      - PROMETHEUS_URL=https://prometheus.example.com
+      - PR=$_PR_NUMBER
+      - TARGET_BRANCH=$_BASE_BRANCH
+    secretEnv: [BACKTEST_TOKEN]
+    args:
+      - -c
+      - |
+        set -eu
+        apk add --no-cache git curl jq >/dev/null
+        # Cloud Build clones the one commit.
+        if [ "$$(git rev-parse --is-shallow-repository)" = true ]; then
+          git fetch --unshallow
+        fi
+        umask 077
+        GITHUB_TOKEN_FILE=$$(command -p mktemp)
+        printf '%s' "$$BACKTEST_TOKEN" > "$$GITHUB_TOKEN_FILE"
+        unset BACKTEST_TOKEN
+        export GITHUB_TOKEN_FILE
+        /bin/sh ci/backtest/github.sh --prometheus "$$PROMETHEUS_URL" --since 14d
+availableSecrets:
+  secretManager:
+    - versionName: projects/$PROJECT_ID/secrets/backtest-token/versions/latest
+      env: BACKTEST_TOKEN
