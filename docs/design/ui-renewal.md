@@ -221,6 +221,25 @@ on one line with the change at the right and the note under them; cards
 size by their container (`container-type: inline-size`), not the window.
 Charts and the weekly table close into disclosures.
 
+### As built
+
+Where the first version differs from the above:
+
+- The overview is 3,121 px at 1440 (it was 3,764) and 5,217 px at 390 (it
+  was 5,732), over the aim: "What to look at" and "Where the noise is" are
+  the page's content and stay as they are.
+- A rule's cell keeps every badge it has; at most two would hide what the
+  tests require each row to say.
+- A card says its change in words and the status colour, with no arrow:
+  which way is better is the words', not the stylesheet's.
+- A proposal's decision is a card, first, rather than a bar; from 1200 px
+  it is the right-hand column, sticky. Dropping is a closed disclosure
+  under it.
+- On a phone the charts stay open; the weekly table is a disclosure at
+  every width.
+- Tables keep their header in place rather than sticky: a table that
+  scrolls sideways in its box can't also hold its header to the page.
+
 ### Checks
 
 - `go test ./internal/serve/` passes, the accessibility tests included.
