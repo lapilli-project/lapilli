@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"strconv"
 	"time"
 
 	"lapilli.dev/internal/graph"
@@ -275,9 +276,11 @@ func (l *Ledger) JudgeAll(ctx context.Context, o verdict.Options, done func(floa
 
 // Prune drops what started before a time: firings, impact windows, runs,
 // results, changes, notifications, mutes and the periods rules were left
-// out of their sources' copies. Incidents written down are kept. It deletes a few
-// thousand rows at a time, so other writes get their turn, and gives the
-// space back a little at a time.
+// out of their sources' copies. Incidents written down are kept, and so is
+// a replayed alert still on, with people's verdict of it: the next run
+// continues it from its start, as it does any (docs/design/longfirings.md).
+// It deletes a few thousand rows at a time, so other writes get their turn,
+// and gives the space back a little at a time.
 func (l *Ledger) Prune(ctx context.Context, before time.Time) error {
 	return l.PruneKeeping(ctx, before, before)
 }
@@ -289,10 +292,16 @@ func (l *Ledger) Prune(ctx context.Context, before time.Time) error {
 func (l *Ledger) PruneKeeping(ctx context.Context, before, activity time.Time) error {
 	at := before.Unix()
 	steps := []string{
-		"DELETE FROM firings WHERE id IN (SELECT id FROM firings WHERE start_at < ? LIMIT 5000)",
+		// A replayed alert still on is kept, however long ago it started:
+		// a run ends it once it no longer finds it on, or its rule is gone,
+		// so there are no more of them than alerts on. A recorded one goes
+		// with the rest: only its source ends it, and a source that stopped
+		// writing, or wrote one with no end into a period long past, would
+		// keep it on, and growing, for good.
+		"DELETE FROM firings WHERE id IN (SELECT id FROM firings WHERE start_at < ? AND (end_at IS NOT NULL OR rule_id IN (SELECT id FROM rules WHERE source != '')) LIMIT 5000)",
 		// People's verdicts with their firings, and those on no firing
 		// once their start is as old.
-		"DELETE FROM verdicts WHERE id IN (SELECT id FROM verdicts WHERE start_at < ? LIMIT 5000)",
+		"DELETE FROM verdicts WHERE id IN (SELECT v.id FROM verdicts v WHERE v.start_at < ? AND NOT EXISTS (SELECT 1 FROM firings f WHERE f.series_id = v.series_id AND f.start_at = v.start_at) LIMIT 5000)",
 		"DELETE FROM catches WHERE incident_id IN (SELECT id FROM incidents WHERE origin = 'impact' AND end_at < ? LIMIT 5000)",
 		"DELETE FROM incidents WHERE id IN (SELECT id FROM incidents WHERE origin = 'impact' AND end_at < ? AND id NOT IN (SELECT incident_id FROM catches) LIMIT 5000)",
 		// What people did, as firings are: the pages, the changes read and the
@@ -370,6 +379,18 @@ func (l *Ledger) PruneKeeping(ctx context.Context, before, activity time.Time) e
 		}
 	}
 	err := l.write(ctx, func(t *txn) error {
+		// Where the record begins now, for Bounds: the replayed alerts
+		// still on from before it, kept, don't move it back. A prune to an
+		// earlier time finds nothing before this one left to drop.
+		was, err := l.meta(t.ctx, t, "pruned")
+		if err != nil {
+			return err
+		}
+		if n, err := strconv.ParseInt(was, 10, 64); err != nil || n < at {
+			if err := setMeta(t.ctx, t, "pruned", strconv.FormatInt(at, 10)); err != nil {
+				return err
+			}
+		}
 		if _, err := t.ExecContext(t.ctx, "DELETE FROM days WHERE day < ?", l.day(at)); err != nil {
 			return err
 		}

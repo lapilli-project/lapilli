@@ -32,6 +32,8 @@ here.
   incidents caught barely (`--room`)
 - [howsure.md](howsure.md): how sure a backtest is: its track record
   beside it in `lapilli serve`, and `--intervals` on precision
+- [longfirings.md](longfirings.md): alerts still firing after
+  `--long-firing`, shown whether or not they are judged
 - [samejudging.md](samejudging.md): judging alike in `lapilli serve` and
   `lapilli verdict`: `--record-by day|week`, and an impact signal's floor
   by the day

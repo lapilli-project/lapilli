@@ -162,7 +162,7 @@ func (s *Server) mcpServer(edit, propose bool) *mcp.Server {
 		Description: `How the alerts have done over the last twelve weeks, the latest first: each week's firings, white and black stones, precision, noisy rules (neither known in a week with no record: no_record), and incidents caught, caught only by noisy rules, or missed; what to look at first; the open tasks; and what Lapilli's own suggestions and changes came to. Start here.`},
 		guarded(s.toolOverview))
 	mcp.AddTool(srv, &mcp.Tool{Name: "rules", Title: "The rules, noisiest first", Annotations: reads,
-		Description: `Each rule's stones over the last 1, 4 or 12 weeks, the most black stones first: how often it fired, how many firings caught an incident, its precision, whether it is noisy and for how many weeks running, and a suggested longer "for" that would quiet it while it still catches what it caught. A week with no incident written down in it or the two weeks before it is counted, not judged: its firings are in no precision and make no rule noisy, and a rule none of whose firings is judged has no precision (no_record); a rule that fired as often as a noisy one says instead, from the last weekly digest, what its firings were (unrecorded): each an event its condition counts, or how many went well past its bound, which happened and a longer "for" would only hide, and the alerts that fired most. The weeks are calendar weeks, the last of them the week in progress: weeks 4 is three whole weeks and this week so far (period says from when). Also the rules that never fired in twelve weeks (never_fired) and those that didn't fire in these weeks (didnt_fire_in_period). What each adds to the others: the incidents it caught, those it caught first, those no other rule caught, and whether it is spare. And how many of its firings that caught nothing came while people slept, or off hours.`},
+		Description: `Each rule's stones over the last 1, 4 or 12 weeks, the most black stones first: how often it fired, how many firings caught an incident, its precision, whether it is noisy and for how many weeks running, and a suggested longer "for" that would quiet it while it still catches what it caught. A week with no incident written down in it or the two weeks before it is counted, not judged: its firings are in no precision and make no rule noisy, and a rule none of whose firings is judged has no precision (no_record); a rule that fired as often as a noisy one says instead, from the last weekly digest, what its firings were (unrecorded): each an event its condition counts, or how many went well past its bound, which happened and a longer "for" would only hide, and the alerts that fired most. The weeks are calendar weeks, the last of them the week in progress: weeks 4 is three whole weeks and this week so far (period says from when). Also the rules that never fired in twelve weeks (never_fired) and those that didn't fire in these weeks (didnt_fire_in_period), and the alerts on for --long-firing or longer at the last run, judged or not, whether or not their rule fired in these weeks (still_firing). What each adds to the others: the incidents it caught, those it caught first, those no other rule caught, and whether it is spare. And how many of its firings that caught nothing came while people slept, or off hours.`},
 		guarded(s.toolRules))
 	mcp.AddTool(srv, &mcp.Tool{Name: "rule", Title: "One rule", Annotations: reads,
 		Description: `One rule: its definition as in effect now (expression, for, keep_firing_for, labels, group), its stones week by week over twelve weeks, its versions and what replaying each change said, the incidents it caught, its latest firings with their labels, what people keep about it (team, status, runbook, tasks), and what it is held to (expectations: budgets by week, catches and scenarios, met, broken or not known). With no record to judge it by, what its firings were (unrecorded); and whether most of its firings came from what another team owns than the one its alerts go to (fired_on). The problems found in how it is written include a "for" one event can't outlast: a condition that counts events (increase, changes, resets or rate of a counter's range, compared with a number one event passes, in a Prometheus rule or a Grafana rule's one query) with a for as long as the range or longer fires only on events that keep coming (for_outlasts, also on a proposal of such a for). Read it before proposing a change to the rule.`},
@@ -426,6 +426,22 @@ type ruleOut struct {
 	LateCut                    bool              `json:"late_cut,omitempty" jsonschema:"more firings came near the ends of incidents than one read looks at: late may be fewer than they are"`
 	// What was done about its firings (docs/design/responses.md).
 	Responses *verdict.RuleResponses `json:"responses,omitempty" jsonschema:"its firings counted by what was done about them: changed (a change on its target followed, not a routine one), routine (only routine changes, which are chance), acknowledged (its page was acknowledged by a person or resolved by one), unanswered (its page was not acknowledged and its alert manager resolved it), none; useful and not_useful, and actionable, useful over both (null when none is known). Not given until pages, changes or deploys are kept"`
+	// Its alerts on for days, judged or not (docs/design/longfirings.md).
+	StillFiring *stillFiringOut `json:"still_firing,omitempty" jsonschema:"its alerts still on at the last run that have been on for --long-firing or longer (3 days by default), judged or not, whatever weeks its stones are of: how many, and the one on longest. Not given for none. The rules tool lists only the rules that fired in the weeks asked for: its still_firing, beside rules, has every such alert, of the rules that didn't fire in them too"`
+}
+
+// stillFiringOut is a rule's alerts on for days.
+type stillFiringOut struct {
+	Alerts  int                `json:"alerts" jsonschema:"how many of its alerts are on that long or longer"`
+	Longest verdict.LongFiring `json:"longest" jsonschema:"the one on longest: its labels, start, age_ns (to the last run) and at_start, set when it was already on where the ledger begins, so it may have started before and age_ns is the least it has been on"`
+}
+
+// stillFiringOutOf is a rule's alerts on for days, nil for none.
+func stillFiringOutOf(x *stillFiring) *stillFiringOut {
+	if x == nil {
+		return nil
+	}
+	return &stillFiringOut{Alerts: x.Alerts, Longest: x.Longest}
 }
 
 type ruleEpisodesOut struct {
@@ -518,7 +534,7 @@ func ruleOutOf(l ruleLine) ruleOut {
 		Asleep: l.AsleepBlack, OffHours: l.OffHoursBlack, Notifications: notifiedOutOf(l.pagedLine), Pages: pagesOutOf(l.pagesLine), ReplayDiffers: l.Differs,
 		ContentProblems: l.Content.Facts + l.Content.Measured, ContentGuesses: l.Content.Guesses, Episodes: ruleEpisodesOutOf(l), NoisyEpisodes: noisyEpisodesOf(l),
 		Unrelated: l.Unrelated, PrecisionByLapilli: pctShare(l.PrecisionByLapilli), ActionYes: l.ActionYes, ActionNo: l.ActionNo, NotJudged: l.NotJudged, JudgedByNothing: l.NotJudged,
-		Late: l.Late, LateCut: l.LateCut, Responses: l.Responses}
+		Late: l.Late, LateCut: l.LateCut, Responses: l.Responses, StillFiring: stillFiringOutOf(l.StillFiring)}
 }
 
 // pctShare is a share a page shows in percent as a share from 0 to 1, nil
@@ -614,6 +630,11 @@ type rulesOut struct {
 	SilentTotal int       `json:"never_fired_total"`
 	DidntFire   []string  `json:"didnt_fire_in_period" jsonschema:"rules in effect that didn't fire in the weeks of period: never_fired, and those that fired only in the weeks kept before them; a hundred at most"`
 	DidntTotal  int       `json:"didnt_fire_in_period_total"`
+	// The alerts on for days, judged or not, of the rules listed or not
+	// (docs/design/longfirings.md), as /api/v1/rules has them.
+	LongFiring  time.Duration        `json:"long_firing_ns,omitempty" jsonschema:"--long-firing: how long an alert is on before it is still firing; not given when that is off"`
+	StillFiring []verdict.LongFiring `json:"still_firing,omitempty" jsonschema:"the alerts still on at the last run that have been on for long_firing_ns or longer, judged or not, whether or not their rule fired in the weeks asked for (an alert on since before them is the usual case, and its rule then isn't among rules): the longest on first, a hundred at most. Each its rule, its labels, its start, age_ns (to the last run) and at_start, set when it was already on where the ledger begins, so it may have started before and age_ns is the least it has been on. Not given for none; a watchdog's, meant to be on all the time, is left out"`
+	StillTotal  int                  `json:"still_firing_total,omitempty" jsonschema:"how many alerts still_firing would list without its hundred"`
 }
 
 // periodOut says which days a number of weeks is over.
@@ -660,8 +681,18 @@ func (s *Server) toolRules(ctx context.Context, _ *mcp.CallToolRequest, in rules
 	out.DidntFire = append(out.DidntFire, rv.DidntFire[:min(len(rv.DidntFire), 100)]...)
 	out.SilentTotal = len(rv.Silent)
 	out.Silent = append(out.Silent, rv.Silent[:min(len(rv.Silent), 100)]...)
+	// Every alert on for days, of the rules listed or not: a rule whose
+	// alert began before the weeks asked for didn't fire in them.
+	if len(rv.StillFiring) > 0 {
+		out.LongFiring, out.StillTotal = rv.LongFiring, rv.StillFiringOf
+		out.StillFiring = rv.StillFiring[:min(len(rv.StillFiring), mcpStillShown)]
+	}
 	return nil, out, nil
 }
+
+// mcpStillShown is how many alerts on for days the rules tool lists, as
+// it lists the rules that didn't fire.
+const mcpStillShown = 100
 
 type definitionOut struct {
 	Group         string            `json:"group,omitempty"`

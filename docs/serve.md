@@ -378,6 +378,26 @@ team whose labels they have: a rule most of whose firings came from what
 another team owns says so on its page, on that team's rules list and in
 its digest.
 
+## Alerts still firing
+
+An alert on for `--long-firing` or longer (3d by default; 0 for none) at
+the ledger's last run is shown whether or not it is judged: a rule judged
+by nothing, or that fired with no incident written down, says nothing
+otherwise, however long its alert stays on. The rules list marks its rule
+"⧗ Firing 22d", with the labels of the alert on longest and since when
+under its name, and lists it though no firing of it started in the weeks
+shown; the Performance filter's "Still firing" (`perf=long`) picks them.
+The rule's page lists its alerts still on, of any age, the longest on
+first, twenty at most and how many more, those past `--long-firing`
+marked; the overview's What to look at names three such rules and how many
+more; the weekly digest says them in a section of its own, as `lapilli
+verdict` does. How long is measured to the last run, from the alert's
+latest start: one already on where the ledger begins says "or before" and
+"or more". `--keep` doesn't prune a replayed alert still on, so its age
+goes on. A rule whose condition reads no series, as a watchdog's, or that
+is labelled `severity="none"`, is left out
+([design/longfirings.md](design/longfirings.md)).
+
 ## Rules and proposals
 
 <picture>

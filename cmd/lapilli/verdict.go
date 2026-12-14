@@ -513,6 +513,12 @@ Judging:
                       at its own time. Goes with --incidents or --impact
   --refire DUR        a firing this soon after the same alert resolved counts
                       as refired (default 1h)
+  --long-firing DUR   an alert still firing at the end that has been on this
+                      long or longer is listed, judged or not, oldest first
+                      (default 3d; 0 for none); not a watchdog's: a rule
+                      whose condition reads no series or that is labelled
+                      severity="none", or an alert so labelled whose rule
+                      wasn't read
   --rule REGEX        only rules whose name matches
   --noisy-firings N, --noisy-precision P
                       a rule that fired N times or more (default 10) with
@@ -839,6 +845,10 @@ type verdictFlags struct {
 	newrelicPerMinute     int
 	nerdGraph             *source.NerdGraph
 
+	// longFiring is --long-firing: how long an alert is on before the
+	// report says it is still firing, judged or not; 0 for never.
+	longFiring time.Duration
+
 	compare     []string
 	changedOnly bool
 	// byWeek is --by-week.
@@ -1071,10 +1081,11 @@ func readFlags(args []string, serve func(name, val string) (bool, error)) (*verd
 func readFlagsAs(rn *flagNames, args []string, serve func(name, val string) (bool, error)) (*verdictFlags, error) {
 	f := &verdictFlags{
 		impactFor: 5 * time.Minute, since: 7 * 24 * time.Hour, step: time.Minute,
-		opts:     verdict.Options{Lead: 15 * time.Minute, RefireWithin: time.Hour, UnknownLen: time.Hour},
-		loc:      time.Local,
-		timeout:  10 * time.Minute,
-		parallel: 8,
+		opts:       verdict.Options{Lead: 15 * time.Minute, RefireWithin: time.Hour, UnknownLen: time.Hour},
+		longFiring: verdict.DefaultLongFiring,
+		loc:        time.Local,
+		timeout:    10 * time.Minute,
+		parallel:   8,
 		// As serve's: a quarter of the chart's memory limit.
 		promtoolMemory: defaultPromtoolMemory,
 
@@ -1408,6 +1419,8 @@ func readFlagsAs(rn *flagNames, args []string, serve func(name, val string) (boo
 			f.opts.Match = append(f.opts.Match, val)
 		case "--refire":
 			f.opts.RefireWithin, err = dur(0)
+		case "--long-firing":
+			f.longFiring, err = dur(0)
 		case "--noisy-firings":
 			f.opts.NoisyFirings, err = strconv.Atoi(val)
 			if err != nil || f.opts.NoisyFirings < 1 {
@@ -2618,6 +2631,12 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 			}
 		}
 		rep.MarkNotKnown()
+		// The alerts still on at the end after --long-firing, judged or
+		// not, but a watchdog's, which is meant to be: by its rule, or with
+		// no rule read, by its severity="none".
+		if ls := verdict.StillFiringOf(rep.Firings, f.opts.From, f.opts.To, f.longFiring, verdict.AlwaysOnOf(known)); len(ls) > 0 {
+			rep.LongFor, rep.LongFirings = f.longFiring, ls
+		}
 		notes.workOut(rep, known, f.opts.Hours, stderr)
 		for _, v := range versions {
 			if v.From.After(f.opts.From) && v.From.Before(f.opts.To) {

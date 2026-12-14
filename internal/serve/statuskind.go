@@ -22,6 +22,8 @@ import "lapilli.dev/internal/ledger"
 var statusKinds = map[string]string{
 	// How a rule did, over the weeks shown.
 	"perf/ok": "ok", "perf/noisy": "warn", "perf/nothing": "warn", "perf/unrecorded": "unknown", "perf/silent": "unknown", "perf/spare": "unknown",
+	// An alert on for days, judged or not (docs/design/longfirings.md).
+	"perf/long": "warn",
 	// Its backtest, when it can't be taken for granted.
 	"trust/differs": "warn", "trust/unreplayed": "warn", "trust/recorded": "info",
 	// What people mean to do with it, as its note says.

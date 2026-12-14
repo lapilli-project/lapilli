@@ -238,6 +238,7 @@ func TextIn(w io.Writer, r *Report, loc *time.Location, say Say) error {
 			fmt.Fprintln(w, s)
 		}
 	}
+	stillFiring(w, say, r, loc)
 	// What the top of the report named isn't listed again.
 	top := shownAtTop(r.Unreplayed)
 	var rest []RuleResult

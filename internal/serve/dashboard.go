@@ -317,8 +317,11 @@ type action struct {
 	// Expect and ExpectWeek are, of an expectation broken, the row its
 	// task is made of: its expectation's hash and week, as days.
 	Expect, ExpectWeek string
-	GoalTeamID         int64
-	Task               int64
+	// Still says it is of a rule still firing after --long-firing
+	// (docs/design/longfirings.md): no task is made of it yet.
+	Still      bool
+	GoalTeamID int64
+	Task       int64
 	// May says the reader may make the task; else Why is why, WhyOf the
 	// team it names, and WhyID the id of the sentence that says it, said
 	// by the first shown item whose control is disabled for it (Said:
