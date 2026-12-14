@@ -190,8 +190,10 @@
 #                    condition): other round numbers and "for"s, the rule
 #                    before among them, judged by the incidents, with the
 #                    last 7 days kept apart (lapilli's --sweep-changed;
-#                    default false). With LAPILLI_SERVE, the request's
-#                    sweep
+#                    default false). grid sweeps a Grafana rule's every
+#                    number with every "for" too, not a cross of them, each
+#                    pair a replay of its own (--sweep-grid). With
+#                    LAPILLI_SERVE, the request's sweep and sweep_grid
 #   INTERVALS        true (or 1): each precision in the comment has the
 #                    range it could be in, 95% (lapilli's --intervals;
 #                    default false). With LAPILLI_SERVE, the request's
@@ -888,10 +890,12 @@ case ${FAIL_ROOM:-false} in
   *) say "FAIL_ROOM $FAIL_ROOM: want true or false"; exit 1 ;;
 esac
 incident=${INCIDENT:-}
+sweep_grid=
 case ${SWEEP:-false} in
   true | 1) sweep=1 ;;
+  grid) sweep=1 sweep_grid=1 ;;
   false | 0 | '') sweep= ;;
-  *) say "SWEEP $SWEEP: want true or false"; exit 1 ;;
+  *) say "SWEEP $SWEEP: want true or false, or grid"; exit 1 ;;
 esac
 case ${INTERVALS:-false} in
   true | 1) intervals=1 ;;
@@ -2288,6 +2292,9 @@ run_lapilli() {
   if [ -n "$room" ]; then
     set -- --room "$@"
   fi
+  if [ -n "$sweep_grid" ]; then
+    set -- --sweep-grid "$@"
+  fi
   if [ -n "$sweep" ]; then
     set -- --sweep-changed "$@"
   fi
@@ -2371,6 +2378,8 @@ run_lapilli() {
         trouble "the lapilli run has no --fail-little-room: give LAPILLI_VERSION (or LAPILLI) a release with it, or leave FAIL_ROOM out" "$tmp/lapilli.said"
       elif grep -q -e 'unknown flag --incident' "$tmp/lapilli.log" && [ -n "$incident" ]; then
         trouble "the lapilli run can't give --incident with --compare --markdown: give LAPILLI_VERSION (or LAPILLI) a release with it, or leave INCIDENT out" "$tmp/lapilli.said"
+      elif grep -q -e 'unknown flag --sweep-grid' "$tmp/lapilli.log"; then
+        trouble "the lapilli run has no --sweep-grid: give LAPILLI_VERSION (or LAPILLI) a release with it, or give SWEEP true" "$tmp/lapilli.said"
       elif grep -q -e 'unknown flag --sweep-changed' "$tmp/lapilli.log"; then
         trouble "the lapilli run has no --sweep-changed: give LAPILLI_VERSION (or LAPILLI) a release with it, or leave SWEEP out" "$tmp/lapilli.said"
       elif grep -q -e 'unknown flag --intervals' "$tmp/lapilli.log"; then
@@ -2625,7 +2634,7 @@ request() {
     --rawfile expect "$expect_head" --rawfile expect_before "$expect_base" \
     --arg expect_given "${expect_head#/dev/null}" --arg before_given "${expect_base#/dev/null}" --arg select "$serve_select" \
     --arg tz "$serve_tz" --arg days "$serve_days" --argjson pr "$PR" --arg commit "$head" --arg missed "$missed_gate" \
-    --arg by_week "$by_week" --arg intervals "$intervals" --arg room "$room" --arg sweep "$sweep" --arg fail_room "$room_gate" --arg incident "$incident" '
+    --arg by_week "$by_week" --arg intervals "$intervals" --arg room "$room" --arg sweep "$sweep" --arg sweep_grid "$sweep_grid" --arg fail_room "$room_gate" --arg incident "$incident" '
       {before: $before, after: $after}
       + (if $expect_given != "" then {expect: $expect} else {} end)
       + (if $before_given != "" then {expect_before: $expect_before} else {} end)
@@ -2637,6 +2646,7 @@ request() {
       + (if $intervals != "" then {intervals: true} else {} end)
       + (if $room != "" then {room: true} else {} end)
       + (if $sweep != "" then {sweep: true} else {} end)
+      + (if $sweep_grid != "" then {sweep_grid: true} else {} end)
       + (if $fail_room != "" then {fail_room: true} else {} end)
       + (if $incident != "" then {incident: $incident} else {} end)
       + {pull_request: $pr, commit: $commit}' >"$tmp/serve.json" 2>"$tmp/jq.log"; then
@@ -2810,15 +2820,16 @@ through_serve() {
         fi
         # Likewise one before the weeks, the ranges, the room or the sweeps: the comment is
         # as it was without what it doesn't know, and the request asked again
-        # without that field alone, each said, four times at most.
-        unknown_field=$(grep -Eo 'unknown field "(by_week|intervals|room|sweep)"' "$tmp/serve.said" | head -n 1 | sed -e 's/^unknown field "//' -e 's/"$//')
-        if [ -n "$unknown_field" ] && [ "$asked_again" -lt 4 ] && [ "$(jq --arg f "$unknown_field" 'has($f)' "$tmp/serve.json")" = true ]; then
+        # without that field alone, each said, five times at most.
+        unknown_field=$(grep -Eo 'unknown field "(by_week|intervals|room|sweep|sweep_grid)"' "$tmp/serve.said" | head -n 1 | sed -e 's/^unknown field "//' -e 's/"$//')
+        if [ -n "$unknown_field" ] && [ "$asked_again" -lt 5 ] && [ "$(jq --arg f "$unknown_field" 'has($f)' "$tmp/serve.json")" = true ]; then
           asked_again=$((asked_again + 1))
           case $unknown_field in
             by_week) setting=BY_WEEK what="cut a backtest by week" ;;
             intervals) setting=INTERVALS what="give a precision its range" ;;
             room) setting=ROOM what="say which catches have little room" ;;
             sweep) setting=SWEEP what="sweep the numbers around a change" ;;
+            sweep_grid) setting=SWEEP=grid what="sweep every number with every \"for\"" ;;
           esac
           say "lapilli serve doesn't $what ($setting): it needs a later lapilli; asking again without it"
           if ! jq -c --arg f "$unknown_field" 'del(.[$f])' "$tmp/serve.json" >"$tmp/serve.again" || ! mv "$tmp/serve.again" "$tmp/serve.json"; then

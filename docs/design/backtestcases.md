@@ -288,8 +288,58 @@ within `--timeout`; in `--sweep-changed`, the rule before's number and
 `for` added as rows. The numbers are those of the one number its condition
 compares, as `SweepBound` reads it from the expression (a classic
 condition's or a threshold's single number, a math expression's
-`$A > 5`); a condition with more than one, or none, sweeps its `for`
+`$A > 5`); one with several is below, one with none sweeps its `for`
 alone, saying why. The report says the grid is a cross.
+
+## Grafana's grid
+
+Status: built.
+
+- **The cross stays the default.** It is what keeps a sweep's cost near a
+  Prometheus rule's one or two questions: at most 17 replays for one number,
+  where every pair is up to 81. `--sweep-grid` (serve: the request's
+  `sweep_grid`, MCP's `grid` and `sweep_grid`, a box on the rule's page,
+  `SWEEP=grid` in the recipes) asks for every number with every `for`. The
+  report says the replays taken and, of a cross, those of the grid, so the
+  cost is read before the grid is asked for.
+- **The bounds are the ones there are.** `--timeout`; 90 seconds on the rule's
+  page and over MCP's `sweep`; MCP's `compare`, what is left of its time; and
+  through serve's backtest port each pair counts toward the 50 rules a
+  backtest replays, so a grid replays no more than a cross would have been
+  allowed: the pairs nearest the change are kept and the rest said as left
+  out.
+- **The rule's page and MCP's `sweep`** hold a Grafana rule's sweep to as
+  many replays as a backtest through the port replays rules (50), the pairs
+  nearest the rule as it is, and, when the 90 seconds run out, answer the
+  rows judged so far, with the rest counted (`left_out`): the rule as it is
+  is replayed first. Both say so. The cross is never cut by the count.
+- **Several numbers.** A threshold's range, a math expression's comparisons
+  joined by `&&` and `||`, and classic conditions have several. Each is tried
+  around its own (`Bound.Sweep`) with the others held, beside the `for`: the
+  cross is its own `for` with each, and its own numbers with each `for`; the
+  grid each with each `for`. Numbers aren't moved together: that is the
+  product of their lists, thousands of replays, and a row that moved two
+  wouldn't say which did it. At most 4 are moved, so that the replays are
+  bounded by the grid of four (297). Each row says which number
+  it moves; the rule before a change, when the change moves several, is a row
+  naming each. `--redact` names each by its place (`number 2`), as what it
+  compares can name metrics.
+- **What isn't moved alone, said.** A comparison with a value worked out
+  (`$B > $C`, `$A > 2 * 5`), one inside arithmetic other than a scaling, and
+  a ref of an earlier step that compares are held, each listed with why. A number 0
+  has no round numbers around it. A range's end isn't tried past its other
+  end: Grafana takes a classic condition's two either way round, so past it
+  is another range, not a stricter one. Comparisons of one value that `&&`
+  or `||` join into a range (`$B > 0.9 && $B < 0.99`) are ends of one too.
+  Only comparisons reached by `&&` and `||` alone are: under `!` or a
+  scaling the condition doesn't write how the two are joined (`!($B > 0.9 &&
+  $B < 0.99)` is outside the range), so no range is read there, and each
+  number is swept as any other, which can take one past the other.
+  Where a limit leaves fewer steps than a sweep takes, the picks are spread
+  over those left. A recovery threshold
+  (`unloadEvaluator`) is held, and the alert's number isn't tried past it,
+  as Grafana takes it on one side only. This is read from Grafana's
+  documentation and source, not from a rule saved in a real Grafana.
 
 ## Which backtest for which question
 

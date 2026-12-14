@@ -123,7 +123,9 @@ A firing is a group at Warn or Alert until OK, as `datadog.sh` counts it, so
 monitor's ID. `--sweep` and near misses try the threshold a firing starts at
 (`warning` when there is one), `--room` says how far that threshold could move
 and still catch, `--compare` backtests an edit, and there are no longer `for`s:
-a monitor has none.
+a monitor has none. So a sweep is the threshold alone, and `--sweep-grid` adds nothing to
+it: every number is already tried. `lapilli serve` doesn't read monitors, so
+its rule page and MCP don't sweep them.
 
 **This is checked against Datadog's documentation only, not a real account.**
 The report says, of the monitors replayed, what is approximated: the points a

@@ -105,6 +105,86 @@ func Comparisons(e Expr) []Cmp {
 	return out
 }
 
+// A RangeEnd is what a comparison is an end of a range with: the numbers of
+// the other ends, and whether it is the lower one.
+type RangeEnd struct {
+	Others []float64
+	Lower  bool
+}
+
+// RangeEnds are the comparisons of a condition, by their place among
+// Comparisons, that are ends of a range: comparisons of one value, one above
+// and one below, joined by && (inside the range) or || (outside it), the
+// lower number not past the upper. Only comparisons reached by && and ||
+// alone are: under ! or a scaling, how the two are joined isn't what the
+// condition writes (!(a && b) is outside the range), and no range is read
+// there.
+func RangeEnds(e Expr) map[int]RangeEnd {
+	// run is where a comparison's chain of one of && and || begins: two
+	// comparisons of one run are joined by that operator alone.
+	type run struct {
+		from string
+		op   string
+	}
+	plain := func(path []step) (run, bool) {
+		x, r, from := e, run{}, make([]byte, 0, len(path))
+		for _, s := range path {
+			b, ok := x.(binary)
+			if !ok || b.op != "&&" && b.op != "||" {
+				return run{}, false
+			}
+			if b.op != r.op {
+				r = run{string(from), b.op}
+			}
+			from = append(from, byte('0'+s))
+			if x = b.l; s == right {
+				x = b.r
+			}
+		}
+		return r, r.op != ""
+	}
+	type end struct {
+		at    int
+		value string
+		above bool
+		n     float64
+	}
+	runs := map[run][]end{}
+	for i, l := range leaves(e) {
+		if r, ok := plain(l.path); ok {
+			runs[r] = append(runs[r], end{i, Format(l.Value), l.Op == ">" || l.Op == ">=", l.N})
+		}
+	}
+	out := map[int]RangeEnd{}
+	for r, ends := range runs {
+		byValue := map[string][]end{}
+		for _, x := range ends {
+			byValue[x.value] = append(byValue[x.value], x)
+		}
+		for _, x := range ends {
+			for _, o := range byValue[x.value] {
+				if o.above == x.above {
+					continue
+				}
+				// Inside a range the lower end is the one the value is
+				// above; outside, the one it is below.
+				lower := x.above == (r.op == "&&")
+				lo, hi := x.n, o.n
+				if !lower {
+					lo, hi = hi, lo
+				}
+				if lo > hi {
+					continue
+				}
+				got := out[x.at]
+				got.Lower, got.Others = lower, append(got.Others, o.n)
+				out[x.at] = got
+			}
+		}
+	}
+	return out
+}
+
 // A leaf is a comparison of a condition: what it holds by, the way to its
 // node (the steps through unary, call and binary nodes), whether it is under
 // an odd number of !, and the operator its node writes.
@@ -550,4 +630,76 @@ func (d decides) eval(refs func(string) (Set, bool), run *Run) (Set, error) {
 		}
 		return math.NaN()
 	})
+}
+
+// An Unswept is a part of a condition, joined to the others by && and ||,
+// that compares but has no number of its own Comparisons gives: its number
+// is worked out, or, Inside, it is under ! or inside arithmetic.
+type Unswept struct {
+	Expr   Expr
+	Inside bool
+}
+
+// Unmoved are the parts of a condition that compare and have no number of
+// their own among Comparisons: a comparison with a value worked out, and one
+// inside arithmetic other than a scaling Comparisons reads through; and the
+// refs it reads.
+func Unmoved(e Expr) (parts []Unswept, refs []string) {
+	var walk func(e Expr)
+	walk = func(e Expr) {
+		if _, _, _, ok := Compared(e); ok {
+			return
+		}
+		if b, ok := e.(binary); ok {
+			switch {
+			case b.op == "&&" || b.op == "||":
+				walk(b.l)
+				walk(b.r)
+				return
+			case isComparison(b.op):
+				parts = append(parts, Unswept{Expr: b})
+				return
+			}
+		}
+		if u, ok := e.(unaryOp); ok && u.op == "!" {
+			walk(u.e)
+			return
+		}
+		if c, _, ok := inside(e); ok {
+			walk(c)
+			return
+		}
+		if r, ok := e.(ref); ok {
+			refs = append(refs, string(r))
+			return
+		}
+		if Compares(e) {
+			parts = append(parts, Unswept{Expr: e, Inside: true})
+		}
+	}
+	walk(e)
+	return parts, refs
+}
+
+// Compares reports whether there is a comparison anywhere in e.
+func Compares(e Expr) bool {
+	switch x := e.(type) {
+	case binary:
+		return isComparison(x.op) || Compares(x.l) || Compares(x.r)
+	case unaryOp:
+		return Compares(x.e)
+	case call:
+		return Compares(x.arg)
+	case forced:
+		return Compares(x.e)
+	}
+	return false
+}
+
+func isComparison(op string) bool {
+	switch op {
+	case ">", ">=", "<", "<=", "==", "!=":
+		return true
+	}
+	return false
 }
