@@ -1,13 +1,13 @@
 # New Relic's NRQL alert conditions, replayed against New Relic
 
-Status: proposed. Under [GOVERNANCE.md](../../GOVERNANCE.md) this adds a
-way of reading rules and a history other than a Prometheus-compatible API
-or a Loki to replay them against, so it is a design; nothing of it is
-built. Every statement about New Relic below is from its public
+Status: accepted (2026-12-14). Under [GOVERNANCE.md](../../GOVERNANCE.md)
+this adds a way of reading rules and a history other than a
+Prometheus-compatible API or a Loki to replay them against, so it is a
+design. Every statement about New Relic below is from its public
 documentation and its Terraform provider's, read on 2026-12-14 (see
 Sources), and none was checked against a real account: what only an
-account can settle says **needs an account**. "Questions for review" at
-the end are open, each with the answer proposed.
+account can settle says **needs an account**. "Decisions" at the end are
+the answers to the questions the proposal left open.
 
 ## Why
 
@@ -71,8 +71,7 @@ replayed rule is.
 ## What stays as it is
 
 - **Nothing is written to New Relic.** Steps 1 to 3 only read. Whether
-  Lapilli ever changes a condition is question 9; the answer proposed is
-  not now.
+  Lapilli ever changes a condition is decision 9: not now.
 - **Runs without New Relic don't change.** Conditions are read only beside
   `--newrelic` (below): without it, a Terraform plan's
   `newrelic_nrql_alert_condition` resources are left out as they are
@@ -157,7 +156,7 @@ of it: `critical` when it has a critical term or opens on loss of signal,
 | `Group` | `policyId` |
 | `Source` | for one read live, `id`, as an alarm's ID is its `Source` when read with `--alarms`; for one read from a file, the file, as for any rule |
 | `Namespace` | the `--alarms` source, for one read live; "" from a file |
-| `Cloud` | `newrelic` (question 2) |
+| `Cloud` | `newrelic` (decision 2) |
 | `Labels` | `severity`: `critical` or `warning`, from the term's priority |
 | `NRQL` | a new field, `*nrql.Condition`: the condition's `id` (empty for one not created yet), the parsed query, the terms of this priority, the signal and expiration settings, the time limit. `Expr` stays "", so that nothing reading PromQL ever reads it |
 | `Digest` | a digest of the condition's definition as read, so that `Key` and `Exactly` change when anything that decides its firings does, as a Grafana rule's do |
@@ -346,10 +345,10 @@ can't be replayed is judged from Grafana's history
 | `type: BASELINE` (anomaly) | its band is New Relic's model of the signal, learned over one to four weeks and not stored for facets ([anomaly detection](https://docs.newrelic.com/docs/alerts/create-alert/set-thresholds/anomaly-detection/)) |
 | `type: OUTLIER` | it compares signals with each other by New Relic's clustering (DBSCAN), in beta ([outlier detection](https://docs.newrelic.com/docs/alerts/create-alert/set-thresholds/outlier-detection/)) |
 | a term with `prediction` | its threshold is held to New Relic's forecast ([predictive alerts](https://docs.newrelic.com/docs/alerts/create-alert/set-thresholds/predictive-alerts/)) |
-| `slideBy` set (sliding windows) | how the threshold duration counts overlapping windows isn't documented (question 6) |
+| `slideBy` set (sliding windows) | how the threshold duration counts overlapping windows isn't documented (decision 6) |
 | a nested aggregation or a subquery | it needs New Relic's two-step evaluation |
 | a timeslice metric (`metricTimesliceName`, `newrelic.timeslice.value`, `apm.service.*`, `apm.browser.*`, `apm.mobile.*`, `apm.key.transaction.*`, `WITH METRIC_FORMAT`) | its values are rollups the condition reads otherwise than a chart; whether the history query returns what the evaluator saw is unknown |
-| `dataAccountId` another account's | it reads an account the key may not; question 8 |
+| `dataAccountId` another account's | it reads an account the key may not; decision 8 |
 | `nrql.evaluationOffset` or `signal.evaluationOffset` set | the deprecated way of timing a cadence condition, superseded by the delay |
 | a query the lexer doesn't read, or longer than 4 KB with Lapilli's clauses | as above |
 
@@ -390,7 +389,7 @@ from a file, and since two rules of one condition share it, it ties by ID
 and `severity` together. The
 documentation is of two minds on the warning priority's name:
 `NrAiIncident`'s `priority` is "`warning` or `critical`", while a warning
-threshold "will open a high priority level alert event" (question 4).
+threshold "will open a high priority level alert event" (decision 4).
 
 - With **`--check-replay --check-firings FILE`** (`cmd/lapilli/check.go`),
   the replay of each condition is set beside what it really fired, rule by
@@ -647,42 +646,41 @@ and early drops, where New Relic's windows start, and for each rule how
 far its replay is from what New Relic evaluated, beside the `arrival` text.
 With that measured, sliding windows.
 
-**Step 4, if the maintainer wants it**: changes (question 9).
+**Step 4, if the maintainer wants it**: changes (decision 9).
 
-## Questions for review
+## Decisions
 
-1. **Which flags?** Proposed: `--newrelic URL` (the history, as `--loki`
-   is for LogQL) with `--newrelic-key-file FILE`, conditions read from files
-   beside it, and `--alarms SOURCE=URL` with the same URL for the
-   conditions the account holds, named for the copied history. One account
+The proposal asked ten questions; each was accepted as proposed on
+2026-12-14.
+
+1. **Flags.** `--newrelic URL` (the history, as `--loki` is for LogQL) with
+   `--newrelic-key-file FILE`, conditions read from files beside it, and
+   `--alarms SOURCE=URL` with the same URL for the conditions the account
+   holds, named for the copied history; `--newrelic-requests N`. One account
    a run in step 1.
-2. **`Rule.Cloud` "newrelic", or a field for a tool?** Proposed: `Cloud`,
-   so that the listing, the tie and serve's handling of a cloud's alarms
-   apply as they are; its comment says "a cloud's or a monitoring tool's".
+2. **`Rule.Cloud` is `newrelic`**, so that the listing, the tie and serve's
+   handling of a cloud's alarms apply as they are; its comment says "a
+   cloud's or a monitoring tool's".
 3. **ROADMAP's "features for one cloud that the others can have but
-   don't".** Datadog's monitors are in New Relic's place today. Proposed:
-   the reader and history seam (`Rule.NRQL`, `WithNRQL`) is New Relic's,
-   since NRQL is; Datadog's metric monitors replayed against its query API
-   are a ROADMAP line of their own, designed when someone asks.
-4. **The warning term's `severity`.** Proposed: `warning`, the term's own
-   priority, and the tie takes a recorded `warning` or `high` for it until
-   an account shows which New Relic writes.
-5. **Does an empty window count towards closing?** Not documented.
-   Proposed: no, under `NONE` an incident stays open over a gap until
-   non-breaching data, loss of signal or the time limit closes it; step 3
-   checks it against `NrAiSignal`, whose `event` says which windows had a
-   value.
-6. **Sliding windows.** Proposed: not replayed until `NrAiSignal` shows how
-   the threshold duration counts them; the documentation's two pages also
+   don't".** The reader and history seam (`Rule.NRQL`, `WithNRQL`) is New
+   Relic's, since NRQL is; Datadog's metric monitors replayed against its
+   query API are a ROADMAP line of their own, designed when someone asks.
+4. **The warning term's `severity` is `warning`**, the term's own priority,
+   and the tie takes a recorded `warning` or `high` for it until an account
+   shows which New Relic writes.
+5. **An empty window doesn't count towards closing.** Under `NONE` an
+   incident stays open over a gap until non-breaching data, loss of signal
+   or the time limit closes it; step 3 checks it against `NrAiSignal`,
+   whose `event` says which windows had a value.
+6. **Sliding windows aren't replayed** until `NrAiSignal` shows how the
+   threshold duration counts them; the documentation's two pages also
    disagree on which of `TIMESERIES` and `SLIDE BY` is the window.
-7. **Loss of signal by data time.** Proposed: replayed and marked
-   `signal-loss`, since a condition that only watches for silence is common
-   and would otherwise be listed; the alternative is to list every
-   condition with `expirationDuration`.
-8. **Another account's data (`dataAccountId`).** Proposed: not replayed in
-   step 1; later, `--newrelic` given once for each account, and a condition
-   replayed when its data account is one of them.
-9. **Changing conditions.** Proposed: not now. If wanted later, as
+7. **Loss of signal is replayed by the data's time** and marked
+   `signal-loss`.
+8. **Another account's data (`dataAccountId`) isn't replayed** in step 1;
+   later, `--newrelic` given once for each account, and a condition replayed
+   when its data account is one of them.
+9. **Nothing is changed in New Relic.** If wanted later, as
    [alarms.md](alarms.md) changes a cloud's alarm: only a condition kept
    nowhere else (not in a Terraform plan Lapilli read), only its terms'
    `threshold` and `thresholdDuration`, through
@@ -690,10 +688,10 @@ With that measured, sliding windows.
    read again before and after, undone the same way; never
    `alertsConditionDelete`; a person's approval first. The key would then
    need a user who may write, which is a reason to wait for someone to ask.
-10. **The days past retention.** Proposed: the rule replayed from the
-    first day kept, marked `retention`, that day found by `min(timestamp)`
-    per type rather than by a retention API: which NerdGraph field says a
-    type's retention wasn't found in the documentation read.
+10. **Days past retention**: the rule is replayed from the first day kept,
+    marked `retention`, that day found by `min(timestamp)` per type rather
+    than by a retention API: which NerdGraph field says a type's retention
+    wasn't found in the documentation read.
 
 ## Needs an account
 
@@ -736,5 +734,5 @@ New Relic's code:
 Where the documentation disagrees with itself: the window's longest (120
 minutes on the create page, six hours on the streaming page, 21,600
 seconds in Terraform), where the replay takes any window a condition read
-has; which of `TIMESERIES` and `SLIDE BY` is the window (question 6); and
-the warning priority's name (question 4).
+has; which of `TIMESERIES` and `SLIDE BY` is the window (decision 6); and
+the warning priority's name (decision 4).
