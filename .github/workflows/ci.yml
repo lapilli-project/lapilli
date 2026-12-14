@@ -362,15 +362,16 @@ jobs:
       - run: test/e2e/backtest-jenkins.sh
 
   e2e-gerrit:
-    # Pull request backtests against a real Gerrit and Prometheus in Docker:
-    # recipes/backtest/gerrit.sh reviews and votes, and a submit requirement
-    # holds the change to the vote. Not a required check: it pulls images,
+    # Pull request backtests and changes against a real Gerrit and Prometheus
+    # in Docker: recipes/backtest/gerrit.sh reviews and votes, a submit
+    # requirement holds the change to the vote, and recipes/changes/gerrit.sh
+    # uploads an approved change. Not a required check: it pulls images,
     # and Gerrit takes some minutes to start.
     name: Gerrit on a real server
     needs: changes
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.outputs.e2e-gerrit == 'true') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:

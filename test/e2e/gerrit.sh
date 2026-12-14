@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
-# Pull request backtests against a real Gerrit and Prometheus in Docker
-# (recipes/backtest/gerrit.sh). A change that slows a rule past an incident
+# Pull request backtests and changes against a real Gerrit and Prometheus in
+# Docker (recipes/backtest/gerrit.sh, recipes/changes/gerrit.sh). A change that slows a rule past an incident
 # it caught, held to it (FAIL_MISSED), gets a message on its patch set and a
 # vote of -1, which leaves the submit requirement on the label unmet. A new
 # patch set that doesn't gets a message of its own, with the same tag, and
 # +1, which meets it; run again, it posts nothing more; its vote taken back,
-# the requirement is unmet again.
+# the requirement is unmet again. Then a longer for, approved in lapilli
+# serve, is uploaded for review by the changes recipe, submitted, and read
+# as merged.
 #
 # The label, the access to vote on it and the submit requirement are set up
 # as a project's owner would, over the REST API (they end up in
@@ -24,13 +26,16 @@ repo=$PWD
 prom=${PROMETHEUS_IMAGE:-prom/prometheus:v3.5.0@sha256:63805ebb8d2b3920190daf1cb14a60871b16fd38bed42b857a3182bc621f4996}
 gerrit=${GERRIT_IMAGE:-gerritcodereview/gerrit:3.14.6-3@sha256:67e155f50dc501cdb6e0cb00799f20a8e86dd32b8d05ce85e4a636708df93aa0}
 p=lapilli-e2e-gerrit
+port=${PORT:-28280} # serve takes port and port+1
 
 work=$(mktemp -d)
+pids=()
 cleanup() {
   if [ -n "${KEEP:-}" ]; then
     echo "kept: $work, containers $p-*"
     return
   fi
+  for pid in "${pids[@]}"; do kill "$pid" 2>/dev/null || true; done
   docker rm -fv "$p-gerrit" "$p-prom" >/dev/null 2>&1 || true
   rm -rf "$work"
 }
@@ -201,6 +206,63 @@ check "met again" "$(requirement)" '^SATISFIED$'
 curl -sS --fail-with-body -u "lapilli:$(cat "$work/secrets/bot")" -X POST -H 'Content-Type: application/json' \
   "$gu/a/changes/$n/revisions/current/reviewers/self/votes/Lapilli-Backtest/delete" -d '{"notify":"NONE"}' >/dev/null
 check "unmet once the vote is deleted" "$(requirement)" '^UNSATISFIED$'
+
+# A change approved in lapilli serve: recipes/changes/gerrit.sh uploads it
+# as the account, which pushes to refs/for/main with git's credentials.
+git clone -q "$authed" "$work/checkout"
+head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n' >"$work/secrets/changes"
+until_true 400 sh -c "curl -sf '$pu/api/v1/query' --data-urlencode 'query=count_over_time(scrape_duration_seconds{job=\"prometheus\"}[10m]) >= 90' | jq -e '.data.result | length > 0'"
+"$work/lapilli" serve --user-header X-Forwarded-Email --editors '*' --admins ana@example.com --approvers ana@example.com \
+  --backfill 2h --settle 1m --watch 10s --prometheus "$pu" --rules "$work/checkout/alerts" --ledger "$work/ledger" \
+  --listen "127.0.0.1:$port" --jobs-listen "127.0.0.1:$((port + 1))" \
+  --changes --changes-recipe-token-file "$work/secrets/changes" >"$work/serve.log" 2>&1 &
+pids+=($!)
+sv=http://127.0.0.1:$port
+until_true 60 curl -sf -H 'X-Forwarded-Email: bo@example.com' "$sv/api/v1/proposals"
+until_true 300 sh -c "curl -sf -H 'X-Forwarded-Email: bo@example.com' '$sv/api/v1/runs' | jq -e '[.[] | select(.Kind == \"backfill\" and .Error == \"\")] | length > 0'"
+proposal() { curl -s -H 'X-Forwarded-Email: ana@example.com' "$sv/api/v1/proposals/$id" | jq -r "(.proposal // .) | .$1 // \"\""; }
+is() { [ "$(proposal state)" = "$1" ]; }
+id=$(curl -s -o /dev/null -w '%{redirect_url}' -H 'X-Forwarded-Email: bo@example.com' -H 'Sec-Fetch-Site: same-origin' \
+  --data-urlencode rule=ScrapeSlow --data-urlencode kind=for --data-urlencode for=40s "$sv/proposals" |
+  sed -nE 's|.*/proposals/([0-9]+)$|\1|p')
+check "a person proposes a longer for" "$id" '^[0-9]+$'
+key=$(curl -s -H 'X-Forwarded-Email: ana@example.com' "$sv/proposals/$id" |
+  sed -nE "s|.*action=\"/proposals/$id/approve\"><input type=\"hidden\" name=\"key\" value=\"([0-9a-f]+)\".*|\1|p" | head -1)
+curl -s -o /dev/null -H 'X-Forwarded-Email: ana@example.com' -H 'Sec-Fetch-Site: same-origin' \
+  --data-urlencode "key=$key" --data-urlencode read=1 "$sv/proposals/$id/approve"
+until_true 60 is ready || { cat "$work/serve.log"; echo "the proposal is $(proposal state): $(proposal reason)"; exit 1; }
+
+mkdir -p "$work/bot"
+printf '%s\n' "${gu/http:\/\//http://lapilli:$(jq -rn --arg t "$(cat "$work/secrets/bot")" '$t | @uri')@}" >"$work/bot/credentials"
+printf '[credential]\n\thelper = store --file=%s\n[commit]\n\tgpgsign = false\n' "$work/bot/credentials" >"$work/bot/gitconfig"
+recipe() { # as a CI job holding the account's credentials runs it
+  env -i PATH="$PATH" HOME="$work/bot" GIT_CONFIG_GLOBAL="$work/bot/gitconfig" GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0 \
+    LAPILLI_URL="http://127.0.0.1:$((port + 1))" LAPILLI_TOKEN_FILE="$work/secrets/changes" \
+    CLONE="$gu/a/monitoring" RULES_PATHS=alerts GIT_EMAIL=lapilli@example.com \
+    GERRIT_URL="$gu" GERRIT_PROJECT=monitoring GERRIT_USER=lapilli GERRIT_TOKEN_FILE="$work/secrets/bot" \
+    sh "$repo/recipes/changes/gerrit.sh" 2>&1
+}
+said=$(recipe) || { echo "$said"; exit 1; }
+echo "$said"
+check "uploaded for review" "$(proposal state)" '^opened$'
+c=$(proposal link)
+c=${c##*/}
+check "the change, the account's, into main, its patch set the proposal's" \
+  "$(api GET "changes/$c?o=DETAILED_ACCOUNTS" | jq -r '.owner.username + " " + .branch + " " + .status')" '^lapilli main NEW$'
+check "no branch of Lapilli's was made" "$(git ls-remote --heads "$gu/monitoring" 'lapilli/*')" '^$'
+said=$(recipe) || { echo "$said"; exit 1; }
+check "run again, one change" "$(api GET "changes/?q=project:monitoring+owner:lapilli" | jq length)" '^1$'
+
+# Submitted: a reviewer's +2 and the account's vote on the label.
+api POST "changes/$c/revisions/current/review" '{"labels":{"Code-Review":2}}' >/dev/null
+curl -sS --fail-with-body -u "lapilli:$(cat "$work/secrets/bot")" -X POST -H 'Content-Type: application/json' \
+  "$gu/a/changes/$c/revisions/current/review" -d '{"labels":{"Lapilli-Backtest":1}}' >/dev/null
+api POST "changes/$c/submit" '{}' >/dev/null
+said=$(recipe) || { echo "$said"; exit 1; }
+git -C "$work/checkout" pull -q
+until_true 60 is applied || true
+check "merged, and Lapilli told" "$(proposal state)" '^(merged|applied)$'
+check "the rule waits longer" "$(grep -c 'for: 40s' "$work/checkout/alerts/shop.yaml")" '^1$'
 
 # What the documentation leaves open, printed for a person: whether a vote
 # alone makes a message, and what a review's message starts with.

@@ -92,6 +92,8 @@ while IFS= read -r f || [ -n "$f" ]; do
     test/e2e/service.sh | test/e2e/service.yaml | test/e2e/browse.mjs | test/a11y/*) to e2e-service ;;
     test/e2e/postgres.sh) to e2e-postgres ;;
     test/e2e/signin.sh) to e2e-signin ;;
+    recipes/changes/gerrit.sh) to e2e-gerrit ;;
+    recipes/changes/lib.sh) to e2e-changes e2e-gerrit ;;
     test/e2e/changes.sh | recipes/changes/*) to e2e-changes ;;
     test/e2e/backtest.sh) to e2e-backtest ;;
     test/e2e/gerrit.sh | recipes/backtest/gerrit.sh) to e2e-gerrit ;;
