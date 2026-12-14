@@ -373,6 +373,22 @@
   comparison, and a push to it starts no new backtest. It never backtests a
   fork's pull request, renders no rules, sets no status on a merge queue's
   group, and hasn't been run against a real account.
+- The doorbell (`lapilli hooks`, `serve.backtest.hooks`) and its chat command
+  are written from each tool's and code host's documentation, read on
+  2026-12-15, and tested with stand-ins: none has been run against a real
+  GitHub, GitLab, Gitea or Forgejo, Bitbucket Cloud, Azure DevOps, Slack,
+  Mattermost or Teams account. What only an account can confirm is marked
+  in [pr-backtests.md](pr-backtests.md#the-doorbell-a-webhook-that-wakes-the-watch):
+  the payload field that names a fork on Gitea, Forgejo and Bitbucket, the
+  event a changed base sends on Gitea, Forgejo, Bitbucket and Azure DevOps,
+  Azure DevOps' repository id with its resource details, Teams' answer
+  being shown to the whole channel, and how Teams sends a link. A delivery
+  that proves wrong costs time (`POLL`), never a wrong status. A wake lost
+  (the doorbell restarted, the watch's ask failed) is a round late. A
+  GitHub merge queue's `merge_group` delivery isn't taken yet. On a cluster
+  whose network doesn't enforce NetworkPolicy, `/wakes` is open to the
+  cluster: someone there could delay a wake to the next round and learn
+  which watched repositories had a delivery.
 - On other CI runners, pull request backtests are tested end to end on a
   real Jenkins with the Gitea plugin alone. Buildkite, CircleCI, TeamCity,
   Google Cloud Build, AWS CodeBuild and Tekton, Jenkins' other branch
