@@ -1,6 +1,6 @@
 # Grafana's rules on Elasticsearch and OpenSearch, replayed through Grafana's query API
 
-Status: accepted (2026-12-14). Nothing is built yet. It changes how a Grafana
+Status: built (step 1). Accepted on 2026-12-14. It changes how a Grafana
 rule whose condition reads an Elasticsearch or OpenSearch data source is
 judged: replayed, as a Prometheus or Loki rule is, instead of judged only
 from Grafana's alert state history ([grafanajudged.md](grafanajudged.md)).
@@ -354,7 +354,7 @@ and `--parallel` count it with Grafana's other requests) and token file:
 - **A failed batch** (HTTP 400, or an error on any refId, since
   Elasticsearch gives an `_msearch` error to the first) is split in halves
   and asked again, down to one evaluation; 429 and 5xx wait and are asked
-  again as Lapilli's Prometheus client does (Retry-After, up to three
+  again as Lapilli's Prometheus client does (Retry-After, up to five
   minutes in all). An evaluation that still fails leaves the rule out
   (`SearchLeftOut`), never makes it Error: an error now isn't evidence of
   an error then, and Grafana's history already holds the errors it had.

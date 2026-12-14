@@ -4,7 +4,7 @@
 # (docs/design/grafanadatasources.md): a real Elasticsearch, a real
 # OpenSearch and a real Grafana with its Elasticsearch and OpenSearch plugins
 # pinned, keeping its state history in a real Prometheus. Documents go in
-# every second, into both, stamped half a second into it. Every rule's window
+# every second, into both, stamped on the second. Every rule's window
 # ends 30s before its evaluation, so that what Grafana searched had all been
 # indexed, and what a replay reads now is what it read then.
 #
@@ -96,21 +96,23 @@ rule() { # uid, noDataState, data...
   jq -nc --arg u "$uid" --arg n "$nodata" --slurpfile d <(printf '%s\n' "$@") \
     '{uid: $u, title: $u, condition: "C", noDataState: $n, execErrState: "Error", for: "0s", labels: {team: "logs"}, data: $d}'
 }
-# The documents (push): a line a second of checkout and of cart, status 200,
+# The documents (push), each stamped on its second (a window's both ends are
+# in it): a line a second of checkout and of cart, status 200,
 # latency 100ms; checkout's latency 900ms for 20s of every 2 minutes; two
 # errors a second of checkout for 60s of every 3 minutes, each of one of
 # seven users; and batch's lines for 100s of every 400s.
 {
   for uid in es os; do
     U=$(tr '[:lower:]' '[:upper:]' <<<"${uid:0:1}")${uid:1}
-    # The last bucket holds what is left of the window: a sliver.
-    rule "${U}CountLast" OK "$(query "$uid" 'status:500' "$count" '[]' 10s 330)" "$(reduce last)" "$(threshold 5)"
+    # The last bucket holds what is left of the window, the one second of
+    # its end: a sliver.
+    rule "${U}CountLast" OK "$(query "$uid" 'status:500' "$count" '[]' 10s 330)" "$(reduce last)" "$(threshold 1)"
     rule "${U}CountSum" OK "$(query "$uid" 'status:500' "$count" '[]' 10s 330)" "$(reduce sum)" "$(threshold 180)"
     # Buckets without a document are null, which mean leaves out.
-    rule "${U}Avg" OK "$(query "$uid" 'service:checkout' "$avg" '[]' 10s 330)" "$(reduce mean)" "$(threshold 190)"
+    rule "${U}Avg" OK "$(query "$uid" 'service:checkout' "$avg" '[]' 10s 90)" "$(reduce mean)" "$(threshold 190)"
     rule "${U}Terms" OK "$(query "$uid" 'status:500' "$count" "$byservice" auto 330)" "$(reduce sum)" "$(threshold 180)"
-    rule "${U}P95" OK "$(query "$uid" 'service:checkout' "$p95" '[]' 1m 330)" "$(reduce max)" "$(threshold 500)"
-    rule "${U}Cardinality" OK "$(query "$uid" 'status:500' "$users" '[]' 1m 330)" "$(reduce max)" "$(threshold 5)"
+    rule "${U}P95" OK "$(query "$uid" 'service:checkout' "$p95" '[]' 10s 90)" "$(reduce max)" "$(threshold 500)"
+    rule "${U}Cardinality" OK "$(query "$uid" 'status:500' "$users" '[]' 10s 90)" "$(reduce max)" "$(threshold 5)"
     # No document in the window: Grafana's NoData.
     rule "${U}NoData" NoData "$(query "$uid" 'service:batch' "$count" "$byservice" 10s 90)" "$(reduce sum)" "$(threshold 100000)"
   done
@@ -146,7 +148,7 @@ push() {
     jq -nrc --argjson s "$s" --argjson t0 "$t0" '
       def doc($service; $status; $latency; $user):
         {index: {_index: "logs-app"}},
-        {"@timestamp": ($s * 1000 + 500), service: $service, status: $status, latency_ms: $latency, user: $user};
+        {"@timestamp": ($s * 1000), service: $service, status: $status, latency_ms: $latency, user: $user};
       doc("checkout"; 200; (if $s % 120 < 20 then 900 else 100 + $s % 7 end); "u0"),
       doc("cart"; 200; 100; "u0"),
       (if ($s - $t0) % 180 < 60 then doc("checkout"; 500; 100; "u\($s % 7)"), doc("checkout"; 500; 100; "u\(($s + 3) % 7)") else empty end),
@@ -223,7 +225,9 @@ for u in Es Os; do
   done
 done
 
-pre=$("$work/lapilli" preflight --json --queries "${searching[@]}" --prometheus "$pu" || true)
+# A week (verdict's --since) of rules every 10s: caps past what it asks.
+pre=$("$work/lapilli" preflight --json --queries --grafana "$gf" --grafana-token-file "$work/viewer" \
+  --grafana-searches 2000000 --grafana-searches-per-rule 100000 --prometheus "$pu" --step 10s || true)
 for id in history.grafana queries.grafana; do
   state=$(jq -r --arg i "$id" '.items[] | select(.id == $i) | .state' <<<"$pre")
   if [ "$state" = ok ]; then echo "ok: preflight $id"; else echo "FAILED: preflight $id"; jq -c --arg i "$id" '.items[] | select(.id == $i)' <<<"$pre"; fail=1; fi

@@ -10,9 +10,15 @@
   is made where the HCL is
   ([verdict.md](verdict.md#rules-kept-in-terraform)).
 
-- Queries to data sources that are neither PromQL nor LogQL (SQL,
-  Elasticsearch, InfluxDB, a cloud's own logs) can't be replayed. Read with
-  `--grafana`, such a rule is judged from what Grafana's own alert state
+- Queries to data sources that are neither PromQL nor LogQL (SQL, InfluxDB,
+  a cloud's own logs) can't be replayed, but for Grafana's rules on
+  Elasticsearch and OpenSearch, which `lapilli verdict` replays with
+  `--grafana-searches`
+  ([verdict.md](verdict.md#grafana-rules-on-elasticsearch-and-opensearch)):
+  not ES|QL, raw DSL, logs or document queries, nor more than one visible
+  metric, nor a rule that reads PromQL or LogQL beside them, nor in
+  `lapilli serve` or `--compare` yet. Read with `--grafana`, a rule that
+  isn't replayed is judged from what Grafana's own alert state
   history says it fired, with no longer `for`, near misses, room or backtests,
   its labels as the history keeps them; read from files, or where the
   history can't be read or doesn't tell it apart, it is listed with the

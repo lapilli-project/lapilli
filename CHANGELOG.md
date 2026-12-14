@@ -2,6 +2,25 @@
 
 ## [Unreleased]
 
+### Added
+
+- `lapilli verdict` replays a Grafana rule whose condition reads an
+  Elasticsearch or OpenSearch data source, with `--grafana-searches N`
+  ([Grafana rules on Elasticsearch and OpenSearch](docs/verdict.md#grafana-rules-on-elasticsearch-and-opensearch)).
+  Each evaluation is asked of Grafana's query API (`POST /api/ds/query`,
+  with the Viewer's token `--grafana` is read with) over its own window, as
+  Grafana's alert path asks it, `N` evaluations at most in a run, and
+  `--grafana-searches-per-rule` (10,080) for one rule. Off by default: nothing
+  changes without it. A rule it leaves out, or whose search fails, is judged
+  from Grafana's alert state history, with why. A searched rule is marked
+  "replayed in part": the replay reads what the index holds now. Metric
+  queries over a query string are replayed; ES|QL, raw DSL, logs and
+  documents, and more than one visible metric are not. `lapilli preflight`
+  with the flag says what would be searched and what it costs, whether the
+  token may query the data sources, and with `--queries` asks each rule's
+  search once. `lapilli serve` and `--compare` don't search yet
+  ([design](docs/design/grafanadatasources.md)).
+
 ## [0.76.0] - 2026-12-12
 
 Backtests that say more of what they found. How much room a catch had: how

@@ -357,10 +357,49 @@ show, and without the token, the signature or the password lapilli sent,
 should the API echo it back; `lapilli serve` keeps a reason without how often
 its request was asked.
 
+## Grafana rules on Elasticsearch and OpenSearch
+
+With `--grafana-searches N`, a rule `--grafana` reads whose condition is on
+an Elasticsearch or OpenSearch data source is replayed: each of its
+evaluations is asked of Grafana's query API (`POST /api/ds/query`) over the
+evaluation's own window, with the rule's stored query and what Grafana's
+alert path adds to it, and the answer is reduced as Grafana reduces it. It
+reads only, with the token `--grafana-token-file` holds (a Viewer's may
+query); `--grafana` must be https, or a loopback address. It is off by
+default, as each evaluation is a search of your cluster.
+
+```bash
+lapilli verdict --grafana https://grafana.example.com --grafana-token-file token \
+  --grafana-searches 20000 --incidents incidents.yaml
+```
+
+- `N` is the most evaluations a run asks, and
+  `--grafana-searches-per-rule` (10,080, a week of a rule evaluated every
+  minute) the most of one rule. Rules are taken with the fewest first, then
+  by name; one past a cap is left out whole. On Elasticsearch behind
+  Grafana 12.2 or later, several evaluations go in one request.
+  `lapilli preflight --grafana-searches N` says what each rule would cost
+  over `--since`.
+- A rule left out, or whose search fails or answers past a bound, is judged
+  from [Grafana's alert state history](#grafana-rules-judged-from-their-history),
+  with why.
+- A searched rule is marked "replayed in part": the replay reads what the
+  index holds now, not what it held when Grafana asked. Documents indexed
+  late or deleted since move it. Check against what fired first, with
+  [`--check-replay`](check-replay.md).
+- A window with no document before the query was seen to hold any can't be
+  told from no history, and the report says so where a firing rests on it.
+- Replayed: metric queries over a query string (Lucene), with the bucket
+  aggregations and reducers Grafana takes. Not: ES|QL, raw DSL (Code mode),
+  logs, raw data and raw documents, more than one visible metric, or a rule
+  that reads PromQL or LogQL beside them. Each is listed with why.
+- `lapilli serve` and `--compare` don't search yet
+  ([docs/design/grafanadatasources.md](design/grafanadatasources.md)).
+
 ## Grafana rules judged from their history
 
 A rule `--grafana` holds that can't be replayed, its condition on MySQL,
-Elasticsearch, InfluxDB, a cloud's monitoring or TestData, is judged from
+Elasticsearch or OpenSearch (without `--grafana-searches`), InfluxDB, a cloud's monitoring or TestData, is judged from
 what Grafana's own alert state history says it fired, read as
 [`--check-replay`](check-replay.md) reads it: in annotations, Grafana's
 default from 12.4 on, or in Loki, from a day before the period, with the

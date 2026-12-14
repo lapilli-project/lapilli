@@ -308,6 +308,15 @@ func TestSearchBounds(t *testing.T) {
 		t.Errorf("answer %+v", a)
 	}
 
+	// The points of an answer's evaluations together count against
+	// --max-samples.
+	f = &fakeQueries{answer: func(_, _ int, _, to int64) (string, int) { return series(to, "1"), 200 }}
+	g, _ = searching(t, f)
+	g.MaxSamples = 3
+	if _, err := search(g, countSearch(true), 4); err == nil || !strings.Contains(err.Error(), "--max-samples 3") {
+		t.Errorf("past --max-samples: %v", err)
+	}
+
 	g.Base = "http://grafana.example.com"
 	if _, err := search(g, countSearch(false), 1); err == nil || !strings.Contains(err.Error(), "https") {
 		t.Errorf("plain http: %v", err)

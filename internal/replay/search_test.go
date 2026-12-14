@@ -184,3 +184,27 @@ func TestSearchPlan(t *testing.T) {
 		t.Errorf("%+v", plans)
 	}
 }
+
+// A copy of a rule with another for reads the run's cache; the numbers
+// kept count against --max-samples.
+func TestSearchCache(t *testing.T) {
+	r := errorsRule(t, "Errors", "status:500")
+	f := &fakeSearcher{answer: quiet}
+	ctx := WithSearches(context.Background(), NewSearches(f, 1000, 1000, 0))
+	run := func(ctx context.Context, r rules.Rule) []rules.Rule {
+		known, _ := Run(ctx, nil, []Version{{Rules: []rules.Rule{r}}}, searchFrom, searchFrom.Add(time.Hour), time.Minute, 1)
+		return known
+	}
+	longer := r
+	longer.For = 5 * time.Minute
+	run(ctx, longer)
+	asked := f.asked
+	// A shorter for asks nothing more: its evaluations are among those.
+	if k := run(ctx, r); k[0].Unsupported != "" || f.asked != asked {
+		t.Errorf("%q: asked %d, then %d", k[0].Unsupported, asked, f.asked)
+	}
+	k := run(WithSearches(context.Background(), NewSearches(&fakeSearcher{answer: quiet}, 1000, 1000, 10)), r)
+	if !strings.HasPrefix(k[0].Unsupported, rules.SearchLeftOut) || !strings.Contains(k[0].Unsupported, "--max-samples 10") {
+		t.Errorf("%q", k[0].Unsupported)
+	}
+}
