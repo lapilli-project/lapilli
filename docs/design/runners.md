@@ -566,10 +566,20 @@ is the head's ref.
 variables that start with `CODEBUILD_` are for CodeBuild internal use",
 except the ones it lists. These are among the listed ones.
 
-**Forks.** **Unknown**: no page read says anything about forks.
+**Forks.** A fork's pull request builds with the fork's buildspec and
+scripts, the project's role and its secrets, unless the project's pull
+request build policy holds it. AWS's
+[Pull request comment approval](https://docs.aws.amazon.com/codebuild/latest/userguide/pull-request-build-policy.html)
+documents `PullRequestBuildPolicy.requiresCommentApproval` (`DISABLED`,
+`FORK_PULL_REQUESTS`, `ALL_PULL_REQUESTS`) and `approverRoles`, and says it
+is on by default for newly created projects. The README asks for
+`FORK_PULL_REQUESTS` or `ALL_PULL_REQUESTS`, approved by `GITHUB_ADMIN`,
+`GITHUB_MAINTAIN` or `GITHUB_WRITE`. An `ACTOR_ACCOUNT_ID` webhook filter is
+a regular expression, so one that is used is anchored, `^(id1|id2)$`.
 
 **Who sets them.** CodeBuild, from the webhook. The buildspec is the
-source's own, unless it is kept in the project.
+source's own, unless it is kept in the project; keeping it there doesn't
+keep a fork out, since it runs the checkout's `ci/backtest/` scripts.
 
 **What `lib.sh` takes** (detected by `CODEBUILD_BUILD_ID` with
 `CODEBUILD_WEBHOOK_TRIGGER` of the form `pr/N`):

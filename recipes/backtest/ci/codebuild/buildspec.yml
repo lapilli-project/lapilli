@@ -1,6 +1,8 @@
 # Backtests the alert rules a pull request on GitHub changes, on AWS
 # CodeBuild, from a pull request webhook:
-# recipes/backtest/ci/codebuild/README.md.
+# recipes/backtest/ci/codebuild/README.md. Set the project's pull request
+# build policy first, so that a fork's pull request needs an approval:
+# this file and the scripts it runs come from the checkout.
 version: 0.2
 env:
   variables:

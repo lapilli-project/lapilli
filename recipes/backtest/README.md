@@ -774,8 +774,20 @@ request webhook, with a "Full" clone depth.
 **What the job gives**: `CODEBUILD_WEBHOOK_TRIGGER` (`pr/N`) and
 `CODEBUILD_WEBHOOK_BASE_REF`, the target.
 
-**Forks.** AWS's pages read for this say nothing of a fork's pull request:
-filter the webhook's events to your own contributors.
+**Forks.** On a fork's pull request CodeBuild runs the fork's
+`buildspec.yml` and `ci/backtest/` scripts, with the token and the
+project's role. Set the project's pull request build policy
+([Pull request comment approval](https://docs.aws.amazon.com/codebuild/latest/userguide/pull-request-build-policy.html)):
+`requiresCommentApproval` `FORK_PULL_REQUESTS` (or `ALL_PULL_REQUESTS`),
+with `approverRoles` `GITHUB_ADMIN`, `GITHUB_MAINTAIN` and `GITHUB_WRITE`.
+AWS says it is on by default for newly created projects, so check an older
+one. A fork's pull request then gets no backtest and no status until one of
+those approves it, and an approved one runs its own scripts with the token:
+read them first. A buildspec kept in the project doesn't help, since the
+scripts still come from the checkout. A webhook filter on
+`ACTOR_ACCOUNT_ID`, if you use one too, is a regular expression: anchor it,
+`^(1111|2222)$`, or it also matches an account whose id only holds one of
+yours.
 
 ### Tekton
 
