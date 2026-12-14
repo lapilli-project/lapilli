@@ -101,6 +101,11 @@ recipes/changes/azure-devops.sh AZURE_DEVOPS_ORG_URL
 recipes/changes/azure-devops.sh AZURE_DEVOPS_PROJECT
 recipes/changes/azure-devops.sh AZURE_DEVOPS_REPO
 recipes/changes/azure-devops.sh AZURE_DEVOPS_TOKEN_FILE
+recipes/changes/bitbucket-dc.sh BITBUCKET_DC_PROJECT
+recipes/changes/bitbucket-dc.sh BITBUCKET_DC_REPO
+recipes/changes/bitbucket-dc.sh BITBUCKET_DC_TOKEN_FILE
+recipes/changes/bitbucket-dc.sh BITBUCKET_DC_URL
+recipes/changes/bitbucket-dc.sh BITBUCKET_DC_USER_ID
 recipes/changes/bitbucket.sh BITBUCKET_API
 recipes/changes/bitbucket.sh BITBUCKET_REPO
 recipes/changes/bitbucket.sh BITBUCKET_TOKEN_FILE

@@ -96,11 +96,12 @@ var prExists = map[string]struct {
 	code int
 	body string
 }{
-	"github":    {http.StatusUnprocessableEntity, `{"message":"Validation Failed","errors":[{"resource":"PullRequest","code":"custom","message":"A pull request already exists for o:lapilli/proposal-1."}]}`},
-	"gitea":     {http.StatusConflict, `{"message":"pull request already exists for these targets [id: 8, issue_id: 8, head_repo_id: 1, base_repo_id: 1, head_branch: lapilli/proposal-1, base_branch: main]"}`},
-	"gitlab":    {http.StatusConflict, `{"message":["Another open merge request already exists for this source branch: !8"]}`},
-	"bitbucket": {http.StatusBadRequest, `{"type":"error","error":{"message":"There is already an open pull request from lapilli/proposal-1 to main"}}`},
-	"azure":     {http.StatusConflict, `{"message":"TF401179: An active pull request for the source and target branch already exists.","typeKey":"GitPullRequestExistsException"}`},
+	"github":       {http.StatusUnprocessableEntity, `{"message":"Validation Failed","errors":[{"resource":"PullRequest","code":"custom","message":"A pull request already exists for o:lapilli/proposal-1."}]}`},
+	"gitea":        {http.StatusConflict, `{"message":"pull request already exists for these targets [id: 8, issue_id: 8, head_repo_id: 1, base_repo_id: 1, head_branch: lapilli/proposal-1, base_branch: main]"}`},
+	"gitlab":       {http.StatusConflict, `{"message":["Another open merge request already exists for this source branch: !8"]}`},
+	"bitbucket":    {http.StatusBadRequest, `{"type":"error","error":{"message":"There is already an open pull request from lapilli/proposal-1 to main"}}`},
+	"azure":        {http.StatusConflict, `{"message":"TF401179: An active pull request for the source and target branch already exists.","typeKey":"GitPullRequestExistsException"}`},
+	"bitbucket-dc": {http.StatusConflict, `{"errors":[{"context":null,"message":"Only one pull request may be open for a given source and target branch","exceptionName":"com.atlassian.bitbucket.pull.DuplicatePullRequestException"}]}`},
 }
 
 // The account the stand-ins' token is, as each host names it.
@@ -141,6 +142,17 @@ func prListed(kind, url string, n int, branch, which string) any {
 		return map[string]any{"id": n, "links": map[string]any{"html": map[string]any{"href": link}},
 			"source":      map[string]any{"branch": map[string]any{"name": branch}, "repository": map[string]any{"full_name": repo}},
 			"destination": map[string]any{"branch": map[string]any{"name": base}}, "author": map[string]any{"uuid": map[bool]string{true: botUUID, false: "{mallory}"}[mine]}}
+	case "bitbucket-dc":
+		// A fork's is in another repository; the account is a number.
+		project, slug := "TEAM", "alerts"
+		if repo != "o/r" {
+			project = "~MALLORY"
+		}
+		ref := func(b, p string) map[string]any {
+			return map[string]any{"id": "refs/heads/" + b, "repository": map[string]any{"slug": slug, "project": map[string]any{"key": p}}}
+		}
+		return map[string]any{"id": n, "fromRef": ref(branch, project), "toRef": ref(base, "TEAM"),
+			"author": map[string]any{"user": map[string]any{"id": map[bool]int{true: botID, false: 7}[mine]}}}
 	default: // azure
 		pr := map[string]any{"pullRequestId": n, "sourceRefName": "refs/heads/" + branch, "targetRefName": "refs/heads/" + base,
 			"createdBy": map[string]any{"id": map[bool]string{true: botAzure, false: "mallory"}[mine]}}
@@ -175,10 +187,14 @@ func (h *prHost) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "azure":
 		list, one, create = "/org/my%20project/_apis/git/repositories/rules/pullrequests", "/org/my%20project/_apis/git/repositories/rules/pullrequests/7",
 			"/org/my%20project/_apis/git/repositories/rules/pullrequests"
+	case "bitbucket-dc":
+		const base = "/rest/api/latest/projects/TEAM/repos/alerts/pull-requests"
+		list, one, create = base, base+"/7", base
 	}
 	me := map[string]string{"github": "/user", "gitea": "/user", "gitlab": "/user", "bitbucket": "/user", "azure": "/org/_apis/connectionData"}[h.kind]
 	switch {
-	case r.Method == http.MethodGet && path == me:
+	// Data Center has nothing that says who a token is.
+	case r.Method == http.MethodGet && me != "" && path == me:
 		if h.anonymous {
 			http.Error(w, "Resource not accessible by integration", http.StatusForbidden)
 			return
@@ -211,6 +227,9 @@ func (h *prHost) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			reply(map[string]any{"id": 7, "links": map[string]any{"html": map[string]any{"href": h.url + "/ws/repo/pull-requests/7"}}})
 		case "azure":
 			reply(map[string]any{"pullRequestId": 7, "url": "https://elsewhere.example/api"})
+		case "bitbucket-dc":
+			w.WriteHeader(http.StatusCreated)
+			reply(map[string]any{"id": 7})
 		}
 	case r.Method == http.MethodGet && path == list:
 		listed := h.listed
@@ -218,7 +237,7 @@ func (h *prHost) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			listed = []any{}
 		}
 		switch h.kind {
-		case "bitbucket":
+		case "bitbucket", "bitbucket-dc":
 			reply(map[string]any{"values": listed})
 		case "azure":
 			reply(map[string]any{"value": listed})
@@ -232,7 +251,7 @@ func (h *prHost) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			reply(map[string]any{"merged": h.merged, "state": map[bool]string{true: "closed", false: "open"}[h.merged]})
 		case "gitlab":
 			reply(map[string]any{"state": map[bool]string{true: "merged", false: "opened"}[h.merged]})
-		case "bitbucket":
+		case "bitbucket", "bitbucket-dc":
 			reply(map[string]any{"state": map[bool]string{true: "MERGED", false: "OPEN"}[h.merged]})
 		case "azure":
 			reply(map[string]any{"status": map[bool]string{true: "completed", false: "active"}[h.merged]})
@@ -248,6 +267,15 @@ type recipeHost struct {
 	kind, script, auth string
 	env                func(url, tok string) []string
 	link               func(url string) string
+}
+
+// asked is env as a run has it whose token can't say whose it is, when
+// anonymous: Data Center's account is a setting, not asked of the host.
+func (c recipeHost) asked(env []string, anonymous bool) []string {
+	if anonymous && c.kind == "bitbucket-dc" {
+		return append(env, "BITBUCKET_DC_USER_ID=")
+	}
+	return env
 }
 
 var recipeHosts = []recipeHost{
@@ -276,6 +304,12 @@ var recipeHosts = []recipeHost{
 			return []string{"AZURE_DEVOPS_ORG_URL=" + u + "/org", "AZURE_DEVOPS_PROJECT=my project", "AZURE_DEVOPS_REPO=rules", "AZURE_DEVOPS_TOKEN_FILE=" + tok}
 		},
 		func(u string) string { return u + "/org/my%20project/_git/rules/pullrequest/7" }},
+	{"bitbucket-dc", "bitbucket-dc.sh", "Bearer host-token-0123456789",
+		func(u, tok string) []string {
+			return []string{"BITBUCKET_DC_URL=" + u, "BITBUCKET_DC_PROJECT=TEAM", "BITBUCKET_DC_REPO=alerts",
+				"BITBUCKET_DC_USER_ID=" + strconv.Itoa(botID), "BITBUCKET_DC_TOKEN_FILE=" + tok}
+		},
+		func(u string) string { return u + "/projects/TEAM/repos/alerts/pull-requests/7" }},
 }
 
 // TestChangeRecipesCutClosed: the description a host takes a limit of
@@ -463,8 +497,11 @@ func TestChangeRecipeTakesOnlyItsOwn(t *testing.T) {
 				case "its own":
 					host.listed = append(host.listed, prListed(c.kind, hs.URL, 8, branch, "its own"))
 					want = hs.URL + "/o/r/pull/8"
-					if c.kind == "azure" {
+					switch c.kind {
+					case "azure":
 						want = hs.URL + "/org/my%20project/_git/rules/pullrequest/8"
+					case "bitbucket-dc":
+						want = hs.URL + "/projects/TEAM/repos/alerts/pull-requests/8"
 					}
 				case "no one":
 					host.listed = append(host.listed, prListed(c.kind, hs.URL, 8, branch, "its own"))
@@ -475,6 +512,7 @@ func TestChangeRecipeTakesOnlyItsOwn(t *testing.T) {
 				cmd := exec.Command("sh", changeRecipes+c.script)
 				cmd.Env = append(append(env, "LAPILLI_URL="+lapilli.URL, "LAPILLI_TOKEN_FILE="+tokenFile(t, changesToken), "CLONE="+bare, "RULES_PATHS=alerts"),
 					c.env(hs.URL, tokenFile(t, "host-token-0123456789"))...)
+				cmd.Env = c.asked(cmd.Env, host.anonymous)
 				if out, err := cmd.CombinedOutput(); err != nil {
 					t.Fatalf("%s: %v\n%s", c.script, err, out)
 				}
@@ -523,8 +561,11 @@ func TestChangeRecipeOpenAlready(t *testing.T) {
 				host.listed = []any{prListed(c.kind, hs.URL, 99, branch, "fork"), prListed(c.kind, hs.URL, 98, branch, "another base"),
 					prListed(c.kind, hs.URL, n, branch, which)}
 				want := fmt.Sprintf("%s/o/r/pull/%d", hs.URL, n)
-				if c.kind == "azure" {
+				switch c.kind {
+				case "azure":
 					want = fmt.Sprintf("%s/org/my%%20project/_git/rules/pullrequest/%d", hs.URL, n)
+				case "bitbucket-dc":
+					want = fmt.Sprintf("%s/projects/TEAM/repos/alerts/pull-requests/%d", hs.URL, n)
 				}
 				env := gitEnv(t)
 				bare := remote(t, env, map[string]string{"alerts/shop.yaml": ruleFile})
@@ -532,6 +573,7 @@ func TestChangeRecipeOpenAlready(t *testing.T) {
 					cmd := exec.Command("sh", changeRecipes+c.script)
 					cmd.Env = append(append(env, "LAPILLI_URL="+lapilli.URL, "LAPILLI_TOKEN_FILE="+tokenFile(t, changesToken), "CLONE="+bare, "RULES_PATHS=alerts"),
 						c.env(hs.URL, tokenFile(t, "host-token-0123456789"))...)
+					cmd.Env = c.asked(cmd.Env, anonymous)
 					if out, err := cmd.CombinedOutput(); err != nil {
 						t.Fatalf("%s: %v\n%s", c.script, err, out)
 					}
