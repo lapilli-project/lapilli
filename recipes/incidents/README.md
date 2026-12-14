@@ -420,7 +420,9 @@ incidents at most. A script stops after `MAX_PAGES` pages
 whatever `curl`'s version (the scripts cut what `curl` writes, as before 8.4
 `--max-filesize` holds to that bound only an answer that says its length), or
 at one that isn't a 2xx, a redirect among them, which `curl` doesn't follow
-with the token; and then writes nothing.
+with the token; and then writes nothing. `servicenow.sh` and `statuspage.sh`
+also stop, writing nothing, once the pages together pass `MAX_BYTES`
+(268435456, 256 MiB).
 
 ### In the chart
 

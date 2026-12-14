@@ -427,6 +427,38 @@ func TestStatuspageRecipePages(t *testing.T) {
 	}
 }
 
+// The pages together are read whole at the end, so they are held to
+// MAX_BYTES, whatever their number.
+func TestIncidentRecipesTotalBytes(t *testing.T) {
+	parallel(t)
+	needTools(t)
+	for script, c := range map[string]struct {
+		url  string
+		page func(p int) string
+		env  []string
+	}{
+		"servicenow.sh": {"SERVICENOW_URL", func(p int) string {
+			return fmt.Sprintf(`{"result": [{"sys_id": {"value": "%d"}, "x": "%s"}]}`, p, strings.Repeat("a", 4000))
+		}, []string{"SERVICENOW_TOKEN_FILE=" + tokenFile(t, "snow-token")}},
+		"statuspage.sh": {"STATUSPAGE_API", func(p int) string {
+			return fmt.Sprintf(`[{"id": "a%d", "x": "%s"}]`, p, strings.Repeat("a", 4000))
+		}, []string{"STATUSPAGE_PAGE_ID=abc", "STATUSPAGE_TOKEN_FILE=" + tokenFile(t, "sp-key")}},
+	} {
+		asks := 0
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			asks++
+			w.Header().Set("Link", `<x>;rel="next"`)
+			fmt.Fprint(w, c.page(asks))
+		}))
+		path, _ := fakeSleep(t)
+		out, said, err := tryRecipe("sh", script, append(c.env, c.url+"="+srv.URL, "MAX_BYTES=10000", "MAX_PAGES=20", path)...)
+		srv.Close()
+		if err == nil || out != "" || !strings.Contains(said, "more than 10000 bytes in all") || asks != 3 {
+			t.Errorf("%s: %v, %d asks, wrote %.200q, said %.500q", script, err, asks, out, said)
+		}
+	}
+}
+
 // The public API's 50 don't reach back to SINCE: nothing is written, since a
 // period with incidents missing would be judged as one without them.
 func TestStatuspageRecipePublicReach(t *testing.T) {

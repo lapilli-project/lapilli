@@ -257,6 +257,11 @@
   square of their number** (affected: 0.76.1; `--newrelic`). Telling them
   apart looked through all of them for each one: a 16 MiB file of
   conditions of one name took more than a minute before the replay began.
+- **The ServiceNow and status page recipes had no bound on the pages
+  together** (affected: 0.76.1). An instance or a status page answering
+  `MAX_PAGES` full pages of 16 MiB each had them all written to disk and
+  then read whole into memory. They now stop, writing nothing, past
+  `MAX_BYTES` in all (256 MiB).
 
 ## [0.76.1] - 2026-12-14
 

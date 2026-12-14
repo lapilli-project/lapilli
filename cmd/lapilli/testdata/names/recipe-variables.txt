@@ -241,6 +241,7 @@ recipes/incidents/rootly.sh MAX_ALERT_REQUESTS
 recipes/incidents/rootly.sh MAX_PAGES
 recipes/incidents/rootly.sh ROOTLY_TOKEN_FILE
 recipes/incidents/rootly.sh SINCE
+recipes/incidents/servicenow.sh MAX_BYTES
 recipes/incidents/servicenow.sh MAX_PAGES
 recipes/incidents/servicenow.sh SERVICENOW_END_FIELD
 recipes/incidents/servicenow.sh SERVICENOW_LABELS
@@ -251,6 +252,7 @@ recipes/incidents/servicenow.sh SERVICENOW_TOKEN_FILE
 recipes/incidents/servicenow.sh SERVICENOW_URL
 recipes/incidents/servicenow.sh SERVICENOW_USER
 recipes/incidents/servicenow.sh SINCE
+recipes/incidents/statuspage.sh MAX_BYTES
 recipes/incidents/statuspage.sh MAX_PAGES
 recipes/incidents/statuspage.sh SINCE
 recipes/incidents/statuspage.sh STATUSPAGE_PAGE_ID

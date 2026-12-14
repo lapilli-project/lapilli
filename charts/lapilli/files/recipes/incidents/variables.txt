@@ -95,6 +95,7 @@ rootly env PLAIN_HTTP
 rootly refused ROOTLY_API
 rootly since SINCE
 rootly token-file ROOTLY_TOKEN_FILE
+servicenow env MAX_BYTES
 servicenow env MAX_PAGES
 servicenow env PLAIN_HTTP
 servicenow env SERVICENOW_END_FIELD
@@ -106,6 +107,7 @@ servicenow password-file SERVICENOW_PASSWORD_FILE
 servicenow since SINCE
 servicenow token-file SERVICENOW_TOKEN_FILE
 servicenow user SERVICENOW_USER
+statuspage env MAX_BYTES
 statuspage env MAX_PAGES
 statuspage env PLAIN_HTTP
 statuspage env STATUSPAGE_PAGE_ID

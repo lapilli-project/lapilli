@@ -25,6 +25,8 @@
 #   SINCE       only incidents that started at or after this: a date such as
 #               2026-10-01, taken as UTC, or an RFC 3339 time
 #   MAX_PAGES   of 100 incidents from the manage API, at most (default 1000)
+#   MAX_BYTES   of the incidents of all the manage API's pages, at most
+#               (default 268435456, 256 MiB)
 #
 # Scheduled maintenances are left out, and counted on stderr, as are what
 # else is left out (statuspage.jq). When every incident found is skipped, it
@@ -86,6 +88,11 @@ esac
 max=${MAX_PAGES:-1000}
 case $max in
   '' | *[!0-9]*) die "MAX_PAGES is a number of pages, not $max" ;;
+esac
+# The pages together are read whole by jq at the end.
+max_bytes=${MAX_BYTES:-268435456}
+case $max_bytes in
+  '' | *[!0-9]*) die "MAX_BYTES is a number of bytes, not $max_bytes" ;;
 esac
 since=
 if [ -n "${SINCE:-}" ]; then
@@ -229,6 +236,7 @@ else
       die "the API answered something that is not a list of incidents; writing nothing"
     n=$(jq 'length' "$got")
     jq -c '.[]' "$got" >>"$all"
+    [ "$(wc -c <"$all")" -le "$max_bytes" ] || die "the incidents are more than $max_bytes bytes in all; stopping, writing nothing (raise MAX_BYTES)"
     new=$(jq -r --slurpfile seen "$ids" '([$seen[] | {key: ., value: true}] | from_entries) as $s
       | [.[] | .id | tojson | select($s[.] | not)] | length' "$got")
     jq -c '.[] | .id | tojson' "$got" >>"$ids"
