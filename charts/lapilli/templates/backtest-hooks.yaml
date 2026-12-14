@@ -1,0 +1,300 @@
+{{- include "lapilli.defaults" . }}
+{{- $b := .Values.serve.backtest }}
+{{- $h := $b.hooks }}
+{{- $w := $b.watch }}
+{{- if and (eq .Values.mode "serve") $h.enabled }}
+{{- $full := include "lapilli.fullname" . }}
+{{- $name := printf "%s-backtest-hooks" $full }}
+{{- $wakes := printf "%s-backtest-wakes" $full }}
+{{- if not $w.enabled }}
+{{- fail "serve.backtest.hooks wakes the chart's own watch, and needs serve.backtest.watch.enabled" }}
+{{- end }}
+{{- if not $h.webhookSecret.name }}
+{{- fail "serve.backtest.hooks.webhookSecret.name: the Secret holding the webhook's secret, which proves a delivery came from the code host (docs/pr-backtests.md, Without a CI job)" }}
+{{- end }}
+{{- if not $h.from }}
+{{- fail "serve.backtest.hooks.from: name who may reach the doorbell's deliveries port: the ingress controller's pods, or the load balancer's addresses (ipBlock), as NetworkPolicy peers; empty would be everyone" }}
+{{- end }}
+{{- if and $h.authorizationSecret.name (ne $w.host "gitea") }}
+{{- fail (printf "serve.backtest.hooks.authorizationSecret is Gitea's and Forgejo's webhook header: %s's webhook has none" $w.host) }}
+{{- end }}
+{{- $keys := list $h.webhookSecret.key $h.authorizationSecret.key $h.chat.slack.signingSecret.key $h.chat.mattermost.tokenSecret.key $h.chat.teams.tokenSecret.key }}
+{{- range $k := $keys }}
+{{- if or (not (regexMatch "^[-._a-zA-Z0-9]+$" $k)) (eq $k ".") (eq $k "..") }}
+{{- fail "serve.backtest.hooks: a Secret's key must be letters, digits, '-', '_' and '.', and not . or .." }}
+{{- end }}
+{{- end }}
+{{- $metrics := int .Values.serve.metricsPort }}
+{{- $ports := list (int $h.port) (int $h.wakesPort) $metrics }}
+{{- range $p := $ports }}
+{{- if or (lt $p 1) (gt $p 65535) }}
+{{- fail (printf "serve.backtest.hooks.port, wakesPort and serve.metricsPort: 1 to 65535 (not %d)" $p) }}
+{{- end }}
+{{- end }}
+{{- if ne (len ($ports | uniq)) 3 }}
+{{- fail "serve.backtest.hooks.port, wakesPort and serve.metricsPort: three ports, each its own" }}
+{{- end }}
+{{- $tools := dict }}
+{{- if $h.chat.slack.signingSecret.name }}{{ $_ := set $tools "slack" $h.chat.slack.signingSecret }}{{ end }}
+{{- if $h.chat.mattermost.tokenSecret.name }}{{ $_ := set $tools "mattermost" $h.chat.mattermost.tokenSecret }}{{ end }}
+{{- if $h.chat.teams.tokenSecret.name }}{{ $_ := set $tools "teams" $h.chat.teams.tokenSecret }}{{ end }}
+{{- $external := include "lapilli.externalURL" . }}
+{{- if and $tools (not $external) }}
+{{- fail "serve.backtest.hooks.chat: a chat tool's answer links to serve's pages: give serve.externalURL, or an ingress host or httpRoute hostname to work it out from" }}
+{{- end }}
+{{- if and $tools (has $w.host (list "gitea" "azure-devops")) (not $h.chat.webURL) }}
+{{- fail (printf "serve.backtest.hooks.chat.webURL: where %s's pull requests' links point (such as %s): the chat command needs it for this host" $w.host (ternary "https://dev.azure.com/ORG" "https://git.example.com" (eq $w.host "azure-devops"))) }}
+{{- end }}
+{{- with $h.chat.webURL }}
+{{- if not (regexMatch "^https://[A-Za-z0-9.:_-]+(/[A-Za-z0-9._~-]+)*$" (toString .)) }}
+{{- fail "serve.backtest.hooks.chat.webURL: an https URL, with no query or credentials" }}
+{{- end }}
+{{- end }}
+{{- if ne (toString $h.chat.rate) "" }}
+{{- if or (not (regexMatch "^[0-9]+$" (toString $h.chat.rate))) (lt (int $h.chat.rate) 1) (gt (int $h.chat.rate) 50) }}
+{{- fail "serve.backtest.hooks.chat.rate: the chat command's answers a second in all, 1 to 50" }}
+{{- end }}
+{{- end }}
+{{- if and $h.ingress.enabled (not $h.ingress.tls) (not $h.ingress.loadBalancerEndsTLS) }}
+{{- fail "serve.backtest.hooks.ingress: the doorbell is exposed outside the cluster only with TLS: give serve.backtest.hooks.ingress.tls, or, for TLS ended at the load balancer in front with a certificate of its own, say so with serve.backtest.hooks.ingress.loadBalancerEndsTLS" }}
+{{- end }}
+{{- $selector := dict "app.kubernetes.io/name" .Chart.Name "app.kubernetes.io/instance" .Release.Name "app.kubernetes.io/component" "backtest-hooks" }}
+---
+# The doorbell (lapilli hooks): the code host's webhook, which only wakes the
+# watch (serve.backtest.watch) to list a repository now. A delivery is
+# believed for nothing but that. One Deployment of its own, apart from the
+# watch's pod and from serve's: it is reached from the internet and connects
+# to nothing (its NetworkPolicy has no egress), and has no token of the
+# host's.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "lapilli.labels" . | nindent 4 }}
+    app.kubernetes.io/component: backtest-hooks
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- toYaml $selector | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "lapilli.labels" . | nindent 8 }}
+        app.kubernetes.io/component: backtest-hooks
+      annotations:
+        checksum/repositories: {{ dict "repositories" $w.repositories | toJson | sha256sum }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        {{- include "lapilli.podSecurity" . | nindent 8 }}
+      containers:
+        - name: hooks
+          image: {{ include "lapilli.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args:
+            - hooks
+            - {{ printf "--host=%s" $w.host | quote }}
+            - --repositories=/etc/lapilli-watch/repositories.json
+            - {{ printf "--secret-file=/var/run/lapilli/hooks/webhook/%s" $h.webhookSecret.key | quote }}
+            - {{ printf "--listen=:%d" (int $h.port) | quote }}
+            - {{ printf "--wakes-listen=:%d" (int $h.wakesPort) | quote }}
+            - {{ printf "--metrics-listen=:%d" $metrics | quote }}
+            {{- if $h.authorizationSecret.name }}
+            - {{ printf "--authorization-file=/var/run/lapilli/hooks/authorization/%s" $h.authorizationSecret.key | quote }}
+            {{- end }}
+            {{- with $h.chat.slack.signingSecret.name }}
+            - {{ printf "--slack-signing-secret-file=/var/run/lapilli/hooks/slack/%s" $h.chat.slack.signingSecret.key | quote }}
+            {{- end }}
+            {{- with $h.chat.mattermost.tokenSecret.name }}
+            - {{ printf "--mattermost-token-file=/var/run/lapilli/hooks/mattermost/%s" $h.chat.mattermost.tokenSecret.key | quote }}
+            {{- end }}
+            {{- with $h.chat.teams.tokenSecret.name }}
+            - {{ printf "--teams-token-file=/var/run/lapilli/hooks/teams/%s" $h.chat.teams.tokenSecret.key | quote }}
+            {{- end }}
+            {{- with $h.chat.webURL }}
+            - {{ printf "--web-url=%s" . | quote }}
+            {{- end }}
+            {{- if $tools }}
+            - {{ printf "--external-url=%s" $external | quote }}
+            {{- if ne (toString $h.chat.rate) "" }}
+            - {{ printf "--chat-rate=%d" (int $h.chat.rate) | quote }}
+            {{- end }}
+            {{- end }}
+          ports:
+            - name: hooks
+              containerPort: {{ int $h.port }}
+            - name: wakes
+              containerPort: {{ int $h.wakesPort }}
+            - name: metrics
+              containerPort: {{ $metrics }}
+          readinessProbe:
+            httpGet: {path: /readyz, port: metrics}
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /healthz, port: metrics}
+            periodSeconds: 30
+            failureThreshold: 4
+          securityContext:
+            {{- include "lapilli.containerSecurity" . | nindent 12 }}
+          {{- with $h.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            # The watch's own file, which names the repositories: the two
+            # can't drift.
+            - name: repositories
+              mountPath: /etc/lapilli-watch
+              readOnly: true
+            - name: webhook
+              mountPath: /var/run/lapilli/hooks/webhook
+              readOnly: true
+            {{- if $h.authorizationSecret.name }}
+            - name: authorization
+              mountPath: /var/run/lapilli/hooks/authorization
+              readOnly: true
+            {{- end }}
+            {{- range $tool, $s := $tools }}
+            - name: {{ $tool }}
+              mountPath: {{ printf "/var/run/lapilli/hooks/%s" $tool }}
+              readOnly: true
+            {{- end }}
+      volumes:
+        - name: repositories
+          configMap:
+            name: {{ $full }}-backtest-watch
+        {{- $secrets := dict "webhook" $h.webhookSecret }}
+        {{- if $h.authorizationSecret.name }}{{ $_ := set $secrets "authorization" $h.authorizationSecret }}{{ end }}
+        {{- range $tool, $s := $tools }}{{ $_ := set $secrets $tool $s }}{{ end }}
+        {{- range $vol, $s := $secrets }}
+        - name: {{ $vol }}
+          secret:
+            secretName: {{ $s.name }}
+            defaultMode: 0440
+            items:
+              - key: {{ $s.key | quote }}
+                path: {{ $s.key | quote }}
+        {{- end }}
+      {{- include "lapilli.placement" . | nindent 6 }}
+---
+# The deliveries' port, a ClusterIP: the world reaches it only through the
+# Ingress below, over TLS.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "lapilli.labels" . | nindent 4 }}
+  {{- with $h.service.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- toYaml $selector | nindent 4 }}
+  ports:
+    - name: hooks
+      port: {{ int ($h.service.port | default $h.port) }}
+      targetPort: hooks
+---
+# /wakes, which only the watch's pod reaches (the NetworkPolicy below).
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $wakes }}
+  labels:
+    {{- include "lapilli.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- toYaml $selector | nindent 4 }}
+  ports:
+    - name: wakes
+      port: {{ int $h.wakesPort }}
+      targetPort: wakes
+{{- if $h.ingress.enabled }}
+{{- $i := $h.ingress }}
+---
+# The doorbell through an ingress controller, apart from the UI, over TLS:
+# the deliveries' path, and the chat command's with a chat tool on. Never
+# /wakes.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "lapilli.labels" . | nindent 4 }}
+  {{- with $i.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- with $i.className }}
+  ingressClassName: {{ . | quote }}
+  {{- end }}
+  {{- with $i.tls }}
+  tls:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  rules:
+    {{- range ($i.hosts | default (list "")) }}
+    - http:
+        paths:
+          {{- range $path := (ternary (list "/v1/hooks" "/v1/chat/") (list "/v1/hooks") (not (empty $tools))) }}
+          - path: {{ $path }}
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ $name }}
+                port:
+                  name: hooks
+          {{- end }}
+      {{- with . }}
+      host: {{ . | quote }}
+      {{- end }}
+    {{- end }}
+{{- end }}
+---
+# In: the controller's pods to the deliveries' port, the watch's pod to
+# /wakes, and Prometheus (serve.networkPolicy.metricsFrom) to the metrics.
+# Out: nothing, not even DNS: the doorbell resolves no name and connects
+# nowhere. On a cluster whose network doesn't enforce NetworkPolicy, /wakes
+# is open in the cluster (README, Security).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "lapilli.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- toYaml $selector | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        {{- toYaml $h.from | nindent 8 }}
+      ports:
+        - port: hooks
+          protocol: TCP
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: {{ .Chart.Name }}
+              app.kubernetes.io/instance: {{ .Release.Name }}
+              app.kubernetes.io/component: backtest-watch
+      ports:
+        - port: wakes
+          protocol: TCP
+    {{- with .Values.serve.networkPolicy.metricsFrom }}
+    - from:
+        {{- toYaml . | nindent 8 }}
+      ports:
+        - port: metrics
+          protocol: TCP
+    {{- end }}
+  egress: []
+{{- end }}

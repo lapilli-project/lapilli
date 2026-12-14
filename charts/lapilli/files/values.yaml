@@ -1046,6 +1046,64 @@ serve:
         enabled: false
         dns: true
         to: []
+    # The doorbell (docs/pr-backtests.md, "Without a CI job"): lapilli hooks,
+    # a Deployment of its own that takes the code host's webhook and tells
+    # the watch which repository to list now, so that a pull request is
+    # backtested within seconds, not at the next poll. A delivery is never
+    # believed: it names a repository and nothing more, and the watch lists
+    # it as every round does. It connects to nothing (its NetworkPolicy has
+    # no egress) and holds no token of the host's. Off unless enabled, and
+    # only with serve.backtest.watch, whose host and repositories it takes.
+    # With it on, the watch's POLL is 900 (a round to catch what a delivery
+    # missed) unless serve.backtest.watch.poll says otherwise.
+    hooks:
+      enabled: false
+      # The deliveries' proof, --secret-file: GitHub's, Gitea's and
+      # Bitbucket's the webhook's secret; GitLab's the signing token (whsec_)
+      # or the secret token; Azure DevOps' USER:PASSWORD of the subscription's
+      # basic authentication. 32 bytes to 4 KiB; read for each request, so a
+      # Secret rotated in place is taken without a restart.
+      webhookSecret:
+        name: ""
+        key: secret
+      # gitea alone, optional: the webhook's Authorization header, whole,
+      # checked before the body.
+      authorizationSecret:
+        name: ""
+        key: authorization
+      port: 8085        # the container's: deliveries (and the chat command)
+      wakesPort: 8086   # the container's, and FULLNAME-backtest-wakes': GET /wakes
+      service:          # FULLNAME-backtest-hooks, always a ClusterIP: no LoadBalancer or NodePort
+        port: 8085
+        annotations: {}
+      # The doorbell is reached from outside only through an Ingress, over
+      # TLS (as serve.backtest.ingress is), whose paths are /v1/hooks and,
+      # with a chat tool on, /v1/chat/.
+      ingress:
+        enabled: false
+        className: ""
+        annotations: {}
+        hosts: []       # such as lapilli-hooks.example.com
+        tls: []         # - {secretName: lapilli-hooks-tls, hosts: [lapilli-hooks.example.com]}
+        loadBalancerEndsTLS: false
+      # Required: the ingress controller's pods (or the load balancer's
+      # addresses), as NetworkPolicy peers, let in to the deliveries' port.
+      # The watch's pod is let in to /wakes and serve.networkPolicy.metricsFrom
+      # to the metrics, whatever this says. Nothing else reaches the pod.
+      from: []
+      # The chat command, a pull request's link or a rule's name in Slack,
+      # Mattermost or Teams, answered with a link to serve's page or a wake
+      # of the repository: off for a tool until its Secret is named.
+      chat:
+        webURL: ""      # where pull requests' links point; required for gitea and azure-devops
+        rate: ""        # answers a second in all, 1 to 50; 5 when empty
+        slack:
+          signingSecret: {name: "", key: signing-secret}
+        mattermost:
+          tokenSecret: {name: "", key: token}
+        teams:
+          tokenSecret: {name: "", key: token}
+      resources: {}
   # Where people reach the UI, such as https://lapilli.example.com; what is
   # told links to it, and signIn.oidc sends people back to. Worked out from
   # ingress's first host (https when its tls names it) or httpRoute's first

@@ -55,11 +55,14 @@ and Bitbucket's reads no status. */ -}}
 {{- end }}
 {{- end }}
 {{- range $k, $v := ($w.env | default dict) }}
-{{- if or (hasPrefix "LAPILLI_" $k) (hasPrefix "WATCH_" $k) (hasPrefix "GIT_CONFIG" $k) (hasSuffix "_TOKEN_FILE" $k) (hasSuffix "_KEY_FILE" $k) (has $k (list "TMPDIR" "HOME" "WORK_DIR" "PATH" "POLL" "PARALLEL" "RENDER" "RENDER_PREPARE" "PROMTOOL")) }}
+{{- if or (hasPrefix "LAPILLI_" $k) (hasPrefix "WATCH_" $k) (hasPrefix "GIT_CONFIG" $k) (hasSuffix "_TOKEN_FILE" $k) (hasSuffix "_KEY_FILE" $k) (has $k (list "TMPDIR" "HOME" "WORK_DIR" "PATH" "POLL" "HOOKS_URL" "PARALLEL" "RENDER" "RENDER_PREPARE" "PROMTOOL")) }}
 {{- fail (printf "serve.backtest.watch.env: %s is set by the chart or not taken by the watch" $k) }}
 {{- end }}
 {{- end }}
 {{- $port := int ($b.service.port | default $b.port) }}
+{{- $hooks := $b.hooks }}
+{{- /* With the doorbell the rounds are a safety net: a quarter of an hour. */}}
+{{- $poll := $w.poll | default (ternary "900" "" $hooks.enabled) }}
 {{- $repos := dict "repositories" $w.repositories | toJson }}
 ---
 # The pull request watch (recipes/watch): no CI job needed. It lists the
@@ -158,9 +161,13 @@ spec:
             - name: {{ printf "%s_TOKEN_FILE" (get $hosts $w.host) }}
               value: {{ printf "/var/run/lapilli/host-token/%s" $w.tokenSecret.key | quote }}
             {{- end }}
-            {{- with $w.poll }}
+            {{- with $poll }}
             - name: POLL
               value: {{ . | toString | quote }}
+            {{- end }}
+            {{- if $hooks.enabled }}
+            - name: HOOKS_URL
+              value: {{ printf "http://%s-backtest-wakes.%s.svc:%d" $full .Release.Namespace (int $hooks.wakesPort) | quote }}
             {{- end }}
             {{- with $w.parallel }}
             - name: PARALLEL
@@ -235,7 +242,8 @@ spec:
 {{- end }}
 ---
 # Nothing connects to the watch; with egress.enabled it connects to DNS,
-# serve's backtest port and those in egress.to alone.
+# serve's backtest port, the doorbell's wakes port (serve.backtest.hooks) and
+# those in egress.to alone.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -269,6 +277,18 @@ spec:
       ports:
         - port: {{ int $b.port }}
           protocol: TCP
+    {{- if $hooks.enabled }}
+    # The doorbell's /wakes (serve.backtest.hooks).
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: {{ .Chart.Name }}
+              app.kubernetes.io/instance: {{ .Release.Name }}
+              app.kubernetes.io/component: backtest-hooks
+      ports:
+        - port: {{ int $hooks.wakesPort }}
+          protocol: TCP
+    {{- end }}
     {{- toYaml $e.to | nindent 4 }}
   {{- end }}
 {{- end }}
