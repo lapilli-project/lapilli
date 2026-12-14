@@ -1,10 +1,10 @@
 # Backtests no CI job starts: a pull request watched, a webhook that wakes the watch, and a chat command weighed
 
 Status: accepted (2026-12-14); steps 1 and 2 built. Steps 3 (the doorbell)
-and 4 (GitHub's merge queue) and a narrowed chat command proposed on
-2026-12-15. On 2026-12-15 the maintainer reopened question 8 and asked for
-the chat command to be built next, and decided questions 11 and 12 as
-proposed; questions 13 to 20 are open. Under [GOVERNANCE.md](../../GOVERNANCE.md) this adds a
+and 4 (GitHub's merge queue) and the narrowed chat command accepted on
+2026-12-15, as written. On 2026-12-15 the maintainer reopened question 8
+and asked for the chat command to be built next, and decided questions 11
+to 20 as proposed. Under [GOVERNANCE.md](../../GOVERNANCE.md) this adds a
 recipe that holds a code host's credentials beside `lapilli serve` and
 acts on every pull request of the repositories it is given, and, in a
 later step, a command with a port that takes input from outside (a code
@@ -2261,8 +2261,7 @@ An attacker's review of steps 1 and 2 changed these:
 Questions 1 to 10 were decided on 2026-12-14, by the maintainer, as
 proposed: the note was accepted as written. On 2026-12-15 the maintainer
 reopened question 8 and asked for the chat command to be built next, and
-decided questions 11 and 12, as proposed. Questions 13 to 20 are
-proposed.
+decided questions 11 to 20, as proposed.
 
 1. **Listing first, the webhook later as a doorbell; or the webhook
    first?** Proposed: listing first. It needs no port on the internet,
@@ -2339,10 +2338,12 @@ proposed.
     line?** Proposed: the watch's file (`--repositories FILE`), the chart
     mounting the one ConfigMap in both: the two can't drift, and the chat
     command needs the names.
+    **Decided on 2026-12-15, by the maintainer, as proposed.**
 14. **Secrets read for each request, or at start and on SIGHUP?**
     Proposed: for each request, as serve reads a plain token's file, so
     that a Secret rotated in place is taken at once; SIGHUP re-reads the
     repositories' file, for which the chart restarts the pod anyway.
+    **Decided on 2026-12-15, by the maintainer, as proposed.**
 15. **A token on `/wakes`?** Proposed: none. The NetworkPolicy, always
     rendered with the doorbell, keeps it to the watch's pod. Where the
     network doesn't enforce it, someone else in the cluster could delay
@@ -2350,32 +2351,38 @@ proposed.
     delivery, and the README says so; a token would be one more Secret,
     shared by two pods, for that. Outside the chart, `--wakes-listen`
     listens on loopback unless told otherwise.
+    **Decided on 2026-12-15, by the maintainer, as proposed.**
 16. **`QUEUES` a repository, none by default?** Proposed: yes. A
     repository without it is asked nothing more, and the token gets no more
     permission; one with it gets its groups backtested, and the token
     `merge_queues: read`.
+    **Decided on 2026-12-15, by the maintainer, as proposed.**
 17. **A fork's pull request in a merge group.** Proposed: backtested, as
     the group is a branch of the repository, made once someone who may
     merge queued the pull request: as rule 3 takes a branch a maintainer
     pushed, and as the CI recipe runs it. The other answer, never, would
     hold every group behind a fork's until the queue's timeout.
+    **Decided on 2026-12-15, by the maintainer, as proposed.**
 18. **No store of delivery ids.** The accepted text kept GitHub's
     `X-GitHub-Delivery` for an hour, 4,096 at most. Proposed: no store. The
     watch takes a repository's wakes at most once in 10 seconds, so a
     delivery replayed or redelivered does what any does, and a store would
     bound nothing more. GitLab's signing timestamp is still held to 5
     minutes.
+    **Decided on 2026-12-15, by the maintainer, as proposed.**
 19. **A fork's delivery dropped by the doorbell.** Proposed: yes, where the
     payload says the head's repository (GitHub and GitLab; Gitea, Forgejo
     and Bitbucket to confirm), the field read only to drop: otherwise
     anyone who may open a pull request on a public repository could have
     the watch list it every 10 seconds.
+    **Decided on 2026-12-15, by the maintainer, as proposed.**
 20. **The doorbell only behind an Ingress.** Proposed: its Service a
     ClusterIP, reached from outside only through an Ingress with TLS (or a
     load balancer in front of it that ends TLS), as its NetworkPolicy's
     `from` names the controller's pods; no LoadBalancer or NodePort Service
     of its own, which `serve.backtest.service` offers the backtest port,
     until someone needs one.
+    **Decided on 2026-12-15, by the maintainer, as proposed.**
 
 
 ## Sources
