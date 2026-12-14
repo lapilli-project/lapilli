@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"lapilli.dev/internal/incident"
@@ -595,19 +596,22 @@ func TestStatuspageRecipePublicReachOpen(t *testing.T) {
 	public := func(recent int, last string) string {
 		return `{"page": {"id": "abc"}, "incidents": ` + strings.TrimSuffix(statusPage(0, recent), "]") + "," + last + "]}"
 	}
-	var body string
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, body) }))
+	// The handler reads it on its own goroutine while the test sets it
+	// between runs, with nothing in between that orders them.
+	var body atomic.Value
+	body.Store("")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, body.Load()) }))
 	defer srv.Close()
 	run := func(env ...string) (string, string, error) {
 		return tryRecipe("sh", "statuspage.sh", append([]string{"STATUSPAGE_PUBLIC_URL=" + srv.URL, "SINCE=2026-10-01"}, env...)...)
 	}
-	body = public(49, open)
+	body.Store(public(49, open))
 	out, said, err := run()
 	if err == nil || out != "" || !strings.Contains(said, "don't reach back to SINCE") {
 		t.Errorf("an open one of 2025: %v, wrote %d bytes, said %q", err, len(out), said)
 	}
 	// One with its postmortem written is resolved.
-	body = public(49, postmortem)
+	body.Store(public(49, postmortem))
 	if out, said, err = run(); err != nil || len(loadIncidents(t, out)) != 49 {
 		t.Errorf("a postmortem before SINCE: %v, said %q", err, said)
 	}
@@ -653,11 +657,14 @@ func TestStatuspageRecipeShortPages(t *testing.T) {
 func TestStatuspageRecipePublicPageID(t *testing.T) {
 	parallel(t)
 	needTools(t)
-	var body string
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, body) }))
+	// The handler reads it on its own goroutine while the test sets it
+	// between runs, with nothing in between that orders them.
+	var body atomic.Value
+	body.Store("")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, body.Load()) }))
 	defer srv.Close()
 	for _, page := range []string{``, `"page": {"id": "a/b"},`, `"page": {"id": 7},`, `"page": "secret-in-answer",`, `"page": {"id": "` + strings.Repeat("a", 25) + `"},`} {
-		body = `{` + page + `"incidents": ` + statusPage(0, 1) + `}`
+		body.Store(`{` + page + `"incidents": ` + statusPage(0, 1) + `}`)
 		out, said, err := tryRecipe("sh", "statuspage.sh", "STATUSPAGE_PUBLIC_URL="+srv.URL)
 		if err == nil || out != "" || !strings.Contains(said, "names no page id") || strings.Contains(said, "secret-in-answer") {
 			t.Errorf("%s: %v, wrote %q, said %q", page, err, out, said)
