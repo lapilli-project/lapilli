@@ -76,8 +76,8 @@ for t in "$SINCE" "${UNTIL:-$SINCE}"; do
 done
 max=${MAX_PAGES:-1000}
 case $max in
-  '' | *[!0-9]*)
-    say "MAX_PAGES is a number of pages, not $max"
+  '' | *[!0-9]* | 0* | ???????????????????*)
+    say "MAX_PAGES is a number of pages, from 1, of at most 18 digits, not $max"
     exit 1
     ;;
 esac

@@ -143,8 +143,8 @@ case $urgency in
 esac
 max=${MAX_PAGES:-1000}
 case $max in
-  '' | *[!0-9]*)
-    printf '%s: MAX_PAGES is a number of pages, not %s\n' "pagerduty.sh" "$max" >&2
+  '' | *[!0-9]* | 0* | ???????????????????*)
+    printf '%s: MAX_PAGES is a number of pages, from 1, of at most 18 digits, not %s\n' "pagerduty.sh" "$max" >&2
     exit 1
     ;;
 esac

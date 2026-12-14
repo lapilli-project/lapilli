@@ -329,10 +329,16 @@ data:
     lapilli_token=$(secret_line LAPILLI_TOKEN_FILE "$LAPILLI_TOKEN_FILE")
     close=${CLOSE_ISSUES:-false}
     max_issues=${MAX_ISSUES:-50}
-    max_pages=${MAX_PAGES:-20}
     sync_days=${SYNC_DAYS:-30}
     number MAX_ISSUES "$max_issues"
+    max_pages=${MAX_PAGES:-20}
     number MAX_PAGES "$max_pages"
+    case $max_pages in
+      0* | ???????????????????*)
+        say "MAX_PAGES is a number of pages, from 1, of at most 18 digits, not $max_pages"
+        exit 1
+        ;;
+    esac
     max_bytes=${MAX_BYTES:-268435456}
     case $max_bytes in
       0* | *[!0-9]* | ???????????????????*)

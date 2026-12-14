@@ -87,7 +87,7 @@ esac
 [ -n "$proto" ] || die "$setting is not https (PLAIN_HTTP=true takes plain http, to any host)"
 max=${MAX_PAGES:-1000}
 case $max in
-  '' | *[!0-9]*) die "MAX_PAGES is a number of pages, not $max" ;;
+  '' | *[!0-9]* | 0* | ???????????????????*) die "MAX_PAGES is a number of pages, from 1, of at most 18 digits, not $max" ;;
 esac
 # The pages together are read whole by jq at the end.
 max_bytes=${MAX_BYTES:-268435456}

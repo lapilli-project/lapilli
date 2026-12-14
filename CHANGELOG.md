@@ -294,7 +294,10 @@
   recipes' reading of Lapilli's tasks (from 0.22.0) wrote every page to disk
   and then read it whole into memory, as many as `MAX_PAGES` pages of them.
   They now stop, writing nothing, past `MAX_BYTES` in all (256 MiB; a
-  tracker recipe's, in each listing of tasks).
+  tracker recipe's, in each listing of tasks). A `MAX_PAGES` too large for
+  the shell to compare was taken as no page cap: each recipe that reads it
+  now takes a number from 1, of at most 18 digits, and refuses the rest, and
+  `MAX_BYTES` likewise.
 - **A PromQL rule with many narrow ranges took time and memory growing with
   the cube of their number** (affected: 0.70.0 through 0.76.1; `lapilli
   verdict` and `lapilli serve`, saying what firings with no record were). The

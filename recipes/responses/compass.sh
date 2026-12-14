@@ -114,8 +114,8 @@ token=$(secret COMPASS_TOKEN_FILE "$COMPASS_TOKEN_FILE")
 auth=$(printf '%s:%s' "$COMPASS_EMAIL" "$token" | base64 | tr -d '\n')
 max=${MAX_PAGES:-1000}
 case $max in
-  '' | *[!0-9]*)
-    printf '%s: MAX_PAGES is a number of pages, not %s\n' "compass.sh" "$max" >&2
+  '' | *[!0-9]* | 0* | ???????????????????*)
+    printf '%s: MAX_PAGES is a number of pages, from 1, of at most 18 digits, not %s\n' "compass.sh" "$max" >&2
     exit 1
     ;;
 esac
