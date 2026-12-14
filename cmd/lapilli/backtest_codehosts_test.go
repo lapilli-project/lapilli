@@ -866,3 +866,23 @@ func TestBacktestRecipeCodeHostSettings(t *testing.T) {
 		}
 	}
 }
+
+// What RENDER runs, the pull request's own commands, is given neither
+// host's token file.
+func TestBacktestRecipeCodeHostRenderNoToken(t *testing.T) {
+	parallel(t)
+	needRecipeTools(t)
+	prom := promStandIn(t)
+	_, dc, _, _, _ := dcRun(t)
+	_, gerrit, _, _ := gerritRun(t)
+	for name, rr := range map[string]*recipeRun{"BITBUCKET_DC": dc, "GERRIT": gerrit} {
+		seen := filepath.Join(t.TempDir(), "seen")
+		out, err := rr.run([]string{"PATHS=", "RENDER=printf '%s' \"${" + name + "_TOKEN_FILE:-none}\" >" + seen + "; cat alerts/shop.yaml"}, "--prometheus", prom.URL)
+		if err != nil {
+			t.Fatalf("%s: %v\n%s", name, err, out)
+		}
+		if got, err := os.ReadFile(seen); err != nil || string(got) != "none" {
+			t.Errorf("%s: RENDER saw %q (%v)\n%s", name, got, err, out)
+		}
+	}
+}
