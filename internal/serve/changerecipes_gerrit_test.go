@@ -33,8 +33,15 @@ type gerritChange struct {
 	id, sha string
 	owner   int // its owner's account: 0 the recipe's own
 	status  string
+	// later are the patch sets after the recipe's first.
+	later []gerritPatch
 	// noPrefix leaves Gerrit's )]}' line out.
 	noPrefix bool
+}
+
+type gerritPatch struct {
+	kind     string
+	uploader int // 0 the recipe's own account
 }
 
 const gerritMe = 42
@@ -94,7 +101,12 @@ func (g *gerritChange) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			"owner": map[string]any{"_account_id": cmp.Or(g.owner, gerritMe)}, "current_revision": g.sha,
 			"revisions": map[string]any{g.sha: map[string]any{"_number": 1, "ref": "refs/changes/07/7/1"}}})
 	case r.Method == http.MethodGet && path == change+"7":
-		reply(map[string]any{"_number": 7, "status": cmp.Or(g.status, "NEW")})
+		revisions, current := map[string]any{}, ""
+		for i, p := range append([]gerritPatch{{kind: "REWORK"}}, g.later...) {
+			current = strconv.Itoa(i + 1)
+			revisions[current] = map[string]any{"_number": i + 1, "kind": p.kind, "uploader": map[string]any{"_account_id": cmp.Or(p.uploader, gerritMe)}}
+		}
+		reply(map[string]any{"_number": 7, "status": cmp.Or(g.status, "NEW"), "current_revision": current, "revisions": revisions})
 	default:
 		g.t.Errorf("gerrit: %s %s", r.Method, r.URL)
 		http.NotFound(w, r)
@@ -298,6 +310,43 @@ func TestChangeRecipeGerritNeverPushesOver(t *testing.T) {
 			}
 			if got := g.refs(t); got != "" {
 				t.Errorf("pushed: %q", got)
+			}
+		})
+	}
+}
+
+// A change merged with code another account uploaded is not the proposal
+// merged: Lapilli is told it failed. A patch set that changes no code, as a
+// submit that rebases adds under the submitter, is no other's code.
+func TestChangeRecipeGerritMergedAnothers(t *testing.T) {
+	parallel(t)
+	for _, c := range []struct {
+		name  string
+		later []gerritPatch
+		want  string
+	}{
+		{"another's patch set", []gerritPatch{{kind: "REWORK", uploader: 7}}, ledger.StateFailed},
+		{"another's, rebased since", []gerritPatch{{kind: "REWORK", uploader: 7}, {kind: "TRIVIAL_REBASE"}}, ledger.StateFailed},
+		{"a kind unsaid", []gerritPatch{{uploader: 7}}, ledger.StateFailed},
+		{"rebased on submit", []gerritPatch{{kind: "TRIVIAL_REBASE", uploader: 7}}, ledger.StateMerged},
+		{"picked on submit", []gerritPatch{{kind: "TRIVIAL_REBASE_WITH_MESSAGE_UPDATE", uploader: 7}, {kind: "NO_CODE_CHANGE", uploader: 7}, {kind: "NO_CHANGE", uploader: 7}}, ledger.StateMerged},
+		{"the account's own", []gerritPatch{{kind: "REWORK"}}, ledger.StateMerged},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s, id := approvedChange(t)
+			g := newGerritSetup(t, s, map[string]string{"alerts/shop.yaml": ruleFile})
+			if out, err := g.run(t); err != nil {
+				t.Fatalf("%v\n%s", err, out)
+			}
+			g.host.mu.Lock()
+			g.host.status, g.host.later = "MERGED", c.later
+			g.host.mu.Unlock()
+			if out, err := g.run(t); err != nil {
+				t.Fatalf("%v\n%s", err, out)
+			}
+			p := state(t, s, id)
+			if p.State != c.want || c.want == ledger.StateFailed && !strings.Contains(p.Reason, "another account uploaded") {
+				t.Errorf("%s %q", p.State, p.Reason)
 			}
 		})
 	}

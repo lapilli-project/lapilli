@@ -201,6 +201,13 @@ is followed by its number).
 - `CLONE` is the project over git, such as
   `https://review.example.com/a/team-a/alerts`, with the account's HTTP
   token as git's password, as the CI gives git its credentials.
+- **Who else may add a patch set.** By default Gerrit lets any registered
+  user upload one to any change, Lapilli's included. Make *Add Patch Set*
+  on `refs/for/refs/heads/BASE` exclusive, granted to the account and to
+  whoever may amend its changes (a change's owner may always). A change
+  merged with a patch set of code another account uploaded is told to
+  Lapilli as failed, not merged: patch sets that change no code, as a submit
+  that rebases or cherry-picks adds, aren't counted.
 - The account needs Read, and Push on `refs/for/refs/heads/BASE`.
 - Submit it as any change of the project: a submit requirement on a label
   of the backtest's ([recipes/backtest](../backtest/README.md#gerrit))

@@ -13,7 +13,8 @@
 #                  itself can be on B, which a fork can't push to
 #   create_pr B J  opens a pull request from branch B into $BASE, J a file
 #                  holding {title, body}, and writes its link
-#   pr_state N     writes open, merged or closed for pull request N
+#   pr_state N     writes open, merged or closed for pull request N; status 3
+#                  with a reason written instead, to tell Lapilli it failed
 #
 # A host that takes a change as a commit pushed for review, not a pull
 # request from a branch (Gerrit), defines these too, and needs no find_pr
@@ -775,6 +776,18 @@ footer() {
   ! command -v change_footer >/dev/null 2>&1 || change_footer "$branch" >>"$tmp/msg"
 }
 
+# became TELL N: what became of pull request N, into st. One the host says
+# failed (status 3, with why) is told Lapilli, and st left empty.
+became() {
+  of=0
+  st=$(pr_state "$2") || of=$?
+  case $of in
+    0) return 0 ;;
+    3) "$1" "$id" "$(printf '%s' "$st" | head -c 500 | jq -Rsc '{state: "failed", reason: .}')"; st=; return 0 ;;
+  esac
+  return 1
+}
+
 # offer TELL WRITTEN: a host with push_change takes the change committed
 # itself; TELL (tell or tell_draft) says what became of it.
 offer() {
@@ -1151,7 +1164,7 @@ main() {
         link=$(jq -r '.link // ""' "$tmp/one")
         num=${link##*/}
         case $num in *[!0-9]* | '') say "change $id: its link doesn't end in a pull request's number"; failed=1; continue ;; esac
-        st=$(pr_state "$num") || { failed=1; continue; }
+        became tell "$num" || { failed=1; continue; }
         case $st in
           merged) tell "$id" '{"state":"merged"}' ;;
           closed) tell "$id" '{"state":"closed"}' ;;
@@ -1267,7 +1280,7 @@ drafts() {
         link=$(jq -r '.link // ""' "$tmp/one")
         num=${link##*/}
         case $num in *[!0-9]* | '') say "draft $id: its link doesn't end in a pull request's number"; failed=1; continue ;; esac
-        st=$(pr_state "$num") || { failed=1; continue; }
+        became tell_draft "$num" || { failed=1; continue; }
         case $st in
           merged) tell_draft "$id" '{"state":"merged"}' ;;
           closed) tell_draft "$id" '{"state":"closed"}' ;;

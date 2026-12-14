@@ -732,6 +732,17 @@ works, and the README says it. The flow, beside `lib.sh`'s:
    documented** on the pages read (the e2e reads it back).
 4. `pr_state N`: `NEW` open, `MERGED` merged, `ABANDONED` closed.
 
+   **As built, after review**: `MERGED` is told as merged only when every
+   patch set that changes code is the account's (`uploader`, and `kind`, of
+   [RevisionInfo](https://gerrit-review.googlesource.com/Documentation/rest-api-changes.html#revision-info));
+   otherwise the proposal failed. Gerrit's default *Add Patch Set* for
+   Registered Users lets anyone upload to Lapilli's change (the README says
+   to make it exclusive). The current revision's uploader alone would not
+   do: a submit type that rebases or cherry-picks adds a patch set under the
+   submitter's name, and one rebase after another's patch set would hide it.
+   `lib.sh`'s `pr_state` takes status 3 with a reason for this, as
+   `push_change` does.
+
 This needs one hook in `recipes/changes/lib.sh`, a small separate change:
 where a host script defines `push_change BRANCH`, `lib.sh` adds the
 footer that host writes (`change_footer`) to the commit message, and asks

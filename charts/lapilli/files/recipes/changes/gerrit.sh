@@ -156,10 +156,33 @@ push_change() {
   take_change
 }
 
+# A change merged is the proposal merged only when no one else's code is in
+# it: Gerrit lets any registered user add a patch set, by default. Every
+# patch set that changes code is to be the account's; the kinds that change
+# none are left out, as a submit that rebases adds one under the submitter's
+# name.
 pr_state() {
-  got=$(gerrit "changes/$project~$1")
+  got=$(gerrit "changes/$project~$1?o=ALL_REVISIONS&o=DETAILED_ACCOUNTS")
   case $got in 2??) ;; *) say "Gerrit didn't give change $1 ($got)"; return 1 ;; esac
-  jq -er 'if .status == "MERGED" then "merged" elif .status == "ABANDONED" then "closed" elif .status == "NEW" then "open" else false end' "$out"
+  cp "$out" "$tmp/asked"
+  became=$(jq -er 'if .status == "MERGED" then "merged" elif .status == "ABANDONED" then "closed" elif .status == "NEW" then "open" else false end' "$tmp/asked") || return 1
+  if [ "$became" = merged ]; then
+    got=$(gerrit accounts/self)
+    case $got in 2??) ;; *) say "Gerrit didn't say who the token is ($got): $(shown "$out")"; return 1 ;; esac
+    self=$(jq -r '._account_id // empty | numbers' "$out") || return 1
+    [ -n "$self" ] || { say "Gerrit didn't say who the token is"; return 1; }
+    others=$(jq -er --arg me "$self" '[.revisions | if . == {} then error("none") else .[] end
+      | select((.kind // "") as $k | ["TRIVIAL_REBASE", "TRIVIAL_REBASE_WITH_MESSAGE_UPDATE", "NO_CODE_CHANGE", "NO_CHANGE"] | index($k) | not)
+      | select((.uploader._account_id | tostring) != $me)] | length' "$tmp/asked") || {
+      say "Gerrit didn't give change $1's patch sets"
+      return 1
+    }
+    if [ "$others" != 0 ]; then
+      printf 'change %s was merged with a patch set another account uploaded, so what was merged may not be what was approved: check the change on Gerrit' "$1"
+      return 3
+    fi
+  fi
+  printf '%s\n' "$became"
 }
 
 # shellcheck source=lib.sh
