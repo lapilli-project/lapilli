@@ -226,11 +226,11 @@ func TestPreflightGrafanaSearches(t *testing.T) {
 	defer srv.Close()
 	token := write(t, "token", "glsa_viewer\n")
 	args := []string{"--grafana", srv.URL, "--grafana-token-file", token, "--prometheus", srv.URL + "/prom", "--queries"}
-	rep, _, out := pfReport(t, args...)
-	if strings.Contains(out, "searches") && strings.Contains(out, "with --grafana-searches") || g.searches != 0 || g.asked("GET /api/access-control/user/permissions") {
+	_, _, out := pfReport(t, args...)
+	if strings.Contains(out, "lapilli verdict searches") || g.searches != 0 || g.asked("GET /api/access-control/user/permissions") {
 		t.Errorf("without the flag: %d searches\n%s", g.searches, out)
 	}
-	rep, _, out = pfReport(t, append(slices.Clone(args), "--grafana-searches", "100000", "--grafana-searches-per-rule", "100000")...)
+	rep, _, out := pfReport(t, append(slices.Clone(args), "--grafana-searches", "100000", "--grafana-searches-per-rule", "100000")...)
 	items := pfItems(rep)
 	if why, _ := items["rules.replayable"]["why"].(string); !strings.Contains(why, "lapilli verdict searches 1 rule on Elasticsearch and OpenSearch") || !strings.Contains(why, "Errors logged (") {
 		t.Errorf("replayable: %v", items["rules.replayable"])
