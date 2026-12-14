@@ -222,6 +222,18 @@ With `--backtest-listen` alone:
 repository, a branch or a rule. What the backtests ask of the history is
 in the `lapilli_serve_history_*` counters too.
 
+## The doorbell
+
+`lapilli hooks` (not serve), on `--metrics-listen`:
+
+| Metric | Type | Labels | What it counts |
+|---|---|---|---|
+| `lapilli_hooks_deliveries_total` | counter | `result` | Deliveries, by what was done with each: `taken` (a wake kept), `ignored` (verified, but of a kind, a repository or a fork not taken), `refused` (not verified), `too_large` or `busy` |
+| `lapilli_hooks_wakes_waiting` | gauge | | Repositories waiting for the watch to ask |
+| `lapilli_hooks_wakes_asked_total` | counter | | Times the watch asked `GET /wakes` |
+| `lapilli_hooks_chat_answers_total` | counter | `tool`, `answer` | The chat command's answers: `tool` is `slack`, `mattermost` or `teams`, `answer` is `wake`, `rule`, `search`, `help` or `busy` |
+| `lapilli_hooks_chat_refused_total` | counter | `tool` | Chat requests not verified |
+
 ## Firings copied in
 
 With `--firings-token-file`, or once firings have been copied in from a
