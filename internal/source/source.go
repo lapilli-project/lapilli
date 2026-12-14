@@ -528,7 +528,7 @@ var longerFors = verdict.ForSteps
 // shortest that would have caught every incident the rule caught, firing at
 // most half as often. A rule whose condition counts events is never given
 // one as long as the range it counts them over, or longer: one event alone
-// could never fire it then (rules.Rule.EventWindow). A name shared by several
+// could never fire it then (rules.Rule.OneEventHolds). A name shared by several
 // rules has no one "for" to change, and is passed over. A period with no
 // record has no noisy rule, and nothing suggested. excuse, when not nil, says which firings that
 // caught nothing a quiet window excuses, as the ledger does. Up to parallel
@@ -571,9 +571,9 @@ func Suggest(ctx context.Context, h replay.History, rs []rules.Rule, rep *verdic
 			continue
 		}
 		var fors []time.Duration
-		w, counts := rs[i].EventWindow()
+		one, counts := rs[i].OneEventHolds()
 		for _, d := range longerFors {
-			if d > rs[i].For && !(counts && d >= w) {
+			if d > rs[i].For && !(counts && d >= one.Longest) {
 				fors = append(fors, d)
 			}
 		}

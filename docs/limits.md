@@ -35,6 +35,21 @@
   ruler's group runs a fraction of a
   second past a second, which the replay evaluates on: a log line written in
   that fraction is counted an evaluation later.
+- What a rule's condition doesn't settle is left unsaid rather than guessed
+  ([how-it-judges.md](how-it-judges.md)). A comparison inside a function or
+  an aggregation (`sum((x > 1))`, `abs(x > 1)`) is read only as part of a
+  value, as a function can make one series of several; and, in Grafana math,
+  one that is added to, divided into or multiplied by another value
+  (`($A > 1) + 1`, `($A > 1) * $B`), which no longer holds where the
+  comparison does, or scaled twice (`(($A > 1) * 2) * 3`), as two numbers can
+  come to 0 where one can't. Of a value beside bounds under `or` with `on` or
+  `ignoring`, nothing is said of the firings, as taking it out could let
+  through labels the rule never had. A `for` is not said to be one that one
+  event can't outlast through a `max_over_time` or `avg_over_time` of
+  unwrapped values, or classic conditions joined by `or`, or through a classic
+  condition whose reducer counts points or takes a difference, or whose query
+  is an instant and a range query at once: what such a condition reads then
+  isn't known.
 - A rule whose `for` got longer between two versions (`--rules FILE@TIME`,
   rules from git) keeps a firing alert firing: Prometheus 3.17 puts it back
   to pending when it loads the longer `for`, until it has been active that

@@ -273,8 +273,8 @@ func checkOne(r rules.Rule, o Options, sevs map[string]*sevCount, dups []string)
 	}
 	// A condition that counts events, whose for one event can't outlast:
 	// it fires only on events that keep coming for all of its for.
-	if w, ok := r.ForOutlasts(); ok {
-		add(ForOutlasts, fmt.Sprintf("for %s ≥ %s", promDuration(r.For), promDuration(w)))
+	if h, ok := r.ForOutlasts(); ok {
+		add(ForOutlasts, fmt.Sprintf("for %s ≥ %s", promDuration(r.For), promDuration(h.Longest)))
 	}
 	var seen map[string]bool
 	fired := false

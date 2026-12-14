@@ -328,8 +328,8 @@ func outlastOf(r rules.Rule, ev evidence) *verdict.Outlast {
 	}
 	want := r
 	want.For = f
-	if w, ok := want.ForOutlasts(); ok {
-		return &verdict.Outlast{For: f, Window: w}
+	if h, ok := want.ForOutlasts(); ok {
+		return &verdict.Outlast{For: f, Window: h.Longest, Query: h.Queried}
 	}
 	return nil
 }
@@ -760,8 +760,8 @@ func (s *Server) backtestAgainOf(ctx context.Context, id int64, by string, agent
 	}
 	again.EarlierLost = earlierLost(ev)
 	if p.Kind == ledger.KindFor {
-		if w, ok := want.ForOutlasts(); ok {
-			again.Outlasts = &verdict.Outlast{For: want.For, Window: w}
+		if h, ok := want.ForOutlasts(); ok {
+			again.Outlasts = &verdict.Outlast{For: want.For, Window: h.Longest, Query: h.Queried}
 		}
 	}
 	raw, err := json.Marshal(again)

@@ -2,6 +2,7 @@ package sse
 
 import (
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -63,6 +64,8 @@ func format(b *strings.Builder, e Expr, outer int) {
 		}
 	case forced:
 		format(b, x.e, outer)
+	case onNumbers:
+		format(b, x.e, outer)
 	default:
 		b.WriteString("?")
 	}
@@ -87,95 +90,327 @@ type Cmp struct {
 }
 
 // Comparisons are the comparisons of an expression with a number that
-// decide a condition, in order: the condition's own, when it is one, or,
-// of a condition joining others with && and ||, each one's, and so on
-// down. A comparison under ! or inside arithmetic isn't one: it decides
-// the other way round, or not alone.
+// decide a condition: the condition's own, when it is one, or, of a
+// condition joining others with && and ||, each one's, and so on down, those
+// under !, and those a number scales (inside), too. A comparison under ! is
+// given as what it holds by: !($A > 1) is $A <= 1, exactly, NaN and no
+// value among them (unary and apply leave both as they are). The ones
+// reached by && and || alone come first, in order, as they were counted
+// before the others were read, then the others.
 func Comparisons(e Expr) []Cmp {
 	var out []Cmp
-	walkCmp(e, func(c Cmp, _ []bool) { out = append(out, c) })
+	for _, l := range leaves(e) {
+		out = append(out, l.Cmp)
+	}
 	return out
+}
+
+// A leaf is a comparison of a condition: what it holds by, the way to its
+// node (the steps through unary, call and binary nodes), whether it is under
+// an odd number of !, and the operator its node writes.
+type leaf struct {
+	Cmp
+	path []step
+	neg  bool
+	op   string
+}
+
+// step goes from a node to one of its children: a binary's left or right,
+// or a unary's or a call's only one.
+type step byte
+
+const (
+	left step = iota
+	right
+	only
+)
+
+// negated is the comparison that holds exactly where op doesn't: > and <=,
+// >= and <. A NaN or no value gives NaN or none both ways.
+var negated = map[string]string{">": "<=", "<=": ">", ">=": "<", "<": ">="}
+
+// inside is the child of a node that is zero exactly where the node is, and
+// NaN or none where it is: -x, abs(x), x times a number that is finite and
+// not zero, or over one. ok is false for any other node.
+func inside(e Expr) (child Expr, s step, ok bool) {
+	switch x := e.(type) {
+	case onNumbers:
+		return x.e, only, true
+	case unaryOp:
+		if x.op == "-" {
+			return x.e, only, true
+		}
+	case call:
+		if x.name == "abs" {
+			return x.arg, only, true
+		}
+	case binary:
+		switch x.op {
+		case "*":
+			if scales(x.r) && !scaled(x.l) {
+				return x.l, left, true
+			}
+			if scales(x.l) && !scaled(x.r) {
+				return x.r, right, true
+			}
+		case "/":
+			if scales(x.r) && !scaled(x.l) {
+				return x.l, left, true
+			}
+		}
+	}
+	return nil, 0, false
+}
+
+// scaled reports whether a node is already a scaling, under -x and abs(x)
+// or not. A scaling of one isn't walked through: two can come to 0 where
+// what they scale isn't (1e-200 twice is under the smallest float).
+func scaled(e Expr) bool {
+	for {
+		switch x := e.(type) {
+		case onNumbers:
+			e = x.e
+		case unaryOp:
+			if x.op != "-" {
+				return false
+			}
+			e = x.e
+		case call:
+			if x.name != "abs" {
+				return false
+			}
+			e = x.arg
+		case binary:
+			return x.op == "*" && (scales(x.l) || scales(x.r)) || x.op == "/" && scales(x.r)
+		default:
+			return false
+		}
+	}
+}
+
+// scales is a number, or its negation, finite and not zero.
+func scales(e Expr) bool {
+	if u, ok := e.(unaryOp); ok && u.op == "-" {
+		e = u.e
+	}
+	n, ok := e.(number)
+	v := float64(n)
+	return ok && v != 0 && !math.IsNaN(v) && !math.IsInf(v, 0)
+}
+
+// leaves are a condition's comparisons, those reached by && and || alone
+// first.
+func leaves(e Expr) []leaf {
+	var first, rest []leaf
+	var walk func(e Expr, path []step, neg, plain bool)
+	walk = func(e Expr, path []step, neg, plain bool) {
+		down := func(s step) []step { return append(path[:len(path):len(path)], s) }
+		if v, op, n, ok := Compared(e); ok {
+			l := leaf{Cmp{v, op, n}, path, neg, op}
+			if neg {
+				l.Op = negated[op]
+			}
+			if plain {
+				first = append(first, l)
+			} else {
+				rest = append(rest, l)
+			}
+			return
+		}
+		if b, ok := e.(binary); ok && (b.op == "&&" || b.op == "||") {
+			walk(b.l, down(left), neg, plain)
+			walk(b.r, down(right), neg, plain)
+			return
+		}
+		if u, ok := e.(unaryOp); ok && u.op == "!" {
+			walk(u.e, down(only), !neg, false)
+			return
+		}
+		if c, s, ok := inside(e); ok {
+			walk(c, down(s), neg, false)
+		}
+	}
+	walk(e, nil, false, true)
+	return append(first, rest...)
 }
 
 // Decided reports whether a condition holds, for each series, only where
 // its comparisons (Comparisons) let it: a comparison; of && one side so at
-// least, as the other only holds it back; of || both, as either holds it.
-// Each comparison set to hold less then makes a condition that holds
-// nowhere the condition doesn't, and where it does, holds by a comparison
-// that held so. A value that isn't a comparison, under || or alone,
-// decides it whatever the numbers, and so does any other operator, ! too.
+// least, as the other only holds it back; of || both, as either holds it;
+// under !, the other way round (!(a && b) holds by !a or by !b); -x, abs(x)
+// and x times or over a number, as x. Each comparison set to hold less then
+// makes a condition that holds nowhere the condition doesn't, and where it
+// does, holds by a comparison that held so. A value that isn't a
+// comparison, under || or alone, decides it whatever the numbers, and so
+// does any other operator.
 func Decided(e Expr) bool {
-	if _, _, _, ok := Compared(e); ok {
-		return true
-	}
-	b, ok := e.(binary)
-	switch {
-	case !ok:
-		return false
-	case b.op == "&&":
-		return Decided(b.l) || Decided(b.r)
-	case b.op == "||":
-		return Decided(b.l) && Decided(b.r)
-	}
-	return false
+	_, stood, ok := Narrowed(e)
+	return ok && len(stood) == 0
 }
 
-// walkCmp calls f with each comparison Comparisons finds, and the way to
-// it: false for the left of each && or || on the way, true for the right.
-func walkCmp(e Expr, f func(Cmp, []bool)) {
-	var walk func(e Expr, path []bool)
-	walk = func(e Expr, path []bool) {
-		if v, op, n, ok := Compared(e); ok {
-			f(Cmp{v, op, n}, path)
-			return
-		}
-		if b, ok := e.(binary); ok && (b.op == "&&" || b.op == "||") {
-			walk(b.l, append(path[:len(path):len(path)], false))
-			walk(b.r, append(path[:len(path):len(path)], true))
+// Narrowed is the condition as it holds by its comparisons alone, for a
+// replay to tell which firings held by them: a value beside them under ||
+// (under !, under &&) is made never to hold, each comparison holds only
+// where its value is a number (of NaN a comparison gives NaN, which Grafana
+// fires on), ! is pushed down to the comparisons, and a scaling is left out.
+// It holds nowhere the condition doesn't. stood are the comparisons, by
+// their place in Comparisons, a value made never to hold can stand in for:
+// those under an || one side of which holds with no comparison holding. ok
+// is false when no comparison of it holds it.
+func Narrowed(e Expr) (out Expr, stood []int, ok bool) {
+	var sides [][]step
+	out, _, ok = narrowed(e, false, nil, &sides)
+	if ok {
+		for i, l := range leaves(e) {
+			if slices.ContainsFunc(sides, func(p []step) bool { return len(l.path) >= len(p) && slices.Equal(l.path[:len(p)], p) }) {
+				stood = append(stood, i)
+			}
 		}
 	}
-	walk(e, nil)
+	return out, stood, ok
 }
 
-// at replaces the comparison at the end of path with what with makes of
-// it.
-func at(e Expr, path []bool, with func(Expr) Expr) Expr {
+// narrowed is Narrowed of the node at path, under an odd number of ! when
+// neg: free is that it can hold with no comparison holding, and sides gets
+// the paths of those a value stands in for.
+func narrowed(e Expr, neg bool, path []step, sides *[][]step) (out Expr, free, ok bool) {
+	down := func(s step) []step { return append(path[:len(path):len(path)], s) }
+	// never is a value made never to hold, keeping its series and its none.
+	never := func() Expr { return binary{op: "&&", l: number(0), r: e} }
+	// as is a value as it holds, not decided by a comparison.
+	as := func() Expr {
+		if neg {
+			return unaryOp{op: "!", e: e}
+		}
+		return e
+	}
+	if v, op, n, ok := Compared(e); ok {
+		if neg {
+			op = negated[op]
+		}
+		return onNumbers{Compare(v, op, n)}, false, true
+	}
+	if b, ok := e.(binary); ok && (b.op == "&&" || b.op == "||") {
+		op := b.op
+		if neg {
+			op = map[string]string{"&&": "||", "||": "&&"}[op]
+		}
+		l, lf, lok := narrowed(b.l, neg, down(left), sides)
+		r, rf, rok := narrowed(b.r, neg, down(right), sides)
+		if !lok && !rok {
+			return never(), true, false
+		}
+		free := lf && rf
+		if op == "||" {
+			if free = lf || rf; free {
+				if lok {
+					*sides = append(*sides, down(left))
+				}
+				if rok {
+					*sides = append(*sides, down(right))
+				}
+			}
+		}
+		for _, side := range []struct {
+			to *Expr
+			ok bool
+			of Expr
+		}{{&l, lok, b.l}, {&r, rok, b.r}} {
+			if side.ok {
+				continue
+			}
+			v := side.of
+			if neg {
+				v = unaryOp{op: "!", e: v}
+			}
+			if op == "||" {
+				v = binary{op: "&&", l: number(0), r: v}
+			}
+			*side.to = v
+		}
+		return binary{op: op, l: l, r: r}, free, true
+	}
+	if u, ok := e.(unaryOp); ok && u.op == "!" {
+		out, free, ok := narrowed(u.e, !neg, down(only), sides)
+		if !ok {
+			return as(), true, false
+		}
+		return out, free, true
+	}
+	if c, s, ok := inside(e); ok {
+		out, free, ok := narrowed(c, neg, down(s), sides)
+		if !ok {
+			return as(), true, false
+		}
+		return out, free, true
+	}
+	return as(), true, false
+}
+
+// Whole reports whether a condition is one comparison, under ! or scaled or
+// not.
+func Whole(e Expr) bool {
+	for {
+		if _, _, _, ok := Compared(e); ok {
+			return true
+		}
+		if u, ok := e.(unaryOp); ok && u.op == "!" {
+			e = u.e
+			continue
+		}
+		c, _, ok := inside(e)
+		if !ok {
+			return false
+		}
+		e = c
+	}
+}
+
+// at replaces the node at the end of path with what with makes of it.
+func at(e Expr, path []step, with func(Expr) Expr) Expr {
 	if len(path) == 0 {
 		return with(e)
 	}
-	b := e.(binary)
-	if path[0] {
-		b.r = at(b.r, path[1:], with)
-	} else {
-		b.l = at(b.l, path[1:], with)
+	switch x := e.(type) {
+	case binary:
+		if path[0] == right {
+			x.r = at(x.r, path[1:], with)
+		} else {
+			x.l = at(x.l, path[1:], with)
+		}
+		return x
+	case unaryOp:
+		x.e = at(x.e, path[1:], with)
+		return x
+	case call:
+		x.arg = at(x.arg, path[1:], with)
+		return x
+	case onNumbers:
+		x.e = at(x.e, path[1:], with)
+		return x
 	}
-	return b
+	return e
 }
 
-// pathOf is the way to comparison i, as Comparisons counts them.
-func pathOf(e Expr, i int) ([]bool, Cmp, bool) {
-	n := 0
-	var found []bool
-	var cmp Cmp
-	ok := false
-	walkCmp(e, func(c Cmp, path []bool) {
-		if n == i {
-			found, cmp, ok = path, c, true
-		}
-		n++
-	})
-	return found, cmp, ok
+// leafAt is comparison i, as Comparisons counts them.
+func leafAt(e Expr, i int) (leaf, bool) {
+	ls := leaves(e)
+	if i < 0 || i >= len(ls) {
+		return leaf{}, false
+	}
+	return ls[i], true
 }
 
 // SetNumber is the expression with comparison i's number, as Comparisons
 // counts them, set to v; the expression itself when it has no comparison
-// i.
+// i. Its node keeps its own operator: under !, the number moves the way the
+// comparison Comparisons gives says.
 func SetNumber(e Expr, i int, v float64) Expr {
-	path, c, ok := pathOf(e, i)
+	l, ok := leafAt(e, i)
 	if !ok {
 		return e
 	}
-	return at(e, path, func(Expr) Expr { return Compare(c.Value, c.Op, v) })
+	return at(e, l.path, func(Expr) Expr { return Compare(l.Value, l.op, v) })
 }
 
 // Decides is an expression giving, for each series of a condition, the
@@ -185,14 +420,44 @@ func SetNumber(e Expr, i int, v float64) Expr {
 // -Inf for one below; where it holds neither way, NaN. ok is false when e
 // has no comparison i.
 func Decides(e Expr, i int) (Expr, bool) {
-	path, c, ok := pathOf(e, i)
+	l, ok := leafAt(e, i)
 	if !ok {
 		return nil, false
 	}
-	force := func(v float64) Expr {
-		return at(e, path, func(cmp Expr) Expr { return forced{cmp, v} })
+	force := func(holds float64) Expr {
+		if l.neg {
+			holds = 1 - holds
+		}
+		return at(e, l.path, func(cmp Expr) Expr { return forced{cmp, holds} })
 	}
-	return decides{yes: force(1), no: force(0), value: c.Value, above: c.Op == ">" || c.Op == ">="}, true
+	return decides{yes: force(1), no: force(0), value: l.Value, above: l.Op == ">" || l.Op == ">="}, true
+}
+
+// onNumbers is a comparison that holds only for a number: of NaN, which the
+// comparison itself gives NaN for, it gives 0; of no value, none, as the
+// comparison does.
+type onNumbers struct{ e Expr }
+
+func (o onNumbers) Refs() []string { return o.e.Refs() }
+func (o onNumbers) Eval(refs func(string) (Set, bool)) (Set, error) {
+	return o.eval(refs, NewRun(Limits{}))
+}
+func (o onNumbers) eval(refs func(string) (Set, bool), run *Run) (Set, error) {
+	in, err := o.e.eval(refs, run)
+	if err != nil {
+		return nil, err
+	}
+	if err := run.chargeStep(o, len(in)); err != nil {
+		return nil, err
+	}
+	out := make(Set, len(in))
+	for i, it := range in {
+		if math.IsNaN(it.V) && !IsNone(it.V) && it.Pts == nil {
+			it.V = 0
+		}
+		out[i] = it
+	}
+	return out, nil
 }
 
 // forced is a comparison that gives v for each series it compares,
