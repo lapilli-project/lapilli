@@ -264,7 +264,10 @@ pack takes some hundred bytes an object. Each process of a fetch is held to
 start). Set the container's memory limit above it. And whatever stops the
 watch while it fetches, the container running out of memory among them, the
 head it was fetching is left when the watch starts again, as one that
-doesn't fit, so that it can't stop the watch twice. A head that doesn't fit
+doesn't fit, so that it can't stop the watch twice. The clone's repacking
+(`git gc`) is held to the same bounds, on one thread; a watch stopped while it
+repacked removes the clone when it starts, and fetches it again, and no head
+is left for it. A head that doesn't fit
 while a run of its repository reads the clone is fetched again once none is
 busy.
 

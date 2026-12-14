@@ -1137,9 +1137,10 @@ func TestWatchBranchNameUnderAnother(t *testing.T) {
 	}
 }
 
-// gitShim puts a git before the real one that notes each fetch, its bound
-// on memory and its refspecs, and, while the file kill is there, kills the
-// process whose id is in pid as the fetch starts.
+// gitShim puts a git before the real one that notes each fetch and gc, its
+// bounds on memory and on a file, and its arguments, and, while the file
+// kill (a fetch) or kill-gc is there, kills the process whose id is in pid as
+// it starts.
 func gitShim(t *testing.T, w *watchSetup) (log, kill, pid string) {
 	t.Helper()
 	real, err := exec.LookPath("git")
@@ -1147,16 +1148,79 @@ func gitShim(t *testing.T, w *watchSetup) (log, kill, pid string) {
 		t.Skip("no git")
 	}
 	dir := t.TempDir()
-	log, kill, pid = filepath.Join(dir, "fetches"), filepath.Join(dir, "kill"), filepath.Join(dir, "pid")
-	os.WriteFile(filepath.Join(dir, "git"), []byte("#!/bin/sh\ncase \" $* \" in *' fetch '*)\n  echo \"$(ulimit -v) $*\" >>'"+log+"'\n"+
-		"  if [ -e '"+kill+"' ]; then rm '"+kill+"'; while [ ! -s '"+pid+"' ]; do sleep 0.05; done; kill -9 \"$(cat '"+pid+"')\"; exit 1; fi ;;\n"+
-		"esac\nexec '"+real+"' \"$@\"\n"), 0o700)
+	log, kill, pid = filepath.Join(dir, "calls"), filepath.Join(dir, "kill"), filepath.Join(dir, "pid")
+	die := func(file string) string {
+		return "if [ -e '" + file + "' ]; then rm '" + file + "'; while [ ! -s '" + pid + "' ]; do sleep 0.05; done; kill -9 \"$(cat '" + pid + "')\"; exit 1; fi"
+	}
+	note := "printf '%s\\n' \"$(ulimit -v) $(ulimit -f) $*\" >>'" + log + "'"
+	os.WriteFile(filepath.Join(dir, "git"), []byte("#!/bin/sh\ncase \" $* \" in\n*' fetch '*) "+note+"; "+die(kill)+" ;;\n"+
+		"*' gc '*) "+note+"; "+die(kill+"-gc")+" ;;\nesac\nexec '"+real+"' \"$@\"\n"), 0o700)
 	for i, kv := range w.env {
 		if p, ok := strings.CutPrefix(kv, "PATH="); ok {
 			w.env[i] = "PATH=" + dir + string(os.PathListSeparator) + p
 		}
 	}
 	return log, kill, pid
+}
+
+// pushHead makes a commit over the pull request's and has the host list it as
+// pull request 7's head.
+func pushHead(w *watchSetup) string {
+	w.repo.git("checkout", "--quiet", "-B", "next", "pr")
+	w.repo.write(map[string]string{"alerts/shop.yaml": shopRules("3h")})
+	w.repo.git("commit", "--quiet", "-am", "next")
+	next := w.repo.git("rev-parse", "HEAD")
+	w.git.publish(w.repo, "o/r.git", next+":refs/pull/7/head")
+	w.host.set(func() { w.host.pulls[0].head = next })
+	return next
+}
+
+// The clone's repacking is bounded as a fetch is, and runs in the
+// foreground.
+func TestWatchGCBounded(t *testing.T) {
+	parallel(t)
+	w := newWatchSetup(t)
+	log, _, _ := gitShim(t, w)
+	w.run()
+	pushHead(w)
+	out := w.run()
+	b, _ := os.ReadFile(log)
+	var gc string
+	for _, l := range strings.Split(string(b), "\n") {
+		if strings.Contains(l, " gc ") {
+			gc = l
+		}
+	}
+	f := strings.Fields(gc)
+	if len(f) < 2 || f[1] == "unlimited" {
+		t.Fatalf("gc's file bound: %q\n%s", gc, out)
+	}
+	for _, want := range []string{"pack.threads=1", "pack.windowMemory=", "gc.autoDetach=false"} {
+		if !strings.Contains(gc, want) {
+			t.Errorf("gc without %s: %q", want, gc)
+		}
+	}
+}
+
+// A watch killed while it repacked a clone removes the clone when it starts,
+// and parks no head for it.
+func TestWatchKilledWhileRepacking(t *testing.T) {
+	parallel(t)
+	w := newWatchSetup(t)
+	_, kill, pidFile := gitShim(t, w)
+	w.run()
+	next := pushHead(w)
+	os.WriteFile(kill+"-gc", nil, 0o600)
+	cmd, wait := w.start("github.sh")
+	os.WriteFile(pidFile, []byte(strconv.Itoa(cmd.Process.Pid)), 0o600)
+	if out, err := wait(); err == nil {
+		t.Fatalf("not killed:\n%s", out)
+	}
+	out := w.run()
+	got := w.lastStatuses()
+	if posts, _, _ := w.srv.counts(); posts != 2 || len(got) == 0 || got[len(got)-1].sha != next || !strings.Contains(out, "stopped while repacking") {
+		t.Errorf("serve was sent %d, %v\n%s", posts, got, out)
+	}
 }
 
 func fetchesOf(log, ref string) int {

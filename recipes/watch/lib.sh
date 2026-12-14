@@ -297,7 +297,7 @@ while [ "$i" -lt "$entries" ]; do
   # configuration's order or addresses having changed: then it is removed.
   identity="$(clone_url "$i") $(cat "$e/id") $(cat "$e/key")"
   if [ "$identity" != "$(cat "$e/identity" 2>/dev/null)" ]; then
-    rm -rf "$e/state" "$e/repo.git" "$e"/page* "$e/size" "$e/heads" "$e/last" "$e/fetching" "$e/list" "$e/complete" "$e/counts"
+    rm -rf "$e/state" "$e/repo.git" "$e"/page* "$e/size" "$e/heads" "$e/last" "$e/fetching" "$e/repacking" "$e/list" "$e/complete" "$e/counts"
     mkdir -p "$e/state"
     printf '%s\n' "$identity" >"$e/identity"
   fi
@@ -792,6 +792,18 @@ git_in() {
 # (fetch.unpackLimit=1), which ulimit -f holds to the room left. A clone no
 # run reads is pruned, and removed and fetched once more before a head is
 # said not to fit.
+# repack E CLONE --auto|--prune=now: git's gc of CLONE, bounded as a fetch
+# is, a file by MAX_CLONE_BYTES, and marked in E: a watch killed meanwhile
+# removes the clone when it starts, a cache that it would repack again.
+repack() {
+  : >"$1/repacking"
+  (ulimit -f "$((max_clone / block + 1))" && { [ -z "$memory_bound" ] || ulimit -v "$memory_bound"; } &&
+    git_in "$2" -c pack.threads=1 -c pack.windowMemory=64m -c pack.deltaCacheSize=64m \
+      -c core.packedGitWindowSize=32m -c core.packedGitLimit=256m \
+      -c gc.auto=6700 -c gc.autoDetach=false -c maintenance.autoDetach=false gc "$3" --quiet) >/dev/null 2>&1 || :
+  find "$2" -type f -name 'tmp_*' -exec rm -f {} + 2>/dev/null || :
+  rm -f "$1/repacking"
+}
 fetch() {
   e=$work/e$1
   clone=$e/repo.git
@@ -811,9 +823,9 @@ fetch() {
   if [ -z "$busy" ] && [ -n "$old" ]; then
     # Packed, and past half the room what nothing names is dropped at once.
     if [ "$(($(du -sk "$clone" | cut -f 1) * 2048))" -gt "$max_clone" ]; then
-      git_in "$clone" gc --prune=now --quiet >/dev/null 2>&1 || :
+      repack "$e" "$clone" --prune=now
     else
-      git_in "$clone" -c gc.auto=6700 gc --auto --quiet >/dev/null 2>&1 || :
+      repack "$e" "$clone" --auto
     fi
   fi
   while :; do
@@ -824,7 +836,10 @@ fetch() {
     full=1
     if [ "$blocks" -gt 0 ]; then
       full=
-      # The shell's own word on a signal goes where git's errors do.
+      # The head is named while it is fetched: a watch killed meanwhile, as a
+      # container out of memory is, finds the name when it starts. The
+      # shell's own word on a signal goes where git's errors do.
+      printf '%s %s %s\n' "$2" "$3" "$4" >"$e/fetching"
       if {
         (ulimit -f "$blocks" && { [ -z "$memory_bound" ] || ulimit -v "$memory_bound"; } &&
           git_in "$clone" -c pack.threads=1 -c core.packedGitWindowSize=32m -c core.packedGitLimit=256m \
@@ -837,6 +852,7 @@ fetch() {
           -e 'out of memory' -e 'cannot allocate memory' -e 'died of signal 9' "$work/git.log"; then
         full=1
       fi
+      rm -f "$e/fetching"
       find "$clone" -type f -name 'tmp_*' -exec rm -f {} + 2>/dev/null || :
       [ "$rc" != 0 ] || [ "$(($(du -sk "$clone" | cut -f 1) * 1024))" -le "$max_clone" ] || full=1
     fi
@@ -902,12 +918,8 @@ start() {
       return 0
     fi
   fi
-  # Named while it is fetched: a watch killed meanwhile, as a container out
-  # of memory is, finds the name when it starts.
-  printf '%s %s %s\n' "$2" "$3" "$4" >"$e/fetching"
   got=0
   fetch "$1" "$2" "$3" "$4" "$6" || got=$?
-  rm -f "$e/fetching"
   if [ "$got" = 2 ]; then
     # Kept with this head's state, the bounds it didn't fit in.
     put_state "$f" big "$tries" "$max_clone:$max_memory"
@@ -1060,6 +1072,11 @@ fill() {
 i=0
 while [ "$i" -lt "$entries" ]; do
   e=$work/e$i
+  if [ -f "$e/repacking" ]; then
+    say "repository $(cat "$e/id"): the watch was stopped while repacking its clone, out of memory or killed: the clone is removed, to be fetched again"
+    rm -rf "$e/repo.git"
+    rm -f "$e/repacking"
+  fi
   if [ -f "$e/fetching" ]; then
     read -r number head base <"$e/fetching" || :
     say "repository $(cat "$e/id"): pull request $number at $head: the watch was stopped while fetching it, out of memory or killed: left until a new push, or more room"
