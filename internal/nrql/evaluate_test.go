@@ -163,3 +163,24 @@ func TestOperators(t *testing.T) {
 		}
 	}
 }
+
+// A signal whose loss falls before the period's end is lost though its data
+// came back in a window not yet evaluated then: the loss was timed from the
+// data before it.
+func TestEvaluateLossNearTheEnd(t *testing.T) {
+	c := cond(func(c *Condition) {
+		c.Delay, c.Expiration, c.OpenOnExpiration = 2*time.Minute, 10*time.Minute, true
+	})
+	// Data at 00:00, and at 00:58, known at 01:01, past a period ending at
+	// 01:00.
+	for signalled, want := range map[string]string{
+		"l" + strings.Repeat(".", 57) + "l": "11-!",
+		"l":                                 "11-!",
+		// Back before it was lost: not lost.
+		strings.Repeat(".", 50) + "l" + strings.Repeat(".", 7) + "l": "",
+	} {
+		if got := minutes(Evaluate(c, signal(signalled), t0, t0.Add(time.Hour))); got != want {
+			t.Errorf("%s: %q, want %q", signalled, got, want)
+		}
+	}
+}

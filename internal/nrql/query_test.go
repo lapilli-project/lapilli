@@ -120,24 +120,23 @@ func wellFormed(t *testing.T, q string) {
 	if got := join(ts); got != q {
 		t.Fatalf("%q reads as %q: a comment or a space was in it", q, got)
 	}
-	var words []string
-	for _, x := range ts {
-		words = append(words, x.s)
+	// Token by token: a string may hold spaces and any word.
+	at := -1
+	for i, x := range ts {
+		if x.kind == word && x.s == "SINCE" {
+			at = i
+		}
 	}
-	s := " " + strings.Join(words, " ")
-	at := strings.LastIndex(s, " SINCE ")
 	if at < 0 {
 		t.Fatalf("%q: no SINCE", q)
 	}
-	tail := strings.Fields(s[at:])
-	if len(tail) < 9 || tail[0] != "SINCE" || tail[2] != "UNTIL" || tail[4] != "TIMESERIES" || tail[7] != "LIMIT" || tail[8] != "MAX" {
-		t.Fatalf("%q: Lapilli's clauses aren't last: %v", q, tail)
+	tail := ts[at:]
+	if len(tail) < 9 || tail[2].s != "UNTIL" || tail[4].s != "TIMESERIES" || tail[7].s != "LIMIT" || tail[8].s != "MAX" {
+		t.Fatalf("%q: Lapilli's clauses aren't last", q)
 	}
 	for _, x := range tail[9:] {
-		switch {
-		case x == "EXTRAPOLATE", x == "WITH", x == "TIMEZONE", x == "RAW", strings.HasPrefix(x, "'"):
-		default:
-			t.Fatalf("%q: %s after Lapilli's clauses", q, x)
+		if x.kind != text && x.s != "EXTRAPOLATE" && x.s != "WITH" && x.s != "TIMEZONE" && x.s != "RAW" {
+			t.Fatalf("%q: %s after Lapilli's clauses", q, x.s)
 		}
 	}
 }
@@ -149,6 +148,7 @@ func FuzzNRQL(f *testing.F) {
 	f.Add("SELECT count(*) FROM T WHERE a = 'x' --'\nSINCE 1 day ago")
 	f.Add("SELECT a-/**/-1 FROM T")
 	f.Add("SELECT count(*) FROM T WHERE `a--b` = '/*' // '")
+	f.Add("SELECT()FROM 0 WITH TIMEZONE' 0'")
 	f.Fuzz(func(t *testing.T, s string) {
 		q, err := Parse(s)
 		if err != nil {
@@ -157,4 +157,24 @@ func FuzzNRQL(f *testing.F) {
 		since := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 		wellFormed(t, q.History(since, since.Add(time.Hour), time.Minute))
 	})
+}
+
+// A word with a letter or digit outside ASCII isn't read: lower-cased, "ſINCE"
+// and "SıNCE" aren't the clauses New Relic may take them for, and would be
+// sent ahead of Lapilli's.
+func TestParseNonASCIIWords(t *testing.T) {
+	for _, q := range []string{
+		"SELECT count(*) FROM T WHERE x = 1 \u017fINCE 1 day ago",
+		"SELECT count(*) FROM T WHERE x = 1 S\u0131NCE 1 day ago",
+		"SELECT count(*) FROM T L\u0131M\u0131T 1",
+		"SELECT count(*) FROM T WHERE x\u0661 = 1",
+	} {
+		if _, err := Parse(q); err == nil || !strings.Contains(err.Error(), "which Lapilli doesn't read") {
+			t.Errorf("%q: %v", q, err)
+		}
+	}
+	// In a string and in backticks, any letter is.
+	if _, err := Parse("SELECT count(*) FROM T WHERE `\uc774\ub984` = '\u017f' FACET `\u0131`"); err != nil {
+		t.Error(err)
+	}
 }

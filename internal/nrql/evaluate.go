@@ -20,9 +20,18 @@ type Incident struct {
 	Lost       bool
 }
 
-// evaluation is where one signal stands.
-type evaluation struct {
+// Evaluator works out the incidents one signal (one facet's values) would
+// have had under a condition, from its windows that had data, given one at a
+// time in order: a window is kept no longer than the next one is taken.
+type Evaluator struct {
 	c *Condition
+	// asked is where the data read starts, to where the period ends.
+	asked, to time.Time
+	// prev is the last window evaluated, seen how many were; unknown is the
+	// start of the first one not yet known at to, zero while all are.
+	prev    Window
+	seen    int
+	unknown time.Time
 	// breaching is how many windows in a row breached, while none is open;
 	// clean how many didn't, while one is, the first of them at recovery.
 	breaching, clean int
@@ -33,69 +42,90 @@ type evaluation struct {
 	out      []Incident
 }
 
-// Evaluate works out the incidents one signal (one facet's values) would
-// have had under c, from its windows that had data, in order, up to to.
-// asked is where the data read starts: a signal whose first window is well
-// after it is a new one, which the evaluation delay holds off.
+// NewEvaluator evaluates a signal under c up to to. asked is where the data
+// read starts: a signal whose first window is well after it is a new one,
+// which the evaluation delay holds off.
+func NewEvaluator(c *Condition, asked, to time.Time) *Evaluator {
+	return &Evaluator{c: c, asked: asked, to: to}
+}
+
+// Evaluate is an Evaluator given all of a signal's windows at once.
+func Evaluate(c *Condition, windows []Window, asked, to time.Time) []Incident {
+	e := NewEvaluator(c, asked, to)
+	for _, x := range windows {
+		e.Add(x)
+	}
+	return e.Done()
+}
+
+// Add takes the signal's next window.
 //
 // A window is evaluated once it is over and its delay, or timer, has
 // passed; an incident opens then. It closes backdated to the start of the
 // first window of its recovery, and never before it opened. A window with
 // no data isn't evaluated: under NONE it starts the threshold duration
 // over, and doesn't count towards closing.
-func Evaluate(c *Condition, windows []Window, asked, to time.Time) []Incident {
-	e := &evaluation{c: c}
+func (e *Evaluator) Add(x Window) {
+	if !e.unknown.IsZero() {
+		return
+	}
+	c, w := e.c, e.c.Window
 	keep := c.keep()
-	w := c.Window
-	var prev Window
-	var prevEnd time.Time
-	for i, x := range windows {
-		start := time.Unix(x.Start, 0).UTC()
-		known := start.Add(w + c.lag())
-		if known.After(to) {
-			break
+	start := time.Unix(x.Start, 0).UTC()
+	known := start.Add(w + c.lag())
+	if known.After(e.to) {
+		e.unknown = start
+		return
+	}
+	prevEnd := time.Unix(e.prev.Start, 0).UTC().Add(w)
+	switch {
+	case e.seen == 0:
+		if c.EvaluationDelay > 0 && start.Sub(e.asked) > keep {
+			e.openFrom = start.Add(c.EvaluationDelay)
 		}
+	case start.After(prevEnd):
+		gap := start.Sub(prevEnd)
 		switch {
-		case i == 0:
-			if c.EvaluationDelay > 0 && start.Sub(asked) > keep {
+		case c.Expiration > 0 && gap > c.Expiration:
+			e.lose(prevEnd.Add(c.Expiration))
+		case c.Fill != FillNone && gap <= keep:
+			// A gap is filled only once a later point came: what it
+			// opens, it opens then.
+			v := c.FillValue
+			if c.Fill == FillLast {
+				v = e.prev.Value
+			}
+			for s := prevEnd; s.Before(start); s = s.Add(w) {
+				e.window(s, v, known)
+			}
+		default:
+			e.breaching, e.clean = 0, 0
+		}
+		if gap > keep {
+			e.breaching, e.clean = 0, 0
+			if c.EvaluationDelay > 0 {
 				e.openFrom = start.Add(c.EvaluationDelay)
 			}
-		case start.After(prevEnd):
-			gap := start.Sub(prevEnd)
-			switch {
-			case c.Expiration > 0 && gap > c.Expiration:
-				e.lose(prevEnd.Add(c.Expiration))
-			case c.Fill != FillNone && gap <= keep:
-				// A gap is filled only once a later point came: what it
-				// opens, it opens then.
-				v := c.FillValue
-				if c.Fill == FillLast {
-					v = prev.Value
-				}
-				for s := prevEnd; s.Before(start); s = s.Add(w) {
-					e.window(s, v, known)
-				}
-			default:
-				e.breaching, e.clean = 0, 0
-			}
-			if gap > keep {
-				e.breaching, e.clean = 0, 0
-				if c.EvaluationDelay > 0 {
-					e.openFrom = start.Add(c.EvaluationDelay)
-				}
-			}
 		}
-		e.window(start, x.Value, known)
-		prev, prevEnd = x, start.Add(w)
 	}
-	// Silence to the end of what was read, from the last data there is.
-	if c.Expiration > 0 && len(windows) > 0 {
-		last := time.Unix(windows[len(windows)-1].Start, 0).UTC().Add(w)
-		if at := last.Add(c.Expiration); !at.After(to) {
+	e.window(start, x.Value, known)
+	e.prev = x
+	e.seen++
+}
+
+// Done are the signal's incidents, those open at to with no End.
+func (e *Evaluator) Done() []Incident {
+	c := e.c
+	// Silence after the last window evaluated, until to, or until data came
+	// back in one not yet known then.
+	if c.Expiration > 0 && e.seen > 0 {
+		last := time.Unix(e.prev.Start, 0).UTC().Add(c.Window)
+		at := last.Add(c.Expiration)
+		if !at.After(e.to) && (e.unknown.IsZero() || e.unknown.Sub(last) > c.Expiration) {
 			e.lose(at)
 		}
 	}
-	e.limit(to)
+	e.limit(e.to)
 	for _, open := range []*Incident{e.open, e.lost} {
 		if open != nil {
 			e.out = append(e.out, *open)
@@ -107,7 +137,7 @@ func Evaluate(c *Condition, windows []Window, asked, to time.Time) []Incident {
 
 // limit closes what has been open as long as the time limit allows, as of
 // at.
-func (e *evaluation) limit(at time.Time) {
+func (e *Evaluator) limit(at time.Time) {
 	l := e.c.TimeLimit
 	if l <= 0 {
 		return
@@ -122,7 +152,7 @@ func (e *evaluation) limit(at time.Time) {
 
 // close ends the open incident at end, never before it opened, and starts
 // the evaluation over.
-func (e *evaluation) close(end time.Time) {
+func (e *Evaluator) close(end time.Time) {
 	if end.Before(e.open.Start) {
 		end = e.open.Start
 	}
@@ -133,7 +163,7 @@ func (e *evaluation) close(end time.Time) {
 
 // lose is the signal lost at at: what it had open closes, then an incident
 // opens, as the condition says.
-func (e *evaluation) lose(at time.Time) {
+func (e *Evaluator) lose(at time.Time) {
 	e.limit(at)
 	if e.open != nil && e.c.CloseOnExpiration {
 		e.close(at)
@@ -145,7 +175,7 @@ func (e *evaluation) lose(at time.Time) {
 }
 
 // found ends an incident for loss of signal at at.
-func (e *evaluation) found(at time.Time) {
+func (e *Evaluator) found(at time.Time) {
 	if e.lost == nil {
 		return
 	}
@@ -158,7 +188,7 @@ func (e *evaluation) found(at time.Time) {
 }
 
 // window evaluates one window, from start, of value v, known at known.
-func (e *evaluation) window(start time.Time, v float64, known time.Time) {
+func (e *Evaluator) window(start time.Time, v float64, known time.Time) {
 	e.limit(known)
 	if e.lost != nil {
 		e.found(start.Add(e.c.Window))

@@ -129,6 +129,12 @@ func lex(q string) ([]token, error) {
 				r, _ := utf8.DecodeRuneInString(rest)
 				return nil, fmt.Errorf("its query has %q, which Lapilli doesn't read", r)
 			}
+			// A letter or a digit outside ASCII may fold to one inside it
+			// ("ſINCE"), and the clauses are told apart in ASCII.
+			if i := strings.IndexFunc(rest[:j], func(r rune) bool { return r >= utf8.RuneSelf }); i >= 0 {
+				r, _ := utf8.DecodeRuneInString(rest[i:])
+				return nil, fmt.Errorf("its query has %q outside a string or backticks, which Lapilli doesn't read", r)
+			}
 			add(word, rest[:j])
 			i += j
 		}
