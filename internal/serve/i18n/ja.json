@@ -4307,5 +4307,15 @@
  "? NOT JUDGED": "? 判定なし",
  "Firings: %d; %d caught something, %d caught nothing, %d not judged; precision %s. The span before: %d; %d, %d, %d; %s.": "発火 %d 件: 検知あり %d 件、検知なし %d 件、判定なし %d 件、適合率 %s。前の期間: %d 件、検知あり %d 件、検知なし %d 件、判定なし %d 件、%s。",
  "%s (1 firing, %d caught nothing, %d not judged)": "%s（発火 1 件、検知なし %d 件、判定なし %d 件）",
- "%s (%d firings, %d caught nothing, %d not judged)": "%s（発火 %d 件、検知なし %d 件、判定なし %d 件）"
+ "%s (%d firings, %d caught nothing, %d not judged)": "%s（発火 %d 件、検知なし %d 件、判定なし %d 件）",
+ "Written to %s, at %s.": "%s の %s に書き込みました。",
+ "The template that reads it: %s, line %d.": "この値を読むテンプレート: %s、%d 行目。",
+ "No values file set the key before.": "これまでどの values ファイルにもなかったキーです。",
+ "It changes the rule in other environments that read the file too.": "同じファイルを読むほかの環境でもルールが変わります。",
+  "written says the file, as a path of the repository, and the key or place in it, such as alerts.checkout.for": "written にはリポジトリ内のファイルパスと、その中のキーまたは位置（例: alerts.checkout.for）を指定してください",
+  "written's template is a path of the repository, its line a number": "written の template はリポジトリ内のパス、line は数値です",
+  "written's shared names 20 environments at most": "written の shared に指定できる環境は 20 個までです",
+  "written's shared names environments by their number": "written の shared には環境を番号で指定してください",
+  "written is said of a for or a threshold of a rule rendered from a template": "written は、テンプレートから生成されたルールの for かしきい値にのみ指定できます",
+  "written is said with opened": "written は opened と一緒に指定してください"
 }

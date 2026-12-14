@@ -1,12 +1,12 @@
 # Changing rules that are rendered
 
-Status: proposed. The third kind of place a change is written by
-[changes.md](changes.md)'s git path: where the rule isn't written as it is
-read, but rendered, by Helm (and later Kustomize), from a template and
+Status: built (steps 1 and 2), accepted 2026-12-14. The third kind of place a change is written
+by [changes.md](changes.md)'s git path: where the rule isn't written as it
+is read, but rendered, by Helm (and later Kustomize), from a template and
 values. Under [GOVERNANCE.md](../../GOVERNANCE.md) a change to what a
 recipe may write is designed first; with one maintainer it may be merged
-before its week is out, and this note will say so. Its open questions are
-at the end.
+before its week is out. The maintainer answered its questions on
+2026-12-14 ([Decided](#decided)).
 
 ## Why
 
@@ -128,14 +128,221 @@ and then the pull request lists each.
   kind, a file not in `RENDER_VALUES`), and fuzzing the template block
   reader.
 
-## Questions for the maintainer
+## How it is put together
 
-1. **Template text.** Should the recipe ever edit a template's text, when
-   only one environment renders it (`RENDER_1` alone, the chart in the
-   same repository)? Proposed: no, in the first step; the page says where.
-2. **Adding a key.** When no values file sets the key the template reads
-   (the chart's `default` is used), should the recipe add it to the last
-   file of `RENDER_VALUES`? Proposed: yes, behind `RENDER_VALUES_ADD=true`,
-   off by default, since adding a key is a new override a reviewer may not
-   expect.
-3. **Kustomize** in the first step, or after Helm is used?
+**Which proposals.** Those on the git path alone: a rule Lapilli read as a
+document (rendered output given to `--rules`, a directory of
+PrometheusRules, a rule file), whose document is no file of the repository.
+A rule read from a server's API (`--loaded-rules`) has no document and is
+for a person, as before.
+
+**What the changes API carries.** A change ready for a pull request that
+sets a `for` or a threshold carries `rendered`:
+
+```json
+{"group": "checkout", "name": "HighErrors", "before_hash": "9f2c…",
+ "after_hash": "41aa…", "field": "for", "value": "15m"}
+```
+
+(`field` is `for` or `threshold`; a threshold has `bound` too, which of the
+condition's numbers it is.) The recipe finds the rule in its render by
+`before_hash`, which covers the rule's group, name, labels, expression and
+durations. Every other kind of change, an undo and a Loki or Grafana rule
+carry none. The recipe says where it wrote with
+`{"state": "opened", "link": …, "written": {"file": …, "key": …,
+"template": …, "line": …, "added": false, "shared": […]}}`, kept in the
+proposal's evidence.
+
+**Which part is in the shell, and which in `lapilli`.** The recipe
+(`recipes/changes/lib.sh`) does git, runs `RENDER`, holds the file to the
+rules every change is held to (tracked, mode 100644, `*.yml` or `*.yaml`,
+under `RULES_PATHS`, never what a CI system runs, and named in
+`RENDER_VALUES`), and opens the pull request. Everything that reads YAML is
+`lapilli`'s, so the shell reads none:
+
+- `lapilli rendered plan --input FILE`: finds the rule in each render,
+  traces its field to the template and the values key, and picks the values
+  file.
+- `lapilli edit-values --kind duration|number [--add] FILE KEY VALUE`: sets
+  one key of one YAML file in place, by the same editing serve does on rule
+  files. It refuses a value that isn't of the kind.
+- `lapilli rendered check --input FILE`: holds the render with the edit
+  against the render without it.
+
+The recipe's image needs `lapilli` and `helm` (or `kubectl` or
+`kustomize`). The environments are
+`RENDER` with `RENDER_VALUES`, or `RENDER_1`, `RENDER_VALUES_1` and on.
+The values files must be under `RULES_PATHS` too: the recipe writes nowhere
+else.
+
+A refusal exits 3 with its reason, which the recipe tells Lapilli. A
+`RENDER` or `RENDER_PREPARE` that fails tells Lapilli nothing: the run
+fails, and the next tries again.
+
+A rule read with `--loaded-rules` has no document and never reaches the
+recipe, though the server's API is one of the places a rendered rule is read
+from ([Why](#why)); changing that would give such a proposal a path it
+hasn't had, and isn't part of this.
+
+**The template block.** Read from the template's text, never worked out:
+the lines indented under `- alert: NAME`, the name written there as it is,
+once in the file. A field's value is traced when it is one `{{ .Values.a.b }}`
+(or `$.Values`), with `| default LITERAL`, `| quote` or `| squote`, and
+quotes around it. A key with a hyphen needs `index`, which isn't traced. In
+`expr`, each such reference stands where its number would, and the
+comparison the proposal changes says which. A template of a subchart
+(`CHART/charts/SUB/…`), a chart whose name two charts of the repository
+have, or output without Helm's `# Source:` comment isn't traced.
+
+**The check.** Each environment is rendered before and after. Every
+document is compared as YAML reads it, a ConfigMap's rule files too:
+exactly the `for` or the `expr` of the rule may differ, and the rule must
+hash as Lapilli wrote it. So a chart that renders a number another way than
+Lapilli wrote it (`1000000` as `1e+06`) is refused rather than left to read
+as `amended`. A render that differs from run to run (a generated secret, a
+timestamp in a value) is refused too, naming the document, never its
+values.
+
+**What is run.** `RENDER` and `RENDER_PREPARE` run in a clone of `BASE` of
+their own, without the recipe's tokens in their environment, as the
+backtest recipe runs them, and nothing Lapilli sends is in the command or
+its environment.
+
+## Step 2: Kustomize
+
+`kustomize build` (or `kubectl kustomize`) says nothing of where a line of
+its output came from, and a field may be set by a resource, then by one
+patch after another: strategic merge patches (which replace a
+PrometheusRule's whole `rules` list, as a custom resource has no merge key)
+and JSON 6902 patches (`op`, `path`, `value`), each a file or written inside
+`kustomization.yaml`. Working out which one wins would be Lapilli's own copy
+of Kustomize, which would be wrong in some way. So it isn't worked out: the
+places that could set the field are tried, and Kustomize says which one
+does.
+
+```sh
+RENDER='kubectl kustomize overlays/prod'
+RENDER_PATCHES='overlays/prod/alerts-patch.yaml base/rules.yaml'
+RULES_PATHS='overlays base'
+```
+
+`RENDER_PATCHES` (or `RENDER_PATCHES_1` and on) names the files of the
+kustomization a change may be written to, patches and resources alike, as
+`RENDER_VALUES` does for a chart. One recipe run is for Helm or for
+Kustomize: `RENDER_VALUES` or `RENDER_PATCHES`, never both.
+
+1. `BASE` is built and the rule found in it, as for a chart.
+2. In each named file of the environments that have the rule, the places
+   that write its field are listed: the `for` (or `expr`) of a mapping with
+   `alert: NAME`, in a group of the rule's name where the mapping is in a
+   group; and the `value` of a JSON 6902 `add` or `replace` whose `path`
+   ends `/rules/N/for` (or `/expr`). A block of YAML in a string (an inline
+   patch in `kustomization.yaml`, a ConfigMap's rule file) is read the same
+   way. For a threshold, the place must hold the rule's number where the
+   proposal changes one. 20 places at most.
+3. For each place, the file is written with the new value there alone,
+   built in every environment, and held to the build without it, as step 4
+   of [What it does](#what-it-does). The file is put back.
+4. Exactly one place must pass. It is written and committed; the pull
+   request says the file and line, and shows the rule as rendered.
+
+Refused, with why on the proposal's page:
+
+- no named file writes the field, or none of the places that do changes what
+  is built (a later patch in a file not named);
+- two places each pass, so which to write isn't known;
+- the value would change another environment built, without
+  `RENDER_SHARED`; as with a chart, an environment not given as `RENDER_n`
+  isn't built, so give every one that reads a named file;
+- the rule has no `for` anywhere to change: nothing is added, so no key and
+  no patch is written that a person didn't write;
+- a ConfigMap made by `configMapGenerator`, whose name carries a hash of its
+  content: the name changes, and more than the rule differs. Its rule file
+  is a file of the repository, which the git path writes without any of
+  this when `lapilli serve` reads it;
+- anything other than a `for` or a threshold, as with a chart.
+
+## After the review
+
+A review from an attacker's side changed these before the first release:
+
+- A symbolic link in a chart or kustomization is followed by the renderer,
+  to any file the job reads, the push token's among them. A clone that holds
+  one, committed or left by `RENDER_PREPARE`, isn't rendered.
+- `RENDER` runs without git's settings and credential helpers in its
+  environment too; it can still read the job's files, which the docs say.
+- What a render prints goes to the job's log with CI commands made inert,
+  and a refusal names a document by its kind and template, not by values the
+  render holds.
+- The places tried in one file are capped and aliases refused, and a string
+  of rules that differs only as text is refused.
+
+**Rules held as data.** kube-prometheus-stack's `additionalPrometheusRulesMap`
+is written by `toYaml`, so no template line names the rule. Where the
+template writes no `- alert: NAME` (and, where it is there to read, uses
+`toYaml`), the values files are searched for mappings of that name and group
+that read as the rule renders; exactly one is written, and the render with
+it is held to the same one-field check. `customRules` is read with `dig`,
+traced as `.Values` is. A rendered `List` of `PrometheusRule`s is edited in
+its one item, so it takes the git path as a single one does.
+
+## Decided
+
+The maintainer, 2026-12-14:
+
+1. **Template text** is never edited in the first step. The proposal's page
+   says which template and line, for a person.
+2. **Adding a key** no values file sets: yes, behind
+   `RENDER_VALUES_ADD=true`, off by default, written to the last file of
+   `RENDER_VALUES`, and the pull request's body says it added a key.
+3. **Kustomize** in the same work, as a second step, after Helm works end
+   to end, designed here first.
+
+## Later: SLO specs
+
+Not built. Some rules aren't written by anyone: [Sloth](https://sloth.dev)
+and [Pyrra](https://github.com/pyrra-dev/pyrra) generate them from an SLO's
+spec.
+
+- Sloth takes a spec ([`prometheus/v1`](https://sloth.dev/specs/default/))
+  with, for each SLO, an `objective` (a percentage), the error and total
+  queries over `{{.window}}`, and `alerting` with a page and a ticket
+  alert (their labels, annotations, or `disable`). It generates recording
+  rules for each window and multiwindow, multi-burn-rate alerts
+  ([example](https://github.com/slok/sloth/blob/main/examples/_gen/getting-started.yml)):
+  the burn-rate factors (14.4, 6, 3, 1 over 30 days) and windows come from
+  the period's [window catalog](https://sloth.dev/usage/slo-period-windows/),
+  which an `AlertWindows` spec replaces as `errorBudgetPercent`,
+  `shortWindow` and `longWindow`. Its alerts have no `for`.
+- Pyrra takes a `ServiceLevelObjective` with a `target`, a `window` and an
+  indicator, and generates recording rules and four burn-rate alerts, and
+  an `absent` one. Their factors (14, 7, 2, 1), windows and `for` are
+  worked out from the SLO's window
+  ([`slo/rules.go`](https://github.com/pyrra-dev/pyrra/blob/main/slo/rules.go),
+  `Windows`); `spec.alerting` gives their names, severities and which are
+  generated
+  ([types](https://github.com/pyrra-dev/pyrra/blob/main/kubernetes/api/v1alpha1/servicelevelobjective_types.go)).
+
+A longer `for` on such a rule is the wrong place for a change. There is no
+line of a repository that is that `for`: Sloth's alerts have none, and
+Pyrra's follows from the window. A generated rule edited where it runs is
+written over at the next reconcile. And the four alerts of one SLO are one
+policy about an error budget: a `for` added to one of them changes how fast
+a burn is noticed in a way the objective doesn't say.
+
+What a proposal could mean there is a change to the spec: the objective (a
+number in one field), the SLO's window, or, in Sloth, a window catalog's
+budget percentages and windows. It would take:
+
+- reading that a rule was generated, and from which spec (Sloth's
+  `sloth_id` label; Pyrra's `slo` label and the PrometheusRule's owner);
+- running the generator the repository pins (`sloth generate`,
+  `pyrra generate`), as `RENDER` is run here, and backtesting all of an
+  SLO's alerts together as generated before and after, not one rule;
+- proposing in the spec's terms, which Lapilli has none of yet (a
+  suggestion is a `for` or a number of one rule), and saying what an
+  objective change does beside paging: it changes the error budget people
+  report on;
+- writing the spec file as a values file is written here, one field of one
+  YAML document, and checking that regenerating changes that SLO's rules
+  alone.

@@ -37,6 +37,11 @@ Usage:
                                      which --impact queries the history
                                      has the metrics of: reads, chooses
                                      nothing
+  lapilli edit-values FILE KEY VALUE set one key of a values file in place,
+                                     as the changes recipes do
+  lapilli rendered plan|check --input FILE
+                                     for the changes recipes: where a
+                                     rendered rule's value is set
   lapilli version
 
 Run "lapilli verdict -h", "lapilli serve -h", "lapilli preflight -h",
@@ -1770,4 +1775,49 @@ Usage:
 The same on your own rules, and incidents written down:
   lapilli verdict --rules alert-rules.yaml --prometheus http://prometheus:9090 \
     --incidents incidents.yaml --match service
+```
+
+## `lapilli edit-values`
+
+What it's for: [Rules rendered from a template](changing-rules.md#rules-rendered-from-a-template).
+
+```text
+lapilli edit-values sets one key of a YAML values file in place, changing
+nothing else of the file, as the changes recipes do for rules rendered from
+a template (docs/changing-rules.md).
+
+Usage:
+  lapilli edit-values [options] FILE KEY VALUE
+
+  FILE   a values file of one YAML document, not a link
+  KEY    the key, its keys separated by dots, such as alerts.checkout.for
+  VALUE  a duration such as 15m, or a number such as 0.05
+
+  --kind duration|number
+              what VALUE must be (default: either)
+  --add       add the key when the file doesn't set it
+
+It exits 3, and says why, when the value can't be written by editing the
+file: a list or a mapping there, an anchor, a merge, braces, more than one
+document, or a key it doesn't set without --add.
+```
+
+## `lapilli rendered`
+
+What it's for: [Rules rendered from a template](changing-rules.md#rules-rendered-from-a-template).
+
+```text
+lapilli rendered finds where a rendered rule's for or threshold is set in
+the values its template reads, or where Kustomize's files may set it, and
+holds a render with that value written to the one without. The changes recipes call it (docs/changing-rules.md); the
+input is a file they write.
+
+Usage:
+  lapilli rendered plan --input FILE    for Helm: which file and key to write
+  lapilli rendered places --input FILE  for Kustomize: the files with the
+                                        value written in each place that
+                                        could set it, to be built and checked
+  lapilli rendered check --input FILE   that only that value changed
+
+It prints JSON. It exits 3, and says why, when the change is for a person.
 ```

@@ -276,5 +276,24 @@
   refused.
 - A pull request is opened only for a file in the repository that is the
   document Lapilli read. A rule file mounted from a ConfigMap whose manifest
-  is what git holds, rules rendered from a chart, and rules read back from a
-  cluster get a diff for a person instead.
+  is what git holds, rules rendered from a chart without the recipe's
+  `RENDER`, and rules read back from a cluster get a diff for a person
+  instead.
+- With `RENDER`, a `for` or a threshold alone is written for a rendered rule,
+  where its template reads it as one values key (no functions, no subchart
+  templates, no `index`), and only for a rule `lapilli serve` read as a
+  document: one read with `--loaded-rules` is for a person, and an undo of
+  such a change is too.
+- With Kustomize (`RENDER_PATCHES`), a place is written only when it alone
+  changes what is built; nothing is added (no key, no patch); a rule file
+  packed by `configMapGenerator` isn't written through the render, as its
+  name hash changes; and a file with YAML aliases, or with more than 20
+  places that write the field, isn't read.
+- Only the environments the recipe is given (`RENDER`, or `RENDER_1` and on)
+  are rendered and compared. An environment you didn't give that reads the
+  same file changes too, its rule of the same name included, without being
+  seen or listed.
+- A rule held as data in values (`toYaml`) is written only when one mapping
+  reads as it renders, and only if it writes the field itself. `dig` is
+  traced only where the chart's templates are in the repository: not in a
+  chart `RENDER` pulls, or a subchart.
