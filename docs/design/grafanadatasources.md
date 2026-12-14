@@ -1,10 +1,10 @@
 # Grafana's rules on Elasticsearch and OpenSearch, replayed through Grafana's query API
 
-Status: proposed. Nothing is built. It changes how a Grafana rule whose
-condition reads an Elasticsearch or OpenSearch data source is judged:
-replayed, as a Prometheus or Loki rule is, instead of judged only from
-Grafana's alert state history ([grafanajudged.md](grafanajudged.md)). It
-is opt-in, and a rule it can't replay stays judged from that history, as
+Status: accepted (2026-12-14). Nothing is built yet. It changes how a Grafana
+rule whose condition reads an Elasticsearch or OpenSearch data source is
+judged: replayed, as a Prometheus or Loki rule is, instead of judged only
+from Grafana's alert state history ([grafanajudged.md](grafanajudged.md)).
+It is opt-in, and a rule it can't replay stays judged from that history, as
 today.
 
 What is said here of Grafana comes from its source at v13.3.3 (and v12.2.0
@@ -635,42 +635,44 @@ semantics read and a test against a real server.
 
 ## Questions
 
-1. **Opt-in, or on by default?** Proposed: opt-in (`--grafana-searches`, 0
-   by default). It changes how these rules are judged, and it puts a
-   period of searches on the user's cluster. Reconsider once users'
+Decided on 2026-12-14, each as proposed.
+
+1. **Opt-in, or on by default?** Opt-in (`--grafana-searches`, 0 by
+   default). It changes how these rules are judged, and it puts a period of
+   searches on the user's cluster. To be looked at again once users'
    `--check-replay` runs show how close the replay is.
-2. **The options' names and units.** Proposed: `--grafana-searches` for
-   the run and `--grafana-searches-per-rule` (10,080) for a rule, counted
-   in evaluations, since that is what loads the data source; requests to
-   Grafana are what `--max-rate` paces.
+2. **The options' names and units.** `--grafana-searches` for the run and
+   `--grafana-searches-per-rule` (10,080) for a rule, counted in
+   evaluations, since that is what loads the data source; requests to Grafana
+   are what `--max-rate` paces.
 3. **A rule that fails partway: replayed in part, or judged from history
-   whole?** Proposed: whole, from history. A rule replayed for some days and
-   judged from history for others mixes two kinds of firing in one row.
-4. **Mark every searched rule "replayed in part"?** Proposed: yes, always,
-   with "the index as it is now". Late documents (a shipper's lag, the
-   refresh interval) were missing when Grafana asked and are there now;
-   deleted ones (retention, deletes, a reindex) were there and aren't.
-   `--late` can't model it, since the query isn't changed.
-5. **Errors at replay time: the rule's `execErrState`, or left out?**
-   Proposed: left out, judged from history. An error now isn't one then.
-6. **Plugin versions.** The replay asks today's plugin, which Grafana
-   updates on restart and Grafana Cloud updates itself; a default
-   (the terms order, the auto interval's clamp) can change between
-   versions. Proposed: print the version asked (step 1); in `serve`, note
-   when it changed since the last round (step 2).
-7. **Check against `/api/v1/eval` at run time?** Proposed: yes, in step 2:
-   `--check-replay` asks it for a sample of evaluations (say 20 a rule)
-   and compares the condition's numbers, which costs that many more
-   searches and needs `alert.rules:read`, which Viewer has.
-8. **Cut long answers when the caps bite?** Proposed: not until users ask;
-   then an option, off by default, whose rules are marked approximate,
-   never mixed into an exact count.
-9. **SQL, ever?** Proposed: no, not by default. A query that writes, or
-   reads rows of now, can't be replayed honestly, and Lapilli can't tell
-   one that doesn't from the SQL alone.
-10. **ROADMAP and limits.** Proposed: the step 1 pull request narrows
-    ROADMAP.md's "SQL and the other data sources stay out" to name what
-    still does, and rewrites limits.md's first bullet.
+   whole?** Whole, from history. A rule replayed for some days and judged from
+   history for others would mix two kinds of firing in one row.
+4. **Mark every searched rule "replayed in part"?** Yes, always, with "the
+   index as it is now". Late documents (a shipper's lag, the refresh
+   interval) were missing when Grafana asked and are there now; deleted ones
+   (retention, deletes, a reindex) were there and aren't. `--late` can't
+   model it, since the query isn't changed.
+5. **Errors at replay time: the rule's `execErrState`, or left out?** Left
+   out, judged from history. An error now isn't one then.
+6. **Plugin versions.** The replay asks today's plugin, which Grafana updates
+   on restart and Grafana Cloud updates itself; a default (the terms order,
+   the auto interval's clamp) can change between versions. Step 1 prints the
+   version asked; `serve`, in step 2, notes when it changed since the last
+   round.
+7. **Check against `/api/v1/eval` at run time?** Yes, in step 2:
+   `--check-replay` asks it for a sample of evaluations (say 20 a rule) and
+   compares the condition's numbers, which costs that many more searches and
+   needs `alert.rules:read`, which Viewer has. Not built now, nor is `serve`.
+8. **Cut long answers when the caps bite?** Not built. Only ever as an option,
+   off by default, whose rules are marked approximate, never mixed into an
+   exact count.
+9. **SQL, ever?** No. SQL isn't replayed: a query that writes, or reads rows
+   of now, can't be replayed honestly, and Lapilli can't tell one that
+   doesn't from the SQL alone.
+10. **ROADMAP and limits.** Updated in step 1: ROADMAP.md's "SQL and the
+    other data sources stay out" names what still does, and limits.md's first
+    bullet says what is replayed.
 
 ## Sources
 
