@@ -140,6 +140,8 @@ func NewSearchRequest(q rules.Search, windows []replay.SearchWindow) (SearchRequ
 		for k, v := range q.Model {
 			m[k] = v
 		}
+		// The window is the request's alone: none the model holds goes.
+		delete(m, "timeRange")
 		m["refId"] = ref
 		m["datasource"] = map[string]any{"uid": q.UID, "type": q.Type}
 		if v, ok := m["intervalMs"].(float64); !ok || v == 0 {

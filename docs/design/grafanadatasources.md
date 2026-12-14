@@ -633,6 +633,23 @@ check below if taken.
 **Step 3**: InfluxDB and Graphite through the same path, each with its
 semantics read and a test against a real server.
 
+## As built (step 1)
+
+Where the build differs from the above, or says more:
+
+- The recorded evaluator answers of [Tests](#tests) (1) aren't taken: the
+  unit tests hold the reader to frames shaped as the source cited above
+  writes them, and `test/e2e/elasticsearch.sh` sets the replay beside what
+  a real Grafana fired. Recording them is still to do.
+- An answer is read whole, 64 MiB at most, then parsed, not as a stream.
+- Searches are made by the run's own asker, carried with the run, not
+  through the shared asker of the histories; the Grafana's pace and
+  `--parallel` hold them as they do its other requests.
+- A `timeRange` a stored model holds is not sent: the window is the
+  request's alone.
+- `lapilli preflight` says all this with `--grafana-searches` alone, so
+  nothing it says changes without the flag.
+
 ## Questions
 
 Decided on 2026-12-14, each as proposed.

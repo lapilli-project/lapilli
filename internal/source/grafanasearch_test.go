@@ -72,6 +72,13 @@ func TestSearchRequestBody(t *testing.T) {
 		t.Errorf("headers %v", req.Headers)
 	}
 
+	// A range the model holds never goes.
+	q.Model["timeRange"] = map[string]any{"from": "0", "to": "1"}
+	if held, _ := NewSearchRequest(q, windowsOf(q, 1)); strings.Contains(string(held.Body), "timeRange") {
+		t.Errorf("the model's own range goes: %s", held.Body)
+	}
+	delete(q.Model, "timeRange")
+
 	// Values the rule has are kept; the alert query's queryType moves in.
 	q.Model["intervalMs"], q.Model["maxDataPoints"], q.QueryType = 15000.0, 100.0, "lucene"
 	req, _ = NewSearchRequest(q, windowsOf(q, 1))
