@@ -670,8 +670,9 @@ Output:
                       loopback address. Not with --compare
   --grafana-searches-per-rule N
                       with --grafana-searches, leave out a rule that would ask
-                      more than N evaluations (default 10080, a week of a rule
-                      evaluated every minute), whole, never in part
+                      more than N evaluations (default 11520, eight days of a
+                      rule evaluated every minute: the default week and a day
+                      of look-back), whole, never in part
   --grafana-points=false
                       work a Grafana reduce over math or a threshold of one
                       kind's range queries (Prometheus alone, or one Loki
@@ -1453,7 +1454,7 @@ func readFlagsAs(rn *flagNames, args []string, serve func(name, val string) (boo
 			f.grafanaSearchesPerRule, err = strconv.Atoi(val)
 			f.searchesPerRuleSet = true
 			if err != nil || f.grafanaSearchesPerRule < 1 || f.grafanaSearchesPerRule > 100_000_000 {
-				return nil, fmt.Errorf("--grafana-searches-per-rule %s: want a number of evaluations from 1 to 100000000, like 10080", val)
+				return nil, fmt.Errorf("--grafana-searches-per-rule %s: want a number of evaluations from 1 to 100000000, like 11520", val)
 			}
 		case "--grafana-math-limit":
 			var n int64

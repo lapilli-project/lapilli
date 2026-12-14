@@ -17,9 +17,9 @@ import (
 // Grafana's rules on Elasticsearch and OpenSearch, replayed with
 // --grafana-searches (docs/design/grafanadatasources.md).
 
-// defaultSearchesPerRule is --grafana-searches-per-rule's default: a week of
-// a rule evaluated every minute.
-const defaultSearchesPerRule = 10_080
+// defaultSearchesPerRule is --grafana-searches-per-rule's default: eight days
+// of a rule evaluated every minute, the default week and a day of look-back.
+const defaultSearchesPerRule = 11_520
 
 // newGrafanaSearch asks --grafana's query API, each data source by a Limiter
 // of its own, within the Grafana's pace and cap; replaced in tests.

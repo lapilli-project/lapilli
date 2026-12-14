@@ -419,13 +419,13 @@ history as any Grafana rule's are.
   default, is off: those rules are judged from Grafana's alert state
   history, as before. The rules are taken in order of fewest evaluations,
   then by name, so a cap leaves out the costliest.
-- **`--grafana-searches-per-rule N`** (default 10,080, a week of a rule
-  evaluated every minute): a rule that would need more is left out whole,
+- **`--grafana-searches-per-rule N`** (default 11,520, eight days of a rule
+  evaluated every minute: the default week and a day of look-back): a rule that would need more is left out whole,
   never replayed for part of the period.
 
 A rule left out by either is judged from history, and the report says
 which and why, as a reason: "not replayed: would search Elasticsearch
-40,320 times over the period, past --grafana-searches-per-rule 10,080;
+40,320 times over the period, past --grafana-searches-per-rule 11,520;
 judged from Grafana's alert state history", or "…the run's
 --grafana-searches 20,000 was spent". Nothing else changes for a run
 without them. They are flags of `verdict` (and of `preflight`, which reads
@@ -453,8 +453,8 @@ numbers all count against `--max-samples`, as a Prometheus rule's do.
 
 The plain statement: **replaying a period costs the data source what the
 rule's own evaluations cost it over that period, once**. A week of a
-1-minute rule is 10,080 searches, the per-rule default; a run's cap is the
-user's.
+1-minute rule is some 10,100 searches, more with a long `for`, within the
+per-rule default of 11,520; a run's cap is the user's.
 
 Against documented limits:
 
@@ -680,7 +680,7 @@ Decided on 2026-12-14, each as proposed.
    searches on the user's cluster. To be looked at again once users'
    `--check-replay` runs show how close the replay is.
 2. **The options' names and units.** `--grafana-searches` for the run and
-   `--grafana-searches-per-rule` (10,080) for a rule, counted in
+   `--grafana-searches-per-rule` (10,080, raised to 11,520 when built) for a rule, counted in
    evaluations, since that is what loads the data source; requests to Grafana
    are what `--max-rate` paces.
 3. **A rule that fails partway: replayed in part, or judged from history

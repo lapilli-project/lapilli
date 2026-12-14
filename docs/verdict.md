@@ -374,8 +374,8 @@ lapilli verdict --grafana https://grafana.example.com --grafana-token-file token
 ```
 
 - `N` is the most evaluations a run asks, and
-  `--grafana-searches-per-rule` (10,080, a week of a rule evaluated every
-  minute) the most of one rule. Rules are taken with the fewest first, then
+  `--grafana-searches-per-rule` (11,520, eight days of a rule evaluated every
+  minute: the default week and a day of look-back) the most of one rule. Rules are taken with the fewest first, then
   by name; one past a cap is left out whole. On Elasticsearch behind
   Grafana 12.2 or later, several evaluations go in one request.
   `lapilli preflight --grafana-searches N` says what each rule would cost

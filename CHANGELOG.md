@@ -10,8 +10,9 @@
   Each evaluation is asked of Grafana's query API (`POST /api/ds/query`,
   with the Viewer's token `--grafana` is read with) over its own window, as
   Grafana's alert path asks it, `N` evaluations at most in a run, and
-  `--grafana-searches-per-rule` (10,080) for one rule, what is asked again or
-  to check a batch counted too. Only a data source Grafana itself says is one
+  `--grafana-searches-per-rule` (11,520, eight days of a rule evaluated every
+  minute: the default week and a day of look-back) for one rule; what is asked
+  again or to check a batch counts in the run's `N`. Only a data source Grafana itself says is one
   of the two is searched. Off by default: nothing
   changes without it. A rule it leaves out, or whose search fails, is judged
   from Grafana's alert state history, with why. A searched rule is marked

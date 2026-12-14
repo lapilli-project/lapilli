@@ -682,8 +682,9 @@ Output:
                       loopback address. Not with --compare
   --grafana-searches-per-rule N
                       with --grafana-searches, leave out a rule that would ask
-                      more than N evaluations (default 10080, a week of a rule
-                      evaluated every minute), whole, never in part
+                      more than N evaluations (default 11520, eight days of a
+                      rule evaluated every minute: the default week and a day
+                      of look-back), whole, never in part
   --grafana-points=false
                       work a Grafana reduce over math or a threshold of one
                       kind's range queries (Prometheus alone, or one Loki

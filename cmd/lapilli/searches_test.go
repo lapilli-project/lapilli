@@ -14,6 +14,9 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"lapilli.dev/internal/replay"
+	"lapilli.dev/internal/rules"
 )
 
 const searchedRules = `apiVersion: 1
@@ -364,5 +367,24 @@ func TestHostileSearchRules(t *testing.T) {
 			t.Errorf("%s: %d searches of es\n%s\n%s", name, n, out, stderr.String())
 		}
 		srv.Close()
+	}
+}
+
+// The default --grafana-searches-per-rule holds a rule evaluated every minute
+// over the default --since, its for's look-back with it.
+func TestDefaultSearchesPerRuleHoldsTheDefaultWeek(t *testing.T) {
+	f, err := parseVerdictFlags([]string{"--grafana", "https://g.example.com", "--prometheus", "http://p", "--impact", "up == 0", "--grafana-searches", "1000000"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rs, err := rules.Parse([]byte(strings.Replace(searchedRules, "for: 0s", "for: 1h", 1)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rules.Replaying{Searches: true, Kinds: map[string]string{"es": rules.KindElasticsearch}}.Apply(rs)
+	to := t0.Truncate(f.step)
+	p := replay.SearchPlans(rs, to.Add(-f.since), to, f.step, f.grafanaSearches, f.grafanaSearchesPerRule)
+	if len(p) != 1 || p[0].LeftOut != "" || p[0].Evaluations <= int(f.since/time.Minute)+60 {
+		t.Errorf("%d evaluations, left out %q", p[0].Evaluations, p[0].LeftOut)
 	}
 }
