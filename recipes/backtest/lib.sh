@@ -414,8 +414,8 @@ set -eu
 # inert.
 inert() { tr -d '\000-\010\013-\037\177' | sed 's/##\([vV][sS][oO]\)\[/##\1(/g; s/##\[/##(/g'; }
 say() { printf '%s: %s\n' "${recipe:-lib.sh}" "$(printf '%s' "$*" | tr '\n\t' '  ' | inert)" >&2; }
-# >>> the render environment: the same in recipes/backtest/lib.sh and
-# recipes/changes/lib.sh, which a test holds equal.
+# >>> the render environment: the same in recipes/backtest/lib.sh,
+# recipes/changes/lib.sh and recipes/versions/git.sh, which a test holds equal.
 # What a command of the repository's is given of the job's environment:
 # these, and what RENDER_ENV names, but for what RENDER_NEVER names.
 RENDER_KEEPS="PATH TMPDIR LANG LC_ALL LC_CTYPE TZ HTTP_PROXY HTTPS_PROXY NO_PROXY ALL_PROXY http_proxy https_proxy no_proxy all_proxy SSL_CERT_FILE SSL_CERT_DIR HELM_CACHE_HOME HELM_DATA_HOME HELM_PLUGINS"

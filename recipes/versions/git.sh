@@ -23,7 +23,14 @@
 #           older commits don't vendor: 'helm dependency build
 #           charts/monitoring' (with 'helm repo add' first for a chart
 #           repository; Chart.lock pins the versions). Its output is shown,
-#           not taken as rules. Both run with REPO the clone's full path
+#           not taken as rules. Both run with REPO the clone's full path,
+#           a HOME of their own and, of the environment, PATH, TMPDIR, the
+#           locale, proxy and CA settings and Helm's cache, data and plugin
+#           directories alone
+#   RENDER_ENV
+#           names of more environment variables RENDER and RENDER_PREPARE
+#           are given, space-separated, such as a private chart registry's
+#           login; never TOKEN_FILE
 #   UNRENDERED
 #           what to do with a commit that can't be rendered, or read: git
 #           can't read it, RENDER_PREPARE or RENDER fails, RENDER writes
@@ -74,9 +81,9 @@
 # GIT_CONFIG_GLOBAL=/dev/null: an image's own, such as one turning Git LFS
 # on, isn't taken), and the commit's .gitattributes don't change what is
 # read (export-ignore, export-subst, filters). RENDER and RENDER_PREPARE
-# run without TOKEN_FILE and with a HOME of their own, kept from one
-# commit to the next (what Helm caches there is fetched once), so a
-# chart's commands can't reach a token the clone was made with. It reads
+# are given only what RENDER's lines above say and a HOME of their own, kept
+# from one commit to the next (what Helm caches there is fetched once): not
+# the token the clone was made with, nor other credentials. It reads
 # the clone and changes nothing in it. Nothing is written to OUT until
 # every version has been: what fails leaves OUT as it was.
 #
@@ -97,6 +104,42 @@
 #   lapilli serve --rules ~/src/monitoring/alerts --rules-history /tmp/history ...
 set -eu
 say() { printf 'git.sh: %s\n' "$*" >&2; }
+# >>> the render environment: the same in recipes/backtest/lib.sh,
+# recipes/changes/lib.sh and recipes/versions/git.sh, which a test holds equal.
+# What a command of the repository's is given of the job's environment:
+# these, and what RENDER_ENV names, but for what RENDER_NEVER names.
+RENDER_KEEPS="PATH TMPDIR LANG LC_ALL LC_CTYPE TZ HTTP_PROXY HTTPS_PROXY NO_PROXY ALL_PROXY http_proxy https_proxy no_proxy all_proxy SSL_CERT_FILE SSL_CERT_DIR HELM_CACHE_HOME HELM_DATA_HOME HELM_PLUGINS"
+# render_names: RENDER_ENV holds names, which with_environment evaluates.
+render_names() {
+  set -f
+  for v in ${RENDER_ENV:-}; do
+    case $v in
+      [0-9]* | *[!A-Za-z0-9_]*) say "RENDER_ENV: want the names of environment variables, space-separated"; exit 1 ;;
+    esac
+    case " ${RENDER_NEVER:-} " in
+      *" $v "*) say "RENDER_ENV: $v is never given to RENDER: it is for the recipe's or the CI's own tokens" ;;
+    esac
+  done
+  set +f
+}
+# with_environment COMMAND ASSIGNMENT...: sh -c COMMAND, with those of the
+# job's variables and the ASSIGNMENTs, which win. Called in a subshell.
+with_environment() {
+  command_line=$1
+  shift
+  set -f
+  for v in $RENDER_KEEPS ${RENDER_ENV:-}; do
+    case " ${RENDER_NEVER:-} " in
+      *" $v "*) continue ;;
+    esac
+    eval "[ -z \"\${$v+x}\" ] || set -- \"$v=\$$v\" \"\$@\""
+  done
+  env -i "$@" sh -c "$command_line"
+}
+# <<< the render environment
+# What RENDER is never given, though RENDER_ENV names it: the file of the
+# token the clone was made with.
+RENDER_NEVER="TOKEN_FILE"
 # git as the clone has it, nothing more.
 export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_ATTR_NOSYSTEM=1
 repo=${REPO:-.}
@@ -118,6 +161,7 @@ tree_bytes=${MAX_TREE_BYTES:-268435456}
 for n in "LATE $late" "MAX_TREE_FILES $tree_files" "MAX_TREE_BYTES $tree_bytes"; do
   case ${n#* } in *[!0-9]* | '') say "$n: want a number"; exit 1 ;; esac
 done
+[ -z "${RENDER:-}" ] || render_names
 if [ -n "${RENDER_PREPARE:-}" ] && [ -z "${RENDER:-}" ]; then
   say "RENDER_PREPARE prepares each commit's files for RENDER: give RENDER too"
   exit 1
@@ -226,11 +270,12 @@ toobig() {
     { n++; if ($4 != "-") s += $4 }
     END { if (n > files || s > bytes) printf "%d files of %d bytes, more than MAX_TREE_FILES (%d) or MAX_TREE_BYTES (%d)", n, s, files, bytes }'
 }
-# run COMMAND: RENDER or RENDER_PREPARE, in the commit's files, without the
-# token and with a HOME of its own; REPO is the clone, wherever this runs.
+# run COMMAND: RENDER or RENDER_PREPARE, in the commit's files, with the
+# render environment and a HOME of its own; REPO is the clone, wherever this
+# runs.
 clone=$(cd "$repo" && pwd)
 run() {
-  (cd "$tmp/tree" && env -u TOKEN_FILE HOME="$tmp/home" GIT_CONFIG_GLOBAL=/dev/null REPO="$clone" sh -c "$1")
+  (cd "$tmp/tree" && with_environment "$1" HOME="$tmp/home" REPO="$clone" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_ATTR_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0)
 }
 # unrendered COMMIT NAME WHY: a commit that can't be rendered (or read),
 # passed over with UNRENDERED=skip or following, or else the end.

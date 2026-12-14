@@ -379,6 +379,7 @@ recipes/versions/follow.sh MAX_TREE_BYTES
 recipes/versions/follow.sh MAX_TREE_FILES
 recipes/versions/follow.sh PATHS
 recipes/versions/follow.sh RENDER
+recipes/versions/follow.sh RENDER_ENV
 recipes/versions/follow.sh RENDER_PREPARE
 recipes/versions/follow.sh REPO
 recipes/versions/follow.sh SINCE
@@ -392,6 +393,7 @@ recipes/versions/git.sh MAX_TREE_FILES
 recipes/versions/git.sh OUT
 recipes/versions/git.sh PATHS
 recipes/versions/git.sh RENDER
+recipes/versions/git.sh RENDER_ENV
 recipes/versions/git.sh RENDER_PREPARE
 recipes/versions/git.sh REPO
 recipes/versions/git.sh SINCE

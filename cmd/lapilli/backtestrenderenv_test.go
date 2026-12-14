@@ -48,11 +48,12 @@ func TestBacktestRecipeRenderEnvironment(t *testing.T) {
 	}
 }
 
-// The changes recipe and the backtest's build a render's environment with
-// the same code: each is copied and run by itself, so each holds it.
+// The changes recipe, the backtest's and the rules history's build a render's
+// environment with the same code: each is copied and run by itself, so each
+// holds it.
 func TestRecipesShareTheRenderEnvironment(t *testing.T) {
 	var blocks []string
-	for _, p := range []string{"../../recipes/backtest/lib.sh", "../../recipes/changes/lib.sh"} {
+	for _, p := range []string{"../../recipes/backtest/lib.sh", "../../recipes/changes/lib.sh", "../../recipes/versions/git.sh"} {
 		b, err := os.ReadFile(p)
 		if err != nil {
 			t.Fatal(err)
@@ -64,7 +65,9 @@ func TestRecipesShareTheRenderEnvironment(t *testing.T) {
 		}
 		blocks = append(blocks, block)
 	}
-	if blocks[0] != blocks[1] {
-		t.Errorf("the two differ:\n%s\n---\n%s", blocks[0], blocks[1])
+	for _, b := range blocks[1:] {
+		if b != blocks[0] {
+			t.Errorf("they differ:\n%s\n---\n%s", blocks[0], b)
+		}
 	}
 }

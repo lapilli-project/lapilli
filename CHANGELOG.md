@@ -293,17 +293,19 @@
   expression was read again for every pair of its bounds: 400 ranges, 9 KB,
   took more than a minute and a half and made about 100 GB of garbage. It is
   read once, at about 2 MB.
-- **The backtest recipe's `RENDER` was given the job's registry and cloud
-  credentials** (affected: 0.32.0 through 0.76.1). `RENDER` and
-  `RENDER_PREPARE`, which run what the pull request holds, had the
-  variables CIs keep tokens in taken out of their environment and kept the
-  rest: `DOCKER_CONFIG`, `HELM_REGISTRY_CONFIG`, `KUBECONFIG`, `AWS_*`,
+- **The backtest recipe's and the rules history's `RENDER` were given the
+  job's registry and cloud credentials** (affected: the backtest recipe
+  0.32.0 through 0.76.1, `recipes/versions/git.sh` 0.21.0 through 0.76.1).
+  `RENDER` and `RENDER_PREPARE`, which run what the pull request or the
+  repository holds, had the variables CIs keep tokens in (the history's:
+  `TOKEN_FILE`) taken out of their environment and kept the rest: `DOCKER_CONFIG`, `HELM_REGISTRY_CONFIG`, `KUBECONFIG`, `AWS_*`,
   `GOOGLE_APPLICATION_CREDENTIALS` and whatever else the job held. They are
   now given only `PATH`, a `HOME` of their own, `TMPDIR`, the locale, proxy
   and CA settings and Helm's cache, data and plugin directories, as the
-  changes recipe's is. **A render that needs another variable now has to
+  changes recipe's are. **A render that needs another variable now has to
   name it in `RENDER_ENV`**, such as a private chart registry's login; the
-  recipe's and the CI's tokens are not given even so.
+  recipe's and the CI's tokens are not given even so. The chart's rules
+  history sets no other variable for its render, so it needs none.
 
 ## [0.76.1] - 2026-12-14
 
