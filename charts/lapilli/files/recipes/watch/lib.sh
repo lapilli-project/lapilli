@@ -78,6 +78,9 @@
 #                            (default 60; 300 on Bitbucket)
 #   PARALLEL                 runs at once, 1 to 3 (default 2)
 #   MAX_PAGES                pages of a repository's list read a round at most
+#   MAX_BYTES                what is read of a repository's list in a round,
+#                            or of one head's statuses, in all, at most
+#                            (default 268435456, 256 MiB)
 #                            (default 20); past them the list isn't complete
 #   MAX_PULLS                open pull requests of the repository itself taken
 #                            a repository a round, the newest updated, 1 to
@@ -206,6 +209,12 @@ max_pulls=${MAX_PULLS:-300}
 number_in MAX_PULLS "$max_pulls" 1 1000
 max_pages=${MAX_PAGES:-20}
 number_in MAX_PAGES "$max_pages" 1 1000
+# MAX_PAGES bounds how many pages there are, each up to 16 MiB, not what
+# they hold together.
+max_bytes=${MAX_BYTES:-268435456}
+case $max_bytes in
+  '' | *[!0-9]* | 0* | ???????????????????*) die "MAX_BYTES $max_bytes: want a number of bytes, from 1, of at most 18 digits" ;;
+esac
 serve_wait=$(seconds "${SERVE_WAIT:-30m}") || die "SERVE_WAIT ${SERVE_WAIT:-}: want seconds, or such as 30m"
 stale=$(seconds "${STALE:-45m}") || die "STALE ${STALE:-}: want seconds, or such as 45m"
 [ "$stale" -gt "$serve_wait" ] || die "STALE ${STALE:-45m}: want longer than SERVE_WAIT, as a run waits that long"
@@ -348,6 +357,12 @@ header() {
     { i = index($0, ":"); if (i && tolower(substr($0, 1, i - 1)) == want) { v = substr($0, i + 1); sub(/^ */, "", v) } }
     END { print v }'
 }
+# read_bytes: what the answers asked for since bytes_start came to. A list
+# of pull requests and a head's statuses are each read a page at a time, and
+# stop once they pass MAX_BYTES (bytes_over).
+read_bytes=0
+bytes_start() { read_bytes=0; }
+bytes_over() { [ "$read_bytes" -gt "$max_bytes" ]; }
 # request METHOD URL [ETAG]: asks the host's API with host_auth's headers,
 # the answer in $out, 16 MiB at most, its headers in $work/headers; code is
 # the HTTP status, big for an answer past the bound, or failed.
@@ -373,6 +388,7 @@ request() {
   else
     code=failed
   fi
+  read_bytes=$((read_bytes + $(wc -c <"$out")))
   limited || :
 }
 # limited: whether the answer is the host's rate limit, and if so, until
@@ -438,7 +454,12 @@ list() {
   page=1
   seen=0
   truncated=
+  bytes_start
   while :; do
+    if bytes_over; then
+      truncated=1
+      break
+    fi
     url=$(list_url "$page")
     cache=$e/page$size.$page
     etag=
@@ -552,7 +573,7 @@ list() {
       mv "$e/heads.new" "$e/heads"
   fi
   counts="$seen open pull requests; left out: $forks of forks, $bad not as the host's reference has them"
-  [ -f "$e/complete" ] || counts="$counts, and those past MAX_PULLS, MAX_PAGES or a skipped page"
+  [ -f "$e/complete" ] || counts="$counts, and those past MAX_PULLS, MAX_PAGES, MAX_BYTES or a skipped page"
   if [ "$counts" != "$(cat "$e/counts" 2>/dev/null)" ]; then
     printf '%s\n' "$counts" >"$e/counts"
     say "repository $rid: $counts"

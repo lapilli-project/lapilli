@@ -71,6 +71,7 @@ The file is read as the watch starts. Restart it after a change.
 | `POLL` | between lists, 30s to 1h | `60s`; `300s` on Bitbucket |
 | `PARALLEL` | runs at once, 1 to 3 | `2` |
 | `MAX_PAGES` | pages of a repository's list read a round at most ([below](#the-list)) | 20 |
+| `MAX_BYTES` | what is read of a repository's list in a round, and of one head's statuses, in all; past it the list isn't complete, and a head's statuses judge nothing that round ([below](#the-list)) | 256 MiB |
 | `MAX_PULLS` | the repository's own open pull requests taken, the newest updated, 1 to 1000 | `300` |
 | `STALE` | a `pending` older than this is run again, and the time between retries; longer than `SERVE_WAIT` | `45m` |
 | `RETRIES` | runs again of a head that judged nothing, 0 to 5 | `2` |
@@ -234,7 +235,8 @@ skipped, which the log says. REST alone is used, not GraphQL.
 Of an answer the watch keeps the fields it reads and no more, so that what a
 fork's author writes fills no disk. A round reads `MAX_PAGES` pages of a
 repository's list at most (20: 2000 pull requests at 100 a page, fewer when
-pages are asked for in halves), forks' among them; past them the list isn't
+pages are asked for in halves), forks' among them, and `MAX_BYTES` of them
+together (256 MiB: a page may be 16 MiB); past either the list isn't
 complete, which the log says, and the repository's own pull requests not
 read, the least lately updated, are not backtested until one is updated.
 

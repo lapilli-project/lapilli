@@ -37,6 +37,11 @@ number() { case $2 in '' | *[!0-9]*) say "$1 is a number"; exit 1 ;; esac; }
 			if m == nil {
 				continue
 			}
+			// The watch's MAX_PAGES is range-checked (1 to 1000) by number_in,
+			// which refuses what the shell can't hold along with the rest.
+			if regexp.MustCompile(`(?m)^` + string(m[1]) + `=\$\{` + limit + `:-\d+\}\nnumber_in ` + limit).Match(b) {
+				continue
+			}
 			n++
 			// From the assignment to the end of its check.
 			block := regexp.MustCompile(`(?ms)^` + string(m[1]) + `=\$\{` + limit + `:-\d+\}\n.*?(?:^esac$|^number ` + limit +
