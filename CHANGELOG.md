@@ -271,6 +271,12 @@
   the locale, proxy and CA settings and Helm's cache, data and plugin
   directories. If a render needs another variable, such as a private
   chart registry's login, name it in `RENDER_ENV`.
+- **A Grafana math rule comparing many values took memory growing with the
+  cube of their number** (affected: 0.70.0 through 0.76.1; `lapilli serve`,
+  saying what a week's firings with no record were). Each number was set
+  further in a copy of the whole expression: one at the 8,192-byte bound of
+  a math expression, comparing 1,365 values, made about 10 GB of garbage for
+  one such rule. They are set in one pass, at about 4 MB.
 
 ## [0.76.1] - 2026-12-14
 

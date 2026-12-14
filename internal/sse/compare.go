@@ -120,28 +120,11 @@ type RangeEnd struct {
 // condition writes (!(a && b) is outside the range), and no range is read
 // there.
 func RangeEnds(e Expr) map[int]RangeEnd {
-	// run is where a comparison's chain of one of && and || begins: two
-	// comparisons of one run are joined by that operator alone.
+	// A run is a chain of one of && and ||: two comparisons of one run are
+	// joined by that operator alone.
 	type run struct {
-		from string
+		from int
 		op   string
-	}
-	plain := func(path []step) (run, bool) {
-		x, r, from := e, run{}, make([]byte, 0, len(path))
-		for _, s := range path {
-			b, ok := x.(binary)
-			if !ok || b.op != "&&" && b.op != "||" {
-				return run{}, false
-			}
-			if b.op != r.op {
-				r = run{string(from), b.op}
-			}
-			from = append(from, byte('0'+s))
-			if x = b.l; s == right {
-				x = b.r
-			}
-		}
-		return r, r.op != ""
 	}
 	type end struct {
 		at    int
@@ -150,11 +133,30 @@ func RangeEnds(e Expr) map[int]RangeEnd {
 		n     float64
 	}
 	runs := map[run][]end{}
-	for i, l := range leaves(e) {
-		if r, ok := plain(l.path); ok {
-			runs[r] = append(runs[r], end{i, Format(l.Value), l.Op == ">" || l.Op == ">=", l.N})
+	// The comparisons reached by && and || alone are the first that
+	// Comparisons counts, in the order this walk meets them.
+	at, chains := 0, 0
+	var walk func(x Expr, r run)
+	walk = func(x Expr, r run) {
+		if v, op, n, ok := Compared(x); ok {
+			if r.op != "" {
+				runs[r] = append(runs[r], end{at, Format(v), op == ">" || op == ">=", n})
+			}
+			at++
+			return
 		}
+		b, ok := x.(binary)
+		if !ok || b.op != "&&" && b.op != "||" {
+			return
+		}
+		if b.op != r.op {
+			chains++
+			r = run{chains, b.op}
+		}
+		walk(b.l, r)
+		walk(b.r, r)
 	}
+	walk(e, run{})
 	out := map[int]RangeEnd{}
 	for r, ends := range runs {
 		byValue := map[string][]end{}
@@ -187,12 +189,32 @@ func RangeEnds(e Expr) map[int]RangeEnd {
 
 // A leaf is a comparison of a condition: what it holds by, the way to its
 // node (the steps through unary, call and binary nodes), whether it is under
-// an odd number of !, and the operator its node writes.
+// an odd number of !, the operator its node writes, and its place among the
+// comparisons as the tree is walked.
 type leaf struct {
 	Cmp
-	path []step
+	path *way
 	neg  bool
 	op   string
+	seen int
+}
+
+// A way is the last step of the way to a node, and the way before it: the
+// nodes under one share it, so that a long chain's comparisons hold theirs
+// in room that grows with the chain and not with its square.
+type way struct {
+	before *way
+	step   step
+}
+
+// steps are a way's, from the root.
+func (w *way) steps() []step {
+	var out []step
+	for ; w != nil; w = w.before {
+		out = append(out, w.step)
+	}
+	slices.Reverse(out)
+	return out
 }
 
 // step goes from a node to one of its children: a binary's left or right,
@@ -282,11 +304,13 @@ func scales(e Expr) bool {
 // first.
 func leaves(e Expr) []leaf {
 	var first, rest []leaf
-	var walk func(e Expr, path []step, neg, plain bool)
-	walk = func(e Expr, path []step, neg, plain bool) {
-		down := func(s step) []step { return append(path[:len(path):len(path)], s) }
+	seen := 0
+	var walk func(e Expr, path *way, neg, plain bool)
+	walk = func(e Expr, path *way, neg, plain bool) {
+		down := func(s step) *way { return &way{path, s} }
 		if v, op, n, ok := Compared(e); ok {
-			l := leaf{Cmp{v, op, n}, path, neg, op}
+			l := leaf{Cmp{v, op, n}, path, neg, op, seen}
+			seen++
 			if neg {
 				l.Op = negated[op]
 			}
@@ -338,11 +362,20 @@ func Decided(e Expr) bool {
 // those under an || one side of which holds with no comparison holding. ok
 // is false when no comparison of it holds it.
 func Narrowed(e Expr) (out Expr, stood []int, ok bool) {
-	var sides [][]step
-	out, _, ok = narrowed(e, false, nil, &sides)
+	w := narrowing{}
+	out, _, ok = w.narrowed(e, false)
 	if ok {
+		// How many sides hold each comparison, as the tree is walked.
+		held := make([]int, w.seen+1)
+		for _, s := range w.sides {
+			held[s[0]]++
+			held[s[1]]--
+		}
+		for i := 1; i < len(held); i++ {
+			held[i] += held[i-1]
+		}
 		for i, l := range leaves(e) {
-			if slices.ContainsFunc(sides, func(p []step) bool { return len(l.path) >= len(p) && slices.Equal(l.path[:len(p)], p) }) {
+			if held[l.seen] > 0 {
 				stood = append(stood, i)
 			}
 		}
@@ -350,11 +383,17 @@ func Narrowed(e Expr) (out Expr, stood []int, ok bool) {
 	return out, stood, ok
 }
 
-// narrowed is Narrowed of the node at path, under an odd number of ! when
-// neg: free is that it can hold with no comparison holding, and sides gets
-// the paths of those a value stands in for.
-func narrowed(e Expr, neg bool, path []step, sides *[][]step) (out Expr, free, ok bool) {
-	down := func(s step) []step { return append(path[:len(path):len(path)], s) }
+// narrowing walks a condition as leaves does, counting its comparisons:
+// sides are the runs of them, from one to before another, that a value
+// stands in for.
+type narrowing struct {
+	seen  int
+	sides [][2]int
+}
+
+// narrowed is Narrowed of a node, under an odd number of ! when neg: free is
+// that it can hold with no comparison holding.
+func (w *narrowing) narrowed(e Expr, neg bool) (out Expr, free, ok bool) {
 	// never is a value made never to hold, keeping its series and its none.
 	never := func() Expr { return binary{op: "&&", l: number(0), r: e} }
 	// as is a value as it holds, not decided by a comparison.
@@ -368,6 +407,7 @@ func narrowed(e Expr, neg bool, path []step, sides *[][]step) (out Expr, free, o
 		if neg {
 			op = negated[op]
 		}
+		w.seen++
 		return onNumbers{Compare(v, op, n)}, false, true
 	}
 	if b, ok := e.(binary); ok && (b.op == "&&" || b.op == "||") {
@@ -375,8 +415,10 @@ func narrowed(e Expr, neg bool, path []step, sides *[][]step) (out Expr, free, o
 		if neg {
 			op = map[string]string{"&&": "||", "||": "&&"}[op]
 		}
-		l, lf, lok := narrowed(b.l, neg, down(left), sides)
-		r, rf, rok := narrowed(b.r, neg, down(right), sides)
+		from := w.seen
+		l, lf, lok := w.narrowed(b.l, neg)
+		mid := w.seen
+		r, rf, rok := w.narrowed(b.r, neg)
 		if !lok && !rok {
 			return never(), true, false
 		}
@@ -384,10 +426,10 @@ func narrowed(e Expr, neg bool, path []step, sides *[][]step) (out Expr, free, o
 		if op == "||" {
 			if free = lf || rf; free {
 				if lok {
-					*sides = append(*sides, down(left))
+					w.sides = append(w.sides, [2]int{from, mid})
 				}
 				if rok {
-					*sides = append(*sides, down(right))
+					w.sides = append(w.sides, [2]int{mid, w.seen})
 				}
 			}
 		}
@@ -411,14 +453,14 @@ func narrowed(e Expr, neg bool, path []step, sides *[][]step) (out Expr, free, o
 		return binary{op: op, l: l, r: r}, free, true
 	}
 	if u, ok := e.(unaryOp); ok && u.op == "!" {
-		out, free, ok := narrowed(u.e, !neg, down(only), sides)
+		out, free, ok := w.narrowed(u.e, !neg)
 		if !ok {
 			return as(), true, false
 		}
 		return out, free, true
 	}
-	if c, s, ok := inside(e); ok {
-		out, free, ok := narrowed(c, neg, down(s), sides)
+	if c, _, ok := inside(e); ok {
+		out, free, ok := w.narrowed(c, neg)
 		if !ok {
 			return as(), true, false
 		}
@@ -490,7 +532,69 @@ func SetNumber(e Expr, i int, v float64) Expr {
 	if !ok {
 		return e
 	}
-	return at(e, l.path, func(Expr) Expr { return Compare(l.Value, l.op, v) })
+	return at(e, l.path.steps(), func(Expr) Expr { return Compare(l.Value, l.op, v) })
+}
+
+// SetNumbers is SetNumber for every comparison to gives a number for, by its
+// place in Comparisons: in one walk of the expression, where setting them one
+// at a time walks and copies it once for each.
+func SetNumbers(e Expr, to map[int]float64) Expr {
+	// The new comparisons, at the ends of the ways to them.
+	root := &change{}
+	for i, l := range leaves(e) {
+		v, ok := to[i]
+		if !ok {
+			continue
+		}
+		steps := l.path.steps()
+		c := root
+		for _, s := range steps {
+			if c.under[s] == nil {
+				c.under[s] = &change{}
+			}
+			c = c.under[s]
+		}
+		c.to = Compare(l.Value, l.op, v)
+	}
+	return root.apply(e)
+}
+
+// A change is what to make of a node: what to, or the changes under it.
+type change struct {
+	to    Expr
+	under [3]*change
+}
+
+func (c *change) apply(e Expr) Expr {
+	if c.to != nil {
+		return c.to
+	}
+	switch x := e.(type) {
+	case binary:
+		if c.under[left] != nil {
+			x.l = c.under[left].apply(x.l)
+		}
+		if c.under[right] != nil {
+			x.r = c.under[right].apply(x.r)
+		}
+		return x
+	case unaryOp:
+		if c.under[only] != nil {
+			x.e = c.under[only].apply(x.e)
+		}
+		return x
+	case call:
+		if c.under[only] != nil {
+			x.arg = c.under[only].apply(x.arg)
+		}
+		return x
+	case onNumbers:
+		if c.under[only] != nil {
+			x.e = c.under[only].apply(x.e)
+		}
+		return x
+	}
+	return e
 }
 
 // Decides is an expression giving, for each series of a condition, the
@@ -508,7 +612,7 @@ func Decides(e Expr, i int) (Expr, bool) {
 		if l.neg {
 			holds = 1 - holds
 		}
-		return at(e, l.path, func(cmp Expr) Expr { return forced{cmp, holds} })
+		return at(e, l.path.steps(), func(cmp Expr) Expr { return forced{cmp, holds} })
 	}
 	return decides{yes: force(1), no: force(0), value: l.Value, above: l.Op == ">" || l.Op == ">="}, true
 }

@@ -327,10 +327,7 @@ func clearOf(ctx context.Context, h replay.History, versions []replay.Version, r
 			return cleared{}, nil // its bounds changed: well past which?
 		}
 		c.bound, c.several, c.stood = at, len(bs), cmp.Or(c.stood, stood)
-		for _, b := range bs {
-			further = further.WithBound(b, past(b))
-		}
-		vs[i].Rules = []rules.Rule{further}
+		vs[i].Rules = []rules.Rule{further.WithBounds(bs, past)}
 	}
 	if c.bound == "" {
 		return cleared{}, nil
