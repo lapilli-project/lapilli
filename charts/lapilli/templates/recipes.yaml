@@ -236,7 +236,7 @@ spec:
 {{- if not (and $s.changes.enabled $s.changes.recipeTokenSecret.name) }}
 {{- fail "serve.changes.pullRequests needs serve.changes.enabled and serve.changes.recipeTokenSecret, the token the job reads approved changes with" }}
 {{- end }}
-{{- $hosts := dict "github" "GITHUB" "gitlab" "GITLAB" "bitbucket" "BITBUCKET" "gitea" "GITEA" "azure-devops" "AZURE_DEVOPS" }}
+{{- $hosts := dict "github" "GITHUB" "gitlab" "GITLAB" "bitbucket" "BITBUCKET" "gitea" "GITEA" "azure-devops" "AZURE_DEVOPS" "bitbucket-dc" "BITBUCKET_DC" "gerrit" "GERRIT" }}
 {{- if not (hasKey $hosts $pr.host) }}
 {{- fail (printf "serve.changes.pullRequests.host: %q is not one of %s" (toString $pr.host) (keys $hosts | sortAlpha | join ", ")) }}
 {{- end }}
