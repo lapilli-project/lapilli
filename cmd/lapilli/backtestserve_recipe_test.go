@@ -377,9 +377,10 @@ func TestBacktestServeRecipeIDToken(t *testing.T) {
 	}
 }
 
-// An ID token whose audience is one UUID and nothing else, as CircleCI's
-// default (the organization's id) is, isn't sent; one for serve's audience
-// is, and so is one naming a UUID beside another.
+// On CircleCI, an ID token whose audience is one UUID and nothing else, as
+// its default (the organization's id) is, isn't sent; one for serve's
+// audience is, and so is one naming a UUID beside another. On another CI a
+// UUID is sent as any audience is.
 func TestBacktestServeRecipeUUIDAudience(t *testing.T) {
 	parallel(t)
 	needRecipeTools(t)
@@ -393,7 +394,7 @@ func TestBacktestServeRecipeUUIDAudience(t *testing.T) {
 	srv := newServeStandIn(t)
 	for name, aud := range map[string]any{"a string": org, "a list": []string{org}, "in capitals": strings.ToUpper(org)} {
 		rr := serveRun(t, backtestHosts[0], repo, srv)
-		out, err := rr.run([]string{"PATHS=alerts", "LAPILLI_SERVE_TOKEN_FILE=", "LAPILLI_ID_TOKEN=" + jwt(aud)})
+		out, err := rr.run([]string{"PATHS=alerts", "CIRCLECI=true", "LAPILLI_SERVE_TOKEN_FILE=", "LAPILLI_ID_TOKEN=" + jwt(aud)})
 		if err == nil || !strings.Contains(out, "audience is a UUID alone") {
 			t.Errorf("%s: %v\n%s", name, err, out)
 		}
@@ -401,15 +402,25 @@ func TestBacktestServeRecipeUUIDAudience(t *testing.T) {
 	if posts, gets, _ := srv.counts(); posts+gets != 0 {
 		t.Errorf("sent: %d POSTs, %d GETs", posts, gets)
 	}
-	for _, aud := range []any{"https://lapilli-ci.example.com", []string{org, "https://lapilli-ci.example.com"}, "api-" + org} {
-		srv.token = jwt(aud)
+	for name, c := range map[string]struct {
+		ci  string
+		aud any
+	}{
+		"serve's, on CircleCI":          {"CIRCLECI=true", "https://lapilli-ci.example.com"},
+		"a UUID beside it, on CircleCI": {"CIRCLECI=true", []string{org, "https://lapilli-ci.example.com"}},
+		"more than a UUID, on CircleCI": {"CIRCLECI=true", "api-" + org},
+		"a UUID, on no CI known":        {"CIRCLECI=", org},
+		"a UUID, on Jenkins":            {"JENKINS_URL=https://jenkins.example.com/", org},
+		"a UUID, CIRCLECI not true":     {"CIRCLECI=false", []string{org}},
+	} {
+		srv.token = jwt(c.aud)
 		srv.answers(nil, []serveAnswer{serveDone(serveMarkdown(changedSummary))})
 		rr := serveRun(t, backtestHosts[0], repo, srv)
-		if out, err := rr.run([]string{"PATHS=alerts", "LAPILLI_SERVE_TOKEN_FILE=", "LAPILLI_ID_TOKEN=" + srv.token}); err != nil {
-			t.Errorf("%v: %v\n%s", aud, err, out)
+		if out, err := rr.run([]string{"PATHS=alerts", c.ci, "LAPILLI_SERVE_TOKEN_FILE=", "LAPILLI_ID_TOKEN=" + srv.token}); err != nil {
+			t.Errorf("%s: %v\n%s", name, err, out)
 		}
 		if posts, _, _ := srv.counts(); posts != 1 {
-			t.Errorf("%v: %d POSTs", aud, posts)
+			t.Errorf("%s: %d POSTs", name, posts)
 		}
 	}
 }

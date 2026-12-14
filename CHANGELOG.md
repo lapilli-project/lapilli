@@ -28,8 +28,8 @@
   builds from a webhook, the UI or the API) and `ci: circleci` (the
   organization and the project pinned, a job rerun with SSH refused).
   Both CIs' default audiences are refused. A claim's name may hold a `/`.
-  The recipes don't send a `LAPILLI_ID_TOKEN` whose audience is a UUID
-  alone, CircleCI's default. An entry of Buildkite's or CircleCI's issuer
+  On CircleCI the recipes don't send a `LAPILLI_ID_TOKEN` whose audience
+  is a UUID alone, its default. An entry of Buildkite's or CircleCI's issuer
   with no `ci:` is now read as theirs, and must pin what theirs does.
 
 ## [0.76.1] - 2026-12-14

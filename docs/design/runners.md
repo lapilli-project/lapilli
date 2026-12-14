@@ -1200,8 +1200,10 @@ As designed above, but for these:
   (its OIDC page), is refused in a trust file, as each CI's default is.
 - **A bare-UUID audience** is refused by `ReadTrust` for CircleCI's issuer
   alone, so that another CI's entry whose audience is a UUID reads as
-  before. `lib.sh` sends no `LAPILLI_ID_TOKEN` of such an audience,
-  whatever issued it.
+  before. For the same reason `lib.sh` holds back a `LAPILLI_ID_TOKEN` of
+  such an audience on CircleCI alone (`CIRCLECI=true`), not on every CI as
+  the design above has it: elsewhere a UUID may be the audience the trust
+  file names.
 - **`lapilli preflight`** says Buildkite's issuer as it is, and CircleCI's,
   which names the organization, as the trust file's issuer by number.
 
