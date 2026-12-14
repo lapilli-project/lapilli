@@ -1,0 +1,963 @@
+# Replaying Datadog's metric monitors
+
+Status: proposed. Datadog's metric monitors read as rules and replayed
+against Datadog's own metric history, as PromQL rules are replayed against
+a Prometheus-compatible API and a cloud's PromQL alarms against that
+cloud's. It adds a kind of rule, a history the replay reads and a state
+machine of Datadog's, and it changes how those monitors are judged (from
+what they fired to what a replay says they would fire). Under
+[GOVERNANCE.md](../../GOVERNANCE.md) it is therefore designed first. With
+one maintainer it may be merged before its week is out, and this note will
+say so. Its open questions are at the end.
+
+What it says of Datadog was read on 2026-12-14 in Datadog's public
+documentation and the Terraform provider's `datadog_monitor` page
+(Sources). None of it has been run against an account. Where the
+documentation says nothing, the note says so; what only a real account can
+settle is marked **(account)**. What it says of Lapilli was read in the
+code at `5224cec7` (0.76.0).
+
+## Why
+
+A team that alerts from Datadog keeps its alerts as monitors. Today
+Lapilli judges those only from their history: `recipes/firings/datadog.sh`
+copies the monitor events Datadog keeps (`GET /api/v2/events`), and
+`datadog.jq` turns each group's run from Warn or Alert to OK into a firing
+with the monitor's ID as `alarm_id`. Such a team gets stones and precision,
+and nothing else that rests on a replay:
+
+- no proposals of a longer window or another threshold, and no sweeps;
+- no near misses (an incident the monitor came close to catching);
+- no `--compare`, and so no pull request backtests of a monitor kept in
+  Terraform or in a file of the API's JSON;
+- no `--check-replay`, since nothing is replayed to set beside the history.
+
+docs/limits.md ("Cloud alarms and other tools") and ROADMAP.md ("Where
+rules and alarms come from") say so. docs/cloud-alarms.md ("Other
+monitoring tools") says `--alarms` doesn't read Datadog. Datadog keeps the
+metric history a monitor evaluates (15 months of it, Sources), and its
+query API answers range queries. So the monitors whose evaluation is
+documented can be replayed the way cloud alarms in PromQL are.
+
+That is only worth doing if the replay fires when Datadog fired. A replay
+that differs from what really fired is worse than none. This note
+therefore says, for each part of a monitor's evaluation, whether step 1
+reproduces it as documented, approximates it (and how the report says
+so), or doesn't replay the monitor at all.
+
+## What it reads
+
+### Which monitors
+
+The monitor API's `type` names the kind (Sources, "Create a monitor").
+Metric, anomaly, forecast, outlier and integration monitors are all
+`query alert`, and older metric monitors are `metric alert`. So `type`
+alone doesn't say which can be replayed: the query decides.
+
+| Monitor | Step 1 |
+|---|---|
+| `metric alert`, `query alert` whose query is of the plain form below | replayed |
+| `query alert` with `anomalies()`, `outliers()`, `forecast()` | not replayed: Datadog's own models, not documented to the point of being computed again |
+| `query alert` with anything step 1 refuses (next section) | not replayed, with its reason |
+| `composite` | not replayed: built of other monitors' states (a later step could combine replayed ones) |
+| `slo alert` | not replayed: built on an SLO's own budget |
+| `service check`, `process alert`, `event alert`, `event-v2 alert`, `log alert`, `trace-analytics alert`, `rum alert`, `audit alert`, `ci-pipelines alert`, `ci-tests alert`, `error-tracking alert`, `database-monitoring alert`, `network-performance alert`, `network-path alert`, `synthetics alert`, `cost alert`, `data-quality alert`, `data-jobs alert`, `llm-observability alert` | not replayed: other products' query engines, not metric history |
+| a monitor with `draft_status: draft` | not replayed: a draft doesn't notify (Sources, "Create a monitor") |
+
+A monitor that isn't replayed is still judged from its history, as today:
+the firings `datadog.sh` copies stand for it, and it is a rule with
+`Unsupported` set, listed as not replayed with its reason. Every monitor
+is tied to its history by monitor ID, since `datadog.jq` labels each
+firing `alarm_id` with it:
+
+- one that isn't replayed, in `lapilli serve` (step 2), as `--alarms`
+  ties a cloud alarm to its copied history (`ledger.TieKey`,
+  docs/cloud-alarms.md);
+- one that is replayed, for `--check-replay` (below).
+  `verdict.AlarmHistory` (internal/verdict/alarmcheck.go) ties by ID
+  today only for rules read through `--alarms` (`r.Namespace != ""`, with
+  the ID in `r.Source`). A monitor always carries its ID, from the API's
+  JSON and from Terraform's state, so the tie takes `Monitor.ID` wherever
+  the monitor was read from.
+
+A monitor planned in Terraform and not yet made has no ID. It has no
+history either, and is tied to nothing.
+
+### Where monitors are read from
+
+Three places, each giving the same `rules.Monitor`:
+
+1. **A file of the API's JSON**, given to `--rules` as any rule file is:
+   the answer of `GET /api/v1/monitor` (a JSON list of monitors), or one
+   monitor as `GET /api/v1/monitor/{monitor_id}` answers. The fields read
+   are `id`, `name`, `type`, `query`, `message`, `tags`, `priority`,
+   `multi`, `draft_status` and `options` (below). Others, `overall_state`
+   and `modified` among them, are left out, as a cloud alarm's state
+   fields are (`Definition` in internal/source/alarms.go). This is step 1.
+2. **Terraform's JSON**, `terraform show -json` of a plan or of state, as
+   Grafana's `grafana_rule_group` is read today (internal/rules/terraform.go:
+   `isTerraform`, `TerraformRulesOnly`, `terraformRules`). A
+   `datadog_monitor` resource gives `name`, `type`, `query`, `message`,
+   `priority` (a string), `tags`, `monitor_thresholds` (a block whose
+   values are strings that "must be a number"), `evaluation_delay`,
+   `new_group_delay`, `new_host_delay`, `no_data_timeframe`,
+   `notify_no_data`, `on_missing_data`, `require_full_window`,
+   `timeout_h`, `notify_by`, `scheduling_options`, `variables` and
+   `draft_status`. State also has `id`. The rule's `Address` is the
+   resource's address, as for a Grafana group, and is what a monitor
+   without an ID is told apart by. This is step 1.
+3. **The API**, through `--alarms SOURCE=https://api.SITE`: `GET
+   /api/v1/monitor` with `page` and `page_size=100` (Sources, "Get all
+   monitors": without `page` every monitor comes in one answer, with no
+   bound). It needs `monitors_read`. Reading this way is what lets
+   `lapilli serve` keep monitors up to date and tie each to its history,
+   as cloud alarms are. This is step 2.
+
+Terraform and the API disagree on one default. `require_full_window` is
+`false` by default in the API ("Monitor API options") and `true` in the
+provider's documentation. A Terraform monitor whose JSON doesn't give the
+value is refused rather than given either default **(account: whether
+`terraform show -json` always writes it)**. A value unknown in a plan
+(`after_unknown`, such as a query built from another resource) is refused
+too, as for `grafana_rule_group`.
+
+## The query, as step 1 reads it
+
+The monitor API documents a metric monitor's query (Sources, "Create a
+monitor", "Metric Alert Query"):
+
+```
+time_aggr(time_window):space_aggr:metric{tags} [by {key}] operator #
+```
+
+- `time_aggr`: `avg`, `sum`, `max`, `min`, `change`, `pct_change`
+- `time_window`: `last_#m` (1 to 10080), `last_#h` (1 to 168), `last_1d`,
+  `last_1w`
+- `space_aggr`: `avg`, `sum`, `min`, `max`
+- `tags`: one or more, comma-separated, or `*`
+- `key`: a tag key; one alert for each of its values (multi alert)
+- `operator`: `<`, `<=`, `>`, `>=`, `==`, `!=`
+- `#`: an integer or decimal threshold
+
+For example `avg(last_5m):avg:system.cpu.user{env:prod} by {host} > 90`.
+
+Step 1 parses that form and nothing else. It has a small grammar of its
+own in internal/rules/datadog.go, not a general Datadog query parser:
+
+- `time_aggr` is one of `avg`, `sum`, `min`, `max`;
+- the window is `last_` and a number in the documented range, with `m`,
+  `h`, `d` (1 only) or `w` (1 only), and its unit is kept, since the
+  full-window rule goes by it (below);
+- `space_aggr` is one of `avg`, `sum`, `min`, `max`;
+- the metric name is letters, digits, `_` and `.`, at most 200 bytes;
+- the scope between `{ }` is kept as text and sent back to Datadog as it
+  is. Lapilli never evaluates tag filters itself (`*`, `key:value`,
+  `!key:value`, wildcards, boolean filters), so it can't evaluate them
+  differently. It is bounded (1,024 bytes, no `{`, `}` or control
+  characters, parentheses balanced) and otherwise opaque;
+- `by {k1,k2}` lists tag keys, each of letters, digits, `_`, `-`, `.` and
+  `/`, 32 at most;
+- the operator and threshold, and the threshold equal to
+  `options.thresholds.critical`. The API takes both, and which one wins
+  when they differ isn't documented, so a monitor where they differ is
+  refused **(account)**.
+
+Refused in step 1, each with its reason as the rule's `Unsupported`:
+
+| In the query | Why not in step 1 |
+|---|---|
+| `change(...)`, `pct_change(...)` | a second window shifted by a timeshift, and `pct_change` is per bucket on the classic path and per window on the `as_count` path ("as_count() in Monitor Evaluations"); later |
+| arithmetic between metrics (`a / b`), or with a number | on the classic path arithmetic is per bucket, and a bucket where either side is missing is NaN, which "skips" the evaluation ("Monitor Arithmetic and Sparse Metrics"); the bucket isn't documented for monitors (below); later |
+| `.rollup(...)`, `moving_rollup(...)` | in monitors a rollup's intervals are aligned to UNIX time, not to the window, so a monitor may evaluate an incomplete interval ("Rollup"); which ones depends on the evaluation's second, which isn't documented; later |
+| `.as_count()`, `.as_rate()` | the `as_count` evaluation path aggregates before arithmetic, and only `sum` makes sense with it; with count metrics, below; later |
+| `top(...)`, `top_*`, other functions (`abs`, `log2`, `per_second`, `diff`, `timeshift`, `ewma_*`, `fill`, `default_zero`, ...) | each changes the series or no data in its own way; `default_zero()` locks the no-data behaviour ("Configure Monitors"); later, one at a time |
+| `anomalies`, `outliers`, `forecast` | Datadog's models; not replayed |
+| a percentile (`p95:`, `percentile(pXX)`) | distribution metrics only; later |
+| `threshold` with `critical_query` (dynamic), relative thresholds | in preview; a threshold computed from history daily at midnight UTC ("Configure Monitors"); later |
+| `variables` (formula queries), `scheduling_options.custom_schedule`, `scheduling_options.evaluation_window` (cumulative windows) | a different query engine, or evaluations on a calendar; later |
+| `notify_by` other than the query's own `by` keys | which group a notification's event names then isn't documented, so the replay couldn't be tied to the history **(account)** |
+| a metric whose type is `count` (step 1 asks `GET /api/v1/metrics/{metric_name}`) | an empty evaluation of a "Count query" is zero, of any other the last status ("Configure Monitors"). Whether a count metric queried without `as_count()` is a "Count query" isn't documented, and it decides when an alert ends **(account)** |
+
+## How Datadog evaluates a metric monitor, and what step 1 does
+
+Each part below gives what the documentation says, then what step 1 does.
+**Exact** means as the documentation describes, given the points the
+replay reads. **Approximated** means close, and the report says so.
+
+### When it evaluates
+
+Every minute for a window under 24 hours, every 10 minutes from 24 to 48
+hours, and every 30 minutes for 48 hours or more ("Configure Monitors",
+"Evaluation frequency"). On which second of the minute an evaluation runs
+isn't documented **(account)**.
+
+Step 1 evaluates at that frequency, on whole minutes (and on whole 10 and
+30 minutes) of the UNIX epoch. *Approximated*: a firing may start up to
+one evaluation apart from Datadog's, and a window's edges may be off by
+the same seconds. `rules.Rule.GroupEvery` returns the monitor's frequency,
+so `replay.Every` and `evaluated` place its evaluations as they do a
+rule's group interval.
+
+### The window and its aggregation
+
+At each evaluation, Datadog aggregates the points in the window with
+`time_aggr` and compares the result with the thresholds ("Metric Monitor",
+"Monitor aggregators"):
+
+- `avg` is the average of the window's points;
+- `max` alerts if any point crosses (for `>`);
+- `min` alerts if every point crosses;
+- `sum` is the sum of the points' values.
+
+"For monitors that alert when below the threshold, the max and min
+behavior is reversed." The query's literal `max(...) < N` (every point
+below) gives this by itself, so step 1 computes the function as written
+and compares.
+
+Step 1 holds each group's points for the window and computes the
+aggregate as a sliding window (a running sum for `avg` and `sum`, a
+monotonic queue for `min` and `max`). The aggregate is *exact* for `max`,
+`min` and `sum` over the points the replay reads, and *approximated* for
+`avg` (next section).
+
+### The points a window holds
+
+This is the biggest risk to fidelity. The documentation doesn't say at
+what granularity a monitor's evaluation reads its metric:
+
+- The full-window check splits the window into buckets of 1 minute (a
+  window written in minutes), 10 minutes (hours), 1 hour (days) or 4 hours
+  (months). Those buckets are for deciding whether the window is full,
+  not for the value ("Metric Monitor", "Data window").
+- The arithmetic guide says that with a one-minute window "the numerator
+  and denominator represent time buckets on the order of a few seconds".
+- The Agent collects "every 15-20 seconds" ("Querying").
+- The API's default rollup by timeframe goes from 1 second (a minute) to
+  a day (a year). An explicit interval is allowed up to 1,500 points a
+  series, "one point per minute over a day" ("Rollup").
+
+So step 1 doesn't try to read the points Datadog's evaluator reads. It
+reads the metric at an interval where `max`, `min` and `sum` come out the
+same, and says that `avg` is approximated:
+
+- It asks the inner query with a rollup whose aggregator is the monitor's
+  own `time_aggr`: a `max(...)` monitor gets `.rollup(max, I)`, `min(...)`
+  gets `min`, `sum(...)` gets `sum` and `avg(...)` gets `avg`. Over a
+  window made of whole
+  intervals, the max of the intervals' maxima is the max of the points,
+  and the same holds for min and sum. For `avg`, the mean of the
+  intervals' means weighs an interval of three points like one of four,
+  so it is *approximated*.
+- `I` is 60 seconds for a window under 24 hours. That is the evaluation
+  frequency, so the window's edges fall on the intervals'. It is 10
+  minutes for 24 hours or more, a divisor of both 10 and 30 minutes. An
+  `evaluation_delay` that isn't a whole number of `I` makes `I` the
+  greatest common divisor of the two, when that is 10 seconds or more.
+  Otherwise the delay is rounded down to a whole 10 seconds, and the rule
+  is marked approximated.
+  `--datadog-step` (10s, 15s, 20s, 30s or 60s) sets a finer `I` for those
+  who want to compare. The request count grows with it.
+- Groups that hold several sources (a service's metric `by {service}`
+  across hosts) depend on whether Datadog space-aggregates before or after
+  it aggregates in time. For a monitor's evaluation that isn't documented
+  **(account)**. A group of one source (a host's metric `by {host}`)
+  doesn't depend on it.
+
+Each replayed monitor carries a new `rules.UnseenPoints` ("points") in
+`Rule.Unseen`, beside `UnseenLate`, which a cloud's rule already carries.
+The report's "replayed in part" says: "a Datadog monitor, replayed on its
+metric at the interval the replay asks, with the window's aggregate over
+those intervals; Datadog doesn't document the points its own evaluation
+reads." `--check-replay` against `datadog.sh`'s history is how a team
+learns how far that goes for its own monitors (below).
+
+### `require_full_window`
+
+When true, the window is "full" if its first bucket has a point and no
+more than three buckets have none, with the bucket sizes above. If it
+isn't full, "the evaluation is canceled and the monitor state is
+unchanged" ("Metric Monitor", "Data window"). The default is false in the
+API.
+
+Step 1 does exactly that. The unit is the window's as written: a
+`last_120m` window has 1-minute buckets and a `last_2h` window has
+10-minute ones, as the documentation's example has 12 buckets for `2h`.
+`I` divides every bucket size, so a bucket is empty exactly when none of
+its intervals has a point. *Exact* over the points read.
+
+### `evaluation_delay`
+
+With a delay of 900 seconds, a `last_5m` window evaluated at 7:00 reads
+6:40 to 6:45 ("Configure Monitors", "Evaluation delay"). The maximum is
+86,400 seconds. Step 1 shifts each window back by the delay. *Exact*.
+
+### `new_group_delay` and `new_host_delay`
+
+`new_group_delay` delays evaluating a new group, "which has not been seen
+in the last 24 hours", by N seconds. It defaults to 60 and applies to
+multi alert only ("Configure Monitors", "New group delay").
+`new_host_delay` is deprecated, defaults to 300, and is "time ... to allow
+a host to boot" ("Monitor API options").
+
+Step 1 reads a day before the period, as it must anyway for the first
+windows. A group whose first point comes after 24 hours without one isn't
+evaluated until the delay has passed. That is *exact* for
+`new_group_delay`, if "seen" means "had a point". For `new_host_delay`, a
+host's start isn't in the metric history, so step 1 applies it as a group
+delay to groups keyed by `host`. That is *approximated*, and the report
+says so **(account: whether an API answer carries `new_host_delay: 300`
+for monitors that never set it)**.
+
+### Thresholds and recovery
+
+`critical` is required. `warning`, `critical_recovery` and
+`warning_recovery` are optional. Without a recovery threshold, a monitor
+recovers once the condition no longer holds. With one, it recovers only
+once the recovery condition holds: `>` recovers at `<=` the recovery
+threshold, `>=` at `<`, `<` at `>=` and `<=` at `>` ("Recovery
+thresholds").
+
+Step 1 keeps a state per group (OK, Warn, Alert, No Data):
+
+- OK → Alert when the critical condition holds, else OK → Warn when the
+  warning condition holds;
+- Warn → Alert when the critical condition holds;
+- Warn → OK when the warning recovery condition holds (the warning
+  condition no longer holding, without a warning recovery);
+- Alert → OK or Warn when the critical recovery condition holds (the
+  critical condition no longer holding, without a critical recovery):
+  Warn if the warning condition still holds.
+
+These are *exact* as documented, with one exception. Coming down from
+Alert past the critical recovery, into a value between the warning
+threshold and the warning recovery threshold, isn't documented. Step 1
+holds the group in Warn until the warning recovery condition holds. It
+marks monitors with both a critical recovery and a warning recovery
+*approximated* **(account)**. The firing doesn't change either way unless
+the group would reach OK.
+
+### No data
+
+For an evaluation that returns no points, a metric monitor without a
+custom schedule has `notify_no_data` and `no_data_timeframe`. The
+timeframe defaults to twice the window ("Create a monitor"). The no-data
+choices are "Evaluate as zero / Show last known status", "Show NO DATA",
+"Show NO DATA and notify" and "Show OK". "Count queries default to
+Evaluate as zero, other query types default to Show last known status"
+("Configure Monitors", "No data"). `on_missing_data` applies to a metric
+monitor only with `scheduling_options.custom_schedule`, which step 1
+refuses.
+
+Step 1 replays the default of a non-count query: an empty evaluation
+keeps the group's last state. With `notify_no_data`, a group with no
+points for `no_data_timeframe` goes to No Data. Count metrics are refused
+(above). No Data doesn't end a firing: `datadog.jq` passes over events
+that aren't `error`, `warn` or `ok`, so the history reads a run from Alert
+through No Data to OK as one firing. The replay ends it the same way, at
+OK. *Exact*, as far as the events go: whether a No Data event closes
+anything in Datadog's own history isn't documented **(account)**.
+
+### Simple alert and multi alert
+
+A query with `by {...}` is multi alert, one group for each set of the
+keys' values. Without it, it is simple alert, one group. "`N/A` groups are
+not included in monitors, so tag keys must have a value" ("Metric
+Monitor"). Step 1 asks the query with its `by`, takes each answer series
+as a group, and leaves out a series that doesn't give every key a value
+**(account: how the API marks a group whose tag has no value)**. A monitor
+whose `multi` field disagrees with its query is refused.
+
+### Renotify
+
+`renotify_interval` sends the notification again while a group stays in
+the chosen states ("Notifications", "Renotify"). It isn't a firing.
+`datadog.jq` counts a second `error` or `warn` event within a run as
+nothing, and the replay ignores renotify. *Exact*.
+
+### How an alert closes
+
+- **Recovery**, as above. *Exact*.
+- **Auto resolve** (`timeout_h`, 0 to 24): only once data stops, "from a
+  triggered state". A monitor that auto-resolved and doesn't meet the
+  recovery condition at its next evaluation triggers again ("Configure
+  Monitors", "Auto resolve"). Step 1 sends a group with no points for
+  `timeout_h` to OK, and evaluates it afresh at its next point. *Exact* as
+  documented.
+- **Group retention**: a group without data is dropped after 24 hours, or
+  sooner with dynamic retention for monitors of many groups, by a rule
+  that isn't documented ("Configure Monitors", "Group retention time").
+  Whether dropping a group writes an `ok` event isn't documented. The
+  replay ends a firing only at OK, as `datadog.jq` does, so one whose
+  group was dropped has no end in either. Dynamic retention isn't
+  replayed. *Approximated* for monitors whose groups come and go
+  **(account)**.
+- **Resolved by a person** (the Resolve button): the group goes to OK,
+  and if it still alerts it alerts again at the next evaluation ("Monitor
+  Status Page (Legacy)"). This is a person's act, so the replay doesn't
+  have it. The history then shows two firings where the replay has one,
+  and `--check-replay` counts the difference.
+- **A monitor edited**: whether its groups keep their state across an edit
+  isn't documented. As for every rule, Lapilli replays the edited monitor
+  as a new version started afresh (`replay.Run`'s stints).
+- **Downtimes and mutes** aren't replayed, as silences aren't
+  ([mutes.md](mutes.md)). Whether a monitor under a downtime still writes
+  its events isn't documented **(account)**.
+
+## Asking the history
+
+### Which endpoint
+
+| | `GET /api/v1/query` | `POST /api/v2/query/timeseries` |
+|---|---|---|
+| Asks | `from`, `to` in seconds, `query` in the URL | `from` (inclusive), `to` (exclusive) in ms, `interval` in ms, `queries`, `formulas` in a JSON body |
+| Answers | series, each with `interval` (ms between points), `pointlist`, `scope`, `tag_set` | `series` (`group_tags`, `query_index`, `unit`), `times`, `values` |
+| Datadog says | "Datadog recommends using the v2 ... endpoint" | `interval` "may be overridden by a larger interval if the query would result in too many points" |
+| Needs | `timeseries_query` | `timeseries_query` |
+
+Step 1 uses v2. It is the one Datadog recommends, it takes the interval
+as a field, and the query goes in a body, never in a URL, which proxies
+log. One query a request, `data_source: "metrics"`, no formula: the
+monitor's own query without its window and threshold, with the rollup
+above. For example
+`avg:system.cpu.user{env:prod} by {host}.rollup(avg, 60)` with
+`interval: 60000`.
+
+The answer's interval isn't stated in v2, so step 1 checks `times`. Each
+step between them must be the interval asked. An answer that comes back
+coarser is asked again for half the range, as `prom.Client` does with an
+answer too large. At the floor (one hour), the rule fails as
+`rules.HistoryUnread`: "Datadog answered at 5m where 1m was asked".
+Neither the v2 page nor the rollup page says whether old data keeps its
+full resolution, so this check also covers that **(account)**. A null in
+`values` is an interval with no point, not zero.
+
+### Retention, and the 1,500 points
+
+Metrics are kept 15 months ("Data Retention Periods"). A period whose
+first window (with the day read before it) starts earlier than 15 months
+ago is refused, saying so, rather than read as no data, which would send
+every group to No Data or its last state. A request is at most 1,440
+intervals (a day at 60 seconds, ten days at 10 minutes), under the 1,500
+points "Rollup" names. Whether v2 holds to the same number isn't
+documented **(account)**; the spacing check above catches it if not.
+
+### Requests and memory, against the rate limit
+
+The rate limit page today gives no numbers, only the headers
+`X-RateLimit-Limit`, `-Period`, `-Remaining`, `-Reset` and `-Name` ("Rate
+Limits"). The same page in 2021 said: "The rate limit for the Query a
+Timeseries API call is 1600 per hour per organization. This can be
+extended on demand." (Sources, the archived page). 1,600 an hour is the
+only documented figure, so it is the figure used here.
+
+A monitor costs, for its query, one request a day for a window under 24
+hours at 60 seconds, and one per ten days for a window of 24 hours or
+more. A run adds one day before its period (two weeks for `last_1w`),
+once, and one metric metadata request per distinct metric. Requests that
+are the same query over the same day are asked once and shared
+(internal/replay/shared.go's `request` key: the query, range and step).
+Monitors that differ only in their thresholds, which is common, share
+theirs. With `--datadog-step 15s` a monitor costs four requests a day
+instead of one.
+
+| Monitors (under 24h windows) | Days | Requests | At 600/hour | At 1,600/hour |
+|---|---|---|---|---|
+| 50 | 28 | 1,450 | 2.4 h | 55 min |
+| 200 | 28 | 5,800 | 9.7 h | 3.6 h |
+| 200 | 7 | 1,600 | 2.7 h | 1 h |
+| 1,000 | 7 | 8,000 | 13.3 h | 5 h |
+
+That is slow for a first run over many monitors and many days. Step 1
+keeps it inside the limit and says how long it will take:
+
+- `--datadog-max-rate N`, requests an hour, 600 by default. That is
+  under half the documented 1,600, so dashboards' and other tools' API
+  use keeps the rest. It goes through `prom.Limiter` and its `Pace`, as
+  `--max-rate` does for a Prometheus.
+- Any answer that gives `X-RateLimit-Remaining` and `X-RateLimit-Reset`
+  slows the pace to what remains, and a 429 waits for `Retry-After` or
+  `X-RateLimit-Reset`, up to `prom.Limiter`'s cap. These headers are read
+  from documentation only **(account: which `X-RateLimit-Name` the v2
+  endpoint answers with, and its numbers)**.
+- Before asking, `lapilli verdict` writes on stderr how many requests
+  and how long at `--datadog-max-rate` the run will take.
+- `lapilli serve` (step 2) asks only the days not yet replayed:
+  1 request per monitor per day (1,000 monitors is about 42 an hour).
+
+v2 takes several queries in one request. Whether each counts toward the
+1,500 points, and whether such a request counts once against the limit,
+isn't documented. Batching monitors into one request waits for an account
+**(account)**.
+
+Memory: a group's day at 60 seconds is 1,440 samples. At the 64 bytes a
+sample `--max-samples` counts, that is 92 KB. A monitor of 1,000 hosts
+holds 92 MB while its day is replayed. `--max-samples` (10 million by
+default) bounds what one rule's read may hold, as for a Prometheus rule,
+and past it the rule isn't replayed, as one whose query failed. A
+window of 24 hours or more holds its window too. At 10 minutes, `last_1w`
+is 1,008 samples a group. The state per group is a few words.
+
+### Bounds on what Datadog answers
+
+The answer is read as it comes, with internal/prom/answer.go's bounds:
+256 MiB once decompressed, 50,000 series and 5 million samples an answer,
+and series' labels to 128 MiB. Past them it is an answer too large, and a
+shorter range is asked. Group tags become labels held as serve holds a
+firing's: 32 at most, a name of 128 bytes, a value of 256, 4 KB in all,
+none with a character that doesn't show. A series beyond those, or a
+value that isn't a number or null, fails the read. Nothing in it is
+guessed.
+
+## Onto Lapilli's model
+
+### A rule
+
+A monitor becomes a `rules.Rule` with a new field, `Monitor *Monitor`: the
+parsed query (time aggregation, window and its unit, space aggregation,
+metric, scope, `by` keys, operator), the four thresholds, the options
+step 1 reads, the ID, the priority and the type. `Cloud` is `"datadog"`.
+`Expr` stays empty.
+
+Lapilli branches on whether `r.Graph` is nil in 104 places, most of them
+taking a rule without one for PromQL. With `Expr` empty, none of them can
+read Datadog's grammar as PromQL. They pass a monitor over as a rule with
+no expression, and each place a monitor needs is a case of its own
+(Steps). The Grafana `Graph`
+isn't reused: its states (internal/replay/states.go's `grafanaStates`)
+are Grafana's, with Pending, `for` and keep-firing, and a monitor has
+none of those.
+
+- **Name**: the monitor's `name`, its template variables left as written,
+  as `datadog.jq` takes `templated_name`, cut as `rulename` cuts it.
+  `Group` is empty. Datadog lets two monitors share a name. Those are
+  named with their ID beside it (`name [monitor 123]`), with the name
+  kept in `Alert`, as internal/source names rules of one name read from
+  several places. Their history is tied by ID, so it follows.
+- **Identity**: by ID. `replay.identity` (which a rule's versions are
+  tied by) and the pairing `--compare` does by Key use `"datadog\x00" +
+  ID`, or `Address` for a monitor planned in Terraform and not yet made.
+  `Digest` is a hash of everything the replay reads (query, thresholds,
+  options read), so `Key` changes when any of it changes and `--compare`
+  sees an edited monitor as changed. `Parsed` (internal/rules/parsed.go)
+  and `parsedKind` get a case for it, whose kind is `datadog`, never
+  equal to a PromQL rule's.
+- **Labels**: `severity` is `P1` to `P5` from `priority`, as `datadog.jq`
+  writes it, and none without a priority. Each `key:value` monitor tag
+  becomes a label. The firing's labels are the group's tags first, then the
+  monitor's where the group's don't say, as `datadog.jq` orders them. `fire`
+  today copies a rule's labels over its series' (`firing.FromSeries`), so
+  for a monitor it passes them under. `alarm_id` isn't a rule label: the
+  replay is the monitor's own, and `AlarmHistory` takes `alarm_id` off the
+  history.
+- **What it says**: `message` is `Says.Description`, as a cloud alarm's
+  one description is (`rules.OneDescription`), with no template engine
+  named (`Says.Template` ""). Content checks (internal/content) then read
+  it and its links as text and don't render them. Datadog's `{{...}}`
+  variables aren't Go templates.
+
+### Severity
+
+The priority is the monitor's, not the state's. A firing is from Warn or
+Alert until OK, as `datadog.jq` counts it, so a replay and its history
+agree. Whether a firing reached Alert or only Warn isn't kept in step 1;
+see Questions.
+
+### `for`, and the window
+
+A monitor has no `for`, and no pending state. The window is the closest
+knob, but only for two shapes, where it is exactly "held all through the
+window":
+
+- `min(last_N) > T` (or `>=`): every point in the window above `T`;
+- `max(last_N) < T` (or `<=`): every point below.
+
+For those, a longer window means what a longer `for` means, at the
+replay's points. For `max(...) > T` a longer window holds the alert
+longer after the value drops, as `keep_firing_for` does, and starts no
+later. For `avg` and `sum` a longer window changes the value compared,
+which is another rule rather than a wait.
+
+Step 1 offers no window proposals. `replay.WithFor` returns none for a
+monitor, and the report's line where a rule's `for` proposals go says:
+"a Datadog monitor has no for; its window is the closest setting (step 2,
+for min above and max below)". Step 2 offers "window" proposals for those
+two shapes only, from the same state machine, which takes a window as a
+parameter from step 1 on.
+
+### Thresholds: sweeps and near misses
+
+`rules.Rule.Bounds` (internal/rules/bound.go) gets a case for a monitor.
+Its one bound is the threshold a firing starts at: `warning` when it has
+one, `critical` otherwise, with the query's operator. `BoundsDecide` is
+true. `Compares` names it "warning" or "critical". `WithBound` sets it and
+moves its recovery threshold by the same amount, keeping the gap a person
+set. It moves `critical` and the query's number together, and changes
+`Digest`, so a new number is another rule, as `WithBound` does for a
+Grafana rule. `ValueOf` gives the monitor with the threshold at the
+bound's `Furthest`, and `replay.Values` gets, through `condition` with
+`values` true, the window's aggregate per group at each evaluation. Near
+misses (`rules.NearBy`, 20%) and sweeps (`Bound.Sweep`) then work as they
+do for a PromQL comparison. Changing `critical` alone, when a `warning`
+exists, changes no firing, so it isn't swept.
+
+### `--compare` and pull request backtests
+
+With monitors in Terraform's JSON or in files of the API's JSON,
+`lapilli verdict --compare` works as for any rule file. Rules alike on
+both sides (by `Key`) are replayed once. A monitor whose `Digest` changed
+is replayed on both sides.
+
+Pull request backtests are step 2. The backtest recipe takes Terraform's
+JSON as rules, but cuts it to its `grafana_rule_group` resources first
+(`rule_groups_only` in recipes/backtest/lib.sh), so it has to keep
+`datadog_monitor` too. The action needs the `--datadog` flags as inputs,
+which join the 1.x compatibility promise (`cmd/lapilli/testdata/names/`).
+A monitor kept only in Datadog has no pull request, and its backtests are
+serve's questions (step 2).
+
+### `--check-replay`
+
+`--check-replay --check-firings FILE` with the firings `datadog.sh`
+writes. `verdict.AlarmHistory` ties each by `alarm_id` to the monitor of
+that ID (`Monitor.ID`), and `verdict.ReplayedAlarm` takes a rule with a
+`Monitor` as replayed
+(`r.Cloud != "" && (r.Expr != "" || r.Monitor != nil) && r.Unsupported == ""`).
+`verdict.CheckReplay` then sets the replay beside the history, group by
+group, as it does a cloud's PromQL alarm. The history is per group, not of
+the monitor as a whole, so monitors aren't in `WholeAlarms`. `NoHistory`
+applies: without `--check-firings`, a replayed monitor isn't checked.
+This check is how a team learns what the approximations above cost on its
+own monitors. It is the measurement step 1 rests on.
+
+## Changing monitors (a later step)
+
+A person approving a new threshold could, as for a cloud's alarms
+([alarms.md](alarms.md)), have Lapilli write it through `PUT
+/api/v1/monitor/{monitor_id}` ("Edit a monitor", needing `monitors_write`)
+for a monitor kept nowhere else, touching only the thresholds and never
+deleting. This note proposes **no writes yet**, for these reasons:
+
+- **Fidelity first.** A proposal is only as good as the replay it rests
+  on, and step 1's has been checked against documentation only. Writes
+  should wait until `--check-replay` has been run on a real account.
+- **Who else keeps it isn't visible.** The provider's page documents no
+  tag or field it leaves on a monitor. So, as for AWS and Azure in
+  alarms.md, only `--changes-in` and a `--changes-managed` tag the
+  operator names could keep Terraform's monitors out.
+- **The window is query text.** Changing it means rewriting `query`, and
+  `query`'s number must agree with `critical`. A threshold write would
+  have to change both in one request and read them back.
+- **Retiring isn't open.** Turning a monitor off in Datadog is muting it,
+  which is silencing, and ROADMAP "Not planned" rules that out. Deleting
+  is never done.
+
+When it is opened, it is a step of its own: thresholds only (and their
+recoveries with them), on monitors `--changes-in datadog:ID` or a name
+prefix names, through the edit endpoint with only `query` and
+`options.thresholds` sent. That is **(account)**: whether a partial
+`options` keeps the fields it omits isn't documented. It is read back and
+compared, after a person approved it, as every other write.
+
+## Security
+
+What Lapilli does grows by this: it reads Datadog's metrics and monitors
+with keys an operator gives it. It is held so:
+
+- **Keys only from files.** `--datadog-api-key-file` and
+  `--datadog-app-key-file` (sent as `DD-API-KEY` and
+  `DD-APPLICATION-KEY`), or `--datadog-token-file`, a personal or service
+  access token sent as `Authorization: Bearer`. Access tokens "do not need
+  an API key" ("API and Application Keys"), and the v2 page's examples
+  send them so. Each file is one line of `[A-Za-z0-9._~+/=-]`, at most
+  512 bytes, as `datadog.sh` reads them. A key is never in argv, a log,
+  an error or the report. Its file is read again for each request, so a
+  rotated key is picked up, as `--prometheus-token-file`'s is
+  (`source.Prometheus`). The keys are sent only to the `--datadog` host,
+  and no redirect is followed (as `Alarms.Call`).
+- **The least the keys need**: `timeseries_query` for history,
+  `metrics_read` for a metric's type, and in step 2 `monitors_read` for
+  `--alarms`. A scoped application key with only those is what the docs
+  say to make. Nothing writes.
+- **The site is an allowlist.** `--datadog` is `https://api.` and one of the
+  sites Datadog lists today ("Getting Started with Datadog Sites"):
+  `datadoghq.com`, `us3.datadoghq.com`, `us5.datadoghq.com`, `datadoghq.eu`,
+  `ap1.datadoghq.com`, `ap2.datadoghq.com`, `uk1.datadoghq.com`,
+  `ddog-gov.com`, `us2.ddog-gov.com`, UK1 and US2-FED included. It takes no
+  path, port, user, query or fragment. Another host is refused with the
+  list. A new site is a one-line change and a release. Tests replace the
+  transport, as internal/alarmtest's stand-ins do; no flag takes another
+  host or plain HTTP. (`datadog.sh` takes any site of the right shape, and
+  `DATADOG_API` for a loopback test. Holding the recipe to the same list is
+  a question below.)
+- **What Datadog answers is untrusted.** The answer bounds above. A
+  monitor's query is parsed by step 1's grammar and nothing else, and its
+  metric and scope go back only inside a JSON body, never into a URL, a
+  shell or a log line. A monitor's name, tags and message are held to
+  serve's bounds on rules and labels, and written only escaped. A list of
+  monitors is at most 16 MiB a page, 1,000 pages (step 2) and 100,000
+  monitors, and a query at most 4 KiB.
+- **Preflight** (internal/preflight/allow.go, docs/design/preflight.md)
+  adds, for `--datadog`:
+  - `POST https://api.SITE/api/v2/query/timeseries`, with a body check:
+    `data.type` `timeseries_request`, one query of `data_source`
+    `metrics`, no formula, `from` before `to` within the period and its
+    lead day;
+  - `GET https://api.SITE/api/v1/metrics/{metric_name}`, the name of
+    step 1's metric characters;
+  - in step 2, for an `--alarms` of Datadog, `GET
+    https://api.SITE/api/v1/monitor` with `page`, `page_size`,
+    `monitor_tags`, `tags` and `name` only.
+
+  `allowCredentials` lets `DD-API-KEY`, `DD-APPLICATION-KEY` or
+  `Authorization` go to that host only.
+
+## What stays out
+
+- Monitors of every type but metric, the query forms step 1 refuses, and
+  Datadog's anomaly, outlier and forecast models (above). They are judged
+  from their history.
+- Downtimes, mutes and renotification: what a monitor sent, not when it
+  fired ([mutes.md](mutes.md), [routing.md](routing.md)).
+- Writing anything to Datadog (above), and anything ROADMAP's "Not
+  planned" rules out. Nothing here is for one vendor that the others
+  couldn't have. It is the same replay and verdict, reading a vendor's
+  own rules and history as Lapilli reads four clouds'. Datadog's part is
+  a reader and a client, tested against a stand-in, as GOVERNANCE.md
+  asks of a particular tool's integration.
+
+## Alternatives
+
+- **Translating a monitor to PromQL** and replaying it against a
+  Prometheus: the history isn't in a Prometheus, and a translation would
+  be a second thing to be wrong.
+- **`GET /api/v1/query`**: it says the interval it answered at, which v2
+  doesn't. But Datadog recommends v2, and v1 puts the query in a URL.
+  Step 1 checks v2's spacing instead.
+- **An exact `avg`** from `.rollup(sum, I)` and `.rollup(count, I)`
+  asked together. That is exact for a group of one source. For several
+  sources it is exact only if Datadog aggregates in time before space.
+  It needs two queries a request, whose cost isn't documented. It is left
+  until `--check-replay` shows `avg`'s approximation matters.
+- **Asking at Datadog's API default rollup**: it changes with the range
+  asked (2 seconds for five minutes, 5 minutes for a day), so a replay
+  would read the same monitor differently by how its days were cut.
+
+## Tests
+
+No Datadog runs locally, so step 1 is tested against a stand-in written
+from the documentation, as internal/alarmtest's are, and the tests say
+so.
+
+- **The grammar**: a table of every accepted form and every refused one
+  with its reason. The documentation's examples are included. A fuzz test
+  of the query parser joins the weekly fuzzing.
+- **Monitor documents**: the API's list and single monitor, a draft, a
+  `query alert` with `anomalies()`, thresholds that disagree with the
+  query, `multi` that disagrees with `by`. Terraform's plan and state with
+  `datadog_monitor` in a module, string thresholds, an unknown query, and
+  `require_full_window` absent.
+- **The state machine**, one test for each documented example:
+  - the aggregators guide's ten minutes at 3:10 for `avg`, `max` (both
+    thresholds), `min` and `sum`;
+  - the four full-window cases of a `2h` window;
+  - the 900-second delay at 7:00 reading 6:40 to 6:45;
+  - the recovery table's four operators;
+  - auto resolve and its trigger again;
+  - `new_group_delay` on a group unseen for 24 hours and on one seen 23
+    hours before;
+  - No Data under `notify_no_data` and `no_data_timeframe`, and Warn ↔
+    Alert inside one firing.
+- **The history**: the stand-in answers v2 at the interval asked, and
+  coarser when told to. Hostile answers too: too large, gzipped bombs,
+  nulls, strings for numbers, 33 tags, `times` out of order. The test
+  checks each is refused or asked again, with the heap weighed as
+  internal/prom's hostile tests weigh it.
+- **Keys and site**: a key file with two lines, a space or 513 bytes; a
+  site off the list, with a path, a port or `http`. None of these is sent,
+  and none of the errors holds the key.
+- **The tie**: the replay's firings and `datadog.jq`'s, run on the same
+  stand-in monitor, have the same rule name and labels, and
+  `AlarmHistory` ties them by `alarm_id`
+  (internal/firing/vendor_recipes_test.go's Datadog case extended).
+- **The cost**: a stand-in counts requests for 50 monitors over 28 days.
+  It must equal the table's formula, and shared queries must be asked
+  once.
+- **Goldens** made with `TZ=UTC` pass with `TZ=Asia/Seoul`. No test
+  bounds wall-clock time.
+
+## Steps
+
+### Step 1: `lapilli verdict` replays metric monitors from files
+
+The smallest part useful on its own: a team with its monitors in
+Terraform, or a file of the API's JSON, gets a replay, precision, sweeps,
+near misses, `--compare` on the command line and `--check-replay`. It
+doesn't need serve. It
+is a few thousand lines with tests (about 1,500 of code and 2,000 of
+tests).
+
+1. **internal/rules/datadog.go** (new): `Monitor`, the grammar
+   (`parseMonitorQuery`), the API's monitor documents (`isMonitors`, a case
+   in `parseDocRec`) and `monitorRule`, which sets `Name`, `Cloud`,
+   `Monitor`, `Labels`, `Says`, `Digest` and `Unsupported`.
+2. **internal/rules/terraform.go**: `TerraformRulesOnly` keeps
+   `datadog_monitor` too, and `terraformRules` turns one into the API's
+   monitor document, setting `Address`.
+3. **internal/rules**: `Rule.Monitor`, and cases for a monitor in
+   `parsedKind`, `Parsed`, `GroupEvery` (the evaluation frequency),
+   `Unseen` (`UnseenPoints`), `Bounds`, `BoundsDecide`, `Compares`,
+   `ValueOf` and `WithBound`.
+4. **internal/datadog** (new): `Site` (the allowlist), the key files, a
+   `Client` whose `QueryRange` implements `replay.History` over v2 (one
+   query a request, a day of 1,440 intervals, the spacing check,
+   `prom.Series` from `group_tags`), `MetricType`, and
+   `prom.Limiter`/`Pace` with the rate headers. Its requests go through
+   `egress.Wrap`.
+5. **internal/replay/monitor.go** (new): the state machine and the
+   window's aggregates, used by `condition` for a rule with a `Monitor` (a
+   branch beside Grafana's). It returns the Warn-or-Alert series at the
+   evaluation times, which `fire` makes firings of, with `for` and
+   keep-firing at 0 and the labels passed under. `historyFor` sends a
+   monitor to the Datadog history (`WithDatadog`, as `WithLogs`).
+   `WithFor` returns none, and `identity` ties versions by ID. `Held` and
+   `Values` follow.
+6. **internal/verdict**: `ReplayedAlarm` and `AlarmHistory` as above. The
+   report's "replayed in part" text for `UnseenPoints` goes in render.go,
+   beside `UnseenLate`'s. The line where a monitor's `for` proposals would
+   go says why there are none.
+7. **cmd/lapilli**: `--datadog URL`, `--datadog-api-key-file`,
+   `--datadog-app-key-file`, `--datadog-token-file`, `--datadog-max-rate`
+   (600) and `--datadog-step` (none: by the window), in verdict's help and
+   docs/commands.md. They only apply when given. Nothing changes for anyone
+   not using them.
+8. **Docs**: docs/cloud-alarms.md's "Other monitoring tools" becomes
+   "Datadog's metric monitors", with what is exact and what is
+   approximated. Also docs/limits.md, ROADMAP.md ("Where rules and alarms
+   come from"; "Clouds, checked for real" says it is checked against
+   documentation only), CHANGELOG's [Unreleased], recipes/firings/README.md,
+   and this note's Status.
+
+No schema change and no UI string: step 1 is the CLI's.
+
+### Step 2: serve, preflight and the action
+
+`--alarms SOURCE=https://api.SITE` of kind `datadog` (`AlarmsKind`,
+`Alarms.Docs`, one document per monitor, `--alarms-every`); serve's ties
+by ID for monitors it doesn't replay (`ledger.TieKey`); the chart's
+values; preflight's allowlist; pull request backtests (the backtest
+recipe's `rule_groups_only` keeping `datadog_monitor`, and the action's
+inputs); window proposals for
+`min` above and `max` below; MCP. New UI strings get en, ko, ja and es
+entries. A schema change, if the ledger needs one, takes the next number.
+
+### Step 3: more of the query
+
+`.rollup()` (asking the same rollup), arithmetic and formulas (v2's
+`formulas`), `as_count()` and count metrics, `change` and `pct_change`,
+`fill` and `default_zero`, `top`, and percentiles on distributions. Each
+comes with what `--check-replay` on a real account showed. Then
+composites of replayed monitors.
+
+### Step 4: writes, if the maintainer opens them
+
+As "Changing monitors" above.
+
+## Questions for the maintainer
+
+1. **A firing is Warn or Alert until OK**, as `datadog.jq` counts it, so
+   a replay and its history agree. The swept threshold is the one a firing
+   starts at (`warning` when set). *Proposed: yes.* Counting Alert only
+   would need the same option in the recipe (`error` events only) and the
+   replay. It is a later option, off by default.
+2. **The interval**: 60 seconds under a 24-hour window and 10 minutes at
+   or over it, with the rollup's aggregator matching the monitor's, and
+   `--datadog-step` for finer. *Proposed: yes.* Finer costs requests
+   without being any more documented.
+3. **Released checked against documentation only?** *Proposed: yes.* Say
+   so in docs/limits.md and ROADMAP's "Clouds, checked for real", as the
+   Datadog recipe is today. Before step 2 goes into serve, run
+   `--check-replay` on a real account and write in this note what it
+   found.
+4. **Count metrics**: step 1 asks each metric's type
+   (`GET /api/v1/metrics/{metric_name}`, `metrics_read`) and refuses
+   `count`, because an empty window's meaning isn't settled for them.
+   *Proposed: yes.* The other choice, trusting `.as_count()` alone, would
+   replay a count metric queried without it as a gauge, which may end its
+   alerts where Datadog doesn't.
+5. **`new_host_delay`** applied as a group delay to `host` groups, marked
+   approximated, rather than refusing every monitor that carries the
+   deprecated default. *Proposed: approximate.*
+6. **Window proposals** only for `min` above and `max` below, and only in
+   step 2. *Proposed: yes.*
+7. **Writes**: none until the replay is checked on a real account. Then
+   thresholds only, through `--changes-in`, never the window, never mute,
+   never delete. *Proposed: yes.*
+8. **The site list**: the nine Datadog lists today, UK1 and US2-FED
+   included. Hold `datadog.sh` to the same list in step 2 (it takes any
+   site of the right shape now). *Proposed: yes*, keeping `DATADOG_API`
+   for a loopback test as now.
+9. **`--datadog-max-rate` 600 an hour** by default, under half the only
+   documented figure (1,600, from 2021). *Proposed: yes*, with the run's
+   request count and time said before it starts.
+
+## Sources
+
+All read on 2026-12-14. None was checked against an account.
+
+- Metric monitor: aggregations, the window, the data window and its
+  buckets, `N/A` groups, max and min reversed below a threshold:
+  https://docs.datadoghq.com/monitors/types/metric/
+- Configure Monitors: evaluation frequency, thresholds, no data, auto
+  resolve, group retention, new group delay, evaluation delay:
+  https://docs.datadoghq.com/monitors/configuration/
+- Monitor API options (defaults of `require_full_window`,
+  `new_group_delay`, `new_host_delay`, `notify_no_data`,
+  `no_data_timeframe`, `timeout_h`, `on_missing_data`):
+  https://docs.datadoghq.com/monitors/guide/monitor_api_options/
+- Recovery thresholds:
+  https://docs.datadoghq.com/monitors/guide/recovery-thresholds/
+- Monitor aggregators (the 3:10 examples):
+  https://docs.datadoghq.com/monitors/guide/monitor_aggregators/
+- as_count() in monitor evaluations:
+  https://docs.datadoghq.com/monitors/guide/as-count-in-monitor-evaluations/
+- Monitor arithmetic and sparse metrics:
+  https://docs.datadoghq.com/monitors/guide/monitor-arithmetic-and-sparse-metrics/
+- Change alert monitors:
+  https://docs.datadoghq.com/monitors/types/change-alert/
+- Notifications, renotify: https://docs.datadoghq.com/monitors/notify/
+- Monitor status page (Resolve):
+  https://docs.datadoghq.com/monitors/status/status_page/ and
+  https://docs.datadoghq.com/monitors/manage/status/
+- Rollup (API default intervals, 1,500 points, rollups in monitors):
+  https://docs.datadoghq.com/dashboards/functions/rollup/
+- Querying (the Agent's 15-20 seconds):
+  https://docs.datadoghq.com/dashboards/querying/
+- Monitors API, Create a monitor (types, the metric alert query, options,
+  thresholds, `draft_status`):
+  https://docs.datadoghq.com/api/latest/monitors/create-a-monitor/
+- Get all monitors (`page`, `page_size`, `monitors_read`):
+  https://docs.datadoghq.com/api/latest/monitors/get-all-monitors/
+- Edit a monitor (`monitors_write`):
+  https://docs.datadoghq.com/api/latest/monitors/edit-a-monitor/
+- Query timeseries points, v1:
+  https://docs.datadoghq.com/api/latest/metrics/query-timeseries-points/
+- Query timeseries data across multiple products, v2:
+  https://docs.datadoghq.com/api/latest/metrics/query-timeseries-data-across-multiple-products/
+- Get metric metadata (`type`, `metrics_read`):
+  https://docs.datadoghq.com/api/latest/metrics/get-metric-metadata/
+- Rate limits, today (headers only):
+  https://docs.datadoghq.com/api/latest/rate-limits/ and as archived on
+  2021-04-23, with 1,600 an hour for "Query a Timeseries":
+  http://web.archive.org/web/20210423110317/https://docs.datadoghq.com/api/latest/rate-limits/
+- Data retention periods (metrics, 15 months):
+  https://docs.datadoghq.com/data_security/data_retention_periods/
+- Datadog sites and their API hosts:
+  https://docs.datadoghq.com/getting_started/site/ and
+  https://docs.datadoghq.com/api/latest/metrics/
+- API and application keys, access tokens:
+  https://docs.datadoghq.com/account_management/api-app-keys/
+- The Terraform provider's `datadog_monitor` (`monitor_thresholds`,
+  `require_full_window` default `true`):
+  https://registry.terraform.io/providers/DataDog/datadog/latest/docs/resources/monitor,
+  as `docs/resources/monitor.md` in
+  https://github.com/DataDog/terraform-provider-datadog (master)
