@@ -183,10 +183,14 @@ documentation.
 to `refs/for/BASE` with a `Change-Id` made from the account's token and the
 branch's name (`lapilli/LEDGER/proposal-ID`), the same on every run. The
 branch's name is on every change of Lapilli's, so without the token no one
-can make a `Change-Id` ahead of a run. Rotating the token changes it: a run
-that pushed and stopped before telling Lapilli opens a new change after the
-rotation rather than finding the old one (a change Lapilli already recorded
-is followed by its number).
+can make a `Change-Id` ahead of a run. Make the token an HTTP password
+Gerrit generated: a `Change-Id` is public, and a weak password an admin set,
+or an LDAP one, could be guessed from it. Rotating the token changes the
+`Change-Id`: a run that pushed and stopped before telling Lapilli opens a
+new change after the rotation rather than finding the old one, and the old
+one, Lapilli's own with the approved content, stays open and untracked:
+abandon it by hand. (A change Lapilli already recorded is followed by its
+number.)
 
 - It looks for the change before pushing. One is taken only when the account
   owns it, open, merged or abandoned; one owned by another account is a
