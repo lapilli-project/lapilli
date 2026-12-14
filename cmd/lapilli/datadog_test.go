@@ -168,11 +168,11 @@ func TestDatadogFlags(t *testing.T) {
 		return append(append([]string{"--rules", rules, "--incidents", inc}, keys...), a...)
 	}
 	for want, args := range map[string][]string{
-		"one of Datadog's sites": with("--datadog", "https://api.example.com"),
-		"goes with --datadog":    {"--rules", rules, "--incidents", inc, "--datadog-step", "10s"},
-		"want 10s":               with("--datadog-step", "5s"),
-		"requests an hour":       with("--datadog-max-rate", "0"),
-		"--datadog-api-key-file": {"--rules", rules, "--incidents", inc, "--datadog", "https://api.datadoghq.com"},
+		"one of Datadog's sites":                       with("--datadog", "https://api.example.com"),
+		"goes with --datadog":                          {"--rules", rules, "--incidents", inc, "--datadog-step", "10s"},
+		"want 10s":                                     with("--datadog-step", "5s"),
+		"requests an hour":                             with("--datadog-max-rate", "0"),
+		"--datadog-api-key-file":                       {"--rules", rules, "--incidents", inc, "--datadog", "https://api.datadoghq.com"},
 		"--datadog replays the monitors among --rules": append([]string{"--firings", inc, "--incidents", inc}, keys...),
 	} {
 		code, _, errs := ddRun(t, &ddStand{}, args...)

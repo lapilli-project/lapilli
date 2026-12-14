@@ -44,6 +44,9 @@ const (
 	// retention is how long Datadog keeps metrics ("Data Retention
 	// Periods"): 15 months.
 	retentionMonths = 15
+	// maxHead is the most of one series' head (its tags, unit and index)
+	// read.
+	maxHead = 64 << 10
 	// maxResetWait is the longest a rate limit's reset is waited for.
 	maxResetWait = time.Hour
 )
@@ -66,6 +69,7 @@ type Options struct {
 // Client asks Datadog for a monitor's history: a replay.Datadog.
 type Client struct {
 	api     *prom.Client
+	keys    Keys
 	max     int
 	now     func() time.Time
 	perHour float64
@@ -89,7 +93,7 @@ func New(o Options) (*Client, error) {
 	if err := o.Keys.check(); err != nil {
 		return nil, err
 	}
-	c := &Client{max: o.MaxSamples, now: o.Now, perHour: o.PerHour, types: map[string]*metricType{}}
+	c := &Client{keys: o.Keys, max: o.MaxSamples, now: o.Now, perHour: o.PerHour, types: map[string]*metricType{}}
 	if c.max <= 0 {
 		c.max = prom.DefaultMaxSamples
 	}
@@ -323,7 +327,20 @@ func (c *Client) askOnce(ctx context.Context, expr string, a, b time.Time, step 
 	}); err != nil {
 		return nil, err
 	}
+	if ans.errors != "" {
+		return nil, fmt.Errorf("Datadog answered an error: %s", c.said(ans.errors))
+	}
 	return ans.over(a, b, step)
+}
+
+// said is Datadog's text as an error says it: without the keys, should it
+// echo them, and cut short.
+func (c *Client) said(text string) string {
+	req := &http.Request{Header: http.Header{}, URL: &url.URL{}}
+	if err := c.keys.sign(req); err != nil {
+		return "(not shown)"
+	}
+	return clip(prom.ServerText(text, req), 300)
 }
 
 // answer is what is read of a timeseries response.
@@ -413,8 +430,17 @@ func readAnswer(r io.Reader, intervals int) (*answer, error) {
 							if len(a.series) >= maxSeries {
 								return &tooLarge{fmt.Sprintf("more than %d series", maxSeries)}
 							}
+							// One series' head is held whole before its tags
+							// are looked at: no more of it than that.
+							var raw json.RawMessage
+							if err := dec.Decode(&raw); err != nil {
+								return err
+							}
+							if len(raw) > maxHead {
+								return errForm
+							}
 							var h seriesHead
-							if err := dec.Decode(&h); err != nil {
+							if err := json.Unmarshal(raw, &h); err != nil {
 								return errForm
 							}
 							a.series = append(a.series, h)
@@ -496,9 +522,6 @@ func orForm(err error) error {
 
 // over are the answer's series over [from, to), asked every step.
 func (a *answer) over(from, to time.Time, step time.Duration) ([]prom.Series, error) {
-	if a.errors != "" {
-		return nil, fmt.Errorf("Datadog answered an error: %s", prom.ServerText(clip(a.errors, 300), nil))
-	}
 	if len(a.values) != len(a.series) {
 		return nil, errForm
 	}

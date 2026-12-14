@@ -335,6 +335,27 @@ func TestRefusals(t *testing.T) {
 	}
 }
 
+// A 200 answer whose errors echo the keys isn't repeated with them.
+func TestErrorsEchoed(t *testing.T) {
+	s := &stand{}
+	s.answer = func(query) *http.Response { return answerWith(200, `{"errors":"no such key `+apiKey+` `+appKey+`"}`) }
+	_, err := client(t, s).QueryRange(context.Background(), "q", now.Add(-time.Hour), now, time.Minute)
+	if err == nil || !strings.Contains(err.Error(), "no such key") || strings.Contains(err.Error(), apiKey) || strings.Contains(err.Error(), appKey) {
+		t.Error(err)
+	}
+}
+
+// One series' head is read to 64 KiB, whatever the answer may hold.
+func TestHugeHead(t *testing.T) {
+	s := &stand{}
+	s.answer = func(q query) *http.Response {
+		return answerWith(200, points(q, q.interval, []string{"k:v", strings.Repeat("x", 70<<10)}))
+	}
+	if got, err := client(t, s).QueryRange(context.Background(), "q", now.Add(-time.Hour), now, time.Minute); err == nil {
+		t.Errorf("read as %v", got)
+	}
+}
+
 func TestRetention(t *testing.T) {
 	s := &stand{}
 	_, err := client(t, s).QueryRange(context.Background(), "q", now.AddDate(0, -15, -1), now.AddDate(0, -14, 0), time.Minute)
