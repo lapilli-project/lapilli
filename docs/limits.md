@@ -249,5 +249,11 @@
   refused.
 - A pull request is opened only for a file in the repository that is the
   document Lapilli read. A rule file mounted from a ConfigMap whose manifest
-  is what git holds, rules rendered from a chart, and rules read back from a
-  cluster get a diff for a person instead.
+  is what git holds, rules rendered from a chart without the recipe's
+  `RENDER`, and rules read back from a cluster get a diff for a person
+  instead.
+- With `RENDER`, a `for` or a threshold alone is written for a rendered rule,
+  where its template reads it as one values key (no functions, no subchart
+  templates, no `index`), and only for a rule `lapilli serve` read as a
+  document: one read with `--loaded-rules` is for a person, and an undo of
+  such a change is too.

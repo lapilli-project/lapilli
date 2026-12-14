@@ -4300,5 +4300,9 @@
  "? NOT JUDGED": "? 判定なし",
  "Firings: %d; %d caught something, %d caught nothing, %d not judged; precision %s. The span before: %d; %d, %d, %d; %s.": "発火 %d 件: 検知あり %d 件、検知なし %d 件、判定なし %d 件、適合率 %s。前の期間: %d 件、検知あり %d 件、検知なし %d 件、判定なし %d 件、%s。",
  "%s (1 firing, %d caught nothing, %d not judged)": "%s（発火 1 件、検知なし %d 件、判定なし %d 件）",
- "%s (%d firings, %d caught nothing, %d not judged)": "%s（発火 %d 件、検知なし %d 件、判定なし %d 件）"
+ "%s (%d firings, %d caught nothing, %d not judged)": "%s（発火 %d 件、検知なし %d 件、判定なし %d 件）",
+ "Written to %s, at %s.": "%s の %s に書き込みました。",
+ "The template that reads it: %s, line %d.": "この値を読むテンプレート: %s、%d 行目。",
+ "No values file set the key before.": "これまでどの values ファイルにもなかったキーです。",
+ "It changes the rule in other environments that read the file too.": "同じファイルを読むほかの環境でもルールが変わります。"
 }

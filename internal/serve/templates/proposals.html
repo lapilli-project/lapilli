@@ -57,6 +57,7 @@
 {{with .Reason}}<p class="notice {{$v.ReasonClass}}"><span class="sign" aria-hidden="true">{{sign $v.ReasonClass}}</span> {{reason .}}</p>{{end}}
 {{if not .Expires.IsZero}}<p class="quiet">{{tbdi "Unless someone approves it first, it closes as expired on %s: --proposals-expire after it began to wait, when it was made or last backtested again." (at $loc .Expires)}}</p>{{end}}
 {{with .Link}}<p><a href="{{.}}" rel="noopener noreferrer">{{t "Pull request"}} <span aria-hidden="true">↗</span></a></p>{{end}}
+{{with .Evidence.Written}}<p class="quiet">{{tbdi "Written to %s, at %s." (shown .File) (shown .Key)}}{{if .Template}} {{tbdi "The template that reads it: %s, line %d." (shown .Template) .Line}}{{end}}{{if .Added}} {{t "No values file set the key before."}}{{end}}{{if .Shared}} {{t "It changes the rule in other environments that read the file too."}}{{end}}</p>{{end}}
 {{with .Evidence.Reason}}<details open><summary>{{t "What whoever proposed it said"}}</summary><div class="comment-body">{{.}}</div></details>{{end}}
 {{template "formtop" $}}
 

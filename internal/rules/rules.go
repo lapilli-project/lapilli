@@ -3322,6 +3322,9 @@ func (g *Graph) AsOther() *Graph {
 	return &c
 }
 
+// Duration is d as Lapilli writes it into a rule: 2h, 15m or 90s.
+func Duration(d time.Duration) string { return promDuration(d) }
+
 func promDuration(d time.Duration) string {
 	if d%time.Hour == 0 {
 		return fmt.Sprintf("%dh", d/time.Hour)

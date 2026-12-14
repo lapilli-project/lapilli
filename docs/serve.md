@@ -1733,6 +1733,10 @@ RUN apk add --no-cache curl jq git ca-certificates
 USER 65532:65532
 ```
 
+For rules rendered from a chart (the changes recipe's `RENDER`,
+[Changing rules](changing-rules.md#rules-rendered-from-a-template)), the image
+needs `lapilli` and `helm` too.
+
 ## Who is told what
 
 By default, every event (a task made, a proposal approved, a goal missed, a

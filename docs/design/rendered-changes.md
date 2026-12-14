@@ -1,6 +1,6 @@
 # Changing rules that are rendered
 
-Status: accepted (2026-12-14). The third kind of place a change is written
+Status: built (step 1), accepted 2026-12-14. The third kind of place a change is written
 by [changes.md](changes.md)'s git path: where the rule isn't written as it
 is read, but rendered, by Helm (and later Kustomize), from a template and
 values. Under [GOVERNANCE.md](../../GOVERNANCE.md) a change to what a
@@ -169,9 +169,19 @@ under `RULES_PATHS`, never what a CI system runs, and named in
 - `lapilli rendered check --input FILE`: holds the render with the edit
   against the render without it.
 
+The recipe's image needs `lapilli` and `helm`. The environments are
+`RENDER` with `RENDER_VALUES`, or `RENDER_1`, `RENDER_VALUES_1` and on.
+The values files must be under `RULES_PATHS` too: the recipe writes nowhere
+else.
+
 A refusal exits 3 with its reason, which the recipe tells Lapilli. A
 `RENDER` or `RENDER_PREPARE` that fails tells Lapilli nothing: the run
 fails, and the next tries again.
+
+A rule read with `--loaded-rules` has no document and never reaches the
+recipe, though the server's API is one of the places a rendered rule is read
+from ([Why](#why)); changing that would give such a proposal a path it
+hasn't had, and isn't part of this.
 
 **The template block.** Read from the template's text, never worked out:
 the lines indented under `- alert: NAME`, the name written there as it is,

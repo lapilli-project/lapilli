@@ -4300,5 +4300,9 @@
  "? NOT JUDGED": "? Sin juzgar",
  "Firings: %d; %d caught something, %d caught nothing, %d not judged; precision %s. The span before: %d; %d, %d, %d; %s.": "Disparos: %d; %d detectaron algo, %d no detectaron nada, %d sin juzgar; precisión %s. El periodo anterior: %d; %d, %d, %d; %s.",
  "%s (1 firing, %d caught nothing, %d not judged)": "%s (1 disparo, %d no detectó nada, %d sin juzgar)",
- "%s (%d firings, %d caught nothing, %d not judged)": "%s (%d disparos, %d no detectaron nada, %d sin juzgar)"
+ "%s (%d firings, %d caught nothing, %d not judged)": "%s (%d disparos, %d no detectaron nada, %d sin juzgar)",
+ "Written to %s, at %s.": "Escrito en %s, en %s.",
+ "The template that reads it: %s, line %d.": "La plantilla que lo lee: %s, línea %d.",
+ "No values file set the key before.": "Ningún archivo de valores definía antes la clave.",
+ "It changes the rule in other environments that read the file too.": "También cambia la regla en otros entornos que leen el archivo."
 }

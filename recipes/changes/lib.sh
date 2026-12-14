@@ -52,10 +52,34 @@
 #                       only as an expectations file, one document whose
 #                       only key is expectations, never what a CI system
 #                       runs. Without it, the drafts accepted wait
+#   RENDER              for rules rendered from a Helm chart: a command,
+#                       run by sh in a clone of BASE, that writes the
+#                       rendered manifests, such as helm template rules
+#                       charts/alerts -f values/team-a.yaml. With it, a for
+#                       or a threshold of a rule no file is the document of
+#                       is written into the values its template reads
+#                       (docs/design/rendered-changes.md). Needs lapilli on
+#                       the PATH
+#   RENDER_PREPARE      a command run once before, such as
+#                       helm dependency build charts/alerts
+#   RENDER_VALUES       the values files RENDER reads, in the order it reads
+#                       them, space-separated: a change is written into one
+#                       of them, and into nothing else; each must be under
+#                       RULES_PATHS
+#   RENDER_1, RENDER_VALUES_1
+#                       instead of RENDER and RENDER_VALUES, one of each for
+#                       every environment, _1, _2 and on
+#   RENDER_VALUES_ADD   true to add a key no values file sets, to the last
+#                       of RENDER_VALUES (default false)
+#   RENDER_SHARED       true to write a value that changes the rule in more
+#                       environments than the proposal's (default false); the
+#                       pull request lists them
 #
 # A document no file in the clone is (rules rendered from a chart, read
-# back from a cluster) gets no edit: Lapilli is told it failed, and why, and
-# the proposal's page keeps its diff for a person. Tokens are read from
+# back from a cluster) gets no edit without RENDER: Lapilli is told it
+# failed, and why, and the proposal's page keeps its diff for a person.
+# RENDER and RENDER_PREPARE run without the recipe's tokens in their
+# environment, and nothing Lapilli sends is in them. Tokens are read from
 # files and given to curl on stdin, never on a command line; curl reads no
 # .curlrc. A link Lapilli or the host gives is never fetched: a pull
 # request is asked about by its number, checked, at the API given. Nothing
@@ -132,6 +156,53 @@ if [ -n "${EXPECT_FILE:-}" ]; then
     exit 1
   fi
 fi
+# The environments rules are rendered in, and the values files of each.
+envs=0
+if [ -n "${RENDER:-}" ]; then
+  if [ -n "${RENDER_1:-}" ]; then
+    say "give RENDER, or RENDER_1, RENDER_2 and on, not both"
+    exit 1
+  fi
+  envs=1
+else
+  while [ "$envs" -lt 20 ]; do
+    eval "next=\${RENDER_$((envs + 1)):-}"
+    [ -n "$next" ] || break
+    envs=$((envs + 1))
+  done
+fi
+# render_of N, values_of N: the Nth environment's command and values files.
+render_of() {
+  if [ -n "${RENDER:-}" ]; then printf '%s' "$RENDER"; else eval "printf '%s' \"\${RENDER_$1}\""; fi
+}
+values_of() {
+  if [ -n "${RENDER:-}" ]; then printf '%s' "${RENDER_VALUES:-}"; else eval "printf '%s' \"\${RENDER_VALUES_$1:-}\""; fi
+}
+for flag in "RENDER_VALUES_ADD=${RENDER_VALUES_ADD:-false}" "RENDER_SHARED=${RENDER_SHARED:-false}"; do
+  case ${flag#*=} in
+    true | false) ;;
+    *) say "$flag: want true or false"; exit 1 ;;
+  esac
+done
+if [ "$envs" -gt 0 ]; then
+  i=1
+  while [ "$i" -le "$envs" ]; do
+    files=$(values_of "$i")
+    set -f
+    count=0
+    for v in $files; do
+      case /$v/ in
+        //* | */../* | */./* | /-*) say "RENDER_VALUES $v: want a values file in the repository, such as values/team-a.yaml"; exit 1 ;;
+      esac
+      count=$((count + 1))
+    done
+    set +f
+    [ "$count" -gt 0 ] || { say "RENDER_VALUES: want the values files each RENDER reads (environment $i has none)"; exit 1; }
+    i=$((i + 1))
+  done
+  command lapilli version >/dev/null 2>&1 || { say "RENDER needs lapilli on the PATH, to read and write values files"; exit 1; }
+fi
+
 # The URL's authority, user and password and all. An http URL with a user
 # in it holds a token (https://TOKEN@host/...), which ps shows and git keeps
 # in the clone's .git/config; ssh's user is no secret.
@@ -635,6 +706,228 @@ link_ok() {
   esac
 }
 
+# commit_change PATH FILE: commits, on the change's branch from BASE, FILE
+# as PATH, with the change's title and description as its message.
+commit_change() {
+  git -C "$work" checkout --quiet -B "$branch" "$BASE"
+  cp "$2" "$work/$1"
+  jq -r '.title' "$tmp/one" >"$tmp/msg"
+  printf '\n' >>"$tmp/msg"
+  jq -r '.body' "$tmp/one" >>"$tmp/msg"
+  git -C "$work" add -- "$1"
+  git -C "$work" -c user.name="${GIT_NAME:-Lapilli}" -c user.email="${GIT_EMAIL:-lapilli@localhost}" \
+    commit --quiet --no-verify -F "$tmp/msg"
+}
+
+# publish pushes the change committed, opens its pull request, and tells
+# Lapilli its link, and where it was written when that is $written.
+publish() {
+  # A branch is pushed only where there is none: never over one, which a
+  # pull request people reviewed, approved or set to merge may be from.
+  # One holding this very change is a run's that stopped: its pull
+  # request is found, or opened. A recipe before 0.28.1 pushed to
+  # lapilli/proposal-ID, the ledger unnamed: such a branch holding this
+  # change is taken; holding another, it is left as it is.
+  mine=$(git -C "$work" rev-parse 'HEAD^{tree}')
+  there=$(on_remote "$branch") || { failed=1; return 0; }
+  if [ -z "$there" ] && [ "$branch" != "lapilli/proposal-$id" ]; then
+    old=$(on_remote "lapilli/proposal-$id") || { failed=1; return 0; }
+    if [ -n "$old" ] && [ "$old" = "$mine" ]; then
+      branch=lapilli/proposal-$id there=$old
+    elif [ -n "$old" ]; then
+      say "change $id: lapilli/proposal-$id, from a recipe before 0.28.1 or another ledger, holds another change and is left as it is; this one goes on $branch"
+    fi
+  fi
+  if [ -z "$there" ]; then
+    if ! git -C "$work" push --quiet --force-with-lease="refs/heads/$branch:" origin "HEAD:refs/heads/$branch"; then
+      say "change $id: $branch wasn't pushed"
+      failed=1
+      return 0
+    fi
+  elif [ "$there" != "$mine" ]; then
+    tell "$id" "$(jq -cn --arg b "$branch" '{state: "failed", reason: ("the branch " + $b + " holds another change already, which a pull request may be open from and people may have reviewed: it is never pushed over. Close its pull request and delete the branch, then propose the change again")}')"
+    return 0
+  fi
+  link=$(find_pr "$branch") || { failed=1; return 0; }
+  if [ -z "$link" ]; then
+    jq '{title, body}' "$tmp/one" >"$tmp/pr"
+    if ! link=$(create_pr "$branch" "$tmp/pr"); then
+      # Refused, as when one is open from the branch already (a run that
+      # stopped after opening it, with a token the host can't say whose
+      # it is): that one is the change's, whoever opened it, since it is
+      # from Lapilli's branch in the repository itself, into BASE.
+      link=$(find_pr "$branch" anyone) || { failed=1; return 0; }
+      if [ -z "$link" ]; then
+        failed=1
+        return 0
+      fi
+      say "change $id: the pull request open from $branch already is taken as its own"
+    fi
+  fi
+  if ! link_ok "$link"; then
+    say "change $id: the host gave no link for its pull request"
+    failed=1
+    return 0
+  fi
+  tell "$id" "$(jq -cn --arg link "$link" --argjson written "$written" '{state: "opened", link: $link} + (if $written then {written: $written} else {} end)')"
+}
+
+# in_render COMMAND: runs a person's render command in the clone made for
+# it, without the recipe's tokens, or a CI job's, in its environment.
+in_render() {
+  mkdir -p "$tmp/render-home"
+  (cd "$tmp/render" && env -u LAPILLI_TOKEN_FILE -u GITHUB_TOKEN_FILE -u GITLAB_TOKEN_FILE -u BITBUCKET_TOKEN_FILE \
+    -u AZURE_DEVOPS_TOKEN_FILE -u GITEA_TOKEN_FILE -u GITHUB_TOKEN -u GH_TOKEN -u GH_ENTERPRISE_TOKEN -u GITEA_TOKEN \
+    -u GITHUB_STEP_SUMMARY -u GITHUB_OUTPUT -u GITHUB_ENV -u GITHUB_PATH -u GITHUB_STATE -u LAPILLI_ID_TOKEN \
+    -u ACTIONS_ID_TOKEN_REQUEST_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_URL -u ACTIONS_RUNTIME_TOKEN -u CI_JOB_TOKEN \
+    -u CI_JOB_JWT -u CI_JOB_JWT_V1 -u CI_JOB_JWT_V2 -u CI_REGISTRY_PASSWORD -u CI_DEPLOY_PASSWORD \
+    -u CI_REPOSITORY_URL -u CI_DEPENDENCY_PROXY_PASSWORD -u CI_BUILD_TOKEN -u SYSTEM_ACCESSTOKEN \
+    -u BITBUCKET_STEP_OIDC_TOKEN HOME="$tmp/render-home" REPO="$tmp/render" sh -c "$1")
+}
+
+# render_all DIR: what each environment renders now, into DIR/N.
+render_all() {
+  mkdir -p "$1"
+  ra_i=1
+  while [ "$ra_i" -le "$envs" ]; do
+    if ! in_render "$(render_of "$ra_i")" >"$1/$ra_i" 2>"$tmp/render.log"; then
+      say "RENDER failed (environment $ra_i): $(tail -c 2000 "$tmp/render.log" | jq -Rsc .)"
+      return 1
+    fi
+    ra_i=$((ra_i + 1))
+  done
+}
+
+# prepare_render makes the clone the renders run in and renders BASE, once
+# a run.
+prepare_render() {
+  [ ! -d "$tmp/before" ] || return 0
+  rm -rf "$tmp/render"
+  git clone --quiet --branch "$BASE" -- "$work" "$tmp/render" || return 1
+  if [ -n "${RENDER_PREPARE:-}" ] && ! in_render "$RENDER_PREPARE" >"$tmp/render.log" 2>&1; then
+    say "RENDER_PREPARE failed: $(tail -c 2000 "$tmp/render.log" | jq -Rsc .)"
+    return 1
+  fi
+  if ! render_all "$tmp/before.new"; then
+    rm -rf "$tmp/before.new"
+    return 1
+  fi
+  mv "$tmp/before.new" "$tmp/before"
+}
+
+# refused FILE: tells Lapilli the change failed, for the reason in FILE.
+refused() {
+  tell "$id" "$(head -c 470 "$1" | jq -Rsc '{state: "failed", reason: (gsub("\\s+"; " ") | sub(" $"; "") + ". Make the change where it is written")}')"
+}
+
+# input FILE: writes what lapilli rendered reads into FILE.
+input() {
+  jq -c '.rendered' "$tmp/one" >"$tmp/change"
+  : >"$tmp/envs"
+  in_i=1
+  while [ "$in_i" -le "$envs" ]; do
+    name=
+    [ -n "${RENDER:-}" ] || name=$in_i
+    jq -cn --arg name "$name" --arg values "$(values_of "$in_i")" --arg before "$tmp/before/$in_i" --arg after "$tmp/after/$in_i" \
+      '{name: $name, values: [$values | splits("[ \t\n]+") | select(. != "")], before: $before, after: $after}' >>"$tmp/envs"
+    in_i=$((in_i + 1))
+  done
+  jq -n --slurpfile change "$tmp/change" --slurpfile envs "$tmp/envs" --arg repo "$work" \
+    --argjson add "${RENDER_VALUES_ADD:-false}" --argjson shared "${RENDER_SHARED:-false}" \
+    '{change: $change[0], repo: $repo, envs: $envs, add: $add, shared: $shared}' >"$1"
+}
+
+# values_file PATH: whether PATH, which lapilli picked, is one of
+# RENDER_VALUES, tracked, under RULES_PATHS and a file a change may be
+# written to.
+values_file() {
+  vf_named=
+  vf_i=1
+  while [ "$vf_i" -le "$envs" ]; do
+    vf_list=$(values_of "$vf_i")
+    set -f
+    for v in $vf_list; do
+      [ "$v" != "$1" ] || vf_named=1
+    done
+    set +f
+    vf_i=$((vf_i + 1))
+  done
+  [ -n "$vf_named" ] || return 1
+  case $(printf '%s' "$1" | tr '[:upper:]' '[:lower:]') in *.yml | *.yaml) ;; *) return 1 ;; esac
+  vf_line=$(git -C "$work" -c core.quotePath=false ls-files -s -- ":(literal)$1")
+  [ -n "$vf_line" ] && [ "${vf_line#*	}" = "$1" ] || return 1
+  in_rules "$1" && writable "$1" "${vf_line%% *}" && [ -f "$work/$1" ] && [ ! -L "$work/$1" ]
+}
+
+# render_change writes a for or a threshold of a rule rendered from a
+# template into the values file it is read from, holds what renders with it
+# to what renders without, and opens its pull request.
+render_change() {
+  git -C "$work" checkout --quiet "$BASE"
+  prepare_render || { failed=1; return 0; }
+  input "$tmp/input" || { failed=1; return 0; }
+  rc=0
+  command lapilli rendered plan --input "$tmp/input" >"$tmp/plan" || rc=$?
+  case $rc in
+    0) ;;
+    3) refused "$tmp/plan"; return 0 ;;
+    *) failed=1; return 0 ;;
+  esac
+  vfile=$(jq -r '.file' "$tmp/plan")
+  if ! values_file "$vfile"; then
+    printf '%s is not a values file a change is written to: one of RENDER_VALUES, tracked, under RULES_PATHS, named *.yml or *.yaml, not executable, and not what a CI system runs' "$vfile" >"$tmp/why"
+    refused "$tmp/why"
+    return 0
+  fi
+  cp "$work/$vfile" "$tmp/values"
+  add=
+  [ "$(jq -r '.added' "$tmp/plan")" != true ] || add=--add
+  rc=0
+  # shellcheck disable=SC2086 # --add or nothing
+  command lapilli edit-values --kind "$(jq -r '.kind' "$tmp/plan")" $add "$tmp/values" "$(jq -r '.key' "$tmp/plan")" \
+    "$(jq -r '.value' "$tmp/plan")" >"$tmp/why" || rc=$?
+  case $rc in
+    0) ;;
+    3) refused "$tmp/why"; return 0 ;;
+    *) failed=1; return 0 ;;
+  esac
+  # Rendered with the value in place, and put back as it was.
+  rm -rf "$tmp/after"
+  rm -f "$tmp/render/$vfile"
+  cp "$tmp/values" "$tmp/render/$vfile"
+  rc=0
+  render_all "$tmp/after" || rc=1
+  rm -f "$tmp/render/$vfile"
+  cp "$work/$vfile" "$tmp/render/$vfile"
+  [ "$rc" = 0 ] || { failed=1; return 0; }
+  rc=0
+  command lapilli rendered check --input "$tmp/input" >"$tmp/check" || rc=$?
+  case $rc in
+    0) ;;
+    3) refused "$tmp/check"; return 0 ;;
+    *) failed=1; return 0 ;;
+  esac
+  written=$(jq -c --slurpfile check "$tmp/check" \
+    '{file, key, template, line, added, shared: [$check[0].changed[] | select(.other) | .env] | unique}' "$tmp/plan")
+  # The description says where it was written and what renders otherwise;
+  # the commit's message too, but for the diff.
+  jq --slurpfile w "$tmp/plan" --slurpfile check "$tmp/check" '
+    def code: "`" + gsub("`"; "") + "`";
+    .said = (.body + "\n\nWritten to " + ($w[0].file | code) + ", at " + ($w[0].key | code) + ", which " +
+      ($w[0].template | code) + " reads at line " + ($w[0].line | tostring) + "." +
+      (if $w[0].added then " No values file set the key before: it is added." else "" end) +
+      ([$check[0].changed[] | select(.other) | .env] | unique | if length > 0 then
+        " It changes the rule in other environments too: " + join(", ") + "." else "" end)) |
+    .diffs = "\n\nAs rendered:\n" + ([$check[0].changed[] |
+      "\n" + (if .env != "" then "Environment " + .env + ":\n\n" else "" end) +
+      "~~~~~~~~~~diff\n" + (.diff | gsub("~~~~~~~~~~"; "~")) + "~~~~~~~~~~\n"] | join(""))' "$tmp/one" >"$tmp/said"
+  jq '.body = .said' "$tmp/said" >"$tmp/one"
+  pushed=$((pushed + 1))
+  commit_change "$vfile" "$tmp/values"
+  jq '.body = .said + .diffs' "$tmp/said" >"$tmp/one"
+  publish
+}
+
 main() {
   failed=0
   pushed=0
@@ -726,6 +1019,10 @@ main() {
       tell "$id" '{"state":"failed","reason":"the file in the repository that is the document the rule was read from is not one a change is written to: a file of alert rules (a Prometheus rule file, a Grafana provisioning file, a PrometheusRule or a ConfigMap of rules, beside other documents or not), each document in it read one way only, named *.yml, *.yaml, *.json or *.rules, not executable, and not what a CI system runs. Make the change by hand"}'
       continue
     fi
+    if [ -z "$found" ] && [ "$envs" -gt 0 ] && [ "$(jq -r '.rendered | type' "$tmp/one")" = object ]; then
+      render_change
+      continue
+    fi
     if [ -z "$found" ]; then
       tell "$id" '{"state":"failed","reason":"no file in the repository under RULES_PATHS is the document the rule was read from (rules rendered from a chart, or read back from a cluster): make the change where it is written; its diff is on the proposal'"'"'s page"}'
       continue
@@ -740,62 +1037,9 @@ main() {
       continue
     fi
     pushed=$((pushed + 1))
-    git -C "$work" checkout --quiet -B "$branch" "$BASE"
-    cp "$tmp/document" "$work/$found"
-    jq -r '.title' "$tmp/one" >"$tmp/msg"
-    printf '\n' >>"$tmp/msg"
-    jq -r '.body' "$tmp/one" >>"$tmp/msg"
-    git -C "$work" add -- "$found"
-    git -C "$work" -c user.name="${GIT_NAME:-Lapilli}" -c user.email="${GIT_EMAIL:-lapilli@localhost}" \
-      commit --quiet --no-verify -F "$tmp/msg"
-    # A branch is pushed only where there is none: never over one, which a
-    # pull request people reviewed, approved or set to merge may be from.
-    # One holding this very change is a run's that stopped: its pull
-    # request is found, or opened. A recipe before 0.28.1 pushed to
-    # lapilli/proposal-ID, the ledger unnamed: such a branch holding this
-    # change is taken; holding another, it is left as it is.
-    mine=$(git -C "$work" rev-parse 'HEAD^{tree}')
-    there=$(on_remote "$branch") || { failed=1; continue; }
-    if [ -z "$there" ] && [ "$branch" != "lapilli/proposal-$id" ]; then
-      old=$(on_remote "lapilli/proposal-$id") || { failed=1; continue; }
-      if [ -n "$old" ] && [ "$old" = "$mine" ]; then
-        branch=lapilli/proposal-$id there=$old
-      elif [ -n "$old" ]; then
-        say "change $id: lapilli/proposal-$id, from a recipe before 0.28.1 or another ledger, holds another change and is left as it is; this one goes on $branch"
-      fi
-    fi
-    if [ -z "$there" ]; then
-      if ! git -C "$work" push --quiet --force-with-lease="refs/heads/$branch:" origin "HEAD:refs/heads/$branch"; then
-        say "change $id: $branch wasn't pushed"
-        failed=1
-        continue
-      fi
-    elif [ "$there" != "$mine" ]; then
-      tell "$id" "$(jq -cn --arg b "$branch" '{state: "failed", reason: ("the branch " + $b + " holds another change already, which a pull request may be open from and people may have reviewed: it is never pushed over. Close its pull request and delete the branch, then propose the change again")}')"
-      continue
-    fi
-    link=$(find_pr "$branch") || { failed=1; continue; }
-    if [ -z "$link" ]; then
-      jq '{title, body}' "$tmp/one" >"$tmp/pr"
-      if ! link=$(create_pr "$branch" "$tmp/pr"); then
-        # Refused, as when one is open from the branch already (a run that
-        # stopped after opening it, with a token the host can't say whose
-        # it is): that one is the change's, whoever opened it, since it is
-        # from Lapilli's branch in the repository itself, into BASE.
-        link=$(find_pr "$branch" anyone) || { failed=1; continue; }
-        if [ -z "$link" ]; then
-          failed=1
-          continue
-        fi
-        say "change $id: the pull request open from $branch already is taken as its own"
-      fi
-    fi
-    if ! link_ok "$link"; then
-      say "change $id: the host gave no link for its pull request"
-      failed=1
-      continue
-    fi
-    tell "$id" "$(jq -cn --arg link "$link" '{state: "opened", link: $link}')"
+    written=null
+    commit_change "$found" "$tmp/document"
+    publish
   done
   drafts
   if [ "$left" -gt 0 ]; then

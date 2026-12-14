@@ -157,11 +157,39 @@ What each run does:
    was made into shows it on its page, through the proposal.
 
 A document no file in the clone is, such as rules rendered from a Helm chart
-or Kustomize, or read back from a cluster, gets no edit: Lapilli is told the
-change failed, and why, and the proposal's page keeps the diff and a pull
-request's description for a person to make it where the rules are written.
-The same goes for a rule file mounted from a ConfigMap whose manifest is what
-is in git: the file Lapilli read isn't a file in the repository.
+or Kustomize, or read back from a cluster, gets no edit without `RENDER`:
+Lapilli is told the change failed, and why, and the proposal's page keeps the
+diff and a pull request's description for a person to make it where the rules
+are written. The same goes for a rule file mounted from a ConfigMap whose
+manifest is what is in git: the file Lapilli read isn't a file in the
+repository.
+
+## Rules rendered from a chart
+
+With `RENDER`, a `for` or a threshold of a rule rendered from a Helm chart is
+written into the values file its template reads
+([Rules rendered from a template](../../docs/changing-rules.md#rules-rendered-from-a-template),
+[the design](../../docs/design/rendered-changes.md)):
+
+| Variable | |
+| --- | --- |
+| `RENDER` | the command that writes the rendered manifests, run by `sh` in a clone of `BASE`, such as `helm template rules charts/alerts -f values/team-a.yaml` |
+| `RENDER_PREPARE` | a command run once before, such as `helm dependency build charts/alerts` |
+| `RENDER_VALUES` | the values files `RENDER` reads, in its order, space-separated, each under `RULES_PATHS` |
+| `RENDER_1`, `RENDER_VALUES_1`, … | one of each for every environment, instead |
+| `RENDER_VALUES_ADD` | `true` to add a key no values file sets (default `false`) |
+| `RENDER_SHARED` | `true` to write a value that changes other environments too (default `false`) |
+
+The image needs `lapilli` and `helm` beside `sh`, `git`, `curl` and `jq`. A
+failing `RENDER` tells Lapilli nothing: the run fails, and the next tries
+again.
+
+`RENDER` and `RENDER_PREPARE` are your commands on your repository's
+`BASE`, run without the recipe's token files or a CI job's tokens in their
+environment. What Lapilli sends is never in them: it names a rule, by hashes
+of it, and a value that must read as a duration or a number. The file
+written is one you named in `RENDER_VALUES`, and the pull request is opened
+only when what renders with it differs in that one field of that one rule.
 
 ## Safety
 

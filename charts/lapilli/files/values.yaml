@@ -1180,8 +1180,10 @@ serve:
       tmpSizeLimit: 2Gi
       # The recipe's settings, as its README lists them: CLONE and
       # RULES_PATHS are required, then the host's repository (GITHUB_REPO,
-      # GITLAB_PROJECT, ...), API and login, BASE, EXPECT_FILE. The tokens'
-      # files, LAPILLI_URL and git's own settings are the chart's.
+      # GITLAB_PROJECT, ...), API and login, BASE, EXPECT_FILE, and for
+      # rules rendered from a chart RENDER and RENDER_VALUES (image then has
+      # lapilli and helm too). The tokens' files, LAPILLI_URL and git's own
+      # settings are the chart's.
       env: {}
       # A Secret holding the host's token, which opens the pull requests.
       tokenSecret:

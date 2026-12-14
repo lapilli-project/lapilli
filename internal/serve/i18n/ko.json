@@ -4300,5 +4300,9 @@
  "? NOT JUDGED": "? 판정 안 됨",
  "Firings: %d; %d caught something, %d caught nothing, %d not judged; precision %s. The span before: %d; %d, %d, %d; %s.": "알림 %d건: 정탐 %d건, 오탐 %d건, 판정 안 됨 %d건, 정탐률 %s. 직전 기간: %d건, 정탐 %d건, 오탐 %d건, 판정 안 됨 %d건, %s.",
  "%s (1 firing, %d caught nothing, %d not judged)": "%s (알림 1건, 오탐 %d건, 판정 안 됨 %d건)",
- "%s (%d firings, %d caught nothing, %d not judged)": "%s (알림 %d건, 오탐 %d건, 판정 안 됨 %d건)"
+ "%s (%d firings, %d caught nothing, %d not judged)": "%s (알림 %d건, 오탐 %d건, 판정 안 됨 %d건)",
+ "Written to %s, at %s.": "%s 파일의 %s에 썼습니다.",
+ "The template that reads it: %s, line %d.": "이 값을 읽는 템플릿: %s, %d번째 줄.",
+ "No values file set the key before.": "이전에는 어느 values 파일에도 없던 키입니다.",
+ "It changes the rule in other environments that read the file too.": "같은 파일을 읽는 다른 환경의 규칙도 바뀝니다."
 }

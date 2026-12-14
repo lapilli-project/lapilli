@@ -190,10 +190,52 @@ would now be missed), and the rule as it was is kept for undo. Then:
   `--changes-azure-client-id`, `--changes-google-service-account`,
   `--changes-oci-config`) and read back, a round later again where the
   cloud may be read a moment behind.
-- **Anything else** (rules read with `--loaded-rules`, rendered from a chart,
-  a cloud's alarms read from a file, a Grafana rule's threshold) gets no
-  edit: the proposal's page has the diff and a pull request's description,
-  for a person to make it where the rule is written.
+- **Anything else** (rules read with `--loaded-rules`, a cloud's alarms read
+  from a file, a Grafana rule's threshold) gets no edit: the proposal's page
+  has the diff and a pull request's description, for a person to make it
+  where the rule is written. A rule rendered from a chart is the next
+  section's.
+
+### Rules rendered from a template
+
+A rule rendered from a Helm chart is no file of the repository: the file
+Lapilli read is what the chart renders. Give the
+[changes recipe](../recipes/changes/README.md) the command that renders it,
+and it writes a new `for` or a threshold where the template reads it, in a
+values file:
+
+```sh
+RENDER='helm template rules charts/alerts -f values/team-a.yaml'
+RENDER_PREPARE='helm dependency build charts/alerts'   # only if needed
+RENDER_VALUES='values/team-a.yaml'
+RULES_PATHS='values'
+```
+
+It applies where `lapilli serve` read the rule as a document (`--rules` on
+rendered output, or a mounted rule file), for a `for` or a threshold of a
+Prometheus rule. The recipe:
+
+1. renders `BASE` and finds the rule, as Lapilli read it;
+2. reads the template Helm names (`# Source:`): under `- alert: NAME`, the
+   `for`, or the number in `expr`, must be one `{{ .Values.a.b }}`, with
+   `default`, `quote` or `squote` at most;
+3. writes the value in the last file of `RENDER_VALUES` that sets the key,
+   changing nothing else in it (`lapilli edit-values`);
+4. renders again, and goes on only if that one field of that rule changed,
+   to what Lapilli wrote, and nothing else anywhere;
+5. opens the pull request, which says the file and key and shows the rule as
+   rendered before and after.
+
+Otherwise the change fails and says why on its page, with the template and
+line: a value written in the template, built by a function or read from a
+subchart; a value another rule reads too; a key no file of `RENDER_VALUES`
+sets (`RENDER_VALUES_ADD=true` adds it to the last). One chart for several
+environments: `RENDER_1` with `RENDER_VALUES_1`, `RENDER_2` with
+`RENDER_VALUES_2` and on. A value that would change the rule in another
+environment than the proposal's is refused unless `RENDER_SHARED=true`, and
+the pull request then lists them. The recipe needs `lapilli` and `helm` in
+its image. An undo of such a change, a rule turned off, deleted or added,
+and what an alert says are still for a person.
 
 ## Retiring a rule
 

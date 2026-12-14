@@ -106,6 +106,13 @@ recipes/changes/lib.sh GIT_NAME
 recipes/changes/lib.sh LAPILLI_TOKEN_FILE
 recipes/changes/lib.sh LAPILLI_URL
 recipes/changes/lib.sh MAX_CHANGES
+recipes/changes/lib.sh RENDER
+recipes/changes/lib.sh RENDER_1
+recipes/changes/lib.sh RENDER_PREPARE
+recipes/changes/lib.sh RENDER_SHARED
+recipes/changes/lib.sh RENDER_VALUES
+recipes/changes/lib.sh RENDER_VALUES_1
+recipes/changes/lib.sh RENDER_VALUES_ADD
 recipes/changes/lib.sh RULES_PATHS
 recipes/events/alertmanager.sh BATCH
 recipes/events/alertmanager.sh FOLLOW
