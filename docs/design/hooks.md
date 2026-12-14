@@ -266,10 +266,10 @@ once (`ONCE=true`, for a CronJob or a test). A round:
    too, and the chart gives it a git-credentials file; the watch's token
    changes every hour, so a helper reads the current one). The fetched head
    must be `head.sha`, or the pull request moved since the list, and it
-   waits for the next round. A clone found past `MAX_CLONE_BYTES` (1 GiB)
-   after a fetch is removed, said, and the repository left until the watch
-   restarts; the work directory's `sizeLimit` bounds a fetch under way (the
-   kubelet evicts the pod past it). HEAD is set to the head (`git
+   waits for the next round. A fetch is bounded while it runs by what is
+   left of `MAX_CLONE_BYTES` (1 GiB, `ulimit -f` on the one pack it keeps),
+   and a head that doesn't fit is said and left, that head alone, until a
+   new push. HEAD is set to the head (`git
    update-ref --no-deref HEAD`), with no work tree written: the script
    reads commits with `git archive` (`files`, `expect_tree` in `lib.sh`),
    and nothing of the pull request is on disk but git's objects. Step 1's
@@ -662,7 +662,7 @@ under `serve.backtest.watch`):
 | `MAX_PULLS` | 300 | 1 to 1,000 | open pull requests listed a repository a round |
 | `STALE` | 45 m | `SERVE_WAIT` and more | a pending status of its own older than this is retried; the time between retries |
 | `RETRIES` | 2 | 0 to 5 | a key's runs again that judged nothing |
-| `MAX_CLONE_BYTES` | 1 GiB | | a clone past it is removed, its repository left |
+| `MAX_CLONE_BYTES` | 1 GiB | | what a repository's clone may take; a head that doesn't fit is left |
 | `BRANCHES` | every branch | | only pull requests into these |
 | `DRAFTS` | true | | false leaves drafts out |
 | `ONLY_RULES` | false | | true leaves out heads that change no rule's file, and sets them no status (so not with a required status, as pr-backtests.md says of a `paths:` filter) |
@@ -818,12 +818,10 @@ in the repository, by someone who may push to it:
   metric's, `rules.Wide`; 8 days back at most, `rules.Reach`; 50 rules; the
   entry's hour).
 - *Be fetched*: git's objects, checked (`transfer.fsckObjects`), no
-  submodule, no hook, no work tree, https only; a clone past
-  `MAX_CLONE_BYTES` removed and its repository left. Someone who can push
-  can push a big repository and fill the pod's `emptyDir` (the kubelet
-  then evicts the pod, and the Deployment starts it again): a denial of
-  the watch by someone who may push to the repository, bounded by the
-  size limits, and said.
+  submodule, no hook, no work tree, https only; each fetch held to what is
+  left of `MAX_CLONE_BYTES` while it runs. Someone who can push can push a
+  head that doesn't fit: it is left and said, and costs its own pull
+  request alone.
 - *Be backtested again and again*, a push a head: the entry's 3 waiting
   and 30 an hour, then 429; the watch runs the oldest first, a repository
   at a time, so one repository's pushes wait behind the others'. Each new
@@ -1176,6 +1174,10 @@ An attacker's review of steps 1 and 2 changed these:
   `MAX_PULLS` counts the repository's own pull requests alone; and a page
   past the answer's bound is asked for in smaller pages, then skipped, so
   that what a fork's author writes turns nothing off.
+- `MAX_CLONE_BYTES` bounds a fetch while it runs (`ulimit -f` on the one
+  pack it keeps), not after it, and a head that doesn't fit is recorded by
+  itself: the repository is no longer left until a restart. The record is in
+  the work directory, so a new pod fetches such a head once more.
 
 ## Questions for the maintainer
 

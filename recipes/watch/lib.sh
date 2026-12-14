@@ -81,8 +81,10 @@
 #                            longer than SERVE_WAIT (default 45m)
 #   RETRIES                  a head's runs again that judged nothing, 0 to 5
 #                            (default 2)
-#   MAX_CLONE_BYTES          a clone past it is removed, its repository left
-#                            until the watch restarts (default 1 GiB)
+#   MAX_CLONE_BYTES          what a repository's clone may take (default 1
+#                            GiB): a fetch is bounded by what is left of it
+#                            while it runs, and a head that doesn't fit is
+#                            left until a new push
 #   BRANCHES                 only pull requests into these branches,
 #                            space-separated (default every branch)
 #   DRAFTS                   false: leave draft pull requests out
@@ -302,6 +304,14 @@ done
 umask 077
 export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0
 
+# The bytes of a block of ulimit -f, 512 in dash and 1024 in bash: written
+# past one block, the file says which.
+: >"$work/probe"
+{ (ulimit -f 1 && head -c 4096 /dev/zero >"$work/probe"); } >/dev/null 2>&1 || :
+block=$(wc -c <"$work/probe" | tr -d ' ')
+rm -f "$work/probe"
+case $block in 512 | 1024) ;; *) die "this shell's ulimit -f bounds no file, so no fetch can be bounded" ;; esac
+
 pause_until=0
 backoff=0
 # header NAME: the last value of the answer's header NAME.
@@ -515,8 +525,8 @@ wanted() {
 }
 
 # The state of each head: $e/state/NUMBER.HEAD/BASE, its slashes as colons,
-# holding KIND TRIES WHEN: run (to start), wait (nothing until WHEN) or
-# done; TRIES the runs the watch started for it, WHEN the time a wait ends.
+# holding KIND TRIES WHEN: run (to start), wait (nothing until WHEN), big
+# (not fetched again while MAX_CLONE_BYTES is WHEN or less) or done; TRIES the runs the watch started for it, WHEN the time a wait ends.
 state_file() { printf '%s/state/%s.%s/%s' "$1" "$2" "$3" "$(printf '%s' "$4" | tr / :)"; }
 put_state() { # FILE KIND TRIES WHEN
   mkdir -p "${1%/*}"
@@ -642,6 +652,7 @@ reconcile() {
     case $kind in
       '') look "$1" "$number" "$head" "$base" "$default" ;;
       wait) [ "$(now)" -lt "$when" ] || look "$1" "$number" "$head" "$base" "$default" ;;
+      big) [ "$max_clone" -le "$when" ] || look "$1" "$number" "$head" "$base" "$default" ;;
     esac
   done <"$e/list"
   # One branch kept a head, the one in the list now.
@@ -694,29 +705,73 @@ git_in() {
 }
 
 # fetch I NUMBER HEAD BASE SRC: the head and the branch it goes into,
-# fetched into repository I's clone; fails when the head fetched isn't HEAD,
-# the pull request having moved since the list. base_sha is the branch's.
+# fetched into repository I's clone; base_sha is the branch's. Fails with 2
+# when the head doesn't fit in MAX_CLONE_BYTES, and with 1 when it may
+# another time: the fetch failed, the head fetched isn't HEAD (the pull
+# request moved since the list), or the clone's room is held by what a run
+# is reading.
+#
+# What comes in is bounded while it is written, not after: kept as one pack
+# (fetch.unpackLimit=1), which ulimit -f holds to the room left. A clone no
+# run reads is pruned, and removed and fetched once more before a head is
+# said not to fit.
 fetch() {
   e=$work/e$1
   clone=$e/repo.git
   url=$(clone_url "$1")
   safe_url "$url" || { say "repository $rid: the clone's URL isn't https"; return 1; }
-  if [ ! -d "$clone" ]; then
-    git init --quiet --bare "$clone" && git -C "$clone" remote add origin "$url" || return 1
-  fi
   busy=
   for r in $running; do
     read -r ri _ <"$work/runs/$r/meta"
     [ "$ri" != "$1" ] || busy=1
   done
-  # Packed while no run reads it.
-  [ -n "$busy" ] || git_in "$clone" -c gc.auto=6700 gc --auto --quiet >/dev/null 2>&1 || :
   if ! spec=$(head_refspec "$2" "$5"); then
     say "repository $rid: pull request $2: the host names no branch of its head that can be fetched"
     return 1
   fi
-  if ! git_in "$clone" fetch --quiet --no-tags --no-recurse-submodules origin \
-    "+$spec:refs/watch/head" "+refs/heads/$4:refs/remotes/origin/$4" >/dev/null 2>"$work/git.log"; then
+  old=
+  [ ! -d "$clone" ] || old=1
+  if [ -z "$busy" ] && [ -n "$old" ]; then
+    # Packed, and past half the room what nothing names is dropped at once.
+    if [ "$(($(du -sk "$clone" | cut -f 1) * 2048))" -gt "$max_clone" ]; then
+      git_in "$clone" gc --prune=now --quiet >/dev/null 2>&1 || :
+    else
+      git_in "$clone" -c gc.auto=6700 gc --auto --quiet >/dev/null 2>&1 || :
+    fi
+  fi
+  while :; do
+    [ -d "$clone" ] || { git init --quiet --bare --template= "$clone" && git -C "$clone" remote add origin "$url"; } || return 1
+    blocks=$(((max_clone - $(du -sk "$clone" | cut -f 1) * 1024) / block))
+    rc=1
+    full=1
+    if [ "$blocks" -gt 0 ]; then
+      full=
+      # The shell's own word on a signal goes where git's errors do.
+      if {
+        (ulimit -f "$blocks" && git_in "$clone" -c fetch.unpackLimit=1 -c transfer.unpackLimit=1 fetch --quiet --no-tags \
+          --no-recurse-submodules origin "+$spec:refs/watch/head" "+refs/heads/$4:refs/remotes/origin/$4" >/dev/null)
+      } 2>"$work/git.log"; then
+        rc=0
+      elif [ -n "$(find "$clone" -type f -name 'tmp_*' -size +"$((blocks * block - 1))"c 2>/dev/null)" ] ||
+        grep -q -i -e 'file too large' -e 'size limit exceeded' -e 'died of signal 25' "$work/git.log"; then
+        full=1
+      fi
+      find "$clone" -type f -name 'tmp_*' -exec rm -f {} + 2>/dev/null || :
+      [ "$rc" != 0 ] || [ "$(($(du -sk "$clone" | cut -f 1) * 1024))" -le "$max_clone" ] || full=1
+    fi
+    [ -n "$full" ] || break
+    if [ -n "$busy" ]; then
+      say "repository $rid: pull request $2: its clone is past MAX_CLONE_BYTES while a run reads it: at a later round"
+      return 1
+    fi
+    rm -rf "$clone"
+    if [ -z "$old" ]; then
+      say "repository $rid: pull request $2 at $3: fetching it is past MAX_CLONE_BYTES: left until a new push, or more room"
+      return 2
+    fi
+    old=
+  done
+  if [ "$rc" != 0 ]; then
     say "repository $rid: pull request $2: the fetch failed: $(sed "s|refs/[^ '\"]*|refs/...|g" "$work/git.log" | shown /dev/stdin)"
     return 1
   fi
@@ -725,17 +780,6 @@ fetch() {
     return 1
   fi
   base_sha=$(git -C "$clone" rev-parse --verify -q "refs/remotes/origin/$4^{commit}") || return 1
-  size=$(du -sk "$clone" | cut -f 1)
-  if [ "$((size * 1024))" -gt "$max_clone" ]; then
-    say "repository $rid: its clone is past MAX_CLONE_BYTES: removed, and the repository left until the watch restarts"
-    : >"$e/dead"
-    for r in $running; do
-      read -r ri _ <"$work/runs/$r/meta"
-      [ "$ri" != "$1" ] || [ -e "$work/runs/$r/superseded" ] || supersede "$r" "its clone is too big"
-    done
-    rm -rf "$clone"
-    return 1
-  fi
 }
 
 # changes_rules DIR HEAD BASE I: whether the pull request changes a file of
@@ -777,7 +821,13 @@ start() {
       return 0
     fi
   fi
-  if ! fetch "$1" "$2" "$3" "$4" "$6"; then
+  got=0
+  fetch "$1" "$2" "$3" "$4" "$6" || got=$?
+  if [ "$got" = 2 ]; then
+    # Kept with this head's state, the bytes it didn't fit in.
+    put_state "$f" big "$tries" "$max_clone"
+    return 0
+  elif [ "$got" != 0 ]; then
     put_state "$f" wait "$tries" "$(($(now) + poll))"
     return 0
   fi
@@ -894,7 +944,7 @@ fill() {
       j=$(((turn + k) % entries))
       k=$((k + 1))
       e=$work/e$j
-      [ -f "$e/list" ] && [ ! -e "$e/dead" ] || continue
+      [ -f "$e/list" ] || continue
       while IFS="$tab" read -r number head base default draft fork src; do
         wanted || continue
         get_state "$(state_file "$e" "$number" "$head" "$base")"
@@ -944,7 +994,7 @@ while :; do
     round=$((round + 1))
     j=0
     while [ "$j" -lt "$entries" ]; do
-      if ! paused && [ ! -e "$work/e$j/dead" ]; then
+      if ! paused; then
         rid=$(cat "$work/e$j/id")
         if ! watch_token; then
           failed=1

@@ -73,7 +73,7 @@ The file is read as the watch starts. Restart it after a change.
 | `MAX_PULLS` | the repository's own open pull requests taken, the newest updated, 1 to 1000 | `300` |
 | `STALE` | a `pending` older than this is run again, and the time between retries; longer than `SERVE_WAIT` | `45m` |
 | `RETRIES` | runs again of a head that judged nothing, 0 to 5 | `2` |
-| `MAX_CLONE_BYTES` | a clone past it is removed and its repository left until a restart | 1 GiB |
+| `MAX_CLONE_BYTES` | what each repository's clone may take; a head that doesn't fit is left until a new push ([below](#a-large-push)) | 1 GiB |
 | `BRANCHES` | only pull requests into these, space-separated | every branch |
 | `DRAFTS` | `false` leaves drafts out | `true` |
 | `ONLY_RULES` | `true` leaves out, with no status, a head that changes nothing under `PATHS`, `LOKI_PATHS`, `EXPECT` or `ALERTMANAGER_CONFIG` | `false` |
@@ -189,6 +189,21 @@ own pull requests alone, so forks can't push them out. Titles and
 descriptions come with the list: a page past 16 MiB is asked for again at
 half the size, down to 5 a page (10 on Bitbucket), and one still past it is
 skipped, which the log says. REST alone is used, not GraphQL.
+
+## A large push
+
+Each fetch is bounded while it runs: what comes in is kept as one pack,
+which `ulimit -f` holds to what is left of `MAX_CLONE_BYTES`, so git is
+stopped before the disk is filled. A head that doesn't fit, after the clone
+was pruned and fetched afresh, is left, that head alone, and the
+repository's other pull requests go on. That is kept in `WORK_DIR` with the
+head: a restart of the watch's process or container finds it (the chart's
+`emptyDir`), a new pod doesn't and fetches the head once more, within the
+same bound. A new push, or a greater `MAX_CLONE_BYTES`, takes it again.
+
+The bound is each repository's: give the volume (`tmpSizeLimit`) room for
+`MAX_CLONE_BYTES` times the repositories, and as much again for one being
+repacked.
 
 ## What it does with a pull request
 

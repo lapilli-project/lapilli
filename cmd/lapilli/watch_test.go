@@ -984,3 +984,61 @@ func TestWatchOldestFirst(t *testing.T) {
 		t.Errorf("first backtested: %v\n%s", got, out)
 	}
 }
+
+// One large push costs its own pull request alone: the fetch is bounded
+// while it runs, the head is left and not fetched again, a restart of the
+// process included, and the repository's others are backtested.
+func TestWatchBigPush(t *testing.T) {
+	parallel(t)
+	w := newWatchSetup(t)
+	blob := make([]byte, 3<<20)
+	rand.Read(blob)
+	w.repo.git("checkout", "--quiet", "-B", "big", "main")
+	w.repo.write(map[string]string{"alerts/shop.yaml": shopRules("3h"), "blob": string(blob)})
+	w.repo.git("add", "blob")
+	w.repo.git("commit", "--quiet", "-am", "big")
+	big := w.repo.git("rev-parse", "HEAD")
+	w.git.publish(w.repo, "o/r.git", "big:refs/pull/8/head")
+	// Newest first, so that the big one is taken first.
+	w.host.set(func() {
+		w.host.pulls = append(w.host.pulls, watchPull{number: 8, head: big, base: "main", headRepo: watchRepoID, baseID: watchRepoID})
+	})
+	// What bounds each fetch, as git's process sees it.
+	limits := filepath.Join(t.TempDir(), "limits")
+	real, err := exec.LookPath("git")
+	if err != nil {
+		t.Skip("no git")
+	}
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "git"), []byte("#!/bin/sh\ncase \" $* \" in *' fetch '*) ulimit -f >>'"+limits+"' ;; esac\nexec '"+real+"' \"$@\"\n"), 0o700)
+	for i, kv := range w.env {
+		if p, ok := strings.CutPrefix(kv, "PATH="); ok {
+			w.env[i] = "PATH=" + dir + string(os.PathListSeparator) + p
+		}
+	}
+	out := w.run("MAX_CLONE_BYTES=2097152", "PARALLEL=1")
+	posts, _, _ := w.srv.counts()
+	if posts != 1 || len(w.body(7)) != 1 || len(w.body(8)) != 0 || !strings.Contains(out, "past MAX_CLONE_BYTES") {
+		t.Errorf("serve was sent %d\n%s", posts, out)
+	}
+	b, _ := os.ReadFile(limits)
+	for _, l := range strings.Fields(string(b)) {
+		if n, err := strconv.Atoi(l); err != nil || n > 2097152/512 {
+			t.Errorf("a fetch bounded at %q\n%s", l, out)
+		}
+	}
+	if len(b) == 0 {
+		t.Error("no fetch seen")
+	}
+	asked := w.git.count()
+	out = w.run("MAX_CLONE_BYTES=2097152")
+	if w.git.count() != asked {
+		t.Errorf("the big head fetched again: git %d more\n%s", w.git.count()-asked, out)
+	}
+	// With more room, it is taken.
+	w.srv.answers(nil, serveWaitsRunsDone(serveMarkdown(changedSummary)))
+	out = w.run("MAX_CLONE_BYTES=33554432")
+	if len(w.body(8)) != 1 {
+		t.Errorf("with more room, not backtested\n%s", out)
+	}
+}
