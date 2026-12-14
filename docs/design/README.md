@@ -73,6 +73,8 @@ here.
 - [runners.md](runners.md): pull request backtests on CI runners that
   aren't the code host's own, Jenkins first, and their ID tokens through
   serve (proposed)
+- [codehosts.md](codehosts.md): backtests and changes on Bitbucket Data
+  Center and Gerrit (proposed)
 - [expectations.md](expectations.md): what a rule was tested to do, kept
   and held to
 - [goals.md](goals.md): what an operations team holds its alerting to
