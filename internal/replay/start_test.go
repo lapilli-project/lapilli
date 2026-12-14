@@ -71,9 +71,10 @@ func TestPlacedStartOfTheReplay(t *testing.T) {
 	step := time.Minute
 	r := rules.Rule{Name: "X", Expr: "x > 0", Interval: 5 * time.Minute, For: step}
 	st := stint{Rule: r, lo: t0, hi: t0.Add(time.Hour), before: true}
-	// On the grid of the period's start: the "for" before it.
-	if lo, _ := st.span(step); !lo.Equal(t0.Add(-step)) {
-		t.Errorf("on the start: from %s, want %s", lo, t0.Add(-step))
+	// On the grid of the period's start: the "for" before it, waited out
+	// in the group's evaluations.
+	if lo, _ := st.span(step); !lo.Equal(t0.Add(-5 * time.Minute)) {
+		t.Errorf("on the start: from %s, want %s", lo, t0.Add(-5*time.Minute))
 	}
 	// Placed 2m past: its first evaluation in the period is at 00:02, its
 	// last before it at 23:57, asked from 23:56 (the "for"), and one

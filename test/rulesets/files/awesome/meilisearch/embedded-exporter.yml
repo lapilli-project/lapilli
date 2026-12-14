@@ -1,0 +1,25 @@
+groups:
+
+- name: EmbeddedExporter
+
+  
+  rules:
+
+    - alert: MeilisearchIndexIsEmpty
+      expr: 'meilisearch_index_docs_count == 0'
+      for: 0m
+      labels:
+        severity: warning
+      annotations:
+        summary: Meilisearch index is empty (instance {{ $labels.instance }})
+        description: "Meilisearch index {{ $labels.index }} has zero documents\n  VALUE = {{ $value }}\n  LABELS = {{ $labels }}"
+
+    # 0.5s threshold is a rough default; normal response time depends on your query complexity and dataset size — adjust based on your baseline.
+    - alert: MeilisearchHttpResponseTime
+      expr: 'histogram_quantile(0.95, sum by (le, instance) (rate(meilisearch_http_response_time_seconds_bucket[5m]))) > 0.5'
+      for: 0m
+      labels:
+        severity: warning
+      annotations:
+        summary: Meilisearch http response time (instance {{ $labels.instance }})
+        description: "Meilisearch p95 HTTP response time is {{ $value | humanizeDuration }} on {{ $labels.instance }}\n  VALUE = {{ $value }}\n  LABELS = {{ $labels }}"

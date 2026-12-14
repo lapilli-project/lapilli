@@ -153,7 +153,13 @@ on the grid the offset moves; and the math estimate for `--grafana-math-limit`
 counting a range query's points at its step, both ends in, and 88 bytes a
 point more where both sides are series (0.76,
 [docs/design/loki.md](docs/design/loki.md); `test/e2e/loki.sh` has `PmMathSum`,
-`PmMathCount` and `LkMathSum`). What stays on the replay's steps, not refused:
+`PmMathCount` and `LkMathSum`). And the public rule sets people run, the
+monitoring mixins and awesome-prometheus-alerts, pinned in `test/rulesets`:
+their expressions against Prometheus's parser, their files through the rule
+reader, and their alerting rules replayed over made-up series beside what
+`promtool test rules` fires over the same (`test/replaydiff`, on each pull
+request that changes the replay, and weekly with Prometheus's latest release), which found a `for` between two evaluations replayed otherwise than
+Prometheus evaluates it ([docs/design/states.md](docs/design/states.md), 13). What stays on the replay's steps, not refused:
 a step under a second and an offset Grafana fails the query on, for one kind
 (a reduce in `dropNN` mode is on points too); and a rule past a bound, on one evaluation's math
 (a tenth of `--max-samples`) or on a batch's answers (`--max-samples`, about
@@ -162,6 +168,10 @@ and left out of `--compare` where only one of its versions was. On points a
 rule asks Prometheus or Loki about ten times the samples, which `serve`'s
 backtest port counts. Still to do:
 
+- The public rule sets' alerting rules that no series are made for: those
+  that read native histograms, more than two days back, or whose values the
+  generator's choices don't reach, listed by `test/replaydiff -v`. And
+  Grafana's rules and LogQL's, which `promtool` doesn't run.
 - Newer Grafana, Prometheus and Loki. What Grafana's expressions mean is
   written again here (`internal/sse`), not read from Grafana. Built: the
   real-server scripts in `test/e2e` take `PROMETHEUS_IMAGE`,
