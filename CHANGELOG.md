@@ -7,6 +7,10 @@ awesome-prometheus-alerts, beside Prometheus's parser and its own ruler.
 
 ### Fixed
 
+- A scenario whose `promtool` passed its memory cap as Go's garbage
+  collector needed memory could be reported as `promtool exited 2, saying
+  what it doesn't say of a test` rather than as more memory than it may
+  take: Go's runtime faults there without saying so (since 0.65.0; Linux).
 - A `for` or `keep_firing_for` that isn't a whole number of evaluation
   intervals (`for: 30s` or `90s` where rules are evaluated every minute) is
   replayed as Prometheus evaluates it (`for` since 0.1.0; `keep_firing_for`
