@@ -1,6 +1,6 @@
 # New Relic's NRQL alert conditions, replayed against New Relic
 
-Status: accepted (2026-12-14). Under [GOVERNANCE.md](../../GOVERNANCE.md)
+Status: built (step 1). Under [GOVERNANCE.md](../../GOVERNANCE.md)
 this adds a way of reading rules and a history other than a
 Prometheus-compatible API or a Loki to replay them against, so it is a
 design. Every statement about New Relic below is from its public
@@ -364,7 +364,7 @@ the recipe's names.
 ### The replay
 
 `internal/replay` gets the New Relic history beside the Prometheus one, as
-`WithLogs` puts the Lokis beside it: `WithNRQL(h, ask)`, where `ask` is the
+`WithLogs` puts the Lokis beside it: `WithNewRelic(ctx, ask)`, where `ask` is the
 `source.NerdGraph` of the run. `replayRun` takes a rule with `NRQL` set to
 `nrql.Evaluate` instead of `condition` and `fire`: New Relic's opening and
 closing aren't Prometheus's `for` and `keep_firing_for`, so
@@ -401,10 +401,10 @@ threshold "will open a high priority level alert event" (decision 4).
   only `severity` (**needs an account**: whether `targetName` carries the
   facet values, which would tie signal by signal). `evaluationType:
   Expiration` marks a lost-signal incident, and `closeCause` says why one
-  closed (`CONDITION_MODIFIED`, `USER`, `EXPIRED` and others): the check's
-  firings only in history name those, so a difference the replay can't
-  have (an incident closed by hand, a condition edited) is told from one it
-  should have.
+  closed (`CONDITION_MODIFIED`, `USER`, `EXPIRED` and others): naming those
+  beside the firings only in history, to tell a difference the replay can't
+  have (an incident closed by hand, a condition edited) from one it should
+  have, is step 2's, decided on 2026-12-14.
 - With **`--firings FILE`** in `lapilli verdict` (`cmd/lapilli/judged.go`,
   `recordedFirings`), a firing tied to a replayed condition is left out of
   the judging, since the replay stands for it, and kept for
@@ -615,7 +615,7 @@ replays New Relic's static NRQL conditions.
 3. `internal/source`: `NerdGraph`, the client of the two documents, with
    the key file, the host allowlist, the bounds and the waits;
    `AlarmsKind` taking a NerdGraph URL as `AlarmsNewRelic`.
-4. `internal/replay`: `WithNRQL`, and `replayRun` taking a rule with `NRQL`
+4. `internal/replay`: `WithNewRelic`, and `replayRun` taking a rule with `NRQL`
    to `nrql.Evaluate`.
 5. `internal/verdict`: `ReplayedAlarm`, `AlarmHistory` by ID and severity,
    `WholeAlarms` leaving these out, the new `UnseenText`s.
@@ -639,7 +639,13 @@ another account's data, writes.
 values (`newrelic.url`, the key's Secret); `lapilli preflight`'s allowlist
 and estimate; the backtest action's inputs; `Bounds`, `WithBound` and
 `ValueOf` for sweeps, near misses and `--room`; the `Unseen` texts in the
-web UI in English, Korean, Japanese and Spanish.
+web UI in English, Korean, Japanese and Spanish. Also `evaluationType` and `closeCause` in `--check-replay`
+(put off from step 1, whose `newrelic.jq` writes the firings it did): either
+two optional keys in the recipe's lines (`closed`, `evaluation`), read by
+`firing.Firing` and printed by the check, after checking that `lapilli
+serve`, an older one too, takes them through `put.sh`; or `--check-replay`
+asking `NrAiIncident` itself. Not as labels: `lapilli serve` ties copied
+history by its labels, so a new one changes its ties.
 
 **Step 3**: `NrAiSignal` as the replay's check (`--check-replay` beside
 it): windows where the replay's value differs from `signalValue`, the late
@@ -664,7 +670,7 @@ building began (11 to 13).
    handling of a cloud's alarms apply as they are; its comment says "a
    cloud's or a monitoring tool's".
 3. **ROADMAP's "features for one cloud that the others can have but
-   don't".** The reader and history seam (`Rule.NRQL`, `WithNRQL`) is New
+   don't".** The reader and history seam (`Rule.NRQL`, `WithNewRelic`) is New
    Relic's, since NRQL is; Datadog's metric monitors replayed against its
    query API are a ROADMAP line of their own, designed when someone asks.
 4. **The warning term's `severity` is `warning`**, the term's own priority,

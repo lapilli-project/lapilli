@@ -347,7 +347,10 @@ own, and its own number with each `for`, each pair a replay of its own.
   condition, Azure's Prometheus rule groups), and the others' history is
   judged through [recipes/firings](recipes/firings), one script a cloud;
   Datadog's monitors and New Relic's alert conditions the same way since
-  0.67, from their events, neither read nor replayed.
+  0.67, from their events. New Relic's static NRQL conditions are replayed by
+  `lapilli verdict` against New Relic's own data
+  ([docs/design/newrelic.md](docs/design/newrelic.md), step 1); Datadog's
+  monitors are neither read nor replayed.
   `lapilli serve` keeps that history, copied in a source at a time, past
   what the cloud keeps ([docs/design/recorded.md](docs/design/recorded.md)),
   and checks a PromQL alarm's replay against it (0.27), the history copied
@@ -357,6 +360,11 @@ own, and its own number with each `for`, each pair a replay of its own.
   - Per-series history: CloudWatch keeps a contributor's moves for an alarm
     on several series (`AlarmContributorStateUpdate`), in a form its
     documentation doesn't show; OCI keeps only the alarm's.
+- New Relic, after step 1 ([docs/design/newrelic.md](docs/design/newrelic.md)):
+  `lapilli serve`, pull request backtests, `preflight`, sweeps, near misses
+  and `--room`; then `NrAiSignal` as the replay's check, and sliding windows.
+  Datadog's metric monitors replayed against its query API are a line of
+  their own.
 - Rule versions from git history are built (0.21): `--rules-history DIR`,
   written by [recipes/versions](recipes/versions) with `RENDER` for rules
   rendered from a chart, and the chart's `serve.rulesHistory`
@@ -386,8 +394,9 @@ Service for Prometheus.
   clouds' documented answers with stand-ins for the CLIs; none of them yet
   against a real account. Two things the documentation doesn't show are
   guessed both ways: the key of the Azure CLI's skip token, and how the OCI
-  CLI pages alarm history. Datadog's and New Relic's recipes, too, are
-  tested against their documentation's answers, not real accounts.
+  CLI pages alarm history. Datadog's and New Relic's recipes, and New
+  Relic's replay, too, are tested against their documentation's answers, not
+  real accounts.
 
 A contributor with an account could run `lapilli verdict --check-replay`
 there, report what differs, and keep a check that does it. It also needs
