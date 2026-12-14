@@ -79,26 +79,46 @@ page linked from here that language's if it is translated, else the English.
     unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
   }
   :root {
-    --ink: #292929; --dim: #6a6a65; --line: #56512e1f; --line-strong: #47432a33;
-    --bg: #f7f7f2; --card: #fcfcf8; --panel: #eeeee7;
+    /* The tokens, copied from internal/serve/static/lapilli.css (its :root
+       owns them: docs/design/ui-renewal.md, "Tokens"); a change to one is a
+       change to both, in the same pull request. Only those this page uses. */
+    --ink: #292929; --dim: #6a6a65;
+    --bg: #f7f7f2; --card: #fcfcf8; --panel: #eeeee7; --bg-nav: #f0f0e9;
+    --line: #56512e1f; --line-strong: #47432a33; --line-ui: #86857d;
     --accent: #5b6f00; --on-accent: #fcfcf8; --accent-wash: #e5eacd; --accent-soft: #f2f6e1;
-    --shadow: 0 1px 2px #2929290a, 0 6px 20px #2929290a;
+    --white: #fcfcf8; --black: #292929;
+    --ok: #1b6a4c; --ok-wash: #e3f1e9; --ok-line: #3f9068;
+    --warn: #8a5a00; --warn-wash: #f8eed5; --warn-line: #ad7f22;
+    --fs-xs: .75rem; --fs-s: .875rem; --fs-m: 1rem; --fs-l: 1.25rem; --fs-xl: 1.5rem; --fs-2xl: 1.875rem; --fs-3xl: 2.25rem;
+    --sp-1: .25rem; --sp-2: .5rem; --sp-3: .75rem; --sp-4: 1rem; --sp-5: 1.25rem; --sp-6: 1.5rem; --sp-7: 1.75rem; --sp-8: 2rem; --sp-10: 2.5rem; --sp-12: 3rem;
+    --r-control: 8px; --r-card: 12px; --r-pill: 9999px;
+    --shadow-1: 0 1px 2px #2929290a, 0 6px 20px #2929290a; --shadow-2: 0 6px 20px #0000002e;
+    --shadow: var(--shadow-1);
+    --dur-1: 120ms; --dur-2: 180ms; --dur-3: 260ms; --ease: cubic-bezier(.2, .7, .2, 1);
   }
   /* Dark: the system's, unless the header's button chose light; or the
      button's choice. The same values twice, since one selector can't say both. */
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
-      --ink: #efeee9; --dim: #acada8; --line: #ffffff14; --line-strong: #ffffff26;
-      --bg: #212121; --card: #292929; --panel: #323231;
+      --ink: #efeee9; --dim: #acada8;
+      --bg: #212121; --card: #292929; --panel: #323231; --bg-nav: #1a1a1a;
+      --line: #ffffff14; --line-strong: #ffffff26; --line-ui: #80807a;
       --accent: #b2c248; --on-accent: #212121; --accent-wash: #3a4120; --accent-soft: #2e3220;
-      --shadow: 0 1px 2px #00000033;
+      --white: #efeee9; --black: #5b5b57;
+      --ok: #86d4ac; --ok-wash: #1d332a; --ok-line: #468a6a;
+      --warn: #e6b450; --warn-wash: #3a311d; --warn-line: #a07a2c;
+      --shadow-1: 0 1px 2px #00000033;
     }
   }
   :root[data-theme="dark"] {
-    --ink: #efeee9; --dim: #acada8; --line: #ffffff14; --line-strong: #ffffff26;
-    --bg: #212121; --card: #292929; --panel: #323231;
+    --ink: #efeee9; --dim: #acada8;
+    --bg: #212121; --card: #292929; --panel: #323231; --bg-nav: #1a1a1a;
+    --line: #ffffff14; --line-strong: #ffffff26; --line-ui: #80807a;
     --accent: #b2c248; --on-accent: #212121; --accent-wash: #3a4120; --accent-soft: #2e3220;
-    --shadow: 0 1px 2px #00000033;
+    --white: #efeee9; --black: #5b5b57;
+    --ok: #86d4ac; --ok-wash: #1d332a; --ok-line: #468a6a;
+    --warn: #e6b450; --warn-wash: #3a311d; --warn-line: #a07a2c;
+    --shadow-1: 0 1px 2px #00000033;
   }
   :root { color-scheme: light; }
   :root[data-theme="dark"] { color-scheme: dark; }
@@ -120,11 +140,12 @@ page linked from here that language's if it is translated, else the English.
   .vh { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   a { color: var(--accent); text-underline-offset: 3px; text-decoration-color: var(--line-strong); }
   a:hover { text-decoration-color: currentColor; }
-  h1, h2, h3, h4 { line-height: 1.22; text-wrap: balance; margin: 2.4rem 0 .7rem; font-weight: 500; }
-  h1 { font-size: 2.4rem; margin-top: 2.2rem; letter-spacing: -.015em; }
-  h2 { font-size: 1.5rem; padding-top: 1.6rem; border-top: 1px solid var(--line); }
-  h3 { font-size: 1.2rem; }
+  h1, h2, h3, h4 { line-height: 1.22; text-wrap: balance; margin: 2.4rem 0 .7rem; font-weight: 600; }
+  h1 { font-size: 2.4rem; margin-top: 2.2rem; letter-spacing: -.02em; }
+  h2 { font-size: var(--fs-xl); padding-top: 1.6rem; border-top: 1px solid var(--line); letter-spacing: -.02em; }
+  h3 { font-size: var(--fs-l); }
   p, ul, ol, blockquote { margin: 0 0 1rem; }
+  p { text-wrap: pretty; }
   li { margin: .2rem 0; }
   code, pre { font-family: ui-monospace, Menlo, Monaco, "Cascadia Mono", "Segoe UI Mono", "Roboto Mono", Consolas, monospace; font-size: .875em; }
   code { background: var(--panel); padding: .12em .4em; border-radius: 6px; }
@@ -199,51 +220,149 @@ page linked from here that language's if it is translated, else the English.
     .menu > summary { padding: 0 .65rem; }
     .menu > summary .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   }
-  .lede { font-size: 1.12rem; color: var(--dim); }
-  .shot { margin: 1.6rem 0; }
-  .shot img { display: block; border-radius: 14px; border: 1px solid var(--line); box-shadow: var(--shadow); }
-  .cta { display: flex; flex-wrap: wrap; gap: .6rem; margin: 1.4rem 0; }
-  .cta a { text-decoration: none; padding: .5rem 1.1rem; border-radius: 9999px; border: 1px solid var(--line-strong); background: var(--card); }
-  .cta a.primary { background: var(--accent); color: var(--on-accent); border-color: transparent; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .8rem; margin: 1rem 0 1.4rem; }
-  .grid > div { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: .9rem 1rem; box-shadow: var(--shadow); }
-  .grid h3 { margin: 0 0 .3rem; font-size: 1.02rem; }
-  .grid p { margin: 0; color: var(--dim); font-size: .95rem; }
-  /* A card's links, under its words; and two screens of lapilli serve side
-     by side, each cut to one shape, from its top or (.end) its end, with what
-     it is for and where the docs show it whole. */
-  .go { font-size: .9rem; }
-  .grid p.go, .tour p.go { margin-top: .5rem; }
-  .tour { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: 1.2rem; margin: 1.4rem 0 1.8rem; }
-  .tour figure { margin: 0; min-width: 0; }
-  .tour img { display: block; width: 100%; aspect-ratio: 1240 / 980; object-fit: cover; object-position: top; border-radius: 14px; border: 1px solid var(--line); box-shadow: var(--shadow); }
-  .tour img.end { object-position: bottom; }
-  .tour h3 { margin: .9rem 0 .3rem; font-size: 1.02rem; }
-  .tour p { margin: 0; color: var(--dim); font-size: .95rem; }
-  /* The front page: what's new, the way in and the commands to start
-     with, the facts at a glance, and the ways to install. */
-  .tags { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .9rem; margin: 2.6rem 0 0; font-size: .88rem; }
-  .tags + h1 { margin-top: 1rem; }
-  .tag { display: inline-block; padding: .2rem .7rem; border-radius: 9999px; background: var(--accent-wash); color: var(--ink); font-size: .74rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+  /* The front page (docs/design/ui-renewal.md, "lapilli.dev"): one column
+     of sections, each a band as wide as the window with its text in the
+     column of the header; the product half (the ledger, how it judges, what
+     it works with, what to start from) on a faint panel. The stones, drawn
+     here, are the only ornament: the strip under the first heading, the
+     marks of lists and of section kickers. Nothing here needs a script. */
+  .shot { margin: var(--sp-8) 0 0; }
+  .shot img { display: block; border-radius: var(--r-card); border: 1px solid var(--line-strong); box-shadow: 0 1px 2px #2929290d, 0 8px 20px -6px #29292914, 0 32px 64px -16px #2929291f; }
+  .go { font-size: var(--fs-s); }
+  .grid p.go, .tour p.go { margin-top: var(--sp-2); }
+  .stone { display: inline-block; flex: none; width: .9rem; height: .9rem; border-radius: 50%; border: 1.5px solid var(--line-ui); background: var(--white); vertical-align: middle; }
+  .stone.b { background: var(--black); border-color: var(--black); }
+  .stone.h { background: linear-gradient(90deg, var(--black) 50%, var(--white) 50%); }
+  .sec { padding: clamp(2rem, 4vw, 3.75rem) max(1rem, calc((100% - 72rem) / 2 + 1rem)); font-size: 1.0625rem; line-height: 1.65; }
+  .sec.band { background: var(--panel); background: color-mix(in srgb, var(--panel) 55%, var(--bg)); }
+  .sec > :is(p, ul:not([class]), ol, h2) { max-width: 68ch; }
+  .sec p, .sec li { text-wrap: pretty; }
+  .sec h2 { margin: var(--sp-2) 0 var(--sp-4); padding: 0; border: 0; font-size: var(--fs-2xl); font-weight: 600; line-height: 1.15; letter-spacing: -.02em; }
+  .sec h3 { margin: 0 0 var(--sp-2); font-size: var(--fs-l); font-weight: 600; line-height: 1.35; letter-spacing: 0; }
+  .sec code { font-size: .9em; }
+  .kicker { display: flex; align-items: center; gap: var(--sp-2); margin: 0; color: var(--dim); font-size: var(--fs-xs); font-weight: 600; line-height: 1.35; letter-spacing: .08em; text-transform: uppercase; }
+  .kicker::before { content: ""; width: .5rem; height: .5rem; flex: none; border-radius: 50%; background: var(--black); }
+  :lang(ko) .kicker, :lang(ja) .kicker { letter-spacing: .04em; }
+  /* The first screen: a faint olive wash behind it, the one gradient. */
+  .hero { padding-top: clamp(1.5rem, 3vw, 3rem); background: none; background: radial-gradient(60rem 28rem at 50% 0, color-mix(in oklch, var(--accent) 8%, transparent), transparent); }
+  .tags { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-4); margin: 0; font-size: var(--fs-s); }
+  .tag { display: inline-block; padding: .125rem var(--sp-3); border-radius: var(--r-pill); background: var(--accent-wash); color: var(--ink); font-size: var(--fs-xs); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
   .tags a { color: var(--dim); }
-  .hint { margin-top: -.3rem; color: var(--dim); font-size: .9rem; }
-  .facts { list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: 1px; margin: 1.6rem 0; padding: 0; background: var(--line); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
-  .facts li { margin: 0; padding: .8rem 1rem; background: var(--card); color: var(--dim); font-size: .9rem; line-height: 1.45; }
-  .facts b { display: block; margin-bottom: .2rem; color: var(--accent); font-size: .72rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
-  .ways { display: grid; gap: .8rem; margin: 1rem 0 1.4rem; }
-  .ways > div { min-width: 0; padding: .1rem 1rem .3rem; background: var(--card); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); }
-  .ways h3 { margin: .8rem 0 .4rem; }
-  .ways p { color: var(--dim); font-size: .92rem; }
-  .ways pre { background: var(--bg); box-shadow: none; }
-  /* A command's Copy button, put there by the script at the end: beside
-     the command, in the block's frame, never over it. */
-  .has-copy { display: flex; align-items: flex-start; gap: .4rem; margin: 1rem 0; background: var(--card); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); }
+  .hero h1 { max-width: 14em; margin: var(--sp-5) 0 0; font-size: clamp(2.5rem, 1.6rem + 3.2vw, 4rem); font-weight: 600; line-height: 1.05; letter-spacing: -.03em; text-wrap: balance; }
+  .strip { display: flex; gap: min(var(--sp-3), 2.2vw); margin: var(--sp-6) 0 var(--sp-5); }
+  .strip .stone { width: clamp(.75rem, 4.4vw, 1.125rem); height: clamp(.75rem, 4.4vw, 1.125rem); }
+  .lede { max-width: 40rem; margin: 0 0 var(--sp-6); color: var(--dim); font-size: var(--fs-l); line-height: 1.5; }
+  .cta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); margin: 0 0 var(--sp-6); }
+  .cta a { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 2.75rem; padding: 0 var(--sp-5); border: 1px solid var(--line-ui); border-radius: var(--r-pill); background: transparent; color: var(--ink); font-weight: 500; text-decoration: none; }
+  .cta a:hover { background: var(--panel); }
+  .cta a.primary { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+  .cta a.primary:hover { background: var(--accent); filter: brightness(1.1); }
+  .cta a:last-child { padding-inline: 0; border-color: transparent; color: var(--accent); text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
+  .cta a:last-child:hover { background: transparent; text-decoration-color: currentColor; }
+  .hint { max-width: 40rem; margin: var(--sp-4) 0 0; color: var(--dim); font-size: var(--fs-s); line-height: 1.5; }
+  /* Commands: a terminal's block, as plain as the page. */
+  .has-copy { display: flex; align-items: flex-start; gap: var(--sp-2); max-width: 40rem; margin: 0; background: var(--card); border: 1px solid var(--line-ui); border-radius: var(--r-card); box-shadow: none; }
   .has-copy > .highlight { flex: 1; min-width: 0; }
-  .has-copy pre { margin: 0; padding-right: .3rem; background: none; border: 0; box-shadow: none; }
-  .copy { flex: none; min-height: 1.9rem; margin: .55rem .55rem .55rem 0; padding: 0 .75rem; border: 1px solid var(--line-strong); border-radius: 9999px; background: var(--card); color: var(--ink); font: inherit; font-size: .8rem; cursor: pointer; }
+  .has-copy pre { margin: 0; padding-right: var(--sp-1); background: none; border: 0; box-shadow: none; }
+  .copy { flex: none; min-height: 1.9rem; margin: .55rem .55rem .55rem 0; padding: 0 var(--sp-3); border: 1px solid var(--line-ui); border-radius: var(--r-pill); background: var(--card); color: var(--ink); font: inherit; font-size: var(--fs-xs); font-weight: 500; cursor: pointer; }
   .copy:hover { background: var(--panel); }
-  .ways .has-copy { background: var(--bg); box-shadow: none; }
-  footer.site { margin-top: 1rem; border-top: 1px solid var(--line); color: var(--dim); font-size: .9rem; }
+  /* Proof, right after the promise: four short columns, then one number
+     the project stands behind. */
+  .facts { list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.5rem), 1fr)); gap: var(--sp-6); margin: 0 0 var(--sp-10); padding: 0; }
+  .facts li { margin: 0; padding: var(--sp-3) 0 0; border-top: 1px solid var(--line-ui); color: var(--ink); font-size: var(--fs-s); line-height: 1.5; }
+  .facts b { display: block; margin-bottom: var(--sp-1); color: var(--dim); font-size: var(--fs-xs); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+  .check { display: grid; gap: var(--sp-8); align-items: start; }
+  .check .lead p { margin: 0 0 var(--sp-4); color: var(--ink); }
+  .check .lead p.early { color: var(--dim); }
+  .nums .label { margin: 0 0 var(--sp-4); color: var(--dim); font-size: var(--fs-xs); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+  :lang(ko) .nums .label, :lang(ja) .nums .label { letter-spacing: .02em; }
+  .num { display: flex; align-items: baseline; gap: var(--sp-5); margin: 0 0 var(--sp-5); }
+  .num b { min-width: 1.6ch; color: var(--accent); font-size: clamp(3rem, 2rem + 4vw, 5rem); font-weight: 600; line-height: 1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+  .num span { flex: 1; min-width: 0; font-size: var(--fs-m); line-height: 1.5; }
+  @media (min-width: 960px) { .check { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: var(--sp-12); } }
+  /* Cards: the card's fill, one border, no shadow at rest. */
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: var(--sp-4); margin: var(--sp-6) 0 0; }
+  .grid > div, .groups > .group, .ways > div, .defs li { min-width: 0; background: var(--card); border: 1px solid var(--line-ui); border-radius: var(--r-card); padding: var(--sp-6); }
+  .grid p { margin: 0; color: var(--dim); font-size: var(--fs-s); line-height: 1.55; }
+  .grid h3 { font-size: var(--fs-m); }
+  .grid.q h3 { margin-top: var(--sp-4); font-size: var(--fs-l); }
+  .grid.q .stone { width: 1.5rem; height: 1.5rem; }
+  /* The report: the hinge. A terminal block with a quiet title line, the
+     stones coloured, the noisiest row on a warn wash. */
+  .report { margin: var(--sp-8) 0; background: var(--card); border: 1px solid var(--line-ui); border-radius: var(--r-card); overflow: hidden; }
+  .report .titlebar { padding: var(--sp-2) var(--sp-5); border-bottom: 1px solid var(--line); color: var(--dim); font: 500 var(--fs-xs)/1.35 ui-monospace, Menlo, Monaco, Consolas, monospace; letter-spacing: .02em; }
+  .report pre { margin: 0; padding: var(--sp-4) var(--sp-5); background: none; border: 0; border-radius: 0; box-shadow: none; font-size: var(--fs-s); line-height: 1.55; }
+  .report pre code { font-size: 1em; }
+  .report .st.w { color: var(--ok); font-weight: 600; }
+  .report .st.b { color: var(--ink); }
+  .report .hot { display: block; margin: 0 calc(-1 * var(--sp-5)); padding: 0 var(--sp-5); background: var(--warn-wash); box-shadow: inset 3px 0 var(--warn-line); }
+  .report details { border-top: 1px solid var(--line); }
+  .report summary { padding: var(--sp-3) var(--sp-5); color: var(--accent); font-weight: 500; font-size: var(--fs-s); cursor: pointer; }
+  .report details[open] > summary { border-bottom: 1px solid var(--line); }
+  .report figcaption { padding: var(--sp-3) var(--sp-5); border-top: 1px solid var(--line); color: var(--dim); font-size: var(--fs-s); line-height: 1.5; }
+  .trio { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: var(--sp-8); margin-top: var(--sp-10); }
+  .trio > div { padding-top: var(--sp-4); border-top: 1px solid var(--line-ui); }
+  .trio h3 { font-size: var(--fs-m); }
+  .trio p { margin: 0; color: var(--dim); font-size: var(--fs-s); line-height: 1.6; }
+  /* lapilli serve: its two screens, then its features as four groups. */
+  .tour { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: var(--sp-8); margin: var(--sp-6) 0 var(--sp-10); }
+  .tour figure { margin: 0; min-width: 0; }
+  .tour img { display: block; width: 100%; aspect-ratio: 1240 / 980; object-fit: cover; object-position: top; border-radius: var(--r-card); border: 1px solid var(--line-strong); box-shadow: 0 1px 2px #2929290d, 0 8px 20px -6px #29292914; }
+  .tour img.end { object-position: bottom; }
+  .tour h3 { margin: var(--sp-4) 0 var(--sp-1); font-size: var(--fs-m); }
+  .tour p { margin: 0; color: var(--dim); font-size: var(--fs-s); line-height: 1.55; }
+  .groups { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-5); align-items: start; }
+  @media (min-width: 960px) { .groups { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .group h3 { margin-bottom: var(--sp-2); font-size: var(--fs-xl); letter-spacing: -.02em; }
+  .group ul { list-style: none; margin: 0; padding: 0; }
+  .group li { position: relative; margin: 0; padding: var(--sp-3) 0 var(--sp-3) var(--sp-6); border-top: 1px solid var(--line); color: var(--dim); font-size: var(--fs-s); line-height: 1.55; }
+  .group li::before, .checks li::before { content: ""; position: absolute; left: 0; top: calc(var(--sp-3) + .4em); width: .625rem; height: .625rem; border-radius: 50%; background: var(--black); }
+  .group strong { display: block; color: var(--ink); font-size: var(--fs-m); font-weight: 500; line-height: 1.4; }
+  .groups + p { margin-top: var(--sp-8); color: var(--dim); font-size: var(--fs-s); }
+  /* How it judges: four definitions, two by two, each with its stone. */
+  .defs ul { list-style: none; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); max-width: none; margin: var(--sp-6) 0; padding: 0; }
+  @media (min-width: 760px) { .defs ul { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .defs li { margin: 0; font-size: var(--fs-m); line-height: 1.6; }
+  .defs li::before { content: ""; display: block; width: 1.5rem; height: 1.5rem; margin-bottom: var(--sp-3); border-radius: 50%; border: 1.5px solid var(--line-ui); background: var(--white); }
+  .defs li:nth-child(1)::before { background: linear-gradient(90deg, var(--black) 50%, var(--white) 50%); }
+  .defs li:nth-child(4)::before { background: var(--black); border-color: var(--black); }
+  .chips { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin: var(--sp-6) 0 0; padding: 0; list-style: none; }
+  .chips li { margin: 0; padding: .125rem var(--sp-4); border: 1px solid var(--line-ui); border-radius: var(--r-pill); background: var(--card); font-size: var(--fs-s); line-height: 1.6; }
+  .grid.tiles { grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); }
+  .grid.tiles h3 { font-size: var(--fs-l); }
+  /* Trust: five points as a checklist, a white stone for each. */
+  .checks ul { list-style: none; columns: 2 24rem; column-gap: var(--sp-10); max-width: none; margin: var(--sp-6) 0 0; padding: 0; }
+  .checks li { position: relative; break-inside: avoid; margin: 0 0 var(--sp-5); padding: 0 0 0 var(--sp-8); font-size: var(--fs-m); line-height: 1.6; }
+  .checks li::before { top: .4em; width: 1rem; height: 1rem; border: 1.5px solid var(--line-ui); background: var(--white); }
+  /* Join in: links as link cards, one link stretched over each. */
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: var(--sp-4); max-width: none; margin: var(--sp-6) 0; padding: 0; list-style: none; }
+  .cards li { position: relative; margin: 0; padding: var(--sp-5); background: var(--card); border: 1px solid var(--line-ui); border-radius: var(--r-card); }
+  .cards li > a:first-child { display: block; color: var(--ink); font-size: var(--fs-m); font-weight: 500; text-decoration: none; }
+  .cards li > a:first-child::after { content: ""; position: absolute; inset: 0; border-radius: var(--r-card); }
+  .cards li > a:first-child:focus-visible { outline: none; }
+  .cards li > a:first-child:focus-visible::after { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .cards li > a.second { position: relative; z-index: 1; }
+  .cards li > span { display: block; margin-top: var(--sp-1); color: var(--dim); font-size: var(--fs-s); line-height: 1.55; }
+  .cards li:hover { border-color: var(--line-strong); box-shadow: var(--shadow-1); }
+  .sec > p.callout { max-width: none; margin: 0; padding: var(--sp-4) var(--sp-5); background: var(--accent-soft); border-left: 3px solid var(--accent); border-radius: 0 var(--r-control) var(--r-control) 0; font-weight: 500; }
+  /* Install: four terminal cards, two by two. */
+  .ways { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); margin: var(--sp-6) 0; }
+  @media (min-width: 760px) { .ways { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .ways > div { padding-top: var(--sp-1); }
+  .ways h3 { margin: var(--sp-3) 0 var(--sp-2); font-size: var(--fs-l); }
+  .ways p { color: var(--dim); font-size: var(--fs-s); line-height: 1.55; }
+  .ways pre { background: var(--bg); box-shadow: none; border: 1px solid var(--line); border-radius: var(--r-control); font-size: var(--fs-s); }
+  .ways .has-copy { max-width: none; background: var(--bg); border-color: var(--line); }
+  .ways .has-copy pre { border: 0; }
+  /* The close: the Ovid lines, larger and centred. */
+  .close { text-align: center; }
+  .sec.close > .kicker { justify-content: center; max-width: none; }
+  .close h2 { margin-inline: auto; }
+  .ovid blockquote { max-width: 44rem; margin: var(--sp-6) auto; padding: 0; border: 0; color: var(--ink); }
+  .ovid blockquote > p { max-width: none; color: var(--dim); font-size: var(--fs-m); }
+  .ovid blockquote > p:first-child { margin: 0 0 var(--sp-5); color: var(--ink); font-size: clamp(1.25rem, 1rem + 1.2vw, 1.75rem); font-weight: 500; line-height: 1.4; letter-spacing: -.01em; }
+  .ovid > p { margin-inline: auto; color: var(--dim); }
+  footer.site { margin-top: 0; background: var(--bg-nav); border-top: 1px solid var(--line); color: var(--dim); font-size: .9rem; }
   .cols { display: grid; grid-template-columns: 1.6fr repeat(3, 1fr); gap: 2rem; max-width: 74rem; margin: 0 auto; padding: 2.4rem 1rem 1.4rem; }
   .cols h2 { margin: 0 0 .6rem; padding: 0; border: 0; color: var(--dim); font-size: .75rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
   .cols ul { list-style: none; margin: 0; padding: 0; }
@@ -323,8 +442,8 @@ page linked from here that language's if it is translated, else the English.
   /* The front page: its blocks (the screens, the cards, the commands) take
      the wide column, as the header and the footer do, and its reading text
      a narrower one; the rule over a heading stays as wide as the blocks. */
-  body.home-page :is(.wrap, .bar, .cols, .base) { max-width: 72rem; }
-  body.home-page .wrap > :is(p, ul:not(.facts), ol, blockquote, h1, h3) { max-width: 46rem; }
+  body.home-page :is(.bar, .cols, .base) { max-width: 72rem; }
+  body.home-page .wrap { max-width: none; padding: 0; }
   @media (max-width: 900px) {
     .docs { grid-template-columns: minmax(0, 1fr); }
     .left { grid-row: 1; position: static; max-height: none; overflow: visible; margin-top: 1.4rem; }
@@ -337,6 +456,31 @@ page linked from here that language's if it is translated, else the English.
   }
   @media (max-width: 640px) {
     h1 { font-size: 1.9rem; }
+    body.home-page .hero h1 { font-size: clamp(2.5rem, 1.6rem + 3.2vw, 4rem); }
+  }
+  /* Motion, only for someone who hasn't asked for less: the pages crossfade
+     into one another (the header holds still), a card lifts a pixel, a
+     disclosure opens smoothly. */
+  @media (prefers-reduced-motion: no-preference) {
+    @view-transition { navigation: auto; }
+    header.site { view-transition-name: site-bar; }
+    :root { interpolate-size: allow-keywords; }
+    .cards li, .grid > div, .groups > .group, .ways > div { transition: transform var(--dur-1) var(--ease), box-shadow var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease); }
+    .cards li:hover { transform: translateY(-1px); }
+    @supports selector(::details-content) {
+      .report details::details-content { height: 0; overflow: clip; transition: height var(--dur-2) var(--ease), content-visibility var(--dur-2) allow-discrete; }
+      .report details[open]::details-content { height: auto; }
+    }
+    /* Sections rise 12px and fade in as they enter; twelve stones under
+       the first heading settle one by one. Where scroll-driven animation
+       is, and nowhere else: before a section enters, and without the
+       feature, it is simply there. */
+    @supports (animation-timeline: view()) {
+      @keyframes rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+      @keyframes settle { from { opacity: 0; transform: translateY(-.6rem); } to { opacity: 1; transform: none; } }
+      .sec:not(.hero) { animation: rise linear forwards; animation-timeline: view(); animation-range: entry 0% entry 30%; }
+      .strip .stone { animation: settle var(--dur-3) var(--ease) backwards; animation-delay: calc(var(--i) * 70ms); }
+    }
   }
 </style>
 </head>
