@@ -34,8 +34,9 @@ And pull requests can be backtested with no CI job.
   beside `lapilli serve`, lists the open pull requests of the repositories
   it is given, on GitHub, Gitea and Forgejo, GitLab, Bitbucket Cloud and Azure DevOps, and runs the backtest recipe, unchanged, for each
   new head, through serve's backtest port; a token's file, or on GitHub an
-  App's key. A fork's pull request is never backtested, nothing a commit holds is
-  run, and the comparison is the head against its merge-base, not the merge.
+  App's key. A fork's pull request is never backtested (nor a Gitea or Forgejo
+  AGit one), `FAIL_ON_ERROR` is true unless a repository says false, nothing
+  a commit holds is run, and the comparison is the head against its merge-base, not the merge.
   `recipes/backtest` now keeps the status's name in `status-words.sh`, which
   belongs beside `lib.sh` where the recipe's files are copied into a
   repository.

@@ -179,6 +179,17 @@ same whatever branch it goes into: a pull request whose target is changed is
 backtested again while the watch runs, but one changed while it was down is
 taken as done.
 
+## A backtest that fails
+
+**`FAIL_ON_ERROR` is `true` for the watch** unless a repository says
+`false`, unlike the CI recipe: a backtest serve refused or couldn't end, or
+a rule that differs that couldn't be replayed, fails the status, and is run
+again `RETRIES` times. So where you require the status, a change nothing
+judged doesn't pass it. One entry of serve's port is shared by the watch's
+repositories (30 backtests an hour): someone who can push to one of them can
+use it up, and the others' backtests fail until the hour passes. With
+`FAIL_ON_ERROR: false` they would be a success instead.
+
 ## The list
 
 Each round reads a repository's open pull requests, the newest updated

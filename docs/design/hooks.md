@@ -1181,6 +1181,9 @@ An attacker's review of steps 1 and 2 changed these:
 - A gate's description saying a rule couldn't be replayed, a scenario
   couldn't be run or an incident can't be told caught or missed is read as a
   run that judged nothing (`status-words.sh`), and run again.
+- `FAIL_ON_ERROR` is true for the watch unless a repository says false: the
+  repositories share one entry of serve's port, and without it one that
+  used the entry up would leave the others' statuses passing unjudged.
 
 ## Questions for the maintainer
 

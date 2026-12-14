@@ -853,6 +853,10 @@ For another host, set `host` to `gitea` (and `env.GITEA_API`), `gitlab`,
 GitHub App alone mints short-lived tokens: each other host's token is a
 long-lived secret, rotated by whoever made it.
 
+Where you require the watch's status, note that `FAIL_ON_ERROR` is `true`
+for the watch unless a repository says `false`, so that a backtest that
+failed doesn't pass it.
+
 One watch is one asker of serve's port: its repositories share the 3
 backtests of an entry that may wait and its `hourly` (30).
 [recipes/watch/README.md](../recipes/watch/README.md) has every setting,

@@ -1088,3 +1088,27 @@ func TestWatchReadsEveryUnjudgedText(t *testing.T) {
 		t.Errorf("%d texts of nothing judged and %d verdicts found in lib.sh", unjudged, verdicts)
 	}
 }
+
+// A backtest that fails fails the status: FAIL_ON_ERROR is true unless a
+// repository says false, so that a required status doesn't pass a change
+// nothing was judged of.
+func TestWatchFailOnErrorDefault(t *testing.T) {
+	parallel(t)
+	for name, c := range map[string]struct{ setting, state string }{
+		"by default": {"", "failure"},
+		"said false": {`,"FAIL_ON_ERROR":false`, "success"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			parallel(t)
+			w := newWatchSetup(t)
+			w.config(`{"repositories":[{"repository":"o/r","id":1234,"PATHS":"alerts"` + c.setting + `}]}`)
+			// Serve refuses it: the backtest failed.
+			w.srv.answers([]serveAnswer{{400, nil, `{"error":"no"}`}}, nil)
+			out := w.run()
+			got := w.lastStatuses()
+			if len(got) != 2 || got[1].state != c.state || !strings.HasPrefix(got[1].text, "the backtest failed") {
+				t.Errorf("statuses %v\n%s", got, out)
+			}
+		})
+	}
+}

@@ -295,6 +295,9 @@ while [ "$i" -lt "$entries" ]; do
     v=$(field "$i" "$k")
     [ -z "$v" ] || printf '%s=%s\n' "$k" "$v" >>"$e/env"
   done
+  # A backtest that fails fails the status unless the repository says false:
+  # a required status passes nothing that wasn't judged.
+  [ -n "$(field "$i" FAIL_ON_ERROR)" ] || printf 'FAIL_ON_ERROR=true\n' >>"$e/env"
   [ -n "$(field "$i" PATHS)" ] || die "WATCH_CONFIG: repository $((i + 1)): PATHS: say where the rules are"
   i=$((i + 1))
 done
