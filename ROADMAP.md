@@ -479,8 +479,9 @@ do:
 
 Incidents come from a YAML file, from `--impact` windows, from the UI and API,
 and through the [recipes](recipes/incidents) for PagerDuty, incident.io, Jira,
-GitHub issues, Grafana IRM, Rootly, FireHydrant and Compass's alerts. No tool
-is built in and none is favoured.
+GitHub issues, Grafana IRM, Rootly, FireHydrant, ServiceNow, status pages
+(Atlassian Statuspage, its manage and public APIs) and Compass's alerts. No
+tool is built in and none is favoured.
 
 - Signals of user impact, named, each with its own `for`, match and
   record (0.53 in verdict, 0.55 in serve, on the Settings page since

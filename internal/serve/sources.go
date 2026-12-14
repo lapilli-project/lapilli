@@ -317,7 +317,8 @@ func sourceOf(id string) string {
 // sourceTools are the tools whose recipes give their ids a prefix of their
 // own; a Jira project's key, incident.io's INC and another tool's are
 // shown as they are.
-var sourceTools = map[string]string{"PD": "PagerDuty", "GH": "GitHub", "FH": "FireHydrant", "IRM": "Grafana IRM", "CP": "Compass", "RL": "Rootly"}
+var sourceTools = map[string]string{"PD": "PagerDuty", "GH": "GitHub", "FH": "FireHydrant", "IRM": "Grafana IRM", "CP": "Compass", "RL": "Rootly",
+	"SNOW": "ServiceNow", "STATUSPAGE": "Statuspage"}
 
 // noteReceived keeps that the source of an incident's id wrote through the
 // incidents port now: once in receivedEvery by this replica.

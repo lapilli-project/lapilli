@@ -35,6 +35,27 @@ awesome-prometheus-alerts, beside Prometheus's parser and its own ruler.
   fires over the same series (`test/replaydiff`). Their expressions are held
   to Prometheus's parser and their files to the rule reader on each pull
   request too.
+- **Incidents from ServiceNow** (`recipes/incidents/servicenow.sh`): the
+  Table API's incidents, opened since `SINCE` and narrowed by
+  `SERVICENOW_QUERY`, with basic authentication or an OAuth access token,
+  ids that carry the instance (`SNOW-acme-INC0010001`),
+  their times read in UTC, the business service or configuration item as the
+  label `service`, and `SERVICENOW_START_FIELD`, `SERVICENOW_END_FIELD` and
+  `SERVICENOW_LABELS` for fields of your own. It writes no alerts.
+- **Incidents from a status page** (`recipes/incidents/statuspage.sh`):
+  Atlassian Statuspage's manage API, or a status page's public API, which
+  needs no key and gives the 50 most recent incidents. Affected components
+  are the label `service`, and the impact the label `impact`; scheduled
+  maintenances are left out.
+- The backtest action's `incidents-from` runs both (`servicenow`,
+  `statuspage`): `incidents-token` is ServiceNow's password when
+  `SERVICENOW_USER` is given, and isn't taken for a public status page.
+- The chart's `serve.jobsAPI.copy` jobs take a password from a Secret
+  (`tokenFiles.SERVICENOW_PASSWORD_FILE`), and `env` refuses every name that
+  ends in `_FILE`, not only `_TOKEN_FILE`.
+
+Both recipes were written from the tools' documentation and tested against
+stand-ins, not against real accounts.
 
 ## [0.76.0] - 2026-12-12
 
