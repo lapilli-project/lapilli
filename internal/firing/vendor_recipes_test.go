@@ -272,6 +272,7 @@ func TestVendorRecipesFailLoudly(t *testing.T) {
 		{"one millisecond", "newrelic.sh", 200, full(1793487600000), nr, "more than 1000 events in one millisecond"},
 		{"pages", "newrelic.sh", 200, full(1793589000000), append([]string{"MAX_PAGES=1"}, nr...), "more than 1 pages"},
 		{"seconds", "newrelic.sh", 200, nrql(row(1793589000)), nr, "no time in milliseconds"},
+		{"an event that isn't a word", "newrelic.sh", 200, nrql(map[string]any{"incidentId": "a", "event": 5, "timestamp": 1793589000000}), nr, "an event that isn't NrAiIncident's"},
 		{"escapes", "newrelic.sh", 200, nrql(map[string]any{"incidentId": "\u001b]0;owned\u0007", "event": "open", "timestamp": 1793589000000,
 			"openTime": "soon", "conditionName": "c"}), nr, `incident "\u001b]0;owned\u0007": its openTime is no time`},
 	} {

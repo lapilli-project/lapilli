@@ -43,10 +43,10 @@ def bounded:
 # An incident's first open and first close, in time: the millisecond two
 # pages meet at is read twice.
 | [group_by(.incidentId | tostring)[]
-   | (map(select(.event | ascii_downcase == "open")) | min_by(.timestamp)) as $open | select($open != null)
+   | (map(select((.event | strings | ascii_downcase) == "open")) | min_by(.timestamp)) as $open | select($open != null)
    | ($open | if .openTime != null then msof("openTime") else msof("timestamp") end) as $start
    | select($start >= $since and $start < $until)
-   | (map(select(.event | ascii_downcase == "close")) | min_by(.timestamp)) as $close
+   | (map(select((.event | strings | ascii_downcase) == "close")) | min_by(.timestamp)) as $close
    | ($close | if . == null then null elif .closeTime != null then msof("closeTime") else msof("timestamp") end) as $end
    | if $end != null and $end < $start then error("incident \($open.incidentId | tojson) closes before it opens") else . end
    | {o: $open, start: $start, end: $end}]
