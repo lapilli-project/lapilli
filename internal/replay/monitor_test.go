@@ -3,6 +3,7 @@ package replay
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -317,5 +318,96 @@ func TestMonitorRun(t *testing.T) {
 	f := fs[0]
 	if f.Labels["host"] != "h1" || f.Labels["team"] != "a" || !f.Start.Equal(ddT0.Add(time.Hour+5*time.Minute)) && !f.Start.Equal(ddT0.Add(time.Hour+time.Minute)) {
 		t.Errorf("%+v", f)
+	}
+}
+
+// Beside Datadog, a rule's Loki query beside its condition has its Loki
+// still.
+func TestAsideLokiBesideDatadog(t *testing.T) {
+	r := asideRules(t, mixed)
+	promH := history{"x": {warm(at(nil, 1, 1, 1, 1, 1, 1, 1, 1), 1)}}
+	lokiH := &points{name: "loki", v: func(time.Time) (float64, bool) { return 3, true }}
+	h := WithDatadog(logsAt(t, promH, lokiH), &ddPoints{})
+	versions := one([]rules.Rule{r})
+	planned := Plan(h, versions, t0, t0.Add(8*time.Minute), time.Minute)
+	ran, _ := Run(context.Background(), h, versions, t0, t0.Add(8*time.Minute), time.Minute, 1)
+	if ran[0].Unsupported != "" || len(lokiH.asked) == 0 || planned.Requests == 0 {
+		t.Errorf("%q, Loki asked %v, planned %+v", ran[0].Unsupported, lokiH.asked, planned)
+	}
+}
+
+// run is a monitor's evaluations, a minute apart, of r, over series.
+func runOver(t *testing.T, r rules.Rule, max int, series []prom.Series) *monitorRun {
+	t.Helper()
+	mr := &monitorRun{m: r.Monitor, every: time.Minute, groups: map[string]*monitorGroup{}, maxHeld: max}
+	mr.add(series)
+	return mr
+}
+
+func evaluateMinutes(t *testing.T, mr *monitorRun, from, to int) {
+	t.Helper()
+	for i := from; i <= to; i++ {
+		if err := mr.evaluate(ddT0.Add(time.Duration(i)*time.Minute), true); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func hostSeries(host string, at int, vs ...float64) prom.Series {
+	s := prom.Series{Labels: map[string]string{"host": host}}
+	for i, v := range vs {
+		s.Samples = append(s.Samples, prom.Sample{T: ddT0.Add(time.Duration(at+i) * time.Minute), V: v})
+	}
+	return s
+}
+
+// A group gone quiet holds no points once its window is empty, and one that
+// isn't firing is let go of after 24 hours, what it gave kept: it comes back
+// as the same series.
+func TestMonitorGroupsLetGo(t *testing.T) {
+	r := monitor(t, "avg(last_5m):avg:a.b{*} by {host} > 10", map[string]any{"thresholds": th(10)})
+	quiet := hostSeries("h", 0, 11, 11, 11, 11, 11, 11, 11, 11, 1, 1, 1, 1, 1, 1, 1, 1)
+	mr := runOver(t, r, 1000, []prom.Series{quiet})
+	evaluateMinutes(t, mr, 1, 30)
+	if len(mr.groups) != 1 {
+		t.Fatalf("%d groups", len(mr.groups))
+	}
+	for _, g := range mr.groups {
+		if g.firing || g.points != nil || g.win.vals != nil || g.win.best != nil {
+			t.Errorf("a group gone quiet holds %d points and a window of %d", len(g.points), cap(g.win.vals))
+		}
+	}
+	fired := mr.held
+	evaluateMinutes(t, mr, 31, 20+24*60)
+	if len(mr.groups) != 0 || fired == 0 {
+		t.Errorf("%d groups held after 24 hours without a point, %d evaluations firing", len(mr.groups), fired)
+	}
+	mr.add([]prom.Series{hostSeries("h", 30*60, 12, 12, 12, 12, 12, 12, 12, 12)})
+	evaluateMinutes(t, mr, 30*60+1, 30*60+8)
+	got := mr.series()
+	if len(got) != 1 || len(got[0].Samples) != mr.held || mr.held <= fired {
+		t.Errorf("%+v", got)
+	}
+
+	// A firing one is held: only OK ends a firing.
+	mr = runOver(t, r, 100000, []prom.Series{hostSeries("h", 0, 11, 11, 11, 11, 11, 11, 11, 11)})
+	evaluateMinutes(t, mr, 1, 25*60)
+	if len(mr.groups) != 1 {
+		t.Errorf("%d groups: the firing one is let go of", len(mr.groups))
+	}
+}
+
+// --max-samples counts the groups held, beside their points.
+func TestMonitorGroupsCounted(t *testing.T) {
+	r := monitor(t, "avg(last_5m):avg:a.b{*} by {host} > 10", map[string]any{"thresholds": th(10)})
+	var series []prom.Series
+	for i := range 200 {
+		series = append(series, hostSeries(fmt.Sprint("h", i), 0))
+	}
+	if err := runOver(t, r, 199, series).within(); err == nil {
+		t.Error("200 groups within 199 samples")
+	}
+	if err := runOver(t, r, 100000, series).within(); err != nil {
+		t.Error(err)
 	}
 }

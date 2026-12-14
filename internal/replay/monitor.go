@@ -302,6 +302,19 @@ type monitorRun struct {
 	values        bool
 	groups        map[string]*monitorGroup
 	held, maxHeld int
+	// let are the firings, or values, of groups let go of (evaluate), by
+	// their key.
+	let map[string]*prom.Series
+}
+
+// weight is what a group itself holds, in samples' worth of memory (a
+// sample is 32 bytes): itself and its labels.
+func (g *monitorGroup) weight() int {
+	size := 64
+	for k, v := range g.labels {
+		size += len(k) + len(v) + 96
+	}
+	return 1 + size/32
 }
 
 // evaluate works out, of each group, the evaluation at e.
@@ -313,7 +326,7 @@ func (mr *monitorRun) evaluate(e time.Time, emit bool) error {
 	if m.HostDelayed() {
 		delay = max(delay, m.HostDelay)
 	}
-	for _, g := range mr.groups {
+	for key, g := range mr.groups {
 		for g.next < len(g.points) && g.points[g.next].T.Before(end) {
 			p := g.points[g.next]
 			if g.last.IsZero() || p.T.Sub(g.last) >= newGroupAfter {
@@ -324,9 +337,26 @@ func (mr *monitorRun) evaluate(e time.Time, emit bool) error {
 			g.next++
 		}
 		g.win.drop(start)
-		if g.next > len(g.points)/2 && g.next > 64 {
+		// An empty window holds nothing, and points all fed nothing: freed,
+		// so that a group gone quiet costs no more than its labels.
+		if g.win.len() == 0 {
+			g.win = window{agg: g.win.agg}
+		}
+		switch {
+		case g.next == len(g.points):
+			g.points, g.next = nil, 0
+		case g.next > len(g.points)/2 && g.next > 64:
 			g.points = append(g.points[:0:0], g.points[g.next:]...)
 			g.next = 0
+		}
+		// Let go of, as Datadog drops a group without data after 24 hours
+		// ("Configure Monitors", "Group retention time"): one that isn't
+		// firing is new again at its next point anyway (newGroupAfter), so
+		// nothing but what it gave is kept. A firing one is held, as only
+		// OK ends a firing.
+		if !g.firing && g.points == nil && g.win.len() == 0 && !g.last.IsZero() && end.Sub(g.last) >= newGroupAfter {
+			mr.letGo(key, g)
+			continue
 		}
 		if g.last.IsZero() {
 			continue // nothing of it yet
@@ -365,11 +395,49 @@ func (mr *monitorRun) evaluate(e time.Time, emit bool) error {
 	return nil
 }
 
-// within refuses what a rule's groups hold past --max-samples.
+// letGo takes a group out, keeping what it gave.
+func (mr *monitorRun) letGo(key string, g *monitorGroup) {
+	delete(mr.groups, key)
+	if len(g.out) == 0 {
+		return
+	}
+	if s := mr.let[key]; s != nil {
+		s.Samples = append(s.Samples, g.out...)
+		return
+	}
+	if mr.let == nil {
+		mr.let = map[string]*prom.Series{}
+	}
+	mr.let[key] = &prom.Series{Labels: g.labels, Samples: g.out}
+}
+
+// series are what every group gave, those let go of among them, in the
+// order of their keys.
+func (mr *monitorRun) series() []prom.Series {
+	all := map[string]*prom.Series{}
+	maps.Copy(all, mr.let)
+	for k, g := range mr.groups {
+		switch s := all[k]; {
+		case len(g.out) == 0:
+		case s == nil:
+			all[k] = &prom.Series{Labels: g.labels, Samples: g.out}
+		default:
+			s.Samples = append(s.Samples, g.out...)
+		}
+	}
+	var out []prom.Series
+	for _, k := range slices.Sorted(maps.Keys(all)) {
+		out = append(out, *all[k])
+	}
+	return out
+}
+
+// within refuses what a rule's groups, and what they hold, come to past
+// --max-samples.
 func (mr *monitorRun) within() error {
 	n := mr.held
 	for _, g := range mr.groups {
-		n += len(g.points) - g.next + g.win.len()
+		n += g.weight() + len(g.points) - g.next + g.win.len()
 	}
 	if n > mr.maxHeld {
 		return &notReplayed{"its metric holds more points, over its groups, than one rule is read with (--max-samples): replay a shorter range (--since), or with a larger --max-samples"}
@@ -456,13 +524,7 @@ func monitorCondition(ctx context.Context, h History, r rules.Rule, from, to tim
 			return nil, err
 		}
 	}
-	var out []prom.Series
-	for _, k := range slices.Sorted(maps.Keys(mr.groups)) {
-		if g := mr.groups[k]; len(g.out) > 0 {
-			out = append(out, prom.Series{Labels: g.labels, Samples: g.out})
-		}
-	}
-	return out, nil
+	return mr.series(), nil
 }
 
 // datadogOf is the Datadog a monitor's history is: an asker's own, or the

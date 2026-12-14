@@ -120,6 +120,8 @@ func asideFor(h History, r rules.Rule, uid string) (History, error) {
 		if a := x.sides[uid]; a != nil {
 			return a, nil
 		}
+	case *withDatadog:
+		return asideFor(x.History, r, uid)
 	case *withLogs:
 		r.Logs = uid
 		return x.logs(r)
