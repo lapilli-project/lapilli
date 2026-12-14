@@ -1,6 +1,7 @@
 # A link from each notification to its firing, and a verdict left there
 
-Status: accepted (2026-12-14); step 1 built. Under [GOVERNANCE.md](../../GOVERNANCE.md) this adds a
+Status: accepted (2026-12-14); step 1 built, step 2 (the answer kept before
+its firing is recorded, and ledger schema 037) to come. Under [GOVERNANCE.md](../../GOVERNANCE.md) this adds a
 route people reach from outside (a link in a notification) and, in its
 second step, a new kind of data in the ledger (an answer kept until its
 firing is recorded), so it is designed first. With one maintainer it may
@@ -321,12 +322,16 @@ people in, its role from the sign-in.
 
 ### What it shows
 
-Found, in this order, a single column that reads the same on a phone and
-a desktop:
+The page is laid out as a proposal's is (ui-renewal.md): under the title a
+line with the firing's stone and when it was on, then cards. The question's
+card comes first, and from 1200 px it is the column at the right, kept in
+view; below that everything is one column, so the question is high on a
+phone. Found, in this order:
 
 1. **The rule's name**, the page's one `h1`, a link to the rule's page.
-2. **Its stone**, with its sign and its word as the other pages give them
-   (caught something, caught nothing, not judged, excused), and when: "Started
+2. **Its stone**, on the line under the title, with its sign and its word
+   as the other pages give them (caught something, caught nothing, not
+   judged, excused), and when: "Started
    14:03, on for 23 minutes" or "Started 14:03, ended 14:41".
 3. **The form** (below), high on the page, so that on a phone the first
    screen holds the question.

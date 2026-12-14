@@ -54,7 +54,8 @@ or is more than a day ahead is refused (400), and nothing is read for it.
    when it can't tell which firing was meant.
 5. None, and the time is later than Lapilli has replayed: **not recorded
    yet**. The page says how far it has replayed and about when the next run
-   comes; open the link again after it.
+   comes; open the link again after it. Keeping your answer until then is to
+   come.
 6. Otherwise **none**: the page lists the nearest firings within a day with
    those labels. A replay that differs from what fired is what
    [`--check-replay`](check-replay.md) finds.

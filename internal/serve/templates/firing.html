@@ -1,15 +1,22 @@
-{{/* The page a notification's link opens (docs/design/firinglinks.md): one
-column, read alike on a phone and a desktop, the question high on it. */}}
+{{/* The page a notification's link opens (docs/design/firinglinks.md), laid
+out as a proposal's page is (docs/design/ui-renewal.md): the question is a
+card under the title, and from 1200 px the column at the right. */}}
 {{define "firing"}}{{$v := .View}}{{$loc := .Loc}}{{$title := $v.Rule}}{{if not $title}}{{$title = t "Notification link"}}{{end}}{{template "top" (titled . $title)}}
 <h1>{{if $v.Rule}}<a href="{{$.Rule $v.Rule}}"><bdi>{{$v.Rule}}</bdi></a>{{else}}{{$title}}{{end}}</h1>
+{{- if eq $v.State "found"}}{{with $v.Line}}
+<p class="lede">{{template "stone" .}} {{if not .End.IsZero}}{{t "Started %s, ended %s" (at $loc .Start) (atDay $loc .End (day $loc .Start))}}{{else if $v.On}}{{t "Started %s, on for %s" (at $loc .Start) (dur $v.On)}}{{else}}{{t "Started %s, still on" (at $loc .Start)}}{{end}}</p>
+{{- end}}{{end}}
 {{template "saved" .}}
 {{- if eq $v.State "found"}}{{template "firingfound" .}}
 {{- else if eq $v.State "several"}}
+<section class="card">
 {{if $v.More}}<p>{{t "This link fits more firings than Lapilli lists: it needs more of the alert's labels."}}</p>
 <p><a href="{{$.Rule $v.Rule}}">{{t "Open the rule's page"}}</a></p>
 {{- else}}<p>{{if eq (len $v.Listed) 1}}{{t "This link doesn't name every label of the firing it fits: open it if it is the one this alert was."}}{{else}}{{t "This link fits %d firings: pick the one this alert was." (len $v.Listed)}}{{end}}</p>
 {{template "firinglisted" .}}{{end}}
+</section>
 {{- else if eq $v.State "not_recorded"}}
+<section class="card">
 <p>{{t "Lapilli hasn't recorded this alert's firing yet."}}
 {{- if $v.Cursor.IsZero}} {{t "It hasn't recorded any firing yet: open this link again after its first run."}}
 {{- else if $v.Next.IsZero}} {{t "It records firings up to %s; open this link again after its next run." (at $loc $v.Cursor)}}
@@ -17,27 +24,33 @@ column, read alike on a phone and a desktop, the question high on it. */}}
 {{if not $v.NotifiedAt.IsZero}}<p>{{tbdi "Lapilli was told of this alert at %s, sent to %s." (at $loc $v.NotifiedAt) $v.Receiver}}</p>{{end}}
 {{with $v.Labels}}<h2>{{t "This link's labels"}}</h2>
 <div class="labels">{{range .}}<span class="chip label"><bdi>{{template "chiptext" .Parts}}</bdi></span> {{end}}</div>{{end}}
+</section>
 {{- else if eq $v.State "none"}}
+<section class="card">
 <p>{{t "Lapilli has no firing of this rule with these labels that started near this link's time."}}</p>
 {{if $v.Listed}}<h2>{{t "The nearest firings with these labels"}}</h2>
 {{template "firinglisted" .}}{{end}}
 <p class="quiet">{{tbdi "A replay that differs from what fired is what %s finds." (code "--check-replay")}}</p>
 <p><a href="{{$.Rule $v.Rule}}">{{t "Open the rule's page"}}</a></p>
+</section>
 {{- else}}
+<section class="card">
 <p>{{if $v.Lost}}{{t "If you just signed in, this link lost what it pointed at on the way through sign-in; you are signed in now, so open it again."}}{{else}}{{t "This link doesn't point at a firing Lapilli has."}}{{end}}</p>
 <p class="quiet">{{tbdi "A link names a rule (%s or %s), the alert's labels (%s) and when it started (%s)." (code "l.alertname") (code "rule") (code "l.NAME") (code "start")}}</p>
 <p><a href="{{$.Link "/firings"}}">{{t "Alert history"}}</a></p>
+</section>
 {{- end}}
 {{template "bottom" .}}{{end}}
 
 {{define "firinglisted"}}{{$v := .View}}{{$loc := .Loc}}
-<ul class="link-list">{{range $v.Listed}}{{$href := .Href}}{{with .Row}}<li><p>{{template "stone" .}} <a href="{{$.Link $href}}">{{t "Started %s" (at $loc .Start)}}<span class="vh"> <bdi>{{.Rule}}</bdi></span></a>{{if ne .Rule $v.Rule}} <span class="quiet"><bdi>{{.Rule}}</bdi></span>{{end}}</p>{{template "firingchips" (on $ .)}}</li>{{end}}{{end}}</ul>{{end}}
+<ul class="plain">{{range $v.Listed}}{{$href := .Href}}{{with .Row}}<li><p>{{template "stone" .}} <a href="{{$.Link $href}}">{{t "Started %s" (at $loc .Start)}}<span class="vh"> <bdi>{{.Rule}}</bdi></span></a>{{if ne .Rule $v.Rule}} <span class="quiet"><bdi>{{.Rule}}</bdi></span>{{end}}</p>{{template "firingchips" (on $ .)}}</li>{{end}}{{end}}</ul>{{end}}
 
 {{define "firingfound"}}{{$v := .View}}{{$loc := .Loc}}{{with $v.Line}}
-<p class="link-when">{{template "stone" .}} {{if not .End.IsZero}}{{t "Started %s, ended %s" (at $loc .Start) (atDay $loc .End (day $loc .Start))}}{{else if $v.On}}{{t "Started %s, on for %s" (at $loc .Start) (dur $v.On)}}{{else}}{{t "Started %s, still on" (at $loc .Start)}}{{end}}</p>
-{{if $v.Loose}}<p class="quiet">{{t "The latest firing Lapilli recorded of this rule; this link doesn't say which firing."}}</p>{{end}}
-<section class="link-answer" aria-labelledby="link-q">
+<div class="pcols">
+<div class="decision">
+<section class="card" aria-labelledby="link-q">
 <h2 id="link-q">{{t "Did this need someone to act?"}}</h2>
+{{if $v.Loose}}<p class="quiet">{{t "The latest firing Lapilli recorded of this rule; this link doesn't say which firing."}}</p>{{end}}
 {{- template "verdicttext" (verdictOf $ $v.F $v.Back)}}
 {{- if $v.Action}}
 <form method="post" action="/firings/{{.ID}}/verdict">{{template "noenter"}}{{template "firingref" .}}<input type="hidden" name="back" value="{{$v.Back}}">
@@ -54,7 +67,9 @@ column, read alike on a phone and a desktop, the question high on it. */}}
 {{- if $v.Real}}
 <form method="post" action="/firings/{{.ID}}/real">{{template "firingref" .}}<input type="hidden" name="back" value="{{$v.Back}}"><button{{if ne $v.Answer "yes"}} class="quiet-button"{{end}}>{{t "This was real"}}</button></form>{{end}}
 </section>
+</div>
 
+<section class="card">
 <h2>{{t "What Lapilli judged"}}</h2>
 {{if .White}}<ul>{{range $v.Caught}}<li><a href="{{$.Incident .ID}}"><bdi>{{.ID}}</bdi></a> <bdi>{{incTitle .Title}}</bdi> <span class="quiet">{{delay .Delay}}{{if .Linked}} {{t "(linked in the incident tool)"}}{{end}}</span></li>{{else}}<li>{{t "caught something"}}</li>{{end}}</ul>
 {{- else if .Excused}}<p>{{if $v.Excused}}{{tbdi "excused by the quiet window %s" $v.Excused}}{{else}}{{t "excused"}}{{end}}</p>
@@ -62,13 +77,21 @@ column, read alike on a phone and a desktop, the question high on it. */}}
 {{- else if .Unjudged}}<p>{{t "not judged: no record that week"}}</p>
 {{- else}}<p>{{t "caught nothing written down"}}</p>{{end}}
 {{- if not $v.Previous.IsZero}}<p class="quiet">{{t "a re-fire of the firing at %s" (at $loc $v.Previous)}}</p>{{end}}
+</section>
 
+<section class="card">
 <h2>{{t "Labels"}}</h2>
 {{template "firingchips" (on $ .)}}
+</section>
 
+<section class="card">
 <h2>{{t "Notifications"}}</h2>
 <p>{{template "notified" .}}</p>
+</section>
 
+<section class="card">
 <h2>{{t "This rule over four weeks"}}</h2>
 <p><a href="{{$.Rule $v.Rule}}">{{t "Firings: %d; caught something: %d" $v.Firings $v.White}}</a></p>
+</section>
+</div>
 {{end}}{{end}}
