@@ -26,8 +26,25 @@ awesome-prometheus-alerts, beside Prometheus's parser and its own ruler.
   0.5.0): an alert firing before the period was reported from one or two
   intervals into it.
 
+- `recipes/firings/newrelic.sh` asks for and reads `NrAiIncident`'s `event`
+  in either case (`open`/`Open`, `close`/`Close`), as New Relic's
+  documentation writes both. Settled from the documentation, not an account.
+
 ### Added
 
+- A rule rendered from a Helm chart or by Kustomize can be changed by pull
+  request: give the changes recipe `RENDER` with `RENDER_VALUES` (a chart)
+  or `RENDER_PATCHES` (Kustomize), and a new `for` or threshold is written
+  into the values file the rule's template reads, or the patch or resource
+  the build takes it from, only when what renders with it differs in that
+  one field of that one rule (`RENDER_VALUES_ADD`, `RENDER_SHARED`, and
+  `RENDER_1`, `RENDER_2` for several environments). `lapilli edit-values`
+  and `lapilli rendered` are what the recipe calls. Rules a chart holds as
+  data and writes with `toYaml` or reads with `dig`, as
+  kube-prometheus-stack's `additionalPrometheusRulesMap` and `customRules`,
+  are changed too.
+- A rule in a `List` of `PrometheusRule`s (`kubectl get -o yaml`, or a
+  chart's) gets a pull request as one in a single `PrometheusRule` does.
 - `lapilli verdict --datadog URL` replays Datadog's metric monitors, read from
   the monitor API's JSON or Terraform's `datadog_monitor` resources, against
   Datadog's metric history: a firing is a group at Warn or Alert until OK, as
@@ -45,6 +62,37 @@ awesome-prometheus-alerts, beside Prometheus's parser and its own ruler.
   fires over the same series (`test/replaydiff`). Their expressions are held
   to Prometheus's parser and their files to the rule reader on each pull
   request too.
+- **Incidents from ServiceNow** (`recipes/incidents/servicenow.sh`): the
+  Table API's incidents, opened since `SINCE` and narrowed by
+  `SERVICENOW_QUERY`, with basic authentication or an OAuth access token,
+  ids that carry the instance (`SNOW-acme-INC0010001`),
+  their times read in UTC, the business service or configuration item as the
+  label `service`, and `SERVICENOW_START_FIELD`, `SERVICENOW_END_FIELD` and
+  `SERVICENOW_LABELS` for fields of your own. It writes no alerts.
+- **Incidents from a status page** (`recipes/incidents/statuspage.sh`):
+  Atlassian Statuspage's manage API, or a status page's public API, which
+  needs no key and gives the 50 most recent incidents. Affected components
+  are the label `service`, and the impact the label `impact`; scheduled
+  maintenances are left out.
+- The backtest action's `incidents-from` runs both (`servicenow`,
+  `statuspage`): `incidents-token` is ServiceNow's password when
+  `SERVICENOW_USER` is given, and isn't taken for a public status page.
+- The chart's `serve.jobsAPI.copy` jobs take a password from a Secret
+  (`tokenFiles.SERVICENOW_PASSWORD_FILE`), and `env` refuses every name that
+  ends in `_FILE`, not only `_TOKEN_FILE`.
+
+Both recipes were written from the tools' documentation and tested against
+stand-ins, not against real accounts.
+
+- `lapilli verdict` replays New Relic's static NRQL alert conditions against
+  New Relic's own data, with `--newrelic URL` and `--newrelic-key-file FILE`
+  (and `--newrelic-requests N`): conditions read from the account
+  (`--alarms`), from NerdGraph's answer or from a Terraform plan's
+  `newrelic_nrql_alert_condition`, set beside another version with
+  `--compare`, and their history tied by condition ID. Only queries are sent.
+  Conditions that can't be replayed are listed with why. Not yet in `lapilli
+  serve`, sweeps, near misses, `--room` or pull request backtests, and not
+  checked against a real account ([design](docs/design/newrelic.md)).
 
 ## [0.76.0] - 2026-12-12
 

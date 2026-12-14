@@ -49,9 +49,11 @@ func runCheck(ctx context.Context, f *verdictFlags, versions []replay.Version, s
 		fmt.Fprintf(stderr, "lapilli verdict: %s\n", verdict.Clean(err.Error()))
 		return 1
 	}
-	var h history
+	// New Relic's conditions, set beside --check-firings, and Datadog's
+	// monitors need no Prometheus.
+	var h history = noPrometheus{}
 	var err error
-	if f.promURL != "" || f.gcpProj != "" || f.dd.client == nil {
+	if f.promURL != "" || f.gcpProj != "" || f.dd.client == nil && f.newrelic == "" {
 		if h, err = newHistory(ctx, f); err != nil {
 			return fail(err)
 		}

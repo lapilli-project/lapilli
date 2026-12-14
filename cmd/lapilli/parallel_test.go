@@ -38,10 +38,10 @@ func parallel(t *testing.T) {
 // what the last test to set one left.
 func alone(t *testing.T) {
 	t.Helper()
-	h, n, l, gl, a, r, w := newHistory, now, newLoki, newGrafanaLoki, newAlarms, newRuler, watched
+	h, n, l, gl, a, r, w, nr := newHistory, now, newLoki, newGrafanaLoki, newAlarms, newRuler, watched, newNerdGraph
 	after, every, samples, transport := progressAfter, progressEvery, prom.DefaultMaxSamples, http.DefaultTransport
 	t.Cleanup(func() {
-		newHistory, now, newLoki, newGrafanaLoki, newAlarms, newRuler, watched = h, n, l, gl, a, r, w
+		newHistory, now, newLoki, newGrafanaLoki, newAlarms, newRuler, watched, newNerdGraph = h, n, l, gl, a, r, w, nr
 		progressAfter, progressEvery, prom.DefaultMaxSamples, http.DefaultTransport = after, every, samples, transport
 	})
 }

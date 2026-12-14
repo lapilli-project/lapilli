@@ -471,6 +471,13 @@ the one request at a time stays each replica's
   (`lapilli/LEDGER/expectations-ID`), `rule`, `title`, `body` and `link`;
   `PATCH /api/v1/changes/expectations/{id}` takes the same `state`s
   ([design/expectations.md](design/expectations.md), step 3).
+  A `for` or a threshold of a rule read as a document also has `rendered`
+  (`group`, `name`, `field`, `value`, `bound`, `before_hash`, `after_hash`),
+  what the change is written from where the rule is rendered from a template
+  ([Rules rendered from a template](changing-rules.md#rules-rendered-from-a-template)),
+  and its `PATCH` with `opened` may say `written`: the `file` and `key`, and
+  the `template`, `line`, `added` and `shared` there are, which the
+  proposal's page shows.
 
 ## The notifications port
 

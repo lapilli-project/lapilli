@@ -249,6 +249,9 @@ type Picking struct {
 	Recordings *[]Recording
 	// Monitors reads Datadog's monitors too (WithMonitors).
 	Monitors bool
+	// NewRelic, when not 0, is the New Relic account of the run, whose
+	// conditions are read (WithNewRelic).
+	NewRelic int64
 }
 
 // ErrNoneSelected is a read whose documents of rules the selector matched
@@ -291,7 +294,7 @@ func ReadPicked(path string, p Picking) ([]Rule, []Doc, Picked, error) {
 	if p.Monitors {
 		ctx = WithMonitors(ctx)
 	}
-	in := reading{pick: OneInput(Together(ctx)), parse: OneInput(Together(ctx))}
+	in := reading{pick: WithNewRelic(OneInput(Together(ctx)), p.NewRelic), parse: WithNewRelic(OneInput(Together(ctx)), p.NewRelic)}
 	fi, err := os.Stat(path)
 	if err != nil {
 		return nil, nil, picked, err
@@ -399,7 +402,7 @@ type File struct {
 // of one input. None of them is read from, or written to, a disk.
 func PickedFiles(files []File, p Picking) ([]Rule, []Doc, Picked, error) {
 	var picked Picked
-	in := reading{pick: OneInput(Together(context.Background())), parse: OneInput(Together(context.Background()))}
+	in := reading{pick: WithNewRelic(OneInput(Together(context.Background())), p.NewRelic), parse: WithNewRelic(OneInput(Together(context.Background())), p.NewRelic)}
 	var out []Rule
 	var docs []Doc
 	for _, f := range files {

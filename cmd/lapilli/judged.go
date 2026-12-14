@@ -130,15 +130,23 @@ func (f *verdictFlags) recordedFirings(versions []replay.Version) ([]firing.Firi
 		return nil, nil, nil, fmt.Errorf("%s: %w", f.firings, err)
 	}
 	replayed := map[string]bool{}
+	var all []rules.Rule
 	for _, v := range versions {
 		for _, r := range v.Rules {
 			replayed[r.Name] = true
 		}
+		all = append(all, v.Rules...)
 	}
 	names := map[string]bool{}
 	var clash []string
 	kept := fs[:0]
 	for _, x := range fs {
+		// A New Relic condition's firing is tied to its rule by ID, and
+		// settled once the rule is replayed (settleNewRelic).
+		if _, tied := verdict.TiedNewRelic(all, x); tied {
+			kept = append(kept, x)
+			continue
+		}
 		x.Rule = f.firingsPrefix + x.Rule
 		if f.ruleRE != nil && !f.ruleRE.MatchString(x.Rule) {
 			continue

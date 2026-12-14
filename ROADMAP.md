@@ -359,8 +359,9 @@ own, and its own number with each `for`, each pair a replay of its own.
   Datadog's monitors and New Relic's alert conditions the same way since
   0.67, from their events. Datadog's metric monitors of the plain query form
   are also read from files and replayed by `lapilli verdict --datadog`
-  ([docs/design/datadog.md](docs/design/datadog.md), step 1); New Relic's
-  conditions are neither read nor replayed.
+  ([docs/design/datadog.md](docs/design/datadog.md), step 1), and New Relic's
+  static NRQL conditions by `lapilli verdict` against New Relic's own data
+  ([docs/design/newrelic.md](docs/design/newrelic.md), step 1).
   `lapilli serve` keeps that history, copied in a source at a time, past
   what the cloud keeps ([docs/design/recorded.md](docs/design/recorded.md)),
   and checks a PromQL alarm's replay against it (0.27), the history copied
@@ -374,6 +375,11 @@ own, and its own number with each `for`, each pair a replay of its own.
   - Per-series history: CloudWatch keeps a contributor's moves for an alarm
     on several series (`AlarmContributorStateUpdate`), in a form its
     documentation doesn't show; OCI keeps only the alarm's.
+- New Relic, after step 1 ([docs/design/newrelic.md](docs/design/newrelic.md)):
+  `lapilli serve`, pull request backtests, `preflight`, sweeps, near misses
+  and `--room`; then `NrAiSignal` as the replay's check, and sliding windows.
+  Datadog's metric monitors replayed against its query API are a line of
+  their own.
 - Rule versions from git history are built (0.21): `--rules-history DIR`,
   written by [recipes/versions](recipes/versions) with `RENDER` for rules
   rendered from a chart, and the chart's `serve.rulesHistory`
@@ -403,8 +409,9 @@ Service for Prometheus.
   clouds' documented answers with stand-ins for the CLIs; none of them yet
   against a real account. Two things the documentation doesn't show are
   guessed both ways: the key of the Azure CLI's skip token, and how the OCI
-  CLI pages alarm history. Datadog's and New Relic's recipes, too, are
-  tested against their documentation's answers, not real accounts.
+  CLI pages alarm history. Datadog's and New Relic's recipes, and New
+  Relic's replay, too, are tested against their documentation's answers, not
+  real accounts.
 - The replay of Datadog's metric monitors (`lapilli verdict --datadog`) is
   checked against Datadog's documentation only: no account has been read.
 
@@ -488,8 +495,9 @@ do:
 
 Incidents come from a YAML file, from `--impact` windows, from the UI and API,
 and through the [recipes](recipes/incidents) for PagerDuty, incident.io, Jira,
-GitHub issues, Grafana IRM, Rootly, FireHydrant and Compass's alerts. No tool
-is built in and none is favoured.
+GitHub issues, Grafana IRM, Rootly, FireHydrant, ServiceNow, status pages
+(Atlassian Statuspage, its manage and public APIs) and Compass's alerts. No
+tool is built in and none is favoured.
 
 - Signals of user impact, named, each with its own `for`, match and
   record (0.53 in verdict, 0.55 in serve, on the Settings page since
@@ -663,6 +671,12 @@ each:
    rule files too (0.72). Not offered where the design says why: Azure's
    rule groups and alert rules, OCI's alarms, a new Grafana group, a new
    rule file.
+5. A rendered rule: a `for` or a threshold written into the values a Helm
+   chart reads, or into the patch or resource Kustomize takes it from, by
+   the git path's recipes (`RENDER`)
+   ([docs/design/rendered-changes.md](docs/design/rendered-changes.md)):
+   built. Still to do: template text, adding a field Kustomize's files don't
+   write, rules generated from SLO specs.
 
 ## Not planned
 

@@ -1,0 +1,4 @@
+# prod waits longer
+- op: replace
+  path: /spec/groups/0/rules/0/for
+  value: 2m   # prod

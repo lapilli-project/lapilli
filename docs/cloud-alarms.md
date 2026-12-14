@@ -61,9 +61,12 @@ fired, and retiring it isn't proposed.
 ## Other monitoring tools
 
 Datadog's metric monitors can be replayed
-([below](#datadogs-metric-monitors)). Its other monitors, and New Relic's
-alert conditions, aren't read as rules; what any of them fired is judged the
-same way, from two more scripts in [recipes/firings](../recipes/firings):
+([below](#datadogs-metric-monitors)), and so can New Relic's static NRQL
+conditions, by `lapilli verdict`, the rest of its conditions listed
+([verdict.md](verdict.md#new-relics-nrql-conditions)). Datadog's other
+monitors aren't read as rules, so they are neither replayed nor listed. What
+any of them fired is judged the same way, from two more scripts in
+[recipes/firings](../recipes/firings):
 
 | Tool | Script | Its history |
 |---|---|---|

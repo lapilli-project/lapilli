@@ -1,0 +1,166 @@
+{
+ "result": [
+  {
+   "sys_id": {
+    "display_value": "a0000000000000000000000000000001",
+    "value": "a0000000000000000000000000000001"
+   },
+   "number": {
+    "display_value": "INC0010001",
+    "value": "INC0010001"
+   },
+   "short_description": {
+    "display_value": "Checkout errors",
+    "value": "Checkout errors"
+   },
+   "state": {
+    "display_value": "Closed",
+    "value": "7"
+   },
+   "opened_at": {
+    "display_value": "shown 2026-10-28 03:01:00",
+    "value": "2026-10-28 03:01:00"
+   },
+   "resolved_at": {
+    "display_value": "shown 2026-10-28 03:40:00",
+    "value": "2026-10-28 03:40:00"
+   },
+   "closed_at": {
+    "display_value": "shown 2026-11-04 03:40:00",
+    "value": "2026-11-04 03:40:00"
+   },
+   "business_service": {
+    "display_value": "checkout",
+    "value": "c1f2e3d4c5b6a7988796a5b4c3d2e1f0"
+   },
+   "cmdb_ci": {
+    "display_value": "checkout-db",
+    "value": "c1f2e3d4c5b6a7988796a5b4c3d2e1f0"
+   },
+   "assignment_group": {
+    "display_value": "team-a",
+    "value": "c1f2e3d4c5b6a7988796a5b4c3d2e1f0"
+   },
+   "priority": {
+    "display_value": "1 - Critical",
+    "value": "1"
+   },
+   "u_outage_start": {
+    "display_value": "shown 2026-10-28 02:50:00",
+    "value": "2026-10-28 02:50:00"
+   },
+   "u_outage_day": {
+    "display_value": "",
+    "value": ""
+   }
+  },
+  {
+   "sys_id": {
+    "display_value": "a0000000000000000000000000000002",
+    "value": "a0000000000000000000000000000002"
+   },
+   "number": {
+    "display_value": "INC0010002",
+    "value": "INC0010002"
+   },
+   "short_description": {
+    "display_value": "Payments slow",
+    "value": "Payments slow"
+   },
+   "state": {
+    "display_value": "Resolved",
+    "value": "6"
+   },
+   "opened_at": {
+    "display_value": "shown 2026-10-29 10:00:00",
+    "value": "2026-10-29 10:00:00"
+   },
+   "resolved_at": {
+    "display_value": "",
+    "value": ""
+   },
+   "closed_at": {
+    "display_value": "shown 2026-10-29 11:00:00",
+    "value": "2026-10-29 11:00:00"
+   },
+   "business_service": {
+    "display_value": "",
+    "value": ""
+   },
+   "cmdb_ci": {
+    "display_value": "payments-db",
+    "value": "c1f2e3d4c5b6a7988796a5b4c3d2e1f0"
+   },
+   "assignment_group": {
+    "display_value": "team-b",
+    "value": "c1f2e3d4c5b6a7988796a5b4c3d2e1f0"
+   },
+   "priority": {
+    "display_value": "1 - Critical",
+    "value": "1"
+   },
+   "u_outage_start": {
+    "display_value": "",
+    "value": ""
+   },
+   "u_outage_day": {
+    "display_value": "",
+    "value": ""
+   }
+  },
+  {
+   "sys_id": {
+    "display_value": "a0000000000000000000000000000003",
+    "value": "a0000000000000000000000000000003"
+   },
+   "number": {
+    "display_value": "INC0010003",
+    "value": "INC0010003"
+   },
+   "short_description": {
+    "display_value": "Raised by mistake",
+    "value": "Raised by mistake"
+   },
+   "state": {
+    "display_value": "Canceled",
+    "value": "8"
+   },
+   "opened_at": {
+    "display_value": "shown 2026-10-29 12:00:00",
+    "value": "2026-10-29 12:00:00"
+   },
+   "resolved_at": {
+    "display_value": "",
+    "value": ""
+   },
+   "closed_at": {
+    "display_value": "shown 2026-10-29 12:05:00",
+    "value": "2026-10-29 12:05:00"
+   },
+   "business_service": {
+    "display_value": "checkout",
+    "value": "c1f2e3d4c5b6a7988796a5b4c3d2e1f0"
+   },
+   "cmdb_ci": {
+    "display_value": "",
+    "value": ""
+   },
+   "assignment_group": {
+    "display_value": "team-a",
+    "value": "c1f2e3d4c5b6a7988796a5b4c3d2e1f0"
+   },
+   "priority": {
+    "display_value": "1 - Critical",
+    "value": "1"
+   },
+   "u_outage_start": {
+    "display_value": "",
+    "value": ""
+   },
+   "u_outage_day": {
+    "display_value": "",
+    "value": ""
+   }
+  }
+ ]
+}

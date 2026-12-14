@@ -72,6 +72,8 @@ func runSweep(ctx context.Context, f *verdictFlags, h history, versions []replay
 		return fail(errors.New("no alert rule has that name"))
 	case len(named) > 1:
 		return fail(fmt.Errorf("%d rules have that name: --sweep names one", len(named)))
+	case named[0].NRQL != nil:
+		return fail(errors.New("a New Relic condition's numbers aren't tried yet"))
 	case named[0].Unsupported != "":
 		return fail(fmt.Errorf("the rule can't be replayed: %s", named[0].Unsupported))
 	}

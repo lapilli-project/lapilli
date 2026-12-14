@@ -42,6 +42,13 @@ func isTerraform(doc map[string]any) bool {
 	return false
 }
 
+// terraformRead reports whether a resource of type typ is read: a Grafana
+// rule group, and, with a New Relic (WithNewRelic), a NRQL condition.
+func terraformRead(ctx context.Context, typ string) bool {
+	_, nr := newRelicOf(ctx)
+	return typ == terraformType || nr && typ == newRelicType
+}
+
 // TerraformRulesOnly gives doc back as it is unless it is the JSON
 // `terraform show -json` writes of a plan or a state, in which case it gives
 // the same document holding only what is read of it: the format_version
@@ -69,7 +76,8 @@ func TerraformRulesOnly(doc []byte) ([]byte, error) {
 		if !ok {
 			continue
 		}
-		kept, err := terraformKeep(root, 0)
+		// Without a New Relic: serve, which this is for, has none.
+		kept, err := terraformKeep(context.Background(), root, 0)
 		if err != nil {
 			return nil, err
 		}
@@ -79,11 +87,11 @@ func TerraformRulesOnly(doc []byte) ([]byte, error) {
 }
 
 // terraformKeep is a module as TerraformRulesOnly keeps it.
-func terraformKeep(m map[string]any, depth int) (map[string]any, error) {
+func terraformKeep(ctx context.Context, m map[string]any, depth int) (map[string]any, error) {
 	res := []any{}
 	for _, r := range list(m["resources"]) {
 		rm, _ := r.(map[string]any)
-		if str(rm["mode"]) != "managed" || str(rm["type"]) != terraformType {
+		if str(rm["mode"]) != "managed" || !terraformRead(ctx, str(rm["type"])) {
 			continue
 		}
 		k := map[string]any{"values": rm["values"]}
@@ -106,7 +114,7 @@ func terraformKeep(m map[string]any, depth int) (map[string]any, error) {
 		keptKids := []any{}
 		for _, c := range kids {
 			cm, _ := c.(map[string]any)
-			k, err := terraformKeep(cm, depth+1)
+			k, err := terraformKeep(ctx, cm, depth+1)
 			if err != nil {
 				return nil, err
 			}
@@ -118,10 +126,12 @@ func terraformKeep(m map[string]any, depth int) (map[string]any, error) {
 }
 
 // terraformRules reads the grafana_rule_group resources of Terraform's JSON
-// (a saved plan's, or a state's), each as the Grafana alerting provisioning
-// file it would write, so that its rules are read as a Grafana file's are,
-// and, where ctx asks (WithMonitors), the datadog_monitor ones, each as the
-// monitor the API would answer. Where they came from is each rule's Address.
+// (a saved plan's, or a state's), and, with a New Relic, its
+// newrelic_nrql_alert_condition resources (newRelicFromTerraform); each
+// grafana_rule_group as the Grafana alerting provisioning file it would
+// write, so that its rules are read as a Grafana file's are, and, where ctx
+// asks (WithMonitors), the datadog_monitor ones, each as the monitor the API
+// would answer. Where they came from is each rule's Address.
 //
 // A plan has the values the resources will have (planned_values): a
 // resource the plan destroys isn't among them, and so isn't read, which
@@ -141,6 +151,7 @@ func terraformRules(ctx context.Context, doc map[string]any, rec *[]Recording) (
 	if monitors {
 		unknown = unknownValues(doc)
 	}
+	conditions := 0
 	var walk func(m map[string]any, depth int) error
 	walk = func(m map[string]any, depth int) error {
 		for _, r := range list(m["resources"]) {
@@ -155,14 +166,28 @@ func terraformRules(ctx context.Context, doc map[string]any, rec *[]Recording) (
 				out = append(out, terraformMonitor(addr, values, unknown[addr]))
 				continue
 			}
-			if str(rm["mode"]) != "managed" || str(rm["type"]) != terraformType {
+			typ := str(rm["type"])
+			if str(rm["mode"]) != "managed" || !terraformRead(ctx, typ) {
 				continue
 			}
 			addr := str(rm["address"])
 			if addr == "" {
-				addr = terraformType + "." + str(rm["name"])
+				addr = typ + "." + str(rm["name"])
 			}
 			values, _ := rm["values"].(map[string]any)
+			if typ == newRelicType {
+				account, _ := newRelicOf(ctx)
+				if conditions++; conditions > nrMaxConditions {
+					return fmt.Errorf("Terraform's JSON: more than %d NRQL conditions", nrMaxConditions)
+				}
+				rs := newRelicRules(newRelicFromTerraform(values), account)
+				for i := range rs {
+					rs[i].Address = addr
+				}
+				found = true
+				out = append(out, rs...)
+				continue
+			}
 			g, err := terraformGroup(addr, values)
 			if err != nil {
 				return err
@@ -211,6 +236,7 @@ func terraformRules(ctx context.Context, doc map[string]any, rec *[]Recording) (
 	if err := walk(root, 0); err != nil {
 		return nil, true, err
 	}
+	TellConditionsApart(out)
 	return out, found, nil
 }
 
