@@ -5,6 +5,7 @@
 package prom
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -1416,6 +1417,34 @@ func (c *Client) get(ctx context.Context, path string) ([]byte, error) {
 // (more is ErrTooLarge). A status that isn't 2xx is an APIError.
 func (c *Client) Get(ctx context.Context, path string, limit int64) ([]byte, error) {
 	return retried(ctx, func(ctx context.Context) ([]byte, error) { return c.getOnce(ctx, path, true, limit) })
+}
+
+// PostJSON sends body, a JSON document, to path with headers besides the
+// client's, in its turn by the client's Limiter, asked again as Get is: for
+// a query API that takes a query by POST and changes nothing. A 2xx or a 400
+// gives the answer, limit bytes of it at most (more is ErrTooLarge), as a
+// 400 can say which of the queries failed; any other status is an APIError.
+func (c *Client) PostJSON(ctx context.Context, path string, body []byte, headers [][2]string, limit int64) (status int, answer []byte, err error) {
+	answer, err = retried(c.asking(ctx), func(ctx context.Context) ([]byte, error) {
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.base+path, bytes.NewReader(body))
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Accept", "application/json")
+		for _, h := range headers {
+			req.Header.Set(h[0], h[1])
+		}
+		answer, resp, err := c.do(ctx, req, true, limit)
+		if err != nil {
+			return nil, err
+		}
+		if status = resp.StatusCode; status/100 == 2 || status == http.StatusBadRequest {
+			return answer, nil
+		}
+		return nil, apiError(req, resp, clip(serverText(strings.TrimSpace(string(answer)), req), 200))
+	})
+	return status, answer, err
 }
 
 // getOnce asks for path once, reading limit bytes of the answer at most.

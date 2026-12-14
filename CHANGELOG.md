@@ -2,8 +2,16 @@
 
 ## [Unreleased]
 
+## [0.76.1] - 2026-12-14
+
 The replay is checked on the rules people run: the monitoring mixins and
-awesome-prometheus-alerts, beside Prometheus's parser and its own ruler.
+awesome-prometheus-alerts, beside Prometheus's parser and its own ruler,
+and a `for` or `keep_firing_for` between two evaluations is replayed as
+Prometheus evaluates it. New Relic's NRQL alert conditions replayed against
+New Relic's own data (`--newrelic`). Incidents from ServiceNow and from a
+status page. A rule rendered from a Helm chart or by Kustomize changed by
+pull request in what it is rendered from. The web UI and lapilli.dev with
+a designed look.
 
 ### Fixed
 
@@ -103,6 +111,25 @@ stand-ins, not against real accounts.
   holds it) or classic conditions joined by `and`, and of LogQL's `rate` and
   `sum_over_time` of an unwrapped label. Such a rule is no longer suggested a
   `for` that long, and `for_outlasts` in the content check names it.
+- `lapilli verdict` replays a Grafana rule whose condition reads an
+  Elasticsearch or OpenSearch data source, with `--grafana-searches N`
+  ([Grafana rules on Elasticsearch and OpenSearch](docs/verdict.md#grafana-rules-on-elasticsearch-and-opensearch)).
+  Each evaluation is asked of Grafana's query API (`POST /api/ds/query`,
+  with the Viewer's token `--grafana` is read with) over its own window, as
+  Grafana's alert path asks it, `N` evaluations at most in a run, and
+  `--grafana-searches-per-rule` (11,520, eight days of a rule evaluated every
+  minute: the default week and a day of look-back) for one rule; what is asked
+  again or to check a batch counts in the run's `N`. Only a data source Grafana itself says is one
+  of the two is searched. Off by default: nothing
+  changes without it. A rule it leaves out, or whose search fails, is judged
+  from Grafana's alert state history, with why. A searched rule is marked
+  "replayed in part": the replay reads what the index holds now. Metric
+  queries over a query string are replayed; ES|QL, raw DSL, logs and
+  documents, and more than one visible metric are not. `lapilli preflight`
+  with the flag says what would be searched and what it costs, whether the
+  token may query the data sources, and with `--queries` asks each rule's
+  search once. `lapilli serve` and `--compare` don't search yet
+  ([design](docs/design/grafanadatasources.md)).
 
 ### Changed
 

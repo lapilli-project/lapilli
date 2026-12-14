@@ -138,7 +138,8 @@ func runPreflight(args []string, stdout, stderr io.Writer) int {
 	}
 	f := st.f
 	c := preflight.Config{Serve: st.cfg, MaxRate: f.maxRate, MaxSamples: f.maxSamples, Offline: offline, Queries: queries, Timeout: timeout,
-		Version: buildVersion(), Now: now, TrustFile: st.trustFile, TrustErr: st.trustErr}
+		Version: buildVersion(), Now: now, TrustFile: st.trustFile, TrustErr: st.trustErr,
+		Searches: f.grafanaSearches, SearchesPerRule: f.grafanaSearchesPerRule, SearchPeriod: f.since}
 	if f.promURL != "" || f.gcpProj != "" {
 		c.History = f.prometheus()
 	}
