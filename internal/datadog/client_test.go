@@ -382,3 +382,91 @@ func TestMetricType(t *testing.T) {
 		}
 	}
 }
+
+// An answer echoing the keys a request was sent with isn't repeated with
+// them, though the key files have changed since.
+func TestRotatedKeyEchoed(t *testing.T) {
+	s := &stand{}
+	c := client(t, s)
+	s.answer = func(query) *http.Response {
+		for _, p := range []string{c.keys.APIKeyFile, c.keys.AppKeyFile} {
+			if err := os.WriteFile(p, []byte("11111111111111111111111111111111"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return answerWith(200, `{"errors":"no such key `+apiKey+` `+appKey+`"}`)
+	}
+	_, err := c.QueryRange(context.Background(), "q", now.Add(-time.Hour), now, time.Minute)
+	if err == nil || !strings.Contains(err.Error(), "no such key") || strings.Contains(err.Error(), apiKey) || strings.Contains(err.Error(), appKey) {
+		t.Error(err)
+	}
+}
+
+type counted struct {
+	r io.Reader
+	n int
+}
+
+func (c *counted) Read(p []byte) (int, error) {
+	n, err := c.r.Read(p)
+	c.n += n
+	return n, err
+}
+
+// A series' head past its bound isn't read whole, and tags past a firing's
+// labels end the read at their series.
+func TestHeadBoundedAsRead(t *testing.T) {
+	for what, head := range map[string]string{
+		"a long head":   `{"group_tags":["k:` + strings.Repeat("x", 10<<20) + `"]}`,
+		"a long unit":   `{"unit":[` + strings.Repeat(`1,`, 5<<20) + `1]}`,
+		"too many tags": `{"group_tags":[` + tags(33) + `]},{"group_tags":[],"unit":"` + strings.Repeat("x", 10<<10) + `"}`,
+	} {
+		r := &counted{r: strings.NewReader(`{"data":{"attributes":{"series":[` + head + `],"times":[],"values":[]}}}`)}
+		_, err := readAnswer(r, 10)
+		if err == nil || r.n > 1<<20 {
+			t.Errorf("%s: read %d bytes, %v", what, r.n, err)
+		}
+	}
+}
+
+func tags(n int) string {
+	var t []string
+	for i := range n {
+		t = append(t, fmt.Sprintf(`"k%d:v"`, i))
+	}
+	return strings.Join(t, ",")
+}
+
+// Datadog's requests are counted as Datadog's.
+func TestCounted(t *testing.T) {
+	s := &stand{}
+	s.answer = func(q query) *http.Response { return answerWith(200, points(q, q.interval, []string{"host:a"})) }
+	var n prom.Counts
+	if _, err := client(t, s).QueryRange(prom.Counting(context.Background(), &n), "q", now.Add(-time.Hour), now, time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	if n.Of("datadog").Answers["2xx"] != 1 || n.Of("prometheus").Answers["2xx"] != 0 {
+		t.Errorf("datadog %v, prometheus %v", n.Of("datadog").Answers, n.Of("prometheus").Answers)
+	}
+}
+
+// A rate limit that resets past the time a request waits gives the request
+// up, saying so, rather than waiting an hour for it.
+func TestRateLimitTooLong(t *testing.T) {
+	s := &stand{}
+	s.answer = func(q query) *http.Response {
+		return answerWith(200, points(q, q.interval, []string{"host:a"}), "X-RateLimit-Remaining", "0", "X-RateLimit-Reset", "3600")
+	}
+	c := client(t, s)
+	// A deadline before the reset, past the wait: without the bound, the
+	// request is given up for the deadline rather than after it.
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
+	defer cancel()
+	if _, err := c.QueryRange(ctx, "q", now.Add(-time.Hour), now, time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	_, err := c.QueryRange(ctx, "q", now.Add(-time.Hour), now, time.Minute)
+	if err == nil || !strings.Contains(err.Error(), "gave up") || len(s.paths) != 1 {
+		t.Errorf("%v, asked %v", err, s.paths)
+	}
+}

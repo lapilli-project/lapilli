@@ -36,7 +36,11 @@ func (f *verdictFlags) watch(ctx context.Context, stderr io.Writer) (_ context.C
 	return ctx, func() {
 		stop()
 		watched(&replayed, &asked)
-		if n := asked.TooMany.Load(); n > 0 {
+		datadog := asked.Of("datadog").TooMany
+		if datadog > 0 {
+			fmt.Fprintf(stderr, "lapilli verdict: Datadog answered %d requests with HTTP 429, too many requests; --datadog-max-rate keeps a run under its limit\n", datadog)
+		}
+		if n := asked.TooMany.Load() - datadog; n > 0 {
 			fmt.Fprintf(stderr, "lapilli verdict: the history answered %d requests with HTTP 429, too many requests, and was asked fewer at once after it; --max-rate keeps a run under a quota\n", n)
 		}
 		if asked.Aligned.Load() > 0 {

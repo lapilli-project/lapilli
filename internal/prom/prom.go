@@ -1455,10 +1455,12 @@ func saidNot(req *http.Request, resp *http.Response, body []byte) *APIError {
 // PostJSON sends body, JSON, to path under the client's base, as Get asks:
 // in its turn, asked again as retried says, each time in its turn again. The
 // answer of a status of 2xx is read by read as it comes, limit bytes of it
-// at most (more is ErrTooLarge); any other status is an APIError. read may
-// be called again, for a request sent again, and starts afresh then. For an
-// API whose queries go in a body (Datadog's).
-func (c *Client) PostJSON(ctx context.Context, path string, body []byte, limit int64, read func(io.Reader) error) error {
+// at most (more is ErrTooLarge); any other status is an APIError. read is
+// given the request as it was sent, with what it carried to sign in, for
+// what it says of the answer (ServerText). read may be called again, for a
+// request sent again, and starts afresh then. For an API whose queries go in
+// a body (Datadog's).
+func (c *Client) PostJSON(ctx context.Context, path string, body []byte, limit int64, read func(sent *http.Request, body io.Reader) error) error {
 	ctx = c.asking(ctx)
 	_, err := retried(ctx, func(ctx context.Context) (struct{}, error) {
 		req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.base+path, bytes.NewReader(body))
@@ -1474,7 +1476,7 @@ func (c *Client) PostJSON(ctx context.Context, path string, body []byte, limit i
 				return err
 			}
 			l := &io.LimitedReader{R: r, N: limit + 1}
-			if err := read(l); l.N <= 0 {
+			if err := read(req, l); l.N <= 0 {
 				return errTooLarge{limit}
 			} else {
 				return err
@@ -1490,6 +1492,10 @@ func (c *Client) PostJSON(ctx context.Context, path string, body []byte, limit i
 	})
 	return err
 }
+
+// MaxWaited is how long a request pushed back is asked again, or waited,
+// for (maxWaited): for a client of another API with waits of its own.
+func MaxWaited() time.Duration { return maxWaited }
 
 // maxRefusal is how much of the answer refusing a POST is read, to say why.
 const maxRefusal = 64 << 10

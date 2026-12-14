@@ -9,17 +9,17 @@ import (
 )
 
 // APIs are the kinds of history API a request is counted under (Counts.Of):
-// a Prometheus-compatible API, a Loki, and a Grafana's data source proxy,
-// which Grafana's rules on Loki are asked through. They are fixed, so a
+// a Prometheus-compatible API, a Loki, a Grafana's data source proxy,
+// which Grafana's rules on Loki are asked through, and Datadog. They are fixed, so a
 // label of them is never a URL, a host, a tenant or a data source's name.
-var APIs = []string{"prometheus", "loki", "grafana"}
+var APIs = []string{"prometheus", "loki", "grafana", "datadog"}
 
 // Answers are the classes of answer a request is counted under: the
 // hundreds of its HTTP status, or none, for a request that had no answer
 // (not reached, a connection refused or dropped, its time up).
 var Answers = []string{"2xx", "3xx", "4xx", "5xx", "none"}
 
-const nAPIs, nAnswers = 3, 5
+const nAPIs, nAnswers = 4, 5
 
 // apiCounts are what one kind of API was asked, kept in Counts.
 type apiCounts struct {

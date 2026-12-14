@@ -108,7 +108,7 @@ func New(o Options) (*Client, error) {
 		// Keys go to the host given and nowhere else.
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
-	c.api = prom.New(o.Base, o.UserAgent, prom.WithHTTPClient(h), prom.WithSigner(o.Keys.sign), prom.WithLimiter(prom.NewLimiter(o.PerHour/3600)))
+	c.api = prom.New(o.Base, o.UserAgent, prom.CountedAs("datadog"), prom.WithHTTPClient(h), prom.WithSigner(o.Keys.sign), prom.WithLimiter(prom.NewLimiter(o.PerHour/3600)))
 	return c, nil
 }
 
@@ -163,13 +163,19 @@ func seconds(v string) (time.Duration, bool) {
 	return min(time.Duration(n)*time.Second, maxResetWait), true
 }
 
-// wait holds a request until the rate limit's headers let it go.
+// wait holds a request until the rate limit's headers let it go, for no
+// longer than a request pushed back waits (prom.MaxWaited): past it, the
+// request is given up, saying so.
 func (c *Client) wait(ctx context.Context) error {
 	c.mu.Lock()
 	d := c.notBefore.Sub(c.now())
 	c.mu.Unlock()
 	if d <= 0 {
 		return ctx.Err()
+	}
+	if most := prom.MaxWaited(); d > most {
+		return fmt.Errorf("Datadog's rate limit lets the next request go in %s, more than the %s a request waits: gave up (run later, a shorter period with --since, or a lower --datadog-max-rate)",
+			short(d.Round(time.Second)), short(most))
 	}
 	if dl, ok := ctx.Deadline(); ok && time.Until(dl) < d {
 		return fmt.Errorf("Datadog's rate limit resets after the deadline: %w", prom.ErrPastDeadline)
@@ -322,7 +328,9 @@ func (c *Client) askOnce(ctx context.Context, expr string, a, b time.Time, step 
 	}
 	var ans *answer
 	intervals := int(b.Sub(a)/step) + 1
-	if err := c.api.PostJSON(ctx, "/api/v2/query/timeseries", body, maxBody, func(r io.Reader) error {
+	var sent *http.Request
+	if err := c.api.PostJSON(ctx, "/api/v2/query/timeseries", body, maxBody, func(req *http.Request, r io.Reader) error {
+		sent = req
 		var err error
 		ans, err = readAnswer(r, intervals)
 		return err
@@ -330,24 +338,21 @@ func (c *Client) askOnce(ctx context.Context, expr string, a, b time.Time, step 
 		return nil, err
 	}
 	if ans.errors != "" {
-		return nil, fmt.Errorf("Datadog answered an error: %s", c.said(ans.errors))
+		return nil, fmt.Errorf("Datadog answered an error: %s", said(ans.errors, sent))
 	}
 	return ans.over(a, b, step)
 }
 
-// said is Datadog's text as an error says it: without the keys, should it
-// echo them, and cut short.
-func (c *Client) said(text string) string {
-	req := &http.Request{Header: http.Header{}, URL: &url.URL{}}
-	if err := c.keys.sign(req); err != nil {
-		return "(not shown)"
-	}
-	return clip(prom.ServerText(text, req), 300)
+// said is Datadog's text as an error says it: without the keys the request
+// sent carried, should it echo them (its key files may have changed since),
+// and cut short.
+func said(text string, sent *http.Request) string {
+	return clip(prom.ServerText(text, sent), 300)
 }
 
 // answer is what is read of a timeseries response.
 type answer struct {
-	series []seriesHead
+	series []map[string]string // each series' labels, from its group's tags
 	times  []int64
 	values [][]float64
 	errors string
@@ -358,16 +363,38 @@ type seriesHead struct {
 	QueryIndex int      `json:"query_index"`
 }
 
+// held reads from r, and, while left is 0 or more, no more than left bytes:
+// one value's, so that one past its bound isn't read whole.
+type held struct {
+	r    io.Reader
+	left int
+}
+
+var errHeld = errors.New("Datadog's answer has a series whose head is too long")
+
+func (h *held) Read(p []byte) (int, error) {
+	switch {
+	case h.left < 0:
+		return h.r.Read(p)
+	case h.left == 0:
+		return 0, errHeld
+	}
+	n, err := h.r.Read(p[:min(len(p), h.left)])
+	h.left -= n
+	return n, err
+}
+
 var errForm = errors.New("Datadog's answer isn't a timeseries response")
 
 // readAnswer reads a timeseries response as it streams in, holding its
 // series, times and values to the bounds. A null value is NaN: an interval
 // with no point.
 func readAnswer(r io.Reader, intervals int) (*answer, error) {
-	dec := json.NewDecoder(r)
+	in := &held{r: r, left: -1}
+	dec := json.NewDecoder(in)
 	dec.UseNumber()
 	a := &answer{}
-	samples := 0
+	samples, labels := 0, 0
 	// object reads an object, giving each key to read.
 	object := func(read func(key string) error) error {
 		if t, err := dec.Token(); err != nil || t != json.Delim('{') {
@@ -432,20 +459,35 @@ func readAnswer(r io.Reader, intervals int) (*answer, error) {
 							if len(a.series) >= maxSeries {
 								return &tooLarge{fmt.Sprintf("more than %d series", maxSeries)}
 							}
-							// One series' head is held whole before its tags
-							// are looked at: no more of it than that.
+							// One series' head is held whole as it is decoded:
+							// no more of it than maxHead is read, past what the
+							// decoder has read ahead.
 							var raw json.RawMessage
-							if err := dec.Decode(&raw); err != nil {
+							in.left = maxHead
+							err := dec.Decode(&raw)
+							in.left = -1
+							if err != nil {
 								return err
 							}
 							if len(raw) > maxHead {
-								return errForm
+								return errHeld
 							}
 							var h seriesHead
-							if err := json.Unmarshal(raw, &h); err != nil {
+							if err := json.Unmarshal(raw, &h); err != nil || h.QueryIndex != 0 {
 								return errForm
 							}
-							a.series = append(a.series, h)
+							// Its tags are held as its labels alone.
+							l, err := groupLabels(h.GroupTags)
+							if err != nil {
+								return err
+							}
+							for k, v := range l {
+								labels += len(k) + len(v) + 96
+							}
+							if labels += 64; labels > maxLabels {
+								return &tooLarge{fmt.Sprintf("more than %d MiB of labels", maxLabels>>20)}
+							}
+							a.series = append(a.series, l)
 							return nil
 						})
 					case "times":
@@ -547,22 +589,8 @@ func (a *answer) over(from, to time.Time, step time.Duration) ([]prom.Series, er
 	if least > ms {
 		return nil, &coarse{time.Duration(least) * time.Millisecond, step}
 	}
-	labels := 0
 	var out []prom.Series
-	for i, h := range a.series {
-		if h.QueryIndex != 0 {
-			return nil, errForm
-		}
-		l, err := groupLabels(h.GroupTags)
-		if err != nil {
-			return nil, err
-		}
-		for k, v := range l {
-			labels += len(k) + len(v) + 96
-		}
-		if labels += 64; labels > maxLabels {
-			return nil, &tooLarge{fmt.Sprintf("more than %d MiB of labels", maxLabels>>20)}
-		}
+	for i, l := range a.series {
 		vs := a.values[i]
 		if len(vs) != len(a.times) {
 			return nil, errForm
