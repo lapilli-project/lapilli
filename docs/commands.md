@@ -177,6 +177,12 @@ Before a change to the rules:
                       others are counted. It picks nothing. Needs
                       --incidents or --impact; within --timeout. Not with
                       --sweep, --incident, --metrics or --csv
+  --sweep-grid        with --sweep or --sweep-changed, try every number with
+                      every "for" of a Grafana rule too, where without it the
+                      rule's own "for" is tried with each number and its own
+                      numbers with each "for": each pair is a replay of its
+                      own, up to 72 for one number, as the report says. A
+                      Prometheus or Loki rule's sweep tries every pair already
   --markdown          with --compare, the report as Markdown, to post on a
                       pull request or a merge request: under 64,000
                       characters, and what comes from the rules written so
@@ -447,7 +453,9 @@ Which number, which "for":
                       number its condition compares a value with it
                       tries round numbers either side of its own (a
                       Grafana rule's as a cross: its own "for" with each
-                      number, and its own number with each "for"); else
+                      number, and its own number with each "for", unless
+                      --sweep-grid; a Grafana condition with several
+                      numbers has each moved alone, the others held); else
                       only the "for", and says why. With
                       14 days or more, the last 7 are kept apart to see
                       whether what looks best holds. It picks nothing; a

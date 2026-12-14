@@ -165,6 +165,12 @@ Before a change to the rules:
                       others are counted. It picks nothing. Needs
                       --incidents or --impact; within --timeout. Not with
                       --sweep, --incident, --metrics or --csv
+  --sweep-grid        with --sweep or --sweep-changed, try every number with
+                      every "for" of a Grafana rule too, where without it the
+                      rule's own "for" is tried with each number and its own
+                      numbers with each "for": each pair is a replay of its
+                      own, up to 72 for one number, as the report says. A
+                      Prometheus or Loki rule's sweep tries every pair already
   --markdown          with --compare, the report as Markdown, to post on a
                       pull request or a merge request: under 64,000
                       characters, and what comes from the rules written so
@@ -435,7 +441,9 @@ Which number, which "for":
                       number its condition compares a value with it
                       tries round numbers either side of its own (a
                       Grafana rule's as a cross: its own "for" with each
-                      number, and its own number with each "for"); else
+                      number, and its own number with each "for", unless
+                      --sweep-grid; a Grafana condition with several
+                      numbers has each moved alone, the others held); else
                       only the "for", and says why. With
                       14 days or more, the last 7 are kept apart to see
                       whether what looks best holds. It picks nothing; a
@@ -780,6 +788,8 @@ type verdictFlags struct {
 	byWeek bool
 	// sweepChanged is --sweep-changed.
 	sweepChanged bool
+	// sweepGrid is --sweep-grid.
+	sweepGrid bool
 	// recordBy is --record-by: "day" or "week", "" for a firing's own time.
 	recordBy string
 	// intervals is --intervals: each precision shown with the range it
@@ -1008,7 +1018,7 @@ func readFlagsAs(rn *flagNames, args []string, serve func(name, val string) (boo
 	// =true or =false says, and refused with anything else.
 	onOffs := map[string]*bool{
 		"--alerts": &f.alerts, "--json": &f.json, "--csv": &f.csv, "--markdown": &f.markdown, "--metrics": &f.metrics,
-		"--changed-only": &f.changedOnly, "--by-week": &f.byWeek, "--sweep-changed": &f.sweepChanged, "--intervals": &f.intervals, "--fail-expectations": &f.failExpect, "--fail-no-expectation": &f.expectRequired,
+		"--changed-only": &f.changedOnly, "--by-week": &f.byWeek, "--sweep-changed": &f.sweepChanged, "--sweep-grid": &f.sweepGrid, "--intervals": &f.intervals, "--fail-expectations": &f.failExpect, "--fail-no-expectation": &f.expectRequired,
 		"--fail-missed": &f.failMissed, "--depends-count-catches": &f.dependsCountMissed, "--loaded-rules": &f.loadedRules, "--loki-loaded-rules": &f.lokiLoaded,
 		"--room": &f.room, "--fail-little-room": &f.failRoom, "--fail-unreplayed": &f.failUnreplayed, "--linked-only": &f.opts.LinkedOnly, "--match-strict": &f.opts.MatchStrict,
 	}
@@ -1570,7 +1580,7 @@ func checkFlags(f *verdictFlags, serve func(name, val string) (bool, error)) (*v
 		for _, no := range []struct {
 			on   bool
 			flag string
-		}{{f.firings != "", "--firings"}, {f.firingsPrefix != "", "--firings-prefix"}, {len(f.compare) > 0, "--compare"}, {f.changedOnly, "--changed-only"}, {f.byWeek, "--by-week"}, {f.sweepChanged, "--sweep-changed"}, {f.intervals, "--intervals: a proposal's page in serve says it where a backtest rests on few firings"},
+		}{{f.firings != "", "--firings"}, {f.firingsPrefix != "", "--firings-prefix"}, {len(f.compare) > 0, "--compare"}, {f.changedOnly, "--changed-only"}, {f.byWeek, "--by-week"}, {f.sweepChanged, "--sweep-changed"}, {f.sweepGrid, "--sweep-grid"}, {f.intervals, "--intervals: a proposal's page in serve says it where a backtest rests on few firings"},
 			{f.expect != "" || f.expectBefore != "" || f.failExpect || f.expectRequired || f.failMissed, "--expect, --expect-before, --fail-expectations, --fail-no-expectation or --fail-missed: they hold a change to the rules, which --compare backtests"},
 			{f.dependsCountMissed, "--depends-count-catches: it goes with --fail-missed, which --compare backtests"},
 			{f.incident != "", "--incident"}, {f.recordBy != "", "--record-by: serve has --record-by-week"},
@@ -1698,6 +1708,8 @@ func checkFlags(f *verdictFlags, serve func(name, val string) (bool, error)) (*v
 		return nil, errors.New("--by-week cuts --compare's report by week: it goes with --compare")
 	case f.sweepChanged && len(f.compare) == 0:
 		return nil, errors.New("--sweep-changed sweeps the numbers around the rules a change tunes: it goes with --compare")
+	case f.sweepGrid && f.sweep == "" && !f.sweepChanged:
+		return nil, errors.New("--sweep-grid tries every number with every \"for\" where a sweep would try a cross: it goes with --sweep or --sweep-changed")
 	case f.sweepChanged && f.incidents == "" && !f.anyImpact():
 		return nil, errors.New("--sweep-changed judges what each number and \"for\" would have done against what went wrong: give the incidents, --incidents FILE or --impact PROMQL")
 	case f.failRoom && (len(f.compare) == 0 || !f.room):
@@ -2426,7 +2438,7 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 		}
 		// The numbers around the rules the change tunes, within --timeout.
 		if f.sweepChanged {
-			done, err := source.CompareSweeps(ctx, h, before, after, cmp, sideOpts[1], f.step, 0)
+			done, err := source.CompareSweeps(ctx, h, before, after, cmp, sideOpts[1], f.step, 0, f.sweepGrid)
 			if err != nil && ctx.Err() == nil {
 				fmt.Fprintf(stderr, "lapilli verdict: sweeping the numbers around the change: %s\n", verdict.Clean(err.Error()))
 			} else if !done && ctx.Err() != nil {

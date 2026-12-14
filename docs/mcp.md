@@ -64,7 +64,8 @@ With `sweep: true`, `compare` also sweeps the numbers around each rule the
 change tunes ([compare.md](compare.md#the-numbers-around-a-change)): a rule that
 moves its number, its `for` or both and nothing else of its condition, three at
 most, tried as `sweep` tries a rule, with the rule before (`before: true`) and
-the change (`now: true`) among the rows. The answer has `sweeps`, each as
+the change (`now: true`) among the rows; `sweep_grid: true` tries every pair of
+a Grafana rule. The answer has `sweeps`, each as
 `sweep` gives it, `sweep_tally` (`swept`, `better`, `more` and `cut`) and
 `sweeps_cut`. It asks the history again, within the time `compare` has left
 after the room, half of it; with under 3 seconds of that, none is swept, said as
@@ -130,7 +131,10 @@ many it caught and the median delay; with a period of 14 days or more, the last
 7 days kept apart (`checked`) and whether the pair holds, is the same or is worse
 there than the rule as it is (`checked_vs_now`). `now` marks the rule as it is.
 A rule whose number isn't swept (`number_swept` false, `why_not` says why) has
-its `for` swept alone. With fewer than 5 incidents about the rule, what the
+its `for` swept alone. A Grafana rule's pairs are each a replay of its own
+(`replays`), so they are a cross (`grid` is `cross`, `grid_replays` what every
+pair would take) unless `grid: true` asks for every pair; one with several
+numbers has each moved alone (`numbers`, and `moves` on each row). With fewer than 5 incidents about the rule, what the
 pairs catch is too few to go by. It picks nothing: an agent proposes a pair
 with `propose`, for a person to approve. One comparison runs at a time, with
 `compare`'s, a sweep is one of the tries an hour as `incident` is, and a

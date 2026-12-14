@@ -306,7 +306,8 @@ without them:
   The comment and the report say nothing of other incidents in its hours, nor
   where they end. The request's `incident`; a serve that
   doesn't know it is not asked again without it.
-- `SWEEP=true` (the action's `sweep`): the comment also has "Around the
+- `SWEEP=true` (the action's `sweep`; `grid` for every number with every
+  `for` of a Grafana rule): the comment also has "Around the
   changed rules": for each rule the change tunes (it moves its number, its
   `for` or both and nothing else of its condition), three at most, a folded
   table of other round numbers and `for`s with the rule before and the change

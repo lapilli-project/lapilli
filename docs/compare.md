@@ -261,11 +261,16 @@ A row better than the change on the days chosen on that holds on the last 7: > 0
   query offset, limit or placement): there is nothing around it to sweep,
   and the rule before, replayed with the rule after's settings, would be a
   rule that never was. A rule whose number changed
-  but can't be swept (values that can't be read, a condition with two
-  numbers, a Grafana range's) isn't one either; a Grafana rule's number, alone
-  or with its `for`, is, swept as a cross of its own `for` with each number
-  and its own number with each `for`, the rule before a row of its own. Three at most, the first by name; the line at the end says how
-  many more there were (`sweeps_more`).
+  but can't be swept (values that can't be read, a Prometheus or Loki
+  condition with two numbers) isn't one either; a Grafana rule's numbers,
+  alone or with its `for`, are, swept as a cross of its own `for` with each
+  number and its own numbers with each `for`, the rule before a row of its
+  own. A Grafana condition with more than one number has each moved alone,
+  the others held ([Which number, which `for`](verdict.md#which-number-which-for));
+  a change of several of them makes the rule before a row that names each.
+  Three at most, the first by name; the line at the end says how
+  many more there were (`sweeps_more`). `--sweep-grid` tries every number
+  with every `for` of a Grafana rule too.
 - **What is swept.** The rule after the change, as `--sweep` sweeps a rule,
   over the comparison's period, judged against the incidents as the side
   after is, with the last 7 days kept apart from 14 days or more. The
@@ -291,6 +296,8 @@ and `sweeps_cut`; the summary has `sweeps` (`swept`, `better`, `more` and
 `cut`). Off unless asked, so the report without it is as it was. A pull
 request backtested through `lapilli serve` takes it as the request's `sweep`
 (`SWEEP` in the recipes, the action's `sweep`), MCP's `compare` as `sweep`.
+The grid of a Grafana rule is the request's `sweep_grid` (`SWEEP=grid`),
+MCP's `sweep_grid`.
 
 ## What a rule is expected to do
 

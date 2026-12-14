@@ -696,6 +696,11 @@ type backtestRequest struct {
 	// differ: those nearest the change are swept, the rest left out and
 	// said.
 	Sweep bool `json:"sweep,omitempty"`
+	// SweepGrid, with sweep, tries every number with every "for" of a Grafana
+	// rule where the sweep would try a cross, as --sweep-grid does: each pair
+	// is a replay, counted toward the rules a backtest replays as the others
+	// are, so no more of them are replayed.
+	SweepGrid bool `json:"sweep_grid,omitempty"`
 	// Incident asks about one incident: the id of an incident as written
 	// down in serve's ledger. The period is its hours, as --incident takes
 	// them, judged by the ledger; the answer says how the change moves it
@@ -802,6 +807,8 @@ type prepared struct {
 	// byWeek, intervals, room and sweep are the request's by_week,
 	// intervals, room and sweep.
 	byWeek, intervals, room, sweep bool
+	// sweepGrid is the request's sweep_grid.
+	sweepGrid bool
 	// failRoom is the request's fail_room.
 	failRoom bool
 	// incident is the incident the request asks about, nil for none: the
@@ -822,7 +829,7 @@ type prepared struct {
 // Loki rules held to what the rules in effect read (eff): 400's reason
 // when it can't be, in Lapilli's words and the request's own.
 func (s *Server) prepare(ctx context.Context, req backtestRequest, t Trust, eff inEffectReads) (*prepared, string) {
-	p := &prepared{days: req.Days, loc: s.cfg.Loc, passedOver: map[string]string{}, reasons: map[string]bool{}, failMissed: req.FailMissed, byWeek: req.ByWeek, intervals: req.Intervals, room: req.Room, sweep: req.Sweep, failRoom: req.FailRoom, eff: eff}
+	p := &prepared{days: req.Days, loc: s.cfg.Loc, passedOver: map[string]string{}, reasons: map[string]bool{}, failMissed: req.FailMissed, byWeek: req.ByWeek, intervals: req.Intervals, room: req.Room, sweep: req.Sweep, sweepGrid: req.SweepGrid, failRoom: req.FailRoom, eff: eff}
 	if p.days == 0 {
 		p.days = backtestDefaultDays
 	}
@@ -845,6 +852,8 @@ func (s *Server) prepare(ctx context.Context, req backtestRequest, t Trust, eff 
 		return nil, "rules_select is 1024 bytes at most"
 	case req.FailRoom && !req.Room:
 		return nil, "fail_room goes with room"
+	case req.SweepGrid && !req.Sweep:
+		return nil, "sweep_grid goes with sweep"
 	case req.Incident != "" && (req.Room || req.Sweep || req.ByWeek || req.Intervals):
 		return nil, "incident asks about the hours of one incident: it goes with none of room, sweep, by_week and intervals, which are of weeks"
 	case len(req.Incident) > 200 || strings.ContainsFunc(req.Incident, isControl) || !utf8.ValidString(req.Incident):

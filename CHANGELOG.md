@@ -2,6 +2,25 @@
 
 ## [Unreleased]
 
+### Added
+
+- A Grafana rule can be swept over the whole grid of numbers and `for`s, as
+  other rules are: `--sweep-grid` with `--sweep` or `--sweep-changed`,
+  `sweep_grid` in a pull request backtest through serve and in MCP's
+  `compare`, `grid` in MCP's `sweep`, a box on a rule's page and
+  `SWEEP=grid` in the recipes. Without it the cross stays, and the report now
+  says how many replays it took and the grid would.
+- A Grafana condition with more than one number (a range, math joining
+  comparisons with `&&` or `||`, classic conditions) has each number swept
+  around its own, the others held, beside the `for`; each row says which
+  number it moves, and a part with no number of its own to move is said as
+  held. Before, only its `for` was swept.
+
+### Changed
+
+- A sweep of a Grafana threshold with a recovery threshold no longer tries
+  numbers past it.
+
 ## [0.76.0] - 2026-12-12
 
 Backtests that say more of what they found. How much room a catch had: how

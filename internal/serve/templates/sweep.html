@@ -5,21 +5,24 @@ to it, the front of the rows, the rule as it is first. It picks nothing. */}}
 <section class="card" id="sweep">
 <h2>{{t "The number and the \"for\""}}</h2>
 <p class="quiet">{{t "Replays this rule with other numbers and other \"for\"s over the twelve weeks a proposal's backtest takes, each judged against the incidents written down, with the last 7 days kept apart to see whether what looks best holds. It changes nothing and picks nothing."}}</p>
-{{if or (not $ro) .TeamPropose}}<form method="post" action="{{$.Link (print .Path "/sweep")}}" class="track"><button>{{t "Sweep it"}}</button></form>
+{{if or (not $ro) .TeamPropose}}<form method="post" action="{{$.Link (print .Path "/sweep")}}" class="track">{{if $v.Grafana}}<label><input type="checkbox" name="grid" value="1"> {{t "Try every number with every \"for\": each pair is a replay of its own"}}</label> {{end}}<button>{{t "Sweep it"}}</button></form>
 {{else if and $.Status.Teams .OwnerTeam}}<p>{{template "off" (aria (offTeam $ "Sweep it" "sweep-why" .OwnerTeam))}}</p>
 {{else}}<p>{{template "off" (aria (offOf $ "Sweep it" "editor" "sweep-why"))}}</p>{{end}}
 </section>
 {{with .Sweep}}{{$sw := .}}{{$open := $v.OpenProposal}}<section class="card" id="sweep-rows">
 <h2>{{t "What each would have done"}}</h2>
 <p class="period">{{t "Replayed from %s to %s." (at $loc .From) (at $loc .To)}}</p>
-<p>{{if .NumberSwept}}{{t "Numbers tried: %s %s as it is, and %d others, from %s to %s." .Op .Own .Others .Lowest .Max}}{{else}}{{t "Only the \"for\" is swept: %s." (t .WhyNot)}}{{end}}{{if .Cross}} {{t "The grid is a cross, not every pair: the rule's own \"for\" with each number, and its own number with each \"for\"."}}{{end}}</p>
+<p>{{if not .NumberSwept}}{{t "Only the \"for\" is swept: %s." (t .WhyNot)}}{{else if .Numbers}}{{t "Each number is tried with the others held as they are."}}{{else}}{{t "Numbers tried: %s %s as it is, and %d others, from %s to %s." .Op .Own .Others .Lowest .Max}}{{end}}{{if .Cross}} {{if .Numbers}}{{t "The grid is a cross, not every pair: the rule's own \"for\" with each number, the others held, and its own numbers with each \"for\"."}}{{else}}{{t "The grid is a cross, not every pair: the rule's own \"for\" with each number, and its own number with each \"for\"."}}{{end}}{{end}}</p>
+{{with .Numbers}}<ul>{{range .}}<li><bdi>{{.Label}}</bdi> — {{if .WhyNot}}{{t "not swept: %s" (t .WhyNot)}}{{else if .Others}}{{t "%d other numbers tried, from %s to %s" .Others .Lowest .Max}}{{else}}{{t "no other number was tried"}}{{end}}</li>{{end}}</ul>{{end}}
+{{range .Held}}<p class="quiet">{{tbdi "Held: %s, %s." .Of (t .Why)}}</p>{{end}}
+{{if .Replays}}<p class="quiet">{{t "Replays, one for each pair: %d." .Replays}}{{if .GridReplays}} {{t "The whole grid, every number with every \"for\", is %d." .GridReplays}}{{end}}</p>{{end}}
 <p>{{if .CheckFrom.IsZero}}{{t "Nothing is held back: the period is under 14 days."}}{{else}}{{t "Rows are chosen on the days before %s; the last 7 days are kept apart, to see whether they hold." (at $loc .CheckFrom)}}{{end}}</p>
 {{if .Few}}<div class="notice status-warn"><p><span class="sign" aria-hidden="true">⚠&#xFE0E;</span> {{t "Fewer than 5 incidents are about this rule on the days chosen on (%d): what the rows catch is too few to go by, and they differ by black stones alone." .About}}</p></div>{{end}}
 {{with $open}}<p id="sweep-open" class="why">{{t "this rule has a proposal not yet finished with: one at a time"}} <a href="{{$.Link (printf "/proposals/%d" .)}}">#{{.}}</a></p>{{end}}
 {{if .Rows}}<div class="scroll" tabindex="0" role="region" aria-label="{{t "What each would have done"}}"><table>
 <thead><tr><th scope="col">{{t "Number"}}</th><th scope="col">{{t "For"}}</th><th scope="col">{{t "Firings"}}</th><th scope="col">{{t "Black stones"}}</th><th scope="col">{{t "No record"}}</th><th scope="col">{{t "Incidents caught"}}</th><th scope="col">{{t "Delay"}}</th>{{if not .CheckFrom.IsZero}}<th scope="col">{{t "Last 7 days: black stones"}}</th><th scope="col">{{t "Last 7 days: caught"}}</th><th scope="col">{{t "Against the rule as it is"}}</th>{{end}}<th scope="col"><span class="vh">{{t "Propose"}}</span></th></tr></thead>
 <tbody>{{range .Rows}}{{$row := .}}<tr>
-<td>{{if and $sw.NumberSwept (not .Now)}}{{$sw.Op}} {{end}}{{if $sw.NumberSwept}}{{.Number}}{{else}}–{{end}}{{if .Now}} <span class="quiet">← {{t "the rule as it is"}}</span>{{end}}</td>
+<td>{{if and $sw.NumberSwept (not .Now) $sw.Op}}{{$sw.Op}} {{end}}{{if $sw.NumberSwept}}{{.Number}}{{else}}–{{end}}{{if .Now}} <span class="quiet">← {{t "the rule as it is"}}</span>{{end}}</td>
 <td>{{if .For}}{{.For}}{{else}}{{t "none"}}{{end}}</td>
 <td>{{.Firings}}</td><td>{{.Black}}</td><td>{{.NoRecord}}</td><td>{{t "%d of %d" .Caught .About}}</td><td>{{.Delay}}</td>
 {{if not $sw.CheckFrom.IsZero}}{{with .Checked}}<td>{{.Black}}</td><td>{{t "%d of %d" .Caught .About}}</td>{{end}}<td>{{if .Vs}}{{t .Vs}}{{else}}–{{end}}</td>{{end}}

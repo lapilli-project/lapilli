@@ -50,10 +50,45 @@ func SweepBound(r rules.Rule) (b rules.Bound, why string, ok bool) {
 	return bs[0], "", true
 }
 
+// SweepNumbersMost is the most numbers of one condition a sweep moves, so
+// that a condition with many costs no more than a few times one with one.
+const SweepNumbersMost = 4
+
+// Why a number of a condition with several isn't moved.
+const (
+	SweepZero   = "its number is 0"
+	SweepPast   = "only the first 4 numbers of a condition are swept"
+	SweepRange  = "numbers past the range's other end aren't tried"
+	SweepRecov  = "it is the recovery threshold, held as it is: numbers past it aren't tried"
+	SweepNoneOf = "none of its numbers can be moved alone"
+)
+
+// A SweepNumber is one number of a Grafana condition with more than one, as
+// a sweep names it: what it compares, how, with what, and Bound, which of the
+// condition's numbers it is, as a proposal names it. WhyNot says why it isn't
+// moved, "" when it is.
+type SweepNumber struct {
+	Of     string  `json:"of"`
+	Op     string  `json:"op"`
+	Value  float64 `json:"value"`
+	Bound  int     `json:"bound"`
+	WhyNot string  `json:"why_not,omitempty"`
+}
+
+// A SweepHeld is a part of a condition a sweep holds as it is, and why.
+type SweepHeld struct {
+	Of  string `json:"of"`
+	Why string `json:"why"`
+}
+
 // A SweepRun is a pair of a sweep, a number and a "for", and the firings the
 // rule gave with them over the period.
 type SweepRun struct {
-	Number  float64
+	Number float64
+	// Numbers is, for a condition with several (SweepInput.Numbers), the
+	// value of each, in their order; Number is then the one that differs
+	// from the rule's, when one does.
+	Numbers []float64
 	For     time.Duration
 	Firings []firing.Firing
 }
@@ -74,6 +109,9 @@ type SweepInput struct {
 	// tried, and its row marked. Its number is read only where Rule's is
 	// swept.
 	Before *SweepPair
+	// BeforeNumbers is, of a condition with several numbers, what each was
+	// before the change (Before.Number is not read).
+	BeforeNumbers []float64
 	// Cross says the pairs are a cross, not the grid of every number with
 	// every "for": the rule's own "for" with each number, and its own number
 	// with each "for" (a Grafana rule's, each pair a replay of its own). Set
@@ -87,6 +125,17 @@ type SweepInput struct {
 	// LeftOut is how many pairs MaxPairs left out, set by the sweep that
 	// chose them.
 	LeftOut int
+	// Grid asks for every number with every "for" where a sweep would
+	// otherwise try a cross (--sweep-grid): a Grafana rule's.
+	Grid bool
+	// Numbers are a Grafana condition's numbers when it has more than one,
+	// Held what it holds as it is, set by the sweep that chose the pairs.
+	Numbers []SweepNumber
+	Held    []SweepHeld
+	// Replays is, of a Grafana rule, how many replays the pairs take, one
+	// each, and GridReplays how many every number with every "for" takes,
+	// when the pairs are a cross.
+	Replays, GridReplays int
 }
 
 // A SweepPair is a number and a "for".
@@ -111,9 +160,20 @@ type SweepReport struct {
 	// for the grid of all of them.
 	Grid   string `json:"grid,omitempty"`
 	WhyNot string `json:"why_not,omitempty"`
-	// Op is the comparison of the number swept: ">", "<=".
-	Op   string     `json:"op,omitempty"`
-	Rows []SweepRow `json:"rows"`
+	// Op is the comparison of the number swept: ">", "<="; "" with Numbers.
+	Op string `json:"op,omitempty"`
+	// Numbers are a Grafana condition's numbers when it has more than one:
+	// each row's Numbers are in their order, and Moves names one by its
+	// place, from 1.
+	Numbers []SweepNumber `json:"numbers,omitempty"`
+	// Held are parts of the condition no sweep moves, held as they are.
+	Held []SweepHeld `json:"held,omitempty"`
+	// Replays is, of a Grafana rule, how many replays the pairs took, one
+	// each; GridReplays how many every number with every "for" would take,
+	// given when the pairs are a cross.
+	Replays     int        `json:"replays,omitempty"`
+	GridReplays int        `json:"grid_replays,omitempty"`
+	Rows        []SweepRow `json:"rows"`
 	// LeftOut is how many pairs of the grid weren't tried, for want of room
 	// (SweepInput.MaxPairs); absent when none were left out.
 	LeftOut int `json:"left_out,omitempty"`
@@ -121,9 +181,17 @@ type SweepReport struct {
 
 // A SweepRow is a pair of a number and a "for".
 type SweepRow struct {
-	Number float64       `json:"number,omitempty"`
-	For    time.Duration `json:"for_ns"`
-	Now    bool          `json:"now"`
+	// Number is the number tried; of a condition with several, that of the
+	// one Moves names, absent when none or more than one differ.
+	Number float64 `json:"number,omitempty"`
+	// Moves is which of the condition's several numbers (SweepReport.Numbers,
+	// from 1) the row differs from the rule in, when it is one; absent when
+	// none, or more (the rule before a change).
+	Moves int `json:"moves,omitempty"`
+	// Numbers is the value of each of the several, as the row has them.
+	Numbers []float64     `json:"numbers,omitempty"`
+	For     time.Duration `json:"for_ns"`
+	Now     bool          `json:"now"`
 	// Before marks the pair the rule had before the change a comparison
 	// sweeps around (SweepInput.Before).
 	Before  bool       `json:"before,omitempty"`
@@ -153,8 +221,8 @@ type SweepPart struct {
 // in.Runs.
 func Sweep(in SweepInput) *SweepReport {
 	j := NewSweepJudge(in)
-	for _, run := range in.Runs {
-		j.Add(run.Number, run.For, run.Firings)
+	for k, run := range in.Runs {
+		j.AddRun(k, run.Firings)
 	}
 	return j.Report()
 }
@@ -176,9 +244,10 @@ type SweepJudge struct {
 
 // A sweepPair is what is kept of a pair once it is judged.
 type sweepPair struct {
-	number float64
-	forOf  time.Duration
-	done   bool
+	number  float64
+	numbers []float64
+	forOf   time.Duration
+	done    bool
 	// chosen and checked count the firings by where they start, About and
 	// Caught left for the report, as what the incidents are about doesn't
 	// depend on the pair.
@@ -195,7 +264,7 @@ func NewSweepJudge(in SweepInput) *SweepJudge {
 	j := &SweepJudge{in: in, seen: map[string]bool{}}
 	j.held = in.Options.To.Sub(in.Options.From) >= SweepPeriod
 	for _, run := range in.Runs {
-		j.pairs = append(j.pairs, sweepPair{number: run.Number, forOf: run.For})
+		j.pairs = append(j.pairs, sweepPair{number: run.Number, numbers: run.Numbers, forOf: run.For})
 	}
 	return j
 }
@@ -211,6 +280,13 @@ func (j *SweepJudge) Add(number float64, forOf time.Duration, fs []firing.Firing
 		j.pairs = append(j.pairs, sweepPair{number: number, forOf: forOf})
 		k = len(j.pairs) - 1
 	}
+	j.AddRun(k, fs)
+}
+
+// AddRun judges the k-th of the runs the judge was made for with the
+// firings it gave.
+func (j *SweepJudge) AddRun(k int, fs []firing.Firing) {
+	number, forOf := j.pairs[k].number, j.pairs[k].forOf
 	in, o := j.in, j.in.Options
 	rd := in.Rule
 	if in.Bound != nil {
@@ -257,28 +333,50 @@ func (j *SweepJudge) Report() *SweepReport {
 	if in.Bound != nil {
 		rep.Op = in.Bound.Op
 	}
-	if in.Cross && in.Bound != nil {
-		rep.Grid = "cross"
+	rep.Numbers, rep.Held = in.Numbers, in.Held
+	swept := in.Bound != nil || slices.ContainsFunc(in.Numbers, func(n SweepNumber) bool { return n.WhyNot == "" })
+	if len(in.Numbers) > 0 {
+		rep.NumberSwept = swept
+		if !swept {
+			rep.WhyNot = SweepNoneOf
+		}
 	}
+	if in.Cross && swept {
+		rep.Grid = "cross"
+		rep.GridReplays = in.GridReplays
+	}
+	rep.Replays = in.Replays
 	if j.held {
 		rep.CheckFrom = j.checkFrom()
 	}
 	for k := range j.pairs {
 		if !j.pairs[k].done {
-			j.Add(j.pairs[k].number, j.pairs[k].forOf, nil)
+			j.AddRun(k, nil)
 		}
 	}
 	about := j.about()
 	for _, p := range j.pairs {
 		row := SweepRow{For: p.forOf}
-		if in.Bound != nil {
+		if len(in.Numbers) > 0 {
+			row.Numbers = p.numbers
+			var moved []int
+			for i, n := range in.Numbers {
+				if i < len(p.numbers) && p.numbers[i] != n.Value {
+					moved = append(moved, i)
+				}
+			}
+			if len(moved) == 1 {
+				row.Moves, row.Number = moved[0]+1, p.numbers[moved[0]]
+			}
+			row.Now = len(moved) == 0 && p.forOf == in.Rule.For
+		} else if in.Bound != nil {
 			row.Number = p.number
 			row.Now = p.number == in.Bound.Value && p.forOf == in.Rule.For
 		} else {
 			row.Now = p.forOf == in.Rule.For
 		}
 		if in.Before != nil {
-			row.Before = p.forOf == in.Before.For && (in.Bound == nil || p.number == in.Before.Number)
+			row.Before = p.forOf == in.Before.For && (in.Bound == nil || p.number == in.Before.Number) && (len(in.Numbers) == 0 || slices.Equal(p.numbers, in.BeforeNumbers))
 		}
 		if j.held {
 			row.Chosen = j.part(p, p.chosen, about, func(t time.Time) bool { return t.Before(rep.CheckFrom) })
@@ -431,7 +529,9 @@ func SweepText(w io.Writer, r *SweepReport, loc *time.Location) error {
 		_, err := fmt.Fprintln(w, "Nothing was tried: no number or \"for\" was swept for this rule.")
 		return err
 	}
-	if r.NumberSwept {
+	if len(r.Numbers) > 0 {
+		r.writeNumbers(w)
+	} else if r.NumberSwept {
 		var own float64
 		var ns []float64
 		for _, row := range r.Rows {
@@ -443,11 +543,20 @@ func SweepText(w io.Writer, r *SweepReport, loc *time.Location) error {
 			}
 		}
 		fmt.Fprintf(w, "Numbers tried: %s %s as it is, and %d others, from %s to %s.\n", r.Op, Number(own), len(ns)-1, Number(slices.Min(ns)), Number(slices.Max(ns)))
-		if r.Grid == "cross" {
-			fmt.Fprintln(w, SweepCrossNote)
+		if note := r.gridNote(); note != "" {
+			fmt.Fprintln(w, note)
 		}
 	} else {
 		fmt.Fprintf(w, "Only the \"for\" is swept: %s.\n", Clean(r.WhyNot))
+	}
+	for _, line := range r.heldLines(Clean) {
+		fmt.Fprintln(w, line)
+	}
+	if cost := r.costLine(); cost != "" {
+		if r.GridReplays > 0 {
+			cost += " --sweep-grid asks for it."
+		}
+		fmt.Fprintln(w, cost)
 	}
 	if r.CheckFrom.IsZero() {
 		fmt.Fprintf(w, "Nothing is held back: the period is under 14 days. Give --since 14d or more to keep the last 7 apart, to see whether what looks best holds.\n")
@@ -475,13 +584,131 @@ func SweepText(w io.Writer, r *SweepReport, loc *time.Location) error {
 	return err
 }
 
+// SweepSeveralNote and SweepSeveralCrossNote say how the numbers of a
+// condition with several are tried.
+const (
+	SweepSeveralNote      = "Each number is tried with each \"for\", the others held as they are: not every combination of numbers."
+	SweepSeveralCrossNote = "The grid is a cross, not every pair: the rule's own \"for\" with each number, the others held, and its own numbers with each \"for\"."
+)
+
+// gridNote says how the pairs were chosen: "" where there is nothing to say,
+// every number with every "for".
+func (r *SweepReport) gridNote() string {
+	switch {
+	case len(r.Numbers) > 0 && r.Grid == "cross":
+		return SweepSeveralCrossNote
+	case len(r.Numbers) > 0 && r.NumberSwept:
+		return SweepSeveralNote
+	case r.Grid == "cross":
+		return SweepCrossNote
+	}
+	return ""
+}
+
+// costLine says how many replays a Grafana rule's sweep took, and how many
+// the whole grid would; "" for another rule.
+func (r *SweepReport) costLine() string {
+	if r.Replays == 0 {
+		return ""
+	}
+	s := fmt.Sprintf("Each pair is a replay of its own: %s.", plural(r.Replays, "replay", "replays"))
+	if r.GridReplays > 0 {
+		s += fmt.Sprintf(" The whole grid, every number with every \"for\", is %s.", plural(r.GridReplays, "replay", "replays"))
+	}
+	return s
+}
+
+// Label is the number at i of the several, as a row names it at v.
+func (r *SweepReport) Label(i int, v float64) string {
+	n := r.Numbers[i]
+	s := n.Of + " " + n.Op + " " + Number(v)
+	// Two parts that read alike are told apart by their place.
+	for j, o := range r.Numbers {
+		if j != i && o.Of == n.Of && o.Op == n.Op {
+			return s + " (number " + fmt.Sprint(i+1) + ")"
+		}
+	}
+	return s
+}
+
+// Moved names the numbers of a row that differ from the rule's: "" when
+// none does.
+func (r *SweepReport) Moved(row SweepRow) string {
+	var out []string
+	for i, n := range r.Numbers {
+		if i < len(row.Numbers) && row.Numbers[i] != n.Value {
+			out = append(out, r.Label(i, row.Numbers[i]))
+		}
+	}
+	return strings.Join(out, ", ")
+}
+
+// writeNumbers lists a condition's several numbers and what was tried for
+// each.
+func (r *SweepReport) writeNumbers(w io.Writer) {
+	if r.NumberSwept {
+		fmt.Fprintln(w, "Numbers tried, each with the others held as they are:")
+	} else {
+		fmt.Fprintf(w, "Only the \"for\" is swept: %s.\n", r.WhyNot)
+	}
+	for i, line := range r.numberLines(Clean) {
+		fmt.Fprintf(w, "  %d. %s\n", i+1, line)
+	}
+	if note := r.gridNote(); note != "" {
+		fmt.Fprintln(w, note)
+	}
+}
+
+// numberLines say of each of the several numbers what was tried for it, with
+// the condition's text given through say.
+func (r *SweepReport) numberLines(say func(string) string) []string {
+	out := make([]string, len(r.Numbers))
+	for i, n := range r.Numbers {
+		s := say(r.Label(i, n.Value)) + " as it is"
+		if n.WhyNot != "" {
+			out[i] = s + ": not swept, " + n.WhyNot
+			continue
+		}
+		var ns []float64
+		for _, row := range r.Rows {
+			if row.Moves == i+1 && !slices.Contains(ns, row.Number) {
+				ns = append(ns, row.Number)
+			}
+		}
+		if len(ns) == 0 {
+			out[i] = s + ": no other number was tried"
+			continue
+		}
+		out[i] = s + fmt.Sprintf(": %s, from %s to %s", plural(len(ns), "other", "others"), Number(slices.Min(ns)), Number(slices.Max(ns)))
+	}
+	return out
+}
+
+// heldLines say what of the condition is held as it is.
+func (r *SweepReport) heldLines(say func(string) string) []string {
+	var out []string
+	for _, h := range r.Held {
+		out = append(out, "Held: "+say(h.Of)+", "+h.Why+".")
+	}
+	return out
+}
+
+// sameRow reports whether two rows are the same pair.
+func sameRow(a, b SweepRow) bool {
+	return a.Number == b.Number && a.For == b.For && a.Moves == b.Moves && slices.Equal(a.Numbers, b.Numbers)
+}
+
 // rowCells are the cells of a row of the table, the last one empty but for
 // the note of the rule as it is (now), the rule before the change (before)
 // and a row better than the change that holds (better, "" when the table
 // marks none).
 func (r *SweepReport) rowCells(row SweepRow, now, before, better string) []string {
 	number := "–"
-	if r.NumberSwept {
+	if len(r.Numbers) > 0 {
+		if m := r.Moved(row); m != "" {
+			number = Clean(m)
+		}
+	} else if r.NumberSwept {
 		number = Number(row.Number)
 	}
 	forOf := Duration(row.For)
@@ -519,7 +746,7 @@ func (r *SweepReport) shown(withBetter bool) (rows []SweepRow, extra int) {
 		return rows, 0
 	}
 	for _, b := range r.Better()[:min(len(r.Better()), 3)] {
-		if !slices.ContainsFunc(rows, func(x SweepRow) bool { return x.Number == b.Number && x.For == b.For }) {
+		if !slices.ContainsFunc(rows, func(x SweepRow) bool { return sameRow(x, b) }) {
 			rows = append(rows, b)
 			extra++
 		}
@@ -530,14 +757,14 @@ func (r *SweepReport) shown(withBetter bool) (rows []SweepRow, extra int) {
 // isBetter says row is one the line names.
 func (r *SweepReport) isBetter(row SweepRow) bool {
 	b := r.Better()
-	return slices.ContainsFunc(b[:min(len(b), 3)], func(x SweepRow) bool { return x.Number == row.Number && x.For == row.For })
+	return slices.ContainsFunc(b[:min(len(b), 3)], func(x SweepRow) bool { return sameRow(x, row) })
 }
 
 // moreOnFront is how many rows of the front the table doesn't show.
 func (r *SweepReport) moreOnFront(shown []SweepRow) int {
 	n := 0
 	for _, row := range r.Rows {
-		if row.OnFront && !slices.ContainsFunc(shown, func(x SweepRow) bool { return x.Number == row.Number && x.For == row.For }) {
+		if row.OnFront && !slices.ContainsFunc(shown, func(x SweepRow) bool { return sameRow(x, row) }) {
 			n++
 		}
 	}
@@ -593,4 +820,70 @@ func sweepDelay(p SweepPart) string {
 		return "–"
 	}
 	return Delay(*p.Delay)
+}
+
+// SweepNumbers are a Grafana condition's numbers when it has more than one
+// (nil when it hasn't), each with why it isn't moved when it isn't, and what
+// of the condition is held as it is: parts with no number of their own, and
+// the numbers past which none is tried.
+func SweepNumbers(r rules.Rule) (nums []SweepNumber, held []SweepHeld) {
+	if r.Graph == nil || r.Unsupported != "" {
+		return nil, nil
+	}
+	for _, h := range r.Held() {
+		held = append(held, SweepHeld{h.Of, h.Why})
+	}
+	bs := r.Bounds()
+	if len(bs) < 2 {
+		return nil, held
+	}
+	moved := 0
+	for _, b := range bs {
+		n := SweepNumber{Of: r.BoundOf(b), Op: b.Op, Value: b.Value, Bound: b.At}
+		switch {
+		case b.Value == 0:
+			n.WhyNot = SweepZero
+		case moved == SweepNumbersMost:
+			n.WhyNot = SweepPast
+		default:
+			moved++
+		}
+		nums = append(nums, n)
+	}
+	return nums, held
+}
+
+// SweepValues are the numbers a sweep tries for b of r beside its own,
+// b.Sweep() less those that would cross what the condition holds it beside:
+// a range's other end, or a recovery threshold, which Grafana takes on one
+// side only. left says which held them back.
+func SweepValues(r rules.Rule, b rules.Bound) (values []float64, left []SweepHeld) {
+	values = b.Sweep()
+	// keep leaves out the values on the other side of at than b's own is.
+	keep := func(at float64, why SweepHeld) {
+		side := cmp.Compare(b.Value, at)
+		if side == 0 {
+			return
+		}
+		had := len(values)
+		values = slices.DeleteFunc(values, func(v float64) bool { return cmp.Compare(v, at) != side && v != b.Value })
+		if len(values) < had {
+			left = append(left, why)
+		}
+	}
+	if b.Rest != nil {
+		keep(b.Rest.Value, SweepHeld{r.BoundOf(b) + " " + b.Op + " " + Number(b.Value), SweepRange})
+	}
+	if r.Graph != nil {
+		if t := r.Graph.Steps[r.Graph.Cond].Threshold; t != nil && t.Unload != nil {
+			u := *t.Unload
+			why := SweepHeld{"$" + u.Input + " " + u.Type + " " + Number(u.A), SweepRecov}
+			keep(u.A, why)
+			if strings.HasSuffix(u.Type, "range") || strings.HasSuffix(u.Type, "included") {
+				why.Of += " " + Number(u.B)
+				keep(u.B, why)
+			}
+		}
+	}
+	return values, left
 }

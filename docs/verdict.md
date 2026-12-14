@@ -153,8 +153,27 @@ threshold's, a classic condition's or a math expression's single number
 and its own number with each `for`, each pair a replay of its own, within
 `--timeout`; the report says the grid is a cross (`"grid": "cross"` in the
 JSON). For any other rule only the `for` is tried, and the report says why: it
-compares more than one number (a Grafana range's two, too), its values can't be
-read, its number is on the right of `unless`, or its number is 0.
+compares more than one number, its values can't be read, its number is on the
+right of `unless`, or its number is 0.
+
+`--sweep-grid` tries every number with every `for` of a Grafana rule too,
+up to 9 numbers and 8 `for`s, 72 replays. The report says how many replays
+the sweep took (`replays` in the JSON) and, of a cross, how many the whole
+grid would (`grid_replays`).
+
+A Grafana condition with more than one number is swept too: a threshold's
+range, a math expression joining comparisons with `&&` or `||`, or classic
+conditions. Each number is tried around its own with the others held as they
+are, beside the `for`; numbers are not tried together. The report lists them,
+and each row names the number it moves (`$B > 0.85`, or `avg(A) > 0.85`).
+In the JSON, `numbers` lists them (`of`, `op`, `value`, `bound` as a proposal
+names it, and `why_not` for one that isn't moved), each row has `numbers`,
+the value of each, and `moves`, the one it moved, from 1. The first 4
+numbers of a condition are moved. A part that has no number of its own to
+move is listed as held, with why (`held`): a comparison with a value worked
+out (`$B > $C`), one under `!` or inside arithmetic, or a ref of an earlier
+step that compares. A range's end isn't tried past its other end, and a
+threshold with a recovery threshold isn't tried past it.
 
 Each pair of a number and a `for` is judged on its own, against every
 incident: its firings, black stones, firings with no record, the incidents

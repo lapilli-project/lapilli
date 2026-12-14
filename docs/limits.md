@@ -144,9 +144,15 @@
 - `--sweep` tries other numbers only for a rule whose condition compares a
   value with one number, not 0. A Grafana rule's is tried as a cross, not
   the grid, as its `for` is in its states and each pair is a replay of its
-  own: its own `for` with each number, and its own number with each `for`,
-  at most 9 numbers and 8 `for`s, each a question to the history of its own.
-  A Grafana range's two numbers aren't swept: its `for` alone is.
+  own: its own `for` with each number, and its own numbers with each `for`,
+  at most 9 numbers and 8 `for`s, each a question to the history of its own;
+  `--sweep-grid` tries every number with every `for`, up to 72.
+- A Grafana condition with several numbers has each moved alone, the others
+  held: they are never moved together, and only the first 4 are moved (33
+  replays, or 264 with `--sweep-grid`, at most). A part with no number of its
+  own (`$B > $C`, one under `!` or in arithmetic, a ref of an earlier step) is
+  held, said. A Prometheus or Loki condition with more than one number sweeps
+  its `for` alone.
 - Replays see the history as it is now. `--late DUR` replays as if metrics
   arrived DUR after their time, but a delay that varies can't be read from
   history: a rule that resolved and fired again while the latest points

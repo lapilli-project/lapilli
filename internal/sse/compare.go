@@ -286,3 +286,65 @@ func (d decides) eval(refs func(string) (Set, bool), run *Run) (Set, error) {
 		return math.NaN()
 	})
 }
+
+// An Unswept is a part of a condition, joined to the others by && and ||,
+// that compares but has no number of its own Comparisons gives: its number
+// is worked out, or, Inside, it is under ! or inside arithmetic.
+type Unswept struct {
+	Expr   Expr
+	Inside bool
+}
+
+// Unmoved are those parts of a condition, and the refs that stand alone
+// among the parts, whose comparisons are another step's.
+func Unmoved(e Expr) (parts []Unswept, refs []string) {
+	var walk func(e Expr)
+	walk = func(e Expr) {
+		if _, _, _, ok := Compared(e); ok {
+			return
+		}
+		switch x := e.(type) {
+		case binary:
+			switch {
+			case x.op == "&&" || x.op == "||":
+				walk(x.l)
+				walk(x.r)
+			case isComparison(x.op):
+				parts = append(parts, Unswept{Expr: x})
+			case Compares(x):
+				parts = append(parts, Unswept{Expr: x, Inside: true})
+			}
+		case ref:
+			refs = append(refs, string(x))
+		default:
+			if Compares(x) {
+				parts = append(parts, Unswept{Expr: x, Inside: true})
+			}
+		}
+	}
+	walk(e)
+	return parts, refs
+}
+
+// Compares reports whether there is a comparison anywhere in e.
+func Compares(e Expr) bool {
+	switch x := e.(type) {
+	case binary:
+		return isComparison(x.op) || Compares(x.l) || Compares(x.r)
+	case unaryOp:
+		return Compares(x.e)
+	case call:
+		return Compares(x.arg)
+	case forced:
+		return Compares(x.e)
+	}
+	return false
+}
+
+func isComparison(op string) bool {
+	switch op {
+	case ">", ">=", "<", "<=", "==", "!=":
+		return true
+	}
+	return false
+}

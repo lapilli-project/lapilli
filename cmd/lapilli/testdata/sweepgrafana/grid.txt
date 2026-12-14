@@ -1,0 +1,17 @@
+Lapilli sweep  CheckoutGrafanaBusy  2026-10-12 00:00 → 2026-11-02 00:00 UTC
+Numbers tried: > 0.9 as it is, and 8 others, from 0.72 to 1.08.
+Each pair is a replay of its own: 54 replays.
+Rows are chosen on the days before 2026-10-26 00:00; the last 7 days are kept apart, to see whether they hold.
+
+number  for   firings  black  no record  caught  delay  last 7: black  caught  vs now
+0.72    30m   5        0      0          5 of 5  +30m   1              1 of 1  same
+0.76    30m   5        0      0          5 of 5  +30m   1              1 of 1  same
+0.81    30m   5        0      0          5 of 5  +30m   1              1 of 1  same
+0.72    none  7        2      0          5 of 5  +0s    2              1 of 1  worse
+0.76    none  7        2      0          5 of 5  +0s    2              1 of 1  worse
+0.81    none  7        2      0          5 of 5  +0s    2              1 of 1  worse
+0.85    none  3        0      0          3 of 5  +0s    1              1 of 1  same
+0.9     none  3        0      0          3 of 5  +0s    1              1 of 1  same
+0.9     5m    3        0      0          3 of 5  +5m    1              1 of 1  same    ← the rule as it is
+
+It picks nothing. A row better on the days before that holds on the last 7 is one to try in a pull request, backtested with --compare.

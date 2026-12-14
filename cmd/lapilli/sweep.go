@@ -76,7 +76,7 @@ func runSweep(ctx context.Context, f *verdictFlags, h history, versions []replay
 		return fail(fmt.Errorf("the rule can't be replayed: %s", named[0].Unsupported))
 	}
 	r := named[0]
-	in := verdict.SweepInput{Rule: r, Incidents: incs, Options: f.opts}
+	in := verdict.SweepInput{Rule: r, Incidents: incs, Options: f.opts, Grid: f.sweepGrid}
 	in.Options.Signals = indexSignals(f.opts.Signals, versions, nil)
 	rep, err := replay.SweepRule(ctx, h, in, f.step)
 	if err != nil {

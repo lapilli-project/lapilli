@@ -254,7 +254,10 @@ And, as wanted:
   costs questions of the history, within the run's timeout. With
   `LAPILLI_SERVE`, the request's `sweep`: serve says only counts judged from
   firings, and the pairs count toward the 50 rules a backtest replays, with
-  the rules that differ.
+  the rules that differ. `SWEEP=grid` tries every number with every `for`
+  of a Grafana rule too, where `true` tries a cross of them: each pair is a
+  replay of its own (`--sweep-grid`; through serve, the request's
+  `sweep_grid`).
 - `STATUS=true` (or `1`): a commit status on the pull request's head
   commit too, `lapilli/backtest` (`lapilli/backtest/KEY` with a `KEY` of
   its own), success or failure as the job ends, with why, linking to the
