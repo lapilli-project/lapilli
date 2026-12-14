@@ -27,14 +27,8 @@ type SweepKey struct {
 // "for" gives (Run): it looks back as Run does, by that "for" and the rule's
 // keep_firing_for, and fires as Run does.
 //
-// A replay looks back from the period's start by a number of seconds that is
-// its own, and it asks the history at steps from there: when that isn't a
-// whole number of steps (a "for" of 30s at a 1m step) its evaluations fall
-// between those of a replay that looks back by another. The "for"s that
-// fall on the same steps share one question to the history, from the
-// earliest of their look-backs; that is one question when the rule's "for"
-// and keep_firing_for are whole numbers of steps, as they are but for a
-// rule's own, and one more for each other grid.
+// The history is asked once, from the earliest of the pairs' look-backs:
+// each looks back by whole steps, so all are evaluated at the same ones.
 //
 // A pair is handed to yield as soon as it is fired, and not kept: no more
 // than one pair's firings are held at once, besides the series. yield must
@@ -71,64 +65,31 @@ func Sweep(ctx context.Context, h History, r rules.Rule, b *rules.Bound, numbers
 		ask = r.WithBound(*b, loosest)
 	}
 	// Each "for" is replayed as Run replays it: from where its own look-back
-	// ends, on the steps from there.
-	type look struct {
-		d  time.Duration
-		st stint
-		lo time.Time
+	// ends.
+	looks := looksBack(r, fors, from, to, step)
+	series, err := Condition(ctx, h, ask, earliest(looks), to, step)
+	if err != nil {
+		return err
 	}
-	var grids [][]look
-	byGrid := map[int64]int{}
-	for _, d := range fors {
-		st, _ := asRun(r, from, to, step, d)
-		lo, _ := st.span(step)
-		g := ((lo.UnixNano() % int64(step)) + int64(step)) % int64(step)
-		i, ok := byGrid[g]
-		if !ok {
-			i = len(grids)
-			byGrid[g] = i
-			grids = append(grids, nil)
-		}
-		grids[i] = append(grids[i], look{d: d, st: st, lo: lo})
+	if err := wide(h, ask, series); err != nil {
+		return err
 	}
-	for _, grid := range grids {
-		start := slices.MinFunc(grid, func(a, b look) int { return a.lo.Compare(b.lo) }).lo
-		series, err := Condition(ctx, h, ask, start, to, step)
-		if err != nil {
+	merged := map[string]*prom.Series{}
+	mergeSeries(merged, series)
+	series = mergedSeries(merged)
+	for _, n := range numbers {
+		// Each number's "for"s are judged in memory, the history
+		// already read: a sweep given up on stops here.
+		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if err := wide(h, ask, series); err != nil {
-			return err
+		rn, held := r, series
+		if b != nil {
+			rn = r.WithBound(*b, n)
+			held = holding(series, *b, n)
 		}
-		merged := map[string]*prom.Series{}
-		mergeSeries(merged, series)
-		series = mergedSeries(merged)
-		for _, n := range numbers {
-			// Each number's "for"s are judged in memory, the history
-			// already read: a sweep given up on stops here.
-			if err := ctx.Err(); err != nil {
-				return err
-			}
-			rn, held := r, series
-			if b != nil {
-				rn = r.WithBound(*b, n)
-				held = holding(series, *b, n)
-			}
-			for _, l := range grid {
-				// What Run asks for: from this "for"'s own look-back, a
-				// placed group's evaluations that much later.
-				cut := l.lo
-				if off, ok := placed(rn, step); ok {
-					cut = cut.Add(off)
-				}
-				rd := rn
-				rd.For = l.d
-				st := l.st
-				st.Rule = rd
-				run := []stint{st}
-				fs := fire(rd, since(held, cut), step, fireAt(run, step), to)
-				yield(SweepKey{n, l.d}, st.trim(fs, step))
-			}
+		for _, l := range looks {
+			yield(SweepKey{n, l.d}, l.fire(rn, held, step, to))
 		}
 	}
 	return nil
