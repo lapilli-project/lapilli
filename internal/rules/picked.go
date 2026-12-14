@@ -247,6 +247,9 @@ type Picking struct {
 	// kept, in Prometheus's form wherever they are, each with the file it
 	// came from: what a comparison of two sets of rules says apart.
 	Recordings *[]Recording
+	// NewRelic, when not 0, is the New Relic account of the run, whose
+	// conditions are read (WithNewRelic).
+	NewRelic int64
 }
 
 // ErrNoneSelected is a read whose documents of rules the selector matched
@@ -285,7 +288,7 @@ var ErrNoneSelected = errors.New("no document of rules has the labels asked for"
 // wherever it is, never passed over, as Prometheus would load it.
 func ReadPicked(path string, p Picking) ([]Rule, []Doc, Picked, error) {
 	var picked Picked
-	in := reading{pick: OneInput(Together(context.Background())), parse: OneInput(Together(context.Background()))}
+	in := reading{pick: WithNewRelic(OneInput(Together(context.Background())), p.NewRelic), parse: WithNewRelic(OneInput(Together(context.Background())), p.NewRelic)}
 	fi, err := os.Stat(path)
 	if err != nil {
 		return nil, nil, picked, err
@@ -393,7 +396,7 @@ type File struct {
 // of one input. None of them is read from, or written to, a disk.
 func PickedFiles(files []File, p Picking) ([]Rule, []Doc, Picked, error) {
 	var picked Picked
-	in := reading{pick: OneInput(Together(context.Background())), parse: OneInput(Together(context.Background()))}
+	in := reading{pick: WithNewRelic(OneInput(Together(context.Background())), p.NewRelic), parse: WithNewRelic(OneInput(Together(context.Background())), p.NewRelic)}
 	var out []Rule
 	var docs []Doc
 	for _, f := range files {

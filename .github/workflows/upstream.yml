@@ -4,8 +4,10 @@ name: upstream
 # CronJob, the whole service), with the newest release of each server in
 # place of the pinned one: Prometheus, Grafana, Loki, Thanos,
 # VictoriaMetrics, vmalert and Alertmanager, as test/e2e's scripts take them from the
-# environment; and test/promqldiff, which compares Lapilli's readers of
-# PromQL with the parser of Prometheus's latest release. A failure here is a server that changed how it evaluates or
+# environment; test/promqldiff, which compares Lapilli's readers of
+# PromQL with the parser of Prometheus's latest release; and
+# test/replaydiff, which compares its replay of the public rule sets with
+# that release's promtool. A failure here is a server that changed how it evaluates or
 # answers, which is a finding for the replay's fidelity (ROADMAP.md,
 # "Replay fidelity"), or a script that leans on the version it pins. It is
 # not a required check, and not part of what must pass on main before a
@@ -140,3 +142,43 @@ jobs:
       - name: Fuzzing
         working-directory: test/promqldiff
         run: go test -mod=mod -run '^$' -fuzz '^FuzzCompare$' -fuzztime 2m .
+
+  replaydiff:
+    # The replay of the public rule sets against promtool test rules of
+    # Prometheus's latest release, its library in place of the one
+    # test/replaydiff requires (release 3.X.Y is library v0.3XX.Y). The
+    # tarball is checked against the release's own checksums, which catches
+    # a broken download, not a replaced release. A failure is a change in how
+    # Prometheus evaluates rules.
+    name: replaydiff on the latest Prometheus
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Prometheus's latest release
+        working-directory: test/replaydiff
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=$(gh api repos/prometheus/prometheus/releases/latest --jq .tag_name)
+          printf '%s\n' "$tag" | grep -Eqx 'v3\.[0-9]{1,2}\.[0-9]+' || { echo "not a 3.x release: $tag" >&2; exit 1; }
+          IFS=. read -r _ minor patch <<<"$tag"
+          name=prometheus-${tag#v}.linux-amd64
+          from=https://github.com/prometheus/prometheus/releases/download/$tag
+          curl -fsSL --proto '=https' --retry 3 -o "$RUNNER_TEMP/$name.tar.gz" "$from/$name.tar.gz"
+          curl -fsSL --proto '=https' --retry 3 -o "$RUNNER_TEMP/sha256sums.txt" "$from/sha256sums.txt"
+          (cd "$RUNNER_TEMP" && grep -F "  $name.tar.gz" sha256sums.txt | sha256sum --strict -c -)
+          tar -xzf "$RUNNER_TEMP/$name.tar.gz" -C "$RUNNER_TEMP" --strip-components=1 "$name/promtool"
+          echo "PROMTOOL=$RUNNER_TEMP/promtool" >>"$GITHUB_ENV"
+          go get "github.com/prometheus/prometheus@v0.$((300 + minor)).$patch"
+          go mod tidy
+      - run: go test -timeout 15m -v ./...
+        working-directory: test/replaydiff
+      - run: go test -timeout 15m ./... -every 2m
+        working-directory: test/replaydiff

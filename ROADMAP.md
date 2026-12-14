@@ -153,7 +153,13 @@ on the grid the offset moves; and the math estimate for `--grafana-math-limit`
 counting a range query's points at its step, both ends in, and 88 bytes a
 point more where both sides are series (0.76,
 [docs/design/loki.md](docs/design/loki.md); `test/e2e/loki.sh` has `PmMathSum`,
-`PmMathCount` and `LkMathSum`). What stays on the replay's steps, not refused:
+`PmMathCount` and `LkMathSum`). And the public rule sets people run, the
+monitoring mixins and awesome-prometheus-alerts, pinned in `test/rulesets`:
+their expressions against Prometheus's parser, their files through the rule
+reader, and their alerting rules replayed over made-up series beside what
+`promtool test rules` fires over the same (`test/replaydiff`, on each pull
+request that changes the replay, and weekly with Prometheus's latest release), which found a `for` between two evaluations replayed otherwise than
+Prometheus evaluates it ([docs/design/states.md](docs/design/states.md), 13). What stays on the replay's steps, not refused:
 a step under a second and an offset Grafana fails the query on, for one kind
 (a reduce in `dropNN` mode is on points too); and a rule past a bound, on one evaluation's math
 (a tenth of `--max-samples`) or on a batch's answers (`--max-samples`, about
@@ -162,6 +168,10 @@ and left out of `--compare` where only one of its versions was. On points a
 rule asks Prometheus or Loki about ten times the samples, which `serve`'s
 backtest port counts. Still to do:
 
+- The public rule sets' alerting rules that no series are made for: those
+  that read native histograms, more than two days back, or whose values the
+  generator's choices don't reach, listed by `test/replaydiff -v`. And
+  Grafana's rules and LogQL's, which `promtool` doesn't run.
 - Newer Grafana, Prometheus and Loki. What Grafana's expressions mean is
   written again here (`internal/sse`), not read from Grafana. Built: the
   real-server scripts in `test/e2e` take `PROMETHEUS_IMAGE`,
@@ -351,7 +361,10 @@ own, and its own number with each `for`, each pair a replay of its own.
   condition, Azure's Prometheus rule groups), and the others' history is
   judged through [recipes/firings](recipes/firings), one script a cloud;
   Datadog's monitors and New Relic's alert conditions the same way since
-  0.67, from their events, neither read nor replayed.
+  0.67, from their events. New Relic's static NRQL conditions are replayed by
+  `lapilli verdict` against New Relic's own data
+  ([docs/design/newrelic.md](docs/design/newrelic.md), step 1); Datadog's
+  monitors are neither read nor replayed.
   `lapilli serve` keeps that history, copied in a source at a time, past
   what the cloud keeps ([docs/design/recorded.md](docs/design/recorded.md)),
   and checks a PromQL alarm's replay against it (0.27), the history copied
@@ -361,6 +374,11 @@ own, and its own number with each `for`, each pair a replay of its own.
   - Per-series history: CloudWatch keeps a contributor's moves for an alarm
     on several series (`AlarmContributorStateUpdate`), in a form its
     documentation doesn't show; OCI keeps only the alarm's.
+- New Relic, after step 1 ([docs/design/newrelic.md](docs/design/newrelic.md)):
+  `lapilli serve`, pull request backtests, `preflight`, sweeps, near misses
+  and `--room`; then `NrAiSignal` as the replay's check, and sliding windows.
+  Datadog's metric monitors replayed against its query API are a line of
+  their own.
 - Rule versions from git history are built (0.21): `--rules-history DIR`,
   written by [recipes/versions](recipes/versions) with `RENDER` for rules
   rendered from a chart, and the chart's `serve.rulesHistory`
@@ -390,8 +408,9 @@ Service for Prometheus.
   clouds' documented answers with stand-ins for the CLIs; none of them yet
   against a real account. Two things the documentation doesn't show are
   guessed both ways: the key of the Azure CLI's skip token, and how the OCI
-  CLI pages alarm history. Datadog's and New Relic's recipes, too, are
-  tested against their documentation's answers, not real accounts.
+  CLI pages alarm history. Datadog's and New Relic's recipes, and New
+  Relic's replay, too, are tested against their documentation's answers, not
+  real accounts.
 
 A contributor with an account could run `lapilli verdict --check-replay`
 there, report what differs, and keep a check that does it. It also needs
@@ -473,8 +492,9 @@ do:
 
 Incidents come from a YAML file, from `--impact` windows, from the UI and API,
 and through the [recipes](recipes/incidents) for PagerDuty, incident.io, Jira,
-GitHub issues, Grafana IRM, Rootly, FireHydrant and Compass's alerts. No tool
-is built in and none is favoured.
+GitHub issues, Grafana IRM, Rootly, FireHydrant, ServiceNow, status pages
+(Atlassian Statuspage, its manage and public APIs) and Compass's alerts. No
+tool is built in and none is favoured.
 
 - Signals of user impact, named, each with its own `for`, match and
   record (0.53 in verdict, 0.55 in serve, on the Settings page since
@@ -648,6 +668,12 @@ each:
    rule files too (0.72). Not offered where the design says why: Azure's
    rule groups and alert rules, OCI's alarms, a new Grafana group, a new
    rule file.
+5. A rendered rule: a `for` or a threshold written into the values a Helm
+   chart reads, or into the patch or resource Kustomize takes it from, by
+   the git path's recipes (`RENDER`)
+   ([docs/design/rendered-changes.md](docs/design/rendered-changes.md)):
+   built. Still to do: template text, adding a field Kustomize's files don't
+   write, rules generated from SLO specs.
 
 ## Not planned
 

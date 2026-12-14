@@ -1,5 +1,5 @@
 {{define "firings"}}{{$title := t "Alert history, %s" .View.Title}}{{template "top" (titled . $title)}}{{$loc := .Loc}}{{with .View}}{{$b := .Bulk}}
-<h1>{{dated $title}}</h1>
+<div class="head"><h1>{{dated $title}}</h1>{{template "scope" $}}</div>
 <p class="lede">{{t "Say which firings that caught nothing were real, and which needed action."}}{{if .Said.Latest}} {{t "The last day with firings."}}{{else if .Said.None}} {{t "No firing to show in the last twelve weeks."}}{{end}}</p>
 <details class="howto"><summary>{{t "How it works"}}</summary><p class="quiet">{{t "A firing that caught nothing but was a real problem nobody wrote down: say so, and it is written down as an incident, from the firing's start and end."}} {{t "A firing that caught something it had nothing to do with: say it is unrelated, and that firing alone counts as caught nothing. Whether a firing needed someone to act doesn't change its verdict; it is counted apart."}}</p></details>
 {{if .Ranged}}<p class="row"><a href="{{$.Link .Prev}}"><span aria-hidden="true">←</span> {{t "The stretch before"}}</a> <strong>{{.Title}}</strong> <a href="{{$.Link .Then}}">{{t "The stretch after"}} <span aria-hidden="true">→</span></a> <a href="{{$.Link .PrevDay}}">{{t "Show the day it starts in"}}</a></p>

@@ -44,6 +44,8 @@ func PlanEach(h History, sets [][]Version, from, to time.Time, step time.Duratio
 	p := Planned{By: map[string]int{}}
 	seen := map[request]bool{}
 	names := map[string]int{"": 0}
+	// New Relic's conditions are asked of New Relic, not counted here.
+	sets, _ = splitNRQL(sets)
 	var runs [][]stint
 	one := onePlace(sets)
 	for _, versions := range sets {

@@ -330,7 +330,7 @@ func TestNarrowRulesTable(t *testing.T) {
 	s := pagesServer(t)
 	_, body, _ := get(t, s.Handler(), "/rules?weeks=12")
 	rows := strings.Count(body, `<td class="wk12"><svg class="spark"`)
-	if !strings.Contains(body, `<th scope="col" class="wk12">12 weeks<small>`) || rows == 0 || !strings.Contains(body, `<td class="wk12"></td>`) {
+	if !strings.Contains(body, `<th scope="col" class="wk12">12 weeks</th>`) || rows == 0 || !strings.Contains(body, `<td class="wk12"></td>`) {
 		t.Errorf("the 12 weeks' column isn't marked: %d rows", rows)
 	}
 }
@@ -630,7 +630,7 @@ func TestRuleSuggestionShownBesideName(t *testing.T) {
 			continue
 		}
 		found = true
-		hint := regexp.MustCompile(`<p class="row-hint"><span aria-hidden="true">→ </span>[^<]*30m[^<]*</p>`)
+		hint := regexp.MustCompile(`<p class="row-hint"[^>]*><span aria-hidden="true">→ </span>[^<]*30m[^<]*</p>`)
 		if !hint.MatchString(r) {
 			t.Errorf("Errors' suggestion isn't under its name:\n%s", r)
 		}

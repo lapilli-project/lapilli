@@ -112,7 +112,7 @@ func TestEpisodesShown(t *testing.T) {
 	// A rule's page: Flap's one episode, which held its eight firings.
 	_, page, _ = get(t, h, "/rules/Flap?tab=firings")
 	_, sumPage, _ := get(t, h, "/rules/Flap")
-	if !strings.Contains(sumPage, "<dt><details class=\"def\"><summary>Episodes") || !strings.Contains(sumPage, "<dt>Precision by episodes</dt>") || !strings.Contains(page, "of an episode of 8 firings from") {
+	if !strings.Contains(sumPage, "<dd class=\"second\"><details class=\"def\"><summary>Episodes") || !strings.Contains(sumPage, "<span class=\"k\">Precision by episodes</span>") || !strings.Contains(page, "of an episode of 8 firings from") {
 		t.Errorf("Flap's page doesn't say its episode")
 	}
 
