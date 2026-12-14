@@ -4,6 +4,7 @@
 #
 #   --arg since 1791000000   only incidents that started at or after this, in
 #                            seconds since 1970; "" or none for all
+#   --arg page p4g31d000000  the page's id, which each incident's id carries
 #
 # Scheduled maintenances are not incidents and are left out: those with a
 # maintenance's status (scheduled, in_progress, verifying, completed), a
@@ -13,7 +14,7 @@
 # its impact (none, minor, major, critical) the label impact. An incident
 # whose start isn't a time is skipped; one whose end isn't, or is before its
 # start, is kept with no end, and taken to last an hour. Its id is
-# STATUSPAGE- and the page's; one on two pages is one.
+# STATUSPAGE-, the page's id and its own; one given twice is one.
 include "bounds";
 
 def maintenance:
@@ -34,7 +35,7 @@ def text: select(type == "string" and . != "");
         | ([$i.resolved_at | time_of] | .[0]) as $end
         | if $start != null and $since != null and ($start | epoch) < $since then {early: true}
           elif $start == null then {skip: "no started_at or created_at that is a time"}
-          elif ($i.id | type) != "string" or ($i.id | test("\\A[A-Za-z0-9_-]{1,48}\\z") | not) then {skip: "no id that reads as one"}
+          elif ($i.id | type) != "string" or ($i.id | test("\\A[A-Za-z0-9_-]{1,28}\\z") | not) then {skip: "no id that reads as one"}
           else
             (if $i.resolved_at == null or $i.resolved_at == "" then {}
              elif $end == null then {why: "resolved_at is not a time"}
@@ -42,7 +43,7 @@ def text: select(type == "string" and . != "");
              else {time: $end} end) as $e
             | ([$i.components | arrays | .[] | objects | .name | text | {label: "service", value: .}]
               + [$i.impact | text | {label: "impact", value: .}] | bounded) as $l
-            | {incident: ({id: "STATUSPAGE-\($i.id)", title: ([$i.name | text] | (.[0] // "")[:120]), start: $start}
+            | {incident: ({id: "STATUSPAGE-\($ARGS.named.page)-\($i.id)", title: ([$i.name | text] | (.[0] // "")[:120]), start: $start}
                   + (if $e.time then {end: $e.time} else {} end)
                   + (if $l.labels == {} then {} else {labels: $l.labels} end))}
               + (if $e.why then {noend: $e.why} else {} end)

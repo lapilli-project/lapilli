@@ -14,7 +14,8 @@
 #                             access token
 #   SERVICENOW_QUERY          an encoded query that narrows the incidents,
 #                             such as priority=1 or
-#                             major_incident_state=accepted
+#                             major_incident_state=accepted; with no ^NQ, no
+#                             ORDERBY, and no OR or ^ first
 #   SINCE                     only incidents opened at or after this: a date
 #                             such as 2026-10-01, taken as UTC, or an
 #                             RFC 3339 time
@@ -81,13 +82,15 @@ case $base in
 esac
 [ -n "$proto" ] || die "SERVICENOW_URL is not https (PLAIN_HTTP=true takes plain http, to any host)"
 
-# secret NAME FILE: what FILE holds, one line, with what an editor leaves
-# after it dropped. Neither the secret nor what else the file holds is said.
+# secret NAME FILE ENDS: what FILE holds, one line, with the characters of
+# ENDS (a case pattern's class) that it ends in dropped: a line's end for a
+# password, whose spaces are part of it, and any space for a token. Neither
+# the secret nor what else the file holds is said.
 secret() {
   s=$(cat "$2")
   while :; do
     case $s in
-      *[[:space:]]) s=${s%?} ;;
+      *[$3]) s=${s%?} ;;
       *) break ;;
     esac
   done
@@ -99,7 +102,7 @@ secret() {
 if [ -n "${SERVICENOW_TOKEN_FILE:-}" ]; then
   [ -z "${SERVICENOW_USER:-}${SERVICENOW_PASSWORD_FILE:-}" ] ||
     die "give SERVICENOW_TOKEN_FILE, or SERVICENOW_USER and SERVICENOW_PASSWORD_FILE, not both"
-  token=$(secret SERVICENOW_TOKEN_FILE "$SERVICENOW_TOKEN_FILE")
+  token=$(secret SERVICENOW_TOKEN_FILE "$SERVICENOW_TOKEN_FILE" '[:space:]')
   case $token in
     *[!A-Za-z0-9._~+/=-]*) die "SERVICENOW_TOKEN_FILE doesn't hold a token: one line of letters, digits and - . _ ~ + / =" ;;
   esac
@@ -110,7 +113,8 @@ else
   case $SERVICENOW_USER in
     *:* | *[[:cntrl:]]*) die "SERVICENOW_USER is a user name: basic authentication takes none with : in it" ;;
   esac
-  password=$(secret SERVICENOW_PASSWORD_FILE "$SERVICENOW_PASSWORD_FILE")
+  password=$(secret SERVICENOW_PASSWORD_FILE "$SERVICENOW_PASSWORD_FILE" "$(printf '\r')
+")
   auth="Basic $(printf '%s:%s' "$SERVICENOW_USER" "$password" | base64 | tr -d '\n')"
 fi
 
@@ -129,7 +133,33 @@ fi
 narrow=${SERVICENOW_QUERY:-}
 case $narrow in
   *[[:cntrl:]]*) die "SERVICENOW_QUERY is one line" ;;
+  # It is put after the term that keeps to SINCE and before the order the
+  # pages are read in: ^NQ starts a query that term is no part of, a leading
+  # OR or ^ joins it, and an ORDERBY would sort ahead of that order, so that
+  # pages could pass records over.
+  '^'* | OR* | NQ* | *'^NQ'* | *'^ORDERBY'*)
+    die "SERVICENOW_QUERY only narrows the incidents: it takes no ^NQ and no ORDERBY, and doesn't start with OR or ^" ;;
 esac
+# The instance, which the ids carry, since two instances number their
+# incidents alike: the first label of a name under service-now.com, and else
+# the whole host. A name that wouldn't fit an id, or holds another character,
+# is cut, with a checksum of the whole of it.
+instance=${base#*://}
+instance=${instance%%/*}
+case $instance in
+  '['*) ;;
+  *) instance=${instance%%:*} ;;
+esac
+instance=$(printf '%s' "$instance" | LC_ALL=C tr '[:upper:]' '[:lower:]')
+instance=${instance%.}
+case $instance in
+  *.service-now.com) instance=${instance%%.*} ;;
+esac
+short=$(printf '%s' "$instance" | LC_ALL=C tr -c 'a-z0-9._-' '-' | cut -c1-26)
+if [ "$short" != "$instance" ]; then
+  short=$(printf '%s' "$short" | cut -c1-15)-$(printf '%s' "$instance" | cksum | cut -d' ' -f1)
+fi
+instance=$short
 start=${SERVICENOW_START_FIELD:-}
 end=${SERVICENOW_END_FIELD:-}
 labels=${SERVICENOW_LABELS:-}
@@ -267,7 +297,7 @@ if [ -n "$total" ] && [ "$rows" -lt "$total" ]; then
   printf 'servicenow.sh: the search counted %s incidents and gave %s: the account may not read the others\n' "$total" "$rows" >&2
 fi
 
-set -- --arg labels "$labels" --arg since "$since"
+set -- --arg labels "$labels" --arg since "$since" --arg instance "$instance"
 [ -z "$start" ] || set -- "$@" --arg start "$start"
 [ -z "$end" ] || set -- "$@" --arg end "$end"
 jq -s -L "$here" "$@" -f "$here/servicenow.jq" "$all" >"$out"

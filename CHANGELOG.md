@@ -7,6 +7,7 @@
 - **Incidents from ServiceNow** (`recipes/incidents/servicenow.sh`): the
   Table API's incidents, opened since `SINCE` and narrowed by
   `SERVICENOW_QUERY`, with basic authentication or an OAuth access token,
+  ids that carry the instance (`SNOW-acme-INC0010001`),
   their times read in UTC, the business service or configuration item as the
   label `service`, and `SERVICENOW_START_FIELD`, `SERVICENOW_END_FIELD` and
   `SERVICENOW_LABELS` for fields of your own. It writes no alerts.
@@ -18,6 +19,9 @@
 - The backtest action's `incidents-from` runs both (`servicenow`,
   `statuspage`): `incidents-token` is ServiceNow's password when
   `SERVICENOW_USER` is given, and isn't taken for a public status page.
+- The chart's `serve.jobsAPI.copy` jobs take a password from a Secret
+  (`tokenFiles.SERVICENOW_PASSWORD_FILE`), and `env` refuses every name that
+  ends in `_FILE`, not only `_TOKEN_FILE`.
 
 Both recipes were written from the tools' documentation and tested against
 stand-ins, not against real accounts.

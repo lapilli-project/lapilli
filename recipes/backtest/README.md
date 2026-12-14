@@ -1177,7 +1177,7 @@ before it.
   `SERVICENOW_USER` in `incidents-env`, the token is that user's password
   (without it, an OAuth access token). `statuspage` with
   `STATUSPAGE_PUBLIC_URL` takes none, and `incidents-token` is refused then;
-  the public API gives 50 incidents at most, and the recipe fails when they
+  the public API gives the 50 most recent incidents only, and the recipe fails when they
   don't reach back over the period. The one recipe that stands in for a
   missing token is `github`: without `incidents-token`, it uses `token`, the
   job's own, which reads this repository's issues with the job's

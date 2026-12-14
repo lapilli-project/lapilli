@@ -439,7 +439,7 @@ func TestIncidentsFromRunsTheActionsRecipe(t *testing.T) {
 	jira := newStubJira(t)
 	decoy := t.TempDir()
 	marker := filepath.Join(t.TempDir(), "decoy-ran")
-	for _, name := range []string{"jira.sh", "jira.jq", "curl", "jq", "variables.txt"} {
+	for _, name := range []string{"jira.sh", "jira.jq", "bounds.jq", "curl", "jq", "variables.txt"} {
 		os.WriteFile(filepath.Join(decoy, name), []byte("#!/bin/sh\ntouch "+marker+"\n"), 0o755)
 	}
 	temp := t.TempDir()

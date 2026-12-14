@@ -13,6 +13,7 @@
 #                                 takes the default's place
 #   --arg since 1791000000        only incidents opened at or after this, in
 #                                 seconds since 1970
+#   --arg instance acme           the instance, which each id carries
 #
 # A time is the value ServiceNow keeps, in UTC: 2026-11-05 10:30:00. The
 # display value, in the time zone of the account, is never read for one. A
@@ -66,10 +67,13 @@ def pick($f; $names; $what):
   first($names[] as $n | ($f[$n] | when) | select(. != {})
       | if .why then {why: "the \($what) field \($n) holds \(.why)"} else . + {field: $n} end)
     // {};
-# A record's id: SNOW- and its number, or its sys_id.
+# A record's id: SNOW-, the instance, and its number, or its sys_id where the
+# number doesn't read as one or is too long for an id's 64.
 def ident($f):
-  [($f.number, $f.sys_id) | raw | select(type == "string" and test("\\A[A-Za-z0-9._-]{1,48}\\z"))]
-  | if length > 0 then "SNOW-" + .[0] else null end;
+  ("SNOW-" + ($ARGS.named.instance // "" | if . == "" then "" else . + "-" end)) as $head
+  | [($f.number, $f.sys_id) | raw | select(type == "string" and test("\\A[A-Za-z0-9._-]{1,48}\\z"))
+      | $head + . | select(length <= 64)]
+  | .[0];
 
 ($ARGS.named.start // "opened_at" | fields("SERVICENOW_START_FIELD")) as $start
 | ($ARGS.named.end // "resolved_at,closed_at" | fields("SERVICENOW_END_FIELD")) as $end

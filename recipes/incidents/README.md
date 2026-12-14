@@ -205,7 +205,10 @@ account read access to incidents alone.
   instance and copy the query from it. ServiceNow ignores a part of a query
   it can't read, and gives what the rest finds, unless the instance's
   `glide.invalid_query.returns_no_rows` says otherwise: a field spelled
-  wrong widens the search rather than failing it.
+  wrong widens the search rather than failing it. It only narrows: a query
+  with `^NQ` or `ORDERBY`, or one that starts with `OR` or `^`, is refused,
+  since it would step outside `SINCE` or change the order the pages are read
+  in.
 - **Times** are read from each field's value, which ServiceNow keeps in UTC
   as `2026-11-05 10:30:00`, never from its display value, which is in the
   account's time zone. A date in a query is read in that time zone, so the
@@ -223,7 +226,16 @@ account read access to incidents alone.
   `service` takes the default's place. A field that no incident has is said
   on stderr, as one spelled wrong.
 
-The ids are `SNOW-` and the incident's number. An incident of state 8,
+The ids are `SNOW-`, the instance and the incident's number, such as
+`SNOW-acme-INC0010001`, since two instances number their incidents alike.
+The instance is the first label of a name under `service-now.com`, and else
+the whole host of `SERVICENOW_URL` (cut, with a checksum, past 26
+characters), so reaching an instance by another name gives its incidents new
+ids. Where the number won't do (it is over what an id's 64 characters leave),
+the `sys_id` takes its place. A password is what its file holds but for the
+line's end, spaces included.
+
+An incident of state 8,
 Canceled as the base system numbers it, is left out. When the search counted
 incidents and gave the account none, nothing is written and the script
 fails, since the account can't read them; when it gave fewer than it
@@ -250,13 +262,16 @@ doesn't say. So ServiceNow's incidents are judged by time and labels,
   so the pages are asked a second apart, and a 420 or 429 is waited out. Its
   reference doesn't say what the first page's number is: the first is asked
   with no `page`, then 1, 2 and on, and an incident given twice counts once.
+  Only an empty page ends them, since the API may give fewer than asked for.
 - **The public API**, `GET /api/v2/incidents.json`, which needs no key: give
   the page's address in `STATUSPAGE_PUBLIC_URL`. It gives **the 50 most
-  recent incidents and no more**, with no pages. So with `SINCE`, when those
-  50 don't reach back to it, nothing is written and the script fails, since a
-  period with incidents missing would be judged as one without them; without
-  `SINCE`, it writes the 50 and says so. A page that changes address answers
-  a redirect, which isn't followed: give the address it leads to.
+  recent incidents and no more**, with no pages, and every one still open,
+  however old. So with `SINCE`, when the list holds 50 or more and no
+  resolved (or postmortem) one in it was created at or before `SINCE`, nothing
+  is written and the script fails, since a period with incidents missing would
+  be judged as one without them; without `SINCE`, it writes what the list
+  holds and says so. A page that changes address answers a redirect, which
+  isn't followed: give the address it leads to.
 
 The label `service` is the names of the components the incident affected, a
 value each (`service: [checkout, api]`), so `--match service` takes any of
@@ -264,7 +279,8 @@ them; rename them to what your alerts' labels say. The label `impact` is the
 incident's: `none`, `minor`, `major` or `critical`. Scheduled maintenances
 are not incidents, and are left out, counted on stderr. An incident starts
 at `started_at`, or else `created_at`, and ends at `resolved_at`; its id is
-`STATUSPAGE-` and the page's. A status page often has only what was worth
+`STATUSPAGE-`, the page's id and the incident's, the same through either API.
+A status page often has only what was worth
 telling customers: incidents it doesn't carry make the rules that caught
 them look noisy. It writes no alerts.
 

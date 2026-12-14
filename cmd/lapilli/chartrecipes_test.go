@@ -169,6 +169,10 @@ func TestChartRecipeJobs(t *testing.T) {
 		"put as a recipe":   {slices.Concat(serveValues, recipesCopyValues, []string{"--set", "serve.jobsAPI.copy.jobs[0].recipe=put"}), `recipe "put" is not one of`},
 		"a token set by hand": {slices.Concat(serveValues, recipesCopyValues, []string{"--set", "serve.jobsAPI.copy.jobs[0].env.PAGERDUTY_TOKEN_FILE=/x"}),
 			"is set by the chart"},
+		"a password file set by hand": {slices.Concat(serveValues, recipesCopyValues, []string{"--set", "serve.jobsAPI.copy.jobs[0].env.SERVICENOW_PASSWORD_FILE=/var/run/lapilli/incidents-token/token"}),
+			"is set by the chart"},
+		"a file of no recipe's": {slices.Concat(serveValues, recipesCopyValues, []string{"--set", "serve.jobsAPI.copy.jobs[0].env.NETRC_FILE=/x"}),
+			"is set by the chart"},
 		"no jobs":         {slices.Concat(serveValues, []string{"--set", "serve.incidentsAPI.tokenSecret.name=t", "--set", "serve.jobsAPI.copy.enabled=true", "--set", "serve.jobsAPI.copy.image=x"}), "name at least one job"},
 		"no token":        {slices.Concat(serveValues, []string{"--set", "serve.jobsAPI.copy.enabled=true", "--set", "serve.jobsAPI.copy.image=x"}), "needs serve.incidentsAPI.tokenSecret"},
 		"no PR image":     {slices.Concat(serveValues, recipesPRValues, []string{"--set", "serve.changes.pullRequests.image="}), "serve.changes.pullRequests.image is required: an image with sh, git, curl and jq"},
@@ -340,5 +344,24 @@ func TestChartResponses(t *testing.T) {
 	}
 	if out, err := helmTemplate(t, slices.Concat(jobs, []string{"--set", "serve.jobsAPI.copy.jobs[0].source="})...); err == nil || !strings.Contains(out, "needs source") {
 		t.Errorf("no source: %v\n%s", err, out)
+	}
+}
+
+// A ServiceNow job signs in with a user's password from its own Secret,
+// which the chart mounts as it does a token.
+func TestChartServiceNowPassword(t *testing.T) {
+	parallel(t)
+	out, err := helmTemplate(t, slices.Concat(serveValues, recipesCopyValues, []string{
+		"--set", "serve.jobsAPI.copy.jobs[1].name=servicenow", "--set", "serve.jobsAPI.copy.jobs[1].recipe=servicenow",
+		"--set", "serve.jobsAPI.copy.jobs[1].env.SERVICENOW_URL=https://example.service-now.com",
+		"--set", "serve.jobsAPI.copy.jobs[1].env.SERVICENOW_USER=ana",
+		"--set", "serve.jobsAPI.copy.jobs[1].tokenFiles.SERVICENOW_PASSWORD_FILE.name=snow-read"})...)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	for _, want := range []string{"/var/run/lapilli/tool-token/servicenow_password_file/token", "secretName: \"snow-read\""} {
+		if !strings.Contains(out, want) && !strings.Contains(out, strings.ReplaceAll(want, "\"", "")) {
+			t.Errorf("no %s in the rendered job", want)
+		}
 	}
 }

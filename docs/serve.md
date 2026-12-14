@@ -1714,7 +1714,8 @@ Secrets you name, mounted as files.
 - `serve.jobsAPI.copy`: one CronJob a job, each running a script of
   [recipes/incidents](../recipes/incidents/README.md) every 15 minutes and
   writing what it gives with `put.sh`, with the token in
-  `serve.incidentsAPI.tokenSecret`.
+  `serve.incidentsAPI.tokenSecret`; the tool's own token, or password, is
+  mounted from the job's `tokenFiles`.
 - `serve.changes.pullRequests`: one CronJob running the script of
   [recipes/changes](../recipes/changes/README.md) for your git host every
   5 minutes, with `serve.changes.recipeTokenSecret` to read the approved changes.

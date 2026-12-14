@@ -1,12 +1,14 @@
 package serve
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -91,10 +93,10 @@ func TestServiceNowRecipe(t *testing.T) {
 			t.Fatalf("%s: %v\n%s", shell, err, said)
 		}
 		wantIncidents(t, loadIncidents(t, out),
-			incident.Incident{ID: "SNOW-INC0010001", Title: "Checkout errors", Start: utc("2026-10-28T03:01:00Z"), End: utc("2026-10-28T03:40:00Z"), Labels: label("checkout")},
+			incident.Incident{ID: "SNOW-127.0.0.1-INC0010001", Title: "Checkout errors", Start: utc("2026-10-28T03:01:00Z"), End: utc("2026-10-28T03:40:00Z"), Labels: label("checkout")},
 			// No resolved_at: closed_at; no business_service: cmdb_ci.
-			incident.Incident{ID: "SNOW-INC0010002", Title: "Payments slow", Start: utc("2026-10-29T10:00:00Z"), End: utc("2026-10-29T11:00:00Z"), Labels: label("payments-db")},
-			incident.Incident{ID: "SNOW-INC0010004", Title: "Search down", Start: utc("2026-10-30T23:59:59Z"), Labels: label("search")})
+			incident.Incident{ID: "SNOW-127.0.0.1-INC0010002", Title: "Payments slow", Start: utc("2026-10-29T10:00:00Z"), End: utc("2026-10-29T11:00:00Z"), Labels: label("payments-db")},
+			incident.Incident{ID: "SNOW-127.0.0.1-INC0010004", Title: "Search down", Start: utc("2026-10-30T23:59:59Z"), Labels: label("search")})
 		if want := "servicenow.sh: left out 1 canceled incidents\n"; said != want {
 			t.Errorf("%s: said %q, want %q", shell, said, want)
 		}
@@ -121,10 +123,10 @@ func TestServiceNowRecipe(t *testing.T) {
 		return map[string][]string{"service": {s}, "team": {team}, "priority": {"1 - Critical"}}
 	}
 	wantIncidents(t, got,
-		incident.Incident{ID: "SNOW-INC0009999", Title: "Older", Start: utc("2026-09-30T23:00:00Z"), End: utc("2026-09-30T23:30:00Z"), Labels: all("checkout", "team-a")},
-		incident.Incident{ID: "SNOW-INC0010001", Title: "Checkout errors", Start: utc("2026-10-28T02:50:00Z"), End: utc("2026-10-28T03:40:00Z"), Labels: all("checkout", "team-a")},
-		incident.Incident{ID: "SNOW-INC0010002", Title: "Payments slow", Start: utc("2026-10-29T10:00:00Z"), Labels: all("payments-db", "team-b")},
-		incident.Incident{ID: "SNOW-INC0010004", Title: "Search down", Start: utc("2026-10-30T22:00:00Z"), Labels: all("search", "team-a")})
+		incident.Incident{ID: "SNOW-127.0.0.1-INC0009999", Title: "Older", Start: utc("2026-09-30T23:00:00Z"), End: utc("2026-09-30T23:30:00Z"), Labels: all("checkout", "team-a")},
+		incident.Incident{ID: "SNOW-127.0.0.1-INC0010001", Title: "Checkout errors", Start: utc("2026-10-28T02:50:00Z"), End: utc("2026-10-28T03:40:00Z"), Labels: all("checkout", "team-a")},
+		incident.Incident{ID: "SNOW-127.0.0.1-INC0010002", Title: "Payments slow", Start: utc("2026-10-29T10:00:00Z"), Labels: all("payments-db", "team-b")},
+		incident.Incident{ID: "SNOW-127.0.0.1-INC0010004", Title: "Search down", Start: utc("2026-10-30T22:00:00Z"), Labels: all("search", "team-a")})
 	if !strings.Contains(said, "no incident has the field u_nobody") {
 		t.Errorf("said %q", said)
 	}
@@ -215,7 +217,7 @@ func TestServiceNowRecipeHostileAnswers(t *testing.T) {
 			t.Errorf("%s: title of %d, labels %v", i.ID, len([]rune(i.Title)), i.Labels)
 		}
 	}
-	if want := "SNOW-INC1 SNOW-s2 SNOW-s3 SNOW-s4 SNOW-t3"; strings.Join(ids, " ") != want {
+	if want := "SNOW-127.0.0.1-INC1 SNOW-127.0.0.1-s2 SNOW-127.0.0.1-s3 SNOW-127.0.0.1-s4 SNOW-127.0.0.1-t3"; strings.Join(ids, " ") != want {
 		t.Errorf("ids %v, want %s\n%s", ids, want, said)
 	}
 	for _, want := range []string{"left out 1 incidents whose number another has", "no number or sys_id that reads as one (1)",
@@ -253,6 +255,13 @@ func TestServiceNowRecipeHostileSettings(t *testing.T) {
 		"a SINCE":               {"SINCE=2026-10-01^ORactive=true"},
 		"a day that isn't":      {"SINCE=2026-02-30"},
 		"two lines of query":    {"SERVICENOW_QUERY=a=1\nb=2"},
+		"a new query":           {"SERVICENOW_QUERY=priority=1^NQpriority=2"},
+		"a new query first":     {"SERVICENOW_QUERY=NQpriority=2"},
+		"a sort":                {"SERVICENOW_QUERY=priority=1^ORDERBYnumber"},
+		"a sort downwards":      {"SERVICENOW_QUERY=priority=1^ORDERBYDESCnumber"},
+		"a sort alone":          {"SERVICENOW_QUERY=ORDERBYnumber"},
+		"an OR first":           {"SERVICENOW_QUERY=ORpriority=2"},
+		"a ^ first":             {"SERVICENOW_QUERY=^priority=2"},
 		"a field":               {"SERVICENOW_START_FIELD=a&sysparm_limit=1"},
 		"a label":               {"SERVICENOW_LABELS=a b=c"},
 		"MAX_PAGES":             {"MAX_PAGES=1; reboot"},
@@ -277,10 +286,10 @@ func TestStatuspageRecipe(t *testing.T) {
 	parallel(t)
 	needTools(t)
 	want := []incident.Incident{
-		{ID: "STATUSPAGE-kctbh9vrtdw1", Title: "Checkout errors", Start: utc("2026-10-28T03:01:00Z"), End: utc("2026-10-28T03:40:00Z"),
+		{ID: "STATUSPAGE-p4g31d000000-kctbh9vrtdw1", Title: "Checkout errors", Start: utc("2026-10-28T03:01:00Z"), End: utc("2026-10-28T03:40:00Z"),
 			Labels: map[string][]string{"service": {"checkout", "api"}, "impact": {"major"}}},
 		// No started_at: created_at. Open: no end.
-		{ID: "STATUSPAGE-kctbh9vrtdw3", Title: "Elevated latency", Start: utc("2026-10-29T03:00:00Z"),
+		{ID: "STATUSPAGE-p4g31d000000-kctbh9vrtdw3", Title: "Elevated latency", Start: utc("2026-10-29T03:00:00Z"),
 			Labels: map[string][]string{"impact": {"none"}}},
 	}
 	const said = "statuspage.sh: left out 1 scheduled maintenances\n"
@@ -291,6 +300,10 @@ func TestStatuspageRecipe(t *testing.T) {
 		auth = append(auth, r.Header.Get("Authorization"))
 		switch r.URL.Path {
 		case "/v1/pages/p4g31d000000/incidents":
+			if p := r.URL.Query().Get("page"); p != "" && p != "1" {
+				fmt.Fprint(w, `[]`)
+				return
+			}
 			w.Write(fixture(t, "statuspage-1.json"))
 		case "/api/v2/incidents.json":
 			w.Write(fixture(t, "statuspage-public.json"))
@@ -304,7 +317,8 @@ func TestStatuspageRecipe(t *testing.T) {
 			{"STATUSPAGE_API=" + srv.URL, "STATUSPAGE_PAGE_ID=p4g31d000000", "STATUSPAGE_TOKEN_FILE=" + tokenFile(t, "sp-key")},
 			{"STATUSPAGE_PUBLIC_URL=" + srv.URL + "/"},
 		} {
-			out, got, err := tryRecipe(shell, "statuspage.sh", append(env, "SINCE=2026-10-01", "TZ=Asia/Seoul")...)
+			path, _ := fakeSleep(t)
+			out, got, err := tryRecipe(shell, "statuspage.sh", append(env, "SINCE=2026-10-01", "TZ=Asia/Seoul", path)...)
 			if err != nil || got != said {
 				t.Fatalf("%s, %v: %v, said %q", shell, env, err, got)
 			}
@@ -314,8 +328,12 @@ func TestStatuspageRecipe(t *testing.T) {
 	n := len(shellsToTry())
 	var wantURLs, wantAuth []string
 	for range n {
-		wantURLs = append(wantURLs, "/v1/pages/p4g31d000000/incidents?limit=100", "/api/v2/incidents.json")
-		wantAuth = append(wantAuth, "OAuth sp-key", "")
+		for _, page := range []string{"", "&page=1", "&page=2"} {
+			wantURLs = append(wantURLs, "/v1/pages/p4g31d000000/incidents?limit=100"+page)
+			wantAuth = append(wantAuth, "OAuth sp-key")
+		}
+		wantURLs = append(wantURLs, "/api/v2/incidents.json")
+		wantAuth = append(wantAuth, "")
 	}
 	if !slices.Equal(a.all(), wantURLs) || !slices.Equal(auth, wantAuth) {
 		t.Errorf("asked %v with %q", a.all(), auth)
@@ -370,9 +388,11 @@ func TestStatuspageRecipePages(t *testing.T) {
 		if got := len(loadIncidents(t, out)); got != 205 {
 			t.Errorf("from %d: %d incidents of 205", first, got)
 		}
-		wantSleeps := "7 5 1 1"
+		// Three pages with incidents and the empty one after; numbered from 1,
+		// the first is given twice.
+		wantSleeps := "7 5 1 1 1"
 		if first == 1 {
-			wantSleeps = "7 5 1 1 1"
+			wantSleeps = "7 5 1 1 1 1"
 		}
 		if got := sleeps(t, slept); got != wantSleeps {
 			t.Errorf("from %d: slept %q, want %q", first, got, wantSleeps)
@@ -394,6 +414,11 @@ func TestStatuspageRecipePages(t *testing.T) {
 	} {
 		out, said, err := run(func(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(c.code)
+			// The list that ends, so that what is in it is what is judged.
+			if name == "every one skipped" && r.URL.Query().Get("page") != "" {
+				fmt.Fprint(w, `[]`)
+				return
+			}
 			fmt.Fprint(w, c.body)
 		}, append(c.env, path)...)
 		if err == nil || out != "" || !strings.Contains(said, c.says) || strings.Contains(said, "secret-in-answer") || strings.Contains(said, "sp-key") {
@@ -407,7 +432,7 @@ func TestStatuspageRecipePages(t *testing.T) {
 func TestStatuspageRecipePublicReach(t *testing.T) {
 	parallel(t)
 	needTools(t)
-	body := `{"incidents": ` + statusPage(0, 50) + `}`
+	body := `{"page": {"id": "abc"}, "incidents": ` + statusPage(0, 50) + `}`
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, body) }))
 	defer srv.Close()
 	out, said, err := tryRecipe("sh", "statuspage.sh", "STATUSPAGE_PUBLIC_URL="+srv.URL, "SINCE=2026-10-01")
@@ -457,5 +482,153 @@ func TestStatuspageRecipeHostileSettings(t *testing.T) {
 	tryRecipe("sh", "statuspage.sh", "STATUSPAGE_PUBLIC_URL="+srv.URL+"/a[1-3]")
 	if got := a.all(); len(got) != 1 {
 		t.Errorf("an address with a range: asked %v", got)
+	}
+}
+
+// A password is what its file holds: the spaces it ends in are part of it,
+// and only the line's end is not.
+func TestServiceNowRecipePasswordSpaces(t *testing.T) {
+	parallel(t)
+	needTools(t)
+	for _, shell := range shellsToTry() {
+		var a requestLog
+		srv := serviceNow(t, "Basic "+base64.StdEncoding.EncodeToString([]byte("ana: snow secret  ")), &a)
+		_, said, err := tryRecipe(shell, "servicenow.sh", "SERVICENOW_URL="+srv.URL, "SERVICENOW_USER=ana",
+			"SERVICENOW_PASSWORD_FILE="+tokenFile(t, " snow secret  \r"))
+		if err != nil {
+			t.Errorf("%s: %v, said %q", shell, err, said)
+		}
+	}
+}
+
+// Two instances number their incidents alike: the id says which, so one
+// doesn't overwrite the other in serve. The stand-in is a proxy here, so
+// that the recipe can be given an instance's own name.
+func TestServiceNowRecipeIDsSayTheInstance(t *testing.T) {
+	parallel(t)
+	needTools(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		sys := strings.Repeat("f", 32)
+		fmt.Fprintf(w, `{"result": [{"sys_id": {"value": "a"}, "number": {"value": "INC0010001"}, "opened_at": {"value": "2026-10-28 03:01:00"}},
+			{"sys_id": {"value": %q}, "number": {"value": %q}, "opened_at": {"value": "2026-10-28 04:01:00"}}]}`, sys, strings.Repeat("N", 48))
+	}))
+	defer srv.Close()
+	ids := func(url string) []string {
+		out, said, err := tryRecipe("sh", "servicenow.sh", "SERVICENOW_URL="+url, "SERVICENOW_TOKEN_FILE="+tokenFile(t, "snow-token"),
+			"PLAIN_HTTP=true", "http_proxy="+srv.URL, "no_proxy=", "NO_PROXY=")
+		if err != nil {
+			t.Fatalf("%s: %v, said %q", url, err, said)
+		}
+		var got []string
+		for _, i := range loadIncidents(t, out) {
+			got = append(got, i.ID)
+		}
+		return got
+	}
+	// A number too long to go with the instance's name gives way to the sys_id.
+	sys := strings.Repeat("f", 32)
+	for url, instance := range map[string]string{
+		"http://acme.service-now.com":     "acme",
+		"http://ACME.Service-Now.com:80/": "acme",
+		"http://acmetest.service-now.com": "acmetest",
+		"http://support.example.com":      "support.example.com",
+		"http://support.example.org":      "support.example.org",
+	} {
+		second := strings.Repeat("N", 48)
+		if len("SNOW-"+instance+"-"+second) > 64 {
+			second = sys
+		}
+		want := "SNOW-" + instance + "-INC0010001 SNOW-" + instance + "-" + second
+		if got := strings.Join(ids(url), " "); got != want {
+			t.Errorf("%s: ids %s, want %s", url, got, want)
+		}
+	}
+	// Long names that start alike stay apart, and their ids still fit.
+	a, b := ids("http://"+strings.Repeat("a", 40)+"-one.service-now.com"), ids("http://"+strings.Repeat("a", 40)+"-two.service-now.com")
+	for n := range a {
+		if a[n] == b[n] || len(a[n]) > 64 || len(b[n]) > 64 {
+			t.Errorf("long names: %v and %v", a, b)
+		}
+	}
+}
+
+// One incident still open from long ago is in the public list whatever its
+// age: it doesn't say how far back the 50 most recent reach, and neither
+// does a check that failed.
+func TestStatuspageRecipePublicReachOpen(t *testing.T) {
+	parallel(t)
+	needTools(t)
+	open := `{"id": "old", "name": "n", "status": "investigating", "created_at": "2025-03-01T00:00:00Z"}`
+	postmortem := `{"id": "old", "name": "n", "status": "postmortem", "created_at": "2026-09-01T00:00:00Z", "resolved_at": "2026-09-01T01:00:00Z"}`
+	public := func(recent int, last string) string {
+		return `{"page": {"id": "abc"}, "incidents": ` + strings.TrimSuffix(statusPage(0, recent), "]") + "," + last + "]}"
+	}
+	var body string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, body) }))
+	defer srv.Close()
+	run := func(env ...string) (string, string, error) {
+		return tryRecipe("sh", "statuspage.sh", append([]string{"STATUSPAGE_PUBLIC_URL=" + srv.URL, "SINCE=2026-10-01"}, env...)...)
+	}
+	body = public(49, open)
+	out, said, err := run()
+	if err == nil || out != "" || !strings.Contains(said, "don't reach back to SINCE") {
+		t.Errorf("an open one of 2025: %v, wrote %d bytes, said %q", err, len(out), said)
+	}
+	// One with its postmortem written is resolved.
+	body = public(49, postmortem)
+	if out, said, err = run(); err != nil || len(loadIncidents(t, out)) != 49 {
+		t.Errorf("a postmortem before SINCE: %v, said %q", err, said)
+	}
+	// A jq that fails at the check writes nothing.
+	jq, err := exec.LookPath("jq")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin := t.TempDir()
+	os.WriteFile(filepath.Join(bin, "jq"), []byte("#!/bin/sh\ncase \"$*\" in *'--argjson since'*) exit 5 ;; esac\nexec "+jq+" \"$@\"\n"), 0o755)
+	out, said, err = run("PATH=" + bin + string(os.PathListSeparator) + os.Getenv("PATH"))
+	if err == nil || out != "" {
+		t.Errorf("a failed check: %v, wrote %d bytes, said %q", err, len(out), said)
+	}
+}
+
+// A page of the manage API shorter than asked for isn't taken for the last:
+// only an empty one is.
+func TestStatuspageRecipeShortPages(t *testing.T) {
+	parallel(t)
+	needTools(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		p, _ := strconv.Atoi(r.URL.Query().Get("page"))
+		p = max(p-1, 0)
+		fmt.Fprint(w, statusPage(20*p, min(20, max(45-20*p, 0))))
+	}))
+	defer srv.Close()
+	path, _ := fakeSleep(t)
+	out, said, err := tryRecipe("sh", "statuspage.sh", "STATUSPAGE_API="+srv.URL, "STATUSPAGE_PAGE_ID=abc",
+		"STATUSPAGE_TOKEN_FILE="+tokenFile(t, "sp-key"), path)
+	if err != nil {
+		t.Fatalf("%v, said %q", err, said)
+	}
+	if got := loadIncidents(t, out); len(got) != 45 {
+		t.Errorf("%d incidents of 45", len(got))
+	} else if !strings.HasPrefix(got[0].ID, "STATUSPAGE-abc-i") {
+		t.Errorf("id %s", got[0].ID)
+	}
+}
+
+// The public API's answer says which page it is; with no id that reads as
+// one, nothing is written.
+func TestStatuspageRecipePublicPageID(t *testing.T) {
+	parallel(t)
+	needTools(t)
+	var body string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, body) }))
+	defer srv.Close()
+	for _, page := range []string{``, `"page": {"id": "a/b"},`, `"page": {"id": 7},`, `"page": "secret-in-answer",`, `"page": {"id": "` + strings.Repeat("a", 25) + `"},`} {
+		body = `{` + page + `"incidents": ` + statusPage(0, 1) + `}`
+		out, said, err := tryRecipe("sh", "statuspage.sh", "STATUSPAGE_PUBLIC_URL="+srv.URL)
+		if err == nil || out != "" || !strings.Contains(said, "names no page id") || strings.Contains(said, "secret-in-answer") {
+			t.Errorf("%s: %v, wrote %q, said %q", page, err, out, said)
+		}
 	}
 }

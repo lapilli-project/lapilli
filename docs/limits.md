@@ -163,7 +163,7 @@
   both.
 - Incidents are only what the tool wrote down. A status page often carries
   only what was worth telling customers, and its public API gives the 50 most
-  recent incidents and no more. The ServiceNow and status page recipes were
+  recent incidents (and those still open) and no more. The ServiceNow and status page recipes were
   written from each tool's documentation, not checked against a real account,
   and write no linked alerts.
 
