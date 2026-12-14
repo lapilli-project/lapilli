@@ -46,6 +46,7 @@ en:
   governance: Governance
   maintainers: Maintainers
   font: Heebo, under the SIL Open Font License 1.1
+  icons: Icons from Lucide, under the ISC License
   copy: Copy
   copied: Copied
   theme: Dark theme
@@ -100,6 +101,7 @@ es:
   governance: Gobernanza
   maintainers: Mantenedores
   font: Heebo, bajo la SIL Open Font License 1.1
+  icons: Iconos de Lucide, bajo la licencia ISC
   copy: Copiar
   copied: Copiado
   theme: Tema oscuro
@@ -154,6 +156,7 @@ ja:
   governance: ガバナンス
   maintainers: メンテナー
   font: Heebo フォント (SIL Open Font License 1.1)
+  icons: アイコンは Lucide (ISC ライセンス)
   copy: コピー
   copied: コピーしました
   theme: ダークテーマ
@@ -208,6 +211,7 @@ ko:
   governance: 거버넌스
   maintainers: 메인테이너
   font: Heebo 글꼴, SIL Open Font License 1.1
+  icons: 아이콘은 Lucide, ISC 라이선스
   copy: 복사
   copied: 복사했어요
   theme: 어두운 테마
