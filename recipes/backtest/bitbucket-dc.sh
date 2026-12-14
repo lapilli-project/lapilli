@@ -48,6 +48,12 @@
 # STATUS_URL, or else the pull request's page. A repository admin lists the
 # key in that check: the recipe never sets it.
 #
+# The build status is no boundary against anyone who can read the
+# repository: posting one takes only that, and its key is public, so they can
+# post SUCCESSFUL over the recipe's FAILED. A reviewer must read the comment.
+# A status the server refuses, pending or final, fails the job whatever
+# FAIL_ON_ERROR says.
+#
 # Through lapilli serve (LAPILLI_SERVE, see lib.sh), a plain token,
 # LAPILLI_SERVE_TOKEN_FILE: Bitbucket Data Center gives no ID token.
 #
@@ -109,6 +115,9 @@ host_api=$base_url/rest/api/latest
 repo_api=$host_api/projects/$BITBUCKET_DC_PROJECT/repos/$BITBUCKET_DC_REPO
 pr_api=$repo_api/pull-requests/${PR:-}
 status_link=
+# A status refused fails the job (lib.sh): without it the gate isn't this
+# job's.
+status_required=yes
 
 host_auth() {
   printf 'Authorization: Bearer %s\nAccept: application/json\n' "$(cat "$BITBUCKET_DC_TOKEN_FILE")"

@@ -78,6 +78,9 @@ type dcHost struct {
 	stale int
 	// noDefault refuses the default branch.
 	noDefault bool
+	// refuse is a build state the server takes no status of, as when
+	// another account's is under the key.
+	refuse string
 	// pending is called, h.mu held, as an INPROGRESS status is taken.
 	pending func()
 }
@@ -197,6 +200,10 @@ func (h *dcHost) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if st.Key == "" || st.Parent != st.Key || st.URL == "" || len(st.URL) > 450 || len(st.Key) > 255 || !strings.HasPrefix(st.Ref, "refs/") ||
 			!slices.Contains([]string{"INPROGRESS", "SUCCESSFUL", "FAILED"}, st.State) {
 			h.t.Errorf("a build status the description wouldn't take: %+v", st)
+		}
+		if st.State == h.refuse {
+			http.Error(w, "not yours", http.StatusUnauthorized)
+			return
 		}
 		h.statuses = append(h.statuses, st)
 		if st.State == "INPROGRESS" && h.pending != nil {
@@ -400,12 +407,47 @@ func TestBacktestRecipeBitbucketDCStatus(t *testing.T) {
 	_, before := h.lastStatus()
 	h.set(func(h *dcHost) { h.noDefault = true })
 	out, err = rr.run(settings, args...)
-	if err != nil || !strings.Contains(out, "didn't say the repository's default branch") {
+	if err == nil || !strings.Contains(out, "didn't say the repository's default branch") {
 		t.Errorf("no default branch: %v\n%s", err, out)
 	}
 	if _, n := h.lastStatus(); n != before {
 		t.Errorf("no default branch: a status set")
 	}
+}
+
+// A status that is the gate, refused: the job fails, pending or final,
+// without FAIL_ON_ERROR, as on these hosts another may hold the key or the
+// account's vote; the comment is posted all the same.
+func TestBacktestRecipeCodeHostStatusRefused(t *testing.T) {
+	parallel(t)
+	needRecipeTools(t)
+	prom := promStandIn(t)
+	args := []string{"--prometheus", prom.URL}
+	for _, state := range []string{"INPROGRESS", "SUCCESSFUL"} {
+		h, rr, _, _, _ := dcRun(t)
+		h.set(func(h *dcHost) { h.refuse = state })
+		out, err := rr.run([]string{"PATHS=alerts", "STATUS=true"}, args...)
+		if err == nil || !strings.Contains(out, "didn't take the status") || !strings.Contains(out, "commented on pull request 7") {
+			t.Errorf("%s refused: %v\n%s", state, err, out)
+		}
+		// Refused pending, the end is no success.
+		if st, _ := h.lastStatus(); state == "INPROGRESS" && st.State != "FAILED" {
+			t.Errorf("pending refused: %+v", st)
+		}
+		// Without STATUS there is no gate to fail on.
+		if out, err := rr.run([]string{"PATHS=alerts"}, args...); err != nil {
+			t.Errorf("no STATUS: %v\n%s", err, out)
+		}
+	}
+	h, rr, _, head := gerritRun(t)
+	settings := []string{"PATHS=alerts", "STATUS=true", "GERRIT_LABEL=" + gerritLabel}
+	h.set(func(h *gerritHost) { h.votes[head], h.noDelete = 1, true })
+	out, err := rr.run(settings, args...)
+	h.set(func(h *gerritHost) {
+		if err == nil || !strings.Contains(out, "didn't take back the vote") || h.votes[head] != -1 {
+			t.Errorf("pending refused: %v, votes %v\n%s", err, h.votes, out)
+		}
+	})
 }
 
 // The pull request's head: the latest commit, read when the job runs, or
@@ -490,6 +532,8 @@ type gerritHost struct {
 	noPrefix bool
 	deleted  []string
 	busy     int
+	// noDelete refuses to take a vote back.
+	noDelete bool
 }
 
 const (
@@ -579,6 +623,10 @@ func (h *gerritHost) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		sha := strings.TrimSuffix(strings.TrimPrefix(path, change+"/revisions/"), "/reviewers/self/votes/"+gerritLabel+"/delete")
 		if sha != h.current {
 			http.Error(w, "only the current revision", http.StatusConflict)
+			return
+		}
+		if h.noDelete {
+			http.Error(w, "forbidden", http.StatusForbidden)
 			return
 		}
 		h.deleted = append(h.deleted, sha)
@@ -740,7 +788,7 @@ func TestBacktestRecipeGerritVote(t *testing.T) {
 	// An account that may not vote: said, no vote.
 	h.set(func(h *gerritHost) { h.status, h.mayVote = "NEW", []string{" 0", "+1"} })
 	out, err = rr.run(settings, args...)
-	if err != nil || !strings.Contains(out, "may not vote -1 and +1") || vote(two) != 0 {
+	if err == nil || !strings.Contains(out, "may not vote -1 and +1") || vote(two) != 0 {
 		t.Errorf("may not vote: %v, %d\n%s", err, vote(two), out)
 	}
 }

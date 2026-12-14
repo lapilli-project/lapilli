@@ -29,7 +29,8 @@
 # label: +1 when the job ends well, -1 when it doesn't, its vote taken back
 # while it runs. A submit requirement holds a change to it (README); the
 # recipe sets up neither the label nor the requirement. A change MERGED or
-# ABANDONED gets the report and no vote.
+# ABANDONED gets the report and no vote. A vote Gerrit refuses, pending or
+# final, fails the job whatever FAIL_ON_ERROR says.
 #
 # Through lapilli serve (LAPILLI_SERVE, see lib.sh), a plain token,
 # LAPILLI_SERVE_TOKEN_FILE: Gerrit gives no ID token.
@@ -82,6 +83,9 @@ host_api=$base_url/a
 # The change's id in a URL, PROJECT~NUMBER, the project's / written %2F.
 change_path=changes/$(printf '%s' "$GERRIT_PROJECT" | sed 's|/|%2F|g')~${PR:-}
 status_link=
+# A status refused fails the job (lib.sh): without it the gate isn't this
+# job's.
+status_required=yes
 # A message's limit in Gerrit (change.commentSizeLimit, 16 KiB) isn't said of
 # a review's message, so it is held to 16,000 bytes; and it can't be edited.
 comment_max=16000

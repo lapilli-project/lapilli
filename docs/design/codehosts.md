@@ -183,6 +183,17 @@ With `STATUS=true`, a build status on the commit:
 - `ref`: `fromRef.id`, which the description holds to `^refs\/.*`.
 - `name` the status's name; `description` `lib.sh`'s text, 140 characters.
 
+**As built, after review: no boundary.** Posting a build status needs only
+REPO_READ, and the key and parent are fixed and public, so anyone who can
+read the repository, the pull request's author included, can post
+`SUCCESSFUL` over the recipe's `FAILED`, or, on a server where only a
+status's creator may write over it, post first so that the recipe's is
+refused. The check can't be made to hold against them from a recipe: the
+docs say so, and a reviewer must read the comment. What the recipe does do:
+a status refused, pending or final, fails the job whatever `FAIL_ON_ERROR`
+says (`status_required`, set by `bitbucket-dc.sh` and `gerrit.sh` alone), so
+that it isn't only a line in a log.
+
 **What stops a merge** is the *required builds* merge check: a repository
 admin lists build parent keys for target branches, and "Any pull request
 with a target branch that matches this setting will need to have

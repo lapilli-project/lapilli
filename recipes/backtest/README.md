@@ -628,6 +628,13 @@ command -p rm -f "$BITBUCKET_DC_TOKEN_FILE"
   other than the default, `lapilli-backtest (into BRANCH)`). To stop a
   merge, a repository admin lists that key in the *Required builds* merge
   check: the recipe sets no check.
+- **That check is no boundary against anyone who can read the repository**,
+  the pull request's author included: posting a build status takes only
+  that, and the key is public, so they can post `SUCCESSFUL` over the
+  recipe's `FAILED`, or, on a server where only a status's first poster may
+  write over it, post it first. A reviewer must read the comment. A status
+  the server refuses, pending or final, fails the job whatever
+  `FAIL_ON_ERROR` says.
 - A Jenkins job that builds through Bitbucket Branch Source also sends a
   build status of its own; the recipe's is under a key of its own.
 
@@ -666,7 +673,8 @@ command -p rm -f "$GERRIT_TOKEN_FILE"
 - **The vote** (`STATUS=true` with `GERRIT_LABEL`) is -1 when the job ends
   badly, +1 when it ends well, and taken back while it runs. `Code-Review`
   and `Verified` are refused: a label of its own, one for each `KEY`. A
-  `MERGED` or `ABANDONED` change gets the report and no vote.
+  `MERGED` or `ABANDONED` change gets the report and no vote. A vote Gerrit
+  refuses, pending or final, fails the job whatever `FAIL_ON_ERROR` says.
 - With Gerrit Trigger or Zuul voting themselves, the job's own exit is a
   gate already; the label is for where that isn't the vote a submit
   requirement holds to.

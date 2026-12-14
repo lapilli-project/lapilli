@@ -25,7 +25,9 @@
 # and may set comment_max, the most bytes of a comment it takes (default
 # 65000), and host_edits=no, for a host that edits no comment, whose
 # edit_comment posts a new message instead, or, setting posted_none, none
-# and says why. It may set status_commit, the pull request's head commit as its CI
+# and says why; and status_required=yes, for a host whose status or vote
+# anyone else's can stand in the way of, so that a pending or final one
+# refused fails the job whatever FAIL_ON_ERROR says. It may set status_commit, the pull request's head commit as its CI
 # says, and status_link, the job's page, for STATUS; and ci_branch, the
 # branch the pull request goes into as its CI says, ci_head, the pull
 # request's head commit as it says, and ci_merge, the commit its CI says
@@ -782,6 +784,7 @@ if [ -n "${ci_default:-}" ] && [ -n "${ci_into:-}" ] && [ "$ci_into" != "$ci_def
   esac
 fi
 status_url=
+status_refused=
 if [ -n "$status_on" ]; then
   if [ -n "${STATUS_SHA:-}" ] && ! full_hash "$STATUS_SHA"; then
     say "STATUS_SHA $STATUS_SHA: want the commit's full hash, in lowercase hex"
@@ -3331,7 +3334,12 @@ main() {
       why="backtested: $(summary changed) changed, $(summary added) added, $(summary removed) taken away"
     fi
   fi
-  if ! status "$rc" "$why" && [ -n "$strict" ]; then
+  # A host whose status is the gate (status_required): the pending one
+  # refused, the end is no success.
+  if [ "$rc" = 0 ] && [ -n "${status_required:-}" ] && [ -n "$status_refused" ]; then
+    rc=1 why="the pending status was refused: the job's log says why"
+  fi
+  if ! status "$rc" "$why" && [ -n "$strict${status_required:-}" ]; then
     rc=1
   fi
   exit "$rc"
@@ -3403,6 +3411,7 @@ status_start() {
   if post_status pending "the backtest is running"; then
     say "set the commit status $status_context on $status_sha: pending, until the backtest ends"
   else
+    status_refused=1
     say "the commit status $status_context couldn't be set pending on $status_sha: the job's end sets it all the same"
   fi
 }

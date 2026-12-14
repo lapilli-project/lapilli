@@ -494,6 +494,11 @@ vote counts where the project's owner adds a submit requirement on the
 label ([the recipes' README](../recipes/backtest/README.md#gerrit) has
 it).
 
+On Bitbucket Data Center the status is no gate against anyone who can read
+the repository: posting one takes only that, under a key everyone knows, so a
+reviewer must read the comment. There and on Gerrit, a status or vote the
+server refuses fails the job whatever `FAIL_ON_ERROR` says.
+
 ### A merge queue
 
 GitHub's merge queue checks each pull request it holds on a commit of its
