@@ -101,12 +101,31 @@
 #                            a repository's PATHS, LOKI_PATHS, EXPECT or
 #                            ALERTMANAGER_CONFIG, and set them no status
 #   ONCE                     true: one round, then exit
+#   HOOKS_URL                the doorbell's wakes (lapilli hooks), http or
+#                            https, a host and a port, no path, query or
+#                            credentials, such as http://lapilli-backtest-
+#                            wakes.monitoring.svc:8086. Without it nothing is
+#                            asked; with it, between rounds, the watch asks
+#                            HOOKS_URL/wakes every 2 seconds and lists the
+#                            repositories it names, each once in 10 seconds
+#                            at most, and not while paused; the rounds go on
+#                            every POLL
 #   STATUS_URL               the statuses' link, https
 #   SERVE_WAIT, SERVE_POLL   as the backtest script reads them (its lib.sh)
 #
+# What /wakes answers is untrusted: 64 KiB at most, only a 200, each line
+# compared byte for byte with the ids this watch keeps ($work/eI/id) and
+# never evaluated, put in a command, a URL or a log line (an id already
+# watched, as the log names a repository, aside); a line that is no id of
+# an entry, is longer than 64 bytes, or lacks its line feed is dropped and
+# counted.
+#
 # For tests alone: WATCH_POLL_MIN (the least POLL, default 30), ROUNDS
 # (stop listing after so many rounds), WATCH_SH (the shell the backtest
-# script runs with, default /bin/sh).
+# script runs with, default /bin/sh), WATCH_WAKE_EVERY (seconds between
+# asks, 0 to 2, default 2; 0 asks in each pass of the loop) and
+# WATCH_WAKE_ASKS (stop after so many asks, once the rounds' own stop is
+# reached too).
 #
 # Tokens are read from files and given to curl on stdin, and to git by a
 # credential helper that reads the file, never on a command line or in a
@@ -220,6 +239,31 @@ only_rules=$(yes_no ONLY_RULES "${ONLY_RULES:-false}")
 once=$(yes_no ONCE "${ONCE:-false}")
 rounds_most=${ROUNDS:-}
 [ -z "$rounds_most" ] || number_in ROUNDS "$rounds_most" 1 1000000
+# The doorbell's wakes: nothing secret goes to it (no token is sent), so
+# plain http is allowed, as it is for LAPILLI_SERVE.
+hooks_url=${HOOKS_URL:-}
+wake_every=${WATCH_WAKE_EVERY:-2}
+number_in WATCH_WAKE_EVERY "$wake_every" 0 2
+wake_asks_most=${WATCH_WAKE_ASKS:-}
+[ -z "$wake_asks_most" ] || number_in WATCH_WAKE_ASKS "$wake_asks_most" 1 1000000
+wake_noproxy=
+if [ -n "$hooks_url" ]; then
+  case $hooks_url in
+    https://*) hooks_rest=${hooks_url#https://} wake_proto='=https' ;;
+    http://*) hooks_rest=${hooks_url#http://} wake_proto='=http' wake_noproxy=1 ;;
+    *) die "HOOKS_URL: want an http or https URL" ;;
+  esac
+  case $hooks_rest in
+    '' | :* | *[!]A-Za-z0-9.:_[-]*) die "HOOKS_URL: want a host and a port, with no path, query or credentials" ;;
+    *:*) ;;
+    *) die "HOOKS_URL: want a host and a port, with no path, query or credentials" ;;
+  esac
+  hooks_port=${hooks_rest##*:}
+  case $hooks_port in '' | *[!0-9]* | ??????*) die "HOOKS_URL: want a port from 1 to 65535" ;; esac
+  { [ "$hooks_port" -ge 1 ] && [ "$hooks_port" -le 65535 ]; } || die "HOOKS_URL: want a port from 1 to 65535"
+else
+  [ -z "$wake_asks_most" ] || die "WATCH_WAKE_ASKS: there is no HOOKS_URL"
+fi
 [ -z "${STATUS_URL:-}" ] || safe_url "$STATUS_URL" || die "STATUS_URL $STATUS_URL: want an https URL, or http to this machine"
 branches=${BRANCHES:-}
 case $branches in *[!A-Za-z0-9._/\ -]*) die "BRANCHES: want branch names, space-separated" ;; esac
@@ -301,6 +345,7 @@ while [ "$i" -lt "$entries" ]; do
     mkdir -p "$e/state"
     printf '%s\n' "$identity" >"$e/identity"
   fi
+  rm -f "$e/woken" "$e/listed"
   # The settings the backtest script reads, a line each.
   : >"$e/env"
   for k in $config_flags $config_strings; do
@@ -312,6 +357,15 @@ while [ "$i" -lt "$entries" ]; do
   # a required status passes nothing that wasn't judged.
   [ -n "$(field "$i" FAIL_ON_ERROR)" ] || printf 'FAIL_ON_ERROR=true\n' >>"$e/env"
   [ -n "$(field "$i" PATHS)" ] || die "WATCH_CONFIG: repository $((i + 1)): PATHS: say where the rules are"
+  i=$((i + 1))
+done
+
+# The ids as the watch keeps them, a line each in the order of the entries:
+# what the doorbell's wakes are compared with.
+: >"$work/ids"
+i=0
+while [ "$i" -lt "$entries" ]; do
+  cat "$work/e$i/id" >>"$work/ids"
   i=$((i + 1))
 done
 
@@ -1136,6 +1190,99 @@ finish() {
 trap finish EXIT
 trap 'stopping=1' INT TERM HUP
 
+# The doorbell's wakes. wake_ask asks HOOKS_URL/wakes and, of a 200, marks
+# each entry whose id it names, in $e/woken; wake_listed lists and reconciles
+# a marked entry alone, once 10 seconds have passed since it was last listed
+# (by a round or a wake): a wake within them waits, and is not dropped.
+asks=0
+next_ask=0
+wake_ok=1
+wake_dropped=0
+wake_said=0
+wake_say_at=0
+wake_answer=$work/wake.answer
+# wake_say_dropped: the lines of an answer that were no id of an entry,
+# counted, said when the count changed and not oftener than each minute.
+wake_say_dropped() { # [FORCE]: given, said even within the minute
+  [ "$wake_dropped" -gt "$wake_said" ] || return 0
+  if [ -n "${1:-}" ] || [ "$(now)" -ge "$wake_say_at" ]; then
+    say "the doorbell's answers held $((wake_dropped - wake_said)) line(s) that are no repository's id here: dropped"
+    wake_said=$wake_dropped
+    wake_say_at=$(($(now) + 60))
+  fi
+}
+# wake_take: the answer in $wake_answer (a 200 of 64 KiB at most) read as
+# ids, one a line. A line is compared byte for byte, as a pattern given
+# with -F -x, and is no more than that. Fails when the answer has a NUL.
+wake_take() {
+  [ "$(tr -d '\000' <"$wake_answer" | wc -c | tr -d ' ')" = "$(wc -c <"$wake_answer" | tr -d ' ')" ] || return 1
+  # A last line with no line feed may be an id cut short: it is no wake.
+  if [ -n "$(tail -c 1 "$wake_answer")" ]; then
+    sed '$d' "$wake_answer" >"$work/wake.lines"
+  else
+    cp "$wake_answer" "$work/wake.lines"
+  fi
+  total=$(wc -l <"$work/wake.lines" | tr -d ' ')
+  LC_ALL=C awk 'length($0) >= 1 && length($0) <= 64' "$work/wake.lines" | head -n 200 >"$work/wake.ok"
+  matched=0
+  if [ -s "$work/wake.ok" ]; then
+    LC_ALL=C grep -nxF -f "$work/wake.ok" "$work/ids" >"$work/wake.hit" || :
+    matched=$(LC_ALL=C grep -cxF -f "$work/ids" "$work/wake.ok" || :)
+    while IFS=: read -r n _; do
+      case $n in '' | *[!0-9]*) continue ;; esac
+      [ "$n" -ge 1 ] && [ "$n" -le "$entries" ] || continue
+      : >"$work/e$((n - 1))/woken"
+    done <"$work/wake.hit"
+  fi
+  wake_dropped=$((wake_dropped + total - matched))
+  wake_say_dropped
+}
+wake_ask() {
+  asks=$((asks + 1))
+  next_ask=$(($(now) + wake_every))
+  rm -f "$work/wake.failed"
+  : >"$work/wake.headers"
+  wcode=failed
+  if { { curl -q -sS --max-time 5 --max-filesize 65536 --proto "$wake_proto" ${wake_noproxy:+--noproxy '*'} -D "$work/wake.headers" -o - "$hooks_url/wakes" ||
+    echo "$?" >"$work/wake.failed"; } | capped 65536 "$wake_answer" && [ ! -e "$work/wake.failed" ]; }; then
+    wcode=$(sed -n 's/^HTTP\/[0-9.]* \([0-9][0-9][0-9]\).*/\1/p' "$work/wake.headers" | tail -n 1)
+    wcode=${wcode:-failed}
+  fi
+  if [ "$wcode" = 200 ] && wake_take; then
+    if [ -z "$wake_ok" ]; then
+      say "the doorbell answers again"
+      wake_ok=1
+    fi
+  elif [ -n "$wake_ok" ]; then
+    say "the doorbell's wakes were not taken ($wcode): the rounds go on every POLL"
+    wake_ok=
+  fi
+}
+wake_listed() {
+  j=0
+  while [ "$j" -lt "$entries" ]; do
+    e=$work/e$j
+    if [ -f "$e/woken" ] && ! paused; then
+      since=$(cat "$e/listed" 2>/dev/null || echo 0)
+      case $since in '' | *[!0-9]*) since=0 ;; esac
+      if [ "$(now)" -ge "$((since + 10))" ]; then
+        rm -f "$e/woken"
+        printf '%s\n' "$(now)" >"$e/listed"
+        rid=$(cat "$e/id")
+        say "repository $rid: woken by the doorbell"
+        if ! watch_token; then
+          failed=1
+        elif list "$j"; then
+          reconcile "$j"
+        else
+          failed=1
+        fi
+      fi
+    fi
+    j=$((j + 1))
+  done
+}
+
 round=0
 next_list=0
 while :; do
@@ -1144,16 +1291,18 @@ while :; do
     say "stopping"
     break
   fi
-  last=
-  [ -z "$once" ] || [ "$round" -lt 1 ] || last=1
-  [ -z "$rounds_most" ] || [ "$round" -lt "$rounds_most" ] || last=1
-  if [ -z "$last" ] && [ "$(now)" -ge "$next_list" ]; then
+  nolist=
+  [ -z "$once" ] || [ "$round" -lt 1 ] || nolist=1
+  [ -z "$rounds_most" ] || [ "$round" -lt "$rounds_most" ] || nolist=1
+  if [ -z "$nolist" ] && [ "$(now)" -ge "$next_list" ]; then
     next_list=$(($(now) + poll))
     round=$((round + 1))
     j=0
     while [ "$j" -lt "$entries" ]; do
       if ! paused; then
         rid=$(cat "$work/e$j/id")
+        printf '%s\n' "$(now)" >"$work/e$j/listed"
+        rm -f "$work/e$j/woken"
         if ! watch_token; then
           failed=1
         elif list "$j"; then
@@ -1164,14 +1313,29 @@ while :; do
       fi
       j=$((j + 1))
     done
-    [ -z "$once" ] || last=1
-    [ -z "$rounds_most" ] || [ "$round" -lt "$rounds_most" ] || last=1
+    [ -z "$once" ] || nolist=1
+    [ -z "$rounds_most" ] || [ "$round" -lt "$rounds_most" ] || nolist=1
+  fi
+  if [ -n "$hooks_url" ] && [ -z "$stopping" ]; then
+    if [ -z "$wake_asks_most" ] || [ "$asks" -lt "$wake_asks_most" ]; then
+      [ "$(now)" -lt "$next_ask" ] || wake_ask
+    fi
+    wake_listed
   fi
   fill
+  last=
+  if [ -n "$once$rounds_most$wake_asks_most" ]; then
+    last=1
+    [ -z "$once$rounds_most" ] || [ -n "$nolist" ] || last=
+    [ -z "$wake_asks_most" ] || [ "$asks" -ge "$wake_asks_most" ] || last=
+  fi
   [ -z "$last" ] || [ -n "$running" ] || break
+  # With no wait between asks (for tests), a pass asks again at once.
+  if [ -n "$hooks_url" ] && [ "$wake_every" = 0 ] && [ -z "$last" ] && { [ -z "$wake_asks_most" ] || [ "$asks" -lt "$wake_asks_most" ]; }; then continue; fi
   sleep 1 &
   wait $! 2>/dev/null || :
 done
+wake_say_dropped 1
 # Asked to stop, each run is sent TERM, so that it cancels its backtest and
 # says on its status that it ended, and is waited for.
 if [ -n "$stopping" ]; then
