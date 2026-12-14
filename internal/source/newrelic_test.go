@@ -104,45 +104,45 @@ func TestNerdGraphWindows(t *testing.T) {
 
 func TestNerdGraphBounds(t *testing.T) {
 	c := nrCond(t, "SELECT average(duration) FROM Transaction FACET host")
-	ask := func(s *alarmtest.NewRelic, change func(*NerdGraph)) (replay.NRQLAnswer, error, []time.Duration) {
+	ask := func(s *alarmtest.NewRelic, change func(*NerdGraph)) (replay.NRQLAnswer, []time.Duration, error) {
 		n, _, waits := nrClient(t, s)
 		if change != nil {
 			change(n)
 		}
 		a, err := n.Windows(context.Background(), c, nrSince, nrSince.Add(6*time.Hour))
-		return a, err, *waits
+		return a, *waits, err
 	}
 	// 429 is waited out, as Retry-After says, else doubling.
-	a, err, waits := ask(&alarmtest.NewRelic{Data: madeHosts(), Refuse429: 2}, nil)
+	a, waits, err := ask(&alarmtest.NewRelic{Data: madeHosts(), Refuse429: 2}, nil)
 	if err != nil || len(a.Signals) != 2 || !slices.Equal(waits, []time.Duration{5 * time.Second, 10 * time.Second}) {
 		t.Errorf("429: %v %v", err, waits)
 	}
-	_, err, waits = ask(&alarmtest.NewRelic{Data: madeHosts(), Refuse429: 1, RetryAfter: "600"}, nil)
+	_, waits, err = ask(&alarmtest.NewRelic{Data: madeHosts(), Refuse429: 1, RetryAfter: "600"}, nil)
 	if err != nil || !slices.Equal(waits, []time.Duration{120 * time.Second}) {
 		t.Errorf("Retry-After: %v %v", err, waits)
 	}
-	if _, err, waits = ask(&alarmtest.NewRelic{Data: madeHosts(), Refuse429: 100}, nil); err == nil || len(waits) != 5 || !strings.Contains(err.Error(), "429") {
+	if _, waits, err = ask(&alarmtest.NewRelic{Data: madeHosts(), Refuse429: 100}, nil); err == nil || len(waits) != 5 || !strings.Contains(err.Error(), "429") {
 		t.Errorf("429 for ever: %v %v", err, waits)
 	}
 	// An answer too large is asked in halves; still too large, refused.
 	s := &alarmtest.NewRelic{Data: madeHosts(), TooLarge: 100}
-	if a, err, _ = ask(s, nil); err != nil || len(a.Signals[0].Windows) != 360 {
+	if a, _, err = ask(s, nil); err != nil || len(a.Signals[0].Windows) != 360 {
 		t.Errorf("halves: %v", err)
 	}
 	var refused *replay.QueryRefused
-	if _, err, _ = ask(&alarmtest.NewRelic{Data: madeHosts(), TooLarge: 10}, nil); !errors.As(err, &refused) || !strings.Contains(err.Error(), "over 16 MiB") {
+	if _, _, err = ask(&alarmtest.NewRelic{Data: madeHosts(), TooLarge: 10}, nil); !errors.As(err, &refused) || !strings.Contains(err.Error(), "over 16 MiB") {
 		t.Errorf("too large: %v", err)
 	}
-	if _, err, _ = ask(&alarmtest.NewRelic{Data: madeHosts()}, func(n *NerdGraph) { n.MaxSamples = 100 }); !errors.As(err, &refused) {
+	if _, _, err = ask(&alarmtest.NewRelic{Data: madeHosts()}, func(n *NerdGraph) { n.MaxSamples = 100 }); !errors.As(err, &refused) {
 		t.Errorf("max samples: %v", err)
 	}
-	if _, err, _ = ask(&alarmtest.NewRelic{Data: madeHosts(), Error: "NRQL says\x1b[2J no"}, nil); err == nil || !strings.Contains(err.Error(), "New Relic says: NRQL says[2J no") {
+	if _, _, err = ask(&alarmtest.NewRelic{Data: madeHosts(), Error: "NRQL says\x1b[2J no"}, nil); err == nil || !strings.Contains(err.Error(), "New Relic says: NRQL says[2J no") {
 		t.Errorf("errors: %q", err)
 	}
-	if _, err, _ = ask(&alarmtest.NewRelic{Data: map[string][]alarmtest.NewRelicSignal{"Transaction": {{Facet: []any{"a", "b"}, At: madeHosts()["Transaction"][0].At}}}}, nil); err == nil {
+	if _, _, err = ask(&alarmtest.NewRelic{Data: map[string][]alarmtest.NewRelicSignal{"Transaction": {{Facet: []any{"a", "b"}, At: madeHosts()["Transaction"][0].At}}}}, nil); err == nil {
 		t.Error("a facet of another shape")
 	}
-	if _, err, _ = ask(&alarmtest.NewRelic{Data: map[string][]alarmtest.NewRelicSignal{"Transaction": {{Facet: "a", At: func(time.Time) (any, int) { return "high", 1 }}}}}, nil); err == nil {
+	if _, _, err = ask(&alarmtest.NewRelic{Data: map[string][]alarmtest.NewRelicSignal{"Transaction": {{Facet: "a", At: func(time.Time) (any, int) { return "high", 1 }}}}}, nil); err == nil {
 		t.Error("a value that isn't a number")
 	}
 }
