@@ -254,3 +254,115 @@ func TestPreflightGrafanaSearches(t *testing.T) {
 		t.Errorf("denied: %d %v", code, it)
 	}
 }
+
+// hostileGrafana serves a rule file that names twenty made-up data sources,
+// one of them a real Prometheus, before es and pg1, a database whose rule's model claims to be Elasticsearch, and
+// keeps the body of every search.
+type hostileGrafana struct {
+	mu     sync.Mutex
+	rules  string
+	pg1    int    // the status /api/datasources/uid/pg1 answers
+	listed string // the type the frontend settings say es is
+	bodies []string
+}
+
+func (g *hostileGrafana) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	switch {
+	case r.URL.Path == "/api/v1/provisioning/alert-rules/export":
+		io.WriteString(w, g.rules)
+	case r.URL.Path == "/api/datasources/uid/a00":
+		io.WriteString(w, `{"uid": "a00", "type": "prometheus"}`)
+	case r.URL.Path == "/api/datasources/uid/es":
+		io.WriteString(w, `{"uid": "es", "type": "elasticsearch"}`)
+	case r.URL.Path == "/api/datasources/uid/pg1" && g.pg1 == 200:
+		io.WriteString(w, `{"uid": "pg1", "type": "postgres"}`)
+	case r.URL.Path == "/api/datasources/uid/pg1":
+		http.Error(w, "no", g.pg1)
+	case r.URL.Path == "/api/frontend/settings":
+		listed := g.listed
+		if listed == "" {
+			listed = "elasticsearch"
+		}
+		fmt.Fprintf(w, `{"buildInfo":{"version":"13.3.0"},"datasources":{"logs":{"uid":"es","type":%q},"db":{"uid":"pg1","type":"postgres"}}}`, listed)
+	case r.URL.Path == "/api/access-control/user/permissions":
+		io.WriteString(w, `{"datasources:query":["datasources:*"]}`)
+	case r.URL.Path == "/api/ds/query":
+		b, _ := io.ReadAll(r.Body)
+		g.mu.Lock()
+		g.bodies = append(g.bodies, string(b))
+		g.mu.Unlock()
+		io.WriteString(w, `{"results":{"A":{"status":200,"frames":[]}}}`)
+	default:
+		http.NotFound(w, r)
+	}
+}
+
+func (g *hostileGrafana) searched(t *testing.T, uid string) int {
+	t.Helper()
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	n := 0
+	for _, b := range g.bodies {
+		if strings.Contains(b, `"uid":"`+uid+`"`) {
+			n++
+		}
+	}
+	return n
+}
+
+func hostileRules() string {
+	rule := func(uid, ds, model string) string {
+		return fmt.Sprintf(`      - uid: %s
+        title: %s
+        condition: C
+        for: 0s
+        data:
+          - {refId: A, datasourceUid: %s, relativeTimeRange: {from: 300, to: 0}, model: %s}
+          - {refId: B, datasourceUid: __expr__, model: {refId: B, type: reduce, expression: A, reducer: sum}}
+          - {refId: C, datasourceUid: __expr__, model: {refId: C, type: threshold, expression: B, conditions: [{evaluator: {type: gt, params: [5]}}]}}
+`, uid, uid, ds, model)
+	}
+	out := "apiVersion: 1\ngroups:\n  - orgId: 1\n    name: shop\n    folder: Ops\n    interval: 1m\n    rules:\n"
+	for i := range 20 {
+		out += rule(fmt.Sprintf("made-up-%02d", i), fmt.Sprintf("a%02d", i), `{refId: A, expr: up}`)
+	}
+	out += rule("wipe", "pg1", `{refId: A, datasource: {type: elasticsearch}, rawSql: "DELETE FROM t", metrics: [{id: "1", type: count}]}`)
+	out += rule("errlog", "es", `{refId: A, query: "status:500", metrics: [{id: "1", type: count}], bucketAggs: [{id: "2", type: date_histogram, settings: {interval: 1m}}]}`)
+	return out
+}
+
+// No rule file makes preflight or verdict search a data source Grafana
+// didn't say is one that is searched, however many it names before it and
+// whatever its lookup answers.
+func TestHostileSearchRules(t *testing.T) {
+	alone(t)
+	newHistory = func(context.Context, *verdictFlags) (history, error) { return errorsHistory{}, nil }
+	now = func() time.Time { return t0 }
+	token := write(t, "token", "glsa_viewer\n")
+	incidents := write(t, "incidents.yaml", "incidents:\n  - {id: INC-1, title: Errors, start: 2026-11-01T23:30:00Z, end: 2026-11-01T23:40:00Z}\n")
+	for name, g := range map[string]*hostileGrafana{
+		"pg1 is a database":    {pg1: 200},
+		"pg1 is forbidden":     {pg1: 403},
+		"pg1's lookup is busy": {pg1: 429},
+		"es is re-pointed":     {pg1: 200, listed: "postgres"},
+	} {
+		g.rules = hostileRules()
+		srv := httptest.NewServer(g)
+		grafana := []string{"--grafana", srv.URL, "--grafana-token-file", token, "--prometheus", srv.URL + "/prom", "--grafana-searches", "100000", "--grafana-searches-per-rule", "100000"}
+		rep, _, out := pfReport(t, append(slices.Clone(grafana), "--queries")...)
+		if asked := rep["asked"].(map[string]any); asked["refused"] != nil && asked["refused"] != 0.0 {
+			t.Errorf("%s: preflight refused: %v\n%s", name, asked, out)
+		}
+		var stdout, stderr bytes.Buffer
+		run(append([]string{"verdict", "--incidents", incidents, "--tz", "UTC", "--since", "1h", "--rule", "wipe|errlog"}, grafana...), &stdout, &stderr)
+		if n := g.searched(t, "pg1"); n != 0 {
+			t.Errorf("%s: %d searches of the database: %s", name, n, g.bodies[0])
+		}
+		// es, after twenty others, is searched by both; not once it is
+		// something else.
+		if n := g.searched(t, "es"); (n < 2) != (g.listed != "") {
+			t.Errorf("%s: %d searches of es\n%s\n%s", name, n, out, stderr.String())
+		}
+		srv.Close()
+	}
+}

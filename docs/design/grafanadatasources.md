@@ -648,7 +648,28 @@ Where the build differs from the above, or says more:
 - A `timeRange` a stored model holds is not sent: the window is the
   request's alone.
 - `lapilli preflight` says all this with `--grafana-searches` alone, so
-  nothing it says changes without the flag.
+  nothing it says changes without the flag. With it, preflight reads the type
+  of every data source the rules name, not twenty.
+- Grafana picks a request's data source by its uid and reads no type from the
+  query. So a query is searched only on a uid Grafana's data source API
+  stated as Elasticsearch or OpenSearch, and that its frontend settings list
+  as that plugin in the same run; never `__expr__`, `-100`, `__ml__` or
+  `grafana`.
+- The refusals read the queryType the body carries; an alert query and a
+  model that disagree, a queryType that isn't text, a key read in another
+  case, and a model past 64 KiB are refused. A request's body is held to
+  about 1 MiB.
+- The batch check: a batch's middle evaluation is asked alone and compared,
+  batch after batch until some other evaluation of the batch answered
+  otherwise, and a batched answer whose newest bucket ends more than a bucket
+  before its window does is refused too. Data alike in every window of every
+  batch can't tell a Grafana that ignores a query's own range.
+- A batch is never larger than the model's estimate, and one answered with
+  more values than its query or `--max-samples` allows is split in halves,
+  counted before it is read.
+- The check, the halves of a failed batch and the day-before probe are taken
+  from `--grafana-searches`; the probe also from what
+  `--grafana-searches-per-rule` leaves the rule.
 
 ## Questions
 

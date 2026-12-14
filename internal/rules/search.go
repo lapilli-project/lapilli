@@ -1,6 +1,7 @@
 package rules
 
 import (
+	"encoding/json"
 	"fmt"
 	"maps"
 	"slices"
@@ -59,6 +60,28 @@ type searchOptions struct {
 	batched bool
 }
 
+// The model's keys that are read or set, as they are written.
+var readKeys = []string{"queryType", "luceneQueryType", "refId", "datasource", "timeRange", "intervalMs", "maxDataPoints", "metrics", "bucketAggs"}
+
+// A query's model is sent once per evaluation of a request: how large one
+// may be, how large a request's body is let grow, and a name's length.
+const (
+	maxSearchModel = 64 << 10
+	maxSearchBody  = 1 << 20
+	maxSearchName  = 100
+	// what a query of a request holds beside its model.
+	searchQueryBytes = 512
+)
+
+// modelBytes is how long the model is as sent.
+func (s Search) modelBytes() int {
+	b, err := json.Marshal(s.Model)
+	if err != nil {
+		return maxSearchModel + 1
+	}
+	return len(b)
+}
+
 // The Elasticsearch and OpenSearch metric types that are no metric: their
 // queries answer documents.
 var documentMetrics = []string{"logs", "raw_data", "raw_document"}
@@ -73,11 +96,39 @@ func searchQuery(ref, kind, uid string, dm, model map[string]any) (Search, error
 	if model == nil {
 		return s, fmt.Errorf("query %s has no model: it isn't replayed", ref)
 	}
-	// The alert query's queryType is put in the model Grafana sends, and the
-	// model's own is what the plugin reads when it has none.
+	if len(ref) > maxSearchName {
+		return s, fmt.Errorf("a query's refId of more than %d bytes: it isn't replayed", maxSearchName)
+	}
+	// What picks how a query is run is read as written, or not at all: a
+	// value that isn't text, or a key in another case, might be read by a
+	// plugin as something no check here saw.
+	for k, v := range model {
+		for _, name := range readKeys {
+			if k != name && strings.EqualFold(k, name) {
+				return s, fmt.Errorf("query %s writes %s in another case: it isn't replayed", ref, name)
+			}
+		}
+		if _, text := v.(string); !text && v != nil && (k == "queryType" || k == "luceneQueryType") {
+			return s, fmt.Errorf("query %s: its %s isn't text: it isn't replayed", ref, k)
+		}
+	}
+	if v, ok := dm["queryType"]; ok && v != nil {
+		if _, text := v.(string); !text {
+			return s, fmt.Errorf("query %s: its queryType isn't text: it isn't replayed", ref)
+		}
+	}
+	// The queryType the request will carry: the alert query's, which is put
+	// in the model Grafana sends, else the model's own.
+	own := str(model["queryType"])
+	if s.QueryType != "" && own != "" && s.QueryType != own {
+		return s, fmt.Errorf("query %s: the alert query's queryType and its model's differ: it isn't replayed", ref)
+	}
 	qt := s.QueryType
 	if qt == "" {
-		qt = str(model["queryType"])
+		qt = own
+	}
+	if len(qt) > maxSearchName {
+		return s, fmt.Errorf("query %s: a queryType of more than %d bytes: it isn't replayed", ref, maxSearchName)
 	}
 	switch strings.ToLower(qt) {
 	case "esql":
@@ -87,8 +138,8 @@ func searchQuery(ref, kind, uid string, dm, model map[string]any) (Search, error
 	}
 	// OpenSearch's query languages other than Lucene's, and its own trace
 	// and log queries.
-	if v := str(model["queryType"]); kind == KindOpenSearch && v != "" && !strings.EqualFold(v, "lucene") {
-		return s, fmt.Errorf("query %s is a %s query on OpenSearch: only a Lucene metric query is replayed", ref, v)
+	if kind == KindOpenSearch && qt != "" && !strings.EqualFold(qt, "lucene") {
+		return s, fmt.Errorf("query %s is a %s query on OpenSearch: only a Lucene metric query is replayed", ref, qt)
 	}
 	if v := str(model["luceneQueryType"]); kind == KindOpenSearch && v != "" && !strings.EqualFold(v, "metric") {
 		return s, fmt.Errorf("query %s is a %s query on OpenSearch: only a Lucene metric query is replayed", ref, v)
@@ -121,6 +172,9 @@ func searchQuery(ref, kind, uid string, dm, model map[string]any) (Search, error
 	}
 	s.From, s.To = time.Duration(from)*time.Second, time.Duration(to)*time.Second
 	s.Model = copyModel(model)
+	if n := s.modelBytes(); n > maxSearchModel {
+		return s, fmt.Errorf("query %s has a model of more than %d KiB: it isn't replayed", ref, maxSearchModel>>10)
+	}
 	return s, nil
 }
 
@@ -289,7 +343,7 @@ func (s Search) Batch() int {
 	if !s.Batched {
 		return 1
 	}
-	return BatchFor(s.Points())
+	return max(1, min(BatchFor(s.Points()), maxSearchBody/(s.modelBytes()+searchQueryBytes)))
 }
 
 // BatchFor is how many evaluations answering points each one request asks

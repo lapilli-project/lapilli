@@ -32,6 +32,9 @@ type read struct {
 	// for read; kinds their types.
 	dataSources map[string]string
 	kinds       map[string]string
+	// searchKinds are, with --grafana-searches, the types of every data
+	// source the rules name.
+	searchKinds map[string]string
 	unread      int // data sources past the twenty read
 	// searchPlans and searchRefused are the rules on Elasticsearch and
 	// OpenSearch, with --grafana-searches (searches.go).
@@ -184,9 +187,10 @@ func (p *run) rules(ctx context.Context) *read {
 	}
 	replaying.Apply(rs)
 	if copies != nil {
-		replaying.Searches = true
+		rd.searchKinds = p.searchKinds(ctx, rd, rs)
+		replaying.Searches, replaying.Kinds = true, rd.searchKinds
 		replaying.Apply(copies)
-		rd.searchPlans, rd.searchRefused = p.searchPlans(copies, rd.kinds)
+		rd.searchPlans, rd.searchRefused = p.searchPlans(copies, rd.searchKinds)
 	}
 	rd.all = rs
 

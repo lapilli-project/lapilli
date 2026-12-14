@@ -48,6 +48,65 @@ func (p *run) searchPlans(rs []rules.Rule, kinds map[string]string) (plans []rep
 	return plans, refused
 }
 
+// searchKinds are the types Grafana states of every data source the rules
+// name, as verdict asks them: those not among the twenty read for the rest of
+// the report are asked here, one at a time. A rule is searched only on a data
+// source Grafana stated the type of.
+func (p *run) searchKinds(ctx context.Context, rd *read, rs []rules.Rule) map[string]string {
+	kinds := maps.Clone(rd.kinds)
+	if kinds == nil {
+		kinds = map[string]string{}
+	}
+	host, path, ok := at(p.c.Serve.Grafana)
+	if !ok || p.c.Offline {
+		return kinds
+	}
+	seen := map[string]bool{}
+	for u := range rd.dataSources {
+		seen[u] = true
+	}
+	for _, r := range rs {
+		for _, u := range r.GrafanaUIDs() {
+			if seen[u] || !rules.ValidUID(u) || ctx.Err() != nil {
+				continue
+			}
+			seen[u] = true
+			p.al.add(allow{api: "grafana", method: http.MethodGet, host: host, path: path + "/api/datasources/uid/" + u})
+			each, cancel := context.WithTimeout(ctx, eachTime)
+			_, more, _, err := source.GrafanaDataSources(each, p.c.Serve.Grafana, p.c.Serve.GrafanaToken, p.agent(), []string{u})
+			cancel()
+			if err == nil {
+				maps.Copy(kinds, more)
+			}
+		}
+	}
+	return kinds
+}
+
+// searchPlugins are the plugins' ids of the data sources g's searches ask, by
+// uid, as Grafana's frontend settings say now; none when they can't be read,
+// and then none of them is asked.
+func (p *run) searchPlugins(ctx context.Context, g *queryGroup) map[string]string {
+	var uids []string
+	for _, k := range g.order {
+		if a := g.asks[k]; a.search != nil && !slices.Contains(uids, a.uid) {
+			uids = append(uids, a.uid)
+		}
+	}
+	host, path, ok := at(p.c.Serve.Grafana)
+	if !ok || len(uids) == 0 {
+		return nil
+	}
+	p.al.add(allow{api: "grafana", method: http.MethodGet, host: host, path: path + "/api/frontend/settings"})
+	each, cancel := context.WithTimeout(ctx, eachTime)
+	defer cancel()
+	info, err := source.ReadSearchInfo(each, p.c.Serve.Grafana, p.c.Serve.GrafanaToken, p.agent(), uids)
+	if err != nil {
+		return nil
+	}
+	return info.PluginOf
+}
+
 // searched says, in rules.replayable, what lapilli verdict would search.
 func (p *run) searched(it *Item, rd *read) {
 	if len(rd.searchPlans) == 0 && len(rd.searchRefused) == 0 {
@@ -88,8 +147,8 @@ func (p *run) searched(it *Item, rd *read) {
 // each data source searched, by Grafana's list of its own actions.
 func (p *run) searchPermissions(ctx context.Context, rd *read) (bad []string, unknown string) {
 	var uids []string
-	for _, u := range slices.Sorted(maps.Keys(rd.kinds)) {
-		if rules.SearchKind(rd.kinds[u]) {
+	for _, u := range slices.Sorted(maps.Keys(rd.searchKinds)) {
+		if rules.SearchKind(rd.searchKinds[u]) {
 			uids = append(uids, u)
 		}
 	}

@@ -208,3 +208,43 @@ func TestSearchCache(t *testing.T) {
 		t.Errorf("%q", k[0].Unsupported)
 	}
 }
+
+// The probe of the day before asks no more than the rule's cap has left, and
+// what a searcher asks again is taken from the run's cap.
+func TestSearchCapsBeyondTheEvaluations(t *testing.T) {
+	rs, err := rules.Parse([]byte(`apiVersion: 1
+groups:
+  - name: shop
+    folder: Ops
+    interval: 1m
+    rules:
+      - uid: quiet
+        title: Quiet
+        condition: C
+        for: 0s
+        data:
+          - {refId: A, datasourceUid: es, relativeTimeRange: {from: 10, to: 0}, model: {refId: A, metrics: [{id: "1", type: count}], bucketAggs: [{id: "2", type: date_histogram, settings: {interval: 1s}}]}}
+          - {refId: B, datasourceUid: __expr__, model: {refId: B, type: reduce, expression: A, reducer: sum}}
+          - {refId: C, datasourceUid: __expr__, model: {refId: C, type: threshold, expression: B, conditions: [{evaluator: {type: lt, params: [1]}}]}}
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rules.Replaying{Searches: true, Kinds: map[string]string{"es": rules.KindElasticsearch}}.Apply(rs)
+	to := searchFrom.Add(time.Hour)
+	evaluations := SearchPlans(rs, searchFrom, to, time.Minute, 1_000_000, 1_000_000)[0].Evaluations
+	f := &fakeSearcher{answer: func(time.Time) SearchAnswer {
+		return SearchAnswer{Series: []SearchSeries{{Values: []float64{0}}}}
+	}}
+	ctx := WithSearches(context.Background(), NewSearches(f, 1_000_000, evaluations+100, 0))
+	k, _ := Run(ctx, nil, []Version{{Rules: rs}}, searchFrom, to, time.Minute, 1)
+	if k[0].Unsupported != "" || !k[0].SearchedBare || f.asked > evaluations+100 {
+		t.Errorf("%q bare %v: asked %d of %d and 100 more", k[0].Unsupported, k[0].SearchedBare, f.asked, evaluations)
+	}
+
+	s := NewSearches(f, 5, 5, 0)
+	ctx = WithSearches(context.Background(), s)
+	if !ChargeAgain(ctx, 3) || ChargeAgain(ctx, 3) || !ChargeAgain(ctx, 2) || ChargeAgain(ctx, 1) || !ChargeAgain(context.Background(), 1) {
+		t.Error("the run's cap holds what is asked again")
+	}
+}

@@ -2606,6 +2606,11 @@ var promKinds = []string{"prometheus", "grafana-amazonprometheus-datasource", "g
 // KindLoki is the type of a Grafana data source that is Loki.
 const KindLoki = "loki"
 
+// The uids that name Grafana's own engines, not a data source: its
+// expressions (by name and by the number they had), its machine learning,
+// and its built-in data source.
+var notDataSources = []string{"__expr__", "-100", "__ml__", "grafana"}
+
 // kindOf is the type of the data source a query reads: as Grafana said,
 // or else as the query's model says, as Grafana's editor writes it; ""
 // when neither says.
@@ -2659,6 +2664,15 @@ func grafanaGraph(rm map[string]any, ds DataSources, kinds map[string]string, se
 		case search != nil && SearchKind(k):
 			if !ValidUID(uid) {
 				return nil, fmt.Errorf("its condition reads a %s data source whose uid Lapilli can't ask: only letters, digits, - and _", SearchName(k))
+			}
+			// The request is sent to the data source of this uid,
+			// whatever type the rule says it is: only Grafana's word for
+			// it counts, and never for Grafana's own engines.
+			if slices.Contains(notDataSources, uid) {
+				return nil, fmt.Errorf("its condition reads %s, which is Grafana's own and no data source: it isn't searched", uid)
+			}
+			if kinds[uid] == "" {
+				return nil, fmt.Errorf("its condition reads a data source the rule says is %s and Grafana didn't list: it isn't searched", SearchName(k))
 			}
 			searched[uid] = k
 		default:

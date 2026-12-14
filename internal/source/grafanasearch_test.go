@@ -10,9 +10,11 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -156,6 +158,8 @@ func series(at int64, v string) string {
 	return fmt.Sprintf(`{"status": 200, "frames": [{"schema": {"fields": [{"name": "time", "type": "time"}, {"name": "Value", "type": "number", "labels": {"host": "a"}}]}, "data": {"values": [[%d], [%s]]}}]}`, at, v)
 }
 
+func listedAsElastic(string) string { return rules.KindElasticsearch }
+
 func searching(t *testing.T, f *fakeQueries) (*GrafanaSearch, *[]string) {
 	t.Helper()
 	srv := httptest.NewServer(f)
@@ -165,7 +169,7 @@ func searching(t *testing.T, f *fakeQueries) (*GrafanaSearch, *[]string) {
 		t.Fatal(err)
 	}
 	warned := []string{}
-	return &GrafanaSearch{Base: srv.URL, TokenFile: token, Agent: "lapilli/test", Warn: func(s string) { warned = append(warned, s) }}, &warned
+	return &GrafanaSearch{Base: srv.URL, TokenFile: token, Agent: "lapilli/test", PluginOf: listedAsElastic, Warn: func(s string) { warned = append(warned, s) }}, &warned
 }
 
 func search(g *GrafanaSearch, q rules.Search, n int) ([]replay.SearchAnswer, error) {
@@ -181,7 +185,10 @@ func search(g *GrafanaSearch, q rules.Search, n int) ([]replay.SearchAnswer, err
 }
 
 func TestSearchBatches(t *testing.T) {
-	ok := func(_, i int, from, to int64) (string, int) { return series(to, strconv.Itoa(i)), 200 }
+	// Each window's answer is its own: the minutes it ends after searchAt.
+	ok := func(_, _ int, _, to int64) (string, int) {
+		return series(to, strconv.FormatInt((to-searchAt.UnixMilli())/60_000, 10)), 200
+	}
 	t.Run("batched", func(t *testing.T) {
 		f := &fakeQueries{answer: ok}
 		g, _ := searching(t, f)
@@ -189,10 +196,11 @@ func TestSearchBatches(t *testing.T) {
 		if err != nil || len(got) != 130 {
 			t.Fatal(len(got), err)
 		}
-		if !reflect.DeepEqual(f.sizes, []int{60, 60, 10}) {
+		// The first batch is checked once: one of its evaluations asked alone.
+		if !reflect.DeepEqual(f.sizes, []int{60, 1, 60, 10}) {
 			t.Errorf("requests of %v", f.sizes)
 		}
-		if a := got[61]; len(a.Series) != 1 || a.Series[0].Labels["host"] != "a" || a.Series[0].Values[0] != 1 || !a.Documents {
+		if a := got[61]; len(a.Series) != 1 || a.Series[0].Labels["host"] != "a" || a.Series[0].Values[0] != 61 || !a.Documents {
 			t.Errorf("answer %+v", a)
 		}
 	})
@@ -316,16 +324,158 @@ func TestSearchBounds(t *testing.T) {
 	}
 
 	// The points of an answer's evaluations together count against
-	// --max-samples.
-	f = &fakeQueries{answer: func(_, _ int, _, to int64) (string, int) { return series(to, "1"), 200 }}
+	// --max-samples: a batch past it is split, and one evaluation past it is
+	// the rule's error.
+	f = &fakeQueries{answer: func(_, i int, _, to int64) (string, int) { return series(to, "1"), 200 }}
 	g, _ = searching(t, f)
 	g.MaxSamples = 3
-	if _, err := search(g, countSearch(true), 4); err == nil || !strings.Contains(err.Error(), "--max-samples 3") {
+	if got, err := search(g, countSearch(true), 4); err != nil || len(got) != 4 || f.sizes[0] != 4 || f.sizes[1] != 2 {
+		t.Errorf("a batch past --max-samples: %d %v %v", len(got), err, f.sizes)
+	}
+	f = &fakeQueries{answer: func(_, _ int, _, to int64) (string, int) {
+		at := fmt.Sprintf("%d,%d,%d,%d", to, to, to, to)
+		return fmt.Sprintf(`{"status": 200, "frames": [{"schema": {"fields": [%s, %s]}, "data": {"values": [[%s], [1,2,3,4]]}}]}`, tm, num, at), 200
+	}}
+	g, _ = searching(t, f)
+	g.MaxSamples = 3
+	if _, err := search(g, countSearch(true), 2); err == nil || !strings.Contains(err.Error(), "--max-samples 3") {
 		t.Errorf("past --max-samples: %v", err)
 	}
 
 	g.Base = "http://grafana.example.com"
 	if _, err := search(g, countSearch(false), 1); err == nil || !strings.Contains(err.Error(), "https") {
 		t.Errorf("plain http: %v", err)
+	}
+}
+
+// table is a result of a numeric table of one row.
+func table(v int64) string {
+	return fmt.Sprintf(`{"status": 200, "frames": [{"schema": {"fields": [{"name": "host", "type": "string"}, {"name": "Count", "type": "number"}]}, "data": {"values": [["a"], [%d]]}}]}`, v)
+}
+
+// A Grafana that doesn't give each query of a batch its own range answers
+// tables, which have no times, alike and wrong: a batch is checked until one
+// shows it can tell its evaluations apart.
+func TestSearchBatchCheck(t *testing.T) {
+	want := func(t *testing.T, got []replay.SearchAnswer, err error, q rules.Search, n int) {
+		t.Helper()
+		if err != nil || len(got) != n {
+			t.Fatal(len(got), err)
+		}
+		for i, w := range windowsOf(q, n) {
+			if v := got[i].Series[0].Values[0]; v != float64(w.To.UnixMilli()) {
+				t.Fatalf("evaluation %d answered another window's %v", i, v)
+			}
+		}
+	}
+	for name, broken := range map[string]func(body, n int, from, to int64) int64{
+		"the first query's range for all": func(_, _ int, from, to int64) int64 { return to },
+		// A proxy that drops X-Query-V2: every query has the request's.
+		"the request's range for all": func(_, n int, from, to int64) int64 { return to + int64(n-1)*60_000 },
+	} {
+		t.Run(name, func(t *testing.T) {
+			var at int64
+			f := &fakeQueries{}
+			f.answer = func(n, i int, from, to int64) (string, int) {
+				if n == 1 {
+					return table(to), 200
+				}
+				if i == 0 {
+					at = broken(0, n, from, to)
+				}
+				return table(at), 200
+			}
+			g, warned := searching(t, f)
+			got, err := search(g, countSearch(true), 60)
+			want(t, got, err, countSearch(true), 60)
+			if len(*warned) != 1 {
+				t.Errorf("warned %v", *warned)
+			}
+		})
+	}
+	t.Run("answers that can't tell are checked again", func(t *testing.T) {
+		f := &fakeQueries{answer: func(_, _ int, _, _ int64) (string, int) { return table(7), 200 }}
+		g, _ := searching(t, f)
+		if _, err := search(g, countSearch(true), 130); err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(f.sizes, []int{60, 1, 60, 1, 10, 1}) {
+			t.Errorf("requests of %v", f.sizes)
+		}
+	})
+	t.Run("an earlier window's range ends short of the later ones'", func(t *testing.T) {
+		var n, first atomic.Int64
+		f := &fakeQueries{}
+		f.answer = func(size, i int, from, to int64) (string, int) {
+			// Honest until the check is done.
+			if size == 1 || n.Load() < 60 {
+				n.Add(1)
+				return series(to, strconv.FormatInt(to, 10)), 200
+			}
+			if i == 0 {
+				first.Store(to)
+			}
+			return series(first.Load(), "1"), 200
+		}
+		g, warned := searching(t, f)
+		got, err := search(g, countSearch(true), 120)
+		want(t, got, err, countSearch(true), 120)
+		if len(*warned) != 1 {
+			t.Errorf("warned %v", *warned)
+		}
+	})
+}
+
+// A batch is never larger than the model's own estimate allows, however
+// little the answers before it held.
+func TestSearchBatchNeverGrows(t *testing.T) {
+	q := countSearch(true)
+	q.Model["bucketAggs"] = []any{map[string]any{"id": "3", "type": "terms", "field": "host", "settings": map[string]any{"size": "500"}},
+		map[string]any{"id": "2", "type": "date_histogram", "settings": map[string]any{"interval": "1s"}}}
+	f := &fakeQueries{answer: func(_, _ int, _, to int64) (string, int) { return series(to, "1"), 200 }}
+	g, _ := searching(t, f)
+	if _, err := search(g, q, 12); err != nil {
+		t.Fatal(err)
+	}
+	if most := slices.Max(f.sizes); most > q.Batch() {
+		t.Errorf("requests of %v, the model allows %d", f.sizes, q.Batch())
+	}
+}
+
+// An answer of far more values than the query asks for is refused before it
+// is read, and a batch of them split.
+func TestSearchAnswerValues(t *testing.T) {
+	nulls := strings.Repeat("null,", 3_000_000) + "null"
+	f := &fakeQueries{answer: func(_, _ int, _, _ int64) (string, int) {
+		return fmt.Sprintf(`{"status": 200, "frames": [{"schema": {"fields": [{"name": "Value", "type": "number"}]}, "data": {"values": [[%s]]}}]}`, nulls), 200
+	}}
+	g, _ := searching(t, f)
+	_, err := search(g, countSearch(true), 2)
+	if err == nil || !strings.Contains(err.Error(), "more values than") {
+		t.Errorf("err %v", err)
+	}
+	if !reflect.DeepEqual(f.sizes, []int{2, 1}) {
+		t.Errorf("requests of %v", f.sizes)
+	}
+	if n := jsonValues([]byte(`{"a":"[,{\\\",","b":[1,2]}`)); n != 4 {
+		t.Errorf("counted %d", n)
+	}
+}
+
+// A data source is searched only while Grafana's frontend settings list it
+// as of the rule's type.
+func TestSearchListedPlugin(t *testing.T) {
+	for name, of := range map[string]func(string) string{
+		"not listed":     nil,
+		"another type":   func(string) string { return "postgres" },
+		"another uid":    func(uid string) string { return map[string]string{"other": rules.KindElasticsearch}[uid] },
+		"the other kind": func(string) string { return rules.KindOpenSearch },
+	} {
+		f := &fakeQueries{answer: func(_, _ int, _, to int64) (string, int) { return series(to, "1"), 200 }}
+		g, _ := searching(t, f)
+		g.PluginOf = of
+		if _, err := search(g, countSearch(true), 2); err == nil || len(f.sizes) != 0 {
+			t.Errorf("%s: %v, requests %v", name, err, f.sizes)
+		}
 	}
 }

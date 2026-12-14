@@ -27,7 +27,9 @@ var newGrafanaSearch = func(f *verdictFlags, warn func(string)) replay.Searcher 
 	pace, most := f.grafanaLimits()
 	return &source.GrafanaSearch{Base: f.grafana, TokenFile: f.grafanaTk, Agent: "lapilli/" + buildVersion(),
 		MaxSamples: f.maxSamples, Warn: warn,
-		Limit: func(string) *prom.Limiter { return prom.NewLimiterPaced(pace).Within(most) }}
+		// Read with the rules, after this is made.
+		PluginOf: func(uid string) string { return f.searchInfo.PluginOf[uid] },
+		Limit:    func(string) *prom.Limiter { return prom.NewLimiterPaced(pace).Within(most) }}
 }
 
 // withSearches is ctx with the run's searches, when --grafana-searches gives
@@ -40,9 +42,10 @@ func (f *verdictFlags) withSearches(ctx context.Context, stderr io.Writer) conte
 		f.grafanaSearches, f.grafanaSearchesPerRule, f.maxSamples))
 }
 
-// readSearchInfo asks Grafana's version, which says whether it batches
-// evaluations, and the plugins' versions of the data sources searched. One
-// that can't be read is said, and the evaluations are asked one a request.
+// readSearchInfo asks Grafana's frontend settings for its version, which
+// says whether it batches evaluations, and each searched data source's plugin
+// and its version. Settings that can't be read are said, and nothing is
+// searched: a data source is asked only while Grafana says what it is.
 func (f *verdictFlags) readSearchInfo(ctx context.Context, stderr io.Writer) {
 	var uids []string
 	for uid, kind := range f.kinds {
@@ -56,7 +59,7 @@ func (f *verdictFlags) readSearchInfo(ctx context.Context, stderr io.Writer) {
 	slices.Sort(uids)
 	info, err := source.ReadSearchInfo(ctx, f.grafana, f.grafanaTk, "lapilli/"+buildVersion(), uids)
 	if err != nil {
-		fmt.Fprintf(stderr, "lapilli verdict: %s: the evaluations of Elasticsearch are asked one a request\n", verdict.Clean(err.Error()))
+		fmt.Fprintf(stderr, "lapilli verdict: %s: no Elasticsearch or OpenSearch data source is searched\n", verdict.Clean(err.Error()))
 	}
 	f.searchInfo = info
 }

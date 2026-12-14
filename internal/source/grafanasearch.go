@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"net"
 	"net/http"
@@ -39,11 +40,18 @@ type GrafanaSearch struct {
 	// Warn is told, once a data source, that its evaluations are asked one a
 	// request.
 	Warn func(string)
+	// PluginOf is the plugin's id of each data source, by uid, as Grafana's
+	// frontend settings said in this run (ReadSearchInfo): a search goes to
+	// one they name as of the rule's type, and to no other.
+	PluginOf func(uid string) string
 
 	mu        sync.Mutex
 	clients   map[string]*prom.Client
 	unbatched map[string]bool
-	labels    int // bytes of labels answered in the run
+	// checked are the data sources whose batched answers were seen to be
+	// each its own window's.
+	checked map[string]bool
+	labels  int // bytes of labels answered in the run
 }
 
 // The bounds on an answer of /api/ds/query, which is untrusted.
@@ -167,25 +175,31 @@ func NewSearchRequest(q rules.Search, windows []replay.SearchWindow) (SearchRequ
 func ms(t time.Time) string { return strconv.FormatInt(t.UnixMilli(), 10) }
 
 // Search asks q at each window (replay.Searcher): in batches where the data
-// source is batched, a batch whose answer fails split in halves down to one
-// evaluation, and one whose times aren't in their own windows asked again one
-// a request, the data source unbatched for the rest of the run.
+// source is batched, a batch whose answer fails, or is too large, split in
+// halves down to one evaluation, and one whose answers aren't their own
+// windows' asked again one a request, the data source unbatched for the rest
+// of the run. What is asked beyond the evaluations themselves, a check of a
+// batch and the halves of one, is taken from --grafana-searches too.
 func (g *GrafanaSearch) Search(ctx context.Context, q rules.Search, windows []replay.SearchWindow, got func(i int, a replay.SearchAnswer) error) error {
 	batch := q.Batch()
-	seen := 0 // the most points an evaluation answered
+	seen := 0               // the most points an evaluation answered
+	fit := len(windows) + 1 // the largest batch after one too large
 	for from := 0; from < len(windows); {
 		if g.isUnbatched(q.UID) {
 			batch = 1
 		}
 		n := min(batch, len(windows)-from)
-		points, err := g.ask(ctx, q, windows[from:from+n], func(i int, a replay.SearchAnswer) error { return got(from+i, a) })
+		points, err := g.ask(ctx, q, windows[from:from+n], &fit, func(i int, a replay.SearchAnswer) error { return got(from+i, a) })
 		if err != nil {
 			return err
 		}
 		from += n
+		// Never more than the model's own estimate allows, however little
+		// the answers so far held.
 		if seen = max(seen, points); q.Batched && seen > 0 {
-			batch = rules.BatchFor(seen)
+			batch = min(q.Batch(), rules.BatchFor(seen))
 		}
+		batch = max(1, min(batch, fit))
 	}
 	return nil
 }
@@ -199,35 +213,80 @@ func (g *GrafanaSearch) isUnbatched(uid string) bool {
 // errOutOfWindow is an answer with a time outside its evaluation's window.
 var errOutOfWindow = errors.New("Grafana answered a point outside the evaluation's window")
 
-// errBatch is a batch that failed, which halves of it may not.
-type errBatch struct{ why error }
+// errBatch is a batch that failed, which halves of it may not; big of one
+// answered with more than is read of it.
+type errBatch struct {
+	why error
+	big bool
+}
 
 func (e errBatch) Error() string { return e.why.Error() }
 func (e errBatch) Unwrap() error { return e.why }
 
+func (g *GrafanaSearch) isChecked(uid string) bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.checked[uid]
+}
+
+func (g *GrafanaSearch) unbatch(uid, why string) {
+	g.mu.Lock()
+	first := !g.unbatched[uid]
+	if g.unbatched == nil {
+		g.unbatched = map[string]bool{}
+	}
+	g.unbatched[uid] = true
+	g.mu.Unlock()
+	if first && g.Warn != nil {
+		g.Warn(fmt.Sprintf("--grafana: the data source %s %s: its evaluations are asked one a request from now", verdict.Clean(uid), why))
+	}
+}
+
 // ask asks q at windows in one request, or, when that fails, in halves; and
-// gives the most points one evaluation answered.
-func (g *GrafanaSearch) ask(ctx context.Context, q rules.Search, windows []replay.SearchWindow, got func(int, replay.SearchAnswer) error) (int, error) {
-	if len(windows) > 1 && g.isUnbatched(q.UID) {
-		return g.halves(ctx, q, windows, got)
+// gives the most points one evaluation answered. A data source's batches are
+// checked, until one shows that each query had its own window: the middle one
+// is asked alone and has to answer as it did among the others, and some
+// other has to have answered otherwise. The middle tells a batch given the
+// first query's range, or the last one's, from one answered as asked.
+func (g *GrafanaSearch) ask(ctx context.Context, q rules.Search, windows []replay.SearchWindow, fit *int, got func(int, replay.SearchAnswer) error) (int, error) {
+	n := len(windows)
+	if n > 1 && g.isUnbatched(q.UID) {
+		return g.halves(ctx, q, windows, fit, got)
+	}
+	check := n > 1 && !g.isChecked(q.UID)
+	// A batch that can't be checked isn't asked.
+	if check && !replay.ChargeAgain(ctx, 1) {
+		return g.halves(ctx, q, windows, fit, got)
 	}
 	answers, points, err := g.once(ctx, q, windows)
+	if err == nil && check {
+		var alone []replay.SearchAnswer
+		mid := n / 2
+		if alone, _, err = g.once(ctx, q, windows[mid:mid+1]); err == nil {
+			switch {
+			case !sameAnswer(alone[0], answers[mid]):
+				g.unbatch(q.UID, "answered an evaluation otherwise in a batch than alone")
+				return g.again(ctx, q, windows, fit, got)
+			case slices.ContainsFunc(answers, func(a replay.SearchAnswer) bool { return !sameAnswer(a, answers[mid]) }):
+				g.mu.Lock()
+				if g.checked == nil {
+					g.checked = map[string]bool{}
+				}
+				g.checked[q.UID] = true
+				g.mu.Unlock()
+			}
+		}
+	}
 	var failed errBatch
 	switch {
-	case errors.Is(err, errOutOfWindow) && len(windows) > 1:
-		g.mu.Lock()
-		first := !g.unbatched[q.UID]
-		if g.unbatched == nil {
-			g.unbatched = map[string]bool{}
+	case errors.Is(err, errOutOfWindow) && n > 1:
+		g.unbatch(q.UID, "answered a batch with times that aren't each evaluation's own window's")
+		return g.again(ctx, q, windows, fit, got)
+	case errors.As(err, &failed) && n > 1:
+		if failed.big {
+			*fit = max(1, min(*fit, n/2))
 		}
-		g.unbatched[q.UID] = true
-		g.mu.Unlock()
-		if first && g.Warn != nil {
-			g.Warn(fmt.Sprintf("--grafana: the data source %s answered evaluations of a batch outside their own windows: its evaluations are asked one a request from now", verdict.Clean(q.UID)))
-		}
-		return g.halves(ctx, q, windows, got)
-	case errors.As(err, &failed) && len(windows) > 1:
-		return g.halves(ctx, q, windows, got)
+		return g.again(ctx, q, windows, fit, got)
 	case err != nil:
 		return 0, err
 	}
@@ -239,14 +298,49 @@ func (g *GrafanaSearch) ask(ctx context.Context, q rules.Search, windows []repla
 	return points, nil
 }
 
-func (g *GrafanaSearch) halves(ctx context.Context, q rules.Search, windows []replay.SearchWindow, got func(int, replay.SearchAnswer) error) (int, error) {
+// again is halves of a batch that was asked: its evaluations are searched
+// once more, and counted again.
+func (g *GrafanaSearch) again(ctx context.Context, q rules.Search, windows []replay.SearchWindow, fit *int, got func(int, replay.SearchAnswer) error) (int, error) {
+	if !replay.ChargeAgain(ctx, len(windows)) {
+		return 0, errors.New("the run's --grafana-searches was spent asking a failed batch again")
+	}
+	return g.halves(ctx, q, windows, fit, got)
+}
+
+func (g *GrafanaSearch) halves(ctx context.Context, q rules.Search, windows []replay.SearchWindow, fit *int, got func(int, replay.SearchAnswer) error) (int, error) {
 	mid := len(windows) / 2
-	a, err := g.ask(ctx, q, windows[:mid], got)
+	a, err := g.ask(ctx, q, windows[:mid], fit, got)
 	if err != nil {
 		return 0, err
 	}
-	b, err := g.ask(ctx, q, windows[mid:], func(i int, x replay.SearchAnswer) error { return got(mid+i, x) })
+	b, err := g.ask(ctx, q, windows[mid:], fit, func(i int, x replay.SearchAnswer) error { return got(mid+i, x) })
 	return max(a, b), err
+}
+
+// sameAnswer reports whether two searches of one window answered alike: the
+// same series, each value the same but for a float's last digits.
+func sameAnswer(a, b replay.SearchAnswer) bool {
+	if len(a.Series) != len(b.Series) {
+		return false
+	}
+	sorted := func(s []replay.SearchSeries) []replay.SearchSeries {
+		return slices.SortedStableFunc(slices.Values(s), func(x, y replay.SearchSeries) int {
+			// fmt prints a map by its sorted keys.
+			return strings.Compare(fmt.Sprint(x.Labels), fmt.Sprint(y.Labels))
+		})
+	}
+	x, y := sorted(a.Series), sorted(b.Series)
+	for i := range x {
+		if !maps.Equal(x[i].Labels, y[i].Labels) || x[i].Number != y[i].Number || !slices.EqualFunc(x[i].Values, y[i].Values, sameValue) {
+			return false
+		}
+	}
+	return true
+}
+
+func sameValue(a, b float64) bool {
+	return math.Float64bits(a) == math.Float64bits(b) || math.IsNaN(a) && math.IsNaN(b) && sse.IsNone(a) == sse.IsNone(b) ||
+		math.Abs(a-b) <= 1e-9*max(math.Abs(a), math.Abs(b))
 }
 
 // The answer of /api/ds/query, Grafana's data frames' JSON encoding
@@ -283,6 +377,11 @@ func (g *GrafanaSearch) once(ctx context.Context, q rules.Search, windows []repl
 	if !SafeForSearches(g.Base) {
 		return nil, 0, errors.New("--grafana must be https, or a loopback address, to be searched")
 	}
+	// The uid is all Grafana picks a data source by: it is asked only while
+	// Grafana says it is of the type the query was read as.
+	if g.PluginOf == nil || g.PluginOf(q.UID) != q.Type {
+		return nil, 0, fmt.Errorf("Grafana's frontend settings don't list the data source %s as %s: it isn't searched", verdict.Clean(q.UID), rules.SearchName(q.Type))
+	}
 	req, err := NewSearchRequest(q, windows)
 	if err != nil {
 		return nil, 0, err
@@ -291,12 +390,25 @@ func (g *GrafanaSearch) once(ctx context.Context, q rules.Search, windows []repl
 	if err != nil {
 		var ae *prom.APIError
 		if errors.As(err, &ae) && ae.Status == http.StatusBadRequest {
-			return nil, 0, errBatch{err}
+			return nil, 0, errBatch{why: err}
+		}
+		if errors.Is(err, prom.ErrTooLarge) {
+			return nil, 0, errBatch{why: fmt.Errorf("searching the data source: %w", err), big: true}
 		}
 		if ctx.Err() != nil || errors.Is(err, prom.ErrPastDeadline) {
 			return nil, 0, err
 		}
 		return nil, 0, fmt.Errorf("searching the data source: %w", err)
+	}
+	most := g.MaxSamples
+	if most <= 0 {
+		most = prom.DefaultMaxSamples
+	}
+	// Counted before anything is made of it: an answer of far more values
+	// than the model can ask for would take many times its size once read.
+	expected := max(2*int64(q.Points())*int64(len(windows)), expectedValues)
+	if n := jsonValues(body); n > int64(answerSchema)+2*min(expected, int64(most)) {
+		return nil, 0, errBatch{why: fmt.Errorf("an answer of more values than its query or --max-samples %d allow", most), big: true}
 	}
 	var a queryAnswer
 	if err := json.Unmarshal(body, &a); err != nil {
@@ -306,36 +418,60 @@ func (g *GrafanaSearch) once(ctx context.Context, q rules.Search, windows []repl
 	// first alone.
 	for _, ref := range req.RefIDs {
 		if r, ok := a.Results[ref]; ok && r.Error != "" {
-			return nil, 0, errBatch{fmt.Errorf("the search failed (HTTP %d): %s", status, said(r.Error))}
+			return nil, 0, errBatch{why: fmt.Errorf("the search failed (HTTP %d): %s", status, said(r.Error))}
 		}
 	}
 	if status != http.StatusOK {
-		return nil, 0, errBatch{fmt.Errorf("the search failed (HTTP %d): %s", status, said(a.Message))}
+		return nil, 0, errBatch{why: fmt.Errorf("the search failed (HTTP %d): %s", status, said(a.Message))}
 	}
 	out := make([]replay.SearchAnswer, len(windows))
-	most, total := 0, 0
-	max := g.MaxSamples
-	if max <= 0 {
-		max = prom.DefaultMaxSamples
-	}
+	widest, total := 0, 0
 	for i, ref := range req.RefIDs {
 		r, ok := a.Results[ref]
 		if !ok {
-			return nil, 0, errBatch{fmt.Errorf("Grafana answered nothing for %s", verdict.Clean(ref))}
+			return nil, 0, errBatch{why: fmt.Errorf("Grafana answered nothing for %s", verdict.Clean(ref))}
 		}
-		ans, points, err := g.read(q, windows[i], r.Frames)
+		ans, points, err := g.read(q, windows[i], r.Frames, len(windows) > 1)
 		if err != nil {
 			return nil, 0, err
 		}
-		if total += points; total > max {
-			return nil, 0, fmt.Errorf("an answer of more than --max-samples %d points", max)
+		if total += points; total > most {
+			return nil, 0, errBatch{why: fmt.Errorf("an answer of more than --max-samples %d points", most), big: true}
 		}
 		out[i] = ans
-		if points > most {
-			most = points
+		widest = max(widest, points)
+	}
+	return out, widest, nil
+}
+
+// How many values an answer may hold before it is read: what a small query's
+// is let hold at the least, and what schemas and labels take.
+const (
+	expectedValues int64 = 100_000
+	answerSchema         = 1 << 20
+)
+
+// jsonValues counts, without making anything of it, the arrays, objects and
+// commas of a JSON text: no value of it is read without one.
+func jsonValues(b []byte) int64 {
+	var n int64
+	text := false
+	for i := 0; i < len(b); i++ {
+		switch c := b[i]; {
+		case text:
+			switch c {
+			case '\\':
+				i++
+			case '"':
+				text = false
+			}
+		case c == '"':
+			text = true
+		case c == ',', c == '[', c == '{':
+			n++
 		}
 	}
-	return out, most, nil
+	return n
 }
 
 // said is Grafana's text of an error as it is shown: cleaned, and short.
@@ -353,9 +489,11 @@ func said(s string) string {
 // the labels on the number field, a series; a numeric table, one number
 // field and strings, a number set with the strings as labels. Any other
 // shape isn't guessed at.
-func (g *GrafanaSearch) read(q rules.Search, w replay.SearchWindow, frames []dataFrame) (replay.SearchAnswer, int, error) {
+func (g *GrafanaSearch) read(q rules.Search, w replay.SearchWindow, frames []dataFrame, batched bool) (replay.SearchAnswer, int, error) {
 	var out replay.SearchAnswer
 	points := 0
+	// The newest time of the answer's series, if any.
+	newest := math.Inf(-1)
 	if len(frames) > maxSearchFrames {
 		return out, 0, fmt.Errorf("an answer of more than %d series", maxSearchFrames)
 	}
@@ -410,6 +548,7 @@ func (g *GrafanaSearch) read(q rules.Search, w replay.SearchWindow, frames []dat
 					if t == nil || *t < low || *t > high {
 						return out, 0, errOutOfWindow
 					}
+					newest = max(newest, *t)
 				}
 			}
 			labels, err := g.checkLabels(fields[n].Labels)
@@ -451,6 +590,11 @@ func (g *GrafanaSearch) read(q rules.Search, w replay.SearchWindow, frames []dat
 				break
 			}
 		}
+	}
+	// A batch answered with an earlier window's range ends short of this
+	// one's: its newest bucket is of the window's end.
+	if batched && !math.IsInf(newest, -1) && newest < float64(w.To.Add(-slack).UnixMilli()) {
+		return out, 0, errOutOfWindow
 	}
 	return out, points, nil
 }

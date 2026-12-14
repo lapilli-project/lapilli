@@ -283,7 +283,8 @@ func (p *run) asker(ctx context.Context, g *queryGroup) (func(context.Context, *
 	pace, most := prom.NewPace(p.c.MaxRate), prom.NewCap(s.Parallel)
 	var mu sync.Mutex
 	hs := map[string]replay.History{}
-	searcher := &source.GrafanaSearch{Base: s.Grafana, TokenFile: s.GrafanaToken, Agent: p.agent(), MaxSamples: p.c.MaxSamples,
+	plugins := p.searchPlugins(ctx, g)
+	searcher := &source.GrafanaSearch{PluginOf: func(uid string) string { return plugins[uid] }, Base: s.Grafana, TokenFile: s.GrafanaToken, Agent: p.agent(), MaxSamples: p.c.MaxSamples,
 		Limit: func(string) *prom.Limiter { return prom.NewLimiterPaced(pace).Within(most) }}
 	return func(ctx context.Context, a *queryAsk, t time.Time) ([]prom.Series, error) {
 		if a.search != nil {

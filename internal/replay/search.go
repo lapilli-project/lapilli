@@ -140,6 +140,10 @@ func (s *Searches) has(h [sha256.Size]byte, w SearchWindow, specs []string) bool
 // the numbers it has had reduced.
 type searchRule struct {
 	reserved, kept int
+	// spare is what --grafana-searches-per-rule leaves the rule beyond its
+	// evaluations, for asking whether a query returned anything the day
+	// before.
+	spare int
 }
 
 type searchRuleKey struct{}
@@ -164,6 +168,24 @@ func (s *Searches) charge(ctx context.Context, n int) bool {
 		s.left -= n - take
 		return true
 	}
+	if n > s.left {
+		return false
+	}
+	s.left -= n
+	return true
+}
+
+// ChargeAgain takes n more evaluations from the run's cap, beyond those of
+// the rules' own: what a Searcher asks to check a batch, or asks again after
+// one failed. False when there aren't that many left. A ctx of no Searches
+// has no cap.
+func ChargeAgain(ctx context.Context, n int) bool {
+	s := searchesOf(ctx)
+	if s == nil {
+		return true
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if n > s.left {
 		return false
 	}
@@ -420,7 +442,7 @@ func admit(ctx context.Context, runs [][]stint, ran []rules.Rule, step time.Dura
 			leaveOut(runs[n.i], &ran[n.i], fmt.Sprintf("would search %s %s times over the period, and the run's --grafana-searches %s was spent", n.kind, count(n.miss), count(s.run)))
 			continue
 		}
-		out[n.i] = &searchRule{reserved: n.miss}
+		out[n.i] = &searchRule{reserved: n.miss, spare: s.perRule - n.total}
 	}
 	return out
 }
@@ -479,18 +501,37 @@ func searchInto(ctx context.Context, r rules.Rule, byQuery map[string][]string, 
 }
 
 // searchProbe reports whether q's search answered a document in the day
-// before at, in windows of its own length, the newest first.
+// before at, in windows of its own length, the newest first: as many of them
+// as the rule's --grafana-searches-per-rule and the run's cap have left.
+// False when they ran out before one did, and the rule is marked as of no
+// data or no history.
 func (s *Searches) searchProbe(ctx context.Context, q rules.Search, late time.Duration, at time.Time) (bool, error) {
 	first := searchWindow(q, late, at)
 	w := q.Window()
 	n := int((24*time.Hour + w - 1) / w)
-	for k := 1; k <= n; k += 60 {
+	rule, _ := ctx.Value(searchRuleKey{}).(*searchRule)
+	for k := 1; k <= n; {
+		s.mu.Lock()
+		size := min(60, n-k+1, s.left)
+		if rule != nil {
+			// What is reserved for the rule's evaluations isn't the
+			// probe's to take.
+			size = min(size, rule.spare)
+			rule.spare -= max(size, 0)
+		}
+		s.mu.Unlock()
+		if size <= 0 {
+			return false, nil
+		}
 		var windows []SearchWindow
-		for j := k; j <= n && j < k+60; j++ {
+		for j := k; j < k+size; j++ {
 			by := time.Duration(j) * w
 			windows = append(windows, SearchWindow{first.From.Add(-by), first.To.Add(-by)})
 		}
-		got, err := s.fetch(ctx, q, nil, windows)
+		k += size
+		// With no rule in ctx, what it charges is the run's, not what is
+		// reserved for the rule's evaluations.
+		got, err := s.fetch(context.WithValue(ctx, searchRuleKey{}, (*searchRule)(nil)), q, nil, windows)
 		if err != nil {
 			return false, err
 		}

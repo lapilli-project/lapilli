@@ -107,3 +107,53 @@ func TestSearchRefusals(t *testing.T) {
 		}
 	}
 }
+
+// What a rule says of its data source sends nothing: Grafana picks it by uid
+// alone, so only the type Grafana states makes a query searched.
+func TestSearchHostileRules(t *testing.T) {
+	sql := `{refId: A, datasource: {type: elasticsearch}, rawSql: "DELETE FROM t", metrics: [{id: "1", type: count}]}`
+	read := func(uid, model, alertQueryType string, kinds map[string]string) Rule {
+		file := strings.Replace(searchRuleFile(model, ""), "datasourceUid: es,", "datasourceUid: \""+uid+"\", "+alertQueryType, 1)
+		rs, err := Parse([]byte(file))
+		if err != nil || len(rs) != 1 {
+			t.Fatal(len(rs), err)
+		}
+		Replaying{Searches: true, SearchBatches: true, Kinds: kinds}.Apply(rs)
+		return rs[0]
+	}
+	refused := func(name string, r Rule, want string) {
+		t.Helper()
+		if r.Unsupported == "" || !strings.Contains(r.Unsupported, want) || r.Graph != nil && len(r.Graph.Searched) > 0 {
+			t.Errorf("%s: %q, want %q", name, r.Unsupported, want)
+		}
+	}
+	refused("a type only the model says", read("pg1", sql, "", nil), "only PromQL and LogQL")
+	refused("a type only the model says, beside one stated", read("pg1", sql, "", map[string]string{"other": KindElasticsearch}), "Grafana didn't list")
+	refused("a type only the model says, another stated", read("pg1", sql, "", map[string]string{"pg1": "", "es": KindElasticsearch}), "Grafana didn't list")
+	refused("a type Grafana states otherwise", read("pg1", sql, "", map[string]string{"pg1": "postgres"}), "postgres")
+	for _, uid := range []string{"-100", "__ml__", "grafana"} {
+		refused(uid, read(uid, countModel, "", map[string]string{uid: KindElasticsearch}), "Grafana's own")
+		refused(uid+" unlisted", read(uid, sql, "", nil), "only PromQL and LogQL")
+	}
+	es, os := map[string]string{"es": KindElasticsearch}, map[string]string{"es": KindOpenSearch}
+	plain := `{refId: A, query: "a", metrics: [{id: "1", type: count}]}`
+	with := func(more string) string {
+		return `{refId: A, query: "a", ` + more + `, metrics: [{id: "1", type: count}]}`
+	}
+	refused("PPL in the alert query", read("es", plain, "queryType: PPL, ", os), "PPL")
+	refused("PPL in the model", read("es", with("queryType: PPL"), "", os), "PPL")
+	refused("the two differ", read("es", with("queryType: PPL"), "queryType: lucene, ", os), "differ")
+	refused("the two differ on Elasticsearch", read("es", with("queryType: esql"), "queryType: lucene, ", es), "differ")
+	refused("a queryType that is no text", read("es", with("queryType: [PPL]"), "", os), "isn't text")
+	refused("another case", read("es", with("QueryType: PPL"), "", os), "another case")
+	refused("a large model", read("es", with("alias: "+strings.Repeat("x", 70_000)), "", es), "64 KiB")
+
+	// Bodies are held to about 1 MiB a request.
+	r := read("es", `{refId: A, alias: `+strings.Repeat("x", 60_000)+`, metrics: [{id: "1", type: count}], bucketAggs: [{id: "2", type: date_histogram, settings: {interval: 1m}}]}`, "", es)
+	if r.Unsupported != "" {
+		t.Fatal(r.Unsupported)
+	}
+	if n := r.Graph.Searched["A"].Batch(); n*60_000 > 1<<20 || n < 1 {
+		t.Errorf("batch of %d", n)
+	}
+}

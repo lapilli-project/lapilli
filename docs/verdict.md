@@ -380,6 +380,16 @@ lapilli verdict --grafana https://grafana.example.com --grafana-token-file token
   Grafana 12.2 or later, several evaluations go in one request.
   `lapilli preflight --grafana-searches N` says what each rule would cost
   over `--since`.
+- What is asked beyond the rules' evaluations counts too. A data source's
+  batched answers are checked against one evaluation asked alone, until one
+  shows each had its own window; a batch that fails is asked again in halves;
+  and where a rule would fire on a window with no document, the day before is
+  searched, within what `--grafana-searches-per-rule` leaves that rule. A
+  data source whose batch answers otherwise than alone is asked one
+  evaluation a request.
+- A data source is searched only when Grafana says it is Elasticsearch or
+  OpenSearch, by its data source API and its frontend settings: never for
+  what the rule's model says. A query's model may be 64 KiB at most.
 - A rule left out, or whose search fails or answers past a bound, is judged
   from [Grafana's alert state history](#grafana-rules-judged-from-their-history),
   with why.
