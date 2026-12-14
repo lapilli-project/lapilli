@@ -207,6 +207,60 @@ their own, without the recipe's tokens in their environment, as the
 backtest recipe runs them, and nothing Lapilli sends is in the command or
 its environment.
 
+## Step 2: Kustomize
+
+`kustomize build` (or `kubectl kustomize`) says nothing of where a line of
+its output came from, and a field may be set by a resource, then by one
+patch after another: strategic merge patches (which replace a
+PrometheusRule's whole `rules` list, as a custom resource has no merge key)
+and JSON 6902 patches (`op`, `path`, `value`), each a file or written inside
+`kustomization.yaml`. Working out which one wins would be Lapilli's own copy
+of Kustomize, which would be wrong in some way. So it isn't worked out: the
+places that could set the field are tried, and Kustomize says which one
+does.
+
+```sh
+RENDER='kubectl kustomize overlays/prod'
+RENDER_PATCHES='overlays/prod/alerts-patch.yaml base/rules.yaml'
+RULES_PATHS='overlays base'
+```
+
+`RENDER_PATCHES` (or `RENDER_PATCHES_1` and on) names the files of the
+kustomization a change may be written to, patches and resources alike, as
+`RENDER_VALUES` does for a chart. One recipe run is for Helm or for
+Kustomize: `RENDER_VALUES` or `RENDER_PATCHES`, never both.
+
+1. `BASE` is built and the rule found in it, as for a chart.
+2. In each named file of the environments that have the rule, the places
+   that write its field are listed: the `for` (or `expr`) of a mapping with
+   `alert: NAME`, in a group of the rule's name where the mapping is in a
+   group; and the `value` of a JSON 6902 `add` or `replace` whose `path`
+   ends `/rules/N/for` (or `/expr`). A block of YAML in a string (an inline
+   patch in `kustomization.yaml`, a ConfigMap's rule file) is read the same
+   way. For a threshold, the place must hold the rule's number where the
+   proposal changes one. 20 places at most.
+3. For each place, the file is written with the new value there alone,
+   built in every environment, and held to the build without it, as step 4
+   of [What it does](#what-it-does). The file is put back.
+4. Exactly one place must pass. It is written and committed; the pull
+   request says the file and line, and shows the rule as rendered.
+
+Refused, with why on the proposal's page:
+
+- no named file writes the field, or none of the places that do changes what
+  is built (a later patch in a file not named);
+- two places each pass, so which to write isn't known;
+- the value would change another environment built, without
+  `RENDER_SHARED`; as with a chart, an environment not given as `RENDER_n`
+  isn't built, so give every one that reads a named file;
+- the rule has no `for` anywhere to change: nothing is added, so no key and
+  no patch is written that a person didn't write;
+- a ConfigMap made by `configMapGenerator`, whose name carries a hash of its
+  content: the name changes, and more than the rule differs. Its rule file
+  is a file of the repository, which the git path writes without any of
+  this when `lapilli serve` reads it;
+- anything other than a `for` or a threshold, as with a chart.
+
 ## Decided
 
 The maintainer, 2026-12-14:
