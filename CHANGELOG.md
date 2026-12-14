@@ -86,6 +86,14 @@
 - A Grafana rule's sweep from serve's rule page or MCP takes 50 replays at
   most, and out of time shows the rows judged so far.
 
+### Changed
+
+- lapilli.dev's front page says one thing a part, in a third of the words: the
+  product's own screens, a diagram of how a firing catches an incident, and
+  icons from Lucide. It moves as it is scrolled: a screen of `lapilli serve`
+  stays in place while the steps pass it, and each icon draws itself. Nothing
+  moves for a visitor who asks for less motion.
+
 ### Fixed
 
 - The backtest action's `incidents-from` step, cancelled just as it started its recipe, could leave that recipe running: it now stops it. Since 0.76.0.
