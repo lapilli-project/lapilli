@@ -44,6 +44,10 @@
 #                     read: head_statuses isn't needed, and what became of a
 #                     head is what the watch's own run of it said
 #   poll_default      POLL's default, when not 60
+#   head_trusted HEAD SRC
+#                     asked before a head is fetched, where the host's list
+#                     alone can't say that someone who may push wrote it:
+#                     fails with 1 when no one did, 2 when it can't tell now
 #
 # The loop: every POLL seconds, each repository's open pull requests are
 # listed, and each head it hasn't backtested runs the host's backtest
@@ -712,7 +716,24 @@ start() {
   rid=$(cat "$e/id")
   f=$(state_file "$e" "$2" "$3" "$4")
   get_state "$f"
-  if ! watch_token || ! fetch "$1" "$2" "$3" "$4" "$6"; then
+  if ! watch_token; then
+    put_state "$f" wait "$tries" "$(($(now) + poll))"
+    return 0
+  fi
+  if command -v head_trusted >/dev/null 2>&1; then
+    name=$(cat "$e/name")
+    trust=0
+    head_trusted "$3" "$6" || trust=$?
+    if [ "$trust" = 1 ]; then
+      say "repository $rid: pull request $2 at $3: its head is no branch of the repository's: left out, as a fork's"
+      put_state "$f" wait "$tries" "$(($(now) + stale))"
+      return 0
+    elif [ "$trust" != 0 ]; then
+      put_state "$f" wait "$tries" "$(($(now) + poll))"
+      return 0
+    fi
+  fi
+  if ! fetch "$1" "$2" "$3" "$4" "$6"; then
     put_state "$f" wait "$tries" "$(($(now) + poll))"
     return 0
   fi

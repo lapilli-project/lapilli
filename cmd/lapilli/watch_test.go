@@ -45,6 +45,10 @@ type watchPull struct {
 	head, base       string
 	headRepo, baseID int
 	draft            bool
+	// src is the source branch ("pr" when empty), flow Gitea's (1 for a
+	// pull request pushed to refs/for/).
+	src  string
+	flow int
 	// raw, when set, is listed in place of the rest.
 	raw string
 }

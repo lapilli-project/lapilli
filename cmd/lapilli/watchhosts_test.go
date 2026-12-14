@@ -42,7 +42,8 @@ type hostStand struct {
 
 	mu       sync.Mutex
 	pulls    []watchPull
-	gone     string // a head Bitbucket no longer has
+	gone     string            // a head Bitbucket no longer has
+	branches map[string]string // Gitea's and Bitbucket's: each branch's tip
 	statuses []readStatus
 	seen     int // of comments.statuses
 }
@@ -90,10 +91,14 @@ func (h *hostStand) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			pulls = append(pulls, json.RawMessage(p.raw))
 			continue
 		}
+		src := p.src
+		if src == "" {
+			src = "pr"
+		}
 		switch kind {
 		case "gitea":
-			pulls = append(pulls, map[string]any{"number": p.number, "draft": p.draft, "title": "Title $(id)",
-				"head": map[string]any{"sha": p.head, "repo_id": p.headRepo},
+			pulls = append(pulls, map[string]any{"number": p.number, "draft": p.draft, "title": "Title $(id)", "flow": p.flow,
+				"head": map[string]any{"sha": p.head, "ref": src, "repo_id": p.headRepo},
 				"base": map[string]any{"ref": p.base, "repo_id": p.baseID, "repo": map[string]any{"default_branch": "main"}}})
 		case "gitlab":
 			pulls = append(pulls, map[string]any{"iid": p.number, "draft": p.draft, "title": "Title $(id)", "sha": p.head, "target_branch": p.base,
@@ -167,6 +172,14 @@ func (h *hostStand) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			h.t.Errorf("bitbucket: the commit %s asked", short)
 		}
 		http.NotFound(w, r)
+	case r.Method == http.MethodGet && kind == "gitea" && strings.HasPrefix(path, "/repos/o/r/branches/"):
+		name := strings.TrimPrefix(path, "/repos/o/r/branches/")
+		tip, ok := h.branches[name]
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		reply(map[string]any{"name": name, "commit": map[string]any{"id": tip}})
 	case r.Method == http.MethodGet && kind == "gitea" && path == "/repos/o/r/pulls":
 		if q.Get("state") != "open" || q.Get("page") == "" {
 			h.t.Errorf("gitea: the pulls listed as %s", r.URL)
@@ -270,7 +283,7 @@ func newHostWatch(t *testing.T, k watchHostKind) (*watchSetup, *hostStand) {
 		}
 	}
 	comments := &commentHost{t: t, kind: k.kind, auth: auth, iterations: []string{w.head}}
-	stand := &hostStand{t: t, comments: comments, pulls: []watchPull{{number: 7, head: w.head, base: "main", headRepo: watchRepoID, baseID: watchRepoID}}}
+	stand := &hostStand{t: t, comments: comments, branches: map[string]string{"pr": w.head}, pulls: []watchPull{{number: 7, head: w.head, base: "main", headRepo: watchRepoID, baseID: watchRepoID}}}
 	if k.kind == "azure" {
 		stand.git = w.git.handler
 	}
@@ -570,4 +583,49 @@ func TestWatchKeptWorkOfAnother(t *testing.T) {
 	if posts, _, _ := w.srv.counts(); posts != 1 || other.count() == 0 {
 		t.Errorf("serve was sent %d, the new address asked %d times\n%s", posts, other.count(), out)
 	}
+}
+
+// A pull request Gitea or Forgejo lets someone open without write access
+// (AGit, a push to refs/for/BRANCH) names the repository itself as its
+// head's: it is left alone as a fork's, and so is any head that is no tip
+// of a branch of the repository, which only someone who may push writes.
+func TestWatchGiteaAGit(t *testing.T) {
+	parallel(t)
+	k := watchHostKindOf("gitea")
+	for name, c := range map[string]struct {
+		src    string
+		flow   int
+		branch string // the tip of branch "pr", when not the head
+	}{
+		"flow":                           {src: "refs/pull/7/head", flow: 1},
+		"flow, under a branch's name":    {src: "pr", flow: 1},
+		"no flow, a ref under refs/":     {src: "refs/pull/7/head"},
+		"no flow, no branch of the name": {src: "somebody/topic"},
+		"a branch at another commit":     {src: "pr", branch: strings.Repeat("c", 40)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			parallel(t)
+			w, stand := newHostWatch(t, k)
+			stand.set(func() {
+				stand.pulls[0].src, stand.pulls[0].flow = c.src, c.flow
+				if c.branch != "" {
+					stand.branches["pr"] = c.branch
+				}
+			})
+			before := w.git.count()
+			out := w.runHost(k)
+			if posts, _, _ := w.srv.counts(); posts != 0 || w.git.count() != before || len(stand.comments.mine()) != 0 || len(stand.all()) != 0 {
+				t.Errorf("serve was sent %d, git %d, statuses %v\n%s", posts, w.git.count()-before, stand.all(), out)
+			}
+		})
+	}
+}
+
+func watchHostKindOf(kind string) watchHostKind {
+	for _, k := range watchHostKinds {
+		if k.kind == kind {
+			return k
+		}
+	}
+	panic(kind)
 }

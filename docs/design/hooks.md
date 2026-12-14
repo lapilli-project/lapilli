@@ -1160,6 +1160,16 @@ And in step 2:
 - A work directory's entry is removed when the repository it was kept for, or
   its address, is no longer the configuration's in that place.
 
+## After the security review (2026-12-14)
+
+An attacker's review of steps 1 and 2 changed these:
+
+- Gitea and Forgejo: the list's repository ids don't keep outsiders out, as
+  an AGit pull request (a push to `refs/for/BRANCH`, without write access)
+  names the repository itself as its head's. Such a one is left out as a
+  fork's, and a head is fetched only when it is the tip of a branch of the
+  repository.
+
 ## Questions for the maintainer
 
 All ten were decided on 2026-12-14, by the maintainer, as proposed: the

@@ -329,6 +329,25 @@ watch 2>"$work/watch2.log" || { cat "$work/watch2.log"; exit 1; }
 check "the watch again, its record gone: Gitea's status says done" "$(grep -c 'backtesting' "$work/watch2.log" || true)" '^0$'
 check "no status more" "$(watched | jq -r length)" '^2$'
 
+# A user who may read the repository, and not write it, opens a pull request
+# by pushing to refs/for/ (AGit): Gitea names the repository itself as its
+# head's. The watch leaves it alone, as a fork's.
+git -C "$work/seed" checkout -q watched
+rules 2h "" >"$work/seed/alerts/shop.yaml"
+git -C "$work/seed" commit -qam "ScrapeSlow waits two hours, from outside"
+agit_head=$(git -C "$work/seed" rev-parse HEAD)
+outside=${gt/http:\/\//http://victim:e2e-victim-pass-123@}/reviewer/monitoring.git
+git -C "$work/seed" push -q "$outside" HEAD:refs/for/watched-base -o topic=outside -o title=Outside
+agit=$(gapi "$gt/api/v1/repos/reviewer/monitoring/pulls?state=open&limit=50" | jq -r --arg h "$agit_head" '.[] | select(.head.sha == $h) | .number')
+check "an AGit pull request, opened" "$agit" '^[0-9]+$'
+watch 2>"$work/watch3.log" || { cat "$work/watch3.log"; exit 1; }
+cat "$work/watch3.log"
+check "the AGit head, counted a fork's" "$(cat "$work/watch3.log")" '1 of forks'
+check "the AGit head, not backtested" "$(grep -c "at $agit_head: backtesting" "$work/watch3.log" || true)" '^0$'
+check "the AGit head, not fetched" "$(git -C "$work/watch/e0/repo.git" cat-file -e "$agit_head" 2>/dev/null && echo there || echo absent)" '^absent$'
+check "the AGit pull request, no comment" "$(comments "$agit" | jq -r length)" '^0$'
+check "the AGit head, no status" "$(gapi "$gt/api/v1/repos/reviewer/monitoring/commits/$agit_head/statuses" | jq -r '(. // []) | length')" '^0$'
+
 if [ "$fail" != 0 ]; then
   echo "--- the last comment, rendered"
   echo "$html"

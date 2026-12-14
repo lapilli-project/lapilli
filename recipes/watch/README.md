@@ -108,7 +108,15 @@ set counts for nothing. `GITHUB_API` (`https://HOST/api/v3`) and
 the account's name. The token is a bot account's, with `write:issue`,
 `write:repository` and `read:user`, the account able to write to each
 repository, as a commit status needs; the watch pushes nothing. `repository`
-is `OWNER/REPO`. `GITEA_URL` is where git fetches from, when it isn't the
+is `OWNER/REPO`.
+
+**Only a branch's tip is backtested.** Gitea and Forgejo let a user who
+can't write to a repository open a pull request by pushing to
+`refs/for/BRANCH` (AGit), and name the repository itself as its head's. Such
+a pull request is left out as a fork's is (`flow`, or a head's ref under
+`refs/`), and before any head is fetched the watch asks for the branch of its
+name and goes on only when the branch is at that commit, which only someone
+who may push can bring about. `GITEA_URL` is where git fetches from, when it isn't the
 API's address. The status of a pull request into a branch other than the
 default is `lapilli/backtest (into BRANCH)`, as in Actions.
 

@@ -16,6 +16,11 @@
 #
 # Each repository of WATCH_CONFIG names "repository", OWNER/REPO, and "id",
 # its numeric id.
+#
+# A head is backtested only when it is the tip of a branch of the repository,
+# which only someone who may push writes. A pull request opened by pushing to
+# refs/for/BRANCH (AGit), which takes no write access, names the repository
+# itself as its head's: it is left out as a fork's is.
 recipe=watch/gitea.sh
 # Where this file is, by builtins alone, and PATH made safe before a program
 # runs with a token in reach (../backtest/safe-path.sh).
@@ -57,7 +62,9 @@ list_jq='def at($k): if type == "object" then .[$k] else null end;
   if type != "array" then error("not a list") else .[] end
   | if type != "object" then null
     else {n: .number, head: (.head | at("sha")), base: (.base | at("ref")), def: (.base | at("repo") | at("default_branch")),
-      draft: (.draft // false), from: (.head | at("repo_id")), into: (.base | at("repo_id")), src: null} end'
+      draft: (.draft // false),
+      from: (if (.flow // 0) != 0 or (.head | at("ref") | type == "string" and startswith("refs/")) then "agit" else (.head | at("repo_id")) end),
+      into: (.base | at("repo_id")), src: (.head | at("ref"))} end'
 # A server may give fewer than asked (MAX_RESPONSE_ITEMS): the count of all
 # says whether there is more; without it, the next page does.
 list_more() {
@@ -68,6 +75,24 @@ list_more() {
 }
 
 head_refspec() { printf 'refs/pull/%s/head' "$1"; }
+
+# head_trusted HEAD SRC: 0 when HEAD is the tip of the branch SRC of the
+# repository, 1 when it has no such branch, 2 when the branch is at another
+# commit or Gitea didn't say.
+head_trusted() {
+  [ "$2" != - ] || return 1
+  ref=$(printf '%s' "$2" | jq -sRr 'split("/") | map(@uri) | join("/")')
+  request GET "$api/repos/$name/branches/$ref"
+  case $code in
+    2??) ;;
+    404) return 1 ;;
+    *)
+      say "repository $rid: Gitea didn't give the branch of a head ($code): $(shown "$out")"
+      return 2
+      ;;
+  esac
+  [ "$(jq -r '.commit.id | strings' "$out" 2>/dev/null)" = "$1" ] || return 2
+}
 
 # The statuses of a head, those of this name set by the watch's account,
 # newest first by id.
