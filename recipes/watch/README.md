@@ -265,6 +265,13 @@ at its start, and says so when the shell takes none or takes one that bounds
 nothing; a file's bound (`MAX_CLONE_BYTES`) holds either way. Set the
 container's memory limit above it.
 
+`MAX_FETCH_MEMORY` counts address space, what git maps as well as what it
+holds, so its 1 GiB may refuse a large fetch that is legitimate. It fails
+closed: the head is left, not backtested, the log saying the fetch is past
+`MAX_CLONE_BYTES` or `MAX_FETCH_MEMORY`, and a required status is not passed.
+Raise it (in the chart, `serve.backtest.watch.env`), with the container's
+memory limit, and the head is fetched again.
+
 Where the watch is killed while it fetches, the container running out of
 memory among the causes, the head it was fetching is left when the watch
 starts again, as one that doesn't fit, so that it can't stop the watch twice.
