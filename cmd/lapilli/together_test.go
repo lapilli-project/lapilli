@@ -21,6 +21,8 @@ import (
 // the two vendors' are replayed all the same, and the others listed with why.
 func TestEveryKindTogether(t *testing.T) {
 	alone(t)
+	// (Another test may have left its stand-in history here.)
+	newHistory = realHistory
 	_, tr, key := nrStand(t)
 	d := &ddStand{from: t0.Add(time.Hour), until: t0.Add(2 * time.Hour)}
 	now = func() time.Time { return t0.Add(48 * time.Hour) }
