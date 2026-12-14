@@ -72,6 +72,8 @@
   plain query form only, and no count metric. Checked against Datadog's
   documentation, not a real account. Without `--datadog`, monitors aren't read,
   as before ([docs/cloud-alarms.md](docs/cloud-alarms.md#datadogs-metric-monitors)).
+  An answer with two series whose tags come to the same labels, which can't be
+  told apart, fails the rule.
 - **Pull request backtests on Gerrit** (`recipes/backtest/gerrit.sh`): a
   message on the change's patch set, one for each new patch set, and with
   `STATUS=true` and `GERRIT_LABEL` a vote on a label of Lapilli's own, -1 or
