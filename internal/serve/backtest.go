@@ -441,7 +441,7 @@ func (s *Server) who(ctx context.Context, w http.ResponseWriter, r *http.Request
 			continue
 		}
 		if t.CI == "circleci" && sshRerun(tok.Claims) {
-			why = "it is of a job rerun with SSH (oidc.circleci.com/ssh-rerun), which someone has a shell in"
+			why = "its oidc.circleci.com/ssh-rerun claim isn't false: a job rerun with SSH, which someone has a shell in, or a token that doesn't say"
 			continue
 		}
 		// A merge queue's run is known by its ref alone, the queue's,
@@ -624,12 +624,12 @@ func (t *trusted) forUs(tok signin.CIToken) bool {
 	return tok.ForBeside(t.Audience, bitbucketAudience(ws[0]))
 }
 
-// sshRerun reports whether a CircleCI token is of a job rerun with SSH,
-// which opens a shell in it: its claim is a boolean, false in every other
-// job's, and anything but false is taken as true.
+// sshRerun reports whether a CircleCI token may be of a job rerun with
+// SSH, which opens a shell in it. CircleCI documents the claim, a boolean,
+// in every token: anything but false is taken as true, and so is a token
+// without it.
 func sshRerun(claims map[string]json.RawMessage) bool {
-	v, ok := claims["oidc.circleci.com/ssh-rerun"]
-	return ok && string(bytes.TrimSpace(v)) != "false"
+	return string(bytes.TrimSpace(claims["oidc.circleci.com/ssh-rerun"])) != "false"
 }
 
 // pinned holds a token's claims to the entry's pins, each exactly, as a

@@ -1209,8 +1209,12 @@ As designed above, but for these:
   where that isn't a full hash, it is refused. Buildkite's GitHub page says
   the variable is set for builds of GitHub's test merge commits (the
   feature was in private preview when read).
-- **`oidc.circleci.com/ssh-rerun`** is taken only as `false` or absent;
-  CircleCI documents it as a boolean in every token.
+- **`oidc.circleci.com/ssh-rerun`** must be present and `false`; a token
+  without it is refused too. CircleCI's OpenID Connect page lists it, a
+  boolean, on all its tokens, and names no case without it. Its page on
+  custom claims says only that `aud` alone can be customised, not which
+  claims a `circleci run oidc get` token carries: **to confirm** on a real
+  job, where a token without it is refused.
 - **Buildkite's default audience**, `https://buildkite.com/ORGANIZATION_SLUG`
   (its OIDC page), is refused in a trust file, as each CI's default is.
 - **A bare-UUID audience** is refused by `ReadTrust` for CircleCI's issuer

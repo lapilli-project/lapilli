@@ -704,6 +704,7 @@ there. Keep "Pass secrets to builds from forked pull requests" off.
 `circleci run oidc get` for an ID token of that audience
 ([Through lapilli serve](#through-lapilli-serve); the trust entry is
 `ci: circleci`). A job rerun with SSH is refused: someone has a shell in it.
+So is a token that doesn't say `oidc.circleci.com/ssh-rerun` is `false`.
 On CircleCI the scripts don't send a `LAPILLI_ID_TOKEN` whose audience is
 a UUID alone, as CircleCI's default (the organization's id) is. On another
 CI such a token is sent, and serve's trust file decides.

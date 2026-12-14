@@ -26,7 +26,8 @@
 - **Buildkite's and CircleCI's ID tokens through `lapilli serve`**: trust
   entries of `ci: buildkite` (the organization and the pipeline pinned,
   builds from a webhook, the UI or the API) and `ci: circleci` (the
-  organization and the project pinned, a job rerun with SSH refused).
+  organization and the project pinned, and refused unless the token says
+  the job wasn't rerun with SSH).
   Both CIs' default audiences are refused. A claim's name may hold a `/`.
   On CircleCI the recipes don't send a `LAPILLI_ID_TOKEN` whose audience
   is a UUID alone, its default.

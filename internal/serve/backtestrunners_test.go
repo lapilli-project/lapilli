@@ -127,7 +127,10 @@ func TestBacktestRunnerTokensRefused(t *testing.T) {
 	cct := func(change map[string]any) string {
 		return runnerToken(cci, idptest.CircleCI(cciOrg, cciProject), change)
 	}
+	unsaid := idptest.CircleCI(cciOrg, cciProject)
+	delete(unsaid, "oidc.circleci.com/ssh-rerun")
 	for name, token := range map[string]string{
+		"no ssh-rerun claim": runnerToken(cci, unsaid, nil),
 		// The issuer is every organization's, and another's pipeline may
 		// have the same slug.
 		"another organization's pipeline, the same slug": bkt(map[string]any{"organization_id": bkOtherOrg, "pipeline_id": bkOtherOrg}),
@@ -170,7 +173,7 @@ func TestBacktestRunnerSSHRerunSaid(t *testing.T) {
 // ssh-rerun is taken only as false or absent.
 func TestSSHRerun(t *testing.T) {
 	parallel(t)
-	for value, want := range map[string]bool{"": false, "false": false, " false ": false, "true": true, `"false"`: true, "null": true, "0": true} {
+	for value, want := range map[string]bool{"": true, "false": false, " false ": false, "true": true, `"false"`: true, "null": true, "0": true} {
 		claims := map[string]json.RawMessage{}
 		if value != "" {
 			claims["oidc.circleci.com/ssh-rerun"] = json.RawMessage(value)

@@ -256,8 +256,8 @@ question 6, decided). Every other pinned claim is one value.
   organization, `https://oidc.circleci.com/org/ORGANIZATION_ID`. The job
   asks with `circleci run oidc get --claims '{"aud":"..."}'`. Pin
   `oidc.circleci.com/org-id` and `oidc.circleci.com/project-id`. No claim
-  says an event or a pull request; `oidc.circleci.com/ssh-rerun` other
-  than `false` is refused. Its default audience, the organization's id, a
+  says an event or a pull request; a token is refused unless its
+  `oidc.circleci.com/ssh-rerun` is `false`. Its default audience, the organization's id, a
   UUID alone, is refused.
 - **Forgejo Actions.** Issuer `URL/api/actions`. The workflow sets
   `enable-openid-connect: true`, and asks with
