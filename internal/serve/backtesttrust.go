@@ -585,7 +585,7 @@ func (t *Trust) check(seen map[string]bool, tokens map[string]string, secretsLat
 		p := t.Claims[name]
 		switch {
 		case !claimName.MatchString(name):
-			return refuseClaim(name, "a claim's name that isn't one: a letter or _, then letters, digits and _ . : -, 128 at most",
+			return refuseClaim(name, "a claim's name that isn't one: a letter or _, then letters, digits and _ . : / -, 128 at most",
 				fmt.Errorf("claims: %q isn't a claim's name", name))
 		case slices.Contains(checkedClaims, name):
 			// One of a few names of Lapilli's own: said as it is.
