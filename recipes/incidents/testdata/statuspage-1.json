@@ -1,0 +1,76 @@
+[
+ {
+  "id": "kctbh9vrtdw1",
+  "name": "Checkout errors",
+  "status": "resolved",
+  "impact": "major",
+  "created_at": "2026-10-28T03:05:00.000Z",
+  "updated_at": "2026-10-28T03:05:00.000Z",
+  "resolved_at": "2026-10-28T03:40:00.000Z",
+  "components": [
+   {
+    "id": "c0",
+    "name": "checkout",
+    "status": "operational"
+   },
+   {
+    "id": "c1",
+    "name": "api",
+    "status": "operational"
+   }
+  ],
+  "incident_updates": [],
+  "page_id": "p4g31d000000",
+  "started_at": "2026-10-28T03:01:00.000Z"
+ },
+ {
+  "id": "kctbh9vrtdw2",
+  "name": "Database upgrade",
+  "status": "completed",
+  "impact": "maintenance",
+  "created_at": "2026-10-20T00:00:00.000Z",
+  "updated_at": "2026-10-20T00:00:00.000Z",
+  "resolved_at": "2026-10-28T05:00:00.000Z",
+  "components": [
+   {
+    "id": "c0",
+    "name": "database",
+    "status": "operational"
+   }
+  ],
+  "incident_updates": [],
+  "page_id": "p4g31d000000",
+  "scheduled_for": "2026-10-28T04:00:00.000Z"
+ },
+ {
+  "id": "kctbh9vrtdw3",
+  "name": "Elevated latency",
+  "status": "investigating",
+  "impact": "none",
+  "created_at": "2026-10-29T12:00:00.000+09:00",
+  "updated_at": "2026-10-29T12:00:00.000+09:00",
+  "resolved_at": null,
+  "components": [],
+  "incident_updates": [],
+  "page_id": "p4g31d000000"
+ },
+ {
+  "id": "kctbh9vrtdw4",
+  "name": "Old",
+  "status": "resolved",
+  "impact": "minor",
+  "created_at": "2026-09-01T00:00:00Z",
+  "updated_at": "2026-09-01T00:00:00Z",
+  "resolved_at": "2026-09-01T01:00:00Z",
+  "components": [
+   {
+    "id": "c0",
+    "name": "api",
+    "status": "operational"
+   }
+  ],
+  "incident_updates": [],
+  "page_id": "p4g31d000000",
+  "started_at": "2026-09-01T00:00:00Z"
+ }
+]

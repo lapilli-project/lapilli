@@ -1,0 +1,4 @@
+resources: [../../base]
+patches:
+  - path: for.yaml
+    target: {kind: PrometheusRule, name: shop}

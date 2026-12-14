@@ -534,6 +534,57 @@ is empty. `lapilli preflight` counts such rules as Grafana, from Terraform.
 A pull request's backtest can render it: see
 [recipes/backtest](../recipes/backtest/README.md#rules-rendered-from-terraform).
 
+## New Relic's NRQL conditions
+
+`lapilli verdict` replays an account's static NRQL alert conditions against
+New Relic's own data ([design](design/newrelic.md)). It only reads: give the
+user key a user whose role reads alerts and data.
+
+```sh
+lapilli verdict --newrelic 'https://api.newrelic.com/graphql?account=1234567' \
+  --newrelic-key-file newrelic.key \
+  --alarms 'newrelic=https://api.newrelic.com/graphql?account=1234567' \
+  --incidents incidents.yaml
+```
+
+The account's NerdGraph is at `api.newrelic.com`, `api.eu.newrelic.com` or
+`api.jp.newrelic.com`, and nowhere else is the key sent. Conditions are read
+with `--alarms`, or from files with `--rules` and `--compare`: NerdGraph's
+answer to `nrqlConditionsSearch`, or a Terraform plan's JSON
+(`newrelic_nrql_alert_condition`, beside `grafana_rule_group`, as under
+"Rules kept in Terraform"). Without `--newrelic` neither is read. Rules
+written in PromQL in the same run need `--prometheus` as ever.
+
+Each condition is one rule for each of its terms, told apart by `severity`
+(`critical`, `warning`), and each firing is labelled with its facet values;
+a value that isn't a string (a number, a boolean, null) has its type beside
+it, in `NAME.nrql_type`. A condition whose signals and incidents together
+pass `--max-samples` isn't replayed, and says so.
+A facet that holds something private (an email address) becomes a label in
+the report, as New Relic's own incidents carry it; `--redact` gives labels
+aliases in a report shown outside.
+
+What isn't replayed is listed with why, and judged from its history: anomaly
+and outlier conditions, predictive thresholds, sliding windows, a query with
+`SINCE`, `TIMESERIES`, a subquery and the like, a timeslice metric, another
+account's data. `--firings`, written by `recipes/firings/newrelic.sh`, is
+tied to the conditions by their ID: an incident of a condition replayed is
+left out, the replay standing for it, and one of a condition not replayed is
+judged as that condition's rule. `--check-replay --check-firings FILE` sets
+each condition's replay beside what it really fired.
+
+A replay says where it can't be exact: New Relic's data is read as it is
+kept now, by each point's own time, so `--late` doesn't apply; loss of
+signal is timed by the data, not by when it arrived; an answer holds 5,000
+facets at most; and days past a documented retention aren't replayed (a
+retention the account changed isn't seen: its missing days read as quiet). None of
+it has been checked against a real account: the
+[design](design/newrelic.md#needs-an-account) lists what one would settle.
+
+A condition costs some `86400 / window / 360` requests a day of the period,
+whatever its facets, 4 for a one-minute window, at most `--newrelic-requests`
+a minute (600).
+
 ## Any Prometheus-compatible API
 
 `--prometheus URL` takes any Prometheus-compatible API: Prometheus, Thanos,

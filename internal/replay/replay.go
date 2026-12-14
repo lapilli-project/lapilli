@@ -142,6 +142,7 @@ func Run(ctx context.Context, h History, versions []Version, from, to time.Time,
 // another.
 func RunEach(ctx context.Context, h History, sets [][]Version, from, to time.Time, step time.Duration, parallel int) ([][]rules.Rule, [][]firing.Firing) {
 	ctx = withOnSteps(ctx)
+	sets, newRelic := splitNRQL(sets)
 	var runs [][]stint
 	var setOf []int
 	one := onePlace(sets)
@@ -295,6 +296,13 @@ func RunEach(ctx context.Context, h History, sets [][]Version, from, to time.Tim
 		outRan[setOf[i]] = append(outRan[setOf[i]], ran[i])
 		outFs[setOf[i]] = append(outFs[setOf[i]], results[i]...)
 	}
+	if newRelic != nil {
+		theirs, fired := runNRQL(ctx, newRelic, from, to, step, parallel)
+		for i := range theirs {
+			outRan[i] = append(outRan[i], theirs[i]...)
+			outFs[i] = append(outFs[i], fired[i]...)
+		}
+	}
 	for _, fs := range outFs {
 		firing.Sort(fs)
 	}
@@ -305,7 +313,7 @@ func RunEach(ctx context.Context, h History, sets [][]Version, from, to time.Tim
 // place of its own, asking for its history once.
 func WithFor(ctx context.Context, h History, r rules.Rule, fors []time.Duration, from, to time.Time, step time.Duration) (map[time.Duration][]firing.Firing, error) {
 	ctx = withOnSteps(ctx)
-	if len(fors) == 0 || r.Unsupported != "" {
+	if len(fors) == 0 || r.Unsupported != "" || r.NRQL != nil {
 		return nil, nil
 	}
 	out := map[time.Duration][]firing.Firing{}
@@ -384,7 +392,7 @@ func (l look) fire(r rules.Rule, series []prom.Series, step time.Duration, to ti
 // at to ends there.
 func Held(ctx context.Context, h History, r rules.Rule, from, to time.Time, step time.Duration) ([]firing.Firing, error) {
 	ctx = withOnSteps(ctx)
-	if r.Unsupported != "" {
+	if r.Unsupported != "" || r.NRQL != nil {
 		return nil, nil
 	}
 	r.For, r.KeepFiringFor = 0, 0
@@ -626,6 +634,10 @@ func lineUp(versions []Version, one rules.OnePlace, from, to time.Time, step tim
 				j = len(runs) - 1
 			case same(runs[j][len(runs[j])-1].Rule, r):
 				runs[j][len(runs[j])-1].hi = hi
+				if r.NRQL != nil {
+					// Renamed: it is told by its name now.
+					runs[j][len(runs[j])-1].Rule = r
+				}
 			default:
 				runs[j] = append(runs[j], stint{Rule: r, lo: lo, hi: hi})
 			}
@@ -636,11 +648,15 @@ func lineUp(versions []Version, one rules.OnePlace, from, to time.Time, step tim
 	return runs
 }
 
-// identity is what a reload carries alerts over by: a Grafana rule's uid;
-// otherwise the group, name and labels, with duplicates matched in order.
+// identity is what a reload carries alerts over by: a Grafana rule's uid; a
+// New Relic condition's ID and priority, when the ID is known; otherwise the group, name and labels, with duplicates matched in order.
 func identity(r rules.Rule, dups map[string]int) string {
 	if r.UID != "" {
 		return "uid\x00" + r.UID
+	}
+	// Not as Rule.UID, which is a Grafana rule's and read as one.
+	if c := r.NRQL; c != nil && c.ID != "" {
+		return "nrql\x00" + c.ID + "\x00" + c.Priority
 	}
 	k := r.Group + "\x00" + r.Name + "\x00" + key(r.AlertLabels())
 	dups[k]++
@@ -1021,7 +1037,7 @@ func NoData(ctx context.Context, h History, r rules.Rule, from, to time.Time, st
 // have no End.
 func Fired(ctx context.Context, h History, r rules.Rule, from, to time.Time, step time.Duration) (all, known []firing.Firing, err error) {
 	ctx = withOnSteps(ctx)
-	if r.Unsupported != "" {
+	if r.Unsupported != "" || r.NRQL != nil {
 		return nil, nil, nil
 	}
 	keepFor := r.KeepFiringFor
@@ -1515,6 +1531,9 @@ func Condition(ctx context.Context, h History, r rules.Rule, from, to time.Time,
 // states. Without warm, a Grafana rule's alerts start afresh at from, as
 // Grafana starts them when the rule changes.
 func condition(ctx context.Context, h History, r rules.Rule, from, to time.Time, step time.Duration, values, warm bool) ([]prom.Series, error) {
+	if r.NRQL != nil {
+		return nil, errNRQL
+	}
 	if !onePoints(r.Graph) {
 		return evaluate(ctx, h, r, from, to, step, values, warm)
 	}

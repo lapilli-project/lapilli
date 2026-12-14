@@ -37,6 +37,11 @@ Usage:
                                      which --impact queries the history
                                      has the metrics of: reads, chooses
                                      nothing
+  lapilli edit-values FILE KEY VALUE set one key of a values file in place,
+                                     as the changes recipes do
+  lapilli rendered plan|check --input FILE
+                                     for the changes recipes: where a
+                                     rendered rule's value is set
   lapilli version
 
 Run "lapilli verdict -h", "lapilli serve -h", "lapilli preflight -h",
@@ -129,6 +134,9 @@ Where the firings come from (pick one; --firings may go beside any but --alerts)
                                     projects/PROJECT/alertPolicies
                         OCI         https://telemetry.REGION.oraclecloud.com/
                                     20180401/alarms?compartmentId=OCID
+                        New Relic   --newrelic's URL (its NRQL conditions,
+                                    read with --newrelic-key-file's key;
+                                    not yet in lapilli serve)
                       An alarm and a rule of one name are told apart by the
                       source: "HighCPU [cloudwatch-prod]"
   --loki-rules PATH   also replay Loki ruler rule files, or a directory of
@@ -321,8 +329,9 @@ Is the replay right?
   --check-firings FILE
                       what a cloud's own alarms really fired, as
                       recipes/firings writes it, for the PromQL alarms
-                      replayed (CloudWatch, Google Cloud, Azure), which keep
-                      no series: each tied by its alarm_id, or its name
+                      replayed (CloudWatch, Google Cloud, Azure) and New
+                      Relic's conditions, which keep no series: each tied by
+                      its alarm_id, or its name
 
 What went wrong (with --compare, if you have them):
   --incidents FILE    incidents written down, in YAML; see below
@@ -425,6 +434,18 @@ Where the history is (needed for --rules, --alerts and --impact):
                       send this token to --loki
   --loki-tenant ID    the tenant of a Loki with tenants and no gateway to set
                       it, sent as X-Scope-OrgID to --loki
+  --newrelic URL      a New Relic account's NerdGraph,
+                      https://api.newrelic.com/graphql?account=ID (or
+                      api.eu., api.jp.), which its NRQL alert conditions are
+                      replayed against: those of --rules files (NerdGraph's
+                      answer, or a Terraform plan's JSON) and of --alarms.
+                      Only queries are sent. With it, rules in files need no
+                      --prometheus
+  --newrelic-key-file FILE
+                      the user key to ask with, one line; give it a user
+                      whose role only reads
+  --newrelic-requests N
+                      at most N requests a minute (default 600)
 
 When:
   --since DUR         the last DUR (default 7d)
@@ -1772,4 +1793,49 @@ Usage:
 The same on your own rules, and incidents written down:
   lapilli verdict --rules alert-rules.yaml --prometheus http://prometheus:9090 \
     --incidents incidents.yaml --match service
+```
+
+## `lapilli edit-values`
+
+What it's for: [Rules rendered from a template](changing-rules.md#rules-rendered-from-a-template).
+
+```text
+lapilli edit-values sets one key of a YAML values file in place, changing
+nothing else of the file, as the changes recipes do for rules rendered from
+a template (docs/changing-rules.md).
+
+Usage:
+  lapilli edit-values [options] FILE KEY VALUE
+
+  FILE   a values file of one YAML document, not a link
+  KEY    the key, its keys separated by dots, such as alerts.checkout.for
+  VALUE  a duration such as 15m, or a number such as 0.05
+
+  --kind duration|number
+              what VALUE must be (default: either)
+  --add       add the key when the file doesn't set it
+
+It exits 3, and says why, when the value can't be written by editing the
+file: a list or a mapping there, an anchor, a merge, braces, more than one
+document, or a key it doesn't set without --add.
+```
+
+## `lapilli rendered`
+
+What it's for: [Rules rendered from a template](changing-rules.md#rules-rendered-from-a-template).
+
+```text
+lapilli rendered finds where a rendered rule's for or threshold is set in
+the values its template reads, or where Kustomize's files may set it, and
+holds a render with that value written to the one without. The changes recipes call it (docs/changing-rules.md); the
+input is a file they write.
+
+Usage:
+  lapilli rendered plan --input FILE    for Helm: which file and key to write
+  lapilli rendered places --input FILE  for Kustomize: the files with the
+                                        value written in each place that
+                                        could set it, to be built and checked
+  lapilli rendered check --input FILE   that only that value changed
+
+It prints JSON. It exits 3, and says why, when the change is for a person.
 ```

@@ -49,11 +49,16 @@ func runCheck(ctx context.Context, f *verdictFlags, versions []replay.Version, s
 		fmt.Fprintf(stderr, "lapilli verdict: %s\n", verdict.Clean(err.Error()))
 		return 1
 	}
-	h, err := newHistory(ctx, f)
-	if err != nil {
-		return fail(err)
+	// New Relic's conditions, set beside --check-firings, need no
+	// Prometheus.
+	var h history = noPrometheus{}
+	var err error
+	if f.newrelic == "" || f.promURL != "" || f.gcpProj != "" {
+		if h, err = newHistory(ctx, f); err != nil {
+			return fail(err)
+		}
+		f.askScrapes(ctx, h, stderr, versions)
 	}
-	f.askScrapes(ctx, h, stderr, versions)
 	h = f.withLogs(h, stderr)
 	if readsAPI(f) {
 		rs, err := readRules(ctx, f, h, stderr)

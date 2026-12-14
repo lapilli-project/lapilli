@@ -110,11 +110,11 @@ func TestIncidentsFromTable(t *testing.T) {
 			t.Errorf("variables.txt names the recipe %q, which has no script", l.recipe)
 		}
 		switch l.kind {
-		case "env", "since", "since-date", "token-file", "token-env", "refused", "max-days":
+		case "env", "since", "since-date", "token-file", "token-env", "password-file", "user", "keyless", "refused", "max-days":
 		default:
 			t.Errorf("variables.txt: %q is no kind", l.kind)
 		}
-		if l.kind != "env" {
+		if l.kind != "env" && l.kind != "user" && l.kind != "keyless" {
 			continue
 		}
 		bad := regexp.MustCompile(`^(PATH|HOME|IFS|ENV|SHELL|PWD|TMPDIR|LANG|LC_.*|LD_.*|DYLD_.*|BASH.*|GCONV.*|NLSPATH|CURL.*|.*PROXY|SSL_.*|GH_TOKEN|GITHUB_TOKEN|LAPILLI_.*|INCIDENTS.*|SINCE|UNTIL|.*TOKEN.*|.*SECRET.*|.*PASSWORD.*|.*_FILE|.*_API|.*_PATH)$`)
@@ -122,7 +122,7 @@ func TestIncidentsFromTable(t *testing.T) {
 			t.Errorf("variables.txt takes %s from incidents-env for %s: it could change what runs, or where the token goes", l.name, l.recipe)
 		}
 	}
-	for _, want := range []string{"pagerduty", "incident-io", "jira", "github", "compass", "grafana-irm", "rootly", "firehydrant"} {
+	for _, want := range []string{"pagerduty", "incident-io", "jira", "github", "compass", "grafana-irm", "rootly", "firehydrant", "servicenow", "statuspage"} {
 		if !slices.Contains(recipes, want) {
 			t.Errorf("no recipe %s", want)
 		}
@@ -439,7 +439,7 @@ func TestIncidentsFromRunsTheActionsRecipe(t *testing.T) {
 	jira := newStubJira(t)
 	decoy := t.TempDir()
 	marker := filepath.Join(t.TempDir(), "decoy-ran")
-	for _, name := range []string{"jira.sh", "jira.jq", "curl", "jq", "variables.txt"} {
+	for _, name := range []string{"jira.sh", "jira.jq", "bounds.jq", "curl", "jq", "variables.txt"} {
 		os.WriteFile(filepath.Join(decoy, name), []byte("#!/bin/sh\ntouch "+marker+"\n"), 0o755)
 	}
 	temp := t.TempDir()
@@ -743,6 +743,40 @@ func TestBacktestActionImpactFile(t *testing.T) {
 	out, err = runAction(t, rr, map[string]string{"version": "v0.32.0", "paths": "alerts", "prometheus-url": "http://127.0.0.1:9", "impact-file": "impact.yaml", "impact": "up == 0"}, "LAPILLI="+fake)
 	if err == nil || !strings.Contains(out, "IMPACT_FILE gives the impact signals, each with its name: leave out IMPACT, the one signal with no name") {
 		t.Errorf("impact too: %v\n%s", err, out)
+	}
+}
+
+// With a recipe's user given, incidents-token is that user's password; with
+// its keyless setting it takes none, and is given none.
+func TestIncidentsFromUserAndKeyless(t *testing.T) {
+	parallel(t)
+	needRecipeTools(t)
+	const which = `echo "token=${SERVICENOW_TOKEN_FILE:+yes} password=${SERVICENOW_PASSWORD_FILE:+yes} user=${SERVICENOW_USER-} key=${STATUSPAGE_TOKEN_FILE:+yes}"
+cat "${SERVICENOW_TOKEN_FILE:-${SERVICENOW_PASSWORD_FILE:-${STATUSPAGE_TOKEN_FILE:-/dev/null}}}"
+`
+	for _, c := range []struct {
+		recipe, token, env string
+		// wrote is what the recipe gave, or said why none ran.
+		wrote, says string
+	}{
+		{"servicenow", "tok-1234", "SERVICENOW_URL=https://example.service-now.com", "token=yes password= user= key=\ntok-1234", ""},
+		{"servicenow", "pw 1234", "SERVICENOW_USER=ana", "token= password=yes user=ana key=\npw 1234", ""},
+		{"servicenow", "tok-1234", "SERVICENOW_USER=", "token=yes password= user= key=\ntok-1234", ""},
+		{"servicenow", "tok-1234", "SERVICENOW_PASSWORD_FILE=/etc/passwd", "", "SERVICENOW_PASSWORD_FILE is the token's"},
+		{"servicenow", "", "SERVICENOW_USER=ana", "", "needs incidents-token"},
+		{"statuspage", "tok-1234", "STATUSPAGE_PAGE_ID=abc", "token= password= user= key=yes\ntok-1234", ""},
+		{"statuspage", "", "STATUSPAGE_PUBLIC_URL=https://status.example.com", "token= password= user= key=\n", ""},
+		{"statuspage", "tok-1234", "STATUSPAGE_PUBLIC_URL=https://status.example.com", "", "takes no token"},
+		{"statuspage", "", "STATUSPAGE_PAGE_ID=abc", "", "needs incidents-token"},
+		{"statuspage", "tok-1234", "STATUSPAGE_API=https://example.com", "", "isn't taken"},
+	} {
+		script := stubTree(t, c.recipe, which)
+		_, stderr, file, err := runIncidentsFrom(t, script, "INCIDENTS_FROM="+c.recipe, "INCIDENTS_TOKEN="+c.token, "INCIDENTS_ENV="+c.env)
+		b, _ := os.ReadFile(file)
+		want := strings.ReplaceAll(c.wrote, `\n`, "\n")
+		if (c.says == "") != (err == nil) || string(b) != want || !strings.Contains(stderr, c.says) {
+			t.Errorf("%s with %s: %v, gave %q, want %q, said %q", c.recipe, c.env, err, b, want, stderr)
+		}
 	}
 }
 

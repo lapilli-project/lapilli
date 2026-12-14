@@ -62,7 +62,7 @@ func TestIncidentsFromPeriod(t *testing.T) {
 	for _, c := range []struct {
 		recipe, tokenVar string
 		date             bool
-	}{{"pagerduty", "", false}, {"incident-io", "", true}, {"compass", "", false}, {"grafana-irm", "", false}, {"rootly", "", false}, {"firehydrant", "", false}} {
+	}{{"pagerduty", "", false}, {"incident-io", "", true}, {"compass", "", false}, {"grafana-irm", "", false}, {"rootly", "", false}, {"firehydrant", "", false}, {"servicenow", "", false}, {"statuspage", "", false}} {
 		t.Run(c.recipe, func(t *testing.T) {
 			script := stubTree(t, c.recipe, echoSince)
 			before := time.Now().UTC()

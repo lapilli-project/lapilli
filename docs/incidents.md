@@ -3,8 +3,9 @@
 The thinner the incident log, the worse every verdict, so copy it from where
 it is kept. [recipes/incidents](../recipes/incidents) has a small script for each
 of PagerDuty, incident.io, Jira, GitHub issues, Grafana IRM, Rootly,
-FireHydrant and Compass's alerts (for Opsgenie's users, whose incidents move to
-Jira Service Management, which the Jira one reads). Each writes what
+FireHydrant, ServiceNow, status pages (Atlassian Statuspage) and Compass's
+alerts (for Opsgenie's users, whose incidents move to Jira Service
+Management, which the Jira one reads). Each writes what
 `--incidents` takes, so it works with both commands:
 
 ```sh
@@ -83,6 +84,10 @@ stderr how many they left out:
   groups an incident came from, so `grafana-irm.sh` writes no alerts: its
   incidents are judged by time and labels, `--linked-only` or not
   ([links.md](design/links.md#grafana-irm)).
+- **ServiceNow** and **status pages** give no alerts either: `servicenow.sh`
+  and `statuspage.sh` write none
+  ([recipes/incidents](../recipes/incidents/README.md#servicenow) says why
+  for ServiceNow).
 
 An alert's labels hold a firing to them only where it carries them too, as
 `--match` does: a label Prometheus adds as it sends an alert (an external

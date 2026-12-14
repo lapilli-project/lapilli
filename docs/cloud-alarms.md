@@ -60,9 +60,11 @@ fired, and retiring it isn't proposed.
 
 ## Other monitoring tools
 
-Datadog's monitors and New Relic's alert conditions aren't read as rules,
-so they are neither replayed nor listed; what they fired is judged the same
-way, from two more scripts in [recipes/firings](../recipes/firings):
+New Relic's static NRQL conditions are replayed by `lapilli verdict`, the
+rest of its conditions listed ([verdict.md](verdict.md#new-relics-nrql-conditions)).
+Datadog's monitors aren't read as rules, so they are neither replayed nor
+listed. What either fired is judged the same way, from two more scripts in
+[recipes/firings](../recipes/firings):
 
 | Tool | Script | Its history |
 |---|---|---|

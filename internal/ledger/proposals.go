@@ -650,6 +650,9 @@ type Step struct {
 	// AfterHash, when set, is what the rule hashes to as it was applied,
 	// read back from where it is kept.
 	AfterHash string
+	// Evidence, when set, is the proposal's evidence with what the step
+	// learned added: where a rendered rule's value was written.
+	Evidence json.RawMessage
 }
 
 // events are what a proposal moving into a state is told as.
@@ -692,9 +695,12 @@ func (l *Ledger) Move(ctx context.Context, id int64, from []string, to, by strin
 		if s.AfterHash != "" {
 			p.AfterHash = s.AfterHash
 		}
+		if s.Evidence != nil {
+			p.Evidence = s.Evidence
+		}
 		if _, err := t.ExecContext(t.ctx, `UPDATE proposals SET state = ?, updated = ?, reason = ?, link = ?, backup = ?, applied = ?,
-			document = ?, doc_hash = ?, diff = ?, after_hash = ? WHERE id = ?`,
-			p.State, now.Unix(), p.Reason, p.Link, p.Backup, nullable(p.Applied), p.Document, p.DocHash, p.Diff, p.AfterHash, id); err != nil {
+			document = ?, doc_hash = ?, diff = ?, after_hash = ?, evidence = ? WHERE id = ?`,
+			p.State, now.Unix(), p.Reason, p.Link, p.Backup, nullable(p.Applied), p.Document, p.DocHash, p.Diff, p.AfterHash, string(p.Evidence), id); err != nil {
 			return err
 		}
 		if p.Kind == KindAdd && to == StateApplied {

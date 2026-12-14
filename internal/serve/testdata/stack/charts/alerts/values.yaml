@@ -1,0 +1,6 @@
+# The shapes of kube-prometheus-stack's rules, written small.
+additionalPrometheusRulesMap: {}
+customRules: {}
+defaultRules:
+  appNamespacesTarget: ".*"
+  disabled: {}

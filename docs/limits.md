@@ -180,6 +180,11 @@
   doesn't carry is passed over, so one that told the firings of a rule
   apart only by it (two Prometheus replicas' external labels) links them
   both.
+- Incidents are only what the tool wrote down. A status page often carries
+  only what was worth telling customers, and its public API gives the 50 most
+  recent incidents (and those still open) and no more. The ServiceNow and status page recipes were
+  written from each tool's documentation, not checked against a real account,
+  and write no linked alerts.
 
 ## In lapilli serve
 
@@ -218,11 +223,23 @@
   PromQL condition, Azure's Prometheus rule groups). The rest are judged from
   their history, with `--firings` or copied into `lapilli serve`, and have
   no change reviews, longer `for`s, near misses or room.
-- Datadog's monitors and New Relic's alert conditions aren't read as rules
-  at all, in whatever language they are written: they are judged from their
-  history only, as a cloud's alarms that aren't PromQL are, written by
-  `recipes/firings/datadog.sh` and `newrelic.sh`. Both are checked against
-  the answers each tool's documentation shows, not against real accounts.
+- Datadog's monitors aren't read as rules at all, in whatever language they
+  are written: they are judged from their history only, as a cloud's alarms
+  that aren't PromQL are, written by `recipes/firings/datadog.sh`.
+- New Relic's static NRQL conditions are replayed by `lapilli verdict`
+  ([verdict.md](verdict.md#new-relics-nrql-conditions)); anomaly and outlier
+  conditions, predictive thresholds, sliding windows, the queries that can't
+  be asked over the past and another account's data are listed, with why,
+  and judged from their history, written by `recipes/firings/newrelic.sh`.
+  A replay reads the data as New Relic keeps it now, by each point's own
+  time, so it isn't what New Relic evaluated when points came late. `lapilli
+  serve`, sweeps, near misses, `--room` and pull request backtests don't
+  take these conditions yet.
+- A condition's signals and incidents are held until its replay ends: at the
+  default `--max-samples` one can still hold on the order of 1 GB of firings,
+  and a lower `--max-samples` bounds it.
+- The recipes and New Relic's replay are checked against the answers each
+  tool's documentation shows, not against real accounts.
 - A CloudWatch PromQL alarm and a Google Cloud PromQL policy keep no series
   of what they fired: their replay is checked against their history only
   where it is copied in (or given with `--check-firings`), and CloudWatch's
@@ -268,5 +285,24 @@
   refused.
 - A pull request is opened only for a file in the repository that is the
   document Lapilli read. A rule file mounted from a ConfigMap whose manifest
-  is what git holds, rules rendered from a chart, and rules read back from a
-  cluster get a diff for a person instead.
+  is what git holds, rules rendered from a chart without the recipe's
+  `RENDER`, and rules read back from a cluster get a diff for a person
+  instead.
+- With `RENDER`, a `for` or a threshold alone is written for a rendered rule,
+  where its template reads it as one values key (no functions, no subchart
+  templates, no `index`), and only for a rule `lapilli serve` read as a
+  document: one read with `--loaded-rules` is for a person, and an undo of
+  such a change is too.
+- With Kustomize (`RENDER_PATCHES`), a place is written only when it alone
+  changes what is built; nothing is added (no key, no patch); a rule file
+  packed by `configMapGenerator` isn't written through the render, as its
+  name hash changes; and a file with YAML aliases, or with more than 20
+  places that write the field, isn't read.
+- Only the environments the recipe is given (`RENDER`, or `RENDER_1` and on)
+  are rendered and compared. An environment you didn't give that reads the
+  same file changes too, its rule of the same name included, without being
+  seen or listed.
+- A rule held as data in values (`toYaml`) is written only when one mapping
+  reads as it renders, and only if it writes the field itself. `dig` is
+  traced only where the chart's templates are in the repository: not in a
+  chart `RENDER` pulls, or a subchart.
