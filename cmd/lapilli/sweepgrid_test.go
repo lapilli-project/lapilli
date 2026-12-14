@@ -128,7 +128,7 @@ type sweptJSON struct {
 	} `json:"numbers"`
 	NumbersMore int `json:"numbers_more"`
 	HeldMore    int `json:"held_more"`
-	Held []struct {
+	Held        []struct {
 		Of  string `json:"of"`
 		Why string `json:"why"`
 	} `json:"held"`

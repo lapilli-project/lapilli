@@ -100,7 +100,9 @@ func TestSweepRulePartial(t *testing.T) {
 // change moved first.
 func TestSweepRuleRoomGoesToTheChange(t *testing.T) {
 	r := mathRule(t, "$A > 0.8 && $A < 2", "10m")
-	in := sweepIn(r, &verdict.SweepPair{For: 10 * time.Minute}, 7)
+	// Room for the rule as it is, the rule before, the rule's own numbers
+	// with the seven other "for"s, and three of the four pairs a step away.
+	in := sweepIn(r, &verdict.SweepPair{For: 10 * time.Minute}, 12)
 	in.BeforeNumbers = []float64{0.8, 3}
 	rep, err := SweepRule(context.Background(), raw{above{"api": 0}}, in, time.Minute)
 	if err != nil {
@@ -108,11 +110,11 @@ func TestSweepRuleRoomGoesToTheChange(t *testing.T) {
 	}
 	moved := map[int]int{}
 	for _, row := range rep.Rows {
-		if row.Moves != 0 {
+		if row.Moves != 0 && !row.Before {
 			moved[row.Moves]++
 		}
 	}
-	if moved[2] == 0 || moved[2] < moved[1] {
+	if moved[2] != 2 || moved[1] != 1 {
 		t.Errorf("pairs moving each number: %v of %d rows", moved, len(rep.Rows))
 	}
 }
