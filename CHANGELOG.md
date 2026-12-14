@@ -2,29 +2,8 @@
 
 ## [Unreleased]
 
-The replay is checked on the rules people run: the monitoring mixins and
-awesome-prometheus-alerts, beside Prometheus's parser and its own ruler.
-
 ### Fixed
 
-- A `for` or `keep_firing_for` that isn't a whole number of evaluation
-  intervals (`for: 30s` or `90s` where rules are evaluated every minute) is
-  replayed as Prometheus evaluates it (`for` since 0.1.0; `keep_firing_for`
-  since 0.15.0):
-  - a firing starts at the first evaluation at or past its `for`, not `for`
-    after its condition began to hold, between two evaluations;
-  - the history is asked from a whole number of steps before the period, so
-    the rule's evaluations stay on the steps: they fell between them (half a
-    minute off, for a `for` of 30s), and a firing could start or end there.
-
-- An alert that fired before the period and that `keep_firing_for` alone
-  holds when it starts is replayed as firing from its start (since 0.5.0;
-  it was left out). In `lapilli serve`, an alert recorded as still on that
-  only `keep_firing_for` held where a replay started was ended there.
-- In a group evaluated less often than the replay steps, a `for` and
-  `keep_firing_for` are looked back for in the group's evaluations (since
-  0.5.0): an alert firing before the period was reported from one or two
-  intervals into it.
 - A pull request backtest in a Jenkins multibranch job that gave no target
   compared Jenkins' merge with its first parent, which there is the pull
   request's own head: the comment showed what the target branch had changed,
@@ -52,6 +31,58 @@ awesome-prometheus-alerts, beside Prometheus's parser and its own ruler.
   The recipes don't send a `LAPILLI_ID_TOKEN` whose audience is a UUID
   alone, CircleCI's default. An entry of Buildkite's or CircleCI's issuer
   with no `ci:` is now read as theirs, and must pin what theirs does.
+
+## [0.76.1] - 2026-12-14
+
+The replay is checked on the rules people run: the monitoring mixins and
+awesome-prometheus-alerts, beside Prometheus's parser and its own ruler,
+and a `for` or `keep_firing_for` between two evaluations is replayed as
+Prometheus evaluates it. New Relic's NRQL alert conditions replayed against
+New Relic's own data (`--newrelic`). Incidents from ServiceNow and from a
+status page. A rule rendered from a Helm chart or by Kustomize changed by
+pull request in what it is rendered from. The web UI and lapilli.dev with
+a designed look.
+
+### Fixed
+
+- A `for` or `keep_firing_for` that isn't a whole number of evaluation
+  intervals (`for: 30s` or `90s` where rules are evaluated every minute) is
+  replayed as Prometheus evaluates it (`for` since 0.1.0; `keep_firing_for`
+  since 0.15.0):
+  - a firing starts at the first evaluation at or past its `for`, not `for`
+    after its condition began to hold, between two evaluations;
+  - the history is asked from a whole number of steps before the period, so
+    the rule's evaluations stay on the steps: they fell between them (half a
+    minute off, for a `for` of 30s), and a firing could start or end there.
+
+- An alert that fired before the period and that `keep_firing_for` alone
+  holds when it starts is replayed as firing from its start (since 0.5.0;
+  it was left out). In `lapilli serve`, an alert recorded as still on that
+  only `keep_firing_for` held where a replay started was ended there.
+- In a group evaluated less often than the replay steps, a `for` and
+  `keep_firing_for` are looked back for in the group's evaluations (since
+  0.5.0): an alert firing before the period was reported from one or two
+  intervals into it.
+
+- `recipes/firings/newrelic.sh` asks for and reads `NrAiIncident`'s `event`
+  in either case (`open`/`Open`, `close`/`Close`), as New Relic's
+  documentation writes both. Settled from the documentation, not an account.
+
+### Added
+
+- A rule rendered from a Helm chart or by Kustomize can be changed by pull
+  request: give the changes recipe `RENDER` with `RENDER_VALUES` (a chart)
+  or `RENDER_PATCHES` (Kustomize), and a new `for` or threshold is written
+  into the values file the rule's template reads, or the patch or resource
+  the build takes it from, only when what renders with it differs in that
+  one field of that one rule (`RENDER_VALUES_ADD`, `RENDER_SHARED`, and
+  `RENDER_1`, `RENDER_2` for several environments). `lapilli edit-values`
+  and `lapilli rendered` are what the recipe calls. Rules a chart holds as
+  data and writes with `toYaml` or reads with `dig`, as
+  kube-prometheus-stack's `additionalPrometheusRulesMap` and `customRules`,
+  are changed too.
+- A rule in a `List` of `PrometheusRule`s (`kubectl get -o yaml`, or a
+  chart's) gets a pull request as one in a single `PrometheusRule` does.
 - CI replays the alerting rules of widely used public rule sets (the
   Kubernetes, node-exporter, Prometheus, Alertmanager, etcd, CoreDNS, Loki
   and Mimir mixins and awesome-prometheus-alerts, pinned in `test/rulesets`)
@@ -80,6 +111,31 @@ awesome-prometheus-alerts, beside Prometheus's parser and its own ruler.
 
 Both recipes were written from the tools' documentation and tested against
 stand-ins, not against real accounts.
+
+- `lapilli verdict` replays New Relic's static NRQL alert conditions against
+  New Relic's own data, with `--newrelic URL` and `--newrelic-key-file FILE`
+  (and `--newrelic-requests N`): conditions read from the account
+  (`--alarms`), from NerdGraph's answer or from a Terraform plan's
+  `newrelic_nrql_alert_condition`, set beside another version with
+  `--compare`, and their history tied by condition ID. Only queries are sent.
+  Conditions that can't be replayed are listed with why. Not yet in `lapilli
+  serve`, sweeps, near misses, `--room` or pull request backtests, and not
+  checked against a real account ([design](docs/design/newrelic.md)).
+
+### Changed
+
+- The web UI has a designed look (`docs/design/ui-renewal.md`): one type
+  scale and two breakpoints; each page's title first, then the team and
+  period it covers, then its main action, with how it works in a closed
+  disclosure; the overview's and a rule's numbers in one card, lined up
+  across a row, the whole card a link; a proposal's approval first, beside
+  the change on a wide screen, and dropping it in a closed disclosure;
+  Administration folded in the sidebar, open on its own pages; on a phone,
+  cards made for a phone. Pages move into each other where the browser
+  can and the reader hasn't asked for less motion. Nothing a page says has
+  gone, and it still needs no script.
+- lapilli.dev is redesigned on the same tokens, in its four languages,
+  with the report as its centre and the stones as its mark.
 
 ## [0.76.0] - 2026-12-12
 

@@ -5,7 +5,7 @@
   <p>{{t "This page fills in once the first run has finished."}}</p>
 </section>
 {{else}}
-<h1>{{dated $title}}</h1>
+<div class="head"><h1>{{dated $title}}</h1>{{template "scope" $}}</div>
 <p class="lede">{{t "Whether the changes Lapilli led to did what it said, and whether it is kept up and used."}}</p>
 <details class="howto"><summary>{{t "How it works"}}</summary><p class="quiet">{{t "All from what the ledger holds; nothing is sent anywhere, and reading a page isn't counted."}}</p></details>
 

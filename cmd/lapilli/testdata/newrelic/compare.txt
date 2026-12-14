@@ -1,0 +1,16 @@
+Lapilli  2026-11-02 00:00 → 2026-11-02 06:00 UTC
+Rules compared: 2 changed, 0 added, 0 taken away, 1 the same
+Firings 1 → 2
+By severity: critical 0 → 1, warning 1 → 1
+Of 1 incident: with no alert 0 → 0
+
+RULE                                 SEVERITY  FIRED  ○ CAUGHT  ● NOTHING  PRECISION  REFIRED
+checkout errors [severity=critical]  critical  0 → 1  0 → 1     0 → 0      – → 100%   0 → 0
+
+1 changed rules keep the same stones:
+  checkout errors [severity=warning]
+
+INCIDENT             START
+INC-7 Checkout down  2026-11-02 01:00
+  before  checkout errors [severity=warning] +3m
+  after   checkout errors [severity=warning] +3m, checkout errors [severity=critical] +7m

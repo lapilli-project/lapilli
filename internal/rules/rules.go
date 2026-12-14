@@ -4,7 +4,8 @@
 //
 // It reads Prometheus rule files, PrometheusRule resources, Grafana alerting
 // provisioning files, each cloud's managed Prometheus rule groups, Google
-// Cloud Monitoring alerting policies, and ConfigMaps that hold any of them.
+// Cloud Monitoring alerting policies, New Relic's NRQL conditions (with
+// WithNewRelic), and ConfigMaps that hold any of them.
 package rules
 
 import (
@@ -28,6 +29,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"lapilli.dev/internal/nrql"
 	"lapilli.dev/internal/sse"
 )
 
@@ -131,10 +133,20 @@ type Rule struct {
 	// range queries was worked out on the replay's steps, not on Grafana's
 	// points, when it was (OnStepsBound); "" for never.
 	OnSteps string
-	// Cloud, for an alarm read from a cloud's own list (cloudwatch,
-	// google), says so: such an alarm keeps no series of what it fired, as
-	// Prometheus's ALERTS is, for a replay to be set beside.
+	// Cloud, for an alarm read from a cloud's or a monitoring tool's own
+	// list (cloudwatch, google, newrelic), says so: such an alarm keeps no
+	// series of what it fired, as Prometheus's ALERTS is, for a replay to
+	// be set beside.
 	Cloud string
+	// NRQL, for a New Relic condition, is one priority of it; Expr is "",
+	// so that nothing reading PromQL reads it (docs/design/newrelic.md).
+	NRQL *nrql.Condition
+	// KeptFrom, of a New Relic rule replayed, is the first day New Relic
+	// still keeps the data it reads, when that is after the period starts
+	// (2026-12-07); FacetsCut, that an answer held as many facets as one
+	// holds. Both are said by Unseen.
+	KeptFrom  string
+	FacetsCut bool
 	// Says is what the rule says when it fires, as its source has it. It
 	// doesn't decide when it fires: Key leaves it out.
 	Says Says
@@ -551,6 +563,18 @@ const (
 	// replay doesn't hold it to: past as many alerts at once, Prometheus
 	// drops them all.
 	UnseenLimit = "limit"
+	// UnseenArrival is every New Relic condition: replayed by each point's
+	// own time, on what New Relic keeps now.
+	UnseenArrival = "arrival"
+	// UnseenSignalLoss is a New Relic condition that opens or closes on
+	// loss of signal, which New Relic times by when data arrives.
+	UnseenSignalLoss = "signal-loss"
+	// UnseenFacets is a New Relic condition with more facets than one
+	// answer holds (FacetsCut).
+	UnseenFacets = "facet-limit"
+	// UnseenRetention, followed by ":" and a day, is a New Relic condition
+	// whose data New Relic no longer keeps from before that day (KeptFrom).
+	UnseenRetention = "retention"
 )
 
 // OnStepsBound is why a rule's reduces of one kind's range queries were
@@ -573,8 +597,20 @@ type Errored struct {
 // nothing: the check of the replay counts them where they happened.
 func (r Rule) Unseen() []string {
 	var out []string
-	if r.Cloud != "" && r.Late == 0 && r.Unsupported == "" {
+	if r.Cloud != "" && r.NRQL == nil && r.Late == 0 && r.Unsupported == "" {
 		out = append(out, UnseenLate)
+	}
+	if c := r.NRQL; c != nil && r.Unsupported == "" {
+		out = append(out, UnseenArrival)
+		if c.Expiration > 0 && (c.OpenOnExpiration || c.CloseOnExpiration) {
+			out = append(out, UnseenSignalLoss)
+		}
+		if r.FacetsCut {
+			out = append(out, UnseenFacets)
+		}
+		if r.KeptFrom != "" {
+			out = append(out, UnseenRetention+":"+r.KeptFrom)
+		}
 	}
 	if r.Graph != nil && len(r.Graph.Other) > 0 && r.Unsupported == "" {
 		out = append(out, UnseenOther)
@@ -1059,6 +1095,11 @@ func parseDocRec(ctx context.Context, doc map[string]any, rec *[]Recording) ([]R
 		// aws cloudwatch describe-alarms
 		rs, err := cloudWatch(doc)
 		return rs, true, err
+	case isNewRelicAnswer(ctx, doc):
+		account, _ := newRelicOf(ctx)
+		search, _ := newRelicSearch(doc)
+		rs, err := newRelicConditions(doc, search, account)
+		return rs, true, err
 	case doc["ruleGroupsNamespace"] != nil:
 		// Amazon Managed Service for Prometheus: the rule file a rule
 		// groups namespace holds, base64 in the AWS CLI's answer.
@@ -1079,7 +1120,8 @@ func parseDocRec(ctx context.Context, doc map[string]any, rec *[]Recording) ([]R
 		return rs, true, nil
 	case isTerraform(doc):
 		// terraform show -json, of a plan or a state: the rule groups the
-		// Grafana provider manages.
+		// Grafana provider manages, and, with a New Relic, its NRQL
+		// conditions.
 		return terraformRules(ctx, doc, rec)
 	case doc["apiVersion"] != nil && hasGrafanaRules(doc):
 		rs, err := grafana(ctx, doc, rec)
@@ -3321,6 +3363,9 @@ func (g *Graph) AsOther() *Graph {
 	c.Aside = nil
 	return &c
 }
+
+// Duration is d as Lapilli writes it into a rule: 2h, 15m or 90s.
+func Duration(d time.Duration) string { return promDuration(d) }
 
 func promDuration(d time.Duration) string {
 	if d%time.Hour == 0 {

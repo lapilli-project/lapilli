@@ -254,7 +254,7 @@ func TestPeriodPicker(t *testing.T) {
 	}
 	var phone int
 	for i, q := range queries {
-		if q == "(max-width: 640px)" && strings.Contains(bodies[i], "details.picker.period { display: block;") {
+		if q == "(max-width: 599.98px)" && strings.Contains(bodies[i], "details.picker.period { display: block;") {
 			phone++
 			if !strings.Contains(bodies[i], "details.period ~ ul.seg") || !strings.Contains(bodies[i], "details.picker.period > ul { left: auto; right: 0; }") {
 				t.Errorf("the phone's block doesn't hide the links or open the list from the right: %s", bodies[i])

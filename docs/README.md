@@ -39,6 +39,8 @@ Lapilli is, and how to install it.
 - [A cloud's own alarms](cloud-alarms.md): judging what CloudWatch, Azure
   Monitor, Google Cloud and OCI alarms fired, and Datadog's monitors and
   New Relic's alert conditions
+- [New Relic's NRQL conditions](verdict.md#new-relics-nrql-conditions):
+  static conditions replayed against New Relic's own data
 - [Rules on logs: Loki](loki.md): LogQL rules replayed against Loki
 - [Who a firing reached, worked out](notifications-worked-out.md): given the
   alert manager's configuration, which receivers each firing reached, which
