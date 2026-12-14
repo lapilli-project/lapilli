@@ -183,13 +183,13 @@ func (s *Server) Handler() http.Handler {
 // since this one last did (ledger.Refresh), so that what a request shows
 // holds every write made before it was asked, on whichever replica: a
 // round trip to the database, with replicas. The health checks and the
-// static files need none.
+// static files need none, nor does a malformed link (refusedLink).
 func (s *Server) fresh(h http.Handler) http.Handler {
 	if !s.l.Shared() {
 		return h
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if p := r.URL.Path; p != "/healthz" && p != "/readyz" && !strings.HasPrefix(p, "/static/") {
+		if p := r.URL.Path; p != "/healthz" && p != "/readyz" && !strings.HasPrefix(p, "/static/") && !s.refusedLink(r) {
 			// One that fails says nothing more than the request's own reads
 			// will: it is answered from what this replica has.
 			s.l.Refresh(r.Context())
