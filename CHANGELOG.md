@@ -29,8 +29,24 @@
   organization and the project pinned, a job rerun with SSH refused).
   Both CIs' default audiences are refused. A claim's name may hold a `/`.
   On CircleCI the recipes don't send a `LAPILLI_ID_TOKEN` whose audience
-  is a UUID alone, its default. An entry of Buildkite's or CircleCI's issuer
-  with no `ci:` is now read as theirs, and must pin what theirs does.
+  is a UUID alone, its default.
+
+### Changed
+
+- **A `--backtest-trust` entry with Buildkite's or CircleCI's issuer and no
+  `ci:` is now read as `ci: buildkite` or `ci: circleci`**, not as another
+  issuer's. Check such an entry before upgrading, or serve doesn't start:
+  - Buildkite's pins `organization_id`, `pipeline_id` and `build_source`
+    (`webhook`, `ui` or `api`);
+  - CircleCI's pins `oidc.circleci.com/org-id` and
+    `oidc.circleci.com/project-id`, names that couldn't be written before;
+  - only `pipeline_id` or `oidc.circleci.com/project-id` may be a list;
+  - the audience isn't the CI's default (`https://buildkite.com/...`, or a
+    UUID alone on CircleCI).
+
+  `sub` may stay or go. Remove a pin of `event_name` or `pipeline_source`:
+  by their documentation neither CI's tokens hold one, so an entry that
+  pins it takes no token, now as before.
 
 ## [0.76.1] - 2026-12-14
 

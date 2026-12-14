@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -237,6 +238,75 @@ func TestReadTrustRunners(t *testing.T) {
 		trust, err := ReadTrust(f, nil, true)
 		if err != nil || len(trust) != 1 || trust[0].CI != c.ci {
 			t.Errorf("%s: %v %+v", name, err, trust)
+		}
+	}
+}
+
+// An entry written for another issuer's path, before Buildkite and CircleCI
+// were known (sub and the event pinned, no ci:), is read as theirs now.
+// Without what theirs pins, or with their default audience, serve doesn't
+// start. With it, the entry is read; a pin of the event left in it takes no
+// token, since neither CI's holds one, and without that pin a token is
+// taken. CHANGELOG.md says each of these under Changed.
+func TestBacktestRunnerGenericEntries(t *testing.T) {
+	parallel(t)
+	entry := func(issuer, audience string, claims ...string) string {
+		return "  - name: generic\n    issuer: " + issuer + "\n    audience: " + audience +
+			"\n    claims:\n      " + strings.Join(claims, "\n      ") + "\n"
+	}
+	bkSub, _ := idptest.Buildkite(bkOrg, bkPipeline)["sub"].(string)
+	cciSub, _ := idptest.CircleCI(cciOrg, cciProject)["sub"].(string)
+	bk := []string{`sub: "` + bkSub + `"`, "event_name: push"}
+	cci := []string{`sub: "` + cciSub + `"`, "pipeline_source: push"}
+	bkPins := []string{"organization_id: " + bkOrg, "pipeline_id: " + bkPipeline, "build_source: webhook"}
+	cciPins := []string{"oidc.circleci.com/org-id: " + cciOrg, "oidc.circleci.com/project-id: " + cciProject}
+
+	f := filepath.Join(t.TempDir(), "trust.yaml")
+	for name, c := range map[string]struct{ entry, says string }{
+		"Buildkite, sub and the event": {entry(buildkiteIssuer, btAudience, bk...), "pin pipeline_id"},
+		"Buildkite, no organization":   {entry(buildkiteIssuer, btAudience, append(bk, bkPins[1], bkPins[2])...), "pin organization_id"},
+		"Buildkite, no build_source":   {entry(buildkiteIssuer, btAudience, append(bk, bkPins[0], bkPins[1])...), "pin build_source"},
+		"Buildkite, its default audience": {entry(buildkiteIssuer, "https://buildkite.com/example", append(bk, bkPins...)...),
+			"Buildkite's default"},
+		"CircleCI, sub and the event":    {entry(cciIssuerURL, btAudience, cci...), "pin oidc.circleci.com/project-id"},
+		"CircleCI, its default audience": {entry(cciIssuerURL, cciOrg, append(cci, cciPins...)...), "CircleCI's default"},
+	} {
+		os.WriteFile(f, []byte("trust:\n"+c.entry), 0o600)
+		if _, err := ReadTrust(f, nil, true); err == nil || !strings.Contains(err.Error(), c.says) {
+			t.Errorf("%s: %v, want it to say %q", name, err, c.says)
+		}
+	}
+
+	clock := func() time.Time { return now }
+	for name, c := range map[string]struct {
+		issuer, path string
+		claims       []string
+		token        map[string]any
+		taken        bool
+	}{
+		"Buildkite, the event still pinned": {buildkiteIssuer, "", append(bk, bkPins...), idptest.Buildkite(bkOrg, bkPipeline), false},
+		"Buildkite, sub kept":               {buildkiteIssuer, "", append(bk[:1:1], bkPins...), idptest.Buildkite(bkOrg, bkPipeline), true},
+		"CircleCI, the event still pinned":  {cciIssuerURL, "/org/" + cciOrg, append(cci, cciPins...), idptest.CircleCI(cciOrg, cciProject), false},
+		"CircleCI, sub kept":                {cciIssuerURL, "/org/" + cciOrg, append(cci[:1:1], cciPins...), idptest.CircleCI(cciOrg, cciProject), true},
+	} {
+		ci := idptest.NewCI(t, c.path, clock)
+		ci.Issuer = c.issuer
+		u, err := url.Parse(c.issuer)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b := btServer(t, nil, entry(c.issuer, btAudience, c.claims...), func(cfg *Config) {
+			cfg.BacktestTransport = hosted{u.Host: ci}
+		})
+		token := runnerToken(ci, c.token, nil)
+		if !c.taken {
+			if code, _, read := btPostCounting(t, b, token, btBody(ruleFile, changedRules, nil)); code != http.StatusUnauthorized || read != 0 {
+				t.Errorf("%s: %d, %d bytes read", name, code, read)
+			}
+			continue
+		}
+		if md, _ := b.done(t, token, btBody(ruleFile, changedRules, map[string]any{"days": 3})); !strings.Contains(md, "judged by lapilli serve's record") {
+			t.Errorf("%s: %s", name, md)
 		}
 	}
 }
