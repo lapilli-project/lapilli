@@ -72,6 +72,8 @@
   plain query form only, and no count metric. Checked against Datadog's
   documentation, not a real account. Without `--datadog`, monitors aren't read,
   as before ([docs/cloud-alarms.md](docs/cloud-alarms.md#datadogs-metric-monitors)).
+  An answer with two series whose tags come to the same labels, which can't be
+  told apart, fails the rule.
 - A Grafana rule can be swept over the whole grid of numbers and `for`s, as
   other rules are: `--sweep-grid` with `--sweep` or `--sweep-changed`,
   `sweep_grid` in a pull request backtest through serve and in MCP's

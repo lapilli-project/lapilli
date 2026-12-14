@@ -508,6 +508,9 @@ func searchInto(ctx context.Context, r rules.Rule, byQuery map[string][]string, 
 func (s *Searches) searchProbe(ctx context.Context, q rules.Search, late time.Duration, at time.Time) (bool, error) {
 	first := searchWindow(q, late, at)
 	w := q.Window()
+	if w < time.Second {
+		return false, &searchLeft{"its search window is under 1 s"}
+	}
 	n := int((24*time.Hour + w - 1) / w)
 	rule, _ := ctx.Value(searchRuleKey{}).(*searchRule)
 	for k := 1; k <= n; {

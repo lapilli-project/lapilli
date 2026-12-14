@@ -386,6 +386,12 @@ func (h *held) Read(p []byte) (int, error) {
 
 var errForm = errors.New("Datadog's answer isn't a timeseries response")
 
+// errOneGroup is two series of one answer that come to the same labels:
+// their tags differ only in what is no label (a bare tag, a key given two
+// values). Which group's points are the monitor's can't be told, and both
+// together are neither's.
+var errOneGroup = errors.New("Datadog answered two series whose tags come to the same labels, which can't be told apart: not replayed")
+
 // readAnswer reads a timeseries response as it streams in, holding its
 // series, times and values to the bounds. A null value is NaN: an interval
 // with no point.
@@ -590,6 +596,7 @@ func (a *answer) over(from, to time.Time, step time.Duration) ([]prom.Series, er
 		return nil, &coarse{time.Duration(least) * time.Millisecond, step}
 	}
 	var out []prom.Series
+	seen := map[string]bool{}
 	for i, l := range a.series {
 		vs := a.values[i]
 		if len(vs) != len(a.times) {
@@ -604,6 +611,11 @@ func (a *answer) over(from, to time.Time, step time.Duration) ([]prom.Series, er
 			samples = append(samples, prom.Sample{T: t, V: v})
 		}
 		if len(samples) > 0 {
+			k := sse.PairKey(l)
+			if seen[k] {
+				return nil, errOneGroup
+			}
+			seen[k] = true
 			out = append(out, prom.Series{Labels: l, Samples: samples})
 		}
 	}

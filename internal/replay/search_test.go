@@ -248,3 +248,16 @@ groups:
 		t.Error("the run's cap holds what is asked again")
 	}
 }
+
+// A search of no window is left out, not divided by (rules refuses it
+// before).
+func TestSearchProbeNoWindow(t *testing.T) {
+	q := errorsRule(t, "Errors", "status:500").Graph.Searched["A"]
+	q.From = q.To
+	f := &fakeSearcher{answer: quiet}
+	_, err := NewSearches(f, 1000, 1000, 0).searchProbe(context.Background(), q, 0, searchFrom)
+	var left *searchLeft
+	if !errors.As(err, &left) || f.asked != 0 {
+		t.Errorf("%v, %d asked", err, f.asked)
+	}
+}

@@ -466,3 +466,18 @@ func TestRateLimitTooLong(t *testing.T) {
 		t.Errorf("%v, asked %v", err, s.paths)
 	}
 }
+
+// Two series whose tags come to the same labels are refused: merged, their
+// points would go back in time.
+func TestOneGroupTwice(t *testing.T) {
+	for _, second := range [][]string{{"host:a", "novalue"}, {"host:a", "k:x", "k:y"}, {"host:a"}} {
+		s := &stand{}
+		s.answer = func(q query) *http.Response {
+			return answerWith(200, points(q, q.interval, []string{"host:a"}, second))
+		}
+		got, err := client(t, s).QueryRange(context.Background(), "max:m{*} by {host}.rollup(max, 60)", now.Add(-2*time.Hour), now.Add(-time.Hour), time.Minute)
+		if !errors.Is(err, errOneGroup) {
+			t.Errorf("%v: %v %v", second, got, err)
+		}
+	}
+}

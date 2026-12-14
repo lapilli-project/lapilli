@@ -484,6 +484,27 @@ func boundsRead(r Rule) ([]Bound, int) {
 	return bs, n
 }
 
+// Arithmetic of many operands in brackets is read once an operand, not from
+// its start at each.
+func TestArithmeticBracketsReadLinearly(t *testing.T) {
+	for _, expr := range []string{
+		strings.Repeat("(up > 1) * ", 1000) + "(up > 1)",
+		strings.Repeat("(up > 1) * on (job) ", 500) + "(up > 1)",
+	} {
+		n := 0
+		exprRead = func(k int) { n += k }
+		found := len(groups(expr))
+		exprRead = nil
+		if want := strings.Count(expr, "(up"); found != want || n > 2*len(expr) {
+			t.Errorf("%.20s...: %d operands of %d, %d bytes read of %d", expr, found, want, n, len(expr))
+		}
+		r := Rule{Name: "R", Expr: expr}
+		if _, n := boundsRead(r); n > readMost(expr, maxDepth) {
+			t.Errorf("%.20s...: bounds read %d bytes, over %d", expr, n, readMost(expr, maxDepth))
+		}
+	}
+}
+
 // readMost is the most reading expr may read: a few passes over the text at
 // each level of brackets, to depth levels.
 func readMost(expr string, depth int) int { return 4 * (depth + 1) * len(expr) }

@@ -246,7 +246,9 @@ var replayKeys = []string{"type", "query", "draft_status", "monitor_thresholds",
 	"no_data_timeframe", "notify_no_data", "require_full_window", "timeout_h", "notify_by", "scheduling_options", "variables"}
 
 // unknownValues are, of each datadog_monitor a plan changes, by address,
-// the attributes a replay reads that are unknown until it is applied.
+// the attributes a replay reads that are unknown until it is applied. Each
+// attribute is listed once, however many changes name the address: every
+// monitor of the address says each of them.
 func unknownValues(doc map[string]any) map[string][]string {
 	out := map[string][]string{}
 	for _, c := range list(doc["resource_changes"]) {
@@ -257,8 +259,9 @@ func unknownValues(doc map[string]any) map[string][]string {
 		change, _ := cm["change"].(map[string]any)
 		after, _ := change["after_unknown"].(map[string]any)
 		for _, k := range replayKeys {
-			if anyTrue(after[k], 0) {
-				out[str(cm["address"])] = append(out[str(cm["address"])], k)
+			addr := str(cm["address"])
+			if anyTrue(after[k], 0) && !slices.Contains(out[addr], k) {
+				out[addr] = append(out[addr], k)
 			}
 		}
 	}

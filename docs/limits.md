@@ -260,7 +260,12 @@
 - Datadog's metric monitors are replayed by `lapilli verdict --datadog`
   alone, from files: not by `lapilli serve`, a pull request's recipe or MCP,
   with no window proposals and no writes to Datadog. Only the plain query
-  form is replayed, and no count metric. **The replay is checked against
+  form is replayed, and no count metric. An answer with two series whose
+  tags come to the same labels fails the rule, as they can't be told apart.
+  With `--compare`, a pull request's monitors decide how many requests a run
+  makes: they are paced by `--datadog-max-rate`, by default all of the 600 an
+  hour Datadog documents, and only `--timeout` bounds the total, so set the
+  rate lower where the organisation shares that limit. **The replay is checked against
   Datadog's documentation only, not against a real account**: what points an
   evaluation reads isn't documented, so `avg` over a window is approximated,
   as are `new_host_delay` and a value between a warning threshold and its
@@ -278,7 +283,10 @@
   A replay reads the data as New Relic keeps it now, by each point's own
   time, so it isn't what New Relic evaluated when points came late. `lapilli
   serve`, sweeps, near misses, `--room` and pull request backtests don't
-  take these conditions yet.
+  take these conditions yet. With `--compare`, a pull request's conditions
+  decide how many requests a run makes: they are paced by
+  `--newrelic-requests`, by default 600 a minute, a fifth of what an account
+  has, and only `--timeout` bounds the total.
 - A condition's signals and incidents are held until its replay ends: at the
   default `--max-samples` one can still hold on the order of 1 GB of firings,
   and a lower `--max-samples` bounds it.
