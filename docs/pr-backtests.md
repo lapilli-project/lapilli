@@ -4,8 +4,8 @@ On a pull request that changes alert rules, the backtest can comment its
 report on the pull request, and edit that comment on each push: what fired
 before the change and what fires after, rule by rule, over the period you
 name. [recipes/backtest](../recipes/backtest) has a script for each code host,
-GitHub, GitLab, Bitbucket, Azure DevOps and Gitea (or Forgejo), one
-library under them; templates for running one on
+GitHub, GitLab, Bitbucket Cloud and Data Center, Azure DevOps, Gitea (or
+Forgejo) and Gerrit, one library under them; templates for running one on
 [another CI](../recipes/backtest/README.md#on-other-ci-runners) (Jenkins,
 CircleCI, Buildkite, TeamCity, Google Cloud Build, AWS CodeBuild, Tekton);
 and, for GitHub Actions, an action:
@@ -491,10 +491,20 @@ comment does:
 | Bitbucket Cloud | a build status, `POST /repositories/{workspace}/{repo_slug}/commit/{commit}/statuses/build`, `INPROGRESS` then `SUCCESSFUL` or `FAILED`, key `lapilli-backtest` (a key's status written over by the next, a pull request's into another destination too, as Pipelines doesn't say the default branch), its `refname` the pull request's source branch | the comment's pull requests (write): the reference asks the repository scope, which it implies |
 | Gitea, Forgejo | a commit status, `POST /repos/{owner}/{repo}/statuses/{sha}`, `pending` then `success` or `failure`; in Actions, into a branch other than the event's `repository.default_branch`, named `lapilli/backtest (into BRANCH)` | `write:repository` beside the comment's scopes, and an account that may write to the repository |
 | Azure DevOps | a pull request status, `POST .../pullRequests/{id}/statuses`, `pending` then `succeeded` or `failed`, genre `lapilli` and name `backtest`, on the iteration at the head commit (`GET .../iterations`): none when there is no such iteration, as one on the pull request alone would stay after a later push | a personal access token's Code (status), `vso.code_status`, or the build service's Contribute to pull requests (not checked against an account) |
+| Bitbucket Data Center | a build status, `POST /rest/api/latest/projects/{project}/repos/{repo}/commits/{commit}/builds`, `INPROGRESS` then `SUCCESSFUL` or `FAILED`, key `lapilli-backtest`, or `lapilli-backtest (into BRANCH)` into a branch other than the default; to stop a merge, listed in the *Required builds* check | a repository HTTP access token with repository read; write where the server refuses it (not checked against a server) |
+| Gerrit | a vote on `GERRIT_LABEL`, a label of Lapilli's own: -1 or +1, taken back while it runs | the account's vote on the label, by its group's access, beside Read |
 
 Each is tested against its reference's documented answers, with a server
-standing in; Gitea's also in CI's run against a real Gitea
-(`test/e2e/backtest.sh`).
+standing in; Gitea's and Gerrit's also in CI's runs against a real Gitea
+and a real Gerrit (`test/e2e/backtest.sh`, `test/e2e/gerrit.sh`). Gerrit's
+vote counts where the project's owner adds a submit requirement on the
+label ([the recipes' README](../recipes/backtest/README.md#gerrit) has
+it).
+
+On Bitbucket Data Center the status is no gate against anyone who can read
+the repository: posting one takes only that, under a key everyone knows, so a
+reviewer must read the comment. There and on Gerrit, a status or vote the
+server refuses fails the job whatever `FAIL_ON_ERROR` says.
 
 ### A merge queue
 

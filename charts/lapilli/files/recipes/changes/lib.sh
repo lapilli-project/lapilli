@@ -13,7 +13,19 @@
 #                  itself can be on B, which a fork can't push to
 #   create_pr B J  opens a pull request from branch B into $BASE, J a file
 #                  holding {title, body}, and writes its link
-#   pr_state N     writes open, merged or closed for pull request N
+#   pr_state N     writes open, merged or closed for pull request N; status 3
+#                  with a reason written instead, to tell Lapilli it failed
+#
+# A host that takes a change as a commit pushed for review, not a pull
+# request from a branch (Gerrit), defines these too, and needs no find_pr
+# or create_pr:
+#
+#   change_footer B  writes what the commit of branch B's change ends its
+#                    message with
+#   push_change B    offers the commit checked out, on branch B, and writes
+#                    its change's link, ending in its number; status 3 with
+#                    a reason written instead, to tell Lapilli it failed; any
+#                    other to try again on the next run
 #
 # It asks lapilli serve, on --jobs-listen with --changes-recipe-token-file's
 # token, for the changes approved and checked for a pull request; clones
@@ -149,6 +161,7 @@ ci() {
       */.github | */.gitea | */.forgejo | */.gitlab | */.azuredevops | */.azure-pipelines | */.circleci | */.buildkite | \
       */.woodpecker | */.tekton | */.drone | */.travis | */.semaphore | */.harness | */.teamcity | */.devcontainer | \
       */.husky | */.githooks | */.git | \
+      */zuul.d/* | */.zuul.d/* | */bamboo-specs/* | */zuul.d | */.zuul.d | */bamboo-specs | */zuul.yaml | */.zuul.yaml | \
       *gitlab-ci.yml | *gitlab-ci.yaml | */azure-pipelines*.yml | */azure-pipelines*.yaml | */bitbucket-pipelines.yml | \
       */jenkinsfile* | */.drone.yml | */.drone.yaml | */.woodpecker.yml | */.woodpecker.yaml | */.travis.yml | \
       */cloudbuild*.yaml | */cloudbuild*.yml | */cloudbuild*.json | */buildspec*.yml | */buildspec*.yaml | \
@@ -752,14 +765,54 @@ commit_change() {
   jq -r '.title' "$tmp/one" >"$tmp/msg"
   printf '\n' >>"$tmp/msg"
   jq -r '.body' "$tmp/one" >>"$tmp/msg"
+  footer
   git -C "$work" add -- "$1"
   git -C "$work" -c user.name="${GIT_NAME:-Lapilli}" -c user.email="${GIT_EMAIL:-lapilli@localhost}" \
     commit --quiet --no-verify -F "$tmp/msg"
 }
 
+# footer: adds a host's own lines, if it has any, to the commit's message.
+footer() {
+  ! command -v change_footer >/dev/null 2>&1 || change_footer "$branch" >>"$tmp/msg"
+}
+
+# became TELL N: what became of pull request N, into st. One the host says
+# failed (status 3, with why) is told Lapilli, and st left empty.
+became() {
+  of=0
+  st=$(pr_state "$2") || of=$?
+  case $of in
+    0) return 0 ;;
+    3) "$1" "$id" "$(printf '%s' "$st" | head -c 500 | jq -Rsc '{state: "failed", reason: .}')"; st=; return 0 ;;
+  esac
+  return 1
+}
+
+# offer TELL WRITTEN: a host with push_change takes the change committed
+# itself; TELL (tell or tell_draft) says what became of it.
+offer() {
+  of=0
+  link=$(push_change "$branch") || of=$?
+  case $of in
+    0) ;;
+    3) "$1" "$id" "$(printf '%s' "$link" | head -c 500 | jq -Rsc '{state: "failed", reason: .}')"; return 0 ;;
+    *) failed=1; return 0 ;;
+  esac
+  if ! link_ok "$link"; then
+    say "$branch: the host gave no link for its change"
+    failed=1
+    return 0
+  fi
+  "$1" "$id" "$(jq -cn --arg link "$link" --argjson written "$2" '{state: "opened", link: $link} + (if $written then {written: $written} else {} end)')"
+}
+
 # publish pushes the change committed, opens its pull request, and tells
 # Lapilli its link, and where it was written when that is $written.
 publish() {
+  if command -v push_change >/dev/null 2>&1; then
+    offer tell "$written"
+    return 0
+  fi
   # A branch is pushed only where there is none: never over one, which a
   # pull request people reviewed, approved or set to merge may be from.
   # One holding this very change is a run's that stopped: its pull
@@ -823,7 +876,7 @@ in_render() {
     GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0
     export GIT_CONFIG_GLOBAL GIT_CONFIG_NOSYSTEM GIT_TERMINAL_PROMPT
     env -u LAPILLI_TOKEN_FILE -u GITHUB_TOKEN_FILE -u GITLAB_TOKEN_FILE -u BITBUCKET_TOKEN_FILE \
-    -u AZURE_DEVOPS_TOKEN_FILE -u GITEA_TOKEN_FILE -u GITHUB_TOKEN -u GH_TOKEN -u GH_ENTERPRISE_TOKEN -u GITEA_TOKEN \
+    -u AZURE_DEVOPS_TOKEN_FILE -u GITEA_TOKEN_FILE -u BITBUCKET_DC_TOKEN_FILE -u GERRIT_TOKEN_FILE -u GITHUB_TOKEN -u GH_TOKEN -u GH_ENTERPRISE_TOKEN -u GITEA_TOKEN \
     -u GITHUB_STEP_SUMMARY -u GITHUB_OUTPUT -u GITHUB_ENV -u GITHUB_PATH -u GITHUB_STATE -u LAPILLI_ID_TOKEN \
     -u ACTIONS_ID_TOKEN_REQUEST_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_URL -u ACTIONS_RUNTIME_TOKEN -u CI_JOB_TOKEN \
     -u CI_JOB_JWT -u CI_JOB_JWT_V1 -u CI_JOB_JWT_V2 -u CI_REGISTRY_PASSWORD -u CI_DEPLOY_PASSWORD \
@@ -1111,7 +1164,7 @@ main() {
         link=$(jq -r '.link // ""' "$tmp/one")
         num=${link##*/}
         case $num in *[!0-9]* | '') say "change $id: its link doesn't end in a pull request's number"; failed=1; continue ;; esac
-        st=$(pr_state "$num") || { failed=1; continue; }
+        became tell "$num" || { failed=1; continue; }
         case $st in
           merged) tell "$id" '{"state":"merged"}' ;;
           closed) tell "$id" '{"state":"closed"}' ;;
@@ -1227,7 +1280,7 @@ drafts() {
         link=$(jq -r '.link // ""' "$tmp/one")
         num=${link##*/}
         case $num in *[!0-9]* | '') say "draft $id: its link doesn't end in a pull request's number"; failed=1; continue ;; esac
-        st=$(pr_state "$num") || { failed=1; continue; }
+        became tell_draft "$num" || { failed=1; continue; }
         case $st in
           merged) tell_draft "$id" '{"state":"merged"}' ;;
           closed) tell_draft "$id" '{"state":"closed"}' ;;
@@ -1283,9 +1336,14 @@ drafts() {
     jq -r '.title' "$tmp/one" >"$tmp/msg"
     printf '\n' >>"$tmp/msg"
     jq -r '.body' "$tmp/one" >>"$tmp/msg"
+    footer
     git -C "$work" add -- "$EXPECT_FILE"
     git -C "$work" -c user.name="${GIT_NAME:-Lapilli}" -c user.email="${GIT_EMAIL:-lapilli@localhost}" \
       commit --quiet --no-verify -F "$tmp/msg"
+    if command -v push_change >/dev/null 2>&1; then
+      offer tell_draft null
+      continue
+    fi
     # As a rule's change: pushed only where there is no such branch, never
     # over one a pull request people reviewed may be from.
     mine=$(git -C "$work" rev-parse 'HEAD^{tree}')

@@ -454,6 +454,10 @@ type ruleLine struct {
 	// read looks at: Late may be fewer than they are.
 	Late    int
 	LateCut bool
+	// StillFiring, of a rule with alerts on --long-firing or longer at the
+	// ledger's last run, judged or not, is how many of them are and the
+	// one on longest (docs/design/longfirings.md); nil for none.
+	StillFiring *stillFiring `json:",omitempty"`
 }
 
 // NoisyApart reports whether it is noisy by its firings and not by its
@@ -1060,6 +1064,14 @@ type rulesView struct {
 	// that came on days with none: counted, not judged.
 	PartUnjudged int `json:"part_not_judged,omitempty"`
 	PartOf       int `json:"part_of,omitempty"`
+	// LongFiring is --long-firing, 0 for off; StillFiring, the alerts on
+	// that long or longer at the ledger's last run, judged or not, the
+	// longest on first, of the team's rules: stillCap at most, StillFiringOf
+	// how many there are (docs/design/longfirings.md). The state now, of
+	// whatever weeks are shown.
+	LongFiring    time.Duration        `json:",omitempty"`
+	StillFiring   []verdict.LongFiring `json:",omitempty"`
+	StillFiringOf int                  `json:",omitempty"`
 }
 
 // actionableText is a rule's actionable share as precision is shown, "–" when
@@ -1324,6 +1336,14 @@ func (s *Server) rulesOver(r *http.Request, week int64) (rulesData, error) {
 	if v.DidntFire, err = s.didntFire(r.Context(), t, v.Lines, v.Silent); err != nil {
 		return rulesData{}, err
 	}
+	v.LongFiring = s.cfg.LongFiring
+	if v.StillFiring, v.StillFiringOf, err = s.stillOf(r.Context(), o, team); err != nil {
+		return rulesData{}, err
+	}
+	by := stillByRule(v.StillFiring)
+	for i := range v.Lines {
+		v.Lines[i].StillFiring = by[v.Lines[i].Name]
+	}
 	return rulesData{v, t, o, proposed, cw, d, team, lang(r), meta}, nil
 }
 
@@ -1396,6 +1416,13 @@ type openTask struct {
 
 type ruleView struct {
 	ruleLine
+	// Still are its alerts on at the ledger's last run, of any age, the
+	// longest on first, stillOnPage at most; StillOf, how many there are;
+	// LongFor, --long-firing, past which one is marked
+	// (docs/design/longfirings.md).
+	Still   []stillRow    `json:"-"`
+	StillOf int           `json:"-"`
+	LongFor time.Duration `json:"-"`
 	// WindowFor is the link that adds a quiet window for the rule, with
 	// its name, team and labels in the form.
 	WindowFor string
@@ -1611,6 +1638,16 @@ func (s *Server) rule(r *http.Request, html bool) (ruleView, error) {
 		}
 	}
 	v.Known = v.Known || slices.Contains(silent, name)
+	// Its alerts still on, of any age, those on --long-firing or longer
+	// marked, and in its badges: the state now, whatever weeks are shown
+	// (docs/design/longfirings.md).
+	if v.Still, v.StillOf, err = s.stillOfRule(ctx, name); err != nil {
+		return ruleView{}, err
+	}
+	v.LongFor = s.cfg.LongFiring
+	if v.StillFiring, err = s.stillOfOne(ctx, name); err != nil {
+		return ruleView{}, err
+	}
 	// Each kind of marked window it fired in over the weeks shown, inside
 	// beside outside (docs/design/marked.md).
 	if v.Kinds, err = s.ruleKinds(ctx, t, id, n, v.ruleLine); err != nil {
@@ -3597,8 +3634,12 @@ var funcs = template.FuncMap{
 	},
 	"dur":   shownDur,
 	"delay": verdict.Delay,
-	"path":  url.PathEscape,
-	"join":  strings.Join,
+	// age is how long an alert has been on, as a person reads it (22d,
+	// 3d 4h); alertLabels, the labels it is told apart by, as {k="v"}.
+	"age":         verdict.Age,
+	"alertLabels": verdict.ShownLabels,
+	"path":        url.PathEscape,
+	"join":        strings.Join,
 	// joinKeys are the incidents a verdict was said to be unrelated to.
 	"joinKeys":     func(v ledger.Verdict) string { return strings.Join(v.Keys(), ", ") },
 	"movedText":    func(moved string) template.HTML { return movedText("en", moved) },

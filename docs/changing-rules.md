@@ -107,7 +107,8 @@ would now be missed), and the rule as it was is kept for undo. Then:
 - **A rule in git** is handed to a recipe in
   [recipes/changes](../recipes/changes/README.md), which runs where the
   repository's credentials are and opens a pull request: GitHub, GitLab,
-  Bitbucket, Gitea or Forgejo, or Azure DevOps. The recipe reaches
+  Bitbucket (Cloud or Data Center), Gitea or Forgejo, Azure DevOps, or
+  Gerrit, where it is a change for review. The recipe reaches
   `--jobs-listen` with the token in `--changes-recipe-token-file`, which can
   read the changes approved and say what became of each pull request, and
   nothing else. The recipe takes as the change's only a pull request it
@@ -321,7 +322,8 @@ Every step is kept in the ledger's changes, and told as `proposal.made`,
 
 The git path, Grafana's and Mimir's run against real servers in
 `test/e2e/changes.sh` (Gitea 28.3, Prometheus 3.5, Grafana 13.3, Mimir
-3.2.4), Loki's ruler's in `test/e2e/loki.sh` (Loki 3.7.9), and against
+3.2.4), the git path on Gerrit in `test/e2e/gerrit.sh` (Gerrit 3.14; Data
+Center's recipe against a stand-in only), Loki's ruler's in `test/e2e/loki.sh` (Loki 3.7.9), and against
 stand-ins in the unit tests; Cortex's against a
 stand-in at its paths, Amazon's and Azure's rulers, and the four clouds'
 alarms, against stand-ins answering as their API documents show. None yet

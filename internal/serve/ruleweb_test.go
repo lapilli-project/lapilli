@@ -513,6 +513,9 @@ func TestRuleBadgeLegend(t *testing.T) {
 	// The same words as the facets'.
 	for _, f := range facetsOf {
 		for i, x := range f.values {
+			if f.param == "perf" && x == "long" {
+				continue // with --long-firing on alone: TestStillFiringShown
+			}
 			if _, ok := badgeMeans[f.param+"/"+x]; ok && !slices.ContainsFunc(got, func(g string) bool { return strings.HasSuffix(g, " "+f.labels[i]) }) {
 				t.Errorf("%s=%s, %q, isn't in the legend", f.param, x, f.labels[i])
 			}

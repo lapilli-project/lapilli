@@ -1364,12 +1364,18 @@ func SortRules(rs []verdict.RuleResult) {
 }
 
 // Bounds is when the earliest and latest firings the ledger has started;
-// zero when it has none.
+// zero when it has none. The earliest is no earlier than where the last
+// prune left the record: a replayed alert still on that started before is
+// kept (Prune), and the weeks before it are not.
 func (l *Ledger) Bounds(ctx context.Context) (time.Time, time.Time, error) {
 	// Apart, each is one step down the index; together, a scan of it.
 	var lo, hi sql.NullInt64
-	if err := l.r.QueryRowContext(ctx, "SELECT min(start_at) FROM firings").Scan(&lo); err != nil {
+	var pruned sql.NullString
+	if err := l.r.QueryRowContext(ctx, "SELECT min(start_at), (SELECT value FROM meta WHERE key = 'pruned') FROM firings").Scan(&lo, &pruned); err != nil {
 		return time.Time{}, time.Time{}, err
+	}
+	if at, err := strconv.ParseInt(pruned.String, 10, 64); err == nil && lo.Valid && lo.Int64 < at {
+		lo.Int64 = at
 	}
 	err := l.r.QueryRowContext(ctx, "SELECT max(start_at) FROM firings").Scan(&hi)
 	return fromNull(lo), fromNull(hi), err

@@ -15,6 +15,8 @@ CI job or a CronJob.
 | `bitbucket.sh` | Bitbucket Cloud | `BITBUCKET_REPO`, `BITBUCKET_TOKEN_FILE`; `BITBUCKET_API` |
 | `gitea.sh` | Gitea, Forgejo | `GITEA_API`, `GITEA_REPO`, `GITEA_TOKEN_FILE` |
 | `azure-devops.sh` | Azure Repos | `AZURE_DEVOPS_ORG_URL`, `AZURE_DEVOPS_PROJECT`, `AZURE_DEVOPS_REPO`, `AZURE_DEVOPS_TOKEN_FILE` |
+| `bitbucket-dc.sh` | Bitbucket Data Center | `BITBUCKET_DC_URL`, `BITBUCKET_DC_PROJECT`, `BITBUCKET_DC_REPO`, `BITBUCKET_DC_TOKEN_FILE`; `BITBUCKET_DC_USER_ID` ([below](#bitbucket-data-center-and-gerrit)) |
+| `gerrit.sh` | Gerrit | `GERRIT_URL`, `GERRIT_PROJECT`, `GERRIT_USER`, `GERRIT_TOKEN_FILE`, `GIT_EMAIL` ([below](#bitbucket-data-center-and-gerrit)) |
 
 Each also needs:
 
@@ -84,7 +86,7 @@ serve:
     tokenSecret: {name: lapilli-changes, key: token}
     pullRequests:
       enabled: true
-      host: github                 # github, gitlab, bitbucket, gitea or azure-devops
+      host: github                 # github, gitlab, bitbucket, bitbucket-dc, gitea, azure-devops or gerrit
       image: registry.example.com/tools/recipes:1.0@sha256:...
       tokenSecret: {name: github-pr-token, key: token}
       gitCredentialsSecret: {name: github-git, key: credentials}  # https://USER:TOKEN@github.com
@@ -113,8 +115,9 @@ What each run does:
      `*.yaml`, `*.json` or `*.rules`;
    - not what a CI system or a tool a push sets off runs (`.github/`,
      `.gitlab-ci.yml`, `azure-pipelines.yml`, `Jenkinsfile`,
-     `cloudbuild.yaml`, `buildspec.yml`, `.tekton/`, `Makefile` and the
-     like), in any letter case, wherever it is;
+     `cloudbuild.yaml`, `buildspec.yml`, `.tekton/`, `zuul.yaml`, `zuul.d/`,
+     `.zuul.yaml`, `bamboo-specs/`, `Makefile` and the like), in any letter
+     case, wherever it is;
    - one document of it at least alert rules, by the keys at its top: a
      Prometheus rule file (`groups`, a list, and a ruler's `namespace`), a
      Grafana alerting provisioning file, a `PrometheusRule` (or Google
@@ -163,6 +166,56 @@ diff and a pull request's description for a person to make it where the rules
 are written. The same goes for a rule file mounted from a ConfigMap whose
 manifest is what is in git: the file Lapilli read isn't a file in the
 repository.
+
+## Bitbucket Data Center and Gerrit
+
+`bitbucket-dc.sh` pushes a branch of Lapilli's own and opens a pull request,
+as the others do. **It is checked against a stand-in built from Atlassian's
+API description, not against a real server.** The API has no way to ask who
+a token is: give `BITBUCKET_DC_USER_ID`, the account's number, or an open
+pull request is taken as the recipe's own only once Bitbucket refuses
+another. Its token pushes a branch (through git's credentials) and opens a
+pull request: repository write. Which account a project or repository token
+opens them as, and whether less than write would do, isn't settled by the
+documentation.
+
+`gerrit.sh` opens a change for review, never a branch: the commit is pushed
+to `refs/for/BASE` with a `Change-Id` made from the account's token and the
+branch's name (`lapilli/LEDGER/proposal-ID`), the same on every run. The
+branch's name is on every change of Lapilli's, so without the token no one
+can make a `Change-Id` ahead of a run. Make the token an HTTP password
+Gerrit generated: a `Change-Id` is public, and a weak password an admin set,
+or an LDAP one, could be guessed from it. Rotating the token changes the
+`Change-Id`: a run that pushed and stopped before telling Lapilli opens a
+new change after the rotation rather than finding the old one, and the old
+one, Lapilli's own with the approved content, stays open and untracked:
+abandon it by hand. (A change Lapilli already recorded is followed by its
+number.)
+
+- It looks for the change before pushing. One is taken only when the account
+  owns it, open, merged or abandoned; one owned by another account is a
+  failure. An open one must hold this very change: one holding another (a
+  patch set someone pushed) is never pushed to, and Lapilli is told it
+  failed. One merged or abandoned is never pushed to.
+- `GIT_EMAIL` must be an email address registered to the account, or Gerrit
+  refuses the commit: never grant Forge Committer instead. `BASE` is a
+  branch's name, never a ref: `refs/for/refs/meta/config` would propose a
+  change to the project's access rights, and is refused. No push option is
+  set.
+- `CLONE` is the project over git, such as
+  `https://review.example.com/a/team-a/alerts`, with the account's HTTP
+  token as git's password, as the CI gives git its credentials.
+- **Who else may add a patch set.** By default Gerrit lets any registered
+  user upload one to any change, Lapilli's included. Make *Add Patch Set*
+  on `refs/for/refs/heads/BASE` exclusive, granted to the account and to
+  whoever may amend its changes (a change's owner may always). A change
+  merged with a patch set of code another account uploaded is told to
+  Lapilli as failed, not merged: patch sets that change no code, as a submit
+  that rebases or cherry-picks adds, aren't counted.
+- The account needs Read, and Push on `refs/for/refs/heads/BASE`.
+- Submit it as any change of the project: a submit requirement on a label
+  of the backtest's ([recipes/backtest](../backtest/README.md#gerrit))
+  holds it too.
 
 ## Rules rendered from a chart or by Kustomize
 
@@ -226,6 +279,8 @@ Give the host's token what opening pull requests needs, and no more: a
 fine-grained token with pull requests (write) and contents (write) on the
 one repository on GitHub; a project access token with the Developer role on
 GitLab; a repository access token with pull requests (write) on Bitbucket;
+an HTTP access token with repository write on Data Center; on Gerrit a
+service account with Read and Push on `refs/for/refs/heads/BASE`;
 `write:repository` and `read:user` on Gitea; Code (read and write) on Azure
 DevOps. Protect
 the base branch, so a pull request can't be merged without a review.

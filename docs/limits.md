@@ -260,7 +260,12 @@
 - Datadog's metric monitors are replayed by `lapilli verdict --datadog`
   alone, from files: not by `lapilli serve`, a pull request's recipe or MCP,
   with no window proposals and no writes to Datadog. Only the plain query
-  form is replayed, and no count metric. **The replay is checked against
+  form is replayed, and no count metric. An answer with two series whose
+  tags come to the same labels fails the rule, as they can't be told apart.
+  With `--compare`, a pull request's monitors decide how many requests a run
+  makes: they are paced by `--datadog-max-rate`, by default all of the 600 an
+  hour Datadog documents, and only `--timeout` bounds the total, so set the
+  rate lower where the organisation shares that limit. **The replay is checked against
   Datadog's documentation only, not against a real account**: what points an
   evaluation reads isn't documented, so `avg` over a window is approximated,
   as are `new_host_delay` and a value between a warning threshold and its
@@ -278,7 +283,10 @@
   A replay reads the data as New Relic keeps it now, by each point's own
   time, so it isn't what New Relic evaluated when points came late. `lapilli
   serve`, sweeps, near misses, `--room` and pull request backtests don't
-  take these conditions yet.
+  take these conditions yet. With `--compare`, a pull request's conditions
+  decide how many requests a run makes: they are paced by
+  `--newrelic-requests`, by default 600 a minute, a fifth of what an account
+  has, and only `--timeout` bounds the total.
 - A condition's signals and incidents are held until its replay ends: at the
   default `--max-samples` one can still hold on the order of 1 GB of firings,
   and a lower `--max-samples` bounds it.
@@ -320,9 +328,38 @@
   Cortex's group says which tool keeps it, and no ruler has a condition on a
   write: a write landing between Lapilli's read and its own is found when
   the change is read back, and fails.
-- Pull request backtests are checked end to end against a real Gitea; the
-  recipes for GitHub, GitLab, Bitbucket and Azure DevOps against stand-ins
-  for their APIs, as they document them. A backtest's comment stops no
+- Pull request backtests are checked end to end against a real Gitea and,
+  for Gerrit, a real Gerrit 3.14 (in CI, not a required check); the recipes
+  for GitHub, GitLab, Bitbucket Cloud and Azure DevOps against stand-ins for
+  their APIs, as they document them, and `bitbucket-dc.sh` against a stand-in
+  built from Atlassian's API descriptions (9.4, 9.5, 10.2 and 11.0), not
+  against a real server. What only a real Data Center can confirm, and what
+  the recipe does meanwhile: whether a token with repository read may comment
+  and set statuses (a refusal is said in the job's log); which account a
+  project or repository token comments as (`BITBUCKET_DC_USER_ID`, from the
+  first comment); whether `INPROGRESS`, or no status, stops a merge under the
+  required builds check (never `SUCCESSFUL` unless the job ends well); the
+  characters a build status key may hold, the spaces, parentheses and `:` of
+  `(into BRANCH)` (a refusal is said in the log); whether the marker line is
+  hidden and how the tables show (the marker is found either way); the pull
+  request page's link and the activities' order (the highest comment id is
+  taken). Only the 11.0 description says an activity's comment fields
+  (`commentAction`, `comment`); the recipe reads them as every version's.
+  Gerrit's: how a report looks in its web UI, Gerrit Trigger's and Zuul's
+  checkouts, Zuul's speculative merge (not taken as the change), and that no
+  `copyCondition` carries the label's vote to another patch set (the
+  recipe can't read it) aren't checked.
+  Bitbucket Data Center has no ID token for serve: a plain one. Opening
+  approved changes (`recipes/changes`) on Data Center is checked against the
+  same kind of stand-in: whether a token needs repository write, and which
+  account a project or repository token is (`BITBUCKET_DC_USER_ID`, else a
+  pull request is taken as the recipe's own only once another is refused),
+  aren't confirmed. On Gerrit it runs in CI against a real Gerrit; a
+  proposal's `Change-Id` is made with the account's token, and a change of
+  that `Change-Id` owned by another account, open or closed, makes the
+  proposal fail, said on its page. A lookup that misses a change right after
+  a run that stopped between pushing and telling Lapilli could follow a
+  person's patch set with the recipe's own. A backtest's comment stops no
   merge by itself: a job stops one when it fails (`FAIL_MISSED`, an
   expectation broken) and sets a commit status (`STATUS`) a branch rule
   requires, GitHub's merge queue's (`merge_group`) on the merge group's

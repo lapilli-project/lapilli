@@ -164,6 +164,25 @@ func TestChartRecipeJobs(t *testing.T) {
 		t.Errorf("the NetworkPolicy lets the job in?\n%s", np)
 	}
 
+	// Data Center's and Gerrit's recipes, each with its token's variable.
+	for host, variable := range map[string]string{"bitbucket-dc": "BITBUCKET_DC_TOKEN_FILE", "gerrit": "GERRIT_TOKEN_FILE"} {
+		m, _ := render(t, slices.Concat(serveValues, recipesPRValues, []string{"--set", "serve.changes.pullRequests.host=" + host})...)
+		c := dig(pod(m["CronJob/ops-lapilli-changes-pr"]), "containers", 0)
+		got := ""
+		for _, e := range dig(c, "env").([]any) {
+			if dig(e, "name") == variable {
+				got, _ = dig(e, "value").(string)
+			}
+		}
+		if dig(c, "command", 1) != "/recipes/changes/"+host+".sh" || got != "/var/run/lapilli/host-token/token" {
+			t.Errorf("%s: %v, %s=%q", host, dig(c, "command"), variable, got)
+		}
+		data, _ := dig(m["ConfigMap/ops-lapilli-recipes-changes"], "data").(map[string]any)
+		if data[host+".sh"] == nil {
+			t.Errorf("%s: the ConfigMap has no %s.sh", host, host)
+		}
+	}
+
 	for name, c := range map[string]struct {
 		args []string
 		says string

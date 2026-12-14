@@ -94,8 +94,10 @@ func groups(expr string) []group {
 		for at < end && (expr[at] == '+' || expr[at] == '-') {
 			at = skipSpace(expr[:end], at+1)
 		}
+		// The bracket is matched from the operand, not from the expression's
+		// start, which an operand a time would read over and over.
 		if at < end && expr[at] == '(' {
-			if shut := closing(expr[:end], at); shut > at && blank(expr[shut+1:end]) {
+			if shut := at + closing(expr[at:end], 0); shut > at && blank(expr[shut+1:end]) {
 				out = append(out, group{at + 1, shut})
 			}
 		}
@@ -117,10 +119,11 @@ func skipMatching(expr string, at int) int {
 		}
 		next := skipSpace(expr, len(expr)-len(rest))
 		if next < len(expr) && expr[next] == '(' {
-			shut := closing(expr, next)
+			shut := closing(expr[next:], 0)
 			if shut < 0 {
 				return at
 			}
+			shut += next
 			after := skipSpace(expr, shut+1)
 			// group_left (x) is labels; group_left alone before an operand
 			// in brackets is followed by that operand.

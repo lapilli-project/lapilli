@@ -95,7 +95,9 @@ The session key is never kept in the ledger: it is a file
 
 How long: `--keep` (400 days unless given) drops firings and what hangs on
 them: people's verdicts, runs, results, notifications, mutes, on-call turns,
-and the incidents found by an impact signal. The activity log is kept for
+and the incidents found by an impact signal. An alert a replay found that is
+still on stays, with people's verdict of it, as the next run goes on with it
+([design/longfirings.md](design/longfirings.md)). The activity log is kept for
 `--keep-activity` (800 days unless given, or `--keep` when longer). With
 `--keep 0` nothing is dropped. Incidents written down, the versions of the
 rules, notes, tasks and comments are not dropped by `--keep`: they stay until

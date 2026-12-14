@@ -411,6 +411,7 @@ func TestDemoServeSendsNothing(t *testing.T) {
 		"RulesPath": true, "Incidents": true, "Options": true, "Step": true, "Loc": true, "Ledger": true, "LedgerCopies": true, "Listen": true,
 		"Every": true, "Backfill": true, "Keep": true, "KeepActivity": true, "Watch": true, "Digest": true, "Timeout": true,
 		"Parallel": true, "ImpactFor": true, "ReadOnly": true, "Version": true, "CheckContent": true, "PromtoolMemory": true,
+		"LongFiring": true,
 	}
 	v := reflect.ValueOf(st.cfg)
 	for i := range v.NumField() {

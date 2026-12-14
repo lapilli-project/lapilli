@@ -92,6 +92,7 @@ func TestSearchRefusals(t *testing.T) {
 		{KindElasticsearch, searchRuleFile(`{refId: A, metrics: [{id: "1", type: avg, hide: true}]}`, ""), "no visible metric"},
 		{KindElasticsearch, strings.Replace(searchRuleFile(countModel, ""), "relativeTimeRange: {from: 300, to: 60}, ", "", 1), "relativeTimeRange"},
 		{KindElasticsearch, strings.Replace(searchRuleFile(countModel, ""), "from: 300, to: 60", "from: 60, to: 300", 1), "relativeTimeRange"},
+		{KindElasticsearch, strings.Replace(searchRuleFile(countModel, ""), "from: 300, to: 60", "from: 600.9, to: 600.2", 1), "under 1 s"},
 		{KindElasticsearch, searchRuleFile(countModel, "{refId: B, type: math, expression: '$A > 1'}"), "series directly"},
 		{KindElasticsearch, strings.Replace(strings.Replace(searchRuleFile(countModel, ""),
 			"- {refId: C,", "- {refId: P, datasourceUid: prom, relativeTimeRange: {from: 60, to: 0}, model: {expr: up, instant: true}}\n          - {refId: C,", 1),

@@ -80,7 +80,13 @@ func (s *Server) lookActions(ctx context.Context, l string, in lookIn) (lookOut,
 		ea = append(ea[:expectShownInActions], action{Text: trCount(l, n-expectShownInActions, 0, "1 more expectation broken", "%d more expectations broken", n-expectShownInActions),
 			Detail: tr(l, "in the week so far or the last whole week"), Href: "/rules?expect=broken"})
 	}
-	return lookOut{actions: slices.Concat(goalActions, ea, actions), goals: card}, nil
+	// Then the alerts on for days, judged or not (docs/design/
+	// longfirings.md): nothing else may be saying them.
+	still, _, err := s.stillOf(ctx, in.o, in.team)
+	if err != nil {
+		return lookOut{}, err
+	}
+	return lookOut{actions: slices.Concat(goalActions, ea, s.stillActions(l, still), actions), goals: card}, nil
 }
 
 // missedUndecided are the incidents no alert caught, and how many impact
@@ -173,9 +179,10 @@ func replayRun(runs []ledger.Run) ledger.Run {
 
 // lookItems are what the overview lists under What to look at, for the
 // team (everyone with none), as it stands now, grouped by rule and cut to
-// what the page shows; and how many impact windows wait for a decision
-// over the last four weeks. Nothing before the first run.
-func (s *Server) lookItems(ctx context.Context, l string, team *ledger.Team) ([]lookItem, int, error) {
+// what the page shows (lookCut); and how many impact windows wait for a
+// decision over the last four weeks. Nothing before the first run. apart
+// leaves out first what the digest says in lines of its own (About).
+func (s *Server) lookItems(ctx context.Context, l string, team *ledger.Team, apart bool) ([]lookItem, int, error) {
 	cursor, err := s.l.Cursor(ctx)
 	if err != nil || cursor.IsZero() {
 		return nil, 0, err
@@ -226,8 +233,21 @@ func (s *Server) lookItems(ctx context.Context, l string, team *ledger.Team) ([]
 	if err != nil {
 		return nil, 0, err
 	}
-	items := groupActions(out.actions)
-	return items[:min(len(items), actionsShown)], undecided, nil
+	return lookCut(out.actions, apart), undecided, nil
+}
+
+// lookCut are actions grouped by rule and cut to what the overview shows.
+// apart leaves out first those the digest says in lines of its own (About:
+// the incidents no alert caught, the impact windows, the rules still
+// firing), so that they take no place of a line the digest says in its
+// list: before they were left out after the cut, the rules still firing,
+// put first, could leave as many of the others unsaid.
+func lookCut(as []action, apart bool) []lookItem {
+	if apart {
+		as = slices.DeleteFunc(slices.Clone(as), func(a action) bool { return a.About != "" })
+	}
+	items := groupActions(as)
+	return items[:min(len(items), actionsShown)]
 }
 
 // Most of each list the digest says, and the longest a line of it is.
@@ -396,6 +416,8 @@ func lookKind(a action) string {
 		return "goal"
 	case a.Expect != "":
 		return "expectation"
+	case a.Still:
+		return "long-firing"
 	}
 	return "note"
 }
@@ -409,7 +431,7 @@ func lookKind(a action) string {
 func (s *Server) lookBlockOf(ctx context.Context, rep *verdict.Report, from, to time.Time, team *ledger.Team, loc *time.Location, weekly bool) (*lookBlock, error) {
 	lookBuilt.Add(1)
 	l := s.cfg.Lang
-	items, undecided, err := s.lookItems(ctx, l, team)
+	items, undecided, err := s.lookItems(ctx, l, team, true)
 	if err != nil {
 		return nil, err
 	}

@@ -114,7 +114,11 @@ type Config struct {
 	// Options are the judging settings from the command line; the UI can
 	// change Lead, Match, RefireWithin and the noisy thresholds.
 	Options verdict.Options
-	Step    time.Duration
+	// LongFiring is how long an alert stays on before the pages say it is
+	// still firing, judged or not (--long-firing, docs/design/
+	// longfirings.md); 0 says nothing of it.
+	LongFiring time.Duration
+	Step       time.Duration
 	// Late is how late each rule's metrics are taken to arrive (--late).
 	Late rules.Lateness
 	Loc  *time.Location

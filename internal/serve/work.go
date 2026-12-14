@@ -2821,6 +2821,20 @@ func (s *Server) digestTextSent(ctx context.Context, rep *verdict.Report, spare 
 	for i := range shown.Rules {
 		shown.Rules[i].Spare = false // said over twelve weeks, below
 	}
+	// The alerts on for days as the digest is sent, judged or not
+	// (docs/design/longfirings.md): of the team's rules, for a team's.
+	if s.cfg.LongFiring > 0 {
+		o, err := s.owners(ctx)
+		if err != nil {
+			return "", err
+		}
+		if shown.LongFirings, _, err = s.stillOf(ctx, o, team); err != nil {
+			return "", err
+		}
+		if len(shown.LongFirings) > 0 {
+			shown.LongFor = s.cfg.LongFiring
+		}
+	}
 	var report bytes.Buffer
 	if err := verdict.TextIn(&report, &shown, s.cfg.Loc, verdictSay(s.cfg.Lang)); err != nil {
 		return "", err

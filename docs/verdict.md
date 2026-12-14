@@ -609,7 +609,9 @@ it has been checked against a real account: the
 
 A condition costs some `86400 / window / 360` requests a day of the period,
 whatever its facets, 4 for a one-minute window, at most `--newrelic-requests`
-a minute (600).
+a minute (600). With `--compare` in CI, the pull request's conditions decide
+how many requests a run makes, and nothing but `--timeout` caps the total: set
+`--newrelic-requests` lower where the account's other users need the rest.
 
 ## Any Prometheus-compatible API
 

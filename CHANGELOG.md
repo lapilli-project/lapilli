@@ -4,6 +4,21 @@
 
 ### Added
 
+- **Alerts still firing, judged or not**: an alert on for `--long-firing`
+  or longer (3d by default; 0 for none), on `lapilli verdict` and `lapilli
+  serve`, is shown whether its firings are judged or not, a watchdog's (a
+  condition that reads no series, or `severity="none"`) left out. `lapilli
+  verdict` says them after the rules that never fired ("Still firing after
+  3d, whether judged or not:", each with its labels, since when and for how
+  long), and `--json` has `long_firings`. In `lapilli serve`, as of the last
+  run: a "⧗ Firing 22d" badge on the rules list and the Performance filter's
+  "Still firing" (`perf=long`), a rule's alerts still on on its page,
+  `StillFiring` in `/api/v1/rules` and `still_firing` in the MCP tools,
+  three rules in the overview's What to look at, and a section of the
+  weekly digest; `--keep` no longer prunes a replayed alert still on, so its
+  age goes on. No schema change
+  ([design/longfirings.md](docs/design/longfirings.md)).
+
 - A link from a notification to its firing
   ([docs/firing-links.md](docs/firing-links.md)): `GET /firing` finds it by
   the alert's labels and start (or a time it was on, or a cloud alarm's
@@ -72,6 +87,43 @@
   plain query form only, and no count metric. Checked against Datadog's
   documentation, not a real account. Without `--datadog`, monitors aren't read,
   as before ([docs/cloud-alarms.md](docs/cloud-alarms.md#datadogs-metric-monitors)).
+  An answer with two series whose tags come to the same labels, which can't be
+  told apart, fails the rule.
+- **Pull request backtests on Gerrit** (`recipes/backtest/gerrit.sh`): a
+  message on the change's patch set, one for each new patch set, and with
+  `STATUS=true` and `GERRIT_LABEL` a vote on a label of Lapilli's own, -1 or
+  +1, which a submit requirement can hold the change to. Checked against a
+  stand-in and, in CI (not a required check), against a real Gerrit
+  (`test/e2e/gerrit.sh`). Another job's vote on the label is neither taken
+  back nor raised, a change moved since the job's event is refused, and a
+  vote Gerrit refuses fails the job whatever `FAIL_ON_ERROR` says.
+- **Pull request backtests on Bitbucket Data Center**
+  (`recipes/backtest/bitbucket-dc.sh`): one comment, edited, and with
+  `STATUS` a build status a *Required builds* check can require. Checked
+  against a stand-in built from Atlassian's API description, not against a
+  real server: whether a read token may comment and set statuses, which
+  account a project or repository token is, whether a missing or
+  `INPROGRESS` status blocks, the characters a key may hold, how the marker
+  and tables show, and the pull request's link and activity order are not
+  confirmed (the recipes' README says what the recipe does meanwhile). The
+  status is no gate against anyone who can read the repository, who can post
+  one under its key, so a reviewer must read the comment; a status refused
+  fails the job, and a fork's pull request gets no status and no gate.
+- **Approved changes on Bitbucket Data Center and Gerrit**
+  (`recipes/changes/bitbucket-dc.sh`, `gerrit.sh`, and the chart's
+  `serve.changes.pullRequests.host`): a pull request on Data Center (checked
+  against a stand-in built from Atlassian's API description, not against a
+  real server), and on Gerrit a change pushed for review, never a branch,
+  with a `Change-Id` of the proposal's own (checked against a stand-in and,
+  in CI, a real Gerrit). Nothing is written to what Zuul or Bamboo runs
+  (`zuul.yaml`, `zuul.d/`, `.zuul.yaml`, `.zuul.d/`, `bamboo-specs/`), in a
+  change recipe or `lapilli serve`.
+- For a change recipe of one's own: a host may take the commit itself
+  (`push_change`, `change_footer`) rather than a pull request from a branch.
+- For a recipe of one's own on `lib.sh`: a host may take a shorter comment
+  (`comment_max`) and edit none (`host_edits=no`), may ask its server before
+  the settings are read (`host_first`), and may wait out a 429
+  (`host_patient`).
 - A Grafana rule can be swept over the whole grid of numbers and `for`s, as
   other rules are: `--sweep-grid` with `--sweep` or `--sweep-changed`,
   `sweep_grid` in a pull request backtest through serve and in MCP's
@@ -98,15 +150,6 @@
 - The backtest recipes' comment names the commit it is of, in its last line,
   so that a comment left from another head shows.
 
-### Changed
-
-- A Grafana rule whose condition has several numbers is swept by its numbers
-  too, which takes more replays than its `for` alone did (up to 41).
-- A sweep of a Grafana range or of a threshold with a recovery threshold no
-  longer tries numbers past the other end or the recovery threshold; the
-  numbers tried are spread over what is left.
-- A Grafana rule's sweep from serve's rule page or MCP takes 50 replays at
-  most, and out of time shows the rows judged so far.
 
 ### Changed
 
@@ -167,6 +210,13 @@
   project's role. A command of the repository's that used one of them needs
   its own credential. This is defence in depth, not a boundary: what runs
   as the job's user can read a parent process's environment.
+- A Grafana rule whose condition has several numbers is swept by its numbers
+  too, which takes more replays than its `for` alone did (up to 41).
+- A sweep of a Grafana range or of a threshold with a recovery threshold no
+  longer tries numbers past the other end or the recovery threshold; the
+  numbers tried are spread over what is left.
+- A Grafana rule's sweep from serve's rule page or MCP takes 50 replays at
+  most, and out of time shows the rows judged so far.
 - CI: the tests on Postgres run in four shards each (`test/shard.sh`), serve's
   in three of them, each one of every three in name order: half of serve's
   had come to 23 to 26 minutes, at go test's limit of 25.

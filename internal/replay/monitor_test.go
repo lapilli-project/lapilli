@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"slices"
@@ -341,7 +342,9 @@ func TestAsideLokiBesideDatadog(t *testing.T) {
 func runOver(t *testing.T, r rules.Rule, max int, series []prom.Series) *monitorRun {
 	t.Helper()
 	mr := &monitorRun{m: r.Monitor, every: time.Minute, groups: map[string]*monitorGroup{}, maxHeld: max}
-	mr.add(series)
+	if err := mr.add(series); err != nil {
+		t.Fatal(err)
+	}
 	return mr
 }
 
@@ -383,7 +386,9 @@ func TestMonitorGroupsLetGo(t *testing.T) {
 	if len(mr.groups) != 0 || fired == 0 {
 		t.Errorf("%d groups held after 24 hours without a point, %d evaluations firing", len(mr.groups), fired)
 	}
-	mr.add([]prom.Series{hostSeries("h", 30*60, 12, 12, 12, 12, 12, 12, 12, 12)})
+	if err := mr.add([]prom.Series{hostSeries("h", 30*60, 12, 12, 12, 12, 12, 12, 12, 12)}); err != nil {
+		t.Fatal(err)
+	}
 	evaluateMinutes(t, mr, 30*60+1, 30*60+8)
 	got := mr.series()
 	if len(got) != 1 || len(got[0].Samples) != mr.held || mr.held <= fired {
@@ -466,7 +471,9 @@ func TestMonitorVanishedGroupBack(t *testing.T) {
 	} {
 		mr := runOver(t, r, 100000, []prom.Series{hostSeries("h", 0, first...)})
 		evaluateMinutes(t, mr, 1, back-30)
-		mr.add([]prom.Series{hostSeries("h", back, c.then...)})
+		if err := mr.add([]prom.Series{hostSeries("h", back, c.then...)}); err != nil {
+			t.Fatal(err)
+		}
 		evaluateMinutes(t, mr, back-29, back+30)
 		fs := monitorFirings(r, mr.series(), ddT0.Add((back+30)*time.Minute))
 		var end time.Time
@@ -491,6 +498,77 @@ func TestMonitorFiredKnown(t *testing.T) {
 	}
 	if len(all) != 2 || len(known) != 1 || known[0].Labels["host"] != "late" {
 		t.Errorf("all %+v\nknown %+v", all, known)
+	}
+}
+
+// scanFull is the window's full as it was, reading every point at each
+// evaluation.
+func scanFull(w *window, from, to time.Time, every time.Duration) bool {
+	if w.len() == int(to.Sub(from)/every) {
+		return true
+	}
+	n := int(to.Sub(from) / w.bucket)
+	filled, last := 0, -1
+	first := false
+	for _, p := range w.vals[w.head:] {
+		i := int(p.T.Sub(from) / w.bucket)
+		if i == 0 {
+			first = true
+		}
+		if i != last && i < n {
+			filled, last = filled+1, i
+		}
+	}
+	return first && n-filled <= 3
+}
+
+// The buckets counted as points come and go say of a sparse window what
+// reading every point says, at every evaluation, and read each point only as
+// many times as a window can start at places in a bucket.
+func TestMonitorFullWindowCounted(t *testing.T) {
+	for _, c := range []struct {
+		size, bucket, step, every, gap time.Duration
+	}{
+		{23 * time.Hour, 10 * time.Minute, time.Minute, time.Minute, 7 * time.Minute},
+		{2 * time.Hour, 10 * time.Minute, time.Minute, time.Minute, 9 * time.Minute},
+		{24 * time.Hour, time.Hour, 10 * time.Minute, 10 * time.Minute, 50 * time.Minute},
+		{48 * time.Hour, time.Hour, 30 * time.Minute, 10 * time.Minute, time.Hour},
+		{time.Hour, time.Minute, time.Minute, 10 * time.Second, time.Minute},
+	} {
+		rnd := rand.New(rand.NewPCG(1, uint64(c.size)))
+		var points []prom.Sample
+		for at := ddT0; at.Before(ddT0.Add(4 * c.size)); at = at.Add(c.every) {
+			// About one point a gap, with stretches of none and of many.
+			odds := float64(c.every) / float64(c.gap)
+			if at.Sub(ddT0)/c.size == 2 {
+				odds = 0.9
+			}
+			if rnd.Float64() < odds {
+				points = append(points, prom.Sample{T: at, V: 1})
+			}
+		}
+		w := &window{agg: "max", bucket: c.bucket}
+		next, full := 0, 0
+		// A delay that is no whole step, as a monitor's may be.
+		for end := ddT0.Add(c.size - 20*time.Second); end.Before(ddT0.Add(5 * c.size)); end = end.Add(c.step) {
+			from := end.Add(-c.size)
+			for next < len(points) && points[next].T.Before(end) {
+				w.add(points[next])
+				next++
+			}
+			w.drop(from)
+			want := scanFull(w, from, end, c.every)
+			if got := w.full(from, end, c.every); got != want {
+				t.Fatalf("%v: at %v full %v, want %v", c, end, got, want)
+			}
+			if want {
+				full++
+			}
+		}
+		most := int(c.bucket/min(c.step, c.bucket)) * len(points)
+		if w.scanned > most || len(w.counts) > 10 || full == 0 {
+			t.Errorf("%v: %d points read, over %d, %d counts, %d full", c, w.scanned, most, len(w.counts), full)
+		}
 	}
 }
 

@@ -325,6 +325,8 @@ func TestRulesSameData(t *testing.T) {
 // time, so that a slow runner fails none: a page reads the tallies, the
 // rules and what people keep a statement or a few each, and a tenth of the
 // rules is past any of them; one for each rule, or each firing, far past.
+// Alerts still on for days, more than the cap, some of rules that didn't
+// fire in the weeks shown, are read with them (docs/design/longfirings.md).
 // The time each took is logged.
 func TestRulesListScale(t *testing.T) {
 	parallel(t)
@@ -332,7 +334,10 @@ func TestRulesListScale(t *testing.T) {
 		t.Skip("short")
 	}
 	ctx := context.Background()
-	s, rules := server(t, counting)
+	s, rules := server(t, func(c *Config) {
+		counting(c)
+		c.LongFiring = 72 * time.Hour
+	})
 	const n = 2000
 	var b strings.Builder
 	b.WriteString("groups:\n")
@@ -350,11 +355,27 @@ func TestRulesListScale(t *testing.T) {
 	o := s.cfg.Options
 	r := rand.New(rand.NewPCG(9, 10))
 	start := now.Add(-weeks * 7 * 24 * time.Hour)
+	// Alerts on from ten days before now to the end, as each day's run
+	// finds them on: two of each of 300 rules that fire, and one of each of
+	// 100 that never do otherwise, past the cap of 500.
+	onFrom := start.Add((weeks*7 - 10) * 24 * time.Hour)
+	var on []firing.Firing
+	for i := 0; i < 300; i++ {
+		for _, pod := range []string{"a", "b"} {
+			on = append(on, firing.Firing{Rule: fmt.Sprintf("Rule%04d", i), Labels: map[string]string{"service": "s", "pod": pod}, Start: onFrom.Add(time.Duration(i) * time.Minute)})
+		}
+	}
+	for i := n * 9 / 10; i < n*9/10+100; i++ {
+		on = append(on, firing.Firing{Rule: fmt.Sprintf("Rule%04d", i), Labels: map[string]string{"service": "s"}, Start: onFrom.Add(time.Duration(i) * time.Minute)})
+	}
 	for d := start; d.Before(now); d = d.Add(24 * time.Hour) {
 		var fs []firing.Firing
 		for i := 0; i < 3000; i++ {
 			at := d.Add(time.Duration(r.IntN(24*60)) * time.Minute)
 			fs = append(fs, firing.Firing{Rule: fmt.Sprintf("Rule%04d", r.IntN(n*9/10)), Labels: map[string]string{"service": "s"}, Start: at, End: at.Add(time.Minute)})
+		}
+		if !d.Add(24 * time.Hour).Before(onFrom) {
+			fs = append(fs, on...)
 		}
 		if err := s.l.Record(ctx, ledger.Found{From: d, To: d.Add(24*time.Hour - time.Second), Firings: fs, Run: ledger.Run{Kind: "backfill", Started: d, Finished: d}}, o); err != nil {
 			t.Fatal(err)
@@ -366,12 +387,15 @@ func TestRulesListScale(t *testing.T) {
 		}
 	}
 	h := s.Handler()
+	if still, total, err := s.stillOf(ctx, nil, nil); err != nil || len(still) != stillCap || total != 700 {
+		t.Fatalf("still on: %d of %d, %v", len(still), total, err)
+	}
 	for _, path := range []string{"/api/v1/rules", "/api/v1/rules?weeks=12", "/rules", "/rules?weeks=12", "/rules?perf=noisy&severity=critical&q=rule1+label:tier=t1",
-		"/rules?perf=silent&weeks=1", "/rules?team=team3&status=none&trust=differs&trust=unreplayed", "/search?q=rule12",
+		"/rules?perf=silent&weeks=1", "/rules?perf=long&weeks=1", "/rules?team=team0&perf=long", "/rules?team=team3&status=none&trust=differs&trust=unreplayed", "/search?q=rule12", "/",
 		"/search?q=r+u+l+e+0+1+2+3+4+5+6+7+8+9+ru+ul+le+e0+e1+e2",
 		// A rule's page, each tab, and over each period.
 		"/rules/Rule0007", "/rules/Rule0007?tab=firings", "/rules/Rule0007?tab=versions", "/rules/Rule0007?tab=proposals",
-		"/rules/Rule0007?tab=activity", "/rules/Rule0007?weeks=1", "/rules/Rule0007?weeks=4", "/rules/Rule1999"} {
+		"/rules/Rule0007?tab=activity", "/rules/Rule0007?weeks=1", "/rules/Rule0007?weeks=4", "/rules/Rule1999", "/rules/Rule1850"} {
 		s.cache.Lock()
 		s.cache.gen = ""
 		s.cache.Unlock()

@@ -32,6 +32,8 @@ here.
   incidents caught barely (`--room`)
 - [howsure.md](howsure.md): how sure a backtest is: its track record
   beside it in `lapilli serve`, and `--intervals` on precision
+- [longfirings.md](longfirings.md): alerts still firing after
+  `--long-firing`, shown whether or not they are judged
 - [samejudging.md](samejudging.md): judging alike in `lapilli serve` and
   `lapilli verdict`: `--record-by day|week`, and an impact signal's floor
   by the day
@@ -75,6 +77,8 @@ here.
 - [runners.md](runners.md): pull request backtests on CI runners that
   aren't the code host's own, Jenkins first, and their ID tokens through
   serve (proposed)
+- [codehosts.md](codehosts.md): backtests and changes on Bitbucket Data
+  Center and Gerrit (proposed)
 - [hooks.md](hooks.md): pull request backtests no CI job starts, and a
   chat command weighed (proposed)
 - [expectations.md](expectations.md): what a rule was tested to do, kept

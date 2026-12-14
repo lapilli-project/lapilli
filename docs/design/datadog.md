@@ -521,6 +521,11 @@ none with a character that doesn't show. A series beyond those, or a
 value that isn't a number or null, fails the read. Nothing in it is
 guessed.
 
+So do two series of one answer whose tags come to the same labels (they
+differ in a bare tag, or in a key given two values, neither of which is a
+label): which one is the monitor's group can't be told, and their points
+together are neither's. No Datadog account was seen to answer so.
+
 ## Onto Lapilli's model
 
 ### A rule

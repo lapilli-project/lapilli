@@ -171,6 +171,10 @@ func searchQuery(ref, kind, uid string, dm, model map[string]any) (Search, error
 		return s, fmt.Errorf("query %s: relativeTimeRange from %v to %v", ref, rt["from"], rt["to"])
 	}
 	s.From, s.To = time.Duration(from)*time.Second, time.Duration(to)*time.Second
+	// Whole seconds are kept, so two times a fraction apart are one.
+	if s.Window() < time.Second {
+		return s, fmt.Errorf("query %s: relativeTimeRange from %v to %v, a window under 1 s: it isn't replayed", ref, rt["from"], rt["to"])
+	}
 	s.Model = copyModel(model)
 	if n := s.modelBytes(); n > maxSearchModel {
 		return s, fmt.Errorf("query %s has a model of more than %d KiB: it isn't replayed", ref, maxSearchModel>>10)

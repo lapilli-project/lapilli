@@ -435,8 +435,9 @@ documented for Amazon Managed Service for Prometheus, and not for the others
 `internal/verdict` (`--markdown`), `recipes/backtest`, `recipes/watch`
 
 A pull request that changes alert rules gets its backtest as a comment, on
-GitHub, GitLab, Bitbucket, Azure DevOps and Gitea alike, and through an
-action on GitHub. The Markdown is checked by its structure in the tests,
+GitHub, GitLab, Bitbucket (Cloud and Data Center), Azure DevOps, Gitea and
+Gerrit alike (on Gerrit a message and a vote on a label, on Data Center
+checked against a stand-in alone), and through an action on GitHub. The Markdown is checked by its structure in the tests,
 and as Gitea renders it against a real Gitea in CI; GitHub's rendering was
 checked by hand. A job can backtest through `lapilli serve` instead, with
 no metric credential, judged by serve's record, by the ID token of GitHub
@@ -506,6 +507,12 @@ Gitea and Forgejo, GitLab, Bitbucket Cloud and Azure DevOps (the chart's
   describes them: a merge of the source head, compared with its first
   parent; another commit is refused. GitHub's merge queue is tested
   against its event as its webhook reference writes it.
+
+- Bitbucket Data Center and Gerrit
+  ([docs/design/codehosts.md](docs/design/codehosts.md)): the recipes against
+  a real Data Center server; Zuul's speculative merge taken as the change's
+  commit; Bitbucket's merge queue, and a merge it may keep of a pull request;
+  a `zuul` CI in serve's trust, once Zuul's tokens pin a repository.
 
 The recipes run on other CI runners too: templates for Jenkins, CircleCI,
 Buildkite, TeamCity, Google Cloud Build, AWS CodeBuild and Tekton, the
