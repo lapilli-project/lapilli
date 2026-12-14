@@ -272,10 +272,13 @@
   the locale, proxy and CA settings and Helm's own directories and files
   (what `helm repo add` and `helm registry login` kept). If a render needs another variable, such as a private
   chart registry's login, name it in `RENDER_ENV`, which refuses the names
-  the recipe's and the CI's tokens are kept in.
+  the recipe's and the CI's tokens are kept in. They reached only a render
+  that runs code the repository holds (a script, a plugin), so this is defence
+  in depth, not a boundary: what runs as the job's user can still read a
+  parent process's environment.
 - **A Grafana math rule comparing many values took memory growing with the
-  cube of their number** (affected: 0.70.0 through 0.76.1; `lapilli serve`,
-  saying what a week's firings with no record were). Each number was set
+  cube of their number** (affected: 0.70.0 through 0.76.1; `lapilli verdict`
+  and `lapilli serve`, saying what firings with no record were). Each number was set
   further in a copy of the whole expression: one at the 8,192-byte bound of
   a math expression, comparing 1,365 values, made about 10 GB of garbage for
   one such rule. They are set in one pass, at about 4 MB.
@@ -289,8 +292,8 @@
   0.19.0; the AWS CLI held every page in memory), Azure Monitor, Google
   Cloud, OCI, Datadog and New Relic firing recipes, and the tracker
   recipes' reading of Lapilli's tasks (from 0.22.0) wrote every page to disk
-  and then read it whole into memory, `MAX_PAGES` pages of up to 16 MiB
-  each. They now stop, writing nothing, past `MAX_BYTES` in all (256 MiB; a
+  and then read it whole into memory, as many as `MAX_PAGES` pages of them.
+  They now stop, writing nothing, past `MAX_BYTES` in all (256 MiB; a
   tracker recipe's, in each listing of tasks).
 - **A PromQL rule with many narrow ranges took time and memory growing with
   the cube of their number** (affected: 0.70.0 through 0.76.1; `lapilli
@@ -310,7 +313,10 @@
   and `helm registry login` kept), as the changes recipe's are. **A render that needs another variable now has to
   name it in `RENDER_ENV`**, such as a private chart registry's login; the
   recipe's and the CI's tokens are not given even so. The chart's rules
-  history sets no other variable for its render, so it needs none.
+  history sets no other variable for its render, so it needs none. They
+  reached only a render that runs code (a script, a plugin), so this is
+  defence in depth, not a boundary: what runs as the job's user can still
+  read a parent process's environment.
 
 ## [0.76.1] - 2026-12-14
 
