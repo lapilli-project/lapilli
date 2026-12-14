@@ -323,7 +323,17 @@
   checkouts, Zuul's speculative merge (not taken as the change), and that no
   `copyCondition` carries the label's vote to another patch set (the
   recipe can't read it) aren't checked.
-  Bitbucket Data Center has no ID token for serve: a plain one. A backtest's comment stops no
+  Bitbucket Data Center has no ID token for serve: a plain one. Opening
+  approved changes (`recipes/changes`) on Data Center is checked against the
+  same kind of stand-in: whether a token needs repository write, and which
+  account a project or repository token is (`BITBUCKET_DC_USER_ID`, else a
+  pull request is taken as the recipe's own only once another is refused),
+  aren't confirmed. On Gerrit it runs in CI against a real Gerrit; a change
+  someone else pushed with a proposal's `Change-Id` makes that proposal fail,
+  said on its page, and one merged or abandoned under that `Change-Id` is
+  told as opened whoever made it. A lookup that misses a change right after
+  a run that stopped between pushing and telling Lapilli could follow a
+  person's patch set with the recipe's own. A backtest's comment stops no
   merge by itself: a job stops one when it fails (`FAIL_MISSED`, an
   expectation broken) and sets a commit status (`STATUS`) a branch rule
   requires, GitHub's merge queue's (`merge_group`) on the merge group's

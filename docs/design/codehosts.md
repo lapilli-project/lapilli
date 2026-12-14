@@ -1,6 +1,6 @@
 # Backtests and changes on Bitbucket Data Center and Gerrit
 
-Status: accepted (2026-12-14); step 1 (backtests) built. Pull request backtests (`recipes/backtest`) and the
+Status: accepted (2026-12-14); steps 1 (backtests) and 2 (changes) built. Pull request backtests (`recipes/backtest`) and the
 pull requests that approved changes open (`recipes/changes`), on two more
 code hosts: Bitbucket Data Center (once Bitbucket Server) and Gerrit.
 Each host's own part is here: its comment, its gate, the commits it says,

@@ -500,9 +500,8 @@ do:
   against its event as its webhook reference writes it.
 
 - Bitbucket Data Center and Gerrit
-  ([docs/design/codehosts.md](docs/design/codehosts.md)): opening approved
-  changes on them (`recipes/changes`); the recipes against a real Data Center
-  server; Zuul's speculative merge taken as the change's
+  ([docs/design/codehosts.md](docs/design/codehosts.md)): the recipes against
+  a real Data Center server; Zuul's speculative merge taken as the change's
   commit; Bitbucket's merge queue, and a merge it may keep of a pull request;
   a `zuul` CI in serve's trust, once Zuul's tokens pin a repository.
 

@@ -79,6 +79,17 @@
   `INPROGRESS` status blocks, the characters a key may hold, how the marker
   and tables show, and the pull request's link and activity order are not
   confirmed (the recipes' README says what the recipe does meanwhile).
+- **Approved changes on Bitbucket Data Center and Gerrit**
+  (`recipes/changes/bitbucket-dc.sh`, `gerrit.sh`, and the chart's
+  `serve.changes.pullRequests.host`): a pull request on Data Center (checked
+  against a stand-in built from Atlassian's API description, not against a
+  real server), and on Gerrit a change pushed for review, never a branch,
+  with a `Change-Id` of the proposal's own (checked against a stand-in and,
+  in CI, a real Gerrit). Nothing is written to what Zuul or Bamboo runs
+  (`zuul.yaml`, `zuul.d/`, `.zuul.yaml`, `.zuul.d/`, `bamboo-specs/`), in a
+  change recipe or `lapilli serve`.
+- For a change recipe of one's own: a host may take the commit itself
+  (`push_change`, `change_footer`) rather than a pull request from a branch.
 - For a recipe of one's own on `lib.sh`: a host may take a shorter comment
   (`comment_max`) and edit none (`host_edits=no`), may ask its server before
   the settings are read (`host_first`), and may wait out a 429
