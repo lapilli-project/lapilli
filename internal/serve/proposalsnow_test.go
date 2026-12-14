@@ -146,8 +146,8 @@ func TestOldProposalReadNow(t *testing.T) {
 			t.Errorf("its page doesn't say %q", want)
 		}
 	}
-	if i := strings.Index(body, `id="backtest"`); i < 0 || strings.Contains(body[i:strings.Index(body, `id="approval"`)], "delta better") ||
-		strings.Contains(body[i:strings.Index(body, `id="approval"`)], "delta worse") {
+	if i := strings.Index(body, `id="backtest"`); i < 0 || strings.Contains(body[i:strings.Index(body, `id="history"`)], "delta better") ||
+		strings.Contains(body[i:strings.Index(body, `id="history"`)], "delta worse") {
 		t.Error("its backtest calls fewer firings better")
 	}
 	if keyFor(t, h, id, cy, "approve") != "" {

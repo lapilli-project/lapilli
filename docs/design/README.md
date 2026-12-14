@@ -77,6 +77,8 @@ here.
 - [serve.md](serve.md): a ledger of verdicts
 - [work.md](work.md): what people keep in the ledger
 - [ui.md](ui.md): the web UI
+- [ui-renewal.md](ui-renewal.md): a designed look for the web UI and
+  lapilli.dev (proposed)
 - [noc.md](noc.md): what an operations team asks of its alerts
 - [reports.md](reports.md): reports people schedule themselves
 - [digest.md](digest.md): the digest: what to do first, and its sections
