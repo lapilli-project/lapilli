@@ -144,7 +144,7 @@ host_first() {
       else
         change_read=1
         cp "$out" "$tmp/change.json"
-        change_state=$(jq -r '.status // empty | strings' "$out" 2>/dev/null) || state=
+        change_state=$(jq -r '.status // empty | strings' "$out" 2>/dev/null) || change_state=
         into=$(jq -r '.branch // empty | strings' "$out" 2>/dev/null) || into=
         current=$(jq -r '.current_revision // empty | strings' "$out" 2>/dev/null) || current=
         # The patch sets, "SHA NUMBER" a line.

@@ -149,6 +149,7 @@ jobs:
       e2e-changes: ${{ steps.reached.outputs.e2e-changes }}
       e2e-backtest: ${{ steps.reached.outputs.e2e-backtest }}
       e2e-backtest-jenkins: ${{ steps.reached.outputs.e2e-backtest-jenkins }}
+      e2e-gerrit: ${{ steps.reached.outputs.e2e-gerrit }}
       e2e-loki: ${{ steps.reached.outputs.e2e-loki }}
       e2e-elasticsearch: ${{ steps.reached.outputs.e2e-elasticsearch }}
       e2e-rendered: ${{ steps.reached.outputs.e2e-rendered }}
@@ -359,6 +360,25 @@ jobs:
         with:
           go-version-file: go.mod
       - run: test/e2e/backtest-jenkins.sh
+
+  e2e-gerrit:
+    # Pull request backtests against a real Gerrit and Prometheus in Docker:
+    # recipes/backtest/gerrit.sh reviews and votes, and a submit requirement
+    # holds the change to the vote. Not a required check: it pulls images,
+    # and Gerrit takes some minutes to start.
+    name: Gerrit on a real server
+    needs: changes
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.outputs.e2e-gerrit == 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: test/e2e/gerrit.sh
 
   e2e-loki:
     # Rules written in LogQL replayed against a real Loki and Grafana in
