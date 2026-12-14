@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -86,8 +87,17 @@ type LinkMatch struct {
 // LinkLabels are a link's labels as they are compared with a firing's, cut
 // as the ledger keeps them: each name and value cut, with the fold a whole
 // set past 4 KB has (verdict.KeptLabels), so that one a firing folded
-// compares with it.
+// compares with it. A link that carries the fold already, as a firing's own
+// link does, and nothing else past the bounds, is compared as given: folding
+// it again would hash the fold.
 func LinkLabels(labels map[string]string) map[string]string {
+	if _, folded := labels[verdict.CutLabel]; folded {
+		rest := maps.Clone(labels)
+		delete(rest, verdict.CutLabel)
+		if maps.Equal(verdict.KeptLabels(rest), rest) {
+			return maps.Clone(labels)
+		}
+	}
 	out := make(map[string]string, len(labels))
 	for k, v := range labels {
 		out[verdict.KeptName(k)] = verdict.KeptValue(v)

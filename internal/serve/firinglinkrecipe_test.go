@@ -50,6 +50,48 @@ type renderedData struct {
 	CommonLabels labelSet
 }
 
+// An alert's name can't end Slack's <URL|text> early: <, > and | are left
+// out of the text, and the link keeps the name whole.
+func TestFiringLinkRecipesSlackText(t *testing.T) {
+	name := "CPU > 90% <for|5m>"
+	alert := renderedAlert{Status: "firing", Labels: labelSet{"alertname": name}, StartsAt: now.Add(-time.Hour)}
+	for _, file := range []string{"alertmanager.tmpl", "grafana.tmpl"} {
+		var b strings.Builder
+		if err := linkTemplate(t, file).ExecuteTemplate(&b, "lapilli.slack", renderedData{Alerts: []renderedAlert{alert}}); err != nil {
+			t.Fatal(err)
+		}
+		got := strings.TrimSpace(b.String())
+		link, text, ok := strings.Cut(strings.TrimSuffix(strings.TrimPrefix(got, "<"), ">"), "|")
+		if !ok || strings.ContainsAny(text, "<>|") || text != "Needed action? CPU  90% for5m" {
+			t.Errorf("%s: %q", file, got)
+		}
+		u, err := url.Parse(link)
+		if err != nil {
+			t.Fatalf("%s: %v", file, err)
+		}
+		if k, err := linkOfQuery(u.RawQuery, now); err != nil || k.Labels["alertname"] != name {
+			t.Errorf("%s: read back %+v %v", file, k, err)
+		}
+	}
+}
+
+func linkTemplate(t *testing.T, file string) *template.Template {
+	t.Helper()
+	text, err := os.ReadFile("../../recipes/links/" + file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Beside Go's own urlquery and index, reReplaceAll, which Alertmanager
+	// and Grafana both give a template.
+	tmpl, err := template.New(file).Funcs(template.FuncMap{"reReplaceAll": func(pattern, repl, text string) string {
+		return regexp.MustCompile(pattern).ReplaceAllString(text, repl)
+	}}).Parse(string(text))
+	if err != nil {
+		t.Fatalf("%s: %v", file, err)
+	}
+	return tmpl
+}
+
 // The templates recipes/links ships, rendered, give links serve reads back
 // with every label, name and value, and the start.
 func TestFiringLinkRecipes(t *testing.T) {
@@ -62,15 +104,7 @@ func TestFiringLinkRecipes(t *testing.T) {
 		}}
 	link := regexp.MustCompile(`https://lapilli\.example\.com/firing\?[^|<>\s]+`)
 	for _, file := range []string{"alertmanager.tmpl", "grafana.tmpl"} {
-		text, err := os.ReadFile("../../recipes/links/" + file)
-		if err != nil {
-			t.Fatal(err)
-		}
-		// No function but Go's own: urlquery and index.
-		tmpl, err := template.New(file).Parse(string(text))
-		if err != nil {
-			t.Fatalf("%s: %v", file, err)
-		}
+		tmpl := linkTemplate(t, file)
 		for name, c := range map[string]struct {
 			labels     labelSet
 			start, at  time.Time

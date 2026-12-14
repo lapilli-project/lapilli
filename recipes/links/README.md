@@ -79,6 +79,10 @@ account.
 - Google's `links` show in email, PagerDuty and webhooks, not Slack; a
   link in the documentation's text shows in Slack too. How a variable is
   escaped inside a URL isn't documented: check a link with a name that has
-  a space in it.
+  a space in it. A variable is put in as it is, and the documentation
+  names no function that escapes one, so a policy name or a `service`
+  label with `&` or `#` in it cuts the link short or adds a parameter to
+  it: write that policy's link with the values in it, escaped (`%26`,
+  `%23`), or leave the label out.
 - OCI's link names the alarm by its OCID, as `recipes/firings/oci.jq`
   labels its firings, and the time of the evaluation that sent it.

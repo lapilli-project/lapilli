@@ -9,6 +9,7 @@ import (
 
 	"lapilli.dev/internal/firing"
 	"lapilli.dev/internal/incident"
+	"lapilli.dev/internal/verdict"
 )
 
 // linkLedger is a ledger replayed to the end of 2026-11-02, with Errors on
@@ -236,5 +237,31 @@ func TestLinkCaughtAndWindow(t *testing.T) {
 	}
 	if title, err := l.ExcusedBy(context.Background(), later.Firings[0]); err != nil || title != "release" {
 		t.Errorf("excused by %q %v", title, err)
+	}
+}
+
+// A firing whose labels were folded past 4 KB is opened by its own link,
+// which carries the fold the ledger kept (__lapilli_cut__).
+func TestFiringLinkOfFoldedLabels(t *testing.T) {
+	l := linkLedger(t)
+	at := t0.Add(30 * time.Hour)
+	labels := map[string]string{"service": "checkout"}
+	for i := range 20 {
+		labels["part"+string(rune('a'+i))] = strings.Repeat("x", 900)
+	}
+	record(t, l, t0.Add(29*time.Hour), at.Add(time.Hour), []firing.Firing{
+		{Rule: "Errors", Labels: labels, Start: at, End: at.Add(time.Minute)},
+	})
+	all, err := l.FiringsForLink(context.Background(), LinkQuery{Alert: "Errors", Labels: labels, Start: at, Within: twoMinutes})
+	if err != nil || all.State != LinkFound || !all.Exact {
+		t.Fatalf("by the alert's own labels: %+v %v", all, err)
+	}
+	kept := all.Firings[0].Labels
+	if kept[verdict.CutLabel] == "" {
+		t.Fatalf("not folded: %v", kept)
+	}
+	own, err := l.FiringsForLink(context.Background(), LinkQuery{Alert: "Errors", Labels: kept, Start: at, Within: twoMinutes})
+	if err != nil || own.State != LinkFound || !own.Exact {
+		t.Errorf("by the firing's own link: %+v %v", own, err)
 	}
 }
