@@ -1,0 +1,15 @@
+# As the update center gave them for Jenkins 2.580.3 on 2026-12-14;
+# jenkins-plugin-cli adds what they depend on.
+gitea:293.vf54f803cf161
+branch-api:2.1303.v9f3b_95dc329d
+workflow-multibranch:842.v3a_b_59b_57b_e6e
+workflow-job:1624.ve973eb_34e031
+workflow-cps:4407.v05c0cb_8fb_827
+workflow-basic-steps:1129.v60e3c7e6654d
+workflow-durable-task-step:1479.v56e587f413a_7
+pipeline-model-definition:2.2293.v6e7193cec599
+pipeline-stage-step:345.va_96187909426
+credentials-binding:728.v902a_273b_8947
+plain-credentials:199.v9f8e1f741799
+git:5.11.1
+configuration-as-code:2160.v83dd55ee0c65

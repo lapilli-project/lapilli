@@ -254,7 +254,10 @@ And, as wanted:
   costs questions of the history, within the run's timeout. With
   `LAPILLI_SERVE`, the request's `sweep`: serve says only counts judged from
   firings, and the pairs count toward the 50 rules a backtest replays, with
-  the rules that differ.
+  the rules that differ. `SWEEP=grid` tries every number with every `for`
+  of a Grafana rule too, where `true` tries a cross of them: each pair is a
+  replay of its own (`--sweep-grid`; through serve, the request's
+  `sweep_grid`).
 - `STATUS=true` (or `1`): a commit status on the pull request's head
   commit too, `lapilli/backtest` (`lapilli/backtest/KEY` with a `KEY` of
   its own), success or failure as the job ends, with why, linking to the
@@ -586,6 +589,233 @@ it, `origin/BRANCH`, without the credentials `persist-credentials: false`
 keeps from the job, and compares from where they
 parted.
 
+## On other CI runners
+
+The scripts run in any CI that has a clone of the pull request. Outside the
+host's own, give them what the host's would have: the repository and the
+API (`GITHUB_REPO`, `GITEA_API` and `GITEA_REPO`, ...), the pull request's
+number (`PR`), the branch it goes into (`TARGET_BRANCH`), and a token in a
+file. [`ci/`](ci) holds a template for seven runners, each with a short
+README. Keep the script, `lib.sh` and `safe-path.sh` in `ci/backtest/`, as
+the templates name them.
+
+On Jenkins, Buildkite, CircleCI, CodeBuild and TeamCity, `lib.sh` reads the
+runner's own variables and says what it took, on one line of the job's log.
+This is new in v0.76.2: keep scripts from v0.76.2 or later. It fills only
+what the job hasn't given, so your `PR`, `TARGET_BRANCH` and `TARGET` win,
+and it does nothing inside a host's own CI.
+
+| Runner | Template | Read from the runner | Yours to give |
+|---|---|---|---|
+| Jenkins | [`Jenkinsfile`](ci/jenkins/Jenkinsfile) | the number, the target | the repository and API, the token |
+| Buildkite | [`pipeline.yml`](ci/buildkite/pipeline.yml) | the number, the target, the head | the same |
+| CircleCI | [`config.yml`](ci/circleci/config.yml) | the head | the number and the target too |
+| CodeBuild | [`buildspec.yml`](ci/codebuild/buildspec.yml) | the number, the target | the repository, the token |
+| TeamCity | [`settings.kts`](ci/teamcity/settings.kts) | that it is TeamCity | the number and the target too |
+| Google Cloud Build | [`cloudbuild.yaml`](ci/cloudbuild/cloudbuild.yaml) | nothing | all |
+| Tekton | [`task.yaml`](ci/tekton/task.yaml) | nothing | all |
+
+On all of them:
+
+- **A fork's pull request gets no backtest and no status.** Each template,
+  or a setting of the runner's named below, keeps it out. With a gate or
+  `STATUS`, `lib.sh` also refuses one the runner says is a fork's (Jenkins,
+  Buildkite, CircleCI); without, it warns and goes on. Neither keeps a fork
+  out where the pipeline file is the pull request's own: the runner's
+  setting does ([Pull requests from forks](#pull-requests-from-forks)).
+- **The templates set no `STATUS`.** Gate on the job's own result. If you
+  set `STATUS`, know that on these runners the status names no target
+  branch (`lapilli/backtest`, never `(into BRANCH)`), so a required status
+  could be met by the same head opened again into another branch.
+- **What was checked.** Jenkins with the Gitea plugin has an end-to-end
+  test in CI (`test/e2e/backtest-jenkins.sh`). The others are written from each runner's documentation and tested
+  with stand-ins for its variables and commands, not on a real account.
+
+### Jenkins
+
+A multibranch pipeline or an organization folder, with GitHub, Gitea,
+GitLab or Bitbucket branch sources. [`ci/jenkins/Jenkinsfile`](ci/jenkins/Jenkinsfile)
+is Gitea's (and Forgejo's); for GitHub, give `GITHUB_REPO` in place of
+`GITEA_API` and `GITEA_REPO`, the variable `GITHUB_TOKEN_FILE`, and run
+`github.sh`.
+
+**What it takes**: an agent with `git`, `jq`, `curl` and `sha256sum`; a
+"Secret file" credential `backtest-token` holding a token that may comment
+on the pull request (a bot's, with what [Safety](#safety) lists); and the
+three files in `ci/backtest/`.
+
+**What the job gives**: `CHANGE_ID` is the pull request's number and
+`CHANGE_TARGET` the branch it goes into. The pull request is compared from
+where it parted from that branch, under either strategy.
+
+**Why the target matters.** With "Merging the pull request with the current
+target branch revision", Jenkins builds a merge whose *first* parent is the
+pull request's head, the other way round from GitHub's. Comparing that
+merge with `HEAD^1`, as a job with no target would, compares it with the
+pull request's own commit: the comment then shows what *main* changed, not
+the pull request. Where the target is known, `HEAD^1` is never taken. The template also passes `TARGET_BRANCH="$CHANGE_TARGET"`, which
+covers scripts older than v0.76.2, and stops a run whose target is
+named in a way the scripts can't use.
+
+**Settings to keep**, in the branch source:
+
+- the strategy "Merging the pull request with the current target branch
+  revision", which fetches the target branch. With "The current pull
+  request revision" alone, the target isn't in the clone: add the "Specify
+  ref specs" trait with `+refs/heads/*:refs/remotes/@{remote}/*` (not
+  checked on a real Jenkins);
+- trust "From users with Admin or Write permission", or narrower: of a pull
+  request from anyone else, Jenkins takes the `Jenkinsfile` from the base
+  branch, but still checks out the pull request's files, the scripts in
+  `ci/backtest/` among them;
+- with GitHub Branch Source, 1989.v8b_98b_d4859b_7 or later: Jenkins'
+  advisory SECURITY-3876 (2026-12-09) says earlier versions trust forks
+  owned by the origin repository's owner.
+
+**Forks.** A fork's pull request has `CHANGE_FORK` set, and the template's
+`when` skips it. A pull request Jenkins trusts can change the `Jenkinsfile`
+and the scripts, with the job's credentials.
+
+**Gating.** Jenkins reports the build's own result on the pull request's
+head: require that. Jenkins names no head commit, so `STATUS` needs
+`STATUS_SHA`, and is refused without it.
+
+**Not a multibranch job** (a freestyle job, a webhook plugin of its own):
+there is no `CHANGE_ID` or `CHANGE_TARGET`, so nothing is read. Give `PR`
+and `TARGET_BRANCH`. Without a target, a merge is compared with its first
+parent, which for a merge Jenkins made is the wrong one.
+
+### CircleCI
+
+[`ci/circleci/config.yml`](ci/circleci/config.yml), for a GitHub App
+pipeline with a pull request trigger.
+
+**What it takes**: a context `backtest` with `BACKTEST_TOKEN`.
+
+**What the job gives**: `CIRCLE_SHA1`, the commit built. The pull request
+and its target are the pipeline values
+`pipeline.event.github.pull_request.number` and `.base.ref`, which the
+template passes as `PR` and `TARGET_BRANCH`. `CIRCLE_PULL_REQUEST` isn't
+used: with several pull requests of one branch it names one at random. A
+project without a GitHub App trigger has no such values: give `PR` and
+`TARGET_BRANCH` yourself.
+
+**Forks.** A forked build has `CIRCLE_PR_NUMBER`, and the template stops
+there. Keep "Pass secrets to builds from forked pull requests" off.
+
+**Through lapilli serve**: set `LAPILLI_SERVE`, and the job asks
+`circleci run oidc get` for an ID token of that audience
+([Through lapilli serve](#through-lapilli-serve); the trust entry is
+`ci: circleci`). A job rerun with SSH is refused: someone has a shell in it.
+So is a token that doesn't say `oidc.circleci.com/ssh-rerun` is `false`.
+CircleCI documents that claim on its tokens; whether a token that
+`circleci run oidc get` asks for carries it is not confirmed on a real job.
+If yours doesn't, every backtest of the job is refused, and serve's log
+says the claim is missing.
+On CircleCI the scripts don't send a `LAPILLI_ID_TOKEN` whose audience is
+a UUID alone, as CircleCI's default (the organization's id) is. On another
+CI such a token is sent, and serve's trust file decides.
+
+### Buildkite
+
+[`ci/buildkite/pipeline.yml`](ci/buildkite/pipeline.yml).
+
+**What it takes**: the pipeline's secret `BACKTEST_TOKEN`.
+
+**What the job gives**: `BUILDKITE_PULL_REQUEST`, the number;
+`BUILDKITE_PULL_REQUEST_BASE_BRANCH`, the target; `BUILDKITE_COMMIT`, the
+head. With the merge refspec
+(`BUILDKITE_PULL_REQUEST_USING_MERGE_REFSPEC`) the checkout is a merge and
+`BUILDKITE_COMMIT` isn't taken for the head, so `STATUS` needs
+`STATUS_SHA="$BUILDKITE_PULL_REQUEST_HEAD_COMMIT"`, and a gate or a status
+is refused unless HEAD is that commit or a merge whose second parent it is.
+
+**Forks.** The step's `if:` skips a fork's pull request. Keep "Build pull
+requests from third-party forked repositories" off: with it on, a fork can
+change the pipeline. `lib.sh` also takes a pull request whose
+`BUILDKITE_PULL_REQUEST_REPO` isn't the pipeline's `BUILDKITE_REPO`, by
+host and path, for a fork's.
+
+**Through lapilli serve**: set `LAPILLI_SERVE`, and the job asks
+`buildkite-agent oidc request-token` for an ID token of that audience. The
+trust entry (`ci: buildkite`) pins the organization and the *pipeline*, not
+a repository: whoever may edit the pipeline may point it elsewhere. It
+takes builds from a webhook, the UI and the API, never a scheduled one or
+one another pipeline triggered.
+
+### TeamCity
+
+[`ci/teamcity/settings.kts`](ci/teamcity/settings.kts), a step of a build
+with the Pull Requests build feature.
+
+**What it takes**: the password parameter `env.BACKTEST_TOKEN`.
+
+**What the job gives**: the parameters `env.PR` and `env.TARGET_BRANCH`,
+set to `%teamcity.pullRequest.number%` and
+`%teamcity.pullRequest.target.branch%`. TeamCity's own are not environment
+variables, so a build of your own has to set these too. Keep them as
+`env.` parameters: TeamCity writes a `%parameter%` in a script's text into
+the script, and a branch's name can hold `$(...)`.
+
+**Forks.** Set the build feature's "By authors" filter. **On Azure DevOps**
+TeamCity builds Azure's merge, and a status set on it is never shown: leave
+`STATUS` off.
+
+### Google Cloud Build
+
+[`ci/cloudbuild/cloudbuild.yaml`](ci/cloudbuild/cloudbuild.yaml), for a
+pull request trigger.
+
+**What it takes**: the token in Secret Manager as `backtest-token`.
+
+**What the job gives**: nothing by itself. The step passes `$_PR_NUMBER`
+and `$_BASE_BRANCH` as `PR` and `TARGET_BRANCH`, and unshallows the clone,
+which has one commit. Its `origin` must be able to fetch the target branch.
+
+**Forks.** Keep the trigger's comment control, so that an outside
+contributor's pull request waits for an owner's `/gcbrun`.
+
+### AWS CodeBuild
+
+[`ci/codebuild/buildspec.yml`](ci/codebuild/buildspec.yml), for a pull
+request webhook, with a "Full" clone depth.
+
+**What it takes**: the token in Secrets Manager as `backtest/github-token`.
+
+**What the job gives**: `CODEBUILD_WEBHOOK_TRIGGER` (`pr/N`) and
+`CODEBUILD_WEBHOOK_BASE_REF`, the target.
+
+**Forks.** On a fork's pull request CodeBuild runs the fork's
+`buildspec.yml` and `ci/backtest/` scripts, with the token and the
+project's role. Set the project's pull request build policy
+([Pull request comment approval](https://docs.aws.amazon.com/codebuild/latest/userguide/pull-request-build-policy.html)):
+`requiresCommentApproval` `FORK_PULL_REQUESTS` (or `ALL_PULL_REQUESTS`),
+with `approverRoles` `GITHUB_ADMIN`, `GITHUB_MAINTAIN` and `GITHUB_WRITE`.
+AWS says it is on by default for newly created projects, so check an older
+one. A fork's pull request then gets no backtest and no status until one of
+those approves it, and an approved one runs its own scripts with the token:
+read them first. A buildspec kept in the project doesn't help, since the
+scripts still come from the checkout. A webhook filter on
+`ACTOR_ACCOUNT_ID`, if you use one too, is a regular expression. Our advice
+(AWS's pages don't say it) is to anchor it, `^(1111|2222)$`, so that it
+can't match an account whose id only holds one of yours.
+
+### Tekton
+
+[`ci/tekton/task.yaml`](ci/tekton/task.yaml), a Task for a PipelineRun
+that Pipelines-as-Code or a TriggerBinding fills in.
+
+**What it takes**: a Secret `backtest-token` with a key `token`.
+
+**What the job gives**: nothing by itself: the parameters `pr`,
+`target-branch`, `repository` and `prometheus-url`, and for a status
+`status: "true"` with `head`.
+
+**Forks.** Keep one out with Pipelines-as-Code's access rules, or, with
+Triggers, with the interceptor's `secretRef` and a filter of your own.
+Without the webhook's secret checked, anyone who reaches the listener sets
+these parameters.
+
 ## Rules rendered from a chart
 
 `RENDER` runs in a copy of each commit's files, with `REPO` the clone's
@@ -618,8 +848,13 @@ keep tokens in (`GITHUB_TOKEN_FILE` and the other scripts' token files,
 `LAPILLI_ID_TOKEN`, `LAPILLI_SERVE_TOKEN_FILE`,
 `GITHUB_TOKEN`, `ACTIONS_ID_TOKEN_REQUEST_TOKEN`, `CI_JOB_TOKEN`,
 `CI_REPOSITORY_URL`, `CI_DEPENDENCY_PROXY_PASSWORD`, `SYSTEM_ACCESSTOKEN`,
-`BITBUCKET_STEP_OIDC_TOKEN` and the like), so a chart doesn't take one by
-chance; nor GitHub Actions' files a step writes its summary, outputs,
+`BITBUCKET_STEP_OIDC_TOKEN`, CircleCI's ID tokens, Buildkite's agent and
+job API tokens and its S3 keys, TeamCity's build properties file, and on
+CodeBuild the container's credentials, the project's role, and the like),
+so a chart doesn't take one by chance. This is defence in depth, not a
+boundary: what runs as the job's user can read a parent process's
+environment, and so what the job was given. Keep a fork out, and give the
+job no more than it needs. `RENDER` runs without it; nor GitHub Actions' files a step writes its summary, outputs,
 environment, `PATH` and state to (`GITHUB_STEP_SUMMARY`, `GITHUB_OUTPUT`,
 `GITHUB_ENV`, `GITHUB_PATH`, `GITHUB_STATE`), so that a report of the
 pull request's own doesn't stand beside the backtest's in the run's
@@ -1337,7 +1572,8 @@ reasons forks are kept out.
   to write. A tool the job keeps only in the checkout isn't found, which the
   message says. `RENDER` and `RENDER_PREPARE`, which run the repository's own
   commands on purpose, get the `PATH` the job had, and none of the job's
-  tokens in their environment. The commands that make the token's file
+  tokens in their environment (which they can still find in a parent
+  process's). The commands that make the token's file
   (`mktemp`, `rm`) run before the script: write them `command -p mktemp`, as
   the examples above do. Where the pipeline file or the scripts are the pull
   request's own, it can change this too: it helps where the scripts are

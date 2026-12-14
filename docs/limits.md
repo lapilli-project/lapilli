@@ -179,9 +179,19 @@
 - `--sweep` tries other numbers only for a rule whose condition compares a
   value with one number, not 0. A Grafana rule's is tried as a cross, not
   the grid, as its `for` is in its states and each pair is a replay of its
-  own: its own `for` with each number, and its own number with each `for`,
-  at most 9 numbers and 8 `for`s, each a question to the history of its own.
-  A Grafana range's two numbers aren't swept: its `for` alone is.
+  own: its own `for` with each number, and its own numbers with each `for`,
+  at most 9 numbers and 9 `for`s (17 replays), each a question to the history
+  of its own; `--sweep-grid` tries every number with every `for`, up to 81
+  (`--sweep-changed` adds the number and the `for` before the change).
+- A Grafana condition with several numbers has each moved alone, the others
+  held: they are never moved together, and only 4 are moved (41 replays, or
+  297 with `--sweep-grid`, at most; through serve's rule page and MCP's
+  `sweep`, 50, the nearest the rule as it is, and out of time the rows judged
+  so far, the rest said as left out). A part with no number of its
+  own (`$B > $C`, one in arithmetic other than a scaling, a ref of an earlier
+  step) is held, said. Two comparisons written under `!` or a scaling aren't
+  read as a range, so a sweep can take one past the other. A Prometheus or Loki condition with more than one number sweeps
+  its `for` alone.
 - Replays see the history as it is now. `--late DUR` replays as if metrics
   arrived DUR after their time, but a delay that varies can't be read from
   history: a rule that resolved and fired again while the latest points
@@ -312,6 +322,14 @@
   A GitLab merge train's pipeline is backtested only on a merge commit of
   the source branch's head, as GitLab's reference says it is: another is
   refused.
+- On other CI runners, pull request backtests are tested end to end on a
+  real Jenkins with the Gitea plugin alone. Buildkite, CircleCI, TeamCity,
+  Google Cloud Build, AWS CodeBuild and Tekton, Jenkins' other branch
+  sources, and Buildkite's and CircleCI's ID tokens are written from their
+  documentation and tested with stand-ins, not on real accounts. Jenkins'
+  own ID tokens, TeamCity's, and the identity tokens of a cloud's or a
+  Kubernetes cluster aren't taken by `lapilli serve`: a plain token there
+  ([docs/design/runners.md](design/runners.md)).
 - A pull request is opened only for a file in the repository that is the
   document Lapilli read. A rule file mounted from a ConfigMap whose manifest
   is what git holds, rules rendered from a chart without the recipe's

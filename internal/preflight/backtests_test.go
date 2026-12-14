@@ -931,3 +931,73 @@ func TestLaneDaysAsServe(t *testing.T) {
 		t.Errorf("%v %+v, want %d days", err, ts, laneDays)
 	}
 }
+
+// A Buildkite entry and a CircleCI one are read as serve reads them and said
+// by their claims' names; CircleCI's issuer, which names the organization,
+// is the trust file's issuer N, its claims' names left as they are, and no id
+// pinned is said.
+func TestBacktestTrustRunners(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "trust.yaml")
+	os.WriteFile(file, []byte(`trust:
+  - name: monitoring-buildkite
+    issuer: https://agent.buildkite.com
+    audience: https://lapilli-ci.example.com
+    claims:
+      organization_id: 11111111-aaaa-4bbb-8ccc-987650031000
+      pipeline_id: 11111111-aaaa-4bbb-8ccc-987650032000
+      build_source: webhook
+  - name: monitoring-circleci
+    issuer: https://oidc.circleci.com/org/22222222-aaaa-4bbb-8ccc-987650033000
+    audience: https://lapilli-ci.example.com
+    claims:
+      oidc.circleci.com/org-id: 22222222-aaaa-4bbb-8ccc-987650033000
+      oidc.circleci.com/project-id: 22222222-aaaa-4bbb-8ccc-987650034000
+`), 0o600)
+	ts, err := serve.ReadTrust(file, nil, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := backtestConfig(ts...)
+	c.TrustFile = file
+	c.Offline = true
+	rep := Run(context.Background(), c)
+	b, _ := json.Marshal(rep)
+	it := reportItem(rep, "backtest.trust")
+	if it.State != OK ||
+		!strings.Contains(it.What, "monitoring-buildkite: buildkite, pins build_source, organization_id and pipeline_id") ||
+		!strings.Contains(it.What, "monitoring-circleci: circleci, pins oidc.circleci.com/org-id and oidc.circleci.com/project-id") ||
+		strings.Contains(string(b), "98765003") {
+		t.Errorf("%s", b)
+	}
+}
+
+// An old entry of Buildkite's issuer with no ci: that takes no token is
+// said as serve warns of it at start: the check passes, as serve starts,
+// naming the entry and what to write, nothing of what it pins.
+func TestBacktestTrustUnusable(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "trust.yaml")
+	os.WriteFile(file, []byte(`trust:
+  - name: old-buildkite
+    issuer: https://agent.buildkite.com
+    audience: https://lapilli-ci.example.com
+    claims:
+      sub: organization:example:pipeline:98765003
+      event_name: push
+`), 0o600)
+	ts, err := serve.ReadTrust(file, nil, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := backtestConfig(ts...)
+	c.TrustFile = file
+	c.Offline = true
+	rep := Run(context.Background(), c)
+	it := reportItem(rep, "backtest.trust")
+	b, _ := json.Marshal(it)
+	if it.State != OK || !strings.Contains(it.What, "old-buildkite: takes no token") ||
+		!strings.Contains(it.Why, "warning: old-buildkite has Buildkite's issuer and no ci:") ||
+		!strings.Contains(it.Fix, "write ci: buildkite, pinning organization_id, pipeline_id and build_source") ||
+		strings.Contains(string(b), "98765003") {
+		t.Errorf("%s", b)
+	}
+}

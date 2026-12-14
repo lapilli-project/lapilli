@@ -403,7 +403,7 @@ func (s *Server) backtestSweeps(ctx context.Context, cmp *verdict.Comparison, pr
 	}
 	rctx, cancel := context.WithTimeout(ctx, budget)
 	defer cancel()
-	if _, err := source.CompareSweeps(rctx, s.btPort.lane, pr.gone, pr.came, cmp, judged, s.cfg.Step, pairs); err != nil && rctx.Err() == nil {
+	if _, err := source.CompareSweeps(rctx, s.btPort.lane, pr.gone, pr.came, cmp, judged, s.cfg.Step, pairs, pr.sweepGrid); err != nil && rctx.Err() == nil {
 		s.log.Warn("backtest lane: sweeping the numbers around the change", "err", err)
 	}
 }
@@ -764,12 +764,26 @@ func reportForPullRequest(c *verdict.Comparison) ([]byte, error) {
 			}
 		}
 		for _, x := range sweeps {
-			keep(x, "rule", "from", "to", "check_from", "number_swept", "why_not", "op", "rows", "left_out")
+			keep(x, "rule", "from", "to", "check_from", "number_swept", "why_not", "op", "grid", "numbers", "numbers_more", "held", "held_more", "replays", "grid_replays", "rows", "left_out")
 			sw, _ := x.(map[string]any)
+			// What a condition with several numbers compares, and what it
+			// holds, are the rule's own, as its numbers are.
+			nums, _ := sw["numbers"].([]any)
+			for _, y := range nums {
+				keep(y, "of", "op", "value", "bound", "place", "why_not")
+			}
+			held, _ := sw["held"].([]any)
+			for _, y := range held {
+				keep(y, "of", "why")
+			}
 			rows, _ := sw["rows"].([]any)
 			for _, y := range rows {
-				keep(y, "number", "for_ns", "now", "before", "on_front", "chosen", "checked", "checked_vs_now")
+				keep(y, "number", "moves", "changed", "for_ns", "now", "before", "on_front", "chosen", "checked", "checked_vs_now")
 				row, _ := y.(map[string]any)
+				changed, _ := row["changed"].([]any)
+				for _, z := range changed {
+					keep(z, "number", "value")
+				}
 				for _, part := range []string{"chosen", "checked"} {
 					keep(row[part], "firings", "black", "no_record", "caught", "delay_ns")
 				}

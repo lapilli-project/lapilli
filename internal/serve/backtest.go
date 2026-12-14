@@ -187,6 +187,9 @@ func (s *Server) newBacktestPort() *backtestPort {
 			tr.hourly.share(s, "backtest:"+t.Name)
 		}
 		p.trust = append(p.trust, tr)
+		if why := t.UnusableWhy(""); why != "" {
+			s.log.Warn("backtest port: a --backtest-trust entry takes no token", "trust", t.Name, "why", why)
+		}
 	}
 	parallel := s.cfg.Parallel
 	if parallel <= 0 {
@@ -413,8 +416,13 @@ func (s *Server) who(ctx context.Context, w http.ResponseWriter, r *http.Request
 	why, of := "no entry names its issuer", ""
 	verified := map[*signin.CI]signin.CIToken{}
 	failed := map[*signin.CI]string{}
+	var unused *trusted
 	for _, t := range s.btPort.trust {
 		if t.ci == nil || t.Issuer != iss {
+			continue
+		}
+		if t.Unusable != "" {
+			unused = t
 			continue
 		}
 		of = t.Name
@@ -440,6 +448,12 @@ func (s *Server) who(ctx context.Context, w http.ResponseWriter, r *http.Request
 			why = "its " + claim + " claim isn't as the entry pins it"
 			continue
 		}
+		if t.CI == "circleci" {
+			if said := sshRerun(tok.Claims); said != "" {
+				why = said
+				continue
+			}
+		}
 		// A merge queue's run is known by its ref alone, the queue's,
 		// which says the pull request and the branch: one that isn't is no
 		// merge group GitHub's merge queue made, and nothing else the token
@@ -461,6 +475,14 @@ func (s *Server) who(ctx context.Context, w http.ResponseWriter, r *http.Request
 			key = "jti:" + hex.EncodeToString(j[:])
 		}
 		return asker{t: t, token: key, iat: tok.IssuedAt, claims: tok.Claims}, true
+	}
+	// An entry of the issuer that takes no token is said too, as at start.
+	if unused != nil {
+		if of == "" {
+			of, why = unused.Name, unused.UnusableWhy("")
+		} else {
+			s.noteRefused(unused.Name, unused.UnusableWhy(""))
+		}
 	}
 	s.refuse(w, of, why)
 	return asker{}, false
@@ -620,6 +642,23 @@ func (t *trusted) forUs(tok signin.CIToken) bool {
 	return tok.ForBeside(t.Audience, bitbucketAudience(ws[0]))
 }
 
+// sshRerun says why a CircleCI token may be of a job rerun with SSH, which
+// opens a shell in it; "" for one that says it is of none. CircleCI
+// documents the claim, a boolean, in every token: anything but false is
+// taken as true, and a token without it is refused too.
+func sshRerun(claims map[string]json.RawMessage) string {
+	v, ok := claims["oidc.circleci.com/ssh-rerun"]
+	switch got := string(bytes.TrimSpace(v)); {
+	case !ok:
+		return "it has no oidc.circleci.com/ssh-rerun claim, so nothing says its job wasn't rerun with SSH; CircleCI documents the claim on its tokens, but it is not confirmed on a real job for one circleci run oidc get asks for (recipes/backtest/README.md, On other CI runners, CircleCI)"
+	case got == "true":
+		return "its oidc.circleci.com/ssh-rerun claim is true: a job rerun with SSH, which someone has a shell in"
+	case got != "false":
+		return "its oidc.circleci.com/ssh-rerun claim isn't false, and is taken as a job rerun with SSH"
+	}
+	return ""
+}
+
 // pinned holds a token's claims to the entry's pins, each exactly, as a
 // string or an integer's decimal; the repository's id may be any one of a
 // list. It names the first claim that isn't as pinned.
@@ -696,6 +735,11 @@ type backtestRequest struct {
 	// differ: those nearest the change are swept, the rest left out and
 	// said.
 	Sweep bool `json:"sweep,omitempty"`
+	// SweepGrid, with sweep, tries every number with every "for" of a Grafana
+	// rule where the sweep would try a cross, as --sweep-grid does: each pair
+	// is a replay, counted toward the rules a backtest replays as the others
+	// are, so no more of them are replayed.
+	SweepGrid bool `json:"sweep_grid,omitempty"`
 	// Incident asks about one incident: the id of an incident as written
 	// down in serve's ledger. The period is its hours, as --incident takes
 	// them, judged by the ledger; the answer says how the change moves it
@@ -802,6 +846,8 @@ type prepared struct {
 	// byWeek, intervals, room and sweep are the request's by_week,
 	// intervals, room and sweep.
 	byWeek, intervals, room, sweep bool
+	// sweepGrid is the request's sweep_grid.
+	sweepGrid bool
 	// failRoom is the request's fail_room.
 	failRoom bool
 	// incident is the incident the request asks about, nil for none: the
@@ -822,7 +868,7 @@ type prepared struct {
 // Loki rules held to what the rules in effect read (eff): 400's reason
 // when it can't be, in Lapilli's words and the request's own.
 func (s *Server) prepare(ctx context.Context, req backtestRequest, t Trust, eff inEffectReads) (*prepared, string) {
-	p := &prepared{days: req.Days, loc: s.cfg.Loc, passedOver: map[string]string{}, reasons: map[string]bool{}, failMissed: req.FailMissed, byWeek: req.ByWeek, intervals: req.Intervals, room: req.Room, sweep: req.Sweep, failRoom: req.FailRoom, eff: eff}
+	p := &prepared{days: req.Days, loc: s.cfg.Loc, passedOver: map[string]string{}, reasons: map[string]bool{}, failMissed: req.FailMissed, byWeek: req.ByWeek, intervals: req.Intervals, room: req.Room, sweep: req.Sweep, sweepGrid: req.SweepGrid, failRoom: req.FailRoom, eff: eff}
 	if p.days == 0 {
 		p.days = backtestDefaultDays
 	}
@@ -845,6 +891,8 @@ func (s *Server) prepare(ctx context.Context, req backtestRequest, t Trust, eff 
 		return nil, "rules_select is 1024 bytes at most"
 	case req.FailRoom && !req.Room:
 		return nil, "fail_room goes with room"
+	case req.SweepGrid && !req.Sweep:
+		return nil, "sweep_grid goes with sweep"
 	case req.Incident != "" && (req.Room || req.Sweep || req.ByWeek || req.Intervals):
 		return nil, "incident asks about the hours of one incident: it goes with none of room, sweep, by_week and intervals, which are of weeks"
 	case len(req.Incident) > 200 || strings.ContainsFunc(req.Incident, isControl) || !utf8.ValidString(req.Incident):

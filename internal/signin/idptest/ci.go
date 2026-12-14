@@ -143,3 +143,29 @@ func Forgejo(repoID int64) map[string]any {
 		"workflow": "backtest", "head_ref": "raise-threshold", "base_ref": "main",
 	}
 }
+
+// Buildkite are the claims of a Buildkite job's token, as Buildkite's OIDC
+// page documents them: the organization and the pipeline by id and by
+// slug, how the build was made (build_source); nothing that says a pull
+// request.
+func Buildkite(organizationID, pipelineID string) map[string]any {
+	return map[string]any{
+		"sub":             "organization:example:pipeline:monitoring:ref:refs/heads/raise-threshold:commit:0123456789abcdef0123456789abcdef01234567:step:backtest",
+		"organization_id": organizationID, "organization_slug": "example", "pipeline_id": pipelineID, "pipeline_slug": "monitoring",
+		"build_number": 7, "build_branch": "raise-threshold", "build_commit": "0123456789abcdef0123456789abcdef01234567",
+		"build_source": "webhook", "step_key": "backtest", "job_id": "0184990a-477b-4fa8-9968-496074483cee",
+		"agent_id": "0184990a-4782-42b5-afc1-16715b10b8ff",
+	}
+}
+
+// CircleCI are the claims of a CircleCI job's token, as CircleCI's OpenID
+// Connect page documents them: the organization and the project by id, and
+// whether the job was rerun with SSH; nothing that says an event or a pull
+// request.
+func CircleCI(organizationID, projectID string) map[string]any {
+	return map[string]any{
+		"sub":                      "org/" + organizationID + "/project/" + projectID + "/user/0184990a-4782-42b5-afc1-16715b10b8ff",
+		"oidc.circleci.com/org-id": organizationID, "oidc.circleci.com/project-id": projectID,
+		"oidc.circleci.com/vcs-ref": "refs/heads/raise-threshold", "oidc.circleci.com/ssh-rerun": false,
+	}
+}

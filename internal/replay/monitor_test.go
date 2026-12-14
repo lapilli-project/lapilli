@@ -14,6 +14,7 @@ import (
 
 	"lapilli.dev/internal/prom"
 	"lapilli.dev/internal/rules"
+	"lapilli.dev/internal/verdict"
 )
 
 // One test for each example Datadog's documentation gives of how a metric
@@ -490,5 +491,27 @@ func TestMonitorFiredKnown(t *testing.T) {
 	}
 	if len(all) != 2 || len(known) != 1 || known[0].Labels["host"] != "late" {
 		t.Errorf("all %+v\nknown %+v", all, known)
+	}
+}
+
+// Held to fewer pairs than it has numbers, a monitor's sweep keeps the rule
+// as it is and the threshold before the change, however far that one is, and
+// says how many it left out.
+func TestMonitorSweepKeepsTheChange(t *testing.T) {
+	r := monitor(t, "max(last_1m):avg:a.b{*} > 5", map[string]any{"thresholds": th(5)})
+	before := verdict.SweepPair{Number: 50}
+	to := ddT0.Add(time.Hour)
+	d := &ddPoints{groups: map[string]map[time.Time]float64{"": byMinute(ddT0, 9, 9, 1, 1)}}
+	rep, err := SweepRule(context.Background(), WithDatadog(noHistory{}, d), verdict.SweepInput{Rule: r, Before: &before, MaxPairs: 3, Grid: true,
+		Options: verdict.Options{From: ddT0, To: to}}, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []float64
+	for _, row := range rep.Rows {
+		got = append(got, row.Number)
+	}
+	if len(got) != 3 || !slices.Contains(got, 5) || !slices.Contains(got, 50) || rep.LeftOut == 0 || rep.Grid != "" {
+		t.Errorf("rows %v, left out %d, grid %q", got, rep.LeftOut, rep.Grid)
 	}
 }
