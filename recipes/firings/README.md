@@ -2,8 +2,10 @@
 
 Alarms kept in a cloud's own monitoring are mostly written in that cloud's
 terms, against metrics no PromQL API serves, so Lapilli can't replay them;
-Datadog's monitors and New Relic's alert conditions aren't read as rules at
-all. What they fired, it can judge. Each script here reads one tool's alarm
+of Datadog's monitors only the metric ones of the plain query form are
+replayed ([docs/cloud-alarms.md](../../docs/cloud-alarms.md#datadogs-metric-monitors)),
+and New Relic's alert conditions aren't read as rules at all. What they
+fired, it can judge. Each script here reads one tool's alarm
 history and writes it to stdout in the form `lapilli verdict --firings`
 takes, one firing a line:
 

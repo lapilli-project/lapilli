@@ -1,6 +1,6 @@
 # Replaying Datadog's metric monitors
 
-Status: accepted (2026-12-14). Datadog's metric monitors read as rules and replayed
+Status: built (step 1). Datadog's metric monitors read as rules and replayed
 against Datadog's own metric history, as PromQL rules are replayed against
 a Prometheus-compatible API and a cloud's PromQL alarms against that
 cloud's. It adds a kind of rule, a history the replay reads and a state
@@ -784,6 +784,25 @@ so.
   once.
 - **Goldens** made with `TZ=UTC` pass with `TZ=Asia/Seoul`. No test
   bounds wall-clock time.
+
+## As built (step 1)
+
+Where the code differs from the above, or adds to it:
+
+- Monitors are read only with `--datadog`: without it a file of them holds no
+  rules and Terraform's `datadog_monitor` resources are passed over, so a run
+  without the flag is as it was.
+- `require_full_window` with a window in weeks is refused: Datadog documents
+  no bucket size for weeks.
+- Besides `UnseenPoints`, a monitor is marked for `new_host_delay`, for having
+  both recovery thresholds, and for an evaluation delay rounded to the points.
+  These texts are in the report, so they have Korean, Japanese and Spanish
+  translations.
+- The aggregators guide's example counts both 3:00 and 3:10, eleven points; a
+  replay's window holds the ten intervals before the evaluation. The guide's
+  four states come out the same. Which Datadog's evaluation does is for a real
+  account.
+- A group's tags named `alarm_id` are dropped, as `datadog.jq` drops them.
 
 ## Steps
 

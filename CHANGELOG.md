@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+### Added
+
+- `lapilli verdict --datadog URL` replays Datadog's metric monitors, read from
+  the monitor API's JSON or Terraform's `datadog_monitor` resources, against
+  Datadog's metric history: a firing is a group at Warn or Alert until OK, as
+  `datadog.sh` counts it, so `--check-replay --check-firings` sets them side by
+  side, and sweeps, near misses and `--compare` work on their thresholds. Keys
+  are read from files and sent only to one of Datadog's sites; requests go at
+  `--datadog-max-rate` (600 an hour), their number said before the run. The
+  plain query form only, and no count metric. Checked against Datadog's
+  documentation, not a real account. Without `--datadog`, monitors aren't read,
+  as before ([docs/cloud-alarms.md](docs/cloud-alarms.md#datadogs-metric-monitors)).
+
 ## [0.76.0] - 2026-12-12
 
 Backtests that say more of what they found. How much room a catch had: how

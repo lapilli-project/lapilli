@@ -3,7 +3,8 @@
 ## Replaying and judging
 
 - Terraform is read as the JSON `terraform show -json` writes of a plan or
-  a state, never as HCL, and only its `grafana_rule_group` resources: not
+  a state, never as HCL, and only its `grafana_rule_group` resources and,
+  with `--datadog`, its `datadog_monitor` resources: not
   other resources (contact points, notification policies, folders), nor a
   rule group a plan destroys, nor a value Terraform can't know before it
   applies. A rule read from it can't be changed by a proposal: the change
@@ -199,11 +200,21 @@
   PromQL condition, Azure's Prometheus rule groups). The rest are judged from
   their history, with `--firings` or copied into `lapilli serve`, and have
   no change reviews, longer `for`s, near misses or room.
-- Datadog's monitors and New Relic's alert conditions aren't read as rules
-  at all, in whatever language they are written: they are judged from their
-  history only, as a cloud's alarms that aren't PromQL are, written by
-  `recipes/firings/datadog.sh` and `newrelic.sh`. Both are checked against
-  the answers each tool's documentation shows, not against real accounts.
+- Datadog's metric monitors are replayed by `lapilli verdict --datadog`
+  alone, from files: not by `lapilli serve`, a pull request's recipe or MCP,
+  with no window proposals and no writes to Datadog. Only the plain query
+  form is replayed, and no count metric. **The replay is checked against
+  Datadog's documentation only, not against a real account**: what points an
+  evaluation reads isn't documented, so `avg` over a window is approximated,
+  as are `new_host_delay` and a value between a warning threshold and its
+  recovery coming down from Alert. Downtimes, mutes, a person resolving a
+  group, and groups Datadog drops after a day without data aren't replayed
+  ([cloud-alarms.md](cloud-alarms.md#datadogs-metric-monitors)).
+- Datadog's other monitors and New Relic's alert conditions aren't read as
+  rules at all: they are judged from their history only, as a cloud's alarms
+  that aren't PromQL are, written by `recipes/firings/datadog.sh` and
+  `newrelic.sh`. Both are checked against the answers each tool's
+  documentation shows, not against real accounts.
 - A CloudWatch PromQL alarm and a Google Cloud PromQL policy keep no series
   of what they fired: their replay is checked against their history only
   where it is copied in (or given with `--check-firings`), and CloudWatch's
