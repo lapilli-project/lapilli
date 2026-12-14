@@ -253,6 +253,10 @@
   label is now `facet_1`, `facet_2`, by its place in `FACET`. A redacted
   `--json` report of such a condition already shown outside is worth reading
   again.
+- **A file of New Relic conditions sharing a name took time growing with the
+  square of their number** (affected: 0.76.1; `--newrelic`). Telling them
+  apart looked through all of them for each one: a 16 MiB file of
+  conditions of one name took more than a minute before the replay began.
 
 ## [0.76.1] - 2026-12-14
 

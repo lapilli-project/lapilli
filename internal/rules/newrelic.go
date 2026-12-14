@@ -328,6 +328,11 @@ func conditionDigest(m map[string]any) string {
 	return hex.EncodeToString(sum[:16])
 }
 
+// tellStep, if set, is told of each condition of a name that
+// TellConditionsApart visits to count its policy. The test counts them:
+// each once, however many share a name.
+var tellStep func()
+
 // TellConditionsApart names conditions of one name apart by their policy,
 // keeping the name their alerts carry, and by their ID where the policy is
 // one too. The two priorities of one condition keep one name.
@@ -356,6 +361,21 @@ func TellConditionsApart(rs []Rule) {
 		}
 		ids[where(r)][key(r)] = r.Group
 	}
+	// The conditions of a name in each policy, counted once for all: a file
+	// may hold many of one name.
+	type in struct {
+		at
+		policy string
+	}
+	inPolicy := map[in]int{}
+	for w, conditions := range ids {
+		for _, p := range conditions {
+			if tellStep != nil {
+				tellStep()
+			}
+			inPolicy[in{w, p}]++
+		}
+	}
 	for i := range rs {
 		r := &rs[i]
 		if r.NRQL == nil {
@@ -366,12 +386,7 @@ func TellConditionsApart(rs []Rule) {
 			continue
 		}
 		name := r.AlertName()
-		shared := 0
-		for _, p := range same {
-			if p == r.Group {
-				shared++
-			}
-		}
+		shared := inPolicy[in{where(*r), r.Group}]
 		parts := []string{}
 		if r.Group != "" {
 			parts = append(parts, "policy "+r.Group)
