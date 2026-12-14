@@ -212,7 +212,10 @@ func TestWorkflowReached(t *testing.T) {
 		{[]string{"test/e2e/images.sh"}, []string{"e2e", "e2e-service"}},
 		{[]string{"test/e2e/signin-lib.sh"}, []string{"e2e-serve-lb", "e2e-service", "e2e-signin"}},
 		{[]string{"test/a11y/package-lock.json"}, []string{"e2e-service"}},
-		{[]string{"recipes/backtest/gitea.sh", "test/e2e/loki.sh"}, []string{"e2e-backtest", "e2e-loki"}},
+		{[]string{"recipes/backtest/gitea.sh", "test/e2e/loki.sh"}, []string{"e2e-backtest", "e2e-backtest-jenkins", "e2e-loki"}},
+		{[]string{"test/e2e/backtest-lib.sh"}, []string{"e2e-backtest", "e2e-backtest-jenkins"}},
+		{[]string{"test/e2e/backtest.sh"}, []string{"e2e-backtest"}},
+		{[]string{"test/e2e/backtest-jenkins.sh", "test/e2e/jenkins/plugins.txt"}, []string{"e2e-backtest-jenkins"}},
 		{[]string{"recipes/versions/git.sh"}, []string{"e2e-rendered"}},
 		{[]string{"recipes/changes/lib.sh"}, []string{"e2e-changes"}},
 	} {
