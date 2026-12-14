@@ -985,33 +985,12 @@ func TestSlowSignalStarvesNone(t *testing.T) {
 	ctx := context.Background()
 	h := shopHistory()
 	s := signalServer(t, h, nil)
-	// Nothing here goes by the real time. The shares are counted on a
-	// clock that moves only as the hung signal runs out its own, and its
-	// ask ends when the stand-in says so. What the server's first reads
-	// took is forgotten: it orders the next round, and the hung signal
-	// would be asked after the probe, with all that is left, on a machine
-	// that happened to read it the slower.
-	var mu sync.Mutex
-	clock := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	type endKey struct{}
-	s.turns = turns{
-		clock: func() time.Time { mu.Lock(); defer mu.Unlock(); return clock },
-		within: func(parent context.Context, share time.Duration) (context.Context, context.CancelFunc) {
-			c, cancel := context.WithCancel(parent)
-			return context.WithValue(c, endKey{}, func() {
-				mu.Lock()
-				clock = clock.Add(share)
-				mu.Unlock()
-				cancel()
-			}), cancel
-		},
-	}
-	hung := 0
-	s.h = &slowly{sigHistory: h, slow: map[string]time.Duration{"http_requests_total > 1e9": 0},
-		asked: func(ctx context.Context) {
-			hung++
-			ctx.Value(endKey{}).(func())()
-		}}
+	// What the server's first reads took on the real clock would order the
+	// first round: the hung signal would be asked after the probe, with all
+	// that is left, on a machine that happened to read it the slower.
+	sim := simulate(s)
+	sl := &slowly{sigHistory: h, sim: sim, slow: map[string]time.Duration{"http_requests_total > 1e9": 0}}
+	s.h = sl
 	for k := 1; k <= 3; k++ {
 		h.mu.Lock()
 		h.asked = nil
@@ -1021,8 +1000,8 @@ func TestSlowSignalStarvesNone(t *testing.T) {
 		h.mu.Lock()
 		probeRead := slices.Contains(h.asked, "probe_success == 0")
 		h.mu.Unlock()
-		if hung != k {
-			t.Errorf("round %d: the slow signal was asked %d times in all", k, hung)
+		if sl.hung != k {
+			t.Errorf("round %d: the slow signal was asked %d times in all", k, sl.hung)
 		}
 		rows, _ := s.l.SignalRows(ctx)
 		for _, r := range rows {
@@ -1335,27 +1314,36 @@ func TestSignalsMatchChangeJudgedOnce(t *testing.T) {
 }
 
 // slowly answers the expressions in slow after their time, or, at 0,
-// never: each waits until its context is done.
+// never: each waits until its context is done. With sim, the time is spent
+// on its clock, and none is waited.
 type slowly struct {
 	*sigHistory
 	slow map[string]time.Duration
-	// asked, if set, is told of a read that never answers, with its
-	// context, which it may end.
-	asked func(ctx context.Context)
+	sim  *simTurns
+	// hung is how often one never answered was asked, with sim.
+	hung int
 }
 
 func (h *slowly) QueryRange(ctx context.Context, expr string, start, end time.Time, step time.Duration) ([]prom.Series, error) {
 	if d, ok := h.slow[expr]; ok {
-		var after <-chan time.Time
-		if d > 0 {
-			after = time.After(d)
-		} else if h.asked != nil {
-			h.asked(ctx)
-		}
-		select {
-		case <-after:
-		case <-ctx.Done():
-			return nil, ctx.Err()
+		if h.sim != nil {
+			if d == 0 {
+				h.hung++
+				d = never
+			}
+			if err := h.sim.spend(ctx, d); err != nil {
+				return nil, err
+			}
+		} else {
+			var after <-chan time.Time
+			if d > 0 {
+				after = time.After(d)
+			}
+			select {
+			case <-after:
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
 		}
 	}
 	return h.sigHistory.QueryRange(ctx, expr, start, end, step)
@@ -1402,24 +1390,21 @@ func readRounds(t *testing.T, s *Server, from, rounds int) []round {
 // up; a heavy one beside one that fits in its share, on its turn, for
 // which what it took before is kept.
 func TestHeavySignalsTakeTurns(t *testing.T) {
-	const timeout, heavy, hangs = time.Second, 600 * time.Millisecond, time.Duration(0)
+	const timeout, heavy, hangs = 1000 * time.Second, 600 * time.Second, time.Duration(0)
 	for _, c := range []struct {
 		name          string
 		errors, probe time.Duration
 		both          bool // time for both each round
 	}{{"one heavy", heavy, -1, true}, {"two heavy", heavy, heavy, false}, {"one heavy, one hanging", hangs, heavy, false},
-		// The one that took 450ms fits in its share beside the heavy one's
-		// turn, and would leave it 550ms of the 600ms it needs, but for
+		// The one that took 450s fits in its share beside the heavy one's
+		// turn, and would leave it 550s of the 600s it needs, but for
 		// what is kept for its turn.
-		{"one heavy, one in its share", heavy, 450 * time.Millisecond, false}} {
+		{"one heavy, one in its share", heavy, 450 * time.Second, false}} {
 		t.Run(c.name, func(t *testing.T) {
-			// Beside each other, each with a server of its own, and alone
-			// of the package's other tests: each waits out its own --timeout,
-			// using little of the machine while it does.
 			parallel(t)
 			h := shopHistory()
 			s := signalServer(t, h, func(c *Config) { c.Timeout = timeout })
-			sl := &slowly{sigHistory: h, slow: map[string]time.Duration{}}
+			sl := &slowly{sigHistory: h, sim: simulate(s), slow: map[string]time.Duration{}}
 			for e, d := range map[string]time.Duration{"http_requests_total > 1e9": c.errors, "probe_success == 0": c.probe} {
 				if d >= 0 {
 					sl.slow[e] = d
@@ -1449,10 +1434,10 @@ func TestHeavySignalsTakeTurns(t *testing.T) {
 }
 
 // costly answers each expression in cost after its cost an hour of what
-// it is asked over, and those in hang never: each waits until its context
-// is done.
+// it is asked over, spent on sim's clock, and those in hang never.
 type costly struct {
 	*sigHistory
+	sim  *simTurns
 	cost map[string]time.Duration
 	hang map[string]bool
 	mu   sync.Mutex
@@ -1461,24 +1446,22 @@ type costly struct {
 }
 
 func (h *costly) QueryRange(ctx context.Context, expr string, start, end time.Time, step time.Duration) ([]prom.Series, error) {
-	var wait <-chan time.Time
+	var takes time.Duration
 	if c, ok := h.cost[expr]; ok {
 		h.mu.Lock()
 		h.most = max(h.most, end.Sub(start))
 		h.mu.Unlock()
-		wait = time.After(time.Duration(float64(c) * end.Sub(start).Hours()))
+		takes = time.Duration(float64(c) * end.Sub(start).Hours())
 	}
 	if h.hang[expr] {
 		h.mu.Lock()
 		h.hung++
 		h.mu.Unlock()
-		wait = nil
+		takes = never
 	}
-	if wait != nil || h.hang[expr] {
-		select {
-		case <-wait:
-		case <-ctx.Done():
-			return nil, ctx.Err()
+	if takes > 0 {
+		if err := h.sim.spend(ctx, takes); err != nil {
+			return nil, err
 		}
 	}
 	return h.sigHistory.QueryRange(ctx, expr, start, end, step)
@@ -1493,10 +1476,10 @@ func (h *costly) QueryRange(ctx context.Context, expr string, start, end time.Ti
 // this process knows nothing of how the last turns went, but the ledger
 // keeps where each was missed.
 func TestHeavyCatchesUpBesideHung(t *testing.T) {
-	const timeout, perHour, rounds = 300 * time.Millisecond, 70 * time.Millisecond, 30 // a run's 3h read: 210ms
+	const timeout, perHour, rounds = 300 * time.Second, 70 * time.Second, 30 // a run's 3h read: 210s
 	for _, hung := range []int{2, 3} {
 		t.Run(fmt.Sprintf("%d hung", hung), func(t *testing.T) {
-			parallel(t) // beside each other alone, as TestHeavySignalsTakeTurns's
+			parallel(t)
 			h := shopHistory()
 			s := signalServer(t, h, func(c *Config) {
 				c.Timeout = timeout
@@ -1504,7 +1487,8 @@ func TestHeavyCatchesUpBesideHung(t *testing.T) {
 					c.Signals = append(c.Signals, ledger.SignalDef{Name: fmt.Sprintf("s%d", i), Expr: fmt.Sprintf("m%d > 1", i), For: 5 * time.Minute, Record: true})
 				}
 			})
-			c := &costly{sigHistory: h, cost: map[string]time.Duration{"http_requests_total > 1e9": perHour}, hang: map[string]bool{"probe_success == 0": true}}
+			sim := simulate(s)
+			c := &costly{sigHistory: h, sim: sim, cost: map[string]time.Duration{"http_requests_total > 1e9": perHour}, hang: map[string]bool{"probe_success == 0": true}}
 			for i := 2; i <= hung; i++ {
 				c.hang[fmt.Sprintf("m%d > 1", i)] = true
 			}
@@ -1530,7 +1514,7 @@ func TestHeavyCatchesUpBesideHung(t *testing.T) {
 			c.mu.Unlock()
 			// Started again: nothing known of the turns; the ledger keeps
 			// errors missed six hours back, the others still hang.
-			s.turns = turns{}
+			sim.restart(s)
 			ledgerExec(t, s, "UPDATE impact_signals SET missed_at = ? WHERE name = ?", now.Add(time.Duration(rounds-6)*time.Hour).Unix(), "errors")
 			got = readRounds(t, s, rounds+1, 16)
 			if last := got[len(got)-1]; last.behind["errors"] {
@@ -1546,9 +1530,9 @@ func TestHeavyCatchesUpBesideHung(t *testing.T) {
 func TestSignalLooksTakeTurns(t *testing.T) {
 	ctx := context.Background()
 	h := shopHistory()
-	s := signalServer(t, h, func(c *Config) { c.Timeout = 300 * time.Millisecond })
+	s := signalServer(t, h, func(c *Config) { c.Timeout = 300 * time.Second })
 	was, _ := s.l.SeenOf(ctx, s.cfg.Options.Match)
-	s.h = &slowly{sigHistory: h, slow: map[string]time.Duration{"count by (service) (http_requests_total)": 0}}
+	s.h = &slowly{sigHistory: h, sim: simulate(s), slow: map[string]time.Duration{"count by (service) (http_requests_total)": 0}}
 	for k := 1; k <= 3; k++ {
 		runDue(s, k)
 		s.jobs(ctx, true)
@@ -1571,14 +1555,14 @@ func TestSignalDataLooksTakeTurns(t *testing.T) {
 	h.windows = map[string][]prom.Series{"count(http_requests_total)": none, "count(probe_success)": none,
 		// The second asking of a selector with none found (source.FirstSample).
 		"count(last_over_time(http_requests_total[3600s]))": none, "count(last_over_time(probe_success[3600s]))": none}
-	s := signalServer(t, h, func(c *Config) { c.Timeout = 300 * time.Millisecond })
+	s := signalServer(t, h, func(c *Config) { c.Timeout = 300 * time.Second })
 	if k, _ := s.l.SignalKept(ctx, "probe"); k.Data == nil || k.Data.Complete() {
 		t.Fatalf("the probe's data, with none yet: %+v", k.Data)
 	}
 	h.mu.Lock()
 	h.windows = nil
 	h.mu.Unlock()
-	s.h = &slowly{sigHistory: h, slow: map[string]time.Duration{"count(http_requests_total)": 0}}
+	s.h = &slowly{sigHistory: h, sim: simulate(s), slow: map[string]time.Duration{"count(http_requests_total)": 0}}
 	runDue(s, 1)
 	s.jobs(ctx, true)
 	if k, _ := s.l.SignalKept(ctx, "probe"); k.Data == nil || !k.Data.Complete() {
@@ -1706,6 +1690,7 @@ func TestPiecesHeldToMaxSamples(t *testing.T) {
 // once on even ones; cost as costly's.
 type oddHangs struct {
 	*sigHistory
+	sim   *simTurns
 	cost  map[string]time.Duration
 	hang  string
 	mu    sync.Mutex
@@ -1716,19 +1701,17 @@ func (h *oddHangs) QueryRange(ctx context.Context, expr string, start, end time.
 	h.mu.Lock()
 	odd := h.round%2 == 1
 	h.mu.Unlock()
-	var wait <-chan time.Time
-	switch {
-	case expr == h.hang && odd:
-		<-ctx.Done()
-		return nil, ctx.Err()
-	case h.cost[expr] > 0:
-		wait = time.After(time.Duration(float64(h.cost[expr]) * end.Sub(start).Hours()))
+	takes := time.Duration(float64(h.cost[expr]) * end.Sub(start).Hours())
+	if expr == h.hang {
+		// At once on even rounds is some time still, as any answer is.
+		takes = time.Second
+		if odd {
+			takes = never
+		}
 	}
-	if wait != nil {
-		select {
-		case <-wait:
-		case <-ctx.Done():
-			return nil, ctx.Err()
+	if takes > 0 {
+		if err := h.sim.spend(ctx, takes); err != nil {
+			return nil, err
 		}
 	}
 	return h.sigHistory.QueryRange(ctx, expr, start, end, step)
@@ -1739,8 +1722,8 @@ func (h *oddHangs) QueryRange(ctx context.Context, expr string, start, end time.
 // took its share before, and it is read on the rounds it answers.
 func TestQuickSignalReadWithWhatIsLeft(t *testing.T) {
 	h := shopHistory()
-	s := signalServer(t, h, func(c *Config) { c.Timeout = 600 * time.Millisecond })
-	f := &oddHangs{sigHistory: h, cost: map[string]time.Duration{"http_requests_total > 1e9": 140 * time.Millisecond}, hang: "probe_success == 0"}
+	s := signalServer(t, h, func(c *Config) { c.Timeout = 600 * time.Second })
+	f := &oddHangs{sigHistory: h, sim: simulate(s), cost: map[string]time.Duration{"http_requests_total > 1e9": 140 * time.Second}, hang: "probe_success == 0"}
 	s.h = f
 	var got []round
 	for k := 1; k <= 16; k++ {

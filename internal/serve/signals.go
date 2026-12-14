@@ -329,7 +329,7 @@ func (s *Server) readPieces(ctx context.Context, expr string, from, to time.Time
 		if !at.Before(to) {
 			return out, at, longest, nil
 		}
-		if dl, ok := ctx.Deadline(); !ok || time.Until(dl) < took+took/2 {
+		if dl, ok := ctx.Deadline(); !ok || dl.Sub(now()) < took+took/2 {
 			return out, at, longest, nil
 		}
 		// Nor one that, as large as the last, would hold more in all.
