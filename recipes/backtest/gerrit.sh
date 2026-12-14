@@ -137,7 +137,6 @@ host_first() {
   current=
   revisions=
   may_vote=
-  myvote=
   got=$(gerrit GET "$change_path?o=ALL_REVISIONS&o=DETAILED_LABELS&o=DETAILED_ACCOUNTS")
   case $got in
     2??)
@@ -204,11 +203,6 @@ host_first() {
     esac
     may_vote=$(jq -r --arg l "$GERRIT_LABEL" \
       '[.permitted_labels[$l] // [] | .[] | ltrimstr(" ") | ltrimstr("+") | tonumber?] | if index(1) != null and index(-1) != null then "yes" else "no" end' "$tmp/change.json" 2>/dev/null) || may_vote=no
-    # The account's vote on the current patch set, which the change's labels
-    # are of; with the account unknown, one is taken to be there.
-    myvote=unknown
-    [ -z "$gerrit_me" ] || myvote=$(jq -r --arg l "$GERRIT_LABEL" --arg me "$gerrit_me" \
-      '[.labels[$l].all[]? | select((._account_id | tostring) == $me) | .value // 0][0] // 0' "$tmp/change.json" 2>/dev/null) || myvote=unknown
   fi
   rm -rf "$tmp"
   trap - EXIT
@@ -266,8 +260,28 @@ edit_comment() {
   post_comment "$2"
 }
 
+# read_vote: the change's current patch set and the account's vote on it,
+# which the change's labels are of, with its tag, as they are now: another
+# job may have voted since this one began.
+read_vote() {
+  got=$(gerrit GET "$change_path?o=ALL_REVISIONS&o=DETAILED_LABELS&o=DETAILED_ACCOUNTS")
+  case $got in 2??) ;; *) say "Gerrit didn't give the change to read the account's vote ($got): no vote"; return 1 ;; esac
+  current=$(jq -r '.current_revision // empty | strings' "$out" 2>/dev/null) || current=
+  mine=$(jq -r --arg l "$GERRIT_LABEL" --arg me "$gerrit_me" \
+    '([.labels[$l].all[]? | select((._account_id | tostring) == $me)][0]) // {} | "\(.value // 0 | numbers) \(.tag // "")"' "$out" 2>/dev/null) || mine=
+  myvote=${mine%% *}
+  mytag=${mine#* }
+  case $current:$myvote in
+    ?*:0 | ?*:[12] | ?*:-[12]) ;;
+    *) say "Gerrit didn't say the change's current patch set and the account's vote: no vote"; return 1 ;;
+  esac
+}
+
 # The vote on GERRIT_LABEL, on the patch set read: +1 for success, -1 for
 # failure, and for pending the account's vote taken back, where it has one.
+# A vote of the account's under another tag than KEY's is another job's: it
+# is neither taken back nor raised, but a -1 is cast over its +1, which only
+# makes the gate stricter.
 post_status() {
   [ -n "${change_read:-}" ] || { say "the change wasn't read: no vote"; return 1; }
   case " $revisions " in
@@ -279,26 +293,42 @@ post_status() {
     return 1
   fi
   case $1 in
+    pending) vote_value=0 ;;
+    success) vote_value=1 ;;
+    *) vote_value=-1 ;;
+  esac
+  if [ -z "$gerrit_me" ]; then
+    [ "$vote_value" = -1 ] || { say "who the token is isn't known, so neither is which vote is its own: no vote but a -1"; return 1; }
+  else
+    read_vote || return 1
+    if [ "$status_sha" = "$current" ] && [ "$myvote" != 0 ] && [ "$mytag" != "$(tag)" ]; then
+      case $vote_value:$myvote in
+        -1:[12]) ;;
+        *)
+          say "the account's vote on $GERRIT_LABEL ($myvote) carries another tag than KEY's, another job's or one by hand: it is neither taken back nor raised. Give each KEY a label or an account of its own"
+          return 1
+          ;;
+      esac
+    fi
+  fi
+  case $1 in
     pending)
       # A vote can be taken back from the current patch set alone, and one
       # on an older patch set changes nothing a submit reads.
-      [ "$status_sha" = "$current" ] || return 0
+      [ -n "$gerrit_me" ] && [ "$status_sha" = "$current" ] || return 0
       [ "$myvote" != 0 ] || return 0
       jq -n --arg l "$GERRIT_LABEL" '{label: $l, notify: "NONE", reason: "Lapilli is backtesting this patch set again"}' >"$tmp/body"
       got=$(gerrit POST "$change_path/revisions/$status_sha/reviewers/self/votes/$GERRIT_LABEL/delete" "$tmp/body")
       case $got in
-        2?? | 404) myvote=0; return 0 ;;
+        2?? | 404) return 0 ;;
       esac
       say "Gerrit didn't take back the vote ($got): $(shown "$out")"
       return 1
       ;;
-    success) vote_value=1 ;;
-    *) vote_value=-1 ;;
   esac
   jq -n --arg l "$GERRIT_LABEL" --argjson n "$vote_value" --arg tag "$(tag)" '{labels: {($l): $n}, tag: $tag, notify: "NONE"}' >"$tmp/body"
   got=$(gerrit POST "$change_path/revisions/$status_sha/review" "$tmp/body")
   case $got in 2??) ;; *) say "Gerrit didn't take the vote ($got): $(shown "$out")"; return 1 ;; esac
-  myvote=$vote_value
   say "voted $vote_value on $GERRIT_LABEL, patch set ${patchset:-?}"
 }
 

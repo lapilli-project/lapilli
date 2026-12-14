@@ -601,6 +601,13 @@ runners.md's facts matter here:
 Nothing here depends on it; a hook would call these same scripts, with
 the same settings.
 
+**As built, after review: whose vote.** The vote is read again, with its
+`tag` ([ApprovalInfo](https://gerrit-review.googlesource.com/Documentation/rest-api-changes.html#approval-info)),
+just before it is changed. One under another tag than `KEY`'s is another
+job's on the same label and account: not taken back and not raised, the job
+failing; a -1 is cast over its +1 alone, so that two jobs sharing a label
+can't erase each other's failure.
+
 **As built, after review: who may start the job.** By default any
 registered user's patch set starts a Gerrit Trigger job, and a pipeline
 loaded from the change, or its `RENDER` commands, then read the token file

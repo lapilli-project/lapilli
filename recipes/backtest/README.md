@@ -681,6 +681,9 @@ command -p rm -f "$GERRIT_TOKEN_FILE"
 - **The vote** (`STATUS=true` with `GERRIT_LABEL`) is -1 when the job ends
   badly, +1 when it ends well, and taken back while it runs. `Code-Review`
   and `Verified` are refused: a label of its own, one for each `KEY`. A
+  vote of the account's under another tag (another `KEY`'s or job's, or one
+  by hand) is neither taken back nor raised, and the job fails; only a -1 is
+  cast over its +1. A
   `MERGED` or `ABANDONED` change gets the report and no vote. A vote Gerrit
   refuses, pending or final, fails the job whatever `FAIL_ON_ERROR` says.
 - With Gerrit Trigger or Zuul voting themselves, the job's own exit is a
