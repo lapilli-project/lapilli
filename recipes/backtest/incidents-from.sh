@@ -127,6 +127,18 @@ name_of() { awk -v r="$recipe" -v k="$1" '$1 == r && $2 == k { print $3; exit }'
 
 token_file_var=$(name_of token-file)
 token_env_var=$(name_of token-env)
+# given NAME: whether incidents-env gives the setting NAME a value.
+given() { printf '%s\n' "$env_lines" | tr -d '\r' | grep -q "^$1=."; }
+# With the recipe's user given, the token is that user's password; with its
+# keyless setting, it takes none.
+user_var=$(name_of user)
+if [ -n "$user_var" ] && given "$user_var"; then
+  token_file_var=$(name_of password-file)
+fi
+keyless_var=$(name_of keyless)
+if [ -n "$keyless_var" ] && given "$keyless_var"; then
+  token_file_var=
+fi
 own_url=${GITHUB_SERVER_URL:-https://github.com}
 own_host=${own_url#*://}
 own_host=${own_host%%/*}
@@ -145,7 +157,7 @@ if [ -z "$token_file_var$token_env_var" ] && [ -n "$token" ]; then
 fi
 
 # incidents-env: NAME=value lines, each a setting the recipe documents.
-allowed=$(awk -v r="$recipe" '$1 == r && $2 == "env" { printf "%s ", $3 }' "$table")
+allowed=$(awk -v r="$recipe" '$1 == r && ($2 == "env" || $2 == "user" || $2 == "keyless") { printf "%s ", $3 }' "$table")
 seen=
 nl='
 '
@@ -189,8 +201,8 @@ while [ -n "$rest" ]; do
     '' | [!A-Z]* | *[!A-Z0-9_]*) die "incidents-env: a name is capitals, digits and underscores, the first a capital" ;;
   esac
   case $(kind_of "$name") in
-    env) ;;
-    token-file | token-env) die "incidents-env: $name is the token's: give it as incidents-token" ;;
+    env | user | keyless) ;;
+    token-file | password-file | token-env) die "incidents-env: $name is the token's: give it as incidents-token" ;;
     since | since-date) die "incidents-env: $name is set from since" ;;
     refused) die "incidents-env: $name isn't taken, for $recipe: it is not set from a workflow" ;;
     *) die "incidents-env: $name is not a setting $recipe takes; it takes: ${allowed% }" ;;

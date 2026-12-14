@@ -11,6 +11,13 @@
 #               which the action sets from its own since input
 #   since-date  the same, for a recipe whose header says SINCE is a date, as
 #               2026-10-01: a date is what it is given
+#   user        a setting that, when given, has incidents-token taken as the
+#               password of the user it names, written to the file of the
+#               recipe's password-file variable in place of its token-file's
+#   password-file
+#               the variable that names that password's file
+#   keyless     a setting that, when given, has the recipe read with no
+#               token, so incidents-token is refused
 #   max-days    the most days of incidents the recipe documents asking for;
 #               a since that, with what the record reaches back, is longer is
 #               refused
@@ -88,3 +95,21 @@ rootly env PLAIN_HTTP
 rootly refused ROOTLY_API
 rootly since SINCE
 rootly token-file ROOTLY_TOKEN_FILE
+servicenow env MAX_PAGES
+servicenow env PLAIN_HTTP
+servicenow env SERVICENOW_END_FIELD
+servicenow env SERVICENOW_LABELS
+servicenow env SERVICENOW_QUERY
+servicenow env SERVICENOW_START_FIELD
+servicenow env SERVICENOW_URL
+servicenow password-file SERVICENOW_PASSWORD_FILE
+servicenow since SINCE
+servicenow token-file SERVICENOW_TOKEN_FILE
+servicenow user SERVICENOW_USER
+statuspage env MAX_PAGES
+statuspage env PLAIN_HTTP
+statuspage env STATUSPAGE_PAGE_ID
+statuspage keyless STATUSPAGE_PUBLIC_URL
+statuspage refused STATUSPAGE_API
+statuspage since SINCE
+statuspage token-file STATUSPAGE_TOKEN_FILE
