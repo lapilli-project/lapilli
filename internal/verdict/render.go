@@ -1385,6 +1385,10 @@ func UnseenText(code string) string {
 		return "a group stopped reporting while firing, and is held firing to the period's end, or until it reports again: Datadog drops a group without data after 24 hours, or sooner for monitors with many groups, and whether that sends a recovery needs a real account to see"
 	case rules.UnseenDelay:
 		return "its evaluation delay doesn't fall on the steps asked: it is replayed rounded down to 10 seconds"
+	case rules.UnseenSearch:
+		return "it searches Elasticsearch or OpenSearch through Grafana: the replay reads what the index holds now, not what it held when Grafana asked"
+	case rules.UnseenSearchBare:
+		return "it fired on a window with no documents before its query was seen to hold any: no data or no history"
 	}
 	return code
 }
@@ -1427,6 +1431,10 @@ func unseen(w io.Writer, say Say, rs []RuleResult) {
 			line = say("%d Datadog monitors have a group that stopped reporting while firing, held firing until it reports again or the period ends: Datadog drops a group without data after 24 hours, or sooner for monitors with many groups, and whether that sends a recovery needs a real account to see (%s).", len(names), list)
 		case rules.UnseenDelay:
 			line = say("%d Datadog monitors have an evaluation delay that doesn't fall on the steps asked, replayed rounded down to 10 seconds (%s).", len(names), list)
+		case rules.UnseenSearch:
+			line = say("%d Grafana rules search Elasticsearch or OpenSearch: the replay reads what the index holds now, not what it held when Grafana asked (%s).", len(names), list)
+		case rules.UnseenSearchBare:
+			line = say("%d Grafana rules fired on a window with no documents before their query was seen to hold any, which may be no data or no history (%s).", len(names), list)
 		case rules.UnseenArrival:
 			line = say("%d rules are New Relic conditions, replayed on their data as New Relic keeps it now, by each point's own time: points that came too late for them then, or too early, are counted now, and they opened a window's delay after the window, not when its data came (%s).", len(names), list)
 		case rules.UnseenSignalLoss:
@@ -1441,6 +1449,19 @@ func unseen(w io.Writer, say Say, rs []RuleResult) {
 			line = say("%d rules replayed in part, %s (%s).", len(names), Clean(code), list)
 		}
 		fmt.Fprintln(w, "\n"+line)
+	}
+	var searched []string
+	for _, rr := range rs {
+		if rr.SearchedBy != "" && rr.Unsupported == "" {
+			searched = append(searched, fmt.Sprintf("%s (%s)", Clean(rr.Rule), Clean(rr.SearchedBy)))
+		}
+	}
+	if len(searched) > 0 {
+		list := strings.Join(searched[:min(len(searched), 5)], ", ")
+		if len(searched) > 5 {
+			list = say("%s and %d more", list, len(searched)-5)
+		}
+		fmt.Fprintln(w, "\n"+say("Searched through Grafana's query API: %s.", list))
 	}
 }
 

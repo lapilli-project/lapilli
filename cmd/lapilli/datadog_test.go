@@ -29,6 +29,8 @@ type ddStand struct {
 	high float64
 	// refuse is how many queries are answered HTTP 429 first.
 	refuse int
+	// queries are the queries' bodies, as sent.
+	queries []string
 }
 
 func (d *ddStand) RoundTrip(r *http.Request) (*http.Response, error) {
@@ -53,9 +55,14 @@ func (d *ddStand) RoundTrip(r *http.Request) (*http.Response, error) {
 			Attributes struct{ From, To, Interval int64 }
 		}
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+	sent, err := io.ReadAll(r.Body)
+	if err == nil {
+		err = json.Unmarshal(sent, &body)
+	}
+	if err != nil {
 		return nil, err
 	}
+	d.queries = append(d.queries, string(sent))
 	a := body.Data.Attributes
 	times, values := []int64{}, []float64{}
 	for t := a.From; t < a.To; t += a.Interval {

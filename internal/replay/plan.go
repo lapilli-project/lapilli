@@ -7,6 +7,42 @@ import (
 	"lapilli.dev/internal/rules"
 )
 
+// searchPlan counts the requests of a run's searches, by grafana/UID: the
+// evaluations not counted already (seen), over the batch size.
+func searchPlan(run []stint, step time.Duration, seen map[searchKey]bool) map[string]int {
+	evals := map[string]int{}
+	batch := map[string]int{}
+	for j, st := range run {
+		if st.Unsupported != "" {
+			break
+		}
+		g := st.Graph
+		if g == nil || len(g.Searched) == 0 {
+			continue
+		}
+		lo, hi := st.span(step)
+		times := searchTimes(st.Rule, lo, hi, step, st.warm(j))
+		for ref := range searchAsks(g, false) {
+			q := g.Searched[ref]
+			h := queryHash(q)
+			by := "grafana/" + q.UID
+			batch[by] = q.Batch()
+			for _, at := range times {
+				k := windowKey(h, searchWindow(q, st.Late, at), "")
+				if !seen[k] {
+					seen[k] = true
+					evals[by]++
+				}
+			}
+		}
+	}
+	out := map[string]int{}
+	for by, n := range evals {
+		out[by] = (n + batch[by] - 1) / batch[by]
+	}
+	return out
+}
+
 // Planned is what Run would ask the histories for a period, counted
 // without asking: each request of the reads rules alike share, once, as
 // Run asks it (TestPlanIsRun holds the two to each other).
@@ -14,7 +50,8 @@ type Planned struct {
 	// By are the requests by the history asked: "" the one Run is given
 	// (--prometheus), "loki" a Loki ruler's rules' Loki, and grafana/UID
 	// the Loki data source a Grafana rule reads, or has a query beside its
-	// condition on, by its uid.
+	// condition on, or the Elasticsearch or OpenSearch one it searches, by
+	// its uid.
 	By map[string]int
 	// Requests are By's, in all.
 	Requests int
@@ -47,6 +84,7 @@ func PlanEach(h History, sets [][]Version, from, to time.Time, step time.Duratio
 	// New Relic's conditions are asked of New Relic, not counted here.
 	sets, _ = splitNRQL(sets)
 	var runs [][]stint
+	searchedSeen := map[searchKey]bool{}
 	one := onePlace(sets)
 	for _, versions := range sets {
 		runs = append(runs, lineUp(versions, one, from, to, step)...)
@@ -122,6 +160,11 @@ func PlanEach(h History, sets [][]Version, from, to time.Time, step time.Duratio
 				p.By[by] += n
 				p.Requests += n
 			}
+		}
+		for by, n := range searchPlan(run, step, searchedSeen) {
+			asks = true
+			p.By[by] += n
+			p.Requests += n
 		}
 		if asks && last.Graph != nil {
 			p.Unsure++

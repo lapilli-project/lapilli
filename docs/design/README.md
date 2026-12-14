@@ -41,6 +41,8 @@ here.
   fired, from Grafana's own history
 - [grafanajudged.md](grafanajudged.md): Grafana's rules that can't be
   replayed, judged from that history
+- [grafanadatasources.md](grafanadatasources.md): Grafana's rules on
+  Elasticsearch and OpenSearch, replayed through Grafana's query API
 - [newrelic.md](newrelic.md): New Relic's NRQL alert conditions, replayed
   against New Relic's own data
 - [history.md](history.md): rule versions from before the ledger began

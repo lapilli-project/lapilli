@@ -225,7 +225,12 @@ backtest port counts. Still to do:
   changed as every other rule is: those read from its API through it, as
   Mimir's are, and the chart takes Loki's values, since 0.70
   ([docs/design/rulers.md](docs/design/rulers.md)), and those of its rule
-  files by the git path, a new rule to either, since 0.72. SQL and the other data sources stay out: a
+  files by the git path, a new rule to either, since 0.72. Grafana's rules on
+  Elasticsearch and OpenSearch are replayed by `lapilli verdict`, searched
+  through Grafana, with `--grafana-searches`
+  ([docs/design/grafanadatasources.md](docs/design/grafanadatasources.md));
+  still to do: `lapilli serve` and backtests of them, and a sampled check of
+  the replay against Grafana's own evaluation. SQL and the other data sources stay out: a
   database keeps no history of what a query returned (the design says why).
   Their rules, read with `--grafana`, are judged from Grafana's own alert
   state history instead, with no backtest

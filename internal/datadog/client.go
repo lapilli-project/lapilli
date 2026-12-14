@@ -329,7 +329,7 @@ func (c *Client) askOnce(ctx context.Context, expr string, a, b time.Time, step 
 	var ans *answer
 	intervals := int(b.Sub(a)/step) + 1
 	var sent *http.Request
-	if err := c.api.PostJSON(ctx, "/api/v2/query/timeseries", body, maxBody, func(req *http.Request, r io.Reader) error {
+	if err := c.api.PostRead(ctx, "/api/v2/query/timeseries", body, maxBody, func(req *http.Request, r io.Reader) error {
 		sent = req
 		var err error
 		ans, err = readAnswer(r, intervals)

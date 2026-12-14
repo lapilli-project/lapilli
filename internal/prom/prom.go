@@ -1419,6 +1419,34 @@ func (c *Client) Get(ctx context.Context, path string, limit int64) ([]byte, err
 	return retried(ctx, func(ctx context.Context) ([]byte, error) { return c.getOnce(ctx, path, true, limit) })
 }
 
+// PostJSON sends body, a JSON document, to path with headers besides the
+// client's, in its turn by the client's Limiter, asked again as Get is: for
+// a query API that takes a query by POST and changes nothing. A 2xx or a 400
+// gives the answer, limit bytes of it at most (more is ErrTooLarge), as a
+// 400 can say which of the queries failed; any other status is an APIError.
+func (c *Client) PostJSON(ctx context.Context, path string, body []byte, headers [][2]string, limit int64) (status int, answer []byte, err error) {
+	answer, err = retried(c.asking(ctx), func(ctx context.Context) ([]byte, error) {
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.base+path, bytes.NewReader(body))
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Accept", "application/json")
+		for _, h := range headers {
+			req.Header.Set(h[0], h[1])
+		}
+		answer, resp, err := c.do(ctx, req, true, limit)
+		if err != nil {
+			return nil, err
+		}
+		if status = resp.StatusCode; status/100 == 2 || status == http.StatusBadRequest {
+			return answer, nil
+		}
+		return nil, apiError(req, resp, clip(serverText(strings.TrimSpace(string(answer)), req), 200))
+	})
+	return status, answer, err
+}
+
 // getOnce asks for path once, reading limit bytes of the answer at most.
 func (c *Client) getOnce(ctx context.Context, path string, heed bool, limit int64) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.base+path, nil)
@@ -1452,7 +1480,7 @@ func saidNot(req *http.Request, resp *http.Response, body []byte) *APIError {
 	return apiError(req, resp, said)
 }
 
-// PostJSON sends body, JSON, to path under the client's base, as Get asks:
+// PostRead sends body, JSON, to path under the client's base, as Get asks:
 // in its turn, asked again as retried says, each time in its turn again. The
 // answer of a status of 2xx is read by read as it comes, limit bytes of it
 // at most (more is ErrTooLarge); any other status is an APIError. read is
@@ -1460,7 +1488,7 @@ func saidNot(req *http.Request, resp *http.Response, body []byte) *APIError {
 // what it says of the answer (ServerText). read may be called again, for a
 // request sent again, and starts afresh then. For an API whose queries go in
 // a body (Datadog's).
-func (c *Client) PostJSON(ctx context.Context, path string, body []byte, limit int64, read func(sent *http.Request, body io.Reader) error) error {
+func (c *Client) PostRead(ctx context.Context, path string, body []byte, limit int64, read func(sent *http.Request, body io.Reader) error) error {
 	ctx = c.asking(ctx)
 	_, err := retried(ctx, func(ctx context.Context) (struct{}, error) {
 		req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.base+path, bytes.NewReader(body))

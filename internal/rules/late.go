@@ -108,6 +108,14 @@ type Replaying struct {
 	// 0.76 (Graph.AtTheScrape). One over Prometheus and Loki together has
 	// no steps to be worked out on, and stays.
 	NoGrafanaPoints bool
+	// Searches is --grafana-searches above 0: a Grafana rule on an
+	// Elasticsearch or OpenSearch data source is read to be replayed by
+	// searching it through Grafana's query API
+	// (docs/design/grafanadatasources.md).
+	Searches bool
+	// SearchBatches says Grafana answers several evaluations of an
+	// Elasticsearch query in one request (12.2 and later).
+	SearchBatches bool
 }
 
 // FromFile reports whether a rule was read from a rule file, whose group's
@@ -187,7 +195,7 @@ func (p Replaying) Apply(rs []Rule) {
 		}
 		if rs[i].unread != nil && len(p.Kinds) > 0 {
 			// Read again, with what Grafana says its data sources are.
-			if g, err := buildGraph(rs[i].unread, p.DataSources, p.Kinds); err != nil {
+			if g, err := buildGraph(rs[i].unread, p.DataSources, p.Kinds, p.search()); err != nil {
 				rs[i].Unsupported = err.Error()
 			} else {
 				rs[i].Graph, rs[i].Unsupported, rs[i].unread = g, "", nil
@@ -253,4 +261,12 @@ func (p Replaying) Apply(rs []Rule) {
 			}
 		}
 	}
+}
+
+// search is how searched queries are read; nil with --grafana-searches 0.
+func (p Replaying) search() *searchOptions {
+	if !p.Searches {
+		return nil
+	}
+	return &searchOptions{batched: p.SearchBatches}
 }

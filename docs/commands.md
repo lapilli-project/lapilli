@@ -704,6 +704,24 @@ Output:
                       Grafana 13.1 and later; 0 for none, as 13.0 and before,
                       or a server set so): a step past it is Grafana's Error,
                       and the rule's execErrState says what that does
+  --grafana-searches N
+                      replay Grafana's rules on Elasticsearch and OpenSearch
+                      data sources by searching them through Grafana's query
+                      API (POST /api/ds/query, with --grafana-token-file's
+                      token, which a Viewer's may), asking at most N
+                      evaluations in all in a run, each a search of the data
+                      source. Off (0) by default: such a rule is judged from
+                      Grafana's alert state history. The rules are taken
+                      with the fewest evaluations first, then by name; one
+                      left out, or whose search fails or answers past a
+                      bound, is judged from that history, with why. It reads
+                      what the index holds now. --grafana must be https, or a
+                      loopback address. Not with --compare
+  --grafana-searches-per-rule N
+                      with --grafana-searches, leave out a rule that would ask
+                      more than N evaluations (default 11520, eight days of a
+                      rule evaluated every minute: the default week and a day
+                      of look-back), whole, never in part
   --grafana-points=false
                       work a Grafana reduce over math or a threshold of one
                       kind's range queries (Prometheus alone, or one Loki
