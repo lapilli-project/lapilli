@@ -111,6 +111,13 @@ their requests. `--max-samples` counts a monitor's groups as well as their
 points. `lapilli serve` takes no `--datadog` yet, so `--yield-on-429`, its
 flag, has nothing of Datadog's to yield to.
 
+With `--compare` in CI, the pull request's monitors decide how many requests a
+run makes. `--datadog-max-rate` paces them, and by default it is all of the 600
+an hour Datadog documents, a limit the whole organisation shares. Nothing else
+caps the total, so an organisation that shares it with other users of the API
+should set the rate lower and bound the run with `--timeout` (10 minutes unless
+you say otherwise).
+
 What is replayed is the plain form
 `time_aggr(last_N):space_aggr:metric{tags} [by {keys}] operator number`, with
 `avg`, `sum`, `min` or `max`. Arithmetic, formulas, `change`, anomaly,
