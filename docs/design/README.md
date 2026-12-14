@@ -41,6 +41,10 @@ here.
   fired, from Grafana's own history
 - [grafanajudged.md](grafanajudged.md): Grafana's rules that can't be
   replayed, judged from that history
+- [grafanadatasources.md](grafanadatasources.md): Grafana's rules on
+  Elasticsearch and OpenSearch, replayed through Grafana's query API
+- [newrelic.md](newrelic.md): New Relic's NRQL alert conditions, replayed
+  against New Relic's own data
 - [history.md](history.md): rule versions from before the ledger began
 - [quota.md](quota.md): sharing the history with the alerts that read it
 - [content.md](content.md): what an alert says, checked
@@ -73,6 +77,8 @@ here.
 - [serve.md](serve.md): a ledger of verdicts
 - [work.md](work.md): what people keep in the ledger
 - [ui.md](ui.md): the web UI
+- [ui-renewal.md](ui-renewal.md): a designed look for the web UI and
+  lapilli.dev (proposed)
 - [noc.md](noc.md): what an operations team asks of its alerts
 - [reports.md](reports.md): reports people schedule themselves
 - [digest.md](digest.md): the digest: what to do first, and its sections

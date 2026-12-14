@@ -220,6 +220,7 @@ func (p *run) grafanaSources(ctx context.Context, rd *read) {
 	if rd.unread > 0 {
 		it.What += fmt.Sprintf("; %d more not read here, of the %d the rules name", rd.unread, rd.unread+len(rd.dataSources))
 	}
+	denied, unknown := p.searchPermissions(ctx, rd)
 	switch {
 	case len(bad) > 0:
 		it.State, it.Why = Problem, "the token can't read "+listed(bad, 5)
@@ -227,6 +228,11 @@ func (p *run) grafanaSources(ctx context.Context, rd *read) {
 	case len(proxied) > 0:
 		it.State, it.Why = Problem, "the token can't query "+listed(proxied, 5)+" through Grafana's data source proxy"
 		it.Fix = "their rules aren't replayed: give the token a role that queries the data source"
+	case len(denied) > 0:
+		it.State, it.Why = Problem, "the token has no datasources:query on "+listed(denied, 5)+", which --grafana-searches searches"
+		it.Fix = "their rules won't be replayed: give the token a role that queries the data source"
+	case unknown != "":
+		it.State, it.Why = Unknown, "whether the token may query the data sources --grafana-searches searches isn't known: "+unknown
 	}
 	p.add(it)
 }

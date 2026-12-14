@@ -1459,6 +1459,9 @@ type handedOut struct {
 	Title    string `json:"title"`
 	Body     string `json:"body"`
 	Link     string `json:"link,omitempty"`
+	// Rendered is what a for or a threshold is written from when no file of
+	// the repository is the rule's document (changesrendered.go).
+	Rendered *renderedChange `json:"rendered,omitempty"`
 }
 
 // apiChanges are the changes ready for a pull request, and those with one
@@ -1497,7 +1500,7 @@ func (s *Server) apiChanges(w http.ResponseWriter, r *http.Request) {
 		h := handedOut{ID: p.ID, Ledger: s.ledgerID, Rule: p.Rule, Kind: p.Kind, State: p.State, Source: p.Source, DocHash: p.DocHash,
 			Link: p.Link, Branch: fmt.Sprintf("lapilli/%s/proposal-%d", s.ledgerID, p.ID), Title: prTitle(p), Body: s.prBody(ls[i])}
 		if p.State == ledger.StateReady {
-			h.Document = p.Document
+			h.Document, h.Rendered = p.Document, renderedOf(p)
 		}
 		out = append(out, h)
 	}
@@ -1562,6 +1565,9 @@ func (s *Server) apiPatchChange(w http.ResponseWriter, r *http.Request) {
 		State  string `json:"state"`
 		Link   string `json:"link"`
 		Reason string `json:"reason"`
+		// Written is where a rendered rule's value was written, said with
+		// opened.
+		Written *writtenInto `json:"written"`
 	}
 	dec := json.NewDecoder(r.Body)
 	dec.DisallowUnknownFields()
@@ -1597,6 +1603,20 @@ func (s *Server) apiPatchChange(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		from, to, step.Link = []string{ledger.StateReady}, ledger.StateOpened, in.Link
+		if x := in.Written; x != nil {
+			if renderedOf(p) == nil {
+				s.oops(w, r, bad("written is said of a for or a threshold of a rule rendered from a template"))
+				return
+			}
+			if err := x.check(); err != nil {
+				s.oops(w, r, err)
+				return
+			}
+			if step.Evidence, err = withWritten(p, *x); err != nil {
+				s.oops(w, r, err)
+				return
+			}
+		}
 	case "merged":
 		from, to = []string{ledger.StateOpened}, ledger.StateMerged
 	case "closed":
@@ -1609,6 +1629,10 @@ func (s *Server) apiPatchChange(w http.ResponseWriter, r *http.Request) {
 		from, to, step.Reason = []string{ledger.StateReady, ledger.StateOpened}, ledger.StateFailed, reason
 	default:
 		s.oops(w, r, bad("a change's state is opened, merged, closed or failed"))
+		return
+	}
+	if in.Written != nil && in.State != "opened" {
+		s.oops(w, r, bad("written is said with opened"))
 		return
 	}
 	got, err := s.l.Move(ctx, id, from, to, ledger.ChangesCopier, step)
@@ -1642,10 +1666,11 @@ type ruleChanges struct {
 	Proposals []proposalLine
 	// SuggestedFor is the digest's suggested for, when there is one.
 	SuggestedFor string
-	// EventWindow is, of a rule whose condition counts events, the range
-	// it counts them over: a for that long or longer, one event can never
-	// fire it (rules.Rule.EventWindow).
-	EventWindow string
+	// EventWindow is, of a rule one event alone holds no longer than a
+	// while, that while: a "for" that long or longer one event alone can't
+	// fire it (rules.Rule.OneEventHolds). EventQuery is, of a Grafana rule
+	// that reads its count through a range query, the range queried.
+	EventWindow, EventQuery string
 	// Thresholds are the numbers its condition compares with, and a near
 	// miss's when one was found.
 	Thresholds []thresholdForm
@@ -1744,8 +1769,11 @@ func (s *Server) ruleChangesOf(r *http.Request, v *ruleView) error {
 		}
 		return err
 	}
-	if w, ok := f.rule.EventWindow(); ok {
-		v.EventWindow = verdict.Duration(w)
+	if h, ok := f.rule.OneEventHolds(); ok {
+		v.EventWindow = verdict.Duration(h.Longest)
+		if h.Queried > 0 {
+			v.EventQuery = verdict.Duration(h.Queried)
+		}
 	}
 	v.RetireKind = ledger.KindDelete
 	if s.offable(f) && !isOff(f.rule) {

@@ -205,13 +205,28 @@ groups:
 		{"math 0 < ${A}", "30m", query("A", restarts, true) + step("C", `type: math, expression: "0 < ${A}"`), nil, 30 * time.Minute, true},
 		{"a rate times a number", "15m", query("A", `rate(restarts_total[10m]) * 60 * 5`, true) + reduce("B", "last", "A") + threshold("C", "gt", "0", "B"), nil, 10 * time.Minute, true},
 
-		// Nothing said. A range query's points one event can hold for as
-		// long again as its range: a pod's series goes on being returned
-		// over the range after the pod is gone.
-		{"last of a range query", "1h", query("A", restarts, false) + reduce("B", "last", "A") + threshold("C", "gt", "0.5", "B"), nil, 0, false},
-		{"a reduce of the last of a range query", "1h", query("A", restarts, false) + reduce("B", "last", "A") + reduce("D", "last", "B") + threshold("C", "gt", "0.5", "D"), nil, 0, false},
-		{"mean of a range query", "1h", query("A", restarts, false) + reduce("B", "mean", "A") + threshold("C", "gt", "0.5", "B"), nil, 0, false},
-		{"max of a range query", "1h", query("A", restarts, false) + reduce("B", "max", "A") + threshold("C", "gt", "0.5", "B"), nil, 0, false},
+		// A range query's points one event holds for as long again as its
+		// range (and a step): a pod's series goes on being returned over the
+		// range after the pod is gone. 30m counted, 30m queried, 1m a step.
+		{"last of a range query", "1h", query("A", restarts, false) + reduce("B", "last", "A") + threshold("C", "gt", "0.5", "B"), nil, 61 * time.Minute, false},
+		{"last of a range query, for past it", "2h", query("A", restarts, false) + reduce("B", "last", "A") + threshold("C", "gt", "0.5", "B"), nil, 61 * time.Minute, true},
+		{"a reduce of the last of a range query", "2h", query("A", restarts, false) + reduce("B", "last", "A") + reduce("D", "last", "B") + threshold("C", "gt", "0.5", "D"), nil, 61 * time.Minute, true},
+		{"mean of a range query", "2h", query("A", restarts, false) + reduce("B", "mean", "A") + threshold("C", "gt", "0.5", "B"), nil, 61 * time.Minute, true},
+		{"max of a range query", "2h", query("A", restarts, false) + reduce("B", "max", "A") + threshold("C", "gt", "0.5", "B"), nil, 61 * time.Minute, true},
+		{"sum of a range query", "2h", query("A", restarts, false) + reduce("B", "sum", "A") + threshold("C", "gt", "0.5", "B"), nil, 61 * time.Minute, true},
+		{"a range query's math", "2h", query("A", restarts, false) + reduce("B", "last", "A") + step("C", `type: math, expression: "$B > 0.5"`), nil, 61 * time.Minute, true},
+		{"count of a range query counts points, not events", "2h", query("A", restarts, false) + reduce("B", "count", "A") + threshold("C", "gt", "0.5", "B"), nil, 0, false},
+		{"a range query with a number in place of NaN", "2h", query("A", restarts, false) + step("B", `type: reduce, reducer: last, expression: A, settings: {mode: replaceNN, replaceWithValue: 1}`) + threshold("C", "gt", "0.5", "B"), nil, 0, false},
+
+		// Classic conditions: an instant query's reducer is passed over.
+		{"a classic condition", "1h", query("A", restarts, true) + step("C", `type: classic_conditions, conditions: [{evaluator: {type: gt, params: [0.5]}, operator: {type: and}, query: {params: [A]}, reducer: {type: avg}}]`), nil, 30 * time.Minute, true},
+		{"a classic condition over a range query", "2h", query("A", restarts, false) + step("C", `type: classic_conditions, conditions: [{evaluator: {type: gt, params: [0.5]}, operator: {type: and}, query: {params: [A]}, reducer: {type: avg}}]`), nil, 61 * time.Minute, true},
+		{"a classic condition a number one event doesn't pass", "2h", query("A", restarts, true) + step("C", `type: classic_conditions, conditions: [{evaluator: {type: gt, params: [5]}, operator: {type: and}, query: {params: [A]}, reducer: {type: avg}}]`), nil, 0, false},
+		{"a classic condition counting points", "2h", query("A", restarts, false) + step("C", `type: classic_conditions, conditions: [{evaluator: {type: gt, params: [0.5]}, operator: {type: and}, query: {params: [A]}, reducer: {type: count}}]`), nil, 0, false},
+		{"a classic condition's difference", "2h", query("A", restarts, false) + step("C", `type: classic_conditions, conditions: [{evaluator: {type: gt, params: [0.5]}, operator: {type: and}, query: {params: [A]}, reducer: {type: diff}}]`), nil, 0, false},
+		{"a classic condition counting an instant query's points", "2h", query("A", restarts, true) + step("C", `type: classic_conditions, conditions: [{evaluator: {type: gt, params: [0.5]}, operator: {type: and}, query: {params: [A]}, reducer: {type: count_non_null}}]`), nil, 0, false},
+		{"a classic condition on a query that is instant and range both", "2h", strings.Replace(query("A", restarts, true), "instant: true", "instant: true, range: true", 1) + step("C", `type: classic_conditions, conditions: [{evaluator: {type: gt, params: [0.5]}, operator: {type: and}, query: {params: [A]}, reducer: {type: avg}}]`), nil, 0, false},
+		{"classic conditions joined by or", "2h", query("A", restarts, true) + step("C", `type: classic_conditions, conditions: [{evaluator: {type: gt, params: [0.5]}, operator: {type: and}, query: {params: [A]}, reducer: {type: avg}}, {evaluator: {type: gt, params: [0.5]}, operator: {type: or}, query: {params: [A]}, reducer: {type: max}}]`), nil, 0, false},
 		{"count of an instant query", "1h", query("A", restarts, true) + reduce("B", "count", "A") + threshold("C", "gt", "0.5", "B"), nil, 0, false},
 		{"sum of an instant query", "1h", query("A", restarts, true) + reduce("B", "sum", "A") + threshold("C", "gt", "0.5", "B"), nil, 0, false},
 		{"a reduce that puts a number in place of NaN", "1h", query("A", restarts, true) + step("B", `type: reduce, reducer: last, expression: A, settings: {mode: replaceNN, replaceWithValue: 1}`) + threshold("C", "gt", "0.5", "B"), nil, 0, false},
@@ -221,7 +236,6 @@ groups:
 		{"math of two comparisons", "1h", query("A", restarts, true) + reduce("B", "last", "A") + step("C", `type: math, expression: "$B > 0.5 && $B < 100"`), nil, 0, false},
 		{"math of a reduce, not compared", "1h", query("A", restarts, true) + step("C", `type: math, expression: "$A"`), nil, 0, false},
 		{"a math step between", "1h", query("A", restarts, true) + step("B", `type: math, expression: "$A * 2"`) + reduce("D", "last", "B") + threshold("C", "gt", "0.5", "D"), nil, 0, false},
-		{"a classic condition", "1h", query("A", restarts, true) + step("C", `type: classic_conditions, conditions: [{evaluator: {type: gt, params: [0.5]}, operator: {type: and}, query: {params: [A]}, reducer: {type: last}}]`), nil, 0, false},
 		{"two data queries", "1h", query("A", restarts, true) + query("D", `up`, true) + reduce("B", "last", "A") + threshold("C", "gt", "0.5", "B"), nil, 0, false},
 		{"lt", "1h", query("A", restarts, true) + reduce("B", "last", "A") + threshold("C", "lt", "0.5", "B"), nil, 0, false},
 		{"a range", "1h", query("A", restarts, true) + reduce("B", "last", "A") + step("C", `type: threshold, expression: B, conditions: [{evaluator: {type: within_range, params: [0.5, 10]}}]`), nil, 0, false},
@@ -267,8 +281,8 @@ groups:
 // second (rate), their bytes (bytes_over_time) or those a second
 // (bytes_rate), summed or maxed or not, and one line passes its bound: a
 // line holds what it counts for that range at most, as an increase's event
-// does. Nothing is said of a pipeline that unwraps a label, whose values
-// are then taken, of a range before the pipeline, of a comment Loki reads
+// does. A pipeline that unwraps a label counts no events (its values are
+// taken: TestUnwrapOutlasts), and nothing is said of a range before the pipeline, of a comment Loki reads
 // that PromQL doesn't, or of a bound one line doesn't pass.
 func TestLogEventWindow(t *testing.T) {
 	errors := `count_over_time({app="shop"} |= "error" [5m]) > 0`
@@ -306,8 +320,6 @@ count_over_time({app="shop"} |= "error" [5m]) # in five minutes
 		{`rate({app="shop"}[5m]) > 1`, time.Hour, 0, false},
 		{`count_over_time({app="shop"}[5m]) >= 0`, time.Hour, 0, false},
 		{`count_over_time({app="shop"}[5m]) < 1`, time.Hour, 0, false},
-		{`rate({app="shop"} | logfmt | unwrap latency [5m]) > 0`, time.Hour, 0, false},
-		{`sum_over_time({app="shop"} | logfmt | unwrap bytes [5m]) > 0`, time.Hour, 0, false},
 		{`count_over_time({app="shop"}[5m] |= "error") > 0`, time.Hour, 0, false},
 		{`count_over_time({app="shop"} |= "error" [5m]) > 0 // errors`, time.Hour, 0, false},
 		{`count_over_time({app="shop"} |= "error" /* errors */ [5m]) > 0`, time.Hour, 0, false},
@@ -339,8 +351,8 @@ count_over_time({app="shop"} |= "error" [5m]) # in five minutes
 
 // A Grafana rule on Loki counts events as a Loki ruler's rule does, of its
 // one instant query, as it is or through a reduce that leaves its value so,
-// compared with a number one line passes. A range query, as of PromQL, says
-// nothing.
+// compared with a number one line passes. Of a range query, as of PromQL, one
+// line holds it for the range queried, and a step, longer.
 func TestGrafanaLogEventWindow(t *testing.T) {
 	rule := func(for_, queryType, expr, cond string) Rule {
 		t.Helper()
@@ -385,9 +397,10 @@ groups:
 		{"for 1m", "1m", "instant", errors, gt("0", "B"), 5 * time.Minute, false},
 		{"on the query itself", "10m", "instant", errors, gt("0", "A"), 5 * time.Minute, true},
 		{"math", "10m", "instant", `rate({app="shop"} |= "panic" [5m])`, `{type: math, expression: "$B > 0"}`, 5 * time.Minute, true},
-		{"a range query", "1h", "range", errors, gt("0", "B"), 0, false},
+		// 5m counted, 10m queried, 1s a step.
+		{"a range query", "1h", "range", errors, gt("0", "B"), 15*time.Minute + time.Second, true},
 		{"a bound one line doesn't pass", "1h", "instant", errors, gt("10", "B"), 0, false},
-		{"unwrap", "1h", "instant", `sum(rate({app="shop"} | logfmt | unwrap latency [5m]))`, gt("0", "B"), 0, false},
+		{"unwrap", "1h", "instant", `sum(rate({app="shop"} | logfmt | unwrap latency [5m]))`, gt("2", "B"), 0, true},
 	} {
 		r := rule(c.for_, c.qt, c.expr, c.cd)
 		w, ok := r.EventWindow()
@@ -396,6 +409,44 @@ groups:
 		}
 		if _, out := r.ForOutlasts(); out != c.outlasts {
 			t.Errorf("%s: outlasts %v, want %v", c.name, out, c.outlasts)
+		}
+	}
+}
+
+// A LogQL value that adds up a label's values over a range (rate or
+// sum_over_time with unwrap), compared above a number, holds no longer after
+// one line than the range: a for as long, one line alone can't fire it. It
+// counts no events. A level read from the values (max, avg), a comparison
+// below a number or one a line needn't pass, say nothing.
+func TestUnwrapOutlasts(t *testing.T) {
+	for _, c := range []struct {
+		expr string
+		hold time.Duration // 0: nothing said
+	}{
+		{`sum(rate({app="x"} | unwrap latency [5m])) > 2`, 5 * time.Minute},
+		{`rate({app="x"} | logfmt | unwrap latency [5m]) > 0`, 5 * time.Minute},
+		{`sum by (app) (sum_over_time({app="x"} | json | unwrap bytes(size) | __error__="" [10m])) * 8 >= 1000000`, 10 * time.Minute},
+		{`sum(sum_over_time({app="x"} | unwrap latency [5m])) by (app) > 2 and rate({app="y"} [1m]) > 100`, 5 * time.Minute},
+		{`max_over_time({app="x"} | unwrap latency [5m]) > 2`, 0},
+		{`avg_over_time({app="x"} | unwrap latency [5m]) > 2`, 0},
+		{`sum(rate({app="x"} | unwrap latency [5m])) < 2`, 0},
+		{`sum(rate({app="x"} | unwrap latency [5m])) >= 0`, 0},
+		{`sum(rate({app="x"} | unwrap latency [5m])) > -1`, 0},
+		{`sum(rate({app="x"} | unwrap latency [5m])) > 2 or vector(0)`, 0},
+		{`sum(rate({app="x"} [5m] | unwrap latency)) > 2`, 0},
+		{`rate({app="x"} |= "unwrap" [5m]) > 2`, 0},
+	} {
+		r := Rule{Name: "R", Expr: c.expr, For: time.Hour, Logs: LokiRuler}
+		h, ok := r.ForOutlasts()
+		if ok != (c.hold > 0) || h.Longest != c.hold {
+			t.Errorf("%s: %s %v, want %s", c.expr, h.Longest, ok, c.hold)
+		}
+		if _, counts := r.EventWindow(); counts {
+			t.Errorf("%s: counts events", c.expr)
+		}
+		r.For = time.Minute
+		if _, ok := r.ForOutlasts(); ok {
+			t.Errorf("%s: outlasts at 1m", c.expr)
 		}
 	}
 }

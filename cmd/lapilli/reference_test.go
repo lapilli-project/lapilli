@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -45,6 +46,11 @@ func TestMetricsDocumented(t *testing.T) {
 	// A name in a string, or in the # HELP line of one written out whole;
 	// one that ends in _ is the start of names made from it.
 	names := codeMatches(t, regexp.MustCompile(`\b(lapilli_[a-z_]+)`), "internal", "cmd")
+	// The names New Relic's answers are asked under (internal/nrql) are
+	// columns of a query, not metrics.
+	names = slices.DeleteFunc(names, func(n string) bool {
+		return n == "lapilli_value" || n == "lapilli_points" || n == "lapilli_first"
+	})
 	if len(names) < 20 {
 		t.Fatalf("found %d metric names: the pattern no longer finds them", len(names))
 	}

@@ -568,6 +568,11 @@ type evidence struct {
 	// and what holding it to its expectations found (docs/design/
 	// expectations.md, step 5).
 	Add *addEvidence `json:"add,omitempty"`
+	// Rendered says a for or a threshold here is one of a Prometheus rule
+	// a recipe may find rendered from a template; Written is where it then
+	// says it wrote it (changesrendered.go).
+	Rendered bool         `json:"rendered,omitempty"`
+	Written  *writtenInto `json:"written,omitempty"`
 	// ownedBy is who owned its rule as it was proposed (bounds.go).
 	ownedBy
 }
@@ -880,8 +885,8 @@ func (s *Server) propose(ctx context.Context, q ask, by string, agent bool, wait
 			return 0, bad("it isn't backtested (%s): no backtest could check a change to it", r.Unsupported)
 		}
 		want.For, e.For, ev.For = q.For, &q.For, q.For
-		if w, ok := want.ForOutlasts(); ok {
-			ev.Outlasts = &verdict.Outlast{For: q.For, Window: w}
+		if h, ok := want.ForOutlasts(); ok {
+			ev.Outlasts = &verdict.Outlast{For: q.For, Window: h.Longest, Query: h.Queried}
 		}
 	case ledger.KindThreshold:
 		if math.IsNaN(q.Value) || math.IsInf(q.Value, 0) {
@@ -1051,6 +1056,7 @@ func (s *Server) propose(ctx context.Context, q ask, by string, agent bool, wait
 			}
 			if ok {
 				p.Path, p.Document, p.DocHash = ledger.PathGit, string(out), rules.Hash(f.doc.Data)
+				ev.Rendered = (q.Kind == ledger.KindFor || q.Kind == ledger.KindThreshold) && f.doc.Logs == "" && r.Graph == nil && r.Cloud == ""
 				p.Diff = rules.Diff(s.docName(f.doc.Source), f.doc.Data, out)
 				if after != nil {
 					p.AfterHash = hash(*after)

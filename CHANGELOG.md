@@ -2,8 +2,41 @@
 
 ## [Unreleased]
 
-The replay is checked on the rules people run: the monitoring mixins and
-awesome-prometheus-alerts, beside Prometheus's parser and its own ruler.
+### Added
+
+- `lapilli verdict` replays a Grafana rule whose condition reads an
+  Elasticsearch or OpenSearch data source, with `--grafana-searches N`
+  ([Grafana rules on Elasticsearch and OpenSearch](docs/verdict.md#grafana-rules-on-elasticsearch-and-opensearch)).
+  Each evaluation is asked of Grafana's query API (`POST /api/ds/query`,
+  with the Viewer's token `--grafana` is read with) over its own window, as
+  Grafana's alert path asks it, `N` evaluations at most in a run, and
+  `--grafana-searches-per-rule` (11,520, eight days of a rule evaluated every
+  minute: the default week and a day of look-back) for one rule; what is asked
+  again or to check a batch counts in the run's `N`. Only a data source Grafana itself says is one
+  of the two is searched. Off by default: nothing
+  changes without it. A rule it leaves out, or whose search fails, is judged
+  from Grafana's alert state history, with why. A searched rule is marked
+  "replayed in part": the replay reads what the index holds now. Metric
+  queries over a query string are replayed; ES|QL, raw DSL, logs and
+  documents, and more than one visible metric are not. `lapilli preflight`
+  with the flag says what would be searched and what it costs, whether the
+  token may query the data sources, and with `--queries` asks each rule's
+  search once. `lapilli serve` and `--compare` don't search yet
+  ([design](docs/design/grafanadatasources.md)).
+- What a rule's firings were with no record is said of more conditions: a
+  comparison under PromQL arithmetic (`(x > 1) * 100`), under `!` or scaled in
+  Grafana math (`!($A > 1)`, `($A > 1) * 100`), and beside a value under `or`
+  (`rate(x[5m]) > 0.1 or vector(0)`), where the line names the bounds the value
+  can stand in for, which the other firings needn't have come close to
+  (`beside` and `beside_of` in the JSON; `beside` over MCP).
+- Near misses by value, and the numbers proposals and sweeps read, include
+  a comparison under `!` or scaled in Grafana math, and one in brackets under
+  PromQL arithmetic.
+- A `for` one event can't outlast is said of a Grafana rule reading its count
+  through a range query (`query_ns` beside `window_ns`, the longest one event
+  holds it) or classic conditions joined by `and`, and of LogQL's `rate` and
+  `sum_over_time` of an unwrapped label. Such a rule is no longer suggested a
+  `for` that long, and `for_outlasts` in the content check names it.
 
 ### Fixed
 
@@ -12,6 +45,26 @@ awesome-prometheus-alerts, beside Prometheus's parser and its own ruler.
   collector needed memory could be reported as `promtool exited 2, saying
   what it doesn't say of a test` rather than as more memory than it may
   take: Go's runtime faults there without saying so (since 0.65.0; Linux).
+- A Grafana math rule's firing on NaN was counted as having gone well past
+  its bound, in what a rule's firings with no record were (0.76.0).
+- Of a PromQL condition with a value under `or` inside an `and`
+  (`(x > 1 or up) and z > 2`), firings the value held were counted as having
+  gone well past the bound beside it, in what a rule's firings with no record
+  were (0.70.0).
+
+## [0.76.1] - 2026-12-14
+
+The replay is checked on the rules people run: the monitoring mixins and
+awesome-prometheus-alerts, beside Prometheus's parser and its own ruler,
+and a `for` or `keep_firing_for` between two evaluations is replayed as
+Prometheus evaluates it. New Relic's NRQL alert conditions replayed against
+New Relic's own data (`--newrelic`). Incidents from ServiceNow and from a
+status page. A rule rendered from a Helm chart or by Kustomize changed by
+pull request in what it is rendered from. The web UI and lapilli.dev with
+a designed look.
+
+### Fixed
+
 - A `for` or `keep_firing_for` that isn't a whole number of evaluation
   intervals (`for: 30s` or `90s` where rules are evaluated every minute) is
   replayed as Prometheus evaluates it (`for` since 0.1.0; `keep_firing_for`
@@ -31,8 +84,25 @@ awesome-prometheus-alerts, beside Prometheus's parser and its own ruler.
   0.5.0): an alert firing before the period was reported from one or two
   intervals into it.
 
+- `recipes/firings/newrelic.sh` asks for and reads `NrAiIncident`'s `event`
+  in either case (`open`/`Open`, `close`/`Close`), as New Relic's
+  documentation writes both. Settled from the documentation, not an account.
+
 ### Added
 
+- A rule rendered from a Helm chart or by Kustomize can be changed by pull
+  request: give the changes recipe `RENDER` with `RENDER_VALUES` (a chart)
+  or `RENDER_PATCHES` (Kustomize), and a new `for` or threshold is written
+  into the values file the rule's template reads, or the patch or resource
+  the build takes it from, only when what renders with it differs in that
+  one field of that one rule (`RENDER_VALUES_ADD`, `RENDER_SHARED`, and
+  `RENDER_1`, `RENDER_2` for several environments). `lapilli edit-values`
+  and `lapilli rendered` are what the recipe calls. Rules a chart holds as
+  data and writes with `toYaml` or reads with `dig`, as
+  kube-prometheus-stack's `additionalPrometheusRulesMap` and `customRules`,
+  are changed too.
+- A rule in a `List` of `PrometheusRule`s (`kubectl get -o yaml`, or a
+  chart's) gets a pull request as one in a single `PrometheusRule` does.
 - CI replays the alerting rules of widely used public rule sets (the
   Kubernetes, node-exporter, Prometheus, Alertmanager, etcd, CoreDNS, Loki
   and Mimir mixins and awesome-prometheus-alerts, pinned in `test/rulesets`)
@@ -40,6 +110,52 @@ awesome-prometheus-alerts, beside Prometheus's parser and its own ruler.
   fires over the same series (`test/replaydiff`). Their expressions are held
   to Prometheus's parser and their files to the rule reader on each pull
   request too.
+- **Incidents from ServiceNow** (`recipes/incidents/servicenow.sh`): the
+  Table API's incidents, opened since `SINCE` and narrowed by
+  `SERVICENOW_QUERY`, with basic authentication or an OAuth access token,
+  ids that carry the instance (`SNOW-acme-INC0010001`),
+  their times read in UTC, the business service or configuration item as the
+  label `service`, and `SERVICENOW_START_FIELD`, `SERVICENOW_END_FIELD` and
+  `SERVICENOW_LABELS` for fields of your own. It writes no alerts.
+- **Incidents from a status page** (`recipes/incidents/statuspage.sh`):
+  Atlassian Statuspage's manage API, or a status page's public API, which
+  needs no key and gives the 50 most recent incidents. Affected components
+  are the label `service`, and the impact the label `impact`; scheduled
+  maintenances are left out.
+- The backtest action's `incidents-from` runs both (`servicenow`,
+  `statuspage`): `incidents-token` is ServiceNow's password when
+  `SERVICENOW_USER` is given, and isn't taken for a public status page.
+- The chart's `serve.jobsAPI.copy` jobs take a password from a Secret
+  (`tokenFiles.SERVICENOW_PASSWORD_FILE`), and `env` refuses every name that
+  ends in `_FILE`, not only `_TOKEN_FILE`.
+
+Both recipes were written from the tools' documentation and tested against
+stand-ins, not against real accounts.
+
+- `lapilli verdict` replays New Relic's static NRQL alert conditions against
+  New Relic's own data, with `--newrelic URL` and `--newrelic-key-file FILE`
+  (and `--newrelic-requests N`): conditions read from the account
+  (`--alarms`), from NerdGraph's answer or from a Terraform plan's
+  `newrelic_nrql_alert_condition`, set beside another version with
+  `--compare`, and their history tied by condition ID. Only queries are sent.
+  Conditions that can't be replayed are listed with why. Not yet in `lapilli
+  serve`, sweeps, near misses, `--room` or pull request backtests, and not
+  checked against a real account ([design](docs/design/newrelic.md)).
+
+### Changed
+
+- The web UI has a designed look (`docs/design/ui-renewal.md`): one type
+  scale and two breakpoints; each page's title first, then the team and
+  period it covers, then its main action, with how it works in a closed
+  disclosure; the overview's and a rule's numbers in one card, lined up
+  across a row, the whole card a link; a proposal's approval first, beside
+  the change on a wide screen, and dropping it in a closed disclosure;
+  Administration folded in the sidebar, open on its own pages; on a phone,
+  cards made for a phone. Pages move into each other where the browser
+  can and the reader hasn't asked for less motion. Nothing a page says has
+  gone, and it still needs no script.
+- lapilli.dev is redesigned on the same tokens, in its four languages,
+  with the report as its centre and the stones as its mark.
 
 ## [0.76.0] - 2026-12-12
 

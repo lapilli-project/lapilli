@@ -10,9 +10,18 @@
   is made where the HCL is
   ([verdict.md](verdict.md#rules-kept-in-terraform)).
 
-- Queries to data sources that are neither PromQL nor LogQL (SQL,
-  Elasticsearch, InfluxDB, a cloud's own logs) can't be replayed. Read with
-  `--grafana`, such a rule is judged from what Grafana's own alert state
+- Queries to data sources that are neither PromQL nor LogQL (SQL, InfluxDB,
+  a cloud's own logs) can't be replayed, but for Grafana's rules on
+  Elasticsearch and OpenSearch, which `lapilli verdict` replays with
+  `--grafana-searches`
+  ([verdict.md](verdict.md#grafana-rules-on-elasticsearch-and-opensearch)):
+  not ES|QL, raw DSL, logs or document queries, nor more than one visible
+  metric, nor a rule that reads PromQL or LogQL beside them, nor in
+  `lapilli serve` or `--compare` yet. A Grafana that ignores each query's
+  own range in a batch is told by its answers differing from one evaluation
+  asked alone; data alike in every window can't show it, and gives the same
+  answer either way. Read with `--grafana`, a rule that
+  isn't replayed is judged from what Grafana's own alert state
   history says it fired, with no longer `for`, near misses, room or backtests,
   its labels as the history keeps them; read from files, or where the
   history can't be read or doesn't tell it apart, it is listed with the
@@ -26,6 +35,21 @@
   ruler's group runs a fraction of a
   second past a second, which the replay evaluates on: a log line written in
   that fraction is counted an evaluation later.
+- What a rule's condition doesn't settle is left unsaid rather than guessed
+  ([how-it-judges.md](how-it-judges.md)). A comparison inside a function or
+  an aggregation (`sum((x > 1))`, `abs(x > 1)`) is read only as part of a
+  value, as a function can make one series of several; and, in Grafana math,
+  one that is added to, divided into or multiplied by another value
+  (`($A > 1) + 1`, `($A > 1) * $B`), which no longer holds where the
+  comparison does, or scaled twice (`(($A > 1) * 2) * 3`), as two numbers can
+  come to 0 where one can't. Of a value beside bounds under `or` with `on` or
+  `ignoring`, nothing is said of the firings, as taking it out could let
+  through labels the rule never had. A `for` is not said to be one that one
+  event can't outlast through a `max_over_time` or `avg_over_time` of
+  unwrapped values, or classic conditions joined by `or`, or through a classic
+  condition whose reducer counts points or takes a difference, or whose query
+  is an instant and a range query at once: what such a condition reads then
+  isn't known.
 - A rule whose `for` got longer between two versions (`--rules FILE@TIME`,
   rules from git) keeps a firing alert firing: Prometheus 3.17 puts it back
   to pending when it loads the longer `for`, until it has been active that
@@ -171,6 +195,11 @@
   doesn't carry is passed over, so one that told the firings of a rule
   apart only by it (two Prometheus replicas' external labels) links them
   both.
+- Incidents are only what the tool wrote down. A status page often carries
+  only what was worth telling customers, and its public API gives the 50 most
+  recent incidents (and those still open) and no more. The ServiceNow and status page recipes were
+  written from each tool's documentation, not checked against a real account,
+  and write no linked alerts.
 
 ## In lapilli serve
 
@@ -209,11 +238,23 @@
   PromQL condition, Azure's Prometheus rule groups). The rest are judged from
   their history, with `--firings` or copied into `lapilli serve`, and have
   no change reviews, longer `for`s, near misses or room.
-- Datadog's monitors and New Relic's alert conditions aren't read as rules
-  at all, in whatever language they are written: they are judged from their
-  history only, as a cloud's alarms that aren't PromQL are, written by
-  `recipes/firings/datadog.sh` and `newrelic.sh`. Both are checked against
-  the answers each tool's documentation shows, not against real accounts.
+- Datadog's monitors aren't read as rules at all, in whatever language they
+  are written: they are judged from their history only, as a cloud's alarms
+  that aren't PromQL are, written by `recipes/firings/datadog.sh`.
+- New Relic's static NRQL conditions are replayed by `lapilli verdict`
+  ([verdict.md](verdict.md#new-relics-nrql-conditions)); anomaly and outlier
+  conditions, predictive thresholds, sliding windows, the queries that can't
+  be asked over the past and another account's data are listed, with why,
+  and judged from their history, written by `recipes/firings/newrelic.sh`.
+  A replay reads the data as New Relic keeps it now, by each point's own
+  time, so it isn't what New Relic evaluated when points came late. `lapilli
+  serve`, sweeps, near misses, `--room` and pull request backtests don't
+  take these conditions yet.
+- A condition's signals and incidents are held until its replay ends: at the
+  default `--max-samples` one can still hold on the order of 1 GB of firings,
+  and a lower `--max-samples` bounds it.
+- The recipes and New Relic's replay are checked against the answers each
+  tool's documentation shows, not against real accounts.
 - A CloudWatch PromQL alarm and a Google Cloud PromQL policy keep no series
   of what they fired: their replay is checked against their history only
   where it is copied in (or given with `--check-firings`), and CloudWatch's
@@ -259,5 +300,24 @@
   refused.
 - A pull request is opened only for a file in the repository that is the
   document Lapilli read. A rule file mounted from a ConfigMap whose manifest
-  is what git holds, rules rendered from a chart, and rules read back from a
-  cluster get a diff for a person instead.
+  is what git holds, rules rendered from a chart without the recipe's
+  `RENDER`, and rules read back from a cluster get a diff for a person
+  instead.
+- With `RENDER`, a `for` or a threshold alone is written for a rendered rule,
+  where its template reads it as one values key (no functions, no subchart
+  templates, no `index`), and only for a rule `lapilli serve` read as a
+  document: one read with `--loaded-rules` is for a person, and an undo of
+  such a change is too.
+- With Kustomize (`RENDER_PATCHES`), a place is written only when it alone
+  changes what is built; nothing is added (no key, no patch); a rule file
+  packed by `configMapGenerator` isn't written through the render, as its
+  name hash changes; and a file with YAML aliases, or with more than 20
+  places that write the field, isn't read.
+- Only the environments the recipe is given (`RENDER`, or `RENDER_1` and on)
+  are rendered and compared. An environment you didn't give that reads the
+  same file changes too, its rule of the same name included, without being
+  seen or listed.
+- A rule held as data in values (`toYaml`) is written only when one mapping
+  reads as it renders, and only if it writes the field itself. `dig` is
+  traced only where the chart's templates are in the repository: not in a
+  chart `RENDER` pulls, or a subchart.

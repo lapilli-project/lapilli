@@ -2,8 +2,10 @@
 
 Alarms kept in a cloud's own monitoring are mostly written in that cloud's
 terms, against metrics no PromQL API serves, so Lapilli can't replay them;
-Datadog's monitors and New Relic's alert conditions aren't read as rules at
-all. What they fired, it can judge. Each script here reads one tool's alarm
+Datadog's monitors aren't read as rules at all, and of New Relic's alert
+conditions only the static NRQL ones are replayed
+([verdict.md](../../docs/verdict.md#new-relics-nrql-conditions)). What they
+fired, it can judge. Each script here reads one tool's alarm
 history and writes it to stdout in the form `lapilli verdict --firings`
 takes, one firing a line:
 
@@ -155,6 +157,9 @@ start in `[SINCE, UNTIL)`, as `put.sh` sends them.
   `closeTime`; one opened before `SINCE` is left out, though it closed in
   the period. The hour before `SINCE` is read, as an incident's open event
   can be written after it opened. One still on has no end, on both.
+  `NrAiIncident`'s `event` is written `Open` and `Close` in its attribute
+  reference and `open` and `close` elsewhere, so both are asked for and
+  read; this was settled from the documentation only, not a real account.
 - **Which series.** Datadog's events are each of a monitor's group, so each
   group is its own firing; a monitor without groups is one. An event naming
   two groups is taken as a group of its own. Each New Relic incident is its
@@ -176,8 +181,15 @@ start in `[SINCE, UNTIL)`, as `put.sh` sends them.
   `newrelic.jq` tells them apart. Both are taken as the clouds' are (above):
   one with nothing left is `monitor ID` or `condition ID`.
 - **The ID**, as `alarm_id`, as the clouds' are: the monitor's (Datadog),
-  the condition's (New Relic). `--alarms` doesn't read either tool, so in
-  `lapilli serve` it ties nothing yet.
+  the condition's (New Relic). `lapilli verdict --newrelic` ties a New
+  Relic incident to the condition it reads by this ID and the priority
+  (`critical`; `warning` or `high` for the warning term): with `--firings`,
+  one of a condition replayed is left out and one of a condition not
+  replayed is judged as that condition's rule; with `--check-replay
+  --check-firings`, it is set beside the replay. The incident's facet values
+  aren't among `NrAiIncident`'s documented attributes, so a replayed firing
+  and a recorded one are alike when they agree on the labels both have. In
+  `lapilli serve` the ID ties nothing yet, for either tool.
 - **Keys.** Read from files and given to `curl` on stdin, so `ps` doesn't
   show them, and never printed. Datadog takes an API key and an
   application key (`DATADOG_API_KEY_FILE`, `DATADOG_APP_KEY_FILE`), or a

@@ -1,0 +1,4 @@
+alerts:
+  shop:
+    for: 1m
+    errors: 1

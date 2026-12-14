@@ -94,13 +94,13 @@ data:
 {{- fail (printf "serve.jobsAPI.copy.jobs: %s: sinceDays is 1 to 180" $j.name) }}
 {{- end }}
 {{- range $k, $v := ($j.env | default dict) }}
-{{- if or (hasPrefix "LAPILLI_" $k) (hasSuffix "_TOKEN_FILE" $k) (eq $k "TMPDIR") }}
-{{- fail (printf "serve.jobsAPI.copy.jobs: %s: env %s is set by the chart (the tokens' files go in tokenFiles)" $j.name $k) }}
+{{- if or (hasPrefix "LAPILLI_" $k) (hasSuffix "_FILE" $k) (eq $k "TMPDIR") }}
+{{- fail (printf "serve.jobsAPI.copy.jobs: %s: env %s is set by the chart (the tokens' and passwords' files go in tokenFiles)" $j.name $k) }}
 {{- end }}
 {{- end }}
 {{- range $k, $v := ($j.tokenFiles | default dict) }}
-{{- if or (not (regexMatch "^[A-Z][A-Z0-9_]*_TOKEN_FILE$" $k)) (hasPrefix "LAPILLI_" $k) (not $v.name) }}
-{{- fail (printf "serve.jobsAPI.copy.jobs: %s: tokenFiles %s: name the recipe's own variable (PAGERDUTY_TOKEN_FILE), with the Secret's name and key" $j.name $k) }}
+{{- if or (not (regexMatch "^[A-Z][A-Z0-9_]*_(TOKEN|PASSWORD)_FILE$" $k)) (hasPrefix "LAPILLI_" $k) (not $v.name) }}
+{{- fail (printf "serve.jobsAPI.copy.jobs: %s: tokenFiles %s: name the recipe's own variable (PAGERDUTY_TOKEN_FILE, SERVICENOW_PASSWORD_FILE), with the Secret's name and key" $j.name $k) }}
 {{- end }}
 {{- end }}
 ---

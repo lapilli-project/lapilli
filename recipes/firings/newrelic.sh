@@ -201,7 +201,10 @@ while :; do
     say "more than $max pages; stopping, writing nothing (raise MAX_PAGES, or shorten the period)"
     exit 1
   fi
-  nrql="SELECT * FROM NrAiIncident WHERE event IN ('open', 'close') SINCE $from UNTIL $now ORDER BY timestamp ASC LIMIT 1000"
+  # NrAiIncident's attribute reference writes event as Open and Close, and
+  # its other pages as open and close; NRQL compares strings with regard to
+  # case, so both are asked.
+  nrql="SELECT * FROM NrAiIncident WHERE event IN ('open', 'close', 'Open', 'Close') SINCE $from UNTIL $now ORDER BY timestamp ASC LIMIT 1000"
   jq -nc --arg q "{ actor { account(id: $NEW_RELIC_ACCOUNT_ID) { nrql(query: \"$nrql\") { results } } } }" '{query: $q}' >"$body"
   fetch
   # NerdGraph can answer 200 and say what went wrong.

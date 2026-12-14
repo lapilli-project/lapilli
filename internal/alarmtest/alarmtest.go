@@ -1,4 +1,5 @@
-// Package alarmtest has stand-ins for the four clouds' alarm APIs, for
+// Package alarmtest has stand-ins for the four clouds' alarm APIs, and
+// for New Relic's NerdGraph (NewRelic), for
 // tests only (docs/design/alarms.md): no cloud's alarms can be run
 // locally, so each answers as its documents say it does. CloudWatch as
 // botocore's cloudwatch model (2010-08-01) has it, in its JSON 1.0
