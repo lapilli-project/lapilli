@@ -2,22 +2,6 @@
 
 ## [Unreleased]
 
-### Fixed
-
-- A Grafana math rule's firing on NaN was counted as having gone well past
-  its bound, in what a rule's firings with no record were (0.76.0).
-- Of a PromQL condition with a value under `or` inside an `and`
-  (`(x > 1 or up) and z > 2`), firings the value held were counted as having
-  gone well past the bound beside it, in what a rule's firings with no record
-  were (0.70.0).
-- A pull request backtest in a Jenkins multibranch job that gave no target
-  compared Jenkins' merge with its first parent, which there is the pull
-  request's own head: the comment showed what the target branch had changed,
-  not the pull request (since 0.32.0, the first recipes). The recipes read
-  `CHANGE_ID` and `CHANGE_TARGET`, and compare from where the pull request
-  parted from its target. A job's own `TARGET` or `TARGET_BRANCH` still
-  wins.
-
 ### Added
 
 - `lapilli verdict` replays a Grafana rule whose condition reads an
@@ -70,6 +54,22 @@
   Both CIs' default audiences are refused. A claim's name may hold a `/`.
   On CircleCI the recipes don't send a `LAPILLI_ID_TOKEN` whose audience
   is a UUID alone, its default.
+
+### Fixed
+
+- A Grafana math rule's firing on NaN was counted as having gone well past
+  its bound, in what a rule's firings with no record were (0.76.0).
+- Of a PromQL condition with a value under `or` inside an `and`
+  (`(x > 1 or up) and z > 2`), firings the value held were counted as having
+  gone well past the bound beside it, in what a rule's firings with no record
+  were (0.70.0).
+- A pull request backtest in a Jenkins multibranch job that gave no target
+  compared Jenkins' merge with its first parent, which there is the pull
+  request's own head: the comment showed what the target branch had changed,
+  not the pull request (since 0.32.0, the first recipes). The recipes read
+  `CHANGE_ID` and `CHANGE_TARGET`, and compare from where the pull request
+  parted from its target. A job's own `TARGET` or `TARGET_BRANCH` still
+  wins.
 
 ### Changed
 
