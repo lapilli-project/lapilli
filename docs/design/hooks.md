@@ -1,6 +1,6 @@
 # Backtests no CI job starts: a pull request watched, a webhook that wakes the watch, and a chat command weighed
 
-Status: proposed. Under [GOVERNANCE.md](../../GOVERNANCE.md) this adds a
+Status: accepted (2026-12-14). Under [GOVERNANCE.md](../../GOVERNANCE.md) this adds a
 recipe that holds a code host's credentials beside `lapilli serve` and
 acts on every pull request of the repositories it is given, and, in a
 later step, a command with a port that takes input from outside (a code
@@ -12,7 +12,7 @@ is), [recipes/backtest](../../recipes/backtest) (whose host scripts write
 the comment and the status, and still do), and
 [changes.md](changes.md) (a recipe beside serve holds the repository's
 credentials, never serve). Its questions are at the end, each with a
-proposed answer.
+proposed answer and what was decided.
 
 What it says of GitHub, GitLab, Gitea, Forgejo, Bitbucket Cloud, Azure
 DevOps, Slack, Mattermost and Microsoft Teams was read from their public
@@ -1131,39 +1131,54 @@ them more.
 
 ## Questions for the maintainer
 
+All ten were decided on 2026-12-14, by the maintainer, as proposed: the
+note is accepted as written.
+
 1. **Listing first, the webhook later as a doorbell; or the webhook
    first?** Proposed: listing first. It needs no port on the internet,
    misses nothing a failed delivery would, and believes nothing of an
    event; the doorbell then only makes it sooner.
+   **Decided on 2026-12-14, by the maintainer: listing first; the
+   webhook later, as a doorbell.**
 2. **The watch as a recipe (sh, the user's recipes image) or a `lapilli`
    command (Go, Lapilli's image)?** Proposed: a recipe, so that the
    comment and the status come from `lib.sh` as they do in CI, and the
    `lapilli` binary holds no code host's key, as changes.md keeps it.
+   **Decided on 2026-12-14, by the maintainer: a recipe.**
 3. **Forks.** Proposed: never, as decided for serve's port on
    2026-11-18.
+   **Decided on 2026-12-14, by the maintainer: never.**
 4. **A GitHub App's key in a file.** Proposed: yes, in step 1, with the
    App's permissions and installation kept narrow and the docs saying
    what a stolen key reaches; a signer in a key vault later, if asked
    for.
+   **Decided on 2026-12-14, by the maintainer: a file, in step 1.**
 5. **Settings from a file in the repository**, read from the commit the
    pull request goes into (never its head), so that a repository opts in
    and sets its own `PATHS`? Proposed: not in step 1. The configuration
    names each repository by its id, as a trust entry does; a file from
    the target is a later question, as it widens who sets a gate from the
    operator to whoever may merge to the default branch.
+   **Decided on 2026-12-14, by the maintainer: not in step 1.**
 6. **One serve entry for a watch** (3 waiting, 30 an hour, for all its
    repositories)? Proposed: yes, for step 1, with `hourly` raised or a
    watch an entry where more is needed; step 5 only if that proves
    narrow.
+   **Decided on 2026-12-14, by the maintainer: yes, one entry for a
+   watch in step 1.**
 7. **Rules rendered from a chart or Terraform** (`RENDER`). Proposed: not
    in the watch, ever, as it would run what a commit holds beside a key
    for every repository it watches; such a repository keeps the CI
    recipe.
+   **Decided on 2026-12-14, by the maintainer: never in the watch.**
 8. **The chat command.** Proposed: not built, for the reasons above;
    chat tools' agents use MCP, and alerts' links lead to serve's pages.
+   **Decided on 2026-12-14, by the maintainer: not built.**
 9. **Names.** Proposed: `recipes/watch` and `serve.backtest.watch` for
    the recipe, `lapilli hooks` for the doorbell. ("Watch" is not
    Kubernetes' watch; another name if it reads so.)
+   **Decided on 2026-12-14, by the maintainer: `recipes/watch`,
+   `serve.backtest.watch` and `lapilli hooks`.**
 10. **Asking for a backtest again.** A CI job has its run's button; the
     watch has none, and a comment or a label it read to ask would be
     input from whoever may write one. Proposed: a new push asks again
@@ -1171,6 +1186,8 @@ them more.
     a run that judged nothing (above, `RETRIES`); a button on serve's Run
     history for a signed-in editor is a later question, as it would make
     serve tell the watch something.
+    **Decided on 2026-12-14, by the maintainer: a new push; `RETRIES`
+    only for runs that judged nothing.**
 
 ## Sources
 
