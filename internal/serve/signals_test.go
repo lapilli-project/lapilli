@@ -981,25 +981,36 @@ func TestSignalsSettingsYAML(t *testing.T) {
 // others': each signal is asked each round, the slow one alone missed,
 // from the round it first hangs, first in turn.
 func TestSlowSignalStarvesNone(t *testing.T) {
-	// Beside the others: what it waits on is the hung signal's share, and
-	// the probe it holds to it answers at once.
 	parallel(t)
 	ctx := context.Background()
 	h := shopHistory()
-	s := signalServer(t, h, func(c *Config) { c.Timeout = 2 * time.Second })
-	// The shares are counted on a clock that moves only as the hung signal
-	// runs out its own: how fast the machine answers the probe, which a
-	// share's 5% can't hold, isn't in them. The hung read's context still
-	// ends by the real time, of the share it was given (told to the half
-	// second: the shares here are whole seconds of the clock's).
+	s := signalServer(t, h, nil)
+	// Nothing here goes by the real time. The shares are counted on a
+	// clock that moves only as the hung signal runs out its own, and its
+	// ask ends when the stand-in says so. What the server's first reads
+	// took is forgotten: it orders the next round, and the hung signal
+	// would be asked after the probe, with all that is left, on a machine
+	// that happened to read it the slower.
 	var mu sync.Mutex
 	clock := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	s.turns.clock = func() time.Time { mu.Lock(); defer mu.Unlock(); return clock }
+	type endKey struct{}
+	s.turns = turns{
+		clock: func() time.Time { mu.Lock(); defer mu.Unlock(); return clock },
+		within: func(parent context.Context, share time.Duration) (context.Context, context.CancelFunc) {
+			c, cancel := context.WithCancel(parent)
+			return context.WithValue(c, endKey{}, func() {
+				mu.Lock()
+				clock = clock.Add(share)
+				mu.Unlock()
+				cancel()
+			}), cancel
+		},
+	}
+	hung := 0
 	s.h = &slowly{sigHistory: h, slow: map[string]time.Duration{"http_requests_total > 1e9": 0},
-		ranOut: func(share time.Duration) {
-			mu.Lock()
-			clock = clock.Add(share.Round(500 * time.Millisecond))
-			mu.Unlock()
+		asked: func(ctx context.Context) {
+			hung++
+			ctx.Value(endKey{}).(func())()
 		}}
 	for k := 1; k <= 3; k++ {
 		h.mu.Lock()
@@ -1010,6 +1021,9 @@ func TestSlowSignalStarvesNone(t *testing.T) {
 		h.mu.Lock()
 		probeRead := slices.Contains(h.asked, "probe_success == 0")
 		h.mu.Unlock()
+		if hung != k {
+			t.Errorf("round %d: the slow signal was asked %d times in all", k, hung)
+		}
 		rows, _ := s.l.SignalRows(ctx)
 		for _, r := range rows {
 			if r.Name == "probe" && (!probeRead || !r.Missed.IsZero()) {
@@ -1325,25 +1339,22 @@ func TestSignalsMatchChangeJudgedOnce(t *testing.T) {
 type slowly struct {
 	*sigHistory
 	slow map[string]time.Duration
-	// ranOut, if set, is told the share a read that never answers had, as
-	// its context ends.
-	ranOut func(share time.Duration)
+	// asked, if set, is told of a read that never answers, with its
+	// context, which it may end.
+	asked func(ctx context.Context)
 }
 
 func (h *slowly) QueryRange(ctx context.Context, expr string, start, end time.Time, step time.Duration) ([]prom.Series, error) {
 	if d, ok := h.slow[expr]; ok {
 		var after <-chan time.Time
-		dl, _ := ctx.Deadline()
-		share := time.Until(dl)
 		if d > 0 {
 			after = time.After(d)
+		} else if h.asked != nil {
+			h.asked(ctx)
 		}
 		select {
 		case <-after:
 		case <-ctx.Done():
-			if d == 0 && h.ranOut != nil {
-				h.ranOut(share)
-			}
 			return nil, ctx.Err()
 		}
 	}
