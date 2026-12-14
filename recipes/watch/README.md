@@ -262,15 +262,17 @@ pack takes some hundred bytes an object. Each process of a fetch is held to
 `MAX_FETCH_MEMORY` of virtual memory with `ulimit -v`, which `dash`, BusyBox
 `ash` and `bash` take on Linux (macOS takes none). The watch tries the bound
 at its start, and says so when the shell takes none or takes one that bounds
-nothing; a file's bound (`MAX_CLONE_BYTES`) holds either way. Set the container's memory limit above it. And whatever stops the
-watch while it fetches, the container running out of memory among them, the
-head it was fetching is left when the watch starts again, as one that
-doesn't fit, so that it can't stop the watch twice. The clone's repacking
-(`git gc`) is held to the same bounds, on one thread; a watch stopped while it
-repacked removes the clone when it starts, and fetches it again, and no head
-is left for it. A head that doesn't fit
-while a run of its repository reads the clone is fetched again once none is
-busy.
+nothing; a file's bound (`MAX_CLONE_BYTES`) holds either way. Set the
+container's memory limit above it.
+
+Where the watch is killed while it fetches, the container running out of
+memory among the causes, the head it was fetching is left when the watch
+starts again, as one that doesn't fit, so that it can't stop the watch twice.
+A stop it is asked for (`TERM`) ends the fetch and leaves no such mark. The
+clone's repacking (`git gc`) is held to the same bounds, on one thread; a
+watch killed while it repacked removes the clone when it starts, and fetches
+it again, and no head is left for it. A head that doesn't fit while a run of
+its repository reads the clone is fetched again once none is busy.
 
 The bound is each repository's: give the volume (`tmpSizeLimit`) room for
 `MAX_CLONE_BYTES` times the repositories, and as much again for one being

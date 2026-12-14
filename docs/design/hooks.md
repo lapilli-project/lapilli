@@ -1197,7 +1197,8 @@ An attacker's review of steps 1 and 2 changed these:
   work directory: one found named at start is left, so that a head that gets
   the watch killed does so once. `git gc` is bounded the same way and has a
   mark of its own: found at start, the clone, a cache, is removed, and no
-  head is blamed. A head that doesn't fit while a run reads
+  head is blamed. A stop asked for while a fetch runs (the fetch is waited
+  for in the background) clears the head's mark: a rollout parks no head. A head that doesn't fit while a run reads
   the clone waits for that run, not for `POLL`.
 - Of a list page the fields the watch reads are kept, not the answer, and a
   round reads `MAX_PAGES` pages at most; past them the list isn't complete.

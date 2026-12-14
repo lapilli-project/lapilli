@@ -777,7 +777,9 @@ git_in() {
   authority=${authority%%/*}
   # shellcheck disable=SC2016 # the helper's own shell reads these
   helper='!f() { test "$1" = get || exit 0; printf "username=%s\npassword=%s\n" "$WATCH_GIT_USER" "$(cat "$WATCH_GIT_TOKEN_FILE")"; }; f'
-  env HOME="$work/home" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0 GIT_CONFIG_COUNT=0 \
+  # git_exec=exec, in a subshell, makes the subshell git itself, so that
+  # ending it ends git.
+  ${git_exec:-} env HOME="$work/home" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0 GIT_CONFIG_COUNT=0 \
     WATCH_GIT_USER="$git_user" WATCH_GIT_TOKEN_FILE="$token_file" \
     git -C "$g" -c credential.helper= -c "credential.$scheme://$authority.helper=$helper" \
     -c protocol.allow=never -c "protocol.$scheme.allow=always" -c http.followRedirects=false \
@@ -808,7 +810,22 @@ repack() {
   find "$2" -type f -name 'tmp_*' -exec rm -f {} + 2>/dev/null || :
   rm -f "$1/repacking"
 }
+# stoppable PID MARK: waits for PID; a stop asked meanwhile (the trap's)
+# removes MARK, as what a stop cuts short is no head's fault, and ends PID.
+# Gives PID's status.
+stoppable() {
+  while :; do
+    s=0
+    wait "$1" || s=$?
+    kill -0 "$1" 2>/dev/null || return "$s"
+    if [ -n "$stopping" ]; then
+      rm -f "$2"
+      kill -TERM "$1" 2>/dev/null || :
+    fi
+  done
+}
 fetch() {
+  [ -z "${stopping:-}" ] || return 1
   e=$work/e$1
   clone=$e/repo.git
   url=$(clone_url "$1")
@@ -843,13 +860,13 @@ fetch() {
       # The head is named while it is fetched: a watch killed meanwhile, as a
       # container out of memory is, finds the name when it starts. The
       # shell's own word on a signal goes where git's errors do.
+      # In the background, so that a stop is heard while it runs.
       printf '%s %s %s\n' "$2" "$3" "$4" >"$e/fetching"
-      if {
-        (ulimit -f "$blocks" && { [ -z "$memory_bound" ] || ulimit -v "$memory_bound"; } &&
-          git_in "$clone" -c pack.threads=1 -c core.packedGitWindowSize=32m -c core.packedGitLimit=256m \
+      (ulimit -f "$blocks" && { [ -z "$memory_bound" ] || ulimit -v "$memory_bound"; } &&
+        git_exec=exec && git_in "$clone" -c pack.threads=1 -c core.packedGitWindowSize=32m -c core.packedGitLimit=256m \
             -c fetch.unpackLimit=1 -c transfer.unpackLimit=1 fetch --quiet --no-tags \
-          --no-recurse-submodules "$url" "+$spec:refs/watch/head" "+refs/heads/$4:$bref" >/dev/null)
-      } 2>"$work/git.log"; then
+          --no-recurse-submodules "$url" "+$spec:refs/watch/head" "+refs/heads/$4:$bref" >/dev/null) 2>"$work/git.log" &
+      if stoppable "$!" "$e/fetching"; then
         rc=0
       elif [ -n "$(find "$clone" -type f -name 'tmp_*' -size +"$((blocks * block - 1))"c 2>/dev/null)" ] ||
         grep -q -i -e 'file too large' -e 'size limit exceeded' -e 'died of signal 25' \
@@ -872,6 +889,7 @@ fetch() {
     fi
     old=
   done
+  [ -z "$stopping" ] || return 1
   if [ "$rc" != 0 ]; then
     say "repository $rid: pull request $2: the fetch failed: $(sed "s|refs/[^ '\"]*|refs/...|g" "$work/git.log" | shown /dev/stdin)"
     return 1
@@ -924,6 +942,8 @@ start() {
   fi
   got=0
   fetch "$1" "$2" "$3" "$4" "$6" || got=$?
+  # Cut short by a stop: the head's state is left as it was.
+  [ -z "$stopping" ] || return 0
   if [ "$got" = 2 ]; then
     # Kept with this head's state, the bounds it didn't fit in.
     put_state "$f" big "$tries" "$max_clone:$max_memory"
@@ -1041,7 +1061,8 @@ reap() {
 # fill: starts runs while there is room, a repository at a time, the oldest
 # updated of each first.
 fill() {
-  while ! paused; do
+  # None after a stop: a head whose start it cut short is still to run.
+  while [ -z "$stopping" ] && ! paused; do
     n=0
     for r in $running; do n=$((n + 1)); done
     [ "$n" -lt "$parallel" ] || return 0

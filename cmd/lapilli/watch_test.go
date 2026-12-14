@@ -1140,7 +1140,8 @@ func TestWatchBranchNameUnderAnother(t *testing.T) {
 // gitShim puts a git before the real one that notes each fetch and gc, its
 // bounds on memory and on a file, and its arguments, and, while the file
 // kill (a fetch) or kill-gc is there, kills the process whose id is in pid as
-// it starts.
+// it starts; while kill-stop is, a fetch stops it as a pod is stopped: TERM,
+// and KILL once its grace is past.
 func gitShim(t *testing.T, w *watchSetup) (log, kill, pid string) {
 	t.Helper()
 	real, err := exec.LookPath("git")
@@ -1153,7 +1154,8 @@ func gitShim(t *testing.T, w *watchSetup) (log, kill, pid string) {
 		return "if [ -e '" + file + "' ]; then rm '" + file + "'; while [ ! -s '" + pid + "' ]; do sleep 0.05; done; kill -9 \"$(cat '" + pid + "')\"; exit 1; fi"
 	}
 	note := "printf '%s\\n' \"$(ulimit -v) $(ulimit -f) $*\" >>'" + log + "'"
-	os.WriteFile(filepath.Join(dir, "git"), []byte("#!/bin/sh\ncase \" $* \" in\n*' fetch '*) "+note+"; "+die(kill)+" ;;\n"+
+	os.WriteFile(filepath.Join(dir, "git"), []byte("#!/bin/sh\ncase \" $* \" in\n*' fetch '*) "+note+"; "+die(kill)+"; "+
+		"if [ -e '"+kill+"-stop' ]; then rm '"+kill+"-stop'; while [ ! -s '"+pid+"' ]; do sleep 0.05; done; p=\"$(cat '"+pid+"')\"; kill -TERM \"$p\"; sleep 10; kill -9 \"$p\"; exit 1; fi ;;\n"+
 		"*' gc '*) "+note+"; "+die(kill+"-gc")+" ;;\nesac\nexec '"+real+"' \"$@\"\n"), 0o700)
 	for i, kv := range w.env {
 		if p, ok := strings.CutPrefix(kv, "PATH="); ok {
@@ -1528,5 +1530,21 @@ func TestWatchMemoryBoundWithoutEffect(t *testing.T) {
 	if err != nil || posts != 1 || strings.Count(string(out), "ulimit -v takes no effect") != 1 {
 		b, _ := os.ReadFile(log)
 		t.Errorf("%v: serve was sent %d\n%s\n%.300s", err, posts, out, b)
+	}
+}
+
+// A watch stopped while it fetches, as a pod is at a rollout, clears the
+// fetch's mark: the head fits, and is fetched when it starts again.
+func TestWatchStoppedWhileFetching(t *testing.T) {
+	parallel(t)
+	w := newWatchSetup(t)
+	_, kill, pidFile := gitShim(t, w)
+	os.WriteFile(kill+"-stop", nil, 0o600)
+	cmd, wait := w.start("github.sh")
+	os.WriteFile(pidFile, []byte(strconv.Itoa(cmd.Process.Pid)), 0o600)
+	stopped, err := wait()
+	out := w.run()
+	if posts, _, _ := w.srv.counts(); err != nil || posts != 1 || strings.Contains(out, "stopped while fetching") {
+		t.Errorf("%v: serve was sent %d\n%s\n%s", err, posts, stopped, out)
 	}
 }
