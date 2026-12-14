@@ -42,6 +42,27 @@ func TestBacktestRecipeRenderEnvironment(t *testing.T) {
 			t.Errorf("%v: %v, RENDER was given\n%s\nwant\n%s\n%s", c.env, err, b, want, out)
 		}
 	}
+	// Helm's own directories, where XDG's variables put them, for what an
+	// earlier "helm repo add" or "helm registry login" kept; not XDG's
+	// directories, which hold other tools' credentials. What the job names
+	// for helm itself wins.
+	helm := `printf '%s\n' "$HELM_CONFIG_HOME|$HELM_CACHE_HOME|$HELM_DATA_HOME|$HELM_REGISTRY_CONFIG|$HELM_REPOSITORY_CONFIG|$XDG_CONFIG_HOME$XDG_CACHE_HOME$XDG_DATA_HOME" >>` + seen + `; cat chart/out.yaml`
+	for _, c := range []struct {
+		env  []string
+		want string
+	}{
+		{[]string{"XDG_CONFIG_HOME=/x/config", "XDG_CACHE_HOME=/x/cache", "XDG_DATA_HOME=/x/data", "HELM_REGISTRY_CONFIG=/r.json", "HELM_REPOSITORY_CONFIG=/repos.yaml",
+			"HELM_CONFIG_HOME=", "HELM_CACHE_HOME=", "HELM_DATA_HOME="}, "/x/config/helm|/x/cache/helm|/x/data/helm|/r.json|/repos.yaml|"},
+		{[]string{"XDG_CONFIG_HOME=/x/config", "HELM_CONFIG_HOME=/h", "HELM_CACHE_HOME=/c", "HELM_DATA_HOME=/d", "HELM_REGISTRY_CONFIG=", "HELM_REPOSITORY_CONFIG="}, "/h|/c|/d|||"},
+	} {
+		os.Remove(seen)
+		rr := newRecipeRun(t, backtestHosts[0], repo)
+		out, err := rr.run(append([]string{"FAIL_ON_ERROR=true", "RENDER=" + helm}, c.env...), "--prometheus", prom.URL)
+		b, _ := os.ReadFile(seen)
+		if want := strings.Repeat(c.want+"\n", 2); string(b) != want {
+			t.Errorf("%v: %v, RENDER was given\n%s\nwant\n%s\n%s", c.env, err, b, want, out)
+		}
+	}
 	rr := newRecipeRun(t, backtestHosts[0], repo)
 	if out, err := rr.run([]string{"RENDER=true", "RENDER_ENV=A=b"}); err == nil || !strings.Contains(out, "RENDER_ENV: want the names") {
 		t.Errorf("%v\n%s", err, out)

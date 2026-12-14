@@ -997,13 +997,25 @@ templates, a Kustomize plugin) with the job's rights. Each commit's run has
 a `HOME` of its own, the base's first, and of the job's environment only
 `PATH`, `TMPDIR`, the locale (`LANG`, `LC_ALL`, `LC_CTYPE`, `TZ`), the
 proxy and CA settings (`HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY`,
-`ALL_PROXY`, `SSL_CERT_FILE`, `SSL_CERT_DIR`) and Helm's cache, data and
-plugin directories (`HELM_CACHE_HOME`, `HELM_DATA_HOME`, `HELM_PLUGINS`):
-not the job's registry or cloud credentials (`DOCKER_CONFIG`, `KUBECONFIG`,
-`AWS_*`, `GOOGLE_APPLICATION_CREDENTIALS`), nor any other variable. A
-command that needs one, such as a private chart registry's login or a
-version manager's directory, names it in `RENDER_ENV`, space-separated, in
-the step's or job's `env:`:
+`ALL_PROXY`, `SSL_CERT_FILE`, `SSL_CERT_DIR`) and Helm's own directories
+and files (`HELM_CONFIG_HOME`, `HELM_CACHE_HOME`, `HELM_DATA_HOME`,
+`HELM_PLUGINS`, `HELM_REPOSITORY_CONFIG`, `HELM_REPOSITORY_CACHE`,
+`HELM_REGISTRY_CONFIG`; where the job sets `XDG_CONFIG_HOME`,
+`XDG_CACHE_HOME` or `XDG_DATA_HOME` instead, the `helm` directory in each).
+So what an earlier step's `helm repo add` or `helm registry login` kept
+there is still found, and a render that runs code can read it. Kept under
+the job's `HOME` alone (no `XDG_CONFIG_HOME`), it isn't, as each commit's
+run has a `HOME` of its own: add the repository in `render-prepare`, or name
+`HELM_CONFIG_HOME` in the job's `env:`.
+
+Nothing else is given: not the job's registry or cloud credentials
+(`DOCKER_CONFIG`, `KUBECONFIG`, `AWS_*`,
+`GOOGLE_APPLICATION_CREDENTIALS`), nor any other variable. A command that
+needs one names it in `RENDER_ENV`, space-separated, in the step's or job's
+`env:`: a registry helm logs in to through Docker's configuration
+(`DOCKER_CONFIG`), a cloud's registry helper (`AWS_PROFILE`,
+`GOOGLE_APPLICATION_CREDENTIALS`, ...), a repository's password the command
+passes itself, Kustomize's plugin home or a version manager's directory:
 
 ```yaml
         env:

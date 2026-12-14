@@ -765,8 +765,8 @@ lapilli verdict --rules-history history --rules-select grafana_alert=1 --prometh
 ```
 
 `RENDER` and `RENDER_PREPARE` are given only `PATH`, a `HOME` of their own,
-`TMPDIR`, the locale, proxy and CA settings and Helm's cache, data and
-plugin directories of the environment: name what else a render needs, such as
+`TMPDIR`, the locale, proxy and CA settings and Helm's own directories and
+files of the environment: name what else a render needs, such as
 a private chart registry's login, in `RENDER_ENV`, space-separated.
 
 `RENDER_PREPARE` gives each commit what it lacks, such as dependencies older

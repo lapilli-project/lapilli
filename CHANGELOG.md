@@ -266,11 +266,11 @@
 - **The changes recipe's `RENDER` was given the job's registry and cloud
   credentials** (affected: 0.76.1). `RENDER` and `RENDER_PREPARE` had the
   recipe's tokens and git's settings taken out of their environment and
-  kept the rest: `DOCKER_CONFIG`, `HELM_REGISTRY_CONFIG`, `KUBECONFIG`,
+  kept the rest: `DOCKER_CONFIG`, `KUBECONFIG`,
   `AWS_*`, `GOOGLE_APPLICATION_CREDENTIALS` and whatever else the job held.
   Their environment now holds only `PATH`, a `HOME` of its own, `TMPDIR`,
-  the locale, proxy and CA settings and Helm's cache, data and plugin
-  directories. If a render needs another variable, such as a private
+  the locale, proxy and CA settings and Helm's own directories and files
+  (what `helm repo add` and `helm registry login` kept). If a render needs another variable, such as a private
   chart registry's login, name it in `RENDER_ENV`, which refuses the names
   the recipe's and the CI's tokens are kept in.
 - **A Grafana math rule comparing many values took memory growing with the
@@ -303,11 +303,11 @@
   0.32.0 through 0.76.1, `recipes/versions/git.sh` 0.21.0 through 0.76.1).
   `RENDER` and `RENDER_PREPARE`, which run what the pull request or the
   repository holds, had the variables CIs keep tokens in (the history's:
-  `TOKEN_FILE`) taken out of their environment and kept the rest: `DOCKER_CONFIG`, `HELM_REGISTRY_CONFIG`, `KUBECONFIG`, `AWS_*`,
+  `TOKEN_FILE`) taken out of their environment and kept the rest: `DOCKER_CONFIG`, `KUBECONFIG`, `AWS_*`,
   `GOOGLE_APPLICATION_CREDENTIALS` and whatever else the job held. They are
   now given only `PATH`, a `HOME` of their own, `TMPDIR`, the locale, proxy
-  and CA settings and Helm's cache, data and plugin directories, as the
-  changes recipe's are. **A render that needs another variable now has to
+  and CA settings and Helm's own directories and files (what `helm repo add`
+  and `helm registry login` kept), as the changes recipe's are. **A render that needs another variable now has to
   name it in `RENDER_ENV`**, such as a private chart registry's login; the
   recipe's and the CI's tokens are not given even so. The chart's rules
   history sets no other variable for its render, so it needs none.

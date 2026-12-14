@@ -92,8 +92,8 @@
 #                    dependencies. Both run with REPO the clone's full path,
 #                    a HOME of each commit's own and, of the job's
 #                    environment, PATH, TMPDIR, the locale, proxy and CA
-#                    settings and Helm's cache, data and plugin directories
-#                    alone
+#                    settings and Helm's own directories and files (what
+#                    "helm repo add" and "helm registry login" kept) alone
 #   RENDER_ENV       names of more environment variables RENDER and
 #                    RENDER_PREPARE are given, space-separated, such as a
 #                    private chart registry's login; never the recipe's or
@@ -418,7 +418,7 @@ say() { printf '%s: %s\n' "${recipe:-lib.sh}" "$(printf '%s' "$*" | tr '\n\t' ' 
 # recipes/changes/lib.sh and recipes/versions/git.sh, which a test holds equal.
 # What a command of the repository's is given of the job's environment:
 # these, and what RENDER_ENV names, but for what RENDER_NEVER names.
-RENDER_KEEPS="PATH TMPDIR LANG LC_ALL LC_CTYPE TZ HTTP_PROXY HTTPS_PROXY NO_PROXY ALL_PROXY http_proxy https_proxy no_proxy all_proxy SSL_CERT_FILE SSL_CERT_DIR HELM_CACHE_HOME HELM_DATA_HOME HELM_PLUGINS"
+RENDER_KEEPS="PATH TMPDIR LANG LC_ALL LC_CTYPE TZ HTTP_PROXY HTTPS_PROXY NO_PROXY ALL_PROXY http_proxy https_proxy no_proxy all_proxy SSL_CERT_FILE SSL_CERT_DIR HELM_CACHE_HOME HELM_DATA_HOME HELM_PLUGINS HELM_CONFIG_HOME HELM_REPOSITORY_CONFIG HELM_REPOSITORY_CACHE HELM_REGISTRY_CONFIG"
 # The names the recipes' and the CIs' tokens are kept in, GitHub Actions'
 # files a step writes to, and, on CodeBuild, the container's credentials,
 # which are the project's role: the backtest's and the changes recipe's
@@ -462,6 +462,13 @@ with_environment() {
     esac
     eval "[ -z \"\${$v+x}\" ] || set -- \"$v=\$$v\" \"\$@\""
   done
+  # Helm's own directories, where the job put them by XDG's variables, so
+  # that what "helm repo add" and "helm registry login" kept is still found
+  # under another HOME. Helm's alone: XDG's directories hold other tools'
+  # credentials too.
+  [ -n "${HELM_CONFIG_HOME:-}" ] || [ -z "${XDG_CONFIG_HOME:-}" ] || set -- "$@" HELM_CONFIG_HOME="$XDG_CONFIG_HOME/helm"
+  [ -n "${HELM_CACHE_HOME:-}" ] || [ -z "${XDG_CACHE_HOME:-}" ] || set -- "$@" HELM_CACHE_HOME="$XDG_CACHE_HOME/helm"
+  [ -n "${HELM_DATA_HOME:-}" ] || [ -z "${XDG_DATA_HOME:-}" ] || set -- "$@" HELM_DATA_HOME="$XDG_DATA_HOME/helm"
   env -i "$@" sh -c "$command_line"
 }
 # <<< the render environment
