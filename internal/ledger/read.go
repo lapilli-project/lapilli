@@ -479,11 +479,14 @@ func (l *Ledger) Firings(ctx context.Context, q FiringQuery) ([]Firing, error) {
 	return l.readFirings(ctx, rows)
 }
 
+// selectFirings is what a statement read with readFirings selects, and from
+// where: a WHERE follows.
+const selectFirings = `SELECT f.id, r.name, s.id, s.labels, f.start_at, f.end_at, f.white, f.refired, f.excused, f.deploy, f.marked, s.signals, f.episode, f.person, f.unrelated
+	FROM firings f JOIN series s ON s.id = f.series_id JOIN rules r ON r.id = f.rule_id`
+
 // firingsQuery is the statement Firings sends for q, and its arguments.
 func firingsQuery(d dialect, q FiringQuery) (string, []any) {
-	sq := `SELECT f.id, r.name, s.id, s.labels, f.start_at, f.end_at, f.white, f.refired, f.excused, f.deploy, f.marked, s.signals, f.episode, f.person, f.unrelated
-		FROM firings f JOIN series s ON s.id = f.series_id JOIN rules r ON r.id = f.rule_id
-		WHERE f.start_at >= ? AND f.start_at < ?`
+	sq := selectFirings + ` WHERE f.start_at >= ? AND f.start_at < ?`
 	args := []any{q.From.Unix(), q.To.Unix()}
 	if q.Rule != "" {
 		sq += " AND f.rule_id = (SELECT id FROM rules WHERE name = ?)"

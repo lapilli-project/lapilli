@@ -3,7 +3,9 @@ package rules
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -237,5 +239,47 @@ func TestMonitorBound(t *testing.T) {
 	}
 	if r.Exactly() == got.Exactly() {
 		t.Error("a new number is the same rule")
+	}
+}
+
+// A plan that names one address over and over gives each of its monitors
+// each unknown attribute once, and what reading it allocates grows with its
+// size, not with its monitors times its changes.
+func TestMonitorUnknownRepeated(t *testing.T) {
+	plan := func(n int) string {
+		var keys []string
+		for _, k := range replayKeys {
+			keys = append(keys, strconv.Quote(k)+":true")
+		}
+		one := `{"mode":"managed","type":"datadog_monitor","address":"a"}`
+		change := `{"type":"datadog_monitor","address":"a","change":{"after_unknown":{` + strings.Join(keys, ",") + `}}}`
+		return `{"format_version":"1.2","planned_values":{"root_module":{"resources":[` + strings.Repeat(one+",", n-1) + one +
+			`]}},"resource_changes":[` + strings.Repeat(change+",", n-1) + change + `]}`
+	}
+	read := func(n int) (rs []Rule, allocated uint64) {
+		body := plan(n)
+		path := filepath.Join(t.TempDir(), "plan.json")
+		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		rs, _, _, err := ReadPicked(path, Picking{Monitors: true})
+		runtime.ReadMemStats(&after)
+		if err != nil || len(rs) != n {
+			t.Fatalf("%d monitors: %d rules, %v", n, len(rs), err)
+		}
+		return rs, after.TotalAlloc - before.TotalAlloc
+	}
+	_, small := read(200)
+	rs, large := read(800)
+	for _, k := range replayKeys {
+		if got := strings.Count(rs[0].Unsupported, "doesn't know its "+k+" until"); got != 1 {
+			t.Errorf("%s said %d times", k, got)
+		}
+	}
+	// Four times the input: about four times the memory, not sixteen.
+	if large > 8*small {
+		t.Errorf("allocated %d bytes for 200 monitors, %d for 800", small, large)
 	}
 }

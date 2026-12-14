@@ -50,6 +50,13 @@
 # first run of this script it was the one in 17 of 28 repeats and the other in
 # 11, in both versions), and the model, which is exact, takes the later.
 #
+# A third Alertmanager, apart from the comparison, sends a Slack receiver
+# whose text holds the link templates of recipes/links to the keeper, as a
+# Slack webhook's: afterwards lapilli serve replays the same rules, and each
+# link sent must open the firing it is about (docs/design/firinglinks.md).
+# Email's html, which Alertmanager renders with another engine, is not
+# checked here.
+#
 # Needs Docker, Go, curl and jq. Takes about nine minutes. Leaves everything
 # up when KEEP is set. PROMETHEUS_IMAGE, ALERTMANAGER_IMAGE (the newest)
 # and ALERTMANAGER_OLDEST_IMAGE run other images than the pinned ones.
@@ -73,7 +80,8 @@ p=lapilli-e2e-routing-$$
 tolerance=4s # a quarter of a group_interval: a flush off is 15s, the clocks and the delivery under 4
 
 work=$(mktemp -d)
-containers=(keeper am-new am-old prom)
+containers=(keeper am-new am-old am-links prom)
+served=
 logs() {
   docker ps -a --filter "name=$p-" --format '{{.Names}}: {{.Status}}' 2>&1 || true
   for c in "${containers[@]}"; do
@@ -84,6 +92,7 @@ logs() {
 cleanup() {
   local code=$?
   [ "$code" = 0 ] || logs
+  [ -z "$served" ] || kill "$served" 2>/dev/null || true
   if [ -n "${KEEP:-}" ]; then
     echo "kept: $work, containers $p-*"
     return
@@ -113,7 +122,13 @@ case $(docker info --format '{{.Architecture}}') in
   *) arch=amd64 ;;
 esac
 CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -o "$work/keeper" ./test/e2e/routing/keeper
-mkdir -p "$work/prom" "$work/am-new" "$work/am-old"
+mkdir -p "$work/prom" "$work/am-new" "$work/am-old" "$work/am-links/templates"
+
+# Where lapilli serve will answer, on the host, and the link templates set
+# to it.
+lapilli_port=$((20000 + $$ % 10000))
+lapilli_url=http://127.0.0.1:$lapilli_port
+sed "s|https://lapilli.example.com|$lapilli_url|" recipes/links/alertmanager.tmpl >"$work/am-links/templates/lapilli.tmpl"
 
 # The run's time. T0 is on 5s, two minutes from now, with room for the
 # containers to start and the first evaluations; the mute window starts on
@@ -239,6 +254,24 @@ YAML
 config new >"$work/am-new/alertmanager.yml"
 config old >"$work/am-old/alertmanager.yml"
 paging='^(pager|infra)$'
+cat >"$work/am-links/alertmanager.yml" <<YAML
+templates: [/etc/alertmanager/templates/*.tmpl]
+route:
+  receiver: links
+  group_by: [alertname]
+  group_wait: 1s
+  group_interval: 15s
+  repeat_interval: 1h
+receivers:
+  - name: links
+    slack_configs:
+      - api_url: http://$p-keeper:8080/links/slack/0
+        channel: '#alerts'
+        send_resolved: false
+        text: '{{ template "lapilli.slack" . }}'
+        actions:
+          - {type: button, text: 'Needed action?', url: '{{ template "lapilli.group" . }}'}
+YAML
 
 cat >"$work/prom/prometheus.yml" <<YAML
 global:
@@ -247,7 +280,7 @@ rule_files: [/etc/prometheus/rules.yaml]
 alerting:
   alertmanagers:
     - static_configs:
-        - targets: ['$p-am-new:9093', '$p-am-old:9093']
+        - targets: ['$p-am-new:9093', '$p-am-old:9093', '$p-am-links:9093']
 YAML
 
 docker network create "$p" >/dev/null
@@ -261,6 +294,10 @@ am() { # name, image
 }
 am am-new "$am_new"
 am am-old "$am_old"
+docker run -d --name "$p-am-links" --network "$p" \
+  -v "$work/am-links/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro" \
+  -v "$work/am-links/templates:/etc/alertmanager/templates:ro" "$am_new" \
+  --config.file=/etc/alertmanager/alertmanager.yml --cluster.listen-address= >/dev/null
 ku=http://$(docker port "$p-keeper" 8080/tcp | head -1)
 nu=http://$(docker port "$p-am-new" 9093/tcp | head -1)
 ou=http://$(docker port "$p-am-old" 9093/tcp | head -1)
@@ -327,6 +364,47 @@ check() { # instance, name, URL
 }
 check new "Alertmanager $(sed -n 1p <<<"${versions// /$'\n'}")" "$nu"
 check old "Alertmanager $(sed -n 2p <<<"${versions// /$'\n'}")" "$ou"
+
+# --- The links in the Slack messages -----------------------------------------
+
+"$work/lapilli" serve --rules "$work/rules.yaml" --prometheus "$pu" --incidents "$work/incidents.yaml" \
+  --ledger "$work/ledger" --listen "127.0.0.1:$lapilli_port" --step 1s --every 1m --settle 1m --backfill 1h \
+  >"$work/serve.log" 2>&1 &
+served=$!
+# Each alert's link, from the messages' text, and each notification's, from
+# its button: <URL|text> and a plain URL.
+jq -r '.[] | select(.instance == "links") | .body.attachments[] | .text // empty' "$work/keeper.json" |
+  grep -oE "$lapilli_url/firing\?[^|>[:space:]]+" | sort -u >"$work/links"
+jq -r '.[] | select(.instance == "links") | .body.attachments[].actions[]?.url' "$work/keeper.json" |
+  sort -u >"$work/group-links"
+links=$(wc -l <"$work/links" | tr -d ' ')
+state() { curl -sf "${1/\/firing?//api/v1/firing?}" | jq -r .state; }
+# Once the first run is recorded, the first link is found.
+if [ "$links" -gt 0 ]; then
+  until_true 180 sh -c "curl -sf '$(head -1 "$work/links" | sed 's|/firing?|/api/v1/firing?|')' | jq -e '.state == \"found\"'" || true
+fi
+notfound=0
+while IFS= read -r l; do
+  got=$(state "$l" || echo error)
+  [ "$got" = found ] || { echo "$got: $l"; notfound=$((notfound + 1)); }
+done <"$work/links"
+# Ten rules, one firing each: a link a firing, or more where a group held two.
+if [ "$links" -ge 10 ] && [ "$notfound" = 0 ]; then
+  ok "each of the $links links in Slack's messages opens its firing"
+else
+  failed "$notfound of $links links in Slack's messages didn't open their firing"
+  tail -20 "$work/serve.log"
+fi
+lost=0
+while IFS= read -r l; do
+  got=$(state "$l" || echo error)
+  case $got in found | several) ;; *) echo "$got: $l"; lost=$((lost + 1)) ;; esac
+done <"$work/group-links"
+if [ -s "$work/group-links" ] && [ "$lost" = 0 ]; then
+  ok "each notification's button finds its firings"
+else
+  failed "$lost of the notifications' buttons found no firing"
+fi
 
 if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
   {

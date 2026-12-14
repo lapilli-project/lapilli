@@ -19,6 +19,14 @@
   age goes on. No schema change
   ([design/longfirings.md](docs/design/longfirings.md)).
 
+- A link from a notification to its firing
+  ([docs/firing-links.md](docs/firing-links.md)): `GET /firing` finds it by
+  the alert's labels and start (or a time it was on, or a cloud alarm's
+  source), shows what Lapilli judged, and offers the verdicts there, on a
+  phone too; `GET /api/v1/firing` gives the same as JSON. Opening a link
+  writes nothing. [recipes/links](recipes/links/README.md) has the
+  templates for Alertmanager and Grafana and the lines for CloudWatch,
+  Azure Monitor, Google Cloud and OCI.
 - `lapilli verdict` replays a Grafana rule whose condition reads an
   Elasticsearch or OpenSearch data source, with `--grafana-searches N`
   ([Grafana rules on Elasticsearch and OpenSearch](docs/verdict.md#grafana-rules-on-elasticsearch-and-opensearch)).
@@ -79,6 +87,8 @@
   plain query form only, and no count metric. Checked against Datadog's
   documentation, not a real account. Without `--datadog`, monitors aren't read,
   as before ([docs/cloud-alarms.md](docs/cloud-alarms.md#datadogs-metric-monitors)).
+  An answer with two series whose tags come to the same labels, which can't be
+  told apart, fails the rule.
 - A Grafana rule can be swept over the whole grid of numbers and `for`s, as
   other rules are: `--sweep-grid` with `--sweep` or `--sweep-changed`,
   `sweep_grid` in a pull request backtest through serve and in MCP's
@@ -100,6 +110,14 @@
   numbers tried are spread over what is left.
 - A Grafana rule's sweep from serve's rule page or MCP takes 50 replays at
   most, and out of time shows the rows judged so far.
+
+### Changed
+
+- lapilli.dev's front page says one thing a part, in a third of the words: the
+  product's own screens, a diagram of how a firing catches an incident, and
+  icons from Lucide. It moves as it is scrolled: a screen of `lapilli serve`
+  stays in place while the steps pass it, and each icon draws itself. Nothing
+  moves for a visitor who asks for less motion.
 
 ### Fixed
 
@@ -126,6 +144,7 @@
   lines and in the request counts by API (since 0.76.1; they were counted
   nowhere), and its HTTP 429s are reported in a closing line of their own,
   which names `--newrelic-requests`.
+
 ### Changed
 
 - **A `--backtest-trust` entry with Buildkite's or CircleCI's issuer and no
@@ -151,6 +170,9 @@
   project's role. A command of the repository's that used one of them needs
   its own credential. This is defence in depth, not a boundary: what runs
   as the job's user can read a parent process's environment.
+- CI: the tests on Postgres run in four shards each (`test/shard.sh`), serve's
+  in three of them, each one of every three in name order: half of serve's
+  had come to 23 to 26 minutes, at go test's limit of 25.
 
 ## [0.76.1] - 2026-12-14
 
