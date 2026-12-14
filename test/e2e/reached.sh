@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Which of CI's end-to-end jobs a pull request's changes reach
-# (.github/workflows/ci.yml, changes): the changed paths on stdin, a line
+# Which of CI's end-to-end jobs, and whether its replaydiff job, a pull
+# request's changes reach (.github/workflows/ci.yml, changes): the changed paths on stdin, a line
 # each; on stdout, a line for each job, its id=true or id=false, as
 # $GITHUB_OUTPUT takes them. On a pull request, a job runs only when
 # reached; on main, on the schedule and when asked, every job runs,
@@ -28,11 +28,18 @@
 # test/shard.sh and test/fuzz.sh, test/parsediff, test/promqldiff,
 # recipes/backtest/marketplace, other
 # workflows); a path named nowhere here reaches every job.
+# replaydiff, which replays the public rule sets (test/rulesets) beside
+# promtool, is reached by itself and them, by every package of lapilli it
+# builds (internal/prom, internal/replay, internal/rules, internal/firing,
+# internal/scenario, internal/verdict, internal/routing, internal/content,
+# internal/incident, internal/graph, internal/sse and internal/egress: go
+# list -deps -test ./... in test/replaydiff), and by what reaches every job.
 # shellcheck disable=SC2086 # a list of jobs, split into its ids
 set -euo pipefail
 
 lapilli="e2e e2e-replicas e2e-serve-lb e2e-service e2e-postgres e2e-signin e2e-changes e2e-backtest e2e-loki e2e-elasticsearch e2e-rendered e2e-dashboard e2e-ratelimit"
-jobs="$lapilli e2e-compat e2e-kubernetes e2e-rollouts e2e-routing"
+e2es="$lapilli e2e-compat e2e-kubernetes e2e-rollouts e2e-routing"
+jobs="$e2es replaydiff"
 chart="e2e e2e-replicas e2e-serve-lb e2e-service e2e-rendered e2e-dashboard"
 image="e2e e2e-replicas e2e-serve-lb e2e-service"
 
@@ -49,18 +56,28 @@ while IFS= read -r f || [ -n "$f" ]; do
     *.md | docs/* | site/* | assets/* | .github/* | LICENSE | .gitignore) ;;
     # the Marketplace action's generator, run by Go's tests alone
     recipes/backtest/marketplace/*) ;;
+    # test/replaydiff, a module of its own, and the rule sets it replays
+    test/replaydiff/* | test/rulesets/*) to replaydiff ;;
     # test/parsediff and test/promqldiff, modules of their own, run by their own jobs
     *_test.go | */testdata/* | test/shard.sh | test/fuzz.sh | test/screenshots/* | test/parsediff/* | test/promqldiff/*) ;;
     # what reads the history, which e2e-compat and e2e-rollouts check too
-    internal/prom/* | internal/source/*) to $jobs ;;
+    internal/prom/*) to $jobs ;;
+    internal/source/*) to $e2es ;;
     # what replays it, which e2e-compat checks too
-    internal/replay/* | internal/rules/*) to $lapilli e2e-compat e2e-kubernetes e2e-routing ;;
+    internal/replay/* | internal/rules/*) to $lapilli e2e-compat e2e-kubernetes e2e-routing replaydiff ;;
     # what sets the replay beside what really fired
-    internal/verdict/* | internal/firing/* | cmd/lapilli/check.go | cmd/lapilli/verdict.go) to $lapilli e2e-kubernetes e2e-rollouts e2e-routing ;;
+    internal/firing/*) to $lapilli e2e-kubernetes e2e-rollouts e2e-routing replaydiff ;;
+    internal/verdict/*) to $lapilli e2e-kubernetes e2e-rollouts e2e-routing replaydiff ;;
+    cmd/lapilli/check.go | cmd/lapilli/verdict.go) to $lapilli e2e-kubernetes e2e-rollouts e2e-routing ;;
     # what works out who a firing reached from the alert manager's configuration
-    internal/routing/* | internal/content/* | cmd/lapilli/notifications.go) to $lapilli e2e-routing ;;
+    internal/routing/* | internal/content/*) to $lapilli e2e-routing replaydiff ;;
+    cmd/lapilli/notifications.go) to $lapilli e2e-routing ;;
     # what reads the changes made to workloads from the history
     internal/response/* | cmd/lapilli/responses.go) to $lapilli e2e-rollouts ;;
+    # promtool is run through it, in replaydiff too
+    internal/scenario/*) to $lapilli replaydiff ;;
+    # the rest of what replaydiff builds
+    internal/incident/* | internal/graph/* | internal/sse/* | internal/egress/*) to $lapilli replaydiff ;;
     cmd/* | internal/*) to $lapilli ;;
     charts/*) to $chart ;;
     Dockerfile | .dockerignore) to $image ;;

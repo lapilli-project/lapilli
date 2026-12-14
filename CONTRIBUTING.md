@@ -30,6 +30,7 @@ go test -timeout 20m ./...   # everything: ten minutes or more, most of it serve
 test -z "$(gofmt -l .)" && go mod tidy -diff && go vet ./...   # as CI checks them
 (cd test/parsediff && go test -mod=mod ./...)   # the readers of PromQL and LogQL against Prometheus, MetricsQL and Loki
 (cd test/promqldiff && go test -mod=mod ./...)   # what the readers of PromQL read of the repository's rules and of awkward cases, against Prometheus
+(cd test/replaydiff && PROMTOOL=$(command -v promtool) go test ./...)   # the replay of the public rule sets against promtool test rules; a few minutes
 test/fuzz.sh             # every fuzz test, two minutes each (FUZZTIME); --list names them, --changed takes paths on stdin
 test/e2e/run.sh          # the Helm chart on a kind cluster; needs Docker, kubectl, helm
 test/e2e/changes.sh      # changes to rules on a real Prometheus, Gitea, Grafana and Mimir; needs Docker, git, curl, jq
@@ -120,7 +121,11 @@ firing fails on any machine.
   - the other end-to-end jobs, against real servers in Docker
   - the readers of PromQL and LogQL against Prometheus's parser,
     MetricsQL's and Loki's, on their seed cases (`test/parsediff`; not a
-    required check)
+    required check), and `test/promqldiff`
+  - the replay of the public rule sets' alerting rules against `promtool
+    test rules` over the same made-up series (`test/replaydiff`; on a
+    pull request that reaches it, and weekly with Prometheus's latest
+    release; not a required check)
   - CodeQL
   - on a pull request that changes `site/`, `assets/`, `docs/` or
     `test/a11y/`, the website built and every page checked with axe
@@ -132,7 +137,8 @@ firing fails on any machine.
     fuzz test, `test/parsediff`'s and `test/promqldiff`'s too, for two minutes each
   - weekly, the end-to-end jobs that use real servers, in Docker and on
     kind (the chart's CronJob, the whole service, Kubernetes's default rules), against each server's
-    latest image instead of the pinned one, and `test/promqldiff` against
+    latest image instead of the pinned one, and `test/promqldiff` and
+    `test/replaydiff` against
     Prometheus's latest release, with two minutes of fuzzing (`upstream.yml`).
     By hand, one script against another image:
     `GRAFANA_IMAGE=grafana/grafana:latest test/e2e/loki.sh`

@@ -379,16 +379,15 @@ groups:
 }
 
 // The rule as it is, in a sweep's rows, is what lapilli verdict says of it,
-// also where its "for" isn't a whole number of steps: a replay looks back by
-// the "for" from the period's start, so its evaluations are half a step off
-// the steps' own.
+// also where its "for" or keep_firing_for isn't a whole number of steps: it
+// fires and resolves at the steps' own evaluations in both.
 func TestSweepRowOfTheRuleAsItIsIsWhatVerdictSays(t *testing.T) {
 	for _, c := range []struct {
 		name, clause string
 		delay        time.Duration
 	}{
 		{"for", "for: 30s", time.Minute},
-		{"keep_firing_for", "keep_firing_for: 90s", 30 * time.Second},
+		{"keep_firing_for", "keep_firing_for: 90s", 0},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			sweepRowIsVerdict(t, sweepCase{
