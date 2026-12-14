@@ -1189,6 +1189,8 @@ An attacker's review of steps 1 and 2 changed these:
 - The chart's egress policy for the watch stays off by default, as serve's
   own is; what a stolen key reaches without it is said in `values.yaml` and
   the READMEs.
+- Azure DevOps: only a status of the pull request's current iteration says
+  done; an earlier iteration's of the same commit doesn't.
 
 ## Questions for the maintainer
 

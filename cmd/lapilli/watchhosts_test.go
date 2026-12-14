@@ -145,6 +145,9 @@ func (h *hostStand) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				genre, name, _ := strings.Cut(s.Context, "/")
 				it := 0
 				h.comments.set(func(c *commentHost) { it = slices.Index(c.iterations, s.SHA) + 1 })
+				if s.Iteration > 0 {
+					it = s.Iteration
+				}
 				out = append(out, map[string]any{"id": i + 1, "state": s.State, "description": s.Text, "iterationId": it,
 					"context": map[string]any{"genre": genre, "name": name}, "createdBy": map[string]any{"id": s.creator}, "creationDate": at})
 			}
@@ -637,4 +640,41 @@ func watchHostKindOf(kind string) watchHostKind {
 		}
 	}
 	panic(kind)
+}
+
+// On Azure DevOps a head pushed back is a new iteration, which a status
+// policy that resets on new changes wants a status of: only a status of the
+// pull request's current iteration says done.
+func TestWatchAzureCurrentIteration(t *testing.T) {
+	parallel(t)
+	other := strings.Repeat("b", 40)
+	for name, c := range map[string]struct {
+		iterations []string // %s is the head
+		on         int      // the iteration a success of the watch's is on
+		run        bool
+	}{
+		"a success of an earlier iteration": {[]string{"head", other, "head"}, 1, true},
+		"a success of the current one":      {[]string{"head", other, "head"}, 3, false},
+		"the current one at another commit": {[]string{"head", other}, 1, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			parallel(t)
+			k := watchHostKindOf("azure")
+			w, stand := newHostWatch(t, k)
+			its := slices.Clone(c.iterations)
+			for i := range its {
+				if its[i] == "head" {
+					its[i] = w.head
+				}
+			}
+			stand.comments.set(func(h *commentHost) { h.iterations = its })
+			stand.set(func() {
+				stand.statuses = append(stand.statuses, readStatus{hostStatus{SHA: w.head, State: "succeeded", Context: "lapilli/backtest", Text: "backtested", Iteration: c.on}, hostMe["azure"], time.Now()})
+			})
+			out := w.runHost(k)
+			if posts, _, _ := w.srv.counts(); (posts == 1) != c.run {
+				t.Errorf("serve was sent %d, want run %v\n%s", posts, c.run, out)
+			}
+		})
+	}
 }

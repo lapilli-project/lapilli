@@ -98,14 +98,21 @@ head_refspec() {
   printf 'refs/heads/%s' "$2"
 }
 
-# The statuses of a head: the pull request's, on the iterations of that
-# commit, those of this name set by the watch's identity, newest first by
-# id.
+# The statuses of a head: the pull request's, on its current iteration
+# alone (a head pushed back is a new iteration, which a policy that resets
+# on new changes wants a status of), those of this name set by the watch's
+# identity, newest first by id. Fails when the current iteration isn't at
+# the head, the list being behind: at a later round.
 head_statuses() {
   request GET "$repo_api/pullRequests/$1/iterations?api-version=7.1"
   case $code in 2??) ;; *) say "repository $rid: Azure DevOps didn't list the iterations of pull request $1 ($code): $(shown "$out")"; return 1 ;; esac
-  its=$(jq -c --arg c "$2" '[.value[] | select((.sourceRefCommit.commitId // "" | ascii_downcase) == $c) | .id]' "$out" 2>/dev/null) ||
+  its=$(jq -c --arg c "$2" '[.value[] | select(.id | type == "number")] | max_by(.id)
+    | if . != null and (.sourceRefCommit.commitId // "" | ascii_downcase) == $c then [.id] else [] end' "$out" 2>/dev/null) ||
     { say "repository $rid: Azure DevOps' iterations aren't as its reference has them"; return 1; }
+  if [ "$its" = '[]' ]; then
+    say "repository $rid: pull request $1's current iteration isn't at $2: at a later round"
+    return 1
+  fi
   request GET "$repo_api/pullRequests/$1/statuses?api-version=7.1"
   case $code in 2??) ;; *) say "repository $rid: Azure DevOps didn't list the statuses of pull request $1 ($code): $(shown "$out")"; return 1 ;; esac
   jq -r --arg me "$me" --arg name "${status_context#lapilli/}" --argjson its "$its" "$jq_epoch"'

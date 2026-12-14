@@ -174,7 +174,9 @@ became of a head is what the watch's own run of it said, kept in `WORK_DIR`:
 ```
 
 The head is the pull request's `lastMergeSourceCommit`, fetched from its
-source branch. Azure DevOps keeps a status on the pull request, named the
+source branch. Only a status of the pull request's current iteration says a
+head is done, so a head pushed back gets a status of its own. Azure DevOps
+keeps a status on the pull request, named the
 same whatever branch it goes into: a pull request whose target is changed is
 backtested again while the watch runs, but one changed while it was down is
 taken as done.
