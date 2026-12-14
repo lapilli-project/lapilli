@@ -1203,6 +1203,8 @@ An attacker's review of steps 1 and 2 changed these:
   and runs a head other than it again, whatever that head's statuses say (a
   head pushed back). The recipes' comment names its commit in its last line,
   in CI too.
+- What is kept of a head goes when two complete lists have left it out, as
+  runs do: newest first, one updated while the list is read can be missed.
 - Azure DevOps: only a status of the pull request's current iteration says
   done; an earlier iteration's of the same commit doesn't.
 

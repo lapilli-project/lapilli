@@ -718,13 +718,24 @@ reconcile() {
     done
   done <"$e/list"
   [ -f "$e/complete" ] || return 0
+  # As a run: one updated while the list was read can be missed once, so a
+  # head's state goes when two complete lists have left it out.
   for o in "$e/state"/*; do
     [ -d "$o" ] || continue
-    grep -qxF "${o##*/}" "$work/open" || rm -rf "$o"
+    if grep -qxF "${o##*/}" "$work/open"; then
+      rm -f "$o/.absent"
+    elif [ -e "$o/.absent" ]; then
+      rm -rf "$o"
+    else
+      : >"$o/.absent"
+    fi
   done
   for o in "$e/last"/*; do
     [ -f "$o" ] || continue
-    awk -v n="${o##*/}" -F . '$1 == n { found = 1 } END { exit !found }' "$work/open" || rm -f "$o"
+    number=${o##*/}
+    kept=
+    for s in "$e/state/$number".*; do [ ! -d "$s" ] || kept=1; done
+    [ -n "$kept" ] || awk -v n="$number" -F . '$1 == n { found = 1 } END { exit !found }' "$work/open" || rm -f "$o"
   done
 }
 repo_busy() { # I: whether a run of repository I's is under way

@@ -213,6 +213,8 @@ use it up, and the others' backtests fail until the hour passes. With
 The comment is one, written over by each run, so the watch keeps the head it
 last ran for each open pull request and runs another again, one backtested
 before included: a head pushed back to an earlier one gets its report anew.
+What is recorded of a pull request goes when two complete lists have left it
+out, as one updated while a list is read can be missed once.
 The record is in `WORK_DIR`; where it is lost, the comment's last line names
 the commit it is of.
 

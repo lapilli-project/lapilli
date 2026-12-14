@@ -1398,3 +1398,29 @@ func TestWatchPushedBack(t *testing.T) {
 		})
 	}
 }
+
+// One complete list without a pull request, as one updated while the list was
+// read can give, forgets nothing of it: two do.
+func TestWatchStateGoneTwice(t *testing.T) {
+	parallel(t)
+	w := newWatchSetup(t)
+	w.run()
+	state := filepath.Join(w.dir, "work", "e0", "state", "7."+w.head)
+	last := filepath.Join(w.dir, "work", "e0", "last", "7")
+	there := func(want bool, when, out string) {
+		t.Helper()
+		_, a := os.Stat(state)
+		_, b := os.Stat(last)
+		if (a == nil) != want || (b == nil) != want {
+			t.Errorf("%s: the state %v, the head last run %v\n%.3000s", when, a, b, out)
+		}
+	}
+	var pulls []watchPull
+	w.host.set(func() { pulls, w.host.pulls = w.host.pulls, nil })
+	there(true, "missed once", w.run())
+	w.host.set(func() { w.host.pulls = pulls })
+	there(true, "listed again", w.run())
+	w.host.set(func() { w.host.pulls = nil })
+	there(true, "missed once after it was listed", w.run())
+	there(false, "missed twice", w.run())
+}
