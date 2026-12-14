@@ -50,6 +50,11 @@
 
 ### Fixed
 
+- The backtest action's `incidents-from` step, cancelled just as it started its recipe, could leave that recipe running: it now stops it. Since 0.76.0.
+- A scenario whose `promtool` passed its memory cap as Go's garbage
+  collector needed memory could be reported as `promtool exited 2, saying
+  what it doesn't say of a test` rather than as more memory than it may
+  take: Go's runtime faults there without saying so (since 0.65.0; Linux).
 - A Grafana math rule's firing on NaN was counted as having gone well past
   its bound, in what a rule's firings with no record were (0.76.0).
 - Of a PromQL condition with a value under `or` inside an `and`

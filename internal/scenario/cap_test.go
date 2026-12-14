@@ -55,6 +55,12 @@ func TestRunMemoryCap(t *testing.T) {
 	if r := run(t, p, "nothread"); r.State != Unrun || r.Why != "promtool took more memory than it may (512 MiB)" {
 		t.Errorf("past the cap, as a thread can't be made: %+v", r)
 	}
+	if r := run(t, p, "gcfault"); r.State != Unrun || r.Why != "promtool took more memory than it may (512 MiB)" {
+		t.Errorf("past the cap, as the GC faults: %+v", r)
+	}
+	if r := run(t, Promtool{Path: link}, "gcfault"); r.State != Unrun || strings.Contains(r.Why, "memory") {
+		t.Errorf("uncapped, a fault of the GC's is blamed on the cap: %+v", r)
+	}
 	if r := run(t, Promtool{Path: link}, "nothread"); r.State != Unrun || strings.Contains(r.Why, "memory") {
 		t.Errorf("uncapped, the cap is blamed: %+v", r)
 	}
