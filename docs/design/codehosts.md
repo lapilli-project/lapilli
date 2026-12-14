@@ -157,6 +157,12 @@ The report stays within `compose`'s 65,000 bytes. Whether `@name` in a
 code span notifies anyone is **not documented**; what comes from the rules
 is in code spans already (`lib.sh`, `compose`).
 
+**As built, after review: forks.** The pull request's `fromRef.repository`
+and `toRef.repository` are compared with `BITBUCKET_DC_PROJECT` and
+`BITBUCKET_DC_REPO`. A fork's gets no status and no gate (a CI that clones
+the fork has the author's branch as `origin/BRANCH`); one that goes into
+another repository is refused.
+
 ### The status, and the merge check
 
 With `STATUS=true`, a build status on the commit:

@@ -637,6 +637,10 @@ command -p rm -f "$BITBUCKET_DC_TOKEN_FILE"
   write over it, post it first. A reviewer must read the comment. A status
   the server refuses, pending or final, fails the job whatever
   `FAIL_ON_ERROR` says.
+- **A pull request from a fork** gets no status and no gate: with `STATUS`
+  or a gate the job fails, saying why, as the `origin/BRANCH` a clone of the
+  fork compares against is its author's to choose. Without either, the report
+  alone is posted.
 - A Jenkins job that builds through Bitbucket Branch Source also sends a
   build status of its own; the recipe's is under a key of its own.
 

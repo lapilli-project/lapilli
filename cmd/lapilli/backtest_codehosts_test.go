@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"encoding/base64"
 	"encoding/json"
 	"io"
@@ -78,6 +79,9 @@ type dcHost struct {
 	stale int
 	// noDefault refuses the default branch.
 	noDefault bool
+	// from and to are the repositories the pull request comes from and goes
+	// into, "PROJECT/slug"; empty, the repository asked.
+	from, to string
 	// refuse is a build state the server takes no status of, as when
 	// another account's is under the key.
 	refuse string
@@ -113,9 +117,13 @@ func (h *dcHost) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	path := r.URL.EscapedPath()
 	switch {
 	case r.Method == http.MethodGet && path == dcPR:
+		repository := func(name string) map[string]any {
+			key, slug, _ := strings.Cut(cmp.Or(name, "TEAM/alerts"), "/")
+			return map[string]any{"slug": slug, "project": map[string]any{"key": key}}
+		}
 		reply(200, map[string]any{"id": 7, "state": "OPEN",
-			"fromRef": map[string]any{"id": "refs/heads/pr", "displayId": "pr", "latestCommit": h.head},
-			"toRef":   map[string]any{"id": "refs/heads/" + h.into, "displayId": h.into}})
+			"fromRef": map[string]any{"id": "refs/heads/pr", "displayId": "pr", "latestCommit": h.head, "repository": repository(h.from)},
+			"toRef":   map[string]any{"id": "refs/heads/" + h.into, "displayId": h.into, "repository": repository(h.to)}})
 	case r.Method == http.MethodGet && path == dcRepo+"/default-branch":
 		if h.noDefault {
 			http.Error(w, "no", http.StatusNotFound)
@@ -462,6 +470,52 @@ func TestBacktestRecipeCodeHostStatusRefused(t *testing.T) {
 			t.Errorf("pending refused: %v, votes %v\n%s", err, h.votes, out)
 		}
 	})
+}
+
+// A pull request from a fork gets no status and no gate: the fork's clone's
+// origin/BRANCH, which it would be compared against, is its author's. The
+// report alone is still posted. One that goes into another repository than
+// the one configured is refused whatever is asked.
+func TestBacktestRecipeBitbucketDCFork(t *testing.T) {
+	parallel(t)
+	needRecipeTools(t)
+	prom := promStandIn(t)
+	args := []string{"--prometheus", prom.URL}
+	h, rr, _, _, _ := dcRun(t)
+	untouched := func(what string) {
+		h.set(func(h *dcHost) {
+			if h.posts != 0 || len(h.statuses) != 0 {
+				t.Errorf("%s: %d posted, statuses %+v", what, h.posts, h.statuses)
+			}
+		})
+	}
+	for _, from := range []string{"~SOMEONE/alerts", "TEAM/alerts-fork"} {
+		h.set(func(h *dcHost) { h.from = from })
+		for _, gate := range []string{"STATUS=true", "FAIL_ON_ERROR=true", "FAIL_ON_EXPECTATIONS=true", "EXPECT_REQUIRED=true", "FAIL_MISSED=true", "FAIL_ROOM=true"} {
+			out, err := rr.run([]string{"PATHS=alerts", gate}, args...)
+			if err == nil || !strings.Contains(out, "comes from another repository") {
+				t.Errorf("%s, %s: %v\n%s", from, gate, err, out)
+			}
+			untouched(from + " " + gate)
+		}
+	}
+	// The repository's own, however its names are cased.
+	h.set(func(h *dcHost) { h.from, h.to = "team/Alerts", "team/Alerts" })
+	if out, err := rr.run([]string{"PATHS=alerts", "STATUS=true"}, args...); err != nil {
+		t.Errorf("its own: %v\n%s", err, out)
+	}
+	h.set(func(h *dcHost) {
+		h.from, h.to, h.posts, h.statuses, h.comments = "", "TEAM/other", 0, nil, nil
+	})
+	if out, err := rr.run([]string{"PATHS=alerts"}, args...); err == nil || !strings.Contains(out, "doesn't go into TEAM/alerts") {
+		t.Errorf("into another repository: %v\n%s", err, out)
+	}
+	untouched("into another")
+	// A fork's report alone.
+	h.set(func(h *dcHost) { h.from, h.to = "~SOMEONE/alerts", "" })
+	if out, err := rr.run([]string{"PATHS=alerts"}, args...); err != nil || !strings.Contains(out, "comes from another repository") || !strings.Contains(out, "commented on pull request 7") {
+		t.Errorf("a fork's report: %v\n%s", err, out)
+	}
 }
 
 // The pull request's head: the latest commit, read when the job runs, or

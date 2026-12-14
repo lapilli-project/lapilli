@@ -49,6 +49,10 @@
 # STATUS_URL, or else the pull request's page. A repository admin lists the
 # key in that check: the recipe never sets it.
 #
+# A pull request from another repository (a fork) gets no status and no gate,
+# the job failing where either is asked; one that goes into another
+# repository than the one configured is refused.
+#
 # The build status is no boundary against anyone who can read the
 # repository: posting one takes only that, and its key is public, so they can
 # post SUCCESSFUL over the recipe's FAILED. A reviewer must read the comment.
@@ -124,6 +128,28 @@ host_auth() {
   printf 'Authorization: Bearer %s\nAccept: application/json\n' "$(cat "$BITBUCKET_DC_TOKEN_FILE")"
 }
 
+# same_repo PROJECT/SLUG: whether it is the repository configured, whose
+# names Bitbucket takes in any case.
+same_repo() {
+  [ "$(printf '%s' "$1" | tr 'ABCDEFGHIJKLMNOPQRSTUVWXYZ' 'abcdefghijklmnopqrstuvwxyz')" = \
+    "$(printf '%s/%s' "$BITBUCKET_DC_PROJECT" "$BITBUCKET_DC_REPO" | tr 'ABCDEFGHIJKLMNOPQRSTUVWXYZ' 'abcdefghijklmnopqrstuvwxyz')" ]
+}
+
+# forked: the pull request comes from another repository. A job that clones
+# that one has its author's branches as origin, so what the backtest compares
+# against is theirs to choose: no status and no gate, the report alone.
+forked() {
+  gated=
+  for v in "${FAIL_ON_ERROR:-}" "${FAIL_ON_EXPECTATIONS:-}" "${EXPECT_REQUIRED:-}" "${FAIL_MISSED:-}" "${FAIL_ROOM:-}"; do
+    case $v in '' | false | 0) ;; *) gated=1 ;; esac
+  done
+  if [ -n "$status_on$gated" ]; then
+    say "pull request $PR comes from another repository (a fork): no STATUS and no gate (FAIL_ON_ERROR, FAIL_ON_EXPECTATIONS, EXPECT_REQUIRED, FAIL_MISSED, FAIL_ROOM) for it, as origin's branches in its clone may be its author's"
+    exit 1
+  fi
+  say "pull request $PR comes from another repository (a fork): origin's branches in its clone, which the report compares against, may be its author's"
+}
+
 # host_first reads the pull request, for the head, the branch it goes into
 # and the status's name. A read that fails fails the job (ci_wrong), with a
 # failure status on the head this job has, never a success.
@@ -137,9 +163,18 @@ host_first() {
   from_ref=
   into=
   latest=
+  from_repo=
+  to_repo=
   code=$(host_patient GET "$pr_api")
   case $code in
     2??)
+      from_repo=$(jq -r '.fromRef.repository | "\(.project.key)/\(.slug)"' "$out" 2>/dev/null) || from_repo=
+      to_repo=$(jq -r '.toRef.repository | "\(.project.key)/\(.slug)"' "$out" 2>/dev/null) || to_repo=
+      same_repo "$to_repo" || {
+        say "pull request $PR doesn't go into $BITBUCKET_DC_PROJECT/$BITBUCKET_DC_REPO, as Bitbucket says: nothing is said of it"
+        exit 1
+      }
+      same_repo "$from_repo" || forked
       latest=$(jq -r '.fromRef.latestCommit // empty | strings' "$out" 2>/dev/null) || latest=
       into=$(jq -r '.toRef.displayId // empty | strings' "$out" 2>/dev/null) || into=
       from_ref=$(jq -r '.fromRef.id // empty | strings' "$out" 2>/dev/null) || from_ref=
