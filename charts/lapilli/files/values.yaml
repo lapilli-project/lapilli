@@ -1033,8 +1033,15 @@ serve:
       # The clones, the runs' files and the watch's record, kept as long as
       # the pod: on bitbucket, a new pod backtests every open head once more.
       tmpSizeLimit: 2Gi
-      # A NetworkPolicy lets nothing in. enabled keeps what it connects to
-      # to DNS, serve's backtest port and to (the code host's addresses).
+      # A NetworkPolicy lets nothing in. serve.backtest.watch.egress is off
+      # by default, as serve's own (serve.networkPolicy.egress) is: without
+      # it, code that got into the pod could send the key or token anywhere
+      # the cluster lets it. A stolen GitHub App key mints installation
+      # tokens, with the App's permissions, on every repository the App is
+      # installed on, until the key is revoked; a stolen token does what it
+      # was made to do, until it expires or is revoked. enabled keeps what
+      # the pod connects to to DNS, serve's backtest port and to (the code
+      # host's addresses).
       egress:
         enabled: false
         dns: true

@@ -829,7 +829,14 @@ script for each new head through this port, on GitHub or, with `host`,
 with `sh`, `git`, `curl`, `jq` and `openssl`, a token (`tokenSecret`) or on
 GitHub an App's key (`keySecret`, with `clientId` and `installationId`), on
 GitHub and Gitea its account (`login`), and a token of
-`serve.backtest.tokens` for itself (`serveTokenSecret`). Nothing connects to it, and `serve.backtest.from`
+`serve.backtest.tokens` for itself (`serveTokenSecret`).
+
+The pod holds that key or token, and `serve.backtest.watch.egress` is off by
+default, as serve's own egress policy is. A stolen GitHub App key mints
+installation tokens on every repository the App is installed on, with the
+App's permissions, until the key is revoked. To keep the pod to DNS, serve
+and the code host, set `serve.backtest.watch.egress.enabled` and name the
+host's addresses in `egress.to`. Nothing connects to it, and `serve.backtest.from`
 needn't name it. `serve.backtest.watch.egress.enabled` keeps what it
 connects to to DNS, serve and `egress.to`. It compares a pull request's head
 with its merge-base on the target branch, not the merge: for a merge's

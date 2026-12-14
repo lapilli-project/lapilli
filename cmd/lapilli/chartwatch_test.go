@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -160,6 +161,24 @@ func TestChartWatchRefused(t *testing.T) {
 	} {
 		if out, err := helmTemplate(t, c.args...); err == nil || !strings.Contains(out, c.say) {
 			t.Errorf("%s: %v, want %q: %s", name, err, c.say, out[:min(len(out), 600)])
+		}
+	}
+}
+
+// The watch's egress is off by default, as serve's own is; what a stolen
+// key or token reaches is said where it is set, and how to turn it on.
+func TestChartWatchEgressSaid(t *testing.T) {
+	parallel(t)
+	for _, f := range []string{"../../charts/lapilli/values.yaml", "../../charts/lapilli/README.md", "../../recipes/watch/README.md"} {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := strings.Join(strings.Fields(strings.ReplaceAll(string(b), "#", " ")), " ")
+		for _, want := range []string{"A stolen GitHub App key", "serve.backtest.watch.egress"} {
+			if !strings.Contains(text, want) {
+				t.Errorf("%s doesn't say %q", f, want)
+			}
 		}
 	}
 }

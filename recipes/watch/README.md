@@ -179,6 +179,17 @@ same whatever branch it goes into: a pull request whose target is changed is
 backtested again while the watch runs, but one changed while it was down is
 taken as done.
 
+## The key the watch holds
+
+The watch holds a host credential and reads pull requests it can't trust.
+Install the App on the repositories watched alone, and give a token no more
+than it needs. A stolen GitHub App key mints installation tokens on every
+repository the App is installed on, with the App's permissions, until the
+key is revoked; a stolen token does what it was made to do. In the chart,
+`serve.backtest.watch.egress` is off by default, as serve's own egress
+policy is: set `enabled`, and name the code host's addresses in `to`, so
+that the pod connects to DNS, serve's backtest port and the host alone.
+
 ## A backtest that fails
 
 **`FAIL_ON_ERROR` is `true` for the watch** unless a repository says

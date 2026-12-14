@@ -1186,6 +1186,9 @@ An attacker's review of steps 1 and 2 changed these:
   used the entry up would leave the others' statuses passing unjudged.
 - The clone keeps each target branch under a ref named by its hash, so that
   a branch `x` once fetched doesn't stand in the way of `x/y`.
+- The chart's egress policy for the watch stays off by default, as serve's
+  own is; what a stolen key reaches without it is said in `values.yaml` and
+  the READMEs.
 
 ## Questions for the maintainer
 
