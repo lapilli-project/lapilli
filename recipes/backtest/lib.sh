@@ -19,6 +19,9 @@
 # Buildkite, CircleCI, AWS CodeBuild, TeamCity) may say some of the same
 # in variables of its own (runner_defaults, docs/design/runners.md).
 #
+# and may define host_first, run once the helpers are there and PR,
+# host_api, KEY and STATUS are read, before the other settings are, to ask
+# the host what they default to (host_patient asks it, waiting out a 429);
 # and may set comment_max, the most bytes of a comment it takes (default
 # 65000), and host_edits=no, for a host that edits no comment, whose
 # edit_comment posts a new message instead, or, setting posted_none, none
@@ -516,6 +519,25 @@ host() {
   fi
 }
 
+# host_patient METHOD URL [FILE]: host, which on a 429 (too many requests)
+# waits the seconds Retry-After gives, 2 where it gives none, 30 at most,
+# and asks once more.
+host_patient() {
+  patient=$(host "$@")
+  if [ "$patient" = 429 ]; then
+    after=$(awk 'tolower($1) == "retry-after:" { v = $2 } END { sub(/\r$/, "", v); print v }' "$tmp/headers")
+    case $after in
+      '' | *[!0-9]*) after=2 ;;
+      ???*) after=30 ;;
+    esac
+    [ "$after" -le 30 ] || after=30
+    say "the host answered 429, too many requests: asked again in ${after}s"
+    sleep "$after"
+    patient=$(host "$@")
+  fi
+  echo "$patient"
+}
+
 # ask_host METHOD URL [FILE]: the answer on stdout, its headers in
 # $tmp/headers.
 ask_host() {
@@ -719,6 +741,8 @@ case ${STATUS:-false} in
   false | 0 | '') status_on= ;;
   *) say "STATUS $STATUS: want true or false"; exit 1 ;;
 esac
+# What the host is asked before the settings below are read (host_first).
+! command -v host_first >/dev/null 2>&1 || host_first
 # The status's name: one a job, as the comment's KEY is. A status is a
 # commit's, of that name, not a pull request's: the same head opened again
 # as a pull request into a branch its author chose would set the status a
