@@ -718,8 +718,9 @@ CI such a token is sent, and serve's trust file decides.
 `BUILDKITE_PULL_REQUEST_BASE_BRANCH`, the target; `BUILDKITE_COMMIT`, the
 head. With the merge refspec
 (`BUILDKITE_PULL_REQUEST_USING_MERGE_REFSPEC`) the checkout is a merge and
-no head is taken, so `STATUS` needs
-`STATUS_SHA="$BUILDKITE_PULL_REQUEST_HEAD_COMMIT"`.
+`BUILDKITE_COMMIT` isn't taken for the head, so `STATUS` needs
+`STATUS_SHA="$BUILDKITE_PULL_REQUEST_HEAD_COMMIT"`, and a gate or a status
+is refused unless HEAD is that commit or a merge whose second parent it is.
 
 **Forks.** The step's `if:` skips a fork's pull request. Keep "Build pull
 requests from third-party forked repositories" off: with it on, a fork can

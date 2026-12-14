@@ -1204,6 +1204,11 @@ As designed above, but for these:
   refuses: a runner's target is looked for as a branch
   (`refs/remotes/origin/NAME`), so a tag of that name is never taken, and a
   name that is only a tag fails as a branch that isn't in the clone.
+- **Buildkite's merge refspec with a gate or `STATUS`** is taken only where
+  HEAD's second parent, or HEAD, is `BUILDKITE_PULL_REQUEST_HEAD_COMMIT`;
+  where that isn't a full hash, it is refused. Buildkite's GitHub page says
+  the variable is set for builds of GitHub's test merge commits (the
+  feature was in private preview when read).
 - **`oidc.circleci.com/ssh-rerun`** is taken only as `false` or absent;
   CircleCI documents it as a boolean in every token.
 - **Buildkite's default audience**, `https://buildkite.com/ORGANIZATION_SLUG`

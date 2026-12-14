@@ -466,3 +466,49 @@ func TestBacktestRunnerRenderWithoutTokens(t *testing.T) {
 		t.Errorf("%v\n%s", err, out)
 	}
 }
+
+// Under Buildkite's merge refspec, a gate or a status takes HEAD only when
+// it is the merge of the head Buildkite names, or that head: a merge of
+// another commit would be judged, and said of the head.
+func TestBacktestRunnerBuildkiteMergeOfAnother(t *testing.T) {
+	parallel(t)
+	needRecipeTools(t)
+	prom := promStandIn(t)
+	repo := runnerRepo(t)
+	head := repo.git("rev-parse", "pr")
+	repo.git("checkout", "--quiet", "--detach", "main")
+	repo.git("merge", "--quiet", "--no-ff", "--no-edit", "pr")
+	merge := repo.git("rev-parse", "HEAD")
+	refspec := with(buildkiteVars, "BUILDKITE_PULL_REQUEST_USING_MERGE_REFSPEC=true", "BUILDKITE_COMMIT="+head, "PATHS=alerts")
+	args := []string{"--prometheus", prom.URL}
+	const another = "0123456789012345678901234567890123456789"
+	run := func(env ...string) (*recipeRun, string, error) {
+		rr := newRunnerRun(t, backtestHosts[0], repo)
+		out, err := rr.run(with(refspec, env...), args...)
+		return rr, out, err
+	}
+
+	// A gate: refused where HEAD^2 isn't the head named, or none is.
+	for name, named := range map[string]string{"another head": another, "none named": "", "not a full hash": head[:12]} {
+		_, out, err := run("BUILDKITE_PULL_REQUEST_HEAD_COMMIT="+named, "FAIL_ON_ERROR=true")
+		if err == nil || !strings.Contains(out, "isn't Buildkite's merge of the pull request's head") {
+			t.Errorf("%s: %v\n%s", name, err, out)
+		}
+	}
+	// A status: a failure on STATUS_SHA, never a success.
+	rr, out, err := run("BUILDKITE_PULL_REQUEST_HEAD_COMMIT="+another, "STATUS=true", "STATUS_SHA="+another)
+	if s, n := rr.host.lastStatus(); err == nil || n != 1 || s.SHA != another || s.State != "failure" {
+		t.Errorf("status: %v, %d, %+v\n%s", err, n, s, out)
+	}
+	// Without a gate the run goes on.
+	if _, out, err := run("BUILDKITE_PULL_REQUEST_HEAD_COMMIT=" + another); err != nil {
+		t.Errorf("no gate: %v\n%s", err, out)
+	}
+	// The merge of the head named, and that head itself, are taken.
+	for name, at := range map[string]string{"the merge": merge, "the head": head} {
+		repo.git("checkout", "--quiet", "--detach", at)
+		if _, out, err := run("BUILDKITE_PULL_REQUEST_HEAD_COMMIT="+head, "FAIL_ON_ERROR=true"); err != nil {
+			t.Errorf("%s: %v\n%s", name, err, out)
+		}
+	}
+}

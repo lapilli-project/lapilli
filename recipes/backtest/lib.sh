@@ -594,6 +594,8 @@ repo_id() {
 # nothing is read here. Each value is checked and never evaluated: one that
 # isn't what it should be is left out, and said.
 runner_defaults() {
+  # Buildkite's merge refspec, and the head it says it merged (commits).
+  ci_refspec='' ci_second_parent=''
   [ -z "${ci_head:-}${ci_merge:-}${ci_base:-}${ci_branch:-}${ci_merges:-}${ci_queue:-}" ] || return 0
   run_pr='' run_branch='' run_head='' run_fork='' run_no_head=''
   if [ -n "${JENKINS_URL:-}" ] && [ -n "${CHANGE_ID:-}" ]; then
@@ -605,6 +607,8 @@ runner_defaults() {
     runner=Buildkite run_pr=$BUILDKITE_PULL_REQUEST run_branch=${BUILDKITE_PULL_REQUEST_BASE_BRANCH:-}
     if [ "${BUILDKITE_PULL_REQUEST_USING_MERGE_REFSPEC:-}" = true ]; then
       run_no_head="Buildkite checked out a merge (its merge refspec) and HEAD isn't the pull request's head: give STATUS_SHA, BUILDKITE_PULL_REQUEST_HEAD_COMMIT"
+      ci_refspec=1
+      ! full_hash "${BUILDKITE_PULL_REQUEST_HEAD_COMMIT:-}" || ci_second_parent=$BUILDKITE_PULL_REQUEST_HEAD_COMMIT
     else
       run_head=${BUILDKITE_COMMIT:-}
     fi
@@ -1635,6 +1639,17 @@ commits() {
       trouble "HEAD $head is the CI's merge of $of, not of the pull request's head as the CI says, $ci_head: the gates and the status would say of that head what was read of another commit. Run the job again, once the CI has merged the head, or check out the pull request's head commit"
       return 1
     fi
+  fi
+  # Under Buildkite's merge refspec (ci_refspec) HEAD is its merge of the
+  # pull request's head, the second parent, which it names
+  # (ci_second_parent), or that head itself: a gate or a status takes no
+  # other, and none where no head is named.
+  if [ -n "${ci_refspec:-}" ] && [ -n "$strict$held$required$missed_gate$room_gate$status_on" ] &&
+    { [ -z "${ci_second_parent:-}" ] || { [ "$head" != "$ci_second_parent" ] &&
+      [ "$(git -C "$repo" rev-parse --verify -q "HEAD^2^{commit}" 2>/dev/null)" != "$ci_second_parent" ]; }; }; then
+    refused="HEAD isn't Buildkite's merge of the pull request's head"
+    trouble "HEAD $head isn't Buildkite's merge of the pull request's head, BUILDKITE_PULL_REQUEST_HEAD_COMMIT (${ci_second_parent:-none it names as a full hash}): the gates and the status would say of that head what was read of another commit. Check out what Buildkite checked out, with its parents"
+    return 1
   fi
   # Where the base is said of the CI's merge alone, its first parent
   # (ci_merge_only: GitLab's merge trains), HEAD must be that merge, its
