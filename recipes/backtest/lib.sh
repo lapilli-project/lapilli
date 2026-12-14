@@ -15,6 +15,10 @@
 #                        them, and TEXT its description, on the commit
 #                        $status_sha, linking to $status_url if not empty
 #
+# Where none of them does, a runner that isn't the host's own CI (Jenkins,
+# Buildkite, CircleCI, AWS CodeBuild, TeamCity) may say some of the same
+# in variables of its own (runner_defaults, docs/design/runners.md).
+#
 # and may set status_commit, the pull request's head commit as its CI
 # says, and status_link, the job's page, for STATUS; and ci_branch, the
 # branch the pull request goes into as its CI says, ci_head, the pull
@@ -178,8 +182,10 @@
 #                    condition): other round numbers and "for"s, the rule
 #                    before among them, judged by the incidents, with the
 #                    last 7 days kept apart (lapilli's --sweep-changed;
-#                    default false). With LAPILLI_SERVE, the request's
-#                    sweep
+#                    default false). grid sweeps a Grafana rule's every
+#                    number with every "for" too, not a cross of them, each
+#                    pair a replay of its own (--sweep-grid). With
+#                    LAPILLI_SERVE, the request's sweep and sweep_grid
 #   INTERVALS        true (or 1): each precision in the comment has the
 #                    range it could be in, 95% (lapilli's --intervals;
 #                    default false). With LAPILLI_SERVE, the request's
@@ -473,15 +479,19 @@ token_ok() {
 
 # id_token_audience reads an ID token on stdin, its payload decoded and
 # not verified, and writes bitbucket-default when its aud names Bitbucket's
-# workspace audiences alone (ari:cloud:bitbucket:...), ok when it names
-# another, unknown when it can't be read: serve decides the rest.
+# workspace audiences alone (ari:cloud:bitbucket:...), bare-uuid when it is
+# one UUID and nothing else (on CircleCI, its default), ok
+# when it names another, unknown when it can't be read: serve decides the
+# rest.
 id_token_audience() {
   jq -Rr 'def b64url: gsub("-"; "+") | gsub("_"; "/") | . + ("=" * ((4 - (length % 4)) % 4));
     (split(".") | if length == 3 then .[1] else "" end) as $p
     | (try ($p | b64url | @base64d | fromjson) catch null) as $c
     | if ($c | type) != "object" then "unknown"
       else ($c.aud | if type == "string" then [.] elif type == "array" then map(strings) else [] end) as $aud
-        | if ($aud | length) > 0 and ($aud | all(ascii_downcase | startswith("ari:cloud:bitbucket:"))) then "bitbucket-default" else "ok" end
+        | if ($aud | length) > 0 and ($aud | all(ascii_downcase | startswith("ari:cloud:bitbucket:"))) then "bitbucket-default"
+          elif ($aud | length) == 1 and ($aud[0] | ascii_downcase | test("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")) then "bare-uuid"
+          else "ok" end
       end' 2>/dev/null || echo unknown
 }
 
@@ -517,7 +527,177 @@ ask_host() {
   fi
 }
 
+# full_hash HASH: whether HASH is a commit's full hash, SHA-1's or
+# SHA-256's, in lowercase hex.
+full_hash() {
+  case $1 in '' | *[!0-9a-f]*) return 1 ;; esac
+  [ "${#1}" -eq 40 ] || [ "${#1}" -eq 64 ]
+}
+
+# repo_id URL: URL's host and path, the host in lowercase, so that the
+# forms one repository is written in read as one: git@host:path,
+# ssh://git@host:22/path, git://host/path and https://host/path.git. No
+# scheme, user, ssh port, trailing / or .git; the path as written, its
+# case too. It fails on what it can't read, and writes no user nor
+# password a URL holds: what it writes can be said in the log.
+repo_id() {
+  id=$1
+  case $id in '' | *[!A-Za-z0-9._~%+@:/-]*) return 1 ;; esac
+  case $id in
+    ssh://* | git+ssh://*)
+      id=${id#*://}
+      at=${id%%/*}
+      at=${at##*@}
+      case $at in
+        *:*[!0-9]* | *:) return 1 ;;
+        *:*) at=${at%:*} ;;
+      esac
+      case $id in */*) id=$at/${id#*/} ;; *) return 1 ;; esac
+      ;;
+    https://* | http://* | git://*)
+      id=${id#*://}
+      at=${id%%/*}
+      case $id in */*) id=${at##*@}/${id#*/} ;; *) return 1 ;; esac
+      ;;
+    *://*) return 1 ;;
+    *:*)
+      at=${id%%:*}
+      case $at in */*) return 1 ;; esac
+      id=${at##*@}/${id#*:}
+      ;;
+    *) return 1 ;;
+  esac
+  at=${id%%/*}
+  path=${id#*/}
+  while :; do
+    case $path in
+      /*) path=${path#/} ;;
+      */) path=${path%/} ;;
+      *.git) path=${path%.git} ;;
+      *) break ;;
+    esac
+  done
+  # A password with a / in it, not escaped, would leave some of it here:
+  # a host is a name and a port's number alone, and a path holds no @.
+  case $path in '' | *@*) return 1 ;; esac
+  case $at in
+    '' | *[!A-Za-z0-9._:-]* | :* | *:*[!0-9]* | *:) return 1 ;;
+  esac
+  printf '%s/%s' "$(printf '%s' "$at" | tr 'ABCDEFGHIJKLMNOPQRSTUVWXYZ' 'abcdefghijklmnopqrstuvwxyz')" "$path"
+}
+
+# runner_defaults: what a CI runner that isn't the code host's own says of
+# the pull request, in its own variables (docs/design/runners.md): Jenkins'
+# multibranch pipelines, Buildkite, CircleCI, AWS CodeBuild or TeamCity.
+# It fills only what is empty: PR, and the contract's ci_merges, ci_branch,
+# ci_into, ci_head and status_commit; never TARGET, TARGET_BRANCH nor
+# ci_base, so what the job gives stays the job's. Where a host's script
+# said any of the contract inside its own CI, that CI's word stands, and
+# nothing is read here. Each value is checked and never evaluated: one that
+# isn't what it should be is left out, and said.
+runner_defaults() {
+  # Buildkite's merge refspec, and the head it says it merged (commits).
+  ci_refspec='' ci_second_parent=''
+  [ -z "${ci_head:-}${ci_merge:-}${ci_base:-}${ci_branch:-}${ci_merges:-}${ci_queue:-}" ] || return 0
+  run_pr='' run_branch='' run_head='' run_fork='' run_no_head=''
+  if [ -n "${JENKINS_URL:-}" ] && [ -n "${CHANGE_ID:-}" ]; then
+    runner=Jenkins run_pr=$CHANGE_ID run_branch=${CHANGE_TARGET:-}
+    run_no_head="Jenkins doesn't say the pull request's head commit: give STATUS_SHA, or gate on the build's own status"
+    [ -z "${CHANGE_FORK:-}" ] || run_fork="CHANGE_FORK is set"
+    [ -n "$run_branch" ] || say "Jenkins names no branch the pull request goes into (CHANGE_TARGET): give TARGET_BRANCH"
+  elif [ "${BUILDKITE:-}" = true ] && case ${BUILDKITE_PULL_REQUEST:-} in '' | *[!0-9]*) false ;; esac; then
+    runner=Buildkite run_pr=$BUILDKITE_PULL_REQUEST run_branch=${BUILDKITE_PULL_REQUEST_BASE_BRANCH:-}
+    if [ "${BUILDKITE_PULL_REQUEST_USING_MERGE_REFSPEC:-}" = true ]; then
+      run_no_head="Buildkite checked out a merge (its merge refspec) and HEAD isn't the pull request's head: give STATUS_SHA, BUILDKITE_PULL_REQUEST_HEAD_COMMIT"
+      ci_refspec=1
+      ! full_hash "${BUILDKITE_PULL_REQUEST_HEAD_COMMIT:-}" || ci_second_parent=$BUILDKITE_PULL_REQUEST_HEAD_COMMIT
+    else
+      run_head=${BUILDKITE_COMMIT:-}
+    fi
+    # Two URLs of one repository are written differently (git:// for the
+    # pull request, git@ for the pipeline), so they are compared as host
+    # and path.
+    if ! pipeline_repo=$(repo_id "${BUILDKITE_REPO:-}") || ! pr_repo=$(repo_id "${BUILDKITE_PULL_REQUEST_REPO:-}"); then
+      run_fork="BUILDKITE_REPO and BUILDKITE_PULL_REQUEST_REPO can't both be read as a repository's URL"
+    elif [ "$pipeline_repo" != "$pr_repo" ]; then
+      run_fork="BUILDKITE_PULL_REQUEST_REPO, $pr_repo, isn't the pipeline's repository, BUILDKITE_REPO, $pipeline_repo"
+    fi
+  elif [ "${CIRCLECI:-}" = true ]; then
+    # CIRCLE_PULL_REQUEST is one of several, chosen at random: the pull
+    # request and its target are the job's.
+    runner=CircleCI run_head=${CIRCLE_SHA1:-}
+    [ -z "${CIRCLE_PR_NUMBER:-}" ] || run_fork="CIRCLE_PR_NUMBER is set"
+  elif [ -n "${CODEBUILD_BUILD_ID:-}" ] && case ${CODEBUILD_WEBHOOK_TRIGGER:-} in pr/*[!0-9]* | pr/) false ;; pr/*) ;; *) false ;; esac; then
+    runner=CodeBuild run_pr=${CODEBUILD_WEBHOOK_TRIGGER#pr/}
+    case ${CODEBUILD_WEBHOOK_BASE_REF:-} in
+      refs/heads/?*) run_branch=${CODEBUILD_WEBHOOK_BASE_REF#refs/heads/} ;;
+      *) say "CodeBuild's CODEBUILD_WEBHOOK_BASE_REF isn't a branch (refs/heads/NAME): give TARGET_BRANCH" ;;
+    esac
+  elif [ -n "${TEAMCITY_VERSION:-}" ]; then
+    runner=TeamCity
+  else
+    return 0
+  fi
+  # A gate, or a status: what a fork's pull request is refused with. Any
+  # value but none, false or 0 is taken as on: a wrong one fails later.
+  run_gated=
+  for v in "${STATUS:-}" "${FAIL_ON_ERROR:-}" "${FAIL_ON_EXPECTATIONS:-}" "${EXPECT_REQUIRED:-}" "${FAIL_MISSED:-}" "${FAIL_ROOM:-}"; do
+    case $v in '' | false | 0) ;; *) run_gated=1 ;; esac
+  done
+  if [ -n "$run_fork" ]; then
+    if [ -n "$run_gated" ]; then
+      say "$runner: a fork's pull request ($run_fork): it isn't backtested with a gate or STATUS, with the job's credentials: skip forks in the job"
+      exit 1
+    fi
+    say "$runner: a fork's pull request ($run_fork): its job can change what runs here, with the job's credentials: skip forks in the job"
+  fi
+  case ${STATUS:-} in
+    true | 1)
+      if [ -n "$run_no_head" ] && [ -z "${STATUS_SHA:-}" ]; then
+        say "STATUS: $run_no_head"
+        exit 1
+      fi
+      ;;
+  esac
+  ci_merges=1
+  if [ -z "${PR:-}" ] && [ -n "$run_pr" ]; then
+    case $run_pr in
+      *[!0-9]* | 0*) say "$runner names a pull request that isn't a number: give PR" ;;
+      *) PR=$run_pr ;;
+    esac
+  fi
+  if [ -n "$run_branch" ]; then
+    case $run_branch in
+      -* | *[!A-Za-z0-9._/-]*) run_branch= ;;
+    esac
+    if [ -n "$run_branch" ] && [ "${#run_branch}" -le 255 ]; then
+      ci_branch=$run_branch
+      ci_into=${ci_into:-$run_branch}
+    else
+      say "$runner names a branch the pull request goes into that isn't taken (letters, digits and . _ / -, 255 at most): give TARGET_BRANCH"
+    fi
+  fi
+  if [ -n "$run_head" ]; then
+    if full_hash "$run_head"; then
+      ci_head=$run_head
+      status_commit=${status_commit:-$run_head}
+    else
+      say "$runner names a head commit that isn't a full hash: it isn't taken"
+    fi
+  fi
+  took=
+  [ -z "${PR:-}" ] || took="pull request $PR"
+  if [ -n "${TARGET_BRANCH:-}" ] || [ "${TARGET:-HEAD^1}" != HEAD^1 ]; then
+    took="${took:+$took, }the target as the job gives it"
+  elif [ -n "${ci_branch:-}" ]; then
+    took="${took:+$took }into $ci_branch, compared from where they parted"
+  fi
+  [ -z "${ci_head:-}" ] || took="${took:+$took, }its head $ci_head"
+  [ -z "$took" ] || say "$runner: $took"
+}
+
 # The settings, checked before anything runs.
+runner_defaults
 case ${PR:-} in
   '' | *[!0-9]* | 0*) say "PR ${PR:-}: want the pull request's number"; exit 1 ;;
 esac
@@ -538,12 +718,6 @@ case ${STATUS:-false} in
   false | 0 | '') status_on= ;;
   *) say "STATUS $STATUS: want true or false"; exit 1 ;;
 esac
-# full_hash HASH: whether HASH is a commit's full hash, SHA-1's or
-# SHA-256's, in lowercase hex.
-full_hash() {
-  case $1 in '' | *[!0-9a-f]*) return 1 ;; esac
-  [ "${#1}" -eq 40 ] || [ "${#1}" -eq 64 ]
-}
 # The status's name: one a job, as the comment's KEY is. A status is a
 # commit's, of that name, not a pull request's: the same head opened again
 # as a pull request into a branch its author chose would set the status a
@@ -686,10 +860,12 @@ case ${FAIL_ROOM:-false} in
   *) say "FAIL_ROOM $FAIL_ROOM: want true or false"; exit 1 ;;
 esac
 incident=${INCIDENT:-}
+sweep_grid=
 case ${SWEEP:-false} in
   true | 1) sweep=1 ;;
+  grid) sweep=1 sweep_grid=1 ;;
   false | 0 | '') sweep= ;;
-  *) say "SWEEP $SWEEP: want true or false"; exit 1 ;;
+  *) say "SWEEP $SWEEP: want true or false, or grid"; exit 1 ;;
 esac
 case ${INTERVALS:-false} in
   true | 1) intervals=1 ;;
@@ -905,10 +1081,18 @@ if [ -n "${LAPILLI_SERVE:-}" ]; then
     # (a step whose oidc: names none of serve's) is refused by serve, and
     # taken by whatever trusts the workspace's audience: it isn't sent.
     # Its payload is read, not verified, for its aud alone; on stdin.
-    if [ "$(printf '%s' "$serve_token" | id_token_audience)" = bitbucket-default ]; then
-      say "LAPILLI_ID_TOKEN names Bitbucket's workspace audience alone (ari:cloud:bitbucket:...), which lapilli serve refuses and other services that trust the workspace take: give the step oidc: audiences: with serve's audience, its port's URL"
-      exit 1
-    fi
+    # On CircleCI, so is its default audience, the organization's id, a
+    # UUID; elsewhere a UUID may be the audience serve's file names.
+    case $(printf '%s' "$serve_token" | id_token_audience) in
+      bitbucket-default)
+        say "LAPILLI_ID_TOKEN names Bitbucket's workspace audience alone (ari:cloud:bitbucket:...), which lapilli serve refuses and other services that trust the workspace take: give the step oidc: audiences: with serve's audience, its port's URL"
+        exit 1 ;;
+      bare-uuid)
+        if [ "${CIRCLECI:-}" = true ]; then
+          say "LAPILLI_ID_TOKEN's audience is a UUID alone, as CircleCI's default (the organization's id) is, which other services take a token for: ask for serve's audience, its port's URL"
+          exit 1
+        fi ;;
+    esac
   fi
   # Bitbucket's step token, which the job gives as LAPILLI_ID_TOKEN, is
   # in the step's environment too: nothing the recipe runs here needs it.
@@ -1460,6 +1644,17 @@ commits() {
       return 1
     fi
   fi
+  # Under Buildkite's merge refspec (ci_refspec) HEAD is its merge of the
+  # pull request's head, the second parent, which it names
+  # (ci_second_parent), or that head itself: a gate or a status takes no
+  # other, and none where no head is named.
+  if [ -n "${ci_refspec:-}" ] && [ -n "$strict$held$required$missed_gate$room_gate$status_on" ] &&
+    { [ -z "${ci_second_parent:-}" ] || { [ "$head" != "$ci_second_parent" ] &&
+      [ "$(git -C "$repo" rev-parse --verify -q "HEAD^2^{commit}" 2>/dev/null)" != "$ci_second_parent" ]; }; }; then
+    refused="HEAD isn't Buildkite's merge of the pull request's head"
+    trouble "HEAD $head isn't Buildkite's merge of the pull request's head, BUILDKITE_PULL_REQUEST_HEAD_COMMIT (${ci_second_parent:-none it names as a full hash}): the gates and the status would say of that head what was read of another commit. Check out what Buildkite checked out, with its parents"
+    return 1
+  fi
   # Where the base is said of the CI's merge alone, its first parent
   # (ci_merge_only: GitLab's merge trains), HEAD must be that merge, its
   # second parent the head the CI says, gates or not: of any other
@@ -1836,16 +2031,26 @@ expect_tree() {
 # to (a report of the pull request's own made to look like Lapilli's, a
 # summary filled to its 1 MiB, a fence left open before the report); REPO
 # is the clone. It runs what the pull request holds, with the job's
-# rights: a command that looks for those files can still find them. It runs
+# rights: a command that looks for those files can still find them, and one
+# that reads a parent process's environment finds what is taken out here, so
+# that is defence in depth and no boundary. It runs
 # with the PATH the job had (LAPILLI_RENDER_PATH, as github.sh found it
 # before making its own safe), as the repository's own commands are meant to.
 in_tree() {
   mkdir -p "$tmp/$1-home"
-  (cd "$tmp/$1" && env -u GITHUB_TOKEN_FILE -u GITLAB_TOKEN_FILE -u BITBUCKET_TOKEN_FILE -u AZURE_DEVOPS_TOKEN_FILE \
+  (cd "$tmp/$1" || exit 1
+    # CodeBuild's role, through the container's credentials; elsewhere a
+    # job's RENDER may use the job's own.
+    [ -z "${CODEBUILD_BUILD_ID:-}" ] || unset AWS_CONTAINER_CREDENTIALS_RELATIVE_URI AWS_CONTAINER_CREDENTIALS_FULL_URI \
+      AWS_CONTAINER_AUTHORIZATION_TOKEN AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE
+    env -u GITHUB_TOKEN_FILE -u GITLAB_TOKEN_FILE -u BITBUCKET_TOKEN_FILE -u AZURE_DEVOPS_TOKEN_FILE \
     -u GITHUB_STEP_SUMMARY -u GITHUB_OUTPUT -u GITHUB_ENV -u GITHUB_PATH -u GITHUB_STATE \
     -u GITEA_TOKEN_FILE -u LAPILLI_INPUT_TOKEN -u LAPILLI_ID_TOKEN -u LAPILLI_SERVE_TOKEN_FILE -u GITHUB_TOKEN -u GH_TOKEN -u GITEA_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_TOKEN \
     -u ACTIONS_ID_TOKEN_REQUEST_URL -u ACTIONS_RUNTIME_TOKEN -u CI_JOB_TOKEN -u CI_JOB_JWT -u CI_JOB_JWT_V1 -u CI_JOB_JWT_V2 \
     -u CI_REGISTRY_PASSWORD -u CI_DEPLOY_PASSWORD -u CI_REPOSITORY_URL -u CI_DEPENDENCY_PROXY_PASSWORD -u CI_BUILD_TOKEN \
+    -u CIRCLE_OIDC_TOKEN -u CIRCLE_OIDC_TOKEN_V2 -u CIRCLE_OIDC_TOKEN_V3 -u BUILDKITE_AGENT_ACCESS_TOKEN \
+    -u BUILDKITE_AGENT_JOB_API_SOCKET -u BUILDKITE_AGENT_JOB_API_TOKEN -u BUILDKITE_S3_ACCESS_KEY_ID -u BUILDKITE_S3_SECRET_ACCESS_KEY \
+    -u TEAMCITY_BUILD_PROPERTIES_FILE \
     -u SYSTEM_ACCESSTOKEN -u BITBUCKET_STEP_OIDC_TOKEN -u GH_ENTERPRISE_TOKEN -u INCIDENTS_TOKEN -u INCIDENTS_JOB_TOKEN -u INCIDENTS_FROM_FILE \
     HOME="$tmp/$1-home" PATH="${LAPILLI_RENDER_PATH:-$PATH}" REPO="$clone" sh -c "$2")
 }
@@ -2057,6 +2262,9 @@ run_lapilli() {
   if [ -n "$room" ]; then
     set -- --room "$@"
   fi
+  if [ -n "$sweep_grid" ]; then
+    set -- --sweep-grid "$@"
+  fi
   if [ -n "$sweep" ]; then
     set -- --sweep-changed "$@"
   fi
@@ -2140,6 +2348,8 @@ run_lapilli() {
         trouble "the lapilli run has no --fail-little-room: give LAPILLI_VERSION (or LAPILLI) a release with it, or leave FAIL_ROOM out" "$tmp/lapilli.said"
       elif grep -q -e 'unknown flag --incident' "$tmp/lapilli.log" && [ -n "$incident" ]; then
         trouble "the lapilli run can't give --incident with --compare --markdown: give LAPILLI_VERSION (or LAPILLI) a release with it, or leave INCIDENT out" "$tmp/lapilli.said"
+      elif grep -q -e 'unknown flag --sweep-grid' "$tmp/lapilli.log"; then
+        trouble "the lapilli run has no --sweep-grid: give LAPILLI_VERSION (or LAPILLI) a release with it, or give SWEEP true" "$tmp/lapilli.said"
       elif grep -q -e 'unknown flag --sweep-changed' "$tmp/lapilli.log"; then
         trouble "the lapilli run has no --sweep-changed: give LAPILLI_VERSION (or LAPILLI) a release with it, or leave SWEEP out" "$tmp/lapilli.said"
       elif grep -q -e 'unknown flag --intervals' "$tmp/lapilli.log"; then
@@ -2394,7 +2604,7 @@ request() {
     --rawfile expect "$expect_head" --rawfile expect_before "$expect_base" \
     --arg expect_given "${expect_head#/dev/null}" --arg before_given "${expect_base#/dev/null}" --arg select "$serve_select" \
     --arg tz "$serve_tz" --arg days "$serve_days" --argjson pr "$PR" --arg commit "$head" --arg missed "$missed_gate" \
-    --arg by_week "$by_week" --arg intervals "$intervals" --arg room "$room" --arg sweep "$sweep" --arg fail_room "$room_gate" --arg incident "$incident" '
+    --arg by_week "$by_week" --arg intervals "$intervals" --arg room "$room" --arg sweep "$sweep" --arg sweep_grid "$sweep_grid" --arg fail_room "$room_gate" --arg incident "$incident" '
       {before: $before, after: $after}
       + (if $expect_given != "" then {expect: $expect} else {} end)
       + (if $before_given != "" then {expect_before: $expect_before} else {} end)
@@ -2406,6 +2616,7 @@ request() {
       + (if $intervals != "" then {intervals: true} else {} end)
       + (if $room != "" then {room: true} else {} end)
       + (if $sweep != "" then {sweep: true} else {} end)
+      + (if $sweep_grid != "" then {sweep_grid: true} else {} end)
       + (if $fail_room != "" then {fail_room: true} else {} end)
       + (if $incident != "" then {incident: $incident} else {} end)
       + {pull_request: $pr, commit: $commit}' >"$tmp/serve.json" 2>"$tmp/jq.log"; then
@@ -2579,15 +2790,16 @@ through_serve() {
         fi
         # Likewise one before the weeks, the ranges, the room or the sweeps: the comment is
         # as it was without what it doesn't know, and the request asked again
-        # without that field alone, each said, four times at most.
-        unknown_field=$(grep -Eo 'unknown field "(by_week|intervals|room|sweep)"' "$tmp/serve.said" | head -n 1 | sed -e 's/^unknown field "//' -e 's/"$//')
-        if [ -n "$unknown_field" ] && [ "$asked_again" -lt 4 ] && [ "$(jq --arg f "$unknown_field" 'has($f)' "$tmp/serve.json")" = true ]; then
+        # without that field alone, each said, five times at most.
+        unknown_field=$(grep -Eo 'unknown field "(by_week|intervals|room|sweep|sweep_grid)"' "$tmp/serve.said" | head -n 1 | sed -e 's/^unknown field "//' -e 's/"$//')
+        if [ -n "$unknown_field" ] && [ "$asked_again" -lt 5 ] && [ "$(jq --arg f "$unknown_field" 'has($f)' "$tmp/serve.json")" = true ]; then
           asked_again=$((asked_again + 1))
           case $unknown_field in
             by_week) setting=BY_WEEK what="cut a backtest by week" ;;
             intervals) setting=INTERVALS what="give a precision its range" ;;
             room) setting=ROOM what="say which catches have little room" ;;
             sweep) setting=SWEEP what="sweep the numbers around a change" ;;
+            sweep_grid) setting=SWEEP=grid what="sweep every number with every \"for\"" ;;
           esac
           say "lapilli serve doesn't $what ($setting): it needs a later lapilli; asking again without it"
           if ! jq -c --arg f "$unknown_field" 'del(.[$f])' "$tmp/serve.json" >"$tmp/serve.again" || ! mv "$tmp/serve.again" "$tmp/serve.json"; then

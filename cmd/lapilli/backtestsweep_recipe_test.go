@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -26,6 +27,12 @@ func TestBacktestRecipeSweep(t *testing.T) {
 	rr.host.set(func(h *commentHost) { h.comments = nil })
 	if out, err := rr.run([]string{"PATHS=alerts", "INCIDENTS=incidents.yaml"}, "--prometheus", prom.URL, "--tz", "UTC"); err != nil || strings.Contains(rr.body(), "Around ") {
 		t.Errorf("without SWEEP: %v\n%s\n%s", err, rr.body(), out)
+	}
+	rr.host.set(func(h *commentHost) { h.comments = nil })
+	// grid: --sweep-grid too, which a Prometheus rule's sweep is already.
+	out, err = rr.run([]string{"PATHS=alerts", "INCIDENTS=incidents.yaml", "SWEEP=grid"}, "--prometheus", prom.URL, "--tz", "UTC")
+	if err != nil || !strings.Contains(rr.body(), "Around `CheckoutErrors`'s change") {
+		t.Errorf("SWEEP=grid: %v\n%s\n%s", err, rr.body(), out)
 	}
 	if out, err := rr.run([]string{"PATHS=alerts", "SWEEP=maybe"}); err == nil || !strings.Contains(out, "SWEEP maybe: want true or false") {
 		t.Errorf("a SWEEP that isn't true or false: %v\n%s", err, out)
@@ -60,6 +67,9 @@ func TestBacktestServeRecipeSweep(t *testing.T) {
 		{"sweep", []serveAnswer{accepted}, []string{"SWEEP=true"}, true, nil, ""},
 		{"sweep off", []serveAnswer{accepted}, []string{"SWEEP=false"}, nil, nil, ""},
 		{"sweep and room", []serveAnswer{accepted}, []string{"SWEEP=1", "ROOM=1"}, true, true, ""},
+		{"sweep the grid", []serveAnswer{accepted}, []string{"SWEEP=grid"}, true, nil, ""},
+		// A serve without the grid sweeps the cross.
+		{"serve takes no grid", []serveAnswer{unknown("sweep_grid"), accepted}, []string{"SWEEP=grid"}, true, nil, "asking again without it"},
 		// Only the field serve names is left out; the one it takes stays.
 		{"serve takes no sweep", []serveAnswer{unknown("sweep"), accepted}, []string{"SWEEP=true", "ROOM=true"}, nil, true, "asking again without it"},
 		{"serve takes neither", []serveAnswer{unknown("room"), unknown("sweep"), accepted}, []string{"SWEEP=true", "ROOM=true"}, nil, nil, "asking again without it"},
@@ -72,6 +82,9 @@ func TestBacktestServeRecipeSweep(t *testing.T) {
 				t.Fatalf("%v, want it to end well saying %q\n%s", err, c.says, out)
 			}
 			sent := srv.sent()
+			if grid := slices.Contains(c.settings, "SWEEP=grid") && len(c.post) == 1; (sent["sweep_grid"] == true) != grid {
+				t.Errorf("sweep_grid %v sent", sent["sweep_grid"])
+			}
 			if sent["sweep"] != c.sweep || sent["room"] != c.room {
 				t.Errorf("sweep %v and room %v sent, want %v and %v", sent["sweep"], sent["room"], c.sweep, c.room)
 			}

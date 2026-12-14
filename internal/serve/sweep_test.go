@@ -120,7 +120,7 @@ func TestSweepRuleLikeTheCLI(t *testing.T) {
 	parallel(t)
 	ctx := context.Background()
 	s := sweepServer(t, nil)
-	rep, r, err := s.sweepRule(ctx, "Errors", false)
+	rep, r, err := s.sweepRule(ctx, "Errors", false, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -188,18 +188,18 @@ func TestSweepRuleRefusals(t *testing.T) {
 	parallel(t)
 	ctx := context.Background()
 	s := sweepServer(t, nil)
-	if _, _, err := s.sweepRule(ctx, "Nope", false); err == nil || !strings.Contains(err.Error(), `no rule in effect is called "Nope"`) {
+	if _, _, err := s.sweepRule(ctx, "Nope", false, false); err == nil || !strings.Contains(err.Error(), `no rule in effect is called "Nope"`) {
 		t.Errorf("an unknown rule: %v", err)
 	}
 	s.comparing.Lock()
-	_, _, err := s.sweepRule(ctx, "Errors", false)
+	_, _, err := s.sweepRule(ctx, "Errors", false, false)
 	s.comparing.Unlock()
 	if err == nil || err.Error() != comparingBusy {
 		t.Errorf("while another comparison runs: %v", err)
 	}
 	// Before the runs began: the period is empty.
 	s.now = func() time.Time { return now.Add(-30 * 24 * time.Hour) }
-	if _, _, err := s.sweepRule(ctx, "Errors", false); err == nil || !strings.Contains(err.Error(), "no backtest has run yet") {
+	if _, _, err := s.sweepRule(ctx, "Errors", false, false); err == nil || !strings.Contains(err.Error(), "no backtest has run yet") {
 		t.Errorf("before the runs began: %v", err)
 	}
 }
@@ -217,7 +217,7 @@ func TestSweepRuleForAlone(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.jobs(ctx, true)
-	rep, _, err := s.sweepRule(ctx, "Busy", false)
+	rep, _, err := s.sweepRule(ctx, "Busy", false, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -452,7 +452,7 @@ func TestSweepMCP(t *testing.T) {
 	if failed, text := call(t, edit, "sweep", map[string]any{"rule": "Errors"}, &out); failed {
 		t.Fatalf("sweep: %s", text)
 	}
-	want, _, err := s.sweepRule(ctx, "Errors", false)
+	want, _, err := s.sweepRule(ctx, "Errors", false, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -484,7 +484,7 @@ func TestSweepRowButtons(t *testing.T) {
 	parallel(t)
 	ctx := context.Background()
 	s := sweepServer(t, nil)
-	rep, r, err := s.sweepRule(ctx, "Errors", false)
+	rep, r, err := s.sweepRule(ctx, "Errors", false, false)
 	if err != nil {
 		t.Fatal(err)
 	}

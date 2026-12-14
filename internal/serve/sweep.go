@@ -24,6 +24,11 @@ import (
 // lapilli verdict --sweep says it.
 const sweepFew = 5
 
+// sweepReplaysMost is the most replays a Grafana rule's sweep asked for on a
+// page or over MCP takes: as many rules as a backtest through the port
+// replays.
+const sweepReplaysMost = backtestRules
+
 // sweepTimeout is what a sweep that ran past --timeout, or tryWithin, is
 // refused with. A sweep holds the one comparison and the heavy turn, and the
 // page that asked has two minutes to answer: it is given what a try is, not
@@ -36,7 +41,7 @@ const sweepTimeout = "the sweep didn't finish within --timeout (%s at most): not
 // record around them and people's verdicts. One comparison runs at a time:
 // wait says to wait for one running, as a job does; a person, or an agent,
 // asking is told to try again.
-func (s *Server) sweepRule(ctx context.Context, name string, wait bool) (*verdict.SweepReport, rules.Rule, error) {
+func (s *Server) sweepRule(ctx context.Context, name string, wait, grid bool) (*verdict.SweepReport, rules.Rule, error) {
 	if !s.replaying() {
 		return nil, rules.Rule{}, bad("this lapilli serve reads no rules of its own: there is nothing to sweep")
 	}
@@ -77,7 +82,14 @@ func (s *Server) sweepRule(ctx context.Context, name string, wait bool) (*verdic
 	o.SomeRules = true
 	rctx, cancel := context.WithTimeout(s.askedFor(ctx), min(s.cfg.Timeout, tryWithin))
 	defer cancel()
-	rep, err := replay.SweepRule(rctx, s.h, verdict.SweepInput{Rule: one[0], Incidents: incs, Options: o}, s.cfg.Step)
+	in := verdict.SweepInput{Rule: one[0], Incidents: incs, Options: o, Grid: grid}
+	// A Grafana rule's pairs are a replay each: held to as many as a
+	// backtest through the port replays, and, out of time, shown as far as
+	// they got.
+	if one[0].Graph != nil {
+		in.MaxPairs, in.Partial = sweepReplaysMost, true
+	}
+	rep, err := replay.SweepRule(rctx, s.h, in, s.cfg.Step)
 	switch {
 	case err == nil:
 		return rep, one[0], nil
@@ -106,6 +118,16 @@ type sweepView struct {
 	WhyNot               string
 	// Cross says the grid is a cross, not every pair.
 	Cross bool
+	// Numbers are a condition's several numbers, each moved alone; Held what
+	// of the condition no sweep moves.
+	Numbers []sweepNumberView
+	Held    []verdict.SweepHeld
+	// Replays is how many replays a Grafana rule's pairs took, GridReplays
+	// how many every pair would.
+	Replays, GridReplays int
+	// LeftOut is how many pairs weren't tried, HeldMore and NumbersMore how
+	// many parts and numbers aren't named.
+	LeftOut, HeldMore, NumbersMore int
 	// About is how many incidents are about the rule on the days chosen on;
 	// Few says it is too few to go by.
 	About int
@@ -113,6 +135,14 @@ type sweepView struct {
 	Rows  []sweepRowView
 	// More is how many rows on the front aren't shown.
 	More int
+}
+
+// sweepNumberView is one of a condition's several numbers: how it reads, and
+// what was tried for it.
+type sweepNumberView struct {
+	Label, Lowest, Max string
+	Others             int
+	WhyNot             string
 }
 
 // sweepRowView is a row of the front.
@@ -149,7 +179,22 @@ func sweepViewOf(rep *verdict.SweepReport, r rules.Rule) *sweepView {
 		v.About = rep.Rows[0].Chosen.About
 	}
 	v.Few = v.About < sweepFew
-	if rep.NumberSwept {
+	v.Held, v.Replays, v.GridReplays = rep.Held, rep.Replays, rep.GridReplays
+	v.LeftOut, v.HeldMore, v.NumbersMore = rep.LeftOut, rep.HeldMore, rep.NumbersMore
+	for i, n := range rep.Numbers {
+		x := sweepNumberView{Label: rep.Label(i, n.Value), WhyNot: n.WhyNot}
+		var ns []float64
+		for _, row := range rep.Rows {
+			if row.Moves == i+1 && !slices.Contains(ns, row.Number) {
+				ns = append(ns, row.Number)
+			}
+		}
+		if len(ns) > 0 {
+			x.Others, x.Lowest, x.Max = len(ns), verdict.Number(slices.Min(ns)), verdict.Number(slices.Max(ns))
+		}
+		v.Numbers = append(v.Numbers, x)
+	}
+	if rep.NumberSwept && len(rep.Numbers) == 0 {
 		var ns []float64
 		for _, row := range rep.Rows {
 			if row.Now {
@@ -193,7 +238,13 @@ func sweepViewOf(rep *verdict.SweepReport, r rules.Rule) *sweepView {
 		if row.Checked != nil && row.Checked.Delay != nil {
 			x.CheckedDelay = verdict.Delay(*row.Checked.Delay)
 		}
-		if rep.NumberSwept {
+		switch {
+		case len(rep.Numbers) > 0:
+			x.Number = "–"
+			if m := rep.Moved(row); m != "" {
+				x.Number = m
+			}
+		case rep.NumberSwept:
 			x.Number = verdict.Number(row.Number)
 		}
 		if !row.Now {
@@ -201,7 +252,11 @@ func sweepViewOf(rep *verdict.SweepReport, r rules.Rule) *sweepView {
 			differs := row.For != r.For
 			x.ProposeFor, x.NoFor = differs && row.For > 0, differs && row.For <= 0
 			x.DiffFor = differs
-			if swept && rep.NumberSwept && row.Number != b.Value {
+			switch {
+			case row.Moves > 0:
+				x.ProposeNumber, x.Bound = true, rep.Numbers[row.Moves-1].Bound
+				x.Value = strconv.FormatFloat(row.Number, 'g', -1, 64)
+			case swept && rep.NumberSwept && len(rep.Numbers) == 0 && row.Number != b.Value:
 				x.ProposeNumber, x.Bound = true, b.At
 				x.Value = strconv.FormatFloat(row.Number, 'g', -1, 64)
 			}
@@ -237,7 +292,7 @@ func (s *Server) postSweep(w http.ResponseWriter, r *http.Request) {
 		s.oops(w, r, err)
 		return
 	}
-	rep, rule, err := s.sweepRule(ctx, name, false)
+	rep, rule, err := s.sweepRule(ctx, name, false, r.PostFormValue("grid") != "")
 	done()
 	s.refundBusy(s.user(r), false, err)
 	if err != nil {

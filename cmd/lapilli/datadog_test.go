@@ -324,3 +324,45 @@ func TestDatadogCheckReplay(t *testing.T) {
 		t.Errorf("%v\n%s\n%s", err, recorded, out)
 	}
 }
+
+// A monitor's sweep is of one threshold and no "for", so --sweep-grid has
+// nothing to add: the same rows and requests. The threshold swept is the one a
+// firing starts at, the warning one, and --sweep-changed sets the number the
+// change had beside its new one.
+func TestDatadogSweepGrid(t *testing.T) {
+	two := strings.ReplaceAll(ddMonitors, `"critical": 5`, `"critical": 20, "warning": 5`)
+	two = strings.ReplaceAll(two, "> 5", "> 20")
+	rules := write(t, "monitors.json", two)
+	inc := write(t, "incidents.yaml", "incidents:\n  - {id: INC-1, title: Slow, start: \"2026-11-01T02:10:00Z\", end: \"2026-11-01T02:50:00Z\"}\n")
+	changed := write(t, "changed.json", strings.ReplaceAll(two, `"warning": 5`, `"warning": 8`))
+	for _, args := range [][]string{
+		{"--sweep", "Checkout latency"},
+		{"--compare", changed, "--sweep-changed"},
+	} {
+		args = append([]string{"--rules", rules, "--incidents", inc}, args...)
+		cross, grid := &ddStand{}, &ddStand{}
+		code, out, errs := ddRun(t, cross, append(ddKeys(t), args...)...)
+		if code != 0 {
+			t.Fatalf("%v: exit %d\n%s%s", args, code, out, errs)
+		}
+		gcode, gout, gerrs := ddRun(t, grid, append(ddKeys(t), append(args, "--sweep-grid")...)...)
+		if gcode != 0 || gout != out || grid.posts != cross.posts {
+			t.Errorf("%v with --sweep-grid: exit %d, %d posts for %d\n%s\nwithout:\n%s%s", args, gcode, grid.posts, cross.posts, gout, out, gerrs)
+		}
+		// The warning threshold's numbers, not the critical one's (20).
+		if strings.Contains(out, "cross") || !strings.Contains(out, "5.3") || strings.Contains(out, "\n20 ") {
+			t.Errorf("%v: %s", args, out)
+		}
+	}
+	// --compare's file is the rule before, warning 8; --rules has 5.
+	_, out, _ := ddRun(t, &ddStand{}, append(ddKeys(t), "--rules", rules, "--incidents", inc, "--compare", changed, "--sweep-changed", "--sweep-grid")...)
+	marked := map[string]string{}
+	for _, l := range strings.Split(out, "\n") {
+		if row, mark, ok := strings.Cut(l, "← "); ok {
+			marked[mark] = strings.Fields(row)[0]
+		}
+	}
+	if marked["the change"] != "5" || marked["before the change"] != "8" {
+		t.Errorf("%v\n%s", marked, out)
+	}
+}

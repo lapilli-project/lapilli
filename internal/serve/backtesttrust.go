@@ -40,6 +40,32 @@ type Trust struct {
 	// their ids: off by default, as a title written in a tracker is then
 	// read by whoever reads the pull request.
 	IncidentTitles bool `yaml:"incident_titles"`
+	// Unusable, when set, is what to write in the entry's place: it takes
+	// no token (unusable). Never read from the file.
+	Unusable string `yaml:"-"`
+}
+
+// UnusableWhy says why an entry takes no token and what to write, by the
+// entry's name where name is given ("this entry" without); "" for one that
+// takes its tokens.
+func (t Trust) UnusableWhy(name string) string {
+	if t.Unusable == "" {
+		return ""
+	}
+	if name == "" {
+		name = "this entry"
+	}
+	return name + " has " + runnerName[ciOf(t.Issuer)] + "'s issuer and no ci:, and takes no token: " + t.Unusable
+}
+
+// runnerName is a runner whose issuer serve knows, by its ci:.
+var runnerName = map[string]string{"buildkite": "Buildkite", "circleci": "CircleCI"}
+
+// unusable is what to write in place of an entry of Buildkite's or
+// CircleCI's issuer with no ci: that 0.76.1 read as another issuer's.
+var unusable = map[string]string{
+	"buildkite": "write ci: buildkite, pinning organization_id, pipeline_id and build_source (webhook, ui or api), with an audience that isn't Buildkite's default and no pin of event_name or pipeline_source",
+	"circleci":  "write ci: circleci, pinning oidc.circleci.com/org-id and oidc.circleci.com/project-id, with an audience that isn't CircleCI's default (a UUID alone) and no pin of event_name or pipeline_source",
 }
 
 // Pin is a claim's value an entry pins: one, or, for the claim that names
@@ -159,7 +185,8 @@ func refuseClaim(name, why string, err error) error {
 // knownClaims are the claims Lapilli's documentation names, which a
 // refusal says by name: of the CIs it knows, and the checks a token has.
 var knownClaims = []string{"repository_id", "repository_owner_id", "repository", "event_name", "runner_environment", "ref", "workflow_ref",
-	"job_workflow_ref", "project_id", "project_path", "pipeline_source", "namespace_id", "job_project_id", "sub", "repositoryUuid", "workspaceUuid"}
+	"job_workflow_ref", "project_id", "project_path", "pipeline_source", "namespace_id", "job_project_id", "sub", "repositoryUuid", "workspaceUuid",
+	"organization_id", "pipeline_id", "pipeline_slug", "build_source", "oidc.circleci.com/org-id", "oidc.circleci.com/project-id", "oidc.circleci.com/ssh-rerun"}
 
 // claimSaid is how a refusal names a claim: by its name when Lapilli's
 // documentation names it, otherwise "a claim".
@@ -182,7 +209,9 @@ var trustFields = []string{"name", "issuer", "audience", "jwks_url", "ci", "clai
 var (
 	decimal   = regexp.MustCompile(`^-?(0|[1-9][0-9]*)$`)
 	trustName = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,62}$`)
-	claimName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_.:-]{0,127}$`)
+	// A claim's name may hold a /, as CircleCI's are written
+	// (oidc.circleci.com/project-id).
+	claimName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_.:/-]{0,127}$`)
 )
 
 // The CIs whose claims Lapilli knows (ci:): the claim that names the
@@ -208,10 +237,17 @@ var knownCIs = map[string]struct {
 	// Bitbucket's tokens say no event, and name the repository by its UUID
 	// alone; its workspace is pinned too, as its issuer is the workspace's.
 	"bitbucket": {"repositoryUuid", "", "repositoryUuid", nil, []string{"workspaceUuid"}},
+	// Buildkite's issuer is every organization's, so the organization is
+	// pinned beside the pipeline. Its event is how the build was made:
+	// never schedule, which no one asked for, nor trigger_job, a build any
+	// pipeline of the organization can start.
+	"buildkite": {"pipeline_id", "build_source", "pipeline_slug", []string{"webhook", "ui", "api"}, []string{"organization_id"}},
+	// CircleCI's tokens say no event, and name the project by its id alone.
+	"circleci": {"oidc.circleci.com/project-id", "", "oidc.circleci.com/project-id", nil, []string{"oidc.circleci.com/org-id"}},
 }
 
 // ciNames are the CIs ci: takes, as a refusal says them.
-const ciNames = "github, gitlab, forgejo or bitbucket"
+const ciNames = "github, gitlab, forgejo, bitbucket, buildkite or circleci"
 
 // bitbucketUUID is a UUID as Bitbucket's tokens write one: lowercase, in
 // braces.
@@ -223,6 +259,16 @@ var bitbucketUUID = regexp.MustCompile(`^\{[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[
 func bitbucketAudience(workspaceUUID string) string {
 	return "ari:cloud:bitbucket::workspace/" + strings.TrimSuffix(strings.TrimPrefix(workspaceUUID, "{"), "}")
 }
+
+// buildkiteIssuer is Buildkite's issuer, one for every organization.
+const buildkiteIssuer = "https://agent.buildkite.com"
+
+// circleCIIssuer is CircleCI's issuer of an organization's, by its id.
+var circleCIIssuer = regexp.MustCompile(`^https://oidc\.circleci\.com/org/[0-9a-f-]{36}$`)
+
+// bareUUID is a UUID alone, in lowercase: the shape of CircleCI's default
+// audience, the organization's id.
+var bareUUID = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
 // GitHub Enterprise Cloud's issuer of an enterprise's own (its slug after
 // GitHub's), and GitHub Enterprise Server's (its host's /_services/token).
@@ -254,6 +300,10 @@ func ciOf(issuer string) string {
 		return "forgejo"
 	case bitbucketIssuer.MatchString(issuer):
 		return "bitbucket"
+	case issuer == buildkiteIssuer:
+		return "buildkite"
+	case circleCIIssuer.MatchString(issuer):
+		return "circleci"
 	}
 	return ""
 }
@@ -529,6 +579,25 @@ func (t *Trust) check(seen map[string]bool, tokens map[string]string, secretsLat
 		tokens[tk] = "token_file " + t.Name
 		return nil
 	}
+	written := *t
+	err := t.checkIssued(false)
+	// Before Buildkite and CircleCI were known, an entry of their issuer
+	// with no ci: was another issuer's, pinned by sub and the event, which
+	// no token of theirs holds. One that was accepted so, and isn't a whole
+	// entry of theirs, takes no token and is said at start: an upgrade
+	// within a patch release doesn't stop serve over it.
+	if ci := ciOf(written.Issuer); err != nil && written.CI == "" && runnerName[ci] != "" && written.checkIssued(true) == nil {
+		t.Unusable = unusable[ci]
+		return nil
+	}
+	return err
+}
+
+// checkIssued holds an entry of an issuer's ID tokens to what one must be.
+// As 0.76.1 did (before), the issuer is none it knew as Buildkite's or
+// CircleCI's: no ci: of theirs, no audience of theirs refused, no / in a
+// claim's name.
+func (t *Trust) checkIssued(before bool) error {
 	if err := issuerURL(t.Issuer); err != nil {
 		return refuse("issuer", "issuer: "+issuerWhy(t.Issuer), fmt.Errorf("issuer: %w", err))
 	}
@@ -540,15 +609,29 @@ func (t *Trust) check(seen map[string]bool, tokens map[string]string, secretsLat
 	if t.Audience == "" {
 		return refuseAs("audience", "audience is required: the backtest port's URL, such as https://lapilli-ci.example.com, and never a CI's default")
 	}
-	if why := defaultAudience(t.Audience, t.Issuer); why != "" {
+	of := t.Issuer
+	if before {
+		of = ""
+	}
+	if why := defaultAudience(t.Audience, of); why != "" {
 		return refuse("audience", "audience is "+why+": give one made for this port alone, such as its URL",
 			fmt.Errorf("audience %q is %s: give one made for this port alone, such as its URL", t.Audience, why))
 	}
 	if t.CI == "" {
-		t.CI = ciOf(t.Issuer)
+		if !before {
+			t.CI = ciOf(t.Issuer)
+		}
 	} else if _, ok := knownCIs[t.CI]; !ok {
 		return refuse("ci", "ci: want "+ciNames+", or leave it out for another issuer",
 			fmt.Errorf("ci %q: want %s, or leave it out for another issuer", t.CI, ciNames))
+	}
+	if t.CI == "buildkite" && t.Issuer != buildkiteIssuer {
+		return refuse("issuer", "issuer: a buildkite entry takes Buildkite's, "+buildkiteIssuer,
+			fmt.Errorf("issuer %q: a buildkite entry takes Buildkite's, %s", t.Issuer, buildkiteIssuer))
+	}
+	if t.CI == "circleci" && !circleCIIssuer.MatchString(t.Issuer) {
+		return refuse("issuer", "issuer: a circleci entry takes CircleCI's, https://oidc.circleci.com/org/ORGANIZATION_ID",
+			fmt.Errorf("issuer %q: a circleci entry takes CircleCI's, https://oidc.circleci.com/org/ORGANIZATION_ID", t.Issuer))
 	}
 	if len(t.Claims) == 0 {
 		return refuseAs("claims", "claims: pin the claims a token must hold, the repository's id among them")
@@ -556,8 +639,8 @@ func (t *Trust) check(seen map[string]bool, tokens map[string]string, secretsLat
 	for _, name := range slices.Sorted(maps.Keys(t.Claims)) {
 		p := t.Claims[name]
 		switch {
-		case !claimName.MatchString(name):
-			return refuseClaim(name, "a claim's name that isn't one: a letter or _, then letters, digits and _ . : -, 128 at most",
+		case !claimName.MatchString(name) || before && strings.Contains(name, "/"):
+			return refuseClaim(name, "a claim's name that isn't one: a letter or _, then letters, digits and _ . : / -, 128 at most",
 				fmt.Errorf("claims: %q isn't a claim's name", name))
 		case slices.Contains(checkedClaims, name):
 			// One of a few names of Lapilli's own: said as it is.
@@ -640,8 +723,12 @@ func (t *Trust) check(seen map[string]bool, tokens map[string]string, secretsLat
 		return refuseAs("claims", fmt.Sprintf("claims: pin %s to %s: the event the job runs for", known.event, orList(known.events)))
 	}
 	if !slices.Contains(known.events, ev.Values[0]) {
-		return refuseClaim(known.event, fmt.Sprintf("claims: %s: want %s; another can run a fork's pull request in the repository's own context", known.event, orList(known.events)),
-			fmt.Errorf("claims: %s %q: want %s; another can run a fork's pull request in the repository's own context", known.event, ev.Values[0], orList(known.events)))
+		another := "another can run a fork's pull request in the repository's own context"
+		if t.CI == "buildkite" {
+			another = "a scheduled build is one no one asked for, and a triggered one any pipeline of the organization can start"
+		}
+		return refuseClaim(known.event, fmt.Sprintf("claims: %s: want %s; %s", known.event, orList(known.events), another),
+			fmt.Errorf("claims: %s %q: want %s; %s", known.event, ev.Values[0], orList(known.events), another))
 	}
 	return nil
 }
@@ -680,7 +767,8 @@ func issuerWhy(u string) string {
 // defaultAudience says why an audience is one a token made for another
 // service has, "" when it isn't: a CI's default (GitHub's is the
 // repository owner's URL, Forgejo's its own, under the issuer's origin,
-// Bitbucket's its workspace's ARI), sigstore's, or one a cloud's token
+// Bitbucket's its workspace's ARI, CircleCI's the organization's id,
+// Buildkite's the organization's URL), sigstore's, or one a cloud's token
 // exchange takes (AWS STS, Azure's Entra, Google Cloud's workload identity
 // federation). A token of such an audience could be sent here, or one made
 // here sent there.
@@ -691,6 +779,10 @@ func defaultAudience(aud, issuer string) string {
 		return "GitHub's default, its repository owner's URL"
 	case strings.HasPrefix(a, "ari:cloud:bitbucket:"):
 		return "Bitbucket's default, its workspace's"
+	case circleCIIssuer.MatchString(issuer) && bareUUID.MatchString(a):
+		return "CircleCI's default, its organization's id"
+	case issuer == buildkiteIssuer && strings.HasPrefix(a, "https://buildkite.com/"):
+		return "Buildkite's default, its organization's URL"
 	case a == "sigstore":
 		return "sigstore's"
 	case a == "sts.amazonaws.com" || strings.HasSuffix(a, ".amazonaws.com"):

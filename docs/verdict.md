@@ -153,8 +153,34 @@ threshold's, a classic condition's or a math expression's single number
 and its own number with each `for`, each pair a replay of its own, within
 `--timeout`; the report says the grid is a cross (`"grid": "cross"` in the
 JSON). For any other rule only the `for` is tried, and the report says why: it
-compares more than one number (a Grafana range's two, too), its values can't be
-read, its number is on the right of `unless`, or its number is 0.
+compares more than one number, its values can't be read, its number is on the
+right of `unless`, or its number is 0.
+
+`--sweep-grid` tries every number with every `for` of a Grafana rule too,
+up to 9 numbers and 9 `for`s, 81 replays. The report says how many replays
+the sweep took (`replays` in the JSON) and, of a cross, how many the whole
+grid would (`grid_replays`).
+
+A Grafana condition with more than one number is swept too: a threshold's
+range, a math expression joining comparisons with `&&` or `||`, or classic
+conditions. Each number is tried around its own with the others held as they
+are, beside the `for`; numbers are not tried together. The report lists them,
+and each row names the number it moves (`$B > 0.85`, or `avg(A) > 0.85`).
+In the JSON, `numbers` lists them (`of`, `op`, `value`, `bound` as a proposal
+names it, `place` in the condition, and `why_not` for one that isn't moved),
+and each row has `number`, its value, and `moves`, which in `numbers` it
+moved, from 1; a row that moves more than one, the rule before a change, has
+`changed`. 4 numbers of a condition are moved; of the others, and of the parts
+held, 4 are named and the rest counted (`numbers_more`, `held_more`). A part that has no number of its own to
+move is listed as held, with why (`held`): a comparison with a value worked
+out (`$B > $C`), one inside arithmetic other than a scaling, or a ref of an
+earlier step that compares. A comparison under `!` or scaled (`($B > 1) *
+100`) is a number like any other, listed after the plain ones, `!` turning its
+comparison round. A range's end isn't tried past its other end, whether the
+range is a threshold's, a classic condition's or comparisons of one value
+joined by `&&` or `||` alone (not one written under `!` or a scaling), and a
+threshold with a recovery threshold isn't tried
+past it; the numbers tried are then spread over what is left.
 
 Each pair of a number and a `for` is judged on its own, against every
 incident: its firings, black stones, firings with no record, the incidents

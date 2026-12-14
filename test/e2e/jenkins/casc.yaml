@@ -1,0 +1,30 @@
+# Jenkins as configuration-as-code sets it up for backtest-jenkins.sh:
+# unsecured, on loopback alone, in a throwaway job.
+jenkins:
+  numExecutors: 2
+  globalNodeProperties:
+    - envVars:
+        env:
+          - key: LAPILLI
+            value: /usr/local/bin/lapilli
+credentials:
+  system:
+    domainCredentials:
+      - credentials:
+          - file:
+              scope: GLOBAL
+              id: backtest-token
+              fileName: token
+              secretBytes: "${readFileBase64:/run/e2e/bot}"
+          - usernamePassword:
+              scope: GLOBAL
+              id: gitea-reviewer
+              username: reviewer
+              password: "${readFile:/run/e2e/rev}"
+unclassified:
+  location:
+    url: http://127.0.0.1:18080/
+  giteaServers:
+    servers:
+      - displayName: e2e
+        serverUrl: http://127.0.0.1:3000

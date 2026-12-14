@@ -128,8 +128,15 @@ func (p *run) backtestTrust() {
 			Fix: "serve stops at start with these flags"})
 		return
 	}
-	var each, unread []string
+	var each, unread, unusable, write []string
 	for _, t := range s.Trust {
+		if why := t.UnusableWhy(t.Name); why != "" {
+			each = append(each, t.Name+": takes no token")
+			// The entry and why it takes none, then what to write.
+			unusable = append(unusable, strings.TrimSuffix(why, ": "+t.Unusable))
+			write = append(write, t.Name+": "+t.Unusable)
+			continue
+		}
 		if t.TokenFile != "" {
 			if p.c.Offline {
 				each = append(each, t.Name+": a plain token, its file not read")
@@ -159,6 +166,11 @@ func (p *run) backtestTrust() {
 		it.Why = "--offline: the plain tokens' files (" + strings.Join(unread, ", ") + ") are where serve runs; " +
 			"serve stops at start unless each holds a token of 32 characters at least, which no other token file holds"
 	}
+	// serve starts, and warns: said here without failing the check.
+	if len(unusable) > 0 {
+		it.Why = strings.TrimPrefix(it.Why+"; warning: "+strings.Join(unusable, "; "), "; ")
+		it.Fix = strings.Join(write, "; ")
+	}
 	p.add(it)
 }
 
@@ -166,7 +178,7 @@ func (p *run) backtestTrust() {
 // they are: any other (a GitHub Enterprise Server's host, an enterprise's
 // slug on GitHub's, a GitLab of one's own) is said as the trust file's
 // issuer N, and hidden wherever the report would say it (hideIssuers).
-var publicIssuers = []string{"https://token.actions.githubusercontent.com", "https://gitlab.com", "https://codeberg.org", "https://codeberg.org/api/actions"}
+var publicIssuers = []string{"https://token.actions.githubusercontent.com", "https://gitlab.com", "https://codeberg.org", "https://codeberg.org/api/actions", "https://agent.buildkite.com"}
 
 // issuerNumbers are the trust file's issuers by their number, from 1, in
 // the order the file names them.
@@ -209,20 +221,30 @@ func (p *run) hideIssuers() {
 	}
 }
 
+// publicHosts are the hosts everyone's issuers of one CI are under, each
+// organization's beside the others': CircleCI's, whose claims are named
+// by it too (oidc.circleci.com/project-id).
+var publicHosts = []string{"oidc.circleci.com"}
+
 // hidden is what of a URL is hidden: the URL, with its host, which the
 // scrubber hides wherever it is said; but on a public CI's host (GitHub
-// Enterprise Cloud's issuer of an enterprise, under GitHub's), the URL
-// without its scheme, so that its slug is hidden and the public host,
-// which other entries' issuers are on, isn't on its own.
+// Enterprise Cloud's issuer of an enterprise, under GitHub's; CircleCI's,
+// of an organization), the URL without its scheme, so that its slug or id
+// is hidden and the public host, which other entries' issuers are on,
+// isn't on its own.
 func hidden(raw string) string {
 	u, err := url.Parse(raw)
 	if err != nil || u.Host == "" {
 		return raw
 	}
+	hosts := slices.Clone(publicHosts)
 	for _, pub := range publicIssuers {
-		if pu, err := url.Parse(pub); err == nil && strings.EqualFold(pu.Host, u.Host) {
-			return strings.TrimPrefix(raw, u.Scheme+"://")
+		if pu, err := url.Parse(pub); err == nil {
+			hosts = append(hosts, pu.Host)
 		}
+	}
+	if slices.ContainsFunc(hosts, func(h string) bool { return strings.EqualFold(h, u.Host) }) {
+		return strings.TrimPrefix(raw, u.Scheme+"://")
 	}
 	return raw
 }

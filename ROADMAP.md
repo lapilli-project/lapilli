@@ -320,10 +320,10 @@ own, for a retro (`--incident`) (0.75.4,
 `lapilli serve` too, on a rule's page and an incident's, and over MCP
 ([docs/design/servequestions.md](docs/design/servequestions.md)). A Grafana
 rule's number is swept as a cross: its own `for` with each number around its
-own, and its own number with each `for`, each pair a replay of its own.
-
-- A Grafana rule swept over the whole grid, as other rules are, and a Grafana
-  condition with more than one number, which sweeps its `for` alone.
+own, and its own numbers with each `for`, each pair a replay of its own, or
+over the whole grid when asked (`--sweep-grid`, the replays counted in the
+report). A Grafana condition with more than one number has each swept around
+its own, the others held, the report naming which each row moves.
 - What a rule's firings were with no record is said of one bound, a
   range, and comparisons joined by `and`, `or` and `unless` (0.70), under
   PromQL arithmetic, under `!` or scaled in Grafana math, and beside a value
@@ -497,6 +497,21 @@ do:
   describes them: a merge of the source head, compared with its first
   parent; another commit is refused. GitHub's merge queue is tested
   against its event as its webhook reference writes it.
+
+The recipes run on other CI runners too: templates for Jenkins, CircleCI,
+Buildkite, TeamCity, Google Cloud Build, AWS CodeBuild and Tekton, the
+runners' own variables read where they say the pull request, and serve
+taking Buildkite's and CircleCI's ID tokens
+([docs/design/runners.md](docs/design/runners.md)). Still to do there:
+
+- Identity tokens as one kind, Kubernetes', Google Cloud's and AWS's
+  together, each identity kept for the backtest alone.
+- Jenkins' ID tokens (the OIDC Provider plugin), once a real Jenkins shows
+  a folder credential's, and TeamCity's, once JetBrains documents them.
+- The recipes as a release asset, so that a job whose pipeline file a pull
+  request can't change runs scripts it can't change either.
+- Each runner's checkout, and Buildkite's and CircleCI's tokens, confirmed
+  on real accounts, with a runner's head taken where it is.
 
 ## Incidents in
 
