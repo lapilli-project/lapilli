@@ -162,6 +162,14 @@ func TestWorkflowReached(t *testing.T) {
 	slices.Sort(reads)
 	routes := append(slices.Clone(lapilli), "e2e-routing")
 	slices.Sort(routes)
+	// What replaydiff builds besides what replays: the verdict, the
+	// notifications' routing and contents, and the packages they use.
+	checksDiff := append(slices.Clone(checks), "replaydiff")
+	slices.Sort(checksDiff)
+	routesDiff := append(slices.Clone(routes), "replaydiff")
+	slices.Sort(routesDiff)
+	lapilliDiff := append(slices.Clone(lapilli), "replaydiff")
+	slices.Sort(lapilliDiff)
 	chart := []string{"e2e", "e2e-dashboard", "e2e-rendered", "e2e-replicas", "e2e-serve-lb", "e2e-service"}
 	for _, c := range []struct {
 		changed []string
@@ -174,7 +182,8 @@ func TestWorkflowReached(t *testing.T) {
 		{[]string{"internal/replay/replay_test.go", "internal/source/testdata/a.json"}, nil},
 		{[]string{"internal/serve/web.go"}, lapilli},
 		{[]string{"internal/serve/templates/rules.html"}, lapilli},
-		{[]string{"cmd/lapilli/verdict.go", "cmd/lapilli/check.go", "internal/verdict/check.go"}, checks},
+		{[]string{"cmd/lapilli/verdict.go", "cmd/lapilli/check.go"}, checks},
+		{[]string{"cmd/lapilli/verdict.go", "cmd/lapilli/check.go", "internal/verdict/check.go"}, checksDiff},
 		{[]string{"internal/firing/firing.go"}, fires},
 		{[]string{"cmd/lapilli/serve.go"}, lapilli},
 		{[]string{"internal/replay/replay.go", "internal/rules/rules.go"}, replays},
@@ -184,7 +193,9 @@ func TestWorkflowReached(t *testing.T) {
 		{[]string{"test/replaydiff/README.md", "test/rulesets/README.md"}, nil},
 		{[]string{"internal/response/rollouts.go", "cmd/lapilli/responses.go"}, reads},
 		{[]string{"test/e2e/rollouts.sh"}, []string{"e2e-rollouts"}},
-		{[]string{"internal/routing/run.go", "internal/content/routing.go", "cmd/lapilli/notifications.go"}, routes},
+		{[]string{"cmd/lapilli/notifications.go"}, routes},
+		{[]string{"internal/routing/run.go", "internal/content/routing.go", "cmd/lapilli/notifications.go"}, routesDiff},
+		{[]string{"internal/incident/incident.go", "internal/graph/graph.go", "internal/sse/sse.go", "internal/egress/egress.go"}, lapilliDiff},
 		{[]string{"internal/routing/run_test.go", "internal/content/testdata/a.yml"}, nil},
 		{[]string{"test/e2e/routing.sh", "test/e2e/routing/keeper/main.go", "test/e2e/routing/compare/main.go"}, []string{"e2e-routing"}},
 		{[]string{"test/e2e/compat.sh"}, []string{"e2e-compat"}},

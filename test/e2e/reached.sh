@@ -29,9 +29,11 @@
 # recipes/backtest/marketplace, other
 # workflows); a path named nowhere here reaches every job.
 # replaydiff, which replays the public rule sets (test/rulesets) beside
-# promtool, is reached by itself and them, by what it replays them with
-# (internal/prom, internal/replay, internal/rules, internal/firing and
-# internal/scenario), and by what reaches every job.
+# promtool, is reached by itself and them, by every package of lapilli it
+# builds (internal/prom, internal/replay, internal/rules, internal/firing,
+# internal/scenario, internal/verdict, internal/routing, internal/content,
+# internal/incident, internal/graph, internal/sse and internal/egress: go
+# list -deps -test ./... in test/replaydiff), and by what reaches every job.
 # shellcheck disable=SC2086 # a list of jobs, split into its ids
 set -euo pipefail
 
@@ -65,13 +67,17 @@ while IFS= read -r f || [ -n "$f" ]; do
     internal/replay/* | internal/rules/*) to $lapilli e2e-compat e2e-kubernetes e2e-routing replaydiff ;;
     # what sets the replay beside what really fired
     internal/firing/*) to $lapilli e2e-kubernetes e2e-rollouts e2e-routing replaydiff ;;
-    internal/verdict/* | cmd/lapilli/check.go | cmd/lapilli/verdict.go) to $lapilli e2e-kubernetes e2e-rollouts e2e-routing ;;
+    internal/verdict/*) to $lapilli e2e-kubernetes e2e-rollouts e2e-routing replaydiff ;;
+    cmd/lapilli/check.go | cmd/lapilli/verdict.go) to $lapilli e2e-kubernetes e2e-rollouts e2e-routing ;;
     # what works out who a firing reached from the alert manager's configuration
-    internal/routing/* | internal/content/* | cmd/lapilli/notifications.go) to $lapilli e2e-routing ;;
+    internal/routing/* | internal/content/*) to $lapilli e2e-routing replaydiff ;;
+    cmd/lapilli/notifications.go) to $lapilli e2e-routing ;;
     # what reads the changes made to workloads from the history
     internal/response/* | cmd/lapilli/responses.go) to $lapilli e2e-rollouts ;;
     # promtool is run through it, in replaydiff too
     internal/scenario/*) to $lapilli replaydiff ;;
+    # the rest of what replaydiff builds
+    internal/incident/* | internal/graph/* | internal/sse/* | internal/egress/*) to $lapilli replaydiff ;;
     cmd/* | internal/*) to $lapilli ;;
     charts/*) to $chart ;;
     Dockerfile | .dockerignore) to $image ;;
