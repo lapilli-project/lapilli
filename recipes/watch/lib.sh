@@ -329,11 +329,15 @@ rm -f "$work/probe"
 case $block in 512 | 1024) ;; *) die "this shell's ulimit -f bounds no file, so no fetch can be bounded" ;; esac
 # A fetch's memory too, where the shell and the system take ulimit -v (macOS
 # takes none).
+# Taking -v is not applying it: under 20 MiB, awk can't make a string of
+# 64 MiB.
 memory_bound=
-if (ulimit -v "$((max_memory / 1024))") >/dev/null 2>&1; then
-  memory_bound=$((max_memory / 1024))
-else
+if ! (ulimit -v "$((max_memory / 1024))") >/dev/null 2>&1; then
   say "this shell sets no ulimit -v here: a fetch's memory is bounded by the container's limit alone"
+elif (ulimit -v 20480 && awk 'BEGIN { s = "x"; for (i = 0; i < 26; i++) s = s s }') >/dev/null 2>&1; then
+  say "this shell's ulimit -v takes no effect here: a fetch's memory is bounded by the container's limit alone"
+else
+  memory_bound=$((max_memory / 1024))
 fi
 
 pause_until=0

@@ -260,8 +260,9 @@ a file of its own, so a fetch's peak is about twice the room left.
 A head of very many tiny objects costs memory, not disk: git's index of a
 pack takes some hundred bytes an object. Each process of a fetch is held to
 `MAX_FETCH_MEMORY` of virtual memory with `ulimit -v`, which `dash`, BusyBox
-`ash` and `bash` take on Linux (macOS takes none; the watch says so at its
-start). Set the container's memory limit above it. And whatever stops the
+`ash` and `bash` take on Linux (macOS takes none). The watch tries the bound
+at its start, and says so when the shell takes none or takes one that bounds
+nothing; a file's bound (`MAX_CLONE_BYTES`) holds either way. Set the container's memory limit above it. And whatever stops the
 watch while it fetches, the container running out of memory among them, the
 head it was fetching is left when the watch starts again, as one that
 doesn't fit, so that it can't stop the watch twice. The clone's repacking

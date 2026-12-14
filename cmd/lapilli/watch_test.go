@@ -1509,3 +1509,24 @@ func TestWatchSkippedPageLimit(t *testing.T) {
 		}
 	}
 }
+
+// A ulimit -v a shell takes and the system doesn't apply is said once, and no
+// memory bound claimed.
+func TestWatchMemoryBoundWithoutEffect(t *testing.T) {
+	parallel(t)
+	w := newWatchSetup(t)
+	log, _, _ := gitShim(t, w)
+	script, err := filepath.Abs(watchRecipes + "github.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A shell whose ulimit takes -v and does nothing with it.
+	cmd := exec.Command(watchShell(), "-c", `ulimit() { case $1 in -v) return 0 ;; *) command ulimit "$@" ;; esac; }; . "$0"`, script)
+	cmd.Dir, cmd.Env = w.dir, w.env
+	out, err := cmd.CombinedOutput()
+	posts, _, _ := w.srv.counts()
+	if err != nil || posts != 1 || strings.Count(string(out), "ulimit -v takes no effect") != 1 {
+		b, _ := os.ReadFile(log)
+		t.Errorf("%v: serve was sent %d\n%s\n%.300s", err, posts, out, b)
+	}
+}
