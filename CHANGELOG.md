@@ -2,6 +2,26 @@
 
 ## [Unreleased]
 
+### Added
+
+- **Incidents from ServiceNow** (`recipes/incidents/servicenow.sh`): the
+  Table API's incidents, opened since `SINCE` and narrowed by
+  `SERVICENOW_QUERY`, with basic authentication or an OAuth access token,
+  their times read in UTC, the business service or configuration item as the
+  label `service`, and `SERVICENOW_START_FIELD`, `SERVICENOW_END_FIELD` and
+  `SERVICENOW_LABELS` for fields of your own. It writes no alerts.
+- **Incidents from a status page** (`recipes/incidents/statuspage.sh`):
+  Atlassian Statuspage's manage API, or a status page's public API, which
+  needs no key and gives the 50 most recent incidents. Affected components
+  are the label `service`, and the impact the label `impact`; scheduled
+  maintenances are left out.
+- The backtest action's `incidents-from` runs both (`servicenow`,
+  `statuspage`): `incidents-token` is ServiceNow's password when
+  `SERVICENOW_USER` is given, and isn't taken for a public status page.
+
+Both recipes were written from the tools' documentation and tested against
+stand-ins, not against real accounts.
+
 ## [0.76.0] - 2026-12-12
 
 Backtests that say more of what they found. How much room a catch had: how

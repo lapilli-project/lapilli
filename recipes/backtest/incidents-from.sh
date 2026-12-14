@@ -10,7 +10,8 @@
 #   INCIDENTS_FROM     the recipe's name, such as pagerduty
 #   INCIDENTS_TOKEN    the tool's token
 #   INCIDENTS_ENV      NAME=value lines, the recipe's other settings: only
-#                      those ../incidents/variables.txt lists as env for it
+#                      those ../incidents/variables.txt lists as env, user or
+#                      keyless for it
 #   INCIDENTS_SINCE    how far back the backtest replays, such as 14d; the
 #                      recipes that read SINCE are given that long before
 #                      now, and lapilli's record's lookback and a day more

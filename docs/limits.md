@@ -161,6 +161,11 @@
   doesn't carry is passed over, so one that told the firings of a rule
   apart only by it (two Prometheus replicas' external labels) links them
   both.
+- Incidents are only what the tool wrote down. A status page often carries
+  only what was worth telling customers, and its public API gives the 50 most
+  recent incidents and no more. The ServiceNow and status page recipes were
+  written from each tool's documentation, not checked against a real account,
+  and write no linked alerts.
 
 ## In lapilli serve
 
