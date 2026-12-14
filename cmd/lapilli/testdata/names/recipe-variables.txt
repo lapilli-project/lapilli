@@ -398,6 +398,7 @@ recipes/watch/gitlab.sh GITLAB_TOKEN_FILE
 recipes/watch/gitlab.sh GITLAB_URL
 recipes/watch/lib.sh BRANCHES
 recipes/watch/lib.sh DRAFTS
+recipes/watch/lib.sh HOOKS_URL
 recipes/watch/lib.sh LAPILLI_SERVE
 recipes/watch/lib.sh LAPILLI_SERVE_TOKEN_FILE
 recipes/watch/lib.sh MAX_CLONE_BYTES
