@@ -14,6 +14,8 @@
 #   DATADOG_APP_KEY_FILE  a file holding an application key; or instead
 #   DATADOG_TOKEN_FILE    a file holding a personal or service access token
 #   MAX_PAGES             of 1000 events, at most (default 1000)
+#   MAX_BYTES             read in all, at most (default 268435456,
+#                         256 MiB)
 #
 # It needs events_read.
 set -eu
@@ -79,6 +81,24 @@ case $max in
     exit 1
     ;;
 esac
+# What is read is held by jq whole at the end, so it is held to MAX_BYTES
+# in all.
+max_bytes=${MAX_BYTES:-268435456}
+case $max_bytes in
+  '' | *[!0-9]*)
+    printf 'datadog.sh: MAX_BYTES is a number of bytes, not %s\n' "$max_bytes" >&2
+    exit 1
+    ;;
+esac
+# within_bytes FILE...: stops once FILEs are more than MAX_BYTES together.
+within_bytes() {
+  wb_all=0
+  for wb_file; do wb_all=$((wb_all + $(wc -c <"$wb_file"))); done
+  if [ "$wb_all" -gt "$max_bytes" ]; then
+    printf 'datadog.sh: more than %s bytes read in all; stopping, writing nothing (read a shorter period, or raise MAX_BYTES)\n' "$max_bytes" >&2
+    exit 1
+  fi
+}
 # key NAME FILE: what FILE holds, one line of the characters a key is
 # written in, as it goes in a header: a second line would be a header of
 # its own. Neither the key nor what else the file holds is said.
@@ -230,6 +250,7 @@ while :; do
     exit 1
   fi
   jq -c '(.data // [])[]' "$page" >>"$all"
+  within_bytes "$all"
   last=$cursor
   cursor=$(jq -r '.meta.page.after // empty' "$page")
   if [ -z "$cursor" ] || [ "$(jq '(.data // []) | length' "$page")" -eq 0 ]; then

@@ -10,6 +10,8 @@
 #   NEW_RELIC_REGION        where the account's data is: us (default), eu
 #                           or jp
 #   MAX_PAGES               of 1000 events, at most (default 1000)
+#   MAX_BYTES               read in all, at most (default 268435456,
+#                           256 MiB)
 #
 # It needs to query the account's data with NRQL.
 set -eu
@@ -86,6 +88,24 @@ case $max in
     exit 1
     ;;
 esac
+# What is read is held by jq whole at the end, so it is held to MAX_BYTES
+# in all.
+max_bytes=${MAX_BYTES:-268435456}
+case $max_bytes in
+  '' | *[!0-9]*)
+    printf 'newrelic.sh: MAX_BYTES is a number of bytes, not %s\n' "$max_bytes" >&2
+    exit 1
+    ;;
+esac
+# within_bytes FILE...: stops once FILEs are more than MAX_BYTES together.
+within_bytes() {
+  wb_all=0
+  for wb_file; do wb_all=$((wb_all + $(wc -c <"$wb_file"))); done
+  if [ "$wb_all" -gt "$max_bytes" ]; then
+    printf 'newrelic.sh: more than %s bytes read in all; stopping, writing nothing (read a shorter period, or raise MAX_BYTES)\n' "$max_bytes" >&2
+    exit 1
+  fi
+}
 # One line of the characters a key is written in, as it goes in a header:
 # a second line would be a header of its own. Neither the key nor what
 # else the file holds is said. Spaces, tabs and a carriage return after
@@ -221,6 +241,7 @@ while :; do
     exit 1
   fi
   jq -c '.data.actor.account.nrql.results[]' "$page" >>"$all"
+  within_bytes "$all"
   [ "$(jq '.data.actor.account.nrql.results | length' "$page")" -ge 1000 ] || break
   next=$(jq -r '.data.actor.account.nrql.results[-1].timestamp | if type == "number" and . >= 1e12 then floor else "" end' "$page")
   if [ -z "$next" ]; then

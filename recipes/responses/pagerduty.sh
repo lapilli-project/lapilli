@@ -10,6 +10,8 @@
 #                         2026-11-08T00:00:00Z; six months at most), both
 #                         needed: put.sh writes the period it was given
 #   MAX_PAGES             of 100 incidents, at most (default 1000)
+#   MAX_BYTES             read in all, at most (default 268435456,
+#                         256 MiB)
 #   ALERT_LABELS          the labels an alert keeps, comma-separated, such as
 #                         service,namespace (default all its details give)
 #   MAX_REQUESTS          for alerts and log entries, at most (default 4000)
@@ -146,6 +148,24 @@ case $max in
     exit 1
     ;;
 esac
+# What is read is held by jq whole at the end, so it is held to MAX_BYTES
+# in all.
+max_bytes=${MAX_BYTES:-268435456}
+case $max_bytes in
+  '' | *[!0-9]*)
+    printf 'pagerduty.sh: MAX_BYTES is a number of bytes, not %s\n' "$max_bytes" >&2
+    exit 1
+    ;;
+esac
+# within_bytes FILE...: stops once FILEs are more than MAX_BYTES together.
+within_bytes() {
+  wb_all=0
+  for wb_file; do wb_all=$((wb_all + $(wc -c <"$wb_file"))); done
+  if [ "$wb_all" -gt "$max_bytes" ]; then
+    printf 'pagerduty.sh: more than %s bytes read in all; stopping, writing nothing (read a shorter period, or raise MAX_BYTES)\n' "$max_bytes" >&2
+    exit 1
+  fi
+}
 maxreq=${MAX_REQUESTS:-4000}
 case $maxreq in
   '' | *[!0-9]*)
@@ -168,6 +188,7 @@ while :; do
   page=$(printf 'Authorization: Token token=%s\n' "$token" |
     held -fsS --proto "$proto" --max-time 30 --max-filesize 16777216 -H @- -H 'Accept: application/vnd.pagerduty+json;version=2' "$url")
   printf '%s' "$page" | jq -c '.incidents[]' >>"$all"
+  within_bytes "$all" "$linked" "$logs"
   [ "$(printf '%s' "$page" | jq -r '.more')" = true ] || break
   offset=$((offset + 100))
 done
@@ -186,6 +207,7 @@ pages_of() {
     page=$(printf 'Authorization: Token token=%s\n' "$token" |
       held -fsS --proto "$proto" --max-time 30 --max-filesize 16777216 -H @- -H 'Accept: application/vnd.pagerduty+json;version=2' "$api/incidents/$4/$1?limit=100&offset=$offset")
     printf '%s' "$page" | jq -c --arg id "$4" --arg key "$3" '{id: $id} + {($key): [.[$key][]?]}' >>"$2"
+    within_bytes "$all" "$linked" "$logs"
     [ "$(printf '%s' "$page" | jq -r '.more')" = true ] || break
     offset=$((offset + 100))
   done

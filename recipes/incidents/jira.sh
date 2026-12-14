@@ -17,6 +17,8 @@
 #                     as service=components,team=customfield_10004; empty
 #                     for none; 32 labels at most
 #   MAX_PAGES         of 100 issues, at most (default 1000)
+#   MAX_BYTES         read in all, at most (default 268435456,
+#                     256 MiB)
 #
 # For Jira Service Management's incidents, the alerts linked to each that
 # Alertmanager sent, with its labels in their extra properties, are its
@@ -183,6 +185,24 @@ case $max in
     exit 1
     ;;
 esac
+# What is read is held by jq whole at the end, so it is held to MAX_BYTES
+# in all.
+max_bytes=${MAX_BYTES:-268435456}
+case $max_bytes in
+  '' | *[!0-9]*)
+    printf 'jira.sh: MAX_BYTES is a number of bytes, not %s\n' "$max_bytes" >&2
+    exit 1
+    ;;
+esac
+# within_bytes FILE...: stops once FILEs are more than MAX_BYTES together.
+within_bytes() {
+  wb_all=0
+  for wb_file; do wb_all=$((wb_all + $(wc -c <"$wb_file"))); done
+  if [ "$wb_all" -gt "$max_bytes" ]; then
+    printf 'jira.sh: more than %s bytes read in all; stopping, writing nothing (read a shorter period, or raise MAX_BYTES)\n' "$max_bytes" >&2
+    exit 1
+  fi
+}
 # get PROTO URL WHO: the answer in $got, its status in $code, curl
 # speaking PROTO alone; one over 16 MiB stops the script. A 429 is waited
 # out as its Retry-After says, two minutes at most, five times a request
@@ -239,6 +259,7 @@ while :; do
       ;;
   esac
   jq -c '.issues[]' "$got" >>"$all"
+  within_bytes "$all" "$alertIDs" "$linked"
   was=$next
   next=$(jq -r 'if .isLast then empty else .nextPageToken // empty end' "$got")
   [ -n "$next" ] || break
@@ -296,6 +317,7 @@ if [ "$alerts" = yes ]; then
         exit 1
       fi
       jq -r '(.values.alertIds // [])[]' "$got" >>"$alertIDs"
+      within_bytes "$all" "$alertIDs" "$linked"
       key=$(jq -r '.startKey // empty' "$got")
       [ -n "$key" ] || break
       case $key in
@@ -338,6 +360,7 @@ if [ "$alerts" = yes ]; then
         exit 1
       fi
       jq -c --arg id "$issue" '{id: $id, alerts: [.]}' "$got" >>"$linked"
+      within_bytes "$all" "$alertIDs" "$linked"
     done <"$alertIDs"
   done <"$ids"
   [ "$notincident" = 0 ] || printf 'jira.sh: %s of the issues are not incidents, as the incident API says: their alerts were not read\n' "$notincident" >&2

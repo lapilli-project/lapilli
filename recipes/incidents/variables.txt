@@ -32,6 +32,7 @@ compass env COMPASS_CLOUD_ID
 compass env COMPASS_EMAIL
 compass env COMPASS_QUERY
 compass env MAX_LOGS
+compass env MAX_BYTES
 compass env MAX_PAGES
 compass env PLAIN_HTTP
 compass refused COMPASS_API
@@ -40,6 +41,7 @@ compass token-file COMPASS_TOKEN_FILE
 firehydrant env ALERTS
 firehydrant env ALERT_LABELS
 firehydrant env MAX_ALERT_REQUESTS
+firehydrant env MAX_BYTES
 firehydrant env MAX_PAGES
 firehydrant env PLAIN_HTTP
 firehydrant refused FIREHYDRANT_API
@@ -51,6 +53,7 @@ github env GITHUB_REPO
 github env LIMIT
 github token-env GH_TOKEN
 grafana-irm env GRAFANA_URL
+grafana-irm env MAX_BYTES
 grafana-irm env MAX_PAGES
 grafana-irm env PLAIN_HTTP
 grafana-irm since SINCE
@@ -58,6 +61,7 @@ grafana-irm token-file GRAFANA_IRM_TOKEN_FILE
 incident-io env ALERTS
 incident-io env ALERT_LABELS
 incident-io env MAX_ALERT_REQUESTS
+incident-io env MAX_BYTES
 incident-io env MAX_PAGES
 incident-io env PLAIN_HTTP
 incident-io refused INCIDENT_IO_API
@@ -73,6 +77,7 @@ jira env JIRA_START_FIELD
 jira env JIRA_URL
 jira env JSM_CLOUD_ID
 jira env MAX_ALERT_REQUESTS
+jira env MAX_BYTES
 jira env MAX_PAGES
 jira env PLAIN_HTTP
 jira refused JSM_API
@@ -80,6 +85,7 @@ jira token-file JIRA_TOKEN_FILE
 pagerduty env ALERTS
 pagerduty env ALERT_LABELS
 pagerduty env MAX_ALERT_REQUESTS
+pagerduty env MAX_BYTES
 pagerduty env MAX_PAGES
 pagerduty env PLAIN_HTTP
 pagerduty refused PAGERDUTY_API
@@ -90,6 +96,7 @@ pagerduty token-file PAGERDUTY_TOKEN_FILE
 rootly env ALERTS
 rootly env ALERT_LABELS
 rootly env MAX_ALERT_REQUESTS
+rootly env MAX_BYTES
 rootly env MAX_PAGES
 rootly env PLAIN_HTTP
 rootly refused ROOTLY_API

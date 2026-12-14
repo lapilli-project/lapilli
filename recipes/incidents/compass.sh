@@ -12,6 +12,8 @@
 #   COMPASS_QUERY       optional, Compass's alert search, such as tag: incident
 #   MAX_PAGES           of 100 alerts, at most (default 1000); Compass gives
 #                       20,000 at most
+#   MAX_BYTES           read in all, at most (default 268435456,
+#                       256 MiB)
 #   MAX_LOGS            closed alerts whose logs are read for when they
 #                       closed, at most (default 500); the rest end at their
 #                       last update
@@ -137,6 +139,24 @@ case $max in
     exit 1
     ;;
 esac
+# What is read is held by jq whole at the end, so it is held to MAX_BYTES
+# in all.
+max_bytes=${MAX_BYTES:-268435456}
+case $max_bytes in
+  '' | *[!0-9]*)
+    printf 'compass.sh: MAX_BYTES is a number of bytes, not %s\n' "$max_bytes" >&2
+    exit 1
+    ;;
+esac
+# within_bytes FILE...: stops once FILEs are more than MAX_BYTES together.
+within_bytes() {
+  wb_all=0
+  for wb_file; do wb_all=$((wb_all + $(wc -c <"$wb_file"))); done
+  if [ "$wb_all" -gt "$max_bytes" ]; then
+    printf 'compass.sh: more than %s bytes read in all; stopping, writing nothing (read a shorter period, or raise MAX_BYTES)\n' "$max_bytes" >&2
+    exit 1
+  fi
+}
 maxlogs=${MAX_LOGS:-500}
 case $maxlogs in
   '' | *[!0-9]*)
@@ -163,6 +183,7 @@ while :; do
   [ -z "${COMPASS_QUERY:-}" ] || url="$url&query=$(printf '%s' "$COMPASS_QUERY" | jq -sRr @uri)"
   page=$(printf 'Authorization: Basic %s\n' "$auth" | held -fsS --proto "$proto" --max-time 30 --max-filesize 16777216 -H @- -H 'Accept: application/json' "$url")
   printf '%s' "$page" | jq -c '.values[]' >>"$all"
+  within_bytes "$all" "$closes"
   # The next page is the next offset: a link the API gives isn't followed.
   [ -n "$(printf '%s' "$page" | jq -r '.links.next // empty')" ] || break
   offset=$((offset + 100))
@@ -205,6 +226,7 @@ for id in $(jq -s -r --arg from "$from" --slurpfile closes "$closes.json" -f "$h
     fi
   done
   [ -z "$closed" ] || printf '%s\t%s\n' "$id" "$closed" >>"$closes"
+  within_bytes "$all" "$closes"
 done
 [ "$nocursor" -eq 0 ] || printf 'compass.sh: %s alerts whose log gives a next page without a cursor: their first pages are taken\n' "$nocursor" >&2
 [ "$over" -eq 0 ] || printf 'compass.sh: %s closed alerts past MAX_LOGS (%s) end at their last update\n' "$over" "$maxlogs" >&2

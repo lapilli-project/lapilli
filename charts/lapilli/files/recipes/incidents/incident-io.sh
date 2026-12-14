@@ -9,6 +9,8 @@
 #   SINCE                   only those created on or after this date,
 #                           like 2026-10-01
 #   MAX_PAGES               of 100 incidents, at most (default 1000)
+#   MAX_BYTES               read in all, at most (default 268435456,
+#                           256 MiB)
 #   ALERTS                  yes (default) to read each incident's alerts, or no
 #   ALERT_LABELS            the labels an alert keeps, comma-separated, such
 #                           as service,namespace (default all its attributes
@@ -116,6 +118,24 @@ case $max in
     exit 1
     ;;
 esac
+# What is read is held by jq whole at the end, so it is held to MAX_BYTES
+# in all.
+max_bytes=${MAX_BYTES:-268435456}
+case $max_bytes in
+  '' | *[!0-9]*)
+    printf 'incident-io.sh: MAX_BYTES is a number of bytes, not %s\n' "$max_bytes" >&2
+    exit 1
+    ;;
+esac
+# within_bytes FILE...: stops once FILEs are more than MAX_BYTES together.
+within_bytes() {
+  wb_all=0
+  for wb_file; do wb_all=$((wb_all + $(wc -c <"$wb_file"))); done
+  if [ "$wb_all" -gt "$max_bytes" ]; then
+    printf 'incident-io.sh: more than %s bytes read in all; stopping, writing nothing (read a shorter period, or raise MAX_BYTES)\n' "$max_bytes" >&2
+    exit 1
+  fi
+}
 alerts=${ALERTS:-yes}
 maxreq=${MAX_ALERT_REQUESTS:-2000}
 case $alerts in
@@ -155,6 +175,7 @@ while :; do
   [ -z "${SINCE:-}" ] || url="$url&created_at%5Bgte%5D=$(printf '%s' "$SINCE" | jq -sRr @uri)"
   page=$(printf 'Authorization: Bearer %s\n' "$token" | held -fsS --proto "$proto" --max-time 30 --max-filesize 16777216 -H @- "$url")
   printf '%s' "$page" | jq -c '.incidents[]' >>"$all"
+  within_bytes "$all" "$alertIDs" "$linked"
   was=$after
   after=$(printf '%s' "$page" | jq -r '.pagination_meta.after // empty')
   [ -n "$after" ] || break
@@ -181,6 +202,7 @@ if [ "$alerts" = yes ]; then
       count
       page=$(get "$url")
       printf '%s' "$page" | jq -r '.incident_alerts[]?.alert.id' >>"$alertIDs"
+      within_bytes "$all" "$alertIDs" "$linked"
       was=$after
       after=$(printf '%s' "$page" | jq -r '.pagination_meta.after // empty')
       [ -n "$after" ] || break
@@ -199,6 +221,7 @@ if [ "$alerts" = yes ]; then
       count
       one=$(get "$api/v2/alerts/$alert")
       printf '%s' "$one" | jq -c --arg id "$id" '{id: $id, alerts: [.alert // empty]}' >>"$linked"
+      within_bytes "$all" "$alertIDs" "$linked"
     done <"$alertIDs"
   done <"$ids"
 fi

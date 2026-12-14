@@ -280,6 +280,13 @@
 - **A Grafana classic-conditions step with many conditions took time growing
   with the square of their number** (affected: 0.26.0 through 0.76.1). Each
   query a condition reads was looked for among all found before it.
+- **The other recipes that page an API had no bound on the pages together**
+  (affected: 0.15.0 through 0.76.1, each recipe from its first release).
+  The PagerDuty, Jira, incident.io, FireHydrant, Rootly, Grafana IRM and
+  Compass incident recipes, the four response recipes, and the Azure Monitor,
+  Google Cloud, OCI, Datadog and New Relic firing recipes wrote every page to
+  disk and then read it whole into memory, `MAX_PAGES` pages of up to 16 MiB
+  each. They now stop, writing nothing, past `MAX_BYTES` in all (256 MiB).
 
 ## [0.76.1] - 2026-12-14
 

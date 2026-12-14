@@ -200,7 +200,9 @@ start in `[SINCE, UNTIL)`, as `put.sh` sends them.
   account; `NEW_RELIC_REGION` is `us`, `eu` or `jp`.
 - **Pages.** Datadog's are 1000 events, by its cursor. NRQL has no cursor:
   each page is the next 1000 events by time, from the last one's
-  millisecond, read again. Each stops past `MAX_PAGES` (1000), and so does
+  millisecond, read again. Each stops past `MAX_PAGES` (1000) or
+  `MAX_BYTES` read in all (268435456, 256 MiB), as `azure-monitor.sh`,
+  `google-cloud.sh` and `oci.sh` do, and so does
   more than 1000 New Relic events in one millisecond. An answer that can't be
   read, a Datadog page with warnings (it may hold part of the events) and a
   NerdGraph answer with errors (it answers 200 with them) are refused, and

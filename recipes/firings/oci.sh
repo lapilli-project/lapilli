@@ -15,6 +15,8 @@
 #                   triggered just before is found by neither this period's
 #                   run nor the next's.
 #   MAX_PAGES       of history for one alarm, at most (default 100)
+#   MAX_BYTES       read in all, at most (default 268435456,
+#                   256 MiB)
 #
 # It needs to read alarms (inspect alarms, read alarms).
 set -eu
@@ -37,6 +39,24 @@ case $max in
     exit 1
     ;;
 esac
+# What is read is held by jq whole at the end, so it is held to MAX_BYTES
+# in all.
+max_bytes=${MAX_BYTES:-268435456}
+case $max_bytes in
+  '' | *[!0-9]*)
+    printf 'oci.sh: MAX_BYTES is a number of bytes, not %s\n' "$max_bytes" >&2
+    exit 1
+    ;;
+esac
+# within_bytes FILE...: stops once FILEs are more than MAX_BYTES together.
+within_bytes() {
+  wb_all=0
+  for wb_file; do wb_all=$((wb_all + $(wc -c <"$wb_file"))); done
+  if [ "$wb_all" -gt "$max_bytes" ]; then
+    printf 'oci.sh: more than %s bytes read in all; stopping, writing nothing (read a shorter period, or raise MAX_BYTES)\n' "$max_bytes" >&2
+    exit 1
+  fi
+}
 # Transitions written down up to an hour past UNTIL: those triggered before
 # it, written after.
 later=
@@ -65,6 +85,7 @@ for id in $(jq -r '(.data // [])[].id' "$alarms"); do
     [ -z "$next" ] || set -- "$@" --page "$next"
     oci monitoring alarm-history-collection get-alarm-history "$@" >"$page"
     jq -c --arg id "$id" '(.data.entries // [])[] | {alarm: $id} + .' "$page" >>"$entries"
+    within_bytes "$entries"
     last=$next
     next=$(jq -r '."opc-next-page" // empty' "$page")
     [ -n "$next" ] || break

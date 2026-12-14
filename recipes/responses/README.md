@@ -8,10 +8,10 @@ period:
 
 | Script | Tool | Needs |
 |---|---|---|
-| `pagerduty.sh` | PagerDuty | `PAGERDUTY_TOKEN_FILE`; `SINCE`, `UNTIL`; `ALERT_LABELS`, `URGENCY`, `MAX_PAGES`, `MAX_REQUESTS` |
-| `jsm.sh` | Jira Service Management alerts (Opsgenie's successor) | `JSM_CLOUD_ID`, `JIRA_EMAIL`, `JIRA_TOKEN_FILE`; `SINCE`, `UNTIL`; `JSM_QUERY`, `MAX_PAGES`, `MAX_LOGS` |
-| `compass.sh` | Compass alerts | `COMPASS_CLOUD_ID`, `COMPASS_EMAIL`, `COMPASS_TOKEN_FILE`; `SINCE`, `UNTIL`; `COMPASS_QUERY`, `MAX_PAGES`, `MAX_LOGS` |
-| `grafana-irm.sh` | Grafana IRM's OnCall alert groups | `GRAFANA_ONCALL_API`, `GRAFANA_URL`, `GRAFANA_IRM_TOKEN_FILE`; `SINCE`, `UNTIL`; `MAX_PAGES` |
+| `pagerduty.sh` | PagerDuty | `PAGERDUTY_TOKEN_FILE`; `SINCE`, `UNTIL`; `ALERT_LABELS`, `URGENCY`, `MAX_PAGES`, `MAX_REQUESTS`, `MAX_BYTES` |
+| `jsm.sh` | Jira Service Management alerts (Opsgenie's successor) | `JSM_CLOUD_ID`, `JIRA_EMAIL`, `JIRA_TOKEN_FILE`; `SINCE`, `UNTIL`; `JSM_QUERY`, `MAX_PAGES`, `MAX_LOGS`, `MAX_BYTES` |
+| `compass.sh` | Compass alerts | `COMPASS_CLOUD_ID`, `COMPASS_EMAIL`, `COMPASS_TOKEN_FILE`; `SINCE`, `UNTIL`; `COMPASS_QUERY`, `MAX_PAGES`, `MAX_LOGS`, `MAX_BYTES` |
+| `grafana-irm.sh` | Grafana IRM's OnCall alert groups | `GRAFANA_ONCALL_API`, `GRAFANA_URL`, `GRAFANA_IRM_TOKEN_FILE`; `SINCE`, `UNTIL`; `MAX_PAGES`, `MAX_BYTES` |
 | `put.sh` | serve | `LAPILLI_TOKEN_FILE`; `SINCE`, `UNTIL` |
 
 They need `sh`, `curl` and `jq`, and read `alerts.jq` in `../incidents`, which
@@ -21,7 +21,8 @@ addresses and answers are held as the incidents scripts hold them
 from a file and passed to `curl` on stdin, an address is `https://` (or this
 machine's over `http://`, or any host's with `PLAIN_HTTP=true`) with no user
 before `@`, only a 2xx is taken, and an answer past 16 MiB stops the script
-with nothing written. Give the tokens read-only access. Each script says on
+with nothing written, as is more than `MAX_BYTES` read in all (268435456,
+256 MiB). Give the tokens read-only access. Each script says on
 stderr counts alone, never a name.
 
 `SINCE` and `UNTIL` are RFC 3339 times in whole seconds, such as

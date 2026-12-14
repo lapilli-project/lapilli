@@ -18,6 +18,8 @@
 #                           2026-11-08T00:00:00Z), both needed: put.sh writes
 #                           the period it was given
 #   MAX_PAGES               of 50 alert groups, at most (default 1000)
+#   MAX_BYTES               read in all, at most (default 268435456,
+#                           256 MiB)
 #
 # What a group resolved by its alert source looks like isn't in the
 # reference: resolved_by is the id of a user, or null, and null is also what
@@ -126,6 +128,24 @@ case $max in
     exit 1
     ;;
 esac
+# What is read is held by jq whole at the end, so it is held to MAX_BYTES
+# in all.
+max_bytes=${MAX_BYTES:-268435456}
+case $max_bytes in
+  '' | *[!0-9]*)
+    printf 'grafana-irm.sh: MAX_BYTES is a number of bytes, not %s\n' "$max_bytes" >&2
+    exit 1
+    ;;
+esac
+# within_bytes FILE...: stops once FILEs are more than MAX_BYTES together.
+within_bytes() {
+  wb_all=0
+  for wb_file; do wb_all=$((wb_all + $(wc -c <"$wb_file"))); done
+  if [ "$wb_all" -gt "$max_bytes" ]; then
+    printf 'grafana-irm.sh: more than %s bytes read in all; stopping, writing nothing (read a shorter period, or raise MAX_BYTES)\n' "$max_bytes" >&2
+    exit 1
+  fi
+}
 all=$(mktemp)
 out=$(mktemp)
 got=$(mktemp)
@@ -175,6 +195,7 @@ while :; do
     exit 1
   fi
   printf '%s' "$body" | jq -c '.results[]' >>"$all"
+  within_bytes "$all"
   [ -n "$(printf '%s' "$body" | jq -r '.next // empty')" ] || break
 done
 jq -s -L "$here" -L "$inc" -f "$here/grafana-irm.jq" --argjson from "$from" --argjson to "$to" "$all" >"$out"

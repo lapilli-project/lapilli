@@ -157,6 +157,7 @@ recipes/events/alertmanager.sh OFFSET_FILE
 recipes/events/alertmanager.sh POLL
 recipes/events/alertmanager.sh RETRIES
 recipes/events/alertmanager.sh SKIP
+recipes/firings/azure-monitor.sh MAX_BYTES
 recipes/firings/azure-monitor.sh MAX_PAGES
 recipes/firings/azure-monitor.sh SINCE
 recipes/firings/azure-monitor.sh SUBSCRIPTIONS
@@ -168,14 +169,17 @@ recipes/firings/datadog.sh DATADOG_API_KEY_FILE
 recipes/firings/datadog.sh DATADOG_APP_KEY_FILE
 recipes/firings/datadog.sh DATADOG_SITE
 recipes/firings/datadog.sh DATADOG_TOKEN_FILE
+recipes/firings/datadog.sh MAX_BYTES
 recipes/firings/datadog.sh MAX_PAGES
 recipes/firings/datadog.sh SINCE
 recipes/firings/datadog.sh UNTIL
 recipes/firings/google-cloud.sh GOOGLE_CLOUD_PROJECT
 recipes/firings/google-cloud.sh GOOGLE_TOKEN_FILE
+recipes/firings/google-cloud.sh MAX_BYTES
 recipes/firings/google-cloud.sh MAX_PAGES
 recipes/firings/google-cloud.sh SINCE
 recipes/firings/google-cloud.sh UNTIL
+recipes/firings/newrelic.sh MAX_BYTES
 recipes/firings/newrelic.sh MAX_PAGES
 recipes/firings/newrelic.sh NEW_RELIC_ACCOUNT_ID
 recipes/firings/newrelic.sh NEW_RELIC_API_KEY_FILE
@@ -183,6 +187,7 @@ recipes/firings/newrelic.sh NEW_RELIC_REGION
 recipes/firings/newrelic.sh SINCE
 recipes/firings/newrelic.sh UNTIL
 recipes/firings/oci.sh COMPARTMENT_ID
+recipes/firings/oci.sh MAX_BYTES
 recipes/firings/oci.sh MAX_PAGES
 recipes/firings/oci.sh SINCE
 recipes/firings/oci.sh SUBTREE
@@ -194,6 +199,7 @@ recipes/incidents/compass.sh COMPASS_CLOUD_ID
 recipes/incidents/compass.sh COMPASS_EMAIL
 recipes/incidents/compass.sh COMPASS_QUERY
 recipes/incidents/compass.sh COMPASS_TOKEN_FILE
+recipes/incidents/compass.sh MAX_BYTES
 recipes/incidents/compass.sh MAX_LOGS
 recipes/incidents/compass.sh MAX_PAGES
 recipes/incidents/compass.sh SINCE
@@ -201,6 +207,7 @@ recipes/incidents/firehydrant.sh ALERTS
 recipes/incidents/firehydrant.sh ALERT_LABELS
 recipes/incidents/firehydrant.sh FIREHYDRANT_TOKEN_FILE
 recipes/incidents/firehydrant.sh MAX_ALERT_REQUESTS
+recipes/incidents/firehydrant.sh MAX_BYTES
 recipes/incidents/firehydrant.sh MAX_PAGES
 recipes/incidents/firehydrant.sh SINCE
 recipes/incidents/github.sh GITHUB_LABEL
@@ -208,12 +215,14 @@ recipes/incidents/github.sh GITHUB_REPO
 recipes/incidents/github.sh LIMIT
 recipes/incidents/grafana-irm.sh GRAFANA_IRM_TOKEN_FILE
 recipes/incidents/grafana-irm.sh GRAFANA_URL
+recipes/incidents/grafana-irm.sh MAX_BYTES
 recipes/incidents/grafana-irm.sh MAX_PAGES
 recipes/incidents/grafana-irm.sh SINCE
 recipes/incidents/incident-io.sh ALERTS
 recipes/incidents/incident-io.sh ALERT_LABELS
 recipes/incidents/incident-io.sh INCIDENT_IO_TOKEN_FILE
 recipes/incidents/incident-io.sh MAX_ALERT_REQUESTS
+recipes/incidents/incident-io.sh MAX_BYTES
 recipes/incidents/incident-io.sh MAX_PAGES
 recipes/incidents/incident-io.sh SINCE
 recipes/incidents/jira.sh ALERTS
@@ -227,10 +236,12 @@ recipes/incidents/jira.sh JIRA_TOKEN_FILE
 recipes/incidents/jira.sh JIRA_URL
 recipes/incidents/jira.sh JSM_CLOUD_ID
 recipes/incidents/jira.sh MAX_ALERT_REQUESTS
+recipes/incidents/jira.sh MAX_BYTES
 recipes/incidents/jira.sh MAX_PAGES
 recipes/incidents/pagerduty.sh ALERTS
 recipes/incidents/pagerduty.sh ALERT_LABELS
 recipes/incidents/pagerduty.sh MAX_ALERT_REQUESTS
+recipes/incidents/pagerduty.sh MAX_BYTES
 recipes/incidents/pagerduty.sh MAX_PAGES
 recipes/incidents/pagerduty.sh PAGERDUTY_TOKEN_FILE
 recipes/incidents/pagerduty.sh SINCE
@@ -239,6 +250,7 @@ recipes/incidents/put.sh LAPILLI_TOKEN_FILE
 recipes/incidents/rootly.sh ALERTS
 recipes/incidents/rootly.sh ALERT_LABELS
 recipes/incidents/rootly.sh MAX_ALERT_REQUESTS
+recipes/incidents/rootly.sh MAX_BYTES
 recipes/incidents/rootly.sh MAX_PAGES
 recipes/incidents/rootly.sh ROOTLY_TOKEN_FILE
 recipes/incidents/rootly.sh SINCE
@@ -263,6 +275,7 @@ recipes/responses/compass.sh COMPASS_CLOUD_ID
 recipes/responses/compass.sh COMPASS_EMAIL
 recipes/responses/compass.sh COMPASS_QUERY
 recipes/responses/compass.sh COMPASS_TOKEN_FILE
+recipes/responses/compass.sh MAX_BYTES
 recipes/responses/compass.sh MAX_LOGS
 recipes/responses/compass.sh MAX_PAGES
 recipes/responses/compass.sh SINCE
@@ -270,6 +283,7 @@ recipes/responses/compass.sh UNTIL
 recipes/responses/grafana-irm.sh GRAFANA_IRM_TOKEN_FILE
 recipes/responses/grafana-irm.sh GRAFANA_ONCALL_API
 recipes/responses/grafana-irm.sh GRAFANA_URL
+recipes/responses/grafana-irm.sh MAX_BYTES
 recipes/responses/grafana-irm.sh MAX_PAGES
 recipes/responses/grafana-irm.sh SINCE
 recipes/responses/grafana-irm.sh UNTIL
@@ -277,11 +291,13 @@ recipes/responses/jsm.sh JIRA_EMAIL
 recipes/responses/jsm.sh JIRA_TOKEN_FILE
 recipes/responses/jsm.sh JSM_CLOUD_ID
 recipes/responses/jsm.sh JSM_QUERY
+recipes/responses/jsm.sh MAX_BYTES
 recipes/responses/jsm.sh MAX_LOGS
 recipes/responses/jsm.sh MAX_PAGES
 recipes/responses/jsm.sh SINCE
 recipes/responses/jsm.sh UNTIL
 recipes/responses/pagerduty.sh ALERT_LABELS
+recipes/responses/pagerduty.sh MAX_BYTES
 recipes/responses/pagerduty.sh MAX_PAGES
 recipes/responses/pagerduty.sh MAX_REQUESTS
 recipes/responses/pagerduty.sh PAGERDUTY_TOKEN_FILE
