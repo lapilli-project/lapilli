@@ -48,6 +48,13 @@
   `sub` may stay or go. Remove a pin of `event_name` or `pipeline_source`:
   by their documentation neither CI's tokens hold one, so an entry that
   pins it takes no token, now as before.
+- `RENDER` and `RENDER_PREPARE` of a backtest run without more of the
+  runners' credentials: CircleCI's ID tokens; Buildkite's agent token, job
+  API socket and token, and S3 keys; TeamCity's build properties file; and,
+  on CodeBuild alone, the container's credentials (`AWS_CONTAINER_*`), the
+  project's role. A command of the repository's that used one of them needs
+  its own credential. This is defence in depth, not a boundary: what runs
+  as the job's user can read a parent process's environment.
 
 ## [0.76.1] - 2026-12-14
 

@@ -450,20 +450,46 @@ func TestBacktestRunnerHostsOwnCIWins(t *testing.T) {
 	}
 }
 
-// RENDER runs without the runners' tokens: CircleCI's ID token is for an
-// audience others trust, and Buildkite's agent token asks for any.
+// RENDER runs without the runners' tokens and the variables that lead to
+// them: CircleCI's ID token is for an audience others trust, Buildkite's
+// agent token asks for any and its job API gives the job's environment,
+// TeamCity's properties file holds the build's password, and on CodeBuild
+// the container's credentials are the project's role. Off CodeBuild those
+// last are left, as a job's RENDER may use its own role.
 func TestBacktestRunnerRenderWithoutTokens(t *testing.T) {
 	parallel(t)
 	needRecipeTools(t)
 	prom := promStandIn(t)
 	repo := runnerRepo(t)
-	rr := newRunnerRun(t, backtestHosts[0], repo)
-	out, err := rr.run(with(buildkiteVars, "FAIL_ON_ERROR=true", "CIRCLE_OIDC_TOKEN=a", "CIRCLE_OIDC_TOKEN_V2=b", "CIRCLE_OIDC_TOKEN_V3=c",
-		"BUILDKITE_AGENT_ACCESS_TOKEN=d",
-		`RENDER=test -z "${CIRCLE_OIDC_TOKEN-}${CIRCLE_OIDC_TOKEN_V2-}${CIRCLE_OIDC_TOKEN_V3-}${BUILDKITE_AGENT_ACCESS_TOKEN-}" && cat alerts/shop.yaml`),
-		"--prometheus", prom.URL)
-	if err != nil || !strings.Contains(rr.body(), "`CheckoutErrors`") {
-		t.Errorf("%v\n%s", err, out)
+	runners := []string{"CIRCLE_OIDC_TOKEN", "CIRCLE_OIDC_TOKEN_V2", "CIRCLE_OIDC_TOKEN_V3", "BUILDKITE_AGENT_ACCESS_TOKEN",
+		"BUILDKITE_AGENT_JOB_API_SOCKET", "BUILDKITE_AGENT_JOB_API_TOKEN", "BUILDKITE_S3_ACCESS_KEY_ID", "BUILDKITE_S3_SECRET_ACCESS_KEY",
+		"TEAMCITY_BUILD_PROPERTIES_FILE"}
+	aws := []string{"AWS_CONTAINER_CREDENTIALS_RELATIVE_URI", "AWS_CONTAINER_CREDENTIALS_FULL_URI",
+		"AWS_CONTAINER_AUTHORIZATION_TOKEN", "AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE"}
+	set := func(env []string, names []string) []string {
+		for _, n := range names {
+			env = append(env, n+"=x")
+		}
+		return env
+	}
+	// none fails RENDER, naming each variable it finds set.
+	none := func(names []string) string {
+		return "for v in " + strings.Join(names, " ") + `; do eval "[ -z \"\${$v+x}\" ]" || { echo "found $v" >&2; exit 1; }; done`
+	}
+	for name, c := range map[string]struct {
+		env    []string
+		render string
+	}{
+		"the runners'": {set(with(buildkiteVars), runners), none(runners)},
+		"on CodeBuild": {set([]string{"CODEBUILD_BUILD_ID=shop:1", "CODEBUILD_WEBHOOK_TRIGGER=pr/7",
+			"CODEBUILD_WEBHOOK_BASE_REF=refs/heads/main"}, aws), none(aws)},
+		"off CodeBuild": {set(with(buildkiteVars), aws), `test "$AWS_CONTAINER_CREDENTIALS_RELATIVE_URI" = x`},
+	} {
+		rr := newRunnerRun(t, backtestHosts[0], repo)
+		out, err := rr.run(with(c.env, "FAIL_ON_ERROR=true", "RENDER="+c.render+" && cat alerts/shop.yaml"), "--prometheus", prom.URL)
+		if err != nil || !strings.Contains(rr.body(), "`CheckoutErrors`") {
+			t.Errorf("%s: %v\n%s", name, err, out)
+		}
 	}
 }
 

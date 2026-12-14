@@ -694,6 +694,7 @@ Two edits to existing lists, both small:
   (whose default audience is the organization's, which others trust), and
   `BUILDKITE_AGENT_ACCESS_TOKEN` (with which anything in the job can ask
   the agent for an ID token for any audience). `RENDER` runs without them.
+  (Built with more, and as defence in depth only: see "As built".)
 - `cmd/lapilli/backtest_test.go`'s `withoutCI` gains `JENKINS_`,
   `CHANGE_`, `BRANCH_NAME`, `CIRCLE`, `BUILDKITE`, `CODEBUILD_` and
   `TEAMCITY_VERSION`. Then the tests don't find the runner they run in.
@@ -1211,6 +1212,15 @@ As designed above, but for these:
   where that isn't a full hash, it is refused. Buildkite's GitHub page says
   the variable is set for builds of GitHub's test merge commits (the
   feature was in private preview when read).
+- **`in_tree`'s `env -u`** also takes out Buildkite's job API socket and
+  token (which give the job's whole environment) and S3 keys, TeamCity's
+  build properties file, and, on CodeBuild alone, the `AWS_CONTAINER_*`
+  variables that lead to the project's role. Elsewhere those are left: a
+  job's `RENDER` may use the job's own role today. None of this is a
+  boundary: what runs as the same user can read an ancestor's
+  `/proc/PID/environ`, so "`RENDER` runs without them" means only that they
+  aren't in its own environment. What protects the job's credentials is
+  keeping a fork out and giving the job no more than it needs.
 - **`oidc.circleci.com/ssh-rerun`** must be present and `false`; a token
   without it is refused too. CircleCI's OpenID Connect page lists it, a
   boolean, on all its tokens, and names no case without it. Its page on

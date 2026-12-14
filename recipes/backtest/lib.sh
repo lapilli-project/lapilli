@@ -2027,17 +2027,26 @@ expect_tree() {
 # to (a report of the pull request's own made to look like Lapilli's, a
 # summary filled to its 1 MiB, a fence left open before the report); REPO
 # is the clone. It runs what the pull request holds, with the job's
-# rights: a command that looks for those files can still find them. It runs
+# rights: a command that looks for those files can still find them, and one
+# that reads a parent process's environment finds what is taken out here, so
+# that is defence in depth and no boundary. It runs
 # with the PATH the job had (LAPILLI_RENDER_PATH, as github.sh found it
 # before making its own safe), as the repository's own commands are meant to.
 in_tree() {
   mkdir -p "$tmp/$1-home"
-  (cd "$tmp/$1" && env -u GITHUB_TOKEN_FILE -u GITLAB_TOKEN_FILE -u BITBUCKET_TOKEN_FILE -u AZURE_DEVOPS_TOKEN_FILE \
+  (cd "$tmp/$1" || exit 1
+    # CodeBuild's role, through the container's credentials; elsewhere a
+    # job's RENDER may use the job's own.
+    [ -z "${CODEBUILD_BUILD_ID:-}" ] || unset AWS_CONTAINER_CREDENTIALS_RELATIVE_URI AWS_CONTAINER_CREDENTIALS_FULL_URI \
+      AWS_CONTAINER_AUTHORIZATION_TOKEN AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE
+    env -u GITHUB_TOKEN_FILE -u GITLAB_TOKEN_FILE -u BITBUCKET_TOKEN_FILE -u AZURE_DEVOPS_TOKEN_FILE \
     -u GITHUB_STEP_SUMMARY -u GITHUB_OUTPUT -u GITHUB_ENV -u GITHUB_PATH -u GITHUB_STATE \
     -u GITEA_TOKEN_FILE -u LAPILLI_INPUT_TOKEN -u LAPILLI_ID_TOKEN -u LAPILLI_SERVE_TOKEN_FILE -u GITHUB_TOKEN -u GH_TOKEN -u GITEA_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_TOKEN \
     -u ACTIONS_ID_TOKEN_REQUEST_URL -u ACTIONS_RUNTIME_TOKEN -u CI_JOB_TOKEN -u CI_JOB_JWT -u CI_JOB_JWT_V1 -u CI_JOB_JWT_V2 \
     -u CI_REGISTRY_PASSWORD -u CI_DEPLOY_PASSWORD -u CI_REPOSITORY_URL -u CI_DEPENDENCY_PROXY_PASSWORD -u CI_BUILD_TOKEN \
     -u CIRCLE_OIDC_TOKEN -u CIRCLE_OIDC_TOKEN_V2 -u CIRCLE_OIDC_TOKEN_V3 -u BUILDKITE_AGENT_ACCESS_TOKEN \
+    -u BUILDKITE_AGENT_JOB_API_SOCKET -u BUILDKITE_AGENT_JOB_API_TOKEN -u BUILDKITE_S3_ACCESS_KEY_ID -u BUILDKITE_S3_SECRET_ACCESS_KEY \
+    -u TEAMCITY_BUILD_PROPERTIES_FILE \
     -u SYSTEM_ACCESSTOKEN -u BITBUCKET_STEP_OIDC_TOKEN -u GH_ENTERPRISE_TOKEN -u INCIDENTS_TOKEN -u INCIDENTS_JOB_TOKEN -u INCIDENTS_FROM_FILE \
     HOME="$tmp/$1-home" PATH="${LAPILLI_RENDER_PATH:-$PATH}" REPO="$clone" sh -c "$2")
 }
