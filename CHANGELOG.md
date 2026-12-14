@@ -2,8 +2,16 @@
 
 ## [Unreleased]
 
+## [0.76.1] - 2026-12-14
+
 The replay is checked on the rules people run: the monitoring mixins and
-awesome-prometheus-alerts, beside Prometheus's parser and its own ruler.
+awesome-prometheus-alerts, beside Prometheus's parser and its own ruler,
+and a `for` or `keep_firing_for` between two evaluations is replayed as
+Prometheus evaluates it. New Relic's NRQL alert conditions replayed against
+New Relic's own data (`--newrelic`). Incidents from ServiceNow and from a
+status page. A rule rendered from a Helm chart or by Kustomize changed by
+pull request in what it is rendered from. The web UI and lapilli.dev with
+a designed look.
 
 ### Fixed
 
