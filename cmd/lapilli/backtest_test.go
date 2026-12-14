@@ -2810,7 +2810,7 @@ func TestBacktestActionVersion(t *testing.T) {
 	tree := t.TempDir()
 	dir := filepath.Join(tree, "recipes", "backtest")
 	os.MkdirAll(dir, 0o755)
-	for _, f := range []string{"action.yml", "lib.sh", "github.sh", "safe-path.sh", "incidents-from.sh"} {
+	for _, f := range []string{"action.yml", "lib.sh", "github.sh", "safe-path.sh", "status-words.sh", "incidents-from.sh"} {
 		os.WriteFile(filepath.Join(dir, f), must(os.ReadFile(backtestRecipes+f)), 0o644)
 	}
 	at := func(gomod, changelog string) {

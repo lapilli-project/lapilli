@@ -356,12 +356,16 @@ They need `sh`, `git`, `curl`, `jq` and `tar`, on Linux or macOS.
 
 ## In each CI
 
-The recipe's three files (`lib.sh`, `safe-path.sh` and the host's script) are
-small: keep a copy in the repository, from the tag of the release you
-install, or fetch them at that tag in the job (`ci/backtest/` below), the
-three beside each other: a script that can't find `safe-path.sh` says so
-and stops. Run it as `/bin/sh ci/backtest/HOST.sh`, by the shell's path, not
-a `sh` that `PATH` finds. On GitHub, the action needs none of them. Run the job on pull requests that touch the rules, on a
+Where no CI job should be added, [the watch](../watch/README.md) runs these
+scripts for a repository's pull requests from beside `lapilli serve`.
+
+The recipe's four files (`lib.sh`, `safe-path.sh`, `status-words.sh` and the
+host's script) are small: keep a copy in the repository, from the tag of the
+release you install, or fetch them at that tag in the job (`ci/backtest/`
+below), the four beside each other: a script that can't find `safe-path.sh`
+or `status-words.sh` says so and stops. Run it as `/bin/sh
+ci/backtest/HOST.sh`, by the shell's path, not a `sh` that `PATH` finds.
+On GitHub, the action needs none of them. Run the job on pull requests that touch the rules, on a
 runner that can reach your Prometheus.
 
 ### GitHub Actions

@@ -1,0 +1,134 @@
+# The pull request watch
+
+Backtests the open pull requests of the repositories it is given, with no CI
+job: it runs beside `lapilli serve`, lists them, and for each head it hasn't
+backtested runs the host's script of [../backtest](../backtest), unchanged,
+through serve's backtest port. That script writes the comment and the commit
+status, as in a CI job.
+[docs/pr-backtests.md](../../docs/pr-backtests.md#without-a-ci-job) says when
+to use it and how to set it up with the chart;
+[docs/design/hooks.md](../../docs/design/hooks.md) says why it is built this
+way.
+
+It compares a pull request's head with its merge-base on the branch it goes
+into, never the host's merge commit. For a merge's backtest, use the CI
+recipe.
+
+## Running it
+
+It needs `sh`, `git`, `curl`, `jq`, and for a GitHub App `openssl`, and
+this directory beside `recipes/backtest` of the same release.
+
+```sh
+LAPILLI_SERVE=http://lapilli-backtest.monitoring.svc:8084 \
+LAPILLI_SERVE_TOKEN_FILE=/run/secrets/serve-token \
+WATCH_CONFIG=/etc/lapilli-watch/repositories.json \
+GITHUB_APP_CLIENT_ID=Iv23liEXAMPLE GITHUB_APP_INSTALLATION_ID=12345678 \
+GITHUB_APP_KEY_FILE=/run/secrets/app.pem GITHUB_LOGIN='lapilli-watch[bot]' \
+sh recipes/watch/github.sh
+```
+
+It runs until stopped. Stopped (`TERM`), it cancels the backtests under way,
+whose statuses then say the job ended before the backtest did. `ONCE=true`
+is one round, for a CronJob: give it a `WORK_DIR` that lasts, or every round
+asks the host for every open head's statuses again.
+
+## The repositories
+
+`WATCH_CONFIG` is a JSON file of 64 KiB and 100 repositories at most:
+
+```json
+{"repositories": [
+  {"repository": "example/monitoring", "id": 123456789, "PATHS": "alerts", "FAIL_MISSED": true},
+  {"repository": "example/monitoring", "id": 123456789, "PATHS": "loki", "LOKI_PATHS": "loki", "KEY": "logs"}
+]}
+```
+
+- `repository` and `id` are required. The id is the repository's numeric id
+  (`GET /repos/OWNER/REPO`, `id`): a repository deleted and made again under
+  its name is another, and isn't watched until the file says so.
+- `PATHS` is required. `LOKI_PATHS`, `EXPECT`, `KEY`, `FAIL_ON_ERROR`,
+  `FAIL_ON_RECORDING`, `FAIL_ON_EXPECTATIONS`, `EXPECT_REQUIRED`,
+  `FAIL_MISSED`, `FAIL_ROOM`, `BY_WEEK`, `INTERVALS`, `ROOM`, `SWEEP`,
+  `ALERTMANAGER_CONFIG`, `MAX_TREE_FILES` and `MAX_TREE_BYTES` are the
+  backtest script's ([its README](../backtest/README.md)); `SINCE`, `TZ` and
+  `RULES_SELECT` are its `--since`, `--tz` and `--rules-select`. Gates are
+  `true` or `false`.
+- A key that isn't known is refused, so that a gate misspelt isn't dropped.
+  `RENDER`, `RENDER_PREPARE` and `PROMTOOL` are refused: the watch runs
+  nothing a commit holds.
+
+The file is read as the watch starts. Restart it after a change.
+
+## Settings
+
+| Variable | | Default |
+|---|---|---|
+| `LAPILLI_SERVE` | serve's backtest port | required |
+| `LAPILLI_SERVE_TOKEN_FILE` | the watch's own plain token | required |
+| `WATCH_CONFIG` | the repositories | required |
+| `WORK_DIR` | clones, and what was started | a temporary directory |
+| `POLL` | between lists, 30s to 1h | `60s` |
+| `PARALLEL` | runs at once, 1 to 3 | `2` |
+| `MAX_PULLS` | open pull requests listed a repository, 1 to 1000 | `300` |
+| `STALE` | a `pending` older than this is run again, and the time between retries; longer than `SERVE_WAIT` | `45m` |
+| `RETRIES` | runs again of a head that judged nothing, 0 to 5 | `2` |
+| `MAX_CLONE_BYTES` | a clone past it is removed and its repository left until a restart | 1 GiB |
+| `BRANCHES` | only pull requests into these, space-separated | every branch |
+| `DRAFTS` | `false` leaves drafts out | `true` |
+| `ONLY_RULES` | `true` leaves out, with no status, a head that changes nothing under `PATHS`, `LOKI_PATHS`, `EXPECT` or `ALERTMANAGER_CONFIG` | `false` |
+| `ONCE` | one round, then exit; 1 when a list failed | `false` |
+| `STATUS_URL` | the statuses' link | none |
+| `SERVE_WAIT`, `SERVE_POLL` | as the backtest script's | `30m`, `10` |
+
+A required status and `ONLY_RULES=true` don't go together: a pull request
+left out never gets the status.
+
+## GitHub
+
+`repository` is `OWNER/REPO`. Give a GitHub App, or a token:
+
+- `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_INSTALLATION_ID` and
+  `GITHUB_APP_KEY_FILE` (its private key, PEM). The watch signs a JWT with
+  `openssl` and asks for an installation token of the configured
+  repositories alone, with Contents (read), Pull requests (write) and Commit
+  statuses (write), kept in a file and made again before it expires. The key
+  mints tokens with whatever permissions the App has on every repository it
+  is installed on: keep both narrow.
+- or `GITHUB_TOKEN_FILE`, a token with those permissions.
+
+`GITHUB_LOGIN` is the account the token is (an App's `SLUG[bot]`): the watch
+finds its comment and reads its statuses by it, and a status another account
+set counts for nothing. `GITHUB_API` (`https://HOST/api/v3`) and
+`GITHUB_URL` are for GitHub Enterprise Server.
+
+## What it does with a pull request
+
+- Reads of it the number, the head commit, the branch it goes into, the
+  repository's default branch, whether it is a draft, and the ids of the
+  source and target repositories, each checked to its form. No title, body,
+  label or head branch name.
+- Leaves a **fork's** alone, before anything is fetched: no comment, no
+  status.
+- Fetches the head and the target branch as git's objects, with no working
+  tree, hook or submodule, over https only, following no redirect.
+- Runs the backtest script with `env -i` and only what it reads. The App's
+  key isn't among it.
+- Cancels a run whose pull request moved to another head or branch, or that
+  is gone from two lists, and backtests the new head.
+
+A head is done when the status of the watch's account says a verdict. It is
+run again, `RETRIES` times at most, `STALE` apart, when the status says the
+run judged nothing (the job ended before the backtest did, the backtest
+failed, a gate couldn't be judged, the comment couldn't be posted), when a
+`pending` is older than `STALE`, and when a run left no status at all.
+
+The log has a line a run, by the repository's id and the pull request's
+number, and each line of the run's own output prefixed with them.
+
+## Not checked
+
+GitHub's answers are the documented ones, served by a stand-in in the tests.
+The watch hasn't been run against a real GitHub App: whether an App's status
+names its bot as `creator`, and whether a ruleset's "expected app" counts a
+commit status, are to be confirmed there.

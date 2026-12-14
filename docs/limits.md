@@ -262,6 +262,12 @@
   A GitLab merge train's pipeline is backtested only on a merge commit of
   the source branch's head, as GitLab's reference says it is: another is
   refused.
+- The pull request watch ([recipes/watch](../recipes/watch), GitHub)
+  compares a pull request's head with its merge-base on the branch it goes
+  into, never the host's merge: what the branch changed since isn't in the
+  comparison, and a push to it starts no new backtest. It never backtests a
+  fork's pull request, renders no rules, sets no status on a merge queue's
+  group, and hasn't been run against a real account.
 - A pull request is opened only for a file in the repository that is the
   document Lapilli read. A rule file mounted from a ConfigMap whose manifest
   is what git holds, rules rendered from a chart, and rules read back from a

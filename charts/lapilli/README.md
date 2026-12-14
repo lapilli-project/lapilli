@@ -820,6 +820,20 @@ which `serve.backtest.service` and `serve.backtest.ingress` serve as
    ingress controller's pods, or the load balancer's addresses as
    `ipBlock`s.
 
+`serve.backtest.watch` backtests pull requests with no CI job
+([Without a CI job](../../docs/pr-backtests.md#without-a-ci-job)): a
+Deployment of one replica, `FULLNAME-backtest-watch`, that lists the open
+pull requests of `serve.backtest.watch.repositories` and runs the recipe's
+script for each new head through this port. It needs an image with `sh`,
+`git`, `curl`, `jq` and `openssl`, a GitHub App's key (`keySecret`, with
+`clientId` and `installationId`) or a token (`tokenSecret`), its account
+(`login`), and a token of `serve.backtest.tokens` for itself
+(`serveTokenSecret`). Nothing connects to it, and `serve.backtest.from`
+needn't name it. `serve.backtest.watch.egress.enabled` keeps what it
+connects to to DNS, serve and `egress.to`. It compares a pull request's head
+with its merge-base on the target branch, not the merge: for a merge's
+backtest, use the CI recipe.
+
 Where it doesn't: serve reached only through an identity-aware proxy, a VPN
 or a private network, with a provider's runners, which can't pass the proxy
 without a credential of the proxy's own (a cloud identity, a long-lived

@@ -4,6 +4,7 @@
 
 The replay is checked on the rules people run: the monitoring mixins and
 awesome-prometheus-alerts, beside Prometheus's parser and its own ruler.
+And pull requests can be backtested with no CI job.
 
 ### Fixed
 
@@ -28,6 +29,16 @@ awesome-prometheus-alerts, beside Prometheus's parser and its own ruler.
 
 ### Added
 
+- A pull request watch ([recipes/watch](recipes/watch), the chart's
+  `serve.backtest.watch`): pull request backtests with no CI job. It runs
+  beside `lapilli serve`, lists the open pull requests of the GitHub
+  repositories it is given, and runs the backtest recipe, unchanged, for each
+  new head, through serve's backtest port; a GitHub App's key or a token's
+  file. A fork's pull request is never backtested, nothing a commit holds is
+  run, and the comparison is the head against its merge-base, not the merge.
+  `recipes/backtest` now keeps the status's name in `status-words.sh`, which
+  belongs beside `lib.sh` where the recipe's files are copied into a
+  repository.
 - CI replays the alerting rules of widely used public rule sets (the
   Kubernetes, node-exporter, Prometheus, Alertmanager, etcd, CoreDNS, Loki
   and Mimir mixins and awesome-prometheus-alerts, pinned in `test/rulesets`)

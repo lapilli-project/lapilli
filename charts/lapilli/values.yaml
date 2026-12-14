@@ -953,7 +953,8 @@ serve:
     # With networkPolicy, who may reach this port, and only it, as
     # NetworkPolicy peers: the runners inside the cluster, the ingress
     # controller's pods for ingress below, or a load balancer's addresses
-    # (ipBlock) for a LoadBalancer. With networkPolicy.egress, its to must
+    # (ipBlock) for a LoadBalancer. The watch below is let in without
+    # being named here. With networkPolicy.egress, its to must
     # let serve reach each issuer's discovery document and keys over https
     # (port 443): serve fetches them to check the CI's ID tokens.
     from: []
@@ -989,6 +990,50 @@ serve:
       hosts: []         # such as lapilli-ci.example.com
       tls: []           # - {secretName: lapilli-ci-tls, hosts: [lapilli-ci.example.com]}
       loadBalancerEndsTLS: false
+    # The pull request watch (recipes/watch, docs/pr-backtests.md): no CI job
+    # needed. One Deployment that lists the repositories' open pull requests
+    # and backtests each new head through this port, with the backtest
+    # recipe's own script, which sets its comment and status. It never
+    # backtests a fork's pull request and runs nothing a commit holds but
+    # its PromQL. Off unless enabled.
+    watch:
+      enabled: false
+      host: github      # the code host: github
+      image: ""         # required: an image with sh, git, curl, jq and openssl
+      url: ""           # LAPILLI_SERVE; FULLNAME-backtest's Service when empty
+      # The repositories watched, each with its id and the settings of the
+      # recipe (recipes/watch/README.md), such as
+      #   - {repository: example/monitoring, id: 123456, PATHS: alerts}
+      repositories: []
+      login: ""         # the account the token is, such as my-app[bot]
+      # The watch's own plain token for this port: one of tokens above,
+      # which a token_file entry of the trust file names.
+      serveTokenSecret:
+        name: ""
+        key: token
+      # A GitHub App: its client id, its installation's id, and the Secret
+      # holding its private key. The watch mints installation tokens of the
+      # repositories above alone.
+      clientId: ""
+      installationId: ""
+      keySecret:
+        name: ""
+        key: private-key.pem
+      # Or a token in a Secret, in place of the App.
+      tokenSecret:
+        name: ""
+        key: token
+      poll: ""          # between lists: 60s when empty, 30s to 1h
+      parallel: ""      # runs at once: 2 when empty, 1 to 3
+      env: {}           # the recipe's other settings, such as BRANCHES
+      resources: {}
+      tmpSizeLimit: 2Gi # the clones and the runs' files
+      # A NetworkPolicy lets nothing in. enabled keeps what it connects to
+      # to DNS, serve's backtest port and to (the code host's addresses).
+      egress:
+        enabled: false
+        dns: true
+        to: []
   # Where people reach the UI, such as https://lapilli.example.com; what is
   # told links to it, and signIn.oidc sends people back to. Worked out from
   # ingress's first host (https when its tls names it) or httpRoute's first

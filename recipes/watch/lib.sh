@@ -1,0 +1,863 @@
+# shellcheck shell=sh
+# What every pull request watch does, sourced by each host's script, which
+# sets recipe, here, script (the backtest script it runs, in ../backtest),
+# token_file (where the token in use is), git_base and git_user, and
+# defines, for its host:
+#
+#   entry_check I     whether repository I of the configuration ($name,
+#                     $rid, and the host's own keys) is written as the host
+#                     writes one
+#   watch_token       a token in $token_file, made again where the host's
+#                     expire; fails when there is none
+#   host_auth         writes the host's auth header line(s) to stdout
+#   host_repo I       what the list doesn't say of repository I, asked
+#                     before it: sets repo_default (or leaves it) and fails
+#                     when the repository isn't the one the configuration
+#                     names
+#   list_url PAGE     the URL of page PAGE of the open pull requests
+#   list_jq           a jq program that writes, of a page, an object a pull
+#                     request: {n, head, base, def, draft, from, into, src}
+#                     (number, head commit, target branch, default branch,
+#                     draft, the ids of the source and target
+#                     repositories, and the source branch where the host has
+#                     no ref of a pull request's head)
+#   list_more PAGE COUNT
+#                     whether a page of COUNT has another after it
+#   head_statuses NUMBER HEAD BASE FILE
+#                     the recipe's own statuses of HEAD, of $status_context,
+#                     in FILE, newest first, a line each: STATE, a tab, when
+#                     (seconds since 1970), a tab, the description; STATE
+#                     pending, success, failure or other. Fails when the host
+#                     does
+#   head_refspec NUMBER SRC
+#                     the ref the head is fetched from
+#   drive DIR ASSIGNMENT...
+#                     runs the backtest script in DIR (exec_script), with
+#                     the assignments and the host's own variables, for the
+#                     pull request $number, $head, $base, $default
+#
+# The loop: every POLL seconds, each repository's open pull requests are
+# listed, and each head it hasn't backtested runs the host's backtest
+# script, unchanged, through lapilli serve's backtest port (LAPILLI_SERVE),
+# with STATUS=true: the status it sets is how a later round knows the head
+# is done. A fork's pull request is never backtested. What a pull request
+# holds is fetched as git's objects alone, and nothing of it is run but its
+# PromQL, by serve.
+#
+#   LAPILLI_SERVE            serve's backtest port, such as
+#                            http://lapilli-backtest.monitoring.svc:8084
+#   LAPILLI_SERVE_TOKEN_FILE a file holding the watch's own plain token, a
+#                            token_file of --backtest-trust
+#   WATCH_CONFIG             the repositories watched and their settings, a
+#                            JSON file of 64 KiB and 100 repositories at
+#                            most (README.md)
+#   WORK_DIR                 where clones and what was started are kept
+#                            (default a directory of its own, removed at the
+#                            end)
+#   POLL                     seconds (or 5m) between lists, 30 to 3600
+#                            (default 60)
+#   PARALLEL                 runs at once, 1 to 3 (default 2)
+#   MAX_PULLS                open pull requests listed a repository a round,
+#                            1 to 1000 (default 300)
+#   STALE                    a pending status of its own older than this is
+#                            run again, and the time between such retries;
+#                            longer than SERVE_WAIT (default 45m)
+#   RETRIES                  a head's runs again that judged nothing, 0 to 5
+#                            (default 2)
+#   MAX_CLONE_BYTES          a clone past it is removed, its repository left
+#                            until the watch restarts (default 1 GiB)
+#   BRANCHES                 only pull requests into these branches,
+#                            space-separated (default every branch)
+#   DRAFTS                   false: leave draft pull requests out
+#   ONLY_RULES               true: leave out heads that change no file under
+#                            a repository's PATHS, LOKI_PATHS, EXPECT or
+#                            ALERTMANAGER_CONFIG, and set them no status
+#   ONCE                     true: one round, then exit
+#   STATUS_URL               the statuses' link, https
+#   SERVE_WAIT, SERVE_POLL   as the backtest script reads them (its lib.sh)
+#
+# For tests alone: WATCH_POLL_MIN (the least POLL, default 30), ROUNDS
+# (stop listing after so many rounds), WATCH_SH (the shell the backtest
+# script runs with, default /bin/sh).
+#
+# Tokens are read from files and given to curl on stdin, and to git by a
+# credential helper that reads the file, never on a command line or in a
+# URL; curl reads no .curlrc and follows no redirect; no link the host
+# gives is followed. What the host answers is checked field by field before
+# it is used, and no title, body or branch's name of a pull request's is
+# logged.
+
+set -eu
+inert() { tr -d '\000-\010\013-\037\177'; }
+say() { printf '%s: %s\n' "${recipe:-watch}" "$(printf '%s' "$*" | tr '\n\t' '  ' | inert)" >&2; }
+die() { say "$*"; exit 1; }
+shown() { head -c 300 "$1" | jq -Rsc . 2>/dev/null || echo '"(unreadable)"'; }
+tab=$(printf '\t')
+
+# safe_url URL: https, or plain http to this machine itself, with no user in
+# its authority: a token goes nowhere else in the clear.
+safe_url() {
+  case $1 in
+    https://*) rest=${1#https://} ;;
+    http://*) rest=${1#http://} ;;
+    *) return 1 ;;
+  esac
+  auth=${rest%%/*}
+  case $auth in
+    *@* | '' | *[!]A-Za-z0-9.:_[-]*) return 1 ;;
+  esac
+  case $1 in https://*) return 0 ;; esac
+  case $auth in
+    127.0.0.1 | 127.0.0.1:* | localhost | localhost:* | '[::1]' | '[::1]':*) return 0 ;;
+  esac
+  return 1
+}
+# token_ok TOKEN: visible characters, none a space, 8 KiB at most.
+token_ok() {
+  [ -n "$1" ] && [ "${#1}" -le 8192 ] && [ -z "$(printf '%s' "$1" | tr -d '\041-\176')" ]
+}
+capped() { head -c "$(($1 + 1))" >"$2" && [ "$(wc -c <"$2")" -le "$1" ]; }
+# seconds DURATION: 90, 90s, 5m, 1h30m: whole seconds; fails otherwise.
+seconds() {
+  case $1 in '' | *[!0-9dhms]*) return 1 ;; esac
+  printf '%s\n' "$1" | awk '{
+    s = 0; t = $0
+    if (t ~ /^[0-9]+$/) { if (length(t) > 7) exit 1; print t + 0; exit }
+    while (length(t)) {
+      if (!match(t, /^[0-9]+[dhms]/) || RLENGTH > 8) exit 1
+      u = substr(t, RLENGTH, 1); n = substr(t, 1, RLENGTH - 1) + 0
+      s += n * (u == "d" ? 86400 : u == "h" ? 3600 : u == "m" ? 60 : 1)
+      t = substr(t, RLENGTH + 1)
+    }
+    print s
+  }'
+}
+now() { date +%s; }
+# jq_epoch: jq's epoch, a host's time (2026-12-14T09:00:00Z, or with a
+# fraction or an offset) in seconds since 1970; 0 for what isn't one.
+# shellcheck disable=SC2034,SC2016 # the host scripts use it; $o is jq's
+jq_epoch='def epoch: (if type == "string" then
+  (capture("\\A(?<d>[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2})(\\.[0-9]+)?(?<z>Z|[+-][0-9]{2}:?[0-9]{2})?\\z") // null) else null end)
+  | if . == null then 0 else (.d + "Z" | fromdateiso8601) - (if (.z // "Z") == "Z" then 0 else (.z | gsub(":"; "")) as $o
+    | (($o[1:3] | tonumber) * 3600 + ($o[3:5] | tonumber) * 60) * (if $o[0:1] == "-" then -1 else 1 end) end) end;'
+
+# token_file_ok NAME: the file $token_file, the setting NAME's, holds a
+# token.
+token_file_ok() {
+  token_ok "$(cat "$token_file" 2>/dev/null)" || { say "$1 holds no token: visible characters, no space"; return 1; }
+}
+
+# The settings, checked before anything runs.
+for v in "RENDER ${RENDER:-}" "RENDER_PREPARE ${RENDER_PREPARE:-}" "PROMTOOL ${PROMTOOL:-}"; do
+  [ -z "${v#* }" ] || die "${v%% *}: the watch runs nothing a commit holds: such a repository keeps the CI recipe"
+done
+: "${LAPILLI_SERVE:?lapilli serve\'s backtest port}"
+: "${LAPILLI_SERVE_TOKEN_FILE:?a file holding the watch\'s plain token}"
+: "${WATCH_CONFIG:?the JSON file of the repositories watched}"
+[ -r "$LAPILLI_SERVE_TOKEN_FILE" ] || die "LAPILLI_SERVE_TOKEN_FILE $LAPILLI_SERVE_TOKEN_FILE can't be read"
+[ -r "$WATCH_CONFIG" ] || die "WATCH_CONFIG $WATCH_CONFIG can't be read"
+case $LAPILLI_SERVE in http://* | https://*) ;; *) die "LAPILLI_SERVE $LAPILLI_SERVE: want an http or https URL" ;; esac
+number_in() { # NAME VALUE LEAST MOST
+  case $2 in '' | *[!0-9]* | ??????????*) die "$1 $2: want a number from $3 to $4" ;; esac
+  if [ "$2" -lt "$3" ] || [ "$2" -gt "$4" ]; then die "$1 $2: want a number from $3 to $4"; fi
+}
+yes_no() { # NAME VALUE: 1 or nothing
+  case $2 in
+    true | 1) echo 1 ;;
+    false | 0 | '') ;;
+    *) die "$1 $2: want true or false" ;;
+  esac
+}
+poll_min=${WATCH_POLL_MIN:-30}
+number_in WATCH_POLL_MIN "$poll_min" 0 30
+poll=$(seconds "${POLL:-60}") || die "POLL ${POLL:-}: want seconds, or such as 5m"
+number_in POLL "$poll" "$poll_min" 3600
+parallel=${PARALLEL:-2}
+number_in PARALLEL "$parallel" 1 3
+max_pulls=${MAX_PULLS:-300}
+number_in MAX_PULLS "$max_pulls" 1 1000
+serve_wait=$(seconds "${SERVE_WAIT:-30m}") || die "SERVE_WAIT ${SERVE_WAIT:-}: want seconds, or such as 30m"
+stale=$(seconds "${STALE:-45m}") || die "STALE ${STALE:-}: want seconds, or such as 45m"
+[ "$stale" -gt "$serve_wait" ] || die "STALE ${STALE:-45m}: want longer than SERVE_WAIT, as a run waits that long"
+retries=${RETRIES:-2}
+number_in RETRIES "$retries" 0 5
+max_clone=${MAX_CLONE_BYTES:-1073741824}
+case $max_clone in '' | *[!0-9]* | ????????????????*) die "MAX_CLONE_BYTES $max_clone: want bytes" ;; esac
+drafts=$(yes_no DRAFTS "${DRAFTS:-true}")
+only_rules=$(yes_no ONLY_RULES "${ONLY_RULES:-false}")
+once=$(yes_no ONCE "${ONCE:-false}")
+rounds_most=${ROUNDS:-}
+[ -z "$rounds_most" ] || number_in ROUNDS "$rounds_most" 1 1000000
+[ -z "${STATUS_URL:-}" ] || safe_url "$STATUS_URL" || die "STATUS_URL $STATUS_URL: want an https URL, or http to this machine"
+branches=${BRANCHES:-}
+case $branches in *[!A-Za-z0-9._/\ -]*) die "BRANCHES: want branch names, space-separated" ;; esac
+command -v git >/dev/null 2>&1 || die "no git"
+command -v jq >/dev/null 2>&1 || die "no jq"
+command -v curl >/dev/null 2>&1 || die "no curl"
+
+# shellcheck source=../backtest/status-words.sh
+. "$here/../backtest/status-words.sh"
+backtest_sh=$here/../backtest/$script
+[ -r "$backtest_sh" ] || die "../backtest/$script is missing: keep recipes/backtest beside recipes/watch"
+
+if [ -n "${WORK_DIR:-}" ]; then
+  work=$WORK_DIR
+  mkdir -p "$work"
+  work=$(CDPATH= cd -- "$work" && pwd -P)
+  work_own=
+else
+  work=$(mktemp -d)
+  work_own=1
+fi
+rm -rf "$work/runs"
+mkdir -p "$work/runs" "$work/home"
+chmod 700 "$work"
+out=$work/answer
+
+# The configuration: {"repositories": [{"repository": ..., "id": ..., the
+# recipe's settings}]}. What runs something a commit holds, and what serve
+# decides, is refused, and so is a key that isn't known: a gate misspelt
+# isn't dropped in silence.
+config_flags='FAIL_ON_ERROR FAIL_ON_RECORDING FAIL_ON_EXPECTATIONS EXPECT_REQUIRED FAIL_MISSED FAIL_ROOM BY_WEEK INTERVALS ROOM SWEEP'
+config_strings='PATHS LOKI_PATHS EXPECT KEY ALERTMANAGER_CONFIG SINCE TZ RULES_SELECT MAX_TREE_FILES MAX_TREE_BYTES'
+[ "$(wc -c <"$WATCH_CONFIG")" -le 65536 ] || die "WATCH_CONFIG: more than 64 KiB"
+cp "$WATCH_CONFIG" "$work/config.json"
+config=$work/config.json
+problem=$(jq -r --arg flags "$config_flags" --arg strings "$config_strings" --arg own "${entry_keys:-}" '
+  ($flags | split(" ")) as $f | ($strings | split(" ")) as $s | ($own | split(" ")) as $o
+  | def plain: type == "string" and length <= 4096 and (test("[\u0000-\u001f\u007f]") | not);
+    if type != "object" or (keys != ["repositories"]) or (.repositories | type) != "array" then "want {\"repositories\": [...]} and nothing else"
+    elif (.repositories | length) < 1 or (.repositories | length) > 100 then "want 1 to 100 repositories"
+    else (.repositories | to_entries[] | (.key + 1 | tostring) as $i | .value
+      | if type != "object" then "repository \($i): want an object"
+        else (to_entries[] | .key as $k | .value
+          | if $k == "RENDER" or $k == "RENDER_PREPARE" or $k == "PROMTOOL" then "repository \($i): \($k): the watch runs nothing a commit holds: such a repository keeps the CI recipe"
+            elif $k == "repository" or ($o | index([$k])) != null then (if plain and length > 0 then empty else "repository \($i): \($k): want a name" end)
+            elif $k == "id" then (if (type == "number" and . == floor and . > 0) or (plain and length > 0) then empty else "repository \($i): id: want the repository'"'"'s id" end)
+            elif ($f | index([$k])) != null then (if type == "boolean" then empty else "repository \($i): \($k): want true or false" end)
+            elif ($s | index([$k])) != null then (if plain or (type == "number" and ($k | startswith("MAX_"))) then empty else "repository \($i): \($k): want a string with no control character" end)
+            else "repository \($i): \($k | .[0:64] | tojson): not a setting the watch takes" end),
+          (if has("repository") and has("id") then empty else "repository \($i): want repository and id" end)
+        end)
+    end' "$config" 2>/dev/null) || die "WATCH_CONFIG: not JSON"
+[ -z "$problem" ] || die "WATCH_CONFIG: $(printf '%s\n' "$problem" | head -n 1)"
+problem=$(jq -r '[.repositories[] | [(.project // ""), .repository, (.KEY // "default")] | map(ascii_downcase)] | group_by(.) | map(select(length > 1)) | length' "$config")
+[ "$problem" = 0 ] || die "WATCH_CONFIG: a repository is named twice with one KEY"
+entries=$(jq '.repositories | length' "$config")
+
+# field I KEY: the setting KEY of repository I, as a string; nothing where
+# it has none.
+field() { jq -r --argjson i "$1" --arg k "$2" '.repositories[$i] | if has($k) then .[$k] | tostring else empty end' "$config"; }
+
+i=0
+while [ "$i" -lt "$entries" ]; do
+  e=$work/e$i
+  mkdir -p "$e/state"
+  name=$(field "$i" repository)
+  rid=$(field "$i" id)
+  printf '%s\n' "$name" >"$e/name"
+  printf '%s\n' "$rid" >"$e/id"
+  key=$(field "$i" KEY)
+  case ${key:-default} in *[!A-Za-z0-9._-]*) die "WATCH_CONFIG: repository $((i + 1)): KEY: want letters, digits, dots, dashes and underscores" ;; esac
+  printf '%s\n' "${key:-default}" >"$e/key"
+  entry_check "$i" || die "WATCH_CONFIG: repository $((i + 1)): repository or id isn't written as $recipe's host writes one (recipes/watch/README.md)"
+  # The settings the backtest script reads, a line each.
+  : >"$e/env"
+  for k in $config_flags $config_strings; do
+    case $k in SINCE | TZ | RULES_SELECT) continue ;; esac
+    v=$(field "$i" "$k")
+    [ -z "$v" ] || printf '%s=%s\n' "$k" "$v" >>"$e/env"
+  done
+  [ -n "$(field "$i" PATHS)" ] || die "WATCH_CONFIG: repository $((i + 1)): PATHS: say where the rules are"
+  i=$((i + 1))
+done
+
+# The token's file, and what is started, are the watch's own; no git here
+# reads a system's or a user's configuration.
+umask 077
+export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0
+
+pause_until=0
+backoff=0
+# header NAME: the last value of the answer's header NAME.
+header() {
+  tr -d '\r' <"$work/headers" | awk -v want="$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')" '
+    { i = index($0, ":"); if (i && tolower(substr($0, 1, i - 1)) == want) { v = substr($0, i + 1); sub(/^ */, "", v) } }
+    END { print v }'
+}
+# request METHOD URL [ETAG]: asks the host's API with host_auth's headers,
+# the answer in $out, 16 MiB at most, its headers in $work/headers; code is
+# the HTTP status, or failed.
+request() {
+  : >"$work/headers"
+  rm -f "$work/failed"
+  if safe_url "$2"; then
+    case $2 in https://*) proto='=https' noproxy= ;; *) proto='=http' noproxy=1 ;; esac
+  else
+    code=failed
+    return 0
+  fi
+  if { {
+    host_auth
+    [ -z "${3:-}" ] || printf 'If-None-Match: %s\n' "$3"
+  } | curl -q -sS --max-time 30 --max-filesize 16777216 --proto "$proto" ${noproxy:+--noproxy '*'} -X "$1" -H @- -D "$work/headers" -o - "$2" ||
+    : >"$work/failed"; } | capped 16777216 "$out" && [ ! -e "$work/failed" ]; then
+    code=$(sed -n 's/^HTTP\/[0-9.]* \([0-9][0-9][0-9]\).*/\1/p' "$work/headers" | tail -n 1)
+    code=${code:-failed}
+  else
+    code=failed
+  fi
+  limited || :
+}
+# limited: whether the answer is the host's rate limit, and if so, until
+# when nothing more is asked: its Retry-After, or its reset where nothing is
+# left, or a minute, doubled each time.
+limited() {
+  case $code in
+    403 | 429) ;;
+    2?? | 304)
+      backoff=0
+      return 1
+      ;;
+    *) return 1 ;;
+  esac
+  wait_for=$(header retry-after)
+  left=$(header x-ratelimit-remaining)
+  [ -n "$left" ] || left=$(header ratelimit-remaining)
+  reset=$(header x-ratelimit-reset)
+  [ -n "$reset" ] || reset=$(header ratelimit-reset)
+  t=$(now)
+  case $wait_for in '' | *[!0-9]* | ??????*) wait_for= ;; esac
+  case $reset in '' | *[!0-9]* | ????????????*) reset= ;; esac
+  if [ -n "$wait_for" ]; then
+    pause_until=$((t + wait_for))
+  elif [ "$left" = 0 ] && [ -n "$reset" ]; then
+    pause_until=$reset
+  elif [ "$code" = 429 ] || head -c 4096 "$out" | grep -qi 'rate limit'; then
+    backoff=$((backoff > 0 ? backoff * 2 : 60))
+    [ "$backoff" -le 3600 ] || backoff=3600
+    pause_until=$((t + backoff))
+  else
+    return 1
+  fi
+  [ "$pause_until" -le "$((t + 3600))" ] || pause_until=$((t + 3600))
+  say "the host's rate limit ($code): nothing more is asked for $((pause_until - t)) seconds"
+}
+paused() { [ "$(now)" -lt "$pause_until" ]; }
+
+# list I: the open pull requests of repository I, into $e/list, a line each:
+# NUMBER HEAD BASE DEFAULT DRAFT FORK SRC, tabs between, - for none, oldest
+# updated first. Every field is checked to its form; one that fails skips
+# its pull request, counted, its value never logged. A page not changed
+# since the last round (304) is taken from then. Fails, keeping the last
+# list, when the host does or the repository is another.
+list() {
+  e=$work/e$1
+  repo_default=
+  host_repo "$1" || return 1
+  : >"$e/list.new"
+  page=1
+  seen=0
+  truncated=
+  while :; do
+    url=$(list_url "$page")
+    etag=
+    [ ! -f "$e/page$page.etag" ] || [ ! -f "$e/page$page.json" ] || etag=$(cat "$e/page$page.etag")
+    request GET "$url" "$etag"
+    case $code in
+      304) ;;
+      2??)
+        cp "$out" "$e/page$page.json"
+        etag=$(header etag)
+        case $etag in *[!\ -~]*) etag= ;; esac
+        if [ -n "$etag" ] && [ "${#etag}" -le 256 ]; then
+          printf '%s\n' "$etag" >"$e/page$page.etag"
+        else
+          rm -f "$e/page$page.etag"
+        fi
+        ;;
+      301 | 307 | 308)
+        say "repository $rid: the host says it is elsewhere now ($code), as for a renamed repository, and no redirect is followed: put the configuration right"
+        return 1
+        ;;
+      *)
+        say "repository $rid: the host didn't list its pull requests ($code): $(shown "$out")"
+        return 1
+        ;;
+    esac
+    # A branch's name as a status's name can hold it and a fetch's refspec
+    # take it; a head as git writes it.
+    if ! jq -r --arg rid "$rid" --arg def "$repo_default" "
+      def name: type == \"string\" and length <= 200 and test(\"\\\\A[A-Za-z0-9._/][A-Za-z0-9._/-]*\\\\z\") and (test(\"\\\\.\\\\.|//|/\\\\z\") | not);
+      def id: (type == \"number\" and . == floor and . > 0) or (type == \"string\" and test(\"\\\\A[A-Za-z0-9{}-]{1,64}\\\\z\"));
+      [$list_jq] | \"count\\t\\(length)\", (.[]
+      | if type != \"object\" then \"bad\"
+        elif (.into | id) and (.into | tostring) != \$rid then \"moved\"
+        else (if (.def == null) then .def = \$def else . end)
+        | if (.n | type == \"number\" and . == floor and . >= 1 and . <= 2147483647)
+            and (.head | type == \"string\" and test(\"\\\\A([0-9a-f]{40}|[0-9a-f]{64})\\\\z\"))
+            and (.into | id) and (.base | name) and (.def | name) and (.draft | type == \"boolean\")
+          then [\"ok\", (.n | floor | tostring), .head, .base, .def, (if .draft then \"draft\" else \"-\" end),
+            (if (.from | id) and (.from | tostring) == \$rid then \"-\" else \"fork\" end),
+            (.src | if type == \"string\" and length <= 255 and test(\"\\\\A[^[:space:][:cntrl:]\\\\\\\\~^:?*\\\\[]+\\\\z\") and (test(\"\\\\.\\\\.\") | not) then . else \"-\" end)] | join(\"\\t\")
+          else \"bad\" end
+        end)" "$e/page$page.json" >"$work/items" 2>/dev/null; then
+      say "repository $rid: the host's list of pull requests isn't as its reference has it"
+      return 1
+    fi
+    count=$(sed -n "1s/^count$tab//p" "$work/items")
+    if grep -q '^moved$' "$work/items"; then
+      say "repository $rid: a pull request the host lists is into a repository of another id: the repository of this name is another now (deleted and made again, or renamed); put the configuration right"
+      return 1
+    fi
+    sed 1d "$work/items" >>"$e/list.new"
+    seen=$((seen + count))
+    list_more "$page" "$count" || break
+    if [ "$seen" -ge "$max_pulls" ] || [ "$page" -ge 100 ]; then
+      truncated=1
+      break
+    fi
+    page=$((page + 1))
+  done
+  bad=$(grep -c '^bad$' "$e/list.new" || :)
+  grep "^ok$tab" "$e/list.new" | cut -f 2- | head -n "$max_pulls" >"$e/list" || :
+  rm -f "$e/list.new"
+  [ -z "$truncated" ] && [ "$seen" -le "$max_pulls" ] && : >"$e/complete" || rm -f "$e/complete"
+  forks=$(awk -F '\t' '$6 == "fork"' "$e/list" | wc -l | tr -d ' ')
+  counts="$seen open pull requests; left out: $forks of forks, $bad not as the host's reference has them"
+  [ -f "$e/complete" ] || counts="$counts, and those past MAX_PULLS"
+  if [ "$counts" != "$(cat "$e/counts" 2>/dev/null)" ]; then
+    printf '%s\n' "$counts" >"$e/counts"
+    say "repository $rid: $counts"
+  fi
+}
+
+# wanted: whether the pull request $number, $base, $draft, $fork is one the
+# watch backtests. A fork's never is.
+wanted() {
+  [ "$fork" = - ] || return 1
+  [ -n "$drafts" ] || [ "$draft" = - ] || return 1
+  [ -n "$branches" ] || return 0
+  for b in $branches; do
+    [ "$b" != "$base" ] || return 0
+  done
+  return 1
+}
+
+# The state of each head: $e/state/NUMBER.HEAD/BASE, its slashes as colons,
+# holding KIND TRIES WHEN: run (to start), wait (nothing until WHEN) or
+# done; TRIES the runs the watch started for it, WHEN the time a wait ends.
+state_file() { printf '%s/state/%s.%s/%s' "$1" "$2" "$3" "$(printf '%s' "$4" | tr / :)"; }
+put_state() { # FILE KIND TRIES WHEN
+  mkdir -p "${1%/*}"
+  printf '%s %s %s\n' "$2" "$3" "$4" >"$1"
+}
+get_state() { # FILE: kind, tries, when
+  kind='' tries=0 when=0
+  [ ! -f "$1" ] || read -r kind tries when <"$1" || :
+}
+
+# look I NUMBER HEAD BASE DEFAULT: what the host says became of this head,
+# into its state: done when a status of the recipe's own says a verdict;
+# else run, now or once STALE has passed since the last, RETRIES times at
+# most.
+look() {
+  e=$work/e$1
+  name=$(cat "$e/name")
+  rid=$(cat "$e/id")
+  f=$(state_file "$e" "$2" "$3" "$4")
+  get_state "$f"
+  status_unnamed=
+  status_name "$(cat "$e/key")" "$5" "$4"
+  if [ -n "$status_unnamed" ]; then
+    say "repository $rid: pull request $2 at $3: no status can be named for the branch it goes into: not backtested"
+    put_state "$f" done 0 0
+    return 0
+  fi
+  watch_token || return 0
+  : >"$work/statuses"
+  head_statuses "$2" "$3" "$4" "$work/statuses" || return 0
+  latest='' latest_at=0 latest_text='' pendings=0 finals=0
+  while IFS="$tab" read -r st at text; do
+    if [ -z "$latest" ]; then
+      latest=$st latest_at=$at latest_text=$text
+    fi
+    if [ "$st" = pending ]; then pendings=$((pendings + 1)); else finals=$((finals + 1)); fi
+  done <"$work/statuses"
+  runs=$tries
+  [ "$pendings" -le "$runs" ] || runs=$pendings
+  [ "$finals" -le "$runs" ] || runs=$finals
+  case $latest_at in '' | *[!0-9]*) latest_at=0 ;; esac
+  case $latest in
+    '')
+      if [ "$runs" -eq 0 ]; then
+        put_state "$f" run 0 0
+        return 0
+      fi
+      due=$when
+      ;;
+    pending) due=$((latest_at + stale)) ;;
+    *)
+      if status_judged "$latest" "$latest_text"; then
+        put_state "$f" done "$runs" 0
+        return 0
+      fi
+      due=$((latest_at + stale))
+      ;;
+  esac
+  if [ "$runs" -gt "$retries" ]; then
+    say "repository $rid: pull request $2 at $3: $runs runs judged nothing: left until a new push"
+    put_state "$f" done "$runs" 0
+  elif [ "$(now)" -ge "$due" ]; then
+    put_state "$f" run "$runs" 0
+  else
+    put_state "$f" wait "$runs" "$due"
+  fi
+}
+
+# reconcile I: repository I's list beside what runs and what was started:
+# each head unknown, or waited for long enough, is looked up; a run whose
+# pull request moved, changed its base or closed is sent TERM; what is kept
+# of heads no longer open is dropped.
+reconcile() {
+  e=$work/e$1
+  rid=$(cat "$e/id")
+  for r in $running; do
+    d=$work/runs/$r
+    read -r ri rn rh rb _ <"$d/meta"
+    if [ "$ri" != "$1" ] || [ -e "$d/superseded" ]; then continue; fi
+    at=$(awk -F '\t' -v n="$rn" '$1 == n { print $2 " " $3; exit }' "$e/list")
+    if [ -n "$at" ]; then
+      rm -f "$d/absent"
+      [ "$at" = "$rh $rb" ] || supersede "$r" "its head or its base moved"
+    elif [ -f "$e/complete" ]; then
+      # A page boundary can hide one for a round: gone twice is closed.
+      if [ -e "$d/absent" ]; then
+        supersede "$r" "it is no longer open"
+      else
+        : >"$d/absent"
+      fi
+    fi
+  done
+  : >"$work/open"
+  while IFS="$tab" read -r number head base default draft fork src; do
+    printf '%s.%s\n' "$number" "$head" >>"$work/open"
+    wanted || continue
+    f=$(state_file "$e" "$number" "$head" "$base")
+    get_state "$f"
+    if [ -z "$kind" ]; then
+      # Backtested before into another branch: the comment says that
+      # comparison, whatever the status of this one's name says.
+      others=
+      for o in "$e/state/$number.$head"/*; do [ ! -f "$o" ] || others=1; done
+      if [ -n "$others" ]; then
+        put_state "$f" run 0 0
+        continue
+      fi
+    fi
+    paused && continue
+    running_has "$1" "$number" "$head" "$base" && continue
+    case $kind in
+      '') look "$1" "$number" "$head" "$base" "$default" ;;
+      wait) [ "$(now)" -lt "$when" ] || look "$1" "$number" "$head" "$base" "$default" ;;
+    esac
+  done <"$e/list"
+  # One branch kept a head, the one in the list now.
+  while IFS="$tab" read -r number head base _; do
+    for o in "$e/state/$number.$head"/*; do
+      [ -f "$o" ] || continue
+      [ "$o" = "$(state_file "$e" "$number" "$head" "$base")" ] || rm -f "$o"
+    done
+  done <"$e/list"
+  [ -f "$e/complete" ] || return 0
+  for o in "$e/state"/*; do
+    [ -d "$o" ] || continue
+    grep -qxF "${o##*/}" "$work/open" || rm -rf "$o"
+  done
+}
+running_has() { # I NUMBER HEAD BASE
+  for r in $running; do
+    [ ! -e "$work/runs/$r/superseded" ] || continue
+    read -r ri rn rh rb _ <"$work/runs/$r/meta"
+    [ "$ri $rn $rh $rb" != "$1 $2 $3 $4" ] || return 0
+  done
+  return 1
+}
+supersede() { # RUN WHY
+  d=$work/runs/$1
+  read -r ri rn rh rb _ <"$d/meta"
+  : >"$d/superseded"
+  say "repository $(cat "$work/e$ri/id"): pull request $rn at $rh: the run is cancelled, as $2"
+  kill -TERM "$(cat "$d/pid")" 2>/dev/null || :
+}
+
+# git_in DIR ARGS...: git in DIR, with no configuration but this: https (or
+# http to this machine, for tests) alone, no redirect, no hook, no
+# submodule, every object checked, and the token from a helper that reads
+# its file.
+git_in() {
+  g=$1
+  shift
+  case $git_base in https://*) scheme=https ;; *) scheme=http ;; esac
+  authority=${git_base#*://}
+  authority=${authority%%/*}
+  # shellcheck disable=SC2016 # the helper's own shell reads these
+  helper='!f() { test "$1" = get || exit 0; printf "username=%s\npassword=%s\n" "$WATCH_GIT_USER" "$(cat "$WATCH_GIT_TOKEN_FILE")"; }; f'
+  env HOME="$work/home" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0 GIT_CONFIG_COUNT=0 \
+    WATCH_GIT_USER="$git_user" WATCH_GIT_TOKEN_FILE="$token_file" \
+    git -C "$g" -c credential.helper= -c "credential.$scheme://$authority.helper=$helper" \
+    -c protocol.allow=never -c "protocol.$scheme.allow=always" -c http.followRedirects=false \
+    -c transfer.fsckObjects=true -c fetch.fsckObjects=true -c core.hooksPath=/dev/null -c fetch.recurseSubmodules=false \
+    -c gc.auto=0 -c maintenance.auto=false -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=60 "$@"
+}
+
+# fetch I NUMBER HEAD BASE SRC: the head and the branch it goes into,
+# fetched into repository I's clone; fails when the head fetched isn't HEAD,
+# the pull request having moved since the list. base_sha is the branch's.
+fetch() {
+  e=$work/e$1
+  clone=$e/repo.git
+  url=$(clone_url "$1")
+  safe_url "$url" || { say "repository $rid: the clone's URL isn't https"; return 1; }
+  if [ ! -d "$clone" ]; then
+    git init --quiet --bare "$clone" && git -C "$clone" remote add origin "$url" || return 1
+  fi
+  busy=
+  for r in $running; do
+    read -r ri _ <"$work/runs/$r/meta"
+    [ "$ri" != "$1" ] || busy=1
+  done
+  # Packed while no run reads it.
+  [ -n "$busy" ] || git_in "$clone" -c gc.auto=6700 gc --auto --quiet >/dev/null 2>&1 || :
+  if ! spec=$(head_refspec "$2" "$5"); then
+    say "repository $rid: pull request $2: the host names no branch of its head that can be fetched"
+    return 1
+  fi
+  if ! git_in "$clone" fetch --quiet --no-tags --no-recurse-submodules origin \
+    "+$spec:refs/watch/head" "+refs/heads/$4:refs/remotes/origin/$4" >/dev/null 2>"$work/git.log"; then
+    say "repository $rid: pull request $2: the fetch failed: $(sed "s|refs/[^ '\"]*|refs/...|g" "$work/git.log" | shown /dev/stdin)"
+    return 1
+  fi
+  if [ "$(git -C "$clone" rev-parse --verify -q refs/watch/head 2>/dev/null)" != "$3" ]; then
+    say "repository $rid: pull request $2 moved since the list: at the next round"
+    return 1
+  fi
+  base_sha=$(git -C "$clone" rev-parse --verify -q "refs/remotes/origin/$4^{commit}") || return 1
+  size=$(du -sk "$clone" | cut -f 1)
+  if [ "$((size * 1024))" -gt "$max_clone" ]; then
+    say "repository $rid: its clone is past MAX_CLONE_BYTES: removed, and the repository left until the watch restarts"
+    : >"$e/dead"
+    for r in $running; do
+      read -r ri _ <"$work/runs/$r/meta"
+      [ "$ri" != "$1" ] || [ -e "$work/runs/$r/superseded" ] || supersede "$r" "its clone is too big"
+    done
+    rm -rf "$clone"
+    return 1
+  fi
+}
+
+# changes_rules DIR HEAD BASE I: whether the pull request changes a file of
+# repository I's rules.
+changes_rules() {
+  mb=$(git -C "$1" merge-base "$2" "$3" 2>/dev/null) || return 0
+  set -f
+  # shellcheck disable=SC2046 # a path each, as the settings name them
+  set -- "$1" "$2" $(field "$4" PATHS) $(field "$4" LOKI_PATHS) $(field "$4" EXPECT) $(field "$4" ALERTMANAGER_CONFIG)
+  set +f
+  g=$1
+  h=$2
+  shift 2
+  ! git --literal-pathspecs -C "$g" diff-tree --quiet -r "$mb" "$h" -- "$@" 2>/dev/null
+}
+
+# start I NUMBER HEAD BASE DEFAULT SRC: fetches the head and runs the
+# backtest script for it, in a directory and a repository of its own, whose
+# objects are the clone's.
+start() {
+  e=$work/e$1
+  rid=$(cat "$e/id")
+  f=$(state_file "$e" "$2" "$3" "$4")
+  get_state "$f"
+  if ! watch_token || ! fetch "$1" "$2" "$3" "$4" "$6"; then
+    put_state "$f" wait "$tries" "$(($(now) + poll))"
+    return 0
+  fi
+  next=$((next + 1))
+  d=$work/runs/$next
+  mkdir -p "$d"
+  git init --quiet --bare "$d/repo.git"
+  printf '%s\n' "$e/repo.git/objects" >"$d/repo.git/objects/info/alternates"
+  git -C "$d/repo.git" update-ref "refs/remotes/origin/$4" "$base_sha"
+  git -C "$d/repo.git" update-ref --no-deref HEAD "$3"
+  if [ -n "$only_rules" ] && ! changes_rules "$d/repo.git" "$3" "$base_sha" "$1"; then
+    say "repository $rid: pull request $2 at $3 changes no file of the rules: not backtested (ONLY_RULES)"
+    put_state "$f" done "$tries" 0
+    rm -rf "$d"
+    return 0
+  fi
+  number=$2 head=$3 base=$4 default=$5
+  name=$(cat "$e/name")
+  entry=$1
+  put_state "$f" run "$((tries + 1))" 0
+  printf '%s %s %s %s %s %s\n' "$1" "$2" "$3" "$4" "$5" "$((tries + 1))" >"$d/meta"
+  mkfifo "$d/log"
+  # The run's lines, each with its repository and number; done once every
+  # writer of them has ended.
+  {
+    while IFS= read -r line || [ -n "$line" ]; do
+      printf '[%s#%s] %s\n' "$rid" "$2" "$line" | inert >&2
+    done <"$d/log"
+    : >"$d/done"
+  } &
+  (
+    cd "$d" || exit 1
+    a_since=$(field "$entry" SINCE)
+    a_tz=$(field "$entry" TZ)
+    a_select=$(field "$entry" RULES_SELECT)
+    # The script is given what it reads, and nothing else.
+    set -- "PATH=$PATH" "HOME=$d" "TMPDIR=$d" "GIT_CONFIG_NOSYSTEM=1" "GIT_CONFIG_GLOBAL=/dev/null"
+    for v in http_proxy https_proxy no_proxy HTTP_PROXY HTTPS_PROXY NO_PROXY SSL_CERT_FILE CURL_CA_BUNDLE SERVE_WAIT SERVE_POLL SERVE_RETRY_MIN STATUS_URL; do
+      eval "x=\${$v:-}"
+      [ -z "$x" ] || set -- "$@" "$v=$x"
+    done
+    while IFS= read -r kv; do
+      set -- "$@" "$kv"
+    done <"$e/env"
+    drive "$d" "$@" "REPO=$d/repo.git" "LAPILLI_SERVE=$LAPILLI_SERVE" "LAPILLI_SERVE_TOKEN_FILE=$LAPILLI_SERVE_TOKEN_FILE" "STATUS=true"
+  ) >"$d/log" 2>&1 &
+  printf '%s\n' "$!" >"$d/pid"
+  running="$running $next"
+  say "repository $rid: pull request $2 at $3: backtesting"
+}
+# exec_script ASSIGNMENT...: the backtest script, with those variables
+# alone, and --since, --tz and --rules-select as the repository gives them.
+exec_script() {
+  set -f
+  exec env -i "$@" "${WATCH_SH:-/bin/sh}" "$backtest_sh" ${a_since:+--since "$a_since"} ${a_tz:+--tz "$a_tz"} ${a_select:+--rules-select "$a_select"}
+}
+
+# reap: each run that ended: its status read back, and a line of how.
+reap() {
+  left_running=
+  for r in $running; do
+    d=$work/runs/$r
+    if [ ! -e "$d/done" ]; then
+      left_running="$left_running $r"
+      continue
+    fi
+    if wait "$(cat "$d/pid")" 2>/dev/null; then rc=0; else rc=$?; fi
+    read -r ri rn rh rb rdef rtries <"$d/meta"
+    rid=$(cat "$work/e$ri/id")
+    f=$(state_file "$work/e$ri" "$rn" "$rh" "$rb")
+    if [ -e "$d/superseded" ]; then
+      # Looked up again, should it be asked for again.
+      rm -f "$f"
+      say "repository $rid: pull request $rn at $rh: cancelled"
+    else
+      say "repository $rid: pull request $rn at $rh: the backtest script ended ($rc)"
+      # Its status says whether it judged; one that left none waits STALE
+      # before another run.
+      put_state "$f" wait "$rtries" "$(($(now) + stale))"
+      paused || look "$ri" "$rn" "$rh" "$rb" "$rdef"
+    fi
+    rm -rf "$d"
+  done
+  running=$left_running
+}
+
+# fill: starts runs while there is room, a repository at a time, the oldest
+# updated of each first.
+fill() {
+  while ! paused; do
+    n=0
+    for r in $running; do n=$((n + 1)); done
+    [ "$n" -lt "$parallel" ] || return 0
+    pick=
+    k=0
+    while [ "$k" -lt "$entries" ]; do
+      j=$(((turn + k) % entries))
+      k=$((k + 1))
+      e=$work/e$j
+      [ -f "$e/list" ] && [ ! -e "$e/dead" ] || continue
+      while IFS="$tab" read -r number head base default draft fork src; do
+        wanted || continue
+        get_state "$(state_file "$e" "$number" "$head" "$base")"
+        [ "$kind" = run ] || continue
+        running_has "$j" "$number" "$head" "$base" && continue
+        pick="$j $number $head $base $default $src"
+        break
+      done <"$e/list"
+      [ -z "$pick" ] || break
+    done
+    [ -n "$pick" ] || return 0
+    turn=$(((j + 1) % entries))
+    set -f
+    # shellcheck disable=SC2086 # six words, each checked
+    start $pick
+    set +f
+  done
+}
+
+running=
+next=0
+turn=0
+stopping=
+failed=
+finish() {
+  for r in $running; do
+    kill -TERM "$(cat "$work/runs/$r/pid" 2>/dev/null)" 2>/dev/null || :
+  done
+  [ -z "$work_own" ] || rm -rf "$work"
+}
+trap finish EXIT
+trap 'stopping=1' INT TERM HUP
+
+round=0
+next_list=0
+while :; do
+  reap
+  if [ -n "$stopping" ]; then
+    say "stopping"
+    break
+  fi
+  last=
+  [ -z "$once" ] || [ "$round" -lt 1 ] || last=1
+  [ -z "$rounds_most" ] || [ "$round" -lt "$rounds_most" ] || last=1
+  if [ -z "$last" ] && [ "$(now)" -ge "$next_list" ]; then
+    next_list=$(($(now) + poll))
+    round=$((round + 1))
+    j=0
+    while [ "$j" -lt "$entries" ]; do
+      if ! paused && [ ! -e "$work/e$j/dead" ]; then
+        rid=$(cat "$work/e$j/id")
+        if ! watch_token; then
+          failed=1
+        elif list "$j"; then
+          reconcile "$j"
+        else
+          failed=1
+        fi
+      fi
+      j=$((j + 1))
+    done
+    [ -z "$once" ] || last=1
+    [ -z "$rounds_most" ] || [ "$round" -lt "$rounds_most" ] || last=1
+  fi
+  fill
+  [ -z "$last" ] || [ -n "$running" ] || break
+  sleep 1 &
+  wait $! 2>/dev/null || :
+done
+# Asked to stop, each run is sent TERM, so that it cancels its backtest and
+# says on its status that it ended, and is waited for.
+if [ -n "$stopping" ]; then
+  for r in $running; do
+    [ -e "$work/runs/$r/superseded" ] || supersede "$r" "the watch is stopping"
+  done
+  while [ -n "$running" ]; do
+    sleep 1
+    reap
+  done
+  exit 0
+fi
+[ -z "$once" ] || [ -z "$failed" ] || exit 1

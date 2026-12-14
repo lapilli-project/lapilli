@@ -1129,6 +1129,23 @@ them more.
    repository, and the Run history names the repository. A change to
    serve's port, its own design then, only if step 1's use shows it.
 
+## As built (step 1)
+
+As above, but for these:
+
+- A run that judged nothing is also one whose status says "... couldn't be
+  judged: the comment says why" (a gate that couldn't be judged, as when
+  serve is out) or "the comment couldn't be posted", beside `status_died`'s
+  and "the backtest failed": without them a serve outage would leave a gated
+  head failed for good. A status saying a setting is wrong is not run again.
+  A run that left no status at all is run again, `STALE` apart, as often.
+- A closed pull request's run is cancelled once it is gone from two lists in
+  a row, as a page boundary can hide one from a single list.
+- Each run is given a bare repository of its own, whose objects are the
+  clone's (`objects/info/alternates`), so that two runs of one repository
+  don't share `HEAD` or the target's ref.
+- The host's functions are named in `recipes/watch/lib.sh`'s header.
+
 ## Questions for the maintainer
 
 All ten were decided on 2026-12-14, by the maintainer, as proposed: the

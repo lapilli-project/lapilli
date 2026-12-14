@@ -1,0 +1,264 @@
+{{- include "lapilli.defaults" . }}
+{{- $b := .Values.serve.backtest }}
+{{- $w := $b.watch }}
+{{- if and (eq .Values.mode "serve") $w.enabled }}
+{{- $full := include "lapilli.fullname" . }}
+{{- $name := printf "%s-backtest-watch" $full }}
+{{- if not $b.enabled }}
+{{- fail "serve.backtest.watch needs serve.backtest.enabled: it backtests through serve's backtest port" }}
+{{- end }}
+{{- $hosts := dict "github" "GITHUB" }}
+{{- if not (hasKey $hosts $w.host) }}
+{{- fail (printf "serve.backtest.watch.host: %q is not one of %s" (toString $w.host) (keys $hosts | sortAlpha | join ", ")) }}
+{{- end }}
+{{- if not (.Files.Glob (printf "files/recipes/watch/%s.sh" $w.host)) }}
+{{- fail (printf "serve.backtest.watch.host: the chart has no recipe %s.sh" $w.host) }}
+{{- end }}
+{{- if not $w.image }}
+{{- fail "serve.backtest.watch.image is required: an image with sh, git, curl, jq and openssl (docs/pr-backtests.md, Without a CI job); Lapilli's own has no shell" }}
+{{- end }}
+{{- if not $w.repositories }}
+{{- fail "serve.backtest.watch.repositories: name the repositories watched, each with its id and where its rules are (recipes/watch/README.md)" }}
+{{- end }}
+{{- if not $w.login }}
+{{- fail "serve.backtest.watch.login: the account the token is, such as my-app[bot]: a status another account set counts for nothing" }}
+{{- end }}
+{{- $listed := false }}
+{{- range $b.tokens }}{{ if and (eq .secretName $w.serveTokenSecret.name) (eq .key $w.serveTokenSecret.key) }}{{ $listed = true }}{{ end }}{{ end }}
+{{- if not $listed }}
+{{- fail "serve.backtest.watch.serveTokenSecret: the watch's own plain token, one of serve.backtest.tokens (same secretName and key), which a token_file entry of the trust file names" }}
+{{- end }}
+{{- $app := not (empty $w.keySecret.name) }}
+{{- if and $app $w.tokenSecret.name }}
+{{- fail "serve.backtest.watch: give keySecret (a GitHub App's private key) or tokenSecret (a token), not both" }}
+{{- end }}
+{{- if not (or $app $w.tokenSecret.name) }}
+{{- fail "serve.backtest.watch: the Secret holding a GitHub App's private key (keySecret, with clientId and installationId) or a token (tokenSecret)" }}
+{{- end }}
+{{- if and $app (ne $w.host "github") }}
+{{- fail "serve.backtest.watch.keySecret is a GitHub App's: another host's watch takes tokenSecret" }}
+{{- end }}
+{{- if and $app (not (and $w.clientId $w.installationId)) }}
+{{- fail "serve.backtest.watch: a GitHub App's clientId and installationId, beside keySecret" }}
+{{- end }}
+{{- range $k := list $w.serveTokenSecret.key $w.keySecret.key $w.tokenSecret.key }}
+{{- if or (not (regexMatch "^[-._a-zA-Z0-9]+$" $k)) (eq $k ".") (eq $k "..") }}
+{{- fail "serve.backtest.watch: a Secret's key must be letters, digits, '-', '_' and '.', and not . or .." }}
+{{- end }}
+{{- end }}
+{{- range $k, $v := ($w.env | default dict) }}
+{{- if or (hasPrefix "LAPILLI_" $k) (hasPrefix "WATCH_" $k) (hasPrefix "GIT_CONFIG" $k) (hasSuffix "_TOKEN_FILE" $k) (hasSuffix "_KEY_FILE" $k) (has $k (list "TMPDIR" "HOME" "WORK_DIR" "PATH" "POLL" "PARALLEL" "RENDER" "RENDER_PREPARE" "PROMTOOL")) }}
+{{- fail (printf "serve.backtest.watch.env: %s is set by the chart or not taken by the watch" $k) }}
+{{- end }}
+{{- end }}
+{{- $port := int ($b.service.port | default $b.port) }}
+{{- $repos := dict "repositories" $w.repositories | toJson }}
+---
+# The pull request watch (recipes/watch): no CI job needed. It lists the
+# repositories' open pull requests and backtests each new head with the
+# recipe's own script, through serve's backtest port. Nothing connects to
+# it.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $full }}-recipes-watch
+  labels:
+    {{- include "lapilli.labels" . | nindent 4 }}
+data:
+  {{- range $f := list "lib.sh" (printf "%s.sh" $w.host) }}
+  {{ $f }}: |
+    {{- $.Files.Get (printf "files/recipes/watch/%s" $f) | trimSuffix "\n" | nindent 4 }}
+  {{- end }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $full }}-recipes-backtest
+  labels:
+    {{- include "lapilli.labels" . | nindent 4 }}
+data:
+  # recipes/backtest, the scripts the watch runs: this host's alone.
+  {{- range $f := list "lib.sh" "safe-path.sh" "status-words.sh" (printf "%s.sh" $w.host) }}
+  {{ $f }}: |
+    {{- $.Files.Get (printf "files/recipes/backtest/%s" $f) | trimSuffix "\n" | nindent 4 }}
+  {{- end }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "lapilli.labels" . | nindent 4 }}
+data:
+  repositories.json: {{ $repos | quote }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "lapilli.labels" . | nindent 4 }}
+    app.kubernetes.io/component: backtest-watch
+spec:
+  # One watch: two would backtest a head twice.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ .Chart.Name }}
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: backtest-watch
+  template:
+    metadata:
+      labels:
+        {{- include "lapilli.labels" . | nindent 8 }}
+        app.kubernetes.io/component: backtest-watch
+      annotations:
+        checksum/repositories: {{ $repos | sha256sum }}
+        checksum/recipes: {{ printf "%s%s" (.Files.Glob "files/recipes/watch/*").AsConfig (.Files.Glob "files/recipes/backtest/*").AsConfig | sha256sum }}
+    spec:
+      automountServiceAccountToken: false
+      # Time for each run to cancel its backtest and say so on its status.
+      terminationGracePeriodSeconds: 60
+      securityContext:
+        {{- include "lapilli.podSecurity" . | nindent 8 }}
+      containers:
+        - name: watch
+          image: {{ $w.image | quote }}
+          imagePullPolicy: IfNotPresent
+          command: [sh, {{ printf "/recipes/watch/%s.sh" $w.host | quote }}]
+          env:
+            - name: LAPILLI_SERVE
+              value: {{ $w.url | default (printf "http://%s-backtest.%s.svc:%d" $full .Release.Namespace $port) | quote }}
+            - name: LAPILLI_SERVE_TOKEN_FILE
+              value: {{ printf "/var/run/lapilli/serve-token/%s" $w.serveTokenSecret.key | quote }}
+            - name: WATCH_CONFIG
+              value: /etc/lapilli-watch/repositories.json
+            - name: GITHUB_LOGIN
+              value: {{ $w.login | quote }}
+            {{- if $app }}
+            - name: GITHUB_APP_CLIENT_ID
+              value: {{ $w.clientId | quote }}
+            - name: GITHUB_APP_INSTALLATION_ID
+              value: {{ $w.installationId | toString | quote }}
+            - name: GITHUB_APP_KEY_FILE
+              value: {{ printf "/var/run/lapilli/app-key/%s" $w.keySecret.key | quote }}
+            {{- else }}
+            - name: {{ printf "%s_TOKEN_FILE" (get $hosts $w.host) }}
+              value: {{ printf "/var/run/lapilli/host-token/%s" $w.tokenSecret.key | quote }}
+            {{- end }}
+            {{- with $w.poll }}
+            - name: POLL
+              value: {{ . | toString | quote }}
+            {{- end }}
+            {{- with $w.parallel }}
+            - name: PARALLEL
+              value: {{ . | toString | quote }}
+            {{- end }}
+            - name: WORK_DIR
+              value: /tmp/watch
+            - name: TMPDIR
+              value: /tmp
+            - name: HOME
+              value: /tmp
+            {{- range $k, $v := ($w.env | default dict) }}
+            - name: {{ $k }}
+              value: {{ $v | toString | quote }}
+            {{- end }}
+          securityContext:
+            {{- include "lapilli.containerSecurity" . | nindent 12 }}
+          {{- with $w.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: recipes-watch
+              mountPath: /recipes/watch
+              readOnly: true
+            - name: recipes-backtest
+              mountPath: /recipes/backtest
+              readOnly: true
+            - name: repositories
+              mountPath: /etc/lapilli-watch
+              readOnly: true
+            - name: serve-token
+              mountPath: /var/run/lapilli/serve-token
+              readOnly: true
+            - name: {{ $app | ternary "app-key" "host-token" }}
+              mountPath: /var/run/lapilli/{{ $app | ternary "app-key" "host-token" }}
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: recipes-watch
+          configMap:
+            name: {{ $full }}-recipes-watch
+        - name: recipes-backtest
+          configMap:
+            name: {{ $full }}-recipes-backtest
+        - name: repositories
+          configMap:
+            name: {{ $name }}
+        - name: serve-token
+          secret:
+            secretName: {{ $w.serveTokenSecret.name }}
+            defaultMode: 0440
+            items:
+              - key: {{ $w.serveTokenSecret.key | quote }}
+                path: {{ $w.serveTokenSecret.key | quote }}
+        {{- $secret := $app | ternary $w.keySecret $w.tokenSecret }}
+        - name: {{ $app | ternary "app-key" "host-token" }}
+          secret:
+            secretName: {{ $secret.name }}
+            defaultMode: 0440
+            items:
+              - key: {{ $secret.key | quote }}
+                path: {{ $secret.key | quote }}
+        - name: tmp
+          emptyDir:
+            sizeLimit: {{ $w.tmpSizeLimit }}
+      {{- include "lapilli.placement" . | nindent 6 }}
+{{- $e := $w.egress }}
+{{- if and $e.enabled (not $e.to) }}
+{{- fail "serve.backtest.watch.egress.to: name where the watch may connect besides serve and DNS, as NetworkPolicy egress rules: the code host's addresses" }}
+{{- end }}
+---
+# Nothing connects to the watch; with egress.enabled it connects to DNS,
+# serve's backtest port and those in egress.to alone.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "lapilli.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: {{ .Chart.Name }}
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: backtest-watch
+  policyTypes: [Ingress{{ if $e.enabled }}, Egress{{ end }}]
+  ingress: []
+  {{- if $e.enabled }}
+  egress:
+    {{- if $e.dns }}
+    - ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+    {{- end }}
+    # lapilli serve's backtest port.
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: {{ .Chart.Name }}
+              app.kubernetes.io/instance: {{ .Release.Name }}
+              {{- include "lapilli.selector" . | nindent 14 }}
+      ports:
+        - port: {{ int $b.port }}
+          protocol: TCP
+    {{- toYaml $e.to | nindent 4 }}
+  {{- end }}
+{{- end }}
