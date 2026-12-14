@@ -626,6 +626,9 @@ command -p rm -f "$BITBUCKET_DC_TOKEN_FILE"
 - `BITBUCKET_DC_USER_ID`: the API has no way to ask which account a token
   is. The first comment's run says it in the job's log; set it then, and
   later runs edit that comment. Without it, each run posts one.
+- `MAX_BYTES`: the pull request's activities, read to find the comment,
+  are held to this many bytes together (default 268435456, 256 MiB). Past
+  it the comment isn't looked for, and the job says so.
 - **The token** is an HTTP access token, best a repository's, with
   repository **read**, or **write** where the server refuses read to a
   comment or a status (which of the two a server asks isn't settled by its

@@ -10,6 +10,7 @@ recipes/backtest/bitbucket-dc.sh BITBUCKET_DC_REPO
 recipes/backtest/bitbucket-dc.sh BITBUCKET_DC_TOKEN_FILE
 recipes/backtest/bitbucket-dc.sh BITBUCKET_DC_URL
 recipes/backtest/bitbucket-dc.sh BITBUCKET_DC_USER_ID
+recipes/backtest/bitbucket-dc.sh MAX_BYTES
 recipes/backtest/bitbucket-dc.sh PR
 recipes/backtest/bitbucket-dc.sh TARGET_BRANCH
 recipes/backtest/bitbucket.sh BITBUCKET_API
