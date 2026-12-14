@@ -412,6 +412,17 @@ func (s *Server) foundLink(r *http.Request, v *linkView, f ledger.Firing, o verd
 	return nil
 }
 
+// refusedLink says r is a link its routes refuse from its query alone
+// (firingRoutes): nothing of the ledger is read for it, what other
+// replicas wrote neither.
+func (s *Server) refusedLink(r *http.Request) bool {
+	if p := r.URL.Path; p != "/firing" && p != "/api/v1/firing" {
+		return false
+	}
+	_, err := linkOfQuery(r.URL.RawQuery, s.now())
+	return err != nil
+}
+
 // firingRoutes are a link's page and its API. A malformed link is refused
 // before anything of the ledger is read for it.
 func (s *Server) firingRoutes(mux *http.ServeMux, page func(string, func(*http.Request) (any, error)) http.HandlerFunc) {
