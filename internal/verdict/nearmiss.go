@@ -192,7 +192,9 @@ func NearlyBy(in incident.Incident, series []prom.Series, r rules.Rule, b rules.
 	for _, s := range series {
 		l := maps.Clone(s.Labels)
 		delete(l, "__name__")
-		maps.Copy(l, r.AlertLabels())
+		if r.Monitor == nil { // a monitor's values come with its labels
+			maps.Copy(l, r.AlertLabels())
+		}
 		// A value that isn't a number doesn't hold: it breaks a stretch.
 		smp := slices.DeleteFunc(slices.Clone(s.Samples), func(x prom.Sample) bool { return math.IsNaN(x.V) })
 		about, via := o.AboutBy(r.Name, l, in)
@@ -287,7 +289,11 @@ func reachedOf(smp []prom.Sample, b rules.Bound, n int, span time.Duration, from
 func firingWith(r rules.Rule, s prom.Series, smp []prom.Sample, nb rules.Bound, start time.Time, every time.Duration) []firing.Firing {
 	held := prom.Series{Labels: s.Labels, Samples: slices.DeleteFunc(slices.Clone(smp), func(x prom.Sample) bool { return !nb.Holds(x.V) })}
 	wait := (r.For + every - 1) / every * every
-	return firing.FromSeries(r.Name, r.AlertLabels(), firing.After([]prom.Series{held}, start, every, r.KeepFiringFor), every,
+	labels := r.AlertLabels()
+	if r.Monitor != nil {
+		labels = nil // as above
+	}
+	return firing.FromSeries(r.Name, labels, firing.After([]prom.Series{held}, start, every, r.KeepFiringFor), every,
 		func(p time.Time) time.Time { return p.Add(wait) }, r.KeepFiringFor, smp[len(smp)-1].T.Add(every))
 }
 

@@ -214,6 +214,7 @@ func (n *NerdGraph) turn(ctx context.Context) error {
 	n.next = at.Add(time.Minute / time.Duration(per))
 	n.mu.Unlock()
 	if d := at.Sub(now); d > 0 {
+		prom.CountPaced(ctx, "newrelic", d)
 		return n.sleep(ctx, d)
 	}
 	return ctx.Err()
@@ -247,6 +248,7 @@ func (n *NerdGraph) ask(ctx context.Context, document string, variables map[stri
 		}
 		code, header, answer, err := e.call(ctx, http.MethodPost, n.URL, body,
 			http.Header{"Accept": {"application/json"}, "Content-Type": {"application/json"}}, sign, nrAnswerLimit)
+		prom.CountSent(ctx, "newrelic", code)
 		var large *tooLarge
 		if errors.As(err, &large) {
 			return errTooLarge
@@ -271,6 +273,7 @@ func (n *NerdGraph) ask(ctx context.Context, document string, variables map[stri
 			if over {
 				return errors.New("New Relic still says too many requests (HTTP 429)")
 			}
+			prom.CountAgain(ctx, "newrelic", d)
 			if err := n.sleep(ctx, d); err != nil {
 				return err
 			}

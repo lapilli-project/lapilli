@@ -37,6 +37,16 @@
   holds it) or classic conditions joined by `and`, and of LogQL's `rate` and
   `sum_over_time` of an unwrapped label. Such a rule is no longer suggested a
   `for` that long, and `for_outlasts` in the content check names it.
+- `lapilli verdict --datadog URL` replays Datadog's metric monitors, read from
+  the monitor API's JSON or Terraform's `datadog_monitor` resources, against
+  Datadog's metric history: a firing is a group at Warn or Alert until OK, as
+  `datadog.sh` counts it, so `--check-replay --check-firings` sets them side by
+  side, and sweeps, near misses and `--compare` work on their thresholds. Keys
+  are read from files and sent only to one of Datadog's sites; requests go at
+  `--datadog-max-rate` (600 an hour), the replays' number said before the run. The
+  plain query form only, and no count metric. Checked against Datadog's
+  documentation, not a real account. Without `--datadog`, monitors aren't read,
+  as before ([docs/cloud-alarms.md](docs/cloud-alarms.md#datadogs-metric-monitors)).
 
 ### Fixed
 
@@ -46,6 +56,10 @@
   (`(x > 1 or up) and z > 2`), firings the value held were counted as having
   gone well past the bound beside it, in what a rule's firings with no record
   were (0.70.0).
+- The requests `--newrelic` sends to New Relic are counted, in the progress
+  lines and in the request counts by API (since 0.76.1; they were counted
+  nowhere), and its HTTP 429s are reported in a closing line of their own,
+  which names `--newrelic-requests`.
 
 ## [0.76.1] - 2026-12-14
 

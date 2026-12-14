@@ -366,16 +366,21 @@ own, and its own number with each `for`, each pair a replay of its own.
   condition, Azure's Prometheus rule groups), and the others' history is
   judged through [recipes/firings](recipes/firings), one script a cloud;
   Datadog's monitors and New Relic's alert conditions the same way since
-  0.67, from their events. New Relic's static NRQL conditions are replayed by
-  `lapilli verdict` against New Relic's own data
-  ([docs/design/newrelic.md](docs/design/newrelic.md), step 1); Datadog's
-  monitors are neither read nor replayed.
+  0.67, from their events. Datadog's metric monitors of the plain query form
+  are also read from files and replayed by `lapilli verdict --datadog`
+  ([docs/design/datadog.md](docs/design/datadog.md), step 1), and New Relic's
+  static NRQL conditions by `lapilli verdict` against New Relic's own data
+  ([docs/design/newrelic.md](docs/design/newrelic.md), step 1).
   `lapilli serve` keeps that history, copied in a source at a time, past
   what the cloud keeps ([docs/design/recorded.md](docs/design/recorded.md)),
   and checks a PromQL alarm's replay against it (0.27), the history copied
   in standing in for `ALERTS`, CloudWatch's replay put together as the
   alarm as a whole. Still to do, every cloud alike (see
   [GOVERNANCE.md](GOVERNANCE.md)):
+  - Datadog's monitors past step 1, after a real account's `--check-replay`:
+    `lapilli serve`, `--alarms` of kind datadog, the chart, pull request
+    backtests and MCP, window proposals, and holding `datadog.sh` to the same
+    list of sites.
   - Per-series history: CloudWatch keeps a contributor's moves for an alarm
     on several series (`AlarmContributorStateUpdate`), in a form its
     documentation doesn't show; OCI keeps only the alarm's.
@@ -416,6 +421,8 @@ Service for Prometheus.
   CLI pages alarm history. Datadog's and New Relic's recipes, and New
   Relic's replay, too, are tested against their documentation's answers, not
   real accounts.
+- The replay of Datadog's metric monitors (`lapilli verdict --datadog`) is
+  checked against Datadog's documentation only: no account has been read.
 
 A contributor with an account could run `lapilli verdict --check-replay`
 there, report what differs, and keep a check that does it. It also needs

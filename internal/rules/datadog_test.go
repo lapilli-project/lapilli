@@ -1,0 +1,241 @@
+package rules
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+// The queries and documents here are the shapes Datadog's documentation
+// gives ("Monitor API", "Metric Monitor"), with made-up names and numbers:
+// no Datadog was read.
+
+func TestMonitorQuery(t *testing.T) {
+	m, h, d := time.Minute, time.Hour, 24*time.Hour
+	for _, c := range []struct {
+		query string
+		want  MonitorQuery
+		inner string
+	}{
+		{"avg(last_5m):avg:system.cpu.user{env:prod} by {host} > 90",
+			MonitorQuery{"avg", 5 * m, "m", "avg", "system.cpu.user", "env:prod", []string{"host"}, ">", 90},
+			"avg:system.cpu.user{env:prod} by {host}.rollup(avg, 60)"},
+		{"max(last_1h):sum:checkout.errors{*} >= 1.5",
+			MonitorQuery{"max", h, "h", "sum", "checkout.errors", "*", nil, ">=", 1.5},
+			"sum:checkout.errors{*}.rollup(max, 60)"},
+		{"min(last_1d):min:disk.free{service:checkout AND env IN (prod,stage)} by {host,device} < -2e3",
+			MonitorQuery{"min", d, "d", "min", "disk.free", "service:checkout AND env IN (prod,stage)", []string{"host", "device"}, "<", -2000},
+			"min:disk.free{service:checkout AND env IN (prod,stage)} by {host,device}.rollup(min, 60)"},
+		{"sum(last_1w):max:queue.depth{team:a,!env:dev} != 0",
+			MonitorQuery{"sum", 7 * d, "w", "max", "queue.depth", "team:a,!env:dev", nil, "!=", 0},
+			"max:queue.depth{team:a,!env:dev}.rollup(sum, 60)"},
+		// A tag's value may look like a function: it is the scope's, sent as
+		// it is.
+		{"avg(last_15m):avg:a.b{path:/x.rollup(1)} == 1",
+			MonitorQuery{"avg", 15 * m, "m", "avg", "a.b", "path:/x.rollup(1)", nil, "==", 1},
+			"avg:a.b{path:/x.rollup(1)}.rollup(avg, 60)"},
+	} {
+		got, err := parseMonitorQuery(c.query)
+		if err != nil {
+			t.Errorf("%s: %v", c.query, err)
+			continue
+		}
+		if !slices.Equal(got.By, c.want.By) || got.TimeAgg != c.want.TimeAgg || got.Window != c.want.Window || got.Unit != c.want.Unit ||
+			got.SpaceAgg != c.want.SpaceAgg || got.Metric != c.want.Metric || got.Scope != c.want.Scope || got.Op != c.want.Op || got.Threshold != c.want.Threshold {
+			t.Errorf("%s: %+v, want %+v", c.query, got, c.want)
+		}
+		if in := got.Inner(time.Minute); in != c.inner {
+			t.Errorf("%s: inner %s, want %s", c.query, in, c.inner)
+		}
+	}
+	for query, why := range map[string]string{
+		"avg(last_4h):anomalies(avg:a.b{*}, 'basic', 2) >= 1":          "Datadog's own model",
+		"avg(last_4h):outliers(avg:a.b{*} by {host}, 'DBSCAN', 3) > 0": "Datadog's own model",
+		"max(next_1w):forecast(avg:a.b{*}, 'linear', 1) >= 90":         "Datadog's own model",
+		"change(sum(last_5m),last_5m):sum:a.b{*} > 1":                  "change and pct_change",
+		"pct_change(avg(last_5m),last_1h):avg:a.b{*} > 1":              "change and pct_change",
+		"percentile(last_5m):p95:a.b{*} > 1":                           "percentile",
+		"avg(last_5m):sum:a.b{*}.as_count() > 1":                       "as_count and as_rate",
+		"avg(last_5m):avg:a.b{*}.rollup(sum, 30) > 1":                  "rollup",
+		"avg(last_5m):moving_rollup(avg:a.b{*}, 60, 'sum') > 1":        "rollup",
+		"avg(last_5m):abs(avg:a.b{*}) > 1":                             "the function abs",
+		"avg(last_5m):avg:a.b{*} / avg:c.d{*} > 1":                     "arithmetic",
+		"avg(last_5m):(avg:a.b{*}) > 1":                                "arithmetic",
+		"avg(last_5m):100 * avg:a.b{*} > 1":                            "arithmetic",
+		"median(last_5m):avg:a.b{*} > 1":                               "time aggregation median",
+		"avg(last_0m):avg:a.b{*} > 1":                                  "past what Datadog documents",
+		"avg(last_2d):avg:a.b{*} > 1":                                  "past what Datadog documents",
+		"avg(current_1mo):avg:a.b{*} > 1":                              "window",
+		"avg(last_5m):avg:a.b{} > 1":                                   "plain form",
+		"avg(last_5m):avg:a.b{env:{x}} > 1":                            "",
+		"avg(last_5m):avg:a.b{env:a)} > 1":                             "parentheses",
+		"avg(last_5m):avg:a.b{env:a\x01} > 1":                          "don't show",
+		"avg(last_5m):avg:a.b{env:a‮} > 1":                             "don't show",
+		"avg(last_5m):avg:a.b{*} by {host,host} > 1":                   "plain form",
+		"avg(last_5m):avg:a.b{*} > x":                                  "isn't a number",
+		"avg(last_5m):avg:a.b{*} > NaN":                                "isn't a number",
+		"avg(last_5m):avg:a.b{*} > 1 or 2":                             "plain form",
+		"avg(last_5m):avg:a.b{" + strings.Repeat("x", 2000) + "} > 1":  "scope is over",
+		"avg(last_5m):avg:a.b{*} > 1" + strings.Repeat(" ", 5000):      "over 4096 bytes",
+		`"disk.space".over("env:prod").last(2).count_by_status()`:      "plain form",
+	} {
+		if _, err := parseMonitorQuery(query); err == nil || !strings.Contains(err.Error(), why) {
+			t.Errorf("%.80q: %v, want %q", query, err, why)
+		}
+	}
+}
+
+// FuzzMonitorQuery holds what is accepted to what is sent back: an inner
+// query with no brace or character of its scope that would end it early.
+func FuzzMonitorQuery(f *testing.F) {
+	f.Add("avg(last_5m):avg:system.cpu.user{env:prod} by {host} > 90")
+	f.Add("max(last_1d):sum:a.b{x IN (1,2)} <= -1.5e3")
+	f.Add("change(sum(last_5m),last_5m):sum:a.b{*} > 1")
+	f.Fuzz(func(t *testing.T, s string) {
+		q, err := parseMonitorQuery(s)
+		if err != nil {
+			return
+		}
+		in := q.Inner(time.Minute)
+		want := 1
+		if len(q.By) > 0 {
+			want = 2
+		}
+		if strings.Count(in, "{") != want || strings.Count(in, "}") != want || len(q.Scope) > maxScope || len(q.Metric) > maxMetricName || len(q.By) > maxByKeys || q.Window <= 0 {
+			t.Errorf("%q: accepted as %+v", s, q)
+		}
+		for _, r := range in {
+			if turns(r) || r < ' ' && r != '\t' && r != '\n' {
+				t.Errorf("%q: sends %q", s, in)
+			}
+		}
+	})
+}
+
+func readMonitors(t *testing.T, name, body string, on bool) ([]Rule, error) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), name)
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	rs, _, _, err := ReadPicked(path, Picking{Monitors: on})
+	return rs, err
+}
+
+func TestMonitorDocuments(t *testing.T) {
+	list := `[
+ {"id": 11, "name": "Checkout latency {{host.name}}", "type": "query alert", "priority": 2,
+  "query": "avg(last_5m):avg:checkout.latency{env:prod} by {host} > 2", "multi": true,
+  "message": "slow", "tags": ["service:checkout", "alarm_id:999", "team:a", "team:b"],
+  "options": {"thresholds": {"critical": 2, "warning": 1.5, "critical_recovery": 1.8}, "require_full_window": true,
+   "evaluation_delay": 60, "notify_no_data": true, "timeout_h": 1}},
+ {"id": 12, "name": "Anomaly", "type": "query alert", "query": "avg(last_4h):anomalies(avg:a.b{*}, 'basic', 2) >= 1", "options": {"thresholds": {"critical": 1}}},
+ {"id": 13, "name": "Draft", "type": "metric alert", "draft_status": "draft", "query": "avg(last_5m):avg:a.b{*} > 1", "options": {"thresholds": {"critical": 1}}},
+ {"id": 14, "name": "Disagrees", "type": "metric alert", "query": "avg(last_5m):avg:a.b{*} > 1", "options": {"thresholds": {"critical": 3}}},
+ {"id": 15, "name": "Multi", "type": "metric alert", "multi": true, "query": "avg(last_5m):avg:a.b{*} > 1", "options": {"thresholds": {"critical": 1}}},
+ {"id": 16, "name": "Logs", "type": "log alert", "query": "logs(\"status:error\").index(\"*\").rollup(\"count\").last(\"5m\") > 1", "options": {}}
+]`
+	rs, err := readMonitors(t, "monitors.json", list, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rs) != 6 {
+		t.Fatalf("%d rules", len(rs))
+	}
+	by := map[string]Rule{}
+	for _, r := range rs {
+		by[r.Name] = r
+	}
+	r := by["Checkout latency {{host.name}}"]
+	m := r.Monitor
+	if r.Unsupported != "" || r.Cloud != "datadog" || m.ID != 11 || *m.Warning != 1.5 || *m.CriticalRecovery != 1.8 || m.EvaluationDelay != time.Minute ||
+		m.NewGroupDelay != time.Minute || m.HostDelay != 5*time.Minute || m.NoData != 10*time.Minute || m.Timeout != time.Hour || !m.RequireFullWindow {
+		t.Fatalf("%+v %+v", r, m)
+	}
+	if got := r.Labels; got["severity"] != "P2" || got["service"] != "checkout" || got["team"] != "a" || got["alarm_id"] != "" {
+		t.Errorf("labels %v", got)
+	}
+	if got := r.FiringLabels(map[string]string{"host": "h1", "team": "c"}); got["host"] != "h1" || got["team"] != "c" || got["severity"] != "P2" {
+		t.Errorf("firing labels %v", got)
+	}
+	if want := []string{UnseenPoints, UnseenHostDelay}; !slices.Equal(slices.DeleteFunc(r.Unseen(), func(c string) bool { return c == UnseenLate }), want) {
+		t.Errorf("unseen %v", r.Unseen())
+	}
+	for name, why := range map[string]string{
+		"Anomaly": "Datadog's own model", "Draft": "draft", "Disagrees": "doesn't document which wins",
+		"Multi": "multi field", "Logs": "another of Datadog's products",
+	} {
+		if got := by[name].Unsupported; !strings.Contains(got, why) {
+			t.Errorf("%s: %q, want %q", name, got, why)
+		}
+	}
+	// One monitor alone, and nothing without Monitors: as before.
+	one := `{"id": 11, "name": "One", "type": "metric alert", "query": "avg(last_5m):avg:a.b{*} > 1", "options": {"thresholds": {"critical": "1"}}}`
+	if rs, err := readMonitors(t, "one.json", one, true); err != nil || len(rs) != 1 || rs[0].Unsupported != "" {
+		t.Fatalf("%v %+v", err, rs)
+	}
+	for _, body := range []string{one, list} {
+		if rs, err := readMonitors(t, "monitors.json", body, false); err == nil && len(rs) != 0 {
+			t.Errorf("monitors read without Monitors: %+v", rs)
+		}
+	}
+}
+
+func TestMonitorTerraform(t *testing.T) {
+	plan := `{"format_version": "1.2", "terraform_version": "1.9.0",
+ "planned_values": {"root_module": {"child_modules": [{"address": "module.alerts", "resources": [
+  {"address": "module.alerts.datadog_monitor.cpu", "mode": "managed", "type": "datadog_monitor", "name": "cpu",
+   "values": {"name": "CPU", "type": "query alert", "query": "avg(last_5m):avg:system.cpu.user{*} by {host} > 90", "message": "m",
+    "monitor_thresholds": [{"critical": "90", "warning": "80"}], "require_full_window": false, "new_group_delay": 0, "tags": ["team:a"]}},
+  {"address": "module.alerts.datadog_monitor.planned", "mode": "managed", "type": "datadog_monitor", "name": "planned",
+   "values": {"name": "Unknown", "type": "query alert", "require_full_window": false}},
+  {"address": "module.alerts.datadog_monitor.absent", "mode": "managed", "type": "datadog_monitor", "name": "absent",
+   "values": {"name": "Absent", "type": "query alert", "query": "avg(last_5m):avg:a.b{*} > 1", "monitor_thresholds": [{"critical": "1"}]}}
+ ]}]}},
+ "resource_changes": [{"address": "module.alerts.datadog_monitor.planned", "type": "datadog_monitor", "change": {"actions": ["create"], "after_unknown": {"query": true, "id": true}}}]}`
+	rs, err := readMonitors(t, "plan.tfplan.json", plan, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	by := map[string]Rule{}
+	for _, r := range rs {
+		by[r.Name] = r
+	}
+	cpu := by["CPU"]
+	if cpu.Unsupported != "" || cpu.Address != "module.alerts.datadog_monitor.cpu" || *cpu.Monitor.Warning != 80 || cpu.Monitor.Critical != 90 ||
+		cpu.Identity() != "datadog\x00module.alerts.datadog_monitor.cpu" {
+		t.Errorf("%+v %+v", cpu, cpu.Monitor)
+	}
+	if got := by["Unknown"].Unsupported; !strings.Contains(got, "doesn't know its query") {
+		t.Errorf("unknown query: %q", got)
+	}
+	if got := by["Absent"].Unsupported; !strings.Contains(got, "require_full_window") {
+		t.Errorf("absent require_full_window: %q", got)
+	}
+	if rs, err := readMonitors(t, "plan.tfplan.json", plan, false); err == nil && len(rs) != 0 {
+		t.Errorf("monitors read without Monitors: %+v", rs)
+	}
+}
+
+func TestMonitorBound(t *testing.T) {
+	rs, err := readMonitors(t, "m.json", `{"id": 1, "name": "m", "type": "metric alert", "query": "avg(last_5m):avg:a.b{*} > 10",
+ "options": {"thresholds": {"critical": 10, "warning": 8, "warning_recovery": 6}}}`, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := rs[0]
+	bs := r.Bounds()
+	if len(bs) != 1 || bs[0].Value != 8 || bs[0].Op != ">" || r.Compares(bs[0]) != "warning" || !r.BoundsDecide() {
+		t.Fatalf("%+v", bs)
+	}
+	got := r.WithBound(bs[0], 9)
+	if *got.Monitor.Warning != 9 || *got.Monitor.WarningRecovery != 7 || got.Monitor.Critical != 10 || got.Digest == r.Digest || *r.Monitor.Warning != 8 {
+		t.Errorf("%+v", got.Monitor)
+	}
+	if r.Exactly() == got.Exactly() {
+		t.Error("a new number is the same rule")
+	}
+}

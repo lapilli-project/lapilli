@@ -1,0 +1,804 @@
+package rules
+
+// Datadog's metric monitors (docs/design/datadog.md): read from the API's
+// JSON and from Terraform's datadog_monitor, their queries of the plain
+// form only, parsed by a small grammar of their own and never as PromQL.
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"maps"
+	"math"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+)
+
+// CloudDatadog is a Datadog monitor's Rule.Cloud.
+const CloudDatadog = "datadog"
+
+// The bounds on a monitor, and on how many a document may hold.
+const (
+	maxMonitorQuery = 4 << 10
+	maxScope        = 1 << 10
+	maxMetricName   = 200
+	maxByKeys       = 32
+	maxMonitors     = 100_000
+	maxDelay        = 24 * time.Hour
+)
+
+// Monitor is a Datadog metric monitor as a replay reads it.
+type Monitor struct {
+	// Query is its query, parsed; zero when it couldn't be (the rule is
+	// Unsupported then).
+	Query MonitorQuery `json:"query"`
+	// ID is the monitor's ID, what its history is tied by; 0 for one
+	// planned in Terraform and not yet made.
+	ID   int64  `json:"id,omitempty"`
+	Type string `json:"type"`
+	// Priority is 1 to 5, or 0 for none.
+	Priority int `json:"priority,omitempty"`
+	// Critical is required of a monitor replayed; Warning and the recovery
+	// thresholds are nil when it has none.
+	Critical         float64  `json:"critical"`
+	Warning          *float64 `json:"warning,omitempty"`
+	CriticalRecovery *float64 `json:"criticalRecovery,omitempty"`
+	WarningRecovery  *float64 `json:"warningRecovery,omitempty"`
+	// RequireFullWindow cancels an evaluation whose window isn't full.
+	RequireFullWindow bool          `json:"requireFullWindow,omitempty"`
+	EvaluationDelay   time.Duration `json:"evaluationDelay,omitempty"`
+	// NewGroupDelay is how long a new group isn't evaluated; HostDelay is
+	// the deprecated new_host_delay, applied to groups keyed by host
+	// (approximated), when the monitor gives no new_group_delay.
+	NewGroupDelay time.Duration `json:"newGroupDelay,omitempty"`
+	HostDelay     time.Duration `json:"hostDelay,omitempty"`
+	// NoData is how long a group with no points goes to No Data; 0 when it
+	// never does (notify_no_data false).
+	NoData time.Duration `json:"noData,omitempty"`
+	// Timeout is how long without data before a firing group resolves
+	// (timeout_h); 0 for never.
+	Timeout time.Duration `json:"timeout,omitempty"`
+}
+
+// MonitorQuery is time_aggr(window):space_aggr:metric{scope} [by {keys}]
+// operator threshold.
+type MonitorQuery struct {
+	TimeAgg string        `json:"timeAgg"`
+	Window  time.Duration `json:"window"`
+	// Unit is the window's as written: m, h, d or w.
+	Unit     string `json:"unit"`
+	SpaceAgg string `json:"spaceAgg"`
+	Metric   string `json:"metric"`
+	// Scope is what was between the braces, kept as it is and sent to
+	// Datadog as it is: never evaluated here.
+	Scope     string   `json:"scope"`
+	By        []string `json:"by,omitempty"`
+	Op        string   `json:"op"`
+	Threshold float64  `json:"threshold"`
+}
+
+// Inner is the query without its window and threshold, with a rollup of the
+// window's own aggregator at every: what the history is asked.
+func (q MonitorQuery) Inner(every time.Duration) string {
+	var b strings.Builder
+	b.WriteString(q.SpaceAgg + ":" + q.Metric + "{" + q.Scope + "}")
+	if len(q.By) > 0 {
+		b.WriteString(" by {" + strings.Join(q.By, ",") + "}")
+	}
+	b.WriteString(".rollup(" + q.TimeAgg + ", " + strconv.Itoa(int(every/time.Second)) + ")")
+	return b.String()
+}
+
+// Frequency is how often Datadog evaluates a monitor of this window.
+func (m *Monitor) Frequency() time.Duration {
+	switch w := m.Query.Window; {
+	case w < 24*time.Hour:
+		return time.Minute
+	case w < 48*time.Hour:
+		return 10 * time.Minute
+	}
+	return 30 * time.Minute
+}
+
+// Bucket is the bucket a full window is counted in, by the window's unit.
+func (m *Monitor) Bucket() time.Duration {
+	switch m.Query.Unit {
+	case "h":
+		return 10 * time.Minute
+	case "d":
+		return time.Hour
+	}
+	return time.Minute
+}
+
+// Delay is how long before an evaluation its window ends, with metrics
+// taken to arrive late late: the longer of the two, and, so that it falls
+// on points at fine apart (0 for the default), maybe rounded (rounded).
+func (m *Monitor) Delay(late, fine time.Duration) (delay time.Duration, rounded bool) {
+	delay = max(m.EvaluationDelay, late)
+	step := m.baseStep(fine)
+	if delay > 0 && gcd(delay, step) < 10*time.Second {
+		return delay / (10 * time.Second) * (10 * time.Second), delay%(10*time.Second) != 0
+	}
+	return delay, false
+}
+
+// baseStep is the interval the metric's points are asked at: fine when
+// given, else a minute under a day's window and ten minutes from a day on.
+func (m *Monitor) baseStep(fine time.Duration) time.Duration {
+	switch {
+	case fine > 0:
+		return fine
+	case m.Query.Window < 24*time.Hour:
+		return time.Minute
+	}
+	return 10 * time.Minute
+}
+
+// Points is the interval the metric is asked at (I): baseStep, cut so that
+// the window, the full window's buckets and the delay are whole numbers of
+// it.
+func (m *Monitor) Points(late, fine time.Duration) time.Duration {
+	step := gcd(m.baseStep(fine), m.Query.Window)
+	if m.RequireFullWindow {
+		step = gcd(step, m.Bucket())
+	}
+	if delay, _ := m.Delay(late, fine); delay > 0 {
+		step = gcd(step, delay)
+	}
+	return max(step, 10*time.Second)
+}
+
+// HostDelayed reports whether the deprecated new_host_delay applies to the
+// monitor's groups.
+func (m *Monitor) HostDelayed() bool {
+	return m.HostDelay > 0 && slices.Contains(m.Query.By, "host")
+}
+
+// Start is the threshold a firing starts at, and whether it is the warning
+// one.
+func (m *Monitor) Start() (v float64, warning bool) {
+	if m.Warning != nil {
+		return *m.Warning, true
+	}
+	return m.Critical, false
+}
+
+// Identity is what tells a monitor apart: its ID, or else the address it
+// has in Terraform's plan.
+func (r Rule) Identity() string {
+	switch {
+	case r.Monitor == nil:
+		return ""
+	case r.Monitor.ID != 0:
+		return "datadog\x00" + strconv.FormatInt(r.Monitor.ID, 10)
+	case r.Address != "":
+		return "datadog\x00" + r.Address
+	}
+	return "datadog\x00name\x00" + r.AlertName()
+}
+
+// FiringLabels are the labels a monitor's firing carries of a group's tags:
+// the severity its priority gives, the group's tags, then the monitor's own
+// where the group's don't say, bounded as datadog.jq bounds them.
+func (r Rule) FiringLabels(group map[string]string) map[string]string {
+	out := map[string]string{}
+	size := 0
+	add := func(k, v string) {
+		if MonitorLabel(out, &size, k, v) {
+			out[k] = v
+		}
+	}
+	if r.Monitor != nil && r.Monitor.Priority > 0 {
+		add("severity", "P"+strconv.Itoa(r.Monitor.Priority))
+	}
+	for _, k := range slices.Sorted(maps.Keys(group)) {
+		if k == "alarm_id" {
+			continue // the recipe's own, the monitor's ID
+		}
+		add(k, group[k])
+	}
+	for _, k := range slices.Sorted(maps.Keys(r.Labels)) {
+		add(k, r.Labels[k])
+	}
+	return out
+}
+
+type monitorsKey struct{}
+
+// WithMonitors reads Datadog's monitors too, from a context: without it a
+// file of them holds no rules, and Terraform's datadog_monitor resources
+// are passed over, as before Lapilli read them.
+func WithMonitors(ctx context.Context) context.Context {
+	return context.WithValue(ctx, monitorsKey{}, true)
+}
+
+func readsMonitors(ctx context.Context) bool {
+	on, _ := ctx.Value(monitorsKey{}).(bool)
+	return on
+}
+
+// monitorsWithin refuses more monitors than a document may hold.
+func monitorsWithin(rs []Rule) error {
+	n := 0
+	for i := range rs {
+		if rs[i].Monitor != nil {
+			n++
+		}
+	}
+	if n > maxMonitors {
+		return fmt.Errorf("more than %d Datadog monitors", maxMonitors)
+	}
+	return nil
+}
+
+// monitorTypes are the API's monitor types, and, for those not replayed,
+// why.
+var monitorTypes = map[string]string{
+	"metric alert":              "",
+	"query alert":               "",
+	"composite":                 "a composite monitor is built of other monitors' states, which aren't replayed",
+	"slo alert":                 "an SLO alert is built on an SLO's budget, not on metric history",
+	"service check":             otherEngine,
+	"process alert":             otherEngine,
+	"event alert":               otherEngine,
+	"event-v2 alert":            otherEngine,
+	"log alert":                 otherEngine,
+	"trace-analytics alert":     otherEngine,
+	"rum alert":                 otherEngine,
+	"audit alert":               otherEngine,
+	"ci-pipelines alert":        otherEngine,
+	"ci-tests alert":            otherEngine,
+	"error-tracking alert":      otherEngine,
+	"database-monitoring alert": otherEngine,
+	"network-performance alert": otherEngine,
+	"network-path alert":        otherEngine,
+	"synthetics alert":          otherEngine,
+	"cost alert":                otherEngine,
+	"data-quality alert":        otherEngine,
+	"data-jobs alert":           otherEngine,
+	"llm-observability alert":   otherEngine,
+}
+
+const otherEngine = "it queries another of Datadog's products, not metric history"
+
+// isMonitor reports whether a document is a monitor as the API answers it.
+func isMonitor(doc map[string]any) bool {
+	typ, _ := doc["type"].(string)
+	_, known := monitorTypes[typ]
+	q, _ := doc["query"].(string)
+	_, named := doc["name"].(string)
+	return known && q != "" && named && doc["kind"] == nil && doc["apiVersion"] == nil && doc["groups"] == nil
+}
+
+// monitorRule is a monitor, as the API writes one, as a rule. What isn't
+// replayed says so in Unsupported; nothing is guessed.
+func monitorRule(doc map[string]any, address string, unknown []string) Rule {
+	options, _ := doc["options"].(map[string]any)
+	m := &Monitor{Type: str(doc["type"])}
+	var why []string
+	refuse := func(format string, args ...any) {
+		why = append(why, fmt.Sprintf(format, args...))
+	}
+	if id, ok := monitorInt(doc["id"]); ok && id > 0 {
+		m.ID = id
+	}
+	name := monitorName(str(doc["name"]))
+	if name == "" {
+		switch {
+		case m.ID != 0:
+			name = "monitor " + strconv.FormatInt(m.ID, 10)
+		case address != "":
+			name = monitorName(address)
+		default:
+			name = "monitor"
+		}
+	}
+	r := Rule{Name: name, Cloud: CloudDatadog, Address: address, Monitor: m}
+	if v, ok := monitorInt(doc["priority"]); ok && v >= 1 && v <= 5 {
+		m.Priority = int(v)
+	}
+	r.Labels = monitorLabels(m.Priority, list(doc["tags"]))
+	message, _ := doc["message"].(string)
+	r.Says = described(name, message)
+
+	if t := monitorTypes[m.Type]; t != "" {
+		refuse("%s", t)
+	}
+	if str(doc["draft_status"]) == "draft" {
+		refuse("it is a draft, which doesn't notify")
+	}
+	for _, k := range unknown {
+		refuse("Terraform's plan doesn't know its %s until it is applied", k)
+	}
+	query, _ := doc["query"].(string)
+	q, err := parseMonitorQuery(query)
+	switch {
+	case monitorTypes[m.Type] != "" || slices.Contains(unknown, "query"):
+		// Said already: its query is of another kind.
+	case err != nil:
+		refuse("%v", err)
+	default:
+		m.Query = q
+	}
+	if len(why) == 0 {
+		monitorOptions(m, doc, options, refuse)
+	}
+	if len(why) > 0 {
+		r.Unsupported = strings.Join(why, "; ")
+	}
+	r.Digest = m.digest()
+	return r
+}
+
+// digest is a hash of everything of a monitor a replay reads, so that a
+// rule edited is another (Key).
+func (m *Monitor) digest() string {
+	b, _ := json.Marshal(m)
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:16])
+}
+
+// withMonitorStart is the rule with the threshold its firings start at set
+// to v, its recovery threshold moved as far, which keeps the gap a person
+// set; a critical one moves the query's number with it.
+func (r Rule) withMonitorStart(v float64) Rule {
+	m := *r.Monitor
+	old, warning := m.Start()
+	move := func(p *float64) *float64 {
+		if p == nil {
+			return nil
+		}
+		x := *p + (v - old)
+		return &x
+	}
+	if warning {
+		m.Warning, m.WarningRecovery = &v, move(m.WarningRecovery)
+	} else {
+		m.Critical, m.Query.Threshold, m.CriticalRecovery = v, v, move(m.CriticalRecovery)
+	}
+	r.Monitor = &m
+	r.Digest = m.digest()
+	return r
+}
+
+// monitorOptions reads the options step 1 reads, of a monitor whose query
+// it parsed.
+func monitorOptions(m *Monitor, doc, o map[string]any, refuse func(string, ...any)) {
+	th, _ := o["thresholds"].(map[string]any)
+	number := func(k string) *float64 {
+		switch v := th[k]; v {
+		case nil, "":
+			return nil
+		default:
+			f, ok := toNumber(v)
+			if !ok {
+				refuse("its %s threshold isn't a number", k)
+				return nil
+			}
+			return &f
+		}
+	}
+	critical := number("critical")
+	switch {
+	case critical == nil:
+		refuse("it has no critical threshold")
+		return
+	case *critical != m.Query.Threshold:
+		refuse("its critical threshold %v isn't the query's %v, and Datadog doesn't document which wins", *critical, m.Query.Threshold)
+		return
+	}
+	m.Critical = *critical
+	m.Warning, m.CriticalRecovery, m.WarningRecovery = number("warning"), number("critical_recovery"), number("warning_recovery")
+	for _, k := range []string{"critical_query", "critical_recovery_query"} {
+		if v := th[k]; v != nil && v != "" {
+			refuse("a threshold computed by a query (%s) isn't replayed", k)
+		}
+	}
+	if (m.Query.Op == "==" || m.Query.Op == "!=") && (m.CriticalRecovery != nil || m.WarningRecovery != nil) {
+		refuse("Datadog documents no recovery threshold for %s", m.Query.Op)
+	}
+	if l := list(o["variables"]); len(l) > 0 {
+		refuse("a formula query (variables) isn't replayed")
+	}
+	sched, _ := o["scheduling_options"].(map[string]any)
+	if sched == nil {
+		sched = first(o["scheduling_options"])
+	}
+	for _, k := range []string{"custom_schedule", "evaluation_window"} {
+		if v := sched[k]; !emptyValue(v) {
+			refuse("scheduling_options.%s isn't replayed: it evaluates on a calendar", k)
+		}
+	}
+	if by := list(o["notify_by"]); len(by) > 0 {
+		keys := make([]string, len(by))
+		for i, v := range by {
+			keys[i] = str(v)
+		}
+		slices.Sort(keys)
+		want := slices.Clone(m.Query.By)
+		slices.Sort(want)
+		if !slices.Equal(keys, want) {
+			refuse("notify_by is not the query's own by keys, so its events can't be tied to groups")
+		}
+	}
+	if v, ok := doc["multi"].(bool); ok && v != (len(m.Query.By) > 0) {
+		refuse("its multi field disagrees with its query")
+	}
+
+	flag := func(k string) bool { b, _ := o[k].(bool); return b }
+	m.RequireFullWindow = flag("require_full_window")
+	if m.RequireFullWindow && m.Query.Unit == "w" {
+		refuse("Datadog doesn't document the buckets of a full window written in weeks")
+	}
+	// seconds reads an option of so many of unit, 0 to most.
+	span := func(k string, unit, most time.Duration) (time.Duration, bool) {
+		v := o[k]
+		if v == nil || v == "" {
+			return 0, false
+		}
+		n, ok := monitorInt(v)
+		if !ok || n < 0 || n > int64(most/unit) {
+			refuse("its %s isn't a number from 0 to %d", k, int64(most/unit))
+			return 0, false
+		}
+		return time.Duration(n) * unit, true
+	}
+	m.EvaluationDelay, _ = span("evaluation_delay", time.Second, maxDelay)
+	group, given := span("new_group_delay", time.Second, maxDelay)
+	host, hostGiven := span("new_host_delay", time.Second, maxDelay)
+	if len(m.Query.By) > 0 {
+		switch {
+		case given:
+			m.NewGroupDelay = group
+		default:
+			// Datadog's documented defaults: 60 for a new group; 300 for the
+			// deprecated host delay.
+			m.NewGroupDelay = time.Minute
+			if !hostGiven {
+				host = 300 * time.Second
+			}
+			if slices.Contains(m.Query.By, "host") {
+				m.HostDelay = host
+			}
+		}
+	}
+	timeframe, _ := span("no_data_timeframe", time.Minute, 30*24*time.Hour)
+	if flag("notify_no_data") {
+		if timeframe <= 0 {
+			timeframe = 2 * m.Query.Window
+		}
+		m.NoData = timeframe
+	}
+	m.Timeout, _ = span("timeout_h", time.Hour, 24*time.Hour)
+}
+
+// emptyValue reports whether v is nothing: nil, an empty list, map or
+// string.
+func emptyValue(v any) bool {
+	switch x := v.(type) {
+	case nil:
+		return true
+	case string:
+		return x == ""
+	case []any:
+		return len(x) == 0
+	case map[string]any:
+		return len(x) == 0
+	}
+	return false
+}
+
+// toNumber is a finite number, written as one or as a string, as
+// Terraform writes thresholds.
+func toNumber(v any) (float64, bool) {
+	var f float64
+	switch x := v.(type) {
+	case int:
+		f = float64(x)
+	case int64:
+		f = float64(x)
+	case uint64:
+		f = float64(x)
+	case float64:
+		f = x
+	case json.Number:
+		n, err := x.Float64()
+		if err != nil {
+			return 0, false
+		}
+		f = n
+	case string:
+		if !monitorNumber.MatchString(x) {
+			return 0, false
+		}
+		n, err := strconv.ParseFloat(x, 64)
+		if err != nil {
+			return 0, false
+		}
+		f = n
+	default:
+		return 0, false
+	}
+	return f, !math.IsNaN(f) && !math.IsInf(f, 0)
+}
+
+// monitorInt is a whole number, written as one or as a string.
+func monitorInt(v any) (int64, bool) {
+	switch x := v.(type) {
+	case int:
+		return int64(x), true
+	case int64:
+		return x, true
+	case uint64:
+		return int64(x), x <= math.MaxInt64
+	case string:
+		n, err := strconv.ParseInt(x, 10, 64)
+		return n, err == nil
+	}
+	f, ok := toNumber(v)
+	if !ok || f != math.Trunc(f) || math.Abs(f) >= 1<<53 {
+		return 0, false
+	}
+	return int64(f), true
+}
+
+// monitorName is a monitor's name as datadog.jq takes it, so that a replay
+// and its history name one rule alike: the characters that don't show taken
+// out, and 512 at most.
+func monitorName(s string) string {
+	s = strings.Map(func(r rune) rune {
+		if hidden := unicode.In(r, unicode.Cc, unicode.Cf, unicode.Zl, unicode.Zp); hidden {
+			return -1
+		}
+		return r
+	}, strings.ToValidUTF8(s, "�"))
+	n := 0
+	for i := range s {
+		if n == 512 {
+			return s[:i]
+		}
+		n++
+	}
+	return s
+}
+
+// monitorLabels are the labels a monitor's firings carry besides its
+// group's, as datadog.jq bounds them: severity from its priority, then each
+// key:value tag, the first of each name.
+func monitorLabels(priority int, tags []any) map[string]string {
+	out := map[string]string{}
+	size := 0
+	add := func(k, v string) {
+		if !MonitorLabel(out, &size, k, v) {
+			return
+		}
+		out[k] = v
+	}
+	if priority > 0 {
+		add("severity", "P"+strconv.Itoa(priority))
+	}
+	for _, t := range tags {
+		s, _ := t.(string)
+		if k, v, ok := strings.Cut(s, ":"); ok && k != "alarm_id" {
+			add(k, v)
+		}
+	}
+	return out
+}
+
+// MonitorLabel reports whether a label k=v may join labels, whose size so
+// far is *size, which it then adds to: no name or value of nothing, no
+// character that doesn't show, a name of 128 bytes and a value of 256 at
+// most, 32 labels and 4 KB of them at most, the first of each name.
+func MonitorLabel(labels map[string]string, size *int, k, v string) bool {
+	if k == "" || v == "" || len(labels) >= 32 || len(k) > 128 || len(v) > 256 || !utf8.ValidString(k) || !utf8.ValidString(v) {
+		return false
+	}
+	if _, ok := labels[k]; ok {
+		return false
+	}
+	hidden := func(r rune) bool { return unicode.In(r, unicode.Cc, unicode.Cf, unicode.Zl, unicode.Zp) }
+	if strings.IndexFunc(k, hidden) >= 0 || strings.IndexFunc(v, hidden) >= 0 {
+		return false
+	}
+	n := len(k) + len(v) + 6
+	if *size+n > 4096 {
+		return false
+	}
+	*size += n
+	return true
+}
+
+// The parts of a monitor's query.
+var (
+	monitorHead   = regexp.MustCompile(`^([a-z_0-9]+)\(([^()]*)\):`)
+	monitorWindow = regexp.MustCompile(`^last_([0-9]{1,6})([mhdw])$`)
+	monitorSpace  = regexp.MustCompile(`^(avg|sum|min|max):`)
+	monitorMetric = regexp.MustCompile(`^[A-Za-z0-9_.]+`)
+	monitorByKey  = regexp.MustCompile(`^[A-Za-z0-9_./-]+$`)
+	monitorBy     = regexp.MustCompile(`^ +by +\{([^{}]*)\}`)
+	monitorTail   = regexp.MustCompile(`^ *(<=|>=|==|!=|<|>) *([^ ]+) *$`)
+	monitorNumber = regexp.MustCompile(`^[+-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]{1,3})?$`)
+	percentileAgg = regexp.MustCompile(`(^|[:(, ])(p[0-9]{2,3}|percentile)[:(]`)
+	functionCall  = regexp.MustCompile(`(^|[:(, ])([a-z_0-9]+)\(`)
+)
+
+var errNotPlain = errors.New("its query isn't of the plain form time_aggr(last_N):space_aggr:metric{tags} [by {keys}] operator number, which is all that is replayed")
+
+// parseMonitorQuery parses the plain form of a metric monitor's query and
+// nothing else (docs/design/datadog.md). Its error says why another query
+// isn't replayed.
+func parseMonitorQuery(s string) (MonitorQuery, error) {
+	var q MonitorQuery
+	if len(s) > maxMonitorQuery {
+		return q, fmt.Errorf("its query is over %d bytes", maxMonitorQuery)
+	}
+	if !utf8.ValidString(s) || strings.IndexFunc(s, func(r rune) bool {
+		return r != '\n' && r != '\t' && (turns(r) || unicode.IsControl(r))
+	}) >= 0 {
+		return q, errors.New("its query has characters that don't show")
+	}
+	rest := strings.TrimSpace(s)
+	if why := unreplayed(rest); why != nil {
+		return q, why
+	}
+	head := monitorHead.FindStringSubmatch(rest)
+	if head == nil {
+		return q, errNotPlain
+	}
+	switch head[1] {
+	case "avg", "sum", "min", "max":
+		q.TimeAgg = head[1]
+	default:
+		return q, fmt.Errorf("its time aggregation %s isn't one that is replayed (avg, sum, min, max)", head[1])
+	}
+	w := monitorWindow.FindStringSubmatch(head[2])
+	if w == nil {
+		return q, fmt.Errorf("its window %.40q isn't last_Nm, last_Nh, last_1d or last_1w", head[2])
+	}
+	n, _ := strconv.Atoi(w[1])
+	q.Unit = w[2]
+	most := map[string]int{"m": 10080, "h": 168, "d": 1, "w": 1}[w[2]]
+	if n < 1 || n > most {
+		return q, fmt.Errorf("its window %s is past what Datadog documents (last_1%s to last_%d%s)", head[2], w[2], most, w[2])
+	}
+	q.Window = time.Duration(n) * map[string]time.Duration{"m": time.Minute, "h": time.Hour, "d": 24 * time.Hour, "w": 7 * 24 * time.Hour}[w[2]]
+	rest = rest[len(head[0]):]
+	sp := monitorSpace.FindStringSubmatch(rest)
+	if sp == nil {
+		if rest != "" && strings.ContainsRune("(-+0123456789", rune(rest[0])) {
+			return q, errArithmetic
+		}
+		return q, errNotPlain
+	}
+	q.SpaceAgg = sp[1]
+	rest = rest[len(sp[0]):]
+	q.Metric = monitorMetric.FindString(rest)
+	if q.Metric == "" || len(q.Metric) > maxMetricName {
+		return q, errNotPlain
+	}
+	rest = rest[len(q.Metric):]
+	if !strings.HasPrefix(rest, "{") {
+		return q, errNotPlain
+	}
+	end := strings.IndexByte(rest, '}')
+	if end < 0 {
+		return q, errNotPlain
+	}
+	q.Scope = rest[1:end]
+	if err := scopeOK(q.Scope); err != nil {
+		return q, err
+	}
+	rest = rest[end+1:]
+	if by := monitorBy.FindStringSubmatch(rest); by != nil {
+		for _, k := range strings.Split(by[1], ",") {
+			k = strings.TrimSpace(k)
+			if !monitorByKey.MatchString(k) || len(k) > 128 || slices.Contains(q.By, k) {
+				return q, errNotPlain
+			}
+			q.By = append(q.By, k)
+		}
+		if len(q.By) > maxByKeys {
+			return q, fmt.Errorf("its query is grouped by more than %d keys", maxByKeys)
+		}
+		rest = rest[len(by[0]):]
+	}
+	tail := monitorTail.FindStringSubmatch(rest)
+	if tail == nil {
+		if after := strings.TrimSpace(rest); after != "" && strings.ContainsRune("+-*/", rune(after[0])) {
+			return q, errArithmetic
+		}
+		return q, errNotPlain
+	}
+	q.Op = tail[1]
+	v, ok := toNumber(tail[2])
+	if !ok {
+		return q, fmt.Errorf("its threshold %.40q isn't a number", tail[2])
+	}
+	q.Threshold = v
+	return q, nil
+}
+
+var errArithmetic = errors.New("arithmetic isn't replayed: Datadog skips an evaluation where either side is missing, at buckets it doesn't document")
+
+// unreplayed says why a query with one of the forms step 1 refuses isn't
+// replayed, or nil. Only what is outside the braces of a scope is looked at:
+// a tag's value may be anything.
+func unreplayed(s string) error {
+	var b strings.Builder
+	depth := 0
+	for _, r := range s {
+		switch {
+		case r == '{':
+			depth++
+			b.WriteRune(r)
+		case r == '}':
+			depth--
+			b.WriteRune(r)
+		case depth == 0:
+			b.WriteRune(r)
+		}
+	}
+	out := b.String()
+	for _, f := range []string{"anomalies(", "outliers(", "forecast("} {
+		if strings.Contains(out, f) {
+			return fmt.Errorf("%s is Datadog's own model, which isn't replayed", strings.TrimSuffix(f, "("))
+		}
+	}
+	switch {
+	case strings.HasPrefix(out, "change(") || strings.HasPrefix(out, "pct_change("):
+		return errors.New("change and pct_change monitors aren't replayed")
+	case percentileAgg.MatchString(out):
+		return errors.New("a percentile isn't replayed: distribution metrics are a later step")
+	case strings.Contains(out, ".rollup(") || strings.Contains(out, "moving_rollup("):
+		return errors.New("a rollup isn't replayed: a monitor aligns its intervals to the clock, not to the window")
+	case strings.Contains(out, ".as_count(") || strings.Contains(out, ".as_rate("):
+		return errors.New("as_count and as_rate aren't replayed")
+	}
+	calls := functionCall.FindAllStringSubmatch(out, 8)
+	for i, m := range calls {
+		if i == 0 && strings.HasPrefix(out, m[2]+"(") {
+			continue // the window's own aggregation
+		}
+		if m[2] != "by" {
+			return fmt.Errorf("the function %.40s isn't replayed", m[2])
+		}
+	}
+	return nil
+}
+
+// scopeOK reports why a scope can't be sent back to Datadog as it is.
+func scopeOK(s string) error {
+	switch {
+	case s == "":
+		return errNotPlain
+	case len(s) > maxScope:
+		return fmt.Errorf("its scope is over %d bytes", maxScope)
+	}
+	depth := 0
+	for _, r := range s {
+		switch {
+		case r == '{' || r == '}' || unicode.IsControl(r) || turns(r):
+			return errors.New("its scope has braces or characters that don't show")
+		case r == '(':
+			depth++
+		case r == ')':
+			if depth--; depth < 0 {
+				return errors.New("its scope's parentheses aren't balanced")
+			}
+		}
+	}
+	if depth != 0 {
+		return errors.New("its scope's parentheses aren't balanced")
+	}
+	return nil
+}
