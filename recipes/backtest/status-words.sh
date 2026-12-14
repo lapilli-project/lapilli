@@ -14,6 +14,13 @@ status_failed="the backtest failed"
 # What a gate that couldn't judge says, after what it would have judged: a
 # run that judged nothing of it.
 status_unjudged="couldn't be judged"
+# What lib.sh's gates say when what they would judge isn't known: a rule
+# that differs not replayed, a scenario not run, an incident that can't be
+# told caught or missed. Each is near a description's start, which a status
+# cuts at 140 characters.
+status_unreplayed="couldn't be replayed"
+status_unrun="couldn't be run"
+status_untold="can't be told caught or missed"
 # A verdict whose comment couldn't be posted: nothing on the pull request
 # says it.
 status_unposted="the comment couldn't be posted"
@@ -25,6 +32,7 @@ status_judged() {
   case $1 in success | failure) ;; *) return 1 ;; esac
   case $2 in
     "$status_died_text" | "$status_failed"* | *"$status_unjudged: the comment says why" | "$status_unposted") return 1 ;;
+    *"$status_unreplayed"* | *"$status_unrun"* | *"$status_untold"*) return 1 ;;
   esac
 }
 

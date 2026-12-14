@@ -16,6 +16,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -1040,5 +1041,50 @@ func TestWatchBigPush(t *testing.T) {
 	out = w.run("MAX_CLONE_BYTES=33554432")
 	if len(w.body(8)) != 1 {
 		t.Errorf("with more room, not backtested\n%s", out)
+	}
+}
+
+// Every description lib.sh writes for a gate that couldn't judge, cut to
+// what a status holds, is read back as a run that judged nothing, and every
+// verdict's as one that did.
+func TestWatchReadsEveryUnjudgedText(t *testing.T) {
+	parallel(t)
+	lib, err := os.ReadFile("../../recipes/backtest/lib.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	words, err := filepath.Abs("../../recipes/backtest/status-words.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	judged := func(state, text string) bool {
+		if len(text) > 140 {
+			text = text[:140]
+		}
+		return exec.Command(watchShell(), "-c", `. "$1" && status_judged "$2" "$3"`, "sh", words, state, text).Run() == nil
+	}
+	// The descriptions a gate gives: unmet, a change's expectations, and
+	// lost, its incidents.
+	vars := regexp.MustCompile(`\$\([a-z_]+\)|\$\{[^}]*\}|\$[a-z_]+`)
+	unjudged, verdicts := 0, 0
+	for _, m := range regexp.MustCompile(`(?m)^\s*(?:unmet|lost)="([^"$]*(?:\$\([a-z_]+\)|\$[a-z_]+)[^"]*)"`).FindAllStringSubmatch(string(lib), -1) {
+		if strings.HasPrefix(m[1], "${lost") {
+			continue // two of the others, joined
+		}
+		text := vars.ReplaceAllString(m[1], "1234567")
+		if strings.Contains(text, "judged") || strings.Contains(text, "be told") {
+			unjudged++
+			if judged("failure", text) {
+				t.Errorf("read as a verdict: %q", text)
+			}
+		} else {
+			verdicts++
+			if !judged("failure", text) {
+				t.Errorf("read as nothing judged: %q", text)
+			}
+		}
+	}
+	if unjudged < 6 || verdicts < 3 {
+		t.Errorf("%d texts of nothing judged and %d verdicts found in lib.sh", unjudged, verdicts)
 	}
 }

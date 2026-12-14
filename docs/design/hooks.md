@@ -1178,6 +1178,9 @@ An attacker's review of steps 1 and 2 changed these:
   pack it keeps), not after it, and a head that doesn't fit is recorded by
   itself: the repository is no longer left until a restart. The record is in
   the work directory, so a new pod fetches such a head once more.
+- A gate's description saying a rule couldn't be replayed, a scenario
+  couldn't be run or an incident can't be told caught or missed is read as a
+  run that judged nothing (`status-words.sh`), and run again.
 
 ## Questions for the maintainer
 
