@@ -97,7 +97,10 @@ func Parse(s string) (*Query, error) {
 	if depth != 0 {
 		return nil, errors.New("its query's parentheses don't match")
 	}
-	if len(starts) == 0 || starts[0] != 0 {
+	if len(starts) == 0 || starts[0] != 0 || !ts[0].is("select") && !ts[0].is("from") {
+		if len(ts) > 0 && ts[0].kind == word && slices.Contains(clauseWords, strings.ToLower(ts[0].s)) {
+			return nil, fmt.Errorf("its query starts with a %s clause, not SELECT or FROM", strings.ToUpper(ts[0].s))
+		}
 		return nil, errors.New("its query doesn't start with SELECT or FROM")
 	}
 	q := &Query{}
