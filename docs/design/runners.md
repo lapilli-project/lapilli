@@ -1180,6 +1180,11 @@ What a runner adds:
 
 As designed above, but for these:
 
+- **With no target and no gate, `HEAD^1` is still compared**, whatever
+  `ci_merges` says: `commits`, unchanged, refuses that parent only with a
+  gate or `STATUS`. It takes a runner that names no branch (a Jenkins with
+  `CHANGE_TARGET` empty or not a branch's name, a CircleCI or TeamCity job
+  that gives none): the layer says in the log to give `TARGET_BRANCH`.
 - **The end-to-end test** creates the multibranch job from a `config.xml`
   posted to `/createItem`, not from Job DSL, so it installs no `job-dsl`;
   and it posts with a CSRF crumb and its session's cookie, not an API

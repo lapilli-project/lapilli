@@ -650,8 +650,7 @@ target branch revision", Jenkins builds a merge whose *first* parent is the
 pull request's head, the other way round from GitHub's. Comparing that
 merge with `HEAD^1`, as a job with no target would, compares it with the
 pull request's own commit: the comment then shows what *main* changed, not
-the pull request. With the runner's variables read, `HEAD^1` is never
-taken. The template also passes `TARGET_BRANCH="$CHANGE_TARGET"`, which
+the pull request. Where the target is known, `HEAD^1` is never taken. The template also passes `TARGET_BRANCH="$CHANGE_TARGET"`, which
 covers scripts of v0.76.0 and before, and stops a run whose target is
 named in a way the scripts can't use.
 
