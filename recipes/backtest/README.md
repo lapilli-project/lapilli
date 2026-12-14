@@ -642,8 +642,10 @@ command -p rm -f "$BITBUCKET_DC_TOKEN_FILE"
 
 `gerrit.sh` reviews a change's patch set: a message with the report, and,
 with `STATUS`, a vote on a label of Lapilli's own, which a submit
-requirement holds the change to. Run it from Gerrit Trigger, Zuul or any
-job that checks out the patch set's own commit (`refs/changes/..`), with
+requirement holds the change to. Read [Pull requests from
+forks](#pull-requests-from-forks) before giving a job the token: any
+registered user's change may start it. Run it from Gerrit Trigger, Zuul or
+any job that checks out the patch set's own commit (`refs/changes/..`), with
 the change's branch fetched from `origin`:
 
 ```sh
@@ -1625,6 +1627,27 @@ runner inside your network:
 - **Gitea and Forgejo.** A fork's pull request gets no secrets; keep it
   so, and register runners that reach your Prometheus to repositories that
   don't take forks' workflows.
+- **Gerrit.** Any registered user may, by default, upload a change, and
+  Gerrit Trigger or Zuul runs its jobs on it. A job that runs the change's
+  own pipeline (a `Jenkinsfile` loaded from `$GERRIT_REFSPEC`) or its
+  `RENDER` commands gives that person the job's secrets. Trigger only on
+  what someone trusted has asked for (a vote only a trusted group may give,
+  with Gerrit Trigger's comment-added event), and take the pipeline from a
+  protected ref, not the change. **The voting account's HTTP token is the
+  key to the gate of every change in the project**: whoever reads it can
+  vote +1 on the label anywhere the account may.
+- **Bitbucket Data Center.** Whatever builds pull requests decides what a
+  fork's, or any reader's, runs: don't build forks with the job's secrets,
+  take the pipeline from the branch the pull request goes into (or trust
+  only authors in your project), and keep the HTTP access token and your
+  Prometheus out of builds that don't.
+- **Zuul.** A secret is used only by jobs of the project that defines it,
+  and, defined in an untrusted project, only in post-review pipelines.
+  Define the backtest's job and secret in a config project, whose playbooks
+  a change can't alter, limit it to the projects meant with
+  `allowed-projects`, and keep it off untrusted projects: in a pipeline that
+  runs before review, the change's own `RENDER` commands run on the job's
+  node with what the job has there.
 
 Who sets what the job is given: the pull request. Each host runs the
 pipeline a pull request holds (GitHub's `pull_request` workflow,

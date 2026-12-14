@@ -593,6 +593,14 @@ runners.md's facts matter here:
 Nothing here depends on it; a hook would call these same scripts, with
 the same settings.
 
+**As built, after review: who may start the job.** By default any
+registered user's patch set starts a Gerrit Trigger job, and a pipeline
+loaded from the change, or its `RENDER` commands, then read the token file
+and vote the label +1 on any change of the project. The recipes' README
+says, for Gerrit, Bitbucket Data Center and Zuul, to start the job only for
+trusted people, take the pipeline from a protected ref, and treat the voting
+account's token as the gate's key.
+
 ## Through lapilli serve
 
 Neither host's runners give a token serve checks today: Bitbucket Data
