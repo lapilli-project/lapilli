@@ -403,8 +403,8 @@ lapilli verdict --grafana https://grafana.example.com --grafana-token-file token
   aggregations and reducers Grafana takes. Not: ES|QL, raw DSL (Code mode),
   logs, raw data and raw documents, more than one visible metric, or a rule
   that reads PromQL or LogQL beside them. Each is listed with why.
-- `lapilli serve` and `--compare` don't search yet
-  ([docs/design/grafanadatasources.md](design/grafanadatasources.md)).
+- `lapilli serve` and `--compare` don't search yet (step 2 of
+  [the design](design/grafanadatasources.md)).
 
 ## Grafana rules judged from their history
 
