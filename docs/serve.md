@@ -261,6 +261,10 @@ Settings page's tries and the digest's suggestions, carries them on both
 sides, so a change can't look better on the firings people called
 coincidences.
 
+A link in each notification can open its firing at `/firing`, where the
+person who got the alert answers while they still know: the templates to
+paste and how the firing is found are in [firing-links.md](firing-links.md).
+
 ## Who a firing reached
 
 Given `--alertmanager-config` (or `--grafana`), `lapilli serve` works out which

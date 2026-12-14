@@ -78,6 +78,9 @@ while IFS= read -r f || [ -n "$f" ]; do
     internal/scenario/*) to $lapilli replaydiff ;;
     # the rest of what replaydiff builds
     internal/incident/* | internal/graph/* | internal/sse/* | internal/egress/*) to $lapilli replaydiff ;;
+    # a notification's link to its firing, which e2e-routing opens too
+    internal/serve/firinglink.go | internal/ledger/firinglink.go) to $lapilli e2e-routing ;;
+    recipes/links/*.tmpl) to e2e-routing e2e-service ;;
     cmd/* | internal/*) to $lapilli ;;
     charts/*) to $chart ;;
     Dockerfile | .dockerignore) to $image ;;

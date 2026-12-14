@@ -4,6 +4,14 @@
 
 ### Added
 
+- A link from a notification to its firing
+  ([docs/firing-links.md](docs/firing-links.md)): `GET /firing` finds it by
+  the alert's labels and start (or a time it was on, or a cloud alarm's
+  source), shows what Lapilli judged, and offers the verdicts there, on a
+  phone too; `GET /api/v1/firing` gives the same as JSON. Opening a link
+  writes nothing. [recipes/links](recipes/links/README.md) has the
+  templates for Alertmanager and Grafana and the lines for CloudWatch,
+  Azure Monitor, Google Cloud and OCI.
 - `lapilli verdict` replays a Grafana rule whose condition reads an
   Elasticsearch or OpenSearch data source, with `--grafana-searches N`
   ([Grafana rules on Elasticsearch and OpenSearch](docs/verdict.md#grafana-rules-on-elasticsearch-and-opensearch)).
@@ -112,6 +120,14 @@
   held. Before, only its `for` was swept.
 
 
+### Changed
+
+- lapilli.dev's front page says one thing a part, in a third of the words: the
+  product's own screens, a diagram of how a firing catches an incident, and
+  icons from Lucide. It moves as it is scrolled: a screen of `lapilli serve`
+  stays in place while the steps pass it, and each icon draws itself. Nothing
+  moves for a visitor who asks for less motion.
+
 ### Fixed
 
 - The backtest action's `incidents-from` step, cancelled just as it started its recipe, could leave that recipe running: it now stops it. Since 0.76.0.
@@ -137,6 +153,7 @@
   lines and in the request counts by API (since 0.76.1; they were counted
   nowhere), and its HTTP 429s are reported in a closing line of their own,
   which names `--newrelic-requests`.
+
 ### Changed
 
 - **A `--backtest-trust` entry with Buildkite's or CircleCI's issuer and no
@@ -169,6 +186,9 @@
   numbers tried are spread over what is left.
 - A Grafana rule's sweep from serve's rule page or MCP takes 50 replays at
   most, and out of time shows the rows judged so far.
+- CI: the tests on Postgres run in four shards each (`test/shard.sh`), serve's
+  in three of them, each one of every three in name order: half of serve's
+  had come to 23 to 26 minutes, at go test's limit of 25.
 
 ## [0.76.1] - 2026-12-14
 

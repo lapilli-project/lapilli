@@ -17,6 +17,8 @@ here.
   `match` and start
 - [suggest.md](suggest.md): `lapilli impact suggest`
 - [links.md](links.md): incidents judged by the alerts their tool linked
+- [firinglinks.md](firinglinks.md): a link in each notification to its
+  firing, where whoever got the alert says whether it needed action
 - [responses.md](responses.md): what people did when a rule fired (pages
   acknowledged or not, changes on its target), and rules found noisy by it
 - [dependencies.md](dependencies.md): an alert on a dependency catches
@@ -86,6 +88,7 @@ here.
 - [ui.md](ui.md): the web UI
 - [ui-renewal.md](ui-renewal.md): a designed look for the web UI and
   lapilli.dev (proposed)
+- [site-scenes.md](site-scenes.md): lapilli.dev in scenes, with icons, the product's screens and motion on scroll
 - [noc.md](noc.md): what an operations team asks of its alerts
 - [reports.md](reports.md): reports people schedule themselves
 - [digest.md](digest.md): the digest: what to do first, and its sections

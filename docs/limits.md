@@ -242,6 +242,14 @@
   alerts a notification says were muted by a hash alone, so only their own
   mute events say which.
 
+- A notification's link ([firing-links.md](firing-links.md)) finds a
+  firing by the alert's labels and start. One Lapilli's replay doesn't
+  have, or starts more than two evaluations away, isn't found, and one not
+  replayed yet isn't found until the next run; answers given before then
+  aren't kept. A link sets 1,000 of a rule's firings beside its labels at
+  most, and lists none past that. A cloud's fixed link doesn't say which of
+  an alarm's firings it is about.
+
 ## Cloud alarms and other tools
 
 - Alarms kept in a cloud's own monitoring are replayed only where they are

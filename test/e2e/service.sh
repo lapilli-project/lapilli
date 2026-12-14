@@ -51,6 +51,12 @@
 # --refire (1h) and --deploy-after (10m) keep their defaults: the re-fire
 # and the firing during the deploy come within them as they would.
 #
+# Grafana sends each notification to a second contact point too, a Slack one
+# whose text is the link templates of recipes/links, kept by a webhook
+# keeper (test/e2e/routing/keeper) in the cluster: each link it sent must
+# open, signed in, the firing Lapilli replayed
+# (docs/design/firinglinks.md).
+#
 # Needs Docker, Go, kubectl, helm, curl and jq, on Linux (where a
 # LoadBalancer's address is reachable from the host); deletes the cluster
 # afterwards unless KEEP is set. PROMETHEUS_IMAGE and GRAFANA_IMAGE run other
@@ -80,6 +86,9 @@ pulling=$!
 
 CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -trimpath -o "dist/image/lapilli-linux-$arch" ./cmd/lapilli
 docker buildx build --load --platform "linux/$arch" -t lapilli:e2e .
+CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -trimpath -o "$work/keeper/keeper" ./test/e2e/routing/keeper
+printf 'FROM busybox:1.37.0@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec\nCOPY keeper /keeper\nENTRYPOINT ["/keeper"]\n' >"$work/keeper/Dockerfile"
+docker buildx build --load --platform "linux/$arch" -t links-keeper:e2e "$work/keeper"
 # As serve-lb.sh: cloud-provider-kind for LoadBalancers, on a kind and a
 # node new enough for it.
 go install sigs.k8s.io/kind@v0.33.0
@@ -110,7 +119,7 @@ trap cleanup EXIT
 trap 'echo "stopped at line $LINENO: $BASH_COMMAND" >&2' ERR
 
 "$bin/kind" get clusters | grep -qx "$cluster" || "$bin/kind" create cluster --name "$cluster" --image "$node" --wait 3m
-"$bin/kind" load docker-image lapilli:e2e --name "$cluster"
+"$bin/kind" load docker-image lapilli:e2e links-keeper:e2e --name "$cluster"
 kubectl config use-context "kind-$cluster"
 # A single node: load balancers may send to it.
 kubectl label node "$cluster-control-plane" node.kubernetes.io/exclude-from-external-load-balancers- || true
@@ -191,6 +200,26 @@ values=(
 helm upgrade --install lapilli charts/lapilli -n monitoring "${values[@]}"
 images_check
 manifest test/e2e/service.yaml | kubectl apply -f -
+kubectl -n monitoring apply -f - <<'YAML'
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: links}
+spec:
+  selector: {matchLabels: {app: links}}
+  template:
+    metadata: {labels: {app: links}}
+    spec:
+      containers:
+        - {name: keeper, image: "links-keeper:e2e", imagePullPolicy: Never}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: links}
+spec:
+  selector: {app: links}
+  ports: [{port: 8080}]
+YAML
+kubectl -n monitoring rollout status deploy/links --timeout=3m
 kubectl -n shop rollout status deploy/shop --timeout=3m
 kubectl -n monitoring rollout status deploy/prometheus deploy/grafana --timeout=5m
 kubectl -n dex rollout status deploy/dex --timeout=3m
@@ -203,6 +232,10 @@ check "Grafana took the shop's alert rule" "$(gapi "$gf/api/v1/provisioning/aler
 check "and Lapilli as its contact point, signing what it sends" \
   "$(gapi "$gf/api/v1/provisioning/contact-points" | jq -r '.[] | select(.name == "lapilli") | .settings.url + " " + .settings.hmacConfig.timestampHeader')" \
   '^http://lapilli.monitoring.svc.cluster.local:8083/v1/grafana X-Grafana-Alerting-Timestamp$'
+# The link templates, as recipes/links ships them, set to where the browser
+# reaches Lapilli.
+jq -n --rawfile t <(sed "s|https://lapilli.example.com|$base|" recipes/links/grafana.tmpl) '{template: $t}' |
+  gapi -X PUT "$gf/api/v1/provisioning/templates/lapilli" -H 'X-Disable-Provenance: true' -d @- >/dev/null
 id=$(gapi -X POST "$gf/api/serviceaccounts" -d '{"name": "lapilli", "role": "Viewer"}' | jq -r .id)
 gapi -X POST "$gf/api/serviceaccounts/$id/tokens" -d '{"name": "lapilli"}' | jq -j .key >"$work/viewer-token"
 kubectl -n monitoring create secret generic grafana-viewer --from-file=token="$work/viewer-token" --dry-run=client -o yaml | kubectl apply -f -
@@ -392,6 +425,18 @@ check "Grafana fired twice, and Lapilli replayed each firing to Grafana's evalua
     'def off: if . < 0 then -. else . end; [$g, $l] | transpose | map(.[0] as $a | .[1] as $b | ($a | length) == 2 and ($b | length) == 2 and
        (($a[0] - $b[0]) | off) <= 10 and (($a[1] - $b[1]) | off) <= 10) | "\(length) \(all)"' 2>&1) Grafana $grafana_spans Lapilli $lapilli_spans" \
   '^2 true '
+
+# The links in the Slack messages Grafana sent, each opened signed in.
+kubectl -n monitoring exec deploy/prometheus -- wget -qO- http://links.monitoring.svc.cluster.local:8080/notifications >"$work/links.json"
+jq -r '.[].body.attachments[] | .text // empty' "$work/links.json" |
+  grep -oE "$base/firing\?[^|>[:space:]]+" | sort -u >"$work/links"
+opened=
+while IFS= read -r l; do
+  got=$(browse "$work/boss" "${l/\/firing?//api/v1/firing?}" | jq -r '.state + " " + (.firing.rule // "")')
+  opened="$opened$got;"
+done <"$work/links"
+# Two firings of ShopErrors, a link each.
+check "each link Grafana sent in Slack's text opens its firing" "$opened" '^found ShopErrors;found ShopErrors;$'
 
 # /metrics, as Prometheus scrapes it: every series the dashboard reads,
 # but two kinds this service can't have. lapilli_rule_refired_weeks counts
