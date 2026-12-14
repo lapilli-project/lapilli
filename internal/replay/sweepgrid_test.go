@@ -193,10 +193,10 @@ func (h *asks) QueryRange(ctx context.Context, expr string, start, end time.Time
 	return h.waves.QueryRange(ctx, expr, start, end, step)
 }
 
-// The history is asked once for "for"s whose look-backs are whole steps, from
-// the furthest back, and once more for each other grid: a "for" of 30s at a
-// 1m step has its evaluations half a step off those of the others.
-func TestSweepAsksOncePerGrid(t *testing.T) {
+// The history is asked once for every "for", from the furthest back: each
+// looks back by whole steps, a "for" or keep_firing_for between two rounded
+// up.
+func TestSweepAsksFromTheFurthestLookBack(t *testing.T) {
 	step := time.Minute
 	// Inside a day: the history's questions are split at days' ends.
 	from, to := t0.Add(2*time.Hour), t0.Add(2*time.Hour+30*time.Minute)
@@ -206,8 +206,8 @@ func TestSweepAsksOncePerGrid(t *testing.T) {
 		want      []time.Duration // how far before from each question starts
 	}{
 		{3 * time.Minute, 0, []time.Duration{0, 3 * time.Minute, 10 * time.Minute}, []time.Duration{10 * time.Minute}},
-		{30 * time.Second, 0, []time.Duration{0, 30 * time.Second, 10 * time.Minute}, []time.Duration{10 * time.Minute, 30 * time.Second}},
-		{3 * time.Minute, 90 * time.Second, []time.Duration{0, 3 * time.Minute, 10 * time.Minute}, []time.Duration{10*time.Minute + 90*time.Second}},
+		{30 * time.Second, 0, []time.Duration{0, 30 * time.Second, 10 * time.Minute}, []time.Duration{10 * time.Minute}},
+		{3 * time.Minute, 90 * time.Second, []time.Duration{0, 3 * time.Minute, 10 * time.Minute}, []time.Duration{12 * time.Minute}},
 	} {
 		r := rules.Rule{Name: "Busy", Expr: "x > 0.8", For: c.own, KeepFiringFor: c.keep}
 		b := r.Bounds()[0]

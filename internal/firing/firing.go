@@ -84,15 +84,27 @@ func FromSeries(rule string, ruleLabels map[string]string, series []prom.Series,
 			continue
 		}
 		runStart, last := s.Samples[0].T, s.Samples[0].T
+		// fires is the first evaluation, from the run's first, at or after
+		// the time the alert may fire: a "for" of 90s over evaluations a
+		// minute apart fires at the third, two minutes on.
+		fires := func() time.Time {
+			t := fireAt(runStart)
+			if d := t.Sub(runStart); d > 0 {
+				if r := d % step; r > 0 {
+					t = t.Add(step - r)
+				}
+			}
+			return t
+		}
 		// resolves is when the alert, last seen at last, resolves.
 		resolves := func() time.Time {
-			if keep > 0 && !last.Before(fireAt(runStart)) {
+			if keep > 0 && !last.Before(fires()) {
 				return last.Add(step + keep)
 			}
 			return last.Add(step)
 		}
 		flush := func(resolved time.Time) {
-			fire := fireAt(runStart)
+			fire := fires()
 			if last.Before(fire) {
 				return // pending, never fired
 			}
