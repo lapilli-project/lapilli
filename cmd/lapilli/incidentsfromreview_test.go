@@ -1,6 +1,9 @@
 package main
 
 import (
+	"bufio"
+	"bytes"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -426,57 +429,127 @@ func TestIncidentsFromGitHubHost(t *testing.T) {
 	}
 }
 
-// A cancelled job leaves no token file, and the recipe is stopped.
+// A cancelled job leaves no token file, and the recipe is stopped: one that
+// is running, and one just started, whose process the script hasn't noted yet.
+// The order of what happens decides it, through pipes, and no time does.
 func TestIncidentsFromCancelled(t *testing.T) {
 	parallel(t)
 	needRecipeTools(t)
-	for _, sig := range []syscall.Signal{syscall.SIGTERM, syscall.SIGINT} {
-		t.Run(sig.String(), func(t *testing.T) {
-			pidFile := filepath.Join(t.TempDir(), "recipe-pid")
-			script := stubTree(t, "pagerduty", `echo $$ >"$MAX_PAGES"`+"\nexec sleep 60\n")
+	for _, c := range []struct {
+		name string
+		sig  syscall.Signal
+		// The script waits, between starting the recipe and noting its
+		// process, until it is told to signal itself.
+		unnoted bool
+	}{
+		{"terminated", syscall.SIGTERM, false},
+		{"interrupted", syscall.SIGINT, false},
+		{"terminated before the recipe's process is noted", syscall.SIGTERM, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			// The recipe says it has started (fd 4), and waits to be let go
+			// (fd 3), which only one that wasn't stopped lives to see: it
+			// says so. It runs no other program, so it is one process.
+			script := stubTree(t, "pagerduty", "echo started >&4\nread -r _ <&3\necho outlived >&4\n")
+			if c.unnoted {
+				b, err := os.ReadFile(script)
+				if err != nil {
+					t.Fatal(err)
+				}
+				const noted = "\nrpid=$!\n"
+				if strings.Count(string(b), noted) != 1 {
+					t.Fatal("incidents-from.sh no longer notes the recipe's process as rpid=$!")
+				}
+				b = []byte(strings.Replace(string(b), noted, "\nread -r _ <&5\nkill -TERM $$"+noted, 1))
+				if err := os.WriteFile(script, b, 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			pipe := func() (*os.File, *os.File) {
+				r, w, err := os.Pipe()
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { r.Close(); w.Close() })
+				return r, w
+			}
+			letGo, letGoW := pipe()
+			said, saidW := pipe()
+			noteIt, noteItW := pipe()
 			temp := t.TempDir()
 			cmd := exec.Command("sh", script, filepath.Join(temp, "incidents.yaml"))
 			cmd.Dir = t.TempDir()
 			cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "RUNNER_TEMP=" + temp, "INCIDENTS_FROM=pagerduty", "INCIDENTS_TOKEN=tok-cancel-1234",
-				"INCIDENTS_SINCE=1d", "INCIDENTS_ENV=MAX_PAGES=" + pidFile}
+				"INCIDENTS_SINCE=1d"}
+			cmd.ExtraFiles = []*os.File{letGo, saidW, noteIt} // fds 3, 4 and 5
+			var stderr bytes.Buffer
+			cmd.Stderr = &stderr
 			if err := cmd.Start(); err != nil {
 				t.Fatal(err)
 			}
-			done := make(chan error, 1)
-			go func() { done <- cmd.Wait() }()
-			// The recipe is waiting for the tool once it says its process.
-			var pid int
-			for i := 0; i < 2000 && pid == 0; i++ {
-				if b, err := os.ReadFile(pidFile); err == nil {
-					pid, _ = strconv.Atoi(strings.TrimSpace(string(b)))
-				}
-				if pid == 0 {
-					time.Sleep(10 * time.Millisecond)
-				}
-			}
-			if pid == 0 {
-				t.Fatal("the recipe didn't start")
+			// The reading ends when the script and the recipe are both gone.
+			saidW.Close()
+			from := bufio.NewReader(said)
+			if line, err := from.ReadString('\n'); line != "started\n" {
+				cmd.Wait()
+				t.Fatalf("the recipe didn't start: %q, %v\n%s", line, err, stderr.String())
 			}
 			if left, _ := filepath.Glob(filepath.Join(temp, "lapilli-incidents-from.*", "token")); len(left) != 1 {
-				t.Fatalf("no token file while the recipe runs: %v", left)
+				t.Errorf("no token file while the recipe runs: %v", left)
 			}
-			cmd.Process.Signal(sig)
-			if err := <-done; err == nil {
+			if c.unnoted {
+				io.WriteString(noteItW, "go\n")
+			} else {
+				cmd.Process.Signal(c.sig)
+			}
+			if err := cmd.Wait(); err == nil {
 				t.Error("a cancelled run succeeded")
 			}
 			if left, _ := filepath.Glob(filepath.Join(temp, "lapilli-incidents-from.*")); len(left) != 0 {
 				t.Errorf("left after the signal: %v", left)
 			}
-			// The recipe's process is gone (waited for by init or by us: a
-			// signal 0 finds none once it is reaped).
-			for i := 0; i < 2000; i++ {
-				if syscall.Kill(pid, 0) != nil {
-					return
-				}
-				time.Sleep(10 * time.Millisecond)
+			// The script has ended, so it has signalled the recipe if it was
+			// going to: one let go now and still alive wasn't stopped.
+			io.WriteString(letGoW, "go\n")
+			rest, err := io.ReadAll(from)
+			if err != nil {
+				t.Fatal(err)
 			}
-			t.Errorf("the recipe, process %d, still runs", pid)
+			if len(rest) != 0 {
+				t.Errorf("the recipe still ran after the script ended, and said %q", rest)
+			}
 		})
+	}
+}
+
+// A job cancelled just before the recipe is started leaves no token file.
+func TestIncidentsFromCancelledBeforeTheRecipe(t *testing.T) {
+	parallel(t)
+	needRecipeTools(t)
+	script := stubTree(t, "pagerduty", "echo ran\n")
+	b, err := os.ReadFile(script)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const before = "\nrunning=1\n"
+	if strings.Count(string(b), before) != 1 {
+		t.Fatal("incidents-from.sh no longer marks the recipe's start as running=1")
+	}
+	b = []byte(strings.Replace(string(b), before, before+"kill -TERM $$\n", 1))
+	if err := os.WriteFile(script, b, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	temp := t.TempDir()
+	out := filepath.Join(temp, "incidents.yaml")
+	cmd := exec.Command("sh", script, out)
+	cmd.Dir = t.TempDir()
+	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "RUNNER_TEMP=" + temp, "INCIDENTS_FROM=pagerduty", "INCIDENTS_TOKEN=tok-cancel-1234", "INCIDENTS_SINCE=1d"}
+	said, err := cmd.CombinedOutput()
+	if err == nil || strings.Contains(string(said), "unbound") {
+		t.Errorf("%v\n%s", err, said)
+	}
+	if left, _ := filepath.Glob(filepath.Join(temp, "*")); len(left) != 0 {
+		t.Errorf("left after the signal: %v", left)
 	}
 }
 
