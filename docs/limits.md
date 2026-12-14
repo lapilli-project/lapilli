@@ -27,6 +27,16 @@
   ruler's group runs a fraction of a
   second past a second, which the replay evaluates on: a log line written in
   that fraction is counted an evaluation later.
+- A rule whose `for` got longer between two versions (`--rules FILE@TIME`,
+  rules from git) keeps a firing alert firing: Prometheus 3.17 puts it back
+  to pending when it loads the longer `for`, until it has been active that
+  long, and the replay knows when a version was committed or dated, not when
+  it was loaded.
+- How long a rule's `for` or `keep_firing_for` held an alert from before the
+  period is found by looking back that far before it, and no further: an
+  alert kept firing since before then by one `keep_firing_for` after
+  another, through conditions that came and went, is seen from the last of
+  them that look back reaches, which a `for` may not be met by.
 - Query errors aren't replayed: history can't say when a query failed.
   `--check-replay` says how many of Grafana's error alerts it left out of
   what really fired. The errors history does show are: a Grafana rule's
