@@ -70,7 +70,7 @@ The file is read as the watch starts. Restart it after a change.
 | `WORK_DIR` | clones, and what was started | a temporary directory |
 | `POLL` | between lists, 30s to 1h | `60s`; `300s` on Bitbucket |
 | `PARALLEL` | runs at once, 1 to 3 | `2` |
-| `MAX_PULLS` | open pull requests listed a repository, 1 to 1000 | `300` |
+| `MAX_PULLS` | the repository's own open pull requests taken, the newest updated, 1 to 1000 | `300` |
 | `STALE` | a `pending` older than this is run again, and the time between retries; longer than `SERVE_WAIT` | `45m` |
 | `RETRIES` | runs again of a head that judged nothing, 0 to 5 | `2` |
 | `MAX_CLONE_BYTES` | a clone past it is removed and its repository left until a restart | 1 GiB |
@@ -178,6 +178,17 @@ source branch. Azure DevOps keeps a status on the pull request, named the
 same whatever branch it goes into: a pull request whose target is changed is
 backtested again while the watch runs, but one changed while it was down is
 taken as done.
+
+## The list
+
+Each round reads a repository's open pull requests, the newest updated
+first (Azure DevOps' list takes no order and its reference states none; the
+watch expects the newest made first, not checked against an account), and
+backtests the oldest updated first. `MAX_PULLS` counts the repository's
+own pull requests alone, so forks can't push them out. Titles and
+descriptions come with the list: a page past 16 MiB is asked for again at
+half the size, down to 5 a page (10 on Bitbucket), and one still past it is
+skipped, which the log says. REST alone is used, not GraphQL.
 
 ## What it does with a pull request
 

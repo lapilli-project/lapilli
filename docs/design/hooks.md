@@ -1172,6 +1172,10 @@ An attacker's review of steps 1 and 2 changed these:
 - Bitbucket: the list's 12-digit hashes are no identity, as two commits can
   share them. No full hash is kept against a short one; each round takes each
   head from its source branch, which costs a request a pull request a round.
+- The list is read newest updated first and backtested oldest first;
+  `MAX_PULLS` counts the repository's own pull requests alone; and a page
+  past the answer's bound is asked for in smaller pages, then skipped, so
+  that what a fork's author writes turns nothing off.
 
 ## Questions for the maintainer
 

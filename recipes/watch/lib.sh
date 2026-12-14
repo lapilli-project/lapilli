@@ -14,7 +14,8 @@
 #                     before it: sets repo_default (or leaves it) and fails
 #                     when the repository isn't the one the configuration
 #                     names
-#   list_url PAGE     the URL of page PAGE of the open pull requests
+#   list_url PAGE     the URL of page PAGE of the open pull requests, $size
+#                     of them a page, the newest updated first
 #   list_jq           a jq program that writes, of a page, an object a pull
 #                     request: {n, head, base, def, draft, from, into, src}
 #                     (number, head commit, target branch, default branch,
@@ -44,6 +45,8 @@
 #                     read: head_statuses isn't needed, and what became of a
 #                     head is what the watch's own run of it said
 #   poll_default      POLL's default, when not 60
+#   page_size         pull requests asked a page, when not 100
+#   page_floor        the fewest a page can be asked for, when not 5
 #   head_trusted HEAD SRC
 #                     asked before a head is fetched, where the host's list
 #                     alone can't say that someone who may push wrote it:
@@ -70,8 +73,9 @@
 #   POLL                     seconds (or 5m) between lists, 30 to 3600
 #                            (default 60; 300 on Bitbucket)
 #   PARALLEL                 runs at once, 1 to 3 (default 2)
-#   MAX_PULLS                open pull requests listed a repository a round,
-#                            1 to 1000 (default 300)
+#   MAX_PULLS                open pull requests of the repository itself taken
+#                            a repository a round, the newest updated, 1 to
+#                            1000 (default 300); forks' don't count
 #   STALE                    a pending status of its own older than this is
 #                            run again, and the time between such retries;
 #                            longer than SERVE_WAIT (default 45m)
@@ -278,7 +282,7 @@ while [ "$i" -lt "$entries" ]; do
   # configuration's order or addresses having changed: then it is removed.
   identity="$(clone_url "$i") $(cat "$e/id") $(cat "$e/key")"
   if [ "$identity" != "$(cat "$e/identity" 2>/dev/null)" ]; then
-    rm -rf "$e/state" "$e/repo.git" "$e"/page* "$e/list" "$e/complete" "$e/counts"
+    rm -rf "$e/state" "$e/repo.git" "$e"/page* "$e/size" "$e/list" "$e/complete" "$e/counts"
     mkdir -p "$e/state"
     printf '%s\n' "$identity" >"$e/identity"
   fi
@@ -308,7 +312,7 @@ header() {
 }
 # request METHOD URL [ETAG]: asks the host's API with host_auth's headers,
 # the answer in $out, 16 MiB at most, its headers in $work/headers; code is
-# the HTTP status, or failed.
+# the HTTP status, big for an answer past the bound, or failed.
 request() {
   : >"$work/headers"
   rm -f "$work/failed"
@@ -322,9 +326,12 @@ request() {
     host_auth
     [ -z "${3:-}" ] || printf 'If-None-Match: %s\n' "$3"
   } | curl -q -sS --max-time 30 --max-filesize 16777216 --proto "$proto" ${noproxy:+--noproxy '*'} -X "$1" -H @- -D "$work/headers" -o - "$2" ||
-    : >"$work/failed"; } | capped 16777216 "$out" && [ ! -e "$work/failed" ]; then
+    echo "$?" >"$work/failed"; } | capped 16777216 "$out" && [ ! -e "$work/failed" ]; then
     code=$(sed -n 's/^HTTP\/[0-9.]* \([0-9][0-9][0-9]\).*/\1/p' "$work/headers" | tail -n 1)
     code=${code:-failed}
+  elif [ "$(wc -c <"$out")" -gt 16777216 ] || [ "$(cat "$work/failed" 2>/dev/null)" = 63 ]; then
+    # curl's 63: the answer says it is past --max-filesize.
+    code=big
   else
     code=failed
   fi
@@ -367,8 +374,13 @@ limited() {
 paused() { [ "$(now)" -lt "$pause_until" ]; }
 
 # list I: the open pull requests of repository I, into $e/list, a line each:
-# NUMBER HEAD BASE DEFAULT DRAFT FORK SRC, tabs between, - for none, oldest
-# updated first. Every field is checked to its form; one that fails skips
+# NUMBER HEAD BASE DEFAULT DRAFT FORK SRC, tabs between, - for none, the
+# repository's own, the MAX_PULLS newest updated of them, oldest first: a
+# fork's is counted and left out here, so that no number of them pushes one
+# of the repository's own out of the window. A page past what is read of an
+# answer (a description is up to about 1 MiB) is asked for again, the list
+# from its start, at half the size, to page_floor; one past it there is
+# skipped, and said. The size is tried whole again after STALE. Every field is checked to its form; one that fails skips
 # its pull request, counted, its value never logged. A page not changed
 # since the last round (304) is taken from then. Fails, keeping the last
 # list, when the host does or the repository is another.
@@ -377,24 +389,50 @@ list() {
   repo_default=
   host_repo "$1" || return 1
   : >"$e/list.new"
+  size=${page_size:-100}
+  if [ -f "$e/size" ]; then
+    read -r size since <"$e/size"
+    if [ "$(now)" -ge "$((since + stale))" ]; then
+      size=${page_size:-100}
+      rm -f "$e/size"
+    fi
+  fi
   page=1
   seen=0
   truncated=
   while :; do
     url=$(list_url "$page")
+    cache=$e/page$size.$page
     etag=
-    [ ! -f "$e/page$page.etag" ] || [ ! -f "$e/page$page.json" ] || etag=$(cat "$e/page$page.etag")
+    [ ! -f "$cache.etag" ] || [ ! -f "$cache.json" ] || etag=$(cat "$cache.etag")
     request GET "$url" "$etag"
     case $code in
       304) ;;
+      big)
+        if [ "$size" -gt "${page_floor:-5}" ]; then
+          size=$((size / 2))
+          [ "$size" -ge "${page_floor:-5}" ] || size=${page_floor:-5}
+          printf '%s %s\n' "$size" "$(now)" >"$e/size"
+          say "repository $rid: a page of the list of pull requests is past 16 MiB: asked again at $size a page"
+          : >"$e/list.new"
+          page=1 seen=0 truncated=
+          continue
+        fi
+        say "repository $rid: page $page of the list is past 16 MiB even at $size a page: that page is skipped, and its pull requests not backtested"
+        truncated=1
+        seen=$((seen + size))
+        [ "$page" -lt 1000 ] || break
+        page=$((page + 1))
+        continue
+        ;;
       2??)
-        cp "$out" "$e/page$page.json"
+        cp "$out" "$cache.json"
         etag=$(header etag)
         case $etag in *[!\ -~]*) etag= ;; esac
         if [ -n "$etag" ] && [ "${#etag}" -le 256 ]; then
-          printf '%s\n' "$etag" >"$e/page$page.etag"
+          printf '%s\n' "$etag" >"$cache.etag"
         else
-          rm -f "$e/page$page.etag"
+          rm -f "$cache.etag"
         fi
         ;;
       301 | 307 | 308)
@@ -406,7 +444,8 @@ list() {
         return 1
         ;;
     esac
-    listed=$e/page$page.json
+    page_file=$cache.json
+    listed=$page_file
     if command -v page_fix >/dev/null 2>&1; then
       page_fix "$listed" "$work/page" || return 1
       listed=$work/page
@@ -439,19 +478,24 @@ list() {
     sed 1d "$work/items" >>"$e/list.new"
     seen=$((seen + count))
     list_more "$page" "$count" || break
-    if [ "$seen" -ge "$max_pulls" ] || [ "$page" -ge 100 ]; then
+    own=$(awk -F '\t' '$1 == "ok" && $7 != "fork" && !s[$2]++' "$e/list.new" | wc -l)
+    if [ "$own" -ge "$max_pulls" ] || [ "$seen" -ge 10000 ] || [ "$page" -ge 1000 ]; then
       truncated=1
       break
     fi
     page=$((page + 1))
   done
   bad=$(grep -c '^bad$' "$e/list.new" || :)
-  grep "^ok$tab" "$e/list.new" | cut -f 2- | head -n "$max_pulls" >"$e/list" || :
+  # One number once: a page boundary can show one twice.
+  awk -F '\t' '$1 == "ok" && !s[$2]++' "$e/list.new" | cut -f 2- >"$work/listed"
   rm -f "$e/list.new"
-  [ -z "$truncated" ] && [ "$seen" -le "$max_pulls" ] && : >"$e/complete" || rm -f "$e/complete"
-  forks=$(awk -F '\t' '$6 == "fork"' "$e/list" | wc -l | tr -d ' ')
+  forks=$(awk -F '\t' '$6 == "fork"' "$work/listed" | wc -l | tr -d ' ')
+  own=$(awk -F '\t' '$6 != "fork"' "$work/listed" | wc -l | tr -d ' ')
+  [ "$own" -le "$max_pulls" ] || truncated=1
+  awk -F '\t' -v most="$max_pulls" '$6 != "fork" && n < most { a[++n] = $0 } END { for (; n > 0; n--) print a[n] }' "$work/listed" >"$e/list"
+  [ -z "$truncated" ] && : >"$e/complete" || rm -f "$e/complete"
   counts="$seen open pull requests; left out: $forks of forks, $bad not as the host's reference has them"
-  [ -f "$e/complete" ] || counts="$counts, and those past MAX_PULLS"
+  [ -f "$e/complete" ] || counts="$counts, and those past MAX_PULLS or a skipped page"
   if [ "$counts" != "$(cat "$e/counts" 2>/dev/null)" ]; then
     printf '%s\n' "$counts" >"$e/counts"
     say "repository $rid: $counts"

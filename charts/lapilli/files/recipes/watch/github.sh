@@ -136,14 +136,14 @@ host_repo() {
   rid=$(cat "$work/e$1/id")
 }
 
-list_url() { printf '%s/repos/%s/pulls?state=open&sort=updated&direction=asc&per_page=100&page=%s' "$api" "$name" "$1"; }
+list_url() { printf '%s/repos/%s/pulls?state=open&sort=updated&direction=desc&per_page=%s&page=%s' "$api" "$name" "$size" "$1"; }
 # shellcheck disable=SC2016 # jq's
 list_jq='def at($k): if type == "object" then .[$k] else null end;
   if type != "array" then error("not a list") else .[] end
   | if type != "object" then null
     else {n: .number, head: (.head | at("sha")), base: (.base | at("ref")), def: (.base | at("repo") | at("default_branch")),
       draft: .draft, from: (.head | at("repo") | at("id")), into: (.base | at("repo") | at("id")), src: null} end'
-list_more() { [ "$2" -ge 100 ]; }
+list_more() { [ "$2" -ge "$size" ]; }
 
 head_refspec() { printf 'refs/pull/%s/head' "$1"; }
 

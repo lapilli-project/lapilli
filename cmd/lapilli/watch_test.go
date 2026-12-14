@@ -49,6 +49,8 @@ type watchPull struct {
 	// pull request pushed to refs/for/).
 	src  string
 	flow int
+	// body is the size of the pull request's description, in bytes.
+	body int
 	// raw, when set, is listed in place of the rest.
 	raw string
 }
@@ -118,7 +120,8 @@ func (h *watchHost) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	page := func(n int) (int, int) {
 		size, _ := strconv.Atoi(r.URL.Query().Get("per_page"))
 		p, _ := strconv.Atoi(r.URL.Query().Get("page"))
-		if size != 100 || p < 1 {
+		// A list of pull requests may be asked for in smaller pages.
+		if size < 1 || size > 100 || size != 100 && rest != "pulls" || p < 1 {
 			h.t.Errorf("listed without paging: %s", r.URL)
 			return 0, 0
 		}
@@ -132,7 +135,7 @@ func (h *watchHost) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			reply(403, map[string]string{"message": "API rate limit exceeded"})
 			return
 		}
-		if q := r.URL.Query(); q.Get("state") != "open" || q.Get("sort") != "updated" || q.Get("direction") != "asc" {
+		if q := r.URL.Query(); q.Get("state") != "open" || q.Get("sort") != "updated" || q.Get("direction") != "desc" {
 			h.t.Errorf("the pulls listed as %s", r.URL.RawQuery)
 		}
 		from, to := page(len(h.pulls))
@@ -143,6 +146,7 @@ func (h *watchHost) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			list = append(list, map[string]any{"number": p.number, "draft": p.draft, "title": "Title " + strconv.Itoa(p.number) + " $(touch /tmp/pwned)",
+				"body": strings.Repeat("x", p.body),
 				"head": map[string]any{"sha": p.head, "ref": "branch-name", "repo": map[string]any{"id": p.headRepo}},
 				"base": map[string]any{"ref": p.base, "repo": map[string]any{"id": p.baseID, "default_branch": "main"}}})
 		}
@@ -911,5 +915,72 @@ func TestWatchSettings(t *testing.T) {
 				t.Errorf("err %v, want %q: %s", err, c.say, out)
 			}
 		})
+	}
+}
+
+// forks returns n pull requests of a fork's, numbered from 100, each with a
+// description of body bytes.
+func forks(n, body int) []watchPull {
+	var f []watchPull
+	for i := range n {
+		f = append(f, watchPull{number: 100 + i, head: strings.Repeat("f", 40), base: "main", headRepo: 99, baseID: watchRepoID, body: body})
+	}
+	return f
+}
+
+// What a fork's author writes doesn't turn the watch off: a page past what
+// is read of an answer is asked for again in smaller pages, and one still
+// past it at the smallest is left, the next read all the same.
+func TestWatchBigPages(t *testing.T) {
+	parallel(t)
+	for name, c := range map[string]struct {
+		forks []watchPull
+		say   string
+	}{
+		"halved":  {forks(99, 200<<10), "asked again at 50 a page"},
+		"skipped": {forks(5, 4<<20), "that page is skipped"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			parallel(t)
+			w := newWatchSetup(t)
+			w.host.set(func() { w.host.pulls = append(c.forks, w.host.pulls...) })
+			out := w.run()
+			if posts, _, _ := w.srv.counts(); posts != 1 || !strings.Contains(out, c.say) {
+				t.Errorf("serve was sent %d, want %q\n%.3000s", posts, c.say, out)
+			}
+		})
+	}
+}
+
+// Forks' pull requests don't count toward MAX_PULLS: however many are
+// newer, the repository's own are listed, and the list is complete.
+func TestWatchForksCrowdNothingOut(t *testing.T) {
+	parallel(t)
+	w := newWatchSetup(t)
+	w.host.set(func() { w.host.pulls = append(forks(3, 0), w.host.pulls...) })
+	out := w.run("MAX_PULLS=2")
+	if posts, _, _ := w.srv.counts(); posts != 1 || !strings.Contains(out, "3 of forks") || strings.Contains(out, "past MAX_PULLS") {
+		t.Errorf("serve was sent %d\n%s", posts, out)
+	}
+}
+
+// The list is read newest first, and what it holds is backtested oldest
+// first.
+func TestWatchOldestFirst(t *testing.T) {
+	parallel(t)
+	w := newWatchSetup(t)
+	w.repo.git("checkout", "--quiet", "-B", "newer", "pr")
+	w.repo.write(map[string]string{"README.md": "newer\n"})
+	w.repo.git("commit", "--quiet", "-am", "newer")
+	newer := w.repo.git("rev-parse", "HEAD")
+	w.git.publish(w.repo, "o/r.git", "newer:refs/pull/8/head")
+	w.host.set(func() {
+		w.host.pulls = append([]watchPull{{number: 8, head: newer, base: "main", headRepo: watchRepoID, baseID: watchRepoID}}, w.host.pulls...)
+	})
+	w.srv.answers(nil, serveWaitsRunsDone(serveMarkdown(changedSummary)))
+	out := w.run("PARALLEL=1")
+	got := w.lastStatuses()
+	if len(got) == 0 || got[0].sha != w.head {
+		t.Errorf("first backtested: %v\n%s", got, out)
 	}
 }

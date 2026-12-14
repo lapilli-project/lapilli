@@ -156,7 +156,7 @@ func (h *hostStand) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodGet && kind == "bitbucket" && path == "/repositories/ws/repo":
 		reply(map[string]any{"uuid": bitbucketRepoID, "mainbranch": map[string]any{"name": "main"}})
 	case r.Method == http.MethodGet && kind == "bitbucket" && path == "/repositories/ws/repo/pullrequests":
-		if q.Get("state") != "OPEN" || q.Get("page") != "1" {
+		if q.Get("state") != "OPEN" || q.Get("page") != "1" || q.Get("sort") != "-updated_on" {
 			h.t.Errorf("bitbucket: the pulls listed as %s", r.URL)
 		}
 		reply(map[string]any{"values": pulls})
@@ -177,7 +177,7 @@ func (h *hostStand) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		reply(map[string]any{"name": name, "commit": map[string]any{"id": tip}})
 	case r.Method == http.MethodGet && kind == "gitea" && path == "/repos/o/r/pulls":
-		if q.Get("state") != "open" || q.Get("page") == "" {
+		if q.Get("state") != "open" || q.Get("page") == "" || q.Get("sort") != "recentupdate" {
 			h.t.Errorf("gitea: the pulls listed as %s", r.URL)
 		}
 		w.Header().Set("X-Total-Count", strconv.Itoa(len(pulls)))
@@ -194,7 +194,7 @@ func (h *hostStand) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodGet && kind == "gitlab" && path == "/projects/1234":
 		reply(map[string]any{"id": 1234, "path_with_namespace": "o/r", "default_branch": "main"})
 	case r.Method == http.MethodGet && kind == "gitlab" && path == "/projects/1234/merge_requests":
-		if q.Get("state") != "opened" {
+		if q.Get("state") != "opened" || q.Get("order_by") != "updated_at" || q.Get("sort") != "desc" {
 			h.t.Errorf("gitlab: merge requests listed as %s", r.URL)
 		}
 		reply(pulls)

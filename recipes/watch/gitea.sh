@@ -31,6 +31,7 @@ here=$(CDPATH= cd -- "$here" && pwd -P)
 . "$here/../backtest/safe-path.sh"
 script=gitea.sh
 entry_keys=
+page_size=50
 
 : "${GITEA_API:?such as https://git.example.com/api/v1}"
 : "${GITEA_TOKEN_FILE:?a file holding the bot account\'s token}"
@@ -56,7 +57,7 @@ host_repo() {
   rid=$(cat "$work/e$1/id")
 }
 
-list_url() { printf '%s/repos/%s/pulls?state=open&sort=leastupdate&limit=50&page=%s' "$api" "$name" "$1"; }
+list_url() { printf '%s/repos/%s/pulls?state=open&sort=recentupdate&limit=%s&page=%s' "$api" "$name" "$size" "$1"; }
 # shellcheck disable=SC2016 # jq's
 list_jq='def at($k): if type == "object" then .[$k] else null end;
   if type != "array" then error("not a list") else .[] end

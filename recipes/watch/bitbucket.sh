@@ -33,6 +33,8 @@ git_user=x-token-auth
 entry_keys=
 own_record=1
 poll_default=300
+page_size=50
+page_floor=10
 
 : "${BITBUCKET_TOKEN_FILE:?a file holding the access token}"
 [ -r "$BITBUCKET_TOKEN_FILE" ] || { echo "$recipe: BITBUCKET_TOKEN_FILE $BITBUCKET_TOKEN_FILE can't be read" >&2; exit 1; }
@@ -68,7 +70,7 @@ host_repo() {
   case $repo_default in '' | *[!A-Za-z0-9._/-]*) say "repository $rid: Bitbucket names no main branch a status's name can hold"; return 1 ;; esac
 }
 
-list_url() { printf '%s/repositories/%s/pullrequests?state=OPEN&sort=updated_on&pagelen=50&page=%s' "$api" "$name" "$1"; }
+list_url() { printf '%s/repositories/%s/pullrequests?state=OPEN&sort=-updated_on&pagelen=%s&page=%s' "$api" "$name" "$size" "$1"; }
 # The list's commits are abbreviated to 12 digits, which two commits can
 # share: each head is asked for whole each round, from the source branch of
 # each pull request of the repository itself, and none is remembered by its
@@ -115,7 +117,7 @@ list_jq='def at($k): if type == "object" then .[$k] else null end;
       src: (.source | at("branch") | at("name"))} end'
 # By page number while Bitbucket says there is a next: its link is never
 # followed.
-list_more() { [ -n "$(jq -r '.next // empty' "$e/page$1.json" 2>/dev/null)" ]; }
+list_more() { [ -n "$(jq -r '.next // empty' "$page_file" 2>/dev/null)" ]; }
 
 head_refspec() {
   [ "$2" != - ] || return 1

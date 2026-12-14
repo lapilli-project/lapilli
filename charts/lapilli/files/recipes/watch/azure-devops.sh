@@ -80,7 +80,9 @@ host_repo() {
   case $repo_default in '' | *[!A-Za-z0-9._/-]*) say "repository $rid: Azure DevOps names no default branch a status's name can hold"; return 1 ;; esac
 }
 
-list_url() { printf '%s/pullrequests?searchCriteria.status=active&$top=100&$skip=%s&api-version=7.1' "$repo_api" "$((($1 - 1) * 100))"; }
+# Azure DevOps' list takes no order: it is read as it comes, which is the
+# newest made first, not the newest updated.
+list_url() { printf '%s/pullrequests?searchCriteria.status=active&$top=%s&$skip=%s&api-version=7.1' "$repo_api" "$size" "$((($1 - 1) * size))"; }
 # shellcheck disable=SC2016 # jq's
 list_jq='def at($k): if type == "object" then .[$k] else null end;
   def branch: if type == "string" and startswith("refs/heads/") then ltrimstr("refs/heads/") else null end;
@@ -89,7 +91,7 @@ list_jq='def at($k): if type == "object" then .[$k] else null end;
     else {n: .pullRequestId, head: (.lastMergeSourceCommit | at("commitId")), base: (.targetRefName | branch), def: null,
       draft: (.isDraft // false), from: (if .forkSource != null then "fork" else (.repository | at("id")) end),
       into: (.repository | at("id")), src: (.sourceRefName | branch)} end'
-list_more() { [ "$2" -ge 100 ]; }
+list_more() { [ "$2" -ge "$size" ]; }
 
 head_refspec() {
   [ "$2" != - ] || return 1

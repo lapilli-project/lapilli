@@ -65,13 +65,13 @@ host_repo() {
   case $repo_default in '' | *[!A-Za-z0-9._/-]*) say "repository $rid: GitLab names no default branch a status's name can hold"; return 1 ;; esac
 }
 
-list_url() { printf '%s/projects/%s/merge_requests?state=opened&order_by=updated_at&sort=asc&per_page=100&page=%s' "$api" "$rid" "$1"; }
+list_url() { printf '%s/projects/%s/merge_requests?state=opened&order_by=updated_at&sort=desc&per_page=%s&page=%s' "$api" "$rid" "$size" "$1"; }
 # shellcheck disable=SC2016 # jq's
 list_jq='if type != "array" then error("not a list") else .[] end
   | if type != "object" then null
     else {n: .iid, head: .sha, base: .target_branch, def: null, draft: (.draft // false),
       from: .source_project_id, into: .target_project_id, src: null} end'
-list_more() { [ -n "$(header x-next-page)" ] || [ "$2" -ge 100 ]; }
+list_more() { [ -n "$(header x-next-page)" ] || [ "$2" -ge "$size" ]; }
 
 head_refspec() { printf 'refs/merge-requests/%s/head' "$1"; }
 
