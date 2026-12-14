@@ -93,7 +93,7 @@ while IFS= read -r f || [ -n "$f" ]; do
     test/e2e/postgres.sh) to e2e-postgres ;;
     test/e2e/signin.sh) to e2e-signin ;;
     test/e2e/changes.sh | recipes/changes/*) to e2e-changes ;;
-    test/e2e/backtest.sh | recipes/backtest/*) to e2e-backtest ;;
+    test/e2e/backtest.sh | recipes/backtest/* | recipes/watch/*) to e2e-backtest ;;
     test/e2e/loki.sh) to e2e-loki ;;
     # the chart's git.sh, checked to be recipes/versions/git.sh
     test/e2e/rendered.sh | recipes/versions/*) to e2e-rendered ;;

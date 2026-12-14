@@ -15,7 +15,10 @@
 # is refused, its path only in the job's log: the user is notified of
 # nothing, and the issue isn't referenced. The checkout is as a CI leaves
 # it, without credentials: the branch a pull request goes into is the
-# clone's own, never fetched.
+# clone's own, never fetched. Last, with no CI job, the watch
+# (recipes/watch/gitea.sh) beside lapilli serve backtests a pull request
+# through serve's backtest port, comments it and sets its status, and a
+# round after, its own record gone, takes Gitea's status as done.
 #
 # Needs Docker, Go, git, curl and jq. Leaves everything up when KEEP is set.
 # PROMETHEUS_IMAGE runs another Prometheus than the pinned one.
@@ -39,6 +42,7 @@ cleanup() {
     echo "kept: $work, containers $p-*"
     return
   fi
+  [ -z "${serve_pid:-}" ] || kill "$serve_pid" 2>/dev/null || true
   docker rm -fv "$p-gitea" "$p-prom" >/dev/null 2>&1 || true
   docker network rm "$p" >/dev/null 2>&1 || true
   rm -rf "$work"
@@ -283,6 +287,47 @@ gapi -X POST "$gt/api/v1/repos/reviewer/monitoring/issues/$n/comments" -d '{"bod
 sleep 3
 check "a person's mention notifies" "$(notified)" '^[1-9]'
 check "a person's reference references" "$(referenced)" '^[1-9]'
+
+# The watch: no CI job. A pull request into a branch of its own, which the
+# watch is held to (BRANCHES), so that it backtests that one alone, through
+# lapilli serve's backtest port by a plain token.
+git -C "$work/seed" checkout -q main
+git -C "$work/seed" push -q "$authed" HEAD:refs/heads/watched-base
+git -C "$work/seed" checkout -q -b watched
+rules 1h "" >"$work/seed/alerts/shop.yaml"
+git -C "$work/seed" commit -qam "ScrapeSlow waits an hour, for the watch"
+watched_head=$(git -C "$work/seed" rev-parse HEAD)
+git -C "$work/seed" push -q -f "$authed" HEAD:refs/heads/watched
+n=$(gapi -X POST "$gt/api/v1/repos/reviewer/monitoring/pulls" -d '{"head":"watched","base":"watched-base","title":"Watched @victim"}' | jq -r .number)
+od -An -N32 -tx1 /dev/urandom | tr -d ' \n' >"$work/secrets/watch-serve"
+printf 'trust:\n  - name: watch\n    token_file: %s\n' "$work/secrets/watch-serve" >"$work/trust.yaml"
+git -C "$work/seed" show main:alerts/shop.yaml >"$work/serve-rules.yaml"
+"$work/lapilli" serve --ledger "$work/ledger" --rules "$work/serve-rules.yaml" --prometheus "$pu" \
+  --listen 127.0.0.1:18091 --backtest-listen 127.0.0.1:18092 --backtest-trust "$work/trust.yaml" >"$work/serve.log" 2>&1 &
+serve_pid=$!
+until_true 60 curl -s http://127.0.0.1:18092/ || { cat "$work/serve.log"; exit 1; }
+repo_id=$(gapi "$gt/api/v1/repos/reviewer/monitoring" | jq -r .id)
+printf '{"repositories":[{"repository":"reviewer/monitoring","id":%s,"PATHS":"alerts","SINCE":"1d","TZ":"UTC"}]}\n' "$repo_id" >"$work/watch.json"
+watch() {
+  env GITEA_API="$gt/api/v1" GITEA_TOKEN_FILE="$work/secrets/bot-status" GITEA_LOGIN=lapilli-bot \
+    LAPILLI_SERVE=http://127.0.0.1:18092 LAPILLI_SERVE_TOKEN_FILE="$work/secrets/watch-serve" \
+    WATCH_CONFIG="$work/watch.json" WORK_DIR="$work/watch" BRANCHES=watched-base ONCE=true SERVE_POLL=1 SERVE_WAIT=5m \
+    sh "$repo/recipes/watch/gitea.sh"
+}
+watched() { gapi "$gt/api/v1/repos/reviewer/monitoring/commits/$watched_head/statuses" | jq 'sort_by(-.id)'; }
+watch 2>"$work/watch1.log" || { cat "$work/watch1.log" "$work/serve.log"; exit 1; }
+cat "$work/watch1.log"
+c=$(comments "$n")
+check "the watch: one comment, the bot's" "$(jq -r '[.[] | .user.login] | join(",")' <<<"$c")" '^lapilli-bot$'
+check "the watch: the marker" "$(jq -r '.[0].body' <<<"$c" | head -1)" '^\[//\]: # \(lapilli-backtest default\)$'
+check "the watch: serve's report" "$(jq -r '.[0].body' <<<"$c" | sed -n 2p)" '"changed":1,'
+check "the watch: the status, named for the branch" "$(watched | jq -r '.[0] | "\(.context) \(.status)"')" '^lapilli/backtest \(into watched-base\) success$'
+check "the watch: pending while it ran" "$(watched | jq -r '.[1].status')" '^pending$'
+check "the watch: no title in the log" "$(grep -c 'victim' "$work/watch1.log" || true)" '^0$'
+rm -rf "$work/watch"
+watch 2>"$work/watch2.log" || { cat "$work/watch2.log"; exit 1; }
+check "the watch again, its record gone: Gitea's status says done" "$(grep -c 'backtesting' "$work/watch2.log" || true)" '^0$'
+check "no status more" "$(watched | jq -r length)" '^2$'
 
 if [ "$fail" != 0 ]; then
   echo "--- the last comment, rendered"
