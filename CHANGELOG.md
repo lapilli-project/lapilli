@@ -64,6 +64,25 @@
   plain query form only, and no count metric. Checked against Datadog's
   documentation, not a real account. Without `--datadog`, monitors aren't read,
   as before ([docs/cloud-alarms.md](docs/cloud-alarms.md#datadogs-metric-monitors)).
+- **Pull request backtests on Gerrit** (`recipes/backtest/gerrit.sh`): a
+  message on the change's patch set, one for each new patch set, and with
+  `STATUS=true` and `GERRIT_LABEL` a vote on a label of Lapilli's own, -1 or
+  +1, which a submit requirement can hold the change to. Checked against a
+  stand-in and, in CI (not a required check), against a real Gerrit
+  (`test/e2e/gerrit.sh`).
+- **Pull request backtests on Bitbucket Data Center**
+  (`recipes/backtest/bitbucket-dc.sh`): one comment, edited, and with
+  `STATUS` a build status a *Required builds* check can require. Checked
+  against a stand-in built from Atlassian's API description, not against a
+  real server: whether a read token may comment and set statuses, which
+  account a project or repository token is, whether a missing or
+  `INPROGRESS` status blocks, the characters a key may hold, how the marker
+  and tables show, and the pull request's link and activity order are not
+  confirmed (the recipes' README says what the recipe does meanwhile).
+- For a recipe of one's own on `lib.sh`: a host may take a shorter comment
+  (`comment_max`) and edit none (`host_edits=no`), may ask its server before
+  the settings are read (`host_first`), and may wait out a 429
+  (`host_patient`).
 
 ### Fixed
 

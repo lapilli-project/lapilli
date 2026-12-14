@@ -13,6 +13,8 @@ already is, and posts with a token of the host's that may comment.
 | `bitbucket.sh` | Bitbucket Cloud | `BITBUCKET_TOKEN_FILE`, and `BITBUCKET_USER_UUID` to edit its comment (below) |
 | `azure-devops.sh` | Azure Repos | `AZURE_DEVOPS_TOKEN_FILE`; in Azure Pipelines, nothing more |
 | `gitea.sh` | Gitea, Forgejo | `GITEA_TOKEN_FILE`; in Gitea or Forgejo Actions, nothing more; elsewhere `GITEA_API`, `GITEA_REPO`, `PR` |
+| `bitbucket-dc.sh` | Bitbucket Data Center | `BITBUCKET_DC_URL`, `BITBUCKET_DC_PROJECT`, `BITBUCKET_DC_REPO`, `BITBUCKET_DC_TOKEN_FILE`, `PR`; `BITBUCKET_DC_USER_ID` to edit its comment ([below](#bitbucket-data-center)) |
+| `gerrit.sh` | Gerrit | `GERRIT_URL`, `GERRIT_PROJECT`, `GERRIT_USER`, `GERRIT_TOKEN_FILE`, `PR` (Gerrit Trigger sets it and the project) ([below](#gerrit)) |
 
 Each takes the pull request's number, the repository and the API from its
 CI's own variables; outside it, set them (each script's header lists
@@ -585,6 +587,128 @@ the branch it goes into (`GITHUB_BASE_REF`) as `fetch-depth: 0` fetched
 it, `origin/BRANCH`, without the credentials `persist-credentials: false`
 keeps from the job, and compares from where they
 parted.
+
+### Bitbucket Data Center
+
+`bitbucket-dc.sh` is for Bitbucket Data Center (once Bitbucket Server);
+Bitbucket Cloud is `bitbucket.sh`. **It is checked against a stand-in built
+from Atlassian's API description, not against a real server**; what only a
+real server can confirm is [listed below](#what-bitbucket-data-center-leaves-open).
+
+Run it from whatever builds the pull request (Jenkins, Bamboo, another CI),
+in a checkout of the pull request's own head commit, not a merge of it with
+the branch it goes into, with that branch fetched from `origin`:
+
+```sh
+BITBUCKET_DC_TOKEN_FILE=$(command -p mktemp)
+printf '%s' "$BACKTEST_TOKEN" > "$BITBUCKET_DC_TOKEN_FILE"
+BITBUCKET_DC_URL=https://bitbucket.example.com BITBUCKET_DC_PROJECT=TEAM BITBUCKET_DC_REPO=alerts \
+  BITBUCKET_DC_TOKEN_FILE=$BITBUCKET_DC_TOKEN_FILE BITBUCKET_DC_USER_ID=42 PR=7 \
+  LAPILLI_VERSION=v0.33.0 PATHS=alerts INCIDENTS=incidents.yaml \
+  /bin/sh ci/backtest/bitbucket-dc.sh --prometheus "$PROMETHEUS_URL" --since 14d
+command -p rm -f "$BITBUCKET_DC_TOKEN_FILE"
+```
+
+- `PR` is the pull request's id: Jenkins' Bitbucket Branch Source has it in
+  `CHANGE_ID`.
+- `BITBUCKET_DC_HEAD`, where what started the job says which commit it was
+  started for. Without it the pull request's latest commit is read as the
+  job runs, and a checkout that isn't it (a push since) ends the job failed,
+  with no report and no status: that commit's own run says it.
+- `BITBUCKET_DC_USER_ID`: the API has no way to ask which account a token
+  is. The first comment's run says it in the job's log; set it then, and
+  later runs edit that comment. Without it, each run posts one.
+- **The token** is an HTTP access token, best a repository's, with
+  repository **read**, or **write** where the server refuses read to a
+  comment or a status (which of the two a server asks isn't settled by its
+  documentation). It can't merge. A personal project (`~user`) is refused.
+- **The status** (`STATUS=true`) is a build status on the commit,
+  `INPROGRESS`, then `SUCCESSFUL` or `FAILED`, with the key
+  `lapilli-backtest` (with `KEY`, `lapilli-backtest-KEY`; into a branch
+  other than the default, `lapilli-backtest (into BRANCH)`). To stop a
+  merge, a repository admin lists that key in the *Required builds* merge
+  check: the recipe sets no check.
+- A Jenkins job that builds through Bitbucket Branch Source also sends a
+  build status of its own; the recipe's is under a key of its own.
+
+### Gerrit
+
+`gerrit.sh` reviews a change's patch set: a message with the report, and,
+with `STATUS`, a vote on a label of Lapilli's own, which a submit
+requirement holds the change to. Run it from Gerrit Trigger, Zuul or any
+job that checks out the patch set's own commit (`refs/changes/..`), with
+the change's branch fetched from `origin`:
+
+```sh
+GERRIT_TOKEN_FILE=$(command -p mktemp)
+printf '%s' "$BACKTEST_TOKEN" > "$GERRIT_TOKEN_FILE"
+GERRIT_URL=https://review.example.com GERRIT_PROJECT=team-a/alerts GERRIT_USER=lapilli \
+  GERRIT_TOKEN_FILE=$GERRIT_TOKEN_FILE PR="$GERRIT_CHANGE_NUMBER" PATCHSET="$GERRIT_PATCHSET_NUMBER" \
+  GERRIT_LABEL=Lapilli-Backtest STATUS=true \
+  LAPILLI_VERSION=v0.33.0 PATHS=alerts INCIDENTS=incidents.yaml \
+  /bin/sh ci/backtest/gerrit.sh --prometheus "$PROMETHEUS_URL" --since 14d
+command -p rm -f "$GERRIT_TOKEN_FILE"
+```
+
+- Gerrit Trigger's `GERRIT_CHANGE_NUMBER` and `GERRIT_PATCHSET_NUMBER` are
+  `PR` and `PATCHSET` by default. A Zuul job passes `zuul.change` and
+  `zuul.patchset` as `PR` and `PATCHSET`, checks out the patch set's
+  revision, and gives `TARGET=refs/remotes/origin/BRANCH`: Zuul's merge of
+  the changes ahead in the queue isn't backtested as the change yet.
+  Without `PATCHSET`, the checkout must be the change's current patch set.
+- **The token** is the account's authentication token (its HTTP password,
+  on older servers), of a service account in the CI's group with Read on the
+  project.
+- **A message per patch set**, tagged `autogenerated:lapilli-backtest-KEY`,
+  which lets Gerrit hide those of older patch sets. Messages can't be
+  edited: run again on the same patch set, a report is posted only when it
+  differs (its period aside). A message is cut to 16,000 bytes.
+- **The vote** (`STATUS=true` with `GERRIT_LABEL`) is -1 when the job ends
+  badly, +1 when it ends well, and taken back while it runs. `Code-Review`
+  and `Verified` are refused: a label of its own, one for each `KEY`. A
+  `MERGED` or `ABANDONED` change gets the report and no vote.
+- With Gerrit Trigger or Zuul voting themselves, the job's own exit is a
+  gate already; the label is for where that isn't the vote a submit
+  requirement holds to.
+
+The project's owner sets up the label, who may vote on it and the submit
+requirement; the recipe sets none of it (Lapilli writes nothing but alert
+rules). In the project's `project.config` (`refs/meta/config`):
+
+```ini
+[label "Lapilli-Backtest"]
+  function = NoBlock
+  value = -1 The backtest failed the change, or couldn't judge it
+  value = 0 No backtest of this patch set
+  value = +1 Backtested
+  defaultValue = 0
+
+[submit-requirement "Lapilli-Backtest"]
+  submittableIf = label:Lapilli-Backtest=MAX AND -label:Lapilli-Backtest=MIN
+  applicableIf = -branch:refs/meta/config
+
+[access "refs/heads/*"]
+  label-Lapilli-Backtest = -1..+1 group lapilli-ci
+```
+
+(`lapilli-ci` is the CI's group, listed in the project's `groups` file.)
+Give the label no `copyCondition` that carries a vote to a patch set with
+another tree or parent: a +1 is for the patch set it was given on. The
+recipe can't read the label's definition and doesn't check this.
+
+#### What Bitbucket Data Center leaves open
+
+No Bitbucket Data Center runs in this project's CI. These come from the
+documentation alone:
+
+| Not settled by the documentation | What `bitbucket-dc.sh` does meanwhile |
+|---|---|
+| whether a token with repository read may comment and set statuses | asks as the token allows; a refusal is said in the job's log (give write then) |
+| which account a project or repository token comments as | asks none: takes `BITBUCKET_DC_USER_ID` from the first comment |
+| whether `INPROGRESS`, or no status at all, stops a merge under *Required builds* | leaves `INPROGRESS`, or sets `FAILED` on a job that doesn't end well, never `SUCCESSFUL` |
+| the characters a build status key may hold (the spaces and parentheses of `(into BRANCH)`) | a status the server refuses is said in the job's log |
+| whether the marker line is hidden, and how the report's tables show | finds its comment by that line either way |
+| the pull request page's link, and whether activities come newest first | a wrong link leads nowhere and the status is set all the same; the comment with the highest id is taken whatever the order |
 
 ## On other CI runners
 
@@ -1630,7 +1754,10 @@ Give the token what commenting needs, and no more: GitHub Actions'
 GitLab, a project access token with the Reporter role and the `api` scope;
 Bitbucket, a repository access token with pull requests (write); Azure
 DevOps, the build service's "Contribute to pull requests"; Gitea and
-Forgejo, `write:issue`, `read:repository` and `read:user`. With `STATUS`,
+Forgejo, `write:issue`, `read:repository` and `read:user`; Bitbucket Data
+Center, a repository HTTP access token with repository read (write where
+refused); Gerrit, the HTTP token of a service account with Read, and the
+label's vote. With `STATUS`,
 also what a status needs: GitHub's `statuses: write` (commit statuses,
 write); GitLab's Developer role; nothing more on Bitbucket; Gitea's and
 Forgejo's `write:repository`, the account able to write to the

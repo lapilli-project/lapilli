@@ -1,6 +1,6 @@
 # Backtests and changes on Bitbucket Data Center and Gerrit
 
-Status: accepted (2026-12-14). Pull request backtests (`recipes/backtest`) and the
+Status: accepted (2026-12-14); step 1 (backtests) built. Pull request backtests (`recipes/backtest`) and the
 pull requests that approved changes open (`recipes/changes`), on two more
 code hosts: Bitbucket Data Center (once Bitbucket Server) and Gerrit.
 Each host's own part is here: its comment, its gate, the commits it says,
@@ -906,7 +906,10 @@ Atlassian's, aren't kept in this repository.
 pull request, about 2,500 lines with tests and docs:
 
 1. `recipes/backtest/lib.sh`: `comment_max` and `host_edits`, each a few
-   lines, a commit of its own, every host as it was.
+   lines, a commit of its own, every host as it was. As built, one more, in
+   a commit of its own too: `host_first`, a host's reads before the settings
+   are taken (the moved-on check, the change's branch and the default branch
+   must be known by then), and `host_patient`, the one wait on a 429.
 2. `recipes/backtest/bitbucket-dc.sh` (about 230 lines): comment by
    activities and version, build status with `parent`, head from
    `BITBUCKET_DC_HEAD` or the API with the moved-on check, target from
