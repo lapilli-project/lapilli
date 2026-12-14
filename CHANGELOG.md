@@ -283,8 +283,9 @@
 - **The other recipes that page an API had no bound on the pages together**
   (affected: 0.15.0 through 0.76.1, each recipe from its first release).
   The PagerDuty, Jira, incident.io, FireHydrant, Rootly, Grafana IRM and
-  Compass incident recipes, the four response recipes, the Azure Monitor,
-  Google Cloud, OCI, Datadog and New Relic firing recipes, and the tracker
+  Compass incident recipes, the four response recipes, the CloudWatch (from
+  0.19.0; the AWS CLI held every page in memory), Azure Monitor, Google
+  Cloud, OCI, Datadog and New Relic firing recipes, and the tracker
   recipes' reading of Lapilli's tasks (from 0.22.0) wrote every page to disk
   and then read it whole into memory, `MAX_PAGES` pages of up to 16 MiB
   each. They now stop, writing nothing, past `MAX_BYTES` in all (256 MiB; a

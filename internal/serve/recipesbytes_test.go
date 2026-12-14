@@ -102,10 +102,11 @@ func TestRecipeTotalBytes(t *testing.T) {
 		}
 	})
 
-	// The two that read with a cloud's own CLI.
+	// Those that read with a cloud's own CLI.
 	t.Run("through a CLI", func(t *testing.T) {
 		parallel(t)
 		for _, c := range []struct{ script, cli, body string }{
+			{"firings/cloudwatch.sh", "aws", `printf '{"AlarmHistoryItems":[{"pad":"` + pad + `"}],"NextToken":"%s"}' $$`},
 			{"firings/azure-monitor.sh", "az", `printf '{"data":[{"pad":"` + pad + `"}],"skip_token":"%s"}' $$`},
 			{"firings/oci.sh", "oci", `case "$*" in *"alarm list"*) echo '{"data":[{"id":"a"}]}' ;; *) printf '{"data":{"entries":[{"pad":"` + pad + `"}]},"opc-next-page":"%s"}' $$ ;; esac`},
 		} {

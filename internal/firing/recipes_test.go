@@ -116,6 +116,27 @@ esac`)
 	calledWith(t, calls, "--start-date 2026-11-01T00:00:00Z --end-date 2026-11-08T00:00:00Z", "--alarm-types MetricAlarm CompositeAlarm")
 }
 
+// Each list is read a page a call, by CloudWatch's own token: every page's
+// alarms and their history count. (The CLI's --starting-token leaves
+// composite alarms out of a resumed describe-alarms.)
+func TestCloudWatchRecipePages(t *testing.T) {
+	needTools(t)
+	path, calls := fakeCLI(t, "aws", `item() { printf '{"AlarmName":"%s","HistoryItemType":"StateUpdate","Timestamp":"2026-11-02T00:00:00Z","HistorySummary":"Alarm updated from OK to ALARM"}' "$1"; }
+alarm() { printf '{"AlarmName":"%s","AlarmArn":"arn:%s"}' "$1" "$1"; }
+case "$*" in
+  *describe-alarm-history*--next-token=h2*) printf '{"AlarmHistoryItems":[%s]}' "$(item two)" ;;
+  *describe-alarm-history*) printf '{"AlarmHistoryItems":[%s],"NextToken":"h2"}' "$(item one)" ;;
+  *describe-alarms*--next-token=a2*) printf '{"CompositeAlarms":[%s]}' "$(alarm two)" ;;
+  *describe-alarms*) printf '{"MetricAlarms":[%s],"NextToken":"a2"}' "$(alarm one)" ;;
+  *) exit 2 ;;
+esac`)
+	got := runRecipe(t, "cloudwatch.sh", "PATH="+path, "SINCE=2026-11-01T00:00:00Z", "UNTIL=2026-11-08T00:00:00Z")
+	wantFirings(t, got,
+		Firing{Rule: "one", Labels: map[string]string{"alarm_id": "arn:one"}, Start: ts("2026-11-02T00:00:00Z")},
+		Firing{Rule: "two", Labels: map[string]string{"alarm_id": "arn:two"}, Start: ts("2026-11-02T00:00:00Z")})
+	calledWith(t, calls, "--no-paginate", "--next-token=h2", "--next-token=a2")
+}
+
 func TestAzureMonitorRecipe(t *testing.T) {
 	needTools(t)
 	path, calls := fakeCLI(t, "az", `case "$*" in

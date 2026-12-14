@@ -6,6 +6,7 @@
 #   SINCE, UNTIL  the period (ISO 8601; UNTIL defaults to now). CloudWatch
 #                 keeps 30 days of history.
 #   AWS_REGION    or the AWS CLI's own configuration
+#   MAX_BYTES     read in all, at most (default 268435456, 256 MiB)
 #
 # It needs cloudwatch:DescribeAlarmHistory and cloudwatch:DescribeAlarms.
 set -eu
@@ -21,13 +22,47 @@ for t in "$SINCE" "${UNTIL:-$SINCE}"; do
     exit 1
   fi
 done
+# What is read is held by jq whole at the end, so it is held to MAX_BYTES
+# in all.
+max_bytes=${MAX_BYTES:-268435456}
+case $max_bytes in
+  '' | *[!0-9]*)
+    printf 'cloudwatch.sh: MAX_BYTES is a number of bytes, not %s\n' "$max_bytes" >&2
+    exit 1
+    ;;
+esac
 history=$(mktemp)
 alarms=$(mktemp)
-trap 'rm -f "$history" "$alarms"' EXIT
+page=$(mktemp)
+trap 'rm -f "$history" "$alarms" "$page"' EXIT
 trap 'exit 1' INT TERM HUP
-# To files first: in a pipe, an aws that failed would go unnoticed. The CLI
-# goes through every page itself.
-aws cloudwatch describe-alarm-history --history-item-type StateUpdate --alarm-types MetricAlarm CompositeAlarm \
-  --start-date "$SINCE" --end-date "$until" --scan-by TimestampAscending --output json >"$history"
-aws cloudwatch describe-alarms --alarm-types MetricAlarm CompositeAlarm --output json >"$alarms"
+# every FILE ARGUMENT...: aws cloudwatch ARGUMENTs, a page of CloudWatch's a
+# call, each answer one after another in FILE. Left to itself the CLI would
+# read every page into memory before it wrote any, however many there were.
+# Its own --max-items isn't used: resuming with --starting-token, it leaves
+# composite alarms out of describe-alarms.
+every() {
+  into=$1
+  shift
+  next=
+  while :; do
+    # To a file first: in a pipe, an aws that failed would go unnoticed.
+    aws cloudwatch "$@" --max-records 100 --no-paginate ${next:+"--next-token=$next"} --output json >"$page"
+    cat "$page" >>"$into"
+    if [ $(($(wc -c <"$history") + $(wc -c <"$alarms"))) -gt "$max_bytes" ]; then
+      printf 'cloudwatch.sh: more than %s bytes read in all; stopping, writing nothing (read a shorter period, or raise MAX_BYTES)\n' "$max_bytes" >&2
+      exit 1
+    fi
+    last=$next
+    next=$(jq -r '.NextToken // empty' "$page")
+    [ -n "$next" ] || break
+    if [ "$next" = "$last" ]; then
+      printf 'cloudwatch.sh: the same page again; stopping, writing nothing\n' >&2
+      exit 1
+    fi
+  done
+}
+every "$history" describe-alarm-history --history-item-type StateUpdate --alarm-types MetricAlarm CompositeAlarm \
+  --start-date "$SINCE" --end-date "$until" --scan-by TimestampAscending
+every "$alarms" describe-alarms --alarm-types MetricAlarm CompositeAlarm
 jq -c -n --arg since "$SINCE" --arg until "$until" --slurpfile history "$history" --slurpfile alarms "$alarms" -f "$here/cloudwatch.jq"

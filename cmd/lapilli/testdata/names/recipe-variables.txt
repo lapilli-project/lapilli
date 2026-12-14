@@ -164,6 +164,7 @@ recipes/firings/azure-monitor.sh SINCE
 recipes/firings/azure-monitor.sh SUBSCRIPTIONS
 recipes/firings/azure-monitor.sh UNTIL
 recipes/firings/cloudwatch.sh AWS_REGION
+recipes/firings/cloudwatch.sh MAX_BYTES
 recipes/firings/cloudwatch.sh SINCE
 recipes/firings/cloudwatch.sh UNTIL
 recipes/firings/datadog.sh DATADOG_API_KEY_FILE
