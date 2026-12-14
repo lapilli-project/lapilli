@@ -56,6 +56,8 @@ func sweepGrafanaRun(t *testing.T) func(args ...string) (int, string, string) {
 	alone(t)
 	newHistory = func(context.Context, *verdictFlags) (history, error) { return loadHistory{}, nil }
 	now = func() time.Time { return t0 }
+	// No progress line on stderr, however long a slow machine takes.
+	progressAfter = 24 * time.Hour
 	incidents := sweepIncidentsFile(t)
 	return func(args ...string) (int, string, string) {
 		var out, errs strings.Builder
