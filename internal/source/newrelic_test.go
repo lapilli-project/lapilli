@@ -1,0 +1,239 @@
+package source
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"lapilli.dev/internal/alarmtest"
+	"lapilli.dev/internal/nrql"
+	"lapilli.dev/internal/replay"
+	"lapilli.dev/internal/rules"
+)
+
+const nrTestKey = "NRAK-TESTKEY0123456789"
+
+var nrSince = time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+
+// nrClient is a client of a stand-in NerdGraph, its clock at the end of
+// 2026-12-02, its waits recorded rather than waited.
+func nrClient(t *testing.T, s *alarmtest.NewRelic) (*NerdGraph, *alarmtest.Transport, *[]time.Duration) {
+	t.Helper()
+	s.Key, s.Account = nrTestKey, 42
+	file := filepath.Join(t.TempDir(), "key")
+	if err := os.WriteFile(file, []byte(nrTestKey+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	n, err := NewNerdGraph("https://api.newrelic.com/graphql?account=42", file, "lapilli-test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr := &alarmtest.Transport{H: s}
+	var waits []time.Duration
+	n.Transport, n.PerMinute = tr, 1<<30
+	n.Now = func() time.Time { return nrSince.Add(48 * time.Hour) }
+	n.Sleep = func(_ context.Context, d time.Duration) error {
+		if d >= time.Second {
+			waits = append(waits, d)
+		}
+		return nil
+	}
+	return n, tr, &waits
+}
+
+func nrCond(t *testing.T, query string) *nrql.Condition {
+	t.Helper()
+	q, err := nrql.Parse(query)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &nrql.Condition{ID: "1", Query: q, Window: time.Minute}
+}
+
+// madeHosts are two hosts, "a" at 10 from 01:00 to 01:10 and 1 otherwise,
+// "b" with no events at all but at 00:00.
+func madeHosts() map[string][]alarmtest.NewRelicSignal {
+	return map[string][]alarmtest.NewRelicSignal{"Transaction": {
+		{Facet: "a", At: func(at time.Time) (any, int) {
+			if !at.Before(nrSince.Add(time.Hour)) && at.Before(nrSince.Add(70*time.Minute)) {
+				return 10, 3
+			}
+			return 1, 3
+		}},
+		{Facet: "b", At: func(at time.Time) (any, int) {
+			if at.Equal(nrSince) {
+				return 2, 1
+			}
+			return 0, 0
+		}},
+	}}
+}
+
+func TestNerdGraphWindows(t *testing.T) {
+	for _, raw := range []bool{false, true} {
+		s := &alarmtest.NewRelic{Data: madeHosts(), Raw: raw}
+		n, _, _ := nrClient(t, s)
+		a, err := n.Windows(context.Background(), nrCond(t, "SELECT average(duration) FROM Transaction FACET host"), nrSince.Add(30*time.Second), nrSince.Add(25*time.Hour))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(a.Signals) != 2 || a.Signals[0].Labels["host"] != "a" || len(a.Signals[0].Windows) != 1500 || len(a.Signals[1].Windows) != 1 ||
+			a.Signals[0].Windows[60] != (nrql.Window{Start: nrSince.Add(time.Hour).Unix(), Value: 10}) || !a.Kept.IsZero() || a.FacetsCut {
+			t.Fatalf("raw %t: %d signals, %+v", raw, len(a.Signals), a.Signals[0].Windows[:1])
+		}
+		asked, _ := s.Asked()
+		// One for where the data begins, five chunks of 360 windows (the
+		// first again for its raw response).
+		want := 6
+		if raw {
+			want = 11
+		}
+		if len(asked) != want {
+			t.Errorf("raw %t: %d asked, want %d: %q", raw, len(asked), want, asked)
+		}
+		if !strings.HasPrefix(asked[1], "SELECT average(duration) AS 'lapilli_value', count(*) AS 'lapilli_points' FROM Transaction FACET host SINCE 1796083200000 UNTIL 1796104800000 TIMESERIES 1 minute LIMIT MAX") {
+			t.Errorf("asked %s", asked[1])
+		}
+	}
+}
+
+func TestNerdGraphBounds(t *testing.T) {
+	c := nrCond(t, "SELECT average(duration) FROM Transaction FACET host")
+	ask := func(s *alarmtest.NewRelic, change func(*NerdGraph)) (replay.NRQLAnswer, error, []time.Duration) {
+		n, _, waits := nrClient(t, s)
+		if change != nil {
+			change(n)
+		}
+		a, err := n.Windows(context.Background(), c, nrSince, nrSince.Add(6*time.Hour))
+		return a, err, *waits
+	}
+	// 429 is waited out, as Retry-After says, else doubling.
+	a, err, waits := ask(&alarmtest.NewRelic{Data: madeHosts(), Refuse429: 2}, nil)
+	if err != nil || len(a.Signals) != 2 || !slices.Equal(waits, []time.Duration{5 * time.Second, 10 * time.Second}) {
+		t.Errorf("429: %v %v", err, waits)
+	}
+	_, err, waits = ask(&alarmtest.NewRelic{Data: madeHosts(), Refuse429: 1, RetryAfter: "600"}, nil)
+	if err != nil || !slices.Equal(waits, []time.Duration{120 * time.Second}) {
+		t.Errorf("Retry-After: %v %v", err, waits)
+	}
+	if _, err, waits = ask(&alarmtest.NewRelic{Data: madeHosts(), Refuse429: 100}, nil); err == nil || len(waits) != 5 || !strings.Contains(err.Error(), "429") {
+		t.Errorf("429 for ever: %v %v", err, waits)
+	}
+	// An answer too large is asked in halves; still too large, refused.
+	s := &alarmtest.NewRelic{Data: madeHosts(), TooLarge: 100}
+	if a, err, _ = ask(s, nil); err != nil || len(a.Signals[0].Windows) != 360 {
+		t.Errorf("halves: %v", err)
+	}
+	var refused *replay.QueryRefused
+	if _, err, _ = ask(&alarmtest.NewRelic{Data: madeHosts(), TooLarge: 10}, nil); !errors.As(err, &refused) || !strings.Contains(err.Error(), "over 16 MiB") {
+		t.Errorf("too large: %v", err)
+	}
+	if _, err, _ = ask(&alarmtest.NewRelic{Data: madeHosts()}, func(n *NerdGraph) { n.MaxSamples = 100 }); !errors.As(err, &refused) {
+		t.Errorf("max samples: %v", err)
+	}
+	if _, err, _ = ask(&alarmtest.NewRelic{Data: madeHosts(), Error: "NRQL says\x1b[2J no"}, nil); err == nil || !strings.Contains(err.Error(), "New Relic says: NRQL says[2J no") {
+		t.Errorf("errors: %q", err)
+	}
+	if _, err, _ = ask(&alarmtest.NewRelic{Data: map[string][]alarmtest.NewRelicSignal{"Transaction": {{Facet: []any{"a", "b"}, At: madeHosts()["Transaction"][0].At}}}}, nil); err == nil {
+		t.Error("a facet of another shape")
+	}
+	if _, err, _ = ask(&alarmtest.NewRelic{Data: map[string][]alarmtest.NewRelicSignal{"Transaction": {{Facet: "a", At: func(time.Time) (any, int) { return "high", 1 }}}}}, nil); err == nil {
+		t.Error("a value that isn't a number")
+	}
+}
+
+// The key is sent to New Relic's hosts alone, and is never said.
+func TestNerdGraphKey(t *testing.T) {
+	for _, u := range []string{
+		"http://api.newrelic.com/graphql?account=42",
+		"https://api.newrelic.com.example.com/graphql?account=42",
+		"https://example.com/graphql?account=42",
+		"https://api.newrelic.com:443/graphql?account=42",
+		"https://user@api.newrelic.com/graphql?account=42",
+		"https://api.newrelic.com/graphql",
+		"https://api.newrelic.com/graphql?account=042",
+		"https://api.newrelic.com/graphql?account=42&x=1",
+		"https://api.newrelic.com/graphql?account=42#x",
+		"https://api.newrelic.com/graphql/x?account=42",
+		"https://api.newrelic.com/graphql?account=99999999999999999999",
+	} {
+		if _, err := NewRelicAccount(u); err == nil {
+			t.Errorf("%s taken", u)
+		}
+	}
+	for _, h := range NewRelicHosts {
+		if a, err := NewRelicAccount("https://" + h + "/graphql?account=42"); err != nil || a != 42 {
+			t.Errorf("%s: %v", h, err)
+		}
+	}
+	dir := t.TempDir()
+	for _, content := range []string{"", "two\nlines", "with space", "secret\"quote"} {
+		file := filepath.Join(dir, "k")
+		os.WriteFile(file, []byte(content), 0o600)
+		_, err := NewNerdGraph("https://api.newrelic.com/graphql?account=42", file, "x")
+		if err == nil || content != "" && strings.Contains(err.Error(), content) {
+			t.Errorf("%q: %v", content, err)
+		}
+	}
+	// A key the server refuses, and echoes, isn't said.
+	s := &alarmtest.NewRelic{}
+	n, tr, _ := nrClient(t, s)
+	s.Key = "other"
+	_, err := n.Conditions(context.Background())
+	if err == nil || strings.Contains(err.Error(), nrTestKey) || !strings.Contains(err.Error(), "401") {
+		t.Errorf("%v", err)
+	}
+	// A redirect isn't followed.
+	s.Key, s.Redirect = nrTestKey, "https://example.com/graphql?account=42"
+	if _, err := n.Conditions(context.Background()); err == nil || !strings.Contains(err.Error(), "redirect") {
+		t.Errorf("%v", err)
+	}
+	if tr.Hosts["example.com"] != 0 {
+		t.Errorf("hosts %v", tr.Hosts)
+	}
+	// Only queries are sent.
+	for _, d := range NerdGraphDocuments {
+		if strings.Contains(d, "mutation") || !strings.HasPrefix(d, "query(") {
+			t.Errorf("not a query: %.40s", d)
+		}
+	}
+}
+
+// Every condition of every page is read, two of one name told apart, and
+// their documents read again as the same rules.
+func TestAlarmsNewRelic(t *testing.T) {
+	cond := func(id, policy string) map[string]any {
+		return map[string]any{"id": id, "name": "errors", "type": "STATIC", "enabled": true, "policyId": policy,
+			"nrql":   map[string]any{"query": "SELECT count(*) FROM Transaction"},
+			"signal": map[string]any{"aggregationWindow": 60},
+			"terms":  []any{map[string]any{"priority": "CRITICAL", "operator": "ABOVE", "threshold": 1, "thresholdDuration": 60, "thresholdOccurrences": "ALL"}}}
+	}
+	s := &alarmtest.NewRelic{Conditions: []map[string]any{cond("1", "9"), cond("2", "8"), cond("x y", "7")}, PageSize: 1}
+	n, _, _ := nrClient(t, s)
+	a, err := NewAlarms("nr", n.URL, "x")
+	if err != nil || a.Kind != AlarmsNewRelic || a.URL != n.URL {
+		t.Fatalf("%v %+v", err, a)
+	}
+	var warned []string
+	a.NerdGraph, a.Warn = n, func(m string) { warned = append(warned, m) }
+	rs, docs, err := a.Read(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, r := range rs {
+		names = append(names, r.Name+" "+r.Source+" "+r.Namespace+" "+r.Unsupported)
+	}
+	if want := []string{"errors [policy 9] 1 nr ", "errors [policy 8] 2 nr "}; !slices.Equal(names, want) || len(docs) != 2 || len(warned) != 1 {
+		t.Errorf("%q %d %q", names, len(docs), warned)
+	}
+	again, err := rules.FromDocsContext(rules.WithNewRelic(context.Background(), 42), docs)
+	if err != nil || len(again) != 2 || again[0].Digest != rs[0].Digest {
+		t.Errorf("%v %+v", err, again)
+	}
+}

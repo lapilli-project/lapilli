@@ -25,6 +25,12 @@ type NewRelic interface {
 	Windows(ctx context.Context, c *nrql.Condition, since, until time.Time) (NRQLAnswer, error)
 }
 
+// QueryRefused is a condition New Relic can't be asked whole, however often:
+// its rule's query failed (rules.QueryFailed).
+type QueryRefused struct{ Why string }
+
+func (e *QueryRefused) Error() string { return e.Why }
+
 // NRQLAnswer is what New Relic answered of one condition's query.
 type NRQLAnswer struct {
 	Signals []NRQLSignal
@@ -180,11 +186,12 @@ func runNRQL(ctx context.Context, sets [][]Version, from, to time.Time, step tim
 					until = to
 				}
 				a, err := ask(st.NRQL, since, until)
+				var refused *QueryRefused
 				switch {
 				case err != nil && (ctx.Err() != nil || errors.Is(err, prom.ErrPastDeadline)):
 					ran[i].Unsupported = Unfinished
 					return
-				case err != nil && prom.Refused(err):
+				case errors.As(err, &refused) || err != nil && prom.Refused(err):
 					ran[i].Unsupported = rules.QueryFailed + err.Error()
 					return
 				case err != nil:
