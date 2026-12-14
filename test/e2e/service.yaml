@@ -173,6 +173,18 @@ data:
                 secret: $__file{/etc/grafana/webhook/secret}
                 header: X-Grafana-Alerting-Signature
                 timestampHeader: X-Grafana-Alerting-Timestamp
+      # A Slack contact point whose text holds the link templates of
+      # recipes/links (service.sh uploads them), sending to a keeper in the
+      # cluster, so that each link sent is opened and held to its firing.
+      - orgId: 1
+        name: links
+        receivers:
+          - uid: links
+            type: slack
+            settings:
+              url: http://links.monitoring.svc.cluster.local:8080/links/slack/0
+              recipient: "#alerts"
+              text: '{{ template "lapilli.slack" . }}'
     policies:
       - orgId: 1
         receiver: lapilli
@@ -180,6 +192,9 @@ data:
         group_wait: 1s
         group_interval: 10s
         repeat_interval: 1h
+        routes:
+          - {receiver: links, continue: true}
+          - {receiver: lapilli, continue: true}
   dashboards.yaml: |
     apiVersion: 1
     providers:

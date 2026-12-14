@@ -537,6 +537,11 @@ tool is built in and none is favoured.
   machine's help and want a native speaker's review. Each language is one
   JSON file, `internal/serve/i18n/LANG.json`, and a test fails until every
   text has a translation: more are welcome.
+- A link from a notification to its firing, where whoever got it answers
+  ([docs/design/firinglinks.md](docs/design/firinglinks.md), step 1).
+  Still to do: answers kept until the firing is recorded (step 2); a
+  fingerprint in place of labels, if links' length is
+  shown to matter; keeping the recipes checked against real accounts.
 - Tasks kept in step with a tracker (0.22): a tasks token on the incidents
   port, and `recipes/trackers` for GitHub, GitLab, Jira and Linear
   ([docs/design/trackers.md](docs/design/trackers.md)); Azure Boards and

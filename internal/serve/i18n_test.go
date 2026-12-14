@@ -69,7 +69,10 @@ func TestCatalogs(t *testing.T) {
 
 // pagePaths are every page, with something on each once pagesServer has
 // written it.
-var pagePaths = []string{"/", "/rules", "/rules?weeks=1", "/rules/Errors", "/incidents", "/incidents/INC-1", "/incidents/impact-20261103T0600Z",
+var pagePaths = []string{
+	// A notification's link: found, several, not recorded yet, none, empty.
+	"/firing?l.alertname=Errors&l.service=checkout&l.severity=page&start=1793599320", "/firing?l.alertname=Errors&start=1793599320",
+	"/firing?l.alertname=Errors&start=1793750400", "/firing?l.alertname=Errors&l.service=checkout&l.severity=page&start=1793599920", "/firing", "/", "/rules", "/rules?weeks=1", "/rules/Errors", "/incidents", "/incidents/INC-1", "/incidents/impact-20261103T0600Z",
 	"/firings?day=2026-11-02", "/firings?day=2026-11-01", "/settings", "/settings?try=1&lead=1h", "/settings?tab=noise&try=1&noisy-firings=2", "/runs", "/incidents/none",
 	// The incident criteria tried: another expression, off, and one that
 	// doesn't read.

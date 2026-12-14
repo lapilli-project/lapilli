@@ -121,6 +121,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /incidents", page("incidents", s.incidentsPage))
 	mux.HandleFunc("GET /incidents/{id...}", page("incident", s.incidentPage))
 	mux.HandleFunc("GET /firings", page("firings", s.firingsPage))
+	s.firingRoutes(mux, page)
 	mux.HandleFunc("GET /settings", page("settings", s.settingsPage))
 	mux.HandleFunc("GET /settings.yaml", s.settingsYAML)
 	mux.HandleFunc("GET /config.yaml", s.configYAML)

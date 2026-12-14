@@ -1,11 +1,11 @@
 # A link from each notification to its firing, and a verdict left there
 
-Status: proposed. Under [GOVERNANCE.md](../../GOVERNANCE.md) this adds a
+Status: accepted (2026-12-14); step 1 built. Under [GOVERNANCE.md](../../GOVERNANCE.md) this adds a
 route people reach from outside (a link in a notification) and, in its
 second step, a new kind of data in the ledger (an answer kept until its
 firing is recorded), so it is designed first. With one maintainer it may
 be merged before its week is out, and this note will say so. Its questions
-are at the end, each with a proposed answer.
+are at the end, decided as proposed.
 
 It builds on [judging.md](judging.md), item 3 ("A person's verdict on one
 firing", built in 0.63), on [notifications.md](notifications.md) (the tie
@@ -204,19 +204,26 @@ works on every replica.
    started within two evaluations of it, as a notification's alert is
    tied (`Server.within`, `internal/serve/notifyview.go:213`: twice the
    longest of the group's interval, `--step` and a minute); with `at`,
-   those on at that time; with neither, those on now, else the latest
-   that started. 1,000 at most (Cost and bounds).
+   those on at that time, allowing the same two evaluations, since a
+   replayed firing may start a little after the alert did; with neither,
+   those on now, else the latest that started. 1,000 at most (Cost and
+   bounds).
 4. **Exact**: a firing every label of which is among the link's, with the
    same value: the notifications tie, `among`
    (`internal/ledger/notifications.go:1036`), alarm ids compared as it
    compares them. The link carries labels the firing doesn't (external
    labels, `grafana_folder`): they are passed over. With `start`, the
-   nearest start wins, then the lower id, as `tier.tie` picks
-   (`notifications.go:987`). One exact firing is **found**.
+   nearest start wins. One exact firing is **found**; two at the same
+   distance are listed, never picked between (question 8), but for one
+   whose labels are the link's own, none more and none fewer, so that a
+   listed firing's own link opens it.
 5. **Agreeing**: otherwise, the firings whose labels agree with the
    link's on every label both carry: a link that left labels out (its
    template removed them, or a group's link carries the common labels
-   alone). They are listed, never picked: **several**.
+   alone). They are listed, never picked: **several**. One alone that
+   agrees is **found** for a cloud alarm's link (`source=`), whose firings
+   carry labels its link can't, and for a link with no time; the page of
+   the latter says the link doesn't say which firing.
 6. **Not recorded yet**: none found, and the time asked is later than the
    ledger has replayed (`Ledger.Cursor`, less two evaluations). The run
    that records it is still to come.
@@ -234,7 +241,7 @@ minutes after the alert, which is when most are, points at a firing not in
 the ledger yet. Two ways were weighed: keep the person's verdict until the
 firing is recorded and attach it then, or say when to come back.
 
-**Decided here, for the maintainer to confirm: keep it, but only the
+**Decided: keep it, but only the
 answer to "needed action" (yes or no) and its note.** The page says when
 to come back for the rest.
 
@@ -564,7 +571,7 @@ Grafana documents no link setting for PagerDuty, so none is given for it.
 | Not recorded yet | the same | `Ledger.Cursor` (`ledger.go:664`), `--every`; `notified` near the start |
 | The API | `GET /api/v1/firing` beside `GET /api/v1/verdicts` | `apiFiring`, `verdictOut` (`verdictsweb.go`) |
 | Kept answers (step 2) | `internal/ledger/linkanswers.go`, `schema/037.sql` and `schema/postgres/037.sql`; `POST /firing/answer` under `s.teamWrite` | `verdictsLeft`, `ruleScope`, `changeAt`; attached in `Ledger.judge` after `moveVerdicts`; pruned with `--keep`; copied by `ledger copy` |
-| Recipes | `recipes/links/` | rendered in a Go test with Alertmanager's data's shape; `internal/content`'s list of Alertmanager's and Grafana's functions (`notifyFuncs`) holds the names they use |
+| Recipes | `recipes/links/` | rendered in a Go test with Alertmanager's data's shape |
 | Docs | `docs/firing-links.md` (new, a line in `docs/README.md` and in `docs/ko/README.md` and `docs/ja/README.md`), `docs/api.md`, `docs/serve.md`, `docs/limits.md`, CHANGELOG | |
 
 Nothing in `internal/replay`, `internal/rules`, `internal/source` or
@@ -755,13 +762,13 @@ Step 1:
   count of statements and rows over the busy ledger, found and not.
 - `TestPagesAccessible` and the translation test over the four states in
   every language; `TestAPIDocumented` for the route.
-- `recipes/links/links_test.go` (Go, as the recipes' tests are):
+- `internal/serve/firinglinkrecipe_test.go` (beside serve's parser, which
+  it reads the links back with):
   `alertmanager.tmpl` and `grafana.tmpl` parsed with `text/template` and
   rendered with data of Alertmanager's shape (a `KV` with `SortedPairs`,
   alerts with `StartsAt`), every label a name or value with `&`, `=`,
   `|`, a space and Korean in it; the link read back by serve's parser
-  gives the same labels and time; the functions they call are among
-  `internal/content`'s `notifyFuncs`.
+  gives the same labels and time; they parse with no function but Go's own.
 - Against real servers, in the jobs that run them now: `test/e2e/routing.sh`
   points a Slack receiver's `api_url` at its own capture of what is sent,
   and `test/e2e/service.sh` gives Grafana 13.3.1 the template on a Slack
@@ -816,34 +823,36 @@ link to `--external-url` (where `--alertmanager-config` and Grafana's
 templates are read already); the digest's line saying how many answers
 came from links.
 
-## Questions for the maintainer
+## Questions, decided
 
-1. **Keep answers before the firing is recorded?** Proposed: yes, "needed
+Each proposed answer was accepted on 2026-12-14, as written.
+
+1. **Keep answers before the firing is recorded?** Decided: yes, "needed
    action" alone, in a table of its own (step 2, schema 037), attached by
    the judging that records the firing, lapsing one run after it should
    have; never "unrelated" or "This was real", which need the firing
    judged.
-2. **The link's labels: all of them by default?** Proposed: yes. The exact
+2. **The link's labels: all of them by default?** Decided: yes. The exact
    match needs every label the firing has, and the template can't tell
    which those are; the recipes show how to take out external labels to
    shorten a link, and say what it costs ("several").
-3. **A fingerprint (`fp=`)?** Proposed: not in steps 1 and 2; a later
+3. **A fingerprint (`fp=`)?** Decided: not in steps 1 and 2; a later
    step, through kept notifications, once links past 2,048 bytes are seen
    to matter.
-4. **`--check-content` on links?** Proposed: no finding on a rule. A
+4. **`--check-content` on links?** Decided: no finding on a rule. A
    later step may count, on the Notifications page, the receivers whose
    templates link to `--external-url`.
-5. **A command that prints the templates?** Proposed: no; recipe files,
+5. **A command that prints the templates?** Decided: no; recipe files,
    and the docs page.
-6. **Use counted apart?** Proposed: only in `/outcomes` (and its API and
+6. **Use counted apart?** Decided: only in `/outcomes` (and its API and
    MCP tool), from `via` in the change rows; nothing in the stones, the
    report or numbers.md, and opens not counted.
-7. **The route's name.** Proposed: `/firing` (the page) and
+7. **The route's name.** Decided: `/firing` (the page) and
    `/api/v1/firing`, beside `/firings` (a day's) and `/api/v1/verdicts`.
-8. **A link that fits several firings.** Proposed: list them, each with
+8. **A link that fits several firings.** Decided: list them, each with
    its own exact link, and never pick one, unless one alone ties exactly.
    A guess would put a person's answer on a firing they didn't get.
-9. **A cloud alarm's fixed link.** Proposed: it opens the alarm's firing
+9. **A cloud alarm's fixed link.** Decided: it opens the alarm's firing
    on now, else its latest, and the page says the link doesn't say which
    firing. No cloud offers the start as a variable that reaches email.
 

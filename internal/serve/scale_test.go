@@ -296,7 +296,11 @@ func TestPagesScale(t *testing.T) {
 		"/firings?day=2026-11-02", "/tasks", "/tasks?status=all", "/tasks/7", "/windows", "/windows/3", "/teams",
 		"/outcomes", "/api/v1/outcomes", "/metrics", "/api/v1/report?firings=false", "/api/v1/report", "/roles", "/reports", "/reports/digest",
 		"/rules?sort=refired", "/incidents?team=team3&source=written", "/search?q=rule0", "/api/v1/summary?team=*", "/api/v1/summary?from=2025-11-10&team=*",
-		"/marked", "/rules?during=deploy"} {
+		"/marked", "/rules?during=deploy",
+		// A notification's link: the latest firing of a rule, those at a
+		// time of a busy one, none with its labels, and the API.
+		"/firing?rule=Rule007", "/firing?rule=Rule007&start=1792000000", "/firing?rule=Rule007&l.service=none&start=1792000000",
+		"/api/v1/firing?rule=Rule007&at=1792000000"} {
 		s.cache.Lock()
 		s.cache.gen = "" // worked out afresh
 		s.cache.Unlock()

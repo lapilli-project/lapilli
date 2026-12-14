@@ -939,6 +939,14 @@ span.seg-btns > button:hover { filter: none; background: var(--panel); }
 span.seg-btns > button:focus-visible { outline-offset: -3px; }
 span.seg-btns > button[aria-pressed="true"] { background: var(--accent-wash); font-weight: 600; }
 td.said details form { display: grid; gap: var(--sp-1); margin-top: var(--sp-1); }
+/* The page a notification's link opens: the two answers share the width,
+   large enough to press on a phone. */
+.link-answer { max-width: 34rem; }
+.link-answer span.seg-btns.answer { display: flex; }
+.link-answer span.seg-btns.answer > button { flex: 1 1 0; min-height: 3rem; white-space: normal; font-size: var(--fs-m); }
+.link-answer input:not([type=hidden]) { display: block; width: 100%; box-sizing: border-box; }
+ul.link-list { list-style: none; padding: 0; }
+ul.link-list > li { border-top: 1px solid var(--line); padding: var(--sp-2) 0; }
 .badges { display: inline; }
 .badge { margin: .1rem 0; }
 /* On the rules list a row has one loud badge, how it did; the others,
