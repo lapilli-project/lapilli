@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"net/http/cgi"
 	"net/http/httptest"
@@ -1264,5 +1265,56 @@ func TestWatchBigPushWhileARunReads(t *testing.T) {
 	out, err := wait()
 	if err != nil || while != 1 || fetchesOf(log, "refs/pull/8/head") > 3 {
 		t.Errorf("%v: fetched %d times while a run read the clone, %d in all\n%s", err, while, fetchesOf(log, "refs/pull/8/head"), out)
+	}
+}
+
+// The list's answers aren't kept: what a fork's author writes in a
+// description doesn't fill the work directory.
+func TestWatchListKeepsFields(t *testing.T) {
+	parallel(t)
+	w := newWatchSetup(t)
+	w.host.set(func() { w.host.pulls = append(forks(12, 1<<20), w.host.pulls...) })
+	out := w.run()
+	var kept int64
+	filepath.WalkDir(filepath.Join(w.dir, "work", "e0"), func(p string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() && strings.HasPrefix(d.Name(), "page") {
+			i, _ := d.Info()
+			kept += i.Size()
+		}
+		return nil
+	})
+	if posts, _, _ := w.srv.counts(); posts != 1 || kept == 0 || kept > 64<<10 {
+		t.Errorf("serve was sent %d, %d bytes of pages kept\n%.3000s", posts, kept, out)
+	}
+}
+
+// A round reads MAX_PAGES pages of the list at most, and says the list isn't
+// complete.
+func TestWatchMaxPages(t *testing.T) {
+	parallel(t)
+	for name, c := range map[string]struct {
+		env           []string
+		posts, listed int
+	}{
+		"past the cap":   {[]string{"MAX_PAGES=2"}, 0, 2},
+		"within the cap": {nil, 1, 3},
+	} {
+		t.Run(name, func(t *testing.T) {
+			parallel(t)
+			w := newWatchSetup(t)
+			w.host.set(func() { w.host.pulls = append(forks(250, 0), w.host.pulls...) })
+			out := w.run(c.env...)
+			w.host.mu.Lock()
+			listed := 0
+			for _, r := range w.host.requests {
+				if r == "GET /repos/o/r/pulls" {
+					listed++
+				}
+			}
+			w.host.mu.Unlock()
+			if posts, _, _ := w.srv.counts(); posts != c.posts || listed != c.listed || strings.Contains(out, "MAX_PAGES") != (c.posts == 0) {
+				t.Errorf("serve was sent %d, %d pages read\n%.3000s", posts, listed, out)
+			}
+		})
 	}
 }

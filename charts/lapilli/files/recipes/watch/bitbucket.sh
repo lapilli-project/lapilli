@@ -76,9 +76,8 @@ list_url() { printf '%s/repositories/%s/pullrequests?state=OPEN&sort=-updated_on
 # each pull request of the repository itself, and none is remembered by its
 # short hash. A fork's is never asked for, and never fetched.
 page_fix() {
-  jq -r --arg rid "$rid" '.values[]? | objects
-    | select((.source.repository | if type == "object" then .uuid else null end) == $rid)
-    | [.id, (.source.commit.hash? // ""), (.source.branch.name? // "")]
+  jq -r --arg rid "$rid" '.[] | objects | select(.from == $rid)
+    | [.n, (.head // ""), (.src // "")]
     | select((.[0] | type == "number" and . == floor and . >= 1)
       and (.[1] | type == "string" and test("\\A[0-9a-f]{7,64}\\z"))
       and (.[2] | type == "string" and length <= 255 and test("\\A[^[:space:][:cntrl:]\\\\~^:?*\\[]+\\z") and (test("\\.\\.") | not)))
@@ -100,12 +99,10 @@ page_fix() {
   done <"$work/heads"
   jq --arg rid "$rid" --rawfile m "$work/map" '
     ($m | split("\n") | map(select(length > 0) | split(" ") | {(.[0]): .[1]}) | add // {}) as $full
-    | if type == "object" and (.values | type) == "array" then .values |= map(
-        if type != "object" or (.source | type) != "object" then .
-        elif (.source.repository | if type == "object" then .uuid else null end) != $rid then .source.commit = {hash: ("0" * 40)}
-        else (.id | tostring) as $i | if $full[$i] != null then .source.commit = {hash: $full[$i]} else . end
-        end)
-      else . end' "$1" >"$2" 2>/dev/null ||
+    | map(if type != "object" then .
+        elif .from != $rid then .head = ("0" * 40)
+        else (.n | tostring) as $i | if $full[$i] != null then .head = $full[$i] else . end
+        end)' "$1" >"$2" 2>/dev/null ||
     { say "repository $rid: Bitbucket's list of pull requests isn't as its reference has it"; return 1; }
 }
 # shellcheck disable=SC2016 # jq's
@@ -117,7 +114,7 @@ list_jq='def at($k): if type == "object" then .[$k] else null end;
       src: (.source | at("branch") | at("name"))} end'
 # By page number while Bitbucket says there is a next: its link is never
 # followed.
-list_more() { [ -n "$(jq -r '.next // empty' "$page_file" 2>/dev/null)" ]; }
+list_more() { [ -e "${page_file%.json}.next" ]; }
 
 head_refspec() {
   [ "$2" != - ] || return 1

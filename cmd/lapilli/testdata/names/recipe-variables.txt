@@ -367,6 +367,7 @@ recipes/watch/lib.sh LAPILLI_SERVE
 recipes/watch/lib.sh LAPILLI_SERVE_TOKEN_FILE
 recipes/watch/lib.sh MAX_CLONE_BYTES
 recipes/watch/lib.sh MAX_FETCH_MEMORY
+recipes/watch/lib.sh MAX_PAGES
 recipes/watch/lib.sh MAX_PULLS
 recipes/watch/lib.sh ONCE
 recipes/watch/lib.sh ONLY_RULES

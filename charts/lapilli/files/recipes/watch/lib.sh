@@ -23,7 +23,10 @@
 #                     repositories, and the source branch where the host has
 #                     no ref of a pull request's head)
 #   list_more PAGE COUNT
-#                     whether a page of COUNT has another after it
+#                     whether a page of COUNT has another after it; the
+#                     headers of the answer are the last request's, and
+#                     ${page_file%.json}.next is there when the page's
+#                     answer named a next
 #   head_statuses NUMBER HEAD BASE FILE
 #                     the recipe's own statuses of HEAD, of $status_context,
 #                     in FILE, newest first, a line each: STATE, a tab, when
@@ -39,8 +42,9 @@
 #
 # and may define:
 #
-#   page_fix IN OUT   writes page IN of the list to OUT with what the list
-#                     leaves out filled in; fails when the host does
+#   page_fix IN OUT   writes page IN of the list, the array of what list_jq
+#                     wrote of it, to OUT with what the list leaves out
+#                     filled in; fails when the host does
 #   own_record=1      the host's statuses don't say who set them, so none is
 #                     read: head_statuses isn't needed, and what became of a
 #                     head is what the watch's own run of it said
@@ -73,6 +77,8 @@
 #   POLL                     seconds (or 5m) between lists, 30 to 3600
 #                            (default 60; 300 on Bitbucket)
 #   PARALLEL                 runs at once, 1 to 3 (default 2)
+#   MAX_PAGES                pages of a repository's list read a round at most
+#                            (default 20); past them the list isn't complete
 #   MAX_PULLS                open pull requests of the repository itself taken
 #                            a repository a round, the newest updated, 1 to
 #                            1000 (default 300); forks' don't count
@@ -198,6 +204,8 @@ parallel=${PARALLEL:-2}
 number_in PARALLEL "$parallel" 1 3
 max_pulls=${MAX_PULLS:-300}
 number_in MAX_PULLS "$max_pulls" 1 1000
+max_pages=${MAX_PAGES:-20}
+number_in MAX_PAGES "$max_pages" 1 1000
 serve_wait=$(seconds "${SERVE_WAIT:-30m}") || die "SERVE_WAIT ${SERVE_WAIT:-}: want seconds, or such as 30m"
 stale=$(seconds "${STALE:-45m}") || die "STALE ${STALE:-}: want seconds, or such as 45m"
 [ "$stale" -gt "$serve_wait" ] || die "STALE ${STALE:-45m}: want longer than SERVE_WAIT, as a run waits that long"
@@ -447,12 +455,22 @@ list() {
         say "repository $rid: page $page of the list is past 16 MiB even at $size a page: that page is skipped, and its pull requests not backtested"
         truncated=1
         seen=$((seen + size))
-        [ "$page" -lt 1000 ] || break
+        [ "$page" -lt "$max_pages" ] || break
         page=$((page + 1))
         continue
         ;;
       2??)
-        cp "$out" "$cache.json"
+        # Of the answer, what the list is read for is kept and no more:
+        # what a fork's author writes fills no disk.
+        if ! jq -c "[$list_jq] | map(if type == \"object\" then with_entries(.value |=
+            (if type == \"string\" then .[0:300] elif type == \"object\" or type == \"array\" then null else . end)) else . end)" \
+          "$out" >"$cache.json" 2>/dev/null; then
+          rm -f "$cache.json" "$cache.etag"
+          say "repository $rid: the host's list of pull requests isn't as its reference has it"
+          return 1
+        fi
+        rm -f "$cache.next"
+        ! jq -e 'type == "object" and (.next // "") != ""' "$out" >/dev/null 2>&1 || : >"$cache.next"
         etag=$(header etag)
         case $etag in *[!\ -~]*) etag= ;; esac
         if [ -n "$etag" ] && [ "${#etag}" -le 256 ]; then
@@ -481,7 +499,7 @@ list() {
     if ! jq -r --arg rid "$rid" --arg def "$repo_default" "
       def name: type == \"string\" and length <= 200 and test(\"\\\\A[A-Za-z0-9._/][A-Za-z0-9._/-]*\\\\z\") and (test(\"\\\\.\\\\.|//|/\\\\z\") | not);
       def id: (type == \"number\" and . == floor and . > 0) or (type == \"string\" and test(\"\\\\A[A-Za-z0-9{}-]{1,64}\\\\z\"));
-      [$list_jq] | \"count\\t\\(length)\", (.[]
+      \"count\\t\\(length)\", (.[]
       | if type != \"object\" then \"bad\"
         elif (.into | id) and (.into | tostring) != \$rid then \"moved\"
         else (if (.def == null) then .def = \$def else . end)
@@ -505,7 +523,11 @@ list() {
     seen=$((seen + count))
     list_more "$page" "$count" || break
     own=$(awk -F '\t' '$1 == "ok" && $7 != "fork" && !s[$2]++' "$e/list.new" | wc -l)
-    if [ "$own" -ge "$max_pulls" ] || [ "$seen" -ge 10000 ] || [ "$page" -ge 1000 ]; then
+    if [ "$own" -ge "$max_pulls" ]; then
+      truncated=1
+      break
+    fi
+    if [ "$page" -ge "$max_pages" ]; then
       truncated=1
       break
     fi
@@ -521,7 +543,7 @@ list() {
   awk -F '\t' -v most="$max_pulls" '$6 != "fork" && n < most { a[++n] = $0 } END { for (; n > 0; n--) print a[n] }' "$work/listed" >"$e/list"
   [ -z "$truncated" ] && : >"$e/complete" || rm -f "$e/complete"
   counts="$seen open pull requests; left out: $forks of forks, $bad not as the host's reference has them"
-  [ -f "$e/complete" ] || counts="$counts, and those past MAX_PULLS or a skipped page"
+  [ -f "$e/complete" ] || counts="$counts, and those past MAX_PULLS, MAX_PAGES or a skipped page"
   if [ "$counts" != "$(cat "$e/counts" 2>/dev/null)" ]; then
     printf '%s\n' "$counts" >"$e/counts"
     say "repository $rid: $counts"

@@ -1194,6 +1194,8 @@ An attacker's review of steps 1 and 2 changed these:
   work directory: one found named at start is left, so that a head that gets
   the watch killed does so once. A head that doesn't fit while a run reads
   the clone waits for that run, not for `POLL`.
+- Of a list page the fields the watch reads are kept, not the answer, and a
+  round reads `MAX_PAGES` pages at most; past them the list isn't complete.
 - Azure DevOps: only a status of the pull request's current iteration says
   done; an earlier iteration's of the same commit doesn't.
 
