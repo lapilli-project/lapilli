@@ -198,6 +198,20 @@ values, not the new chart's): every template reads them through this. */}}
 {{- include "lapilli.bool" (dict "in" $s.backtest.watch "key" "enabled" "name" "serve.backtest.watch.enabled") -}}
 {{- include "lapilli.bool" (dict "in" $s.backtest.watch.egress "key" "enabled" "name" "serve.backtest.watch.egress.enabled") -}}
 {{- include "lapilli.fill" (dict "in" $s.backtest "key" "ingress" "with" (dict "enabled" false "className" "" "annotations" (dict) "hosts" (list) "tls" (list) "loadBalancerEndsTLS" false)) -}}
+{{- include "lapilli.fill" (dict "in" $s.backtest "key" "hooks" "with" (dict "enabled" false "port" 8085 "wakesPort" 8086 "from" (list) "resources" (dict))) -}}
+{{- include "lapilli.fill" (dict "in" $s.backtest.hooks "key" "webhookSecret" "with" (dict "name" "" "key" "secret")) -}}
+{{- include "lapilli.fill" (dict "in" $s.backtest.hooks "key" "authorizationSecret" "with" (dict "name" "" "key" "authorization")) -}}
+{{- include "lapilli.fill" (dict "in" $s.backtest.hooks "key" "service" "with" (dict "port" 8085 "annotations" (dict))) -}}
+{{- include "lapilli.fill" (dict "in" $s.backtest.hooks "key" "ingress" "with" (dict "enabled" false "className" "" "annotations" (dict) "hosts" (list) "tls" (list) "loadBalancerEndsTLS" false)) -}}
+{{- include "lapilli.fill" (dict "in" $s.backtest.hooks "key" "chat" "with" (dict "webURL" "" "rate" "")) -}}
+{{- include "lapilli.fill" (dict "in" $s.backtest.hooks.chat "key" "slack" "with" (dict)) -}}
+{{- include "lapilli.fill" (dict "in" $s.backtest.hooks.chat.slack "key" "signingSecret" "with" (dict "name" "" "key" "signing-secret")) -}}
+{{- include "lapilli.fill" (dict "in" $s.backtest.hooks.chat "key" "mattermost" "with" (dict)) -}}
+{{- include "lapilli.fill" (dict "in" $s.backtest.hooks.chat.mattermost "key" "tokenSecret" "with" (dict "name" "" "key" "token")) -}}
+{{- include "lapilli.fill" (dict "in" $s.backtest.hooks.chat "key" "teams" "with" (dict)) -}}
+{{- include "lapilli.fill" (dict "in" $s.backtest.hooks.chat.teams "key" "tokenSecret" "with" (dict "name" "" "key" "token")) -}}
+{{- include "lapilli.bool" (dict "in" $s.backtest.hooks "key" "enabled" "name" "serve.backtest.hooks.enabled") -}}
+{{- include "lapilli.bool" (dict "in" $s.backtest.hooks.ingress "key" "enabled" "name" "serve.backtest.hooks.ingress.enabled") -}}
 {{- end -}}
 
 {{/* fill sets in[key] to the dict it holds, or a new one, with each key of

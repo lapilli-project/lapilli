@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
+	"io"
 	"io/fs"
 	"net/http"
 	"net/http/cgi"
@@ -83,6 +84,16 @@ type watchHost struct {
 	key     *rsa.PublicKey
 	expires time.Duration
 	mints   []map[string]any
+	// The merge queue (step 4): POST /graphql (and a server of one's own's
+	// /api/graphql) answers gqlBody with gqlCode (200 when 0) and keeps
+	// each request's body in gqls; GET .../git/matching-refs/... answers
+	// the body refsBody holds for the path after /repos/o/r/, or [].
+	gqlBody  string
+	gqlCode  int
+	gqls     []string
+	refsBody map[string]string
+	// refsLink is the Link header of the refs' answer, when set.
+	refsLink string
 }
 
 func newWatchHost(t *testing.T) *watchHost {
@@ -110,6 +121,19 @@ func (h *watchHost) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Header.Get("Authorization") != "Bearer "+watchToken {
 		http.Error(w, `{"message":"Bad credentials"}`, http.StatusUnauthorized)
+		return
+	}
+	if r.Method == http.MethodPost && (r.URL.Path == "/graphql" || r.URL.Path == "/api/graphql") {
+		body, _ := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+		h.gqls = append(h.gqls, string(body))
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(max(h.gqlCode, 200))
+		io.WriteString(w, h.gqlBody)
+		return
+	}
+	if r.Method == http.MethodGet && r.URL.Path == "/repos/o/s/pulls" {
+		// A second repository, with no pull request, for the doorbell's tests.
+		reply(200, []any{})
 		return
 	}
 	rest, ok := strings.CutPrefix(r.URL.Path, "/repos/o/r/")
@@ -170,6 +194,16 @@ func (h *watchHost) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		from, to := page(len(all))
 		reply(200, append([]any{}, all[from:to]...))
+	case r.Method == http.MethodGet && strings.HasPrefix(rest, "git/matching-refs/"):
+		body, ok := h.refsBody[rest]
+		if !ok {
+			body = "[]"
+		}
+		w.Header().Set("Content-Type", "application/json")
+		if h.refsLink != "" {
+			w.Header().Set("Link", h.refsLink)
+		}
+		io.WriteString(w, body)
 	case r.Method == http.MethodPost && len(parts) == 2 && parts[0] == "statuses":
 		var in map[string]string
 		json.NewDecoder(r.Body).Decode(&in)
@@ -1672,6 +1706,319 @@ func TestWatchLocksLeft(t *testing.T) {
 	for _, l := range locks {
 		if _, err := os.Stat(l); err == nil {
 			t.Errorf("%s is left", l)
+		}
+	}
+}
+
+// The doorbell's wakes (docs/design/hooks.md, "The doorbell"): the watch
+// asks HOOKS_URL/wakes between rounds, and lists the repositories whose
+// ids it names, each once in 10 seconds. A stand-in answers; the clock the
+// watch reads is the test's (a date shim), moved by the stand-in as it
+// answers; asks are counted (WATCH_WAKE_ASKS), never timed.
+
+// wakeStep is one answer of the stand-in /wakes. at is the clock, in
+// seconds after the first round, from this answer on (0: as it was).
+type wakeStep struct {
+	code int
+	body string
+	at   int
+	// drop closes the connection with no answer.
+	drop bool
+}
+
+type wakeStandIn struct {
+	*httptest.Server
+	t     *testing.T
+	mu    sync.Mutex
+	asks  int
+	steps []wakeStep
+	clock string
+	t0    int64
+	// onAsk is called before the answer to the nth ask is made.
+	onAsk func(n int)
+}
+
+func (s *wakeStandIn) setClock(at int64) {
+	tmp := s.clock + ".new"
+	os.WriteFile(tmp, []byte(strconv.FormatInt(at, 10)+"\n"), 0o600)
+	os.Rename(tmp, s.clock)
+}
+
+func (s *wakeStandIn) count() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.asks
+}
+
+func (s *wakeStandIn) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet || r.URL.Path != "/wakes" || r.URL.RawQuery != "" || r.Header.Get("Authorization") != "" || r.ContentLength > 0 {
+		s.t.Errorf("asked %s %s (authorization %q)", r.Method, r.URL, r.Header.Get("Authorization"))
+	}
+	s.mu.Lock()
+	s.asks++
+	n := s.asks
+	step := wakeStep{code: 200}
+	if n <= len(s.steps) {
+		step = s.steps[n-1]
+	}
+	s.mu.Unlock()
+	if s.onAsk != nil {
+		s.onAsk(n)
+	}
+	if step.at != 0 {
+		s.setClock(s.t0 + int64(step.at))
+	}
+	if step.drop {
+		conn, _, err := w.(http.Hijacker).Hijack()
+		if err == nil {
+			conn.Close()
+		}
+		return
+	}
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	if step.code == 0 {
+		step.code = 200
+	}
+	w.WriteHeader(step.code)
+	w.Write([]byte(step.body))
+}
+
+// wakeWatch is the watch of a repository (or two), with the doorbell's
+// stand-in and a clock of its own.
+type wakeWatch struct {
+	*watchSetup
+	wakes *wakeStandIn
+}
+
+const twoRepositories = `{"repositories":[{"repository":"o/r","id":1234,"PATHS":"alerts"},{"repository":"o/s","id":5678,"PATHS":"alerts"}]}`
+
+func newWakeWatch(t *testing.T, config string, steps ...wakeStep) *wakeWatch {
+	t.Helper()
+	w := newWatchSetup(t)
+	w.config(config)
+	// No pull request is open: what is counted is the lists.
+	w.host.set(func() { w.host.pulls = nil })
+	real, err := exec.LookPath("date")
+	if err != nil {
+		t.Skip("no date")
+	}
+	dir := t.TempDir()
+	clock := filepath.Join(dir, "clock")
+	s := &wakeStandIn{t: t, steps: steps, clock: clock, t0: time.Now().Unix()}
+	s.setClock(s.t0)
+	os.WriteFile(filepath.Join(dir, "date"), []byte("#!/bin/sh\nif [ \"$1\" = +%s ] && [ $# = 1 ]; then cat '"+clock+"'; exit 0; fi\nexec '"+real+"' \"$@\"\n"), 0o700)
+	for i, kv := range w.env {
+		if p, ok := strings.CutPrefix(kv, "PATH="); ok {
+			w.env[i] = "PATH=" + dir + string(os.PathListSeparator) + p
+		}
+	}
+	s.Server = httptest.NewServer(s)
+	t.Cleanup(s.Close)
+	return &wakeWatch{watchSetup: w, wakes: s}
+}
+
+// run is the watch with one round, then asks until it has asked as many
+// times as there are steps (or ASKS says), each pass of its loop asking.
+func (k *wakeWatch) run(settings ...string) string {
+	k.t.Helper()
+	asks := strconv.Itoa(max(len(k.wakes.steps), 1))
+	return k.watchSetup.run(append([]string{"HOOKS_URL=" + k.wakes.URL, "ONCE=false", "ROUNDS=1", "POLL=3600", "WATCH_WAKE_EVERY=0", "WATCH_WAKE_ASKS=" + asks}, settings...)...)
+}
+
+// lists counts the lists asked of each repository.
+func (k *wakeWatch) lists() (r, s int) {
+	k.host.mu.Lock()
+	defer k.host.mu.Unlock()
+	for _, q := range k.host.requests {
+		switch q {
+		case "GET /repos/o/r/pulls":
+			r++
+		case "GET /repos/o/s/pulls":
+			s++
+		}
+	}
+	return
+}
+
+// A watched id lists that repository alone, at once when the round's list
+// is 10 seconds old; an id of two entries (one repository, two KEYs) lists
+// both.
+func TestWatchWakeListsTheRepositoryNamed(t *testing.T) {
+	parallel(t)
+	k := newWakeWatch(t, twoRepositories, wakeStep{body: "5678\n", at: 11})
+	out := k.run()
+	if r, s := k.lists(); r != 1 || s != 2 || k.wakes.count() != 1 {
+		t.Errorf("lists of o/r %d (want 1), of o/s %d (want 2), asks %d\n%s", r, s, k.wakes.count(), out)
+	}
+	if !strings.Contains(out, "repository 5678: woken by the doorbell") || strings.Contains(out, "repository 1234: woken") {
+		t.Errorf("the log: %s", out)
+	}
+
+	k = newWakeWatch(t, `{"repositories":[{"repository":"o/r","id":1234,"PATHS":"alerts","KEY":"a"},{"repository":"o/r","id":1234,"PATHS":"alerts","KEY":"b"},{"repository":"o/s","id":5678,"PATHS":"alerts"}]}`,
+		wakeStep{body: "1234\n", at: 11})
+	out = k.run()
+	if r, s := k.lists(); r != 4 || s != 1 {
+		t.Errorf("an id of two entries: lists of o/r %d (want 4), of o/s %d (want 1)\n%s", r, s, out)
+	}
+}
+
+// What /wakes answers is untrusted: an id not watched, a line past 64 bytes,
+// one with a carriage return or a trailing space, a line that is a command
+// substitution or a glob, a last line with no line feed (an id may be cut
+// short), an empty line: nothing is listed, the lines are counted, and no
+// word of them is in a command, a URL or the log.
+func TestWatchWakeAnswerIsNotTrusted(t *testing.T) {
+	parallel(t)
+	pwned := filepath.Join(t.TempDir(), "pwned")
+	body := "999\n" + strings.Repeat("1", 65) + "\n1234\r\n1234 \n$(touch " + pwned + ")\n`touch " + pwned + "`\n*\n\n 1234\n-e 1234\n1234"
+	k := newWakeWatch(t, `{"repositories":[{"repository":"o/r","id":1234,"PATHS":"alerts"}]}`, wakeStep{body: body, at: 11}, wakeStep{body: "12\n", at: 30})
+	env, curls := shim(t, k.env, "curl")
+	k.env = env
+	out := k.run()
+	if r, _ := k.lists(); r != 1 {
+		t.Errorf("listed %d times: want the round's alone\n%s", r, out)
+	}
+	if _, err := os.Stat(pwned); err == nil {
+		t.Errorf("a line of the answer ran")
+	}
+	argv, envs := curls()
+	for _, bad := range []string{"touch", "$(", "`", "999", "1234\r", strings.Repeat("1", 65)} {
+		for name, text := range map[string]string{"the log": out, "a command": argv} {
+			if strings.Contains(text, bad) {
+				t.Errorf("%q is in %s:\n%s", bad, name, text)
+			}
+		}
+	}
+	for _, want := range []string{"/wakes", "--max-time\n5", "--max-filesize\n65536", "--proto\n=http", "--noproxy\n*"} {
+		if !strings.Contains(argv, want) {
+			t.Errorf("curl wasn't run with %q:\n%s", want, argv)
+		}
+	}
+	if strings.Contains(envs, watchToken) && strings.Contains(argv, watchToken) {
+		t.Errorf("the host's token is in a command")
+	}
+	// 10 complete lines, none of them an id (the unterminated one isn't a
+	// line), said at once; the second answer's one, said at the end.
+	if !strings.Contains(out, "held 10 line(s) that are no repository's id here: dropped") || !strings.Contains(out, "held 1 line(s)") {
+		t.Errorf("the dropped lines weren't counted:\n%s", out)
+	}
+}
+
+// A repository woken twice within 10 seconds of a list is listed when the 10
+// seconds have passed: deferred, not dropped, and once however many wakes
+// came. The clock is the test's.
+func TestWatchWakeEachOnceInTenSeconds(t *testing.T) {
+	parallel(t)
+	k := newWakeWatch(t, `{"repositories":[{"repository":"o/r","id":1234,"PATHS":"alerts"}]}`,
+		wakeStep{body: "1234\n", at: 3},  // 3 seconds after the round: deferred
+		wakeStep{body: "1234\n", at: 9},  // again: still one wake
+		wakeStep{body: "", at: 10},       // the round's list is 10 seconds old: listed
+		wakeStep{body: "1234\n", at: 15}, // 5 seconds after that list: deferred
+		wakeStep{body: "1234\n", at: 19}, // and again
+		wakeStep{body: "", at: 20},       // 10 after that list is 20: not yet
+		wakeStep{body: "", at: 21})       // listed
+	var seen []int
+	k.wakes.onAsk = func(n int) {
+		r, _ := k.lists()
+		seen = append(seen, r)
+	}
+	out := k.run()
+	// The lists before each answer: the round's, one more once the clock
+	// said 10, and one once it said 20.
+	if want := []int{1, 1, 1, 2, 2, 2, 3}; !slices.Equal(seen, want) {
+		t.Errorf("lists before each ask: %v, want %v\n%s", seen, want, out)
+	}
+	if r, _ := k.lists(); r != 3 {
+		t.Errorf("listed %d times, want 3\n%s", r, out)
+	}
+}
+
+// While the watch is paused (the host's rate limit), a wake lists nothing.
+func TestWatchWakePaused(t *testing.T) {
+	parallel(t)
+	k := newWakeWatch(t, `{"repositories":[{"repository":"o/r","id":1234,"PATHS":"alerts"}]}`, wakeStep{body: "1234\n", at: 11}, wakeStep{body: "1234\n", at: 30})
+	k.host.set(func() { k.host.limit = true })
+	out := k.run()
+	if r, _ := k.lists(); r != 1 || !strings.Contains(out, "rate limit (403)") {
+		t.Errorf("listed %d times, want the round's alone, which was refused\n%s", r, out)
+	}
+}
+
+// An answer past 64 KiB, a 500, a connection that fails: nothing is taken,
+// and one log line says it for each change of state, not one every ask.
+func TestWatchWakeFailing(t *testing.T) {
+	parallel(t)
+	k := newWakeWatch(t, `{"repositories":[{"repository":"o/r","id":1234,"PATHS":"alerts"}]}`,
+		wakeStep{code: 500, body: "1234\n", at: 11},
+		wakeStep{code: 500, body: "1234\n", at: 12},
+		wakeStep{body: strings.Repeat("1234\n", 14000), at: 30},
+		wakeStep{drop: true, at: 40},
+		wakeStep{body: "", at: 50},
+		wakeStep{body: strings.Repeat("1234\n", 14000) + "x", at: 60},
+		wakeStep{drop: true, at: 70})
+	out := k.run()
+	if r, _ := k.lists(); r != 1 {
+		t.Errorf("listed %d times, want the round's alone\n%s", r, out)
+	}
+	if n := strings.Count(out, "the doorbell's wakes were not taken"); n != 2 {
+		t.Errorf("%d lines for a failing doorbell, want 2 (it failed twice)\n%s", n, out)
+	}
+	if n := strings.Count(out, "the doorbell answers again"); n != 1 {
+		t.Errorf("%d lines for a doorbell that answered again, want 1\n%s", n, out)
+	}
+	if !strings.Contains(out, "not taken (500)") {
+		t.Errorf("the log: %s", out)
+	}
+}
+
+// A doorbell nothing listens at: one line, then nothing more however many
+// asks; the rounds go on.
+func TestWatchWakeRefusedConnection(t *testing.T) {
+	parallel(t)
+	k := newWakeWatch(t, `{"repositories":[{"repository":"o/r","id":1234,"PATHS":"alerts"}]}`, wakeStep{}, wakeStep{}, wakeStep{})
+	out := k.run("HOOKS_URL=http://127.0.0.1:1")
+	if n := strings.Count(out, "the doorbell's wakes were not taken (failed)"); n != 1 || k.wakes.count() != 0 {
+		t.Errorf("%d lines for a refused connection, the stand-in asked %d times\n%s", n, k.wakes.count(), out)
+	}
+}
+
+// Without HOOKS_URL nothing is asked, and the watch is as it was.
+func TestWatchWithoutADoorbell(t *testing.T) {
+	parallel(t)
+	k := newWakeWatch(t, `{"repositories":[{"repository":"o/r","id":1234,"PATHS":"alerts"}]}`, wakeStep{body: "1234\n"})
+	out := k.watchSetup.run("ONCE=true")
+	if k.wakes.count() != 0 || strings.Contains(out, "doorbell") {
+		t.Errorf("asked %d times\n%s", k.wakes.count(), out)
+	}
+	_, wait := k.start("github.sh", "ONCE=true", "WATCH_WAKE_ASKS=2")
+	if out, err := wait(); err == nil || !strings.Contains(out, "there is no HOOKS_URL") {
+		t.Errorf("WATCH_WAKE_ASKS without HOOKS_URL: %v\n%s", err, out)
+	}
+}
+
+// HOOKS_URL is http or https, a host and a port, and nothing else.
+func TestWatchWakeSettings(t *testing.T) {
+	parallel(t)
+	k := newWakeWatch(t, `{"repositories":[{"repository":"o/r","id":1234,"PATHS":"alerts"}]}`)
+	for _, bad := range []string{"ftp://127.0.0.1:8086", "127.0.0.1:8086", "http://127.0.0.1", "http://127.0.0.1:8086/", "http://127.0.0.1:8086/wakes",
+		"http://u:p@127.0.0.1:8086", "http://127.0.0.1:8086?x=1", "http://127.0.0.1:8086#x", "http://127.0.0.1:0", "http://127.0.0.1:65536", "http://127.0.0.1:99999999",
+		"http://a b:8086", "http://x$(id):8086", "https://:8086"} {
+		_, wait := k.start("github.sh", "HOOKS_URL="+bad, "WATCH_WAKE_ASKS=1")
+		if out, err := wait(); err == nil || !strings.Contains(out, "HOOKS_URL") {
+			t.Errorf("HOOKS_URL=%q was taken (%v):\n%s", bad, err, out)
+		}
+	}
+	for _, bad := range []string{"WATCH_WAKE_EVERY=3", "WATCH_WAKE_EVERY=-1", "WATCH_WAKE_ASKS=0", "WATCH_WAKE_ASKS=x"} {
+		_, wait := k.start("github.sh", "HOOKS_URL="+k.wakes.URL, bad)
+		if out, err := wait(); err == nil || !strings.Contains(out, bad[:strings.Index(bad, "=")]) {
+			t.Errorf("%s was taken (%v):\n%s", bad, err, out)
+		}
+	}
+	for _, good := range []string{k.wakes.URL, "http://wakes.monitoring.svc:8086", "http://[::1]:8086", "https://wakes.example.com:8443"} {
+		// Never asked: ONCE ends the watch after its round.
+		out := k.watchSetup.run("HOOKS_URL="+good, "ONCE=true")
+		if strings.Contains(out, "HOOKS_URL") {
+			t.Errorf("HOOKS_URL=%q: %s", good, out)
 		}
 	}
 }

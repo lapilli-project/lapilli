@@ -2,6 +2,50 @@
 
 ## [Unreleased]
 
+### Added
+
+- **`lapilli hooks`, the doorbell of the watch**
+  ([design/hooks.md](docs/design/hooks.md)): checks a code host's webhook
+  (GitHub, GitLab, Gitea and Forgejo, Bitbucket Cloud, Azure DevOps) and
+  answers `GET /wakes` with the repositories the watch is to look at again.
+  It holds the webhook's secret alone, read for each request, and connects
+  to nothing; only the repository's id is read of a delivery, and a fork's
+  pull request is dropped. GitHub's `merge_group` (`checks_requested`) is
+  taken as a wake for a repository with `QUEUES`. Off unless a chat tool's
+  secret file is given, it also answers a Slack slash command, a Mattermost
+  custom slash command and a Microsoft Teams outgoing webhook: `backtest
+  LINK` wakes the watch for that pull request's repository and `rule NAME`
+  is answered with a link to serve's page, at once, in the request's own
+  answer: seen by the one who asked on Slack and Mattermost, in the
+  channel's reply chain on Teams. No ledger schema.
+- **The watch is woken by a doorbell** (`serve.backtest.hooks`, the watch's
+  `HOOKS_URL`): the watch asks the doorbell's `GET /wakes` every 2 seconds and
+  lists the repositories it names within seconds, each once in 10 seconds at
+  most, a wake within them deferred, not dropped, and none while paused; what
+  the answer holds is untrusted (64 KiB, a `200`, each line compared byte for
+  byte with the ids the watch keeps, the rest dropped and counted). The
+  chart's `serve.backtest.hooks` renders `lapilli hooks` as a Deployment of
+  its own with two ClusterIP Services, an Ingress over TLS and a
+  NetworkPolicy that lets nothing out; with it on, the watch polls every 15
+  minutes unless told otherwise. The chat command (Slack, Mattermost, Teams)
+  is off unless a tool's Secret is named. Documented in
+  [pr-backtests.md](docs/pr-backtests.md#the-doorbell-a-webhook-that-wakes-the-watch)
+  ([design/hooks.md](docs/design/hooks.md)).
+
+- **The watch backtests GitHub's merge queue** (a repository's `QUEUES`, branch
+  names separated by spaces, none by default): each round asks GitHub, with
+  the watch's own token, for the queue's entries (one GraphQL request) and its
+  `gh-readonly-queue/BRANCH/` refs (one REST request, each answer 1 MiB at
+  most) and runs `github.sh` on its `merge_group` path, as a CI job on that
+  event runs it, for each group waiting for checks: the status goes on the
+  group's head, named as a pull request's into the branch, and no comment is
+  posted. Both commits come from GitHub's API, never from a delivery; the
+  doorbell's `merge_group` is only a wake. A fork's pull request in a group is
+  backtested, and `ONLY_RULES` leaves no group out. The GitHub App's token
+  gains Merge queues (read) only for a watch with `QUEUES`. Read from
+  GitHub's documentation, not run against an account
+  ([design/hooks.md](docs/design/hooks.md), step 4).
+
 ## [0.76.2] - 2026-12-15
 
 Pull request backtests on Gerrit and Bitbucket Data Center, on more CI

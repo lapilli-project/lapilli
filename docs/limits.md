@@ -371,8 +371,53 @@
   compares a pull request's head with its merge-base on the branch it goes
   into, never the host's merge: what the branch changed since isn't in the
   comparison, and a push to it starts no new backtest. It never backtests a
-  fork's pull request, renders no rules, sets no status on a merge queue's
-  group, and hasn't been run against a real account.
+  fork's pull request, renders no rules, sets a status on a merge queue's
+  group only where a repository names the branch in `QUEUES` (below), and
+  hasn't been run against a real account.
+- The doorbell (`lapilli hooks`, `serve.backtest.hooks`) and its chat command
+  are written from each tool's and code host's documentation, read on
+  2026-12-15, and tested with stand-ins: none has been run against a real
+  GitHub, GitLab, Gitea or Forgejo, Bitbucket Cloud, Azure DevOps, Slack,
+  Mattermost or Teams account. What only an account can confirm is marked
+  in [pr-backtests.md](pr-backtests.md#the-doorbell-a-webhook-that-wakes-the-watch):
+  the payload field that names a fork on Gitea, Forgejo and Bitbucket, the
+  event a changed base sends on Gitea, Forgejo, Bitbucket and Azure DevOps,
+  Azure DevOps' repository id with its resource details, Teams' answer
+  being shown to the whole channel, and how Teams sends a link. A delivery
+  that proves wrong costs time (`POLL`), never a wrong status. A wake lost
+  (the doorbell restarted, the watch's ask failed) is a round late. A
+  GitHub merge queue's `merge_group` delivery wakes a repository that has
+  `QUEUES`. On a cluster
+  whose network doesn't enforce NetworkPolicy, `/wakes` is open to the
+  cluster: someone there could delay a wake to the next round and learn
+  which watched repositories had a delivery.
+- The watch's merge queue (`QUEUES`, GitHub only) is written from GitHub's
+  documentation, read on 2026-12-15, and tested with a stand-in. A real
+  account must confirm: that a commit status counts as a required check in a
+  queue as on a pull request; that GraphQL's `mergeQueue` is read with the
+  App's Merge queues (read) permission and that the `Repository` has
+  `databaseId`; whether an entry's `baseCommit` is the event's `base_sha`,
+  of a group behind another too, and what `headCommit` is; and that the
+  `gh-readonly-queue/BRANCH/pr-N-SHA` refs are listed by `matching-refs`.
+  The second review's also: whether GitHub refuses a push to a branch under
+  `gh-readonly-queue/` (the watch assumes nothing: it reads the first answer
+  of `matching-refs` only, and an answer with a `Link` header whose
+  `rel="next"` is a failed ask, so a page beyond is never silently missed);
+  whether `matching-refs` pages at all; and what `MergeQueueEntry.headCommit`
+  is. Once its meaning is confirmed the watch should require it to equal the
+  ref's sha. A pull request whose head is a listed group's head is left out
+  of the watch's pull requests (counted, logged by number), never the group:
+  leaving the group out would let a pusher stall the queue. The Ingress's
+  `proxy-body-size` advice (32m, above the 25 MB GitHub and GitLab document)
+  is from their documentation and not run against a real Ingress.
+  The watch judges a group's head against the entry's `baseCommit`: if GitHub
+  means another base, the change judged is more or fewer pull requests than
+  a CI job's, never another history, and with "Only merge non-failing pull
+  requests" on a pull request merges only once its own group passed. The
+  watch backtests a fork's pull request in a group, as the CI recipe does
+  once someone who may merge queued it. A group the queue removes (a
+  timeout, a dequeue) isn't read from the `destroyed` event: its run is
+  cancelled once its ref has been gone from two lists in a row.
 - On other CI runners, pull request backtests are tested end to end on a
   real Jenkins with the Gitea plugin alone. Buildkite, CircleCI, TeamCity,
   Google Cloud Build, AWS CodeBuild and Tekton, Jenkins' other branch

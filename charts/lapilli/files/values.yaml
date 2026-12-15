@@ -1004,6 +1004,10 @@ serve:
       # The repositories watched, each with its id and the settings of the
       # recipe (recipes/watch/README.md), such as
       #   - {repository: example/monitoring, id: 123456, PATHS: alerts}
+      # On GitHub, QUEUES (branch names, separated by spaces) also backtests
+      # that branch's merge queue's groups, and the App then needs Merge
+      # queues: Read too:
+      #   - {repository: example/service, id: 123457, PATHS: alerts, QUEUES: main}
       repositories: []
       login: ""         # github's and gitea's: the account the token is, such as my-app[bot]
       # The watch's own plain token for this port: one of tokens above,
@@ -1046,6 +1050,79 @@ serve:
         enabled: false
         dns: true
         to: []
+    # The doorbell (docs/pr-backtests.md, "Without a CI job"): lapilli hooks,
+    # a Deployment of its own that takes the code host's webhook and tells
+    # the watch which repository to list now, so that a pull request is
+    # backtested within seconds, not at the next poll. A delivery is never
+    # believed: it names a repository and nothing more, and the watch lists
+    # it as every round does. It connects to nothing (its NetworkPolicy has
+    # no egress) and holds no token of the host's. Off unless enabled, and
+    # only with serve.backtest.watch, whose host and repositories it takes.
+    # With it on, the watch's POLL is 900 (a round to catch what a delivery
+    # missed) unless serve.backtest.watch.poll says otherwise.
+    hooks:
+      enabled: false
+      # The deliveries' proof, --secret-file: GitHub's, Gitea's and
+      # Bitbucket's the webhook's secret; GitLab's the signing token (whsec_)
+      # or the secret token; Azure DevOps' USER:PASSWORD of the subscription's
+      # basic authentication. 32 bytes to 4 KiB; read for each request, so a
+      # Secret rotated in place is taken without a restart.
+      webhookSecret:
+        name: ""
+        key: secret
+      # gitea alone, optional: the webhook's Authorization header, whole,
+      # checked before the body.
+      authorizationSecret:
+        name: ""
+        key: authorization
+      port: 8085        # the container's: deliveries (and the chat command)
+      wakesPort: 8086   # the container's, and FULLNAME-backtest-wakes': GET /wakes
+      service:          # FULLNAME-backtest-hooks, always a ClusterIP: no LoadBalancer or NodePort
+        port: 8085
+        annotations: {}
+      # The doorbell is reached from outside only through an Ingress, over
+      # TLS (as serve.backtest.ingress is), whose paths are /v1/hooks and,
+      # with a chat tool on, /v1/chat/. The Ingress should buffer a request's
+      # body before passing it on (a slow sender then holds the Ingress's
+      # connection, not one of the doorbell's 4 places: ingress-nginx does by
+      # default; Traefik needs its Buffering middleware, an Envoy-based
+      # controller Envoy's buffer filter), and let through a body of the most
+      # a host may send, so that the doorbell answers a large one, 202, and
+      # not the Ingress, 413, which a host counts toward switching the
+      # webhook off: ingress-nginx's proxy-body-size is 1m by default, so
+      # set nginx.ingress.kubernetes.io/proxy-body-size: 32m in annotations
+      # (above the 25 MB GitHub and GitLab document as a payload's most; a
+      # merge request description of about 1 MiB of line breaks is 2 bytes
+      # each in JSON, three copies in an update, about 6 MiB, so 4m was too
+      # small). nginx buffers a body that large to disk, which is why it is
+      # the Ingress that holds a slow sender, and not the doorbell.
+      # (From the hosts' and controllers' documentation, not a real
+      # account's: docs/pr-backtests.md.)
+      ingress:
+        enabled: false
+        className: ""
+        annotations: {}
+        hosts: []       # such as lapilli-hooks.example.com
+        tls: []         # - {secretName: lapilli-hooks-tls, hosts: [lapilli-hooks.example.com]}
+        loadBalancerEndsTLS: false
+      # Required: the ingress controller's pods (or the load balancer's
+      # addresses), as NetworkPolicy peers, let in to the deliveries' port.
+      # The watch's pod is let in to /wakes and serve.networkPolicy.metricsFrom
+      # to the metrics, whatever this says. Nothing else reaches the pod.
+      from: []
+      # The chat command, a pull request's link or a rule's name in Slack,
+      # Mattermost or Teams, answered with a link to serve's page or a wake
+      # of the repository: off for a tool until its Secret is named.
+      chat:
+        webURL: ""      # where pull requests' links point; required for gitea and azure-devops
+        rate: ""        # answers a second in all, 1 to 50; 5 when empty
+        slack:
+          signingSecret: {name: "", key: signing-secret}
+        mattermost:
+          tokenSecret: {name: "", key: token}
+        teams:
+          tokenSecret: {name: "", key: token}
+      resources: {}
   # Where people reach the UI, such as https://lapilli.example.com; what is
   # told links to it, and signIn.oidc sends people back to. Worked out from
   # ingress's first host (https when its tls names it) or httpRoute's first

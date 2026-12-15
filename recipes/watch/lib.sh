@@ -42,6 +42,22 @@
 #
 # and may define:
 #
+#   list_queue I BRANCH
+#                     where the host has a merge queue an external status
+#                     takes part in (GitHub's): appends to $work/qitems the
+#                     groups of repository I's queue for BRANCH waiting for
+#                     checks, a line of list_jq's kind each (qN for its
+#                     pull request N, the group's head, BRANCH, the default
+#                     branch, draft and fork as -, and the group's ref as
+#                     the source) and to $work/qbases a line each: N, a tab,
+#                     the head, a tab, the base commit. Returns 0, 1 when
+#                     the host couldn't be asked (the last groups are
+#                     kept) or 2 when the repository isn't the one the
+#                     configuration names (its round ends)
+#   drive_queue DIR ASSIGNMENT...
+#                     as drive, for a group: $number is qN, $head and
+#                     $qref the group's head and ref, $qbase its base
+#                     commit, $base its branch, $default the default
 #   page_fix IN OUT   writes page IN of the list, the array of what list_jq
 #                     wrote of it, to OUT with what the list leaves out
 #                     filled in; fails when the host does
@@ -60,7 +76,8 @@
 # listed, and each head it hasn't backtested runs the host's backtest
 # script, unchanged, through lapilli serve's backtest port (LAPILLI_SERVE),
 # with STATUS=true: the status it sets is how a later round knows the head
-# is done. A fork's pull request is never backtested. What a pull request
+# is done. A fork's pull request is never backtested (a merge queue's group, on GitHub, is, when the
+# repository's QUEUES names its branch). What a pull request
 # holds is fetched as git's objects alone, and nothing of it is run but its
 # PromQL, by serve.
 #
@@ -104,14 +121,34 @@
 #   DRAFTS                   false: leave draft pull requests out
 #   ONLY_RULES               true: leave out heads that change no file under
 #                            a repository's PATHS, LOKI_PATHS, EXPECT or
-#                            ALERTMANAGER_CONFIG, and set them no status
+#                            ALERTMANAGER_CONFIG, and set them no status (a
+#                            merge group is run all the same)
 #   ONCE                     true: one round, then exit
+#   HOOKS_URL                the doorbell's wakes (lapilli hooks), http or
+#                            https, a host and a port, no path, query or
+#                            credentials, such as http://lapilli-backtest-
+#                            wakes.monitoring.svc:8086. Without it nothing is
+#                            asked; with it, between rounds, the watch asks
+#                            HOOKS_URL/wakes every 2 seconds and lists the
+#                            repositories it names, each once in 10 seconds
+#                            at most, and not while paused; the rounds go on
+#                            every POLL
 #   STATUS_URL               the statuses' link, https
 #   SERVE_WAIT, SERVE_POLL   as the backtest script reads them (its lib.sh)
 #
+# What /wakes answers is untrusted: 64 KiB at most, only a 200, each line
+# compared byte for byte with the ids this watch keeps ($work/eI/id) and
+# never evaluated, put in a command, a URL or a log line (an id already
+# watched, as the log names a repository, aside); a line that is no id of
+# an entry, is longer than 64 bytes, or lacks its line feed is dropped and
+# counted.
+#
 # For tests alone: WATCH_POLL_MIN (the least POLL, default 30), ROUNDS
 # (stop listing after so many rounds), WATCH_SH (the shell the backtest
-# script runs with, default /bin/sh).
+# script runs with, default /bin/sh), WATCH_WAKE_EVERY (seconds between
+# asks, 0 to 2, default 2; 0 asks in each pass of the loop) and
+# WATCH_WAKE_ASKS (stop after so many asks, once the rounds' own stop is
+# reached too).
 #
 # Tokens are read from files and given to curl on stdin, and to git by a
 # credential helper that reads the file, never on a command line or in a
@@ -231,6 +268,31 @@ only_rules=$(yes_no ONLY_RULES "${ONLY_RULES:-false}")
 once=$(yes_no ONCE "${ONCE:-false}")
 rounds_most=${ROUNDS:-}
 [ -z "$rounds_most" ] || number_in ROUNDS "$rounds_most" 1 1000000
+# The doorbell's wakes: nothing secret goes to it (no token is sent), so
+# plain http is allowed, as it is for LAPILLI_SERVE.
+hooks_url=${HOOKS_URL:-}
+wake_every=${WATCH_WAKE_EVERY:-2}
+number_in WATCH_WAKE_EVERY "$wake_every" 0 2
+wake_asks_most=${WATCH_WAKE_ASKS:-}
+[ -z "$wake_asks_most" ] || number_in WATCH_WAKE_ASKS "$wake_asks_most" 1 1000000
+wake_noproxy=
+if [ -n "$hooks_url" ]; then
+  case $hooks_url in
+    https://*) hooks_rest=${hooks_url#https://} wake_proto='=https' ;;
+    http://*) hooks_rest=${hooks_url#http://} wake_proto='=http' wake_noproxy=1 ;;
+    *) die "HOOKS_URL: want an http or https URL" ;;
+  esac
+  case $hooks_rest in
+    '' | :* | *[!]A-Za-z0-9.:_[-]*) die "HOOKS_URL: want a host and a port, with no path, query or credentials" ;;
+    *:*) ;;
+    *) die "HOOKS_URL: want a host and a port, with no path, query or credentials" ;;
+  esac
+  hooks_port=${hooks_rest##*:}
+  case $hooks_port in '' | *[!0-9]* | ??????*) die "HOOKS_URL: want a port from 1 to 65535" ;; esac
+  { [ "$hooks_port" -ge 1 ] && [ "$hooks_port" -le 65535 ]; } || die "HOOKS_URL: want a port from 1 to 65535"
+else
+  [ -z "$wake_asks_most" ] || die "WATCH_WAKE_ASKS: there is no HOOKS_URL"
+fi
 [ -z "${STATUS_URL:-}" ] || safe_url "$STATUS_URL" || die "STATUS_URL $STATUS_URL: want an https URL, or http to this machine"
 branches=${BRANCHES:-}
 case $branches in *[!A-Za-z0-9._/\ -]*) die "BRANCHES: want branch names, space-separated" ;; esac
@@ -292,6 +354,25 @@ entries=$(jq '.repositories | length' "$config")
 # it has none.
 field() { jq -r --argjson i "$1" --arg k "$2" '.repositories[$i] | if has($k) then .[$k] | tostring else empty end' "$config"; }
 
+# queues_ok WORDS: 1 to 10 branch names, each a name git and a status's name
+# can hold, and among BRANCHES when that is set.
+queues_ok() {
+  n=0
+  set -f
+  for b in $1; do
+    n=$((n + 1))
+    case $b in -* | /* | */ | *//* | *..* | *[!A-Za-z0-9._/-]*) set +f; return 1 ;; esac
+    [ "${#b}" -le 200 ] || { set +f; return 1; }
+    if [ -n "$branches" ]; then
+      found=
+      for x in $branches; do [ "$x" != "$b" ] || found=1; done
+      [ -n "$found" ] || { set +f; return 1; }
+    fi
+  done
+  set +f
+  [ "$n" -ge 1 ] && [ "$n" -le 10 ]
+}
+
 i=0
 while [ "$i" -lt "$entries" ]; do
   e=$work/e$i
@@ -304,14 +385,25 @@ while [ "$i" -lt "$entries" ]; do
   case ${key:-default} in *[!A-Za-z0-9._-]*) die "WATCH_CONFIG: repository $((i + 1)): KEY: want letters, digits, dots, dashes and underscores" ;; esac
   printf '%s\n' "${key:-default}" >"$e/key"
   entry_check "$i" || die "WATCH_CONFIG: repository $((i + 1)): repository or id isn't written as $recipe's host writes one (recipes/watch/README.md)"
+  queues=$(field "$i" QUEUES)
+  [ -z "$queues" ] || queues_ok "$queues" ||
+    die "WATCH_CONFIG: repository $((i + 1)): QUEUES: want 1 to 10 branch names (letters, digits and . _ / -), each among BRANCHES when that is set"
+  # A group's head gets its status from one run, and the queue merges on the
+  # first success: a backtest that failed without failing the job would
+  # merge the group unjudged.
+  [ -z "$queues" ] || [ "$(field "$i" FAIL_ON_ERROR)" != false ] ||
+    die "WATCH_CONFIG: repository $((i + 1)): QUEUES together with FAIL_ON_ERROR false: a merge group whose backtest failed would be given success, and the queue merges on it; take one of the two out"
   # What a kept work directory holds here may be another repository's, the
   # configuration's order or addresses having changed: then it is removed.
   identity="$(clone_url "$i") $(cat "$e/id") $(cat "$e/key")"
   if [ "$identity" != "$(cat "$e/identity" 2>/dev/null)" ]; then
-    rm -rf "$e/state" "$e/repo.git" "$e"/page* "$e/size" "$e/heads" "$e/last" "$e/fetching" "$e/repacking" "$e/list" "$e/complete" "$e/counts"
+    rm -rf "$e/state" "$e/repo.git" "$e"/page* "$e/size" "$e/heads" "$e/last" "$e/fetching" "$e/repacking" "$e/list" "$e/complete" "$e/counts" "$e/qlist" "$e/qbases" "$e/qok" "$e"/qtimeout.* "$e/qtwo" "$e/qsame"
     mkdir -p "$e/state"
     printf '%s\n' "$identity" >"$e/identity"
   fi
+  rm -f "$e/woken" "$e/listed" "$e/qlist" "$e/qbases" "$e/qok"
+  # The merge queues to ask, QUEUES: branch names, one line (step 4).
+  printf '%s\n' "$(field "$i" QUEUES)" >"$e/queues"
   # The settings the backtest script reads, a line each.
   : >"$e/env"
   for k in $config_flags $config_strings; do
@@ -323,6 +415,15 @@ while [ "$i" -lt "$entries" ]; do
   # a required status passes nothing that wasn't judged.
   [ -n "$(field "$i" FAIL_ON_ERROR)" ] || printf 'FAIL_ON_ERROR=true\n' >>"$e/env"
   [ -n "$(field "$i" PATHS)" ] || die "WATCH_CONFIG: repository $((i + 1)): PATHS: say where the rules are"
+  i=$((i + 1))
+done
+
+# The ids as the watch keeps them, a line each in the order of the entries:
+# what the doorbell's wakes are compared with.
+: >"$work/ids"
+i=0
+while [ "$i" -lt "$entries" ]; do
+  cat "$work/e$i/id" >>"$work/ids"
   i=$((i + 1))
 done
 
@@ -366,8 +467,12 @@ read_bytes=0
 bytes_start() { read_bytes=0; }
 bytes_over() { [ "$read_bytes" -gt "$max_bytes" ]; }
 # request METHOD URL [ETAG]: asks the host's API with host_auth's headers,
-# the answer in $out, 16 MiB at most, its headers in $work/headers; code is
-# the HTTP status, big for an answer past the bound, or failed.
+# the answer in $out, 16 MiB at most (req_max, a merge queue's asks 1 MiB),
+# its headers in $work/headers; code is the HTTP status, big for an answer
+# past the bound, or failed. A request body is the file req_body names (a
+# merge queue's GraphQL query), sent as JSON.
+req_max=16777216
+req_body=
 request() {
   : >"$work/headers"
   rm -f "$work/failed"
@@ -380,11 +485,12 @@ request() {
   if { {
     host_auth
     [ -z "${3:-}" ] || printf 'If-None-Match: %s\n' "$3"
-  } | curl -q -sS --max-time 30 --max-filesize 16777216 --proto "$proto" ${noproxy:+--noproxy '*'} -X "$1" -H @- -D "$work/headers" -o - "$2" ||
-    echo "$?" >"$work/failed"; } | capped 16777216 "$out" && [ ! -e "$work/failed" ]; then
+    [ -z "$req_body" ] || printf 'Content-Type: application/json\n'
+  } | curl -q -sS --max-time 30 --max-filesize "$req_max" --proto "$proto" ${noproxy:+--noproxy '*'} -X "$1" -H @- ${req_body:+--data-binary "@$req_body"} -D "$work/headers" -o - "$2" ||
+    echo "$?" >"$work/failed"; } | capped "$req_max" "$out" && [ ! -e "$work/failed" ]; then
     code=$(sed -n 's/^HTTP\/[0-9.]* \([0-9][0-9][0-9]\).*/\1/p' "$work/headers" | tail -n 1)
     code=${code:-failed}
-  elif [ "$(wc -c <"$out")" -gt 16777216 ] || [ "$(cat "$work/failed" 2>/dev/null)" = 63 ]; then
+  elif [ "$(wc -c <"$out")" -gt "$req_max" ] || [ "$(cat "$work/failed" 2>/dev/null)" = 63 ]; then
     # curl's 63: the answer says it is past --max-filesize.
     code=big
   else
@@ -571,7 +677,7 @@ list() {
   [ -z "$truncated" ] && : >"$e/complete" || rm -f "$e/complete"
   # What page_fix keeps by pull request goes with the pull request.
   if [ -f "$e/heads" ] && [ -f "$e/complete" ]; then
-    awk 'NR == FNR { split($0, a, "\t"); open[a[1]] = 1; next } $1 in open' "$work/listed" "$e/heads" >"$e/heads.new" &&
+    awk 'FILENAME == ARGV[1] { split($0, a, "\t"); open[a[1]] = 1; next } $1 in open' "$work/listed" "$e/heads" >"$e/heads.new" &&
       mv "$e/heads.new" "$e/heads"
   fi
   counts="$seen open pull requests; left out: $forks of forks, $bad not as the host's reference has them"
@@ -580,6 +686,74 @@ list() {
     printf '%s\n' "$counts" >"$e/counts"
     say "repository $rid: $counts"
   fi
+  queue_round "$1"
+}
+
+# queue_round I: where the host has a merge queue and the repository's
+# QUEUES names a branch (step 4), each branch's groups asked of the host
+# (list_queue) and put in $e/list before the pull requests, as qN, N the pull
+# request the group is of: the same line, the head the group's, the branch
+# its queue's, the source the group's ref. Their bases are in $e/qbases. A
+# list that failed keeps the last groups (and $e/qok, which says the groups
+# of this round are complete, is gone); a repository that is another ends
+# the repository's round.
+queue_round() {
+  e=$work/e$1
+  rid=$(cat "$e/id")
+  if command -v list_queue >/dev/null 2>&1 && [ -n "$(tr -d ' \t\n' <"$e/queues" 2>/dev/null)" ]; then
+    : >"$work/qitems"
+    : >"$work/qbases"
+    got=0
+    set -f
+    # shellcheck disable=SC2046 # branch names, checked at the start
+    for b in $(tr ' ' '\n' <"$e/queues" | sort -u); do
+      list_queue "$1" "$b" || got=$?
+      [ "$got" = 0 ] || break
+    done
+    set +f
+    case $got in
+      0)
+        mv -f "$work/qitems" "$e/qlist"
+        mv -f "$work/qbases" "$e/qbases"
+        : >"$e/qok"
+        ;;
+      2) return 1 ;;
+      *)
+        rm -f "$e/qok"
+        failed=1
+        ;;
+    esac
+    if [ -f "$e/qlist" ]; then
+      # Groups first: fill starts the first runnable line, and a group is
+      # removed from its queue after its timeout while pull requests,
+      # PARALLEL of them a round, would keep every group from starting. A
+      # pull request whose head is a listed group's head is left out (and
+      # counted, by number): its run would share the group's status name
+      # and be taken for the group's, against a wider base. The group is
+      # never the one left out: that would let a pusher stall the queue.
+      # FILENAME, not NR == FNR: with no group waiting, qlist is empty, and
+      # NR == FNR would read every pull request as a group's head.
+      awk -F '\t' 'FILENAME == ARGV[1] { g[$2] = 1; next } $1 ~ /^q[0-9]/ || !($2 in g)' "$e/qlist" "$e/list" >"$e/list.rest"
+      same=$(awk -F '\t' 'FILENAME == ARGV[1] { g[$2] = 1; next } $1 !~ /^q[0-9]/ && ($2 in g) { printf "%s ", $1 }' "$e/qlist" "$e/list")
+      same=${same% }
+      cat "$e/qlist" "$e/list.rest" >"$e/list.new"
+      mv -f "$e/list.new" "$e/list"
+      rm -f "$e/list.rest"
+      if [ "$same" != "$(cat "$e/qsame" 2>/dev/null)" ]; then
+        printf '%s\n' "$same" >"$e/qsame"
+        [ -z "$same" ] || say "repository $rid: pull requests $same have a merge group's head as theirs: not backtested as pull requests, the group's run is the one"
+      fi
+    fi
+  fi
+  return 0
+}
+# list_complete NUMBER E: whether the list a pull request or a merge group
+# (qN) is of was read whole this round.
+list_complete() {
+  case $1 in
+    q[0-9]*) [ -f "$2/qok" ] ;;
+    *) [ -f "$2/complete" ] ;;
+  esac
 }
 
 # wanted: whether the pull request $number, $base, $draft, $fork is one the
@@ -698,8 +872,9 @@ reconcile() {
     if [ -n "$at" ]; then
       rm -f "$d/absent"
       [ "$at" = "$rh $rb" ] || supersede "$r" "its head or its base moved"
-    elif [ -f "$e/complete" ]; then
-      # A page boundary can hide one for a round: gone twice is closed.
+    elif list_complete "$rn" "$e"; then
+      # A page boundary can hide one for a round: gone twice is closed (or,
+      # of a merge group, ended).
       if [ -e "$d/absent" ]; then
         supersede "$r" "it is no longer open"
       else
@@ -973,6 +1148,21 @@ start() {
       return 0
     fi
   fi
+  # A merge group (qN, step 4): its ref is the source, its base the host's.
+  group=
+  qbase=
+  qref=
+  case $2 in
+    q[0-9]*)
+      group=1
+      qref=$6
+      qbase=$(awk -F '\t' -v n="${2#q}" -v h="$3" '$1 == n && $2 == h { print $3; exit }' "$e/qbases" 2>/dev/null) || qbase=
+      if ! printf '%s\n' "$qbase" | grep -Eq '^([0-9a-f]{40}|[0-9a-f]{64})$'; then
+        put_state "$f" wait "$tries" "$(($(now) + poll))"
+        return 0
+      fi
+      ;;
+  esac
   got=0
   fetch "$1" "$2" "$3" "$4" "$6" || got=$?
   # Cut short by a stop: the head's state is left as it was.
@@ -995,7 +1185,9 @@ start() {
   printf '%s\n' "$e/repo.git/objects" >"$d/repo.git/objects/info/alternates"
   git -C "$d/repo.git" update-ref "refs/remotes/origin/$4" "$base_sha"
   git -C "$d/repo.git" update-ref --no-deref HEAD "$3"
-  if [ -n "$only_rules" ] && ! changes_rules "$d/repo.git" "$3" "$base_sha" "$1"; then
+  # A group is run whether its rules changed or not: a CI job on merge_group
+  # has no paths: filter, and the queue waits for the status.
+  if [ -n "$only_rules" ] && [ -z "$group" ] && ! changes_rules "$d/repo.git" "$3" "$base_sha" "$1"; then
     say "repository $rid: pull request $2 at $3 changes no file of the rules: not backtested (ONLY_RULES)"
     put_state "$f" done "$tries" 0
     rm -rf "$d"
@@ -1036,11 +1228,19 @@ start() {
     while IFS= read -r kv; do
       set -- "$@" "$kv"
     done <"$e/env"
-    drive "$d" "$@" "REPO=$d/repo.git" "LAPILLI_SERVE=$LAPILLI_SERVE" "LAPILLI_SERVE_TOKEN_FILE=$LAPILLI_SERVE_TOKEN_FILE" "STATUS=true"
+    if [ -n "$group" ]; then
+      drive_queue "$d" "$@" "REPO=$d/repo.git" "LAPILLI_SERVE=$LAPILLI_SERVE" "LAPILLI_SERVE_TOKEN_FILE=$LAPILLI_SERVE_TOKEN_FILE" "STATUS=true"
+    else
+      drive "$d" "$@" "REPO=$d/repo.git" "LAPILLI_SERVE=$LAPILLI_SERVE" "LAPILLI_SERVE_TOKEN_FILE=$LAPILLI_SERVE_TOKEN_FILE" "STATUS=true"
+    fi
   ) >"$d/log" 2>&1 &
   printf '%s\n' "$!" >"$d/pid"
   running="$running $next"
-  say "repository $rid: pull request $2 at $3: backtesting"
+  if [ -n "$group" ]; then
+    say "repository $rid: merge group $2 at $3: backtesting"
+  else
+    say "repository $rid: pull request $2 at $3: backtesting"
+  fi
 }
 # exec_script ASSIGNMENT...: the backtest script, with those variables
 # alone, and --since, --tz and --rules-select as the repository gives them.
@@ -1100,20 +1300,27 @@ fill() {
     for r in $running; do n=$((n + 1)); done
     [ "$n" -lt "$parallel" ] || return 0
     pick=
-    k=0
-    while [ "$k" -lt "$entries" ]; do
-      j=$(((turn + k) % entries))
-      k=$((k + 1))
-      e=$work/e$j
-      [ -f "$e/list" ] || continue
-      while IFS="$tab" read -r number head base default draft fork src; do
-        wanted || continue
-        get_state "$(state_file "$e" "$number" "$head" "$base")"
-        [ "$kind" = run ] || continue
-        running_has "$j" "$number" "$head" "$base" && continue
-        pick="$j $number $head $base $default $src"
-        break
-      done <"$e/list"
+    # A merge group (qN) of any repository first, in turn order, and only
+    # then anything runnable: a queue removes a group that waits past its
+    # timeout, and runs of one repository's pull requests would hold it.
+    for pass in groups all; do
+      k=0
+      while [ "$k" -lt "$entries" ]; do
+        j=$(((turn + k) % entries))
+        k=$((k + 1))
+        e=$work/e$j
+        [ -f "$e/list" ] || continue
+        while IFS="$tab" read -r number head base default draft fork src; do
+          case $pass:$number in groups:q[0-9]* | all:*) ;; *) continue ;; esac
+          wanted || continue
+          get_state "$(state_file "$e" "$number" "$head" "$base")"
+          [ "$kind" = run ] || continue
+          running_has "$j" "$number" "$head" "$base" && continue
+          pick="$j $number $head $base $default $src"
+          break
+        done <"$e/list"
+        [ -z "$pick" ] || break
+      done
       [ -z "$pick" ] || break
     done
     [ -n "$pick" ] || return 0
@@ -1159,6 +1366,99 @@ finish() {
 trap finish EXIT
 trap 'stopping=1' INT TERM HUP
 
+# The doorbell's wakes. wake_ask asks HOOKS_URL/wakes and, of a 200, marks
+# each entry whose id it names, in $e/woken; wake_listed lists and reconciles
+# a marked entry alone, once 10 seconds have passed since it was last listed
+# (by a round or a wake): a wake within them waits, and is not dropped.
+asks=0
+next_ask=0
+wake_ok=1
+wake_dropped=0
+wake_said=0
+wake_say_at=0
+wake_answer=$work/wake.answer
+# wake_say_dropped: the lines of an answer that were no id of an entry,
+# counted, said when the count changed and not oftener than each minute.
+wake_say_dropped() { # [FORCE]: given, said even within the minute
+  [ "$wake_dropped" -gt "$wake_said" ] || return 0
+  if [ -n "${1:-}" ] || [ "$(now)" -ge "$wake_say_at" ]; then
+    say "the doorbell's answers held $((wake_dropped - wake_said)) line(s) that are no repository's id here: dropped"
+    wake_said=$wake_dropped
+    wake_say_at=$(($(now) + 60))
+  fi
+}
+# wake_take: the answer in $wake_answer (a 200 of 64 KiB at most) read as
+# ids, one a line. A line is compared byte for byte, as a pattern given
+# with -F -x, and is no more than that. Fails when the answer has a NUL.
+wake_take() {
+  [ "$(tr -d '\000' <"$wake_answer" | wc -c | tr -d ' ')" = "$(wc -c <"$wake_answer" | tr -d ' ')" ] || return 1
+  # A last line with no line feed may be an id cut short: it is no wake.
+  if [ -n "$(tail -c 1 "$wake_answer")" ]; then
+    sed '$d' "$wake_answer" >"$work/wake.lines"
+  else
+    cp "$wake_answer" "$work/wake.lines"
+  fi
+  total=$(wc -l <"$work/wake.lines" | tr -d ' ')
+  LC_ALL=C awk 'length($0) >= 1 && length($0) <= 64' "$work/wake.lines" | head -n 200 >"$work/wake.ok"
+  matched=0
+  if [ -s "$work/wake.ok" ]; then
+    LC_ALL=C grep -nxF -f "$work/wake.ok" "$work/ids" >"$work/wake.hit" || :
+    matched=$(LC_ALL=C grep -cxF -f "$work/ids" "$work/wake.ok" || :)
+    while IFS=: read -r n _; do
+      case $n in '' | *[!0-9]*) continue ;; esac
+      [ "$n" -ge 1 ] && [ "$n" -le "$entries" ] || continue
+      : >"$work/e$((n - 1))/woken"
+    done <"$work/wake.hit"
+  fi
+  wake_dropped=$((wake_dropped + total - matched))
+  wake_say_dropped
+}
+wake_ask() {
+  asks=$((asks + 1))
+  next_ask=$(($(now) + wake_every))
+  rm -f "$work/wake.failed"
+  : >"$work/wake.headers"
+  wcode=failed
+  if { { curl -q -sS --max-time 5 --max-filesize 65536 --proto "$wake_proto" ${wake_noproxy:+--noproxy '*'} -D "$work/wake.headers" -o - "$hooks_url/wakes" ||
+    echo "$?" >"$work/wake.failed"; } | capped 65536 "$wake_answer" && [ ! -e "$work/wake.failed" ]; }; then
+    wcode=$(sed -n 's/^HTTP\/[0-9.]* \([0-9][0-9][0-9]\).*/\1/p' "$work/wake.headers" | tail -n 1)
+    wcode=${wcode:-failed}
+  fi
+  if [ "$wcode" = 200 ] && wake_take; then
+    if [ -z "$wake_ok" ]; then
+      say "the doorbell answers again"
+      wake_ok=1
+    fi
+  elif [ -n "$wake_ok" ]; then
+    say "the doorbell's wakes were not taken ($wcode): the rounds go on every POLL"
+    wake_ok=
+  fi
+}
+wake_listed() {
+  j=0
+  while [ "$j" -lt "$entries" ]; do
+    e=$work/e$j
+    if [ -f "$e/woken" ] && ! paused; then
+      since=$(cat "$e/listed" 2>/dev/null || echo 0)
+      case $since in '' | *[!0-9]*) since=0 ;; esac
+      if [ "$(now)" -ge "$((since + 10))" ]; then
+        rm -f "$e/woken"
+        printf '%s\n' "$(now)" >"$e/listed"
+        rid=$(cat "$e/id")
+        say "repository $rid: woken by the doorbell"
+        if ! watch_token; then
+          failed=1
+        elif list "$j"; then
+          reconcile "$j"
+        else
+          failed=1
+        fi
+      fi
+    fi
+    j=$((j + 1))
+  done
+}
+
 round=0
 next_list=0
 while :; do
@@ -1167,16 +1467,18 @@ while :; do
     say "stopping"
     break
   fi
-  last=
-  [ -z "$once" ] || [ "$round" -lt 1 ] || last=1
-  [ -z "$rounds_most" ] || [ "$round" -lt "$rounds_most" ] || last=1
-  if [ -z "$last" ] && [ "$(now)" -ge "$next_list" ]; then
+  nolist=
+  [ -z "$once" ] || [ "$round" -lt 1 ] || nolist=1
+  [ -z "$rounds_most" ] || [ "$round" -lt "$rounds_most" ] || nolist=1
+  if [ -z "$nolist" ] && [ "$(now)" -ge "$next_list" ]; then
     next_list=$(($(now) + poll))
     round=$((round + 1))
     j=0
     while [ "$j" -lt "$entries" ]; do
       if ! paused; then
         rid=$(cat "$work/e$j/id")
+        printf '%s\n' "$(now)" >"$work/e$j/listed"
+        rm -f "$work/e$j/woken"
         if ! watch_token; then
           failed=1
         elif list "$j"; then
@@ -1187,14 +1489,29 @@ while :; do
       fi
       j=$((j + 1))
     done
-    [ -z "$once" ] || last=1
-    [ -z "$rounds_most" ] || [ "$round" -lt "$rounds_most" ] || last=1
+    [ -z "$once" ] || nolist=1
+    [ -z "$rounds_most" ] || [ "$round" -lt "$rounds_most" ] || nolist=1
+  fi
+  if [ -n "$hooks_url" ] && [ -z "$stopping" ]; then
+    if [ -z "$wake_asks_most" ] || [ "$asks" -lt "$wake_asks_most" ]; then
+      [ "$(now)" -lt "$next_ask" ] || wake_ask
+    fi
+    wake_listed
   fi
   fill
+  last=
+  if [ -n "$once$rounds_most$wake_asks_most" ]; then
+    last=1
+    [ -z "$once$rounds_most" ] || [ -n "$nolist" ] || last=
+    [ -z "$wake_asks_most" ] || [ "$asks" -ge "$wake_asks_most" ] || last=
+  fi
   [ -z "$last" ] || [ -n "$running" ] || break
+  # With no wait between asks (for tests), a pass asks again at once.
+  if [ -n "$hooks_url" ] && [ "$wake_every" = 0 ] && [ -z "$last" ] && { [ -z "$wake_asks_most" ] || [ "$asks" -lt "$wake_asks_most" ]; }; then continue; fi
   sleep 1 &
   wait $! 2>/dev/null || :
 done
+wake_say_dropped 1
 # Asked to stop, each run is sent TERM, so that it cancels its backtest and
 # says on its status that it ended, and is waited for.
 if [ -n "$stopping" ]; then

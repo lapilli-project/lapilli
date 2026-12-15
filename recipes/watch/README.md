@@ -79,13 +79,45 @@ The file is read as the watch starts. Restart it after a change.
 | `MAX_CLONE_BYTES` | what each repository's clone may take; a head that doesn't fit is left until a new push ([below](#a-large-push)) | 1 GiB |
 | `BRANCHES` | only pull requests into these, space-separated | every branch |
 | `DRAFTS` | `false` leaves drafts out | `true` |
-| `ONLY_RULES` | `true` leaves out, with no status, a head that changes nothing under `PATHS`, `LOKI_PATHS`, `EXPECT` or `ALERTMANAGER_CONFIG` | `false` |
+| `ONLY_RULES` | `true` leaves out, with no status, a head that changes nothing under `PATHS`, `LOKI_PATHS`, `EXPECT` or `ALERTMANAGER_CONFIG` (a merge queue's group is run all the same) | `false` |
 | `ONCE` | one round, then exit; 1 when a list failed | `false` |
 | `STATUS_URL` | the statuses' link | none |
+| `HOOKS_URL` | the doorbell's wakes ([below](#the-doorbell)): `http://` or `https://`, a host and a port, no path, query or credentials | none: nothing is asked |
 | `SERVE_WAIT`, `SERVE_POLL` | as the backtest script's | `30m`, `10` |
 
 A required status and `ONLY_RULES=true` don't go together: a pull request
 left out never gets the status.
+
+## The doorbell
+
+With `HOOKS_URL` set to where `lapilli hooks` answers (the chart gives
+`http://FULLNAME-backtest-wakes.NAMESPACE.svc:8086`), the watch asks
+`HOOKS_URL/wakes` every 2 seconds while it waits between rounds, and lists
+and reconciles the repositories the answer names at once, as a round does for
+each, and then starts what that found. Nothing is sent: no token goes to the
+doorbell, which is why plain `http` inside the cluster is allowed. The rounds
+go on every `POLL`: with the doorbell, set it long (the chart gives 15
+minutes), as a safety net for a delivery that was lost.
+
+What the doorbell answers is untrusted. It is asked with `curl` as the
+watch asks the host (no `.curlrc`, no redirect followed), 5 seconds at most,
+the answer 64 KiB at most, and only a `200` is taken; a failing ask is logged when the state changes, not
+every 2 seconds. Each line is compared byte for byte with the ids the watch
+keeps for its repositories (the `id` of each entry) and with nothing else:
+an id it doesn't watch, a line past 64 bytes, a last line with no line feed
+(it may be an id cut short) and any other line are dropped, counted in a log
+line (`the doorbell's answers held N line(s) ...`), and never evaluated,
+put in a command or a URL, or logged. An entry named is listed once in 10
+seconds at most, counting its last list by a round or a wake; a wake
+within them is kept and taken when they have passed, never dropped, and
+none is taken while the host's rate limit has the watch paused. A
+repository named twice in the file with two `KEY`s wakes both.
+
+For tests alone: `WATCH_WAKE_EVERY` (the seconds between asks, 0 to 2,
+default 2; 0 asks in every pass of the loop, with no wait) and
+`WATCH_WAKE_ASKS` (stop after so many asks, once `ONCE` or `ROUNDS` has
+ended the rounds, as `ROUNDS` stops after so many rounds). The chart's
+`env` refuses both, and `HOOKS_URL`, as it refuses each `WATCH_` name.
 
 ## GitHub
 
@@ -99,6 +131,33 @@ left out never gets the status.
   mints tokens with whatever permissions the App has on every repository it
   is installed on: keep both narrow.
 - or `GITHUB_TOKEN_FILE`, a token with those permissions.
+
+Add Merge queues (read) to the App only for a watch with `QUEUES`: the token
+is asked for it then, and not otherwise.
+
+### GitHub's merge queue
+
+A repository entry with `QUEUES`, branch names separated by spaces (1 to 10,
+each a name as `BRANCHES` takes one, and among `BRANCHES` when that is set;
+none by default), has each branch's merge queue asked every round: one
+GraphQL request (`POST GITHUB_API/graphql`; a server of one's own's
+`https://HOST/api/graphql`) for its entries and one REST request for the refs
+under `gh-readonly-queue/BRANCH/`, each answer 1 MiB at most. For each group
+whose ref and `AWAITING_CHECKS` entry name one pull request (two refs of one
+number run neither), the watch fetches the group by its ref and runs
+`github.sh` as a CI job on `merge_group` runs it: the head is the ref's
+commit, the base the entry's `baseCommit`, and the status goes on the head,
+named as a pull request's, with no comment. A wake by a `merge_group` delivery
+lists the repository (and its queue) at once. A fork's pull request in a group
+is backtested, and `ONLY_RULES` leaves no group out. Groups are started
+before pull requests; a pull request whose head is a listed group's head is
+left out (logged by number); a refs answer with a page after the first
+(`Link` with `rel="next"`) is a failed ask. `QUEUES` is refused together
+with `FAIL_ON_ERROR: false`. In the log a group is
+`qN`, N its pull request's number: `[ID#q7]`. The queue's "Status check
+timeout" should be longer than `POLL` and `SERVE_WAIT` together: the watch says
+when it isn't. See
+[pr-backtests.md](../../docs/pr-backtests.md#a-merge-queue).
 
 `GITHUB_LOGIN` is the account the token is (an App's `SLUG[bot]`): the watch
 finds its comment and reads its statuses by it, and a status another account
@@ -209,7 +268,11 @@ again `RETRIES` times. So where you require the status, a change nothing
 judged doesn't pass it. One entry of serve's port is shared by the watch's
 repositories (30 backtests an hour): someone who can push to one of them can
 use it up, and the others' backtests fail until the hour passes. With
-`FAIL_ON_ERROR: false` they would be a success instead.
+`FAIL_ON_ERROR: false` they would be a success instead. A repository with
+`QUEUES` (GitHub's merge queue) can't say `false`: the queue merges on the
+first success a group's head gets, so a group whose backtest failed would
+be merged unjudged; the watch refuses such a file when it reads it, and
+gives a group's run `FAIL_ON_ERROR=true` whatever the file says.
 
 ## A head pushed back
 

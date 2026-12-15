@@ -39,6 +39,10 @@ Usage:
                                      which --impact queries the history
                                      has the metrics of: reads, chooses
                                      nothing
+  lapilli hooks --host HOST --repositories FILE --secret-file FILE
+                                     the doorbell of the watch: checks a
+                                     code host's webhook and wakes it; a
+                                     chat command, off unless enabled
   lapilli edit-values FILE KEY VALUE set one key of a values file in place,
                                      as the changes recipes do
   lapilli rendered plan|check --input FILE
@@ -47,8 +51,8 @@ Usage:
   lapilli version
 
 Run "lapilli verdict -h", "lapilli serve -h", "lapilli preflight -h",
-"lapilli ledger -h", "lapilli impact -h" or "lapilli demo -h" for the
-options.
+"lapilli ledger -h", "lapilli impact -h", "lapilli hooks -h" or
+"lapilli demo -h" for the options.
 `
 
 func main() {
@@ -74,6 +78,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return runImpact(rest, stdout, stderr)
 	case "demo":
 		return runDemo(rest, stdout, stderr)
+	case "hooks":
+		return runHooks(rest, stdout, stderr)
 	case "edit-values":
 		return runEditValues(rest, stdout, stderr)
 	case "rendered":
@@ -93,6 +99,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprint(stdout, ledgerUsage)
 		case len(rest) > 0 && rest[0] == "impact":
 			fmt.Fprint(stdout, impactUsage)
+		case len(rest) > 0 && rest[0] == "hooks":
+			fmt.Fprint(stdout, hooksUsage)
 		case len(rest) > 0 && rest[0] == "demo":
 			fmt.Fprint(stdout, demoUsage)
 		case len(rest) > 0 && rest[0] == "edit-values":
