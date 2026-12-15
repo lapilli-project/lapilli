@@ -829,7 +829,10 @@ script for each new head through this port, on GitHub or, with `host`,
 with `sh`, `git`, `curl`, `jq` and `openssl`, a token (`tokenSecret`) or on
 GitHub an App's key (`keySecret`, with `clientId` and `installationId`), on
 GitHub and Gitea its account (`login`), and a token of
-`serve.backtest.tokens` for itself (`serveTokenSecret`).
+`serve.backtest.tokens` for itself (`serveTokenSecret`). On GitHub, a
+repository entry with `QUEUES: main` (branch names, separated by spaces) has
+its merge queue's groups backtested too, their status set on the group's head;
+the App needs Merge queues (read) as well, and only then.
 
 The pod holds that key or token, and `serve.backtest.watch.egress` is off by
 default, as serve's own egress policy is. A stolen GitHub App key mints

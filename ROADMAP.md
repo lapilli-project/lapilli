@@ -493,9 +493,10 @@ narrow chat command in Slack, Mattermost and Teams: a pull request's link
 wakes its repository, a rule's name is answered with a link to serve's page.
 Still to do:
 
-- GitHub's merge queue (`merge_group`) through the watch and the doorbell;
-  and, should one entry of serve's port prove too narrow for a watch, a trust
-  entry that pins several repositories (the design's steps 4 and 5).
+- Should one entry of serve's port prove too narrow for a watch, a trust
+  entry that pins several repositories (the design's step 5). GitHub's merge
+  queue through the watch and the doorbell (step 4) is built (a repository's
+  `QUEUES`), and awaits a real account.
 
 - The doorbell and the chat command checked against real GitHub, GitLab,
   Gitea, Forgejo, Bitbucket, Azure DevOps, Slack, Mattermost and Teams

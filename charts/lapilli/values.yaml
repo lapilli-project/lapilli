@@ -1004,6 +1004,10 @@ serve:
       # The repositories watched, each with its id and the settings of the
       # recipe (recipes/watch/README.md), such as
       #   - {repository: example/monitoring, id: 123456, PATHS: alerts}
+      # On GitHub, QUEUES (branch names, separated by spaces) also backtests
+      # that branch's merge queue's groups, and the App then needs Merge
+      # queues: Read too:
+      #   - {repository: example/service, id: 123457, PATHS: alerts, QUEUES: main}
       repositories: []
       login: ""         # github's and gitea's: the account the token is, such as my-app[bot]
       # The watch's own plain token for this port: one of tokens above,

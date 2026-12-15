@@ -78,7 +78,7 @@ The file is read as the watch starts. Restart it after a change.
 | `MAX_CLONE_BYTES` | what each repository's clone may take; a head that doesn't fit is left until a new push ([below](#a-large-push)) | 1 GiB |
 | `BRANCHES` | only pull requests into these, space-separated | every branch |
 | `DRAFTS` | `false` leaves drafts out | `true` |
-| `ONLY_RULES` | `true` leaves out, with no status, a head that changes nothing under `PATHS`, `LOKI_PATHS`, `EXPECT` or `ALERTMANAGER_CONFIG` | `false` |
+| `ONLY_RULES` | `true` leaves out, with no status, a head that changes nothing under `PATHS`, `LOKI_PATHS`, `EXPECT` or `ALERTMANAGER_CONFIG` (a merge queue's group is run all the same) | `false` |
 | `ONCE` | one round, then exit; 1 when a list failed | `false` |
 | `STATUS_URL` | the statuses' link | none |
 | `HOOKS_URL` | the doorbell's wakes ([below](#the-doorbell)): `http://` or `https://`, a host and a port, no path, query or credentials | none: nothing is asked |
@@ -130,6 +130,29 @@ ended the rounds, as `ROUNDS` stops after so many rounds). The chart's
   mints tokens with whatever permissions the App has on every repository it
   is installed on: keep both narrow.
 - or `GITHUB_TOKEN_FILE`, a token with those permissions.
+
+Add Merge queues (read) to the App only for a watch with `QUEUES`: the token
+is asked for it then, and not otherwise.
+
+### GitHub's merge queue
+
+A repository entry with `QUEUES`, branch names separated by spaces (1 to 10,
+each a name as `BRANCHES` takes one, and among `BRANCHES` when that is set;
+none by default), has each branch's merge queue asked every round: one
+GraphQL request (`POST GITHUB_API/graphql`; a server of one's own's
+`https://HOST/api/graphql`) for its entries and one REST request for the refs
+under `gh-readonly-queue/BRANCH/`, each answer 1 MiB at most. For each group
+whose ref and `AWAITING_CHECKS` entry name one pull request (two refs of one
+number run neither), the watch fetches the group by its ref and runs
+`github.sh` as a CI job on `merge_group` runs it: the head is the ref's
+commit, the base the entry's `baseCommit`, and the status goes on the head,
+named as a pull request's, with no comment. A wake by a `merge_group` delivery
+lists the repository (and its queue) at once. A fork's pull request in a group
+is backtested, and `ONLY_RULES` leaves no group out. In the log a group is
+`qN`, N its pull request's number: `[ID#q7]`. The queue's "Status check
+timeout" should be longer than `POLL` and `SERVE_WAIT` together: the watch says
+when it isn't. See
+[pr-backtests.md](../../docs/pr-backtests.md#a-merge-queue).
 
 `GITHUB_LOGIN` is the account the token is (an App's `SLUG[bot]`): the watch
 finds its comment and reads its statuses by it, and a status another account

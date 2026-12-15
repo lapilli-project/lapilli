@@ -598,6 +598,25 @@ secrets and its ID token. Its workflow is the group's head's, which the
 pull request may change, as a pull request's run is: have a code owner
 review `.github/workflows/`.
 
+**Without a CI job**, the watch can set the status on a group too
+([Without a CI job](#without-a-ci-job)): name the queue's branches in a
+repository's `QUEUES`. Each round it asks GitHub, with its own token, for the
+queue's entries (their state, pull request and base commit, by GraphQL) and
+the refs the groups are made on (`gh-readonly-queue/BRANCH/`, by REST), and
+for each group waiting for checks runs `github.sh` on its `merge_group` path,
+as a CI job on that event runs it: the status goes on the group's head, named
+as above, and no comment is posted. The head is the ref's commit and the base
+the entry's `baseCommit`, both as GitHub's API says them to the watch's own
+token, never what a webhook delivery says: a delivery only wakes the round.
+The same checks hold (the head must be what the ref names, the base an
+ancestor of it, or the status is a failure), `ONLY_RULES` leaves no group out,
+and a fork's pull request in a group is backtested, as it is in the CI job.
+The queue's "Status check timeout" should be longer than `POLL` and
+`SERVE_WAIT` together; the watch says in its log when it isn't. Don't run the
+CI job on `merge_group` for a branch whose queue the watch backtests: they
+would set one status twice. This is written from GitHub's documentation and
+awaits a real account (docs/limits.md).
+
 ### The report in the step's summary
 
 In GitHub Actions, `github.sh` (and the action) adds the report to the
@@ -800,8 +819,10 @@ and a push to the target starts no new backtest. A CI job that checks out
 the merge (GitHub's default for `pull_request`, and the action above)
 backtests the merge with the target as it then is. **To have a merge's
 backtest, use the CI recipe.** Where a merge queue runs, use the CI recipe
-on `merge_group` ([A merge queue](#a-merge-queue)), and don't require the
-watch's status on that branch: the watch sets none on a merge group.
+on `merge_group` ([A merge queue](#a-merge-queue)), or name the queue's
+branch in the repository's `QUEUES` (below) so that the watch sets the status
+on the merge group's head; without either, don't require the watch's status
+on that branch, as it sets none on a merge group.
 
 It also differs from a CI job in these:
 
@@ -827,7 +848,8 @@ To set it up, with the chart:
    `serve.backtest.tokens`.
 2. Make a GitHub App with Contents (read), Pull requests (write) and Commit
    statuses (write), no webhook, and install it on the repositories
-   watched. Put its private key in a Secret.
+   watched; add Merge queues (read) only for a watch with `QUEUES`. Put its
+   private key in a Secret.
 3. Turn the watch on:
 
 ```yaml
@@ -846,6 +868,8 @@ serve:
       serveTokenSecret: {name: lapilli-watch-serve}
       repositories:
         - {repository: example/monitoring, id: 123456789, PATHS: alerts, FAIL_MISSED: true}
+        # and, for a branch whose merge queue the watch is to set the status of:
+        - {repository: example/service, id: 123456790, PATHS: alerts, QUEUES: main}
 ```
 
 ```yaml
@@ -953,9 +977,11 @@ hold. A delivery it can't verify is answered 401 and nothing is kept; one it
 verified is answered 202 whether it was of a kind and a repository taken or
 not (Azure DevOps puts a subscription on probation after another answer).
 
-**A GitHub merge queue's `merge_group` delivery** isn't taken yet: where a
-queue runs, use the CI recipe on `merge_group` ([A merge
-queue](#a-merge-queue)).
+**A GitHub merge queue's `merge_group` delivery** (event "Merge groups",
+action `checks_requested`) wakes a repository whose entry has `QUEUES`, and
+no other: nothing of it but the repository's id is read, and the watch asks
+GitHub for the group ([A merge queue](#a-merge-queue)). Add the event to the
+webhook only for such a repository.
 
 ### The chat command
 

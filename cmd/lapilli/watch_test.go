@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
+	"io"
 	"io/fs"
 	"net/http"
 	"net/http/cgi"
@@ -83,6 +84,14 @@ type watchHost struct {
 	key     *rsa.PublicKey
 	expires time.Duration
 	mints   []map[string]any
+	// The merge queue (step 4): POST /graphql (and a server of one's own's
+	// /api/graphql) answers gqlBody with gqlCode (200 when 0) and keeps
+	// each request's body in gqls; GET .../git/matching-refs/... answers
+	// the body refsBody holds for the path after /repos/o/r/, or [].
+	gqlBody  string
+	gqlCode  int
+	gqls     []string
+	refsBody map[string]string
 }
 
 func newWatchHost(t *testing.T) *watchHost {
@@ -110,6 +119,14 @@ func (h *watchHost) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Header.Get("Authorization") != "Bearer "+watchToken {
 		http.Error(w, `{"message":"Bad credentials"}`, http.StatusUnauthorized)
+		return
+	}
+	if r.Method == http.MethodPost && (r.URL.Path == "/graphql" || r.URL.Path == "/api/graphql") {
+		body, _ := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+		h.gqls = append(h.gqls, string(body))
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(max(h.gqlCode, 200))
+		io.WriteString(w, h.gqlBody)
 		return
 	}
 	if r.Method == http.MethodGet && r.URL.Path == "/repos/o/s/pulls" {
@@ -175,6 +192,13 @@ func (h *watchHost) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		from, to := page(len(all))
 		reply(200, append([]any{}, all[from:to]...))
+	case r.Method == http.MethodGet && strings.HasPrefix(rest, "git/matching-refs/"):
+		body, ok := h.refsBody[rest]
+		if !ok {
+			body = "[]"
+		}
+		w.Header().Set("Content-Type", "application/json")
+		io.WriteString(w, body)
 	case r.Method == http.MethodPost && len(parts) == 2 && parts[0] == "statuses":
 		var in map[string]string
 		json.NewDecoder(r.Body).Decode(&in)

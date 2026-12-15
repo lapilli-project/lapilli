@@ -32,6 +32,20 @@
   [pr-backtests.md](docs/pr-backtests.md#the-doorbell-a-webhook-that-wakes-the-watch)
   ([design/hooks.md](docs/design/hooks.md)).
 
+- **The watch backtests GitHub's merge queue** (a repository's `QUEUES`, branch
+  names separated by spaces, none by default): each round asks GitHub, with
+  the watch's own token, for the queue's entries (one GraphQL request) and its
+  `gh-readonly-queue/BRANCH/` refs (one REST request, each answer 1 MiB at
+  most) and runs `github.sh` on its `merge_group` path, as a CI job on that
+  event runs it, for each group waiting for checks: the status goes on the
+  group's head, named as a pull request's into the branch, and no comment is
+  posted. Both commits come from GitHub's API, never from a delivery; the
+  doorbell's `merge_group` is only a wake. A fork's pull request in a group is
+  backtested, and `ONLY_RULES` leaves no group out. The GitHub App's token
+  gains Merge queues (read) only for a watch with `QUEUES`. Read from
+  GitHub's documentation, not run against an account
+  ([design/hooks.md](docs/design/hooks.md), step 4).
+
 - **Alerts still firing, judged or not**: an alert on for `--long-firing`
   or longer (3d by default; 0 for none), on `lapilli verdict` and `lapilli
   serve`, is shown whether its firings are judged or not, a watchdog's (a

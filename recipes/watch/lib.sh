@@ -42,6 +42,22 @@
 #
 # and may define:
 #
+#   list_queue I BRANCH
+#                     where the host has a merge queue an external status
+#                     takes part in (GitHub's): appends to $work/qitems the
+#                     groups of repository I's queue for BRANCH waiting for
+#                     checks, a line of list_jq's kind each (qN for its
+#                     pull request N, the group's head, BRANCH, the default
+#                     branch, draft and fork as -, and the group's ref as
+#                     the source) and to $work/qbases a line each: N, a tab,
+#                     the head, a tab, the base commit. Returns 0, 1 when
+#                     the host couldn't be asked (the last groups are
+#                     kept) or 2 when the repository isn't the one the
+#                     configuration names (its round ends)
+#   drive_queue DIR ASSIGNMENT...
+#                     as drive, for a group: $number is qN, $head and
+#                     $qref the group's head and ref, $qbase its base
+#                     commit, $base its branch, $default the default
 #   page_fix IN OUT   writes page IN of the list, the array of what list_jq
 #                     wrote of it, to OUT with what the list leaves out
 #                     filled in; fails when the host does
@@ -60,7 +76,8 @@
 # listed, and each head it hasn't backtested runs the host's backtest
 # script, unchanged, through lapilli serve's backtest port (LAPILLI_SERVE),
 # with STATUS=true: the status it sets is how a later round knows the head
-# is done. A fork's pull request is never backtested. What a pull request
+# is done. A fork's pull request is never backtested (a merge queue's group, on GitHub, is, when the
+# repository's QUEUES names its branch). What a pull request
 # holds is fetched as git's objects alone, and nothing of it is run but its
 # PromQL, by serve.
 #
@@ -99,7 +116,8 @@
 #   DRAFTS                   false: leave draft pull requests out
 #   ONLY_RULES               true: leave out heads that change no file under
 #                            a repository's PATHS, LOKI_PATHS, EXPECT or
-#                            ALERTMANAGER_CONFIG, and set them no status
+#                            ALERTMANAGER_CONFIG, and set them no status (a
+#                            merge group is run all the same)
 #   ONCE                     true: one round, then exit
 #   HOOKS_URL                the doorbell's wakes (lapilli hooks), http or
 #                            https, a host and a port, no path, query or
@@ -341,11 +359,13 @@ while [ "$i" -lt "$entries" ]; do
   # configuration's order or addresses having changed: then it is removed.
   identity="$(clone_url "$i") $(cat "$e/id") $(cat "$e/key")"
   if [ "$identity" != "$(cat "$e/identity" 2>/dev/null)" ]; then
-    rm -rf "$e/state" "$e/repo.git" "$e"/page* "$e/size" "$e/heads" "$e/last" "$e/fetching" "$e/repacking" "$e/list" "$e/complete" "$e/counts"
+    rm -rf "$e/state" "$e/repo.git" "$e"/page* "$e/size" "$e/heads" "$e/last" "$e/fetching" "$e/repacking" "$e/list" "$e/complete" "$e/counts" "$e/qlist" "$e/qbases" "$e/qok" "$e"/qtimeout.* "$e/qtwo"
     mkdir -p "$e/state"
     printf '%s\n' "$identity" >"$e/identity"
   fi
-  rm -f "$e/woken" "$e/listed"
+  rm -f "$e/woken" "$e/listed" "$e/qlist" "$e/qbases" "$e/qok"
+  # The merge queues to ask, QUEUES: branch names, one line (step 4).
+  printf '%s\n' "$(field "$i" QUEUES)" >"$e/queues"
   # The settings the backtest script reads, a line each.
   : >"$e/env"
   for k in $config_flags $config_strings; do
@@ -403,8 +423,12 @@ header() {
     END { print v }'
 }
 # request METHOD URL [ETAG]: asks the host's API with host_auth's headers,
-# the answer in $out, 16 MiB at most, its headers in $work/headers; code is
-# the HTTP status, big for an answer past the bound, or failed.
+# the answer in $out, 16 MiB at most (req_max, a merge queue's asks 1 MiB),
+# its headers in $work/headers; code is the HTTP status, big for an answer
+# past the bound, or failed. A request body is the file req_body names (a
+# merge queue's GraphQL query), sent as JSON.
+req_max=16777216
+req_body=
 request() {
   : >"$work/headers"
   rm -f "$work/failed"
@@ -417,11 +441,12 @@ request() {
   if { {
     host_auth
     [ -z "${3:-}" ] || printf 'If-None-Match: %s\n' "$3"
-  } | curl -q -sS --max-time 30 --max-filesize 16777216 --proto "$proto" ${noproxy:+--noproxy '*'} -X "$1" -H @- -D "$work/headers" -o - "$2" ||
-    echo "$?" >"$work/failed"; } | capped 16777216 "$out" && [ ! -e "$work/failed" ]; then
+    [ -z "$req_body" ] || printf 'Content-Type: application/json\n'
+  } | curl -q -sS --max-time 30 --max-filesize "$req_max" --proto "$proto" ${noproxy:+--noproxy '*'} -X "$1" -H @- ${req_body:+--data-binary "@$req_body"} -D "$work/headers" -o - "$2" ||
+    echo "$?" >"$work/failed"; } | capped "$req_max" "$out" && [ ! -e "$work/failed" ]; then
     code=$(sed -n 's/^HTTP\/[0-9.]* \([0-9][0-9][0-9]\).*/\1/p' "$work/headers" | tail -n 1)
     code=${code:-failed}
-  elif [ "$(wc -c <"$out")" -gt 16777216 ] || [ "$(cat "$work/failed" 2>/dev/null)" = 63 ]; then
+  elif [ "$(wc -c <"$out")" -gt "$req_max" ] || [ "$(cat "$work/failed" 2>/dev/null)" = 63 ]; then
     # curl's 63: the answer says it is past --max-filesize.
     code=big
   else
@@ -611,6 +636,53 @@ list() {
     printf '%s\n' "$counts" >"$e/counts"
     say "repository $rid: $counts"
   fi
+  queue_round "$1"
+}
+
+# queue_round I: where the host has a merge queue and the repository's
+# QUEUES names a branch (step 4), each branch's groups asked of the host
+# (list_queue) and put in $e/list after the pull requests, as qN, N the pull
+# request the group is of: the same line, the head the group's, the branch
+# its queue's, the source the group's ref. Their bases are in $e/qbases. A
+# list that failed keeps the last groups (and $e/qok, which says the groups
+# of this round are complete, is gone); a repository that is another ends
+# the repository's round.
+queue_round() {
+  e=$work/e$1
+  if command -v list_queue >/dev/null 2>&1 && [ -n "$(tr -d ' \t\n' <"$e/queues" 2>/dev/null)" ]; then
+    : >"$work/qitems"
+    : >"$work/qbases"
+    got=0
+    set -f
+    # shellcheck disable=SC2046 # branch names, checked at the start
+    for b in $(tr ' ' '\n' <"$e/queues" | sort -u); do
+      list_queue "$1" "$b" || got=$?
+      [ "$got" = 0 ] || break
+    done
+    set +f
+    case $got in
+      0)
+        mv -f "$work/qitems" "$e/qlist"
+        mv -f "$work/qbases" "$e/qbases"
+        : >"$e/qok"
+        ;;
+      2) return 1 ;;
+      *)
+        rm -f "$e/qok"
+        failed=1
+        ;;
+    esac
+    [ ! -f "$e/qlist" ] || cat "$e/qlist" >>"$e/list"
+  fi
+  return 0
+}
+# list_complete NUMBER E: whether the list a pull request or a merge group
+# (qN) is of was read whole this round.
+list_complete() {
+  case $1 in
+    q[0-9]*) [ -f "$2/qok" ] ;;
+    *) [ -f "$2/complete" ] ;;
+  esac
 }
 
 # wanted: whether the pull request $number, $base, $draft, $fork is one the
@@ -729,8 +801,9 @@ reconcile() {
     if [ -n "$at" ]; then
       rm -f "$d/absent"
       [ "$at" = "$rh $rb" ] || supersede "$r" "its head or its base moved"
-    elif [ -f "$e/complete" ]; then
-      # A page boundary can hide one for a round: gone twice is closed.
+    elif list_complete "$rn" "$e"; then
+      # A page boundary can hide one for a round: gone twice is closed (or,
+      # of a merge group, ended).
       if [ -e "$d/absent" ]; then
         supersede "$r" "it is no longer open"
       else
@@ -1004,6 +1077,21 @@ start() {
       return 0
     fi
   fi
+  # A merge group (qN, step 4): its ref is the source, its base the host's.
+  group=
+  qbase=
+  qref=
+  case $2 in
+    q[0-9]*)
+      group=1
+      qref=$6
+      qbase=$(awk -F '\t' -v n="${2#q}" -v h="$3" '$1 == n && $2 == h { print $3; exit }' "$e/qbases" 2>/dev/null) || qbase=
+      if ! printf '%s\n' "$qbase" | grep -Eq '^([0-9a-f]{40}|[0-9a-f]{64})$'; then
+        put_state "$f" wait "$tries" "$(($(now) + poll))"
+        return 0
+      fi
+      ;;
+  esac
   got=0
   fetch "$1" "$2" "$3" "$4" "$6" || got=$?
   # Cut short by a stop: the head's state is left as it was.
@@ -1026,7 +1114,9 @@ start() {
   printf '%s\n' "$e/repo.git/objects" >"$d/repo.git/objects/info/alternates"
   git -C "$d/repo.git" update-ref "refs/remotes/origin/$4" "$base_sha"
   git -C "$d/repo.git" update-ref --no-deref HEAD "$3"
-  if [ -n "$only_rules" ] && ! changes_rules "$d/repo.git" "$3" "$base_sha" "$1"; then
+  # A group is run whether its rules changed or not: a CI job on merge_group
+  # has no paths: filter, and the queue waits for the status.
+  if [ -n "$only_rules" ] && [ -z "$group" ] && ! changes_rules "$d/repo.git" "$3" "$base_sha" "$1"; then
     say "repository $rid: pull request $2 at $3 changes no file of the rules: not backtested (ONLY_RULES)"
     put_state "$f" done "$tries" 0
     rm -rf "$d"
@@ -1067,11 +1157,19 @@ start() {
     while IFS= read -r kv; do
       set -- "$@" "$kv"
     done <"$e/env"
-    drive "$d" "$@" "REPO=$d/repo.git" "LAPILLI_SERVE=$LAPILLI_SERVE" "LAPILLI_SERVE_TOKEN_FILE=$LAPILLI_SERVE_TOKEN_FILE" "STATUS=true"
+    if [ -n "$group" ]; then
+      drive_queue "$d" "$@" "REPO=$d/repo.git" "LAPILLI_SERVE=$LAPILLI_SERVE" "LAPILLI_SERVE_TOKEN_FILE=$LAPILLI_SERVE_TOKEN_FILE" "STATUS=true"
+    else
+      drive "$d" "$@" "REPO=$d/repo.git" "LAPILLI_SERVE=$LAPILLI_SERVE" "LAPILLI_SERVE_TOKEN_FILE=$LAPILLI_SERVE_TOKEN_FILE" "STATUS=true"
+    fi
   ) >"$d/log" 2>&1 &
   printf '%s\n' "$!" >"$d/pid"
   running="$running $next"
-  say "repository $rid: pull request $2 at $3: backtesting"
+  if [ -n "$group" ]; then
+    say "repository $rid: merge group $2 at $3: backtesting"
+  else
+    say "repository $rid: pull request $2 at $3: backtesting"
+  fi
 }
 # exec_script ASSIGNMENT...: the backtest script, with those variables
 # alone, and --since, --tz and --rules-select as the repository gives them.
