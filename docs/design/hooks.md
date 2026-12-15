@@ -1495,7 +1495,8 @@ own), each read within 5 seconds of its taking its place, then one
 HMAC-SHA256. That is what anyone who reaches the port can make it do:
 hold the four places for 5 seconds at a time, again and again, so that a
 true delivery is dropped as `busy` (202, its pull request waiting for the
-next round). It was 503 for a trickled body of 20 seconds, which a host
+next round; a body cut by the deadline is a dropped delivery too, 202 and
+`busy`, not 400). It was 503 for a trickled body of 20 seconds, which a host
 counts as a failure. It is the reason the header token is advised where a
 host has one. It can't be bounded by the sender's address: behind an
 Ingress every request comes from the controller, and `X-Forwarded-For` is
@@ -1553,8 +1554,9 @@ any id of the charset; nothing else of a payload is kept or said.
 **Answers**: 401 with no word of which check failed; 202 for every delivery
 verified, and for one dropped past the body's size (`too_large`) or the
 reads at once (`busy`), except Azure DevOps', 503 with `Retry-After: 1` for
-those two; 415 for a body that isn't JSON; 403 with an `Origin`. Chat: 503
-past its own reads at once, 413 past 64 KiB.
+those two, and for a body cut by the read deadline; 415 for a body that
+isn't JSON; 403 with an `Origin`. Chat: the busy answer, 200, past its own
+reads at once, 413 past 64 KiB.
 
 **The biggest risk**: a port on the internet that reads up to a mebibyte
 before it knows who sent it (four at once, 5 seconds each), with a parser of JSON behind
@@ -1582,7 +1584,16 @@ change:
 - the base must be an ancestor of the head (`lib.sh`'s `ci_queue` check),
   or the run is refused, its status a failure;
 - one ref of N and one `AWAITING_CHECKS` entry of N, or nothing is run;
-- a group made again, or ended, supersedes its run.
+- a group made again, or ended, supersedes its run;
+- the run is given `FAIL_ON_ERROR=true` whatever the entry says, and a
+  repository with `QUEUES` and `FAIL_ON_ERROR` false is refused when the
+  file is read: a backtest that failed without failing the job would give
+  the head a success, which the queue merges on (a pull request's is looked
+  at again, a group's isn't);
+- the groups are first in the list the watch starts runs from, before every
+  pull request, and a pull request whose head is a listed group's head is
+  left out, so that its run can't take the group's status name (second
+  review, below).
 
 If GitHub's `baseCommit` isn't the event's `base_sha` (to confirm), a group
 is judged from another ancestor than a CI job's would be: of more pull
@@ -1865,7 +1876,7 @@ wall clock: the clock given, counts, never a sleep's length.
 - A body past 1 MiB: 202, counted `too_large` (Azure DevOps': 503). A fifth
   delivery at once, the four held by readers that block until the test lets
   them go: 202 counted `busy` (Azure DevOps': 503); a fifth chat request:
-  503, counted in its own metric; chat and deliveries don't share places;
+  200 with the busy answer, counted in its own metric; chat and deliveries don't share places;
   four trickled bodies end by their read deadline, whose places are then
   free (counted, not timed). An
   `Origin`: 403. Another method or path: 405, 404. A form-encoded body: 415.
@@ -2358,7 +2369,8 @@ An attacker's review of steps 1 and 2 changed these:
 - A gate's description saying a rule couldn't be replayed, a scenario
   couldn't be run or an incident can't be told caught or missed is read as a
   run that judged nothing (`status-words.sh`), and run again.
-- `FAIL_ON_ERROR` is true for the watch unless a repository says false: the
+- `FAIL_ON_ERROR` is true for the watch unless a repository says false (not
+  with `QUEUES`, second review, below): the
   repositories share one entry of serve's port, and without it one that
   used the entry up would leave the others' statuses passing unjudged.
 - The clone keeps each target branch under a ref named by its hash, so that
@@ -2403,7 +2415,7 @@ the chat, lanes G and W) changed these:
   trickled Slack bodies refused a GitLab delivery whose header token was
   right. GitHub doesn't redeliver and GitLab disables a webhook after four
   failures in a row. Now: chat has four places of its own (a fifth chat
-  request is 503, counted in `lapilli_hooks_chat_busy_total{tool}`, not in
+  request is answered 200 with the busy answer, counted in `lapilli_hooks_chat_busy_total{tool}`, not in
   the deliveries' `busy`); a body's read has a deadline of its own, 5
   seconds, set when it takes a place (`http.NewResponseController`), so a
   place is held briefly; and a delivery that finds no place is dropped,
@@ -2418,8 +2430,9 @@ the chat, lanes G and W) changed these:
   before passing it on (ingress-nginx does by default; Traefik needs its
   Buffering middleware, an Envoy-based controller Envoy's buffer filter),
   and what keeps an Ingress from refusing a large body itself (ingress-nginx's
-  `proxy-body-size` is `1m` by default, 413) is a limit of a few MiB (4 MiB
-  in the docs). Read from the controllers' documentation, not run; the docs
+  `proxy-body-size` is `1m` by default, 413) is a limit above what a host
+  may send (32 MiB in the docs, from the second review: 4 MiB was too
+  small). Read from the controllers' documentation, not run; the docs
   and the chart's `values.yaml` say so, with the pages.
 - **A fork's author could get a GitLab webhook switched off by 413.** A
   merge request description near 1 MB, edited three times, makes `update`
@@ -2448,11 +2461,84 @@ the chat, lanes G and W) changed these:
   the 32-byte floor. Mattermost's floor is 26; the other secrets keep 32.
 - **A chat request refused for want of a place** was counted as
   `lapilli_hooks_deliveries_total{result="busy"}`; chat has its own metric.
+  (Answered 200 with the busy answer since the second review, below.)
 - **A rule link could lose its last character.** Markdown autolinking drops a
   trailing `.`, `:` or `_` from a bare link (Mattermost, likely Teams). The
   links are written in each tool's explicit form: Slack `<URL|text>`,
   Mattermost and Teams `[text](URL)`, the URL's `(`, `)`, `<`, `>`, `|` and
   space written as percent escapes, the text fixed.
+
+### And a second review, of step 4 and the fixes (2026-12-15)
+
+A second attacker's review, of step 4 (GitHub's merge queue in the watch)
+and of the first review's fixes, changed these:
+
+- **A group could be merged without a backtest.** `FAIL_ON_ERROR` defaults
+  to true for the watch, and a repository could set it false; with `QUEUES`
+  a backtest that failed (serve answering 500, the shared entry used up
+  until `SERVE_WAIT`, PromQL past the port's bounds) then gave the group's
+  head success, "the backtest failed, which fails no job without
+  `FAIL_ON_ERROR`", and the queue merges on the first success. (A pull
+  request is looked at again until a run judges; a group isn't.) `QUEUES`
+  together with `FAIL_ON_ERROR` false is now refused when the file is read,
+  and `drive_queue` gives a group's run `FAIL_ON_ERROR=true` after the
+  entry's own settings, whatever the entry says.
+- **Groups waited behind every pull request.** `list` appended the groups
+  after the pull requests and `fill` starts the first runnable line:
+  pushes to `PARALLEL` (3 at most) or more pull requests each round kept
+  every group from starting before the queue's timeout, and a group
+  waiting behind runs on serve's shared budget failed after `SERVE_WAIT`
+  and was dequeued. The groups are first in the list `fill` reads. (Across
+  repositories the order is still `fill`'s turn, a repository at a time.)
+- **The Ingress size the docs advised re-opened the first review's size
+  finding.** 4 MiB isn't what a host may send: a GitLab merge request
+  description of about 1 MiB of line breaks is 2 bytes each in JSON, three
+  copies in an update, about 6 MiB (more where GitLab escapes `<` as
+  `\u003c`), so ingress-nginx answered 413 itself, which counts toward
+  GitLab switching the hook off, four edits. Read from documentation, now:
+  GitHub caps a payload at 25 MB
+  (<https://docs.github.com/en/webhooks/webhook-events-and-payloads>),
+  GitLab's maximum webhook payload size is 25 MB and a description is at
+  most about 1 million characters / 1 MB
+  (<https://docs.gitlab.com/administration/instance_limits/>). The docs and
+  the chart recommend `proxy-body-size: 32m`, above both: the doorbell is
+  to drop what it won't read, and nginx buffers a body that large to disk,
+  which is what holds a slow sender. Not run against a real Ingress.
+- **A float in GitHub's answer ended the watch.** `checkResponseTimeout`
+  written `120.0` or `1.2e2` (jq keeps a number as written) reached
+  `$((mins * 60))`, a fatal error in `sh` and `dash`, and the whole watch
+  exited. The databaseId and the pull request's number had the same gap but
+  failed closed. Each number is now taken from `jq` as an integer written in
+  digits (`floor | tostring`, after the range check) and checked to its form
+  in the shell before any arithmetic.
+- **A pull request could be pointed at a group's head.** A pull request's
+  run and a group's share one status name, and `look` takes any status of
+  the watch's own on a commit: someone who may push could point a branch at
+  a group's head and open a pull request, which was backtested first
+  against main's merge-base (a wider comparison, which can hide what the
+  head removes of the group ahead), its success racing the group's own onto
+  the head. A pull request whose head is a listed group's head is now left
+  out, counted and logged by number only. The group is left alone, never
+  the pull request's twin: leaving the group out would let a pusher stall
+  the queue.
+- **Refs past the first page were silently missed.** If a pusher can create
+  refs under `gh-readonly-queue/` (unconfirmed; nothing assumes it) the
+  list could run to a second page, which the code never read. An answer
+  whose `Link` header has `rel="next"` is a failed ask, so a page beyond is
+  never silently missed; the 1,000 refs and 1 MiB bounds stay. A real
+  account must confirm whether GitHub refuses a push under
+  `gh-readonly-queue/`, whether `matching-refs` pages, and what
+  `MergeQueueEntry.headCommit` is (docs/limits.md); once its meaning is
+  confirmed the watch should require it to equal the ref's sha.
+- **A body cut by the read deadline was a 400.** It was answered 400 and
+  counted `refused`, which GitLab counts toward switching the hook off, and
+  anyone who reaches the port could cut four bodies. It is answered as a
+  dropped delivery, 202 (Azure DevOps' 503 with `Retry-After: 1`), and
+  counted `busy`.
+- **A chat request without a place was an error to the asker.** Slack,
+  Mattermost and Teams show a 503 as an error. It is answered 200 with
+  `hooks.Busy()`'s fixed answer in the tool's own form, a line the asker
+  reads, and counted in `lapilli_hooks_chat_busy_total` as before.
 
 ## Questions for the maintainer
 

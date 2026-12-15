@@ -211,19 +211,21 @@ gql_query='query($owner: String!, $name: String!, $branch: String!) {
 queue_jq='def oid: type == "string" and test("\\A([0-9a-f]{40}|[0-9a-f]{64})\\z");
   def branch: type == "string" and length <= 200 and test("\\A[A-Za-z0-9._/][A-Za-z0-9._/-]*\\z") and (test("\\.\\.|//|/\\z") | not);
   def num: type == "number" and . == floor and . >= 1 and . <= 2147483647;
+  def digits: floor | tostring;
+  def rid: type == "number" and . == floor and . >= 1 and . <= 9007199254740991;
   if (.errors // null) != null then "errors"
   elif (.data | type) != "object" or (.data.repository | type) != "object" then "shape"
   else .data.repository as $r
-    | "id\t\(if ($r.databaseId | type) == "number" and $r.databaseId == ($r.databaseId | floor) then ($r.databaseId | tostring) else "-" end)",
+    | "id\t\(if ($r.databaseId | rid) then ($r.databaseId | digits) else "-" end)",
       "default\t\(if ($r.defaultBranchRef | type) == "object" and ($r.defaultBranchRef.name | branch) then $r.defaultBranchRef.name else "-" end)",
       (if $r.mergeQueue == null then "none"
        elif ($r.mergeQueue | type) != "object" or ($r.mergeQueue.entries | type) != "object" or ($r.mergeQueue.entries.nodes | type) != "array" then "shape"
        else "queue",
-         "timeout\t\(if ($r.mergeQueue.configuration | type) == "object" and ($r.mergeQueue.configuration.checkResponseTimeout | num) then $r.mergeQueue.configuration.checkResponseTimeout else 0 end)",
+         "timeout\t\(if ($r.mergeQueue.configuration | type) == "object" and ($r.mergeQueue.configuration.checkResponseTimeout | num) then ($r.mergeQueue.configuration.checkResponseTimeout | digits) else 0 end)",
          ($r.mergeQueue.entries.nodes[]
           | if type == "object" and .state == "AWAITING_CHECKS" and (.baseCommit | type) == "object" and (.baseCommit.oid | oid)
                and (.pullRequest | type) == "object" and (.pullRequest.number | num)
-            then "entry\t\(.pullRequest.number)\t\(.baseCommit.oid)"
+            then "entry\t\(.pullRequest.number | digits)\t\(.baseCommit.oid)"
             elif type == "object" and (.state | type) == "string" and (.state | test("\\A(QUEUED|LOCKED|MERGEABLE|UNMERGEABLE)\\z")) then "waits"
             else "bad" end)
        end)
@@ -282,6 +284,12 @@ list_queue() {
   # The queue's wait for a check, in minutes, against what a group needs here
   # (the time to see it, and a run's wait for serve): said when it changes.
   mins=$(awk -F '\t' '$1 == "timeout" { print $2 }' "$work/gql.items")
+  case $mins in
+    '' | *[!0-9]*)
+      say "repository $rid: GitHub's answer for the merge queue of $2 isn't as its reference has it"
+      return 1
+      ;;
+  esac
   tf=$e/qtimeout.$(printf '%s' "$2" | git hash-object --stdin)
   if [ "$mins" != "$(cat "$tf" 2>/dev/null)" ]; then
     printf '%s\n' "$mins" >"$tf"
@@ -300,6 +308,15 @@ list_queue() {
     2??) ;;
     big) say "repository $rid: GitHub's refs of the merge queue of $2 are past 1 MiB: not read"; return 1 ;;
     *) say "repository $rid: GitHub didn't list the refs of the merge queue of $2 ($code)"; return 1 ;;
+  esac
+  # Only the first answer is read: one with a page after it is a failed ask,
+  # so that a ref past it is never silently missed (nothing here assumes who
+  # can create a ref under gh-readonly-queue/).
+  case $(header link) in
+    *'rel="next"'*)
+      say "repository $rid: GitHub's refs of the merge queue of $2 have a page after the first: not read"
+      return 1
+      ;;
   esac
   if ! jq -r --arg p "$prefix" "$refs_jq" "$out" >"$work/refs.items" 2>/dev/null; then
     say "repository $rid: GitHub's refs of the merge queue of $2 aren't as its reference has them"
@@ -335,14 +352,15 @@ list_queue() {
 # drive_queue DIR ASSIGNMENT...: github.sh as a CI job on merge_group runs
 # it, from an event file written from the checked values alone: the group's
 # head, its base and its ref, the branch it goes into, never what a pull
-# request wrote.
+# request wrote. FAIL_ON_ERROR is true last, whatever the entry says: a
+# group's success is what the queue merges on.
 drive_queue() {
   dir=$1
   shift
   jq -n --arg head "$head" --arg base "$qbase" --arg ref "$qref" --arg branch "$base" --arg def "$default" \
     '{merge_group: {head_sha: $head, base_sha: $base, head_ref: $ref, base_ref: ("refs/heads/" + $branch)}, repository: {default_branch: $def}}' >"$dir/event.json"
   exec_script "$@" "GITHUB_EVENT_NAME=merge_group" "GITHUB_EVENT_PATH=$dir/event.json" "GITHUB_REF=$qref" "GITHUB_SHA=$head" "PR=${number#q}" \
-    "GITHUB_REPO=$name" "GITHUB_API=$api" "GITHUB_TOKEN_FILE=$token_file" "GITHUB_LOGIN=$GITHUB_LOGIN"
+    "GITHUB_REPO=$name" "GITHUB_API=$api" "GITHUB_TOKEN_FILE=$token_file" "GITHUB_LOGIN=$GITHUB_LOGIN" "FAIL_ON_ERROR=true"
 }
 
 # shellcheck source=lib.sh

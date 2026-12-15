@@ -611,6 +611,11 @@ token, never what a webhook delivery says: a delivery only wakes the round.
 The same checks hold (the head must be what the ref names, the base an
 ancestor of it, or the status is a failure), `ONLY_RULES` leaves no group out,
 and a fork's pull request in a group is backtested, as it is in the CI job.
+Groups are started before pull requests, so that a busy round of pull
+requests can't hold a group back until the queue removes it; a pull request
+whose head is a listed group's head is left out (logged by number): the
+group's run is the one. A refs answer with a page after the first (a `Link`
+header with `rel="next"`) is a failed ask, never a page silently missed.
 The queue's "Status check timeout" should be longer than `POLL` and
 `SERVE_WAIT` together; the watch says in its log when it isn't. Don't run the
 CI job on `merge_group` for a branch whose queue the watch backtests: they
@@ -897,7 +902,8 @@ long-lived secret, rotated by whoever made it.
 
 Where you require the watch's status, note that `FAIL_ON_ERROR` is `true`
 for the watch unless a repository says `false`, so that a backtest that
-failed doesn't pass it.
+failed doesn't pass it. A repository with `QUEUES` can't say `false`: the
+queue merges on a group's first success, so the watch refuses the file.
 
 One watch is one asker of serve's port: its repositories share the 3
 backtests of an entry that may wait and its `hourly` (30).
@@ -973,14 +979,27 @@ controller of any of them was run for this):
   A controller built on Envoy (Contour, Envoy Gateway, Istio) needs Envoy's
   buffer filter, which "wait[s] for a fully buffered complete request"
   (<https://www.envoyproxy.io/docs/envoy/latest/configuration/http/http_filters/buffer_filter>).
-- **Let a body of a few MiB through**, so that the doorbell, which answers
-  one past 1 MiB with 202 and drops it (a host counts a refusal toward
-  switching the webhook off), answers it and not the Ingress. ingress-nginx's
-  `proxy-body-size` is `1m` by default and answers 413 itself past it: set
-  `nginx.ingress.kubernetes.io/proxy-body-size: 4m` in `ingress.annotations`
-  (<https://kubernetes.github.io/ingress-nginx/user-guide/nginx-configuration/annotations/>).
-  Traefik's Buffering middleware has `maxRequestBodyBytes` (0, unlimited, by
-  default; past it, 413): 4194304. Envoy's buffer filter has
+- **Let through a body of the most a host may send**, so that the doorbell,
+  which answers one past 1 MiB with 202 and drops it (a host counts a
+  refusal toward switching the webhook off), answers it and not the Ingress.
+  From the documentation, not a real account's: GitHub's webhook payloads
+  are "capped at 25 MB"
+  (<https://docs.github.com/en/webhooks/webhook-events-and-payloads>), and
+  GitLab's "maximum webhook payload size is 25 MB", a merge request
+  description at most "~1 million characters / ~1 MB"
+  (<https://docs.gitlab.com/administration/instance_limits/>). A
+  description of about 1 MiB of line breaks is 2 bytes each in JSON, three
+  copies in an update (`object_attributes` and, twice, `changes`), about
+  6 MiB, more if GitLab escapes `<` as `\u003c`: a limit of 4 MiB would
+  have the Ingress answer 413 for it. ingress-nginx's `proxy-body-size` is
+  `1m` by default and answers 413 itself past it: set
+  `nginx.ingress.kubernetes.io/proxy-body-size: 32m` in `ingress.annotations`
+  (<https://kubernetes.github.io/ingress-nginx/user-guide/nginx-configuration/annotations/>);
+  nginx buffers a body larger than its buffer to a file on disk, which is
+  what keeps a slow sender off the doorbell's places, and why the limit
+  shouldn't be larger than a host sends. Traefik's Buffering middleware has
+  `maxRequestBodyBytes` (0, unlimited, by default; past it, 413): 33554432.
+  Envoy's buffer filter has
   `max_request_bytes`, required (past it, 413)
   (<https://www.envoyproxy.io/docs/envoy/latest/api-v3/extensions/filters/http/buffer/v3/buffer.proto>).
 
@@ -1015,7 +1034,9 @@ A delivery that finds all 4 places taken (`busy`), or whose body is past
 answered 202 too, where GitLab would count a refusal toward disabling the
 webhook after four in a row and GitHub doesn't redeliver: the `POLL` round
 finds the pull request. Azure DevOps alone is answered 503 with
-`Retry-After: 1` for these two, which it retries and counts as transient.
+`Retry-After: 1` for these two, and for a body cut by the 5-second read
+deadline (which GitLab would count as a failure if it were a 400), which it
+retries and counts as transient.
 The log says a delivery's id as `delivery_header`, the sender's claim, where
 no proof covers it (GitLab's signing token covers `webhook-id`, logged as
 `delivery`).
@@ -1066,7 +1087,8 @@ one a second for each chat user (a user's id is kept as it is, or as a short
 hash of it where it is longer than 64 characters or outside `[0-9A-Za-z_.:@-]`,
 as Teams' are), past which a fixed "busy" answer is given. Chat has 4 places of
 its own for bodies, apart from the deliveries': a fifth request at once is
-answered 503 and counted in `lapilli_hooks_chat_busy_total`. A rule's link is
+answered 200 with the fixed "busy" answer in the tool's own form (a 503 the
+tool would show as an error) and counted in `lapilli_hooks_chat_busy_total`. A rule's link is
 written in the tool's explicit link form (Slack `<URL|text>`, Mattermost and
 Teams a Markdown link with the text in square brackets and the URL in parentheses), so that a trailing `.` or `:` of what was typed is not
 taken from it.

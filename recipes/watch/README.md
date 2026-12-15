@@ -148,7 +148,11 @@ number run neither), the watch fetches the group by its ref and runs
 commit, the base the entry's `baseCommit`, and the status goes on the head,
 named as a pull request's, with no comment. A wake by a `merge_group` delivery
 lists the repository (and its queue) at once. A fork's pull request in a group
-is backtested, and `ONLY_RULES` leaves no group out. In the log a group is
+is backtested, and `ONLY_RULES` leaves no group out. Groups are started
+before pull requests; a pull request whose head is a listed group's head is
+left out (logged by number); a refs answer with a page after the first
+(`Link` with `rel="next"`) is a failed ask. `QUEUES` is refused together
+with `FAIL_ON_ERROR: false`. In the log a group is
 `qN`, N its pull request's number: `[ID#q7]`. The queue's "Status check
 timeout" should be longer than `POLL` and `SERVE_WAIT` together: the watch says
 when it isn't. See
@@ -263,7 +267,11 @@ again `RETRIES` times. So where you require the status, a change nothing
 judged doesn't pass it. One entry of serve's port is shared by the watch's
 repositories (30 backtests an hour): someone who can push to one of them can
 use it up, and the others' backtests fail until the hour passes. With
-`FAIL_ON_ERROR: false` they would be a success instead.
+`FAIL_ON_ERROR: false` they would be a success instead. A repository with
+`QUEUES` (GitHub's merge queue) can't say `false`: the queue merges on the
+first success a group's head gets, so a group whose backtest failed would
+be merged unjudged; the watch refuses such a file when it reads it, and
+gives a group's run `FAIL_ON_ERROR=true` whatever the file says.
 
 ## A head pushed back
 

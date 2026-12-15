@@ -399,6 +399,17 @@
   `databaseId`; whether an entry's `baseCommit` is the event's `base_sha`,
   of a group behind another too, and what `headCommit` is; and that the
   `gh-readonly-queue/BRANCH/pr-N-SHA` refs are listed by `matching-refs`.
+  The second review's also: whether GitHub refuses a push to a branch under
+  `gh-readonly-queue/` (the watch assumes nothing: it reads the first answer
+  of `matching-refs` only, and an answer with a `Link` header whose
+  `rel="next"` is a failed ask, so a page beyond is never silently missed);
+  whether `matching-refs` pages at all; and what `MergeQueueEntry.headCommit`
+  is. Once its meaning is confirmed the watch should require it to equal the
+  ref's sha. A pull request whose head is a listed group's head is left out
+  of the watch's pull requests (counted, logged by number), never the group:
+  leaving the group out would let a pusher stall the queue. The Ingress's
+  `proxy-body-size` advice (32m, above the 25 MB GitHub and GitLab document)
+  is from their documentation and not run against a real Ingress.
   The watch judges a group's head against the entry's `baseCommit`: if GitHub
   means another base, the change judged is more or fewer pull requests than
   a CI job's, never another history, and with "Only merge non-failing pull
