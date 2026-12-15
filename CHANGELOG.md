@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+## [0.76.3] - 2026-12-15
+
+A webhook that wakes the watch: `lapilli hooks`, beside it, checks a code
+host's webhook and has the watch look at that repository again within
+seconds, not at its next round. The watch backtests GitHub's merge queue
+too. And a chat command on Slack, Mattermost and Teams, off unless asked
+for, that wakes the watch for a pull request or answers with a rule's page.
+
+Nothing to do before upgrading: no schema change (the ledger stays at 036),
+and the doorbell, the chat command and the merge queue are off until a
+chart value or a repository's `QUEUES` turns them on.
+
 ### Added
 
 - **`lapilli hooks`, the doorbell of the watch**
