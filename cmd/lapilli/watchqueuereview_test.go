@@ -97,7 +97,9 @@ func TestWatchPullRequestAtAGroupsHeadIsLeftOut(t *testing.T) {
 	g := newGroupWatch(t)
 	w := g.watchSetup
 	w.git.publish(w.repo, "o/r.git", g.head+":refs/pull/9/head")
-	w.host.set(func() { w.host.pulls = []watchPull{{number: 9, head: g.head, base: "main", headRepo: watchRepoID, baseID: watchRepoID}} })
+	w.host.set(func() {
+		w.host.pulls = []watchPull{{number: 9, head: g.head, base: "main", headRepo: watchRepoID, baseID: watchRepoID}}
+	})
 	out := w.run()
 	got := w.lastStatuses()
 	if len(got) != 2 || got[0].sha != g.head || got[1].state != "success" || strings.Contains(out, "pull request 9 at") ||

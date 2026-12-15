@@ -46,7 +46,9 @@ func gqlAnswer(id any, def string, timeout int, entries ...queueEntry) string {
 }
 
 // refsPath is where the stand-in keeps the refs of branch's queue.
-func refsPath(branch string) string { return "git/matching-refs/heads/gh-readonly-queue/" + branch + "/" }
+func refsPath(branch string) string {
+	return "git/matching-refs/heads/gh-readonly-queue/" + branch + "/"
+}
 
 // rawRef is a ref of GitHub's list: its name, the type of its object, its sha.
 func rawRef(ref, typ, sha string) string {
@@ -217,7 +219,9 @@ func TestWatchMergeGroupWithoutQueuesAndFork(t *testing.T) {
 	// A fork's pull request 7 is in the group.
 	g = newGroupWatch(t)
 	w = g.watchSetup
-	w.host.set(func() { w.host.pulls = []watchPull{{number: 7, head: g.head, base: "main", headRepo: 999, baseID: watchRepoID}} })
+	w.host.set(func() {
+		w.host.pulls = []watchPull{{number: 7, head: g.head, base: "main", headRepo: 999, baseID: watchRepoID}}
+	})
 	out = w.run("ONLY_RULES=true")
 	if got := w.lastStatuses(); len(got) != 2 || got[1].state != "success" || got[1].sha != g.head {
 		t.Errorf("a fork's pull request in a group: %v\n%s", got, out)
@@ -271,14 +275,20 @@ func TestWatchMergeGroupRefused(t *testing.T) {
 		refs func(g *groupWatch) string
 		says string
 	}{
-		{"two refs of one N", func(g *groupWatch) string { return gqlAnswer(1234, "main", 120, queueEntry{"AWAITING_CHECKS", g.main, 7}) },
+		{"two refs of one N", func(g *groupWatch) string {
+			return gqlAnswer(1234, "main", 120, queueEntry{"AWAITING_CHECKS", g.main, 7})
+		},
 			func(g *groupWatch) string { return refsAnswer([2]string{g.ref, g.head}, [2]string{otherRef, g.head}) },
 			"two refs of the merge queue of main name one pull request (7 )"},
 		{"a ref with no entry waiting for checks", func(g *groupWatch) string { return gqlAnswer(1234, "main", 120, queueEntry{"QUEUED", g.main, 7}) },
 			func(g *groupWatch) string { return refsAnswer([2]string{g.ref, g.head}) }, ""},
-		{"an entry with no ref", func(g *groupWatch) string { return gqlAnswer(1234, "main", 120, queueEntry{"AWAITING_CHECKS", g.main, 7}) },
+		{"an entry with no ref", func(g *groupWatch) string {
+			return gqlAnswer(1234, "main", 120, queueEntry{"AWAITING_CHECKS", g.main, 7})
+		},
 			func(g *groupWatch) string { return refsAnswer() }, ""},
-		{"a ref of another N", func(g *groupWatch) string { return gqlAnswer(1234, "main", 120, queueEntry{"AWAITING_CHECKS", g.main, 8}) },
+		{"a ref of another N", func(g *groupWatch) string {
+			return gqlAnswer(1234, "main", 120, queueEntry{"AWAITING_CHECKS", g.main, 8})
+		},
 			func(g *groupWatch) string { return refsAnswer([2]string{g.ref, g.head}) }, ""},
 		{"two entries of one N", func(g *groupWatch) string {
 			return gqlAnswer(1234, "main", 120, queueEntry{"AWAITING_CHECKS", g.main, 7}, queueEntry{"AWAITING_CHECKS", g.main, 7})
@@ -329,7 +339,9 @@ func TestWatchMergeGroupAnswersAreNotTrusted(t *testing.T) {
 		{"a ref with a leading zero", func(g *groupWatch) string { return good(g) }, func(g *groupWatch) string { return goodRef(g, rawRef(prefix+"pr-08-"+sha, "commit", sha)) }, func(*groupWatch) string { return "pr-08" }},
 		{"a ref with no sha", func(g *groupWatch) string { return good(g) }, func(g *groupWatch) string { return goodRef(g, rawRef(prefix+"pr-8-", "commit", sha)) }, func(*groupWatch) string { return "pr-8-" }},
 		{"a ref with dots", func(g *groupWatch) string { return good(g) }, func(g *groupWatch) string { return goodRef(g, rawRef(prefix+"../pr-8-"+sha, "commit", sha)) }, func(*groupWatch) string { return "../pr-8" }},
-		{"a ref of another branch's queue", func(g *groupWatch) string { return good(g) }, func(g *groupWatch) string { return goodRef(g, rawRef("refs/heads/gh-readonly-queue/main-2/pr-8-"+sha, "commit", sha)) }, func(*groupWatch) string { return "main-2" }},
+		{"a ref of another branch's queue", func(g *groupWatch) string { return good(g) }, func(g *groupWatch) string {
+			return goodRef(g, rawRef("refs/heads/gh-readonly-queue/main-2/pr-8-"+sha, "commit", sha))
+		}, func(*groupWatch) string { return "main-2" }},
 		{"a ref under a sub-branch", func(g *groupWatch) string { return good(g) }, func(g *groupWatch) string { return goodRef(g, rawRef(prefix+"x/pr-8-"+sha, "commit", sha)) }, func(*groupWatch) string { return "x/pr-8" }},
 		{"an object sha of 39 characters", func(g *groupWatch) string { return good(g) }, func(g *groupWatch) string { return goodRef(g, rawRef(prefix+"pr-8-"+sha, "commit", sha[:39])) }, func(*groupWatch) string { return sha[:39] }},
 		{"an object that is a tag", func(g *groupWatch) string { return good(g) }, func(g *groupWatch) string { return goodRef(g, rawRef(prefix+"pr-8-"+sha, "tag", sha)) }, func(*groupWatch) string { return "pr-8-" }},
@@ -369,7 +381,9 @@ func TestWatchMergeGroupAnswersAreNotTrusted(t *testing.T) {
 			parallel(t)
 			g := newGroupWatch(t)
 			// A pull request, which the repository's round would run.
-			g.host.set(func() { g.host.pulls = []watchPull{{number: 7, head: g.head, base: "main", headRepo: watchRepoID, baseID: watchRepoID}} })
+			g.host.set(func() {
+				g.host.pulls = []watchPull{{number: 7, head: g.head, base: "main", headRepo: watchRepoID, baseID: watchRepoID}}
+			})
 			g.setQueue(c.gql, refsAnswer([2]string{g.ref, g.head}))
 			_, wait := g.start("github.sh")
 			out, err := wait()

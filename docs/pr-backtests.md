@@ -970,38 +970,37 @@ controller of any of them was run for this):
 
 - **Buffer a request's body before passing it on**, so that a slow sender
   holds the Ingress's connection and not a place of the doorbell's.
-  ingress-nginx does by default (`proxy-request-buffering` is `on`:
-  <https://kubernetes.github.io/ingress-nginx/user-guide/nginx-configuration/configmap/>).
+  ingress-nginx does by default (`proxy-request-buffering` is `on`, its
+  [ConfigMap's options](https://kubernetes.github.io/ingress-nginx/user-guide/nginx-configuration/configmap/)).
   Traefik needs its Buffering middleware, which "reads the entire request
   into memory (possibly buffering large requests into disk)" before it
-  forwards it
-  (<https://doc.traefik.io/traefik/reference/routing-configuration/http/middlewares/buffering/>).
+  forwards it ([Traefik's Buffering middleware](https://doc.traefik.io/traefik/reference/routing-configuration/http/middlewares/buffering/)).
   A controller built on Envoy (Contour, Envoy Gateway, Istio) needs Envoy's
   buffer filter, which "wait[s] for a fully buffered complete request"
-  (<https://www.envoyproxy.io/docs/envoy/latest/configuration/http/http_filters/buffer_filter>).
+  ([Envoy's buffer filter](https://www.envoyproxy.io/docs/envoy/latest/configuration/http/http_filters/buffer_filter)).
 - **Let through a body of the most a host may send**, so that the doorbell,
   which answers one past 1 MiB with 202 and drops it (a host counts a
   refusal toward switching the webhook off), answers it and not the Ingress.
   From the documentation, not a real account's: GitHub's webhook payloads
   are "capped at 25 MB"
-  (<https://docs.github.com/en/webhooks/webhook-events-and-payloads>), and
+  ([GitHub's webhook events and payloads](https://docs.github.com/en/webhooks/webhook-events-and-payloads)), and
   GitLab's "maximum webhook payload size is 25 MB", a merge request
   description at most "~1 million characters / ~1 MB"
-  (<https://docs.gitlab.com/administration/instance_limits/>). A
+  ([GitLab's instance limits](https://docs.gitlab.com/administration/instance_limits/)). A
   description of about 1 MiB of line breaks is 2 bytes each in JSON, three
   copies in an update (`object_attributes` and, twice, `changes`), about
   6 MiB, more if GitLab escapes `<` as `\u003c`: a limit of 4 MiB would
   have the Ingress answer 413 for it. ingress-nginx's `proxy-body-size` is
   `1m` by default and answers 413 itself past it: set
   `nginx.ingress.kubernetes.io/proxy-body-size: 32m` in `ingress.annotations`
-  (<https://kubernetes.github.io/ingress-nginx/user-guide/nginx-configuration/annotations/>);
+  ([ingress-nginx's annotations](https://kubernetes.github.io/ingress-nginx/user-guide/nginx-configuration/annotations/));
   nginx buffers a body larger than its buffer to a file on disk, which is
   what keeps a slow sender off the doorbell's places, and why the limit
   shouldn't be larger than a host sends. Traefik's Buffering middleware has
   `maxRequestBodyBytes` (0, unlimited, by default; past it, 413): 33554432.
   Envoy's buffer filter has
   `max_request_bytes`, required (past it, 413)
-  (<https://www.envoyproxy.io/docs/envoy/latest/api-v3/extensions/filters/http/buffer/v3/buffer.proto>).
+  ([the filter's configuration](https://www.envoyproxy.io/docs/envoy/latest/api-v3/extensions/filters/http/buffer/v3/buffer.proto)).
 
 The doorbell keeps no limit by the sender's address: behind an Ingress every
 request comes from the controller, and `X-Forwarded-For` is the sender's to
