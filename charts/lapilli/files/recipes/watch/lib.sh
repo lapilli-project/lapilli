@@ -78,10 +78,12 @@
 #                            (default 60; 300 on Bitbucket)
 #   PARALLEL                 runs at once, 1 to 3 (default 2)
 #   MAX_PAGES                pages of a repository's list read a round at most
+#                            (default 20); past them the list isn't complete
 #   MAX_BYTES                what is read of a repository's list in a round,
 #                            or of one head's statuses, in all, at most
-#                            (default 268435456, 256 MiB)
-#                            (default 20); past them the list isn't complete
+#                            (default 268435456, 256 MiB); past it the list
+#                            isn't complete, and no status is judged by the
+#                            head's statuses
 #   MAX_PULLS                open pull requests of the repository itself taken
 #                            a repository a round, the newest updated, 1 to
 #                            1000 (default 300); forks' don't count
