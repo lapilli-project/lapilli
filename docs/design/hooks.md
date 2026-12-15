@@ -2542,6 +2542,15 @@ and of the first review's fixes, changed these:
   `hooks.Busy()`'s fixed answer in the tool's own form, a line the asker
   reads, and counted in `lapilli_hooks_chat_busy_total` as before.
 
+Its recheck found that the fix for groups waiting behind pull requests left
+a repository with `QUEUES` backtesting none of its pull requests whenever
+its queue held no group, its usual state: the round read the groups and the
+pull requests with awk's `NR == FNR`, which is true for every line of the
+second file when the first is empty, so each pull request was taken for a
+group's head and left out. The round tells the files apart by `FILENAME`,
+as `list_queue`'s pairing does, and a test holds an empty queue beside an
+open pull request.
+
 ## Questions for the maintainer
 
 Questions 1 to 10 were decided on 2026-12-14, by the maintainer, as

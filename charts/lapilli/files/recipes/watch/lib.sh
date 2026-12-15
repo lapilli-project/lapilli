@@ -654,7 +654,7 @@ list() {
   [ -z "$truncated" ] && : >"$e/complete" || rm -f "$e/complete"
   # What page_fix keeps by pull request goes with the pull request.
   if [ -f "$e/heads" ] && [ -f "$e/complete" ]; then
-    awk 'NR == FNR { split($0, a, "\t"); open[a[1]] = 1; next } $1 in open' "$work/listed" "$e/heads" >"$e/heads.new" &&
+    awk 'FILENAME == ARGV[1] { split($0, a, "\t"); open[a[1]] = 1; next } $1 in open' "$work/listed" "$e/heads" >"$e/heads.new" &&
       mv "$e/heads.new" "$e/heads"
   fi
   counts="$seen open pull requests; left out: $forks of forks, $bad not as the host's reference has them"
@@ -708,8 +708,10 @@ queue_round() {
       # counted, by number): its run would share the group's status name
       # and be taken for the group's, against a wider base. The group is
       # never the one left out: that would let a pusher stall the queue.
-      awk -F '\t' 'NR == FNR { g[$2] = 1; next } $1 ~ /^q[0-9]/ || !($2 in g)' "$e/qlist" "$e/list" >"$e/list.rest"
-      same=$(awk -F '\t' 'NR == FNR { g[$2] = 1; next } $1 !~ /^q[0-9]/ && ($2 in g) { printf "%s ", $1 }' "$e/qlist" "$e/list")
+      # FILENAME, not NR == FNR: with no group waiting, qlist is empty, and
+      # NR == FNR would read every pull request as a group's head.
+      awk -F '\t' 'FILENAME == ARGV[1] { g[$2] = 1; next } $1 ~ /^q[0-9]/ || !($2 in g)' "$e/qlist" "$e/list" >"$e/list.rest"
+      same=$(awk -F '\t' 'FILENAME == ARGV[1] { g[$2] = 1; next } $1 !~ /^q[0-9]/ && ($2 in g) { printf "%s ", $1 }' "$e/qlist" "$e/list")
       same=${same% }
       cat "$e/qlist" "$e/list.rest" >"$e/list.new"
       mv -f "$e/list.new" "$e/list"

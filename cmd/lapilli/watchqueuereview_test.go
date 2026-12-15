@@ -199,3 +199,23 @@ func TestWatchMergeGroupsStartBeforeAnotherRepositorysPullRequests(t *testing.T)
 		t.Errorf("the first run started: %v\n%s", starts, out)
 	}
 }
+
+// A repository with QUEUES whose queue holds no group, its usual state, still
+// has its pull requests backtested: an empty list of groups once made every
+// pull request read as a group's head (awk's NR == FNR is true for every line
+// of the second file when the first is empty), and none was run.
+func TestWatchAnEmptyQueueLeavesThePullRequestsToRun(t *testing.T) {
+	parallel(t)
+	w := newWatchSetup(t)
+	w.config(`{"repositories":[{"repository":"o/r","id":1234,"PATHS":"alerts","SINCE":"14d","QUEUES":"main"}]}`)
+	w.host.set(func() {
+		w.host.gqlBody = gqlAnswer(1234, "main", 120)
+		w.host.refsBody = map[string]string{refsPath("main"): "[]"}
+	})
+	out := w.run()
+	got := w.lastStatuses()
+	if len(got) == 0 || got[len(got)-1].state != "success" || !strings.Contains(out, "pull request 7 at") ||
+		strings.Contains(out, "have a merge group's head") {
+		t.Errorf("an empty queue: statuses %v\n%s", got, out)
+	}
+}
