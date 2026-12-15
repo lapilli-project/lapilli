@@ -1840,6 +1840,8 @@ serve's or the host's:
                       a Slack app's slash command: POST /v1/chat/slack
   --mattermost-token-file FILE
                       a Mattermost custom slash command: POST /v1/chat/mattermost
+                      (its token is 26 characters: 26 bytes to 4 KiB here, 32
+                      to 4 KiB for the other secrets)
   --teams-token-file FILE
                       a Microsoft Teams outgoing webhook's security token, as
                       Teams shows it (base64): POST /v1/chat/teams
@@ -1855,8 +1857,8 @@ serve's or the host's:
 A secret is read from its file, never from a flag or the environment, and is
 never in a log, an error or an answer. It logs to stderr, and /metrics counts
 lapilli_hooks_deliveries_total{result}, lapilli_hooks_wakes_waiting,
-lapilli_hooks_wakes_asked_total, lapilli_hooks_chat_answers_total{tool,answer}
-and lapilli_hooks_chat_refused_total{tool}. SIGINT and SIGTERM stop it: what
+lapilli_hooks_wakes_asked_total, lapilli_hooks_chat_answers_total{tool,answer},
+lapilli_hooks_chat_refused_total{tool} and lapilli_hooks_chat_busy_total{tool}. SIGINT and SIGTERM stop it: what
 is under way gets 5 seconds.
 ```
 

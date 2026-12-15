@@ -857,7 +857,15 @@ an Ingress of the first (`ingress`, over TLS, or `loadBalancerEndsTLS`), and
 a NetworkPolicy of the pod, always: in, the controller's pods to the
 deliveries, the watch's pod to `/wakes` and `serve.networkPolicy.metricsFrom`
 to the metrics; out, nothing, not even DNS. There is no LoadBalancer or
-NodePort for it. The watch is given `HOOKS_URL` and a `POLL` of 900 unless
+NodePort for it. Its Ingress should buffer a request's body before passing
+it on (ingress-nginx does; Traefik needs its Buffering middleware, an
+Envoy-based controller Envoy's buffer filter) and let a body of a few MiB
+through (ingress-nginx's `proxy-body-size` is `1m` by default and answers
+413 itself: set `nginx.ingress.kubernetes.io/proxy-body-size: 4m` in
+`ingress.annotations`), so that the doorbell, which drops a large body with
+202, answers it and not the Ingress, whose 413 a code host counts toward
+switching the webhook off (the controllers' documentation, linked from the
+doorbell's page in docs/pr-backtests.md). The watch is given `HOOKS_URL` and a `POLL` of 900 unless
 `serve.backtest.watch.poll` says otherwise, and with
 `serve.backtest.watch.egress.enabled` its egress reaches the doorbell's
 `/wakes` port.
