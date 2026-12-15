@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+### Changed
+
+- `github.com/aws/aws-sdk-go-v2` 1.48.0 → 1.51.0 (its `config`,
+  `credentials` and `service/sts` with it),
+  `github.com/Azure/azure-sdk-for-go/sdk/azcore` 1.24.0 → 1.24.1,
+  `github.com/coreos/go-oidc/v3` 3.21.0 → 3.22.0,
+  `github.com/modelcontextprotocol/go-sdk` 1.9.0 → 1.9.1,
+  `github.com/oracle/oci-go-sdk/v65` 65.131.0 → 65.134.0,
+  `golang.org/x/net` 0.64.0 → 0.65.0, `golang.org/x/text` 0.44.0 → 0.45.0
+  and `modernc.org/sqlite` 1.63.0 → 1.64.0. govulncheck finds nothing the
+  code calls, before or after.
+- `test/parsediff` holds the readers of PromQL to Prometheus 3.17.0's
+  parser, not 3.16.0's: 3.17 reads a name with dots or letters that aren't
+  ASCII unquoted by default, as Lapilli reads it since 0.76.0, and the flag
+  that let 3.16 read it now only prints it so. The seeds and a fuzz of each
+  target found no difference.
+
 ### Fixed
 
 - The watch's merge queue (`QUEUES`) backtests a group when a ref left from an earlier group of the same pull request is still listed, as GitHub leaves some: of the refs that name the pull request, the one at the head GitHub's entry names is taken, and the others are passed over. It ran neither, and said two refs named one pull request. Since 0.76.3.

@@ -22,13 +22,15 @@ func ParseMetricsQL(expr string) (e metricsql.Expr, ok bool) {
 	return e, err == nil
 }
 
-// PromSetting is how Prometheus 3.16 is set up to read: its parser's options,
+// PromSetting is how Prometheus 3.17 is set up to read: its parser's options,
 // which an operator turns on with feature flags. The parser takes them per
 // instance: name validation is no longer the global model.NameValidationScheme
-// (the grammar checks names against model.UTF8Validation, and the lexer
-// reads Unicode letters and dots in unquoted names only with
-// EnableUnquotedUTF8Names), and duration expressions have no flag (3.16 reads
-// them always, features.go registers them enabled).
+// (the grammar checks names against model.UTF8Validation, and from 3.17 the
+// lexer reads Unicode letters and dots in unquoted names by default:
+// EnableUnquotedUTF8Names, before 3.17 what let it, now only prints them
+// unquoted, so the utf8-names settings read as the others do), and duration
+// expressions have no flag (3.16 and later read them always, features.go
+// registers them enabled).
 type PromSetting struct {
 	Name         string
 	Options      parser.Options
