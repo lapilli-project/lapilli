@@ -300,9 +300,12 @@
   the shell to compare was taken as no page cap: each recipe that reads it
   now takes a number from 1, of at most 18 digits, and refuses the rest, and
   `MAX_BYTES` likewise.
-  The Bitbucket Data Center backtest recipe's reading of a pull request's
-  activities stops past `MAX_BYTES` too, and so do the pull request watch's
-  reading of a repository's list and of a head's statuses.
+  The backtest recipes' reading of a pull request's comments on GitHub,
+  GitLab and Bitbucket, as many as 50 pages of them, stops past `MAX_BYTES`
+  too, and so do the Bitbucket Data Center backtest recipe's reading of a
+  pull request's activities and the pull request watch's reading of a
+  repository's list and of a head's statuses (the last two are in no
+  release yet).
 - **A PromQL rule with many narrow ranges took time and memory growing with
   the cube of their number** (affected: 0.70.0 through 0.76.1; `lapilli
   verdict` and `lapilli serve`, saying what firings with no record were). The

@@ -1826,6 +1826,9 @@ reasons forks are kept out.
 - Nothing a host gives is followed: comments are listed page by page by
   number (Bitbucket's `next` link says only that there is a next), and
   their ids checked to be numbers before they reach a URL.
+- What is read of them is held to `MAX_BYTES` bytes together (default
+  268435456, 256 MiB), on GitHub, GitLab and Bitbucket as on Bitbucket Data
+  Center: past it the comment isn't looked for, and the job says so.
 
 Give the token what commenting needs, and no more: GitHub Actions'
 `pull-requests: write` (a fine-grained token: pull requests, write);

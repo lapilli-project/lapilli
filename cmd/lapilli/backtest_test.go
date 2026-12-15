@@ -2453,6 +2453,49 @@ exec '`+real+`' "$@"
 	}
 }
 
+// The pages of a pull request's comments, which GitHub, GitLab and
+// Bitbucket give up to fifty of, are read to MAX_BYTES in all: past it the
+// comment isn't looked for, and nothing is posted.
+func TestBacktestRecipeCommentPagesBytes(t *testing.T) {
+	parallel(t)
+	needRecipeTools(t)
+	prom := promStandIn(t)
+	for _, h := range backtestHosts {
+		if h.kind != "github" && h.kind != "gitlab" && h.kind != "bitbucket" {
+			continue
+		}
+		t.Run(h.kind, func(t *testing.T) {
+			parallel(t)
+			repo := newPRRepo(t, map[string]string{"alerts/shop.yaml": shopRules("5m")})
+			repo.pullRequest(map[string]string{"alerts/shop.yaml": shopRules("2h")})
+			rr := newRecipeRun(t, h, repo)
+			// Three pages of a hundred, each of about 40 KB, of others'.
+			for range 250 {
+				rr.host.add("reviewer", strings.Repeat("x", 400))
+			}
+			args := []string{"--prometheus", prom.URL, "--tz", "UTC"}
+			for _, c := range []struct {
+				max    string
+				failed bool
+			}{{"MAX_BYTES=60000", true}, {"MAX_BYTES=10000000", false}} {
+				before := rr.host.posts
+				out, err := rr.run([]string{"PATHS=alerts", "FAIL_ON_ERROR=true", c.max}, args...)
+				if said := strings.Contains(out, "more than MAX_BYTES, "); said != c.failed || (err != nil) != c.failed {
+					t.Errorf("%s: %v\n%s", c.max, err, out)
+				}
+				if posted := rr.host.posts - before; (posted != 0) != !c.failed {
+					t.Errorf("%s: %d posted", c.max, posted)
+				}
+			}
+			for _, bad := range []string{"0", "1x", "1234567890123456789"} {
+				if out, err := rr.run([]string{"PATHS=alerts", "MAX_BYTES=" + bad}, args...); err == nil || !strings.Contains(out, "MAX_BYTES "+bad+": want a number of bytes") {
+					t.Errorf("%q: %v\n%s", bad, err, out)
+				}
+			}
+		})
+	}
+}
+
 // EXPECT holds the rules that differ to the expectations, the pull
 // request's file for the rules it proposes and the base's for those in
 // place; the comment says what the change broke, and FAIL_ON_EXPECTATIONS

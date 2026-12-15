@@ -17,6 +17,7 @@ recipes/backtest/bitbucket.sh BITBUCKET_API
 recipes/backtest/bitbucket.sh BITBUCKET_REPO
 recipes/backtest/bitbucket.sh BITBUCKET_TOKEN_FILE
 recipes/backtest/bitbucket.sh BITBUCKET_USER_UUID
+recipes/backtest/bitbucket.sh MAX_BYTES
 recipes/backtest/bitbucket.sh PR
 recipes/backtest/bitbucket.sh TARGET_BRANCH
 recipes/backtest/gerrit.sh GERRIT_LABEL
@@ -36,10 +37,12 @@ recipes/backtest/github.sh GITHUB_API
 recipes/backtest/github.sh GITHUB_LOGIN
 recipes/backtest/github.sh GITHUB_REPO
 recipes/backtest/github.sh GITHUB_TOKEN_FILE
+recipes/backtest/github.sh MAX_BYTES
 recipes/backtest/github.sh PR
 recipes/backtest/gitlab.sh GITLAB_API
 recipes/backtest/gitlab.sh GITLAB_PROJECT
 recipes/backtest/gitlab.sh GITLAB_TOKEN_FILE
+recipes/backtest/gitlab.sh MAX_BYTES
 recipes/backtest/gitlab.sh PR
 recipes/backtest/gitlab.sh TARGET
 recipes/backtest/gitlab.sh TARGET_BRANCH
