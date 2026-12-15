@@ -197,7 +197,7 @@ func TestReportFirings(t *testing.T) {
 	if json.Unmarshal([]byte(body), &made); code != http.StatusCreated || !reflect.DeepEqual(made.Sections, []string{"summary", "firings"}) {
 		t.Errorf("POST /api/v1/reports: %d %s", code, body)
 	}
-	if _, body, _ := get(t, h, "/reports"); !strings.Contains(body, `name="sections" value="firings"`) {
+	if _, body, _ := get(t, h, "/reports?add=1"); !strings.Contains(body, `name="sections" value="firings"`) {
 		t.Errorf("the form has no firings to pick: %s", body)
 	}
 

@@ -19,10 +19,10 @@
 {{template "goaltables" (on $ .)}}
 {{end}}
 {{if .May}}
-<details id="add" class="add"{{if or $.Form.On $.Add .Empty}} open{{end}}><summary>{{t "Add a goal"}}</summary>
+{{if or $.Form.On $.Add .Empty}}<details id="add" class="add" open><summary>{{t "Add a goal"}}</summary>
 {{template "goalform" .Add}}
 <p class="quiet">{{tbdi "The UI keeps %d goals at most, and a team's editors make %d of a team's. A goal declared in --config isn't counted." .Add.Most .Add.MostTeam}}</p>
-</details>
+</details>{{end}}
 {{end}}
 {{end}}{{template "bottom" .}}{{end}}
 
@@ -76,7 +76,7 @@ came back. The names are the file's. */}}
   <label><input type="checkbox" id="f-stones" name="stones" value="lapilli"{{if $b.Checked "stones" "lapilli" .Stones}} checked{{end}} {{$b.Attr "stones" false}}> {{t "Judged by Lapilli's stones alone, leaving out people's verdicts and the incidents written down as real (precision only)"}}</label>{{template "fnote" ($b.Note "stones" "")}}
   <p class="row"><button>{{if .Edit}}{{t "Save"}}{{else}}{{t "Add it"}}{{end}}</button></p>
 </form>
-<details class="howto"><summary>{{t "How it works"}}</summary><p class="quiet">{{t "Only with critical.firings and critical.share_caught: the severities counted as critical, separated by commas, such as critical, page. Left empty, critical. The goals count four different lists at most."}}</p></details>{{end}}
+<p class="quiet">{{t "Only with critical.firings and critical.share_caught: the severities counted as critical, separated by commas, such as critical, page. Left empty, critical. The goals count four different lists at most."}}</p>{{end}}
 
 {{define "goalone"}}{{template "top" (titled . .View.Name)}}{{$loc := .Loc}}{{with .View}}
 <div class="head"><h1><code>{{.Name}}</code></h1>

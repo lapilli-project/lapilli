@@ -6,9 +6,9 @@
 
 규칙을 평가하는 대상인 이력을 읽을 권한, Prometheus 호환 API(`--prometheus`:
 Prometheus, Thanos, Mimir, VictoriaMetrics, 또는 `--auth`로 쓰는 클라우드의 관리형
-Prometheus. CI의 `e2e-compat`는 Thanos 0.42.5와 VictoriaMetrics 1.156.0에 대해
-verdict와 `--check-replay`를 돌립니다), 파일이나 규칙을 가진 API에서 읽은 규칙, 그리고
-무엇이 잘못됐는지의 기록이 필요합니다. 이력에는 `/api/v1/query_range`를 묻고, 제공되는
+Prometheus. CI의 `e2e-compat`는 Thanos 0.42.5와 VictoriaMetrics 1.156.0으로
+verdict와 `--check-replay`를 돌립니다), 파일이나 API에서 읽은 규칙, 그리고
+무엇이 잘못됐는지 적은 기록이 필요합니다. 이력에는 `/api/v1/query_range`를 묻고, 제공되는
 곳에서는 스크레이프 간격을 알기 위해 `/api/v1/status/config`와
 `/api/v1/targets`도 묻습니다. `--loaded-rules`는 `/api/v1/rules`도 묻고, 평가 간격을 알기 위해 serve의
 `/api/v1/status/config`도 묻습니다. `--scrape-interval`을 줘도 마찬가지입니다.
@@ -19,7 +19,7 @@ verdict와 `--check-replay`를 돌립니다), 파일이나 규칙을 가진 API�
 
 `lapilli verdict`에는 파일에 담긴 인시던트(`--incidents`)나 `--impact`가 필요하고, 둘 다
 써도 됩니다. `--impact`는 사용자가 피해를 보는 동안 값을 돌려주는 PromQL
-표현식(예: 5xx 비율)으로, 그 구간이 인시던트가 됩니다. 기록이 성기어도 됩니다. 인시던트가
+표현식(예: 5xx 비율)으로, 그 구간이 인시던트가 됩니다. 기록이 듬성듬성해도 됩니다. 인시던트가
 기록된 곳에서 스크립트로 복사해 올 수도 있습니다
 ([다른 도구에 있는 인시던트 기록 (영어)](../incidents.md),
 [기록되지 않은 인시던트 (영어)](../impact.md)). `lapilli serve`는 화면에서 기록한 인시던트도
@@ -110,13 +110,13 @@ Cortex, Amazon의 것, Azure의 것), Loki의 룰러(`--loki-loaded-rules`), 클
 기록된 알림(`--firings`)은 있는 그대로 정탐·오탐을 가립니다
 ([정탐·오탐을 가르는 기준 (영어)](../how-it-judges.md)).
 
-쿼리는 Prometheus 호환 API에 대해 PromQL로, Loki에 대해 LogQL로 백테스트합니다
+쿼리는 Prometheus 호환 API에서는 PromQL로, Loki에서는 LogQL로 백테스트합니다
 ([로그 규칙: Loki (영어)](../loki.md)). SQL, Elasticsearch, InfluxDB, 클라우드 자체
 로그는 안 됩니다([아직 안 되는 것 (영어)](../limits.md)). AWS, Azure, Google Cloud의
 관리형 Prometheus는 `--auth`로 읽습니다. Oracle Cloud에는 없으므로 OKE에서는
 직접 운영하는 Prometheus를 주세요. 네 클라우드의 자체 알람은 `--alarms`로 읽습니다.
 PromQL로 쓴 것은 백테스트하고, 나머지는 목록으로 보여 주며, 그 이력을 복사해 오면
-그것으로 정탐·오탐을 가립니다
+그 이력으로 정탐·오탐을 가립니다
 ([클라우드 자체 알람 (영어)](../cloud-alarms.md)).
 
 ### promtool, pint, vmalert의 replay, Grafana의 백테스트와 무엇이 다른가요?
@@ -125,9 +125,9 @@ PromQL로 쓴 것은 백테스트하고, 나머지는 목록으로 보여 주며
 |---|---|---|
 | `promtool test rules` | 단위 테스트입니다. 시계열을 테스트 파일에 손으로 쓰고, 정해진 시각에 기대하는 알림을 적습니다. | 이력도 인시던트도 없습니다. |
 | pint | 규칙을 lint하며 CI에서도 돕니다. 실제 Prometheus를 연결하면 예를 들어 시계열이 있는지 확인하고, `alerts/count` 검사는 어떤 규칙이 한 기간 동안 몇 번 울렸을지 추정합니다. | 알림을 세기만 하고, 그 알림이 정탐인지는 알려 주지 않습니다. |
-| vmalert `-replay` | 지난 기간의 이력에 대해 규칙을 다시 평가하고, 그 결과를 시계열로 되써 줍니다. | 알림을 다시 만들 뿐, 정탐·오탐을 가리지 않습니다. |
-| Grafana 알림 규칙 백테스트 | `alertingBacktesting` 기능 토글 뒤에 있는 실험 기능으로 기본값은 꺼짐입니다. Grafana 안에서 규칙 하나를 지난 기간에 대해 평가합니다. | 규칙의 상태를 다시 만들 뿐, 정탐·오탐을 가리지 않습니다. |
-| Lapilli | 규칙을 이력에 대해 백테스트하고(PromQL은 이력 자체의 엔진이 `query_range`로 평가합니다), 알림마다 인시던트 옆에 놓습니다. 정탐인지 오탐인지입니다. | 알림의 정탐·오탐을 가리려면 인시던트 기록이나 `--impact` 표현식이 필요합니다. 없으면 알림을 가리지 않습니다. |
+| vmalert `-replay` | 지난 기간의 이력으로 규칙을 다시 평가하고, 그 결과를 시계열로 되써 줍니다. | 알림을 다시 만들 뿐, 정탐·오탐을 가리지 않습니다. |
+| Grafana 알림 규칙 백테스트 | `alertingBacktesting` 기능 토글 뒤에 있는 실험 기능으로 기본값은 꺼짐입니다. Grafana 안에서 규칙 하나를 지난 기간으로 평가합니다. | 규칙의 상태를 다시 만들 뿐, 정탐·오탐을 가리지 않습니다. |
+| Lapilli | 규칙을 이력으로 백테스트하고(PromQL은 이력 자체의 엔진이 `query_range`로 평가합니다), 알림마다 인시던트 옆에 놓습니다. 정탐인지 오탐인지입니다. | 알림의 정탐·오탐을 가리려면 인시던트 기록이나 `--impact` 표현식이 필요합니다. 없으면 알림을 가리지 않습니다. |
 
 Lapilli는 알림마다 인시던트를 탐지했는지 알려 주고, 어떤 알림도 탐지하지 못한 인시던트는
 미탐입니다. `--check-replay`는 백테스트를 실제로 울린 알림과 맞춰 보고, PR
@@ -139,11 +139,11 @@ Lapilli는 알림마다 인시던트를 탐지했는지 알려 주고, 어떤 �
 
 ### Grafana 관리형 알림도 되나요?
 
-됩니다. `--grafana URL`은 Grafana가 가진 규칙을, UI에서 만들었든 아니든 읽습니다.
+됩니다. `--grafana URL`은 Grafana에 있는 규칙을, UI에서 만들었든 아니든 읽습니다.
 `--grafana-token-file`에 Viewer 토큰을 줍니다. `--rules`는 그 프로비저닝 파일을
 읽습니다. Grafana가 평가하는 방식 그대로, 즉 reduce, threshold, math, classic
 condition과 쿼리가 아무것도 돌려주지 않을 때의 동작까지 Grafana 자체의 상태대로
-평가합니다. 쿼리 오류와, PromQL도 LogQL도 아닌 데이터 소스에 대한 쿼리는
+평가합니다. 쿼리 오류와, PromQL도 LogQL도 아닌 데이터 소스의 쿼리는
 백테스트할 수 없습니다([정탐·오탐을 가르는 기준 (영어)](../how-it-judges.md),
 [아직 안 되는 것 (영어)](../limits.md)). `--check-replay`는 백테스트를 Grafana 자체
 상태 이력과 나란히 놓습니다
@@ -152,10 +152,10 @@ condition과 쿼리가 아무것도 돌려주지 않을 때의 동작까지 Graf
 ### Alertmanager의 라우팅, 사일런스, 인히비션도 백테스트하나요?
 
 `lapilli verdict`는 계산합니다. Alertmanager 설정(`--alertmanager-config`, 또는
-알림 정책을 읽는 `--grafana`)을 주면, 울린 알림을 라우팅, 그룹핑, 인히비션 규칙, 주어진
+알림 정책을 읽는 `--grafana`)을 주면 울린 알림을 라우팅, 그룹핑, 인히비션 규칙, 주어진
 사일런스, 시간 간격에 차례로 통과시켜서 규칙마다 발송과 호출이 몇 번 갔을지, 몇
 번이 억제됐을지, 호출 가운데 아무 일도 아니었던 것이 몇 번인지 알려 줍니다. 이 숫자는
-설정으로 계산한 값이지 기록이 아닙니다
+기록이 아니라 설정으로 계산한 값입니다
 ([알림이 누구에게 갔는지, 계산한 값 (영어)](../notifications-worked-out.md)).
 `lapilli serve`는 아직 계산하지 않습니다. 웹훅 리시버나, Alertmanager 0.33.0부터는
 이벤트 레코더에서 실제 발송 내역을 알림 옆에 보관할 수
@@ -179,7 +179,7 @@ condition과 쿼리가 아무것도 돌려주지 않을 때의 동작까지 Graf
 JWT(`--proxy-jwt`), 프록시가 넣는 헤더(`--user-header`) 중 하나입니다. 역할은 누가
 볼 수 있는지(`--viewers`), 바꿀 수 있는지(`--editors`, `--admins`), 변경을 승인할 수
 있는지(`--approvers`)를 정합니다. admin은 역할 페이지에서 모든 팀의 또는 한 팀의 편집
-역할을 줄 수 있습니다. 역할도 로그인도 없으면, 이 머신에서만 듣는 경우에만 모두가
+역할을 줄 수 있습니다. 역할도 로그인도 없으면 이 머신에서만 듣는 경우에만 모두가
 admin이고, 그 밖에서는 보기만 할 수 있습니다. Postgres를 쓰면 여러 복제본으로 돕니다
 ([매시간 정탐·오탐 가리기 (영어)](../serve.md),
 [design/signin.md (영어)](../design/signin.md),
@@ -195,7 +195,7 @@ License 1.1을 따릅니다.
 README의 표현으로는 초기 단계이고, 메인테이너는 한 명이며 더 필요합니다
 ([MAINTAINERS.md](../../MAINTAINERS.md)). 운영 중인 Grafana 한 곳에서 확인했고, 그
 알림 규칙 71개가 모두 백테스트됩니다([README](../../README.md)). 백테스트는 실제
-Prometheus, Thanos, vmalert를 붙인 VictoriaMetrics에 대해서도 CI와 매주 최신
+Prometheus, Thanos, vmalert를 붙인 VictoriaMetrics로도 CI와 매주 최신
 릴리스로 확인합니다([백테스트가 맞는지 확인하기 (영어)](../check-replay.md)).
 [ROADMAP.md](../../ROADMAP.md)에는 아직 안 되는 것이 영역별로 있고,
 [아직 안 되는 것 (영어)](../limits.md)에는 지금 되는 것의 한계가 있습니다.

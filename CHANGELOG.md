@@ -159,9 +159,14 @@
   stays in place while the steps pass it, and each icon draws itself. Nothing
   moves for a visitor who asks for less motion.
 - The web UI says less at once: each page opens with one short line and keeps
-  the rest under How it works, a form to add one stays closed until it is
-  asked for, and the sidebar, the Administration summary and the empty states
-  have Lucide's icons.
+  the rest under How it works, a form to add one is shown only when it is
+  asked for, so a page has one add button, and the sidebar, the
+  Administration summary and the empty states have Lucide's icons.
+- The Korean of the web UI, of lapilli.dev and of the docs reads less like a
+  translation: 535 of the UI's 4,449 strings and the Korean pages say the same
+  in plainer Korean ("A가 아니라 B" pairs, a comma after a connective
+  ending, a plural 들, "~에 대해", "~대로의" and the like), and the site and
+  the docs say 규칙 for a rule, as the screens do.
 
 ### Fixed
 

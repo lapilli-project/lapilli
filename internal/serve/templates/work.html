@@ -89,9 +89,9 @@ forms to change or delete it. */}}
 </table></div>
 {{with .Server}}<p class="quiet">{{t "The server's hours, for a team with none: %s." .}}</p>{{end}}
 {{if and (not $ro) (not .Edit)}}
-<details id="add" class="add"{{if or $.Form.On $.Add (not .Lines)}} open{{end}}><summary>{{t "Add a team"}}</summary>
+{{if or $.Form.On $.Add (not .Lines)}}<details id="add" class="add" open><summary>{{t "Add a team"}}</summary>
 {{template "teamform" .Draft}}
-</details>
+</details>{{end}}
 {{end}}
 {{if and .Edit (not $ro) (not .Edit.Team.Declared)}}{{template "danger" .Danger}}{{end}}
 {{end}}{{template "bottom" .}}{{end}}
@@ -114,9 +114,9 @@ forms to change or delete it. */}}
 </table></div>
 {{if editsAny $.Status}}
 {{with .Preview}}{{template "windowpreview" (on $ .)}}{{end}}
-<details id="add" class="add"{{if or $.Form.On $.Add .Preview (not .Lines)}} open{{end}}><summary>{{t "Add a quiet window"}}</summary>
+{{if or $.Form.On $.Add .Preview (not .Lines)}}<details id="add" class="add" open><summary>{{t "Add a quiet window"}}</summary>
 {{template "windowform" .Draft}}
-</details>
+</details>{{end}}
 {{end}}
 {{end}}{{template "bottom" .}}{{end}}
 
@@ -231,9 +231,9 @@ first, so that Enter in a field writes nothing. */}}
 {{if .Total}}{{$of := ""}}{{if and (not .Pick.Chips) (eq (len .Lines) .Total)}}{{if eq .Total 1}}{{$of = t "1 task"}}{{else}}{{$of = t "%d tasks" .Total}}{{end}}{{else if eq .Total 1}}{{$of = t "%d of 1 task" (len .Lines)}}{{else}}{{$of = t "%d of %d tasks" (len .Lines) .Total}}{{end}}{{template "filterrow" (frow $ .Pick.Chips $of .Pick.Clear false)}}{{template "instantfacets" .Pick.Facets}}{{with .Links}}{{if .CanMine}}<div class="instant"><span class="bar-k" id="inst-mine">{{t "Assignee"}}</span><ul class="seg facet-seg" aria-labelledby="inst-mine"><li><a href="{{.AllHref}}"{{if not .Mine}} aria-current="true"{{end}}>{{t "anyone"}}</a></li><li><a href="{{.MineHref}}"{{if .Mine}} aria-current="true"{{end}}>{{t "Mine"}}</a></li></ul></div>{{end}}
 <div class="instant"><span class="bar-k" id="inst-order">{{t "Order"}}</span><ul class="seg facet-seg" aria-labelledby="inst-order"><li><a href="{{.NewHref}}"{{if not .Due}} aria-current="true"{{end}}>{{t "latest change"}}</a></li><li><a href="{{.DueHref}}"{{if .Due}} aria-current="true"{{end}}>{{t "due date"}}</a></li></ul></div>{{end}}{{template "pickmore" .Pick}}{{end}}{{template "tasklist" (on $ .Lines)}}
 {{if editsAny $.Status}}
-<details id="add" class="add"{{if or $.Form.On $.Add (not .Total)}} open{{end}}><summary>{{t "Add a task"}}</summary>
+{{if or $.Form.On $.Add (not .Total)}}<details id="add" class="add" open><summary>{{t "Add a task"}}</summary>
 {{template "taskform" .Form}}
-</details>
+</details>{{end}}
 {{end}}
 {{end}}{{template "bottom" .}}{{end}}
 

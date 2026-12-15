@@ -18,10 +18,10 @@ func TestOneSaysSingular(t *testing.T) {
 	}{
 		{"Tried %d times; tried again at %s.", []any{0, "10:00"},
 			map[int]string{1: "Tried once; tried again at 10:00.", 2: "Tried 2 times; tried again at 10:00."},
-			map[int]string{1: "1번 시도했고, 10:00에 다시 시도해요.", 2: "2번 시도했고, 10:00에 다시 시도해요."}},
+			map[int]string{1: "1번 시도했고 10:00에 다시 시도해요.", 2: "2번 시도했고 10:00에 다시 시도해요."}},
 		{"%d edges kept, read over %s → %s.", []any{0, "a", "b"},
 			map[int]string{1: "1 edge kept, read over a → b.", 2: "2 edges kept, read over a → b."},
-			map[int]string{1: "호출 관계 1건을 보관 중이에요. 읽은 기간은 a → b예요.", 2: "호출 관계 2건을 보관 중이에요. 읽은 기간은 a → b예요."}},
+			map[int]string{1: "호출 관계 1건을 보관하고 있어요. 읽은 기간은 a → b예요.", 2: "호출 관계 2건을 보관하고 있어요. 읽은 기간은 a → b예요."}},
 		{"%d more labels", []any{0},
 			map[int]string{1: "1 more label", 2: "2 more labels"},
 			map[int]string{1: "라벨 1개 더", 2: "라벨 2개 더"}},
@@ -72,13 +72,13 @@ func TestOneSaysSingular(t *testing.T) {
 		ko   string
 	}{
 		{"%d windows found; %d of them would count, the rest covered by an incident written down or decided before.", []any{1, 1},
-			"1 window found, and it would count.", "구간 1개를 찾았고, 인시던트로 세어요."},
+			"1 window found, and it would count.", "구간 1개를 찾았고 인시던트로 세어요."},
 		{"%d windows found; %d of them would count, the rest covered by an incident written down or decided before.", []any{1, 0},
 			"1 window found, and it wouldn't count: an incident written down or decided before covers it.", "구간 1개를 찾았지만 세지 않아요. 기록된 인시던트가 덮거나 이미 판단된 것이에요."},
 		{"%d windows found; %d of them would count, the rest covered by an incident written down or decided before.", []any{3, 1},
 			"3 windows found; 1 of them would count, the rest covered by an incident written down or decided before.", ""},
 		{"Worked out from %s to %s: %d notifications, %d of them pages.", []any{"a", "b", 1, 1},
-			"Worked out from a to b: 1 notification, and it was a page.", "a부터 b까지 계산: 발송 1건이고, 호출이었어요."},
+			"Worked out from a to b: 1 notification, and it was a page.", "a부터 b까지 계산: 발송 1건이고 호출이었어요."},
 		{"Worked out from %s to %s: %d notifications, %d of them pages.", []any{"a", "b", 1, 0},
 			"Worked out from a to b: 1 notification, and it wasn't a page.", ""},
 		{"%d pages, %d of them recorded and %d worked out: %d while people slept and %d more off hours; %d were for nothing.", []any{1, 1, 0, 0, 0, 0},
