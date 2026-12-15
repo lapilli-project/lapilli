@@ -1,7 +1,9 @@
 package hooks
 
 import (
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"net/url"
@@ -22,19 +24,28 @@ type Ask struct {
 const MostAskBytes = 1000
 
 // userID is the tool's id as a rate may key on it and the log may say it:
-// 64 characters of [0-9A-Za-z_.:@-] at most, else "unknown".
+// the id itself when it is 64 characters of [0-9A-Za-z_.:@-] at most, else
+// "h-" and the first 16 hex characters of its SHA-256 (a Teams from.id is
+// some 87 characters, "29:" and a long token), so that every id that is
+// present has a key of its own, in a form the log may say. Only an id that
+// is absent is "unknown".
 func userID(parts ...string) string {
 	s := strings.Join(parts, ":")
-	if s == "" || len(s) > 64 {
+	if strings.Trim(s, ":") == "" {
 		return "unknown"
 	}
-	for i := 0; i < len(s); i++ {
+	plain := len(s) <= 64
+	for i := 0; plain && i < len(s); i++ {
 		c := s[i]
 		if (c < '0' || c > '9') && (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') && !strings.ContainsRune("_.:@-", rune(c)) {
-			return "unknown"
+			plain = false
 		}
 	}
-	return s
+	if plain {
+		return s
+	}
+	sum := sha256.Sum256([]byte(s))
+	return "h-" + hex.EncodeToString(sum[:8])
 }
 
 // Slack checks a slash command: X-Slack-Request-Timestamp within five
@@ -440,24 +451,32 @@ type reply struct {
 }
 
 // text is the answer's words, markdown (Mattermost's and Teams') and
-// Slack's mrkdwn, whose fixed text has & < > written &amp; &lt; &gt; and a
-// link written <URL>.
+// Slack's mrkdwn, whose fixed text has & < > written &amp; &lt; &gt;. A link
+// is written in the tool's explicit form, never bare: a bare link in
+// Markdown loses a trailing "." or ":" (or "_") to the autolinker, so that
+// "rule cpu_high." would link to /rules/cpu_high. Slack's is <URL|text>,
+// Mattermost's and Teams' [text](URL).
 func (a Answer) text(slack bool) string {
 	esc := func(s string) string { return s }
-	link := func(u string) string { return u }
+	link := func(u, label string) string {
+		u = strings.NewReplacer("(", "%28", ")", "%29", " ", "%20", "<", "%3C", ">", "%3E", "|", "%7C").Replace(u)
+		return "[" + label + "](" + u + ")"
+	}
 	if slack {
 		esc = func(s string) string {
 			return strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;").Replace(s)
 		}
-		link = func(u string) string { return "<" + esc(u) + ">" }
+		link = func(u, label string) string {
+			return "<" + esc(strings.NewReplacer("|", "%7C", " ", "%20").Replace(u)) + "|" + esc(label) + ">"
+		}
 	}
 	switch a.Kind {
 	case "wake":
 		return "Asked the watch to look at pull request #" + a.Number + "'s repository again: a head it hasn't backtested is backtested, and the pull request's comment and status say how it went. A head already backtested isn't run again: push a commit to ask again."
 	case "rule":
-		return "Rule `" + a.Name + "` in Lapilli: " + link(a.URL)
+		return "Rule `" + a.Name + "` in Lapilli: " + link(a.URL, "open its page")
 	case "search":
-		return "Search Lapilli's rules: " + link(a.URL)
+		return "Search Lapilli's rules: " + link(a.URL, "open the search page")
 	case "busy":
 		return "Lapilli is busy: ask again in a moment."
 	}

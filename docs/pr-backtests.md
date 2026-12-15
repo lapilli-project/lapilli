@@ -955,6 +955,40 @@ are ClusterIPs, and the chart offers no LoadBalancer or NodePort for it.
 Its URL is `https://HOST/v1/hooks`. Prometheus reaches its metrics through
 `serve.networkPolicy.metricsFrom`.
 
+**What the Ingress in front of it must do.** The doorbell reads a body only
+5 seconds once it has a place (4 places for deliveries and, apart, 4 for
+chat), so that someone who trickles a body can't hold the places for the
+request's 20 seconds. Two things are the Ingress's, both said by the
+controllers' own documentation (read on 2026-12-15, documentation only: no
+controller of any of them was run for this):
+
+- **Buffer a request's body before passing it on**, so that a slow sender
+  holds the Ingress's connection and not a place of the doorbell's.
+  ingress-nginx does by default (`proxy-request-buffering` is `on`:
+  <https://kubernetes.github.io/ingress-nginx/user-guide/nginx-configuration/configmap/>).
+  Traefik needs its Buffering middleware, which "reads the entire request
+  into memory (possibly buffering large requests into disk)" before it
+  forwards it
+  (<https://doc.traefik.io/traefik/reference/routing-configuration/http/middlewares/buffering/>).
+  A controller built on Envoy (Contour, Envoy Gateway, Istio) needs Envoy's
+  buffer filter, which "wait[s] for a fully buffered complete request"
+  (<https://www.envoyproxy.io/docs/envoy/latest/configuration/http/http_filters/buffer_filter>).
+- **Let a body of a few MiB through**, so that the doorbell, which answers
+  one past 1 MiB with 202 and drops it (a host counts a refusal toward
+  switching the webhook off), answers it and not the Ingress. ingress-nginx's
+  `proxy-body-size` is `1m` by default and answers 413 itself past it: set
+  `nginx.ingress.kubernetes.io/proxy-body-size: 4m` in `ingress.annotations`
+  (<https://kubernetes.github.io/ingress-nginx/user-guide/nginx-configuration/annotations/>).
+  Traefik's Buffering middleware has `maxRequestBodyBytes` (0, unlimited, by
+  default; past it, 413): 4194304. Envoy's buffer filter has
+  `max_request_bytes`, required (past it, 413)
+  (<https://www.envoyproxy.io/docs/envoy/latest/api-v3/extensions/filters/http/buffer/v3/buffer.proto>).
+
+The doorbell keeps no limit by the sender's address: behind an Ingress every
+request comes from the controller, and `X-Forwarded-For` is the sender's to
+write. Where the Ingress can limit by the real client address (its own rate
+limit), that is the place for it.
+
 Set up the webhook on the host, to send JSON to that URL, with the secret in
 the Secret above. What each host's documentation says (read on 2026-12-15;
 **none of it has been run against a real account**, and what only one could
@@ -976,6 +1010,15 @@ Where a payload has no such field nothing is dropped, and the 10 seconds
 hold. A delivery it can't verify is answered 401 and nothing is kept; one it
 verified is answered 202 whether it was of a kind and a repository taken or
 not (Azure DevOps puts a subscription on probation after another answer).
+A delivery that finds all 4 places taken (`busy`), or whose body is past
+1 MiB (`too_large`, never read further, nothing of it used), is dropped and
+answered 202 too, where GitLab would count a refusal toward disabling the
+webhook after four in a row and GitHub doesn't redeliver: the `POLL` round
+finds the pull request. Azure DevOps alone is answered 503 with
+`Retry-After: 1` for these two, which it retries and counts as transient.
+The log says a delivery's id as `delivery_header`, the sender's claim, where
+no proof covers it (GitLab's signing token covers `webhook-id`, logged as
+`delivery`).
 
 **A GitHub merge queue's `merge_group` delivery** (event "Merge groups",
 action `checks_requested`) wakes a repository whose entry has `QUEUES`, and
@@ -1013,13 +1056,20 @@ the ledger, or runs a query: a person does that in serve, signed in.
 | Tool | Route | How to set it up | The Secret holds | Who reads the answer |
 |---|---|---|---|---|
 | Slack | `POST /v1/chat/slack` | a slash command of an app of your own, its request URL the route | the app's signing secret (`chat.slack.signingSecret`) | only the user who typed it (`ephemeral`) |
-| Mattermost | `POST /v1/chat/mattermost` | a custom slash command, method POST | the command's token (`chat.mattermost.tokenSecret`) | only the user who typed it (`ephemeral`) |
+| Mattermost | `POST /v1/chat/mattermost` | a custom slash command, method POST | the command's token, 26 characters (`chat.mattermost.tokenSecret`; the other secrets are 32 bytes to 4 KiB) | only the user who typed it (`ephemeral`) |
 | Microsoft Teams | `POST /v1/chat/teams` | an outgoing webhook (public channels only), called by `@`-mentioning it | the webhook's security token, as Teams shows it (`chat.teams.tokenSecret`) | **the whole channel**: an outgoing webhook's answer appears in the same reply chain as the message; it holds nothing the asker didn't write and serve's address, but everyone in the channel reads it (that nothing narrows it: to confirm) |
 
 Slack's app mentions and Teams' bots aren't taken: each answers later,
 through the tool's API, which would need a route out of the pod and a token.
 Answers are bounded: `chat.rate` a second in all (5 by default, 1 to 50) and
-one a second for each chat user, past which a fixed "busy" answer is given.
+one a second for each chat user (a user's id is kept as it is, or as a short
+hash of it where it is longer than 64 characters or outside `[0-9A-Za-z_.:@-]`,
+as Teams' are), past which a fixed "busy" answer is given. Chat has 4 places of
+its own for bodies, apart from the deliveries': a fifth request at once is
+answered 503 and counted in `lapilli_hooks_chat_busy_total`. A rule's link is
+written in the tool's explicit link form (Slack `<URL|text>`, Mattermost and
+Teams a Markdown link with the text in square brackets and the URL in parentheses), so that a trailing `.` or `:` of what was typed is not
+taken from it.
 
 ```yaml
     hooks:

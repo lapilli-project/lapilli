@@ -70,6 +70,8 @@ serve's or the host's:
                       a Slack app's slash command: POST /v1/chat/slack
   --mattermost-token-file FILE
                       a Mattermost custom slash command: POST /v1/chat/mattermost
+                      (its token is 26 characters: 26 bytes to 4 KiB here, 32
+                      to 4 KiB for the other secrets)
   --teams-token-file FILE
                       a Microsoft Teams outgoing webhook's security token, as
                       Teams shows it (base64): POST /v1/chat/teams
@@ -85,8 +87,8 @@ serve's or the host's:
 A secret is read from its file, never from a flag or the environment, and is
 never in a log, an error or an answer. It logs to stderr, and /metrics counts
 lapilli_hooks_deliveries_total{result}, lapilli_hooks_wakes_waiting,
-lapilli_hooks_wakes_asked_total, lapilli_hooks_chat_answers_total{tool,answer}
-and lapilli_hooks_chat_refused_total{tool}. SIGINT and SIGTERM stop it: what
+lapilli_hooks_wakes_asked_total, lapilli_hooks_chat_answers_total{tool,answer},
+lapilli_hooks_chat_refused_total{tool} and lapilli_hooks_chat_busy_total{tool}. SIGINT and SIGTERM stop it: what
 is under way gets 5 seconds.
 `
 
@@ -164,9 +166,12 @@ func webAddress(flag, v string, path bool) (*url.URL, error) {
 	return u, nil
 }
 
-// readSecretFile is a secret file's content: 32 bytes to 4 KiB, one line
-// break at its end taken off. Its error says nothing of what it held.
-func readSecretFile(path string) ([]byte, error) {
+// readSecretFile is a secret file's content: 32 bytes to 4 KiB (26 for a
+// Mattermost token, which is 26 characters), one line break at its end
+// taken off. Its error says nothing of what it held.
+func readSecretFile(path string) ([]byte, error) { return readSecretOf(path, hooks.SecretLeast) }
+
+func readSecretOf(path string, least int) ([]byte, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, errors.New("the secret file can't be read")
@@ -177,8 +182,8 @@ func readSecretFile(path string) ([]byte, error) {
 		return nil, errors.New("the secret file can't be read")
 	}
 	b = []byte(strings.TrimSuffix(strings.TrimSuffix(string(b), "\n"), "\r"))
-	if len(b) < hooks.SecretLeast || len(b) > hooks.SecretMost {
-		return nil, fmt.Errorf("the secret file holds %s, not %d bytes to 4 KiB", sizeWord(len(b)), hooks.SecretLeast)
+	if len(b) < least || len(b) > hooks.SecretMost {
+		return nil, fmt.Errorf("the secret file holds %s, not %d bytes to 4 KiB", sizeWord(len(b)), least)
 	}
 	return b, nil
 }
@@ -325,14 +330,23 @@ type doorbell struct {
 	rate  *hooks.Rate
 	now   func() time.Time
 	log   *slog.Logger
-	gate  chan struct{} // the bodies read at once
-	m     doorbellMetrics
-	said  refusals
+	gate  chan struct{} // the deliveries' bodies read at once
+	// chatGate is the chat command's places, apart from the deliveries': a
+	// slow chat body can't make a delivery wait, nor the other way round.
+	chatGate   chan struct{}
+	bodyWithin time.Duration // how long a body is read, once it has a place
+	m          doorbellMetrics
+	said       refusals
 }
 
-// bodiesAtOnce is how many bodies are read and checked at once, deliveries
-// and chat together.
+// bodiesAtOnce is how many bodies are read and checked at once: that many
+// deliveries' and, apart, that many chat requests'.
 const bodiesAtOnce = 4
+
+// bodyReadWithin is how long a body is read once it has a place: a place is
+// held briefly, whatever the sender trickles (the request's 20 seconds,
+// ReadTimeout, would hold it far longer).
+const bodyReadWithin = 5 * time.Second
 
 var chatTools = []string{"slack", "mattermost", "teams"}
 
@@ -381,7 +395,11 @@ func newDoorbell(cfg hooksConfig) (*doorbell, error) {
 			if t.path == "" {
 				continue
 			}
-			b, err := readSecretFile(t.path)
+			least := hooks.SecretLeast
+			if t.flag == "--mattermost-token-file" {
+				least = hooks.MattermostLeast
+			}
+			b, err := readSecretOf(t.path, least)
 			if err != nil {
 				return fmt.Errorf("%s: %w", t.flag, err)
 			}
@@ -396,7 +414,7 @@ func newDoorbell(cfg hooksConfig) (*doorbell, error) {
 		return nil, err
 	}
 	d := &doorbell{cfg: cfg, check: check, wakes: hooks.NewWakes(hooks.MostWakes), rate: hooks.NewRate(cfg.chatRate),
-		now: time.Now, gate: make(chan struct{}, bodiesAtOnce), log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+		now: time.Now, gate: make(chan struct{}, bodiesAtOnce), chatGate: make(chan struct{}, bodiesAtOnce), bodyWithin: bodyReadWithin, log: slog.New(slog.NewTextHandler(io.Discard, nil))}
 	d.said.m = map[string]*refusal{}
 	d.m.start()
 	repos, err := hooks.ReadRepositories(cfg.repositories, cfg.host)
@@ -486,19 +504,47 @@ func mediaType(r *http.Request) string {
 	return t
 }
 
-// acquire takes one of the places for a body; false when they are taken.
-func (d *doorbell) acquire() bool {
+// acquire takes one of a gate's places for a body, and gives the body's read
+// a deadline of its own, bodyWithin: a place is held for that long at most,
+// whatever a sender trickles. False when the places are taken.
+func (d *doorbell) acquire(gate chan struct{}, w http.ResponseWriter) bool {
 	select {
-	case d.gate <- struct{}{}:
+	case gate <- struct{}{}:
+		_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(d.bodyWithin))
 		return true
 	default:
 		return false
 	}
 }
 
-func (d *doorbell) release() { <-d.gate }
+// busyDelivery answers a delivery that found no place: 202, as any
+// delivery the doorbell drops (the watch's POLL round finds what it missed,
+// and a refusal counts toward a host switching the webhook off: GitLab
+// disables it after four failures in a row, and GitHub doesn't redeliver).
+// Azure DevOps alone is answered 503 with Retry-After: it retries a 503,
+// which it counts as a transient answer, and a 202 would give up the wake
+// it would have retried.
+func (d *doorbell) busyDelivery(w http.ResponseWriter) {
+	d.m.deliveries[resBusy].Add(1)
+	d.dropped(w)
+}
 
-func busy(w http.ResponseWriter) {
+// dropped answers 202, a delivery the doorbell didn't use; Azure DevOps'
+// answer is transient instead (503 with Retry-After: 1), as it is the one
+// host that retries one and puts a subscription on probation on any other
+// answer that isn't 2xx.
+func (d *doorbell) dropped(w http.ResponseWriter) {
+	if d.cfg.host == "azure-devops" {
+		w.Header().Set("Retry-After", "1")
+		http.Error(w, "not taken", http.StatusServiceUnavailable)
+		return
+	}
+	w.WriteHeader(http.StatusAccepted)
+}
+
+// busyChat answers a chat request that found no place.
+func (d *doorbell) busyChat(tool string, w http.ResponseWriter) {
+	d.m.chatBusy[tool].Add(1)
 	w.Header().Set("Retry-After", "1")
 	http.Error(w, "busy", http.StatusServiceUnavailable)
 }
@@ -517,14 +563,11 @@ func (d *doorbell) secrets() (hooks.Secret, error) {
 	return s, nil
 }
 
-// failed answers what a check that gave err is answered with, and says
-// whether it was an answer.
-func (d *doorbell) failed(w http.ResponseWriter, route string, err error, tooLarge func()) {
+// failed answers what a check that gave err is answered with: not a body
+// past its bound, which the caller answers.
+func (d *doorbell) failed(w http.ResponseWriter, route string, err error) {
 	var ref *hooks.Refused
 	switch {
-	case hooks.TooLarge(err):
-		tooLarge()
-		http.Error(w, "too large", http.StatusRequestEntityTooLarge)
 	case errors.As(err, &ref):
 		d.noteRefused(route, ref.Reason)
 		w.WriteHeader(http.StatusUnauthorized)
@@ -544,12 +587,11 @@ func (d *doorbell) delivery(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "want application/json", http.StatusUnsupportedMediaType)
 		return
 	}
-	if !d.acquire() {
-		d.m.deliveries[resBusy].Add(1)
-		busy(w)
+	if !d.acquire(d.gate, w) {
+		d.busyDelivery(w)
 		return
 	}
-	defer d.release()
+	defer func() { <-d.gate }()
 	r.Body = http.MaxBytesReader(w, r.Body, hooks.MaxBody)
 	sec, err := d.secrets()
 	if err == nil {
@@ -559,10 +601,19 @@ func (d *doorbell) delivery(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	d.failed(w, "delivery", err, func() { d.m.deliveries[resTooLarge].Add(1) })
-	if !hooks.TooLarge(err) {
-		d.m.deliveries[resRefused].Add(1)
+	if hooks.TooLarge(err) {
+		// Nothing of such a body is used, and it isn't known who sent it (a
+		// signature is over the whole body): 202, as a delivery dropped,
+		// not 413, which counts toward a host switching the webhook off (a
+		// fork's author can make a GitLab merge request's updates past
+		// 1 MiB by their description alone). Azure DevOps': a transient
+		// answer, 503, as its other non-2xx answers put it on probation.
+		d.m.deliveries[resTooLarge].Add(1)
+		d.dropped(w)
+		return
 	}
+	d.failed(w, "delivery", err)
+	d.m.deliveries[resRefused].Add(1)
 }
 
 func (d *doorbell) took(w http.ResponseWriter, ev hooks.Event) {
@@ -588,7 +639,7 @@ func (d *doorbell) took(w http.ResponseWriter, ev hooks.Event) {
 		if ev.Kind == hooks.MergeGroup {
 			kind = "merge_group"
 		}
-		d.log.Info("a wake kept", "repository", ev.Repository, "kind", kind, "delivery", ev.Delivery)
+		d.log.Info("a wake kept", "repository", ev.Repository, "kind", kind, ev.DeliveryKey(), ev.Delivery)
 	}
 }
 
@@ -603,14 +654,17 @@ func (d *doorbell) chat(tool string, w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "unsupported media type", http.StatusUnsupportedMediaType)
 		return
 	}
-	if !d.acquire() {
-		d.m.deliveries[resBusy].Add(1)
-		busy(w)
+	if !d.acquire(d.chatGate, w) {
+		d.busyChat(tool, w)
 		return
 	}
-	defer d.release()
+	defer func() { <-d.chatGate }()
 	r.Body = http.MaxBytesReader(w, r.Body, hooks.MaxChatBody)
-	secret, err := readSecretFile(d.toolFile(tool))
+	least := hooks.SecretLeast
+	if tool == "mattermost" {
+		least = hooks.MattermostLeast
+	}
+	secret, err := readSecretOf(d.toolFile(tool), least)
 	if err != nil {
 		err = errSecretFile
 	}
@@ -627,7 +681,11 @@ func (d *doorbell) chat(tool string, w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if err != nil {
-		d.failed(w, "chat "+tool, err, func() {})
+		if hooks.TooLarge(err) {
+			http.Error(w, "too large", http.StatusRequestEntityTooLarge)
+		} else {
+			d.failed(w, "chat "+tool, err)
+		}
 		d.m.chatRefused[tool].Add(1)
 		return
 	}
@@ -707,6 +765,7 @@ type doorbellMetrics struct {
 	deliveries  [5]atomic.Uint64
 	chatAnswers map[string]map[string]*atomic.Uint64
 	chatRefused map[string]*atomic.Uint64
+	chatBusy    map[string]*atomic.Uint64
 	init        sync.Once
 }
 
@@ -733,6 +792,10 @@ func (d *doorbell) metricsHandler() http.Handler {
 		for _, t := range chatTools {
 			fmt.Fprintf(&b, "lapilli_hooks_chat_refused_total{tool=%q} %d\n", t, d.m.chatRefused[t].Load())
 		}
+		b.WriteString("# HELP lapilli_hooks_chat_busy_total Chat requests that found no place to be read in.\n# TYPE lapilli_hooks_chat_busy_total counter\n")
+		for _, t := range chatTools {
+			fmt.Fprintf(&b, "lapilli_hooks_chat_busy_total{tool=%q} %d\n", t, d.m.chatBusy[t].Load())
+		}
 		io.WriteString(w, b.String())
 	})
 	return mux
@@ -740,13 +803,14 @@ func (d *doorbell) metricsHandler() http.Handler {
 
 func (m *doorbellMetrics) start() {
 	m.init.Do(func() {
-		m.chatAnswers, m.chatRefused = map[string]map[string]*atomic.Uint64{}, map[string]*atomic.Uint64{}
+		m.chatAnswers, m.chatRefused, m.chatBusy = map[string]map[string]*atomic.Uint64{}, map[string]*atomic.Uint64{}, map[string]*atomic.Uint64{}
 		for _, t := range chatTools {
 			m.chatAnswers[t] = map[string]*atomic.Uint64{}
 			for _, a := range chatAnswerNames {
 				m.chatAnswers[t][a] = new(atomic.Uint64)
 			}
 			m.chatRefused[t] = new(atomic.Uint64)
+			m.chatBusy[t] = new(atomic.Uint64)
 		}
 	})
 }

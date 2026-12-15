@@ -153,7 +153,7 @@ func TestADeliveryOfAWatchedRepositoryWakesItAndIsAnswered202(t *testing.T) {
 	if got := b.wakes(); got != "4242\n" {
 		t.Errorf("wakes %q", got)
 	}
-	if !strings.Contains(b.log.String(), "a wake kept") || !strings.Contains(b.log.String(), "repository=4242") || !strings.Contains(b.log.String(), "delivery=d-1") {
+	if !strings.Contains(b.log.String(), "a wake kept") || !strings.Contains(b.log.String(), "repository=4242") || !strings.Contains(b.log.String(), "delivery_header=d-1") || strings.Contains(b.log.String(), " delivery=") {
 		t.Errorf("log: %s", b.log)
 	}
 	// Twice: waiting already, kept once.
@@ -315,17 +315,17 @@ func TestPortRulesBeforeAnyCheck(t *testing.T) {
 	}
 }
 
-func TestABodyPastAMebibyteIs413(t *testing.T) {
+func TestABodyPastAMebibyteIs202AndCountedNotUsed(t *testing.T) {
 	b := newBell(t, nil)
 	body := strings.Repeat("x", 1<<20+1)
 	r := httptest.NewRequest("POST", "/v1/hooks", strings.NewReader(body))
 	r.Header.Set("Content-Type", "application/json")
 	r.Header.Set("X-Hub-Signature-256", "sha256="+hexHMAC(whSecret, body))
-	if rec := b.do(r); rec.Code != 413 {
-		t.Errorf("%d", rec.Code)
+	if rec := b.do(r); rec.Code != 202 || rec.Body.Len() != 0 {
+		t.Errorf("%d %q", rec.Code, rec.Body.String())
 	}
-	if !strings.Contains(b.metrics(t), `lapilli_hooks_deliveries_total{result="too_large"} 1`) {
-		t.Errorf("not counted:\n%s", b.metrics(t))
+	if !strings.Contains(b.metrics(t), `lapilli_hooks_deliveries_total{result="too_large"} 1`) || b.wakes() != "" {
+		t.Errorf("not counted, or a wake kept:\n%s", b.metrics(t))
 	}
 }
 
@@ -342,53 +342,126 @@ func (s *startedBody) Read(p []byte) (int, error) {
 }
 func (s *startedBody) Close() error { return nil }
 
-func TestAFifthBodyAtOnceIs503AndTheFourAreCounted(t *testing.T) {
-	for _, chat := range []bool{false, true} {
-		b := newBell(t, nil)
-		var writers []*io.PipeWriter
-		var done []chan int
-		var started []chan struct{}
-		for i := 0; i < bodiesAtOnce; i++ {
-			pr, pw := io.Pipe()
-			sb := &startedBody{started: make(chan struct{}), pr: pr}
-			r := httptest.NewRequest("POST", "/v1/hooks", sb)
-			r.Header.Set("Content-Type", "application/json")
-			r.Header.Set("X-Hub-Signature-256", "sha256="+hexHMAC(whSecret, "x"))
-			if chat && i%2 == 1 {
-				r = httptest.NewRequest("POST", "/v1/chat/teams", sb)
-				r.Header.Set("Content-Type", "application/json")
-				r.Header.Set("Authorization", "HMAC "+base64.StdEncoding.EncodeToString(make([]byte, 32)))
-			}
-			c := make(chan int, 1)
-			go func() { c <- b.do(r).Code }()
-			writers, done, started = append(writers, pw), append(done, c), append(started, sb.started)
+// held is a request whose body blocks until the writer is closed, which has
+// taken its place once started is closed.
+type held struct {
+	pw      *io.PipeWriter
+	started chan struct{}
+	done    chan int
+}
+
+func (b *bell) hold(mk func(body io.Reader) *http.Request) *held {
+	pr, pw := io.Pipe()
+	sb := &startedBody{started: make(chan struct{}), pr: pr}
+	h := &held{pw: pw, started: sb.started, done: make(chan int, 1)}
+	r := mk(sb)
+	go func() { h.done <- b.do(r).Code }()
+	return h
+}
+
+func holdDelivery(secret string) func(io.Reader) *http.Request {
+	return func(body io.Reader) *http.Request {
+		r := httptest.NewRequest("POST", "/v1/hooks", body)
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("X-Hub-Signature-256", "sha256="+hexHMAC(secret, "x"))
+		return r
+	}
+}
+
+func holdChat(body io.Reader) *http.Request {
+	r := httptest.NewRequest("POST", "/v1/chat/teams", body)
+	r.Header.Set("Content-Type", "application/json")
+	r.Header.Set("Authorization", "HMAC "+base64.StdEncoding.EncodeToString(make([]byte, 32)))
+	return r
+}
+
+func (b *bell) holdN(n int, mk func(io.Reader) *http.Request) (release func()) {
+	var hs []*held
+	for i := 0; i < n; i++ {
+		hs = append(hs, b.hold(mk))
+	}
+	for _, h := range hs {
+		<-h.started
+	}
+	return func() {
+		for _, h := range hs {
+			h.pw.Close()
 		}
-		for _, s := range started {
-			<-s
+		for _, h := range hs {
+			<-h.done
 		}
-		rec := b.do(ghDelivery(whSecret, "pull_request", "opened", 4242, 4242))
-		if rec.Code != 503 || rec.Header().Get("Retry-After") != "1" {
-			t.Errorf("a fifth delivery: %d %v", rec.Code, rec.Header())
-		}
-		slackFifth := b.do(slackAsk(t, "rule x", *b.clock))
-		if slackFifth.Code != 503 {
-			t.Errorf("a fifth chat request: %d", slackFifth.Code)
-		}
-		for _, w := range writers {
-			w.Close()
-		}
-		for _, c := range done {
-			if code := <-c; code != 401 {
-				t.Errorf("a held body ended with %d, want 401 (nothing signed it)", code)
-			}
-		}
-		// The places are free again.
-		if rec := b.do(ghDelivery(whSecret, "pull_request", "opened", 4242, 4242)); rec.Code != 202 {
-			t.Errorf("after: %d", rec.Code)
-		}
-		if !strings.Contains(b.metrics(t), `lapilli_hooks_deliveries_total{result="busy"} 2`) {
-			t.Errorf("busy not counted:\n%s", b.metrics(t))
-		}
+	}
+}
+
+// A fifth delivery at once finds no place: it is dropped and answered 202
+// (a refusal counts toward a host switching the webhook off), counted busy;
+// the watch's round finds what it missed. Chat has places of its own.
+func TestAFifthDeliveryAtOnceIs202AndCountedBusyAndChatHasPlacesOfItsOwn(t *testing.T) {
+	b := newBell(t, nil)
+	release := b.holdN(bodiesAtOnce, holdDelivery(whSecret))
+	rec := b.do(ghDelivery(whSecret, "pull_request", "opened", 4242, 4242))
+	if rec.Code != 202 || rec.Body.Len() != 0 || b.wakes() != "" {
+		t.Errorf("a fifth delivery: %d %q, wakes %q", rec.Code, rec.Body.String(), b.wakes())
+	}
+	if !strings.Contains(b.metrics(t), `lapilli_hooks_deliveries_total{result="busy"} 1`) {
+		t.Errorf("busy not counted:\n%s", b.metrics(t))
+	}
+	// Four deliveries read, chat is answered all the same.
+	if rec := b.do(slackAsk(t, "rule x", *b.clock)); rec.Code != 200 || !strings.Contains(textOf(t, rec), "rules/x") {
+		t.Errorf("a chat request while the deliveries' places are taken: %d %s", rec.Code, rec.Body.String())
+	}
+	release()
+	if rec := b.do(ghDelivery(whSecret, "pull_request", "opened", 4242, 4242)); rec.Code != 202 || b.wakes() != "4242\n" {
+		t.Errorf("after: %d, wakes %q", rec.Code, b.wakes())
+	}
+}
+
+func TestAFifthChatRequestAtOnceIs503CountedInItsOwnMetricAndDeliveriesAreNotRefused(t *testing.T) {
+	b := newBell(t, nil)
+	release := b.holdN(bodiesAtOnce, holdChat)
+	rec := b.do(slackAsk(t, "rule x", *b.clock))
+	if rec.Code != 503 || rec.Header().Get("Retry-After") != "1" {
+		t.Errorf("a fifth chat request: %d %v", rec.Code, rec.Header())
+	}
+	m := b.metrics(t)
+	if !strings.Contains(m, `lapilli_hooks_chat_busy_total{tool="slack"} 1`) || !strings.Contains(m, `lapilli_hooks_deliveries_total{result="busy"} 0`) {
+		t.Errorf("chat busy not counted apart:\n%s", m)
+	}
+	// Four chat bodies read, a delivery is taken.
+	if rec := b.do(ghDelivery(whSecret, "pull_request", "opened", 4242, 4242)); rec.Code != 202 || b.wakes() != "4242\n" {
+		t.Errorf("a delivery while the chat's places are taken: %d, wakes %q", rec.Code, b.wakes())
+	}
+	release()
+}
+
+// Azure DevOps retries a 503 and counts it as transient, and puts a
+// subscription on probation on another answer that isn't 2xx: it keeps the
+// 503 for a delivery that found no place, and for a body past 1 MiB.
+func TestAzureDevOpsIsAnswered503WhereTheOthersAre202(t *testing.T) {
+	dir := t.TempDir()
+	repos := writeFile(t, dir, "r.json", `{"repositories":[{"repository":"rules","project":"team-a","id":"3f1c2d4e-0000-4000-8000-00000000abcd"}]}`)
+	b := newBell(t, func(c *hooksConfig) {
+		c.host, c.repositories, c.secretFile, c.webURL = "azure-devops", repos, writeFile(t, dir, "az", azSecret), "https://dev.azure.com/example"
+	})
+	auth := "Basic " + base64.StdEncoding.EncodeToString([]byte(azSecret))
+	mk := func(body io.Reader) *http.Request {
+		r := httptest.NewRequest("POST", "/v1/hooks", body)
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("Authorization", auth)
+		return r
+	}
+	release := b.holdN(bodiesAtOnce, mk)
+	rec := b.do(mk(strings.NewReader("{}")))
+	if rec.Code != 503 || rec.Header().Get("Retry-After") != "1" {
+		t.Errorf("a delivery that found no place: %d %v", rec.Code, rec.Header())
+	}
+	release()
+	rec = b.do(mk(strings.NewReader(strings.Repeat("x", 1<<20+1))))
+	if rec.Code != 503 || rec.Header().Get("Retry-After") != "1" {
+		t.Errorf("a body past 1 MiB: %d %v", rec.Code, rec.Header())
+	}
+	if m := b.metrics(t); !strings.Contains(m, `{result="busy"} 1`) || !strings.Contains(m, `{result="too_large"} 1`) {
+		t.Errorf("not counted:\n%s", m)
 	}
 }
 

@@ -1082,7 +1082,16 @@ serve:
         annotations: {}
       # The doorbell is reached from outside only through an Ingress, over
       # TLS (as serve.backtest.ingress is), whose paths are /v1/hooks and,
-      # with a chat tool on, /v1/chat/.
+      # with a chat tool on, /v1/chat/. The Ingress should buffer a request's
+      # body before passing it on (a slow sender then holds the Ingress's
+      # connection, not one of the doorbell's 4 places: ingress-nginx does by
+      # default; Traefik needs its Buffering middleware, an Envoy-based
+      # controller Envoy's buffer filter), and let a body of a few MiB through,
+      # so that the doorbell answers a large one, 202, and not the Ingress,
+      # 413, which a host counts toward switching the webhook off:
+      # ingress-nginx's proxy-body-size is 1m by default, so set
+      # nginx.ingress.kubernetes.io/proxy-body-size: 4m in annotations.
+      # (From the controllers' documentation, docs/pr-backtests.md.)
       ingress:
         enabled: false
         className: ""

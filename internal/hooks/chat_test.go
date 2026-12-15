@@ -333,7 +333,7 @@ func TestReplyRuleNamesAreLinkedAsServeLinksThem(t *testing.T) {
 	}
 }
 
-var slackBrackets = regexp.MustCompile(`<https://lapilli\.example\.com[^<>|\s]*>`)
+var slackBrackets = regexp.MustCompile(`<https://lapilli\.example\.com[^<>|\s]*\|[^<>|]*>`)
 
 func TestEachAnswerIsValidJSONOfItsToolsFormAndSmall(t *testing.T) {
 	web := u("https://github.com")
@@ -374,12 +374,12 @@ func TestEachAnswerIsValidJSONOfItsToolsFormAndSmall(t *testing.T) {
 	if string(Busy().Slack()) == "" || !strings.Contains(string(Busy().Teams()), "busy") {
 		t.Errorf("busy: %s", Busy().Teams())
 	}
-	// Slack's link is in brackets, Mattermost's and Teams' bare.
+	// Slack's link is <URL|text>, Mattermost's and Teams' [text](URL).
 	a := Reply("rule checkout_errors", "github", web, ext, watched)
 	var sm, mm map[string]string
 	_ = json.Unmarshal(a.Slack(), &sm)
 	_ = json.Unmarshal(a.Mattermost(), &mm)
-	if !strings.HasSuffix(sm["text"], " <https://lapilli.example.com/rules/checkout_errors>") || !strings.HasSuffix(mm["text"], " https://lapilli.example.com/rules/checkout_errors") {
+	if !strings.HasSuffix(sm["text"], " <https://lapilli.example.com/rules/checkout_errors|open its page>") || !strings.HasSuffix(mm["text"], " [open its page](https://lapilli.example.com/rules/checkout_errors)") {
 		t.Errorf("slack %q mattermost %q", sm["text"], mm["text"])
 	}
 }

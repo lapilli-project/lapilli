@@ -228,11 +228,12 @@ in the `lapilli_serve_history_*` counters too.
 
 | Metric | Type | Labels | What it counts |
 |---|---|---|---|
-| `lapilli_hooks_deliveries_total` | counter | `result` | Deliveries, by what was done with each: `taken` (a wake kept), `ignored` (verified, but of a kind, a repository or a fork not taken), `refused` (not verified), `too_large` or `busy` |
+| `lapilli_hooks_deliveries_total` | counter | `result` | Deliveries, by what was done with each: `taken` (a wake kept), `ignored` (verified, but of a kind, a repository or a fork not taken), `refused` (not verified), `too_large` (a body past 1 MiB, answered 202 and not read further) or `busy` (no place of the 4 for deliveries: answered 202) |
 | `lapilli_hooks_wakes_waiting` | gauge | | Repositories waiting for the watch to ask |
 | `lapilli_hooks_wakes_asked_total` | counter | | Times the watch asked `GET /wakes` |
 | `lapilli_hooks_chat_answers_total` | counter | `tool`, `answer` | The chat command's answers: `tool` is `slack`, `mattermost` or `teams`, `answer` is `wake`, `rule`, `search`, `help` or `busy` |
 | `lapilli_hooks_chat_refused_total` | counter | `tool` | Chat requests not verified |
+| `lapilli_hooks_chat_busy_total` | counter | `tool` | Chat requests that found none of the chat command's 4 places (answered 503), apart from the deliveries' `busy` |
 
 ## Firings copied in
 

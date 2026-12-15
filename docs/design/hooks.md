@@ -658,9 +658,18 @@ refusals once a minute for each kind, with their count, as serve's
    token (`X-Gitlab-Token`), Gitea's and Forgejo's `Authorization` (with
    `--authorization-file`), Azure DevOps' basic authentication. Compared in
    constant time; on a mismatch, 401, and the body isn't read.
-3. **The body**: 1 MiB at most (`http.MaxBytesReader`; past it, 413), and
-   at most 4 bodies being read and checked at once, deliveries and chat
-   together; past them, 503 with `Retry-After: 1`. A host's signature is
+3. **The body**: 1 MiB at most (`http.MaxBytesReader`; past it, the
+   delivery is dropped, answered 202 and counted `too_large`: nothing of
+   such a body is used, and a signature over it can't be told without
+   reading it whole), at most 4 deliveries' bodies being read and checked
+   at once (the chat command has 4 places of its own), and a body's read
+   has a deadline of its own, 5 seconds, from when it takes its place;
+   past the places, the delivery is dropped, answered 202 and counted
+   `busy` (2026-12-15: it was 503 and 413, which a host counts toward
+   switching the webhook off; "After the security review (2026-12-15)").
+   Azure DevOps alone is answered 503 with `Retry-After: 1` for both: it
+   retries a 503 and counts it as transient, and puts a subscription on
+   probation on any other answer that isn't 2xx. A host's signature is
    over the body, so the body is read before its sender is known, as
    little as can be. GitHub caps a payload at 25 MB, far over what a pull
    request's event needs; one past 1 MiB is dropped all the same, and the
@@ -675,10 +684,11 @@ refusals once a minute for each kind, with their count, as serve's
    answered 202 and dropped.
 6. **A wake kept**: the id, in a set of at most as many ids as the file
    names, in memory. A delivery for an id already waiting adds nothing.
-7. **Answers 202** to every delivery it verified, taken or not (Azure
-   DevOps puts a subscription on probation on an answer that isn't 2xx or
-   a transient 408, 502, 503 or 504), and 401 to one it didn't. The body is
-   empty.
+7. **Answers 202** to every delivery it verified, taken or not, and to
+   one it dropped for want of a place or for its size (Azure DevOps puts a
+   subscription on probation on an answer that isn't 2xx or a transient
+   408, 502, 503 or 504, and is answered 503 for those two), and 401 to
+   one it didn't verify. The body is empty.
 
 No delivery id is kept, where the accepted text kept GitHub's for an hour:
 a delivery replayed or redelivered wakes what the first woke, and the watch
@@ -703,8 +713,8 @@ anything here that proves wrong costs time, never a wrong status.
 | Azure DevOps | `USER:PASSWORD`, the subscription's basic authentication | `Authorization: Basic` and the base64 of the file, compared before the body. No signature is offered; basic authentication needs HTTPS | `eventType` `git.pullrequest.created` or `git.pullrequest.updated` (a push to the source branch is an update; a target changed isn't listed: to confirm). Resource details: All, the default; Minimal if an account shows it keeps `resource.repository.id` | none: a fork's pull request isn't described in the pages read |
 
 A secret file holds 32 bytes at least and 4 KiB at most, one line break at
-its end taken off; for GitLab's signing token, the decoded key is 32 bytes
-at least.
+its end taken off (a Mattermost command's token, 26 characters, 26 bytes at
+least); for GitLab's signing token, the decoded key is 32 bytes at least.
 
 **A fork's pull request is dropped where its delivery says so.** The
 doorbell reads that second field only to drop a delivery, never to decide
@@ -1199,9 +1209,9 @@ sends a link in that text: to confirm), 1,000 bytes at most:
   says whether the repository is watched.
 - **(b) `rule NAME`**, or one word that isn't `backtest` or `help`. A NAME
   of letters, digits and `_ . : -`, 1 to 200 of them, the first a letter, a
-  digit or `_`, is answered "Rule `NAME` in Lapilli: EXTERNAL/rules/NAME",
-  NAME escaped by `url.PathEscape` as serve's own links to a rule are
-  (`/rules/{name...}`). Any other NAME is answered with serve's search
+  digit or `_`, is answered "Rule `NAME` in Lapilli:" and a link to
+  EXTERNAL/rules/NAME in the tool's explicit form (below), NAME escaped by
+  `url.PathEscape` as serve's own links to a rule are (`/rules/{name...}`). Any other NAME is answered with serve's search
   page, "Search Lapilli's rules: EXTERNAL/search", with nothing of NAME in
   it. The doorbell doesn't know serve's rules: the link is made whether the
   rule is there or not, and the page, behind serve's sign-in, says.
@@ -1272,9 +1282,11 @@ changes no answer: everyone asking gets the same.
   backtick) and a URL made of `--external-url` (checked at start: https, a
   host, no path, query, fragment or credentials, and no `<`, `>`, `|` or
   space) and the escaped NAME. For Slack's mrkdwn, the fixed text's `&`,
-  `<` and `>` are written `&amp;`, `&lt;` and `&gt;`, and the URL `<URL>`;
-  for Mattermost's and Teams' Markdown, the URL bare. The JSON is written
-  by `encoding/json`.
+  `<` and `>` are written `&amp;`, `&lt;` and `&gt;`, and the link
+  `<URL|text>`; for Mattermost's and Teams' Markdown, `[text](URL)`, never
+  the URL bare (2026-12-15: a bare link loses a trailing `.`, `:` or `_` to
+  the tool's autolinker, so that `rule cpu_high.` linked to
+  `/rules/cpu_high`). The JSON is written by `encoding/json`.
 
 **What it must never do.** Approve, apply or propose a change (a person
 approves, in a browser: data.md); post what the asker's role couldn't see;
@@ -1478,11 +1490,18 @@ Gitea's and Forgejo's `Authorization`, Azure DevOps' basic
 authentication), nothing more until it matches. Where the proof is a
 signature over the body (GitHub, Gitea's and Forgejo's secret, Bitbucket,
 GitLab's signing token), the body is read first: 1 MiB at most, within the
-request's 20 seconds, four at once (deliveries and chat together), then
-one HMAC-SHA256. That is what anyone who reaches the port can make it do:
-hold 4 MiB and the four places, so that a true delivery may get a 503 and
-its pull request wait for the next round. It is the reason the header
-token is advised where a host has one.
+request's 20 seconds, four at once (deliveries; chat has four of its
+own), each read within 5 seconds of its taking its place, then one
+HMAC-SHA256. That is what anyone who reaches the port can make it do:
+hold the four places for 5 seconds at a time, again and again, so that a
+true delivery is dropped as `busy` (202, its pull request waiting for the
+next round). It was 503 for a trickled body of 20 seconds, which a host
+counts as a failure. It is the reason the header token is advised where a
+host has one. It can't be bounded by the sender's address: behind an
+Ingress every request comes from the controller, and `X-Forwarded-For` is
+the sender's to write, so the doorbell has no limit keyed on either; an
+Ingress that buffers a request's body before passing it on (ingress-nginx
+does by default) is what keeps a slow sender off the places.
 
 **What a verified delivery can make it do**: wake one round for one
 repository the watch already watches, which the watch takes at most once
@@ -1524,15 +1543,21 @@ a repository listed every 10 seconds in place of every `POLL`.
 
 **Where names end up**: a repository's id, in the forms above, in the set,
 the answer and the log, only when the file names it; the host's delivery
-id, 64 characters of `[0-9A-Za-z-]` at most, in the log; nothing else of a
-payload is kept or said.
+id, 64 characters of `[0-9A-Za-z-]` at most, in the log, under `delivery`
+where a proof covers it (GitLab's signing token signs `webhook-id`) and
+under `delivery_header` where none does (GitHub's `X-GitHub-Delivery`,
+Bitbucket's `X-Request-UUID`, Gitea's and Forgejo's, and Azure DevOps'
+body field): that is the sender's claim, as a replayed delivery can carry
+any id of the charset; nothing else of a payload is kept or said.
 
 **Answers**: 401 with no word of which check failed; 202 for every delivery
-verified; 413 past the body's size; 503 past the reads at once; 415 for a
-body that isn't JSON; 403 with an `Origin`.
+verified, and for one dropped past the body's size (`too_large`) or the
+reads at once (`busy`), except Azure DevOps', 503 with `Retry-After: 1` for
+those two; 415 for a body that isn't JSON; 403 with an `Origin`. Chat: 503
+past its own reads at once, 413 past 64 KiB.
 
 **The biggest risk**: a port on the internet that reads up to a mebibyte
-before it knows who sent it (four at once), with a parser of JSON behind
+before it knows who sent it (four at once, 5 seconds each), with a parser of JSON behind
 the signature. It is bounded in size, number and time, the parser is
 `encoding/json` into a struct of three fields, each host's check is fuzzed,
 and the worst it can do is delay wakes to the next round.
@@ -1598,7 +1623,8 @@ As an attacker reads the narrowed form:
 
 **Who can reach it**: anyone who reaches the Ingress, as for deliveries.
 Before they prove who they are: Slack's and Teams' body, 64 KiB, among the
-four at once, then one HMAC; Mattermost's header token, before any body.
+chat command's four at once (apart from the deliveries'), each read within
+5 seconds, then one HMAC; Mattermost's header token, before any body.
 The routes of a tool not enabled don't exist (404).
 
 **With a stolen secret or token** (a Slack app's signing secret, a
@@ -1836,8 +1862,12 @@ wall clock: the clock given, counts, never a sleep's length.
   read (a reader that counts).
 - GitLab's signing timestamp: 300 seconds either way of the clock given
   taken, 301 refused, not digits refused.
-- A body past 1 MiB: 413. A fifth body at once, the four held by readers
-  that block until the test lets them go: 503 (counted, not timed). An
+- A body past 1 MiB: 202, counted `too_large` (Azure DevOps': 503). A fifth
+  delivery at once, the four held by readers that block until the test lets
+  them go: 202 counted `busy` (Azure DevOps': 503); a fifth chat request:
+  503, counted in its own metric; chat and deliveries don't share places;
+  four trickled bodies end by their read deadline, whose places are then
+  free (counted, not timed). An
   `Origin`: 403. Another method or path: 405, 404. A form-encoded body: 415.
 - `/wakes`: ids in the order kept, each once, `\n` after each, emptied by
   the answer, its headers as fixed; two asks at once share none; no more
@@ -2050,7 +2080,8 @@ G and W are built at once.
    `/var/run/lapilli/hooks/authorization/KEY`,
    `/var/run/lapilli/hooks/slack/KEY`,
    `/var/run/lapilli/hooks/mattermost/KEY` and
-   `/var/run/lapilli/hooks/teams/KEY`. Each secret file: 32 bytes to 4 KiB,
+   `/var/run/lapilli/hooks/teams/KEY`. Each secret file: 32 bytes to 4 KiB
+   (26 bytes to 4 KiB for Mattermost's: its tokens are 26 characters),
    one line break at its end taken off; its form by host as the table in
    "Each host" says (GitHub's, Gitea's and Bitbucket's the webhook's
    secret; GitLab's `whsec_…` or the secret token; Azure DevOps'
@@ -2360,6 +2391,69 @@ An attacker's review of steps 1 and 2 changed these:
 - Azure DevOps: only a status of the pull request's current iteration says
   done; an earlier iteration's of the same commit doesn't.
 
+## After the security review (2026-12-15)
+
+An attacker's review of the doorbell and the chat command (steps 3 and
+the chat, lanes G and W) changed these:
+
+- **A body held by anyone could refuse every true delivery.** Four
+  connections with a well-formed wrong signature and a large
+  `Content-Length`, trickling the body, held the four places for the
+  request's 20 seconds, again and again; chat shared the places, so four
+  trickled Slack bodies refused a GitLab delivery whose header token was
+  right. GitHub doesn't redeliver and GitLab disables a webhook after four
+  failures in a row. Now: chat has four places of its own (a fifth chat
+  request is 503, counted in `lapilli_hooks_chat_busy_total{tool}`, not in
+  the deliveries' `busy`); a body's read has a deadline of its own, 5
+  seconds, set when it takes a place (`http.NewResponseController`), so a
+  place is held briefly; and a delivery that finds no place is dropped,
+  answered 202 and counted `busy`, as any delivery the doorbell may drop (a
+  `POLL` round finds its pull request). Azure DevOps alone is answered 503
+  with `Retry-After: 1`: it retries a 503 and counts it as transient,
+  and puts a subscription on probation on any other answer that isn't 2xx.
+- **No limit by the sender's address.** It would be keyed on
+  `RemoteAddr`, which behind an Ingress is the controller's for every
+  request, or on `X-Forwarded-For`, which the sender writes. What keeps a
+  slow sender off the places is the Ingress buffering a request's body
+  before passing it on (ingress-nginx does by default; Traefik needs its
+  Buffering middleware, an Envoy-based controller Envoy's buffer filter),
+  and what keeps an Ingress from refusing a large body itself (ingress-nginx's
+  `proxy-body-size` is `1m` by default, 413) is a limit of a few MiB (4 MiB
+  in the docs). Read from the controllers' documentation, not run; the docs
+  and the chart's `values.yaml` say so, with the pages.
+- **A fork's author could get a GitLab webhook switched off by 413.** A
+  merge request description near 1 MB, edited three times, makes `update`
+  deliveries past 1 MiB (the description is in `object_attributes` and,
+  twice, in `changes`), each refused 413 before anything could tell it was a
+  fork's; four in a row and GitLab disables the hook (a group's, for every
+  project). A body past 1 MiB is now dropped, answered 202 and counted
+  `too_large`, nothing of it used. Azure DevOps' keeps a transient answer,
+  503 with `Retry-After: 1`: its documentation lists 408, 502, 503 and 504
+  as the answers that don't put a subscription on probation, and 413 isn't
+  one of them.
+- **All Teams users shared one rate key.** A real `from.id` (`29:` and some
+  87 characters) is longer than the 64 a key was allowed, so `userID` made
+  it "unknown" for everyone, and one member asking in a loop made everyone
+  "busy". An id longer than 64 characters or outside `[0-9A-Za-z_.:@-]` is
+  now keyed, and logged, as `h-` and the first 16 hex characters of its
+  SHA-256, for each tool; "unknown" is an id that isn't there.
+- **Unsigned headers reached the log as if they were proved.** GitHub's
+  `X-GitHub-Delivery`, Bitbucket's `X-Request-UUID`, Gitea's and Forgejo's
+  delivery headers (and Azure DevOps' body field) aren't covered by the
+  proof, so a replayed delivery can carry any id of the charset into the
+  log. They are logged as `delivery_header`, the sender's claim; GitLab's
+  signed `webhook-id` keeps `delivery`.
+- **Mattermost could not be enabled with a real token.** A slash command's
+  token is 26 characters (the documentation's sample; `model.NewId`), under
+  the 32-byte floor. Mattermost's floor is 26; the other secrets keep 32.
+- **A chat request refused for want of a place** was counted as
+  `lapilli_hooks_deliveries_total{result="busy"}`; chat has its own metric.
+- **A rule link could lose its last character.** Markdown autolinking drops a
+  trailing `.`, `:` or `_` from a bare link (Mattermost, likely Teams). The
+  links are written in each tool's explicit form: Slack `<URL|text>`,
+  Mattermost and Teams `[text](URL)`, the URL's `(`, `)`, `<`, `>`, `|` and
+  space written as percent escapes, the text fixed.
+
 ## Questions for the maintainer
 
 Questions 1 to 10 were decided on 2026-12-14, by the maintainer, as
@@ -2656,7 +2750,21 @@ confirm.
   https://docs.slack.dev/apis/events-api/,
   https://docs.slack.dev/reference/methods/users.info,
   https://docs.slack.dev/apis/web-api/rate-limits
-- Mattermost: https://docs.mattermost.com/developers/integrate/slash-commands/custom
+- Mattermost: https://docs.mattermost.com/developers/integrate/slash-commands/custom;
+  its token's form (read 2026-12-15; the page's sample is 26 characters, and
+  the source's `model.NewId` says "a [A-Z0-9] string 26 characters long", a
+  zbase32 of a UUID, which is source and not documentation):
+  https://developers.mattermost.com/integrate/slash-commands/custom/,
+  https://github.com/mattermost/mattermost/blob/master/server/public/model/utils.go
+- Ingress controllers (read 2026-12-15, documentation only, none run): the
+  request buffering and body size of ingress-nginx
+  (https://kubernetes.github.io/ingress-nginx/user-guide/nginx-configuration/configmap/,
+  https://kubernetes.github.io/ingress-nginx/user-guide/nginx-configuration/annotations/),
+  Traefik's Buffering middleware
+  (https://doc.traefik.io/traefik/reference/routing-configuration/http/middlewares/buffering/)
+  and Envoy's buffer filter
+  (https://www.envoyproxy.io/docs/envoy/latest/configuration/http/http_filters/buffer_filter,
+  https://www.envoyproxy.io/docs/envoy/latest/api-v3/extensions/filters/http/buffer/v3/buffer.proto)
 - Microsoft Teams: https://learn.microsoft.com/en-us/microsoftteams/platform/webhooks-and-connectors/how-to/add-outgoing-webhook;
   Bot Framework:
   https://learn.microsoft.com/en-us/azure/bot-service/rest-api/bot-framework-rest-connector-authentication
