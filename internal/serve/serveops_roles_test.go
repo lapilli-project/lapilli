@@ -206,7 +206,7 @@ func TestTeamEditors(t *testing.T) {
 	}
 
 	// The pages offer pat what pat may: payments alone, never everyone.
-	_, page := asPage(t, h, "/windows", pat)
+	_, page := asPage(t, h, "/windows?add=1", pat)
 	if !strings.Contains(page, `action="/windows"`) || !strings.Contains(page, `<option value="`+n(pay)+`">payments</option>`) ||
 		strings.Contains(page, `>search</option>`) || strings.Contains(page, `<option value="0">`) {
 		t.Errorf("the windows page, for pat:\n%s", page)
@@ -368,7 +368,7 @@ func TestReportsPageForTeamEditors(t *testing.T) {
 	if _, err := s.l.PutGrant(context.Background(), ledger.Grant{Who: "user:pat@example.com", TeamID: pay}, "boss"); err != nil {
 		t.Fatal(err)
 	}
-	code, page := asPage(t, h, "/reports", "pat@example.com")
+	code, page := asPage(t, h, "/reports?add=1", "pat@example.com")
 	if code != http.StatusOK || !strings.Contains(page, `value="team:payments"`) || strings.Contains(page, `value="slack"`) ||
 		strings.Contains(page, `value="team:search"`) || strings.Contains(page, `<option value="0">`) || strings.Contains(page, "edit=digest") {
 		t.Errorf("the reports page, for pat: %d\n%s", code, page)

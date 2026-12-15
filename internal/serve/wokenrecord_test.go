@@ -101,7 +101,7 @@ func TestSentLineNoRecord(t *testing.T) {
 		strings.Contains(got, "for nothing") {
 		t.Errorf("no record: %q", got)
 	}
-	if got := x.text("ko"); strings.Contains(got, "헛알림") || !strings.Contains(got, "판정할 기록된 인시던트가 없는 알림에 대한 발송 7건") {
+	if got := x.text("ko"); strings.Contains(got, "헛알림") || !strings.Contains(got, "판정할 기록된 인시던트가 없는 알림의 발송 7건") {
 		t.Errorf("in Korean: %q", got)
 	}
 }

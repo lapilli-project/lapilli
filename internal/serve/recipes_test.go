@@ -1076,7 +1076,7 @@ func TestTokenKeepsToItsOwn(t *testing.T) {
 		r.Header.Set("Accept-Language", l)
 		w := httptest.NewRecorder()
 		ui.ServeHTTP(w, r)
-		want := map[string]string{"en": "Copied in from the tool", "ko": "도구에서 가져왔어요"}[l]
+		want := map[string]string{"en": "Copied in from the tool", "ko": "그 도구에서 고쳐야 해요"}[l]
 		if !strings.Contains(w.Body.String(), want) {
 			t.Errorf("%s: no %q on the page", l, want)
 		}

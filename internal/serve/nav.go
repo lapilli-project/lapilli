@@ -382,9 +382,9 @@ type pageAction struct {
 // team's editor too ("team"); may, whether the reader may, as the page
 // shows its form; none, a reason the form isn't there for anyone.
 func mainAction(p page, label string, may bool, need, none string) pageAction {
-	// The form is on the page, closed until asked for: a link to the page
-	// with it open (add=1), at the form, in the team and weeks it is
-	// looked at for (docs/design/serve-fewer-words.md).
+	// The form is on the page only when asked for, so the page has one
+	// add button: a link to the page with it open (add=1), at the form, in
+	// the team and weeks it is looked at for (docs/design/serve-fewer-words.md).
 	a := pageAction{Label: label, Href: p.Link(p.Path+"#add", "add", 1)}
 	switch {
 	case may && none == "":

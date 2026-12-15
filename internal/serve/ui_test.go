@@ -143,7 +143,7 @@ func TestContextCarried(t *testing.T) {
 	}
 
 	// A task added from a page goes to the task's page, with the context.
-	code, body, _ := get(t, h, "/tasks?team=payments&weeks=12")
+	code, body, _ := get(t, h, "/tasks?add=1&team=payments&weeks=12")
 	if code != http.StatusOK || !strings.Contains(body, `<form method="post" action="/tasks?team=payments&amp;weeks=12" class="grid">`) {
 		t.Fatal("/tasks?team=payments&weeks=12: the form to add a task doesn't carry the context")
 	}
@@ -437,7 +437,7 @@ func TestActionDisabled(t *testing.T) {
 		check(t, h, "ed@example.com", "/incidents?team=search&source=written&weeks=12", `<a class="button" href="/incidents?add=1&amp;source=written&amp;team=search&amp;weeks=12#add">Write one down</a>`)
 		check(t, h, "boss@example.com", "/teams?edit=1", `<a class="button quiet" href="/teams?add=1#add">Add a team</a>`)
 		check(t, h, "boss@example.com", "/reports", `<a class="button quiet" href="/reports?add=1#add">Add a report</a>`)
-		for _, path := range []string{"/incidents?add=1", "/tasks", "/teams", "/reports"} {
+		for _, path := range []string{"/incidents?add=1", "/tasks?add=1", "/teams?add=1", "/reports?add=1"} {
 			if _, body, _ := ui(t, h, http.MethodGet, path, "boss@example.com", "", nil); !strings.Contains(body, `id="add"`) {
 				t.Errorf("%s: no form the action goes to", path)
 			}

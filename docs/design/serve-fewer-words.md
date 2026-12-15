@@ -35,10 +35,11 @@ what the page is in one line; how it works is one click away, never gone.
 - A page's lede: one sentence, at most 16 words. The rest moves into the
   page's "How it works" (made where there is none).
 - Shown at once, outside "How it works": no paragraph over 25 words.
-- A form to add something is closed until asked for: a `<details id="add"
-  class="add">` whose summary is the button, as on Marked windows already.
-  It opens by itself when the form comes back with an error, or when the
-  page has nothing yet.
+- A form to add something is on the page only when asked for: a
+  `<details id="add" class="add" open>`, whose summary closes it. It is
+  there by itself when the form comes back with an error, or when the page
+  has nothing yet; otherwise the add button at the top is the one way to it,
+  so the page doesn't say "Add a team" twice.
 - An empty state: the page's icon, a title, one line, the action. An
   example of `--config` is a disclosure of its own.
 - Nothing a page says is deleted: it moves, and the tests that read it
@@ -99,8 +100,10 @@ labels and hints are most of the page. Cutting those would take away what a
 number or a field means, which the rule doesn't ask.
 
 An add button at the top of a page links to the page with its form open
-(`?add=1#add`), in the team and weeks it is looked at for: a link to `#add`
-alone would land on the form closed.
+(`?add=1#add`), in the team and weeks it is looked at for. A first build
+kept the form on the page closed, its summary a second add button under the
+list: with a short list both showed at once, so the form is left out until
+it is asked for.
 
 ## Checks
 

@@ -21,10 +21,10 @@ people and files: shown escaped, in <bdi>. */}}
 </tr>{{end}}</tbody>
 </table></div>{{end}}
 {{if editsAny $.Status}}
-<details id="add" class="add"{{if or .Add (and (not .Kinds) (not .Windows))}} open{{end}}><summary>{{t "Add a marked window"}}</summary>
+{{if or .Add (and (not .Kinds) (not .Windows))}}<details id="add" class="add" open><summary>{{t "Add a marked window"}}</summary>
 {{template "markedform" .Draft}}
 <details class="howto"><summary>{{t "How to write it"}}</summary><p class="quiet">{{t "A kind is a name: a letter, then letters, digits and -, such as sale, launch or campaign; deploy and week are taken. A window that repeats does as a quiet window does, each repeat an occurrence of its own. With no labels, it marks every firing while it is on; with service=search, search's alone. A team's window marks only the rules its team owns."}}</p></details>
-</details>
+</details>{{end}}
 {{end}}
 {{end}}{{template "bottom" .}}{{end}}
 

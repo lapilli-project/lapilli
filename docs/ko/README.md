@@ -37,14 +37,14 @@ docs/를 변경할 때마다 다시 써서 만든 사본입니다. Lapilli가 �
 - [숫자의 의미](../numbers.md): 각 숫자가 무엇인지, 그리고 Lapilli 없이 리포트에서
   다시 세는 방법
 - [알림이 울렸을 때 사람이 한 일](../responses.md): `--responses`, `--rollouts`,
-  `--deploys`, 알림마다의 대응, 알림이 유용했는지로 노이즈 규칙을 가리는 방법
+  `--deploys`, 알림별 대응, 알림이 유용했는지로 노이즈 규칙을 가리는 방법
 - [클라우드 자체 알람](../cloud-alarms.md): CloudWatch, Azure Monitor, Google
   Cloud, OCI 알람이 울린 것과, Datadog 모니터와 New Relic 알림 조건의 정탐·오탐
   가리기
 - [로그 규칙: Loki](../loki.md): Loki를 대상으로 LogQL 규칙 백테스트
 - [알림이 누구에게 갔는지, 계산한 값](../notifications-worked-out.md): Alertmanager
   설정으로, 울린 알림이 어느 리시버에 닿고 어떤 알림이 호출이 되는지, 무엇이
-  억제했는지 계산합니다. 기록이 아니라 계산한 값입니다
+  억제했는지 계산합니다. 기록된 값은 아닙니다
 - [백테스트가 맞는지 확인하기](../check-replay.md): `--check-replay`, 실제로 울린
   알림과 나란히 놓은 백테스트
 - [알림 내용 점검](../check-content.md): `--check-content`, 규칙이 울릴 때 무엇을
@@ -80,7 +80,7 @@ docs/를 변경할 때마다 다시 써서 만든 사본입니다. Lapilli가 �
   배포하기 전에 점검하기, Postgres의 이력 DB, 여러 복제본, 다른 곳에 기록된
   알림, 트래커와 맞춰 두는 작업
 - [알림에서 바로 여는 링크](../firing-links.md): 알림에 담는 링크. 받은 사람이
-  조치가 필요했는지 답해요
+  조치가 필요했는지 답합니다
 - [실제 발송 내역](../notifications.md): 알림과 함께 보관하는 발송 기록, 그리고
   알림이 울렸는데 아무도 호출하지 않은 이유
 - [규칙 변경](../changing-rules.md): 변경 제안, 승인, 규칙을 보관하는 곳에서 이루어지는

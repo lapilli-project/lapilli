@@ -22,9 +22,9 @@
 {{if not .Dests}}<p class="notice status-unknown"><span class="sign" aria-hidden="true">?</span> {{tbdi "Nowhere to send a report yet: --report-dest names one"}}</p>
 <p class="row"><a href="https://github.com/lapilli-project/lapilli/blob/main/docs/serve.md#reports-on-a-schedule" rel="noopener noreferrer">{{t "Reports on a schedule, in the docs"}}</a></p>
 {{else}}
-<details id="add" class="add"{{if or $.Form.On $.Add (not .Lines)}} open{{end}}><summary>{{t "Add a report"}}</summary>
+{{if or $.Form.On $.Add (not .Lines)}}<details id="add" class="add" open><summary>{{t "Add a report"}}</summary>
 {{template "reportform" .Form}}
-<p class="quiet">{{t "At most %d reports." .Most}}</p></details>
+<p class="quiet">{{t "At most %d reports." .Most}}</p></details>{{end}}
 {{end}}
 {{end}}
 {{end}}{{template "bottom" .}}{{end}}

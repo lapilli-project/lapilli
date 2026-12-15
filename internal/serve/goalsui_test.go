@@ -295,6 +295,10 @@ func TestGoalsUIPages(t *testing.T) {
 			t.Errorf("%s isn't a link to its page", name)
 		}
 	}
+	if strings.Contains(body, `id="add"`) || !strings.Contains(body, `href="/goals?add=1#add">Add a goal</a>`) {
+		t.Error("an admin's page shows the form before it is asked for, or no add button")
+	}
+	_, body = getAs(t, h, "/goals?add=1", "boss@example.com")
 	if !strings.Contains(body, `id="add"`) || !strings.Contains(body, `<option value="*">`) || !strings.Contains(body, `name="measure"`) {
 		t.Error("an admin's page has no form to add a goal, each team's among them")
 	}
@@ -304,7 +308,7 @@ func TestGoalsUIPages(t *testing.T) {
 		t.Error("a viewer's page: the form is there, or the action isn't off with why")
 	}
 	// A team's editor: their team alone, no everyone's.
-	_, pbody := getAs(t, h, "/goals", "pat@example.com")
+	_, pbody := getAs(t, h, "/goals?add=1", "pat@example.com")
 	if !strings.Contains(pbody, `id="add"`) || strings.Contains(pbody, `<option value="*">`) || strings.Contains(pbody, `<option value="0">`) || strings.Contains(pbody, ">search</option>") {
 		t.Error("a team's editor is offered more, or less, than their team")
 	}

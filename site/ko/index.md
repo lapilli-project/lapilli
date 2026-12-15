@@ -29,13 +29,13 @@ go install lapilli.dev/cmd/lapilli@latest
 lapilli demo
 ```
 
-<p class="hint"><code>lapilli demo</code>는 지어낸 알림 일주일치를 가립니다. <a href="#install">바이너리, 이미지, 차트</a>로도 설치합니다.</p>
+<p class="hint"><code>lapilli demo</code>는 지어낸 알림 일주일치를 판정합니다. <a href="#install">바이너리, 이미지, 차트</a>로도 설치합니다.</p>
 
 <div class="shot">
 <div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="{{ '/serve-dashboard-dark.png' | relative_url }}">
-  <img alt="lapilli serve 개요 화면. 왼쪽 사이드바에 메뉴가 있고, 지난주 정탐률, 알림 수, 미탐 장애, MTTD(없음), 노이즈 룰, 자는 동안 울린 오탐 알림, 재발생 알림, 배포 중 알림이 카드로 나옵니다. 카드마다 주별 추이 선과 전주 대비가 있고, 그 아래 '먼저 볼 것'에 조용히 할 룰과 살펴볼 룰이 작업으로 만드는 버튼과 함께 있습니다" src="{{ '/serve-dashboard.png' | relative_url }}" width="1240" height="980">
+  <img alt="lapilli serve 개요 화면. 왼쪽 사이드바에 메뉴가 있고, 지난주 정탐률, 알림 수, 미탐 장애, MTTD(없음), 노이즈 규칙, 자는 동안 울린 오탐 알림, 재발생 알림, 배포 중 알림이 카드로 나옵니다. 카드마다 주별 추이 선과 전주 대비가 있고 그 아래 '먼저 볼 것'에는 조용히 할 규칙과 살펴볼 규칙이 작업으로 만드는 버튼과 함께 나옵니다" src="{{ '/serve-dashboard.png' | relative_url }}" width="1240" height="980">
 </picture>
 </div>
 
@@ -51,8 +51,8 @@ lapilli demo
 </ul>
 
 <div class="nums"><p class="label">운영 중인 Grafana 한 곳에서 확인했습니다</p>
-<div class="pair"><p class="num"><b>71</b> <span>알림 룰 전부 백테스트</span></p>
-<p class="num"><b>177</b> <span>가장 시끄러운 룰의 알림 수, 팀이 손으로 센 수와 같음</span></p></div></div>
+<div class="pair"><p class="num"><b>71</b> <span>알림 규칙 전부 백테스트</span></p>
+<p class="num"><b>177</b> <span>가장 시끄러운 규칙의 알림 수, 팀이 손으로 센 수와 같음</span></p></div></div>
 
 </section>
 
@@ -65,8 +65,8 @@ lapilli demo
 알림은 기준선을 넘었다고만 알려 줍니다. 호출이 옳았는지는 모릅니다.
 
 <div class="grid q">
-  <div><i class="stone b" aria-hidden="true"></i><h3>정말 문제가 있었나요?</h3><p>Lapilli는 룰마다 알림을 셉니다. 정탐 아니면 오탐입니다.</p></div>
-  <div><i class="stone w" aria-hidden="true"></i><h3>그 장애를 잡은 알림이 있었나요?</h3><p>어떤 룰도 잡지 못한 미탐 장애와, 거의 잡을 뻔한 룰을 보여 줍니다.</p></div>
+  <div><i class="stone b" aria-hidden="true"></i><h3>정말 문제가 있었나요?</h3><p>Lapilli는 규칙마다 알림을 셉니다. 정탐 아니면 오탐입니다.</p></div>
+  <div><i class="stone w" aria-hidden="true"></i><h3>그 장애를 잡은 알림이 있었나요?</h3><p>어떤 규칙도 잡지 못한 미탐 장애와 거의 잡을 뻔한 규칙을 보여 줍니다.</p></div>
   <div><i class="stone h" aria-hidden="true"></i><h3>이 변경은 무엇을 바꿀까요?</h3><p><code>for</code> 연장이나 새 임계치를 병합 전에 백테스트합니다.</p></div>
 </div>
 
@@ -136,9 +136,9 @@ impact-1  CheckoutLatency  reached 0.86  &gt; 0.9 → 0.85   +6m         0 → 2
 </figure>
 
 <div class="trio">
-  <div>{% include icons/git-compare.svg %}<h3><code>--compare</code>와 <code>--expect</code></h3><p>제안한 룰을 지금 룰 옆에서 백테스트하고 기대치에 묶습니다.</p><p class="go"><a href="{{ '/docs/compare/' | relative_url }}">룰 비교 (영어)</a></p></div>
-  <div>{% include icons/rewind.svg %}<h3><code>--check-replay</code></h3><p>백테스트를 실제 알림 기록 옆에 놓습니다.</p><p class="go"><a href="{{ '/docs/check-replay/' | relative_url }}">백테스트 확인 (영어)</a></p></div>
-  <div>{% include icons/eye-off.svg %}<h3><code>--check-content</code>와 <code>--redact</code></h3><p>알림 내용을 점검하고, 외부용 리포트의 이름을 별칭으로 바꿉니다.</p><p class="go"><a href="{{ '/docs/check-content/' | relative_url }}">내용 점검 (영어)</a> · <a href="{{ '/docs/redact/' | relative_url }}">이름 가리기 (영어)</a></p></div>
+  <div>{% include icons/git-compare.svg %}<h3><code>--compare</code>와 <code>--expect</code></h3><p>제안한 규칙을 지금 규칙과 나란히 백테스트하고 기대치에 묶습니다.</p><p class="go"><a href="{{ '/docs/compare/' | relative_url }}">규칙 비교 (영어)</a></p></div>
+  <div>{% include icons/rewind.svg %}<h3><code>--check-replay</code></h3><p>백테스트를 실제 알림 기록과 비교합니다.</p><p class="go"><a href="{{ '/docs/check-replay/' | relative_url }}">백테스트 확인 (영어)</a></p></div>
+  <div>{% include icons/eye-off.svg %}<h3><code>--check-content</code>와 <code>--redact</code></h3><p>알림 내용을 점검하고 외부용 리포트의 이름을 별칭으로 바꿉니다.</p><p class="go"><a href="{{ '/docs/check-content/' | relative_url }}">내용 점검 (영어)</a> · <a href="{{ '/docs/redact/' | relative_url }}">이름 가리기 (영어)</a></p></div>
 </div>
 
 </section>
@@ -149,21 +149,21 @@ impact-1  CheckoutLatency  reached 0.86  &gt; 0.9 → 0.85   +6m         0 → 2
 
 ## 매시간: `lapilli serve` {#every-hour-lapilli-serve}
 
-모든 알림, 장애, 룰 버전을 이력 DB에 두고 매시간 백테스트합니다.
+모든 알림, 장애, 규칙 버전을 이력 DB에 두고 매시간 백테스트합니다.
 
 <div class="tour">
 <ol class="steps">
-<li class="step"><h3>비용이 큰 룰 찾기</h3><p>노이즈 룰과, 조용하게 만들 <code>for</code> 제안.</p><p class="go"><a href="{{ '/docs/serve/#rules-and-proposals' | relative_url }}">룰 목록 (영어)</a></p>
-<figure class="here"><picture><source media="(prefers-color-scheme: dark)" srcset="{{ '/serve-rules-dark.png' | relative_url }}"><img alt="lapilli serve의 룰 목록. 최근 4주의 노이즈 룰만 걸러 보았고, 룰마다 배지, 라벨, 팀, 숫자가 나옵니다" src="{{ '/serve-rules.png' | relative_url }}" width="1240" height="1600" loading="lazy"></picture></figure></li>
-<li class="step"><h3>룰 하나를 주 단위로 읽기</h3><p>이전 주와 나란히 놓은 숫자, 84일을 칸으로.</p><p class="go"><a href="{{ '/docs/serve/#rules-and-proposals' | relative_url }}">룰 페이지 (영어)</a></p>
-<figure class="here"><picture><source media="(prefers-color-scheme: dark)" srcset="{{ '/serve-rule-dark.png' | relative_url }}"><img alt="lapilli serve의 노이즈 룰 페이지. 배지와 작업 버튼, 직전 4주와 나란히 놓인 숫자 다섯 개, 최근 84일을 칸으로 나타낸 띠가 있습니다" src="{{ '/serve-rule.png' | relative_url }}" width="1240" height="980" loading="lazy"></picture></figure></li>
-<li class="step"><h3>백테스트와 함께 변경 승인</h3><p>사람이 백테스트를 보고 승인합니다.</p><p class="go"><a href="{{ '/docs/changing-rules/' | relative_url }}">룰 변경 (영어)</a></p>
-<figure class="here"><picture><source media="(prefers-color-scheme: dark)" srcset="{{ '/serve-proposal-dark.png' | relative_url }}"><img alt="lapilli serve의 변경 제안. for를 5m에서 15m으로 바꾸는 변경과, 지금과 제안 후를 나란히 놓은 백테스트가 있고 알림이 343건에서 226건으로 줄어듭니다" src="{{ '/serve-proposal.png' | relative_url }}" width="624" height="794" loading="lazy"></picture></figure></li>
+<li class="step"><h3>비용이 큰 규칙 찾기</h3><p>노이즈 규칙과 조용하게 만들 <code>for</code> 제안.</p><p class="go"><a href="{{ '/docs/serve/#rules-and-proposals' | relative_url }}">규칙 목록 (영어)</a></p>
+<figure class="here"><picture><source media="(prefers-color-scheme: dark)" srcset="{{ '/serve-rules-dark.png' | relative_url }}"><img alt="lapilli serve의 규칙 목록. 최근 4주의 노이즈 규칙만 걸러 보았고, 규칙마다 배지, 라벨, 팀, 숫자가 나옵니다" src="{{ '/serve-rules.png' | relative_url }}" width="1240" height="1600" loading="lazy"></picture></figure></li>
+<li class="step"><h3>규칙 하나를 주 단위로 읽기</h3><p>이전 주와 나란히 놓은 숫자, 84일을 칸으로.</p><p class="go"><a href="{{ '/docs/serve/#rules-and-proposals' | relative_url }}">규칙 페이지 (영어)</a></p>
+<figure class="here"><picture><source media="(prefers-color-scheme: dark)" srcset="{{ '/serve-rule-dark.png' | relative_url }}"><img alt="lapilli serve의 노이즈 규칙 페이지. 배지와 작업 버튼, 직전 4주와 나란히 놓인 숫자 다섯 개, 최근 84일을 칸으로 나타낸 띠가 있습니다" src="{{ '/serve-rule.png' | relative_url }}" width="1240" height="980" loading="lazy"></picture></figure></li>
+<li class="step"><h3>백테스트와 함께 변경 승인</h3><p>사람이 백테스트를 보고 승인합니다.</p><p class="go"><a href="{{ '/docs/changing-rules/' | relative_url }}">규칙 변경 (영어)</a></p>
+<figure class="here"><picture><source media="(prefers-color-scheme: dark)" srcset="{{ '/serve-proposal-dark.png' | relative_url }}"><img alt="lapilli serve의 변경 제안. for를 5m에서 15m으로 바꾸는 변경과 지금과 제안 후를 나란히 놓은 백테스트가 있고 알림이 343건에서 226건으로 줄어듭니다" src="{{ '/serve-proposal.png' | relative_url }}" width="624" height="794" loading="lazy"></picture></figure></li>
 </ol>
 <div class="stage">
-<figure class="frame"><picture><source media="(prefers-color-scheme: dark)" srcset="{{ '/serve-rules-dark.png' | relative_url }}"><img alt="lapilli serve의 룰 목록. 최근 4주의 노이즈 룰만 걸러 보았고, 룰마다 배지, 라벨, 팀, 숫자가 나옵니다" src="{{ '/serve-rules.png' | relative_url }}" width="1240" height="1600" loading="lazy"></picture></figure>
-<figure class="frame"><picture><source media="(prefers-color-scheme: dark)" srcset="{{ '/serve-rule-dark.png' | relative_url }}"><img alt="lapilli serve의 노이즈 룰 페이지. 배지와 작업 버튼, 직전 4주와 나란히 놓인 숫자 다섯 개, 최근 84일을 칸으로 나타낸 띠가 있습니다" src="{{ '/serve-rule.png' | relative_url }}" width="1240" height="980" loading="lazy"></picture></figure>
-<figure class="frame"><picture><source media="(prefers-color-scheme: dark)" srcset="{{ '/serve-proposal-dark.png' | relative_url }}"><img alt="lapilli serve의 변경 제안. for를 5m에서 15m으로 바꾸는 변경과, 지금과 제안 후를 나란히 놓은 백테스트가 있고 알림이 343건에서 226건으로 줄어듭니다" src="{{ '/serve-proposal.png' | relative_url }}" width="624" height="794" loading="lazy"></picture></figure>
+<figure class="frame"><picture><source media="(prefers-color-scheme: dark)" srcset="{{ '/serve-rules-dark.png' | relative_url }}"><img alt="lapilli serve의 규칙 목록. 최근 4주의 노이즈 규칙만 걸러 보았고, 규칙마다 배지, 라벨, 팀, 숫자가 나옵니다" src="{{ '/serve-rules.png' | relative_url }}" width="1240" height="1600" loading="lazy"></picture></figure>
+<figure class="frame"><picture><source media="(prefers-color-scheme: dark)" srcset="{{ '/serve-rule-dark.png' | relative_url }}"><img alt="lapilli serve의 노이즈 규칙 페이지. 배지와 작업 버튼, 직전 4주와 나란히 놓인 숫자 다섯 개, 최근 84일을 칸으로 나타낸 띠가 있습니다" src="{{ '/serve-rule.png' | relative_url }}" width="1240" height="980" loading="lazy"></picture></figure>
+<figure class="frame"><picture><source media="(prefers-color-scheme: dark)" srcset="{{ '/serve-proposal-dark.png' | relative_url }}"><img alt="lapilli serve의 변경 제안. for를 5m에서 15m으로 바꾸는 변경과 지금과 제안 후를 나란히 놓은 백테스트가 있고 알림이 343건에서 226건으로 줄어듭니다" src="{{ '/serve-proposal.png' | relative_url }}" width="624" height="794" loading="lazy"></picture></figure>
 </div>
 </div>
 
@@ -193,7 +193,7 @@ impact-1  CheckoutLatency  reached 0.86  &gt; 0.9 → 0.85   +6m         0 → 2
     <li>{% include icons/send.svg %}<p><strong><a href="{{ '/docs/serve/#notices-to-a-webhook-and-slack' | relative_url }}">통지와 주간 리포트</a></strong> <span>웹훅, Slack, 주간</span></p></li>
     <li>{% include icons/git-pull-request.svg %}<p><strong><a href="{{ '/docs/changing-rules/' | relative_url }}">승인을 거친 변경</a></strong> <span>백테스트 후 PR로</span></p></li>
   </ul>
-  <p class="go"><a href="{{ '/docs/changing-rules/' | relative_url }}">룰 변경 (영어)</a></p></div>
+  <p class="go"><a href="{{ '/docs/changing-rules/' | relative_url }}">규칙 변경 (영어)</a></p></div>
   <div class="group run"><h3>운영</h3>
   <ul>
     <li>{% include icons/file-code.svg %}<p><strong><a href="{{ '/docs/serve/#the-web-ui' | relative_url }}">Git으로 선언</a></strong> <span>파일 하나, 재시작 없음</span></p></li>
@@ -230,10 +230,10 @@ impact-1  CheckoutLatency  reached 0.86  &gt; 0.9 → 0.85   +6m         0 → 2
 </figure>
 
 <ul class="lines two">
-  <li>{% include icons/bell-ring.svg %}<p><b>알림</b>은 룰을 이력에 백테스트하거나, 복사해 넣은 기록에서 옵니다.</p></li>
+  <li>{% include icons/bell-ring.svg %}<p><b>알림</b>은 규칙을 이력에 백테스트하거나 복사해 넣은 기록에서 옵니다.</p></li>
   <li>{% include icons/siren.svg %}<p><b>장애</b>는 파일, UI, API, 장애 도구, 영향 신호에서 옵니다.</p></li>
   <li>{% include icons/target.svg %}<p><b>정탐:</b> 장애 직전이나 장애 중에 시작하고 라벨이 일치합니다.</p></li>
-  <li>{% include icons/circle-question-mark.svg %}<p><b>기록이 없으면 가리지 않습니다.</b> 아무것도 잡지 못했고 주변 기록도 없는 알림은 세기만 합니다.</p></li>
+  <li>{% include icons/circle-question-mark.svg %}<p><b>기록이 없으면 판정하지 않습니다.</b> 어떤 장애도 잡지 못했고 주변 기록도 없는 알림은 세기만 합니다.</p></li>
 </ul>
 
 <p class="go more"><a href="{{ '/docs/how-it-judges/' | relative_url }}">기준 전체 (영어)</a></p>
@@ -253,7 +253,7 @@ Prometheus 호환 API, 로그는 Loki, 클라우드 자체 알람까지.
 <ul class="chips"><li>CloudWatch</li><li>Azure Monitor</li><li>Cloud Monitoring</li><li>OCI Monitoring</li><li>Datadog</li><li>New Relic</li></ul>
 </div>
 
-<p class="go more"><a href="{{ '/docs/verdict/#any-prometheus-compatible-api' | relative_url }}">Prometheus 호환 API (영어)</a> · <a href="{{ '/docs/loki/' | relative_url }}">로그 룰 (영어)</a> · <a href="{{ '/docs/cloud-alarms/' | relative_url }}">클라우드 알람 (영어)</a></p>
+<p class="go more"><a href="{{ '/docs/verdict/#any-prometheus-compatible-api' | relative_url }}">Prometheus 호환 API (영어)</a> · <a href="{{ '/docs/loki/' | relative_url }}">로그 규칙 (영어)</a> · <a href="{{ '/docs/cloud-alarms/' | relative_url }}">클라우드 알람 (영어)</a></p>
 
 </section>
 
@@ -263,14 +263,14 @@ Prometheus 호환 API, 로그는 Loki, 클라우드 자체 알람까지.
 
 ## 지금 있는 것에서 시작하세요 {#start-from-what-you-have}
 
-먼저 옮길 것은 없습니다. <a href="{{ site.repo }}/tree/main/recipes">recipes</a> 스크립트나 플래그입니다.
+먼저 옮길 것은 없습니다. <a href="{{ site.repo }}/tree/main/recipes">recipes</a> 스크립트나 플래그로 시작합니다.
 
 <div class="grid tiles">
-  <div>{% include icons/git-pull-request.svg %}<h3>저장소에 있는 룰</h3><p>룰을 바꾸는 PR에 백테스트가 댓글로 달립니다.</p><p class="go"><a href="{{ '/docs/pr-backtests/' | relative_url }}">백테스트 (영어)</a> · <a href="{{ site.repo }}/tree/main/recipes/backtest"><code>recipes/backtest</code></a></p></div>
+  <div>{% include icons/git-pull-request.svg %}<h3>저장소에 있는 규칙</h3><p>규칙을 바꾸는 PR에 백테스트가 댓글로 달립니다.</p><p class="go"><a href="{{ '/docs/pr-backtests/' | relative_url }}">백테스트 (영어)</a> · <a href="{{ site.repo }}/tree/main/recipes/backtest"><code>recipes/backtest</code></a></p></div>
   <div>{% include icons/siren.svg %}<h3>도구에 있는 장애</h3><p>PagerDuty, Jira, GitHub 등에서 복사합니다.</p><p class="go"><a href="{{ '/docs/incidents/' | relative_url }}">장애 (영어)</a> · <a href="{{ site.repo }}/tree/main/recipes/incidents"><code>recipes/incidents</code></a></p></div>
   <div>{% include icons/cloud.svg %}<h3>클라우드 알람 이력</h3><p>CloudWatch, Azure Monitor, Cloud Monitoring, OCI, Datadog, New Relic.</p><p class="go"><a href="{{ '/docs/cloud-alarms/' | relative_url }}">클라우드 알람 (영어)</a> · <a href="{{ site.repo }}/tree/main/recipes/firings"><code>recipes/firings</code></a></p></div>
-  <div>{% include icons/file-clock.svg %}<h3>그때의 룰</h3><p>git, Argo CD, Flux에서 가져옵니다.</p><p class="go"><a href="{{ '/docs/how-it-judges/#rules-that-changed' | relative_url }}">룰 버전 (영어)</a> · <a href="{{ site.repo }}/tree/main/recipes/versions"><code>recipes/versions</code></a></p></div>
-  <div>{% include icons/git-merge.svg %}<h3>PR로 나가는 변경</h3><p>승인된 변경은 룰이 있는 곳에 PR로 열립니다.</p><p class="go"><a href="{{ '/docs/changing-rules/#carrying-out-a-change' | relative_url }}">룰 변경 (영어)</a> · <a href="{{ site.repo }}/tree/main/recipes/changes"><code>recipes/changes</code></a></p></div>
+  <div>{% include icons/file-clock.svg %}<h3>그 시점의 규칙</h3><p>git, Argo CD, Flux에서 가져옵니다.</p><p class="go"><a href="{{ '/docs/how-it-judges/#rules-that-changed' | relative_url }}">규칙 버전 (영어)</a> · <a href="{{ site.repo }}/tree/main/recipes/versions"><code>recipes/versions</code></a></p></div>
+  <div>{% include icons/git-merge.svg %}<h3>PR로 나가는 변경</h3><p>승인된 변경은 규칙이 있는 곳에 PR로 열립니다.</p><p class="go"><a href="{{ '/docs/changing-rules/#carrying-out-a-change' | relative_url }}">규칙 변경 (영어)</a> · <a href="{{ site.repo }}/tree/main/recipes/changes"><code>recipes/changes</code></a></p></div>
   <div>{% include icons/list-checks.svg %}<h3>트래커의 작업</h3><p>Jira, Linear, GitHub, GitLab 등.</p><p class="go"><a href="{{ '/docs/serve/#tasks-kept-in-step-with-a-tracker' | relative_url }}">트래커 (영어)</a> · <a href="{{ site.repo }}/tree/main/recipes/trackers"><code>recipes/trackers</code></a></p></div>
 </div>
 
@@ -283,11 +283,11 @@ Prometheus 호환 API, 로그는 Loki, 클라우드 자체 알람까지.
 ## 믿고 쓸 수 있게 {#built-to-be-trusted}
 
 <ul class="lines two">
-  <li>{% include icons/user-check.svg %}<p><b>승인이 먼저.</b> 사람이 승인한 것만 바꾸고, 기본은 읽기만 합니다. <a href="{{ '/docs/changing-rules/#carrying-out-a-change' | relative_url }}">룰 변경 (영어)</a></p></li>
-  <li>{% include icons/lock-keyhole.svg %}<p><b>비밀 값은 제자리에.</b> 파일에서 읽고, 보이지 않습니다. <a href="{{ '/docs/faq/#does-it-send-data-anywhere' | relative_url }}">FAQ (영어)</a></p></li>
+  <li>{% include icons/user-check.svg %}<p><b>승인이 먼저.</b> 사람이 승인한 것만 바꾸고 기본은 읽기만 합니다. <a href="{{ '/docs/changing-rules/#carrying-out-a-change' | relative_url }}">규칙 변경 (영어)</a></p></li>
+  <li>{% include icons/lock-keyhole.svg %}<p><b>비밀 값은 제자리에.</b> 파일에서 읽고 보이지 않습니다. <a href="{{ '/docs/faq/#does-it-send-data-anywhere' | relative_url }}">FAQ (영어)</a></p></li>
   <li>{% include icons/badge-check.svg %}<p><b>점검한 릴리스.</b> govulncheck, 변경 불가, 검증 가능한 빌드 출처. <a href="https://github.com/lapilli-project/lapilli/blob/main/SECURITY.md#checking-a-release">릴리스 확인 (영어)</a></p></li>
   <li>{% include icons/eye.svg %}<p><b>열린 곳에서.</b> 비공개 보안 권고, CodeQL, OpenSSF Scorecard.</p></li>
-  <li>{% include icons/circle-person-arms-spread.svg %}<p><b>온콜 모두를 위해.</b> WCAG 2.2 AA는 목표이고, CI가 점검합니다. <a href="https://github.com/lapilli-project/lapilli/blob/main/ACCESSIBILITY.md">접근성 (영어)</a></p></li>
+  <li>{% include icons/circle-person-arms-spread.svg %}<p><b>온콜 모두를 위해.</b> WCAG 2.2 AA는 목표이고 CI가 점검합니다. <a href="https://github.com/lapilli-project/lapilli/blob/main/ACCESSIBILITY.md">접근성 (영어)</a></p></li>
 </ul>
 
 </section>
@@ -309,7 +309,7 @@ Lapilli는 메인테이너가 한 명이고 더 찾고 있습니다. AWS·Azure 
   <li>{% include icons/messages-square.svg %}<a href="https://github.com/lapilli-project/lapilli/discussions">Discussions</a><span>질문, 아이디어, 내 알림</span></li>
 </ul>
 
-<p class="callout">가장 쓸모 있는 제보는 이것입니다. 실제로 울린 것과 다르게 백테스트되는 룰.</p>
+<p class="callout">가장 쓸모 있는 제보는 실제로 울린 것과 다르게 백테스트되는 규칙입니다.</p>
 
 </section>
 
@@ -381,7 +381,7 @@ helm install lapilli oci://ghcr.io/lapilli-project/charts/lapilli -n monitoring 
 >
 > — 오비디우스, *변신 이야기* XV.41–42
 
-*Lapilli*는 작은 돌이라는 뜻입니다. 알림 하나하나가 한 표이고, 일주일에 한 번 항아리를
+*Lapilli*는 작은 돌이라는 뜻입니다. 알림 하나하나가 한 표이고 일주일에 한 번 항아리를
 비워 돌을 셉니다.
 
 </div>
