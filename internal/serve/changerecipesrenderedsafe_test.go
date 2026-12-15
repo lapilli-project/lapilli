@@ -115,7 +115,10 @@ func TestRenderedChangeEnvironmentNames(t *testing.T) {
 	}
 	// The names the recipe's and the CI's tokens are kept in are refused.
 	for _, token := range []string{"LAPILLI_TOKEN_FILE", "GITHUB_TOKEN_FILE", "GITHUB_TOKEN", "CI_JOB_TOKEN", "AWS_CONTAINER_CREDENTIALS_FULL_URI",
-		"BITBUCKET_DC_TOKEN_FILE", "GERRIT_TOKEN_FILE"} {
+		"BITBUCKET_DC_TOKEN_FILE", "GERRIT_TOKEN_FILE",
+		// git's and ssh's credentials: a helper, a key, an agent.
+		"GIT_CONFIG_COUNT", "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM", "GIT_ASKPASS", "SSH_ASKPASS",
+		"SSH_AUTH_SOCK", "GIT_SSH", "GIT_SSH_COMMAND", "GIT_CONFIG_KEY_0", "GIT_CONFIG_VALUE_0", "GIT_CONFIG_KEY_12"} {
 		out, err := runChangeRecipe(t, c.env, c.port, c.api, c.bare, "values", "RENDER=true", "RENDER_VALUES=values/team-a.yaml",
 			"CODEBUILD_BUILD_ID=shop:1", "RENDER_ENV=MY_SETTING "+token)
 		if err == nil || !strings.Contains(out, "RENDER_ENV: "+token+" is never given to RENDER") {

@@ -272,7 +272,9 @@
   the locale, proxy and CA settings and Helm's own directories (what
   `helm repo add` and `helm registry login` kept there). If a render needs another variable, such as a private
   chart registry's login, name it in `RENDER_ENV`, which refuses the names
-  the recipe's and the CI's tokens are kept in. They reached only a render
+  the recipe's and the CI's tokens are kept in and git's and ssh's own
+  credentials (`GIT_CONFIG_*`, `GIT_ASKPASS`, `SSH_ASKPASS`, `SSH_AUTH_SOCK`,
+  `GIT_SSH`, `GIT_SSH_COMMAND`). They reached only a render
   that runs code the repository holds (a script, a plugin), so this is defence
   in depth, not a boundary: what runs as the job's user can still read a
   parent process's environment.
@@ -318,7 +320,8 @@
   and CA settings and Helm's own directories (what `helm repo add` and
   `helm registry login` kept there), as the changes recipe's are. **A render that needs another variable now has to
   name it in `RENDER_ENV`**, such as a private chart registry's login; the
-  recipe's and the CI's tokens are not given even so. The chart's rules
+  recipe's and the CI's tokens, and git's and ssh's credentials, are not
+  given even so. The chart's rules
   history sets no other variable for its render, so it needs none. They
   reached only a render that runs code (a script, a plugin), so this is
   defence in depth, not a boundary: what runs as the job's user can still
