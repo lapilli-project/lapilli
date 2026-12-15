@@ -36,6 +36,22 @@ type Event struct {
 	Kind       Kind
 	Repository string // the id in the watch's form; empty when Ignored
 	Delivery   string // the host's delivery id, for the log, or empty
+	// Signed is whether a proof covers Delivery. Only GitLab's signing
+	// token does ("webhook-id" is in what is signed); every other host's id
+	// is a header (or, Azure DevOps', a body field) that its proof, a
+	// signature over the body or a header token, doesn't cover, so a
+	// replayed delivery can carry any id of the charset: the log says it
+	// under another key, as the sender's claim.
+	Signed bool
+}
+
+// DeliveryKey is the key a delivery's id is logged under: "delivery" where
+// a proof covers it, "delivery_header" where it is the sender's claim.
+func (e Event) DeliveryKey() string {
+	if e.Signed {
+		return "delivery"
+	}
+	return "delivery_header"
 }
 
 // Refused is a delivery or a chat request not verified: 401, its Reason
@@ -66,6 +82,9 @@ const (
 	// SecretLeast and SecretMost bound what a secret file holds.
 	SecretLeast = 32
 	SecretMost  = 4 << 10
+	// MattermostLeast is the least a Mattermost command's token holds: its
+	// tokens are 26 characters (model.NewId, a zbase32 of a UUID).
+	MattermostLeast = 26
 	// Skew is how far a signed timestamp may be from the clock, either way.
 	Skew = 5 * time.Minute
 )

@@ -37,7 +37,7 @@ func GitLab(r *http.Request, s Secret, now time.Time) (Event, error) {
 	}
 	var body []byte
 	var err error
-	id := ""
+	id, signed := "", false
 	if rest, signing := strings.CutPrefix(string(s.Key), SigningPrefix); signing {
 		key, err := base64.StdEncoding.DecodeString(rest)
 		if err != nil || len(key) < SecretLeast {
@@ -88,7 +88,7 @@ func GitLab(r *http.Request, s Secret, now time.Time) (Event, error) {
 		if !okAny {
 			return Event{}, refuse("signature")
 		}
-		id = deliveryID(wid)
+		id, signed = deliveryID(wid), true
 	} else {
 		tok, ok := one(r.Header, "X-Gitlab-Token")
 		if !ok || !sameBytes([]byte(tok), s.Key) {
@@ -120,5 +120,5 @@ func GitLab(r *http.Request, s Secret, now time.Time) (Event, error) {
 	if !ok || source != target {
 		return ev, nil
 	}
-	return Event{Kind: PullRequest, Repository: target, Delivery: id}, nil
+	return Event{Kind: PullRequest, Repository: target, Delivery: id, Signed: signed}, nil
 }
