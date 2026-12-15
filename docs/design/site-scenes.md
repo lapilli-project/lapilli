@@ -74,10 +74,12 @@ The hinge is scene 5: the product seen working, one screen at a time.
 
 ## Motion
 
-Motion is in CSS only, inside `prefers-reduced-motion: no-preference` and
-`@supports (animation-timeline: view())`. Without either, every element is
-simply where it ends: nothing waits on motion to be seen. It follows the
-scroll, so nothing moves by itself (WCAG 2.2.2).
+Motion is in CSS, inside `prefers-reduced-motion: no-preference`; what
+follows the scroll is also inside `@supports (animation-timeline: view())`.
+Without either, every element is simply where it ends: nothing waits on
+motion to be seen. Each motion is short and comes once, from the scroll,
+the pointer or a press: none loops, so nothing moves by itself for long
+(WCAG 2.2.2).
 
 | Where | What |
 |---|---|
@@ -89,6 +91,39 @@ scroll, so nothing moves by itself (WCAG 2.2.2).
 | the diagram | the incident's band opens, then the firings land and take their colour |
 | the names | the two rows drift in opposite directions |
 | the name | the stones settle into the line |
+| the header | it takes a shadow once the page has scrolled under it |
+| the report | once its lines have printed, the noisiest rule's row lights up |
+
+### Small motions
+
+Added on 2026-12-15, at the author's asking for more small detail: what
+answers the pointer, a press or a moment, in a few hundred milliseconds.
+
+| Where | What | Why |
+|---|---|---|
+| 71 and 177 | each counts up from 0 once it comes into view, in 1.6 s, the second a beat after the first | they are counts: of rules and of firings |
+| the product's screens | they float 6px up, with a deeper shadow, under the pointer | a screen is the thing to look at |
+| a card that is a link | it lifts 3px under the pointer or the keyboard's focus | it says it can be clicked; a card that can't be doesn't lift |
+| a card's icon | it gives a small turn, with a spring, under the pointer | the icon is the card's one ornament |
+| a stone | one lifts, as a pebble picked up; a question's stone lifts with its card | the stones are the name |
+| the mark, the urn | the mark turns; the urn at the end tips | the same, at the two ends of the page |
+| the diagram's legend | an entry under the pointer keeps its marks and fades the rest back | it shows which mark the entry names |
+| the way in | its arrow leans the way it goes | |
+| links, buttons, menus | colours change over 120 ms; a button pressed presses in; a menu opens from its button's corner | a state changes, it doesn't jump |
+| the copy button | "Copied" in ok's colours for the time it is shown | it confirms the copy |
+| the theme's button | the page crossfades into the other theme, the icon turns in | |
+| an anchor | its section scrolls into view | the header's links go to sections of the page |
+
+Under the pointer only where there is one that hovers (`hover: hover` and
+`pointer: fine`): a tap leaves nothing lifted. Each motion moves `translate`,
+`rotate` or `scale`, never `transform`, so it adds to what the scroll is
+doing to the same element. Nothing changes size or moves its neighbours.
+
+The numbers are drawn by a counter over the number in the page's text,
+which stays as it is: for a screen reader (the counter's alternative text is
+empty), a copy, a print, and where the counter can't be drawn. The script
+starts them where `@property`, `IntersectionObserver` and a counter's
+alternative text all are; without the script they are simply there.
 
 On a narrow screen, with less motion, or in a browser without scroll-driven
 animation, the tour is a list: each step with its screen under it.
