@@ -1,8 +1,8 @@
 # Backtests no CI job starts: a pull request watched, a webhook that wakes the watch, and a chat command weighed
 
-Status: accepted (2026-12-14); steps 1 and 2 built. Steps 3 (the doorbell)
-and 4 (GitHub's merge queue) and the narrowed chat command accepted on
-2026-12-15, as written. On 2026-12-15 the maintainer reopened question 8
+Status: accepted (2026-12-14); steps 1 to 4 and the narrowed chat command
+built (2026-12-15). Steps 3 (the doorbell) and 4 (GitHub's merge queue) and
+the narrowed chat command were accepted on 2026-12-15, as written. On 2026-12-15 the maintainer reopened question 8
 and asked for the chat command to be built next, and decided questions 11
 to 20 as proposed. Under [GOVERNANCE.md](../../GOVERNANCE.md) this adds a
 recipe that holds a code host's credentials beside `lapilli serve` and
@@ -2196,6 +2196,109 @@ And in step 2:
   into, so a target changed while the watch was down is taken as done.
 - A work directory's entry is removed when the repository it was kept for, or
   its address, is no longer the configuration's in that place.
+
+## As built (steps 3 and 4)
+
+As above, but for these. Of the doorbell and the watch's wake, in the three
+lanes that built them:
+
+**Lane W, the watch's wake and the chart:**
+
+- `WATCH_WAKE_EVERY=0` skips the loop's 1-second sleep, so that a test asks
+  in every pass (the clock a test moves is its own). `WATCH_WAKE_ASKS`
+  without `HOOKS_URL` is refused, and it ends a run once that many asks are
+  made, and, where `ONCE` or `ROUNDS` is set, only once that is reached too.
+- A last line of `/wakes` without its line break is dropped (it may be an
+  id cut short), counted with the other lines that are no id of an entry; the
+  count is logged when it changes and at most once a minute (and once more at
+  the end).
+- The chart passes `--external-url` and `--chat-rate` only with a chat tool
+  on, and refuses `HOOKS_URL` in the watch's `env`, as it refuses each
+  `WATCH_` name.
+- `HOOKS_URL` is among the variable names the watch keeps
+  (`cmd/lapilli/testdata/names/recipe-variables.txt`).
+
+**Lane G, `internal/hooks` and `lapilli hooks`:**
+
+- The handlers, the gate of 4 bodies read at once and the routes live in
+  `cmd/lapilli/hooks.go`, not in `internal/hooks`, which holds each host's
+  proof, the wakes, the repositories and the chat command's reading.
+- `Ask` gained `Check` (Slack's `ssl_check`, answered without a reply) and
+  `Answer` gained `Form` (the help's example link).
+- GitLab's and Teams' base64 signatures are decoded strictly (Go's `Strict`
+  decoding of the standard alphabet), and a hex signature must be lowercase.
+- An id in the repositories file written as `1e3` or of more than 20 digits
+  is refused. `Wakes` holds 100 ids at most; `Add` answers false for a
+  101st, which is dropped.
+- An unreadable secret file answers 401 (the secret is read for each
+  request, and nothing is said of why). A query or a body on `GET /wakes` is
+  a 400. Equal listen addresses are refused, port 0 apart. A Bitbucket id of
+  more than 64 characters is refused.
+- The five metrics are named in `docs/metrics.md`.
+
+**Lane Q, GitHub's merge queue (step 4), read narrowly or differently:**
+
+- `defaultBranchRef { name }` is in the GraphQL query, which the note's
+  query didn't have: a group's status is named for the repository's default
+  branch (`lapilli/backtest`, or `... (into BRANCH)`), which a CI job reads
+  from the event's `repository.default_branch`, and the watch had no event.
+  It is the same one request, its name checked as a branch's; a missing
+  one fails the ask (nothing is run). `isCrossRepository` is not asked.
+- A group is a line of the repository's list, `qN`, beside the pull
+  requests' (the same fields, the head the group's, the branch its queue's,
+  the source its ref), and takes the pull requests' own paths: its state is
+  kept under `state/qN.HEAD/BRANCH`, `look`, `fill`, `start`, `reap`,
+  `reconcile` and `supersede` are the same functions, and `qN` is in the log
+  (`[ID#qN]`, `merge group qN at HEAD: backtesting`). Its base commit is in
+  `$e/qbases`, which the run reads, and the clone fetches the group by its
+  ref and the branch it goes into alongside. `list_queue` and `drive_queue`
+  are the host's functions, named in `lib.sh`'s header. `drive_queue` sets
+  `GITHUB_EVENT_NAME=merge_group` and no `GITHUB_ACTIONS`, as the note's
+  event file, `GITHUB_REF`, `GITHUB_SHA` and `PR` say; the script's own
+  merge-queue path did the rest, unchanged.
+- An entry whose state is `QUEUED`, `LOCKED`, `MERGEABLE` or `UNMERGEABLE`
+  waits, and isn't counted as skipped; one whose state is anything else, a
+  number or an oid that fails its check, is. Two entries of one N run
+  neither, as two refs of one N do (said once in the log, again when the
+  set changes).
+- The refs' answer is read to its first 1,000 refs, and said when it holds
+  more; it is not refused. Past 1 MiB, either answer isn't read and the
+  queue's groups are those of the last ask. The ref's name after the prefix
+  is held to `pr-N-SHA` by form alone: its SHA is compared with nothing.
+- A queue that can't be asked (HTTP, a 1 MiB overrun, an answer of another
+  shape, `errors`, no default branch) keeps the last groups, says so, and
+  makes `ONCE` end in failure; the pull requests' round goes on. Only a
+  repository of another id (`databaseId` not the entry's `id`) ends the
+  repository's round. The groups of a round count as read whole for the
+  "gone from two lists in a row" rule only when the queue was asked
+  successfully, as a pull request's list does when it is complete.
+- `checkResponseTimeout` is compared with `POLL` plus `SERVE_WAIT`, once each
+  time it changes, kept per branch in the work directory; a missing one is
+  said too.
+- `QUEUES` is a string of 1 to 10 branch names (each as a pull request's
+  branch is named, 200 characters at most, never `..`, `//` or a leading `-`
+  or `/`), among `BRANCHES` when that is set; anything else is refused when
+  the watch starts, with its own line. `merge_queues: read` is asked for the
+  one token of every repository when any entry has `QUEUES`, as the token
+  is one.
+- `request` in `lib.sh` gained a body and a size (`req_body`, `req_max`): the
+  GraphQL request is the one POST the watch makes, and its answers and the
+  refs' are held to 1 MiB where a pull request list's are held to 16 MiB.
+- `internal/hooks` needed nothing: its `merge_group` is a wake for an entry
+  with `QUEUES` from the start. The chart changed in comments alone
+  (`values.yaml`, its README); its repositories are passed through.
+- Tested with a stand-in for both of GitHub's APIs (`watchqueue_test.go`)
+  under `sh` and `dash`; with the doorbell's own handlers beside the watch
+  (`hookswatch_test.go`: a signed delivery wakes it, one with a byte changed
+  doesn't, a `merge_group` wakes a repository with `QUEUES` and no other);
+  and, for a push to a pull request's head, with a real Gitea
+  (`test/e2e/backtest.sh`, run in CI: the doorbell on the runner, Gitea's
+  `[webhook] ALLOWED_HOST_LIST` set to `private,loopback`, a watch that
+  lists once an hour). What was read from GitHub's documentation alone and
+  awaits a real account is the note's list: that a commit status counts in
+  a queue, `mergeQueue` and `Repository.databaseId` read with Merge queues
+  (read), `baseCommit` against `base_sha` of a group behind another, the
+  ref's form, and that `matching-refs` lists the queue's refs.
 
 ## After the security review (2026-12-14)
 
