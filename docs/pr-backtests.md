@@ -606,8 +606,9 @@ GraphQL) and
 the refs the groups are made on (`gh-readonly-queue/BRANCH/`, by REST), and
 for each group waiting for checks runs `github.sh` on its `merge_group` path,
 as a CI job on that event runs it: the status goes on the group's head, named
-as above, and no comment is posted. The head is the ref's commit, run only
-when it is the entry's `headCommit` too, and the base the entry's
+as above, and no comment is posted. The head is the entry's `headCommit`,
+fetched by the ref at that commit (a ref left from an earlier group of the
+pull request, at another commit, is passed over), and the base the entry's
 `baseCommit`, all as GitHub's API says them to the watch's own token, never what a webhook delivery says: a delivery only wakes the round.
 The same checks hold (the head must be what the ref names, the base an
 ancestor of it, or the status is a failure), `ONLY_RULES` leaves no group out,

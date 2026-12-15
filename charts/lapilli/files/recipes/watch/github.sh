@@ -332,30 +332,33 @@ list_queue() {
   total=$(awk -F '\t' '$1 == "total" { print $2 }' "$work/refs.items")
   [ "${total:-0}" -le 1000 ] || say "repository $rid: more than 1000 refs under the merge queue of $2: the first 1000 are read"
   skipped=$((skipped + $(grep -cx bad "$work/refs.items" || :)))
-  # Paired by N: exactly one ref and one entry, and the ref at the entry's
-  # head, else nothing is run. A ref somewhere else (pushed by someone, or
-  # moved between the two answers) is never what is backtested. The shas are
-  # compared as strings: two of digits alone would be compared as numbers.
+  # Paired by N: one entry, and of the refs that name N the one at the
+  # entry's head, else nothing is run. A ref left from an earlier group of N
+  # (GitHub leaves some: a public queue held refs of no entry on 2026-12-15)
+  # is at another commit, and passed over. A ref somewhere else (pushed by
+  # someone, or moved between the two answers) is never what is backtested;
+  # two at the entry's head run neither. The shas are compared as strings:
+  # two of digits alone would be compared as numbers.
   awk -F '\t' -v b="$2" -v OFS='\t' '
     FILENAME == ARGV[1] { if (!($1 in base)) { base[$1] = $2; head[$1] = $3 } else dupe[$1] = 1; next }
-    $1 == "ref" { refs[$2]++; sha[$2] = $3; tail[$2] = $4 }
+    $1 == "ref" { refs[$2]++; if (($2 in head) && ($3 "") == (head[$2] "")) { at[$2]++; tail[$2] = $4 } }
     END {
       for (n in base) {
         if (n in dupe) continue
-        if (refs[n] > 1) print "two", n
-        else if (refs[n] == 1 && (sha[n] "") != (head[n] "")) print "elsewhere", n
-        else if (refs[n] == 1) print "ok", n, sha[n], base[n], "refs/heads/gh-readonly-queue/" b "/" tail[n]
+        if (at[n] > 1) print "two", n
+        else if (at[n] == 1) print "ok", n, head[n], base[n], "refs/heads/gh-readonly-queue/" b "/" tail[n]
+        else if (refs[n] > 0) print "elsewhere", n
       }
     }' "$work/qentries" "$work/refs.items" | sort -t "$tab" -k2,2n >"$work/pairs"
   twos=$(awk -F '\t' '$1 == "two" { printf "%s ", $2 }' "$work/pairs")
   if [ "$twos" != "$(cat "$e/qtwo" 2>/dev/null)" ]; then
     printf '%s\n' "$twos" >"$e/qtwo"
-    [ -z "$twos" ] || say "repository $rid: two refs of the merge queue of $2 name one pull request ($twos): none is run until one is gone"
+    [ -z "$twos" ] || say "repository $rid: two refs of the merge queue of $2 are at the head GitHub's entry names for one pull request ($twos): none is run until one is gone"
   fi
   elsewhere=$(awk -F '\t' '$1 == "elsewhere" { printf "%s ", $2 }' "$work/pairs")
   if [ "$elsewhere" != "$(cat "$e/qelsewhere" 2>/dev/null)" ]; then
     printf '%s\n' "$elsewhere" >"$e/qelsewhere"
-    [ -z "$elsewhere" ] || say "repository $rid: a ref of the merge queue of $2 isn't at the head GitHub's entry names ($elsewhere): not run"
+    [ -z "$elsewhere" ] || say "repository $rid: no ref of the merge queue of $2 is at the head GitHub's entry names ($elsewhere): not run"
   fi
   if [ "$skipped" -gt 0 ]; then
     say "repository $rid: $skipped entries or refs of the merge queue of $2 aren't as GitHub's reference has them: skipped"

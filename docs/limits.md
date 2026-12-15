@@ -398,7 +398,9 @@
   `baseCommit` was the branch's commit and the sha in its ref's name,
   `matching-refs` listed the ref (`gh-readonly-queue/BRANCH/pr-N-SHA`), and
   the entry's `headCommit` was the ref's commit; the watch runs a group only
-  when its ref is at the entry's `headCommit`. A real account must confirm:
+  from a ref at the entry's `headCommit`. Another public queue held, the
+  same day, refs of no entry left from earlier groups; the watch passes over
+  a ref of the pull request at another commit. A real account must confirm:
   that a commit status counts as a required check in a queue as on a pull
   request; that GraphQL's `mergeQueue` is read with the App's Merge queues
   (read) permission; and whether an entry's `baseCommit` is the event's

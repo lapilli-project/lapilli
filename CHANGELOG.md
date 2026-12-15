@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- The watch's merge queue (`QUEUES`) backtests a group when a ref left from an earlier group of the same pull request is still listed, as GitHub leaves some: of the refs that name the pull request, the one at the head GitHub's entry names is taken, and the others are passed over. It ran neither, and said two refs named one pull request. Since 0.76.3.
+
 ## [0.76.3] - 2026-12-15
 
 A webhook that wakes the watch: `lapilli hooks`, beside it, checks a code

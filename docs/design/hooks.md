@@ -965,13 +965,15 @@ repository without it is asked nothing more, question 16):
    `refs/heads/gh-readonly-queue/BRANCH/pr-N-SHA`, N digits with no leading
    zero and SHA 40 or 64 lowercase hex, its `object.type` `commit` and its
    `object.sha` 40 or 64 lowercase hex.
-3. **Pairs them by N.** A group is run when exactly one ref names N and an
-   `AWAITING_CHECKS` entry's pull request is N: its head is the ref's
-   `object.sha`, its base the entry's `baseCommit.oid`. Two refs of one N (a
-   group made again while the old ref stands, or a branch someone pushed
-   under the prefix, if GitHub allows that, which it doesn't say) run
-   neither, said in the log, until one is gone. A ref with no such entry,
-   or an entry with no ref, waits.
+3. **Pairs them by N.** A group is run when an `AWAITING_CHECKS` entry's
+   pull request is N and exactly one ref that names N is at the entry's
+   `headCommit.oid`: its head is that commit, its base the entry's
+   `baseCommit.oid`. A ref of N at another commit (one left from an earlier
+   group: a public queue held refs of no entry on 2026-12-15; a group made
+   again while the old ref stands; or a branch someone pushed under the
+   prefix, if GitHub allows that, which it doesn't say) is passed over. Two
+   at the entry's head run neither, said in the log, until one is gone. A
+   ref with no such entry, or an entry with no ref at its head, waits.
 4. **Keeps a group's record** as a pull request's, keyed by the
    repository, `q` and N, the group's head and the branch, in the same work
    directory, and looks a head it has no record of up as `look` does (`GET
@@ -1957,8 +1959,10 @@ counted):
   `github.sh` run as GitHub Actions would run it on the same event (the
   same status's state and description).
 - A base that isn't an ancestor: the run refused, its status a failure, as
-  `lib.sh` writes it. Two refs of one N, a ref with no `AWAITING_CHECKS`
-  entry, an entry with no ref: nothing run. An entry's fields otherwise (a
+  `lib.sh` writes it. Two refs of one N at the entry's head, a ref with no
+  `AWAITING_CHECKS` entry, an entry with no ref at its head: nothing run. A
+  ref left from an earlier group, at another commit beside the group's:
+  passed over, the group run. An entry's fields otherwise (a
   number with letters, an oid of 39 characters, an unknown state), a ref of
   another form (`pr-07-`, a branch with `..`, an `object.type` `tag`):
   skipped, counted. Another `databaseId`: the round ends.
@@ -2304,7 +2308,7 @@ lanes that built them:
 - An entry whose state is `QUEUED`, `LOCKED`, `MERGEABLE` or `UNMERGEABLE`
   waits, and isn't counted as skipped; one whose state is anything else, a
   number or an oid that fails its check, is. Two entries of one N run
-  neither, as two refs of one N do (said once in the log, again when the
+  neither, as two refs of one N at its head do (said once in the log, again when the
   set changes).
 - The refs' answer is read to its first 1,000 refs, and said when it holds
   more; it is not refused. Past 1 MiB, either answer isn't read and the
