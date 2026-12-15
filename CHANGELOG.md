@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+## [0.76.3] - 2026-12-15
+
+A webhook that wakes the watch: `lapilli hooks`, beside it, checks a code
+host's webhook and has the watch look at that repository again within
+seconds, not at its next round. The watch backtests GitHub's merge queue
+too. And a chat command on Slack, Mattermost and Teams, off unless asked
+for, that wakes the watch for a pull request or answers with a rule's page.
+lapilli.dev answers the pointer.
+
+Nothing to do before upgrading: no schema change (the ledger stays at 036),
+and the doorbell, the chat command and the merge queue are off until a
+chart value or a repository's `QUEUES` turns them on.
+
 ### Added
 
 - **`lapilli hooks`, the doorbell of the watch**
@@ -39,11 +52,13 @@
   most) and runs `github.sh` on its `merge_group` path, as a CI job on that
   event runs it, for each group waiting for checks: the status goes on the
   group's head, named as a pull request's into the branch, and no comment is
-  posted. Both commits come from GitHub's API, never from a delivery; the
-  doorbell's `merge_group` is only a wake. A fork's pull request in a group is
+  posted. Both commits come from GitHub's API, never from a delivery, and a
+  group runs only when its ref is at the head commit GitHub's entry names;
+  the doorbell's `merge_group` is only a wake. A fork's pull request in a group is
   backtested, and `ONLY_RULES` leaves no group out. The GitHub App's token
   gains Merge queues (read) only for a watch with `QUEUES`. Read from
-  GitHub's documentation, not run against an account
+  GitHub's documentation and one public queue's answers, not run against an
+  account
   ([design/hooks.md](docs/design/hooks.md), step 4).
 
 ### Changed

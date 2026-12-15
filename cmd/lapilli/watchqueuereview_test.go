@@ -131,7 +131,7 @@ func TestWatchMergeGroupFloatNumbers(t *testing.T) {
 			parallel(t)
 			g := newGroupWatch(t)
 			w := g.watchSetup
-			gql := strings.Replace(gqlAnswer(1234, "main", 120, queueEntry{"AWAITING_CHECKS", g.main, 7}), c.from, c.to, 1)
+			gql := strings.Replace(gqlAnswer(1234, "main", 120, queueEntry{"AWAITING_CHECKS", g.main, 7, g.head}), c.from, c.to, 1)
 			if !strings.Contains(gql, c.to) {
 				t.Fatalf("not replaced: %s", gql)
 			}

@@ -194,10 +194,11 @@ drive() {
 }
 
 # Merge queues (step 4). One GraphQL request for a queue's entries (their
-# state, base commit and pull request), and one REST request for the refs
-# GitHub makes the groups on, each answer 1 MiB at most; a group is a ref and
-# an entry of one N, whose head is the ref's commit and whose base the
-# entry's. Nothing an answer says is used before it is checked to its form,
+# state, base and head commits and pull request), and one REST request for
+# the refs GitHub makes the groups on, each answer 1 MiB at most; a group is a
+# ref and an entry of one N, the ref's commit the entry's head, and its base
+# the entry's (as a public queue showed them on 2026-12-15: the entry's
+# baseCommit the sha in its ref's name, its headCommit the ref's commit). Nothing an answer says is used before it is checked to its form,
 # and no more of it than N and the commits is logged.
 gql_url=$api/graphql
 case $api in */api/v3) gql_url=${api%/v3}/graphql ;; esac
@@ -208,7 +209,7 @@ gql_query='query($owner: String!, $name: String!, $branch: String!) {
     defaultBranchRef { name }
     mergeQueue(branch: $branch) {
       configuration { checkResponseTimeout }
-      entries(first: 100) { nodes { state baseCommit { oid } pullRequest { number } } }
+      entries(first: 100) { nodes { state baseCommit { oid } headCommit { oid } pullRequest { number } } }
     }
   }
 }'
@@ -229,8 +230,9 @@ queue_jq='def oid: type == "string" and test("\\A([0-9a-f]{40}|[0-9a-f]{64})\\z"
          "timeout\t\(if ($r.mergeQueue.configuration | type) == "object" and ($r.mergeQueue.configuration.checkResponseTimeout | num) then ($r.mergeQueue.configuration.checkResponseTimeout | digits) else 0 end)",
          ($r.mergeQueue.entries.nodes[]
           | if type == "object" and .state == "AWAITING_CHECKS" and (.baseCommit | type) == "object" and (.baseCommit.oid | oid)
+               and (.headCommit | type) == "object" and (.headCommit.oid | oid)
                and (.pullRequest | type) == "object" and (.pullRequest.number | num)
-            then "entry\t\(.pullRequest.number | digits)\t\(.baseCommit.oid)"
+            then "entry\t\(.pullRequest.number | digits)\t\(.baseCommit.oid)\t\(.headCommit.oid)"
             elif type == "object" and (.state | type) == "string" and (.state | test("\\A(QUEUED|LOCKED|MERGEABLE|UNMERGEABLE)\\z")) then "waits"
             else "bad" end)
        end)
@@ -304,7 +306,7 @@ list_queue() {
       say "repository $rid: the merge queue of $2 waits $mins minutes for a check, less than POLL and SERVE_WAIT together ($(((poll + serve_wait + 59) / 60)) minutes): a group may be removed before its status comes"
     fi
   fi
-  awk -F '\t' '$1 == "entry" { print $2 "\t" $3 }' "$work/gql.items" >"$work/qentries"
+  awk -F '\t' '$1 == "entry" { print $2 "\t" $3 "\t" $4 }' "$work/gql.items" >"$work/qentries"
   prefix=refs/heads/gh-readonly-queue/$2/
   req_max=1048576
   request GET "$api/repos/$name/git/matching-refs/heads/gh-readonly-queue/$2/"
@@ -330,14 +332,18 @@ list_queue() {
   total=$(awk -F '\t' '$1 == "total" { print $2 }' "$work/refs.items")
   [ "${total:-0}" -le 1000 ] || say "repository $rid: more than 1000 refs under the merge queue of $2: the first 1000 are read"
   skipped=$((skipped + $(grep -cx bad "$work/refs.items" || :)))
-  # Paired by N: exactly one ref and one entry, else nothing is run.
+  # Paired by N: exactly one ref and one entry, and the ref at the entry's
+  # head, else nothing is run. A ref somewhere else (pushed by someone, or
+  # moved between the two answers) is never what is backtested. The shas are
+  # compared as strings: two of digits alone would be compared as numbers.
   awk -F '\t' -v b="$2" -v OFS='\t' '
-    FILENAME == ARGV[1] { if (!($1 in base)) base[$1] = $2; else dupe[$1] = 1; next }
+    FILENAME == ARGV[1] { if (!($1 in base)) { base[$1] = $2; head[$1] = $3 } else dupe[$1] = 1; next }
     $1 == "ref" { refs[$2]++; sha[$2] = $3; tail[$2] = $4 }
     END {
       for (n in base) {
         if (n in dupe) continue
         if (refs[n] > 1) print "two", n
+        else if (refs[n] == 1 && (sha[n] "") != (head[n] "")) print "elsewhere", n
         else if (refs[n] == 1) print "ok", n, sha[n], base[n], "refs/heads/gh-readonly-queue/" b "/" tail[n]
       }
     }' "$work/qentries" "$work/refs.items" | sort -t "$tab" -k2,2n >"$work/pairs"
@@ -345,6 +351,11 @@ list_queue() {
   if [ "$twos" != "$(cat "$e/qtwo" 2>/dev/null)" ]; then
     printf '%s\n' "$twos" >"$e/qtwo"
     [ -z "$twos" ] || say "repository $rid: two refs of the merge queue of $2 name one pull request ($twos): none is run until one is gone"
+  fi
+  elsewhere=$(awk -F '\t' '$1 == "elsewhere" { printf "%s ", $2 }' "$work/pairs")
+  if [ "$elsewhere" != "$(cat "$e/qelsewhere" 2>/dev/null)" ]; then
+    printf '%s\n' "$elsewhere" >"$e/qelsewhere"
+    [ -z "$elsewhere" ] || say "repository $rid: a ref of the merge queue of $2 isn't at the head GitHub's entry names ($elsewhere): not run"
   fi
   if [ "$skipped" -gt 0 ]; then
     say "repository $rid: $skipped entries or refs of the merge queue of $2 aren't as GitHub's reference has them: skipped"
