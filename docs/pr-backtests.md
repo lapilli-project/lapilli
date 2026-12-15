@@ -1042,7 +1042,7 @@ as Teams' are), past which a fixed "busy" answer is given. Chat has 4 places of
 its own for bodies, apart from the deliveries': a fifth request at once is
 answered 503 and counted in `lapilli_hooks_chat_busy_total`. A rule's link is
 written in the tool's explicit link form (Slack `<URL|text>`, Mattermost and
-Teams `[text](URL)`), so that a trailing `.` or `:` of what was typed is not
+Teams a Markdown link with the text in square brackets and the URL in parentheses), so that a trailing `.` or `:` of what was typed is not
 taken from it.
 
 ```yaml
