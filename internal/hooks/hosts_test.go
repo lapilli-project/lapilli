@@ -592,7 +592,7 @@ func TestOnlyTheSHA256HeaderIsTaken(t *testing.T) {
 }
 
 func TestADeliveryIdIsKeptOnlyWhereItsSafeToLog(t *testing.T) {
-	for in, want := range map[string]string{"0aa7-BB": "0aa7-BB", "": "", "has space": "", "a\nb": "", strings.Repeat("a", 64): strings.Repeat("a", 64), strings.Repeat("a", 65): "", "ünï": ""} {
+	for in, want := range map[string]string{"0aa7-BB": "0aa7-BB", "msg_2KWPBgLlAfxdpx2AI54pPJ85f1W": "msg_2KWPBgLlAfxdpx2AI54pPJ85f1W", "a.b": "", "a;b": "", "": "", "has space": "", "a\nb": "", strings.Repeat("a", 64): strings.Repeat("a", 64), strings.Repeat("a", 65): "", "ünï": ""} {
 		if got := deliveryID(in); got != want {
 			t.Errorf("deliveryID(%q) = %q, want %q", in, got, want)
 		}

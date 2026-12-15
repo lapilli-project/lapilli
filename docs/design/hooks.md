@@ -631,7 +631,7 @@ Prometheus' text written by hand on `--metrics-listen`. A line at start
 (the host, the ports, how many repositories, which chat tools are on: never
 a secret); a line when a repository's wake is kept (its id, the event's
 kind, the host's delivery id where it sends one, 64 characters of
-`[0-9A-Za-z-]` at most); a line for each chat answer (the tool, the kind of
+`[0-9A-Za-z_-]` at most); a line for each chat answer (the tool, the kind of
 answer, the chat user's id kept to 64 characters of `[0-9A-Za-z_.:@-]`);
 refusals once a minute for each kind, with their count, as serve's
 `noteRefused`. Metrics, their labels bounded:
@@ -1543,7 +1543,7 @@ a repository listed every 10 seconds in place of every `POLL`.
 
 **Where names end up**: a repository's id, in the forms above, in the set,
 the answer and the log, only when the file names it; the host's delivery
-id, 64 characters of `[0-9A-Za-z-]` at most, in the log, under `delivery`
+id, 64 characters of `[0-9A-Za-z_-]` at most, in the log, under `delivery`
 where a proof covers it (GitLab's signing token signs `webhook-id`) and
 under `delivery_header` where none does (GitHub's `X-GitHub-Delivery`,
 Bitbucket's `X-Request-UUID`, Gitea's and Forgejo's, and Azure DevOps'

@@ -171,14 +171,15 @@ func prefixed(v, prefix string) ([]byte, bool) {
 }
 
 // deliveryID is the host's delivery id as the log may say it: 64
-// characters of [0-9A-Za-z-] at most, else nothing.
+// characters of [0-9A-Za-z_-] at most, else nothing. GitLab's webhook-id
+// (msg_ and its id) has the underscore.
 func deliveryID(s string) string {
 	if s == "" || len(s) > 64 {
 		return ""
 	}
 	for i := 0; i < len(s); i++ {
 		c := s[i]
-		if (c < '0' || c > '9') && (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') && c != '-' {
+		if (c < '0' || c > '9') && (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') && c != '-' && c != '_' {
 			return ""
 		}
 	}
