@@ -140,6 +140,7 @@ page linked from here that language's if it is translated, else the English.
   .vh { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   a { color: var(--accent); text-underline-offset: 3px; text-decoration-color: var(--line-strong); }
   a:hover { text-decoration-color: currentColor; }
+  ::selection { background: color-mix(in srgb, var(--accent) 26%, transparent); }
   h1, h2, h3, h4 { line-height: 1.22; text-wrap: balance; margin: 2.4rem 0 .7rem; font-weight: 600; }
   h1 { font-size: 2.4rem; margin-top: 2.2rem; letter-spacing: -.02em; }
   h2 { font-size: var(--fs-xl); padding-top: 1.6rem; border-top: 1px solid var(--line); letter-spacing: -.02em; }
@@ -226,8 +227,9 @@ page linked from here that language's if it is translated, else the English.
      how it judges, what it works with, what to start from) on a faint panel.
      A scene says one thing: a picture, an icon beside a few words, a number.
      The stones and the icons (Lucide, site/_includes/icons, inline SVG) are
-     the only ornament. Nothing here needs a script, and nothing waits on
-     motion to be seen. */
+     the only ornament. Nothing here needs a script (the one at the end only
+     starts the two numbers counting), and nothing waits on motion to be
+     seen: without it every element is where it ends. */
   .ic { width: 1.5rem; height: 1.5rem; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; flex: none; }
   .go { font-size: var(--fs-s); }
   .grid p.go, .trio p.go, .step p.go { margin-top: var(--sp-2); }
@@ -278,6 +280,16 @@ page linked from here that language's if it is translated, else the English.
   .has-copy pre { margin: 0; padding-right: var(--sp-1); background: none; border: 0; box-shadow: none; }
   .copy { flex: none; min-height: 1.9rem; margin: .55rem .55rem .55rem 0; padding: 0 var(--sp-3); border: 1px solid var(--line-ui); border-radius: var(--r-pill); background: var(--card); color: var(--ink); font: inherit; font-size: var(--fs-xs); font-weight: 500; cursor: pointer; }
   .copy:hover { background: var(--panel); }
+  .copy.done { background: var(--ok-wash); border-color: var(--ok-line); color: var(--ok); }
+  /* The diagram's legend, under a pointer: what an entry names stays, the
+     rest of the diagram fades back. */
+  @media (hover: hover) {
+    .legend li { cursor: default; }
+    .judge:has(.legend li:hover > .sw) :is(.j-bar, .j-stone),
+    .judge:has(.legend li:hover > .stone.w) :is(.j-band, .j-bar, .j-stone:not(.j-w)),
+    .judge:has(.legend li:hover > .stone.b) :is(.j-band, .j-bar, .j-stone:not(.j-b)),
+    .judge:has(.legend li:hover > .stone.r) :is(.j-band, .j-bar, .j-stone:not(.j-ring)) { fill-opacity: .16; stroke-opacity: .16; }
+  }
   /* Proof: four facts as tiles, then the two numbers the project stands behind. */
   .facts { list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: var(--sp-4); max-width: none; margin: 0 0 var(--sp-12); padding: 0; }
   .facts li { margin: 0; padding: var(--sp-5); background: var(--card); border: 1px solid var(--line-ui); border-radius: var(--r-card); font-size: var(--fs-m); line-height: 1.5; }
@@ -503,15 +515,60 @@ page linked from here that language's if it is translated, else the English.
     h1 { font-size: 1.9rem; }
     body.home-page .hero h1 { font-size: clamp(2.5rem, 1.6rem + 3.2vw, 4rem); }
   }
+  /* The number a counter draws, as it counts up (below). */
+  @property --n { syntax: "<integer>"; inherits: false; initial-value: 0; }
   /* Motion, only for someone who hasn't asked for less: the pages crossfade
-     into one another (the header holds still), a card lifts a pixel, a
-     disclosure opens smoothly. */
+     into one another (the header holds still), a disclosure opens smoothly,
+     an anchor's section scrolls into view. Each motion is short and comes
+     once, from the scroll, the pointer or a press: none loops. */
   @media (prefers-reduced-motion: no-preference) {
     @view-transition { navigation: auto; }
     header.site { view-transition-name: site-bar; }
-    :root { interpolate-size: allow-keywords; }
-    .cards li, .grid > div, .groups > .group, .ways > div, .trio > div { transition: transform var(--dur-1) var(--ease), box-shadow var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease); }
-    .cards li:hover { transform: translateY(-1px); }
+    :root { interpolate-size: allow-keywords; --spring: cubic-bezier(.34, 1.56, .64, 1); --shadow-3: 0 24px 48px -18px #00000047, 0 6px 20px #0000001f; }
+    html { scroll-behavior: smooth; }
+    /* Colours change over a beat, not at once; a button pressed presses in. */
+    :is(a, button, summary) { transition: color var(--dur-1) var(--ease), background-color var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease), text-decoration-color var(--dur-1) var(--ease), box-shadow var(--dur-2) var(--ease), filter var(--dur-1) var(--ease), translate var(--dur-2) var(--ease); }
+    :is(.btn, .copy, .pills a, .cta a:not(:last-child)):active { box-shadow: inset 0 1px 3px #0000002e; }
+    :is(.btn.primary, .cta a.primary):active { filter: brightness(.94); }
+    /* The way in: its arrow leans the way it goes. */
+    .cta a > span[aria-hidden] { display: inline-block; transition: translate var(--dur-2) var(--ease); }
+    .cta a:hover > span[aria-hidden], .cta a:focus-visible > span[aria-hidden] { translate: 3px 0; }
+    /* A menu opens from its button's corner; a theme's icon turns in. */
+    @keyframes pop { from { opacity: 0; translate: 0 -4px; scale: .98; } }
+    details.pick[open] > .pop { transform-origin: 100% 0; animation: pop var(--dur-2) var(--ease); }
+    @keyframes turn { from { opacity: 0; rotate: -90deg; scale: .6; } }
+    .btn.theme.turned svg { animation: turn var(--dur-3) var(--ease); }
+    /* A card that is a link lifts, under the pointer or the keyboard's focus;
+       the line of a section's own link fades in. */
+    .cards li, .around a, .grid > div, .groups > .group, .ways > div, .trio > div { transition: translate var(--dur-2) var(--ease), box-shadow var(--dur-2) var(--ease), border-color var(--dur-2) var(--ease), background-color var(--dur-1) var(--ease); }
+    .cards li:is(:hover, :focus-within), .around a:is(:hover, :focus-visible) { translate: 0 -3px; }
+    .cards li:focus-within { border-color: var(--line-strong); box-shadow: var(--shadow-1); }
+    .doc .anchor { transition: opacity var(--dur-1) var(--ease); }
+    .j-band, .j-bar, .j-stone { transition: fill-opacity var(--dur-2) var(--ease), stroke-opacity var(--dur-2) var(--ease); }
+    @media (hover: hover) and (pointer: fine) {
+      /* The product's screens float up under the pointer. */
+      .shot, .tour img { transition: translate var(--dur-3) var(--ease), box-shadow var(--dur-3) var(--ease); }
+      .shot:hover, .tour .here img:hover, .stage:hover img { translate: 0 -6px; box-shadow: var(--shadow-3); }
+      /* A card's icon, a link or not, gives a small turn. */
+      :is(.facts li, .grid > div, .trio > div, .ways > div, .cards li, .group li, .lines li, .pills a) .ic { transition: rotate var(--dur-3) var(--spring), scale var(--dur-3) var(--spring); }
+      :is(.facts li, .grid > div, .trio > div, .ways > div, .cards li, .group li, .lines li, .pills a):hover .ic { rotate: -8deg; scale: 1.08; }
+      /* A stone lifts, as a pebble picked up; the mark turns; the urn tips. */
+      .strip .stone, .grid.q .stone { transition: translate var(--dur-2) var(--spring); }
+      .strip .stone:hover, .grid.q > div:hover .stone { translate: 0 -4px; }
+      .brand img { transition: rotate var(--dur-3) var(--spring); }
+      .brand:hover img { rotate: -18deg; }
+      .amph .ic { transform-origin: 50% 90%; transition: rotate 420ms var(--spring); }
+      .amph:hover .ic { rotate: -14deg; }
+    }
+    /* The two numbers count up once, when they come into view: the script
+       at the end starts them, and only where a counter can be drawn in the
+       number's place. The page's text keeps the number (for a screen
+       reader, a copy, a print); only what is drawn counts. */
+    @keyframes tally { from { --n: 0; } to { --n: var(--to); } }
+    .num b.tally { position: relative; color: transparent; }
+    .num b.tally::after { content: counter(n) / ""; counter-reset: n var(--n); position: absolute; top: 0; left: 0; color: var(--accent); }
+    .num b.tally.go::after { animation: tally 1.6s cubic-bezier(.16, 1, .3, 1) calc(var(--i, 0) * 160ms) both; }
+    @media print { .num b.tally { color: var(--accent); } .num b.tally::after { content: none; } }
     @supports selector(::details-content) {
       .report details::details-content { height: 0; overflow: clip; transition: height var(--dur-2) var(--ease), content-visibility var(--dur-2) allow-discrete; }
       .report details[open]::details-content { height: auto; }
@@ -542,9 +599,15 @@ page linked from here that language's if it is translated, else the English.
       /* The overview tilts back to flat as it scrolls up. */
       .shot { transform-origin: 50% 0; animation: tilt linear both; animation-timeline: view(); animation-range: entry 0% cover 45%; }
       @media (max-width: 640px) { .shot { animation-name: tilt-s; } }
-      /* The report prints line by line. */
+      /* The header takes a shadow once the page has scrolled under it. */
+      @keyframes lifted { to { box-shadow: 0 10px 24px -18px #00000073; } }
+      header.site { animation: lifted linear both; animation-timeline: scroll(); animation-range: 0 80px; }
+      /* The report prints line by line; once it has, the noisiest rule's
+         row lights up. */
+      @keyframes hot { from { background-color: transparent; box-shadow: inset 0 0 transparent; } }
       .report { view-timeline: --report block; }
       .report .ln { animation: ln-in linear both; animation-timeline: --report; animation-range: cover calc(8% + var(--i) * 2.5%) cover calc(14% + var(--i) * 2.5%); }
+      .report .hot { animation: hot linear both; animation-timeline: --report; animation-range: cover 40% cover 48%; }
       /* The diagram: the incident's band opens, then the firings land. */
       .judge { view-timeline: --judge block; }
       .j-band, .j-bar { transform-box: fill-box; transform-origin: 0 50%; animation: grow linear both; animation-timeline: --judge; animation-range: cover 10% cover 35%; }
@@ -719,12 +782,18 @@ it.
     });
     if (themeButton) themeButton.setAttribute('aria-pressed', isDark() ? 'true' : 'false');
   }
+  var still = window.matchMedia('(prefers-reduced-motion: reduce)');
   if (themeButton) {
     themeButton.hidden = false;
     themeButton.addEventListener('click', function () {
-      words.theme = isDark() ? 'light' : 'dark';
-      try { localStorage.setItem('theme', words.theme); } catch (e) {}
-      showTheme();
+      var turn = function () {
+        words.theme = isDark() ? 'light' : 'dark';
+        try { localStorage.setItem('theme', words.theme); } catch (e) {}
+        showTheme();
+      };
+      // The page crossfades into the other theme, where it can.
+      themeButton.classList.add('turned');
+      if (document.startViewTransition && !still.matches) document.startViewTransition(turn); else turn();
     });
     if (dark.addEventListener) dark.addEventListener('change', showTheme);
   }
@@ -744,8 +813,9 @@ it.
       button.addEventListener('click', function () {
         navigator.clipboard.writeText(pre.innerText.replace(/\n+$/, '')).then(function () {
           button.textContent = words.copied;
+          button.classList.add('done');
           said.textContent = words.copied;
-          setTimeout(function () { button.textContent = words.copy; said.textContent = ''; }, 1800);
+          setTimeout(function () { button.textContent = words.copy; button.classList.remove('done'); said.textContent = ''; }, 1800);
         }, function () {});
       });
       block.classList.add('has-copy');
@@ -865,6 +935,25 @@ it.
     box.addEventListener('input', function () { load(); search(); });
     box.addEventListener('keydown', function (e) {
       if (e.key === 'Escape' && box.value) { box.value = ''; search(); e.stopPropagation(); }
+    });
+  }
+  // The front page's two numbers count up once each comes into view, where
+  // a counter can be drawn in its place (the CSS above): the text keeps the
+  // number all along.
+  var tallies = document.querySelectorAll('.num b');
+  if (tallies.length && !still.matches && window.IntersectionObserver && window.CSS && CSS.registerProperty && CSS.supports('content', '"" / ""')) {
+    var seen = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) {
+        if (e.isIntersecting) { e.target.classList.add('go'); seen.unobserve(e.target); }
+      });
+    }, { threshold: 0.6 });
+    tallies.forEach(function (b, i) {
+      var to = parseInt(b.textContent, 10);
+      if (!(to > 0) || String(to) !== b.textContent.trim()) return;
+      b.style.setProperty('--to', to);
+      b.style.setProperty('--i', i);
+      b.classList.add('tally');
+      seen.observe(b);
     });
   }
   // A menu closes on a click outside it or on one of its links (a link to

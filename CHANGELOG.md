@@ -9,6 +9,7 @@ host's webhook and has the watch look at that repository again within
 seconds, not at its next round. The watch backtests GitHub's merge queue
 too. And a chat command on Slack, Mattermost and Teams, off unless asked
 for, that wakes the watch for a pull request or answers with a rule's page.
+lapilli.dev answers the pointer.
 
 Nothing to do before upgrading: no schema change (the ledger stays at 036),
 and the doorbell, the chat command and the merge queue are off until a
@@ -59,6 +60,18 @@ chart value or a repository's `QUEUES` turns them on.
   GitHub's documentation and one public queue's answers, not run against an
   account
   ([design/hooks.md](docs/design/hooks.md), step 4).
+
+### Changed
+
+- lapilli.dev answers the pointer: its two numbers count up as they come into
+  view, the product's screens float up under the pointer, a card that is a
+  link lifts, a card's icon turns, a stone lifts, and a hovered entry of the
+  diagram's legend fades the rest of the diagram back. Buttons press in,
+  menus open from their corner, the theme crossfades, "Copied" takes ok's
+  colours, the header takes a shadow once scrolled, and the report's
+  noisiest row lights up once it has printed. Each comes once and is short;
+  none moves for a visitor who asks for less motion, and the numbers stay
+  in the page's text all along ([design/site-scenes.md](docs/design/site-scenes.md)).
 
 ## [0.76.2] - 2026-12-15
 
