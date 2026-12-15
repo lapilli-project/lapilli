@@ -46,6 +46,18 @@
   GitHub's documentation, not run against an account
   ([design/hooks.md](docs/design/hooks.md), step 4).
 
+### Changed
+
+- lapilli.dev answers the pointer: its two numbers count up as they come into
+  view, the product's screens float up under the pointer, a card that is a
+  link lifts, a card's icon turns, a stone lifts, and a hovered entry of the
+  diagram's legend fades the rest of the diagram back. Buttons press in,
+  menus open from their corner, the theme crossfades, "Copied" takes ok's
+  colours, the header takes a shadow once scrolled, and the report's
+  noisiest row lights up once it has printed. Each comes once and is short;
+  none moves for a visitor who asks for less motion, and the numbers stay
+  in the page's text all along ([design/site-scenes.md](docs/design/site-scenes.md)).
+
 ## [0.76.2] - 2026-12-15
 
 Pull request backtests on Gerrit and Bitbucket Data Center, on more CI
