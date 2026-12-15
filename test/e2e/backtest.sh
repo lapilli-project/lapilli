@@ -18,7 +18,12 @@
 # clone's own, never fetched. Last, with no CI job, the watch
 # (recipes/watch/gitea.sh) beside lapilli serve backtests a pull request
 # through serve's backtest port, comments it and sets its status, and a
-# round after, its own record gone, takes Gitea's status as done.
+# round after, its own record gone, takes Gitea's status as done. And with
+# the doorbell (`lapilli hooks --host gitea` on this machine, a repository
+# webhook in Gitea with its secret and its Authorization header), a push to
+# that pull request's head wakes a watch that rounds only once an hour: the
+# watch's log shows the repository listed on the wake, and the head
+# backtested after it.
 #
 # Needs Docker, Go, git, curl and jq. Leaves everything up when KEEP is set.
 # PROMETHEUS_IMAGE runs another Prometheus than the pinned one.
@@ -35,6 +40,8 @@ cleanup() {
     echo "kept: $work, containers $p-*"
     return
   fi
+  [ -z "${watch_pid:-}" ] || kill "$watch_pid" 2>/dev/null || true
+  [ -z "${hooks_pid:-}" ] || kill "$hooks_pid" 2>/dev/null || true
   [ -z "${serve_pid:-}" ] || kill "$serve_pid" 2>/dev/null || true
   docker rm -fv "$p-gitea" "$p-prom" >/dev/null 2>&1 || true
   docker network rm "$p" >/dev/null 2>&1 || true
@@ -47,6 +54,10 @@ trap 'echo "stopped at line $LINENO: $BASH_COMMAND" >&2' ERR
 . test/e2e/backtest-lib.sh
 
 go build -o "$work/lapilli" ./cmd/lapilli
+# Gitea refuses a webhook to a private or loopback address unless its
+# [webhook] ALLOWED_HOST_LIST lets it: the doorbell runs on this machine, which
+# the container reaches as host.docker.internal.
+GITEA_ARGS=(--add-host=host.docker.internal:host-gateway -e "GITEA__webhook__ALLOWED_HOST_LIST=private,loopback")
 servers
 accounts
 mkdir -p "$work/seed/alerts"
@@ -274,6 +285,60 @@ check "the AGit head, not backtested" "$(grep -c "at $agit_head: backtesting" "$
 check "the AGit head, not fetched" "$(git -C "$work/watch/e0/repo.git" cat-file -e "$agit_head" 2>/dev/null && echo there || echo absent)" '^absent$'
 check "the AGit pull request, no comment" "$(comments "$agit" | jq -r length)" '^0$'
 check "the AGit head, no status" "$(gapi "$gt/api/v1/repos/reviewer/monitoring/commits/$agit_head/statuses" | jq -r '(. // []) | length')" '^0$'
+
+# The doorbell. `lapilli hooks --host gitea` on this machine, listening where
+# the container can reach it, holds the webhook's secret and its Authorization
+# header; Gitea is given both, and the watch is told where to ask for wakes.
+od -An -N32 -tx1 /dev/urandom | tr -d ' \n' >"$work/secrets/hooks"
+printf 'Bearer %s' "$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')" >"$work/secrets/hooks-authorization"
+"$work/lapilli" hooks --host gitea --repositories "$work/watch.json" --secret-file "$work/secrets/hooks" \
+  --authorization-file "$work/secrets/hooks-authorization" --listen 0.0.0.0:18093 --wakes-listen 127.0.0.1:18094 \
+  --metrics-listen 127.0.0.1:18095 >"$work/hooks.log" 2>&1 &
+hooks_pid=$!
+until_true 60 curl -sf http://127.0.0.1:18095/healthz || { cat "$work/hooks.log"; exit 1; }
+gapi -X POST "$gt/api/v1/repos/reviewer/monitoring/hooks" -d "$(jq -n --arg secret "$(cat "$work/secrets/hooks")" --arg auth "$(cat "$work/secrets/hooks-authorization")" \
+  '{type: "gitea", active: true, events: ["pull_request", "pull_request_sync"], authorization_header: $auth,
+    config: {url: "http://host.docker.internal:18093/v1/hooks", content_type: "json", secret: $secret}}')" >/dev/null
+check "the doorbell refuses what it can't verify" "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' \
+  -H 'X-Gitea-Event: pull_request' -H 'X-Gitea-Signature: 0000000000000000000000000000000000000000000000000000000000000000' \
+  -H 'Authorization: Bearer nothing' -d '{}' http://127.0.0.1:18093/v1/hooks)" '^401$'
+# A watch that lists once, and then every hour: what it lists afterwards, it
+# lists on a wake. WATCH_WAKE_ASKS ends a watch that no wake reaches, with a
+# log that says so, after about ten minutes of asking.
+rm -rf "$work/watch-hooks"
+env GITEA_API="$gt/api/v1" GITEA_TOKEN_FILE="$work/secrets/bot-status" GITEA_LOGIN=lapilli-bot \
+  LAPILLI_SERVE=http://127.0.0.1:18092 LAPILLI_SERVE_TOKEN_FILE="$work/secrets/watch-serve" \
+  WATCH_CONFIG="$work/watch.json" WORK_DIR="$work/watch-hooks" BRANCHES=watched-base ONCE=false ROUNDS=1 POLL=3600 \
+  HOOKS_URL=http://127.0.0.1:18094 WATCH_WAKE_ASKS=300 SERVE_POLL=1 SERVE_WAIT=5m \
+  sh "$repo/recipes/watch/gitea.sh" >"$work/watch4.log" 2>&1 &
+watch_pid=$!
+# Its one round is over when the log says what it listed.
+until_true 120 grep -q 'open pull requests; left out' "$work/watch4.log" || { cat "$work/watch4.log" "$work/hooks.log"; exit 1; }
+check "the watch's round backtested nothing: every head is done" "$(grep -c 'backtesting' "$work/watch4.log" || true)" '^0$'
+# A push to the pull request's head: Gitea sends the webhook, the doorbell
+# keeps a wake, the watch asks for it and lists the repository.
+git -C "$work/seed" checkout -q -B woken "$watched_head"
+rules 3h "" >"$work/seed/alerts/shop.yaml"
+git -C "$work/seed" commit -qam "ScrapeSlow waits three hours, pushed after the watch's round"
+woken_head=$(git -C "$work/seed" rev-parse HEAD)
+git -C "$work/seed" push -q "$authed" HEAD:refs/heads/watched
+until_true 300 grep -q "at $woken_head: backtesting" "$work/watch4.log" ||
+  { echo "no wake reached the watch:"; cat "$work/watch4.log" "$work/hooks.log"; docker logs "$p-gitea" 2>&1 | tail -n 30; exit 1; }
+woken_status() { gapi "$gt/api/v1/repos/reviewer/monitoring/commits/$woken_head/statuses" | jq -r 'sort_by(-.id) | .[0].status'; }
+woken_done() { [ "$(woken_status)" = success ]; }
+until_true 300 woken_done || true
+kill "$watch_pid" 2>/dev/null || true
+wait "$watch_pid" 2>/dev/null || true
+watch_pid=
+cat "$work/watch4.log"
+first_woken=$(grep -n 'woken by the doorbell' "$work/watch4.log" | head -n 1 | cut -d: -f1)
+first_run=$(grep -n "at $woken_head: backtesting" "$work/watch4.log" | head -n 1 | cut -d: -f1)
+check "the doorbell kept a wake for Gitea's delivery" "$(cat "$work/hooks.log")" 'a wake kept'
+check "the watch was woken by the doorbell" "$(grep -c "repository $repo_id: woken by the doorbell" "$work/watch4.log" || true)" '^[1-9]'
+check "the push was backtested after the wake, not on a round" "$([ -n "$first_woken" ] && [ -n "$first_run" ] && [ "$first_woken" -lt "$first_run" ] && echo after || echo "wake at ${first_woken:-none}, run at ${first_run:-none}")" '^after$'
+check "the watch listed once on its own: one round" "$(grep -c 'open pull requests; left out' "$work/watch4.log" || true)" '^1$'
+check "the doorbell's wake was taken" "$(grep -c "were not taken" "$work/watch4.log" || true)" '^0$'
+check "the woken head's status" "$(woken_status)" '^success$'
 
 if [ "$fail" != 0 ]; then
   echo "--- the last comment, rendered"
