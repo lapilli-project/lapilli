@@ -2,6 +2,7 @@ package content
 
 import (
 	"fmt"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -52,35 +53,45 @@ func TestCheckFailsAlone(t *testing.T) {
 	}
 }
 
-// The expression checks read an expression in one pass, however deep:
-// a hostile expression costs about what a plain one as long does.
+// The expression checks read an expression in one pass, however deep or
+// broken: their scans step over each token a few times at most, and what
+// they allocate grows with the expression's length. Counted, not timed, so
+// that a loaded machine fails none.
 func TestHostileLinear(t *testing.T) {
 	n := maxExpr/8 - 10
-	plain := strings.Repeat("up + ", (maxExpr-10)/5) + "up"
 	for name, expr := range map[string]string{
+		"plain":       strings.Repeat("up + ", (maxExpr-10)/5) + "up",
 		"nested":      strings.Repeat("(", n*4) + "up" + strings.Repeat(")", n*4),
 		"nested rate": strings.Repeat("rate(", (maxExpr-20)/6) + "x[1m]" + strings.Repeat(")", (maxExpr-20)/6),
 		"sum by":      "sum by (a) " + strings.Repeat("(", n*4-20) + "x" + strings.Repeat(")", n*4-20) + " > 1",
 		"absent":      "absent" + strings.Repeat("(", n*4) + "x" + strings.Repeat(")", n*4),
+		// Ranges after a } that no { opens, each walked back from.
+		"stray braces": "rate(" + strings.Repeat("x}[1m] ", (maxExpr-10)/7) + ")",
+		"open braces":  "rate(" + strings.Repeat("{[1m] ", (maxExpr-10)/6) + ")",
 	} {
 		if len(expr) > maxExpr {
 			t.Fatalf("%s: %d bytes", name, len(expr))
 		}
-		cost := func(expr string) time.Duration {
-			r := good("Hostile")
-			r.Expr, r.For = expr, 0
-			best := time.Hour
-			for range 3 {
-				start := time.Now()
-				Check([]rules.Rule{r, good("a"), good("b")}, Options{Scrape: time.Minute})
-				best = min(best, time.Since(start))
-			}
-			return best
+		r := good("Hostile")
+		r.Expr, r.For = expr, 0
+		steps := 0
+		scanStep = func() { steps++ }
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		Check([]rules.Rule{r, good("a"), good("b")}, Options{Scrape: time.Minute})
+		runtime.ReadMemStats(&after)
+		scanStep = nil
+		// Every check that scans does so once over: 8 steps a token is well
+		// past them all, and far short of a scan from each of thousands.
+		if most := 8 * len(tokens(expr)); steps > most {
+			t.Errorf("%s: %d scan steps over %d tokens, want %d at most", name, steps, len(tokens(expr)), most)
 		}
-		hostile, base := cost(expr), cost(plain)
-		if hostile > 20*base+20*time.Millisecond {
-			t.Errorf("%s: %s, against %s for a plain expression as long", name, hostile, base)
+		// Each check lexes anew, some hundreds of bytes a byte: a copy of
+		// the expression from each token would be thousands.
+		if got, most := after.TotalAlloc-before.TotalAlloc, uint64(2000*maxExpr); got > most {
+			t.Errorf("%s: %d bytes allocated for %d, want %d at most", name, got, len(expr), most)
 		}
+		t.Logf("%s: %d steps, %d tokens, %d bytes", name, steps, len(tokens(expr)), after.TotalAlloc-before.TotalAlloc)
 	}
 }
 

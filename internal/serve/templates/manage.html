@@ -1,9 +1,10 @@
 {{define "manage"}}{{$title := t "Summary"}}{{template "top" (titled . $title)}}{{$loc := .Loc}}{{with .View}}{{$notify := .Notify}}{{$sent := .Sent}}
 <h1>{{dated $title}}</h1>
-<p class="lede">{{t "Pick a part of Lapilli to look after: a card says when something there is wrong."}}</p>
+<p class="lede">{{t "Pick a part of Lapilli to look after."}}</p>
+<details class="howto"><summary>{{t "How it works"}}</summary><p class="quiet">{{t "Pick a part of Lapilli to look after: a card says when something there is wrong."}}</p></details>
 <ul class="manage-cards">{{range .Cards}}<li class="card">
-  <h2><a href="{{$.Link .Href}}">{{t .Name}}</a></h2>
-  <p>{{tbdi .About}}</p>
+  <h2 class="card-ic">{{icon .Icon}}<a href="{{$.Link .Href}}">{{t .Name}}</a></h2>
+  <p class="card-line">{{tbdi .About}}</p>
   {{if .Warn}}{{if eq .Kind "bad"}}{{template "badnotice"}}{{else}}{{template "warnnotice"}}{{end}}{{if .WarnHref}}<a href="{{$.Link .WarnHref}}">{{t .Warn}}</a>{{else}}{{t .Warn}}{{end}}</p>{{end}}
   {{if .Fact}}<p class="quiet">{{if .FactHref}}<a href="{{$.Link .FactHref}}">{{end}}{{if .At.IsZero}}{{if and .One (eq .N 1)}}{{t .One}}{{else}}{{t .Fact .N}}{{end}}{{else}}{{t .Fact (at $loc .At)}}{{end}}{{if .FactHref}}</a>{{end}}</p>{{end}}
   {{if eq .Href "/settings"}}{{with $notify}}{{template "notifycard" (on $ .)}}{{end}}{{if $sent}}<p class="card-notify"><a href="{{$.Link "/notifications"}}">{{t "Sent notifications"}}</a></p>{{end}}{{end}}

@@ -15,6 +15,8 @@
 #   JSM_QUERY       optional, Jira Service Management's alert search, such as tag: prometheus
 #   MAX_PAGES           of 100 alerts, at most (default 1000); Jira Service Management gives
 #                       20,000 at most
+#   MAX_BYTES           read in all, at most (default 268435456,
+#                       256 MiB)
 #   MAX_LOGS            alerts whose logs are read, at most (default 500):
 #                       the acknowledged ones and the closed ones
 #
@@ -112,11 +114,29 @@ token=$(secret JIRA_TOKEN_FILE "$JIRA_TOKEN_FILE")
 auth=$(printf '%s:%s' "$JIRA_EMAIL" "$token" | base64 | tr -d '\n')
 max=${MAX_PAGES:-1000}
 case $max in
-  '' | *[!0-9]*)
-    printf '%s: MAX_PAGES is a number of pages, not %s\n' "jsm.sh" "$max" >&2
+  '' | *[!0-9]* | 0* | ???????????????????*)
+    printf '%s: MAX_PAGES is a number of pages, from 1, of at most 18 digits, not %s\n' "jsm.sh" "$max" >&2
     exit 1
     ;;
 esac
+# What is read is held by jq whole at the end, so it is held to MAX_BYTES
+# in all.
+max_bytes=${MAX_BYTES:-268435456}
+case $max_bytes in
+  '' | *[!0-9]* | 0* | ???????????????????*)
+    printf 'jsm.sh: MAX_BYTES is a number of bytes, from 1, of at most 18 digits, not %s\n' "$max_bytes" >&2
+    exit 1
+    ;;
+esac
+# within_bytes FILE...: stops once FILEs are more than MAX_BYTES together.
+within_bytes() {
+  wb_all=0
+  for wb_file; do wb_all=$((wb_all + $(wc -c <"$wb_file"))); done
+  if [ "$wb_all" -gt "$max_bytes" ]; then
+    printf 'jsm.sh: more than %s bytes read in all; stopping, writing nothing (read a shorter period, or raise MAX_BYTES)\n' "$max_bytes" >&2
+    exit 1
+  fi
+}
 maxlogs=${MAX_LOGS:-500}
 case $maxlogs in
   '' | *[!0-9]*)
@@ -218,6 +238,7 @@ while :; do
     exit 1
   fi
   jq -c '.values[]' "$got" >>"$all"
+  within_bytes "$all" "$logs"
   # The next page is the next offset: a link the API gives isn't followed.
   [ -n "$(jq -r '.links.next // empty' "$got")" ] || break
   offset=$((offset + 100))
@@ -259,6 +280,7 @@ while IFS= read -r id; do
       exit 1
     fi
     jq -c --arg id "$id" '{id: $id, logs: [.values[]?]}' "$got" >>"$logs"
+    within_bytes "$all" "$logs"
     next=$(jq -r '.links.next // empty' "$got")
     [ -n "$next" ] || break
     after=$(printf '%s' "$next" | jq -Rr 'capture("[?&]after=(?<a>[0-9_]+)(&|$)").a // empty')

@@ -14,6 +14,9 @@
 #                         (default: Bitbucket Pipelines'
 #                         BITBUCKET_REPO_FULL_NAME)
 #   BITBUCKET_API         default https://api.bitbucket.org/2.0
+#   MAX_BYTES             what is read of the pull request's comments in all, at
+#                         most (default 268435456, 256 MiB): past it, the comment
+#                         isn't looked for, and the job says so
 #   PR                    the pull request's id (default: Bitbucket
 #                         Pipelines' BITBUCKET_PR_ID)
 #   TARGET_BRANCH         default, without TARGET (or with HEAD^1, lib.sh's
@@ -67,6 +70,10 @@ export LAPILLI_RENDER_PATH
 BITBUCKET_REPO=${BITBUCKET_REPO:-${BITBUCKET_REPO_FULL_NAME:-}}
 : "${BITBUCKET_REPO:?such as example/monitoring}"
 api=${BITBUCKET_API:-https://api.bitbucket.org/2.0}
+max_bytes=${MAX_BYTES:-268435456}
+case $max_bytes in
+  '' | *[!0-9]* | 0* | ???????????????????*) echo "bitbucket.sh: MAX_BYTES $max_bytes: want a number of bytes, from 1, of at most 18 digits" >&2; exit 1 ;;
+esac
 PR=${PR:-${BITBUCKET_PR_ID:-}}
 # HEAD^1, lib.sh's default, written out is none given, as lib.sh takes it.
 case ${TARGET:-HEAD^1} in
@@ -119,9 +126,15 @@ for_bitbucket() {
 # Deleted ones passed over.
 find_comment() {
   n=1
+  read_bytes=0
   while [ "$n" -le 50 ]; do
     code=$(host GET "$api/repositories/$BITBUCKET_REPO/pullrequests/$PR/comments?pagelen=100&page=$n")
     case $code in 2??) ;; *) say "Bitbucket didn't list the pull request's comments ($code): $(shown "$out")"; return 1 ;; esac
+    read_bytes=$((read_bytes + $(wc -c <"$out")))
+    if [ "$read_bytes" -gt "$max_bytes" ]; then
+      say "Bitbucket's comments are more than MAX_BYTES, $max_bytes bytes, together: the comment isn't looked for (raise MAX_BYTES)"
+      return 1
+    fi
     id=$(jq -r --arg me "$1" --arg m "$marker" '[.values[] | select(.deleted != true and (.user.uuid // "") == $me
       and ((.content.raw // "") | split("\n")[0] | rtrimstr("\r")) == $m)][0].id // ""' "$out")
     case $id in *[!0-9]*) say "Bitbucket gave a comment with no number"; return 1 ;; esac

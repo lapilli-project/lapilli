@@ -78,6 +78,44 @@ func nrPlan(t *testing.T, threshold int, more ...map[string]any) string {
 	return write(t, fmt.Sprintf("plan-%d.json", threshold), string(b))
 }
 
+// A facet that is an expression is named by its place, so that --redact,
+// which keeps labels' names, doesn't keep the literals it compares.
+func TestNewRelicRedactFacetExpression(t *testing.T) {
+	alone(t)
+	s, _, key := nrStand(t)
+	s.Data["Transaction"][0].Facet = []any{"db", "one"}
+	s.Data["Transaction"][1].Facet = []any{"globex", "two"}
+	plan := nrPlan(t, 5)
+	b, err := os.ReadFile(plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const by = "FACET cases(WHERE host LIKE 'db-primary-7%' AS 'db', WHERE customer = 'Globex Corp' AS 'globex'), if(appName = 'acme-payments-prod', 'acme', 'other')"
+	with, err := json.Marshal(by)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b = []byte(strings.Replace(string(b), "FACET host", strings.Trim(string(with), `"`), 1))
+	incidents := write(t, "incidents.yaml", nrIncidents)
+	args := nrPeriod(key, "--rules", write(t, "cases.json", string(b)), "--incidents", incidents, "--json")
+	out := func(args []string) string {
+		var stdout, stderr strings.Builder
+		if code := run(args, &stdout, &stderr); code != 0 {
+			t.Fatalf("exit %d\n%s%s", code, stdout.String(), stderr.String())
+		}
+		return stdout.String()
+	}
+	if plain := out(args); !strings.Contains(plain, `"facet_1"`) || !strings.Contains(plain, `"facet_2"`) {
+		t.Errorf("no facet_1 and facet_2 labels:\n%s", plain)
+	}
+	red := out(append(args, "--redact"))
+	for _, secret := range []string{"db-primary-7", "Globex Corp", "acme-payments-prod", "appName"} {
+		if strings.Contains(red, secret) {
+			t.Errorf("a redacted report holds %q:\n%s", secret, red)
+		}
+	}
+}
+
 const nrIncidents = "incidents:\n  - {id: INC-7, title: Checkout down, start: 2026-11-02T01:00:00Z, end: 2026-11-02T01:30:00Z}\n"
 
 func nrPeriod(key string, args ...string) []string {

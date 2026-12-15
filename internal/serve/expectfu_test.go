@@ -44,7 +44,7 @@ func TestReasonTextTranslated(t *testing.T) {
 		t.Errorf("%s has no translation for %q", lang, msg)
 	}
 	missing.Unlock()
-	if got := reasonText("ko", "promtool took longer than 30s"); got != "promtool이 30s 보다 오래 걸렸어요" {
+	if got := reasonText("ko", "promtool took longer than 30s"); got != "promtool이 30s보다 오래 걸렸어요" {
 		t.Errorf("a time put in: %q", got)
 	}
 	for _, s := range []string{"yaml: line 3: did not find expected key", "promtool took longer than 30s, and then some"} {

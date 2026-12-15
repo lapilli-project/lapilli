@@ -9,6 +9,8 @@
 #   SINCE              only incidents created on or after this: a date such
 #                      as 2026-10-01, or an RFC 3339 time
 #   MAX_PAGES          of 100 incidents, at most (default 1000)
+#   MAX_BYTES          read in all, at most (default 268435456,
+#                      256 MiB)
 #   ALERTS             yes (default) to read each incident's alerts, or no:
 #                      one request an incident more, at Rootly's five a
 #                      minute
@@ -151,11 +153,29 @@ get() {
 }
 max=${MAX_PAGES:-1000}
 case $max in
-  '' | *[!0-9]*)
-    printf '%s: MAX_PAGES is a number of pages, not %s\n' "rootly.sh" "$max" >&2
+  '' | *[!0-9]* | 0* | ???????????????????*)
+    printf '%s: MAX_PAGES is a number of pages, from 1, of at most 18 digits, not %s\n' "rootly.sh" "$max" >&2
     exit 1
     ;;
 esac
+# What is read is held by jq whole at the end, so it is held to MAX_BYTES
+# in all.
+max_bytes=${MAX_BYTES:-268435456}
+case $max_bytes in
+  '' | *[!0-9]* | 0* | ???????????????????*)
+    printf 'rootly.sh: MAX_BYTES is a number of bytes, from 1, of at most 18 digits, not %s\n' "$max_bytes" >&2
+    exit 1
+    ;;
+esac
+# within_bytes FILE...: stops once FILEs are more than MAX_BYTES together.
+within_bytes() {
+  wb_all=0
+  for wb_file; do wb_all=$((wb_all + $(wc -c <"$wb_file"))); done
+  if [ "$wb_all" -gt "$max_bytes" ]; then
+    printf 'rootly.sh: more than %s bytes read in all; stopping, writing nothing (read a shorter period, or raise MAX_BYTES)\n' "$max_bytes" >&2
+    exit 1
+  fi
+}
 alerts=${ALERTS:-yes}
 maxreq=${MAX_ALERT_REQUESTS:-2000}
 case $alerts in
@@ -183,6 +203,7 @@ while :; do
   [ -z "$since" ] || url="$url&filter%5Bcreated_at%5D%5Bgte%5D=$(printf '%s' "$since" | jq -sRr @uri)"
   page=$(get "$url")
   printf '%s' "$page" | jq -c '.data[]' >>"$all"
+  within_bytes "$all" "$linked"
   next=$(printf '%s' "$page" | jq -r '.meta.next_page // empty')
   [ -n "$next" ] || break
   case $next in
@@ -217,6 +238,7 @@ if [ "$alerts" = yes ]; then
       fi
       page=$(get "$api/v1/incidents/$id/alerts?page%5Bnumber%5D=$number&page%5Bsize%5D=100")
       printf '%s' "$page" | jq -c --arg id "$id" '{id: $id, alerts: [.data[]?]}' >>"$linked"
+      within_bytes "$all" "$linked"
       next=$(printf '%s' "$page" | jq -r '.meta.next_page // empty')
       [ -n "$next" ] || break
       case $next in

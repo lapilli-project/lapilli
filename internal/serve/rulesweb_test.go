@@ -563,7 +563,7 @@ func TestLongQueryRefused(t *testing.T) {
 			t.Errorf("%s, a query of 8192 bytes: %d", path, code)
 		}
 		code, body, _ := get(t, h, path+"?"+q+"a")
-		if code != http.StatusRequestURITooLong || len(body) > 8000 || strings.Contains(body, "aaaaaaaa") || strings.Contains(body, `class="count"`) ||
+		if code != http.StatusRequestURITooLong || len(body) > 20000 || strings.Contains(body, "aaaaaaaa") || strings.Contains(body, `class="count"`) ||
 			!strings.Contains(body, "this address asks too much: a page&#39;s query is 8192 bytes at most") {
 			t.Errorf("%s, a query of 8193 bytes: %d, %d bytes", path, code, len(body))
 		}

@@ -396,7 +396,7 @@ func TestNoneWellPastWording(t *testing.T) {
 	if err := s.l.ReplaceResult(ctx, "unrecorded", now, week, week.Add(7*24*time.Hour), us); err != nil {
 		t.Fatal(err)
 	}
-	for lang, want := range map[string]string{"en": "None stayed more than a fifth past its bound (&gt; 5) for all of its for.", "ko": "20% 넘게 넘은 채로", "ja": "20% より大きく", "es": "más de un 20 % por encima"} {
+	for lang, want := range map[string]string{"en": "None stayed more than a fifth past its bound (&gt; 5) for all of its for.", "ko": "20% 넘게 벗어난 채로", "ja": "20% より大きく", "es": "más de un 20 % por encima"} {
 		r := httptest.NewRequest(http.MethodGet, "/rules/Errors", nil)
 		r.Header.Set("Accept-Language", lang)
 		w := httptest.NewRecorder()

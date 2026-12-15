@@ -230,6 +230,7 @@ Kustomize, into the patch or resource file the build takes it from
 | --- | --- |
 | `RENDER` | the command that writes the rendered manifests, run by `sh` in a clone of `BASE`, such as `helm template rules charts/alerts -f values/team-a.yaml` |
 | `RENDER_PREPARE` | a command run once before, such as `helm dependency build charts/alerts` |
+| `RENDER_ENV` | names of more environment variables the two commands are given, space-separated; a name the recipe's or the CI's tokens are kept in is refused |
 | `RENDER_VALUES` | the values files `RENDER` reads, in its order, space-separated, each under `RULES_PATHS` |
 | `RENDER_PATCHES` | instead of `RENDER_VALUES`, for Kustomize: the patch and resource files a change may be written to, each under `RULES_PATHS` |
 | `RENDER_1`, `RENDER_VALUES_1` or `RENDER_PATCHES_1`, … | one of each for every environment, instead |
@@ -243,8 +244,19 @@ again.
 
 `RENDER` and `RENDER_PREPARE` are your commands on your repository's
 `BASE`. **They run as the job does and can read every file it can, the
-tokens' and git's credentials among them**; the tokens and git's settings are
-only taken out of their environment. Use commands a repository's content
+tokens' and git's credentials among them**. Their environment holds only
+`PATH`, a `HOME` of its own, `TMPDIR`, the locale (`LANG`, `LC_ALL`,
+`LC_CTYPE`, `TZ`), proxy and CA settings (`HTTPS_PROXY`, `SSL_CERT_FILE` and
+the like), Helm's own directories (`HELM_CONFIG_HOME`, `HELM_CACHE_HOME`,
+`HELM_DATA_HOME`, `HELM_PLUGINS`, `HELM_REPOSITORY_CACHE`, or the `helm`
+directory in `XDG_CONFIG_HOME`, `XDG_CACHE_HOME` and `XDG_DATA_HOME`: what
+`helm repo add` and `helm registry login` kept there, which a command that
+runs code can read), `REPO`, git settings that read no file
+of the job's, and what `RENDER_ENV` names: name there anything else a render
+needs, such as `DOCKER_CONFIG`, `AWS_PROFILE` or a password the command
+passes itself. `HELM_REGISTRY_CONFIG` and `HELM_REPOSITORY_CONFIG` are among
+those: a job may point one at a file holding every login it has, such as
+Docker's, so name it only to share that file on purpose. Use commands a repository's content
 can't make run a program or read outside it
 ([What `RENDER` may be](../../docs/changing-rules.md#rules-rendered-from-a-template)),
 and keep the job's egress to the hosts it needs. A repository holding a

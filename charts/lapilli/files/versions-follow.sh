@@ -18,7 +18,7 @@
 #   KEEP    seconds (default 0, all): versions older than this are taken
 #           away after each look, but the newest of them, in effect then.
 #           The chart gives serve.backfill and a day
-#   REPO, PATHS, RENDER, RENDER_PREPARE, MAX, MAX_TREE_FILES, MAX_TREE_BYTES
+#   REPO, PATHS, RENDER, RENDER_PREPARE, RENDER_ENV, MAX, MAX_TREE_FILES, MAX_TREE_BYTES
 #           as git.sh takes them. git.sh runs following (FOLLOWING=1): a
 #           commit that can't be rendered is passed over, saying why, one
 #           dated after now is named now, and of more than MAX new commits

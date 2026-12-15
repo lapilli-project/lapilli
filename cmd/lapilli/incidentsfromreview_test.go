@@ -308,7 +308,9 @@ func TestBacktestActionIncidentsGuardedFromRender(t *testing.T) {
 	if out, err := runAction(t, rr, in("sh chart/render.sh")); err == nil {
 		t.Fatalf("the incident was lost and the gate is on, yet it passed\n%s", out)
 	}
-	out, err := runAction(t, rr, in(tamper+"cat chart/out.yaml"))
+	// As a render finds the file without being told where: by the job's
+	// variables it is given.
+	out, err := runAction(t, rr, in(tamper+"cat chart/out.yaml"), "RENDER_ENV=RUNNER_TEMP")
 	if err == nil || !strings.Contains(out, "a file of incidents or impact signals changed while the rules were rendered") {
 		t.Errorf("a render that rewrites the incidents: %v\n%s", err, out)
 	}

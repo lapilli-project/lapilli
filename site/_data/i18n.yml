@@ -188,9 +188,9 @@ ko:
   roadmap: 로드맵
   menu: 메뉴
   language: 언어
-  others_home: "문서는 영어이고 일부는 한국어와 일본어로도 있어요. 첫 화면은 이 언어마다 있어요."
+  others_home: "문서는 영어이고 일부는 한국어와 일본어로도 있어요. 첫 화면은 언어별로 있어요."
   star: Star
-  star_more: " (GitHub 의 Lapilli)"
+  star_more: " (GitHub의 Lapilli)"
   start: 시작하기
   notes: 릴리스 노트
   tagline: 그 알림, 사람을 호출할 만한가요?

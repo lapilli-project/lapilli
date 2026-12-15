@@ -679,12 +679,24 @@ func classic(ref string, m map[string]any, queries map[string]dataQuery, g *Grap
 	return c, nil
 }
 
+// askStep, if set, is told of each ref asks looks up among those it has.
+// The test counts them: once each.
+var askStep func()
+
 // asks are the refs the conditions read.
 func (c *Classic) asks() []string {
 	var out []string
+	seen := map[string]bool{}
 	for _, cd := range c.Conds {
 		for _, r := range []string{cd.Present, cd.Value, cd.Oldest, cd.Points} {
-			if r != "" && !slices.Contains(out, r) {
+			if r == "" {
+				continue
+			}
+			if askStep != nil {
+				askStep()
+			}
+			if !seen[r] {
+				seen[r] = true
 				out = append(out, r)
 			}
 		}

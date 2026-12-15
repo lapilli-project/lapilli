@@ -115,7 +115,8 @@ the next), `MAX_PAGES` of 200 tasks (20) and `SYNC_DAYS`, how long after
 its last change a task done or dropped is still checked against its issue
 (30, at most 3650). Lapilli leaves the others out of what it gives
 (`updated_after`), so tasks closed long ago, however many, aren't paged
-through; `MAX_PAGES` bounds the open tasks and those closed lately, each.
+through; `MAX_PAGES` bounds the open tasks and those closed lately, each,
+and `MAX_BYTES` what each of those listings reads (268435456, 256 MiB).
 
 Each token goes where its address points, and `curl` is given that
 address's scheme alone. The tracker's API (`GITHUB_API`, `GITLAB_URL`,
@@ -276,7 +277,8 @@ rate (5 a second, bursts of 100) and its own turn.
 - Settings are checked before anything is asked: the repository, project
   or team is an id of the shape the tracker gives, numbers are numbers.
 - What Lapilli answers is checked before it reaches a request: a task's id
-  is a number, a page moves on, and no more than `MAX_PAGES` are read.
+  is a number, a page moves on, and no more than `MAX_PAGES` and
+  `MAX_BYTES` are read.
 - An issue is the task's only when the token's own account made it, with
   the task's marker as the script writes it (and in Linear, in the team):
   one someone else wrote, one whose text merely names the marker, or one

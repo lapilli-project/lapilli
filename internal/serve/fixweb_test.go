@@ -327,7 +327,7 @@ func TestManagePage(t *testing.T) {
 	cards := func(who string) []string {
 		_, body := as(t, h, http.MethodGet, "/manage", who, "", nil)
 		var out []string
-		for _, m := range regexp.MustCompile(`<li class="card">\s*<h2><a href="([^"]+)">([^<]+)</a></h2>\s*<p>(.+?)</p>`).FindAllStringSubmatch(body, -1) {
+		for _, m := range regexp.MustCompile(`(?s)<li class="card">\s*<h2 class="card-ic"><svg[^>]*>.*?</svg><a href="([^"]+)">([^<]+)</a></h2>\s*<p class="card-line">(.+?)</p>`).FindAllStringSubmatch(body, -1) {
 			out = append(out, m[1]+" "+m[2])
 		}
 		return out
@@ -340,8 +340,8 @@ func TestManagePage(t *testing.T) {
 	}
 	_, body := as(t, h, http.MethodGet, "/manage?team=payments", "ed@example.com", "", nil)
 	if !strings.Contains(body, `<summary class="nav-group" id="side-manage">Administration</summary>`) ||
-		!strings.Contains(body, `<a href="/manage?team=payments" aria-current="page">Summary</a>`) ||
-		!strings.Contains(body, `<a href="/teams?team=payments">Teams</a>`) || !strings.Contains(body, "2 teams") {
+		!regexp.MustCompile(`<a href="/manage\?team=payments" aria-current="page"><svg[^>]*>.*?</svg>Summary</a>`).MatchString(body) ||
+		!regexp.MustCompile(`<a href="/teams\?team=payments"><svg[^>]*>.*?</svg>Teams</a>`).MatchString(body) || !strings.Contains(body, "2 teams") {
 		t.Error("the sidebar's Summary isn't current, or the cards don't carry the team")
 	}
 	if !strings.Contains(body, `<ol><li>Administration</li><li><span aria-current="page">Summary</span></li></ol>`) ||

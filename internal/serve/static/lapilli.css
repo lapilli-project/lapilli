@@ -19,7 +19,7 @@
 
    The type is Heebo, as in Argo CD's UI: its Latin, served from here (SIL
    Open Font License 1.1, OFL-Heebo.txt); Korean falls back to the
-   system's. */
+   system's. The icons are Lucide's (ISC, LICENSE-Lucide.txt), inline. */
 @font-face {
   font-family: "Heebo"; font-style: normal; font-weight: 100 900; font-display: swap;
   src: url("heebo-latin-ext.woff2") format("woff2");
@@ -191,6 +191,10 @@ details.menu > summary { display: inline-flex; align-items: center; gap: var(--s
   .find-link { display: inline-flex; flex: none; align-items: center; justify-content: center; min-width: var(--control-h); min-height: var(--control-h); border: 1px solid var(--line-ui); border-radius: var(--r-control); background: var(--card); color: var(--ink); }
   nav.crumbs:not(.deep) { display: none; }
   nav.crumbs.deep ol { font-size: var(--fs-xs); line-height: var(--lh-xs); }
+  /* Its links are 24 px tall, a target to press (WCAG 2.5.8), clear of the
+     title's link under them: a line of small type alone was 18. */
+  nav.crumbs.deep a { display: inline-flex; align-items: center; min-height: 24px; }
+  nav.crumbs.deep { margin-bottom: 2px; }
   /* On a phone a deep page's group ("Monitoring") is left off the trail, so
      that the trail is one line, not two, before the title. */
   nav.crumbs.deep li:first-child:nth-last-child(n+3) { display: none; }
@@ -1670,3 +1674,31 @@ tr:has(td.pick input:checked) td:first-child { box-shadow: inset 3px 0 var(--acc
   }
 }
 
+
+/* Icons (docs/design/serve-fewer-words.md): Lucide's, drawn inline, each
+   decorative beside the words that carry the meaning. In the sidebar the
+   page's icon is dim as its name is, and the accent on the current page. */
+.ic { width: 1.125rem; height: 1.125rem; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.nav-side a, .nav-menu a { justify-content: flex-start; }
+.nav-side a .count, .nav-menu a .count { margin-left: auto; }
+.nav-side a[aria-current] .ic, .nav-menu a[aria-current] .ic { color: var(--accent); }
+/* An empty state: the page's icon on a soft disc, the title, a line, the action. */
+.empty-ic { display: flex; align-items: center; justify-content: center; width: 3.25rem; height: 3.25rem; margin: 0 0 var(--sp-2); border-radius: 50%; background: var(--accent-wash); color: var(--accent); }
+.empty-ic .ic { width: 2rem; height: 2rem; stroke-width: 1.5; }
+.empty details.howto { margin: var(--sp-2) 0 0; }
+.empty details.howto pre.example { margin: var(--sp-2) 0; }
+/* A form to add one is closed until asked for: its summary is the button. */
+details.add { margin: var(--sp-4) 0; }
+details.add > summary { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: var(--control-h); padding: var(--sp-1) var(--sp-4); border: 1px solid var(--line-ui); border-radius: var(--r-control); background: var(--card); color: var(--accent); font-size: var(--fs-s); font-weight: 500; line-height: 1.2; list-style: none; cursor: pointer; }
+details.add > summary::-webkit-details-marker { display: none; }
+details.add > summary::before { content: "+"; content: "+" / ""; font-weight: 600; }
+details.add[open] > summary::before { content: "−"; content: "−" / ""; }
+details.add > summary:hover { background: var(--accent-soft); }
+details.add[open] > summary { margin-bottom: var(--sp-3); }
+/* A card of the Administration summary: the page's icon, its name, a line. */
+.card-ic { display: flex; align-items: center; gap: var(--sp-2); }
+.card-ic .ic { color: var(--accent); }
+.card .card-line { margin: 0 0 var(--sp-2); color: var(--dim); font-size: var(--fs-s); }
+/* A field's "Started with": a quiet tag at the end of its help line. */
+.field-started { display: inline-block; margin-left: var(--sp-2); padding: 0 var(--sp-2); border: 1px solid var(--line-strong); border-radius: var(--r-pill); color: var(--dim); font-size: var(--fs-xs); line-height: var(--lh-xs); }
+.card-line code { white-space: nowrap; }

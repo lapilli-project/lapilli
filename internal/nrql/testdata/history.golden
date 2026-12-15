@@ -21,7 +21,7 @@ SELECT average(queue.depth) FROM Metric FACET queue WITH TIMEZONE 'Asia/Seoul'
   facets: queue
 SELECT uniqueCount(session) FROM PageView FACET cases(WHERE duration > 1 AS 'slow', WHERE duration <= 1 AS 'fast')
   SELECT uniqueCount(session) AS 'lapilli_value', count(*) AS 'lapilli_points' FROM PageView FACET cases(WHERE duration > 1 AS 'slow', WHERE duration <= 1 AS 'fast') SINCE 1765670400000 UNTIL 1765692000000 TIMESERIES 90 seconds LIMIT MAX
-  facets: cases(WHERE duration > 1 AS 'slow', WHERE duration <= 1 AS 'fast')
+  facets: facet_1
 select latest(value) from Custom_Event, OtherEvent where value>=0.5 facet tags.team
   SELECT latest(value) AS 'lapilli_value', count(*) AS 'lapilli_points' FROM Custom_Event, OtherEvent WHERE value>=0.5 FACET tags.team SINCE 1765670400000 UNTIL 1765692000000 TIMESERIES 1 minute LIMIT MAX
   facets: tags.team

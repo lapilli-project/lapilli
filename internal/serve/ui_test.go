@@ -143,7 +143,7 @@ func TestContextCarried(t *testing.T) {
 	}
 
 	// A task added from a page goes to the task's page, with the context.
-	code, body, _ := get(t, h, "/tasks?team=payments&weeks=12")
+	code, body, _ := get(t, h, "/tasks?add=1&team=payments&weeks=12")
 	if code != http.StatusOK || !strings.Contains(body, `<form method="post" action="/tasks?team=payments&amp;weeks=12" class="grid">`) {
 		t.Fatal("/tasks?team=payments&weeks=12: the form to add a task doesn't carry the context")
 	}
@@ -433,11 +433,11 @@ func TestActionDisabled(t *testing.T) {
 		check(t, h, "ed@example.com", "/teams", disabled("Add a team", "Admins only"))
 		// A team's editor writes no incident, and adds their team's tasks.
 		check(t, h, "pat@example.com", "/incidents", disabled("Write one down", "Editors only"))
-		check(t, h, "pat@example.com", "/tasks", `<a class="button quiet" href="#add">Add a task</a>`)
+		check(t, h, "pat@example.com", "/tasks", `<a class="button quiet" href="/tasks?add=1#add">Add a task</a>`)
 		check(t, h, "ed@example.com", "/incidents?team=search&source=written&weeks=12", `<a class="button" href="/incidents?add=1&amp;source=written&amp;team=search&amp;weeks=12#add">Write one down</a>`)
-		check(t, h, "boss@example.com", "/teams?edit=1", `<a class="button quiet" href="#add">Add a team</a>`)
-		check(t, h, "boss@example.com", "/reports", `<a class="button quiet" href="#add">Add a report</a>`)
-		for _, path := range []string{"/incidents?add=1", "/tasks", "/teams", "/reports"} {
+		check(t, h, "boss@example.com", "/teams?edit=1", `<a class="button quiet" href="/teams?add=1#add">Add a team</a>`)
+		check(t, h, "boss@example.com", "/reports", `<a class="button quiet" href="/reports?add=1#add">Add a report</a>`)
+		for _, path := range []string{"/incidents?add=1", "/tasks?add=1", "/teams?add=1", "/reports?add=1"} {
 			if _, body, _ := ui(t, h, http.MethodGet, path, "boss@example.com", "", nil); !strings.Contains(body, `id="add"`) {
 				t.Errorf("%s: no form the action goes to", path)
 			}
@@ -463,7 +463,7 @@ func TestActionDisabled(t *testing.T) {
 		})
 		h := s.Handler()
 		check(t, h, "ed@example.com", "/reports", disabled("Add a report", "No team yet: an editor makes a team&#39;s report"))
-		check(t, h, "boss@example.com", "/reports", `<a class="button quiet" href="#add">Add a report</a>`)
+		check(t, h, "boss@example.com", "/reports", `<a class="button quiet" href="/reports?add=1#add">Add a report</a>`)
 		if code, _, _ := ui(t, h, http.MethodPost, "/reports", "ed@example.com", "same-origin",
 			url.Values{"name": {"r"}, "schedule": {"daily@09:00"}, "dests": {"ops"}, "sections": {"summary"}}); code != http.StatusForbidden {
 			t.Errorf("an editor's report, with no team: %d", code)
@@ -586,7 +586,13 @@ func checkPageName(t *testing.T, h http.Handler, code, page, href, english strin
 		switch {
 		case x.DataAtom == atom.A && nodeAttr(x, "aria-current") == "page" && inNavSide(x):
 			// Its name, without the count beside it.
-			side = strings.TrimSpace(x.FirstChild.Data)
+			// (the page's icon, an svg, comes before its name).
+			for c := x.FirstChild; c != nil; c = c.NextSibling {
+				if c.Type == html.TextNode && strings.TrimSpace(c.Data) != "" {
+					side = strings.TrimSpace(c.Data)
+					break
+				}
+			}
 		case x.DataAtom == atom.Span && nodeAttr(x, "aria-current") == "page" && nodeWithin(x, atom.Ol):
 			crumb = nodeText(x)
 		case x.DataAtom == atom.Title && nodeWithin(x, atom.Head):
@@ -625,7 +631,7 @@ func TestNotificationsPageNamed(t *testing.T) {
 		if w.Code != http.StatusOK ||
 			!strings.Contains(body, "<title>"+name+" · Lapilli</title>") || !strings.Contains(body, "<h1>"+name+"</h1>") ||
 			!strings.Contains(body, `<ol><li>`+group+`</li><li><a href="/firings">`+history+`</a></li><li><span aria-current="page"><bdi>`+name+`</bdi></span></li></ol>`) ||
-			!strings.Contains(body, `<a href="/firings" aria-current="true">`+history) {
+			!regexp.MustCompile(`<a href="/firings" aria-current="true">(?:<svg[^>]*>.*?</svg>)?`+regexp.QuoteMeta(history)).MatchString(body) {
 			t.Errorf("%s: /notifications isn't %q under %q", n.Code, name, history)
 		}
 		if strings.Contains(body, `<a href="/notifications"`) && strings.Contains(body, `class="nav-side"`) {

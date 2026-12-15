@@ -91,7 +91,7 @@ func TestRedactEveryField(t *testing.T) {
 		"HoursUsed.Sleep":               true,
 		"TeamHours.Work":                true,
 		"TeamHours.Sleep":               true,
-		"Unrecorded.Bound":              true, // "> 0.5": a number
+		"Unrecorded.Bound":              true, // "> 0.5" stays; several bounds are redacted (TestRedactUnrecordedBounds)
 		"ByValue.Op":                    true,
 		"RoomNumber.Op":                 true,
 		"SweepReport.Op":                true, // the comparison swept: > or <=
@@ -228,5 +228,38 @@ func (c *canaries) fill(v reflect.Value, field string, depth int) {
 		c.fill(val, field, depth+1)
 		m.SetMapIndex(key, val)
 		v.Set(m)
+	}
+}
+
+// Guard: an unrecorded firing's bound stays when it is a comparison and a
+// number; several bounds, which are the expressions compared and name
+// metrics and labels, are redacted, in the report and in its line.
+func TestRedactUnrecordedBounds(t *testing.T) {
+	clear := 3
+	r := &Report{Unrecorded: []Unrecorded{
+		{Rule: "Payments", Firings: 4, Clear: &clear, Bound: "> 0.5", Bounds: 1},
+		{Rule: "Checkout", Firings: 4, Clear: &clear, Bound: "http_errors_total{service=\"checkout\"} > 5, unless requests < 10", Bounds: 2},
+		{Rule: "Ledger", Firings: 4, Clear: &clear, Bound: "ledger_lag > 5", Bounds: 1},
+	}}
+	red := NewRedactor([]byte("a key to try, number 000")).Report(r)
+	got := map[string]bool{}
+	for _, u := range red.Unrecorded {
+		got[u.Bound] = true
+		for _, line := range []string{u.Text(), u.Prose()} {
+			for _, name := range []string{"http_errors_total", "checkout", "requests", "ledger_lag"} {
+				if strings.Contains(line, name) {
+					t.Errorf("a redacted line names %q: %s", name, line)
+				}
+			}
+		}
+	}
+	if !got["> 0.5"] || !got[Redacted] || len(got) != 2 {
+		t.Errorf("bounds after redaction: %v, want \"> 0.5\" and %s", got, Redacted)
+	}
+	for b, want := range map[string]bool{"> 0.5": true, "<= -3": true, "!= 1e3": true, ">=2": true,
+		"": false, "errors > 5": false, "> 0x10": false, "> 1_000": false, "> 5, < 10": false, ">>> 1": false, "> NaN": true} {
+		if boundIsNumber(b) != want {
+			t.Errorf("boundIsNumber(%q) = %v, want %v", b, !want, want)
+		}
 	}
 }

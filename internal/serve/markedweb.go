@@ -527,9 +527,9 @@ func (s *Server) markedPage(r *http.Request) (any, error) {
 	v.Draft = markedDraft{Pick: s.teamPick(r, o), Kinds: kinds, Back: s.backFor(r, "marked")}
 	// A form sent with a mistake comes back open, with what was typed.
 	v.Add = r.URL.Query().Get("add") == "1" || v.Draft.Back.On
-	v.Empty = emptyView{Kind: "first", Title: "No marked window yet", Text: "Mark a sale, a launch or a campaign: what fires during it is read inside its kind and outside it."}
+	v.Empty = emptyView{Icon: "marked", Kind: "first", Title: "No marked window yet", Text: "Or give --marked a file, or --mark an expression."}
 	if v.Has {
-		v.Empty = emptyView{Kind: "done", Title: "No occurrence in the last twelve weeks, or in the next four."}
+		v.Empty = emptyView{Icon: "marked", Kind: "done", Title: "No occurrence in the last twelve weeks, or in the next four."}
 	}
 	return v, nil
 }

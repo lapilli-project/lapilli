@@ -86,7 +86,7 @@ func TestRoles(t *testing.T) {
 	if strings.Contains(body, `<form method="post"`) || !strings.Contains(body, "someone@example.com") {
 		t.Errorf("a viewer's tasks page offers to write, or doesn't say who:\n%s", body)
 	}
-	_, body = as(t, h, http.MethodGet, "/tasks", "ed@example.com", "", nil)
+	_, body = as(t, h, http.MethodGet, "/tasks?add=1", "ed@example.com", "", nil)
 	if !strings.Contains(body, `<form method="post"`) {
 		t.Errorf("an editor's tasks page should offer a task:\n%s", body)
 	}

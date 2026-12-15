@@ -31,9 +31,10 @@ def move: (try (.HistoryData | fromjson | {from: .oldState.stateValue, to: .newS
     else (.HistorySummary // "" | capture("from (?<from>[A-Z_]+) to (?<to>[A-Z_]+)"))
       // error("\(.AlarmName): a state change that says neither from nor to: \(.HistorySummary)")
     end;
-($alarms[0] | [((.MetricAlarms // []) + (.CompositeAlarms // []))[]
+# Both are the CLI's answers one after another, a page each.
+([$alarms[] | ((.MetricAlarms // []) + (.CompositeAlarms // []))[]
    | {key: .AlarmName, value: (dims + (if .AlarmArn then {alarm_id: .AlarmArn} else {} end))}] | from_entries) as $labels
-| [($history[0].AlarmHistoryItems // [])[]
+| [($history[] | .AlarmHistoryItems // [])[]
     | select(.HistoryItemType == "StateUpdate")
     | move as $m
     | {alarm: .AlarmName, at: .Timestamp, t: (.Timestamp | epoch), from: $m.from, to: $m.to}]

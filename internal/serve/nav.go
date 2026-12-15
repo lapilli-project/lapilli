@@ -382,9 +382,10 @@ type pageAction struct {
 // team's editor too ("team"); may, whether the reader may, as the page
 // shows its form; none, a reason the form isn't there for anyone.
 func mainAction(p page, label string, may bool, need, none string) pageAction {
-	// The form is on the page: a link to it alone, which doesn't load the
-	// page again, with fewer parameters than it has.
-	a := pageAction{Label: label, Href: "#add"}
+	// The form is on the page only when asked for, so the page has one
+	// add button: a link to the page with it open (add=1), at the form, in
+	// the team and weeks it is looked at for (docs/design/serve-fewer-words.md).
+	a := pageAction{Label: label, Href: p.Link(p.Path+"#add", "add", 1)}
 	switch {
 	case may && none == "":
 		return a
@@ -421,7 +422,9 @@ func (s *Server) why(r *http.Request) string {
 // Text are texts to translate.
 type emptyView struct {
 	Kind, Title, Text string
-	Links             []emptyLink
+	// Icon is a page's icon (icons.go), drawn large on a soft disc.
+	Icon  string
+	Links []emptyLink
 	// Clear says all is well, as nothing to look at on the overview: its
 	// title ok, with its sign. Nothing else left to do (no proposals yet)
 	// is said in no colour.

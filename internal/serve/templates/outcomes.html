@@ -6,12 +6,14 @@
 </section>
 {{else}}
 <div class="head"><h1>{{dated $title}}</h1>{{template "scope" $}}</div>
-<p class="lede">{{t "Whether the changes Lapilli led to did what it said, and whether it is kept up and used."}}</p>
-<details class="howto"><summary>{{t "How it works"}}</summary><p class="quiet">{{t "All from what the ledger holds; nothing is sent anywhere, and reading a page isn't counted."}}</p></details>
+<p class="lede">{{t "Whether the changes Lapilli led to worked, and whether it is kept up and used."}}</p>
+<details class="howto"><summary>{{t "How it works"}}</summary><p class="quiet">{{t "All from what the ledger holds; nothing is sent anywhere, and reading a page isn't counted."}}</p>
+<p class="quiet">{{t "The same numbers as JSON: %s." "/api/v1/outcomes"}} {{t "And for Prometheus, in /metrics: lapilli_serve_firings_avoided, lapilli_serve_rule_changes, lapilli_serve_incident_last_timestamp_seconds, lapilli_serve_edits."}}</p></details>
 
 <h2>{{t "Does it help?"}}</h2>
 {{if .ThenNow}}
-<p class="quiet">{{.ThenText}} {{t "Not all of the change need be Lapilli's doing."}}</p>
+<p class="quiet">{{.ThenText}}</p>
+<p class="quiet">{{t "Not all of the change need be Lapilli's doing."}}</p>
 <section class="tiles tier" aria-label="{{t "Then and now"}}">
 {{range .ThenNow}}<div class="tile">
   <div class="tile-label">{{.Label}}</div>
@@ -25,7 +27,7 @@
 
 <section class="card wide">
   <h2>{{t "Rule changes, predicted and measured"}}</h2>
-  <p class="quiet">{{t "When the rules change, Lapilli backtests each changed rule over the week before, as it was and as it became: that is its prediction. The ledger then measures the rule over up to four weeks either side, a week at a time."}}</p>
+  <details class="howto"><summary>{{t "How it works"}}</summary><p class="quiet">{{t "When the rules change, Lapilli backtests each changed rule over the week before, as it was and as it became: that is its prediction. The ledger then measures the rule over up to four weeks either side, a week at a time."}}</p><p class="quiet">{{t "As predicted: the firings a week since are within a quarter, or two, of the prediction, scaled by how the weeks before compare with the week it was made on. Fewer since: at the rule's rate before the change (none, for a rule written), over the time since, less the firings there were."}}</p></details>
   {{if .Rows}}
   {{range .Summary}}<p>{{.}}</p>{{end}}
   <div class="scroll"><table>
@@ -38,7 +40,6 @@
   </tr>{{end}}</tbody>
   </table></div>
   {{if .Earlier}}<p class="quiet">{{if eq .Earlier 1}}{{t "1 earlier change is in %s." "/api/v1/outcomes"}}{{else}}{{t "%d earlier changes are in %s." .Earlier "/api/v1/outcomes"}}{{end}}</p>{{end}}
-  <p class="quiet">{{t "As predicted: the firings a week since are within a quarter, or two, of the prediction, scaled by how the weeks before compare with the week it was made on. Fewer since: at the rule's rate before the change (none, for a rule written), over the time since, less the firings there were."}}</p>
   {{else}}<p class="quiet">{{t "No change to the rules has been reviewed yet. Each one lapilli serve sees from now on is backtested, then measured here."}}</p>{{end}}
 </section>
 
@@ -78,7 +79,7 @@
     <li>{{t "Written in Lapilli, impact windows confirmed among them: %d" .Sourced.UI}}</li>
     <li>{{t "Impact windows not decided, twelve weeks: %d" .Sourced.Impact}}</li>
   </ul>
-  <p class="quiet">{{t "Every firing is judged against these incidents. A firing near none of them caught nothing: when it was a real problem, write the incident down or confirm its impact window, and the verdict changes."}}</p>
+  <details class="howto"><summary>{{t "How it works"}}</summary><p class="quiet">{{t "Every firing is judged against these incidents. A firing near none of them caught nothing: when it was a real problem, write the incident down or confirm its impact window, and the verdict changes."}}</p></details>
 </section>
 </div>
 
@@ -125,6 +126,5 @@
   <td class="n">{{$w.File}}</td><td class="n">{{$w.UI}}</td><td class="n">{{$w.Impact}}</td><td class="n">{{$u.Edits}}</td>{{if ge $.View.Use.People 0}}<td class="n">{{$u.People}}</td>{{end}}
 </tr>{{end}}</tbody>
 </table></div>
-<p class="quiet">{{t "The same numbers as JSON: %s." "/api/v1/outcomes"}} {{t "And for Prometheus, in /metrics: lapilli_serve_firings_avoided, lapilli_serve_rule_changes, lapilli_serve_incident_last_timestamp_seconds, lapilli_serve_edits."}}</p>
 {{end}}
 {{end}}{{template "bottom" .}}{{end}}

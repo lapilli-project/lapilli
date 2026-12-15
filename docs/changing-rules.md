@@ -272,8 +272,11 @@ repository: its name hash changes with it, so it isn't written this way.
 **What `RENDER` may be.** `RENDER` and `RENDER_PREPARE` render what the
 repository holds, and run as the job does: they can read every file the job
 can, its tokens and git's credentials among them, and what they print can end
-up in a pull request. Their environment has no token and none of git's
-settings, which keeps no file from them. So give them only commands that a
+up in a pull request. Their environment holds only `PATH`, a `HOME` of its
+own, `TMPDIR`, the locale, proxy and CA settings, Helm's cache, data and
+plugin directories and what `RENDER_ENV` names
+([the recipe's settings](../recipes/changes/README.md)): no token or
+credential of the job's, though that keeps no file from them. So give them only commands that a
 repository's content can't make run a program or read outside it, such as
 `helm template`, `helm dependency build` and `kubectl kustomize`; never add
 `--enable-alpha-plugins`, `--enable-exec`, `--enable-helm`, `--enable-dns`

@@ -12,6 +12,9 @@
 #                      fork's isn't CI_PROJECT_ID)
 #   GITLAB_API         default GitLab CI's CI_API_V4_URL, or
 #                      https://gitlab.com/api/v4
+#   MAX_BYTES          what is read of the pull request's notes in all, at
+#                      most (default 268435456, 256 MiB): past it, the comment
+#                      isn't looked for, and the job says so
 #   PR                 the merge request's iid (default: GitLab CI's
 #                      CI_MERGE_REQUEST_IID)
 #   TARGET             default, in a merged results pipeline, the target
@@ -67,6 +70,10 @@ export LAPILLI_RENDER_PATH
 GITLAB_PROJECT=${GITLAB_PROJECT:-${CI_MERGE_REQUEST_PROJECT_ID:-${CI_PROJECT_ID:-}}}
 : "${GITLAB_PROJECT:?the project id or path, such as example/monitoring}"
 api=${GITLAB_API:-${CI_API_V4_URL:-https://gitlab.com/api/v4}}
+max_bytes=${MAX_BYTES:-268435456}
+case $max_bytes in
+  '' | *[!0-9]* | 0* | ???????????????????*) echo "gitlab.sh: MAX_BYTES $max_bytes: want a number of bytes, from 1, of at most 18 digits" >&2; exit 1 ;;
+esac
 PR=${PR:-${CI_MERGE_REQUEST_IID:-}}
 # A merge request's pipeline says what it goes into: TARGET, the script's
 # or the job's, is taken as it is (lib.sh's ci_base).
@@ -148,9 +155,15 @@ host_me() {
 # own (system notes) passed over.
 find_comment() {
   n=1
+  read_bytes=0
   while [ "$n" -le 50 ]; do
     code=$(host GET "$api/projects/$project/merge_requests/$PR/notes?sort=asc&order_by=created_at&per_page=100&page=$n")
     case $code in 2??) ;; *) say "GitLab didn't list the merge request's notes ($code): $(shown "$out")"; return 1 ;; esac
+    read_bytes=$((read_bytes + $(wc -c <"$out")))
+    if [ "$read_bytes" -gt "$max_bytes" ]; then
+      say "GitLab's notes are more than MAX_BYTES, $max_bytes bytes, together: the comment isn't looked for (raise MAX_BYTES)"
+      return 1
+    fi
     id=$(jq -r --arg me "$1" --arg m "$marker" '[.[] | select(.system != true and (.author.id // "" | tostring) == $me
       and ((.body // "") | split("\n")[0] | rtrimstr("\r")) == $m)][0].id // ""' "$out")
     case $id in *[!0-9]*) say "GitLab gave a note with no number"; return 1 ;; esac

@@ -164,7 +164,9 @@ of it: `critical` when it has a critical term or opens on loss of signal,
 | `Unsupported` | why it isn't replayed, for the conditions in "Not replayed" below; `rules.Disabled` when `enabled` is false |
 
 The facets of the query become the labels of each firing, under the
-attribute's name as NRQL gives it (`host`, `appName`, `tags.team`), bounded
+attribute's name as NRQL gives it (`host`, `appName`, `tags.team`; an
+expression without `AS` is `facet_N`, N its place, as a label's name is kept
+by `--redact` and an expression may hold literals), bounded
 as serve bounds labels (32 a firing, 256 bytes a value, 4 KB in all).
 The evaluator keeps signals apart by their whole facet values; a label
 value past 256 bytes is cut short and ends in `…` and a short hash of the

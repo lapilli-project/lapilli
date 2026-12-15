@@ -160,9 +160,22 @@ func lex(expr string) *lexed {
 	return e
 }
 
+// scanStep, if set, is told of each token a scan steps over that starts
+// from another: the closing of a (, and the walks into or back from a
+// parenthesis or a brace. The tests count them (TestHostileLinear): a
+// token is stepped over a few times at most, whatever the expression.
+var scanStep func()
+
+func step() {
+	if scanStep != nil {
+		scanStep()
+	}
+}
+
 // closing is the index of the ) that closes the ( at i, if it is before
 // end; -1 otherwise.
 func (e *lexed) closing(i, end int) int {
+	step()
 	if j := e.match[i]; j >= 0 && j < end {
 		return j
 	}
@@ -172,6 +185,7 @@ func (e *lexed) closing(i, end int) int {
 // unwrap drops the parentheses around the whole of ts[lo:hi].
 func (e *lexed) unwrap(lo, hi int) (int, int) {
 	for hi-lo > 2 && e.ts[lo].text == "(" && e.closing(lo, hi) == hi-1 {
+		step()
 		lo, hi = lo+1, hi-1
 	}
 	return lo, hi
@@ -207,6 +221,7 @@ func Gives(expr string) (labels map[string]bool, ok bool) {
 		}
 		if t.kind == 'o' && t.text == "{" {
 			for i < hi && ts[i].text != "}" {
+				step()
 				i++
 			}
 			continue
@@ -337,11 +352,12 @@ func jobMatchers(ts []token, j int) []Matcher {
 	}
 	open := -1
 	for k := j - 2; k >= 0; k-- {
+		step()
 		if ts[k].text == "{" {
 			open = k
 			break
 		}
-		if ts[k].kind == 'o' && ts[k].text != "," && ts[k].text != "=" && ts[k].text != "=~" && ts[k].text != "!=" && ts[k].text != "!~" {
+		if !inBraces(ts[k]) {
 			return nil // not a selector's braces
 		}
 	}
@@ -362,6 +378,13 @@ func jobMatchers(ts []token, j int) []Matcher {
 		}
 	}
 	return out
+}
+
+// inBraces is whether a token can be inside a selector's braces, beside
+// its names and strings: a walk back for the { ends at any other, so
+// ranges after stray braces don't each walk the whole expression.
+func inBraces(t token) bool {
+	return t.kind != 'o' || t.text == "," || t.text == "=" || t.text == "=~" || t.text == "!=" || t.text == "!~"
 }
 
 // maxSelector is the longest selector the jobs it comes from are asked of.
@@ -394,9 +417,13 @@ func selectorAt(ts []token, j int) string {
 	named := false
 	open := -1
 	for k := j - 2; k >= 0; k-- {
+		step()
 		if ts[k].text == "{" {
 			open = k
 			break
+		}
+		if !inBraces(ts[k]) {
+			return ""
 		}
 	}
 	if open < 0 {

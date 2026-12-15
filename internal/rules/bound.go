@@ -211,21 +211,35 @@ func (r Rule) BoundsDecide() bool {
 // whole of it, comments and spaces around it, its spaces one, uncut, so
 // that (x) > 1 and x < 5 compare one value; of a Grafana rule, Of, which
 // is written out afresh. "" for a bound not of the rule's.
-func (r Rule) Compares(b Bound) string {
+func (r Rule) Compares(b Bound) string { return r.ComparesAll([]Bound{b})[0] }
+
+// ComparesAll is Compares for each of bs, reading a PromQL expression once
+// for all of them.
+func (r Rule) ComparesAll(bs []Bound) []string {
+	out := make([]string, len(bs))
 	if m := r.Monitor; m != nil {
+		of := "critical"
 		if _, warning := m.Start(); warning {
-			return "warning"
+			of = "warning"
 		}
-		return "critical"
+		for i := range out {
+			out[i] = of
+		}
+		return out
 	}
 	if r.Graph != nil {
-		return b.Of
+		for i, b := range bs {
+			out[i] = b.Of
+		}
+		return out
 	}
 	cs := comparisons(r.Expr)
-	if b.At < 0 || b.At >= len(cs) {
-		return ""
+	for i, b := range bs {
+		if b.At >= 0 && b.At < len(cs) {
+			out[i] = strings.Join(strings.Fields(unwrap(cs[b.At].value)), " ")
+		}
 	}
-	return strings.Join(strings.Fields(unwrap(cs[b.At].value)), " ")
+	return out
 }
 
 // ByBounds is the rule as it holds by its Bounds alone, for a replay with
@@ -481,6 +495,117 @@ func (r Rule) WithBound(b Bound, v float64) Rule {
 	}
 	if r.Fingerprint != "" {
 		out.Fingerprint = r.Fingerprint + " " + strconv.Itoa(b.At) + b.Op + n
+	}
+	return out
+}
+
+// WithBounds is WithBound of each of bs in turn, each set to what to gives
+// for it, made in one pass over the condition: a condition may compare
+// thousands of values with numbers, and setting them one at a time reads and
+// copies it once for each.
+func (r Rule) WithBounds(bs []Bound, to func(Bound) float64) Rule {
+	if r.Monitor != nil {
+		for _, b := range bs {
+			r = r.WithBound(b, to(b))
+		}
+		return r
+	}
+	type at struct {
+		at int
+		op string
+	}
+	has := map[at]bool{}
+	for _, b := range r.Bounds() {
+		has[at{b.At, b.Op}] = true
+	}
+	values := map[int]float64{} // by Bound.At
+	var order []int
+	var added strings.Builder
+	for _, b := range bs {
+		if !has[at{b.At, b.Op}] {
+			continue
+		}
+		v := to(b)
+		if _, ok := values[b.At]; !ok {
+			order = append(order, b.At)
+		}
+		values[b.At] = v
+		added.WriteString(" " + strconv.Itoa(b.At) + b.Op + strconv.FormatFloat(v, 'g', -1, 64))
+	}
+	if len(order) == 0 {
+		return r
+	}
+	out := r
+	if r.Graph == nil {
+		cs := comparisons(r.Expr)
+		slices.SortFunc(order, func(a, b int) int { return cs[a].at - cs[b].at })
+		var expr strings.Builder
+		done := 0
+		for _, i := range order {
+			c := cs[i]
+			n := strconv.FormatFloat(values[i], 'g', -1, 64)
+			// As WithBound keeps a number apart from a word.
+			if c.at > 0 && isWordByte(r.Expr[c.at-1]) {
+				n = " " + n
+			}
+			if c.end < len(r.Expr) && (isWordByte(r.Expr[c.end]) || r.Expr[c.end] == '.') {
+				n += " "
+			}
+			expr.WriteString(r.Expr[done:c.at])
+			expr.WriteString(n)
+			done = c.end
+		}
+		expr.WriteString(r.Expr[done:])
+		out.Expr = expr.String()
+		return out
+	}
+	g := *r.Graph
+	g.Steps = maps.Clone(r.Graph.Steps)
+	st := g.Steps[g.Cond]
+	switch {
+	case st.Threshold != nil:
+		t := *st.Threshold
+		for i, v := range values {
+			if i == 1 {
+				t.B = v
+			} else {
+				t.A = v
+			}
+		}
+		st.Threshold = &t
+	case st.Classic != nil:
+		c := *st.Classic
+		c.Conds = slices.Clone(c.Conds)
+		// The bounds of a condition are its parameters in turn (param).
+		first := 0
+		for j := range c.Conds {
+			n := len(c.Conds[j].Params)
+			cloned := false
+			for i := range n {
+				v, ok := values[first+i]
+				if !ok {
+					continue
+				}
+				if !cloned {
+					c.Conds[j].Params, cloned = slices.Clone(c.Conds[j].Params), true
+				}
+				c.Conds[j].Params[i] = v
+			}
+			first += n
+		}
+		st.Classic = &c
+	default:
+		st.Math = sse.SetNumbers(st.Math, values)
+	}
+	g.Steps[g.Cond] = st
+	out.Graph = &g
+	// As WithBound makes each another rule.
+	out.Digest = r.Digest + added.String()
+	if r.Exact != "" {
+		out.Exact = r.Exact + added.String()
+	}
+	if r.Fingerprint != "" {
+		out.Fingerprint = r.Fingerprint + added.String()
 	}
 	return out
 }

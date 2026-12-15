@@ -81,9 +81,14 @@ head_refspec() { printf 'refs/merge-requests/%s/head' "$1"; }
 head_statuses() {
   p=1
   : >"$work/unsorted"
+  bytes_start
   while [ "$p" -le 10 ]; do
     request GET "$api/projects/$rid/repository/commits/$2/statuses?all=true&per_page=100&page=$p"
     case $code in 2??) ;; *) say "repository $rid: GitLab didn't list the statuses of $2 ($code): $(shown "$out")"; return 1 ;; esac
+    if bytes_over; then
+      say "repository $rid: the statuses of $2 are more than MAX_BYTES, $max_bytes bytes, together: no status is judged by them"
+      return 1
+    fi
     jq -r --arg me "$me" --arg ctx "$status_context" "$jq_epoch"'
       .[] | select(.name == $ctx and (.author.id // "" | tostring) == $me)
       | (.status) as $s
