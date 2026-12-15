@@ -392,20 +392,22 @@
   cluster: someone there could delay a wake to the next round and learn
   which watched repositories had a delivery.
 - The watch's merge queue (`QUEUES`, GitHub only) is written from GitHub's
-  documentation, read on 2026-12-15, and tested with a stand-in. A real
-  account must confirm: that a commit status counts as a required check in a
-  queue as on a pull request; that GraphQL's `mergeQueue` is read with the
-  App's Merge queues (read) permission and that the `Repository` has
-  `databaseId`; whether an entry's `baseCommit` is the event's `base_sha`,
-  of a group behind another too, and what `headCommit` is; and that the
-  `gh-readonly-queue/BRANCH/pr-N-SHA` refs are listed by `matching-refs`.
-  The second review's also: whether GitHub refuses a push to a branch under
-  `gh-readonly-queue/` (the watch assumes nothing: it reads the first answer
-  of `matching-refs` only, and an answer with a `Link` header whose
-  `rel="next"` is a failed ask, so a page beyond is never silently missed);
-  whether `matching-refs` pages at all; and what `MergeQueueEntry.headCommit`
-  is. Once its meaning is confirmed the watch should require it to equal the
-  ref's sha. A pull request whose head is a listed group's head is left out
+  documentation, read on 2026-12-15, and tested with a stand-in. The watch's
+  own two requests were sent to a public repository's queue on 2026-12-15,
+  with a person's token, while a group waited first in it: the entry's
+  `baseCommit` was the branch's commit and the sha in its ref's name,
+  `matching-refs` listed the ref (`gh-readonly-queue/BRANCH/pr-N-SHA`), and
+  the entry's `headCommit` was the ref's commit; the watch runs a group only
+  when its ref is at the entry's `headCommit`. A real account must confirm:
+  that a commit status counts as a required check in a queue as on a pull
+  request; that GraphQL's `mergeQueue` is read with the App's Merge queues
+  (read) permission; and whether an entry's `baseCommit` is the event's
+  `base_sha` for a group behind another. The second review's also: whether
+  GitHub refuses a push to a branch under `gh-readonly-queue/` (the watch
+  assumes nothing: it reads the first answer of `matching-refs` only, and an
+  answer with a `Link` header whose `rel="next"` is a failed ask, so a page
+  beyond is never silently missed; a ref not at its entry's head is not
+  run); and whether `matching-refs` pages at all. A pull request whose head is a listed group's head is left out
   of the watch's pull requests (counted, logged by number), never the group:
   leaving the group out would let a pusher stall the queue. The Ingress's
   `proxy-body-size` advice (32m, above the 25 MB GitHub and GitLab document)

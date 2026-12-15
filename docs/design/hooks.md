@@ -919,7 +919,10 @@ own token.**
   event's `base_sha`, and whether `headCommit` is the group's commit or the
   pull request's own, the reference doesn't say: to confirm, with a group
   first in a queue and one behind another, each beside its `merge_group`
-  delivery.
+  delivery. (A public queue's group, first in it, read on 2026-12-15: its
+  `baseCommit` was the branch's commit and the sha in its ref's name, its
+  `headCommit` the ref's commit. A group behind another, and the delivery
+  beside one, are still to see.)
 
 **So step 4 works by polling alone**, and the doorbell's `merge_group` is a
 hint: it wakes the repository's round, and the round asks GitHub. Nothing of
@@ -2341,7 +2344,8 @@ lanes that built them:
   awaits a real account is the note's list: that a commit status counts in
   a queue, `mergeQueue` and `Repository.databaseId` read with Merge queues
   (read), `baseCommit` against `base_sha` of a group behind another, the
-  ref's form, and that `matching-refs` lists the queue's refs.
+  ref's form, and that `matching-refs` lists the queue's refs (the last two
+  seen on a public queue on 2026-12-15, below).
 
 ## After the security review (2026-12-14)
 
@@ -2550,6 +2554,17 @@ second file when the first is empty, so each pull request was taken for a
 group's head and left out. The round tells the files apart by `FILENAME`,
 as `list_queue`'s pairing does, and a test holds an empty queue beside an
 open pull request.
+
+Before the release, the watch's own two requests were sent to a public
+repository's queue (2026-12-15, a person's token, read only) while a group
+waited first in it: the entry's `baseCommit` was the branch's commit and the
+sha in its ref's name, `matching-refs` listed the ref, and the entry's
+`headCommit` was the ref's commit. So the pairing does what the review
+asked for once that was seen: the query reads `headCommit` too, an entry
+without one is skipped and counted, and a group runs only when its ref is
+at the entry's head. A ref elsewhere (pushed under `gh-readonly-queue/`,
+or moved between the two answers) is not run and is said once, by number.
+A group behind another is still to see.
 
 ## Questions for the maintainer
 

@@ -601,13 +601,14 @@ review `.github/workflows/`.
 **Without a CI job**, the watch can set the status on a group too
 ([Without a CI job](#without-a-ci-job)): name the queue's branches in a
 repository's `QUEUES`. Each round it asks GitHub, with its own token, for the
-queue's entries (their state, pull request and base commit, by GraphQL) and
+queue's entries (their state, pull request, base and head commits, by
+GraphQL) and
 the refs the groups are made on (`gh-readonly-queue/BRANCH/`, by REST), and
 for each group waiting for checks runs `github.sh` on its `merge_group` path,
 as a CI job on that event runs it: the status goes on the group's head, named
-as above, and no comment is posted. The head is the ref's commit and the base
-the entry's `baseCommit`, both as GitHub's API says them to the watch's own
-token, never what a webhook delivery says: a delivery only wakes the round.
+as above, and no comment is posted. The head is the ref's commit, run only
+when it is the entry's `headCommit` too, and the base the entry's
+`baseCommit`, all as GitHub's API says them to the watch's own token, never what a webhook delivery says: a delivery only wakes the round.
 The same checks hold (the head must be what the ref names, the base an
 ancestor of it, or the status is a failure), `ONLY_RULES` leaves no group out,
 and a fork's pull request in a group is backtested, as it is in the CI job.
