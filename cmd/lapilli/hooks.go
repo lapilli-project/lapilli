@@ -542,11 +542,25 @@ func (d *doorbell) dropped(w http.ResponseWriter) {
 	w.WriteHeader(http.StatusAccepted)
 }
 
-// busyChat answers a chat request that found no place.
+// busyChat answers a chat request that found no place: 200 with the fixed
+// busy answer in the tool's own form, which the tool shows the asker as a
+// line (a 503 it shows as an error), counted in chat_busy.
 func (d *doorbell) busyChat(tool string, w http.ResponseWriter) {
 	d.m.chatBusy[tool].Add(1)
-	w.Header().Set("Retry-After", "1")
-	http.Error(w, "busy", http.StatusServiceUnavailable)
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	_, _ = w.Write(chatBody(tool, hooks.Busy()))
+}
+
+// chatBody is ans in the form of tool.
+func chatBody(tool string, ans hooks.Answer) []byte {
+	switch tool {
+	case "slack":
+		return ans.Slack()
+	case "mattermost":
+		return ans.Mattermost()
+	default:
+		return ans.Teams()
+	}
 }
 
 func (d *doorbell) secrets() (hooks.Secret, error) {
@@ -610,6 +624,15 @@ func (d *doorbell) delivery(w http.ResponseWriter, r *http.Request) {
 		// answer, 503, as its other non-2xx answers put it on probation.
 		d.m.deliveries[resTooLarge].Add(1)
 		d.dropped(w)
+		return
+	}
+	if errors.Is(err, os.ErrDeadlineExceeded) {
+		// A body the sender left unfinished past the read deadline: nothing
+		// of it is known (not who sent it), and a 400 would count toward
+		// GitLab switching the hook off, which anyone who reaches the port
+		// could cause by a body sent slowly. A delivery dropped, counted
+		// busy: it held a place for as long as the deadline.
+		d.busyDelivery(w)
 		return
 	}
 	d.failed(w, "delivery", err)
@@ -704,17 +727,8 @@ func (d *doorbell) chat(tool string, w http.ResponseWriter, r *http.Request) {
 	}
 	d.m.chatAnswers[tool][ans.Kind].Add(1)
 	d.log.Info("a chat answer", "tool", tool, "answer", ans.Kind, "user", ask.User)
-	var body []byte
-	switch tool {
-	case "slack":
-		body = ans.Slack()
-	case "mattermost":
-		body = ans.Mattermost()
-	default:
-		body = ans.Teams()
-	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	_, _ = w.Write(body)
+	_, _ = w.Write(chatBody(tool, ans))
 }
 
 // refusal is what is counted of a kind of refusal between two lines.

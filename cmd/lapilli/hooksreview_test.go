@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -92,19 +93,63 @@ func TestAPlaceIsHeldForTheBodysReadDeadlineAndNoLonger(t *testing.T) {
 	b := newBell(t, nil)
 	addr := serveBell(t, b, 50*time.Millisecond)
 	trickle(t, addr, bodiesAtOnce, "POST /v1/hooks HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nX-Hub-Signature-256: sha256="+strings.Repeat("0", 64)+"\r\n")
-	// The four readers end by their deadline (each is counted refused: it
-	// had no body to prove), and a true delivery is then taken.
-	for i := 0; i < 5000 && !strings.Contains(b.metrics(t), `{result="refused"} 4`); i++ {
+	// The four readers end by their deadline (each is counted busy and
+	// answered as a delivery dropped: a 400 would count toward GitLab
+	// switching the hook off), and a true delivery is then taken.
+	for i := 0; i < 5000 && !strings.Contains(b.metrics(t), `{result="busy"} 4`); i++ {
 		time.Sleep(2 * time.Millisecond)
 	}
-	if m := b.metrics(t); !strings.Contains(m, `{result="refused"} 4`) {
-		t.Fatalf("the four slow bodies didn't end as refused:\n%s", m)
+	if m := b.metrics(t); !strings.Contains(m, `{result="busy"} 4`) || !strings.Contains(m, `{result="refused"} 0`) {
+		t.Fatalf("the four slow bodies didn't end as busy:\n%s", m)
 	}
 	if code := post(t, addr, "/v1/hooks", ghHeaders(ghOpened), ghOpened); code != 202 || b.wakes() != "4242\n" {
 		t.Errorf("a true delivery after the deadline: %d, wakes %q", code, b.wakes())
 	}
-	if m := b.metrics(t); !strings.Contains(m, `{result="taken"} 1`) || !strings.Contains(m, `{result="busy"} 0`) {
+	if m := b.metrics(t); !strings.Contains(m, `{result="taken"} 1`) || !strings.Contains(m, `{result="busy"} 4`) {
 		t.Errorf("counts:\n%s", m)
+	}
+}
+
+// A body cut by the read deadline is answered as a delivery dropped (202,
+// and for Azure DevOps 503 with Retry-After), counted busy: a 400 counts
+// toward GitLab switching the hook off, and anyone who reaches the port
+// can send a body slowly.
+func TestABodyCutByTheReadDeadlineIsAnsweredAsADroppedDelivery(t *testing.T) {
+	for _, host := range []string{"gitlab", "azure-devops"} {
+		auth := "X-Gitlab-Token: " + whSecret
+		var b *bell
+		if host == "gitlab" {
+			b = newBell(t, func(c *hooksConfig) { c.host = host })
+		} else {
+			dir := t.TempDir()
+			repos := writeFile(t, dir, "r.json", `{"repositories":[{"repository":"rules","project":"team-a","id":"3f1c2d4e-0000-4000-8000-00000000abcd"}]}`)
+			b = newBell(t, func(c *hooksConfig) {
+				c.host, c.repositories, c.secretFile, c.webURL = host, repos, writeFile(t, dir, "az", azSecret), "https://dev.azure.com/example"
+			})
+			auth = "Authorization: Basic " + base64.StdEncoding.EncodeToString([]byte(azSecret))
+		}
+		addr := serveBell(t, b, 50*time.Millisecond)
+		c, err := net.Dial("tcp", addr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fmt.Fprintf(c, "POST /v1/hooks HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\n%s\r\nContent-Length: 1000000\r\n\r\n{", auth)
+		resp, err := http.ReadResponse(bufio.NewReader(c), nil)
+		if err != nil {
+			t.Fatalf("%s: %v", host, err)
+		}
+		resp.Body.Close()
+		c.Close()
+		want := 202
+		if host == "azure-devops" {
+			want = 503
+		}
+		if resp.StatusCode != want {
+			t.Errorf("%s: a body cut by the read deadline was answered %d, want %d", host, resp.StatusCode, want)
+		}
+		if m := b.metrics(t); !strings.Contains(m, `{result="busy"} 1`) || !strings.Contains(m, `{result="refused"} 0`) {
+			t.Errorf("%s: counts:\n%s", host, m)
+		}
 	}
 }
 
@@ -150,7 +195,7 @@ func TestSlowChatBodiesDontRefuseAGitLabDeliveryWithTheRightToken(t *testing.T) 
 	for k := range r.Header {
 		hdrs[k] = r.Header.Get(k)
 	}
-	if code := post(t, addr, "/v1/chat/slack", hdrs, form.Encode()); code != 503 {
+	if code := post(t, addr, "/v1/chat/slack", hdrs, form.Encode()); code != 200 {
 		t.Errorf("a fifth chat request: %d", code)
 	}
 	if m := b.metrics(t); !strings.Contains(m, `lapilli_hooks_chat_busy_total{tool="slack"} 1`) {

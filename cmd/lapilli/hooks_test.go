@@ -22,6 +22,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"lapilli.dev/internal/hooks"
 )
 
 var (
@@ -416,12 +418,16 @@ func TestAFifthDeliveryAtOnceIs202AndCountedBusyAndChatHasPlacesOfItsOwn(t *test
 	}
 }
 
-func TestAFifthChatRequestAtOnceIs503CountedInItsOwnMetricAndDeliveriesAreNotRefused(t *testing.T) {
+// A chat request that finds no place is answered 200 with the fixed busy
+// answer in the tool's own form (the tool shows the asker a line, where a 503
+// it shows as an error), and counted in chat_busy alone.
+func TestAFifthChatRequestAtOnceIsTheBusyAnswerCountedInItsOwnMetricAndDeliveriesAreNotRefused(t *testing.T) {
 	b := newBell(t, nil)
 	release := b.holdN(bodiesAtOnce, holdChat)
 	rec := b.do(slackAsk(t, "rule x", *b.clock))
-	if rec.Code != 503 || rec.Header().Get("Retry-After") != "1" {
-		t.Errorf("a fifth chat request: %d %v", rec.Code, rec.Header())
+	if rec.Code != 200 || !strings.Contains(rec.Header().Get("Content-Type"), "application/json") || string(hooks.Busy().Slack()) != rec.Body.String() ||
+		!strings.Contains(textOf(t, rec), "busy") {
+		t.Errorf("a fifth chat request: %d %v %s", rec.Code, rec.Header(), rec.Body.String())
 	}
 	m := b.metrics(t)
 	if !strings.Contains(m, `lapilli_hooks_chat_busy_total{tool="slack"} 1`) || !strings.Contains(m, `lapilli_hooks_deliveries_total{result="busy"} 0`) {
