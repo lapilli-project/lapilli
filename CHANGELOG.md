@@ -2,6 +2,38 @@
 
 ## [Unreleased]
 
+## [0.76.2] - 2026-12-15
+
+Pull request backtests on Gerrit and Bitbucket Data Center, on more CI
+runners, and with no CI job at all: a watch beside `lapilli serve`. Datadog's
+metric monitors replayed (`--datadog`). Alerts still firing past
+`--long-firing` shown, judged or not, and a link from a notification to its
+firing. A Grafana rule swept over the whole grid of its numbers and `for`s.
+The web UI, and its Korean, say less at once.
+
+A security release too, of what a review found: `--redact` left some names
+in, rules of some shapes took time or memory growing with the square or the
+cube of their size, the recipes that page an API had no bound on what they
+read in all, and a `RENDER` command was given the job's registry and cloud
+credentials. All are of low severity. Each fix has a test that failed before
+it.
+
+Before upgrading (no schema change: the ledger stays at 036):
+- **A render that needs a variable of the job's**, such as a private chart
+  registry's login, `DOCKER_CONFIG`, `KUBECONFIG`, `AWS_*`,
+  `GOOGLE_APPLICATION_CREDENTIALS`, `HELM_REGISTRY_CONFIG` or
+  `HELM_REPOSITORY_CONFIG`, now has to name it in `RENDER_ENV`, in the
+  backtest, changes and rules history recipes. `RENDER` and
+  `RENDER_PREPARE` are otherwise given only `PATH`, a `HOME` of their own,
+  `TMPDIR`, the locale, proxy and CA settings and Helm's own directories. A
+  name in `RENDER_ENV` that holds a recipe's or a CI's token, or git's or
+  ssh's credentials, is not given, and the job's log says so.
+- **A `--backtest-trust` entry with Buildkite's or CircleCI's issuer and no
+  `ci:`** that 0.76.1 accepted takes no token; serve logs a warning at start
+  naming what to write instead (under Changed).
+- **A recipe that pages an API stops at `MAX_BYTES`** (256 MiB in all) and
+  `MAX_PAGES`, and says so; raise them for a listing that large.
+
 ### Added
 
 - **Alerts still firing, judged or not**: an alert on for `--long-firing`
@@ -150,7 +182,6 @@
 - The backtest recipes' comment names the commit it is of, in its last line,
   so that a comment left from another head shows.
 
-
 ### Changed
 
 - lapilli.dev's front page says one thing a part, in a third of the words: the
@@ -167,38 +198,6 @@
   in plainer Korean ("A가 아니라 B" pairs, a comma after a connective
   ending, a plural 들, "~에 대해", "~대로의" and the like), and the site and
   the docs say 규칙 for a rule, as the screens do.
-
-### Fixed
-
-- On a phone, the link back in a deep page's breadcrumb was 18 px tall
-  beside the server's status, under the 24 px a target to press needs (WCAG
-  2.5.8); it is 24.
-- The backtest action's `incidents-from` step, cancelled just as it started its recipe, could leave that recipe running: it now stops it. Since 0.76.0.
-- A scenario whose `promtool` passed its memory cap as Go's garbage
-  collector needed memory could be reported as `promtool exited 2, saying
-  what it doesn't say of a test` rather than as more memory than it may
-  take: Go's runtime faults there without saying so (since 0.65.0; Linux).
-- A Grafana math rule's firing on NaN was counted as having gone well past
-  its bound, in what a rule's firings with no record were (0.76.0).
-- Of a PromQL condition with a value under `or` inside an `and`
-  (`(x > 1 or up) and z > 2`), firings the value held were counted as having
-  gone well past the bound beside it, in what a rule's firings with no record
-  were (0.70.0).
-- A pull request backtest in a Jenkins multibranch job that gave no target
-  compared Jenkins' merge with its first parent, which there is the pull
-  request's own head: the comment showed what the target branch had changed,
-  not the pull request (since 0.32.0, the first recipes). The recipes read
-  `CHANGE_ID` and `CHANGE_TARGET`, and compare from where the pull request
-  parted from its target. A job's own `TARGET` or `TARGET_BRANCH` still
-  wins.
-
-- The requests `--newrelic` sends to New Relic are counted, in the progress
-  lines and in the request counts by API (since 0.76.1; they were counted
-  nowhere), and its HTTP 429s are reported in a closing line of their own,
-  which names `--newrelic-requests`.
-
-### Changed
-
 - **A `--backtest-trust` entry with Buildkite's or CircleCI's issuer and no
   `ci:` that 0.76.1 accepted, and that isn't a whole `ci: buildkite` or
   `ci: circleci` entry, takes no token.** serve starts, and logs a warning
@@ -232,6 +231,34 @@
 - CI: the tests on Postgres run in four shards each (`test/shard.sh`), serve's
   in three of them, each one of every three in name order: half of serve's
   had come to 23 to 26 minutes, at go test's limit of 25.
+
+### Fixed
+
+- On a phone, the link back in a deep page's breadcrumb was 18 px tall
+  beside the server's status, under the 24 px a target to press needs (WCAG
+  2.5.8); it is 24.
+- The backtest action's `incidents-from` step, cancelled just as it started its recipe, could leave that recipe running: it now stops it. Since 0.76.0.
+- A scenario whose `promtool` passed its memory cap as Go's garbage
+  collector needed memory could be reported as `promtool exited 2, saying
+  what it doesn't say of a test` rather than as more memory than it may
+  take: Go's runtime faults there without saying so (since 0.65.0; Linux).
+- A Grafana math rule's firing on NaN was counted as having gone well past
+  its bound, in what a rule's firings with no record were (0.76.0).
+- Of a PromQL condition with a value under `or` inside an `and`
+  (`(x > 1 or up) and z > 2`), firings the value held were counted as having
+  gone well past the bound beside it, in what a rule's firings with no record
+  were (0.70.0).
+- A pull request backtest in a Jenkins multibranch job that gave no target
+  compared Jenkins' merge with its first parent, which there is the pull
+  request's own head: the comment showed what the target branch had changed,
+  not the pull request (since 0.32.0, the first recipes). The recipes read
+  `CHANGE_ID` and `CHANGE_TARGET`, and compare from where the pull request
+  parted from its target. A job's own `TARGET` or `TARGET_BRANCH` still
+  wins.
+- The requests `--newrelic` sends to New Relic are counted, in the progress
+  lines and in the request counts by API (since 0.76.1; they were counted
+  nowhere), and its HTTP 429s are reported in a closing line of their own,
+  which names `--newrelic-requests`.
 
 ### Fixed (security)
 
