@@ -6,6 +6,8 @@
 #   SINCE, UNTIL  the period (ISO 8601; UNTIL defaults to now). CloudWatch
 #                 keeps 30 days of history.
 #   AWS_REGION    or the AWS CLI's own configuration
+#   MAX_PAGES     of 100 records, at most for each of the two listings
+#                 (default 1000)
 #   MAX_BYTES     read in all, at most (default 268435456, 256 MiB)
 #
 # It needs cloudwatch:DescribeAlarmHistory and cloudwatch:DescribeAlarms.
@@ -31,6 +33,13 @@ case $max_bytes in
     exit 1
     ;;
 esac
+max_pages=${MAX_PAGES:-1000}
+case $max_pages in
+  '' | *[!0-9]* | 0* | ???????????????????*)
+    printf 'cloudwatch.sh: MAX_PAGES is a number of pages, from 1, of at most 18 digits, not %s\n' "$max_pages" >&2
+    exit 1
+    ;;
+esac
 history=$(mktemp)
 alarms=$(mktemp)
 page=$(mktemp)
@@ -46,8 +55,14 @@ every() {
   into=$1
   shift
   next=
+  pages=0
   : >"$seen"
   while :; do
+    pages=$((pages + 1))
+    if [ "$pages" -gt "$max_pages" ]; then
+      printf 'cloudwatch.sh: more than %s pages; stopping, writing nothing (raise MAX_PAGES, or read a shorter period)\n' "$max_pages" >&2
+      exit 1
+    fi
     # To a file first: in a pipe, an aws that failed would go unnoticed.
     aws cloudwatch "$@" --max-records 100 --no-paginate ${next:+"--next-token=$next"} --output json >"$page"
     cat "$page" >>"$into"

@@ -294,12 +294,15 @@
   0.19.0; the AWS CLI held every page in memory), Azure Monitor, Google
   Cloud, OCI, Datadog and New Relic firing recipes, and the tracker
   recipes' reading of Lapilli's tasks (from 0.22.0) wrote every page to disk
-  and then read it whole into memory, as many as `MAX_PAGES` pages of them.
+  and then read it whole into memory, as many as `MAX_PAGES` pages of them
+  (CloudWatch's, as many as there were).
   They now stop, writing nothing, past `MAX_BYTES` in all (256 MiB; a
   tracker recipe's, in each listing of tasks). A `MAX_PAGES` too large for
   the shell to compare was taken as no page cap: each recipe that reads it
   now takes a number from 1, of at most 18 digits, and refuses the rest, and
-  `MAX_BYTES` likewise.
+  `MAX_BYTES` likewise. The CloudWatch recipe, which had no `MAX_PAGES`,
+  stops past one too (default 1000 pages of 100 records, for each of its two
+  listings).
   The backtest recipes' reading of a pull request's comments on GitHub,
   GitLab and Bitbucket, as many as 50 pages of them, stops past `MAX_BYTES`
   too, and so do the Bitbucket Data Center backtest recipe's reading of a

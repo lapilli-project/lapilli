@@ -156,6 +156,40 @@ esac`)
 	}
 }
 
+// A listing that never ends, each page with a token of its own, stops at
+// MAX_PAGES: nothing is written, and no page past it is asked for.
+func TestCloudWatchRecipeMaxPages(t *testing.T) {
+	needTools(t)
+	path, calls := fakeCLI(t, "aws", `n=$(wc -l <"$0.n" 2>/dev/null || echo 0)
+echo x >>"$0.n"
+printf '{"NextToken":"t%s"}' "$n"`)
+	for _, c := range []struct {
+		max   string
+		calls int
+	}{{"3", 3}, {"1", 1}} {
+		os.Remove(path[:strings.Index(path, string(os.PathListSeparator))] + "/aws.n")
+		os.WriteFile(calls, nil, 0o600)
+		cmd := exec.Command("sh", recipes+"cloudwatch.sh")
+		cmd.Env = append(os.Environ(), "PATH="+path, "SINCE=2026-11-01T00:00:00Z", "UNTIL=2026-11-08T00:00:00Z", "MAX_PAGES="+c.max)
+		var said strings.Builder
+		cmd.Stderr = &said
+		out, err := cmd.Output()
+		b, _ := os.ReadFile(calls)
+		if n := strings.Count(string(b), "\n"); err == nil || len(out) > 0 || n != c.calls || !strings.Contains(said.String(), "more than "+c.max+" pages") {
+			t.Errorf("MAX_PAGES=%s: %v after %d calls, wrote %q: %s", c.max, err, n, out, said.String())
+		}
+	}
+	for _, bad := range []string{"0", "1x", "1234567890123456789"} {
+		cmd := exec.Command("sh", recipes+"cloudwatch.sh")
+		cmd.Env = append(os.Environ(), "PATH="+path, "SINCE=2026-11-01T00:00:00Z", "MAX_PAGES="+bad)
+		var said strings.Builder
+		cmd.Stderr = &said
+		if err := cmd.Run(); err == nil || !strings.Contains(said.String(), "MAX_PAGES is a number of pages") {
+			t.Errorf("MAX_PAGES=%q: %v %s", bad, err, said.String())
+		}
+	}
+}
+
 func TestAzureMonitorRecipe(t *testing.T) {
 	needTools(t)
 	path, calls := fakeCLI(t, "az", `case "$*" in
