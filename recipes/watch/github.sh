@@ -151,9 +151,14 @@ head_refspec() { printf 'refs/pull/%s/head' "$1"; }
 # name set by the watch's account.
 head_statuses() {
   p=1
+  bytes_start
   while [ "$p" -le 10 ]; do
     request GET "$api/repos/$name/commits/$2/statuses?per_page=100&page=$p"
     case $code in 2??) ;; *) say "repository $rid: GitHub didn't list the statuses of $2 ($code): $(shown "$out")"; return 1 ;; esac
+    if bytes_over; then
+      say "repository $rid: the statuses of $2 are more than MAX_BYTES, $max_bytes bytes, together: no status is judged by them"
+      return 1
+    fi
     jq -r --arg me "$GITHUB_LOGIN" --arg ctx "$status_context" "$jq_epoch"'
       .[] | select(.context == $ctx and ((.creator.login // "") | ascii_downcase) == ($me | ascii_downcase))
       | [(if .state == "pending" or .state == "success" or .state == "failure" then .state else "other" end),

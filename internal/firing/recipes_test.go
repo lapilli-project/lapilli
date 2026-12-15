@@ -116,6 +116,80 @@ esac`)
 	calledWith(t, calls, "--start-date 2026-11-01T00:00:00Z --end-date 2026-11-08T00:00:00Z", "--alarm-types MetricAlarm CompositeAlarm")
 }
 
+// Each list is read a page a call, by CloudWatch's own token: every page's
+// alarms and their history count. (The CLI's --starting-token leaves
+// composite alarms out of a resumed describe-alarms.)
+func TestCloudWatchRecipePages(t *testing.T) {
+	needTools(t)
+	path, calls := fakeCLI(t, "aws", `item() { printf '{"AlarmName":"%s","HistoryItemType":"StateUpdate","Timestamp":"2026-11-02T00:00:00Z","HistorySummary":"Alarm updated from OK to ALARM"}' "$1"; }
+alarm() { printf '{"AlarmName":"%s","AlarmArn":"arn:%s"}' "$1" "$1"; }
+case "$*" in
+  *describe-alarm-history*--next-token=h2*) printf '{"AlarmHistoryItems":[%s]}' "$(item two)" ;;
+  *describe-alarm-history*) printf '{"AlarmHistoryItems":[%s],"NextToken":"h2"}' "$(item one)" ;;
+  *describe-alarms*--next-token=a2*) printf '{"CompositeAlarms":[%s]}' "$(alarm two)" ;;
+  *describe-alarms*) printf '{"MetricAlarms":[%s],"NextToken":"a2"}' "$(alarm one)" ;;
+  *) exit 2 ;;
+esac`)
+	got := runRecipe(t, "cloudwatch.sh", "PATH="+path, "SINCE=2026-11-01T00:00:00Z", "UNTIL=2026-11-08T00:00:00Z")
+	wantFirings(t, got,
+		Firing{Rule: "one", Labels: map[string]string{"alarm_id": "arn:one"}, Start: ts("2026-11-02T00:00:00Z")},
+		Firing{Rule: "two", Labels: map[string]string{"alarm_id": "arn:two"}, Start: ts("2026-11-02T00:00:00Z")})
+	calledWith(t, calls, "--no-paginate", "--next-token=h2", "--next-token=a2")
+}
+
+// A page token given before would be followed for ever.
+func TestCloudWatchRecipeTokenCycle(t *testing.T) {
+	needTools(t)
+	path, calls := fakeCLI(t, "aws", `case "$*" in
+  *--next-token=a*) printf '{"NextToken":"b"}' ;;
+  *) printf '{"NextToken":"a"}' ;;
+esac`)
+	cmd := exec.Command("sh", recipes+"cloudwatch.sh")
+	// MAX_BYTES ends the run where the token cycle isn't seen.
+	cmd.Env = append(os.Environ(), "PATH="+path, "SINCE=2026-11-01T00:00:00Z", "UNTIL=2026-11-08T00:00:00Z", "MAX_BYTES=4096")
+	var said strings.Builder
+	cmd.Stderr = &said
+	out, err := cmd.Output()
+	b, _ := os.ReadFile(calls)
+	if n := strings.Count(string(b), "\n"); err == nil || len(out) > 0 || n != 3 || !strings.Contains(said.String(), "a page token given before") {
+		t.Errorf("%v after %d calls, wrote %q: %s", err, n, out, said.String())
+	}
+}
+
+// A listing that never ends, each page with a token of its own, stops at
+// MAX_PAGES: nothing is written, and no page past it is asked for.
+func TestCloudWatchRecipeMaxPages(t *testing.T) {
+	needTools(t)
+	path, calls := fakeCLI(t, "aws", `n=$(wc -l <"$0.n" 2>/dev/null || echo 0)
+echo x >>"$0.n"
+printf '{"NextToken":"t%s"}' "$n"`)
+	for _, c := range []struct {
+		max   string
+		calls int
+	}{{"3", 3}, {"1", 1}} {
+		os.Remove(path[:strings.Index(path, string(os.PathListSeparator))] + "/aws.n")
+		os.WriteFile(calls, nil, 0o600)
+		cmd := exec.Command("sh", recipes+"cloudwatch.sh")
+		cmd.Env = append(os.Environ(), "PATH="+path, "SINCE=2026-11-01T00:00:00Z", "UNTIL=2026-11-08T00:00:00Z", "MAX_PAGES="+c.max)
+		var said strings.Builder
+		cmd.Stderr = &said
+		out, err := cmd.Output()
+		b, _ := os.ReadFile(calls)
+		if n := strings.Count(string(b), "\n"); err == nil || len(out) > 0 || n != c.calls || !strings.Contains(said.String(), "more than "+c.max+" pages") {
+			t.Errorf("MAX_PAGES=%s: %v after %d calls, wrote %q: %s", c.max, err, n, out, said.String())
+		}
+	}
+	for _, bad := range []string{"0", "1x", "1234567890123456789"} {
+		cmd := exec.Command("sh", recipes+"cloudwatch.sh")
+		cmd.Env = append(os.Environ(), "PATH="+path, "SINCE=2026-11-01T00:00:00Z", "MAX_PAGES="+bad)
+		var said strings.Builder
+		cmd.Stderr = &said
+		if err := cmd.Run(); err == nil || !strings.Contains(said.String(), "MAX_PAGES is a number of pages") {
+			t.Errorf("MAX_PAGES=%q: %v %s", bad, err, said.String())
+		}
+	}
+}
+
 func TestAzureMonitorRecipe(t *testing.T) {
 	needTools(t)
 	path, calls := fakeCLI(t, "az", `case "$*" in

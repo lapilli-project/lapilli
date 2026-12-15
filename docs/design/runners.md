@@ -162,7 +162,9 @@ Reading these in the code is what the design rests on:
     (`TARGET_BRANCH=$ci_branch`). It resolves to
     `refs/remotes/origin/BRANCH`, or else is fetched from `origin`.
 - **`in_tree`** runs `RENDER` without the variables CIs keep tokens in, an
-  `env -u` list.
+  `env -u` list. (Since replaced: it is given an allow-list of the job's
+  variables and what `RENDER_ENV` names, and the list is what `RENDER_ENV`
+  can't give it.)
 - **`through_serve`** and the token block take `LAPILLI_ID_TOKEN`,
   `LAPILLI_SERVE_TOKEN_FILE`, or `LAPILLI_SERVE_AUDIENCE`. The last one
   only for `ci_tokens=actions`.
@@ -1228,8 +1230,8 @@ As designed above, but for these:
 - **`in_tree`'s `env -u`** also takes out Buildkite's job API socket and
   token (which give the job's whole environment) and S3 keys, TeamCity's
   build properties file, and, on CodeBuild alone, the `AWS_CONTAINER_*`
-  variables that lead to the project's role. Elsewhere those are left: a
-  job's `RENDER` may use the job's own role today. None of this is a
+  variables that lead to the project's role. Elsewhere `RENDER_ENV` may
+  name them: a job's `RENDER` may use the job's own role. None of this is a
   boundary: what runs as the same user can read an ancestor's
   `/proc/PID/environ`, so "`RENDER` runs without them" means only that they
   aren't in its own environment. What protects the job's credentials is

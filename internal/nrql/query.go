@@ -277,7 +277,7 @@ func (q *Query) readFacets(body []token) error {
 		return fmt.Errorf("its query is faceted by more than %d attributes", MaxFacets)
 	}
 	seen := map[string]bool{}
-	for _, item := range items {
+	for n, item := range items {
 		expr, name, err := alias(item)
 		if err != nil {
 			return err
@@ -285,21 +285,14 @@ func (q *Query) readFacets(body []token) error {
 		if len(expr) == 0 {
 			return errors.New("its query has an empty facet")
 		}
-		switch {
-		case name != "":
-		case len(expr) == 1:
-			name = expr[0].name()
-		default:
-			// An attribute such as tags.`team`, or a function of one, by
-			// what is written.
-			var b strings.Builder
-			for i, t := range expr {
-				if i > 0 && t.space {
-					b.WriteByte(' ')
-				}
-				b.WriteString(t.name())
+		if name == "" {
+			// The name is a label's name in what is reported, which
+			// --redact keeps: an attribute's is one, an expression's
+			// isn't (it may hold a WHERE's literals).
+			name = attribute(expr)
+			if name == "" {
+				name = fmt.Sprintf("facet_%d", n+1)
 			}
-			name = b.String()
 		}
 		name = cut(name, 128)
 		for i := 2; seen[name]; i++ {
@@ -310,6 +303,34 @@ func (q *Query) readFacets(body []token) error {
 	}
 	q.facet = body
 	return nil
+}
+
+// attribute is the name of a facet that is an attribute as written, "host",
+// or a tag's key in any quoting (tags.team, tags.`team`, `tags`.`team`); ""
+// for anything else, a function or a string.
+func attribute(expr []token) string {
+	var b strings.Builder
+	name := true // whether a name comes next
+	for i, t := range expr {
+		if i > 0 && t.space {
+			return ""
+		}
+		switch {
+		case name && (t.kind == word || t.kind == quoted):
+			// The lexer reads the dot with the word before it, so of
+			// tags.`team` the key comes straight after "tags.".
+			name = t.kind == word && strings.HasSuffix(t.s, ".")
+		case !name && t.kind == punct && (t.s == "." || t.s == ":"):
+			name = true
+		default:
+			return ""
+		}
+		b.WriteString(t.name())
+	}
+	if name {
+		return ""
+	}
+	return b.String()
 }
 
 // History is the query of a condition's history over [since, until), a

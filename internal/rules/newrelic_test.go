@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -232,5 +233,25 @@ func TestNewRelicErrorsAnswer(t *testing.T) {
 	doc := []byte(`{"data":{"actor":{"account":{"alerts":{"nrqlConditionsSearch":{"nrqlConditions":[]}}}}},"errors":[{"message":"x"}]}`)
 	if _, err := parseContext(WithNewRelic(context.Background(), 1), doc, nil); err == nil || !strings.Contains(err.Error(), "in part") {
 		t.Errorf("%v", err)
+	}
+}
+
+// Guard: conditions sharing a name are named apart with each one visited
+// once, not once for every other (a file may hold many thousands).
+func TestNewRelicSameNamesLinear(t *testing.T) {
+	const n = 1000
+	rs := make([]Rule, n)
+	for i := range rs {
+		rs[i] = Rule{Name: "a", Alert: "a", Group: strconv.Itoa(i % 2), Source: "s", NRQL: &nrql.Condition{ID: strconv.Itoa(i)}}
+	}
+	steps := 0
+	tellStep = func() { steps++ }
+	defer func() { tellStep = nil }()
+	TellConditionsApart(rs)
+	if steps != n {
+		t.Errorf("%d conditions of one name took %d visits", n, steps)
+	}
+	if got, want := rs[3].Name, "a [policy 1, id 3]"; got != want {
+		t.Errorf("name %q, want %q", got, want)
 	}
 }

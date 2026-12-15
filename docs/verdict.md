@@ -584,7 +584,10 @@ written in PromQL in the same run need `--prometheus` as ever.
 Each condition is one rule for each of its terms, told apart by `severity`
 (`critical`, `warning`), and each firing is labelled with its facet values;
 a value that isn't a string (a number, a boolean, null) has its type beside
-it, in `NAME.nrql_type`. A condition whose signals and incidents together
+it, in `NAME.nrql_type`. The label's name is the facet's `AS` name or the
+attribute (a tag's, such as `tags.team`, in any quoting); a facet that is an
+expression without `AS` (`cases(…)`, `if(…)`)
+is `facet_1`, `facet_2` by its place in `FACET`. A condition whose signals and incidents together
 pass `--max-samples` isn't replayed, and says so.
 A facet that holds something private (an email address) becomes a label in
 the report, as New Relic's own incidents carry it; `--redact` gives labels

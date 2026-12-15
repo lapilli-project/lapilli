@@ -23,7 +23,14 @@
 #           older commits don't vendor: 'helm dependency build
 #           charts/monitoring' (with 'helm repo add' first for a chart
 #           repository; Chart.lock pins the versions). Its output is shown,
-#           not taken as rules. Both run with REPO the clone's full path
+#           not taken as rules. Both run with REPO the clone's full path,
+#           a HOME of their own and, of the environment, PATH, TMPDIR, the
+#           locale, proxy and CA settings and Helm's own directories (what
+#           "helm repo add" and "helm registry login" kept there) alone
+#   RENDER_ENV
+#           names of more environment variables RENDER and RENDER_PREPARE
+#           are given, space-separated, such as a private chart registry's
+#           login; never TOKEN_FILE
 #   UNRENDERED
 #           what to do with a commit that can't be rendered, or read: git
 #           can't read it, RENDER_PREPARE or RENDER fails, RENDER writes
@@ -74,9 +81,9 @@
 # GIT_CONFIG_GLOBAL=/dev/null: an image's own, such as one turning Git LFS
 # on, isn't taken), and the commit's .gitattributes don't change what is
 # read (export-ignore, export-subst, filters). RENDER and RENDER_PREPARE
-# run without TOKEN_FILE and with a HOME of their own, kept from one
-# commit to the next (what Helm caches there is fetched once), so a
-# chart's commands can't reach a token the clone was made with. It reads
+# are given only what RENDER's lines above say and a HOME of their own, kept
+# from one commit to the next (what Helm caches there is fetched once): not
+# the token the clone was made with, nor other credentials. It reads
 # the clone and changes nothing in it. Nothing is written to OUT until
 # every version has been: what fails leaves OUT as it was.
 #
@@ -97,6 +104,76 @@
 #   lapilli serve --rules ~/src/monitoring/alerts --rules-history /tmp/history ...
 set -eu
 say() { printf 'git.sh: %s\n' "$*" >&2; }
+# >>> the render environment: the same in recipes/backtest/lib.sh,
+# recipes/changes/lib.sh and recipes/versions/git.sh, which a test holds equal.
+# What a command of the repository's is given of the job's environment:
+# these, and what RENDER_ENV names, but for what RENDER_NEVER names. Not
+# HELM_REGISTRY_CONFIG or HELM_REPOSITORY_CONFIG: a job may point one at a
+# file of every login it has, such as Docker's; helm's own, in its config
+# directory, are found without them.
+RENDER_KEEPS="PATH TMPDIR LANG LC_ALL LC_CTYPE TZ HTTP_PROXY HTTPS_PROXY NO_PROXY ALL_PROXY http_proxy https_proxy no_proxy all_proxy SSL_CERT_FILE SSL_CERT_DIR HELM_CACHE_HOME HELM_DATA_HOME HELM_PLUGINS HELM_CONFIG_HOME HELM_REPOSITORY_CACHE"
+# The names the recipes' and the CIs' tokens are kept in, GitHub Actions'
+# files a step writes to, and, on CodeBuild, the container's credentials,
+# which are the project's role: in each of the three recipes'
+# RENDER_NEVER.
+RENDER_TOKENS="LAPILLI_TOKEN_FILE GITHUB_TOKEN_FILE GITLAB_TOKEN_FILE BITBUCKET_TOKEN_FILE AZURE_DEVOPS_TOKEN_FILE GITEA_TOKEN_FILE BITBUCKET_DC_TOKEN_FILE GERRIT_TOKEN_FILE \
+  GIT_CONFIG_COUNT GIT_CONFIG_PARAMETERS GIT_CONFIG_GLOBAL GIT_CONFIG_SYSTEM GIT_ASKPASS SSH_ASKPASS SSH_AUTH_SOCK GIT_SSH GIT_SSH_COMMAND \
+  GITHUB_STEP_SUMMARY GITHUB_OUTPUT GITHUB_ENV GITHUB_PATH GITHUB_STATE \
+  LAPILLI_INPUT_TOKEN LAPILLI_ID_TOKEN LAPILLI_SERVE_TOKEN_FILE GITHUB_TOKEN GH_TOKEN GITEA_TOKEN ACTIONS_ID_TOKEN_REQUEST_TOKEN \
+  ACTIONS_ID_TOKEN_REQUEST_URL ACTIONS_RUNTIME_TOKEN CI_JOB_TOKEN CI_JOB_JWT CI_JOB_JWT_V1 CI_JOB_JWT_V2 \
+  CI_REGISTRY_PASSWORD CI_DEPLOY_PASSWORD CI_REPOSITORY_URL CI_DEPENDENCY_PROXY_PASSWORD CI_BUILD_TOKEN \
+  CIRCLE_OIDC_TOKEN CIRCLE_OIDC_TOKEN_V2 CIRCLE_OIDC_TOKEN_V3 BUILDKITE_AGENT_ACCESS_TOKEN \
+  BUILDKITE_AGENT_JOB_API_SOCKET BUILDKITE_AGENT_JOB_API_TOKEN BUILDKITE_S3_ACCESS_KEY_ID BUILDKITE_S3_SECRET_ACCESS_KEY \
+  TEAMCITY_BUILD_PROPERTIES_FILE \
+  SYSTEM_ACCESSTOKEN BITBUCKET_STEP_OIDC_TOKEN GH_ENTERPRISE_TOKEN INCIDENTS_TOKEN INCIDENTS_JOB_TOKEN INCIDENTS_FROM_FILE"
+[ -z "${CODEBUILD_BUILD_ID:-}" ] || RENDER_TOKENS="$RENDER_TOKENS AWS_CONTAINER_CREDENTIALS_RELATIVE_URI AWS_CONTAINER_CREDENTIALS_FULL_URI AWS_CONTAINER_AUTHORIZATION_TOKEN AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE"
+# render_names: RENDER_ENV holds names, which with_environment evaluates.
+# One RENDER_NEVER holds is said, and with RENDER_NEVER_REFUSED, refused, as
+# are git's GIT_CONFIG_KEY_n and GIT_CONFIG_VALUE_n, which carry a credential
+# helper as well as GIT_CONFIG_COUNT does.
+render_names() {
+  set -f
+  for v in ${RENDER_ENV:-}; do
+    case $v in
+      [0-9]* | *[!A-Za-z0-9_]*) say "RENDER_ENV: want the names of environment variables, space-separated"; exit 1 ;;
+    esac
+    case $v in
+      GIT_CONFIG_KEY_* | GIT_CONFIG_VALUE_*) RENDER_NEVER="${RENDER_NEVER:-} $v" ;;
+    esac
+    case " ${RENDER_NEVER:-} " in
+      *" $v "*)
+        say "RENDER_ENV: $v is never given to RENDER: it is for the recipe's or the CI's own tokens"
+        [ -z "${RENDER_NEVER_REFUSED:-}" ] || exit 1
+        ;;
+    esac
+  done
+  set +f
+}
+# with_environment COMMAND ASSIGNMENT...: sh -c COMMAND, with those of the
+# job's variables and the ASSIGNMENTs, which win. Called in a subshell.
+with_environment() {
+  command_line=$1
+  shift
+  set -f
+  for v in $RENDER_KEEPS ${RENDER_ENV:-}; do
+    case " ${RENDER_NEVER:-} " in
+      *" $v "*) continue ;;
+    esac
+    eval "[ -z \"\${$v+x}\" ] || set -- \"$v=\$$v\" \"\$@\""
+  done
+  # Helm's own directories, where the job put them by XDG's variables, so
+  # that what "helm repo add" and "helm registry login" kept is still found
+  # under another HOME. Helm's alone: XDG's directories hold other tools'
+  # credentials too.
+  [ -n "${HELM_CONFIG_HOME:-}" ] || [ -z "${XDG_CONFIG_HOME:-}" ] || set -- "$@" HELM_CONFIG_HOME="$XDG_CONFIG_HOME/helm"
+  [ -n "${HELM_CACHE_HOME:-}" ] || [ -z "${XDG_CACHE_HOME:-}" ] || set -- "$@" HELM_CACHE_HOME="$XDG_CACHE_HOME/helm"
+  [ -n "${HELM_DATA_HOME:-}" ] || [ -z "${XDG_DATA_HOME:-}" ] || set -- "$@" HELM_DATA_HOME="$XDG_DATA_HOME/helm"
+  env -i "$@" sh -c "$command_line"
+}
+# <<< the render environment
+# What RENDER is never given, though RENDER_ENV names it: the file of the
+# token the clone was made with, and the recipes' and the CIs' tokens.
+RENDER_NEVER="$RENDER_TOKENS TOKEN_FILE"
 # git as the clone has it, nothing more.
 export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_ATTR_NOSYSTEM=1
 repo=${REPO:-.}
@@ -118,6 +195,7 @@ tree_bytes=${MAX_TREE_BYTES:-268435456}
 for n in "LATE $late" "MAX_TREE_FILES $tree_files" "MAX_TREE_BYTES $tree_bytes"; do
   case ${n#* } in *[!0-9]* | '') say "$n: want a number"; exit 1 ;; esac
 done
+[ -z "${RENDER:-}" ] || render_names
 if [ -n "${RENDER_PREPARE:-}" ] && [ -z "${RENDER:-}" ]; then
   say "RENDER_PREPARE prepares each commit's files for RENDER: give RENDER too"
   exit 1
@@ -226,11 +304,12 @@ toobig() {
     { n++; if ($4 != "-") s += $4 }
     END { if (n > files || s > bytes) printf "%d files of %d bytes, more than MAX_TREE_FILES (%d) or MAX_TREE_BYTES (%d)", n, s, files, bytes }'
 }
-# run COMMAND: RENDER or RENDER_PREPARE, in the commit's files, without the
-# token and with a HOME of its own; REPO is the clone, wherever this runs.
+# run COMMAND: RENDER or RENDER_PREPARE, in the commit's files, with the
+# render environment and a HOME of its own; REPO is the clone, wherever this
+# runs.
 clone=$(cd "$repo" && pwd)
 run() {
-  (cd "$tmp/tree" && env -u TOKEN_FILE HOME="$tmp/home" GIT_CONFIG_GLOBAL=/dev/null REPO="$clone" sh -c "$1")
+  (cd "$tmp/tree" && with_environment "$1" HOME="$tmp/home" REPO="$clone" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_ATTR_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0)
 }
 # unrendered COMMIT NAME WHY: a commit that can't be rendered (or read),
 # passed over with UNRENDERED=skip or following, or else the end.

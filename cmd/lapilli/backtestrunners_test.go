@@ -476,14 +476,17 @@ func TestBacktestRunnerRenderWithoutTokens(t *testing.T) {
 	none := func(names []string) string {
 		return "for v in " + strings.Join(names, " ") + `; do eval "[ -z \"\${$v+x}\" ]" || { echo "found $v" >&2; exit 1; }; done`
 	}
+	named := func(names []string) string { return "RENDER_ENV=" + strings.Join(names, " ") }
 	for name, c := range map[string]struct {
 		env    []string
 		render string
 	}{
-		"the runners'": {set(with(buildkiteVars), runners), none(runners)},
+		// Named in RENDER_ENV too, they stay out.
+		"the runners'": {set(with(buildkiteVars, named(runners)), runners), none(runners)},
 		"on CodeBuild": {set([]string{"CODEBUILD_BUILD_ID=shop:1", "CODEBUILD_WEBHOOK_TRIGGER=pr/7",
-			"CODEBUILD_WEBHOOK_BASE_REF=refs/heads/main"}, aws), none(aws)},
-		"off CodeBuild": {set(with(buildkiteVars), aws), `test "$AWS_CONTAINER_CREDENTIALS_RELATIVE_URI" = x`},
+			"CODEBUILD_WEBHOOK_BASE_REF=refs/heads/main", named(aws)}, aws), none(aws)},
+		// Elsewhere a job may give its own role to RENDER.
+		"off CodeBuild": {set(with(buildkiteVars, named(aws)), aws), `test "$AWS_CONTAINER_CREDENTIALS_RELATIVE_URI" = x`},
 	} {
 		rr := newRunnerRun(t, backtestHosts[0], repo)
 		out, err := rr.run(with(c.env, "FAIL_ON_ERROR=true", "RENDER="+c.render+" && cat alerts/shop.yaml"), "--prometheus", prom.URL)

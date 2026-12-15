@@ -228,10 +228,11 @@ func deciding(r rules.Rule) (only rules.Rule, bs []rules.Bound, stood string, ok
 	}
 	// Of a range on one value, its ends set past each other hold nowhere:
 	// none could go well past both, which says nothing of a narrow one.
-	// One value however it is written: (x) is x (rules.Rule.Compares).
-	for _, lo := range bs {
-		for _, hi := range bs {
-			if lo.Unless == hi.Unless && lo.Above() && !hi.Above() && lo.Value < hi.Value && past(lo) >= past(hi) && only.Compares(lo) == only.Compares(hi) {
+	// One value however it is written: (x) is x (rules.Rule.ComparesAll).
+	of := only.ComparesAll(bs)
+	for i, lo := range bs {
+		for j, hi := range bs {
+			if lo.Unless == hi.Unless && lo.Above() && !hi.Above() && lo.Value < hi.Value && past(lo) >= past(hi) && of[i] == of[j] {
 				return r, nil, "", false
 			}
 		}
@@ -327,10 +328,7 @@ func clearOf(ctx context.Context, h replay.History, versions []replay.Version, r
 			return cleared{}, nil // its bounds changed: well past which?
 		}
 		c.bound, c.several, c.stood = at, len(bs), cmp.Or(c.stood, stood)
-		for _, b := range bs {
-			further = further.WithBound(b, past(b))
-		}
-		vs[i].Rules = []rules.Rule{further}
+		vs[i].Rules = []rules.Rule{further.WithBounds(bs, past)}
 	}
 	if c.bound == "" {
 		return cleared{}, nil

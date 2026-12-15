@@ -364,6 +364,40 @@ func TestBacktestRecipeBitbucketDC(t *testing.T) {
 	})
 }
 
+// What is read of the activities to find the comment is held to MAX_BYTES
+// in all, as the pages go on: past it, the comment isn't looked for, and
+// none is posted or edited on a guess.
+func TestBacktestRecipeBitbucketDCActivitiesBytes(t *testing.T) {
+	parallel(t)
+	needRecipeTools(t)
+	prom := promStandIn(t)
+	h, rr, _, _, _ := dcRun(t)
+	h.add(dcUser, dcMarker+"\nan earlier report")
+	for range 12 {
+		h.add(102, strings.Repeat("x", 2000))
+	}
+	h.set(func(h *dcHost) { h.pageSize = 4 })
+	for _, c := range []struct {
+		max    string
+		failed bool
+	}{{"MAX_BYTES=10000", true}, {"MAX_BYTES=10000000", false}} {
+		out, err := rr.run([]string{"PATHS=alerts", "FAIL_ON_ERROR=true", c.max}, "--prometheus", prom.URL, "--tz", "UTC")
+		if said := strings.Contains(out, "more than MAX_BYTES, "); said != c.failed || (err != nil) != c.failed {
+			t.Errorf("%s: %v\n%s", c.max, err, out)
+		}
+		h.set(func(h *dcHost) {
+			if h.posts != 0 {
+				t.Errorf("%s: %d posted", c.max, h.posts)
+			}
+		})
+	}
+	for _, bad := range []string{"0", "1x", "1234567890123456789"} {
+		if out, err := rr.run([]string{"PATHS=alerts", "MAX_BYTES=" + bad}, "--prometheus", prom.URL); err == nil || !strings.Contains(out, "MAX_BYTES "+bad+": want a number of bytes") {
+			t.Errorf("%q: %v\n%s", bad, err, out)
+		}
+	}
+}
+
 // The build status: INPROGRESS, then SUCCESSFUL or FAILED, its parent its
 // key, on the latest commit; (into BRANCH) for another branch; FAILED on a
 // signal; and none where the default branch can't be read.

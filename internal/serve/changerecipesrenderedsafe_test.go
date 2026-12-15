@@ -87,3 +87,42 @@ func TestRenderedChangeNoGitCredentials(t *testing.T) {
 		"GIT_CONFIG_PARAMETERS='core.abbrev=12'", "GIT_ASKPASS=/bin/false", "SSH_ASKPASS=/bin/false", "SSH_AUTH_SOCK=/nowhere", "GIT_SSH_COMMAND=false")
 	c.written(id, "values/team-a.yaml\n-    for: 2m\n+    for: 15m", "alerts.shop.for")
 }
+
+// A render's environment is what helm and kustomize need and what RENDER_ENV
+// names: none of the job's other variables, whatever credential they hold.
+func TestRenderedChangeEnvironment(t *testing.T) {
+	parallel(t)
+	c := newRendered(t, chartFiles(t), "values/team-a.yaml")
+	id := c.propose(forForm("15m"))
+	const unset = `test -z "${DOCKER_CONFIG:-}${KUBECONFIG:-}${HELM_KUBETOKEN:-}${AWS_SECRET_ACCESS_KEY:-}${GOOGLE_APPLICATION_CREDENTIALS:-}${SOME_PASSWORD:-}" || { env >&2; exit 9; }; `
+	const set = `test "$HTTPS_PROXY" = http://proxy.example:3128 && test "$HELM_PLUGINS" = /plugins && test -z "${HELM_REGISTRY_CONFIG:-}${HELM_REPOSITORY_CONFIG:-}" && test "$HELM_CONFIG_HOME" = /xdg/helm && test -z "${XDG_CONFIG_HOME:-}" && test "$MY_SETTING" = 'two words; $(x) *' && test "$HOME" != /job-home || { env >&2; exit 8; }; `
+	c.run("RENDER="+unset+set+"helm template rules charts/alerts -f values/team-a.yaml", "RENDER_VALUES=values/team-a.yaml",
+		"DOCKER_CONFIG=/d", "KUBECONFIG=/k", "HELM_KUBETOKEN=t", "AWS_SECRET_ACCESS_KEY=s",
+		"GOOGLE_APPLICATION_CREDENTIALS=/g", "SOME_PASSWORD=p", "HTTPS_PROXY=http://proxy.example:3128", "HELM_PLUGINS=/plugins", "HELM_REGISTRY_CONFIG=/docker/config.json", "HELM_REPOSITORY_CONFIG=/repos.yaml", "XDG_CONFIG_HOME=/xdg", "HELM_CONFIG_HOME=",
+		"RENDER_ENV=MY_SETTING NOT_SET", "MY_SETTING=two words; $(x) *")
+	c.written(id, "values/team-a.yaml\n-    for: 2m\n+    for: 15m", "alerts.shop.for")
+}
+
+// RENDER_ENV is names, which the recipe evaluates.
+func TestRenderedChangeEnvironmentNames(t *testing.T) {
+	parallel(t)
+	c := newRendered(t, chartFiles(t), "values/team-a.yaml")
+	for _, bad := range []string{"A=b", "x;echo", "1A", "$(id)"} {
+		out, err := runChangeRecipe(t, c.env, c.port, c.api, c.bare, "values", "RENDER=true", "RENDER_VALUES=values/team-a.yaml", "RENDER_ENV="+bad)
+		if err == nil || !strings.Contains(out, "RENDER_ENV: want the names") {
+			t.Errorf("%q: %v\n%s", bad, err, out)
+		}
+	}
+	// The names the recipe's and the CI's tokens are kept in are refused.
+	for _, token := range []string{"LAPILLI_TOKEN_FILE", "GITHUB_TOKEN_FILE", "GITHUB_TOKEN", "CI_JOB_TOKEN", "AWS_CONTAINER_CREDENTIALS_FULL_URI",
+		"BITBUCKET_DC_TOKEN_FILE", "GERRIT_TOKEN_FILE",
+		// git's and ssh's credentials: a helper, a key, an agent.
+		"GIT_CONFIG_COUNT", "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM", "GIT_ASKPASS", "SSH_ASKPASS",
+		"SSH_AUTH_SOCK", "GIT_SSH", "GIT_SSH_COMMAND", "GIT_CONFIG_KEY_0", "GIT_CONFIG_VALUE_0", "GIT_CONFIG_KEY_12"} {
+		out, err := runChangeRecipe(t, c.env, c.port, c.api, c.bare, "values", "RENDER=true", "RENDER_VALUES=values/team-a.yaml",
+			"CODEBUILD_BUILD_ID=shop:1", "RENDER_ENV=MY_SETTING "+token)
+		if err == nil || !strings.Contains(out, "RENDER_ENV: "+token+" is never given to RENDER") {
+			t.Errorf("%s: %v\n%s", token, err, out)
+		}
+	}
+}

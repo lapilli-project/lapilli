@@ -1385,6 +1385,59 @@ func TestWatchMaxPages(t *testing.T) {
 	}
 }
 
+// What is read of a list is held to MAX_BYTES in all, as MAX_PAGES holds its
+// pages: past it the list isn't complete, and the pull request past it is
+// not backtested.
+func TestWatchMaxBytes(t *testing.T) {
+	parallel(t)
+	for name, c := range map[string]struct {
+		env           []string
+		posts, listed int
+	}{
+		"past the cap":   {[]string{"MAX_BYTES=3000000"}, 0, 2},
+		"within the cap": {nil, 1, 3},
+	} {
+		t.Run(name, func(t *testing.T) {
+			parallel(t)
+			w := newWatchSetup(t)
+			w.host.set(func() { w.host.pulls = append(forks(250, 20<<10), w.host.pulls...) })
+			out := w.run(c.env...)
+			w.host.mu.Lock()
+			listed := 0
+			for _, r := range w.host.requests {
+				if r == "GET /repos/o/r/pulls" {
+					listed++
+				}
+			}
+			w.host.mu.Unlock()
+			if posts, _, _ := w.srv.counts(); posts != c.posts || listed != c.listed || strings.Contains(out, "MAX_BYTES") != (c.posts == 0) {
+				t.Errorf("serve was sent %d, %d pages read\n%.3000s", posts, listed, out)
+			}
+		})
+	}
+	// A head's statuses are held to it too, and judge nothing past it.
+	t.Run("statuses", func(t *testing.T) {
+		parallel(t)
+		w := newWatchSetup(t)
+		w.host.set(func() {
+			for range 250 {
+				w.host.statuses = append(w.host.statuses, watchStatus{sha: w.head, state: "success", context: "other/ci", text: strings.Repeat("x", 20<<10), creator: "someone", at: time.Now()})
+			}
+		})
+		out := w.run("MAX_BYTES=3000000")
+		if posts, _, _ := w.srv.counts(); posts != 0 || !strings.Contains(out, "are more than MAX_BYTES, 3000000 bytes, together") {
+			t.Errorf("serve was sent %d\n%.3000s", posts, out)
+		}
+	})
+	for _, bad := range []string{"0", "1x", "1234567890123456789"} {
+		w := newWatchSetup(t)
+		_, wait := w.start("github.sh", "MAX_BYTES="+bad)
+		if out, err := wait(); err == nil || !strings.Contains(out, "MAX_BYTES "+bad+": want a number of bytes") {
+			t.Errorf("%q: %v\n%s", bad, err, out)
+		}
+	}
+}
+
 // Bitbucket's full hashes are kept by pull request, short hash and when it
 // was last updated: a round that finds them the same asks for no branch,
 // and one updated, a commit of the same 12 digits pushed over, is asked

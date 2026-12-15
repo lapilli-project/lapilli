@@ -74,6 +74,13 @@
 #                       the PATH
 #   RENDER_PREPARE      a command run once before, such as
 #                       helm dependency build charts/alerts
+#   RENDER_ENV          names of more environment variables RENDER and
+#                       RENDER_PREPARE are given, space-separated, such as
+#                       DOCKER_CONFIG KUBECONFIG (or HELM_REGISTRY_CONFIG,
+#                       to share a registry login kept elsewhere than in
+#                       helm's config directory): what it names, the
+#                       commands can read. A name the recipe's or the CI's tokens are kept
+#                       in (GITHUB_TOKEN, ...) is refused
 #   RENDER_VALUES       the values files RENDER reads, in the order it reads
 #                       them, space-separated: a change is written into one
 #                       of them, and into nothing else; each must be under
@@ -97,8 +104,10 @@
 # RENDER and RENDER_PREPARE render what the repository holds, and they run
 # as the job does: they can read every file it can, the tokens' and git's
 # credentials among them, and what they print can end up in a pull request.
-# Nothing Lapilli sends is in them, and the tokens and git's settings are
-# taken out of their environment, which keeps no file from them. So give
+# Nothing Lapilli sends is in them, and their environment holds only PATH, a
+# HOME of its own, TMPDIR, the locale, proxy and CA settings, Helm's cache,
+# data and plugin directories and what RENDER_ENV names, none of the job's
+# tokens or credentials, which keeps no file from them. So give
 # them only commands that a repository's content can't make run a program
 # or read outside the repository, such as helm template, helm dependency
 # build and kubectl kustomize: never --enable-alpha-plugins,
@@ -127,6 +136,73 @@ set -eu
 # inert. What is said may hold what the repository does.
 inert() { tr -d '\000-\010\013-\037\177' | sed 's/##\([vV][sS][oO]\)\[/##\1(/g; s/##\[/##(/g'; }
 say() { printf '%s: %s\n' "${recipe:-lib.sh}" "$(printf '%s' "$*" | tr '\n\t' '  ' | inert)" >&2; }
+# >>> the render environment: the same in recipes/backtest/lib.sh,
+# recipes/changes/lib.sh and recipes/versions/git.sh, which a test holds equal.
+# What a command of the repository's is given of the job's environment:
+# these, and what RENDER_ENV names, but for what RENDER_NEVER names. Not
+# HELM_REGISTRY_CONFIG or HELM_REPOSITORY_CONFIG: a job may point one at a
+# file of every login it has, such as Docker's; helm's own, in its config
+# directory, are found without them.
+RENDER_KEEPS="PATH TMPDIR LANG LC_ALL LC_CTYPE TZ HTTP_PROXY HTTPS_PROXY NO_PROXY ALL_PROXY http_proxy https_proxy no_proxy all_proxy SSL_CERT_FILE SSL_CERT_DIR HELM_CACHE_HOME HELM_DATA_HOME HELM_PLUGINS HELM_CONFIG_HOME HELM_REPOSITORY_CACHE"
+# The names the recipes' and the CIs' tokens are kept in, GitHub Actions'
+# files a step writes to, and, on CodeBuild, the container's credentials,
+# which are the project's role: in each of the three recipes'
+# RENDER_NEVER.
+RENDER_TOKENS="LAPILLI_TOKEN_FILE GITHUB_TOKEN_FILE GITLAB_TOKEN_FILE BITBUCKET_TOKEN_FILE AZURE_DEVOPS_TOKEN_FILE GITEA_TOKEN_FILE BITBUCKET_DC_TOKEN_FILE GERRIT_TOKEN_FILE \
+  GIT_CONFIG_COUNT GIT_CONFIG_PARAMETERS GIT_CONFIG_GLOBAL GIT_CONFIG_SYSTEM GIT_ASKPASS SSH_ASKPASS SSH_AUTH_SOCK GIT_SSH GIT_SSH_COMMAND \
+  GITHUB_STEP_SUMMARY GITHUB_OUTPUT GITHUB_ENV GITHUB_PATH GITHUB_STATE \
+  LAPILLI_INPUT_TOKEN LAPILLI_ID_TOKEN LAPILLI_SERVE_TOKEN_FILE GITHUB_TOKEN GH_TOKEN GITEA_TOKEN ACTIONS_ID_TOKEN_REQUEST_TOKEN \
+  ACTIONS_ID_TOKEN_REQUEST_URL ACTIONS_RUNTIME_TOKEN CI_JOB_TOKEN CI_JOB_JWT CI_JOB_JWT_V1 CI_JOB_JWT_V2 \
+  CI_REGISTRY_PASSWORD CI_DEPLOY_PASSWORD CI_REPOSITORY_URL CI_DEPENDENCY_PROXY_PASSWORD CI_BUILD_TOKEN \
+  CIRCLE_OIDC_TOKEN CIRCLE_OIDC_TOKEN_V2 CIRCLE_OIDC_TOKEN_V3 BUILDKITE_AGENT_ACCESS_TOKEN \
+  BUILDKITE_AGENT_JOB_API_SOCKET BUILDKITE_AGENT_JOB_API_TOKEN BUILDKITE_S3_ACCESS_KEY_ID BUILDKITE_S3_SECRET_ACCESS_KEY \
+  TEAMCITY_BUILD_PROPERTIES_FILE \
+  SYSTEM_ACCESSTOKEN BITBUCKET_STEP_OIDC_TOKEN GH_ENTERPRISE_TOKEN INCIDENTS_TOKEN INCIDENTS_JOB_TOKEN INCIDENTS_FROM_FILE"
+[ -z "${CODEBUILD_BUILD_ID:-}" ] || RENDER_TOKENS="$RENDER_TOKENS AWS_CONTAINER_CREDENTIALS_RELATIVE_URI AWS_CONTAINER_CREDENTIALS_FULL_URI AWS_CONTAINER_AUTHORIZATION_TOKEN AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE"
+# render_names: RENDER_ENV holds names, which with_environment evaluates.
+# One RENDER_NEVER holds is said, and with RENDER_NEVER_REFUSED, refused, as
+# are git's GIT_CONFIG_KEY_n and GIT_CONFIG_VALUE_n, which carry a credential
+# helper as well as GIT_CONFIG_COUNT does.
+render_names() {
+  set -f
+  for v in ${RENDER_ENV:-}; do
+    case $v in
+      [0-9]* | *[!A-Za-z0-9_]*) say "RENDER_ENV: want the names of environment variables, space-separated"; exit 1 ;;
+    esac
+    case $v in
+      GIT_CONFIG_KEY_* | GIT_CONFIG_VALUE_*) RENDER_NEVER="${RENDER_NEVER:-} $v" ;;
+    esac
+    case " ${RENDER_NEVER:-} " in
+      *" $v "*)
+        say "RENDER_ENV: $v is never given to RENDER: it is for the recipe's or the CI's own tokens"
+        [ -z "${RENDER_NEVER_REFUSED:-}" ] || exit 1
+        ;;
+    esac
+  done
+  set +f
+}
+# with_environment COMMAND ASSIGNMENT...: sh -c COMMAND, with those of the
+# job's variables and the ASSIGNMENTs, which win. Called in a subshell.
+with_environment() {
+  command_line=$1
+  shift
+  set -f
+  for v in $RENDER_KEEPS ${RENDER_ENV:-}; do
+    case " ${RENDER_NEVER:-} " in
+      *" $v "*) continue ;;
+    esac
+    eval "[ -z \"\${$v+x}\" ] || set -- \"$v=\$$v\" \"\$@\""
+  done
+  # Helm's own directories, where the job put them by XDG's variables, so
+  # that what "helm repo add" and "helm registry login" kept is still found
+  # under another HOME. Helm's alone: XDG's directories hold other tools'
+  # credentials too.
+  [ -n "${HELM_CONFIG_HOME:-}" ] || [ -z "${XDG_CONFIG_HOME:-}" ] || set -- "$@" HELM_CONFIG_HOME="$XDG_CONFIG_HOME/helm"
+  [ -n "${HELM_CACHE_HOME:-}" ] || [ -z "${XDG_CACHE_HOME:-}" ] || set -- "$@" HELM_CACHE_HOME="$XDG_CACHE_HOME/helm"
+  [ -n "${HELM_DATA_HOME:-}" ] || [ -z "${XDG_DATA_HOME:-}" ] || set -- "$@" HELM_DATA_HOME="$XDG_DATA_HOME/helm"
+  env -i "$@" sh -c "$command_line"
+}
+# <<< the render environment
 # rendering ARG...: the lapilli command, what it says on stderr said as
 # the rest is: it may name what the repository holds.
 rendering() {
@@ -251,6 +327,9 @@ if [ "$envs" -gt 0 ]; then
     [ "$count" -gt 0 ] || { say "$files_var: want the files a change may be written to, for each RENDER (environment $i has none)"; exit 1; }
     i=$((i + 1))
   done
+  RENDER_NEVER=$RENDER_TOKENS
+  RENDER_NEVER_REFUSED=true
+  render_names
   command lapilli version >/dev/null 2>&1 || { say "RENDER needs lapilli on the PATH, to read and write values files"; exit 1; }
 fi
 
@@ -864,24 +943,13 @@ publish() {
 }
 
 # in_render COMMAND: runs a person's render command in the clone made for
-# it, without the recipe's tokens, a CI job's or git's credentials in its
-# environment, and with no git settings of the job's: what it fetches is
-# what the repository names.
+# it, with the render environment, a HOME of its own and no git settings of
+# the job's: no token or credential of the job's is in it, and what it
+# fetches is what the repository names.
 in_render() {
   mkdir -p "$tmp/render-home"
   (cd "$tmp/render" || exit 1
-    for v in $(env | sed -n 's/^\(GIT_CONFIG_[A-Z]*_[0-9][0-9]*\)=.*/\1/p'); do unset "$v"; done
-    unset GIT_CONFIG_COUNT GIT_CONFIG_PARAMETERS GIT_CONFIG GIT_ASKPASS SSH_ASKPASS SSH_AUTH_SOCK SSH_AGENT_PID GIT_SSH \
-      GIT_SSH_COMMAND XDG_CONFIG_HOME
-    GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0
-    export GIT_CONFIG_GLOBAL GIT_CONFIG_NOSYSTEM GIT_TERMINAL_PROMPT
-    env -u LAPILLI_TOKEN_FILE -u GITHUB_TOKEN_FILE -u GITLAB_TOKEN_FILE -u BITBUCKET_TOKEN_FILE \
-    -u AZURE_DEVOPS_TOKEN_FILE -u GITEA_TOKEN_FILE -u BITBUCKET_DC_TOKEN_FILE -u GERRIT_TOKEN_FILE -u GITHUB_TOKEN -u GH_TOKEN -u GH_ENTERPRISE_TOKEN -u GITEA_TOKEN \
-    -u GITHUB_STEP_SUMMARY -u GITHUB_OUTPUT -u GITHUB_ENV -u GITHUB_PATH -u GITHUB_STATE -u LAPILLI_ID_TOKEN \
-    -u ACTIONS_ID_TOKEN_REQUEST_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_URL -u ACTIONS_RUNTIME_TOKEN -u CI_JOB_TOKEN \
-    -u CI_JOB_JWT -u CI_JOB_JWT_V1 -u CI_JOB_JWT_V2 -u CI_REGISTRY_PASSWORD -u CI_DEPLOY_PASSWORD \
-    -u CI_REPOSITORY_URL -u CI_DEPENDENCY_PROXY_PASSWORD -u CI_BUILD_TOKEN -u SYSTEM_ACCESSTOKEN \
-    -u BITBUCKET_STEP_OIDC_TOKEN HOME="$tmp/render-home" REPO="$tmp/render" sh -c "$1")
+    with_environment "$1" HOME="$tmp/render-home" REPO="$tmp/render" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0)
 }
 
 # render_all DIR: what each environment renders now, into DIR/N.

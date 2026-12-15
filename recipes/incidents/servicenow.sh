@@ -29,6 +29,8 @@
 #                             label service is business_service, or cmdb_ci
 #                             where that is empty, unless this names service
 #   MAX_PAGES                 of 100 incidents, at most (default 1000)
+#   MAX_BYTES                 of the incidents of all pages, at most (default
+#                             268435456, 256 MiB)
 #
 # Times are read as ServiceNow keeps them, in UTC (the value, never the
 # display value, which is in the account's time zone). ServiceNow ignores a
@@ -120,7 +122,12 @@ fi
 
 max=${MAX_PAGES:-1000}
 case $max in
-  '' | *[!0-9]*) die "MAX_PAGES is a number of pages, not $max" ;;
+  '' | *[!0-9]* | 0* | ???????????????????*) die "MAX_PAGES is a number of pages, from 1, of at most 18 digits, not $max" ;;
+esac
+# The pages together are read whole by jq at the end.
+max_bytes=${MAX_BYTES:-268435456}
+case $max_bytes in
+  '' | *[!0-9]* | 0* | ???????????????????*) die "MAX_BYTES is a number of bytes, from 1, of at most 18 digits, not $max_bytes" ;;
 esac
 # SINCE checked before it reaches the query: as seconds since 1970.
 since=
@@ -266,6 +273,7 @@ while :; do
     was=$this
   fi
   jq -c '.result[]' "$got" >>"$all"
+  [ "$(wc -c <"$all")" -le "$max_bytes" ] || die "the incidents are more than $max_bytes bytes in all; stopping, writing nothing (set SINCE later, narrow SERVICENOW_QUERY, or raise MAX_BYTES)"
   rows=$((rows + n))
   # There is a next page when the Link header names one; with no such
   # header, while X-Total-Count says there are more, or else while a page is

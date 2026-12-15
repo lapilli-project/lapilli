@@ -117,9 +117,9 @@ No `yq` is needed to filter the rendering first. Kustomize is the same:
   ```
 
   `HOME` is kept from one commit to the next, so the repositories' indexes
-  Helm keeps there are fetched once a run; `HELM_REPOSITORY_CACHE` and
-  `HELM_REPOSITORY_CONFIG`, set, are passed through, for a cache made
-  beforehand. With a NetworkPolicy, the chart repositories must be reachable
+  Helm keeps there are fetched once a run; `HELM_REPOSITORY_CACHE`, set, is
+  passed through, and `HELM_REPOSITORY_CONFIG` or `HELM_REGISTRY_CONFIG` when
+  `RENDER_ENV` names it, for what was made beforehand. With a NetworkPolicy, the chart repositories must be reachable
   from where it runs.
 - **A commit that can't be rendered** (`RENDER_PREPARE` or `RENDER` fails,
   or `RENDER` writes nothing), or read (above), stops the recipe by

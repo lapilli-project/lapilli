@@ -8,6 +8,8 @@
 #   SINCE                   only incidents created on or after this: a date
 #                           such as 2026-10-01, or an RFC 3339 time
 #   MAX_PAGES               of 100 incidents, at most (default 1000)
+#   MAX_BYTES               read in all, at most (default 268435456,
+#                           256 MiB)
 #
 # It reads IncidentsService.QueryIncidentPreviews, which Grafana IRM's API
 # reference gives in place of QueryIncidents, deprecated there. A preview
@@ -138,11 +140,29 @@ held() {
 }
 max=${MAX_PAGES:-1000}
 case $max in
-  '' | *[!0-9]*)
-    printf '%s: MAX_PAGES is a number of pages, not %s\n' "grafana-irm.sh" "$max" >&2
+  '' | *[!0-9]* | 0* | ???????????????????*)
+    printf '%s: MAX_PAGES is a number of pages, from 1, of at most 18 digits, not %s\n' "grafana-irm.sh" "$max" >&2
     exit 1
     ;;
 esac
+# What is read is held by jq whole at the end, so it is held to MAX_BYTES
+# in all.
+max_bytes=${MAX_BYTES:-268435456}
+case $max_bytes in
+  '' | *[!0-9]* | 0* | ???????????????????*)
+    printf 'grafana-irm.sh: MAX_BYTES is a number of bytes, from 1, of at most 18 digits, not %s\n' "$max_bytes" >&2
+    exit 1
+    ;;
+esac
+# within_bytes FILE...: stops once FILEs are more than MAX_BYTES together.
+within_bytes() {
+  wb_all=0
+  for wb_file; do wb_all=$((wb_all + $(wc -c <"$wb_file"))); done
+  if [ "$wb_all" -gt "$max_bytes" ]; then
+    printf 'grafana-irm.sh: more than %s bytes read in all; stopping, writing nothing (read a shorter period, or raise MAX_BYTES)\n' "$max_bytes" >&2
+    exit 1
+  fi
+}
 next=
 pages=0
 # oldest is when the last incident read was created, in seconds, to check
@@ -178,6 +198,7 @@ while :; do
     ($since | epoch) as $s
     | (.incidentPreviews // [])[]
     | select($s == null or ((.createdTime | epoch) as $c | $c == null or $c >= $s))' >>"$all"
+  within_bytes "$all"
   if [ -n "$since" ]; then
     said=$(printf '%s' "$page" | jq -r --arg since "$since" --arg oldest "$oldest" "$epoch"'
       ($since | epoch) as $s

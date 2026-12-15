@@ -2,6 +2,7 @@ package rules
 
 import (
 	"math"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -421,5 +422,25 @@ func TestPhaseOfVmalert(t *testing.T) {
 	  "lastEvaluation":"2026-11-20T10:04:23.417Z","rules":[{"type":"alerting","name":"A","query":"up == 0"}]}]}}`))
 	if err != nil || len(rs) != 1 || rs[0].Phase != 23*time.Second+417*time.Millisecond || rs[0].Vmalert {
 		t.Errorf("Prometheus's: %+v %v", rs, err)
+	}
+}
+
+// Guard: classic conditions' refs are each looked up once, not among all
+// those before it: an export may hold thousands of conditions.
+func TestClassicAsksLinear(t *testing.T) {
+	const n = 1000
+	c := &Classic{}
+	for i := range n {
+		ref := strconv.Itoa(i)
+		c.Conds = append(c.Conds, ClassicCond{Value: "v" + ref, Present: "p" + ref})
+	}
+	steps := 0
+	askStep = func() { steps++ }
+	defer func() { askStep = nil }()
+	if got := (Step{Classic: c}).Uses(); len(got) != 2*n || got[0] != "p0" || got[1] != "v0" {
+		t.Errorf("%d refs, %q first", len(got), got[:2])
+	}
+	if steps != 2*n {
+		t.Errorf("%d refs took %d lookups", 2*n, steps)
 	}
 }

@@ -2,6 +2,38 @@
 
 ## [Unreleased]
 
+## [0.76.2] - 2026-12-15
+
+Pull request backtests on Gerrit and Bitbucket Data Center, on more CI
+runners, and with no CI job at all: a watch beside `lapilli serve`. Datadog's
+metric monitors replayed (`--datadog`). Alerts still firing past
+`--long-firing` shown, judged or not, and a link from a notification to its
+firing. A Grafana rule swept over the whole grid of its numbers and `for`s.
+The web UI, and its Korean, say less at once.
+
+A security release too, of what a review found: `--redact` left some names
+in, rules of some shapes took time or memory growing with the square or the
+cube of their size, the recipes that page an API had no bound on what they
+read in all, and a `RENDER` command was given the job's registry and cloud
+credentials. All are of low severity. Each fix has a test that failed before
+it.
+
+Before upgrading (no schema change: the ledger stays at 036):
+- **A render that needs a variable of the job's**, such as a private chart
+  registry's login, `DOCKER_CONFIG`, `KUBECONFIG`, `AWS_*`,
+  `GOOGLE_APPLICATION_CREDENTIALS`, `HELM_REGISTRY_CONFIG` or
+  `HELM_REPOSITORY_CONFIG`, now has to name it in `RENDER_ENV`, in the
+  backtest, changes and rules history recipes. `RENDER` and
+  `RENDER_PREPARE` are otherwise given only `PATH`, a `HOME` of their own,
+  `TMPDIR`, the locale, proxy and CA settings and Helm's own directories. A
+  name in `RENDER_ENV` that holds a recipe's or a CI's token, or git's or
+  ssh's credentials, is not given, and the job's log says so.
+- **A `--backtest-trust` entry with Buildkite's or CircleCI's issuer and no
+  `ci:`** that 0.76.1 accepted takes no token; serve logs a warning at start
+  naming what to write instead (under Changed).
+- **A recipe that pages an API stops at `MAX_BYTES`** (256 MiB in all) and
+  `MAX_PAGES`, and says so; raise them for a listing that large.
+
 ### Added
 
 - **Alerts still firing, judged or not**: an alert on for `--long-firing`
@@ -150,7 +182,6 @@
 - The backtest recipes' comment names the commit it is of, in its last line,
   so that a comment left from another head shows.
 
-
 ### Changed
 
 - lapilli.dev's front page says one thing a part, in a third of the words: the
@@ -167,38 +198,6 @@
   in plainer Korean ("A가 아니라 B" pairs, a comma after a connective
   ending, a plural 들, "~에 대해", "~대로의" and the like), and the site and
   the docs say 규칙 for a rule, as the screens do.
-
-### Fixed
-
-- On a phone, the link back in a deep page's breadcrumb was 18 px tall
-  beside the server's status, under the 24 px a target to press needs (WCAG
-  2.5.8); it is 24.
-- The backtest action's `incidents-from` step, cancelled just as it started its recipe, could leave that recipe running: it now stops it. Since 0.76.0.
-- A scenario whose `promtool` passed its memory cap as Go's garbage
-  collector needed memory could be reported as `promtool exited 2, saying
-  what it doesn't say of a test` rather than as more memory than it may
-  take: Go's runtime faults there without saying so (since 0.65.0; Linux).
-- A Grafana math rule's firing on NaN was counted as having gone well past
-  its bound, in what a rule's firings with no record were (0.76.0).
-- Of a PromQL condition with a value under `or` inside an `and`
-  (`(x > 1 or up) and z > 2`), firings the value held were counted as having
-  gone well past the bound beside it, in what a rule's firings with no record
-  were (0.70.0).
-- A pull request backtest in a Jenkins multibranch job that gave no target
-  compared Jenkins' merge with its first parent, which there is the pull
-  request's own head: the comment showed what the target branch had changed,
-  not the pull request (since 0.32.0, the first recipes). The recipes read
-  `CHANGE_ID` and `CHANGE_TARGET`, and compare from where the pull request
-  parted from its target. A job's own `TARGET` or `TARGET_BRANCH` still
-  wins.
-
-- The requests `--newrelic` sends to New Relic are counted, in the progress
-  lines and in the request counts by API (since 0.76.1; they were counted
-  nowhere), and its HTTP 429s are reported in a closing line of their own,
-  which names `--newrelic-requests`.
-
-### Changed
-
 - **A `--backtest-trust` entry with Buildkite's or CircleCI's issuer and no
   `ci:` that 0.76.1 accepted, and that isn't a whole `ci: buildkite` or
   `ci: circleci` entry, takes no token.** serve starts, and logs a warning
@@ -232,6 +231,134 @@
 - CI: the tests on Postgres run in four shards each (`test/shard.sh`), serve's
   in three of them, each one of every three in name order: half of serve's
   had come to 23 to 26 minutes, at go test's limit of 25.
+
+### Fixed
+
+- On a phone, the link back in a deep page's breadcrumb was 18 px tall
+  beside the server's status, under the 24 px a target to press needs (WCAG
+  2.5.8); it is 24.
+- The backtest action's `incidents-from` step, cancelled just as it started its recipe, could leave that recipe running: it now stops it. Since 0.76.0.
+- A scenario whose `promtool` passed its memory cap as Go's garbage
+  collector needed memory could be reported as `promtool exited 2, saying
+  what it doesn't say of a test` rather than as more memory than it may
+  take: Go's runtime faults there without saying so (since 0.65.0; Linux).
+- A Grafana math rule's firing on NaN was counted as having gone well past
+  its bound, in what a rule's firings with no record were (0.76.0).
+- Of a PromQL condition with a value under `or` inside an `and`
+  (`(x > 1 or up) and z > 2`), firings the value held were counted as having
+  gone well past the bound beside it, in what a rule's firings with no record
+  were (0.70.0).
+- A pull request backtest in a Jenkins multibranch job that gave no target
+  compared Jenkins' merge with its first parent, which there is the pull
+  request's own head: the comment showed what the target branch had changed,
+  not the pull request (since 0.32.0, the first recipes). The recipes read
+  `CHANGE_ID` and `CHANGE_TARGET`, and compare from where the pull request
+  parted from its target. A job's own `TARGET` or `TARGET_BRANCH` still
+  wins.
+- The requests `--newrelic` sends to New Relic are counted, in the progress
+  lines and in the request counts by API (since 0.76.1; they were counted
+  nowhere), and its HTTP 429s are reported in a closing line of their own,
+  which names `--newrelic-requests`.
+
+### Fixed (security)
+
+- **`--redact` left in the expressions of a rule with several bounds**
+  (affected: 0.70.0 through 0.76.1). What a rule's firings were with no
+  record names the bound they were compared with; where a rule has several,
+  it gave the expressions compared, with the metrics' and labels' names and
+  values in them. Such a bound is now `[redacted]`; a comparison and a
+  number alone is kept. A redacted report already shown outside is worth
+  reading again.
+- **The content check's time grew with the square of a malformed
+  expression** (affected: 0.70.0 through 0.76.1). One with thousands of
+  ranges after a `}` that no `{` opens took about a quarter of a second for
+  56 KB. It is read in one pass.
+- **`--redact` left New Relic facet expressions, with their literal values,
+  in the report** (affected: 0.76.1). A facet that was not a plain attribute
+  and had no `AS` (`cases(WHERE …)`, `if(…)`, `capture(…)`) named a label by
+  the expression as written, and `--redact` keeps labels' names. Such a
+  label is now `facet_1`, `facet_2`, by its place in `FACET`, so an
+  expression facet's label changes; an attribute's or a tag's doesn't. A redacted
+  `--json` report of such a condition already shown outside is worth reading
+  again.
+- **A file of New Relic conditions sharing a name took time growing with the
+  square of their number** (affected: 0.76.1; `--newrelic`). Telling them
+  apart looked through all of them for each one: a 16 MiB file of
+  conditions of one name took more than a minute before the replay began.
+- **The ServiceNow and status page recipes had no bound on the pages
+  together** (affected: 0.76.1). An instance or a status page answering
+  `MAX_PAGES` full pages of 16 MiB each had them all written to disk and
+  then read whole into memory. They now stop, writing nothing, past
+  `MAX_BYTES` in all (256 MiB).
+- **The changes recipe's `RENDER` was given the job's registry and cloud
+  credentials** (affected: 0.76.1). `RENDER` and `RENDER_PREPARE` had the
+  recipe's tokens and git's settings taken out of their environment and
+  kept the rest: `DOCKER_CONFIG`, `KUBECONFIG`,
+  `AWS_*`, `GOOGLE_APPLICATION_CREDENTIALS` and whatever else the job held.
+  Their environment now holds only `PATH`, a `HOME` of its own, `TMPDIR`,
+  the locale, proxy and CA settings and Helm's own directories (what
+  `helm repo add` and `helm registry login` kept there). If a render needs another variable, such as a private
+  chart registry's login, name it in `RENDER_ENV`, which refuses the names
+  the recipe's and the CI's tokens are kept in and git's and ssh's own
+  credentials (`GIT_CONFIG_*`, `GIT_ASKPASS`, `SSH_ASKPASS`, `SSH_AUTH_SOCK`,
+  `GIT_SSH`, `GIT_SSH_COMMAND`). They reached only a render
+  that runs code the repository holds (a script, a plugin), so this is defence
+  in depth, not a boundary: what runs as the job's user can still read a
+  parent process's environment.
+- **A Grafana math rule comparing many values took memory growing with the
+  cube of their number** (affected: 0.70.0 through 0.76.1; `lapilli verdict`
+  and `lapilli serve`, saying what firings with no record were). Each number was set
+  further in a copy of the whole expression: one at the 8,192-byte bound of
+  a math expression, comparing 1,365 values, made about 10 GB of garbage for
+  one such rule. They are set in one pass, at about 4 MB.
+- **A Grafana classic-conditions step with many conditions took time growing
+  with the square of their number** (affected: 0.26.0 through 0.76.1). Each
+  query a condition reads was looked for among all found before it.
+- **The other recipes that page an API had no bound on the pages together**
+  (affected: 0.15.0 through 0.76.1, each recipe from its first release).
+  The PagerDuty, Jira, incident.io, FireHydrant, Rootly, Grafana IRM and
+  Compass incident recipes, the four response recipes, the CloudWatch (from
+  0.19.0; the AWS CLI held every page in memory), Azure Monitor, Google
+  Cloud, OCI, Datadog and New Relic firing recipes, and the tracker
+  recipes' reading of Lapilli's tasks (from 0.22.0) wrote every page to disk
+  and then read it whole into memory, as many as `MAX_PAGES` pages of them
+  (CloudWatch's, as many as there were).
+  They now stop, writing nothing, past `MAX_BYTES` in all (256 MiB; a
+  tracker recipe's, in each listing of tasks). A `MAX_PAGES` too large for
+  the shell to compare was taken as no page cap: each recipe that reads it
+  now takes a number from 1, of at most 18 digits, and refuses the rest, and
+  `MAX_BYTES` likewise. The CloudWatch recipe, which had no `MAX_PAGES`,
+  stops past one too (default 1000 pages of 100 records, for each of its two
+  listings).
+  The backtest recipes' reading of a pull request's comments on GitHub,
+  GitLab and Bitbucket, as many as 50 pages of them, stops past `MAX_BYTES`
+  too, and so do the Bitbucket Data Center backtest recipe's reading of a
+  pull request's activities and the pull request watch's reading of a
+  repository's list and of a head's statuses (the last two are in no
+  release yet).
+- **A PromQL rule with many narrow ranges took time and memory growing with
+  the cube of their number** (affected: 0.70.0 through 0.76.1; `lapilli
+  verdict` and `lapilli serve`, saying what firings with no record were). The
+  expression was read again for every pair of its bounds: 400 ranges, 9 KB,
+  took more than a minute and a half and made about 100 GB of garbage. It is
+  read once, at about 2 MB.
+- **The backtest recipe's and the rules history's `RENDER` were given the
+  job's registry and cloud credentials** (affected: the backtest recipe
+  0.32.0 through 0.76.1, `recipes/versions/git.sh` 0.21.0 through 0.76.1).
+  `RENDER` and `RENDER_PREPARE`, which run what the pull request or the
+  repository holds, had the variables CIs keep tokens in (the history's:
+  `TOKEN_FILE`) taken out of their environment and kept the rest: `DOCKER_CONFIG`, `KUBECONFIG`, `AWS_*`,
+  `GOOGLE_APPLICATION_CREDENTIALS` and whatever else the job held. They are
+  now given only `PATH`, a `HOME` of their own, `TMPDIR`, the locale, proxy
+  and CA settings and Helm's own directories (what `helm repo add` and
+  `helm registry login` kept there), as the changes recipe's are. **A render that needs another variable now has to
+  name it in `RENDER_ENV`**, such as a private chart registry's login; the
+  recipe's and the CI's tokens, and git's and ssh's credentials, are not
+  given even so. The chart's rules
+  history sets no other variable for its render, so it needs none. They
+  reached only a render that runs code (a script, a plugin), so this is
+  defence in depth, not a boundary: what runs as the job's user can still
+  read a parent process's environment.
 
 ## [0.76.1] - 2026-12-14
 
