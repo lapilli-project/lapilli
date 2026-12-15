@@ -377,11 +377,16 @@ while [ "$i" -lt "$entries" ]; do
   queues=$(field "$i" QUEUES)
   [ -z "$queues" ] || queues_ok "$queues" ||
     die "WATCH_CONFIG: repository $((i + 1)): QUEUES: want 1 to 10 branch names (letters, digits and . _ / -), each among BRANCHES when that is set"
+  # A group's head gets its status from one run, and the queue merges on the
+  # first success: a backtest that failed without failing the job would
+  # merge the group unjudged.
+  [ -z "$queues" ] || [ "$(field "$i" FAIL_ON_ERROR)" != false ] ||
+    die "WATCH_CONFIG: repository $((i + 1)): QUEUES together with FAIL_ON_ERROR false: a merge group whose backtest failed would be given success, and the queue merges on it; take one of the two out"
   # What a kept work directory holds here may be another repository's, the
   # configuration's order or addresses having changed: then it is removed.
   identity="$(clone_url "$i") $(cat "$e/id") $(cat "$e/key")"
   if [ "$identity" != "$(cat "$e/identity" 2>/dev/null)" ]; then
-    rm -rf "$e/state" "$e/repo.git" "$e"/page* "$e/size" "$e/heads" "$e/last" "$e/fetching" "$e/repacking" "$e/list" "$e/complete" "$e/counts" "$e/qlist" "$e/qbases" "$e/qok" "$e"/qtimeout.* "$e/qtwo"
+    rm -rf "$e/state" "$e/repo.git" "$e"/page* "$e/size" "$e/heads" "$e/last" "$e/fetching" "$e/repacking" "$e/list" "$e/complete" "$e/counts" "$e/qlist" "$e/qbases" "$e/qok" "$e"/qtimeout.* "$e/qtwo" "$e/qsame"
     mkdir -p "$e/state"
     printf '%s\n' "$identity" >"$e/identity"
   fi
@@ -663,7 +668,7 @@ list() {
 
 # queue_round I: where the host has a merge queue and the repository's
 # QUEUES names a branch (step 4), each branch's groups asked of the host
-# (list_queue) and put in $e/list after the pull requests, as qN, N the pull
+# (list_queue) and put in $e/list before the pull requests, as qN, N the pull
 # request the group is of: the same line, the head the group's, the branch
 # its queue's, the source the group's ref. Their bases are in $e/qbases. A
 # list that failed keeps the last groups (and $e/qok, which says the groups
@@ -671,6 +676,7 @@ list() {
 # the repository's round.
 queue_round() {
   e=$work/e$1
+  rid=$(cat "$e/id")
   if command -v list_queue >/dev/null 2>&1 && [ -n "$(tr -d ' \t\n' <"$e/queues" 2>/dev/null)" ]; then
     : >"$work/qitems"
     : >"$work/qbases"
@@ -694,7 +700,25 @@ queue_round() {
         failed=1
         ;;
     esac
-    [ ! -f "$e/qlist" ] || cat "$e/qlist" >>"$e/list"
+    if [ -f "$e/qlist" ]; then
+      # Groups first: fill starts the first runnable line, and a group is
+      # removed from its queue after its timeout while pull requests,
+      # PARALLEL of them a round, would keep every group from starting. A
+      # pull request whose head is a listed group's head is left out (and
+      # counted, by number): its run would share the group's status name
+      # and be taken for the group's, against a wider base. The group is
+      # never the one left out: that would let a pusher stall the queue.
+      awk -F '\t' 'NR == FNR { g[$2] = 1; next } $1 ~ /^q[0-9]/ || !($2 in g)' "$e/qlist" "$e/list" >"$e/list.rest"
+      same=$(awk -F '\t' 'NR == FNR { g[$2] = 1; next } $1 !~ /^q[0-9]/ && ($2 in g) { printf "%s ", $1 }' "$e/qlist" "$e/list")
+      same=${same% }
+      cat "$e/qlist" "$e/list.rest" >"$e/list.new"
+      mv -f "$e/list.new" "$e/list"
+      rm -f "$e/list.rest"
+      if [ "$same" != "$(cat "$e/qsame" 2>/dev/null)" ]; then
+        printf '%s\n' "$same" >"$e/qsame"
+        [ -z "$same" ] || say "repository $rid: pull requests $same have a merge group's head as theirs: not backtested as pull requests, the group's run is the one"
+      fi
+    fi
   fi
   return 0
 }

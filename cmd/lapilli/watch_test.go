@@ -92,6 +92,8 @@ type watchHost struct {
 	gqlCode  int
 	gqls     []string
 	refsBody map[string]string
+	// refsLink is the Link header of the refs' answer, when set.
+	refsLink string
 }
 
 func newWatchHost(t *testing.T) *watchHost {
@@ -198,6 +200,9 @@ func (h *watchHost) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			body = "[]"
 		}
 		w.Header().Set("Content-Type", "application/json")
+		if h.refsLink != "" {
+			w.Header().Set("Link", h.refsLink)
+		}
 		io.WriteString(w, body)
 	case r.Method == http.MethodPost && len(parts) == 2 && parts[0] == "statuses":
 		var in map[string]string
