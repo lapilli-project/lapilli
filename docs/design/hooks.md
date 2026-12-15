@@ -2488,8 +2488,10 @@ and of the first review's fixes, changed these:
   pushes to `PARALLEL` (3 at most) or more pull requests each round kept
   every group from starting before the queue's timeout, and a group
   waiting behind runs on serve's shared budget failed after `SERVE_WAIT`
-  and was dequeued. The groups are first in the list `fill` reads. (Across
-  repositories the order is still `fill`'s turn, a repository at a time.)
+  and was dequeued. The groups are first in the list `fill` reads, and
+  `fill` looks for a runnable group in every repository, in turn order,
+  before it takes anything else: one repository's pull requests can't hold
+  another's group.
 - **The Ingress size the docs advised re-opened the first review's size
   finding.** 4 MiB isn't what a host may send: a GitLab merge request
   description of about 1 MiB of line breaks is 2 bytes each in JSON, three

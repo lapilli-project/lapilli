@@ -170,3 +170,32 @@ func TestWatchMergeGroupRefsWithAnotherPageAreAFailedAsk(t *testing.T) {
 		t.Errorf("rel=prev: %v\n%s", w.lastStatuses(), out)
 	}
 }
+
+// Groups go first across repositories: repository A (an entry of its own)
+// has more pull requests needing a run than PARALLEL and is first in turn,
+// repository B has a group; B's group is the first run started, counted by
+// starts, not time.
+func TestWatchMergeGroupsStartBeforeAnotherRepositorysPullRequests(t *testing.T) {
+	parallel(t)
+	g := newGroupWatch(t)
+	w := g.watchSetup
+	w.config(`{"repositories":[{"repository":"o/r","id":1234,"PATHS":"alerts","SINCE":"14d","KEY":"a"},{"repository":"o/r","id":1234,"PATHS":"alerts","SINCE":"14d","KEY":"b","QUEUES":"main"}]}`)
+	var pulls []watchPull
+	refs := []string{"main"}
+	for n := 8; n <= 10; n++ {
+		pulls = append(pulls, watchPull{number: n, head: g.main, base: "main", headRepo: watchRepoID, baseID: watchRepoID})
+		refs = append(refs, "main:refs/pull/"+strconv.Itoa(n)+"/head")
+	}
+	w.git.publish(w.repo, "o/r.git", refs...)
+	w.host.set(func() { w.host.pulls = pulls })
+	out := w.run("PARALLEL=1")
+	var starts []string
+	for _, l := range strings.Split(out, "\n") {
+		if strings.Contains(l, ": backtesting") {
+			starts = append(starts, l)
+		}
+	}
+	if len(starts) < 1 || !strings.Contains(starts[0], "merge group q7") {
+		t.Errorf("the first run started: %v\n%s", starts, out)
+	}
+}

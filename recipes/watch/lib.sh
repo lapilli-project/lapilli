@@ -1275,20 +1275,27 @@ fill() {
     for r in $running; do n=$((n + 1)); done
     [ "$n" -lt "$parallel" ] || return 0
     pick=
-    k=0
-    while [ "$k" -lt "$entries" ]; do
-      j=$(((turn + k) % entries))
-      k=$((k + 1))
-      e=$work/e$j
-      [ -f "$e/list" ] || continue
-      while IFS="$tab" read -r number head base default draft fork src; do
-        wanted || continue
-        get_state "$(state_file "$e" "$number" "$head" "$base")"
-        [ "$kind" = run ] || continue
-        running_has "$j" "$number" "$head" "$base" && continue
-        pick="$j $number $head $base $default $src"
-        break
-      done <"$e/list"
+    # A merge group (qN) of any repository first, in turn order, and only
+    # then anything runnable: a queue removes a group that waits past its
+    # timeout, and runs of one repository's pull requests would hold it.
+    for pass in groups all; do
+      k=0
+      while [ "$k" -lt "$entries" ]; do
+        j=$(((turn + k) % entries))
+        k=$((k + 1))
+        e=$work/e$j
+        [ -f "$e/list" ] || continue
+        while IFS="$tab" read -r number head base default draft fork src; do
+          case $pass:$number in groups:q[0-9]* | all:*) ;; *) continue ;; esac
+          wanted || continue
+          get_state "$(state_file "$e" "$number" "$head" "$base")"
+          [ "$kind" = run ] || continue
+          running_has "$j" "$number" "$head" "$base" && continue
+          pick="$j $number $head $base $default $src"
+          break
+        done <"$e/list"
+        [ -z "$pick" ] || break
+      done
       [ -z "$pick" ] || break
     done
     [ -n "$pick" ] || return 0
