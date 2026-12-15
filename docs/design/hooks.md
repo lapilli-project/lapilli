@@ -2278,7 +2278,8 @@ lanes that built them:
 - `QUEUES` is a string of 1 to 10 branch names (each as a pull request's
   branch is named, 200 characters at most, never `..`, `//` or a leading `-`
   or `/`), among `BRANCHES` when that is set; anything else is refused when
-  the watch starts, with its own line. `merge_queues: read` is asked for the
+  the watch starts, with its own line (checked in `lib.sh`, beside
+  `entry_check`, which `internal/hooks`' test runs as it stands). `merge_queues: read` is asked for the
   one token of every repository when any entry has `QUEUES`, as the token
   is one.
 - `request` in `lib.sh` gained a body and a size (`req_body`, `req_max`): the

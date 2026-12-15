@@ -71,29 +71,6 @@ token_expires=0
 entry_check() {
   case $name in */*/* | *[!A-Za-z0-9._/-]* | /* | */) return 1 ;; */*) ;; *) return 1 ;; esac
   case $rid in *[!0-9]* | '') return 1 ;; esac
-  queues=$(field "$1" QUEUES)
-  [ -z "$queues" ] || queues_ok "$queues" || {
-    say "WATCH_CONFIG: repository $(($1 + 1)): QUEUES: want 1 to 10 branch names (letters, digits and . _ / -), each among BRANCHES when that is set"
-    return 1
-  }
-}
-# queues_ok WORDS: 1 to 10 branch names, each a name git and a status's name
-# can hold, and among BRANCHES when that is set.
-queues_ok() {
-  n=0
-  set -f
-  for b in $1; do
-    n=$((n + 1))
-    case $b in -* | /* | */ | *//* | *..* | *[!A-Za-z0-9._/-]*) set +f; return 1 ;; esac
-    [ "${#b}" -le 200 ] || { set +f; return 1; }
-    if [ -n "$branches" ]; then
-      found=
-      for x in $branches; do [ "$x" != "$b" ] || found=1; done
-      [ -n "$found" ] || { set +f; return 1; }
-    fi
-  done
-  set +f
-  [ "$n" -ge 1 ] && [ "$n" -le 10 ]
 }
 clone_url() { printf '%s/%s.git' "$git_base" "$(cat "$work/e$1/name")"; }
 

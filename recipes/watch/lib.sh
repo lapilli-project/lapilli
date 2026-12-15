@@ -343,6 +343,25 @@ entries=$(jq '.repositories | length' "$config")
 # it has none.
 field() { jq -r --argjson i "$1" --arg k "$2" '.repositories[$i] | if has($k) then .[$k] | tostring else empty end' "$config"; }
 
+# queues_ok WORDS: 1 to 10 branch names, each a name git and a status's name
+# can hold, and among BRANCHES when that is set.
+queues_ok() {
+  n=0
+  set -f
+  for b in $1; do
+    n=$((n + 1))
+    case $b in -* | /* | */ | *//* | *..* | *[!A-Za-z0-9._/-]*) set +f; return 1 ;; esac
+    [ "${#b}" -le 200 ] || { set +f; return 1; }
+    if [ -n "$branches" ]; then
+      found=
+      for x in $branches; do [ "$x" != "$b" ] || found=1; done
+      [ -n "$found" ] || { set +f; return 1; }
+    fi
+  done
+  set +f
+  [ "$n" -ge 1 ] && [ "$n" -le 10 ]
+}
+
 i=0
 while [ "$i" -lt "$entries" ]; do
   e=$work/e$i
@@ -355,6 +374,9 @@ while [ "$i" -lt "$entries" ]; do
   case ${key:-default} in *[!A-Za-z0-9._-]*) die "WATCH_CONFIG: repository $((i + 1)): KEY: want letters, digits, dots, dashes and underscores" ;; esac
   printf '%s\n' "${key:-default}" >"$e/key"
   entry_check "$i" || die "WATCH_CONFIG: repository $((i + 1)): repository or id isn't written as $recipe's host writes one (recipes/watch/README.md)"
+  queues=$(field "$i" QUEUES)
+  [ -z "$queues" ] || queues_ok "$queues" ||
+    die "WATCH_CONFIG: repository $((i + 1)): QUEUES: want 1 to 10 branch names (letters, digits and . _ / -), each among BRANCHES when that is set"
   # What a kept work directory holds here may be another repository's, the
   # configuration's order or addresses having changed: then it is removed.
   identity="$(clone_url "$i") $(cat "$e/id") $(cat "$e/key")"
