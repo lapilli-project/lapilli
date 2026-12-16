@@ -1870,7 +1870,10 @@ func TestWatchWakeListsTheRepositoryNamed(t *testing.T) {
 func TestWatchWakeAnswerIsNotTrusted(t *testing.T) {
 	parallel(t)
 	pwned := filepath.Join(t.TempDir(), "pwned")
-	body := "999\n" + strings.Repeat("1", 65) + "\n1234\r\n1234 \n$(touch " + pwned + ")\n`touch " + pwned + "`\n*\n\n 1234\n-e 1234\n1234"
+	// The id not watched is longer than any port, temporary name or time in
+	// a command or the log, so that finding it there means it was taken.
+	unwatched := "98765432109876543210"
+	body := unwatched + "\n" + strings.Repeat("1", 65) + "\n1234\r\n1234 \n$(touch " + pwned + ")\n`touch " + pwned + "`\n*\n\n 1234\n-e 1234\n1234"
 	k := newWakeWatch(t, `{"repositories":[{"repository":"o/r","id":1234,"PATHS":"alerts"}]}`, wakeStep{body: body, at: 11}, wakeStep{body: "12\n", at: 30})
 	env, curls := shim(t, k.env, "curl")
 	k.env = env
@@ -1882,7 +1885,7 @@ func TestWatchWakeAnswerIsNotTrusted(t *testing.T) {
 		t.Errorf("a line of the answer ran")
 	}
 	argv, envs := curls()
-	for _, bad := range []string{"touch", "$(", "`", "999", "1234\r", strings.Repeat("1", 65)} {
+	for _, bad := range []string{"touch", "$(", "`", unwatched, "1234\r", strings.Repeat("1", 65)} {
 		for name, text := range map[string]string{"the log": out, "a command": argv} {
 			if strings.Contains(text, bad) {
 				t.Errorf("%q is in %s:\n%s", bad, name, text)
