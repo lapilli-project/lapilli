@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [0.76.5] - 2026-12-16
+
+The watch's merge queue, run against a queue of its own on GitHub: it
+reads the queue's check response timeout in seconds, as GitHub answers it,
+and of two refs at a group's head it takes GitHub's own.
+
+Nothing to do before upgrading: no schema change (the ledger stays at 036),
+and no flag, chart value or API changes.
+
 ### Fixed
 
 - The watch's merge queue (`QUEUES`) reads the queue's check response timeout in seconds, as GitHub answers it, not in the minutes GitHub's reference gives: the log line that says a queue waits less for a check than `POLL` and `SERVE_WAIT` together came only for a queue waiting less than a few seconds. Since 0.76.3.
