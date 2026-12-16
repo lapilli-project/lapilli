@@ -35,7 +35,7 @@ type queueEntry struct {
 }
 
 // gqlAnswer is the stand-in's answer for a repository of id with a queue
-// whose check response timeout is timeout minutes.
+// whose check response timeout is timeout seconds, as GitHub answers it.
 func gqlAnswer(id any, def string, timeout int, entries ...queueEntry) string {
 	nodes := []any{}
 	for _, e := range entries {
@@ -86,7 +86,7 @@ func newGroupWatch(t *testing.T) *groupWatch {
 	w.config(`{"repositories":[{"repository":"o/r","id":1234,"PATHS":"alerts","SINCE":"14d","QUEUES":"main"}]}`)
 	w.git.publish(w.repo, "o/r.git", "main", "pr:"+g.ref)
 	w.host.set(func() { w.host.pulls = nil })
-	g.setQueue(gqlAnswer(1234, "main", 120, queueEntry{"AWAITING_CHECKS", g.main, 7, g.head}), refsAnswer([2]string{g.ref, g.head}))
+	g.setQueue(gqlAnswer(1234, "main", 7200, queueEntry{"AWAITING_CHECKS", g.main, 7, g.head}), refsAnswer([2]string{g.ref, g.head}))
 	return g
 }
 
@@ -244,7 +244,7 @@ func TestWatchMergeGroupWithoutQueuesAndFork(t *testing.T) {
 	docs := w.repo.git("rev-parse", "HEAD")
 	ref := queueRef("main", "7", docs)
 	w.git.publish(w.repo, "o/r.git", "docs:"+ref)
-	g.setQueue(gqlAnswer(1234, "main", 120, queueEntry{"AWAITING_CHECKS", g.main, 7, docs}), refsAnswer([2]string{ref, docs}))
+	g.setQueue(gqlAnswer(1234, "main", 7200, queueEntry{"AWAITING_CHECKS", g.main, 7, docs}), refsAnswer([2]string{ref, docs}))
 	out = w.run("ONLY_RULES=true")
 	if got := w.lastStatuses(); len(got) != 2 || got[0].sha != docs {
 		t.Errorf("ONLY_RULES left a group out: %v\n%s", got, out)
@@ -266,7 +266,7 @@ func TestWatchMergeGroupRefused(t *testing.T) {
 	w.repo.git("commit", "--quiet", "-am", "main moved")
 	moved := w.repo.git("rev-parse", "HEAD")
 	w.git.publish(w.repo, "o/r.git", "main")
-	g.setQueue(gqlAnswer(1234, "main", 120, queueEntry{"AWAITING_CHECKS", moved, 7, g.head}), refsAnswer([2]string{g.ref, g.head}))
+	g.setQueue(gqlAnswer(1234, "main", 7200, queueEntry{"AWAITING_CHECKS", moved, 7, g.head}), refsAnswer([2]string{g.ref, g.head}))
 	out := w.run()
 	got := w.lastStatuses()
 	if len(got) == 0 || got[len(got)-1].state != "failure" || got[len(got)-1].sha != g.head || !strings.Contains(got[len(got)-1].text, "isn't an ancestor") {
@@ -282,29 +282,29 @@ func TestWatchMergeGroupRefused(t *testing.T) {
 		says string
 	}{
 		{"two refs of one N at its head", func(g *groupWatch) string {
-			return gqlAnswer(1234, "main", 120, queueEntry{"AWAITING_CHECKS", g.main, 7, g.head})
+			return gqlAnswer(1234, "main", 7200, queueEntry{"AWAITING_CHECKS", g.main, 7, g.head})
 		},
 			func(g *groupWatch) string { return refsAnswer([2]string{g.ref, g.head}, [2]string{otherRef, g.head}) },
-			"two refs of the merge queue of main are at the head GitHub's entry names for one pull request (7 )"},
+			"two refs of the merge queue of main are at the head GitHub's entry names for one pull request, neither named for its base (7 )"},
 		{"a ref with no entry waiting for checks", func(g *groupWatch) string {
-			return gqlAnswer(1234, "main", 120, queueEntry{"QUEUED", g.main, 7, g.head})
+			return gqlAnswer(1234, "main", 7200, queueEntry{"QUEUED", g.main, 7, g.head})
 		},
 			func(g *groupWatch) string { return refsAnswer([2]string{g.ref, g.head}) }, ""},
 		{"an entry with no ref", func(g *groupWatch) string {
-			return gqlAnswer(1234, "main", 120, queueEntry{"AWAITING_CHECKS", g.main, 7, g.head})
+			return gqlAnswer(1234, "main", 7200, queueEntry{"AWAITING_CHECKS", g.main, 7, g.head})
 		},
 			func(g *groupWatch) string { return refsAnswer() }, ""},
 		{"a ref of another N", func(g *groupWatch) string {
-			return gqlAnswer(1234, "main", 120, queueEntry{"AWAITING_CHECKS", g.main, 8, g.head})
+			return gqlAnswer(1234, "main", 7200, queueEntry{"AWAITING_CHECKS", g.main, 8, g.head})
 		},
 			func(g *groupWatch) string { return refsAnswer([2]string{g.ref, g.head}) }, ""},
 		{"two entries of one N", func(g *groupWatch) string {
-			return gqlAnswer(1234, "main", 120, queueEntry{"AWAITING_CHECKS", g.main, 7, g.head}, queueEntry{"AWAITING_CHECKS", g.main, 7, g.head})
+			return gqlAnswer(1234, "main", 7200, queueEntry{"AWAITING_CHECKS", g.main, 7, g.head}, queueEntry{"AWAITING_CHECKS", g.main, 7, g.head})
 		}, func(g *groupWatch) string { return refsAnswer([2]string{g.ref, g.head}) }, ""},
 		// A ref somewhere else than the entry's head: pushed by someone, or
 		// moved between the two answers.
 		{"a ref not at the entry's head", func(g *groupWatch) string {
-			return gqlAnswer(1234, "main", 120, queueEntry{"AWAITING_CHECKS", g.main, 7, other})
+			return gqlAnswer(1234, "main", 7200, queueEntry{"AWAITING_CHECKS", g.main, 7, other})
 		}, func(g *groupWatch) string { return refsAnswer([2]string{g.ref, g.head}) },
 			"no ref of the merge queue of main is at the head GitHub's entry names (7 ): not run"},
 	} {
@@ -337,13 +337,45 @@ func TestWatchMergeGroupLeftRef(t *testing.T) {
 			if first {
 				refs[0], refs[1] = refs[1], refs[0]
 			}
-			g.setQueue(gqlAnswer(1234, "main", 120, queueEntry{"AWAITING_CHECKS", g.main, 7, g.head}), refsAnswer(refs...))
+			g.setQueue(gqlAnswer(1234, "main", 7200, queueEntry{"AWAITING_CHECKS", g.main, 7, g.head}), refsAnswer(refs...))
 			out := g.run()
 			if got := g.lastStatuses(); len(got) != 2 || got[1].state != "success" || got[1].sha != g.head {
 				t.Errorf("statuses %v\n%s", got, out)
 			}
 			if strings.Contains(out, "two refs") || strings.Contains(out, "no ref of the merge queue") {
 				t.Errorf("the log: %s", out)
+			}
+		})
+	}
+}
+
+// Anyone who may push can make a branch under gh-readonly-queue/, at the
+// entry's head too; GitHub's own ref is named for the entry's base and can't
+// be moved while queued. Of two at the head, GitHub's is the group's ref,
+// whichever the list has first; of two with neither so named, none runs.
+func TestWatchMergeGroupNamedRef(t *testing.T) {
+	parallel(t)
+	made := queueRef("main", "7", strings.Repeat("e", 40))
+	for _, first := range []bool{true, false} {
+		t.Run(fmt.Sprintf("made first %v", first), func(t *testing.T) {
+			parallel(t)
+			g := newGroupWatch(t)
+			w := g.watchSetup
+			github := queueRef("main", "7", g.main)
+			w.git.publish(w.repo, "o/r.git", "pr:"+github)
+			refs := [][2]string{{github, g.head}, {made, g.head}}
+			if first {
+				refs[0], refs[1] = refs[1], refs[0]
+			}
+			g.setQueue(gqlAnswer(1234, "main", 7200, queueEntry{"AWAITING_CHECKS", g.main, 7, g.head}), refsAnswer(refs...))
+			envLog, _ := recording(t, w)
+			out := w.run()
+			if got := w.lastStatuses(); len(got) != 2 || got[1].state != "success" || got[1].sha != g.head {
+				t.Errorf("statuses %v\n%s", got, out)
+			}
+			given, _ := os.ReadFile(envLog)
+			if !strings.Contains(string(given), "GITHUB_REF="+github+"\n") || strings.Contains(out, "two refs") {
+				t.Errorf("the ref run: %s\n%s", given, out)
 			}
 		})
 	}
@@ -359,7 +391,7 @@ func TestWatchMergeGroupAnswersAreNotTrusted(t *testing.T) {
 	prefix := "refs/heads/gh-readonly-queue/main/"
 	sha := strings.Repeat("d", 40)
 	good := func(g *groupWatch, entries ...queueEntry) string {
-		return gqlAnswer(1234, "main", 120, append([]queueEntry{{"AWAITING_CHECKS", g.main, 7, g.head}}, entries...)...)
+		return gqlAnswer(1234, "main", 7200, append([]queueEntry{{"AWAITING_CHECKS", g.main, 7, g.head}}, entries...)...)
 	}
 	goodRef := func(g *groupWatch, more ...string) string {
 		return "[" + strings.Join(append([]string{rawRef(g.ref, "commit", g.head)}, more...), ",") + "]"
@@ -422,7 +454,7 @@ func TestWatchMergeGroupAnswersAreNotTrusted(t *testing.T) {
 		{"errors", `{"errors":[{"message":"boom"}],"data":null}`, "answered an error", false},
 		{"no data", `{"data":null}`, "answered an error, or a shape", false},
 		{"not JSON", `<html>`, "isn't as its reference has it", false},
-		{"no default branch", strings.Replace(gqlAnswer(1234, "main", 120), `"defaultBranchRef":{"name":"main"}`, `"defaultBranchRef":null`, 1), "gave no default branch", false},
+		{"no default branch", strings.Replace(gqlAnswer(1234, "main", 7200), `"defaultBranchRef":{"name":"main"}`, `"defaultBranchRef":null`, 1), "gave no default branch", false},
 		{"entries that aren't a list", `{"data":{"repository":{"databaseId":1234,"defaultBranchRef":{"name":"main"},"mergeQueue":{"entries":{"nodes":{"x":1}}}}}}`, "answered an error, or a shape", false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -485,16 +517,16 @@ func TestWatchMergeGroupSupersedes(t *testing.T) {
 		after func(g *groupWatch, head2, ref2 string)
 	}{
 		{"made again", true, "cancelled, as its head or its base moved", func(g *groupWatch, head2, ref2 string) {
-			g.setQueue(gqlAnswer(1234, "main", 120, queueEntry{"AWAITING_CHECKS", g.main, 7, head2}), refsAnswer([2]string{ref2, head2}))
+			g.setQueue(gqlAnswer(1234, "main", 7200, queueEntry{"AWAITING_CHECKS", g.main, 7, head2}), refsAnswer([2]string{ref2, head2}))
 		}},
 		{"made again, the old ref left", true, "cancelled, as its head or its base moved", func(g *groupWatch, head2, ref2 string) {
-			g.setQueue(gqlAnswer(1234, "main", 120, queueEntry{"AWAITING_CHECKS", g.main, 7, head2}), refsAnswer([2]string{ref2, head2}, [2]string{g.ref, g.head}))
+			g.setQueue(gqlAnswer(1234, "main", 7200, queueEntry{"AWAITING_CHECKS", g.main, 7, head2}), refsAnswer([2]string{ref2, head2}, [2]string{g.ref, g.head}))
 		}},
 		{"no longer waiting for checks", false, "cancelled, as it is no longer open", func(g *groupWatch, head2, ref2 string) {
-			g.setQueue(gqlAnswer(1234, "main", 120, queueEntry{"MERGEABLE", g.main, 7, g.head}), refsAnswer([2]string{g.ref, g.head}))
+			g.setQueue(gqlAnswer(1234, "main", 7200, queueEntry{"MERGEABLE", g.main, 7, g.head}), refsAnswer([2]string{g.ref, g.head}))
 		}},
 		{"its ref gone", false, "cancelled, as it is no longer open", func(g *groupWatch, head2, ref2 string) {
-			g.setQueue(gqlAnswer(1234, "main", 120, queueEntry{"AWAITING_CHECKS", g.main, 7, g.head}), refsAnswer())
+			g.setQueue(gqlAnswer(1234, "main", 7200, queueEntry{"AWAITING_CHECKS", g.main, 7, g.head}), refsAnswer())
 		}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -703,7 +735,7 @@ func TestWatchMergeGroupBounds(t *testing.T) {
 	parallel(t)
 	g := newGroupWatch(t)
 	w := g.watchSetup
-	g.setQueue(gqlAnswer(1234, "main", 120, queueEntry{"AWAITING_CHECKS", g.main, 7, g.head})+strings.Repeat(" ", 1<<20), refsAnswer([2]string{g.ref, g.head}))
+	g.setQueue(gqlAnswer(1234, "main", 7200, queueEntry{"AWAITING_CHECKS", g.main, 7, g.head})+strings.Repeat(" ", 1<<20), refsAnswer([2]string{g.ref, g.head}))
 	_, wait := w.start("github.sh")
 	out, err := wait()
 	if err == nil || !strings.Contains(out, "is past 1 MiB: not read") || len(w.lastStatuses()) != 0 {
@@ -716,14 +748,14 @@ func TestWatchMergeGroupBounds(t *testing.T) {
 		}
 		return list
 	}
-	g.setQueue(gqlAnswer(1234, "main", 120, queueEntry{"AWAITING_CHECKS", g.main, 7, g.head}), refsAnswer(pad(1100)...))
+	g.setQueue(gqlAnswer(1234, "main", 7200, queueEntry{"AWAITING_CHECKS", g.main, 7, g.head}), refsAnswer(pad(1100)...))
 	out = w.run()
 	if got := w.lastStatuses(); len(got) != 2 || !strings.Contains(out, "more than 1000 refs under the merge queue of main") {
 		t.Errorf("1,100 refs: %v\n%s", got, out)
 	}
 	g = newGroupWatch(t)
 	w = g.watchSetup
-	g.setQueue(gqlAnswer(1234, "main", 120, queueEntry{"AWAITING_CHECKS", g.main, 7, g.head}), refsAnswer(pad(12000)...))
+	g.setQueue(gqlAnswer(1234, "main", 7200, queueEntry{"AWAITING_CHECKS", g.main, 7, g.head}), refsAnswer(pad(12000)...))
 	_, wait = w.start("github.sh")
 	out, err = wait()
 	if err == nil || !strings.Contains(out, "refs of the merge queue of main are past 1 MiB: not read") || len(w.lastStatuses()) != 0 {
@@ -731,17 +763,21 @@ func TestWatchMergeGroupBounds(t *testing.T) {
 	}
 }
 
-// A checkResponseTimeout shorter than POLL and SERVE_WAIT together is said
-// when it changes, not every round.
+// A checkResponseTimeout (in seconds, as GitHub answers it) shorter than
+// POLL and SERVE_WAIT together is said when it changes, not every round.
 func TestWatchMergeGroupTimeout(t *testing.T) {
 	parallel(t)
 	g := newGroupWatch(t)
 	w := g.watchSetup
 	line := "the merge queue of main waits"
-	for _, c := range []struct{ minutes, says int }{{10, 1}, {10, 0}, {20, 1}, {120, 0}} {
-		g.setQueue(gqlAnswer(1234, "main", c.minutes, queueEntry{"AWAITING_CHECKS", g.main, 7, g.head}), refsAnswer([2]string{g.ref, g.head}))
-		if out := w.run(); strings.Count(out, line) != c.says {
-			t.Errorf("%d minutes: %d lines, want %d\n%s", c.minutes, strings.Count(out, line), c.says, out)
+	for _, c := range []struct {
+		seconds, says int
+		minutes       string
+	}{{600, 1, "10 minutes"}, {600, 0, ""}, {1170, 1, "20 minutes"}, {7200, 0, ""}} {
+		g.setQueue(gqlAnswer(1234, "main", c.seconds, queueEntry{"AWAITING_CHECKS", g.main, 7, g.head}), refsAnswer([2]string{g.ref, g.head}))
+		out := w.run()
+		if strings.Count(out, line) != c.says || (c.says == 1 && !strings.Contains(out, line+" "+c.minutes)) {
+			t.Errorf("%d seconds: %d lines, want %d\n%s", c.seconds, strings.Count(out, line), c.says, out)
 		}
 	}
 }
@@ -753,7 +789,7 @@ func TestWatchMergeGroupWake(t *testing.T) {
 	k := newWakeWatch(t, `{"repositories":[{"repository":"o/r","id":1234,"PATHS":"alerts","QUEUES":"main"},{"repository":"o/s","id":5678,"PATHS":"alerts"}]}`,
 		wakeStep{body: "1234\n", at: 11})
 	k.host.set(func() {
-		k.host.gqlBody = gqlAnswer(1234, "main", 120)
+		k.host.gqlBody = gqlAnswer(1234, "main", 7200)
 		k.host.refsBody = map[string]string{refsPath("main"): "[]"}
 	})
 	out := k.run()

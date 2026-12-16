@@ -119,7 +119,7 @@ func TestTheDoorbellAndTheWatchTogether(t *testing.T) {
 	parallel(t)
 	k := newWakeWatch(t, `{"repositories":[{"repository":"o/r","id":1234,"PATHS":"alerts","QUEUES":"main"},{"repository":"o/s","id":5678,"PATHS":"alerts"}]}`)
 	k.host.set(func() {
-		k.host.gqlBody = gqlAnswer(1234, "main", 120)
+		k.host.gqlBody = gqlAnswer(1234, "main", 7200)
 		k.host.refsBody = map[string]string{refsPath("main"): "[]"}
 	})
 	deliveries, wakes := startDoorbell(t, k.configFile)

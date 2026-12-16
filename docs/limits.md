@@ -392,24 +392,28 @@
   cluster: someone there could delay a wake to the next round and learn
   which watched repositories had a delivery.
 - The watch's merge queue (`QUEUES`, GitHub only) is written from GitHub's
-  documentation, read on 2026-12-15, and tested with a stand-in. The watch's
-  own two requests were sent to a public repository's queue on 2026-12-15,
-  with a person's token, while a group waited first in it: the entry's
-  `baseCommit` was the branch's commit and the sha in its ref's name,
-  `matching-refs` listed the ref (`gh-readonly-queue/BRANCH/pr-N-SHA`), and
-  the entry's `headCommit` was the ref's commit; the watch runs a group only
-  from a ref at the entry's `headCommit`. Another public queue held, the
-  same day, refs of no entry left from earlier groups; the watch passes over
-  a ref of the pull request at another commit. A real account must confirm:
-  that a commit status counts as a required check in a queue as on a pull
-  request; that GraphQL's `mergeQueue` is read with the App's Merge queues
-  (read) permission; and whether an entry's `baseCommit` is the event's
-  `base_sha` for a group behind another. The second review's also: whether
-  GitHub refuses a push to a branch under `gh-readonly-queue/` (the watch
-  assumes nothing: it reads the first answer of `matching-refs` only, and an
-  answer with a `Link` header whose `rel="next"` is a failed ask, so a page
-  beyond is never silently missed; a ref not at its entry's head is not
-  run); and whether `matching-refs` pages at all. A pull request whose head is a listed group's head is left out
+  documentation, read on 2026-12-15, tested with a stand-in, and run on
+  2026-12-16 against a queue of a public repository made for it, with a
+  person's token (not an App's), the watch beside `lapilli serve` and a
+  Prometheus. Seen there: a commit status the watch set counts as the
+  queue's required check (three groups backtested and merged at once); an
+  entry's `headCommit` is its ref's commit at every position, and its
+  `baseCommit` the group ahead's head (the branch's commit for the first),
+  the sha in the ref's name and the parent of the group's commit; a pull
+  request taken out of the queue has its ref deleted, and queued again on
+  the same base gets a ref of the same name at a new commit;
+  `checkResponseTimeout` is answered in seconds, not the minutes GitHub's
+  reference says; and `matching-refs` answered 120 refs at once, with no
+  `Link` header. Anyone who may push can make a branch under
+  `gh-readonly-queue/` (by `git push` and by REST), but not move a queued
+  group's: the watch takes, of the refs at an entry's head, GitHub's, named
+  for the entry's base, and a ref someone made for a queued pull request,
+  at another commit, didn't keep that group from running. Refs of no entry
+  are left after a merge, as one more public queue had them on 2026-12-15.
+  Still to confirm: that GraphQL's `mergeQueue` is read with an App's Merge
+  queues (read) permission, and the doorbell's `merge_group` delivery (only
+  a wake). The watch still reads the first answer of `matching-refs` only,
+  an answer with a `Link` header whose `rel="next"` a failed ask. A pull request whose head is a listed group's head is left out
   of the watch's pull requests (counted, logged by number), never the group:
   leaving the group out would let a pusher stall the queue. The Ingress's
   `proxy-body-size` advice (32m, above the 25 MB GitHub and GitLab document)

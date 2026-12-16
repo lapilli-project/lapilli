@@ -28,6 +28,8 @@
 
 ### Fixed
 
+- The watch's merge queue (`QUEUES`) reads the queue's check response timeout in seconds, as GitHub answers it, not in the minutes GitHub's reference gives: the log line that says a queue waits less for a check than `POLL` and `SERVE_WAIT` together came only for a queue waiting less than a few seconds. Since 0.76.3.
+- The watch's merge queue takes, of two refs at the head GitHub's entry names, GitHub's own, named for the entry's base: anyone who may push can make a branch under `gh-readonly-queue/`, and move it after, while a queued group's can't be moved. It ran neither. Since 0.76.3.
 - The watch's merge queue (`QUEUES`) backtests a group when a ref left from an earlier group of the same pull request is still listed, as GitHub leaves some: of the refs that name the pull request, the one at the head GitHub's entry names is taken, and the others are passed over. It ran neither, and said two refs named one pull request. Since 0.76.3.
 - Grafana 13.4 starts a rule's alerts afresh on fewer edits. Its
   fingerprint of a rule (`pkg/services/ngalert/schedule/registry.go`) no

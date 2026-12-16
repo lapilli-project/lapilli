@@ -621,8 +621,10 @@ header with `rel="next"`) is a failed ask, never a page silently missed.
 The queue's "Status check timeout" should be longer than `POLL` and
 `SERVE_WAIT` together; the watch says in its log when it isn't. Don't run the
 CI job on `merge_group` for a branch whose queue the watch backtests: they
-would set one status twice. This is written from GitHub's documentation and
-awaits a real account (docs/limits.md).
+would set one status twice. This was run on 2026-12-16 against a queue of a
+repository made for it, with a person's token: a commit status counts as the
+queue's required check, and groups behind another ran and merged. A GitHub
+App's Merge queues (read) permission is still to confirm (docs/limits.md).
 
 ### The report in the step's summary
 

@@ -915,14 +915,15 @@ own token.**
   of `AWAITING_CHECKS` ("waiting for checks to pass"), `LOCKED`,
   `MERGEABLE`, `QUEUED` and `UNMERGEABLE`; and its
   `configuration.checkResponseTimeout` ("minutes to wait for a check
-  response before considering it a failure"). That `baseCommit` is the
-  event's `base_sha`, and whether `headCommit` is the group's commit or the
-  pull request's own, the reference doesn't say: to confirm, with a group
-  first in a queue and one behind another, each beside its `merge_group`
-  delivery. (A public queue's group, first in it, read on 2026-12-15: its
-  `baseCommit` was the branch's commit and the sha in its ref's name, its
-  `headCommit` the ref's commit. A group behind another, and the delivery
-  beside one, are still to see.)
+  response before considering it a failure"; GitHub answers seconds, seen
+  on 2026-12-16). That `baseCommit` is the event's `base_sha`, and whether
+  `headCommit` is the group's commit or the pull request's own, the
+  reference doesn't say: to confirm, with a group first in a queue and one
+  behind another, each beside its `merge_group` delivery. (A public queue's
+  group, first in it, read on 2026-12-15: its `baseCommit` was the branch's
+  commit and the sha in its ref's name, its `headCommit` the ref's commit.
+  Groups behind another, on 2026-12-16, below: the same, with the group
+  ahead's head for the branch's commit. The delivery is still to see.)
 
 **So step 4 works by polling alone**, and the doorbell's `merge_group` is a
 hint: it wakes the repository's round, and the round asks GitHub. Nothing of
@@ -971,9 +972,12 @@ repository without it is asked nothing more, question 16):
    `baseCommit.oid`. A ref of N at another commit (one left from an earlier
    group: a public queue held refs of no entry on 2026-12-15; a group made
    again while the old ref stands; or a branch someone pushed under the
-   prefix, if GitHub allows that, which it doesn't say) is passed over. Two
-   at the entry's head run neither, said in the log, until one is gone. A
-   ref with no such entry, or an entry with no ref at its head, waits.
+   prefix, which GitHub allows, seen on 2026-12-16) is passed over. Of two
+   or more at the entry's head, the one named `pr-N-BASE`, BASE the entry's
+   `baseCommit.oid`, is taken: GitHub's, which can't be moved while queued,
+   where a branch someone made can. With none of that name they run neither,
+   said in the log, until one is gone. A ref with no such entry, or an entry
+   with no ref at its head, waits.
 4. **Keeps a group's record** as a pull request's, keyed by the
    repository, `q` and N, the group's head and the branch, in the same work
    directory, and looks a head it has no record of up as `look` does (`GET
@@ -1032,8 +1036,9 @@ the watch reads already.
 - *Status check timeout* longer than `POLL` (15 minutes with the doorbell,
   60 seconds without: the time to see a group) and `SERVE_WAIT` (30
   minutes: the time a run waits for serve) together: an hour, say. The
-  watch reads `checkResponseTimeout` and says in its log, once each time it
-  changes, when it is shorter than that.
+  watch reads `checkResponseTimeout` (in seconds, as GitHub answers it)
+  and says in its log, once each time it changes, when it is shorter than
+  that.
 - *Build concurrency* (how many `merge_group` builds at once, 1 to 100) at
   most `PARALLEL`: the watch's entry holds three waiting backtests, and a
   group beyond them waits for a run to end.
@@ -1959,10 +1964,11 @@ counted):
   `github.sh` run as GitHub Actions would run it on the same event (the
   same status's state and description).
 - A base that isn't an ancestor: the run refused, its status a failure, as
-  `lib.sh` writes it. Two refs of one N at the entry's head, a ref with no
-  `AWAITING_CHECKS` entry, an entry with no ref at its head: nothing run. A
-  ref left from an earlier group, at another commit beside the group's:
-  passed over, the group run. An entry's fields otherwise (a
+  `lib.sh` writes it. Two refs of one N at the entry's head, neither named
+  for its base, a ref with no `AWAITING_CHECKS` entry, an entry with no ref
+  at its head: nothing run. A ref left from an earlier group, at another
+  commit beside the group's: passed over, the group run. A ref someone made
+  at the entry's head beside GitHub's (named for the base): GitHub's run. An entry's fields otherwise (a
   number with letters, an oid of 39 characters, an unknown state), a ref of
   another form (`pr-07-`, a branch with `..`, an `object.type` `tag`):
   skipped, counted. Another `databaseId`: the round ends.
@@ -2568,7 +2574,33 @@ asked for once that was seen: the query reads `headCommit` too, an entry
 without one is skipped and counted, and a group runs only when its ref is
 at the entry's head. A ref elsewhere (pushed under `gh-readonly-queue/`,
 or moved between the two answers) is not run and is said once, by number.
-A group behind another is still to see.
+
+On 2026-12-16 the watch ran against a queue of its own: a public repository
+made for it and deleted after, a ruleset with the queue (squash, all green,
+five groups built at once, an hour's timeout) and `lapilli/backtest`
+required, a person's token, `lapilli serve` 0.76.3 and a Prometheus on the
+same machine, the watch's recipe from `main`. Three pull requests queued at
+once made three groups, each waiting for checks: every entry's `headCommit`
+was its ref's commit, and each `baseCommit` the group ahead's head (the
+branch's commit for the first), the sha in the ref's name and the parent of
+the group's commit. One round of the watch set the three groups' statuses,
+and the queue merged them together: a commit status counts as the queue's
+required check. GitHub deleted the groups' refs after the merge. Before
+that round, a branch made under `gh-readonly-queue/` by `git push` and by
+REST was taken, and a queued group's ref couldn't be moved by either
+("Branches that are queued for merging cannot be updated"); a branch made
+for the second pull request at another commit was passed over, and its
+group ran. A pull request taken out of the queue had its ref deleted at
+once; queued again on the same base, its ref had the same name at a new
+commit, which the watch takes as a group made again. `matching-refs`
+answered 120 branches under one prefix at once, with no `Link` header, and
+`checkResponseTimeout` was 3600 for an hour and 300 for five minutes: the
+watch had read it as minutes, and now reads seconds. Since anyone who may
+push can make a ref under the prefix, at an entry's head too, and move it
+after, of two or more refs at an entry's head the watch takes GitHub's,
+named `pr-N-BASE` for the entry's base; with none of that name, neither
+runs. An App's Merge queues (read) permission and the `merge_group`
+delivery are still to see.
 
 ## Questions for the maintainer
 
