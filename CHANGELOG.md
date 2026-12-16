@@ -18,6 +18,13 @@
   ASCII unquoted by default, as Lapilli reads it since 0.76.0, and the flag
   that let 3.16 read it now only prints it so. The seeds and a fuzz of each
   target found no difference.
+- The replay's recordings at the latest servers: Prometheus 3.17.0 and
+  Grafana 13.4.0, recorded by the `measure` workflow on a runner where no
+  server missed an evaluation in the periods, take the place of 3.16.0's and
+  13.3.2's beside the pinned versions'. Every real-server test passes on
+  each; Grafana 13.4.0's rule change does once Lapilli carries a rule's
+  alerts across the edits Grafana 13.4 carries them across (Fixed, below).
+  Loki 3.7.11's recording is kept as it was. Test data and docs only.
 
 ### Fixed
 
