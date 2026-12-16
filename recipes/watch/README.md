@@ -143,11 +143,11 @@ none by default), has each branch's merge queue asked every round: one
 GraphQL request (`POST GITHUB_API/graphql`; a server of one's own's
 `https://HOST/api/graphql`) for its entries and one REST request for the refs
 under `gh-readonly-queue/BRANCH/`, each answer 1 MiB at most. For each group
-whose ref and `AWAITING_CHECKS` entry name one pull request (two refs of one
-number run neither), the watch fetches the group by its ref and runs
-`github.sh` as a CI job on `merge_group` runs it: the head is the ref's
-commit, run only when it is the entry's `headCommit` too, the base the
-entry's `baseCommit`, and the status goes on the head,
+whose `AWAITING_CHECKS` entry has a ref of its pull request at the entry's
+`headCommit` (a ref left from an earlier group, at another commit, is passed
+over; two at that commit run neither), the watch fetches the group by that
+ref and runs `github.sh` as a CI job on `merge_group` runs it: the head is the
+entry's `headCommit`, the base the entry's `baseCommit`, and the status goes on the head,
 named as a pull request's, with no comment. A wake by a `merge_group` delivery
 lists the repository (and its queue) at once. A fork's pull request in a group
 is backtested, and `ONLY_RULES` leaves no group out. Groups are started

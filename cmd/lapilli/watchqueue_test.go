@@ -253,8 +253,9 @@ func TestWatchMergeGroupWithoutQueuesAndFork(t *testing.T) {
 
 // The group's head is what its ref names, and its base the entry's: a base
 // that isn't an ancestor of the head fails the group's status, which the
-// queue reads as it would a CI job's; two refs of one N, a ref with no entry
-// waiting for checks and an entry with no ref run nothing.
+// queue reads as it would a CI job's; two refs of one N at the entry's head,
+// a ref with no entry waiting for checks, an entry with no ref and one whose
+// refs are all at other commits run nothing.
 func TestWatchMergeGroupRefused(t *testing.T) {
 	parallel(t)
 	g := newGroupWatch(t)
@@ -280,11 +281,11 @@ func TestWatchMergeGroupRefused(t *testing.T) {
 		refs func(g *groupWatch) string
 		says string
 	}{
-		{"two refs of one N", func(g *groupWatch) string {
+		{"two refs of one N at its head", func(g *groupWatch) string {
 			return gqlAnswer(1234, "main", 120, queueEntry{"AWAITING_CHECKS", g.main, 7, g.head})
 		},
 			func(g *groupWatch) string { return refsAnswer([2]string{g.ref, g.head}, [2]string{otherRef, g.head}) },
-			"two refs of the merge queue of main name one pull request (7 )"},
+			"two refs of the merge queue of main are at the head GitHub's entry names for one pull request (7 )"},
 		{"a ref with no entry waiting for checks", func(g *groupWatch) string {
 			return gqlAnswer(1234, "main", 120, queueEntry{"QUEUED", g.main, 7, g.head})
 		},
@@ -305,7 +306,7 @@ func TestWatchMergeGroupRefused(t *testing.T) {
 		{"a ref not at the entry's head", func(g *groupWatch) string {
 			return gqlAnswer(1234, "main", 120, queueEntry{"AWAITING_CHECKS", g.main, 7, other})
 		}, func(g *groupWatch) string { return refsAnswer([2]string{g.ref, g.head}) },
-			"a ref of the merge queue of main isn't at the head GitHub's entry names (7 ): not run"},
+			"no ref of the merge queue of main is at the head GitHub's entry names (7 ): not run"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			parallel(t)
@@ -317,6 +318,32 @@ func TestWatchMergeGroupRefused(t *testing.T) {
 			}
 			if posts, _, _ := g.srv.counts(); posts != 0 || (c.says != "" && !strings.Contains(out, c.says)) {
 				t.Errorf("serve was sent %d, the log:\n%s", posts, out)
+			}
+		})
+	}
+}
+
+// A ref left from an earlier group of the same pull request, at another
+// commit, as GitHub leaves some, is passed over: the group whose ref is at the
+// entry's head runs, whichever of the two the list has first.
+func TestWatchMergeGroupLeftRef(t *testing.T) {
+	parallel(t)
+	left := queueRef("main", "7", strings.Repeat("e", 40))
+	for _, first := range []bool{true, false} {
+		t.Run(fmt.Sprintf("left first %v", first), func(t *testing.T) {
+			parallel(t)
+			g := newGroupWatch(t)
+			refs := [][2]string{{g.ref, g.head}, {left, strings.Repeat("f", 40)}}
+			if first {
+				refs[0], refs[1] = refs[1], refs[0]
+			}
+			g.setQueue(gqlAnswer(1234, "main", 120, queueEntry{"AWAITING_CHECKS", g.main, 7, g.head}), refsAnswer(refs...))
+			out := g.run()
+			if got := g.lastStatuses(); len(got) != 2 || got[1].state != "success" || got[1].sha != g.head {
+				t.Errorf("statuses %v\n%s", got, out)
+			}
+			if strings.Contains(out, "two refs") || strings.Contains(out, "no ref of the merge queue") {
+				t.Errorf("the log: %s", out)
 			}
 		})
 	}
@@ -459,6 +486,9 @@ func TestWatchMergeGroupSupersedes(t *testing.T) {
 	}{
 		{"made again", true, "cancelled, as its head or its base moved", func(g *groupWatch, head2, ref2 string) {
 			g.setQueue(gqlAnswer(1234, "main", 120, queueEntry{"AWAITING_CHECKS", g.main, 7, head2}), refsAnswer([2]string{ref2, head2}))
+		}},
+		{"made again, the old ref left", true, "cancelled, as its head or its base moved", func(g *groupWatch, head2, ref2 string) {
+			g.setQueue(gqlAnswer(1234, "main", 120, queueEntry{"AWAITING_CHECKS", g.main, 7, head2}), refsAnswer([2]string{ref2, head2}, [2]string{g.ref, g.head}))
 		}},
 		{"no longer waiting for checks", false, "cancelled, as it is no longer open", func(g *groupWatch, head2, ref2 string) {
 			g.setQueue(gqlAnswer(1234, "main", 120, queueEntry{"MERGEABLE", g.main, 7, g.head}), refsAnswer([2]string{g.ref, g.head}))
