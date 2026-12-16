@@ -992,6 +992,16 @@ func TestWatchRenamedKey(t *testing.T) {
 			t.Errorf("the watch's log:\n%s", out)
 		}
 	})
+	t.Run("a value of another type", func(t *testing.T) {
+		parallel(t)
+		w := newWatchSetup(t)
+		w.config(`{"repositories":[{"repository":"o/r","id":1234,"PATHS":"alerts","EXPECT_REQUIRED":"true"}]}`)
+		_, wait := w.start("github.sh")
+		out, err := wait()
+		if err == nil || !strings.Contains(out, "WATCH_CONFIG: repository 1: EXPECT_REQUIRED: want true or false") || strings.Contains(out, "FAIL_NO_EXPECTATION") || len(w.requests()) != 0 {
+			t.Errorf("%v\n%s", err, out)
+		}
+	})
 	t.Run("both differing", func(t *testing.T) {
 		parallel(t)
 		w := newWatchSetup(t)

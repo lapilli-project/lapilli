@@ -330,12 +330,14 @@ config_renamed='EXPECT_REQUIRED:FAIL_NO_EXPECTATION'
 config_strings='PATHS LOKI_PATHS EXPECT KEY ALERTMANAGER_CONFIG SINCE TZ RULES_SELECT MAX_TREE_FILES MAX_TREE_BYTES'
 [ "$(wc -c <"$WATCH_CONFIG")" -le 65536 ] || die "WATCH_CONFIG: more than 64 KiB"
 # In each repository an old key alone moves to the new, and both alike are
-# taken; both differing stay, for the check below to refuse.
-jq -c --arg renamed "$config_renamed" '
-  ($renamed | split(" ") | map(split(":"))) as $m
+# taken, when its value is of the new key's type (a switch is true or false);
+# both differing, or a value of another type, stay under the old key, for the
+# check below to refuse as the file writes it.
+jq -c --arg renamed "$config_renamed" --arg flags "$config_flags" '
+  ($renamed | split(" ") | map(split(":"))) as $m | ($flags | split(" ")) as $f
   | if type == "object" and (.repositories | type) == "array" then
       .repositories |= map(if type == "object" then
-        reduce $m[] as [$o, $n] (.; if has($o) and ((has($n) | not) or .[$n] == .[$o]) then .[$n] = .[$o] | del(.[$o]) else . end)
+        reduce $m[] as [$o, $n] (.; if has($o) and (.[$o] | type) == (if ($f | index([$n])) != null then "boolean" else "string" end) and ((has($n) | not) or .[$n] == .[$o]) then .[$n] = .[$o] | del(.[$o]) else . end)
       else . end)
     else . end' "$WATCH_CONFIG" >"$work/config.json" 2>/dev/null || die "WATCH_CONFIG: not JSON"
 config=$work/config.json
@@ -347,10 +349,12 @@ problem=$(jq -r --arg flags "$config_flags" --arg strings "$config_strings" --ar
     elif (.repositories | length) < 1 or (.repositories | length) > 100 then "want 1 to 100 repositories"
     else (.repositories | to_entries[] | (.key + 1 | tostring) as $i | .value
       | if type != "object" then "repository \($i): want an object"
-        else (to_entries[] | .key as $k | .value
+        else . as $repo | (to_entries[] | .key as $k | .value
           | if $k == "RENDER" or $k == "RENDER_PREPARE" or $k == "PROMTOOL" then "repository \($i): \($k): the watch runs nothing a commit holds: such a repository keeps the CI recipe"
             elif $k == "repository" or ($o | index([$k])) != null then (if plain and length > 0 then empty else "repository \($i): \($k): want a name" end)
-            elif $r[$k] != null then "repository \($i): \($k) and \($r[$k]) are both given, and differ: \($k) is \($r[$k]) now; keep \($r[$k])"
+            elif $r[$k] != null then (if $repo | has($r[$k]) then "repository \($i): \($k) and \($r[$k]) are both given, and differ: \($k) is \($r[$k]) now; keep \($r[$k])"
+              elif ($f | index([$r[$k]])) != null then "repository \($i): \($k): want true or false"
+              else "repository \($i): \($k): want a string with no control character" end)
             elif $k == "id" then (if (type == "number" and . == floor and . > 0) or (plain and length > 0) then empty else "repository \($i): id: want the repository'"'"'s id" end)
             elif ($f | index([$k])) != null then (if type == "boolean" then empty else "repository \($i): \($k): want true or false" end)
             elif ($s | index([$k])) != null then (if plain or (type == "number" and ($k | startswith("MAX_"))) then empty else "repository \($i): \($k): want a string with no control character" end)

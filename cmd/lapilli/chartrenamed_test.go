@@ -136,6 +136,13 @@ func TestChartRenamedRecipeVariables(t *testing.T) {
 	if !strings.Contains(out, "name: EXPECT_FILE") {
 		t.Errorf("the pod isn't given the name as given:\n%s", out)
 	}
+	// Where nothing reads the old name, nothing is said: the watch passes none
+	// of its env on, and the backtest's gate isn't the changes job's.
+	out, err = renderChart(t, chart, append(old, "--set", "serve.backtest.watch.env.EXPECT_REQUIRED=true", "--set", "serve.changes.pullRequests.env.EXPECT_REQUIRED=true",
+		"--set", "serve.trackers.env.EXPECT_REQUIRED=true", "--set", "serve.backtest.watch.env.EXPECT_FILE=a.yaml")...)
+	if err != nil || strings.Contains(out, "Recipe variables renamed") || strings.Contains(out, "FAIL_NO_EXPECTATION now") || strings.Contains(out, " is EXPECT now") {
+		t.Errorf("a name where nothing reads it: %v\n%s", err, out)
+	}
 	out, err = renderChart(t, chart, append(old, "--set", "serve.changes.pullRequests.env.EXPECT=alerts/expectations.yaml")...)
 	if err != nil || strings.Contains(out, "Recipe variables renamed") || strings.Contains(out, " is EXPECT now") {
 		t.Errorf("the new name: %v\n%s", err, out)

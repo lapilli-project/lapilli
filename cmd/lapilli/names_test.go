@@ -140,9 +140,24 @@ func TestRecipeVariablesStable(t *testing.T) {
 			if !slices.Contains(names, rel+" "+now) {
 				t.Errorf("%s lists %s as the old name of %s, which its header doesn't list", rel, old, now)
 			}
-			call := "\nrenamed " + strings.TrimPrefix(old, rel+" ") + " " + now + "\n"
-			if !strings.Contains("\n"+string(b), call) {
+			oldName := strings.TrimPrefix(old, rel+" ")
+			call := "\nrenamed " + oldName + " " + now + "\n"
+			// Comment lines aside, the call comes before the first read of
+			// either name.
+			var code strings.Builder
+			for _, l := range strings.Split(string(b), "\n") {
+				if !strings.HasPrefix(strings.TrimSpace(l), "#") {
+					code.WriteString(l + "\n")
+				}
+			}
+			at := strings.Index("\n"+code.String(), call)
+			if at < 0 {
 				t.Errorf("%s lists %s as the old name of %s and doesn't call %q on a line of its own", rel, old, now, strings.TrimSpace(call))
+				continue
+			}
+			read := regexp.MustCompile(`\$\{?(` + oldName + `|` + now + `)\b`).FindStringIndex("\n" + code.String())
+			if read != nil && read[0] < at {
+				t.Errorf("%s reads %s or %s before it calls %q", rel, oldName, now, strings.TrimSpace(call))
 			}
 		}
 		for _, n := range names {
