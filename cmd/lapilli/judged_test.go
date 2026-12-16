@@ -240,7 +240,9 @@ func TestVerdictGrafanaJudged(t *testing.T) {
 			t.Errorf("%s: no %q in:\n%s", c.name, c.said, stderr.String())
 		}
 		for _, a := range g.asked {
-			if c.name == "off" && (strings.HasPrefix(a, "/api/annotations") || strings.HasPrefix(a, "/api/frontend")) {
+			// Its frontend settings are asked for its version, which the
+			// fingerprint of a rule depends on, history or not.
+			if c.name == "off" && strings.HasPrefix(a, "/api/annotations") {
 				t.Errorf("off, and asked %s", a)
 			}
 		}

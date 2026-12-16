@@ -270,6 +270,8 @@ func (p *run) allowAll() {
 	}
 	if host, path, ok := at(c.Serve.Grafana); ok {
 		a.add(allow{api: "grafana", method: http.MethodGet, host: host, path: path + "/api/v1/provisioning/alert-rules/export", query: exactly("format", "yaml")})
+		// Its version, as its frontend settings say (source.GrafanaVersion).
+		a.add(allow{api: "grafana", method: http.MethodGet, host: host, path: path + "/api/frontend/settings"})
 		for _, x := range []string{"templates", "contact-points", "policies"} {
 			a.add(allow{api: "grafana", method: http.MethodGet, host: host, path: path + "/api/v1/provisioning/" + x})
 		}

@@ -643,7 +643,13 @@ again on Grafana 13.3.1 (`TestRealGrafanaScraped`, `TestRealGrafanaChange`):
   notification settings, `for`, dashboard and panel, and no data and error
   states; not its annotations, `keepFiringFor`,
   `missing_series_evals_to_resolve` or its group's interval. The replay
-  restarts on the same. Seen, changed through Grafana's API at 17:45:05: a
+  restarts on the same. (That is Grafana before 13.4. From 13.4 its
+  fingerprint leaves out `for`, the group and a recording rule's settings,
+  and of a condition that is a threshold expression everything but the
+  refId it reads, so a new threshold or evaluator carries the alerts across
+  (`registry.go` at v13.4.0); Lapilli takes that one where `--grafana` or
+  `serve --grafana` says the Grafana is 13.4 or later, `buildInfo.version`
+  of its frontend settings, and the one above where it doesn't say.) Seen, changed through Grafana's API at 17:45:05: a
   threshold started its alert afresh, pending again for its 30s `for` from
   17:45:10; a summary and a `keepFiringFor` carried theirs on.
 - **F8. `$$` read as `$` broke changing a rule in a provisioning file**

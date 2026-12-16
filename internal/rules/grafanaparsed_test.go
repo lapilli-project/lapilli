@@ -1,6 +1,7 @@
 package rules
 
 import (
+	"fmt"
 	"maps"
 	"os"
 	"slices"
@@ -528,5 +529,81 @@ func TestGrafanaParsedReduceAsGrafanaReadsIt(t *testing.T) {
 		if s, ok := r.Parsed(); ok {
 			t.Errorf("%s: a Parsed for what Grafana refuses: %s", name, s)
 		}
+	}
+}
+
+// Grafana 13.4's fingerprint (pkg/services/ngalert/schedule/registry.go at
+// v13.4.0) leaves out a threshold condition's number and evaluator, a
+// rule's for, its group and a recording rule's settings; the one before
+// (13.3) has them all.
+func TestFingerprintFrom134(t *testing.T) {
+	const thresholdRule = `{uid: u, title: t, condition: C, for: %s, noDataState: %s, labels: {team: a}, data: [
+    {refId: A, datasourceUid: prom, relativeTimeRange: {from: 600, to: 0}, model: {expr: %s}},
+    {refId: B, datasourceUid: "-100", model: {type: reduce, expression: A, reducer: last}},
+    {refId: C, datasourceUid: __expr__, model: {type: %s, expression: %s, conditions: [{evaluator: {type: %s, params: [%s]}}]}}]}`
+	build := func(group, folder, forDur, nodata, expr, typ, read, ev, num string) Rule {
+		t.Helper()
+		rs, err := Parse(fmt.Appendf(nil, "apiVersion: 1\ngroups:\n- orgId: 1\n  name: %s\n  folder: %s\n  interval: 1m\n  rules:\n  - "+thresholdRule+"\n",
+			group, folder, forDur, nodata, expr, typ, read, ev, num))
+		if err != nil || len(rs) != 1 {
+			t.Fatalf("%d rules, %v", len(rs), err)
+		}
+		return rs[0]
+	}
+	base := build("g", "f", "1m", "NoData", "up", "threshold", "B", "gt", "0")
+	same := map[string]Rule{
+		"number":    build("g", "f", "1m", "NoData", "up", "threshold", "B", "gt", "0.5"),
+		"evaluator": build("g", "f", "1m", "NoData", "up", "threshold", "B", "lt", "0"),
+		"for":       build("g", "f", "5m", "NoData", "up", "threshold", "B", "gt", "0"),
+		"group":     build("h", "f", "1m", "NoData", "up", "threshold", "B", "gt", "0"),
+	}
+	for what, r := range same {
+		if r.FingerprintFrom134 != base.FingerprintFrom134 {
+			t.Errorf("13.4: a changed %s restarts the alerts", what)
+		}
+		if r.Fingerprint == base.Fingerprint {
+			t.Errorf("13.3: a changed %s doesn't restart the alerts", what)
+		}
+	}
+	for what, r := range map[string]Rule{
+		"folder":     build("g", "e", "1m", "NoData", "up", "threshold", "B", "gt", "0"),
+		"nodata":     build("g", "f", "1m", "OK", "up", "threshold", "B", "gt", "0"),
+		"query":      build("g", "f", "1m", "NoData", "down", "threshold", "B", "gt", "0"),
+		"expression": build("g", "f", "1m", "NoData", "up", "threshold", "A", "gt", "0"),
+	} {
+		if r.FingerprintFrom134 == base.FingerprintFrom134 {
+			t.Errorf("13.4: a changed %s doesn't restart the alerts", what)
+		}
+	}
+	// A condition that isn't a threshold hashes its model: its number counts.
+	m1 := build("g", "f", "1m", "NoData", "up", "math", "B", "gt", "0")
+	m2 := build("g", "f", "1m", "NoData", "up", "math", "B", "gt", "1")
+	if m1.FingerprintFrom134 == m2.FingerprintFrom134 {
+		t.Error("13.4: a math condition's model isn't in its fingerprint")
+	}
+	// The type is read as Grafana reads it, case and all.
+	t1 := build("g", "f", "1m", "NoData", "up", "Threshold", "B", "gt", "0")
+	t2 := build("g", "f", "1m", "NoData", "up", "Threshold", "B", "gt", "1")
+	if t1.FingerprintFrom134 == t2.FingerprintFrom134 {
+		t.Error("13.4: a type that isn't spelled threshold is taken for one")
+	}
+	// UseFingerprint134 swaps it in, and leaves what it was given alone.
+	got := UseFingerprint134([]Rule{same["number"], {Name: "none"}})
+	if got[0].Fingerprint != base.FingerprintFrom134 || got[1].Fingerprint != "" || same["number"].Fingerprint == base.FingerprintFrom134 {
+		t.Errorf("%+v", got)
+	}
+}
+
+// Each swept bound is another rule under either fingerprint.
+func TestBoundsAppendToBothFingerprints(t *testing.T) {
+	r := Rule{Name: "R", Digest: "d", Fingerprint: "f", FingerprintFrom134: "g",
+		Graph: &Graph{Cond: "C", Steps: map[string]Step{"C": {Threshold: &Threshold{Input: "A", Type: "gt", A: 1}}}}}
+	bs := r.Bounds()
+	if len(bs) == 0 {
+		t.Fatal("no bounds")
+	}
+	a, b := r.WithBound(bs[0], 2), r.WithBound(bs[0], 3)
+	if a.Fingerprint == r.Fingerprint || a.FingerprintFrom134 == r.FingerprintFrom134 || a.Fingerprint == b.Fingerprint || a.FingerprintFrom134 == b.FingerprintFrom134 {
+		t.Errorf("%q %q, %q %q", a.Fingerprint, a.FingerprintFrom134, b.Fingerprint, b.FingerprintFrom134)
 	}
 }

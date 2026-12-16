@@ -220,6 +220,8 @@ func TestPreflightAgainstFakes(t *testing.T) {
 			return false
 		case r.URL.Path == "/api/v1/provisioning/alert-rules/export":
 			fmt.Fprint(w, pfGrafanaExport)
+		case r.URL.Path == "/api/frontend/settings":
+			fmt.Fprint(w, `{"buildInfo":{"version":"13.3.2"}}`)
 		case r.URL.Path == "/api/datasources/uid/prom":
 			fmt.Fprint(w, `{"type":"prometheus","jsonData":{"timeInterval":"30s"}}`)
 		case r.URL.Path == "/api/datasources/uid/logs":
@@ -530,6 +532,8 @@ func TestPreflightEverySource(t *testing.T) {
 			fmt.Fprint(w, `{"status":"success","data":{"groups":[]}}`)
 		case r.Method == "GET" && r.URL.Path == "/api/v1/provisioning/alert-rules/export":
 			fmt.Fprint(w, pfGrafanaExport)
+		case r.Method == "GET" && r.URL.Path == "/api/frontend/settings":
+			fmt.Fprint(w, `{"buildInfo":{"version":"13.3.2"}}`)
 		case r.Method == "GET" && r.URL.Path == "/api/datasources/uid/prom":
 			fmt.Fprint(w, `{"type":"prometheus"}`)
 		case r.Method == "GET" && r.URL.Path == "/api/datasources/uid/logs":

@@ -496,6 +496,9 @@ func (r Rule) WithBound(b Bound, v float64) Rule {
 	if r.Fingerprint != "" {
 		out.Fingerprint = r.Fingerprint + " " + strconv.Itoa(b.At) + b.Op + n
 	}
+	if r.FingerprintFrom134 != "" {
+		out.FingerprintFrom134 = r.FingerprintFrom134 + " " + strconv.Itoa(b.At) + b.Op + n
+	}
 	return out
 }
 
@@ -606,6 +609,9 @@ func (r Rule) WithBounds(bs []Bound, to func(Bound) float64) Rule {
 	}
 	if r.Fingerprint != "" {
 		out.Fingerprint = r.Fingerprint + added.String()
+	}
+	if r.FingerprintFrom134 != "" {
+		out.FingerprintFrom134 = r.FingerprintFrom134 + added.String()
 	}
 	return out
 }

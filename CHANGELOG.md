@@ -22,6 +22,23 @@
 ### Fixed
 
 - The watch's merge queue (`QUEUES`) backtests a group when a ref left from an earlier group of the same pull request is still listed, as GitHub leaves some: of the refs that name the pull request, the one at the head GitHub's entry names is taken, and the others are passed over. It ran neither, and said two refs named one pull request. Since 0.76.3.
+- Grafana 13.4 starts a rule's alerts afresh on fewer edits (its
+  fingerprint of a rule, `pkg/services/ngalert/schedule/registry.go`, no
+  longer holds `for`, the group or a recording rule's settings, and of a
+  threshold condition only the refId it reads): a new threshold, evaluator
+  or `for` carries the alerts across. Lapilli replayed each of them as a
+  restart, since 0.26.0. Where `--grafana` (and `serve --grafana`) says the
+  Grafana is 13.4 or later, in its frontend settings, a rule edited so is
+  now replayed with its alert carried on; a Grafana whose version Lapilli
+  can't read, or is before 13.4, is replayed as before.
+- Grafana 13.4 filters `GET /api/annotations` by `alertUID` and no longer
+  reads `alertId`, and the annotations it writes say their rule's uid with
+  no id. Lapilli read the rule of an annotation by its id alone, since
+  0.69.2: on 13.4 every rule's annotations came back for one rule's read,
+  and new rows told rules of one title apart by nothing. It reads the uid
+  too, asks for one rule's changes with `alertUID` and `alertId` (13.4
+  takes the one, 11.6 to 13.3 the other), and lists the rules' ids only
+  where a change says its rule by an id alone.
 
 ## [0.76.3] - 2026-12-15
 

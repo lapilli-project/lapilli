@@ -480,3 +480,71 @@ func TestGrafanaJudgedListBounds(t *testing.T) {
 		}
 	}
 }
+
+// Grafana 13.4 writes an annotation with its rule's uid and no id, and
+// filters by alertUID alone: two rules of one title are told apart by
+// their uids with no list of ids asked, in the whole read and, where that
+// is past the bounds, in each rule's read alone, whose request carries
+// alertUID (and alertId too, for a Grafana before 13.4).
+func TestGrafanaJudgedByAnnotationUID(t *testing.T) {
+	note := func(id int64, m int, uid, from, to string) annotation {
+		return annotation{ID: id, AlertUID: uid, AlertName: "Orders slow", PrevState: from, NewState: to, Time: min_(m).UnixMilli(),
+			Tags: []string{"alertname:Orders slow", "service:orders"}}
+	}
+	const unsupported = "its condition reads a mysql data source: only PromQL and LogQL are replayed"
+	mine := rules.Rule{Name: "Orders slow", UID: "orders", Unsupported: unsupported}
+	theirs := rules.Rule{Name: "Orders slow [Elsewhere]", Alert: "Orders slow", UID: "elsewhere", Unsupported: unsupported}
+	newGrafana := func() *fakeGrafana {
+		return &fakeGrafana{from134: true, settings: `{"buildInfo": {"version": "13.4.0"}, "unifiedAlerting": {"alertStateHistoryBackend": "annotations"}}`,
+			listed: []listedRule{{7, "orders", "Orders slow"}, {9, "elsewhere", "Orders slow"}},
+			notes: []annotation{note(1, 1, "orders", "Normal", "Alerting"), note(2, 3, "elsewhere", "Normal", "Alerting"),
+				note(3, 5, "elsewhere", "Alerting", "Normal"), note(4, 9, "orders", "Alerting", "Normal")}}
+	}
+	const mineFired, theirsFired = "Orders slow map[service:orders] 07:01-07:09", "Orders slow [Elsewhere] map[service:orders] 07:03-07:05"
+	t.Run("whole read", func(t *testing.T) {
+		g := newGrafana()
+		h, _ := g.start(t)
+		j, err := h.Judge(context.Background(), HistoryAnnotations, []rules.Rule{mine, theirs}, nil, nil, min_(0), min_(10))
+		if err != nil || firingsOf(j.Firings) != mineFired+"\n"+theirsFired || len(j.Unsure)+len(j.Shared) != 0 {
+			t.Fatalf("%q, unsure %v, shared %v, %v", firingsOf(j.Firings), j.Unsure, j.Shared, err)
+		}
+		if n := countAsked(g, "/api/v1/provisioning/alert-rules"); n != 0 {
+			t.Errorf("its rules listed %d times, for changes that say their uid", n)
+		}
+	})
+	t.Run("a change with an id alone still needs the list", func(t *testing.T) {
+		g := newGrafana()
+		g.notes[0] = annotation{ID: 1, AlertID: 7, AlertName: "Orders slow", PrevState: "Normal", NewState: "Alerting", Time: min_(1).UnixMilli(), Tags: g.notes[0].Tags}
+		h, _ := g.start(t)
+		j, err := h.Judge(context.Background(), HistoryAnnotations, []rules.Rule{mine, theirs}, nil, nil, min_(0), min_(10))
+		if err != nil || firingsOf(j.Firings) != mineFired+"\n"+theirsFired || countAsked(g, "/api/v1/provisioning/alert-rules") != 1 {
+			t.Fatalf("%q, unsure %v, %v", firingsOf(j.Firings), j.Unsure, err)
+		}
+	})
+	t.Run("each read alone", func(t *testing.T) {
+		g := newGrafana()
+		// A noisy rule of another title, judged by nothing, puts the whole
+		// read past the bound.
+		for i := range 4 {
+			n := note(int64(10+i), 2+i, "noisy", "Normal", "Alerting")
+			n.AlertName, n.Tags = "Noisy", []string{"alertname:Noisy", "service:orders"}
+			g.notes = append(g.notes, n)
+		}
+		h, _ := g.start(t)
+		was := MaxChanges
+		t.Cleanup(func() { MaxChanges = was })
+		MaxChanges = 6
+		j, err := h.Judge(context.Background(), HistoryAnnotations, []rules.Rule{mine, theirs}, nil, nil, min_(0), min_(10))
+		if err != nil || firingsOf(j.Firings) != mineFired+"\n"+theirsFired || len(j.Over)+len(j.Unsure) != 0 {
+			t.Fatalf("%q, over %v, unsure %v, %v", firingsOf(j.Firings), j.Over, j.Unsure, err)
+		}
+		for _, want := range []string{"alertUID=orders", "alertUID=elsewhere"} {
+			if !slices.ContainsFunc(g.asked, func(a string) bool { return strings.Contains(a, want) }) {
+				t.Errorf("no request with %s: %v", want, g.asked)
+			}
+		}
+		if !slices.ContainsFunc(g.asked, func(a string) bool { return strings.Contains(a, "alertId=7") }) {
+			t.Errorf("no request with the rule's id, for a Grafana before 13.4: %v", g.asked)
+		}
+	})
+}

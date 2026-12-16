@@ -206,6 +206,12 @@ func Grafana(ctx context.Context, base, tokenFile, agent string, warn io.Writer)
 	if len(rs) > MaxRules {
 		return nil, rules.Doc{}, fmt.Errorf("--grafana: the export holds more than %d rules (%d): not read", MaxRules, len(rs))
 	}
+	// Grafana 13.4 and later carry a rule's alerts across more changes than
+	// before it; one whose version isn't read (or isn't that) is replayed
+	// as before.
+	if v, err := GrafanaVersion(ctx, base, tokenFile, agent); err == nil && fingerprintFrom134(v) {
+		rs = rules.UseFingerprint134(rs)
+	}
 	return rs, doc, nil
 }
 

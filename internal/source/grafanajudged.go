@@ -99,8 +99,9 @@ func sharedNames(where string, rs, all []rules.Rule) map[string]bool {
 // of rs, the rules to judge by it, each under its Name. A change is taken
 // for a rule of rs only where the history says it is that rule's: kept in
 // Loki, by the rule's uid each change carries; in annotations, by the
-// rule's id in Grafana's database each carries (alertId), as Grafana lists
-// the rule of its uid now (ruleIDs). A change of another rule of the name
+// rule's uid each carries (alertUID, Grafana 13.4 and later) or its id in
+// Grafana's database (alertId, before, and rows of 13.4 not yet given a
+// uid), as Grafana lists the rule of its uid now (ruleIDs). A change of another rule of the name
 // is passed over: its rule isn't the one judged, and the name isn't
 // shared. A rule Grafana lists no more, or under another title, is unsure:
 // what it fired under its title now isn't read. So is a rule a change of
@@ -145,13 +146,16 @@ func (g GrafanaHistory) Judge(ctx context.Context, where string, rs, all, ever [
 // over [from, to], where the read of every rule's changes was past the
 // bounds: one noisy rule anywhere, one Lapilli judges by nothing among
 // them, would leave every rule of rs unjudged. The changes are asked for
-// by the rule: in annotations by its id in Grafana's database (alertId,
-// from ruleIDs, asked first within the whole of the reader's bounds, once),
-// in Loki by its uid (ruleUID); a rule with none is unsure, and in
-// annotations unlisted too, as Judge says. Grafana 13.3.1 takes alertId at
-// pkg/api/annotations.go:43 (alertUID, line 44, is what it prefers) and
-// applies it as `a.alert_id = ?` in
-// pkg/services/annotations/annotationsimpl/xorm_store.go:362-366; it takes
+// by the rule: in annotations by its uid (alertUID) and its id in Grafana's
+// database where it has one (alertId, from ruleIDs, asked first within the
+// whole of the reader's bounds, once), in Loki by its uid (ruleUID); a rule
+// with none is unsure, and in annotations unlisted too, as Judge says.
+// Grafana 13.3.1 takes alertId at pkg/api/annotations.go:43 (alertUID, line
+// 44, is what it prefers) and applies it as `a.alert_id = ?` in
+// pkg/services/annotations/annotationsimpl/xorm_store.go:362-366; Grafana
+// 13.4.0 no longer reads alertId (its annotations.go takes alertUID only,
+// a bad one HTTP 400) and filters `a.alert_uid = ?` in the same file, so
+// both are asked, each Grafana taking its own. Loki: Grafana takes
 // ruleUID at pkg/services/ngalert/api/api_ruler_history.go:52, passes it on
 // at :91, and Loki's historian puts it in its query at
 // pkg/services/ngalert/state/historian/loki.go:489-505. Each read is held to
@@ -222,7 +226,13 @@ func (g GrafanaHistory) judgeApart(ctx context.Context, where string, rs, all, e
 		case ids[r.UID] == 0:
 			unsure[r.Name], unlisted[r.Name] = true, true
 		default:
-			reads = append(reads, one{r, url.Values{"alertId": {strconv.FormatInt(ids[r.UID], 10)}}})
+			// Grafana 13.4 filters by alertUID alone, and ignores alertId;
+			// before, alertId wins where it is not zero, else alertUID.
+			q := url.Values{"alertUID": {r.UID}}
+			if id := ids[r.UID]; id != 0 {
+				q.Set("alertId", strconv.FormatInt(id, 10))
+			}
+			reads = append(reads, one{r, q})
 		}
 	}
 	spans := 0
@@ -321,8 +331,12 @@ func (g GrafanaHistory) judgeRead(ctx context.Context, where string, rs, all, ev
 		if where == HistoryLoki {
 			return t.Of.UID != ""
 		}
-		return t.Of.ID != 0
+		return t.Of.ID != 0 || t.Of.UID != ""
 	}
+	// byID says a change is of a rule by an id alone, which the rule's id
+	// from Grafana's list is then needed to read: an annotation of Grafana
+	// before 13.4, or one of 13.4 not yet given its rule's uid.
+	byID := func(o firing.RuleOf) bool { return o.ID != 0 && o.UID == "" }
 	// The rules the changes passed over that say theirs are of, by the name
 	// the changes give them.
 	passed := map[string][]firing.RuleOf{}
@@ -340,7 +354,9 @@ func (g GrafanaHistory) judgeRead(ctx context.Context, where string, rs, all, ev
 		}
 		told := !slices.ContainsFunc(of[n], func(i int) bool { return !says(ts[i]) })
 		for _, r := range byName[n] {
-			var its firing.RuleOf // the rule as the changes say it
+			// The rule as the changes say it: whether a change is of it.
+			its := firing.RuleOf{}
+			matches := func(o firing.RuleOf) bool { return o == its }
 			switch {
 			case !told && everShared[r.Name]:
 				shared[r.Name] = true
@@ -354,26 +370,33 @@ func (g GrafanaHistory) judgeRead(ctx context.Context, where string, rs, all, ev
 			case where == HistoryLoki:
 				its = firing.RuleOf{UID: r.UID}
 			default:
-				if ids == nil {
-					if ids, err = g.ruleIDs(ctx, rs, HistoryRead{}); err != nil {
-						return FromHistory{}, err
+				// An annotation is of the rule by its uid (Grafana 13.4 and
+				// later) or its id (before, and old rows of 13.4): the id
+				// is listed only where a change says one alone.
+				var id int64
+				if slices.ContainsFunc(of[n], func(i int) bool { return byID(ts[i].Of) }) || slices.ContainsFunc(passed[n], byID) {
+					if ids == nil {
+						if ids, err = g.ruleIDs(ctx, rs, HistoryRead{}); err != nil {
+							return FromHistory{}, err
+						}
+					}
+					if id = ids[r.UID]; id == 0 {
+						unsure[r.Name], unlisted[r.Name] = true, true
+						continue
 					}
 				}
-				id := ids[r.UID]
-				if id == 0 {
-					unsure[r.Name], unlisted[r.Name] = true, true
-					continue
+				matches = func(o firing.RuleOf) bool {
+					return o.UID != "" && o.UID == r.UID || o.ID != 0 && o.ID == id
 				}
-				its = firing.RuleOf{ID: id}
 			}
 			mine := func(firing.RuleOf) bool { return true }
 			if told {
 				// It is judged by its own changes alone, and left unsure by
 				// those of them passed over alone.
-				if slices.Contains(passed[n], its) {
+				if slices.ContainsFunc(passed[n], matches) {
 					unsure[r.Name] = true
 				}
-				mine = func(o firing.RuleOf) bool { return o == its }
+				mine = matches
 			}
 			for _, i := range of[n] {
 				if whose[i] == "" && mine(ts[i].Of) {
@@ -386,6 +409,12 @@ func (g GrafanaHistory) judgeRead(ctx context.Context, where string, rs, all, ev
 	for i, t := range ts {
 		if whose[i] != "" {
 			t.Rule = whose[i]
+			if where == HistoryAnnotations {
+				// One alert's changes say their rule by an id (older rows)
+				// or a uid (Grafana 13.4's): its key is of its name, now
+				// one rule's, and its labels.
+				t.Key = ""
+			}
 			keep = append(keep, t)
 		}
 	}
