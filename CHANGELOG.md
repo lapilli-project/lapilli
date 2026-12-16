@@ -2,22 +2,29 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- The watch's merge queue (`QUEUES`) reads the queue's check response timeout in seconds, as GitHub answers it, not in the minutes GitHub's reference gives: the log line that says a queue waits less for a check than `POLL` and `SERVE_WAIT` together came only for a queue waiting less than a few seconds. Since 0.76.3.
+- The watch's merge queue takes, of two refs at the head GitHub's entry names, GitHub's own, named for the entry's base: anyone who may push can make a branch under `gh-readonly-queue/`, and move it after, while a queued group's can't be moved. It ran neither. Since 0.76.3.
+
+## [0.76.4] - 2026-12-16
+
+Grafana 13.4 carries a rule's alerts across more edits, and says an
+annotation's rule by its uid alone: Lapilli replays and judges both as
+13.4 does, where the Grafana says it is 13.4 or later. The replay is
+measured again at Prometheus 3.17.0 and Grafana 13.4.0. And the watch's
+merge queue passes over a ref left from an earlier group.
+
+Nothing to do before upgrading: no schema change (the ledger stays at 036),
+and no flag, chart value or API changes.
+
 ### Changed
 
-- `github.com/aws/aws-sdk-go-v2` 1.48.0 → 1.51.0 (its `config`,
-  `credentials` and `service/sts` with it),
-  `github.com/Azure/azure-sdk-for-go/sdk/azcore` 1.24.0 → 1.24.1,
-  `github.com/coreos/go-oidc/v3` 3.21.0 → 3.22.0,
-  `github.com/modelcontextprotocol/go-sdk` 1.9.0 → 1.9.1,
-  `github.com/oracle/oci-go-sdk/v65` 65.131.0 → 65.134.0,
-  `golang.org/x/net` 0.64.0 → 0.65.0, `golang.org/x/text` 0.44.0 → 0.45.0
-  and `modernc.org/sqlite` 1.63.0 → 1.64.0. govulncheck finds nothing the
-  code calls, before or after.
-- `test/parsediff` holds the readers of PromQL to Prometheus 3.17.0's
-  parser, not 3.16.0's: 3.17 reads a name with dots or letters that aren't
-  ASCII unquoted by default, as Lapilli reads it since 0.76.0, and the flag
-  that let 3.16 read it now only prints it so. The seeds and a fuzz of each
-  target found no difference.
+- `github.com/aws/aws-sdk-go-v2` 1.48.0 → 1.49.0 (its `config` 1.33.25,
+  `credentials` 1.21.7 and `service/sts` 1.54.0 with it),
+  `github.com/oracle/oci-go-sdk/v65` 65.131.0 → 65.132.0 and
+  `modernc.org/sqlite` 1.63.0 → 1.64.0: each the latest at least two weeks
+  old. govulncheck finds nothing the code calls, before or after.
 - The replay's recordings at the latest servers: Prometheus 3.17.0 and
   Grafana 13.4.0, recorded by the `measure` workflow on a runner where no
   server missed an evaluation in the periods, take the place of 3.16.0's and
@@ -28,8 +35,6 @@
 
 ### Fixed
 
-- The watch's merge queue (`QUEUES`) reads the queue's check response timeout in seconds, as GitHub answers it, not in the minutes GitHub's reference gives: the log line that says a queue waits less for a check than `POLL` and `SERVE_WAIT` together came only for a queue waiting less than a few seconds. Since 0.76.3.
-- The watch's merge queue takes, of two refs at the head GitHub's entry names, GitHub's own, named for the entry's base: anyone who may push can make a branch under `gh-readonly-queue/`, and move it after, while a queued group's can't be moved. It ran neither. Since 0.76.3.
 - The watch's merge queue (`QUEUES`) backtests a group when a ref left from an earlier group of the same pull request is still listed, as GitHub leaves some: of the refs that name the pull request, the one at the head GitHub's entry names is taken, and the others are passed over. It ran neither, and said two refs named one pull request. Since 0.76.3.
 - Grafana 13.4 starts a rule's alerts afresh on fewer edits. Its
   fingerprint of a rule (`pkg/services/ngalert/schedule/registry.go`) no
