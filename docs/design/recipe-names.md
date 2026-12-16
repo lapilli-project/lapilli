@@ -1,6 +1,7 @@
 # The recipes' variables, read through before 1.0
 
-Status: proposed (2026-12-16). ROADMAP's "The names looked at once more"
+Status: accepted (2026-12-16), each question below as proposed; built in
+the same pull request, for 0.77.0. ROADMAP's "The names looked at once more"
 read the flags, routes, chart values and action inputs through in 0.72 and
 left one surface: "The recipes' variables are still to be read through:
 `EXPECT_REQUIRED`, the recipe's `--fail-no-expectation` (the action's
@@ -536,6 +537,8 @@ taken.
 6. **`SERVE_RETRY_MIN`** is a test's knob in the kept list (question 2).
 
 ## Questions for the maintainer
+
+Answered 2026-12-16: each as proposed.
 
 1. **`EXPECT_FILE` renamed, or kept apart?** Proposed: renamed, to
    `EXPECT`. It is the weaker of the two: it misleads no one, and its job
