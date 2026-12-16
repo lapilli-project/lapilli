@@ -1100,7 +1100,7 @@ func (s *Server) versions(ctx context.Context, from, to time.Time) ([]version, e
 
 func (s *Server) parse(ctx context.Context, v ledger.Version) ([]rules.Rule, error) {
 	as, scrapes := s.replayedAs(), s.scrapes()
-	k := fmt.Sprint(s.cfg.Ledger, "\x00", s.cfg.LedgerURLFile, "\x00", v.ID, "\x00", v.Digest, "\x00", as.DataSources, "\x00", scrapes.String(), "\x00", as.Kinds, "\x00", as.Places, as.NoLoki, as.NoGrafanaLoki, as.OneLoki,
+	k := fmt.Sprint(s.fingerprint134(ctx), "\x00", s.cfg.Ledger, "\x00", s.cfg.LedgerURLFile, "\x00", v.ID, "\x00", v.Digest, "\x00", as.DataSources, "\x00", scrapes.String(), "\x00", as.Kinds, "\x00", as.Places, as.NoLoki, as.NoGrafanaLoki, as.OneLoki,
 		"\x00", as.Listing.Tag(), "\x00", as.LokiListing.Tag())
 	parsed.Lock()
 	rs, ok := parsed.m[k]
@@ -1230,6 +1230,11 @@ func (s *Server) namedDocs(ctx context.Context, id int64, rec *[]rules.Recording
 	all, err := rules.FromDocsRecorded(context.Background(), full.Docs, rec)
 	if err != nil {
 		return nil, nil, nil, err
+	}
+	if s.fingerprint134(ctx) {
+		// Every version replayed has the one kind of fingerprint, that of
+		// the Grafana as it is now.
+		all = rules.UseFingerprint134(all)
 	}
 	if len(all) == len(full.Names) {
 		return all, full.Names, full.Docs, nil
@@ -1609,6 +1614,7 @@ func (s *Server) readRules(ctx context.Context) ([]rules.Rule, []rules.Doc, erro
 		var d rules.Doc
 		rs, d, err = source.Grafana(ctx, s.cfg.Grafana, s.cfg.GrafanaToken, agent, nil)
 		docs = []rules.Doc{d}
+		s.readFingerprint(ctx)
 		if err == nil {
 			s.readDataSources(ctx, rs)
 		}

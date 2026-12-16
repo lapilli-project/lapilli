@@ -22,23 +22,33 @@
 ### Fixed
 
 - The watch's merge queue (`QUEUES`) backtests a group when a ref left from an earlier group of the same pull request is still listed, as GitHub leaves some: of the refs that name the pull request, the one at the head GitHub's entry names is taken, and the others are passed over. It ran neither, and said two refs named one pull request. Since 0.76.3.
-- Grafana 13.4 starts a rule's alerts afresh on fewer edits (its
-  fingerprint of a rule, `pkg/services/ngalert/schedule/registry.go`, no
+- Grafana 13.4 starts a rule's alerts afresh on fewer edits. Its
+  fingerprint of a rule (`pkg/services/ngalert/schedule/registry.go`) no
   longer holds `for`, the group or a recording rule's settings, and of a
-  threshold condition only the refId it reads): a new threshold, evaluator
-  or `for` carries the alerts across. Lapilli replayed each of them as a
-  restart, since 0.26.0. Where `--grafana` (and `serve --grafana`) says the
-  Grafana is 13.4 or later, in its frontend settings, a rule edited so is
-  now replayed with its alert carried on; a Grafana whose version Lapilli
-  can't read, or is before 13.4, is replayed as before.
+  condition that is a threshold expression it still holds the refId, data
+  source, query type and time range but replaces the model with the refId
+  the threshold reads: a new threshold number, evaluator or `for` carries
+  the alerts across. Lapilli replayed each of them as a restart, since
+  0.26.0. It now takes the Grafana's version (`buildInfo.version` in its
+  frontend settings) and, where that is 13.4.0 or later, replays every
+  version of its rules by the 13.4 fingerprint, the versions a `serve`
+  holds in its ledger included, and the versions of `--rules FILE@TIME`
+  beside `--check-grafana`. A Grafana whose version Lapilli can't read,
+  or a build of 13.4.0-pre, is replayed as before 13.4. A replay takes one
+  kind for all its versions, so edits made before the Grafana was upgraded
+  to 13.4 are replayed as 13.4 carries them: the ledger doesn't keep which
+  Grafana version a version of the rules was read from.
 - Grafana 13.4 filters `GET /api/annotations` by `alertUID` and no longer
   reads `alertId`, and the annotations it writes say their rule's uid with
-  no id. Lapilli read the rule of an annotation by its id alone, since
-  0.69.2: on 13.4 every rule's annotations came back for one rule's read,
-  and new rows told rules of one title apart by nothing. It reads the uid
-  too, asks for one rule's changes with `alertUID` and `alertId` (13.4
-  takes the one, 11.6 to 13.3 the other), and lists the rules' ids only
-  where a change says its rule by an id alone.
+  no id. Lapilli read the rule of an annotation by its id alone (judging a
+  rule by the rule each change is of since 0.69.2; one rule's read by
+  `alertId` since 0.76.0): on 13.4 every rule's annotations came back for
+  one rule's read, and new rows told rules of one title apart by nothing.
+  It reads the uid too and asks for one rule's changes with `alertUID` and
+  `alertId` (13.4 takes the one, 11.6 to 13.3 the other). A rule renamed in
+  Grafana, or no longer listed, is unsure on either shape of change, as
+  before. An `alertUID` Grafana 13.4 answers HTTP 400 for fails that
+  rule's read alone, which is listed as failed, and the others are judged.
 
 ## [0.76.3] - 2026-12-15
 

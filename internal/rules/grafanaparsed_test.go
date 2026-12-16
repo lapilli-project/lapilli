@@ -607,3 +607,39 @@ func TestBoundsAppendToBothFingerprints(t *testing.T) {
 		t.Errorf("%q %q, %q %q", a.Fingerprint, a.FingerprintFrom134, b.Fingerprint, b.FingerprintFrom134)
 	}
 }
+
+// Of a condition, Grafana 13.4 hashes the model whole unless the condition
+// is a threshold expression with a string expression field: the legacy
+// expression data source uid counts, a hysteresis threshold is one, and a
+// threshold with no expression, or one that isn't a string, is hashed by
+// its model.
+func TestFingerprintFrom134Condition(t *testing.T) {
+	fp := func(uid, model string) string {
+		t.Helper()
+		rs, err := Parse(fmt.Appendf(nil, "apiVersion: 1\ngroups:\n- orgId: 1\n  name: g\n  folder: f\n  interval: 1m\n  rules:\n"+
+			"  - {uid: u, title: t, condition: C, data: [{refId: A, datasourceUid: prom, model: {expr: x}}, {refId: C, datasourceUid: %q, model: %s}]}\n", uid, model))
+		if err != nil || len(rs) != 1 {
+			t.Fatalf("%d rules, %v", len(rs), err)
+		}
+		return rs[0].FingerprintFrom134
+	}
+	for _, c := range []struct {
+		what, uid, a, b string
+		same            bool
+	}{
+		{"threshold, __expr__", "__expr__", `{type: threshold, expression: A, conditions: [{evaluator: {type: gt, params: [1]}}]}`, `{type: threshold, expression: A, conditions: [{evaluator: {type: lt, params: [2]}}]}`, true},
+		{"threshold, legacy uid -100", "-100", `{type: threshold, expression: A, conditions: [{evaluator: {type: gt, params: [1]}}]}`, `{type: threshold, expression: A, conditions: [{evaluator: {type: gt, params: [2]}}]}`, true},
+		{"hysteresis", "__expr__", `{type: threshold, expression: A, conditions: [{evaluator: {type: gt, params: [5]}, unloadEvaluator: {type: lt, params: [3]}}]}`, `{type: threshold, expression: A, conditions: [{evaluator: {type: gt, params: [6]}, unloadEvaluator: {type: lt, params: [1]}}]}`, true},
+		{"no expression", "__expr__", `{type: threshold, conditions: [{evaluator: {type: gt, params: [1]}}]}`, `{type: threshold, conditions: [{evaluator: {type: gt, params: [2]}}]}`, false},
+		{"expression not a string", "__expr__", `{type: threshold, expression: 3, conditions: [{evaluator: {type: gt, params: [1]}}]}`, `{type: threshold, expression: 3, conditions: [{evaluator: {type: gt, params: [2]}}]}`, false},
+		{"not the expression data source", "prom", `{type: threshold, expression: A, conditions: [{evaluator: {type: gt, params: [1]}}]}`, `{type: threshold, expression: A, conditions: [{evaluator: {type: gt, params: [2]}}]}`, false},
+		{"classic condition", "__expr__", `{type: classic_conditions, conditions: [{query: {params: [A]}, evaluator: {type: gt, params: [1]}}]}`, `{type: classic_conditions, conditions: [{query: {params: [A]}, evaluator: {type: gt, params: [2]}}]}`, false},
+	} {
+		if got := fp(c.uid, c.a) == fp(c.uid, c.b); got != c.same {
+			t.Errorf("%s: the fingerprint is the same under another number: %v, want %v", c.what, got, c.same)
+		}
+	}
+	if fp("__expr__", `{type: threshold, expression: A}`) == fp("__expr__", `{type: threshold, expression: B}`) {
+		t.Error("the threshold's expression isn't in the fingerprint")
+	}
+}

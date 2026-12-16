@@ -1382,8 +1382,8 @@ func TestWritesNothingWrittenAndRedacted(t *testing.T) {
 	if news < 8 {
 		t.Errorf("%d sent to the new APIs: %v", news, sent)
 	}
-	if b := rep.Asked.By; rep.Asked.Refused != 0 || b["grafana"] != 3 || b["iam:aws"] != 1 || b["iam:google"] != 1 || b["iam:azure"] != 2 ||
-		b["iam:oci"] != 4 || b["iam:aws"]+b["iam:google"]+b["iam:azure"]+b["iam:oci"]+2 != news {
+	if b := rep.Asked.By; rep.Asked.Refused != 0 || b["grafana"] != 2 || b["iam:aws"] != 1 || b["iam:google"] != 1 || b["iam:azure"] != 2 ||
+		b["iam:oci"] != 4 || b["iam:aws"]+b["iam:google"]+b["iam:azure"]+b["iam:oci"]+1 != news {
 		t.Errorf("%+v, sent %v", rep.Asked, sent)
 	}
 	states := map[string]State{}

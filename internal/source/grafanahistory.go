@@ -100,7 +100,7 @@ func unusable(what string, err error) error {
 		return err
 	case errors.Is(err, prom.ErrTooLarge),
 		errors.As(err, &ae) && ae.Status >= 400 && ae.Status < 500 && ae.Status != http.StatusUnauthorized && ae.Status != http.StatusTooManyRequests:
-		return fmt.Errorf("%w: reading %s: %v", ErrUnusable, what, err)
+		return fmt.Errorf("%w: reading %s: %w", ErrUnusable, what, err)
 	}
 	return fmt.Errorf("reading %s: %w", what, err)
 }
@@ -193,15 +193,24 @@ func GrafanaVersion(ctx context.Context, base, tokenFile, agent string) (string,
 	return s.BuildInfo.Version, nil
 }
 
-// fingerprintFrom134 reports whether a Grafana of this version works out a
-// rule's fingerprint as 13.4 and later do (rules.Rule.FingerprintFrom134).
-// One whose version isn't read is taken not to.
-func fingerprintFrom134(version string) bool {
+// Fingerprint134 reports whether a Grafana of this version works out a
+// rule's fingerprint as 13.4 and later do (rules.Rule.FingerprintFrom134):
+// 13.4.0 and after. A build of 13.4.0-pre is from before Grafana's pull
+// request 136385 (so are some main builds that say so) and isn't; a
+// pre-release of 13.5 or later is. One whose version isn't read is taken
+// not to.
+func Fingerprint134(version string) bool {
 	major, rest, _ := strings.Cut(strings.TrimPrefix(version, "v"), ".")
-	minor, _, _ := strings.Cut(rest, ".")
+	minor, patch, _ := strings.Cut(rest, ".")
 	x, err1 := strconv.Atoi(major)
 	y, err2 := strconv.Atoi(strings.TrimRightFunc(minor, func(r rune) bool { return r < '0' || r > '9' }))
-	return err1 == nil && err2 == nil && (x > 13 || x == 13 && y >= 4)
+	if err1 != nil || err2 != nil {
+		return false
+	}
+	if x == 13 && y == 4 && strings.HasPrefix(strings.TrimLeft(patch, "0123456789"), "-pre") {
+		return false
+	}
+	return x > 13 || x == 13 && y >= 4
 }
 
 // tagged reports whether a Grafana of version writes an alert's labels in

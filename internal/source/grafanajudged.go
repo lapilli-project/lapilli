@@ -3,10 +3,12 @@ package source
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
+	"net/http"
 	"net/url"
 	"slices"
 	"strconv"
@@ -265,6 +267,14 @@ func (g GrafanaHistory) judgeApart(ctx context.Context, where string, rs, all, e
 		case errors.Is(err, ErrTooManyChanges):
 			over[x.r.Name] = true
 			continue
+		case errors.Is(err, ErrUnusable) && badRequest(err) && ctx.Err() == nil:
+			// Grafana 13.4 answers HTTP 400 for an alertUID that fails its
+			// own check of a name: this rule's read alone is what failed.
+			over[x.r.Name], failed[x.r.Name] = true, true
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
 		case errors.Is(err, ErrUnusable) || ctx.Err() != nil:
 			return FromHistory{}, err
 		case err != nil:
@@ -333,10 +343,6 @@ func (g GrafanaHistory) judgeRead(ctx context.Context, where string, rs, all, ev
 		}
 		return t.Of.ID != 0 || t.Of.UID != ""
 	}
-	// byID says a change is of a rule by an id alone, which the rule's id
-	// from Grafana's list is then needed to read: an annotation of Grafana
-	// before 13.4, or one of 13.4 not yet given its rule's uid.
-	byID := func(o firing.RuleOf) bool { return o.ID != 0 && o.UID == "" }
 	// The rules the changes passed over that say theirs are of, by the name
 	// the changes give them.
 	passed := map[string][]firing.RuleOf{}
@@ -371,19 +377,18 @@ func (g GrafanaHistory) judgeRead(ctx context.Context, where string, rs, all, ev
 				its = firing.RuleOf{UID: r.UID}
 			default:
 				// An annotation is of the rule by its uid (Grafana 13.4 and
-				// later) or its id (before, and old rows of 13.4): the id
-				// is listed only where a change says one alone.
-				var id int64
-				if slices.ContainsFunc(of[n], func(i int) bool { return byID(ts[i].Of) }) || slices.ContainsFunc(passed[n], byID) {
-					if ids == nil {
-						if ids, err = g.ruleIDs(ctx, rs, HistoryRead{}); err != nil {
-							return FromHistory{}, err
-						}
+				// later) or its id (before, and old rows of 13.4). Grafana's
+				// list is read for either: it is what says the rule is
+				// still listed under the title it is judged by.
+				if ids == nil {
+					if ids, err = g.ruleIDs(ctx, rs, HistoryRead{}); err != nil {
+						return FromHistory{}, err
 					}
-					if id = ids[r.UID]; id == 0 {
-						unsure[r.Name], unlisted[r.Name] = true, true
-						continue
-					}
+				}
+				id := ids[r.UID]
+				if id == 0 {
+					unsure[r.Name], unlisted[r.Name] = true, true
+					continue
 				}
 				matches = func(o firing.RuleOf) bool {
 					return o.UID != "" && o.UID == r.UID || o.ID != 0 && o.ID == id
@@ -412,8 +417,12 @@ func (g GrafanaHistory) judgeRead(ctx context.Context, where string, rs, all, ev
 			if where == HistoryAnnotations {
 				// One alert's changes say their rule by an id (older rows)
 				// or a uid (Grafana 13.4's): its key is of its name, now
-				// one rule's, and its labels.
-				t.Key = ""
+				// one rule's, and its labels (length-prefixed, as the
+				// reader keeps an alert), not of what the change says.
+				if sum, ok := historyAlert(t.Rule, t.Labels); ok {
+					k := sha256.Sum256(fmt.Appendf(nil, "%d:%s\x00%s", len(whose[i]), whose[i], sum[:]))
+					t.Key = string(k[:16])
+				}
 			}
 			keep = append(keep, t)
 		}
@@ -530,4 +539,10 @@ func (g GrafanaHistory) ruleIDs(ctx context.Context, rs []rules.Rule, read Histo
 		g.IDs.ids, g.IDs.bytes = ids, int64(len(body))
 	}
 	return ids, nil
+}
+
+// badRequest reports whether err is Grafana's HTTP 400.
+func badRequest(err error) bool {
+	var ae *prom.APIError
+	return errors.As(err, &ae) && ae.Status == http.StatusBadRequest
 }

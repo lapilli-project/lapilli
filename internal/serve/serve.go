@@ -469,6 +469,14 @@ func (w Weekly) String() string {
 // Server is lapilli serve, running.
 type Server struct {
 	cfg Config
+	// grafanaPrint is which fingerprint of a rule the Grafana read says it
+	// restarts alerts on (fingerprint134).
+	grafanaPrint struct {
+		mu    sync.Mutex
+		known bool      // its version has been read
+		from  bool      // and it is 13.4 or later
+		tried time.Time // the last read, which failed while not known
+	}
 	h   replay.History
 	l   *ledger.Ledger
 	log *slog.Logger
