@@ -38,7 +38,9 @@ history (recorded.md), such a rule can get from Grafana's.
   it; the firings are given the name the rule is judged under. A change
   is taken for a judged rule only where the history says it is that
   rule's (0.69.2): kept in Loki, by the rule's uid each line carries; in
-  annotations, by the rule's id in Grafana's database (`alertId`), the
+  annotations, by the rule's uid (`alertUID`, which Grafana 13.4 and later
+  write, with no `alertId`), or by the rule's id in Grafana's database
+  (`alertId`, before 13.4 and in older rows), the
   one Grafana's provisioning API lists the rule's uid with
   (`/api/v1/provisioning/alert-rules`), read once a day copied when a
   rule needs its own, within what the day's read of the history leaves of
@@ -172,9 +174,11 @@ history (recorded.md), such a rule can get from Grafana's.
   every rule judged so unjudged for the day, or the period. A read past them
   (`ErrTooManyChanges`, the list of the rules' ids included) is read again
   for each judged rule alone, over the same period: in annotations asked by
-  the rule's id (`alertId`, from the list, asked first within the whole of
-  the bounds and once, through `RuleIDs`), in Loki by its uid (`ruleUID`);
-  both query parameters are in Grafana 13.3's source
+  the rule's uid (`alertUID`) and its id where the list gives one
+  (`alertId`, from the list, asked first within the whole of the bounds and
+  once, through `RuleIDs`; Grafana 13.4 ignores it and 11.6 to 13.3 prefer
+  it), in Loki by its uid (`ruleUID`);
+  the query parameters are in Grafana 13.3's and 13.4's source
   (`pkg/api/annotations.go`, `pkg/services/ngalert/api/api_ruler_history.go`).
   A rule with no id (unlisted, as above) or no uid is unsure. The reads are
   held together to what one read takes: requests and bytes are what the

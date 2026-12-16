@@ -1,6 +1,7 @@
 package rules
 
 import (
+	"fmt"
 	"maps"
 	"os"
 	"slices"
@@ -528,5 +529,117 @@ func TestGrafanaParsedReduceAsGrafanaReadsIt(t *testing.T) {
 		if s, ok := r.Parsed(); ok {
 			t.Errorf("%s: a Parsed for what Grafana refuses: %s", name, s)
 		}
+	}
+}
+
+// Grafana 13.4's fingerprint (pkg/services/ngalert/schedule/registry.go at
+// v13.4.0) leaves out a threshold condition's number and evaluator, a
+// rule's for, its group and a recording rule's settings; the one before
+// (13.3) has them all.
+func TestFingerprintFrom134(t *testing.T) {
+	const thresholdRule = `{uid: u, title: t, condition: C, for: %s, noDataState: %s, labels: {team: a}, data: [
+    {refId: A, datasourceUid: prom, relativeTimeRange: {from: 600, to: 0}, model: {expr: %s}},
+    {refId: B, datasourceUid: "-100", model: {type: reduce, expression: A, reducer: last}},
+    {refId: C, datasourceUid: __expr__, model: {type: %s, expression: %s, conditions: [{evaluator: {type: %s, params: [%s]}}]}}]}`
+	build := func(group, folder, forDur, nodata, expr, typ, read, ev, num string) Rule {
+		t.Helper()
+		rs, err := Parse(fmt.Appendf(nil, "apiVersion: 1\ngroups:\n- orgId: 1\n  name: %s\n  folder: %s\n  interval: 1m\n  rules:\n  - "+thresholdRule+"\n",
+			group, folder, forDur, nodata, expr, typ, read, ev, num))
+		if err != nil || len(rs) != 1 {
+			t.Fatalf("%d rules, %v", len(rs), err)
+		}
+		return rs[0]
+	}
+	base := build("g", "f", "1m", "NoData", "up", "threshold", "B", "gt", "0")
+	same := map[string]Rule{
+		"number":    build("g", "f", "1m", "NoData", "up", "threshold", "B", "gt", "0.5"),
+		"evaluator": build("g", "f", "1m", "NoData", "up", "threshold", "B", "lt", "0"),
+		"for":       build("g", "f", "5m", "NoData", "up", "threshold", "B", "gt", "0"),
+		"group":     build("h", "f", "1m", "NoData", "up", "threshold", "B", "gt", "0"),
+	}
+	for what, r := range same {
+		if r.FingerprintFrom134 != base.FingerprintFrom134 {
+			t.Errorf("13.4: a changed %s restarts the alerts", what)
+		}
+		if r.Fingerprint == base.Fingerprint {
+			t.Errorf("13.3: a changed %s doesn't restart the alerts", what)
+		}
+	}
+	for what, r := range map[string]Rule{
+		"folder":     build("g", "e", "1m", "NoData", "up", "threshold", "B", "gt", "0"),
+		"nodata":     build("g", "f", "1m", "OK", "up", "threshold", "B", "gt", "0"),
+		"query":      build("g", "f", "1m", "NoData", "down", "threshold", "B", "gt", "0"),
+		"expression": build("g", "f", "1m", "NoData", "up", "threshold", "A", "gt", "0"),
+	} {
+		if r.FingerprintFrom134 == base.FingerprintFrom134 {
+			t.Errorf("13.4: a changed %s doesn't restart the alerts", what)
+		}
+	}
+	// A condition that isn't a threshold hashes its model: its number counts.
+	m1 := build("g", "f", "1m", "NoData", "up", "math", "B", "gt", "0")
+	m2 := build("g", "f", "1m", "NoData", "up", "math", "B", "gt", "1")
+	if m1.FingerprintFrom134 == m2.FingerprintFrom134 {
+		t.Error("13.4: a math condition's model isn't in its fingerprint")
+	}
+	// The type is read as Grafana reads it, case and all.
+	t1 := build("g", "f", "1m", "NoData", "up", "Threshold", "B", "gt", "0")
+	t2 := build("g", "f", "1m", "NoData", "up", "Threshold", "B", "gt", "1")
+	if t1.FingerprintFrom134 == t2.FingerprintFrom134 {
+		t.Error("13.4: a type that isn't spelled threshold is taken for one")
+	}
+	// UseFingerprint134 swaps it in, and leaves what it was given alone.
+	got := UseFingerprint134([]Rule{same["number"], {Name: "none"}})
+	if got[0].Fingerprint != base.FingerprintFrom134 || got[1].Fingerprint != "" || same["number"].Fingerprint == base.FingerprintFrom134 {
+		t.Errorf("%+v", got)
+	}
+}
+
+// Each swept bound is another rule under either fingerprint.
+func TestBoundsAppendToBothFingerprints(t *testing.T) {
+	r := Rule{Name: "R", Digest: "d", Fingerprint: "f", FingerprintFrom134: "g",
+		Graph: &Graph{Cond: "C", Steps: map[string]Step{"C": {Threshold: &Threshold{Input: "A", Type: "gt", A: 1}}}}}
+	bs := r.Bounds()
+	if len(bs) == 0 {
+		t.Fatal("no bounds")
+	}
+	a, b := r.WithBound(bs[0], 2), r.WithBound(bs[0], 3)
+	if a.Fingerprint == r.Fingerprint || a.FingerprintFrom134 == r.FingerprintFrom134 || a.Fingerprint == b.Fingerprint || a.FingerprintFrom134 == b.FingerprintFrom134 {
+		t.Errorf("%q %q, %q %q", a.Fingerprint, a.FingerprintFrom134, b.Fingerprint, b.FingerprintFrom134)
+	}
+}
+
+// Of a condition, Grafana 13.4 hashes the model whole unless the condition
+// is a threshold expression with a string expression field: the legacy
+// expression data source uid counts, a hysteresis threshold is one, and a
+// threshold with no expression, or one that isn't a string, is hashed by
+// its model.
+func TestFingerprintFrom134Condition(t *testing.T) {
+	fp := func(uid, model string) string {
+		t.Helper()
+		rs, err := Parse(fmt.Appendf(nil, "apiVersion: 1\ngroups:\n- orgId: 1\n  name: g\n  folder: f\n  interval: 1m\n  rules:\n"+
+			"  - {uid: u, title: t, condition: C, data: [{refId: A, datasourceUid: prom, model: {expr: x}}, {refId: C, datasourceUid: %q, model: %s}]}\n", uid, model))
+		if err != nil || len(rs) != 1 {
+			t.Fatalf("%d rules, %v", len(rs), err)
+		}
+		return rs[0].FingerprintFrom134
+	}
+	for _, c := range []struct {
+		what, uid, a, b string
+		same            bool
+	}{
+		{"threshold, __expr__", "__expr__", `{type: threshold, expression: A, conditions: [{evaluator: {type: gt, params: [1]}}]}`, `{type: threshold, expression: A, conditions: [{evaluator: {type: lt, params: [2]}}]}`, true},
+		{"threshold, legacy uid -100", "-100", `{type: threshold, expression: A, conditions: [{evaluator: {type: gt, params: [1]}}]}`, `{type: threshold, expression: A, conditions: [{evaluator: {type: gt, params: [2]}}]}`, true},
+		{"hysteresis", "__expr__", `{type: threshold, expression: A, conditions: [{evaluator: {type: gt, params: [5]}, unloadEvaluator: {type: lt, params: [3]}}]}`, `{type: threshold, expression: A, conditions: [{evaluator: {type: gt, params: [6]}, unloadEvaluator: {type: lt, params: [1]}}]}`, true},
+		{"no expression", "__expr__", `{type: threshold, conditions: [{evaluator: {type: gt, params: [1]}}]}`, `{type: threshold, conditions: [{evaluator: {type: gt, params: [2]}}]}`, false},
+		{"expression not a string", "__expr__", `{type: threshold, expression: 3, conditions: [{evaluator: {type: gt, params: [1]}}]}`, `{type: threshold, expression: 3, conditions: [{evaluator: {type: gt, params: [2]}}]}`, false},
+		{"not the expression data source", "prom", `{type: threshold, expression: A, conditions: [{evaluator: {type: gt, params: [1]}}]}`, `{type: threshold, expression: A, conditions: [{evaluator: {type: gt, params: [2]}}]}`, false},
+		{"classic condition", "__expr__", `{type: classic_conditions, conditions: [{query: {params: [A]}, evaluator: {type: gt, params: [1]}}]}`, `{type: classic_conditions, conditions: [{query: {params: [A]}, evaluator: {type: gt, params: [2]}}]}`, false},
+	} {
+		if got := fp(c.uid, c.a) == fp(c.uid, c.b); got != c.same {
+			t.Errorf("%s: the fingerprint is the same under another number: %v, want %v", c.what, got, c.same)
+		}
+	}
+	if fp("__expr__", `{type: threshold, expression: A}`) == fp("__expr__", `{type: threshold, expression: B}`) {
+		t.Error("the threshold's expression isn't in the fingerprint")
 	}
 }

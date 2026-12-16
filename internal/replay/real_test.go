@@ -572,6 +572,9 @@ func TestRealGrafanaChange(t *testing.T) {
 	recordings(t, "grafana", "change", grafanaFired, func(t *testing.T, c realCase) {
 		var versions []Version
 		known := map[string]bool{}
+		// The recording's Grafana says which fingerprint it restarts alerts
+		// on: 13.4 and later carry K1's alert across a new threshold.
+		from134 := grafanaFrom134(c.dir)
 		for i, name := range []string{"rules-before.yaml", "rules-after.yaml"} {
 			b, err := os.ReadFile(c.path(name))
 			if err != nil {
@@ -580,6 +583,9 @@ func TestRealGrafanaChange(t *testing.T) {
 			all, err := rules.Parse(b)
 			if err != nil {
 				t.Fatal(err)
+			}
+			if from134 {
+				all = rules.UseFingerprint134(all)
 			}
 			v := Version{}
 			if i == 1 {
@@ -616,10 +622,10 @@ func TestRealGrafanaChange(t *testing.T) {
 		if diff := sameFirings(fs, real, c.from, c.step); len(diff) > 0 || len(exact) > 0 || len(known) != 3 {
 			t.Errorf("%d firings; %d differ, %d by more than K1's end:\n%s", len(fs), len(diff), len(exact), strings.Join(append(diff, exact...), "\n"))
 		}
-		if !slices.ContainsFunc(fs, func(f firing.Firing) bool {
+		if restarted := slices.ContainsFunc(fs, func(f firing.Firing) bool {
 			return f.Rule == "K1 threshold changed" && f.Start.Equal(afresh)
-		}) {
-			t.Errorf("K1 isn't pending afresh: %+v", fs)
+		}); restarted == from134 {
+			t.Errorf("K1 is pending afresh: %v, with the fingerprint of Grafana 13.4 and later: %v: %+v", restarted, from134, fs)
 		}
 		var k2 []firing.Firing
 		for _, f := range fs {
@@ -631,6 +637,16 @@ func TestRealGrafanaChange(t *testing.T) {
 			t.Errorf("K2's alert isn't carried across what it says changing: %+v", k2)
 		}
 	})
+}
+
+// grafanaFrom134 says whether the Grafana a recording's directory is named
+// for (grafana-13.3.2-change) is 13.4 or later.
+func grafanaFrom134(dir string) bool {
+	var major, minor int
+	if _, err := fmt.Sscanf(strings.TrimPrefix(dir, "grafana-"), "%d.%d", &major, &minor); err != nil {
+		return false
+	}
+	return major > 13 || major == 13 && minor >= 4
 }
 
 // The skip of a recording recorded before places were to the millisecond must

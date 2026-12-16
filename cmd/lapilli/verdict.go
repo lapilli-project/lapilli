@@ -2158,6 +2158,7 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 	if err != nil {
 		return fail(err)
 	}
+	f.useFingerprint134(ctx, versions)
 	// What the rules are expected to do, read before anything is replayed:
 	// a file that can't be read fails the run at once.
 	var expAfter, expBefore *verdict.Expectations
@@ -3245,6 +3246,25 @@ func (f *verdictFlags) historyGrafana() string {
 		return ""
 	}
 	return cmp.Or(f.checkGrafana, f.grafana)
+}
+
+// useFingerprint134 gives every version of the rules given the fingerprint
+// of Grafana 13.4 and later when the Grafana named by --check-grafana or
+// --grafana says it is that version (its frontend settings, read once, and
+// only where more than one version is replayed, which compares them): a
+// replay takes one kind of fingerprint for all its versions. A version it
+// can't read, or none given, leaves the fingerprint before 13.4.
+func (f *verdictFlags) useFingerprint134(ctx context.Context, versions []replay.Version) {
+	base := cmp.Or(f.checkGrafana, f.grafana)
+	if base == "" || len(versions) < 2 {
+		return
+	}
+	if v, err := source.GrafanaVersion(ctx, base, f.grafanaTk, "lapilli/"+buildVersion()); err != nil || !source.Fingerprint134(v) {
+		return
+	}
+	for i := range versions {
+		versions[i].Rules = rules.UseFingerprint134(versions[i].Rules)
+	}
 }
 
 // grafanaHistory reads the state history of historyGrafana, asked by a

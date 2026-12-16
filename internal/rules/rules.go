@@ -126,6 +126,11 @@ type Rule struct {
 	// Fingerprint, for a Grafana rule, changes when what Grafana starts
 	// its alerts afresh on does: not, for one, its annotations.
 	Fingerprint string
+	// FingerprintFrom134 is Fingerprint as Grafana 13.4 and later work it
+	// out, which it carries a rule's alerts across more changes on (a
+	// threshold, for, the group, a recording rule's settings): what
+	// UseFingerprint134 puts in Fingerprint for a Grafana known to be so.
+	FingerprintFrom134 string
 	// Unsupported says why the rule can't be replayed.
 	Unsupported string
 	// Failed, of a Grafana rule replayed, are its queries outside its
@@ -2039,6 +2044,7 @@ func grafana(ctx context.Context, doc map[string]any, rec *[]Recording) ([]Rule,
 				return nil, fmt.Errorf("rule %q: %w", rule.Name, err)
 			}
 			rule.Fingerprint = fingerprint(rm, place, rule.For)
+			rule.FingerprintFrom134 = fingerprintFrom134(rm, folder)
 			if rule.KeepFiringFor, err = duration(rm["keepFiringFor"]); err != nil {
 				return nil, fmt.Errorf("rule %q: %w", rule.Name, err)
 			}
@@ -2072,6 +2078,59 @@ func fingerprint(rm map[string]any, place string, forDur time.Duration) string {
 		}
 	}
 	return fmt.Sprintf("%x", sha256.Sum256([]byte(fmt.Sprint(keep))))
+}
+
+// fingerprintFrom134 is fingerprint as Grafana 13.4 works it out
+// (pkg/services/ngalert/schedule/registry.go at v13.4.0, which took out
+// Grafana pull request 136385's threshold evaluators): its uid, title,
+// folder, labels, condition, no data and error states, queries, pause,
+// notification settings, dashboard and panel. Of the query that is the
+// condition, when it is a threshold expression (its type, as Grafana
+// spells it, "threshold"), only the refId it reads (its expression) is in
+// it, not its model: a threshold's number or evaluator doesn't restart
+// the alerts. Its for, group and record are not in it.
+func fingerprintFrom134(rm map[string]any, folder string) string {
+	keep := map[string]any{"folder": folder}
+	for _, k := range []string{"uid", "title", "labels", "condition", "isPaused", "notification_settings", "dashboardUid", "panelId", "noDataState", "execErrState"} {
+		if v, ok := rm[k]; ok {
+			keep[k] = v
+		}
+	}
+	cond := str(rm["condition"])
+	var data []any
+	for _, d := range list(rm["data"]) {
+		dm, ok := d.(map[string]any)
+		if !ok || str(dm["refId"]) != cond {
+			data = append(data, d)
+			continue
+		}
+		model, _ := dm["model"].(map[string]any)
+		uid := str(dm["datasourceUid"])
+		if t, _ := model["type"].(string); (uid == "__expr__" || uid == "-100") && t == "threshold" {
+			if e, ok := model["expression"].(string); ok {
+				dm = maps.Clone(dm)
+				dm["model"] = map[string]any{"expression": e}
+			}
+		}
+		data = append(data, dm)
+	}
+	if data != nil {
+		keep["data"] = data
+	}
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(fmt.Sprint(keep))))
+}
+
+// UseFingerprint134 returns the rules with the fingerprint of Grafana 13.4
+// and later in Fingerprint, for rules read from a Grafana of that version
+// (a rule that has none is as it was).
+func UseFingerprint134(rs []Rule) []Rule {
+	out := slices.Clone(rs)
+	for i := range out {
+		if out[i].FingerprintFrom134 != "" {
+			out[i].Fingerprint = out[i].FingerprintFrom134
+		}
+	}
+	return out
 }
 
 // provisioned is a value of a Grafana provisioning file as Grafana reads

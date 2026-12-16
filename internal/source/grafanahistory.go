@@ -100,7 +100,7 @@ func unusable(what string, err error) error {
 		return err
 	case errors.Is(err, prom.ErrTooLarge),
 		errors.As(err, &ae) && ae.Status >= 400 && ae.Status < 500 && ae.Status != http.StatusUnauthorized && ae.Status != http.StatusTooManyRequests:
-		return fmt.Errorf("%w: reading %s: %v", ErrUnusable, what, err)
+		return fmt.Errorf("%w: reading %s: %w", ErrUnusable, what, err)
 	}
 	return fmt.Errorf("reading %s: %w", what, err)
 }
@@ -175,6 +175,44 @@ func (g GrafanaHistory) Where(ctx context.Context) (HistoryWhere, error) {
 	return w, nil
 }
 
+// GrafanaVersion is the version a Grafana says it is, as its frontend
+// settings say (buildInfo.version), which anyone signed in reads.
+func GrafanaVersion(ctx context.Context, base, tokenFile, agent string) (string, error) {
+	body, err := (GrafanaHistory{URL: base, TokenFile: tokenFile, Agent: agent}).client().Get(ctx, "/api/frontend/settings", maxSettingsBody)
+	if err != nil {
+		return "", err
+	}
+	var s struct {
+		BuildInfo struct {
+			Version string `json:"version"`
+		} `json:"buildInfo"`
+	}
+	if err := json.Unmarshal(body, &s); err != nil {
+		return "", err
+	}
+	return s.BuildInfo.Version, nil
+}
+
+// Fingerprint134 reports whether a Grafana of this version works out a
+// rule's fingerprint as 13.4 and later do (rules.Rule.FingerprintFrom134):
+// 13.4.0 and after. A build of 13.4.0-pre is from before Grafana's pull
+// request 136385 (so are some main builds that say so) and isn't; a
+// pre-release of 13.5 or later is. One whose version isn't read is taken
+// not to.
+func Fingerprint134(version string) bool {
+	major, rest, _ := strings.Cut(strings.TrimPrefix(version, "v"), ".")
+	minor, patch, _ := strings.Cut(rest, ".")
+	x, err1 := strconv.Atoi(major)
+	y, err2 := strconv.Atoi(strings.TrimRightFunc(minor, func(r rune) bool { return r < '0' || r > '9' }))
+	if err1 != nil || err2 != nil {
+		return false
+	}
+	if x == 13 && y == 4 && strings.HasPrefix(strings.TrimLeft(patch, "0123456789"), "-pre") {
+		return false
+	}
+	return x > 13 || x == 13 && y >= 4
+}
+
 // tagged reports whether a Grafana of version writes an alert's labels in
 // its annotations' tags: from 12.4 on. One that doesn't say is taken to,
 // and its annotations are checked as they are read.
@@ -238,7 +276,7 @@ func (g GrafanaHistory) read(ctx context.Context, where string, from, to time.Ti
 
 // historyScope narrows a read to one rule's changes, and holds it to less
 // than the reader's bounds of requests and bytes: query is added to each
-// request (Grafana's own filter, alertId in annotations, ruleUID in Loki),
+// request (Grafana's own filter, alertUID and alertId in annotations, ruleUID in Loki),
 // requests and bytes, where more than zero, replace historyRequests and
 // historyBytes. The other bounds are the reader's, for the read alone.
 type historyScope struct {
@@ -631,10 +669,14 @@ func (p *historyPages) pages(ctx context.Context, c *prom.Client, until int64, p
 // annotation is an alert annotation, as GET /api/annotations answers one:
 // from Grafana 12.4 on, its labels are in its tags, NAME:VALUE each, as
 // AnnotationLabels writes them. alertId is its rule's id in Grafana's
-// database, and alertName that rule's title now, "" once it is deleted.
+// database, which a row Grafana 13.4 writes leaves 0 (alertId is omitted),
+// saying alertUID, its rule's uid, instead (the alert_uid column, which
+// Grafana's alerting fills in for older rows in the background); and
+// alertName that rule's title now, "" once it is deleted.
 type annotation struct {
 	ID        int64    `json:"id"`
 	AlertID   int64    `json:"alertId"`
+	AlertUID  string   `json:"alertUID"`
 	AlertName string   `json:"alertName"`
 	PrevState string   `json:"prevState"`
 	NewState  string   `json:"newState"`
@@ -681,10 +723,10 @@ func readAnnotations(ctx context.Context, c *prom.Client, from, to time.Time, p 
 				// Its labels can't be told, nor its alert: its rule is unsure,
 				// by its id where it says one.
 				p.passed++
-				p.markUnsure(AnnotationName(a.AlertName), firing.RuleOf{ID: a.AlertID})
+				p.markUnsure(AnnotationName(a.AlertName), firing.RuleOf{UID: a.AlertUID, ID: a.AlertID})
 				continue
 			}
-			if err := p.take(time.UnixMilli(a.Time), rule, labels, a.PrevState, a.NewState, firing.RuleOf{ID: a.AlertID}); err != nil {
+			if err := p.take(time.UnixMilli(a.Time), rule, labels, a.PrevState, a.NewState, firing.RuleOf{UID: a.AlertUID, ID: a.AlertID}); err != nil {
 				return nil, err
 			}
 		}

@@ -38,6 +38,11 @@ type fakeGrafana struct {
 	asked    []string
 	auth     []string
 	listed   []listedRule
+	// from134 is a Grafana 13.4 or later, which filters annotations by
+	// alertUID alone and ignores alertId (pkg/api/annotations.go at v13.4.0).
+	from134 bool
+	// badUID is an alertUID Grafana 13.4 answers HTTP 400 for.
+	badUID string
 }
 
 // listedRule is a rule as Grafana's provisioning API lists it.
@@ -69,6 +74,10 @@ func (g *fakeGrafana) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "/api/frontend/settings":
 		fmt.Fprint(w, g.settings)
 	case "/api/annotations":
+		if g.badUID != "" && q.Get("alertUID") == g.badUID {
+			http.Error(w, `{"message":"invalid alertUID"}`, http.StatusBadRequest)
+			return
+		}
 		from, to, limit := num("from", 0), num("to", 1<<62), num("limit", 100)
 		if limit <= 0 {
 			limit = 100
@@ -77,7 +86,11 @@ func (g *fakeGrafana) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		for _, a := range g.notes {
 			// alertId, as Grafana filters (pkg/api/annotations.go): one
 			// rule's alone.
-			if id := num("alertId", 0); id != 0 && a.AlertID != id {
+			if id := num("alertId", 0); id != 0 && !g.from134 {
+				if a.AlertID != id {
+					continue
+				}
+			} else if uid := q.Get("alertUID"); uid != "" && a.AlertUID != uid {
 				continue
 			}
 			if a.Time >= from && a.Time <= to {
@@ -698,5 +711,15 @@ func TestGrafanaHistoryUnsureMore(t *testing.T) {
 	_, read, err := h.Read(context.Background(), HistoryAnnotations, min_(0), min_(10))
 	if err != nil || !read.UnsureMore || len(read.Unsure) != maxUnsure {
 		t.Errorf("%d unsure, more %v, %v", len(read.Unsure), read.UnsureMore, err)
+	}
+}
+
+// A Grafana that is 13.4 or later works a rule's fingerprint as 13.4 does;
+// one whose version isn't known, as before.
+func TestFingerprintFrom134(t *testing.T) {
+	for v, want := range map[string]bool{"13.4.0": true, "13.4.0-pre": false, "13.4.0-pre.1": false, "13.5.0-pre": true, "13.4.1": true, "v13.5.1": true, "14.0.0": true, "13.3.2": false, "12.9.0": false, "": false, "latest": false, "13": false} {
+		if got := Fingerprint134(v); got != want {
+			t.Errorf("%q: %v", v, got)
+		}
 	}
 }
