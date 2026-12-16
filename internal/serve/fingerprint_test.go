@@ -58,12 +58,14 @@ func TestServeReplaysVersionsByTheGrafanasFingerprint(t *testing.T) {
 	} {
 		t.Run(c.what, func(t *testing.T) {
 			var threshold atomic.Value
+			var settingsAsked atomic.Int64
 			threshold.Store("0")
 			grafana := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				switch r.URL.Path {
 				case "/api/v1/provisioning/alert-rules/export":
 					fmt.Fprintf(w, fingerprintRule, threshold.Load())
 				case "/api/frontend/settings":
+					settingsAsked.Add(1)
 					if c.settings == "" {
 						http.NotFound(w, r)
 						return
@@ -92,7 +94,14 @@ func TestServeReplaysVersionsByTheGrafanasFingerprint(t *testing.T) {
 				t.Fatal(err)
 			}
 			to := t0.Add(10 * time.Minute)
+			// A replay or a page that reads the ledger never asks the
+			// Grafana its version: it is read where the rules are.
+			asked := settingsAsked.Load()
 			vs, err := s.versions(ctx, t0, to)
+			s.versions(ctx, t0, to)
+			if n := settingsAsked.Load() - asked; n != 0 {
+				t.Errorf("the Grafana was asked its version %d times by a replay", n)
+			}
 			if err != nil || len(vs) != 2 {
 				t.Fatalf("%d versions, %v", len(vs), err)
 			}

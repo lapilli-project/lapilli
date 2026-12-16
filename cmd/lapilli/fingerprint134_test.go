@@ -1,12 +1,15 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -88,6 +91,48 @@ groups:
 		_, fs := replay.Run(context.Background(), everyStepAtOne{}, vs, t0, t0.Add(10*time.Minute), 10*time.Second, 1)
 		if got := len(fs); (got == 1) != c.carried {
 			t.Errorf("%s: %d firings, carried across %v wanted: %+v", c.what, got, c.carried, fs)
+		}
+	}
+}
+
+// verdict, with rules given as versions and --check-grafana naming a Grafana
+// that says it is 13.4.0, replays a threshold edited between them as one
+// alert carried across; one that says 13.3.2, or nothing, as two. The
+// command's own run reads the version.
+func TestVerdictRunTakesTheGrafanasFingerprint(t *testing.T) {
+	alone(t)
+	newHistory = func(context.Context, *verdictFlags) (history, error) { return everyStepAtOne{}, nil }
+	now = func() time.Time { return t0 }
+	file := func(threshold string) string {
+		return strings.Replace(strings.Replace(gErrorsRule, "for: 0s", "for: 2m", 1), "params: [5]", "params: ["+threshold+"]", 1)
+	}
+	first, second := write(t, "a.yaml", file("0")), write(t, "b.yaml", file("0.5"))
+	for _, c := range []struct {
+		what, settings, want string
+	}{
+		{"13.4", `{"buildInfo":{"version":"13.4.0"},"unifiedAlerting":{"alertStateHistoryBackend":"annotations"}}`, "1 only in the replay"},
+		{"13.3", `{"buildInfo":{"version":"13.3.2"},"unifiedAlerting":{"alertStateHistoryBackend":"annotations"}}`, "2 only in the replay"},
+		{"no version", `{"unifiedAlerting":{"alertStateHistoryBackend":"annotations"}}`, "2 only in the replay"},
+	} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case "/api/frontend/settings":
+				io.WriteString(w, c.settings)
+			case "/api/annotations":
+				// A change from before the period, of a rule not given: the
+				// history reaches back that far.
+				io.WriteString(w, fmt.Sprintf(`[{"id":1,"alertName":"Old","prevState":"Normal","newState":"Alerting","time":%d,"tags":["alertname:Old","grafana_folder:Ops"]}]`,
+					t0.Add(-7*24*time.Hour-2*time.Hour).UnixMilli()))
+			default:
+				http.NotFound(w, r)
+			}
+		}))
+		var stdout, stderr bytes.Buffer
+		code := run([]string{"verdict", "--rules", first, "--rules", second + "@" + t0.Add(-24*time.Hour).Format(time.RFC3339), "--prometheus", "http://x",
+			"--check-replay", "--check-grafana", srv.URL, "--tz", "UTC"}, &stdout, &stderr)
+		srv.Close()
+		if code != 0 || !strings.Contains(stdout.String(), c.want) {
+			t.Errorf("%s: exit %d, no %q in:\n%s\n%s", c.what, code, c.want, stdout.String(), stderr.String())
 		}
 	}
 }

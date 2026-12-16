@@ -473,9 +473,8 @@ type Server struct {
 	// restarts alerts on (fingerprint134).
 	grafanaPrint struct {
 		mu    sync.Mutex
-		known bool      // its version has been read
-		from  bool      // and it is 13.4 or later
-		tried time.Time // the last read, which failed while not known
+		known bool // its version has been read
+		from  bool // and it is 13.4 or later
 	}
 	h   replay.History
 	l   *ledger.Ledger
@@ -1220,6 +1219,9 @@ func (s *Server) Run(ctx context.Context) error {
 		// not first found by someone signing in.
 		go s.discover(ctx)
 	}
+	// The Grafana's version, for a replay that runs before the rules are
+	// first read: in the background, never on a request.
+	go s.readFingerprint(ctx, fingerprintStart)
 	srv := &http.Server{
 		Handler:           s.Handler(),
 		ReadHeaderTimeout: 10 * time.Second,

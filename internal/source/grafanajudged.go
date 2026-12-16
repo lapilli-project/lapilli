@@ -419,10 +419,7 @@ func (g GrafanaHistory) judgeRead(ctx context.Context, where string, rs, all, ev
 				// or a uid (Grafana 13.4's): its key is of its name, now
 				// one rule's, and its labels (length-prefixed, as the
 				// reader keeps an alert), not of what the change says.
-				if sum, ok := historyAlert(t.Rule, t.Labels); ok {
-					k := sha256.Sum256(fmt.Appendf(nil, "%d:%s\x00%s", len(whose[i]), whose[i], sum[:]))
-					t.Key = string(k[:16])
-				}
+				t.Key = annotationAlertKey(t.Rule, t.Labels)
 			}
 			keep = append(keep, t)
 		}
@@ -545,4 +542,18 @@ func (g GrafanaHistory) ruleIDs(ctx context.Context, rs []rules.Rule, read Histo
 func badRequest(err error) bool {
 	var ae *prom.APIError
 	return errors.As(err, &ae) && ae.Status == http.StatusBadRequest
+}
+
+// annotationAlertKey tells an alert of the rule judged under name apart
+// from the rule's others by the name it is judged under and its labels,
+// each length-prefixed so no two sets of labels read alike, however long a
+// name: not by the id or uid its changes say, which differ for one alert
+// between the rows of Grafana before 13.4 and its own.
+func annotationAlertKey(name string, labels map[string]string) string {
+	h := sha256.New()
+	fmt.Fprintf(h, "%d:%s", len(name), name)
+	for _, k := range slices.Sorted(maps.Keys(labels)) {
+		fmt.Fprintf(h, "\x00%d:%s=%d:%s", len(k), k, len(labels[k]), labels[k])
+	}
+	return string(h.Sum(nil)[:16])
 }

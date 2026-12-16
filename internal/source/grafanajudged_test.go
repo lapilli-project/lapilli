@@ -635,3 +635,23 @@ func TestGrafanaJudgedKeysDontCollide(t *testing.T) {
 		t.Fatalf("%q, unsure %v, %v", firingsOf(j.Firings), j.Unsure, err)
 	}
 }
+
+// A rule judged under a name past what a reader keeps an alert by (names
+// are lengthened to tell rules of one title apart) still has one alert
+// across rows that say its rule by an id (before Grafana 13.4) and rows
+// that say its uid.
+func TestGrafanaJudgedLongNameOneAlert(t *testing.T) {
+	mine := rules.Rule{Name: "Orders slow [" + strings.Repeat("x", 2000) + "]", Alert: "Orders slow", UID: "orders",
+		Unsupported: "its condition reads a mysql data source: only PromQL and LogQL are replayed"}
+	g := &fakeGrafana{from134: true, listed: []listedRule{{7, "orders", "Orders slow"}}, settings: `{"buildInfo": {"version": "13.4.0"}, "unifiedAlerting": {"alertStateHistoryBackend": "annotations"}}`}
+	on := note(1, min_(1), "Orders slow", "Normal", "Alerting", "service", "orders")
+	on.AlertID = 7
+	off := note(2, min_(9), "Orders slow", "Alerting", "Normal", "service", "orders")
+	off.AlertUID = "orders"
+	g.notes = []annotation{on, off}
+	h, _ := g.start(t)
+	j, err := h.Judge(context.Background(), HistoryAnnotations, []rules.Rule{mine}, nil, nil, min_(0), min_(10))
+	if err != nil || len(j.Firings) != 1 || j.Firings[0].End.IsZero() || len(j.Unsure) != 0 {
+		t.Errorf("%q, unsure %v, %v", firingsOf(j.Firings), j.Unsure, err)
+	}
+}
