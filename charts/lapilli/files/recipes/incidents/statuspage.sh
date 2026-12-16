@@ -24,6 +24,13 @@
 #
 #   SINCE       only incidents that started at or after this: a date such as
 #               2026-10-01, taken as UTC, or an RFC 3339 time
+#   PLAIN_HTTP  true takes an address over plain http, to any host, for a
+#               self-managed tool reached inside a cluster (default false:
+#               https, or this machine's)
+#   STATUSPAGE_API
+#               the API's address, such as http://tool.monitoring.svc for a
+#               tool reached inside a cluster (default the tool's own; with
+#               PLAIN_HTTP)
 #   MAX_PAGES   of 100 incidents from the manage API, at most (default 1000)
 #   MAX_BYTES   of the incidents of all the manage API's pages, at most
 #               (default 268435456, 256 MiB)

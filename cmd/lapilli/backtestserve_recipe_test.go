@@ -836,7 +836,7 @@ func TestBacktestServeRecipeExpectations(t *testing.T) {
 		{"broken", serveDone(summary(1, 0, 0)), []string{"FAIL_ON_EXPECTATIONS=true"}, "the change breaks 1 expectations the rules in place meet (FAIL_ON_EXPECTATIONS=true)"},
 		{"met", serveDone(summary(0, 0, 0)), []string{"FAIL_ON_EXPECTATIONS=true"}, ""},
 		{"broken, not held", serveDone(summary(1, 0, 0)), nil, ""},
-		{"a rule none holds", serveDone(summary(0, 2, 0)), []string{"EXPECT_REQUIRED=true"}, "the change adds 2 rules no expectation holds (EXPECT_REQUIRED=true)"},
+		{"a rule none holds", serveDone(summary(0, 2, 0)), []string{"FAIL_NO_EXPECTATION=true"}, "the change adds 2 rules no expectation holds (FAIL_NO_EXPECTATION=true)"},
 		{"not replayed", serveDone(summary(0, 0, 1)), []string{"FAIL_ON_EXPECTATIONS=true"}, "1 of the rules that differ couldn't be replayed, so their expectations can't be judged"},
 		{"failed", serveState(200, map[string]any{"state": "failed", "error": "lapilli serve couldn't read its record: try again"}), []string{"FAIL_ON_EXPECTATIONS=true"},
 			"the expectations couldn't be judged"},
@@ -1153,7 +1153,7 @@ func TestBacktestRecipeHiddenRuleFile(t *testing.T) {
 	needRecipeTools(t)
 	prom := promStandIn(t)
 	base := map[string]string{"alerts/shop.yaml": shopRules("5m"), "expect.yaml": "expectations:\n  - rule: CheckoutErrors\n    budget: {week: 5}\n"}
-	gates := []string{"PATHS=alerts", "EXPECT=expect.yaml", "EXPECT_REQUIRED=true", "FAIL_ON_EXPECTATIONS=true", "FAIL_ON_ERROR=true"}
+	gates := []string{"PATHS=alerts", "EXPECT=expect.yaml", "FAIL_NO_EXPECTATION=true", "FAIL_ON_EXPECTATIONS=true", "FAIL_ON_ERROR=true"}
 	for path, content := range map[string]string{"alerts/page.yaml": pageEveryone, "alerts/.page.yaml": pageEveryone, "alerts/..page.yaml": pageEveryone,
 		"alerts/.d/page.yaml": pageEveryone, "alerts/..d/page.yaml": pageEveryone, "alerts/.u16.yaml": utf16LE(pageEveryone)} {
 		repo := newPRRepo(t, base)

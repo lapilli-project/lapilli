@@ -48,12 +48,15 @@ asks the host for every open head's statuses again.
   (`GET /repos/OWNER/REPO`, `id`): a repository deleted and made again under
   its name is another, and isn't watched until the file says so.
 - `PATHS` is required. `LOKI_PATHS`, `EXPECT`, `KEY`, `FAIL_ON_ERROR`,
-  `FAIL_ON_RECORDING`, `FAIL_ON_EXPECTATIONS`, `EXPECT_REQUIRED`,
+  `FAIL_ON_RECORDING`, `FAIL_ON_EXPECTATIONS`, `FAIL_NO_EXPECTATION`,
   `FAIL_MISSED`, `FAIL_ROOM`, `BY_WEEK`, `INTERVALS`, `ROOM`, `SWEEP`,
   `ALERTMANAGER_CONFIG`, `MAX_TREE_FILES` and `MAX_TREE_BYTES` are the
   backtest script's ([its README](../backtest/README.md)); `SINCE`, `TZ` and
   `RULES_SELECT` are its `--since`, `--tz` and `--rules-select`. Gates are
-  `true` or `false`.
+  `true` or `false`. `EXPECT_REQUIRED`, the name `FAIL_NO_EXPECTATION` had
+  before 0.77.0, is taken as it until the next major release: the watch
+  says once, as it starts, how many repositories give it, and both keys
+  with different values are refused.
 - A key that isn't known is refused, so that a gate misspelt isn't dropped.
   `RENDER`, `RENDER_PREPARE` and `PROMTOOL` are refused: the watch runs
   nothing a commit holds.

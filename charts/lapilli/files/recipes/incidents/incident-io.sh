@@ -8,6 +8,13 @@
 #                           and alerts
 #   SINCE                   only those created on or after this date,
 #                           like 2026-10-01
+#   PLAIN_HTTP              true takes an address over plain http, to any
+#                           host, for a self-managed tool reached inside a
+#                           cluster (default false: https, or this machine's)
+#   INCIDENT_IO_API         the API's address, such as
+#                           http://tool.monitoring.svc for a tool reached
+#                           inside a cluster (default the tool's own; with
+#                           PLAIN_HTTP)
 #   MAX_PAGES               of 100 incidents, at most (default 1000)
 #   MAX_BYTES               read in all, at most (default 268435456,
 #                           256 MiB)

@@ -188,7 +188,7 @@ func TestBacktestRunnerForks(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			parallel(t)
-			for _, gate := range []string{"FAIL_ON_ERROR=true", "STATUS=true", "FAIL_MISSED=1", "FAIL_ROOM=true", "FAIL_ON_EXPECTATIONS=true", "EXPECT_REQUIRED=true"} {
+			for _, gate := range []string{"FAIL_ON_ERROR=true", "STATUS=true", "FAIL_MISSED=1", "FAIL_ROOM=true", "FAIL_ON_EXPECTATIONS=true", "FAIL_NO_EXPECTATION=true"} {
 				rr := newRunnerRun(t, backtestHosts[0], repo)
 				out, err := rr.run(with(c.vars, "PATHS=alerts", gate), args...)
 				if err == nil || !strings.Contains(out, c.said) || !strings.Contains(out, "it isn't backtested with a gate or STATUS") || strings.Contains(out, "s3cr3t") {

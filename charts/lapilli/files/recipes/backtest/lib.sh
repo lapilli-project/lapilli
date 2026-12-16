@@ -145,13 +145,16 @@
 #   FAIL_ON_EXPECTATIONS
 #                    true: the job fails when the change breaks an
 #                    expectation the rules in place meet, once the comment
-#                    says which (default false). With EXPECT_REQUIRED=true,
+#                    says which (default false). With FAIL_NO_EXPECTATION=true,
 #                    also when it adds a rule no expectation holds; with
 #                    PROMTOOL, also when a scenario of a rule that differs
 #                    couldn't be run after the change (scenarios_unrun)
-#   EXPECT_REQUIRED  true, with EXPECT: the job fails when the change adds
+#   FAIL_NO_EXPECTATION
+#                    true, with EXPECT: the job fails when the change adds
 #                    a rule no expectation holds, once the comment says
 #                    which (default false)
+#   EXPECT_REQUIRED  old name of FAIL_NO_EXPECTATION, read as it until the
+#                    next major release
 #   FAIL_MISSED      true (or 1), with INCIDENTS or IMPACT: the job fails
 #                    when the change leaves an incident a rule caught
 #                    before it caught by no rule after it, once the comment
@@ -262,7 +265,7 @@
 #                    commit, a merge of its own among them, with no
 #                    TARGET_BRANCH, the branch the CI says it goes into is
 #                    taken (GitHub's GITHUB_BASE_REF), or else, with a gate
-#                    (FAIL_ON_ERROR, FAIL_ON_EXPECTATIONS, EXPECT_REQUIRED,
+#                    (FAIL_ON_ERROR, FAIL_ON_EXPECTATIONS, FAIL_NO_EXPECTATION,
 #                    FAIL_MISSED) or STATUS, the run is refused and the job
 #                    fails, as it would judge the pull request against
 #                    itself. So is a HEAD that is neither the head the CI
@@ -367,9 +370,10 @@
 #                    backtest is cancelled (DELETE) and said in the comment
 #   SERVE_POLL       how many seconds apart serve is asked (default 10, 0
 #                    to 60)
-#   SERVE_RETRY_MIN  for tests: the least serve's Retry-After is waited, in
-#                    seconds (default 5, 0 to 5), or SERVE_POLL if longer;
-#                    a second at least, whatever both say
+#
+# For tests alone: SERVE_RETRY_MIN, the least serve's Retry-After is waited,
+# in seconds (default 5, 0 to 5), or SERVE_POLL if longer; a second at
+# least, whatever both say.
 #
 # What can fail once it runs (the install, the commits, RENDER, the
 # backtest) is said in the comment, and the job succeeds unless
@@ -414,6 +418,31 @@ set -eu
 # inert.
 inert() { tr -d '\000-\010\013-\037\177' | sed 's/##\([vV][sS][oO]\)\[/##\1(/g; s/##\[/##(/g'; }
 say() { printf '%s: %s\n' "${recipe:-lib.sh}" "$(printf '%s' "$*" | tr '\n\t' '  ' | inert)" >&2; }
+# >>> the renamed variables: the same in each recipe that reads one under
+# its old name, which a test holds equal.
+# renamed OLD NEW: OLD is read as NEW until the next major release
+# (docs/upgrading.md#renamed-names). Given alone, OLD is taken as NEW and
+# stderr says so; given with NEW, the same value is taken, and another
+# ends the run naming both. Empty is not given. OLD is unset, so that a
+# recipe this one runs neither sees it nor says it again. Builtins alone;
+# OLD and NEW are the recipe's own words, never a job's, and no value is
+# said.
+renamed() {
+  eval "renamed_old=\${$1:-} renamed_new=\${$2:-}"
+  if [ -n "$renamed_old" ]; then
+    if [ -n "$renamed_new" ] && [ "$renamed_new" != "$renamed_old" ]; then
+      printf '%s: %s and %s are both given, and differ: %s is %s now; keep %s\n' \
+        "${recipe:-${0##*/}}" "$1" "$2" "$1" "$2" "$2" >&2
+      exit 1
+    fi
+    printf '%s: %s is %s now; %s will go in a major release\n' \
+      "${recipe:-${0##*/}}" "$1" "$2" "$1" >&2
+    eval "$2=\$renamed_old; export $2"
+  fi
+  unset "$1" renamed_old renamed_new
+}
+# <<< the renamed variables
+renamed EXPECT_REQUIRED FAIL_NO_EXPECTATION
 # >>> the render environment: the same in recipes/backtest/lib.sh,
 # recipes/changes/lib.sh and recipes/versions/git.sh, which a test holds equal.
 # What a command of the repository's is given of the job's environment:
@@ -744,7 +773,7 @@ runner_defaults() {
   # A gate, or a status: what a fork's pull request is refused with. Any
   # value but none, false or 0 is taken as on: a wrong one fails later.
   run_gated=
-  for v in "${STATUS:-}" "${FAIL_ON_ERROR:-}" "${FAIL_ON_EXPECTATIONS:-}" "${EXPECT_REQUIRED:-}" "${FAIL_MISSED:-}" "${FAIL_ROOM:-}"; do
+  for v in "${STATUS:-}" "${FAIL_ON_ERROR:-}" "${FAIL_ON_EXPECTATIONS:-}" "${FAIL_NO_EXPECTATION:-}" "${FAIL_MISSED:-}" "${FAIL_ROOM:-}"; do
     case $v in '' | false | 0) ;; *) run_gated=1 ;; esac
   done
   if [ -n "$run_fork" ]; then
@@ -988,10 +1017,10 @@ case ${FAIL_ON_EXPECTATIONS:-false} in
   false | '') held= ;;
   *) say "FAIL_ON_EXPECTATIONS $FAIL_ON_EXPECTATIONS: want true or false"; exit 1 ;;
 esac
-case ${EXPECT_REQUIRED:-false} in
+case ${FAIL_NO_EXPECTATION:-false} in
   true) required=1 ;;
   false | '') required= ;;
-  *) say "EXPECT_REQUIRED $EXPECT_REQUIRED: want true or false"; exit 1 ;;
+  *) say "FAIL_NO_EXPECTATION $FAIL_NO_EXPECTATION: want true or false"; exit 1 ;;
 esac
 case ${FAIL_MISSED:-false} in
   true | 1) missed_gate=1 ;;
@@ -1178,7 +1207,7 @@ if [ -n "${ALERTMANAGER_CONFIG:-}" ] && { ! in_repo "$ALERTMANAGER_CONFIG" || [ 
   exit 1
 fi
 if [ -z "${EXPECT:-}" ] && { [ -n "$held" ] || [ -n "$required" ]; }; then
-  say "FAIL_ON_EXPECTATIONS and EXPECT_REQUIRED hold the rules to EXPECT: give EXPECT, the expectations file"
+  say "FAIL_ON_EXPECTATIONS and FAIL_NO_EXPECTATION hold the rules to EXPECT: give EXPECT, the expectations file"
   exit 1
 fi
 if [ -n "${PROMTOOL:-}" ] && [ -z "${EXPECT:-}" ]; then
@@ -1507,7 +1536,7 @@ while [ "$n" -gt 0 ]; do
       exit 1
       ;;
     --expect | --expect=* | --expect-before | --expect-before=* | --fail-expectations* | --fail-no-expectation* | --expect-required*)
-      say "$a: the recipe reads the expectations from both commits itself: give EXPECT, and FAIL_ON_EXPECTATIONS or EXPECT_REQUIRED"
+      say "$a: the recipe reads the expectations from both commits itself: give EXPECT, and FAIL_ON_EXPECTATIONS or FAIL_NO_EXPECTATION"
       exit 1
       ;;
     --promtool | --promtool=*)
@@ -1590,7 +1619,7 @@ mkdir "$tmp/empty"
 : >"$tmp/problem.log"
 
 # unmet: what the change does to the expectations that fails the job
-# (FAIL_ON_EXPECTATIONS, EXPECT_REQUIRED), said once the comment is posted;
+# (FAIL_ON_EXPECTATIONS, FAIL_NO_EXPECTATION), said once the comment is posted;
 # lost, what it does to the incidents (FAIL_MISSED). judged and
 # missed_judged: the report says what became of each.
 unmet=
@@ -2552,7 +2581,7 @@ judge() {
         if [ -n "$held" ] && [ "$broken" -gt 0 ]; then
           unmet="the change breaks $broken expectations the rules in place meet (FAIL_ON_EXPECTATIONS=true)"
         elif [ -n "$required" ] && [ "$unexpected" -gt 0 ]; then
-          unmet="the change adds $unexpected rules no expectation holds (EXPECT_REQUIRED=true)"
+          unmet="the change adds $unexpected rules no expectation holds (FAIL_NO_EXPECTATION=true)"
         elif [ "$unreplayed" -gt 0 ]; then
           # A rule that couldn't be replayed can't be held: not known isn't met.
           unmet="$unreplayed of the rules that differ couldn't be replayed, so their expectations can't be judged"
@@ -3441,7 +3470,7 @@ main() {
     rc=1 why="$status_failed: the comment says why"
   fi
   if [ -z "$rc" ] && [ -n "$gate" ] && [ -z "$judged" ]; then
-    say "the expectations couldn't be judged (FAIL_ON_EXPECTATIONS or EXPECT_REQUIRED)"
+    say "the expectations couldn't be judged (FAIL_ON_EXPECTATIONS or FAIL_NO_EXPECTATION)"
     rc=1 why="the expectations $status_unjudged: the comment says why"
   fi
   if [ -z "$rc" ] && [ -n "$missed_gate" ] && [ -z "$missed_judged" ]; then

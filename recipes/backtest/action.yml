@@ -321,7 +321,7 @@ runs:
         ALERTMANAGER_CONFIG: ${{ inputs.alertmanager-config }}
         EXPECT: ${{ inputs.expect }}
         FAIL_ON_EXPECTATIONS: ${{ inputs.fail-on-expectations }}
-        EXPECT_REQUIRED: ${{ inputs.fail-no-expectation }}
+        FAIL_NO_EXPECTATION: ${{ inputs.fail-no-expectation }}
         LAPILLI_EXPECT_REQUIRED_OLD: ${{ inputs.expect-required }}
         FAIL_MISSED: ${{ inputs.fail-missed }}
         BY_WEEK: ${{ inputs.by-week }}
@@ -385,8 +385,8 @@ runs:
         case $LAPILLI_EXPECT_REQUIRED_OLD in
           false | '') ;;
           *)
-            case $EXPECT_REQUIRED in
-              false | '') EXPECT_REQUIRED=$LAPILLI_EXPECT_REQUIRED_OLD ;;
+            case $FAIL_NO_EXPECTATION in
+              false | '') FAIL_NO_EXPECTATION=$LAPILLI_EXPECT_REQUIRED_OLD ;;
               *)
                 echo "action.yml: expect-required and fail-no-expectation are both given: expect-required is fail-no-expectation now; keep fail-no-expectation" >&2
                 exit 1
@@ -394,7 +394,10 @@ runs:
             esac
             ;;
         esac
-        export EXPECT_REQUIRED
+        # The old name is the input's alone: a job's own is not read through
+        # the action, as it never was.
+        unset EXPECT_REQUIRED
+        export FAIL_NO_EXPECTATION
         if [ -n "$LAPILLI_SERVE" ]; then
           # Through lapilli serve: nothing is installed. github.sh asks
           # GitHub for the job's ID token for audience, as

@@ -323,13 +323,25 @@ out=$work/answer
 # recipe's settings}]}. What runs something a commit holds, and what serve
 # decides, is refused, and so is a key that isn't known: a gate misspelt
 # isn't dropped in silence.
-config_flags='FAIL_ON_ERROR FAIL_ON_RECORDING FAIL_ON_EXPECTATIONS EXPECT_REQUIRED FAIL_MISSED FAIL_ROOM BY_WEEK INTERVALS ROOM SWEEP'
+config_flags='FAIL_ON_ERROR FAIL_ON_RECORDING FAIL_ON_EXPECTATIONS FAIL_NO_EXPECTATION FAIL_MISSED FAIL_ROOM BY_WEEK INTERVALS ROOM SWEEP'
+# Keys renamed, OLD:NEW each: the old is taken as the new, once said, until
+# the next major release (docs/upgrading.md#renamed-names).
+config_renamed='EXPECT_REQUIRED:FAIL_NO_EXPECTATION'
 config_strings='PATHS LOKI_PATHS EXPECT KEY ALERTMANAGER_CONFIG SINCE TZ RULES_SELECT MAX_TREE_FILES MAX_TREE_BYTES'
 [ "$(wc -c <"$WATCH_CONFIG")" -le 65536 ] || die "WATCH_CONFIG: more than 64 KiB"
-cp "$WATCH_CONFIG" "$work/config.json"
+# In each repository an old key alone moves to the new, and both alike are
+# taken; both differing stay, for the check below to refuse.
+jq -c --arg renamed "$config_renamed" '
+  ($renamed | split(" ") | map(split(":"))) as $m
+  | if type == "object" and (.repositories | type) == "array" then
+      .repositories |= map(if type == "object" then
+        reduce $m[] as [$o, $n] (.; if has($o) and ((has($n) | not) or .[$n] == .[$o]) then .[$n] = .[$o] | del(.[$o]) else . end)
+      else . end)
+    else . end' "$WATCH_CONFIG" >"$work/config.json" 2>/dev/null || die "WATCH_CONFIG: not JSON"
 config=$work/config.json
-problem=$(jq -r --arg flags "$config_flags" --arg strings "$config_strings" --arg own "${entry_keys:-}" '
+problem=$(jq -r --arg flags "$config_flags" --arg strings "$config_strings" --arg own "${entry_keys:-}" --arg renamed "$config_renamed" '
   ($flags | split(" ")) as $f | ($strings | split(" ")) as $s | ($own | split(" ")) as $o
+  | ($renamed | split(" ") | map(split(":")) | map({key: .[0], value: .[1]}) | from_entries) as $r
   | def plain: type == "string" and length <= 4096 and (test("[\u0000-\u001f\u007f]") | not);
     if type != "object" or (keys != ["repositories"]) or (.repositories | type) != "array" then "want {\"repositories\": [...]} and nothing else"
     elif (.repositories | length) < 1 or (.repositories | length) > 100 then "want 1 to 100 repositories"
@@ -338,6 +350,7 @@ problem=$(jq -r --arg flags "$config_flags" --arg strings "$config_strings" --ar
         else (to_entries[] | .key as $k | .value
           | if $k == "RENDER" or $k == "RENDER_PREPARE" or $k == "PROMTOOL" then "repository \($i): \($k): the watch runs nothing a commit holds: such a repository keeps the CI recipe"
             elif $k == "repository" or ($o | index([$k])) != null then (if plain and length > 0 then empty else "repository \($i): \($k): want a name" end)
+            elif $r[$k] != null then "repository \($i): \($k) and \($r[$k]) are both given, and differ: \($k) is \($r[$k]) now; keep \($r[$k])"
             elif $k == "id" then (if (type == "number" and . == floor and . > 0) or (plain and length > 0) then empty else "repository \($i): id: want the repository'"'"'s id" end)
             elif ($f | index([$k])) != null then (if type == "boolean" then empty else "repository \($i): \($k): want true or false" end)
             elif ($s | index([$k])) != null then (if plain or (type == "number" and ($k | startswith("MAX_"))) then empty else "repository \($i): \($k): want a string with no control character" end)
@@ -346,6 +359,10 @@ problem=$(jq -r --arg flags "$config_flags" --arg strings "$config_strings" --ar
         end)
     end' "$config" 2>/dev/null) || die "WATCH_CONFIG: not JSON"
 [ -z "$problem" ] || die "WATCH_CONFIG: $(printf '%s\n' "$problem" | head -n 1)"
+for pair in $config_renamed; do
+  n=$(jq -r --arg o "${pair%%:*}" '[.repositories[] | select(has($o))] | length' "$WATCH_CONFIG")
+  [ "$n" = 0 ] || say "WATCH_CONFIG: ${pair%%:*} is ${pair#*:} now ($n $([ "$n" = 1 ] && echo repository || echo repositories)); ${pair%%:*} will go in a major release"
+done
 problem=$(jq -r '[.repositories[] | [(.project // ""), .repository, (.KEY // "default")] | map(ascii_downcase)] | group_by(.) | map(select(length > 1)) | length' "$config")
 [ "$problem" = 0 ] || die "WATCH_CONFIG: a repository is named twice with one KEY"
 entries=$(jq '.repositories | length' "$config")

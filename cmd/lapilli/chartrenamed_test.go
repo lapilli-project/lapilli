@@ -111,6 +111,37 @@ func renderChart(t *testing.T, chart string, set ...string) (string, error) {
 	return string(out), err
 }
 
+// TestChartRenamedRecipeVariables: a recipe's variable renamed that a values
+// file gives under its old name is named in NOTES.txt, a line each; the pods
+// still get the name as given, and a name that is new is not named.
+func TestChartRenamedRecipeVariables(t *testing.T) {
+	parallel(t)
+	if _, err := exec.LookPath("helm"); err != nil {
+		t.Skip("no helm")
+	}
+	chart := renamedChart(t, "")
+	old := append(append([]string{}, serveValues...), recipesPRValues...)
+	out, err := renderChart(t, chart, append(old, "--set", "serve.changes.pullRequests.env.EXPECT_FILE=alerts/expectations.yaml",
+		"--set", "serve.backtest.watch.repositories[0].repository=o/r", "--set", "serve.backtest.watch.repositories[0].id=1",
+		"--set", "serve.backtest.watch.repositories[0].PATHS=alerts", "--set", "serve.backtest.watch.repositories[0].EXPECT_REQUIRED=true")...)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	for _, want := range []string{"serve.changes.pullRequests.env.EXPECT_FILE is EXPECT now", "serve.backtest.watch.repositories[0].EXPECT_REQUIRED is FAIL_NO_EXPECTATION now",
+		"until the next major release", "alerts/expectations.yaml"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %q:\n%s", want, out)
+		}
+	}
+	if !strings.Contains(out, "name: EXPECT_FILE") {
+		t.Errorf("the pod isn't given the name as given:\n%s", out)
+	}
+	out, err = renderChart(t, chart, append(old, "--set", "serve.changes.pullRequests.env.EXPECT=alerts/expectations.yaml")...)
+	if err != nil || strings.Contains(out, "Recipe variables renamed") || strings.Contains(out, " is EXPECT now") {
+		t.Errorf("the new name: %v\n%s", err, out)
+	}
+}
+
 // TestChartRenamedOldDefaults: values kept from 0.71.0 carry each old key at
 // its old default, which is not the person's choice: the new key given beside
 // them is what the chart reads, an old key changed from its default still

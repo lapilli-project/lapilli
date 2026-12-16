@@ -1442,7 +1442,7 @@ serve:
       tmpSizeLimit: 2Gi
       # The recipe's settings, as its README lists them: CLONE and
       # RULES_PATHS are required, then the host's repository (GITHUB_REPO,
-      # GITLAB_PROJECT, ...), API and login, BASE, EXPECT_FILE, and for
+      # GITLAB_PROJECT, ...), API and login, BASE, EXPECT, and for
       # rendered rules RENDER with RENDER_VALUES or RENDER_PATCHES (image then
       # has lapilli, and helm or kubectl, too). host is github, gitlab,
       # bitbucket, bitbucket-dc, gitea, azure-devops or gerrit; Data Center's

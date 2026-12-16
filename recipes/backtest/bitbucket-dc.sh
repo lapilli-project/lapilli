@@ -148,11 +148,11 @@ same_repo() {
 # against is theirs to choose: no status and no gate, the report alone.
 forked() {
   gated=
-  for v in "${FAIL_ON_ERROR:-}" "${FAIL_ON_EXPECTATIONS:-}" "${EXPECT_REQUIRED:-}" "${FAIL_MISSED:-}" "${FAIL_ROOM:-}"; do
+  for v in "${FAIL_ON_ERROR:-}" "${FAIL_ON_EXPECTATIONS:-}" "${FAIL_NO_EXPECTATION:-}" "${FAIL_MISSED:-}" "${FAIL_ROOM:-}"; do
     case $v in '' | false | 0) ;; *) gated=1 ;; esac
   done
   if [ -n "$status_on$gated" ]; then
-    say "pull request $PR comes from another repository (a fork): no STATUS and no gate (FAIL_ON_ERROR, FAIL_ON_EXPECTATIONS, EXPECT_REQUIRED, FAIL_MISSED, FAIL_ROOM) for it, as origin's branches in its clone may be its author's"
+    say "pull request $PR comes from another repository (a fork): no STATUS and no gate (FAIL_ON_ERROR, FAIL_ON_EXPECTATIONS, FAIL_NO_EXPECTATION, FAIL_MISSED, FAIL_ROOM) for it, as origin's branches in its clone may be its author's"
     exit 1
   fi
   say "pull request $PR comes from another repository (a fork): origin's branches in its clone, which the report compares against, may be its author's"

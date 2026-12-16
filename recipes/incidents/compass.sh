@@ -10,6 +10,12 @@
 #   SINCE               only alerts created on or after this: a date such as
 #                       2026-10-01, or an RFC 3339 time; all of them when not given
 #   COMPASS_QUERY       optional, Compass's alert search, such as tag: incident
+#   PLAIN_HTTP          true takes an address over plain http, to any host,
+#                       for a self-managed tool reached inside a cluster
+#                       (default false: https, or this machine's)
+#   COMPASS_API         the API's address, such as http://tool.monitoring.svc
+#                       for a tool reached inside a cluster (default the
+#                       tool's own; with PLAIN_HTTP)
 #   MAX_PAGES           of 100 alerts, at most (default 1000); Compass gives
 #                       20,000 at most
 #   MAX_BYTES           read in all, at most (default 268435456,

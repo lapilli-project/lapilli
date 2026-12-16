@@ -54,7 +54,7 @@
 #                       lapilli@localhost)
 #   MAX_CHANGES         the most branches a run pushes (default 10); the
 #                       changes past it wait for the next run
-#   EXPECT_FILE         the expectations file in the repository that lapilli
+#   EXPECT              the expectations file in the repository that lapilli
 #                       serve's --expect is made from (alerts/expectations.yaml),
 #                       to open a pull request for each draft of expectations
 #                       a person accepted (docs/design/expectations.md):
@@ -64,6 +64,8 @@
 #                       only as an expectations file, one document whose
 #                       only key is expectations, never what a CI system
 #                       runs. Without it, the drafts accepted wait
+#   EXPECT_FILE         old name of EXPECT, read as it until the next major
+#                       release
 #   RENDER              for rules rendered from a Helm chart: a command,
 #                       run by sh in a clone of BASE, that writes the
 #                       rendered manifests, such as helm template rules
@@ -146,6 +148,31 @@ set -eu
 # inert. What is said may hold what the repository does.
 inert() { tr -d '\000-\010\013-\037\177' | sed 's/##\([vV][sS][oO]\)\[/##\1(/g; s/##\[/##(/g'; }
 say() { printf '%s: %s\n' "${recipe:-lib.sh}" "$(printf '%s' "$*" | tr '\n\t' '  ' | inert)" >&2; }
+# >>> the renamed variables: the same in each recipe that reads one under
+# its old name, which a test holds equal.
+# renamed OLD NEW: OLD is read as NEW until the next major release
+# (docs/upgrading.md#renamed-names). Given alone, OLD is taken as NEW and
+# stderr says so; given with NEW, the same value is taken, and another
+# ends the run naming both. Empty is not given. OLD is unset, so that a
+# recipe this one runs neither sees it nor says it again. Builtins alone;
+# OLD and NEW are the recipe's own words, never a job's, and no value is
+# said.
+renamed() {
+  eval "renamed_old=\${$1:-} renamed_new=\${$2:-}"
+  if [ -n "$renamed_old" ]; then
+    if [ -n "$renamed_new" ] && [ "$renamed_new" != "$renamed_old" ]; then
+      printf '%s: %s and %s are both given, and differ: %s is %s now; keep %s\n' \
+        "${recipe:-${0##*/}}" "$1" "$2" "$1" "$2" "$2" >&2
+      exit 1
+    fi
+    printf '%s: %s is %s now; %s will go in a major release\n' \
+      "${recipe:-${0##*/}}" "$1" "$2" "$1" >&2
+    eval "$2=\$renamed_old; export $2"
+  fi
+  unset "$1" renamed_old renamed_new
+}
+# <<< the renamed variables
+renamed EXPECT_FILE EXPECT
 # >>> the render environment: the same in recipes/backtest/lib.sh,
 # recipes/changes/lib.sh and recipes/versions/git.sh, which a test holds equal.
 # What a command of the repository's is given of the job's environment:
@@ -274,12 +301,12 @@ for rp in $RULES_PATHS; do
 done
 set +f
 [ "$rps" -gt 0 ] || { say "RULES_PATHS: want where in the repository the rules are, such as alerts"; exit 1; }
-if [ -n "${EXPECT_FILE:-}" ]; then
-  case /$EXPECT_FILE in
-    //* | */../* | */./* | /-* | */) say "EXPECT_FILE $EXPECT_FILE: want the expectations file in the repository, such as alerts/expectations.yaml"; exit 1 ;;
+if [ -n "${EXPECT:-}" ]; then
+  case /$EXPECT in
+    //* | */../* | */./* | /-* | */) say "EXPECT $EXPECT: want the expectations file in the repository, such as alerts/expectations.yaml"; exit 1 ;;
   esac
-  if ci "$EXPECT_FILE"; then
-    say "EXPECT_FILE $EXPECT_FILE: it is what a CI system runs, which is never written"
+  if ci "$EXPECT"; then
+    say "EXPECT $EXPECT: it is what a CI system runs, which is never written"
     exit 1
   fi
 fi
@@ -1440,17 +1467,17 @@ main() {
   [ "$failed" = 0 ]
 }
 
-# drafts opens a pull request to EXPECT_FILE for each draft of expectations
+# drafts opens a pull request to EXPECT for each draft of expectations
 # accepted in Lapilli and ready, and tells Lapilli which of those open
-# were merged or closed. Without EXPECT_FILE they wait, said once a run.
+# were merged or closed. Without EXPECT they wait, said once a run.
 drafts() {
   m=$(jq '.expectations // [] | if type == "array" then length else -1 end' "$tmp/changes")
   case $m in
     -1) say 'Lapilli gave something other than a list of drafts of expectations'; failed=1; return ;;
     0) return ;;
   esac
-  if [ -z "${EXPECT_FILE:-}" ]; then
-    say "$m drafts of expectations accepted in Lapilli wait: give EXPECT_FILE, the expectations file lapilli serve's --expect is made from"
+  if [ -z "${EXPECT:-}" ]; then
+    say "$m drafts of expectations accepted in Lapilli wait: give EXPECT, the expectations file lapilli serve's --expect is made from"
     return
   fi
   j=0
@@ -1496,18 +1523,18 @@ drafts() {
     want=$(jq -r '.doc_hash' "$tmp/one")
     case $want in *[!0-9a-f]* | '') say "draft $id: no hash to find its file by"; failed=1; continue ;; esac
     git -C "$work" checkout --quiet "$BASE"
-    line=$(git -C "$work" -c core.quotePath=false ls-files -s -- "$EXPECT_FILE")
+    line=$(git -C "$work" -c core.quotePath=false ls-files -s -- "$EXPECT")
     mode=${line%% *}
-    if [ -z "$line" ] || [ "${line#*	}" != "$EXPECT_FILE" ] || ! writable "$EXPECT_FILE" "$mode" || ! expect_doc "$work/$EXPECT_FILE"; then
-      tell_draft "$id" '{"state":"failed","reason":"EXPECT_FILE is not a file a draft is written to: a tracked expectations file, one document whose only key is expectations, named *.yml or *.yaml, not executable, and not what a CI system runs. Take the draft in by hand; its page gives the file"}'
+    if [ -z "$line" ] || [ "${line#*	}" != "$EXPECT" ] || ! writable "$EXPECT" "$mode" || ! expect_doc "$work/$EXPECT"; then
+      tell_draft "$id" '{"state":"failed","reason":"EXPECT is not a file a draft is written to: a tracked expectations file, one document whose only key is expectations, named *.yml or *.yaml, not executable, and not what a CI system runs. Take the draft in by hand; its page gives the file"}'
       continue
     fi
-    if ! same_doc "$work/$EXPECT_FILE" "$want"; then
-      tell_draft "$id" '{"state":"failed","reason":"EXPECT_FILE in the repository is not the expectations file lapilli serve read when the draft was accepted: it changed since, or lapilli serve reads another. Take the draft in by hand; its page gives the file"}'
+    if ! same_doc "$work/$EXPECT" "$want"; then
+      tell_draft "$id" '{"state":"failed","reason":"EXPECT in the repository is not the expectations file lapilli serve read when the draft was accepted: it changed since, or lapilli serve reads another. Take the draft in by hand; its page gives the file"}'
       continue
     fi
     jq -j '.document' "$tmp/one" >"$tmp/document"
-    if cmp -s "$tmp/document" "$work/$EXPECT_FILE"; then
+    if cmp -s "$tmp/document" "$work/$EXPECT"; then
       tell_draft "$id" '{"state":"failed","reason":"the draft changes nothing in the expectations file: nothing was pushed"}'
       continue
     fi
@@ -1517,12 +1544,12 @@ drafts() {
     fi
     pushed=$((pushed + 1))
     git -C "$work" checkout --quiet -B "$branch" "$BASE"
-    cp "$tmp/document" "$work/$EXPECT_FILE"
+    cp "$tmp/document" "$work/$EXPECT"
     jq -r '.title' "$tmp/one" >"$tmp/msg"
     printf '\n' >>"$tmp/msg"
     jq -r '.body' "$tmp/one" >>"$tmp/msg"
     footer
-    git -C "$work" add -- "$EXPECT_FILE"
+    git -C "$work" add -- "$EXPECT"
     git -C "$work" -c user.name="${GIT_NAME:-Lapilli}" -c user.email="${GIT_EMAIL:-lapilli@localhost}" \
       commit --quiet --no-verify -F "$tmp/msg"
     if command -v push_change >/dev/null 2>&1; then
