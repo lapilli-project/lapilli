@@ -112,7 +112,7 @@ func TestWatchPullRequestAtAGroupsHeadIsLeftOut(t *testing.T) {
 	}
 }
 
-// A number GitHub writes as a float (120.0, 1.2e2) is taken as the integer it
+// A number GitHub writes as a float (7200.0, 7.2e3) is taken as the integer it
 // is: the watch no longer exits on arithmetic on it. A number that isn't an
 // integer is refused, as before.
 func TestWatchMergeGroupFloatNumbers(t *testing.T) {
@@ -121,9 +121,9 @@ func TestWatchMergeGroupFloatNumbers(t *testing.T) {
 		name, from, to string
 		runs           bool
 	}{
-		{"120.0", `"checkResponseTimeout":120`, `"checkResponseTimeout":120.0`, true},
-		{"1.2e2", `"checkResponseTimeout":120`, `"checkResponseTimeout":1.2e2`, true},
-		{"1.5", `"checkResponseTimeout":120`, `"checkResponseTimeout":1.5`, true},
+		{"7200.0", `"checkResponseTimeout":7200`, `"checkResponseTimeout":7200.0`, true},
+		{"7.2e3", `"checkResponseTimeout":7200`, `"checkResponseTimeout":7.2e3`, true},
+		{"1.5", `"checkResponseTimeout":7200`, `"checkResponseTimeout":1.5`, true},
 		{"pull request 7.0", `"number":7`, `"number":7.0`, true},
 		{"pull request 7.5", `"number":7`, `"number":7.5`, false},
 	} {
@@ -131,7 +131,7 @@ func TestWatchMergeGroupFloatNumbers(t *testing.T) {
 			parallel(t)
 			g := newGroupWatch(t)
 			w := g.watchSetup
-			gql := strings.Replace(gqlAnswer(1234, "main", 120, queueEntry{"AWAITING_CHECKS", g.main, 7, g.head}), c.from, c.to, 1)
+			gql := strings.Replace(gqlAnswer(1234, "main", 7200, queueEntry{"AWAITING_CHECKS", g.main, 7, g.head}), c.from, c.to, 1)
 			if !strings.Contains(gql, c.to) {
 				t.Fatalf("not replaced: %s", gql)
 			}
@@ -211,7 +211,7 @@ func TestWatchAnEmptyQueueLeavesThePullRequestsToRun(t *testing.T) {
 	w := newWatchSetup(t)
 	w.config(`{"repositories":[{"repository":"o/r","id":1234,"PATHS":"alerts","SINCE":"14d","QUEUES":"main"}]}`)
 	w.host.set(func() {
-		w.host.gqlBody = gqlAnswer(1234, "main", 120)
+		w.host.gqlBody = gqlAnswer(1234, "main", 7200)
 		w.host.refsBody = map[string]string{refsPath("main"): "[]"}
 	})
 	out := w.run()

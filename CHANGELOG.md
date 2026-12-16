@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+## [0.76.5] - 2026-12-16
+
+The watch's merge queue, run against a queue of its own on GitHub: it
+reads the queue's check response timeout in seconds, as GitHub answers it,
+and of two refs at a group's head it takes GitHub's own.
+
+Nothing to do before upgrading: no schema change (the ledger stays at 036),
+and no flag, chart value or API changes.
+
+### Fixed
+
+- The watch's merge queue (`QUEUES`) reads the queue's check response timeout in seconds, as GitHub answers it, not in the minutes GitHub's reference gives: the log line that says a queue waits less for a check than `POLL` and `SERVE_WAIT` together came only for a queue waiting less than a few seconds. Since 0.76.3.
+- The watch's merge queue takes, of two refs at the head GitHub's entry names, GitHub's own, named for the entry's base: anyone who may push can make a branch under `gh-readonly-queue/`, and move it after, while a queued group's can't be moved. It ran neither. Since 0.76.3.
+
 ## [0.76.4] - 2026-12-16
 
 Grafana 13.4 carries a rule's alerts across more edits, and says an

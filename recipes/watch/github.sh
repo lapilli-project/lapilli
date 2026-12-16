@@ -288,22 +288,24 @@ list_queue() {
   # No queue for the branch: nothing waits.
   ! grep -qx none "$work/gql.items" || return 0
   skipped=$(grep -cx bad "$work/gql.items" || :)
-  # The queue's wait for a check, in minutes, against what a group needs here
-  # (the time to see it, and a run's wait for serve): said when it changes.
-  mins=$(awk -F '\t' '$1 == "timeout" { print $2 }' "$work/gql.items")
-  case $mins in
+  # The queue's wait for a check against what a group needs here (the time
+  # to see it, and a run's wait for serve): said when it changes. GitHub's
+  # reference has the wait in minutes, but GitHub answers it in seconds: a
+  # queue set to 5 minutes and to 60 answered 300 and 3600 (2026-12-16).
+  secs=$(awk -F '\t' '$1 == "timeout" { print $2 }' "$work/gql.items")
+  case $secs in
     '' | *[!0-9]*)
       say "repository $rid: GitHub's answer for the merge queue of $2 isn't as its reference has it"
       return 1
       ;;
   esac
   tf=$e/qtimeout.$(printf '%s' "$2" | git hash-object --stdin)
-  if [ "$mins" != "$(cat "$tf" 2>/dev/null)" ]; then
-    printf '%s\n' "$mins" >"$tf"
-    if [ "$mins" = 0 ]; then
+  if [ "s$secs" != "$(cat "$tf" 2>/dev/null)" ]; then
+    printf 's%s\n' "$secs" >"$tf"
+    if [ "$secs" = 0 ]; then
       say "repository $rid: GitHub gave no check response timeout for the merge queue of $2"
-    elif [ "$((mins * 60))" -lt "$((poll + serve_wait))" ]; then
-      say "repository $rid: the merge queue of $2 waits $mins minutes for a check, less than POLL and SERVE_WAIT together ($(((poll + serve_wait + 59) / 60)) minutes): a group may be removed before its status comes"
+    elif [ "$secs" -lt "$((poll + serve_wait))" ]; then
+      say "repository $rid: the merge queue of $2 waits $(((secs + 59) / 60)) minutes for a check, less than POLL and SERVE_WAIT together ($(((poll + serve_wait + 59) / 60)) minutes): a group may be removed before its status comes"
     fi
   fi
   awk -F '\t' '$1 == "entry" { print $2 "\t" $3 "\t" $4 }' "$work/gql.items" >"$work/qentries"
@@ -336,16 +338,27 @@ list_queue() {
   # entry's head, else nothing is run. A ref left from an earlier group of N
   # (GitHub leaves some: a public queue held refs of no entry on 2026-12-15)
   # is at another commit, and passed over. A ref somewhere else (pushed by
-  # someone, or moved between the two answers) is never what is backtested;
-  # two at the entry's head run neither. The shas are compared as strings:
-  # two of digits alone would be compared as numbers.
+  # someone, or moved between the two answers) is never what is backtested.
+  # Anyone who may push can make a branch under gh-readonly-queue/, and move
+  # it after; GitHub's own, pr-N-BASE with BASE the entry's base, can't be
+  # moved while its group is queued (both seen on 2026-12-16): of two or more
+  # at the entry's head, that one is taken, and with none of that name,
+  # neither runs. The shas are compared as strings: two of digits alone
+  # would be compared as numbers.
   awk -F '\t' -v b="$2" -v OFS='\t' '
     FILENAME == ARGV[1] { if (!($1 in base)) { base[$1] = $2; head[$1] = $3 } else dupe[$1] = 1; next }
-    $1 == "ref" { refs[$2]++; if (($2 in head) && ($3 "") == (head[$2] "")) { at[$2]++; tail[$2] = $4 } }
+    $1 == "ref" {
+      refs[$2]++
+      if (($2 in head) && ($3 "") == (head[$2] "")) {
+        at[$2]++; tail[$2] = $4
+        if (($4 "") == ("pr-" $2 "-" base[$2])) { named[$2]++; ntail[$2] = $4 }
+      }
+    }
     END {
       for (n in base) {
         if (n in dupe) continue
-        if (at[n] > 1) print "two", n
+        if (at[n] > 1 && named[n] == 1) print "ok", n, head[n], base[n], "refs/heads/gh-readonly-queue/" b "/" ntail[n]
+        else if (at[n] > 1) print "two", n
         else if (at[n] == 1) print "ok", n, head[n], base[n], "refs/heads/gh-readonly-queue/" b "/" tail[n]
         else if (refs[n] > 0) print "elsewhere", n
       }
@@ -353,7 +366,7 @@ list_queue() {
   twos=$(awk -F '\t' '$1 == "two" { printf "%s ", $2 }' "$work/pairs")
   if [ "$twos" != "$(cat "$e/qtwo" 2>/dev/null)" ]; then
     printf '%s\n' "$twos" >"$e/qtwo"
-    [ -z "$twos" ] || say "repository $rid: two refs of the merge queue of $2 are at the head GitHub's entry names for one pull request ($twos): none is run until one is gone"
+    [ -z "$twos" ] || say "repository $rid: two refs of the merge queue of $2 are at the head GitHub's entry names for one pull request, neither named for its base ($twos): none is run until one is gone"
   fi
   elsewhere=$(awk -F '\t' '$1 == "elsewhere" { printf "%s ", $2 }' "$work/pairs")
   if [ "$elsewhere" != "$(cat "$e/qelsewhere" 2>/dev/null)" ]; then

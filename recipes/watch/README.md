@@ -145,7 +145,8 @@ GraphQL request (`POST GITHUB_API/graphql`; a server of one's own's
 under `gh-readonly-queue/BRANCH/`, each answer 1 MiB at most. For each group
 whose `AWAITING_CHECKS` entry has a ref of its pull request at the entry's
 `headCommit` (a ref left from an earlier group, at another commit, is passed
-over; two at that commit run neither), the watch fetches the group by that
+over; of two at that commit, GitHub's, named for the entry's base, is taken,
+and with neither so named, neither runs), the watch fetches the group by that
 ref and runs `github.sh` as a CI job on `merge_group` runs it: the head is the
 entry's `headCommit`, the base the entry's `baseCommit`, and the status goes on the head,
 named as a pull request's, with no comment. A wake by a `merge_group` delivery
@@ -383,8 +384,10 @@ number, and each line of the run's own output prefixed with them.
 ## Not checked
 
 Each host's answers are the documented ones, served by a stand-in in the
-tests; Gitea's is also run against a real Gitea in CI. None has been run
-against a real account of GitHub, GitLab, Bitbucket or Azure DevOps. To be confirmed
+tests; Gitea's is also run against a real Gitea in CI. GitHub's was run on
+2026-12-16 with a person's token against a repository made for it, its pull
+requests and its merge queue (docs/limits.md). None has been run against a
+real account of GitLab, Bitbucket or Azure DevOps, or with a GitHub App. To be confirmed
 there: whether a GitHub App's status names its bot as `creator`, and whether
 a ruleset's "expected app" counts a commit status; how GitLab lists a status
 it set again in place; that Azure DevOps lets a personal access token of
