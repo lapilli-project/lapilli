@@ -691,7 +691,7 @@ agent did; accepting is an approver's, in the browser, as approving a
 proposal is (`--changes` on). With `--expect` and `--changes-recipe-token-file`,
 an accepted draft with no scenario goes the git path: the expectations
 file with it taken in is handed to the change recipes, which open a pull
-request to `EXPECT_FILE`, the file in git `--expect` is made from
+request to `EXPECT`, the file in git `--expect` is made from
 ([recipes/changes](../recipes/changes/README.md), which the chart
 runs with `serve.changes.pullRequests`). Otherwise accepting
 keeps the decision, and the tab gives the YAML to put where the

@@ -431,6 +431,15 @@ the new name when you next touch the file; each says it is old:
   version, fails, rather than run that image under this version's name: set
   `image.digest` to this chart's own (the message prints it), or `""` (no
   digest pinning), or give another `image.tag` too.
+- **A recipe's variable.** `OLD` is read as `NEW`, and the job's log says,
+  once a run, `github.sh: OLD is NEW now; OLD will go in a major release`;
+  given under both names with the same value it is taken, with the line,
+  and with different values the run ends naming both. The recipe's header
+  lists the old name as `old name of` the new. A repository's key in the
+  watch's file (`serve.backtest.watch.repositories`) is taken the same way,
+  said once as the watch starts, with how many repositories use it. The
+  chart passes a name as it is given, and its `NOTES.txt` names each old
+  one a values file gives, in the env of a job or as a repository's key.
 
 Renamed since 1.0's promise began, each taken under its old name until the
 next major release:
@@ -460,6 +469,8 @@ next major release:
 | chart `serve.checkContent.scrapeInterval` | `scrapeInterval` | 0.72.0 |
 | chart `serve.roles.groupsHeader` | `serve.groupsHeader` | 0.72.0 |
 | `GET /api/v1/expectation-drafts`, `GET /api/v1/expectation-drafts/{id}` | `GET /api/v1/expectations/drafts`, `GET /api/v1/expectations/drafts/{id}` (deprecated on 2026-11-26) | 0.72.0 |
+| recipe variable `EXPECT_REQUIRED` (recipes/backtest), and the key of the watch's repositories | `FAIL_NO_EXPECTATION` | 0.77.0 |
+| recipe variable `EXPECT_FILE` (recipes/changes) | `EXPECT` | 0.77.0 |
 
 `--changes-pause-file` (either name) takes a file's path: `true`, `false`, `1`,
 `0`, `on` and `off` are refused, as they read as a switch. The flags and
@@ -470,8 +481,11 @@ is `notifications.workedOut`, `--depends-count-missed` is
 
 An input of the backtest action that is renamed stays an input under its
 old name, as the two in the table do, and is an error given with its new
-one. A variable a recipe's header lists is read under its old name the
-same way; none has been renamed or taken away since 0.72.0.
+one. A variable a recipe's header lists is read under its old name, as the
+bullet above says; the two renamed are in the table. One has left a header
+since 0.72.0: `SERVE_RETRY_MIN`, a test's knob, which the backtest recipe's
+header lists no more (0.77.0) and so doesn't keep through 1.x; it is still
+read.
 
 A name in a query or a body of the API (0.72) is taken under its old name
 until the last 0.x minor release, not through 1.x

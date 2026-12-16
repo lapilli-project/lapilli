@@ -391,7 +391,7 @@ give gets a variable of the recipe's own, said in the script's header.
 
 **Settings are the recipe's configuration, never the pull request's.**
 `PATHS`, `LOKI_PATHS`, `EXPECT`, `KEY`, the gates (`FAIL_ON_ERROR`,
-`FAIL_ON_EXPECTATIONS`, `EXPECT_REQUIRED`, `FAIL_MISSED`, `FAIL_ROOM`), the
+`FAIL_ON_EXPECTATIONS`, `FAIL_NO_EXPECTATION`, `FAIL_MISSED`, `FAIL_ROOM`), the
 asks (`BY_WEEK`, `INTERVALS`, `ROOM`, `SWEEP`; not `INCIDENT`, which names
 one incident for one run), `ALERTMANAGER_CONFIG`, `--since`, `--tz` and
 `--rules-select` come from a JSON file of the repository's entries

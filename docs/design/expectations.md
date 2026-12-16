@@ -347,7 +347,7 @@ Step 1, in `lapilli verdict --compare` and the backtest recipes:
   `expectations_broken`, `expectations_already_broken`, `unexpected`).
   `--fail-expectations` and `--fail-no-expectation` exit 1. The recipes take
   `EXPECT`, read from both commits, and `FAIL_ON_EXPECTATIONS`,
-  `EXPECT_REQUIRED`, which fail the job once the comment is posted, from the
+  `FAIL_NO_EXPECTATION`, which fail the job once the comment is posted, from the
   summary, not lapilli's exit status: the backtest didn't fail. Held to
   them, a run that can't judge them fails too: the file unreadable, a rule
   that differs not replayed, no report; and one that broke them whose
@@ -646,7 +646,7 @@ Step 3, drafts, as built:
   comments kept, written by the encoder and read back; a file with anchors
   is for a person), its hash kept, and it is handed to the change recipes
   beside the proposals (`GET /api/v1/changes`'s `expectations`, `PATCH
-  /api/v1/changes/expectations/{id}`). The recipes write `EXPECT_FILE`
+  /api/v1/changes/expectations/{id}`). The recipes write `EXPECT`
   alone, a tracked, non-executable `*.yml` or `*.yaml` not of a CI system,
   only while its sha256 is that hash (or the file's with one newline more
   or less at its end, as a chart's ConfigMap gives it to serve: a `|-`
