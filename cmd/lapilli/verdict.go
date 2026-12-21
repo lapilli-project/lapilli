@@ -823,6 +823,11 @@ type verdictFlags struct {
 	// recorded are, with --compare, the recording rules the files read
 	// held; passedOver what each set's files passed over, as said.
 	recorded []rules.Recording
+	// recordings are the recording rules every --rules file held, when
+	// nothing is compared (recorded then is empty): a recorded series is
+	// read as what its recording reads, to say which catches were judged on
+	// a metric the rule reads too (ownMetric).
+	recordings []rules.Recording
 	// noneSelected is what --rules-select keeping no rule of --rules
 	// said, nil when it kept some or none was asked.
 	noneSelected       error
@@ -2622,7 +2627,12 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 		if err := f.readResponses(ctx, h, fs); err != nil {
 			return fail(err)
 		}
+		// What the rules and the signals read, to say which catches were
+		// judged by signals that read a metric the rule reads too; asked of
+		// this judgement alone.
+		f.opts.OwnMetric = f.ownMetric(versions)
 		rep = verdict.Judge(known, fs, incs, f.opts)
+		f.opts.OwnMetric = nil
 		for i := range rep.Rules {
 			if byHistory[rep.Rules[i].Rule] {
 				rep.Rules[i].Source = verdict.GrafanaSource
@@ -3636,11 +3646,26 @@ func loadRules(f *verdictFlags, path string) ([]rules.Rule, error) {
 	if f.newrelic != "" {
 		pick.NewRelic, _ = source.NewRelicAccount(f.newrelic)
 	}
-	if len(f.compare) > 0 {
+	var recs []rules.Recording
+	switch {
+	case len(f.compare) > 0:
 		// Set beside each other, what each set records is compared too.
 		pick.Recordings = &f.recorded
+	case f.impact != "" || f.impactFile != "" || len(f.signals) > 0:
+		// Only to say which catches were judged on a metric the rule's
+		// condition reads (ownMetric), which needs a signal to be read.
+		pick.Recordings = &recs
 	}
 	rs, _, picked, err := rules.ReadPicked(path, pick)
+	if err != nil && pick.Recordings == &recs {
+		// Collecting the recording rules charges the input more than
+		// reading the rules does: a remark must never stop a run, so the
+		// file is read as it always was, and its recording rules are
+		// left out of the remark.
+		recs, pick.Recordings = nil, nil
+		rs, _, picked, err = rules.ReadPicked(path, pick)
+	}
+	f.recordings = append(f.recordings, recs...)
 	f.picked.Add(picked)
 	if errors.Is(err, rules.ErrNoneSelected) {
 		err = fmt.Errorf("--rules-select %w", err)

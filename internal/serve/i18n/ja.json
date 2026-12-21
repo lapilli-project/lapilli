@@ -4457,5 +4457,9 @@
  "Pick a part of Lapilli to look after.": "Lapilli のどの部分を見るか選びます。",
  "Where notices, digests and reports go.": "通知、ダイジェスト、レポートの送り先。",
  "How early a firing still catches an incident, such as 15m.": "インシデントよりどれだけ早い発火まで捉えたと見なすか。例: 15m。",
- "The fewest firings for a rule to be noisy.": "ルールがノイジーになるのに必要な最少の発火数。"
+ "The fewest firings for a rule to be noisy.": "ルールがノイジーになるのに必要な最少の発火数。",
+ "%d of the %d catches were judged only by an impact signal that reads a metric the rule reads too: were that metric wrong, both could be.": "検知 %[2]d 件のうち %[1]d 件は、ルールも読んでいるメトリクスを読む影響指標だけで判定しました。そのメトリクスが誤っていれば、両方が誤っている可能性があります。",
+ "%d of the %d catch was judged only by an impact signal that reads a metric the rule reads too: were that metric wrong, both could be.": "検知 %[2]d 件のうち %[1]d 件は、ルールも読んでいるメトリクスを読む影響指標だけで判定しました。そのメトリクスが誤っていれば、両方が誤っている可能性があります。",
+ "Every catch of this rule was: %s.": "このルールの検知はすべてそうでした: %s。",
+ "Every catch of these rules was: %s.": "これらのルールの検知はすべてそうでした: %s。"
 }

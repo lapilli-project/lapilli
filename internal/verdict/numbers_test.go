@@ -18,13 +18,13 @@ import (
 // stableFields are the report's fields docs/numbers.md promises keep their
 // names, by where they are: renaming one fails here first.
 var stableFields = map[string][]string{
-	"":                                {"from", "to", "noisy_at", "no_record", "unjudged", "unjudged_no_record_signal", "some_rules", "rules", "incidents", "firings", "settings", "responses", "notifications"},
+	"":                                {"from", "to", "noisy_at", "no_record", "unjudged", "unjudged_no_record_signal", "white_own_metric", "some_rules", "rules", "incidents", "firings", "settings", "responses", "notifications"},
 	"noisy_at":                        {"firings", "precision"},
 	"settings":                        {"lead_ns", "match", "linked_only", "refire_ns", "unknown_length_ns", "record_lookback_ns", "impact_from", "impact_no_data", "record_by", "record_by_week", "impact_signals", "impact_rules", "depends", "zone", "noisy_by", "routine"},
 	"settings.depends":                {"label", "depth", "direction", "edges", "too_many", "over"},
 	"settings.impact_signals[]":       {"name", "for_ns", "match", "record", "start", "lead_ns"},
 	"settings.impact_rules[]":         {"rules", "labels", "signals", "match", "lead_ns", "require", "judged"},
-	"rules[]":                         {"rule", "severity", "firings", "white", "black", "refired", "noisy", "unjudged", "unjudged_no_record_signal", "no_record", "replayed", "unsupported", "incidents", "first", "alone", "spare", "off_hours", "off_hours_black", "asleep", "asleep_black", "excused", "during_deploys", "during_deploys_caught", "during_deploys_unjudged", "impact_rule", "marked", "episodes", "unrelated", "action_yes", "action_no", "not_judged", "judged_by_nothing", "responses", "notifications"},
+	"rules[]":                         {"rule", "severity", "firings", "white", "white_own_metric", "black", "refired", "noisy", "unjudged", "unjudged_no_record_signal", "no_record", "replayed", "unsupported", "incidents", "first", "alone", "spare", "off_hours", "off_hours_black", "asleep", "asleep_black", "excused", "during_deploys", "during_deploys_caught", "during_deploys_unjudged", "impact_rule", "marked", "episodes", "unrelated", "action_yes", "action_no", "not_judged", "judged_by_nothing", "responses", "notifications"},
 	"rules[].notifications":           {"notified", "paged", "on_paging", "paged_asleep", "paged_off_hours", "paged_for_nothing", "paged_for_nothing_asleep", "paged_for_nothing_off_hours", "inhibited", "inhibited_by", "grouped", "known", "stopped"},
 	"rules[].responses":               {"changed", "routine", "acknowledged", "unanswered", "none", "useful", "not_useful", "actionable"},
 	"rules[].marked.*":                {"firings", "caught", "refired", "unjudged"},
@@ -32,7 +32,7 @@ var stableFields = map[string][]string{
 	"incidents[]":                     {"id", "title", "start", "end", "labels", "alerts", "candidate", "caught_by", "signal", "real", "not_known"},
 	"incidents[].alerts[]":            {"rule", "labels"},
 	"incidents[].caught_by[]":         {"rule", "delay_ns", "noisy", "linked", "dependency"},
-	"firings[]":                       {"rule", "labels", "start", "end", "white", "incidents", "no_record", "refired", "during_deploy", "signals", "marked", "episode", "day", "unrelated", "action", "not_judged", "judged_by_nothing", "response", "notifications"},
+	"firings[]":                       {"rule", "labels", "start", "end", "white", "own_metric", "incidents", "no_record", "refired", "during_deploy", "signals", "marked", "episode", "day", "unrelated", "action", "not_judged", "judged_by_nothing", "response", "notifications"},
 	"notifications":                   {"worked_out", "notified", "paged", "on_paging", "groups", "receivers", "known", "stopped", "warnings"},
 	"notifications.receivers[]":       {"name", "kinds", "paging", "why"},
 	"firings[].notifications":         {"notified", "paged", "on_paging", "first_page", "sent", "sent_more", "receivers", "no_integrations", "muted"},
@@ -49,14 +49,14 @@ func fullReport() *Report {
 	t0 := time.Date(2026, 11, 2, 9, 0, 0, 0, time.UTC)
 	lead, no, yes, third := 5*time.Minute, false, true, 1.0/3
 	return &Report{
-		From: t0, To: t0.Add(7 * 24 * time.Hour), NoisyAt: NoisyAt{Firings: 10, Precision: 0.2}, NoRecord: true, Unjudged: 1, UnjudgedNoRecordSignal: 1, SomeRules: true,
+		From: t0, To: t0.Add(7 * 24 * time.Hour), NoisyAt: NoisyAt{Firings: 10, Precision: 0.2}, NoRecord: true, Unjudged: 1, UnjudgedNoRecordSignal: 1, WhiteOwnMetric: 1, SomeRules: true,
 		Settings: &Settings{Lead: time.Minute, Match: []string{"service"}, LinkedOnly: true, Refire: time.Hour, UnknownLength: time.Hour, RecordLookback: RecordLookback,
 			ImpactFrom: t0, ImpactNoData: true, ByWeek: true, RecordBy: "week", // every field, though no data leaves impact_from out
 			ImpactSignals: []Signal{{Name: "probe", For: 2 * time.Minute, Match: []string{"service"}, Record: true, Start: t0, Lead: &lead}},
 			ImpactRules: []RuleEntry{{Rules: "^BackendMissing$", Labels: incident.Labels{"team": {"platform"}}, Signals: []string{"probe"}, Match: []string{"backend"},
 				Lead: &lead, Require: []string{"backend"}, Judged: &no}}, Depends: &DependsSettings{Label: "service", Depth: 2, Direction: DependsBoth, Edges: 3, TooMany: true, Over: true},
 			Zone: "Asia/Seoul", NoisyBy: NoisyByUseful, Routine: 0.5},
-		Rules: []RuleResult{{Rule: "ApiErrors", Severity: "critical", Firings: 3, White: 1, Black: 2, Refired: 1, Noisy: true, Unjudged: 1, UnjudgedNoRecordSignal: 1, NoRecord: true,
+		Rules: []RuleResult{{Rule: "ApiErrors", Severity: "critical", Firings: 3, White: 1, WhiteOwnMetric: 1, Black: 2, Refired: 1, Noisy: true, Unjudged: 1, UnjudgedNoRecordSignal: 1, NoRecord: true,
 			Replayed: true, Unsupported: "x", Incidents: 1, First: 1, Alone: 1, Spare: true, OffHours: 1, OffHoursBlack: 1, Asleep: 1, AsleepBlack: 1,
 			Excused: 1, DuringDeploys: 1, DeploysCaught: 1, DeploysUnjudged: 1, ImpactRule: 1,
 			Marked:   map[string]MarkedCount{"sale": {Firings: 1, Caught: 1, Refired: 1, Unjudged: 1}},
@@ -67,7 +67,7 @@ func fullReport() *Report {
 			Labels: incident.Labels{"service": {"api"}}, Alerts: []incident.Alert{{Rule: "ApiErrors", Labels: map[string]string{"service": "api"}}},
 			Candidate: true, Signal: "probe"}, Real: true, NotKnown: true, CaughtBy: []Catch{{Rule: "ApiErrors", Delay: time.Minute, Noisy: true, Linked: true, Dependency: []string{"api", "db"}}}}},
 		Firings: []Judged{{Firing: firing.Firing{Rule: "ApiErrors", Labels: map[string]string{"service": "api"}, Start: t0, End: t0.Add(time.Hour)},
-			White: true, Incidents: []string{"INC-1"}, NoRecord: true, Refired: true, DuringDeploy: true, Signals: []string{"probe"}, Marked: []string{"sale"},
+			White: true, OwnMetric: []string{"http_requests_total"}, Incidents: []string{"INC-1"}, NoRecord: true, Refired: true, DuringDeploy: true, Signals: []string{"probe"}, Marked: []string{"sale"},
 			Episode: 1, Day: "2026-11-02", Unrelated: []string{"INC-2"}, Action: ActionYes, NotJudged: true, JudgedByNothing: true,
 			Response: &FiringResponse{Kind: ResponseChanged, Useful: &yes, Change: &ResponseChange{Kind: "rollout", At: t0, Labels: map[string]string{"namespace": "shop"}, Routine: true},
 				Page: &ResponsePage{ID: "PD-1", Sent: t0, Acknowledged: t0, Resolved: t0, ResolvedBy: "alert"}},

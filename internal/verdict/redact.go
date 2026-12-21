@@ -68,7 +68,7 @@ func (x *Redactor) mac(kind, name string) string {
 // a team label's value is never taken for a team's alias.
 var labelName = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_]{0,39}$`)
 
-var kinds = map[string]bool{"rule": true, "group": true, "team": true, "source": true, "record": true, "incident": true, "label": true, "signal": true, "kind": true, "page": true, "receiver": true, "inhibition": true, "silence": true, "interval": true}
+var kinds = map[string]bool{"rule": true, "group": true, "team": true, "source": true, "record": true, "incident": true, "label": true, "signal": true, "metric": true, "kind": true, "page": true, "receiver": true, "inhibition": true, "silence": true, "interval": true}
 
 func prefix(kind string) string {
 	if name, ok := strings.CutPrefix(kind, "label:"); ok {
@@ -191,6 +191,8 @@ type names struct {
 	signals map[string]bool
 	// kinds are the kinds of marked window, which a team names.
 	kinds map[string]bool
+	// metrics are the metrics firings were judged on (Judged.OwnMetric).
+	metrics map[string]bool
 	// pages are the ids of the pages firings were sent as.
 	pages map[string]bool
 	// notified are the names the worked-out notifications carry, by kind:
@@ -355,6 +357,9 @@ func (n *names) report(r *Report) {
 		for _, k := range f.Marked {
 			n.kinds[k] = true
 		}
+		for _, m := range f.OwnMetric {
+			n.metrics[m] = true
+		}
 		if f.Response != nil {
 			if f.Response.Page != nil {
 				n.pages[f.Response.Page.ID] = true
@@ -401,7 +406,7 @@ func (n *names) report(r *Report) {
 // prepare numbers every name in the reports and the comparison.
 func (x *Redactor) prepare(c *Comparison, reps ...*Report) {
 	n := &names{rules: map[string]bool{}, groups: map[string]bool{}, teams: map[string]bool{}, sources: map[string]bool{},
-		labels: map[string]map[string]bool{}, records: map[string]bool{}, expected: map[string]bool{}, signals: map[string]bool{}, kinds: map[string]bool{}, pages: map[string]bool{}, notified: map[string]map[string]bool{}}
+		labels: map[string]map[string]bool{}, records: map[string]bool{}, expected: map[string]bool{}, signals: map[string]bool{}, kinds: map[string]bool{}, metrics: map[string]bool{}, pages: map[string]bool{}, notified: map[string]map[string]bool{}}
 	for _, r := range reps {
 		n.report(r)
 		if r != nil && r.Settings != nil && r.Settings.Depends != nil {
@@ -480,6 +485,7 @@ func (x *Redactor) prepare(c *Comparison, reps ...*Report) {
 	delete(n.sources, "")
 	x.numberAnyhow("source", n.sources)
 	x.numberAnyhow("kind", n.kinds)
+	x.numberAnyhow("metric", n.metrics)
 	delete(n.pages, "")
 	x.numberAnyhow("page", n.pages)
 	for _, kind := range slices.Sorted(maps.Keys(n.notified)) {
@@ -871,6 +877,14 @@ func (x *Redactor) firings(fs []Judged) []Judged {
 		}
 		slices.Sort(kinds)
 		f.Marked = kinds
+		if f.OwnMetric != nil {
+			metrics := make([]string, len(f.OwnMetric))
+			for i, m := range f.OwnMetric {
+				metrics[i] = x.alias("metric", m)
+			}
+			slices.Sort(metrics)
+			f.OwnMetric = metrics
+		}
 		f.Response = x.response(f.Response)
 		f.Notifications = x.firingNotifications(f.Notifications)
 		out[i] = f

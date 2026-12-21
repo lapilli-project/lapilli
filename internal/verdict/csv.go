@@ -17,6 +17,12 @@ import (
 // A column is only ever added at the end (docs/numbers.md).
 var CSVColumns = []string{"rule", "severity", "team", "labels", "start", "end", "stone", "no_record", "incidents", "refired", "during_deploy", "excused", "marked", "episode", "unrelated", "action"}
 
+// OwnMetricCSVColumn is the column that follows the others of a report with
+// firings judged only by signals that read a metric the rule reads too
+// (Report.WhiteOwnMetric): the metrics, a JSON array, [] for a firing that
+// wasn't.
+const OwnMetricCSVColumn = "own_metric"
+
 // CSV writes a report's firings, a row each, as CSV (docs/numbers.md):
 // with excused, the firings a quiet window excused, which a report leaves
 // out, among them by when they started. teamOf, when not nil, names the
@@ -54,6 +60,11 @@ func CSV(w io.Writer, r *Report, excused []Judged, teamOf func(rule string) stri
 	}
 	if r.hasNotifications() {
 		header = slices.Concat(header, NotificationCSVColumns)
+	}
+	// With firings judged by signals on a metric the rule reads too, one column after the
+	// others: only then, so that a report with none is as it was.
+	if r.WhiteOwnMetric > 0 {
+		header = append(slices.Clone(header), OwnMetricCSVColumn)
 	}
 	if err := cw.Write(header); err != nil {
 		return err
@@ -112,6 +123,13 @@ func CSV(w io.Writer, r *Report, excused []Judged, teamOf func(rule string) stri
 		}
 		if r.hasNotifications() {
 			row = append(row, notificationCells(j)...)
+		}
+		if r.WhiteOwnMetric > 0 {
+			own := []string{}
+			for _, m := range j.OwnMetric {
+				own = append(own, cellText(m))
+			}
+			row = append(row, csvJSON(own))
 		}
 		if err := cw.Write(row); err != nil {
 			return err

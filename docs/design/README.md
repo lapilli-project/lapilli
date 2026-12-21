@@ -23,6 +23,8 @@ here.
   acknowledged or not, changes on its target), and rules found noisy by it
 - [dependencies.md](dependencies.md): an alert on a dependency catches
   its dependents' incidents, by the service graph the history keeps
+- [ownmetric.md](ownmetric.md): catches judged only by an impact signal on
+  the rule's own metric, said in `lapilli verdict`
 - [recordingrules.md](recordingrules.md): a recording rule a change makes,
   written into the alerts that read it on both sides of a comparison
 - [backtestcases.md](backtestcases.md): a backtest for each question: one

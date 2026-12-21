@@ -190,6 +190,9 @@ func TextIn(w io.Writer, r *Report, loc *time.Location, say Say) error {
 		if err := table(w, rows); err != nil {
 			return err
 		}
+		if n := ownMetricNoteIn(say, r); n != "" {
+			fmt.Fprintln(w, n)
+		}
 		lateIn(w, say, r.Rules)
 		if r.LateCut {
 			fmt.Fprintln(w, say("! More firings came near the ends of incidents than one read looks at: past them, a firing that came after\n"+
@@ -1570,6 +1573,87 @@ func dependencyMarkIn(say Say, path []string) string {
 		clean[i] = b.String()
 	}
 	return say("via %s", strings.Join(clean, " → "))
+}
+
+// The most rules, and metrics of a rule, OwnMetricNote names.
+const (
+	ownMetricRules = 5
+	ownMetricNames = 3
+)
+
+// OwnMetricNote says how many catches were judged only by an impact signal
+// that reads a metric the rule reads too (docs/design/ownmetric.md), and
+// which rules had every catch judged so, as a line to follow the rules'
+// table; "" when none was.
+func OwnMetricNote(r *Report) string { return ownMetricNoteIn(english, r) }
+
+// ownMetricNoteIn is OwnMetricNote said by say.
+func ownMetricNoteIn(say Say, r *Report) string {
+	if r.WhiteOwnMetric == 0 {
+		return ""
+	}
+	caught := 0
+	for _, rr := range r.Rules {
+		caught += rr.White
+	}
+	var s string
+	if caught == 1 {
+		s = say("%d of the %d catch was judged only by an impact signal that reads a metric the rule reads too: were that metric wrong, both could be.", r.WhiteOwnMetric, caught)
+	} else {
+		s = say("%d of the %d catches were judged only by an impact signal that reads a metric the rule reads too: were that metric wrong, both could be.", r.WhiteOwnMetric, caught)
+	}
+	// The rules every catch of which was, most first, with the metrics.
+	type entry struct {
+		rule  string
+		n     int
+		names []string
+	}
+	var all []entry
+	for _, rr := range r.Rules {
+		if rr.White > 0 && rr.WhiteOwnMetric == rr.White {
+			all = append(all, entry{rule: rr.Rule, n: rr.White})
+		}
+	}
+	if len(all) == 0 {
+		return s
+	}
+	for i := range all {
+		for _, j := range r.Firings {
+			if j.Rule == all[i].rule {
+				all[i].names = append(all[i].names, j.OwnMetric...)
+			}
+		}
+		slices.Sort(all[i].names)
+		all[i].names = slices.Compact(all[i].names)
+	}
+	slices.SortStableFunc(all, func(a, b entry) int { return cmp.Or(b.n-a.n, strings.Compare(a.rule, b.rule)) })
+	var list []string
+	for i, e := range all {
+		if i == ownMetricRules {
+			break
+		}
+		parts := []string{fmt.Sprint(e.n)}
+		if len(e.names) > 0 {
+			ms := make([]string, len(e.names))
+			for k, m := range e.names {
+				ms[k] = Clean(m)
+			}
+			if more := len(ms) - ownMetricNames; more > 0 {
+				parts = append(parts, say("%s and %d more", strings.Join(ms[:ownMetricNames], ", "), more))
+			} else {
+				parts = append(parts, strings.Join(ms, ", "))
+			}
+		}
+		list = append(list, fmt.Sprintf("%s (%s)", Clean(e.rule), strings.Join(parts, ", ")))
+	}
+	names := strings.Join(list, ", ")
+	if more := len(all) - ownMetricRules; more > 0 {
+		names = say("%s and %d more", names, more)
+	}
+	if len(all) == 1 {
+		return s + " " + say("Every catch of this rule was: %s.", names)
+	}
+	return s + " " + say("Every catch of these rules was: %s.", names)
 }
 
 // DependsNote says, of a report judged with a service graph (--depends),

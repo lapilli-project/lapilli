@@ -737,6 +737,51 @@ only by noisy rules: the summary says it in `unreplayed`, apart from
 impact windows (`impacts`) apart, `noisy_only` by the rules noisy in the
 incident's week.
 
+## Judged by a signal on a metric the rule reads too
+
+A catch is **judged by a signal on a metric the rule reads too** when
+nothing but an impact signal that reads a metric the rule's condition reads
+judged it ([design/ownmetric.md](design/ownmetric.md),
+[impact.md](impact.md#a-signal-that-reads-the-alerts-metric-too)). Were that
+metric wrong, rule and signal could both be, and the catch would still count
+as right. It is said, not counted against: no stone, no precision and no
+noisy rule changes by it.
+
+A white firing has `own_metric`†, the names of the metrics, sorted, when:
+
+1. every incident it caught directly is a window `--impact` found
+   (`candidate`), of a named signal or of the one with no name, and none was
+   written down, copied in from a tool, or confirmed as an incident or
+   marked "This was real" by a person (`real`);
+2. each of those windows' signals reads a metric the rule's condition reads
+   (the signal's `--impact`, the rule's expression; of a Grafana rule, the
+   queries its condition uses). A recorded series is the metrics its
+   recording rule reads, to ten recording rules deep, where the rule files
+   hold it. Two selectors of one name share the metric unless a label has an
+   equality matcher in both, with different values (`job="a"`, `job="b"`):
+   a regular expression or `!=` matcher doesn't tell them apart. A series
+   named by a regular expression (`{__name__=~"x.*"}`) reads none that can be
+   named, and a rule that isn't PromQL (LogQL, a cloud's alarm, New Relic's
+   NRQL) reads none;
+3. it isn't white by dependency, and none of its catches was by the graph.
+
+A rule's `white_own_metric`† counts these of its white firings, and the
+report's the total: a part of `white`, never beside it. `lapilli verdict`'s
+text says them in a line after the rules' table when there is any, and the
+CSV has the column above. Of a rule replayed as several versions (a rules
+history), a metric is shared only when every version of it reads it.
+`lapilli serve` doesn't work them out yet: its reports never have them.
+
+The count can be off both ways. It misses a catch when a name can't be read
+(a regular expression), when a rule isn't PromQL, when a recorded series'
+recording isn't among the rules read, when a recording is too deep or too
+many (more than 4,096 recorded series followed for one expression or rule
+are not read at all), and when the versions of a rule differ. It says too
+much when either expression reads several metrics (`errors > 1 or latency >
+2`, `probe_failed or uptime_failed`): another of them may be what fired the
+rule or opened the window. It is of catches whose rule and signal read one
+metric in common, no more.
+
 ## Impact windows
 
 `--impact PROMQL` reads an expression that returns something while users
@@ -1175,13 +1220,13 @@ added beside it.
 
 | Where | Fields |
 |---|---|
-| the report | `from`, `to`, `noisy_at`, `no_record`†, `unjudged`†, `unjudged_no_record_signal`†, `some_rules`†, `rules`, `incidents`, `firings`, `settings`, `responses`†, `notifications`† |
+| the report | `from`, `to`, `noisy_at`, `no_record`†, `unjudged`†, `unjudged_no_record_signal`†, `white_own_metric`†, `some_rules`†, `rules`, `incidents`, `firings`, `settings`, `responses`†, `notifications`† |
 | `noisy_at` | `firings`, `precision` |
 | `settings` | `lead_ns`, `match`, `linked_only`†, `refire_ns`, `unknown_length_ns`, `record_lookback_ns`, `impact_from`†, `impact_no_data`†, `record_by`†, `record_by_week`†, `impact_signals`†, `impact_rules`†, `depends`†, `zone`†, `noisy_by`†, `routine`† |
 | `settings.depends` | `label`, `depth`, `direction`, `edges`, `too_many`†, `over`† |
 | `settings.impact_signals[]` | `name`, `for_ns`, `match`, `record`, `start`†, `lead_ns`† |
 | `settings.impact_rules[]` | `rules`†, `labels`†, `signals`, `match`, `lead_ns`†, `require`†, `judged`† |
-| `rules[]` | `rule`, `severity`†, `firings`, `white`, `black`, `refired`, `noisy`, `unjudged`†, `unjudged_no_record_signal`†, `no_record`†, `replayed`, `unsupported`†, `incidents`, `first`, `alone`, `spare`, `off_hours`, `off_hours_black`, `asleep`, `asleep_black`, `excused`†, `during_deploys`†, `during_deploys_caught`†, `during_deploys_unjudged`†, `impact_rule`†, `marked`†, `episodes`†, `unrelated`†, `action_yes`†, `action_no`†, `not_judged`† (the old name of the next, kept beside it until the last 0.x minor release), `judged_by_nothing`†, `responses`†, `notifications`† |
+| `rules[]` | `rule`, `severity`†, `firings`, `white`, `white_own_metric`†, `black`, `refired`, `noisy`, `unjudged`†, `unjudged_no_record_signal`†, `no_record`†, `replayed`, `unsupported`†, `incidents`, `first`, `alone`, `spare`, `off_hours`, `off_hours_black`, `asleep`, `asleep_black`, `excused`†, `during_deploys`†, `during_deploys_caught`†, `during_deploys_unjudged`†, `impact_rule`†, `marked`†, `episodes`†, `unrelated`†, `action_yes`†, `action_no`†, `not_judged`† (the old name of the next, kept beside it until the last 0.x minor release), `judged_by_nothing`†, `responses`†, `notifications`† |
 | `rules[].responses` | `changed`, `routine`, `acknowledged`, `unanswered`, `none`, `useful`, `not_useful`, `actionable` |
 | `rules[].notifications` | `notified`, `paged`, `on_paging`, `paged_asleep`, `paged_off_hours`, `paged_for_nothing`, `paged_for_nothing_asleep`, `paged_for_nothing_off_hours`, `inhibited`, `inhibited_by`†, `grouped`, `known`, `stopped`† |
 | `rules[].marked.*` | `firings`, `caught`, `refired`, `unjudged`† |
@@ -1189,7 +1234,7 @@ added beside it.
 | `incidents[]` | `id`, `title`†, `start`, `end`†, `labels`†, `alerts`†, `candidate`, `caught_by`, `signal`†, `real`†, `not_known`† |
 | `incidents[].alerts[]` | `rule`, `labels`† |
 | `incidents[].caught_by[]` | `rule`, `delay_ns`, `noisy`, `linked`†, `dependency`† |
-| `firings[]` | `rule`, `labels`†, `start`, `end`†, `white`, `incidents`†, `no_record`†, `refired`†, `during_deploy`†, `signals`†, `marked`†, `episode`†, `day`†, `unrelated`†, `action`†, `not_judged`† (the old name of the next, as above), `judged_by_nothing`†, `response`†, `notifications`† |
+| `firings[]` | `rule`, `labels`†, `start`, `end`†, `white`, `own_metric`†, `incidents`†, `no_record`†, `refired`†, `during_deploy`†, `signals`†, `marked`†, `episode`†, `day`†, `unrelated`†, `action`†, `not_judged`† (the old name of the next, as above), `judged_by_nothing`†, `response`†, `notifications`† |
 | `notifications` | `worked_out`, `notified`, `paged`, `on_paging`, `groups`, `receivers`, `known`, `stopped`†, `warnings`† |
 | `notifications.receivers[]` | `name`, `kinds`, `paging`, `why` |
 | `firings[].notifications` | `notified`, `paged`, `on_paging`, `first_page`†, `sent`†, `sent_more`†, `receivers`, `no_integrations`†, `muted`† |
@@ -1303,7 +1348,10 @@ responses, these follow ([What people did](#what-people-did)): `response`,
 `rule_actionable`. With the notifications worked out ([Notifications worked
 out](#notifications-worked-out)), these follow those: `worked_out_notified`,
 `worked_out_paged`, `worked_out_first_page`, `worked_out_receivers`,
-`worked_out_muted`.
+`worked_out_muted`. With any firing
+[judged by a signal on a metric the rule reads too](#judged-by-a-signal-on-a-metric-the-rule-reads-too),
+`lapilli verdict`'s CSV ends with `own_metric`, the metrics as a JSON array, `[]` for a firing
+that wasn't; a report with none has no such column.
 `unrelated` is the JSON list of the incidents a person said the firing is
 unrelated to (`firings[].unrelated`), `action` their answer to whether it
 needed someone to act (`yes`, `no`, or empty).

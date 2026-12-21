@@ -4,6 +4,20 @@
 
 ### Added
 
+- `lapilli verdict` says which catches were judged only by an impact signal
+  that reads a metric the rule reads too, so that a wrong metric could be
+  wrong in both and the catch still count as right (`docs/design/ownmetric.md`,
+  [impact](docs/impact.md#a-signal-that-reads-the-alerts-metric-too)).
+  `white_own_metric` in the report and in each rule, a part of `white`, and
+  `own_metric` on a firing, with the metrics; one line after the rules'
+  table in the text, in English, Korean, Japanese and Spanish; and a last
+  column `own_metric` of `--csv` when there is any. Nothing else changes: no
+  stone, precision or noisy rule, and `lapilli serve` says none of it yet.
+  A rule's metrics come from its expression (of a Grafana rule, the queries
+  its condition uses), through the recording rules the rule files hold, ten
+  deep, at most 4,096 recorded series for one expression. It can miss a catch
+  (a name that can't be read, versions that differ) and say too much (where
+  an expression reads several metrics, another may be what fired).
 - `unjudged_no_record_signal`, in the report and in each rule: of the firings
   not judged (`unjudged`, which keeps its value and its meaning), those of
   rules whose entry ties them only to signals that keep no record

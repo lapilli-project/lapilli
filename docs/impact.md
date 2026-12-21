@@ -20,6 +20,46 @@ OpenTelemetry service's `service_name` or `job`): check them against your
 own Prometheus first. Pick the threshold your users would notice, and
 `--impact-for` long enough that a blip isn't an incident.
 
+## A signal that reads the alert's metric too
+
+An impact signal is often written with the query of an alert: the 5xx rate
+that pages is also the 5xx rate that says users were hurt. The alert then
+agrees with the signal because both read one metric, and while that metric
+is right so is the verdict. When it is wrong, both could be: a probe that
+looked for a page's old title failed for as long as the title was new, its
+alert fired, its signal opened a window, and the alert was called right about a
+site that answered all along.
+
+`lapilli verdict` says so. After the rules' table, a line says how many
+catches were judged only by an impact signal that reads a metric the rule's
+condition reads, and which rules had every catch judged so:
+
+```
+1 of the 3 catches were judged only by an impact signal that reads a metric the rule reads too: were that metric wrong, both could be. Every catch of this rule was: SiteDown (1, probe_success).
+```
+
+Nothing else changes: those catches count as any other, in precision and in
+which rules are noisy ([the fields](numbers.md#judged-by-a-signal-on-a-metric-the-rule-reads-too)).
+Judging a symptom by the same symptom is a sound way to work. The line is a
+reminder of what a high precision rests on, not a fault in the rule.
+
+When you want more than that, for a rule that matters:
+
+- look at the windows the signal found, and dismiss a window that wasn't an
+  incident, or fix the signal (its expression, its `--impact-for`) so that
+  it doesn't find one;
+- tie the rule to a signal on another metric where one would see the same
+  harm, such as a probe's alert to the load balancer's errors: with
+  `--impact-file`, a rule entry names the signals a rule is judged by
+  ([signals](design/signals.md)). A catch that another signal's window, an
+  incident written down, or a person's word also bears out isn't said.
+
+The line can miss a catch (a metric named by a regular expression, a rule
+that isn't PromQL, rules whose versions differ) and say too much: where the
+signal or the rule reads several metrics (`errors > 1 or latency > 2`),
+another of them may be what fired. It says that they share one, not that the
+shared one did.
+
 ## Which of them your history has
 
 The same command says which stacks have their calls between services in the
