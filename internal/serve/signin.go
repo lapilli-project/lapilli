@@ -46,8 +46,9 @@ type signIn struct {
 	// used are the sign-ins come back from, by state, until they would
 	// have expired: a callback can't be replayed.
 	used expiring
-	// warned is set once a refusal was logged.
-	warned atomic.Bool
+	// refusals counts the tokens refused, by reason, and says which reasons
+	// were logged.
+	refusals tokenRefusals
 	// signs is a fingerprint of the key sessions are signed with, which
 	// replicas compare (joinable): it gives the key away no more than a
 	// session signed with it does.
@@ -408,9 +409,9 @@ func (s *Server) identify(r *http.Request) (who, error) {
 		tok, ok := signin.CutBearer(r.Header.Get("Authorization"))
 		switch {
 		case !ok:
-			return who{}, tokenError{"the Authorization header holds no bearer token"}
+			return who{}, refusedAs("invalid", "the Authorization header holds no bearer token")
 		case s.in.oidc.NoBearer:
-			return who{}, tokenError{"bearer tokens aren't taken here: sign in in a browser"}
+			return who{}, refusedAs("invalid", "bearer tokens aren't taken here: sign in in a browser")
 		}
 		if w.Identity, err = s.in.oidc.Bearer(r.Context(), tok); err != nil {
 			return who{}, reason(err)
@@ -419,10 +420,10 @@ func (s *Server) identify(r *http.Request) (who, error) {
 		// its own exp says: who signed out is kept that long, and a token
 		// from before must not outlast the record of it.
 		if s.now().Sub(w.IssuedAt) >= s.in.cookies.MaxAge {
-			return who{}, tokenError{"the token was issued longer ago than a session lasts here (--session-max-age)"}
+			return who{}, refusedAs("expired", "the token was issued longer ago than a session lasts here (--session-max-age)")
 		}
 		if s.signedOut(r.Context(), w.User, w.IssuedAt.UnixMilli()) {
-			return who{}, tokenError{"the token was issued before its person signed out"}
+			return who{}, refusedAs("invalid", "the token was issued before its person signed out")
 		}
 	default:
 		w.by = bySession
@@ -433,31 +434,76 @@ func (s *Server) identify(r *http.Request) (who, error) {
 		w.User, w.Groups = sess.User, sess.Groups
 	}
 	if s.signedName(w.User) == "anonymous" {
-		return who{}, tokenError{"the token names no one lapilli takes"}
+		return who{}, refusedAs("no_name", "the token names no one lapilli takes")
 	}
 	return w, nil
 }
 
 // tokenError is a token refused, said in words that hold nothing the token
 // held: they go in WWW-Authenticate's error_description, and in the log.
-type tokenError struct{ desc string }
+type tokenError struct {
+	// name is the reason in one fixed word, one of refusalReasons: what
+	// the count of refusals is by.
+	name string
+	desc string
+}
 
 func (t tokenError) Error() string { return t.desc }
+
+func refusedAs(name, desc string) tokenError { return tokenError{name, desc} }
+
+// refusalReasons are the reasons a token is refused, as the metric names
+// them: it expired; it names no one lapilli takes; the identity provider
+// can't be asked, or is misconfigured; it didn't verify.
+var refusalReasons = []string{"expired", "no_name", "provider", "invalid"}
+
+// tokenRefusals counts the tokens refused since lapilli serve started, by
+// reason, and keeps which reasons were logged, each once.
+type tokenRefusals struct {
+	count  [4]atomic.Int64
+	logged [4]atomic.Bool
+}
+
+// note counts a refusal, and says whether it is the first of its reason.
+func (t *tokenRefusals) note(name string) (first bool) {
+	i := slices.Index(refusalReasons, name)
+	if i < 0 {
+		i = slices.Index(refusalReasons, "invalid")
+	}
+	t.count[i].Add(1)
+	return t.logged[i].CompareAndSwap(false, true)
+}
+
+// counts are the refusals so far, by reason, each reason there.
+func (t *tokenRefusals) counts() map[string]int64 {
+	out := make(map[string]int64, len(refusalReasons))
+	for i, r := range refusalReasons {
+		out[r] = t.count[i].Load()
+	}
+	return out
+}
+
+// forget has every reason logged again at its next refusal.
+func (t *tokenRefusals) forget() {
+	for i := range t.logged {
+		t.logged[i].Store(false)
+	}
+}
 
 // reason is why a token was refused, in a fixed set of words.
 func reason(err error) error {
 	var expired *oidc.TokenExpiredError
 	switch {
 	case errors.As(err, &expired):
-		return tokenError{"the token has expired"}
+		return refusedAs("expired", "the token has expired")
 	case errors.Is(err, signin.ErrNoHeader):
 		return err
 	case errors.Is(err, signin.ErrNoName):
-		return tokenError{"the token names no one lapilli takes"}
+		return refusedAs("no_name", "the token names no one lapilli takes")
 	case errors.Is(err, signin.ErrUnreachable), errors.Is(err, signin.ErrMisconfigured):
-		return tokenError{"the identity provider can't be asked now"}
+		return refusedAs("provider", "the identity provider can't be asked now")
 	}
-	return tokenError{"the token didn't verify"}
+	return refusedAs("invalid", "the token didn't verify")
 }
 
 // errNoSession is a browser not signed in.
@@ -470,10 +516,10 @@ var errNoSession = errors.New("not signed in")
 func (s *Server) notSignedIn(w http.ResponseWriter, r *http.Request, err error) {
 	var bad tokenError
 	refused := errors.As(err, &bad)
-	if refused && s.in.warned.CompareAndSwap(false, true) {
-		// Once, and only the reason: anyone could otherwise fill the log,
-		// and a token is a secret.
-		s.log.Warn("refused a token; others are refused without a word", "reason", bad.desc)
+	if refused && s.in.refusals.note(bad.name) {
+		// Each reason once, and only the reason: anyone could otherwise
+		// fill the log, and a token is a secret. The rest are counted.
+		s.log.Warn("refused a token; others refused for this reason are counted, not logged", "reason", bad.desc)
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	page := (r.Method == http.MethodGet || r.Method == http.MethodHead) && r.Header.Get("Authorization") == "" &&

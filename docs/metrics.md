@@ -35,6 +35,7 @@ rest aren't held to that, and may change in a minor release, said in the
 changelog: the `lapilli_serve_history_*` counters,
 `lapilli_serve_runs_held`, `lapilli_serve_notices_total`,
 `lapilli_serve_notices_unsent`, `lapilli_serve_notifications_refused_total`,
+`lapilli_serve_tokens_refused_total`,
 `lapilli_rule_replay_check`,
 `lapilli_serve_replay_checked_to_timestamp_seconds`,
 `lapilli_rule_content_problems`, and the replicas' five.
@@ -269,6 +270,15 @@ place, `route:NAME`, whether a route names it or not, with a series at 0,
 `sent` and `failed`, from the start, and
 `lapilli_serve_notices_unrouted_total` is there
 ([Who is told what](design/notifications.md#who-is-told-what)).
+
+## Sign-in
+
+With a sign-in of lapilli's own (`--oidc-issuer`) or a proxy's signed header
+(`--proxy-jwt`):
+
+| Metric | Type | Labels | What it counts |
+|---|---|---|---|
+| `lapilli_serve_tokens_refused_total` | counter | `reason` | Tokens refused since the process started, by `reason`: `expired`, `no_name` (names no one lapilli takes), `provider` (the identity provider can't be asked, or is misconfigured) or `invalid` (didn't verify). A series at 0 for each from the start. A browser not signed in, or a request with no header from the proxy, is not one; the log has the first of each reason, nothing of the token |
 
 ## Replicas
 

@@ -56,7 +56,9 @@ naming `/.well-known/oauth-protected-resource` (which, with
 `--oidc-bearer=false`, answers 404), and a token refused adds
 `error="invalid_token"` and an `error_description` of a few fixed words
 ("the token has expired"); a browser asking for a page is sent to sign in
-instead.
+instead. Each reason a token is refused for is in the log once, with
+nothing of the token, and every refusal is counted in
+`lapilli_serve_tokens_refused_total{reason}` ([Metrics](metrics.md)).
 
 With `--oidc-issuer`, `--proxy-jwt` or `--viewers`, only those a role
 names come in at all: `--viewers`, `--editors`, `--admins`, `--approvers`,
