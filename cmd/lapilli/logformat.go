@@ -20,9 +20,9 @@ func checkLogFormat(val string) error {
 // newLogHandler is the log's handler on w. Text is slog's, as it always was.
 // JSON is slog's, one object a line, with the keys a log collector reads:
 // level (slog's), severity (Google Cloud's word for it) and message in place
-// of msg, in that order after time. Only the built-in attributes at the top
-// are renamed: a caller's attribute named msg or level, in a group or not,
-// stays what it is.
+// of msg, in that order after time. An attribute of the caller's own named
+// msg or level stays what it is in a group; one named msg outside of a group
+// can't be told from slog's, and is renamed too.
 func newLogHandler(w io.Writer, level slog.Level, format string) slog.Handler {
 	if format != "json" {
 		return slog.NewTextHandler(w, &slog.HandlerOptions{Level: level})

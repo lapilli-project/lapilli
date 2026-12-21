@@ -23,7 +23,7 @@ func TestHTTPErrorsAreLinesOfTheLog(t *testing.T) {
 			h = slog.NewJSONHandler(&b, nil)
 		}
 		s := &Server{log: slog.New(h)}
-		srv := s.backtestServer(nil)
+		srv := s.backtestServer(t.Context())
 		if srv.ErrorLog == nil {
 			t.Fatal("the backtest port's server has no ErrorLog")
 		}
