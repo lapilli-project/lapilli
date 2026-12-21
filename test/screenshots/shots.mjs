@@ -19,6 +19,9 @@ const browser = await chromium.launch();
 for (const scheme of ['light', 'dark']) {
   const context = await browser.newContext({
     viewport: { width: 1240, height: 980 }, deviceScaleFactor: 1, colorScheme: scheme,
+    // The pebbles fall when the overview loads: with less motion asked for
+    // they are where they land, and so is each shot.
+    reducedMotion: 'reduce',
     locale: 'en-US', timezoneId: 'UTC', extraHTTPHeaders: { 'Accept-Language': 'en' },
   });
   const page = await context.newPage();
