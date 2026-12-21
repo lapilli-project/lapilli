@@ -78,9 +78,10 @@ numbers, an incident's state against everyone's rules, a team picked taking
 its rules and its incidents. The board's firings, caught, nothing and not
 judged are those `GET /api/v1/report` gives for the same span, and a test
 holds them to it. Impact windows nobody has decided aren't drawn unless
-they count. An incident is counted where it started; one begun before the
-seven days is drawn from their first hour, its capsule open at that end;
-one with no end lasts as the verdict takes it.
+they count. An incident is counted if it was on in the seven days, so that
+the sentence says what the board draws: one begun before them is drawn from
+their first hour, its capsule open at that end, and counted; one with no end
+lasts as the verdict takes it. (The report counts one by when it started.)
 
 An hour is night when its middle is asleep by the settings (the team's,
 for a team with hours of its own), taken over today's clock. No hours of

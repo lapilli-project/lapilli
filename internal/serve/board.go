@@ -125,7 +125,7 @@ type boardRow struct {
 	boardCell
 }
 
-// boardCounts are the incidents begun in the seven days.
+// boardCounts are the incidents on in the seven days.
 type boardCounts struct{ Total, Caught, Noisy, Missed, Unknown int }
 
 // boardView is the board and what it says.
@@ -249,8 +249,9 @@ func (s *Server) board(ctx context.Context, l string, t *tallies, o *owners, tea
 	}
 
 	// The incidents: one capsule through the hours of each, the worse of
-	// those in an hour picking its link. Counted where one started, drawn
-	// wherever it was on in the seven days.
+	// those in an hour picking its link. What is drawn is what is counted:
+	// each on in the seven days, one begun before them too, so that the
+	// sentence never says less than the board shows.
 	type run struct {
 		cells map[[2]int]bool
 		open  map[[2]int]bool
@@ -280,18 +281,16 @@ func (s *Server) board(ctx context.Context, l string, t *tallies, o *owners, tea
 		case "unreplayed":
 			kind = capUnknown
 		}
-		if !x.Start.Before(v.From) {
-			total++
-			switch kind {
-			case capMissed:
-				missed++
-			case capNoisy:
-				noisy++
-			case capUnknown:
-				unknown++
-			default:
-				caught++
-			}
+		total++
+		switch kind {
+		case capMissed:
+			missed++
+		case capNoisy:
+			noisy++
+		case capUnknown:
+			unknown++
+		default:
+			caught++
 		}
 		first, began := x.Start, true
 		if x.Start.Before(v.From) {
@@ -487,7 +486,7 @@ func (v *boardView) sentence(l string, missed, noisy, caught, unknown, total int
 		if total == 1 {
 			add(sayNums(l, "%s of 1 was caught.", c))
 		} else {
-			add(sayNums2(l, "%[1]s of %[2]s were caught.", c, total))
+			add(sayNums(l, "%[1]s of %[2]s were caught.", c, total))
 		}
 		if unknown > 0 {
 			add(sayNums(l, "%s not known.", unknown))
@@ -504,19 +503,11 @@ func (v *boardView) sentence(l string, missed, noisy, caught, unknown, total int
 	case fired == 1:
 		add(template.HTML(template.HTMLEscapeString(tr(l, "An alert fired once, and it was not judged."))))
 	case v.Unjudged > 0:
-		add(sayNums3(l, "Alerts fired %[1]s times: %[2]s caught something, %[3]s not judged.", fired, v.White, v.Unjudged))
+		add(sayNums(l, "Alerts fired %[1]s times: %[2]s caught something, %[3]s not judged.", fired, v.White, v.Unjudged))
 	default:
-		add(sayNums2(l, "Alerts fired %[1]s times: %[2]s caught something.", fired, v.White))
+		add(sayNums(l, "Alerts fired %[1]s times: %[2]s caught something.", fired, v.White))
 	}
 	v.Line = template.HTML(strings.Join(line, " "))
-}
-
-func sayNums2(l, msg string, a, b int) template.HTML {
-	return spanNums(template.HTMLEscapeString(tr(l, msg, numMark(0), numMark(1))), a, b)
-}
-
-func sayNums3(l, msg string, a, b, c int) template.HTML {
-	return spanNums(template.HTMLEscapeString(tr(l, msg, numMark(0), numMark(1), numMark(2))), a, b, c)
 }
 
 // legend is the kinds the board has, and no others.

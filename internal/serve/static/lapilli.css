@@ -1732,9 +1732,12 @@ main:has(.board-card) > .head h1 { font-size: var(--fs-l); font-weight: 500; col
 .board-say { margin: var(--sp-6) 0 0; font-size: clamp(1.75rem, 1.2rem + 1.9vw, 2.5rem); line-height: 1.18; font-weight: 600; letter-spacing: -.03em; text-wrap: balance; }
 .board-sub { margin: var(--sp-2) 0 0; font-size: var(--fs-l); line-height: var(--lh-l); color: var(--dim); }
 .board-sub .num { color: var(--ink); font-weight: 600; }
-a.spot { color: inherit; padding-bottom: .06em; border-bottom: 2px dotted color-mix(in srgb, currentColor 50%, transparent); border-radius: 0; text-decoration: none; }
-a.spot.miss { color: var(--bad); }
-a.spot:is(:hover, :focus-visible) { border-bottom-style: solid; }
+/* A number is a box of its own, which its link's line doesn't cross: it
+   draws the same one. */
+a.spot { --under: color-mix(in srgb, var(--ink) 50%, transparent); color: inherit; }
+a.spot.miss { --under: color-mix(in srgb, var(--bad) 55%, transparent); color: var(--bad); }
+a.spot, a.spot .num { text-decoration: underline dotted 2px var(--under); text-underline-offset: .2em; }
+a.spot:is(:hover, :focus-visible), a.spot:is(:hover, :focus-visible) .num { text-decoration-style: solid; }
 .num { position: relative; display: inline-block; font-variant-numeric: tabular-nums; }
 .board-skip:not(:focus) { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .board-skip:focus { display: inline-block; margin-top: var(--sp-2); }
@@ -1856,6 +1859,11 @@ details.rest > .scroll { margin-top: var(--sp-1); }
     .board-sub .num::after { font-weight: 600; }
     .spot.miss .num { --num: var(--bad); }
   }
+}
+/* A tap leaves nothing picked up. */
+@media (hover: none) {
+  .cell > a.hit:hover:not(:focus-visible) .st { translate: none; scale: none; }
+  .cell > a.hit:hover:not(:focus-visible) .tip { opacity: 0; visibility: hidden; }
 }
 @media (forced-colors: active) {
   .st { border: 2px solid CanvasText; forced-color-adjust: none; }

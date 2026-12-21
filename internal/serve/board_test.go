@@ -123,7 +123,7 @@ func TestBoardSentence(t *testing.T) {
 		{counts{0, 2, 15, 0, 17}, 40, 3, 37, 0, "노이즈 규칙만 탐지한 인시던트가 2건 있어요", "17건 중 17건을 탐지했어요. 알림 40건 중 정탐은 3건이에요."},
 		{counts{0, 0, 17, 0, 17}, 0, 0, 0, 0, "인시던트를 모두 탐지했어요", "17건 중 17건을 탐지했어요. 울린 알림은 없어요."},
 		{counts{}, 5, 1, 4, 0, "7일 동안 인시던트가 없었어요", "알림 5건 중 정탐은 1건이에요."},
-		{counts{1, 0, 0, 0, 1}, 1, 0, 1, 0, "인시던트 1건을 탐지하지 못했어요", "1건 중 0건을 탐지했어요. 알림 1건 중 정탐은 0건이에요."},
+		{counts{1, 0, 0, 0, 1}, 1, 0, 1, 0, "인시던트 1건을 탐지하지 못했어요", "1건 중 0건을 탐지했어요. 알림이 1건 울렸고 오탐이에요."},
 	} {
 		got, line, _ := say("ko", c.c, c.fired, c.w, c.n, c.u)
 		if got != c.sentence || line != c.line {
@@ -348,14 +348,13 @@ func TestBoardTeam(t *testing.T) {
 
 // TestBoardIncidents: the capsules of an incident begun before the seven
 // days, one with no end, one across midnight, one not known; the worse of
-// two in an hour picks the link; counted where an incident began.
+// two in an hour picks the link; what is drawn is what is counted.
 func TestBoardIncidents(t *testing.T) {
 	parallel(t)
 	s, _ := server(t, nil)
-	hour := func(h int) time.Duration { return time.Duration(h) * time.Hour }
 	incs := []ledger.Incident{
 		// Begun before the seven days (they begin 2026-10-28), caught: drawn
-		// from their first hour, open there; not counted in them.
+		// from their first hour, open there, and counted, as what is drawn is.
 		inc("before", bat("2026-10-27", 22, 0), bat("2026-10-28", 2, 30), "Errors"),
 		// No end: it lasts as the verdict takes it, UnknownLen, an hour.
 		inc("open", bat("2026-11-02", 20, 10), time.Time{}),
@@ -378,8 +377,8 @@ func TestBoardIncidents(t *testing.T) {
 		}(),
 	}
 	v := boardCall(t, s, incs, time.Time{}, false)
-	if v.N != (boardCounts{Total: 5, Caught: 2, Missed: 2, Unknown: 1}) || v.Incidents != 5 {
-		t.Errorf("counted %+v, %d: an incident is counted where it began", v.N, v.Incidents)
+	if v.N != (boardCounts{Total: 6, Caught: 3, Missed: 2, Unknown: 1}) || v.Incidents != 6 {
+		t.Errorf("counted %+v, %d: what is drawn is what is counted", v.N, v.Incidents)
 	}
 	kinds := func(c *boardCell) string {
 		var out []string
@@ -428,8 +427,14 @@ func TestBoardIncidents(t *testing.T) {
 	if c := cellOf(v, 1, 14); !strings.Contains(c.Name, "Incident missed") || !strings.Contains(c.Name, "Incident caught") || !strings.HasPrefix(c.Title, "Thursday 14:00") {
 		t.Errorf("the hour's words: %q, %q", c.Name, c.Title)
 	}
-	_ = hour
-	// An incident that begun in the seven days and runs past now is drawn to now.
+	// One missed that began before the seven days is on the board in red, so
+	// the sentence says it, not "Every incident caught".
+	v = boardCall(t, s, []ledger.Incident{inc("old", bat("2026-10-27", 22, 0), bat("2026-10-28", 2, 30)),
+		inc("new", bat("2026-10-30", 9, 0), bat("2026-10-30", 9, 30), "Errors")}, time.Time{}, false)
+	if v.N != (boardCounts{Total: 2, Caught: 1, Missed: 1}) || !v.Missed || !strings.Contains(string(v.Link), "1 incident missed") {
+		t.Errorf("a missed incident drawn and not said: %+v, %q", v.N, v.Pre+v.Link+v.Post)
+	}
+	// An incident that began in the seven days and runs past now is drawn to now.
 	v = boardCall(t, s, []ledger.Incident{inc("now", bat("2026-11-03", 10, 0), bat("2026-11-04", 3, 0), "Errors")}, time.Time{}, false)
 	if cellOf(v, 6, 11).Caps[0].Last == false || len(cellOf(v, 6, 13).Caps) != 0 {
 		t.Errorf("an incident past now isn't drawn to its hour: %+v %+v", cellOf(v, 6, 12).Caps, cellOf(v, 6, 13).Caps)
