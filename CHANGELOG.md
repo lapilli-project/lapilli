@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+## [0.76.7] - 2026-12-21
+
+The catches that rest on one metric: `lapilli verdict`, a rule's page and the
+weekly digest say which were judged only by an impact signal that reads a
+metric the rule reads too. The chart ships alerts on lapilli itself, the log
+can be JSON, and firings no signal can judge are said for what they are.
+
+Nothing to do before upgrading: no schema change (the ledger stays at 036),
+and the flags, chart values and API fields that are new leave those there
+were as they are. One line of the log is at INFO, not WARN, and net/http's
+errors are lines of it (under Changed), for who searches it for them.
+
 ### Added
 
 - `lapilli verdict` and `lapilli serve` say which catches were judged only by
