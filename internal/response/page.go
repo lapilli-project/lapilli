@@ -240,9 +240,9 @@ func (p *Page) fromNode(n *yaml.Node) error {
 			if null {
 				break
 			}
-			var t time.Time
-			if err := v.Decode(&t); err != nil {
-				return fmt.Errorf("page %s: %s: want a time such as 2026-11-20T09:00:00Z (RFC 3339)", p.ID, k)
+			t, err := incident.TimeOf(v)
+			if err != nil {
+				return fmt.Errorf("page %s: %s: %w", p.ID, k, err)
 			}
 			switch k {
 			case "sent":

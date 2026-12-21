@@ -87,6 +87,25 @@ func offsetText(s int) string {
 	return fmt.Sprintf("%c%02d:%02d", sign, s/3600, s%3600/60)
 }
 
+// Named is loc by its name: the machine's own zone, which Go calls Local,
+// as the zone it is, such as Asia/Seoul. It is loc itself when it is any
+// other, or when the machine's has no name that can be known.
+func Named(loc *time.Location) *time.Location {
+	return named(loc, localName)
+}
+
+func named(loc *time.Location, name func() string) *time.Location {
+	if loc != time.Local {
+		return loc
+	}
+	if n := name(); n != "" {
+		if l, err := time.LoadLocation(n); err == nil {
+			return l
+		}
+	}
+	return loc
+}
+
 // localName is the IANA name of the machine's own zone, as Go finds it:
 // TZ when set ("" for UTC; a name, or the path of a zone file, with a
 // leading colon or not), or else the zone file /etc/localtime is, through

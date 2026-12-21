@@ -352,7 +352,9 @@ func (l *Ledger) migrate(ctx context.Context, dir string, cfg *openConfig) error
 }
 
 // zone counts days and weeks again when the ledger was last opened in
-// another time zone.
+// another time zone. When no firing falls on another day there, all that is
+// counted by the day stands, and only the zone's name is written: the
+// machine's own, named now where it was Go's Local, is most often that.
 func (l *Ledger) zone(ctx context.Context) error {
 	was, err := l.meta(ctx, l.w, "zone")
 	if err != nil {
@@ -371,23 +373,32 @@ func (l *Ledger) zone(ctx context.Context) error {
 		return nil
 	}
 	return l.write(ctx, func(tx *txn) error {
-		rows, err := tx.QueryContext(ctx, "SELECT id, start_at FROM firings")
+		// Another replica, opened at once, may have done it.
+		if was, err := l.meta(ctx, tx, "zone"); err != nil || was == l.loc.String() {
+			return err
+		}
+		rows, err := tx.QueryContext(ctx, "SELECT id, start_at, day FROM firings")
 		if err != nil {
 			return err
 		}
 		type fix struct{ id, day int64 }
 		var fixes []fix
 		for rows.Next() {
-			var id, start int64
-			if err := rows.Scan(&id, &start); err != nil {
+			var id, start, day int64
+			if err := rows.Scan(&id, &start, &day); err != nil {
 				rows.Close()
 				return err
 			}
-			fixes = append(fixes, fix{id, l.day(start)})
+			if d := l.day(start); d != day {
+				fixes = append(fixes, fix{id, d})
+			}
 		}
 		rows.Close()
 		if err := rows.Err(); err != nil {
 			return err
+		}
+		if len(fixes) == 0 {
+			return setMeta(ctx, tx, "zone", l.loc.String())
 		}
 		st, err := tx.PrepareContext(ctx, "UPDATE firings SET day = ? WHERE id = ?")
 		if err != nil {

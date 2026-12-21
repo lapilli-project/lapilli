@@ -13,6 +13,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"lapilli.dev/internal/incident"
 	"lapilli.dev/internal/ledger"
 	"lapilli.dev/internal/prom"
 	"lapilli.dev/internal/verdict"
@@ -41,12 +42,12 @@ func (m Mark) Key() string { return ledger.MarkKey(m.Expr, m.Match) }
 
 // markedFileEntry is a window as the marked file writes it.
 type markedFileEntry struct {
-	Kind  string    `yaml:"kind"`
-	Title string    `yaml:"title"`
-	Start time.Time `yaml:"start"`
-	End   time.Time `yaml:"end"`
-	Every string    `yaml:"every"`
-	On    string    `yaml:"on"` // the old name of repeat_on
+	Kind  string        `yaml:"kind"`
+	Title string        `yaml:"title"`
+	Start incident.When `yaml:"start"`
+	End   incident.When `yaml:"end"`
+	Every string        `yaml:"every"`
+	On    string        `yaml:"on"` // the old name of repeat_on
 	// RepeatOn is when a window repeats, for month and cron: On, its old
 	// name, is still taken, not both.
 	RepeatOn string            `yaml:"repeat_on"`
@@ -102,6 +103,9 @@ func readMarkedFile(b []byte, path string) ([]markedFileEntry, error) {
 	dec.KnownFields(true)
 	var es []markedFileEntry
 	if err := dec.Decode(&es); err != nil {
+		if n, bad := incident.BadTimeIn(&raw.Marked, "start", "end"); bad != nil {
+			return nil, fmt.Errorf("%s: window %d: %w", path, n, bad)
+		}
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	if len(es) > ledger.MaxMarkedFile {
@@ -122,7 +126,7 @@ func (s *Server) markedOf(ctx context.Context, es []markedFileEntry, path string
 		if err := takeRepeatOn(&e.On, &e.RepeatOn); err != nil {
 			return nil, fmt.Errorf("%s: window %d: %w", path, i+1, err)
 		}
-		m := ledger.Marked{Kind: e.Kind, Title: e.Title, Start: e.Start, End: e.End, Every: e.Every, On: e.On, Labels: e.Labels}
+		m := ledger.Marked{Kind: e.Kind, Title: e.Title, Start: e.Start.Time, End: e.End.Time, Every: e.Every, On: e.On, Labels: e.Labels}
 		if e.Until != "" {
 			day, err := dateDay(e.Until)
 			if err != nil {
@@ -143,9 +147,15 @@ func (s *Server) markedOf(ctx context.Context, es []markedFileEntry, path string
 }
 
 // syncMarked reads the marked file again, and keeps what it holds: when it
-// is as it was, nothing more is read or written.
+// is as it was, nothing is written. It is read as a file first, so that one
+// this lapilli refuses, and an older one took, is said though it is as it
+// was.
 func (s *Server) syncMarked(ctx context.Context, o verdict.Options) error {
 	b, err := readRegular(s.cfg.Marked)
+	if err != nil {
+		return err
+	}
+	es, err := readMarkedFile(b, s.cfg.Marked)
 	if err != nil {
 		return err
 	}
@@ -156,10 +166,6 @@ func (s *Server) syncMarked(ctx context.Context, o verdict.Options) error {
 		return err
 	}
 	if !unchanged {
-		es, err := readMarkedFile(b, s.cfg.Marked)
-		if err != nil {
-			return err
-		}
 		ms, err := s.markedOf(ctx, es, s.cfg.Marked)
 		if err != nil {
 			return err
