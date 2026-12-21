@@ -344,6 +344,20 @@ func TestOwnMetricKeptBounded(t *testing.T) {
 	o, _ := s.options(ctx)
 	defer func(n int) { ownKept = n }(ownKept)
 	ownKept = 2
+	// Versions of the rules, more than are kept.
+	raw := ""
+	for i := range 4 {
+		body := strings.Replace(ruleFile, "for: 2m", fmt.Sprintf("for: %dm", 3+i), 1)
+		if err := os.WriteFile(filepath.Join(s.cfg.RulesPath, "shop.yaml"), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.look(ctx, &raw); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if vs, err := s.versions(ctx, now.Add(-30*24*time.Hour), now.Add(time.Hour)); err != nil || len(vs) < 4 {
+		t.Fatalf("%d versions: %v", len(vs), err)
+	}
 	for i := range 6 {
 		s.ownOfRule(ctx, now.Add(-time.Duration(8+i)*24*time.Hour), now.Add(time.Hour), o, "Errors")
 	}
@@ -580,5 +594,21 @@ func TestOwnMetricTeamDigest(t *testing.T) {
 	}
 	if a := digestAbout(shop, text, "shop", nil); a["white_own_metric"] != byRule["Errors"] {
 		t.Errorf("shop's about: %v", a["white_own_metric"])
+	}
+}
+
+// The report's CSV ends with the metrics, as lapilli verdict's does.
+func TestOwnMetricCSV(t *testing.T) {
+	parallel(t)
+	s := ownServer(t, func(c *Config) { c.Impact = "errors > 1" })
+	_, csv, _ := get(t, s.Handler(), "/api/v1/report?from=2026-10-31T00:00:00Z&to=2026-11-03T12:00:00Z&format=csv")
+	lines := strings.Split(strings.TrimSpace(csv), "\n")
+	if !strings.HasSuffix(lines[0], ","+verdict.OwnMetricCSVColumn) || strings.Count(csv, `"[""errors""]"`)+strings.Count(csv, `["errors"]`) < 20 {
+		t.Errorf("the CSV:\n%.600s", csv)
+	}
+	none := ownServer(t, func(c *Config) { c.Impact = "impact" })
+	_, csv, _ = get(t, none.Handler(), "/api/v1/report?from=2026-10-31T00:00:00Z&to=2026-11-03T12:00:00Z&format=csv")
+	if strings.Contains(strings.SplitN(csv, "\n", 2)[0], verdict.OwnMetricCSVColumn) {
+		t.Errorf("a column with none:\n%.300s", csv)
 	}
 }

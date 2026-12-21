@@ -911,7 +911,12 @@ of its own, such as Mattermost, Rocket.Chat or Google Chat, may read a
 mention (`@channel`, `@all`, `@here`) or a Markdown link (text in
 brackets, a URL after it in parentheses) in a rule's name or an
 incident's title as one, notifying a channel or linking elsewhere. Post there through something that escapes it for that chat.
-Over twelve weeks, the digest also names the rules that are spare.
+Over twelve weeks, the digest also names the rules that are spare. With any
+catch judged only by an impact signal that reads a metric the rule reads too
+([impact](impact.md#a-signal-that-reads-the-alerts-metric-too)), it says so in
+a line with the lines about precision, in `--lang`, a team's over its own
+rules, and `white_own_metric` is a field of `digest.ready`; with none, it is
+as it was.
 
 The text starts, after the report's first lines, with what to do
 ([design](design/digest.md)): the overview's What to look at

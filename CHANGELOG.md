@@ -4,15 +4,28 @@
 
 ### Added
 
-- `lapilli verdict` says which catches were judged only by an impact signal
-  that reads a metric the rule reads too, so that a wrong metric could be
-  wrong in both and the catch still count as right (`docs/design/ownmetric.md`,
+- `lapilli verdict` and `lapilli serve` say which catches were judged only by
+  an impact signal that reads a metric the rule reads too, so that a wrong
+  metric could be wrong in both and the catch still count as right
+  (`docs/design/ownmetric.md`,
   [impact](docs/impact.md#a-signal-that-reads-the-alerts-metric-too)).
   `white_own_metric` in the report and in each rule, a part of `white`, and
-  `own_metric` on a firing, with the metrics; one line after the rules'
-  table in the text, in English, Korean, Japanese and Spanish; and a last
-  column `own_metric` of `--csv` when there is any. Nothing else changes: no
-  stone, precision or noisy rule, and `lapilli serve` says none of it yet.
+  `own_metric` on a firing, with the metrics. `lapilli verdict` says it in one
+  line after the rules' table in the text, in English, Korean, Japanese and
+  Spanish, and in a last column `own_metric` of `--csv` when there is any.
+  `lapilli serve` says it in two places on screen: a rule's page, under its
+  precision, over the weeks shown, with the metrics and what to do, and the
+  weekly digest, in one line with the lines about precision (a team's digest
+  counts its own rules; `digest.ready` has `white_own_metric` when it is over
+  0). The same fields are in `/api/v1/report` (`redact=true` aliases the
+  names), in a rule's line of `/api/v1/rules` and in MCP's `rule`; no other
+  page, list or report section says it. Serve works it out as it reads the
+  ledger, which keeps a firing's `white` and not what caught it, from the rules
+  in effect over the span, the impact signals in effect (the flags' or the
+  Settings page's) and the recording rules in the versions' documents, within
+  bounds a read can't pass (past them, nothing is said for the span and the log
+  says so). Nothing else changes: no stone, precision or noisy rule, no flag,
+  no schema, and a page, a digest or a JSON with no such catch is what it was.
   A rule's metrics come from its expression (of a Grafana rule, the queries
   its condition uses), through the recording rules the rule files hold, ten
   deep, at most 4,096 recorded series for one expression. It can miss a catch
