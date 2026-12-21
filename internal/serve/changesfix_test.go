@@ -698,15 +698,24 @@ func TestGrafanaRetirement(t *testing.T) {
 	if p := state(t, s, id); p.State != ledger.StateRefused || g.rules["def"] == nil {
 		t.Fatalf("deleted once on again: %+v", p)
 	}
-	// Nor proposed again, four weeks on.
+	// Nor deleted if asked again, four weeks on, or proposed so by itself.
+	if _, err := s.propose(ctx, ask{Rule: "Other", Kind: ledger.KindDelete, Follows: off}, ledger.Proposer, false, true); err == nil || !strings.Contains(err.Error(), "turned on again") {
+		t.Errorf("proposed by hand: %v", err)
+	}
 	if err := s.proposeFound(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if ps, _ := s.l.Proposals(ctx, ledger.ProposalQuery{Rule: "Other", States: ledger.Unfinished()}); len(ps) != 0 {
-		t.Errorf("proposed for a rule on again: %+v", ps)
+	// Turning it off again may be proposed: it never fired, and by this
+	// clock, which runs on from the real one, the ledger, which begins at a
+	// fixed day, has its twelve weeks.
+	ps, err := s.l.Proposals(ctx, ledger.ProposalQuery{Rule: "Other", States: ledger.Unfinished()})
+	if err != nil {
+		t.Fatal(err)
 	}
-	if _, err := s.propose(ctx, ask{Rule: "Other", Kind: ledger.KindDelete, Follows: off}, ledger.Proposer, false, true); err == nil || !strings.Contains(err.Error(), "turned on again") {
-		t.Errorf("proposed by hand: %v", err)
+	for _, p := range ps {
+		if p.Kind != ledger.KindDisable {
+			t.Errorf("proposed for a rule on again: %+v", p)
+		}
 	}
 }
 

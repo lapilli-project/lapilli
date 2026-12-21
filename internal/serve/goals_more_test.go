@@ -26,7 +26,8 @@ func hooked(t *testing.T, tasks bool) *Server {
 // goalNotices are the goal.missed told to the webhook, as each says them.
 func goalNotices(t *testing.T, s *Server) []goalNotice {
 	t.Helper()
-	due, err := s.l.Due(context.Background(), "webhook", now.Add(60*24*time.Hour), 500)
+	// When a notice is due is the real clock's, not the tests' fixed now.
+	due, err := s.l.Due(context.Background(), "webhook", time.Now().Add(time.Hour), 500)
 	if err != nil {
 		t.Fatal(err)
 	}
