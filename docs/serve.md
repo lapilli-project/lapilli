@@ -991,7 +991,8 @@ admin changes it on the Reports page or with `PUT /api/v1/reports/digest`
 true}`): from then on the ledger does, `--digest` isn't used (the log says
 so at start), and the flags only name where it can go, now any destination,
 a `--report-dest` too. It stays weekly, of the week from Monday, and its
-suggestions are worked out at its time whether it is sent or not. A week
+suggestions are worked out at its time whether it is sent or not. A rule
+changed within the week is given none that week; the others are. A week
 sent isn't sent again, before or after the change, to old destinations or
 new; a week that falls due while it is off is passed over; and moving its
 day never sends an older week. `DELETE /api/v1/reports/digest`, or "Back to
