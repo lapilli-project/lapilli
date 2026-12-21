@@ -73,6 +73,9 @@ lapilli_serve_cursor_timestamp_seconds 1793707200
 # HELP lapilli_serve_run_duration_seconds How long the last run took.
 # TYPE lapilli_serve_run_duration_seconds gauge
 lapilli_serve_run_duration_seconds <clock>
+# HELP lapilli_serve_every_seconds How often lapilli serve runs (--every), in seconds, to set the cursor beside.
+# TYPE lapilli_serve_every_seconds gauge
+lapilli_serve_every_seconds 3600
 # HELP lapilli_serve_runs_total Runs since lapilli serve started, by kind and result.
 # TYPE lapilli_serve_runs_total counter
 lapilli_serve_runs_total{kind="backfill",result="ok"} 2

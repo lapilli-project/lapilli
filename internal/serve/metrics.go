@@ -193,6 +193,11 @@ func (s *Server) metrics(w http.ResponseWriter, r *http.Request) {
 		}
 		s.status.Unlock()
 		fmt.Fprintf(&b, "# HELP lapilli_serve_run_duration_seconds How long the last run took.\n# TYPE lapilli_serve_run_duration_seconds gauge\nlapilli_serve_run_duration_seconds %g\n", took.Seconds())
+		// How often the runs come, to set the cursor beside: a limit given as a
+		// metric, there where there is something to run for.
+		if s.running(ctx) {
+			fmt.Fprintf(&b, "# HELP lapilli_serve_every_seconds How often lapilli serve runs (--every), in seconds, to set the cursor beside.\n# TYPE lapilli_serve_every_seconds gauge\nlapilli_serve_every_seconds %g\n", s.cfg.Every.Seconds())
+		}
 		b.WriteString("# HELP lapilli_serve_runs_total Runs since lapilli serve started, by kind and result.\n# TYPE lapilli_serve_runs_total counter\n")
 		for _, k := range slices.Sorted(maps.Keys(runs)) {
 			kind, result, _ := strings.Cut(k, " ")
@@ -424,9 +429,10 @@ func (s *Server) metrics(w http.ResponseWriter, r *http.Request) {
 		s.status.Lock()
 		notices := maps.Clone(s.status.notices)
 		s.status.Unlock()
-		// A series at 0, sent and failed, from the start, for each place a
-		// route may send to: the rest are said once they sent, as before.
-		for _, to := range s.routedDests() {
+		// A series at 0, sent and failed, from the start, for each place
+		// notices go: a counter that first appears at 1 gives increase()
+		// nothing to see, so a first success after failures would look like none.
+		for _, to := range s.sendsTo() {
 			for _, result := range []string{"sent", "failed"} {
 				if _, ok := notices[to+" "+result]; !ok {
 					notices[to+" "+result] = 0

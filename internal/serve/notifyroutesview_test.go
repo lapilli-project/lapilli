@@ -112,9 +112,9 @@ func TestRoutesBrokenShown(t *testing.T) {
 			t.Errorf("/metrics lacks %s", want)
 		}
 	}
-	// The webhook's said as before: once it sent.
-	if strings.Contains(metrics, `to="webhook"`) {
-		t.Error("/metrics says the webhook before it sent")
+	// The webhook's is at 0 as well, as every place notices go to is.
+	if !strings.Contains(metrics, `lapilli_serve_notices_total{to="webhook",result="sent"} 0`) {
+		t.Error("/metrics lacks the webhook's series at 0")
 	}
 }
 
