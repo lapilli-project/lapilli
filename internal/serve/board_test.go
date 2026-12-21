@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -711,6 +713,52 @@ func TestBoardZones(t *testing.T) {
 		body := httptestGet(s, "/", "en")
 		if got := len(regexp.MustCompile(`<li class="cell t\d+`).FindAllString(body, -1)); got != 24*boardDays {
 			t.Errorf("%s: %d cells on the page", c.name, got)
+		}
+	}
+}
+
+// TestBoardClassesItsOwn: a class the board's part of the stylesheet names
+// on its own (".board-hours span") is no other page's: the board once named
+// its row of hours as alert history names its chart, and the chart shrank
+// to an icon's size.
+func TestBoardClassesItsOwn(t *testing.T) {
+	parallel(t)
+	css, err := os.ReadFile("static/lapilli.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, part, ok := strings.Cut(string(css), "/* The page leads with the sentence")
+	if !ok {
+		t.Fatal("the board's part of the stylesheet isn't found")
+	}
+	part = regexp.MustCompile(`(?s)/\*.*?\*/`).ReplaceAllString("/*"+part, "")
+	own := map[string]bool{}
+	for _, m := range regexp.MustCompile(`(?m)(?:^|[,{}])\s*\.([a-z][\w-]*)`).FindAllStringSubmatch(part, -1) {
+		own[m[1]] = true
+	}
+	if !own["board-hours"] || !own["cell"] || !own["tip"] {
+		t.Fatalf("the board's classes aren't read: %v", own)
+	}
+	files, err := filepath.Glob("templates/*.html")
+	if err != nil || len(files) < 10 {
+		t.Fatalf("%d templates: %v", len(files), err)
+	}
+	attr := regexp.MustCompile(`class="([^"]*)"`)
+	word := regexp.MustCompile(`[a-z][\w-]*`)
+	for _, f := range files {
+		if filepath.Base(f) == "overview.html" {
+			continue
+		}
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range attr.FindAllStringSubmatch(string(b), -1) {
+			for _, w := range word.FindAllString(m[1], -1) {
+				if own[w] {
+					t.Errorf("%s has class %q, which the board's stylesheet draws: %s", f, w, m[0])
+				}
+			}
 		}
 	}
 }

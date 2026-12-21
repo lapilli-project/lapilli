@@ -1882,16 +1882,16 @@ a.spot:is(:hover, :focus-visible), a.spot:is(:hover, :focus-visible) .num { text
 .board-grid { --row: 2.75rem; --day: 5.25rem; --sum: 3.5rem; position: relative; }
 .board, .hrs { margin: 0; padding: 0; list-style: none; }
 .board { position: relative; }
-.board > li, .hours, .sky { display: grid; grid-template-columns: var(--day) minmax(0, 1fr) var(--sum); }
-.hours, .sky { grid-template-columns: var(--day) repeat(24, minmax(0, 1fr)) var(--sum); }
+.board > li, .board-hours, .sky { display: grid; grid-template-columns: var(--day) minmax(0, 1fr) var(--sum); }
+.board-hours, .sky { grid-template-columns: var(--day) repeat(24, minmax(0, 1fr)) var(--sum); }
 .hrs { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); }
-.hours { height: 1.75rem; align-items: center; font-size: var(--fs-xs); color: var(--dim); font-variant-numeric: tabular-nums; }
-.hours span { text-align: center; }
-.hours span:last-child { text-align: right; }
-.hours svg { width: 15px; height: 15px; vertical-align: -3px; }
+.board-hours { height: 1.75rem; align-items: center; font-size: var(--fs-xs); color: var(--dim); font-variant-numeric: tabular-nums; }
+.board-hours span { text-align: center; }
+.board-hours span:last-child { text-align: right; }
+.board-hours svg { width: 15px; height: 15px; vertical-align: -3px; }
 .day { align-self: center; font-size: var(--fs-s); font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--dim); }
 .day b { font-weight: inherit; }
-.now .day { color: var(--accent); font-weight: 600; }
+.board .now .day { color: var(--accent); font-weight: 600; }
 .sum { align-self: center; text-align: right; font-size: var(--fs-s); color: var(--dim); font-variant-numeric: tabular-nums; }
 /* The ground under the pebbles: night, a sunrise an hour long, day, a dusk. */
 .sky { position: absolute; inset: 1.75rem 0 0; }
@@ -1929,17 +1929,16 @@ a.hit:has(.st) .cap.missed::after { content: none; }
 .st.u { background: var(--flat); box-shadow: none; }
 .st + .st.u { z-index: 1; }
 /* What an hour says, in a bubble over it: no more than its name. */
-.tip { position: absolute; bottom: calc(100% - 2px); left: 50%; z-index: 9; translate: -50% 6px; padding: var(--sp-2) var(--sp-3); border-radius: 12px; background: var(--tip); color: var(--on-tip); font-size: var(--fs-s); line-height: 1.45; white-space: nowrap; pointer-events: none; opacity: 0; visibility: hidden; scale: .92; transform-origin: 50% 100%; box-shadow: var(--shadow-2); }
+.tip { position: absolute; bottom: calc(100% - 2px); left: 50%; z-index: 9; translate: var(--tip-x, -50%) var(--tip-y, 0px); padding: var(--sp-2) var(--sp-3); border-radius: 12px; background: var(--tip); color: var(--on-tip); font-size: var(--fs-s); line-height: 1.45; white-space: nowrap; pointer-events: none; opacity: 0; visibility: hidden; transform-origin: 50% 100%; box-shadow: var(--shadow-2); }
 .tip b { display: block; font-weight: 600; }
 .tip span { display: block; }
 .tip::after { content: ""; position: absolute; top: calc(100% - 5px); left: 50%; width: 10px; height: 10px; margin-left: -5px; background: inherit; rotate: 45deg; border-radius: 2px; }
-.t0 .tip, .t1 .tip { left: 0; translate: -8px 6px; transform-origin: 20px 100%; }
+.t0 .tip, .t1 .tip { left: 0; --tip-x: -8px; transform-origin: 20px 100%; }
 .t0 .tip::after, .t1 .tip::after { left: 24px; }
-.t22 .tip, .t23 .tip { left: auto; right: 0; translate: 8px 6px; }
+.t22 .tip, .t23 .tip { left: auto; right: 0; --tip-x: 8px; }
 .t22 .tip::after, .t23 .tip::after { left: auto; right: 20px; }
-.cell > a.hit:is(:hover, :focus-visible) .tip { opacity: 1; visibility: visible; scale: 1; translate: -50% 0; }
-.cell:is(.t0, .t1) > a.hit:is(:hover, :focus-visible) .tip { translate: -8px 0; }
-.cell:is(.t22, .t23) > a.hit:is(:hover, :focus-visible) .tip { translate: 8px 0; }
+.cell > a.hit:focus-visible .tip { opacity: 1; visibility: visible; }
+@media (hover: hover) and (pointer: fine) { .cell > a.hit:hover .tip { opacity: 1; visibility: visible; } }
 .board > li:has(.hit:is(:hover, :focus-visible)) .day { color: var(--ink); font-weight: 600; }
 .board-table { margin-top: var(--sp-1); }
 /* The parts of the page: each says its span; the rest of a list is a
@@ -1949,30 +1948,49 @@ a.hit:has(.st) .cap.missed::after { content: none; }
 details.rest > summary { padding: var(--sp-3) 0; font-weight: 500; color: var(--accent); cursor: pointer; }
 details.rest > .scroll { margin-top: var(--sp-1); }
 /* One kind picked out: from the legend or the sentence, the rest fades. */
-.board-card:has(.k-w:hover, .k-w:focus-visible) :is(.board .st:not(.w), .cap),
-.board-card:has(.k-b:hover, .k-b:focus-visible) :is(.board .st:not(.b), .cap),
-.board-card:has(.k-u:hover) :is(.board .st:not(.u), .cap),
-.board-card:has(.k-c:hover) :is(.board .st, .cap:not(.caught)),
-.board-card:has(.k-n:hover, .k-n:focus-visible) :is(.board .st, .cap:not(.noisy)),
-.board-card:has(.k-x:hover) :is(.board .st, .cap:not(.unknown)),
-.board-card:has(.k-m:hover, .k-m:focus-visible) :is(.board .st, .cap:not(.missed)) { opacity: .13; }
-@media (hover: hover) and (pointer: fine) { .board-key li:hover { background: var(--panel); } }
+.board-card:has(.k-w:focus-visible) :is(.board .st:not(.w), .cap),
+.board-card:has(.k-b:focus-visible) :is(.board .st:not(.b), .cap),
+.board-card:has(.k-n:focus-visible) :is(.board .st, .cap:not(.noisy)),
+.board-card:has(.k-m:focus-visible) :is(.board .st, .cap:not(.missed)) { opacity: .13; }
+@media (hover: hover) and (pointer: fine) {
+  .board-key li:hover { background: var(--panel); }
+  .board-card:has(.k-w:hover) :is(.board .st:not(.w), .cap),
+  .board-card:has(.k-b:hover) :is(.board .st:not(.b), .cap),
+  .board-card:has(.k-u:hover) :is(.board .st:not(.u), .cap),
+  .board-card:has(.k-c:hover) :is(.board .st, .cap:not(.caught)),
+  .board-card:has(.k-n:hover) :is(.board .st, .cap:not(.noisy)),
+  .board-card:has(.k-x:hover) :is(.board .st, .cap:not(.unknown)),
+  .board-card:has(.k-m:hover) :is(.board .st, .cap:not(.missed)) { opacity: .13; }
+}
 @media (prefers-reduced-motion: no-preference) {
   .cell > .grain { transition: opacity 180ms var(--ease); }
   .cell .st { transition: translate 260ms var(--spring), scale 260ms var(--spring), box-shadow 220ms var(--ease), opacity 180ms var(--ease); }
   .tip { transition: opacity 120ms var(--ease), scale 220ms var(--spring), translate 220ms var(--spring), visibility 120ms; }
   .cap { transition: scale 260ms var(--spring), opacity 180ms var(--ease), filter 180ms var(--ease); }
-  /* Picked up: it lifts, its shadow falls away, two part, the ones beside lean off. */
-  .cell > a.hit:is(:hover, :focus-visible) .st { translate: 0 -7px; scale: 1.14; box-shadow: 0 0 0 1px var(--rim2, transparent), 0 9px 7px -3px #00000059; }
+  /* Picked up: it lifts, its shadow falls away, two part, the ones beside
+     lean off, and the bubble comes up to it. By the keyboard's focus, and by
+     a pointer that hovers: a tap leaves nothing lifted. */
   .cell > a.hit .st.b { --rim2: var(--rim); }
-  .cell > a.hit:is(:hover, :focus-visible) .st:nth-last-of-type(2) { translate: -4px -7px; }
-  .cell > a.hit:is(:hover, :focus-visible) .st + .st { translate: 4px -7px; }
-  .cell:has(> a.hit:is(:hover, :focus-visible)) + .cell .st { translate: 3px 0; }
-  .cell:has(+ .cell > a.hit:is(:hover, :focus-visible)) .st { translate: -3px 0; }
+  .tip { --tip-y: 6px; scale: .92; }
+  .cell > a.hit:focus-visible .tip { --tip-y: 0px; scale: 1; }
+  .cell > a.hit:focus-visible .st { translate: 0 -7px; scale: 1.14; box-shadow: 0 0 0 1px var(--rim2, transparent), 0 9px 7px -3px #00000059; }
+  .cell > a.hit:focus-visible .st:nth-last-of-type(2) { translate: -4px -7px; }
+  .cell > a.hit:focus-visible .st + .st { translate: 4px -7px; }
+  .cell:has(> a.hit:focus-visible) + .cell .st { translate: 3px 0; }
+  .cell:has(+ .cell > a.hit:focus-visible) .st { translate: -3px 0; }
+  @media (hover: hover) and (pointer: fine) {
+    .cell > a.hit:hover .tip { --tip-y: 0px; scale: 1; }
+    .cell > a.hit:hover .st { translate: 0 -7px; scale: 1.14; box-shadow: 0 0 0 1px var(--rim2, transparent), 0 9px 7px -3px #00000059; }
+    .cell > a.hit:hover .st:nth-last-of-type(2) { translate: -4px -7px; }
+    .cell > a.hit:hover .st + .st { translate: 4px -7px; }
+    .cell:has(> a.hit:hover) + .cell .st { translate: 3px 0; }
+    .cell:has(+ .cell > a.hit:hover) .st { translate: -3px 0; }
+    .cell > a.hit:hover .cap { filter: brightness(1.06) saturate(1.15); }
+    .board-card:has(.k-m:hover) .cap.missed { scale: 1.12; }
+    .board-key li .st { transition: translate 220ms var(--spring); }
+    .board-key li:hover .st { translate: 0 -3px; }
+  }
   .cell > a.hit:active .st { translate: 0 0; scale: .9; box-shadow: 0 1px 1px #0000004d; transition-duration: 70ms; }
-  .cell > a.hit:hover .cap { filter: brightness(1.06) saturate(1.15); }
-  .board-card:has(.k-m:hover) .cap.missed { scale: 1.12; }
-  .board-key li:hover .st { translate: 0 -3px; transition: translate 220ms var(--spring); }
   /* On load they fall, the week's first hours first; then the missed glow, once. */
   @keyframes fall { 0% { opacity: 0; transform: translateY(-64px) rotate(-50deg); } 62% { opacity: 1; transform: translateY(0) scale(1.12, .84); } 80% { transform: translateY(-5px) scale(.97, 1.04); } 100% { transform: none; } }
   @keyframes open { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
@@ -1989,11 +2007,6 @@ details.rest > .scroll { margin-top: var(--sp-1); }
     .spot.miss .num { --num: var(--bad); }
   }
 }
-/* A tap leaves nothing picked up. */
-@media (hover: none) {
-  .cell > a.hit:hover:not(:focus-visible) .st { translate: none; scale: none; }
-  .cell > a.hit:hover:not(:focus-visible) .tip { opacity: 0; visibility: hidden; }
-}
 @media (forced-colors: active) {
   .st { border: 2px solid CanvasText; forced-color-adjust: none; }
   .cap { border: 2px solid Highlight; }
@@ -2006,11 +2019,11 @@ details.rest > .scroll { margin-top: var(--sp-1); }
   .board-grid { display: grid; grid-template-columns: 1.9rem minmax(0, 1fr); --row: 26px; }
   .board { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
   .board > li { grid-template-columns: none; grid-template-rows: 2.6rem auto 1.8rem; }
-  .hours, .sky { grid-template-columns: none; grid-template-rows: 2.6rem repeat(24, var(--row)) 1.8rem; }
+  .board-hours, .sky { grid-template-columns: none; grid-template-rows: 2.6rem repeat(24, var(--row)) 1.8rem; }
   .hrs { grid-template-columns: none; grid-template-rows: repeat(24, var(--row)); }
-  .hours { height: auto; }
-  .hours span { text-align: left; }
-  .hours span:last-child { visibility: hidden; }
+  .board-hours { height: auto; }
+  .board-hours span { text-align: left; }
+  .board-hours span:last-child { visibility: hidden; }
   .sky { inset: 0 0 0 1.9rem; }
   .sky .dawn { background: linear-gradient(180deg, var(--night), var(--sand-2) 60%, var(--sand)); }
   .sky .dusk { background: linear-gradient(180deg, var(--sand), var(--sand-2) 45%, var(--night)); }
@@ -2030,29 +2043,29 @@ details.rest > .scroll { margin-top: var(--sp-1); }
   .tip { display: none; }
   @keyframes open { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0 0 0 0); } }
 }
-.board .t0, .hours .t0 { --i: 0; } .board .t1, .hours .t1 { --i: 1; } .board .t2, .hours .t2 { --i: 2; } .board .t3, .hours .t3 { --i: 3; } .board .t4, .hours .t4 { --i: 4; } .board .t5, .hours .t5 { --i: 5; } .board .t6, .hours .t6 { --i: 6; } .board .t7, .hours .t7 { --i: 7; } .board .t8, .hours .t8 { --i: 8; } .board .t9, .hours .t9 { --i: 9; } .board .t10, .hours .t10 { --i: 10; } .board .t11, .hours .t11 { --i: 11; } .board .t12, .hours .t12 { --i: 12; } .board .t13, .hours .t13 { --i: 13; } .board .t14, .hours .t14 { --i: 14; } .board .t15, .hours .t15 { --i: 15; } .board .t16, .hours .t16 { --i: 16; } .board .t17, .hours .t17 { --i: 17; } .board .t18, .hours .t18 { --i: 18; } .board .t19, .hours .t19 { --i: 19; } .board .t20, .hours .t20 { --i: 20; } .board .t21, .hours .t21 { --i: 21; } .board .t22, .hours .t22 { --i: 22; } .board .t23, .hours .t23 { --i: 23; }
+.board .t0, .board-hours .t0 { --i: 0; } .board .t1, .board-hours .t1 { --i: 1; } .board .t2, .board-hours .t2 { --i: 2; } .board .t3, .board-hours .t3 { --i: 3; } .board .t4, .board-hours .t4 { --i: 4; } .board .t5, .board-hours .t5 { --i: 5; } .board .t6, .board-hours .t6 { --i: 6; } .board .t7, .board-hours .t7 { --i: 7; } .board .t8, .board-hours .t8 { --i: 8; } .board .t9, .board-hours .t9 { --i: 9; } .board .t10, .board-hours .t10 { --i: 10; } .board .t11, .board-hours .t11 { --i: 11; } .board .t12, .board-hours .t12 { --i: 12; } .board .t13, .board-hours .t13 { --i: 13; } .board .t14, .board-hours .t14 { --i: 14; } .board .t15, .board-hours .t15 { --i: 15; } .board .t16, .board-hours .t16 { --i: 16; } .board .t17, .board-hours .t17 { --i: 17; } .board .t18, .board-hours .t18 { --i: 18; } .board .t19, .board-hours .t19 { --i: 19; } .board .t20, .board-hours .t20 { --i: 20; } .board .t21, .board-hours .t21 { --i: 21; } .board .t22, .board-hours .t22 { --i: 22; } .board .t23, .board-hours .t23 { --i: 23; }
 .board > li:nth-child(1) { --d: 0; } .board > li:nth-child(2) { --d: 1; } .board > li:nth-child(3) { --d: 2; } .board > li:nth-child(4) { --d: 3; } .board > li:nth-child(5) { --d: 4; } .board > li:nth-child(6) { --d: 5; } .board > li:nth-child(7) { --d: 6; }
-.board-grid:has(.t0 > a:is(:hover, :focus-visible)) .hours .t0 { color: var(--ink); font-weight: 600; }
-.board-grid:has(.t1 > a:is(:hover, :focus-visible)) .hours .t1 { color: var(--ink); font-weight: 600; }
-.board-grid:has(.t2 > a:is(:hover, :focus-visible)) .hours .t2 { color: var(--ink); font-weight: 600; }
-.board-grid:has(.t3 > a:is(:hover, :focus-visible)) .hours .t3 { color: var(--ink); font-weight: 600; }
-.board-grid:has(.t4 > a:is(:hover, :focus-visible)) .hours .t4 { color: var(--ink); font-weight: 600; }
-.board-grid:has(.t5 > a:is(:hover, :focus-visible)) .hours .t5 { color: var(--ink); font-weight: 600; }
-.board-grid:has(.t6 > a:is(:hover, :focus-visible)) .hours .t6 { color: var(--ink); font-weight: 600; }
-.board-grid:has(.t7 > a:is(:hover, :focus-visible)) .hours .t7 { color: var(--ink); font-weight: 600; }
-.board-grid:has(.t8 > a:is(:hover, :focus-visible)) .hours .t8 { color: var(--ink); font-weight: 600; }
-.board-grid:has(.t9 > a:is(:hover, :focus-visible)) .hours .t9 { color: var(--ink); font-weight: 600; }
-.board-grid:has(.t10 > a:is(:hover, :focus-visible)) .hours .t10 { color: var(--ink); font-weight: 600; }
-.board-grid:has(.t11 > a:is(:hover, :focus-visible)) .hours .t11 { color: var(--ink); font-weight: 600; }
-.board-grid:has(.t12 > a:is(:hover, :focus-visible)) .hours .t12 { color: var(--ink); font-weight: 600; }
-.board-grid:has(.t13 > a:is(:hover, :focus-visible)) .hours .t13 { color: var(--ink); font-weight: 600; }
-.board-grid:has(.t14 > a:is(:hover, :focus-visible)) .hours .t14 { color: var(--ink); font-weight: 600; }
-.board-grid:has(.t15 > a:is(:hover, :focus-visible)) .hours .t15 { color: var(--ink); font-weight: 600; }
-.board-grid:has(.t16 > a:is(:hover, :focus-visible)) .hours .t16 { color: var(--ink); font-weight: 600; }
-.board-grid:has(.t17 > a:is(:hover, :focus-visible)) .hours .t17 { color: var(--ink); font-weight: 600; }
-.board-grid:has(.t18 > a:is(:hover, :focus-visible)) .hours .t18 { color: var(--ink); font-weight: 600; }
-.board-grid:has(.t19 > a:is(:hover, :focus-visible)) .hours .t19 { color: var(--ink); font-weight: 600; }
-.board-grid:has(.t20 > a:is(:hover, :focus-visible)) .hours .t20 { color: var(--ink); font-weight: 600; }
-.board-grid:has(.t21 > a:is(:hover, :focus-visible)) .hours .t21 { color: var(--ink); font-weight: 600; }
-.board-grid:has(.t22 > a:is(:hover, :focus-visible)) .hours .t22 { color: var(--ink); font-weight: 600; }
-.board-grid:has(.t23 > a:is(:hover, :focus-visible)) .hours .t23 { color: var(--ink); font-weight: 600; }
+.board-grid:has(.t0 > a:is(:hover, :focus-visible)) .board-hours .t0 { color: var(--ink); font-weight: 600; }
+.board-grid:has(.t1 > a:is(:hover, :focus-visible)) .board-hours .t1 { color: var(--ink); font-weight: 600; }
+.board-grid:has(.t2 > a:is(:hover, :focus-visible)) .board-hours .t2 { color: var(--ink); font-weight: 600; }
+.board-grid:has(.t3 > a:is(:hover, :focus-visible)) .board-hours .t3 { color: var(--ink); font-weight: 600; }
+.board-grid:has(.t4 > a:is(:hover, :focus-visible)) .board-hours .t4 { color: var(--ink); font-weight: 600; }
+.board-grid:has(.t5 > a:is(:hover, :focus-visible)) .board-hours .t5 { color: var(--ink); font-weight: 600; }
+.board-grid:has(.t6 > a:is(:hover, :focus-visible)) .board-hours .t6 { color: var(--ink); font-weight: 600; }
+.board-grid:has(.t7 > a:is(:hover, :focus-visible)) .board-hours .t7 { color: var(--ink); font-weight: 600; }
+.board-grid:has(.t8 > a:is(:hover, :focus-visible)) .board-hours .t8 { color: var(--ink); font-weight: 600; }
+.board-grid:has(.t9 > a:is(:hover, :focus-visible)) .board-hours .t9 { color: var(--ink); font-weight: 600; }
+.board-grid:has(.t10 > a:is(:hover, :focus-visible)) .board-hours .t10 { color: var(--ink); font-weight: 600; }
+.board-grid:has(.t11 > a:is(:hover, :focus-visible)) .board-hours .t11 { color: var(--ink); font-weight: 600; }
+.board-grid:has(.t12 > a:is(:hover, :focus-visible)) .board-hours .t12 { color: var(--ink); font-weight: 600; }
+.board-grid:has(.t13 > a:is(:hover, :focus-visible)) .board-hours .t13 { color: var(--ink); font-weight: 600; }
+.board-grid:has(.t14 > a:is(:hover, :focus-visible)) .board-hours .t14 { color: var(--ink); font-weight: 600; }
+.board-grid:has(.t15 > a:is(:hover, :focus-visible)) .board-hours .t15 { color: var(--ink); font-weight: 600; }
+.board-grid:has(.t16 > a:is(:hover, :focus-visible)) .board-hours .t16 { color: var(--ink); font-weight: 600; }
+.board-grid:has(.t17 > a:is(:hover, :focus-visible)) .board-hours .t17 { color: var(--ink); font-weight: 600; }
+.board-grid:has(.t18 > a:is(:hover, :focus-visible)) .board-hours .t18 { color: var(--ink); font-weight: 600; }
+.board-grid:has(.t19 > a:is(:hover, :focus-visible)) .board-hours .t19 { color: var(--ink); font-weight: 600; }
+.board-grid:has(.t20 > a:is(:hover, :focus-visible)) .board-hours .t20 { color: var(--ink); font-weight: 600; }
+.board-grid:has(.t21 > a:is(:hover, :focus-visible)) .board-hours .t21 { color: var(--ink); font-weight: 600; }
+.board-grid:has(.t22 > a:is(:hover, :focus-visible)) .board-hours .t22 { color: var(--ink); font-weight: 600; }
+.board-grid:has(.t23 > a:is(:hover, :focus-visible)) .board-hours .t23 { color: var(--ink); font-weight: 600; }

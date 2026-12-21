@@ -87,6 +87,7 @@ func declared(body string) map[string]string {
 
 var (
 	moves     = regexp.MustCompile(`^(translate|scale|rotate|transform)$`)
+	onState   = regexp.MustCompile(`:(hover|focus|focus-visible|focus-within)\b`)
 	onlyHover = "(hover: hover) and (pointer: fine)"
 	calmQuery = "(prefers-reduced-motion: no-preference)"
 )
@@ -122,8 +123,9 @@ func TestPointerHoverMovesNothingOutsideHover(t *testing.T) {
 			if strings.Contains(r.Sel, ":hover") {
 				seen++
 			}
-			// :active's press is the one older move, and its own query.
-			if !inQuery(r, calmQuery) && !strings.Contains(r.Sel, ":active") {
+			// What moves is what a state changes; the rest is where a thing
+			// is. :active's press is the one older move, and its own query.
+			if onState.MatchString(r.Sel) && !inQuery(r, calmQuery) && !strings.Contains(r.Sel, ":active") {
 				t.Errorf("something moves outside prefers-reduced-motion: no-preference: %s { %s }", r.Sel, r.Body)
 			}
 		}
