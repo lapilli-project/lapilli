@@ -395,7 +395,7 @@ func (s *Server) metrics(w http.ResponseWriter, r *http.Request) {
 		// A refused token changes no page: counted here, since lapilli
 		// serve started. Each reason's series is there at 0.
 		var b bytes.Buffer
-		b.WriteString("# HELP lapilli_serve_tokens_refused_total Tokens refused by the sign-in, by reason, since lapilli serve started: the first of each reason is logged, the rest only counted. A browser not signed in is not one.\n# TYPE lapilli_serve_tokens_refused_total counter\n")
+		b.WriteString("# HELP lapilli_serve_tokens_refused_total Tokens refused by the sign-in, by reason, since lapilli serve started: the first said in each wording is logged, the rest only counted. A browser not signed in is not one.\n# TYPE lapilli_serve_tokens_refused_total counter\n")
 		refused := s.in.refusals.counts()
 		for _, reason := range slices.Sorted(maps.Keys(refused)) {
 			fmt.Fprintf(&b, "lapilli_serve_tokens_refused_total{reason=%q} %d\n", reason, refused[reason])

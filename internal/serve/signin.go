@@ -46,8 +46,8 @@ type signIn struct {
 	// used are the sign-ins come back from, by state, until they would
 	// have expired: a callback can't be replayed.
 	used expiring
-	// refusals counts the tokens refused, by reason, and says which reasons
-	// were logged.
+	// refusals counts the tokens refused, by reason, and keeps which were
+	// logged.
 	refusals tokenRefusals
 	// signs is a fingerprint of the key sessions are signed with, which
 	// replicas compare (joinable): it gives the key away no more than a
@@ -458,20 +458,23 @@ func refusedAs(name, desc string) tokenError { return tokenError{name, desc} }
 var refusalReasons = []string{"expired", "no_name", "provider", "invalid"}
 
 // tokenRefusals counts the tokens refused since lapilli serve started, by
-// reason, and keeps which reasons were logged, each once.
+// reason, and keeps which were logged: each once in its words, so that a
+// header that holds no token doesn't use up the line of a token that
+// doesn't verify, though both count as invalid.
 type tokenRefusals struct {
 	count  [4]atomic.Int64
-	logged [4]atomic.Bool
+	logged sync.Map // by desc, a few fixed ones
 }
 
-// note counts a refusal, and says whether it is the first of its reason.
-func (t *tokenRefusals) note(name string) (first bool) {
-	i := slices.Index(refusalReasons, name)
+// note counts a refusal, and says whether it is the first said in its words.
+func (t *tokenRefusals) note(e tokenError) (first bool) {
+	i := slices.Index(refusalReasons, e.name)
 	if i < 0 {
 		i = slices.Index(refusalReasons, "invalid")
 	}
 	t.count[i].Add(1)
-	return t.logged[i].CompareAndSwap(false, true)
+	_, had := t.logged.LoadOrStore(e.desc, true)
+	return !had
 }
 
 // counts are the refusals so far, by reason, each reason there.
@@ -484,11 +487,7 @@ func (t *tokenRefusals) counts() map[string]int64 {
 }
 
 // forget has every reason logged again at its next refusal.
-func (t *tokenRefusals) forget() {
-	for i := range t.logged {
-		t.logged[i].Store(false)
-	}
-}
+func (t *tokenRefusals) forget() { t.logged.Clear() }
 
 // reason is why a token was refused, in a fixed set of words.
 func reason(err error) error {
@@ -516,7 +515,7 @@ var errNoSession = errors.New("not signed in")
 func (s *Server) notSignedIn(w http.ResponseWriter, r *http.Request, err error) {
 	var bad tokenError
 	refused := errors.As(err, &bad)
-	if refused && s.in.refusals.note(bad.name) {
+	if refused && s.in.refusals.note(bad) {
 		// Each reason once, and only the reason: anyone could otherwise
 		// fill the log, and a token is a secret. The rest are counted.
 		s.log.Warn("refused a token; others refused for this reason are counted, not logged", "reason", bad.desc)

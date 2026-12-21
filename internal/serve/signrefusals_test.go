@@ -108,8 +108,8 @@ func TestTokensRefusedCountedByReason(t *testing.T) {
 			t.Errorf("a token in the log: %s", l)
 		}
 	}
-	// Two reasons in words are the same name, invalid: each is logged once.
-	if reasons["expired"] != 1 || reasons["no_name"] != 1 || reasons["invalid"]+reasons["header"] != 1 {
+	// Two of them count as invalid, and each is still logged in its words.
+	if len(lines) != 4 || reasons["expired"] != 1 || reasons["no_name"] != 1 || reasons["invalid"] != 1 || reasons["header"] != 1 {
 		t.Errorf("logged: %v\n%s", reasons, logs.String())
 	}
 }
