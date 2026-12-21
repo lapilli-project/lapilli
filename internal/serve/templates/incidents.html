@@ -28,9 +28,9 @@
   {{template "formerrors" .Back}}
   <label><span class="lab">{{t "Title"}}<span class="req"> {{t "(required)"}}</span></span> <input id="f-title" name="title" required maxlength="200" value="{{.Back.Val "title" ""}}" {{.Back.Attr "title" true}}></label>
   {{template "fnote" (.Back.Note "title" (t "For example: %s" (t "Checkout errors")))}}
-  <label><span class="lab">{{t "Start"}}<span class="req"> {{t "(required)"}}</span></span> <input id="f-start" name="start" type="datetime-local" required value="{{.Back.Val "start" ""}}" {{.Back.Attr "start" false}}></label>
+  <label><span class="lab">{{t "Start"}}<span class="req"> {{t "(required)"}}</span></span> <input id="f-start" name="start" type="datetime-local" required value="{{.Back.Val "start" .DefStart}}" {{.Back.Attr "start" false}}></label>
   {{template "fnote" (.Back.Note "start" "")}}
-  <label>{{t "End"}} <input id="f-end" name="end" type="datetime-local" value="{{.Back.Val "end" ""}}" {{.Back.Attr "end" false}}></label>
+  <label>{{t "End"}} <input id="f-end" name="end" type="datetime-local" value="{{.Back.Val "end" .DefEnd}}" {{.Back.Attr "end" false}}></label>
   {{template "fnote" (.Back.Note "end" "")}}
   <label>{{t "Labels"}} <input id="f-labels" name="labels" value="{{.Back.Val "labels" ""}}" {{.Back.Attr "labels" true}}> <span class="quiet">{{with .Match}}{{t "matched on %s" .}}{{else}}{{tbdi "not matched on: no --match"}}{{end}}</span></label>
   {{template "fnote" (.Back.Note "labels" (t "For example: %s" "service=checkout service=cart"))}}

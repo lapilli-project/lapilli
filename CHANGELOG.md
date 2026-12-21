@@ -22,6 +22,17 @@
   "The last 7 days", the week's cards come under it, "What to look at" above
   them shows 3 and the rest under a disclosure, and so do the second tier of
   figures and the rules after the first 6 of "Where the noise is".
+- The board says, under it, what to do: up to three patterns the week's
+  firings make (one rule again and again, many rules at once, one rule at the
+  same hour every day), each with what it is, the fix (`keep_firing_for`,
+  `group_by`, `inhibit_rules`, `judged: false` or a quiet window), last week's
+  backtest where it has a longer `for` for one of the rules, and links to the
+  firings, the incident, the rule, and, for a reader who may write, to the
+  form to write the incident down or to add the quiet window; three more are
+  behind a disclosure. A pattern's first hour carries its number on the board,
+  and the pointer or focus on its line fades the rest. The incidents page takes
+  `start` and `end` in its query (`/incidents?add=1&start=2026-11-02T08:00`) to
+  fill its form (`docs/design/board.md`).
 - `lapilli verdict` and `lapilli serve` say which catches were judged only by
   an impact signal that reads a metric the rule reads too, so that a wrong
   metric could be wrong in both and the catch still count as right

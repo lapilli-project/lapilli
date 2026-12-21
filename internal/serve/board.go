@@ -76,6 +76,10 @@ type boardCell struct {
 	Kinds               []string
 	Stones              []string
 	Caps                []boardCap
+	// Reads are the numbers of the patterns that have firings in the hour,
+	// and Pin the number of the one whose first hour it is (0 for none).
+	Reads []int
+	Pin   int
 	// Table is what the table under the board says of the hour.
 	Firings, White, Nothing, Unjudged, Excused int
 
@@ -94,6 +98,9 @@ func (c boardCell) Class() string {
 	s := "cell t" + strconv.Itoa(c.H)
 	if c.Todo {
 		s += " todo"
+	}
+	for _, k := range c.Reads {
+		s += " in-r" + strconv.Itoa(k)
 	}
 	return s
 }
@@ -159,6 +166,13 @@ type boardView struct {
 	// N are the incidents counted, by how they were caught.
 	N        boardCounts
 	From, To time.Time
+	// Reads are the first patterns the firings make, ReadsRest the rest,
+	// ReadsLead says how many firings they hold (Explained), and
+	// ReadsMore labels the disclosure of the rest.
+	Reads, ReadsRest []boardPattern
+	ReadsLead        string
+	ReadsMore        string
+	Explained        int
 
 	only map[string]string // by kind of incident, the id of one: the one, where there is one
 }
@@ -320,6 +334,7 @@ func (s *Server) board(ctx context.Context, l string, t *tallies, o *owners, tea
 		runs[k] = &run{cells: map[[2]int]bool{}, open: map[[2]int]bool{}}
 	}
 	var missed, noisy, caught, unknown, total int
+	var drawn []ledger.Incident // those the board draws
 	only := map[string]string{} // by kind, the last one's id: the one, where there is one
 	for _, x := range incs {
 		if !x.Counts || (team != nil && !o.ownsIncident(*team, x)) || !onBoard(x, v.From, now, opt) {
@@ -336,6 +351,7 @@ func (s *Server) board(ctx context.Context, l string, t *tallies, o *owners, tea
 			kind = capUnknown
 		}
 		total++
+		drawn = append(drawn, x)
 		only[kind] = x.ID
 		switch kind {
 		case capMissed:
@@ -472,6 +488,9 @@ func (s *Server) board(ctx context.Context, l string, t *tallies, o *owners, tea
 	v.only = only
 	v.sentence(l, missed, noisy, caught, unknown, total)
 	v.legend(l, missed, noisy, caught, unknown)
+	if err := s.boardReads(ctx, l, v, rows, in, drawn, t); err != nil {
+		return nil, err
+	}
 	return v, nil
 }
 

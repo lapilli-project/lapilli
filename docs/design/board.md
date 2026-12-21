@@ -65,6 +65,46 @@ An hour that is over and empty is drawn as a dash, not known, before the
 first backtest and, once the server is behind (as the overview's notice has
 it), after what its last run read.
 
+## What the board says to do
+
+Stones on sand say when, and how much; they don't say what to do. Under
+the board, three lines do: each a pattern the hours' firings make, what
+it is, and the fix. A pattern is counted from the firings already read for
+the board, a rule and a quarter of an hour at a time, and nothing else.
+
+| Pattern | Found when | What it is | What to do |
+|---|---|---|---|
+| **The same rule, again and again** | one rule's firings, each within 90 minutes of the one before, 5 or more | one problem: if most of them fired again soon after the last resolved (`refired`), one alert on and off | fix what fires it; until then, `keep_firing_for` holds it as one alert, or, where it isn't one alert firing again, its alerts grouped into one notification |
+| **Many rules at once** | 30 minutes where more rules fired than three times the week's usual for 30 minutes, and 3 or more; those that meet or touch are one; 5 firings or more | one problem's alerts: an incident's, where one was on then | one notification for it: grouped (`group_by`), or the rest inhibited by the rule nearest the cause (`inhibit_rules`); with no incident written down, write it down if it was one |
+| **Every day at the same hour** | one rule firing in the same hour of the clock on 5 or more of the 7 days, of a rule judged | something scheduled: a job, or a check that alerts get through | a check, left out of judging (`judged: false`); a job, a quiet window over that hour |
+
+- **Which three.** The patterns with the most firings first; one with more
+  than half its firings in one shown above is left out. Three are shown, up
+  to three more behind "Show 3 more patterns". A line above them says how
+  many of the firings they hold: "Of 188 firings, 32 are in these
+  patterns." What is in none is not made to fit one.
+- **What each line says.** The rule (or how many rules), the times, how
+  many firings: "IndexerCrashLooping fired 17 times, Fri 19:00 to Sat
+  07:15." Then what it is, then what to do, in a sentence each. Where last
+  week's backtest has a longer `for` for one of its rules, that too: "Last
+  week's backtest: CheckoutLatencyP99 with for 2m → 30m fired 41 → 9, still
+  catching 2." Each line links to what it says: the rule's firings over the
+  span, the incident, the hour's firings; and, for a reader who may write,
+  to what to do: the incident form filled in with the span, the quiet window
+  form with the rule.
+- **On the board.** Each shown pattern's first hour has its number, a pin
+  over the hour. The pointer on a line, or focus in it, keeps its hours and
+  fades the rest, as a legend's entry does. The hours stay whole: an hour
+  shared with other rules keeps all its stones.
+- **Counted as the board counts.** Over the board's 7 days, of the team
+  picked, without the firings a quiet window excused. The week's usual for
+  30 minutes is the mean number of rules firing in each 30 minutes of the
+  hours gone by, so that on a ledger busy all week a pile-up is a pile-up
+  of it, not every half hour. A rule judged by nothing (`judged: false`)
+  fires every day at its hour with nothing left to do, and isn't said.
+- **No script.** The links and the classes are drawn by the server; the
+  fading is `:has()`.
+
 ## Motion
 
 As lapilli.dev's ([small motions](site-scenes.md#small-motions)): CSS
@@ -147,7 +187,7 @@ between them too.
 
 ## Weighed against
 
-- **A dot a firing, or a mark at its minute.** On the demo's week, 160
+- **A dot a firing, or a mark at its minute.** On the demo's week, 188
   firings, they overlap; at ten times that they are a smear, and no target
   is 24 px.
 - **The last whole week, as the cards have it.** Seldom what someone
@@ -169,4 +209,5 @@ AA and best practice) finds nothing at 1440 and 390, light and dark.
 
 - What is firing now, said over the board only when what fires together
   has mostly been real before.
-- The same board after a proposed change: the stones that would go.
+- The same board after a proposed change: the stones that would go. A
+  suggestion keeps how many firings a longer `for` leaves, not which.

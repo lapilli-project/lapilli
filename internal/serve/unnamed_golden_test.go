@@ -269,8 +269,25 @@ var staticQuery = regexp.MustCompile(`(/static/[a-z0-9.-]+)\?v=[0-9a-f]{12}`)
 // seven days (docs/design/board.md).
 func withoutBoard(x string) string {
 	if i := strings.Index(x, `<section class="board-card"`); i >= 0 {
-		if j := strings.Index(x[i:], "</section>\n"); j >= 0 {
-			x = x[:i] + x[i+j+len("</section>\n"):]
+		// The board holds sections of its own (what it says to do), so its
+		// end is where they are all closed.
+		depth, at := 0, i
+		for at < len(x) {
+			open, shut := strings.Index(x[at:], "<section"), strings.Index(x[at:], "</section>")
+			if shut < 0 {
+				return x
+			}
+			if open >= 0 && open < shut {
+				depth++
+				at += open + len("<section")
+				continue
+			}
+			depth--
+			at += shut + len("</section>")
+			if depth == 0 {
+				x = x[:i] + strings.TrimPrefix(x[at:], "\n")
+				break
+			}
 		}
 	}
 	return x

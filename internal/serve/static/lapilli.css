@@ -1946,6 +1946,38 @@ a.hit:has(.st) .cap.missed.crossed::after { inset: -9px auto auto -2px; box-sizi
 @media (hover: hover) and (pointer: fine) { .cell > a.hit:hover .tip { opacity: 1; visibility: visible; } }
 .board > li:has(.hit:is(:hover, :focus-visible)) .day { color: var(--ink); font-weight: 600; }
 .board-table { margin-top: var(--sp-1); }
+/* What the board says to do (docs/design/board.md): under it, up to three
+   patterns the firings make, side by side as cards where there is room. A
+   pin, over a pattern's first hour, carries its number. */
+.pin, .pin-n { box-sizing: border-box; display: grid; place-items: center; width: 14px; height: 14px; border-radius: 50%; background: var(--ink); color: var(--bg); font: 700 9px/1 var(--sans); font-variant-numeric: tabular-nums; }
+.pin-n { width: 20px; height: 20px; font-size: 11px; flex: none; }
+.pin { position: absolute; z-index: 4; top: 1px; right: 1px; pointer-events: none; }
+.reads { margin: var(--sp-6) 0 0; }
+.reads h3 { margin: 0 0 var(--sp-3); font-size: var(--fs-m); line-height: var(--lh-m); }
+.read-list { display: grid; gap: var(--sp-3); margin: 0; padding: 0; list-style: none; }
+.read-list + details.rest .read-list { margin-top: var(--sp-1); }
+.read { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--sp-1) var(--sp-2); align-content: start; min-width: 0; padding: var(--sp-4); background: var(--card); border: 1px solid var(--line-ui); border-radius: var(--r-card); }
+.read > :not(.pin-n) { grid-column: 1 / -1; margin: 0; }
+.read > .pin-n { grid-row: 1; grid-column: 1; align-self: center; }
+.read > .read-kind { grid-row: 1; grid-column: 2; align-self: center; font-size: var(--fs-s); color: var(--dim); }
+.read-what { font-weight: 600; overflow-wrap: anywhere; }
+.read-why { overflow-wrap: anywhere; }
+.read-bt { font-size: var(--fs-s); color: var(--dim); overflow-wrap: anywhere; }
+.read-links { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-4); padding: 0; list-style: none; }
+.read-links a { display: inline-block; padding-block: var(--sp-1); }
+@media (min-width: 1024px) {
+  .read-list { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: stretch; }
+  details.rest .read-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+/* A pattern's line, kept under the pointer or the keyboard's focus: its
+   hours keep their stones and capsules, the rest of the board fades, as a
+   legend's entry does. */
+.board-card:has(.read-1:focus-within) .board .cell:not(.in-r1) :is(.st, .cap, .grain),
+.board-card:has(.read-2:focus-within) .board .cell:not(.in-r2) :is(.st, .cap, .grain),
+.board-card:has(.read-3:focus-within) .board .cell:not(.in-r3) :is(.st, .cap, .grain),
+.board-card:has(.read-4:focus-within) .board .cell:not(.in-r4) :is(.st, .cap, .grain),
+.board-card:has(.read-5:focus-within) .board .cell:not(.in-r5) :is(.st, .cap, .grain),
+.board-card:has(.read-6:focus-within) .board .cell:not(.in-r6) :is(.st, .cap, .grain) { opacity: .13; }
 /* The parts of the page: each says its span; the rest of a list is a
    disclosure. */
 .part { margin: var(--sp-10) 0 var(--sp-2); }
@@ -1966,9 +1998,20 @@ details.rest > .scroll { margin-top: var(--sp-1); }
   .board-card:has(.k-n:hover) :is(.board .st, .cap:not(.noisy)),
   .board-card:has(.k-x:hover) :is(.board .st, .cap:not(.unknown)),
   .board-card:has(.k-m:hover) :is(.board .st, .cap:not(.missed)) { opacity: .13; }
+  .board-card:has(.read-1:hover) .board .cell:not(.in-r1) :is(.st, .cap, .grain),
+  .board-card:has(.read-2:hover) .board .cell:not(.in-r2) :is(.st, .cap, .grain),
+  .board-card:has(.read-3:hover) .board .cell:not(.in-r3) :is(.st, .cap, .grain),
+  .board-card:has(.read-4:hover) .board .cell:not(.in-r4) :is(.st, .cap, .grain),
+  .board-card:has(.read-5:hover) .board .cell:not(.in-r5) :is(.st, .cap, .grain),
+  .board-card:has(.read-6:hover) .board .cell:not(.in-r6) :is(.st, .cap, .grain) { opacity: .13; }
+  /* The line under the pointer keeps its ink and its edge; the others of its list give way a little. */
+  .read-list:has(.read:hover) > .read:not(:hover) { opacity: .6; }
+  .read:hover { border-color: var(--ink); }
 }
 @media (prefers-reduced-motion: no-preference) {
   .cell > .grain { transition: opacity 180ms var(--ease); }
+  .read { transition: opacity 180ms var(--ease), border-color 180ms var(--ease), translate 220ms var(--spring); }
+  @media (hover: hover) and (pointer: fine) { .read:hover { translate: 0 -2px; } }
   .cell .st { transition: translate 260ms var(--spring), scale 260ms var(--spring), box-shadow 220ms var(--ease), opacity 180ms var(--ease); }
   .tip { transition: opacity 120ms var(--ease), scale 220ms var(--spring), translate 220ms var(--spring), visibility 120ms; }
   .cap { transition: scale 260ms var(--spring), opacity 180ms var(--ease), filter 180ms var(--ease); }
@@ -2022,6 +2065,8 @@ details.rest > .scroll { margin-top: var(--sp-1); }
   .cap.unknown, .board-key .k-x .pill-key { border-style: dotted; }
   .cap.missed, .board-key .k-m .pill-key { border-color: Highlight; border-block-width: 3px; }
   .cap.missed.crossed::after { color: CanvasText; background: Canvas; }
+  .pin, .pin-n { forced-color-adjust: none; background: Canvas; color: CanvasText; border: 2px solid CanvasText; }
+  .read { border-color: CanvasText; }
 }
 /* Beside the sidebar at its narrowest, the names and the counts give way, so
    that an hour is 24 px across. */
