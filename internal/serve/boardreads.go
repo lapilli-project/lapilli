@@ -127,14 +127,30 @@ func countUnits(units []readUnit) (n, refired int) {
 }
 
 func readRules(units []readUnit) []string {
-	var rules []string
+	rules := make([]string, 0, len(units))
 	for _, u := range units {
-		if !slices.Contains(rules, u.Rule) {
-			rules = append(rules, u.Rule)
-		}
+		rules = append(rules, u.Rule)
 	}
 	slices.Sort(rules)
-	return rules
+	return slices.Compact(rules)
+}
+
+// distinct is how many rules two sorted lists of distinct rules hold
+// between them.
+func distinct(a, b []string) int {
+	n, i, j := 0, 0, 0
+	for i < len(a) && j < len(b) {
+		switch c := strings.Compare(a[i], b[j]); {
+		case c < 0:
+			i++
+		case c > 0:
+			j++
+		default:
+			i, j = i+1, j+1
+		}
+		n++
+	}
+	return n + len(a) - i + len(b) - j
 }
 
 // findReads finds the patterns the units make over [from, to) and keeps
@@ -222,6 +238,8 @@ func findRuns(units []readUnit) []readFound {
 // findPiles: windows of pileWindow in which more rules fired than three
 // times the usual for one; those that meet or touch are one.
 func findPiles(units []readUnit, from, to time.Time) []readFound {
+	// The rules of each quarter, sorted and each once, as the units, merged
+	// and sorted by time then rule, come.
 	at := map[int64][]string{}
 	for _, u := range units {
 		at[u.At.Unix()] = append(at[u.At.Unix()], u.Rule)
@@ -233,14 +251,9 @@ func findPiles(units []readUnit, from, to time.Time) []readFound {
 	var ws []window
 	sum := 0
 	for q := from; !q.Add(2 * ledger.Quarter).After(to); q = q.Add(ledger.Quarter) {
-		rules := slices.Clone(at[q.Unix()])
-		for _, r := range at[q.Add(ledger.Quarter).Unix()] {
-			if !slices.Contains(rules, r) {
-				rules = append(rules, r)
-			}
-		}
-		ws = append(ws, window{q, len(rules)})
-		sum += len(rules)
+		n := distinct(at[q.Unix()], at[q.Add(ledger.Quarter).Unix()])
+		ws = append(ws, window{q, n})
+		sum += n
 	}
 	// Three times the mean, rounded up, with integers: ceil(3*sum/count).
 	threshold := pileMinRules
@@ -261,16 +274,14 @@ func findPiles(units []readUnit, from, to time.Time) []readFound {
 		}
 		start, end := seeds[i], seeds[j].Add(pileWindow)
 		i = j + 1
-		var in []readUnit
-		for _, u := range units {
-			if !u.At.Before(start) && u.At.Before(end) {
-				in = append(in, u)
-			}
-		}
+		// The units are in time order: those of [start, end) are one slice.
+		lo, _ := slices.BinarySearchFunc(units, start, func(u readUnit, t time.Time) int { return u.At.Compare(t) })
+		hi, _ := slices.BinarySearchFunc(units, end, func(u readUnit, t time.Time) int { return u.At.Compare(t) })
+		in := units[lo:hi]
 		if n, _ := countUnits(in); n >= pileMinFirings && len(readRules(in)) >= threshold {
 			// Said over its firings, the first quarter's start to the last's
 			// end: a seed window may begin before anything fired in it.
-			out = append(out, readFound{Kind: readPile, Rules: readRules(in), Units: in, Firings: n, From: in[0].At, To: in[len(in)-1].At.Add(ledger.Quarter)})
+			out = append(out, readFound{Kind: readPile, Rules: readRules(in), Units: slices.Clone(in), Firings: n, From: in[0].At, To: in[len(in)-1].At.Add(ledger.Quarter)})
 		}
 	}
 	return out
