@@ -13,9 +13,9 @@
 
 ### Changed
 
-- A token refused is in the log once for each reason, not once for the
-  process: `refused a token; others refused for this reason are counted, not
-  logged`, with the reason's words. One stranger's bad token no longer uses up
+- A token refused is in the log once in each of the few wordings of its
+  reason, not once for the process: `refused a token; others refused for this
+  reason are counted, not logged`. One stranger's bad token no longer uses up
   the only line, and a token that expires later is seen.
 - A notice that fails its first try is logged at INFO, not WARN, and the
   tries between at WARN as before. The last try, after which it isn't tried
