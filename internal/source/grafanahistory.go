@@ -669,10 +669,11 @@ func (p *historyPages) pages(ctx context.Context, c *prom.Client, until int64, p
 // annotation is an alert annotation, as GET /api/annotations answers one:
 // from Grafana 12.4 on, its labels are in its tags, NAME:VALUE each, as
 // AnnotationLabels writes them. alertId is its rule's id in Grafana's
-// database, which a row Grafana 13.4 writes leaves 0 (alertId is omitted),
-// saying alertUID, its rule's uid, instead (the alert_uid column, which
-// Grafana's alerting fills in for older rows in the background); and
-// alertName that rule's title now, "" once it is deleted.
+// database, and alertUID, from 13.4 on, its rule's uid beside it (the
+// alert_uid column, which Grafana's alerting fills in for older rows in
+// the background; pkg/services/ngalert/state/historian/annotation.go at
+// v13.4.0 writes both); and alertName that rule's title now, "" once it is
+// deleted.
 type annotation struct {
 	ID        int64    `json:"id"`
 	AlertID   int64    `json:"alertId"`

@@ -481,11 +481,12 @@ func TestGrafanaJudgedListBounds(t *testing.T) {
 	}
 }
 
-// Grafana 13.4 writes an annotation with its rule's uid and no id, and
+// Grafana 13.4 writes an annotation with its rule's uid beside its id, and
 // filters by alertUID alone: two rules of one title are told apart by
-// their uids with no list of ids asked, in the whole read and, where that
-// is past the bounds, in each rule's read alone, whose request carries
-// alertUID (and alertId too, for a Grafana before 13.4).
+// their uids, in the whole read and, where that is past the bounds, in each
+// rule's read alone, whose request carries alertUID (and alertId too, for a
+// Grafana before 13.4). The uid alone is enough: the ids are left out here,
+// but where a case says it has them.
 func TestGrafanaJudgedByAnnotationUID(t *testing.T) {
 	note := func(id int64, m int, uid, from, to string) annotation {
 		return annotation{ID: id, AlertUID: uid, AlertName: "Orders slow", PrevState: from, NewState: to, Time: min_(m).UnixMilli(),
@@ -510,6 +511,20 @@ func TestGrafanaJudgedByAnnotationUID(t *testing.T) {
 		}
 		if n := countAsked(g, "/api/v1/provisioning/alert-rules"); n != 1 {
 			t.Errorf("its rules listed %d times", n)
+		}
+	})
+	t.Run("the id beside the uid, as 13.4.0 writes them", func(t *testing.T) {
+		g := newGrafana()
+		for i := range g.notes {
+			g.notes[i].AlertID = map[string]int64{"orders": 7, "elsewhere": 9}[g.notes[i].AlertUID]
+		}
+		// The first from before the upgrade, not yet given its uid: one
+		// alert with the change that ends it.
+		g.notes[0].AlertUID = ""
+		h, _ := g.start(t)
+		j, err := h.Judge(context.Background(), HistoryAnnotations, []rules.Rule{mine, theirs}, nil, nil, min_(0), min_(10))
+		if err != nil || firingsOf(j.Firings) != mineFired+"\n"+theirsFired || len(j.Unsure)+len(j.Shared) != 0 {
+			t.Fatalf("%q, unsure %v, shared %v, %v", firingsOf(j.Firings), j.Unsure, j.Shared, err)
 		}
 	})
 	t.Run("a change with an id alone still needs the list", func(t *testing.T) {
