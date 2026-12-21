@@ -71,6 +71,9 @@ type weekView struct {
 	// (docs/design/signals.md); counted, not judged; deploysUnjudged, those
 	// of them during deploys.
 	Unjudged, deploysUnjudged int
+	// unjudgedSignal are those of Unjudged of rules an entry ties only to
+	// signals that keep no record (record: false).
+	unjudgedSignal int
 	// Pages are its firings whose page was answered (acknowledged, or
 	// resolved by a person) or not, and Unanswered those nobody
 	// acknowledged before their alert manager resolved them: the overview's
@@ -389,7 +392,10 @@ type dashboard struct {
 	// kept, how many of its firings came on days with no record: counted,
 	// not judged.
 	SomeUnjudged, OfFirings int
-	Tiles                   []tile
+	// NoSignal of NoSignalOf say how many of its firings are of rules an
+	// entry ties only to signals that keep no record: reading those never judges them.
+	NoSignal, NoSignalOf int
+	Tiles                []tile
 	// TilesFirst are the tiles the page leads with, and TilesRest the rest,
 	// drawn smaller: the same tiles, in their order.
 	TilesFirst, TilesRest []tile
@@ -584,6 +590,9 @@ func (s *Server) overview(r *http.Request) (any, error) {
 			// its firings, those not judged.
 			u := t.unjudged(w, id)
 			wv.Unjudged += u.Firings - u.White
+			if t.o.Signals.KeepsNoRecordOnly(t.rules[id].Name) {
+				wv.unjudgedSignal += u.Firings - u.White
+			}
 			wv.deploysUnjudged += u.Deploy - u.DeployWhite
 		}
 		wv.Black = wv.Firings - wv.White
@@ -690,9 +699,15 @@ func (s *Server) overview(r *http.Request) (any, error) {
 	if v.Deploys, err = s.l.HasDeploys(ctx); err != nil {
 		return nil, err
 	}
-	v.NoRecord = last.NoDay
-	if !last.NoDay && last.Unjudged > 0 {
-		v.SomeUnjudged, v.OfFirings = last.Unjudged, last.Firings
+	// Firings of rules judged only by signals that keep no record are
+	// said apart: reading their signals never judges them.
+	other := last.Unjudged - last.unjudgedSignal
+	v.NoRecord = last.NoDay && (last.unjudgedSignal == 0 || other > 0)
+	if !last.NoDay && other > 0 {
+		v.SomeUnjudged, v.OfFirings = other, last.Firings
+	}
+	if last.unjudgedSignal > 0 {
+		v.NoSignal, v.NoSignalOf = last.unjudgedSignal, last.Firings
 	}
 	var extra []extraTile
 	if t.shown() {

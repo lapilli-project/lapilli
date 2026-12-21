@@ -761,6 +761,10 @@ func (l *Ledger) ReportFor(ctx context.Context, from, to time.Time, o verdict.Op
 					rr.DeploysUnjudged += deploy - deployWhite
 					rep.Unjudged += n - white
 					rr.Episodes.Unjudged += episodes - episodesWhite
+					if o.Signals.KeepsNoRecordOnly(rr.Rule) {
+						rr.UnjudgedNoRecordSignal += n - white
+						rep.UnjudgedNoRecordSignal += n - white
+					}
 				}
 			}
 			rows.Close()

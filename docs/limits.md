@@ -133,8 +133,10 @@
   name, so an edit of its labels doesn't part them). A range off the step's
   grid carries `nocache=1`, which a VictoriaMetrics would otherwise round to
   the step; an API, or a proxy before one, that answers HTTP 400 to it (whatever
-  the body) is asked without it from then on, and the run says so once, as a
-  VictoriaMetrics behind it would then round the range.
+  the body) is asked without it from then on, and the run says so once (in
+  `lapilli serve`'s log at INFO, as a managed Prometheus refuses it at every
+  start and nothing is wrong), as a VictoriaMetrics behind it would then
+  round the range.
 - A Thanos query-frontend rounds a range's start down to the step by default
   (`--query-range.align-range-with-step`), which puts every point of a group
   placed off the grid on it: the points are the evaluations at the grid, not

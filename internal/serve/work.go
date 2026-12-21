@@ -1666,7 +1666,9 @@ func (s *Server) readListings(ctx context.Context) {
 		s.log.Warn("the history answered a range that starts off the step's grid with points on it (a Thanos query-frontend rounds a range's start to the step: --query-range.align-range-with-step=false stops it); the points of the groups placed off the grid aren't where those groups ran, and their replay isn't to be trusted")
 	}
 	if s.asked.NoCacheRefused.Load()+s.othersAsked.NoCacheRefused.Load() > 0 && s.noCacheSaid.CompareAndSwap(false, true) {
-		s.log.Warn("the history refused the nocache argument (HTTP 400), and is asked without it for the groups placed off the step's grid; a VictoriaMetrics behind it would round such a range to the step, and move the points of those groups")
+		// At INFO: a managed Prometheus refuses it at every start, and nothing
+		// is wrong that anyone can act on.
+		s.log.Info("the history refused the nocache argument (HTTP 400), and is asked without it for the groups placed off the step's grid; a VictoriaMetrics behind it would round such a range to the step, and move the points of those groups")
 	}
 	agent := "lapilli/" + s.cfg.Version
 	ownRules := !s.cfg.Loaded && s.cfg.Grafana == "" && s.ruler == nil && !s.following()
