@@ -87,6 +87,11 @@ func Read(path string) (*File, error) {
 	}
 	f := &File{path: path, histories: map[int][]byte{}}
 	if err := raw.Deploys.Decode(&f.entries); err != nil {
+		for i, e := range raw.Deploys.Content {
+			if bad := incident.BadTime(e, "start", "end"); bad != nil {
+				return nil, fmt.Errorf("%s: deploy %d: %w", path, i+1, bad)
+			}
+		}
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	h := sha256.New()

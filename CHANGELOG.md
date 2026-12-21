@@ -84,12 +84,13 @@
   refused, as the documents have said of an incident's: `2026-10-28 12:01:00`
   and `2026-10-28` were read in UTC, whatever `--tz` said, so an incident
   written down by the clock in Seoul was judged against the firings nine
-  hours after it. The error names the entry (or its line) and the time, and
-  what to write: `2026-10-28T12:01:00+09:00`, or `Z` for UTC. A file with
-  such a time, which was taken, is an error now: `lapilli verdict` exits, and
-  `lapilli serve` keeps what it had read from the file and says why, so give
-  the times their offset before upgrading. `--config`'s times, and the
-  forms', are in `--tz` when they say no zone, as they were.
+  hours after it. The error names the entry and the time, and what to write:
+  `2026-10-28T12:01:00+09:00`, or `Z` for UTC. A file with such a time, which
+  was taken, is an error now: `lapilli verdict` exits, and `lapilli serve`
+  keeps what it had read from the file and says why, so give the times their
+  offset before upgrading. `--config`'s times, and the forms', are in `--tz`
+  when they say no zone, as they were. A time that isn't one in the deploys or
+  the marked file is said by its entry too, not by a line for each.
 
 ### Fixed
 
@@ -97,8 +98,10 @@
   as `Asia/Seoul`, at the foot of its pages, in its reports, hours and JSON:
   it said `Local`. The ledger keeps that name too, so one opened on a machine
   in another zone counts its days again, which it didn't when both were
-  `Local`; for that, such a ledger's days are counted again once at the first
-  start. The chart always gives `--tz`, and nothing changes there.
+  `Local`. A ledger opened in a zone in which every firing falls on the day it
+  did, as at the first start with this release, has the name written and
+  nothing counted again. The chart gives `--tz` from `timeZone`, and nothing
+  changes there.
 - The text said of the firings of a rule judged only by signals that keep no
   record (`record: false`) that they waited for an incident, or for a signal
   to be read, since 0.53.0. No reading of such a signal judges them, and the

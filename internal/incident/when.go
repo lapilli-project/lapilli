@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"time"
 
 	"go.yaml.in/yaml/v3"
@@ -24,6 +25,28 @@ func (w *When) UnmarshalYAML(n *yaml.Node) error {
 		return &yaml.TypeError{Errors: []string{fmt.Sprintf("line %d: %v", n.Line, err)}}
 	}
 	w.Time = t
+	return nil
+}
+
+// BadTime says which of an entry's fields named, the first in the file, is
+// no time, or says no zone, and why; nil for none. A file's loader names the
+// entry by it, where YAML's own error has a line for each and no name.
+func BadTime(entry *yaml.Node, fields ...string) error {
+	if entry.Kind == yaml.AliasNode {
+		entry = entry.Alias
+	}
+	if entry.Kind != yaml.MappingNode {
+		return nil
+	}
+	for j := 0; j+1 < len(entry.Content); j += 2 {
+		field := entry.Content[j].Value
+		if !slices.Contains(fields, field) {
+			continue
+		}
+		if _, err := TimeOf(entry.Content[j+1]); err != nil {
+			return fmt.Errorf("%s: %w", field, err)
+		}
+	}
 	return nil
 }
 

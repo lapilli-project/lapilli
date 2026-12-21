@@ -402,14 +402,8 @@ func badTime(path string, list yaml.Node) error {
 				id = item.Content[j+1].Value
 			}
 		}
-		for j := 0; j+1 < len(item.Content); j += 2 {
-			field := item.Content[j].Value
-			if field != "start" && field != "end" {
-				continue
-			}
-			if _, err := TimeOf(item.Content[j+1]); err != nil {
-				return fmt.Errorf("%s: incident %s: %s: %w", path, id, field, err)
-			}
+		if err := BadTime(item, "start", "end"); err != nil {
+			return fmt.Errorf("%s: incident %s: %w", path, id, err)
 		}
 	}
 	return nil

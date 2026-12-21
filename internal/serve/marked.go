@@ -103,6 +103,11 @@ func readMarkedFile(b []byte, path string) ([]markedFileEntry, error) {
 	dec.KnownFields(true)
 	var es []markedFileEntry
 	if err := dec.Decode(&es); err != nil {
+		for i, e := range raw.Marked.Content {
+			if bad := incident.BadTime(e, "start", "end"); bad != nil {
+				return nil, fmt.Errorf("%s: window %d: %w", path, i+1, bad)
+			}
+		}
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	if len(es) > ledger.MaxMarkedFile {
@@ -144,9 +149,15 @@ func (s *Server) markedOf(ctx context.Context, es []markedFileEntry, path string
 }
 
 // syncMarked reads the marked file again, and keeps what it holds: when it
-// is as it was, nothing more is read or written.
+// is as it was, nothing is written. It is read as a file first, so that one
+// this lapilli refuses, and an older one took, is said though it is as it
+// was.
 func (s *Server) syncMarked(ctx context.Context, o verdict.Options) error {
 	b, err := readRegular(s.cfg.Marked)
+	if err != nil {
+		return err
+	}
+	es, err := readMarkedFile(b, s.cfg.Marked)
 	if err != nil {
 		return err
 	}
@@ -157,10 +168,6 @@ func (s *Server) syncMarked(ctx context.Context, o verdict.Options) error {
 		return err
 	}
 	if !unchanged {
-		es, err := readMarkedFile(b, s.cfg.Marked)
-		if err != nil {
-			return err
-		}
 		ms, err := s.markedOf(ctx, es, s.cfg.Marked)
 		if err != nil {
 			return err

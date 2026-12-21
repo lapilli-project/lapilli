@@ -91,6 +91,11 @@ func TestMarkedFile(t *testing.T) {
 			t.Errorf("%s: %d windows after it was refused", name, len(got))
 		}
 	}
+	// The window is named, by where it is in the file.
+	write("marked:\n  - {kind: sale, title: x, start: 2026-11-01T00:00:00Z, end: 2026-11-01T01:00:00Z}\n  - {kind: sale, title: y, start: 2026-11-01 00:00:00, end: 2026-11-02}\n")
+	if err := s.syncMarked(ctx, s.cfg.Options); err == nil || !strings.Contains(err.Error(), "window 2: start: 2026-11-01 00:00:00 has no time zone") {
+		t.Errorf("two windows, one with no zone: %v", err)
+	}
 	// marked: [] takes them away.
 	write("marked: []\n")
 	if err := s.syncMarked(ctx, s.cfg.Options); err != nil {
