@@ -18,9 +18,10 @@ Pebbles on sand, above everything else on the page: a row a day, the last
 seven of them, a column an hour, a pebble where alerts fired.
 
 - **A pebble** for each verdict the hour has: white, caught something;
-  black, caught nothing; flat grey, not judged; one a quiet window excused
-  is not drawn, and the hour's words say it. Three sizes: 1 firing, 2 or 3,
-  4 or more. White and black have a glint and a shadow, and four outlines
+  black, caught nothing; flat grey, not judged. What a quiet window
+  excused is in the hour's words, and drawn, as a dashed outline, only
+  where the hour has nothing else. Three sizes: 1 firing, 2 or 3, 4 or
+  more. White and black have a glint and a shadow, and four outlines
   between them, so that a row reads as stones and not as a table's dots.
 - **An incident** is one capsule through the hours it was on, its outline
   unbroken from the first hour to the last: blue for one caught, amber for
@@ -58,8 +59,7 @@ worse of several), or to the hour's firings (`/firings?from=&to=`), with the
 team picked. A bubble over it says its day, hour, firings by
 verdict and incidents, which are its accessible name too. A time the clocks
 have twice is in the link with its offset. Incidents of a kind that meet are
-one capsule; the hour says how many. An hour with nothing but excused
-firings has a pebble's dashed outline.
+one capsule; the hour says how many.
 
 An hour that is over and empty is drawn as a dash, not known, before the
 first backtest and, once the server is behind (as the overview's notice has
@@ -117,18 +117,18 @@ Nothing the page says today is deleted.
 ## Phone
 
 Under 768 px the board turns: a column a day, an hour a row, 26 px each.
-Narrowed instead, on a phone an hour would be 13 px wide, under the 24 px a target needs
-(WCAG 2.5.8). The markup is the same list; the stylesheet places each hour
-by its class on one axis or the other.
+Narrowed instead, on a phone an hour would be 13 px wide, under the 24 px
+a target needs (WCAG 2.5.8). The markup is the same list; the stylesheet
+places each hour by its class on one axis or the other.
 
 ## Accessibility
 
 - A list of seven days, each a list of its hours. A link before the board
   passes over it, and a table under it, in a disclosure, says the same.
 - Never colour alone: white, black and grey pebbles differ in lightness,
-  edge and glint; a missed incident has a ✕ in
-  its first hour of each day, on the capsule's shoulder where a pebble has
-  the hour. In forced colours the kinds differ by their outline.
+  edge and glint; a missed incident has a ✕ in its first hour of each day,
+  on the capsule's shoulder where a pebble has the hour. In forced colours
+  the kinds differ by their outline.
 - Every pebble's edge and every capsule's outline is 3.3:1 or more on
   each ground it can lie on (sand, sunrise, night, another capsule), in
   light and in dark; in dark a black pebble has a light rim for it.
