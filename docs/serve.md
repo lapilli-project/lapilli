@@ -1177,6 +1177,15 @@ copied first, on its volume (`--ledger-copies`), to go back to; a Postgres
 ledger isn't, so back the database up before such an upgrade
 ([Going back after a schema upgrade](../charts/lapilli/README.md#going-back-after-a-schema-upgrade)).
 
+The log goes to stderr as text lines. `--log-format=json` (chart:
+`serve.logFormat: json`) writes one JSON object a line instead, with `time`,
+`level`, `severity` (`DEBUG`, `INFO`, `WARNING` or `ERROR`, the words Google
+Cloud's log reads), `message` and then the line's own attributes, so that a
+log collector that reads JSON tells INFO from WARN. net/http's own errors are
+lines of the log in either format. A line written before the log starts (a
+wrong flag, a renamed flag's notice, a failure to start) is plain text on
+stderr, as is a crash.
+
 ## Before it is deployed
 
 `lapilli preflight` takes serve's flags, as serve reads them, and says

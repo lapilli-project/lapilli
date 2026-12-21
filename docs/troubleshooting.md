@@ -785,6 +785,9 @@ time=TIME level=WARN msg="a notice wasn't sent; it is tried again later" event=N
 time=TIME level=WARN msg="a notice wasn't sent, and isn't tried again" event=NAME to=DEST attempts=10 err=TEXT
 ```
 
+With `--log-format=json` each is one JSON object, with the same words as its
+`message` and a `level` and `severity` (`WARNING` for WARN) beside it.
+
 One that goes through after a failed try is in the log too, at INFO: `a
 notice was sent, after tries that failed`, with `event`, `to` and the
 `attempts` it took.

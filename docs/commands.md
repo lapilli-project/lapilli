@@ -1168,6 +1168,14 @@ The web UI and API:
                       requests under way finish, 10s at most (default 0, at
                       most 10m; the chart gives 5s to more than one
                       replica). The leader's work stops at once either way
+  --log-format FORMAT
+                      text (the default) or json: the log, which goes to
+                      stderr, as lines of text or as one JSON object a line,
+                      with time, level, severity (DEBUG, INFO, WARNING or
+                      ERROR, as a cloud's log reads it), message and the rest.
+                      net/http's own errors are lines of it too. A line
+                      written before the log starts (a wrong flag, a failure
+                      to start) is plain text, as is a crash's
   --jobs-listen ADDR
                       the port jobs write on, which takes what each job's token
                       allows and nothing else: incidents, from a job that
@@ -1853,6 +1861,13 @@ serve's or the host's:
                       (https://dev.azure.com/ORG)
   --chat-rate N       answers a second in all, 1 to 50 (default 5); a user
                       is answered once a second
+  --log-format FORMAT text (the default) or json: the log, which goes to
+                      stderr, as lines of text or as one JSON object a line,
+                      with time, level, severity (DEBUG, INFO, WARNING or
+                      ERROR), message and the rest. net/http's own errors are
+                      lines of it too. A line written before the log starts
+                      (a wrong flag, a failure to start) is plain text, as is
+                      a crash's
 
 A secret is read from its file, never from a flag or the environment, and is
 never in a log, an error or an answer. It logs to stderr, and /metrics counts

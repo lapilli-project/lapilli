@@ -137,6 +137,16 @@ differing from it, the chart fails, naming both: keep the new one. */}}
 {{/* The values added since 0.28.1, filled in where they are missing, as
 they are after an upgrade with --reuse-values (which keeps the old release's
 values, not the new chart's): every template reads them through this. */}}
+{{- /* serve.logFormat as the flag it passes: --log-format=json, and nothing for text, empty or a key the values lack (--reuse-values). */ -}}
+{{- define "lapilli.logFormatFlag" -}}
+{{- $f := .Values.serve.logFormat | default "text" | toString -}}
+{{- if eq $f "json" -}}
+--log-format=json
+{{- else if ne $f "text" -}}
+{{- fail (printf "serve.logFormat: text or json, not %q" $f) -}}
+{{- end -}}
+{{- end -}}
+
 {{- define "lapilli.defaults" -}}
 {{- /* A key the values lack, such as one added since an upgrade's --reuse-values kept the old release's, is the chart's own default. */ -}}
 {{- /* Only when the marker (chartValues) is not this chart's own: an older release's values, kept by --reuse-values, hold an older marker or none. Otherwise nothing is filled, and null removes a default as it does. */ -}}

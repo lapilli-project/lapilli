@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+### Added
+
+- `--log-format text|json` for `lapilli serve` and `lapilli hooks`, and
+  `serve.logFormat` in the chart (`json` passes it to serve's Deployment and
+  the doorbell's). With `json` the log is one JSON object a line, with
+  `time`, `level`, `severity` (`DEBUG`, `INFO`, `WARNING` or `ERROR`, as
+  Google Cloud's log reads it), `message` and the rest, so that a collector
+  that reads JSON tells INFO from WARN. `text` is the default and is what the
+  log has always been. A line written before the log starts (a wrong flag, a
+  failure to start) and a crash stay plain text on stderr.
+
+### Changed
+
+- net/http's own errors from `lapilli serve`'s ports, such as `http: panic
+  serving`, are lines of its log at WARN, in its format, and no longer plain
+  text on stderr beside it.
+
 ## [0.76.6] - 2026-12-21
 
 What `lapilli serve` says of its own work: the weekly digest suggests a

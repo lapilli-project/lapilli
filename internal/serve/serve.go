@@ -1230,6 +1230,7 @@ func (s *Server) Run(ctx context.Context) error {
 		IdleTimeout:       2 * time.Minute,
 		MaxHeaderBytes:    64 << 10,
 		BaseContext:       func(net.Listener) context.Context { return reqs },
+		ErrorLog:          s.httpLog(),
 	}
 	// Every server, shut down together as serve stops.
 	servers := []*http.Server{srv}
@@ -1251,7 +1252,7 @@ func (s *Server) Run(ctx context.Context) error {
 			return fmt.Errorf("--metrics-listen: %w", err)
 		}
 		msrv := &http.Server{Handler: s.MetricsHandler(), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second,
-			WriteTimeout: time.Minute, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 16 << 10}
+			WriteTimeout: time.Minute, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 16 << 10, ErrorLog: s.httpLog()}
 		s.log.Info("serving the metrics", "listen", mln.Addr().String())
 		go func() { served <- msrv.Serve(mln) }()
 		defer msrv.Close()
@@ -1264,7 +1265,7 @@ func (s *Server) Run(ctx context.Context) error {
 			return fmt.Errorf("--jobs-listen: %w", err)
 		}
 		isrv := &http.Server{Handler: s.IncidentsHandler(), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second,
-			WriteTimeout: time.Minute, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 16 << 10,
+			WriteTimeout: time.Minute, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 16 << 10, ErrorLog: s.httpLog(),
 			BaseContext: func(net.Listener) context.Context { return reqs }}
 		s.log.Info("taking incidents and firings", "listen", iln.Addr().String())
 		go func() { served <- isrv.Serve(iln) }()
@@ -1278,7 +1279,7 @@ func (s *Server) Run(ctx context.Context) error {
 			return fmt.Errorf("--notifications-listen: %w", err)
 		}
 		nsrv := &http.Server{Handler: s.NotifyHandler(), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second,
-			WriteTimeout: time.Minute, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 16 << 10,
+			WriteTimeout: time.Minute, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 16 << 10, ErrorLog: s.httpLog(),
 			BaseContext: func(net.Listener) context.Context { return reqs }}
 		s.log.Info("taking notifications", "listen", nln.Addr().String())
 		go func() { served <- nsrv.Serve(nln) }()

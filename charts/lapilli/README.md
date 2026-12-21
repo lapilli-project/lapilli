@@ -65,6 +65,12 @@ it. `serve.recordByWeek: true` (`--record-by-week`) judges by the week's
 record instead, as before 0.72, for numbers that must stay as they were;
 changing it judges nothing again.
 
+`serve.logFormat: json` (`--log-format=json`, passed to the doorbell too)
+writes serve's log as one JSON object a line, with `severity` and `message`
+as a log collector such as Google Cloud's or Datadog's reads them, so that an
+INFO line isn't marked an error for coming on stderr. `text`, the default,
+passes nothing.
+
 In serve mode the weekly digest works out how much room the week's catches
 had (how far a rule's `for` or number could have changed and still caught an
 incident), beside near misses, for a rule's page, an incident's and the

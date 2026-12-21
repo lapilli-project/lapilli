@@ -83,6 +83,13 @@ serve's or the host's:
                       (https://dev.azure.com/ORG)
   --chat-rate N       answers a second in all, 1 to 50 (default 5); a user
                       is answered once a second
+  --log-format FORMAT text (the default) or json: the log, which goes to
+                      stderr, as lines of text or as one JSON object a line,
+                      with time, level, severity (DEBUG, INFO, WARNING or
+                      ERROR), message and the rest. net/http's own errors are
+                      lines of it too. A line written before the log starts
+                      (a wrong flag, a failure to start) is plain text, as is
+                      a crash's
 
 A secret is read from its file, never from a flag or the environment, and is
 never in a log, an error or an answer. It logs to stderr, and /metrics counts
@@ -98,6 +105,7 @@ type hooksConfig struct {
 	slackFile, mattermostFile, teamsFile     string
 	webURL, externalURL                      string
 	chatRate                                 int
+	logFormat                                string
 }
 
 // hooksWith is what a test gives lapilli hooks that no flag says.
@@ -110,7 +118,7 @@ type hooksWith struct {
 func runHooks(args []string, stdout, stderr io.Writer) int { return hooksOn(args, nil, stdout, stderr) }
 
 func readHooksFlags(args []string) (cfg hooksConfig, help bool, err error) {
-	cfg = hooksConfig{listen: ":8085", wakesListen: "127.0.0.1:8086", chatRate: 5}
+	cfg = hooksConfig{listen: ":8085", wakesListen: "127.0.0.1:8086", chatRate: 5, logFormat: "text"}
 	for i := 0; i < len(args); i++ {
 		name, val, hasVal := strings.Cut(args[i], "=")
 		if name == "-h" || name == "--help" {
@@ -123,7 +131,7 @@ func readHooksFlags(args []string) (cfg hooksConfig, help bool, err error) {
 			"--mattermost-token-file": &cfg.mattermostFile, "--teams-token-file": &cfg.teamsFile,
 			"--web-url": &cfg.webURL, "--external-url": &cfg.externalURL,
 		}[name]
-		if dst == nil && name != "--chat-rate" {
+		if dst == nil && name != "--chat-rate" && name != "--log-format" {
 			return cfg, false, fmt.Errorf("unknown option %s", safeFlag(name))
 		}
 		if !hasVal {
@@ -139,6 +147,13 @@ func readHooksFlags(args []string) (cfg hooksConfig, help bool, err error) {
 				return cfg, false, errors.New("--chat-rate: want 1 to 50")
 			}
 			cfg.chatRate = n
+			continue
+		}
+		if name == "--log-format" {
+			if err := checkLogFormat(val); err != nil {
+				return cfg, false, err
+			}
+			cfg.logFormat = val
 			continue
 		}
 		*dst = val
@@ -232,7 +247,7 @@ func hooksOn(args []string, with *hooksWith, stdout, stderr io.Writer) int {
 		return refuse(err)
 	}
 	level := slog.LevelInfo
-	d.log = slog.New(slog.NewTextHandler(stderr, &slog.HandlerOptions{Level: level}))
+	d.log = slog.New(newLogHandler(stderr, level, cfg.logFormat))
 	if with.now != nil {
 		d.now = with.now
 	}

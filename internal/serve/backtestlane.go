@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
+	"log/slog"
 	"maps"
 	"net"
 	"net/http"
@@ -953,6 +955,12 @@ func (s *Server) discoverIssuers(ctx context.Context) {
 // backtestServer is the backtest port's server, as the other ports' are.
 func (s *Server) backtestServer(ctx context.Context) *http.Server {
 	return &http.Server{Handler: s.BacktestHandler(), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second,
-		WriteTimeout: time.Minute, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 16 << 10,
+		WriteTimeout: time.Minute, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 16 << 10, ErrorLog: s.httpLog(),
 		BaseContext: func(net.Listener) context.Context { return ctx }}
+}
+
+// httpLog is what each http.Server writes net/http's own errors to: serve's
+// log, as warnings, in whatever format the log has.
+func (s *Server) httpLog() *log.Logger {
+	return slog.NewLogLogger(s.log.Handler(), slog.LevelWarn)
 }
