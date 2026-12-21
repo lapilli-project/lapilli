@@ -1251,6 +1251,16 @@ type statusView struct {
 	HealthMore  int
 }
 
+// zoneName is the zone the pages' times are in, by its name: the machine's
+// own, when no name of it can be known, by its offset at a time and never as
+// Go names it, Local.
+func zoneName(loc *time.Location, at time.Time) string {
+	if n := loc.String(); n != "Local" {
+		return n
+	}
+	return verdict.Zone(loc, at, at)
+}
+
 // SignedIn says someone is named, or has a session to end: the account
 // picker is drawn, and the language is in its list.
 func (v statusView) SignedIn() bool { return v.SignOut || v.User != "" && v.User != "anonymous" }
@@ -1260,7 +1270,7 @@ func (v statusView) SignedIn() bool { return v.SignOut || v.User != "" && v.User
 func (s *Server) statusView(l string, adminReads bool) statusView {
 	// The leader's, on a replica that follows.
 	st := s.shownStatus()
-	v := statusView{Judged: int(100 * st.Judged), ReadOnly: s.cfg.ReadOnly, Version: s.cfg.Version, Zone: s.cfg.Loc.String(),
+	v := statusView{Judged: int(100 * st.Judged), ReadOnly: s.cfg.ReadOnly, Version: s.cfg.Version, Zone: zoneName(s.cfg.Loc, s.now()),
 		ChangesOn: s.cfg.Changes}
 	v.ChangesPaused = s.cfg.Changes && s.changesPaused()
 	if st.Doing != "" {

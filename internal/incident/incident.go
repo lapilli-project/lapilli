@@ -326,15 +326,17 @@ func Load(path string) ([]Incident, error) {
 	if raw.Incidents.Kind == 0 {
 		return nil, fmt.Errorf("%s: no incidents key: want incidents:, with a list under it, an empty one if there are none", path)
 	}
-	var doc struct{ Incidents []Incident }
-	if err := raw.Incidents.Decode(&doc.Incidents); err != nil {
+	var entries []entry
+	if err := raw.Incidents.Decode(&entries); err != nil {
 		if bad := badTime(path, raw.Incidents); bad != nil {
 			return nil, bad
 		}
 		return nil, fmt.Errorf("%s: %w", path, oneLine(err))
 	}
+	out := make([]Incident, 0, len(entries))
 	seen := map[string]bool{}
-	for i, in := range doc.Incidents {
+	for i, e := range entries {
+		in := Incident{ID: e.ID, Title: e.Title, Start: e.Start.Time, End: e.End.Time, Labels: e.Labels}
 		switch {
 		case in.ID == "":
 			return nil, fmt.Errorf("%s: incident %d has no id", path, i+1)
@@ -346,13 +348,24 @@ func Load(path string) ([]Incident, error) {
 			return nil, fmt.Errorf("%s: incident %s ends before it starts", path, in.ID)
 		}
 		// Each once before the bounds: the same alert twice is one.
-		doc.Incidents[i].Alerts = SortAlerts(in.Alerts)
-		if err := CheckAlerts(doc.Incidents[i].Alerts); err != nil {
+		in.Alerts = SortAlerts(e.Alerts)
+		if err := CheckAlerts(in.Alerts); err != nil {
 			return nil, fmt.Errorf("%s: incident %s: %w", path, in.ID, err)
 		}
 		seen[in.ID] = true
+		out = append(out, in)
 	}
-	return doc.Incidents, nil
+	return out, nil
+}
+
+// entry is an incident as the file has it: its times say their zone.
+type entry struct {
+	ID     string  `yaml:"id"`
+	Title  string  `yaml:"title"`
+	Start  When    `yaml:"start"`
+	End    When    `yaml:"end"`
+	Labels Labels  `yaml:"labels"`
+	Alerts []Alert `yaml:"alerts"`
 }
 
 // maxTypeErrors is how many of a YAML type error's errors oneLine keeps.
@@ -376,8 +389,8 @@ func oneLine(err error) error {
 }
 
 // badTime finds, in the list of incidents, a start or end that is not a
-// time, and says which, as a person would write one: not as the Go layout
-// the parser quotes. It is nil when there is none.
+// time, or says no zone, and says which, as a person would write one: not as
+// the Go layout the parser quotes. It is nil when there is none.
 func badTime(path string, list yaml.Node) error {
 	for i, item := range list.Content {
 		if item.Kind != yaml.MappingNode {
@@ -389,15 +402,8 @@ func badTime(path string, list yaml.Node) error {
 				id = item.Content[j+1].Value
 			}
 		}
-		for j := 0; j+1 < len(item.Content); j += 2 {
-			field := item.Content[j].Value
-			if field != "start" && field != "end" {
-				continue
-			}
-			var t time.Time
-			if err := item.Content[j+1].Decode(&t); err != nil {
-				return fmt.Errorf("%s: incident %s: %s: want a time such as 2026-11-24T09:00:00Z (RFC 3339)", path, id, field)
-			}
+		if err := BadTime(item, "start", "end"); err != nil {
+			return fmt.Errorf("%s: incident %s: %w", path, id, err)
 		}
 	}
 	return nil

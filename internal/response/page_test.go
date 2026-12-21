@@ -142,6 +142,13 @@ func TestParseRefusals(t *testing.T) {
 			}
 		}
 	}
+	// A time YAML takes without its zone, and would read in UTC.
+	for _, sent := range []string{"2026-11-20 03:12:00", "2026-11-20"} {
+		y, _ := page(map[string]string{"sent": sent})
+		if _, err := Parse([]byte(y), "yaml"); err == nil || !strings.Contains(err.Error(), "sent: "+sent+" has no time zone") {
+			t.Errorf("sent %s: %v", sent, err)
+		}
+	}
 	// The same on the JSON a write carries, one page at a time.
 	var p Page
 	if err := json.Unmarshal([]byte(`{"id": "x", "alerts": [{"rule": "R"}], "sent": "2026-11-20T03:12:00Z", "acked": 1}`), &p); err == nil {

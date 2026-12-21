@@ -409,6 +409,61 @@ func TestZone(t *testing.T) {
 	}
 }
 
+// A zone of another name in which every firing falls on the day it did, as
+// the machine's own named where it was Go's Local, is written down and
+// nothing is counted again; one that moves a firing counts all of it.
+func TestZoneByAnotherName(t *testing.T) {
+	ctx := context.Background()
+	path := place(t)
+	l, err := openAt(ctx, path, time.FixedZone("Local", 9*3600))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fs, _ := world(4, 200)
+	record(t, l, t0, t0.Add(7*24*time.Hour), fs)
+	days, err := l.Days(ctx, 0, 1<<30)
+	if err != nil || len(days) == 0 {
+		t.Fatalf("%d days %v", len(days), err)
+	}
+	// A mark no count again would leave.
+	if err := l.write(ctx, func(tx *txn) error {
+		_, err := tx.ExecContext(ctx, "UPDATE days SET refired = refired + 1000")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	l.Close()
+	kept := func(name string) (kept bool) {
+		t.Helper()
+		loc, err := time.LoadLocation(name)
+		if err != nil {
+			t.Skip(err)
+		}
+		l, err := openAt(ctx, path, loc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer l.Close()
+		if was, err := l.meta(ctx, l.w, "zone"); err != nil || was != name {
+			t.Errorf("the ledger's zone: %q %v, want %s", was, err, name)
+		}
+		got, err := l.Days(ctx, 0, 1<<30)
+		if err != nil || len(got) == 0 {
+			t.Fatalf("%d days %v", len(got), err)
+		}
+		if name != "UTC" && len(got) != len(days) {
+			t.Errorf("%s: %d days, want %d", name, len(got), len(days))
+		}
+		return got[0].Refired >= 1000
+	}
+	if !kept("Asia/Seoul") {
+		t.Error("counted again in the same zone by its name")
+	}
+	if kept("UTC") {
+		t.Error("not counted again in another zone")
+	}
+}
+
 func TestVersions(t *testing.T) {
 	ctx := context.Background()
 	l := open(t, time.UTC)

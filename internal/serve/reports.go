@@ -283,10 +283,10 @@ func (s *Server) buildReport(ctx context.Context, r ledger.Scheduled, team *ledg
 	b := &built{ID: r.ID, Name: r.Name, Due: due, From: from, To: to, Zone: loc.String(), Sections: r.Sections, Numbers: map[string]any{}}
 	l := s.cfg.Lang
 	at := func(t time.Time) string { return t.In(loc).Format("2006-01-02 15:04") }
-	head := tr(l, "%s: %s → %s (%s)", r.Name, at(from), at(to), loc.String())
+	head := tr(l, "%s: %s → %s (%s)", r.Name, at(from), at(to), zoneName(loc, from))
 	if team != nil {
 		b.Team = team.Name
-		head = tr(l, "%s, for %s: %s → %s (%s)", r.Name, team.Name, at(from), at(to), loc.String())
+		head = tr(l, "%s, for %s: %s → %s (%s)", r.Name, team.Name, at(from), at(to), zoneName(loc, from))
 	}
 	lines := []string{verdict.Clean(head)}
 	if firingsTo.Before(to) {
