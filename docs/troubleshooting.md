@@ -680,6 +680,18 @@ and a firing's stone is `? not judged`. Write incidents down, copy them in
 [How it judges](how-it-judges.md) ("No record, no verdict") and
 [The numbers](numbers.md#no-record) say how it is counted.
 
+```
+N of the M firings are of rules whose only signals keep no record (record: false), with no incident written down and no window of those signals in the two weeks before them: they are counted, not judged, and are in no rule's precision. Reading such a signal for longer doesn't judge them. To leave a rule out of judging, say judged: false in its entry in place of signals.
+```
+
+This one is for the firings of a rule whose entry ties it only to signals
+with `record: false`. Reading such a signal never judges a firing, so the
+ones here had no incident written down, and no window of those signals, in
+the two weeks before them; one that has either is judged, as any is. They
+are a part of `unjudged` (`unjudged_no_record_signal`). Three ways out:
+write incidents down, tie the rule to a signal that keeps the record, or
+say `judged: false` in its entry in place of `signals`.
+
 ### Every firing is black
 
 A firing catches an incident when it starts from `--lead` (15m) before the

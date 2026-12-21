@@ -412,7 +412,10 @@ func TestNamedSignals(t *testing.T) {
 	text := runSignals(t, h, append(args, "--impact-file", file)...)
 	for _, want := range []string{"5 more found by --impact (errors 3, probe 1, payments 1)",
 		"Impact signals keep the record of the firings they could have seen: errors from 2026-09-21 00:00, probe from 2026-10-08 07:00, latency from 2026-09-21 00:00, payments doesn't (record: no)",
-		"impact-probe-1 user impact (probe)", fmt.Sprintf(verdict.SomeUnjudgedSignalsText, 3, 13)} {
+		"impact-probe-1 user impact (probe)", fmt.Sprintf(verdict.SomeUnjudgedSignalsText, 2, 13),
+		// PayQueue is tied to payments alone, which keeps no record: nothing
+		// is going to judge its firing, so it isn't one that waits for an incident.
+		fmt.Sprintf(verdict.NoRecordSignalText, 1, 13)} {
 		if !strings.Contains(text, want) {
 			t.Errorf("the text has no %q\n%s", want, text)
 		}

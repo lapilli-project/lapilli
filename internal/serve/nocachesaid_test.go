@@ -30,6 +30,16 @@ func TestNocacheAndAlignmentAreSaidFromEitherCounter(t *testing.T) {
 	s.asked.Aligned.Add(1)
 	s.readListings(ctx)
 	got := logged.String()
+	// The refusal is nothing to act on, a managed Prometheus makes it at
+	// every start: INFO. What is off the grid is to be acted on: WARN.
+	for _, l := range strings.Split(strings.TrimSpace(got), "\n") {
+		switch {
+		case strings.Contains(l, "refused the nocache argument") && !strings.Contains(l, "level=INFO"):
+			t.Errorf("the refused nocache isn't at INFO: %q", l)
+		case strings.Contains(l, "rounds a range's start to the step") && !strings.Contains(l, "level=WARN"):
+			t.Errorf("the points off the grid aren't at WARN: %q", l)
+		}
+	}
 	if n := strings.Count(got, "refused the nocache argument"); n != 1 {
 		t.Errorf("nocache said %d times: %q", n, got)
 	}

@@ -473,6 +473,23 @@ func (s *Signals) Entry(rule string) *RuleEntry {
 	return nil
 }
 
+// KeepsNoRecordOnly reports whether the rule's entry ties it only to signals
+// that keep no record (Signal.Record false): reading them never judges its
+// firings, only an incident written down or a window of them does. An
+// entry that says judged: false, or names no signal in effect, is not such.
+func (s *Signals) KeepsNoRecordOnly(rule string) bool {
+	e := s.Entry(rule)
+	if e == nil || e.NotJudged() || len(e.idx) == 0 {
+		return false
+	}
+	for _, i := range e.idx {
+		if s.List[i].Record {
+			return false
+		}
+	}
+	return true
+}
+
 // EntryNumber is the rule's entry's place in Entries, from 1; 0 for none.
 func (s *Signals) EntryNumber(rule string) int { return s.entryIndex(rule) + 1 }
 

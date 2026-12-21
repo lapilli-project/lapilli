@@ -350,6 +350,11 @@ type RuleResult struct {
 	// JudgedByNothing is NotJudged under its new name, written beside it
 	// until the last 0.x minor release.
 	JudgedByNothing int `json:"judged_by_nothing,omitempty"`
+	// UnjudgedNoRecordSignal are those of Unjudged whose rule's entry ties
+	// it only to signals that keep no record (record: false): reading
+	// those never judges a firing; an incident written down, or a window of
+	// them, in the two weeks before it does.
+	UnjudgedNoRecordSignal int `json:"unjudged_no_record_signal,omitempty"`
 	// Responses are its firings counted by what was done about them, with
 	// responses (Options.Responder); nil for a rule that never fired.
 	Responses *RuleResponses `json:"responses,omitempty"`
@@ -646,11 +651,14 @@ type Report struct {
 	// none is suggested a longer "for". Unjudged are its firings with no
 	// record at their time, of it or of a period whose record is kept only
 	// at times.
-	NoRecord  bool             `json:"no_record,omitempty"`
-	Unjudged  int              `json:"unjudged,omitempty"`
-	Rules     []RuleResult     `json:"rules"`
-	Incidents []IncidentResult `json:"incidents"`
-	Firings   []Judged         `json:"firings"`
+	NoRecord bool `json:"no_record,omitempty"`
+	Unjudged int  `json:"unjudged,omitempty"`
+	// UnjudgedNoRecordSignal are those of Unjudged of rules judged only by
+	// signals that keep no record (RuleResult.UnjudgedNoRecordSignal).
+	UnjudgedNoRecordSignal int              `json:"unjudged_no_record_signal,omitempty"`
+	Rules                  []RuleResult     `json:"rules"`
+	Incidents              []IncidentResult `json:"incidents"`
+	Firings                []Judged         `json:"firings"`
 	// Suggestions are noisy rules that would have kept their catches with
 	// a longer "for".
 	Suggestions []Suggestion `json:"suggestions,omitempty"`
@@ -1055,6 +1063,10 @@ func Judge(known []rules.Rule, fs []firing.Firing, incs []incident.Incident, o O
 				j.NoRecord = true
 				r.Unjudged++
 				rep.Unjudged++
+				if named && !nj && o.Signals.KeepsNoRecordOnly(f.Rule) {
+					r.UnjudgedNoRecordSignal++
+					rep.UnjudgedNoRecordSignal++
+				}
 			}
 			if nj {
 				r.NotJudged++

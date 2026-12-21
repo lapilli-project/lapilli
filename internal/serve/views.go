@@ -365,6 +365,10 @@ type ruleLine struct {
 	// precision isn't known, and it isn't noisy; Unrecorded, that it fired
 	// as often as a noisy rule fires, with no record to judge it by.
 	NoRecord, Unrecorded bool
+	// NoRecordSignal says its entry ties it only to signals that keep no
+	// record (record: false): reading those never judges its firings, only
+	// an incident written down or a window of them in the two weeks before.
+	NoRecordSignal bool
 	// NoisyFirings and NoisyShare are the bar for noisy in effect: that
 	// many judged firings or more, with under that share caught
 	// (verdict.NoisyAt, as --noisy-firings and --noisy-precision say it).
@@ -921,6 +925,7 @@ func (s *Server) ruleLines(ctx context.Context, l string, t *tallies, n int) ([]
 				l.byLapilli = [2]int{b.white, b.judged}
 			}
 		}
+		l.NoRecordSignal = l.Unjudged > 0 && t.o.Signals.KeepsNoRecordOnly(l.Name)
 		if l.NotJudged = t.o.NotJudged(l.Name); l.NotJudged {
 			l.NotJudgedEntry = notJudgedEntry(t.o, l.Name)
 		}
@@ -1064,6 +1069,12 @@ type rulesView struct {
 	// that came on days with none: counted, not judged.
 	PartUnjudged int `json:"part_not_judged,omitempty"`
 	PartOf       int `json:"part_of,omitempty"`
+	// NoSignal of NoSignalOf are the firings, not judged, of rules an
+	// entry ties only to signals that keep no record (record: false), of
+	// those shown: reading their signals never judges them, and none of the
+	// weeks they came in is counted in Unkept or PartUnjudged for them.
+	NoSignal   int `json:"not_judged_no_record_signal,omitempty"`
+	NoSignalOf int `json:"no_record_signal_of,omitempty"`
 	// LongFiring is --long-firing, 0 for off; StillFiring, the alerts on
 	// that long or longer at the ledger's last run, judged or not, the
 	// longest on first, of the team's rules: stillCap at most, StillFiringOf
@@ -1301,15 +1312,35 @@ func (s *Server) rulesOver(r *http.Request, week int64) (rulesData, error) {
 		if !t.someUnjudged(w) {
 			continue
 		}
+		// Those of rules an entry ties only to signals that keep no
+		// record are said apart: reading their signals never judges them.
+		unj, bySignal := 0, 0
+		for id := range t.by[w] {
+			u := t.unjudged(w, id)
+			unj += u.Firings - u.White
+			if t.o.Signals.KeepsNoRecordOnly(t.rules[id].Name) {
+				bySignal += u.Firings - u.White
+			}
+		}
+		v.NoSignal += bySignal
 		if !t.keptAny(w) {
-			v.Unkept++ // no day of it kept
+			if unj > bySignal {
+				v.Unkept++ // no day of it kept
+			}
 			continue
 		}
 		// Some days kept: said per firing.
 		for id, x := range t.by[w] {
 			u := t.unjudged(w, id)
-			v.PartUnjudged += u.Firings - u.White
+			if !t.o.Signals.KeepsNoRecordOnly(t.rules[id].Name) {
+				v.PartUnjudged += u.Firings - u.White
+			}
 			v.PartOf += x.Firings
+		}
+	}
+	if v.NoSignal > 0 {
+		for _, l := range lines {
+			v.NoSignalOf += l.Firings
 		}
 	}
 	noneKept := true
@@ -1317,7 +1348,8 @@ func (s *Server) rulesOver(r *http.Request, week int64) (rulesData, error) {
 		noneKept = noneKept && !t.keptAny(w)
 	}
 	v.NoRecord = noneKept && slices.ContainsFunc(lines, func(l ruleLine) bool { return l.Firings > 0 }) &&
-		!slices.ContainsFunc(lines, func(l ruleLine) bool { return l.Firings > l.Unjudged })
+		!slices.ContainsFunc(lines, func(l ruleLine) bool { return l.Firings > l.Unjudged }) &&
+		(v.NoSignal == 0 || slices.ContainsFunc(lines, func(l ruleLine) bool { return l.Unjudged > 0 && !t.o.Signals.KeepsNoRecordOnly(l.Name) }))
 	if v.NoRecord {
 		v.Unkept = 0
 	}

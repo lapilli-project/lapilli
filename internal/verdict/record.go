@@ -277,6 +277,24 @@ func NoRecordTextFor(noData bool) string {
 // by reading them, once each had started.
 const SomeUnjudgedSignalsText = `%d of the %d firings came with no incident written down in the two weeks before them, no window of a signal that could have seen them, and not every such signal read by then: they are counted, not judged, and are in no rule's precision.`
 
+// NoRecordSignalText says it of the firings of rules an entry ties only to
+// signals that keep no record (record: false): reading those never judges a
+// firing, only an incident written down or a window of them in the two
+// weeks before it does. judged: false leaves a rule out of judging.
+const NoRecordSignalText = `%d of the %d firings are of rules whose only signals keep no record (record: false), with no incident written down and no window of those signals in the two weeks before them: they are counted, not judged, and are in no rule's precision. Reading such a signal for longer doesn't judge them. To leave a rule out of judging, say judged: false in its entry in place of signals.`
+
+// UnjudgedElse are the Unjudged firings less those of rules judged only by
+// signals that keep no record (UnjudgedNoRecordSignal): those that wait
+// for an incident, or for a signal to be read.
+func (r *Report) UnjudgedElse() int { return r.Unjudged - r.UnjudgedNoRecordSignal }
+
+// OnlyNoRecordSignal says every firing not judged is of a rule judged only
+// by signals that keep no record, and there are some: NoRecordText would
+// leave out that reading those signals judges nothing, and what does.
+func (r *Report) OnlyNoRecordSignal() bool {
+	return r.UnjudgedNoRecordSignal > 0 && r.UnjudgedElse() <= 0
+}
+
 // SomeUnjudgedText says, for a person, how many of a period's firings had
 // no record at their time.
 const SomeUnjudgedText = `%d of the %d firings came with no incident written down in the two weeks before them, and caught none: they are counted, not judged, and are in no rule's precision.`

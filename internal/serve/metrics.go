@@ -78,6 +78,9 @@ func (s *Server) metrics(w http.ResponseWriter, r *http.Request) {
 			if !judgedDay {
 				rr.Unjudged += d.Firings - d.White
 				rr.DeploysUnjudged += d.Deploy - d.DeployWhite
+				if o.Signals.KeepsNoRecordOnly(rr.Rule) {
+					rr.UnjudgedNoRecordSignal += d.Firings - d.White
+				}
 			}
 			// What was done about the firings (docs/design/responses.md), once
 			// pages, changes or deploys are kept: of unknown use, black and
@@ -115,6 +118,7 @@ func (s *Server) metrics(w http.ResponseWriter, r *http.Request) {
 			}
 			rr.Noisy = verdict.RuleNoisy(o, at, rr.Firings-rr.Unjudged, rr.White, rr.Responses)
 			rep.Unjudged += rr.Unjudged
+			rep.UnjudgedNoRecordSignal += rr.UnjudgedNoRecordSignal
 			rep.Rules = append(rep.Rules, *rr)
 			total += rr.Firings
 		}

@@ -4,6 +4,12 @@
 
 ### Added
 
+- `unjudged_no_record_signal`, in the report and in each rule: of the firings
+  not judged (`unjudged`, which keeps its value and its meaning), those of
+  rules whose entry ties them only to signals that keep no record
+  (`record: false`). Reading such a signal never judges a firing; an incident
+  written down, or a window of those signals, in the two weeks before it
+  does. `lapilli verdict` and `lapilli serve` count it alike.
 - `--log-format text|json` for `lapilli serve` and `lapilli hooks`, and
   `serve.logFormat` in the chart (`json` passes it to serve's Deployment and
   the doorbell's). With `json` the log is one JSON object a line, with
@@ -38,9 +44,26 @@
 
 ### Changed
 
+- The log line `the history refused the nocache argument (HTTP 400)` is at
+  INFO, not WARN, its words as they were. A managed Prometheus refuses it at
+  every start and nothing is wrong that anyone can act on; the warning of a
+  range placed off the step's grid answered with points on it stays at WARN.
 - net/http's own errors from `lapilli serve`'s ports, such as `http: panic
   serving`, are lines of its log at WARN, in its format, and no longer plain
   text on stderr beside it.
+
+### Fixed
+
+- The text said of the firings of a rule judged only by signals that keep no
+  record (`record: false`) that they waited for an incident, or for a signal
+  to be read, since 0.53.0. No reading of such a signal judges them, and the
+  text never mentioned `judged: false`. It now says what is true of them: no
+  incident written down and no window of those signals in the two weeks
+  before them, that reading the signal for longer doesn't judge them, and
+  that `judged: false` in the rule's entry, in place of `signals`, leaves the
+  rule out of judging. The overview, the rules list, a rule's page, the
+  weekly digest and the reports of firings that came while people slept say
+  it alike, in English, Spanish, Japanese and Korean.
 
 ## [0.76.6] - 2026-12-21
 
