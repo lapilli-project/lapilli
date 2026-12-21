@@ -14,8 +14,12 @@ func (s *Server) incidentFilters(c pageCtx, v *incidentsView) {
 			wkn = strconv.Itoa(c.Weeks)
 		}
 	}
+	days := ""
+	if v.Days != 0 {
+		days = strconv.Itoa(v.Days)
+	}
 	href := func(source, signal, state string) string {
-		return c.Link("/incidents", "weeks", wkn, "week", wk, "source", source, "signal", signal, "state", state)
+		return c.Link("/incidents", "weeks", wkn, "week", wk, "days", days, "source", source, "signal", signal, "state", state)
 	}
 	src := facet{Param: "source", Name: "Of", Instant: true, Links: []facetLink{
 		{Label: "all", Href: href("", "", v.State), Current: v.Source == "", Count: -1},

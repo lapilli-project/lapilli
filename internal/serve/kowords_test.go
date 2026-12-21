@@ -123,14 +123,23 @@ var provenance = map[string]bool{"From": true, "from %s": true, "a deploy's sour
 // 안 됨, a firing with no record; and its sentences end in 해요, not 합니다
 // (docs/design/ui.md, and bundles 65 and the copy sweep). The sweep from 잡
 // to 탐지 stops at words that only contain 잡: 바로잡, 자리잡, 붙잡, 따라잡.
+// Nor words no one on call says of these things, which read as a
+// translation: 온전한 주 (완료된 주), 몫 (대상), 견주다 and 맞춰 보다 (비교하다),
+// 침묵 (사일런스), 안 부름 (발송 안 됨), 레이블 (라벨), 쓸모없는 (유용하지 않은).
 func TestKoreanTerms(t *testing.T) {
 	parallel(t)
 	for en, ko := range catalogs["ko"] {
 		for _, w := range []string{"무언가를 잡", "아무것도 못 잡", "재생", "괜히", "헛알림", "깨운", "깨움", "원장", "표시 구간", "은퇴", "에피소드", "판정 안 함",
-			"발화", "놓친", "놓침", "놓쳤", "니다", "바로탐지", "자리탐지", "붙탐지", "따라탐지", "사로탐지", "손탐지"} {
+			"발화", "놓친", "놓침", "놓쳤", "니다", "바로탐지", "자리탐지", "붙탐지", "따라탐지", "사로탐지", "손탐지",
+			"온전한", "몫", "견주", "견줘", "맞춰 보", "맞춰 봤", "침묵", "안 부", "레이블", "쓸모"} {
 			if strings.Contains(ko, w) && !strings.Contains(en, "returned anything") {
 				t.Errorf("%q says %s: %q", en, w, ko)
 			}
+		}
+		// 세요, of 세다, reads as a request (주세요) where it says what is
+		// counted: 집계해요.
+		if m := koCounted.FindString(ko); m != "" {
+			t.Errorf("%q says %q for what is counted, say 집계해요: %q", en, m, ko)
 		}
 		if strings.Contains(ko, "출처") && !provenance[en] {
 			t.Errorf("%q says 출처 for what isn't a provenance: say 데이터 소스 or 인시던트 소스: %q", en, ko)
@@ -146,6 +155,10 @@ func TestKoreanTerms(t *testing.T) {
 		}
 	}
 }
+
+// koCounted is 세다 (to count) in the forms a page would say it in, not the
+// 세요 that ends 하세요 and the like.
+var koCounted = regexp.MustCompile(`(?:^|[^가-힣])(?:세요|세지|세는|세어|세고|세면|셌|셀 |센 )`)
 
 // latinParticle is a Latin word, a number or a closing sign, a space, and
 // a particle that should follow it directly.

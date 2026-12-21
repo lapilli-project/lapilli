@@ -74,7 +74,8 @@ func TestGoalsWeeklyUnchanged(t *testing.T) {
 	// The overview's Goals card and the lines of goals in What to look
 	// at, as the page shows them and as they are worked out.
 	for name, path := range map[string]string{"overview.html": "/", "overview-payments.html": "/?team=payments"} {
-		body := page(path, "")
+		// Without the board, which the release before has none of.
+		body := withoutBoard(page(path, ""))
 		var parts []string
 		if i := strings.Index(body, "<section class=\"card\">\n  <h2>Goals</h2>"); i >= 0 {
 			j := strings.Index(body[i:], "</section>")

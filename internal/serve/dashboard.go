@@ -179,6 +179,10 @@ const (
 	heatCells      = 12
 	heatRows       = 12
 	actionsShown   = 8
+	// itemsShown and heatShown are how many of the items to look at and of
+	// the rules where the noise is lead the overview, the rest in a disclosure.
+	itemsShown = 3
+	heatShown  = 6
 	// actionsKept is how many actions are made into items, a bound on the
 	// work of a set of many noisy rules.
 	actionsKept          = 120
@@ -226,6 +230,18 @@ type column struct {
 func (c column) Mark() string {
 	return fmt.Sprintf("M%.1f 1.5H%.1fL%.1f 8.5Z", c.Mid+2.5, c.Mid+11.5, c.Mid+7)
 }
+
+// HitX and HitW are where the column is hit by the pointer: its whole
+// band, the room between the bars too (Band and BandW leave a unit at
+// each side), so that the others fade while the pointer is anywhere in
+// the chart and not only while it is over a bar.
+func (c column) HitX() float64 { return hundredth(c.Band - 1) }
+func (c column) HitW() float64 { return hundredth(c.BandW + 2) }
+
+// hundredth rounds a place on a chart, so that its last digits don't differ
+// from one processor to another.
+func hundredth(x float64) float64 { return math.Round(x*100) / 100 }
+
 func (c column) Dot() float64 {
 	if c.Deploys > 0 {
 		return c.Mid - 7
@@ -378,9 +394,12 @@ type dashboard struct {
 	// than 14 days (docs/design/judging.md, "Through judging again").
 	MovedVerdicts  *movedCount
 	Empty, Backlog bool
-	Cursor         time.Time
-	Run            *ledger.Run
-	From, To       time.Time // the last whole week
+	// Board is the last seven days, hour by hour, drawn first
+	// (docs/design/board.md); nil with nothing in the ledger.
+	Board    *boardView
+	Cursor   time.Time
+	Run      *ledger.Run
+	From, To time.Time // the last whole week
 	// SoFar is what the week under way has so far, said first when the last
 	// whole week is mostly before the first backtest, and so mostly not known.
 	SoFar string
@@ -417,6 +436,7 @@ type dashboard struct {
 	ReplayWhen             time.Time
 	failedNames            map[string]bool
 	Items                  []lookItem
+	ItemsRest              []lookItem
 	// ByNothing says some rule entry judges its rules by nothing: the
 	// stones' legend says those not judged may be so for that.
 	ByNothing bool
@@ -424,6 +444,7 @@ type dashboard struct {
 	Precision lineChart
 	Incidents columnChart
 	Heat      []heatRow
+	HeatRest  []heatRow
 	HeatWeeks []heatHead
 	HeatLeft  bool // weeks with no record left out of it
 	Actions   []action
@@ -634,6 +655,13 @@ func (s *Server) overview(r *http.Request) (any, error) {
 		v.TeamNoRules = !slices.ContainsFunc(slices.Collect(maps.Values(o.rule)), func(id int64) bool { return id == team.ID })
 	}
 	missed, undecided := s.missedUndecided(t, o, team, incs)
+	var read time.Time
+	if v.Backlog {
+		read = v.Cursor
+	}
+	if v.Board, err = s.board(ctx, l, t, o, team, incs, replayedFrom, read, tried); err != nil {
+		return nil, err
+	}
 	for _, in := range incs {
 		w := ledger.Week(s.l.Day(in.Start))
 		if team != nil && in.Counts && !o.ownedByAny(in) && byWeek[w] != nil && t.stateAll(in, w) == "missed" {
@@ -793,6 +821,10 @@ func (s *Server) overview(r *http.Request) (any, error) {
 		return nil, err
 	}
 	v.Heat, v.HeatWeeks, v.HeatLeft = s.heat(l, t, lines)
+	// Six rules lead; the rest are in a disclosure.
+	if len(v.Heat) > heatShown {
+		v.Heat, v.HeatRest = v.Heat[:heatShown], v.Heat[heatShown:]
+	}
 	reviews, err := s.reviews(ctx, "", 1)
 	if err != nil {
 		return nil, err
@@ -822,6 +854,10 @@ func (s *Server) overview(r *http.Request) (any, error) {
 	v.Actions = v.Actions[:0:0]
 	for _, it := range v.Items {
 		v.Actions = append(v.Actions, it.Lines...)
+	}
+	// Three items lead; the rest are in a disclosure.
+	if len(v.Items) > itemsShown {
+		v.Items, v.ItemsRest = v.Items[:itemsShown], v.Items[itemsShown:]
 	}
 	if len(v.Tasks) > 6 {
 		v.Tasks = v.Tasks[:6]

@@ -5,6 +5,7 @@ import (
 	"maps"
 	"net/http"
 	"slices"
+	"strconv"
 )
 
 // A period of 1, 4 or 12 weeks is calendar weeks, Monday to Monday, and the
@@ -31,6 +32,9 @@ func (s *Server) weekBar(b *barView, name string, r *http.Request, c pageCtx) {
 	}
 	q := r.URL.Query()
 	if q.Get("week") == "" {
+		if name == "incidents" && q.Get("days") == strconv.Itoa(boardDays) {
+			b.Days, b.WeekHref = true, b.barHref(c.Team, c.TeamSet, c.Weeks)
+		}
 		return
 	}
 	wk := s.weekOf(q)

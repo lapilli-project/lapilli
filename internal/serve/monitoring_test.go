@@ -69,7 +69,10 @@ func TestOverviewOrderAndTable(t *testing.T) {
 	s := demoServer(t)
 	_, body, _ := get(t, s.Handler(), "/")
 	at := -1
-	for _, x := range []string{"<h1>Week of ", `class="headline"`, `class="tier tier-first"`, `class="tier tier-rest"`, `class="health quiet"`, `id="look-h"`, `<h2 id="heat-h">Where the noise is</h2>`,
+	// The board, and what to look at, lead under the h1 of the last seven
+	// days; the week of the cards is the page's second part
+	// (docs/design/board.md).
+	for _, x := range []string{"<h1>The last 7 days</h1>", `class="board-card"`, `id="look-h"`, `<h2 class="part" id="week">Week of `, `class="headline"`, `class="tier tier-first"`, `class="tier tier-rest"`, `class="health quiet"`, `<h2 id="heat-h">Where the noise is</h2>`,
 		`id="trend"`, `id="by-week"`, "<h2>Open tasks</h2>", "<h2>Outcomes</h2>"} {
 		i := strings.Index(body, x)
 		if i < at || i < 0 {

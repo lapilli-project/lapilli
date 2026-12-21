@@ -67,7 +67,7 @@
     <ul class="legend"><li><span class="key src-file"></span>{{t "from the incidents file or a tool"}}</li><li><span class="key src-ui"></span>{{t "written in Lapilli"}}</li><li><span class="key src-impact"></span>{{t "impact windows to decide"}}</li></ul></figcaption>
   <svg class="chart" viewBox="0 0 560 200" role="img" aria-label="{{t "Incidents by week, by where they came from; the same numbers are in the table below"}}">
     {{range .Sources.Ticks}}<line class="grid" x1="44" x2="550" y1="{{.Y}}" y2="{{.Y}}"/><text class="tick" x="38" y="{{.Y}}" dy="4">{{.Label}}</text>{{end}}
-    {{range .Sources.Columns}}<g>{{range .Segments}}<path class="{{.Class}}" d="{{.Path}}"><title>{{.Title}}</title></path>{{end}}
+    {{range .Sources.Columns}}<g>{{template "colhit" .}}{{range .Segments}}<path class="{{.Class}}" d="{{.Path}}"><title>{{.Title}}</title></path>{{end}}
       <text class="wk{{if .Current}} now{{end}}{{if .Alt}} alt{{end}}" x="{{.Mid}}" y="192">{{if .Current}}{{t "so far"}}{{else}}{{.Label}}{{end}}</text></g>{{end}}
     <line class="base" x1="44" x2="550" y1="{{.Sources.Base}}" y2="{{.Sources.Base}}"/>
   </svg>
@@ -105,7 +105,7 @@
   <figcaption><h2>{{t "Edits by week"}}</h2><p class="quiet">{{t "What people wrote in the UI or the API: incidents, decisions, tasks, quiet windows, notes, comments."}}</p></figcaption>
   <svg class="chart" viewBox="0 0 560 200" role="img" aria-label="{{t "Edits by week; the same numbers are in the table below"}}">
     {{range .Edits.Ticks}}<line class="grid" x1="44" x2="550" y1="{{.Y}}" y2="{{.Y}}"/><text class="tick" x="38" y="{{.Y}}" dy="4">{{.Label}}</text>{{end}}
-    {{range .Edits.Columns}}<g>{{range .Segments}}<path class="{{.Class}}" d="{{.Path}}"><title>{{.Title}}</title></path>{{end}}
+    {{range .Edits.Columns}}<g>{{template "colhit" .}}{{range .Segments}}<path class="{{.Class}}" d="{{.Path}}"><title>{{.Title}}</title></path>{{end}}
       <text class="wk{{if .Current}} now{{end}}{{if .Alt}} alt{{end}}" x="{{.Mid}}" y="192">{{if .Current}}{{t "so far"}}{{else}}{{.Label}}{{end}}</text></g>{{end}}
     <line class="base" x1="44" x2="550" y1="{{.Edits.Base}}" y2="{{.Edits.Base}}"/>
   </svg>

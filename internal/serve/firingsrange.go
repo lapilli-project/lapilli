@@ -30,6 +30,17 @@ const maxRange = 14 * 24 * time.Hour
 // localTime is the format a time is asked for in: a datetime-local input's.
 const localTime = "2006-01-02T15:04"
 
+// askTime is t as a link asks for it: the clock's time, and with its offset
+// where that alone is read as another time, in an hour the clocks repeat.
+func askTime(t time.Time, loc *time.Location) string {
+	lt := t.In(loc)
+	v := lt.Format(localTime)
+	if back, err := time.ParseInLocation(localTime, v, loc); err != nil || back.Unix() != t.Truncate(time.Minute).Unix() {
+		return lt.Format(localTime + "Z07:00")
+	}
+	return v
+}
+
 // rangeOf reads the range a query asks for: ok is false for none (a day is
 // shown); err for one that can't be read. Presets are worked out as of now.
 func (s *Server) rangeOf(q url.Values, o verdict.Options, team *ledger.Team, digest time.Time) (a firingsAsk, ok bool, err error) {
@@ -58,6 +69,9 @@ func (s *Server) rangeOf(q url.Values, o verdict.Options, team *ledger.Team, dig
 	}
 	parse := func(name, v string) (time.Time, error) {
 		t, err := time.ParseInLocation(localTime, v, s.cfg.Loc)
+		if err != nil {
+			t, err = time.Parse(localTime+"Z07:00", v) // as askTime has one the clocks repeat
+		}
 		if err != nil {
 			return t, bad("%s %q: want a date and time like 2026-11-02T23:00", name, v)
 		}
@@ -208,7 +222,7 @@ func (s *Server) digestLinks(l string, from, to time.Time, team *ledger.Team) st
 		return "?" + q.Encode()
 	}
 	rulesURL := base + "/rules" + withTeam(url.Values{"week": {day}})
-	firingsURL := base + "/firings" + withTeam(url.Values{"from": {from.In(loc).Format(localTime)}, "to": {to.In(loc).Format(localTime)}})
+	firingsURL := base + "/firings" + withTeam(url.Values{"from": {askTime(from, loc)}, "to": {askTime(to, loc)}})
 	overviewURL := base + "/" + withTeam(url.Values{})
 	return tr(l, "Links: the rules of the week %s, the alert history of the week %s, the overview %s.", rulesURL, firingsURL, overviewURL)
 }

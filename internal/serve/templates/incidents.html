@@ -1,8 +1,8 @@
 {{define "incidents"}}{{$title := t "Incidents"}}{{template "top" (titled . $title)}}{{$loc := .Loc}}{{$ro := .Status.ReadOnly}}{{with .View}}
 <div class="head"><h1>{{dated $title}}</h1>{{template "scope" $}}</div>
 <p class="lede">{{if .Week}}{{t "What went wrong in the week of %s, and what caught it." .Week}}{{else}}{{t "What went wrong, and what caught it."}}{{end}}</p>
-{{if not .Week}}<p class="period">{{span .Weeks .SpanFrom}}</p>{{end}}
-<div class="actions">{{$wk := ""}}{{$wkn := print .Weeks}}{{if .Week}}{{$wk = .Week}}{{$wkn = ""}}{{with $.Ctx.Weeks}}{{$wkn = print .}}{{end}}{{end}}{{template "action" (withHref (mainAction $ "Write one down" (not $ro) "editor" "") ($.Link "/incidents#add" "add" 1 "weeks" $wkn "week" $wk "source" .Source "signal" .Signal "state" .State))}}</div>
+{{if .Days}}<p class="period">{{t "Those on at any time in the last 7 days, as the overview counts them."}}</p>{{else if not .Week}}<p class="period">{{span .Weeks .SpanFrom}}</p>{{end}}
+<div class="actions">{{$wk := ""}}{{$wkn := print .Weeks}}{{if .Week}}{{$wk = .Week}}{{$wkn = ""}}{{with $.Ctx.Weeks}}{{$wkn = print .}}{{end}}{{end}}{{template "action" (withHref (mainAction $ "Write one down" (not $ro) "editor" "") ($.Link "/incidents#add" "add" 1 "weeks" $wkn "week" $wk "days" (or .Days "") "source" .Source "signal" .Signal "state" .State))}}</div>
 {{template "formtop" $}}
 {{with .UnownedMissed}}<p class="notice status-unknown"><span class="sign" aria-hidden="true">?</span> {{unowned . $.View.Weeks}} <a href="{{$.Link "/teams"}}">{{t "Teams"}}</a></p>{{end}}
 {{$of := ""}}{{if and (not .Chips) (eq (len .Lines) .Of)}}{{if eq .Judged.Total .Of}}{{if eq .Of 1}}{{$of = t "1 incident"}}{{else}}{{$of = t "%d incidents" .Of}}{{end}}{{else if eq .Of 1}}{{$of = t "1 incident, not judged against"}}{{else if eq .Judged.Total 1}}{{$of = t "%d incidents, 1 of them judged against" .Of}}{{else}}{{$of = t "%d incidents, %d of them judged against" .Of .Judged.Total}}{{end}}{{else if eq .Of 1}}{{$of = t "%d of 1 incident" (len .Lines)}}{{else}}{{$of = t "%d of %d incidents" (len .Lines) .Of}}{{end}}{{template "filterrow" (frow $ .Chips $of .Clear false)}}
@@ -36,7 +36,7 @@
   {{template "fnote" (.Back.Note "labels" (t "For example: %s" "service=checkout service=cart"))}}
   <label>{{t "Id"}} <input id="f-id" name="id" maxlength="64" value="{{.Back.Val "id" ""}}" {{.Back.Attr "id" true}}></label>
   {{template "fnote" (.Back.Note "id" (t "Left empty: %s" (t "next L-n")))}}
-  <p class="row"><button>{{t "Write it down"}}</button> <a href="{{$.Link "/incidents" "weeks" $wkn "week" $wk "source" .Source "signal" .Signal "state" .State}}">{{t "Cancel"}}</a></p>
+  <p class="row"><button>{{t "Write it down"}}</button> <a href="{{$.Link "/incidents" "weeks" $wkn "week" $wk "days" (or .Days "") "source" .Source "signal" .Signal "state" .State}}">{{t "Cancel"}}</a></p>
 </form></section>
 {{end}}
 {{end}}{{template "bottom" .}}{{end}}

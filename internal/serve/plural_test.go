@@ -72,9 +72,9 @@ func TestOneSaysSingular(t *testing.T) {
 		ko   string
 	}{
 		{"%d windows found; %d of them would count, the rest covered by an incident written down or decided before.", []any{1, 1},
-			"1 window found, and it would count.", "구간 1개를 찾았고 인시던트로 세어요."},
+			"1 window found, and it would count.", "구간 1개를 찾았어요. 저장하면 인시던트로 집계해요."},
 		{"%d windows found; %d of them would count, the rest covered by an incident written down or decided before.", []any{1, 0},
-			"1 window found, and it wouldn't count: an incident written down or decided before covers it.", "구간 1개를 찾았지만 세지 않아요. 기록된 인시던트가 덮거나 이미 판단된 것이에요."},
+			"1 window found, and it wouldn't count: an incident written down or decided before covers it.", "구간 1개를 찾았지만 집계하지 않아요. 기록된 인시던트와 겹치거나 이미 판단했어요."},
 		{"%d windows found; %d of them would count, the rest covered by an incident written down or decided before.", []any{3, 1},
 			"3 windows found; 1 of them would count, the rest covered by an incident written down or decided before.", ""},
 		{"Worked out from %s to %s: %d notifications, %d of them pages.", []any{"a", "b", 1, 1},

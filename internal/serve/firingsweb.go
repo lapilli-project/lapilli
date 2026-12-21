@@ -65,8 +65,8 @@ func (a firingsAsk) url(loc dayLedger) string {
 	case a.rng != "":
 		q.Set("range", a.rng)
 	case a.ranged:
-		q.Set("from", a.from.In(loc.Location()).Format(localTime))
-		q.Set("to", a.to.In(loc.Location()).Format(localTime))
+		q.Set("from", askTime(a.from, loc.Location()))
+		q.Set("to", askTime(a.to, loc.Location()))
 	default:
 		q.Set("day", loc.Midnight(a.day).In(loc.Location()).Format("2006-01-02"))
 	}

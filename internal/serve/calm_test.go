@@ -116,15 +116,16 @@ func TestControlsOneShape(t *testing.T) {
 	}
 }
 
-// TestOverviewLookFirst: what to look at is under the tiles, before the
-// charts; no link on the overview has an arrow after it.
+// TestOverviewLookFirst: the board leads, what to look at is under it,
+// before the week's tiles and the charts; no link on the overview has an
+// arrow after it.
 func TestOverviewLookFirst(t *testing.T) {
 	parallel(t)
 	s := pagesServer(t)
 	_, body, _ := get(t, s.Handler(), "/")
-	tiles, look, charts := strings.Index(body, `<section class="tiles`), strings.Index(body, `id="look-h"`), strings.Index(body, "Firings by week")
-	if tiles < 0 || look < tiles || charts < look {
-		t.Errorf("the tiles at %d, what to look at at %d, the charts at %d", tiles, look, charts)
+	board, tiles, look, charts := strings.Index(body, `class="board-card"`), strings.Index(body, `<section class="tiles`), strings.Index(body, `id="look-h"`), strings.Index(body, "Firings by week")
+	if board < 0 || look < board || tiles < look || charts < tiles {
+		t.Errorf("the board at %d, what to look at at %d, the tiles at %d, the charts at %d", board, look, tiles, charts)
 	}
 	if regexp.MustCompile(`→\s*(</span>\s*)?</a>`).MatchString(body) {
 		t.Error("a link on the overview ends in an arrow")
