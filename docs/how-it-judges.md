@@ -221,6 +221,17 @@ it never takes a catch away. The report says after the incidents table how
 many catches were by dependency, by which rules, and how many edges the
 graph had.
 
+### A catch judged by a signal on a metric the rule reads too
+
+An impact signal written with the query of an alert agrees with the alert
+because both read one metric, so a wrong metric could make both wrong and
+the catch still count as right. The report says, in a line after the rules'
+table, how many catches were judged only by windows of signals that read a
+metric the rule reads too; it changes no stone and no number, and it can
+miss some and say too much where an expression reads several metrics
+([A signal that reads the alert's metric too](impact.md#a-signal-that-reads-the-alerts-metric-too),
+[the fields](numbers.md#judged-by-a-signal-on-a-metric-the-rule-reads-too)).
+
 ## No record, no verdict
 
 **No record, no verdict.** A firing that caught nothing caught nothing

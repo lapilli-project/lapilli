@@ -4457,5 +4457,9 @@
  "Pick a part of Lapilli to look after.": "Elige una parte de Lapilli de la que ocuparte.",
  "Where notices, digests and reports go.": "Adónde van los avisos, los resúmenes y los informes.",
  "How early a firing still catches an incident, such as 15m.": "Con cuánta antelación un disparo aún detecta un incidente, por ejemplo 15m.",
- "The fewest firings for a rule to be noisy.": "El menor número de disparos para que una regla sea ruidosa."
+ "The fewest firings for a rule to be noisy.": "El menor número de disparos para que una regla sea ruidosa.",
+ "%d of the %d catches were judged only by an impact signal that reads a metric the rule reads too: were that metric wrong, both could be.": "%[1]d de las %[2]d detecciones se juzgaron solo con una señal de impacto que lee una métrica que la regla también lee: si esa métrica fuera incorrecta, ambas podrían serlo.",
+ "%d of the %d catch was judged only by an impact signal that reads a metric the rule reads too: were that metric wrong, both could be.": "%[1]d de %[2]d detección se juzgó solo con una señal de impacto que lee una métrica que la regla también lee: si esa métrica fuera incorrecta, ambas podrían serlo.",
+ "Every catch of this rule was: %s.": "Todas las detecciones de esta regla fueron así: %s.",
+ "Every catch of these rules was: %s.": "Todas las detecciones de estas reglas fueron así: %s."
 }

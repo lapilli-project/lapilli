@@ -142,6 +142,16 @@ type Options struct {
 	// about them: lapilli serve.
 	RolloutMatch []string                        `json:"-"`
 	Within       func(rule string) time.Duration `json:"-"`
+	// OwnMetric, when not nil, says which metrics a rule and an impact
+	// signal both read, by the rule's name and the signal's ("" for the one
+	// impact signal with no name): the names, or none when they share none
+	// or it isn't known (docs/design/ownmetric.md). A white firing that
+	// caught only windows of such signals is then said to have been judged
+	// by a signal that reads a metric the rule reads too (Judged.OwnMetric):
+	// a metric that, were it wrong, would make both so. It changes no stone
+	// and no number but WhiteOwnMetric; nil, as lapilli serve leaves it,
+	// says nothing. It is asked once for each rule and signal in a report.
+	OwnMetric func(rule, signal string) []string `json:"-"`
 }
 
 // The defaults for Options.NoisyFirings and Options.NoisyPrecision.
@@ -197,6 +207,16 @@ type Judged struct {
 	// windows keep its record, and so does reading those of them that keep
 	// the record, from when all of them started.
 	Signals []string `json:"signals,omitempty"`
+	// OwnMetric, of a white firing, are the metrics that the signals that
+	// judged it and its rule both read, sorted, when only such signals did:
+	// every incident it caught directly is a window an impact signal found
+	// (not written, copied in, confirmed or marked "This was real"), none by
+	// the service graph, and each of those signals reads a metric the rule's
+	// condition reads too. It is not that the metric alone fired it or
+	// opened the window: an expression that reads several (a or b) may have
+	// held on another. A part of White: its rule's WhiteOwnMetric counts
+	// it. Only with Options.OwnMetric.
+	OwnMetric []string `json:"own_metric,omitempty"`
 	// Marked are, in lapilli serve, the kinds of marked window it came
 	// during (docs/design/marked.md), in order: of its rule's Marked.
 	Marked []string `json:"marked,omitempty"`
@@ -248,7 +268,11 @@ type RuleResult struct {
 	// service graph (Options.Depends): no firing's own labels or link
 	// caught anything. How much the graph widened its precision.
 	WhiteByDependency int `json:"white_by_dependency,omitempty"`
-	Refired           int `json:"refired"` // firings that came within RefireWithin of the last one resolving
+	// WhiteOwnMetric are of its white firings those judged only by signals
+	// that read a metric the rule reads too (Judged.OwnMetric): were that
+	// metric wrong, both could be. Only with Options.OwnMetric.
+	WhiteOwnMetric int `json:"white_own_metric,omitempty"`
+	Refired        int `json:"refired"` // firings that came within RefireWithin of the last one resolving
 	// Late are of its black firings (its unjudged among them, as Black
 	// counts them) those that came after an incident was over, its
 	// condition having held in it (Judged.After): black all the same, as
@@ -655,10 +679,14 @@ type Report struct {
 	Unjudged int  `json:"unjudged,omitempty"`
 	// UnjudgedNoRecordSignal are those of Unjudged of rules judged only by
 	// signals that keep no record (RuleResult.UnjudgedNoRecordSignal).
-	UnjudgedNoRecordSignal int              `json:"unjudged_no_record_signal,omitempty"`
-	Rules                  []RuleResult     `json:"rules"`
-	Incidents              []IncidentResult `json:"incidents"`
-	Firings                []Judged         `json:"firings"`
+	UnjudgedNoRecordSignal int `json:"unjudged_no_record_signal,omitempty"`
+	// WhiteOwnMetric are the firings of all its rules judged only by
+	// signals that read a metric the rule reads too
+	// (RuleResult.WhiteOwnMetric), a part of their white.
+	WhiteOwnMetric int              `json:"white_own_metric,omitempty"`
+	Rules          []RuleResult     `json:"rules"`
+	Incidents      []IncidentResult `json:"incidents"`
+	Firings        []Judged         `json:"firings"`
 	// Suggestions are noisy rules that would have kept their catches with
 	// a longer "for".
 	Suggestions []Suggestion `json:"suggestions,omitempty"`
@@ -963,6 +991,20 @@ func Judge(known []rules.Rule, fs []firing.Firing, incs []incident.Incident, o O
 	}
 	_, people := Place(o.Verdicts, fs, o.Match, o.VerdictReach(func(rule string) time.Duration { return forOf[rule] }))
 	notJudged := map[string]bool{}
+	// What a rule and a signal both read, asked of Options.OwnMetric once.
+	// Replayed as several versions, a rule's metrics are those every
+	// version shares (the caller's, as Options.Versions says nothing of
+	// when each took effect): so it can miss a catch that a version did.
+	ownShared := map[[2]string][]string{}
+	ownOf := func(rule, signal string) []string {
+		k := [2]string{rule, signal}
+		ms, ok := ownShared[k]
+		if !ok {
+			ms = o.OwnMetric(rule, signal)
+			ownShared[k] = ms
+		}
+		return ms
+	}
 	for fi, f := range fs {
 		if !f.Active(o.From, o.To) {
 			continue
@@ -984,6 +1026,8 @@ func Judge(known []rules.Rule, fs []firing.Firing, incs []incident.Incident, o O
 		}
 		j.NotJudged, j.JudgedByNothing = nj, nj
 		anyDirect := false // a catch that wasn't by the service graph
+		anyVia := false    // a catch that was
+		var directIn []int // the incidents it caught directly
 		lapilli := false   // white as Lapilli judged it: caught an incident "This was real" didn't write
 		for i, in := range inPeriod {
 			if nj {
@@ -1005,9 +1049,13 @@ func Judge(known []rules.Rule, fs []firing.Firing, incs []incident.Incident, o O
 			if link {
 				linked[i][f.Rule] = true
 			}
+			if by.Dependency != nil {
+				anyVia = true
+			}
 			if by.Dependency == nil {
 				direct[i][f.Rule] = true
 				anyDirect = true
+				directIn = append(directIn, i)
 				if len(lacked) == 0 {
 					dproper[i][f.Rule] = true
 				} else {
@@ -1030,6 +1078,12 @@ func Judge(known []rules.Rule, fs []firing.Firing, incs []incident.Incident, o O
 			}
 		}
 		j.ByDependency = j.White && !anyDirect
+		// Judged only by windows of signals that read a metric the rule
+		// reads too. One that caught by the service graph too is judged by
+		// more than that, and isn't said.
+		if j.White && o.OwnMetric != nil && !anyVia && len(directIn) > 0 {
+			j.OwnMetric = ownMetricOf(f.Rule, directIn, inPeriod, ownOf)
+		}
 		j.Held = HeldFrom(f, held)
 		if !j.White && !nj {
 			j.After = cameAfter(f, j.Held, inPeriod, catches, after, o)
@@ -1049,6 +1103,10 @@ func Judge(known []rules.Rule, fs []firing.Firing, incs []incident.Incident, o O
 			r.White++
 			if j.ByDependency {
 				r.WhiteByDependency++
+			}
+			if j.OwnMetric != nil {
+				r.WhiteOwnMetric++
+				rep.WhiteOwnMetric++
 			}
 		} else {
 			r.Black++
@@ -1156,6 +1214,28 @@ func Judge(known []rules.Rule, fs []firing.Firing, incs []incident.Incident, o O
 	rep.countEpisodes(o, at)
 	rep.Credit(nil)
 	return rep
+}
+
+// ownMetricOf are the metrics a firing of rule was judged on, when every
+// incident it caught directly (those of inPeriod at in) is a window an
+// impact signal found that nobody confirmed, and the signal of each shares a
+// metric with the rule (ownOf): the names of them all, sorted. Nil when
+// any isn't.
+func ownMetricOf(rule string, in []int, inPeriod []incident.Incident, ownOf func(rule, signal string) []string) []string {
+	var names []string
+	for _, i := range in {
+		w := inPeriod[i]
+		if !w.Candidate || w.Real {
+			return nil
+		}
+		shared := ownOf(rule, w.Signal)
+		if len(shared) == 0 {
+			return nil
+		}
+		names = append(names, shared...)
+	}
+	slices.Sort(names)
+	return slices.Compact(names)
 }
 
 // MarkNotKnown sets NotKnown on each incident nothing caught, while a rule
