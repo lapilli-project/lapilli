@@ -4529,7 +4529,7 @@
  "Together, as one problem's alerts do, and no incident is written down then. If it was one, write it down; if not, group these rules' alerts into one notification (%s).": "1 つの問題のアラートのように同時に発火しましたが、その時間帯のインシデントは記録されていません。障害だったならインシデントとして記録してください。そうでなければ、これらのルールのアラートを 1 回の通知にまとめてください (%s)。",
  "Write it down as an incident": "インシデントとして記録",
  "%[1]s fired at %[2]s on %[3]d of the 7 days.": "%[1]s が 7 日のうち %[3]d 日、%[2]s に発火しました。",
- "At a set hour: a job, or a check that alerts get through, not a problem that comes and goes. A check, leave out of judging (%[1]s); a job, put a quiet window over that hour.": "決まった時刻に発火しています。問題というより、バッチ処理か、アラート経路の疎通確認です。確認用なら判定から外し (%[1]s)、バッチが原因ならその時間にメンテナンスウィンドウを設定してください。",
+ "At a set hour, as a scheduled job or a check that alerts get through fires. If it is a check, leave it out of judging (%[1]s); if a job, put a quiet window over that hour.": "決まった時刻に発火しています。バッチ処理やアラート経路の疎通確認によくある発火の仕方です。確認用なら判定から外し (%[1]s)、バッチが原因ならその時間にメンテナンスウィンドウを設定してください。",
  "Last week's backtest: %[1]s with for %[2]s → %[3]s fired %[4]d → %[5]d, still catching %[6]d.": "先週のバックテスト: %[1]s の for を %[2]s → %[3]s に延ばすと発火は %[4]d → %[5]d 件、検知していた %[6]d 件はそのままです。",
  "Last week's backtest: %[1]s with for %[2]s → %[3]s fired %[4]d → %[5]d.": "先週のバックテスト: %[1]s の for を %[2]s → %[3]s に延ばすと発火は %[4]d → %[5]d 件です。",
  "Show 1 more pattern": "パターンをさらに 1 件表示",

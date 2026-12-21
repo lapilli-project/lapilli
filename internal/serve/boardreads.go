@@ -268,7 +268,9 @@ func findPiles(units []readUnit, from, to time.Time) []readFound {
 			}
 		}
 		if n, _ := countUnits(in); n >= pileMinFirings && len(readRules(in)) >= threshold {
-			out = append(out, readFound{Kind: readPile, Rules: readRules(in), Units: in, Firings: n, From: start, To: end})
+			// Said over its firings, the first quarter's start to the last's
+			// end: a seed window may begin before anything fired in it.
+			out = append(out, readFound{Kind: readPile, Rules: readRules(in), Units: in, Firings: n, From: in[0].At, To: in[len(in)-1].At.Add(ledger.Quarter)})
 		}
 	}
 	return out
@@ -377,7 +379,7 @@ func (s *Server) boardReads(ctx context.Context, l string, v *boardView, rows []
 			if !slices.Contains(c.Reads, k) {
 				c.Reads = append(c.Reads, k)
 			}
-			if j == 0 && k <= readsShown {
+			if j == 0 && k <= readsShown && c.Pin == 0 {
 				c.Pin = k
 			}
 		}
@@ -461,7 +463,7 @@ func (s *Server) sayRead(l string, f readFound, k int, drawn []ledger.Incident, 
 	case readDaily:
 		r.Label = tr(l, "Every day at the same hour")
 		r.What = trBDI(l, "%[1]s fired at %[2]s on %[3]d of the 7 days.", rule, fmt.Sprintf("%02d:00", f.Hour), f.Days)
-		r.Why = trBDI(l, "At a set hour: a job, or a check that alerts get through, not a problem that comes and goes. A check, leave out of judging (%[1]s); a job, put a quiet window over that hour.",
+		r.Why = trBDI(l, "At a set hour, as a scheduled job or a check that alerts get through fires. If it is a check, leave it out of judging (%[1]s); if a job, put a quiet window over that hour.",
 			asCode("judged: false"))
 		r.Links = []readLink{ruleLink, {Text: tr(l, "Add a quiet window"), Href: "/windows?" + url.Values{"for_rule": {rule}, "add": {"1"}}.Encode() + "#add", Write: true}}
 	}

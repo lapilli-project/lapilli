@@ -315,7 +315,7 @@ func TestReadsDemo(t *testing.T) {
 		text string
 	}{
 		{run, "IndexerCrashLooping fired 17 times, Fri 19:00 to Sat 07:15."},
-		{pile, "During INC-111 Checkout latency, 8 rules fired 9 times, Sun 07:45 to 08:45."},
+		{pile, "During INC-111 Checkout latency, 8 rules fired 9 times, Sun 08:00 to 08:45."},
 		{daily, "JobFailed fired at 02:00 on 6 of the 7 days."},
 	} {
 		if got := tagRE.ReplaceAllString(string(c.p.What), ""); got != c.text {
@@ -486,7 +486,7 @@ func TestReadsTexts(t *testing.T) {
 		"%[1]d rules fired %[2]d times, %[3]s to %[4]s.",
 		"Together, as one problem's alerts do, and no incident is written down then. If it was one, write it down; if not, group these rules' alerts into one notification (%s).",
 		"%[1]s fired at %[2]s on %[3]d of the 7 days.",
-		"At a set hour: a job, or a check that alerts get through, not a problem that comes and goes. A check, leave out of judging (%[1]s); a job, put a quiet window over that hour.",
+		"At a set hour, as a scheduled job or a check that alerts get through fires. If it is a check, leave it out of judging (%[1]s); if a job, put a quiet window over that hour.",
 		"Last week's backtest: %[1]s with for %[2]s → %[3]s fired %[4]d → %[5]d, still catching %[6]d.",
 		"Last week's backtest: %[1]s with for %[2]s → %[3]s fired %[4]d → %[5]d.", "Show 1 more pattern", "Show %d more patterns"} {
 		for _, l := range []string{"es", "ja", "ko"} {

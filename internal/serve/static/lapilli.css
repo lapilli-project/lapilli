@@ -1963,6 +1963,7 @@ a.hit:has(.st) .cap.missed.crossed::after { inset: -9px auto auto -2px; box-sizi
 .read-what { font-weight: 600; overflow-wrap: anywhere; }
 .read-why { overflow-wrap: anywhere; }
 .read-bt { font-size: var(--fs-s); color: var(--dim); overflow-wrap: anywhere; }
+.read code { white-space: nowrap; }
 .read-links { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-4); padding: 0; list-style: none; }
 .read-links a { display: inline-block; padding-block: var(--sp-1); }
 @media (min-width: 1024px) {
@@ -1972,12 +1973,12 @@ a.hit:has(.st) .cap.missed.crossed::after { inset: -9px auto auto -2px; box-sizi
 /* A pattern's line, kept under the pointer or the keyboard's focus: its
    hours keep their stones and capsules, the rest of the board fades, as a
    legend's entry does. */
-.board-card:has(.read-1:focus-within) .board .cell:not(.in-r1) :is(.st, .cap, .grain),
-.board-card:has(.read-2:focus-within) .board .cell:not(.in-r2) :is(.st, .cap, .grain),
-.board-card:has(.read-3:focus-within) .board .cell:not(.in-r3) :is(.st, .cap, .grain),
-.board-card:has(.read-4:focus-within) .board .cell:not(.in-r4) :is(.st, .cap, .grain),
-.board-card:has(.read-5:focus-within) .board .cell:not(.in-r5) :is(.st, .cap, .grain),
-.board-card:has(.read-6:focus-within) .board .cell:not(.in-r6) :is(.st, .cap, .grain) { opacity: .13; }
+.board-card:has(.read-1:focus-within) .board .cell:not(.in-r1) :is(.st, .cap, .grain, .pin),
+.board-card:has(.read-2:focus-within) .board .cell:not(.in-r2) :is(.st, .cap, .grain, .pin),
+.board-card:has(.read-3:focus-within) .board .cell:not(.in-r3) :is(.st, .cap, .grain, .pin),
+.board-card:has(.read-4:focus-within) .board .cell:not(.in-r4) :is(.st, .cap, .grain, .pin),
+.board-card:has(.read-5:focus-within) .board .cell:not(.in-r5) :is(.st, .cap, .grain, .pin),
+.board-card:has(.read-6:focus-within) .board .cell:not(.in-r6) :is(.st, .cap, .grain, .pin) { opacity: .13; }
 /* The parts of the page: each says its span; the rest of a list is a
    disclosure. */
 .part { margin: var(--sp-10) 0 var(--sp-2); }
@@ -1998,20 +1999,19 @@ details.rest > .scroll { margin-top: var(--sp-1); }
   .board-card:has(.k-n:hover) :is(.board .st, .cap:not(.noisy)),
   .board-card:has(.k-x:hover) :is(.board .st, .cap:not(.unknown)),
   .board-card:has(.k-m:hover) :is(.board .st, .cap:not(.missed)) { opacity: .13; }
-  .board-card:has(.read-1:hover) .board .cell:not(.in-r1) :is(.st, .cap, .grain),
-  .board-card:has(.read-2:hover) .board .cell:not(.in-r2) :is(.st, .cap, .grain),
-  .board-card:has(.read-3:hover) .board .cell:not(.in-r3) :is(.st, .cap, .grain),
-  .board-card:has(.read-4:hover) .board .cell:not(.in-r4) :is(.st, .cap, .grain),
-  .board-card:has(.read-5:hover) .board .cell:not(.in-r5) :is(.st, .cap, .grain),
-  .board-card:has(.read-6:hover) .board .cell:not(.in-r6) :is(.st, .cap, .grain) { opacity: .13; }
+  .board-card:has(.read-1:hover) .board .cell:not(.in-r1) :is(.st, .cap, .grain, .pin),
+  .board-card:has(.read-2:hover) .board .cell:not(.in-r2) :is(.st, .cap, .grain, .pin),
+  .board-card:has(.read-3:hover) .board .cell:not(.in-r3) :is(.st, .cap, .grain, .pin),
+  .board-card:has(.read-4:hover) .board .cell:not(.in-r4) :is(.st, .cap, .grain, .pin),
+  .board-card:has(.read-5:hover) .board .cell:not(.in-r5) :is(.st, .cap, .grain, .pin),
+  .board-card:has(.read-6:hover) .board .cell:not(.in-r6) :is(.st, .cap, .grain, .pin) { opacity: .13; }
   /* The line under the pointer keeps its ink and its edge; the others of its list give way a little. */
   .read-list:has(.read:hover) > .read:not(:hover) { opacity: .6; }
   .read:hover { border-color: var(--ink); }
 }
 @media (prefers-reduced-motion: no-preference) {
   .cell > .grain { transition: opacity 180ms var(--ease); }
-  .read { transition: opacity 180ms var(--ease), border-color 180ms var(--ease), translate 220ms var(--spring); }
-  @media (hover: hover) and (pointer: fine) { .read:hover { translate: 0 -2px; } }
+  .read { transition: opacity 180ms var(--ease), border-color 180ms var(--ease); }
   .cell .st { transition: translate 260ms var(--spring), scale 260ms var(--spring), box-shadow 220ms var(--ease), opacity 180ms var(--ease); }
   .tip { transition: opacity 120ms var(--ease), scale 220ms var(--spring), translate 220ms var(--spring), visibility 120ms; }
   .cap { transition: scale 260ms var(--spring), opacity 180ms var(--ease), filter 180ms var(--ease); }
