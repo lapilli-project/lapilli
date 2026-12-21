@@ -770,7 +770,21 @@ report's the total: a part of `white`, never beside it. `lapilli verdict`'s
 text says them in a line after the rules' table when there is any, and the
 CSV has the column above. Of a rule replayed as several versions (a rules
 history), a metric is shared only when every version of it reads it.
-`lapilli serve` doesn't work them out yet: its reports never have them.
+`lapilli serve` works them out as it reads the ledger, which keeps a firing's
+`white` and not what caught it: from the versions of the rules in effect over
+the period, the impact signals in effect (the named ones, or the one with no
+name, as the flags and the Settings page set them) and the recording rules in
+the versions' documents. `/api/v1/report` has `white_own_metric` and, with its
+firings, `own_metric`, equal to what `lapilli verdict` says of the same
+firings, incidents and signals; so has a rule's line of `/api/v1/rules`
+(`WhiteOwnMetric`, `OwnMetric`) and MCP's `rule`, over the weeks shown, and the weekly digest, which says it in a
+line and has `white_own_metric` when it is over 0, a team's over its own rules.
+No other page, list or report section does. A window confirmed as an incident is
+not one of the signal's. A read that looks at more than it is bounded to
+(4,000,000 checks of a firing against an incident, 1,000,000 firings, 10,000
+spans) says nothing for the period, not a part, and the log says so. A
+recording rule changed with no alerting rule makes no version of the rules:
+until the next one, its series is read as it was recorded before.
 
 The count can be off both ways. It misses a catch when a name can't be read
 (a regular expression), when a rule isn't PromQL, when a recorded series'

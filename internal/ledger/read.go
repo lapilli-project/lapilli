@@ -861,9 +861,19 @@ func (l *Ledger) ReportFor(ctx context.Context, from, to time.Time, o verdict.Op
 		return nil, err
 	}
 	rep.LateCut = late.Cut
+	// The white firings judged only by a signal that reads a metric the
+	// rule reads too (docs/design/ownmetric.md), as lapilli verdict says
+	// them; none is read without o.OwnMetric.
+	own, err := l.ownOf(ctx, from, to, o, byName, firings)
+	if err != nil {
+		return nil, err
+	}
+	rep.OwnMetricCut = own.Cut
 	total := 0
 	for _, rr := range byName {
 		rr.Late = late.Rules[rr.Rule]
+		rr.WhiteOwnMetric = own.Rules[rr.Rule].White
+		rep.WhiteOwnMetric += rr.WhiteOwnMetric
 		rr.NoRecord = rr.Firings > 0 && rr.Unjudged == rr.Firings
 		if c := rr.Responses; c != nil {
 			if n := c.Useful + c.NotUseful; n > 0 {
@@ -958,6 +968,7 @@ func (l *Ledger) ReportFor(ctx context.Context, from, to time.Time, o verdict.Op
 	})
 	jd.numbering(counted)
 	jd.after = late.After
+	jd.own = own.Firings
 	for _, f := range fs {
 		if f.Excused {
 			continue // counted in the rule's Excused, not judged
@@ -988,6 +999,22 @@ type judger struct {
 	// after are, by firing id, the incidents each came after the end of
 	// (Late.After).
 	after map[int64][]string
+	// own are, by firing id, the metrics each was judged on, when judged
+	// only by a signal that reads a metric the rule reads too (OwnMetrics).
+	own map[int64][]string
+}
+
+// ownOf is OwnMetricOf for the rules of byName that share a metric with a
+// signal; nothing with o.OwnMetric nil.
+func (l *Ledger) ownOf(ctx context.Context, from, to time.Time, o verdict.Options, byName map[string]*verdict.RuleResult, flag bool) (OwnMetrics, error) {
+	if o.OwnMetric == nil {
+		return OwnMetrics{Rules: map[string]OwnRule{}}, nil
+	}
+	names := make([]string, 0, len(byName))
+	for name := range byName {
+		names = append(names, name)
+	}
+	return l.OwnMetricOf(ctx, from, to, o, OwnRulesOf(o, names), flag)
 }
 
 // numbering has the episodes of the firings judged numbered, when they are
@@ -1044,6 +1071,7 @@ func (jd *judger) judge(f Firing) verdict.Judged {
 	// lapilli verdict says them.
 	j.Held = verdict.HeldFrom(f.Firing, jd.o.Held)
 	j.After = jd.after[f.ID]
+	j.OwnMetric = jd.own[f.ID]
 	for _, in := range jd.near {
 		if verdict.Catches(f.Firing, in, jd.o) {
 			// Said by a person to be unrelated to it: not caught.
@@ -1099,6 +1127,18 @@ func (l *Ledger) ReportFirings(ctx context.Context, from, to time.Time, o verdic
 		return nil, 0, err
 	}
 	jd.after = late.After
+	if o.OwnMetric != nil {
+		// Of every rule in the ledger, as the report's.
+		names := make([]string, 0, len(table))
+		for _, r := range table {
+			names = append(names, r.Name)
+		}
+		own, err := l.OwnMetricOf(ctx, from, to, o, OwnRulesOf(o, names), true)
+		if err != nil {
+			return nil, 0, err
+		}
+		jd.own = own.Firings
+	}
 	rows, err := l.r.QueryContext(ctx, `SELECT f.id, f.rule_id, s.id, s.labels, f.start_at, f.end_at, f.white, f.refired, f.deploy, f.marked, s.signals, f.episode, f.person, f.unrelated
 		FROM firings f JOIN series s ON s.id = f.series_id WHERE f.start_at >= ? AND f.start_at < ? AND f.excused = 0
 		ORDER BY f.start_at, f.id`, from.Unix(), to.Unix())

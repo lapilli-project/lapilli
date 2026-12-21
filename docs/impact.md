@@ -38,6 +38,14 @@ condition reads, and which rules had every catch judged so:
 1 of the 3 catches were judged only by an impact signal that reads a metric the rule reads too: were that metric wrong, both could be. Every catch of this rule was: SiteDown (1, probe_success).
 ```
 
+`lapilli serve` says it in two places: a rule's page, under its precision
+(for the weeks shown, with the metrics and what to do), and the weekly digest,
+in the same line; `/api/v1/report` and MCP's `rule` have `white_own_metric`,
+a rule's line of `/api/v1/rules` `WhiteOwnMetric`, and a firing of the report
+`own_metric`. It reads the
+signals as they are set, on the command line or on the Settings page, and the
+rules and their recording rules as they were in the weeks.
+
 Nothing else changes: those catches count as any other, in precision and in
 which rules are noisy ([the fields](numbers.md#judged-by-a-signal-on-a-metric-the-rule-reads-too)).
 Judging a symptom by the same symptom is a sound way to work. The line is a

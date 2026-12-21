@@ -229,3 +229,41 @@ func TestReadsCycleVisitsOnce(t *testing.T) {
 		t.Errorf("%d metrics, %d visits, %v", len(ms), visits, ok)
 	}
 }
+
+// The metrics a rule and a signal share, of the versions of a history: each
+// rule by its own condition, of Prometheus or of Grafana, each version by its
+// own recording rules, and of several versions what every one shares.
+func TestOwnMetricFunc(t *testing.T) {
+	graph := func(expr string) *Graph { return &Graph{Cond: "A", Queries: map[string]string{"A": expr}} }
+	errs := NewReads([]Recording{{Record: "job:bad:rate5m", Expr: "rate(errors_total[5m])"}})
+	slow := NewReads([]Recording{{Record: "job:bad:rate5m", Expr: "rate(slow_total[5m])"}})
+	rs := []Rule{
+		{Name: "Errors", Expr: "errors_total > 5"},
+		{Name: "Disk", Expr: "disk_used > 5"},
+		{Name: "ErrorsG", Graph: graph("errors_total > 5")},
+		{Name: "DiskG", Graph: graph("disk_used > 5")},
+		{Name: "Recorded", Expr: "job:bad:rate5m > 5"},
+		{Name: "Logs", Expr: "errors_total > 5", Logs: "loki"},
+	}
+	signals := map[string]string{"errors": "errors_total > 1", "disk": "disk_used > 1"}
+	want := func(when string, f func(rule, signal string) []string, all map[string]string) {
+		t.Helper()
+		for _, r := range rs {
+			for _, sg := range []string{"errors", "disk", "gone"} {
+				if got := strings.Join(f(r.Name, sg), " "); got != all[r.Name+" "+sg] {
+					t.Errorf("%s: %s and %s share %q, want %q", when, r.Name, sg, got, all[r.Name+" "+sg])
+				}
+			}
+		}
+	}
+	both := map[string]string{"Errors errors": "errors_total", "Disk disk": "disk_used", "ErrorsG errors": "errors_total", "DiskG disk": "disk_used", "Recorded errors": "errors_total"}
+	want("one version", OwnMetricFunc([]OwnSet{{errs, rs}}, signals), both)
+	want("two alike", OwnMetricFunc([]OwnSet{{errs, rs}, {errs, rs}}, signals), both)
+	delete(both, "Recorded errors")
+	want("recorded otherwise in one", OwnMetricFunc([]OwnSet{{errs, rs}, {slow, rs}}, signals), both)
+	want("and the other way", OwnMetricFunc([]OwnSet{{slow, rs}, {errs, rs}}, signals), both)
+	want("without the recordings", OwnMetricFunc([]OwnSet{{nil, rs}}, signals), both)
+	if OwnMetricFunc(nil, signals) != nil || OwnMetricFunc([]OwnSet{{errs, rs}}, nil) != nil {
+		t.Error("with no version, or no signal: a function")
+	}
+}

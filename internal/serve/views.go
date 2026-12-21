@@ -458,6 +458,13 @@ type ruleLine struct {
 	// read looks at: Late may be fewer than they are.
 	Late    int
 	LateCut bool
+	// WhiteOwnMetric are, of its White firings over the weeks shown, those
+	// judged only by an impact signal that reads a metric it reads too
+	// (docs/design/ownmetric.md), and OwnMetric the names of those metrics,
+	// sorted: given by a rule's own page, the API and MCP's rule, not by the
+	// page of the rules.
+	WhiteOwnMetric int      `json:",omitempty"`
+	OwnMetric      []string `json:",omitempty"`
 	// StillFiring, of a rule with alerts on --long-firing or longer at the
 	// ledger's last run, judged or not, is how many of them are and the
 	// one on longest (docs/design/longfirings.md); nil for none.
@@ -1472,6 +1479,8 @@ type ruleView struct {
 	Little []roomName     `json:"-"`
 	// LittleText says how many of Rooms are Little.
 	LittleText string `json:"-"`
+	// OwnMetricNames are OwnMetric as its page's sentence says them.
+	OwnMetricNames string `json:"-"`
 	// Signals are, with named impact signals, the rule entry that names
 	// it, the signals it is judged against, and what its record waits for.
 	Signals *ruleSignals
@@ -1670,6 +1679,12 @@ func (s *Server) rule(r *http.Request, html bool) (ruleView, error) {
 		}
 	}
 	v.Known = v.Known || slices.Contains(silent, name)
+	// Its catches judged only by a signal that reads a metric it reads too,
+	// over the weeks shown, when it caught any.
+	shown := []ruleLine{v.ruleLine}
+	s.ownLines(ctx, s.l.Midnight(t.weeks[len(t.weeks)-n]), s.l.Midnight(t.weeks[len(t.weeks)-1]+7), t.o, shown)
+	v.ruleLine = shown[0]
+	v.OwnMetricNames = ownMetricNames(lang(r), v.OwnMetric)
 	// Its alerts still on, of any age, those on --long-firing or longer
 	// marked, and in its badges: the state now, whatever weeks are shown
 	// (docs/design/longfirings.md).

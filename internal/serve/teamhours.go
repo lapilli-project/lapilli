@@ -120,6 +120,7 @@ func (s *Server) ledgerReportHours(ctx context.Context, from, to time.Time, o ve
 		return nil, err
 	}
 	s.lateCut(rep.LateCut, from, to)
+	s.ownCut(rep.OwnMetricCut, from, to)
 	// What judged it, for a reader counting it again (docs/numbers.md): by
 	// the ledger's days, or weeks.
 	rep.Settings = o.Settings()

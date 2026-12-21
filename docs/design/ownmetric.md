@@ -1,7 +1,8 @@
 # Caught by a signal on a metric the rule reads too
 
-Status: Step 1 built (`lapilli verdict`); steps 2 and 3 not. It changes no
-verdict and no number there is: it says, of a catch, what it was judged by.
+Status: built: step 1 (`lapilli verdict`), step 2 (`lapilli serve`) and step 3
+(the docs and the UI's languages). It changes no verdict and no number there
+is: it says, of a catch, what it was judged by.
 
 ## Why
 
@@ -61,16 +62,21 @@ whose rule and signal read one metric in common.
   rule and on the report, a part of `white`; `own_metric` on a firing, the
   names of the metrics it was judged on, sorted (one field, a list, in place
   of a flag and a list). Absent at 0. In the CSV, a last column.
-- **The text report and the digest,** one line after the table, when there
-  is any: "12 of the 40 catches were judged only by an impact signal that
+- **The text report,** one line after the table, when there is any (the
+  digest says the same line, in its place with the lines about precision): "12 of the 40 catches were judged only by an impact signal that
   reads a metric the rule reads too: were that metric wrong, both could be.
   Every catch of these rules was: HighErrorRate (8, http_requests_total),
   SiteDown (4, probe_success)." Five rules at most, those whose every catch
   is first.
-- **A rule's page,** under its precision: "8 of its 8 catches were judged
-  only by a signal that reads http_requests_total, which it reads too",
-  with what to do.
-- **MCP's `rule`,** the same field.
+- **A rule's page,** under its precision, only when there is any, over the
+  weeks shown: "8 of them judged only by a signal that shares its metric",
+  which opens to "8 of its 8 catches were judged only by an impact signal that
+  reads a metric this rule reads too (http_requests_total): were that metric
+  wrong, both could be." and what to do, with links.
+- **The weekly digest,** the same line as the report's, in the digest's
+  language, with the lines about precision.
+- **`/api/v1/report`, a rule's line of `/api/v1/rules`, MCP's `rule`:** the
+  same fields.
 
 What to do is said once, on the rule's page and in `docs/impact.md`: dismiss
 a window that wasn't an incident; tie the rule to a signal on another metric
@@ -87,7 +93,9 @@ the week, as the report already reads them.
 ## Cost
 
 A rule's and a signal's names are read once for each version of the rules,
-and compared for the rules with a catch alone.
+and compared for the rules with a catch alone. In `lapilli serve`, a version's
+recording rules are read once and kept, and the firings are read near the
+windows of impact signals, for the rules that share a metric with a signal.
 
 ## Not done
 
@@ -143,8 +151,84 @@ and compared for the rules with a catch alone.
   do, so no column moves and a report with none is as it was. The Markdown
   report doesn't say it.
 
+## Step 2, as built
+
+`lapilli serve` says it in exactly two places on screen, a rule's page and the
+weekly digest, and in the fields where it answers the same data to machines.
+Not on the overview, the rules list, the scheduled reports' sections or
+anywhere else. No flag, no chart value, no schema change: the ledger keeps a
+firing's `white` and not what caught it, so it is worked out as it is read,
+as the firings that came after an incident were (`ledger.LateOf`).
+
+- `verdict.OwnMetricOf` decides it, for `Judge` and the ledger alike, so that
+  they can't drift apart: a white firing none of whose catches was by the
+  service graph, every direct catch of which is a window an impact signal
+  found that nobody confirmed and "This was real" didn't write, each window's
+  signal sharing a metric with the rule. A catch a person said is unrelated
+  isn't one.
+- `ledger.OwnMetricOf` works it out over `[from, to)`, as `verdict.Judge`
+  does for the same firings, incidents and options (a test holds them
+  equal): by rule the count and the metrics, and with a flag the metrics by
+  firing id. It reads only the white firings of rules that share a metric
+  with some signal, near the windows of the signals, in spans (the windows
+  that meet are one read), and nothing at all when no rule shares. A window
+  confirmed or dismissed doesn't count in the ledger already, and what
+  stands for one confirmed is the incident it was written as, a person's.
+- Bounds, replaced in tests: 4,000,000 firing-and-incident checks
+  (`ledger.OwnChecks`), 1,000,000 firings read (`OwnRows`) and 10,000 spans
+  (`OwnSpans`). If one is hit, nothing is said for the span, not a part of
+  it, and serve logs it once for the read, as it does a read of the firings
+  that came after an incident.
+- `ledger.ReportFor` and `ReportFirings` fill `white_own_metric` on the
+  report and its rules, and `own_metric` on firings when they are asked for,
+  only when `Options.OwnMetric` is set; with it nil nothing is read and the
+  report is what it was.
+- serve gives `Options.OwnMetric` from the versions of the rules in effect
+  over the span, the impact signals in effect (the named ones, as the flags
+  and the Settings page set them, or the one with no name, `--impact` or the
+  Settings page's) and the recording rules in the versions' documents.
+  `rules.OwnMetricFunc` is what `lapilli verdict` and serve share. Of a rule
+  in several versions, the names every version shares, as in step 1. If the
+  recording rules of a version can't be collected, it goes on without them
+  and the log says so; a remark never fails a page, the digest or a run.
+- The recording rules are read with the version's rules, in the one parse
+  there was, and kept with them (128 versions), once for the versions whose
+  recording rules say the same. A change to a recording rule alone makes no
+  version, as it changes no alerting rule: until the next one, a recorded
+  series is read as the version's documents had it.
+- What a condition reads is worked out once for the versions it is the same
+  in, so 500 rules over 128 versions take some 30 ms, of Prometheus or of
+  Grafana. The counts are kept by the ledger's generation, the span, the
+  rules, the signals and the versions (64 at most).
+- A rule's page, its line of `/api/v1/rules` and MCP's `rule` have the count
+  of the weeks shown (`WhiteOwnMetric` and `OwnMetric` in `/api/v1/rules`,
+  whose fields are named so); the rules list's page and MCP's `rules` don't,
+  nor `/api/v1/rules` inside or outside a kind of marked window, whose
+  counts are a part of the weeks'. The
+  digest's report has it, a team's digest counts its own rules alone, and
+  `digest.ready` has `white_own_metric` when it is over 0. The week before
+  the digest's, read for its counts alone, doesn't. `redact=true` gives the
+  names the aliases `--redact` does.
+- The digest's line is `verdict.OwnMetricNoteIn`, said in `--lang`, put with
+  the lines about precision, ahead of the table, and cut at 4 KiB in the
+  chat's text, as the rest of the digest is cut at its own bounds (a Slack
+  message at 39,000 bytes, `text` at 256 KiB).
+- The rule's page says one short line under the precision, "8 of them judged
+  only by a signal that shares its metric", plain secondary text and not a
+  warning colour. Opened, as the definitions beside it are, it says the
+  sentence with the count and the metrics (three at most, then "and N more")
+  and what to do, with a link to the windows of impact signals and to the
+  Settings page's signals or criteria: said in the open, eleven lines made
+  the card, and those beside it, twice as tall.
+
+Not done in serve: a count on the rules list, the overview or the scheduled
+reports' sections. What a page or a run costs doesn't grow with the ledger
+beyond what `LateOf` already costs: the firings are read only near windows of
+signals, for rules that share a metric, within the bounds above.
+
 ## Steps
 
 1. `verdict`: names, sharing, the count and the text, with `lapilli verdict`.
 2. `serve`: the ledger's path, the rule's page, the digest, the API and MCP.
 3. Docs: `numbers.md`, `impact.md`, `how-it-judges.md`; the UI's languages.
+   Done with step 2.

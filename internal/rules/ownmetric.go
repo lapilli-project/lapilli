@@ -135,12 +135,26 @@ func (g *Reads) walk(ms []Metric) (out []Metric, visits int, ok bool) {
 // math, reduce, threshold and classic conditions it is built of, and not
 // the queries beside it (Other, Aside, Searched). A rule that isn't PromQL
 // (Logs, Cloud, Monitor, NRQL), or has no expression, reads none.
-func (g *Reads) Rule(r Rule) []Metric {
+func (g *Reads) Rule(r Rule) []Metric { return g.exprs(r.condition()) }
+
+// exprs is Expr of several expressions, what they read put together.
+func (g *Reads) exprs(exprs []string) []Metric {
+	var all []Metric
+	for _, e := range exprs {
+		all = append(all, ExprMetrics(e)...)
+	}
+	out, _, _ := g.walk(all)
+	return out
+}
+
+// condition is the PromQL the condition of a rule is made of, as Rule reads
+// it.
+func (r Rule) condition() []string {
 	if r.Logs != "" || r.Cloud != "" || r.Monitor != nil || r.NRQL != nil {
 		return nil
 	}
 	if r.Graph == nil {
-		return g.Expr(r.Expr)
+		return []string{r.Expr}
 	}
 	gr := r.Graph
 	if gr.Logs != "" {
@@ -174,12 +188,7 @@ func (g *Reads) Rule(r Rule) []Metric {
 		}
 	}
 	walk(gr.Cond)
-	var all []Metric
-	for _, e := range exprs {
-		all = append(all, ExprMetrics(e)...)
-	}
-	out, _, _ := g.walk(all)
-	return out
+	return exprs
 }
 
 // expand replaces each recorded series among ms by what its recording rule
@@ -396,4 +405,71 @@ func promString(s string) (string, string, bool) {
 		}
 	}
 	return "", "", false
+}
+
+// An OwnSet is the rules of one version, with the recording rules its
+// documents hold read as Reads has them.
+type OwnSet struct {
+	Reads *Reads
+	Rules []Rule
+}
+
+// OwnMetricFunc is verdict.Options.OwnMetric for the sets of rules given
+// (one for each version of the rules in effect) and the impact signals,
+// their expressions by name ("" for the one with no name): the metrics a
+// rule's condition and a signal's expression both read. Of a rule in several
+// sets, the names every set that has it shares: the version in effect at a
+// firing isn't known to what asks, so a catch judged so by one version alone
+// is missed. Nil when there is no signal or no rule. Not safe for several
+// goroutines: it keeps what it works out.
+func OwnMetricFunc(sets []OwnSet, signals map[string]string) func(rule, signal string) []string {
+	if len(signals) == 0 || len(sets) == 0 {
+		return nil
+	}
+	by := make([]map[string][]Rule, len(sets))
+	for i, set := range sets {
+		by[i] = map[string][]Rule{}
+		for _, r := range set.Rules {
+			by[i][r.Name] = append(by[i][r.Name], r)
+		}
+	}
+	// What a condition reads, by the recording rules it was read with: the
+	// versions of a history are mostly the same rules, with the same
+	// recordings (one *Reads), over and over.
+	type text struct {
+		reads *Reads
+		exprs string
+	}
+	kept := map[text][]Metric{}
+	read := func(g *Reads, exprs ...string) []Metric {
+		k := text{g, strings.Join(exprs, "\x00")}
+		ms, ok := kept[k]
+		if !ok {
+			ms = g.exprs(exprs)
+			kept[k] = ms
+		}
+		return ms
+	}
+	return func(rule, signal string) []string {
+		expr, ok := signals[signal]
+		if !ok {
+			return nil
+		}
+		var shared []string
+		first := true
+		for i, set := range sets {
+			for _, r := range by[i][rule] {
+				s := Shared(read(set.Reads, r.condition()...), read(set.Reads, expr))
+				if first {
+					shared, first = s, false
+				} else {
+					shared = slices.DeleteFunc(shared, func(n string) bool { return !slices.Contains(s, n) })
+				}
+				if len(shared) == 0 {
+					return nil
+				}
+			}
+		}
+		return shared
+	}
 }
