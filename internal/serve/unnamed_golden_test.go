@@ -209,6 +209,11 @@ func unnamedUnchanged(t *testing.T, s *Server, key string, restarted bool) {
 	dir := filepath.Join("testdata", "unnamed-signal")
 	for name, body := range got {
 		body = unnamedNormal(body)
+		if name == "overview.html" {
+			// The board has no counterpart in the release before: its
+			// numbers are held to the report's by TestBoardTotals.
+			body = withoutBoard(body)
+		}
 		if !*updateUnnamed && strings.HasSuffix(name, ".html") {
 			// The incident's backtest section, which the page has since
 			// (docs/design/servequestions.md).
@@ -240,6 +245,11 @@ func unnamedUnchanged(t *testing.T, s *Server, key string, restarted bool) {
 			t.Fatal(err)
 		}
 		wantS := string(want)
+		if strings.HasSuffix(name, ".html") {
+			// The stylesheet's and the marks' version in a page's links
+			// changes with any change to them, which no page's numbers do.
+			body, wantS = staticVersion(body), staticVersion(wantS)
+		}
 		if restarted && strings.HasSuffix(name, ".html") {
 			body, wantS = withoutStatus(body), withoutStatus(wantS)
 		}
@@ -247,6 +257,23 @@ func unnamedUnchanged(t *testing.T, s *Server, key string, restarted bool) {
 			t.Errorf("%s differs from the release before named signals:\n%s", name, firstDiff(wantS, body))
 		}
 	}
+}
+
+// staticVersion is a page with the version its links to /static/ ask for
+// left out.
+func staticVersion(x string) string { return staticQuery.ReplaceAllString(x, "$1?v=-") }
+
+var staticQuery = regexp.MustCompile(`(/static/[a-z0-9.-]+)\?v=[0-9a-f]{12}`)
+
+// withoutBoard is the overview without its board, the hours of the last
+// seven days (docs/design/board.md).
+func withoutBoard(x string) string {
+	if i := strings.Index(x, `<section class="board-card"`); i >= 0 {
+		if j := strings.Index(x[i:], "</section>\n"); j >= 0 {
+			x = x[:i] + x[i+j+len("</section>\n"):]
+		}
+	}
+	return x
 }
 
 // withoutBacktest is a page without an incident's backtest section.

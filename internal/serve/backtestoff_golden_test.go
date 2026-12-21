@@ -112,7 +112,7 @@ func TestBacktestOffGolden(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if want := string(b); got != want {
+		if want := string(b); staticVersion(got) != staticVersion(want) {
 			t.Errorf("%s: %s", c.name, firstDiff(want, got))
 		}
 	}

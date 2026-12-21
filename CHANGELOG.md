@@ -4,6 +4,22 @@
 
 ### Added
 
+- `lapilli serve`'s overview opens with the board: the last 7 days, an hour to
+  a cell, a row to a day, with each hour's alerts as pebbles (caught something,
+  caught nothing, not judged, bigger for more of them) and each incident as a
+  capsule (caught, caught only by noisy rules, missed, not known), under one
+  sentence that says how many incidents were missed and a line with the
+  counts. An hour is a link to its firings, or to its incident (the worse of
+  two in an hour), keeping the team picked; the night is the hours of sleep
+  set, drawn with a moon and a sun; an hour the clocks repeat is one cell that
+  holds both, and one they skip is empty. It is read with one grouped read of
+  the 7 days' firings and the incidents the overview already reads, with no
+  query to a cell, no script and no style attribute, and says it in English,
+  Korean, Japanese and Spanish (`docs/design/board.md`). The overview's title
+  is now "The last 7 days", the week's cards come under it, "What to look at"
+  above them shows 3 and the rest under a disclosure, and so do the second
+  tier of figures and the rules after the first 6 of "Where the noise is".
+
 - `lapilli verdict` and `lapilli serve` say which catches were judged only by
   an impact signal that reads a metric the rule reads too, so that a wrong
   metric could be wrong in both and the catch still count as right
