@@ -202,8 +202,8 @@ func TestReportsSent(t *testing.T) {
 	if n := len(rv.texts("/ops")); n != 4 {
 		t.Errorf("the next day: %d", n)
 	}
-	// The pages say when each was last sent.
-	if code, body, _ := get(t, h, "/reports"); code != http.StatusOK || !strings.Contains(body, "2026-11-05 00:00") || !strings.Contains(body, "weekly digest") {
+	// The pages say which span each was last sent for, not when it was sent.
+	if code, body, _ := get(t, h, "/reports"); code != http.StatusOK || !strings.Contains(body, "The span that ended 2026-11-05 00:00.") || !strings.Contains(body, "weekly digest") {
 		t.Errorf("/reports: %d %s", code, body)
 	}
 }

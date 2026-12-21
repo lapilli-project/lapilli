@@ -326,6 +326,10 @@ func TestDigestFirstSet(t *testing.T) {
 	if got := w.took(); got != "slack=0 hook=0 ops=1 shop=0" {
 		t.Errorf("the week due and sent nowhere, set to ops: %s", got)
 	}
+	// The list says which span it was sent for, not when it was sent.
+	if _, page, _ := get(t, h, "/reports"); !strings.Contains(page, "The span that ended 2026-11-02 00:00.") {
+		t.Errorf("the Reports page doesn't say the span the digest was sent for:\n%s", page)
+	}
 	w.round(t, tuesday.Add(2*time.Hour))
 	w.round(t, monday)
 	if got := w.took(); got != "slack=0 hook=0 ops=1 shop=0" {

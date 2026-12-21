@@ -12,7 +12,7 @@
   <td><span class="pill status-{{.StateKind}}">{{t .StateText}}</span>{{with .StateWhy}}<br><span class="quiet">{{t .}}</span>{{end}}</td>
   <td>{{.Words}}<br><span class="quiet"><code>{{.Schedule}}{{with .Span}} · {{.}}{{end}}</code></span></td>
   <td>{{if .SetBy}}{{t "everyone, and each team"}}{{else if .TeamName}}{{.TeamName}}{{if eq .Zone "team"}} <span class="quiet">({{t "its zone"}})</span>{{end}}{{else if .TeamID}}–{{else}}{{t "All teams"}}{{end}}</td>
-  <td class="t">{{if .LastSent.IsZero}}<span class="quiet">{{t "not yet"}}</span>{{else}}{{at $loc .LastSent}}{{end}}</td>
+  <td class="t">{{if .LastSent.IsZero}}<span class="quiet">{{t "not yet"}}</span>{{else}}{{t "The span that ended %s." (at $loc .LastSent)}}{{end}}</td>
   <td>{{if gt (len .Sections) 4}}<details><summary>{{t "%d sections" (len .Sections)}}</summary><ul class="plain">{{range .Sections}}<li>{{t (sectionName .)}}</li>{{end}}</ul></details>{{else}}{{range $i, $x := .Sections}}{{if $i}}, {{end}}{{t (sectionName $x)}}{{end}}{{end}}</td>
   <td>{{join .Dests ", "}}{{with .Unknown}}<br><strong class="status-warn"><span aria-hidden="true">⚠&#xFE0E;</span> {{t "Nothing names %s any more, so nothing is sent there." (join . ", ")}}</strong>{{end}}</td>
   <td>{{if .SetBy}}{{if $admin}}<a class="button quiet" href="{{$.Link "/reports/digest#edit" "edit" "1"}}">{{t "Edit"}}<span class="vh"> {{t .Name}}</span></a>{{end}}{{else if and .Declared ($.View.MayEdit .)}}{{template "off" (again (quiet (offDeclared "Edit" "declared-why")))}}{{else if $.View.MayEdit .}}<a class="button quiet" href="{{$.Link (printf "/reports/%d#edit" .ID) "edit" "1"}}">{{t "Edit"}}<span class="vh"> {{.Name}}</span></a>{{end}}</td>
