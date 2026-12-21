@@ -4462,6 +4462,7 @@
  "%d of the %d catch was judged only by an impact signal that reads a metric the rule reads too: were that metric wrong, both could be.": "%[1]d de %[2]d detección se juzgó solo con una señal de impacto que lee una métrica que la regla también lee: si esa métrica fuera incorrecta, ambas podrían serlo.",
  "Every catch of this rule was: %s.": "Todas las detecciones de esta regla fueron así: %s.",
  "Every catch of these rules was: %s.": "Todas las detecciones de estas reglas fueron así: %s.",
+ "%d of them judged only by a signal that shares its metric": "%d de ellas solo por una señal que comparte su métrica",
  "%d of its %d catches were judged only by an impact signal that reads a metric this rule reads too (%s): were that metric wrong, both could be.": "%[1]d de las %[2]d detecciones de esta regla se juzgaron solo con una señal de impacto que lee una métrica que esta regla también lee (%[3]s): si esa métrica fuera incorrecta, ambas podrían serlo.",
  "%d of its 1 catch was judged only by an impact signal that reads a metric this rule reads too (%s): were that metric wrong, both could be.": "%[1]d de la 1 detección de esta regla se juzgó solo con una señal de impacto que lee una métrica que esta regla también lee (%[2]s): si esa métrica fuera incorrecta, ambas podrían serlo.",
  "Dismiss a window that wasn't an incident, or tie the rule to a signal on another metric.": "Descarta una ventana que no fue un incidente, o vincula la regla a una señal de otra métrica."

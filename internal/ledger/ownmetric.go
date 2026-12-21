@@ -2,6 +2,7 @@ package ledger
 
 import (
 	"context"
+	"encoding/json"
 	"slices"
 	"time"
 
@@ -42,7 +43,7 @@ type OwnRule struct {
 // How much one read of OwnMetricOf looks at, at most: a span read is a
 // page's or a report's, a year's with no windows in it. OwnChecks are
 // firings, each against an incident it may have caught; OwnRows, the
-// firings read near the windows of impact signals; OwnSpans, the reads of
+// firings of the rules asked for read near the windows of impact signals; OwnSpans, the reads of
 // them, one where the windows meet. Replaced in tests.
 var (
 	OwnChecks = 4_000_000
@@ -95,26 +96,21 @@ func (l *Ledger) OwnMetricOf(ctx context.Context, from, to time.Time, o verdict.
 	if err != nil {
 		return out, err
 	}
-	// Windows of impact signals, none confirmed: a confirmed one is a
-	// person's incident, and the ledger judges against the incident it was
-	// written as.
-	confirmed, err := l.confirmedWindows(ctx, from.Unix(), to.Unix(), o)
-	if err != nil {
-		return out, err
-	}
+	// The windows of impact signals among them are those nobody decided on:
+	// one confirmed or dismissed doesn't count (cover), and what counts in
+	// place of one confirmed is the incident it was written as, a person's.
 	near := make([]incident.Incident, len(cs))
-	cands := 0
+	windows := false
 	for i, c := range cs {
 		near[i] = c.Incident
-		if confirmed[c.id] {
-			near[i].Candidate = false
-		}
-		if near[i].Candidate && !near[i].Real {
-			cands++
-		}
+		windows = windows || c.Candidate && !c.Real
 	}
-	if cands == 0 {
+	if !windows {
 		return out, nil
+	}
+	ids, err := l.ruleIDs(ctx, read)
+	if err != nil || ids == "" {
+		return out, err
 	}
 	if o, err = l.withGraph(ctx, l.r, o, near); err != nil {
 		return out, err
@@ -163,13 +159,13 @@ func (l *Ledger) OwnMetricOf(ctx context.Context, from, to time.Time, o verdict.
 		}
 		return ms
 	}
-	notJudged := map[string]bool{}
 	names := map[string][]string{}
 	checks, rows := 0, 0
 	for _, sp := range merged {
 		rs, err := l.r.QueryContext(ctx, `SELECT f.id, r.name, f.series_id, s.labels, f.start_at, f.unrelated FROM firings f
 			JOIN series s ON s.id = f.series_id JOIN rules r ON r.id = f.rule_id
-			WHERE f.start_at >= ? AND f.start_at <= ? AND f.white = 1 AND f.excused = 0 ORDER BY f.start_at, f.id`, sp.lo, sp.hi)
+			WHERE f.rule_id IN (`+l.d.ints("?")+`) AND f.start_at >= ? AND f.start_at <= ? AND f.white = 1 AND f.excused = 0
+			ORDER BY f.start_at, f.id`, ids, sp.lo, sp.hi)
 		if err != nil {
 			return out, err
 		}
@@ -183,17 +179,6 @@ func (l *Ledger) OwnMetricOf(ctx context.Context, from, to time.Time, o verdict.
 			if rows++; rows > OwnRows {
 				rs.Close()
 				return cut()
-			}
-			if !read[name] {
-				continue
-			}
-			nj, ok := notJudged[name]
-			if !ok {
-				nj = o.NotJudged(name)
-				notJudged[name] = nj
-			}
-			if nj {
-				continue
 			}
 			f := firing.Firing{Rule: name, Start: unix(start)}
 			// The windows it can have caught: begun by its start, less the
@@ -253,27 +238,28 @@ func (l *Ledger) OwnMetricOf(ctx context.Context, from, to time.Time, o verdict.
 	return out, nil
 }
 
-// confirmedWindows are, by row, the windows of impact signals that were
-// confirmed as incidents, among those counting incidents meeting [lo, hi]
-// (counting reads them): none is, while the ledger judges by the incident
-// the window was written as, but what it reads is stated in the schema's
-// state, not left to that.
-func (l *Ledger) confirmedWindows(ctx context.Context, lo, hi int64, o verdict.Options) (map[int64]bool, error) {
-	lead, unknown := int64(o.MaxLead()/time.Second), int64(o.UnknownLen/time.Second)
-	rows, err := l.r.QueryContext(ctx, `SELECT id FROM incidents
-		WHERE counts = 1 AND origin = 'impact' AND state = 'confirmed' AND start_at <= ? AND coalesce(end_at, start_at + ?) >= ?`,
-		hi+lead, unknown, lo)
+// ruleIDs are the ids of the rules named, as a JSON array for the dialect's
+// ints; "" when the ledger has none of them.
+func (l *Ledger) ruleIDs(ctx context.Context, named map[string]bool) (string, error) {
+	rows, err := l.r.QueryContext(ctx, "SELECT id, name FROM rules")
 	if err != nil {
-		return nil, err
+		return "", err
 	}
 	defer rows.Close()
-	out := map[int64]bool{}
+	var ids []int64
 	for rows.Next() {
 		var id int64
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
+		var name string
+		if err := rows.Scan(&id, &name); err != nil {
+			return "", err
 		}
-		out[id] = true
+		if named[name] {
+			ids = append(ids, id)
+		}
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil || len(ids) == 0 {
+		return "", err
+	}
+	b, err := json.Marshal(ids)
+	return string(b), err
 }

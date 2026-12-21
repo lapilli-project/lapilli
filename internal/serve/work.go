@@ -1069,7 +1069,32 @@ var errSlow = errors.New("a query didn't finish within --timeout")
 // version is a version of the rules, read again from its documents.
 type version struct {
 	ledger.Version
+	parsedVersion
+}
+
+// parsedVersion is what a version's documents hold.
+type parsedVersion struct {
 	Rules []rules.Rule
+	// recorded are its recording rules, one for the versions kept whose
+	// recording rules say the same; nil when they weren't read.
+	recorded *versionRecordings
+}
+
+// versionRecordings are the recording rules of a version of the rules, as
+// what a metric is read from (docs/design/ownmetric.md): worked out when
+// first asked.
+type versionRecordings struct {
+	sum   string // of what they say
+	reads func() *rules.Reads
+}
+
+// Reads are the recording rules as rules.Reads; nil, which knows none, of a
+// version whose weren't read.
+func (r *versionRecordings) Reads() *rules.Reads {
+	if r == nil {
+		return nil
+	}
+	return r.reads()
 }
 
 // parsed keeps the versions read lately: a version doesn't change. By the
@@ -1077,8 +1102,8 @@ type version struct {
 // those has a version 1), the version's id and its digest.
 var parsed = struct {
 	sync.Mutex
-	m map[string][]rules.Rule
-}{m: map[string][]rules.Rule{}}
+	m map[string]parsedVersion
+}{m: map[string]parsedVersion{}}
 
 // versions are the versions of the rules in effect over [from, to], each
 // rule under the name it is judged under.
@@ -1089,31 +1114,48 @@ func (s *Server) versions(ctx context.Context, from, to time.Time) ([]version, e
 	}
 	out := make([]version, 0, len(vs))
 	for _, v := range vs {
-		rs, err := s.parse(ctx, v)
+		read, err := s.parseVersion(ctx, v)
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, version{v, rs})
+		out = append(out, version{v, read})
 	}
 	return out, nil
 }
 
+// parse are the rules of a version, as versions gives them.
 func (s *Server) parse(ctx context.Context, v ledger.Version) ([]rules.Rule, error) {
+	read, err := s.parseVersion(ctx, v)
+	return read.Rules, err
+}
+
+// parseVersion reads a version's documents, or gives what was kept of them.
+func (s *Server) parseVersion(ctx context.Context, v ledger.Version) (parsedVersion, error) {
 	as, scrapes := s.replayedAs(), s.scrapes()
 	from134 := s.fingerprint134()
 	k := fmt.Sprint(from134, "\x00", s.cfg.Ledger, "\x00", s.cfg.LedgerURLFile, "\x00", v.ID, "\x00", v.Digest, "\x00", as.DataSources, "\x00", scrapes.String(), "\x00", as.Kinds, "\x00", as.Places, as.NoLoki, as.NoGrafanaLoki, as.OneLoki,
 		"\x00", as.Listing.Tag(), "\x00", as.LokiListing.Tag())
 	parsed.Lock()
-	rs, ok := parsed.m[k]
+	kept, ok := parsed.m[k]
 	parsed.Unlock()
 	if ok {
-		return rs, nil
+		return kept, nil
 	}
-	// The kind of fingerprint is read once, for the key and the rules.
-	all, names, _, err := s.namedDocsAs(ctx, v.ID, nil, from134)
+	// The kind of fingerprint is read once, for the key and the rules. Its
+	// recording rules are read with them; collected, they count towards what
+	// the documents may make, so documents that read without them may not
+	// with them, and are then read without.
+	recs := []rules.Recording{}
+	all, names, _, err := s.namedDocsAs(ctx, v.ID, &recs, from134)
 	if err != nil {
-		return nil, err
+		with := err
+		if all, names, _, err = s.namedDocsAs(ctx, v.ID, nil, from134); err != nil {
+			return parsedVersion{}, err
+		}
+		recs = nil
+		s.log.Warn("the recording rules of a version of the rules weren't read: the catches judged by a signal on a metric the rule reads too are said without them", "version", v.ID, "err", with)
 	}
+	var rs []rules.Rule
 	for j, r := range all {
 		if names[j] != "" {
 			r.Name = names[j]
@@ -1122,16 +1164,36 @@ func (s *Server) parse(ctx context.Context, v ledger.Version) ([]rules.Rule, err
 	}
 	as.Apply(rs)
 	s.sayUnplaced(as.Unplaced)
+	kept = parsedVersion{Rules: rs}
+	if recs != nil {
+		kept.recorded = &versionRecordings{recordedSum(recs), sync.OnceValue(func() *rules.Reads { return rules.NewReads(recs) })}
+	}
 	parsed.Lock()
+	for _, x := range parsed.m {
+		if x.recorded != nil && kept.recorded != nil && x.recorded.sum == kept.recorded.sum {
+			kept.recorded = x.recorded
+			break
+		}
+	}
 	if len(parsed.m) >= 128 {
 		for k := range parsed.m { // one out, any one: most are in use
 			delete(parsed.m, k)
 			break
 		}
 	}
-	parsed.m[k] = rs
+	parsed.m[k] = kept
 	parsed.Unlock()
-	return rs, nil
+	return kept, nil
+}
+
+// recordedSum is a sum of what recording rules say, as rules.NewReads reads
+// them.
+func recordedSum(recs []rules.Recording) string {
+	h := sha256.New()
+	for _, r := range recs {
+		fmt.Fprintf(h, "%q %q %q %t %q\n", r.Record, r.Expr, r.Labels, r.Off, r.From)
+	}
+	return string(h.Sum(nil))
 }
 
 // replayedAs is how rules are replayed: --late, and --scrape-interval, or

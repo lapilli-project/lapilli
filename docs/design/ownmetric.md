@@ -69,9 +69,10 @@ whose rule and signal read one metric in common.
   SiteDown (4, probe_success)." Five rules at most, those whose every catch
   is first.
 - **A rule's page,** under its precision, only when there is any, over the
-  weeks shown: "8 of its 8 catches were judged only by an impact signal that
+  weeks shown: "8 of them judged only by a signal that shares its metric",
+  which opens to "8 of its 8 catches were judged only by an impact signal that
   reads a metric this rule reads too (http_requests_total): were that metric
-  wrong, both could be.", and one line of what to do, with links.
+  wrong, both could be." and what to do, with links.
 - **The weekly digest,** the same line as the report's, in the digest's
   language, with the lines about precision.
 - **`/api/v1/report`, a rule's line of `/api/v1/rules`, MCP's `rule`:** the
@@ -171,8 +172,8 @@ as the firings that came after an incident were (`ledger.LateOf`).
   firing id. It reads only the white firings of rules that share a metric
   with some signal, near the windows of the signals, in spans (the windows
   that meet are one read), and nothing at all when no rule shares. A window
-  confirmed (`incidents.state`) is no window of the signal: the incident it
-  was written as is a person's.
+  confirmed or dismissed doesn't count in the ledger already, and what
+  stands for one confirmed is the incident it was written as, a person's.
 - Bounds, replaced in tests: 4,000,000 firing-and-incident checks
   (`ledger.OwnChecks`), 1,000,000 firings read (`OwnRows`) and 10,000 spans
   (`OwnSpans`). If one is hit, nothing is said for the span, not a part of
@@ -189,13 +190,21 @@ as the firings that came after an incident were (`ledger.LateOf`).
   `rules.OwnMetricFunc` is what `lapilli verdict` and serve share. Of a rule
   in several versions, the names every version shares, as in step 1. If the
   recording rules of a version can't be collected, it goes on without them
-  and the log says so once; a remark never fails a page, the digest or a
-  run. Each version's recording rules are kept (64 at most), so a page load
-  doesn't parse every version's documents again; a rule's count over a span
-  is kept by the ledger's generation, the span, the signals and the versions
-  (64 at most).
+  and the log says so; a remark never fails a page, the digest or a run.
+- The recording rules are read with the version's rules, in the one parse
+  there was, and kept with them (128 versions), once for the versions whose
+  recording rules say the same. A change to a recording rule alone makes no
+  version, as it changes no alerting rule: until the next one, a recorded
+  series is read as the version's documents had it.
+- What a condition reads is worked out once for the versions it is the same
+  in, so 500 rules over 128 versions take some 30 ms, of Prometheus or of
+  Grafana. The counts are kept by the ledger's generation, the span, the
+  rules, the signals and the versions (64 at most).
 - A rule's page, its line of `/api/v1/rules` and MCP's `rule` have the count
-  of the weeks shown; the rules list's page and MCP's `rules` don't. The
+  of the weeks shown (`WhiteOwnMetric` and `OwnMetric` in `/api/v1/rules`,
+  whose fields are named so); the rules list's page and MCP's `rules` don't,
+  nor `/api/v1/rules` inside or outside a kind of marked window, whose
+  counts are a part of the weeks'. The
   digest's report has it, a team's digest counts its own rules alone, and
   `digest.ready` has `white_own_metric` when it is over 0. The week before
   the digest's, read for its counts alone, doesn't. `redact=true` gives the
@@ -204,10 +213,13 @@ as the firings that came after an incident were (`ledger.LateOf`).
   the lines about precision, ahead of the table, and cut at 4 KiB in the
   chat's text, as the rest of the digest is cut at its own bounds (a Slack
   message at 39,000 bytes, `text` at 256 KiB).
-- The rule's page says one sentence with the count and the metrics (three at
-  most, then "and N more"), and one line of what to do, with a link to the
-  windows of impact signals and to the Settings page's signals or criteria:
-  plain secondary text, not a warning colour.
+- The rule's page says one short line under the precision, "8 of them judged
+  only by a signal that shares its metric", plain secondary text and not a
+  warning colour. Opened, as the definitions beside it are, it says the
+  sentence with the count and the metrics (three at most, then "and N more")
+  and what to do, with a link to the windows of impact signals and to the
+  Settings page's signals or criteria: said in the open, eleven lines made
+  the card, and those beside it, twice as tall.
 
 Not done in serve: a count on the rules list, the overview or the scheduled
 reports' sections. What a page or a run costs doesn't grow with the ledger

@@ -461,10 +461,10 @@ type ruleLine struct {
 	// WhiteOwnMetric are, of its White firings over the weeks shown, those
 	// judged only by an impact signal that reads a metric it reads too
 	// (docs/design/ownmetric.md), and OwnMetric the names of those metrics,
-	// sorted: given by a rule's own page, JSON and MCP's rule, not by the
-	// list of rules.
-	WhiteOwnMetric int      `json:"white_own_metric,omitempty"`
-	OwnMetric      []string `json:"own_metric,omitempty"`
+	// sorted: given by a rule's own page, the API and MCP's rule, not by the
+	// page of the rules.
+	WhiteOwnMetric int      `json:",omitempty"`
+	OwnMetric      []string `json:",omitempty"`
 	// StillFiring, of a rule with alerts on --long-firing or longer at the
 	// ledger's last run, judged or not, is how many of them are and the
 	// one on longest (docs/design/longfirings.md); nil for none.
@@ -1681,14 +1681,10 @@ func (s *Server) rule(r *http.Request, html bool) (ruleView, error) {
 	v.Known = v.Known || slices.Contains(silent, name)
 	// Its catches judged only by a signal that reads a metric it reads too,
 	// over the weeks shown, when it caught any.
-	if v.White > 0 {
-		recent := t.weeks[len(t.weeks)-n:]
-		own := s.ownOfRule(ctx, s.l.Midnight(recent[0]), s.l.Midnight(recent[len(recent)-1]+7), t.o, name)
-		if own.White > 0 {
-			v.WhiteOwnMetric, v.OwnMetric = min(own.White, v.White), own.Names
-			v.OwnMetricNames = ownMetricNames(lang(r), own.Names)
-		}
-	}
+	shown := []ruleLine{v.ruleLine}
+	s.ownLines(ctx, s.l.Midnight(t.weeks[len(t.weeks)-n]), s.l.Midnight(t.weeks[len(t.weeks)-1]+7), t.o, shown)
+	v.ruleLine = shown[0]
+	v.OwnMetricNames = ownMetricNames(lang(r), v.OwnMetric)
 	// Its alerts still on, of any age, those on --long-firing or longer
 	// marked, and in its badges: the state now, whatever weeks are shown
 	// (docs/design/longfirings.md).

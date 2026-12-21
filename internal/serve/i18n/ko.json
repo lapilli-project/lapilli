@@ -4462,6 +4462,7 @@
  "%d of the %d catch was judged only by an impact signal that reads a metric the rule reads too: were that metric wrong, both could be.": "정탐 %[2]d건 중 %[1]d건은 규칙이 읽는 지표를 함께 읽는 영향 지표만으로 판정했어요. 그 지표가 틀렸다면 규칙과 영향 지표가 함께 틀렸을 수 있어요.",
  "Every catch of this rule was: %s.": "이 규칙은 정탐 전부를 그렇게 판정했어요: %s.",
  "Every catch of these rules was: %s.": "이 규칙들은 정탐 전부를 그렇게 판정했어요: %s.",
+ "%d of them judged only by a signal that shares its metric": "그중 %d건은 지표가 겹치는 영향 지표만으로 판정",
  "%d of its %d catches were judged only by an impact signal that reads a metric this rule reads too (%s): were that metric wrong, both could be.": "이 규칙의 정탐 %[2]d건 중 %[1]d건은 이 규칙이 읽는 지표(%[3]s)를 함께 읽는 영향 지표만으로 판정했어요. 그 지표가 틀렸다면 규칙과 영향 지표가 함께 틀렸을 수 있어요.",
  "%d of its 1 catch was judged only by an impact signal that reads a metric this rule reads too (%s): were that metric wrong, both could be.": "이 규칙의 정탐 1건 중 %[1]d건은 이 규칙이 읽는 지표(%[2]s)를 함께 읽는 영향 지표만으로 판정했어요. 그 지표가 틀렸다면 규칙과 영향 지표가 함께 틀렸을 수 있어요.",
  "Dismiss a window that wasn't an incident, or tie the rule to a signal on another metric.": "인시던트가 아니었던 영향 구간은 기각하거나, 규칙을 다른 지표를 읽는 영향 지표에 연결해 보세요."

@@ -18,8 +18,9 @@
   weekly digest, in one line with the lines about precision (a team's digest
   counts its own rules; `digest.ready` has `white_own_metric` when it is over
   0). The same fields are in `/api/v1/report` (`redact=true` aliases the
-  names), in a rule's line of `/api/v1/rules` and in MCP's `rule`; no other
-  page, list or report section says it. Serve works it out as it reads the
+  names), in MCP's `rule`, and in a rule's line of `/api/v1/rules`
+  (`WhiteOwnMetric`, `OwnMetric`); no other page, list or report section says
+  it. Serve works it out as it reads the
   ledger, which keeps a firing's `white` and not what caught it, from the rules
   in effect over the span, the impact signals in effect (the flags' or the
   Settings page's) and the recording rules in the versions' documents, within

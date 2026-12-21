@@ -40,8 +40,9 @@ condition reads, and which rules had every catch judged so:
 
 `lapilli serve` says it in two places: a rule's page, under its precision
 (for the weeks shown, with the metrics and what to do), and the weekly digest,
-in the same line; `/api/v1/report`, a rule's line of `/api/v1/rules` and
-MCP's `rule` have `white_own_metric`, and a firing `own_metric`. It reads the
+in the same line; `/api/v1/report` and MCP's `rule` have `white_own_metric`,
+a rule's line of `/api/v1/rules` `WhiteOwnMetric`, and a firing of the report
+`own_metric`. It reads the
 signals as they are set, on the command line or on the Settings page, and the
 rules and their recording rules as they were in the weeks.
 

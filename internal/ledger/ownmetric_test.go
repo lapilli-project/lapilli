@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"lapilli.dev/internal/firing"
+	"lapilli.dev/internal/graph"
 	"lapilli.dev/internal/incident"
 	"lapilli.dev/internal/rules"
 	"lapilli.dev/internal/verdict"
@@ -363,6 +364,47 @@ func TestOwnMetricSameAsJudge(t *testing.T) {
 	}
 	if bare.WhiteOwnMetric != 4 || len(bare.Firings) != 0 {
 		t.Errorf("without firings: %d", bare.WhiteOwnMetric)
+	}
+}
+
+// A firing that caught by the service graph too was judged by more than a
+// window on its own metric: it isn't counted, as verdict.Judge doesn't.
+func TestOwnMetricByGraphToo(t *testing.T) {
+	ctx := context.Background()
+	l := open(t, time.UTC)
+	defs := []SignalDef{{Name: "errors", Expr: "errors_total > 1", For: 5 * time.Minute, Record: true}}
+	if _, err := l.SyncSignals(ctx, defs, nil, opts.Match, opts.Lead); err != nil {
+		t.Fatal(err)
+	}
+	b := graph.NewBuilder()
+	b.Add(ownAt(1, 0), "checkout", "payments-db")
+	b.Add(ownAt(2, 0), "checkout", "payments-db")
+	g := b.Graph()
+	// At 01:00 payments-db's window alone; at 02:00 checkout's too, which
+	// calls it.
+	fs := []firing.Firing{ownFiring("Errors", "payments-db", 1, 12), ownFiring("Errors", "payments-db", 2, 12)}
+	windows := []incident.Incident{ownWindow("errors", "impact-errors-1", "payments-db", 1), ownWindow("errors", "impact-errors-2", "payments-db", 2),
+		ownWindow("errors", "impact-errors-3", "checkout", 2)}
+	end := t0.Add(7 * 24 * time.Hour)
+	if err := l.Record(ctx, Found{From: t0, To: end, Firings: fs, Edges: &EdgesRead{Graph: g, From: t0, To: end}, Run: Run{Kind: "test", Started: end, Finished: end, From: t0, To: end},
+		Signals: []SignalRead{{Name: "errors", Criterion: "c1", Since: t0.Add(-time.Hour), From: t0, Windows: windows, Seen: seenOfValues([]string{"service"}, "payments-db", "checkout")}}}, depended(opts, nil)); err != nil {
+		t.Fatal(err)
+	}
+	o := namedOpts(t, l, nil)
+	o.OwnMetric = ownFunc
+	for name, x := range map[string]struct {
+		o    verdict.Options
+		want int
+	}{"with the graph": {depended(o, nil), 1}, "without it": {o, 2}} {
+		got, err := l.OwnMetricOf(ctx, t0, end, x.o, map[string]bool{"Errors": true}, false)
+		if err != nil || got.Rules["Errors"].White != x.want {
+			t.Errorf("%s: %+v %v, want %d", name, got, err, x.want)
+		}
+	}
+	jo := depended(o, g)
+	jo.From, jo.To = t0, end
+	if rep := verdict.Judge([]rules.Rule{{Name: "Errors"}}, fs, windows, jo); rep.WhiteOwnMetric != 1 {
+		t.Errorf("Judge says %d, want 1", rep.WhiteOwnMetric)
 	}
 }
 

@@ -135,12 +135,26 @@ func (g *Reads) walk(ms []Metric) (out []Metric, visits int, ok bool) {
 // math, reduce, threshold and classic conditions it is built of, and not
 // the queries beside it (Other, Aside, Searched). A rule that isn't PromQL
 // (Logs, Cloud, Monitor, NRQL), or has no expression, reads none.
-func (g *Reads) Rule(r Rule) []Metric {
+func (g *Reads) Rule(r Rule) []Metric { return g.exprs(r.condition()) }
+
+// exprs is Expr of several expressions, what they read put together.
+func (g *Reads) exprs(exprs []string) []Metric {
+	var all []Metric
+	for _, e := range exprs {
+		all = append(all, ExprMetrics(e)...)
+	}
+	out, _, _ := g.walk(all)
+	return out
+}
+
+// condition is the PromQL the condition of a rule is made of, as Rule reads
+// it.
+func (r Rule) condition() []string {
 	if r.Logs != "" || r.Cloud != "" || r.Monitor != nil || r.NRQL != nil {
 		return nil
 	}
 	if r.Graph == nil {
-		return g.Expr(r.Expr)
+		return []string{r.Expr}
 	}
 	gr := r.Graph
 	if gr.Logs != "" {
@@ -174,12 +188,7 @@ func (g *Reads) Rule(r Rule) []Metric {
 		}
 	}
 	walk(gr.Cond)
-	var all []Metric
-	for _, e := range exprs {
-		all = append(all, ExprMetrics(e)...)
-	}
-	out, _, _ := g.walk(all)
-	return out
+	return exprs
 }
 
 // expand replaces each recorded series among ms by what its recording rule
@@ -417,16 +426,29 @@ func OwnMetricFunc(sets []OwnSet, signals map[string]string) func(rule, signal s
 	if len(signals) == 0 || len(sets) == 0 {
 		return nil
 	}
-	type of struct {
-		by     map[string][]Rule
-		signal map[string][]Metric
-	}
-	kept := make([]of, len(sets))
+	by := make([]map[string][]Rule, len(sets))
 	for i, set := range sets {
-		kept[i] = of{by: map[string][]Rule{}, signal: map[string][]Metric{}}
+		by[i] = map[string][]Rule{}
 		for _, r := range set.Rules {
-			kept[i].by[r.Name] = append(kept[i].by[r.Name], r)
+			by[i][r.Name] = append(by[i][r.Name], r)
 		}
+	}
+	// What a condition reads, by the recording rules it was read with: the
+	// versions of a history are mostly the same rules, with the same
+	// recordings (one *Reads), over and over.
+	type text struct {
+		reads *Reads
+		exprs string
+	}
+	kept := map[text][]Metric{}
+	read := func(g *Reads, exprs ...string) []Metric {
+		k := text{g, strings.Join(exprs, "\x00")}
+		ms, ok := kept[k]
+		if !ok {
+			ms = g.exprs(exprs)
+			kept[k] = ms
+		}
+		return ms
 	}
 	return func(rule, signal string) []string {
 		expr, ok := signals[signal]
@@ -436,21 +458,15 @@ func OwnMetricFunc(sets []OwnSet, signals map[string]string) func(rule, signal s
 		var shared []string
 		first := true
 		for i, set := range sets {
-			rs := kept[i].by[rule]
-			if len(rs) == 0 {
-				continue
-			}
-			sig, ok := kept[i].signal[signal]
-			if !ok {
-				sig = set.Reads.Expr(expr)
-				kept[i].signal[signal] = sig
-			}
-			for _, r := range rs {
-				s := Shared(set.Reads.Rule(r), sig)
+			for _, r := range by[i][rule] {
+				s := Shared(read(set.Reads, r.condition()...), read(set.Reads, expr))
 				if first {
 					shared, first = s, false
 				} else {
 					shared = slices.DeleteFunc(shared, func(n string) bool { return !slices.Contains(s, n) })
+				}
+				if len(shared) == 0 {
+					return nil
 				}
 			}
 		}

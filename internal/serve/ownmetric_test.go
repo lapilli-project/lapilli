@@ -50,7 +50,7 @@ func TestOwnMetricRulePageSingleSignal(t *testing.T) {
 	s := ownServer(t, func(c *Config) { c.Impact = "errors > 1" })
 	h := s.Handler()
 	_, body, _ := get(t, h, "/rules/Errors")
-	if !strings.Contains(body, ownSentence) || !strings.Contains(body, "Dismiss a window that wasn&#39;t an incident, or tie the rule to a signal on another metric.") {
+	if !strings.Contains(body, "<summary>20 of them judged only by a signal that shares its metric ") || !strings.Contains(body, ownSentence) || !strings.Contains(body, "Dismiss a window that wasn&#39;t an incident, or tie the rule to a signal on another metric.") {
 		t.Fatalf("the rule's page doesn't say it:\n%s", around(body, "impact signal"))
 	}
 	if !strings.Contains(body, `href="/incidents?source=impact"`) || !strings.Contains(body, `/settings?tab=criteria#incident-criteria`) {
@@ -68,12 +68,26 @@ func TestOwnMetricRulePageSingleSignal(t *testing.T) {
 		Lines []struct {
 			Name           string
 			White          int
-			WhiteOwnMetric int      `json:"white_own_metric"`
-			OwnMetric      []string `json:"own_metric"`
+			WhiteOwnMetric int
+			OwnMetric      []string
 		}
 	}
 	if err := json.Unmarshal([]byte(js), &v); err != nil || len(v.Lines) != 1 || v.Lines[0].WhiteOwnMetric != 20 || len(v.Lines[0].OwnMetric) != 1 || v.Lines[0].OwnMetric[0] != "errors" || v.Lines[0].White != 21 {
 		t.Errorf("the rule's JSON: %v %+v\n%s", err, v, js)
+	}
+}
+
+// The rules' JSON inside a kind of marked window, or outside it, counts a
+// part of the weeks' catches: it doesn't give the whole weeks' count beside
+// them.
+func TestOwnMetricNotOfMarked(t *testing.T) {
+	parallel(t)
+	s := ownServer(t, func(c *Config) { c.Impact = "errors > 1" })
+	for path, want := range map[string]bool{"/api/v1/rules": true, "/api/v1/rules?weeks=12": true, "/api/v1/rules?outside=loadtest": false} {
+		code, js, _ := get(t, s.Handler(), path)
+		if code != 200 || !strings.Contains(js, `"White": 21`) || strings.Contains(js, `"WhiteOwnMetric": 20`) != want || strings.Contains(js, "WhiteOwnMetric") != want {
+			t.Errorf("%s: %d, want it said %v\n%s", path, code, want, js)
+		}
 	}
 }
 
@@ -276,7 +290,7 @@ func TestOwnMetricKept(t *testing.T) {
 		t.Fatal(err)
 	}
 	from, to := now.Add(-7*24*time.Hour), now.Add(time.Hour)
-	ask := func() ledger.OwnRule { return s.ownOfRule(ctx, from, to, o, "Errors") }
+	ask := func() ledger.OwnRule { return s.ownOf(ctx, from, to, o, "Errors")["Errors"] }
 	was, parses := ownWorked.Load(), namedReads.Load()
 	x := ask()
 	if x.White != 20 || len(x.Names) != 1 {
@@ -292,6 +306,11 @@ func TestOwnMetricKept(t *testing.T) {
 	if ownWorked.Load()-was != 1 {
 		t.Errorf("asked again with nothing changed: %d reads", ownWorked.Load()-was)
 	}
+	// Another rule's is its own, not what was kept of this one.
+	if other := s.ownOf(ctx, from, to, o, "Nobody"); len(other) != 0 || ownWorked.Load()-was != 2 {
+		t.Errorf("another rule: %+v after %d reads", other, ownWorked.Load()-was)
+	}
+	was++
 	// A write to the ledger is a new generation: worked out again, but the
 	// versions' documents aren't parsed again.
 	if err := s.l.SetSettings(ctx, map[string]string{"lead": "10m"}, "ana"); err != nil {
@@ -317,7 +336,7 @@ func TestOwnMetricKept(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, key1 := s.ownMetricFor(ctx, from, to)
+	_, _, key1 := s.ownFrom(ctx, from, to)
 	if err := os.WriteFile(filepath.Join(s.cfg.RulesPath, "shop.yaml"), []byte(strings.Replace(ruleFile, "for: 2m", "for: 3m", 1)), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -328,7 +347,7 @@ func TestOwnMetricKept(t *testing.T) {
 	if vs2, _ := s.versions(ctx, from, to); len(vs2) <= len(vs) {
 		t.Fatalf("no new version: %d, %d", len(vs), len(vs2))
 	}
-	if _, key2 := s.ownMetricFor(ctx, from, to); key1 == key2 {
+	if _, _, key2 := s.ownFrom(ctx, from, to); key1 == key2 {
 		t.Error("the rules changed and what the answer is kept by didn't")
 	}
 	ask()
@@ -337,54 +356,103 @@ func TestOwnMetricKept(t *testing.T) {
 	}
 }
 
-// What is kept is bounded: of the versions' recordings and of the counts.
+// What is kept is bounded.
 func TestOwnMetricKeptBounded(t *testing.T) {
 	ctx := context.Background()
 	s := ownServer(t, func(c *Config) { c.Impact = "errors > 1" })
 	o, _ := s.options(ctx)
 	defer func(n int) { ownKept = n }(ownKept)
 	ownKept = 2
-	// Versions of the rules, more than are kept.
+	for i := range 6 {
+		s.ownOf(ctx, now.Add(-time.Duration(8+i)*24*time.Hour), now.Add(time.Hour), o, "Errors")
+	}
+	s.owns.Lock()
+	defer s.owns.Unlock()
+	if n := len(s.owns.by); n == 0 || n > 2 {
+		t.Errorf("kept %d counts, want some and at most 2", n)
+	}
+}
+
+// Versions whose recording rules say the same keep them once: a history is
+// mostly versions of alerting rules.
+func TestOwnMetricRecordingsShared(t *testing.T) {
+	parallel(t)
+	ctx := context.Background()
+	s, dir := server(t, func(c *Config) { c.Impact = "errors > 1" })
 	raw := ""
-	for i := range 4 {
-		body := strings.Replace(ruleFile, "for: 2m", fmt.Sprintf("for: %dm", 3+i), 1)
-		if err := os.WriteFile(filepath.Join(s.cfg.RulesPath, "shop.yaml"), []byte(body), 0o644); err != nil {
+	for _, x := range [][2]string{{"5m", "2m"}, {"5m", "3m"}, {"10m", "4m"}} {
+		if err := os.WriteFile(filepath.Join(dir, "shop.yaml"), fmt.Appendf(nil, `groups:
+  - name: shop
+    rules:
+      - record: job:errors:rate
+        expr: rate(errors[%s])
+      - alert: ByRecording
+        expr: job:errors:rate > 5
+        for: %s
+`, x[0], x[1]), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		if err := s.look(ctx, &raw); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if vs, err := s.versions(ctx, now.Add(-30*24*time.Hour), now.Add(time.Hour)); err != nil || len(vs) < 4 {
+	vs, err := s.versions(ctx, now.Add(-time.Hour), now.Add(time.Hour))
+	if err != nil || len(vs) < 3 {
 		t.Fatalf("%d versions: %v", len(vs), err)
 	}
-	for i := range 6 {
-		s.ownOfRule(ctx, now.Add(-time.Duration(8+i)*24*time.Hour), now.Add(time.Hour), o, "Errors")
-	}
-	s.owns.Lock()
-	defer s.owns.Unlock()
-	if len(s.owns.by) > 2 || len(s.owns.reads) > 2 {
-		t.Errorf("kept %d counts and %d versions' recordings, at most 2", len(s.owns.by), len(s.owns.reads))
+	vs = vs[len(vs)-3:]
+	if a, b, c := vs[0].recorded, vs[1].recorded, vs[2].recorded; a == nil || a != b || a == c {
+		t.Errorf("the recording rules kept: %p, %p with the same, %p with others", a, b, c)
 	}
 }
 
-// A version whose recording rules can't be collected is gone without: the
-// metrics are what the rules say, nothing fails, the log says it once.
+// tooManyRecorded is a file that reads, but not with its recording rules
+// collected: each is charged its group's labels.
+func tooManyRecorded() string {
+	var b strings.Builder
+	b.WriteString("groups:\n- name: recorded\n  labels:\n")
+	for i := range 3000 {
+		fmt.Fprintf(&b, "    label_%04d: value_%04d\n", i, i)
+	}
+	b.WriteString("  rules:\n")
+	for i := range 3000 {
+		fmt.Fprintf(&b, "  - record: job:r%04d:rate5m\n    expr: rate(r%04d[5m])\n", i, i)
+	}
+	b.WriteString("- name: alerts\n  rules:\n  - alert: Errors\n    expr: errors > 5\n    for: 2m\n")
+	return b.String()
+}
+
+// A version whose documents read, but not with their recording rules
+// collected (they count towards what a file may make), is read without
+// them: its rules are what they were, and the log says it once.
 func TestOwnMetricRecordingsFail(t *testing.T) {
 	parallel(t)
 	ctx := context.Background()
-	s := ownServer(t, func(c *Config) { c.Impact = "errors > 1" })
+	s, dir := server(t, func(c *Config) { c.Impact = "errors > 1" })
 	var logs logBuffer
 	s.log = slog.New(slog.NewTextHandler(&logs, nil))
-	gone := version{Version: ledger.Version{ID: 987654, Digest: "x"}}
-	if s.ownReads(ctx, gone) != nil || s.ownReads(ctx, gone) != nil {
-		t.Error("recordings from a version that isn't there")
+	if err := os.WriteFile(filepath.Join(dir, "shop.yaml"), []byte(tooManyRecorded()), 0o644); err != nil {
+		t.Fatal(err)
 	}
-	if n := strings.Count(logs.String(), "recording rules of a version"); n != 1 {
-		t.Errorf("told %d times:\n%s", n, logs.String())
+	raw := ""
+	if err := s.look(ctx, &raw); err != nil {
+		t.Fatal(err)
 	}
-	if got := ownPage(t, s); !strings.Contains(got, "20 of its 21") {
-		t.Errorf("the page, after: %s", got)
+	for range 2 {
+		vs, err := s.versions(ctx, now.Add(-time.Hour), now.Add(time.Hour))
+		if err != nil || len(vs) == 0 {
+			t.Fatalf("%d versions: %v", len(vs), err)
+		}
+		v := vs[len(vs)-1]
+		if len(v.Rules) != 1 || v.Rules[0].Name != "Errors" || v.recorded != nil || v.recorded.Reads() != nil {
+			t.Errorf("%d rules, recordings %v", len(v.Rules), v.recorded)
+		}
+	}
+	if n := strings.Count(logs.String(), "the recording rules of a version of the rules weren't read"); n != 1 {
+		t.Errorf("told %d times:\n%.2000s", n, logs.String())
+	}
+	if fn := s.withOwn(ctx, verdict.Options{}, now.Add(-time.Hour), now).OwnMetric; fn == nil || len(fn("Errors", "")) != 1 {
+		t.Error("the rule's own expression isn't read without the recordings")
 	}
 }
 
@@ -409,7 +477,7 @@ func TestOwnMetricThroughRecordings(t *testing.T) {
 	if err := s.look(ctx, &raw); err != nil {
 		t.Fatal(err)
 	}
-	fn, _ := s.ownMetricFor(ctx, now.Add(-time.Hour), now)
+	fn := s.withOwn(ctx, verdict.Options{}, now.Add(-time.Hour), now).OwnMetric
 	if fn == nil {
 		t.Fatal("no function")
 	}
@@ -430,7 +498,7 @@ func TestOwnMetricCutLogged(t *testing.T) {
 	o, _ := s.options(ctx)
 	defer func(n int) { ledger.OwnRows = n }(ledger.OwnRows)
 	ledger.OwnRows = 5
-	if x := s.ownOfRule(ctx, now.Add(-7*24*time.Hour), now.Add(time.Hour), o, "Errors"); x.White != 0 {
+	if x := s.ownOf(ctx, now.Add(-7*24*time.Hour), now.Add(time.Hour), o, "Errors")["Errors"]; x.White != 0 {
 		t.Errorf("a cut read says %+v", x)
 	}
 	if !strings.Contains(logs.String(), "than one read looks at") {

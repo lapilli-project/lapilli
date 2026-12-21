@@ -2300,7 +2300,15 @@ func (s *Server) apiRules(w http.ResponseWriter, r *http.Request) {
 	// not judged among them: BlackJudged is the judged ones, and PrecisionRatio
 	// the share as a number.
 	v.Lines = slices.Clone(v.Lines)
-	s.ownLines(r.Context(), d, week, v.Lines)
+	if in, out := markedAsked(q); in == "" && out == "" {
+		// Of a kind of marked window, or outside it, White is a part of the
+		// weeks' catches, which these aren't told apart by.
+		from, to := s.l.Midnight(d.t.weeks[len(d.t.weeks)-d.Weeks]), s.l.Midnight(d.t.weeks[len(d.t.weeks)-1]+7)
+		if week != 0 {
+			from, to = s.l.Midnight(week), s.l.Midnight(week+7)
+		}
+		s.ownLines(r.Context(), from, to, d.t.o, v.Lines)
+	}
 	for i := range v.Lines {
 		l := &v.Lines[i]
 		n := l.Nothing()
