@@ -777,11 +777,17 @@ weekly digest and reports go, and whether they went: `Nothing goes out: no
 webhook, Slack or place for reports is given.`, `The weekly digest goes
 nowhere.`, `N notices failed in the last day.`. A notice that wasn't sent
 is tried again later, further apart each time, ten times at most; each
-failure is in the log:
+failure is in the log. The first is at INFO, those after it at WARN, and
+the last, after which it isn't tried again, says so:
 
 ```
 time=TIME level=WARN msg="a notice wasn't sent; it is tried again later" event=NAME to=DEST attempts=N err=TEXT
+time=TIME level=WARN msg="a notice wasn't sent, and isn't tried again" event=NAME to=DEST attempts=10 err=TEXT
 ```
+
+One that goes through after a failed try is in the log too, at INFO: `a
+notice was sent, after tries that failed`, with `event`, `to` and the
+`attempts` it took.
 
 A team's digest (`--team-digest`) isn't sent to a team nothing happened
 to. `--notify-slack` needs `--slack-webhook-file`. The notifications the

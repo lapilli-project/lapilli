@@ -2061,13 +2061,16 @@ func (s *Server) digest(ctx context.Context, o verdict.Options) (fresh bool, err
 			if err != nil {
 				return true, err
 			}
-			if len(in.versions) == 1 {
+			// Only the rules that stayed as they were all week are given a
+			// longer "for": one that changed has no one definition to try
+			// it on. A change to another rule leaves them be.
+			if steady := source.Steady(in.versions); len(steady) > 0 {
 				// A longer "for" that keeps the useful firings needs them,
 				// judged: the digest's report holds none.
 				if byFirings, ok, err := s.suggestReport(ctx, rep, from, to, o); err != nil {
 					return true, err
 				} else if ok {
-					sugg, _ = source.Suggest(rctx, s.h, in.versions[0].Rules, byFirings, in.incs, in.o, s.cfg.Step, s.cfg.Parallel, in.excuse)
+					sugg, _ = source.Suggest(rctx, s.h, steady, byFirings, in.incs, in.o, s.cfg.Step, s.cfg.Parallel, in.excuse)
 				}
 			}
 			var done bool

@@ -169,7 +169,17 @@ func (s *Server) sendDue(ctx context.Context, dest string, now time.Time) error 
 		s.status.notices[n.Dest+" "+result]++
 		s.status.Unlock()
 		if err != nil {
-			s.log.Warn("a notice wasn't sent; it is tried again later", "event", n.Event, "to", n.Dest, "attempts", n.Attempts+1, "err", err)
+			// The first try that fails is what a webhook that blinked does;
+			// the last is the one after which the notice is let go.
+			tries := n.Attempts + 1
+			switch {
+			case tries >= ledger.GiveUpAfter:
+				s.log.Warn("a notice wasn't sent, and isn't tried again", "event", n.Event, "to", n.Dest, "attempts", tries, "err", err)
+			case tries == 1:
+				s.log.Info("a notice wasn't sent; it is tried again later", "event", n.Event, "to", n.Dest, "attempts", tries, "err", err)
+			default:
+				s.log.Warn("a notice wasn't sent; it is tried again later", "event", n.Event, "to", n.Dest, "attempts", tries, "err", err)
+			}
 			pctx, pcancel := s.posted(ctx)
 			err := s.l.Failed(pctx, n.ID, err.Error())
 			pcancel()
@@ -183,6 +193,9 @@ func (s *Server) sendDue(ctx context.Context, dest string, now time.Time) error 
 		pcancel()
 		if err != nil {
 			return err
+		}
+		if n.Attempts > 0 {
+			s.log.Info("a notice was sent, after tries that failed", "event", n.Event, "to", n.Dest, "attempts", n.Attempts+1)
 		}
 	}
 	return nil

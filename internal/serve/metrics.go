@@ -391,6 +391,17 @@ func (s *Server) metrics(w http.ResponseWriter, r *http.Request) {
 	if s.cfg.Incidents != "" && (!s.l.Shared() || s.incidentsRead.Load()) {
 		fmt.Fprintf(w, "# HELP lapilli_serve_incidents_passed_over Incidents in the incidents file whose ids the ledger holds from people, and so not read from it.\n# TYPE lapilli_serve_incidents_passed_over gauge\nlapilli_serve_incidents_passed_over %d\n", s.passedOver.Load())
 	}
+	if s.in != nil {
+		// A refused token changes no page: counted here, since lapilli
+		// serve started. Each reason's series is there at 0.
+		var b bytes.Buffer
+		b.WriteString("# HELP lapilli_serve_tokens_refused_total Tokens refused by the sign-in, by reason, since lapilli serve started: the first said in each wording is logged, the rest only counted. A browser not signed in is not one.\n# TYPE lapilli_serve_tokens_refused_total counter\n")
+		refused := s.in.refusals.counts()
+		for _, reason := range slices.Sorted(maps.Keys(refused)) {
+			fmt.Fprintf(&b, "lapilli_serve_tokens_refused_total{reason=%q} %d\n", reason, refused[reason])
+		}
+		w.Write(b.Bytes())
+	}
 	if s.cfg.NotifyListen != "" && s.port != nil {
 		// Taking a notification changes no page until it is kept: counted
 		// here, not with them. Each source's, so its series is there at 0.

@@ -2,6 +2,8 @@ package serve
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -67,5 +69,68 @@ func TestDigestSuggestsKeepingUsefulFirings(t *testing.T) {
 	}
 	if sg := suggested(true); len(sg) != 0 {
 		t.Errorf("with a useful firing the 15m for drops: %+v", sg)
+	}
+}
+
+// A change to one rule within the week leaves the others their suggestion:
+// Errors is noisy all week, and only Slow's "for" changes on the 29th, so
+// Errors is given its longer "for". When it is Errors that changes, it is
+// given none, as the week had no one Errors to try a longer "for" on.
+func TestDigestSuggestsForRulesThatStayedWhenAnotherChanged(t *testing.T) {
+	ctx := context.Background()
+	text := func(errorsFor, slowFor string) string {
+		return "groups:\n  - name: shop\n    rules:\n" +
+			"      - alert: Errors\n        expr: errors > 5\n        for: " + errorsFor + "\n        labels: {severity: page}\n" +
+			"      - alert: Slow\n        expr: latency > 1\n        for: " + slowFor + "\n        labels: {severity: page}\n"
+	}
+	suggested := func(beforeErrors, beforeSlow, afterErrors, afterSlow string) []verdict.Suggestion {
+		hist := t.TempDir()
+		for name, body := range map[string]string{
+			now.Add(-12 * 24 * time.Hour).Format(time.RFC3339): text(beforeErrors, beforeSlow),
+			now.Add(-5 * 24 * time.Hour).Format(time.RFC3339):  text(afterErrors, afterSlow),
+		} {
+			if err := os.MkdirAll(filepath.Join(hist, name), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(hist, name, "shop.yaml"), []byte(body), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		s, rulesDir := server(t, func(c *Config) {
+			c.Backfill = 10 * 24 * time.Hour
+			c.Impact = ""
+			c.RulesHistory = hist
+			keepRecord(c)
+			c.Options.NoisyBy = verdict.NoisyByUseful
+		})
+		if err := os.WriteFile(filepath.Join(rulesDir, "shop.yaml"), []byte(text(afterErrors, afterSlow)), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.history(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.look(ctx, new(string)); err != nil {
+			t.Fatal(err)
+		}
+		s.jobs(ctx, true)
+		from := time.Date(2026, 10, 26, 0, 0, 0, 0, time.UTC)
+		if vs, err := s.l.Versions(ctx, from, from.Add(7*24*time.Hour), false); err != nil || len(vs) != 2 {
+			t.Fatalf("the week had %d versions, want 2: %v", len(vs), err)
+		}
+		r, ok, err := s.l.ForPeriod(ctx, "suggestions", from)
+		if err != nil || !ok {
+			t.Fatalf("no suggestions kept: %v", err)
+		}
+		var sg []verdict.Suggestion
+		if err := r.Decode(&sg); err != nil {
+			t.Fatal(err)
+		}
+		return sg
+	}
+	if sg := suggested("2m", "5m", "2m", "10m"); len(sg) != 1 || sg[0].Rule != "Errors" || sg[0].NewFor != 15*time.Minute {
+		t.Errorf("with Slow changed: %+v, want a for of 15m for Errors", sg)
+	}
+	if sg := suggested("1m", "5m", "2m", "5m"); len(sg) != 0 {
+		t.Errorf("with Errors itself changed: %+v, want none", sg)
 	}
 }

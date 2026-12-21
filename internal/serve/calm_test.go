@@ -52,6 +52,26 @@ func TestBrandMark(t *testing.T) {
 	}
 }
 
+// /static/ lists none of its files: a directory is 404, with no public
+// Cache-Control, and a file is served as before.
+func TestStaticDirectoriesAreNotListed(t *testing.T) {
+	parallel(t)
+	s, _ := server(t, nil)
+	h := s.Handler()
+	for _, p := range []string{"/static/", "/static/x/", "/static/?v=" + staticSum} {
+		code, body, hd := get(t, h, p)
+		if code != http.StatusNotFound || strings.Contains(hd.Get("Cache-Control"), "public") || strings.Contains(body, "lapilli.css") {
+			t.Errorf("%s: %d %q %q", p, code, hd.Get("Cache-Control"), body)
+		}
+	}
+	if code, _, hd := get(t, h, "/static/lapilli.css"); code != http.StatusOK || hd.Get("Cache-Control") != "public, max-age=86400" {
+		t.Errorf("a file: %d %q", code, hd.Get("Cache-Control"))
+	}
+	if code, _, hd := get(t, h, "/static/lapilli.css?v="+staticSum); code != http.StatusOK || hd.Get("Cache-Control") != "public, max-age=31536000, immutable" {
+		t.Errorf("a file, as the page asks for it: %d %q", code, hd.Get("Cache-Control"))
+	}
+}
+
 // TestControlsOneShape: a field, a select and a button have one corner and
 // one height, and nothing to press is a pill; a tab is underlined by a
 // bar, not filled; no card has a shadow under it.

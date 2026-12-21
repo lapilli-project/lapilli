@@ -388,6 +388,49 @@ func Split(was, is []rules.Rule) (same, before, after []rules.Rule) {
 	return same, before, after
 }
 
+// Steady are the rules of the last of versions that every one of them has,
+// alike (rules.Rule.Exactly, as Split tells them), under a name no other rule
+// of that version has. A rule changed, added or removed within the period, or
+// removed and put back, is left out, and so is a name shared by several
+// rules. Of one version, all its rules are kept as they are. The order is the
+// last version's.
+func Steady(versions []replay.Version) []rules.Rule {
+	switch len(versions) {
+	case 0:
+		return nil
+	case 1:
+		return versions[0].Rules
+	}
+	// What each earlier version has under each name: the one rule's
+	// Exactly, or "" and false where the name is shared.
+	type seen struct {
+		exactly string
+		one     bool
+	}
+	names := make([]map[string]seen, len(versions))
+	for i, v := range versions {
+		names[i] = map[string]seen{}
+		for _, r := range v.Rules {
+			if _, ok := names[i][r.Name]; ok {
+				names[i][r.Name] = seen{}
+				continue
+			}
+			names[i][r.Name] = seen{r.Exactly(), true}
+		}
+	}
+	var out []rules.Rule
+	for _, r := range versions[len(versions)-1].Rules {
+		k := r.Exactly()
+		if !slices.ContainsFunc(names, func(m map[string]seen) bool {
+			s, ok := m[r.Name]
+			return !ok || !s.one || s.exactly != k
+		}) {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
 // TellApart names apart rules that share a name in one set, by their
 // groups (a ruler's under their namespaces) or the labels they differ in:
 // "HighErrorRate [severity=page]", "ScrapeSlow [payments/shop]". The

@@ -175,7 +175,7 @@ func TestBearerRefusals(t *testing.T) {
 	// A token's words never reach the log: only the reason.
 	var logs bytes.Buffer
 	s.log = slog.New(slog.NewTextHandler(&logs, nil))
-	s.in.warned.Store(false)
+	s.in.refusals.forget()
 	idp.Mutate = func(c map[string]any) { c["aud"] = "another-client"; c["email"] = "secret-marker@example.com" }
 	refused := idp.IDToken(claimsOf("x"))
 	call("/api/v1/me", refused)

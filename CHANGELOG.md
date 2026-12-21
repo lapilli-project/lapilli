@@ -2,6 +2,40 @@
 
 ## [Unreleased]
 
+### Added
+
+- `lapilli_serve_tokens_refused_total{reason}`: the tokens the sign-in
+  refused since the process started, by `reason`: `expired`, `no_name`,
+  `provider` (the identity provider can't be asked, or is misconfigured) or
+  `invalid`. A series at 0 for each from the start, there with `--oidc-issuer`
+  or `--proxy-jwt`. A browser not signed in, or a request with no header from
+  the proxy, isn't counted, as it isn't logged.
+
+### Changed
+
+- A token refused is in the log once in each of the few wordings of its
+  reason, not once for the process: `refused a token; others refused for this
+  reason are counted, not logged`. One stranger's bad token no longer uses up
+  the only line, and a token that expires later is seen.
+- A notice that fails its first try is logged at INFO, not WARN, and the
+  tries between at WARN as before. The last try, after which it isn't tried
+  again, says so: `a notice wasn't sent, and isn't tried again`. A notice that
+  goes through after a failed try says so at INFO: `a notice was sent, after
+  tries that failed`, with the `attempts` it took.
+
+### Fixed
+
+- The weekly digest suggests a longer `for` for the rules that stayed as they
+  were all week, when another rule changed in it. It was worked out only when
+  the rules had one version all week (since 0.17.0), so a place whose rules
+  change every week never had one. A rule changed within the week is still
+  given none that week.
+- The Scheduled reports list says `The span that ended DATE.` in its Last
+  sent column, as the report's own page does, not a bare time that reads as
+  the moment it was sent: it is the end of the span last sent for.
+- The last failed try of a notice no longer says it is tried again later.
+- `GET /static/` answers 404 where it listed the files under it.
+
 ## [0.76.5] - 2026-12-16
 
 The watch's merge queue, run against a queue of its own on GitHub: it
