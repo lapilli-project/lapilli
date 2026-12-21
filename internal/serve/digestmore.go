@@ -100,6 +100,11 @@ type sentLine struct {
 	// nothing (judged: false), which Unjudged counts too, as it always
 	// has: the line says so, not that they had no incident (bundle 67).
 	ByNothing bool `json:"by_nothing,omitempty"`
+	// BySignal says some of them are of rules an entry ties only to
+	// signals that keep no record (record: false), which Unjudged counts
+	// too: reading those signals never judges a firing, an incident or a
+	// window of them does.
+	BySignal bool `json:"by_no_record_signal,omitempty"`
 	// noIncident is Unjudged less those: some had no incident to judge
 	// them by. The line says why from it; the numbers keep Unjudged's
 	// meaning.
@@ -178,6 +183,10 @@ func (s *Server) sent(ctx context.Context, rep *verdict.Report, from, to time.Ti
 	}
 	out.Unjudged = slices.ContainsFunc(rep.Rules, func(r verdict.RuleResult) bool { return r.Unjudged > 0 })
 	out.noIncident, out.ByNothing = unjudgedWhy(rep.Rules)
+	out.BySignal = rep.UnjudgedNoRecordSignal > 0 || slices.ContainsFunc(rep.Rules, func(r verdict.RuleResult) bool { return r.UnjudgedNoRecordSignal > 0 })
+	if out.BySignal && !out.noIncident {
+		out.NoRecord = false // said by BySignal: what judges them is an incident or a window
+	}
 	for rule, x := range p.lines(from, to, sc.of) {
 		if !in[rule] {
 			continue
@@ -247,7 +256,7 @@ func (x *sentLine) text(l string) string {
 		parts = append(parts, x.sentText(l))
 	}
 	if x.Pages != nil {
-		parts = append(parts, x.Pages.text(l, x.NoRecord || x.Unjudged || x.ByNothing))
+		parts = append(parts, x.Pages.text(l, x.NoRecord || x.Unjudged || x.ByNothing, x.BySignal))
 	}
 	if u := x.PagedNoOne; u != nil && u.Total() > 0 {
 		line := tr(l, "Firings that paged no one: %d muted by a silence, %d inhibited by another alert, %d with no mute told of.", u.Silence, u.Inhibition, u.Nothing)
@@ -280,13 +289,16 @@ func (x *sentLine) text(l string) string {
 
 // text says what the pages came to, in a line: which they are, recorded or
 // worked out, and the rules with the most for nothing.
-func (x *sentPages) text(l string, unsure bool) string {
+func (x *sentPages) text(l string, unsure, bySignal bool) string {
 	if x.Unknown {
 		return tr(l, "Pages: not known, some of these hours weren't worked out.")
 	}
 	line := tr(l, "Pages, %s: %d, for %d rules; %d while people slept, %d for firings that caught nothing.", tr(l, basisPhrase(x.Basis)), x.Pages, x.Rules, x.Asleep, x.ForNothing)
 	if unsure {
 		line = tr(l, "Pages, %s: %d, for %d rules; %d while people slept, %d for firings with no incident written down to judge them by, or judged by nothing.", tr(l, basisPhrase(x.Basis)), x.Pages, x.Rules, x.Asleep, x.ForNothing)
+	}
+	if bySignal {
+		line = tr(l, "Pages, %s: %d, for %d rules; %d while people slept, %d for firings not judged by an incident written down or a signal that keeps a record.", tr(l, basisPhrase(x.Basis)), x.Pages, x.Rules, x.Asleep, x.ForNothing)
 	}
 	if len(x.Most) > 0 {
 		var names []string
@@ -303,6 +315,9 @@ func (x *sentLine) sentText(l string) string {
 	line := tr(l, "Notifications sent, as the alert managers sent them: %d, for %d rules; %d repeats, %d while people slept, %d for firings that caught nothing.",
 		x.Notifications, x.Rules, x.Repeats, x.Asleep, x.ForNothing)
 	switch {
+	case x.BySignal:
+		line = tr(l, "Notifications sent, as the alert managers sent them: %d, for %d rules; %d repeats, %d while people slept, %d for firings that caught nothing, or were not judged by an incident written down or a signal that keeps a record.",
+			x.Notifications, x.Rules, x.Repeats, x.Asleep, x.ForNothing)
 	case x.NoRecord && x.ByNothing:
 		line = tr(l, "Notifications sent, as the alert managers sent them: %d, for %d rules; %d repeats, %d while people slept, %d for firings with no incident written down to judge them by, or judged by nothing.",
 			x.Notifications, x.Rules, x.Repeats, x.Asleep, x.ForNothing)
@@ -324,7 +339,7 @@ func (x *sentLine) sentText(l string) string {
 		for _, m := range x.Most {
 			names = append(names, fmt.Sprintf("%s (%d)", verdict.Clean(m.Rule), m.N))
 		}
-		if x.NoRecord || x.Unjudged || x.ByNothing {
+		if x.NoRecord || x.Unjudged || x.ByNothing || x.BySignal {
 			line += " " + tr(l, "The most for those firings: %s.", strings.Join(names, ", "))
 		} else {
 			line += " " + tr(l, "The most for nothing: %s.", strings.Join(names, ", "))
@@ -426,7 +441,7 @@ func (s *Server) copiedTo(ctx context.Context) (time.Time, error) {
 // NotJudged the second alone.
 func unjudgedWhy(rules []verdict.RuleResult) (noRecord, byNothing bool) {
 	for _, r := range rules {
-		noRecord = noRecord || r.Unjudged > r.NotJudged
+		noRecord = noRecord || r.Unjudged > r.NotJudged+r.UnjudgedNoRecordSignal
 		byNothing = byNothing || r.NotJudged > 0
 	}
 	return noRecord, byNothing

@@ -743,10 +743,15 @@ func (s *Server) wokenSection(ctx context.Context, rep *verdict.Report, from, to
 	// With no record, a firing that caught nothing may have caught
 	// something nobody wrote down: it came while people slept, and
 	// whether for nothing isn't known (as the command line says it).
-	some := slices.ContainsFunc(rep.Rules, func(r verdict.RuleResult) bool { return scope[r.Rule] && r.Unjudged > 0 })
-	nums := map[string]any{"counted": what, "total": total, "rules": orNoneOf(ws), "no_record": rep.NoRecord, "unjudged": some}
+	some := slices.ContainsFunc(rep.Rules, func(r verdict.RuleResult) bool { return scope[r.Rule] && r.Unjudged > r.UnjudgedNoRecordSignal })
+	// Some are of rules judged only by signals that keep no record: reading
+	// those never judges a firing; an incident or a window of them does.
+	bySignal := slices.ContainsFunc(rep.Rules, func(r verdict.RuleResult) bool { return scope[r.Rule] && r.UnjudgedNoRecordSignal > 0 })
+	noRecord := rep.NoRecord && !rep.OnlyNoRecordSignal()
+	unjudged := some || bySignal
+	nums := map[string]any{"counted": what, "total": total, "rules": orNoneOf(ws), "no_record": rep.NoRecord, "unjudged": unjudged}
 	if total == 0 {
-		if rep.NoRecord {
+		if noRecord {
 			return tr(l, "Nothing came while people slept."), nums, nil
 		}
 		return tr(l, "Nothing woke people for nothing."), nums, nil
@@ -757,10 +762,14 @@ func (s *Server) wokenSection(ctx context.Context, rep *verdict.Report, from, to
 	}
 	var line string
 	switch notified := what == "notifications"; {
-	case rep.NoRecord && notified:
+	case noRecord && notified:
 		line = tr(l, "Notifications that came while people slept, with no incident written down to judge their firings by: %d. By rule: %s.", total, strings.Join(items, ", "))
-	case rep.NoRecord:
+	case noRecord:
 		line = tr(l, "Firings that came while people slept, with no incident written down to judge them by: %d. By rule: %s.", total, strings.Join(items, ", "))
+	case bySignal && notified:
+		line = tr(l, "Notifications that woke people for nothing, or for firings that no incident written down, and no signal that keeps a record, judges: %d. By rule: %s.", total, strings.Join(items, ", "))
+	case bySignal:
+		line = tr(l, "Firings that woke people for nothing, or came while they slept and no incident written down, and no signal that keeps a record, judges: %d. By rule: %s.", total, strings.Join(items, ", "))
 	case some && notified:
 		line = tr(l, "Notifications that woke people for nothing, or for firings with no incident written down to judge them by: %d. By rule: %s.", total, strings.Join(items, ", "))
 	case some:

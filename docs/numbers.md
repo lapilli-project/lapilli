@@ -229,6 +229,15 @@ of `summary`, each of `noise`'s `noisy`) and at the top of `digest.ready`,
 it. `lapilli_rule_unjudged` is beside `lapilli_rule_nothing`, which still
 counts them.
 
+`unjudged_no_record_signal`† (of the report, and of each rule) is a part of
+`unjudged`: the firings, of those not judged, of rules whose entry ties them
+only to signals that keep no record (`record: false`). Reading such a signal
+never judges a firing; an incident written down, or a window of those
+signals, in the two weeks before it does, so a firing so judged isn't in it.
+The text says so, and says `judged: false` is how to leave such a rule out
+of judging. `unjudged`, `precision` and every other number keep their value
+and meaning.
+
 With named impact signals, a firing's record is kept by what could have
 seen the incident it would catch: its `signals`†. They are its rule
 entry's; else each signal that, for every label of the signal's `match`
@@ -1166,13 +1175,13 @@ added beside it.
 
 | Where | Fields |
 |---|---|
-| the report | `from`, `to`, `noisy_at`, `no_record`†, `unjudged`†, `some_rules`†, `rules`, `incidents`, `firings`, `settings`, `responses`†, `notifications`† |
+| the report | `from`, `to`, `noisy_at`, `no_record`†, `unjudged`†, `unjudged_no_record_signal`†, `some_rules`†, `rules`, `incidents`, `firings`, `settings`, `responses`†, `notifications`† |
 | `noisy_at` | `firings`, `precision` |
 | `settings` | `lead_ns`, `match`, `linked_only`†, `refire_ns`, `unknown_length_ns`, `record_lookback_ns`, `impact_from`†, `impact_no_data`†, `record_by`†, `record_by_week`†, `impact_signals`†, `impact_rules`†, `depends`†, `zone`†, `noisy_by`†, `routine`† |
 | `settings.depends` | `label`, `depth`, `direction`, `edges`, `too_many`†, `over`† |
 | `settings.impact_signals[]` | `name`, `for_ns`, `match`, `record`, `start`†, `lead_ns`† |
 | `settings.impact_rules[]` | `rules`†, `labels`†, `signals`, `match`, `lead_ns`†, `require`†, `judged`† |
-| `rules[]` | `rule`, `severity`†, `firings`, `white`, `black`, `refired`, `noisy`, `unjudged`†, `no_record`†, `replayed`, `unsupported`†, `incidents`, `first`, `alone`, `spare`, `off_hours`, `off_hours_black`, `asleep`, `asleep_black`, `excused`†, `during_deploys`†, `during_deploys_caught`†, `during_deploys_unjudged`†, `impact_rule`†, `marked`†, `episodes`†, `unrelated`†, `action_yes`†, `action_no`†, `not_judged`† (the old name of the next, kept beside it until the last 0.x minor release), `judged_by_nothing`†, `responses`†, `notifications`† |
+| `rules[]` | `rule`, `severity`†, `firings`, `white`, `black`, `refired`, `noisy`, `unjudged`†, `unjudged_no_record_signal`†, `no_record`†, `replayed`, `unsupported`†, `incidents`, `first`, `alone`, `spare`, `off_hours`, `off_hours_black`, `asleep`, `asleep_black`, `excused`†, `during_deploys`†, `during_deploys_caught`†, `during_deploys_unjudged`†, `impact_rule`†, `marked`†, `episodes`†, `unrelated`†, `action_yes`†, `action_no`†, `not_judged`† (the old name of the next, kept beside it until the last 0.x minor release), `judged_by_nothing`†, `responses`†, `notifications`† |
 | `rules[].responses` | `changed`, `routine`, `acknowledged`, `unanswered`, `none`, `useful`, `not_useful`, `actionable` |
 | `rules[].notifications` | `notified`, `paged`, `on_paging`, `paged_asleep`, `paged_off_hours`, `paged_for_nothing`, `paged_for_nothing_asleep`, `paged_for_nothing_off_hours`, `inhibited`, `inhibited_by`†, `grouped`, `known`, `stopped`† |
 | `rules[].marked.*` | `firings`, `caught`, `refired`, `unjudged`† |

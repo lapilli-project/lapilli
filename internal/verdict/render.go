@@ -123,14 +123,19 @@ func TextIn(w io.Writer, r *Report, loc *time.Location, say Say) error {
 	}
 	partialIn(w, say, r.Unreplayed, toReplay, true)
 	switch {
+	case r.OnlyNoRecordSignal() && firings > 0:
+		// Said below, by what is true of them: reading their signals judges none.
 	case r.NoRecord && firings > 0 && r.Settings != nil && r.Settings.ImpactNoData:
 		fmt.Fprintln(w, say(NoRecordNoDataText))
 	case r.NoRecord && firings > 0:
 		fmt.Fprintln(w, say(NoRecordText))
-	case r.Unjudged > 0 && len(signals(r)) > 0:
-		fmt.Fprintln(w, say(SomeUnjudgedSignalsText, r.Unjudged, firings))
-	case r.Unjudged > 0:
-		fmt.Fprintln(w, say(SomeUnjudgedText, r.Unjudged, firings))
+	case r.UnjudgedElse() > 0 && len(signals(r)) > 0:
+		fmt.Fprintln(w, say(SomeUnjudgedSignalsText, r.UnjudgedElse(), firings))
+	case r.UnjudgedElse() > 0:
+		fmt.Fprintln(w, say(SomeUnjudgedText, r.UnjudgedElse(), firings))
+	}
+	if r.UnjudgedNoRecordSignal > 0 {
+		fmt.Fprintln(w, say(NoRecordSignalText, r.UnjudgedNoRecordSignal, firings))
 	}
 	if r.Unjudged > 0 {
 		if s := responsesAlone(say, r); s != "" {
@@ -684,15 +689,15 @@ func outOfHours(w io.Writer, say Say, r *Report) error {
 	switch {
 	case pages && r.Responses != nil:
 		fmt.Fprintln(w, say("of the pages of firings that weren't useful (worked out, not recorded), %d went while people slept, and %d more off hours.", asleep, off))
-	case pages && r.NoRecord:
+	case pages && r.NoRecord && !r.OnlyNoRecordSignal():
 		fmt.Fprintln(w, say("of the pages of firings, with no incident written down to judge them by (worked out, not recorded), %d went while people slept, and %d more off hours.", asleep, off))
-	case pages && r.Unjudged > 0:
+	case pages && r.UnjudgedElse() > 0:
 		fmt.Fprintln(w, say("of the pages of firings that caught nothing, or had no incident written down to judge them by (worked out, not recorded), %d went while people slept, and %d more off hours.", asleep, off))
 	case pages:
 		fmt.Fprintln(w, say("of the pages of firings that caught nothing (worked out, not recorded), %d went while people slept, and %d more off hours.", asleep, off))
-	case r.NoRecord:
+	case r.NoRecord && !r.OnlyNoRecordSignal():
 		fmt.Fprintln(w, say("of the firings, with no incident written down to judge them by, %d came while people slept, and %d more off hours.", asleep, off))
-	case r.Unjudged > 0:
+	case r.UnjudgedElse() > 0:
 		fmt.Fprintln(w, say("of the firings that caught nothing, or had no incident written down to judge them by, %d came while people slept, and %d more off hours.", asleep, off))
 	default:
 		fmt.Fprintln(w, say("of the firings that caught nothing, %d came while people slept, and %d more off hours.", asleep, off))
