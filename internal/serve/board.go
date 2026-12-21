@@ -334,9 +334,14 @@ func (s *Server) board(ctx context.Context, l string, t *tallies, o *owners, tea
 		runs[k] = &run{cells: map[[2]int]bool{}, open: map[[2]int]bool{}}
 	}
 	var missed, noisy, caught, unknown, total int
-	var drawn []ledger.Incident // those the board draws
+	// Those on in the seven days, every team's: what a pattern of the
+	// firings was during (boardReads), whoever owns it.
+	var near []ledger.Incident
 	only := map[string]string{} // by kind, the last one's id: the one, where there is one
 	for _, x := range incs {
+		if x.Counts && onBoard(x, v.From, now, opt) {
+			near = append(near, x)
+		}
 		if !x.Counts || (team != nil && !o.ownsIncident(*team, x)) || !onBoard(x, v.From, now, opt) {
 			continue
 		}
@@ -351,7 +356,6 @@ func (s *Server) board(ctx context.Context, l string, t *tallies, o *owners, tea
 			kind = capUnknown
 		}
 		total++
-		drawn = append(drawn, x)
 		only[kind] = x.ID
 		switch kind {
 		case capMissed:
@@ -488,7 +492,7 @@ func (s *Server) board(ctx context.Context, l string, t *tallies, o *owners, tea
 	v.only = only
 	v.sentence(l, missed, noisy, caught, unknown, total)
 	v.legend(l, missed, noisy, caught, unknown)
-	if err := s.boardReads(ctx, l, v, rows, in, drawn, t); err != nil {
+	if err := s.boardReads(ctx, l, v, rows, in, near, t); err != nil {
 		return nil, err
 	}
 	return v, nil

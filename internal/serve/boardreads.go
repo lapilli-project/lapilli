@@ -34,6 +34,10 @@ const (
 	// rule's, for them to be one run; runMin the firings a run needs.
 	runGap = 90 * time.Minute
 	runMin = 5
+	// runSpan is the least a run lasts, its first quarter's start to its
+	// last's end: five firings in a quarter of an hour are a burst, not a
+	// rule firing again and again.
+	runSpan = time.Hour
 	// pileWindow is how long a window of the pile-up is; pileSeedGap the
 	// most the starts of two windows that read as one differ by.
 	pileWindow  = 30 * time.Minute
@@ -66,9 +70,11 @@ type readFound struct {
 	// RefiredMost says most of a run's firings fired again soon after the
 	// last resolved: one alert, on and off.
 	RefiredMost bool
-	// Days is how many of the board's days a daily one fired on, and Hour
-	// the hour of the clock.
+	// Days is how many of the board's days a daily one fired on, the
+	// fewest of its hours', and Hours the hours of the clock it fired at
+	// (Hour the first).
 	Days, Hour int
+	Hours      []int
 }
 
 // rule is the rule a run or a daily pattern is of.
@@ -216,7 +222,7 @@ func findRuns(units []readUnit) []readFound {
 		var chain []readUnit
 		flush := func() {
 			n, refired := countUnits(chain)
-			if n >= runMin {
+			if n >= runMin && chain[len(chain)-1].At.Add(ledger.Quarter).Sub(chain[0].At) >= runSpan {
 				out = append(out, readFound{Kind: readRun, Rules: []string{rule}, Units: slices.Clone(chain), Firings: n,
 					From: chain[0].At, To: chain[len(chain)-1].At.Add(ledger.Quarter), RefiredMost: refired*2 > n})
 			}
@@ -312,21 +318,50 @@ func findDailies(units []readUnit, loc *time.Location, day func(time.Time) int64
 		}
 		return a.hour - b.hour
 	})
+	// A rule's hours are one pattern: one firing every few hours is one
+	// thing to do, not a line for each hour.
 	var out []readFound
-	for _, k := range keys {
-		us := by[k]
-		days := map[int64]bool{}
-		for _, u := range us {
-			days[day(u.At)] = true
+	for i := 0; i < len(keys); {
+		rule := keys[i].rule
+		f := readFound{Kind: readDaily, Rules: []string{rule}}
+		for ; i < len(keys) && keys[i].rule == rule; i++ {
+			us := by[keys[i]]
+			days := map[int64]bool{}
+			for _, u := range us {
+				days[day(u.At)] = true
+			}
+			if len(days) < dailyDays {
+				continue
+			}
+			if len(f.Hours) == 0 || len(days) < f.Days {
+				f.Days = len(days)
+			}
+			f.Hours = append(f.Hours, keys[i].hour)
+			f.Units = append(f.Units, us...)
 		}
-		if len(days) < dailyDays {
+		if len(f.Hours) == 0 {
 			continue
 		}
-		n, _ := countUnits(us)
-		out = append(out, readFound{Kind: readDaily, Rules: []string{k.rule}, Units: us, Firings: n,
-			From: us[0].At, To: us[len(us)-1].At.Add(ledger.Quarter), Days: len(days), Hour: k.hour})
+		f.Units = mergeUnits(f.Units)
+		f.Firings, _ = countUnits(f.Units)
+		f.Hour, f.From, f.To = f.Hours[0], f.Units[0].At, f.Units[len(f.Units)-1].At.Add(ledger.Quarter)
+		out = append(out, f)
 	}
 	return out
+}
+
+// hoursWords are the hours of the clock a daily pattern fired at: "02:00",
+// "00:00, 03:00, 06:00", the first six and an ellipsis past them.
+func hoursWords(hours []int) string {
+	var ws []string
+	for i, h := range hours {
+		if i == 6 {
+			ws = append(ws, "…")
+			break
+		}
+		ws = append(ws, fmt.Sprintf("%02d:00", h))
+	}
+	return strings.Join(ws, ", ")
 }
 
 // readLink is what a pattern's line links to; Write says it is for a
@@ -352,7 +387,7 @@ type boardPattern struct {
 func (r boardPattern) Class() string { return "read read-" + strconv.Itoa(r.N) + " " + r.Kind }
 
 // boardReads is what the board says of the patterns, and the cells' marks.
-func (s *Server) boardReads(ctx context.Context, l string, v *boardView, rows []ledger.QuarterFirings, in func(string) bool, drawn []ledger.Incident,
+func (s *Server) boardReads(ctx context.Context, l string, v *boardView, rows []ledger.QuarterFirings, in func(string) bool, near []ledger.Incident,
 	t *tallies) error {
 	table, err := s.l.RuleTable(ctx)
 	if err != nil {
@@ -374,27 +409,21 @@ func (s *Server) boardReads(ctx context.Context, l string, v *boardView, rows []
 	if len(found) == 0 {
 		return nil
 	}
-	sugg, err := s.suggestionsIn(ctx, t)
+	sugg, err := s.lastWeeksSuggestions(ctx, t)
 	if err != nil {
 		return err
 	}
 	d0 := s.l.Day(v.From)
+	markCells(found, func(at time.Time) *boardCell {
+		di := int(s.l.Day(at) - d0)
+		if di < 0 || di >= boardDays {
+			return nil
+		}
+		return &v.Days[di].Cells[at.In(loc).Hour()]
+	})
 	for i, f := range found {
 		k := i + 1
-		for j, u := range f.Units {
-			di, h := int(s.l.Day(u.At)-d0), u.At.In(loc).Hour()
-			if di < 0 || di >= boardDays {
-				continue
-			}
-			c := &v.Days[di].Cells[h]
-			if !slices.Contains(c.Reads, k) {
-				c.Reads = append(c.Reads, k)
-			}
-			if j == 0 && k <= readsShown && c.Pin == 0 {
-				c.Pin = k
-			}
-		}
-		r := s.sayRead(l, f, k, drawn, sugg, t.o)
+		r := s.sayRead(l, f, k, near, sugg, t.o)
 		if k <= readsShown {
 			v.Reads = append(v.Reads, r)
 		} else {
@@ -407,6 +436,44 @@ func (s *Server) boardReads(ctx context.Context, l string, v *boardView, rows []
 		v.ReadsMore = trCount(l, n, 0, "Show 1 more pattern", "Show %d more patterns", n)
 	}
 	return nil
+}
+
+// markCells marks the hours of each pattern found, numbered from 1, in the
+// cells cell gives (nil for none): each hour with its numbers, and the
+// first hour of each shown pattern with its pin, or, where another's pin is
+// there, the first after it that has none.
+func markCells(found []readFound, cell func(time.Time) *boardCell) {
+	for i, f := range found {
+		k := i + 1
+		pinned := k > readsShown
+		for _, u := range f.Units {
+			c := cell(u.At)
+			if c == nil {
+				continue
+			}
+			if !slices.Contains(c.Reads, k) {
+				c.Reads = append(c.Reads, k)
+			}
+			if !pinned && c.Pin == 0 {
+				c.Pin, pinned = k, true
+			}
+		}
+	}
+}
+
+// lastWeeksSuggestions are the longer fors the digest worked out for the
+// week before this one, as suggestionsIn keeps them; none if what it keeps
+// is of another week, as when the digest hasn't run since: a pattern says
+// "last week's backtest" of last week's alone.
+func (s *Server) lastWeeksSuggestions(ctx context.Context, t *tallies) ([]verdict.Suggestion, error) {
+	rs, err := s.l.Results(ctx, "suggestions", 1)
+	if err != nil || len(rs) == 0 {
+		return nil, err
+	}
+	if !rs[0].From.Equal(s.l.Midnight(ledger.Week(s.l.Day(s.now())) - 7)) {
+		return nil, nil
+	}
+	return s.suggestionsIn(ctx, t)
 }
 
 // clockWords is a span in words: the weekday and the time it begins, to the
@@ -424,7 +491,7 @@ func clockWords(l string, loc *time.Location, a, b time.Time) (string, string) {
 }
 
 // sayRead is a pattern as its line says it, and what it links to.
-func (s *Server) sayRead(l string, f readFound, k int, drawn []ledger.Incident, sugg []verdict.Suggestion, opt verdict.Options) boardPattern {
+func (s *Server) sayRead(l string, f readFound, k int, near []ledger.Incident, sugg []verdict.Suggestion, opt verdict.Options) boardPattern {
 	loc := s.cfg.Loc
 	r := boardPattern{N: k, Kind: f.Kind, Rules: f.Rules, Firings: f.Firings}
 	from, to := clockWords(l, loc, f.From, f.To)
@@ -447,10 +514,15 @@ func (s *Server) sayRead(l string, f readFound, k int, drawn []ledger.Incident, 
 		r.Links = []readLink{{Text: tr(l, "Its firings"), Href: firings(url.Values{"rule": {rule}})}, ruleLink}
 	case readPile:
 		r.Label = tr(l, "Many rules at once")
+		// The incident it was during: of those on the board, any team's,
+		// so that it never says none was written down when one was, the
+		// one it overlaps most, the first of two alike.
 		var inc *ledger.Incident
-		for i, x := range drawn {
-			if x.Start.Before(f.To) && boardEnd(x, opt).After(f.From) && (inc == nil || x.Start.Before(inc.Start)) {
-				inc = &drawn[i]
+		var most time.Duration
+		for i, x := range near {
+			a, b := maxTime(x.Start, f.From), minTime(boardEnd(x, opt), f.To)
+			if over := b.Sub(a); over > 0 && (inc == nil || over > most || over == most && x.Start.Before(inc.Start)) {
+				inc, most = &near[i], over
 			}
 		}
 		if inc != nil {
@@ -473,7 +545,7 @@ func (s *Server) sayRead(l string, f readFound, k int, drawn []ledger.Incident, 
 		}
 	case readDaily:
 		r.Label = tr(l, "Every day at the same hour")
-		r.What = trBDI(l, "%[1]s fired at %[2]s on %[3]d of the 7 days.", rule, fmt.Sprintf("%02d:00", f.Hour), f.Days)
+		r.What = trBDI(l, "%[1]s fired at %[2]s on %[3]d of the 7 days.", rule, hoursWords(f.Hours), f.Days)
 		r.Why = trBDI(l, "At a set hour, as a scheduled job or a check that alerts get through fires. If it is a check, leave it out of judging (%[1]s); if a job, put a quiet window over that hour.",
 			asCode("judged: false"))
 		r.Links = []readLink{ruleLink, {Text: tr(l, "Add a quiet window"), Href: "/windows?" + url.Values{"for_rule": {rule}, "add": {"1"}}.Encode() + "#add", Write: true}}

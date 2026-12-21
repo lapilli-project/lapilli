@@ -1,12 +1,17 @@
 package serve
 
 import (
+	"context"
 	"html"
 	"net/url"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"lapilli.dev/internal/incident"
+	"lapilli.dev/internal/ledger"
+	"lapilli.dev/internal/verdict"
 )
 
 // What the board says to do (docs/design/board.md): the patterns the firings
@@ -109,11 +114,13 @@ func TestReadsRun(t *testing.T) {
 	if fs, _ := rdFind(half, nil); len(fs) != 1 || fs[0].Firings != 5 || fs[0].RefiredMost {
 		t.Errorf("2 of 5 is not most: %+v", fs)
 	}
-	// Rows of the same rule and quarter are one unit, of 5 firings: a run.
-	same := []readUnit{rdUnit("A", 1, 8, 0, 3, 1), rdUnit("A", 1, 8, 0, 2, 2)}
-	if fs, _ := rdFind(same, nil); len(fs) != 1 || fs[0].Firings != 5 || !fs[0].RefiredMost {
+	// Rows of the same rule and quarter are one unit, of 5 firings: with
+	// those of the hour after it, a run.
+	same := []readUnit{rdUnit("A", 1, 8, 0, 3, 1), rdUnit("A", 1, 8, 0, 2, 2), rdUnit("A", 1, 8, 45, 1, 1)}
+	if fs, _ := rdFind(same, nil); len(fs) != 1 || fs[0].Firings != 6 || !fs[0].RefiredMost {
 		t.Errorf("one quarter's 5 firings, whatever its rows: %+v", fs)
 	}
+	same = same[:2]
 	if m := mergeUnits(same); len(m) != 1 || m[0].N != 5 || m[0].Refired != 3 {
 		t.Errorf("merged: %+v", m)
 	}
@@ -494,5 +501,111 @@ func TestReadsTexts(t *testing.T) {
 				t.Errorf("%s has no translation of %q", l, key)
 			}
 		}
+	}
+}
+
+// A rule that fires every three hours, every day, is one pattern with its
+// hours, not eight lines of one each.
+func TestReadsDailyOfARuleIsOne(t *testing.T) {
+	parallel(t)
+	var us []readUnit
+	for d := range 7 {
+		for h := 0; h < 24; h += 3 {
+			us = append(us, rdUnit("Cron", d, h, 5, 1, 0))
+		}
+	}
+	fs, ex := rdFind(us, nil)
+	if len(fs) != 1 || fs[0].Kind != readDaily || fs[0].Firings != 56 || ex != 56 || fs[0].Days != 7 || len(fs[0].Hours) != 8 || fs[0].Hour != 0 {
+		t.Fatalf("every three hours: %+v", rdKinds(fs))
+	}
+	if got := hoursWords(fs[0].Hours); got != "00:00, 03:00, 06:00, 09:00, 12:00, 15:00, …" {
+		t.Errorf("its hours: %q", got)
+	}
+	// An hour on fewer days is left out of it, and the days said are the
+	// fewest of the hours it has.
+	us = append(rdSpaced("Job", 0, 2, 1, 0), rdUnit("Job", 1, 2, 0, 1, 0), rdUnit("Job", 2, 2, 0, 1, 0), rdUnit("Job", 3, 2, 0, 1, 0),
+		rdUnit("Job", 4, 2, 0, 1, 0), rdUnit("Job", 5, 2, 0, 1, 0), rdUnit("Job", 6, 2, 0, 1, 0))
+	for d := range 5 {
+		us = append(us, rdUnit("Job", d, 14, 0, 1, 0))
+	}
+	us = append(us, rdUnit("Job", 0, 20, 0, 1, 0))
+	fs, _ = rdFind(us, nil)
+	if len(fs) != 1 || !slices.Equal(fs[0].Hours, []int{2, 14}) || fs[0].Days != 5 || fs[0].Firings != 12 {
+		t.Fatalf("a job at 02:00 and 14:00: %+v", fs)
+	}
+}
+
+// Five firings in one quarter of an hour are a burst, not a rule firing
+// again and again; spread over an hour, they are.
+func TestReadsBurstIsNoRun(t *testing.T) {
+	parallel(t)
+	if fs, _ := rdFind([]readUnit{rdUnit("Pods", 2, 10, 0, 5, 0)}, nil); len(rdOf(fs, readRun)) != 0 {
+		t.Errorf("a burst: %+v", fs)
+	}
+	if fs, _ := rdFind(rdSpaced("Pods", 2, 10, 3, 15*time.Minute), nil); len(rdOf(fs, readRun)) != 0 {
+		t.Errorf("three quarters: %+v", fs)
+	}
+	us := rdSpaced("Pods", 2, 10, 4, 15*time.Minute)
+	us[0].N = 2
+	if fs, _ := rdFind(us, nil); len(rdOf(fs, readRun)) != 1 {
+		t.Errorf("an hour: %+v", fs)
+	}
+}
+
+// Two patterns that begin in the same hour each have a pin: the second on
+// its next hour.
+func TestReadsPinsApart(t *testing.T) {
+	parallel(t)
+	cells := map[int64]*boardCell{}
+	cell := func(at time.Time) *boardCell {
+		k := at.Truncate(time.Hour).Unix()
+		if cells[k] == nil {
+			cells[k] = &boardCell{}
+		}
+		return cells[k]
+	}
+	a := readFound{Units: []readUnit{rdUnit("A", 1, 10, 0, 3, 0), rdUnit("A", 1, 11, 0, 3, 0)}}
+	b := readFound{Units: []readUnit{rdUnit("A", 1, 10, 15, 1, 0), rdUnit("B", 1, 10, 15, 1, 0), rdUnit("C", 1, 12, 0, 1, 0)}}
+	c := readFound{Units: []readUnit{rdUnit("D", 1, 10, 30, 1, 0)}} // no hour of its own: no pin
+	d := readFound{Units: []readUnit{rdUnit("E", 3, 1, 0, 9, 0)}}   // fourth: behind the disclosure, no pin
+	markCells([]readFound{a, b, c, d}, cell)
+	at := func(day, h int) *boardCell { return cells[rdUnit("", day, h, 0, 0, 0).At.Unix()] }
+	if at(1, 10).Pin != 1 || at(1, 12).Pin != 2 || at(1, 11).Pin != 0 || at(3, 1).Pin != 0 {
+		t.Errorf("pins: %d %d %d %d", at(1, 10).Pin, at(1, 11).Pin, at(1, 12).Pin, at(3, 1).Pin)
+	}
+	if !slices.Equal(at(1, 10).Reads, []int{1, 2, 3}) || !slices.Equal(at(3, 1).Reads, []int{4}) || at(1, 10).Class() != "cell t0 in-r1 in-r2 in-r3" {
+		t.Errorf("marks: %v %v %q", at(1, 10).Reads, at(3, 1).Reads, at(1, 10).Class())
+	}
+}
+
+// A pile-up is said to be during the incident it overlaps most, whoever
+// began first.
+func TestReadsPileDuringTheIncidentItOverlapsMost(t *testing.T) {
+	parallel(t)
+	s := demoServer(t)
+	f := readFound{Kind: readPile, Rules: []string{"A", "B", "C"}, Firings: 6, From: rdFrom.Add(34 * time.Hour), To: rdFrom.Add(35 * time.Hour)}
+	long := ledger.Incident{Incident: incident.Incident{ID: "INC-1", Title: "Long", Start: rdFrom.Add(20 * time.Hour), End: rdFrom.Add(34*time.Hour + 5*time.Minute)}, Counts: true}
+	most := ledger.Incident{Incident: incident.Incident{ID: "INC-2", Title: "Most", Start: rdFrom.Add(34*time.Hour + 10*time.Minute), End: rdFrom.Add(36 * time.Hour)}, Counts: true}
+	p := s.sayRead("en", f, 1, []ledger.Incident{long, most}, nil, s.cfg.Options)
+	if got := tagRE.ReplaceAllString(string(p.What), ""); !strings.HasPrefix(got, "During INC-2 Most,") || p.Links[0].Href != "/incidents/INC-2" {
+		t.Errorf("during: %q %+v", got, p.Links)
+	}
+}
+
+// Last week's backtest is said only when the digest's result is of last
+// week: one of an older week, the digest not run since, is left out.
+func TestReadsBacktestOfLastWeekOnly(t *testing.T) {
+	parallel(t)
+	s := demoServer(t)
+	if v := boardOf(t, s, "/"); v.Reads[1].Backtest == "" {
+		t.Fatalf("no backtest on the demo's pile")
+	}
+	week := s.l.Midnight(ledger.Week(s.l.Day(now)))
+	if err := s.l.AddResult(context.Background(), "suggestions", now.Add(time.Minute), week.Add(-14*24*time.Hour), week.Add(-7*24*time.Hour),
+		[]verdict.Suggestion{{Rule: "CheckoutLatencyP99", For: 2 * time.Minute, NewFor: 30 * time.Minute, Before: verdict.RuleResult{Firings: 50}, After: verdict.RuleResult{Firings: 5}, Incidents: 1}}); err != nil {
+		t.Fatal(err)
+	}
+	if v := boardOf(t, s, "/"); v.Reads[1].Backtest != "" {
+		t.Errorf("an older week's backtest said as last week's: %s", v.Reads[1].Backtest)
 	}
 }

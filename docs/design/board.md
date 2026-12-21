@@ -74,9 +74,9 @@ the board, a rule and a quarter of an hour at a time, and nothing else.
 
 | Pattern | Found when | What it is | What to do |
 |---|---|---|---|
-| **The same rule, again and again** | one rule's firings, each within 90 minutes of the one before, 5 or more | one problem: if most of them fired again soon after the last resolved (`refired`), one alert on and off | fix what fires it; until then, `keep_firing_for` holds it as one alert, or, where it isn't one alert firing again, its alerts grouped into one notification |
-| **Many rules at once** | 30 minutes where more rules fired than three times the week's usual for 30 minutes, and 3 or more; those that meet or touch are one; 5 firings or more | one problem's alerts: an incident's, where one was on then | one notification for it: grouped (`group_by`), or the rest inhibited by the rule nearest the cause (`inhibit_rules`); with no incident written down, write it down if it was one |
-| **Every day at the same hour** | one rule firing in the same hour of the clock on 5 or more of the 7 days, of a rule judged | something scheduled: a job, or a check that alerts get through | a check, left out of judging (`judged: false`); a job, a quiet window over that hour |
+| **The same rule, again and again** | one rule's firings, each within 90 minutes of the one before, 5 or more, over an hour or more | one problem: if most of them fired again soon after the last resolved (`refired`), one alert on and off | fix what fires it; until then, `keep_firing_for` holds it as one alert, or, where it isn't one alert firing again, its alerts grouped into one notification |
+| **Many rules at once** | 30 minutes where three times the week's usual number of rules for 30 minutes fired, or more, and 3 or more; those that meet or touch are one; 5 firings or more | one problem's alerts: an incident's, where one was on then | one notification for it: grouped (`group_by`), or the rest inhibited by the rule nearest the cause (`inhibit_rules`); with no incident written down, write it down if it was one |
+| **Every day at the same hour** | one rule firing in the same hour of the clock on 5 or more of the 7 days, of a rule judged; a rule's hours are one pattern ("00:00, 03:00, 06:00") | something scheduled: a job, or a check that alerts get through | a check, left out of judging (`judged: false`); a job, a quiet window over that hour |
 
 - **Which three.** The patterns with the most firings first; one with more
   than half its firings in one shown above is left out. Three are shown, up
@@ -88,12 +88,16 @@ the board, a rule and a quarter of an hour at a time, and nothing else.
   07:15." Then what it is, then what to do, in a sentence each. Where last
   week's backtest has a longer `for` for one of its rules, that too: "Last
   week's backtest: CheckoutLatencyP99 with for 2m → 30m fired 41 → 9, still
-  catching 2." Each line links to what it says: the rule's firings over the
-  span, the incident, the hour's firings; and, for a reader who may write,
+  catching 2." (A digest that hasn't run since leaves it out: an older
+  week's is not last week's.) A pile-up's incident is the one it overlaps
+  most, any team's, so that the line never says none was written down when
+  another team's was. Each line links to what it says: the rule's firings
+  over the span, the incident, the hour's firings; and, for a reader who may write,
   to what to do: the incident form filled in with the span, the quiet window
   form with the rule.
 - **On the board.** Each shown pattern's first hour has its number, a pin
-  over the hour. The pointer on a line, or focus in it, keeps its hours and
+  over the hour; where another pattern's pin is there already, its next
+  hour. The pointer on a line, or focus in it, keeps its hours and
   fades the rest, as a legend's entry does. The hours stay whole: an hour
   shared with other rules keeps all its stones.
 - **Counted as the board counts.** Over the board's 7 days, of the team
