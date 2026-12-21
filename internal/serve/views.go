@@ -2373,9 +2373,12 @@ type incidentsView struct {
 	// SpanFrom is the day the weeks shown start, as a period says so; ""
 	// for the one week asked for (Week).
 	SpanFrom string `json:"-"`
-	Lines    []incidentLine
-	Match    string
-	Now      time.Time
+	// Days is 7 when the list is of the incidents on in the last 7 days
+	// (days=7), those the overview's board draws and counts.
+	Days  int `json:"-"`
+	Lines []incidentLine
+	Match string
+	Now   time.Time
 	// Team and Source are what the incidents are picked by: a team's (one
 	// of its rules caught it, or it has a value of a label the team owns
 	// by), and written down or found by --impact.
@@ -2447,9 +2450,17 @@ func (s *Server) incidentsPage(r *http.Request) (any, error) {
 	if week != 0 {
 		n, from, to = 1, s.l.Midnight(week), s.l.Midnight(week+7)
 	}
+	days := week == 0 && q.Get("days") == "7"
+	if days {
+		from = s.l.Midnight(t.weeks[0]) // as the overview reads them
+	}
 	incs, err := s.l.Incidents(ctx, from, to, true)
 	if err != nil {
 		return nil, err
+	}
+	if days {
+		since, now := s.boardFrom(), s.now()
+		incs = slices.DeleteFunc(incs, func(in ledger.Incident) bool { return !onBoard(in, since, now, t.o) })
 	}
 	own, err := s.owners(ctx)
 	if err != nil {
@@ -2470,9 +2481,12 @@ func (s *Server) incidentsPage(r *http.Request) (any, error) {
 		return nil, err
 	}
 	v := incidentsView{Weeks: n, Match: strings.Join(t.o.Match, ", "), Now: s.now(), LateCut: late.Cut}
-	if week != 0 {
+	switch {
+	case week != 0:
 		v.Week = from.In(s.cfg.Loc).Format("2006-01-02")
-	} else {
+	case days:
+		v.Days = boardDays
+	default:
 		v.SpanFrom = from.In(s.cfg.Loc).Format("2006-01-02")
 	}
 	v.Add = q.Get("add") == "1"

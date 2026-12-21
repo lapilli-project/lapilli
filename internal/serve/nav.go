@@ -200,6 +200,9 @@ type barView struct {
 	// doesn't keep, and the page shows the period instead.
 	Week, WeekHref string
 	WeekIgnored    bool
+	// Days says the page is over the last 7 days, which are none of the
+	// periods, and which WeekHref leaves too.
+	Days bool
 	// Keep are the page's other parameters, sent again with a choice.
 	Keep []field
 	// Search is the search's context, as hidden fields, and Q what was
@@ -288,7 +291,7 @@ func barOf(name string, r *http.Request, c pageCtx) barView {
 		// one week shown: a period is chosen to leave it.
 		but := append([]string{"team", "weeks", "add", "edit", "take", "page"}, bulkParams...)
 		if name == "incidents" || name == "rules" {
-			but = append(but, "week")
+			but = append(but, "week", "days")
 		}
 		// Nor the page of a list another team's has no place in.
 		if name == "firings" || name == "activity" {

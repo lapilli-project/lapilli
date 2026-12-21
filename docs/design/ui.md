@@ -3069,7 +3069,7 @@ is translated when it is shown, through the catalog (`stepReason`).
 a provenance, and a space before a particle.
 
 On 2026-12-21 every Korean text was read again for words that read as a
-translation or as no one on call says them, and 219 changed. What is
+translation or as no one on call says them, and 216 changed. What is
 counted is 집계해요, not 세요, which reads as a request ("따로 세요"); a whole
 week is 완료된 주, not 온전한 주; For whom is 대상, not 누구 몫; set beside is
 비교하다, not 맞춰 보다, 나란히 놓다 or 견주다; a silence is 사일런스, as

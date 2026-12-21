@@ -4476,8 +4476,6 @@
   "No incident in these 7 days": "この 7 日間のインシデントはありません",
   "No incident missed": "見逃したインシデントはありません",
   "No incident of these 7 days was backtested": "この 7 日間のインシデントは再生されていません",
-  "%s of 1 was caught.": "1 件中 %s 件を検知しました。",
-  "%[1]s of %[2]s were caught.": "%[2]s 件中 %[1]s 件を検知しました。",
   "%s not known.": "%s 件は不明です。",
   "No alert fired.": "発火したアラートはありません。",
   "An alert fired once, and it caught something.": "アラートが 1 回発火し、検知ありでした。",
@@ -4500,5 +4498,18 @@
   "Incident caught": "検知したインシデント",
   "Caught only by noisy rules": "ノイズルールのみ検知",
   "Incident missed": "見逃したインシデント",
-  "Incident not known": "不明なインシデント"
+  "Incident not known": "不明なインシデント",
+  "%[1]s of %[2]s caught.": "%[2]s 件中 %[1]s 件を検知しました。",
+  "No incident in the hours read so far": "これまでに読み取った時間のインシデントはありません",
+  "No alert fired outside quiet windows.": "メンテナンスウィンドウの外で発火したアラートはありません。",
+  "No alert fired in the hours backtested.": "再生した時間に発火したアラートはありません。",
+  "1 caught something": "検知あり 1 件",
+  "1 caught nothing": "検知なし 1 件",
+  "1 excused by a quiet window": "メンテナンスウィンドウで除外 1 件",
+  "excused by a quiet window": "メンテナンスウィンドウで除外",
+  "%d incidents caught": "検知したインシデント %d 件",
+  "%d incidents caught only by noisy rules": "ノイズルールのみが検知したインシデント %d 件",
+  "%d incidents not known": "不明なインシデント %d 件",
+  "Show 1 more figure": "指標をさらに 1 件表示",
+  "Those on at any time in the last 7 days, as the overview counts them.": "直近 7 日間に一度でも継続していたインシデントです。概要と同じ数え方です。"
 }

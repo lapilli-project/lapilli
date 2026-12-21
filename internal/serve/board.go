@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"lapilli.dev/internal/ledger"
@@ -51,6 +52,9 @@ func (c boardCap) Class() string {
 	if c.First {
 		s += " first"
 	}
+	if c.First || c.Open {
+		s += " crossed" // where the missed's ✕ is
+	}
 	if c.Last {
 		s += " last"
 	}
@@ -81,7 +85,7 @@ type boardCell struct {
 	bestRank int
 	bestAt   time.Time
 	bestID   string
-	kinds    map[string]bool
+	kinds    map[string]int // how many incidents of each kind
 	count    ledger.QuarterCount
 }
 
@@ -143,14 +147,20 @@ type boardView struct {
 	Days      []boardDay
 	Rows      []boardRow
 	Unknown   bool // some hour is drawn as not known
-	// AnyExcused says some hour has firings a quiet window excused.
-	AnyExcused bool
+	// Behind says the server's last run ended long enough ago that some of
+	// the hours since are not read yet: what happened in them isn't known.
+	Behind bool
+	// Excused are the firings a quiet window excused, which no other count
+	// has, and which the table then has a column for.
+	Excused int
 	// Totals, as GET /api/v1/report gives them for the same span.
 	Firings, White, Nothing, Unjudged int
 	Incidents                         int
 	// N are the incidents counted, by how they were caught.
 	N        boardCounts
 	From, To time.Time
+
+	only map[string]string // by kind of incident, the id of one: the one, where there is one
 }
 
 // mark, and what stands for it until it is a number counted up.
@@ -181,20 +191,69 @@ func sayNums(l, msg string, nums ...int) template.HTML {
 	return spanNums(template.HTMLEscapeString(tr(l, msg, args...)), nums...)
 }
 
+// boardFrom is where the board begins: the midnight six days before today's.
+func (s *Server) boardFrom() time.Time { return s.l.Midnight(s.l.Day(s.now()) - boardDays + 1) }
+
+// onBoard says whether an incident was on at any time from the board's
+// first hour to now, and so is drawn, and counted.
+func onBoard(x ledger.Incident, from, now time.Time, o verdict.Options) bool {
+	return !x.Start.After(now) && boardEnd(x, o).After(from)
+}
+
+// boardEnd is when an incident ended as the board draws it: one with no end
+// lasts as the verdict takes it, and none is without a moment.
+func boardEnd(x ledger.Incident, o verdict.Options) time.Time {
+	if end := x.EndOr(o.UnknownLen); end.After(x.Start) {
+		return end
+	}
+	return x.Start.Add(time.Second)
+}
+
+// quarterCache keeps the board's firings by the quarter of an hour, as read
+// at a generation of the ledger: every reader's board is judged from them,
+// until the ledger says firings changed.
+type quarterCache struct {
+	sync.Mutex
+	from time.Time
+	gen  int64
+	rows []ledger.QuarterFirings
+}
+
+// quarters are the firings of the board that begins at from, by the quarter
+// of an hour, to the end of today: what is still to come is left out where
+// they are judged.
+func (s *Server) quarters(ctx context.Context, from time.Time) ([]ledger.QuarterFirings, error) {
+	s.boardRows.Lock()
+	defer s.boardRows.Unlock()
+	if c := &s.boardRows; c.from.Equal(from) && c.gen >= s.l.ChangedAny() {
+		return c.rows, nil
+	}
+	gen := s.l.Gen()
+	rows, err := s.l.ReadQuarters(ctx, from, s.l.Midnight(s.l.Day(s.now())+1))
+	if err != nil {
+		return nil, err
+	}
+	s.boardRows.from, s.boardRows.gen, s.boardRows.rows = from, gen, rows
+	return rows, nil
+}
+
 // board works out the board for the last seven days: of every team's, or of
-// the team picked, which is then all it shows.
+// the team picked, which is then all it shows. read is how far the last run
+// read when the server is behind, zero when it isn't: an empty hour past it
+// is not known, as one before the first backtest is.
 func (s *Server) board(ctx context.Context, l string, t *tallies, o *owners, team *ledger.Team, incs []ledger.Incident,
-	replayedFrom time.Time, tried bool) (*boardView, error) {
+	replayedFrom, read time.Time, tried bool) (*boardView, error) {
 	loc := s.cfg.Loc
 	now := s.now()
 	today := s.l.Day(now)
 	v := &boardView{Title: tr(l, "Alerts and incidents, hour by hour")}
-	v.From, v.To = s.l.Midnight(today-boardDays+1), now
+	v.From, v.To, v.Behind = s.boardFrom(), now, !read.IsZero()
 	d0 := today - boardDays + 1
 
 	// The days, and each day's hours as the clocks had them: a day may
 	// have 23 or 25, and an hour of the clock the clocks repeat is one
-	// cell that holds both.
+	// cell that holds both. Gone through by the quarter, as the clocks of
+	// some places change by half an hour, or at a quarter to.
 	for i := range boardDays {
 		day := d0 + int64(i)
 		d := boardDay{Today: day == today, index: i, midnight: s.l.Midnight(day), to: s.l.Midnight(day + 1)}
@@ -203,19 +262,14 @@ func (s *Server) board(ctx context.Context, l string, t *tallies, o *owners, tea
 		d.Name = weekdayText(l, lt.Weekday()) + " " + d.Date
 		d.Cells = make([]boardCell, 24)
 		for h := range d.Cells {
-			d.Cells[h] = boardCell{H: h, kinds: map[string]bool{}}
+			d.Cells[h] = boardCell{H: h, kinds: map[string]int{}}
 		}
-		for a := d.midnight; a.Before(d.to); a = a.Add(time.Hour) {
+		for a := d.midnight; a.Before(d.to); a = a.Add(ledger.Quarter) {
 			c := &d.Cells[a.In(loc).Hour()]
 			if c.from.IsZero() {
-				c.from, c.to = a, a.Add(time.Hour)
-			}
-			if a.Before(c.from) {
 				c.from = a
 			}
-			if e := a.Add(time.Hour); e.After(c.to) {
-				c.to = e
-			}
+			c.to = a.Add(ledger.Quarter)
 		}
 		v.Days = append(v.Days, d)
 	}
@@ -227,13 +281,18 @@ func (s *Server) board(ctx context.Context, l string, t *tallies, o *owners, tea
 		return &v.Days[i].Cells[at.In(loc).Hour()]
 	}
 
-	// The firings, counted by the quarter of an hour in one read.
+	// The firings, by the quarter of an hour, in one read kept until they
+	// change, and judged for this reader's team.
 	opt := t.o
 	var in func(string) bool
 	if team != nil {
 		in = func(rule string) bool { return o.rule[rule] == team.ID }
 	}
-	counts, err := s.l.FiringsByQuarter(ctx, v.From, v.To, opt, teamKeeps(o, team), in)
+	rows, err := s.quarters(ctx, v.From)
+	if err != nil {
+		return nil, err
+	}
+	counts, err := s.l.JudgeQuarters(ctx, rows, v.From, v.To, opt, teamKeeps(o, team), in)
 	if err != nil {
 		return nil, err
 	}
@@ -261,17 +320,12 @@ func (s *Server) board(ctx context.Context, l string, t *tallies, o *owners, tea
 		runs[k] = &run{cells: map[[2]int]bool{}, open: map[[2]int]bool{}}
 	}
 	var missed, noisy, caught, unknown, total int
+	only := map[string]string{} // by kind, the last one's id: the one, where there is one
 	for _, x := range incs {
-		if !x.Counts || (team != nil && !o.ownsIncident(*team, x)) || x.Start.After(now) {
+		if !x.Counts || (team != nil && !o.ownsIncident(*team, x)) || !onBoard(x, v.From, now, opt) {
 			continue
 		}
-		end := x.EndOr(opt.UnknownLen)
-		if !end.After(x.Start) {
-			end = x.Start.Add(time.Second)
-		}
-		if !end.After(v.From) {
-			continue
-		}
+		end := boardEnd(x, opt)
 		kind := capCaught
 		switch t.stateAll(x, ledger.Week(s.l.Day(x.Start))) {
 		case "missed":
@@ -282,6 +336,7 @@ func (s *Server) board(ctx context.Context, l string, t *tallies, o *owners, tea
 			kind = capUnknown
 		}
 		total++
+		only[kind] = x.ID
 		switch kind {
 		case capMissed:
 			missed++
@@ -296,25 +351,42 @@ func (s *Server) board(ctx context.Context, l string, t *tallies, o *owners, tea
 		if x.Start.Before(v.From) {
 			first, began = v.From, false
 		}
-		lt := first.In(loc)
-		for c := lt.Add(-time.Duration(lt.Minute())*time.Minute - time.Duration(lt.Second())*time.Second - time.Duration(lt.Nanosecond())); c.Before(end) && c.Before(now); c = c.Add(time.Hour) {
+		at := [2]int{-1, -1}
+		for c := first.Truncate(ledger.Quarter); c.Before(end) && (c.Before(now) || at[0] < 0); c = c.Add(ledger.Quarter) {
 			i := int(s.l.Day(c) - d0)
 			if i < 0 || i >= boardDays {
 				continue
 			}
 			h := c.In(loc).Hour()
 			key := [2]int{i, h}
+			if key == at {
+				continue // the same hour's next quarter
+			}
+			at = key
 			runs[kind].cells[key] = true
 			if !began {
 				runs[kind].open[key] = true
 				began = true
 			}
 			cell := &v.Days[i].Cells[h]
-			cell.kinds[kind] = true
+			cell.kinds[kind]++
 			// The worse of the incidents picks the link; of two as bad,
 			// the one that began first.
 			if r := capRank[kind]; r > cell.bestRank || r == cell.bestRank && x.Start.Before(cell.bestAt) {
 				cell.bestRank, cell.best, cell.bestAt, cell.bestID = r, kind, x.Start, x.ID
+			}
+		}
+	}
+
+	// An hour the clocks skip is no gap in what went on through it.
+	for i, d := range v.Days {
+		for h := 1; h < 23; h++ {
+			if d.Cells[h].from.IsZero() {
+				for _, r := range runs {
+					if r.cells[[2]int{i, h - 1}] && r.cells[[2]int{i, h + 1}] {
+						r.cells[[2]int{i, h}] = true
+					}
+				}
 			}
 		}
 	}
@@ -337,7 +409,7 @@ func (s *Server) board(ctx context.Context, l string, t *tallies, o *owners, tea
 			fired := c.count.White + c.count.Black + c.count.Unjudged
 			c.Firings, c.White, c.Nothing, c.Unjudged, c.Excused = fired, c.count.White, c.count.Black, c.count.Unjudged, c.count.Excused
 			d.Sum += fired
-			v.AnyExcused = v.AnyExcused || c.Excused > 0
+			v.Excused += c.Excused
 			v.Firings += fired
 			v.White += c.count.White
 			v.Nothing += c.count.Black
@@ -349,6 +421,11 @@ func (s *Server) board(ctx context.Context, l string, t *tallies, o *owners, tea
 				if p.n > 0 {
 					c.Stones = append(c.Stones, p.k+size(p.n))
 				}
+			}
+			if fired == 0 && c.Excused > 0 {
+				// Nothing but firings a quiet window excused: a pebble's
+				// outline, so that the hour's link is something to see.
+				c.Stones = append(c.Stones, "e"+size(c.Excused))
 			}
 			for _, k := range capOrder {
 				r := runs[k]
@@ -363,8 +440,8 @@ func (s *Server) board(ctx context.Context, l string, t *tallies, o *owners, tea
 				}
 				c.Caps = append(c.Caps, cp)
 			}
-			c.Unknown = !c.Todo && fired == 0 && c.Excused == 0 && len(c.kinds) == 0 && c.from.Before(c.to) && !c.to.IsZero() &&
-				(replayedFrom.IsZero() && tried || !replayedFrom.IsZero() && !c.to.After(replayedFrom))
+			c.Unknown = !c.Todo && fired == 0 && c.Excused == 0 && len(c.kinds) == 0 && !c.from.IsZero() &&
+				(replayedFrom.IsZero() && tried || !replayedFrom.IsZero() && !c.to.After(replayedFrom) || v.Behind && c.to.After(read))
 			v.Unknown = v.Unknown || c.Unknown
 			if c.from.IsZero() {
 				// An hour the clocks skipped that day: nothing is in it.
@@ -378,7 +455,7 @@ func (s *Server) board(ctx context.Context, l string, t *tallies, o *owners, tea
 			case c.bestID != "":
 				c.Href = "/incidents/" + url.PathEscape(c.bestID)
 			default:
-				q := url.Values{"from": {c.from.In(loc).Format(localTime)}, "to": {c.to.In(loc).Format(localTime)}}
+				q := url.Values{"from": {askTime(c.from, loc)}, "to": {askTime(c.to, loc)}}
 				c.Href = "/firings?" + q.Encode()
 			}
 			v.Rows = append(v.Rows, boardRow{Day: d.Date, Hour: fmt.Sprintf("%02d:00", h), Href: c.Href, boardCell: *c})
@@ -392,6 +469,7 @@ func (s *Server) board(ctx context.Context, l string, t *tallies, o *owners, tea
 
 	// The sentence, and the line under it.
 	v.N = boardCounts{Total: total, Caught: caught, Noisy: noisy, Missed: missed, Unknown: unknown}
+	v.only = only
 	v.sentence(l, missed, noisy, caught, unknown, total)
 	v.legend(l, missed, noisy, caught, unknown)
 	return v, nil
@@ -405,22 +483,25 @@ func (c *boardCell) words(l string, d *boardDay, s *Server) {
 	if c.Firings > 0 {
 		c.Title += " · " + trCount(l, c.Firings, 0, "1 firing", "%d firings", c.Firings)
 		if c.White > 0 {
-			parts = append(parts, tr(l, "%d caught something", c.White))
+			parts = append(parts, trCount(l, c.White, 0, "1 caught something", "%d caught something", c.White))
 		}
 		if c.Nothing > 0 {
-			parts = append(parts, tr(l, "%d caught nothing", c.Nothing))
+			parts = append(parts, trCount(l, c.Nothing, 0, "1 caught nothing", "%d caught nothing", c.Nothing))
 		}
 		if c.Unjudged > 0 {
 			parts = append(parts, tr(l, "%d not judged", c.Unjudged))
 		}
 	}
 	if c.Excused > 0 {
-		parts = append(parts, tr(l, "%d excused by a quiet window", c.Excused))
+		parts = append(parts, trCount(l, c.Excused, 0, "1 excused by a quiet window", "%d excused by a quiet window", c.Excused))
 	}
 	c.Counts = strings.Join(parts, ", ")
 	for _, k := range capOrder {
-		if c.kinds[k] {
+		switch n := c.kinds[k]; {
+		case n == 1:
 			c.Kinds = append(c.Kinds, capLabel(l, k))
+		case n > 1:
+			c.Kinds = append(c.Kinds, capLabels(l, k, n))
 		}
 	}
 	c.Name = c.Title + ", " + d.Date + ": " + strings.Join(append(nonEmpty(c.Counts), c.Kinds...), ", ")
@@ -446,6 +527,20 @@ func capLabel(l, kind string) string {
 	return tr(l, "Incident caught")
 }
 
+// capLabels says how many incidents of a kind were on in an hour: drawn as
+// one capsule, they are counted in words.
+func capLabels(l, kind string, n int) string {
+	switch kind {
+	case capMissed:
+		return tr(l, "%d incidents missed", n)
+	case capNoisy:
+		return tr(l, "%d incidents caught only by noisy rules", n)
+	case capUnknown:
+		return tr(l, "%d incidents not known", n)
+	}
+	return tr(l, "%d incidents caught", n)
+}
+
 // sentence says the page's largest words, and a line under them.
 func (v *boardView) sentence(l string, missed, noisy, caught, unknown, total int) {
 	one := func(n int, singular, many string) template.HTML {
@@ -454,12 +549,23 @@ func (v *boardView) sentence(l string, missed, noisy, caught, unknown, total int
 		}
 		return sayNums(l, many, n)
 	}
+	// One is its own page; more are the list of them, over the same days.
+	list := func(n int, kind string) string {
+		if n == 1 {
+			return "/incidents/" + url.PathEscape(v.only[kind])
+		}
+		return "/incidents?days=" + strconv.Itoa(boardDays) + "&state=" + kind
+	}
 	var say template.HTML
 	switch {
 	case missed > 0:
-		say, v.Href, v.Missed = one(missed, "‹1 incident missed›", "‹%s incidents missed›"), "/incidents?state=missed", true
+		v.Href, v.Missed = list(missed, capMissed), true
+		say = one(missed, "‹1 incident missed›", "‹%s incidents missed›")
 	case noisy > 0:
-		say, v.Href = one(noisy, "‹1 incident caught only by noisy rules›", "‹%s incidents caught only by noisy rules›"), "/incidents?state=noisy"
+		v.Href = list(noisy, capNoisy)
+		say = one(noisy, "‹1 incident caught only by noisy rules›", "‹%s incidents caught only by noisy rules›")
+	case total == 0 && v.Behind:
+		say = template.HTML(template.HTMLEscapeString(tr(l, "No incident in the hours read so far")))
 	case total == 0:
 		say = template.HTML(template.HTMLEscapeString(tr(l, "No incident in these 7 days")))
 	case unknown == total:
@@ -482,18 +588,17 @@ func (v *boardView) sentence(l string, missed, noisy, caught, unknown, total int
 	var line []string
 	add := func(h template.HTML) { line = append(line, string(h)) }
 	if total > 0 {
-		c := caught + noisy
-		if total == 1 {
-			add(sayNums(l, "%s of 1 was caught.", c))
-		} else {
-			add(sayNums(l, "%[1]s of %[2]s were caught.", c, total))
-		}
+		add(sayNums(l, "%[1]s of %[2]s caught.", caught+noisy, total))
 		if unknown > 0 {
 			add(sayNums(l, "%s not known.", unknown))
 		}
 	}
 	fired := v.Firings
 	switch {
+	case fired == 0 && v.Excused > 0:
+		add(template.HTML(template.HTMLEscapeString(tr(l, "No alert fired outside quiet windows."))))
+	case fired == 0 && v.Unknown:
+		add(template.HTML(template.HTMLEscapeString(tr(l, "No alert fired in the hours backtested."))))
 	case fired == 0:
 		add(template.HTML(template.HTMLEscapeString(tr(l, "No alert fired."))))
 	case fired == 1 && v.White == 1:
@@ -519,10 +624,14 @@ func (v *boardView) legend(l string, missed, noisy, caught, unknown int) {
 	seen := map[string]bool{}
 	for _, d := range v.Days {
 		for _, c := range d.Cells {
+			seen["excused"] = seen["excused"] || c.Firings == 0 && c.Excused > 0
 			for _, k := range c.Caps {
 				seen[k.Kind] = true
 			}
 		}
+	}
+	if seen["excused"] {
+		v.Key = append(v.Key, boardKey{"k-e", tr(l, "excused by a quiet window")})
 	}
 	for _, e := range []struct{ kind, class string }{{capCaught, "k-c"}, {capNoisy, "k-n"}, {capUnknown, "k-x"}, {capMissed, "k-m"}} {
 		if seen[e.kind] {

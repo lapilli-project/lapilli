@@ -43,6 +43,13 @@ func boardOf(t *testing.T, s *Server, target string) *boardView {
 // owners the overview has.
 func boardCall(t *testing.T, s *Server, incs []ledger.Incident, replayedFrom time.Time, tried bool) *boardView {
 	t.Helper()
+	return boardRead(t, s, incs, replayedFrom, time.Time{}, tried)
+}
+
+// boardRead is boardCall with the server behind, its last run having read to
+// read; zero, it isn't behind.
+func boardRead(t *testing.T, s *Server, incs []ledger.Incident, replayedFrom, read time.Time, tried bool) *boardView {
+	t.Helper()
 	ctx := context.Background()
 	tl, err := s.tallies(ctx, weeks)
 	if err != nil {
@@ -52,7 +59,7 @@ func boardCall(t *testing.T, s *Server, incs []ledger.Incident, replayedFrom tim
 	if err != nil {
 		t.Fatal(err)
 	}
-	v, err := s.board(ctx, "en", tl, o, nil, incs, replayedFrom, tried)
+	v, err := s.board(ctx, "en", tl, o, nil, incs, replayedFrom, read, tried)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +89,7 @@ func TestBoardSentence(t *testing.T) {
 	parallel(t)
 	type counts struct{ missed, noisy, caught, unknown, total int }
 	say := func(l string, c counts, fired, white, nothing, unjudged int) (string, string, *boardView) {
-		v := &boardView{Firings: fired, White: white, Nothing: nothing, Unjudged: unjudged}
+		v := &boardView{Firings: fired, White: white, Nothing: nothing, Unjudged: unjudged, only: map[string]string{capMissed: "the/one", capNoisy: "the/one"}}
 		v.sentence(l, c.missed, c.noisy, c.caught, c.unknown, c.total)
 		a, b := plainBoard(v)
 		return a, b, v
@@ -93,16 +100,16 @@ func TestBoardSentence(t *testing.T) {
 		fired, white, nothing, unjud int
 		sentence, line, href         string
 	}{
-		{"some missed", counts{3, 1, 13, 0, 17}, 110, 21, 37, 52, "3 incidents missed", "14 of 17 were caught. Alerts fired 110 times: 21 caught something, 52 not judged.", "/incidents?state=missed"},
-		{"one missed", counts{1, 0, 1, 0, 2}, 5, 2, 3, 0, "1 incident missed", "1 of 2 were caught. Alerts fired 5 times: 2 caught something.", "/incidents?state=missed"},
-		{"only noisy", counts{0, 1, 16, 0, 17}, 110, 21, 89, 0, "1 incident caught only by noisy rules", "17 of 17 were caught. Alerts fired 110 times: 21 caught something.", "/incidents?state=noisy"},
-		{"noisy ones", counts{0, 4, 13, 0, 17}, 10, 0, 10, 0, "4 incidents caught only by noisy rules", "17 of 17 were caught. Alerts fired 10 times: 0 caught something.", "/incidents?state=noisy"},
-		{"all caught", counts{0, 0, 17, 0, 17}, 110, 21, 89, 0, "Every incident caught", "17 of 17 were caught. Alerts fired 110 times: 21 caught something.", ""},
+		{"some missed", counts{3, 1, 13, 0, 17}, 110, 21, 37, 52, "3 incidents missed", "14 of 17 caught. Alerts fired 110 times: 21 caught something, 52 not judged.", "/incidents?days=7&state=missed"},
+		{"one missed", counts{1, 0, 1, 0, 2}, 5, 2, 3, 0, "1 incident missed", "1 of 2 caught. Alerts fired 5 times: 2 caught something.", "/incidents/the%2Fone"},
+		{"only noisy", counts{0, 1, 16, 0, 17}, 110, 21, 89, 0, "1 incident caught only by noisy rules", "17 of 17 caught. Alerts fired 110 times: 21 caught something.", "/incidents/the%2Fone"},
+		{"noisy ones", counts{0, 4, 13, 0, 17}, 10, 0, 10, 0, "4 incidents caught only by noisy rules", "17 of 17 caught. Alerts fired 10 times: 0 caught something.", "/incidents?days=7&state=noisy"},
+		{"all caught", counts{0, 0, 17, 0, 17}, 110, 21, 89, 0, "Every incident caught", "17 of 17 caught. Alerts fired 110 times: 21 caught something.", ""},
 		{"none written down", counts{}, 110, 21, 89, 0, "No incident in these 7 days", "Alerts fired 110 times: 21 caught something.", ""},
 		{"none fired", counts{}, 0, 0, 0, 0, "No incident in these 7 days", "No alert fired.", ""},
-		{"not known", counts{0, 0, 3, 2, 5}, 4, 1, 3, 0, "No incident missed", "3 of 5 were caught. 2 not known. Alerts fired 4 times: 1 caught something.", ""},
-		{"nothing backtested", counts{0, 0, 0, 2, 2}, 0, 0, 0, 0, "No incident of these 7 days was backtested", "0 of 2 were caught. 2 not known. No alert fired.", ""},
-		{"one of one", counts{0, 0, 1, 0, 1}, 1, 1, 0, 0, "Every incident caught", "1 of 1 was caught. An alert fired once, and it caught something.", ""},
+		{"not known", counts{0, 0, 3, 2, 5}, 4, 1, 3, 0, "No incident missed", "3 of 5 caught. 2 not known. Alerts fired 4 times: 1 caught something.", ""},
+		{"nothing backtested", counts{0, 0, 0, 2, 2}, 0, 0, 0, 0, "No incident of these 7 days was backtested", "0 of 2 caught. 2 not known. No alert fired.", ""},
+		{"one of one", counts{0, 0, 1, 0, 1}, 1, 1, 0, 0, "Every incident caught", "1 of 1 caught. An alert fired once, and it caught something.", ""},
 		{"one black", counts{}, 1, 0, 1, 0, "No incident in these 7 days", "An alert fired once, and it caught nothing.", ""},
 		{"one unjudged", counts{}, 1, 0, 0, 1, "No incident in these 7 days", "An alert fired once, and it was not judged.", ""},
 	} {
@@ -113,6 +120,21 @@ func TestBoardSentence(t *testing.T) {
 		// Only the count and what follows it link and are counted up.
 		if c.href != "" && !strings.Contains(string(v.Link), "<span class=\"num\"") && !strings.HasPrefix(string(v.Link), "1 ") {
 			t.Errorf("%s: the link's number isn't counted up: %s", c.name, v.Link)
+		}
+	}
+	// What wasn't read, or a quiet window excused, isn't said not to have been.
+	for _, c := range []struct {
+		name           string
+		v              boardView
+		sentence, line string
+	}{
+		{"behind", boardView{Behind: true, Unknown: true}, "No incident in the hours read so far", "No alert fired in the hours backtested."},
+		{"backtested in part", boardView{Unknown: true}, "No incident in these 7 days", "No alert fired in the hours backtested."},
+		{"all excused", boardView{Excused: 2}, "No incident in these 7 days", "No alert fired outside quiet windows."},
+	} {
+		c.v.sentence("en", 0, 0, 0, 0, 0)
+		if a, b := plainBoard(&c.v); a != c.sentence || b != c.line {
+			t.Errorf("%s: got %q / %q, want %q / %q", c.name, a, b, c.sentence, c.line)
 		}
 	}
 	// Korean, as the product says it: 탐지 and 미탐, in the 해요 style.
@@ -148,7 +170,8 @@ func TestBoardTexts(t *testing.T) {
 	}
 	for _, key := range []string{"The last 7 days", "Alerts and incidents, hour by hour", "‹1 incident missed›", "‹%s incidents missed›",
 		"Every incident caught", "No incident in these 7 days", "No incident missed", "No incident of these 7 days was backtested",
-		"%s of 1 was caught.", "%[1]s of %[2]s were caught.", "%s not known.", "No alert fired.",
+		"%[1]s of %[2]s caught.", "No incident in the hours read so far", "No alert fired outside quiet windows.", "No alert fired in the hours backtested.",
+		"1 caught something", "1 caught nothing", "1 excused by a quiet window", "excused by a quiet window", "%d incidents missed", "%d incidents caught", "%d incidents caught only by noisy rules", "%d incidents not known", "Show 1 more figure", "%s not known.", "No alert fired.",
 		"An alert fired once, and it caught something.", "An alert fired once, and it caught nothing.", "An alert fired once, and it was not judged.",
 		"Skip the board", "Show as a table", "Show 1 more", "Show %d more", "Show %d more figures", "Show 1 more rule", "Show %d more rules",
 		"%[1]s %[2]d:00", "%d caught something", "%d caught nothing", "%d excused by a quiet window", "Incident caught", "Caught only by noisy rules",
@@ -258,6 +281,9 @@ func TestBoardTotals(t *testing.T) {
 					if n > 0 {
 						want = append(want, []string{"w", "b", "u"}[k]+size(n))
 					}
+				}
+				if len(want) == 0 && c.Excused > 0 {
+					want = []string{"e" + size(c.Excused)} // drawn, and in no count
 				}
 				if !slices.Equal(c.Stones, want) {
 					t.Errorf("%s: day %d hour %d has %v, the report's firings make %v", name, i, h, c.Stones, want)
@@ -436,6 +462,22 @@ func TestBoardIncidents(t *testing.T) {
 	if v.N != (boardCounts{Total: 2, Caught: 1, Missed: 1}) || !v.Missed || !strings.Contains(string(v.Link), "1 incident missed") {
 		t.Errorf("a missed incident drawn and not said: %+v, %q", v.N, v.Pre+v.Link+v.Post)
 	}
+	// Three that meet are one capsule, and are counted in words.
+	v = boardCall(t, s, []ledger.Incident{inc("a", bat("2026-10-30", 9, 0), bat("2026-10-30", 9, 30)), inc("b", bat("2026-10-30", 9, 40), bat("2026-10-30", 10, 30)),
+		inc("c", bat("2026-10-30", 9, 50), bat("2026-10-30", 9, 55), "Errors")}, time.Time{}, false)
+	if c := cellOf(v, 2, 9); !slices.Equal(c.Kinds, []string{"Incident caught", "2 incidents missed"}) || !strings.Contains(c.Name, "2 incidents missed") {
+		t.Errorf("two missed in an hour: %q, %q", c.Kinds, c.Name)
+	}
+	// The missed's ✕ is in its first hour on each row, begun before or not.
+	v = boardCall(t, s, []ledger.Incident{inc("old", bat("2026-10-27", 22, 0), bat("2026-10-29", 1, 30))}, time.Time{}, false)
+	for _, c := range []struct {
+		day, hr int
+		want    bool
+	}{{0, 0, true}, {0, 1, false}, {1, 0, true}, {1, 1, false}} {
+		if got := strings.Contains(cellOf(v, c.day, c.hr).Caps[0].Class(), "crossed"); got != c.want {
+			t.Errorf("day %d hour %d: the ✕ %v, want %v", c.day, c.hr, got, c.want)
+		}
+	}
 	// An incident that began in the seven days and runs past now is drawn to now.
 	v = boardCall(t, s, []ledger.Incident{inc("now", bat("2026-11-03", 10, 0), bat("2026-11-04", 3, 0), "Errors")}, time.Time{}, false)
 	if cellOf(v, 6, 11).Caps[0].Last == false || len(cellOf(v, 6, 13).Caps) != 0 {
@@ -485,6 +527,84 @@ func TestBoardKnown(t *testing.T) {
 	body := httptestGet(s, "/", "en")
 	if strings.Contains(body, "A dash is an hour") {
 		t.Error("the page explains a dash it has none of")
+	}
+	// Behind: the last run read to Sunday 06:20, so the hours since, that
+	// one too, are not known, but for those with something in them.
+	read := bat("2026-11-01", 6, 20)
+	v = boardRead(t, s, nil, time.Time{}, read, false)
+	for i := range v.Days {
+		for h, c := range v.Days[i].Cells {
+			if past := c.to.After(read); c.Firings == 0 && c.Excused == 0 && !c.Todo && c.Unknown != past {
+				t.Errorf("behind: day %d hour %d: not known %v, past what was read %v", i, h, c.Unknown, past)
+			}
+		}
+	}
+	// And so on the page, once the server is behind.
+	now := s.now()
+	s.now = func() time.Time { return now.Add(4 * 24 * time.Hour) }
+	if b := boardOf(t, s, "/"); !b.Behind || !b.Unknown || !cellOf(b, 5, 10).Unknown {
+		t.Errorf("four days with no run, and the hours since are quiet: behind %v, unknown %v", b.Behind, b.Unknown)
+	}
+	if body := httptestGet(s, "/", "en"); !strings.Contains(body, "A dash is an hour") {
+		t.Error("the page doesn't explain its dashes")
+	}
+}
+
+// TestBoardList: the sentence's number opens the incidents it counts, those
+// on in the last 7 days, whatever the period in the page's URL.
+func TestBoardList(t *testing.T) {
+	parallel(t)
+	s := demoServer(t)
+	for _, q := range []string{"/?weeks=1", "/?weeks=12", "/", "/?team=checkout"} {
+		b := boardOf(t, s, q)
+		u, err := url.Parse(q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for state, n := range map[string]int{"": b.N.Total, "missed": b.N.Missed, "noisy": b.N.Noisy, "caught": b.N.Caught} {
+			target := urlContext(u.Query()).Link("/incidents?days=7&state=" + state)
+			v := viewOf(t, s, "incidents", target, s.incidentsPage).(incidentsView)
+			got := 0
+			for _, x := range v.Lines {
+				if state != "" || x.Counts {
+					got++
+				}
+			}
+			if got != n || v.Days != 7 {
+				t.Errorf("%s: %s lists %d, the board counts %d", q, target, got, n)
+			}
+		}
+	}
+	body := httptestGet(s, "/incidents?days=7&weeks=1&state=missed", "en")
+	for _, want := range []string{"Those on at any time in the last 7 days", "Remove filter:</span>", "days=7&amp;"} {
+		if !strings.Contains(strings.ReplaceAll(body, "Remove filter: The last 7 days", "Remove filter:</span>"), want) {
+			t.Errorf("the list doesn't say or keep its 7 days: no %q", want)
+		}
+	}
+	if strings.Contains(body, "This week so far, from") {
+		t.Error("the list of 7 days says it is this week's")
+	}
+}
+
+// TestBoardKept: the firings are read once for every reader, until some
+// change.
+func TestBoardKept(t *testing.T) {
+	parallel(t)
+	ctx := context.Background()
+	s := demoServer(t)
+	a := boardOf(t, s, "/")
+	first := s.boardRows.rows
+	boardOf(t, s, "/?team=checkout")
+	if len(first) == 0 || &first[0] != &s.boardRows.rows[0] {
+		t.Error("the firings are read again though none changed")
+	}
+	at := bat("2026-11-03", 3, 5)
+	if err := s.l.Record(ctx, ledger.Found{From: at, To: at.Add(time.Hour), Firings: []firing.Firing{{Rule: "HighCPU", Labels: map[string]string{"service": "new"}, Start: at, End: at.Add(time.Minute)}},
+		Run: ledger.Run{Kind: "backfill", Started: at, Finished: at}}, s.cfg.Options); err != nil {
+		t.Fatal(err)
+	}
+	if b := boardOf(t, s, "/"); cellOf(b, 6, 3).Firings == cellOf(a, 6, 3).Firings && b.Firings == a.Firings {
+		t.Errorf("a firing recorded since isn't on the board: %d", b.Firings)
 	}
 }
 
@@ -700,19 +820,93 @@ func TestBoardZones(t *testing.T) {
 		// An incident on across the change is one capsule, no hour lost.
 		x := inc("across", c.times[0].Add(-30*time.Minute), c.times[0].Add(2*time.Hour), "Errors")
 		w := boardCall(t, s, []ledger.Incident{x}, time.Time{}, false)
-		var n int
+		var n, begins, ends int
 		for _, cell := range w.Days[i].Cells {
-			if len(cell.Caps) > 0 {
+			for _, k := range cell.Caps {
 				n++
+				if k.First {
+					begins++
+				}
+				if k.Last {
+					ends++
+				}
 			}
 		}
-		if n < 2 {
-			t.Errorf("%s: an incident on across the change is drawn in %d hours", c.name, n)
+		if n < 2 || begins != 1 || ends != 1 {
+			t.Errorf("%s: an incident on across the change is drawn in %d hours, begun %d times and ended %d", c.name, n, begins, ends)
 		}
 		// And the hours of every day are each once on the page.
 		body := httptestGet(s, "/", "en")
 		if got := len(regexp.MustCompile(`<li class="cell t\d+`).FindAllString(body, -1)); got != 24*boardDays {
 			t.Errorf("%s: %d cells on the page", c.name, got)
+		}
+	}
+}
+
+// TestBoardLinksOpenTheirHour: on a day the clocks change, east and west of
+// UTC and by half an hour, what an hour's link opens is what the hour counts.
+func TestBoardLinksOpenTheirHour(t *testing.T) {
+	parallel(t)
+	ctx := context.Background()
+	for _, c := range []struct{ zone, day string }{
+		{"America/New_York", "2026-11-01"}, {"America/New_York", "2026-03-08"}, {"Europe/Berlin", "2026-10-25"}, {"Europe/Berlin", "2026-03-29"},
+		{"Europe/London", "2026-10-25"}, {"Australia/Sydney", "2026-04-05"}, {"Australia/Lord_Howe", "2026-04-05"}, {"Australia/Lord_Howe", "2026-10-04"},
+		{"Pacific/Chatham", "2026-04-05"}, {"Asia/Kathmandu", "2026-10-25"},
+	} {
+		loc, err := time.LoadLocation(c.zone)
+		if err != nil {
+			t.Skip(err)
+		}
+		day, err := time.ParseInLocation("2006-01-02", c.day, loc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s, _ := server(t, func(cfg *Config) { cfg.Loc = loc })
+		now := day.Add(60 * time.Hour)
+		s.now = func() time.Time { return now }
+		raw := ""
+		if err := s.look(ctx, &raw); err != nil {
+			t.Fatal(err)
+		}
+		var fs []firing.Firing
+		var times []time.Time
+		for at := day.Add(5 * time.Minute); at.Before(day.Add(8 * time.Hour)); at = at.Add(10 * time.Minute) {
+			times = append(times, at)
+			fs = append(fs, firing.Firing{Rule: "Errors", Labels: map[string]string{"service": "checkout"}, Start: at, End: at.Add(time.Minute)})
+		}
+		from := now.Add(-8 * 24 * time.Hour)
+		if err := s.l.Record(ctx, ledger.Found{From: from, To: now, Firings: fs, Run: ledger.Run{Kind: "backfill", Started: from, Finished: from}}, s.cfg.Options); err != nil {
+			t.Fatal(err)
+		}
+		v := boardCall(t, s, nil, time.Time{}, false)
+		if v.Firings != len(times) {
+			t.Errorf("%s %s: %d firings on the board, of %d", c.zone, c.day, v.Firings, len(times))
+		}
+		for _, d := range v.Days {
+			for h, cell := range d.Cells {
+				if cell.Firings == 0 {
+					continue
+				}
+				u, err := url.Parse(cell.Href)
+				if err != nil {
+					t.Fatal(err)
+				}
+				a, ok, err := s.rangeOf(u.Query(), s.cfg.Options, nil, time.Time{})
+				if err != nil || !ok {
+					t.Fatalf("%s %s: hour %d's link %q isn't read: %v", c.zone, c.day, h, cell.Href, err)
+				}
+				var in int
+				for _, at := range times {
+					if !at.Before(a.from) && at.Before(a.to) {
+						in++
+					}
+				}
+				// Where the clocks go back at a quarter to, an hour comes
+				// in two parts, and its link opens what is between them too.
+				if in != cell.Firings && !(c.zone == "Pacific/Chatham" && (h == 2 || h == 3) && in > cell.Firings) {
+					t.Errorf("%s %s: hour %d has %d firings, and its link %q opens %d", c.zone, c.day, h, cell.Firings, cell.Href, in)
+				}
+			}
 		}
 	}
 }

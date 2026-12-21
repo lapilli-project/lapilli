@@ -655,7 +655,11 @@ func (s *Server) overview(r *http.Request) (any, error) {
 		v.TeamNoRules = !slices.ContainsFunc(slices.Collect(maps.Values(o.rule)), func(id int64) bool { return id == team.ID })
 	}
 	missed, undecided := s.missedUndecided(t, o, team, incs)
-	if v.Board, err = s.board(ctx, l, t, o, team, incs, replayedFrom, tried); err != nil {
+	var read time.Time
+	if v.Backlog {
+		read = v.Cursor
+	}
+	if v.Board, err = s.board(ctx, l, t, o, team, incs, replayedFrom, read, tried); err != nil {
 		return nil, err
 	}
 	for _, in := range incs {

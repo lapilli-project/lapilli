@@ -41,15 +41,29 @@ seven of them, a column an hour, a pebble where alerts fired.
 | all caught | "Every incident caught" |
 | none written down | "No incident in these 7 days" |
 
-  The line: "14 of 17 were caught. Alerts fired 110 times: 21 caught
+  The line: "14 of 17 caught. Alerts fired 110 times: 21 caught
   something, 52 not judged." What is nought, or isn't so, is left out: no
   incidents, no first half; none not judged, no last. An incident no run
-  backtested is counted as "not known", neither caught nor missed.
+  backtested is counted as "not known", neither caught nor missed. Where
+  every firing was excused, "No alert fired outside quiet windows."; where
+  some hour isn't known, "No alert fired in the hours backtested."; and with
+  the server behind, "No incident in the hours read so far".
+
+  The sentence's count links to its incident, or, for more than one, to the
+  incidents list of the same 7 days (`/incidents?days=7`), whatever the
+  period in the page's URL.
 
 An hour with something in it is a link: to the incident that was on (the
 worse of several), or to the hour's firings (`/firings?from=&to=`), with the
 team picked. A bubble over it says its day, hour, firings by
-verdict and incidents, which are its accessible name too.
+verdict and incidents, which are its accessible name too. A time the clocks
+have twice is in the link with its offset. Incidents of a kind that meet are
+one capsule; the hour says how many. An hour with nothing but excused
+firings has a pebble's dashed outline.
+
+An hour that is over and empty is drawn as a dash, not known, before the
+first backtest and, once the server is behind (as the overview's notice has
+it), after what its last run read.
 
 ## Motion
 
@@ -63,7 +77,7 @@ and nothing waits on it to be read or clicked.
 | the page opens | the sentence's numbers count up, where `attr()` takes a type and `@property` is there; elsewhere they are simply there | they are counts |
 | the pointer, or focus, on an hour | its pebbles lift and part, their shadow falls away, the ones beside lean off, the bubble pops, the day and the hour darken | a pebble picked up; it says which hour |
 | a press | the pebble goes down | |
-| the pointer, or focus, on a legend's entry or the sentence's "missed" | that kind stays and the rest fades | the sentence points at its evidence |
+| the pointer on a legend's entry, the pointer or focus on the sentence's link | that kind stays and the rest fades | the sentence points at its evidence |
 
 A hover or a press is a transition, so it turns round where it is; the
 fall and the glow are keyframes. An hour's box never moves, only what is
@@ -102,8 +116,8 @@ Nothing the page says today is deleted.
 
 ## Phone
 
-The board turns: a column a day, an hour a row, 26 px each. Narrowed
-instead, an hour would be 13 px wide, under the 24 px a target needs
+Under 768 px the board turns: a column a day, an hour a row, 26 px each.
+Narrowed instead, on a phone an hour would be 13 px wide, under the 24 px a target needs
 (WCAG 2.5.8). The markup is the same list; the stylesheet places each hour
 by its class on one axis or the other.
 
@@ -112,7 +126,9 @@ by its class on one axis or the other.
 - A list of seven days, each a list of its hours. A link before the board
   passes over it, and a table under it, in a disclosure, says the same.
 - Never colour alone: white, black and grey pebbles differ in lightness,
-  edge and glint; a missed incident is a solid capsule with a ✕.
+  edge and glint; a missed incident has a ✕ in
+  its first hour of each day, on the capsule's shoulder where a pebble has
+  the hour. In forced colours the kinds differ by their outline.
 - Every pebble's edge and every capsule's outline is 3.3:1 or more on
   each ground it can lie on (sand, sunrise, night, another capsule), in
   light and in dark; in dark a black pebble has a light rim for it.
@@ -121,9 +137,13 @@ by its class on one axis or the other.
 
 ## Bounds
 
-At most 168 hours, whatever the number of firings: the ledger counts them
-by hour and verdict in one read, and the page holds a link an hour. An
-hour is the ledger's timezone's; one the clocks repeat holds both.
+At most 168 hours, whatever the number of firings: the ledger groups them
+by rule, quarter of an hour and verdict in one read, kept until a firing
+changes, and the page holds a link an hour. An hour is the ledger's
+timezone's; one the clocks repeat holds both, and one they skip is empty,
+a capsule going on through it. Where the clocks go back at a quarter to the
+hour (Chatham), an hour comes in two parts, and its link opens what is
+between them too.
 
 ## Weighed against
 

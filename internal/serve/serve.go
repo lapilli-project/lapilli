@@ -665,6 +665,7 @@ type Server struct {
 	lates      lateCache
 	owns       ownCache
 	hours      hoursCache
+	boardRows  quarterCache
 	// goalsC are the goals the ledger holds, goalRows the goals' weeks the
 	// pages read, and goalsK what the leader worked out of them last.
 	goalsC   goalsCache
