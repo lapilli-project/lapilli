@@ -358,6 +358,14 @@ The web UI and API:
                       requests under way finish, 10s at most (default 0, at
                       most 10m; the chart gives 5s to more than one
                       replica). The leader's work stops at once either way
+  --log-format FORMAT
+                      text (the default) or json: the log, which goes to
+                      stderr, as lines of text or as one JSON object a line,
+                      with time, level, severity (DEBUG, INFO, WARNING or
+                      ERROR, as a cloud's log reads it), message and the rest.
+                      net/http's own errors are lines of it too. A line
+                      written before the log starts (a wrong flag, a failure
+                      to start) is plain text, as is a crash's
   --jobs-listen ADDR
                       the port jobs write on, which takes what each job's token
                       allows and nothing else: incidents, from a job that
@@ -823,6 +831,8 @@ type serveSetup struct {
 	// (readServeAs).
 	trustFile string
 	trustErr  error
+	// logFormat is --log-format: text or json.
+	logFormat string
 }
 
 // readServe reads lapilli serve's flags, and refuses a flag, or a
@@ -888,6 +898,7 @@ func readServeWith(rn *flagNames, args []string, secretsLater, trustSaid bool) (
 	// --backtest-* was given.
 	var trustFile string
 	var backtestSet bool
+	logFormat := "text"
 	takes := func(name, val string) (bool, error) {
 		dur := func(min time.Duration) (time.Duration, error) {
 			d, err := serve.ParseDuration(val)
@@ -923,6 +934,9 @@ func readServeWith(rn *flagNames, args []string, secretsLater, trustSaid bool) (
 			cfg.AllowedHosts = list(val)
 		case "--metrics-listen":
 			cfg.MetricsListen = val
+		case "--log-format":
+			err = checkLogFormat(val)
+			logFormat = val
 		case "--shutdown-delay":
 			cfg.ShutdownDelay, err = dur(0)
 			if err == nil && cfg.ShutdownDelay > 10*time.Minute {
@@ -1695,7 +1709,7 @@ func readServeWith(rn *flagNames, args []string, secretsLater, trustSaid bool) (
 		px.Claims = claims
 		cfg.Proxy = &px
 	}
-	return serveSetup{cfg: cfg, f: f, trustFile: trustFile, trustErr: trustErr}, nil
+	return serveSetup{cfg: cfg, f: f, trustFile: trustFile, trustErr: trustErr, logFormat: logFormat}, nil
 }
 
 func runServe(args []string, stdout, stderr io.Writer) int { return serveOn(args, nil, stdout, stderr) }
@@ -1730,7 +1744,7 @@ func serveOn(args []string, demo *serveWith, stdout, stderr io.Writer) int {
 	if demo != nil {
 		cfg.Clock, cfg.Listening, cfg.Seed, level = demo.clock, demo.listening, demo.seed, slog.LevelWarn
 	}
-	log := slog.New(slog.NewTextHandler(stderr, &slog.HandlerOptions{Level: level}))
+	log := slog.New(newLogHandler(stderr, level, st.logFormat))
 	if f.checkGrafana != "" && f.grafanaTk != "" && plainHTTP(f.checkGrafana) {
 		log.Warn("--check-grafana is plain http: the token goes unencrypted")
 	}

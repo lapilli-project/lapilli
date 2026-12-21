@@ -1,0 +1,106 @@
+groups:
+  - name: lapilli
+    rules:
+      # lapilli serve isn't answering at /metrics: it is down, or Prometheus
+      # can't reach it, or job="lapilli" isn't the job it is scraped under.
+      - alert: LapilliDown
+        expr: absent(lapilli_serve_run_duration_seconds{job="lapilli"})
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: lapilli serve is not being scraped
+          description: >-
+            Prometheus has had no metrics from lapilli serve for 15 minutes.
+            Look first at whether its pod is running and whether the scrape
+            target is up. If it is, the job in these rules isn't the one
+            Prometheus scrapes it under.
+          runbook_url: https://lapilli.dev/docs/metrics/#alerts-on-lapilli-itself
+      # No run has succeeded for three runs' time, and not because they wait
+      # for --catch-up-hours (a choice). The gauge is 0 before the first.
+      - alert: LapilliBehind
+        expr: >-
+          time() - max(lapilli_serve_last_ok_run_timestamp_seconds{job="lapilli"})
+          > 3 * max(lapilli_serve_every_seconds{job="lapilli"})
+          unless on() max(lapilli_serve_runs_held{job="lapilli",reason="catch_up_hours"}) == 1
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: no run of lapilli serve has succeeded for a while
+          description: >-
+            Three runs or more have come due since one succeeded, so no new
+            firing is judged. Look first at Run history in the UI, which says
+            why each failed or waits: most often the history can't be reached
+            or refuses the token.
+          runbook_url: https://lapilli.dev/docs/metrics/#alerts-on-lapilli-itself
+      # A destination's notices fail and none got through in six hours. A
+      # notice is tried ten times, up to 256 minutes apart.
+      - alert: LapilliNoticesFail
+        expr: >-
+          sum by (to) (increase(lapilli_serve_notices_total{job="lapilli",result="failed"}[6h])) > 0
+          unless on (to)
+          sum by (to) (increase(lapilli_serve_notices_total{job="lapilli",result="sent"}[6h])) > 0
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: lapilli's notices to {{ $labels.to }} fail
+          description: >-
+            Notices to {{ $labels.to }} have failed for hours and none has been
+            sent. Look first at the receiver, and at the log's lines "a notice
+            wasn't sent" for why.
+          runbook_url: https://lapilli.dev/docs/metrics/#alerts-on-lapilli-itself
+      # No incident written down for two weeks, once the ledger holds two
+      # whole weeks: the gauge is 0 before the first incident.
+      - alert: LapilliRecordQuiet
+        expr: >-
+          time() - max(lapilli_serve_incident_last_timestamp_seconds{job="lapilli"}) > 14 * 86400
+          and on() max(lapilli_weeks_counted{job="lapilli"}) >= 2
+        labels:
+          severity: info
+        annotations:
+          summary: no incident has been written down for two weeks
+          description: >-
+            Without incidents there is nothing for a firing to catch, so the
+            stones say little. Look first at whether the incidents file or the
+            incidents the team writes down are still being kept.
+          runbook_url: https://lapilli.dev/docs/metrics/#alerts-on-lapilli-itself
+      # A job stopped copying firings in from a source, past --source-quiet.
+      - alert: LapilliSourceQuiet
+        expr: >-
+          time() - max by (source) (lapilli_serve_source_last_timestamp_seconds{job="lapilli"})
+          > on() group_left max(lapilli_serve_source_quiet_seconds{job="lapilli"})
+        labels:
+          severity: warning
+        annotations:
+          summary: no firings have been copied in from {{ $labels.source }}
+          description: >-
+            The job that copies firings in from {{ $labels.source }} has not
+            written for longer than --source-quiet. Look first at that job's
+            last run.
+          runbook_url: https://lapilli.dev/docs/metrics/#alerts-on-lapilli-itself
+      # A goal missed last week.
+      - alert: LapilliGoalMissed
+        expr: max by (goal, team) (lapilli_goal_met{job="lapilli"}) == 0
+        labels:
+          severity: info
+        annotations:
+          summary: the goal {{ $labels.goal }} was missed last week
+          description: >-
+            The goal {{ $labels.goal }} of team {{ $labels.team }} was not met
+            last week. Look first at the goals page, for the rules that
+            counted against it.
+          runbook_url: https://lapilli.dev/docs/metrics/#alerts-on-lapilli-itself
+      # The history answered HTTP 429 in the last hour.
+      - alert: LapilliThrottled
+        expr: sum by (api) (rate(lapilli_serve_history_throttled_total{job="lapilli"}[1h])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: the {{ $labels.api }} history is throttling lapilli
+          description: >-
+            The {{ $labels.api }} API answered HTTP 429 to lapilli serve in the
+            last hour. Look first at --max-rate and --yield-on-429, and at what
+            else asks it.
+          runbook_url: https://lapilli.dev/docs/metrics/#alerts-on-lapilli-itself

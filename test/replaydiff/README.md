@@ -47,6 +47,11 @@ requires, `go mod tidy` here.
 - **A floor:** the test fails when fewer public rules are compared than
   `atLeast` (`replay_test.go`).
 
+The chart's alerts on lapilli itself (`charts/lapilli/files/alerts.yaml`) are
+checked here too, by `promtool check rules` and `promtool test rules` over
+`testdata/alerts_test.yaml` (`alerts_test.go`); a change to the file reaches
+this job.
+
 What this doesn't cover: the replay and the witness share Prometheus's
 engine, so it checks what Lapilli does with a history's answers (evaluation
 times, `for`, `keep_firing_for`, gaps, labels), not how another store

@@ -125,6 +125,12 @@ lapilli_serve_cursor_timestamp_seconds 1793707200
 # HELP lapilli_serve_run_duration_seconds How long the last run took.
 # TYPE lapilli_serve_run_duration_seconds gauge
 lapilli_serve_run_duration_seconds <clock>
+# HELP lapilli_serve_last_ok_run_timestamp_seconds When a run that didn't fail last ended, in Unix seconds; 0 before the first.
+# TYPE lapilli_serve_last_ok_run_timestamp_seconds gauge
+lapilli_serve_last_ok_run_timestamp_seconds 1793707200
+# HELP lapilli_serve_every_seconds How often lapilli serve runs (--every), in seconds, to set the last good run beside.
+# TYPE lapilli_serve_every_seconds gauge
+lapilli_serve_every_seconds 3600
 # HELP lapilli_serve_runs_total Runs since lapilli serve started, by kind and result.
 # TYPE lapilli_serve_runs_total counter
 lapilli_serve_runs_total{kind="backfill",result="ok"} 2
@@ -203,6 +209,8 @@ lapilli_marked_on{kind="sale"} 0
 lapilli_serve_incidents_passed_over 0
 # HELP lapilli_serve_notices_total Notices since lapilli serve started, by where to and whether they were sent.
 # TYPE lapilli_serve_notices_total counter
+lapilli_serve_notices_total{to="report",result="failed"} 0
+lapilli_serve_notices_total{to="report",result="sent"} 0
 # HELP lapilli_serve_notices_unsent Notices not sent yet, or given up on.
 # TYPE lapilli_serve_notices_unsent gauge
 lapilli_serve_notices_unsent 0

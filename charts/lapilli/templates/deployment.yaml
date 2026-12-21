@@ -168,6 +168,9 @@ spec:
             {{- end }}
             - --config-prune
             {{- end }}
+            {{- if eq (include "lapilli.logFormatFlag" .) "--log-format=json" }}
+            - --log-format=json
+            {{- end }}
             {{- if $s.recordByWeek }}
             - --record-by-week
             {{- end }}

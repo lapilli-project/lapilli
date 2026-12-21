@@ -606,6 +606,12 @@ serve:
   # file gave it. With it, rename a team with renamed_from: a team renamed
   # by its name alone is another, and the old one is deleted.
   configPrune: false
+  # json passes --log-format=json, here and to the backtest doorbell
+  # (lapilli hooks): the log, which goes to stderr, as one JSON object a
+  # line with time, level, severity, message and the rest, for a log
+  # collector that reads JSON and tells INFO from WARNING by it. text, the
+  # default, passes nothing: slog's text lines.
+  logFormat: text
   # true passes --record-by-week: a firing that caught nothing is judged by
   # the record of its week, as before 0.72, not of its day (a day's firings
   # are judged when an incident was on in it or in the two weeks before it,
@@ -1442,6 +1448,20 @@ serve:
     interval: 1m
     sampleLimit: 50000
     labels: {}
+  # A Prometheus Operator PrometheusRule of alerts on lapilli itself (the
+  # file files/alerts.yaml, which docs/metrics.md shows): it is down, none
+  # of its runs succeeds, its notices fail, and four more. A
+  # Prometheus whose ruleSelector asks for labels takes them from labels.
+  prometheusRule:
+    enabled: false
+    labels: {}        # on the resource, for Prometheus's ruleSelector
+    alertLabels: {}   # on each alert, over its own: severity, team
+    without: []       # alerts left out, by name
+    # Which series are this lapilli's, in place of job="lapilli" in each
+    # selector, such as job="lapilli",cluster="a". Empty: with
+    # serviceMonitor.enabled, the job and namespace that ServiceMonitor
+    # gives its targets; without it, no matcher on the job.
+    matchers: ""
 
 # A ConfigMap holding a Grafana dashboard of lapilli's metrics (from serve's
 # /metrics, or the CronJob's Pushgateway), labelled for Grafana's dashboard

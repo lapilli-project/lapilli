@@ -1,0 +1,319 @@
+# Unit tests of charts/lapilli/files/alerts.yaml, run by alerts_test.go with
+# promtool test rules. A test's clock starts at 0, so series that are old
+# when it starts have negative values.
+rule_files:
+  - ../../../charts/lapilli/files/alerts.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # LapilliDown: no series for 15 minutes.
+  - name: down, nothing scraped
+    interval: 1m
+    input_series: []
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: LapilliDown
+        exp_alerts: []
+      - eval_time: 16m
+        alertname: LapilliDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: lapilli
+            exp_annotations:
+              summary: "lapilli serve is not being scraped"
+              description: "Prometheus has had no metrics from lapilli serve for 15 minutes. Look first at whether its pod is running and whether the scrape target is up. If it is, the job in these rules isn't the one Prometheus scrapes it under."
+              runbook_url: "https://lapilli.dev/docs/metrics/#alerts-on-lapilli-itself"
+
+  - name: down, not while a series is there
+    interval: 1m
+    input_series:
+      - series: lapilli_serve_run_duration_seconds{job="lapilli"}
+        values: "1+0x60"
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: LapilliDown
+        exp_alerts: []
+
+  - name: down, scraped after ten minutes
+    interval: 1m
+    input_series:
+      - series: lapilli_serve_run_duration_seconds{job="lapilli"}
+        values: "_x9 1+0x60"
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: LapilliDown
+        exp_alerts: []
+
+  # LapilliBehind: the last run that succeeded is three runs old, and that
+  # for an hour. The runs that failed since moved the cursor, which the rule
+  # doesn't read.
+  - name: behind, the runs fail
+    interval: 1m
+    input_series:
+      - series: lapilli_serve_last_ok_run_timestamp_seconds{job="lapilli"}
+        values: "0+0x360"
+      - series: lapilli_serve_every_seconds{job="lapilli"}
+        values: "3600+0x360"
+    alert_rule_test:
+      - eval_time: 3h
+        alertname: LapilliBehind
+        exp_alerts: []
+      - eval_time: 3h55m
+        alertname: LapilliBehind
+        exp_alerts: []
+      - eval_time: 4h5m
+        alertname: LapilliBehind
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: "no run of lapilli serve has succeeded for a while"
+              description: "Three runs or more have come due since one succeeded, so no new firing is judged. Look first at Run history in the UI, which says why each failed or waits: most often the history can't be reached or refuses the token."
+              runbook_url: "https://lapilli.dev/docs/metrics/#alerts-on-lapilli-itself"
+
+  - name: behind, until a run succeeds
+    interval: 1m
+    input_series:
+      - series: lapilli_serve_last_ok_run_timestamp_seconds{job="lapilli"}
+        values: "0+0x299 18000+0x100"
+      - series: lapilli_serve_every_seconds{job="lapilli"}
+        values: "3600+0x400"
+    alert_rule_test:
+      - eval_time: 4h55m
+        alertname: LapilliBehind
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: "no run of lapilli serve has succeeded for a while"
+              description: "Three runs or more have come due since one succeeded, so no new firing is judged. Look first at Run history in the UI, which says why each failed or waits: most often the history can't be reached or refuses the token."
+              runbook_url: "https://lapilli.dev/docs/metrics/#alerts-on-lapilli-itself"
+      - eval_time: 5h1m
+        alertname: LapilliBehind
+        exp_alerts: []
+      - eval_time: 6h
+        alertname: LapilliBehind
+        exp_alerts: []
+
+  # Hourly runs, each ended two minutes after it began, but one that failed.
+  - name: behind, not in hourly runs, nor for one that fails
+    interval: 1m
+    input_series:
+      - series: lapilli_serve_last_ok_run_timestamp_seconds{job="lapilli"}
+        values: "120+0x59 3720+0x119 10920+0x59 14520+0x59"
+      - series: lapilli_serve_every_seconds{job="lapilli"}
+        values: "3600+0x299"
+    alert_rule_test:
+      - eval_time: 1h
+        alertname: LapilliBehind
+        exp_alerts: []
+      - eval_time: 2h50m
+        alertname: LapilliBehind
+        exp_alerts: []
+      - eval_time: 2h59m
+        alertname: LapilliBehind
+        exp_alerts: []
+      - eval_time: 4h
+        alertname: LapilliBehind
+        exp_alerts: []
+      - eval_time: 4h55m
+        alertname: LapilliBehind
+        exp_alerts: []
+
+  # A first start: none yet for fifty minutes (--timeout), then a day each
+  # few minutes, and hourly.
+  - name: behind, not in a first start
+    interval: 1m
+    input_series:
+      - series: lapilli_serve_last_ok_run_timestamp_seconds{job="lapilli"}
+        values: "0+0x49 3000+0x9 3600+0x59 7200+0x59"
+      - series: lapilli_serve_every_seconds{job="lapilli"}
+        values: "3600+0x179"
+    alert_rule_test:
+      - eval_time: 45m
+        alertname: LapilliBehind
+        exp_alerts: []
+      - eval_time: 55m
+        alertname: LapilliBehind
+        exp_alerts: []
+      - eval_time: 1h30m
+        alertname: LapilliBehind
+        exp_alerts: []
+      - eval_time: 2h30m
+        alertname: LapilliBehind
+        exp_alerts: []
+
+  - name: behind, a first start that gets nothing
+    interval: 1m
+    input_series:
+      - series: lapilli_serve_last_ok_run_timestamp_seconds{job="lapilli"}
+        values: "_x240 0+0x120"
+      - series: lapilli_serve_every_seconds{job="lapilli"}
+        values: "_x240 3600+0x120"
+    alert_rule_test:
+      - eval_time: 4h55m
+        alertname: LapilliBehind
+        exp_alerts: []
+      - eval_time: 5h5m
+        alertname: LapilliBehind
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: "no run of lapilli serve has succeeded for a while"
+              description: "Three runs or more have come due since one succeeded, so no new firing is judged. Look first at Run history in the UI, which says why each failed or waits: most often the history can't be reached or refuses the token."
+              runbook_url: "https://lapilli.dev/docs/metrics/#alerts-on-lapilli-itself"
+
+  - name: behind, not while --catch-up-hours holds the run
+    interval: 1m
+    input_series:
+      - series: lapilli_serve_last_ok_run_timestamp_seconds{job="lapilli"}
+        values: "0+0x360"
+      - series: lapilli_serve_every_seconds{job="lapilli"}
+        values: "3600+0x360"
+      - series: lapilli_serve_runs_held{job="lapilli",reason="catch_up_hours"}
+        values: "1+0x360"
+      - series: lapilli_serve_runs_held{job="lapilli",reason="guard"}
+        values: "0+0x360"
+      - series: lapilli_serve_runs_held{job="lapilli",reason="yield"}
+        values: "0+0x360"
+    alert_rule_test:
+      - eval_time: 5h
+        alertname: LapilliBehind
+        exp_alerts: []
+
+  - name: behind, while --guard holds the run
+    interval: 1m
+    input_series:
+      - series: lapilli_serve_last_ok_run_timestamp_seconds{job="lapilli"}
+        values: "0+0x360"
+      - series: lapilli_serve_every_seconds{job="lapilli"}
+        values: "3600+0x360"
+      - series: lapilli_serve_runs_held{job="lapilli",reason="catch_up_hours"}
+        values: "0+0x360"
+      - series: lapilli_serve_runs_held{job="lapilli",reason="guard"}
+        values: "1+0x360"
+      - series: lapilli_serve_runs_held{job="lapilli",reason="yield"}
+        values: "0+0x360"
+    alert_rule_test:
+      - eval_time: 5h
+        alertname: LapilliBehind
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: "no run of lapilli serve has succeeded for a while"
+              description: "Three runs or more have come due since one succeeded, so no new firing is judged. Look first at Run history in the UI, which says why each failed or waits: most often the history can't be reached or refuses the token."
+              runbook_url: "https://lapilli.dev/docs/metrics/#alerts-on-lapilli-itself"
+
+  # Firings copied in alone: no runs, so neither series.
+  - name: behind, not with nothing to run for
+    interval: 1m
+    input_series:
+      - series: lapilli_serve_run_duration_seconds{job="lapilli"}
+        values: "0+0x360"
+    alert_rule_test:
+      - eval_time: 5h
+        alertname: LapilliBehind
+        exp_alerts: []
+
+  # LapilliNoticesFail: a destination that only fails fires; one that failed
+  # twice and then got through, and one that never failed, don't. Each
+  # counter is at 0 from the start, as serve gives it. The failures come at
+  # minutes 10 and 12, the success at 14.
+  - name: notices fail
+    interval: 1m
+    input_series:
+      - series: lapilli_serve_notices_total{job="lapilli",to="webhook",result="failed"}
+        values: "0+0x9 1+0x1 2+0x600"
+      - series: lapilli_serve_notices_total{job="lapilli",to="webhook",result="sent"}
+        values: "0+0x600"
+      - series: lapilli_serve_notices_total{job="lapilli",to="slack",result="failed"}
+        values: "0+0x9 1+0x1 2+0x600"
+      - series: lapilli_serve_notices_total{job="lapilli",to="slack",result="sent"}
+        values: "0+0x13 1+0x600"
+      - series: lapilli_serve_notices_total{job="lapilli",to="report",result="failed"}
+        values: "0+0x600"
+      - series: lapilli_serve_notices_total{job="lapilli",to="report",result="sent"}
+        values: "0+0x600"
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: LapilliNoticesFail
+        exp_alerts: []
+      - eval_time: 2h
+        alertname: LapilliNoticesFail
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              to: webhook
+            exp_annotations:
+              summary: "lapilli's notices to webhook fail"
+              description: "Notices to webhook have failed for hours and none has been sent. Look first at the receiver, and at the log's lines \"a notice wasn't sent\" for why."
+              runbook_url: "https://lapilli.dev/docs/metrics/#alerts-on-lapilli-itself"
+      - eval_time: 7h
+        alertname: LapilliNoticesFail
+        exp_alerts: []
+
+  # The four that were there before, each once, in a plain case.
+  - name: record, source, goal and throttle
+    interval: 1m
+    input_series:
+      - series: lapilli_serve_incident_last_timestamp_seconds{job="lapilli"}
+        values: "-1300000+0x20"
+      - series: lapilli_weeks_counted{job="lapilli"}
+        values: "2+0x20"
+      - series: lapilli_serve_source_last_timestamp_seconds{job="lapilli",source="nightly"}
+        values: "-100000+0x20"
+      - series: lapilli_serve_source_last_timestamp_seconds{job="lapilli",source="hourly"}
+        values: "-1000+0x20"
+      - series: lapilli_serve_source_quiet_seconds{job="lapilli"}
+        values: "93600+0x20"
+      - series: lapilli_goal_met{job="lapilli",goal="fewer-pages",team="web"}
+        values: "0+0x20"
+      - series: lapilli_goal_met{job="lapilli",goal="more-catches",team="web"}
+        values: "1+0x20"
+      - series: lapilli_serve_history_throttled_total{job="lapilli",api="prometheus"}
+        values: "0+1x20"
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: LapilliRecordQuiet
+        exp_alerts:
+          - exp_labels:
+              severity: info
+            exp_annotations:
+              summary: "no incident has been written down for two weeks"
+              description: "Without incidents there is nothing for a firing to catch, so the stones say little. Look first at whether the incidents file or the incidents the team writes down are still being kept."
+              runbook_url: "https://lapilli.dev/docs/metrics/#alerts-on-lapilli-itself"
+      - eval_time: 10m
+        alertname: LapilliSourceQuiet
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              source: nightly
+            exp_annotations:
+              summary: "no firings have been copied in from nightly"
+              description: "The job that copies firings in from nightly has not written for longer than --source-quiet. Look first at that job's last run."
+              runbook_url: "https://lapilli.dev/docs/metrics/#alerts-on-lapilli-itself"
+      - eval_time: 10m
+        alertname: LapilliGoalMissed
+        exp_alerts:
+          - exp_labels:
+              severity: info
+              goal: fewer-pages
+              team: web
+            exp_annotations:
+              summary: "the goal fewer-pages was missed last week"
+              description: "The goal fewer-pages of team web was not met last week. Look first at the goals page, for the rules that counted against it."
+              runbook_url: "https://lapilli.dev/docs/metrics/#alerts-on-lapilli-itself"
+      - eval_time: 10m
+        alertname: LapilliThrottled
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              api: prometheus
+            exp_annotations:
+              summary: "the prometheus history is throttling lapilli"
+              description: "The prometheus API answered HTTP 429 to lapilli serve in the last hour. Look first at --max-rate and --yield-on-429, and at what else asks it."
+              runbook_url: "https://lapilli.dev/docs/metrics/#alerts-on-lapilli-itself"

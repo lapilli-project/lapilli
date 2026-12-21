@@ -101,6 +101,9 @@ spec:
             - {{ printf "--listen=:%d" (int $h.port) | quote }}
             - {{ printf "--wakes-listen=:%d" (int $h.wakesPort) | quote }}
             - {{ printf "--metrics-listen=:%d" $metrics | quote }}
+            {{- if eq (include "lapilli.logFormatFlag" .) "--log-format=json" }}
+            - --log-format=json
+            {{- end }}
             {{- if $h.authorizationSecret.name }}
             - {{ printf "--authorization-file=/var/run/lapilli/hooks/authorization/%s" $h.authorizationSecret.key | quote }}
             {{- end }}

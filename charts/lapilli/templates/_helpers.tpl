@@ -134,6 +134,16 @@ differing from it, the chart fails, naming both: keep the new one. */}}
 {{- if $ignored -}}{{- $_ := set .Values "_ignored" $ignored -}}{{- end -}}
 {{- end -}}
 
+{{- /* serve.logFormat as the flag it passes: --log-format=json, and nothing for text, empty or a key the values lack (--reuse-values). */ -}}
+{{- define "lapilli.logFormatFlag" -}}
+{{- $f := .Values.serve.logFormat | default "text" | toString -}}
+{{- if eq $f "json" -}}
+--log-format=json
+{{- else if ne $f "text" -}}
+{{- fail (printf "serve.logFormat: text or json, not %q" $f) -}}
+{{- end -}}
+{{- end -}}
+
 {{/* The values added since 0.28.1, filled in where they are missing, as
 they are after an upgrade with --reuse-values (which keeps the old release's
 values, not the new chart's): every template reads them through this. */}}
@@ -185,6 +195,8 @@ values, not the new chart's): every template reads them through this. */}}
 {{- if not (hasKey $s "replicas") }}{{ $_ := set $s "replicas" 1 }}{{ end -}}
 {{- if not (hasKey $s "shutdownDelaySeconds") }}{{ $_ := set $s "shutdownDelaySeconds" 5 }}{{ end -}}
 {{- include "lapilli.fill" (dict "in" $s "key" "podDisruptionBudget" "with" (dict "maxUnavailable" 1)) -}}
+{{- include "lapilli.fill" (dict "in" $s "key" "prometheusRule" "with" (dict "enabled" false "labels" (dict) "alertLabels" (dict) "without" (list) "matchers" "")) -}}
+{{- include "lapilli.bool" (dict "in" $s.prometheusRule "key" "enabled" "name" "serve.prometheusRule.enabled") -}}
 {{- if not (hasKey $s "readinessPath") }}{{ $_ := set $s "readinessPath" "/readyz" }}{{ end -}}
 {{- include "lapilli.fill" (dict "in" $s "key" "backtest" "with" (dict "enabled" false "port" 8084 "tokens" (list) "share" "" "queue" "" "timeout" "" "from" (list))) -}}
 {{- include "lapilli.fill" (dict "in" $s.backtest "key" "trust" "with" (dict)) -}}

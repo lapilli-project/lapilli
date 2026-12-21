@@ -65,6 +65,12 @@ it. `serve.recordByWeek: true` (`--record-by-week`) judges by the week's
 record instead, as before 0.72, for numbers that must stay as they were;
 changing it judges nothing again.
 
+`serve.logFormat: json` (`--log-format=json`, passed to the doorbell too)
+writes serve's log as one JSON object a line, with `severity` and `message`
+as a log collector such as Google Cloud's or Datadog's reads them, so that an
+INFO line isn't marked an error for coming on stderr. `text`, the default,
+passes nothing.
+
 In serve mode the weekly digest works out how much room the week's catches
 had (how far a rule's `for` or number could have changed and still caught an
 incident), beside near misses, for a rule's page, an incident's and the
@@ -1446,7 +1452,9 @@ or without it (on its scheme and host when both are given).
 `serve.serviceMonitor.enabled` makes a ServiceMonitor, which honours
 lapilli's labels (`honorLabels`: a rule's `team` stays `team`, not
 `exported_team` beside a target label of that name) and refuses a scrape of
-more than `serve.serviceMonitor.sampleLimit` (50,000) series; and
+more than `serve.serviceMonitor.sampleLimit` (50,000) series;
+`serve.prometheusRule.enabled` a PrometheusRule of the alerts on lapilli
+itself (below); and
 `dashboard.enabled` a ConfigMap holding a Grafana dashboard for Grafana's
 sidecar, of what an operations team measures its alerts by: critical
 firings that caught something, precision, re-fires and the whole weeks
@@ -1456,6 +1464,21 @@ by noisy rules or missed, and the lead of their first alert, each rule's
 scorecard, and how long since each source last brought something. Its
 variables pick a team, severities, and the severities counted as critical.
 `test/e2e/dashboard.sh` asks each of its queries of a real Grafana.
+
+The PrometheusRule holds the rules of
+[Alerts on Lapilli itself](../../docs/metrics.md#alerts-on-lapilli-itself):
+that lapilli serve is down, that none of its runs succeeds, that a place's
+notices fail, and four older ones. `serve.prometheusRule.labels` go on the
+resource, for a Prometheus's `ruleSelector`; `alertLabels` on each alert,
+over its own (`severity`, `team`); `without` names alerts to leave out
+(a name that isn't one fails the render, and lists those there are; with all
+left out no resource is made). `matchers` says which series are this
+lapilli's, in place of `job="lapilli"`. Given, it is used as written
+(`job="lapilli",cluster="a"`). Empty, with `serve.serviceMonitor.enabled`, it
+is the `job` and `namespace` that ServiceMonitor gives its targets (the
+Service's name and the release's namespace); empty without it, there is no
+matcher on the job, which is right for a Prometheus that holds only this
+lapilli's series.
 
 Webhook URLs and tokens are read from Secrets and never shown.
 See [values.yaml](https://github.com/lapilli-project/lapilli/blob/main/charts/lapilli/values.yaml)

@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -270,5 +271,45 @@ func TestChartHooksRefused(t *testing.T) {
 	// to ask for.
 	if out, err := helmTemplate(t, hooksSet("--set", "serve.backtest.hooks.service.type=LoadBalancer")...); err != nil || strings.Contains(out, "LoadBalancer") {
 		t.Errorf("a type of Service for the doorbell: %v", err)
+	}
+}
+
+// serve.logFormat is --log-format, for serve and the doorbell: json passes
+// it, text, empty and a key the values lack (--reuse-values) pass nothing,
+// and any other value fails the render.
+func TestChartLogFormat(t *testing.T) {
+	parallel(t)
+	pods := func(more ...string) (serve, hooks int, err error) {
+		out, err := helmTemplate(t, append(hooksSet(), more...)...)
+		if err != nil {
+			return 0, 0, errors.New(out)
+		}
+		for _, doc := range strings.Split(out, "\n---\n") {
+			n := strings.Count(doc, "- --log-format=json\n")
+			switch {
+			case strings.Contains(doc, "kind: Deployment") && strings.Contains(doc, "component: backtest-hooks"):
+				hooks += n
+			case strings.Contains(doc, "kind: Deployment") && !strings.Contains(doc, "component: backtest-watch"):
+				serve += n
+			}
+		}
+		return serve, hooks, nil
+	}
+	for _, more := range [][]string{nil, {"--set", "serve.logFormat=text"}, {"--set", "serve.logFormat="}, {"--set", "serve.logFormat=null"}} {
+		if s, h, err := pods(more...); err != nil || s != 0 || h != 0 {
+			t.Errorf("%v: serve %d, hooks %d, %v", more, s, h, err)
+		}
+	}
+	if s, h, err := pods("--set", "serve.logFormat=json"); err != nil || s != 1 || h != 1 {
+		t.Errorf("json: serve %d, hooks %d, %v", s, h, err)
+	}
+	// Without the doorbell, serve alone.
+	if out, err := helmTemplate(t, append(slices.Clone(serveValues), "--set", "serve.logFormat=json")...); err != nil || strings.Count(out, "- --log-format=json\n") != 1 {
+		t.Errorf("json, no doorbell: %v\n%s", err, out)
+	}
+	for _, bad := range []string{"JSON", "yaml", "true"} {
+		if _, _, err := pods("--set-string", "serve.logFormat="+bad); err == nil || !strings.Contains(err.Error(), `serve.logFormat: text or json, not "`+bad+`"`) {
+			t.Errorf("%s: %v", bad, err)
+		}
 	}
 }

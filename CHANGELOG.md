@@ -24,6 +24,37 @@
   (`record: false`). Reading such a signal never judges a firing; an incident
   written down, or a window of those signals, in the two weeks before it
   does. `lapilli verdict` and `lapilli serve` count it alike.
+- `--log-format text|json` for `lapilli serve` and `lapilli hooks`, and
+  `serve.logFormat` in the chart (`json` passes it to serve's Deployment and
+  the doorbell's). With `json` the log is one JSON object a line, with
+  `time`, `level`, `severity` (`DEBUG`, `INFO`, `WARNING` or `ERROR`, as
+  Google Cloud's log reads it), `message` and the rest, so that a collector
+  that reads JSON tells INFO from WARN. `text` is the default and is what the
+  log has always been. A line written before the log starts (a wrong flag, a
+  failure to start) and a crash stay plain text on stderr.
+- Alerts on lapilli itself, in `charts/lapilli/files/alerts.yaml` and
+  [docs/metrics.md](docs/metrics.md#alerts-on-lapilli-itself):
+  `LapilliDown` (no metrics for 15 minutes), `LapilliBehind` (no run has
+  succeeded for three runs' time, as when the history is down or its token
+  is refused, unless `--catch-up-hours` holds them) and `LapilliNoticesFail`
+  (a place's notices failed for six hours and none was sent), beside the
+  four there were, each with a summary, a description and a `runbook_url`.
+  They are checked with `promtool` in `test/replaydiff`.
+- Chart: `serve.prometheusRule` makes a PrometheusRule of them
+  (`enabled`, `labels`, `alertLabels`, `without`, `matchers`). With
+  `serve.serviceMonitor.enabled` the series are matched by that
+  ServiceMonitor's job and namespace; without it, by no job at all.
+- `lapilli_serve_last_ok_run_timestamp_seconds`, when a run that didn't fail
+  last ended (0 before the first), and
+  `lapilli_serve_every_seconds`, how often serve runs (`--every`), to set it
+  beside. `lapilli_last_run_timestamp_seconds` counts a run that failed, and
+  `lapilli_serve_cursor_timestamp_seconds` moves on past one, so neither says
+  that the runs get nothing. There where there is something to run for, not
+  with firings copied in alone.
+- `lapilli_serve_notices_total` has its `sent` and `failed` at 0 from the
+  start for every place notices go to (`webhook`, `slack`, `team`, `report`
+  too, not only the routes' places), so that `increase()` sees a first
+  success after failures. A series at 0 is there that wasn't before.
 
 ### Changed
 
@@ -31,6 +62,9 @@
   INFO, not WARN, its words as they were. A managed Prometheus refuses it at
   every start and nothing is wrong that anyone can act on; the warning of a
   range placed off the step's grid answered with points on it stays at WARN.
+- net/http's own errors from `lapilli serve`'s ports, such as `http: panic
+  serving`, are lines of its log at WARN, in its format, and no longer plain
+  text on stderr beside it.
 
 ### Fixed
 
