@@ -10,7 +10,7 @@ import (
 
 // The chart's alerts on lapilli itself are a rule file promtool accepts, and
 // do what testdata/alerts_test.yaml says over made-up series: LapilliDown,
-// LapilliBehind (the cursor stopped, hourly runs, a backfill, the waits
+// LapilliBehind (runs that fail, hourly runs, a first start, the waits
 // --catch-up-hours and --guard), LapilliNoticesFail, and the four older ones.
 func TestAlertsOnLapilli(t *testing.T) {
 	name := os.Getenv("PROMTOOL")

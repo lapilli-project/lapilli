@@ -16,25 +16,23 @@ groups:
             target is up. If it is, the job in these rules isn't the one
             Prometheus scrapes it under.
           runbook_url: https://lapilli.dev/docs/metrics/#alerts-on-lapilli-itself
-      # Nothing judged for three runs' time, and not because it is catching
-      # up (the cursor moves) or waits for --catch-up-hours (a choice).
+      # No run has succeeded for three runs' time, and not because they wait
+      # for --catch-up-hours (a choice). The gauge is 0 before the first.
       - alert: LapilliBehind
         expr: >-
-          time() - max(lapilli_serve_cursor_timestamp_seconds{job="lapilli"})
+          time() - max(lapilli_serve_last_ok_run_timestamp_seconds{job="lapilli"})
           > 3 * max(lapilli_serve_every_seconds{job="lapilli"})
-          unless on() max(lapilli_serve_cursor_timestamp_seconds{job="lapilli"})
-          > max(lapilli_serve_cursor_timestamp_seconds{job="lapilli"} offset 30m)
           unless on() max(lapilli_serve_runs_held{job="lapilli",reason="catch_up_hours"}) == 1
-        for: 30m
+        for: 1h
         labels:
           severity: warning
         annotations:
-          summary: lapilli serve's runs have stopped getting anywhere
+          summary: no run of lapilli serve has succeeded for a while
           description: >-
-            The ledger's firings stopped three runs ago and have not moved in
-            half an hour, and no wait for --catch-up-hours explains it. Look
-            first at the runs page, and at the answers of the history
-            (lapilli_serve_history_requests_total).
+            Three runs or more have come due since one succeeded, so no new
+            firing is judged. Look first at Run history in the UI, which says
+            why each failed or waits: most often the history can't be reached
+            or refuses the token.
           runbook_url: https://lapilli.dev/docs/metrics/#alerts-on-lapilli-itself
       # A destination's notices fail and none got through in six hours. A
       # notice is tried ten times, up to 256 minutes apart.

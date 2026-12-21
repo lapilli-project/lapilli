@@ -1467,10 +1467,10 @@ variables pick a team, severities, and the severities counted as critical.
 
 The PrometheusRule holds the rules of
 [Alerts on Lapilli itself](../../docs/metrics.md#alerts-on-lapilli-itself):
-that lapilli serve is down, that its runs have stopped getting anywhere,
-that a place's notices fail, and four older ones. `serve.prometheusRule.labels`
-go on the resource, for a Prometheus's `ruleSelector`; `alertLabels` on each
-alert, over its own (`severity`, `team`); `without` names alerts to leave out
+that lapilli serve is down, that none of its runs succeeds, that a place's
+notices fail, and four older ones. `serve.prometheusRule.labels` go on the
+resource, for a Prometheus's `ruleSelector`; `alertLabels` on each alert,
+over its own (`severity`, `team`); `without` names alerts to leave out
 (a name that isn't one fails the render, and lists those there are; with all
 left out no resource is made). `matchers` says which series are this
 lapilli's, in place of `job="lapilli"`. Given, it is used as written

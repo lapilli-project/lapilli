@@ -24,8 +24,8 @@
   (`enabled`, `labels`, `alertLabels`, `without`, `matchers`). With
   `serve.serviceMonitor.enabled` the series are matched by that
   ServiceMonitor's job and namespace; without it, by no job at all.
-- `lapilli_serve_last_ok_run_timestamp_seconds`, when a run last ended with
-  at least one rule replayed (0 before the first), and
+- `lapilli_serve_last_ok_run_timestamp_seconds`, when a run that didn't fail
+  last ended (0 before the first), and
   `lapilli_serve_every_seconds`, how often serve runs (`--every`), to set it
   beside. `lapilli_last_run_timestamp_seconds` counts a run that failed, and
   `lapilli_serve_cursor_timestamp_seconds` moves on past one, so neither says

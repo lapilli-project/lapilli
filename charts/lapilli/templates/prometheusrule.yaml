@@ -10,13 +10,8 @@
 {{- if and (not $match) .Values.serve.serviceMonitor.enabled }}
 {{- $match = printf "job=%q,namespace=%q" (include "lapilli.fullname" .) .Release.Namespace }}
 {{- end }}
-{{- $text := .Files.Get "files/alerts.yaml" }}
-{{- if $match }}
-{{- $text = replace `job="lapilli"` $match $text }}
-{{- else }}
-{{- $text = replace `job="lapilli"` "" (replace `job="lapilli",` "" $text) }}
-{{- end }}
-{{- $file := fromYaml $text }}
+{{- if hasPrefix "{" (trim $match) }}{{ fail "serve.prometheusRule.matchers: the matchers without their braces, such as job=\"lapilli\",cluster=\"a\"" }}{{ end }}
+{{- $file := .Files.Get "files/alerts.yaml" | fromYaml }}
 {{- $names := list }}
 {{- range $file.groups }}{{ range .rules }}{{ $names = append $names .alert }}{{ end }}{{ end }}
 {{- range $r.without }}
@@ -30,6 +25,12 @@
 {{- range $a := $g.rules }}
 {{- if not (has $a.alert $r.without) }}
 {{- $_ := set $a "labels" (mergeOverwrite ($a.labels | default dict) $extra) }}
+{{- /* In the expression alone, once parsed: what is given may hold what YAML reads as its own. */ -}}
+{{- if $match }}
+{{- $_ := set $a "expr" (replace `job="lapilli"` $match $a.expr) }}
+{{- else }}
+{{- $_ := set $a "expr" (replace `job="lapilli"` "" (replace `job="lapilli",` "" $a.expr)) }}
+{{- end }}
 {{- $rules = append $rules $a }}
 {{- end }}
 {{- end }}

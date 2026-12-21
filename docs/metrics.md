@@ -33,7 +33,8 @@ names for at least one minor release first, and a label goes only with its
 metric's name ([What stays the same](numbers.md#what-stays-the-same)). The
 rest aren't held to that, and may change in a minor release, said in the
 changelog: the `lapilli_serve_history_*` counters,
-`lapilli_serve_every_seconds`, `lapilli_serve_runs_held`, `lapilli_serve_notices_total`,
+`lapilli_serve_last_ok_run_timestamp_seconds`, `lapilli_serve_every_seconds`,
+`lapilli_serve_runs_held`, `lapilli_serve_notices_total`,
 `lapilli_serve_notices_unsent`, `lapilli_serve_notifications_refused_total`,
 `lapilli_serve_tokens_refused_total`,
 `lapilli_rule_replay_check`,
@@ -190,7 +191,8 @@ The Outcomes page's numbers ([Keep judging](serve.md)), from the ledger.
 | `lapilli_serve_runs_total` | counter | `kind`, `result` | Runs since the process started, by `kind`, `hourly` or `backfill` (one whose period ends before now), and `result`, `ok`, `failed` or `held` |
 | `lapilli_serve_run_duration_seconds` | gauge | | How long the last run that ended `ok` took; 0 before one |
 | `lapilli_serve_cursor_timestamp_seconds` | gauge | | How far the ledger has firings up to, in Unix seconds; there once a run is recorded |
-| `lapilli_serve_every_seconds` | gauge | | How often serve runs (`--every`), in seconds, to set the cursor beside |
+| `lapilli_serve_last_ok_run_timestamp_seconds` | gauge | | When a run that didn't fail last ended, in Unix seconds; 0 before the first |
+| `lapilli_serve_every_seconds` | gauge | | How often serve runs (`--every`), in seconds, to set the last good run beside |
 | `lapilli_last_run_timestamp_seconds` | gauge | | When the latest entry of the run history finished, in Unix seconds: a run (held and failed ones among them), a review of a change to the rules, or a digest |
 | `lapilli_serve_replay_checked_to_timestamp_seconds` | gauge | | How far the replay has been set beside what really fired, in Unix seconds; there with the check on (`--check-replay`), once a day is checked |
 | `lapilli_serve_runs_held` | gauge | `reason` | 1 for why this round's run waited for a later one, `catch_up_hours`, `guard` or `yield`, and 0 for the others; all 0 when it didn't wait |
@@ -207,9 +209,14 @@ with `--loki`, and `grafana` with `--grafana` (its data source proxy, for
 its rules on Loki). They count what this process asked since it started,
 the leader's work and what people and agents asked for on it, to set
 beside the evaluator's own errors ([design/quota.md](design/quota.md)).
-`lapilli_serve_every_seconds` is there where serve has something to run for:
-rules to replay, the `ALERTS` series, or an impact signal; not with firings
-copied in alone. `lapilli_serve_runs_held` is there with `--yield-on-429`, `--guard` or
+`lapilli_serve_last_ok_run_timestamp_seconds` and
+`lapilli_serve_every_seconds` are there where serve has something to run
+for: rules to replay, the `ALERTS` series, or an impact signal; not with
+firings copied in alone. The first says whether the runs get anywhere.
+`lapilli_last_run_timestamp_seconds` counts a run that failed, and
+`lapilli_serve_cursor_timestamp_seconds` moves on past one whose every query
+failed, its rules kept to be replayed later.
+`lapilli_serve_runs_held` is there with `--yield-on-429`, `--guard` or
 `--catch-up-hours`, and `lapilli_serve_incidents_passed_over` with
 `--incidents`, on the replica that read the file.
 
@@ -347,10 +354,11 @@ them: `serve.prometheusRule.enabled` makes a PrometheusRule of these rules
 - `LapilliDown` fires when Prometheus has had no metrics from `lapilli
   serve` for 15 minutes: it is down, can't be reached, or isn't scraped
   under the job the rules name.
-- `LapilliBehind` fires when nothing has been judged for the time of three
-  runs (`--every`, `lapilli_serve_every_seconds`) and for half an hour
-  more, and the cursor isn't moving. It stays quiet while the runs catch
-  up, as after a first start or a stop, and while `--catch-up-hours` holds
+- `LapilliBehind` fires when no run has succeeded for the time of three
+  (`--every`, `lapilli_serve_every_seconds`) and an hour more: the history
+  is down or refuses the token, the rules can't be read, or the runs wait.
+  It stays quiet while the runs catch up, as after a first start or a stop,
+  since each day caught up is a run, and while `--catch-up-hours` holds
   them, which is a choice.
 - `LapilliNoticesFail` fires for each place a notice goes to (`to`) when
   its notices have failed in six hours and none has been sent. A notice is
@@ -387,25 +395,23 @@ groups:
             target is up. If it is, the job in these rules isn't the one
             Prometheus scrapes it under.
           runbook_url: https://lapilli.dev/docs/metrics/#alerts-on-lapilli-itself
-      # Nothing judged for three runs' time, and not because it is catching
-      # up (the cursor moves) or waits for --catch-up-hours (a choice).
+      # No run has succeeded for three runs' time, and not because they wait
+      # for --catch-up-hours (a choice). The gauge is 0 before the first.
       - alert: LapilliBehind
         expr: >-
-          time() - max(lapilli_serve_cursor_timestamp_seconds{job="lapilli"})
+          time() - max(lapilli_serve_last_ok_run_timestamp_seconds{job="lapilli"})
           > 3 * max(lapilli_serve_every_seconds{job="lapilli"})
-          unless on() max(lapilli_serve_cursor_timestamp_seconds{job="lapilli"})
-          > max(lapilli_serve_cursor_timestamp_seconds{job="lapilli"} offset 30m)
           unless on() max(lapilli_serve_runs_held{job="lapilli",reason="catch_up_hours"}) == 1
-        for: 30m
+        for: 1h
         labels:
           severity: warning
         annotations:
-          summary: lapilli serve's runs have stopped getting anywhere
+          summary: no run of lapilli serve has succeeded for a while
           description: >-
-            The ledger's firings stopped three runs ago and have not moved in
-            half an hour, and no wait for --catch-up-hours explains it. Look
-            first at the runs page, and at the answers of the history
-            (lapilli_serve_history_requests_total).
+            Three runs or more have come due since one succeeded, so no new
+            firing is judged. Look first at Run history in the UI, which says
+            why each failed or waits: most often the history can't be reached
+            or refuses the token.
           runbook_url: https://lapilli.dev/docs/metrics/#alerts-on-lapilli-itself
       # A destination's notices fail and none got through in six hours. A
       # notice is tried ten times, up to 256 minutes apart.

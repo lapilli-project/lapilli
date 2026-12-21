@@ -133,6 +133,19 @@ func TestChartPrometheusRule(t *testing.T) {
 		t.Errorf("serve's Service isn't named as the job is: %v", svc)
 	}
 
+	// What is given may hold what YAML reads as its own; with braces, it fails.
+	out, err = helmTemplate(t, append(slices.Clone(on), "--set", `serve.prometheusRule.matchers=job=~"a: b #c"`)...)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	rules, _ = alertRules(t, out)
+	if e := rules["LapilliDown"].Expr; e != `absent(lapilli_serve_run_duration_seconds{job=~"a: b #c"})` || len(rules) != len(alertNames) {
+		t.Errorf("matchers with YAML's own: %d rules, %s", len(rules), e)
+	}
+	if out, err = helmTemplate(t, append(slices.Clone(on), "--set-json", `serve.prometheusRule.matchers="{job=\"a\"}"`)...); err == nil || !strings.Contains(out, "without their braces") {
+		t.Errorf("matchers in braces: %v\n%s", err, out)
+	}
+
 	// Matchers given are used as written, with or without the ServiceMonitor.
 	for _, base := range [][]string{on, sm} {
 		out, err = helmTemplate(t, append(slices.Clone(base), "--set", `serve.prometheusRule.matchers=job="lapilli"\,cluster="a"`)...)

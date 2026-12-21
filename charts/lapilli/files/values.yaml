@@ -1449,8 +1449,8 @@ serve:
     sampleLimit: 50000
     labels: {}
   # A Prometheus Operator PrometheusRule of alerts on lapilli itself (the
-  # file files/alerts.yaml, which docs/metrics.md shows): it is down, its
-  # runs are behind, its notices fail, and the four of that page. A
+  # file files/alerts.yaml, which docs/metrics.md shows): it is down, none
+  # of its runs succeeds, its notices fail, and four more. A
   # Prometheus whose ruleSelector asks for labels takes them from labels.
   prometheusRule:
     enabled: false
