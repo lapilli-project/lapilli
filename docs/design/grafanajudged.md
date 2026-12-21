@@ -39,8 +39,8 @@ history (recorded.md), such a rule can get from Grafana's.
   is taken for a judged rule only where the history says it is that
   rule's (0.69.2): kept in Loki, by the rule's uid each line carries; in
   annotations, by the rule's uid (`alertUID`, which Grafana 13.4 and later
-  write, with no `alertId`), or by the rule's id in Grafana's database
-  (`alertId`, before 13.4 and in older rows), the
+  write beside `alertId`), or by the rule's id in Grafana's database
+  (`alertId`, all there is before 13.4 and in older rows), the
   one Grafana's provisioning API lists the rule's uid with
   (`/api/v1/provisioning/alert-rules`), read once a day copied when a
   rule needs its own, within what the day's read of the history leaves of

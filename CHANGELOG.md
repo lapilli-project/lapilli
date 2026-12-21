@@ -62,11 +62,11 @@ and no flag, chart value or API changes.
   to 13.4 are replayed as 13.4 carries them: the ledger doesn't keep which
   Grafana version a version of the rules was read from.
 - Grafana 13.4 filters `GET /api/annotations` by `alertUID` and no longer
-  reads `alertId`, and the annotations it writes say their rule's uid with
-  no id. Lapilli read the rule of an annotation by its id alone (judging a
-  rule by the rule each change is of since 0.69.2; one rule's read by
-  `alertId` since 0.76.0): on 13.4 every rule's annotations came back for
-  one rule's read, and new rows told rules of one title apart by nothing.
+  reads `alertId`, and the annotations it writes say their rule's uid
+  beside its id. Lapilli read the rule of an annotation by its id alone
+  (judging a rule by the rule each change is of since 0.69.2; one rule's
+  read by `alertId` since 0.76.0): on 13.4 every rule's annotations came
+  back for one rule's read.
   It reads the uid too and asks for one rule's changes with `alertUID` and
   `alertId` (13.4 takes the one, 11.6 to 13.3 the other). A rule renamed in
   Grafana, or no longer listed, is unsure on either shape of change, as

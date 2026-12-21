@@ -377,7 +377,8 @@ func (g GrafanaHistory) judgeRead(ctx context.Context, where string, rs, all, ev
 				its = firing.RuleOf{UID: r.UID}
 			default:
 				// An annotation is of the rule by its uid (Grafana 13.4 and
-				// later) or its id (before, and old rows of 13.4). Grafana's
+				// later, beside its id) or its id (before, and old rows of
+				// 13.4). Grafana's
 				// list is read for either: it is what says the rule is
 				// still listed under the title it is judged by.
 				if ids == nil {
@@ -416,7 +417,7 @@ func (g GrafanaHistory) judgeRead(ctx context.Context, where string, rs, all, ev
 			t.Rule = whose[i]
 			if where == HistoryAnnotations {
 				// One alert's changes say their rule by an id (older rows)
-				// or a uid (Grafana 13.4's): its key is of its name, now
+				// or a uid beside it (Grafana 13.4's): its key is of its name, now
 				// one rule's, and its labels (length-prefixed, as the
 				// reader keeps an alert), not of what the change says.
 				t.Key = annotationAlertKey(t.Rule, t.Labels)
